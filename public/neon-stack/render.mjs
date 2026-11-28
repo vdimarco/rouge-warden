@@ -174,6 +174,47 @@ void main() {
     return;
   }
   if (abs(vKind - 10.0) < 0.25) { o = vec4(ink, 1.0); return; }
+  if (abs(vKind - 11.0) < 0.25 && vSign > 0.5) {
+    // Filler roof: dark tar with a 4 px grit, so the outer ring sits back behind the block.
+    vec2 cell = floor(vW.xz / 4.0);
+    float n = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 tar = vec3(44.0, 43.0, 52.0) / 255.0;
+    tar *= 0.92 + 0.12 * step(0.55, n) + 0.08 * step(0.9, n);
+    float edgeDist = min(min(vCorner.x, 1.0 - vCorner.x), min(vCorner.y, 1.0 - vCorner.y));
+    tar = mix(tar, vec3(58.0, 56.0, 66.0) / 255.0, step(edgeDist, 1.0 / 32.0));
+    o = vec4(tar, 1.0);
+    return;
+  }
+  if (abs(vKind - 17.0) < 0.25) {
+    // The searchlight: a disc on the street. Solid core, Bayer 4x4 dithered rim, no blending.
+    ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
+    int bi = q.x + q.y * 4;
+    float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    float d = length(vCorner - 0.5) * 2.0;
+    if (vSign < 2.5 && d > 1.0) discard;
+    vec3 cold = vec3(196.0, 232.0, 255.0) / 255.0;
+    vec3 alarm = vec3(255.0, 72.0, 96.0) / 255.0;
+    if (vSign > 2.5) {
+      // Sign 3 is the goal beam: an upright amber shaft over the goal, dithered thinner toward its top,
+      // so the goal shows above the roofs that hide its ring.
+      float up = vCorner.y;
+      float across = abs(vCorner.x - 0.5) * 2.0;
+      float k = (1.0 - smoothstep(0.15, 1.0, up)) * (1.0 - across * 0.6);
+      if (k * 16.0 <= bayer[bi] + 0.5) discard;
+      o = vec4(vec3(255.0, 190.0, 64.0) / 255.0, 1.0);
+      return;
+    }
+    if (vSign > 1.5) {
+      // Sign 2 is the goal marker: a thin amber ring, hollow in the middle.
+      if (d < 0.72) discard;
+      o = vec4(vec3(255.0, 190.0, 64.0) / 255.0, 1.0);
+      return;
+    }
+    float keep = 1.0 - smoothstep(0.45, 1.0, d);
+    if (keep * 16.0 <= bayer[bi] + 0.5) discard;
+    o = vec4(mix(cold, alarm, clamp(vSign, 0.0, 1.0)), 1.0);
+    return;
+  }
   if (abs(vKind - 11.0) < 0.25) {
     vec3 roof = vec3(74.0, 72.0, 82.0) / 255.0;
     float edgeDist = min(min(vCorner.x, 1.0 - vCorner.x), min(vCorner.y, 1.0 - vCorner.y));

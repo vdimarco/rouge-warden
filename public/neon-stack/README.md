@@ -1,6 +1,6 @@
 # Neon Stack
 
-A lab toy. One rainy night block, drawn with raw WebGL2 as stacks of flat slices. There is no build step and no image file in the scene. Serve `public` and open `/neon-stack/`.
+A lab game. One rainy night block, drawn with raw WebGL2 as stacks of flat slices. There is no build step and no image file in the scene. Serve `public` and open `/neon-stack/`.
 
 `?seed=` fixes the building heights and which wall each sign stands on. The same seed is the same block.
 
@@ -13,3 +13,9 @@ Five signs and the car's underglow are steady lights. The open eye is the only s
 Coordinates: `player.x` and `player.y`, and each light's `x` and `y`, are tile positions on the 6 by 6 block. A light's `z` is its height in world units. One tile is 32 units.
 
 A browser without WebGL2 gets a line of text saying so.
+
+## The heist
+
+Hack the terminal at the north end of the street: stand still beside it for a little over a second. Then reach the exit in the west alley. An amber ring and beam mark where to go, and the line at the top says it. A searchlight sweeps the street; if it catches the runner, the runner is sent back to the start, but a hacked terminal stays hacked. Wait in the alleys for it to pass. The clock starts on the first step, and the best time is kept on the device. Tap, click, R or Enter starts again.
+
+Any `window.__test` call other than `heist*`, `hud`, `state` and `roofs` switches the heist off for that page, so scene checks see the plain block. `qa/neon/heist.e2e.mjs` drives the heist.
