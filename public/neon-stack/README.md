@@ -16,6 +16,10 @@ A browser without WebGL2 gets a line of text saying so.
 
 ## The heist
 
-Hack the terminal at the north end of the street: stand still beside it for a little over a second. Then reach the exit in the west alley. An amber ring and beam mark where to go, and the line at the top says it. A searchlight sweeps the street; if it catches the runner, the runner is sent back to the start, but a hacked terminal stays hacked. Wait in the alleys for it to pass. The clock starts on the first step, and the best time is kept on the device. Tap, click, R or Enter starts again.
+Grab up to three magenta data shards, hack the terminal at the north end of the street (stand still in the amber ring for a little over a second), then reach the exit in the west alley. Each shard takes 2 s off the final time. Gold needs all three shards and a final under 7.5 s (as shown, in tenths), silver a final under 11 s, and any finish is bronze. The best run is kept on the device.
 
-Any `window.__test` call other than `heist*`, `hud`, `state` and `roofs` switches the heist off for that page, so scene checks see the plain block. `qa/neon/heist.e2e.mjs` drives the heist.
+A searchlight sweeps the street. When it passes close it flickers red; when it catches the runner the world holds for a beat and the runner goes back to the start, but a hacked terminal stays hacked. The hack sets off the alarm: the street light speeds up and a gate light crosses the alley to the exit, so wait at the corner and time the dash. Wait out the street light in the side alleys.
+
+Controls: tap or click to walk, WASD or the arrows, a gamepad's left stick. Q and E, a right drag, or LB and RB turn the camera. Tap, click, R, Enter, or A or Start run again. The sound button or M mutes. A browser does not let a gamepad start sound, so a gamepad player hears it after their first tap, click or key. `?autopilot=1` lets a bot play.
+
+Any `window.__test` call other than `heist*`, `hud`, `state` and `roofs` switches the heist off for that page, so scene checks see the plain block. `qa/neon/heist.e2e.mjs` drives the heist and the autopilot.

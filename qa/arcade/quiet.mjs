@@ -385,6 +385,8 @@ const PAGES = [
   // presses Begin the run, which has the focus. A key, not a click: software WebGL draws a frame of the place in about a second, too slow for Playwright's click checks.
   // The explorer makes no sound.
   { id: "lab/gloam-downs", path: "/lab/gloam-downs/?fresh", backMs: 40000, boot: () => { try { return !!window.__gloam?.ready() && !document.querySelector("#runHelp").hidden; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
+  // Neon Stack makes its rain, steps and alarm with Web Audio from the first press; Enter on the title card drops in.
+  { id: "neon-stack", path: "/neon-stack/?seed=7", boot: () => { try { return !!window.__test?.hud && !document.querySelector("#title").hidden; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", slow: true },
   { id: "arcade", path: "/?view=classic", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
   { id: "fall", path: "/fall/", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "wild", path: "/wild/", boot: () => document.querySelector("#title") && !document.querySelector("#title").hidden && !document.querySelector("#tpress").hidden, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
