@@ -16,17 +16,52 @@
   button.games { right: 8px; }
   #nogl { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; margin: 0; padding: 0 24px; text-align: center; color: #F3E9D6; font: 14px/1.5 ui-monospace, monospace; }
   #nogl[hidden] { display: none; }
-  #hud { position: fixed; z-index: 2; top: 14px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 132px); margin: 0; padding: 6px 10px; background: #0E1020D9; color: #F3E9D6; font: 12px/1.45 ui-monospace, monospace; text-align: center; white-space: pre-line; pointer-events: none; }
+  #hud { position: fixed; z-index: 2; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 132px); box-sizing: border-box; margin: 0; padding: 6px 12px; background: #0E1020E6; border: 1px solid #3BE3FF55; color: #F3E9D6; font: 12px/1.5 ui-monospace, monospace; text-align: center; pointer-events: none; }
   #hud[hidden] { display: none; }
-  #title { position: fixed; z-index: 2; left: 50%; bottom: 12%; transform: translateX(-50%); width: min(320px, calc(100vw - 32px)); margin: 0; padding: 14px 16px 12px; background: #15123AE6; border: 2px solid #FF3D8B; box-shadow: 0 0 0 2px #15123A, 4px 4px 0 #FF3D8B55; color: #F3E9D6; text-align: center; font: 12px/1.5 ui-monospace, monospace; pointer-events: none; }
-  #title[hidden] { display: none; }
+  #hud .top { color: #C9BFE8; }
+  #hud .steps { font-size: 14px; color: #FFBE40; }
+  #hud[data-phase="exit"] .steps { color: #B6F23A; }
+  #toast { position: fixed; z-index: 2; left: 50%; top: 76px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; margin: 0; padding: 8px 14px; background: #0E1020E6; color: #F3E9D6; font: 700 18px/1.3 ui-monospace, monospace; text-align: center; letter-spacing: 0.04em; pointer-events: none; border-left: 4px solid #3BE3FF; }
+  #toast[hidden] { display: none; }
+  @media (max-width: 600px) { #toast { top: 112px; font-size: 15px; } }
+  #toast[data-tone="bad"] { border-color: #FF3D5A; color: #FFB3BF; }
+  #toast[data-tone="alarm"] { border-color: #B6F23A; color: #E6FFB0; }
+  #toast[data-tone="shard"] { border-color: #FF3D8B; color: #FFC2DC; }
+  #alert { position: fixed; z-index: 2; left: 0; top: 0; width: 36px; height: 36px; margin: 0; border-radius: 50%; display: grid; place-items: center; pointer-events: none; color: #FFF; font: 900 22px/1 ui-monospace, monospace; background: conic-gradient(#FF3A54 calc(var(--k, 0) * 360deg), #0E1020CC 0); box-shadow: 0 0 0 2px #0E1020; text-shadow: 0 1px 0 #0E1020; }
+  #alert[hidden] { display: none; }
+  #alert[data-mode="hack"] { background: conic-gradient(#FFBE40 calc(var(--k, 0) * 360deg), #0E1020CC 0); color: #15123A; text-shadow: none; font-size: 18px; }
+  .card { position: fixed; z-index: 3; left: 50%; bottom: max(16px, 6vh); transform: translateX(-50%); width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 112px - max(16px, 6vh)); overflow-y: auto; box-sizing: border-box; margin: 0; padding: 14px 16px 12px; background: #15123AF0; border: 2px solid #FF3D8B; box-shadow: 0 0 0 2px #15123A, 4px 4px 0 #FF3D8B55; color: #F3E9D6; text-align: center; font: 12px/1.5 ui-monospace, monospace; }
+  .card[hidden] { display: none; }
+  .card p { margin: 0 0 6px; }
+  .card button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; background: #2A2560; color: #F3E9D6; font: 700 13px/1 ui-monospace, monospace; cursor: pointer; }
+  .card button:disabled { opacity: 0.35; cursor: default; }
+  .card button.go { background: #FF3D8B; color: #15123A; }
   #title h1 { margin: 0 0 2px; font: 700 26px/1.1 ui-monospace, monospace; letter-spacing: 0.08em; color: #FF3D8B; text-shadow: 2px 2px 0 #3BE3FF66; }
-  #title .sub { margin: 0 0 8px; color: #3BE3FF; }
-  #title .how { margin: 0 0 8px; color: #C9BFE8; }
-  #title .best { margin: 0 0 6px; color: #FFBE40; }
-  #title .go { margin: 0; color: #F3E9D6; animation: blink 1.2s steps(2, start) infinite; }
-  @keyframes blink { to { visibility: hidden; } }
-  @media (prefers-reduced-motion: reduce) { #title .go { animation: none; } }
+  #title .sub { color: #3BE3FF; }
+  #title .legend { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; text-align: left; margin: 0 auto 8px; width: fit-content; color: #C9BFE8; }
+  #title .legend b { text-align: center; font-weight: 700; }
+  .i-shard { color: #FF3D8B; } .i-term { color: #FFBE40; } .i-exit { color: #B6F23A; } .i-light { color: #D6F0FF; } .i-you { color: #3DE0E8; }
+  #title .pick { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 4px; }
+  #title .job { flex: 1; color: #FFBE40; font-weight: 700; font-size: 13px; }
+  #title .stars { color: #FFBE40; font-size: 15px; letter-spacing: 0.1em; }
+  #title .brief { color: #C9BFE8; min-height: 3em; }
+  #title .keys { color: #8F86B8; font-size: 11px; }
+  #title .total { color: #8F86B8; font-size: 11px; margin: 0; }
+  #title .start { width: 100%; margin: 4px 0 8px; }
+  #result .head { color: #B6F23A; font: 700 16px/1.3 ui-monospace, monospace; }
+  #result .star { margin: 0 0 2px; font-size: 15px; color: #8F86B8; }
+  #result .star[data-on="1"] { color: #FFBE40; }
+  #result .time { margin: 6px 0 10px; }
+  #result .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  #result .total { margin: 8px 0 0; color: #8F86B8; }
+  #dash { position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 72px; height: 72px; border-radius: 50%; border: 2px solid #3DE0E8; color: #F3E9D6; font: 700 13px/1 ui-monospace, monospace; background: conic-gradient(#3DE0E866 calc(var(--k, 1) * 360deg), #0E1020CC 0); touch-action: none; }
+  #dash[hidden] { display: none; }
+  @media (hover: hover) and (pointer: fine) { #dash { display: none; } }
+  @media (max-height: 560px) { .card { bottom: 8px; padding: 8px 12px; max-height: calc(100vh - 112px - 8px); } #title .legend, #title .keys, #title .sub { display: none; } #toast { top: 64px; } }
+  /* A small phone: the legend stays (it says what everything is), the rest tightens. */
+  @media (max-height: 700px) and (max-width: 420px) { .card { padding: 8px 12px; } #title .sub, #title .keys { display: none; } #title h1 { font-size: 20px; } #title .brief { min-height: 0; } #title .start { margin: 2px 0 4px; } }
+  #title[data-nope] .stars { color: #FF3D5A; }
+  #title[data-nope] .start, #title[data-nope] .brief { color: #FFB3BF; }
   #flash { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
   button.mute { position: fixed; z-index: 3; right: 8px; top: 60px; min-width: 44px; min-height: 44px; padding: 0 10px; background: #1A1A22; color: #F3E9D6; border: 0; font: 12px/1 ui-monospace, monospace; }
 </style>
@@ -34,15 +69,38 @@
 <body>
 <canvas id="view" aria-label="Neon Stack, a rainy night block"></canvas>
 <p id="nogl" hidden>Neon Stack needs WebGL2. Turn on hardware acceleration, or open it in another browser.</p>
-<p id="hud" role="status" aria-live="polite" hidden></p>
+<div id="hud" hidden><div class="top"></div><div class="steps"></div></div>
+<p id="toast" role="status" aria-live="polite" hidden></p>
+<div id="alert" aria-hidden="true" hidden>!</div>
 <div id="flash" aria-hidden="true"></div>
-<section id="title" hidden aria-label="Neon Stack">
+<section id="title" class="card" hidden aria-label="Neon Stack, choose a job">
   <h1>NEON STACK</h1>
   <p class="sub">A heist in the rain</p>
-  <p class="how">Grab shards ◆ · hack the terminal · dodge the lights · get out</p>
-  <p class="best"></p>
-  <p class="go"></p>
+  <p class="goal">Hack the terminal, then get out. Don't get caught in the searchlights.</p>
+  <div class="legend">
+    <b class="i-you">◯</b><span>you (the cyan ring)</span>
+    <b class="i-term">▣</b><span>terminal: stand still on it to hack</span>
+    <b class="i-exit">⇲</b><span>exit: opens after the hack</span>
+    <b class="i-shard">◆</b><span>shards: grab all 3 for a star</span>
+    <b class="i-light">●</b><span>searchlight: stay outside the ring</span>
+  </div>
+  <div class="pick"><button class="prev" type="button" aria-label="Previous job">◀</button><span class="job"></span><button class="next" type="button" aria-label="Next job">▶</button></div>
+  <p class="stars"></p>
+  <p class="brief"></p>
+  <button class="start go" type="button">Start</button>
+  <p class="keys"></p>
+  <p class="total"></p>
 </section>
+<section id="result" class="card" hidden aria-label="Job result">
+  <p class="head"></p>
+  <p class="star"></p>
+  <p class="star"></p>
+  <p class="star"></p>
+  <p class="time"></p>
+  <div class="row"><button class="next go" type="button">Next job</button><button class="retry" type="button">Retry</button><button class="jobs" type="button">Jobs</button></div>
+  <p class="total"></p>
+</section>
+<button id="dash" type="button" aria-label="Dash" hidden>DASH</button>
 <button class="mute" id="mute" type="button" aria-pressed="false">Sound on</button>
 <a class="home" href="/">Arcade</a>
 <button class="games" type="button" data-switch>Games</button>

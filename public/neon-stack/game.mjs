@@ -3,11 +3,12 @@ import { TILE, build, pathfind, RUNNER_BOX, hackStep, rayHits, hitsMachine } fro
 import { atlasUrl } from "./art/atlas-data.mjs";
 import { createRenderer, lookAt, perspective, mul } from "./render.mjs";
 import * as sfx from "./sound.mjs";
+import { JOBS, createHeist, readProgress, saveProgress, unlocked, totalStars, HACK_R, HACK_S, DASH_S, DASH_SPEED, DASH_COOL, CLOSE } from "./heist.mjs";
 
 const FOV_PORTRAIT = 20 * Math.PI / 180;
 const FOV_LAND = 30 * Math.PI / 180;
 const RUNNER_SCALE = 1.64 / 1.5 * (1.64 / 1.66);
-const TILES = 10;
+const TILES = 9;
 const SUN = norm([0.48, 0.84, 0.26]);
 const HAZE = [0x1f / 255, 0x2a / 255, 0x3a / 255];
 const SMOG = [0x8a / 255, 0x83 / 255, 0x78 / 255];
@@ -27,7 +28,8 @@ let lastDt = 1 / 60;
 
 const player = { x: world.spawn.x, y: world.spawn.y };
 let yaw = 20;
-let tilt = 55;
+// Steep enough to see down into the street; the block's lots are 1 to 2 storeys and the tower 4.
+let tilt = 62;
 let attract = true;
 let eatClick = false;
 let cutaway = true;
@@ -75,8 +77,14 @@ function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
 function wrap(d) { return ((d % 360) + 360) % 360; }
-function clampTilt(d) { return Math.max(20, Math.min(87, d)); }
+function clampTilt(d) { return Math.max(35, Math.min(87, d)); }
 function phone() { return window.innerWidth < 800; }
+// Touch is about the input, not the width: a landscape phone or a tablet is wide and still has no mouse.
+const fineMQ = window.matchMedia ? window.matchMedia("(pointer: fine)") : null;
+function coarse() { return !!fineMQ && !fineMQ.matches; }
+function touchy() { return phone() || coarse(); }
+const calmMQ = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+function calm() { return !!calmMQ && calmMQ.matches; }
 // In-plane half-width so the skyline meets both side edges. axis 0 extends in X, 1 in Z.
 function skyHalf(cam, focus, fov, aspect, sky, axis) {
   const f = norm(sub(focus, cam));
@@ -176,241 +184,207 @@ function hits(ax, az, bx, bz, box) {
 let lastCam = [0, 0, 0];
 for (const s of world.slices) s.uv0 = s.uv.slice();
 
-// The heist: grab what shards you dare, hack the terminal, slip the searchlights, reach the exit.
-// Feel numbers, all in tiles and seconds. The runner walks 3 tiles a second.
-const HACK_S = 1.2;
-const HACK_R = 0.45;
-const SHARD_R = 0.42;
-const SHARD_BONUS = 2;
-// The final time is the run time less 2 s a shard. Gold needs all three shards and a final under 7.5 s, silver a final
-// under 11 s, bronze any finish. Without shards a perfect run ends near 5.5 s, so gold is out of reach without them.
-// Tuned against the autopilot over eight seeds (finals 3.2 to 7.1 s with all shards).
-const MEDALS = [["gold", 7.5, 3], ["silver", 11, 0], ["bronze", Infinity, 0]];
-const RANK = { gold: 3, silver: 2, bronze: 1, "": 0 };
-const BEST_KEY = "neon-stack-best";
-// The street light sweeps columns 2 and 3 between the alleys and leaves the goals in the dark.
-// x swings 2.5 to 3.5, so with the catch radius it reaches both curbs (1.95 to 4.05) at its extremes.
-// y0 1.6 keeps its reach (to y 1.05) clear of the hack zone, which ends at y 0.95.
-const SWEEP = { x: 3.0, wobble: 0.5, y0: 1.6, y1: 4.0, period: 7, catchR: 0.55, drawR: 0.8 };
-// After the hack the alarm runs the street light 1.4 times faster and lights the gate: a second light that
-// crosses the alley to the exit (column 1, rows 3 to 6, over the roofs) every 3.6 s. Wait at the corner, then dash.
-const ALARM_RATE = 1.4;
-const GATE = { x: 1.5, y0: 3.0, y1: 6.0, period: 3.6 };
-// A near miss: the light passes within this much of its catch radius.
-const CLOSE = 0.3;
-const HITSTOP = 0.18;
-const SPOTTED_S = 0.9;
+// The heist: five short jobs. Grab the shards you dare, hack the terminal, slip the searchlights, reach the exit.
+// The rules live in heist.mjs, so qa/neon/heist.test.mjs can play every job with a bot. This part draws them.
 const sameUV = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 const termSlice = world.slices.find((s) => s.kind === 9 && sameUV(s.uv0, frameUV("terminal_0")));
 const exitSlice = world.slices.find((s) => s.kind === 9 && sameUV(s.uv0, frameUV("exit_locked")));
-const lightSlot = {
-  x: 0, z: 0, y: 0.4, hx: SWEEP.drawR * TILE, hz: SWEEP.drawR * TILE, uv: frameUV("asphalt_0"),
-  kind: 17, sign: 0, bid: -1, low: true, orient: 0,
-};
-const gateSlot = { ...lightSlot };
-const goalSlot = { ...lightSlot, sign: 2, y: 0.35 };
-const beamSlot = { ...lightSlot, sign: 3, orient: 2, low: false };
-// Shards: three of these open tiles, picked by the seed. Two are off the light's path, the street ones are not.
-// Only tiles a walk can reach from the spawn count (the machine closes the east alley at row 2).
-const SHARD_SPOTS = [[0.5, 2.5], [3.5, 1.5], [4.5, 4.5], [3.5, 4.5], [5.5, 4.5], [3.5, 0.5]];
-const reachable = (() => {
-  const seen = new Set(), todo = [[Math.floor(world.spawn.x), Math.floor(world.spawn.y)]];
-  while (todo.length) {
-    const [x, y] = todo.pop();
-    const k = x + "," + y;
-    if (seen.has(k) || walkBlocked(x, y)) continue;
-    seen.add(k);
-    todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+const heist = createHeist({ walkBlocked, pathfind });
+heist.on = true;
+heist.auto = false;
+const store = (() => { try { return window.localStorage; } catch { return null; } })();
+const memStore = new Map();
+const keep = store || { getItem: (k) => memStore.get(k) ?? null, setItem: (k, v) => memStore.set(k, v) };
+let progress = readProgress(keep);
+const LAST_KEY = "neon-stack-last";
+// The job the title card shows first: the last one played, else the first job without three stars.
+let pick = (() => {
+  let last = -1;
+  try { last = JOBS.findIndex((j) => j.id === keep.getItem(LAST_KEY)); } catch { /* none */ }
+  if (last >= 0 && unlocked(progress, last)) return last;
+  const open = JOBS.findIndex((j, i) => unlocked(progress, i) && !((progress[j.id] || {}).stars || []).every(Boolean));
+  return open >= 0 ? open : 0;
+})();
+let newBest = false;
+let resultGrace = 0;
+let dashT = 0, dashCool = 0, dashDir = [0, 0];
+let toast = { text: "", t: 0, tone: "" };
+function say(text, tone = "", t = 1.4) { toast = { text, t, tone }; }
+// One slot per marker, reused every frame.
+const mk = (sign, extra) => ({ x: 0, z: 0, y: 0.4, hx: 0, hz: 0, uv: frameUV("asphalt_0"), kind: 17, sign, bid: -1, low: true, orient: 0, ...extra });
+const lightSlots = [0, 1, 2, 3].map(() => mk(0));
+const haloSlots = [0, 1, 2, 3].map(() => mk(8, { y: 0.38 }));
+const goalSlot = mk(2, { y: 0.35 });
+const beamSlot = mk(3, { orient: 2, low: false });
+const shardSlots = [0, 1, 2].map(() => mk(4, { orient: 2, low: false }));
+const shardBeams = [0, 1, 2].map(() => mk(3.5, { orient: 2, low: false }));
+const ringSlot = mk(5, { y: 0.33 });
+const pathSlots = Array.from({ length: 32 }, () => mk(6, { y: 0.32 }));
+let trackSlots = [];
+// Bursts of flat dots for the big moments: a shard, the hack, a catch, the escape, a dash.
+const TINT = { amber: 0, lime: 0.25, pink: 0.5, cyan: 0.75, red: 0.9 };
+const puffSlots = Array.from({ length: 48 }, () => mk(6, { y: 0.4 }));
+const arcSlot = mk(9, { y: 0.37 });
+let puffs = [];
+function burst(x, y, tint, n = 10, speed = 1.8, life = 0.55) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + (time * 7.3) % 1;
+    const v = speed * (0.6 + 0.4 * ((i * 37) % 10) / 10);
+    puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: life, life, tint: TINT[tint] });
   }
-  return seen;
-})();
-const shardSpots = (() => {
-  const ok = SHARD_SPOTS.filter(([x, y]) => free(x, y) && reachable.has(Math.floor(x) + "," + Math.floor(y)));
-  const out = [];
-  for (let i = 0; i < 3 && ok.length; i++) out.push(ok.splice((world.seed * 7 + i * 3) % ok.length, 1)[0]);
-  return out.map(([x, y]) => ({ x, y }));
-})();
-const shardSlots = shardSpots.map(() => ({ ...lightSlot, sign: 4, orient: 2, low: false }));
-// The best run, as { t: final seconds, m: medal }. A better medal beats a faster time.
-function readBest() {
-  try {
-    const v = JSON.parse(localStorage.getItem(BEST_KEY) || "null");
-    return v && v.t >= 0 && v.m in RANK ? v : null;
-  } catch { return null; }
+  if (puffs.length > puffSlots.length) puffs = puffs.slice(puffs.length - puffSlots.length);
 }
-function saveBest(v) {
-  try { localStorage.setItem(BEST_KEY, JSON.stringify(v)); } catch { /* private window: keep it for this visit */ }
+function stepPuffs(dt) {
+  for (const p of puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; p.t -= dt; }
+  puffs = puffs.filter((p) => p.t > 0);
 }
-const heist = {
-  on: true, phase: "terminal", hackT: 0, t: 0, sweepT: 0, gateT: 0, started: false,
-  caught: 0, stop: 0, spotted: 0, last: 0, final: 0, medal: "", best: readBest(),
-  got: [], near: false, closes: 0, pin: null, flash: 0, shake: 0, auto: false,
-};
-// Medals use the final as shown, in tenths, and "under" is strict: a shown 0:07.5 is silver.
-function medalFor(final, shards) {
-  const shown = Math.round(final * 10) / 10;
-  for (const [name, t, need] of MEDALS) if (shown < t && shards >= need) return name;
-  return "";
+function placeKiosk(slice, g, back) {
+  if (!slice) return;
+  slice.x = g.x * TILE;
+  slice.z = (g.y - back) * TILE;
 }
-function sweepAt(t) {
-  const k = 0.5 - 0.5 * Math.cos(t / SWEEP.period * Math.PI * 2);
-  return { x: SWEEP.x + SWEEP.wobble * Math.sin(t / (SWEEP.period * 0.43) * Math.PI * 2), y: SWEEP.y0 + (SWEEP.y1 - SWEEP.y0) * k };
-}
-function gateAt(t) {
-  const k = 0.5 - 0.5 * Math.cos(t / GATE.period * Math.PI * 2);
-  return { x: GATE.x, y: GATE.y0 + (GATE.y1 - GATE.y0) * k };
-}
-// Every light that can catch the runner right now, at heist times (sweep, gate) shifted by dt.
-function lightsAt(dt = 0) {
-  const rate = heist.phase === "exit" ? ALARM_RATE : 1;
-  const out = [sweepAt(heist.sweepT + dt * rate)];
-  if (heist.phase === "exit") out.push(gateAt(heist.gateT + dt));
-  return out;
+function loadJob(i) {
+  heist.load(i);
+  pick = heist.jobIndex;
+  try { keep.setItem(LAST_KEY, heist.job.id); } catch { /* keep it for this visit */ }
+  placeKiosk(termSlice, heist.job.terminal, 0.32);
+  placeKiosk(exitSlice, heist.job.exit, 0);
+  trackSlots = [];
+  heist.tracks.forEach((pts, li) => pts.forEach((p) => trackSlots.push({ slot: mk(7, { y: 0.31, x: p.x * TILE, z: p.y * TILE, hx: 0.06 * TILE, hz: 0.06 * TILE }), li })));
+  resetHeist();
 }
 function setDoors(open) {
   if (termSlice) termSlice.uv0 = frameUV(open ? "terminal_1" : "terminal_0");
   if (exitSlice) exitSlice.uv0 = frameUV(open ? "exit_open" : "exit_locked");
 }
 function resetHeist() {
-  Object.assign(heist, {
-    phase: "terminal", hackT: 0, t: 0, gateT: 0, started: false, caught: 0, stop: 0, spotted: 0,
-    got: [], near: false, closes: 0, flash: 0, shake: 0, final: 0, medal: "",
-  });
+  heist.reset();
+  puffs = [];
   setDoors(false);
   sfx.alarm(false);
-  player.x = world.spawn.x;
-  player.y = world.spawn.y;
+  player.x = heist.job.spawn.x;
+  player.y = heist.job.spawn.y;
   route = [];
   speed = 0;
   pose = "";
+  dashT = 0;
+  dashCool = 0;
+  newBest = false;
+  toast = { text: "", t: 0, tone: "" };
 }
-function frozen() { return heist.on && (heist.caught > 0 || heist.stop > 0 || heist.phase === "done"); }
-let stepClock = 0;
-function heistStep(dt) {
-  if (!heist.on || attract) return;
-  heist.flash = Math.max(0, heist.flash - dt);
-  heist.shake = Math.max(0, heist.shake - dt);
-  // Hit-stop: the world holds still for a beat, lights included.
-  if (heist.stop > 0) { heist.stop = Math.max(0, heist.stop - dt); return; }
-  const rate = heist.phase === "exit" ? ALARM_RATE : 1;
-  heist.sweepT = heist.pin != null ? heist.pin : heist.sweepT + dt * rate;
-  if (heist.phase === "exit") heist.gateT = heist.gatePin != null ? heist.gatePin : heist.gateT + dt;
-  if (heist.phase === "done") return;
-  if (heist.caught > 0) {
-    heist.caught -= dt;
-    if (heist.caught <= 0) {
-      heist.caught = 0;
-      pose = "";
-      player.x = world.spawn.x;
-      player.y = world.spawn.y;
-      route = [];
-      heist.hackT = 0;
+function frozen() { return heist.on && heist.frozen(); }
+function startJob(i) {
+  if (!unlocked(progress, i)) {
+    sfx.click();
+    // On the job list, the card itself says no: its stars line flashes red.
+    if (title) {
+      title.dataset.nope = "1";
+      clearTimeout(startJob.nope);
+      startJob.nope = setTimeout(() => { delete title.dataset.nope; }, 900);
     }
-    return;
+    return false;
   }
-  if (moving) {
-    heist.started = true;
+  loadJob(i);
+  attract = false;
+  sfx.start();
+  sfx.click();
+  say("Job " + (i + 1) + " · " + heist.job.name, "", 1.6);
+  return true;
+}
+function toTitle() {
+  attract = true;
+  resetHeist();
+  sfx.alarm(false);
+}
+function record() {
+  const id = heist.job.id;
+  const was = progress[id] || { stars: [false, false, false], t: null };
+  const stars = was.stars.map((s, i) => s || heist.stars[i]);
+  const t = was.t == null ? heist.final : Math.min(was.t, heist.final);
+  newBest = was.t == null || heist.final < was.t;
+  progress = { ...progress, [id]: { stars, t } };
+  saveProgress(keep, progress);
+}
+function tryDash() {
+  if (!heist.on || attract || frozen() || dashCool > 0) return;
+  let dx = 0, dy = 0;
+  if (wish && (keys.size || stick.x || stick.y || padHeld)) [dx, dy] = viewDelta(wish.x, wish.y);
+  else if (route.length) { dx = route[0][0] - player.x; dy = route[0][1] - player.y; }
+  else { dx = Math.sin(head); dy = Math.cos(head); }
+  const l = Math.hypot(dx, dy);
+  if (l < 1e-6) return;
+  dashDir = [dx / l, dy / l];
+  dashT = DASH_S;
+  dashCool = DASH_COOL;
+  heist.dashes++;
+  // A dash leaves a short trail of cyan dots behind the runner.
+  for (let i = 0; i < 6; i++) puffs.push({ x: player.x - dashDir[0] * i * 0.12, y: player.y - dashDir[1] * i * 0.12, vx: -dashDir[0] * 0.6, vy: -dashDir[1] * 0.6, t: 0.3 + i * 0.03, life: 0.45, tint: TINT.cyan });
+  sfx.dash();
+}
+let stepClock = 0;
+let susBeep = 0;
+function heistStep(dt) {
+  resultGrace = Math.max(0, resultGrace - dt);
+  if (!heist.on || attract) return;
+  dashT = Math.max(0, dashT - dt);
+  dashCool = Math.max(0, dashCool - dt);
+  toast.t = Math.max(0, toast.t - dt);
+  if (heist.phase !== "done" && heist.auto && !route.length && !heist.frozen()) {
+    const next = heist.autoNext(player, heist.backTo);
+    if (next) route = next.slice();
+  }
+  const susBefore = heist.sus;
+  const ev = heist.step(dt, player, moving, dashT > 0);
+  let hacking = false;
+  for (const e of ev) {
+    if (e.type === "shard") { sfx.shard(e.n); say("◆ " + e.n + " / " + heist.shards.length, "shard", 1); burst(player.x, player.y, "pink", 12, 2.2); }
+    else if (e.type === "hackTick") { sfx.hackTick(e.n); hacking = true; }
+    else if (e.type === "hacking") hacking = true;
+    else if (e.type === "hacked") {
+      setDoors(true);
+      burst(heist.job.terminal.x, heist.job.terminal.y, "amber", 16, 2.6, 0.7);
+      sfx.hacked();
+      sfx.alarm(true);
+      const gate = heist.job.lights.some((L) => L.alarm);
+      say(gate ? "Hacked! Alarm: a new light is on. Get to the exit" : "Hacked! Get to the exit", "alarm", 2.2);
+      pose = "";
+    } else if (e.type === "spotted") {
+      pose = "spotted";
+      route = [];
+      speed = 0;
+      dashT = 0;
+      burst(player.x, player.y, "red", 12, 2.4, 0.6);
+      sfx.spotted();
+      say("Spotted!", "bad", 1.1);
+    } else if (e.type === "respawn") {
+      pose = "";
+      route = [];
+      say(heist.phase === "exit" ? "Back to the terminal" : "Back to the start", "", 1.1);
+    } else if (e.type === "close") sfx.close();
+    else if (e.type === "finish") {
+      route = [];
+      speed = 0;
+      dashT = 0;
+      sfx.alarm(false);
+      record();
+      burst(player.x, player.y, "lime", 20, 3, 0.9);
+      resultGrace = 0.5;
+      sfx.finish(heist.stars.filter(Boolean).length);
+    }
+  }
+  if (hacking) {
+    pose = "hack";
+    // Face the kiosk, which stands on the far side of the terminal tile.
+    const g = heist.job.terminal;
+    head = Math.atan2(g.x - player.x, g.y - 0.32 - player.y);
+  }
+  else if (pose === "hack") pose = "";
+  if (moving && !heist.frozen()) {
     stepClock -= dt;
     if (stepClock <= 0) { sfx.step(); stepClock = 0.28; }
   }
-  if (heist.started) heist.t += dt;
-  if (heist.auto) autopilot();
-  // The exit wins over a light that touches it in the same frame.
-  if (heist.phase === "exit") {
-    const g = world.goals.exit;
-    if (Math.hypot(player.x - g.x, player.y - g.y) < 0.6) {
-      heist.phase = "done";
-      heist.last = heist.t;
-      heist.final = Math.max(0, Math.round((heist.t - SHARD_BONUS * heist.got.length) * 10) / 10);
-      heist.medal = medalFor(heist.final, heist.got.length);
-      const b = heist.best;
-      if (!b || RANK[heist.medal] > RANK[b.m] || (RANK[heist.medal] === RANK[b.m] && heist.final < b.t)) {
-        heist.best = { t: heist.final, m: heist.medal };
-        saveBest(heist.best);
-      }
-      route = [];
-      speed = 0;
-      sfx.alarm(false);
-      sfx.finish(heist.medal);
-      return;
-    }
-  }
-  let nearest = 9;
-  for (const L of lightsAt()) nearest = Math.min(nearest, Math.hypot(player.x - L.x, player.y - L.y));
-  if (nearest < SWEEP.catchR) {
-    heist.stop = HITSTOP;
-    heist.caught = SPOTTED_S;
-    heist.spotted++;
-    heist.flash = 0.35;
-    heist.shake = 0.3;
-    pose = "spotted";
-    route = [];
-    speed = 0;
-    sfx.spotted();
-    return;
-  }
-  const near = nearest < SWEEP.catchR + CLOSE;
-  if (near && !heist.near) { heist.closes++; sfx.close(); }
-  heist.near = near;
-  shardSpots.forEach((s, i) => {
-    if (heist.got.includes(i)) return;
-    if (Math.hypot(player.x - s.x, player.y - s.y) < SHARD_R) { heist.got.push(i); sfx.shard(heist.got.length); }
-  });
-  if (heist.phase === "terminal") {
-    const g = world.goals.terminal;
-    if (Math.hypot(player.x - g.x, player.y - g.y) < HACK_R && !moving) {
-      const before = Math.floor(heist.hackT / HACK_S * 8);
-      heist.hackT += dt;
-      pose = "hack";
-      const after = Math.floor(heist.hackT / HACK_S * 8);
-      if (after > before && after < 8) sfx.hackTick(after);
-      if (heist.hackT >= HACK_S) {
-        heist.phase = "exit";
-        heist.hackT = HACK_S;
-        heist.stop = 0.12;
-        heist.flash = 0.2;
-        pose = "";
-        setDoors(true);
-        sfx.hacked();
-        sfx.alarm(true);
-      }
-    } else {
-      if (pose === "hack") pose = "";
-      heist.hackT = Math.max(0, heist.hackT - dt * 2);
-    }
-  }
-}
-// The autopilot: a bot that plays the heist the way a careful player does. Shards nearest first, then the
-// terminal, then the exit; it steps one tile at a time and waits wherever a light would cross the next step.
-function autoGoals() {
-  const out = shardSpots.map((s, i) => ({ ...s, i })).filter((s) => !heist.got.includes(s.i));
-  if (heist.phase === "terminal") {
-    out.sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y));
-    return [...out, world.goals.terminal];
-  }
-  return [world.goals.exit];
-}
-function safeAlong(ax, ay, bx, by, pad) {
-  const d = Math.hypot(bx - ax, by - ay);
-  const T = d / 3 + 0.45;
-  for (let tau = 0; tau <= T; tau += 0.05) {
-    const k = Math.min(1, tau / Math.max(0.001, d / 3));
-    const px = ax + (bx - ax) * k, py = ay + (by - ay) * k;
-    for (const L of lightsAt(tau)) if (Math.hypot(px - L.x, py - L.y) < SWEEP.catchR + pad) return false;
-  }
-  return true;
-}
-function autopilot() {
-  if (route.length) return;
-  const goal = autoGoals()[0];
-  if (!goal) return;
-  if (heist.phase === "terminal" && goal === world.goals.terminal && Math.hypot(player.x - goal.x, player.y - goal.y) < HACK_R) return;
-  const path = pathfind(walkBlocked, player.x, player.y, goal.x, goal.y);
-  let next = path.find((p) => Math.hypot(p[0] - player.x, p[1] - player.y) > 0.05);
-  if (!next || (path.length && next === path[path.length - 1])) next = [goal.x, goal.y];
-  if (safeAlong(player.x, player.y, next[0], next[1], 0.15)) { route = [next]; return; }
-  // Waiting here is not safe either: step back to the last tile we came from.
-  if (!safeAlong(player.x, player.y, player.x, player.y, 0.05) && heist.backTo) route = [heist.backTo];
+  susBeep -= dt;
+  if (heist.sus > susBefore && susBeep <= 0) { sfx.detect(heist.sus); susBeep = 0.11 - 0.05 * heist.sus; }
 }
 function trackBack() {
   const c = [Math.floor(player.x) + 0.5, Math.floor(player.y) + 0.5];
@@ -428,96 +402,198 @@ function showMute() {
 }
 if (muteBtn) {
   showMute();
-  // Blur after a click, so a later Enter or Space (drop in, run again) does not press the button too.
+  // Blur after a click, so a later Enter or Space (start, next job) does not press the button too.
   muteBtn.addEventListener("click", () => { sfx.start(); toggleMute(); muteBtn.blur(); });
 }
 if (params.get("autopilot") === "1") heist.auto = true;
 const hud = document.getElementById("hud");
 const title = document.getElementById("title");
+const result = document.getElementById("result");
+const toastEl = document.getElementById("toast");
+const alertEl = document.getElementById("alert");
 const flashEl = document.getElementById("flash");
-let hudText = "";
+const dashBtn = document.getElementById("dash");
 function clock(t) {
   // Round to tenths first, so 9.96 reads 0:10.0 and 59.97 reads 1:00.0.
   const tenths = Math.round(t * 10);
   const m = Math.floor(tenths / 600), sec = (tenths - m * 600) / 10;
   return m + ":" + (sec < 10 ? "0" : "") + sec.toFixed(1);
 }
-const MEDAL_MARK = { gold: "★ GOLD", silver: "☆ SILVER", bronze: "· BRONZE" };
-function shardsText() {
-  return shardSpots.map((s, i) => (heist.got.includes(i) ? "◆" : "◇")).join("");
+const starText = (s) => s.map((on) => (on ? "★" : "☆")).join("");
+function stepState() {
+  const n = heist.shards.length, got = heist.got.length;
+  return {
+    shards: (got === n ? "done" : "") + "",
+    hack: heist.phase === "terminal" ? "now" : "done",
+    exit: heist.phase === "exit" ? "now" : heist.phase === "done" ? "done" : "",
+  };
 }
+let hudKey = "";
 function hudLine() {
-  if (!heist.on || attract) return "";
-  if (heist.phase === "done") {
-    const bonus = heist.got.length ? " − " + heist.got.length + "◆ " + (SHARD_BONUS * heist.got.length).toFixed(1) + " s = " + clock(heist.final) : "";
-    const medal = heist.medal ? "  " + MEDAL_MARK[heist.medal] : "";
-    const best = heist.best ? "Best " + clock(heist.best.t) + " " + MEDAL_MARK[heist.best.m] + " · " : "";
-    return "Out in " + clock(heist.last) + bonus + medal + "\n" + best + (phone() ? "Tap to run again" : "Click or R (pad A) to run again");
-  }
-  const top = shardsText() + "  " + clock(heist.t);
-  if (heist.caught > 0) return top + "\nSpotted · back to the start";
-  if (heist.phase === "terminal") {
-    if (heist.hackT > 0) {
-      const n = Math.round(heist.hackT / HACK_S * 8);
-      return top + "\nHacking " + "▮".repeat(n) + "▯".repeat(8 - n);
-    }
-    return top + "\nHack the terminal (amber ring)";
-  }
-  return top + "\nALARM · exit open · time the gate light";
-}
-function titleText() {
-  const rule = "Gold: all 3 ◆ and under " + MEDALS[0][1] + " s";
-  const best = heist.best ? rule + " · best " + clock(heist.best.t) + " " + MEDAL_MARK[heist.best.m] : rule;
-  const go = phone() ? "Tap to drop in" : "Click or Enter (pad A) to drop in";
-  return { best, go };
+  if (!heist.on || attract || heist.phase === "done") return "";
+  const n = heist.shards.length, got = heist.got.length;
+  const top = "Job " + (heist.jobIndex + 1) + " · " + heist.job.name + "   " + clock(heist.t) + " / par " + clock(heist.job.par);
+  const short = phone();
+  const bar = Math.round(heist.hackT / HACK_S * 8);
+  const hack = heist.phase === "terminal"
+    ? (heist.hackT > 0 ? "Hacking " + "▮".repeat(bar) + "▯".repeat(8 - bar) : short ? "▣ Hack" : "▣ Hack the terminal")
+    : "▣ ✓";
+  const exit = heist.phase === "exit" ? (short ? "⇲ Exit!" : "⇲ Run to the exit") : "⇲ Exit";
+  const shardsTxt = "◆".repeat(got) + "◇".repeat(n - got);
+  return (short ? clock(heist.t) + " / par " + clock(heist.job.par) : top) + "\n" + shardsTxt + " · " + hack + " · " + exit;
 }
 function drawHud() {
   if (title) {
     const show = heist.on && attract;
     if (title.hidden === show) title.hidden = !show;
-    if (show) {
-      const t = titleText();
-      const key = t.best + t.go;
-      if (title.dataset.key !== key) {
-        title.dataset.key = key;
-        title.querySelector(".best").textContent = t.best;
-        title.querySelector(".go").textContent = t.go;
-      }
-    }
+    if (show) drawTitle();
+  }
+  if (result) {
+    const show = heist.on && !attract && heist.phase === "done";
+    if (result.hidden === show) result.hidden = !show;
+    if (show) drawResult();
   }
   if (flashEl) {
-    // A catch or the hack flashes the screen; the alarm pulses it red, 1.4 times a second, until the exit.
-    // At most half strength: the catch should sting, not white out the street.
-    const hit = heist.on ? 0.5 * Math.min(1, heist.flash / 0.35) : 0;
-    const siren = heist.on && heist.phase === "exit" && heist.caught <= 0 ? 0.07 + 0.06 * Math.sin(time * Math.PI * 2.8) : 0;
-    flashEl.style.opacity = Math.max(hit, siren).toFixed(2);
-    flashEl.style.background = heist.caught > 0 || (hit <= siren) ? "#FF3D5A" : "#F3E9D6";
+    // A catch or the hack flashes the screen; the alarm pulses it red until the exit. At most half strength.
+    // Reduced motion: a low steady tint instead of flashes and a pulse, and no shake.
+    const hit = heist.on ? (calm() ? 0.18 : 0.5) * Math.min(1, heist.flash / 0.35) : 0;
+    const siren = heist.on && !attract && heist.phase === "exit" && heist.caught <= 0 ? (calm() ? 0.06 : 0.05 + 0.04 * Math.sin(time * Math.PI * 2.8)) : 0;
+    const sus = heist.on && !attract ? 0.28 * heist.sus : 0;
+    flashEl.style.opacity = Math.max(hit, siren, sus).toFixed(2);
+    flashEl.style.background = heist.caught > 0 || hit <= Math.max(siren, sus) ? "#FF3D5A" : "#F3E9D6";
   }
-  canvas.style.transform = heist.on && heist.shake > 0 ? "translate(" + (Math.round(Math.sin(time * 90) * 3)) + "px," + (Math.round(Math.cos(time * 70) * 2)) + "px)" : "";
+  canvas.style.transform = heist.on && heist.shake > 0 && !calm() ? "translate(" + (Math.round(Math.sin(time * 90) * 3)) + "px," + (Math.round(Math.cos(time * 70) * 2)) + "px)" : "";
+  if (toastEl) {
+    const on = heist.on && !attract && toast.t > 0 && !!toast.text;
+    if (toastEl.hidden === on) toastEl.hidden = !on;
+    if (on && toastEl.textContent !== toast.text) { toastEl.textContent = toast.text; toastEl.dataset.tone = toast.tone; }
+  }
+  if (alertEl) {
+    // One ring over the runner: red "!" while a light finds them, amber "▣" while the hack runs.
+    const hacking = heist.on && !attract && heist.phase === "terminal" && heist.hackT > 0 && heist.sus <= 0.02;
+    const on = heist.on && !attract && (heist.sus > 0.02 || heist.caught > 0 || hacking) && heist.phase !== "done";
+    if (alertEl.hidden === on) alertEl.hidden = !on;
+    if (on) {
+      const mode = hacking ? "hack" : "seen";
+      if (alertEl.dataset.mode !== mode) { alertEl.dataset.mode = mode; alertEl.textContent = hacking ? "▣" : "!"; }
+      const p = renderer.project(runnerTop || [player.x * TILE, 1.7 * TILE, player.y * TILE]);
+      const c = renderer.client(p.x, p.y, canvas.getBoundingClientRect());
+      alertEl.style.transform = "translate(" + Math.round(c.x - 18) + "px," + Math.round(c.y - 18) + "px)";
+      alertEl.style.setProperty("--k", (hacking ? heist.hackT / HACK_S : heist.caught > 0 ? 1 : heist.sus).toFixed(3));
+    }
+  }
+  if (dashBtn) {
+    const on = heist.on && !attract && heist.phase !== "done";
+    if (dashBtn.hidden === on) dashBtn.hidden = !on;
+    dashBtn.style.setProperty("--k", (1 - dashCool / DASH_COOL).toFixed(3));
+  }
   if (!hud) return;
   const t = hudLine();
-  if (t === hudText) return;
-  hudText = t;
-  hud.textContent = t;
+  const st = stepState();
+  const key = t + JSON.stringify(st);
+  if (key === hudKey) return;
+  hudKey = key;
   hud.hidden = !t;
+  const [top, steps] = t.split("\n");
+  hud.querySelector(".top").textContent = top || "";
+  hud.querySelector(".steps").textContent = steps || "";
+  hud.dataset.phase = heist.phase;
 }
-// Gamepad: left stick walks, LB and RB turn the camera, A or Start drops in and runs again.
-const pad = { a: false };
+function drawTitle() {
+  const j = JOBS[pick];
+  const p = progress[j.id] || {};
+  const open = unlocked(progress, pick);
+  const key = [pick, open, JSON.stringify(p), totalStars(progress), coarse()].join("|");
+  if (title.dataset.key === key) return;
+  title.dataset.key = key;
+  title.querySelector(".job").textContent = "Job " + (pick + 1) + " of " + JOBS.length + " · " + j.name;
+  title.querySelector(".stars").textContent = open ? starText(p.stars || [false, false, false]) + (p.t != null ? "  best " + clock(p.t) : "") : "Locked";
+  title.querySelector(".brief").textContent = open ? j.brief : "Escape job " + pick + " to open this one.";
+  title.querySelector(".total").textContent = "Stars " + totalStars(progress) + " / " + JOBS.length * 3;
+  title.querySelector(".prev").disabled = pick === 0;
+  title.querySelector(".next").disabled = pick === JOBS.length - 1;
+  const go = title.querySelector(".start");
+  go.disabled = !open;
+  go.textContent = coarse() ? "Tap to start" : "Start (Enter)";
+  title.querySelector(".keys").textContent = coarse()
+    ? "Drag to run · Dash button · two fingers turn"
+    : "WASD / arrows or click to run · Shift or Space to dash · Q E turn · pad: stick, B dash";
+}
+function drawResult() {
+  const key = [heist.jobIndex, heist.final, heist.stars.join(), newBest, coarse()].join("|");
+  if (result.dataset.key === key) return;
+  result.dataset.key = key;
+  const j = heist.job;
+  result.querySelector(".head").textContent = "Escaped! Job " + (heist.jobIndex + 1) + " · " + j.name;
+  const rows = result.querySelectorAll(".star");
+  const labels = ["Escape", "All " + heist.shards.length + " ◆ (" + heist.got.length + ")", "Under par " + clock(j.par)];
+  rows.forEach((r, i) => { r.textContent = (heist.stars[i] ? "★ " : "☆ ") + labels[i]; r.dataset.on = heist.stars[i] ? "1" : "0"; });
+  result.querySelector(".time").textContent = "Time " + clock(heist.final) + (newBest ? "  · new best!" : "") + (heist.spotted ? "  · spotted " + heist.spotted + "×" : "");
+  const hasNext = heist.jobIndex + 1 < JOBS.length;
+  const nb = result.querySelector(".next");
+  nb.hidden = !hasNext;
+  nb.textContent = coarse() ? "Next job" : "Next job (Enter)";
+  result.querySelector(".retry").textContent = coarse() ? "Retry" : "Retry (R)";
+  result.querySelector(".jobs").textContent = coarse() ? "Jobs" : "Jobs (Esc)";
+  result.querySelector(".total").textContent = hasNext ? "" : "That was the last job. Stars " + totalStars(progress) + " / " + JOBS.length * 3;
+}
+function resultNext() {
+  if (heist.jobIndex + 1 < JOBS.length) startJob(heist.jobIndex + 1);
+  else { resetHeist(); sfx.click(); }
+}
+function choose(d) {
+  const n = Math.max(0, Math.min(JOBS.length - 1, pick + d));
+  if (n !== pick) { pick = n; sfx.click(); }
+}
+if (title) {
+  title.querySelector(".prev").addEventListener("click", (e) => { e.stopPropagation(); sfx.start(); choose(-1); e.currentTarget.blur(); });
+  title.querySelector(".next").addEventListener("click", (e) => { e.stopPropagation(); sfx.start(); choose(1); e.currentTarget.blur(); });
+  title.querySelector(".start").addEventListener("click", (e) => { e.stopPropagation(); sfx.start(); startJob(pick); e.currentTarget.blur(); });
+}
+if (result) {
+  result.querySelector(".next").addEventListener("click", (e) => { e.currentTarget.blur(); resultNext(); });
+  result.querySelector(".retry").addEventListener("click", (e) => { e.currentTarget.blur(); resetHeist(); sfx.click(); });
+  result.querySelector(".jobs").addEventListener("click", (e) => { e.currentTarget.blur(); toTitle(); sfx.click(); });
+}
+if (dashBtn) {
+  let viaPointer = false;
+  dashBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); sfx.start(); viaPointer = true; tryDash(); });
+  // A screen reader, switch access or the keyboard sends only a click.
+  dashBtn.addEventListener("click", (e) => { e.stopPropagation(); if (viaPointer) { viaPointer = false; return; } sfx.start(); tryDash(); });
+}
+// Gamepad: left stick runs, B dashes, LB and RB turn the camera. On the title, left and right pick a job and
+// A or Start starts it. On the result, A is next job, X retries, Back is the job list.
+const pad = { a: false, b: false, x: false, back: false, lr: 0 };
+let padHeld = false;
 function pollPad(dt) {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = [...pads].find((p) => p && p.connected);
+  padHeld = false;
   if (!gp) return null;
   const dz = (v) => (Math.abs(v) < 0.25 ? 0 : v);
-  const press = !!(gp.buttons[0] && gp.buttons[0].pressed) || !!(gp.buttons[9] && gp.buttons[9].pressed);
-  if (press && !pad.a) {
-    sfx.start();
-    if (attract) attract = false;
-    else if (heist.on && heist.phase === "done") { resetHeist(); sfx.click(); }
+  const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const a = btn(0) || btn(9), b = btn(1), x = btn(2), back = btn(8);
+  const sx = dz(gp.axes[0] || 0), sy = dz(gp.axes[1] || 0);
+  if (attract) {
+    const lr = btn(14) || sx < -0.6 ? -1 : btn(15) || sx > 0.6 ? 1 : 0;
+    if (lr && lr !== pad.lr) choose(lr);
+    pad.lr = lr;
+    if (a && !pad.a) startJob(pick);
+  } else if (heist.on && heist.phase === "done") {
+    if (resultGrace > 0) { /* let the card show first */ }
+    else if (a && !pad.a) resultNext();
+    else if (x && !pad.x) { resetHeist(); sfx.click(); }
+    else if (back && !pad.back) toTitle();
+  } else {
+    if (b && !pad.b) tryDash();
+    if (back && !pad.back) toTitle();
   }
-  pad.a = press;
-  if (gp.buttons[4] && gp.buttons[4].pressed) yaw -= 90 * dt;
-  if (gp.buttons[5] && gp.buttons[5].pressed) yaw += 90 * dt;
-  return { x: dz(gp.axes[0] || 0), y: dz(gp.axes[1] || 0) };
+  pad.a = a; pad.b = b; pad.x = x; pad.back = back;
+  if (btn(4)) yaw -= 90 * dt;
+  if (btn(5)) yaw += 90 * dt;
+  if (attract) return null;
+  padHeld = !!(sx || sy);
+  return { x: sx, y: sy };
 }
 function aim(s, cam, uv) {
   const o = s.orient || 0;
@@ -535,16 +611,29 @@ function camera() {
   const hold = Math.tan(FOV_PORTRAIT / 2);
   const lens = Math.tan(fov / 2);
   const span = Math.abs(Math.cos(yr)) + Math.abs(Math.sin(yr));
-  const establishing = !attract && player.y > 4;
-  const tiles = portrait
-    ? (attract ? 8.4 : establishing ? 6 : 7.25) * span
-    : (attract ? TILES + 1 : establishing ? 10 : TILES);
+  // The whole block stays in frame on a wide screen: the camera leans toward the runner by `follow` only.
+  // A phone is narrow: it follows the runner closer and shows the whole block across.
+  const tiles = portrait ? (attract ? 8.4 : 7.25) * span : (attract ? TILES + 1 : TILES);
   const dist = (tiles * TILE) / (2 * hold * aspect);
-  const cx = (attract ? 3 : player.x) * TILE;
-  const cz = (attract ? 3 : player.y) * TILE;
-  const along = attract ? 16 : establishing ? TILE * (portrait ? -2 : -0.3125) : 36;
-  const lift = establishing ? TILE * (portrait ? 4.125 : 5.625) : 0;
-  const focus = [cx + Math.sin(yr) * along, lift, cz + Math.cos(yr) * along];
+  // Scene checks (the heist off) keep the phone framing they were written against: follow fully, lean forward.
+  const sceneCheck = !heist.on;
+  const follow = attract ? 0 : portrait ? (sceneCheck ? 1 : 0.8) : 0.25;
+  let ox = (player.x - 3) * follow, oz = (player.y - 3) * follow;
+  if (portrait && !attract && !sceneCheck) {
+    // Across the screen a phone has little slack: keep the follow inside it, so the far side of the block (a
+    // shard, the exit, a light coming) never slides off. Along the view there is room to follow.
+    const rx = Math.cos(yr), rz = -Math.sin(yr);
+    const across = ox * rx + oz * rz;
+    const slack = Math.max(0.2, tiles / 2 - 3 * span);
+    const keep = Math.max(-slack, Math.min(slack, across));
+    ox += (keep - across) * rx;
+    oz += (keep - across) * rz;
+  }
+  const cx = (3 + ox) * TILE;
+  const cz = (3 + oz) * TILE;
+  // Negative leans the frame away from the camera, so the block sits in the middle of the screen, not high.
+  const along = attract ? 0 : sceneCheck && portrait ? 36 : -6;
+  const focus = [cx + Math.sin(yr) * along, 0, cz + Math.cos(yr) * along];
   const cam = [
     focus[0] + Math.cos(tr) * Math.sin(yr) * dist,
     focus[1] + Math.sin(tr) * dist,
@@ -564,7 +653,7 @@ function camera() {
   cam[1] -= right[1] * sx + up[1] * sy;
   cam[2] -= right[2] * sx + up[2] * sy;
   lastCam = cam;
-  return { cam, focus, dist };
+  return { cam, focus, dist, right, up };
 }
 function scatterRain() {
   const w = renderer.view.artW || 320;
@@ -654,10 +743,20 @@ function frameUV(name, flip) {
   if (flip) { const t = u0; u0 = u1; u1 = t; }
   return [u0, v0, u1, v1];
 }
+// In play the runner is a camera-facing sprite (the atlas's side-view frames: idle, a four-frame run, hack,
+// spotted), the HD-2D way of standing 2D characters in a 3D world. From this steep camera the slice stack read as a
+// blob. Scene checks keep the stack, with the flat cards only for crouch, hack and spotted.
 function flatPose() {
-  return pose === "crouch" || pose === "hack" || pose === "spotted";
+  return heist.on || pose === "crouch" || pose === "hack" || pose === "spotted";
 }
+let screenFace = 1;
+let runnerTop = null;
 function runnerFrame() {
+  if (heist.on) {
+    if (pose === "hack" || pose === "spotted") return "runner_" + pose;
+    if (moving) return "runner_run_" + (Math.floor(time * 10) % 4);
+    return "runner_idle";
+  }
   if (pose === "idle") return "runner_idle";
   if (flatPose()) return "runner_" + pose;
   if (pose === "run" || moving) return "runner_run_" + (Math.floor(time * 8) % 2);
@@ -728,19 +827,50 @@ function pushStack(runner) {
   sh.uv = top.uv;
   runner.push(sh);
 }
+const lids = new Map();
+function lidOf(s) {
+  let l = lids.get(s);
+  if (!l) { l = { ...s }; lids.set(s, l); }
+  return l;
+}
 function scene() {
   fit();
-  const { cam, focus, dist } = camera();
+  const { cam, focus, dist, right: camR, up: camU } = camera();
   const aspect = renderer.view.artW / Math.max(1, renderer.view.artH);
   const portrait = renderer.view.artH > renderer.view.artW;
   const [near, far] = planes(dist);
   const view = lookAt(cam, focus, [0, 1, 0]);
   const proj = perspective(renderer.view.artH > renderer.view.artW ? FOV_PORTRAIT : FOV_LAND, renderer.view.artW / renderer.view.artH, near, far);
   const cuts = new Set();
+  // A building between the camera and the runner loses its upper storeys. In a heist so does one in front of the
+  // next goal, a shard or a light, so nothing the player needs is ever behind a wall.
+  const targets = [];
   if (cutaway && !rayHits(cam[0], cam[2], player.x * TILE, player.y * TILE, world.machine)) {
-    const px = player.x * TILE, pz = player.y * TILE;
-    world.buildings.forEach((b, i) => { if (hits(cam[0], cam[2], px, pz, b)) cuts.add(i); });
-    world.fillers.forEach((b) => { if (hits(cam[0], cam[2], px, pz, b)) cuts.add(b.bid); });
+    targets.push([player.x, player.y], [player.x - 0.35, player.y], [player.x + 0.35, player.y]);
+  }
+  if (heist.on && !attract) {
+    const g = heist.goal();
+    if (g) targets.push([g.x, g.y]);
+    heist.shards.forEach((sp, i) => { if (!heist.got.includes(i)) targets.push([sp.x, sp.y]); });
+    for (const L of heist.lights()) targets.push([L.x, L.y]);
+  }
+  const inside = (px, pz, b) => Math.abs(px - b.x) <= b.hx && Math.abs(pz - b.z) <= b.hz;
+  for (const [tx, tz] of targets) {
+    const px = tx * TILE, pz = tz * TILE;
+    // A one-storey lot hides nothing at this tilt, so only taller ones are cut. A point inside a box (a light at
+    // the end of its swing over a roof) is not hidden by that box, and cutting it would not reveal it anyway.
+    world.buildings.forEach((b, i) => { if (b.h > 1 && !inside(px, pz, b) && hits(cam[0], cam[2], px, pz, b)) cuts.add(i); });
+    world.fillers.forEach((b) => { if (!inside(px, pz, b) && hits(cam[0], cam[2], px, pz, b)) cuts.add(b.bid); });
+  }
+  // Lots that touch share walls that were never built (a face starts above its neighbour's roof), so a cut lot
+  // takes its taller neighbours down with it; otherwise the uncut one shows a hole where the shared wall was.
+  for (let grew = true; grew;) {
+    grew = false;
+    world.buildings.forEach((b, i) => {
+      if (cuts.has(i) || b.h <= 1) return;
+      const touch = world.buildings.some((o, j) => cuts.has(j) && Math.abs(o.tx - b.tx) + Math.abs(o.ty - b.ty) === 1);
+      if (touch) { cuts.add(i); grew = true; }
+    });
   }
   const lights = lightsNow();
   const runner = [];
@@ -752,18 +882,28 @@ function scene() {
       if (!flatPose()) continue;
       s.x = player.x * TILE;
       s.z = player.y * TILE;
-      placeCard(s, runFr, runName, 1.5);
-      s.uv = frameUV(runName, facing < 0);
-      const yr = yaw * Math.PI / 180;
-      s.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
+      placeCard(s, runFr, runName, heist.on ? 0.85 : 1.5);
+      // The frames face right; in play they flip by which way the runner moves across the screen.
+      s.uv = frameUV(runName, heist.on ? screenFace < 0 : facing < 0);
       s.sign = 0;
-      aim(s, cam, s.uv);
+      if (heist.on) {
+        // A billboard facing the camera, so the sprite is never squashed by the tilt; it stands on its feet.
+        s.orient = 3;
+        s.y = Math.max(0.2, s.y - s.hz);
+        // The meter ring floats just above the sprite's head.
+        runnerTop = [s.x + camU[0] * s.hz * 2.3, s.y + camU[1] * s.hz * 2.3, s.z + camU[2] * s.hz * 2.3];
+      } else {
+        const yr = yaw * Math.PI / 180;
+        s.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
+        aim(s, cam, s.uv);
+      }
       runner.push(s);
     } else if (s.kind === 3 && s.sign >= 1) {
       const meta = world.signs[s.sign - 1];
       const on = override[s.sign - 1] !== false;
       s.uv = frameUV(meta.frame + (on ? "_on" : "_off"), false);
-      if (s.bid < 0 || !cuts.has(s.bid) || s.low) rest.push(s);
+      // Plates stand on storeys 0 and 1, in front of the face, so they stay when their lot is cut.
+      rest.push(s);
     } else if (s.kind === 6) {
       s.uv = frameUV("steam_vent_" + (Math.floor(time * 8) % 4), false);
       aim(s, cam, s.uv);
@@ -783,6 +923,11 @@ function scene() {
       s.orient = placed.orient;
       aim(s, cam, s.uv0);
       rest.push(s);
+    } else if (s.kind === 11 && s.bid >= 0 && s.bid < world.buildings.length && cuts.has(s.bid)) {
+      // A cut building keeps a lid one storey up, so it reads as a low building, not a hollow box.
+      const lid = lidOf(s);
+      lid.y = TILE;
+      rest.push(lid);
     } else if (s.bid < 0 || !cuts.has(s.bid) || s.low) {
       if (s.kind === 8 && s.sign < 0) {
         const zFace = (s.orient || 0) >= 1.5;
@@ -791,57 +936,131 @@ function scene() {
         if (nx * (cam[0] - s.x) + nz * (cam[2] - s.z) <= 0) continue;
       }
       if (s.kind === 16) s.sign = hack.flash > 0 ? 1 : 0;
+      // The clean look keeps the outer ring quiet: no rooftop clutter on the filler blocks.
+      if (s.kind === 12 && heist.on && s.bid >= world.buildings.length) continue;
       if (s.kind === 9 || s.kind === 12) aim(s, cam, s.uv0);
       rest.push(s);
     }
   }
   if (heist.on && !attract) {
-    const [L, G] = lightsAt();
-    lightSlot.x = L.x * TILE;
-    lightSlot.z = L.y * TILE;
-    // Red when it has you; a flicker of red when it passes close (the wind-up before a catch).
-    const warn = heist.near ? 0.35 + 0.25 * Math.sin(time * 40) : 0;
-    lightSlot.sign = heist.caught > 0 ? 1 : warn;
-    rest.push(lightSlot);
-    if (G) {
-      gateSlot.x = G.x * TILE;
-      gateSlot.z = G.y * TILE;
-      gateSlot.sign = lightSlot.sign;
-      rest.push(gateSlot);
-    }
     const yr0 = yaw * Math.PI / 180;
-    shardSpots.forEach((sp, i) => {
-      if (heist.got.includes(i)) return;
-      const sl = shardSlots[i];
+    const side = Math.abs(Math.sin(yr0)) > Math.abs(Math.cos(yr0)) ? 1 : 2;
+    // Light tracks first, so the light itself draws over its dots. Alarm tracks show once the alarm is on.
+    for (const t of trackSlots) {
+      if (heist.job.lights[t.li].alarm && heist.phase === "terminal") continue;
+      rest.push(t.slot);
+    }
+    // Each light: a solid catch ring at its exact reach, dense inside, and a sparse near-miss halo outside.
+    // It goes red as the meter fills, and flashes red while it has the runner.
+    const red = heist.caught > 0 ? 1 : Math.min(1, heist.sus * 1.15);
+    heist.lights().forEach((L, i) => {
+      if (i >= lightSlots.length) return;
+      const s = lightSlots[i], h = haloSlots[i];
+      s.x = h.x = L.x * TILE;
+      s.z = h.z = L.y * TILE;
+      s.hx = s.hz = L.r * TILE;
+      h.hx = h.hz = (L.r + CLOSE) * TILE;
+      const inMe = Math.hypot(player.x - L.x, player.y - L.y) < L.r + 0.05;
+      s.sign = inMe || heist.caught > 0 ? red : heist.near ? 0.2 : 0;
+      h.sign = 8 + (inMe ? red : 0) * 0.79;
+      rest.push(h, s);
+    });
+    shardSlots.forEach((sl, i) => {
+      const sp = heist.shards[i];
+      if (!sp || heist.got.includes(i)) return;
       sl.x = sp.x * TILE;
       sl.z = sp.y * TILE;
       sl.hx = 0.26 * TILE;
       sl.hz = 0.34 * TILE;
-      sl.y = (0.42 + 0.06 * Math.sin(time * 3 + i * 2)) * TILE;
-      sl.orient = Math.abs(Math.sin(yr0)) > Math.abs(Math.cos(yr0)) ? 1 : 2;
-      aim(sl, cam, lightSlot.uv);
+      sl.y = (0.48 + 0.06 * Math.sin(time * 3 + i * 2)) * TILE;
+      sl.orient = side;
+      aim(sl, cam, sl.uv);
       rest.push(sl);
+      const bm = shardBeams[i];
+      bm.x = sl.x;
+      bm.z = sl.z;
+      bm.hx = 0.05 * TILE;
+      bm.hz = 0.9 * TILE;
+      bm.y = 0.9 * TILE;
+      bm.orient = side;
+      aim(bm, cam, bm.uv);
+      rest.push(bm);
     });
-    const g = heist.phase === "terminal" ? world.goals.terminal : heist.phase === "exit" ? world.goals.exit : null;
+    const g = heist.goal();
+    const tint = heist.phase === "exit" ? 0.25 : 0;
     if (g && heist.caught <= 0) {
-      // The ring stays inside the hack zone (HACK_R), so standing anywhere in it hacks.
-      const r = (HACK_R - 0.05 + 0.04 * Math.sin(time * 5)) * TILE;
+      // The ring stays inside the goal's reach, so standing anywhere in it counts.
+      const reach = heist.phase === "exit" ? 0.55 : HACK_R;
+      const r = (reach - 0.05 + 0.04 * Math.sin(time * 5)) * TILE;
       goalSlot.x = g.x * TILE;
       goalSlot.z = g.y * TILE;
-      goalSlot.hx = r;
-      goalSlot.hz = r;
+      goalSlot.hx = goalSlot.hz = r;
+      goalSlot.sign = 2 + tint;
       rest.push(goalSlot);
       // The beam stands on the goal, three tiles tall, turned to face the camera like the runner card.
-      const yr = yaw * Math.PI / 180;
       beamSlot.x = g.x * TILE;
       beamSlot.z = g.y * TILE;
-      beamSlot.hx = 0.09 * TILE;
+      beamSlot.hx = 0.1 * TILE;
       beamSlot.hz = 1.5 * TILE;
       beamSlot.y = 1.5 * TILE;
-      beamSlot.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
-      // aim() turns hx toward the camera, as for the runner card, so back-face culling keeps the beam.
-      aim(beamSlot, cam, lightSlot.uv);
+      beamSlot.orient = side;
+      beamSlot.sign = 3 + tint;
+      aim(beamSlot, cam, beamSlot.uv);
       rest.push(beamSlot);
+      // The guide path: dots along the walk to the goal, flowing toward it.
+      if (!frozen()) {
+        const path = pathfind(walkBlocked, player.x, player.y, g.x, g.y);
+        if (path.length) path[path.length - 1] = [g.x, g.y];
+        const pts = [[player.x, player.y], ...path];
+        const gap = 0.42;
+        let carry = gap - ((time * 1.4) % gap);
+        let n = 0;
+        let walked = 0;
+        for (let k = 0; k + 1 < pts.length && n < pathSlots.length; k++) {
+          const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
+          const len = Math.hypot(bx - ax, by - ay);
+          let u = carry;
+          while (u < len && n < pathSlots.length) {
+            const at = walked + u;
+            const left = Math.hypot(g.x - (ax + (bx - ax) * u / len), g.y - (ay + (by - ay) * u / len));
+            if (at > 0.4 && left > 0.35) {
+              const d = pathSlots[n++];
+              d.x = (ax + (bx - ax) * u / len) * TILE;
+              d.z = (ay + (by - ay) * u / len) * TILE;
+              d.hx = d.hz = 0.065 * TILE;
+              d.sign = 6 + tint;
+              rest.push(d);
+            }
+            u += gap;
+          }
+          carry = u - len;
+          walked += len;
+        }
+      }
+    }
+    if (heist.phase === "terminal" && heist.hackT > 0) {
+      arcSlot.x = heist.job.terminal.x * TILE;
+      arcSlot.z = heist.job.terminal.y * TILE;
+      arcSlot.hx = arcSlot.hz = (HACK_R + 0.08) * TILE;
+      arcSlot.sign = 9 + Math.min(0.99, heist.hackT / HACK_S);
+      rest.push(arcSlot);
+    }
+    puffs.forEach((p, i) => {
+      const s = puffSlots[i];
+      const k = p.t / p.life;
+      s.x = p.x * TILE;
+      s.z = p.y * TILE;
+      // They float up as they fade, so a burst at the runner's feet still shows above the runner.
+      s.hx = s.hz = (0.05 + 0.08 * k) * TILE;
+      s.y = (0.15 + 1.1 * (1 - k)) * TILE;
+      s.sign = 6 + p.tint;
+      rest.push(s);
+    });
+    if (heist.phase !== "done") {
+      ringSlot.x = player.x * TILE;
+      ringSlot.z = player.y * TILE;
+      ringSlot.hx = ringSlot.hz = (0.4 + 0.03 * Math.sin(time * 6)) * TILE;
+      rest.push(ringSlot);
     }
   }
   if (!flatPose()) {
@@ -860,7 +1079,20 @@ function scene() {
     s.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
     s.sign = 2;
     aim(s, cam, frameUV(name, facing < 0));
-    runner.push(s);
+    // The clean look outlines by depth; the sign-coloured rim card would only paint a halo over it.
+    if (!heist.on) runner.push(s);
+  }
+  // Searchlight pools for the clean look: x, y in tiles, the catch radius, and how red the meter has it.
+  const spots = new Float32Array(16);
+  let spotN = 0;
+  if (heist.on && !attract) {
+    const red = heist.caught > 0 ? 1 : Math.min(1, heist.sus * 1.15);
+    for (const L of heist.lights()) {
+      if (spotN >= 4) break;
+      const inMe = Math.hypot(player.x - L.x, player.y - L.y) < L.r + 0.05;
+      spots.set([L.x, L.y, L.r, inMe || heist.caught > 0 ? red : 0], spotN * 4);
+      spotN++;
+    }
   }
   let nearD = 2;
   let outline = [0, 0, 0];
@@ -875,6 +1107,8 @@ function scene() {
       outline = [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
     }
   }
+  // The clean look outlines by depth; the sign-coloured rim is for scene checks.
+  if (heist.on) outlineOn = 0;
   shownOutline = { on: outlineOn, colour: outline.slice() };
   renderer.tile = TILE;
 
@@ -939,6 +1173,10 @@ function scene() {
     // The night grade is what players see. Scene checks (the heist switched off) draw the block ungraded,
     // because their colour classifiers are written against the base palette.
     grade: heist.on ? 1 : 0,
+    // The clean look: whenever the game is live (title, jobs, results). Scene checks keep the base look.
+    look: heist.on ? 1 : 0,
+    camR, camU,
+    spots, spotN, planes: [near, far],
   };
 }
 function step(dt) {
@@ -953,7 +1191,9 @@ function step(dt) {
   mx = Math.max(-1, Math.min(1, mx));
   my = Math.max(-1, Math.min(1, my));
   const padStick = pollPad(dt);
-  if (padStick && (padStick.x || padStick.y)) { mx = Math.max(-1, Math.min(1, mx + padStick.x)); my = Math.max(-1, Math.min(1, my + padStick.y)); if (attract) { attract = false; sfx.start(); } }
+  if (padStick && (padStick.x || padStick.y)) { mx = Math.max(-1, Math.min(1, mx + padStick.x)); my = Math.max(-1, Math.min(1, my + padStick.y)); }
+  // On the title card nothing walks: left and right pick a job instead.
+  if (attract && heist.on) { mx = 0; my = 0; }
   if (frozen()) { mx = 0; my = 0; route = []; speed = 0; }
   trackBack();
   const pushing = mx !== 0 || my !== 0;
@@ -974,15 +1214,24 @@ function step(dt) {
     }
     faceT += dt;
     if (faceT >= 0.08) facing = faceWant;
-    tryMove(dx * 3 * speed * dt, dy * 3 * speed * dt);
+    const across = Math.sin(head - yaw * Math.PI / 180);
+    if (Math.abs(across) > 0.2) screenFace = across > 0 ? 1 : -1;
+    if (dashT > 0) tryMove(dashDir[0] * DASH_SPEED * 3 * dt, dashDir[1] * DASH_SPEED * 3 * dt);
+    else tryMove(dx * 3 * speed * dt, dy * 3 * speed * dt);
+  } else if (dashT > 0 && !route.length) {
+    // A dash from standing still goes the way the runner faces.
+    moving = true;
+    tryMove(dashDir[0] * DASH_SPEED * 3 * dt, dashDir[1] * DASH_SPEED * 3 * dt);
   } else if (route.length) {
     const [tx, ty] = route[0];
     const dx = tx - player.x, dy = ty - player.y;
     const d = Math.hypot(dx, dy);
-    const step = 3 * dt;
+    const step = 3 * dt * (dashT > 0 ? DASH_SPEED : 1);
     moving = true;
     if (dx || dy) head = Math.atan2(dx, dy);
     if (dx) facing = dx > 0 ? 1 : -1;
+    const across = Math.sin(head - yaw * Math.PI / 180);
+    if (Math.abs(across) > 0.2) screenFace = across > 0 ? 1 : -1;
     // A route obeys the same collision as the stick: it slides along the machine, and gives up if it is stuck.
     const k = Math.min(1, step / Math.max(d, 1e-6));
     const ox = player.x, oy = player.y;
@@ -992,6 +1241,7 @@ function step(dt) {
   }
   hack = hackStep(hack, dt, holding);
   heistStep(dt);
+  stepPuffs(dt);
   scatterRain();
   for (let i = 0; i < 60; i++) {
     let x = drops[i * 2] + 28 * dt;
@@ -1047,7 +1297,12 @@ canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointerdown", (e) => {
   try { canvas.setPointerCapture?.(e.pointerId); } catch (err) { /* already released */ }
   sfx.start();
-  if (attract) { attract = false; eatClick = true; }
+  if (attract) {
+    eatClick = true;
+    // A tap on the block from the title card starts the job it shows.
+    if (heist.on) startJob(pick);
+    else attract = false;
+  }
   active.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, btn: e.button, drag: false, machine: onMachine(e.clientX, e.clientY), done: heist.on && heist.phase === "done" });
   holding = [...active.values()].some((p) => p.machine) && hack.flash <= 0 && hack.cool <= 0;
   if (active.size >= 2) { multi = true; dragged = true; }
@@ -1056,7 +1311,7 @@ canvas.addEventListener("pointermove", (e) => {
   const p = active.get(e.pointerId);
   if (!p) return;
   if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 8) { p.drag = true; dragged = true; }
-  if (phone() && active.size >= 2) {
+  if (touchy() && active.size >= 2) {
     yaw -= (e.clientX - p.x) * 0.45;
     tilt = clampTilt(tilt + (e.clientY - p.y) * 0.15);
     p.x = e.clientX;
@@ -1065,10 +1320,10 @@ canvas.addEventListener("pointermove", (e) => {
     stick.y = 0;
     multi = true;
     dragged = true;
-  } else if (phone() && p.drag) {
+  } else if (touchy() && p.drag) {
     stick.x = Math.max(-1, Math.min(1, (e.clientX - p.sx) / 48));
     stick.y = Math.max(-1, Math.min(1, (e.clientY - p.sy) / 48));
-  } else if (!phone() && p.btn === 2 && p.drag) {
+  } else if (!touchy() && p.btn === 2 && p.drag) {
     yaw -= (e.clientX - p.x) * 0.4;
     p.x = e.clientX;
   }
@@ -1080,16 +1335,15 @@ function endPointer(e) {
   if (active.size) return;
   stick.x = 0;
   stick.y = 0;
-  if (heist.on && heist.phase === "done" && p.done && !dragged && !multi && e.type === "pointerup" && (phone() || p.btn === 0)) {
-    resetHeist();
-    sfx.click();
+  if (heist.on && heist.phase === "done") {
+    // The result card's buttons decide what comes next; a stray tap on the street does nothing.
     eatClick = false;
     dragged = false;
     multi = false;
     holding = false;
     return;
   }
-  const walk = !eatClick && !dragged && !multi && !p.machine && (phone() || p.btn === 0);
+  const walk = !eatClick && !dragged && !multi && !p.machine && (touchy() || p.btn === 0);
   if (!active.size) holding = false;
   eatClick = false;
   dragged = false;
@@ -1100,46 +1354,79 @@ canvas.addEventListener("pointerup", endPointer);
 canvas.addEventListener("pointercancel", endPointer);
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  attract = false;
+  // On the job list the wheel only tilts; it never starts a job behind the card's back.
+  if (!heist.on) attract = false;
   tilt = clampTilt(tilt - Math.sign(e.deltaY) * 3);
 }, { passive: false });
 addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
-  if (k.startsWith("arrow")) e.preventDefault();
-  if (attract) attract = false;
+  if (k.startsWith("arrow") || k === " ") e.preventDefault();
   sfx.start();
   if (k === "m") { if (!e.repeat) toggleMute(); return; }
-  if (heist.on && heist.phase === "done" && (k === "r" || k === "enter")) { resetHeist(); sfx.click(); return; }
+  // A focused card button gets its own Enter and Space; the page does not act on them too.
+  if ((k === "enter" || k === " ") && e.target && e.target.closest && e.target.closest("button, a")) return;
+  if (heist.on && attract) {
+    // The title card: left and right pick a job, Enter or Space starts it.
+    if (k === "arrowleft" || k === "a") choose(-1);
+    else if (k === "arrowright" || k === "d") choose(1);
+    else if ((k === "enter" || k === " ") && !e.repeat) startJob(pick);
+    return;
+  }
+  if (attract) attract = false;
+  if (heist.on && heist.phase === "done") {
+    // Not Space (it is the dash, and a dash into the exit should not skip the card), and not in the first
+    // half second, so a key already on its way does not skip the result.
+    if (e.repeat || resultGrace > 0) return;
+    if (k === "enter" || k === "n") resultNext();
+    else if (k === "r") { resetHeist(); sfx.click(); }
+    else if (k === "escape") { toTitle(); sfx.click(); }
+    return;
+  }
+  if (heist.on) {
+    if ((k === "shift" || k === " ") && !e.repeat) { tryDash(); return; }
+    if (k === "escape") { toTitle(); sfx.click(); return; }
+    if (k === "r" && !e.repeat) { resetHeist(); sfx.click(); say("Restart", "", 0.8); return; }
+  }
   keys.add(k);
 });
 addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 
 window.__test = {
   // heist* calls drive the heist. Any other call is a scene check, and switches the heist off for that page.
-  heist: () => ({ ...heist, light: sweepAt(heist.sweepT), terminal: world.goals.terminal, exit: world.goals.exit }),
-  heistOn: () => { heist.on = true; attract = false; resetHeist(); },
-  // pin: hold the searchlight at time t, so a check can walk a known path.
-  heistSweep: (t, pin) => { heist.sweepT = t; heist.pin = pin ? t : null; },
-  heistUnpin: () => { heist.pin = null; heist.gatePin = null; },
+  heist: () => ({
+    on: heist.on, job: heist.jobIndex, id: heist.job.id, name: heist.job.name, par: heist.job.par,
+    phase: heist.phase, t: heist.t, lt: heist.lt, sus: heist.sus, caught: heist.caught, spotted: heist.spotted,
+    got: heist.got.slice(), closes: heist.closes, final: heist.final, stars: heist.stars.slice(), hackT: heist.hackT,
+    terminal: heist.job.terminal, exit: heist.job.exit, spawn: heist.job.spawn, attract, newBest, dashCool, dashT,
+    dashes: heist.dashes, pick, toast: toast.t > 0 ? toast.text : "", player: { x: player.x, y: player.y }, pose,
+  }),
+  // Start a job as the title card's Start does (job 0 by default), or go back to the title.
+  heistOn: (i = 0) => { heist.on = true; startJob(i); },
+  heistTitle: () => { heist.on = true; toTitle(); },
+  heistUnlockAll: () => { JOBS.forEach((j) => { if (!progress[j.id]) progress[j.id] = { stars: [true, false, false], t: 99 }; }); saveProgress(keep, progress); },
+  heistProgress: () => JSON.parse(JSON.stringify(progress)),
+  // pin: hold the lights at light time t, so a check can walk a known path.
+  heistPin: (t) => { heist.lt = t; heist.pin = t; },
+  heistUnpin: () => { heist.pin = null; },
   // Walk to a tile the way a tap does.
   heistGo: (x, y) => { route = pathfind(walkBlocked, player.x, player.y, x, y); },
-  heistGate: (t, pin) => { heist.gateT = t; heist.gatePin = pin ? t : null; },
+  heistPlace: (x, y) => { player.x = x; player.y = y; route = []; dashT = 0; },
+  // Set the run clock (it starts with the first step, which a teleport does not take).
+  heistClock: (t) => { heist.t = t; heist.started = true; },
   heistAuto: (on) => { heist.auto = !!on; },
-  heistShards: () => shardSpots.map((sp, i) => ({ ...sp, got: heist.got.includes(i) })),
-  heistLights: () => lightsAt(),
-  // The closest each light comes to a point over 300 s of sweep (alarm rate for the street light after the hack).
-  heistReach: (pts) => pts.map(([x, y]) => {
-    let street = 9, gate = 9;
-    for (let t = 0; t < 300; t += 0.01) {
-      const L = sweepAt(t), G = gateAt(t);
-      street = Math.min(street, Math.hypot(x - L.x, y - L.y));
-      gate = Math.min(gate, Math.hypot(x - G.x, y - G.y));
-    }
-    return { x, y, street: +street.toFixed(3), gate: +gate.toFixed(3) };
-  }),
-  heistCatchR: () => SWEEP.catchR,
-  heistMedals: () => MEDALS.map(([name, t, shards]) => ({ name, t: Number.isFinite(t) ? t : null, shards })),
+  heistDash: () => tryDash(),
+  heistShards: () => heist.shards.map((sp, i) => ({ ...sp, got: heist.got.includes(i) })),
+  heistLights: () => heist.lights(),
+  heistJobs: () => JOBS.map((j) => ({ id: j.id, name: j.name, par: j.par, lights: j.lights.length })),
+  heistCuts: () => {
+    const { cam } = camera();
+    const out = [];
+    world.buildings.forEach((b, i) => { if (hits(cam[0], cam[2], player.x * TILE, player.y * TILE, b)) out.push(i); });
+    return out;
+  },
   heistSound: () => sfx.status(),
+  // ready() is a scene check (it switches the heist off); heist checks wait on this one instead.
+  heistReady: () => ready,
   hud: () => (hud ? hud.textContent : ""),
   // A block roof (the tallest lot) and every filler roof, in tiles, with z the roof height in world units.
   roofs: () => {
@@ -1248,6 +1535,7 @@ window.__test = {
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY, tilePx: Math.abs(tile.y - foot.y) };
   },
 };
+loadJob(pick);
 const fpsWant = params.get("fps") === "1";
 const fpsEl = document.createElement("div");
 fpsEl.id = "fps";
@@ -1265,7 +1553,7 @@ for (const k of Object.keys(window.__test)) {
   if (k.startsWith("heist") || ["hud", "state", "roofs", "project", "pixel", "view"].includes(k)) continue;
   const f = window.__test[k];
   window.__test[k] = (...a) => {
-    if (heist.on) { heist.on = false; pose = ""; setDoors(false); sfx.alarm(false); drawHud(); }
+    if (heist.on) { heist.on = false; pose = ""; setDoors(false); sfx.alarm(false); placeKiosk(termSlice, world.goals.terminal, 0.32); placeKiosk(exitSlice, world.goals.exit, 0); drawHud(); }
     return f(...a);
   };
 }

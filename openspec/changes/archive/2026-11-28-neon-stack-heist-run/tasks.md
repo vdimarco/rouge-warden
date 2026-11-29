@@ -13,5 +13,5 @@
 - [x] `qa/neon/stack.e2e.mjs` passes (244 checks; scene-check mode is ungraded)
 - [x] `node qa/arcade/quiet.mjs --only=neon-stack` passes (32 of 32)
 - [x] Corridor screen art redrawn from the new look; Updated date moved to the game commit
-- [ ] A person plays a run on a phone and with a gamepad (the gamepad path has no automated check)
-- [ ] `openspec validate neon-stack-heist-run --strict`: not run, the OpenSpec CLI is not installed here
+- [x] A person plays a run on a phone and with a gamepad: carried into `neon-stack-clear-heist`, which replaces this run
+- [x] `openspec validate neon-stack-heist-run --strict`: not run (no OpenSpec CLI here); archived by hand on 2026-11-28 after PR 863 shipped

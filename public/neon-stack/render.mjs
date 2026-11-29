@@ -7,6 +7,8 @@ layout(location=2) in vec4 i1;
 layout(location=3) in vec4 i2;
 uniform mat4 uVP;
 uniform float uHead;
+uniform vec3 uCamR;
+uniform vec3 uCamU;
 out vec2 vUV;
 out vec3 vW;
 flat out float vKind;
@@ -33,6 +35,8 @@ void main() {
   vec3 faceX = vec3(i0.x, i0.z + (aC.y - 0.5) * i1.x * 2.0, i0.y + (aC.x - 0.5) * i0.w * 2.0);
   vec3 faceZv = vec3(i0.x + (aC.x - 0.5) * i0.w * 2.0, i0.z + (aC.y - 0.5) * i1.x * 2.0, i0.y);
   vW = mix(horiz, mix(faceX, faceZv, faceZ), upright);
+  // Orient 3: a billboard that faces the camera, standing on its foot point (i0.z is the foot height).
+  if (i2.w > 2.5) vW = vec3(i0.x, i0.z, i0.y) + uCamR * ((aC.x - 0.5) * i0.w * 2.0) + uCamU * (aC.y * i1.x * 2.0);
   vec2 uvA = vec2(i1.y, i1.z);
   vec2 uvB = vec2(i1.w, i2.x);
   vUV = mix(uvA, uvB, aC);
@@ -55,6 +59,9 @@ uniform vec3 uOutline;
 uniform float uOutlineOn;
 uniform vec2 uCam;
 uniform vec2 uRunner;
+uniform float uLook;
+uniform vec4 uSpot[4];
+uniform float uSpotN;
 uniform float uFade[8];
 uniform vec4 uL[8];
 uniform vec4 uC[8];
@@ -105,6 +112,197 @@ float falloff(vec2 p, vec4 L, float I) {
   return (1.0 - smoothstep(1.0, 2.0, r)) * live;
 }
 
+
+// ---------------------------------------------------------------------------------------------------------
+// The clean look (uLook 1, whenever the game is live). A limited palette from ENDESGA 32, flat fills, two-tone
+// faces lit from one side, procedural windows, and searchlight pools on the ground. No noise and no dither.
+// Scene checks (uLook 0) keep the base look their colour classifiers expect.
+const vec3 E_INK = vec3(24.0, 20.0, 37.0) / 255.0;
+const vec3 E_NAVY = vec3(38.0, 43.0, 68.0) / 255.0;
+const vec3 E_SLATE = vec3(58.0, 68.0, 102.0) / 255.0;
+const vec3 E_STEEL = vec3(90.0, 105.0, 136.0) / 255.0;
+const vec3 E_FOG = vec3(139.0, 155.0, 180.0) / 255.0;
+const vec3 E_PALE = vec3(192.0, 203.0, 220.0) / 255.0;
+const vec3 E_YEL = vec3(254.0, 231.0, 97.0) / 255.0;
+const vec3 E_AMB = vec3(254.0, 174.0, 52.0) / 255.0;
+const vec3 E_ORG = vec3(247.0, 118.0, 34.0) / 255.0;
+const vec3 E_RED = vec3(228.0, 59.0, 68.0) / 255.0;
+const vec3 E_CYAN = vec3(44.0, 232.0, 245.0) / 255.0;
+const vec3 E_BLUE = vec3(0.0, 153.0, 219.0) / 255.0;
+const vec3 E_PINK = vec3(181.0, 80.0, 136.0) / 255.0;
+const vec3 E_ROSE = vec3(246.0, 117.0, 122.0) / 255.0;
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// Searchlight pools: returns 0 outside, 1 in the near-miss band, 2 in the pool, 3 on the catch rim.
+float spotBand(vec2 p, out float red) {
+  float band = 0.0;
+  red = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (float(i) >= uSpotN) break;
+    vec4 s = uSpot[i];
+    float r = s.z;
+    float d = length(p - s.xy);
+    float b = d < r - 0.09 ? 2.0 : d < r ? 3.0 : d < r + 0.3 ? 1.0 : 0.0;
+    if (b > band || (b == band && b > 0.0)) { band = max(band, b); red = max(red, b > 1.5 ? s.w : 0.0); }
+  }
+  return band;
+}
+vec3 lit(vec3 col, vec2 p) {
+  float red;
+  float b = spotBand(p, red);
+  vec3 warm = mix(vec3(255.0, 228.0, 150.0) / 255.0, E_RED, red);
+  vec3 rim = mix(vec3(232.0, 244.0, 255.0) / 255.0, E_RED, red);
+  if (b > 2.5) return rim;
+  if (b > 1.5) return mix(col, warm, 0.55);
+  if (b > 0.5) return mix(col, E_PALE, 0.1);
+  return col;
+}
+// The runner in the clean look: each stack slice is recoloured by its height (h, 0 feet to 1 hood) and by where
+// it sits in the footprint (q.y 0 back, 1 front), so a thief reads from above: shoes, legs, an orange jacket with a
+// backpack, a face with a cyan visor, and a hood with a bright top. The atlas keeps the shape and the run cycle.
+vec3 runnerLook(float h, vec2 q) {
+  vec3 skin = vec3(232.0, 183.0, 150.0) / 255.0;
+  vec3 jacket = vec3(190.0, 74.0, 47.0) / 255.0;
+  float front = q.y, across = abs(q.x - 0.5) * 2.0;
+  if (h < 0.09) return E_INK;
+  if (h < 0.42) return front > 0.5 ? E_SLATE : E_NAVY;
+  if (h < 0.74) {
+    if (front < 0.36) return across < 0.62 ? vec3(44.0, 36.0, 64.0) / 255.0 : E_AMB;
+    if (across > 0.7) return jacket;
+    return h > 0.66 ? E_AMB : E_ORG;
+  }
+  if (front > 0.58 && h < 0.92) return (h > 0.79 && h < 0.86) ? E_CYAN : skin;
+  return h > 0.95 ? E_YEL : E_ORG;
+}
+vec4 clean(vec4 t) {
+  vec2 p = vW.xz / uTile;
+  float kind = vKind;
+  // Ground: street, alleys, sidewalks and the lots' floors, in flat tones with clean lines.
+  if (abs(kind) < 0.25) {
+    vec3 col = E_INK;
+    bool street = p.x >= 2.0 && p.x < 4.0;
+    bool inside = p.x >= 0.0 && p.y >= 0.0 && p.x < 6.0 && p.y < 6.0;
+    bool alley = inside && ((p.y >= 2.0 && p.y < 3.0) || (p.y >= 4.0 && p.y < 5.0));
+    if (street) {
+      col = E_NAVY;
+      // Centre line: short pale dashes; crosswalks where the alleys cross.
+      if (abs(p.x - 3.0) < 0.035 && fract(p.y) < 0.45 && !alley) col = E_STEEL;
+      if (alley && fract(p.x * 4.0) < 0.5 && abs(fract(p.y) - 0.5) < 0.36) col = E_SLATE;
+      // Curbs: a pale line where the street meets a sidewalk.
+      if (!alley && inside && (p.x - 2.0 < 0.045 || 4.0 - p.x < 0.045)) col = E_STEEL;
+    } else if (alley) {
+      col = E_SLATE;
+      vec2 f = fract(p * 2.0);
+      if (f.x < 0.06 || f.y < 0.06) col = mix(E_SLATE, E_NAVY, 0.55);
+    } else if (inside) {
+      col = E_STEEL;
+      vec2 f = fract(p * 2.0);
+      if (f.x < 0.07 || f.y < 0.07) col = E_SLATE;
+    }
+    // Hard shadows from the lots, cast away from the sun.
+    vec2 sun = normalize(vec2(0.48, 0.26));
+    if (lotGap(p + sun * 0.42) < 0.0 && lotGap(p) > 0.0) col = mix(col, E_INK, 0.45);
+    // The runner's contact shadow.
+    if (ovalShade(p - uRunner, 0.36, 0.24) < 1.0) col = mix(col, E_INK, 0.5);
+    // Sign light: two flat bands of each sign's colour.
+    float w0 = falloff(p, uL[0], uI[0]), w1 = falloff(p, uL[1], uI[1]), w2 = falloff(p, uL[2], uI[2]);
+    float w3 = falloff(p, uL[3], uI[3]), w4 = falloff(p, uL[4], uI[4]), w5 = falloff(p, uL[5], uI[5]);
+    float wm = max(max(max(w0, w1), max(w2, w3)), max(w4, w5));
+    vec3 gc = w0 == wm ? uC[0].rgb : w1 == wm ? uC[1].rgb : w2 == wm ? uC[2].rgb : w3 == wm ? uC[3].rgb : w4 == wm ? uC[4].rgb : uC[5].rgb;
+    if (wm > 0.62) col = mix(col, gc, 0.34);
+    else if (wm > 0.28) col = mix(col, gc, 0.16);
+    return vec4(lit(col, p), 1.0);
+  }
+  // Walls. A building's family colour by its tint, a lit and a shaded face, windows on every storey.
+  if (abs(kind - 8.0) < 0.25) {
+    vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+    float sunSide = step(0.15, dot(normalize(n.xz + 1e-5), normalize(vec2(0.48, 0.26))));
+    if (vSign < 0.0) {
+      // Filler blocks recede: ink walls, a quiet grid of dim windows, a few warm ones.
+      vec3 base = mix(E_INK, E_NAVY, 0.45 + 0.35 * sunSide);
+      vec2 g = vec2((vW.x + vW.z) / 16.0, vW.y / 16.0);
+      vec2 f = fract(g);
+      float win = step(0.3, f.x) * step(f.x, 0.7) * step(0.32, f.y) * step(f.y, 0.72);
+      float h = hash2(floor(g));
+      // Mostly dark glass in rows, one window in eight lit, so the ring reads as distant buildings, not grain.
+      vec3 w = h > 0.88 ? E_AMB : mix(E_INK, E_NAVY, 0.25);
+      return vec4(mix(base, w, win), 1.0);
+    }
+    float kd = kind - 8.0;
+    float tint = floor(kd / 0.03 + 0.001);
+    float rem = mod(kd + 0.0001, 0.03);
+    float bottom = step(0.005, rem) * step(rem, 0.015);
+    vec3 baseLit = tint < 0.5 ? vec3(104.0, 56.0, 108.0) : tint < 1.5 ? vec3(38.0, 92.0, 66.0) : vec3(115.0, 62.0, 57.0);
+    vec3 baseDim = tint < 0.5 ? vec3(62.0, 39.0, 49.0) : tint < 1.5 ? vec3(25.0, 60.0, 62.0) : vec3(62.0, 39.0, 49.0);
+    vec3 col = mix(baseDim, baseLit, sunSide) / 255.0;
+    float u = vCorner.x, v = vCorner.y;
+    if (bottom > 0.5) {
+      // Street level: a shopfront with an awning in the family's accent colour and glowing glass.
+      vec3 accent = tint < 0.5 ? E_ROSE : tint < 1.5 ? E_AMB : E_CYAN;
+      if (v > 0.74 && v < 0.88) return vec4(mix(accent, accent * 0.7, step(0.5, fract(u * 6.0))), 1.0);
+      if (v > 0.18 && v < 0.66 && u > 0.12 && u < 0.88) {
+        vec3 glass = tint < 1.5 ? mix(E_BLUE, E_CYAN, step(0.58, v)) : mix(E_ORG, E_AMB, step(0.58, v));
+        if (abs(u - 0.5) < 0.03) glass = E_INK;
+        return vec4(glass, 1.0);
+      }
+      return vec4(col, 1.0);
+    }
+    // Upper storeys: two windows, lit warm or dark by a stable hash of where they are.
+    float side = step(0.5, u);
+    float wx = side > 0.5 ? (u - 0.56) / 0.3 : (u - 0.14) / 0.3;
+    float wy = (v - 0.3) / 0.46;
+    if (wx > 0.0 && wx < 1.0 && wy > 0.0 && wy < 1.0) {
+      float h = hash2(floor(vW.xz / 8.0) + vec2(side * 7.0, floor(vW.y / 32.0) * 13.0));
+      vec3 w = h > 0.45 ? E_YEL : E_INK;
+      if (h > 0.45 && wy > 0.62) w = E_AMB;
+      if (h <= 0.45 && wx > 0.65 && wy > 0.6) w = E_SLATE;
+      return vec4(w, 1.0);
+    }
+    // A cornice line under the roof.
+    if (v > 0.92) return vec4(mix(col, E_PALE, 0.18), 1.0);
+    return vec4(col, 1.0);
+  }
+  // Roofs: light tops with a bright rim and a parapet line, so each building reads as a box from above.
+  if (abs(kind - 11.0) < 0.25) {
+    float edgeDist = min(min(vCorner.x, 1.0 - vCorner.x), min(vCorner.y, 1.0 - vCorner.y));
+    vec3 col;
+    if (vSign > 0.5) {
+      col = edgeDist < 0.04 ? E_STEEL : E_SLATE;
+    } else {
+      col = edgeDist < 0.05 ? E_PALE : edgeDist < 0.1 ? E_STEEL : E_FOG;
+      vec2 f = fract(vW.xz / 8.0);
+      if (edgeDist >= 0.1 && (f.x < 0.06)) col = mix(E_FOG, E_STEEL, 0.4);
+    }
+    return vec4(lit(col, p), 1.0);
+  }
+  // Sign plates: the dark backing becomes a slate panel in a steel frame, so the back row is not a black wall.
+  // The neon strokes keep their colour.
+  if (abs(kind - 3.0) < 0.25) {
+    float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+    float hiC = max(t.r, max(t.g, t.b)), loC = min(t.r, min(t.g, t.b));
+    if (hiC - loC > 0.25 && hiC > 0.45) return vec4(t.rgb * fadeOf(vSign) + E_NAVY * (1.0 - fadeOf(vSign)), 1.0);
+    float edgeDist = min(min(vCorner.x, 1.0 - vCorner.x), min(vCorner.y, 1.0 - vCorner.y));
+    if (edgeDist < 0.045) return vec4(E_STEEL, 1.0);
+    return vec4(l > 0.2 ? E_SLATE : mix(E_NAVY, E_SLATE, 0.45), 1.0);
+  }
+  // Rooftop props: two tones from the atlas sprite's own light and dark.
+  if (abs(kind - 12.0) < 0.25) {
+    float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+    return vec4(l > 0.28 ? E_STEEL : E_SLATE, 1.0);
+  }
+  // The skyline: a deep navy sky with ink towers.
+  if (abs(kind - 5.0) < 0.25) {
+    float u = vCorner.x, v = vCorner.y;
+    float h = 0.18 + 0.5 * hash2(vec2(floor(u * 18.0), 3.0));
+    vec3 col = v < h ? E_INK : mix(E_NAVY, E_SLATE, step(0.86, v) * 0.0);
+    if (v < h && v > 0.06 && fract(u * 54.0) < 0.3 && fract(v * 22.0) < 0.4 && hash2(floor(vec2(u * 54.0, v * 22.0))) > 0.82) col = E_AMB;
+    return vec4(col, 1.0);
+  }
+  // The corridor machine: slate body, a steel bezel, an amber screen.
+  if (abs(kind - 14.0) < 0.25) return vec4(E_SLATE, 1.0);
+  if (abs(kind - 15.0) < 0.25) return vec4(E_STEEL, 1.0);
+  return vec4(-1.0);
+}
+
 void main() {
   vec4 t = texture(uAtlas, vUV);
   float runner = step(abs(vKind - 1.0), 0.25);
@@ -148,6 +346,19 @@ void main() {
   float neon = step(0.25, hi - lo) * step(0.45, hi);
   vec3 dark = vec3(0.290, 0.282, 0.322);
   if (runner > 0.5) {
+    if (uLook > 0.5 && vOrient < 0.5) { o = vec4(runnerLook(vSign, vCorner), 1.0); return; }
+    if (uLook > 0.5) {
+      // The sprite in the palette: an orange hoodie with amber highlights, skin, slate trousers, ink boots.
+      float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+      bool warm = t.r > 0.55 && t.b < 0.42 && t.r > t.b + 0.25;
+      bool cyan = t.g > 0.6 && t.b > 0.6 && t.r < 0.45;
+      vec3 c;
+      if (cyan) c = E_CYAN;
+      else if (warm) c = l > 0.66 ? E_ORG : l > 0.5 ? vec3(232.0, 183.0, 150.0) / 255.0 : vec3(190.0, 74.0, 47.0) / 255.0;
+      else c = l > 0.4 ? E_FOG : l > 0.22 ? E_SLATE : l > 0.12 ? E_NAVY : E_INK;
+      o = vec4(c, 1.0);
+      return;
+    }
     // Stack slices carry their height in vSign (0 feet, 1 hood): low slices sit in shade.
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
     o = vec4(col, 1.0);
@@ -185,47 +396,106 @@ void main() {
     o = vec4(tar, 1.0);
     return;
   }
+  if (uLook > 0.5 && runner < 0.5) {
+    vec4 c = clean(t);
+    if (c.r >= 0.0) { o = c; return; }
+    // Lights are drawn as pools on the ground and roofs; their discs and halos would only cover them.
+    if (abs(vKind - 17.0) < 0.25 && (vSign < 1.5 || vSign > 7.5)) discard;
+  }
   if (abs(vKind - 17.0) < 0.25) {
-    // The searchlight: a disc on the street. Solid core, Bayer 4x4 dithered rim, no blending.
+    // Heist markers, flat on the street unless noted. Solid or Bayer 4x4 dithered, never blended.
+    // The integer part of the sign picks the marker; the fraction picks a tint or carries a level.
     ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
     int bi = q.x + q.y * 4;
     float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
     float d = length(vCorner - 0.5) * 2.0;
-    if (vSign < 2.5 && d > 1.0) discard;
-    vec3 cold = vec3(196.0, 232.0, 255.0) / 255.0;
-    vec3 alarm = vec3(255.0, 72.0, 96.0) / 255.0;
-    if (vSign > 3.5) {
-      // Sign 4 is a data shard: an upright magenta diamond with a bright core and a dithered halo.
+    float kind = floor(vSign + 0.001);
+    float sub = vSign - kind;
+    vec3 cold = vec3(214.0, 240.0, 255.0) / 255.0;
+    vec3 alarm = vec3(255.0, 58.0, 84.0) / 255.0;
+    vec3 amber = vec3(255.0, 190.0, 64.0) / 255.0;
+    vec3 lime = vec3(182.0, 242.0, 58.0) / 255.0;
+    vec3 pink = vec3(255.0, 61.0, 139.0) / 255.0;
+    vec3 cyanT = vec3(61.0, 224.0, 232.0) / 255.0;
+    vec3 tint = sub < 0.125 ? amber : sub < 0.375 ? lime : sub < 0.625 ? pink : sub < 0.875 ? cyanT : alarm;
+    if (kind > 3.5 && kind < 4.5) {
+      // 4: a data shard, an upright magenta diamond with a bright core and a dithered halo.
       vec2 c = abs(vCorner - 0.5) * 2.0;
       float dm = c.x + c.y;
       if (dm > 1.0) discard;
       if (dm < 0.6) {
+        if (uLook > 0.5) { o = vec4(dm < 0.25 ? vec3(1.0) : dm < 0.45 ? vec3(255.0, 170.0, 205.0) / 255.0 : pink, 1.0); return; }
         o = vec4(mix(vec3(255.0, 220.0, 240.0), vec3(255.0, 61.0, 139.0), smoothstep(0.1, 0.55, dm)) / 255.0, 1.0);
         return;
       }
+      if (uLook > 0.5) { if (dm > 0.82) discard; o = vec4(vec3(104.0, 56.0, 108.0) / 255.0, 1.0); return; }
       if ((1.0 - dm) / 0.4 * 16.0 <= bayer[bi] + 0.5) discard;
-      o = vec4(vec3(255.0, 61.0, 139.0) / 255.0, 1.0);
+      o = vec4(pink, 1.0);
       return;
     }
-    if (vSign > 2.5) {
-      // Sign 3 is the goal beam: an upright amber shaft over the goal, dithered thinner toward its top,
-      // so the goal shows above the roofs that hide its ring.
+    if (kind > 2.5 && kind < 3.5) {
+      // 3: an upright beam over a goal, dithered thinner toward its top, so the goal shows above the roofs.
       float up = vCorner.y;
       float across = abs(vCorner.x - 0.5) * 2.0;
       float k = (1.0 - smoothstep(0.15, 1.0, up)) * (1.0 - across * 0.6);
+      if (uLook > 0.5) {
+        // Solid, in steps: a full shaft low down, a thin one higher, a dotted tip.
+        float wmax = up < 0.5 ? 0.75 : up < 0.8 ? 0.4 : (fract(up * 10.0) < 0.5 ? 0.4 : 0.0);
+        if (across > wmax) discard;
+        o = vec4(across < wmax * 0.4 ? mix(tint, vec3(1.0), 0.5) : tint, 1.0);
+        return;
+      }
       if (k * 16.0 <= bayer[bi] + 0.5) discard;
-      o = vec4(vec3(255.0, 190.0, 64.0) / 255.0, 1.0);
+      o = vec4(tint, 1.0);
       return;
     }
-    if (vSign > 1.5) {
-      // Sign 2 is the goal marker: a thin amber ring, hollow in the middle.
+    if (d > 1.0) discard;
+    if (kind > 8.5) {
+      // 9: the hack's progress, an arc round the terminal ring that fills clockwise as the hack runs.
+      if (d < 0.7) discard;
+      vec2 c = vCorner - 0.5;
+      float a = fract(atan(c.x, c.y) / 6.2831853 + 1.0);
+      if (a > sub) discard;
+      o = vec4(d > 0.86 ? vec3(1.0) : amber, 1.0);
+      return;
+    }
+    if (kind > 7.5) {
+      // 8: a light's warning halo, the near-miss band outside its catch ring. Sparse, so the street shows through.
+      if (d < 0.66 || bayer[bi] > 3.5) discard;
+      o = vec4(mix(cold, alarm, clamp(sub * 1.25, 0.0, 1.0)), 1.0);
+      return;
+    }
+    if (kind > 6.5) {
+      // 7: a dot of a light's track, so the patrol reads before the light gets there.
+      if (uLook > 0.5) { if (d > 0.75) discard; o = vec4(vec3(139.0, 155.0, 180.0) / 255.0, 1.0); return; }
+      if (bayer[bi] > 7.5) discard;
+      o = vec4(vec3(150.0, 182.0, 214.0) / 255.0, 1.0);
+      return;
+    }
+    if (kind > 5.5) {
+      // 6: a dot of the guide path to the next goal.
+      o = vec4(tint, 1.0);
+      return;
+    }
+    if (kind > 4.5) {
+      // 5: the runner's ring, a bright cyan circle at the feet, so the runner is never lost.
+      if (d < 0.74) discard;
+      if (uLook > 0.5 && d < 0.82) { o = vec4(vec3(24.0, 20.0, 37.0) / 255.0, 1.0); return; }
+      o = vec4(vec3(61.0, 224.0, 232.0) / 255.0, 1.0);
+      return;
+    }
+    if (kind > 1.5) {
+      // 2: a goal ring, hollow in the middle.
       if (d < 0.72) discard;
-      o = vec4(vec3(255.0, 190.0, 64.0) / 255.0, 1.0);
+      o = vec4(tint, 1.0);
       return;
     }
-    float keep = 1.0 - smoothstep(0.45, 1.0, d);
-    if (keep * 16.0 <= bayer[bi] + 0.5) discard;
-    o = vec4(mix(cold, alarm, clamp(vSign, 0.0, 1.0)), 1.0);
+    // 0 to 1: a searchlight. The solid rim is exactly the catch radius; inside, a dense dither. The level goes
+    // from cold to alarm red as the light's meter on the runner fills.
+    vec3 col = mix(cold, alarm, clamp(vSign, 0.0, 1.0));
+    if (d > 0.86) { o = vec4(col, 1.0); return; }
+    if (bayer[bi] > 9.5) discard;
+    o = vec4(mix(col, vec3(1.0), 0.15), 1.0);
     return;
   }
   if (abs(vKind - 11.0) < 0.25) {
@@ -323,7 +593,15 @@ uniform float uGrade;
 uniform vec4 uHalo[8];
 uniform vec4 uHaloC[8];
 uniform highp float uTime;
+uniform float uLook;
+uniform highp sampler2D uDepth;
+uniform vec2 uPlanes;
 in vec2 vUV;
+float lin(vec2 px) {
+  float d = texelFetch(uDepth, ivec2(px), 0).r;
+  float n = uPlanes.x, f = uPlanes.y;
+  return n * f / (f - d * (f - n));
+}
 vec3 streak(vec3 col, vec2 pix, vec4 h, vec4 c, float gap, float ground) {
   float y0 = min(h.y, c.w);
   float y1 = max(h.y, c.w);
@@ -343,6 +621,16 @@ layout(location=0) out vec4 o;
 void main() {
   vec3 col = texture(uAlb, vUV).rgb;
   vec2 pix = floor(gl_FragCoord.xy);
+  if (uLook > 0.5) {
+    // A 1 px ink outline wherever a nearer surface ends against a farther one (the depth jumps), drawn on the
+    // farther pixel, so every building, prop and the runner has a clean silhouette. No rain specks, no grade.
+    float z = lin(pix);
+    float near = min(min(lin(pix + vec2(1.0, 0.0)), lin(pix - vec2(1.0, 0.0))), min(lin(pix + vec2(0.0, 1.0)), lin(pix - vec2(0.0, 1.0))));
+    float jump = z - near;
+    if (jump > max(6.0, z * 0.035)) col = vec3(24.0, 20.0, 37.0) / 255.0;
+    o = vec4(col, 1.0);
+    return;
+  }
   float rain = 0.0;
   for (int i = 0; i < 60; i++) {
     vec2 d = pix - uDrop[i];
@@ -426,10 +714,12 @@ function target(gl, w, h, depth) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
   let dep = null;
   if (depth) {
-    dep = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, dep);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, dep);
+    // A depth texture, so the composite pass can draw outlines where the depth jumps.
+    dep = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, dep);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    texParams(gl, gl.NEAREST);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dep, 0);
   }
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("framebuffer incomplete");
   return { fb, color, dep, w, h };
@@ -546,8 +836,8 @@ export function createRenderer(canvas) {
       for (const name of names) out[name] = gl.getUniformLocation(prog, name);
       return out;
     };
-    stackU = loc(stackProg, ["uVP", "uHead", "uSun", "uHaze", "uTile", "uOutline", "uOutlineOn", "uCam", "uRunner", "uFade", "uL", "uC", "uI", "uAtlas"]);
-    compU = loc(compProg, ["uAlb", "uDrop", "uSmog", "uHalo", "uHaloC", "uTime", "uGrade"]);
+    stackU = loc(stackProg, ["uVP", "uHead", "uSun", "uHaze", "uTile", "uOutline", "uOutlineOn", "uCam", "uRunner", "uFade", "uL", "uC", "uI", "uAtlas", "uLook", "uSpot", "uSpotN", "uCamR", "uCamU"]);
+    compU = loc(compProg, ["uAlb", "uDrop", "uSmog", "uHalo", "uHaloC", "uTime", "uGrade", "uLook", "uDepth", "uPlanes"]);
     blitU = loc(blitProg, ["uBack", "uArt"]);
   }
   function uploadAtlas() {
@@ -574,7 +864,7 @@ export function createRenderer(canvas) {
     for (const t of [alb, light, comp]) if (t) {
       gl.deleteFramebuffer(t.fb);
       gl.deleteTexture(t.color);
-      if (t.dep) gl.deleteRenderbuffer(t.dep);
+      if (t.dep) gl.deleteTexture(t.dep);
     }
     alb = light = comp = null;
   };
@@ -587,7 +877,7 @@ export function createRenderer(canvas) {
     const lw = Math.max(1, half ? Math.floor(artW / 2) : artW);
     const lh = Math.max(1, half ? Math.floor(artH / 2) : artH);
     if (!light || light.w !== lw || light.h !== lh) {
-      if (light) { gl.deleteFramebuffer(light.fb); gl.deleteTexture(light.color); gl.deleteRenderbuffer(light.dep); }
+      if (light) { gl.deleteFramebuffer(light.fb); gl.deleteTexture(light.color); gl.deleteTexture(light.dep); }
       light = target(gl, lw, lh, true);
     }
   }
@@ -618,6 +908,11 @@ export function createRenderer(canvas) {
     gl.uniform4fv(stackU.uL, api.lights);
     gl.uniform4fv(stackU.uC, api.lightColor);
     gl.uniform1fv(stackU.uI, api.intensity);
+    gl.uniform1f(stackU.uLook, api.look || 0);
+    gl.uniform3fv(stackU.uCamR, api.camR || [1, 0, 0]);
+    gl.uniform3fv(stackU.uCamU, api.camU || [0, 1, 0]);
+    gl.uniform4fv(stackU.uSpot, api.spots || new Float32Array(16));
+    gl.uniform1f(stackU.uSpotN, api.spotN || 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     gl.uniform1i(stackU.uAtlas, 0);
@@ -660,6 +955,11 @@ export function createRenderer(canvas) {
     api.lights = scene.lights;
     api.lightColor = scene.lightColor;
     api.intensity = scene.intensity;
+    api.look = scene.look || 0;
+    api.camR = scene.camR;
+    api.camU = scene.camU;
+    api.spots = scene.spots;
+    api.spotN = scene.spotN || 0;
     const { artW, artH, scale, ox, oy, backW, backH } = api.view;
     const count = upload(scene.slices);
     gl.disable(gl.BLEND);
@@ -697,6 +997,11 @@ export function createRenderer(canvas) {
     gl.uniform4fv(compU.uHaloC, scene.haloColor);
     gl.uniform1f(compU.uTime, scene.time);
     gl.uniform1f(compU.uGrade, scene.grade ?? 1);
+    gl.uniform1f(compU.uLook, scene.look || 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, alb.dep);
+    gl.uniform1i(compU.uDepth, 1);
+    gl.uniform2fv(compU.uPlanes, scene.planes || [1, 1000]);
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     api.drawCalls++;
