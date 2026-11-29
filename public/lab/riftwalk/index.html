@@ -12,6 +12,8 @@
 <style>
 /* The top bar stays over the loading screen: a visitor can change the view, or open the list of games, while the alley loads. */
 .labbar { z-index: 45; }
+  /* Five controls in the top bar (Lab, Views, Look, Sound, Games): on the narrowest phones they take less padding, so all fit. */
+  @media (max-width: 359px) { .labbar > * { padding-left: 8px; padding-right: 8px; } }
 
 #sound[aria-pressed="false"] { text-decoration: line-through; opacity: 0.6; }
 
@@ -101,7 +103,7 @@
 </head>
 <body class="toy">
 <canvas class="view" id="view" aria-label="Riftwalk: a neon alley at night. Each storefront is a portal to a world for one game category, and in that world each game floats in a portal frame that launches it."></canvas>
-<nav class="labbar"><a class="back" href="/lab/">◀ Lab</a><button type="button" id="views" aria-expanded="false" aria-controls="viewsMenu">Views</button><button type="button" id="sound" aria-pressed="true">Sound</button><button type="button" id="menu" data-switch>Games</button></nav>
+<nav class="labbar"><a class="back" href="/lab/">◀ Lab</a><button type="button" id="views" aria-expanded="false" aria-controls="viewsMenu">Views</button><button type="button" id="look" aria-label="Look: Normal. Press for the next look">Normal</button><button type="button" id="sound" aria-pressed="true">Sound</button><button type="button" id="menu" data-switch>Games</button></nav>
 <div class="views" id="viewsMenu" hidden role="group" aria-label="Views of the arcade">
   <a href="/?view=alley" aria-current="page"><b>Alley</b><span>A neon street of portals</span></a>
   <a href="/?view=corridor"><b>Corridor</b><span>A walk past every cabinet</span></a>
@@ -148,6 +150,7 @@
   <h2 id="lockTitle">Locked</h2>
   <p class="pitch">This door opens a private world. Type its password to go in.</p>
   <form id="lockForm" autocomplete="off">
+    <input type="text" name="username" autocomplete="username" value="riftwalk home" hidden aria-hidden="true">
     <label for="lockPass" class="pitch">Password</label>
     <input id="lockPass" type="password" autocomplete="current-password" required>
     <div class="row"><button type="button" class="ghost" id="lockCancel">Cancel</button><button type="submit">Open</button></div>

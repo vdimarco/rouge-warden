@@ -14,6 +14,8 @@
 // - the rim of a door gives way under the mouse pointer;
 // - the picture under the mouse pointer flows; a click on a lit frame, Enter, and the Play button launch its route;
 // - every game is also a plain link on the page;
+// - the Look button and the L key go round Normal, PS1 and N64; the PS1 picture is 15-bit colour in sharp blocks and
+//   the N64 picture is soft; a choice is kept for the next visit, ?look= picks one, and Home opens in PS1 by default;
 // - reduced motion moves at once with no motes; a phone layout fits, with 44 px buttons, and takes taps.
 // Needs the static server (see AGENTS.md): node qa/lab/riftwalk.e2e.mjs      SHOTS=<dir> saves pictures.
 import assert from 'node:assert/strict';
@@ -55,7 +57,7 @@ async function open(options = {}, query = 'world=none&px=1') {
   const games = async () => { const all = new Map((await page.evaluate(() => window.GameSwitch.GAMES.map(g => ({ id: g.id, title: g.name, url: g.url })))).map(g => [g.id, g])); return Object.fromEntries(GROUPS.map(g => [g.id, g.games.filter(id => id !== SELF).map(id => { assert(all.has(id), id + ' is in the arcade list'); return all.get(id); })])); };
   return { page, errors, moves, state, until, text, hidden, settled, enterAlley, zone, world, front, at, face, key, launched, pressed, games };
 }
-const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 12, 2, 3, 1, 21];
+const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 12, 2, 3, 1, 22];
 const DOORS = IDS.concat(['home']), door = id => DOORS.indexOf(id);   // in the alley the seven doors are places 0 to 6: the zones in order, then Home
 const named = s => s.aim < s.machines.length ? s.machines[s.aim].title : s.rings[s.aim - s.machines.length].title;
 const station = id => ALLEY.zones[id].station, atStation = (s, id) => Math.hypot(s.place.x - station(id)[0], s.place.z - station(id)[1]) < 1e-6;
@@ -151,7 +153,7 @@ try {
     await page.keyboard.press('m'); await t.until(s => s.page === 0, 'the M key comes back to the first page'); s = await t.settled(); assert.deepEqual(ids(s), GAMES.action.slice(0, 8).map(g => g.id));
     await page.keyboard.press('6'); s = await t.world('lab', 'the Lab world'); assert.equal(s.pages, 3); const lab = [ids(s)];
     for (let k = 1; k < 3; k++) { await page.keyboard.press('PageDown'); await t.until(s => s.page === k, 'PageDown shows page ' + (k + 1)); s = await t.settled(); assert.equal(await t.text('kMore'), `More ${k + 1}/3`); lab.push(ids(s)); }
-    assert.deepEqual(lab.map(p => p.length), [8, 8, 5]); assert.deepEqual(lab.flat(), GAMES.lab.map(g => g.id), 'the three pages show every Lab game once, in order');
+    assert.deepEqual(lab.map(p => p.length), [8, 8, 6]); assert.deepEqual(lab.flat(), GAMES.lab.map(g => g.id), 'the three pages show every Lab game once, in order');
     await page.keyboard.press('PageDown'); await t.until(s => s.page === 0, 'More comes back to the first page');
     pass('More shows the next games in the Action and Lab worlds', { action: [8, 4], lab: lab.map(p => p.length) });
 
@@ -188,7 +190,7 @@ try {
     const pw = process.env.RIFTWALK_PASSWORD;
     if (pw) {
       await page.click('#kRoom'); await t.until(s => s.lock, 'the Go in button asks too'); await page.fill('#lockPass', pw); await page.keyboard.press('Enter');
-      s = await t.world('home', 'the right password opens Home'); assert.deepEqual(s.unlocked, ['home']); assert.deepEqual(s.machines, []); assert.deepEqual(s.rings.map(r => r.to), ['hall']);
+      s = await t.world('home', 'the right password opens Home'); assert.deepEqual(s.unlocked, ['home']); assert.equal(s.look, 'ps1', 'Home opens in the PS1 look before the visitor chooses one'); assert.equal(await t.text('look'), 'PS1'); assert.deepEqual(s.machines, []); assert.deepEqual(s.rings.map(r => r.to), ['hall']);
       const W = JSON.parse(readFileSync(new URL('../../public/lab/riftwalk/worlds/private/home/screens.json', import.meta.url), 'utf8'));
       assert(Math.abs(s.place.x - W.start.x) < 1e-6 && Math.abs(s.place.z - W.start.z) < 1e-6 && s.place.y === 0, 'the visitor starts in the salon');
       const hold = async (k, test, what) => { await page.keyboard.down(k); try { return await t.until(test, what, 60000); } finally { await page.keyboard.up(k); } };
@@ -202,6 +204,33 @@ try {
     } else console.log('     (RIFTWALK_PASSWORD is not set: the open house is not checked)');
     assert.deepEqual(t.errors, []); await page.close();
     pass('the Home door is locked: a password card, a wrong password refused, and no world file before the password');
+  }
+  {
+    // The retro looks: the Look button and the L key go round Normal, PS1 and N64. The PS1 picture has 15-bit colour (each
+    // channel one of 32 levels) in blocks of the 240-line picture; the N64 picture is soft. A choice is kept, and
+    // ?look= picks one for the visit.
+    const t = await open({}, 'world=none&px=1&capture'), { page } = t; let s = await t.enterAlley();
+    assert.equal(s.look, 'normal'); assert.equal(await t.text('look'), 'Normal');
+    const box = await page.evaluate(() => { const r = document.getElementById('look').getBoundingClientRect(); return { w: r.width, h: r.height }; }); assert(box.w >= 44, 'the Look button is wide enough to tap');
+    // The canvas after two new frames: how many channels are off the 5-bit grid, and what share of the colour changes
+    // between a pixel and its right neighbour fall inside one pixel of the 240-line picture (none, for sharp blocks).
+    const picture = async () => { const f0 = await page.evaluate(() => window.__riftwalk.frames()); await page.waitForFunction(f0 => window.__riftwalk.frames() >= f0 + 2, f0, { timeout: 60000 });
+      return page.evaluate(() => { const c = document.getElementById('view'), o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const g = o.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, o.width, o.height).data;
+        const lw = innerWidth >= innerHeight ? Math.round(240 * innerWidth / innerHeight) : 240, block = x => Math.floor((x + 0.5) * lw / o.width);
+        let off = 0, all = 0, changes = 0, inside = 0; for (let i = 0; i < d.length; i += 4) { for (let k = 0; k < 3; k++) { const v = d[i + k]; all++; if (Math.abs(v - Math.round(Math.round(v * 31 / 255) * 255 / 31)) > 1) off++; } const x = (i / 4) % o.width;
+          if (x < o.width - 1 && (d[i] !== d[i + 4] || d[i + 1] !== d[i + 5] || d[i + 2] !== d[i + 6])) { changes++; if (block(x) === block(x + 1)) inside++; } }
+        return { off: off / all, inside: inside / Math.max(1, changes), changes }; }); };
+    const normal = await picture();
+    await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('l'); s = await t.state(); assert.equal(s.look, 'ps1', 'L goes to PS1'); assert.equal(await t.text('look'), 'PS1');
+    const ps1 = await picture(); assert(ps1.off < 0.01, 'every PS1 channel is one of 32 levels: ' + ps1.off); assert(ps1.inside < 0.02 && normal.inside > 0.2, 'the PS1 picture is in sharp blocks: ' + JSON.stringify({ ps1, normal }));
+    if (shots) await page.screenshot({ path: join(shots, 'riftwalk-ps1.png') });
+    await page.click('#look'); s = await t.state(); assert.equal(s.look, 'n64', 'the button goes to N64'); assert.equal(await t.text('look'), 'N64');
+    const n64 = await picture(); assert(n64.off > 0.2, 'the N64 picture is blurred past the 5-bit levels: ' + n64.off); assert(n64.inside > 0.2, 'and smooth inside the blocks: ' + JSON.stringify(n64));
+    await page.click('#look'); assert.equal((await t.state()).look, 'normal', 'and round to Normal');
+    await page.click('#look'); await page.reload(); s = await t.enterAlley(); assert.equal(s.look, 'ps1', 'the choice is kept for the next visit');
+    await page.goto(page.url().replace('capture', 'capture&look=n64')); s = await t.enterAlley(); assert.equal(s.look, 'n64', '?look= picks the look');
+    assert.deepEqual(t.errors, []); await page.close();
+    pass('the Look control goes round Normal, PS1 and N64: 15-bit blocks, a soft N64, and the choice is kept', { ps1Off: +ps1.off.toFixed(3), insideBlocks: [+normal.inside.toFixed(2), +ps1.inside.toFixed(2), +n64.inside.toFixed(2)] });
   }
   {
     // The rim of a door gives way under the mouse pointer: the door answers a pointer on its rim, not one in its

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GROW, GROUPS, ZONES, SELF, direction, headingTo, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameRing, FRAMES, walkRoom, zoneAt, pick, facing, neighbour, walk, PRIVATE, walkFloors, floorAt, STEP_UP } from '../../public/lab/riftwalk/hall.js';
 import { webcrypto } from 'node:crypto';
+import { LOOKS as RETRO, NAMES, SHORT, lowSize, PS1_DITHER, ps1Channel } from '../../public/lab/riftwalk/looks.js';
 const root = new URL('../../', import.meta.url), read = p => readFileSync(new URL(p, root), 'utf8');
 const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
 let n = 0; const pass = (name, data) => { n++; console.log('PASS ' + name + (data ? ' ' + JSON.stringify(data) : '')); };
@@ -138,6 +139,19 @@ assert(GAMES.length >= 40, 'switch.js lists the games: ' + GAMES.length);
   const exit = ringPlace(world.exit); assert(near(world.exit.centre[2], 0.18, 1e-9) && exit.normal[2] === 1, 'the way out is on the salon\'s street wall, facing in');
   assert.deepEqual(roomSeats([]), [], 'a world with no machines has no seats');
   pass('a private world: a locked door on the alley, a sealed house behind it, and floors with stairs', { station: at.station, floors: F.length });
+}
+
+{ // The retro looks (looks.js; retro.js draws them): Normal, PS1 and N64. The small picture is 240 pixels on its short
+  // side and the view's shape. The PS1 dither table is the GPU's (psx-spx, "GPU Dithering"), and the PS1 colour is 15-bit.
+  assert.deepEqual(RETRO, ['normal', 'ps1', 'n64']); assert.deepEqual(Object.keys(NAMES), RETRO); assert.equal(SHORT, 240);
+  assert.deepEqual(lowSize(1280, 960), { width: 320, height: 240 }, 'a 4:3 view is 320 by 240, as on the consoles');
+  assert.deepEqual(lowSize(960, 540), { width: 427, height: 240 }); assert.deepEqual(lowSize(390, 844), { width: 240, height: 519 }, 'a portrait phone keeps 240 across');
+  assert.deepEqual(PS1_DITHER, [-4, 0, -3, 1, 2, -2, 3, -1, -3, 1, -4, 0, 3, -1, 2, -2]);
+  assert.equal(PS1_DITHER.reduce((a, b) => a + b, 0) / 16, -0.5, 'the dither is centred on half a step down');
+  for (const v of [0, 0.1, 0.33, 0.5, 0.77, 1]) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const c = ps1Channel(v, x, y); assert(c >= 0 && c <= 1 && near(c * 31, Math.round(c * 31), 1e-9), 'a PS1 channel is one of 32 levels'); assert(Math.abs(c - v) <= 12 / 255, 'and near the colour it came from'); }
+  assert.equal(ps1Channel(0, 0, 0), 0); assert.equal(ps1Channel(1, 3, 3), 1);
+  const grey = [0, 1, 2, 3].flatMap(y => [0, 1, 2, 3].map(x => ps1Channel(0.5, x, y))); assert(new Set(grey).size > 1, 'the dither breaks a flat colour into a pattern');
+  pass('the retro looks: a small 240-line picture, the PS1 dither table and 15-bit colour', { '960x540': lowSize(960, 540) });
 }
 
 console.log(`${n} checks passed`);
