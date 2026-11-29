@@ -130,6 +130,14 @@ for (const seed of [1, 4, 7, 9]) {
   for (const sl of w.slices) {
     if (sl.kind !== 12 || sl.bid < 0 || sl.orient !== 2) continue;
     const host = w.buildings[sl.bid];
+    if (!host) {
+      // Filler-ring clutter: half a tile at most, standing on its roof.
+      const ring = w.fillers.find((f) => f.bid === sl.bid);
+      assert.ok(ring, "prop " + sl.bid + " stands on a lot or a filler");
+      assert.ok(sl.hz * 2 <= TILE * 0.5 + 0.01 && sl.hx * 2 <= TILE * 0.5 + 0.01, "filler prop size");
+      assert.ok(Math.abs(sl.x - ring.x) <= ring.hx && Math.abs(sl.z - ring.z) <= ring.hz, "filler prop on its roof");
+      continue;
+    }
     if (sl.y <= host.h * TILE) continue;
     assert.ok(sl.hz * 2 <= TILE * 0.5 + 0.01, "prop " + (sl.hz * 2 / TILE).toFixed(2) + " tiles");
     assert.ok(sl.hx * 2 <= TILE * 0.5 + 0.01, "prop wide " + (sl.hx * 2 / TILE).toFixed(2));

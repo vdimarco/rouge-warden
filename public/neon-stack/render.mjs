@@ -174,6 +174,60 @@ void main() {
     return;
   }
   if (abs(vKind - 10.0) < 0.25) { o = vec4(ink, 1.0); return; }
+  if (abs(vKind - 11.0) < 0.25 && vSign > 0.5) {
+    // Filler roof: dark tar with a 4 px grit, so the outer ring sits back behind the block.
+    vec2 cell = floor(vW.xz / 4.0);
+    float n = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 tar = vec3(44.0, 43.0, 52.0) / 255.0;
+    tar *= 0.96 + 0.05 * step(0.6, n) + 0.04 * step(0.92, n);
+    float edgeDist = min(min(vCorner.x, 1.0 - vCorner.x), min(vCorner.y, 1.0 - vCorner.y));
+    tar = mix(tar, vec3(58.0, 56.0, 66.0) / 255.0, step(edgeDist, 1.0 / 32.0));
+    o = vec4(tar, 1.0);
+    return;
+  }
+  if (abs(vKind - 17.0) < 0.25) {
+    // The searchlight: a disc on the street. Solid core, Bayer 4x4 dithered rim, no blending.
+    ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
+    int bi = q.x + q.y * 4;
+    float bayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    float d = length(vCorner - 0.5) * 2.0;
+    if (vSign < 2.5 && d > 1.0) discard;
+    vec3 cold = vec3(196.0, 232.0, 255.0) / 255.0;
+    vec3 alarm = vec3(255.0, 72.0, 96.0) / 255.0;
+    if (vSign > 3.5) {
+      // Sign 4 is a data shard: an upright magenta diamond with a bright core and a dithered halo.
+      vec2 c = abs(vCorner - 0.5) * 2.0;
+      float dm = c.x + c.y;
+      if (dm > 1.0) discard;
+      if (dm < 0.6) {
+        o = vec4(mix(vec3(255.0, 220.0, 240.0), vec3(255.0, 61.0, 139.0), smoothstep(0.1, 0.55, dm)) / 255.0, 1.0);
+        return;
+      }
+      if ((1.0 - dm) / 0.4 * 16.0 <= bayer[bi] + 0.5) discard;
+      o = vec4(vec3(255.0, 61.0, 139.0) / 255.0, 1.0);
+      return;
+    }
+    if (vSign > 2.5) {
+      // Sign 3 is the goal beam: an upright amber shaft over the goal, dithered thinner toward its top,
+      // so the goal shows above the roofs that hide its ring.
+      float up = vCorner.y;
+      float across = abs(vCorner.x - 0.5) * 2.0;
+      float k = (1.0 - smoothstep(0.15, 1.0, up)) * (1.0 - across * 0.6);
+      if (k * 16.0 <= bayer[bi] + 0.5) discard;
+      o = vec4(vec3(255.0, 190.0, 64.0) / 255.0, 1.0);
+      return;
+    }
+    if (vSign > 1.5) {
+      // Sign 2 is the goal marker: a thin amber ring, hollow in the middle.
+      if (d < 0.72) discard;
+      o = vec4(vec3(255.0, 190.0, 64.0) / 255.0, 1.0);
+      return;
+    }
+    float keep = 1.0 - smoothstep(0.45, 1.0, d);
+    if (keep * 16.0 <= bayer[bi] + 0.5) discard;
+    o = vec4(mix(cold, alarm, clamp(vSign, 0.0, 1.0)), 1.0);
+    return;
+  }
   if (abs(vKind - 11.0) < 0.25) {
     vec3 roof = vec3(74.0, 72.0, 82.0) / 255.0;
     float edgeDist = min(min(vCorner.x, 1.0 - vCorner.x), min(vCorner.y, 1.0 - vCorner.y));
@@ -265,6 +319,7 @@ precision highp float;
 uniform sampler2D uAlb;
 uniform vec2 uDrop[60];
 uniform vec3 uSmog;
+uniform float uGrade;
 uniform vec4 uHalo[8];
 uniform vec4 uHaloC[8];
 uniform highp float uTime;
@@ -274,6 +329,15 @@ vec3 streak(vec3 col, vec2 pix, vec4 h, vec4 c, float gap, float ground) {
   float y1 = max(h.y, c.w);
   float s = step(abs(pix.x - h.x), 0.5) * step(y0, pix.y) * step(pix.y, y1) * gap * step(0.2, h.z);
   return mix(col, c.rgb, s * ground * 0.35);
+}
+// Night is a colour shift, not darkness: the dull dark materials (walls, roofs, street, sky) lift toward indigo.
+// Saturated colours (neon, the ochre runner, amber windows) and bright ones pass through. The fade sits above the
+// roof and its lip (luminance 0.29 and 0.36), so the lip still reads lighter than the roof after the grade.
+vec3 night(vec3 c) {
+  float lum = dot(c, vec3(0.299, 0.587, 0.114));
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float k = (1.0 - smoothstep(0.34, 0.56, lum)) * (1.0 - smoothstep(0.22, 0.42, sat));
+  return mix(c, c * vec3(1.42, 1.38, 1.62) + vec3(9.0, 8.0, 24.0) / 255.0, k);
 }
 layout(location=0) out vec4 o;
 void main() {
@@ -299,6 +363,7 @@ void main() {
   col = streak(col, pix, uHalo[3], uHaloC[3], gap, ground);
   col = streak(col, pix, uHalo[4], uHaloC[4], gap, ground);
   col = streak(col, pix, uHalo[5], uHaloC[5], gap, ground);
+  col = mix(col, night(col), uGrade);
   o = vec4(col, 1.0);
 }`;
 
@@ -482,7 +547,7 @@ export function createRenderer(canvas) {
       return out;
     };
     stackU = loc(stackProg, ["uVP", "uHead", "uSun", "uHaze", "uTile", "uOutline", "uOutlineOn", "uCam", "uRunner", "uFade", "uL", "uC", "uI", "uAtlas"]);
-    compU = loc(compProg, ["uAlb", "uDrop", "uSmog", "uHalo", "uHaloC", "uTime"]);
+    compU = loc(compProg, ["uAlb", "uDrop", "uSmog", "uHalo", "uHaloC", "uTime", "uGrade"]);
     blitU = loc(blitProg, ["uBack", "uArt"]);
   }
   function uploadAtlas() {
@@ -631,12 +696,15 @@ export function createRenderer(canvas) {
     gl.uniform4fv(compU.uHalo, scene.halo);
     gl.uniform4fv(compU.uHaloC, scene.haloColor);
     gl.uniform1f(compU.uTime, scene.time);
+    gl.uniform1f(compU.uGrade, scene.grade ?? 1);
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     api.drawCalls++;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, backW, backH);
-    gl.clearColor(26 / 255, 26 / 255, 34 / 255, 1);
+    // The letterbox matches the ink of the art buffer: night() of 26, 26, 34 when graded.
+    if ((scene.grade ?? 1) > 0.5) gl.clearColor(46 / 255, 44 / 255, 79 / 255, 1);
+    else gl.clearColor(26 / 255, 26 / 255, 34 / 255, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const x0 = ox, y0 = oy, x1 = ox + artW * scale, y1 = oy + artH * scale;
     const quadData = new Float32Array([

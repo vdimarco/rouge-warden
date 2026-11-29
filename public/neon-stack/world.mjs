@@ -256,7 +256,19 @@ export function build(seed) {
     wall(x, z - hz, -(hx + ix), y0, y1, 2);
     wall(x + hx, z, -(hz + iz), y0, y1, 1);
     wall(x - hx, z, hz + iz, y0, y1, 1);
-    slices.push(slice(x, z, y1, hx + ix, hz + iz, uvOf("roof_cap"), 11, 0, bid, false, 0));
+    // Sign 1 marks a filler roof: the shader draws it darker and gritty, so the lit block leads.
+    slices.push(slice(x, z, y1, hx + ix, hz + iz, uvOf("roof_cap"), 11, 1, bid, false, 0));
+    // Rooftop clutter in silhouette (kind 12), from the filler's own number so the block's seed is untouched.
+    const kit = ["water_tank", "antenna", "ac_unit"];
+    for (let k = 0; k < 2; k++) {
+      const name = kit[(bid + k) % 3];
+      const fr = frames.frames[name];
+      const scale = Math.min(1, (TILE * 0.5) / (fr.h * PX), (TILE * 0.5) / (fr.w * PX));
+      const ph = fr.h * PX * scale;
+      const ox = ((bid * 7 + k * 13) % 5 - 2) / 5 * (hx + ix) * 0.8;
+      const oz = (k ? -1 : 1) * ((bid * 3) % 4 + 1) / 5 * (hz + iz) * 0.7;
+      slices.push(slice(x + ox, z + oz, y1 + ph / 2, fr.w * PX * scale / 2, ph / 2, uvOf(name), 12, 0, bid, false, 2));
+    }
     bid++;
   };
   for (let i = 0; i < 6; i++) {
