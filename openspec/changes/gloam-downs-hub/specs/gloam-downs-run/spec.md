@@ -5,7 +5,7 @@ Between runs the Lamp-room SHALL be a baked place, `lamproom`, with an open fron
 
 #### Scenario: The title opens the hall
 - **WHEN** the player presses Lamp-room on the title
-- **THEN** `__gloam.place()` is `lamproom`, the lamplighter stands at (0, 3.8), no foe slot is awake, and the start view's mean luminance is between 0.07 and 0.16. Check: e2e `gloam-downs-hub.e2e.mjs`.
+- **THEN** `__gloam.place()` is `lamproom`, the lamplighter stands at (0, 3.8), no foe slot is awake, and the start view's mean luminance is between 0.22 and 0.34, the flagstones' mean luminance is 0.18 or more, and 1% or fewer of its pixels are near white. Check: e2e `gloam-downs-hub.e2e.mjs`, and the CPU picture of `node games/gloam-downs/bake.mjs lamproom --check`.
 
 #### Scenario: A death walks back to the hall
 - **WHEN** a run ends in a death and the player closes the summary

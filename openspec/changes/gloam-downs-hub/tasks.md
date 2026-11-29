@@ -60,3 +60,11 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 - [x] 5.8 The off-hand: a hold to swap uses nothing first; its cooldown at a quarter at the post; no note toast beside the compare toast; the Buckler does not parry in the safe time and staggers a light foe 0.6 s, braced or not; the gear's poise wear goes through the foe's own `wear` (a fresh foe's poise starts full, and a Mark is not spent); the Iron cuff and the Hook pull leave a braced or armored foe in place.
 - [x] 5.9 The bot picks its start blade and off-hand by its family at the rack and the stand.
 - [x] 5.10 Every check of the merge pass again, and the pacing (design.md "Checker pass").
+
+## 6. Hall light pass
+- [x] 6.1 Look up how others light a dark interior so it stays moody but readable, and name the source in design.md "Hall light".
+- [x] 6.2 `biomes/lamproom.mjs`: a brighter fill (ambient 0.24, sky 0.20, the moon's key 0.50), lighter stone, flagstones and wood, flagstones with clear joints, the lanterns at 3.6 m and 1.0, a soft warm grey in place of the orange on the walls, the racks' glow to tan, and a few coarser solids to stay in 0.40 MB. The five downs places and the three Lattice places bake byte for byte as before.
+- [x] 6.3 `lib/check.mjs` `checkHub()`: the start view's mean luminance 0.22 to 0.34, bright pixels 0.3% to 8%, near-white pixels 1% or fewer, and the flagstones' mean luminance 0.18 or more (`floorLuma`). `node games/gloam-downs/bake.mjs lamproom --check` passes.
+- [x] 6.4 The hall at spawn, near the blade rack and with its card open, before and after, at the six layouts, in one contact sheet.
+- [x] 6.5 The README budget table, the spec's start-view scenario and design.md "Hall light" with the numbers.
+- Notes: `life.js` and `beds.js` are unchanged: the dust motes still use stone slots 10 and 11, now lighter, and still glow at the lamps. `main.js` applies no exposure, fog or tint of its own in the hall, so nothing changed there. No camera code changed.

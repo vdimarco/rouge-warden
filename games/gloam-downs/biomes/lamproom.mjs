@@ -32,21 +32,21 @@ export default {
   palette: [
     ['sky', [0x04050b]],
     ['skyband', [0x0a0d1c, 0x151a32, 0x232a4c]],
-    ['fog', [0x0d1020]],
+    ['fog', [0x161c34]],
     ['ink', [0x020308]],
     ['shade', [0x06070d]],
-    ['stone', [0x0b0e18, 0x161b2b, 0x252c43, 0x39435d, 0x56638a]],
-    ['flag', [0x0e0c10, 0x1d1a1e, 0x2e2a2c, 0x463e3a]],
-    ['wood', [0x120c0a, 0x2a1c13, 0x47301f]],
+    ['stone', [0x151a28, 0x252c42, 0x3a4560, 0x56638a, 0x6e7c9e]],
+    ['flag', [0x29231f, 0x433a34, 0x62574d, 0x887a6a]],
+    ['wood', [0x24170f, 0x452d1b, 0x6c4a2c]],
     ['cloth', [0x1c080c, 0x461418, 0x7a2626]],
     ['water', [0x0a1822, 0x24485a]],
     ['brass', [0x3a2810, 0xa8843a]],
     ['ward', [0x2a5a3a, 0x8fd6a0]],
     ['gloam', [0x3a2f6a, 0xa99cff]],
-    ['sand', [0x2a2218, 0x4a3c2a]]
+    ['sand', [0x6e5a44, 0xa08664]]
   ],
   // the key light falls from above the open front: the moon over your shoulder, so the stations' faces catch it
-  light: { sun: [-0.35, 0.8, 0.55], amb: 0.12, sky: 0.14, sunK: 0.42, shK: 7 },
+  light: { sun: [-0.35, 0.8, 0.55], amb: 0.24, sky: 0.2, sunK: 0.5, shK: 7 },
   fog: { color: 'fog', far: 60, start: 0.55, max: 0.86 },
   dither: 0.5,
   outline: 0.45,
@@ -73,23 +73,23 @@ export default {
     // flagstones: big square slabs with dark joints, each slab a little lighter or darker than the next
     const flags = (x, y, z) => {
       const u = x / 1.2 + 0.3, v = z / 1.2 + (Math.floor(x / 1.2) % 2) * 0.5, fu = u - Math.floor(u), fv = v - Math.floor(v);
-      return grit(0.8)(x, y, z) + 0.08 * (B.n3(Math.floor(u) * 1.7, Math.floor(v) * 1.3, 2) - 0.5) + (fu < 0.05 || fv < 0.05 ? -0.18 : 0);
+      return grit(0.5)(x, y, z) + 0.12 * (B.n3(Math.floor(u) * 1.7, Math.floor(v) * 1.3, 2) - 0.5) + (fu < 0.05 || fv < 0.05 ? -0.28 : 0);
     };
     // the walls' glow is mostly the stone's own lighter shades with a warm tint at the top, so a torch's light on stone reads as a
     // lit wall and not a flat orange smear
-    const warmStone = [stn[1], stn[2], stn[3], ramp('wood')[2], ramp('brass')[0], fire[1]];
+    const warmStone = [stn[1], stn[2], stn[3], stn[4], ramp('sand')[0]];
     const stone = { r: stn, g: warmStone, mod: laid(0.8) };
     const rough = { r: stn, g: warmStone, mod: grit(0.9) };
     const dark = { r: stn.slice(0, 3), g: [stn[0]], mod: grit(0.6) };
-    const floorM = { r: fl, g: [fl[1], fl[2], fl[3], fire[1], fire[2], fire[3], fire[4]], mod: flags };
+    const floorM = { r: fl, g: [fl[1], fl[2], fl[3], ramp('sand')[0], ramp('sand')[1], fire[3]], mod: flags, b: 0.06 };
     // wood catches the stations' lamps: its glow runs to warm brass, so the racks, stands and tables stand out of the stone
-    const wood = { r: wd, g: [wd[1], wd[2], ramp('brass')[1], fire[2]], mod: grit(0.5) };
+    const wood = { r: wd, g: [wd[1], wd[2], ramp('brass')[1], ramp('sand')[1]], mod: grit(0.5) };
     const ironM = { r: [iron[0], iron[0], iron[1]], g: [iron[0], wd[1], fire[1]] };
     const cloth = { r: cl, g: [cl[1]], mod: grit(0.4) };
     const brass = { r: ramp('brass'), g: [ramp('brass')[1]] };
     const sand = { r: ramp('sand'), g: [ramp('sand')[1]], mod: grit(1) };
     const water = { r: ramp('water'), em: true };
-    const moor = { r: fl.slice(0, 2), mod: grit(1.2) };
+    const moor = { r: [ramp('shade')[0], fl[0]], mod: grit(1.2) };
     const yHall = 0;
 
     /* ---- the ground: the hall's floor of flagstones, the terrace before it, the moor round about ---- */
@@ -177,9 +177,9 @@ export default {
         ctx.fire([px, 4.5, pz], 0.95, { k: 0.8, r: 6.5 });
       }
       // a coping along the tops of the walls
-      S.box([X0 - WALL / 2, SIDE_H + 0.1, (BACK - WALL + FRONT) / 2], [WALL / 2 + 0.1, 0.12, (FRONT - BACK + WALL) / 2 + 0.05], rough, { rd: 0.04, res: 0.14 });
-      S.box([X1 + WALL / 2, SIDE_H + 0.1, (BACK - WALL + FRONT) / 2], [WALL / 2 + 0.1, 0.12, (FRONT - BACK + WALL) / 2 + 0.05], rough, { rd: 0.04, res: 0.14 });
-      S.box([0, BACK_H + 0.1, BACK - WALL / 2], [X1 + WALL + 0.1, 0.12, WALL / 2 + 0.1], rough, { rd: 0.04, res: 0.14 });
+      S.box([X0 - WALL / 2, SIDE_H + 0.1, (BACK - WALL + FRONT) / 2], [WALL / 2 + 0.1, 0.12, (FRONT - BACK + WALL) / 2 + 0.05], rough, { rd: 0.04, res: 0.18 });
+      S.box([X1 + WALL / 2, SIDE_H + 0.1, (BACK - WALL + FRONT) / 2], [WALL / 2 + 0.1, 0.12, (FRONT - BACK + WALL) / 2 + 0.05], rough, { rd: 0.04, res: 0.18 });
+      S.box([0, BACK_H + 0.1, BACK - WALL / 2], [X1 + WALL + 0.1, 0.12, WALL / 2 + 0.1], rough, { rd: 0.04, res: 0.18 });
       // pilasters, and a torch on most
       for (const z of [6.0, 2.75, -0.6, -5.2]) pilaster(X0, z, 1, 0, SIDE_H);
       for (const z of [6.0, 2.4, -2.15]) pilaster(X1, z, -1, 0, SIDE_H);
@@ -304,7 +304,7 @@ export default {
       S.box([x, 2.78, z], [1.0, 0.09, 0.11], wood, { rd: 0.02, res: 0.055 });
       const bell = S.lathe([x, 1.6, z], 0.95, [0.48, 0.22], brass, { hold: true });
       const hollow = S.lathe([x, 1.5, z], 0.85, [0.4, 0.14], brass, { hold: true });
-      S.join('cut', bell, hollow, { res: 0.04, inner: [ramp('brass')[0]] });
+      S.join('cut', bell, hollow, { res: 0.05, inner: [ramp('brass')[0]] });
       S.ball([x, 2.58, z], [0.12, 0.08, 0.12], brass, { res: 0.03 });
       S.ball([x, 1.68, z], 0.08, ironM, { res: 0.025 });
     }
@@ -317,7 +317,7 @@ export default {
       for (let i = 0; i < 5; i++) lampGlass(x + Math.sin(i * 1.3) * 0.18, 1.05, z + 0.52 - i * 0.26, i === 0);
     }
     // barrels and crates in the front corners, out of the way
-    for (const [x, z] of [[-6.1, 6.3], [6.2, 6.4], [-5.9, -6.9]]) S.lathe([x, -0.05, z], 0.95, [0.38, 0.36], wood, { res: 0.05 });
+    for (const [x, z] of [[-6.1, 6.3], [6.2, 6.4], [-5.9, -6.9]]) S.lathe([x, -0.05, z], 0.95, [0.38, 0.36], wood, { res: 0.07 });
     for (const [x, z, a] of [[-5.2, 6.5, 0.3], [5.3, 6.6, -0.2]]) S.box([x, 0.32, z], [0.36, 0.34, 0.36], wood, { ax: yawAx(a), rd: 0.03, res: 0.05 });
 
     /* ---- a lantern over each station: a pool of warm light on its object and the floor before it, so each station reads from across
@@ -328,7 +328,7 @@ export default {
         S.ball([x, y + 0.2, z], [0.11, 0.05, 0.11], ironM, { res: 0.045 });
         S.ball([x, y, z], [0.1, 0.16, 0.1], { r: lamp, em: true }, { res: 0.045 });
         S.ball([x, y - 0.18, z], [0.08, 0.03, 0.08], ironM, { res: 0.045 });
-        ctx.lamp([x, y, z], 3.4, 0.85, true);
+        ctx.lamp([x, y, z], 3.6, 1.0, true);
       };
       // where each lantern hangs: inward of a wall station's object, out from the back wall's, over the table and the well
       const at = { wick: [-5.75, 4.5], blades: [5.75, 4.5], offhand: [-5.75, 1], shelf: [-5.9, -2.5], window: [6.0, 0.9], kiln: [5.6, -5.4], trophy: [-3.5, -6.6], bell: [3.2, -6.4], map: [1.3, -3.6], well: [-3.7, 1.55] };

@@ -185,6 +185,7 @@ The checker read the hall as murky: flat dark blue-grey with torch light as big 
 - **The side torches** hang 0.4 m lower with a 4 m reach, so their light lands on the floor.
 - **The kiln's fire** is a third bigger.
 - **Check.** `bake.mjs lamproom --check` keeps the start view's mean luminance in 0.07 to 0.16 (0.126) with at least 0.3% bright pixels (1.40%), and the screenshots of `gloam-downs-hub-layout.e2e.mjs`.
+- The hall light pass ("Hall light", at the end) made the hall brighter and replaced these numbers and the lanterns' 3.4 m and 0.85.
 
 ## Part B: more to gain
 
@@ -712,3 +713,33 @@ A checker played the merged hall and gear. What changed (tasks.md section 5):
 - The blade bone scaled by blade (tasks.md 3.3), the pause card's Gear list and a found blade's own look on the ground.
 - The checker's unconfirmed Sling miss (a foe spawned 4 m ahead took no damage in its script): `gloam-downs-run.gear.e2e.mjs` throws the Sling four times and it hits, so the miss is not reproduced.
 - No real phone, GPU, gamepad, touch screen or speaker was used, and nobody listened to the sound.
+
+## Hall light
+The user asked for a brighter hall. After the checker pass the hall still read dark and murky: a near-black floor, small stations and warm smears on the upper walls.
+
+**Sources.** Web search worked on 2026-11-29; page fetches did not (`www.gamedeveloper.com` did not resolve), so [S] marks a claim read in search result extracts and [M] one from memory.
+- [S] The GDC 2018 level design workshop "How to light a level" (slides on SlideShare): no fill light is too dark, so when in doubt, fill it; the key is usually the brightest light, and in games the fill is often the ambient or sky light.
+- [S] 80.lv, "Lighting in 3D art: why it matters, how to improve it": set the overall value range with a soft fill first, then add the key and a rim; a scene needs a clear value hierarchy and separation of subject from background. The key to fill ratio sets contrast apart from overall brightness, so a dark room can keep a moderate ratio and stay readable.
+- [M] Value grouping in painted game rooms (the lit rooms of Hades' House): the floor is a mid value the figures sit on, the walls a step darker or cooler, and the light sources and props the few brightest values (roughly 60% mid, 30% dark, 10% bright).
+- Ink Studio's own shading (`src/sculpt.js`, read in the pinned package): a splat's step on its ramp is ao times (ambient + sky) plus the key times the sun, plus each lamp; a material turns onto its glow ramp where lamps outshine the rest. So the fill is `amb` and `sky`, the key is `sunK`, and the lamps are the warm keys.
+
+**What we took.** A warm key at each station (its lantern), a cool fill over the open front (more ambient and sky, the moon a little stronger, blue-grey stone), and a floor of warm grey flagstones in the middle values, with the light sources the only near-white things:
+- **Light:** ambient 0.12 to 0.24, sky 0.14 to 0.20, the moon's key 0.42 to 0.50.
+- **Colours** (the hall's own slots only; the shared fire, wisp, cloak, iron and lamp slots are unchanged): stone `0x151a28 .. 0x6e7c9e` (was `0x0b0e18 .. 0x56638a`), flagstones `0x29231f .. 0x887a6a` (was `0x0e0c10 .. 0x463e3a`), wood `0x24170f .. 0x6c4a2c`, the fog `0x161c34`, and `sand` repurposed as a warm lit stone `0x6e5a44, 0xa08664`. The moor keeps its old near-black (`shade`, then the darkest flagstone), so the lit hall stands out of it.
+- **The floor:** slab joints -0.28 (was -0.18), each slab 0.12 lighter or darker (was 0.08), half the grit, a bias of +0.06; its glow runs to the warm lit stone and one orange step, not to the bright fire colours.
+- **The walls:** their glow ramp is lighter stone and then the warm lit stone, with no fire or brass step, so torch light on stone is a soft warm grey and not an orange smear. Wood's glow ends in tan in place of fire orange.
+- **The lanterns:** 3.6 m and 1.0 (were 3.4 m and 0.85).
+- **The budget:** the lighter colours cost bytes, so the barrels, the walls' copings and the bell's hollow are a little coarser.
+
+**Check.** `node games/gloam-downs/bake.mjs lamproom --check`, on the CPU picture from the start (`checkHub()`, `floorLuma()` in `lib/check.mjs`):
+
+| | Before | After | Limit |
+|---|---|---|---|
+| start view mean luminance | 0.126 | 0.267 | 0.22 to 0.34 |
+| the flagstones' mean luminance (a box of the floor, less the lamplighter) | 0.081 | 0.241 | 0.18 or more |
+| bright pixels (over 0.55) | 1.40% | 1.41% | 0.3% to 8% |
+| near white (over 0.92) | 0.49% | 0.49% | 1% or fewer |
+| splats | 154,975 | 148,745 | 210,000 |
+| download | 0.387 MB | 0.384 MB | 0.40 MB |
+
+In the browser (software WebGL, the screenshot's mean grey at the spawn): 0.106 to 0.123 before and 0.246 to 0.254 after at the six layouts. The five downs places and the three Lattice places bake byte for byte as before. `life.js`, `beds.js`, `main.js` and the camera are unchanged: the page adds no exposure, fog or tint of its own in the hall.
