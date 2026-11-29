@@ -14,14 +14,28 @@ export const BUDGET = { splats: 250000, gzBytes: 1.5e6, colors: 48, meanLuma: 0.
 
 export function lumaStats(frame) {
   const { rgb } = frame, n = rgb.length / 3;
-  let sum = 0, bright = 0;
+  let sum = 0, bright = 0, white = 0;
   const lin = c => { c /= 255; return c; };
   for (let i = 0; i < n; i++) {
     const y = 0.2126 * lin(rgb[i * 3]) + 0.7152 * lin(rgb[i * 3 + 1]) + 0.0722 * lin(rgb[i * 3 + 2]);
     sum += y;
     if (y > BUDGET.brightLuma) bright++;
+    if (y > 0.92) white++;
   }
-  return { mean: sum / n, bright: bright / n };
+  return { mean: sum / n, bright: bright / n, white: white / n };
+}
+/* the hall's floor in the start view: the mean luminance of a box of the picture (fractions of its width and height) that holds the
+   flagstones between the lamplighter and the far stations, less the box of the lamplighter itself */
+export const FLOOR_BOX = { x0: 0.25, x1: 0.75, y0: 0.36, y1: 0.78, figure: { x0: 0.4, x1: 0.6, y0: 0.38, y1: 0.72 } };
+export function floorLuma(frame, box = FLOOR_BOX) {
+  const { rgb, w, h } = frame, f = box.figure;
+  let sum = 0, n = 0, max = 0;
+  for (let y = Math.floor(box.y0 * h); y < box.y1 * h; y++) for (let x = Math.floor(box.x0 * w); x < box.x1 * w; x++) {
+    if (x >= f.x0 * w && x < f.x1 * w && y >= f.y0 * h && y < f.y1 * h) continue;
+    const i = (y * w + x) * 3, v = (0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2]) / 255;
+    sum += v; n++; if (v > max) max = v;
+  }
+  return { mean: sum / n, max };
 }
 
 // reach: the reach search of this walk map from the start, if the bake has it (closeTraps() ends with one)
@@ -54,9 +68,9 @@ export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, world
 }
 /* ---------------- the hall between runs (gloam-downs-hub design.md "Decision 2" and "Decision 3") ----------------
    No beacon, wisps or lattice colours. Its own budget, every station reached from the spawn, every station within 6 m of the walk from
-   the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room: mean luminance 0.07 to 0.16 with
-   at least 0.3% bright pixels */
-export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.4e6, walkBytes: 4096, path: 6, meanMin: 0.07, meanMax: 0.16, brightMin: 0.003, bakeMs: 20000 };
+   the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room (design.md "Hall light"): mean
+   luminance 0.22 to 0.34, 0.3% to 8% bright pixels, 1% or fewer near white, and the flagstones' mean luminance 0.18 or more */
+export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.4e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, bakeMs: 20000 };
 export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, frame, ms, growIds = [], toPath } = {}) {
   const out = [], H = HUB_BUDGET;
   const ok = (cond, what) => out.push({ ok: !!cond, what });
@@ -88,7 +102,10 @@ export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, fra
   if (frame) {
     const L = lumaStats(frame);
     ok(L.mean >= H.meanMin && L.mean <= H.meanMax, `a lit room: mean luminance ${L.mean.toFixed(3)} in ${H.meanMin}..${H.meanMax}`);
-    ok(L.bright >= H.brightMin, `bright accents: ${(L.bright * 100).toFixed(2)}% of pixels over ${BUDGET.brightLuma} (>= 0.3%)`);
+    ok(L.bright >= H.brightMin && L.bright <= H.brightMax, `bright accents: ${(L.bright * 100).toFixed(2)}% of pixels over ${BUDGET.brightLuma} (${H.brightMin * 100}% to ${H.brightMax * 100}%)`);
+    ok(L.white <= H.whiteMax, `nothing blown out: ${(L.white * 100).toFixed(2)}% of pixels over ${H.whiteLuma} (<= ${H.whiteMax * 100}%)`);
+    const F = floorLuma(frame);
+    ok(F.mean >= H.floorMin, `a floor you can read: mean luminance ${F.mean.toFixed(3)} on the flagstones (>= ${H.floorMin})`);
   }
   return out;
 }
