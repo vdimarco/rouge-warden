@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { SplatMesh, SparkRenderer } from '@sparkjsdev/spark';
 import * as sound from './sound.js';
+import { makeRetro, LOOKS as RETRO_LOOKS, NAMES, lowSize } from './retro.js';
 import { direction, GROUPS, ZONES as PUBLIC_ZONES, PRIVATE, walkFloors, floorAt, GROW, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameRing, walkRoom, zoneAt, headingTo, pick, facing, neighbour, walk } from './hall.js';
 
 // The zones: one for each collection of games, then the private worlds (a locked door, no games).
@@ -48,7 +49,10 @@ camera.rotation.order = 'YXZ'; frame.add(camera); scene.add(frame);
 // focalAdjustment 2 sharpens the splats (Spark's guide: the value that matches PlayCanvas). ?focal=1 is Spark's default.
 const spark = new SparkRenderer({ renderer, focalAdjustment: +query.get('focal') || 2 }); scene.add(spark);
 const moteScale = { value: 1 };   // pixels for a mote one metre wide at one metre: set with the view's size
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 78 : 62; camera.updateProjectionMatrix(); moteScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360)); }
+// The retro looks (retro.js): Normal, PS1 or N64. The scene draws small and is scaled up, so a mote's size follows the
+// small picture's height in a retro look.
+const retro = makeRetro(renderer);
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 78 : 62; camera.updateProjectionMatrix(); moteScale.value = (retro.look === 'normal' ? h * renderer.getPixelRatio() : lowSize(w, h).height) / (2 * Math.tan(camera.fov * Math.PI / 360)); }
 addEventListener('resize', resize); resize();
 
 /* ---------------- the hall ---------------- */
@@ -400,7 +404,7 @@ function buildHall() {
   RINGS = ZONES.map((z, i) => i).filter(i => STATIONS[i].room); PLACES = SCREENS.concat(RINGS.map(i => ringPlace(STATIONS[i].ring))); camera.position.set(0, HALL.eye, 0);
   const zoneOf = id => ZONES.find(z => z.id === id);
   portals = PLACES.map((place, i) => makePortal(place, i, place.ring ? ZONES[RINGS[i - SCREENS.length]] : zoneOf(place.zone)));
-  ZONES.forEach((z, i) => { visit.page[i] = 0; fill(i); });
+  ZONES.forEach((z, i) => { visit.page[i] = 0; fill(i); }); applyLook();
   RINGS.forEach((i, k) => { const z = ZONES[i]; show(portals[SCREENS.length + k], z.locked ? { zone: i, id: 'ring-' + z.id, title: z.label, sub: 'Locked · a private world', url: null, art: null, color: z.color, locked: true } : { zone: i, id: 'ring-' + z.id, title: z.label, sub: `${gamesIn(i).length} ${gamesIn(i).length === 1 ? 'game' : 'games'} · a world of its own`, url: null, art: `./worlds/rooms/${z.id}/door.webp`, color: z.color }); });
   if (!reduced) ZONES.forEach((z, i) => { const at = new THREE.Group(); at.position.set(STATIONS[i].station[0], 0, STATIONS[i].station[1]); scene.add(at); air.push(motes(touch ? 26 : 44, z.color, false, null, at)); const k = RINGS.indexOf(i); if (k >= 0) { const p = portals[SCREENS.length + k]; air.push(motes(30, z.color, true, p.uniforms.uHalf.value, p.group)); } });
 }
@@ -409,7 +413,7 @@ function buildRoom(index) {
   clearPlaces(); room = index; paintBack(); const zone = ZONES[index], data = ROOMS[zone.id];
   // A scenery room has no machines: its games hang as floating frames, one for each game.
   HALL = { eye: data.hall.eye ?? data.hall.ground, reach: 1, frames: !!data.hall.frames, floors: data.floors || null }; SCREENS = (HALL.frames ? frameRing(gamesIn(index).length, HALL.eye) : data.screens).map(s => ({ ...s, zone: zone.id })); PLACES = SCREENS.concat([data.exit ? ringPlace(data.exit) : exitRing(SCREENS)]); camera.position.set(0, HALL.eye, 0);
-  portals = PLACES.map((place, i) => makePortal(place, i, zone)); visit.page[index] = 0; fill(index);
+  portals = PLACES.map((place, i) => makePortal(place, i, zone)); visit.page[index] = 0; fill(index); applyLook();
   show(portals[SCREENS.length], { exit: true, zone: index, id: 'ring-hall', title: 'The alley', sub: 'Back to the alley of all the games', url: null, art: null, color: '#ffffff' });
   // A world with floors is a house, not a ring round the visitor: only its way out has motes.
   if (!reduced) { if (!HALL.floors) air.push(motes(touch ? 50 : 90, zone.color, false)); const p = portals[SCREENS.length]; air.push(motes(30, '#ffffff', true, p.uniforms.uHalf.value, p.group)); }
@@ -620,6 +624,17 @@ if (EDIT) {
   }, true);
 }
 // The Sound button turns the page's sound off and on. The choice is kept for the next visit.
+// The Look button and the L key go round Normal, PS1 and N64. ?look= picks one for the visit. A choice is kept for
+// the next visit. Until the visitor chooses, the Home world opens in the PS1 look and every other place is normal.
+const lookBtn = $('look'), LOOK_KEY = 'riftwalk-look';
+let lookChoice = RETRO_LOOKS.includes(query.get('look')) ? query.get('look') : null;
+if (!lookChoice) { try { const kept = localStorage.getItem(LOOK_KEY); if (RETRO_LOOKS.includes(kept)) lookChoice = kept; } catch (e) { /* no storage: the default look */ } }
+function applyLook() {
+  retro.look = lookChoice || (room !== null && ZONES[room]?.id === 'home' ? 'ps1' : 'normal'); resize();
+  lookBtn.textContent = NAMES[retro.look]; lookBtn.setAttribute('aria-label', `Look: ${NAMES[retro.look]}. Press for the next look`);
+}
+function nextLook() { lookChoice = RETRO_LOOKS[(RETRO_LOOKS.indexOf(retro.look) + 1) % RETRO_LOOKS.length]; try { localStorage.setItem(LOOK_KEY, lookChoice); } catch (e) { /* kept for this visit only */ } applyLook(); }
+lookBtn.addEventListener('click', nextLook); applyLook();
 const soundBtn = $('sound'), showSound = () => { soundBtn.setAttribute('aria-pressed', String(sound.isOn())); soundBtn.setAttribute('aria-label', sound.isOn() ? 'Sound: on' : 'Sound: off'); };
 soundBtn.addEventListener('click', () => { sound.start(); sound.setOn(!sound.isOn()); showSound(); }); showSound();
 // The Views menu: the three views of the arcade's home. A press outside it, or Esc, closes it.
@@ -637,6 +652,7 @@ addEventListener('keydown', e => {
   else if (k === 'r') { if (room === null) goRoom(visit.zone); }
   else if (k === 'escape' || k === 'backspace') { if (room !== null) { e.preventDefault(); goHall(); } }
   else if (k === 'enter' || k === ' ') { if (e.target instanceof HTMLButtonElement) return; e.preventDefault(); if (!e.repeat && visit.aim >= 0) launch(visit.aim); }
+  else if (k === 'l') nextLook();
   else if (['w', 'a', 's', 'd'].includes(k)) keys.add(k);
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
@@ -646,7 +662,7 @@ PUBLIC_ZONES.forEach((z, i) => { const b = document.createElement('button'); b.t
 go.addEventListener('click', start);
 
 /* ---------------- the loop ---------------- */
-let last = performance.now();
+let last = performance.now(), frames = 0;   // frames: how many frames were drawn, for the browser check
 function tick(now) {
   const frameMs = now - last, dt = Math.min(0.05, Math.max(0, frameMs / 1000)); last = now;
   if (!window.GameSwitch?.isOpen && !document.hidden) step(dt);
@@ -658,7 +674,7 @@ function tick(now) {
   if (touch) portals.forEach((p, i) => { if (!p.door) return; p.touch = !reduced && visit.phase === 'hall' && i === visit.aim ? 0.85 : 0; if (p.touch) { const h = p.uniforms.uHalf.value; p.uniforms.uPoint.value.set(Math.cos(time * 0.55) * h.x, Math.sin(time * 0.55) * h.y); } });
   portals.forEach((p, i) => { p.uniforms.uTime.value = time; p.uniforms.uTouch.value += (p.touch - p.uniforms.uTouch.value) * Math.min(1, dt * 7); p.uniforms.uHot.value += ((i === visit.aim ? 1 : 0) - p.uniforms.uHot.value) * Math.min(1, dt * 10); p.uniforms.uFlow.value += ((!reduced && (i === hover || (touch && i === visit.aim)) ? 1 : 0) - p.uniforms.uFlow.value) * Math.min(1, dt * 5); p.label.material.opacity = p.lit * (p.place.box ? 0.9 + 0.1 * p.uniforms.uHot.value : p.door || p.frame ? 0.75 + 0.25 * p.uniforms.uHot.value : p.uniforms.uHot.value); if (p.frame && !reduced) p.group.position.y = p.base + 0.035 * Math.sin(time * 0.7 + p.uniforms.uSeed.value * 6.283); });
   stepPreview(now); try { stepLive(); } catch (error) { console.error(error); LIVE.on = false; endLive(); }
-  renderer.render(scene, camera);
+  retro.draw(scene, camera); frames++;
   // Slow frames lower the pixel ratio: after a second and a half of frames over 34 ms, a quarter step down, to no
   // less than the display's own pixels. Frames while a world loads or the tab was hidden do not count.
   if (!PX.fixed && visit.phase === 'hall' && frameMs < 250) {
@@ -691,13 +707,13 @@ requestAnimationFrame(tick);
 window.__riftwalk = {
   live: () => ({ on: LIVE.on, zone: LIVE.portal ? ZONES[LIVE.zone].id : null }),
   sound: () => sound.state(), preview: () => ({ url: preview.portal?.game?.url ?? null, playing: !!preview.texture }),
-  state: () => ({ phase: visit.phase, room: room === null ? null : ZONES[room].id, zone: ZONES[visit.zone].id, page: visit.page[visit.zone], pages: pagesIn(visit.zone), aim: visit.aim, yaw: visit.yaw, pitch: visit.pitch, turning: visit.turnTo !== null, gliding: !!visit.glide, walking: !!visit.walk, place: { x: frame.position.x, z: frame.position.z, y: frame.position.y }, lock: lockCard.hidden ? null : { title: $('lockTitle').textContent, note: lockNote.textContent }, unlocked: Object.keys(KEYS), hall: !!hall, splats: hall?.packedSplats?.numSplats ?? 0,
+  state: () => ({ phase: visit.phase, room: room === null ? null : ZONES[room].id, zone: ZONES[visit.zone].id, page: visit.page[visit.zone], pages: pagesIn(visit.zone), aim: visit.aim, yaw: visit.yaw, pitch: visit.pitch, turning: visit.turnTo !== null, gliding: !!visit.glide, walking: !!visit.walk, place: { x: frame.position.x, z: frame.position.z, y: frame.position.y }, lock: lockCard.hidden ? null : { title: $('lockTitle').textContent, note: lockNote.textContent }, unlocked: Object.keys(KEYS), look: retro.look, hall: !!hall, splats: hall?.packedSplats?.numSplats ?? 0,
     hover, flow: portals.map(p => +p.uniforms.uFlow.value.toFixed(2)), touch: portals.map(p => +p.uniforms.uTouch.value.toFixed(2)),
     motes: air.reduce((n, m) => n + m.geometry.attributes.position.count, 0),
     machines: portals.slice(0, SCREENS.length).map(p => ({ zone: p.zone.id, game: p.game?.id ?? null, title: p.game?.title ?? null, url: p.game?.url ?? null, lit: p.lit, art: p.uniforms.uHasMap.value === 1 })),
     rings: portals.slice(SCREENS.length).map(p => ({ to: p.game.exit ? 'hall' : ZONES[p.game.zone].id, title: p.game.title, lit: p.lit, art: p.uniforms.uHasMap.value === 1 })) }),
   // The pixel ratio in use, and a bare view (no portals, no motes) for the door pictures (games/riftwalk/tools/door-shots.mjs).
-  px: () => PX.now, bare: on => { for (const p of portals) p.group.visible = !on; for (const m of air) m.visible = !on; },
+  frames: () => frames, px: () => PX.now, bare: on => { for (const p of portals) p.group.visible = !on; for (const m of air) m.visible = !on; },
   // The splat worlds in the scene now: 'hall' or 'room' with the count of splats.
   worlds: () => scene.children.filter(c => c.packedSplats || c.isSplatMesh).map(c => (c === hallMesh ? 'hall' : 'room') + ':' + (c.packedSplats?.numSplats ?? 0)),
   // Where a place's centre is on the page (the machines first, then the six rings), or null when it is behind the view.
