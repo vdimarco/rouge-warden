@@ -23,11 +23,12 @@ export function snap(st, depth = 2) {
   return c;
 }
 
-// the string: two cuts, then a finisher (design.md "The lamplighter's moves")
+// the string: two cuts, then a finisher (design.md "The lamplighter's moves"). stride: the share of the free walk the stick keeps
+// after the wind-up's lunge, through the active time and the recovery (gloam-downs-walk-icons design.md "Walking with the blade")
 export const HITS = [
-  { id: 'cut1', wind: S(0.10), act: S(0.08), rec: S(0.24), dmg: 10, reach: 1.8, arc: 45 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3 },
-  { id: 'cut2', wind: S(0.10), act: S(0.08), rec: S(0.26), dmg: 11, reach: 1.8, arc: 50 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3 },
-  { id: 'fin', wind: S(0.20), act: S(0.10), rec: S(0.40), dmg: 22, reach: 2.1, arc: 70 * DEG, lunge: 0.8, push: 1.2, knock: S(0.6), stop: 5, stagger: true }
+  { id: 'cut1', wind: S(0.10), act: S(0.08), rec: S(0.24), dmg: 10, reach: 1.8, arc: 45 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3, stride: 0.9 },
+  { id: 'cut2', wind: S(0.10), act: S(0.08), rec: S(0.26), dmg: 11, reach: 1.8, arc: 50 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3, stride: 0.9 },
+  { id: 'fin', wind: S(0.20), act: S(0.10), rec: S(0.40), dmg: 22, reach: 2.1, arc: 70 * DEG, lunge: 0.8, push: 1.2, knock: S(0.6), stop: 5, stagger: true, stride: 0.8 }
 ];
 /* Rising cut (an unlock): Attack in the last 0.12 s of a roll or the 0.1 s after it. It plays as the second cut, with 14 damage, and it
    knocks a light foe down for 0.6 s. Its index is 3, after the string; the string goes on with the second cut */
@@ -137,6 +138,18 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
   function drive(v, ux, uz, gravity = KEEP.gravity) {
     P.run = P.walk = v; P.accel = P.airAccel = 400; P.turnRate = 0; P.gravity = gravity;
     body.step(STEP, { mz: v > 0 ? 1 : 0 }, yawFor(ux, uz));
+    Object.assign(P, KEEP);
+  }
+  /* walking with the blade: after the wind-up's lunge (or in a wind-up with no lunge and no target, as a cut begun in the air), the
+     stick or keys walk the body on at the cut's stride, a share of the free walk (play.js PARAMS), with the facing held so the cut
+     still points where it was aimed. In the air the same share steers at the air's own pull. With nothing held, a cut on the ground
+     stops dead and one in the air falls on as it was falling (glide), as before */
+  function stride(h, act, camYaw) {
+    if (!heldDir(act, camYaw)) { if (s.ground) drive(0, ...f.dir); else glide(camYaw); return; }
+    const k = h.stride ?? 1;
+    s.stride = true;
+    P.run = KEEP.run * k; P.walk = KEEP.walk * k; P.turnRate = 0;
+    body.step(STEP, { mx: act.mx, mz: act.mz, slow: act.slow }, camYaw);
     Object.assign(P, KEEP);
   }
   // in the air with no stick and no turn: the body falls on and its air braking holds
@@ -321,6 +334,7 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
     const st = stats();
     held = st.blade || null;
     f.clock++;
+    s.stride = false;
     // press edges, kept 0.15 s; a held Attack or Roll goes on as if pressed again. A press of Attack in a hit is kept until the next
     // hit can start (the string's own buffer), so presses as fast as the player likes give the string at its own pace
     if (act.attack && !f.was.attack && f.move === 'hit') f.queue = true;
@@ -377,9 +391,10 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
     switch (f.move) {
       case 'hit': {
         const h = hitAt(f.hit);
-        // the lunge runs over the wind-up, and stops dead at its end; a cut in the air falls on as it was falling
-        if (!s.ground) glide(camYaw);
-        else drive(f.t < h.wind ? f.lungeV : 0, ...f.dir);
+        // the lunge runs over the wind-up (a target too near for one holds the body there); after it, or in the air, the stick walks
+        // on at the cut's stride (stride above)
+        if (s.ground && f.t < h.wind && (f.lungeV > 0 || f.target)) drive(f.lungeV, ...f.dir);
+        else stride(h, act, camYaw);
         // the phases as cues: 'strike' as the blade leaves the wind-up's top, 'hit' on the step it meets a target, 'whiff' and
         // 'recover' as the active time ends (play.js SWINGS; design.md "The swings")
         // lead: the steps from the strike to the first active step, so the whoosh peaks on the hit's own step

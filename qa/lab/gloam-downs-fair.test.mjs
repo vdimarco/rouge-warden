@@ -196,11 +196,13 @@ const recOf = (W, S) => { let rec = 0; run(W, 200, {}, () => { if (S.move === 'h
   pass('the third flinch: braced for the rest of its 1.0 s after the knock-down, with the rim, and a braced wind-up holds', { braced: v.braced });
 }
 { /* no endless flinch: seed 7, three Snuffers with 500 health each (so none goes out), the bot turned to the nearest and Attack mashed
-     for 10 s with no pause and no roll: at least 2 hooks hit, each from a braced Snuffer or one the bot had not hit in the second before */
+     for 10 s with no pause and no roll: at least 2 hooks hit, each from a braced Snuffer or one the bot had not hit in the second before.
+     The bot walks at the nearest while it cuts (gloam-downs-walk-icons), so a braced Snuffer's hook can land a few steps after its
+     brace ran out: the last cut on it found it braced, so that hook counts as braced too */
   const W = fightOn({ hp: 1000 });
   const S = [0, 1, 2].map(k => spawn(W, 'S', Math.sin((k * 2 * Math.PI) / 3) * 2.6, Math.cos((k * 2 * Math.PI) / 3) * 2.6, (k * 2 * Math.PI) / 3 + Math.PI));
   for (const f of S) f.hp = 500;
-  const lastHit = new Map(), from = [];
+  const lastHit = new Map(), hitBraced = new Map(), from = [];
   const mash = () => {
     const t = S.filter(f => f.alive).sort((a, b) => Math.hypot(a.x - W.s.x, a.z - W.s.z) - Math.hypot(b.x - W.s.x, b.z - W.s.z))[0];
     if (!t) return { attack: true };
@@ -208,12 +210,12 @@ const recOf = (W, S) => { let rec = 0; run(W, 200, {}, () => { if (S.move === 'h
     return { attack: true, mx: dx / d, mz: -dz / d, slow: true };
   };
   run(W, 600, mash, () => {
-    for (const f of S) if (f.flash === 3) lastHit.set(f, W.F.step);
+    for (const f of S) if (f.flash === 3) { lastHit.set(f, W.F.step); hitBraced.set(f, f.braced > 0); }
     const h = W.hurts.at(-1);
     if (h && h.step === W.F.step && (h.r === 'hit' || h.r === 'dead') && !h.seen) {
       h.seen = true;
       const f = S.filter(g => g.move === 'hook' && ph(g) === 'act').sort((a, b) => Math.hypot(a.x - W.s.x, a.z - W.s.z) - Math.hypot(b.x - W.s.x, b.z - W.s.z))[0];
-      from.push(f ? { braced: f.braced > 0, unhit: W.F.step - (lastHit.get(f) ?? -1e9) > 60 } : null);
+      from.push(f ? { braced: f.braced > 0 || !!hitBraced.get(f), unhit: W.F.step - (lastHit.get(f) ?? -1e9) > 60 } : null);
     }
   });
   const hooks = damage(W).length;

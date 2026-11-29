@@ -1425,7 +1425,8 @@ function walkParts(s, time, still, guard = false, pv = null) {
   let armOff;
   if (guard && pv) { const h = [BLADE.hand[0] - pv[0], BLADE.hand[1] - pv[1], BLADE.hand[2] - pv[2]], a = app(armR, h), b = app(armG, h); armOff = [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
   return {
-    armOff,
+    // strideK: how much the legs step while the stick walks the body through a cut (moves.js sets s.stride then), else 0
+    armOff, strideK: s.stride ? m : 0,
     head: mul(rotX(0.07 * Math.sin(s.phase * 2) * m - 0.06 * s.runK + breath * 2), rotY(0.05 * sw * m)),
     legL: rotX(air ? 0.45 : -0.75 * sw * m),
     legR: rotX(air ? -0.25 : 0.75 * sw * m),
@@ -1531,6 +1532,12 @@ const rollLeft = (a, pv) => a.move === 'roll' && !!SWINGS[a.from?.move] && swing
 const mirrorArm = p => ({ ...p, arm: { d: [-p.arm.d[0], p.arm.d[1], p.arm.d[2]], e: [-p.arm.e[0], p.arm.e[1], p.arm.e[2]], H: [-p.arm.H[0], p.arm.H[1], p.arm.H[2]] } });
 function actPoseOf(a, walk, pv, depth = 2) {
   let own = SWINGS[a.move] ? swingPose(a, pv) : movePose(a, walk, pv);
+  /* walking with the blade (gloam-downs-walk-icons): while the stick walks the body through a cut, the legs take most of the walk's
+     stride over the swing's stance, so the feet step and do not slide. Standing or lunging, the swing's own legs show as before */
+  if (SWINGS[a.move] && walk.strideK > 0.05) {
+    const w = 0.8 * Math.min(1, walk.strideK);
+    own = { ...own, bones: { ...own.bones, legL: mixRot(own.bones.legL, walk.legL, w), legR: mixRot(own.bones.legR, walk.legR, w) } };
+  }
   const hit = !!SWINGS[a.from?.move];
   const n = a.move === 'cut1' && a.from?.move === 'fin' ? BLEND.afterFin : (hit && BLEND.fromHit[a.move]) || BLEND.in[a.move] || 3;
   const from = depth > 0 && a.from ? shownOf(a.from, walk, pv, depth - 1) : null;
