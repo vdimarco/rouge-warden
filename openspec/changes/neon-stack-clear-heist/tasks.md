@@ -15,6 +15,6 @@
 - [x] `qa/neon/stack.e2e.mjs` passes (243 checks) with checks updated for the low block, the moved machine and the 35 to 87 tilt; its signs-off rim check read the framebuffer upside down and now reads it the right way up
 - [x] `node qa/arcade/quiet.mjs --only=neon-stack` passes (32 of 32); `qa/neon/heist.e2e.mjs` passes (134 checks); `node qa/neon/heist.test.mjs` and `node qa/neon/stack.test.mjs` pass; `qa/arcade/machines.mjs` passes for Neon Stack (its two failures are the unrelated `/x/` page on main)
 - [x] README, Corridor screen art and text
-- [ ] The Updated date, from this commit (next commit), and again after a squash merge
+- [x] The Updated date, from the game commit (2026-11-29T16:38:37-05:00); move it again after a squash merge
 - [ ] A person plays every job on a phone and with a gamepad (the gamepad path has no automated check)
 - [ ] `openspec validate neon-stack-clear-heist --strict`: the OpenSpec CLI is not installed here
