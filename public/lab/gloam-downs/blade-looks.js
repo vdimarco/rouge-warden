@@ -21,31 +21,36 @@ export const SHARED = { fire: [0x3a0f0c, 0x8a2814, 0xd2551c, 0xff9a32, 0xffd77a,
 // a material: the shared ramp steps it is drawn in ([ramp, step]); steel is mostly the pale iron with a dither of the dark
 const MAT = { steel: [['iron', 1], ['iron', 1], ['iron', 1], ['iron', 1], ['iron', 0]], dark: [['iron', 0]], grip: [['cloak', 0]], haft: [['cloak', 1], ['cloak', 0]], clay: [['cloak', 2], ['cloak', 1]], glass: [['wisp', 0]], ember: [['fire', 2]] };
 /* The tier on the edge, as the HUD marks it (gear.css: none, a gold rim, a double gold rim): the colour of the lit edge, and the parts
-   of it that show. plain: the lamp's amber on the tip's edge alone (the Lamp blade as it always was); bright: gold, down the whole
-   back edge; blazing: the palest flame, down both edges. Shape as well as colour, so a tier reads on a grey screen too */
+   of it that show. plain: the lamp's amber on the tip alone (the Lamp blade as it always was); bright: gold, down the whole cutting
+   edge, the edge that faces out of a swing and to the follow camera; blazing: the palest flame, down the cutting edge, the back edge
+   and a lit line down the middle of each flat, so it shows from any side. Shape as well as colour, so a tier reads on a grey screen
+   too. The lines are thicker than the blade (r about 0.02 m against its 0.035 m), so each face shows them */
 export const TIER_EDGE = {
   plain: { colour: SHARED.lamp[0], step: ['lamp', 0], slot: 46, parts: ['tip'] },
-  bright: { colour: SHARED.fire[4], step: ['fire', 4], slot: 36, parts: ['tip', 'full'] },
-  blazing: { colour: SHARED.lamp[1], step: ['lamp', 1], slot: 47, parts: ['tip', 'full', 'back'] }
+  bright: { colour: SHARED.fire[4], step: ['fire', 4], slot: 36, parts: ['tip', 'edge'] },
+  blazing: { colour: SHARED.lamp[1], step: ['lamp', 1], slot: 47, parts: ['tip', 'edge', 'more'] }
 };
-export const EDGE_PARTS = ['tip', 'full', 'back'];
+export const EDGE_PARTS = ['tip', 'edge', 'more'];
 const edgeOf = tier => TIER_EDGE[tier] || TIER_EDGE.plain;
 
 /* ---------------- the shapes ----------------
    box: { c: [d, s, k], h: [half along, half across, half through] }; ell: the same, an ellipsoid; line: { a, b: [d, s, k], r }, dots
-   along a segment of radius r. m: the material (MAT), or an edge part: 'tip', 'full', 'back' (lit, in the tier's colour) */
+   along a segment of radius r. m: the material (MAT), or an edge part: 'tip', 'edge', 'more' (lit, in the tier's colour) */
 const W = BLADE.wide, L = BLADE.len;
 const ring = (d, r, n, rr, m, from = 0, to = 1) => Array.from({ length: n }, (_, i) => {
   const a0 = (from + (to - from) * (i / n)) * Math.PI * 2, a1 = (from + (to - from) * ((i + 1) / n)) * Math.PI * 2;
   return { t: 'line', a: [d, Math.cos(a0) * r, Math.sin(a0) * r], b: [d, Math.cos(a1) * r, Math.sin(a1) * r], r: rr, m };
 });
+// the lit line down the middle of each flat (blazing): two lines, one on each face, a little off the steel
+const spine = (a, b, t, r = 0.012) => [-1, 1].map(sg => ({ t: 'line', a: [a, 0, sg * (t / 2 + 0.006)], b: [b, 0, sg * (t / 2 + 0.006)], r, m: 'more' }));
 export const LOOKS = {
   // the Lamp blade: the baked cleaver (lib/common.mjs). Here only the edges that a better tier adds; the tip's edge is the baked rim
   lamp: {
     tip: BLADE.tip, baked: true, res: 0.02,
     shapes: [
-      { t: 'line', a: [0.15, W * 0.5 + 0.008, 0], b: [0.52, W * 0.62 + 0.006, 0], r: 0.011, m: 'full' },
-      { t: 'line', a: [0.15, -W * 0.5 - 0.008, 0], b: [0.09 + L * 0.96, -W * 0.62 - 0.006, 0], r: 0.011, m: 'back' }
+      { t: 'line', a: [0.15, -W * 0.5 - 0.01, 0], b: [0.09 + L * 0.96, -W * 0.62 - 0.008, 0], r: 0.02, m: 'edge' },
+      { t: 'line', a: [0.15, W * 0.5 + 0.01, 0], b: [0.52, W * 0.62 + 0.008, 0], r: 0.016, m: 'more' },
+      ...spine(0.2, 0.09 + L * 0.9, BLADE.thick)
     ]
   },
   // the Hook blade: long and narrow, with a hook that turns back toward the cutting edge at the tip
@@ -54,15 +59,17 @@ export const LOOKS = {
     shapes: [
       { t: 'box', c: [0.07, 0, 0], h: [0.022, 0.1, 0.03], m: 'dark' },
       { t: 'box', c: [0.7, 0, 0], h: [0.61, 0.062, 0.016], m: 'steel' },
-      { t: 'line', a: [1.28, -0.01, 0], b: [1.42, -0.08, 0], r: 0.04, m: 'steel' },
-      { t: 'line', a: [1.42, -0.08, 0], b: [1.46, -0.2, 0], r: 0.038, m: 'steel' },
-      { t: 'line', a: [1.46, -0.2, 0], b: [1.37, -0.31, 0], r: 0.034, m: 'steel' },
-      { t: 'line', a: [1.37, -0.31, 0], b: [1.25, -0.32, 0], r: 0.03, m: 'steel' },
-      { t: 'line', a: [0.95, 0.07, 0], b: [1.3, 0.07, 0], r: 0.012, m: 'tip' },
-      { t: 'line', a: [0.14, 0.07, 0], b: [0.95, 0.07, 0], r: 0.012, m: 'full' },
-      { t: 'line', a: [0.14, -0.07, 0], b: [1.26, -0.07, 0], r: 0.012, m: 'back' },
-      { t: 'line', a: [1.38, -0.1, 0], b: [1.4, -0.2, 0], r: 0.012, m: 'back' },
-      { t: 'line', a: [1.4, -0.2, 0], b: [1.33, -0.27, 0], r: 0.012, m: 'back' }
+      // the hook: big enough to read from behind and from the side, as thick as the guard
+      { t: 'line', a: [1.28, -0.01, 0], b: [1.44, -0.1, 0], r: 0.046, m: 'steel' },
+      { t: 'line', a: [1.44, -0.1, 0], b: [1.49, -0.25, 0], r: 0.044, m: 'steel' },
+      { t: 'line', a: [1.49, -0.25, 0], b: [1.39, -0.38, 0], r: 0.04, m: 'steel' },
+      { t: 'line', a: [1.39, -0.38, 0], b: [1.24, -0.4, 0], r: 0.036, m: 'steel' },
+      { t: 'line', a: [0.95, 0.075, 0], b: [1.3, 0.075, 0], r: 0.018, m: 'tip' },
+      { t: 'line', a: [0.14, -0.075, 0], b: [1.26, -0.075, 0], r: 0.02, m: 'edge' },
+      { t: 'line', a: [1.38, -0.12, 0], b: [1.42, -0.25, 0], r: 0.018, m: 'edge' },
+      { t: 'line', a: [1.42, -0.25, 0], b: [1.34, -0.33, 0], r: 0.018, m: 'edge' },
+      { t: 'line', a: [0.14, 0.075, 0], b: [0.95, 0.075, 0], r: 0.016, m: 'more' },
+      ...spine(0.16, 1.24, 0.032)
     ]
   },
   // the Twin knives: two short knives, one in each hand; the second rides the lantern arm (left)
@@ -72,11 +79,12 @@ export const LOOKS = {
       { t: 'box', c: [0.065, 0, 0], h: [0.016, 0.07, 0.024], m: 'dark' },
       { t: 'box', c: [0.37, 0, 0], h: [0.28, 0.046, 0.014], m: 'steel' },
       { t: 'ell', c: [0.68, 0.005, 0], h: [0.11, 0.04, 0.014], m: 'steel' },
-      { t: 'line', a: [0.48, 0.05, 0], b: [0.74, 0.03, 0], r: 0.01, m: 'tip' },
-      { t: 'line', a: [0.12, 0.05, 0], b: [0.48, 0.05, 0], r: 0.01, m: 'full' },
-      { t: 'line', a: [0.12, -0.05, 0], b: [0.74, -0.025, 0], r: 0.01, m: 'back' }
+      { t: 'line', a: [0.48, 0.055, 0], b: [0.74, 0.035, 0], r: 0.016, m: 'tip' },
+      { t: 'line', a: [0.12, -0.055, 0], b: [0.74, -0.03, 0], r: 0.018, m: 'edge' },
+      { t: 'line', a: [0.12, 0.055, 0], b: [0.48, 0.055, 0], r: 0.014, m: 'more' },
+      ...spine(0.14, 0.7, 0.028, 0.01)
     ],
-    // the left knife: the same shapes in the lantern hand, pointing forward and a little out and down, over the lantern
+    // the left knife: the same shapes in the lantern hand, held point back along the forearm (a reverse grip), clear of the lantern
     left: true
   },
   // the Bell maul: a long haft and a heavy bell-shaped head, its lip the striking edge
@@ -88,16 +96,17 @@ export const LOOKS = {
       { t: 'box', c: [0.94, 0, 0], h: [0.03, 0.06, 0.06], m: 'dark' },
       { t: 'ell', c: [1.1, 0, 0], h: [0.16, 0.14, 0.14], m: 'steel' },
       { t: 'ell', c: [1.24, 0, 0], h: [0.05, 0.17, 0.17], m: 'steel' },
-      ...ring(1.27, 0.165, 10, 0.016, 'tip', -0.25, 0.25),
-      ...ring(1.27, 0.165, 10, 0.016, 'full', 0.25, 0.75),
-      { t: 'ell', c: [1.29, 0, 0], h: [0.012, 0.09, 0.09], m: 'back' }
+      ...ring(1.27, 0.168, 6, 0.02, 'tip', -0.12, 0.12),
+      ...ring(1.27, 0.168, 14, 0.02, 'edge', 0.12, 0.88),
+      ...ring(0.99, 0.11, 12, 0.016, 'more'),
+      { t: 'ell', c: [1.29, 0, 0], h: [0.012, 0.09, 0.09], m: 'more' }
     ]
   }
 };
 export const LOOK_IDS = Object.keys(LOOKS);
 // the left hand (the lantern hand) in the figure's rest frame from the feet, and the left knife's frame there
 export const LEFT = (() => {
-  const hand = [0.42, 0.58, 0.2], u = nrm([0.32, -0.22, 0.92]), w0 = nrm(crs(u, [0, 1, 0])), n = crs(w0, u);
+  const hand = [0.42, 0.58, 0.2], u = nrm([0.3, 0.3, -0.9]), w0 = nrm(crs(u, [0, 1, 0])), n = crs(w0, u);
   return { hand, u, w: w0, n };
 })();
 export const RIGHT = { hand: BLADE.hand, u: BLADE.u, w: BLADE.w, n: BLADE.n };

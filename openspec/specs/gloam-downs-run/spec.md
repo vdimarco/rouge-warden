@@ -13,7 +13,7 @@ Between runs the Lamp-room SHALL be a baked place, `lamproom`, with an open fron
 
 #### Scenario: The title opens the hall
 - **WHEN** the player presses Lamp-room on the title
-- **THEN** `__gloam.place()` is `lamproom`, the lamplighter stands at (0, 3.8), no foe slot is awake, and the start view's mean luminance is between 0.22 and 0.34, the flagstones' mean luminance is 0.18 or more, and 1% or fewer of its pixels are near white. Check: e2e `gloam-downs-hub.e2e.mjs`, and the CPU picture of `node games/gloam-downs/bake.mjs lamproom --check`.
+- **THEN** `__gloam.place()` is `lamproom`, the lamplighter stands at (0, 3.8), no foe slot is awake, and the start view's mean luminance is between 0.22 and 0.34, the flagstones' mean luminance is 0.18 or more, the flagstones are warm (red over blue 0.10 or more), and 1% or fewer of its pixels are near white. Check: the CPU picture of `node games/gloam-downs/bake.mjs lamproom --check`, and the page's picture at 390x844 and 1280x720 in e2e `gloam-downs-hub.e2e.mjs` (`ONLY=light`: mean 0.18 to 0.40, bright 0.2% to 10%, near white 2% or fewer, flagstones 0.15 or more and red over blue 0.08 or more, a little wider for the HUD and the page's framing).
 
 #### Scenario: A death walks back to the hall
 - **WHEN** a run ends in a death and the player closes the summary
@@ -352,25 +352,29 @@ The Lamp blade (Flame, from the first run), Hook blade (Flame), Twin knives (Glo
 - **THEN** the run holds the Hook blade, plain, with no traits. Check: e2e `gloam-downs-hub.e2e.mjs`.
 
 ### Requirement: Each blade's own look
-Each blade SHALL have its own look on the lamplighter, in the run and in the hall: the Lamp blade the short lit cleaver it always was, the Hook blade a long blade with a hooked tip, the Twin knives a short knife in each hand (the second in the lantern hand), and the Bell maul a long haft with a heavy bell-shaped head.
+Each blade SHALL have its own look on the lamplighter, in the run and in the hall: the Lamp blade the short lit cleaver it always was, the Hook blade a long blade with a hooked tip, the Twin knives a short knife in each hand (the second in the lantern hand, held point back along the forearm), and the Bell maul a long haft with a heavy bell-shaped head. Out of a swing, a run's lamplighter SHALL carry the blade up over the right shoulder, not stuck out sideways.
 
 #### Scenario: Two knives, two hands
 - **WHEN** the Twin knives are held, at rest and through a cut
-- **THEN** one knife starts at the right hand on the blade's bone, the other at the lantern hand on the lantern arm, more than 0.45 m apart. Check: Node test `gloam-downs-blades.test.mjs`, and the contact sheet of e2e `gloam-downs-blades.e2e.mjs`.
+- **THEN** one knife starts at the right hand on the blade's bone, the other at the lantern hand on the lantern arm, more than 0.45 m apart, and the left knife stays out of the column under the lantern hand where the lantern hangs. Check: Node test `gloam-downs-blades.test.mjs`, and the contact sheet of e2e `gloam-downs-blades.e2e.mjs`.
+
+#### Scenario: The blade carried at rest
+- **WHEN** a run's lamplighter stands with any blade and swings nothing
+- **THEN** the blade stands up over its right shoulder: the tip's rise over the hand is more than 0.7 of the blade's length, out to the right and not ahead; the Hook blade's hook shows at the top. Check: Node test `gloam-downs-blades.test.mjs`, and the contact sheet of e2e `gloam-downs-blades.e2e.mjs`.
 
 ### Requirement: A hit lands where the blade shows
-Each cut SHALL show the blade on the cut's own pose steps, so on the contact step of every cut of the string the shown tip is within 0.15 m of the cut's reach.
+Each cut SHALL show the blade on the cut's own pose steps, so on the contact step of every cut of the string the shown tip is within 0.15 m of the cut's reach. The reach SHALL come first from the hand (up to 0.25 m) and a lunge of the figure (up to 0.4 m, the pose only), and only then from stretching the blade: at most 1.15 times its length on a plain string, and at most 1.5 times with Wide.
 
 #### Scenario: The tip meets the reach
 - **WHEN** each blade, plain, bright, with Wide, and blazing with Quick and Wide, plays its whole string
-- **THEN** on each cut's contact step the tip's distance from the lamplighter's middle is within 0.15 m of that cut's reach, and the Bell maul's head lands inside its slam's ring. Check: Node test `gloam-downs-blades.test.mjs`.
+- **THEN** on each cut's contact step the tip's distance from the lamplighter's middle is within 0.15 m of that cut's reach, no blade is drawn more than 1.15 times its length (1.5 with Wide), and the Bell maul's head comes down over the landing pose's blend in and lands inside its slam's ring. Check: Node test `gloam-downs-blades.test.mjs`.
 
 ### Requirement: The tier on the blade's edge
-The edge SHALL show the tier as the HUD marks it: plain, the lamp's amber on the tip's edge; bright, gold down the whole back edge; blazing, the palest flame down both edges.
+The edge SHALL show the tier as the HUD marks it: plain, the lamp's amber on the tip; bright, gold down the whole cutting edge (the edge that faces out of a swing); blazing, the palest flame down both edges and down the middle of each flat. The lit lines SHALL be thicker than the blade, so each face shows them.
 
 #### Scenario: The tier on the edge
 - **WHEN** a held Hook blade goes from plain to bright to blazing
-- **THEN** its lit edge changes colour each time, and more of the edge shows at each tier; the Lamp blade's baked rim takes the same colours. Check: Node test `gloam-downs-blades.test.mjs`, and e2e `gloam-downs-blades.e2e.mjs`.
+- **THEN** its lit edge changes colour each time, and more of the edge shows at each tier (bright 2.5 times plain's lit dots or more, blazing 1.5 times bright's); the Lamp blade's baked rim takes the same colours; and in the close view of each blade the lit pixels grow by 300 or more from plain to bright and the palest ones by 300 or more from bright to blazing. Check: Node test `gloam-downs-blades.test.mjs`, and e2e `gloam-downs-blades.e2e.mjs` (`ONLY=tiers`).
 
 ### Requirement: Found gear and the rack in their own shapes
 A found blade or off-hand on the ground SHALL show its own shape with its tier on its edge, and the hall's blade rack SHALL hold each blade in its own shape.
@@ -385,6 +389,13 @@ The pause card SHALL have a Gear button that shows, in place of the route and th
 #### Scenario: Gear in the pause card
 - **WHEN** a run holds a bright Smouldering Hook blade and a blazing Quick, Wide Sling, and the player pauses and presses Gear
 - **THEN** the list reads "Hook blade", "bright", "Smouldering" and "reach 2.4 m", then "Sling", "blazing", "Quick" and its cooldown; Down moves through the four rows to Back, the d-pad does the same, and Escape or B go back. Check: e2e `gloam-downs-blades.e2e.mjs` at the six layouts, and Node test `gloam-downs-blades.test.mjs`.
+
+### Requirement: The Gear list reads cleanly
+In the pause card's Gear list each row's words and mark SHALL sit inside its borders, the focused row's ring SHALL show whole, and nothing behind the card, such as the loading screen still fading out, SHALL show through it.
+
+#### Scenario: A pause just after arriving
+- **WHEN** the player pauses in a place soon after it loads and opens Gear, at each of the six layouts
+- **THEN** each row's first and last line are 3 px or more inside its borders, the first row's focus ring is 4 px or more inside the scrolling list, and the loading screen is fully hidden. Check: e2e `gloam-downs-blades.e2e.mjs` (`ONLY=pause`).
 
 ### Requirement: Swap gear on the ground
 A found blade or off-hand SHALL lie on the ground with a glow in its colour. Standing on it SHALL show the compare toast. Holding Attack 0.4 s on a blade, or Off-hand 0.4 s on an off-hand, SHALL take it and leave the old one there with its tier and traits, using nothing first; a tap SHALL still cut or use. Only the compare toast SHALL say how to swap. Ability lamps SHALL swap as today.

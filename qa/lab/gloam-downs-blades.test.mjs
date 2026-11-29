@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { makeWalk, makeBody, PARAMS, bladeAt, pose, SWINGS, BLADE, REACH, reachFit } from '../../public/lab/gloam-downs/play.js';
 import { makeFighter } from '../../public/lab/gloam-downs/moves.js';
 import { plain, STRINGS, BLADES, slamOf } from '../../public/lab/gloam-downs/gear.js';
-import { LOOKS, LOOK_IDS, OFF_LOOKS, LEFT, RIGHT, TIER_EDGE, REST, lookDots, raster, shapesOf, makeLooks, colourOf, GROUND } from '../../public/lab/gloam-downs/blade-looks.js';
+import { LOOKS, LOOK_IDS, OFF_LOOKS, LEFT, RIGHT, TIER_EDGE, EDGE_PARTS, REST, lookDots, raster, shapesOf, makeLooks, colourOf, GROUND } from '../../public/lab/gloam-downs/blade-looks.js';
 import { gearList, gearListHTML } from '../../public/lab/gloam-downs/hud-gear.js';
 
 const DIR = fileURLToPath(new URL('../../public/lab/gloam-downs/', import.meta.url));
@@ -58,30 +58,50 @@ function contacts(item, steps = 260) {
   }
   pass('each blade\'s shown tip matches its reach within 0.15 m on every cut of its string, plain, bright, Wide and Quick', got);
 }
-{ // the stretch and the hand's reach in their limits; each look's rest length is its own (the hook long, the knives short)
+{ /* the stretch, the hand's reach and the lunge in their limits; each look's rest length is its own (the hook long, the knives short).
+     The reach comes from the hand and a lunge of the body first, so a blade keeps its own length: at most 1.15 times on a plain blade
+     (the Twin knives' finisher drew the knife 1.58 times its length before), and at most 1.5 times with Wide, the longest reach */
   const fits = {};
   for (const id of LOOK_IDS) {
     const B = BLADES.find(b => b.id === id);
-    for (const i of STRINGS[id]) {
-      const move = ['cut1', 'cut2', 'fin', 'cut2', 'cut1'][i], reach = [1.8, 1.8, 2.1, 1.8, 1.8][i] + B.reach, f = reachFit(move, reach, LOOKS[id].tip);
+    for (const i of STRINGS[id]) for (const wide of [0, 0.3]) {
+      const move = ['cut1', 'cut2', 'fin', 'cut2', 'cut1'][i], reach = [1.8, 1.8, 2.1, 1.8, 1.8][i] + B.reach + wide, f = reachFit(move, reach, LOOKS[id].tip);
       assert(f.e >= 0 && f.e <= REACH.hand + 1e-9, `${id} ${move}: the hand goes out ${f.e}`);
-      assert(f.k >= REACH.k[0] && f.k <= 1.6, `${id} ${move}: the stretch ${f.k.toFixed(2)} at most 1.6`);
-      fits[`${id}.${move}`] = `${f.e.toFixed(2)} m, x${f.k.toFixed(2)}`;
+      assert((f.step ?? 0) >= 0 && (f.step ?? 0) <= (REACH.step ?? 0) + 1e-9, `${id} ${move}: the lunge ${f.step}`);
+      assert(f.k >= REACH.k[0] && f.k <= (wide ? 1.5 : 1.15), `${id} ${move}${wide ? ' Wide' : ''}: the stretch ${f.k.toFixed(2)} at most ${wide ? 1.5 : 1.15}`);
+      fits[`${id}.${move}${wide ? '.wide' : ''}`] = `hand ${f.e.toFixed(2)} m, lunge ${(f.step ?? 0).toFixed(2)} m, x${f.k.toFixed(2)}`;
     }
   }
   assert(LOOKS.hook.tip > LOOKS.bell.tip && LOOKS.bell.tip > LOOKS.lamp.tip && LOOKS.lamp.tip > LOOKS.twin.tip, 'the Hook blade is longest, the knives shortest');
   assert.equal(LOOKS.lamp.tip, BLADE.tip, 'the Lamp blade keeps its baked length');
-  pass('the strike\'s reach: the hand out at most 0.25 m and the blade stretched at most 1.6 times on a contact step', fits);
+  pass('the strike\'s reach: the hand out at most 0.25 m, a lunge of at most 0.4 m, and the blade stretched at most 1.15 times (1.5 with Wide) on a contact step', fits);
 }
-{ // the Bell maul's slam: on the landing pose's first steps its head is low and inside the slam's ring
+{ /* the Bell maul's slam: from the carry on the shoulder the head comes down over the landing pose's blend in (3 steps), then it is
+     low and inside the slam's ring; at the start it is up over the shoulder (an overhead slam) */
   const rig = rigOf('bell'), sl = slamOf(plain('bell'));
-  for (const k of [0, 0.15]) {
+  for (const k of [3 / 18, 0.3]) {
     const s = { x: 0, y: 0, z: 0, yaw: 0, phase: 0, moveK: 0, runK: 0, ground: true, landK: 0, landAge: 9, vy: 0, floor: 0, act: { move: 'land', ph: 'land', k, t: k * 18 }, after: null };
     const tip = bladeAt(rig, s).tip, d = Math.hypot(tip[0], tip[2]);
     assert(d <= sl.r, `the maul's head ${d.toFixed(2)} m out, inside the slam's ${sl.r} m`);
     assert(tip[1] <= 0.6, `the maul's head ${tip[1].toFixed(2)} m over the floor`);
   }
   pass('the Bell maul\'s head lands low and inside its slam\'s ring');
+}
+{ /* at rest in a run each blade is carried up over the right shoulder, not stuck out sideways at the chest like a pointer: the tip
+     well over the hand, out to the right and no more than a little forward; the Twin knives' left knife points back along the
+     forearm, clear of the lantern */
+  const got = {};
+  for (const id of LOOK_IDS) {
+    const rig = rigOf(id), s = { x: 0, y: 0, z: 0, yaw: 0, phase: 0, moveK: 0, runK: 0, ground: true, landK: 0, landAge: 9, vy: 0, floor: 0, act: null, after: null };
+    const b = bladeAt(rig, s), up = b.tip[1] - b.hand[1], len = Math.hypot(b.tip[0] - b.hand[0], up, b.tip[2] - b.hand[2]);
+    assert(up > 0.7 * len, `${id}: the blade stands up (${up.toFixed(2)} of ${len.toFixed(2)} m)`);
+    assert(b.tip[0] < b.hand[0] && b.tip[2] <= b.hand[2] + 0.1, `${id}: out to the right, not ahead`);
+    got[id] = b.tip.map(x => +x.toFixed(2));
+  }
+  // the lantern hangs under the left hand: the left knife's dots stay out of a 0.16 m column under it
+  const L = lookDots('twin').filter(d => d.hand === 'L'), lantern = [REST[0] + LEFT.hand[0], REST[2] + LEFT.hand[2]];
+  assert(L.every(d => d.p[1] > REST[1] + LEFT.hand[1] - 0.02 || Math.hypot(d.p[0] - lantern[0], d.p[2] - lantern[1]) > 0.16), 'the left knife clear of the lantern');
+  pass('at rest each blade is carried up over the right shoulder; the left knife clear of the lantern', got);
 }
 { // the Twin knives: one in each hand, on two arms, apart in a cut
   const dots = lookDots('twin'), R = dots.filter(d => d.hand === 'R'), L = dots.filter(d => d.hand === 'L');
@@ -107,11 +127,18 @@ function contacts(item, steps = 260) {
   assert(TIER_EDGE.plain.parts.length < TIER_EDGE.bright.parts.length && TIER_EDGE.bright.parts.length < TIER_EDGE.blazing.parts.length, 'a better tier shows more of the edge');
   assert.equal(TIER_EDGE.plain.colour, 0xffbe4a, 'plain keeps the lamp\'s amber of the Lamp blade\'s baked rim');
   for (const id of LOOK_IDS) {
-    const edge = raster(shapesOf(id), LOOKS[id].res).filter(d => ['tip', 'full', 'back'].includes(d.m));
-    for (const part of ['tip', 'full', 'back']) assert(edge.some(d => d.m === part), `${id}: its ${part} edge`);
+    const edge = raster(shapesOf(id), LOOKS[id].res).filter(d => EDGE_PARTS.includes(d.m));
+    for (const part of EDGE_PARTS) assert(edge.some(d => d.m === part), `${id}: its ${part} edge`);
+    /* each tier adds a good deal of lit edge, not a thin line on the far side: bright at least 2.5 times plain's dots and blazing 1.5
+       times bright's; and bright's lines are on the cutting edge (-w, s < 0) except the Bell maul's ring, which goes all round */
+    const of = t => edge.filter(d => TIER_EDGE[t].parts.includes(d.m)).length;
+    assert(of('bright') >= 2.5 * of('plain') && of('blazing') >= 1.5 * of('bright'), `${id}: lit dots a tier ${[of('plain'), of('bright'), of('blazing')]}`);
+    if (id !== 'bell') assert(edge.filter(d => d.m === 'edge').every(d => d.p[1] < 0), `${id}: bright's edge on the cutting edge`);
+    // thick enough to show on both faces: wider than the steel is thick
+    assert(raster(shapesOf(id), LOOKS[id].res).filter(d => d.m === 'edge').every(d => d.size >= 0.016), `${id}: bright's edge shows on both faces`);
     for (const tier of Object.keys(TIER_EDGE)) assert.equal(colourOf('tip', [0, 0, 0], tier), TIER_EDGE[tier].colour);
   }
-  pass('the tier changes the edge: amber on the tip (plain), gold down the back edge (bright), the palest flame down both (blazing)');
+  pass('the tier changes the edge: amber on the tip (plain), gold down the cutting edge (bright), the palest flame down both edges and the flats (blazing)');
 }
 { // the pause card's Gear list
   const v = { slots: [
@@ -152,7 +179,8 @@ if (WORLDS) { // the looks on the baked Sunken Gaol
   assert(v0.baked > 300 && v0.rim > 50, `the baked Lamp blade moved onto its bone (${v0.baked}, its rim ${v0.rim})`);
   assert.equal(meta.bones.names[L.blade], 'blade');
   for (const id of LOOK_IDS) assert(v0.held[id] <= 1000, `${id}: ${v0.held[id]} splats held`);
-  assert(v0.count <= 4000, `the ground slots: ${v0.count} splats`);
+  // the ground slots: two of each look (the lit edges and the hook made them 4,430 splats, about 3% of a place)
+  assert(v0.count <= 5000, `the ground slots: ${v0.count} splats`);
   // holding each look: its range rides the bones, the baked Lamp blade shows only with the Lamp blade
   const D = () => world.data, shownIn = (a, b) => { let k = 0; for (let i = a; i < b; i++) if (D()[i * 16 + 3] > 0) k++; return k; };
   const bakedShown = () => { let k = 0; for (let i = meta.bones.first; i < meta.bones.end; i++) if (D()[i * 16 + 12] === L.blade && D()[i * 16 + 3] > 0) k++; return k; };

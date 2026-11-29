@@ -36,8 +36,8 @@ export default {
     ['fog', [0x161c34]],
     ['ink', [0x020308]],
     ['shade', [0x06070d]],
-    ['stone', [0x151a28, 0x252c42, 0x3a4560, 0x56638a, 0x6e7c9e]],
-    ['flag', [0x29231f, 0x433a34, 0x62574d, 0x887a6a]],
+    ['stone', [0x181a26, 0x2a2c3e, 0x43465a, 0x5f6178, 0x7b7c90]],
+    ['flag', [0x2d231b, 0x49392b, 0x6c5643, 0x947c60]],
     ['wood', [0x24170f, 0x452d1b, 0x6c4a2c]],
     ['cloth', [0x1c080c, 0x461418, 0x7a2626]],
     ['water', [0x0a1822, 0x24485a]],
@@ -329,7 +329,7 @@ export default {
         S.ball([x, y + 0.2, z], [0.11, 0.05, 0.11], ironM, { res: 0.045 });
         S.ball([x, y, z], [0.1, 0.16, 0.1], { r: lamp, em: true }, { res: 0.045 });
         S.ball([x, y - 0.18, z], [0.08, 0.03, 0.08], ironM, { res: 0.045 });
-        ctx.lamp([x, y, z], 3.6, 1.0, true);
+        ctx.lamp([x, y, z], 4.0, 1.15, true);
       };
       // where each lantern hangs: inward of a wall station's object, out from the back wall's, over the table and the well
       const at = { wick: [-5.75, 4.5], blades: [5.75, 4.5], offhand: [-5.75, 1], shelf: [-5.9, -2.5], window: [6.0, 0.9], kiln: [5.6, -5.4], trophy: [-3.5, -6.6], bell: [3.2, -6.4], map: [1.3, -3.6], well: [-3.7, 1.55] };

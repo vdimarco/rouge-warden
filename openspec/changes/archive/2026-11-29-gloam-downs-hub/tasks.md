@@ -79,3 +79,12 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 - [x] 7.6 The pause card's Gear list (`hud-gear.js` `gearList`, `index.html`, `main.js`) at the six layouts, with keys and a pad.
 - [x] 7.7 `qa/lab/gloam-downs-blades.test.mjs` and `qa/lab/gloam-downs-blades.e2e.mjs` (new); spec scenarios "Each blade's own look" and "The pause card's Gear list".
 - Blade looks pass notes (`gloam-blades`): design.md "Blade looks pass" has the sources, the looks, the reach fit's numbers and the budget. No reach, damage or timing changed. The Bell maul's slam keeps the plunge's landing pose (its head lands inside the ring, 0.4 m up, not on the floor). The off-hand is still not drawn in the lamplighter's left hand (design.md "Off-hands": a small group of dabs at the tell). The checks ran on headless Chromium with software WebGL; no real phone, GPU, gamepad or touch screen was used. This pass is merged and 4.4 is done.
+
+## 8. Checker pass on the hall light and the blade looks
+- [x] 8.1 The tier shows on the blade: bright's gold down the cutting edge, blazing's flame down both edges and the flats, lines thicker than the steel (`blade-looks.js` `TIER_EDGE`, parts `tip`, `edge`, `more`); the Node test counts each tier's lit dots and the e2e counts lit pixels in the close view.
+- [x] 8.2 The reach without a long stretch: the hand, then a lunge of up to 0.4 m, then the stretch, at most 1.15 times on a plain string and 1.5 with Wide (`play.js` `REACH`, `reachFit`).
+- [x] 8.3 At rest the blade is carried up over the right shoulder (`play.js` `GUARD`); the left knife in a reverse grip clear of the lantern; a bigger hook.
+- [x] 8.4 The hall warmer: flagstones, stone and the station lanterns (`biomes/lamproom.mjs`), with a warmth check in `checkHub()`; the hub e2e measures the hall's light on the page (`ONLY=light`).
+- [x] 8.5 The Gear list: the rows' padding, the focus ring inside the list, no loading screen through the card.
+- [x] 8.6 The Node tests, `bake.mjs lamproom --check`, the e2e checks (blades, hub, hub-layout, screens, run.gear, run.swing, run.fight), quiet, and the pacing bot at 0.3; the canonical spec `openspec/specs/gloam-downs-run/spec.md` updated.
+- Notes: design.md "Checker pass on the hall light and the blade looks". The rack's blades from the play camera and the off-hand in the left hand are still open. No fight number changed: at 0.3 the pacing bot gives the same result as before.

@@ -66,6 +66,31 @@ async function toContact(page) {
   }
   throw new Error('no contact step');
 }
+/* the pixels of a lit edge in a PNG, counted in a blank page's canvas (no image library): lit, warm and bright (red 190 or more, green
+   140 or more, red over blue 40 or more: amber, gold or the palest flame), and pale (the palest flame and near white: red 230, green
+   215 and blue 150 or more) */
+async function litCount(png) {
+  const ctx = await browser.newContext({ viewport: { width: 64, height: 64 } });
+  const page = await ctx.newPage();
+  const k = await page.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let lit = 0, pale = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] >= 190 && d[i + 1] >= 140 && d[i] - d[i + 2] >= 40) lit++;
+      if (d[i] >= 230 && d[i + 1] >= 215 && d[i + 2] >= 150) pale++;
+    }
+    return { lit, pale };
+  }, `data:image/png;base64,${png.toString('base64')}`);
+  await ctx.close();
+  return k;
+}
 // a contact sheet of PNG files in rows, with a label under each (drawn in a page, so no image library is needed)
 async function sheet(files, cols, out, labels) {
   if (!SHOTS) return;
@@ -99,17 +124,27 @@ try {
     }
     if (files.length) { await sheet(files, 2, `${SHOTS}/sheet-figure.png`, labels); pass('each blade shows its own look on the lamplighter, at rest and on the first cut\'s contact step', { shots: files.length }); }
     if (on('tiers')) {
-      const tf = [], tl = [];
+      const tf = [], tl = [], lit = {};
       for (const id of BLADES) for (const tier of TIERS) {
         await G(page, ([id, tier]) => window.__gloam.gear({ blade: { id, tier } }), [id, tier]);
         await tick(page, 0.1, {});
         const v = await G(page, () => { window.__gloam.draw(); return window.__gloam.looks(); });
         assert.equal(v.tier, tier, `${id}: the ${tier} edge`);
         await close(page, { yo: 0.9, pi: 0.5, dist: 4.2, lift: 0.6 });
-        if (SHOTS) { const f = `${SHOTS}/tier-${id}-${tier}.png`; await page.screenshot({ path: f }); tf.push(f); tl.push(`${id}: ${tier}`); }
+        const png = await page.screenshot();
+        lit[`${id}.${tier}`] = await litCount(png);
+        if (SHOTS) { const f = `${SHOTS}/tier-${id}-${tier}.png`; fs.writeFileSync(f, png); tf.push(f); tl.push(`${id}: ${tier} (lit ${lit[`${id}.${tier}`].lit}, pale ${lit[`${id}.${tier}`].pale} px)`); }
       }
       await sheet(tf, 3, `${SHOTS}/sheet-tiers.png`, tl);
-      pass('the edge of every blade takes each tier: plain, bright and blazing');
+      /* each tier shows in the close view (a 1280x720 picture; the lantern's pixels are the same in each, so they drop out of the
+         differences): from plain to bright the lit pixels grow by 300 or more (the gold down the cutting edge; plain and bright differed
+         by 32 and -16 on the Lamp and Hook blades before), and from bright to blazing the pale ones do (the palest flame) */
+      for (const id of BLADES) {
+        const [p0, p1, p2] = TIERS.map(t => lit[`${id}.${t}`]);
+        assert(p1.lit - p0.lit >= 300, `${id}: lit edge pixels plain ${p0.lit}, bright ${p1.lit}`);
+        assert(p2.pale - p1.pale >= 300, `${id}: pale edge pixels bright ${p1.pale}, blazing ${p2.pale}`);
+      }
+      pass('the edge of every blade takes each tier, and each tier shows more lit edge than the one before: plain, bright and blazing', lit);
     }
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -173,8 +208,19 @@ try {
         const list = document.getElementById('gearList'), r = list.getBoundingClientRect(), box = document.querySelector('#pause .box').getBoundingClientRect();
         const rows = [...list.querySelectorAll('.gearItem')].map(b => { const q = b.getBoundingClientRect(); return { h: q.height, w: q.width, text: b.textContent, label: b.getAttribute('aria-label') }; });
         const font = Math.min(...[...list.querySelectorAll('.gearItem b, .gl-does')].map(e => parseFloat(getComputedStyle(e).fontSize)));
-        return { rows, list: [r.top, r.bottom, r.left, r.right], box: [box.top, box.bottom, box.left, box.right], vw: innerWidth, vh: innerHeight, scrollW: document.documentElement.scrollWidth, font, focus: document.activeElement?.className || '' };
+        // each row's words and mark inside its borders (its first and last line 3 px or more in), the focused first row's ring (2 px,
+        // 2 px off) inside the scrolling list, and the loading screen's title not seen through the card
+        const inside = [...list.querySelectorAll('.gearItem')].map(b => {
+          const q = b.getBoundingClientRect(), kids = [...b.querySelectorAll('.gl-head, .gl-more > span, .gm')].filter(e => e.getClientRects().length);
+          const top = Math.min(...kids.map(e => e.getBoundingClientRect().top)), bottom = Math.max(...kids.map(e => e.getBoundingClientRect().bottom));
+          return Math.min(top - q.top, q.bottom - bottom);
+        });
+        const first = list.querySelector('.gearItem').getBoundingClientRect(), ld = getComputedStyle(document.getElementById('loading'));
+        return { rows, inside, ring: first.top - r.top, loading: ld.visibility === 'hidden' ? 0 : +ld.opacity, list: [r.top, r.bottom, r.left, r.right], box: [box.top, box.bottom, box.left, box.right], vw: innerWidth, vh: innerHeight, scrollW: document.documentElement.scrollWidth, font, focus: document.activeElement?.className || '' };
       });
+      assert(L.inside.every(x => x >= 3), `${w}x${h}: each row's words inside its borders: ${L.inside.map(x => x.toFixed(1))}`);
+      assert(L.ring >= 4, `${w}x${h}: the focus ring inside the list (${L.ring.toFixed(1)} px)`);
+      assert(L.loading === 0, `${w}x${h}: the loading screen not seen through the card (${L.loading})`);
       assert.equal(L.rows.length, 4, `${w}x${h}: four rows (blade, off-hand, two abilities)`);
       assert(/Hook blade/.test(L.rows[0].text) && /bright/.test(L.rows[0].text) && /Smouldering/.test(L.rows[0].text) && /reach 2\.4 m/.test(L.rows[0].text), `${w}x${h}: the blade's row: ${L.rows[0].text}`);
       assert(/Sling/.test(L.rows[1].text) && /blazing/.test(L.rows[1].text) && /Quick/.test(L.rows[1].text) && /cooldown/.test(L.rows[1].text), `${w}x${h}: the off-hand's row: ${L.rows[1].text}`);

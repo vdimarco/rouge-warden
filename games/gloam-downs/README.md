@@ -158,16 +158,17 @@ node games/gloam-downs/bake.mjs hub                                         # th
 
 | Rule | Limit | Now |
 |---|---|---|
-| splats | 210,000 or fewer | 150,688 |
+| splats | 210,000 or fewer | 150,953 |
 | the hall's scenery | 160,000 or fewer | 137,005 |
-| growth objects | 46,000 or fewer | 6,598 (205 ranges) |
-| download (splats, walk map, JSON) | 0.40 MB or less | 0.387 MB |
+| growth objects | 46,000 or fewer | 6,863 (205 ranges) |
+| download (splats, walk map, JSON) | 0.40 MB or less | 0.389 MB |
 | walk file | 4 KB or less | 2.0 KB |
 | bake | 20 s or less | about 7 s |
-| start view | mean luminance 0.22 to 0.34 | 0.267 (0.126 before the hall light pass) |
-| bright pixels (over 0.55) | 0.3% to 8% | 1.41% |
+| start view | mean luminance 0.22 to 0.34 | 0.270 (0.126 before the hall light pass) |
+| bright pixels (over 0.55) | 0.3% to 8% | 1.42% |
 | near white (over 0.92) | 1% or fewer | 0.49% |
-| the flagstones in the start view | mean luminance 0.18 or more | 0.241 (0.081 before) |
+| the flagstones in the start view | mean luminance 0.18 or more | 0.239 (0.081 before) |
+| the flagstones' warmth (red over blue) | 0.10 or more | 0.144 (0.066 after the first light pass, a grey floor) |
 
 It also checks that the start stands on the ground, that no reached cell is a trap, that the door and every station can be reached, that each station is within 6 m of the path, and that every growth id of `hub.js` is baked once and has splats. The five places of the downs and the Lattice still bake byte for byte as before.
 
@@ -203,7 +204,7 @@ These modules have no DOM unless the list says so, so the Node tests use them as
 - **`menu-scene.js`**: the title's slow drift over a place (`titleView(base, t, still)`); `play.js`'s camera does not change.
 - **`life.js`**: the places that live (`makeLife(world, meta, o)`): tufts, motes, fireflies, moths, crows and what falls, in a block of rows after the place's splats, at most 1,200 a place. Gusts, crows that lift, lamps that brighten, the hush near awake foes, and answers to the screens (`screen-hover`, `screen-pick`, `spark-take`, `pattern-kindled`, `beacon-lit`). No life dab uses the fire slots 34 to 37. With reduced motion it stands still. It emits `life-stir` on the bus. `?nolife` turns it off.
 - **`beds.js`** (Web Audio): a quiet bed per place under the music (`makeBeds(ctx, mix, o)`), with a swell on each gust and wings and caws at a flock. `run-sound.js` makes it with the run's sound; it ducks in a fight and stops in the boss fight and the Lamp-room.
-- **`blade-looks.js`**: each blade's own look (the Lamp blade's cleaver, the Hook blade, the Twin knives, the Bell maul) and each off-hand's on the ground, as shapes made into splats at load: on a `blade` bone that follows the right arm (the baked Lamp blade is moved onto it; the second knife rides the lantern arm), and in two slots a look stuck in the ground. The tier shows on the edge. `play.js` stretches the `blade` bone on a cut's contact step so the tip meets the cut's reach (`REACH`). The explorer has no `blade` bone.
+- **`blade-looks.js`**: each blade's own look (the Lamp blade's cleaver, the Hook blade, the Twin knives, the Bell maul) and each off-hand's on the ground, as shapes made into splats at load: on a `blade` bone that follows the right arm (the baked Lamp blade is moved onto it; the second knife rides the lantern arm), and in two slots a look stuck in the ground. The tier shows on the edge: amber on the tip, gold down the cutting edge, then the palest flame down both edges and the flats. On a cut's contact step `play.js` puts the tip on the cut's reach (`REACH`): the hand goes out, then the figure lunges, and only then does the `blade` bone stretch (at most 1.15 times on a plain string). Out of a swing a run's lamplighter carries the blade up over the right shoulder (`GUARD`). The explorer has no `blade` bone.
 - **`main.js`** wires them: `newRunner()` builds the fight with each place, `fightView()` hands the awake foes to the combat camera, and the `?test` hooks (`foes`, `wake`, `spawn`, `hold`, `out`, `notches`, `combat`, `draw({ time, pool })`, `layout`, `kill`, `toast`, `lamp`) let the checks set up each picture.
 
 ## Checks

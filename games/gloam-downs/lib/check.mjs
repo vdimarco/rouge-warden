@@ -29,13 +29,15 @@ export function lumaStats(frame) {
 export const FLOOR_BOX = { x0: 0.25, x1: 0.75, y0: 0.36, y1: 0.78, figure: { x0: 0.4, x1: 0.6, y0: 0.38, y1: 0.72 } };
 export function floorLuma(frame, box = FLOOR_BOX) {
   const { rgb, w, h } = frame, f = box.figure;
-  let sum = 0, n = 0, max = 0;
+  let sum = 0, n = 0, max = 0, warm = 0;
   for (let y = Math.floor(box.y0 * h); y < box.y1 * h; y++) for (let x = Math.floor(box.x0 * w); x < box.x1 * w; x++) {
     if (x >= f.x0 * w && x < f.x1 * w && y >= f.y0 * h && y < f.y1 * h) continue;
     const i = (y * w + x) * 3, v = (0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2]) / 255;
     sum += v; n++; if (v > max) max = v;
+    warm += (rgb[i] - rgb[i + 2]) / 255;
   }
-  return { mean: sum / n, max };
+  // warm: the mean of red less blue (0 to 1 of full scale): a grey floor is 0, a warm lamp-lit one well over it
+  return { mean: sum / n, max, warm: warm / n };
 }
 
 // reach: the reach search of this walk map from the start, if the bake has it (closeTraps() ends with one)
@@ -69,8 +71,8 @@ export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, world
 /* ---------------- the hall between runs (gloam-downs-hub design.md "Decision 2" and "Decision 3") ----------------
    No beacon, wisps or lattice colours. Its own budget, every station reached from the spawn, every station within 6 m of the walk from
    the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room (design.md "Hall light"): mean
-   luminance 0.22 to 0.34, 0.3% to 8% bright pixels, 1% or fewer near white, and the flagstones' mean luminance 0.18 or more */
-export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.4e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, bakeMs: 20000 };
+   luminance 0.22 to 0.34, 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
+export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.4e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, bakeMs: 20000 };
 export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, frame, ms, growIds = [], toPath } = {}) {
   const out = [], H = HUB_BUDGET;
   const ok = (cond, what) => out.push({ ok: !!cond, what });
@@ -106,6 +108,7 @@ export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, fra
     ok(L.white <= H.whiteMax, `nothing blown out: ${(L.white * 100).toFixed(2)}% of pixels over ${H.whiteLuma} (<= ${H.whiteMax * 100}%)`);
     const F = floorLuma(frame);
     ok(F.mean >= H.floorMin, `a floor you can read: mean luminance ${F.mean.toFixed(3)} on the flagstones (>= ${H.floorMin})`);
+    ok(F.warm >= H.floorWarm, `a warm floor: red over blue ${F.warm.toFixed(3)} on the flagstones (>= ${H.floorWarm})`);
   }
   return out;
 }
