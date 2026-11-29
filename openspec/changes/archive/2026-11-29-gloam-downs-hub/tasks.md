@@ -33,7 +33,7 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 ## 3. Gear builder (G)
 - [x] 3.1 `gear.js`: `rollGear` (the `gear`, `tier` and `trait` streams with their counters), `tierPower`, `traitCool`, `traitWide`, `bladeHit`, `bladeHold`, `patternKind`, `startGear`, `chooseBlade`, `chooseOffhand`, `cleanGear`; the depth tables with the Keen eye and Ember shifts.
 - [x] 3.2 `gear-play.js` (new): `makeGear(R)`, the held blade's colour and row for the fighter, the six off-hands with tells, effects and cooldowns, the Buckler's parry under the fair-fight interrupts, gear drops on the ground, the hold-to-swap, traits on hits, `R.gear.view()`.
-- [ ] 3.3 The blades: the strings, reach and the Bell maul slam from `bladeHit` and `bladeHold`, with the cut poses there now and the blade bone scaled; the hook lines in `moves.js`, `run.js` and `abilities.js` of design.md "The hooks".
+- [x] 3.3 The blades: the strings, reach and the Bell maul slam from `bladeHit` and `bladeHold`, with the cut poses there now and the blade bone scaled; the hook lines in `moves.js`, `run.js` and `abilities.js` of design.md "The hooks".
 - [x] 3.4 `run-save.js` v4: the save fields of design.md "Save fields", `clean()`, and the v3 to v4 move.
 - [x] 3.5 `hud-gear.js` and `gear.css` (new): `gearRow` with the glyphs, colour edges, tier marks, cooldown sweeps and the label; `gearMark` for the cards and rows; `compareToast`; the six layouts; the touch buttons' marks. The hook lines in `main.js` and `index.html`.
 - [x] 3.6 The gear's cues in `run-sound.js`, one handler a cue; `gloam-downs-sound.test.mjs` checks each.
@@ -47,7 +47,8 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 - [x] 4.2 Pacing after all three and the fair-fight change: `node qa/lab/gloam-downs-bot.mjs` with 60 bots a skill at 0.3, 0.5 and 0.9. Write the numbers in design.md; move any buff, tier or trait that breaks the budget, and say so there.
 - [x] 4.3 Say in the report which browser, phone and sound checks could not run.
 - Merge pass notes: 3.8 is done now that `input.off` is in; the gear e2e requires V, the middle mouse button and RB to work the off-hand. 3.9 is done: the bot plays B's build families with G's gear (design.md "Merge pass" has the numbers). 3.3 stays open for the blade bone scaled by blade (the pose code and the figure), so 4.4's archive waits; the change validates. Every gloam-downs Node test, the zone check, every gloam-downs e2e but the uniforms one (about 12 minutes, untouched by the hub), the hall bake check, the quiet check and the music demo ran on the merged tree, on headless Chromium with software WebGL; the life e2e's frame-time part measured 11 views before its time limit (design.md "Merge pass"). No real phone, GPU, gamepad, touch screen or speaker was used, and nobody listened to the sound.
-- [ ] 4.4 `OPENSPEC_TELEMETRY=0 openspec validate gloam-downs-hub --strict`, then archive the change and review `openspec/specs/gloam-downs-run`.
+- [x] 4.4 `OPENSPEC_TELEMETRY=0 openspec validate gloam-downs-hub --strict`, then archive the change and review `openspec/specs/gloam-downs-run`.
+  - Done after the merge of the hall light and blade looks passes. `openspec/specs/gloam-downs-run` holds this change's requirements; the earlier Gloam Downs changes still have open tasks and are not archived.
 
 ## 5. Checker pass (after the merge)
 - [x] 5.1 The hall camera (design.md "Decision 9"): `cameras.js` `makeHallCam`, stepped in `main.js` after the follow camera; no swing in the hall; the spawn at (0, 3.8). Node test `gloam-downs-hub-rules.test.mjs`, the walk pictures in `gloam-downs-hub-layout.e2e.mjs`.
@@ -60,3 +61,30 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 - [x] 5.8 The off-hand: a hold to swap uses nothing first; its cooldown at a quarter at the post; no note toast beside the compare toast; the Buckler does not parry in the safe time and staggers a light foe 0.6 s, braced or not; the gear's poise wear goes through the foe's own `wear` (a fresh foe's poise starts full, and a Mark is not spent); the Iron cuff and the Hook pull leave a braced or armored foe in place.
 - [x] 5.9 The bot picks its start blade and off-hand by its family at the rack and the stand.
 - [x] 5.10 Every check of the merge pass again, and the pacing (design.md "Checker pass").
+
+## 6. Hall light pass
+- [x] 6.1 Look up how others light a dark interior so it stays moody but readable, and name the source in design.md "Hall light".
+- [x] 6.2 `biomes/lamproom.mjs`: a brighter fill (ambient 0.24, sky 0.20, the moon's key 0.50), lighter stone, flagstones and wood, flagstones with clear joints, the lanterns at 3.6 m and 1.0, a soft warm grey in place of the orange on the walls, the racks' glow to tan, and a few coarser solids to stay in 0.40 MB. The five downs places and the three Lattice places bake byte for byte as before.
+- [x] 6.3 `lib/check.mjs` `checkHub()`: the start view's mean luminance 0.22 to 0.34, bright pixels 0.3% to 8%, near-white pixels 1% or fewer, and the flagstones' mean luminance 0.18 or more (`floorLuma`). `node games/gloam-downs/bake.mjs lamproom --check` passes.
+- [x] 6.4 The hall at spawn, near the blade rack and with its card open, before and after, at the six layouts, in one contact sheet.
+- [x] 6.5 The README budget table, the spec's start-view scenario and design.md "Hall light" with the numbers.
+- Notes: `life.js` and `beds.js` are unchanged: the dust motes still use stone slots 10 and 11, now lighter, and still glow at the lamps. `main.js` applies no exposure, fog or tint of its own in the hall, so nothing changed there. No camera code changed.
+
+## 7. Blade looks pass
+- [x] 7.1 `blade-looks.js` (new): each blade's look as shapes in the blade's frame, made into splats at load on a `blade` bone that follows the right arm (the Twin knives' second knife on the lantern arm); the baked Lamp blade moved onto that bone. `play.js` `pose` and `bladeAt` read the bone; `pool.js` `riders`.
+- [x] 7.2 Each cut on its own steps (`gear.js` `bladeHit` keeps them, `moves.js` gives the pose `pt` and the row's `reach`), and the strike's reach (`play.js` `REACH`): the tip within 0.15 m of the reach on every cut's contact step.
+- [x] 7.3 The tier on the edge: amber, gold down the back edge, the palest flame down both, on the held looks, the baked rim and the ground.
+- [x] 7.4 Found blades and off-hands on the ground in their own shapes, with a ring of their colour and a gold dab a tier pip (`fight.js`).
+- [x] 7.5 The hall's blade rack in each blade's own shape; the hall baked again inside its budget.
+- [x] 7.6 The pause card's Gear list (`hud-gear.js` `gearList`, `index.html`, `main.js`) at the six layouts, with keys and a pad.
+- [x] 7.7 `qa/lab/gloam-downs-blades.test.mjs` and `qa/lab/gloam-downs-blades.e2e.mjs` (new); spec scenarios "Each blade's own look" and "The pause card's Gear list".
+- Blade looks pass notes (`gloam-blades`): design.md "Blade looks pass" has the sources, the looks, the reach fit's numbers and the budget. No reach, damage or timing changed. The Bell maul's slam keeps the plunge's landing pose (its head lands inside the ring, 0.4 m up, not on the floor). The off-hand is still not drawn in the lamplighter's left hand (design.md "Off-hands": a small group of dabs at the tell). The checks ran on headless Chromium with software WebGL; no real phone, GPU, gamepad or touch screen was used. This pass is merged and 4.4 is done.
+
+## 8. Checker pass on the hall light and the blade looks
+- [x] 8.1 The tier shows on the blade: bright's gold down the cutting edge, blazing's flame down both edges and the flats, lines thicker than the steel (`blade-looks.js` `TIER_EDGE`, parts `tip`, `edge`, `more`); the Node test counts each tier's lit dots and the e2e counts lit pixels in the close view.
+- [x] 8.2 The reach without a long stretch: the hand, then a lunge of up to 0.4 m, then the stretch, at most 1.15 times on a plain string and 1.5 with Wide (`play.js` `REACH`, `reachFit`).
+- [x] 8.3 At rest the blade is carried up over the right shoulder (`play.js` `GUARD`); the left knife in a reverse grip clear of the lantern; a bigger hook.
+- [x] 8.4 The hall warmer: flagstones, stone and the station lanterns (`biomes/lamproom.mjs`), with a warmth check in `checkHub()`; the hub e2e measures the hall's light on the page (`ONLY=light`).
+- [x] 8.5 The Gear list: the rows' padding, the focus ring inside the list, no loading screen through the card.
+- [x] 8.6 The Node tests, `bake.mjs lamproom --check`, the e2e checks (blades, hub, hub-layout, screens, run.gear, run.swing, run.fight), quiet, and the pacing bot at 0.3; the canonical spec `openspec/specs/gloam-downs-run/spec.md` updated.
+- Notes: design.md "Checker pass on the hall light and the blade looks". The rack's blades from the play camera and the off-hand in the left hand are still open. No fight number changed: at 0.3 the pacing bot gives the same result as before.

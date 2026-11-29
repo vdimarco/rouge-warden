@@ -6,7 +6,7 @@
 import { createRenderer } from './ink/webgl/renderer.mjs';
 import { makeCamera as viewCamera } from './ink/webgl/view.mjs';
 import { loadPlace } from './world.js';
-import { makeWalk, makeBody, makeCamera, makeBlend, camLayout, pose, touches, atBeacon, autoTurn, PARAMS, makeFade, fadeOf, eyeOf } from './play.js';
+import { makeWalk, makeBody, makeCamera, makeBlend, camLayout, pose, touches, atBeacon, autoTurn, PARAMS, makeFade, fadeOf, eyeOf, NEAR_FADE } from './play.js';
 import { makeCombat, makeMoveLock, asFoes, makeBossCam, makeHallCam, yawDiff, easeTurn, BOSS } from './cameras.js';
 import { ORDER, LATTICE, load, store, wispCount, fresh } from './save.js';
 import { placeName, nextOf, mapGroups, mapLine, arriveLine, hintOf, startPlace } from './places.js';
@@ -15,6 +15,7 @@ import { STEP, stepCount, startRun, reload, goTo, chooseWick, buy, maxOf, flasks
 import { nearest, faceYaw, makePost, HITS, hitOf, clearLine } from './moves.js';
 import { NUMERAL, NAMES, fmt, stepsOf, INK, inkAt, TIMED, hudOf, wickLine, wickName, upgradeRows, lampButtons, summaryOf, winOf, routeOf, ASKS, cardOnLoad, isRun, modeHref } from './screens.js';
 import { makeInput, navStep, readPads, heldNav } from './input.js';
+import { touchLayout, pickButton, usePlace } from './touch.js';
 import { makeAbilities, groundAbilities, abilityOf } from './abilities.js';
 import { makeKeys, groundSpots, keysLine } from './keys.js';
 import { groundPatterns, reach } from './run.js';
@@ -27,6 +28,7 @@ import { unlockRows, emberRow, relicMarks, kindleLine, moveLines } from './scree
 import { glimLine, keptLine } from './screens.js';
 import { startPicks } from './run.js';
 import { makePool } from './pool.js';
+import { makeLooks } from './blade-looks.js';
 import { figures, poolFor, lineup, LINEUP } from './figures.js';
 import { findVeils, makeVeils, findOccluders, makeOccluders, VEIL } from './veil.js';
 import { makeCut, CUT } from './cut.js';
@@ -44,7 +46,7 @@ import { PAD } from './input.js';
 // the Lamp-room as a place (gloam-downs-hub): the hall's plan and rules, its rows, and the stand-ins of the gear builder's picks
 import { HUB, HALL, stationOf, stationNear, promptOf, SHRINE_TABS, shown as growShown, practiceRun, quarterCool, postRows, tryAbility, chooseBlade, chooseOffhand, USE, startBlade as startBladeOf, startOffhand as startOffhandOf } from './hub.js';
 import { bladeRows, offhandRows, keyRows, wellLines } from './screens.js';
-import { gearRow, compareToast } from './hud-gear.js';
+import { gearRow, compareToast, gearList, gearListHTML, gearView } from './hud-gear.js';
 import { groundGear, gearTest } from './gear-play.js';
 import { gearCopy } from './gear.js';
 // growth (gloam-downs-growth): the page parts in cards.js, bound to the page's state with getters
@@ -81,6 +83,17 @@ let renderer = null, place = null, walk = null, body = null, cam = null, world =
 let mode = 'loading', paused = false, lost = false, last = 0, time = 0, frames = 0, acc = 0, steps = 0;
 let artTarget = TARGET[q.get('q')] || (coarse ? 46000 : TARGET.mid), adapt = !q.has('q');
 let art = { w: 320, h: 200, s: 1 };
+let looks = null, looksLeft = [];
+// what rides the bones: the lamplighter, the held blade's look and the gear lying here (blade-looks.js), and the pool's awake slots
+function reBone() {
+  if (!world?.anim || !meta) return;
+  if (pool) { pool.rebuild(); return; }
+  const ride = looks?.ranges() || [], n = meta.bones.end - meta.bones.first + ride.reduce((a, [f, e]) => a + e - f, 0), out = new Int32Array(n);
+  let k = 0;
+  for (let i = meta.bones.first; i < meta.bones.end; i++) out[k++] = i;
+  for (const [f, e] of ride) for (let i = f; i < e; i++) out[k++] = i;
+  world.anim.boned = out;
+}
 let cut = null, lampFade = null, pendingRows = new Set(), fogNear = 10, beaconLit = false, arriveTimer = 0, toastTimer = 0, slowFor = 0, pool = null, slots = null, veils = null, occluders = null;
 const intervals = [];
 // the run: the sound cues logged across places, the effects' flags (each can be turned off with __gloam.fx), what the effects give
@@ -185,14 +198,14 @@ function sizeArt() {
 }
 // the camera's framing for this window (play.js camLayout): a tall screen keeps its width of view, so it still sees 4 m to each side
 const layoutNow = () => camLayout(innerWidth, innerHeight);
-addEventListener('resize', () => { sizeArt(); if (cam) cam.layout(layoutNow()); placeBossBar(); measureScreen(); });
+addEventListener('resize', () => { sizeArt(); if (cam) cam.layout(layoutNow()); placeTouch(); placeBossBar(); measureScreen(); });
 
 /* ---------------- input ---------------- */
 const jumpBtn = $('bJump'), stickEl = $('stick'), actBtns = [$('bAttack'), $('bRoll'), $('bHeal')], abBtns = [$('bAb1'), $('bAb2')];
 /* the mouse: taken by a click on the view (input.js). Freed in play in a run, by Escape or by the browser, it opens the pause panel. A
    card that opens frees it, so its buttons can be clicked, and a button that goes back to play takes it again (the click is the
    gesture the browser asks for) */
-const inp = makeInput({ canvas, stick: stickEl, jump: jumpBtn, attack: $('bAttack'), roll: $('bRoll'), heal: $('bHeal'), ab1: $('bAb1'), ab2: $('bAb2'), off: $('bOff') }, {
+const inp = makeInput({ canvas, stick: stickEl, jump: jumpBtn, attack: $('bAttack'), roll: $('bRoll'), heal: $('bHeal'), ab1: $('bAb1'), ab2: $('bAb2'), off: $('bOff'), pick: (x, y) => pickTouch(x, y) }, {
   run: () => RUN, play: () => mode === 'play', hold: () => mode === 'play' || mode === 'loading', hub: () => hallOn(),
   onLock: (taken, ours) => { if (!taken && !ours && RUN && mode === 'play' && rs.run) openPause(); mouseHint(); },
   onState: () => mouseHint(),
@@ -211,6 +224,71 @@ function mouseHint() {
   if (hintEl.hidden === on) hintEl.hidden = !on;
   const text = inp.waiting || inp.refused ? 'Hold the right button and drag to look' : 'Click to look with the mouse';
   if (on && hintEl.textContent !== text) hintEl.textContent = text;
+}
+/* ---------------- the touch controls' places (touch.js, openspec/changes/gloam-downs-touch) ----------------
+   The round buttons sit on rings around Attack in the bottom-right corner, sized for the window; the stick rests at the bottom left;
+   the hall's Use prompt goes where neither thumb rests. All of it inside the safe areas (#safe is a box the size of them) */
+const TOUCH_BTN = { attack: 'bAttack', jump: 'bJump', roll: 'bRoll', heal: 'bHeal', ab1: 'bAb1', ab2: 'bAb2', off: 'bOff' };
+let touchPlan = null;
+function placeTouch() {
+  const box = $('safe').getBoundingClientRect(), w = box.width || innerWidth, h = box.height || innerHeight;
+  const L = touchLayout(w, h, { run: RUN });
+  touchPlan = L;
+  for (const [name, id] of Object.entries(TOUCH_BTN)) {
+    const b = $(id), p = L.buttons[name];
+    if (!b) continue;
+    if (!p) { b.style.cssText = ''; continue; }
+    const st = b.style;
+    st.left = `${(box.left + p.x - p.d / 2).toFixed(1)}px`; st.top = `${(box.top + p.y - p.d / 2).toFixed(1)}px`;
+    st.width = st.height = `${p.d}px`; st.right = st.bottom = 'auto'; st.setProperty('--d', `${p.d}px`);
+    b.classList.toggle('big', p.d >= 80);
+  }
+  const root = document.documentElement.style, u = usePlace(L, w, h);
+  root.setProperty('--stick-x', `${(box.left + L.stick.x).toFixed(1)}px`);
+  root.setProperty('--stick-y', `${(box.top + L.stick.y).toFixed(1)}px`);
+  root.setProperty('--stick-d', `${L.stick.d}px`);
+  root.setProperty('--use-l', u.centre ? `${box.left + u.left}px` : 'auto');
+  root.setProperty('--use-r', u.centre ? 'auto' : `${innerWidth - box.right + u.right}px`);
+  root.setProperty('--use-b', `${innerHeight - box.bottom + u.bottom}px`);
+  root.setProperty('--use-t', u.centre ? 'translateX(-50%)' : 'none');
+  root.setProperty('--use-w', `${u.maxW}px`);
+  // the first-run hint: over the stick on an upright phone, beside it otherwise. On a phone on its side the HUD reaches far down the
+  // left, so the hint sits low and wide beside the stick, under the HUD; on a tablet a little higher, over the gear row's height
+  const sr = L.stick.x + L.stick.d / 2;
+  root.setProperty('--coach-l', `${box.left + (L.kind === 'portrait' ? L.stick.x - L.stick.d / 2 : sr + 12)}px`);
+  root.setProperty('--coach-b', `${innerHeight - box.bottom + (L.kind === 'portrait' ? h - L.stick.y + L.stick.d / 2 + 10 : L.kind === 'landscape' ? 10 : 72)}px`);
+  // upright it keeps left of the buttons' column, in a smaller type
+  root.setProperty('--coach-w', `${Math.round(L.kind === 'portrait' ? L.left - (L.stick.x - L.stick.d / 2) - 8 : L.kind === 'landscape' ? Math.min(330, L.left - sr - 24) : Math.max(140, Math.min(260, u.left - sr - 24)))}px`);
+  root.setProperty('--coach-f', L.kind === 'portrait' ? '12px' : '13px');
+}
+/* the button a touch on the view just off a button's drawn edge meant (touch.js pickButton): the shown buttons, as laid out now. A
+   touch on the stick's half (left of the middle) is never moved onto a button */
+function pickTouch(x, y) {
+  const list = [];
+  for (const [name, id] of Object.entries(TOUCH_BTN)) {
+    const b = $(id);
+    if (!b || b.hidden || getComputedStyle(b).visibility === 'hidden') continue;
+    const r = b.getBoundingClientRect();
+    if (r.width) list.push({ name, x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width });
+  }
+  return pickButton(x, y, list, { minX: innerWidth / 2 });
+}
+/* the first-run hint on a touch screen: how to move and look, and what the big button does. It goes once the player has moved with the
+   stick for 0.6 s and pressed Attack (Jump in the explorer), and is not shown again (saved) */
+const COACH_KEY = 'gloam-downs.touch-hint';
+const coach = { done: (() => { try { return disk?.getItem(COACH_KEY) === '1'; } catch { return false; } })(), moved: 0, acted: false };
+function coachTick(dt) {
+  // it gives way to the hall's Use prompt, which can sit where it does
+  const el = $('coach'), on = !coach.done && coarse && !inp.mouse && mode === 'play' && !!place && !hud.hidden && $('bUse').hidden;
+  if (el.hidden === on) el.hidden = !on;
+  if (!on) return;
+  if (Math.hypot(input.mx, input.mz) > 0.3) coach.moved += dt;
+  if (RUN ? input.attack : input.jump) coach.acted = true;
+  if (coach.moved >= 0.6 && coach.acted) {
+    coach.done = true;
+    el.hidden = true;
+    try { disk?.setItem(COACH_KEY, '1'); } catch { /* the hint shows again next time */ }
+  }
 }
 const input = inp.input;
 const typing = e => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
@@ -359,6 +437,9 @@ function measureScreen() {
 function showHud(on) {
   hud.hidden = tools.hidden = !on;
   jumpBtn.hidden = !(on && coarse);
+  // the stick rests at the bottom left on a touch screen, so the thumb knows where to go
+  stickEl.hidden = !(on && coarse);
+  placeTouch();
   for (const b of actBtns) b.hidden = !(on && coarse && RUN);
   // the off-hand's touch button, beside the abilities' (the gear builder fills its mark); in the hall the List tool, and no pause
   $('bOff').hidden = !(on && coarse && RUN);
@@ -414,7 +495,8 @@ function updateRunHud() {
 /* ---------------- the abilities on the page (gloam-downs-growth) ----------------
    The HUD's row of the two slots ("1 Lantern bomb", or the seconds left while it cools) with a mouse, keys or a pad; on a touch screen
    the two round buttons over Attack and Heal, with the cooldown as a dark sweep. A slot with nothing in it shows nothing */
-const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD' };
+const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD',
+  lash: 'LASH', fan: 'FAN', slick: 'SLICK', tacks: 'TACKS', toll: 'TOLL', shell: 'SHELL', post: 'POST', shutter: 'SHUT', swarm: 'SWARM', blink: 'BLINK' };
 const abKeys = () => (padSeen ? ['LB', 'LT'] : ['F', 'G']);
 // glows: the steady dabs of the last draw by kind (fight.js glows: pattern, ability, cache, stone, snare, ...), for ?test
 const abilityView = () => ({ glows: fight ? fight.halo.reduce((m, g) => ((m[g.kind] = (m[g.kind] || 0) + 1), m), {}) : {}, abilities: runner?.abilities ? runner.abilities.view() : (rs?.run?.abilities || [null, null]).map(a => (a ? { ...a, left: 0, share: 0 } : null)), ...(runner?.keys ? runner.keys.view() : { keys: (rs?.keys || []).slice(), caches: (rs?.run?.caches || []).slice() }) });
@@ -433,6 +515,9 @@ function updateAbilities() {
     const cls = `act ab ab${i + 1} ${a.colour || ''}${a.bright ? ' bright' : ''}${a.left > 0 ? ' cool' : ''}`;
     if (b.className.replace(' on', '') !== cls) b.className = cls + (b.classList.contains('on') ? ' on' : '');
     b.style.setProperty('--cd', a.share.toFixed(3));
+    // the ability's own icon (index.html's sprite), over its short name
+    const u = b.querySelector('svg.ic use'), href = `#ic-${a.id}`;
+    if (u && u.getAttribute('href') !== href) u.setAttribute('href', href);
     const t = a.left > 0 ? `${Math.ceil(a.left)}` : AB_SHORT[a.id] || a.name;
     if (b.lastChild.textContent !== t) b.lastChild.textContent = t;
     b.setAttribute('aria-label', `${a.name}${a.left > 0 ? `, ready in ${Math.ceil(a.left)} s` : ''}`);
@@ -923,9 +1008,28 @@ function openPause() {
   $('pauseRow').hidden = false;
   $('askRow').hidden = true;
   audio?.pause(true);
-  openCard('pause', 'pause', () => (asking ? $('bNo') : $('bResume')), () => (asking ? no() : resume()));
+  gearShow(false);
+  openCard('pause', 'pause', () => (gearOn ? $('gearList').querySelector('button') || $('bGearBack') : asking ? $('bNo') : $('bResume')), () => (gearOn ? gearShow(false) : asking ? no() : resume()));
 }
-function resume() { asking = null; closeCard('pause'); }
+function resume() { asking = null; gearShow(false); closeCard('pause'); }
+/* the pause card's Gear list (hud-gear.js gearList): the held blade, off-hand and abilities with their tiers, traits and what they do.
+   It shows in place of the route and the buttons; Back, Escape or B go back to them, and the focus goes with it */
+let gearOn = false;
+function gearShow(on) {
+  gearOn = !!on;
+  $('pause').classList.toggle('gear', gearOn);
+  $('gearView').hidden = !gearOn;
+  $('bGear').setAttribute('aria-expanded', String(gearOn));
+  if (gearOn) $('gearList').innerHTML = gearListHTML(gearList(gearView(runner, rs)));
+  if (mode === 'pause') (gearOn ? $('gearList').querySelector('button') || $('bGearBack') : $('bGear'))?.focus({ preventScroll: true });
+}
+$('bGear').addEventListener('click', () => gearShow(true));
+$('bGearBack').addEventListener('click', () => gearShow(false));
+// a row folds or opens its details (the traits and what it does)
+$('gearList').addEventListener('click', e => {
+  const b = e.target.closest('.gearItem');
+  if (b) b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+});
 function no() { asking = null; $('askRow').hidden = true; $('pauseRow').hidden = false; cards.focusMain(); }
 // End the run and Back to the start ask again first; while they ask, Escape and B choose No
 function ask(kind) {
@@ -1411,7 +1515,7 @@ function newRunner() {
   // (mix.js); with ?test they stand as baked (the checks of each place rely on them) unless &mix asks for the mix
   fight = pool && !LOOK && rs.run ? makeFight({ walk, meta, world, pool, rs, max: () => maxOf(rs), still, fx, project, doc: document, mix: q.has('test') && !q.has('mix') ? false : { ember: rs.run.ember ?? 0, depth: depthOf(rs.run) },
     emit, dressOf, clipOf: eliteClip, groundRelics: () => groundRelics(runner),
-    groundAbilities: () => [...groundAbilities(runner), ...groundGear(runner)], groundPatterns: () => groundPatterns(runner), groundSpots: () => groundSpots(runner) }) : null;
+    groundAbilities: () => [...groundAbilities(runner), ...(looks ? looksLeft : groundGear(runner))], groundGear: () => (looks ? looks.lying() : []), groundPatterns: () => groundPatterns(runner), groundSpots: () => groundSpots(runner) }) : null;
   lastRun = { seed: rs.run?.seed ?? lastRun.seed, combo: rs.run?.combo ?? 0 };
   foeTargets = fight ? () => fight.targets() : () => [];
   // in the hall the runner plays the ability post's practice run, never rs.run
@@ -1942,8 +2046,11 @@ async function go(id) {
   world.anim = { bones: new Float32Array(12 * n), boned: Int32Array.from({ length: meta.bones.end - meta.bones.first }, (_, i) => meta.bones.first + i) };
   const placeCount = world.count;
   life = makeLife(world, meta, { walk, still, rows: pendingRows, on: !LOOK && !q.has('nolife') });
+  // in a run, each blade's own look on the lamplighter and the gear's looks on the ground (blade-looks.js): after life, before the pool
+  looks = RUN ? makeLooks(world, meta, { onBoned: () => reBone() }) : null;
   // its slots parked (at density 0 and off the bones), and the spark pool's splats after them
-  pool = RUN && slots ? makePool(world, meta, slots, { extra: LOOK ? 0 : SPARKS }) : null;
+  pool = RUN && slots ? makePool(world, meta, slots, { extra: LOOK ? 0 : SPARKS, riders: () => looks?.ranges() || [] }) : null;
+  if (looks) { looks.hold(null, pendingRows); reBone(); }
   // where the walls bring the eye close, the lamplighter thins out (play.js fadeOf), its blade kept; after the pool, which may give
   // the world a new data array
   lampFade = makeFade(world.data, meta.bones);
@@ -2125,7 +2232,9 @@ const seenCost = { ms: 0, n: 0, cuts: 0 }, CUT_MOVE = 0.25;
 let cutOf = null, cutEye = null, cutDt = 0;
 function seen(v, b, dt) {
   const t0 = performance.now(), e = eyeOf(v);
-  for (const r of lampFade.set(fadeOf(e, b))) pendingRows.add(r);
+  const fk = fadeOf(e, b);
+  for (const r of lampFade.set(fk)) pendingRows.add(r);
+  looks?.fade(fk >= NEAR_FADE.all, pendingRows);
   if (cutOf !== cut) { cutOf = cut; cutEye = null; cutDt = 0; }
   cutDt += dt;
   const flag = !!v.cut !== !!cutEye, moved = v.cut && cutEye && Math.hypot(e[0] - cutEye[0], e[1] - cutEye[1], e[2] - cutEye[2]) > CUT_MOVE;
@@ -2144,7 +2253,13 @@ function draw(o = {}) {
   // behind the title the place drifts (menu-scene.js); the follow camera is not stepped by it
   if (mode === 'title') view = titleDrawn(view);
   drawn = view; { const db = o.body || body.s; drawnBody = { x: db.x, y: db.y, z: db.z }; }
+  if (looks) {
+    // the held blade's look, and each found blade or off-hand on the ground in its own look (the rest show as glows: looksLeft)
+    looks.hold(runner?.gear?.blade?.() || null, pendingRows);
+    looksLeft = looks.lay(runner ? groundGear(runner) : [], pendingRows);
+  }
   pose(world.anim.bones, meta.bones, o.body || body.s, t, still);
+  looks?.pose(world.anim.bones);
   if (fight) {
     fight.draw(view, { time: Number.isFinite(o.time) ? o.time : undefined, pool: o.pool, art: art.h });
     fillPoise();
@@ -2184,6 +2299,7 @@ function frame(now) {
   if (!place || mode === 'loading') return;
   inp.read();
   mouseHint();
+  coachTick(Math.min(dtRaw, 0.25));
   // fixed steps of 1/60 s, as many as the frame took (up to 15), so a slow phone does not play in slow motion
   const c = stepCount(acc, dtRaw);
   acc = c.acc;
@@ -2321,6 +2437,7 @@ window.__gloam = {
         lookWas = !!held.look;
       }
       if (place && mode !== 'loading') { update(); inp.consumed(); }
+      coachTick(STEP);
     }
     mouseHint();
     if (audio) soundTick();
@@ -2353,6 +2470,9 @@ window.__gloam = {
     return { w, h, mean: sum / (w * h), bright: bright / (w * h), colours: colours.size };
   },
   ready: () => mode !== 'loading' && !!place,
+  // the inputs held at the last read (input.js read), and the touch plan in use (touch.js touchLayout), for the touch checks
+  inputs: () => ({ mx: input.mx, mz: input.mz, dyaw: input.dyaw, jump: input.jump, attack: input.attack, roll: input.roll, heal: input.heal, ab1: input.ab1, ab2: input.ab2, off: input.off }),
+  touchPlan: () => touchPlan && JSON.parse(JSON.stringify(touchPlan)),
   /* the run's hooks (?run): run() reads the run, set() changes the values now and never the entry snapshot, fx() turns effects
      on and off, sounds() is the log of cues with their game and play steps, post() stands a training post (clearPosts() takes them
      all away), project() maps a world point to the screen */
@@ -2422,6 +2542,8 @@ window.__gloam = {
   quick: () => { openQuick(); return hallView(); },
   // the gear (gear-play.js gearTest): the held blade and off-hand, an item laid on the ground, an Off-hand press, its cooldown
   gear: (o = {}) => { const v = RUN ? gearTest(runner, o) : null; updateHud(); updateAbilities(); return v; },
+  // the blades' looks (blade-looks.js view), the look on the rig, and the move the pose shows now (its pose step and reach)
+  looks: () => (looks ? { ...looks.view(), look: meta.bones.look || null, act: body.s.act ? { move: body.s.act.move, t: body.s.act.t, pt: body.s.act.pt, reach: body.s.act.reach } : null, at: [body.s.x, body.s.y, body.s.z], yaw: body.s.yaw } : null),
   project,
   // stage 2 hands the page its foes as targets
   setTargets: fn => { foeTargets = fn; },

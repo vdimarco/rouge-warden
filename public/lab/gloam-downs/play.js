@@ -1253,6 +1253,20 @@ export const BLADE = (() => {
   // the tip is 0.09 + len along u from the hand: the guard, then the blade
   return { hand, len, wide, thick, u, w, n, tip: 0.09 + len };
 })();
+/* the carry a run's lamplighter holds its blade in when it is not swinging: the sculpted blade sticks straight out sideways at the
+   chest, like a pointer, so in a run (a rig with a blade bone) the walk turns it about the shoulder, the shortest way, to stand up
+   over the right shoulder, leaning out and a little back (a blade carried on the shoulder). Down at the side does not fit: the
+   blades are as long as the lamplighter is tall, so a low guard puts the tip in the floor. Up, the shape of each blade reads against
+   the place from the follow camera behind */
+export const GUARD = (() => {
+  const to = nrm([-0.35, 0.85, -0.3]), ax = crs(BLADE.u, to), sn = Math.hypot(ax[0], ax[1], ax[2]), cs = dot(BLADE.u, to);
+  const k = ax.map(x => x / (sn || 1)), t = 1 - cs;
+  return [
+    cs + k[0] * k[0] * t, k[0] * k[1] * t - k[2] * sn, k[0] * k[2] * t + k[1] * sn,
+    k[1] * k[0] * t + k[2] * sn, cs + k[1] * k[1] * t, k[1] * k[2] * t - k[0] * sn,
+    k[2] * k[0] * t - k[1] * sn, k[2] * k[1] * t + k[0] * sn, cs + k[2] * k[2] * t
+  ];
+})();
 
 /* ---------------- the swings ----------------
    Each hit of the string is a set of keys in play steps from the hit's start, on the shown step (moves.js counts it after the step:
@@ -1402,22 +1416,31 @@ function armMatrix(arm, pv) {
   return { A, off: [arm.H[0] - pv[0] - q[0], arm.H[1] - pv[1] - q[1], arm.H[2] - pv[2] - q[2]] };
 }
 // the walk's own pose: the bones as the explorer has always posed them
-function walkParts(s, time, still) {
+function walkParts(s, time, still, guard = false, pv = null) {
   const sw = Math.sin(s.phase), m = s.moveK, air = !s.ground, breath = still ? 0 : Math.sin(time * 2.1) * 0.02;
+  // carried on the shoulder (guard), the arm swings less as it walks, and the blade turns about the hand (armOff keeps the hand where
+  // the arm puts it), not about the shoulder, so the arm does not stick out
+  const armR = mul(rotX(air ? -0.9 * (guard ? 0.4 : 1) : -0.65 * sw * m * (guard ? 0.35 : 1)), rotZ(air && !guard ? 0.5 : 0.08));
+  const armG = guard ? mul(armR, GUARD) : armR;
+  let armOff;
+  if (guard && pv) { const h = [BLADE.hand[0] - pv[0], BLADE.hand[1] - pv[1], BLADE.hand[2] - pv[2]], a = app(armR, h), b = app(armG, h); armOff = [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
   return {
+    armOff,
     head: mul(rotX(0.07 * Math.sin(s.phase * 2) * m - 0.06 * s.runK + breath * 2), rotY(0.05 * sw * m)),
     legL: rotX(air ? 0.45 : -0.75 * sw * m),
     legR: rotX(air ? -0.25 : 0.75 * sw * m),
     armL: rotX(air ? -0.5 : 0.22 * sw * m + 0.05 * Math.sin(time * 1.7)),
-    armR: mul(rotX(air ? -0.9 : -0.65 * sw * m), rotZ(air ? 0.5 : 0.08))
+    armR: armG
   };
 }
 const poseFrom = (parts, pv, o = {}) => ({
   tw: o.twist || 0, ln: o.lean || 0, sd: 0, sq: o.squash ?? 1, sp: o.spin || 0, sh: 0,
-  bones: { head: parts.head, legL: parts.legL, legR: parts.legR, armL: parts.armL }, arm: armOf(parts.armR, pv)
+  bones: { head: parts.head, legL: parts.legL, legR: parts.legR, armL: parts.armL }, arm: armOf(parts.armR, pv, parts.armOff)
 });
 // the shown step of a hit, from t or else from its phase and share (as a test may give it)
 function hitStep(a, S) {
+  // a blade with its own speed (gear.js bladeHit) plays the pose on the pose's own steps: pt (moves.js maps its steps onto them)
+  if (Number.isFinite(a.pt)) return a.pt;
   if (Number.isFinite(a.t)) return a.t;
   return a.ph === 'wind' ? a.k * S.wind : a.ph === 'act' ? S.wind + a.k * S.act : S.wind + S.act + a.k * S.rec;
 }
@@ -1540,11 +1563,11 @@ export function pose(out, rig, s, time = 0, still = false) {
   const land = s.landK * Math.exp(-s.landAge * 9);
   const rising = air && s.vy > 0 ? Math.min(1, s.vy / 8) : 0;
   const breath = still ? 0 : Math.sin(time * 2.1) * 0.02;
-  const parts = walkParts(s, time, still);
+  const iR = names.indexOf('armR'), pv = iR >= 0 ? [pivots[iR][0] - F[0], pivots[iR][1] - F[1], pivots[iR][2] - F[2]] : [-0.33, 0.72, 0];
+  const parts = walkParts(s, time, still, names.includes('blade'), pv);
   const st = shownState(s);
-  let act = null, armOff = [0, 0, 0];
+  let act = null, armOff = parts.armOff || [0, 0, 0];
   if (st) {
-    const iR = names.indexOf('armR'), pv = iR >= 0 ? [pivots[iR][0] - F[0], pivots[iR][1] - F[1], pivots[iR][2] - F[2]] : [-0.33, 0.72, 0];
     const p = shownOf(st, parts, pv);
     Object.assign(parts, p.bones);
     const arm = armMatrix(p.arm, pv);
@@ -1564,13 +1587,21 @@ export function pose(out, rig, s, time = 0, still = false) {
     Ab = Ab2;
   }
   const offW = app(Ab, armOff);
+  // the strike's reach (blade-looks.js): the hand goes out along the facing and the blade bone stretches along its length, so the tip
+  // meets the hit's reach on the contact step
+  const iBlade = names.indexOf('blade'), reach = iBlade >= 0 && st && !noReach ? reachOf(rig, st) : null;
+  if (reach && reach.e) { offW[0] += Math.sin(s.yaw) * reach.e; offW[2] += Math.cos(s.yaw) * reach.e; }
+  // the lunge: the whole figure onto its front foot, its shadow with it
+  const lunge = reach && reach.step ? [Math.sin(s.yaw) * reach.step, Math.cos(s.yaw) * reach.step] : [0, 0];
+  P[0] += lunge[0]; P[2] += lunge[1];
   names.forEach((name, b) => {
     const pv = pivots[b];
+    if (name === 'blade') return; // after armR, below
     if (s.hide && name !== 'shadow') { put(out, b, HIDE, [0, -500, 0]); return; }
     if (name === 'shadow') {
       const hgt = Math.max(0, s.y - s.floor), k = 1 / (1 + 0.45 * hgt);
       const A = scl(k, 1, k);
-      const to = [s.x, s.floor + 0.04, s.z], ap = app(A, pv);
+      const to = [s.x + lunge[0], s.floor + 0.04, s.z + lunge[1]], ap = app(A, pv);
       put(out, b, A, [to[0] - ap[0], to[1] - ap[1], to[2] - ap[2]]);
       return;
     }
@@ -1579,7 +1610,78 @@ export function pose(out, rig, s, time = 0, still = false) {
     const rel = [pv[0] - F[0], pv[1] - F[1], pv[2] - F[2]], w = app(Ab, rel), ap = app(A, pv), o = name === 'armR' ? offW : [0, 0, 0];
     put(out, b, A, [P[0] + w[0] - ap[0] + o[0], P[1] + w[1] - ap[1] + o[1], P[2] + w[2] - ap[2] + o[2]]);
   });
+  /* the blade bone: armR's move with a stretch by k along the blade's direction u about the hand h (both in the rest frame):
+     x' = A_R (h + M (x - h)) + t_R, M = I + (k - 1) u u^T */
+  if (iBlade >= 0) {
+    const iR = names.indexOf('armR'), oR = 12 * iR;
+    if (s.hide || iR < 0) put(out, iBlade, HIDE, [0, -500, 0]);
+    else {
+      const k = reach ? reach.k : 1, u = BLADE.u, h = [F[0] + BLADE.hand[0], F[1] + BLADE.hand[1], F[2] + BLADE.hand[2]];
+      const AR = Array.from(out.subarray(oR, oR + 9)), tR = [out[oR + 9], out[oR + 10], out[oR + 11]];
+      const M = [0, 1, 2].flatMap(r => [0, 1, 2].map(c => (r === c ? 1 : 0) + (k - 1) * u[r] * u[c]));
+      const A = mul(AR, M), uh = (k - 1) * dot(u, h), q = app(AR, [-u[0] * uh, -u[1] * uh, -u[2] * uh]);
+      put(out, iBlade, A, [tR[0] + q[0], tR[1] + q[1], tR[2] + q[2]]);
+    }
+  }
   return out;
+}
+/* ---------------- the strike's reach ----------------
+   Each blade's look (blade-looks.js) is a rest length from the hand to the tip (rig.look.tip; the Lamp blade's is BLADE.tip). On the
+   contact step of a hit the tip meets the hit's reach (moves.js puts the row's reach on s.act): first the hand goes out along the
+   facing, up to REACH.hand, then the whole figure lunges onto its front foot along the facing, up to REACH.step (the pose only: the
+   body, the camera and the hit stay where moves.js has them), and only then does the blade bone stretch along its length (k), within
+   REACH.k, so a blade keeps its own length (at most 1.15 times on a plain blade's string; the checks hold it). All three ease in from
+   the strike's start to the contact step, hold through the active steps, and ease out over REACH.out steps: a smear on the fast
+   frames, where the swing's trail already draws the reach. The contact pose of each swing is solved once a look and a reach */
+export const REACH = { hand: 0.25, step: 0.4, k: [0.8, 2.2], out: 6 };
+let noReach = false;
+const reachCache = new Map();
+const contactBuf = new Float32Array(12 * 8);
+export function contactOf(move) {
+  const S = SWINGS[move], rig = { names: ['body', 'head', 'legL', 'legR', 'armL', 'armR', 'shadow'], pivots: [[0, 80.1, 0], [0, 80.82, 0], [0.15, 80.24, 0], [-0.15, 80.24, 0], [0.33, 80.72, 0.04], [-0.33, 80.72, 0], [0, 120, 0]] };
+  const s = { x: 0, y: 0, z: 0, yaw: 0, phase: 0, moveK: 0, runK: 0, ground: true, landK: 0, landAge: 9, vy: 0, floor: 0, act: { move, ph: 'act', k: 0, t: S.hit, pt: S.hit }, after: null };
+  noReach = true;
+  try { pose(contactBuf, rig, s, 0, true); } finally { noReach = false; }
+  const o = 12 * 5, F = [0, 80, 0], h = [F[0] + BLADE.hand[0], F[1] + BLADE.hand[1], F[2] + BLADE.hand[2]];
+  const H = [0, 1, 2].map(r => contactBuf[o + r * 3] * h[0] + contactBuf[o + r * 3 + 1] * h[1] + contactBuf[o + r * 3 + 2] * h[2] + contactBuf[o + 9 + r]);
+  const U = [0, 1, 2].map(r => contactBuf[o + r * 3] * BLADE.u[0] + contactBuf[o + r * 3 + 1] * BLADE.u[1] + contactBuf[o + r * 3 + 2] * BLADE.u[2]);
+  return { H, U };
+}
+// the hand's reach e, the lunge step and the stretch k that put a tip of rest length tip on the reach at the contact of move
+// -> { e, step, k }. The hand and the lunge both carry the blade along the facing, so they add up; the stretch is what is left
+export function reachFit(move, reach, tip) {
+  const key = `${move}|${reach.toFixed(3)}|${tip.toFixed(3)}`;
+  if (reachCache.has(key)) return reachCache.get(key);
+  const { H, U } = contactOf(move), hx = H[0], hz = H[2], ux = U[0], uz = U[2];
+  const at = (e, L) => Math.hypot(hx + ux * L, hz + e + uz * L);
+  // the shortfall along the facing that puts the rest-length tip on the reach: |(hx, hz + g) + (ux, uz) tip| = reach
+  const qb = 2 * (hz + uz * tip), qc = (hx + ux * tip) ** 2 + (hz + uz * tip) ** 2 - reach * reach, qd = qb * qb - 4 * qc;
+  const want = at(0, tip) >= reach ? 0 : qd >= 0 ? (-qb + Math.sqrt(qd)) / 2 : reach - at(0, tip);
+  const go = clamp(want, 0, REACH.hand + REACH.step), e = Math.min(go, REACH.hand), step = go - e, g = e + step;
+  // |(hx, hz + g) + (ux, uz) L| = reach: the root past the hand
+  const a = ux * ux + uz * uz, b = 2 * (hx * ux + (hz + g) * uz), c = hx * hx + (hz + g) * (hz + g) - reach * reach, dd = b * b - 4 * a * c;
+  const L = dd >= 0 && a > 1e-9 ? (-b + Math.sqrt(dd)) / (2 * a) : tip;
+  const fit = { e, step, k: clamp(L / tip, REACH.k[0], REACH.k[1]) };
+  reachCache.set(key, fit);
+  return fit;
+}
+// the share of the strike's reach shown at pose step t of swing S: 0 before the strike, up to 1 on the contact step, held through the
+// active steps, then back to 0
+export function reachShare(S, t) {
+  if (t <= S.strike) return 0;
+  if (t < S.hit) return ease((t - S.strike) / (S.hit - S.strike));
+  const end = S.wind + S.act;
+  if (t <= end) return 1;
+  return t >= end + REACH.out ? 0 : 1 - ease((t - end) / REACH.out);
+}
+// the reach shown now: { e, k } for a hit of the string with a reach, else null
+function reachOf(rig, st) {
+  const a = st.move ? st : null, S = a && SWINGS[a.move];
+  if (!S || !Number.isFinite(a.reach)) return null;
+  const share = reachShare(S, hitStep(a, S));
+  if (share <= 0) return null;
+  const fit = reachFit(a.move, a.reach, rig.look?.tip ?? BLADE.tip);
+  return { e: fit.e * share, step: fit.step * share, k: 1 + (fit.k - 1) * share };
 }
 /* the blade in the world as the pose shows it: the hand, a point on the blade share k of the way to the tip (each k given), and the
    tip. For the swing's trail (fight.js) and the checks */
@@ -1591,12 +1693,14 @@ export function bladeAt(rig, s, ks = [0.5, 1], time = 0) {
   s.hide = false;
   pose(bladeBuf, rig, s, time, true);
   s.hide = hide;
-  const F = [rig.pivots[0][0], rig.pivots[0][1] - 0.1, rig.pivots[0][2]], o = 12 * rig.names.indexOf('armR'), B = BLADE;
+  // with a blade bone (a run: blade-looks.js), the blade as that bone shows it, its look's own length and the strike's stretch
+  const iB = rig.names.indexOf('blade'), F = [rig.pivots[0][0], rig.pivots[0][1] - 0.1, rig.pivots[0][2]], o = 12 * (iB >= 0 ? iB : rig.names.indexOf('armR')), B = BLADE;
+  const tip = iB >= 0 ? rig.look?.tip ?? B.tip : B.tip, len = tip - 0.09;
   const at = d => {
     const p = [F[0] + B.hand[0] + B.u[0] * d, F[1] + B.hand[1] + B.u[1] * d, F[2] + B.hand[2] + B.u[2] * d];
     return [0, 1, 2].map(r => bladeBuf[o + r * 3] * p[0] + bladeBuf[o + r * 3 + 1] * p[1] + bladeBuf[o + r * 3 + 2] * p[2] + bladeBuf[o + 9 + r]);
   };
-  return { hand: at(0), points: ks.map(k => at(0.09 + B.len * k)), tip: at(B.tip) };
+  return { hand: at(0), points: ks.map(k => at(0.09 + len * k)), tip: at(tip) };
 }
 
 /* ---------------- touch ---------------- */

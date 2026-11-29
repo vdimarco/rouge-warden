@@ -10,7 +10,12 @@
 // drag looks, and a click asks again once the wait is over. No click ever turns the view, and no mouse movement ever swings.
 // Whether there is a mouse is read on each event (pointerType 'mouse') and from (pointer: fine) and (any-pointer: fine) as they change,
 // so a phone with a mouse plugged in (Samsung DeX) takes it too. A touch's tap is never a click of the mouse.
+// Touch (openspec/changes/gloam-downs-touch): each finger is its own pointer and keeps what it started. A finger that lands on a round
+// button, or within touch.js SLOP px of its drawn edge (els.pick), holds that button until it lifts, and never moves the stick or the
+// view. A finger that lands elsewhere on the view holds the stick (the left half, while no stick is held) or looks (the rest), and
+// never presses a button. A button stays held while any finger holds it, so lifting one finger never ends another's hold.
 // readPads, navStep, heldNav, pickMove, mouseLook, mouseAct and mouseAsk are pure, so Node tests use them.
+import { stickMove } from './touch.js';
 
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 // the keys of a run's moves; M, P, Escape and R are the page's own (main.js)
@@ -115,7 +120,8 @@ export function pickMove(own, pad) {
   return { mx: own.mx, mz: own.mz };
 }
 
-/* the page's inputs. els: { canvas, stick (the ring that shows under the thumb), jump, attack, roll, heal (the touch buttons) }.
+/* the page's inputs. els: { canvas, stick (the ring that rests at the bottom left and comes under the thumb), jump, attack, roll,
+   heal, ab1, ab2, off (the touch buttons), pick(x, y) (the button a touch just off a button meant, or null) }.
    run() and play() say what the page is doing now; hold() says the page may keep the mouse taken now (play, and the loading screen
    that a button sends to play): a lock that the browser grants later than that is given back at once, so it never hides the cursor
    over a card. onLock(taken, ours) runs when the mouse is taken or freed (ours: the page freed it); onState() when a request goes out
@@ -127,6 +133,11 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   const keys = new Set(), swallowed = new Set(), padSwallowed = new Set();
   const latch = { attack: false, roll: false, heal: false, jump: false, ab1: false, ab2: false, off: false };
   const touch = { jump: false, attack: false, roll: false, heal: false, ab1: false, ab2: false, off: false };
+  // the fingers holding each touch button, and the button each finger holds (its pointer id)
+  const holds = {}, owner = new Map();
+  for (const k in touch) holds[k] = new Set();
+  // the fingers down on the view now, so one still down after clear() (the window lost focus) takes the stick or the look again when it moves
+  const downs = new Set();
   let stick = null, look = null, drag = null, pads = null;
   // the mouse's buttons held now, by what they do (mouseAct)
   const held = { attack: false, roll: false, jump: false, ab1: false, ab2: false, off: false };
@@ -183,10 +194,34 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     keys.clear(); swallowed.clear();
     stick = look = null;
     letGo();
-    for (const k in touch) touch[k] = false;
+    for (const k in touch) { touch[k] = false; holds[k].clear(); }
+    owner.clear();
     for (const k in latch) latch[k] = false;
-    stickEl.hidden = true;
+    restStick();
     for (const b of [els.jump, els.attack, els.roll, els.heal, els.ab1, els.ab2, els.off]) b?.classList.remove('on');
+  }
+  // the stick goes back to its resting place (the page's CSS puts it there) and its knob to the middle
+  function restStick() {
+    stickEl.classList.remove('live');
+    stickEl.style.left = stickEl.style.top = '';
+    stickEl.firstElementChild.style.transform = '';
+  }
+  // a finger takes a touch button, or lets it go: the button is held while any finger holds it
+  function press(name, id) {
+    const b = els[name];
+    owner.set(id, name);
+    if (!holds[name].size) latch[name] = true;
+    holds[name].add(id);
+    touch[name] = true;
+    b?.classList.add('on');
+  }
+  function letFinger(id) {
+    const name = owner.get(id);
+    if (!name) return false;
+    owner.delete(id);
+    holds[name].delete(id);
+    if (!holds[name].size) { touch[name] = false; els[name]?.classList.remove('on'); }
+    return true;
   }
 
   /* take the mouse: raw movement where the browser offers it (unadjustedMovement), else the plain lock. A refusal waits 1.5 s, and the
@@ -307,6 +342,10 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     if (e.pointerType === 'mouse') return;
     // while the mouse was taken (it is being freed now), the browser gives a touch the taken mouse's place: wait for the true one
     if (lock.taken) { late = e.pointerId; return; }
+    downs.add(e.pointerId);
+    // a touch just off a button's drawn edge is that button's (the view keeps the pointer, and its lift lets the button go)
+    const hit = els.pick?.(e.clientX, e.clientY);
+    if (hit) { press(hit, e.pointerId); return; }
     touchDown(e.pointerId, e.clientX, e.clientY);
   });
   // a finger down: the left half holds the stick, the right half looks
@@ -314,7 +353,7 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   function touchDown(id, x, y) {
     if (x < innerWidth * 0.5 && !stick) {
       stick = { id, x0: x, y0: y, x, y };
-      stickEl.style.left = `${x}px`; stickEl.style.top = `${y}px`; stickEl.hidden = false;
+      stickEl.style.left = `${x}px`; stickEl.style.top = `${y}px`; stickEl.classList.add('live');
       stickEl.firstElementChild.style.transform = '';
     } else if (!look) look = { id, x, y };
   }
@@ -336,12 +375,16 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
       if (d && play()) { input.dyaw += d.dyaw; input.dpitch += d.dpitch; }
     } else if (stick && e.pointerId === stick.id) {
       stick.x = e.clientX; stick.y = e.clientY;
-      const dx = stick.x - stick.x0, dy = stick.y - stick.y0, l = Math.hypot(dx, dy), k = l > 44 ? 44 / l : 1;
-      stickEl.firstElementChild.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+      const m = stickMove(stick.x - stick.x0, stick.y - stick.y0);
+      stickEl.firstElementChild.style.transform = `translate(${m.kx}px, ${m.ky}px)`;
     } else if (look && e.pointerId === look.id) { input.dyaw -= (e.clientX - look.x) * 0.009; input.dpitch += (e.clientY - look.y) * 0.006; look.x = e.clientX; look.y = e.clientY; }
+    // a finger still down from before a clear() (which let every input go) takes the stick or the look again where it is now
+    else if (downs.has(e.pointerId) && !owner.has(e.pointerId) && play()) touchDown(e.pointerId, e.clientX, e.clientY);
   });
   const release = e => {
-    if (stick && e.pointerId === stick.id) { stick = null; stickEl.hidden = true; }
+    downs.delete(e.pointerId);
+    letFinger(e.pointerId);
+    if (stick && e.pointerId === stick.id) { stick = null; restStick(); }
     if (look && e.pointerId === look.id) look = null;
   };
   canvas.addEventListener('pointerup', release);
@@ -351,10 +394,12 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   for (const name of ['jump', 'attack', 'roll', 'heal', 'ab1', 'ab2', 'off']) {
     const b = els[name];
     if (!b) continue;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); touch[name] = true; latch[name] = true; b.classList.add('on'); b.setPointerCapture?.(e.pointerId); });
-    const up = () => { touch[name] = false; b.classList.remove('on'); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); press(name, e.pointerId); try { b.setPointerCapture?.(e.pointerId); } catch { /* gone already */ } });
+    const up = e => letFinger(e.pointerId);
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
+    // a button that hides under a finger (a card, an ability swapped out) loses the pointer: its hold ends
+    b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', e => e.preventDefault());
   }
 
@@ -374,8 +419,8 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     let ox = (k('e') && !hub() ? 1 : 0) - (k('q') ? 1 : 0), oy = 0;
     let jump = k(' '), slow = k('shift');
     if (stick) {
-      const dx = stick.x - stick.x0, dy = stick.y - stick.y0, l = Math.hypot(dx, dy);
-      if (l > 6) { const m = Math.min(1, (l - 6) / 46); mx = (dx / l) * m; mz = (-dy / l) * m; }
+      const m = stickMove(stick.x - stick.x0, stick.y - stick.y0);
+      if (m.mx || m.mz) { mx = m.mx; mz = m.mz; }
     }
     const p = pads || readPad();
     ({ mx, mz } = pickMove({ mx, mz }, p));

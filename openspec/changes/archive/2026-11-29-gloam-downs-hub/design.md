@@ -185,6 +185,7 @@ The checker read the hall as murky: flat dark blue-grey with torch light as big 
 - **The side torches** hang 0.4 m lower with a 4 m reach, so their light lands on the floor.
 - **The kiln's fire** is a third bigger.
 - **Check.** `bake.mjs lamproom --check` keeps the start view's mean luminance in 0.07 to 0.16 (0.126) with at least 0.3% bright pixels (1.40%), and the screenshots of `gloam-downs-hub-layout.e2e.mjs`.
+- The hall light pass ("Hall light", at the end) made the hall brighter and replaced these numbers and the lanterns' 3.4 m and 0.85.
 
 ## Part B: more to gain
 
@@ -712,3 +713,124 @@ A checker played the merged hall and gear. What changed (tasks.md section 5):
 - The blade bone scaled by blade (tasks.md 3.3), the pause card's Gear list and a found blade's own look on the ground.
 - The checker's unconfirmed Sling miss (a foe spawned 4 m ahead took no damage in its script): `gloam-downs-run.gear.e2e.mjs` throws the Sling four times and it hits, so the miss is not reproduced.
 - No real phone, GPU, gamepad, touch screen or speaker was used, and nobody listened to the sound.
+
+## Hall light
+The user asked for a brighter hall. After the checker pass the hall still read dark and murky: a near-black floor, small stations and warm smears on the upper walls.
+
+**Sources.** Web search worked on 2026-11-29; page fetches did not (`www.gamedeveloper.com` did not resolve), so [S] marks a claim read in search result extracts and [M] one from memory.
+- [S] The GDC 2018 level design workshop "How to light a level" (slides on SlideShare): no fill light is too dark, so when in doubt, fill it; the key is usually the brightest light, and in games the fill is often the ambient or sky light.
+- [S] 80.lv, "Lighting in 3D art: why it matters, how to improve it": set the overall value range with a soft fill first, then add the key and a rim; a scene needs a clear value hierarchy and separation of subject from background. The key to fill ratio sets contrast apart from overall brightness, so a dark room can keep a moderate ratio and stay readable.
+- [M] Value grouping in painted game rooms (the lit rooms of Hades' House): the floor is a mid value the figures sit on, the walls a step darker or cooler, and the light sources and props the few brightest values (roughly 60% mid, 30% dark, 10% bright).
+- Ink Studio's own shading (`src/sculpt.js`, read in the pinned package): a splat's step on its ramp is ao times (ambient + sky) plus the key times the sun, plus each lamp; a material turns onto its glow ramp where lamps outshine the rest. So the fill is `amb` and `sky`, the key is `sunK`, and the lamps are the warm keys.
+
+**What we took.** A warm key at each station (its lantern), a cool fill over the open front (more ambient and sky, the moon a little stronger, blue-grey stone), and a floor of warm grey flagstones in the middle values, with the light sources the only near-white things:
+- **Light:** ambient 0.12 to 0.24, sky 0.14 to 0.20, the moon's key 0.42 to 0.50.
+- **Colours** (the hall's own slots only; the shared fire, wisp, cloak, iron and lamp slots are unchanged): stone `0x151a28 .. 0x6e7c9e` (was `0x0b0e18 .. 0x56638a`), flagstones `0x29231f .. 0x887a6a` (was `0x0e0c10 .. 0x463e3a`), wood `0x24170f .. 0x6c4a2c`, the fog `0x161c34`, and `sand` repurposed as a warm lit stone `0x6e5a44, 0xa08664`. The moor keeps its old near-black (`shade`, then the darkest flagstone), so the lit hall stands out of it.
+- **The floor:** slab joints -0.28 (was -0.18), each slab 0.12 lighter or darker (was 0.08), half the grit, a bias of +0.06; its glow runs to the warm lit stone and one orange step, not to the bright fire colours.
+- **The walls:** their glow ramp is lighter stone and then the warm lit stone, with no fire or brass step, so torch light on stone is a soft warm grey and not an orange smear. Wood's glow ends in tan in place of fire orange.
+- **The lanterns:** 3.6 m and 1.0 (were 3.4 m and 0.85).
+- **The budget:** the lighter colours cost bytes, so the barrels, the walls' copings and the bell's hollow are a little coarser.
+
+**Check.** `node games/gloam-downs/bake.mjs lamproom --check`, on the CPU picture from the start (`checkHub()`, `floorLuma()` in `lib/check.mjs`):
+
+| | Before | After | Limit |
+|---|---|---|---|
+| start view mean luminance | 0.126 | 0.267 | 0.22 to 0.34 |
+| the flagstones' mean luminance (a box of the floor, less the lamplighter) | 0.081 | 0.241 | 0.18 or more |
+| bright pixels (over 0.55) | 1.40% | 1.41% | 0.3% to 8% |
+| near white (over 0.92) | 0.49% | 0.49% | 1% or fewer |
+| splats | 154,975 | 148,745 | 210,000 |
+| download | 0.387 MB | 0.384 MB | 0.40 MB |
+
+In the browser (software WebGL, the screenshot's mean grey at the spawn): 0.106 to 0.123 before and 0.246 to 0.254 after at the six layouts. The five downs places and the three Lattice places bake byte for byte as before. `life.js`, `beds.js`, `main.js` and the camera are unchanged: the page adds no exposure, fog or tint of its own in the hall.
+
+## Blade looks pass
+The player asked to "finish the blade looks" (tasks.md 3.3 and the open items of the checker pass). The four blades played differently but all showed the Lamp blade. Now each has its own look on the lamplighter, on the ground and on the hall's rack, and the pause card has a Gear list.
+
+### Sources
+- **A held prop as its own set of points on the hand's bone.** [M] Engines attach a held weapon to a socket or bone of the skeleton and draw it with that bone's transform, so one figure holds many props without a new model each (Unreal Engine's skeletal mesh sockets, Unity's weapon parented to the hand bone). [M] Splat avatars that bind each Gaussian to a bone by skinning (the animatable Gaussian avatar papers of 2023 and 2024) work the same way, and a prop is a separate set bound to one bone. We took: each blade's dots are made once at load as their own set, on a `blade` bone that follows the right arm, and the Twin knives' second knife on the lantern arm. No re-bake of the five places, and the figure's file is the same.
+- **The strike's reach as a stretch on the fast frames.** [M] Hand-drawn animation stretches a fast-moving part along its path for a frame or two (the smear and stretch of Richard Williams' The Animator's Survival Kit), and action games draw a weapon trail that reaches further than the weapon at rest. We took: on the contact step of a cut the hand goes out along the facing, up to 0.25 m, and then the blade stretches along its length so the tip meets the cut's reach; it eases in from the strike's start and out after the active steps. The trail already drew the reach.
+- No page was fetched for this pass; [M] marks a claim from memory, as in "Sources". No shape, name or number is taken from another game.
+
+### Decisions
+- **`blade-looks.js` (new, no DOM)** holds each look as plain shapes (box, ellipsoid, a line of dots) in the blade's own frame from `play.js` `BLADE` (d along the blade from the hand, s across toward the back edge, k through it), and `raster()` turns them into dots at one spacing. The page and the bake use the same shapes: the page as splats on the lamplighter's bones, the hall's rack as dabs.
+- **The looks.**
+
+| Blade | Look | Rest length, hand to tip | Held splats |
+|---|---|---|---|
+| Lamp blade | the baked cleaver, as it always was | 1.01 m | 1,106 baked, moved to the `blade` bone; 78 more for the bright and blazing edges |
+| Hook blade | a long narrow blade with a hook turned back toward the cutting edge | 1.50 m | 803 |
+| Twin knives | a short knife in each hand; the second in the lantern hand, over the lantern | 0.80 m | 744 (both) |
+| Bell maul | a long haft, a collar and a heavy bell-shaped head whose lip is the striking edge | 1.30 m | 567 |
+
+- **The bones.** In a run `makeLooks` adds a `blade` bone to the place's bones (after the figure's seven), moves the baked Lamp blade's guard, blade and rim onto it (the iron and lamp colours on the right arm past the grip), and appends the looks' dots after life's. `play.js` `pose` writes the `blade` bone as the right arm's move with the strike's stretch; `bladeAt` reads it, so the swing's trail follows each look. The explorer has no `blade` bone and draws as before. `pool.js` takes `riders`, the ranges that ride the bones with the figure (the held look and the gear on the ground), so a parked look costs the sorter nothing.
+- **Each cut on its own steps.** A blade with its own speed played the cut poses on its own step count, so the Twin knives' contact pose came 2 steps after the hit and the Bell maul's 4 before. `gear.js` `bladeHit` now keeps the cut's own steps (`bw`, `ba`, `br`), and `moves.js` gives the pose `pt`, the pose's step for each play step, and the row's `reach`. The Lamp blade, plain, keeps today's steps.
+- **The reach fit** (`play.js` `REACH`, `reachFit`, `reachShare`): solved once a look and a reach from the swing's contact pose. Measured (`gloam-downs-blades.test.mjs`), the hand out and the stretch on the contact step:
+
+| Cut | Lamp blade | Hook blade | Twin knives | Bell maul |
+|---|---|---|---|---|
+| first cut | 0.23 m, x1.00 | 0.25 m, x1.07 | 0.25 m, x1.24 | 0, x0.96 |
+| second cut | 0.25 m, x1.03 | 0.25 m, x1.12 | 0.25 m, x1.30 | 0, x1.00 |
+| finisher | 0.25 m, x1.25 | 0.25 m, x1.25 | 0.25 m, x1.58 | |
+
+  Every tip is within 0.05 m of its reach on the contact step (the check allows 0.15). No reach, damage or timing changed, so the game is no harder at any skill. The Bell maul's slam keeps the plunge's landing pose: its head is 1.7 m out and 0.4 m up, inside the 2.5 m ring.
+- **The tier on the edge**, as the HUD marks it (`TIER_EDGE`): plain, the lamp's amber (slot 46) on the tip's edge alone, as the Lamp blade always was; bright, gold (slot 36) down the whole back edge; blazing, the palest flame (slot 47) down both edges. Shape as well as colour, so a tier reads on a grey screen. The Lamp blade's baked rim takes the same colours.
+- **On the ground** each found blade stands stuck tip down in its own shape, leaning 0.3 rad, its tip 0.24 m in the ground, with its tier's edge; an off-hand lies on the floor in a simple shape of its own (buckler, cuff, sling, pot, chain, hooded lamp). Two slots a look (8 blades, 12 off-hands, 3,840 splats parked); a third of one look lying in one place shows as today's glow. The fight lays a low ring of the item's colour round its foot and one gold dab a tier pip. Off-hands were cheap, so they are done too.
+- **The hall's rack** draws each blade from the same shapes, hung point down by its grip, the Twin knives side by side: the hall bakes to 156,918 splats, 6,598 in growth ranges, 0.390 MB (inside 0.40 MB), and its start view is as before (mean luminance 0.126, 1.40% bright). Merged with the hall light pass, it bakes to 150,688 splats, 6,598 in growth ranges and 0.387 MB, with mean luminance 0.267, 1.41% bright and the flagstones at 0.241.
+- **The pause card's Gear list** (`hud-gear.js` `gearList`, `gearListHTML`): Gear in the card's title row shows a row for the blade, the off-hand and each ability in place of the route and the buttons, so the card keeps its size. A row reads its name, tier, traits (with what each does) and what the item does with its main numbers (a blade's first cut and reach, and the slam; an off-hand's or ability's damage and cooldown). Each row is a button of at least 44 px, so keys and a pad reach it and a screen reader reads the whole row; a press folds or opens its details. Back, Escape and B go back. On a short landscape window the rows sit two a line, and the list scrolls inside itself. The Gear button is 44 px to press but takes no more height than the title's line, so the pause card keeps its height at 800 by 600 (`gloam-downs-screens.e2e.mjs` caught 8 px of scroll before).
+
+### Checks
+- `node qa/lab/gloam-downs-blades.test.mjs` (Node): the tips against the reach on every cut of every string (plain, bright, Wide, Quick), the reach fit's limits, the slam, the two knives in two hands through a cut, the tier's edge on the held looks and the baked rim, the ground, the fade, the Gear list and the rack.
+- `node qa/lab/gloam-downs-blades.e2e.mjs` (the site served; `SHOTS=<dir>`): the contact sheets of each blade at rest and on contact, the tiers, the ground and the rack, and the Gear list at the six layouts with keys and a pad.
+
+## Merge of the hall light and the blade looks
+Both passes merged cleanly in code. The hall was baked again with both: 150,688 splats, 6,598 in growth ranges, 0.387 MB, start view mean luminance 0.267, 1.41% bright, 0.49% near white, flagstones 0.241. The five downs places, the three Lattice places, the foes and the boss bake byte for byte as before (28 of 28 files).
+
+All Node checks, the zone check and these browser checks pass on the merged tree: hub, hub-layout, blades, screens (18), run.gear, gear-hud, run.fight, run.interrupt, run.boss, camera, cutaway and quiet (35 of 35). Pacing (`WORKERS=2 node qa/lab/gloam-downs-bot.mjs 60 <skill> 1`) is unchanged: at 0.3 the first run reaches place 2 in 83% and place 3 in 62%, the median first win is run 2, and 254 of 488 runs win; at 0.5, 100% and 100%, run 1, 341 of 368.
+
+The change was archived with the earlier Gloam Downs changes still open. Archiving it first does not change how they archive: in a scratch copy, `gloam-downs-real-game`, `gloam-downs-growth` and `gloam-downs-fair-fight` fail the same way in either order, because their MODIFIED blocks leave out scenarios that an earlier change added.
+
+## Checker pass on the hall light and the blade looks
+A checker looked at the merged hall and blades. Two problems were medium: the bright tier could not be seen on the Lamp blade, the Hook blade or the Twin knives, and each blade reached its hit range by being stretched (the Twin knives' finisher drew the knife 1.58 times its length). The low ones: every blade stuck out sideways at the chest at rest, the left knife hid the lantern, the hook barely showed, the hall read cooler (slate walls, a grey floor), the pause Gear list cut its focus ring and its rows' words sat across their borders, the loading screen showed through the card at 320x640, and the hub e2e did not measure the hall's light.
+
+### Sources
+- **A lunge before a stretch.** [M] Action games step the body into a strike so a weapon keeps its length while the attack reaches (the step forward on a light attack in the Souls games; weight onto the front foot in Richard Williams' The Animator's Survival Kit). We took: on the contact step the hand goes out up to 0.25 m, then the whole figure lunges up to 0.4 m along the facing (the pose only, eased in and out like the reach), and only what is left is a stretch.
+- **A carried blade.** [M] Big blades in third person games are carried on the shoulder or the back when not in use, so their shape shows from the camera behind. Down at the side does not fit here: the blades are as long as the lamplighter is tall.
+- **The tier on the edge.** No outside source fit. The tiers are the HUD's marks (none, a gold rim, a double gold rim) moved onto the steel, put where the follow camera sees them.
+
+### Decisions
+- **The tier** (`blade-looks.js` `TIER_EDGE`): the parts are now `tip`, `edge` and `more`. Plain shows the amber tip; bright adds gold down the whole cutting edge (the -w side, which faces out of a swing and to the camera; it was the back edge, mostly hidden); blazing adds the palest flame down the back edge and a lit line down the middle of each flat. The lines are about 0.02 m thick against steel 0.03 m thick, so each face shows them. The Bell maul's plain tip is a shorter arc of the lip, so bright's ring reads as more.
+- **The reach** (`play.js` `REACH`, `reachFit`): `{ hand: 0.25, step: 0.4 }`. On a plain string no blade stretches more than 1.08 times (the Twin knives' finisher, was 1.58); with Wide the most is 1.46 (the Twin knives' finisher). The figure's lunge and its shadow move with the pose; the body, the camera and the hit stay where `moves.js` has them, so nothing about the fight changed.
+
+| Cut | Lamp blade | Hook blade | Twin knives | Bell maul |
+|---|---|---|---|---|
+| first cut | 0.24 m, lunge 0, x1.00 | 0.25 m, 0.10, x1.00 | 0.25 m, 0.19, x1.00 | 0, 0, x0.96 |
+| second cut | 0.25 m, 0.03, x1.00 | 0.25 m, 0.17, x1.00 | 0.25 m, 0.22, x1.00 | 0, 0, x1.00 |
+| finisher | 0.25 m, 0.25, x1.00 | 0.25 m, 0.37, x1.00 | 0.25 m, 0.40, x1.08 | |
+
+- **The carry** (`play.js` `GUARD`, `walkParts`): in a run (a rig with a `blade` bone) the walk turns the blade about the hand to stand up over the right shoulder, leaning out and a little back, and the arm swings a third as much as it walks. The explorer is unchanged. The swings blend from it as they blended from the old rest pose. The Bell maul's slam now starts from the shoulder and comes down over the landing pose's 3 step blend, so it reads as an overhead slam; its head then lands inside the ring as before.
+- **The looks**: the left knife is held point back along the forearm (a reverse grip), clear of the lantern. The Hook blade's hook is bigger (out to 0.4 m from the spine, as thick as the guard), so it shows from behind and from the side. Held splats: Lamp 170 added edges, Hook 914, Twin knives 862, Bell maul 609. The ground slots grew to 4,430 splats (about 3% of a place; the check allows 5,000).
+- **The hall** (`biomes/lamproom.mjs`): warmer flagstones `0x2d231b .. 0x947c60` (were `0x29231f .. 0x887a6a`), stone a less blue grey `0x181a26 .. 0x7b7c90` (was `0x151a28 .. 0x6e7c9e`), and the station lanterns at 4.0 m and 1.15 (were 3.6 m and 1.0). `checkHub()` now also checks that the flagstones are warm: `floorLuma()` gives `warm`, the mean of red less blue, 0.10 or more.
+
+| | Before this pass | After | Limit |
+|---|---|---|---|
+| start view mean luminance (bake) | 0.267 | 0.270 | 0.22 to 0.34 |
+| flagstones' luminance (bake) | 0.241 | 0.239 | 0.18 or more |
+| flagstones' warmth, red over blue (bake) | 0.066 | 0.144 | 0.10 or more |
+| bright / near white (bake) | 1.41% / 0.49% | 1.42% / 0.49% | 0.3% to 8% / 1% or fewer |
+| splats, growth splats | 150,688, 6,598 | 150,953, 6,863 | 210,000, 46,000 |
+| download | 0.387 MB | 0.389 MB | 0.40 MB |
+
+  In the page (`gloam-downs-hub.e2e.mjs` `ONLY=light`, software WebGL): mean 0.246 at 390x844 and 0.252 at 1280x720, the flagstones 0.251 and 0.241, their warmth 0.13 to 0.15 over two runs (0.064 at 390x844 on the old hall, which fails the page's 0.08). The other eight places, the foes and the boss bake byte for byte as before (28 of 28 files).
+- **The Gear list** (`index.html`): `.panel button` set every button's padding to 0 12px and its line to 1, which beat `.gearItem`, so the rows had no top or bottom padding. The rule is now `.panel button.gearItem` (8 px 10 px). The list has 4 px of padding so the focused row's ring shows whole. A card that opens while the loading screen still fades hides the loading screen at once.
+
+### Checks added (each fails before its fix)
+- `gloam-downs-blades.test.mjs`: the stretch at most 1.15 on a plain string and 1.5 with Wide, the lunge at most 0.4 m (the Lamp blade's finisher failed at 1.25); the carry at rest (the tip's rise more than 0.7 of the blade, out to the right); the left knife out of the lantern's column; each tier's lit dots (bright 2.5 times plain or more, blazing 1.5 times bright), bright on the cutting edge, its lines thicker than the steel.
+- `gloam-downs-blades.e2e.mjs` `ONLY=tiers`: in the close view, from plain to bright the lit pixels grow by 300 or more (they grew by 204, 140 and 163 on the Lamp blade, Hook blade and Twin knives before; now 3,660, 4,860 and 1,187), and from bright to blazing the palest pixels by 300 or more. `ONLY=pause`: each row's words 3 px or more inside its borders (1 px before), the focus ring 4 px or more inside the list (0 before), the loading screen hidden (opacity 0.08 before, at 320x640).
+- `gloam-downs-hub.e2e.mjs` `ONLY=light`: the spawn view's numbers on the page's own picture.
+- `bake.mjs lamproom --check`: the flagstones' warmth.
+
+### Still open
+- From the follow camera at the rack station the rack's blades are still small and partly behind the lamplighter; the close view shows each shape. The station lantern is a near-white oval in that close view.
+- The off-hand is still not drawn in the lamplighter's left hand.
+- No real phone, GPU, gamepad, touch screen or speaker was used.

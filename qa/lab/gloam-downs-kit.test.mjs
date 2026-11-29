@@ -1,5 +1,5 @@
 // Gloam Downs: the new kit, checked in node with no browser (public/lab/gloam-downs/build.js, abilities.js, run.js, relics.js, keys.js,
-// moves.js; openspec/changes/gloam-downs-hub). Each block is a scenario of the change's spec:
+// moves.js; openspec/changes/archive/2026-11-29-gloam-downs-hub). Each block is a scenario of the change's spec:
 //   Sure cuts: Sure hand on a held foe, Whetstone seeded; the ward shell: a blow on the shell, the cap, Horn lamp;
 //   the ten abilities: Wick lash, Shard fan, Oil slick lit by a bomb, Tack scatter, Bell toll, Ember shell, Post lamp, Shutter, Moth
 //     swarm, Gloam blink and its Mark;
