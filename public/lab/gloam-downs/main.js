@@ -252,11 +252,13 @@ function placeTouch() {
   root.setProperty('--use-b', `${innerHeight - box.bottom + u.bottom}px`);
   root.setProperty('--use-t', u.centre ? 'translateX(-50%)' : 'none');
   root.setProperty('--use-w', `${u.maxW}px`);
-  // the first-run hint: over the stick on an upright phone, beside it otherwise
-  root.setProperty('--coach-l', `${box.left + (L.kind === 'portrait' ? L.stick.x - L.stick.d / 2 : L.stick.x + L.stick.d / 2 + 12)}px`);
-  root.setProperty('--coach-b', `${innerHeight - box.bottom + (L.kind === 'portrait' ? h - L.stick.y + L.stick.d / 2 + 10 : 72)}px`);
+  // the first-run hint: over the stick on an upright phone, beside it otherwise. On a phone on its side the HUD reaches far down the
+  // left, so the hint sits low and wide beside the stick, under the HUD; on a tablet a little higher, over the gear row's height
+  const sr = L.stick.x + L.stick.d / 2;
+  root.setProperty('--coach-l', `${box.left + (L.kind === 'portrait' ? L.stick.x - L.stick.d / 2 : sr + 12)}px`);
+  root.setProperty('--coach-b', `${innerHeight - box.bottom + (L.kind === 'portrait' ? h - L.stick.y + L.stick.d / 2 + 10 : L.kind === 'landscape' ? 10 : 72)}px`);
   // upright it keeps left of the buttons' column, in a smaller type
-  root.setProperty('--coach-w', `${Math.round(L.kind === 'portrait' ? L.left - (L.stick.x - L.stick.d / 2) - 8 : Math.max(140, Math.min(260, u.left - L.stick.x - L.stick.d / 2 - 24)))}px`);
+  root.setProperty('--coach-w', `${Math.round(L.kind === 'portrait' ? L.left - (L.stick.x - L.stick.d / 2) - 8 : L.kind === 'landscape' ? Math.min(330, L.left - sr - 24) : Math.max(140, Math.min(260, u.left - sr - 24)))}px`);
   root.setProperty('--coach-f', L.kind === 'portrait' ? '12px' : '13px');
 }
 /* the button a touch on the view just off a button's drawn edge meant (touch.js pickButton): the shown buttons, as laid out now. A
@@ -276,7 +278,8 @@ function pickTouch(x, y) {
 const COACH_KEY = 'gloam-downs.touch-hint';
 const coach = { done: (() => { try { return disk?.getItem(COACH_KEY) === '1'; } catch { return false; } })(), moved: 0, acted: false };
 function coachTick(dt) {
-  const el = $('coach'), on = !coach.done && coarse && !inp.mouse && mode === 'play' && !!place && !hud.hidden;
+  // it gives way to the hall's Use prompt, which can sit where it does
+  const el = $('coach'), on = !coach.done && coarse && !inp.mouse && mode === 'play' && !!place && !hud.hidden && $('bUse').hidden;
   if (el.hidden === on) el.hidden = !on;
   if (!on) return;
   if (Math.hypot(input.mx, input.mz) > 0.3) coach.moved += dt;

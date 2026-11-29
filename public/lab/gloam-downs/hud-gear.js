@@ -130,7 +130,7 @@ function markButtons(v) {
   }
 }
 // the off-hands' short names, on their touch button
-export const OFF_SHORT = { buckler: 'BUCKLER', cuff: 'CUFF', sling: 'SLING', pot: 'POT', chain: 'CHAIN', shade: 'SHADE' };
+export const OFF_SHORT = { buckler: 'PARRY', cuff: 'CUFF', sling: 'SLING', pot: 'POT', chain: 'CHAIN', shade: 'SHADE' };
 
 /* ---------------- the compare toast ----------------
    On a ground blade, off-hand or ability lamp: the held item over the found one, each with its tier, traits and main number, and how to

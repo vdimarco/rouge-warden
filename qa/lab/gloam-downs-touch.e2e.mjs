@@ -8,11 +8,13 @@
 //   six layouts (320x640, 390x844, 360x640, 844x390, 800x600, 1280x720 with touch): Attack 80 px or more, the others 60 px or more,
 //     8 px or more apart, inside the screen, on nothing else (HUD, tools, Lab bar, gear row, each other); on an upright phone every
 //     button right of the half-way line; the stick resting at the bottom left on nothing; in the Lamp-room the Use prompt on no button,
-//     not on the stick, and inside the screen;
+//     not on the stick, and inside the screen; the resting stick on no gear row or tool; each button's word inside its disc at 10 px
+//     or more; the Use prompt not on the gear row;
+//   the first-run hint: at every layout inside the screen and on no HUD, gear row, tool, stick or button, and never on the Use prompt;
 //   the desktop: at 1280x720 with no touch no touch button and no stick show, and keys and the mouse still move and swing.
 // Each check prints PASS or FAIL and the run goes on; it exits 1 if any failed. Screenshots go to SHOTS (a folder) when it is set.
 // Needs this tree served:   python3 -m http.server 8765 --bind 127.0.0.1 --directory public
-// Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-touch.e2e.mjs   (SITE_URL to point elsewhere, SHOTS=<dir>, ONLY=layout,hall,touch,desk)
+// Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-touch.e2e.mjs   (SITE_URL to point elsewhere, SHOTS=<dir>, ONLY=layout,hall,coach,touch,desk)
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
@@ -38,10 +40,10 @@ const tick = (page, s, held = 'live') => G(page, ([s, h]) => { window.__gloam.se
 const SAVE = { v: 4, seen: true, bank: 0 };
 const BTN = { attack: '#bAttack', roll: '#bRoll', jump: '#bJump', ab1: '#bAb1', ab2: '#bAb2', heal: '#bHeal', off: '#bOff' };
 
-async function open(vp, where, touch = true) {
+async function open(vp, where, touch = true, hint = false) {
   const ctx = await browser.newContext({ viewport: vp, ...(touch ? { hasTouch: true, isMobile: true } : {}), deviceScaleFactor: 1 });
   await ctx.route('**/api/**', r => r.fulfill({ status: 204, body: '' }));
-  await ctx.addInitScript(o => { try { localStorage.setItem('gloam-downs.run.v4', JSON.stringify(o)); localStorage.setItem('gloam-downs.touch-hint', '1'); } catch {} }, SAVE);
+  await ctx.addInitScript(o => { try { localStorage.setItem('gloam-downs.run.v4', JSON.stringify(o)); if (!o.hint) localStorage.setItem('gloam-downs.touch-hint', '1'); } catch {} }, { ...SAVE, hint });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -69,7 +71,7 @@ const rects = page => G(page, () => {
   const shown = el => el && !el.hidden && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
   const R = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
   const out = {};
-  const sel = { attack: '#bAttack', roll: '#bRoll', jump: '#bJump', ab1: '#bAb1', ab2: '#bAb2', heal: '#bHeal', off: '#bOff', stick: '#stick', use: '#bUse', hud: '#hud', tools: '#tools', back: '.labbar .back', menu: '#menu', gear: '#gear', where: '#where', life: '#life', count: '#count' };
+  const sel = { coach: '#coach', attack: '#bAttack', roll: '#bRoll', jump: '#bJump', ab1: '#bAb1', ab2: '#bAb2', heal: '#bHeal', off: '#bOff', stick: '#stick', use: '#bUse', hud: '#hud', tools: '#tools', back: '.labbar .back', menu: '#menu', gear: '#gear', where: '#where', life: '#life', count: '#count' };
   for (const [k, s] of Object.entries(sel)) { const el = document.querySelector(s); out[k] = shown(el) ? R(el) : null; }
   out.live = window.__gloam.inputs ? document.getElementById('stick').classList.contains('live') : false;
   out.vw = innerWidth; out.vh = innerHeight;
@@ -140,6 +142,22 @@ try {
         check(!past.length, `${at}: every button is right of the half-way line (${w / 2})`, past);
       }
       check(r.stick && !r.live && r.stick.x < w / 2 && r.stick.y + r.stick.h > h * 0.6 && inside(r.stick, w, h) && !over(r.stick, r.hud), `${at}: the stick rests at the bottom left, inside the screen, clear of the HUD`, r.stick && [Math.round(r.stick.x), Math.round(r.stick.y), Math.round(r.stick.w)]);
+      const under = ['gear', 'where', 'life', 'count', 'tools', 'back', 'menu'].filter(k => over(r.stick, r[k]));
+      check(!under.length, `${at}: the resting stick and its MOVE are on nothing else (gear row, HUD marks, tools)`, { stick: r.stick && [Math.round(r.stick.x), Math.round(r.stick.y), Math.round(r.stick.w)], gear: r.gear && [Math.round(r.gear.x), Math.round(r.gear.y), Math.round(r.gear.w), Math.round(r.gear.h)], under });
+      // each button's word fits inside its disc, 4 px in from the rim, at 10 px or more (12 on Attack): with the longest off-hand name
+      for (const id of ['buckler', 'chain', 'shade']) {
+        await G(t.page, id => window.__gloam.gear?.({ offhand: { id } }), id);
+        await tick(t.page, 0.05, {});
+        const fit = await G(t.page, () => [...document.querySelectorAll('.act:not([hidden]), .jump:not([hidden])')].map(el => {
+          const b = el.querySelector(':scope > b:not(#healN)'), d = el.getBoundingClientRect();
+          if (!b || !b.textContent.trim()) return null;
+          const r = b.getBoundingClientRect(), cx = d.left + d.width / 2, cy = d.top + d.height / 2, R = d.width / 2 - 4;
+          const out = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].some(([x, y]) => Math.hypot(x - cx, y - cy) > R);
+          return { id: el.id, word: b.textContent, px: parseFloat(getComputedStyle(b).fontSize), out };
+        }).filter(Boolean));
+        const bad = fit.filter(f => f.out || f.px < (f.id === 'bAttack' ? 12 : 10));
+        check(fit.length >= 5 && !bad.length, `${at}: every button's word (off-hand ${id}) fits its disc at 10 px or more`, bad.length ? bad : fit.map(f => `${f.word} ${f.px}`));
+      }
       check(await G(t.page, () => document.scrollingElement.scrollWidth <= innerWidth + 1), `${at}: no sideways scroll`);
       if (SHOTS) { await G(t.page, () => window.__gloam.draw()); await t.page.screenshot({ path: `${SHOTS}/run-${at}.png` }); }
     }
@@ -162,10 +180,36 @@ try {
       // not under the left thumb: 24 px or more clear of the stick's resting ring, and out of the bottom-left corner where a thumb lands
       const ring = r.stick && { x: r.stick.x - 24, y: r.stick.y - 24, w: r.stick.w + 48, h: r.stick.h + 48 };
       check(!over(r.use, ring) && !(r.use.x < w * 0.25 && r.use.y + r.use.h > h * 0.6), `${at}: the Use prompt is not under the left thumb`, [Math.round(r.use.x), Math.round(r.use.y)]);
+      check(!over(r.stick, r.gear) && !over(r.use, r.gear), `${at}: the resting stick and the Use prompt are not on the gear row`, { stick: r.stick && [Math.round(r.stick.x), Math.round(r.stick.y), Math.round(r.stick.w)], gear: r.gear && [Math.round(r.gear.x), Math.round(r.gear.y), Math.round(r.gear.w), Math.round(r.gear.h)] });
       if (SHOTS) { await G(t.page, () => window.__gloam.draw()); await t.page.screenshot({ path: `${SHOTS}/hall-${w}x${h}.png` }); }
     }
     check(!t.errors.length, 'no page errors in the hall', t.errors);
     await t.ctx.close();
+  }
+
+  /* ---------------- the first-run hint ---------------- */
+  if (part('coach')) {
+    const t = await open({ width: 390, height: 844 }, 'run', true, true);
+    for (const [w, h] of [[320, 640], [390, 844], [360, 640], [844, 390], [800, 600], [1280, 720]]) {
+      await t.page.setViewportSize({ width: w, height: h });
+      await t.page.waitForTimeout(250);
+      await tick(t.page, 0.1, {});
+      const r = await rects(t.page), at = `hint ${w}x${h}`;
+      if (!check(!!r.coach, `${at}: the first-run hint shows`)) continue;
+      const on = ['hud', 'gear', 'where', 'life', 'count', 'tools', 'back', 'menu', 'stick', ...Object.keys(BTN)].filter(k => over(r.coach, r[k]));
+      check(!on.length && inside(r.coach, w, h), `${at}: the hint is inside the screen and covers no HUD, gear row, tools, stick or button`, { coach: [Math.round(r.coach.x), Math.round(r.coach.y), Math.round(r.coach.w), Math.round(r.coach.h)], on, hud: r.hud && [Math.round(r.hud.x), Math.round(r.hud.y), Math.round(r.hud.w), Math.round(r.hud.h)] });
+      if (SHOTS) { await G(t.page, () => window.__gloam.draw()); await t.page.screenshot({ path: `${SHOTS}/hint-${w}x${h}.png` }); }
+    }
+    check(!t.errors.length, 'no page errors with the hint', t.errors);
+    await t.ctx.close();
+    const u = await open({ width: 844, height: 390 }, 'hall', true, true);
+    await tick(u.page, 0.3, {});
+    const away = await rects(u.page);
+    await G(u.page, () => { const st = window.__gloam.hall().stations[0]; window.__gloam.teleport(st.at[0], st.at[1], Math.atan2(st.obj[0] - st.at[0], st.obj[1] - st.at[1])); });
+    await tick(u.page, 0.3, {});
+    const at = await rects(u.page);
+    check(!!away.coach && !!at.use && !over(at.coach, at.use), 'hall 844x390: the hint shows away from a station and is never on the Use prompt', { away: !!away.coach, coach: !!at.coach, use: !!at.use });
+    await u.ctx.close();
   }
 
   /* ---------------- two thumbs ---------------- */

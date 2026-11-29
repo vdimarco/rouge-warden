@@ -5,15 +5,18 @@
 // The plan: Attack is the big button in the bottom-right corner, and the others sit on rings around it, as a thumb sweeps from the
 // corner (ring 1 nearest, then ring 2, ...). Each ring is a quarter circle from the left of Attack (180°) up to above it (90°), cut where
 // it would cross the stick's half of an upright phone or reach the tools at the top. Along a ring the buttons are spread evenly, never
-// closer than their gap. The easiest slots (ring 1, then those nearest 135° on each next ring) go to the buttons pressed most in a fight:
-// Roll, Jump, Ability 1, Ability 2, Heal, then the off-hand.
+// closer than their gap. The easiest slots (ring 1, then those nearest the bottom-right corner on each next ring) go to the buttons pressed
+// most in a fight or in a pinch: Roll, Jump, Heal, Ability 1, Ability 2, then the off-hand.
 
 // the buttons in the order they get the easiest slots
-export const TOUCH_ORDER = ['roll', 'jump', 'ab1', 'ab2', 'heal', 'off'];
+export const TOUCH_ORDER = ['roll', 'jump', 'heal', 'ab1', 'ab2', 'off'];
 // how far past its drawn edge a touch still counts for a button, px (pickButton)
 export const SLOP = 14;
 // the stick: dead size and full tilt, px from where the thumb landed, and how far the knob travels
 export const STICK = { dead: 6, full: 52, travel: 44 };
+
+// how far up the stick rests on a tablet, so its ring and MOVE stay over the gear row (gear.css: 14 px from the bottom, 40 px tall), px
+export const GEAR_CLEAR = 46;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const rad = d => (d * Math.PI) / 180;
@@ -49,8 +52,10 @@ export function touchLayout(w, h, o = {}) {
   }
   const ax = w - m - a / 2, ay = h - mb - a / 2;
   const buttons = {};
-  // the stick rests in the bottom-left corner, as far in as Attack is from its own corner
-  const sd = kind === 'tablet' ? 132 : 120, stick = { x: m + 12 + sd / 2, y: h - mb - 8 - sd / 2, d: sd };
+  // the stick rests in the bottom-left corner, as far in as Attack is from its own corner; on a tablet the gear row holds the bottom-left
+  // corner (gear.css, 54 px from the bottom), so the stick rests on top of it, GEAR_CLEAR px up
+  const sd = kind === 'tablet' ? 132 : 120, lift = kind === 'tablet' ? GEAR_CLEAR : 0;
+  const stick = { x: m + 12 + sd / 2, y: h - mb - 8 - lift - sd / 2, d: sd };
   if (!run) {
     buttons.jump = { x: ax, y: ay, d: a };
     return { kind, a, s, gap, buttons, stick, top: ay - a / 2, left: ax - a / 2, split };
@@ -75,8 +80,9 @@ export function touchLayout(w, h, o = {}) {
       slots.push({ k, t, x: ax + R * Math.cos(rad(t)), y: ay - R * Math.sin(rad(t)) });
     }
   }
-  // the easiest first: the inner ring, then nearest 135° (where the thumb bends least), the left one first on a tie
-  slots.sort((p, q) => p.k - q.k || Math.abs(p.t - 135) - Math.abs(q.t - 135) || q.t - p.t);
+  // the easiest first: the inner ring, then the nearest to the bottom-right corner, where the thumb's root is, the left one first on a tie
+  const reach = p => Math.round(Math.hypot(w - p.x, h - p.y));
+  slots.sort((p, q) => p.k - q.k || reach(p) - reach(q) || q.t - p.t);
   TOUCH_ORDER.forEach((name, i) => { const p = slots[i]; if (p) buttons[name] = { x: p.x, y: p.y, d: s }; });
   const list = Object.values(buttons);
   return { kind, a, s, gap, buttons, stick, top: Math.min(...list.map(b => b.y - b.d / 2)), left: Math.min(...list.map(b => b.x - b.d / 2)), split };

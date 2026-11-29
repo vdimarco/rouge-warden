@@ -7,7 +7,7 @@
 //   stickMove: the dead size, full tilt and the knob held to the ring.
 // Run: node qa/lab/gloam-downs-touch.test.mjs
 import assert from 'node:assert/strict';
-import { touchLayout, touchKind, pickButton, stickMove, usePlace, TOUCH_ORDER, SLOP, STICK } from '../../public/lab/gloam-downs/touch.js';
+import { touchLayout, touchKind, pickButton, stickMove, usePlace, TOUCH_ORDER, SLOP, STICK, GEAR_CLEAR } from '../../public/lab/gloam-downs/touch.js';
 
 let n = 0;
 const pass = (name, data) => { n++; console.log('PASS ' + name + (data ? ' ' + JSON.stringify(data) : '')); };
@@ -75,6 +75,28 @@ function faults(w, h) {
     for (const k of ['ab1', 'ab2', 'heal', 'off']) assert(ring(k) > inner + 1, `${w}x${h}: ${k} further out`);
   }
   pass('Roll sits left of Attack and Jump above it, on the first ring; the abilities, Heal and the off-hand further out');
+}
+
+{ // Heal, the button pressed in a pinch, gets the nearest slot after Roll and Jump, within 250 px of the bottom-right corner
+  const rows = {};
+  for (const [w, h] of [[320, 640], [390, 844], [360, 640], [844, 390], [800, 600], [1280, 720]]) {
+    const L = touchLayout(w, h, { run: true }), reach = k => Math.hypot(w - L.buttons[k].x, h - L.buttons[k].y);
+    const far = TOUCH_ORDER.filter(k => !['roll', 'jump'].includes(k)).map(reach);
+    assert(reach('heal') <= Math.min(...far) + 0.5, `${w}x${h}: Heal is the nearest after Roll and Jump`);
+    assert(reach('heal') <= 250, `${w}x${h}: Heal ${reach('heal').toFixed(0)} px from the corner`);
+    rows[`${w}x${h}`] = Math.round(reach('heal'));
+  }
+  pass('Heal is the nearest button after Roll and Jump, 250 px or less from the bottom-right corner', rows);
+}
+
+{ // on a tablet the stick rests over the gear row (gear.css: the bottom-left corner, 14 px up and 40 px tall, from 760x560)
+  for (const [w, h] of [[800, 600], [1280, 720], [1024, 768]]) {
+    const L = touchLayout(w, h, { run: true }), bottom = h - (L.stick.y + L.stick.d / 2);
+    assert(bottom >= 14 + 40 + 8, `${w}x${h}: the stick's ring ${bottom.toFixed(0)} px from the bottom`);
+    assert(L.stick.y - L.stick.d / 2 > h * 0.4, `${w}x${h}: the stick still low on the screen`);
+  }
+  assert(GEAR_CLEAR >= 30);
+  pass('on a tablet the stick rests 8 px or more over the gear row');
 }
 
 { // the explorer

@@ -15,3 +15,10 @@
 - [x] 3.3 Update `qa/lab/gloam-downs.e2e.mjs` for the resting stick.
 - [x] 3.4 Run the Node tests, the relevant e2e and `quiet.mjs`.
 - [x] 3.5 Before and after screenshots at 390x844 and 844x390, in a run and in the hall, and a press.
+
+## 4. Repair after review
+- [x] 4.1 Heal third in `TOUCH_ORDER`, slots sorted by reach from the corner; Node check for Heal's reach.
+- [x] 4.2 The stick rests over the gear row on a tablet (`GEAR_CLEAR`); e2e checks for the stick and the Use prompt against the gear row, in a run and in the hall.
+- [x] 4.3 The hint sits low and wide on a phone on its side and gives way to the Use prompt; e2e part `coach` at the six layouts and in the hall.
+- [x] 4.4 Button words 10 px (12 on Attack), the Buckler's word PARRY; e2e check that every word fits its disc.
+- [ ] 4.5 Run the Node tests, the touch, hub, hub-layout, screens, run.fight and gear-hud e2e and `quiet.mjs` again.
