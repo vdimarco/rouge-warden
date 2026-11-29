@@ -214,7 +214,9 @@ export function bladeHit(blade, i, base) {
   const sp = B.speed * (quick ? 1 + traitOf('quick').speed : 1), pw = B.dmg * tierPower(blade);
   const row = {
     ...h, pose: h.pose || h.id, wind: atLeast1(h.wind / sp), act: atLeast1(h.act / sp), rec: atLeast1(h.rec / sp), dmg: h.dmg * pw,
-    reach: h.reach + B.reach + (wide ? traitOf('wide').reach : 0), blade: B.id, at: i
+    reach: h.reach + B.reach + (wide ? traitOf('wide').reach : 0), blade: B.id, at: i,
+    // the cut's own steps: the pose plays on them (moves.js pt), so the blade shows straight ahead on this row's contact step
+    bw: h.wind, ba: h.act, br: h.rec
   };
   // the Hook blade's finisher sweeps 180 degrees and pulls light foes 1 m in (gear-play.js pulls them)
   if (B.id === 'hook' && h.id === 'fin') { row.arc = (B.sweep / 2) * DEG; row.pull = B.pull; }

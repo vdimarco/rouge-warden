@@ -33,7 +33,7 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 ## 3. Gear builder (G)
 - [x] 3.1 `gear.js`: `rollGear` (the `gear`, `tier` and `trait` streams with their counters), `tierPower`, `traitCool`, `traitWide`, `bladeHit`, `bladeHold`, `patternKind`, `startGear`, `chooseBlade`, `chooseOffhand`, `cleanGear`; the depth tables with the Keen eye and Ember shifts.
 - [x] 3.2 `gear-play.js` (new): `makeGear(R)`, the held blade's colour and row for the fighter, the six off-hands with tells, effects and cooldowns, the Buckler's parry under the fair-fight interrupts, gear drops on the ground, the hold-to-swap, traits on hits, `R.gear.view()`.
-- [ ] 3.3 The blades: the strings, reach and the Bell maul slam from `bladeHit` and `bladeHold`, with the cut poses there now and the blade bone scaled; the hook lines in `moves.js`, `run.js` and `abilities.js` of design.md "The hooks".
+- [x] 3.3 The blades: the strings, reach and the Bell maul slam from `bladeHit` and `bladeHold`, with the cut poses there now and the blade bone scaled; the hook lines in `moves.js`, `run.js` and `abilities.js` of design.md "The hooks".
 - [x] 3.4 `run-save.js` v4: the save fields of design.md "Save fields", `clean()`, and the v3 to v4 move.
 - [x] 3.5 `hud-gear.js` and `gear.css` (new): `gearRow` with the glyphs, colour edges, tier marks, cooldown sweeps and the label; `gearMark` for the cards and rows; `compareToast`; the six layouts; the touch buttons' marks. The hook lines in `main.js` and `index.html`.
 - [x] 3.6 The gear's cues in `run-sound.js`, one handler a cue; `gloam-downs-sound.test.mjs` checks each.
@@ -68,3 +68,13 @@ Three builders work in parallel worktrees after the fair-fight change (`gloam-do
 - [x] 6.4 The hall at spawn, near the blade rack and with its card open, before and after, at the six layouts, in one contact sheet.
 - [x] 6.5 The README budget table, the spec's start-view scenario and design.md "Hall light" with the numbers.
 - Notes: `life.js` and `beds.js` are unchanged: the dust motes still use stone slots 10 and 11, now lighter, and still glow at the lamps. `main.js` applies no exposure, fog or tint of its own in the hall, so nothing changed there. No camera code changed.
+
+## 7. Blade looks pass
+- [x] 7.1 `blade-looks.js` (new): each blade's look as shapes in the blade's frame, made into splats at load on a `blade` bone that follows the right arm (the Twin knives' second knife on the lantern arm); the baked Lamp blade moved onto that bone. `play.js` `pose` and `bladeAt` read the bone; `pool.js` `riders`.
+- [x] 7.2 Each cut on its own steps (`gear.js` `bladeHit` keeps them, `moves.js` gives the pose `pt` and the row's `reach`), and the strike's reach (`play.js` `REACH`): the tip within 0.15 m of the reach on every cut's contact step.
+- [x] 7.3 The tier on the edge: amber, gold down the back edge, the palest flame down both, on the held looks, the baked rim and the ground.
+- [x] 7.4 Found blades and off-hands on the ground in their own shapes, with a ring of their colour and a gold dab a tier pip (`fight.js`).
+- [x] 7.5 The hall's blade rack in each blade's own shape; the hall baked again inside its budget.
+- [x] 7.6 The pause card's Gear list (`hud-gear.js` `gearList`, `index.html`, `main.js`) at the six layouts, with keys and a pad.
+- [x] 7.7 `qa/lab/gloam-downs-blades.test.mjs` and `qa/lab/gloam-downs-blades.e2e.mjs` (new); spec scenarios "Each blade's own look" and "The pause card's Gear list".
+- Blade looks pass notes (`gloam-blades`): design.md "Blade looks pass" has the sources, the looks, the reach fit's numbers and the budget. No reach, damage or timing changed. The Bell maul's slam keeps the plunge's landing pose (its head lands inside the ring, 0.4 m up, not on the floor). The off-hand is still not drawn in the lamplighter's left hand (design.md "Off-hands": a small group of dabs at the tell). The checks ran on headless Chromium with software WebGL; no real phone, GPU, gamepad or touch screen was used. 4.4's archive still waits for the merge of this pass.

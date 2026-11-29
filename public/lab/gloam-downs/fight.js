@@ -123,7 +123,7 @@ export function stateDabs(f, t = 0) {
   return out;
 }
 export function makeFight({ walk, meta, world, pool, rs, max = () => 100, still = false, fx = {}, project = null, doc = null, mix = { ember: 0 }, emit = null, dressOf = () => null, clipOf = () => null, groundRelics = () => [],
-  groundPatterns = () => [], groundAbilities = () => [], groundSpots = () => [] }) {
+  groundPatterns = () => [], groundAbilities = () => [], groundSpots = () => [], groundGear = () => [] }) {
   const water = WATER[meta.id];
   const W = () => (doc ? doc.defaultView.innerWidth : 1280), H = () => (doc ? doc.defaultView.innerHeight : 720);
   const onScreen = (x, y, z) => {
@@ -208,11 +208,13 @@ export function makeFight({ walk, meta, world, pool, rs, max = () => 100, still 
   }
   function trail() {
     const s = G.runner?.fighter.body.s, a = s?.act, S = a && SWINGS[a.move];
-    if (!sparks || !S || fx.trail === false || !meta.bones?.pivots || a.t <= S.strike || a.t > S.hit + 1) return;
+    // on the pose's own steps (a blade with its own speed: moves.js pt and dp)
+    const pt = a && Number.isFinite(a.pt) ? a.pt : a?.t, dp = a?.dp ?? 1;
+    if (!sparks || !S || fx.trail === false || !meta.bones?.pivots || pt <= S.strike || pt > S.hit + dp) return;
     const cols = a.move === 'fin' ? TRAIL.fin : TRAIL.cols, w = TRAIL.w[a.move], life = TRAIL.life[a.move], n = TRAIL.ks.length;
     let prev = null;
     for (let j = 0; j <= TRAIL.sub; j++) {
-      const cur = bladeAt(meta.bones, { ...s, hide: false, act: { ...a, t: a.t - 1 + j / TRAIL.sub } }, TRAIL.ks).points;
+      const cur = bladeAt(meta.bones, { ...s, hide: false, act: { ...a, t: a.t - 1 + j / TRAIL.sub, pt: pt - dp + (dp * j) / TRAIL.sub } }, TRAIL.ks).points;
       if (prev) {
         // the blade's direction here (inner row to tip), and half the gap between two rows: each ribbon reaches its neighbours
         const b = [cur[n - 1][0] - cur[0][0], cur[n - 1][1] - cur[0][1], cur[n - 1][2] - cur[0][2]], bl = Math.hypot(b[0], b[1], b[2]) || 1;
@@ -616,6 +618,13 @@ export function makeFight({ walk, meta, world, pool, rs, max = () => 100, still 
     for (const [n, q] of (groundAbilities() || []).entries()) {
       out.push({ kind: 'ability', x: q.x, y: q.y + LAMPS.lift + bob(n + 3), z: q.z, ci: GROWTH_CI[q.colour] ?? 39, s: LAMPS.s * (q.bright ? 2 : 1.4) });
       for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 - t * 2; out.push({ kind: 'ability', x: q.x + Math.sin(a) * LAMPS.r * 1.2, y: q.y + LAMPS.lift + bob(n + 3), z: q.z + Math.cos(a) * LAMPS.r * 1.2, ci: GROWTH_CI[q.colour] ?? 39, s: LAMPS.s }); }
+    }
+    // a blade or an off-hand lying in its own look (blade-looks.js): a low ring of its colour round its foot, and a gold dab over it
+    // for each pip of its tier (none, one, two), so the tier reads from the ground as on the HUD
+    for (const q of groundGear() || []) {
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + (still ? 0 : t * 0.8); out.push({ kind: 'gear', x: q.x + Math.sin(a) * 0.32, y: q.y + 0.05, z: q.z + Math.cos(a) * 0.32, ci: GROWTH_CI[q.colour] ?? 39, s: LAMPS.s * 0.8 }); }
+      const pips = q.tier === 'blazing' ? 2 : q.tier === 'bright' ? 1 : 0;
+      for (let i = 0; i < pips; i++) out.push({ kind: 'gear', x: q.x + (i - (pips - 1) / 2) * 0.16, y: q.y + 0.1, z: q.z - 0.36, ci: 36, s: LAMPS.s * 0.9 });
     }
     for (const q of groundSpots() || []) {
       const [x, y, z] = q.at;
