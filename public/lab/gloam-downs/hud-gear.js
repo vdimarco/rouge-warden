@@ -120,8 +120,17 @@ function markButtons(v) {
     if (!m) { m = document.createElement('span'); m.className = 'bm'; m.setAttribute('aria-hidden', 'true'); b.insertBefore(m, b.firstChild); }
     const html = t.x ? `${svg(GLYPH_SVG[GLYPH_OF[t.kind]])}${colour ? `<s class="cs">${svg(CORNER_SVG[COLOUR_SHAPES[colour]], 8)}</s>` : ''}${tierRow(tier).pips ? `<u class="pips">${'<i></i>'.repeat(tierRow(tier).pips)}</u>` : ''}` : '';
     if (m.innerHTML !== html) m.innerHTML = html;
+    // the off-hand's button: its own icon (index.html's sprite) over its short name (the abilities' are main.js updateAbilities')
+    if (id === 'bOff') {
+      const u = b.querySelector('svg.ic use'), href = `#ic-${t.x ? t.x.id : 'off'}`, word = t.x ? OFF_SHORT[t.x.id] || 'OFF' : 'OFF';
+      if (u && u.getAttribute('href') !== href) u.setAttribute('href', href);
+      if (b.lastChild && b.lastChild.textContent !== word) b.lastChild.textContent = word;
+      b.setAttribute('aria-label', t.x ? `Off-hand: ${nameOf('offhand', t.x.id)}` : 'Off-hand');
+    }
   }
 }
+// the off-hands' short names, on their touch button
+export const OFF_SHORT = { buckler: 'BUCKLER', cuff: 'CUFF', sling: 'SLING', pot: 'POT', chain: 'CHAIN', shade: 'SHADE' };
 
 /* ---------------- the compare toast ----------------
    On a ground blade, off-hand or ability lamp: the held item over the found one, each with its tier, traits and main number, and how to

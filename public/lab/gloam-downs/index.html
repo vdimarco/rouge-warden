@@ -29,16 +29,13 @@
   .hud .count b { color: var(--wisp); }
   .hud .count i { font-style: normal; color: var(--ember); }
   .hud .hint { color: var(--ash); font-weight: 500; }
-  /* Map and Look, top right; Jump bottom right on touch screens */
+  /* Map and Look (Pause in a run, List in the hall), top right: the touch buttons' dark iron and warm rim, as pills */
   .tools { position: fixed; right: 10px; top: calc(var(--sat) + 60px); display: flex; gap: 6px; z-index: 8; }
-  .tools button, .jump, .panel button, .places button { min-width: 44px; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--edge); background: var(--panel2); color: var(--bone); font: 700 14px/1 var(--body); padding: 0 12px; cursor: pointer; }
+  .tools button, .panel button, .places button { min-width: 44px; min-height: 44px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--edge); background: var(--panel2); color: var(--bone); font: 700 14px/1 var(--body); padding: 0 12px; cursor: pointer; }
+  .tools button { background-color: rgba(16, 12, 12, 0.9); background-image: linear-gradient(180deg, rgba(255, 214, 160, 0.12), rgba(255, 214, 160, 0) 60%); border-color: rgba(224, 112, 44, 0.5);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 196, 0.2), 0 2px 6px rgba(0, 0, 0, 0.5); color: #f2e6cf; -webkit-tap-highlight-color: transparent; }
+  .tools button:active { background-color: rgba(64, 30, 16, 0.94); border-color: var(--ember); }
   .tools button:focus-visible, .panel button:focus-visible, .places button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
-  .jump { position: fixed; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 18px); width: 80px; height: 80px; border-radius: 50%; z-index: 8; font: 800 15px/1 var(--body); letter-spacing: 0.06em; background: rgba(60, 20, 12, 0.72); border: 2px solid var(--emberd); color: #ffd9a8; touch-action: none; }
-  .jump.on { background: rgba(140, 50, 20, 0.85); }
-  .jump[hidden] { display: none; }
-  .stick { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(232, 226, 208, 0.28); background: rgba(8, 8, 14, 0.35); pointer-events: none; z-index: 7; }
-  .stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(232, 226, 208, 0.35); }
-  .stick[hidden] { display: none; }
   /* the arrival card: the place's name, large, in the middle, then gone */
   .arrive { position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 9; text-align: center; pointer-events: none; width: min(92vw, 640px); transition: opacity 0.6s; }
   .arrive.off { opacity: 0; }
@@ -106,39 +103,71 @@
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--emberd), var(--ember)); transition: width 0.15s; }
   .veil { position: fixed; inset: 0; z-index: 25; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.45s; }
   .veil.on { opacity: 1; }
-  /* the run's touch buttons: a right-thumb group at the bottom right (design.md "HUD and layouts"), small in windows 660 px tall or
-     less. Attack, Roll and Heal show only in a run; Jump takes the run's size there */
-  .act { position: fixed; z-index: 8; box-sizing: border-box; padding: 0; border-radius: 50%; touch-action: none; display: grid; place-items: center; align-content: center; gap: 1px;
-    background: rgba(60, 20, 12, 0.72); border: 2px solid var(--emberd); color: #ffd9a8; font: 800 12px/1 var(--body); letter-spacing: 0.05em; cursor: pointer; }
-  .act.on { background: rgba(140, 50, 20, 0.85); }
+  /* the touch buttons (openspec/changes/gloam-downs-touch, design.md "The look"): dark iron discs with a lamp-warm rim, an inner ring and
+     a soft top light, each with its icon (the sprite at the end of the page) over a short word. Where they go and how big they are is
+     touch.js touchLayout, set by main.js placeTouch; the sizes here are only what shows before that runs. A press lights the rim and
+     presses the disc in (no scale under reduced motion). Attack, Roll, Heal and the off-hand show only in a run */
+  .act { position: fixed; z-index: 8; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 16px); width: 64px; height: 64px; box-sizing: border-box; margin: 0; padding: 0; border-radius: 50%;
+    touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer;
+    display: grid; grid-template-rows: auto auto; place-items: center; align-content: center; gap: 1px;
+    --rim: #e0702c; --glow: rgba(255, 140, 50, 0.6); --ink: #ffe2bd;
+    color: var(--ink); border: 2px solid var(--rim); font: 800 10px/1 var(--body); letter-spacing: 0.09em; text-transform: uppercase;
+    background-color: rgba(20, 14, 13, 0.86);
+    background-image: radial-gradient(circle at 50% 24%, rgba(255, 214, 160, 0.2), rgba(255, 214, 160, 0) 56%), radial-gradient(circle at 50% 118%, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 62%);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 196, 0.3), inset 0 0 0 3px rgba(6, 5, 7, 0.6), inset 0 0 0 4px rgba(255, 196, 140, 0.13), 0 3px 10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5);
+    transition: transform 0.07s ease-out, box-shadow 0.07s, background-color 0.07s; }
   .act[hidden] { display: none; }
-  .act b { font: 800 13px/1 var(--body); color: #ffe2bd; }
-  .act.attack { width: 76px; height: 76px; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 84px); font-size: 13px; }
-  .act.roll { width: 60px; height: 60px; right: calc(100px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 18px); background: rgba(20, 18, 30, 0.72); border-color: #6a6478; color: var(--bone); }
-  .act.heal { width: 48px; height: 48px; right: calc(104px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 94px); font-size: 10px; background: rgba(14, 40, 34, 0.72); border-color: #3f8f78; color: #c8f6e6; }
-  /* the two ability buttons (gloam-downs-growth): above Attack and above Heal, 56 px, with the cooldown as a dark sweep (--cd, the share
-     left) and the ability's short name. A bright ability has a gold edge; hidden while the slot is empty */
-  .act.ab { width: 56px; height: 56px; font-size: 10px; overflow: hidden; background: rgba(30, 22, 44, 0.78); border-color: #8a7fd0; color: #e6defc; --cd: 0; }
-  .act.ab.flame { border-color: #c8743a; color: #ffd9b4; }
-  .act.ab.ward { border-color: #5fa874; color: #d4f6dc; }
-  .act.ab.bright { box-shadow: 0 0 0 2px #e8c35a; }
-  /* a cooling ability: the button goes grey and near black, the time left is a pale sweep that shrinks as it cools, and the label
-     gives the seconds in large figures; a ready one keeps its colour and its name */
+  .act .ic { width: calc(var(--d, 64px) * 0.42); height: calc(var(--d, 64px) * 0.42); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.75)); }
+  .act > b { position: relative; font: 800 9px/1 var(--body); letter-spacing: 0.1em; color: var(--ink); text-shadow: 0 1px 0 #000; white-space: nowrap; pointer-events: none; }
+  .act.big .ic { width: calc(var(--d, 88px) * 0.4); height: calc(var(--d, 88px) * 0.4); }
+  .act.big > b { font-size: 11px; }
+  .act.on { transform: scale(0.92); background-color: rgba(64, 30, 16, 0.94);
+    box-shadow: inset 0 1px 0 rgba(255, 232, 196, 0.4), inset 0 0 0 3px rgba(6, 5, 7, 0.5), inset 0 0 14px var(--glow), 0 0 0 2px var(--rim), 0 0 20px var(--glow); }
+  .act.on .ic { filter: drop-shadow(0 0 4px var(--glow)); }
+  .act.attack { --rim: #ff8a3a; --glow: rgba(255, 150, 60, 0.7); background-color: rgba(34, 15, 11, 0.88); }
+  .act.jump { --rim: #e58a4a; --glow: rgba(255, 170, 90, 0.6); }
+  .act.roll { --rim: #a49cb8; --glow: rgba(206, 196, 246, 0.5); --ink: #eee8f8; background-color: rgba(16, 15, 22, 0.86); }
+  .act.heal { --rim: #4fb594; --glow: rgba(140, 240, 204, 0.55); --ink: #c8f6e6; background-color: rgba(10, 22, 19, 0.86); }
+  /* the flasks left, a pip on the rim */
+  .act.heal #healN { position: absolute; right: -2px; top: -2px; display: grid; place-items: center; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 4px; border-radius: 10px;
+    background: #0d2a22; border: 1.5px solid #8cf0cc; color: #e6fff6; font: 800 11px/1 var(--body); letter-spacing: 0; }
+  /* the two ability buttons (gloam-downs-growth): the ability's icon and short name, its colour on the rim, the cooldown as a pale sweep
+     (--cd, the share left) with the seconds in large figures, and a gold ring for a bright one; hidden while the slot is empty */
+  .act.ab { overflow: hidden; --cd: 0; --rim: #a99cff; --glow: rgba(169, 156, 255, 0.55); --ink: #e6defc; background-color: rgba(20, 16, 30, 0.86); }
+  .act.ab.flame { --rim: #ff9a4a; --glow: rgba(255, 154, 74, 0.55); --ink: #ffd9b4; background-color: rgba(30, 16, 12, 0.86); }
+  .act.ab.ward { --rim: #8fd6a0; --glow: rgba(143, 214, 160, 0.55); --ink: #d4f6dc; background-color: rgba(12, 24, 18, 0.86); }
+  .act.ab.bright { box-shadow: inset 0 1px 0 rgba(255, 232, 196, 0.3), inset 0 0 0 3px rgba(6, 5, 7, 0.6), inset 0 0 0 4px rgba(232, 195, 90, 0.5), 0 0 0 2px #e8c35a, 0 3px 10px rgba(0, 0, 0, 0.6); }
   .act.ab i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(214, 206, 240, 0.34) calc(var(--cd) * 360deg), transparent 0); pointer-events: none; }
-  .act.ab b { position: relative; font: 800 10px/1 var(--body); }
-  .act.ab.cool { background: rgba(8, 7, 12, 0.9); border-color: #57525f; color: #f4f0ff; }
-  .act.ab.cool b { font-size: 20px; }
-  .act.ab1 { right: calc(26px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 170px); }
-  .act.ab2 { right: calc(100px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 150px); }
-  body.run .jump { width: 64px; height: 64px; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 12px); padding: 0; }
-  @media (min-height: 661px) {
-    .act.attack { width: 84px; height: 84px; bottom: calc(var(--sab) + 96px); font-size: 14px; }
-    .act.roll { width: 64px; height: 64px; right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 30px); }
-    .act.heal { width: 52px; height: 52px; right: calc(112px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 110px); }
-    body.run .jump { width: 72px; height: 72px; bottom: calc(var(--sab) + 16px); }
-    .act.ab1 { bottom: calc(var(--sab) + 188px); }
-    .act.ab2 { right: calc(110px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 170px); }
-  }
+  .act.ab.cool { background-color: rgba(7, 6, 10, 0.94); --rim: #57525f; --ink: #f4f0ff; }
+  .act.ab.cool .ic { display: none; }
+  .act.ab.cool > b { font-size: 20px; letter-spacing: 0; }
+  /* the off-hand: its own icon and name, its colour on the rim (data-colour, from the gear row) */
+  .act.off { --rim: #8fd6a0; --glow: rgba(143, 214, 160, 0.55); --ink: #d4f6dc; background-color: rgba(12, 22, 19, 0.86); }
+  .act.off[data-colour="flame"] { --rim: #ff9a4a; --glow: rgba(255, 154, 74, 0.55); --ink: #ffd9b4; background-color: rgba(30, 16, 12, 0.86); }
+  .act.off[data-colour="gloam"] { --rim: #a99cff; --glow: rgba(169, 156, 255, 0.55); --ink: #e6defc; background-color: rgba(20, 16, 30, 0.86); }
+  .act.off > i { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+  /* the gear marks on the off-hand and ability buttons: the colour's corner shape and the tier pips (the icon says what it is) */
+  .act .bm > svg { display: none; }
+  @media (prefers-reduced-motion: reduce) { .act { transition: none; } .act.on { transform: none; } }
+  /* the stick: rests at the bottom left as a faint ring with four marks and MOVE, so the thumb knows where to go; a thumb anywhere on
+     the left half brings it under the thumb (.live), and it goes back when the thumb lifts */
+  .stick { position: fixed; left: var(--stick-x, 80px); top: var(--stick-y, calc(100% - 82px)); width: var(--stick-d, 120px); height: var(--stick-d, 120px); margin: calc(var(--stick-d, 120px) / -2) 0 0 calc(var(--stick-d, 120px) / -2);
+    box-sizing: border-box; border-radius: 50%; pointer-events: none; z-index: 7; opacity: 0.8;
+    border: 2px solid rgba(232, 226, 208, 0.24); background: radial-gradient(circle, rgba(8, 8, 14, 0.06) 42%, rgba(8, 8, 14, 0.4) 100%); box-shadow: inset 0 0 0 5px rgba(8, 8, 14, 0.25), 0 2px 8px rgba(0, 0, 0, 0.35); }
+  .stick[hidden] { display: none; }
+  .stick > i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; box-sizing: border-box; border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, rgba(255, 220, 170, 0.28), rgba(40, 28, 24, 0.85) 70%); border: 2px solid rgba(232, 160, 100, 0.55); box-shadow: inset 0 1px 0 rgba(255, 232, 196, 0.3), 0 2px 6px rgba(0, 0, 0, 0.6); }
+  .stick > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgba(232, 226, 208, 0.5); }
+  .stick > b { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font: 800 9px/1 var(--body); letter-spacing: 0.16em; color: rgba(232, 226, 208, 0.7); text-shadow: 0 1px 0 #000; }
+  .stick.live { opacity: 1; border-color: rgba(255, 170, 90, 0.5); }
+  .stick.live > i { border-color: var(--ember); box-shadow: inset 0 1px 0 rgba(255, 232, 196, 0.35), 0 0 14px rgba(255, 150, 60, 0.55); }
+  .stick.live > svg, .stick.live > b { opacity: 0; }
+  /* the first-run hint on a touch screen (main.js coachTick): two short lines by the stick, until the player has moved and swung */
+  .coach { position: fixed; z-index: 7; left: var(--coach-l, 12px); bottom: var(--coach-b, 160px); max-width: var(--coach-w, 240px); margin: 0; padding: 6px 10px; box-sizing: border-box; border-radius: 10px; pointer-events: none;
+    background: var(--panel2); border: 1px solid rgba(255, 154, 50, 0.5); color: var(--bone); font: 600 var(--coach-f, 13px)/1.35 var(--body); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+  .coach[hidden] { display: none; }
+  .coach b { color: #ffd9a8; }
+  body:not(.run) .coach .r { display: none; }
   /* the run's cards: the places of the run, the wick choice and the question before End the run */
   .route { list-style: none; margin: 8px 0 10px; padding: 0; display: grid; gap: 4px; }
   .route li { display: grid; grid-template-columns: 1.8em 1fr auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--edge); font: 600 14px/1.2 var(--body); color: var(--ash); }
@@ -539,12 +568,12 @@
   .useprompt b { font: 700 15px/1.1 var(--title); color: #f2d7a6; overflow: hidden; text-overflow: ellipsis; }
   .useprompt kbd { font: 700 14px/1 ui-monospace, monospace; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--edge); color: #ffe2bd; }
   .useprompt kbd:empty { display: none; }
-  body.touchUse .useprompt { left: 12px; transform: none; bottom: calc(var(--sab) + 240px); max-width: calc(100vw - 24px); }
+  /* on a touch screen the prompt goes where neither thumb rests (touch.js usePlace): upright, at the right over the buttons; on its side
+     or a tablet, at the bottom between the stick and the buttons */
+  body.touchUse .useprompt { left: var(--use-l, 12px); right: var(--use-r, auto); transform: var(--use-t, none); bottom: var(--use-b, calc(var(--sab) + 240px)); max-width: var(--use-w, calc(100vw - 24px)); -webkit-tap-highlight-color: transparent; }
   /* a landscape phone: the HUD's lines reach low, so the prompt sits at the bottom left, clear of the touch buttons on the right */
-  @media (orientation: landscape) and (max-height: 430px) { body.touchUse .useprompt { bottom: calc(var(--sab) + 12px); left: calc(12px + env(safe-area-inset-left, 0px)); } }
+
   body:has(.panel:not([hidden])) .useprompt, body:has(#title:not([hidden])) .useprompt { visibility: hidden; }
-  .act.off { width: 48px; height: 48px; font-size: 10px; right: calc(174px + env(safe-area-inset-right, 0px)); bottom: calc(var(--sab) + 154px); background: rgba(14, 30, 26, 0.78); border-color: #5fa874; color: #d4f6dc; }
-  .act.off i { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
   .stOff { display: none !important; }
   #lamp .lampX { position: absolute; top: 8px; right: 8px; z-index: 2; width: 44px; height: 44px; padding: 0; font-size: 22px; }
   #lamp .lampX[hidden], #shrineTabs[hidden] { display: none; }
@@ -593,10 +622,11 @@
   #lamp .empty[hidden] { display: none; }
   .hitnum { position: fixed; z-index: 9; transform: translate(-50%, 0); pointer-events: none; font: 800 18px/1 var(--title); color: #ffd77a; text-shadow: 0 2px 0 #3a0f0c; }
   /* the title stands alone over the place: the HUD, the tools and the touch buttons hide under it */
-  body:has(#title:not([hidden])) :is(.hud, .tools, .act, .jump, .stick, .mousehint, .toast, .arrive) { visibility: hidden; }
+  body:has(#title:not([hidden])) :is(.hud, .tools, .act, .stick, .coach, .mousehint, .toast, .arrive) { visibility: hidden; }
   .lamp:not(.lit):not(:focus):not(.on) .flame { opacity: 0.1; }
   /* in a run the touch buttons wait under every card, so a bottom sheet or a side card has nothing peeking past it */
-  body.run:has(.panel:not([hidden])) :is(.act, .jump, .stick) { visibility: hidden; }
+  body.run:has(.panel:not([hidden])) :is(.act, .stick) { visibility: hidden; }
+  body:has(.panel:not([hidden])) :is(.stick, .coach) { visibility: hidden; }
   .tiles .tile b.nm .of { display: block; font: 600 14px/1.2 var(--body); color: #e0b98a; }
   /* readable (gloam-downs-screens-life "Inputs and layouts"): every line of text on the screens at 14 px or more */
   .panel h3.unlocksT, .panel h3.shelf { font-size: 14px; }
@@ -650,15 +680,17 @@
   <button type="button" id="bMap" title="The places (M)">Map</button>
   <button type="button" id="bList" title="Every station of the Lamp-room in one list (Tab)" hidden>List</button>
 </div>
-<button type="button" class="jump" id="bJump" hidden>JUMP</button>
-<button type="button" class="act attack" id="bAttack" hidden aria-label="Attack">ATTACK</button>
-<button type="button" class="act roll" id="bRoll" hidden aria-label="Roll">ROLL</button>
-<button type="button" class="act heal" id="bHeal" hidden aria-label="Heal">HEAL<b id="healN">2</b></button>
-<button type="button" class="act ab ab1" id="bAb1" hidden aria-label="Ability 1"><i></i><b></b></button>
-<button type="button" class="act ab ab2" id="bAb2" hidden aria-label="Ability 2"><i></i><b></b></button>
-<button type="button" class="act off" id="bOff" hidden aria-label="Off-hand"><i></i><b>OFF</b></button>
+<button type="button" class="act jump" id="bJump" hidden aria-label="Jump"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-jump"/></svg><b>JUMP</b></button>
+<button type="button" class="act attack" id="bAttack" hidden aria-label="Attack"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-attack"/></svg><b>ATTACK</b></button>
+<button type="button" class="act roll" id="bRoll" hidden aria-label="Roll"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-roll"/></svg><b>ROLL</b></button>
+<button type="button" class="act heal" id="bHeal" hidden aria-label="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-heal"/></svg><b>HEAL</b><b id="healN">2</b></button>
+<button type="button" class="act ab ab1" id="bAb1" hidden aria-label="Ability 1"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-bomb"/></svg><b></b></button>
+<button type="button" class="act ab ab2" id="bAb2" hidden aria-label="Ability 2"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-step"/></svg><b></b></button>
+<button type="button" class="act off" id="bOff" hidden aria-label="Off-hand"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-off"/></svg><b>OFF</b></button>
 <button type="button" class="useprompt" id="bUse" hidden><b id="useName">The kiln</b><kbd id="useKey">E</kbd><span>Use</span></button>
-<div class="stick" id="stick" hidden><i></i></div>
+<div class="stick" id="stick" hidden aria-hidden="true"><i></i><svg viewBox="0 0 120 120"><path d="M60 8l6 8H54Z M8 60l8-6v12Z M112 60l-8-6v12Z"/></svg><b>MOVE</b></div>
+<p class="coach" id="coach" hidden><b>Left thumb:</b> hold and slide to move.<br><b>Right side:</b> drag to look.<span class="r"><br><b>ATTACK:</b> tap, or hold for three.</span></p>
+<div id="safe" aria-hidden="true" style="position: fixed; left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); top: env(safe-area-inset-top, 0px); bottom: env(safe-area-inset-bottom, 0px); pointer-events: none; visibility: hidden; z-index: -1"></div>
 <p class="mousehint" id="mouseHint" hidden>Click to look with the mouse</p>
 
 <div class="arrive off" id="arrive" aria-live="polite"><small id="arriveN">I · The first place</small><h1 id="arriveName">The Sunken Gaol</h1><p id="arriveSub"></p></div>
@@ -798,6 +830,39 @@
   <div class="row"><button type="button" id="bRetry" hidden>Try again</button><button type="button" id="bBack" hidden>Step back</button></div>
 </div></div>
 
+<!-- the touch buttons' icons (gloam-downs-touch design.md "The look"): drawn on a 24 px grid in 2 px lines, filled where they need weight -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false"><defs>
+  <symbol id="ic-attack" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M20.6 3.4 19.8 8 10.2 17.6 6.4 13.8 16 4.2Z"/><path d="M5 12.4 11.6 19M7.6 16.4 4 20"/><circle fill="currentColor" stroke="none" cx="3.4" cy="20.6" r="1.4"/></symbol>
+  <symbol id="ic-roll" viewBox="0 0 24 24"><path d="M18.8 13.5A7 7 0 1 1 16.9 7"/><path d="M18.6 3.6V8h-4.4"/><path d="M2.5 10.5h2.2M1.8 14h2.4"/></symbol>
+  <symbol id="ic-jump" viewBox="0 0 24 24"><path d="M12 17.5V5M6.5 10.5 12 5l5.5 5.5"/><path d="M5 21h14"/></symbol>
+  <symbol id="ic-heal" viewBox="0 0 24 24"><path d="M9.5 3h5M10.5 3v5.2L5.7 16.6a3 3 0 0 0 2.6 4.4h7.4a3 3 0 0 0 2.6-4.4L13.5 8.2V3"/><path fill="currentColor" stroke="none" d="M7.6 14h8.8l1.3 2.4a1.9 1.9 0 0 1-1.7 2.8H8a1.9 1.9 0 0 1-1.7-2.8Z"/></symbol>
+  <symbol id="ic-off" viewBox="0 0 24 24"><path d="M12 3 19 5.5V11c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V5.5Z"/></symbol>
+  <symbol id="ic-bomb" viewBox="0 0 24 24"><circle cx="10.5" cy="14" r="6.5"/><path d="M15 9.5 17.5 7"/><path d="M19.5 2.5v2.4M22 5.2h-2.4M21.3 3.2l-1.6 1.6"/><path fill="currentColor" stroke="none" d="M8 11.5a3 3 0 0 1 2.5-1.4v1.3a1.7 1.7 0 0 0-1.4.8Z"/></symbol>
+  <symbol id="ic-step" viewBox="0 0 24 24"><path d="M5 19.5a3 3 0 0 1 .4-6 4.5 4.5 0 0 1 8.4-1 3.5 3.5 0 1 1 3.7 7Z"/><path d="M3 7h9M9.5 4l3 3-3 3"/></symbol>
+  <symbol id="ic-snare" viewBox="0 0 24 24"><circle cx="12" cy="13" r="6.5"/><path d="M7.6 8.4l1.6 2M12 6.5V9M16.4 8.4l-1.6 2M7.6 17.6l1.6-2M16.4 17.6l-1.6-2"/><path d="M3 21h18"/></symbol>
+  <symbol id="ic-moth" viewBox="0 0 24 24"><path d="M12 8v11"/><path d="M12 10C9 4.5 3.5 5 4 9.5S9 14 12 11.5M12 10c3-5.5 8.5-5 8-.5S15 14 12 11.5M12 13.5c-3 .6-5.4 3.4-3.6 5.8M12 13.5c3 .6 5.4 3.4 3.6 5.8"/><path d="M11 8 9 4.5M13 8l2-3.5"/></symbol>
+  <symbol id="ic-crook" viewBox="0 0 24 24"><path d="M8 21V9.5a5 5 0 0 1 10 0v1a2.2 2.2 0 0 1-4.4 0"/><path d="M4 21h8"/></symbol>
+  <symbol id="ic-rime" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/></symbol>
+  <symbol id="ic-flare" viewBox="0 0 24 24"><circle fill="currentColor" stroke="none" cx="12" cy="12" r="3.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M5.3 18.7l2.8-2.8M15.9 8.1l2.8-2.8"/></symbol>
+  <symbol id="ic-pitch" viewBox="0 0 24 24"><path d="M12 3c3 4.4 5 6.9 5 9.4a5 5 0 0 1-10 0C7 9.9 9 7.4 12 3Z"/><path d="M3.5 21h17"/><path fill="currentColor" stroke="none" d="M10 13.5a2 2 0 0 0 2 2v1.6a3.6 3.6 0 0 1-3.6-3.6Z"/></symbol>
+  <symbol id="ic-guard" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2.2H4.4Z"/><path d="M10 21.5h4M12 3V2"/></symbol>
+  <symbol id="ic-lash" viewBox="0 0 24 24"><path d="M3 19c3.5-5 6.5 2 9.5-3.5S16 6 21 4.5"/><path d="M4 21l2-3"/><circle fill="currentColor" stroke="none" cx="21" cy="4.5" r="1.6"/></symbol>
+  <symbol id="ic-fan" viewBox="0 0 24 24"><path d="M12 21 6.5 7.5M12 21V5M12 21l5.5-13.5"/><path fill="currentColor" stroke="none" d="M5 4.5l3.3 1.8-2.7 2.1ZM12 2l1.9 3H10.1ZM19 4.5l-.6 3.9-2.7-2.1Z"/></symbol>
+  <symbol id="ic-slick" viewBox="0 0 24 24"><ellipse cx="12" cy="17.5" rx="8.5" ry="3"/><path d="M12 3.5c2 3 3 4.6 3 6a3 3 0 0 1-6 0c0-1.4 1-3 3-6Z"/></symbol>
+  <symbol id="ic-tacks" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 3.5 10 8H4ZM17 13.5l3 4.5h-6ZM17.5 4l2.6 4h-5.2ZM6.5 14l2.6 4H3.9Z"/><path d="M11 12h2"/></symbol>
+  <symbol id="ic-toll" viewBox="0 0 24 24"><path d="M8 16V12a4 4 0 0 1 8 0v4l1.2 1.6H6.8Z"/><path d="M10.5 20h3"/><path d="M3.5 9a9 9 0 0 1 2.5-4M20.5 9A9 9 0 0 0 18 5M2.5 14a9 9 0 0 0 1 3M21.5 14a9 9 0 0 1-1 3"/></symbol>
+  <symbol id="ic-shell" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path fill="currentColor" stroke="none" d="M12 6.5c.5 2 3.5 3.4 3.5 6.4a3.5 3.5 0 0 1-7 0c0-1.8 1.2-2.8 1.6-4 .5 1 .7 1.7 1 2.2.5-1.4 1.1-2.8.9-4.6Z"/></symbol>
+  <symbol id="ic-post" viewBox="0 0 24 24"><path d="M12 21V10M8 21h8"/><path d="M9 10h6l-.8-4.5H9.8Z"/><path d="M12 5.5V3.5M5 7.5l2 .7M19 7.5l-2 .7"/></symbol>
+  <symbol id="ic-shutter" viewBox="0 0 24 24"><path d="M3 11c3 4 6 5.2 9 5.2s6-1.2 9-5.2"/><path d="M6.3 14.6 4.8 17.2M12 16.2V19.5M17.7 14.6l1.5 2.6"/></symbol>
+  <symbol id="ic-swarm" viewBox="0 0 24 24"><path d="M7 9.5c-1.6-2.4-4-2-3.6 0S6 11 7 9.5c1.6-2.4 4-2 3.6 0S8 11 7 9.5ZM16.5 6c-1.6-2.4-4-2-3.6 0s2.6 1.5 3.6 0c1.6-2.4 4-2 3.6 0s-2.6 1.5-3.6 0ZM13 16c-1.6-2.4-4-2-3.6 0s2.6 1.5 3.6 0c1.6-2.4 4-2 3.6 0S14 17.5 13 16Z"/><path d="M4 20h2M18 13h2M20 19h1"/></symbol>
+  <symbol id="ic-blink" viewBox="0 0 24 24"><path d="M3 12h3M8.5 12h3M14 12h5.5"/><path d="M16.5 8l4 4-4 4"/><circle fill="currentColor" stroke="none" cx="4.5" cy="6.5" r="1"/><circle fill="currentColor" stroke="none" cx="4.5" cy="17.5" r="1"/></symbol>
+  <symbol id="ic-buckler" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5" opacity="0.55"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.2"/></symbol>
+  <symbol id="ic-cuff" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="9" rx="3"/><path d="M8.5 7.5v9M15.5 7.5v9"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="1.3"/></symbol>
+  <symbol id="ic-sling" viewBox="0 0 24 24"><path d="M5 4c0 6 3 9.5 7 9.5S19 10 19 4"/><path d="M12 13.5V21"/><circle fill="currentColor" stroke="none" cx="12" cy="4.8" r="2.2"/></symbol>
+  <symbol id="ic-pot" viewBox="0 0 24 24"><path d="M6 11h12l-1.4 8a2 2 0 0 1-2 1.6H9.4a2 2 0 0 1-2-1.6Z"/><path d="M8.5 11V9h7v2"/><path fill="currentColor" stroke="none" d="M12 2.5c.4 1.4 2.2 2.4 2.2 4a2.2 2.2 0 0 1-4.4 0c0-.9.6-1.5.9-2.2.3.5.4.9.6 1.2.4-1 .8-2 .7-3Z"/></symbol>
+  <symbol id="ic-chain" viewBox="0 0 24 24"><path d="M10 14.5l-2.2 2.2a3 3 0 0 1-4.3-4.3l3-3a3 3 0 0 1 4.3 0M14 9.5l2.2-2.2a3 3 0 0 1 4.3 4.3l-3 3a3 3 0 0 1-4.3 0"/><path d="M9.5 14.5l5-5"/></symbol>
+  <symbol id="ic-shade" viewBox="0 0 24 24"><path d="M4 8.5h6.5l-1 6H5Z"/><path d="M5.5 8.5 7.2 5h1.6L10 8.5"/><path d="M11.5 10 20.5 6M11.5 13 20.5 17M14 11.5h6" opacity="0.8"/></symbol>
+</defs></svg>
 <script src="./ink/pixel-look.js"></script>
 <script src="./ink/splat-codec.js"></script>
 <script src="/arcade/switch.js"></script>

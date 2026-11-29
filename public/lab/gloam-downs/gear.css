@@ -61,7 +61,7 @@
 .gm-word { margin-right: 6px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.8em; color: #c9c2ae; }
 
 /* the touch buttons' marks: the glyph and its corner shape in the top left of the button, and the pips under it */
-.act .bm { position: absolute; left: 6px; top: 6px; width: 14px; height: 14px; line-height: 0; pointer-events: none; }
+.act .bm { position: absolute; left: 15%; top: 15%; width: 14px; height: 14px; line-height: 0; pointer-events: none; }
 .act .bm:empty { display: none; }
 .act .bm svg { width: 14px; height: 14px; fill: currentColor; }
 .act .bm .cs { left: -4px; top: -4px; width: 7px; height: 7px; }

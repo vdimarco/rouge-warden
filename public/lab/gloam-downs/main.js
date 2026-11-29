@@ -15,6 +15,7 @@ import { STEP, stepCount, startRun, reload, goTo, chooseWick, buy, maxOf, flasks
 import { nearest, faceYaw, makePost, HITS, hitOf, clearLine } from './moves.js';
 import { NUMERAL, NAMES, fmt, stepsOf, INK, inkAt, TIMED, hudOf, wickLine, wickName, upgradeRows, lampButtons, summaryOf, winOf, routeOf, ASKS, cardOnLoad, isRun, modeHref } from './screens.js';
 import { makeInput, navStep, readPads, heldNav } from './input.js';
+import { touchLayout, pickButton, usePlace } from './touch.js';
 import { makeAbilities, groundAbilities, abilityOf } from './abilities.js';
 import { makeKeys, groundSpots, keysLine } from './keys.js';
 import { groundPatterns, reach } from './run.js';
@@ -197,14 +198,14 @@ function sizeArt() {
 }
 // the camera's framing for this window (play.js camLayout): a tall screen keeps its width of view, so it still sees 4 m to each side
 const layoutNow = () => camLayout(innerWidth, innerHeight);
-addEventListener('resize', () => { sizeArt(); if (cam) cam.layout(layoutNow()); placeBossBar(); measureScreen(); });
+addEventListener('resize', () => { sizeArt(); if (cam) cam.layout(layoutNow()); placeTouch(); placeBossBar(); measureScreen(); });
 
 /* ---------------- input ---------------- */
 const jumpBtn = $('bJump'), stickEl = $('stick'), actBtns = [$('bAttack'), $('bRoll'), $('bHeal')], abBtns = [$('bAb1'), $('bAb2')];
 /* the mouse: taken by a click on the view (input.js). Freed in play in a run, by Escape or by the browser, it opens the pause panel. A
    card that opens frees it, so its buttons can be clicked, and a button that goes back to play takes it again (the click is the
    gesture the browser asks for) */
-const inp = makeInput({ canvas, stick: stickEl, jump: jumpBtn, attack: $('bAttack'), roll: $('bRoll'), heal: $('bHeal'), ab1: $('bAb1'), ab2: $('bAb2'), off: $('bOff') }, {
+const inp = makeInput({ canvas, stick: stickEl, jump: jumpBtn, attack: $('bAttack'), roll: $('bRoll'), heal: $('bHeal'), ab1: $('bAb1'), ab2: $('bAb2'), off: $('bOff'), pick: (x, y) => pickTouch(x, y) }, {
   run: () => RUN, play: () => mode === 'play', hold: () => mode === 'play' || mode === 'loading', hub: () => hallOn(),
   onLock: (taken, ours) => { if (!taken && !ours && RUN && mode === 'play' && rs.run) openPause(); mouseHint(); },
   onState: () => mouseHint(),
@@ -223,6 +224,68 @@ function mouseHint() {
   if (hintEl.hidden === on) hintEl.hidden = !on;
   const text = inp.waiting || inp.refused ? 'Hold the right button and drag to look' : 'Click to look with the mouse';
   if (on && hintEl.textContent !== text) hintEl.textContent = text;
+}
+/* ---------------- the touch controls' places (touch.js, openspec/changes/gloam-downs-touch) ----------------
+   The round buttons sit on rings around Attack in the bottom-right corner, sized for the window; the stick rests at the bottom left;
+   the hall's Use prompt goes where neither thumb rests. All of it inside the safe areas (#safe is a box the size of them) */
+const TOUCH_BTN = { attack: 'bAttack', jump: 'bJump', roll: 'bRoll', heal: 'bHeal', ab1: 'bAb1', ab2: 'bAb2', off: 'bOff' };
+let touchPlan = null;
+function placeTouch() {
+  const box = $('safe').getBoundingClientRect(), w = box.width || innerWidth, h = box.height || innerHeight;
+  const L = touchLayout(w, h, { run: RUN });
+  touchPlan = L;
+  for (const [name, id] of Object.entries(TOUCH_BTN)) {
+    const b = $(id), p = L.buttons[name];
+    if (!b) continue;
+    if (!p) { b.style.cssText = ''; continue; }
+    const st = b.style;
+    st.left = `${(box.left + p.x - p.d / 2).toFixed(1)}px`; st.top = `${(box.top + p.y - p.d / 2).toFixed(1)}px`;
+    st.width = st.height = `${p.d}px`; st.right = st.bottom = 'auto'; st.setProperty('--d', `${p.d}px`);
+    b.classList.toggle('big', p.d >= 80);
+  }
+  const root = document.documentElement.style, u = usePlace(L, w, h);
+  root.setProperty('--stick-x', `${(box.left + L.stick.x).toFixed(1)}px`);
+  root.setProperty('--stick-y', `${(box.top + L.stick.y).toFixed(1)}px`);
+  root.setProperty('--stick-d', `${L.stick.d}px`);
+  root.setProperty('--use-l', u.centre ? `${box.left + u.left}px` : 'auto');
+  root.setProperty('--use-r', u.centre ? 'auto' : `${innerWidth - box.right + u.right}px`);
+  root.setProperty('--use-b', `${innerHeight - box.bottom + u.bottom}px`);
+  root.setProperty('--use-t', u.centre ? 'translateX(-50%)' : 'none');
+  root.setProperty('--use-w', `${u.maxW}px`);
+  // the first-run hint: over the stick on an upright phone, beside it otherwise
+  root.setProperty('--coach-l', `${box.left + (L.kind === 'portrait' ? L.stick.x - L.stick.d / 2 : L.stick.x + L.stick.d / 2 + 12)}px`);
+  root.setProperty('--coach-b', `${innerHeight - box.bottom + (L.kind === 'portrait' ? h - L.stick.y + L.stick.d / 2 + 10 : 72)}px`);
+  // upright it keeps left of the buttons' column, in a smaller type
+  root.setProperty('--coach-w', `${Math.round(L.kind === 'portrait' ? L.left - (L.stick.x - L.stick.d / 2) - 8 : Math.max(140, Math.min(260, u.left - L.stick.x - L.stick.d / 2 - 24)))}px`);
+  root.setProperty('--coach-f', L.kind === 'portrait' ? '12px' : '13px');
+}
+/* the button a touch on the view just off a button's drawn edge meant (touch.js pickButton): the shown buttons, as laid out now. A
+   touch on the stick's half (left of the middle) is never moved onto a button */
+function pickTouch(x, y) {
+  const list = [];
+  for (const [name, id] of Object.entries(TOUCH_BTN)) {
+    const b = $(id);
+    if (!b || b.hidden || getComputedStyle(b).visibility === 'hidden') continue;
+    const r = b.getBoundingClientRect();
+    if (r.width) list.push({ name, x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width });
+  }
+  return pickButton(x, y, list, { minX: innerWidth / 2 });
+}
+/* the first-run hint on a touch screen: how to move and look, and what the big button does. It goes once the player has moved with the
+   stick for 0.6 s and pressed Attack (Jump in the explorer), and is not shown again (saved) */
+const COACH_KEY = 'gloam-downs.touch-hint';
+const coach = { done: (() => { try { return disk?.getItem(COACH_KEY) === '1'; } catch { return false; } })(), moved: 0, acted: false };
+function coachTick(dt) {
+  const el = $('coach'), on = !coach.done && coarse && !inp.mouse && mode === 'play' && !!place && !hud.hidden;
+  if (el.hidden === on) el.hidden = !on;
+  if (!on) return;
+  if (Math.hypot(input.mx, input.mz) > 0.3) coach.moved += dt;
+  if (RUN ? input.attack : input.jump) coach.acted = true;
+  if (coach.moved >= 0.6 && coach.acted) {
+    coach.done = true;
+    el.hidden = true;
+    try { disk?.setItem(COACH_KEY, '1'); } catch { /* the hint shows again next time */ }
+  }
 }
 const input = inp.input;
 const typing = e => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
@@ -371,6 +434,9 @@ function measureScreen() {
 function showHud(on) {
   hud.hidden = tools.hidden = !on;
   jumpBtn.hidden = !(on && coarse);
+  // the stick rests at the bottom left on a touch screen, so the thumb knows where to go
+  stickEl.hidden = !(on && coarse);
+  placeTouch();
   for (const b of actBtns) b.hidden = !(on && coarse && RUN);
   // the off-hand's touch button, beside the abilities' (the gear builder fills its mark); in the hall the List tool, and no pause
   $('bOff').hidden = !(on && coarse && RUN);
@@ -426,7 +492,8 @@ function updateRunHud() {
 /* ---------------- the abilities on the page (gloam-downs-growth) ----------------
    The HUD's row of the two slots ("1 Lantern bomb", or the seconds left while it cools) with a mouse, keys or a pad; on a touch screen
    the two round buttons over Attack and Heal, with the cooldown as a dark sweep. A slot with nothing in it shows nothing */
-const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD' };
+const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD',
+  lash: 'LASH', fan: 'FAN', slick: 'SLICK', tacks: 'TACKS', toll: 'TOLL', shell: 'SHELL', post: 'POST', shutter: 'SHUT', swarm: 'SWARM', blink: 'BLINK' };
 const abKeys = () => (padSeen ? ['LB', 'LT'] : ['F', 'G']);
 // glows: the steady dabs of the last draw by kind (fight.js glows: pattern, ability, cache, stone, snare, ...), for ?test
 const abilityView = () => ({ glows: fight ? fight.halo.reduce((m, g) => ((m[g.kind] = (m[g.kind] || 0) + 1), m), {}) : {}, abilities: runner?.abilities ? runner.abilities.view() : (rs?.run?.abilities || [null, null]).map(a => (a ? { ...a, left: 0, share: 0 } : null)), ...(runner?.keys ? runner.keys.view() : { keys: (rs?.keys || []).slice(), caches: (rs?.run?.caches || []).slice() }) });
@@ -445,6 +512,9 @@ function updateAbilities() {
     const cls = `act ab ab${i + 1} ${a.colour || ''}${a.bright ? ' bright' : ''}${a.left > 0 ? ' cool' : ''}`;
     if (b.className.replace(' on', '') !== cls) b.className = cls + (b.classList.contains('on') ? ' on' : '');
     b.style.setProperty('--cd', a.share.toFixed(3));
+    // the ability's own icon (index.html's sprite), over its short name
+    const u = b.querySelector('svg.ic use'), href = `#ic-${a.id}`;
+    if (u && u.getAttribute('href') !== href) u.setAttribute('href', href);
     const t = a.left > 0 ? `${Math.ceil(a.left)}` : AB_SHORT[a.id] || a.name;
     if (b.lastChild.textContent !== t) b.lastChild.textContent = t;
     b.setAttribute('aria-label', `${a.name}${a.left > 0 ? `, ready in ${Math.ceil(a.left)} s` : ''}`);
@@ -2226,6 +2296,7 @@ function frame(now) {
   if (!place || mode === 'loading') return;
   inp.read();
   mouseHint();
+  coachTick(Math.min(dtRaw, 0.25));
   // fixed steps of 1/60 s, as many as the frame took (up to 15), so a slow phone does not play in slow motion
   const c = stepCount(acc, dtRaw);
   acc = c.acc;
@@ -2363,6 +2434,7 @@ window.__gloam = {
         lookWas = !!held.look;
       }
       if (place && mode !== 'loading') { update(); inp.consumed(); }
+      coachTick(STEP);
     }
     mouseHint();
     if (audio) soundTick();
@@ -2395,6 +2467,9 @@ window.__gloam = {
     return { w, h, mean: sum / (w * h), bright: bright / (w * h), colours: colours.size };
   },
   ready: () => mode !== 'loading' && !!place,
+  // the inputs held at the last read (input.js read), and the touch plan in use (touch.js touchLayout), for the touch checks
+  inputs: () => ({ mx: input.mx, mz: input.mz, dyaw: input.dyaw, jump: input.jump, attack: input.attack, roll: input.roll, heal: input.heal, ab1: input.ab1, ab2: input.ab2, off: input.off }),
+  touchPlan: () => touchPlan && JSON.parse(JSON.stringify(touchPlan)),
   /* the run's hooks (?run): run() reads the run, set() changes the values now and never the entry snapshot, fx() turns effects
      on and off, sounds() is the log of cues with their game and play steps, post() stands a training post (clearPosts() takes them
      all away), project() maps a world point to the screen */
