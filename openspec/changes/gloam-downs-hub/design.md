@@ -712,3 +712,42 @@ A checker played the merged hall and gear. What changed (tasks.md section 5):
 - The blade bone scaled by blade (tasks.md 3.3), the pause card's Gear list and a found blade's own look on the ground.
 - The checker's unconfirmed Sling miss (a foe spawned 4 m ahead took no damage in its script): `gloam-downs-run.gear.e2e.mjs` throws the Sling four times and it hits, so the miss is not reproduced.
 - No real phone, GPU, gamepad, touch screen or speaker was used, and nobody listened to the sound.
+
+## Blade looks pass
+The player asked to "finish the blade looks" (tasks.md 3.3 and the open items of the checker pass). The four blades played differently but all showed the Lamp blade. Now each has its own look on the lamplighter, on the ground and on the hall's rack, and the pause card has a Gear list.
+
+### Sources
+- **A held prop as its own set of points on the hand's bone.** [M] Engines attach a held weapon to a socket or bone of the skeleton and draw it with that bone's transform, so one figure holds many props without a new model each (Unreal Engine's skeletal mesh sockets, Unity's weapon parented to the hand bone). [M] Splat avatars that bind each Gaussian to a bone by skinning (the animatable Gaussian avatar papers of 2023 and 2024) work the same way, and a prop is a separate set bound to one bone. We took: each blade's dots are made once at load as their own set, on a `blade` bone that follows the right arm, and the Twin knives' second knife on the lantern arm. No re-bake of the five places, and the figure's file is the same.
+- **The strike's reach as a stretch on the fast frames.** [M] Hand-drawn animation stretches a fast-moving part along its path for a frame or two (the smear and stretch of Richard Williams' The Animator's Survival Kit), and action games draw a weapon trail that reaches further than the weapon at rest. We took: on the contact step of a cut the hand goes out along the facing, up to 0.25 m, and then the blade stretches along its length so the tip meets the cut's reach; it eases in from the strike's start and out after the active steps. The trail already drew the reach.
+- No page was fetched for this pass; [M] marks a claim from memory, as in "Sources". No shape, name or number is taken from another game.
+
+### Decisions
+- **`blade-looks.js` (new, no DOM)** holds each look as plain shapes (box, ellipsoid, a line of dots) in the blade's own frame from `play.js` `BLADE` (d along the blade from the hand, s across toward the back edge, k through it), and `raster()` turns them into dots at one spacing. The page and the bake use the same shapes: the page as splats on the lamplighter's bones, the hall's rack as dabs.
+- **The looks.**
+
+| Blade | Look | Rest length, hand to tip | Held splats |
+|---|---|---|---|
+| Lamp blade | the baked cleaver, as it always was | 1.01 m | 1,106 baked, moved to the `blade` bone; 78 more for the bright and blazing edges |
+| Hook blade | a long narrow blade with a hook turned back toward the cutting edge | 1.50 m | 803 |
+| Twin knives | a short knife in each hand; the second in the lantern hand, over the lantern | 0.80 m | 744 (both) |
+| Bell maul | a long haft, a collar and a heavy bell-shaped head whose lip is the striking edge | 1.30 m | 567 |
+
+- **The bones.** In a run `makeLooks` adds a `blade` bone to the place's bones (after the figure's seven), moves the baked Lamp blade's guard, blade and rim onto it (the iron and lamp colours on the right arm past the grip), and appends the looks' dots after life's. `play.js` `pose` writes the `blade` bone as the right arm's move with the strike's stretch; `bladeAt` reads it, so the swing's trail follows each look. The explorer has no `blade` bone and draws as before. `pool.js` takes `riders`, the ranges that ride the bones with the figure (the held look and the gear on the ground), so a parked look costs the sorter nothing.
+- **Each cut on its own steps.** A blade with its own speed played the cut poses on its own step count, so the Twin knives' contact pose came 2 steps after the hit and the Bell maul's 4 before. `gear.js` `bladeHit` now keeps the cut's own steps (`bw`, `ba`, `br`), and `moves.js` gives the pose `pt`, the pose's step for each play step, and the row's `reach`. The Lamp blade, plain, keeps today's steps.
+- **The reach fit** (`play.js` `REACH`, `reachFit`, `reachShare`): solved once a look and a reach from the swing's contact pose. Measured (`gloam-downs-blades.test.mjs`), the hand out and the stretch on the contact step:
+
+| Cut | Lamp blade | Hook blade | Twin knives | Bell maul |
+|---|---|---|---|---|
+| first cut | 0.23 m, x1.00 | 0.25 m, x1.07 | 0.25 m, x1.24 | 0, x0.96 |
+| second cut | 0.25 m, x1.03 | 0.25 m, x1.12 | 0.25 m, x1.30 | 0, x1.00 |
+| finisher | 0.25 m, x1.25 | 0.25 m, x1.25 | 0.25 m, x1.58 | |
+
+  Every tip is within 0.05 m of its reach on the contact step (the check allows 0.15). No reach, damage or timing changed, so the game is no harder at any skill. The Bell maul's slam keeps the plunge's landing pose: its head is 1.7 m out and 0.4 m up, inside the 2.5 m ring.
+- **The tier on the edge**, as the HUD marks it (`TIER_EDGE`): plain, the lamp's amber (slot 46) on the tip's edge alone, as the Lamp blade always was; bright, gold (slot 36) down the whole back edge; blazing, the palest flame (slot 47) down both edges. Shape as well as colour, so a tier reads on a grey screen. The Lamp blade's baked rim takes the same colours.
+- **On the ground** each found blade stands stuck tip down in its own shape, leaning 0.3 rad, its tip 0.24 m in the ground, with its tier's edge; an off-hand lies on the floor in a simple shape of its own (buckler, cuff, sling, pot, chain, hooded lamp). Two slots a look (8 blades, 12 off-hands, 3,840 splats parked); a third of one look lying in one place shows as today's glow. The fight lays a low ring of the item's colour round its foot and one gold dab a tier pip. Off-hands were cheap, so they are done too.
+- **The hall's rack** draws each blade from the same shapes, hung point down by its grip, the Twin knives side by side: the hall bakes to 156,918 splats, 6,598 in growth ranges, 0.390 MB (inside 0.40 MB), and its start view is as before (mean luminance 0.126, 1.40% bright).
+- **The pause card's Gear list** (`hud-gear.js` `gearList`, `gearListHTML`): Gear in the card's title row shows a row for the blade, the off-hand and each ability in place of the route and the buttons, so the card keeps its size. A row reads its name, tier, traits (with what each does) and what the item does with its main numbers (a blade's first cut and reach, and the slam; an off-hand's or ability's damage and cooldown). Each row is a button of at least 44 px, so keys and a pad reach it and a screen reader reads the whole row; a press folds or opens its details. Back, Escape and B go back. On a short landscape window the rows sit two a line, and the list scrolls inside itself.
+
+### Checks
+- `node qa/lab/gloam-downs-blades.test.mjs` (Node): the tips against the reach on every cut of every string (plain, bright, Wide, Quick), the reach fit's limits, the slam, the two knives in two hands through a cut, the tier's edge on the held looks and the baked rim, the ground, the fade, the Gear list and the rack.
+- `node qa/lab/gloam-downs-blades.e2e.mjs` (the site served; `SHOTS=<dir>`): the contact sheets of each blade at rest and on contact, the tiers, the ground and the rack, and the Gear list at the six layouts with keys and a pad.

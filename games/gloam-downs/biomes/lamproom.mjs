@@ -12,6 +12,7 @@ import { STATIONS, HALL, growIds } from '../../../public/lab/gloam-downs/hub.js'
 import { UPGRADES, UNLOCKS } from '../../../public/lab/gloam-downs/run.js';
 import { PATTERNS, PANES, LAMP_KEYS, ABILITIES } from '../../../public/lab/gloam-downs/growth.js';
 import { BLADES, OFFHANDS } from '../../../public/lab/gloam-downs/gear.js';
+import { raster, shapesOf, stepOf, LOOKS } from '../../../public/lab/gloam-downs/blade-looks.js';
 import { ELITE_LIST } from '../../../public/lab/gloam-downs/elites.js';
 
 const { x0: X0, x1: X1, back: BACK, front: FRONT } = HALL;
@@ -407,19 +408,16 @@ export default {
     UNLOCKS.forEach((u, i) => { const [hx, hy, hz] = wickAt(i, st('wick').obj[0], st('wick').obj[1]); grow(`unlock:${u.id}`, () => { flame(hx + 0.08, hy + 0.14, hz, 2); B.iso(hx + 0.08, hy + 0.12, hz, 0.16, P(fire[2]), 0.4, { em: true, nd: true }); }); });
     // the blades: each hangs point down on its hook; the start blade glows along its edge
     BLADES.forEach((b, i) => {
-      const [bx, by, bz] = bladeAt(i, st('blades').obj[0], st('blades').obj[1]), len = 1.0 * b.bone, wide = 0.11 * (b.width || 1);
+      const [bx, by, bz] = bladeAt(i, st('blades').obj[0], st('blades').obj[1]), len = LOOKS[b.id].tip - 0.09, wide = 0.11 * (b.width || 1);
+      /* each blade in its own shape (blade-looks.js, the shapes the lamplighter holds and the ground shows): hung point down from its
+         hook by the grip, its flat to the room, its lit edge plain. The Twin knives hang side by side */
       grow(`blade:${b.id}`, () => {
         B.iso(bx - 0.04, by, bz, 0.04, P(iron[0]), 3, { em: true });
         B.axial(bx - 0.06, by - 0.12, bz, [0, 1, 0], 0.08, 0.03, P(wd[1]), 3, { em: true });
-        B.axial(bx - 0.06, by - 0.2, bz, [0, 0, 1], 0.12, 0.025, P(iron[0]), 3, { em: true });
-        const segs = 10;
-        for (let k = 0; k < segs; k++) {
-          const y = by - 0.24 - len * (k + 0.5) / segs, w = wide * (b.id === 'bell' && k > 6 ? 1.7 : 1) * (k === segs - 1 && b.id !== 'bell' ? 0.6 : 1);
-          B.axial(bx - 0.06, y, bz, [0, 1, 0], len / (segs * 1.6), w, P(iron[k % 2]), 3, { em: true });
-          // the edge: a thin line of the bright steel down one side
-          B.axial(bx - 0.1, y, bz + w * 0.8, [0, 1, 0], len / (segs * 1.6), 0.025, P(stn[4]), 3, { em: true });
-        }
-        if (b.id === 'twin') for (let k = 0; k < 8; k++) B.axial(bx - 0.06, by - 0.24 - len * (k + 0.5) / 8, bz + 0.2, [0, 1, 0], len / 13, wide * 0.8, P(iron[1]), 3, { em: true });
+        const hand = [bx - 0.06, by - 0.2, bz], dots = raster(shapesOf(b.id), LOOKS[b.id].res * 1.35);
+        const put = (q, dz) => { const [r, k] = stepOf(q.m, q.p); B.iso(hand[0] - q.p[2], hand[1] - q.p[0], hand[2] + q.p[1] + dz, q.size, P(ramp(r)[k]), 3, { em: true }); };
+        for (const q of dots) put(q, LOOKS[b.id].left ? -0.09 : 0);
+        if (LOOKS[b.id].left) for (const q of dots) put(q, 0.09);
       });
       grow(`blade:${b.id}:start`, () => { for (let k = 0; k < 8; k++) B.iso(bx - 0.03, by - 0.24 - len * (k + 0.5) / 8, bz + wide + 0.05, 0.035, P(lamp[0]), 3, { em: true, nd: true, k: 7, ph: k, sp: 1.4 }); B.iso(bx - 0.08, by - 0.24 - len / 2, bz, 0.3, P(fire[2]), 0.3, { em: true, nd: true }); });
     });

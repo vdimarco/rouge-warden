@@ -6,7 +6,7 @@
 import { createRenderer } from './ink/webgl/renderer.mjs';
 import { makeCamera as viewCamera } from './ink/webgl/view.mjs';
 import { loadPlace } from './world.js';
-import { makeWalk, makeBody, makeCamera, makeBlend, camLayout, pose, touches, atBeacon, autoTurn, PARAMS, makeFade, fadeOf, eyeOf } from './play.js';
+import { makeWalk, makeBody, makeCamera, makeBlend, camLayout, pose, touches, atBeacon, autoTurn, PARAMS, makeFade, fadeOf, eyeOf, NEAR_FADE } from './play.js';
 import { makeCombat, makeMoveLock, asFoes, makeBossCam, makeHallCam, yawDiff, easeTurn, BOSS } from './cameras.js';
 import { ORDER, LATTICE, load, store, wispCount, fresh } from './save.js';
 import { placeName, nextOf, mapGroups, mapLine, arriveLine, hintOf, startPlace } from './places.js';
@@ -27,6 +27,7 @@ import { unlockRows, emberRow, relicMarks, kindleLine, moveLines } from './scree
 import { glimLine, keptLine } from './screens.js';
 import { startPicks } from './run.js';
 import { makePool } from './pool.js';
+import { makeLooks } from './blade-looks.js';
 import { figures, poolFor, lineup, LINEUP } from './figures.js';
 import { findVeils, makeVeils, findOccluders, makeOccluders, VEIL } from './veil.js';
 import { makeCut, CUT } from './cut.js';
@@ -44,7 +45,7 @@ import { PAD } from './input.js';
 // the Lamp-room as a place (gloam-downs-hub): the hall's plan and rules, its rows, and the stand-ins of the gear builder's picks
 import { HUB, HALL, stationOf, stationNear, promptOf, SHRINE_TABS, shown as growShown, practiceRun, quarterCool, postRows, tryAbility, chooseBlade, chooseOffhand, USE, startBlade as startBladeOf, startOffhand as startOffhandOf } from './hub.js';
 import { bladeRows, offhandRows, keyRows, wellLines } from './screens.js';
-import { gearRow, compareToast } from './hud-gear.js';
+import { gearRow, compareToast, gearList, gearListHTML, gearView } from './hud-gear.js';
 import { groundGear, gearTest } from './gear-play.js';
 import { gearCopy } from './gear.js';
 // growth (gloam-downs-growth): the page parts in cards.js, bound to the page's state with getters
@@ -81,6 +82,17 @@ let renderer = null, place = null, walk = null, body = null, cam = null, world =
 let mode = 'loading', paused = false, lost = false, last = 0, time = 0, frames = 0, acc = 0, steps = 0;
 let artTarget = TARGET[q.get('q')] || (coarse ? 46000 : TARGET.mid), adapt = !q.has('q');
 let art = { w: 320, h: 200, s: 1 };
+let looks = null, looksLeft = [];
+// what rides the bones: the lamplighter, the held blade's look and the gear lying here (blade-looks.js), and the pool's awake slots
+function reBone() {
+  if (!world?.anim || !meta) return;
+  if (pool) { pool.rebuild(); return; }
+  const ride = looks?.ranges() || [], n = meta.bones.end - meta.bones.first + ride.reduce((a, [f, e]) => a + e - f, 0), out = new Int32Array(n);
+  let k = 0;
+  for (let i = meta.bones.first; i < meta.bones.end; i++) out[k++] = i;
+  for (const [f, e] of ride) for (let i = f; i < e; i++) out[k++] = i;
+  world.anim.boned = out;
+}
 let cut = null, lampFade = null, pendingRows = new Set(), fogNear = 10, beaconLit = false, arriveTimer = 0, toastTimer = 0, slowFor = 0, pool = null, slots = null, veils = null, occluders = null;
 const intervals = [];
 // the run: the sound cues logged across places, the effects' flags (each can be turned off with __gloam.fx), what the effects give
@@ -923,9 +935,28 @@ function openPause() {
   $('pauseRow').hidden = false;
   $('askRow').hidden = true;
   audio?.pause(true);
-  openCard('pause', 'pause', () => (asking ? $('bNo') : $('bResume')), () => (asking ? no() : resume()));
+  gearShow(false);
+  openCard('pause', 'pause', () => (gearOn ? $('gearList').querySelector('button') || $('bGearBack') : asking ? $('bNo') : $('bResume')), () => (gearOn ? gearShow(false) : asking ? no() : resume()));
 }
-function resume() { asking = null; closeCard('pause'); }
+function resume() { asking = null; gearShow(false); closeCard('pause'); }
+/* the pause card's Gear list (hud-gear.js gearList): the held blade, off-hand and abilities with their tiers, traits and what they do.
+   It shows in place of the route and the buttons; Back, Escape or B go back to them, and the focus goes with it */
+let gearOn = false;
+function gearShow(on) {
+  gearOn = !!on;
+  $('pause').classList.toggle('gear', gearOn);
+  $('gearView').hidden = !gearOn;
+  $('bGear').setAttribute('aria-expanded', String(gearOn));
+  if (gearOn) $('gearList').innerHTML = gearListHTML(gearList(gearView(runner, rs)));
+  if (mode === 'pause') (gearOn ? $('gearList').querySelector('button') || $('bGearBack') : $('bGear'))?.focus({ preventScroll: true });
+}
+$('bGear').addEventListener('click', () => gearShow(true));
+$('bGearBack').addEventListener('click', () => gearShow(false));
+// a row folds or opens its details (the traits and what it does)
+$('gearList').addEventListener('click', e => {
+  const b = e.target.closest('.gearItem');
+  if (b) b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+});
 function no() { asking = null; $('askRow').hidden = true; $('pauseRow').hidden = false; cards.focusMain(); }
 // End the run and Back to the start ask again first; while they ask, Escape and B choose No
 function ask(kind) {
@@ -1411,7 +1442,7 @@ function newRunner() {
   // (mix.js); with ?test they stand as baked (the checks of each place rely on them) unless &mix asks for the mix
   fight = pool && !LOOK && rs.run ? makeFight({ walk, meta, world, pool, rs, max: () => maxOf(rs), still, fx, project, doc: document, mix: q.has('test') && !q.has('mix') ? false : { ember: rs.run.ember ?? 0, depth: depthOf(rs.run) },
     emit, dressOf, clipOf: eliteClip, groundRelics: () => groundRelics(runner),
-    groundAbilities: () => [...groundAbilities(runner), ...groundGear(runner)], groundPatterns: () => groundPatterns(runner), groundSpots: () => groundSpots(runner) }) : null;
+    groundAbilities: () => [...groundAbilities(runner), ...(looks ? looksLeft : groundGear(runner))], groundGear: () => (looks ? looks.lying() : []), groundPatterns: () => groundPatterns(runner), groundSpots: () => groundSpots(runner) }) : null;
   lastRun = { seed: rs.run?.seed ?? lastRun.seed, combo: rs.run?.combo ?? 0 };
   foeTargets = fight ? () => fight.targets() : () => [];
   // in the hall the runner plays the ability post's practice run, never rs.run
@@ -1942,8 +1973,11 @@ async function go(id) {
   world.anim = { bones: new Float32Array(12 * n), boned: Int32Array.from({ length: meta.bones.end - meta.bones.first }, (_, i) => meta.bones.first + i) };
   const placeCount = world.count;
   life = makeLife(world, meta, { walk, still, rows: pendingRows, on: !LOOK && !q.has('nolife') });
+  // in a run, each blade's own look on the lamplighter and the gear's looks on the ground (blade-looks.js): after life, before the pool
+  looks = RUN ? makeLooks(world, meta, { onBoned: () => reBone() }) : null;
   // its slots parked (at density 0 and off the bones), and the spark pool's splats after them
-  pool = RUN && slots ? makePool(world, meta, slots, { extra: LOOK ? 0 : SPARKS }) : null;
+  pool = RUN && slots ? makePool(world, meta, slots, { extra: LOOK ? 0 : SPARKS, riders: () => looks?.ranges() || [] }) : null;
+  if (looks) { looks.hold(null, pendingRows); reBone(); }
   // where the walls bring the eye close, the lamplighter thins out (play.js fadeOf), its blade kept; after the pool, which may give
   // the world a new data array
   lampFade = makeFade(world.data, meta.bones);
@@ -2125,7 +2159,9 @@ const seenCost = { ms: 0, n: 0, cuts: 0 }, CUT_MOVE = 0.25;
 let cutOf = null, cutEye = null, cutDt = 0;
 function seen(v, b, dt) {
   const t0 = performance.now(), e = eyeOf(v);
-  for (const r of lampFade.set(fadeOf(e, b))) pendingRows.add(r);
+  const fk = fadeOf(e, b);
+  for (const r of lampFade.set(fk)) pendingRows.add(r);
+  looks?.fade(fk >= NEAR_FADE.all, pendingRows);
   if (cutOf !== cut) { cutOf = cut; cutEye = null; cutDt = 0; }
   cutDt += dt;
   const flag = !!v.cut !== !!cutEye, moved = v.cut && cutEye && Math.hypot(e[0] - cutEye[0], e[1] - cutEye[1], e[2] - cutEye[2]) > CUT_MOVE;
@@ -2144,7 +2180,13 @@ function draw(o = {}) {
   // behind the title the place drifts (menu-scene.js); the follow camera is not stepped by it
   if (mode === 'title') view = titleDrawn(view);
   drawn = view; { const db = o.body || body.s; drawnBody = { x: db.x, y: db.y, z: db.z }; }
+  if (looks) {
+    // the held blade's look, and each found blade or off-hand on the ground in its own look (the rest show as glows: looksLeft)
+    looks.hold(runner?.gear?.blade?.() || null, pendingRows);
+    looksLeft = looks.lay(runner ? groundGear(runner) : [], pendingRows);
+  }
   pose(world.anim.bones, meta.bones, o.body || body.s, t, still);
+  looks?.pose(world.anim.bones);
   if (fight) {
     fight.draw(view, { time: Number.isFinite(o.time) ? o.time : undefined, pool: o.pool, art: art.h });
     fillPoise();
@@ -2422,6 +2464,8 @@ window.__gloam = {
   quick: () => { openQuick(); return hallView(); },
   // the gear (gear-play.js gearTest): the held blade and off-hand, an item laid on the ground, an Off-hand press, its cooldown
   gear: (o = {}) => { const v = RUN ? gearTest(runner, o) : null; updateHud(); updateAbilities(); return v; },
+  // the blades' looks (blade-looks.js view), the look on the rig, and the move the pose shows now (its pose step and reach)
+  looks: () => (looks ? { ...looks.view(), look: meta.bones.look || null, act: body.s.act ? { move: body.s.act.move, t: body.s.act.t, pt: body.s.act.pt, reach: body.s.act.reach } : null, at: [body.s.x, body.s.y, body.s.z], yaw: body.s.yaw } : null),
   project,
   // stage 2 hands the page its foes as targets
   setTargets: fn => { foeTargets = fn; },

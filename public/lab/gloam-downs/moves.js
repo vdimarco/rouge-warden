@@ -469,7 +469,11 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
       const h = hitAt(f.hit), t = f.t;
       const ph = t < h.wind ? 'wind' : t < h.wind + h.act ? 'act' : 'rec';
       const k = ph === 'wind' ? t / h.wind : ph === 'act' ? (t - h.wind) / h.act : (t - h.wind - h.act) / h.rec;
-      return { move: h.pose || h.id, ph, k: clamp(k, 0, 1), t, from: f.from };
+      /* a blade with its own speed (gear.js bladeHit keeps the cut's own steps as bw, ba, br) plays the cut's pose on that cut's
+         steps: pt is the pose's step, dp the pose's steps a play step; reach is the row's, so the pose meets it (play.js REACH) */
+      const pt = h.bw ? (ph === 'wind' ? t * h.bw / h.wind : ph === 'act' ? h.bw + (t - h.wind) * h.ba / h.act : h.bw + h.ba + (t - h.wind - h.act) * h.br / h.rec) : t;
+      const dp = h.bw ? (ph === 'wind' ? h.bw / h.wind : ph === 'act' ? h.ba / h.act : h.br / h.rec) : 1;
+      return { move: h.pose || h.id, ph, k: clamp(k, 0, 1), t, pt, dp, reach: h.reach, from: f.from };
     }
     // Gloam dash shows the roll's pose, played over its 0.15 s
     if (f.move === 'dash') return { move: 'roll', ph: 'roll', k: clamp(f.t / MOVES.dash.steps, 0, 1), t: f.t, from: f.from, back: false };

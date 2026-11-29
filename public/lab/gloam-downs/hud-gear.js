@@ -148,3 +148,42 @@ export function compareToast(el, R, narrow = typeof innerWidth === 'number' ? in
 export const CATEGORY_GLYPHS = Object.fromEntries(Object.keys(CATEGORY_WORDS).map(k => [k, GLYPH_OF[k]]));
 export const COLOUR_HUES = Object.fromEntries(COLOURS.map(c => [c.id, c.hue]));
 export const GEAR_ITEMS = { blade: BLADES.map(b => b.id), offhand: OFFHANDS.map(o => o.id) };
+
+/* ---------------- the pause card's Gear list ----------------
+   gearList(v): each slot of the gear view (gearView) as a row: its slot, name, tier, traits (a line each, with what it does) and what
+   the item does with its main numbers. A blade: its string, its first cut's damage and reach (and the Bell maul's slam); an off-hand or
+   an ability: its rule, damage and cooldown. An empty slot is a row too. No DOM, so the Node checks read it */
+const sec = n => `${+n.toFixed(1)} s`;
+const cap = t => (t ? `${t[0].toUpperCase()}${t.slice(1)}.` : '');
+export function gearList(v) {
+  if (!v) return [];
+  return v.slots.map(t => {
+    const x = t.x, row = { kind: t.kind, slot: t.label, empty: !x };
+    if (!x) return { ...row, name: 'none', tier: null, traits: [], nums: [], does: t.kind === 'offhand' ? 'Pick one at the off-hand stand, or take one found in a run.' : 'Nothing in this slot.' };
+    const tier = tierOf(x), p = tierRow(tier).power, nums = [];
+    let does;
+    if (t.kind === 'blade') {
+      const B = bladeOf(x.id), h = bladeHit(x, 0, i => HITS[i]) || HITS[0];
+      does = cap(B?.text);
+      nums.push(`first cut ${Math.round(h.dmg)}`, `reach ${+h.reach.toFixed(1)} m`);
+      if (B?.slam) nums.push(`slam ${Math.round(B.slam.dmg * p)} in ${B.slam.r} m`);
+    } else {
+      const o = t.kind === 'offhand' ? offhandOf(x.id) : ABILITIES.find(a => a.id === x.id);
+      does = cap(o?.text);
+      if (o?.dmg) nums.push(`${Math.round(o.dmg * p)} damage`);
+      if (o?.cool) nums.push(`cooldown ${sec(o.cool * (traitsOf(x).includes('quick') ? 1 - traitOf('quick').cool : 1))}`);
+    }
+    return { ...row, id: x.id, name: nameOf(t.kind, x.id), tier, traits: traitLines(x), does, nums };
+  });
+}
+// the rows as HTML: each a button, so keys and a pad reach it and a screen reader reads the whole row; a press folds or opens its details
+export function gearListHTML(rows) {
+  return rows.map((r, i) => {
+    const mark = r.empty ? `<i class="gm empty k-${r.kind}" aria-hidden="true">${svg(GLYPH_SVG[GLYPH_OF[r.kind]])}</i>` : gearMark({ kind: r.kind, id: r.id, tier: r.tier });
+    const read = [`${r.slot}: ${r.name}`, r.tier, ...r.traits, r.does, ...r.nums].filter(Boolean).join('. ');
+    return `<li><button type="button" class="gearItem${r.empty ? ' empty' : ''}" data-i="${i}" aria-expanded="true" aria-label="${esc(read)}">`
+      + `<span class="gl-head">${mark}<span class="gl-slot">${esc(r.slot)}</span> <b>${esc(r.name)}</b>${r.tier ? ` <em class="gl-tier t-${r.tier}">${esc(r.tier)}</em>` : ''}</span>`
+      + `<span class="gl-more">${r.traits.map(l => `<span class="gl-trait">${esc(l)}</span>`).join('')}<span class="gl-does">${esc(r.does)}${r.nums.length ? `<span class="gl-nums">${esc(cap(r.nums.join(' · ')).slice(0, -1))}</span>` : ''}</span></span>`
+      + `</button></li>`;
+  }).join('');
+}
