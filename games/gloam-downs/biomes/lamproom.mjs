@@ -1,4 +1,4 @@
-// The Lamp-room: the hall between runs (openspec/changes/gloam-downs-hub design.md "Part H"). A stone hall 14 m wide, lit by torches
+// The Lamp-room: the hall between runs (openspec/changes/archive/2026-11-29-gloam-downs-hub design.md "Part H"). A stone hall 14 m wide, lit by torches
 // and by the lamps of its stations, with an open front on the camera's side. You wake on a worn mat at the front and the run door
 // stands at the back. On the way: the well, the wick rack, the blade rack, the off-hand stand, the ability post, the lamp shelf, the
 // pane window, the kiln, the trophy wall, the Ember bell and the map table. What the player owns shows in the hall: each growth object

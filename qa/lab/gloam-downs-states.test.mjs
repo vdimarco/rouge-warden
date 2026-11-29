@@ -1,5 +1,5 @@
 // Gloam Downs: the new foe states, checked in node with no browser (public/lab/gloam-downs/status.js and its three hooks in foes.js;
-// openspec/changes/gloam-downs-hub). Each block is a scenario of the change's spec:
+// openspec/changes/archive/2026-11-29-gloam-downs-hub). Each block is a scenario of the change's spec:
 //   Char and Soot: five stacks burst for 20 and clear; stacks tick 1 a second each and fade 4 s after the last; Soot ticks 2 a second
 //     for 6 s; a sooted foe put out passes 4 s of Soot to each foe within 2.5 m, once; the Reeve takes only Char's burst;
 //   Blind and Mark: a blind hook plays and deals 0; a heavy foe is blind half as long; a Mark bursts for 22 on the next hit;

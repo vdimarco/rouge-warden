@@ -1,4 +1,4 @@
-// Gloam Downs: the Lamp-room as a place (openspec/changes/gloam-downs-hub, the hub builder's part), checked in Node from the baked
+// Gloam Downs: the Lamp-room as a place (openspec/changes/archive/2026-11-29-gloam-downs-hub, the hub builder's part), checked in Node from the baked
 // hall and the page's own modules (hub.js, screens.js, cards.js, places.js, save.js), with no browser:
 //   the stations: twelve, as baked (meta.stations equals hub.js STATIONS), each within 6 m of the walk from the spawn to the run door,
 //     any two 3.2 m apart or more, the prompt only within 1.6 m and facing the object within 70 degrees;

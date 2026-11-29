@@ -1,4 +1,4 @@
-// Gloam Downs' gear in play in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/gloam-downs-hub,
+// Gloam Downs' gear in play in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/archive/2026-11-29-gloam-downs-hub,
 // Part C):
 //   hold to swap a blade: on a bright Hook blade holding a plain Lamp blade, Attack held 0.4 s takes it, the Lamp blade lies there and
 //     the cue log has swap; with keys (J), a pad (X), a mouse (the left button) and touch (#bAttack held);

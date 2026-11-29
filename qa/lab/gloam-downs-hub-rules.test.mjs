@@ -1,4 +1,4 @@
-// Gloam Downs: the rules the checker of the hub change found broken, checked in node with no browser (openspec/changes/gloam-downs-hub,
+// Gloam Downs: the rules the checker of the hub change found broken, checked in node with no browser (openspec/changes/archive/2026-11-29-gloam-downs-hub,
 // spec "Ticks never interrupt", "Traits", "The beacon shrine", "The hall grows", "The Buckler", "Off-hands"). Each block failed before
 // its fix:
 //   gear burn ticks (Smouldering, Fire pot) go through status.js tickHit: inside the 8-a-second cap, and never a hit for the combo;

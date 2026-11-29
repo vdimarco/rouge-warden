@@ -782,3 +782,10 @@ The player asked to "finish the blade looks" (tasks.md 3.3 and the open items of
 ### Checks
 - `node qa/lab/gloam-downs-blades.test.mjs` (Node): the tips against the reach on every cut of every string (plain, bright, Wide, Quick), the reach fit's limits, the slam, the two knives in two hands through a cut, the tier's edge on the held looks and the baked rim, the ground, the fade, the Gear list and the rack.
 - `node qa/lab/gloam-downs-blades.e2e.mjs` (the site served; `SHOTS=<dir>`): the contact sheets of each blade at rest and on contact, the tiers, the ground and the rack, and the Gear list at the six layouts with keys and a pad.
+
+## Merge of the hall light and the blade looks
+Both passes merged cleanly in code. The hall was baked again with both: 150,688 splats, 6,598 in growth ranges, 0.387 MB, start view mean luminance 0.267, 1.41% bright, 0.49% near white, flagstones 0.241. The five downs places, the three Lattice places, the foes and the boss bake byte for byte as before (28 of 28 files).
+
+All Node checks, the zone check and these browser checks pass on the merged tree: hub, hub-layout, blades, screens (18), run.gear, gear-hud, run.fight, run.interrupt, run.boss, camera, cutaway and quiet (35 of 35). Pacing (`WORKERS=2 node qa/lab/gloam-downs-bot.mjs 60 <skill> 1`) is unchanged: at 0.3 the first run reaches place 2 in 83% and place 3 in 62%, the median first win is run 2, and 254 of 488 runs win; at 0.5, 100% and 100%, run 1, 341 of 368.
+
+The change was archived with the earlier Gloam Downs changes still open. Archiving it first does not change how they archive: in a scratch copy, `gloam-downs-real-game`, `gloam-downs-growth` and `gloam-downs-fair-fight` fail the same way in either order, because their MODIFIED blocks leave out scenarios that an earlier change added.

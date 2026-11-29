@@ -1,4 +1,4 @@
-// Gloam Downs' new kit in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/gloam-downs-hub):
+// Gloam Downs' new kit in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/archive/2026-11-29-gloam-downs-hub):
 //   each of the ten new abilities started with F in the Gaol, against a Snuffer spawned ahead: its cue, its tell drawn or sent before
 //   its effect, and the effect (the damage, the shell's band on the HUD, the slick's pool and its fire, the tacks, the post lamp and
 //   the blink back, the moths, the Mark that adds 22 to the next cut);

@@ -139,7 +139,7 @@ export default {
 
 ## The Lamp-room: the hall between runs
 
-`lamproom` is the hall you walk through between runs (`HUB` in `bake.mjs` and in `public/lab/gloam-downs/save.js`; the change is `openspec/changes/gloam-downs-hub/`). It is not in the run's route, the Map or the explorer.
+`lamproom` is the hall you walk through between runs (`HUB` in `bake.mjs` and in `public/lab/gloam-downs/save.js`; the change is `openspec/changes/archive/2026-11-29-gloam-downs-hub/`). It is not in the run's route, the Map or the explorer.
 
 ```sh
 node games/gloam-downs/bake.mjs lamproom --check                            # bake the hall and check it

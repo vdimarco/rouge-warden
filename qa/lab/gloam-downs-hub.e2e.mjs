@@ -1,5 +1,5 @@
 // Gloam Downs: the Lamp-room as a place in a real browser (public/lab/gloam-downs/?run&test&hall), on software WebGL 2
-// (openspec/changes/gloam-downs-hub, the hub builder's part):
+// (openspec/changes/archive/2026-11-29-gloam-downs-hub, the hub builder's part):
 //   keys: walk to a station with W, its prompt "E Use" shows, E opens its card beside it, the arrows and Enter buy, the hall lights the
 //     ware's ring, Escape closes; held S walks away from a card; Tab opens the quick list with the nine headings; the run door begins the
 //     run when walked into;

@@ -1,4 +1,4 @@
-// Gloam Downs' gear on the HUD in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/gloam-downs-hub,
+// Gloam Downs' gear on the HUD in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/archive/2026-11-29-gloam-downs-hub,
 // Part C "The HUD by category"):
 //   the row by category: a bright Hook blade with Smouldering, the Buckler, Lantern bomb and nothing in slot 2 show a blade tile with a
 //     Flame edge and one pip, a shield tile with a Ward edge, a lamp tile and a dashed empty tile, and the label names each;
