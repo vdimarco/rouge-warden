@@ -322,7 +322,8 @@
      buttons, so the card keeps its size at every layout; the list scrolls inside itself, and each row is a button (keys and a pad) */
   #pause .phead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   #pause .phead h2 { margin-right: auto; }
-  #pause #bGear { min-height: 44px; min-width: 64px; padding: 6px 12px; flex: none; }
+  /* the button keeps 44 px to press, but takes no more height than the title's line (the card keeps its height at 800 by 600) */
+  #pause #bGear { min-height: 44px; min-width: 64px; padding: 6px 12px; flex: none; margin: -12px 0; }
   #pause.gear :is(#route, #pauseLine, #seedLine, #keysLine, #pauseControls, #pauseRow, #askRow) { display: none !important; }
   #pause.gear #bGear { display: none; }
   #gearView[hidden] { display: none; }
