@@ -15,6 +15,17 @@ export const SLOP = 14;
 // the stick: dead size and full tilt, px from where the thumb landed, and how far the knob travels
 export const STICK = { dead: 6, full: 52, travel: 44 };
 
+/* (gloam-downs-calm-camera) where a first touch on the view holds the stick: the left half, and on an upright phone only its lower
+   part, below STICK_TOP of the height, where the thumb rests (C7). Higher up on the left, as anywhere on the right, a touch looks: in
+   the lower 40% of an upright phone only 18 to 33% of the right half was free to look. A phone on its side or a wider window keeps
+   the whole left half */
+export const STICK_TOP = 0.45;
+export const stickTakes = (x, y, w, h) => x < w * 0.5 && (h <= w || y >= STICK_TOP * h);
+/* the look drag's turn per px: LOOK_YAW, or more on a narrow window, so a swipe across the look band (half the width) turns at
+   least LOOK_TURN (C6: one swipe turned 66 to 84° there, and the camera felt as if it would not come round) */
+export const LOOK_YAW = 0.009, LOOK_PITCH = 0.006, LOOK_TURN = (120 * Math.PI) / 180;
+export const touchYaw = w => Math.max(LOOK_YAW, LOOK_TURN / Math.max(1, w / 2));
+
 // how far up the stick rests on a tablet, so its ring and MOVE stay over the gear row (gear.css: 14 px from the bottom, 40 px tall), px
 export const GEAR_CLEAR = 46;
 

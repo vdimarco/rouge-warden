@@ -17,7 +17,7 @@
   .view.drag { cursor: grabbing; }
   .view.taken { cursor: none; }
   /* "Click to look with the mouse": low in the middle of the view, under every card, and never in the way of a click */
-  .mousehint { position: fixed; left: 50%; bottom: calc(var(--sab) + 22px); transform: translateX(-50%); z-index: 5; margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--edge); color: var(--bone); font: 600 14px/1.2 var(--body); pointer-events: none; white-space: nowrap; }
+  .mousehint { position: fixed; left: 50%; bottom: calc(var(--sab) + 22px); transform: translateX(-50%); z-index: 5; margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--edge); color: var(--bone); font: 600 14px/1.2 var(--body); pointer-events: none; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center; }
   .mousehint[hidden] { display: none; }
   .labbar { z-index: 30; }
   /* the Lab bar: 44 px tall, so its bottom is at --sat + 52px */
@@ -228,7 +228,7 @@
   .hud .combo .cbar { position: relative; display: block; width: 48px; height: 4px; background: #1c0d0b; box-shadow: 0 0 0 1px #5a3424; }
   .hud .combo #comboFill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #d2551c; }
   .panel p.seed { color: var(--ash); font: 600 14px/1.2 var(--body); letter-spacing: 0.08em; margin: 2px 0 8px; }
-  #bShake[aria-pressed="false"] { color: var(--ash); }
+  #bShake[aria-pressed="false"], #bLock[aria-pressed="false"] { color: var(--ash); }
   @media (prefers-reduced-motion: reduce) { .hud .combo { transition: none; } }
   @media (max-width: 520px) {
     body.run .hud .life { gap: 5px; }
@@ -727,8 +727,8 @@
     <li><kbd>M</kbd> opens the map. A gamepad works too.</li>
   </ul>
   <ul id="helpTouch" hidden>
-    <li>Drag on the left half of the screen to move.</li>
-    <li>Drag on the right half to look round.</li>
+    <li>Drag on the left half of the screen to move (on an upright phone, its lower part).</li>
+    <li>Drag anywhere else to look round.</li>
     <li>Press JUMP to jump. Hold it to jump higher.</li>
   </ul>
   <p id="helpLattice">The map also opens the Gilt Lattice: three more places of marble, gold and light. Its first place is open now.</p>
@@ -770,7 +770,7 @@
   <ul id="pauseControls"></ul>
   <div id="pauseRow">
     <div class="row"><button type="button" class="go" id="bResume">Resume</button><button type="button" id="bSound" aria-pressed="true">Sound on</button><button type="button" id="bMusic" aria-pressed="true">Music on</button></div>
-    <div class="row"><button type="button" id="bShake" aria-pressed="true">Shake on</button><button type="button" id="bRestart">Back to the start</button><button type="button" id="bEnd">End the run</button></div>
+    <div class="row"><button type="button" id="bShake" aria-pressed="true">Shake on</button><button type="button" id="bLock" aria-pressed="false" title="Move the mouse to look, with the cursor hidden">Mouse lock off</button><button type="button" id="bRestart">Back to the start</button><button type="button" id="bEnd">End the run</button></div>
   </div>
   <div class="row" id="askRow" hidden><p class="ask" id="askLine">End the run? The glim you carry is lost.</p><button type="button" class="go" id="bNo">No</button><button type="button" id="bYes">Yes, end it</button></div>
 </div></div>

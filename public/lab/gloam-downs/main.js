@@ -204,27 +204,45 @@ addEventListener('resize', () => { sizeArt(); if (cam) cam.layout(layoutNow()); 
 
 /* ---------------- input ---------------- */
 const jumpBtn = $('bJump'), stickEl = $('stick'), actBtns = [$('bAttack'), $('bRoll'), $('bHeal')], abBtns = [$('bAb1'), $('bAb2')];
-/* the mouse: taken by a click on the view (input.js). Freed in play in a run, by Escape or by the browser, it opens the pause panel. A
-   card that opens frees it, so its buttons can be clicked, and a button that goes back to play takes it again (the click is the
-   gesture the browser asks for) */
+/* the mouse (gloam-downs-calm-camera): the cursor shows and the drags look, unless the player turns Mouse lock on in the pause card
+   (LOCK_KEY, saved in this browser; off by default). With it on, a left click on the view takes the mouse (input.js); freed in play
+   in a run, by Escape or by the browser, it opens the pause panel. A card that opens frees it, so its buttons can be clicked, and a
+   button that goes back to play takes it again only when a real mouse click pressed it (the click is the gesture the browser asks
+   for). The Lamp-room never takes it, so a click on a station always opens it */
+const LOCK_KEY = 'gloam-downs-mouse-lock';
+let lockPref = (() => { try { return disk?.getItem(LOCK_KEY) === '1'; } catch { return false; } })();
+function setLockPref(on) {
+  lockPref = !!on;
+  try { disk?.setItem(LOCK_KEY, lockPref ? '1' : '0'); } catch { /* kept for this page only */ }
+}
 const inp = makeInput({ canvas, stick: stickEl, jump: jumpBtn, attack: $('bAttack'), roll: $('bRoll'), heal: $('bHeal'), ab1: $('bAb1'), ab2: $('bAb2'), off: $('bOff'), pick: (x, y) => pickTouch(x, y) }, {
-  run: () => RUN, play: () => mode === 'play', hold: () => mode === 'play' || mode === 'loading', hub: () => hallOn(),
+  run: () => RUN, play: () => mode === 'play', hold: () => mode === 'play' || mode === 'loading', hub: () => hallOn(), lockOn: () => lockPref,
   onLock: (taken, ours) => { if (!taken && !ours && RUN && mode === 'play' && rs.run) openPause(); mouseHint(); },
   onState: () => mouseHint(),
   /* a mouse found or lost (one plugged into a phone): the help, the controls and the hint follow it. Found by a move, at once; found or
      lost by a press (a finger on a phone that has seen a mouse), not under an open card (freshLines) */
   onMouse: press => { if (press) freshLines(); else setLines(); mouseHint(); }
 });
-// a button that goes back to play takes the mouse again, when the press is a gesture the browser counts (not a gamepad's A)
-const retake = () => { if (navigator.userActivation ? navigator.userActivation.isActive : true) inp.take(); mouseHint(); };
-/* "Click to look with the mouse": over the view in play while the mouse is not taken, where the page can take it. Once the browser has
-   refused it (or not answered), the free mouse's way to look: "Hold the right button and drag to look" (a click still acts, and asks
-   again once the wait is over) */
+/* the click being handled now (a capture listener keeps it until the dispatch is over): a button that goes back to play takes the
+   mouse again only when a real mouse pressed it. Enter or Space on a focused button, a pad's A, a touch's tap, Escape and the boss
+   files that finish loading never take it: the cursor stays until the player clicks the view (gloam-downs-calm-camera, fix 4) */
+let clicking = null;
+addEventListener('click', e => { clicking = e; setTimeout(() => { if (clicking === e) clicking = null; }); }, true);
+const realClick = e => !!e && (e.pointerType === 'mouse' || (!e.pointerType && e.detail > 0)) && !e.sourceCapabilities?.firesTouchEvents;
+const retake = () => {
+  if (realClick(clicking) && (navigator.userActivation ? navigator.userActivation.isActive : true)) inp.take();
+  mouseHint();
+};
+/* the hint over the view in play while a mouse is on the page and not taken: how to look. Mouse lock off, the Lamp-room, or a refusal
+   or no answer from the browser: "Hold the right button and drag to look" (and in a run, where to turn Mouse lock on). Mouse lock on:
+   "Click to look with the mouse, or hold the right button and drag" */
 const hintEl = $('mouseHint');
 function mouseHint() {
-  const on = mode === 'play' && !!place && inp.canLock && !inp.locked;
+  const on = mode === 'play' && !!place && inp.mouse && !inp.locked;
   if (hintEl.hidden === on) hintEl.hidden = !on;
-  const text = inp.waiting || inp.refused ? 'Hold the right button and drag to look' : 'Click to look with the mouse';
+  const drag = 'Hold the right button and drag to look';
+  const text = inp.canLock ? (inp.waiting || inp.refused ? drag : 'Click to look with the mouse, or hold the right button and drag')
+    : RUN && !hallOn() && inp.lockApi ? `${drag}, or turn on Mouse lock in the pause card` : drag;
   if (on && hintEl.textContent !== text) hintEl.textContent = text;
 }
 /* ---------------- the touch controls' places (touch.js, openspec/changes/gloam-downs-touch) ----------------
@@ -650,20 +668,21 @@ function arriveBoss() {
 }
 // the controls for the input in use: the pad once the page has seen one, else touch on a touch screen, else the keys and the mouse
 const CONTROLS = {
+  // Mouse lock on (the pause card's switch)
   keys: ['Click the view to take the mouse. Move the mouse to look. Left click attacks, right click rolls. <kbd>Esc</kbd> frees the mouse.',
     '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows move. <kbd>Shift</kbd> walks. <kbd>Space</kbd> jumps.',
     '<kbd>J</kbd> or <kbd>Z</kbd> also attacks. Press again, or hold, for the string of three.',
     '<kbd>K</kbd> or <kbd>X</kbd> rolls. <kbd>L</kbd> or <kbd>C</kbd> drinks a flask.',
     '<kbd>Q</kbd> <kbd>E</kbd> also turn the view. <kbd>R</kbd> faces the nearest foe.',
     '<kbd>M</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd> pauses.'],
-  // a browser that cannot take the mouse
+  // Mouse lock off (the default), or a browser that cannot take the mouse
   drag: ['Hold the right button and drag the view to look. Left click attacks.',
     '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows move. <kbd>Shift</kbd> walks. <kbd>Space</kbd> jumps.',
     '<kbd>J</kbd> or <kbd>Z</kbd> also attacks. Press again, or hold, for the string of three.',
     '<kbd>K</kbd> or <kbd>X</kbd> rolls. <kbd>L</kbd> or <kbd>C</kbd> drinks a flask.',
     '<kbd>Q</kbd> <kbd>E</kbd> also turn the view. <kbd>R</kbd> faces the nearest foe.',
     '<kbd>M</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd> pauses.'],
-  touch: ['Drag on the left half to move, and on the right half to look.', 'ATTACK swings: tap it, or hold it for the string of three.',
+  touch: ['Drag on the left half to move (low on an upright phone), and anywhere else to look.', 'ATTACK swings: tap it, or hold it for the string of three.',
     'ROLL rolls, HEAL drinks a flask and JUMP jumps.', 'Look faces the nearest foe. Pause stops the run.'],
   pad: ['Left stick: move. A light tilt walks. Right stick: look.', '<kbd>A</kbd> jump · <kbd>X</kbd> attack · <kbd>B</kbd> roll · <kbd>Y</kbd> heal',
     '<kbd>RB</kbd> off-hand · <kbd>R3</kbd> face the foe · <kbd>Start</kbd> pause']
@@ -1054,10 +1073,16 @@ function soundLabel() {
   $('bMusic').setAttribute('aria-pressed', String(rs.music));
   $('bShake').textContent = fx.kick ? 'Shake on' : 'Shake off';
   $('bShake').setAttribute('aria-pressed', String(!!fx.kick));
+  // Mouse lock: only where a mouse is and the browser can take it (never on a touch-only screen)
+  $('bLock').hidden = !inp.lockApi;
+  $('bLock').textContent = lockPref ? 'Mouse lock on' : 'Mouse lock off';
+  $('bLock').setAttribute('aria-pressed', String(lockPref));
 }
 $('bResume').addEventListener('click', resume);
 $('bSound').addEventListener('click', () => { rs.sound = !rs.sound; storeRun(); audio?.switches(); soundLabel(); });
 $('bMusic').addEventListener('click', () => { rs.music = !rs.music; storeRun(); audio?.switches(); soundLabel(); });
+// Mouse lock: on, the next real left click on the view (or Resume clicked with the mouse) takes the mouse; off, the cursor stays
+$('bLock').addEventListener('click', () => { setLockPref(!lockPref); soundLabel(); setLines(); mouseHint(); });
 $('bShake').addEventListener('click', () => { rs.shake = !fx.kick; fx.kick = rs.shake; storeRun(); soundLabel(); });
 $('bEnd').addEventListener('click', () => ask('end'));
 $('bRestart').addEventListener('click', () => ask('restart'));
@@ -2439,7 +2464,7 @@ window.__gloam = {
     for (let i = 0; i < n; i++) {
       if (held === 'live') { pollPad(STEP); if (mode !== 'loading') inp.read(); }
       else {
-        Object.assign(input, { mx: 0, mz: 0, jump: false, slow: false, ox: 0, oy: 0, attack: false, roll: false, heal: false, ab1: false, ab2: false }, held);
+        Object.assign(input, { mx: 0, mz: 0, jump: false, slow: false, ox: 0, oy: 0, attack: false, roll: false, heal: false, ab1: false, ab2: false, looking: false }, held);
         if (held.look && !lookWas && mode === 'play') face();
         lookWas = !!held.look;
       }

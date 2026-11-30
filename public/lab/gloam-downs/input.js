@@ -3,11 +3,14 @@
 // from it on the play steps (moves.js). A press that comes and goes between two reads is kept by a latch until a step has run. An action
 // key or a pad button that was down when a card's button was pressed is swallowed: it does nothing in play until it is let go. The keys
 // that move and look stay live through a card, so a held W walks on after Resume.
-// The mouse: a click on the view always acts: the left button attacks (in the explorer, jumps), and while the mouse is free the right
-// button held and dragged turns the view. Where the page can take the mouse (a mouse, and the Pointer Lock API), a click while it is
-// free also asks the browser for it. While it is taken, moving it turns the view with no button held, and the right button rolls.
-// Escape, or the browser, frees it. A refused lock, or one that never comes, leaves the free mouse as it is: clicks act and the right
-// drag looks, and a click asks again once the wait is over. No click ever turns the view, and no mouse movement ever swings.
+// The mouse: a click on the view always acts: the left button attacks (in the explorer, jumps). While the mouse is free, the right
+// button held and dragged turns the view, and so does the left (past 4 px from where it pressed, so a click's own jitter does not).
+// The cursor shows: the page takes the mouse (pointer lock) only where the player has turned Mouse lock on (lockOn, a pause-card
+// switch, off by default: gloam-downs-calm-camera), there is a mouse and the Pointer Lock API, and not in the Lamp-room (hub). Then
+// a real left click on the view while it is free also asks the browser for it; the right button never does. While it is taken,
+// moving it turns the view with no button held, and the right button rolls. Escape, or the browser, frees it. A refused lock, or one
+// that never comes, leaves the free mouse as it is: clicks act and the drags look, and the page never asks again by itself: only the
+// next left click on the view does, once the wait is over. No click ever turns the view, and no mouse movement ever swings.
 // Whether there is a mouse is read on each event (pointerType 'mouse') and from (pointer: fine) and (any-pointer: fine) as they change,
 // so a phone with a mouse plugged in (Samsung DeX) takes it too. A touch's tap is never a click of the mouse.
 // Touch (openspec/changes/gloam-downs-touch): each finger is its own pointer and keeps what it started. A finger that lands on a round
@@ -15,7 +18,7 @@
 // view. A finger that lands elsewhere on the view holds the stick (the left half, while no stick is held) or looks (the rest), and
 // never presses a button. A button stays held while any finger holds it, so lifting one finger never ends another's hold.
 // readPads, navStep, heldNav, pickMove, mouseLook, mouseAct and mouseAsk are pure, so Node tests use them.
-import { stickMove } from './touch.js';
+import { stickMove, stickTakes, touchYaw, LOOK_PITCH } from './touch.js';
 
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 // the keys of a run's moves; M, P, Escape and R are the page's own (main.js)
@@ -35,6 +38,8 @@ export const WALK_MIN = 0.2;
    when the mouse is first taken. Chrome sends one pointermove a frame, so a cap of 120 px an event cut fast turns at 30 fps (720°/s
    lost 37%) and not at 144 fps; per 1/60 s, up to 4 times that for a slow frame, it cuts the same turn speed at every frame rate */
 export const MOUSE = { yaw: 0.0022, pitch: 0.0018, drag: 2, spike: 120 };
+// the free left button's drag starts to turn the view only this far (px) from where it pressed
+export const DRAG_START = 4;
 const clampPx = (v, m) => (v < -m ? -m : v > m ? m : v);
 /* a mouse movement (dx, dy px) as a turn of the view: right turns right (the yaw goes down), down tilts the view down (the pitch goes
    up). dt: the time since the mouse's last event, s */
@@ -53,12 +58,24 @@ export function mouseAct(button, { run = false, locked = false } = {}) {
   if (button === 0) return run ? 'attack' : 'jump';
   return locked ? (run ? 'roll' : null) : 'look';
 }
-/* whether a press of the left or right button on the view also asks the browser for the mouse: not while it is taken, not where the
-   page cannot take it or waits after a refusal (lockable is false then), and not while an earlier request is still out (trying) */
+/* whether a press on the view also asks the browser for the mouse: the left button only (a right press drags the look with the cursor
+   still shown), not while it is taken, not where the page cannot take it, Mouse lock is off or the page waits after a refusal
+   (lockable is false then), and not while an earlier request is still out (trying) */
 export function mouseAsk(button, { locked = false, lockable = false, trying = false } = {}) {
-  return (button === 0 || button === 2) && !locked && lockable && !trying;
+  return button === 0 && !locked && lockable && !trying;
 }
 
+/* the right stick's look (gloam-downs-calm-camera, fix 10): a radial dead zone of LOOK_DEAD with the rest rescaled to 0..1, then squared,
+   as Josh Sutphin's "Doing Thumbstick Dead Zones Right" (2013) sets it out. A square dead zone per axis left a step at its edge (0.17
+   gave nothing and 0.19 a fifth of full speed), and a full tilt 10° off level gave no pitch at all; squared, a light tilt aims
+   finely and a full tilt is still full speed. -> [x, y] */
+export const LOOK_DEAD = 0.15;
+export function lookStick(x, y, dead = LOOK_DEAD) {
+  const r = Math.hypot(x, y);
+  if (r <= dead) return [0, 0];
+  const k = Math.min(1, (r - dead) / (1 - dead)) ** 2 / r;
+  return [x * k, y * k];
+}
 /* what the pads hold, all pads together: a button counts when any pad presses it, so two pads holding Start make one press. The
    left stick moves (a light tilt walks, as step reads its size), the right stick looks, A jumps. In a run X and RT attack, B rolls,
    Y heals, LB and LT are the two abilities, RB faces the foe, and Start and Back pause. In Wander X walks, as in the explorer, Start opens the Map, and RT, B,
@@ -73,9 +90,9 @@ export function readPads(pads, run, skip = () => false) {
     if (!pad || !pad.connected) continue;
     out.any = true;
     const ax = (i, dz = 0.18) => (Math.abs(pad.axes?.[i] || 0) > dz ? pad.axes[i] : 0);
-    const l = Math.hypot(ax(0), ax(1)), r = Math.hypot(ax(2), ax(3));
+    const l = Math.hypot(ax(0), ax(1)), look = lookStick(pad.axes?.[2] || 0, pad.axes?.[3] || 0), r = Math.hypot(look[0], look[1]);
     if (l > lm) { lm = l; out.mx = ax(0); out.mz = -ax(1); lx = ax(0); ly = ax(1); }
-    if (r > rm) { rm = r; out.ox = ax(2); out.oy = ax(3); }
+    if (r > rm) { rm = r; out.ox = look[0]; out.oy = look[1]; }
     (pad.buttons || []).forEach((b, i) => { if (b && (b.pressed || b.value > 0.5)) out.down.add(i); });
   }
   const on = i => out.down.has(i) && !skip(i);
@@ -127,9 +144,10 @@ export function pickMove(own, pad) {
    over a card. onLock(taken, ours) runs when the mouse is taken or freed (ours: the page freed it); onState() when a request goes out
    or has had no answer, so the hint can change. onMouse(press) runs when the page finds a mouse, or loses it (press: a press did it). fine: true or false fixes
    whether there is a mouse (a test); by default the page reads it */
-export function makeInput(els, { run = () => false, play = () => false, hold = play, hub = () => false, onLock = () => {}, onState = () => {}, onMouse = () => {}, fine } = {}) {
+// lockOn(): the player's Mouse lock switch (main.js; off by default)
+export function makeInput(els, { run = () => false, play = () => false, hold = play, hub = () => false, lockOn = () => false, onLock = () => {}, onState = () => {}, onMouse = () => {}, fine } = {}) {
   const { canvas, stick: stickEl } = els;
-  const input = { mx: 0, mz: 0, slow: false, jump: false, ox: 0, oy: 0, dyaw: 0, dpitch: 0, attack: false, roll: false, heal: false, ab1: false, ab2: false, off: false, mouse: false };
+  const input = { mx: 0, mz: 0, slow: false, jump: false, ox: 0, oy: 0, dyaw: 0, dpitch: 0, attack: false, roll: false, heal: false, ab1: false, ab2: false, off: false, mouse: false, looking: false };
   const keys = new Set(), swallowed = new Set(), padSwallowed = new Set();
   const latch = { attack: false, roll: false, heal: false, jump: false, ab1: false, ab2: false, off: false };
   const touch = { jump: false, attack: false, roll: false, heal: false, ab1: false, ab2: false, off: false };
@@ -141,11 +159,11 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   let stick = null, look = null, drag = null, pads = null;
   // the mouse's buttons held now, by what they do (mouseAct)
   const held = { attack: false, roll: false, jump: false, ab1: false, ab2: false, off: false };
-  /* the pointer lock: taken now; refusals in a row; no new try before retryAt (a click till then asks again at retryAt: retry is that
-     timer, and the click's user activation lasts about 5 s in Chrome, long enough for it); when the player or the browser last freed it, not the page (an Escape that the browser passes on as it frees the mouse must not also close
-     the pause panel that opens); ours: the page is freeing it now */
+  /* the pointer lock: taken now; refusals in a row; no new try before retryAt (a click till then does not ask; the page never asks by
+     itself: gloam-downs-calm-camera, fix 4); when the player or the browser last freed it, not the page (an Escape that the browser
+     passes on as it frees the mouse must not also close the pause panel that opens); ours: the page is freeing it now */
   let lastMove = 0;
-  const lock = { taken: false, refused: 0, retryAt: 0, retry: 0, lostAt: -1e9, trying: false, promised: false, raw: null, ours: false, pending: 0, req: 0, drop: false };
+  const lock = { taken: false, refused: 0, retryAt: 0, lostAt: -1e9, trying: false, promised: false, raw: null, ours: false, pending: 0, req: 0, drop: false };
   const now = () => performance.now();
   /* a mouse: the primary pointer is fine, or a mouse has moved or pressed on the page since (any-pointer: fine) last turned on. A pen
      or a touch is not a mouse. When (any-pointer: fine) turns off (the mouse unplugged), only the primary pointer counts again */
@@ -166,7 +184,9 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     if (seen) { seen = false; onMouse(true); }
   }, true);
   addEventListener('pointermove', e => sawMouse(e), true);
-  const canLock = () => hasMouse() && typeof canvas.requestPointerLock === 'function';
+  // the page has the Pointer Lock API and a mouse; and may take it: Mouse lock is on, and not in the Lamp-room
+  const lockApi = () => hasMouse() && typeof canvas.requestPointerLock === 'function';
+  const canLock = () => lockApi() && !!lockOn() && !hub();
   const lockable = () => canLock() && now() >= lock.retryAt;
   const typing = e => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
   addEventListener('keydown', e => {
@@ -193,6 +213,7 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   function clear() {
     keys.clear(); swallowed.clear();
     stick = look = null;
+    input.looking = false;
     letGo();
     for (const k in touch) { touch[k] = false; holds[k].clear(); }
     owner.clear();
@@ -235,13 +256,8 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     lock.drop = false;
     clearTimeout(lock.pending); lock.pending = 0;
     lock.trying = false; lock.refused++; lock.retryAt = now() + (lock.refused >= 2 ? 5000 : 1500);
-    // a first refusal asks again by itself when the wait is over (the click that asked is still the gesture then); later ones wait
-    // for a click
-    if (lock.refused === 1) later();
-  }
-  function later() {
-    clearTimeout(lock.retry);
-    lock.retry = setTimeout(() => { lock.retry = 0; if (play()) take(); }, lock.retryAt - now() + 20);
+    /* and nothing asks again by itself: the next left click on the view does, once the wait is over (it asked again 1.52 s after a
+       refusal with no new input, and hid the cursor: gloam-downs-calm-camera, fix 4) */
   }
   function ask(opts) {
     const p = opts ? canvas.requestPointerLock(opts) : canvas.requestPointerLock();
@@ -252,7 +268,7 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     if (lock.taken || !canLock()) return false;
     // a take while a request is out wants that request's answer again, even after a free() in the wait
     if (lock.trying) { lock.drop = false; return true; }
-    if (!lockable()) { later(); return true; }
+    if (!lockable()) return false;
     lock.trying = true; lock.drop = false;
     const id = ++lock.req, no = () => refuse(id);
     clearTimeout(lock.pending);
@@ -265,7 +281,6 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   }
   // a free() while a request is out (Escape, or a card that opens, in the wait) drops that lock when it comes
   function free() {
-    clearTimeout(lock.retry); lock.retry = 0;
     if (lock.taken) { lock.ours = true; document.exitPointerLock?.(); } else if (lock.trying) lock.drop = true;
   }
   document.addEventListener('pointerlockchange', () => {
@@ -309,6 +324,8 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     if (act === 'look') { drag = { x: e.clientX, y: e.clientY }; canvas.classList.add('drag'); return; }
     held[act] = true;
     latch[act] = true;
+    // the free left button acts and, dragged past DRAG_START px, also turns the view (the free mouse's second way to look)
+    if (e.button === 0 && !lock.taken && !drag) drag = { x: e.clientX, y: e.clientY, left: true, x0: e.clientX, y0: e.clientY, live: false };
   });
   /* the side buttons in a run: the browser's back and forward never fire (the page takes their down, up and auxclick), so a press of an
      ability does not leave the page */
@@ -330,7 +347,7 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
   addEventListener('mouseup', e => {
     if (e.button === 3) held.ab1 = false;
     if (e.button === 4) held.ab2 = false;
-    if (e.button === 0) held.attack = held.jump = false;
+    if (e.button === 0) { held.attack = held.jump = false; if (drag?.left) { drag = null; canvas.classList.remove('drag'); } }
     if (e.button === 1) held.off = false;
     if (e.button === 2) { held.roll = false; drag = null; canvas.classList.remove('drag'); }
   });
@@ -348,10 +365,10 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     if (hit) { press(hit, e.pointerId); return; }
     touchDown(e.pointerId, e.clientX, e.clientY);
   });
-  // a finger down: the left half holds the stick, the right half looks
+  // a finger down: the left half holds the stick (on an upright phone its lower part only: touch.js stickTakes), the rest looks
   let late = null;
   function touchDown(id, x, y) {
-    if (x < innerWidth * 0.5 && !stick) {
+    if (stickTakes(x, y, innerWidth, innerHeight) && !stick) {
       stick = { id, x0: x, y0: y, x, y };
       stickEl.style.left = `${x}px`; stickEl.style.top = `${y}px`; stickEl.classList.add('live');
       stickEl.firstElementChild.style.transform = '';
@@ -371,13 +388,18 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
       const gap = (e.timeStamp - lastMove) / 1000, dt = lastMove && gap > 0 && gap < 0.1 ? gap : 1 / 60;
       lastMove = lock.taken || drag ? e.timeStamp : 0;
       if (lock.taken) d = mouseLook(e.movementX, e.movementY, false, MOUSE, dt);
-      else if (drag) { d = mouseLook(e.clientX - drag.x, e.clientY - drag.y, true, MOUSE, dt); drag.x = e.clientX; drag.y = e.clientY; }
+      else if (drag) {
+        // a left drag turns the view only once it has moved DRAG_START px from where it pressed
+        if (drag.left && !drag.live && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) >= DRAG_START) { drag.live = true; drag.x = e.clientX; drag.y = e.clientY; canvas.classList.add('drag'); }
+        if (!drag.left || drag.live) d = mouseLook(e.clientX - drag.x, e.clientY - drag.y, true, MOUSE, dt);
+        drag.x = e.clientX; drag.y = e.clientY;
+      }
       if (d && play()) { input.dyaw += d.dyaw; input.dpitch += d.dpitch; }
     } else if (stick && e.pointerId === stick.id) {
       stick.x = e.clientX; stick.y = e.clientY;
       const m = stickMove(stick.x - stick.x0, stick.y - stick.y0);
       stickEl.firstElementChild.style.transform = `translate(${m.kx}px, ${m.ky}px)`;
-    } else if (look && e.pointerId === look.id) { input.dyaw -= (e.clientX - look.x) * 0.009; input.dpitch += (e.clientY - look.y) * 0.006; look.x = e.clientX; look.y = e.clientY; }
+    } else if (look && e.pointerId === look.id) { input.dyaw -= (e.clientX - look.x) * touchYaw(innerWidth); input.dpitch += (e.clientY - look.y) * LOOK_PITCH; look.x = e.clientX; look.y = e.clientY; }
     // a finger still down from before a clear() (which let every input go) takes the stick or the look again where it is now
     else if (downs.has(e.pointerId) && !owner.has(e.pointerId) && play()) touchDown(e.pointerId, e.clientX, e.clientY);
   });
@@ -432,6 +454,8 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     input.attack = r && (any(KEYS.attack) || p.attack || touch.attack || held.attack || latch.attack);
     input.roll = r && (any(KEYS.roll) || p.roll || touch.roll || held.roll || latch.roll);
     input.mouse = lock.taken;
+    // a finger on the look band, moving or not: the view does not turn by itself under it (play.js follow)
+    input.looking = !!look;
     input.heal = r && (any(KEYS.heal) || p.heal || touch.heal || latch.heal);
     for (const k of ABILITY_INPUTS) input[k] = r && (any(KEYS[k]) || p[k] || touch[k] || held[k] || latch[k]);
     input.off = r && (any(KEYS.off) || p.off || touch.off || held.off || latch.off);
@@ -442,7 +466,7 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     input, read, readPad, clear, take, free,
     /* the mouse is taken now; the page can take it now; it could take it at all (a fine pointer and the Pointer Lock API); the browser
        refused it a moment ago and the page waits to ask again */
-    get locked() { return lock.taken; }, get lockable() { return lockable(); }, get canLock() { return canLock(); },
+    get locked() { return lock.taken; }, get lockable() { return lockable(); }, get canLock() { return canLock(); }, get lockApi() { return lockApi(); },
     get waiting() { return canLock() && !lock.taken && !lockable(); },
     // the browser has refused the mouse since it was last taken; a mouse is on the page (as canLock reads it, with or without the API)
     get refused() { return lock.refused; }, get mouse() { return hasMouse(); },

@@ -20,7 +20,7 @@ Between runs the Lamp-room SHALL be a baked place, `lamproom`, with an open fron
 - **THEN** the hall loads and the well's card holds the run's recap. Check: e2e `gloam-downs-hub.e2e.mjs`.
 
 ### Requirement: The hall camera
-In the hall the view SHALL look in over the open front, its yaw within 63 degrees of facing the back wall and turned toward the front where a side wall would come between, with no cutaway and its eye never behind a wall. A station in reach SHALL draw the view toward its object. With its card open, the object SHALL show beside or over the lamplighter, never behind it. Moves SHALL follow the view.
+In the hall the view SHALL look in over the open front, its yaw within 63 degrees of facing the back wall and turned toward the front where a side wall would come between (see "The hall camera turns gently"), with no cutaway and its eye never behind a wall. A station in reach SHALL draw the view toward its object. With its card open, the object SHALL show beside or over the lamplighter, never behind it. Moves SHALL follow the view.
 
 #### Scenario: Walk back to the open front
 - **WHEN** the lamplighter stands before the run door facing the front and walks toward the front for 6 s, at 1280x720 and 390x844
@@ -125,11 +125,15 @@ The hall SHALL have life from `life.js` (dust in the torch light, the kiln's fir
 - **THEN** life draws at most 1,200 dabs, a shelf lamp within 4 m is brighter than one 8 m away, and the bed's level is under the music's. Check: Node test `gloam-downs-life.test.mjs`, and `node qa/lab/gloam-downs-music-demo.mjs beds`.
 
 ### Requirement: The hall with reduced motion
-With reduced motion, the camera SHALL NOT glide to frame a station, a card SHALL show at once, a new light SHALL come on at once, and life SHALL follow its reduced rules.
+With reduced motion, the camera SHALL NOT glide to frame a station, the walls SHALL never turn the yaw by itself (the 4.4 m wall may be seen over), a card SHALL show at once, a new light SHALL come on at once, and life SHALL follow its reduced rules.
 
 #### Scenario: Reduced motion
 - **WHEN** the page runs with reduced motion and a ware is bought at the shelf
 - **THEN** the camera does not move, and the ring is at full density on the next frame. Check: e2e `gloam-downs-hub-layout.e2e.mjs`.
+
+#### Scenario: No turn by itself with reduced motion
+- **WHEN** with reduced motion the lamplighter runs past the side stations as in "Past a side station", with no look input
+- **THEN** the yaw never changes. Before: it cut 0.87 and then 1.59 m by the blade rack. Check: Node test `gloam-downs-hub-rules.test.mjs` ("fix 7").
 
 ### Requirement: The hall's budget and load
 The hall SHALL hold at most 210,000 splats (160,000 scenery, 46,000 growth objects), download at most 0.40 MB gzip with a walk file of at most 4 KB, and bake in at most 20 s. On the phone profile (1.6 Mbit/s, 150 ms, CPU slowed 4 times) its first frame SHALL come within 4.0 s cold and 1.5 s warm.
@@ -570,7 +574,7 @@ On a touch screen the stick and any number of touch buttons SHALL be held at onc
 - **THEN** Attack stays held and pressed, and lets go when the second lifts. Check: e2e `gloam-downs-touch.e2e.mjs`.
 
 ### Requirement: A finger keeps its job
-A finger that lands on a touch button, or within 14 px of its drawn edge right of the middle of the screen, SHALL hold that button and SHALL never move the stick or turn the view. A finger that lands elsewhere on the view SHALL hold the stick (on the left half, while no stick is held) or turn the view, and SHALL never press a button.
+A finger that lands on a touch button, or within 14 px of its drawn edge right of the middle of the screen, SHALL hold that button and SHALL never move the stick or turn the view. A finger that lands elsewhere on the view SHALL hold the stick (on the left half, and on an upright phone only below 0.45 of the height, while no stick is held) or turn the view, and SHALL never press a button.
 
 #### Scenario: A finger keeps its job
 - **WHEN** a finger starts on Roll and slides to the left half, or starts on the view and slides over Attack
@@ -579,6 +583,10 @@ A finger that lands on a touch button, or within 14 px of its drawn edge right o
 #### Scenario: A near miss
 - **WHEN** a finger lands 8 px off Roll's drawn edge, away from the other buttons
 - **THEN** Roll is pressed and the view does not turn. Check: e2e `gloam-downs-touch.e2e.mjs`, and Node test `gloam-downs-touch.test.mjs` for `pickButton`.
+
+#### Scenario: High on the left of an upright phone
+- **WHEN** at 390x844 and 320x640 with touch a finger lands at (0.25 W, 0.3 H) and drags 60 px right, and another lands at (0.25 W, 0.8 H)
+- **THEN** the first turns the view by more than 20° (measured 37° and 45°), the stick does not show under it and the lamplighter does not move; the second holds the stick. At 844x390, 800x600 and 1280x720 the whole left half still holds the stick. Check: e2e `gloam-downs-camera-calm.e2e.mjs touch`, and Node test `gloam-downs-touch.test.mjs` for `stickTakes`.
 
 ### Requirement: Focus comes back to a held thumb
 A finger still on the glass when the page gets focus back SHALL take the stick (left half) or the look again as soon as it moves, without being lifted.
@@ -746,3 +754,68 @@ Next to an off-hand's or an ability's icon, the page SHALL show the key or butto
 #### Scenario: How do I use the shield
 - **WHEN** a player with keys opens the Gear list or the off-hand stand with the Buckler
 - **THEN** the Buckler's row reads "V tap as a blow comes: staggers the foe; late, still blocks"; with a pad its key is RB, on touch "PARRY button: tap as a blow comes..."; Lantern bomb in slot 1 reads F (LB, BOMB) and in slot 2 G (LT); standing on a found Sling, the compare toast says "Hold V to swap" (RB, PARRY). Check: Node test `gloam-downs-icons.test.mjs`; e2e `gloam-downs-icons.e2e.mjs` checks V and PARRY in the quick list and the Gear list, and the compare toast's words.
+
+### Requirement: The hall camera turns gently
+The yaw that the hall's walls push by themselves SHALL turn at no more than 2.5 rad/s, read for where the aim will be 0.3 s on. The part that stops the player's own turn into a wall or past 63 degrees SHALL go at once. Out past the open front the view SHALL be free of the walls. The player's pitch SHALL stay inside the hall's limits, and a drag SHALL be drawn within about 0.06 s.
+
+#### Scenario: Past a side station
+- **WHEN** inside the hall the lamplighter runs from (±3, 6), (±4, 0) and (0, −4) at 16 headings from view yaws ±0.6 and ±1.1, at 1280x720 and 390x844, with no look input
+- **THEN** the view turns by itself by no more than 0.05 rad in a step and the eye moves no more than 0.5 m in a step (measured 0.042 rad and 0.34 m; before: 0.06 rad a step). Check: Node test `gloam-downs-hub-rules.test.mjs` ("fix 7").
+
+#### Scenario: Round the open front's corner
+- **WHEN** the lamplighter runs from (0, 3.8) and (±3, 6) out by the open front and round its corners at 16 headings from yaws ±0.6 and ±1.1, at the six layouts
+- **THEN** the view turns by no more than 0.07 rad in a step and the eye moves no more than 0.5 m (measured 0.042 rad and 0.35 m; before: a snap of 0.62 rad and 3.9 to 4.9 m at (−9.8, 10.4)). Check: Node test `gloam-downs-hub-rules.test.mjs` ("fix 8").
+
+#### Scenario: A drag back down from the top
+- **WHEN** in the hall at the six layouts the player drags the pitch far up (2 rad asked), then a little down (0.05 rad), then 0.36 rad down over 0.2 s
+- **THEN** the small drag moves the drawn pitch down at once (measured 0.014 rad; before: it went up, and 70 px of drag did nothing), and 85% of the long drag is drawn by its end. Check: Node test `gloam-downs-camera-calm.test.mjs hallpitch`.
+
+### Requirement: Mouse lock switch
+In a run, the pause card SHALL show a "Mouse lock off" / "Mouse lock on" switch of 44 px or more where there is a mouse and the browser has the Pointer Lock API, and never on a touch-only screen. It SHALL be off by default and SHALL be saved in this browser (localStorage, read and written inside try/catch). With it on, a mouse click on Resume or another button that goes back to play SHALL take the mouse; Enter or Space on a button, a pad's press, Escape and the end of a loading screen SHALL not.
+
+#### Scenario: Turn Mouse lock on
+- **WHEN** at 1280x720 the player pauses, clicks Mouse lock and clicks Resume with the mouse
+- **THEN** the switch says "Mouse lock on", the setting is in localStorage, and the mouse is taken. After a reload the setting is still on. Check: e2e `gloam-downs-camera-calm.e2e.mjs desk`.
+
+#### Scenario: No lock without a click
+- **WHEN** with Mouse lock on the player presses Escape and then Enter on the focused Resume; and, in another run, the boss files load while the loading screen shows
+- **THEN** play goes on and no request for the lock goes out; the hint says a click takes the mouse; a left click on the view then takes it. Check: e2e `gloam-downs-camera-calm.e2e.mjs desk` and `boss`.
+
+#### Scenario: The switch in three layouts
+- **WHEN** the pause card opens at 1280x720, 390x844 and 844x390 with a mouse, at device scale 2, and at 390x844 on a touch-only phone
+- **THEN** with a mouse the switch is 44 px or more, on top at its centre, and the card fits inside the screen; on the touch-only phone it is hidden. Check: e2e `gloam-downs-camera-calm.e2e.mjs shots` (screenshots under `SHOTS`).
+
+### Requirement: No one-step pull-in with no turn
+With no turn of the view and the figure in sight (hidden for no more than 0.15 s), the follow camera SHALL come in by no more than 0.6 m in one step: where its way in meets a wall it SHALL come in by no more than 0.55 m and rise by no more than 4 rad/s to the nearest clear point. Only an eye that is itself inside the scenery, or a figure hidden longer, SHALL go on in at once to the first clear point.
+
+#### Scenario: A run down the Barrows' bank
+- **WHEN** on Barrow Crown's walk map the lamplighter runs straight ahead (W) for 1.5 s from 35 starts between x 0.5 and 2.1 and z −4.5 and −1.5, the view at yaw π, at 1280x720, 800x600 and 844x390
+- **THEN** no step with no turn and the figure in sight brings the drawn distance in by more than 0.6 m (measured at most 0.43 m; before: 1.55 m at step 14). At most 4 steps per layout go in at once under the two exceptions (measured 1 and 3). Check: Node test `gloam-downs-camera-calm.test.mjs step`.
+
+### Requirement: The Lamp-room keeps the mouse free
+In the Lamp-room no click SHALL ask for the pointer lock, whatever the Mouse lock setting, and closing a station's card SHALL not take the mouse. A click on a station within 3 m SHALL open it every time. The hint SHALL say "Hold the right button and drag to look".
+
+#### Scenario: Open, close and open again
+- **WHEN** at 1280x720 and 800x600 with Mouse lock on, the player clicks empty floor, clicks the well 2 m away, clicks Close, and clicks the well again
+- **THEN** no request for the lock goes out, each click on the well opens it, and Close leaves the cursor. Before: Close took the mouse, and the next click on the well attacked instead. Check: e2e `gloam-downs-camera-calm.e2e.mjs hall`.
+
+### Requirement: The boss camera never plunges
+The boss camera's distance SHALL change by no more than 0.6 m in a step, and its eye SHALL never be inside the scenery, also while it eases in and out of the follow view. With something between and the eye clear, it SHALL hold its distance for up to 0.3 s while its pitch rises, then come in at no more than 15 m/s. With the eye in the scenery, the pitch SHALL rise at once, or else the eye SHALL come in by no more than 0.55 m a step.
+
+#### Scenario: Round the boss on Barrow Crown
+- **WHEN** on Barrow Crown's walk map the boss stands at the arena's centre and the lamplighter on rings of 4, 5.5 and 6.8 m round it every 15°, at the six layouts; 2 s with no input, then 3 s of a mouse turn at 2.1 rad/s
+- **THEN** no step changes the drawn distance by more than 0.6 m (measured at most 0.5 m; before: 49 to 70 jumps per layout, up to 9.25 m) and the eye is never in the hill (before: 7 to 18 steps). The boss camera's other checks still hold: in at no more than 15 m/s past a pillar, the frame in 95% of 481 pairs, and the turn after 0.6 s. Check: Node test `gloam-downs-camera-calm.test.mjs boss` and `gloam-downs-camera.test.mjs`, and e2e `gloam-downs-run.boss.e2e.mjs`.
+
+### Requirement: The pad's look stick
+The pad's right stick SHALL have a radial dead zone of 0.15. Past it, the tilt SHALL be rescaled to 0..1 and squared, along the stick's own direction, so there is no step at the dead zone's edge, a diagonal keeps both its parts, and full tilt is full speed (2.6 rad/s of yaw). The left stick SHALL be as before.
+
+#### Scenario: Light, diagonal and full tilts
+- **WHEN** the Node test reads a pad with the right stick at (0.95, 0.17), (0.19, 0), (0.14, 0), (1, 0), (0.71, 0.71) and every 0.01 from 0 to 1
+- **THEN** the first keeps a pitch part (before: 0), 0.19 gives under 0.01 (before: 0.19), 0.14 gives 0, full tilt gives 1 straight or diagonal, and the output never steps by more than 0.03 per 0.01 of tilt. Check: Node test `gloam-downs-camera-calm.test.mjs pad`.
+
+### Requirement: Stacked kicks shake
+The camera's kick SHALL be squeezed smoothly toward its cap of 0.15 m before the noise, so stacked heavy kicks shake and do not jitter. With reduced motion, or the Shake switch off, there SHALL be no kick.
+
+#### Scenario: A slam, a phase change and a hard hit at once
+- **WHEN** the Node test adds a slam (0.22), a phase change (0.3) and a hit of 22 at once and steps 120 ticks
+- **THEN** the kick stays at 0.15 m or less and moves no more than 6 cm from one frame to the next (measured 0.106 m and 4.4 cm; before: 0.179 m in one frame). Single hits keep their size: the finisher's median peak is 3.5 cm. Check: Node test `gloam-downs-feel.test.mjs`.

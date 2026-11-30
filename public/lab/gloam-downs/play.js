@@ -400,7 +400,7 @@ export function makeCamera(walk, o = {}) {
     cut: false, cutK: 0, cutP: pitch0, cutV: 0, cutT: 0, cutD: dist0, cutB: pitch0, cutRef: pitch0, cutOff: 9, vd: dist0, vdv: 0, shown: false,
     // the smooth camera: the rise's rate, the aim's height rate, the swing's and the lane turn's rates, the step's mouse turn, and a
     // count of snaps (a view after a snap is not blended with the one before)
-    liftV: 0, tyV: 0, swingV: 0, laneV: 0, mouseYaw: 0, mousePitch: 0, snaps: 0, pitchT: 9, prate: 0, cross: false, liftA: 0, ahead: false
+    liftV: 0, tyV: 0, swingV: 0, laneV: 0, mouseYaw: 0, mousePitch: 0, snaps: 0, pitchT: 9, prate: 0, cross: false, liftA: 0, ahead: false, calmT: 0
   };
   const NEAR = 0.5, TOP = 1.35, DIP = 0.1, LIFT = 0.08, THIN = 0.55, SHORT = 0.6, AHEAD = 0.25, RISE = 4, GRACE = 0.15, HEAD = 1.3, CHEST = 0.8, IN = 0.15, OUT = 0.25;
   // the most speed coming in, m/s: past something between (PULL) and to keep the eye out of a wall (SQUEEZE);
@@ -547,7 +547,8 @@ export function makeCamera(walk, o = {}) {
   // turn: (c, s, dt, looked) -> true when a run's camera took the place of the swing this step
   function follow(s, dt, inp = {}, turn = null) {
     const ox = inp.ox || 0, oy = inp.oy || 0, yaw0 = c.yaw, pitch0 = c.pitch, lift0 = c.lift;
-    let looked = Math.abs(ox) > 0.01 || Math.abs(oy) > 0.01;
+    // a finger held on the look band counts as looking even while it is still (input.js looking): no turn by itself under a thumb
+    let looked = !!inp.looking || Math.abs(ox) > 0.01 || Math.abs(oy) > 0.01;
     c.yaw += ox * (inp.rate ?? 2.6) * dt;
     c.pitch = clamp(c.pitch + oy * 1.6 * dt, 0.08, 1.05);
     if (inp.dyaw) { c.yaw += inp.dyaw; looked = true; }
@@ -566,7 +567,11 @@ export function makeCamera(walk, o = {}) {
     if (c.turning && !was) c.from = before;
     let swing = 0;
     if (!ran && autoTurn(c) && sp > 1) {
-      const d = wrap(s.yaw + Math.PI - c.yaw);
+      /* behind the move held, not behind the figure: with a move held at angle a off straight ahead, the view swings to the yaw from
+         which that same hold runs the way the figure runs now (s.yaw + π + a). Swung behind the figure itself, a hold 27° off ahead
+         turned the move with the view and the view circled at 13°/s for as long as it was held (gloam-downs-calm-camera, fix 1) */
+      const mx = inp.mx || 0, mz = inp.mz || 0, a = Math.hypot(mx, mz) >= 0.2 ? Math.atan2(mx, mz) : 0;
+      const d = wrap(s.yaw + Math.PI + a - c.yaw);
       if (Math.abs(d) < 2.6) swing = dt > 0 ? d * Math.min(1, dt * AUTO.swing * Math.min(1, sp / 5)) / dt : 0;
     }
     // the swing's rate builds and falls off eased; look input, the mouse taken or a run's camera stop it at once (the player wins)
@@ -834,6 +839,17 @@ export function makeCamera(walk, o = {}) {
       }
       d = e; v = dt > 0 ? (d - c.dist) / dt : 0;
     }
+    /* (fix 12) the clear eye nearest where this step began, coming in by no more than SQUEEZE·dt and rising by no more than RISE·dt,
+       with the rise of this step, or held, or a little more -> { d, lift } or null */
+    let calm = null;
+    const calmIn = (liftNow, liftWas) => {
+      const lifts = [liftNow, liftWas];
+      for (let l = Math.max(liftNow, liftWas) + 0.01; l <= Math.max(liftNow, liftWas) + RISE * dt + 1e-9; l += 0.01) lifts.push(l);
+      for (let e = c.dist; e >= Math.max(NEAR, c.dist - SQUEEZE * dt) - 1e-9; e -= 0.05)
+        for (const l of lifts) if (c.pitch + l <= TOP && eyeOpen(tx, ty, tz, c.yaw, c.pitch + l, e)) return { d: e, lift: l };
+      return null;
+    };
+    if (room0 >= d - 0.05) c.calmT = 0;
     if (d > room0 && !at(1)) {
       // the end of the turn is clear, but the way there crosses a wall
       const crossed = eyeOpen(tx, ty, tz, c.yaw, pitch, d);
@@ -860,6 +876,15 @@ export function makeCamera(walk, o = {}) {
         // the lean held back with the rest of the step's turn: c.off keeps only the share of it on screen
         c.off -= leant * (1 - lo);
         pitch = Math.min(TOP, c.pitch + c.lift);
+      } else if (Math.abs(turnBy) < 1e-3 && dt > 0 && c.hidden <= GRACE && c.calmT <= GRACE && (calm = calmIn(c.lift, lift0))) {
+        /* no turn: the eye's way in (the spring's step, the aim moving down a slope, this step's rise) meets a wall. The eye comes in by
+           no more than SQUEEZE·dt and rises by no more than RISE·dt, to the nearest clear point; it jumped in 1.25 to 1.55 m in one step
+           here (gloam-downs-calm-camera, fix 12). Only where neither can clear it, or the figure has been hidden past GRACE (a wall
+           come between: the eye goes through to the first clear distance, as before), does it go on in at once */
+        c.lift = calm.lift; pitch = Math.min(TOP, c.pitch + c.lift);
+        d = calm.d; v = (d - c.dist) / dt;
+        // (how long it has held the figure hidden so: past GRACE it goes through, as above)
+        c.calmT = room0 < d - 0.05 ? c.calmT + dt : 0;
       } else {
         at(1);
         if (dc < d) v = 0;
