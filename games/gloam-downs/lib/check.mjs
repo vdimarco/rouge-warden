@@ -71,8 +71,8 @@ export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, world
 /* ---------------- the hall between runs (gloam-downs-hub design.md "Decision 2" and "Decision 3") ----------------
    No beacon, wisps or lattice colours. Its own budget, every station reached from the spawn, every station within 6 m of the walk from
    the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room (design.md "Hall light"): mean
-   luminance 0.22 to 0.34 (the download limit is 0.425 MB since gloam-downs-lamproom-alive: the hall's light, design.md "Budget"), 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
-export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.425e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, bakeMs: 20000 };
+   luminance 0.22 to 0.34 (the download limit is 0.42 MB since gloam-downs-lamproom-alive: the hall's light, design.md "Budget"), 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
+export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.42e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, bakeMs: 20000 };
 export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, frame, ms, growIds = [], toPath } = {}) {
   const out = [], H = HUB_BUDGET;
   const ok = (cond, what) => out.push({ ok: !!cond, what });

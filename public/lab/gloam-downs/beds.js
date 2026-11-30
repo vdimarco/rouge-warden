@@ -24,8 +24,8 @@ export const BEDS = {
      the hall's near voices (NEAR), each heard only within its r */
   lamproom: { trim: -12, wind: { f: 160, q: 0.5, db: -10, wander: 0.2 }, sparse: [{ what: 'drip', every: [10, 25], pos: [-3.7, 2.5] }, { what: 'crackle', every: [2, 6], pos: [6.6, -4] }], gust: [], moths: true, near: 'lamproom' }
 };
-/* NEAR: voices that sit at a point of a place and are heard only within r m: lo dB (relative to the bed) at r, rising to hi at 1.6 m
-   or nearer. Pan and gain follow the lamplighter, smoothed over about 0.3 s. A voice with `once` is a one-shot on coming within it.
+/* NEAR: voices that sit at a point of a place and are heard only within r m: lo dB (relative to the bed) toward r (faded out over
+   its last metre, nearLevel), rising to hi at 1.6 m or nearer. Pan and gain follow the lamplighter, smoothed over about 0.3 s. A voice with `once` is a one-shot on coming within it.
    The Lamp-room: the Ember bell's hum (two sines 3 Hz apart near 220 Hz, beating), the well's water, the kiln's roar swelling with its
    breath, the fires on the front pillars and over the run door, and a chink of the blade rack on approach */
 export const NEAR = {
@@ -39,11 +39,16 @@ export const NEAR = {
     { what: 'chink', at: [6.6, 4.5], r: 2, once: true, lo: -10, hi: -10 }
   ]
 };
-// a near voice's level (dB, relative to the bed) at distance d, or null when it is out of hearing
+/* a near voice's level (dB, relative to the bed) at distance d, or null when it is out of hearing. Over the last NEAR_EDGE m before r a
+   held voice fades out to silence (-60 dB at r), so walking over its edge is no step; a one-shot keeps its level up to r */
+export const NEAR_EDGE = 1;
 export function nearLevel(v, d) {
   if (d > v.r) return null;
   const u = Math.max(0, Math.min(1, (v.r - d) / Math.max(0.01, v.r - 1.6)));
-  return v.lo + (v.hi - v.lo) * u;
+  const lv = v.lo + (v.hi - v.lo) * u;
+  if (v.once) return lv;
+  const e = Math.min(1, (v.r - d) / NEAR_EDGE);
+  return e >= 1 ? lv : Math.max(-60, lv + 20 * Math.log10(Math.max(1e-3, e)));
 }
 
 export function makeBeds(ctx, mix, { seed = 1 } = {}) {

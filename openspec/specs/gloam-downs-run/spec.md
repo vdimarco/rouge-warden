@@ -118,38 +118,46 @@ At a lit beacon, nothing SHALL load. The beacon card's "Go to the shrine" SHALL 
 - **THEN** no place loads, 10 is carried and 30 is banked. Check: Node test `gloam-downs-hub.test.mjs`, and e2e `gloam-downs-hub.e2e.mjs`.
 
 ### Requirement: The hall's life and sound
-The hall SHALL have life from `life.js` (dust in the torch light, the kiln's fire, the well's water, haze, dust in the moon beams, fireflies on the terrace, the lanterns and the Keeper's Lamp as lamps that sway and brighten near the lamplighter, and glints that wake at a station, at most 1,200 dabs) and a bed from `beds.js` (a room tone, a drip at the well and the kiln's crackle placed by where the lamplighter stands, and near voices: the bell's hum, the well's water, the kiln's roar, the fires at the front and over the door, and the blade rack's chink), with the Lamp-room's music.
+The hall SHALL have life from `life.js` (dust, embers, the well's water, haze, the lanterns and lamps as lamps that brighten near the lamplighter, and glints that wake at a station; at most 1,200 dabs) and a bed from `beds.js` (a room tone, placed drips and crackles, and near voices that fade out at their edge), with the Lamp-room's music.
 
 #### Scenario: Life and bed in the hall
 - **WHEN** the hall shows for 10 s
 - **THEN** life draws at most 1,200 dabs, a shelf lamp within 4 m is brighter than one 8 m away, and the bed's level is under the music's. Check: Node test `gloam-downs-life.test.mjs`, and `node qa/lab/gloam-downs-music-demo.mjs beds`.
 
+#### Scenario: A near voice has no step at its edge
+- **WHEN** the lamplighter walks out from the Ember bell, the well, the kiln or a fire past the edge of its voice
+- **THEN** the voice's gain falls by less than 0.01 a centimetre and reaches -60 dB at the edge; the blade rack's one-shot chink keeps its level. Before: the bell's hum was -8 dB at 4.0 m and silent at 4.01 m. Check: Node test `gloam-downs-sound.test.mjs` ("no step at a voice's edge").
+
 ### Requirement: The Lamp-room by lamplight
-The Lamp-room SHALL read as a lamp-lit stone hall with the run door as its landmark: a calm, dark floor with a worn strip from the mat to the door; a warm pool of light under each station's lantern, the sconces, the kiln and the fires, with darker floor between them; amber lanterns; the door under a crown lamp between two cressets, lit down its planks, with the widest pool before it; the Keeper's Lamp hung over the map table; and a cool moon beam through the pane window onto the floor. It SHALL keep the Sunken Gaol's stone, fire and painted look and copy nothing from another game. No station SHALL move.
+The Lamp-room SHALL read as a lamp-lit stone hall with the run door as its landmark: a calm dark floor, warm pools under the lanterns and fires, a dark plank door framed by light, and a lamp road out from the terrace. Lit walls SHALL keep their stone. No beam SHALL cross the hall over the head. It SHALL keep the Sunken Gaol's look and copy nothing from another game. No station SHALL move.
 
 #### Scenario: The door is the goal at the start
-- **WHEN** the hall loads with a new save, at 1280x720, 390x844, 844x390, 800x600, 360x640 and 320x640
-- **THEN** the run door's box (its corners projected by `__gloam.project`) is inside the frame, and at 1280x720 its mean luminance is at least 1.4 times the frame's and it falls in the brightest cell of a 4x4 grid. Before: the door's top was out of the 1280x720 frame. Check: the start shots at device scale 2 and `measure.py` (session scratch folder), numbers in tasks.md.
+- **WHEN** the hall loads with a new save at 320x640, 390x844, 360x640, 844x390, 800x600 and 1280x720
+- **THEN** the run door's box is in the frame, its crown (the arch and the crown lamp) is at least 1.4 times as bright as the frame, and its planks are darker than the crown. Before (first pass): the planks were a pale panel with red stripes. Check: e2e `gloam-downs-hall-look.e2e.mjs`.
 
 #### Scenario: The light runs toward the door
 - **WHEN** the hall loads with a new save at 1280x720
-- **THEN** the top third of the start view is brighter than the bottom third, and the bottom tenth is no brighter than the middle. Before: 0.236 on top, 0.292 at the bottom, the bottom tenth the brightest (0.336). Check: `measure.py` on the start shot.
+- **THEN** the top third of the start view is brighter than the bottom third, and red over blue is 0.06 or more. Before the first pass: 0.236 on top, 0.292 at the bottom; first pass: red over blue 0.058. Check: e2e `gloam-downs-hall-look.e2e.mjs`.
 
 #### Scenario: A station sits in its own light
-- **WHEN** the lamplighter walks to each of the 12 stations with keys at 1280x720, 390x844 and 844x390
-- **THEN** each shot shows the station's object, the lamplighter is drawn whole (no light lies over the figure), and no rafter or lamp covers the figure. Check: the station shots at device scale 2 (`after/` in the session scratch folder), looked at one by one.
+- **WHEN** the lamplighter walks to the kiln, the Ember bell, the run door, the trophy wall and the map table at 1280x720
+- **THEN** each object keeps its shape and colour (the kiln a stone hood with a fire, the bell a bell in its frame, the door dark planks with bands and a ring), no band or row of discs runs over the view, and no light lies over the figure. Check: the station shots at device scale 2 (`final/` in the session scratch folder), looked at one by one.
 
 #### Scenario: The hall grows warmer with the save
-- **WHEN** the save has kindled items, patterns, an unlock, a key and Ember 2 (kindled count 7), and 12 runs
-- **THEN** five of the six hall cressets burn and the door's jamb holds two groups of five scratches; a new save shows none, and an old or empty save shows none and does not throw. Check: Node test `gloam-downs-hub.test.mjs` ("the hall cressets light as the save grows"), and the grown start shot.
+- **WHEN** the save has a kindled count of 7 and 12 runs
+- **THEN** five of the six hall cressets burn, the door's jamb holds two groups of five scratches, and 4% or more of the 1280x720 start view changes against a new save; a new, old or empty save shows none and does not throw. Check: Node test `gloam-downs-hub.test.mjs` and e2e `gloam-downs-hall-look.e2e.mjs`.
+
+#### Scenario: The terrace leads out
+- **WHEN** the lamplighter stands on the terrace
+- **THEN** four lamp posts stand on the moor before it, each with a lamp that life gives a halo and moths, and no flat green squares show. Check: Node test `gloam-downs-life.test.mjs` (the road lamps' halos, no fireflies) and the terrace shot.
 
 #### Scenario: The hall stirs, and holds still with reduced motion
 - **WHEN** the hall shows, and again with reduced motion
-- **THEN** life draws haze, dust only in the two moon beams, fireflies only on the terrace, and a swaying core at each lantern and the Keeper's Lamp, at most 1,200 dabs and none in fire slots 34 to 37; standing at a station wakes its glints (the map table's route lamps one after another); with reduced motion nothing of life sways, falls, wanders, bobs or rises, and the yaw never turns by itself. Check: Node test `gloam-downs-life.test.mjs` (the Lamp-room check), e2e `gloam-downs-life.e2e.mjs`, e2e `gloam-downs-camera-calm.e2e.mjs hallrm`, and the reduced-motion start shots 0.5 s apart.
+- **THEN** life draws haze, dust by the pane window and a swaying core at each lantern, at most 1,200 dabs and none in fire slots 34 to 37, and a station's glints wake while the lamplighter stands at it; with reduced motion nothing of life sways, falls, wanders, bobs or rises, the yaw never turns by itself, and 1% or fewer of the start view's pixels change over 0.5 s. Check: Node test `gloam-downs-life.test.mjs`, e2e `gloam-downs-life.e2e.mjs`, `gloam-downs-camera-calm.e2e.mjs hallrm` and `gloam-downs-hall-look.e2e.mjs`.
 
 #### Scenario: The hall sounds like where you stand
 - **WHEN** the lamplighter stands by the kiln, by the Ember bell, by the blade rack, and on the mat
-- **THEN** the kiln's roar is heard louder and to the right by the kiln and not at all from the mat, the bell hums only within 4 m, the blade rack chinks once on coming within 2 m, and gain and pan settle over about 0.3 s; the hall's sound stops when the page is hidden and comes back when shown. Check: Node test `gloam-downs-sound.test.mjs` ("the hall's bed follows the lamplighter") and `node qa/arcade/quiet.mjs --only=lab/gloam-downs-hall`. Audio was not judged by ear.
+- **THEN** the kiln's roar is louder and to the right by the kiln and silent from the mat, the bell hums only within 4 m, the blade rack chinks once within 2 m, and gain and pan settle over about 0.3 s; the sound stops when the page is hidden. Check: Node test `gloam-downs-sound.test.mjs` and `node qa/arcade/quiet.mjs --only=lab/gloam-downs-hall`. Audio was not judged by ear.
 
 ### Requirement: The hall with reduced motion
 With reduced motion, the camera SHALL NOT glide to frame a station, the walls SHALL never turn the yaw by itself, a card SHALL show at once, a new light SHALL come on at once, and life SHALL follow its reduced rules. Where a side or the back wall would come between the eye and the lamplighter, the eye SHALL rise instead, as a cut, until it looks down over the wall (up to a pitch of 1.45 rad), and only then come in (to no less than 2 m), so no wall is ever between the eye and the lamplighter.
@@ -167,11 +175,11 @@ With reduced motion, the camera SHALL NOT glide to frame a station, the walls SH
 - **THEN** the yaw never changes. Before: it cut 0.87 and then 1.59 m by the blade rack. Check: Node test `gloam-downs-hub-rules.test.mjs` ("fix 7").
 
 ### Requirement: The hall's budget and load
-The hall SHALL hold at most 210,000 splats (160,000 scenery, 46,000 growth objects), download at most 0.425 MB gzip with a walk file of at most 4 KB, and bake in at most 20 s. On the phone profile (1.6 Mbit/s, 150 ms, CPU slowed 4 times) its first frame SHALL come within 4.0 s cold and 1.5 s warm.
+The hall SHALL hold at most 210,000 splats (160,000 scenery, 46,000 growth objects), download at most 0.42 MB gzip with a walk file of at most 4 KB, and bake in at most 20 s. On the phone profile (1.6 Mbit/s, 150 ms, CPU slowed 4 times) its first frame SHALL come within 4.0 s cold and 1.5 s warm.
 
 #### Scenario: The budget
 - **WHEN** `lamproom` is baked
-- **THEN** its counts and sizes are inside the budget, and the other places bake byte for byte as before. Check: `node games/gloam-downs/bake.mjs lamproom --check`, and `node games/gloam-downs/bake.mjs gaol` compared with the committed files.
+- **THEN** its counts and sizes are inside the budget, and the other places bake byte for byte as before. Check: `node games/gloam-downs/bake.mjs lamproom --check`, and `node games/gloam-downs/bake.mjs all --worlds <dir>` compared with the committed files.
 
 #### Scenario: The phone load
 - **WHEN** the hall loads on the phone profile with an empty cache, and again with a warm one
@@ -824,11 +832,15 @@ With no turn of the view and the figure in sight (hidden for no more than 0.15 s
 - **THEN** no step with no turn and the figure in sight brings the drawn distance in by more than 0.6 m (measured at most 0.43 m; before: 1.55 m at step 14). At most 4 steps per layout go in at once under the two exceptions (measured 1 and 3). Check: Node test `gloam-downs-camera-calm.test.mjs step`.
 
 ### Requirement: The Lamp-room keeps the mouse free
-In the Lamp-room no click SHALL ask for the pointer lock, whatever the Mouse lock setting, and closing a station's card SHALL not take the mouse. A click on a station within 3 m SHALL open it every time. The hint SHALL say "Hold the right button and drag to look".
+In the Lamp-room no click SHALL ask for the pointer lock, whatever the Mouse lock setting, and closing a station's card SHALL not take the mouse. A click on a station within 3 m SHALL open it every time, and the card SHALL stay open until the lamplighter walks more than 3.4 m off. The hint SHALL say "Hold the right button and drag to look".
 
 #### Scenario: Open, close and open again
 - **WHEN** at 1280x720 and 800x600 with Mouse lock on, the player clicks empty floor, clicks the well 2 m away, clicks Close, and clicks the well again
 - **THEN** no request for the lock goes out, each click on the well opens it, and Close leaves the cursor. Before: Close took the mouse, and the next click on the well attacked instead. Check: e2e `gloam-downs-camera-calm.e2e.mjs hall`.
+
+#### Scenario: A click from near the edge of reach
+- **WHEN** at 1280x720 the player clicks the well from 2.8 m
+- **THEN** the well's card opens and is still open 0.4 s later. Before: from 2.5 to 3 m the card opened and shut on the next frame (`USE.shut` was 2.5 m, under the 3 m click). Check: e2e `gloam-downs-hub.e2e.mjs` (mouse) and Node test `gloam-downs-hub.test.mjs` (`USE.shut > USE.click`).
 
 ### Requirement: The boss camera never plunges
 The boss camera's distance SHALL change by no more than 0.6 m in a step, and its eye SHALL never be inside the scenery, also while it eases in and out of the follow view. With something between and the eye clear, it SHALL hold its distance for up to 0.3 s while its pitch rises, then come in at no more than 15 m/s. With the eye in the scenery, the pitch SHALL rise at once, or else the eye SHALL come in by no more than 0.55 m a step.

@@ -10,7 +10,7 @@ export const HUB = 'lamproom';
 export const HUB_NAME = 'The Lamp-room';
 /* the rules of a station: a prompt within USE m of its point while the lamplighter faces its object within FACE degrees; its card
    shuts when the lamplighter walks SHUT m off or holds a move AWAY s; a click on a station within CLICK m opens it */
-export const USE = { r: 1.6, face: 70, shut: 2.5, away: 0.3, click: 3, quarter: 4 };
+export const USE = { r: 1.6, face: 70, shut: 3.4, away: 0.3, click: 3, quarter: 4 };
 /* The plan (design.md "Decision 4"). at: the point the lamplighter stands on; obj: where the object stands (the prompt faces it).
    The hall is 14 m wide (x -7 to 7); its back wall's inner face is at z = -7.6, so the trophy wall, the bell and the door stand at the
    back with room to stand in front of them. The front (z = 7) is open. The spawn stands 3.2 m inside it, so the first view, from the
@@ -33,16 +33,18 @@ export const STATIONS = [
 ];
 export const STATION_IDS = STATIONS.map(s => s.id);
 /* the hall's lights (gloam-downs-lamproom-alive design.md "Light"). LANTERNS: the lantern over each station, [x, y, z] of its glass,
-   and the chain's hook over it (hook y). KEEPER: the Keeper's Lamp over the map table, hung from the first rafter. CRESSETS: six iron
+   and the chain's hook over it (hook y). KEEPER: the Keeper's Lamp on the map table. CRESSETS: six iron
    baskets on the walls, cold in a new save, each lit when the save's kindled count (kindledCount) reaches its step in CRESSET_AT.
-   The bake hangs them all; life.js sways the lanterns and the Keeper's Lamp and wakes them as the lamplighter comes near */
+   The bake hangs them all; life.js sways the lanterns, and brightens them and the Keeper's Lamp as the lamplighter comes near */
 export const LANTERNS = {
   wick: [-5.75, 2.7, 4.5], blades: [5.75, 2.7, 4.5], offhand: [-5.75, 2.7, 1], shelf: [-5.9, 2.7, -2.5], window: [6.0, 2.7, 0.9],
   kiln: [5.6, 2.7, -5.4], trophy: [-3.5, 2.7, -6.6], bell: [3.2, 2.7, -6.4], well: [-3.7, 2.55, 1.55]
 };
 export const LANTERN_HOOK = 3.4;
-export const RAFTERS = [-3.6, -6.2], RAFTER_Y = 4.6;
-export const KEEPER = { at: [1.75, 4.0, -3.6], hook: RAFTER_Y, r: 0.3 };
+// the Keeper's Lamp stands on the map table's near corner (at: its flame; r: its cage)
+export const KEEPER = { at: [1.72, 1.2, -2.98], r: 0.13 };
+// the lamp road: low lamp posts [x, z, scale] out on the moor before the terrace, past the walk map's edge (scenery only)
+export const ROAD = [[-1.7, 12.9, 1], [1.7, 12.9, 1], [-2.0, 16.2, 1.15], [2.0, 16.2, 1.15]];
 // [x, y, z, nx, nz]: the point on the wall's face and the way out into the hall
 export const CRESSETS = [[-7, 2.6, 2.75, 1, 0], [7, 2.6, -2.15, -1, 0], [-5.6, 4.75, -7.6, 0, 1], [5.6, 4.75, -7.6, 0, 1], [-7, 2.6, -6.5, 1, 0], [7, 2.6, -6.6, -1, 0]];
 export const CRESSET_AT = [1, 2, 3, 5, 7, 10];

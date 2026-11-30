@@ -7,7 +7,7 @@
 // After GPU Gems ch. 7 and GPU Gems 3 ch. 6 (sway from the foot by height, one CPU value a gust) and Ink Studio's own motion kinds.
 import { on as busOn, emit } from './bus.js';
 import { mulberry } from '../kit/rng.js';
-import { LANTERNS, KEEPER, LANTERN_HOOK, USE } from './hub.js';
+import { LANTERNS, KEEPER, LANTERN_HOOK, ROAD, USE } from './hub.js';
 
 const TAU = Math.PI * 2;
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
@@ -79,15 +79,14 @@ export const LIFE = {
     mote: { name: 'stone', slots: [10, 11], n: 130, glow: true, at: 'lamp', d: 1.3 },
     ember: { slots: [EMBER], per: 3 },
     spot: { name: 'water', slots: [23], n: 12, station: 'well', y: 0.6, r: 0.45 },
-    /* (gloam-downs-lamproom-alive) a low warm haze, thicker in the door's and the Keeper's Lamp's pools; dust turning in the two moon
-       beams (the pane window's and the roof's, the boxes they light on the floor); fireflies over the terrace; the station lanterns
-       and the Keeper's Lamp as lamps of their own (halos, three moths each, brighter as the lamplighter comes), each swaying a little
-       on its chain; and at each station a few glints that wake only while the lamplighter stands at it */
+    /* (gloam-downs-lamproom-alive) a low warm haze, thicker in the door's and the Keeper's Lamp's pools; dust turning slowly down by the
+       pane window; the station lanterns, the Keeper's Lamp and the lamp road's lamps as lamps of their own (halos, three moths each,
+       brighter as the lamplighter comes), the hanging ones swaying a little; and at each station a few glints that wake only while the
+       lamplighter stands at it. (No fireflies: on the terrace they drew as flat green squares; gloam-downs-lamproom-fix) */
     mist: { name: 'flag', slots: [15], n: 140, spots: [[0, -6.3, 1.4], [0.6, -3.6, 1.9]] },
-    fall: { name: 'stone', slots: [11], n: 90, kind: K.fall, rg: [2.4, 3.6], sp: [0.06, 0.12], s: 0.014, boxes: [[4.7, 6.3, -1.7, 0.7], [-2.6, -1.4, -1.8, -0.6]] },
-    firefly: { name: 'ward', slots: [27], n: 20, box: [-7.5, 7.5, 7.8, 12.5] },
-    lamps: [...Object.values(LANTERNS), KEEPER.at],
-    sway: [...Object.values(LANTERNS).map(p => [...p, LANTERN_HOOK]), [...KEEPER.at, KEEPER.hook]],
+    fall: { name: 'stone', slots: [11], n: 90, kind: K.fall, rg: [2.4, 3.6], sp: [0.06, 0.12], s: 0.014, boxes: [[4.7, 6.3, -1.7, 0.7]] },
+    lamps: [...Object.values(LANTERNS), KEEPER.at, ...ROAD.map(([x, z, k]) => [x - Math.sign(x) * 0.3 * k, 1.12 * k, z])],
+    sway: Object.values(LANTERNS).map(p => [...p, LANTERN_HOOK]),
     moths: 3,
     wake: true,
     gust: false

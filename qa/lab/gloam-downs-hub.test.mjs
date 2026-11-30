@@ -177,6 +177,8 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert.deepEqual(H.quarterCool([480, 100, 0], [0, 101, 0]), [120, 100, 0]);
   assert.deepEqual(H.quarterCool([119], [120]), [119]);
   assert.equal(H.USE.quarter, 4);
+  // a card opened by a click from up to USE.click m must not shut on the next frame (gloam-downs-lamproom-fix)
+  assert(H.USE.shut > H.USE.click, `USE.shut ${H.USE.shut} > USE.click ${H.USE.click}`);
   pass('every row starts with its category word and colour edge; the blade rack and the stand pick the start items; the quick list\'s headings in order; the post\'s slots and quarter cooldowns', { rows: words.length });
 }
 

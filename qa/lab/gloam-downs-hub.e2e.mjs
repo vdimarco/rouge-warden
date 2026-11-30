@@ -193,14 +193,15 @@ try {
     // a click outside the card shuts it
     await page.mouse.click(60, 600);
     assert.equal(await mode(page), 'play');
-    // a click on a station within 3 m: the well, from 2 m
-    await before(page, 'well', 2);
+    // a click on a station within 3 m: the well, from 2.8 m (past USE.r; the card must stay open, so USE.shut is past USE.click)
+    await before(page, 'well', 2.8);
     const st = (await hall(page)).stations.find(s => s.id === 'well');
     const p = await G(page, s => window.__gloam.project([s.obj[0], s.y + 1.2, s.obj[1]]), st);
     await G(page, () => window.__gloam.release());
     await page.waitForFunction(() => !window.__gloam.state().mouse.locked);
     await G(page, () => window.__gloam.draw());
     await page.mouse.click(p[0], p[1]);
+    await page.waitForTimeout(400);
     assert.deepEqual([await mode(page), (await hall(page)).station], ['station', 'well']);
     assert.match(await page.textContent('#wellRecap'), /Banked: 0 glim/);
     await page.click('#bLampClose');
@@ -211,7 +212,7 @@ try {
     await page.click('#bList');
     assert((await hall(page)).quick);
     assert.deepEqual(errors, []);
-    pass('mouse: a click on the prompt opens the kiln, a click outside shuts it, a click on the well from 2 m opens it, the close button and the List button');
+    pass('mouse: a click on the prompt opens the kiln, a click outside shuts it, a click on the well from 2.8 m opens it and it stays open, the close button and the List button');
     await ctx.close();
   }
   if (part('touch')) {

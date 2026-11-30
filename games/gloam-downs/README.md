@@ -148,33 +148,35 @@ node games/gloam-downs/bake.mjs hub                                         # th
 ```
 
 - **The look.** A stone hall 14 m wide, lit by torches and the stations' own lamps (warm keys), with a cool fill from the moon over the open front. It has no front wall, so the follow camera sees in (the cut-away room). A flagstone terrace with two braziers lies before the open front. The same stone, fire and painted look as the Sunken Gaol.
-- **Its light** (`openspec/changes/archive/2026-11-30-gloam-downs-lamproom-alive/`). A calm, dark floor of 1.5 m slabs with a worn strip from the mat to the run door. Warm pools under every lantern, sconce and fire (`poolAt` in the biome: a lamp baked into the floor's colours and a small emissive core; `washAt`: soft emissive discs on a wall, the Gaol's lit-cell pattern), with dark floor between them. The run door is the landmark: a crown lamp over its arch, two cressets beside it, amber down the planks and the widest pool before it. The Keeper's Lamp hangs from an iron tie-rod over the map table, with an oak rafter behind it. A cool moon beam falls through the pane window and through the roof; set panes colour the window's patch. The lights' places are in `hub.js` (`LANTERNS`, `KEEPER`, `RAFTERS`, `CRESSETS`), so the bake and `life.js` agree.
+- **Its light** (`openspec/changes/archive/2026-11-30-gloam-downs-lamproom-alive/` and `...-gloam-downs-lamproom-fix/`). A calm, dark floor of 1.5 m slabs with a worn strip from the mat to the run door. Warm pools under every lantern, sconce and fire (`poolAt` in the biome: a lamp baked into the floor's colours and a small emissive core), with dark floor between them. Walls are lit only by baked lamps, never by emissive discs, so the stone keeps its blocks. The run door is the landmark: a crown lamp over its arch, two cressets beside it, the widest pool before it, and a dark plank door whose planks and bands keep their own colour, with light in the gaps at its sides and under it. The Keeper's Lamp is a small cage lamp on the map table. No beam crosses over the hall: from the hall camera one drew as a flat band over the back stations. A lamp road of four low posts leads out on the moor before the terrace. The lights' places are in `hub.js` (`LANTERNS`, `KEEPER`, `ROAD`, `CRESSETS`), so the bake and `life.js` agree.
 - **Growth at room scale.** Six hall cressets (`hall:1` to `hall:6`) light as `hub.js` `kindledCount` reaches 1, 2, 3, 5, 7 and 10 (ware levels, kindled items past the start ones, patterns found, unlocks, keys and the Ember level; no new save field). The door's right jamb holds a tally, a group of five scratches for every five runs (`tally:1` to `tally:8`).
 - **The plan.** `public/lab/gloam-downs/hub.js` `STATIONS` holds each station's point, face and object. The biome reads it, so the bake and the page agree. Every station is within 6 m of the walk from the spawn to the run door, and any two are 3.2 m apart or more.
 - **Its marks.** `ctx.door(p)` marks the run door, and `ctx.mark('station', { id, at, face, obj })` marks each station. The hall has a spawn and a door, and no beacon or wisps. Its JSON keeps `beacon` as the door's point with no radius and no fire, so the page's beacon code passes it by.
 - **Growth objects.** `ctx.grow(id, fn)` draws one object into a range of splats of its own, after everything else glows. The JSON lists them in `grow: [{ id, first, n }]`. `hub.js` `growIds()` names every one (a ware's rings, a pattern's lamp, a pane's glass, an unlock's wick, a blade, an off-hand, a key, an elite's plaque, an Ember ring), and `shown(rs, id)` says when the save owns it. The page sets a range's density to 0 or back, as it does for a wisp.
 - **The blade rack** draws each blade from `public/lab/gloam-downs/blade-looks.js`, the shapes the lamplighter holds in a run and the ground shows, so the rack, the figure and a found blade agree. A change to a look there means baking the hall again.
-- **Its life and bed.** `life.js` `LIFE.lamproom`: dust at the lamps, embers, the well's water, a low warm haze, dust in the moon beams, fireflies on the terrace, the lanterns and the Keeper's Lamp as lamps of their own (halos and moths that brighten near, a core that sways on its chain), and glints at each station that wake while you stand at it; no crows or gusts. `beds.js` `BEDS.lamproom`: a room tone, the drip placed at the well and the crackle at the kiln, and the near voices of `NEAR.lamproom` (the bell's hum, the well's water, the kiln's roar, the fires at the front and over the door, the blade rack's chink), each heard only near it and placed by where you stand. `qa/arcade/quiet.mjs` has a `lab/gloam-downs-hall` entry for the hall.
+- **Its life and bed.** `life.js` `LIFE.lamproom`: dust at the lamps, embers, the well's water, a low warm haze, dust by the pane window, the lanterns, the Keeper's Lamp and the road's lamps as lamps of their own (halos and moths that brighten near; the hanging ones' cores sway on their chains), and glints at each station that wake while you stand at it; no crows or gusts. `beds.js` `BEDS.lamproom`: a room tone, the drip placed at the well and the crackle at the kiln, and the near voices of `NEAR.lamproom` (the bell's hum, the well's water, the kiln's roar, the fires at the front and over the door, the blade rack's chink), each heard only near it, placed by where you stand, and faded to silence over the last metre before its edge. `qa/arcade/quiet.mjs` has a `lab/gloam-downs-hall` entry for the hall.
 
 `--check` holds the hall to its own rules (`checkHub()` in `lib/check.mjs`), not to a place's:
 
 | Rule | Limit | Now |
 |---|---|---|
-| splats | 210,000 or fewer | 155,708 (150,953 before the light change) |
-| the hall's scenery | 160,000 or fewer | 140,881 (137,005) |
-| growth objects | 46,000 or fewer | 7,343 (219 ranges; 6,863 and 205) |
-| download (splats, walk map, JSON) | 0.425 MB or less (0.40 before the light change) | 0.421 MB (0.389) |
+| splats | 210,000 or fewer | 147,179 (150,953 before the light change) |
+| the hall's scenery | 160,000 or fewer | 132,927 (137,005) |
+| growth objects | 46,000 or fewer | 7,017 (219 ranges; 6,863 and 205) |
+| download (splats, walk map, JSON) | 0.42 MB or less (0.40 before the light change) | 0.410 MB (0.389) |
 | walk file | 4 KB or less | 2.2 KB |
-| bake | 20 s or less | about 8 to 10 s |
-| start view | mean luminance 0.22 to 0.34 | 0.233 (0.270 before: the floor is darker now, between the pools) |
-| bright pixels (over 0.55) | 0.3% to 8% | 1.31% |
-| near white (over 0.92) | 1% or fewer | 0.09% |
-| the flagstones in the start view | mean luminance 0.18 or more | 0.208 (0.239) |
-| the flagstones' warmth (red over blue) | 0.10 or more | 0.131 (0.144) |
+| bake | 20 s or less | about 8 s |
+| start view | mean luminance 0.22 to 0.34 | 0.223 (0.270 before: the floor is darker now, between the pools) |
+| bright pixels (over 0.55) | 0.3% to 8% | 1.42% |
+| near white (over 0.92) | 1% or fewer | 0.08% |
+| the flagstones in the start view | mean luminance 0.18 or more | 0.202 (0.239) |
+| the flagstones' warmth (red over blue) | 0.10 or more | 0.128 (0.144) |
 
-Why 0.425 MB: the light the player asked for costs about 5,000 splats (rafters, the Keeper's Lamp, the cressets, the pools and the corner props), and the far moor was already made coarser to pay part of it. The gzipped size moves by up to 10 KB with small changes that add or remove only a few hundred splats, so 0.42 MB could not be held with any margin. The hall is one fetch, cached after the first.
+Why 0.42 MB: the light the player asked for costs splats (the cressets, the pools, the lamp road and the corner props), and the far moor was made coarser to pay part of it. The gzipped size jumps with small changes because of how the splat codec packs blocks of 2048 rows (`openspec/changes/archive/2026-11-30-gloam-downs-lamproom-fix/design.md` "The download"): measure with `--check` after every change, and prefer coarser thin props (fine iron bars cost about 5 bytes a splat). The hall is one fetch, cached after the first.
 
-It also checks that the start stands on the ground, that no reached cell is a trap, that the door and every station can be reached, that each station is within 6 m of the path, and that every growth id of `hub.js` is baked once and has splats. The five places of the downs and the Lattice still bake byte for byte as before.
+`qa/lab/gloam-downs-hall-look.e2e.mjs` measures the start view from page shots: the door in frame at the six layouts with a bright crown over dark planks, the light toward the door, the warmth, a grown save's change, and reduced motion holding still.
+
+It also checks that the start stands on the ground, that no reached cell is a trap, that the door and every station can be reached, that each station is within 6 m of the path, and that every growth id of `hub.js` is baked once and has splats. The five places of the downs and the Lattice still bake byte for byte as before. The walk map changed a little on the floor in the light change (the coal, the wick bucket and the stools by the well), with no path or station blocked.
 
 ## The combat run: zones, foes and the boss
 

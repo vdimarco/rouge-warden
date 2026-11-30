@@ -684,7 +684,13 @@ const swingAt = (S, t, id = 'cut1') => {
   const bellFar = at(3.2, -2.5)['hum@3.2,-7.3'].gain, bellNear = at(3.2, -6.6)['hum@3.2,-7.3'].gain;
   assert(bellFar === 0 && bellNear > 0, `the bell: ${bellFar} at 4.8 m, ${bellNear} at 0.7 m`);
   const hum = NEAR.lamproom.find(v => v.what === 'hum');
-  assert(nearLevel(hum, 4.01) === null && nearLevel(hum, 4) === hum.lo && nearLevel(hum, 1.6) === hum.hi && nearLevel(hum, 0.5) === hum.hi);
+  assert(nearLevel(hum, 4.01) === null && nearLevel(hum, 4) <= -60 && nearLevel(hum, 1.6) === hum.hi && nearLevel(hum, 0.5) === hum.hi);
+  // (gloam-downs-lamproom-fix) no step at a voice's edge: the gain falls smoothly (under 0.01 a centimetre) to silence over its last metre
+  for (const v of NEAR.lamproom.filter(v => !v.once)) {
+    let prev = nearLevel(v, 0);
+    for (let d = 0.01; d <= v.r; d += 0.01) { const l = nearLevel(v, d), g = q => 10 ** (q / 20); assert(l <= prev + 1e-9 && g(prev) - g(l) < 0.01, `${v.what} at ${d.toFixed(2)} m: ${prev} to ${l} dB`); prev = l; }
+    assert(prev <= -59, `${v.what} at its edge: ${prev}`);
+  }
   // the blade rack chinks once on coming within 2 m, and not again while standing there
   at(0, 3.8); at(5.5, 4.5); at(5.6, 4.5);
   assert.equal(B.log.filter(e => e.what === 'chink').length, 1, 'the blade rack\'s chink');

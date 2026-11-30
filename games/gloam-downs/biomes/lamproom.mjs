@@ -10,14 +10,13 @@
 // The light (openspec/changes/archive/2026-11-30-gloam-downs-lamproom-alive/design.md "Light"): a calm, dark floor with a worn strip from the mat to the run
 // door; warm pools under every lantern, sconce and fire, with dark floor between them (a light order: the exit and the important things
 // keyed, a dim fill elsewhere, after Robert Yang et al., GDC 2018); the run door as the one tall, lit landmark at the far end, under its
-// crown lamp (Scott Rogers, GDC 2009); a warm fire's hot core falling off fast to a cool dark, and a cool moon beam through the pane
-// window against it (James Gurney's notes on candlelight and on warm and cool light); the Keeper's Lamp hung from the rafters over the
-// map table; the stations dressed in small groups (Dan Cox, GDC); and things that say whose hall this is (Harvey Smith and Matthias
-// Worch, GDC 2010). A pool is a lamp baked into the floor's colours and a small emissive core; the washes on the walls are the
-// Sunken Gaol's own lit-cell pattern (soft emissive dabs). All of it is baked still.
+// crown lamp (Scott Rogers, GDC 2009); a warm fire's hot core falling off fast to a cool dark (James Gurney's notes on candlelight);
+// the Keeper's Lamp on its stand over the map table; a lamp road out from the terrace; the stations dressed in small groups (Dan Cox, GDC); and things that say whose hall this is (Harvey Smith and Matthias
+// Worch, GDC 2010). A pool is a lamp baked into the floor's colours and a small emissive core. The walls are lit only by baked lamps,
+// never by flat emissive washes, so the stone keeps its blocks (gloam-downs-lamproom-fix). All of it is baked still.
 import { yawAx } from '../lib/props.mjs';
 import { tile, fire as flameAt } from '../lib/common.mjs';
-import { STATIONS, HALL, growIds, LANTERNS, LANTERN_HOOK, RAFTERS, RAFTER_Y, KEEPER, CRESSETS, TALLY_N } from '../../../public/lab/gloam-downs/hub.js';
+import { STATIONS, HALL, growIds, LANTERNS, LANTERN_HOOK, KEEPER, ROAD, CRESSETS, TALLY_N } from '../../../public/lab/gloam-downs/hub.js';
 import { UPGRADES, UNLOCKS } from '../../../public/lab/gloam-downs/run.js';
 import { PATTERNS, PANES, LAMP_KEYS, ABILITIES } from '../../../public/lab/gloam-downs/growth.js';
 import { BLADES, OFFHANDS } from '../../../public/lab/gloam-downs/gear.js';
@@ -30,8 +29,6 @@ const SIDE_H = 4.2, BACK_H = 5.4; // their heights
 const DOOR = { half: 1.1, h: 3.3 };
 const WIN = { z0: -1.65, z1: 0.65, y0: 1.05, y1: 2.65, mull: 0.1 }; // the pane window's opening in the right wall
 const st = id => STATIONS.find(s => s.id === id);
-// the way the moon's light travels in through the pane window (the beam, its patch on the floor, and the panes' colours in it)
-const MOON_D = (v => { const l = Math.hypot(...v); return v.map(q => q / l); })([-0.62, -0.75, 0.12]);
 
 export default {
   id: 'lamproom',
@@ -91,7 +88,7 @@ export default {
       const u = x / 1.5 + 0.3, v = z / 1.5 + (Math.floor(x / 1.5) & 1) * 0.5, fu = u - Math.floor(u), fv = v - Math.floor(v);
       const worn = Math.abs(x) < WORN.half && z > WORN.z0 && z < WORN.z1 ? Math.min(1, (WORN.half - Math.abs(x)) / 0.3) : 0;
       const joint = fu < 0.035 || fv < 0.035;
-      return (worn ? g15 : g3)(x, y, z) + 0.04 * (B.n3(Math.floor(u) * 1.7, Math.floor(v) * 1.3, 2) - 0.5) + (joint ? -0.3 : 0) + 0.08 * worn;
+      return 0.05 + (worn ? g15 : g3)(x, y, z) + 0.04 * (B.n3(Math.floor(u) * 1.7, Math.floor(v) * 1.3, 2) - 0.5) + (joint ? -0.3 : 0) + 0.08 * worn;
     };
     // the walls' glow is mostly the stone's own lighter shades with a warm tint at the top, so a torch's light on stone reads as a
     // lit wall and not a flat orange smear
@@ -125,21 +122,14 @@ export default {
         B.disc(x, 0.065, z, UP, Math.min(0.12, d * 0.035), 0.01, PL(fire[3]), 1.2 * k, { em: true, nd: true });
       });
     };
-    // a wash of light on a wall at (x, y, z), the wall facing n; w and hh: its half width and height
-    const washAt = (x, y, z, n, w, hh, k = 1) => ctx.glow(() => {
-      const ax = Math.abs(n[0]) > 0.5 ? [0, 0, 1] : [1, 0, 0];
-      for (let i = -1; i <= 1; i++) for (const [dy, c, a, sc] of [[0, sd[0], 0.8, 1], [0.15, fire[1], 0.4, 0.6]]) {
-        const px = x + ax[0] * i * w * 0.45 + n[0] * 0.015, pz = z + ax[2] * i * w * 0.45 + n[2] * 0.015;
-        B.disc(px, y + dy * hh, pz, n, Math.min(w, hh) * 0.55 * sc, 0.01, PL(c), a * k * (i ? 0.7 : 1), { em: true, nd: true });
-      }
-    });
     // an iron cresset: a bracket out of the wall and an open basket of bars; lit, a fire in it
     const cresset = (x, y, z, nx, nz, lit, { s = 0.85, r = 5.5 } = {}) => {
       const ox = x + nx * 0.45, oz = z + nz * 0.45;
-      S.tube([[x, y - 0.35, z], [ox, y - 0.12, oz]], 0.06, 0.05, ironM, { res: 0.07 });
-      S.ball([ox, y - 0.06, oz], [0.2, 0.08, 0.2], ironM, { res: 0.07 });
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; S.tube([[ox + Math.cos(a) * 0.14, y - 0.06, oz + Math.sin(a) * 0.14], [ox + Math.cos(a) * 0.26, y + 0.22, oz + Math.sin(a) * 0.26]], 0.022, 0.022, ironM, { res: 0.06 }); }
-      if (lit) ctx.fire([ox, y + 0.06, oz], s, { k: 0.9, r, embers: false });
+      // (coarse: thin bars at a fine res cost about 5 bytes a splat in the download; gloam-downs-lamproom-fix)
+      S.tube([[x, y - 0.35, z], [ox, y - 0.12, oz]], 0.06, 0.05, ironM, { res: 0.1 });
+      S.ball([ox, y - 0.06, oz], [0.2, 0.08, 0.2], ironM, { res: 0.1 });
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; S.tube([[ox + Math.cos(a) * 0.14, y - 0.06, oz + Math.sin(a) * 0.14], [ox + Math.cos(a) * 0.26, y + 0.22, oz + Math.sin(a) * 0.26]], 0.026, 0.026, ironM, { res: 0.09 }); }
+      if (lit) ctx.fire([ox, y + 0.06, oz], s, { k: 0.75, r, embers: false });
       return [ox, y, oz];
     };
 
@@ -151,7 +141,7 @@ export default {
          not the dark moor (the follow camera stands out here, 9 m behind the lamplighter) */
       const T = { x: 8.2, z1: FRONT + 4.6 };
       tile(S, h, floorM, { x0: -T.x, x1: T.x, z0: FRONT + 0.6, z1: T.z1, res: 0.36 });
-      S.box([0, -0.12, T.z1 + 0.15], [T.x + 0.1, 0.16, 0.2], rough, { rd: 0.05, res: 0.12 });
+      S.box([0, -0.12, T.z1 + 0.15], [T.x + 0.1, 0.16, 0.2], rough, { rd: 0.05, res: 0.16 });
       tile(S, h, { ...moor, fat: 0.8 }, { x0: N[0], x1: N[1], z0: T.z1 + 0.35, z1: N[3], res: 0.48 });
       tile(S, h, { ...moor, fat: 0.8 }, { x0: N[0], x1: -T.x, z0: FRONT + 0.6, z1: T.z1 + 0.35, res: 0.4 });
       tile(S, h, { ...moor, fat: 0.8 }, { x0: T.x, x1: N[1], z0: FRONT + 0.6, z1: T.z1 + 0.35, res: 0.4 });
@@ -160,13 +150,13 @@ export default {
         S.tube([[bx, 0, bz], [bx, 0.95, bz]], 0.07, 0.06, ironM, { res: 0.05 });
         for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; S.tube([[bx, 0.5, bz], [bx + Math.cos(a) * 0.32, 0, bz + Math.sin(a) * 0.32]], 0.04, 0.035, ironM, { res: 0.04 }); }
         S.ball([bx, 1.02, bz], [0.36, 0.14, 0.36], ironM, { res: 0.05 });
-        ctx.fire([bx, 1.12, bz], 0.75, { k: 0.7, r: 4.0 });
+        ctx.fire([bx, 1.12, bz], 0.8, { k: 0.85, r: 5.5 });
         poolAt(bx, bz, 2.2);
       }
       // (behind the walls: only their tops' edges are ever seen, so coarser; gloam-downs-lamproom-alive)
-      tile(S, h, { ...moor, fat: 0.8 }, { x0: N[0], x1: X0 - 0.2, z0: N[2], z1: FRONT + 0.6, res: 0.4 });
-      tile(S, h, { ...moor, fat: 0.8 }, { x0: X1 + 0.2, x1: N[1], z0: N[2], z1: FRONT + 0.6, res: 0.4 });
-      tile(S, h, { ...moor, fat: 0.8 }, { x0: X0 - 0.2, x1: X1 + 0.2, z0: N[2], z1: BACK - 0.2, res: 0.4 });
+      tile(S, h, { ...moor, fat: 0.8 }, { x0: N[0], x1: X0 - 0.2, z0: N[2], z1: FRONT + 0.6, res: 0.5 });
+      tile(S, h, { ...moor, fat: 0.8 }, { x0: X1 + 0.2, x1: N[1], z0: N[2], z1: FRONT + 0.6, res: 0.5 });
+      tile(S, h, { ...moor, fat: 0.8 }, { x0: X0 - 0.2, x1: X1 + 0.2, z0: N[2], z1: BACK - 0.2, res: 0.5 });
       const M = [-50, 50, -50, 50];
       // the far moor: coarse, it is seen only past the open front (the hall camera looks in from over it)
       // (gloam-downs-lamproom-alive: coarser again, to pay for the hall's light; past 14 m it is fog and dark ground)
@@ -183,7 +173,6 @@ export default {
       S.tube([[x, y - 0.3, z], [ox, y - 0.06, oz]], 0.06, 0.05, ironM, { res: 0.05 });
       S.ball([ox, y, oz], [0.17, 0.1, 0.17], ironM, { res: 0.05 });
       ctx.fire([ox, y + 0.08, oz], s, { k, r, n: 2 });
-      washAt(x, y + 0.1, z, [nx, 0, nz], 0.7, 0.8, 0.9);
       poolAt(x + nx * 0.8, z + nz * 0.8, 1.3, z > 4 ? 0.4 : 0.8);
       ctx.glow(() => B.disc(x + nx * 0.03, y + 0.85, z + nz * 0.03, [nx, 0, nz], 0.22, 0.01, PL(ramp('ink')[0]), 0.35, { em: true, nd: true }));
     };
@@ -214,9 +203,14 @@ export default {
         S.box([x, y, BACK + 0.06], [0.2, 0.16, 0.24], rough, { ax: [[Math.cos(a - Math.PI / 2), Math.sin(a - Math.PI / 2), 0], [-Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2), 0], [0, 0, 1]], rd: 0.04, res: 0.08 });
       }
       // the door: tall planks, iron bands and a ring
-      S.box([0, DOOR.h / 2, BACK - 0.15], [DOOR.half - 0.1, DOOR.h / 2, 0.1], wood, { rd: 0.03, res: 0.08 });
-      for (const y of [0.6, 1.6, 2.6]) S.box([0, y, BACK - 0.03], [DOOR.half - 0.12, 0.05, 0.03], ironM, { rd: 0.01, res: 0.055 });
-      S.torus([0.45, 1.25, BACK + 0.02], 0.11, 0.025, ironM, { res: 0.025, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
+      // (their lit ramps stop at the wood's and the iron's own light tones, so the crown lamp never washes the door to a pale panel with
+      // red stripes; gloam-downs-lamproom-fix)
+      const plank = { r: [wd[0], wd[0], wd[1]], g: [wd[1], wd[2]], mod: (x, y, z) => grit(0.5)(x, y, z) + (((x + 2) / 0.36) % 1 < 0.1 ? -0.2 : 0) };
+      const band = { r: [iron[0], iron[0], iron[1]], g: [iron[0], iron[1]] };
+      S.box([0, DOOR.h / 2, BACK - 0.15], [DOOR.half - 0.1, DOOR.h / 2, 0.1], plank, { rd: 0.03, res: 0.08 });
+      for (const y of [0.6, 1.6, 2.6]) S.box([0, y, BACK - 0.03], [DOOR.half - 0.12, 0.05, 0.03], band, { rd: 0.01, res: 0.055 });
+      S.torus([0.45, 1.25, BACK + 0.02], 0.11, 0.025, band, { res: 0.025, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
+      for (const y of [0.6, 1.6, 2.6]) for (const x of [-0.55, 0, 0.55]) S.ball([x, y, BACK + 0.01], 0.035, band, { res: 0.025 });
       // the side walls; the right one around the window's opening
       S.box([X0 - WALL / 2, SIDE_H / 2 - 0.4, (BACK - WALL + FRONT) / 2], [WALL / 2, SIDE_H / 2 + 0.4, (FRONT - BACK + WALL) / 2], stone, { rd: 0.06, res: 0.16 });
       const xr = X1 + WALL / 2, seg = (za, zb2, ya, yb) => S.box([xr, (ya + yb) / 2, (za + zb2) / 2], [WALL / 2, (yb - ya) / 2, (zb2 - za) / 2], stone, { rd: 0.05, res: 0.16 });
@@ -225,11 +219,12 @@ export default {
       seg(WIN.z0, WIN.z1, -0.8, WIN.y0);
       seg(WIN.z0, WIN.z1, WIN.y1, SIDE_H);
       // the front: a low parapet between two fat pillars, each with a fire bowl on top
-      // (a dark stone, so the nearest thing in the view is the darkest, and the light runs toward the door; gloam-downs-lamproom-alive)
-      S.box([0, 0.2, FRONT + 0.25], [X1 - 0.3, 0.42, 0.25], { r: stn.slice(0, 3), g: [stn[1]], mod: grit(0.7) }, { rd: 0.06, res: 0.1 });
+      // (a dark, soot-warm stone, so the nearest thing in the view is the darkest and not a cold blue band, and the light runs toward the
+      // door; gloam-downs-lamproom-alive and -fix)
+      S.box([0, 0.2, FRONT + 0.25], [X1 - 0.3, 0.42, 0.25], { r: [stn[0], fl[0], fl[0], fl[1]], g: [fl[1], fl[2], sd[0]], mod: grit(0.7) }, { rd: 0.06, res: 0.15 });
       for (const s of [-1, 1]) {
         const px = s * (X1 + 0.05), pz = FRONT + 0.1;
-        S.lathe([px, -0.4, pz], 4.4, [0.62, 0.52], stone, { res: 0.11 });
+        S.lathe([px, -0.4, pz], 4.4, [0.62, 0.52], stone, { res: 0.14 });
         S.box([px, 4.1, pz], [0.72, 0.14, 0.72], rough, { rd: 0.05, res: 0.09 });
         S.ball([px, 4.38, pz], [0.48, 0.2, 0.48], ironM, { res: 0.06 });
         ctx.fire([px, 4.5, pz], 0.95, { k: 0.6, r: 4.5 });
@@ -245,7 +240,7 @@ export default {
       for (const z of [6.0, -0.6, -5.2]) sconce(X0 + 0.28, 2.15, z, 1, 0, { r: 4.0 });
       for (const z of [6.0, 2.4]) sconce(X1 - 0.28, 2.15, z, -1, 0, { r: 4.0 });
       // the two back torches either side of the door are cressets, so the door stands between two bigger fires
-      for (const x of [-1.9, 1.9]) { cresset(x, 2.75, BACK + 0.28, 0, 1, true, { s: 0.95, r: 5.5 }); washAt(x, 2.9, BACK, [0, 0, 1], 0.8, 1.1, 1); poolAt(x, BACK + 1.0, 1.8); }
+      for (const x of [-1.9, 1.9]) { cresset(x, 2.75, BACK + 0.28, 0, 1, true, { s: 0.9, r: 3.6 }); poolAt(x, BACK + 1.0, 1.8); }
       // banners on the back wall, between the stations
       for (const x of [-5.6, 5.6]) {
         S.box([x, 4.2, BACK + 0.36], [0.4, 0.04, 0.04], wood, { res: 0.055 });
@@ -261,7 +256,7 @@ export default {
       const [x, z] = st('well').obj;
       const ring = S.lathe([x, -0.2, z], 0.95, [0.78, 0.74], stone, { hold: true });
       const hollow = S.lathe([x, 0.1, z], 1.2, [0.56, 0.56], stone, { hold: true });
-      S.join('cut', ring, hollow, { res: 0.08, inner: stn.slice(0, 2) });
+      S.join('cut', ring, hollow, { res: 0.095, inner: stn.slice(0, 2) });
       S.box([x, 0.55, z], [0.56, 0.03, 0.56], water, { res: 0.07 });
       for (const s of [-1, 1]) S.box([x, 1.1, z + s * 0.72], [0.07, 1.1, 0.07], wood, { rd: 0.02, res: 0.055 });
       S.tube([[x, 2.1, z - 0.8], [x, 2.1, z + 0.8]], 0.06, 0.06, wood, { res: 0.055 });
@@ -344,10 +339,8 @@ export default {
       const mouth = S.ball([x - 0.5, 0.38, z], [0.42, 0.36, 0.34], stone, { hold: true });
       S.join('cut', body, mouth, { res: 0.07, inner: [stn[0], fire[0]] });
       S.ball([x + 0.05, 1.3, z], [0.5, 0.28, 0.72], rough, { res: 0.07 });
-      ctx.fire([x - 0.25, 0.2, z], 1.05, { k: 0.95, r: 4.6, n: 5 });
-      poolAt(x - 0.95, z, 1.4, 1.1);
-      // old soot up the hood from the kiln's mouth
-      ctx.glow(() => { for (let i = 0; i < 5; i++) B.disc(X1 - 0.65, 1.75 + i * 0.35, z + (i % 2 ? 0.15 : -0.1), [-1, 0, 0], 0.35 - i * 0.03, 0.01, PL(ramp('ink')[0]), 0.3, { em: true, nd: true }); });
+      ctx.fire([x - 0.25, 0.2, z], 0.95, { k: 0.9, r: 4.2, n: 5 });
+      poolAt(x - 1.1, z, 1.2, 0.7);
       // the hood: a breast of stone from the kiln to the wall's top, and a ledge under the hooks
       S.box([X1 - 0.32, 2.8, z], [0.34, 1.4, 1.3], stone, { rd: 0.05, res: 0.1 });
       S.box([X1 - 0.66, 1.62, z], [0.1, 0.05, 1.25], wood, { rd: 0.01, res: 0.05 });
@@ -380,10 +373,10 @@ export default {
     }
     // barrels and crates in the front corners, out of the way
     for (const [x, z] of [[-6.1, 6.3], [6.2, 6.4], [-5.9, -6.9]]) S.lathe([x, -0.05, z], 0.95, [0.38, 0.36], wood, { res: 0.07 });
-    for (const [x, z, a] of [[-5.2, 6.5, 0.3], [5.3, 6.6, -0.2]]) S.box([x, 0.32, z], [0.36, 0.34, 0.36], wood, { ax: yawAx(a), rd: 0.03, res: 0.05 });
+    for (const [x, z, a] of [[-5.2, 6.5, 0.3], [5.3, 6.6, -0.2]]) S.box([x, 0.32, z], [0.36, 0.34, 0.36], wood, { ax: yawAx(a), rd: 0.03, res: 0.08 });
 
-    /* ---- a lantern over each station (hub.js LANTERNS): amber glass round a small hot core, a soft halo, and a pool of warm light
-       on the floor under it and on the wall behind, so each station sits in its own light on dark floor ---- */
+    /* ---- a lantern over each station (hub.js LANTERNS): amber glass round a small hot core, its light baked on the stone round
+       it, and a pool of warm light on the floor under it, so each station sits in its own light on dark floor ---- */
     {
       const lantern = (x, y, z, top) => {
         S.tube([[x, top, z], [x, y + 0.24, z]], 0.015, 0.015, ironM, { res: 0.04 });
@@ -393,8 +386,6 @@ export default {
         ctx.lamp([x, y, z], 4.0, 1.15, true);
         ctx.glow(() => {
           B.iso(x, y, z, 0.045, PL(lamp[0]), 3, { em: true, nd: true });
-          B.iso(x, y + 0.02, z, 0.3, PL(fire[1]), 0.35, { em: true, nd: true });
-          for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; B.iso(x + Math.cos(a) * 0.2, y + Math.sin(a * 2) * 0.05, z + Math.sin(a) * 0.2, 0.1, PL(fire[2]), 0.22, { em: true, nd: true }); }
         });
       };
       for (const [id, [x, y, z]] of Object.entries(LANTERNS)) {
@@ -404,77 +395,47 @@ export default {
         else if (wallZ !== null) S.tube([[x, LANTERN_HOOK, wallZ], [x, LANTERN_HOOK, z]], 0.035, 0.035, ironM, { res: 0.06 });
         else S.tube([[x - 0.4, LANTERN_HOOK, z], [x + 0.4, LANTERN_HOOK, z]], 0.04, 0.04, wood, { res: 0.06 });
         lantern(x, y, z, LANTERN_HOOK);
-        // the pool: under the lantern and toward its station's point; the wash: on the wall behind a wall station
+        // the pool: under the lantern and toward its station's point
         const st0 = st(id), px = (x + st0.at[0]) / 2, pz = (z + st0.at[1]) / 2;
         poolAt(px, pz, id === 'well' ? 2.0 : 1.8);
-        if (wallX !== null) washAt(wallX, 1.9, z, [-Math.sign(wallX), 0, 0], 0.9, 1.0);
-        else if (wallZ !== null && id !== 'trophy') washAt(x, 2.0, BACK, [0, 0, 1], 0.9, 0.9);
       }
     }
 
-    /* ---- the roof timbers and the Keeper's Lamp: across the back half of the hall, an iron tie-rod and an oak rafter on the walls'
-       tops (none in the front half, so nothing crosses the lamplighter or a phone's view), and an iron cage lamp hung on chains from the
-       rod over the map table. Both are added after the walk map: they are over the head and never block the feet ---- */
-    const oak = { r: [wd[0], wd[0], wd[1]], g: [wd[1], wd[2], ramp('brass')[1]], mod: grit(0.5) };
-    ctx.later(() => {
-      // the front tie is a thin iron rod (an oak beam there crossed the view of the back stations); the back one is oak
-      RAFTERS.forEach((z, i) => {
-        if (i === 0) S.tube([[X0 - WALL, RAFTER_Y, z], [X1 + WALL, RAFTER_Y, z]], 0.045, 0.045, ironM, { res: 0.09 });
-        else S.box([0, RAFTER_Y, z], [X1 + WALL, 0.17, 0.15], oak, { rd: 0.03, res: 0.2 });
-      });
-      const [kx, ky, kz] = KEEPER.at, R = KEEPER.r, top = ky + 0.26, bot = ky - 0.28;
-      for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.3; S.tube([[kx, KEEPER.hook, kz], [kx + Math.cos(a) * R * 0.85, top, kz + Math.sin(a) * R * 0.85]], 0.015, 0.015, ironM, { res: 0.04 }); }
-      S.torus([kx, top, kz], R, 0.03, ironM, { res: 0.04 });
-      S.torus([kx, bot, kz], R * 0.72, 0.03, ironM, { res: 0.04 });
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; S.tube([[kx + Math.cos(a) * R, top, kz + Math.sin(a) * R], [kx + Math.cos(a) * R * 0.72, bot, kz + Math.sin(a) * R * 0.72]], 0.018, 0.018, ironM, { res: 0.04 }); }
-      S.ball([kx, bot - 0.02, kz], [R * 0.72, 0.04, R * 0.72], ironM, { res: 0.05 });
-      S.ball([kx, top + 0.05, kz], [R * 0.45, 0.07, R * 0.45], ironM, { res: 0.05 });
-      ctx.fire([kx, bot + 0.08, kz], 0.5, { k: 1.0, r: 6.5, embers: false });
-    });
-    ctx.glow(() => {
-      const [kx, ky, kz] = KEEPER.at;
-      B.iso(kx, ky - 0.05, kz, 0.4, PL(fire[1]), 0.4, { em: true, nd: true });
-      B.iso(kx, ky - 0.1, kz, 0.22, PL(fire[2]), 0.35, { em: true, nd: true });
-    });
-    poolAt(1.0, KEEPER.at[2], 4.5, 1.05);
+    /* ---- the Keeper's Lamp: a small iron cage lamp standing on the map table's near corner. No beams over the hall and no tall stand:
+       seen from the hall camera, a beam cut a band over the back stations and a stand crossed the view (gloam-downs-lamproom-fix) ---- */
+    {
+      const [kx, ky, kz] = KEEPER.at, R = KEEPER.r, top = ky + 0.16, bot = ky - 0.24;
+      S.torus([kx, top, kz], R, 0.02, ironM, { res: 0.04 });
+      S.torus([kx, bot + 0.02, kz], R, 0.02, ironM, { res: 0.04 });
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; S.tube([[kx + Math.cos(a) * R, top, kz + Math.sin(a) * R], [kx + Math.cos(a) * R, bot, kz + Math.sin(a) * R]], 0.016, 0.016, ironM, { res: 0.04 }); }
+      S.ball([kx, bot, kz], [R * 1.05, 0.03, R * 1.05], ironM, { res: 0.04 });
+      S.ball([kx, top + 0.05, kz], [R * 0.7, 0.06, R * 0.7], ironM, { res: 0.04 });
+      S.torus([kx, top + 0.15, kz], 0.05, 0.012, ironM, { res: 0.03, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
+      ctx.fire([kx, bot + 0.1, kz], 0.4, { k: 0.9, r: 3.5, embers: false });
+    }
+    poolAt(1.1, -3.6, 3.0, 0.9);
 
-    /* ---- the moon: a cool beam through the pane window onto the floor, and one through the open roof between the rafters, with a
-       cool patch where each lands (warm against cool; the dust in them is life's). Still dabs: nothing baked here moves ---- */
-    ctx.glow(() => {
-      const cool = [stn[3], stn[4], ramp('skyband')[2]];
-      const D = MOON_D;
-      // the beam through the window: sticks from the panes inward and down
-      for (let i = 0; i < 18; i++) {
-        const zc = B.rr(WIN.z0 + 0.15, WIN.z1 - 0.15), yc = B.rr(WIN.y0 + 0.15, WIN.y1 - 0.15), t = B.rr(0.3, yc / -D[1] - 0.2);
-        B.stick(X1 + D[0] * t, yc + D[1] * t, zc + D[2] * t, D, 0.35, 0.12, PL(B.pick(cool)), 0.09, { em: true, nd: true });
-      }
-      // where it lands: the window's opening laid on the floor
-      for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) {
-        const zc = WIN.z0 + (a + 0.5) * (WIN.z1 - WIN.z0) / 6, yc = WIN.y0 + (b + 0.5) * (WIN.y1 - WIN.y0) / 6, t = yc / -D[1];
-        B.disc(X1 + D[0] * t, 0.04, zc + D[2] * t, UP, 0.2, 0.01, PL(a === 0 || a === 5 || b === 0 || b === 5 ? stn[3] : stn[4]), 0.4, { em: true, nd: true });
-      }
-      // the roof beam: from above the front rafter's bay down onto the floor left of the walk
-      const R = (v => { const l = Math.hypot(...v); return v.map(q => q / l); })([0.35, -0.8, -0.55]), land = [-2.0, 0.04, -1.2];
-      for (let i = 0; i < 14; i++) {
-        const t = B.rr(0.4, 6.5), w = B.rr(-0.35, 0.35), u = B.rr(-0.35, 0.35);
-        B.stick(land[0] - R[0] * t + w, land[1] - R[1] * t, land[2] - R[2] * t + u, R, 0.45, 0.16, PL(B.pick(cool)), 0.06, { em: true, nd: true });
-      }
-      B.disc(land[0], 0.04, land[2], UP, 0.45, 0.01, PL(stn[3]), 0.45, { em: true, nd: true });
-      B.disc(land[0], 0.045, land[2], UP, 0.25, 0.01, PL(stn[4]), 0.4, { em: true, nd: true });
-    });
+    /* ---- the lamp road: four low lamp posts out from the terrace onto the moor, so the front of the view is a lit way out and not
+       black ground (hub.js ROAD; life gives each lamp its halo and moths) ---- */
+    for (const [x, z, s] of ROAD) {
+      const y0 = h(x, z);
+      S.tube([[x, y0 - 0.1, z], [x, y0 + 1.25 * s, z]], 0.06 * s, 0.045 * s, wood, { res: 0.06 });
+      S.tube([[x, y0 + 1.25 * s, z], [x - Math.sign(x) * 0.32 * s, y0 + 1.35 * s, z]], 0.025, 0.025, ironM, { res: 0.04 });
+      const lx = x - Math.sign(x) * 0.3 * s, ly = y0 + 1.12 * s;
+      S.ball([lx, ly + 0.15 * s, z], [0.08, 0.035, 0.08], ironM, { res: 0.04 });
+      S.ball([lx, ly, z], [0.06, 0.1, 0.06], { r: [fire[2], fire[3]], em: true }, { res: 0.04 });
+      ctx.lamp([lx, ly, z], 3.2 * s, 1.0, false);
+      ctx.glow(() => B.iso(lx, ly, z, 0.035, PL(lamp[0]), 3, { em: true, nd: true }));
+    }
 
-    /* ---- the stations' corners, dressed: a rug under the map table, coal and tongs by the kiln, a bucket of spent wicks by the rack,
+    /* ---- the stations' corners, dressed: coal by the kiln, a bucket for spent wicks by the rack,
        two stools by the well, and the marks of the lamplighters before you by the door ---- */
     {
-      const [mx, mz] = st('map').obj;
-      S.box([mx, 0.012, mz], [1.0, 0.012, 1.6], { r: [cl[0], cl[1]], mod: (x, y, z) => (Math.abs(x - mx) > 0.85 || Math.abs(z - mz) > 1.45 ? 0.35 : 0) + grit(0.3)(x, y, z) }, { res: 0.16 });
-      // coal heaped against the wall by the kiln, the tongs leant over it
+      // coal heaped against the wall by the kiln
       const coal = { r: [ramp('ink')[0], stn[0], stn[1]], mod: grit(1.2) };
       S.ball([6.35, 0.06, -5.65], [0.5, 0.24, 0.42], coal, { res: 0.11 });
-      S.tube([[6.15, 0.05, -5.95], [6.8, 1.1, -6.05]], 0.02, 0.02, ironM, { res: 0.04 });
-      // a bucket of spent wicks
+      // a bucket for the spent wicks
       S.lathe([-6.35, -0.02, 5.75], 0.42, [0.2, 0.17], wood, { res: 0.07 });
-      for (let i = 0; i < 3; i++) { const a = i * 2.4, r = 0.08 + 0.05 * (i % 2); S.tube([[-6.35 + Math.cos(a) * r, 0.3, 5.75 + Math.sin(a) * r], [-6.35 + Math.cos(a) * (r + 0.05), 0.5 + 0.03 * (i % 3), 5.75 + Math.sin(a) * (r + 0.05)]], 0.016, 0.014, { r: [ramp('ink')[0], wd[2]] }, { res: 0.03 }); }
       // two stools behind the well
       for (const dz of [-0.85, 0.85]) {
         S.lathe([-4.8, -0.02, 2.5 + dz], 0.46, [0.2, 0.17], wood, { res: 0.08 });
@@ -498,22 +459,20 @@ export default {
     ctx.door([HALL.door[0], yHall, HALL.door[1]]);
     for (const s of STATIONS) ctx.mark('station', { id: s.id, at: [s.at[0], yHall, s.at[1]], face: s.face, obj: s.obj });
     /* the run door is the hall's landmark (design.md "The door"): a crown lamp over its arch, an iron fan of bars round a fire bowl,
-       the brightest warm thing in the hall; amber light down the planks and a wide pool on the flags before it */
+       the brightest warm thing in the hall, and a wide pool on the flags before it. The planks stay dark wood with their bands and ring;
+       the light behind the door shows as a thin hot line in the gaps at its sides and under it, so it still reads as a door */
     {
       const cy = DOOR.h + 1.05, cz = BACK + 0.32;
       S.tube([[0, cy - 0.45, BACK], [0, cy - 0.12, cz]], 0.07, 0.06, ironM, { res: 0.05 });
-      for (let i = 0; i <= 6; i++) { const a = Math.PI * (i / 6); S.tube([[Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, BACK + 0.05], [Math.cos(a) * 0.85, cy + Math.sin(a) * 0.85, BACK + 0.05]], 0.03, 0.03, ironM, { res: 0.05 }); }
-      S.torus([0, cy, BACK + 0.05], 0.85, 0.04, ironM, { res: 0.05, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
+      for (let i = 0; i <= 6; i++) { const a = Math.PI * (i / 6); S.tube([[Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, BACK + 0.05], [Math.cos(a) * 0.85, cy + Math.sin(a) * 0.85, BACK + 0.05]], 0.035, 0.035, ironM, { res: 0.075 }); }
+      S.torus([0, cy, BACK + 0.05], 0.85, 0.045, ironM, { res: 0.075, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
       S.ball([0, cy - 0.06, cz], [0.32, 0.12, 0.3], ironM, { res: 0.045 });
       ctx.fire([0, cy + 0.06, cz], 1.05, { k: 1.1, r: 7.5, n: 2 });
-      // the crown's light down the planks (its bowl would shadow them)
-      ctx.lamp([0, 2.4, BACK + 1.4], 3.6, 1.1, false);
       ctx.glow(() => {
-        B.iso(0, cy + 0.2, BACK + 0.12, 0.75, PL(fire[1]), 0.45, { em: true, nd: true });
-        B.iso(0, cy + 0.15, BACK + 0.2, 0.4, PL(fire[2]), 0.35, { em: true, nd: true });
+        B.iso(0, cy + 0.2, BACK + 0.12, 0.55, PL(fire[1]), 0.35, { em: true, nd: true });
+        // the gaps: a thin line of light down each side of the planks, inside the jambs
+        for (const sx of [-1, 1]) for (let y = 0.15; y < DOOR.h - 0.05; y += 0.12) B.stick(sx * (DOOR.half - 0.34), y, BACK + 0.0, [0, 1, 0], 0.07, 0.012, PL(y < 1 ? fire[3] : fire[2]), 3, { em: true, nd: true });
       });
-      washAt(0, 2.4, BACK - 0.06, [0, 0, 1], 0.9, 1.4, 1.6);
-      washAt(0, 3.6, BACK + 0.2, [0, 0, 1], 1.0, 0.7, 1.4);
       poolAt(0, BACK + 1.3, 2.4, 1.4);
     }
     ctx.glow(({ B }) => {
@@ -566,11 +525,6 @@ export default {
           for (let a = 0; a < 6; a++) for (let b = 0; b < 12; b++) {
             const z = zc - w / 2 + (a + 0.5) * (w / 6), y = WIN.y0 + (b + 0.5) * ((WIN.y1 - WIN.y0) / 12), edge = a === 0 || a === 5 || b === 0 || b === 11;
             B.iso(xr, y, z, 0.075, P(edge ? c[0] : c[(a + b) % 3 === 0 ? 0 : 1]), 2.2, { em: true, nd: true });
-          }
-          // its colour falls with the moon beam onto the floor patch (the beam's way: the moon block above)
-          for (let a = 0; a < 2; a++) for (let b = 0; b < 4; b++) {
-            const z = zc - w / 2 + (a + 0.5) * (w / 2), y = WIN.y0 + (b + 0.5) * ((WIN.y1 - WIN.y0) / 4), t = y / -MOON_D[1];
-            B.disc(X1 + MOON_D[0] * t, 0.05, z + MOON_D[2] * t, [0, 1, 0], 0.21, 0.01, P(c[(a + b) % 2]), 0.6, { em: true, nd: true });
           }
         });
       });
@@ -640,9 +594,10 @@ export default {
        its wall and a pool on the floor below, so a grown hall reads warmer from the start view */
     CRESSETS.forEach(([x, y, z, nx, nz], i) => grow(`hall:${i + 1}`, () => {
       const [ox, , oz] = cressetAt[i];
-      flameAt(B, ctx.P, [ox, y + 0.06, oz], 0.8);
+      flameAt(B, ctx.P, [ox, y + 0.06, oz], 1.05);
       for (let e = 0; e < 4; e++) B.iso(ox + B.rr(-0.15, 0.15), y + B.rr(0.1, 0.4), oz + B.rr(-0.15, 0.15), 0.03, P(B.pick([fire[3], fire[4]])), 2.5, { em: true, nd: true, k: 3, ph: B.rr(0, 1), sp: B.rr(0.4, 0.9), rg: 2.0, ex: 0.4 });
-      B.iso(ox, y + 0.25, oz, 0.55, P(fire[1]), 0.4, { em: true, nd: true });
+      B.iso(ox, y + 0.25, oz, 0.8, P(fire[1]), 0.32, { em: true, nd: true });
+      B.iso(ox, y + 0.2, oz, 0.4, P(fire[2]), 0.45, { em: true, nd: true });
       const ax = Math.abs(nx) > 0.5 ? [0, 0, 1] : [1, 0, 0];
       for (let j = -1; j <= 1; j++) {
         B.disc(x + nx * 0.04 + ax[0] * j * 0.45, y - 0.2, z + nz * 0.04 + ax[2] * j * 0.45, [nx, 0, nz], 0.55, 0.01, P(sd[0]), j ? 0.3 : 0.45, { em: true, nd: true });
@@ -650,6 +605,7 @@ export default {
       }
       if (y < 3.5) {
         const fx = x + nx * 1.0, fz = z + nz * 1.0;
+        B.disc(fx, 0.03, fz, UP, 0.8, 0.01, P(fl[2]), 0.3, { em: true, nd: true });
         B.disc(fx, 0.035, fz, UP, 0.5, 0.01, P(sd[0]), 0.45, { em: true, nd: true });
         B.disc(fx, 0.04, fz, UP, 0.3, 0.01, P(fl[3]), 0.5, { em: true, nd: true });
       }

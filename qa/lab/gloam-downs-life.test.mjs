@@ -18,6 +18,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { makeLife, LIFE, FIRE, RULES, ANSWER, K, MAX, LAMP, LAMP_PALE, EMBER } from '../../public/lab/gloam-downs/life.js';
 import { makeWalk } from '../../public/lab/gloam-downs/play.js';
+import { ROAD } from '../../public/lab/gloam-downs/hub.js';
 import { readFigures, makePool } from '../../public/lab/gloam-downs/pool.js';
 import { poolFor } from '../../public/lab/gloam-downs/figures.js';
 import { SPARKS } from '../../public/lab/gloam-downs/fight.js';
@@ -341,12 +342,12 @@ pass('the budget: life 1,200 splats or fewer, the place with its pool, the spark
   assert.equal(life.test().gusts, 0, 'lamproom: a gust');
   const still = place('lamproom', { still: true }).life.test();
   assert(!still.kinds[K.bob] && !still.kinds[K.rise] && !still.kinds[K.wander], `lamproom with reduced motion: ${JSON.stringify(still.kinds)}`);
-  // (gloam-downs-lamproom-alive) haze, dust in the moon beams, fireflies on the terrace, the lanterns as lamps that sway, and the
-  // stations' glints that wake only at the station
-  assert(s.uses.mist >= 100 && s.uses.fall >= 60 && s.uses.firefly >= 15 && s.uses.sway >= 18 && s.uses.wake >= 60, `lamproom: ${JSON.stringify(s.uses)}`);
-  assert(all.filter(d => d.use === 'firefly').every(d => d.z >= 7.5), 'lamproom: a firefly off the terrace');
-  const beams = [[4.7, 6.3, -1.7, 0.7], [-2.6, -1.4, -1.8, -0.6]];
-  assert(all.filter(d => d.use === 'fall').every(d => beams.some(b => d.x >= b[0] - 0.4 && d.x <= b[1] + 0.4 && d.z >= b[2] - 0.4 && d.z <= b[3] + 0.4)), 'lamproom: dust outside the moon beams');
+  // (gloam-downs-lamproom-alive) haze, dust by the pane window, the lanterns as lamps that sway, and the stations' glints that wake
+  // only at the station; no fireflies (gloam-downs-lamproom-fix: they drew as flat green squares); the lamp road's lamps have halos
+  assert(s.uses.mist >= 100 && s.uses.fall >= 60 && !s.uses.firefly && s.uses.sway >= 18 && s.uses.wake >= 60, `lamproom: ${JSON.stringify(s.uses)}`);
+  for (const [x, z] of ROAD) assert(life.test().halos.some(h => Math.hypot(h.x - x, h.z - z) < 1), `lamproom: no halo at the road lamp ${x}, ${z}`);
+  const beams = [[4.7, 6.3, -1.7, 0.7]];
+  assert(all.filter(d => d.use === 'fall').every(d => beams.some(b => d.x >= b[0] - 0.4 && d.x <= b[1] + 0.4 && d.z >= b[2] - 0.4 && d.z <= b[3] + 0.4)), 'lamproom: dust away from the pane window');
   assert(all.filter(d => d.use === 'sway').every(d => d.kind === K.sway), 'lamproom: a lantern that does not sway');
   assert(!still.kinds[K.sway] && !still.kinds[K.fall] && !still.kinds[K.flutter], `lamproom with reduced motion, sway or fall: ${JSON.stringify(still.kinds)}`);
   const lit = () => life.test({ all: true }).all.filter(d => d.use === 'wake' && d.d > 0);
