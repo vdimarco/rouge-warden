@@ -161,7 +161,7 @@ The player SHALL move relative to the camera with WASD, the arrow keys, the left
 - **THEN** it walks up the step without a jump. Check: Node test `gloam-downs.test.mjs`: it walks up steps of 0.35 to more than 0.9 high.
 
 ### Requirement: Look
-Q and E, the right stick, the mouse (see "Mouse look") or a touch drag on the look area SHALL turn the camera. The look area is the right half of a touch screen, and on an upright phone also the left half above 0.45 of the height. A touch drag SHALL turn the view by at least 0.009 rad per px, and on a narrow screen by enough that a swipe across half the width turns 120°. The camera SHALL follow behind the lamplighter with a framing for the window (see "The camera's framing"), and keep the scenery out of the way (see "The camera and the scenery"). It SHALL turn by itself only as "A calm camera" allows. In a run, the combat camera and the boss camera of gloam-downs-run SHALL apply.
+Q and E, the right stick, the mouse (see "Mouse look") or a touch drag on the look area SHALL turn the camera. The look area is the right half of a touch screen, and on an upright phone also the left half above 0.45 of the height. A touch drag SHALL turn the view by at least 0.009 rad per px, and on a narrow screen by enough that one swipe across the look band (the right half, half the width) turns about 120°. A swipe across the whole width of an upright phone's upper part turns about twice that. The camera SHALL follow behind the lamplighter with a framing for the window (see "The camera's framing"), and keep the scenery out of the way (see "The camera and the scenery"). It SHALL turn by itself only as "A calm camera" allows. In a run, the combat camera and the boss camera of gloam-downs-run SHALL apply.
 
 #### Scenario: Turn the camera
 - **WHEN** the player holds E or drags on the right half of a touch screen
@@ -169,7 +169,7 @@ Q and E, the right stick, the mouse (see "Mouse look") or a touch drag on the lo
 
 #### Scenario: A swipe on a narrow phone
 - **WHEN** at 390x844 and 320x640 with touch a finger swipes from 0.55 to 0.95 of the width at 0.35 of the height
-- **THEN** the view turns by 110° or more for each half width swiped (measured 120° at both; it was 66 to 84° per swipe). At 844 px and wider the turn per px is 0.009 rad as before. Check: e2e `gloam-downs-camera-calm.e2e.mjs touch`, and Node test `gloam-downs-touch.test.mjs` for `touchYaw`.
+- **THEN** the view turns by 110° or more for each half width swiped, so a swipe across the look band turns about 120° (measured 120° at both; it was 66 to 84° per swipe). At 844 px and wider the turn per px is 0.009 rad as before. Check: e2e `gloam-downs-camera-calm.e2e.mjs touch`, and Node test `gloam-downs-touch.test.mjs` for `touchYaw`.
 
 ### Requirement: Mouse look
 Where there is a mouse (see "What counts as a mouse"), the cursor SHALL show and the view SHALL turn with a drag: the right button held and dragged, or the left button held and dragged more than 4 px from where it pressed, at 0.0044 rad per px across and 0.0036 rad per px down. Where the player has turned Mouse lock on (see "Mouse lock switch") and the browser has the Pointer Lock API, a left click on the view SHALL take the mouse, with raw movement where the browser offers it, and SHALL also do what its button does. While the mouse is taken, a move with no button held SHALL turn the view: 0.0022 rad per px across and 0.0018 rad per px down, at most 120 px from one event. The pitch SHALL stay between 0.08 and 1.05 rad. No click SHALL turn the view while the mouse is taken.
@@ -234,11 +234,15 @@ In the explorer, while the mouse is taken, the left button SHALL jump, and a hel
 - **THEN** Walk takes the mouse, Escape frees it and the hint shows, the first click takes the mouse again and jumps, and the second click jumps more than 0.3 m. Check: e2e `gloam-downs-mouse.e2e.mjs`.
 
 ### Requirement: The mouse without pointer lock
-Where the browser has no pointer lock, or Mouse lock is off, a move with the right button held SHALL turn the view at twice the speed of "Mouse look", and so SHALL a move with the left button held once it is more than 4 px from where it pressed. The left button SHALL still jump (in a run, attack) on its press.
+Where the browser has no pointer lock, or Mouse lock is off, a move with the right button held SHALL turn the view at twice the speed of "Mouse look", and so SHALL a move with the left button held once it is more than 4 px from where it pressed. The left button SHALL still jump (in a run, attack) on its press, once: once its drag has gone past 4 px, the held left button SHALL only look, and SHALL not keep the string going or jump higher.
 
 #### Scenario: No pointer lock
 - **WHEN** the browser has no pointer lock, and the player drags with the right button and then with the left button
 - **THEN** both drags turn the view, the left press attacks, and the hint gives the right drag. Check: e2e `gloam-downs-mouse.e2e.mjs` (in a run) and Node test `gloam-downs-mouse.test.mjs` (which button does what in the explorer).
+
+#### Scenario: A slow left drag over a post
+- **WHEN** at 1280x720 with Mouse lock off the player presses the left button with a post 2 m ahead and drags 240 px over 1.5 s
+- **THEN** the view turns more than 20° (measured 58.5°) and the post is struck at most once (measured 1; before: 5 strikes). Check: e2e `gloam-downs-camera-calm.e2e.mjs leftdrag`.
 
 ### Requirement: A refused pointer lock
 A refusal of the pointer lock, or a request with no answer in 2 s, SHALL keep the page from asking again for 1.5 s, and for 5 s after a second refusal in a row. The page SHALL never ask again by itself: only the next left click on the view asks, once the wait is over. The free mouse SHALL work all the while. Until the mouse is taken, the hint SHALL say "Hold the right button and drag to look".
@@ -273,7 +277,7 @@ With Mouse lock on, the help card SHALL say "Click the view to take the mouse. M
 - **THEN** that same button is pressed: a card that shows does not change its height under the tap. A tap round the help box leaves it open. Check: e2e `gloam-downs-clicks.e2e.mjs taps`.
 
 ### Requirement: A calm camera
-The camera SHALL turn by itself (the swing behind a running lamplighter, the turn out of a blocked lane, and a run's combat camera) only after 2 s with no look input, and the boss camera only after 0.6 s. A finger held on the look band SHALL count as look input for as long as it is down, moving or not. The camera SHALL never turn by itself while the mouse is taken, or while the player holds a move more than 35° from straight ahead or straight back. The swing SHALL aim behind the move held: with a move held at angle a off straight ahead it SHALL turn toward the yaw from which that hold runs the way the lamplighter runs now, so a held move never makes the view circle. It SHALL ease at 0.5 per second, times the speed up to 5 m/s. With reduced motion it SHALL never turn by itself. R and the Look tool SHALL still turn the view at once.
+The camera SHALL turn by itself (the swing behind a running lamplighter, the turn out of a blocked lane, and a run's combat camera) only after 2 s with no look input, and the boss camera only after 0.6 s. A finger held on the look band, and a free mouse's look drag held (the right button, or the left button once it has moved more than 4 px), SHALL count as look input for as long as it is down, moving or not. The camera SHALL never turn by itself while the mouse is taken, or while the player holds a move more than 35° from straight ahead or straight back. The swing SHALL aim behind the move held: with a move held at angle a off straight ahead it SHALL turn toward the yaw from which that hold runs the way the lamplighter runs now, so a held move never makes the view circle. It SHALL ease at 0.5 per second, times the speed up to 5 m/s. With reduced motion it SHALL never turn by itself. R and the Look tool SHALL still turn the view at once.
 
 #### Scenario: The mouse steers
 - **WHEN** the lamplighter runs to the side for 5 s with the mouse taken, or runs past an awake foe, or runs into a lane between walls
@@ -290,6 +294,10 @@ The camera SHALL turn by itself (the swing behind a running lamplighter, the tur
 #### Scenario: A thumb held still
 - **WHEN** a finger turns the view 1.5 rad and stays down without moving for 3 s, with the boss camera on, with a foe in the combat camera's range, and while the lamplighter runs
 - **THEN** the yaw does not change while the finger is down (within 0.01 rad), and each turn comes after its wait once it lifts. In the browser at 390x844 in the boss arena, after a 174 px drag and 2 s held, the view moved 0° (before: 66 to 75°). Check: Node test `gloam-downs-camera-calm.test.mjs held` and e2e `gloam-downs-camera-calm.e2e.mjs touch`.
+
+#### Scenario: A mouse drag held still
+- **WHEN** at 1280x720 with Mouse lock off (the default) in the Barrow Crown arena, with the boss camera on, the player drags the view away from the boss with the right button and holds the button still for 2 s; then the same with the left button
+- **THEN** the yaw does not change while the button is held (within 2°; measured 0°), and the boss camera turns again once it is let go. Before: it turned back about 46 to 52° after 0.6 s. Check: e2e `gloam-downs-camera-calm.e2e.mjs held`.
 
 ### Requirement: Tight spaces
 Where the scenery is close round the lamplighter, the camera SHALL keep it and the way ahead in view rather than zoom in. The eye SHALL use a room's height, up to 0.35 m under its ceiling. Under a roof over the feet, the aim SHALL come 1.55 m under the roof (at least 0.6 m over the feet); the view MAY dip under a lintel to a pitch of 0.1 where the dip stands at the full distance. It SHALL not take a rise that hides the head while a lower one sees it, nor a distance under 0.5 m.

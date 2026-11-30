@@ -254,6 +254,8 @@
   #bSound[aria-pressed="false"], #bMusic[aria-pressed="false"] { color: var(--ash); }
   /* Resume is the widest of the three in its row; the switches share the rest */
   #pauseRow #bResume { flex: 1.4; }
+  /* a narrow screen with a mouse: the second row's four buttons (with Mouse lock) go two by two, so no word spills or takes three lines */
+  @media (max-width: 520px) { #pauseRow .row:has(> #bLock:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; } }
   /* the run's first card: Begin the run is the main button and the widest; Explore, the walk with no foes, is the second choice */
   #runHelp #bBegin { flex: 1.6; }
   #runHelp #exploreLine { margin-bottom: 8px; font-size: 14px; }

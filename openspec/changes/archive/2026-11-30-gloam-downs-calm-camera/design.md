@@ -38,19 +38,25 @@ Measured on Barrow Crown at six layouts, 72 starts each with a mouse turn: no st
 
 ### The hall camera (fixes 7, 8, 9; C5)
 - The yaw the walls push turns at no more than 2.5 rad/s (`HALLCAM.turn`), read for where the aim will be 0.3 s on (`HALLCAM.ahead`). The part that stops the player's own turn into a wall or past ±63° still goes at once.
-- With reduced motion the walls never turn the yaw; the 4.4 m wall can be seen over.
+- With reduced motion the walls never turn the yaw. The 4.4 m wall cannot be seen over from the follow pitch (the review found the eye outside the east wall and a screen of wall), so where a side or the back wall would come between, the eye rises as a cut until it looks down over the wall (`HALLCAM.steep`, 1.45 rad), and only then comes in (`HALLCAM.closest`, 2 m). The test is the line of sight both to the aim and to the lamplighter's chest, read with the follow camera's own `reach` on the walk map. Coming in first to stay inside the room was tried and dropped: at the wall the eye had to come within 1.2 m and the figure left the frame. No source fit; this is the top-down fallback that cut-away rooms in Hades and Children of Morta already imply.
 - `hallRoom` treats an aim already past the open front as free, so the yaw no longer snaps at the front's corners.
 - The player's pitch is clamped to the hall's limits (written back), and a drag is eased over 0.06 s (`HALLCAM.look`) instead of 0.22 s.
 
 ### The follow camera's one-step pull-in (fix 12)
 With no turn and the figure hidden for no more than GRACE (0.15 s), for at most GRACE in a row (`c.calmT`), where the eye's way in meets a wall, the eye now comes in by no more than 0.55 m (SQUEEZE·dt) and rises by no more than RISE·dt to the nearest clear point. A figure hidden for longer still goes through to the first clear point (the existing rule "the figure is never left hidden"), and so does an eye that is itself inside the scenery.
 
+### The free mouse after review
+- A free mouse's look drag held (the right button, or the left once past 4 px) counts as looking, as a finger does (`input.js` `input.looking`). With Mouse lock off by default, the boss camera otherwise turned a held drag back after 0.6 s (46 to 52°).
+- Once a left drag is past 4 px, the held left button stops attacking (`held[drag.act] = false`): the press attacks once, and a slow look no longer strikes 5 times. Holding the attack back until the release was not taken: it would delay every click's attack.
+- On a screen 520 px wide or less, the pause card's second row goes two by two when the Mouse lock switch shows (at 320x640 "Shake on" ran into it, and "Back to the start" took three lines at 390x844).
+- The switch's label is set at load from the saved setting, not only when the pause card opens.
+
 ### The pad's right stick (C3, fix 10)
 `input.js` `lookStick(x, y)`: below r = 0.15 nothing; above, ((r − 0.15)/0.85)² along the stick's own direction. Full tilt is still 2.6 rad/s. A quarter tilt is gentle (0.014 of full), half 0.17. The left stick is unchanged (`moves.js` reads its size).
 
 ### Touch (C6, C7, fix 11)
 - `touch.js` `stickTakes(x, y, w, h)`: on an upright phone the stick takes a first touch on the left half only below 0.45 of the height. Above, it looks. Landscape and wide windows keep the whole left half.
-- `touch.js` `touchYaw(w)`: at least 0.009 rad/px, and enough that a swipe across half the width turns 120°. 320 px: 0.0131, 390 px: 0.0107; 844 px and wider stay at 0.009.
+- `touch.js` `touchYaw(w)`: at least 0.009 rad/px, and enough that a swipe across half the width turns 120°. Half the width is the look band (the right half), as the plan's question C6 put it ("one swipe across the right half turns about 120 deg", from 66 to 84°). A brief that said "per full-width swipe" would make the turn slower than before (60° per half), against the reason for the change, so the half width stands. On an upright phone the look area also spans the upper left, so a swipe across the whole width there turns about 240°. 320 px: 0.0131, 390 px: 0.0107; 844 px and wider stay at 0.009.
 
 ### The kick (fix 13)
 The size is `(0.15/√2)·tanh(trauma²·2.4 / (0.15/√2))` on each axis, with no rescale after. One hit shakes about as before (the finisher's median peak 3.5 cm); stacked kicks stay under 0.15 m and move no more than 4.4 cm a frame (was 0.18 m).

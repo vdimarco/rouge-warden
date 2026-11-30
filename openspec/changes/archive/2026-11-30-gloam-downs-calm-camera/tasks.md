@@ -17,6 +17,14 @@ Each fix's test was written first and shown to fail on the code before the fix.
 - [x] 1.12 Fix 12 `play.js` the calm step in with no turn. Test: `gloam-downs-camera-calm.test.mjs step` (1.55 m before).
 - [x] 1.13 Fix 13 `feel.js` the kick squeezed with `tanh`. Test: `gloam-downs-feel.test.mjs` "fix 13" (0.179 m a frame before).
 
+## 1b. Review fixes (each test shown to fail first on the reviewed commit)
+- [x] 1b.1 A held free-mouse look drag counts as looking (`input.js`). Test: e2e `gloam-downs-camera-calm.e2e.mjs held` (45.5° before).
+- [x] 1b.2 A left drag past 4 px stops the held attack. Test: e2e `gloam-downs-camera-calm.e2e.mjs leftdrag` (5 strikes before).
+- [x] 1b.3 Reduced motion in the hall: the eye rises over a wall instead of standing behind it (`cameras.js` `makeHallCam`). Tests: `gloam-downs-hub-rules.test.mjs` "C5" (939 blocked steps before), e2e `gloam-downs-camera-calm.e2e.mjs hallrm` (2.56 m under the wall top before).
+- [x] 1b.4 The pause card's second row two by two at 520 px or less (`index.html`). Test: e2e `gloam-downs-camera-calm.e2e.mjs shots` at six layouts (failed at 390x844 before).
+- [x] 1b.5 The switch's label at load (`main.js` `lockLabel`); the reload check reads the page; the touch-only check reads the pause card; the "Reduced motion" scenario has its own check (`rmbuy`); the fix 7 bound is 2.5 rad/s.
+- [x] 1b.6 `gloam-downs-camera.e2e.mjs` (it failed on the reviewed commit too): its Barrows fade case turns 1 rad each way (the gentler pull-in no longer brought the eye near enough at 0.6 rad), and its locked-mouse check turns Mouse lock on first.
+
 ## 2. Tests that pinned the old lock
 - [x] 2.1 `gloam-downs-mouse.test.mjs`: the right button never asks.
 - [x] 2.2 `gloam-downs-mouse.e2e.mjs` and `gloam-downs-clicks.e2e.mjs` turn Mouse lock on first; no ask by itself after a refusal; the fallback's left drag turns the view; the hint shows without pointer lock.
@@ -29,5 +37,5 @@ Each fix's test was written first and shown to fail on the code before the fix.
 ## 4. Checks
 - [x] 4.1 Every `qa/lab/gloam-downs*.test.mjs`, and `qa/lab/gloam-downs-boss.sim.mjs`.
 - [x] 4.2 One at a time: `gloam-downs-camera-calm.e2e.mjs`, `gloam-downs-touch.e2e.mjs`, `gloam-downs-hub.e2e.mjs`, `gloam-downs-run.boss.e2e.mjs`, `gloam-downs-run.fight.e2e.mjs`, `gloam-downs.e2e.mjs`, `quiet.mjs --only=lab/gloam-downs`.
-- [x] 4.3 Screenshots of the pause card at 1280x720, 390x844 and 844x390 (device scale 2).
+- [x] 4.3 Screenshots of the pause card at 1280x720, 390x844, 844x390 and 320x640 (device scale 2), the desktop hint, the boss camera and the hall.
 - [ ] 4.4 A real phone, a GPU and a real gamepad were not tried (CDP touch, a fake `getGamepads`, software WebGL).

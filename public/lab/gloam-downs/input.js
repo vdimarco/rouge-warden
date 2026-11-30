@@ -325,7 +325,7 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     held[act] = true;
     latch[act] = true;
     // the free left button acts and, dragged past DRAG_START px, also turns the view (the free mouse's second way to look)
-    if (e.button === 0 && !lock.taken && !drag) drag = { x: e.clientX, y: e.clientY, left: true, x0: e.clientX, y0: e.clientY, live: false };
+    if (e.button === 0 && !lock.taken && !drag) drag = { x: e.clientX, y: e.clientY, left: true, act, x0: e.clientX, y0: e.clientY, live: false };
   });
   /* the side buttons in a run: the browser's back and forward never fire (the page takes their down, up and auxclick), so a press of an
      ability does not leave the page */
@@ -390,7 +390,9 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
       if (lock.taken) d = mouseLook(e.movementX, e.movementY, false, MOUSE, dt);
       else if (drag) {
         // a left drag turns the view only once it has moved DRAG_START px from where it pressed
-        if (drag.left && !drag.live && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) >= DRAG_START) { drag.live = true; drag.x = e.clientX; drag.y = e.clientY; canvas.classList.add('drag'); }
+        /* (and from then on it only looks: the press attacked once, but the held button no longer keeps the string going, so a look
+           with the left button does not swing again and again) */
+        if (drag.left && !drag.live && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) >= DRAG_START) { drag.live = true; drag.x = e.clientX; drag.y = e.clientY; held[drag.act] = false; canvas.classList.add('drag'); }
         if (!drag.left || drag.live) d = mouseLook(e.clientX - drag.x, e.clientY - drag.y, true, MOUSE, dt);
         drag.x = e.clientX; drag.y = e.clientY;
       }
@@ -454,8 +456,9 @@ export function makeInput(els, { run = () => false, play = () => false, hold = p
     input.attack = r && (any(KEYS.attack) || p.attack || touch.attack || held.attack || latch.attack);
     input.roll = r && (any(KEYS.roll) || p.roll || touch.roll || held.roll || latch.roll);
     input.mouse = lock.taken;
-    // a finger on the look band, moving or not: the view does not turn by itself under it (play.js follow)
-    input.looking = !!look;
+    /* a finger on the look band, or a free mouse's look drag held (the right button, or the left once it has moved DRAG_START px),
+       moving or not: the view does not turn by itself under it (play.js follow, the combat and boss cameras) */
+    input.looking = !!look || !!(drag && (!drag.left || drag.live));
     input.heal = r && (any(KEYS.heal) || p.heal || touch.heal || latch.heal);
     for (const k of ABILITY_INPUTS) input[k] = r && (any(KEYS[k]) || p[k] || touch[k] || held[k] || latch[k]);
     input.off = r && (any(KEYS.off) || p.off || touch.off || held.off || latch.off);

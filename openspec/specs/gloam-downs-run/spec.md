@@ -125,11 +125,15 @@ The hall SHALL have life from `life.js` (dust in the torch light, the kiln's fir
 - **THEN** life draws at most 1,200 dabs, a shelf lamp within 4 m is brighter than one 8 m away, and the bed's level is under the music's. Check: Node test `gloam-downs-life.test.mjs`, and `node qa/lab/gloam-downs-music-demo.mjs beds`.
 
 ### Requirement: The hall with reduced motion
-With reduced motion, the camera SHALL NOT glide to frame a station, the walls SHALL never turn the yaw by itself (the 4.4 m wall may be seen over), a card SHALL show at once, a new light SHALL come on at once, and life SHALL follow its reduced rules.
+With reduced motion, the camera SHALL NOT glide to frame a station, the walls SHALL never turn the yaw by itself, a card SHALL show at once, a new light SHALL come on at once, and life SHALL follow its reduced rules. Where a side or the back wall would come between the eye and the lamplighter, the eye SHALL rise instead, as a cut, until it looks down over the wall (up to a pitch of 1.45 rad), and only then come in (to no less than 2 m), so no wall is ever between the eye and the lamplighter.
 
 #### Scenario: Reduced motion
 - **WHEN** the page runs with reduced motion and a ware is bought at the shelf
-- **THEN** the camera does not move, and the ring is at full density on the next frame. Check: e2e `gloam-downs-hub-layout.e2e.mjs`.
+- **THEN** the camera does not move, and the ring is lit on the next frame. Check: e2e `gloam-downs-camera-calm.e2e.mjs rmbuy` (the drawn view before and after the buy, and the hall's shown objects).
+
+#### Scenario: By the east wall with reduced motion
+- **WHEN** with reduced motion the lamplighter stands at (3, 3) with the view yaw at 0.70 and walks right for 1 s to the pane window by the east wall, at 1280x720 and 390x844; and in the Node test from (±3, ±3) at four yaws, walking each of the four ways for 1.5 s, at the six layouts
+- **THEN** the yaw never changes, and the line from the eye to the lamplighter's chest passes over the wall's 4.4 m top (measured 0.34 to 0.44 m over it, from a pitch of about 1.4). Before: the eye stood at (10.5, 5.6, 3.8), outside the wall, and the screen showed only wall. Check: Node test `gloam-downs-hub-rules.test.mjs` ("C5") and e2e `gloam-downs-camera-calm.e2e.mjs hallrm` (shot `hall-rm-*.png`).
 
 #### Scenario: No turn by itself with reduced motion
 - **WHEN** with reduced motion the lamplighter runs past the side stations as in "Past a side station", with no look input
@@ -760,7 +764,7 @@ The yaw that the hall's walls push by themselves SHALL turn at no more than 2.5 
 
 #### Scenario: Past a side station
 - **WHEN** inside the hall the lamplighter runs from (±3, 6), (±4, 0) and (0, −4) at 16 headings from view yaws ±0.6 and ±1.1, at 1280x720 and 390x844, with no look input
-- **THEN** the view turns by itself by no more than 0.05 rad in a step and the eye moves no more than 0.5 m in a step (measured 0.042 rad and 0.34 m; before: 0.06 rad a step). Check: Node test `gloam-downs-hub-rules.test.mjs` ("fix 7").
+- **THEN** the view turns by itself by no more than 2.5 rad/s, 0.0417 rad in a step, and the eye moves no more than 0.5 m in a step (measured 0.042 rad and 0.34 m; before: 0.06 rad a step). Check: Node test `gloam-downs-hub-rules.test.mjs` ("fix 7").
 
 #### Scenario: Round the open front's corner
 - **WHEN** the lamplighter runs from (0, 3.8) and (±3, 6) out by the open front and round its corners at 16 headings from yaws ±0.6 and ±1.1, at the six layouts
@@ -775,15 +779,15 @@ In a run, the pause card SHALL show a "Mouse lock off" / "Mouse lock on" switch 
 
 #### Scenario: Turn Mouse lock on
 - **WHEN** at 1280x720 the player pauses, clicks Mouse lock and clicks Resume with the mouse
-- **THEN** the switch says "Mouse lock on", the setting is in localStorage, and the mouse is taken. After a reload the setting is still on. Check: e2e `gloam-downs-camera-calm.e2e.mjs desk`.
+- **THEN** the switch says "Mouse lock on", the setting is in localStorage, and the mouse is taken. After a reload the switch says "Mouse lock on" before any pause, and a mouse click on Begin the run takes the mouse. Check: e2e `gloam-downs-camera-calm.e2e.mjs desk`.
 
 #### Scenario: No lock without a click
 - **WHEN** with Mouse lock on the player presses Escape and then Enter on the focused Resume; and, in another run, the boss files load while the loading screen shows
 - **THEN** play goes on and no request for the lock goes out; the hint says a click takes the mouse; a left click on the view then takes it. Check: e2e `gloam-downs-camera-calm.e2e.mjs desk` and `boss`.
 
-#### Scenario: The switch in three layouts
-- **WHEN** the pause card opens at 1280x720, 390x844 and 844x390 with a mouse, at device scale 2, and at 390x844 on a touch-only phone
-- **THEN** with a mouse the switch is 44 px or more, on top at its centre, and the card fits inside the screen; on the touch-only phone it is hidden. Check: e2e `gloam-downs-camera-calm.e2e.mjs shots` (screenshots under `SHOTS`).
+#### Scenario: The switch in six layouts
+- **WHEN** the pause card opens with a mouse at 1280x720, 390x844, 844x390, 320x640, 360x640 and 800x600, at device scale 2, and at 390x844 on a touch-only phone
+- **THEN** with a mouse the switch is 44 px or more, on top at its centre, the card fits inside the screen, and every button of the card is 44 px or more with its words inside it on at most two lines and no two buttons overlapping (on a screen 520 px wide or less the second row goes two by two; before, at 320x640 "Shake on" ran into the switch and "Mouse lock off" took three lines); on the touch-only phone the pause card has no switch. Check: e2e `gloam-downs-camera-calm.e2e.mjs shots` (screenshots under `SHOTS`).
 
 ### Requirement: No one-step pull-in with no turn
 With no turn of the view and the figure in sight (hidden for no more than 0.15 s), the follow camera SHALL come in by no more than 0.6 m in one step: where its way in meets a wall it SHALL come in by no more than 0.55 m and rise by no more than 4 rad/s to the nearest clear point. Only an eye that is itself inside the scenery, or a figure hidden longer, SHALL go on in at once to the first clear point.

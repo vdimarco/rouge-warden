@@ -1073,11 +1073,15 @@ function soundLabel() {
   $('bMusic').setAttribute('aria-pressed', String(rs.music));
   $('bShake').textContent = fx.kick ? 'Shake on' : 'Shake off';
   $('bShake').setAttribute('aria-pressed', String(!!fx.kick));
-  // Mouse lock: only where a mouse is and the browser can take it (never on a touch-only screen)
+  lockLabel();
+}
+// Mouse lock: only where a mouse is and the browser can take it (never on a touch-only screen); set at load too, from the saved setting
+function lockLabel() {
   $('bLock').hidden = !inp.lockApi;
   $('bLock').textContent = lockPref ? 'Mouse lock on' : 'Mouse lock off';
   $('bLock').setAttribute('aria-pressed', String(lockPref));
 }
+lockLabel();
 $('bResume').addEventListener('click', resume);
 $('bSound').addEventListener('click', () => { rs.sound = !rs.sound; storeRun(); audio?.switches(); soundLabel(); });
 $('bMusic').addEventListener('click', () => { rs.music = !rs.music; storeRun(); audio?.switches(); soundLabel(); });

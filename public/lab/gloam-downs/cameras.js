@@ -332,9 +332,11 @@ export function makeBossCam(cam, { screen, boss = () => null, centre = [18, 0.68
    glide, it cuts. */
 /* (gloam-downs-calm-camera) the yaw the walls push by themselves turns at no more than `turn` rad/s, and is read for where the aim
    will be `ahead` s on, so it starts early; the player's own turn into a wall stops there at once. With reduced motion the walls never
-   turn the yaw: the 4.4 m wall can be seen over. The player's own pitch is eased over `look` s (not `ease`: a drag lagged a quarter of
+   turn the yaw, so where a wall would come between, the eye rises instead until it looks down over the wall (to `steep`, 83°), and
+   only if that is not enough does it come in (to no less than `closest`). It cuts, as all of reduced motion does: a 4.4 m wall beside
+   the lamplighter is seen over only from nearly overhead. The player's own pitch is eased over `look` s (not `ease`: a drag lagged a quarter of
    a second), and the pitch limits are written back into the player's pitch, so a drag past the top is not dead drag on the way back */
-export const HALLCAM = { yaw: 1.1, dist: 7.5, tall: 9.5, pitch: 0.22, lo: 0.3, hi: 0.95, side: 6.4, back: 0.6, ease: 0.22, sheet: 2.0, turn: 2.5, ahead: 0.3, look: 0.06, frame: { k: 0.45, y: 1.3, pitch: 0.12, turn: 0.42 } };
+export const HALLCAM = { yaw: 1.1, dist: 7.5, tall: 9.5, pitch: 0.22, lo: 0.3, hi: 0.95, side: 6.4, back: 0.6, ease: 0.22, sheet: 2.0, turn: 2.5, ahead: 0.3, look: 0.06, steep: 1.45, closest: 2, frame: { k: 0.45, y: 1.3, pitch: 0.12, turn: 0.42 } };
 /* the room along the ground from (ax, az) toward yaw's eye side (sin yaw, cos yaw), inside the hall's walls; once the line leaves by the
    open front it is free. box: { x0, x1, back, front } (hub.js HALL) -> metres */
 export function hallRoom(ax, az, yaw, box, side = HALLCAM.side) {
@@ -408,7 +410,23 @@ export function makeHallCam(cam, { box, focus = () => null, still = false } = {}
       if (Math.max(l, r) < flat) off = 0;
     }
     [h.off, h.ov] = ease(h.off, off, h.ov);
-    h.view = { ...view, target: h.aim.slice(), dist: h.dist, yaw: c.yaw + h.off, pitch: h.pitch, cut: false, ...(c.fov ? { fov: c.fov } : {}) };
+    // (reduced motion: the yaw stays, so where a wall would come between, the eye rises to look down over it; C5)
+    let vd = h.dist, vp = h.pitch;
+    if (still && cam.reach) {
+      // (play.js reach: how far back along this line the eye can stand with nothing but thin things between it and the aim)
+      // (both the aim and the lamplighter's chest: on a tall screen the aim stands higher, and the line to it can clear a wall top
+      // the line to the figure grazes)
+      const yv = c.yaw + h.off, [ax, ay, az] = h.aim, ux = Math.sin(yv), uz = Math.cos(yv), chest = [s.x, s.y + 1.2, s.z];
+      const sees = (p, d) => {
+        if (cam.reach(ax, ay, az, yv, p, d) < d - 0.05) return false;
+        const e = [ax + ux * Math.cos(p) * d - chest[0], ay + Math.sin(p) * d - chest[1], az + uz * Math.cos(p) * d - chest[2]];
+        const l = Math.hypot(e[0], e[1], e[2]), fl = Math.hypot(e[0], e[2]);
+        return cam.reach(chest[0], chest[1], chest[2], Math.atan2(e[0], e[2]), Math.atan2(e[1], fl), l) >= l - 0.05;
+      };
+      while (vp < HALLCAM.steep && !sees(vp, vd)) vp = Math.min(HALLCAM.steep, vp + 0.02);
+      while (vd > HALLCAM.closest && !sees(vp, vd)) vd = Math.max(HALLCAM.closest, vd - 0.25);
+    }
+    h.view = { ...view, target: h.aim.slice(), dist: vd, yaw: c.yaw + h.off, pitch: vp, cut: false, ...(c.fov ? { fov: c.fov } : {}) };
     return h.view;
   }
   return { h, step };
