@@ -71,8 +71,8 @@ export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, world
 /* ---------------- the hall between runs (gloam-downs-hub design.md "Decision 2" and "Decision 3") ----------------
    No beacon, wisps or lattice colours. Its own budget, every station reached from the spawn, every station within 6 m of the walk from
    the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room (design.md "Hall light"): mean
-   luminance 0.22 to 0.34, 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
-export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.4e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, bakeMs: 20000 };
+   luminance 0.22 to 0.34 (the download limit is 0.425 MB since gloam-downs-lamproom-alive: the hall's light, design.md "Budget"), 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
+export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.425e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, bakeMs: 20000 };
 export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, frame, ms, growIds = [], toPath } = {}) {
   const out = [], H = HUB_BUDGET;
   const ok = (cond, what) => out.push({ ok: !!cond, what });
@@ -81,7 +81,7 @@ export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, fra
     ok(stats.scenery <= H.scenery, `the hall's scenery ${stats.scenery} <= ${H.scenery} splats`);
     ok(stats.grow <= H.grow, `growth objects ${stats.grow} <= ${H.grow} splats`);
   }
-  if (gzBytes !== undefined) ok(gzBytes <= H.gzBytes, `download ${(gzBytes / 1e6).toFixed(3)} MB <= 0.40 MB (splats, walk map and JSON)`);
+  if (gzBytes !== undefined) ok(gzBytes <= H.gzBytes, `download ${(gzBytes / 1e6).toFixed(3)} MB <= ${(H.gzBytes / 1e6).toFixed(3)} MB (splats, walk map and JSON)`);
   if (walkBytes !== undefined) ok(walkBytes <= H.walkBytes, `walk file ${(walkBytes / 1024).toFixed(1)} KB <= 4 KB`);
   if (ms !== undefined) ok(ms <= H.bakeMs, `bake ${(ms / 1000).toFixed(1)} s <= 20 s`);
   ok(meta.pal.length <= BUDGET.colors, `palette ${meta.pal.length} <= 48`);

@@ -341,6 +341,27 @@ pass('the budget: life 1,200 splats or fewer, the place with its pool, the spark
   assert.equal(life.test().gusts, 0, 'lamproom: a gust');
   const still = place('lamproom', { still: true }).life.test();
   assert(!still.kinds[K.bob] && !still.kinds[K.rise] && !still.kinds[K.wander], `lamproom with reduced motion: ${JSON.stringify(still.kinds)}`);
-  pass('the Lamp-room: dust at its lamps, embers, the well\'s water, no crows, no gusts; reduced motion holds still', { anchors: s.anchors, uses: s.uses, count: life.count, rows: steady.rowsMax });
+  // (gloam-downs-lamproom-alive) haze, dust in the moon beams, fireflies on the terrace, the lanterns as lamps that sway, and the
+  // stations' glints that wake only at the station
+  assert(s.uses.mist >= 100 && s.uses.fall >= 60 && s.uses.firefly >= 15 && s.uses.sway >= 18 && s.uses.wake >= 60, `lamproom: ${JSON.stringify(s.uses)}`);
+  assert(all.filter(d => d.use === 'firefly').every(d => d.z >= 7.5), 'lamproom: a firefly off the terrace');
+  const beams = [[4.7, 6.3, -1.7, 0.7], [-2.6, -1.4, -1.8, -0.6]];
+  assert(all.filter(d => d.use === 'fall').every(d => beams.some(b => d.x >= b[0] - 0.4 && d.x <= b[1] + 0.4 && d.z >= b[2] - 0.4 && d.z <= b[3] + 0.4)), 'lamproom: dust outside the moon beams');
+  assert(all.filter(d => d.use === 'sway').every(d => d.kind === K.sway), 'lamproom: a lantern that does not sway');
+  assert(!still.kinds[K.sway] && !still.kinds[K.fall] && !still.kinds[K.flutter], `lamproom with reduced motion, sway or fall: ${JSON.stringify(still.kinds)}`);
+  const lit = () => life.test({ all: true }).all.filter(d => d.use === 'wake' && d.d > 0);
+  const map = meta.stations.find(x => x.id === 'map'), bell = meta.stations.find(x => x.id === 'bell');
+  r = run(L, steady.t, 1.5, { x: 0, y: 0, z: 2 });
+  assert.equal(lit().length, 0, 'lamproom: glints awake away from every station ' + JSON.stringify(lit()));
+  r = run(L, r.t, 0.15, { x: map.at[0], y: 0, z: map.at[2] });
+  const early = lit().length;
+  r = run(L, r.t, 0.6, { x: map.at[0], y: 0, z: map.at[2] });
+  const atMap = lit();
+  assert(atMap.length === 6 && atMap.every(d => Math.hypot(d.x - map.obj[0], d.z - map.obj[1]) < 1) && early < 6, `lamproom: the map table's route lamps wake in order (${early} then ${atMap.length})`);
+  r = run(L, r.t, 1.5, { x: bell.at[0], y: 0, z: bell.at[2] });
+  const atBell = lit();
+  assert(atBell.length === 6 && atBell.every(d => Math.hypot(d.x - bell.obj[0], d.z - bell.obj[1]) < 1), 'lamproom: the bell\'s glints');
+  assert(life.count <= MAX);
+  pass('the Lamp-room: dust at its lamps, embers, the well\'s water, haze, dust in the moon beams, fireflies on the terrace, lanterns that sway and glints that wake at a station; no crows, no gusts; reduced motion holds still', { anchors: s.anchors, uses: s.uses, count: life.count, rows: steady.rowsMax, early });
 }
 console.log(`PASS qa/lab/gloam-downs-life.test.mjs: ${n} checks`);

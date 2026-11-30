@@ -114,7 +114,7 @@ export function makeRunSound({ log, rs, phone = false, step = () => 0, ear = () 
       if (!A.ctx || !rs.sound || A.paused || A.ctx.state !== 'running') continue;
       lay(c, cueAt(fr.t, fr.base, c.step));
     }
-    if (A.beds && A.ctx?.state === 'running' && rs.sound) A.beds.tick();
+    if (A.beds && A.ctx?.state === 'running' && rs.sound) A.beds.tick(undefined, ear());
   }
   // lay one cue. A.lead keeps how far ahead of the context's clock it was laid; with the dynamics' pre-delays and the output's
   // latency it is the effects' lag behind the picture (__gloam.music().lag)

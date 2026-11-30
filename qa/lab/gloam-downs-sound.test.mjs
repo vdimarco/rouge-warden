@@ -669,6 +669,34 @@ const swingAt = (S, t, id = 'cut1') => {
   A.off();
   pass('the sound beds: a gust swells the wind for 2 s within 50 ms, a flock lifts with wings and caws at it, the bed ducks while foes are awake, stops in the Lamp-room and the boss fight, stops in a hidden tab or under the switcher, and stays quiet with Sound off', { swell: sw, crows: cr });
 }
+{ /* (gloam-downs-lamproom-alive) the hall's bed follows the lamplighter: the kiln's roar is louder and to the right standing by the
+     kiln, the bell hums only within 4 m, and the drip and the crackle are placed at the well and the kiln */
+  const { makeBeds, NEAR, nearLevel } = await import('../../public/lab/gloam-downs/beds.js');
+  const c = fakeCtx();
+  c.state = 'running'; c.currentTime = 4;
+  const B = makeBeds(c, createMix(c), { seed: 3 });
+  B.place('lamproom', 4);
+  const at = (x, z) => { B.tick(c.currentTime, { x, z, yaw: 0 }); return Object.fromEntries(B.view().near.map(n => [`${n.what}@${n.at.join(',')}`, n])); };
+  const spawn = at(0, 3.8), kiln = at(5.5, -4);
+  const k = 'roar@6.6,-4';
+  assert.equal(spawn[k].gain, 0, 'the kiln heard from the mat');
+  assert(kiln[k].gain > 0.1 && kiln[k].pan > 0.3, `the kiln by the kiln: ${JSON.stringify(kiln[k])}`);
+  const bellFar = at(3.2, -2.5)['hum@3.2,-7.3'].gain, bellNear = at(3.2, -6.6)['hum@3.2,-7.3'].gain;
+  assert(bellFar === 0 && bellNear > 0, `the bell: ${bellFar} at 4.8 m, ${bellNear} at 0.7 m`);
+  const hum = NEAR.lamproom.find(v => v.what === 'hum');
+  assert(nearLevel(hum, 4.01) === null && nearLevel(hum, 4) === hum.lo && nearLevel(hum, 1.6) === hum.hi && nearLevel(hum, 0.5) === hum.hi);
+  // the blade rack chinks once on coming within 2 m, and not again while standing there
+  at(0, 3.8); at(5.5, 4.5); at(5.6, 4.5);
+  assert.equal(B.log.filter(e => e.what === 'chink').length, 1, 'the blade rack\'s chink');
+  // the sparse sounds sit where they are: the crackle's pan follows the ear
+  B.next.forEach(s => { s.at = c.currentTime; });
+  B.tick(c.currentTime, { x: 3, z: -4, yaw: 0 });
+  assert(B.next.every(s => s.pos), 'the drip and the crackle have places');
+  // a setTargetAtTime of 0.1 s: the gain settles in about 0.3 s
+  const calls = B.wind.find(v => v.v?.what === 'roar' && v.v.at[0] === 6.6).g.gain.calls.filter(x => x[0] === 'setTargetAtTime');
+  assert(calls.length >= 1 && calls.every(x => x[3] === 0.1), JSON.stringify(calls));
+  pass('the hall\'s bed follows the lamplighter: the kiln louder and to the right by the kiln, the bell only within 4 m, the blade rack chinks once, smoothed over about 0.3 s', { kiln: kiln[k], bellNear });
+}
 { /* the new kit's cues (gloam-downs-hub design.md "Sound"): each is built from a recipe there now, each is logged where its event
      happens (an ability's use by its table cue, a sure cut, a Char or Mark burst, Soot passed on, a shell that breaks, Cracked glass
      that cracks, a Gloam dash), and the sound lays the recipe with the kit's own name in `kit` */

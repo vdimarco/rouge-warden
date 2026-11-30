@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 globalThis.addEventListener ??= () => {}; // cards.js listens for keys at load; Node has none
 const H = await import('../../public/lab/gloam-downs/hub.js');
+const { HUB_BUDGET } = await import('../../games/gloam-downs/lib/check.mjs');
 const S = await import('../../public/lab/gloam-downs/screens.js');
 const C = await import('../../public/lab/gloam-downs/cards.js');
 const RS = await import('../../public/lab/gloam-downs/run-save.js');
@@ -82,7 +83,8 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   const plan = new Map(ids.map(id => [id, H.shown(rs, id)]));
   const change = (what, fn) => {
     fn();
-    const ch = H.growChanges(rs, meta.grow, plan).map(g => `${g.id}${g.on ? '+' : '-'}`);
+    // (the hall's cressets and the door's tally follow the whole save; their own check is below)
+    const ch = H.growChanges(rs, meta.grow, plan).filter(g => !/^(hall|tally):/.test(g.id)).map(g => `${g.id}${g.on ? '+' : '-'}`);
     for (const id of ids) plan.set(id, H.shown(rs, id));
     return ch;
   };
@@ -101,6 +103,23 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert.deepEqual(change('key', () => { rs.keys = ['leap']; }), ['key:leap+']);
   assert(!H.chooseBlade(rs, 'bell') && !H.chooseOffhand(rs, 'chain'), 'an item not kindled is not picked');
   pass('meta.grow holds each growth id once, in the place and off the bones; a fresh save shows only the starters; each buy, kindle, pane, unlock, pick, level and key changes its own ranges', { ranges: ids.length, splats: meta.grow.reduce((a, g) => a + g.n, 0) });
+}
+
+/* ---------------- the hall's cressets and the door's tally (gloam-downs-lamproom-alive) ---------------- */
+{
+  const ids = H.growIds(), lit = rs => ids.filter(id => id.startsWith('hall:') && H.shown(rs, id)).length, tally = rs => ids.filter(id => id.startsWith('tally:') && H.shown(rs, id)).length;
+  const fresh = RS.fresh();
+  assert.equal(H.kindledCount(fresh), 0, 'a new save counts 0');
+  assert.deepEqual([lit(fresh), tally(fresh)], [0, 0], 'a new save shows no cresset and no tally');
+  for (const old of [null, undefined, {}, { up: null, kindled: 'x', patterns: 7, keys: {} }]) { assert.equal(H.kindledCount(old), 0); assert.equal(lit(old), 0); }
+  // the survey's grown save: three patterns found (one kindled), seven kindled items, an unlock, Ember 2 and a key
+  const grown = { patterns: ['lash', 'cinder', 'hook'], kindled: ['bomb', 'step', 'thick', 'hot', 'lamp', 'buckler', 'hook'], unlocks: ['shelf'], emberTop: 2, keys: ['leap'], runs: 12 };
+  assert.equal(lit(grown), 5, 'the grown save lights five of the six cressets');
+  assert.equal(tally(grown), 2, 'twelve runs: two groups of five on the jamb');
+  assert.equal(lit({ ...grown, up: { mantle: 3, panes: 2 } }), 6);
+  assert.equal(tally({ runs: 99 }), H.TALLY_N);
+  for (let k = 1; k <= H.CRESSETS.length; k++) assert(meta.grow.some(g => g.id === `hall:${k}` && g.n > 0), `hall:${k} is baked`);
+  pass('the hall cressets light as the save grows (none in a new or old save, five in the grown save), and the tally counts runs by five', { grown: H.kindledCount(grown) });
 }
 
 /* ---------------- the station rows ---------------- */
@@ -218,7 +237,7 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert(meta.count <= 210000, `splats ${meta.count}`);
   assert(grow <= 46000, `growth ${grow}`);
   assert(meta.count - grow - (meta.bones.end - meta.bones.first) <= 160000, 'scenery');
-  assert(gz <= 0.4e6, `download ${gz}`);
+  assert(gz <= HUB_BUDGET.gzBytes, `download ${gz}`);
   assert(sz('lamproom.walk.bin.gz') <= 4096, 'walk file');
   assert(meta.pal.length <= 48);
   pass('the budget: splats, growth objects, scenery, download and walk file', { splats: meta.count, grow, gz, walk: sz('lamproom.walk.bin.gz') });

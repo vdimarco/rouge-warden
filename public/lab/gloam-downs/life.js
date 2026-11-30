@@ -7,6 +7,7 @@
 // After GPU Gems ch. 7 and GPU Gems 3 ch. 6 (sway from the foot by height, one CPU value a gust) and Ink Studio's own motion kinds.
 import { on as busOn, emit } from './bus.js';
 import { mulberry } from '../kit/rng.js';
+import { LANTERNS, KEEPER, LANTERN_HOOK, USE } from './hub.js';
 
 const TAU = Math.PI * 2;
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
@@ -75,9 +76,20 @@ export const LIFE = {
   /* the Lamp-room (gloam-downs-hub design.md "Decision 8"): dust that twinkles in the torch light, embers over the fires, a slow bob on
      the well's water, and the shelf's lamps that brighten as the lamplighter passes (the halos every lamp has). No crows, no gusts */
   lamproom: {
-    mote: { name: 'stone', slots: [10, 11], n: 70, glow: true, at: 'lamp', d: 1.3 },
-    ember: { slots: [EMBER], per: 2 },
-    spot: { name: 'water', slots: [23], n: 7, station: 'well', y: 0.6, r: 0.4 },
+    mote: { name: 'stone', slots: [10, 11], n: 130, glow: true, at: 'lamp', d: 1.3 },
+    ember: { slots: [EMBER], per: 3 },
+    spot: { name: 'water', slots: [23], n: 12, station: 'well', y: 0.6, r: 0.45 },
+    /* (gloam-downs-lamproom-alive) a low warm haze, thicker in the door's and the Keeper's Lamp's pools; dust turning in the two moon
+       beams (the pane window's and the roof's, the boxes they light on the floor); fireflies over the terrace; the station lanterns
+       and the Keeper's Lamp as lamps of their own (halos, three moths each, brighter as the lamplighter comes), each swaying a little
+       on its chain; and at each station a few glints that wake only while the lamplighter stands at it */
+    mist: { name: 'flag', slots: [15], n: 140, spots: [[0, -6.3, 1.4], [0.6, -3.6, 1.9]] },
+    fall: { name: 'stone', slots: [11], n: 90, kind: K.fall, rg: [2.4, 3.6], sp: [0.06, 0.12], s: 0.014, boxes: [[4.7, 6.3, -1.7, 0.7], [-2.6, -1.4, -1.8, -0.6]] },
+    firefly: { name: 'ward', slots: [27], n: 20, box: [-7.5, 7.5, 7.8, 12.5] },
+    lamps: [...Object.values(LANTERNS), KEEPER.at],
+    sway: [...Object.values(LANTERNS).map(p => [...p, LANTERN_HOOK]), [...KEEPER.at, KEEPER.hook]],
+    moths: 3,
+    wake: true,
     gust: false
   }
 };
@@ -114,6 +126,8 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
     if (!c) { c = { x, y, z, n: 0, fire: 0 }; anchors.push(c); }
     c.n++; if (k === 3) c.fire++;
   }
+  // lamps the place names (the hall's lanterns): anchors of their own, unless a baked one is there
+  for (const [x, y, z] of L.lamps || []) if (!anchors.some(c => Math.hypot(c.x - x, c.y - y, c.z - z) < 0.6)) anchors.push({ x, y, z, n: 1, fire: 0 });
   for (const c of anchors) { c.near = 0; c.pulse = []; c.lit = 0; c.lift = 0; }
   // the route as the page knows it: the spawn, the zones in order of distance from it, and the beacon
   const sp = meta.spawn.p, bp = meta.beacon.p;
@@ -207,7 +221,7 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
   }
   const shed = [];
   const fallSlots = L.fall ? [...L.fall.slots, ...(L.fall.also?.slots || [])] : [];
-  if (L.fall && !still) for (let t = 0; t < RULES.shed[1]; t++) shed.push(add({ use: 'shed', x: 0, y: -50, z: 0, s: L.fall.s, d: 0, ci: pick(fallSlots), kind: K.flutter }));
+  if (L.fall && !still && L.gust !== false) for (let t = 0; t < RULES.shed[1]; t++) shed.push(add({ use: 'shed', x: 0, y: -50, z: 0, s: L.fall.s, d: 0, ci: pick(fallSlots), kind: K.flutter }));
   // B: the lamps: halos (4 dabs, one of them pale on a brighten) and moths; then the beacon's 8 dabs of answer
   for (const [ai, c] of anchors.entries()) {
     c.halo = [];
@@ -215,7 +229,7 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
       const a = (h / 4) * TAU + rnd(-0.4, 0.4), r = rnd(0.12, 0.28);
       c.halo.push(add({ use: 'halo', x: c.x + Math.sin(a) * r, y: c.y + rnd(-0.1, 0.2), z: c.z + Math.cos(a) * r, s: RULES.halo[0], d: 1.6, ci: LAMP, pale: h === 0, kind: mot(K.twinkle), ph: rnd(0, TAU), sp: TAU * rnd(1.5, 3), flags: ND + EM, bright: true, group: ai }));
     }
-    for (let m = 0; m < 2; m++) {
+    for (let m = 0; m < (L.moths ?? 2); m++) {
       const a = rnd(0, TAU);
       add({ use: 'moth', x: c.x + Math.sin(a) * 0.28, y: c.y + rnd(0, 0.15), z: c.z + Math.cos(a) * 0.28, s: 0.026, d: 2.4, ci: LAMP_PALE, kind: mot(K.wander), ph: rnd(0, TAU), sp: rnd(2.5, 4), rg: rnd(0.12, 0.2), flags: ND + EM, bright: true, group: ai });
     }
@@ -232,8 +246,10 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
   // a metre from the eye draws as a big pale ball, not a fleck
   const air = flat.filter(c => c.d <= 14 && c.d >= 2.5);
   if (L.firefly) {
-    const over = hollows.filter(c => c.d >= 2.5).length ? hollows.filter(c => c.d >= 2.5) : air;
-    for (let t = 0; t < L.firefly.n; t++) { const c = spot(over, 14); add({ use: 'firefly', x: c.x + rnd(-0.3, 0.3), y: c.y + rnd(0.4, 1.6), z: c.z + rnd(-0.3, 0.3), s: 0.03, d: 2.6, ci: L.firefly.slots[0], kind: mot(K.twinkle), ph: rnd(0, TAU), sp: TAU * rnd(0.4, 1.1), flags: ND + EM, bright: true }); }
+    const inBox = (c, b) => c.x >= b[0] && c.x <= b[1] && c.z >= b[2] && c.z <= b[3];
+    const boxed = L.firefly.box ? flat.filter(c => inBox(c, L.firefly.box)) : [];
+    const over = boxed.length ? boxed : hollows.filter(c => c.d >= 2.5).length ? hollows.filter(c => c.d >= 2.5) : air;
+    for (let t = 0; t < L.firefly.n; t++) { const c = boxed.length ? pick(boxed) : spot(over, 14); add({ use: 'firefly', x: c.x + rnd(-0.3, 0.3), y: c.y + rnd(0.4, 1.6), z: c.z + rnd(-0.3, 0.3), s: 0.03, d: 2.6, ci: L.firefly.slots[0], kind: mot(K.twinkle), ph: rnd(0, TAU), sp: TAU * rnd(0.4, 1.1), flags: ND + EM, bright: true }); }
   }
   // a mote at a lamp: within 1 to 3.5 m of a lamp anchor, off the route by 1.5 m or more, at about the lamp's height
   const lit = anchors.filter(c => toRoute(c.x, c.z) <= 16);
@@ -250,12 +266,17 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
   }
   if (L.mist) {
     const low = hollows.length ? hollows : flat.filter(c => c.d <= 16);
-    for (let t = 0; t < L.mist.n; t++) { const c = spot(low, 16); add({ use: 'mist', x: c.x + rnd(-0.3, 0.3), y: c.y + rnd(0.08, 0.45), z: c.z + rnd(-0.3, 0.3), s: rnd(0.1, 0.16), sy: 0.045, d: 0.45, ci: L.mist.slots[0], kind: mot(K.wander), ph: rnd(0, TAU), sp: rnd(0.06, 0.12), rg: 0.3 }); }
+    for (let t = 0; t < L.mist.n; t++) {
+      const sp0 = L.mist.spots && t % 2 === 0 ? L.mist.spots[(t >> 1) % L.mist.spots.length] : null;
+      const c = sp0 ? (() => { const a = rnd(0, TAU), r = Math.sqrt(rnd0()) * sp0[2], x = sp0[0] + Math.sin(a) * r, z = sp0[1] + Math.cos(a) * r; return { x, z, y: walk.top(x, z) }; })() : spot(low, 16);
+      add({ use: 'mist', x: c.x + rnd(-0.3, 0.3), y: c.y + rnd(0.08, 0.45), z: c.z + rnd(-0.3, 0.3), s: rnd(0.1, 0.16), sy: 0.045, d: 0.45, ci: L.mist.slots[0], kind: mot(K.wander), ph: rnd(0, TAU), sp: rnd(0.06, 0.12), rg: 0.3 });
+    }
   }
   if (L.fall) {
     const src = L.fall.at === 'hollow' && hollows.length ? hollows : air;
     for (let t = 0; t < L.fall.n; t++) {
-      const c = src === air ? spotStart(src, 14, t) : spot(src, 14), x = c.x + rnd(-0.3, 0.3), z = c.z + rnd(-0.3, 0.3), y = walk.top(x, z), rg = rnd(...L.fall.rg), long = L.fall.kind === K.fall;
+      const bx = L.fall.boxes?.[t % L.fall.boxes.length];
+      const c = bx ? (() => { const x = rnd(bx[0], bx[1]), z = rnd(bx[2], bx[3]); return { x, z }; })() : src === air ? spotStart(src, 14, t) : spot(src, 14), x = c.x + rnd(-0.3, 0.3), z = c.z + rnd(-0.3, 0.3), y = walk.top(x, z), rg = rnd(...L.fall.rg), long = L.fall.kind === K.fall;
       // with reduced motion a leaf that would fall lies on the ground
       if (still) add({ use: 'fall', x, y: y + 0.02, z, s: L.fall.s, sy: L.fall.s * 0.3, d: 2, ci: pick(fallSlots), kind: K.still });
       else add({ use: 'fall', x, y: y + rg + 0.04, z, s: L.fall.s, d: long ? 1.8 : 2.2, ci: pick(fallSlots), kind: L.fall.kind, ph: rnd(0, 1), sp: rnd(...L.fall.sp), rg, ex: long ? 0 : rnd(0.15, 0.3) });
@@ -268,6 +289,26 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
       const a = rnd(0, TAU), r = rnd(0, L.spot.r);
       add({ use: 'spot', x: st.obj[0] + Math.sin(a) * r, y: L.spot.y, z: st.obj[1] + Math.cos(a) * r, s: 0.035, sy: 0.012, d: 1.4, ci: pick(L.spot.slots), kind: mot(K.bob), ph: rnd(0, TAU), sp: rnd(0.4, 0.7), rg: 0.012, flags: ND + EM });
     }
+  }
+  // a lamp's core swaying on its chain from the hook (kind 14 sways by the height over ex: a foot set as far under the glass as the
+  // hook is over it gives a pendulum's swing, 1.5 to 2.5 degrees, each on its own 3 to 4.5 s)
+  if (L.sway) for (const [x, y, z, hook] of L.sway) {
+    const ph = rnd(0, TAU), spd = TAU / rnd(3, 4.5), rg = rnd(0.026, 0.044);
+    for (let b = 0; b < 2; b++) add({ use: 'sway', x, y: y - 0.03 * b, z, s: b ? 0.05 : 0.035, d: b ? 1.4 : 2.4, ci: b ? LAMP : LAMP_PALE, kind: mot(K.sway), ph, sp: spd, rg, ex: y - (hook - y), flags: ND + EM, bright: true });
+  }
+  // a station's glints: dark till the lamplighter stands at it (within USE.r of its point), then they wake in order
+  const wakes = [];
+  if (L.wake) for (const st of meta.stations || []) {
+    if (st.id === 'door') continue;
+    const list = [], [ox, oz] = st.obj, ax = st.at[0], az = st.at[st.at.length - 1], tx = ax - ox, tz = az - oz, tl = Math.hypot(tx, tz) || 1;
+    for (let g = 0; g < 6; g++) {
+      let x, y, z;
+      if (st.id === 'map') { x = ox + Math.sin(g * 1.3) * 0.18; y = 1.08; z = oz + 0.52 - Math.min(g, 4) * 0.26; }
+      else if (st.id === 'bell') { const a = (g / 6) * TAU; x = ox + Math.cos(a) * 0.55; y = 1.15 + Math.sin(a * 2) * 0.05; z = oz + Math.sin(a) * 0.2 + 0.15; }
+      else { const a = (g / 6) * TAU; x = ox + (tx / tl) * 0.35 + Math.cos(a) * 0.3 * (tz / tl); y = 1.3 + Math.sin(a) * 0.35; z = oz + (tz / tl) * 0.35 + Math.cos(a) * 0.3 * (-tx / tl); }
+      list.push(add({ use: 'wake', x, y, z, s: 0.03, d: 2.4, ci: LAMP, kind: mot(K.twinkle), ph: rnd(0, TAU), sp: TAU * rnd(1.2, 2), flags: ND + EM, bright: true, fade: 0 }));
+    }
+    wakes.push({ st, ax, az, list, w: 0 });
   }
   if (L.rag && tops.length) for (let t = 0; t < L.rag.n; t++) {
     const c = spot(tops, 10), x = c.x + rnd(-0.15, 0.15), z = c.z + rnd(-0.15, 0.15), y = walk.top(x, z), ci = pick(L.rag.slots), a = rnd(0, TAU), ph = rnd(0, TAU), spd = rnd(1.6, 2.6);
@@ -421,6 +462,14 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
       const wasLit = c.lit;
       c.lit = lit;
       if (c.near !== was || c.lit !== wasLit) for (const i of c.halo) dirty.add(i);
+    }
+    // the stations' glints wake (0.3 s) while the lamplighter stands at one, the map table's route lamps one after another
+    for (const k of wakes) {
+      const at = body && Math.hypot(body.x - k.ax, body.z - k.az) <= USE.r ? 1 : 0;
+      const w = still ? at : at ? Math.min(1, k.w + dt / 0.3) : Math.max(0, k.w - dt / 0.6);
+      if (w === k.w) continue;
+      k.w = w;
+      k.list.forEach((i, g) => { dabs[i].fade = k.st.id === 'map' && !still ? Math.max(0, Math.min(1, w * 6 - g)) : w; dirty.add(i); });
     }
     // the hush: every bright dab within 8 m of an awake foe fades out in a quarter second, and is back 2 s after the calm there
     hushed = 0;
