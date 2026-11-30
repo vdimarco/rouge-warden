@@ -68,16 +68,22 @@ const TABLES = {
   pass('the marks, the HUD tiles and the pause card\'s Gear list draw each item\'s own icon');
 }
 { // how to use the off-hand and the abilities, for the input in use
-  assert.deepEqual(H.useOf('offhand', 'buckler', 0, 'keys'), { key: 'V', text: 'raise just before a blow to parry' });
+  assert.deepEqual(H.useOf('offhand', 'buckler', 0, 'keys'), { key: 'V', text: 'tap as a blow comes: staggers the foe; late, still blocks', touch: false });
   assert.equal(H.useOf('offhand', 'buckler', 0, 'pad').key, 'RB');
   assert.equal(H.useOf('offhand', 'buckler', 0, 'touch').key, 'PARRY');
   assert.deepEqual([0, 1].map(s => H.useOf('ability', 'bomb', s, 'keys').key), ['F', 'G']);
   assert.deepEqual([0, 1].map(s => H.useOf('ability', 'bomb', s, 'pad').key), ['LB', 'LT']);
   assert.equal(H.useOf('ability', 'bomb', 0, 'touch').key, 'BOMB');
-  for (const o of OFFHANDS) assert(H.OFF_USE[o.id] && H.OFF_USE[o.id].length <= 48, `${o.id}: a short use line`);
+  for (const o of OFFHANDS) assert(H.OFF_USE[o.id] && H.OFF_USE[o.id].length <= 60, `${o.id}: a short use line`);
   for (const a of ABILITIES) assert(H.AB_USE[a.id] && H.AB_USE[a.id].length <= 48, `${a.id}: a short use line`);
   const rows = H.gearList({ slots: [{ kind: 'offhand', label: 'Off-hand', x: { id: 'buckler', tier: 'plain', traits: [] } }], panes: [], wicks: 0 }, 'keys');
-  assert.match(H.gearListHTML(rows), /<kbd>V<\/kbd> raise just before a blow to parry/);
+  assert.match(H.gearListHTML(rows), /<kbd>V<\/kbd> tap as a blow comes: staggers the foe; late, still blocks/);
+  // the Buckler's line says how to use it (a tap, as the blow comes), what a parry does and what a late tap does, and on touch it names
+  // the button once, with no word said twice
+  const touch = H.useHtml(H.useOf('offhand', 'buckler', 0, 'touch'));
+  assert.match(touch, /<kbd>PARRY<\/kbd> button: tap as a blow comes/);
+  assert(!/parry/i.test(H.OFF_USE.buckler), 'the line does not say parry again after the PARRY button');
+  assert(/tap/.test(H.OFF_USE.buckler) && /stagger/.test(H.OFF_USE.buckler) && /late/.test(H.OFF_USE.buckler), 'tap, stagger and late');
   pass('each off-hand and ability says its key or button and what it does, for keys, a pad and touch');
 }
 { // a run toast names its item by its icon
@@ -96,5 +102,26 @@ const TABLES = {
   assert(/mountIcons\(\)/.test(main), 'main.js mounts the sprite');
   for (const id of ['ic-attack', 'ic-roll', 'ic-jump', 'ic-heal', 'ic-off']) assert(html.includes(`<symbol id="${id}"`), `${id} kept for the controls`);
   pass('the controls keep their icons; the items use the one sprite');
+}
+{ /* the looks the review asked for: the Buckler reads as a shield, not a target (a round shield crossed by two steel bands, a lit boss
+     and a glancing spark, not rings round one centre); a trait's diamond is a mid plum with a light rim, not near black, so it
+     shows on the dark cards; a pane's gift fills most of its glass (drawn at 0.6 of the icon or more), so it reads on a HUD tile */
+  const buckler = I.SYMBOLS['ic-offhand-buckler'];
+  // the old drawing: four discs round (12, 12) in turn, steel, colour, brass, like a target; the shield has two bands across its face
+  const rings = [...buckler.matchAll(/<circle cx="12" cy="12"/g)].length, bands = /v15\.2h-2\.4Z/.test(buckler) && /h15\.2v2\.4H/.test(buckler);
+  assert(rings === 0 && bands, `the Buckler: ${rings} rings round the middle, bands ${bands}`);
+  for (const id of TABLES.trait) assert(!I.SYMBOLS[I.iconId('trait', id)].includes('fill="#2b2026"/>') && /#6e5068/.test(I.SYMBOLS[I.iconId('trait', id)]), `trait ${id}: a lighter diamond`);
+  for (const id of TABLES.pane) { const s = +(I.SYMBOLS[I.iconId('pane', id)].match(/scale\(([\d.]+)\)/)?.[1] || 0); assert(s >= 0.6, `pane ${id}: its gift at ${s}`); }
+  // the pattern lamp and the ability lamp are not the same drawing in two shades
+  assert(I.SYMBOLS['ic-thing-pattern'].replace(/#[0-9a-f]{6}/g, '') !== I.SYMBOLS['ic-thing-ability'].replace(/#[0-9a-f]{6}/g, ''), 'pattern and ability lamps differ');
+  pass('the Buckler is a shield, a trait\'s diamond shows on a dark card, a pane\'s gift fills its glass');
+}
+{ // a run toast that names a wick shows the wick, though an unlock shares its name; the compare toast names the key or button to swap
+  const t = s => I.toastIcon(s).match(/#ic-[\w-]+/)?.[0] || null;
+  for (const id of ['tongue', 'heart', 'last']) { const w = WICKS.find(x => x.id === id); assert.equal(t(`<b>${w.name}</b> lit`), `#ic-wick-${id}`, w.name); }
+  const c = { kind: 'offhand', held: { id: 'buckler' }, found: { id: 'sling' }, how: 'Hold Off-hand to swap' };
+  assert.deepEqual(['keys', 'drag', 'pad', 'touch'].map(k => H.swapHow(c, k)), ['Hold V to swap', 'Hold V to swap', 'Hold RB to swap', 'Hold PARRY to swap']);
+  assert.equal(H.swapHow({ kind: 'blade', how: 'Hold Attack to swap' }, 'pad'), 'Hold Attack to swap');
+  pass('a wick toast shows the wick; the compare toast names V, RB or the off-hand\'s button');
 }
 console.log(`${n} passed`);

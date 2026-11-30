@@ -506,7 +506,7 @@ function updateAbilities() {
   const v = on ? abilityView().abilities : [null, null], touch = coarse && !inp.mouse;
   // the gear row (hud-gear.js) in place of the abilities' row, and the compare toast over a ground item
   gearRow($('gear'), on ? runner : null, hallOn() ? hallRs : rs, Date.now(), touch ? null : [...abKeys(), padSeen ? 'RB' : 'V']);
-  compareToast($('compare'), on && rs?.run && mode === 'play' ? runner : null);
+  compareToast($('compare'), on && rs?.run && mode === 'play' ? runner : null, undefined, controlsKind());
   abBtns.forEach((b, i) => {
     const a = v[i];
     b.hidden = !(a && touch && mode !== 'loading');
@@ -672,7 +672,7 @@ const CONTROLS = {
 const ABILITY_LINES = {
   keys: '<kbd>F</kbd> <kbd>G</kbd> abilities, <kbd>V</kbd> off-hand',
   drag: '<kbd>F</kbd> <kbd>G</kbd> abilities, <kbd>V</kbd> off-hand',
-  touch: 'The two round buttons over ATTACK use your abilities, and the button by ROLL your off-hand. Stand on an ability lamp and press one to swap.',
+  touch: 'Of the buttons around ATTACK, the two with your abilities\' icons use them, and the one with your off-hand\'s icon and word (PARRY for the Buckler) uses the off-hand. Stand on an ability lamp and press one to swap.',
   pad: '<kbd>LB</kbd> ability 1 · <kbd>LT</kbd> ability 2 · on an ability lamp, a swap'
 };
 const MOUSE_LINE = 'Mouse buttons 4 and 5 use the abilities too. On an ability lamp, an ability\'s key swaps it.';

@@ -565,7 +565,7 @@ if (check) {
 }
 
 // the curve's numbers (gloam-downs-fair-fight design.md "A natural curve"), as the spec's scenarios quote them
-const CURVE = { hard: [1.25, 1.3, 1.2], pace: [1, [1, 1.45, 1.72, 2.3, 2.05], 0.35, 1, 0.015, 0.03, 12, 0.05], hook0: 20, crow: { hp: 88, hook: 29 }, crown: { hook: 41, hp: 156 } };
+const CURVE = { hard: [1.25, 1.3, 1.2], pace: [1, [1.15, 2, 1.85, 2.25, 2], 0.35, 1, 0.015, 0.03, 12, 0.05], hook0: 20, crow: { hp: 88, hook: 40 }, crown: { hook: 40, hp: 156 } };
 { // Harder Ember 0: a Snuffer's hook deals 20 (16 × 1.25), it has 65 health (50 × 1.3), and the Reeve's blows deal 20% more
   assert.deepEqual([FOE_HARD.dmg, FOE_HARD.hp, REEVE.hard], CURVE.hard);
   const info = { x0: -20, z0: -20, step: 0.25, nx: 161, nz: 161 }, walk = makeWalk(info, new Int16Array(2 * 161 * 161));
@@ -582,11 +582,12 @@ const CURVE = { hard: [1.25, 1.3, 1.2], pace: [1, [1, 1.45, 1.72, 2.3, 2.05], 0.
   pass(`Harder Ember 0: a Snuffer has 65 health and its hook deals ${CURVE.hook0}; the Reeve deals 20% more`, { hook: hurt.dmg, hp: f.hp });
 }
 
-{ /* Harder later places: at place depth d foes deal ×[1, 1.45, 1.72, 2.3, 2.05][d] and have ×(1 + 0.35 d) health, the Gaol is as
-     before, and the Reeve has 5% more health for each spark the run holds */
+{ /* Harder later places: at place depth d foes deal ×[1.15, 2, 1.85, 2.25, 2][d] (gloam-downs-walk-icons "Pacing with the walking
+     blade") and have ×(1 + 0.35 d) health, the Gaol's health is as before, and the Reeve has 5% more health for each spark the run holds */
   assert.deepEqual([PACE.blade, PACE.dmgAt, PACE.depthHp, PACE.depthPow, PACE.sparkDmg, PACE.sparkHp, PACE.sparkCap, PACE.bossSpark], CURVE.pace);
   const rs = RS.fresh(); startRun(rs, 3);
-  assert.deepEqual([depthOf(rs.run), foeScale(rs.run)], [0, { dmg: 1, hp: 1 }], 'the Gaol: no change');
+  // the Gaol: a little more damage (gloam-downs-walk-icons: walking with the blade made the first places nearly free), the health as before
+  assert.deepEqual([depthOf(rs.run), foeScale(rs.run)], [0, { dmg: 1.15, hp: 1 }], 'the Gaol');
   rs.run.place = 'barrows';
   const top = foeScale(rs.run);
   assert.equal(depthOf(rs.run), 4);
@@ -608,6 +609,6 @@ const CURVE = { hard: [1.25, 1.3, 1.2], pace: [1, [1, 1.45, 1.72, 2.3, 2.05], 0.
   let hurt = null;
   for (let i = 0; i < 240 && !hurt; i++) hurt = R.step({}, 0).find(e => e.type === 'hurt') || null;
   assert(hurt && hurt.dmg === CURVE.crow.hook, `the hook dealt ${hurt?.dmg}`);
-  pass(`Harder later places: the Gaol as before; a Crow Wall Snuffer has ${CURVE.crow.hp} health and its hook deals ${CURVE.crow.hook}; at Barrow Crown a hook deals ${CURVE.crown.hook} and a Snuffer has ${CURVE.crown.hp}; the Reeve +5% a spark`, { hook: hurt.dmg, hp: f.hp });
+  pass(`Harder later places: the Gaol ×1.15 damage; a Crow Wall Snuffer has ${CURVE.crow.hp} health and its hook deals ${CURVE.crow.hook}; at Barrow Crown a hook deals ${CURVE.crown.hook} and a Snuffer has ${CURVE.crown.hp}; the Reeve +5% a spark`, { hook: hurt.dmg, hp: f.hp });
 }
 console.log(`${n} checks passed`);

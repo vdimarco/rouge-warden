@@ -118,4 +118,23 @@ pass('a held string keeps most of the walk, and a cut slows it but never stops i
   assert(air > 5 && slowest >= 0.75 * PARAMS.run, `in the air for ${air} steps of the cut, the slowest ${slowest.toFixed(2)} m/s`);
   pass('a cut off a drop: the stick still steers it in the air', { air, slowest: +slowest.toFixed(2) });
 }
+{ /* the string stays on its target: a post 1.6 m ahead, Attack held 3 s with the stick straight at it or off the line (keys give up
+     to 22.5° of error), lands as many hits as with no stick, and the lamplighter ends near the post, not walked past it */
+  const out = {};
+  for (const B of BLADES) for (const deg of [0, 10, 22.5, 45]) {
+    const hitsWith = mv => {
+      const body = makeBody(FLAT, { p: [0, 0.5, 0], yaw: Math.PI }, 60, { ...PARAMS });
+      const st = { blade: { id: B.id, tier: 'plain', traits: [] } };
+      const F = makeFighter(body, FLAT, { stats: () => st });
+      const post = makePost(FLAT, 0, -1.6, { r: 0.4 });
+      for (let i = 0; i < 180; i++) F.step(B.id === 'bell' ? { ...mv, attack: i % 20 === 0 } : { ...mv, attack: true }, 0, [post], []);
+      return { hits: post.hits.length, gap: Math.hypot(post.x - body.s.x, post.z - body.s.z) };
+    };
+    const a = deg * Math.PI / 180, still = hitsWith({}), walk = hitsWith({ mx: Math.sin(a), mz: Math.cos(a) });
+    assert(walk.hits >= still.hits, `${B.name}, stick ${deg}° off the post: ${walk.hits} hits, ${still.hits} with no stick`);
+    assert(walk.gap < 1.6, `${B.name}, stick ${deg}° off: it ends ${walk.gap.toFixed(2)} m from the post`);
+    out[`${B.id}@${deg}`] = `${walk.hits}/${still.hits} ${walk.gap.toFixed(2)}m`;
+  }
+  pass('the string stays on its target with the stick on or off the line', out);
+}
 console.log(`\n${n} checks passed`);

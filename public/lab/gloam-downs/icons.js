@@ -5,7 +5,7 @@
 // purple, or the kind's own amber), and a few fixed materials (steel, wood, wax, brass, fire). Each kind has its shape language:
 //   blades by their silhouette (blade-looks.js), off-hands by what they are, abilities by their effect, drawn bare;
 //   a pane is a lead-framed glass in its colour with its gift drawn in light; a wick has a small candle in its corner; a ware a small
-//   up mark; an unlock a small open lock; a key is a key with its move in the bow; a relic a brass medallion; a trait a dark rune
+//   up mark; an unlock a small open lock; a key is a key with its move in the bow; a relic a brass medallion; a trait a plum rune
 //   diamond; an Ember level a coal with a flame that grows; the tiers one, two and three flames; and the run's things (glim, wisps,
 //   flasks, caches, patterns) their own objects.
 // No DOM at load, so the Node checks read SYMBOLS; mountIcons needs a document. run.js and relics.js are read only inside toastIcon.
@@ -93,7 +93,8 @@ const M = {
 
 /* ---------------- the kinds' frames ---------------- */
 // a pane: a lead frame round its glass (the pane's colour) and the gift in light over it
-const pane = motif => P('M3.4 3.4h17.2v17.2H3.4Z', LEAD) + P('M5.8 5.8h12.4v12.4H5.8Z', C) + L('M7.6 9.2 9.2 7.6', 1.4, LIGHT) + at(6.4, 6.4, 0.47, motif);
+// (the frame is thin and the gift fills most of the glass, so the gift still reads on a 20 px HUD tile)
+const pane = motif => P('M2.4 2.4h19.2v19.2H2.4Z', LEAD) + P('M4.4 4.4h15.2v15.2H4.4Z', C) + at(4.6, 4.6, 0.62, motif);
 // a wick: the gift, and a small lit candle in the bottom right corner
 const candle = () => P('M17.4 16.6h4.4v6H17.4Z', WAX) + F('M19.6 11.4c1.2 1.6 2.4 2.4 2.4 3.8a2.4 2.4 0 0 1-4.8 0c0-1.4 1.2-2.2 2.4-3.8Z', FIRE) + L('M19.6 11.4c1.2 1.6 2.4 2.4 2.4 3.8a2.4 2.4 0 0 1-4.8 0c0-1.4 1.2-2.2 2.4-3.8Z', 1.3);
 const wick = motif => at(0.6, 0.6, 0.76, motif) + candle();
@@ -107,8 +108,10 @@ const unlock = motif => at(0.4, 0.4, 0.74, motif) + lockMark();
 const key = motif => CL('M13.4 13.4 21.2 21.2', BRASS, 2.8) + L('M17.6 17.6l2.6-2.6M19.8 19.8l1.6-1.6', 2.4) + O(9, 9, 7.6, BRASS) + O(9, 9, 5.4, DARK) + at(4.4, 4.4, 0.38, motif);
 // a relic: a brass medallion with a dark middle and its gift in light
 const relic = motif => O(12, 12, 10.2, BRASS) + O(12, 12, 7.6, DARK) + L('M6 6.6a8 8 0 0 1 4-2.4', 1.4, LIGHT) + at(5.6, 5.6, 0.53, motif);
-// a trait: a dark rune diamond with a light gift
-const trait = motif => P('M12 1.2 22.8 12 12 22.8 1.2 12Z', DARK) + at(6.6, 6.6, 0.45, motif);
+// a trait: a rune diamond with a light gift
+// (a mid plum, not near black, with a light rim, so it stands out on the dark cards)
+const TRAIT = '#6e5068';
+const trait = motif => P('M12 .6 23.4 12 12 23.4 .6 12Z', TRAIT) + L('M12 3.4 20.6 12 12 20.6 3.4 12Z', 1.3, '#d9c3cf') + at(5.4, 5.4, 0.55, motif);
 
 /* ---------------- the icons ---------------- */
 const KNIFE = () => P('M10.6 13.4 16.8 5.6c1.4-1 3.2-.8 3.4.2.2 1.4-.6 2.6-1.8 3.6L11.8 15.6Z', STEEL) + CL('M10.4 15.4 4.6 21', C, 2.6) + L('M8.6 12.2l4.6 4.6', 2.2);
@@ -124,8 +127,15 @@ const DRAW = {
     bell: () => CL('M3.2 20.8 12.6 11.4', WOOD, 2.6) + `<g transform="rotate(45 15.6 8.4)">${P('M15.6 1.4c-3 0-4.6 2.4-4.6 5.8v3.2L9 13.6h13.2l-2-3.2V7.2c0-3.4-1.6-5.8-4.6-5.8Z', STEEL)}${P('M9 13.6h13.2v2.2H9Z', C)}</g>`
   },
   offhand: {
-    buckler: () => O(12, 12, 10, STEEL) + O(12, 12, 7.4, C) + O(12, 12, 2.8, BRASS) + L('M6.6 9.4a6 6 0 0 1 3-3.4', 1.6, LIGHT),
-    cuff: () => P('M4.4 6.4h11.4v11.2H4.4Z', IRON) + P('M4.4 9.4h11.4v5.2H4.4Z', C) + O(7, 12, 1.2, LIGHT) + O(13.2, 12, 1.2, LIGHT) + L('M18.6 6.6l3-1.6M19 12h3.2M18.6 17.4l3 1.6', 2),
+    // a round wooden shield: a steel rim, the face in its colour crossed by two steel bands, a lit steel boss where they meet, and a spark
+    // where a blow glances off it (the parry). The bands keep it from reading as a target's rings
+    buckler: () => O(12, 12.4, 10.2, STEEL) + O(12, 12.4, 7.6, C) + F('M10.8 4.8h2.4v15.2h-2.4ZM4.4 11.2h15.2v2.4H4.4Z', STEEL)
+      + F('M12 12.4m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0', '#b9b4a6') + F('M10.6 11.4a1.4 1.2 0 1 0 2.4-.8 2.4 2.4 0 0 0-2.4.8Z', LIGHT)
+      + P('M19.6 .4l.9 2.4 2.5.4-2 1.6.6 2.5-2-1.4-2 1.4.6-2.5-2-1.6 2.5-.4Z', FIRE),
+    // a bracer seen from the side: a band of light iron with its open end, a coloured strap and studs, and the bash lines
+    cuff: () => E(4.4, 12, 2.6, 6.2, IRON) + P('M4.4 5.8h10.8v12.4H4.4Z', '#c8c4ba') + P('M4.4 10h10.8v4H4.4Z', C) + E(15.2, 12, 2.6, 6.2, '#e2ddd0') + E(15.2, 12, 1.2, 4, DARK)
+      + F('M7.6 7.8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11.6 7.8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M7.6 16.2m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11.6 16.2m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0', LEAD)
+      + L('M19.2 6.4l2.8-1.6M19.6 12h2.8M19.2 17.6l2.8 1.6', 2),
     sling: () => CL('M2.8 3.2C8 4 11.6 8.8 13 13.4M2.8 3.2C3.6 8.4 8.4 12 13 13.4', WOOD, 1.6) + P('M11.4 11.6c2.8-.6 5.4 2 4.8 4.8l-2.8.8-2.8-2.8Z', C) + O(18.6, 18.6, 3.2, '#a9a49c') + L('M20.6 12.6l1.8-1M13.4 20.6l-1 1.8', 1.8),
     pot: () => O(12, 15.2, 6.8, '#b8643a') + P('M8.6 6.4h6.8v3H8.6Z', '#8a4a2a') + L('M6 14.2h12', 1.6, C) + F('M12 .8c1.2 2 3.6 3.2 3.6 5.6a3.6 3.6 0 0 1-7.2 0C8.4 4 10.8 2.8 12 .8Z', FIRE) + L('M12 .8c1.2 2 3.6 3.2 3.6 5.6a3.6 3.6 0 0 1-7.2 0C8.4 4 10.8 2.8 12 .8Z', 1.3),
     chain: () => E(6.4, 17.6, 4.4, 2.6, STEEL, -45) + E(11.6, 12.4, 4.4, 2.6, C, -45) + E(16.8, 7.2, 4.4, 2.6, STEEL, -45) + CL('M19.6 4.4 21.4 2.6', STEEL, 2) + L('M5 19 7.8 16.2M15.4 8.6l2.8-2.8', 1.4, DARK),
@@ -261,7 +271,7 @@ const DRAW = {
     wisp: () => P('M12 1.8c2.2 4 7 6.4 7 12a7 7 0 0 1-14 0c0-5.6 4.8-8 7-12Z', '#8cf0cc') + O(12, 14.4, 3.2, '#eefff6'),
     flask: () => M.flask(),
     cache: () => P('M2.6 9.8h18.8v11H2.6Z', WOOD) + P('M2.6 9.8C2.6 5 6.4 3 12 3s9.4 2 9.4 6.8Z', '#a8703e') + P('M10 8.4h4v5h-4Z', BRASS) + L('M2.6 13.6h7.4M14 13.6h7.4', 1.6),
-    pattern: () => M.lantern('#4a3a44'),
+    pattern: () => M.lantern('#4a3a44') + L('M8.2 12.2 12 16l3.8-3.8M8.6 16.6 12 13.2l3.4 3.4', 1.3, '#e6defc'),
     spark: () => M.star(FIRE) + O(12, 12, 2.6, LIGHT),
     ability: () => M.lantern(LIGHT)
   }
@@ -304,7 +314,7 @@ export function mountIcons(doc = typeof document === 'undefined' ? null : docume
    blade, a pane, a key, a relic, a wick), or a relic's line after the ✦, else the cache's thing (glim, a spark, a flask) or nothing */
 let BY_NAME = null;
 export function toastIcon(html) {
-  BY_NAME ||= new Map([['relic', RELICS], ['wick', WICKS], ['unlock', UNLOCKS], ['key', LAMP_KEYS], ['pane', PANES], ['blade', BLADES], ['offhand', OFFHANDS], ['ability', ABILITIES]]
+  BY_NAME ||= new Map([['unlock', UNLOCKS], ['relic', RELICS], ['wick', WICKS], ['key', LAMP_KEYS], ['pane', PANES], ['blade', BLADES], ['offhand', OFFHANDS], ['ability', ABILITIES]]
     .flatMap(([kind, rows]) => rows.map(r => [r.name.toLowerCase(), [kind, r.id]])));
   const text = String(html);
   const names = [...text.matchAll(/<b>([^<]+)<\/b>/g)].map(m => m[1].trim().toLowerCase());

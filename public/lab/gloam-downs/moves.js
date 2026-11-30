@@ -145,11 +145,26 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
      still points where it was aimed. In the air the same share steers at the air's own pull. With nothing held, a cut on the ground
      stops dead and one in the air falls on as it was falling (glide), as before */
   function stride(h, act, camYaw) {
-    if (!heldDir(act, camYaw)) { if (s.ground) drive(0, ...f.dir); else glide(camYaw); return; }
+    const dir = heldDir(act, camYaw);
+    if (!dir) { if (s.ground) drive(0, ...f.dir); else glide(camYaw); return; }
     const k = h.stride ?? 1;
+    let mx = act.mx, mz = act.mz, cap = Infinity;
+    /* closing on the aimed target: on the ground, while the soft aim's target lives within its range, only the part of the stick
+       along the facing walks, and the walk stops 0.25 m short of the target's edge, as the lunge does. A stick held off the line
+       (keys give up to 22.5° of error) so no longer carries the lamplighter past the foe and out of the string's reach. A stick
+       pointed away from the target stands the body, as before this change */
+    const t = f.target;
+    if (s.ground && t && t.alive && edge(t) <= MOVES.aim.range) {
+      const along = (dir[0] * f.dir[0] + dir[1] * f.dir[1]) * dir[2];
+      cap = Math.max(0, edge(t) - MOVES.aim.short) / STEP;
+      if (along < 0.2 || cap < 0.05) { drive(0, ...f.dir); return; }
+      const wx = f.dir[0] * along, wz = f.dir[1] * along, c = Math.cos(camYaw), sn = Math.sin(camYaw);
+      mx = c * wx - sn * wz; mz = -sn * wx - c * wz;
+    }
     s.stride = true;
-    P.run = KEEP.run * k; P.walk = KEEP.walk * k; P.turnRate = 0;
-    body.step(STEP, { mx: act.mx, mz: act.mz, slow: act.slow }, camYaw);
+    P.run = Math.min(KEEP.run * k, cap); P.walk = Math.min(KEEP.walk * k, cap); P.turnRate = 0;
+    if (Math.hypot(s.vx, s.vz) > cap) P.accel = 400;
+    body.step(STEP, { mx, mz, slow: act.slow }, camYaw);
     Object.assign(P, KEEP);
   }
   // in the air with no stick and no turn: the body falls on and its air braking holds

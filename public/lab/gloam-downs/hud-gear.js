@@ -142,7 +142,7 @@ export const OFF_SHORT = { buckler: 'PARRY', cuff: 'CUFF', sling: 'SLING', pot: 
 /* ---------------- the compare toast ----------------
    On a ground blade, off-hand or ability lamp: the held item over the found one, each with its tier, traits and main number, and how to
    swap. In a narrow window (360 px or less) it is two lines with no numbers. gear.css keeps it clear of the touch buttons */
-export function compareToast(el, R, narrow = typeof innerWidth === 'number' ? innerWidth <= 360 : false) {
+export function compareToast(el, R, narrow = typeof innerWidth === 'number' ? innerWidth <= 360 : false, input = 'keys') {
   if (!el) return null;
   const c = R?.gear?.compare?.() || null;
   el.hidden = !c;
@@ -153,7 +153,7 @@ export function compareToast(el, R, narrow = typeof innerWidth === 'number' ? in
   const foundTraits = traitNames(c.found);
   const found = `${word}: ${esc([nameOf(c.kind, c.found.id), tierOf(c.found), ...foundTraits].join(', '))}`;
   // in a narrow window how to swap goes on the first line, so the toast stays two lines
-  const how = `<span class="how">${c.how}</span>`;
+  const how = `<span class="how">${esc(swapHow(c, input))}</span>`;
   const html = `<p class="held">${gearMark({ kind: c.kind, ...(c.held || { id: c.found.id }) })}${held}${num(c.held)}${narrow ? ` ${how}` : ''}</p>`
     + `<p class="found">${gearMark({ kind: c.kind, ...c.found })}${found}${num(c.found)}${narrow ? '' : ` ${how}`}</p>`;
   if (el.innerHTML !== html) el.innerHTML = html;
@@ -197,7 +197,7 @@ export function gearList(v, input = null) {
 export function gearListHTML(rows) {
   return rows.map((r, i) => {
     const mark = r.empty ? `<i class="gm empty k-${r.kind}" aria-hidden="true">${svg(GLYPH_SVG[GLYPH_OF[r.kind]])}</i>` : gearMark({ kind: r.kind, id: r.id, tier: r.tier });
-    const read = [`${r.slot}: ${r.name}`, r.tier, r.use ? `${r.use.key}: ${r.use.text}` : '', ...r.traits, r.does, ...r.nums].filter(Boolean).join('. ');
+    const read = [`${r.slot}: ${r.name}`, r.tier, r.use ? `${r.use.key}${r.use.touch ? ' button' : ''}: ${r.use.text}` : '', ...r.traits, r.does, ...r.nums].filter(Boolean).join('. ');
     return `<li><button type="button" class="gearItem${r.empty ? ' empty' : ''}" data-i="${i}" aria-expanded="true" aria-label="${esc(read)}">`
       + `<span class="gl-head">${mark}<span class="gl-slot">${esc(r.slot)}</span> <b>${esc(r.name)}</b>${r.tier ? ` <em class="gl-tier t-${r.tier}">${icon('tier', r.tier)}${esc(r.tier)}</em>` : ''}</span>`
       + `<span class="gl-more">${r.use ? useHtml(r.use, 'gl-use') : ''}${r.traits.map((l, k) => `<span class="gl-trait">${r.traitIds?.[k] ? icon('trait', r.traitIds[k]) : ''}${esc(l)}</span>`).join('')}<span class="gl-does">${esc(r.does)}${r.nums.length ? `<span class="gl-nums">${esc(cap(r.nums.join(' · ')).slice(0, -1))}</span>` : ''}</span></span>`
@@ -206,10 +206,10 @@ export function gearListHTML(rows) {
 }
 
 /* ---------------- how to use an off-hand or an ability ----------------
-   The key or button of the input in use and a short line on what it does: "V: raise just before a blow to parry". input: 'keys',
+   The key or button of the input in use and a short line on what it does: "V: tap as a blow comes: staggers the foe; late, still blocks". input: 'keys',
    'drag', 'pad' or 'touch' (main.js controlsKind); slot: the ability's slot (0 or 1) */
 export const OFF_USE = {
-  buckler: 'raise just before a blow to parry', cuff: 'bash a light foe away', sling: 'throw a stone at the nearest foe ahead',
+  buckler: 'tap as a blow comes: staggers the foe; late, still blocks', cuff: 'bash a light foe away', sling: 'throw a stone at the nearest foe ahead',
   pot: 'throw a pot that bursts in fire', chain: 'pull yourself to a foe and Mark it', shade: 'blind the foes in front of you'
 };
 export const AB_USE = {
@@ -224,8 +224,16 @@ export const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOT
   lash: 'LASH', fan: 'FAN', slick: 'SLICK', tacks: 'TACKS', toll: 'TOLL', shell: 'SHELL', post: 'POST', shutter: 'SHUT', swarm: 'SWARM', blink: 'BLINK' };
 const OFF_KEY = { keys: 'V', drag: 'V', pad: 'RB' }, AB_KEY = { keys: ['F', 'G'], drag: ['F', 'G'], pad: ['LB', 'LT'] };
 export function useOf(kind, id, slot = 0, input = 'keys') {
-  if (kind === 'offhand' && OFF_USE[id]) return { key: input === 'touch' ? OFF_SHORT[id] || 'OFF' : OFF_KEY[input] || 'V', text: OFF_USE[id] };
-  if (kind === 'ability' && AB_USE[id]) return { key: input === 'touch' ? AB_SHORT[id] || 'ABILITY' : (AB_KEY[input] || AB_KEY.keys)[slot ? 1 : 0], text: AB_USE[id] };
+  const touch = input === 'touch';
+  if (kind === 'offhand' && OFF_USE[id]) return { key: touch ? OFF_SHORT[id] || 'OFF' : OFF_KEY[input] || 'V', text: OFF_USE[id], touch };
+  if (kind === 'ability' && AB_USE[id]) return { key: touch ? AB_SHORT[id] || 'ABILITY' : (AB_KEY[input] || AB_KEY.keys)[slot ? 1 : 0], text: AB_USE[id], touch };
   return null;
 }
-export const useHtml = (u, cls = 'use') => (u ? `<span class="${cls}"><kbd>${esc(u.key)}</kbd> ${esc(u.text)}</span>` : '');
+// on touch the key is a button's word, so the line says it is a button: "PARRY button: tap as a blow comes..."
+export const useHtml = (u, cls = 'use') => (u ? `<span class="${cls}"><kbd>${esc(u.key)}</kbd>${u.touch ? ' button:' : ''} ${esc(u.text)}</span>` : '');
+// how to swap for a found off-hand, in the input in use: "Hold V to swap", "Hold RB to swap", or the held off-hand's button word on touch
+export function swapHow(c, input = 'keys') {
+  if (!c || c.kind !== 'offhand' || !/Off-hand/.test(c.how || '')) return c?.how || '';
+  const key = input === 'touch' ? (c.held && OFF_SHORT[c.held.id]) || 'OFF' : OFF_KEY[input] || 'V';
+  return c.how.replace('Off-hand', key);
+}
