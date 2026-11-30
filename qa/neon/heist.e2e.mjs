@@ -1,5 +1,7 @@
-// Neon Stack heist in a browser: the title card, the hack, the alarm and its gate light, a catch, shards, medals,
-// restart, sound and mute, and the autopilot playing whole runs.
+// Neon Stack heist in a browser: the title card and its job picker, what the player can see (the runner, the
+// lights, the goal) at every camera turn, the detection meter, shards, the hack and its checkpoint, the dash,
+// escaping, stars and saved progress, the result card, sound and mute, phone and short-window layouts, and the
+// autopilot clearing all five jobs with three stars.
 // The site must be served (python3 -m http.server 8765 --bind 127.0.0.1 --directory public).
 // NODE_PATH=qa/browser/node_modules node qa/neon/heist.e2e.mjs   (URL=... for another port, SHOTS=/dir saves pictures)
 import fs from "node:fs";
@@ -18,199 +20,365 @@ const browser = await chromium.launch({
 });
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
-async function open(w, h, seed) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+async function open(w, h, { touch = false, keepProgress = false, ctx: reuse = null } = {}) {
+  const ctx = reuse || await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch });
   const page = await ctx.newPage();
   const errs = [];
   page.on("pageerror", (e) => errs.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
-  await page.addInitScript(() => { try { localStorage.removeItem("neon-stack-best"); localStorage.removeItem("neon-stack-muted"); } catch {} });
-  await page.goto(GAME + "?seed=" + seed);
-  // Do not call __test.ready(): any call other than heist*, hud, state and roofs switches the heist off.
-  await page.waitForFunction(() => window.__test && __test.hud && !document.querySelector("#title").hidden, null, { timeout: 90000 });
+  if (!keepProgress) {
+    await page.addInitScript(() => {
+      try { for (const k of ["neon-stack-jobs", "neon-stack-last", "neon-stack-muted"]) localStorage.removeItem(k); } catch {}
+    });
+  }
+  await page.goto(GAME);
+  // __test.ready() is a scene check and switches the heist off; heist checks wait on heistReady().
+  await page.waitForFunction(() => window.__test && __test.heistReady(), null, { timeout: 90000 });
   return { ctx, page, errs };
 }
 const H = (page) => page.evaluate(() => __test.heist());
-
-for (const [w, h] of [[390, 844], [1280, 800]]) {
-  console.log(w + " × " + h);
-  const { ctx, page, errs } = await open(w, h, 7);
-  const tag = String(w);
-
-  // title card
-  const title = await page.evaluate(() => ({ text: document.querySelector("#title").innerText, hud: __test.hud() }));
-  check(/NEON STACK/.test(title.text) && /drop in/.test(title.text) && /Gold: all 3 ◆ and under 7\.5 s/.test(title.text), tag + " the title card names the game, the gold time and how to drop in");
-  check(title.hud === "", tag + " no HUD line behind the title card");
-  await shot(page, "heist-" + tag + "-title");
-  const medals = await page.evaluate(() => __test.heistMedals());
-  check(medals.map((m) => m.name).join() === "gold,silver,bronze" && medals[0].shards === 3 && medals[0].t < medals[1].t && medals[2].t === null, tag + " gold needs 3 shards and the fastest time, bronze any finish (" + medals.map((m) => m.name + " " + (m.t ?? "any") + "/" + m.shards).join(", ") + ")");
-
-  // sound: nothing before a gesture, then a running context; the button mutes and says so
-  let snd = await page.evaluate(() => __test.heistSound());
-  check(!snd.started, tag + " no sound before the first press");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(300);
-  snd = await page.evaluate(() => __test.heistSound());
-  check(snd.started && snd.state === "running", tag + " Enter drops in and starts the sound (" + snd.state + ")");
-  check(await page.locator("#title").isHidden(), tag + " the title card hides after dropping in");
-  await page.locator("#mute").click();
-  snd = await page.evaluate(() => ({ ...__test.heistSound(), label: document.querySelector("#mute").textContent, pressed: document.querySelector("#mute").getAttribute("aria-pressed") }));
-  check(snd.muted && snd.label === "Sound off" && snd.pressed === "true", tag + " the sound button mutes (" + snd.label + ")");
-  await page.keyboard.press("Enter");
-  snd = await page.evaluate(() => ({ ...__test.heistSound(), focus: document.activeElement && document.activeElement.id }));
-  check(snd.muted && snd.focus !== "mute", tag + " after a mute click, Enter does not press the button again (muted " + snd.muted + ", focus " + (snd.focus || "body") + ")");
-  await page.keyboard.down("m");
-  await page.keyboard.down("m");
-  await page.keyboard.down("m");
-  await page.keyboard.up("m");
-  snd = await page.evaluate(() => __test.heistSound());
-  check(!snd.muted, tag + " M unmutes once, however long it is held");
-
-  await page.evaluate(() => { __test.heistOn(); __test.heistSweep(3.5, true); });
-  await page.waitForTimeout(300);
-  let hud = await page.evaluate(() => __test.hud());
-  check(/◇◇◇/.test(hud) && /Hack the terminal/.test(hud), tag + " the HUD shows three empty shards and the first goal (" + hud.replace("\n", " / ") + ")");
-  // the lights' reach, sampled over 300 s: the waiting places are out of reach, the curbs are not, the gate holds the alley
-  const reach = await page.evaluate(() => ({ r: __test.heistCatchR(), pts: __test.heistReach([[2.5, 0.95], [2.5, 5.2], [0.5, 4.5], [1.5, 2.5], [0.5, 2.5], [4.5, 4.5], [2.05, 3.0], [3.95, 3.0], [2.5, 4.5], [2.5, 3.5], [1.5, 4.5]]) }));
-  const at = (x, y) => reach.pts.find((p) => p.x === x && p.y === y);
-  const safeStreet = [[2.5, 0.95], [2.5, 5.2], [0.5, 4.5], [1.5, 2.5], [0.5, 2.5], [4.5, 4.5]].every(([x, y]) => at(x, y).street > reach.r);
-  check(safeStreet, tag + " the street light never reaches the hack zone, the spawn, the exit or the side-alley tiles (" + [[2.5, 0.95], [2.5, 5.2], [0.5, 4.5], [1.5, 2.5]].map(([x, y]) => at(x, y).street).join(", ") + ")");
-  check(at(2.05, 3.0).street < reach.r && at(3.95, 3.0).street < reach.r, tag + " the street light reaches both curbs (" + at(2.05, 3.0).street + ", " + at(3.95, 3.0).street + ")");
-  check([[2.5, 5.2], [0.5, 4.5], [2.5, 4.5], [2.5, 3.5]].every(([x, y]) => at(x, y).gate > reach.r) && at(1.5, 4.5).gate < reach.r, tag + " the gate light holds the alley and never reaches the spawn, the exit or the street");
-  // a route never goes through the corridor machine: the east alley behind it has no path
-  const blocked = await page.evaluate(async () => {
-    const a = { ...__test.heist() };
-    const before = __test.state().player;
-    __test.heistGo(5.5, 2.5);
-    await new Promise((r) => setTimeout(r, 600));
-    const after = __test.state().player;
-    return Math.hypot(after.x - before.x, after.y - before.y);
-  });
-  check(blocked < 0.01, tag + " a tap behind the machine finds no path through it (moved " + blocked.toFixed(2) + ")");
-  const shardsOk = await page.evaluate(() => __test.heistShards().every((s) => !(s.x === 5.5 && s.y === 2.5)));
-  check(shardsOk, tag + " no shard sits behind the machine");
-  const budget = await page.evaluate(() => { const s = __test.state(); return { draws: s.drawCalls, slices: s.slices, grade: s.grade, on: __test.heist().on }; });
-  check(budget.grade === 1, tag + " playing draws the night grade");
-  check(budget.on && budget.draws === 3 && budget.slices <= 900, tag + " with the heist on: " + budget.draws + " draws, " + budget.slices + " slices");
-  await shot(page, "heist-" + tag + "-start");
-
-  // hack: the doors open, the alarm starts and the gate light comes on
-  const term = await page.evaluate(() => __test.heist().terminal);
-  await page.evaluate((t) => __test.heistGo(t.x, t.y), term);
-  await page.waitForFunction(() => __test.heist().phase === "exit" || __test.heist().spotted > 0, null, { timeout: 60000 });
-  let st = await H(page);
-  check(st.phase === "exit" && st.spotted === 0, tag + " standing at the terminal hacks it (phase " + st.phase + ", spotted " + st.spotted + ")");
-  hud = await page.evaluate(() => __test.hud());
-  check(/ALARM/.test(hud), tag + " the HUD raises the alarm (" + hud.replace("\n", " / ") + ")");
-  const lights = await page.evaluate(() => __test.heistLights().length);
-  check(lights === 2, tag + " the alarm adds the gate light (" + lights + " lights)");
-  snd = await page.evaluate(() => __test.heistSound());
-  check(snd.siren, tag + " the siren plays during the alarm");
-  check(st.started && st.t > 0, tag + " the run clock started on the first step (" + st.t.toFixed(1) + " s)");
-  await page.waitForTimeout(250);
-  await shot(page, "heist-" + tag + "-alarm");
-
-  // a catch by the street light: hit-stop, spotted, back at the start, the terminal stays hacked
-  await page.evaluate(() => { __test.heistSweep(2.2575, true); __test.heistGate(0, true); __test.heistGo(2.5, 4.5); });
-  await page.waitForFunction(() => __test.heist().spotted > 0, null, { timeout: 60000 }).catch(() => {});
-  st = await H(page);
-  check(st.spotted === 1 && (st.stop > 0 || st.caught > 0), tag + " walking into the street light is spotted (spotted " + st.spotted + ")");
-  hud = await page.evaluate(() => __test.hud());
-  check(/Spotted/.test(hud), tag + " the HUD says spotted");
-  await shot(page, "heist-" + tag + "-spotted");
-  await page.waitForFunction(() => __test.heist().caught === 0 && __test.heist().stop === 0, null, { timeout: 30000 });
-  st = await H(page);
-  check(st.phase === "exit", tag + " the terminal stays hacked after a catch (" + st.phase + ")");
-
-  // the gate light: pinned across the alley, it catches the runner on the way to the exit
-  await page.evaluate(() => { __test.heistSweep(3.5, true); __test.heistGate(0.9, true); const e = __test.heist().exit; __test.heistGo(e.x, e.y); });
-  await page.waitForFunction(() => __test.heist().spotted > 1 || __test.heist().phase === "done", null, { timeout: 60000 });
-  st = await H(page);
-  check(st.spotted === 2 && st.phase === "exit", tag + " the gate light guards the alley (spotted " + st.spotted + ", " + st.phase + ")");
-  await page.waitForFunction(() => __test.heist().caught === 0 && __test.heist().stop === 0, null, { timeout: 30000 });
-
-  // gate up: walk out with a press held across the finish
-  await page.evaluate(() => { __test.heistGate(0, true); });
-  const exit = await page.evaluate(() => __test.heist().exit);
-  const box = await page.locator("canvas").boundingBox();
-  const mid = [box.x + box.width / 2, box.y + box.height * 0.8];
-  await page.mouse.move(mid[0], mid[1]);
-  await page.mouse.down();
-  await page.evaluate((e) => __test.heistGo(e.x, e.y), exit);
-  await page.waitForFunction(() => __test.heist().phase === "done" || __test.heist().spotted > 2, null, { timeout: 60000 });
-  st = await H(page);
-  check(st.phase === "done", tag + " reaching the open exit ends the run (" + st.phase + ")");
-  hud = await page.evaluate(() => __test.hud());
-  check(/Out in \d+:\d\d\.\d/.test(hud) && /Best \d+:\d\d\.\d/.test(hud), tag + " the HUD shows the time and the best (" + hud.replace("\n", " / ") + ")");
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neon-stack-best") || "null"));
-  check(!!saved && Math.abs(saved.t - st.final) < 0.01 && saved.m === st.medal, tag + " the best run is saved (" + JSON.stringify(saved) + ")");
-  check(st.got.length < 3 ? st.medal !== "gold" : true, tag + " no gold without all three shards (" + st.got.length + "◆, " + st.medal + ")");
-  check(Math.abs(st.final - Math.max(0, Math.round((st.last - 2 * st.got.length) * 10) / 10)) < 0.001, tag + " the final time is the run time less 2 s a shard (" + st.last.toFixed(1) + " − " + st.got.length + "◆ = " + st.final.toFixed(1) + ")");
-  snd = await page.evaluate(() => __test.heistSound());
-  check(!snd.siren, tag + " the siren stops at the exit");
-  await shot(page, "heist-" + tag + "-done");
-  await page.mouse.up();
-  await page.waitForTimeout(200);
-  st = await H(page);
-  check(st.phase === "done", tag + " a press held across the finish does not restart on release (" + st.phase + ")");
-  if (w >= 800) {
-    await page.mouse.click(mid[0], mid[1], { button: "right" });
-    await page.waitForTimeout(200);
-    st = await H(page);
-    check(st.phase === "done", tag + " a right click does not restart on desktop (" + st.phase + ")");
-    await page.keyboard.press("r");
-  } else {
-    await page.mouse.click(mid[0], mid[1]);
+const until = (page, fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 50 }).then(() => true).catch(() => false);
+// Art-buffer pixels near world points (world units): does any match the colour test? Read from the drawn frame.
+async function seen(page, pts, test, frames = 3) {
+  for (let f = 0; f < frames; f++) {
+    const hit = await page.evaluate(([pts, test]) => {
+      const v = __test.view();
+      const ok = new Function("c", "return " + test);
+      for (const [x, y, z] of pts) {
+        const q = __test.project(x / 32, y / 32, z || 0);
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const px = Math.round(q.x) + dx, py = Math.round(q.y) + dy;
+          if (px < 0 || py < 0 || px >= v.artW || py >= v.artH) continue;
+          if (ok(__test.pixel(px, py))) return true;
+        }
+      }
+      return false;
+    }, [pts, test]);
+    if (hit) return true;
+    await page.waitForTimeout(80);
   }
+  return false;
+}
+const CYAN = "c[0] < 140 && c[1] > 170 && c[2] > 170";
+const BRIGHT = "c[0] > 190 && c[1] > 200 && c[2] > 210";
+const AMBER = "c[0] > 220 && c[1] > 150 && c[1] < 215 && c[2] < 120";
+const LIME = "c[0] > 150 && c[1] > 210 && c[2] < 120";
+const T = 32;
+const ring = (x, y, r, z = 0.33, n = 12) => Array.from({ length: n }, (_, i) => [(x + Math.cos(i / n * 6.283) * r) * T, (y + Math.sin(i / n * 6.283) * r) * T, z]);
+const inView = async (page, sel) => page.evaluate((sel) => {
+  const el = document.querySelector(sel);
+  if (!el || el.hidden) return null;
+  const r = el.getBoundingClientRect();
+  return { ok: r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, w: r.width, h: r.height };
+}, sel);
+const minButton = (page, sel) => page.evaluate((sel) => Math.min(...[...document.querySelectorAll(sel)].filter((b) => b.offsetParent).map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); })), sel);
+const place = (page, x, y) => page.evaluate(([x, y]) => __test.heistPlace(x, y), [x, y]);
+
+// ---------------------------------------------------------------- desktop: the whole loop
+{
+  console.log("1280 × 800");
+  const { ctx, page, errs } = await open(1280, 800);
+  const tag = "desk";
+  check(await page.locator("#title").isVisible(), tag + " the title card shows on load");
+  const card = await page.evaluate(() => ({
+    h1: document.querySelector("#title h1").textContent,
+    goal: document.querySelector("#title .goal").textContent,
+    legend: document.querySelectorAll("#title .legend span").length,
+    job: document.querySelector("#title .job").textContent,
+    total: document.querySelector("#title .total").textContent,
+    start: document.querySelector("#title .start").disabled,
+  }));
+  check(card.h1 === "NEON STACK" && /Hack the terminal/.test(card.goal), tag + " the card says what to do: " + card.goal);
+  check(card.legend === 5, tag + " the legend names you, terminal, exit, shards and searchlight (" + card.legend + ")");
+  check(card.job === "Job 1 of 5 · First Job" && card.total === "Stars 0 / 15" && !card.start, tag + " job 1 is picked and open: " + card.job + " · " + card.total);
+  check((await minButton(page, "#title button")) >= 44, tag + " title buttons are at least 44 px");
+  await shot(page, "desk-title");
+  // job 2 is locked until job 1 is escaped
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(80);
+  const locked = await page.evaluate(() => ({ job: document.querySelector("#title .job").textContent, stars: document.querySelector("#title .stars").textContent, start: document.querySelector("#title .start").disabled }));
+  check(/Job 2/.test(locked.job) && locked.stars === "Locked" && locked.start, tag + " job 2 shows locked: " + locked.job + " · " + locked.stars);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(100);
+  let st = await H(page);
+  check(st.attract === true, tag + " Enter on a locked job does not start it");
+  check((await page.evaluate(() => __test.heistSound())).started, tag + " the first key starts the sound");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  st = await H(page);
+  check(!st.attract && st.job === 0 && st.phase === "terminal", tag + " Enter starts job 1");
+  const hud = await page.evaluate(() => __test.hud());
+  check(/Job 1 · First Job/.test(hud) && /par 0:13\.0/.test(hud) && /Hack the terminal/.test(hud), tag + " the HUD names the job, the par and the next step: " + hud.replace(/\s+/g, " "));
+  check(!(await page.locator("#title").isVisible()), tag + " the title card hides in play");
+  check((await page.evaluate(() => __test.state().grade)) === 1, tag + " play draws the night grade");
+
+  // sound and mute
+  await page.locator("#mute").click();
+  check((await page.evaluate(() => __test.heistSound())).muted, tag + " the sound button mutes");
+  await page.keyboard.down("m");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("m");
+  check(!(await page.evaluate(() => __test.heistSound())).muted, tag + " holding M toggles once");
+
+  // what the player can see: the runner's ring, the light's catch ring and the goal, at four camera turns
+  await page.evaluate(() => __test.heistPin(0));
+  for (let turn = 0; turn < 4; turn++) {
+    await page.waitForTimeout(150);
+    const s = await H(page);
+    const L = (await page.evaluate(() => __test.heistLights()))[0];
+    const yaw = Math.round(await page.evaluate(() => __test.state().yaw));
+    check(await seen(page, ring(s.player.x, s.player.y, 0.4), CYAN), tag + " yaw " + yaw + " the runner's cyan ring is on screen");
+    check(await seen(page, ring(L.x, L.y, L.r * 0.93, 0.4), BRIGHT), tag + " yaw " + yaw + " the searchlight's catch ring is on screen");
+    check(await seen(page, ring(s.terminal.x, s.terminal.y, 0.4, 0.35), AMBER), tag + " yaw " + yaw + " the terminal's amber ring is on screen");
+    if (turn === 0) await shot(page, "desk-play");
+    await page.keyboard.down("e");
+    await page.waitForTimeout(1000);
+    await page.keyboard.up("e");
+  }
+  // up by the tower, from four turns: nothing hides the runner at the back of the block
+  await place(page, 2.5, 1.0);
+  for (let turn = 0; turn < 4; turn++) {
+    await page.waitForTimeout(150);
+    const yaw = Math.round(await page.evaluate(() => __test.state().yaw));
+    check(await seen(page, ring(2.5, 1.0, 0.4), CYAN), tag + " yaw " + yaw + " the runner by the tower is on screen");
+    await page.keyboard.down("e");
+    await page.waitForTimeout(1000);
+    await page.keyboard.up("e");
+  }
+
+  // detection: a light needs time to catch, and a meter shows it filling
+  await page.evaluate(() => { __test.heistOn(0); __test.heistPin(0); });
+  const L0 = (await page.evaluate(() => __test.heistLights()))[0];
+  await place(page, L0.x, L0.y);
+  await until(page, () => __test.heist().sus > 0.15, null, 3000);
+  st = await H(page);
+  check(st.sus > 0.15 && st.sus < 1 && st.caught <= 0, tag + " standing in the light fills the meter without a catch yet (" + st.sus.toFixed(2) + ")");
+  check(await page.locator("#alert").isVisible(), tag + " the ! meter shows over the runner");
+  await place(page, 2.5, 4.5);
+  check(await until(page, () => __test.heist().sus === 0, null, 3000), tag + " the meter drains out of the light");
+  check(await until(page, () => document.querySelector("#alert").hidden, null, 1000), tag + " the ! meter hides when empty");
+  // a near miss: just outside the catch ring
+  const closesBefore = (await H(page)).closes;
+  await place(page, L0.x, L0.y + L0.r + 0.12);
+  await until(page, (n) => __test.heist().closes > n, closesBefore, 2000);
+  st = await H(page);
+  check(st.closes > closesBefore && st.sus === 0, tag + " just outside the ring counts a near miss and fills nothing");
+  // caught: hit-stop, a red flash, back to the start
+  await place(page, L0.x, L0.y);
+  check(await until(page, () => __test.heist().caught > 0, null, 3000), tag + " staying in the light gets the runner caught");
+  st = await H(page);
+  check(st.spotted === 1 && /Spotted/.test(st.toast), tag + " the catch says so: " + st.toast);
+  await shot(page, "desk-caught");
+  check(await until(page, () => __test.heist().caught <= 0 && __test.heist().spotted === 1 && __test.heist().pose !== "spotted", null, 4000), tag + " the catch ends");
+  st = await H(page);
+  check(Math.hypot(st.player.x - st.spawn.x, st.player.y - st.spawn.y) < 0.01, tag + " back to the start before the hack");
+
+  // shard, hack, alarm, checkpoint
+  await page.evaluate(() => { __test.heistOn(0); __test.heistPin(2.5); }); // the light at the far end of its swing
+  const shards = await page.evaluate(() => __test.heistShards());
+  await place(page, shards[2].x, shards[2].y);
+  check(await until(page, () => __test.heist().got.length === 1, null, 2000), tag + " walking onto a shard picks it up");
+  st = await H(page);
+  check(/◆ 1 \/ 3/.test(st.toast), tag + " the shard says so: " + st.toast);
+  await place(page, st.terminal.x, st.terminal.y);
+  check(await until(page, () => __test.heist().hackT > 0.3, null, 3000), tag + " standing on the terminal hacks it");
+  check(/Hacking/.test(await page.evaluate(() => __test.hud())), tag + " the HUD shows the hack bar");
+  check(await until(page, () => __test.heist().phase === "exit", null, 4000), tag + " the hack finishes");
+  st = await H(page);
+  check(/Hacked/.test(st.toast) && (await page.evaluate(() => __test.heistSound())).siren, tag + " the hack says so and the siren starts: " + st.toast);
+  check(/Run to the exit/.test(await page.evaluate(() => __test.hud())), tag + " the HUD points at the exit");
+  check(await seen(page, ring(st.exit.x, st.exit.y, 0.45, 0.35), LIME), tag + " the exit's green ring is on screen");
+  await page.evaluate(() => __test.heistPin(0));
+  await place(page, L0.x, L0.y);
+  check(await until(page, () => __test.heist().caught > 0, null, 3000), tag + " caught after the hack");
+  check(await until(page, () => __test.heist().caught <= 0 && __test.heist().pose !== "spotted", null, 4000), tag + " the catch ends");
+  st = await H(page);
+  check(Math.hypot(st.player.x - st.terminal.x, st.player.y - st.terminal.y) < 0.01 && st.phase === "exit", tag + " after the hack a catch goes back to the terminal, still hacked");
+
+  // dash: a burst, then a cooldown
+  await page.evaluate(() => __test.heistUnpin());
+  await place(page, 2.5, 4.5);
+  await page.waitForTimeout(1300);
+  const d0 = await H(page);
+  await page.keyboard.down("d");
+  await page.waitForTimeout(60);
+  await page.keyboard.press("Shift");
+  await page.waitForTimeout(40);
+  const d1 = await H(page);
+  await page.keyboard.press("Shift");
   await page.waitForTimeout(200);
-  st = await H(page);
-  check(st.phase === "terminal" && st.t === 0 && !st.started && st.got.length === 0, tag + " " + (w >= 800 ? "R" : "a tap") + " starts a new run with the shards back (" + st.phase + ")");
-
-  // the autopilot plays a whole run with the lights moving
-  await page.evaluate(() => { __test.heistUnpin(); __test.heistAuto(true); });
-  await page.waitForFunction(() => __test.heist().phase === "done", null, { timeout: 240000, polling: 500 }).catch(() => {});
-  st = await H(page);
-  check(st.phase === "done" && (st.medal === "gold" || st.medal === "silver"), tag + " the autopilot finishes a run with gold or silver (" + st.phase + ", " + st.last.toFixed(1) + " s, " + st.got.length + "◆, final " + st.final.toFixed(1) + ", " + (st.medal || "none") + ", spotted " + st.spotted + ")");
-  check(st.got.length === 3, tag + " the autopilot collects all three shards (" + st.got.length + ")");
-
-  // the outer ring sits back: filler roofs read darker than the block's tallest roof
-  const roofs = await page.evaluate(() => {
-    const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-    const v = __test.view();
-    const r = __test.roofs();
-    const at = (p) => { const q = __test.project(p.x, p.y, p.z); const x = Math.round(q.x), y = Math.round(q.y); return x >= 0 && y >= 0 && x < v.artW && y < v.artH ? lum(__test.pixel(x, y)) : null; };
-    const pts = [[0, 0], [-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].map(([dx, dy]) => at({ ...r.block, x: r.block.x + dx, y: r.block.y + dy })).filter((x) => x != null).sort((a, b) => a - b);
-    const block = pts.length ? pts[Math.floor(pts.length / 2)] : null;
-    const fill = r.fillers.map(at).filter((x) => x != null).sort((a, b) => a - b);
-    return { block, n: fill.length, median: fill.length ? fill[Math.floor(fill.length / 2)] : null };
+  await page.keyboard.up("d");
+  const d2 = await H(page);
+  check(d1.dashes === d0.dashes + 1 && d1.dashCool > 0.5, tag + " Shift dashes and starts the cooldown");
+  check(d2.dashes === d1.dashes, tag + " a second dash in the cooldown does nothing");
+  // A dash covers more ground than a walk over the same game time.
+  const speed = await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    // Fresh job, lights pinned away from row 2, from the row 2 junction: walking right stays in the alley.
+    __test.heistOn(0);
+    __test.heistPin(0);
+    const run = async (dash) => {
+      __test.heistPlace(2.5, 2.5);
+      await new Promise((r) => setTimeout(r, 1100));
+      dispatchEvent(new KeyboardEvent("keydown", { key: "d" }));
+      await frame();
+      await frame();
+      const a = __test.heist().player, t0 = __test.heist().t;
+      if (dash) __test.heistDash();
+      for (let n = 0; n < 120 && __test.heist().t - t0 < 0.15; n++) await frame();
+      const b = __test.heist().player, t1 = __test.heist().t;
+      dispatchEvent(new KeyboardEvent("keyup", { key: "d" }));
+      return Math.hypot(b.x - a.x, b.y - a.y) / (t1 - t0);
+    };
+    return { walk: await run(false), dash: await run(true) };
   });
-  check(roofs.block != null && roofs.n > 0 && roofs.median < roofs.block, tag + " graded: filler roofs read darker than the block roof (median " + (roofs.median ?? "-") + " of " + roofs.n + " vs " + (roofs.block ?? "-") + ")");
-  // a scene check switches the heist off: the HUD and the title hide
-  await page.evaluate(() => __test.ready());
-  await page.waitForTimeout(200);
-  const on = await page.evaluate(() => __test.heist().on);
-  check(!on && !(await page.locator("#hud").isVisible()), tag + " a scene check turns the heist and its HUD off");
-  // graded while playing, the base palette in scene-check mode
-  const grade = await page.evaluate(() => __test.state().grade);
-  check(grade === 0, tag + " scene-check mode draws the base palette (grade " + grade + ")");
+  check(speed.dash > speed.walk * 1.6, tag + " a dash is much faster than a walk (" + speed.dash.toFixed(1) + " vs " + speed.walk.toFixed(1) + " tiles/s)");
 
+  // escape: stars, the result card, progress. The clock is set, since teleporting does not start it.
+  await page.evaluate(() => { __test.heistOn(0); __test.heistPin(2.5); __test.heistClock(6); });
+  for (const sp of shards) { await place(page, sp.x, sp.y); await page.waitForTimeout(100); }
+  await page.waitForTimeout(100);
+  st = await H(page);
+  await place(page, st.terminal.x, st.terminal.y);
+  await until(page, () => __test.heist().phase === "exit", null, 4000);
+  await place(page, st.exit.x, st.exit.y);
+  check(await until(page, () => __test.heist().phase === "done", null, 3000), tag + " reaching the exit escapes");
+  st = await H(page);
+  check(st.stars.join() === "true,true,true" && st.final >= 6 && st.final < st.par, tag + " a run with all shards under par earns three stars (" + st.final + " s, par " + st.par + ", " + st.got.length + " shards)");
+  check(await until(page, () => !document.querySelector("#result").hidden, null, 1000), tag + " the result card shows");
+  const res = await page.evaluate(() => ({ head: document.querySelector("#result .head").textContent, stars: [...document.querySelectorAll("#result .star")].map((s) => s.textContent), time: document.querySelector("#result .time").textContent }));
+  check(/Escaped/.test(res.head) && res.stars.length === 3 && res.stars.every((s) => s.startsWith("★")) && /new best/.test(res.time), tag + " the card lists the stars and a new best: " + res.stars.join(" | ") + " · " + res.time);
+  check((await minButton(page, "#result button")) >= 44, tag + " result buttons are at least 44 px");
+  await shot(page, "desk-result");
+  const prog = await page.evaluate(() => __test.heistProgress());
+  check(prog["first-job"] && prog["first-job"].stars.every(Boolean), tag + " the stars are saved");
+  // R retries the same job; a slow run without shards earns only the escape star
+  await page.waitForTimeout(600);
+  await page.keyboard.press("r");
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { __test.heistPin(2.5); __test.heistClock(20); });
+  st = await H(page);
+  await place(page, st.terminal.x, st.terminal.y);
+  await until(page, () => __test.heist().phase === "exit", null, 4000);
+  await place(page, st.exit.x, st.exit.y);
+  await until(page, () => __test.heist().phase === "done", null, 3000);
+  st = await H(page);
+  check(st.stars.join() === "true,false,false", tag + " a slow run without shards earns only the escape star (" + st.final + " s, " + st.stars + ")");
+  const kept1 = await page.evaluate(() => __test.heistProgress()["first-job"]);
+  check(kept1.stars.every(Boolean) && kept1.t < 20, tag + " a worse run keeps the stars and best time already earned");
+  await page.waitForTimeout(600);
+  await page.keyboard.press("r");
+  await page.waitForTimeout(100);
+  st = await H(page);
+  check(st.phase === "terminal" && st.job === 0 && !st.attract, tag + " R retries the job");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  st = await H(page);
+  check(st.attract && (await page.locator("#title").isVisible()), tag + " Esc goes back to the job list");
+  const title2 = await page.evaluate(() => ({ stars: document.querySelector("#title .stars").textContent, total: document.querySelector("#title .total").textContent }));
+  check(/★★★/.test(title2.stars) && title2.total === "Stars 3 / 15", tag + " the card shows the stars earned: " + title2.stars + " · " + title2.total);
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(80);
+  check(!(await page.evaluate(() => document.querySelector("#title .start").disabled)), tag + " escaping job 1 opens job 2");
+  // Enter on the result card starts the next job
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => __test.heistAuto(true));
+  await until(page, () => __test.heist().phase === "done", null, 120000);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(100);
+  check((await H(page)).phase === "done", tag + " a key in the first half second does not skip the result card");
+  await page.waitForTimeout(600);
+  await page.keyboard.press(" ");
+  await page.waitForTimeout(100);
+  check((await H(page)).phase === "done", tag + " Space (the dash) does not skip the result card");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  st = await H(page);
+  check(st.job === 1 && st.phase === "terminal" && !st.attract, tag + " Enter on the result card starts the next job (" + st.name + ")");
+  check(errs.length === 0, tag + " no page errors " + errs.slice(0, 2).join(" | "));
+  await page.close();
+
+  // progress survives a reload
+  const again = await open(1280, 800, { ctx, keepProgress: true });
+  const kept = await again.page.evaluate(() => __test.heistProgress());
+  check(kept["first-job"] && kept["first-job"].stars.every(Boolean), tag + " progress survives a reload");
+  // a scene check turns the heist off: the cards and HUD hide and the base palette draws
+  await again.page.evaluate(() => __test.ready());
+  await again.page.waitForTimeout(200);
+  const off = await again.page.evaluate(() => ({ on: __test.heist().on, grade: __test.state().grade, title: !document.querySelector("#title").hidden }));
+  check(!off.on && off.grade === 0 && !off.title, tag + " a scene check turns the heist off and draws the base palette");
+  check(again.errs.length === 0, tag + " no page errors after reload " + again.errs.slice(0, 2).join(" | "));
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- the autopilot clears every job
+{
+  console.log("autopilot");
+  const { ctx, page, errs } = await open(1280, 800);
+  await page.evaluate(() => __test.heistUnlockAll());
+  const jobs = await page.evaluate(() => __test.heistJobs());
+  check(jobs.length === 5, "five jobs");
+  for (let i = 0; i < jobs.length; i++) {
+    await page.evaluate((i) => { __test.heistOn(i); __test.heistAuto(true); }, i);
+    const done = await until(page, () => __test.heist().phase === "done", null, 120000);
+    const st = await H(page);
+    check(done && st.stars.every(Boolean) && st.spotted === 0, "job " + (i + 1) + " " + jobs[i].name + ": the autopilot escapes with three stars (" + st.final + " s, par " + st.par + ", spotted " + st.spotted + ")");
+  }
+  check(errs.length === 0, "autopilot no page errors " + errs.slice(0, 2).join(" | "));
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- layouts: phone, small phone, short windows
+for (const [w, h, touch] of [[390, 844, true], [320, 568, true], [800, 600, false], [360, 640, true]]) {
+  const tag = w + "×" + h;
+  console.log(tag);
+  const { ctx, page, errs } = await open(w, h, { touch });
+  const t = await inView(page, "#title");
+  check(t && t.ok, tag + " the title card fits the window (" + (t ? Math.round(t.w) + "×" + Math.round(t.h) : "hidden") + ")");
+  check((await minButton(page, "#title button")) >= 44, tag + " title buttons are at least 44 px");
+  if (touch) await page.locator("#title .start").tap();
+  else await page.locator("#title .start").click();
+  await page.waitForTimeout(200);
+  const st = await H(page);
+  check(!st.attract && st.job === 0, tag + " Start starts job 1");
+  const hudBox = await inView(page, "#hud");
+  check(hudBox && hudBox.ok, tag + " the HUD fits the window");
+  if (touch) {
+    const dash = await inView(page, "#dash");
+    check(dash && dash.ok && Math.min(dash.w, dash.h) >= 44, tag + " the dash button shows and is at least 44 px");
+    const before = (await H(page)).dashes;
+    await page.locator("#dash").tap();
+    await page.waitForTimeout(80);
+    check((await H(page)).dashes === before + 1, tag + " tapping the dash button dashes");
+  } else {
+    check(!(await page.locator("#dash").isVisible()), tag + " no dash button with a mouse");
+  }
+  // the runner stays on screen on a narrow screen as it walks the block
+  await page.evaluate(() => __test.heistPin(2.5));
+  for (const [x, y] of [[2.5, 5.2], [2.5, 0.5], [0.5, 2.5], [5.5, 4.5]]) {
+    await place(page, x, y);
+    await page.waitForTimeout(150);
+    check(await seen(page, ring(x, y, 0.4), CYAN), tag + " runner at " + x + "," + y + " is on screen");
+  }
+  const sp = (await page.evaluate(() => __test.heistShards())).find((s) => !s.got);
+  await place(page, sp.x, sp.y);
+  await page.waitForTimeout(150);
+  const tb = await inView(page, "#toast");
+  check(tb && tb.ok, tag + " a message fits the window");
+  await shot(page, "layout-" + w + "x" + h);
+  // the result card fits too
+  await page.evaluate(() => { __test.heistUnpin(); __test.heistPlace(2.5, 5.2); __test.heistAuto(true); });
+  await until(page, () => __test.heist().phase === "done", null, 120000);
+  await page.waitForTimeout(150);
+  const r = await inView(page, "#result");
+  check(r && r.ok, tag + " the result card fits the window");
+  check((await minButton(page, "#result button")) >= 44, tag + " result buttons are at least 44 px");
   check(errs.length === 0, tag + " no page errors " + errs.slice(0, 2).join(" | "));
   await ctx.close();
 }
 
-// the autopilot on more seeds: every run finishes inside the bronze time
-const finals = [];
-for (const seed of [2, 4]) {
-  const { ctx, page, errs } = await open(390, 844, seed);
-  await page.keyboard.press("Enter");
-  await page.evaluate(() => { __test.heistOn(); __test.heistAuto(true); });
-  await page.waitForFunction(() => __test.heist().phase === "done", null, { timeout: 240000, polling: 500 }).catch(() => {});
-  const st = await H(page);
-  finals.push(st.final);
-  check(st.phase === "done" && st.got.length === 3 && (st.medal === "gold" || st.medal === "silver"), "seed " + seed + " autopilot " + st.phase + " in " + st.last.toFixed(1) + " s, final " + st.final.toFixed(1) + " (" + (st.medal || "none") + ", spotted " + st.spotted + ")");
-  check(errs.length === 0, "seed " + seed + " no page errors " + errs.slice(0, 2).join(" | "));
-  await ctx.close();
-}
 await browser.close();
 if (failed) { console.log("FAIL " + failed); process.exit(1); }
 console.log("PASS neon stack heist");

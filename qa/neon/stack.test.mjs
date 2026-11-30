@@ -12,11 +12,12 @@ const again = build(4);
 const other = build(9);
 
 assert.equal(a.buildings.length, 16);
-assert.ok(a.buildings.every((b) => b.h >= 1 && b.h <= 7));
-assert.equal(a.buildings.find((b) => b.tx === 0 && b.ty === 0).h, 7);
+assert.ok(a.buildings.every((b) => b.h >= 1 && b.h <= 4));
+assert.equal(a.buildings.find((b) => b.tx === 0 && b.ty === 0).h, 4);
 assert.ok(a.buildings.filter((b) => !(b.tx === 0 && b.ty === 0)).every((b) => b.h <= 5));
 assert.deepEqual(a.buildings, again.buildings);
-assert.ok(other.buildings.some((b, i) => b.h !== a.buildings[i].h), "seed changes heights");
+// Heights are fixed (low, so the street shows); the seed still changes walls, windows and roof props.
+assert.ok(other.buildings.some((b, i) => b.prop !== a.buildings[i].prop) || other.slices.some((q, i) => a.slices[i] && q.uv.join() !== a.slices[i].uv.join()), "seed changes the block");
 assert.deepEqual(other.buildings.map((b) => [b.tx, b.ty]), a.buildings.map((b) => [b.tx, b.ty]));
 assert.equal(a.signs.length, 6);
 assert.equal(a.signs.filter((s) => s.street).length, 4);
@@ -71,20 +72,25 @@ for (const seed of [1, 4, 7, 9]) {
   assert.equal(w.lights.length, 6);
   assert.equal(w.blocked[2][2], false, "column 2 row 2 stays open");
   assert.equal(w.blocked[3][2], false, "column 3 stays a street tile");
-  assert.equal(hitsMachine(3.82, 2.5), true);
-  assert.equal(hitsMachine(3, 2.5), false);
-  assert.equal(hitsMachine(2.5, 2.5), false);
-  assert.ok(Math.hypot(3.5 - w.spawn.x, 2.5 - w.spawn.y) > 2.5);
-  assert.ok(Math.hypot(3.5 - w.goals.exit.x, 2.5 - w.goals.exit.y) >= 2);
+  // The machine stands on the east curb at the south end, so both alleys stay open end to end.
+  assert.equal(hitsMachine(3.82, 5.5), true);
+  assert.equal(hitsMachine(3.82, 2.5), false);
+  assert.equal(hitsMachine(3, 5.5), false);
+  assert.equal(hitsMachine(w.spawn.x, w.spawn.y), false, "the spawn is clear of the machine");
+  assert.ok(Math.hypot(3.5 - w.goals.exit.x, 5.5 - w.goals.exit.y) >= 2);
+  assert.equal(pathfind((x, y) => w.blocked[x][y] || hitsMachine(x + 0.5, y + 0.5), 0.5, 2.5, 5.5, 2.5).length, 6, "row 2 is open end to end");
   assert.equal(pathfind((x, y) => w.blocked[x][y], 2.5, 2.5, 0.5, 4.5).length > 1, true);
-  assert.equal(rayHits(2 * TILE, 2.5 * TILE, 4 * TILE, 2.5 * TILE, w.machine), true);
+  assert.equal(rayHits(2 * TILE, 5.5 * TILE, 4 * TILE, 5.5 * TILE, w.machine), true);
   assert.equal(rayHits(2 * TILE, 0.5 * TILE, 2 * TILE, 4.5 * TILE, w.machine), false);
 }
 for (const seed of [1, 4, 7, 9]) {
   const w = build(seed);
   assert.ok(w.slices.length <= 900, "seed " + seed + " slices " + w.slices.length);
   const hs = w.buildings.map((b) => b.h);
-  assert.equal(w.buildings.filter((b) => b.h === 7).length, 1, "seed " + seed + " one tower");
+  // Low enough to see the street: one 4-storey tower at the back corner, nothing else over 2.
+  assert.equal(w.buildings.filter((b) => b.h === 4).length, 1, "seed " + seed + " one tower");
+  assert.ok(w.buildings.every((b) => b.h <= 4 && (b.tx === 0 && b.ty === 0 || b.h <= 2)), "seed " + seed + " low block " + hs.join(","));
+  assert.ok(w.buildings.every((b) => b.ty < 3 || b.h === 1), "seed " + seed + " front rows one storey");
   assert.ok(hs.filter((h) => h <= 2).length >= 3, "seed " + seed + " shorts " + hs.join(","));
   const tower = w.buildings.find((b) => b.tx === 0 && b.ty === 0).h;
   assert.ok(w.buildings.every((b) => b.tx === 0 && b.ty === 0 || tower - b.h >= 2), "seed " + seed + " tower lead " + hs.join(","));
@@ -117,7 +123,7 @@ for (const seed of [1, 4, 7, 9]) {
   const w = build(seed);
   for (const s of w.signs) {
     const host = w.buildings.find((b) => b.tx === s.tx && b.ty === s.ty);
-    assert.ok(host.h >= 3, "seed " + seed + " " + s.name + " lot " + host.h);
+    assert.ok(host.h >= 2, "seed " + seed + " " + s.name + " lot " + host.h);
     assert.ok(s.plate.y - s.plate.hz >= -0.6 && s.plate.y + s.plate.hz <= TILE * 2 + 0.6, s.name + " plate storeys");
     for (const b of w.buildings) {
       if (b.tx === s.tx && b.ty > s.ty && !w.signs.some((o) => o.tx === b.tx && o.ty === b.ty)) {

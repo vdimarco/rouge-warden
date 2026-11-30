@@ -107,11 +107,20 @@ export function spotted() {
   tone(220, t, 0.45, { type: "sawtooth", gain: 0.12, slide: -140 });
 }
 export function close() { tone(1320, now(), 0.05, { type: "triangle", gain: 0.05 }); }
-export function finish(medal) {
+// The finish: a rising arpeggio, longer for each star (1 to 3).
+export function finish(stars) {
   const t = now();
-  const notes = medal === "gold" ? [0, 4, 7, 12, 16] : medal === "silver" ? [0, 4, 7, 12] : [0, 4, 7];
+  const notes = stars >= 3 ? [0, 4, 7, 12, 16] : stars === 2 ? [0, 4, 7, 12] : [0, 4, 7];
   notes.forEach((s, i) => tone(523 * Math.pow(2, s / 12), t + i * 0.09, 0.28, { type: "triangle", gain: 0.11 }));
 }
+// A dash: a short filtered whoosh that falls.
+export function dash() {
+  const t = now();
+  noise(t, 0.16, 0.22, 2600);
+  tone(520, t, 0.14, { type: "sawtooth", gain: 0.04, slide: -300 });
+}
+// The light is finding you: a tick that climbs with the meter (0 to 1).
+export function detect(level) { tone(700 + 700 * level, now(), 0.04, { gain: 0.05 + 0.04 * level }); }
 export function click() { tone(660, now(), 0.04, { gain: 0.06 }); }
 
 // The alarm: a slow two-tone wail under the run, from the hack to the exit.

@@ -5,8 +5,8 @@ import frames from "./art/neon-atlas.json" with { type: "json" };
 
 export const TILE = 32;
 export const GRID = 6;
-// East edge of the street at tile (3.5, 2.5). One tile wide along the street, 1.4 tall.
-export const MACHINE = { x: 3.82, y: 2.5, hx: 0.18, hz: 0.5, h: 1.4 };
+// East curb at the south end of the street, tile (3.5, 5.5), so both alleys stay open. One tile wide along the street, 1.4 tall.
+export const MACHINE = { x: 3.82, y: 5.5, hx: 0.18, hz: 0.5, h: 1.4 };
 export function hitsMachine(x, y) {
   return Math.abs(x - MACHINE.x) < MACHINE.hx + 0.15 && Math.abs(y - MACHINE.y) < MACHINE.hz + 0.15;
 }
@@ -146,7 +146,8 @@ export function build(seed) {
   const blocked = Array.from({ length: GRID }, () => Array(GRID).fill(false));
 
   // Lots beside a two-tile street (tx 2–3). Rows 2 and 4 are the side alleys.
-  // The tower is 7 storeys. Every other lot is at most 5.
+  // Low, so the camera sees into the street: the tower at the back corner is 4 storeys, the sign lots and the
+  // rest of the back row 2, and the two front rows 1, so nothing near the camera hides the runner.
   const spots = [
     [0, 0], [1, 0], [4, 0], [5, 0],
     [0, 1], [1, 1], [4, 1], [5, 1],
@@ -158,17 +159,8 @@ export function build(seed) {
   // Plates sit on storeys 1–2. A non-sign lot between a plate and the camera is one storey.
   const signLots = [[1, 1], [4, 1], [0, 1], [5, 1]];
   const signKey = new Set(signLots.map(([x, y]) => x + "," + y));
-  const lots = spots.map(([tx, ty]) => [tx, ty, tx === 0 && ty === 0 ? 7 : 3 + Math.floor(rand() * 3)]);
-  for (const [sx, sy] of signLots) {
-    for (const lot of lots) {
-      if (lot[0] === sx && lot[1] > sy && !signKey.has(lot[0] + "," + lot[1])) lot[2] = 1;
-    }
-  }
-  for (const lot of lots) {
-    if (lot[0] === 0 && lot[1] === 0) continue;
-    if (signKey.has(lot[0] + "," + lot[1])) lot[2] = Math.max(3, Math.min(4, lot[2]));
-    else if (lot[2] > 5) lot[2] = 5;
-  }
+  // rand() still runs once a lot, so a seed keeps the same walls, windows and props as before.
+  const lots = spots.map(([tx, ty]) => { rand(); return [tx, ty, tx === 0 && ty === 0 ? 4 : ty <= 1 ? 2 : 1]; });
   const blockedFront = (tx, ty) => signLots.some(([sx, sy]) => tx === sx && ty > sy);
   const propNames = [];
   let ac = 0;
@@ -273,11 +265,11 @@ export function build(seed) {
   };
   for (let i = 0; i < 6; i++) {
     const ty = -3 + i * 2;
-    box(-2, ty, 2, 2, 0, 4, 0, 0.5);
-    box(6, ty, 2, 2, 0, 4, 0, 0.5);
+    box(-2, ty, 2, 2, 0, 2, 0, 0.5);
+    box(6, ty, 2, 2, 0, 2, 0, 0.5);
   }
-  box(0, -3, 2, 3, 0, 4, 0.5, 0);
-  box(4, -3, 2, 3, 0, 4, 0.5, 0);
+  box(0, -3, 2, 3, 0, 3, 0.5, 0);
+  box(4, -3, 2, 3, 0, 3, 0.5, 0);
   box(0, 6, 2, 3, 0, 1, 0.5, 0);
   box(4, 6, 2, 3, 0, 2, 0.5, 0);
 
@@ -336,10 +328,12 @@ export function build(seed) {
     });
   });
 
-  // Terminal on the tower. The walkable terminal tile is the north end of the street.
-  // The exit is a cyan door on the street, inside the grid.
-  const tower = buildings.find((b) => b.tx === 0 && b.ty === 0);
-  slices.push(slice(tower.x, (tower.ty + 1) * TILE + 0.5, tower.h * TILE - TILE * 0.45, TILE / 2, TILE / 2, uvOf("terminal_0"), 9, 0, 0, false, 2));
+  // The terminal is a kiosk at street level, on the far side of its tile, so the runner stands in front of it
+  // to hack. The exit is a cyan door. The game moves both to each job's tiles.
+  const term = { x: 3.5, y: 0.5 };
+  const termFr = frames.frames.terminal_0;
+  const termH = termFr.h * PX * 1.4;
+  slices.push(slice(term.x * TILE, (term.y - 0.32) * TILE, termH / 2, termFr.w * PX * 0.7, termH / 2, uvOf("terminal_0"), 9, 0, -1, true, 2));
   const exit = { x: 0.5, y: 4.5 };
   const exitFr = frames.frames.exit_locked;
   const exitH = exitFr.h * PX;
@@ -388,9 +382,9 @@ export function build(seed) {
     bid++;
   };
   const wide = 12, yTop = 8 * TILE;
-  card(-2.6 * TILE, 3 * TILE, wide, 4 * TILE, yTop, 1, true);
-  card(8.6 * TILE, 3 * TILE, wide, 4 * TILE, yTop, 1, false);
-  card(3 * TILE, -3.6 * TILE, 10, 4 * TILE, yTop, 2, false);
+  card(-2.6 * TILE, 3 * TILE, wide, 2 * TILE, yTop, 1, true);
+  card(8.6 * TILE, 3 * TILE, wide, 2 * TILE, yTop, 1, false);
+  card(3 * TILE, -3.6 * TILE, 10, 3 * TILE, yTop, 2, false);
   card(3 * TILE, 9.6 * TILE, 10, 1 * TILE, yTop, 2, true);
 
   return {
@@ -402,7 +396,8 @@ export function build(seed) {
     lights,
     signs: signMeta,
     spawn: { x: 2.5, y: 5.2 },
-    goals: { exit: { x: 0.5, y: 4.5 }, terminal: { x: 2.5, y: 0.5 } },
+    // Where the kiosk and door stand when no job has placed them (scene checks); each job moves them.
+    goals: { exit: { x: 0.5, y: 4.5 }, terminal: { x: 3.5, y: 0.5 } },
     machine: { x: mx, z: mz, hx: boxX, hz: boxZ, h: mh },
     fillers,
   };
