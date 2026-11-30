@@ -10,7 +10,7 @@ export const HUB = 'lamproom';
 export const HUB_NAME = 'The Lamp-room';
 /* the rules of a station: a prompt within USE m of its point while the lamplighter faces its object within FACE degrees; its card
    shuts when the lamplighter walks SHUT m off or holds a move AWAY s; a click on a station within CLICK m opens it */
-export const USE = { r: 1.6, face: 70, shut: 2.5, away: 0.3, click: 3, quarter: 4 };
+export const USE = { r: 1.6, face: 70, shut: 3.4, away: 0.3, click: 3, quarter: 4 };
 /* The plan (design.md "Decision 4"). at: the point the lamplighter stands on; obj: where the object stands (the prompt faces it).
    The hall is 14 m wide (x -7 to 7); its back wall's inner face is at z = -7.6, so the trophy wall, the bell and the door stand at the
    back with room to stand in front of them. The front (z = 7) is open. The spawn stands 3.2 m inside it, so the first view, from the
@@ -32,6 +32,35 @@ export const STATIONS = [
   { id: 'door', name: 'The run door', cat: 'door', at: [0, -7], face: N, obj: [0, -7.6] }
 ];
 export const STATION_IDS = STATIONS.map(s => s.id);
+/* the hall's lights (gloam-downs-lamproom-alive design.md "Light"). LANTERNS: the lantern over each station, [x, y, z] of its glass,
+   and the chain's hook over it (hook y). KEEPER: the Keeper's Lamp on the map table. CRESSETS: six iron
+   baskets on the walls, cold in a new save, each lit when the save's kindled count (kindledCount) reaches its step in CRESSET_AT.
+   The bake hangs them all; life.js sways the lanterns, and brightens them and the Keeper's Lamp as the lamplighter comes near */
+export const LANTERNS = {
+  wick: [-5.75, 2.7, 4.5], blades: [5.75, 2.7, 4.5], offhand: [-5.75, 2.7, 1], shelf: [-5.9, 2.7, -2.5], window: [6.0, 2.7, 0.9],
+  kiln: [5.6, 2.7, -5.4], trophy: [-3.5, 2.7, -6.6], bell: [3.2, 2.7, -6.4], well: [-3.7, 2.55, 1.55]
+};
+export const LANTERN_HOOK = 3.4;
+// the Keeper's Lamp stands on the map table's near corner (at: its flame; r: its cage)
+export const KEEPER = { at: [1.72, 1.2, -2.98], r: 0.13 };
+// the lamp road: low lamp posts [x, z, scale] out on the moor before the terrace, past the walk map's edge (scenery only)
+export const ROAD = [[-1.7, 12.9, 1], [1.7, 12.9, 1], [-2.0, 16.2, 1.15], [2.0, 16.2, 1.15]];
+// [x, y, z, nx, nz]: the point on the wall's face and the way out into the hall
+export const CRESSETS = [[-7, 2.6, 2.75, 1, 0], [7, 2.6, -2.15, -1, 0], [-5.6, 4.75, -7.6, 0, 1], [5.6, 4.75, -7.6, 0, 1], [-7, 2.6, -6.5, 1, 0], [7, 2.6, -6.6, -1, 0]];
+export const CRESSET_AT = [1, 2, 3, 5, 7, 10];
+// the tally on the door's right jamb: a group of five scratches for every TALLY runs, up to TALLY_N groups
+export const TALLY = 5, TALLY_N = 8;
+/* how far the save has grown, from the fields it already has: ware levels, kindled items past the start ones, patterns found
+   and not yet kindled, unlocks, keys and the Ember level open. An old or empty save counts 0 */
+export function kindledCount(rs) {
+  if (!rs || typeof rs !== 'object') return 0;
+  const ups = Object.values(rs.up || {}).reduce((n, v) => n + (Number(v) > 0 ? Number(v) | 0 : 0), 0);
+  const kindled = Array.isArray(rs.kindled) ? rs.kindled : [];
+  const kin = kindled.filter(id => !STARTERS.includes(id)).length;
+  const found = (Array.isArray(rs.patterns) ? rs.patterns : []).filter(id => !kindled.includes(id)).length;
+  const len = a => (Array.isArray(a) ? a.length : 0);
+  return ups + kin + found + len(rs.unlocks) + len(rs.keys) + Math.max(0, rs.emberTop | 0);
+}
 export const stationOf = id => STATIONS.find(s => s.id === id) || null;
 // the beacon shrine: the same cards, as three tabs, beside a lit beacon
 export const SHRINE_TABS = [{ id: 'shelf', label: 'Wares' }, { id: 'kiln', label: 'Patterns' }, { id: 'window', label: 'Panes' }];
@@ -98,7 +127,9 @@ export function gearMark(item = {}) {
      unlock:<id>       a lit wick on the wick rack
      blade:<id>, offhand:<id>   the item on its hook or peg: kindled;  blade:<id>:start, offhand:<id>:start  its glow: the start pick
      key:<id>          a key's trophy;  elite:<id>  an elite's plaque: put out once (rs.eliteFalls, from the gear builder's save)
-     ember:<n>         a ring of light round the bell: level n open */
+     ember:<n>         a ring of light round the bell: level n open
+     hall:<k>          the k-th hall cresset lit (k 1 to 6): kindledCount at CRESSET_AT[k - 1] or more
+     tally:<k>         the k-th group of five scratches on the door's jamb: TALLY * k runs or more */
 export function growIds() {
   const out = [];
   for (const u of UPGRADES) for (let k = 1; k <= u.costs.length; k++) out.push(`ware:${u.id}:${k}`);
@@ -111,6 +142,8 @@ export function growIds() {
   for (const k of LAMP_KEYS) out.push(`key:${k.id}`);
   for (const e of ELITE_LIST) out.push(`elite:${e.id}`);
   for (let n = 0; n <= EMBER_TOP; n++) out.push(`ember:${n}`);
+  for (let k = 1; k <= CRESSETS.length; k++) out.push(`hall:${k}`);
+  for (let k = 1; k <= TALLY_N; k++) out.push(`tally:${k}`);
   return out;
 }
 // whether the save shows growth object id
@@ -128,6 +161,8 @@ export function shown(rs, id) {
     case 'key': return (rs?.keys || []).includes(a);
     case 'elite': return (rs?.eliteFalls || []).includes(a);
     case 'ember': return ((rs?.emberTop) | 0) >= Number(a);
+    case 'hall': return kindledCount(rs) >= (CRESSET_AT[Number(a) - 1] ?? Infinity);
+    case 'tally': return ((rs?.runs) | 0) >= TALLY * Number(a);
     default: return false;
   }
 }

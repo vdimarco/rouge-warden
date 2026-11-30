@@ -322,8 +322,8 @@ export function makeBossCam(cam, { screen, boss = () => null, centre = [18, 0.68
 /* ---------------- the hall camera (gloam-downs-hub, the Lamp-room) ----------------
    The hall is a room with an open front and no roof. The follow camera, 6 to 15 m behind the lamplighter, stood behind the back wall as
    soon as the lamplighter turned to face the front, and its cutaway then showed only the floor from above for the first 7 m of the walk
-   back. So in the hall the view is the high three-quarter view of a cut-away room (Hades' House of Hades, the family home of Children of
-   Morta; the open front is the stage's missing wall): the eye always stands on the open front's side of the lamplighter, its yaw within
+   back. So in the hall the view is the high three-quarter view of a cut-away room (a stage with its fourth wall taken away: the open front is
+   the missing wall): the eye always stands on the open front's side of the lamplighter, its yaw within
    HALLCAM.yaw of looking straight at the back wall. Walking toward the front walks toward the camera. Where a side wall would come
    between, the yaw is held back toward the front (the controls' yaw with it, so the keys still move as they look), and the eye never
    stands behind a wall, so the hall needs no cutaway. A station in reach draws the aim part way to its object and looks a little further
@@ -336,7 +336,10 @@ export function makeBossCam(cam, { screen, boss = () => null, centre = [18, 0.68
    only if that is not enough does it come in (to no less than `closest`). It cuts, as all of reduced motion does: a 4.4 m wall beside
    the lamplighter is seen over only from nearly overhead. The player's own pitch is eased over `look` s (not `ease`: a drag lagged a quarter of
    a second), and the pitch limits are written back into the player's pitch, so a drag past the top is not dead drag on the way back */
-export const HALLCAM = { yaw: 1.1, dist: 7.5, tall: 9.5, pitch: 0.22, lo: 0.3, hi: 0.95, side: 6.4, back: 0.6, ease: 0.22, sheet: 2.0, turn: 2.5, ahead: 0.3, look: 0.06, steep: 1.45, closest: 2, frame: { k: 0.45, y: 1.3, pitch: 0.12, turn: 0.42 } };
+/* (gloam-downs-lamproom-alive) the walk's pitch is 0.03 over the player's (0.22 before), so the start view holds the run door and its
+   crown lamp and the floor is about half the frame, not 70%; frame.pitch is 0.31 (0.12 before), so a station in reach is framed
+   exactly as before (0.34 in all) */
+export const HALLCAM = { yaw: 1.1, dist: 7.5, tall: 9.5, pitch: 0.03, lo: 0.3, hi: 0.95, side: 6.4, back: 0.6, ease: 0.22, sheet: 2.0, turn: 2.5, ahead: 0.3, look: 0.06, steep: 1.45, closest: 2, frame: { k: 0.45, y: 1.3, pitch: 0.31, turn: 0.42 } };
 /* the room along the ground from (ax, az) toward yaw's eye side (sin yaw, cos yaw), inside the hall's walls; once the line leaves by the
    open front it is free. box: { x0, x1, back, front } (hub.js HALL) -> metres */
 export function hallRoom(ax, az, yaw, box, side = HALLCAM.side) {
