@@ -7,6 +7,7 @@ import { BLADES, OFFHANDS, GEAR_GLYPHS, COLOUR_SHAPES, tierOf, traitsOf, traitOf
 import { ABILITIES, PANES, COLOURS } from './growth.js';
 import { WICKS, paneSlots } from './run.js';
 import { HITS } from './moves.js';
+import { icon, hasIcon } from './icons.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // the category glyphs, drawn small in SVG (a 16 by 16 box, in the tile's text colour)
@@ -26,6 +27,9 @@ const CORNER_SVG = {
 export const CATEGORY_WORDS = { blade: 'Blade', offhand: 'Off-hand', ability: 'Ability', pane: 'Pane', wick: 'Wick', relic: 'Relic', spark: 'Spark', ware: 'Ware', unlock: 'Unlock', key: 'Key' };
 const GLYPH_OF = { blade: 'blade', offhand: 'shield', ability: 'flame', pane: 'square', wick: 'wick', relic: 'flame', spark: 'flame', ware: 'flame', unlock: 'wick', key: 'square' };
 const svg = (body, box = 16) => `<svg viewBox="0 0 ${box} ${box}" aria-hidden="true" focusable="false">${body}</svg>`;
+// an item's own icon (icons.js), else its category glyph. A spark is a colour's icon
+const ICON_KIND = { spark: 'colour' };
+export const itemIcon = (kind, id, colour = null) => (id != null && hasIcon(ICON_KIND[kind] || kind, String(id)) ? icon(ICON_KIND[kind] || kind, id, { colour }) : svg(GLYPH_SVG[GLYPH_OF[kind] || 'flame']));
 export const colourOf = (kind, id) => (kind === 'blade' ? bladeOf(id) : kind === 'offhand' ? offhandOf(id) : kind === 'ability' ? ABILITIES.find(a => a.id === id) : kind === 'pane' ? PANES.find(p => p.id === id) : kind === 'wick' ? WICKS.find(w => w.id === id) : null)?.colour || null;
 export const nameOf = (kind, id) => (kind === 'blade' ? bladeOf(id) : kind === 'offhand' ? offhandOf(id) : kind === 'ability' ? ABILITIES.find(a => a.id === id) : kind === 'pane' ? PANES.find(p => p.id === id) : kind === 'wick' ? WICKS.find(w => w.id === id) : null)?.name || id;
 const TIERED = ['blade', 'offhand', 'ability'];
@@ -37,7 +41,7 @@ export function gearMark(item, o = {}) {
   const kind = item.kind || 'ability', colour = item.colour ?? colourOf(kind, item.id), tier = TIERED.includes(kind) ? tierOf(item) : null;
   const pips = tier ? tierRow(tier).pips : 0, shape = colour ? COLOUR_SHAPES[colour] : null;
   const cls = ['gm', `k-${kind}`, colour ? `c-${colour}` : 'c-none', tier ? `t-${tier}` : ''].filter(Boolean).join(' ');
-  return `<i class="${cls}" aria-hidden="true">${svg(GLYPH_SVG[GLYPH_OF[kind] || 'flame'])}${shape ? `<s class="cs">${svg(CORNER_SVG[shape], 8)}</s>` : ''}${pips ? `<u class="pips">${'<i></i>'.repeat(pips)}</u>` : ''}</i>${o.word ? `<span class="gm-word">${CATEGORY_WORDS[kind] || kind}</span>` : ''}`;
+  return `<i class="${cls}" aria-hidden="true">${itemIcon(kind, item.id, colour)}${shape ? `<s class="cs">${svg(CORNER_SVG[shape], 8)}</s>` : ''}${pips ? `<u class="pips">${'<i></i>'.repeat(pips)}</u>` : ''}</i>${o.word ? `<span class="gm-word">${CATEGORY_WORDS[kind] || kind}</span>` : ''}`;
 }
 // one line a trait: "+ Smouldering: its hits burn 2 s"
 export const traitLines = item => traitsOf(item).map(t => `+ ${traitOf(t).name}: ${traitOf(t).text}`);
@@ -78,7 +82,7 @@ function tile(t, small = false) {
   if (!x) return `<i class="gt empty k-${t.kind}${small ? ' small' : ''}">${svg(GLYPH_SVG[GLYPH_OF[t.kind]])}</i>`;
   const colour = colourOf(t.kind, x.id), tier = TIERED.includes(t.kind) ? tierOf(x) : null, pips = tier ? tierRow(tier).pips : 0;
   return `<i class="gt k-${t.kind} c-${colour || 'none'}${tier ? ` t-${tier}` : ''}${cool ? ' cool' : ''}${small ? ' small' : ''}" style="--cd:${(t.share || 0).toFixed(3)}">`
-    + `${svg(GLYPH_SVG[GLYPH_OF[t.kind]])}${colour ? `<s class="cs">${svg(CORNER_SVG[COLOUR_SHAPES[colour]], 8)}</s>` : ''}${pips ? `<u class="pips">${'<i></i>'.repeat(pips)}</u>` : ''}`
+    + `${itemIcon(t.kind, x.id, colour)}${colour ? `<s class="cs">${svg(CORNER_SVG[COLOUR_SHAPES[colour]], 8)}</s>` : ''}${pips ? `<u class="pips">${'<i></i>'.repeat(pips)}</u>` : ''}`
     + `${cool ? `<b class="sec">${Math.ceil(t.left)}</b>` : ''}${t.key ? `<kbd>${t.key}</kbd>` : ''}</i>`;
 }
 export function gearLabel(v) {
@@ -87,14 +91,14 @@ export function gearLabel(v) {
   const panes = v.panes.map(p => (p ? nameOf('pane', p) : 'empty'));
   return `${parts.join('. ')}. Panes: ${panes.join(', ') || 'none'}. Wicks: ${v.wicks}.`;
 }
-/* keys: the labels of the two ability inputs ('F', 'G'; 'LB', 'LT' on a pad), shown on the ability tiles; none on a touch screen,
-   whose buttons carry the marks */
+/* keys: the labels of the two ability inputs ('F', 'G'; 'LB', 'LT' on a pad), shown on the ability tiles, and of the off-hand ('V';
+   'RB'), shown on its tile; none on a touch screen, whose buttons carry the marks */
 export function gearRow(el, R, rs = R?.rs, now = Date.now(), keys = null) {
   if (!el) return null;
   const v = gearView(R, rs);
   el.hidden = !v;
   if (!v) return null;
-  if (keys) { v.slots[2].key = keys[0]; v.slots[3].key = keys[1]; }
+  if (keys) { v.slots[2].key = keys[0]; v.slots[3].key = keys[1]; if (keys[2] && v.slots[1].x) v.slots[1].key = keys[2]; }
   const html = v.slots.map(t => tile(t)).join('') + `<i class="gpanes">${v.panes.map(p => tile({ kind: 'pane', x: p ? { id: p } : null }, true)).join('')}</i>`
     + `<i class="gt wick small">${svg(GLYPH_SVG.wick)}<b>${v.wicks}</b></i>`;
   if (el.innerHTML !== html) el.innerHTML = html;
@@ -122,8 +126,11 @@ function markButtons(v) {
     if (m.innerHTML !== html) m.innerHTML = html;
     // the off-hand's button: its own icon (index.html's sprite) over its short name (the abilities' are main.js updateAbilities')
     if (id === 'bOff') {
-      const u = b.querySelector('svg.ic use'), href = `#ic-${t.x ? t.x.id : 'off'}`, word = t.x ? OFF_SHORT[t.x.id] || 'OFF' : 'OFF';
+      const u = b.querySelector('svg.ic use'), href = t.x ? `#ic-offhand-${t.x.id}` : '#ic-off', word = t.x ? OFF_SHORT[t.x.id] || 'OFF' : 'OFF';
       if (u && u.getAttribute('href') !== href) u.setAttribute('href', href);
+      // the item's own icon in its colours; the plain shield in the button's ink
+      u?.parentNode.classList.toggle('item', !!t.x);
+      if (u) u.parentNode.style.color = t.x ? `var(--g-${colour || 'flame'})` : '';
       if (b.lastChild && b.lastChild.textContent !== word) b.lastChild.textContent = word;
       b.setAttribute('aria-label', t.x ? `Off-hand: ${nameOf('offhand', t.x.id)}` : 'Off-hand');
     }
@@ -164,7 +171,7 @@ export const GEAR_ITEMS = { blade: BLADES.map(b => b.id), offhand: OFFHANDS.map(
    an ability: its rule, damage and cooldown. An empty slot is a row too. No DOM, so the Node checks read it */
 const sec = n => `${+n.toFixed(1)} s`;
 const cap = t => (t ? `${t[0].toUpperCase()}${t.slice(1)}.` : '');
-export function gearList(v) {
+export function gearList(v, input = null) {
   if (!v) return [];
   return v.slots.map(t => {
     const x = t.x, row = { kind: t.kind, slot: t.label, empty: !x };
@@ -182,17 +189,43 @@ export function gearList(v) {
       if (o?.dmg) nums.push(`${Math.round(o.dmg * p)} damage`);
       if (o?.cool) nums.push(`cooldown ${sec(o.cool * (traitsOf(x).includes('quick') ? 1 - traitOf('quick').cool : 1))}`);
     }
-    return { ...row, id: x.id, name: nameOf(t.kind, x.id), tier, traits: traitLines(x), does, nums };
+    const use = input ? useOf(t.kind, x.id, t.kind === 'ability' ? (t.label.endsWith('2') ? 1 : 0) : 0, input) : null;
+    return { ...row, id: x.id, name: nameOf(t.kind, x.id), tier, traits: traitLines(x), traitIds: traitsOf(x), does, nums, use };
   });
 }
 // the rows as HTML: each a button, so keys and a pad reach it and a screen reader reads the whole row; a press folds or opens its details
 export function gearListHTML(rows) {
   return rows.map((r, i) => {
     const mark = r.empty ? `<i class="gm empty k-${r.kind}" aria-hidden="true">${svg(GLYPH_SVG[GLYPH_OF[r.kind]])}</i>` : gearMark({ kind: r.kind, id: r.id, tier: r.tier });
-    const read = [`${r.slot}: ${r.name}`, r.tier, ...r.traits, r.does, ...r.nums].filter(Boolean).join('. ');
+    const read = [`${r.slot}: ${r.name}`, r.tier, r.use ? `${r.use.key}: ${r.use.text}` : '', ...r.traits, r.does, ...r.nums].filter(Boolean).join('. ');
     return `<li><button type="button" class="gearItem${r.empty ? ' empty' : ''}" data-i="${i}" aria-expanded="true" aria-label="${esc(read)}">`
-      + `<span class="gl-head">${mark}<span class="gl-slot">${esc(r.slot)}</span> <b>${esc(r.name)}</b>${r.tier ? ` <em class="gl-tier t-${r.tier}">${esc(r.tier)}</em>` : ''}</span>`
-      + `<span class="gl-more">${r.traits.map(l => `<span class="gl-trait">${esc(l)}</span>`).join('')}<span class="gl-does">${esc(r.does)}${r.nums.length ? `<span class="gl-nums">${esc(cap(r.nums.join(' · ')).slice(0, -1))}</span>` : ''}</span></span>`
+      + `<span class="gl-head">${mark}<span class="gl-slot">${esc(r.slot)}</span> <b>${esc(r.name)}</b>${r.tier ? ` <em class="gl-tier t-${r.tier}">${icon('tier', r.tier)}${esc(r.tier)}</em>` : ''}</span>`
+      + `<span class="gl-more">${r.use ? useHtml(r.use, 'gl-use') : ''}${r.traits.map((l, k) => `<span class="gl-trait">${r.traitIds?.[k] ? icon('trait', r.traitIds[k]) : ''}${esc(l)}</span>`).join('')}<span class="gl-does">${esc(r.does)}${r.nums.length ? `<span class="gl-nums">${esc(cap(r.nums.join(' · ')).slice(0, -1))}</span>` : ''}</span></span>`
       + `</button></li>`;
   }).join('');
 }
+
+/* ---------------- how to use an off-hand or an ability ----------------
+   The key or button of the input in use and a short line on what it does: "V: raise just before a blow to parry". input: 'keys',
+   'drag', 'pad' or 'touch' (main.js controlsKind); slot: the ability's slot (0 or 1) */
+export const OFF_USE = {
+  buckler: 'raise just before a blow to parry', cuff: 'bash a light foe away', sling: 'throw a stone at the nearest foe ahead',
+  pot: 'throw a pot that bursts in fire', chain: 'pull yourself to a foe and Mark it', shade: 'blind the foes in front of you'
+};
+export const AB_USE = {
+  bomb: 'throw a lantern that bursts', step: 'step quick and safe', snare: 'hold a foe in a snare', moth: 'send a wisp to fight beside you',
+  crook: 'pull a foe to you', rime: 'slow the foes in front', flare: 'stun the foes near you', pitch: 'pour a pool of burning pitch',
+  guard: 'turn the next blow aside', lash: 'burn a line through foes', fan: 'throw a fan of shards', slick: 'pour oil that slows, and burns when lit',
+  tacks: 'scatter tacks round you', toll: 'ring out and stun light foes', shell: 'raise a shell that bursts in fire', post: 'set a lamp that heals; use again to blink to it',
+  shutter: 'go unseen for 2 s', swarm: 'send moths at burning foes', blink: 'blink through foes and Mark them'
+};
+// the touch buttons' short names of the abilities (main.js shows them on the round buttons)
+export const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD',
+  lash: 'LASH', fan: 'FAN', slick: 'SLICK', tacks: 'TACKS', toll: 'TOLL', shell: 'SHELL', post: 'POST', shutter: 'SHUT', swarm: 'SWARM', blink: 'BLINK' };
+const OFF_KEY = { keys: 'V', drag: 'V', pad: 'RB' }, AB_KEY = { keys: ['F', 'G'], drag: ['F', 'G'], pad: ['LB', 'LT'] };
+export function useOf(kind, id, slot = 0, input = 'keys') {
+  if (kind === 'offhand' && OFF_USE[id]) return { key: input === 'touch' ? OFF_SHORT[id] || 'OFF' : OFF_KEY[input] || 'V', text: OFF_USE[id] };
+  if (kind === 'ability' && AB_USE[id]) return { key: input === 'touch' ? AB_SHORT[id] || 'ABILITY' : (AB_KEY[input] || AB_KEY.keys)[slot ? 1 : 0], text: AB_USE[id] };
+  return null;
+}
+export const useHtml = (u, cls = 'use') => (u ? `<span class="${cls}"><kbd>${esc(u.key)}</kbd> ${esc(u.text)}</span>` : '');

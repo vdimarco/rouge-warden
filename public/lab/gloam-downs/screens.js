@@ -74,7 +74,7 @@ export function upgradeRow(rs, id) {
   const name = max > 1 ? `${u.name} ${top ? lvl : lvl + 1}` : u.name;
   const cost = top ? 0 : u.costs[lvl], need = top ? 0 : Math.max(0, cost - purseOf(rs));
   return {
-    id, lvl, max, top, cost, need, mark: gearMark({ kind: 'ware', colour: u.colour || null }),
+    id, lvl, max, top, cost, need, mark: gearMark({ kind: 'ware', id, colour: u.colour || null }),
     label: top ? `${name} · all bought` : `${name} · ${GIVES[id](lvl + 1)} · ${cost} glim`,
     buy: top ? null : need ? `${need} more glim` : 'Buy'
   };
@@ -193,7 +193,7 @@ export function winOf(rs) {
    upgrade's: off with too little glim, and saying how much more is needed */
 export function unlockRow(rs, id) {
   const u = UNLOCKS.find(x => x.id === id), got = (rs.unlocks || []).includes(id), need = got ? 0 : Math.max(0, u.cost - purseOf(rs));
-  return { id, cost: u.cost, got, need, mark: gearMark({ kind: 'unlock' }), label: got ? `${u.name} · bought` : `${u.name} · ${u.text} · ${u.cost} glim`, buy: got ? null : need ? `${need} more glim` : 'Buy' };
+  return { id, cost: u.cost, got, need, mark: gearMark({ kind: 'unlock', id }), label: got ? `${u.name} · bought` : `${u.name} · ${u.text} · ${u.cost} glim`, buy: got ? null : need ? `${need} more glim` : 'Buy' };
 }
 export const unlockRows = rs => UNLOCKS.map(u => unlockRow(rs, u.id));
 // the Ember row: a button for each open level, the chosen one on; none before the first win
@@ -291,7 +291,9 @@ export function recapOf(e, route = ORDER) {
     ['Sparks', sparks.map(c => `${c.name} ${c.n}`).join(' · ')],
     ['Best combo', (e.combo | 0) >= 2 ? `×${e.combo | 0}` : '–']
   ];
-  return { title: e.won ? 'The downs are lit' : 'The lamp goes out', won: !!e.won, path, rows, sparks, by: e.won ? '' : byLine(e.by) };
+  // the patterns kept, with their kinds, so the page draws each one's icon
+  const patterns = (e.patternNames || []).map(id => ({ id, kind: PATTERNS.find(p => p.id === id)?.kind || 'ability', name: growthName(id) }));
+  return { title: e.won ? 'The downs are lit' : 'The lamp goes out', won: !!e.won, path, rows, sparks, patterns, by: e.won ? '' : byLine(e.by) };
 }
 
 /* ---------------- the hall's own rows (gloam-downs-hub) ----------------
@@ -335,7 +337,7 @@ const eliteFrom = place => ELITES[place] || null;
 export function keyRows(rs) {
   return LAMP_KEYS.map(k => {
     const got = (rs.keys || []).includes(k.id), e = eliteFrom(k.from);
-    return { id: k.id, name: k.name, got, mark: gearMark({ kind: 'key', colour: k.colour || null }), label: got ? `${k.name} · ${k.text}` : `${k.name} · not yet: the first fall of ${e ? e.name : `the elite of ${NAMES[k.from] || k.from}`}` };
+    return { id: k.id, name: k.name, got, mark: gearMark({ kind: 'key', id: k.id, colour: k.colour || null }), label: got ? `${k.name} · ${k.text}` : `${k.name} · not yet: the first fall of ${e ? e.name : `the elite of ${NAMES[k.from] || k.from}`}` };
   });
 }
 // the well: the bank, and the last run in a line

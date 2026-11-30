@@ -42,4 +42,39 @@ Walking during a cut SHALL NOT make a run harder for a player of skill 0.3, and 
 - **WHEN** a bot mashes Attack and walks at the nearest of three Snuffers for 10 s
 - **THEN** at least 2 hooks hit, and each comes from a Snuffer that is braced, whose last cut found it braced, or that was not hit in the second before. Check: Node test `gloam-downs-fair.test.mjs`, and the other fight tests (`gloam-downs-foes.test.mjs`, `gloam-downs-foes-ai.test.mjs`, `gloam-downs-fair-checks.test.mjs`, `gloam-downs-boss.test.mjs`).
 
-<!-- Icons: the icons part of this change adds its requirements here, under this same ADDED section. -->
+### Requirement: Every item has its own icon
+Every item a player can hold, pick, buy or find SHALL have its own icon, one per item id, in one sprite: the blades, the off-hands, the abilities, the panes, the wicks, the wares, the unlocks, the keys, the relics, the sparks (colours), the tiers, the traits, the Ember levels and the run's things (glim, wisps, flasks, caches, patterns). Each icon SHALL be drawn in the touch buttons' ink-and-lamp look: a bold silhouette with a dark ink outline, no line thinner than 1.2 units of its 24 unit grid, its main fill in the item's colour family. Each kind SHALL keep one shape language (blades by silhouette, off-hands by what they are, abilities by effect, panes in a lead frame, wicks with a candle, wares with an up mark, unlocks with an open lock, keys as keys, relics as medallions, traits as rune diamonds).
+
+#### Scenario: No item without an icon
+- **WHEN** a new item id is added to any item table
+- **THEN** the Node check fails until its icon is drawn; today all 120 ids have one and no symbol is left over. Check: Node test `gloam-downs-icons.test.mjs` (it fails on the code before this change).
+
+#### Scenario: Icons read small
+- **WHEN** any icon is drawn at 20 px and at 48 px
+- **THEN** it has its ink outline and a fill, its thinnest line is 1.2 grid units or more, no two icons are drawn the same, and an item with a colour is drawn in that colour's hue. Check: Node test `gloam-downs-icons.test.mjs`; the contact sheet at both sizes is looked at.
+
+### Requirement: Items show their icons wherever they show
+Wherever an item shows, its icon SHALL show beside or above its name: the hall's station cards and quick list, the pause card's Gear list, the beacon's wick, spark and ability cards, the shrine's wares, patterns and panes, the unlocks and keys, the recap and win card (the patterns kept; the sparks keep their hues), the HUD's gear row, colour row and relic marks, the compare toast over a ground item, the pick-up toasts, the Ember levels and the touch buttons. An icon in a row SHALL be 20 px or more, inside its row, and over none of the row's words. A row with a button and the button SHALL stay 44 px or more on the shorter side, and keys and a pad SHALL still move through the rows. This SHALL hold at 320x640, 390x844, 360x640, 844x390, 800x600 and 1280x720, and with reduced motion.
+
+#### Scenario: The quick list
+- **WHEN** the hall's quick list opens at any of the six layouts
+- **THEN** each blade, off-hand, ability, key, ware, unlock and pattern row shows its own icon at 20 px or more inside its row, over none of its words, and each row with a button is 44 px or more with its button. Check: e2e `gloam-downs-icons.e2e.mjs`.
+
+#### Scenario: In a run
+- **WHEN** a run holds the Hook blade, the Buckler, Lantern bomb and Flare, and the pause card's Gear list opens, then a beacon offers two wicks
+- **THEN** the HUD's gear row and (on touch) the Off-hand and ability buttons draw those four items' icons, the Gear list rows show them at 20 px or more clear of their words, and each wick card shows its wick's icon in its glass, at every layout and with reduced motion at 360x640, with no page error. Check: e2e `gloam-downs-icons.e2e.mjs`; screenshots `quick-`, `gear-`, `wicks-` and `hud-<size>.png` with `SHOTS=<dir>`.
+
+#### Scenario: A pick-up names its item by its icon
+- **WHEN** a run's toast says an ability, an off-hand, a blade, a key or a relic was taken, or a cache gave glim, a spark or a flask
+- **THEN** the toast starts with that item's or thing's icon. Check: Node test `gloam-downs-icons.test.mjs`.
+
+#### Scenario: The touch buttons keep working
+- **WHEN** a touch run holds an off-hand and two abilities
+- **THEN** the Off-hand and ability buttons show those items' icons from the same sprite in their colours, and stay 44 px or more. Check: e2e `gloam-downs-icons.e2e.mjs` and `gloam-downs-touch.e2e.mjs`.
+
+### Requirement: The off-hand and abilities say how to use them
+Next to the icon of an off-hand or an ability, the page SHALL show the key or button for the input in use (keys: V, F, G; a pad: RB, LB, LT; touch: the button's own word, such as PARRY) and a short line of at most 48 characters on what it does, such as "V raise just before a blow to parry" for the Buckler. This SHALL show in the pause card's Gear list, the off-hand stand, the ability post and the quick list. The HUD's off-hand tile SHALL show its key with keys or a pad. The help lines SHALL name the off-hand's key, and the pad's line SHALL say RB uses the off-hand and R3 faces the foe.
+
+#### Scenario: How do I use the shield
+- **WHEN** a player with keys opens the Gear list or the off-hand stand with the Buckler
+- **THEN** the Buckler's row reads "V raise just before a blow to parry"; with a pad its key is RB, on touch PARRY; Lantern bomb in slot 1 reads F (LB, BOMB) and in slot 2 G (LT). Check: Node test `gloam-downs-icons.test.mjs`; e2e `gloam-downs-icons.e2e.mjs` checks V and PARRY in the quick list and the Gear list.

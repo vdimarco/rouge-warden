@@ -309,7 +309,7 @@
   .opened { color: #ffd77a; }
   .hud .relics { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; max-width: 180px; }
   .hud .relics[hidden] { display: none; }
-  .hud .relics i { display: block; font: 700 11px/1 var(--body); font-style: normal; padding: 3px 5px; border-radius: 6px; color: #f2d7a6; background: var(--panel2); border: 1px solid #5a3424; }
+  .hud .relics i { display: flex; align-items: center; gap: 2px; font: 700 11px/1 var(--body); font-style: normal; padding: 3px 5px; border-radius: 6px; color: #f2d7a6; background: var(--panel2); border: 1px solid #5a3424; }
   .hud .relics i.k { border-color: var(--ember); color: #ffd77a; }
   .hud .relics em { font: 700 10px/1 var(--body); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd77a; }
   @media (max-width: 520px) { .hud .relics i { font-size: 10px; padding: 2px 4px; } }
@@ -601,8 +601,9 @@
   .catw.diamond::before { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
   /* the HUD's glyph (hud-gear.js gearMark) stands in for the plain colour mark, small enough to keep the row's height */
   .catw:has(.gm)::before { content: none; }
-  .catw .gm { width: 16px; height: 16px; margin-right: 4px; border-radius: 4px; vertical-align: -4px; }
-  .catw .gm svg { width: 10px; height: 10px; }
+  /* the mark holds the item's own icon (icons.js) at 22 px */
+  .catw .gm { width: 26px; height: 26px; margin-right: 5px; border-radius: 5px; vertical-align: -8px; }
+  .catw .gm svg.ico { width: 22px; height: 22px; }
   .catw .gm .pips { display: none; }
   .catw[data-pips="1"]::after { content: ' •'; color: #e8c35a; }
   .catw[data-pips="2"]::after { content: ' ••'; color: #e8c35a; }
@@ -684,8 +685,8 @@
 <button type="button" class="act attack" id="bAttack" hidden aria-label="Attack"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-attack"/></svg><b>ATTACK</b></button>
 <button type="button" class="act roll" id="bRoll" hidden aria-label="Roll"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-roll"/></svg><b>ROLL</b></button>
 <button type="button" class="act heal" id="bHeal" hidden aria-label="Heal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-heal"/></svg><b>HEAL</b><b id="healN">2</b></button>
-<button type="button" class="act ab ab1" id="bAb1" hidden aria-label="Ability 1"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-bomb"/></svg><b></b></button>
-<button type="button" class="act ab ab2" id="bAb2" hidden aria-label="Ability 2"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-step"/></svg><b></b></button>
+<button type="button" class="act ab ab1" id="bAb1" hidden aria-label="Ability 1"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-ability-bomb"/></svg><b></b></button>
+<button type="button" class="act ab ab2" id="bAb2" hidden aria-label="Ability 2"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-ability-step"/></svg><b></b></button>
 <button type="button" class="act off" id="bOff" hidden aria-label="Off-hand"><i></i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-off"/></svg><b>OFF</b></button>
 <button type="button" class="useprompt" id="bUse" hidden><b id="useName">The kiln</b><kbd id="useKey">E</kbd><span>Use</span></button>
 <div class="stick" id="stick" hidden aria-hidden="true"><i></i><svg viewBox="0 0 120 120"><path d="M60 8l6 8H54Z M8 60l8-6v12Z M112 60l-8-6v12Z"/></svg><b>MOVE</b></div>
@@ -830,38 +831,14 @@
   <div class="row"><button type="button" id="bRetry" hidden>Try again</button><button type="button" id="bBack" hidden>Step back</button></div>
 </div></div>
 
-<!-- the touch buttons' icons (gloam-downs-touch design.md "The look"): drawn on a 24 px grid in 2 px lines, filled where they need weight -->
+<!-- the touch buttons' control icons (gloam-downs-touch design.md "The look"): drawn on a 24 px grid in 2 px lines, filled where they need weight.
+     The items' icons (the off-hands, the abilities and every other item) are icons.js's sprite, put in the page at load -->
 <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false"><defs>
   <symbol id="ic-attack" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M20.6 3.4 19.8 8 10.2 17.6 6.4 13.8 16 4.2Z"/><path d="M5 12.4 11.6 19M7.6 16.4 4 20"/><circle fill="currentColor" stroke="none" cx="3.4" cy="20.6" r="1.4"/></symbol>
   <symbol id="ic-roll" viewBox="0 0 24 24"><path d="M18.8 13.5A7 7 0 1 1 16.9 7"/><path d="M18.6 3.6V8h-4.4"/><path d="M2.5 10.5h2.2M1.8 14h2.4"/></symbol>
   <symbol id="ic-jump" viewBox="0 0 24 24"><path d="M12 17.5V5M6.5 10.5 12 5l5.5 5.5"/><path d="M5 21h14"/></symbol>
   <symbol id="ic-heal" viewBox="0 0 24 24"><path d="M9.5 3h5M10.5 3v5.2L5.7 16.6a3 3 0 0 0 2.6 4.4h7.4a3 3 0 0 0 2.6-4.4L13.5 8.2V3"/><path fill="currentColor" stroke="none" d="M7.6 14h8.8l1.3 2.4a1.9 1.9 0 0 1-1.7 2.8H8a1.9 1.9 0 0 1-1.7-2.8Z"/></symbol>
   <symbol id="ic-off" viewBox="0 0 24 24"><path d="M12 3 19 5.5V11c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V5.5Z"/></symbol>
-  <symbol id="ic-bomb" viewBox="0 0 24 24"><circle cx="10.5" cy="14" r="6.5"/><path d="M15 9.5 17.5 7"/><path d="M19.5 2.5v2.4M22 5.2h-2.4M21.3 3.2l-1.6 1.6"/><path fill="currentColor" stroke="none" d="M8 11.5a3 3 0 0 1 2.5-1.4v1.3a1.7 1.7 0 0 0-1.4.8Z"/></symbol>
-  <symbol id="ic-step" viewBox="0 0 24 24"><path d="M5 19.5a3 3 0 0 1 .4-6 4.5 4.5 0 0 1 8.4-1 3.5 3.5 0 1 1 3.7 7Z"/><path d="M3 7h9M9.5 4l3 3-3 3"/></symbol>
-  <symbol id="ic-snare" viewBox="0 0 24 24"><circle cx="12" cy="13" r="6.5"/><path d="M7.6 8.4l1.6 2M12 6.5V9M16.4 8.4l-1.6 2M7.6 17.6l1.6-2M16.4 17.6l-1.6-2"/><path d="M3 21h18"/></symbol>
-  <symbol id="ic-moth" viewBox="0 0 24 24"><path d="M12 8v11"/><path d="M12 10C9 4.5 3.5 5 4 9.5S9 14 12 11.5M12 10c3-5.5 8.5-5 8-.5S15 14 12 11.5M12 13.5c-3 .6-5.4 3.4-3.6 5.8M12 13.5c3 .6 5.4 3.4 3.6 5.8"/><path d="M11 8 9 4.5M13 8l2-3.5"/></symbol>
-  <symbol id="ic-crook" viewBox="0 0 24 24"><path d="M8 21V9.5a5 5 0 0 1 10 0v1a2.2 2.2 0 0 1-4.4 0"/><path d="M4 21h8"/></symbol>
-  <symbol id="ic-rime" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/></symbol>
-  <symbol id="ic-flare" viewBox="0 0 24 24"><circle fill="currentColor" stroke="none" cx="12" cy="12" r="3.2"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M5.3 5.3l2.8 2.8M15.9 15.9l2.8 2.8M5.3 18.7l2.8-2.8M15.9 8.1l2.8-2.8"/></symbol>
-  <symbol id="ic-pitch" viewBox="0 0 24 24"><path d="M12 3c3 4.4 5 6.9 5 9.4a5 5 0 0 1-10 0C7 9.9 9 7.4 12 3Z"/><path d="M3.5 21h17"/><path fill="currentColor" stroke="none" d="M10 13.5a2 2 0 0 0 2 2v1.6a3.6 3.6 0 0 1-3.6-3.6Z"/></symbol>
-  <symbol id="ic-guard" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2.2H4.4Z"/><path d="M10 21.5h4M12 3V2"/></symbol>
-  <symbol id="ic-lash" viewBox="0 0 24 24"><path d="M3 19c3.5-5 6.5 2 9.5-3.5S16 6 21 4.5"/><path d="M4 21l2-3"/><circle fill="currentColor" stroke="none" cx="21" cy="4.5" r="1.6"/></symbol>
-  <symbol id="ic-fan" viewBox="0 0 24 24"><path d="M12 21 6.5 7.5M12 21V5M12 21l5.5-13.5"/><path fill="currentColor" stroke="none" d="M5 4.5l3.3 1.8-2.7 2.1ZM12 2l1.9 3H10.1ZM19 4.5l-.6 3.9-2.7-2.1Z"/></symbol>
-  <symbol id="ic-slick" viewBox="0 0 24 24"><ellipse cx="12" cy="17.5" rx="8.5" ry="3"/><path d="M12 3.5c2 3 3 4.6 3 6a3 3 0 0 1-6 0c0-1.4 1-3 3-6Z"/></symbol>
-  <symbol id="ic-tacks" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 3.5 10 8H4ZM17 13.5l3 4.5h-6ZM17.5 4l2.6 4h-5.2ZM6.5 14l2.6 4H3.9Z"/><path d="M11 12h2"/></symbol>
-  <symbol id="ic-toll" viewBox="0 0 24 24"><path d="M8 16V12a4 4 0 0 1 8 0v4l1.2 1.6H6.8Z"/><path d="M10.5 20h3"/><path d="M3.5 9a9 9 0 0 1 2.5-4M20.5 9A9 9 0 0 0 18 5M2.5 14a9 9 0 0 0 1 3M21.5 14a9 9 0 0 1-1 3"/></symbol>
-  <symbol id="ic-shell" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path fill="currentColor" stroke="none" d="M12 6.5c.5 2 3.5 3.4 3.5 6.4a3.5 3.5 0 0 1-7 0c0-1.8 1.2-2.8 1.6-4 .5 1 .7 1.7 1 2.2.5-1.4 1.1-2.8.9-4.6Z"/></symbol>
-  <symbol id="ic-post" viewBox="0 0 24 24"><path d="M12 21V10M8 21h8"/><path d="M9 10h6l-.8-4.5H9.8Z"/><path d="M12 5.5V3.5M5 7.5l2 .7M19 7.5l-2 .7"/></symbol>
-  <symbol id="ic-shutter" viewBox="0 0 24 24"><path d="M3 11c3 4 6 5.2 9 5.2s6-1.2 9-5.2"/><path d="M6.3 14.6 4.8 17.2M12 16.2V19.5M17.7 14.6l1.5 2.6"/></symbol>
-  <symbol id="ic-swarm" viewBox="0 0 24 24"><path d="M7 9.5c-1.6-2.4-4-2-3.6 0S6 11 7 9.5c1.6-2.4 4-2 3.6 0S8 11 7 9.5ZM16.5 6c-1.6-2.4-4-2-3.6 0s2.6 1.5 3.6 0c1.6-2.4 4-2 3.6 0s-2.6 1.5-3.6 0ZM13 16c-1.6-2.4-4-2-3.6 0s2.6 1.5 3.6 0c1.6-2.4 4-2 3.6 0S14 17.5 13 16Z"/><path d="M4 20h2M18 13h2M20 19h1"/></symbol>
-  <symbol id="ic-blink" viewBox="0 0 24 24"><path d="M3 12h3M8.5 12h3M14 12h5.5"/><path d="M16.5 8l4 4-4 4"/><circle fill="currentColor" stroke="none" cx="4.5" cy="6.5" r="1"/><circle fill="currentColor" stroke="none" cx="4.5" cy="17.5" r="1"/></symbol>
-  <symbol id="ic-buckler" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5" opacity="0.55"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="2.2"/></symbol>
-  <symbol id="ic-cuff" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="9" rx="3"/><path d="M8.5 7.5v9M15.5 7.5v9"/><circle fill="currentColor" stroke="none" cx="12" cy="12" r="1.3"/></symbol>
-  <symbol id="ic-sling" viewBox="0 0 24 24"><path d="M5 4c0 6 3 9.5 7 9.5S19 10 19 4"/><path d="M12 13.5V21"/><circle fill="currentColor" stroke="none" cx="12" cy="4.8" r="2.2"/></symbol>
-  <symbol id="ic-pot" viewBox="0 0 24 24"><path d="M6 11h12l-1.4 8a2 2 0 0 1-2 1.6H9.4a2 2 0 0 1-2-1.6Z"/><path d="M8.5 11V9h7v2"/><path fill="currentColor" stroke="none" d="M12 2.5c.4 1.4 2.2 2.4 2.2 4a2.2 2.2 0 0 1-4.4 0c0-.9.6-1.5.9-2.2.3.5.4.9.6 1.2.4-1 .8-2 .7-3Z"/></symbol>
-  <symbol id="ic-chain" viewBox="0 0 24 24"><path d="M10 14.5l-2.2 2.2a3 3 0 0 1-4.3-4.3l3-3a3 3 0 0 1 4.3 0M14 9.5l2.2-2.2a3 3 0 0 1 4.3 4.3l-3 3a3 3 0 0 1-4.3 0"/><path d="M9.5 14.5l5-5"/></symbol>
-  <symbol id="ic-shade" viewBox="0 0 24 24"><path d="M4 8.5h6.5l-1 6H5Z"/><path d="M5.5 8.5 7.2 5h1.6L10 8.5"/><path d="M11.5 10 20.5 6M11.5 13 20.5 17M14 11.5h6" opacity="0.8"/></symbol>
 </defs></svg>
 <script src="./ink/pixel-look.js"></script>
 <script src="./ink/splat-codec.js"></script>

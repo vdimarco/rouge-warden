@@ -7,6 +7,7 @@ import { takeSpark, chooseStartAbility, kindle, setPane, dropPattern, sparksOf, 
 import { colourRow, colourLine, patternsMark, patternRows, paneRows, SPARK_PICKS, abilityLine, growthName, growthText, patternHue } from './screens.js';
 import { COLOUR_IDS, PATTERN_IDS, ABILITY_IDS, PANE_IDS, STARTERS } from './growth.js';
 import { gearMark as gearGlyph } from './hud-gear.js';
+import { icon } from './icons.js';
 export const wrapIndex = (i, n, d) => (((i + d) % n) + n) % n;
 // the buttons of a card that can take the focus, in their order on the page
 export const buttonsOf = box => [...box.querySelectorAll('button')].filter(b => !b.disabled && !b.hidden && !b.classList.contains('ghost') && b.getClientRects().length > 0);
@@ -117,7 +118,7 @@ export function updateGrowth() {
     // a ring round a colour whose set is on (build.js setsOf: three of one colour held)
     const sets = run ? (G.runner?.()?.build?.view().sets || []) : [];
     row.hidden = !cols.some(c => c.n > 0) && !sets.length;
-    const html = cols.map(c => `<i style="color:${c.hue}"${sets.includes(c.id) ? ' class="set"' : ''} title="${c.name} ${c.n}${sets.includes(c.id) ? ', set on' : ''}">${c.text}</i>`).join('');
+    const html = cols.map(c => `<i style="color:${c.hue}"${sets.includes(c.id) ? ' class="set"' : ''} title="${c.name} ${c.n}${sets.includes(c.id) ? ', set on' : ''}">${icon('colour', c.id, { cls: 'ci' })}${c.text}</i>`).join('');
     if (row.innerHTML !== html) row.innerHTML = html;
     row.setAttribute('aria-label', cols.map(c => `${c.name} ${c.n}${sets.includes(c.id) ? ', set on' : ''}`).join(', '));
   }
@@ -248,7 +249,9 @@ export function lampCard(b, o) {
   b.classList.add('lcard');
   b.classList.toggle('bright', !!o.bright);
   b.style.setProperty('--hue', o.hue);
-  b.innerHTML = `<i class="glow" aria-hidden="true"></i><i class="glass" aria-hidden="true"><i class="flame"></i></i><b>${esc(o.name)}</b><span class="sep"> · </span><span class="gift">${esc(o.text)}</span>`;
+  // the item's icon stands in the glass, over the flame's glow (o.icon: icons.js icon)
+  b.classList.toggle('iconed', !!o.icon);
+  b.innerHTML = `<i class="glow" aria-hidden="true"></i><i class="glass${o.icon ? ' ig' : ''}" aria-hidden="true"><i class="flame"></i>${o.icon || ''}</i><b>${esc(o.name)}</b><span class="sep"> · </span><span class="gift">${esc(o.text)}</span>`;
   if (o.label) b.setAttribute('aria-label', o.label);
   return b;
 }
@@ -284,7 +287,7 @@ export function sparkButtons(box, done) {
     b.type = 'button';
     b.className = `wick spark ${s.id}`;
     b.dataset.spark = s.id;
-    lampCard(b, { name: s.label, text: s.text, hue: s.hue, label: `${s.label}, ${s.text}, in its colour` });
+    lampCard(b, { name: s.label, text: s.text, hue: s.hue, label: `${s.label}, ${s.text}, in its colour`, icon: icon('colour', s.id) });
     b.addEventListener('click', () => {
       const rs = G.rs();
       if (!rs.run || !takeSpark(rs, s.id)) return;
@@ -304,7 +307,7 @@ export function abilityButtons(box, offer, done) {
     b.type = 'button';
     b.className = 'wick ability';
     b.dataset.ability = id;
-    lampCard(b, { name, text: abilityLine(id).slice(name.length + 3), hue: patternHue(id), bright, label: `${name}, ${growthText(id)}${bright ? ', bright' : ''}` });
+    lampCard(b, { name, text: abilityLine(id).slice(name.length + 3), hue: patternHue(id), bright, label: `${name}, ${growthText(id)}${bright ? ', bright' : ''}`, icon: icon('ability', id) });
     b.addEventListener('click', () => {
       const rs = G.rs();
       if (!rs.run || !chooseStartAbility(rs, id)) return;

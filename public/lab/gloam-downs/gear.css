@@ -90,3 +90,34 @@ body.run:has(.compare:not([hidden])) .arrive { opacity: 0; }
 /* in the boss fight on a phone the HUD keeps to its corner: the row steps aside, and the touch buttons carry the off-hand's and the
    abilities' marks */
 @media not ((min-width: 760px) and (min-height: 560px)) { .hud.boss .gear { display: none; } }
+
+/* ---------------- the items' icons (icons.js; gloam-downs-walk-icons design.md "Icons") ----------------
+   Every item's mark holds its own icon: 22 px in a card row's or a station row's mark, about 26 px on a HUD tile, 20 px or more beside
+   a toast, a recap row or an Ember level. The off-hand and the abilities say how to use them beside it (.use) */
+.ico { display: inline-block; flex: none; width: 20px; height: 20px; vertical-align: middle; overflow: visible; }
+.gt svg.ico { width: 84%; height: 84%; }
+.gt.small svg.ico { width: 92%; height: 92%; }
+.gm { width: 26px; height: 26px; }
+.gm svg.ico { width: 22px; height: 22px; }
+.compare .gm { width: 24px; height: 24px; }
+.compare .gm svg.ico { width: 20px; height: 20px; }
+.toast .ti { width: 24px; height: 24px; margin-right: 6px; vertical-align: -6px; }
+.hud .relics .ico { width: 20px; height: 20px; }
+/* the recap's patterns: each icon sits in the line without making it taller (the recap and the win card keep their heights; the sparks keep their hues, with no icon, as there is no room) */
+.ri { white-space: normal; }
+.ri .ico { width: 20px; height: 20px; margin: -5px 3px -5px 0; vertical-align: -5px; }
+#emberRow button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.gl-tier .ico, .gl-trait .ico { width: 18px; height: 18px; margin-right: 4px; vertical-align: -4px; }
+.use, .gl-use { display: block; font: 600 13px/1.3 var(--body, sans-serif); color: var(--wisp, #8cf0cc); }
+.use kbd, .gl-use kbd { display: inline-block; min-width: 14px; margin-right: 4px; padding: 1px 4px; border-radius: 4px; background: #120c06; border: 1px solid #5a3424; font: 700 12px/1.2 var(--body, sans-serif); color: var(--ember, #ff9a32); text-align: center; }
+.gt.k-offhand kbd { color: var(--wisp, #8cf0cc); }
+/* a lamp card's glass holds the item's icon over a soft flame */
+.glass.ig { width: 44px; height: 48px; border-radius: 16px 16px 9px 9px / 18px 18px 9px 9px; }
+.glass.ig .flame { opacity: calc(0.15 + var(--g) * 0.3); bottom: 4px; }
+.glass.ig .ico { position: absolute; left: 50%; top: 52%; width: 32px; height: 32px; transform: translate(-50%, -50%); filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.6)); }
+/* a touch button's item icon: in its colours, at the control icons' size so the word under it stays in the disc */
+.act .ic.item { stroke: none; }
+#colourRow .ci { width: 16px; height: 16px; margin-right: 2px; vertical-align: -3px; }
+/* the compare toast keeps each line under 24 px; a tile's mark wraps its word under the icon in a narrow tile */
+.compare .gm { width: 22px; height: 22px; }
+.tiles .tile > .catw { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; min-width: 0; max-width: 100%; white-space: normal; }

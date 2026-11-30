@@ -46,7 +46,9 @@ import { PAD } from './input.js';
 // the Lamp-room as a place (gloam-downs-hub): the hall's plan and rules, its rows, and the stand-ins of the gear builder's picks
 import { HUB, HALL, stationOf, stationNear, promptOf, SHRINE_TABS, shown as growShown, practiceRun, quarterCool, postRows, tryAbility, chooseBlade, chooseOffhand, USE, startBlade as startBladeOf, startOffhand as startOffhandOf } from './hub.js';
 import { bladeRows, offhandRows, keyRows, wellLines } from './screens.js';
-import { gearRow, compareToast, gearList, gearListHTML, gearView } from './hud-gear.js';
+import { gearRow, compareToast, gearList, gearListHTML, gearView, AB_SHORT, useOf, useHtml } from './hud-gear.js';
+import { mountIcons, icon, toastIcon } from './icons.js';
+mountIcons();
 import { groundGear, gearTest } from './gear-play.js';
 import { gearCopy } from './gear.js';
 // growth (gloam-downs-growth): the page parts in cards.js, bound to the page's state with getters
@@ -495,8 +497,6 @@ function updateRunHud() {
 /* ---------------- the abilities on the page (gloam-downs-growth) ----------------
    The HUD's row of the two slots ("1 Lantern bomb", or the seconds left while it cools) with a mouse, keys or a pad; on a touch screen
    the two round buttons over Attack and Heal, with the cooldown as a dark sweep. A slot with nothing in it shows nothing */
-const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD',
-  lash: 'LASH', fan: 'FAN', slick: 'SLICK', tacks: 'TACKS', toll: 'TOLL', shell: 'SHELL', post: 'POST', shutter: 'SHUT', swarm: 'SWARM', blink: 'BLINK' };
 const abKeys = () => (padSeen ? ['LB', 'LT'] : ['F', 'G']);
 // glows: the steady dabs of the last draw by kind (fight.js glows: pattern, ability, cache, stone, snare, ...), for ?test
 const abilityView = () => ({ glows: fight ? fight.halo.reduce((m, g) => ((m[g.kind] = (m[g.kind] || 0) + 1), m), {}) : {}, abilities: runner?.abilities ? runner.abilities.view() : (rs?.run?.abilities || [null, null]).map(a => (a ? { ...a, left: 0, share: 0 } : null)), ...(runner?.keys ? runner.keys.view() : { keys: (rs?.keys || []).slice(), caches: (rs?.run?.caches || []).slice() }) });
@@ -505,7 +505,7 @@ function updateAbilities() {
   const on = RUN && (rs?.run || (hallOn() && runner)) && !hud.hidden;
   const v = on ? abilityView().abilities : [null, null], touch = coarse && !inp.mouse;
   // the gear row (hud-gear.js) in place of the abilities' row, and the compare toast over a ground item
-  gearRow($('gear'), on ? runner : null, hallOn() ? hallRs : rs, Date.now(), touch ? null : abKeys());
+  gearRow($('gear'), on ? runner : null, hallOn() ? hallRs : rs, Date.now(), touch ? null : [...abKeys(), padSeen ? 'RB' : 'V']);
   compareToast($('compare'), on && rs?.run && mode === 'play' ? runner : null);
   abBtns.forEach((b, i) => {
     const a = v[i];
@@ -516,8 +516,9 @@ function updateAbilities() {
     if (b.className.replace(' on', '') !== cls) b.className = cls + (b.classList.contains('on') ? ' on' : '');
     b.style.setProperty('--cd', a.share.toFixed(3));
     // the ability's own icon (index.html's sprite), over its short name
-    const u = b.querySelector('svg.ic use'), href = `#ic-${a.id}`;
+    const u = b.querySelector('svg.ic use'), href = `#ic-ability-${a.id}`;
     if (u && u.getAttribute('href') !== href) u.setAttribute('href', href);
+    if (u) { u.parentNode.classList.add('item'); u.parentNode.style.color = `var(--g-${a.colour || 'flame'})`; }
     const t = a.left > 0 ? `${Math.ceil(a.left)}` : AB_SHORT[a.id] || a.name;
     if (b.lastChild.textContent !== t) b.lastChild.textContent = t;
     b.setAttribute('aria-label', `${a.name}${a.left > 0 ? `, ready in ${Math.ceil(a.left)} s` : ''}`);
@@ -530,7 +531,7 @@ function updateRelics() {
   if (!el) return;
   const marks = RUN && rs.run ? relicMarks(rs.run) : [];
   el.hidden = !marks.length;
-  const html = marks.map(m => `<i class="rl${m.kindled ? ' k' : ''}" title="${m.name}${m.kindled ? ' · Kindled' : ''}">${m.mark}</i>`).join('') + (marks.some(m => m.kindled) ? '<em>Kindled</em>' : '');
+  const html = marks.map(m => `<i class="rl${m.kindled ? ' k' : ''}" title="${m.name}${m.kindled ? ' · Kindled' : ''}">${icon('relic', m.id)}<span>${m.mark}</span></i>`).join('') + (marks.some(m => m.kindled) ? '<em>Kindled</em>' : '');
   if (el.innerHTML !== html) el.innerHTML = html;
   el.setAttribute('aria-label', marks.length ? `Relics: ${marks.map(m => m.name + (m.kindled ? ', kindled' : '')).join('; ')}` : 'No relics');
 }
@@ -566,7 +567,7 @@ function fillBuilds() {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.ember = String(l.n);
-      b.textContent = l.label;
+      b.innerHTML = `${icon('ember', l.n)}<span>${l.label}</span>`;
       b.title = l.text;
       b.addEventListener('click', () => { if (setEmber(rs, l.n)) { audio?.cue('choice'); storeRun(); fillLamp(); } });
       box.appendChild(b);
@@ -618,7 +619,9 @@ if (RUN) { if ('ResizeObserver' in window) new ResizeObserver(placeToast).observ
 let toastLeft = 0, arriveLeft = 0;
 function toast(html, ms = 1800) {
   const t = $('toast');
-  t.innerHTML = html;
+  // the item the toast names, by its icon (icons.js toastIcon)
+  const ic = RUN ? toastIcon(html) : '';
+  t.innerHTML = ic ? `${ic}<span>${html}</span>` : html;
   t.classList.add('on');
   clearTimeout(toastTimer);
   if (RUN) { placeToast(); toastLeft = stepsOf(ms); } else toastTimer = setTimeout(() => t.classList.remove('on'), ms);
@@ -663,13 +666,13 @@ const CONTROLS = {
   touch: ['Drag on the left half to move, and on the right half to look.', 'ATTACK swings: tap it, or hold it for the string of three.',
     'ROLL rolls, HEAL drinks a flask and JUMP jumps.', 'Look faces the nearest foe. Pause stops the run.'],
   pad: ['Left stick: move. A light tilt walks. Right stick: look.', '<kbd>A</kbd> jump · <kbd>X</kbd> attack · <kbd>B</kbd> roll · <kbd>Y</kbd> heal',
-    '<kbd>RB</kbd> face the foe · <kbd>Start</kbd> pause']
+    '<kbd>RB</kbd> off-hand · <kbd>R3</kbd> face the foe · <kbd>Start</kbd> pause']
 };
 // the two ability slots and the keys held, in the words of the input in use (gloam-downs-growth)
 const ABILITY_LINES = {
-  keys: '<kbd>F</kbd> <kbd>G</kbd> abilities',
-  drag: '<kbd>F</kbd> <kbd>G</kbd> abilities',
-  touch: 'The two round buttons over ATTACK use your abilities. Stand on an ability lamp and press one to swap.',
+  keys: '<kbd>F</kbd> <kbd>G</kbd> abilities, <kbd>V</kbd> off-hand',
+  drag: '<kbd>F</kbd> <kbd>G</kbd> abilities, <kbd>V</kbd> off-hand',
+  touch: 'The two round buttons over ATTACK use your abilities, and the button by ROLL your off-hand. Stand on an ability lamp and press one to swap.',
   pad: '<kbd>LB</kbd> ability 1 · <kbd>LT</kbd> ability 2 · on an ability lamp, a swap'
 };
 const MOUSE_LINE = 'Mouse buttons 4 and 5 use the abilities too. On an ability lamp, an ability\'s key swaps it.';
@@ -1020,7 +1023,7 @@ function gearShow(on) {
   $('pause').classList.toggle('gear', gearOn);
   $('gearView').hidden = !gearOn;
   $('bGear').setAttribute('aria-expanded', String(gearOn));
-  if (gearOn) $('gearList').innerHTML = gearListHTML(gearList(gearView(runner, rs)));
+  if (gearOn) $('gearList').innerHTML = gearListHTML(gearList(gearView(runner, rs), controlsKind()));
   if (mode === 'pause') (gearOn ? $('gearList').querySelector('button') || $('bGearBack') : $('bGear'))?.focus({ preventScroll: true });
 }
 $('bGear').addEventListener('click', () => gearShow(true));
@@ -1107,7 +1110,7 @@ function openBeacon() {
     b.dataset.wick = id;
     name.textContent = wickName(id);
     // a lamp card in the wick's amber (gloam-downs-screens-life "Lamp cards")
-    cards.lampCard(b, { name: name.textContent, text: wickLine(id).slice(name.textContent.length + 3), hue: '#ff9a32', label: wickLine(id) });
+    cards.lampCard(b, { name: name.textContent, text: wickLine(id).slice(name.textContent.length + 3), hue: '#ff9a32', label: wickLine(id), icon: icon('wick', id) });
     // a wick that kindles a relic the run holds says so
     const k = kindleLine(run, id);
     if (k) { const em = document.createElement('em'); em.className = 'kindle'; em.textContent = k; b.append(em); }
@@ -1308,7 +1311,7 @@ function openSummary() {
   fillPath($('sumPath'), s.path);
   $('sumBy').hidden = !s.by;
   $('sumBy').textContent = s.by || '';
-  fillRows(dl, s.rows, s.sparks);
+  fillRows(dl, s.rows, s.sparks, s.patterns);
   $('sumSeed').textContent = seedLineOf(rs.ended);
   openCard('summary', 'ended', () => $('bSumLamp'));
   recapIn($('summary'));
@@ -1329,13 +1332,15 @@ function fillPath(ol, path) {
     ol.appendChild(li);
   }
 }
-function fillRows(dl, rows, sparks) {
+function fillRows(dl, rows, sparks, patterns = null) {
   dl.textContent = '';
   for (const [k, v] of rows) {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = k;
     // the sparks in their hues
-    if (k === 'Sparks' && sparks) sparks.forEach((c, i) => { const x = document.createElement('i'); x.style.cssText = `color:${c.hue};font-style:normal`; x.textContent = `${c.name} ${c.n}`; dd.append(...(i ? [' · '] : []), x); });
+    if (k === 'Sparks' && sparks) sparks.forEach((c, i) => { const x = document.createElement('i'); x.className = 'ri'; x.style.cssText = `color:${c.hue};font-style:normal`; x.textContent = `${c.name} ${c.n}`; dd.append(...(i ? [' · '] : []), x); });
+    // the patterns kept, each by its icon
+    else if (k === 'Patterns kept' && patterns?.length) patterns.forEach((p, i) => { const x = document.createElement('span'); x.className = 'ri'; x.innerHTML = `${icon(p.kind, p.id)}${esc(p.name)}`; dd.append(...(i ? [', '] : []), x); });
     else dd.textContent = v;
     dl.append(dt, dd);
   }
@@ -1397,7 +1402,7 @@ function openWin() {
   const w = winOf(rs), dl = $('winCard').querySelector('dl'), r = recapOf(rs.ended || {});
   // the win's recap: the path with every place lit and the last bright, then winOf's rows and the recap's patterns, sparks and combo
   fillPath($('winPath'), r.path);
-  fillRows(dl, [...w.rows, ...r.old ? [] : r.rows.filter(([k]) => ['Patterns kept', 'Sparks', 'Best combo'].includes(k))], r.sparks);
+  fillRows(dl, [...w.rows, ...r.old ? [] : r.rows.filter(([k]) => ['Patterns kept', 'Sparks', 'Best combo'].includes(k))], r.sparks, r.patterns);
   $('winOpened').hidden = !w.opened;
   $('winOpened').textContent = w.opened;
   $('bWinWander').hidden = !wanderOpen();
@@ -1885,7 +1890,9 @@ function growRow(list, key, row, click, text) {
     list.appendChild(li);
   }
   li.style.setProperty('--hue', row.mark?.hue || 'var(--edge)');
-  const html = `${cards.markHtml(row.mark)}<b>${esc(row.name)}</b>`;
+  // an off-hand or an ability says how to use it with the input in use
+  const use = row.mark && row.id != null && (key === 'off' || key === 'ab') ? useHtml(useOf(key === 'off' ? 'offhand' : 'ability', row.id, Math.max(0, row.slot | 0), controlsKind())) : '';
+  const html = `${cards.markHtml(row.mark)}<b>${esc(row.name)}</b>${use}`;
   if (li.querySelector('span').innerHTML !== html) li.querySelector('span').innerHTML = html;
   li.querySelector('em').textContent = text;
   return li;
