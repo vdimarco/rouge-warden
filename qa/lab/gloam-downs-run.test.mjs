@@ -1024,7 +1024,8 @@ function runFor(R, count, inp = {}, camYaw = 0) {
   for (const order of [0, 1]) {
     const list = [pad([], [0.25, 0, 0.3, 0]), pad([], [0, -0.9, 0, 0.8])];
     const two2 = readPads(order ? list.reverse() : list, true);
-    assert(near(two2.mz, 0.9, 1e-9) && two2.mx === 0 && near(two2.oy, 0.8, 1e-9), `the furthest stick wins (order ${order}): ${two2.mx}, ${two2.mz}`);
+    // (the right stick's 0.8 comes through its radial dead zone and curve: gloam-downs-calm-camera, fix 10)
+    assert(near(two2.mz, 0.9, 1e-9) && two2.mx === 0 && near(two2.oy, ((0.8 - 0.15) / 0.85) ** 2, 1e-9), `the furthest stick wins (order ${order}): ${two2.mx}, ${two2.mz}`);
   }
   // the keys or the touch stick win while the pad's left stick is under the walk threshold; a pad tilted past it wins
   assert.deepEqual(pickMove({ mx: 0, mz: 1 }, { mx: 0.19, mz: 0 }), { mx: 0, mz: 1 }, 'a drifting stick does not take over the keys');

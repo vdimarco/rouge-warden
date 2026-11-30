@@ -1179,13 +1179,15 @@ if (!skipWorlds) {
   pass('the combat camera\'s turn eases in and out', { acc: +most.toFixed(2), stopFrom: +end.toFixed(3) });
 }
 { /* the swing behind a running lamplighter (the mouse free, after 2 s with no look input): its rate builds by no more than 1 rad/s².
-     Before: 0 to 0.19 rad/s in one step, 11.4 rad/s² */
+     Before: 0 to 0.19 rad/s in one step, 11.4 rad/s². (The figure runs 22° off the view's way with no move held, as after a stick is
+     let go: a held move a little off ahead no longer swings the view, gloam-downs-calm-camera fix 1) */
   const b = stand(OPEN, 0, 0), cam = cameraFor(OPEN, '1280x720', 0);
   cam.snap(b.s, 0);
   let yaw = cam.c.yaw, rate = 0, most = 0, turned = 0;
+  const ang = Math.PI + 0.38;
   for (let i = 0; i < 300; i++) {
-    b.step(STEP, { mx: 0.4, mz: 1 }, cam.c.yaw);
-    cam.follow(b.s, STEP, { mx: 0.4, mz: 1 });
+    b.s.x += 5 * Math.sin(ang) * STEP; b.s.z += 5 * Math.cos(ang) * STEP; b.s.vx = 5 * Math.sin(ang); b.s.vz = 5 * Math.cos(ang); b.s.yaw = ang;
+    cam.follow(b.s, STEP, {});
     const r = wrap(cam.c.yaw - yaw) / STEP;
     most = Math.max(most, Math.abs(r - rate) / STEP); turned += Math.abs(r) * STEP;
     rate = r; yaw = cam.c.yaw;

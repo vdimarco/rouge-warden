@@ -67,14 +67,13 @@ const eyeOf = v => { const cp = Math.cos(v.pitch); return [v.target[0] + v.dist 
     assert.equal(T(0, { run, locked: false, lockable }), run ? 'attack' : 'jump');
     assert.equal(T(2, { run, locked: false, lockable }), 'look');
   }
-  // the click asks for the lock only while the mouse is free, the page may ask, and no request is out
-  for (const b of [0, 2]) {
-    assert.equal(mouseAsk(b, { locked: false, lockable: true }), true);
-    assert.equal(mouseAsk(b, { locked: true, lockable: true }), false);
-    assert.equal(mouseAsk(b, { locked: false, lockable: false }), false);
-    assert.equal(mouseAsk(b, { locked: false, lockable: true, trying: true }), false);
-  }
-  for (const b of [1, 3, 4]) assert.equal(mouseAsk(b, { locked: false, lockable: true }), false);
+  // the left click asks for the lock only while the mouse is free, the page may ask (Mouse lock on), and no request is out
+  assert.equal(mouseAsk(0, { locked: false, lockable: true }), true);
+  assert.equal(mouseAsk(0, { locked: true, lockable: true }), false);
+  assert.equal(mouseAsk(0, { locked: false, lockable: false }), false);
+  assert.equal(mouseAsk(0, { locked: false, lockable: true, trying: true }), false);
+  // the right button never asks: its drag looks with the cursor shown (gloam-downs-calm-camera, fix 6); nor do the others
+  for (const b of [1, 2, 3, 4]) assert.equal(mouseAsk(b, { locked: false, lockable: true }), false);
   // taken: in a run the left attacks and the right rolls; in the explorer the left jumps and the right does nothing
   assert.equal(T(0, { run: true, locked: true }), 'attack');
   assert.equal(T(2, { run: true, locked: true }), 'roll');
@@ -92,7 +91,7 @@ const eyeOf = v => { const cp = Math.cos(v.pitch); return [v.target[0] + v.dist 
   for (const locked of [true, false]) assert.deepEqual([T(3, { run: true, locked }), T(4, { run: true, locked })], ['ab1', 'ab2']);
   for (const b of [3, 4]) assert.equal(T(b, { run: false, locked: true }), null);
   for (const b of [0, 1, 2, 3, 4]) assert.notEqual(T(b, { run: true, locked: true }), 'look');
-  pass('the buttons: a click acts and also asks for the mouse where it may; taken, left attacks or jumps and right rolls; the side buttons are the abilities; the fallback drags with the right');
+  pass('the buttons: a click acts, and a left click also asks for the mouse where it may (the right never does); taken, left attacks or jumps and right rolls; the side buttons are the abilities; the fallback drags with the right');
 }
 { // a move across the view: more than 35° from straight ahead or back, past the stick's dead size
   assert(!across(0, 1) && !across(0, -1) && !across(0.5, 1) && !across(0.1, 0.05), 'ahead, back, 27° and a light tilt are not across');

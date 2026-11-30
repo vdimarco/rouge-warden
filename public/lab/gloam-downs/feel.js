@@ -70,10 +70,13 @@ export function makeFeel({ pal, still = false, fx = {} }) {
   F.shakes = () => (fx.kick === true || fx.kick === false ? fx.kick : !still);
   F.kick = (yaw = 0, pitch = 0.34) => {
     if (!F.shakes() || F.trauma <= 0) return [0, 0, 0];
-    const t = F.step / 60, a = F.trauma * F.trauma * FEEL.kick, kx = noise(t, 1.3) * a, ky = noise(t, 4.1) * a;
+    /* the size is squeezed smoothly toward FEEL.most before the noise (gloam-downs-calm-camera, fix 13): stacked heavy kicks (a slam,
+       a phase change and a hard hit) made a size of up to 2.4 m that a cap cut back to 0.15 m, so the offset swung across its whole
+       range from frame to frame (0.176 m in one) and jittered rather than shook. Each axis's share keeps the length under the cap */
+    const t = F.step / 60, a = (FEEL.most / Math.SQRT2) * Math.tanh(F.trauma * F.trauma * FEEL.kick / (FEEL.most / Math.SQRT2));
+    const kx = noise(t, 1.3) * a, ky = noise(t, 4.1) * a;
     const rx = Math.cos(yaw), rz = -Math.sin(yaw), ux = -Math.sin(pitch) * Math.sin(yaw), uy = Math.cos(pitch), uz = -Math.sin(pitch) * Math.cos(yaw);
-    const v = [rx * kx + ux * ky, uy * ky, rz * kx + uz * ky], l = Math.hypot(v[0], v[1], v[2]);
-    return l > FEEL.most ? v.map(c => (c * FEEL.most) / l) : v;
+    return [rx * kx + ux * ky, uy * ky, rz * kx + uz * ky];
   };
   // the boss intro: the zoom eases to 1.15 while it is on, and back to 1 after (none with reduced motion or the zoom turned off)
   F.intro = onNow => { F.introOn = onNow; F.introAt = F.step; };

@@ -196,11 +196,14 @@ const recOf = (W, S) => { let rec = 0; run(W, 200, {}, () => { if (S.move === 'h
   pass('the third flinch: braced for the rest of its 1.0 s after the knock-down, with the rim, and a braced wind-up holds', { braced: v.braced });
 }
 { /* no endless flinch: seed 7, three Snuffers with 500 health each (so none goes out), the bot turned to the nearest and Attack mashed
-     for 10 s with no pause and no roll: at least 2 hooks hit, each from a braced Snuffer or one the bot had not hit in the second before */
+     for 10 s with no pause and no roll: at least 2 hooks hit, each from a braced Snuffer or one the bot had not hit in the second before.
+     The bot walks at the nearest while it cuts (gloam-downs-walk-icons), so a braced Snuffer's hook can land a few steps after its
+     brace ran out: when a cut found it braced within the 0.25 s (15 steps) before the hook lands, that hook counts as braced too. The
+     window is short, so a flinch-and-punish loop still fails the check */
   const W = fightOn({ hp: 1000 });
   const S = [0, 1, 2].map(k => spawn(W, 'S', Math.sin((k * 2 * Math.PI) / 3) * 2.6, Math.cos((k * 2 * Math.PI) / 3) * 2.6, (k * 2 * Math.PI) / 3 + Math.PI));
   for (const f of S) f.hp = 500;
-  const lastHit = new Map(), from = [];
+  const lastHit = new Map(), hitBraced = new Map(), from = [];
   const mash = () => {
     const t = S.filter(f => f.alive).sort((a, b) => Math.hypot(a.x - W.s.x, a.z - W.s.z) - Math.hypot(b.x - W.s.x, b.z - W.s.z))[0];
     if (!t) return { attack: true };
@@ -208,12 +211,12 @@ const recOf = (W, S) => { let rec = 0; run(W, 200, {}, () => { if (S.move === 'h
     return { attack: true, mx: dx / d, mz: -dz / d, slow: true };
   };
   run(W, 600, mash, () => {
-    for (const f of S) if (f.flash === 3) lastHit.set(f, W.F.step);
+    for (const f of S) if (f.flash === 3) { lastHit.set(f, W.F.step); if (f.braced > 0) hitBraced.set(f, W.F.step); }
     const h = W.hurts.at(-1);
     if (h && h.step === W.F.step && (h.r === 'hit' || h.r === 'dead') && !h.seen) {
       h.seen = true;
       const f = S.filter(g => g.move === 'hook' && ph(g) === 'act').sort((a, b) => Math.hypot(a.x - W.s.x, a.z - W.s.z) - Math.hypot(b.x - W.s.x, b.z - W.s.z))[0];
-      from.push(f ? { braced: f.braced > 0, unhit: W.F.step - (lastHit.get(f) ?? -1e9) > 60 } : null);
+      from.push(f ? { braced: f.braced > 0 || W.F.step - (hitBraced.get(f) ?? -1e9) <= 15, unhit: W.F.step - (lastHit.get(f) ?? -1e9) > 60 } : null);
     }
   });
   const hooks = damage(W).length;
@@ -332,11 +335,11 @@ const recOf = (W, S) => { let rec = 0; run(W, 200, {}, () => { if (S.move === 'h
 }
 
 /* ---------------- Foe growth with sparks ---------------- */
-{ // eight sparks at The Fen, depth 2: a Snuffer has 137 health (50 × 1.3 × 1.7 × 1.24), a hook deals 39 (16 × 1.25 × 1.72 × 1.12)
+{ // eight sparks at The Fen, depth 2: a Snuffer has 137 health (50 × 1.3 × 1.7 × 1.24), a hook deals 41 (16 × 1.25 × 1.85 × 1.12)
   const run8 = { place: 'fen', route: ['gaol', 'ramparts', 'fen', 'bells', 'barrows'], sparks: { flame: 4, ward: 3, gloam: 1 } };
   const sc = foeScale(run8);
   assert.equal(Math.round(TYPES.S.hp * FOE_HARD.hp * sc.hp), 137);
-  assert.equal(Math.round(TYPES.S.moves.hook.dmg * FOE_HARD.dmg * sc.dmg), 39);
+  assert.equal(Math.round(TYPES.S.moves.hook.dmg * FOE_HARD.dmg * sc.dmg), 41);
   assert.equal(tokensOf(run8), 2);
   assert.deepEqual(PACE.tokens, [1, 1, 2, 2, 2]);
   // more than 12 sparks count as 12

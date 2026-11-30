@@ -7,7 +7,8 @@
 //   stickMove: the dead size, full tilt and the knob held to the ring.
 // Run: node qa/lab/gloam-downs-touch.test.mjs
 import assert from 'node:assert/strict';
-import { touchLayout, touchKind, pickButton, stickMove, usePlace, TOUCH_ORDER, SLOP, STICK, GEAR_CLEAR } from '../../public/lab/gloam-downs/touch.js';
+import * as TOUCH from '../../public/lab/gloam-downs/touch.js';
+const { touchLayout, touchKind, pickButton, stickMove, usePlace, TOUCH_ORDER, SLOP, STICK, GEAR_CLEAR } = TOUCH;
 
 let n = 0;
 const pass = (name, data) => { n++; console.log('PASS ' + name + (data ? ' ' + JSON.stringify(data) : '')); };
@@ -145,6 +146,27 @@ function faults(w, h) {
   const far = stickMove(300, 400);
   assert(Math.abs(Math.hypot(far.kx, far.ky) - STICK.travel) < 1e-9 && Math.abs(Math.hypot(far.mx, far.mz) - 1) < 1e-9, 'the knob held to the ring, the tilt at most 1');
   pass('stickMove: a dead size of 6 px, full at 52 px, the knob held to 44 px');
+}
+
+{ /* the calm camera (openspec/changes/gloam-downs-calm-camera). C7: on an upright phone a first touch on the left half holds the stick
+     only below 0.45 of the height; above that it looks. Landscape and wide windows keep the whole left half for the stick */
+  const { stickTakes, touchYaw } = TOUCH;
+  assert.equal(typeof stickTakes, 'function', 'touch.js stickTakes');
+  for (const [w, h] of [[390, 844], [320, 640], [360, 640]]) {
+    assert(!stickTakes(0.25 * w, 0.3 * h, w, h), `${w}x${h}: a touch high on the left looks`);
+    assert(stickTakes(0.25 * w, 0.8 * h, w, h), `${w}x${h}: a touch low on the left holds the stick`);
+    assert(!stickTakes(0.75 * w, 0.8 * h, w, h), `${w}x${h}: the right half never holds the stick`);
+  }
+  for (const [w, h] of [[844, 390], [800, 600], [1280, 720]]) assert(stickTakes(0.25 * w, 0.2 * h, w, h), `${w}x${h}: the whole left half holds the stick`);
+  /* C6: a swipe across the look band (half the width) turns about 120° or more on any window; on a wide one as before (0.009 rad/px) */
+  const out = {};
+  for (const w of [320, 360, 390, 844, 1280]) {
+    const k = touchYaw(w), turn = k * w / 2 * 180 / Math.PI;
+    assert(turn >= 118 && k >= 0.009 - 1e-12, `${w} px: a half-width swipe turns ${turn.toFixed(0)}°`);
+    out[w] = Math.round(turn);
+  }
+  assert(Math.abs(touchYaw(1280) - 0.009) < 1e-12 && Math.abs(touchYaw(844) - 0.009) < 1e-12, 'a wide window keeps 0.009 rad per px');
+  pass('C6 and C7: the upper left of an upright phone looks; a half-width swipe turns 120° or more', { turn: out });
 }
 
 console.log(`${n} checks passed`);

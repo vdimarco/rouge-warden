@@ -256,5 +256,104 @@ const press = (R, key) => [...R.step({ [key]: true }, 0), ...R.step({}, 0)];
     }
     pass(`at ${w}x${h}, each station's object shows on the screen beside or over the figure with its card open, never behind it`, out);
   }
+  /* ---------------- the calm hall camera (openspec/changes/gloam-downs-calm-camera) ----------------
+     A run in the hall at a world heading, with the page's focus (the station within 1.6 m) and no look input. The move held is the one
+     that runs that way from the view's yaw of this step, as the keys and stick do */
+  const STAND = 1.6;
+  const near = s => { let best = null, bd = STAND; for (const st of STATIONS) { const d = Math.hypot(s.x - st.at[0], s.z - st.at[1]); if (d < bd) { bd = d; best = st; } } return best; };
+  function hallRun(x, z, camYaw, w, h, heading, steps, still = false, inBox = false) {
+    const body = makeBody(walk, { p: [x, walk.top(x, z) + 0.5, z], yaw: Math.PI }, meta.bounds, { ...PARAMS });
+    const cam = makeCamera(walk, { yaw: camYaw, auto: false, ...camLayout(w, h) });
+    cam.snap(body.s, camYaw);
+    const H = makeHallCam(cam, { box: HALL, still, focus: () => { const st = near(body.s); return st ? { obj: st.obj, y: 1.3, open: false } : null; } });
+    let v = H.step(body.s, STEP, cam.follow(body.s, STEP, {}));
+    let worst = { yaw: 0, eye: 0, at: null }, turned = 0;
+    for (let i = 0; i < steps; i++) {
+      const a = cam.c.yaw + Math.PI - heading, inp = { mx: Math.sin(a), mz: Math.cos(a) };
+      const y0 = v.yaw, e0 = eyeOf(v), c0 = cam.c.yaw;
+      body.step(STEP, inp, cam.c.yaw);
+      v = H.step(body.s, STEP, cam.follow(body.s, STEP, inp));
+      if (inBox && !(Math.abs(body.s.x) < HALL.x1 && body.s.z < HALL.front)) continue;
+      const e1 = eyeOf(v), dy = Math.abs(Math.atan2(Math.sin(v.yaw - y0), Math.cos(v.yaw - y0))), de = Math.hypot(e1[0] - e0[0], e1[1] - e0[1], e1[2] - e0[2]);
+      turned = Math.max(turned, Math.abs(cam.c.yaw - c0));
+      if (dy > worst.yaw || de > worst.eye) worst = { yaw: Math.max(worst.yaw, dy), eye: Math.max(worst.eye, de), at: [+body.s.x.toFixed(1), +body.s.z.toFixed(1)] };
+    }
+    return { worst, turned };
+  }
+  const YAWS = [1.1, -1.1, 0.6, -0.6], SIX = [[1280, 720], [800, 600], [844, 390], [390, 844], [360, 640], [320, 640]];
+  { /* fix 7: inside the hall, from five starts at 16 headings and four yaws, past the side stations: the view turns by itself no faster
+       than HALLCAM.turn (2.5 rad/s, 0.0417 rad a step) and the eye moves no more than 0.5 m a step; with reduced motion the yaw never changes by itself */
+    const out = {};
+    for (const [w, h] of [[1280, 720], [390, 844]]) {
+      let wy = 0, we = 0, at = null, still = 0;
+      for (const yaw of YAWS) for (const [x, z] of [[3, 6], [-3, 6], [4, 0], [-4, 0], [0, -4]]) for (let k = 0; k < 16; k++) {
+        const r = hallRun(x, z, yaw, w, h, k * Math.PI / 8, 150, false, true);
+        if (r.worst.yaw > wy || r.worst.eye > we) at = [yaw, x, z, k, r.worst.at];
+        wy = Math.max(wy, r.worst.yaw); we = Math.max(we, r.worst.eye);
+        if (k % 4 === 0) still = Math.max(still, hallRun(x, z, yaw, w, h, k * Math.PI / 8, 150, true, true).turned);
+      }
+      assert(wy <= HALLCAM.turn * STEP + 1e-4 && we <= 0.5, `${w}x${h}: in the hall the view turned ${wy.toFixed(3)} rad and the eye moved ${we.toFixed(2)} m in one step (${JSON.stringify(at)})`);
+      assert(still < 1e-9, `${w}x${h}: with reduced motion the yaw changed by itself by ${still.toFixed(3)} rad in a step`);
+      out[`${w}x${h}`] = { yaw: +wy.toFixed(3), eye: +we.toFixed(2) };
+    }
+    pass('fix 7: by a side station the hall view turns by itself no faster than 2.5 rad/s and the eye moves evenly; reduced motion never turns it', out);
+  }
+  { // fix 8: from (0, 3.8) and (±3, 6) out by the open front and round its corners, at 16 headings and four yaws, six layouts
+    const out = {};
+    for (const [w, h] of SIX) {
+      let wy = 0, we = 0, at = null;
+      for (const yaw of YAWS) for (const [x, z] of [[0, 3.8], [3, 6], [-3, 6]]) for (let k = 0; k < 16; k++) {
+        const r = hallRun(x, z, yaw, w, h, k * Math.PI / 8, 150);
+        if (r.worst.yaw > wy || r.worst.eye > we) at = [yaw, x, z, k, r.worst.at];
+        wy = Math.max(wy, r.worst.yaw); we = Math.max(we, r.worst.eye);
+      }
+      assert(wy <= 0.07 && we <= 0.5, `${w}x${h}: the hall view turned ${wy.toFixed(3)} rad and the eye moved ${we.toFixed(2)} m in one step (${JSON.stringify(at)})`);
+      out[`${w}x${h}`] = { yaw: +wy.toFixed(3), eye: +we.toFixed(2) };
+    }
+    pass('fix 8: round the open front\'s corners the hall view never snaps', out);
+  }
+  { /* C5 with the lamplighter kept in sight: with reduced motion the yaw never turns by itself, so where a side or the back wall would
+       come between, the eye rises to look down over it instead (a cut, as reduced motion cuts). From (±3, 3) and (±3, -3) at four yaws,
+       walking each of the four ways for 1.5 s, at six layouts: the yaw never changes, and the line from the eye to the lamplighter's
+       chest passes over the hall's walls (on the walk map) all the way */
+    const sight = (e, t) => {
+      const L = Math.hypot(e[0] - t[0], e[1] - t[1], e[2] - t[2]), n = Math.ceil(L / 0.1);
+      for (let i = 0; i < n; i++) {
+        const k = i / n;
+        if ((1 - k) * L < 0.6) break;
+        const x = e[0] + (t[0] - e[0]) * k, y = e[1] + (t[1] - e[1]) * k, z = e[2] + (t[2] - e[2]) * k;
+        // (the walls: the side walls' and the back wall's band; a station's object standing by the figure is another matter)
+        if ((Math.abs(x) >= HALL.x1 - 0.1 || z <= HALL.back + 0.1) && z < HALL.front && walk.top(x, z) > y) return [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)];
+      }
+      return null;
+    };
+    const out = {};
+    for (const [w, h] of SIX) {
+      let worst = { blocked: 0, turned: 0, pitch: 0, at: null };
+      for (const yaw of [0.7, -0.7, 1.1, -1.1]) for (const [x, z] of [[3, 3], [-3, 3], [3, -3], [-3, -3]]) for (const inp of [{ mx: 1 }, { mx: -1 }, { mz: 1 }, { mz: -1 }]) {
+        const body = makeBody(walk, { p: [x, walk.top(x, z) + 0.5, z], yaw: Math.PI }, meta.bounds, { ...PARAMS });
+        const cam = makeCamera(walk, { yaw, auto: false, ...camLayout(w, h) });
+        cam.snap(body.s, yaw);
+        const H = makeHallCam(cam, { box: HALL, still: true, focus: () => { const st = near(body.s); return st ? { obj: st.obj, y: 1.3, open: false } : null; } });
+        let v = H.step(body.s, STEP, cam.follow(body.s, STEP, {}));
+        const y0 = cam.c.yaw;
+        for (let i = 0; i < 90; i++) {
+          body.step(STEP, inp, cam.c.yaw);
+          v = H.step(body.s, STEP, cam.follow(body.s, STEP, inp));
+          const e = eyeOf(v), turned = Math.abs(cam.c.yaw - y0);
+          // (only with the lamplighter in the hall)
+          worst.turned = Math.max(worst.turned, turned);
+          if (!(Math.abs(body.s.x) < HALL.x1 && body.s.z < HALL.front)) continue;
+          const hit = sight(e, [body.s.x, body.s.y + 1.2, body.s.z]);
+          worst.pitch = Math.max(worst.pitch, v.pitch);
+          if (hit) { worst.blocked++; worst.at = [yaw, x, z, inp, +body.s.x.toFixed(2), +body.s.z.toFixed(2), hit]; if (process.env.DBG) console.log(JSON.stringify([w, worst.at, +v.pitch.toFixed(2), +v.dist.toFixed(2), v.target.map(q => +q.toFixed(2))])); }
+        }
+      }
+      assert(worst.turned < 1e-9, `${w}x${h}: with reduced motion the yaw turned by itself (${JSON.stringify(worst)})`);
+      assert.equal(worst.blocked, 0, `${w}x${h}: with reduced motion something stood between the eye and the lamplighter (${JSON.stringify(worst)})`);
+      out[`${w}x${h}`] = { steepest: +worst.pitch.toFixed(2) };
+    }
+    pass('C5: with reduced motion the hall never turns the yaw by itself, and no wall comes between the eye and the lamplighter', out);
+  }
 }
 console.log(`${n} checks passed`);

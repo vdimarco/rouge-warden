@@ -104,6 +104,22 @@ function pageFight(walk, { codes = 'SSSPMI', still = false, fx = {}, hp } = {}) 
   assert(most > 0.1, `the slams did kick: ${most}`);
   pass('10 boss slams in a second: the offset stays at 0.15 m or less, and falls back to 0', { most: +most.toFixed(4) });
 }
+{ /* stacked heavy kicks shake and do not jitter (gloam-downs-calm-camera, fix 13): a slam, a phase change and a hard hit taken at
+     once stay at 0.15 m or less, and the offset moves no more than 6 cm from one frame to the next (it jumped 0.176 m, as the cap
+     rescaled the noise) */
+  const F = makeFeel({ pal: PAL });
+  F.tick(1); F.shock(0.22); F.shock(0.3); F.hurt(22);
+  let most = 0, jump = 0, prev = null;
+  for (let i = 0; i < 120; i++) {
+    F.tick(1);
+    const k = F.kick(0.4, 0.34);
+    most = Math.max(most, len(k));
+    if (prev) jump = Math.max(jump, len([k[0] - prev[0], k[1] - prev[1], k[2] - prev[2]]));
+    prev = k;
+  }
+  assert(most <= FEEL.most + 1e-9 && jump <= 0.06, `stacked kicks: up to ${most.toFixed(3)} m, and ${jump.toFixed(3)} m from one frame to the next`);
+  pass('fix 13: stacked heavy kicks stay under 0.15 m and move no more than 6 cm a frame', { most: +most.toFixed(3), jump: +jump.toFixed(3) });
+}
 { // the Shake switch: unset, it follows reduced motion; set, it wins either way; it changes only the kick
   const shaken = (still, kick) => { const F = makeFeel({ pal: PAL, still, fx: kick === undefined ? {} : { kick } }); F.tick(1); F.hit('fin'); F.tick(1); return { kick: len(F.kick(0.3, 0.3)) > 0, zoom: F.zoom() }; };
   assert.deepEqual(shaken(true), { kick: false, zoom: 1 });

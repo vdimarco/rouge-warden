@@ -46,7 +46,9 @@ import { PAD } from './input.js';
 // the Lamp-room as a place (gloam-downs-hub): the hall's plan and rules, its rows, and the stand-ins of the gear builder's picks
 import { HUB, HALL, stationOf, stationNear, promptOf, SHRINE_TABS, shown as growShown, practiceRun, quarterCool, postRows, tryAbility, chooseBlade, chooseOffhand, USE, startBlade as startBladeOf, startOffhand as startOffhandOf } from './hub.js';
 import { bladeRows, offhandRows, keyRows, wellLines } from './screens.js';
-import { gearRow, compareToast, gearList, gearListHTML, gearView } from './hud-gear.js';
+import { gearRow, compareToast, gearList, gearListHTML, gearView, AB_SHORT, useOf, useHtml } from './hud-gear.js';
+import { mountIcons, icon, toastIcon } from './icons.js';
+mountIcons();
 import { groundGear, gearTest } from './gear-play.js';
 import { gearCopy } from './gear.js';
 // growth (gloam-downs-growth): the page parts in cards.js, bound to the page's state with getters
@@ -202,27 +204,45 @@ addEventListener('resize', () => { sizeArt(); if (cam) cam.layout(layoutNow()); 
 
 /* ---------------- input ---------------- */
 const jumpBtn = $('bJump'), stickEl = $('stick'), actBtns = [$('bAttack'), $('bRoll'), $('bHeal')], abBtns = [$('bAb1'), $('bAb2')];
-/* the mouse: taken by a click on the view (input.js). Freed in play in a run, by Escape or by the browser, it opens the pause panel. A
-   card that opens frees it, so its buttons can be clicked, and a button that goes back to play takes it again (the click is the
-   gesture the browser asks for) */
+/* the mouse (gloam-downs-calm-camera): the cursor shows and the drags look, unless the player turns Mouse lock on in the pause card
+   (LOCK_KEY, saved in this browser; off by default). With it on, a left click on the view takes the mouse (input.js); freed in play
+   in a run, by Escape or by the browser, it opens the pause panel. A card that opens frees it, so its buttons can be clicked, and a
+   button that goes back to play takes it again only when a real mouse click pressed it (the click is the gesture the browser asks
+   for). The Lamp-room never takes it, so a click on a station always opens it */
+const LOCK_KEY = 'gloam-downs-mouse-lock';
+let lockPref = (() => { try { return disk?.getItem(LOCK_KEY) === '1'; } catch { return false; } })();
+function setLockPref(on) {
+  lockPref = !!on;
+  try { disk?.setItem(LOCK_KEY, lockPref ? '1' : '0'); } catch { /* kept for this page only */ }
+}
 const inp = makeInput({ canvas, stick: stickEl, jump: jumpBtn, attack: $('bAttack'), roll: $('bRoll'), heal: $('bHeal'), ab1: $('bAb1'), ab2: $('bAb2'), off: $('bOff'), pick: (x, y) => pickTouch(x, y) }, {
-  run: () => RUN, play: () => mode === 'play', hold: () => mode === 'play' || mode === 'loading', hub: () => hallOn(),
+  run: () => RUN, play: () => mode === 'play', hold: () => mode === 'play' || mode === 'loading', hub: () => hallOn(), lockOn: () => lockPref,
   onLock: (taken, ours) => { if (!taken && !ours && RUN && mode === 'play' && rs.run) openPause(); mouseHint(); },
   onState: () => mouseHint(),
   /* a mouse found or lost (one plugged into a phone): the help, the controls and the hint follow it. Found by a move, at once; found or
      lost by a press (a finger on a phone that has seen a mouse), not under an open card (freshLines) */
   onMouse: press => { if (press) freshLines(); else setLines(); mouseHint(); }
 });
-// a button that goes back to play takes the mouse again, when the press is a gesture the browser counts (not a gamepad's A)
-const retake = () => { if (navigator.userActivation ? navigator.userActivation.isActive : true) inp.take(); mouseHint(); };
-/* "Click to look with the mouse": over the view in play while the mouse is not taken, where the page can take it. Once the browser has
-   refused it (or not answered), the free mouse's way to look: "Hold the right button and drag to look" (a click still acts, and asks
-   again once the wait is over) */
+/* the click being handled now (a capture listener keeps it until the dispatch is over): a button that goes back to play takes the
+   mouse again only when a real mouse pressed it. Enter or Space on a focused button, a pad's A, a touch's tap, Escape and the boss
+   files that finish loading never take it: the cursor stays until the player clicks the view (gloam-downs-calm-camera, fix 4) */
+let clicking = null;
+addEventListener('click', e => { clicking = e; setTimeout(() => { if (clicking === e) clicking = null; }); }, true);
+const realClick = e => !!e && (e.pointerType === 'mouse' || (!e.pointerType && e.detail > 0)) && !e.sourceCapabilities?.firesTouchEvents;
+const retake = () => {
+  if (realClick(clicking) && (navigator.userActivation ? navigator.userActivation.isActive : true)) inp.take();
+  mouseHint();
+};
+/* the hint over the view in play while a mouse is on the page and not taken: how to look. Mouse lock off, the Lamp-room, or a refusal
+   or no answer from the browser: "Hold the right button and drag to look" (and in a run, where to turn Mouse lock on). Mouse lock on:
+   "Click to look with the mouse, or hold the right button and drag" */
 const hintEl = $('mouseHint');
 function mouseHint() {
-  const on = mode === 'play' && !!place && inp.canLock && !inp.locked;
+  const on = mode === 'play' && !!place && inp.mouse && !inp.locked;
   if (hintEl.hidden === on) hintEl.hidden = !on;
-  const text = inp.waiting || inp.refused ? 'Hold the right button and drag to look' : 'Click to look with the mouse';
+  const drag = 'Hold the right button and drag to look';
+  const text = inp.canLock ? (inp.waiting || inp.refused ? drag : 'Click to look with the mouse, or hold the right button and drag')
+    : RUN && !hallOn() && inp.lockApi ? `${drag}, or turn on Mouse lock in the pause card` : drag;
   if (on && hintEl.textContent !== text) hintEl.textContent = text;
 }
 /* ---------------- the touch controls' places (touch.js, openspec/changes/gloam-downs-touch) ----------------
@@ -495,8 +515,6 @@ function updateRunHud() {
 /* ---------------- the abilities on the page (gloam-downs-growth) ----------------
    The HUD's row of the two slots ("1 Lantern bomb", or the seconds left while it cools) with a mouse, keys or a pad; on a touch screen
    the two round buttons over Attack and Heal, with the cooldown as a dark sweep. A slot with nothing in it shows nothing */
-const AB_SHORT = { bomb: 'BOMB', step: 'STEP', snare: 'SNARE', moth: 'MOTH', crook: 'CROOK', rime: 'RIME', flare: 'FLARE', pitch: 'PITCH', guard: 'GUARD',
-  lash: 'LASH', fan: 'FAN', slick: 'SLICK', tacks: 'TACKS', toll: 'TOLL', shell: 'SHELL', post: 'POST', shutter: 'SHUT', swarm: 'SWARM', blink: 'BLINK' };
 const abKeys = () => (padSeen ? ['LB', 'LT'] : ['F', 'G']);
 // glows: the steady dabs of the last draw by kind (fight.js glows: pattern, ability, cache, stone, snare, ...), for ?test
 const abilityView = () => ({ glows: fight ? fight.halo.reduce((m, g) => ((m[g.kind] = (m[g.kind] || 0) + 1), m), {}) : {}, abilities: runner?.abilities ? runner.abilities.view() : (rs?.run?.abilities || [null, null]).map(a => (a ? { ...a, left: 0, share: 0 } : null)), ...(runner?.keys ? runner.keys.view() : { keys: (rs?.keys || []).slice(), caches: (rs?.run?.caches || []).slice() }) });
@@ -505,8 +523,8 @@ function updateAbilities() {
   const on = RUN && (rs?.run || (hallOn() && runner)) && !hud.hidden;
   const v = on ? abilityView().abilities : [null, null], touch = coarse && !inp.mouse;
   // the gear row (hud-gear.js) in place of the abilities' row, and the compare toast over a ground item
-  gearRow($('gear'), on ? runner : null, hallOn() ? hallRs : rs, Date.now(), touch ? null : abKeys());
-  compareToast($('compare'), on && rs?.run && mode === 'play' ? runner : null);
+  gearRow($('gear'), on ? runner : null, hallOn() ? hallRs : rs, Date.now(), touch ? null : [...abKeys(), padSeen ? 'RB' : 'V']);
+  compareToast($('compare'), on && rs?.run && mode === 'play' ? runner : null, undefined, controlsKind());
   abBtns.forEach((b, i) => {
     const a = v[i];
     b.hidden = !(a && touch && mode !== 'loading');
@@ -516,8 +534,9 @@ function updateAbilities() {
     if (b.className.replace(' on', '') !== cls) b.className = cls + (b.classList.contains('on') ? ' on' : '');
     b.style.setProperty('--cd', a.share.toFixed(3));
     // the ability's own icon (index.html's sprite), over its short name
-    const u = b.querySelector('svg.ic use'), href = `#ic-${a.id}`;
+    const u = b.querySelector('svg.ic use'), href = `#ic-ability-${a.id}`;
     if (u && u.getAttribute('href') !== href) u.setAttribute('href', href);
+    if (u) { u.parentNode.classList.add('item'); u.parentNode.style.color = `var(--g-${a.colour || 'flame'})`; }
     const t = a.left > 0 ? `${Math.ceil(a.left)}` : AB_SHORT[a.id] || a.name;
     if (b.lastChild.textContent !== t) b.lastChild.textContent = t;
     b.setAttribute('aria-label', `${a.name}${a.left > 0 ? `, ready in ${Math.ceil(a.left)} s` : ''}`);
@@ -530,7 +549,7 @@ function updateRelics() {
   if (!el) return;
   const marks = RUN && rs.run ? relicMarks(rs.run) : [];
   el.hidden = !marks.length;
-  const html = marks.map(m => `<i class="rl${m.kindled ? ' k' : ''}" title="${m.name}${m.kindled ? ' · Kindled' : ''}">${m.mark}</i>`).join('') + (marks.some(m => m.kindled) ? '<em>Kindled</em>' : '');
+  const html = marks.map(m => `<i class="rl${m.kindled ? ' k' : ''}" title="${m.name}${m.kindled ? ' · Kindled' : ''}">${icon('relic', m.id)}<span>${m.mark}</span></i>`).join('') + (marks.some(m => m.kindled) ? '<em>Kindled</em>' : '');
   if (el.innerHTML !== html) el.innerHTML = html;
   el.setAttribute('aria-label', marks.length ? `Relics: ${marks.map(m => m.name + (m.kindled ? ', kindled' : '')).join('; ')}` : 'No relics');
 }
@@ -566,7 +585,7 @@ function fillBuilds() {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.ember = String(l.n);
-      b.textContent = l.label;
+      b.innerHTML = `${icon('ember', l.n)}<span>${l.label}</span>`;
       b.title = l.text;
       b.addEventListener('click', () => { if (setEmber(rs, l.n)) { audio?.cue('choice'); storeRun(); fillLamp(); } });
       box.appendChild(b);
@@ -618,7 +637,9 @@ if (RUN) { if ('ResizeObserver' in window) new ResizeObserver(placeToast).observ
 let toastLeft = 0, arriveLeft = 0;
 function toast(html, ms = 1800) {
   const t = $('toast');
-  t.innerHTML = html;
+  // the item the toast names, by its icon (icons.js toastIcon)
+  const ic = RUN ? toastIcon(html) : '';
+  t.innerHTML = ic ? `${ic}<span>${html}</span>` : html;
   t.classList.add('on');
   clearTimeout(toastTimer);
   if (RUN) { placeToast(); toastLeft = stepsOf(ms); } else toastTimer = setTimeout(() => t.classList.remove('on'), ms);
@@ -647,29 +668,30 @@ function arriveBoss() {
 }
 // the controls for the input in use: the pad once the page has seen one, else touch on a touch screen, else the keys and the mouse
 const CONTROLS = {
+  // Mouse lock on (the pause card's switch)
   keys: ['Click the view to take the mouse. Move the mouse to look. Left click attacks, right click rolls. <kbd>Esc</kbd> frees the mouse.',
     '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows move. <kbd>Shift</kbd> walks. <kbd>Space</kbd> jumps.',
     '<kbd>J</kbd> or <kbd>Z</kbd> also attacks. Press again, or hold, for the string of three.',
     '<kbd>K</kbd> or <kbd>X</kbd> rolls. <kbd>L</kbd> or <kbd>C</kbd> drinks a flask.',
     '<kbd>Q</kbd> <kbd>E</kbd> also turn the view. <kbd>R</kbd> faces the nearest foe.',
     '<kbd>M</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd> pauses.'],
-  // a browser that cannot take the mouse
+  // Mouse lock off (the default), or a browser that cannot take the mouse
   drag: ['Hold the right button and drag the view to look. Left click attacks.',
     '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrows move. <kbd>Shift</kbd> walks. <kbd>Space</kbd> jumps.',
     '<kbd>J</kbd> or <kbd>Z</kbd> also attacks. Press again, or hold, for the string of three.',
     '<kbd>K</kbd> or <kbd>X</kbd> rolls. <kbd>L</kbd> or <kbd>C</kbd> drinks a flask.',
     '<kbd>Q</kbd> <kbd>E</kbd> also turn the view. <kbd>R</kbd> faces the nearest foe.',
     '<kbd>M</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd> pauses.'],
-  touch: ['Drag on the left half to move, and on the right half to look.', 'ATTACK swings: tap it, or hold it for the string of three.',
+  touch: ['Drag on the left half to move (low on an upright phone), and anywhere else to look.', 'ATTACK swings: tap it, or hold it for the string of three.',
     'ROLL rolls, HEAL drinks a flask and JUMP jumps.', 'Look faces the nearest foe. Pause stops the run.'],
   pad: ['Left stick: move. A light tilt walks. Right stick: look.', '<kbd>A</kbd> jump · <kbd>X</kbd> attack · <kbd>B</kbd> roll · <kbd>Y</kbd> heal',
-    '<kbd>RB</kbd> face the foe · <kbd>Start</kbd> pause']
+    '<kbd>RB</kbd> off-hand · <kbd>R3</kbd> face the foe · <kbd>Start</kbd> pause']
 };
 // the two ability slots and the keys held, in the words of the input in use (gloam-downs-growth)
 const ABILITY_LINES = {
-  keys: '<kbd>F</kbd> <kbd>G</kbd> abilities',
-  drag: '<kbd>F</kbd> <kbd>G</kbd> abilities',
-  touch: 'The two round buttons over ATTACK use your abilities. Stand on an ability lamp and press one to swap.',
+  keys: '<kbd>F</kbd> <kbd>G</kbd> abilities, <kbd>V</kbd> off-hand',
+  drag: '<kbd>F</kbd> <kbd>G</kbd> abilities, <kbd>V</kbd> off-hand',
+  touch: 'Of the buttons around ATTACK, the two with your abilities\' icons use them, and the one with your off-hand\'s icon and word (PARRY for the Buckler) uses the off-hand. Stand on an ability lamp and press one to swap.',
   pad: '<kbd>LB</kbd> ability 1 · <kbd>LT</kbd> ability 2 · on an ability lamp, a swap'
 };
 const MOUSE_LINE = 'Mouse buttons 4 and 5 use the abilities too. On an ability lamp, an ability\'s key swaps it.';
@@ -1020,7 +1042,7 @@ function gearShow(on) {
   $('pause').classList.toggle('gear', gearOn);
   $('gearView').hidden = !gearOn;
   $('bGear').setAttribute('aria-expanded', String(gearOn));
-  if (gearOn) $('gearList').innerHTML = gearListHTML(gearList(gearView(runner, rs)));
+  if (gearOn) $('gearList').innerHTML = gearListHTML(gearList(gearView(runner, rs), controlsKind()));
   if (mode === 'pause') (gearOn ? $('gearList').querySelector('button') || $('bGearBack') : $('bGear'))?.focus({ preventScroll: true });
 }
 $('bGear').addEventListener('click', () => gearShow(true));
@@ -1051,10 +1073,20 @@ function soundLabel() {
   $('bMusic').setAttribute('aria-pressed', String(rs.music));
   $('bShake').textContent = fx.kick ? 'Shake on' : 'Shake off';
   $('bShake').setAttribute('aria-pressed', String(!!fx.kick));
+  lockLabel();
 }
+// Mouse lock: only where a mouse is and the browser can take it (never on a touch-only screen); set at load too, from the saved setting
+function lockLabel() {
+  $('bLock').hidden = !inp.lockApi;
+  $('bLock').textContent = lockPref ? 'Mouse lock on' : 'Mouse lock off';
+  $('bLock').setAttribute('aria-pressed', String(lockPref));
+}
+lockLabel();
 $('bResume').addEventListener('click', resume);
 $('bSound').addEventListener('click', () => { rs.sound = !rs.sound; storeRun(); audio?.switches(); soundLabel(); });
 $('bMusic').addEventListener('click', () => { rs.music = !rs.music; storeRun(); audio?.switches(); soundLabel(); });
+// Mouse lock: on, the next real left click on the view (or Resume clicked with the mouse) takes the mouse; off, the cursor stays
+$('bLock').addEventListener('click', () => { setLockPref(!lockPref); soundLabel(); setLines(); mouseHint(); });
 $('bShake').addEventListener('click', () => { rs.shake = !fx.kick; fx.kick = rs.shake; storeRun(); soundLabel(); });
 $('bEnd').addEventListener('click', () => ask('end'));
 $('bRestart').addEventListener('click', () => ask('restart'));
@@ -1107,7 +1139,7 @@ function openBeacon() {
     b.dataset.wick = id;
     name.textContent = wickName(id);
     // a lamp card in the wick's amber (gloam-downs-screens-life "Lamp cards")
-    cards.lampCard(b, { name: name.textContent, text: wickLine(id).slice(name.textContent.length + 3), hue: '#ff9a32', label: wickLine(id) });
+    cards.lampCard(b, { name: name.textContent, text: wickLine(id).slice(name.textContent.length + 3), hue: '#ff9a32', label: wickLine(id), icon: icon('wick', id) });
     // a wick that kindles a relic the run holds says so
     const k = kindleLine(run, id);
     if (k) { const em = document.createElement('em'); em.className = 'kindle'; em.textContent = k; b.append(em); }
@@ -1308,7 +1340,7 @@ function openSummary() {
   fillPath($('sumPath'), s.path);
   $('sumBy').hidden = !s.by;
   $('sumBy').textContent = s.by || '';
-  fillRows(dl, s.rows, s.sparks);
+  fillRows(dl, s.rows, s.sparks, s.patterns);
   $('sumSeed').textContent = seedLineOf(rs.ended);
   openCard('summary', 'ended', () => $('bSumLamp'));
   recapIn($('summary'));
@@ -1329,13 +1361,15 @@ function fillPath(ol, path) {
     ol.appendChild(li);
   }
 }
-function fillRows(dl, rows, sparks) {
+function fillRows(dl, rows, sparks, patterns = null) {
   dl.textContent = '';
   for (const [k, v] of rows) {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = k;
     // the sparks in their hues
-    if (k === 'Sparks' && sparks) sparks.forEach((c, i) => { const x = document.createElement('i'); x.style.cssText = `color:${c.hue};font-style:normal`; x.textContent = `${c.name} ${c.n}`; dd.append(...(i ? [' · '] : []), x); });
+    if (k === 'Sparks' && sparks) sparks.forEach((c, i) => { const x = document.createElement('i'); x.className = 'ri'; x.style.cssText = `color:${c.hue};font-style:normal`; x.textContent = `${c.name} ${c.n}`; dd.append(...(i ? [' · '] : []), x); });
+    // the patterns kept, each by its icon
+    else if (k === 'Patterns kept' && patterns?.length) patterns.forEach((p, i) => { const x = document.createElement('span'); x.className = 'ri'; x.innerHTML = `${icon(p.kind, p.id)}${esc(p.name)}`; dd.append(...(i ? [', '] : []), x); });
     else dd.textContent = v;
     dl.append(dt, dd);
   }
@@ -1397,7 +1431,7 @@ function openWin() {
   const w = winOf(rs), dl = $('winCard').querySelector('dl'), r = recapOf(rs.ended || {});
   // the win's recap: the path with every place lit and the last bright, then winOf's rows and the recap's patterns, sparks and combo
   fillPath($('winPath'), r.path);
-  fillRows(dl, [...w.rows, ...r.old ? [] : r.rows.filter(([k]) => ['Patterns kept', 'Sparks', 'Best combo'].includes(k))], r.sparks);
+  fillRows(dl, [...w.rows, ...r.old ? [] : r.rows.filter(([k]) => ['Patterns kept', 'Sparks', 'Best combo'].includes(k))], r.sparks, r.patterns);
   $('winOpened').hidden = !w.opened;
   $('winOpened').textContent = w.opened;
   $('bWinWander').hidden = !wanderOpen();
@@ -1885,7 +1919,9 @@ function growRow(list, key, row, click, text) {
     list.appendChild(li);
   }
   li.style.setProperty('--hue', row.mark?.hue || 'var(--edge)');
-  const html = `${cards.markHtml(row.mark)}<b>${esc(row.name)}</b>`;
+  // an off-hand or an ability says how to use it with the input in use
+  const use = row.mark && row.id != null && (key === 'off' || key === 'ab') ? useHtml(useOf(key === 'off' ? 'offhand' : 'ability', row.id, Math.max(0, row.slot | 0), controlsKind())) : '';
+  const html = `${cards.markHtml(row.mark)}<b>${esc(row.name)}</b>${use}`;
   if (li.querySelector('span').innerHTML !== html) li.querySelector('span').innerHTML = html;
   li.querySelector('em').textContent = text;
   return li;
@@ -2432,7 +2468,7 @@ window.__gloam = {
     for (let i = 0; i < n; i++) {
       if (held === 'live') { pollPad(STEP); if (mode !== 'loading') inp.read(); }
       else {
-        Object.assign(input, { mx: 0, mz: 0, jump: false, slow: false, ox: 0, oy: 0, attack: false, roll: false, heal: false, ab1: false, ab2: false }, held);
+        Object.assign(input, { mx: 0, mz: 0, jump: false, slow: false, ox: 0, oy: 0, attack: false, roll: false, heal: false, ab1: false, ab2: false, looking: false }, held);
         if (held.look && !lookWas && mode === 'play') face();
         lookWas = !!held.look;
       }

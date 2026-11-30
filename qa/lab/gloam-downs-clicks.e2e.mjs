@@ -57,6 +57,8 @@ async function open(ctxOpts, query, lock) {
   const ctx = await browser.newContext(ctxOpts);
   await ctx.route('**/api/**', r => r.fulfill({ status: 204, body: '' }));
   await ctx.addInitScript(lockStub, lock);
+  // Mouse lock is off by default (gloam-downs-calm-camera): it is turned on here, so the lock is what these clicks test
+  await ctx.addInitScript(() => { try { localStorage.setItem('gloam-downs-mouse-lock', '1'); } catch { /* no storage */ } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -157,7 +159,6 @@ try {
     }
     const m = (await state(page)).mouse;
     if (lock === 'grant') assert(!m.hint, 'grant: no hint while the mouse is taken');
-    else if (lock === 'missing') assert(!m.hint, 'missing: no hint where the page cannot take the mouse');
     else assert(m.hint && m.text === 'Hold the right button and drag to look', `${lock}: the hint says how the free mouse looks (${JSON.stringify(m)})`);
     const turn = await look(page, DESK_AT, await locked(page));
     assert(turn > 0.1, `${lock}: the mouse turns the view (${turn})`);

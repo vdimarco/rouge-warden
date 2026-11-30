@@ -258,7 +258,8 @@ try {
       ['torn cell, strafing', 'gaol', [9.0, -2.2, -1.5, 3.927], 420, f => ({ key: f < 180 ? 'KeyA' : 'KeyD' })],
       ['torn cell, walking in and back', 'gaol', [9.0, -2.2, -1.5, 3.927], 420, f => ({ key: f < 180 ? 'KeyW' : 'KeyS' })],
       ['under the overhang, the mouse pitching', 'gaol', [6, -2.19, 12, 0.785], 300, f => ({ dy: (Math.floor(f / 48) % 2 ? -1 : 1) * 1.6 / (MOUSE_PITCH * 2) / 120 })],
-      ['the Barrows, backing up and turning by the wall', 'barrows', [1.3, 0.78, -1.28, 3.142], 480, f => ({ key: 'KeyS', dx: -(f < 180 ? 1 : -1) * 0.6 / (MOUSE_YAW * 2) / 120 })]
+      // (a 1 rad turn each way: since gloam-downs-calm-camera's gentler pull-in, the 0.6 rad turn no longer brings the eye near enough for the fade)
+      ['the Barrows, backing up and turning by the wall', 'barrows', [1.3, 0.78, -1.28, 3.142], 480, f => ({ key: 'KeyS', dx: -(f < 180 ? 1 : -1) * 1.0 / (MOUSE_YAW * 2) / 120 })]
     ]) {
       if (await G(page, () => window.__gloam.state().place) !== id) {
         await G(page, id => window.__gloam.go(id), id);
@@ -309,6 +310,8 @@ try {
     browsers.add(browser);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     await ctx.route('**/api/**', r => r.fulfill({ status: 204, body: '' }));
+    // Mouse lock is off by default (gloam-downs-calm-camera): turned on, as the pause card's switch saves it
+    await ctx.addInitScript(() => { try { localStorage.setItem('gloam-downs-mouse-lock', '1'); } catch { /* no storage */ } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
