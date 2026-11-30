@@ -7,4 +7,5 @@
 - [x] Node check: 8 checks pass (the retro looks added; `neon-stack` added to the Lab row, which `main` had missed).
 - [x] Browser check: 16 checks pass with `RIFTWALK_PASSWORD` (the Look control added; the Lab counts updated for `neon-stack`).
 - [x] Captures of the alley and the house in the three looks.
+- [x] PS1 by default in every place, not only Home (the user's follow-up); browser check 16 pass.
 - [ ] A real phone check (not run: no device here).

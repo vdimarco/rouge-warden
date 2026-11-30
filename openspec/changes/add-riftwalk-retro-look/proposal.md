@@ -7,7 +7,8 @@ low-poly rebuild, and both consoles as a toggle.
 ## What changes
 - A Look control in Riftwalk's top bar, and the L key, go round three looks: Normal, PS1 and N64. `?look=` picks one for
   the visit. A choice is kept for the next visit.
-- Until the visitor chooses, the Home world opens in PS1, and every other place stays Normal.
+- Until the visitor chooses, every place opens in PS1: the alley and every world. (First only Home did; the user then
+  asked for the other worlds too.)
 - The looks apply to the whole page: the splat world, the portals and the motes.
 - The narrowest phones (under 360 px) give the top bar's five controls less padding, so all fit.
 

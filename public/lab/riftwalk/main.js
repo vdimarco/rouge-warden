@@ -625,12 +625,12 @@ if (EDIT) {
 }
 // The Sound button turns the page's sound off and on. The choice is kept for the next visit.
 // The Look button and the L key go round Normal, PS1 and N64. ?look= picks one for the visit. A choice is kept for
-// the next visit. Until the visitor chooses, the Home world opens in the PS1 look and every other place is normal.
-const lookBtn = $('look'), LOOK_KEY = 'riftwalk-look';
+// the next visit. Until the visitor chooses, every place opens in the PS1 look: the alley and every world.
+const lookBtn = $('look'), LOOK_KEY = 'riftwalk-look', DEFAULT_LOOK = 'ps1';
 let lookChoice = RETRO_LOOKS.includes(query.get('look')) ? query.get('look') : null;
 if (!lookChoice) { try { const kept = localStorage.getItem(LOOK_KEY); if (RETRO_LOOKS.includes(kept)) lookChoice = kept; } catch (e) { /* no storage: the default look */ } }
 function applyLook() {
-  retro.look = lookChoice || (room !== null && ZONES[room]?.id === 'home' ? 'ps1' : 'normal'); resize();
+  retro.look = lookChoice || DEFAULT_LOOK; resize();
   lookBtn.textContent = NAMES[retro.look]; lookBtn.setAttribute('aria-label', `Look: ${NAMES[retro.look]}. Press for the next look`);
 }
 function nextLook() { lookChoice = RETRO_LOOKS[(RETRO_LOOKS.indexOf(retro.look) + 1) % RETRO_LOOKS.length]; try { localStorage.setItem(LOOK_KEY, lookChoice); } catch (e) { /* kept for this visit only */ } applyLook(); }
