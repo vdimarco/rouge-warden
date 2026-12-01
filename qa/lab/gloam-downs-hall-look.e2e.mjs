@@ -5,6 +5,9 @@
 //   the planks under it are darker than the crown (a dark door framed by light, not a pale panel);
 //   at 1280x720: the light runs toward the door (the top third brighter than the bottom third), the frame is warm (red over blue
 //   0.06 or more), and a grown save (kindled count 7, 12 runs) changes 4% or more of the start view;
+//   at each of the six layouts: the middle of the frame (the centre cell of a 5 by 5 grid, where the camera frames the floor past the
+//   lamplighter) is at least as bright as the frame and under 1.6 times it, so it is not the dark hole of the view and not a blown-out
+//   spot (openspec/changes/archive/2026-12-01-gloam-downs-lamproom-middle/; before: 0.191 against 0.211 at 1280x720, 0.183 against 0.211 at 844x390);
 //   with reduced motion, 1% or fewer of the start view's pixels change over 0.5 s.
 // Needs this tree served:   python3 -m http.server 8951 --bind 127.0.0.1 --directory public
 // Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-hall-look.e2e.mjs   (SITE_URL, SIZES=1280x720,390x844, SHOTS=<dir>)
@@ -75,13 +78,16 @@ const at1280 = {};
 for (const [w, h, touch] of SIZES) {
   const { ctx, page, errors } = await hall(w, h, touch, SAVES.new);
   const B = await boxes(page), png = await shoot(page, `${w}x${h}-new-start`);
-  const m = await G(page, measure, [png, null, { planks: B.planks, crown: B.crown }]);
+  const m = await G(page, measure, [png, null, { planks: B.planks, crown: B.crown, mid: [0.4 * w * 2, 0.4 * h * 2, 0.6 * w * 2, 0.6 * h * 2] }]);
   const [x0, y0, x1, y1] = B.door;
   assert(x0 >= 0 && y0 >= 0 && x1 <= w * 2 && y1 <= h * 2, `${w}x${h}: the run door out of the frame ${JSON.stringify(B.door)}`);
   assert(m.crown >= 1.4 * m.frame, `${w}x${h}: the door's crown ${m.crown.toFixed(3)} not 1.4 times the frame ${m.frame.toFixed(3)}`);
   assert(m.planks < m.crown, `${w}x${h}: the planks ${m.planks.toFixed(3)} as bright as the crown ${m.crown.toFixed(3)}`);
   assert.deepEqual(errors, []);
   pass(`${w}x${h}: the run door in frame, a dark door under a bright crown`, { crown: +(m.crown / m.frame).toFixed(2), planks: +(m.planks / m.frame).toFixed(2) });
+  assert(m.mid >= m.frame, `${w}x${h}: the middle ${m.mid.toFixed(3)} darker than the frame ${m.frame.toFixed(3)}`);
+  assert(m.mid < 1.6 * m.frame, `${w}x${h}: the middle ${m.mid.toFixed(3)} over 1.6 times the frame ${m.frame.toFixed(3)}`);
+  pass(`${w}x${h}: the middle is no dark hole and no blown spot`, { mid: +m.mid.toFixed(3), frame: +m.frame.toFixed(3), over: +(m.mid / m.frame).toFixed(2) });
   if (w === 1280) Object.assign(at1280, { m, png });
   await ctx.close();
 }

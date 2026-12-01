@@ -40,6 +40,12 @@ export function floorLuma(frame, box = FLOOR_BOX) {
   return { mean: sum / n, max, warm: warm / n };
 }
 
+/* the middle of the start view (gloam-downs-lamproom-middle): the band of the picture from 0.4 to 0.6 of its height, between 0.25 and 0.75
+   of its width, less the lamplighter's box (FLOOR_BOX.figure): the floor the camera frames past the figure. Before that change it was the
+   darkest part of the view (the CPU frame: 0.20 against a mean of 0.223) */
+export const MID_BOX = { x0: 0.25, x1: 0.75, y0: 0.4, y1: 0.6, figure: FLOOR_BOX.figure };
+export const midLuma = frame => floorLuma(frame, MID_BOX);
+
 // reach: the reach search of this walk map from the start, if the bake has it (closeTraps() ends with one)
 export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, worlds } = {}) {
   const out = [];
@@ -72,7 +78,7 @@ export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, world
    No beacon, wisps or lattice colours. Its own budget, every station reached from the spawn, every station within 6 m of the walk from
    the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room (design.md "Hall light"): mean
    luminance 0.22 to 0.34 (the download limit is 0.42 MB since gloam-downs-lamproom-alive: the hall's light, design.md "Budget"), 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
-export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.42e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, bakeMs: 20000 };
+export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.42e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, midOver: 1.0, bakeMs: 20000 };
 export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, frame, ms, growIds = [], toPath } = {}) {
   const out = [], H = HUB_BUDGET;
   const ok = (cond, what) => out.push({ ok: !!cond, what });
@@ -109,6 +115,8 @@ export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, fra
     const F = floorLuma(frame);
     ok(F.mean >= H.floorMin, `a floor you can read: mean luminance ${F.mean.toFixed(3)} on the flagstones (>= ${H.floorMin})`);
     ok(F.warm >= H.floorWarm, `a warm floor: red over blue ${F.warm.toFixed(3)} on the flagstones (>= ${H.floorWarm})`);
+    const M = midLuma(frame);
+    ok(M.mean >= H.midOver * L.mean, `no dark middle: the middle band ${M.mean.toFixed(3)} is at least ${H.midOver} times the frame's mean ${L.mean.toFixed(3)} (${(M.mean / L.mean).toFixed(2)})`);
   }
   return out;
 }

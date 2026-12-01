@@ -7,7 +7,7 @@
 // After GPU Gems ch. 7 and GPU Gems 3 ch. 6 (sway from the foot by height, one CPU value a gust) and Ink Studio's own motion kinds.
 import { on as busOn, emit } from './bus.js';
 import { mulberry } from '../kit/rng.js';
-import { LANTERNS, KEEPER, LANTERN_HOOK, ROAD, USE } from './hub.js';
+import { LANTERNS, KEEPER, LANTERN_HOOK, ROAD, PATH_POSTS, pathLamp, USE } from './hub.js';
 
 const TAU = Math.PI * 2;
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
@@ -85,7 +85,7 @@ export const LIFE = {
        lamplighter stands at it. (No fireflies: on the terrace they drew as flat green squares; gloam-downs-lamproom-fix) */
     mist: { name: 'flag', slots: [15], n: 140, spots: [[0, -6.3, 1.4], [0.6, -3.6, 1.9]] },
     fall: { name: 'stone', slots: [11], n: 90, kind: K.fall, rg: [2.4, 3.6], sp: [0.06, 0.12], s: 0.014, boxes: [[4.7, 6.3, -1.7, 0.7]] },
-    lamps: [...Object.values(LANTERNS), KEEPER.at, ...ROAD.map(([x, z, k]) => [x - Math.sign(x) * 0.3 * k, 1.12 * k, z])],
+    lamps: [...Object.values(LANTERNS), KEEPER.at, ...ROAD.map(([x, z, k]) => [x - Math.sign(x) * 0.3 * k, 1.12 * k, z]), ...PATH_POSTS.map(pathLamp)],
     sway: Object.values(LANTERNS).map(p => [...p, LANTERN_HOOK]),
     moths: 3,
     wake: true,
