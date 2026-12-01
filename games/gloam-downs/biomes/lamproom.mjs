@@ -430,15 +430,22 @@ export default {
 
     /* ---- the lit way: four low wood lamp posts lining the worn strip between the well and the map table, the lamp road brought
        indoors. Before, no light reached this strip and it was the darkest part of the start view (gloam-downs-lamproom-middle).
-       Each lamp lights its own pool and points on toward the door (hub.js PATH_POSTS; life gives each its halo and moths) ---- */
-    for (const post of PATH_POSTS) {
-      const [x, z] = post, [lx, ly] = pathLamp(post), top = 1.25;
-      S.tube([[x, -0.1, z], [x, top, z]], 0.06, 0.045, wood, { res: 0.07 });
-      S.tube([[x, top, z], [x - Math.sign(x) * 0.32, top + 0.1, z]], 0.025, 0.025, ironM, { res: 0.04 });
-      S.ball([lx, ly + 0.15, z], [0.08, 0.035, 0.08], ironM, { res: 0.04 });
-      S.ball([lx, ly, z], [0.06, 0.1, 0.06], { r: [fire[2], fire[3]], em: true }, { res: 0.04 });
-      ctx.lamp([lx, ly, z], 4.2, 1.25, false);
-      ctx.glow(() => B.iso(lx, ly, z, 0.035, PL(lamp[0]), 3, { em: true, nd: true }));
+       Each is a short dark post with a squat iron-capped lantern on its top: no arm over the path, so a near pair never frames the
+       lamplighter as a pale gallows, and the wood's lit ramp stops at its own mid tone (as the door's planks do). The lantern glass is
+       amber, not near white. The far pair stands wide of the map table (hub.js PATH_POSTS; life gives each its halo, no moths) ---- */
+    {
+      const postWood = { r: wd, g: [wd[1], wd[2]], mod: grit(0.5) };
+      for (const post of PATH_POSTS) {
+        const [x, z] = post, [lx, ly] = pathLamp(post), top = ly - 0.14;
+        S.tube([[x, -0.1, z], [x, top, z]], 0.07, 0.055, postWood, { res: 0.07 });
+        S.ball([x, top + 0.01, z], [0.09, 0.025, 0.09], ironM, { res: 0.04 });
+        S.ball([lx, ly + 0.14, z], [0.1, 0.04, 0.1], ironM, { res: 0.04 });
+        S.ball([lx, ly, z], [0.065, 0.1, 0.065], { r: [fire[1], fire[2]], em: true }, { res: 0.04 });
+        // the far pair a little softer: from the start view they stand just under the door, and the door stays the brightest thing
+        const far = z < 0;
+        ctx.lamp([lx, ly, z], far ? 3.6 : 4.2, far ? 1.0 : 1.25, false);
+        ctx.glow(() => B.iso(lx, ly, z, 0.035, PL(lamp[0]), 3, { em: true, nd: true }));
+      }
     }
 
     /* ---- the stations' corners, dressed: coal by the kiln, a bucket for spent wicks by the rack,
@@ -480,7 +487,7 @@ export default {
       for (let i = 0; i <= 6; i++) { const a = Math.PI * (i / 6); S.tube([[Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, BACK + 0.05], [Math.cos(a) * 0.85, cy + Math.sin(a) * 0.85, BACK + 0.05]], 0.035, 0.035, ironM, { res: 0.075 }); }
       S.torus([0, cy, BACK + 0.05], 0.85, 0.045, ironM, { res: 0.075, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
       S.ball([0, cy - 0.06, cz], [0.32, 0.12, 0.3], ironM, { res: 0.045 });
-      ctx.fire([0, cy + 0.06, cz], 1.05, { k: 1.1, r: 7.5, n: 2 });
+      ctx.fire([0, cy + 0.06, cz], 1.05, { k: 1.35, r: 7.5, n: 2 });
       ctx.glow(() => {
         B.iso(0, cy + 0.2, BACK + 0.12, 0.55, PL(fire[2]), 0.35, { em: true, nd: true });
         // the gaps: a thin line of light down each side of the planks, inside the jambs

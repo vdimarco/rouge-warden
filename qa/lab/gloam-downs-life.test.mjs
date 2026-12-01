@@ -346,8 +346,13 @@ pass('the budget: life 1,200 splats or fewer, the place with its pool, the spark
   // only at the station; no fireflies (gloam-downs-lamproom-fix: they drew as flat green squares); the lamp road's lamps have halos
   assert(s.uses.mist >= 100 && s.uses.fall >= 60 && !s.uses.firefly && s.uses.sway >= 18 && s.uses.wake >= 60, `lamproom: ${JSON.stringify(s.uses)}`);
   for (const [x, z] of ROAD) assert(life.test().halos.some(h => Math.hypot(h.x - x, h.z - z) < 1), `lamproom: no halo at the road lamp ${x}, ${z}`);
-  // (gloam-downs-lamproom-middle) the lit way's lamps along the worn strip have halos too
-  for (const p of PATH_POSTS) { const [x, , z] = pathLamp(p); assert(life.test().halos.some(h => Math.hypot(h.x - x, h.z - z) < 0.5), `lamproom: no halo at the lit way's lamp ${x}, ${z}`); }
+  // (gloam-downs-lamproom-middle) the lit way's lamps along the worn strip have halos too, and no moths (their moths drew as
+  // pale-mint flecks in the middle of the start view)
+  for (const p of PATH_POSTS) {
+    const [x, , z] = pathLamp(p);
+    assert(life.test().halos.some(h => Math.hypot(h.x - x, h.z - z) < 0.5), `lamproom: no halo at the lit way's lamp ${x}, ${z}`);
+    assert(!all.some(d => d.use === 'moth' && Math.hypot(d.x - x, d.z - z) < 0.5), `lamproom: a moth at the lit way's lamp ${x}, ${z}`);
+  }
   const beams = [[4.7, 6.3, -1.7, 0.7]];
   assert(all.filter(d => d.use === 'fall').every(d => beams.some(b => d.x >= b[0] - 0.4 && d.x <= b[1] + 0.4 && d.z >= b[2] - 0.4 && d.z <= b[3] + 0.4)), 'lamproom: dust away from the pane window');
   assert(all.filter(d => d.use === 'sway').every(d => d.kind === K.sway), 'lamproom: a lantern that does not sway');

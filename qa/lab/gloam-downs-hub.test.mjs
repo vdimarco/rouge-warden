@@ -9,7 +9,8 @@
 //   the shrine: its three tabs, and a buy there spends the glim carried first, then the bank;
 //   the cards: the six layouts (sheet, side, beside), and a beside card inside the screen and never over its station;
 //   the places: "The Lamp-room" by name, never a row of the Map, never the explorer's place;
-//   the budget: the baked hall's splats, scenery, growth objects, download and walk file inside design.md's numbers.
+//   the budget: the baked hall's splats, scenery, growth objects, download and walk file inside design.md's numbers;
+//   the lit way's posts: each a wall in the baked walk map, 1 m or more from every station's standing point, the near pair 2.5 m apart.
 // Run: node qa/lab/gloam-downs-hub.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -243,6 +244,21 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert(sz('lamproom.walk.bin.gz') <= 4096, 'walk file');
   assert(meta.pal.length <= 48);
   pass('the budget: splats, growth objects, scenery, download and walk file', { splats: meta.count, grow, gz, walk: sz('lamproom.walk.bin.gz') });
+}
+/* ---------------- the lit way's posts (gloam-downs-lamproom-middle) ---------------- */
+{
+  // each post is a wall in the baked walk map (the lamplighter cannot walk through it), clear of every station's standing point by
+  // 1 m or more, and the near pair leaves 2.5 m or more of walk between them
+  const zlib = await import('node:zlib');
+  const raw = zlib.gunzipSync(fs.readFileSync(W + 'lamproom.walk.bin.gz')), T = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1);
+  const { x0, z0, step, nx } = meta.walk;
+  const tops = H.PATH_POSTS.map(([x, z]) => { const i = Math.round((x - x0) / step), j = Math.round((z - z0) / step); assert(Math.abs(x0 + i * step - x) < 1e-6 && Math.abs(z0 + j * step - z) < 1e-6, `post ${x}, ${z} off the walk grid`); return T[j * nx + i] / 100; });
+  assert(tops.every(t => t >= 0.8), `a lit way post not a wall in the walk map: ${tops}`);
+  const near = Math.min(...H.PATH_POSTS.flatMap(([x, z]) => H.STATIONS.map(s => Math.hypot(s.at[0] - x, s.at[1] - z))));
+  assert(near >= 1, `a post ${near.toFixed(2)} m from a station's standing point`);
+  const [a, b] = H.PATH_POSTS.filter(p => p[1] > 0), gap = Math.hypot(a[0] - b[0], a[1] - b[1]) - 0.14;
+  assert(gap >= 2.5, `the near posts leave ${gap.toFixed(2)} m`);
+  pass('the lit way: each post a wall in the walk map, clear of the stations, with room to walk between', { tops, nearest: +near.toFixed(2), gap: +gap.toFixed(2) });
 }
 void PATTERNS; void PANES; void BLADES; void OFFHANDS;
 console.log(`PASS qa/lab/gloam-downs-hub.test.mjs: ${n} checks`);
