@@ -5,6 +5,13 @@
 //   the planks under it are darker than the crown (a dark door framed by light, not a pale panel);
 //   at 1280x720: the light runs toward the door (the top third brighter than the bottom third), the frame is warm (red over blue
 //   0.06 or more), and a grown save (kindled count 7, 12 runs) changes 4% or more of the start view;
+//   at each of the six layouts: the middle of the frame (the centre cell of a 5 by 5 grid, where the camera frames the floor past the
+//   lamplighter) is at least as bright as the frame and under 1.6 times it, so it is not the dark hole of the view and not a blown-out
+//   spot (openspec/changes/archive/2026-12-01-gloam-downs-lamproom-middle/; before: 0.191 against 0.211 at 1280x720, 0.183 against 0.211 at 844x390);
+//   at each of the six layouts: no lantern of the lit way covers the map table (each lantern's projected disc is outside the table's
+//   projected box), and no mint flecks (green over red by 20 and over blue by 10) show round those lanterns (their moths once drew
+//   there as flat mint squares; counted on a shot with the page's buttons and cards hidden, so the green PARRY ring on phones is
+//   not counted);
 //   with reduced motion, 1% or fewer of the start view's pixels change over 0.5 s.
 // Needs this tree served:   python3 -m http.server 8951 --bind 127.0.0.1 --directory public
 // Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-hall-look.e2e.mjs   (SITE_URL, SIZES=1280x720,390x844, SHOTS=<dir>)
@@ -28,7 +35,7 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data ? ' ' + J
 const G = (page, fn, arg) => page.evaluate(fn, arg);
 
 // the shot's pixels, read back in the page through a 2D canvas: luminance and red over blue of regions, and the change against another shot
-function measure([png, other, boxes]) {
+function measure([png, other, boxes, mintAt]) {
   const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.src = 'data:image/png;base64,' + src; });
   return Promise.all([load(png), other ? load(other) : null]).then(([a, b]) => {
     const px = im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
@@ -44,7 +51,14 @@ function measure([png, other, boxes]) {
       rb += (A[i] - A[i + 2]) / 255;
       if (B && Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > 0.08 * 255) changed++;
     }
-    const out = { frame: region([0, 0, W, H]), top: region([0, 0, W, H / 3]), bottom: region([0, H * 2 / 3, W, H]), rb: rb / (W * H), changed: changed / (W * H) };
+    const out = { frame: region([0, 0, W, H]), top: region([0, 0, W, H / 3]), bottom: region([0, H * 2 / 3, W, H]), rb: rb / (W * H), changed: changed / (W * H), mint: 0 };
+    for (const [cx, cy, r] of mintAt || []) {
+      const R = Math.max(8, 4 * r);
+      for (let y = Math.max(0, cy - R | 0); y < Math.min(H, cy + R | 0); y++) for (let x = Math.max(0, cx - R | 0); x < Math.min(W, cx + R | 0); x++) {
+        const i = (y * W + x) * 4;
+        if (A[i + 1] - A[i] >= 20 && A[i + 1] - A[i + 2] >= 10) out.mint++;
+      }
+    }
     for (const [k, r] of Object.entries(boxes || {})) out[k] = region(r);
     return out;
   });
@@ -70,18 +84,46 @@ async function boxes(page) {
   const box = q => [Math.min(...q.map(p => p[0])) * 2, Math.min(...q.map(p => p[1])) * 2, Math.max(...q.map(p => p[0])) * 2, Math.max(...q.map(p => p[1])) * 2];
   return { door: box(await pts(-1.1, 1.1, 0, 4.0)), planks: box(await pts(-0.7, 0.7, 0.3, 3.1)), crown: box(await pts(-1.1, 1.1, 3.4, 5.0)) };
 }
+// the same shot with every element but the view hidden (the touch buttons, the cards, the hints), then shown again
+async function bareShot(page, name) {
+  await G(page, () => { const v = document.getElementById('view'); window.__hid = [...document.body.querySelectorAll('*')].filter(e => !e.contains(v)).map(e => [e, e.style.visibility]); for (const [e] of window.__hid) e.style.visibility = 'hidden'; });
+  const png = await shoot(page, name);
+  await G(page, () => { for (const [e, was] of window.__hid) e.style.visibility = was; });
+  return png;
+}
+// the map table's box (hub.js STATIONS map obj [1.3, -3.6]: top 1.1 by 1.6 m, 0.93 m high with its lamps) and each lit way lantern as
+// a disc (its glass and cap, 0.12 m round its point), in device pixels
+async function tableAndLanterns(page) {
+  return G(page, async () => {
+    const { PATH_POSTS, pathLamp } = await import('/lab/gloam-downs/hub.js');
+    const P = p => window.__gloam.project(p).map(v => v * 2);
+    const q = [];
+    for (const x of [0.75, 1.85]) for (const y of [0, 1.1]) for (const z of [-4.4, -2.8]) q.push(P([x, y, z]));
+    const table = [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))];
+    const lanterns = PATH_POSTS.map(pathLamp).map(([x, y, z]) => { const c = P([x, y, z]), e = P([x + 0.12, y, z]); return [c[0], c[1], Math.hypot(e[0] - c[0], e[1] - c[1])]; });
+    return { table, lanterns };
+  });
+}
 
 const at1280 = {};
 for (const [w, h, touch] of SIZES) {
   const { ctx, page, errors } = await hall(w, h, touch, SAVES.new);
-  const B = await boxes(page), png = await shoot(page, `${w}x${h}-new-start`);
-  const m = await G(page, measure, [png, null, { planks: B.planks, crown: B.crown }]);
+  const B = await boxes(page), TL = await tableAndLanterns(page), png = await shoot(page, `${w}x${h}-new-start`);
+  const m = await G(page, measure, [png, null, { planks: B.planks, crown: B.crown, mid: [0.4 * w * 2, 0.4 * h * 2, 0.6 * w * 2, 0.6 * h * 2] }]);
+  m.mint = (await G(page, measure, [await bareShot(page, `${w}x${h}-new-start-bare`), null, {}, TL.lanterns])).mint;
   const [x0, y0, x1, y1] = B.door;
   assert(x0 >= 0 && y0 >= 0 && x1 <= w * 2 && y1 <= h * 2, `${w}x${h}: the run door out of the frame ${JSON.stringify(B.door)}`);
   assert(m.crown >= 1.4 * m.frame, `${w}x${h}: the door's crown ${m.crown.toFixed(3)} not 1.4 times the frame ${m.frame.toFixed(3)}`);
   assert(m.planks < m.crown, `${w}x${h}: the planks ${m.planks.toFixed(3)} as bright as the crown ${m.crown.toFixed(3)}`);
   assert.deepEqual(errors, []);
   pass(`${w}x${h}: the run door in frame, a dark door under a bright crown`, { crown: +(m.crown / m.frame).toFixed(2), planks: +(m.planks / m.frame).toFixed(2) });
+  assert(m.mid >= m.frame, `${w}x${h}: the middle ${m.mid.toFixed(3)} darker than the frame ${m.frame.toFixed(3)}`);
+  assert(m.mid < 1.6 * m.frame, `${w}x${h}: the middle ${m.mid.toFixed(3)} over 1.6 times the frame ${m.frame.toFixed(3)}`);
+  pass(`${w}x${h}: the middle is no dark hole and no blown spot`, { mid: +m.mid.toFixed(3), frame: +m.frame.toFixed(3), over: +(m.mid / m.frame).toFixed(2) });
+  const [tx0, ty0, tx1, ty1] = TL.table;
+  for (const [cx, cy, r] of TL.lanterns) assert(cx + r < tx0 || cx - r > tx1 || cy + r < ty0 || cy - r > ty1, `${w}x${h}: a lit way lantern at ${cx | 0}, ${cy | 0} covers the map table ${JSON.stringify(TL.table.map(v => v | 0))}`);
+  assert(m.mint <= 8, `${w}x${h}: ${m.mint} mint pixels round the lit way's lanterns`);
+  pass(`${w}x${h}: the lanterns stand clear of the map table, and no mint flecks`, { mint: m.mint, table: TL.table.map(v => v | 0), lanterns: TL.lanterns.map(l => l.map(v => v | 0)) });
   if (w === 1280) Object.assign(at1280, { m, png });
   await ctx.close();
 }

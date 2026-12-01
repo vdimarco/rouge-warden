@@ -45,6 +45,12 @@ export const LANTERN_HOOK = 3.4;
 export const KEEPER = { at: [1.72, 1.2, -2.98], r: 0.13 };
 // the lamp road: low lamp posts [x, z, scale] out on the moor before the terrace, past the walk map's edge (scenery only)
 export const ROAD = [[-1.7, 12.9, 1], [1.7, 12.9, 1], [-2.0, 16.2, 1.15], [2.0, 16.2, 1.15]];
+// the lit way: four low lamp posts [x, z] lining the worn strip from the well to the map table, so the middle of the start view has
+// lamplight with a source you can see (gloam-downs-lamproom-middle). The far pair stands wide, so from the start view its lamps stand
+// clear of the map table. Each post stands on a point of the walk map's 0.25 m grid, so the walk map holds it as a wall (a post between
+// two grid points would let the lamplighter walk through it). pathLamp gives a post's lamp: a squat lantern on the post's top, no arm.
+export const PATH_POSTS = [[-1.5, 2.25], [1.5, 2.25], [-2.25, -0.5], [2.25, -0.5]];
+export const pathLamp = ([x, z]) => [x, 1.1, z];
 // [x, y, z, nx, nz]: the point on the wall's face and the way out into the hall
 export const CRESSETS = [[-7, 2.6, 2.75, 1, 0], [7, 2.6, -2.15, -1, 0], [-5.6, 4.75, -7.6, 0, 1], [5.6, 4.75, -7.6, 0, 1], [-7, 2.6, -6.5, 1, 0], [7, 2.6, -6.6, -1, 0]];
 export const CRESSET_AT = [1, 2, 3, 5, 7, 10];

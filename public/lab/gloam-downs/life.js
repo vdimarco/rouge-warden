@@ -7,7 +7,7 @@
 // After GPU Gems ch. 7 and GPU Gems 3 ch. 6 (sway from the foot by height, one CPU value a gust) and Ink Studio's own motion kinds.
 import { on as busOn, emit } from './bus.js';
 import { mulberry } from '../kit/rng.js';
-import { LANTERNS, KEEPER, LANTERN_HOOK, ROAD, USE } from './hub.js';
+import { LANTERNS, KEEPER, LANTERN_HOOK, ROAD, PATH_POSTS, pathLamp, USE } from './hub.js';
 
 const TAU = Math.PI * 2;
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
@@ -86,6 +86,10 @@ export const LIFE = {
     mist: { name: 'flag', slots: [15], n: 140, spots: [[0, -6.3, 1.4], [0.6, -3.6, 1.9]] },
     fall: { name: 'stone', slots: [11], n: 90, kind: K.fall, rg: [2.4, 3.6], sp: [0.06, 0.12], s: 0.014, boxes: [[4.7, 6.3, -1.7, 0.7]] },
     lamps: [...Object.values(LANTERNS), KEEPER.at, ...ROAD.map(([x, z, k]) => [x - Math.sign(x) * 0.3 * k, 1.12 * k, z])],
+    /* the lit way's lamps (gloam-downs-lamproom-middle): bare lamps, with two small halo dabs close round the glass that never grow
+       or turn pale, and no moths. Their moths and pale halos drew as flat mint flecks in the middle of the start view, and four loose
+       halo dabs drew as round amber discs when the camera came near */
+    bare: PATH_POSTS.map(pathLamp),
     sway: Object.values(LANTERNS).map(p => [...p, LANTERN_HOOK]),
     moths: 3,
     wake: true,
@@ -127,6 +131,8 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
   }
   // lamps the place names (the hall's lanterns): anchors of their own, unless a baked one is there
   for (const [x, y, z] of L.lamps || []) if (!anchors.some(c => Math.hypot(c.x - x, c.y - y, c.z - z) < 0.6)) anchors.push({ x, y, z, n: 1, fire: 0 });
+  // bare lamps: two small halo dabs that stay amber and never grow, and no moths (a baked anchor there turns bare too)
+  for (const [x, y, z] of L.bare || []) { const c = anchors.find(c => Math.hypot(c.x - x, c.y - y, c.z - z) < 0.6); if (c) c.bare = true; else anchors.push({ x, y, z, n: 1, fire: 0, bare: true }); }
   for (const c of anchors) { c.near = 0; c.pulse = []; c.lit = 0; c.lift = 0; }
   // the route as the page knows it: the spawn, the zones in order of distance from it, and the beacon
   const sp = meta.spawn.p, bp = meta.beacon.p;
@@ -224,11 +230,13 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
   // B: the lamps: halos (4 dabs, one of them pale on a brighten) and moths; then the beacon's 8 dabs of answer
   for (const [ai, c] of anchors.entries()) {
     c.halo = [];
-    for (let h = 0; h < 4; h++) {
-      const a = (h / 4) * TAU + rnd(-0.4, 0.4), r = rnd(0.12, 0.28);
+    // a bare lamp's halo is two dabs close round the glass, so a lamp near the camera shows no ring of loose amber discs
+    const nh = c.bare ? 2 : 4;
+    for (let h = 0; h < nh; h++) {
+      const a = (h / nh) * TAU + rnd(-0.4, 0.4), r = c.bare ? rnd(0.05, 0.1) : rnd(0.12, 0.28);
       c.halo.push(add({ use: 'halo', x: c.x + Math.sin(a) * r, y: c.y + rnd(-0.1, 0.2), z: c.z + Math.cos(a) * r, s: RULES.halo[0], d: 1.6, ci: LAMP, pale: h === 0, kind: mot(K.twinkle), ph: rnd(0, TAU), sp: TAU * rnd(1.5, 3), flags: ND + EM, bright: true, group: ai }));
     }
-    for (let m = 0; m < (L.moths ?? 2); m++) {
+    for (let m = 0; m < (c.bare ? 0 : L.moths ?? 2); m++) {
       const a = rnd(0, TAU);
       add({ use: 'moth', x: c.x + Math.sin(a) * 0.28, y: c.y + rnd(0, 0.15), z: c.z + Math.cos(a) * 0.28, s: 0.026, d: 2.4, ci: LAMP_PALE, kind: mot(K.wander), ph: rnd(0, TAU), sp: rnd(2.5, 4), rg: rnd(0.12, 0.2), flags: ND + EM, bright: true, group: ai });
     }
@@ -374,7 +382,7 @@ export function makeLife(world, meta, { walk, still = false, rows = new Set(), o
     if (!enabled || d.parked) { w[o] = 0; w[o + 1] = -50; w[o + 2] = 0; w[o + 3] = 0; w[o + 11] = ND; w[o + 15] = -100; return; }
     let { x, y, z, s } = d, dens = d.d, ci = d.ci, rg = d.rg, ph = d.ph, ex = d.ex, kind = d.kind, sy = d.sy;
     if (d.group !== undefined && groups[d.group]) dens *= groups[d.group].h;
-    if (d.use === 'halo') { const c = anchors[d.group], a = Math.max(c.near, c.lit); s = RULES.halo[0] + (RULES.halo[1] - RULES.halo[0]) * a; if (d.pale && a >= 0.5) ci = LAMP_PALE; dens *= 1 + 0.4 * a; }
+    if (d.use === 'halo') { const c = anchors[d.group], a = c.bare ? 0 : Math.max(c.near, c.lit); s = RULES.halo[0] + (RULES.halo[1] - RULES.halo[0]) * a; if (d.pale && a >= 0.5) ci = LAMP_PALE; dens *= 1 + 0.4 * a; }
     if (d.use === 'tuft' && gust) rg *= gust.f;
     if (d.fade !== undefined) dens *= d.fade;
     if (d.eyeHid) dens = 0;

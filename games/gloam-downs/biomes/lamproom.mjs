@@ -16,7 +16,7 @@
 // never by flat emissive washes, so the stone keeps its blocks (gloam-downs-lamproom-fix). All of it is baked still.
 import { yawAx } from '../lib/props.mjs';
 import { tile, fire as flameAt } from '../lib/common.mjs';
-import { STATIONS, HALL, growIds, LANTERNS, LANTERN_HOOK, KEEPER, ROAD, CRESSETS, TALLY_N } from '../../../public/lab/gloam-downs/hub.js';
+import { STATIONS, HALL, growIds, LANTERNS, LANTERN_HOOK, KEEPER, ROAD, PATH_POSTS, pathLamp, CRESSETS, TALLY_N } from '../../../public/lab/gloam-downs/hub.js';
 import { UPGRADES, UNLOCKS } from '../../../public/lab/gloam-downs/run.js';
 import { PATTERNS, PANES, LAMP_KEYS, ABILITIES } from '../../../public/lab/gloam-downs/growth.js';
 import { BLADES, OFFHANDS } from '../../../public/lab/gloam-downs/gear.js';
@@ -156,12 +156,12 @@ export default {
       // (behind the walls: only their tops' edges are ever seen, so coarser; gloam-downs-lamproom-alive)
       tile(S, h, { ...moor, fat: 0.8 }, { x0: N[0], x1: X0 - 0.2, z0: N[2], z1: FRONT + 0.6, res: 0.5 });
       tile(S, h, { ...moor, fat: 0.8 }, { x0: X1 + 0.2, x1: N[1], z0: N[2], z1: FRONT + 0.6, res: 0.5 });
-      tile(S, h, { ...moor, fat: 0.8 }, { x0: X0 - 0.2, x1: X1 + 0.2, z0: N[2], z1: BACK - 0.2, res: 0.5 });
+      tile(S, h, { ...moor, fat: 0.8 }, { x0: X0 - 0.2, x1: X1 + 0.2, z0: N[2], z1: BACK - 0.2, res: 0.62 });
       const M = [-50, 50, -50, 50];
       // the far moor: coarse, it is seen only past the open front (the hall camera looks in from over it)
       // (gloam-downs-lamproom-alive: coarser again, to pay for the hall's light; past 14 m it is fog and dark ground)
-      tile(S, h, { ...moor, fat: 0.95 }, { x0: M[0], x1: M[1], z0: N[3], z1: M[3], res: 2.2 });
-      tile(S, h, { ...moor, fat: 0.95 }, { x0: M[0], x1: M[1], z0: M[2], z1: N[2], res: 2.6 });
+      tile(S, h, { ...moor, fat: 0.95 }, { x0: M[0], x1: M[1], z0: N[3], z1: M[3], res: 2.8 });
+      tile(S, h, { ...moor, fat: 0.95 }, { x0: M[0], x1: M[1], z0: M[2], z1: N[2], res: 3.2 });
       tile(S, h, { ...moor, fat: 0.95 }, { x0: M[0], x1: N[0], z0: N[2], z1: N[3], res: 2.3 });
       tile(S, h, { ...moor, fat: 0.95 }, { x0: N[1], x1: M[1], z0: N[2], z1: N[3], res: 2.3 });
     }
@@ -200,7 +200,7 @@ export default {
       for (const s of [-1, 1]) S.box([s * (DOOR.half - 0.12), DOOR.h / 2, BACK + 0.08], [0.2, DOOR.h / 2 + 0.05, 0.22], rough, { rd: 0.05, res: 0.08 });
       for (let i = 0; i < 7; i++) {
         const a = Math.PI * (i / 6), x = Math.cos(a) * (DOOR.half - 0.05), y = DOOR.h + 0.1 + Math.sin(a) * 0.55;
-        S.box([x, y, BACK + 0.06], [0.2, 0.16, 0.24], rough, { ax: [[Math.cos(a - Math.PI / 2), Math.sin(a - Math.PI / 2), 0], [-Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2), 0], [0, 0, 1]], rd: 0.04, res: 0.08 });
+        S.box([x, y, BACK + 0.06], [0.2, 0.16, 0.24], { r: stn, g: [stn[3], stn[4]], mod: grit(0.9) }, { ax: [[Math.cos(a - Math.PI / 2), Math.sin(a - Math.PI / 2), 0], [-Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2), 0], [0, 0, 1]], rd: 0.04, res: 0.08 });
       }
       // the door: tall planks, iron bands and a ring
       // (their lit ramps stop at the wood's and the iron's own light tones, so the crown lamp never washes the door to a pale panel with
@@ -428,6 +428,26 @@ export default {
       ctx.glow(() => B.iso(lx, ly, z, 0.035, PL(lamp[0]), 3, { em: true, nd: true }));
     }
 
+    /* ---- the lit way: four low wood lamp posts lining the worn strip between the well and the map table, the lamp road brought
+       indoors. Before, no light reached this strip and it was the darkest part of the start view (gloam-downs-lamproom-middle).
+       Each is a short dark post with a squat iron-capped lantern on its top: no arm over the path, so a near pair never frames the
+       lamplighter as a pale gallows, and the wood's lit ramp stops at its own mid tone (as the door's planks do). The lantern glass is
+       amber, not near white. The far pair stands wide of the map table (hub.js PATH_POSTS; life gives each its halo, no moths) ---- */
+    {
+      const postWood = { r: wd, g: [wd[1], wd[2]], mod: grit(0.5) };
+      for (const post of PATH_POSTS) {
+        const [x, z] = post, [lx, ly] = pathLamp(post), top = ly - 0.14;
+        S.tube([[x, -0.1, z], [x, top, z]], 0.07, 0.055, postWood, { res: 0.07 });
+        S.ball([x, top + 0.01, z], [0.09, 0.025, 0.09], ironM, { res: 0.04 });
+        S.ball([lx, ly + 0.14, z], [0.1, 0.04, 0.1], ironM, { res: 0.04 });
+        S.ball([lx, ly, z], [0.065, 0.1, 0.065], { r: [fire[1], fire[2]], em: true }, { res: 0.04 });
+        // the far pair a little softer: from the start view they stand just under the door, and the door stays the brightest thing
+        const far = z < 0;
+        ctx.lamp([lx, ly, z], far ? 3.6 : 4.2, far ? 1.0 : 1.25, false);
+        ctx.glow(() => B.iso(lx, ly, z, 0.035, PL(lamp[0]), 3, { em: true, nd: true }));
+      }
+    }
+
     /* ---- the stations' corners, dressed: coal by the kiln, a bucket for spent wicks by the rack,
        two stools by the well, and the marks of the lamplighters before you by the door ---- */
     {
@@ -467,9 +487,9 @@ export default {
       for (let i = 0; i <= 6; i++) { const a = Math.PI * (i / 6); S.tube([[Math.cos(a) * 0.3, cy + Math.sin(a) * 0.3, BACK + 0.05], [Math.cos(a) * 0.85, cy + Math.sin(a) * 0.85, BACK + 0.05]], 0.035, 0.035, ironM, { res: 0.075 }); }
       S.torus([0, cy, BACK + 0.05], 0.85, 0.045, ironM, { res: 0.075, ax: [[1, 0, 0], [0, 0, 1], [0, -1, 0]] });
       S.ball([0, cy - 0.06, cz], [0.32, 0.12, 0.3], ironM, { res: 0.045 });
-      ctx.fire([0, cy + 0.06, cz], 1.05, { k: 1.1, r: 7.5, n: 2 });
+      ctx.fire([0, cy + 0.06, cz], 1.05, { k: 1.35, r: 7.5, n: 2 });
       ctx.glow(() => {
-        B.iso(0, cy + 0.2, BACK + 0.12, 0.55, PL(fire[1]), 0.35, { em: true, nd: true });
+        B.iso(0, cy + 0.2, BACK + 0.12, 0.55, PL(fire[2]), 0.35, { em: true, nd: true });
         // the gaps: a thin line of light down each side of the planks, inside the jambs
         for (const sx of [-1, 1]) for (let y = 0.15; y < DOOR.h - 0.05; y += 0.12) B.stick(sx * (DOOR.half - 0.34), y, BACK + 0.0, [0, 1, 0], 0.07, 0.012, PL(y < 1 ? fire[3] : fire[2]), 3, { em: true, nd: true });
       });
