@@ -35,7 +35,10 @@ const T = {
   LX0: 17, LY0: 18, LX1: 19, LY1: 20, WALL_LOCK: 21, WALL_T: 22, WALL_COYOTE: 23, PREV_X: 24, PREV_Y: 25,
   FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, COUNT: 32,
 };
-const HAZARD_DAMAGE = 20;
+// Slag (round 6): 12 instead of 20, and a hit pops the hero up and out toward the nearer bank.
+// The old knock (120 px/s back, 140 up) peaked 12 px, under the 16 px pit, so the hero sat in
+// the pool until the next hit; facing away from the bank it also pushed him further in.
+const HAZARD_DAMAGE = 12, HAZARD_POP_X = 150, HAZARD_POP_Y = 300, HAZARD_POP_TIME = 0.3, HAZARD_SCAN = 8;
 const LADDER_EXIT_SAFE = 10 / TICK_RATE;   // s of protection after climbing off the top of a ladder
 const ARC_SAMPLES = 9;
 const NULL_BUS = { emit() {} };
@@ -79,7 +82,7 @@ export function createPlayer(world, actors, animator, input, deps) {
 
   let mode = M.FREE, grounded = false, small = false;
   let combo = 0, atk = null, hitHandle = -1, atkPhase = 0;
-  let airRolls = 0, airJumps = 0, rollAir = false, jumped = false;
+  let airRolls = 0, airJumps = 0, rollAir = false, jumped = false, popT = 0, popDir = 0;
   let overheated = false, shotFired = false;
   let weaponMelee = d.melee || null, weaponRanged = d.ranged || null, skill1 = d.skill1 || null, skill2 = d.skill2 || null, medkitDef = d.medkit || null;
 
@@ -260,6 +263,29 @@ export function createPlayer(world, actors, animator, input, deps) {
     readAttackClip();
     p.attacks++;
     return true;
+  }
+
+  /**
+   * The side (-1 or 1) of the nearer bank of the hazard the hero is in: from the cell under his
+   * centre, the first cell left and right on the lowest hazard row he overlaps that is not hazard.
+   * Ties and a pool wider than the scan go back the way he faces from (-facing).
+   */
+  function hazardExit() {
+    const x0 = a.x[actor], y0 = a.y[actor], w = a.w[actor], h = a.h[actor];
+    const cx = Math.floor((x0 + w * 0.5) / TS);
+    let row = -1;
+    for (let ty = Math.floor((y0 + h - 1) / TS); ty >= Math.floor(y0 / TS) && row < 0; ty--) {
+      for (let tx = Math.floor(x0 / TS); tx <= Math.floor((x0 + w - 1) / TS); tx++) if (tiles.at(tx, ty) === TILE.HAZARD) { row = ty; break; }
+    }
+    if (row < 0) return -p.facing;
+    let l = HAZARD_SCAN + 1, r = HAZARD_SCAN + 1;
+    for (let k = 0; k <= HAZARD_SCAN; k++) if (tiles.at(cx - k, row) !== TILE.HAZARD) { l = k; break; }
+    for (let k = 0; k <= HAZARD_SCAN; k++) if (tiles.at(cx + k, row) !== TILE.HAZARD) { r = k; break; }
+    // Distance to the bank in px from the centre, so a hero near one edge goes to that edge.
+    const fx = x0 + w * 0.5 - cx * TS;
+    const dl = fx + (l - 1) * TS, dr = r * TS - fx;
+    if (l > HAZARD_SCAN && r > HAZARD_SCAN) return -p.facing;
+    return dl < dr ? -1 : dr < dl ? 1 : -p.facing;
   }
 
   function startRoll(ax) {
@@ -470,6 +496,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       mode = M.FREE; small = false; overheated = false; atk = null; hitHandle = -1; combo = 0;
       t.fill(0);
       a.w[actor] = PLAYER.colliderW; a.h[actor] = PLAYER.colliderH; a.flags[actor] = BODY;
+      popT = 0;
       p.hp = p.maxHp; p.recoverable = 0; p.shield = p.maxShield; p.energy = p.maxEnergy; p.dead = false;
       p.medkits = medkitDef ? medkitDef.charges : 0;
       p.teleport(x, y);
@@ -616,9 +643,12 @@ export function createPlayer(world, actors, animator, input, deps) {
 
       // ---- hazards
       if (t[T.IFRAME] <= 0 && mode !== M.ROLL && a.touches(actor, TILE.HAZARD, tiles)) {
-        if (combat) combat.damage(id, HAZARD_DAMAGE, -p.facing, 120, 200, DMG_FLAG.UNBLOCKABLE, -1);
-        else p.takeDamage(HAZARD_DAMAGE, -p.facing, 120, 200, DMG_FLAG.UNBLOCKABLE, -1);
+        const out = hazardExit();
+        if (combat) combat.damage(id, HAZARD_DAMAGE, out, 120, 200, DMG_FLAG.UNBLOCKABLE, -1);
+        else p.takeDamage(HAZARD_DAMAGE, out, 120, 200, DMG_FLAG.UNBLOCKABLE, -1);
         if (mode === M.DEAD) { animate(dt, grounded); finish(); return; }
+        a.vx[actor] = out * HAZARD_POP_X; a.vy[actor] = -HAZARD_POP_Y; grounded = false;
+        popT = HAZARD_POP_TIME; popDir = out;
         vx = a.vx[actor]; vy = a.vy[actor];
       }
 
@@ -777,6 +807,9 @@ export function createPlayer(world, actors, animator, input, deps) {
       if (grounded) t[T.COYOTE] = p.assists.coyote ? INPUT.coyote : 0;
       else if (t[T.COYOTE] > 0) t[T.COYOTE] -= dt;
       jumped = false;
+      // A slag pop carries the hero sideways for its first part, whatever the pit wall or the
+      // hurt friction did to vx (a hero against the pit wall would otherwise go straight up and back in).
+      if (popT > 0) { popT -= dt; if (mode === M.HURT || axDir === 0) vx = popDir * HAZARD_POP_X; }
       a.vx[actor] = vx; a.vy[actor] = vy;
       const free = mode === M.FREE;
       if (free && !grounded && p.assists.ledgeClimb && t[T.LEDGE_CD] <= 0 && t[T.DROP] <= 0 && !input.down(ACTION.DOWN) && tryLedge(axDir, vy)) {
@@ -811,7 +844,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       vx = a.vx[actor]; vy = a.vy[actor];
 
       // variable height: releasing Jump cuts the rise
-      if (vy < -PLAYER.jumpCutSpeed && !input.down(ACTION.JUMP) && mode !== M.HURT) vy = -PLAYER.jumpCutSpeed;
+      if (vy < -PLAYER.jumpCutSpeed && !input.down(ACTION.JUMP) && mode !== M.HURT && popT <= 0) vy = -PLAYER.jumpCutSpeed;   // a slag pop is not a jump to cut
 
       // ---- wall slide (Mag Grips)
       let maxFall = input.down(ACTION.DOWN) && !grounded ? PLAYER.fastFall : PLAYER.maxFall;

@@ -1,6 +1,7 @@
 // ui/runscreens.js: the safehouse between biomes and the "continue your run" prompt. R5-meta.
 //
-//   const screens = createRunScreens(input, font, ui, run, { onNewRun, onContinue(record), onBack, onBought })
+//   const screens = createRunScreens(input, font, ui, run, { onNewRun, onContinue(record), onBack, onBought, isTouch() })
+//                                  isTouch: true while the on-screen controls are in use (taller rows for a finger)
 //   screens.openSafehouse()        run.hooks.onSafehouse: buy permanent upgrades with banked Neural Cells,
 //                                  then GO ON (run.leaveSafehouse())
 //   screens.openResume(record)     instead of starting a run when a usable run save exists
@@ -82,6 +83,8 @@ export function createRunScreens(input, font, ui, run, opts) {
     openResume(rec) { record = rec; open('resume'); },
     close() { mode = ''; record = null; items = []; },
     tap(fx, fy) { if (!mode) return; tapOn = true; tapX = fx * ui.backW; tapY = fy * ui.backH; },
+    /** Hit rows of the last draw, backbuffer px: [{ x, y, w, h }] (tests). */
+    rows() { const o = []; for (let i = 0; i < items.length; i++) o.push({ x: hitX, y: hitY[i], w: hitW, h: hitH[i] }); return o; },
 
     update() {
       if (!mode) return false;
@@ -113,7 +116,12 @@ export function createRunScreens(input, font, ui, run, opts) {
       const cx = (L + R) >> 1;
       ui.rect(0, 0, ui.backW, ui.backH, 0, COL.void, mode === 'safehouse' ? 1 : 0.94);
       const safe = mode === 'safehouse';
-      const w = Math.min(380 * u, R - L - 8 * u), rowH = safe ? 15 * u : 20 * u;
+      // A finger needs taller rows than a cursor: on touch the rows take the height there is, up to 32 units.
+      const touch = !!(o.isTouch && o.isTouch());
+      const room = Math.floor((B - T - 8 * u - (safe ? 96 : 84) * u) / Math.max(1, items.length));
+      const rowH = touch ? Math.max(safe ? 15 * u : 20 * u, Math.min(32 * u, room)) : safe ? 15 * u : 20 * u;
+      const lift = (rowH - (safe ? 15 : 20) * u) >> 1;     // text stays centred in a taller row
+      const w = Math.min(380 * u, R - L - 8 * u);
       const h = Math.min((safe ? 92 : 80) * u + items.length * rowH, B - T - 8 * u);
       const x = cx - (w >> 1), y = (T + B - h) >> 1;
       if (safe) {
@@ -144,8 +152,8 @@ export function createRunScreens(input, font, ui, run, opts) {
           ui.rect(x + 10 * u, ry - 3 * u, 2 * u, rowH - u, 0, COL.orange, 1);
         }
         const col = go ? (sel ? COL.white : COL.amber) : it.owned ? COL.green : it.can ? (sel ? COL.white : COL.text) : COL.dim;
-        ui.text(it.label, x + 18 * u, ry + u, col, 0, u);
-        if (it.right) ui.text(it.right, x + w - 18 * u - font.width(it.right, 0, u), ry + u, it.owned ? COL.green : it.can ? COL.yellow : COL.dim, 0, u);
+        ui.text(it.label, x + 18 * u, ry + u + lift, col, 0, u);
+        if (it.right) ui.text(it.right, x + w - 18 * u - font.width(it.right, 0, u), ry + u + lift, it.owned ? COL.green : it.can ? COL.yellow : COL.dim, 0, u);
         ry += rowH;
       }
       center(noteT > 0 ? note : runeLine, cx, y + h - 13 * u, noteT > 0 ? noteCol : COL.dim, 0, u);

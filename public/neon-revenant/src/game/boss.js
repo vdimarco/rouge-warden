@@ -15,6 +15,9 @@
 // takes no damage. Attacks: crane slam (floor shockwaves from phase 2, two slams in phase 3),
 // slag cannon (arcing globs, they can be parried), charge (the two platforms are above it; running
 // into a wall stuns the boss). Every attack has a wind-up with a floor marker or an aim line.
+// Round 6 (the boss lost to walk-up-and-mash): inside keepDistance he steps back; a hero who stays
+// beside him gets the close sweep (both sides, low; from phase 2 it chains into a quick slam); backed
+// into a wall he walks out toward the middle; attacks are a weighted pick, not a fixed order.
 //
 // World y is down. update() and submit() allocate nothing.
 
@@ -31,11 +34,11 @@ import { createStream, hashString } from '../core/rng.js';
 
 export const BOSS_STATE = Object.freeze({ INTRO: 0, APPROACH: 1, TELEGRAPH: 2, ATTACK: 3, RECOVER: 4, STUN: 5, ROAR: 6, DEAD: 7, GONE: 8 });
 export const BOSS_STATE_NAMES = Object.freeze(['intro', 'approach', 'telegraph', 'attack', 'recover', 'stun', 'roar', 'dead', 'gone']);
-export const BOSS_ATTACK = Object.freeze({ SLAM: 0, CANNON: 1, CHARGE: 2 });
-export const BOSS_ATTACK_NAMES = Object.freeze(['slam', 'cannon', 'charge']);
-export const BOSS_CLIPS = Object.freeze(['idle', 'walk', 'slam_windup', 'slam', 'cannon_windup', 'cannon', 'charge_windup', 'charge', 'stun', 'roar', 'death']);
+export const BOSS_ATTACK = Object.freeze({ SLAM: 0, CANNON: 1, CHARGE: 2, SWEEP: 3 });
+export const BOSS_ATTACK_NAMES = Object.freeze(['slam', 'cannon', 'charge', 'sweep']);
+export const BOSS_CLIPS = Object.freeze(['idle', 'walk', 'slam_windup', 'slam', 'cannon_windup', 'cannon', 'charge_windup', 'charge', 'stun', 'roar', 'death', 'sweep_windup', 'sweep']);
 const C = Object.freeze(Object.fromEntries(BOSS_CLIPS.map((n, i) => [n, i])));
-const WINDUP_CLIP = [C.slam_windup, C.cannon_windup, C.charge_windup];
+const WINDUP_CLIP = [C.slam_windup, C.cannon_windup, C.charge_windup, C.sweep_windup];
 
 const MAX_GLOBS = 24, MAX_WAVES = 4, GLOB_ENTITY = 253;
 const FLASH_EMISSIVE = 6;
@@ -53,7 +56,10 @@ export function loadBossDef(json) {
     need(p.hpBelow < last && p.hpBelow > 0, 'phase hpBelow must fall');
     last = p.hpBelow;
     need(Array.isArray(p.attacks) && p.attacks.length > 0 && p.attacks.every((a) => BOSS_ATTACK_NAMES.includes(a)), 'bad phase attacks');
+    need(p.sweepAfter > 0, 'phase needs a positive "sweepAfter"');
   }
+  need(json.sweep && json.sweep.range > 0 && json.sweep.box, 'sweep needs a range and a box');
+  need(json.backStep > 0 && json.corner > 0 && json.relocate && json.relocate.speed > 0 && json.relocate.time > 0, 'needs backStep, corner and relocate');
   for (const n of BOSS_ATTACK_NAMES) need(json[n] && json[n].telegraph >= 0.4 && json[n].damage > 0, `attack "${n}" needs telegraph >= 0.4 and damage`);
   return json;
 }
@@ -79,10 +85,14 @@ export function buildForemanLevel(template, seed) {
   const base = getBiome('foreman'), look = getBiome('foundry');
   const biomeDef = Object.freeze({
     ...base,
-    parallax: look.parallax, dressing: look.dressing, heroFlame: look.heroFlame, materials: look.materials,
-    ambient: [0.095, 0.052, 0.042], ambientFloor: 0.42,
-    fog: { color: [0.12, 0.04, 0.016], density: 0.08, falloff: 0.7, noiseScale: 1 / 56, scrollX: 0.04, scrollY: -0.06 },
-    lightScript: { mode: 'authored', zones: ['flame', 'danger_red'], accent: 'hud_blue', stripRadius: 112, stripIntensity: 1.1 },
+    // A colder hall than the Foundry rooms (round 6): the Scaffold Row ramps (gunmetal steel, as the
+    // reference boss), steel-blue haze and backdrop, cold strip lights; the furnaces and pours stay warm.
+    // With the Foundry ramps a rust-brown boss on a rust-brown wall read as one mass.
+    palette: 'scaffold', paletteFallback: 'foundry',
+    parallax: { ...look.parallax, zones: ['hud_blue', 'neon_cyan', 'hud_blue'] }, dressing: look.dressing, heroFlame: look.heroFlame, materials: look.materials,
+    ambient: [0.07, 0.066, 0.085], ambientFloor: 0.42,
+    fog: { color: [0.035, 0.05, 0.085], density: 0.08, falloff: 0.7, noiseScale: 1 / 56, scrollX: 0.04, scrollY: -0.06 },
+    lightScript: { mode: 'authored', zones: ['neon_cyan', 'flame'], accent: 'hud_blue', stripRadius: 112, stripIntensity: 1.1 },
     decor: { railing: 1, cable: 0.35, drape: 0.2, crate: 0, barrel: 0, sign: 0, silhouette: true, truss: false, terminalGlow: 0 },
     graph: null,
   });
@@ -158,10 +168,12 @@ export function createBoss(world, def, arena, opts) {
   const waveHit = hitRecord(1, { ...def.slam.wave, knockX: def.cannon.knockX, knockY: def.slam.knockY }, DMG_FLAG.HEAVY, 'heavy');
   const globHit = hitRecord(2, def.cannon, DMG_FLAG.PROJECTILE, 'projectile');
   const chargeHit = hitRecord(3, def.charge, DMG_FLAG.HEAVY, 'heavy');
+  const sweepHit = hitRecord(4, def.sweep, DMG_FLAG.HEAVY, 'heavy');
 
   // Doubles that change per tick live in typed arrays.
-  const S = new Float64Array(8);
-  const T = 0, DUR = 1, GAP = 2, SHOT_T = 3, PREVX = 4, PREVY = 5, AIMX = 6, AIMY = 7;
+  const S = new Float64Array(10);
+  const T = 0, DUR = 1, GAP = 2, SHOT_T = 3, PREVX = 4, PREVY = 5, AIMX = 6, AIMY = 7, CLOSE = 8, RELOC = 9;
+  const weights = new Float32Array(BOSS_ATTACK_NAMES.length), since = new Uint8Array(BOSS_ATTACK_NAMES.length);
   const tgt = new Float32Array(4), v2 = new Float32Array(2), ray = new Float32Array(4);
   const cueBone = new Float32Array(4), globBone = new Float32Array(4);
   const gAlive = new Uint8Array(MAX_GLOBS), gx = new Float32Array(MAX_GLOBS), gy = new Float32Array(MAX_GLOBS), gvx = new Float32Array(MAX_GLOBS), gvy = new Float32Array(MAX_GLOBS), gLife = new Float32Array(MAX_GLOBS);
@@ -169,7 +181,7 @@ export function createBoss(world, def, arena, opts) {
   const animCtx = { vx: 0, vy: 0, onGround: true, facing: -1, x: startX, y: startY };
 
   let tgtAlive = false, playerId = -1, facing = -1, state = BOSS_STATE.INTRO, phase = 0, pendingPhase = 0;
-  let attack = -1, attackCount = 0, slamsLeft = 0, shotsLeft = 0, shotN = 0, hitDone = 0, flash = 0, tick = 0, disposed = false, cueId = -1;
+  let attack = -1, attackCount = 0, lastPick = -1, prevPick = -1, relocDir = 0, slamsLeft = 0, shotsLeft = 0, shotN = 0, hitDone = 0, flash = 0, tick = 0, disposed = false, cueId = -1;
   let handles = null, globHandle = -1, waveHandle = -1, cueHandle = -1;
   let hp = def.hp;
   const maxHp = def.hp;
@@ -277,7 +289,7 @@ export function createBoss(world, def, arena, opts) {
       if ((nx - x) * (nx - x) + (ny - y) * (ny - y) <= r * r) strike(globHit, nx, ny, tcx() >= x ? 1 : -1);
     }
   }
-  const rampDanger = o.rampId ? o.rampId('danger_red') : 18, rampFlame = o.rampId ? o.rampId('flame') : 13, rampPale = o.rampId ? o.rampId('pale') : 5;
+  const rampDanger = o.rampId ? o.rampId('danger_red') : 18, rampFlame = o.rampId ? o.rampId('flame') : 13;
 
   function stepShots(dt) {
     const c = def.cannon, w = def.slam.wave;
@@ -312,7 +324,10 @@ export function createBoss(world, def, arena, opts) {
     attack = kind; hitDone = 0;
     faceTarget();
     const a = def[BOSS_ATTACK_NAMES[kind]];
-    const dur = (follow ? a.followTelegraph : a.telegraph) * (follow ? 1 : p.telegraphMul);
+    // The close sweep is a short read already: later phases shave less off it.
+    const mul = kind === BOSS_ATTACK.SWEEP ? Math.max(0.9, p.telegraphMul) : p.telegraphMul;
+    const dur = (follow ? a.followTelegraph : a.telegraph) * (follow ? 1 : mul);
+    S[CLOSE] = 0;
     setState(BOSS_STATE.TELEGRAPH, dur, WINDUP_CLIP[kind]);
     actors.vx[actor] = 0;
     S[AIMX] = tcx(); S[AIMY] = tcy();
@@ -320,15 +335,40 @@ export function createBoss(world, def, arena, opts) {
     if (bus) bus.emit(EVENT.TELEGRAPH, id, kind, Math.round(dur / DT), 0);
   }
 
+  /** Free floor between the boss and the arena wall on side dir (1 right, -1 left), px. */
+  function roomOn(dir) { return dir > 0 ? arena.x + arena.w - left() - def.w : left() - arena.x; }
+
+  /**
+   * Weighted pick from the phase list. Distance and height shape the weights, the same attack is
+   * less likely twice and never three times running, and the first attack of a phase is the best
+   * fit (a readable opener). Never `sweep`: that one answers a hero who stays in close.
+   */
   function chooseAttack() {
-    const p = phaseDef();
-    let name = p.attacks[attackCount % p.attacks.length];
-    const adx = Math.abs(tcx() - cx());
-    // A slam on a far target would miss: throw slag instead. A charge needs a run-up.
-    if (name === 'slam' && adx > def.slam.reach + 40) name = rnd() < 0.5 ? 'cannon' : 'charge';
-    else if (name === 'charge' && adx < 50) name = 'slam';
+    const p = phaseDef(), dx = tcx() - cx(), adx = Math.abs(dx), dir = dx >= 0 ? 1 : -1;
+    const high = tgt[1] + tgt[3] < floorY - 20;                 // on a platform
+    weights.fill(0);
+    for (let i = 0; i < p.attacks.length; i++) weights[BOSS_ATTACK_NAMES.indexOf(p.attacks[i])] += 1;
+    // A slam on a far target would miss; a charge needs a run-up and floor to run on; slag reaches anywhere.
+    weights[BOSS_ATTACK.SLAM] *= adx > def.slam.reach + 40 ? 0.1 : adx <= def.slam.reach ? 1.6 : 0.8;
+    weights[BOSS_ATTACK.CANNON] *= (adx < 70 ? 0.6 : adx > 150 ? 1.8 : 1.2) * (high ? 2.2 : 1);
+    weights[BOSS_ATTACK.CHARGE] *= adx < 60 || roomOn(dir) < 80 ? 0 : high ? 0.35 : 1.2;
+    weights[BOSS_ATTACK.SWEEP] = 0;
+    // Each pick an attack sits out makes it likelier; the one just used is less likely, never three in a row.
+    for (let i = 0; i < weights.length; i++) { const n = since[i] < 6 ? since[i] : 6; weights[i] *= 1 + 0.5 * n + 0.15 * n * n; }
+    if (lastPick >= 0) { weights[lastPick] *= lastPick === prevPick ? 0 : 0.4; }
+    let sum = 0, best = BOSS_ATTACK.SLAM;
+    for (let i = 0; i < weights.length; i++) { sum += weights[i]; if (weights[i] > weights[best]) best = i; }
+    let k = best;
+    if (sum > 0 && attackCount > 0) {
+      let r = rnd() * sum;
+      for (k = 0; k < weights.length - 1; k++) { r -= weights[k]; if (r < 0 && weights[k] > 0) break; }
+      if (weights[k] <= 0) k = best;
+    } else if (sum <= 0) k = adx > def.slam.reach + 40 ? BOSS_ATTACK.CANNON : BOSS_ATTACK.SLAM;
     attackCount++;
-    return BOSS_ATTACK_NAMES.indexOf(name);
+    prevPick = lastPick; lastPick = k;
+    for (let i = 0; i < since.length; i++) if (since[i] < 255) since[i]++;
+    since[k] = 0;
+    return k;
   }
 
   function telegraphTick() {
@@ -336,6 +376,13 @@ export function createBoss(world, def, arena, opts) {
     if (attack === BOSS_ATTACK.CANNON) {
       if (remain > 0.2 && tgtAlive) { faceTarget(); S[AIMX] = tcx(); S[AIMY] = tcy(); }
       if (vfx) vfx.beam(cx() + facing * def.cannon.muzzle.x, fy() + def.cannon.muzzle.y, S[AIMX], S[AIMY], rampDanger, 1, 2);
+    } else if (attack === BOSS_ATTACK.SWEEP) {
+      // Floor marker on both sides, ends blinking: the swing covers the floor around him.
+      if (vfx) {
+        const b = def.sweep.box, x0 = cx() + b.x, x1 = cx() + b.x + b.w, top = floorY + b.y;
+        vfx.beam(x0, floorY - 2, x1, floorY - 2, rampDanger, 1, 2);
+        if ((tick & 4) === 0) { vfx.beam(x0, floorY - 2, x0, top, rampDanger, 1, 2); vfx.beam(x1, floorY - 2, x1, top, rampDanger, 1, 2); }
+      }
     } else if (vfx) {
       // Floor marker over what the attack will cover.
       const reach = attack === BOSS_ATTACK.SLAM ? def.slam.reach : arena.w;
@@ -354,6 +401,8 @@ export function createBoss(world, def, arena, opts) {
     } else if (attack === BOSS_ATTACK.CANNON) {
       shotsLeft = phaseDef().globs; shotN = 0; S[SHOT_T] = 0.03;
       setState(BOSS_STATE.ATTACK, shotsLeft * def.cannon.interval + 0.2, C.cannon);
+    } else if (attack === BOSS_ATTACK.SWEEP) {
+      setState(BOSS_STATE.ATTACK, def.sweep.active + 0.05, C.sweep);
     } else {
       setState(BOSS_STATE.ATTACK, def.charge.maxTime, C.charge);
       sound('explosion', 0.5);
@@ -377,6 +426,21 @@ export function createBoss(world, def, arena, opts) {
         if (slamsLeft > 1) { slamsLeft--; startAttack(BOSS_ATTACK.SLAM, true); }
         else recover(def.slam.recover * (phase === 2 ? 0.85 : 1));
       }
+    } else if (attack === BOSS_ATTACK.SWEEP) {
+      actors.vx[actor] = 0;
+      if (S[T] >= 2 / 60 && !(hitDone & 2)) {          // the crane comes through on tick 2 to 4 of the clip
+        hitDone |= 2;
+        shake(0.35); sound('explosion', 0.6);
+        if (vfx) { const b = def.sweep.box; vfx.hitSpark(cx() + b.x + 8, floorY - 4, -1, -0.4, 2); vfx.hitSpark(cx() + b.x + b.w - 8, floorY - 4, 1, -0.4, 2); }
+      }
+      if ((hitDone & 2) && !(hitDone & 1) && S[T] <= def.sweep.active && boxHits(def.sweep.box)) {
+        hitDone |= 1; strike(sweepHit, tcx(), tcy(), tcx() >= cx() ? 1 : -1);   // thrown away from him, either side
+      }
+      if (S[T] >= S[DUR]) {
+        // From phase 2 a hero who got out in front of him eats a quick follow-up slam.
+        if (phaseDef().sweepFollow && tgtAlive && Math.abs(tcx() - cx()) < def.slam.reach + 30) { slamsLeft = 1; startAttack(BOSS_ATTACK.SLAM, true); }
+        else recover(def.sweep.recover);
+      }
     } else if (attack === BOSS_ATTACK.CANNON) {
       S[SHOT_T] -= dt;
       if (shotsLeft > 0 && S[SHOT_T] <= 0) { spawnGlob(shotN++); shotsLeft--; S[SHOT_T] += def.cannon.interval; }
@@ -395,12 +459,28 @@ export function createBoss(world, def, arena, opts) {
     }
   }
 
+  /**
+   * Between attacks: walk in to keepDistance, step back when the hero is closer than that, walk
+   * out of a corner, and answer a hero who stays beside him with the close sweep.
+   */
   function approachTick(dt) {
-    const p = phaseDef(), dx = tcx() - cx(), adx = Math.abs(dx);
+    const p = phaseDef(), dx = tcx() - cx(), adx = Math.abs(dx), sw = def.sweep;
+    const near = tgtAlive && adx < sw.range && tgt[1] + tgt[3] > floorY + sw.box.y;   // beside him, low enough to be swept
+    S[CLOSE] = near ? S[CLOSE] + dt : Math.max(0, S[CLOSE] - dt * 0.5);
     S[GAP] -= dt;
-    faceTarget();
+    if (near && S[CLOSE] >= p.sweepAfter) { slamsLeft = 0; startAttack(BOSS_ATTACK.SWEEP, false); return; }
     let want = 0;
-    if (tgtAlive && adx > def.keepDistance) want = facing * p.walk;
+    if (S[RELOC] > 0) {
+      S[RELOC] -= dt;
+      facing = relocDir;
+      want = relocDir * def.relocate.speed;
+      if (roomOn(-relocDir) >= def.relocate.clear) S[RELOC] = 0;
+      if (S[GAP] < 0.15) S[GAP] = 0.15;                      // finish the walk out before the next attack
+    } else {
+      faceTarget();
+      if (tgtAlive && adx > def.keepDistance) want = facing * p.walk;
+      else if (tgtAlive && adx < def.keepDistance * 0.85 && roomOn(-facing) > 10) want = -facing * p.walk * def.backStep;
+    }
     actors.vx[actor] = want;
     anim.play(want !== 0 ? C.walk : C.idle);
     if (S[GAP] <= 0 && tgtAlive) {
@@ -410,7 +490,12 @@ export function createBoss(world, def, arena, opts) {
     }
   }
 
-  function toApproach() { setState(BOSS_STATE.APPROACH, 0, C.idle); S[GAP] = phaseDef().gap; }
+  function toApproach() {
+    setState(BOSS_STATE.APPROACH, 0, C.idle); S[GAP] = phaseDef().gap;
+    // Backed into a wall (a charge, or stepping away from the hero): walk out toward the middle.
+    const l = roomOn(-1), r = roomOn(1);
+    if (Math.min(l, r) < def.corner) { relocDir = l < r ? 1 : -1; S[RELOC] = def.relocate.time; }
+  }
 
   function enterPhase() {
     phase = pendingPhase; attackCount = 0; slamsLeft = 0; clearShots();
@@ -446,7 +531,7 @@ export function createBoss(world, def, arena, opts) {
     /** Globs in flight (alive, x, y, vx, vy) and floor waves (alive, x, dir): read-only. */
     globs: { alive: gAlive, x: gx, y: gy, vx: gvx, vy: gvy }, waves: { alive: wAlive, x: wx, dir: wDir },
     // counters for tests
-    attacksStarted: [0, 0, 0], strikes: 0, hitsLanded: 0, globsFired: 0, phaseChanges: 0, stuns: 0,
+    attacksStarted: [0, 0, 0, 0], strikes: 0, hitsLanded: 0, globsFired: 0, phaseChanges: 0, stuns: 0,
     /** Zoom-to-fit hint, written each update: the view centre that holds both fighters, and the zoom (<= 1) that would. */
     cameraHint: { x: startX, y: startY - 56, zoom: 1, active: true },
 
@@ -508,13 +593,13 @@ export function createBoss(world, def, arena, opts) {
         const x = S[PREVX] + (cx() - S[PREVX]) * alpha, y = S[PREVY] + (fy() - S[PREVY]) * alpha;
         const dead = state === BOSS_STATE.DEAD;
         if (!(dead && S[DUR] - S[T] < 0.5 && (tick & 2))) {
-          let em = 0, lift = 1, swap = 0;
-          if (flash > 0) { em = FLASH_EMISSIVE; lift = 3; swap = rampPale; }
+          let em = 0, lift = 1;
+          // A hit brightens his own ramps one step and glows a little; no swap to the pale ramp,
+          // so the rig never turns into a white blob under a combo (round 5 review, item 4).
+          if (flash > 0) { em = FLASH_EMISSIVE; lift = 2; }
           else if (state === BOSS_STATE.STUN && (tick & 8)) lift = 2;
           if (dead) lift = 0;
-          // The flash keeps the shape: only every second tick, so a boss under a combo does not stay white.
-          if (swap && (flash & 1) === 0) { swap = 0; em = 2; lift = 2; }
-          rigDraw.submit(handles - 1, anim.bones, x, y, facing, LAYER.ENEMY, id, 0, swap, lift, em);
+          rigDraw.submit(handles - 1, anim.bones, x, y, facing, LAYER.ENEMY, id, 0, 0, lift, em);
           if (state === BOSS_STATE.TELEGRAPH && ((tick >> 2) & 1)) {
             anim.attachPos(attack === BOSS_ATTACK.SLAM ? atClaw : attack === BOSS_ATTACK.CANNON ? atCore : atEye, v2);
             const k = tick * 0.12;

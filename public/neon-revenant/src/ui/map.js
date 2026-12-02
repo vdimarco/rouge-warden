@@ -111,7 +111,12 @@ export function createMapScreen(ui, font, hud, run) {
         ui.rect(nx + (nw >> 1) - 3 * u, ny + (nh >> 1) - 3 * u, 6 * u, 6 * u, 2 * u, (frame >> 4) & 1 ? COL.orange : COL.yellow, 1);
       }
       const tag = seen(i) ? TAGS[r.tag] : null;
-      if (tag) center(tag, nx + (nw >> 1), ny + nh + 3 * u, TAG_COL[r.tag] || COL.dim, 0, u);
+      if (tag) {
+        // A plate under the label: a link that runs down from this room passes behind the word, not through it.
+        const tw = font.width(tag, 0, u);
+        ui.rect(nx + (nw >> 1) - (tw >> 1) - 2 * u, ny + nh + 2 * u, tw + 4 * u, 9 * u, u, COL.panel, 1);
+        center(tag, nx + (nw >> 1), ny + nh + 3 * u, TAG_COL[r.tag] || COL.dim, 0, u);
+      }
     }
   }
 
@@ -163,7 +168,8 @@ export function createMapScreen(ui, font, hud, run) {
     drawRoute(x + 12 * u, y + 180 * u, w - 24 * u, u);
     const tx = ui.text('RUNES: ', x + 12 * u, y + h - 12 * u, COL.dim, 0, u);
     ui.text(runeText, tx, y + h - 12 * u, runes ? COL.green : COL.dim, 0, u);
-    ui.text('TAB / ESC CLOSE', x + w - 12 * u - font.width('TAB / ESC CLOSE', 0, u), y + h - 12 * u, COL.orange, 0, u);
+    // On touch menus.js puts a TAP TO CLOSE plate at the top instead of the keyboard footer.
+    if (!(hud && hud.state && hud.state.touch)) ui.text('TAB / ESC CLOSE', x + w - 12 * u - font.width('TAB / ESC CLOSE', 0, u), y + h - 12 * u, COL.orange, 0, u);
   }
 
   const screen = { draw, hud };

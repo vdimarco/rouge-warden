@@ -483,6 +483,7 @@ function drawHud(v, fg) {
     hs.cdRanged = pl.overheated ? 1 : pl.heat;
     hs.cdSkill1 = game.skillCooldown > 0 ? Math.max(0, Math.min(1, pl.skillCooldown / game.skillCooldown)) : 0;
   }
+  hud.state.touch = !!(sys.menus.touch && sys.menus.touch.active);      // round 6: no keyboard labels on a phone
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
   if (!sys.menus.active && !game.won) drawRunText(ui);
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
@@ -717,6 +718,7 @@ async function boot() {
   sys.mapScreen = createMapScreen(sys.ui, sys.font, sys.hud, theRun);
   sys.screens = createRunScreens(sys.input, sys.font, sys.ui, theRun, {
     onNewRun: startNewRun, onContinue: continueRun, onBack: () => sys.menus.open('title'),
+    isTouch: () => !!(sys.menus.touch && sys.menus.touch.active),
   });
   if (sys.menus.touch) sys.menus.touch.addScreen(sys.screens);   // R5-touch: taps reach these screens
   // A closed or hidden tab keeps the run as it stands.

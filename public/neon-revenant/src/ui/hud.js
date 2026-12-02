@@ -73,9 +73,12 @@ export function createHud(font, batcher, ui) {
     mapCurrent: 0,
     /** Hide the whole HUD (title screen). */
     hidden: false,
+    /** The on-screen touch controls are in use: no keyboard key caps, the prompt names the USE button. */
+    touch: false,
   };
 
   function keyCap(x, y, letter, u) {
+    if (state.touch) return;                 // a phone has no J, K, Q or R key
     ui.rect(x, y, 11 * u, 11 * u, 2 * u, COL.ink, 1);
     ui.rect(x + u, y + u, 9 * u, 9 * u, u, COL.cap, 1);
     ui.text(letter, x + 3 * u, y + 2 * u, COL.ink, 0, u);
@@ -201,7 +204,7 @@ export function createHud(font, batcher, ui) {
     ui.text('HOSTILE', x + w - 122 * u, fy, COL.dim, 0, u);
     ui.frame(x + w - 68 * u, fy, 7 * u, 7 * u, u, u, COL.line, 1);
     ui.text('UNSEEN', x + w - 58 * u, fy, COL.dim, 0, u);
-    ui.text('TAB / ESC  CLOSE', x + ((w - font.width('TAB / ESC  CLOSE', 0, u)) >> 1), y + h - 18 * u, COL.orange, 0, u);
+    if (!state.touch) ui.text('TAB / ESC  CLOSE', x + ((w - font.width('TAB / ESC  CLOSE', 0, u)) >> 1), y + h - 18 * u, COL.orange, 0, u);
   }
 
   function drawMap(x, y, w, h, u, tick) {
@@ -422,7 +425,9 @@ export function createHud(font, batcher, ui) {
       // ---- context prompt: "[E] ACCESS terminal"
       if (state.promptVerb.length > 0) {
         const adv = font.advance(0, u);
-        const kw = (state.promptKey.length + 2) * adv;
+        // On touch the tag names the USE button instead of a keyboard key in brackets.
+        const key = state.touch ? 'USE' : state.promptKey;
+        const kw = (key.length + (state.touch ? 0 : 2)) * adv;
         const vw = state.promptVerb.length * adv;
         const nw = state.promptNoun.length > 0 ? (state.promptNoun.length + 1) * adv : 0;
         const tw = kw + adv + vw + nw - u, th = 17 * u, pw = tw + 14 * u;
@@ -444,9 +449,12 @@ export function createHud(font, batcher, ui) {
         ui.frame(tagX, tagY, pw, th, 5 * u, u, COL.line, 1);
         let x = tagX + 7 * u;
         const y = tagY + 5 * u;
-        x = ui.text('[', x, y, COL.key, 0, u);
-        x = ui.text(state.promptKey, x, y, COL.key, 0, u);
-        x = ui.text(']', x, y, COL.key, 0, u) + adv;
+        if (state.touch) x = ui.text(key, x, y, COL.key, 0, u) + adv;
+        else {
+          x = ui.text('[', x, y, COL.key, 0, u);
+          x = ui.text(key, x, y, COL.key, 0, u);
+          x = ui.text(']', x, y, COL.key, 0, u) + adv;
+        }
         x = ui.text(state.promptVerb, x, y, COL.white, 0, u);
         if (nw > 0) ui.text(state.promptNoun, x + adv, y, COL.text, 0, u);
       }

@@ -613,9 +613,13 @@ export function createRun(seed, meta, deps) {
   return run;
 }
 
-/** True when the object can be given to run.resume(). */
+/**
+ * True when the object can be given to run.resume(). A record with no rooms is not one: the older
+ * preview build wrote a run record without them, which offered an empty RUN IN PROGRESS (round 5, item 7).
+ */
 export function usableSave(obj) {
-  return !!obj && typeof obj === 'object' && typeof obj.seed === 'number' && typeof obj.biomeId === 'string' && !!WORLD_GRAPH_DEF[obj.biomeId];
+  return !!obj && typeof obj === 'object' && typeof obj.seed === 'number' && typeof obj.biomeId === 'string' && !!WORLD_GRAPH_DEF[obj.biomeId] &&
+    Array.isArray(obj.rooms) && obj.rooms.length > 0;
 }
 
 /**
