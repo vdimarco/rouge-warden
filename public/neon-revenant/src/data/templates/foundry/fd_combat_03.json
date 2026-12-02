@@ -1,0 +1,78 @@
+{
+ "id": "fd_combat_03",
+ "biome": "foundry",
+ "type": "combat",
+ "w": 60,
+ "h": 17,
+ "grid": [
+  "#..................g............................g..........#",
+  "#BBBBBBBBBBBBBBBBBBg.......BBBBBBBBBBB..........gBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBg..L....BBBBBBBBBBB.....L....gBBBBBBBLBB#",
+  "#BBBBBBBBBBBBBBBsBBg......scBBBBBBsBBB.s........sBBBBBBBscB#",
+  "#BBBBBBBBBBBsBBBBBBg##H######BBBBBBBBB===H====..gBBB##H#####",
+  "#BBBBBBBLBBBBBBBLBBg..H....BBBBBLBBBBB...H......gBLBBBHBBBB#",
+  "#BBBBBBBBBBBBBBBBBBg..H....BBBBBBBBBBB...H......gBBBBBHBBBB#",
+  "#PBBBBBBBBBBBBBBBBsg..H....BBBBsBBBBBB...H...s..gBBBBBHBsBP#",
+  "####H######BBB==========H=.BB####H###B..====H===gBB####H####",
+  "#BBBHBBBBBBBBBBBBBBg....H..BBBBBBHBBBB......H...gBBBBBBHBBB#",
+  "#BBBHBBBBBBBBsBBBBBg...sH..BBBBBBHBBBB..L...H...gBBBBBBHBBB#",
+  "#BBBHBBBBBB####BBBBg.=====.BBBBBLHBBBB....=====.gBBBBLBHBBB#",
+  "#BBLHBBBBBBBLBBBBBBg.......BBBBBBHBBBB...L....L.gBBBBBBHBBB#",
+  "#BBBHBBBBBBBBBBBBBBg....L..BBBBBBHBBBB..........gBBBBBBHBBB#",
+  "#PBBHBBBBBBBBsBBBBBg..s....BBBBsBHBsBB.....s....gBBBBBsHBBB#",
+  "#######^^^######^^^########^^^#######^^^########^^^#########",
+  "############################################################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 58, "y": 7, "side": "R", "role": "forward" },
+  { "x": 1, "y": 7, "side": "L", "role": "side" }
+ ],
+ "spawns": [
+  { "x": 13, "y": 14, "kind": "ground" },
+  { "x": 22, "y": 14, "kind": "ground" },
+  { "x": 31, "y": 14, "kind": "ground" },
+  { "x": 43, "y": 14, "kind": "ground" },
+  { "x": 54, "y": 14, "kind": "ground" },
+  { "x": 13, "y": 10, "kind": "ground" },
+  { "x": 23, "y": 10, "kind": "ground" },
+  { "x": 18, "y": 7, "kind": "ground" },
+  { "x": 31, "y": 7, "kind": "ground" },
+  { "x": 45, "y": 7, "kind": "ground" },
+  { "x": 56, "y": 7, "kind": "ground" },
+  { "x": 26, "y": 3, "kind": "ground" },
+  { "x": 39, "y": 3, "kind": "ground" },
+  { "x": 56, "y": 3, "kind": "ground" },
+  { "x": 35, "y": 14, "kind": "ground" },
+  { "x": 12, "y": 4, "kind": "air" },
+  { "x": 34, "y": 3, "kind": "air" },
+  { "x": 48, "y": 3, "kind": "air" },
+  { "x": 16, "y": 3, "kind": "air" }
+ ],
+ "loot": [
+  { "x": 27, "y": 3, "kind": "chip" },
+  { "x": 57, "y": 3, "kind": "cache" }
+ ],
+ "lights": [
+  { "x": 3, "y": 12, "colour": "flame", "radius": 96 },
+  { "x": 8, "y": 5, "colour": "flame", "radius": 96 },
+  { "x": 12, "y": 12, "colour": "flame", "radius": 96 },
+  { "x": 16, "y": 5, "colour": "flame", "radius": 96 },
+  { "x": 22, "y": 2, "colour": "flame", "radius": 96 },
+  { "x": 24, "y": 13, "colour": "flame", "radius": 96 },
+  { "x": 32, "y": 11, "colour": "flame", "radius": 96 },
+  { "x": 32, "y": 5, "colour": "flame", "radius": 96 },
+  { "x": 41, "y": 12, "colour": "flame", "radius": 96 },
+  { "x": 40, "y": 10, "colour": "flame", "radius": 96 },
+  { "x": 46, "y": 12, "colour": "danger_red", "radius": 96 },
+  { "x": 53, "y": 11, "colour": "danger_red", "radius": 96 },
+  { "x": 50, "y": 5, "colour": "danger_red", "radius": 96 },
+  { "x": 56, "y": 2, "colour": "danger_red", "radius": 96 },
+  { "x": 43, "y": 2, "colour": "danger_red", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 45,
+ "zones": [
+  { "x": 10, "y": 1, "w": 8, "h": 6, "tag": "view" }
+ ]
+}

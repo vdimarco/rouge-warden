@@ -222,6 +222,13 @@ export function createPickups(world, deps) {
       soa.clear();
     },
 
+    /** What is on the floor now, in stash() form, without taking it (run saves). */
+    snapshot() {
+      const out = [];
+      for (let i = 0; i < soa.count; i++) out.push(soa.kind[i], soa.amount[i], Math.round(soa.x[i]), Math.round(soa.y[i]));
+      return out;
+    },
+
     /** Room swap, arriving: put back what stash() stored. They come back at rest. */
     restore(state) {
       soa.clear();

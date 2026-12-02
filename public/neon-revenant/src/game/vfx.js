@@ -43,6 +43,8 @@ const LIGHT_RGB = {
   neon_magenta: [1.0, 0.25, 0.82], neon_purple: [0.48, 0.24, 1.0], danger_red: [1.0, 0.2, 0.25], hud_blue: [0.16, 0.55, 1.0],
 };
 const R24 = 1 / 16777216;
+/** The ribbon behind a saber cut (reference: long horizontal orange streak, white-hot core). */
+const WAKE = Object.freeze({ gap: 5, len: 54, lenHeavy: 70, width: 6, widthHeavy: 8, drop: 4, rise: 5, ticks: 11, ticksHeavy: 14 });
 /** Slash ribbon shape (round-2 style 8c and motion 2): a flat crescent in front of the body that ends on the blade. */
 const SLASH = Object.freeze({ samples: 12, flat: 0.45, forward: 3, sweep: 1.6, sweepHeavy: 1.9, width: 9, widthHeavy: 11, ticks: 4, ticksHeavy: 5 });
 /** Hero flame motion (round-2 motion 3 and 9): buoyancy in px/s that the head's own velocity leans against. */
@@ -406,6 +408,31 @@ export function createVfx(opts) {
       trails.life[i] = trails.ticks[i] = heavy ? SLASH.ticksHeavy : SLASH.ticks;
       addFlash(FLASH.GLOW, (tx + bx) * 0.5, (ty + by) * 0.5, heavy ? 11 : 8, R.flame, 2, 0);
       light(tx, ty, 48, R.flame, heavy ? 1.2 : 0.9, 3);
+      vfx.wake(cx, cy, f, heavy);
+    },
+
+    /**
+     * The long saber ribbon of the reference: a flat orange streak with a hot core that trails
+     * behind the attacker at hip height and thins to a point. It stays behind the body (the
+     * crescent covers the front), so the hero is never painted over. (cx, cy) = chest.
+     */
+    wake(cx, cy, facing, heavy) {
+      if (trails.count >= C.trails) return;
+      const f = facing < 0 ? -1 : 1, n = C.trailSamples;
+      const len = heavy ? WAKE.lenHeavy : WAKE.len, w = heavy ? WAKE.widthHeavy : WAKE.width;
+      const i = trails.count++, base = i * n * 4;
+      for (let k = 0; k < n; k++) {                            // k 0 = the far tail
+        const t = k / (n - 1);
+        const x = cx - f * (WAKE.gap + len * (1 - t));
+        const y = cy + WAKE.drop - WAKE.rise * (1 - t) * (1 - t);   // the tail lifts a little
+        const half = w * 0.5 * Math.sqrt(t) + 0.5;
+        // base = lower edge, tip = upper edge: the shader's hot core sits just above the middle.
+        trails.pts[base + k * 4] = x; trails.pts[base + k * 4 + 1] = y + half;
+        trails.pts[base + k * 4 + 2] = x; trails.pts[base + k * 4 + 3] = y - half;
+      }
+      trails.n[i] = n; trails.ramp[i] = R.flame;
+      trails.life[i] = trails.ticks[i] = heavy ? WAKE.ticksHeavy : WAKE.ticks;
+      light(cx - f * (WAKE.gap + len * 0.35), cy + WAKE.drop, 44, R.flame, 0.7, 5);
     },
     /** Ramp for flames; 0 means the palette's `flame`. Foundry Deck sets a blue-white ramp (G18). */
     flameRamp: 0,

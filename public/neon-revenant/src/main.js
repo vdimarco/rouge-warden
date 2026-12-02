@@ -64,14 +64,17 @@ import { loadEnemyContent, createEnemyView, spawnFromRecord } from './game/enemi
 import { createPickups } from './game/pickups.js';
 import { loadTemplateLibrary, generateLevel } from './world/generate.js';
 import { biomeFrameParams } from './world/biomes.js';
-import { createRun } from './game/run.js';
+import { createRun, usableSave } from './game/run.js';
 import { loadMeta } from './game/meta.js';
-import { createInteract, IKIND } from './game/interact.js';
+import { createInteract, IKIND, RUNE_NAMES } from './game/interact.js';
+import { createMapScreen, mapLayout, syncVisited } from './ui/map.js';
+import { createRunScreens } from './ui/runscreens.js';
 import { createFont } from './ui/font.js';
 import { createUi, uiProgramDefs } from './ui/draw.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { cue } from './audio/cues.js';
+import { createBoss, loadBossContent, buildForemanLevel } from './game/boss.js';
 
 const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
 
@@ -141,8 +144,10 @@ const v2 = new Float32Array(2);
 const oneBone = new Float32Array([0, 0, 1, 0]);
 let room = null;
 let paletteDef = null;
+let biomePalettes = null;                       // R5-biomes: ramp sets by biome.palette
 let roomW = 0, roomH = 0;
 let enemyContent = null;
+let bossContent = null;
 let rampPale = 5;
 /** Rig handles of the small emissive props drawn through the rig drawer: pickups by PICKUP kind, the grenade. */
 const pickupRig = new Int32Array(16).fill(-1);
@@ -173,10 +178,7 @@ let run = p1run;
 /** Lane L's run and what belongs to it. Made once in boot(). */
 let theRun = null, runKill = null, templateLib = null;
 const songs = {};
-/** Run length (the brief of integrator 2): combat rooms kept per biome, [min, max]; the last biome ends the run. */
-const RUN_PLAN = { undercroft: [1, 2], scaffold: [2, 4] };
-const FINAL_BIOME = 'scaffold';
-const BANNERS = { undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', clear: 'ROOM CLEAR. PORTAL OPEN' };
+const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR. PORTAL OPEN' };
 /** Event counts since the last load or restart (play-tests assert on these). */
 const counters = { hits: 0, playerHits: 0, hurts: 0, playerHurts: 0, kills: 0, parries: 0, dodges: 0, telegraphs: 0, staggers: 0, floatTexts: 0, pickups: 0, bits: 0, deaths: 0, shots: 0 };
 
@@ -225,6 +227,7 @@ function onRoomClear() {
   cue.roomClear();
 }
 function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); cue.shieldBreak(); }
+function onPortalEnter() { playSound('portal_enter', sys.player.x, sys.player.y, 1); }
 /** Lane L's world.onKill slot: an enemy died at (x, y) (feet). Drop Bits (and sometimes a Cell). */
 function onWorldKill(id, kind, elite, x, y) {
   run.kills++;
@@ -270,6 +273,7 @@ function stepSim(tick) {
     return;
   }
   // Menus: title, pause, death screen. While one is open the sim does not step. A restart happens in here.
+  if (!sys.menus.active && sys.screens.update()) { bus.clear(); return; }
   if (sys.menus.update()) { bus.clear(); return; }
   const pl = sys.player, a = sys.actors, cam = sys.camera, world = sys.world;
   const inRun = game.mode === 'run';
@@ -303,6 +307,11 @@ function stepSim(tick) {
   sys.ai.setView(cam.x - INTERNAL_W / 2, cam.y - INTERNAL_H / 2, INTERNAL_W, INTERNAL_H);
   sys.ai.update(edt, pl.id);
   sys.enemyView.update(edt);
+  if (sys.boss) {
+    sys.boss.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
+    sys.boss.update(edt, pl.id);
+    if (sys.boss) sys.boss.writeHud(sys.hud.state);
+  }
   // 5. remaining actors
   a.decayLift(clock.dt(TIMEGROUP.PLAYER));
   // 6. projectiles (enemy bolts are stepped inside the AI), grenades
@@ -327,6 +336,7 @@ function stepSim(tick) {
   bus.each(EVENT.PICKUP, onPickup);
   bus.each(EVENT.PLAYER_DIE, onPlayerDie);
   bus.each(EVENT.SHIELD_BREAK, onShieldBreak);
+  bus.each(EVENT.PORTAL_ENTER, onPortalEnter);
   // A portal opened, a chest opened: the room's decor and lights change.
   if (inRun && (game.decorDirty || sys.interact.dirty)) rebuildRoomLook();
   // 9. particles, flames, vfx ages (chains are stepped inside the animator)
@@ -338,6 +348,7 @@ function stepSim(tick) {
   sys.feel.update();
   // 11. camera
   pl.cameraFollow(cam);
+  if (sys.boss) sys.boss.applyCamera(cam);
   cam.update(DT);
   // 12. audio
   if (sys.audio) sys.audio.setListener(cam.x, cam.y);
@@ -389,6 +400,7 @@ function updateMusic() {
       if (game.aggroHold > 0) want = 'combat'; else if (pl.hp < pl.maxHp * 0.25) want = 'lowhp';
     }
   }
+  if (sys.boss && sys.boss.alive && (want === 'explore' || want === 'combat')) want = 'boss';
   if (want !== game.musicState) { game.musicState = want; if (sys.music) sys.music.setState(want); }
 }
 
@@ -437,6 +449,7 @@ function renderFrame(alpha) {
   rigDraw.begin();
   sys.decor.submit(view);
   sys.enemyView.submit(alpha);
+  if (sys.boss) sys.boss.submit(alpha);
   sys.pickups.forEach(submitPickup);
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -473,6 +486,7 @@ function drawHud(v, fg) {
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
   if (!sys.menus.active && !game.won) drawRunText(ui);
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
+  if (!sys.menus.active) sys.screens.draw();
   sys.menus.draw(v);
   ui.flush();
 }
@@ -544,10 +558,13 @@ async function boot() {
     ...HERO_CLIPS.map((n) => getJson(`./data/clips/hero/${n.toLowerCase()}.json`)),
   ]);
   paletteDef = palDef;
+  const pals = await Promise.all(['bazaar', 'foundry', 'undercroft'].map((n) => getJson(`./data/palettes/${n}.json`)));
+  biomePalettes = { scaffold: palDef, bazaar: pals[0], foundry: pals[1], undercroft: pals[2] };
   enemyContent = enemies;
   templateLib = lib;
   songs.scaffold = songScaffold; songs.undercroft = songUndercroft;
   loadItems(weaponJsons);
+  bossContent = await loadBossContent(getJson);
   status('NEON REVENANT\nboot: compiling');
 
   // Lane A: GL core.
@@ -629,10 +646,10 @@ async function boot() {
   sys.enemyView.onEvent = onEnemyClipEvent;
   // Lanes K and L: meta (saved), interactables, the run. The run takes world.onKill; the scene 'room' takes it back.
   sys.meta = loadMeta();
-  sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage });
+  sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage, combat: sys.combat });
   theRun = createRun(1, sys.meta, {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
-    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, freeEntity: freeRunEntity, onWin },
+    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, freeEntity: freeRunEntity, onWin, onSafehouse, onRune },
   });
   runKill = sys.world.onKill;
   sys.world.onKill = onWorldKill;
@@ -694,9 +711,18 @@ async function boot() {
   sys.hud.setMap([{ x: 0, y: 0 }], []);          // P1: one room
   sys.hud.visited[0] = 1;
   sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
-    onRestart: restart, onStart: startFromTitle,
+    onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
   });
+  sys.mapScreen = createMapScreen(sys.ui, sys.font, sys.hud, theRun);
+  sys.screens = createRunScreens(sys.input, sys.font, sys.ui, theRun, {
+    onNewRun: startNewRun, onContinue: continueRun, onBack: () => sys.menus.open('title'),
+  });
+  if (sys.menus.touch) sys.menus.touch.addScreen(sys.screens);   // R5-touch: taps reach these screens
+  // A closed or hidden tab keeps the run as it stands.
+  const keep = () => { if (game.mode === 'run' && theRun) theRun.autosave(); };
+  window.addEventListener('pagehide', keep);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
   state.wired.push('O');
 
   // Drawers. G-buffer order: back wall, solid terrain, decor, rigs.
@@ -871,6 +897,7 @@ async function load(scene, params) {
   sys.hud.clearPrompt();
   sys.hud.setMap([{ x: 0, y: 0 }], []);
   sys.hud.visited[0] = 1; sys.hud.state.mapCurrent = 0;
+  usePalette(null);
   sys.frameGraph.setBiome(p1Biome());
   room = buildP1Room();
   roomW = room.w * TILE_PX; roomH = room.h * TILE_PX;
@@ -905,83 +932,17 @@ function addRoomLights(heroX, heroY) {
 // The run (lanes K and L): levels, room swaps, portals, win.
 // ---------------------------------------------------------------------------
 
-/** Remove portal `idx` of a room and renumber everything that points past it. */
-function removePortal(level, rm, idx) {
-  rm.portals.splice(idx, 1);
-  for (const other of level.rooms) for (const p of other.portals) if (p.link && p.link.room === rm.id && p.link.portal > idx) p.link.portal--;
-  rm.decor = rm.decor.filter((it) => it.portal !== idx);
-  for (const it of rm.decor) if (it.portal > idx) it.portal--;
-  for (const e of level.exits) if (e.room === rm.id && e.portal > idx) e.portal--;
-  if (level.entrance.room === rm.id && level.entrance.portal > idx) level.entrance.portal--;
-}
-
-/**
- * Cut a generated level down to entrance, `keepCombat` combat rooms and the exit room, in a line.
- * Lane K's graph has 4 to 6 combat rooms and two side rooms per biome; this build wants a short run.
- * Portals that led to a dropped room are removed; the last kept combat room's forward portal is
- * joined to the exit room. Rooms are renumbered 0..n-1 along the path.
- */
-function shortenLevel(level, keepCombat) {
-  const rooms = level.rooms;
-  const main = rooms.filter((r) => r.onMainPath).sort((a, b) => a.depth - b.depth);
-  const combat = main.filter((r) => r.tag === 'combat');
-  const n = Math.max(1, Math.min(keepCombat, combat.length));
-  const exitRoom = main[main.length - 1], last = combat[n - 1];
-  const keep = [main[0], ...combat.slice(0, n), exitRoom];
-  const kept = new Set(keep.map((r) => r.id));
-  for (const rm of keep) {
-    for (let i = rm.portals.length - 1; i >= 0; i--) {
-      const p = rm.portals[i];
-      if (!p.link || kept.has(p.link.room)) continue;
-      if ((rm === last && p.role === PORTAL_ROLE.FORWARD) || (rm === exitRoom && p.role === PORTAL_ROLE.IN)) continue;   // rejoined below
-      removePortal(level, rm, i);
-    }
-  }
-  const lp = last.portals.findIndex((p) => p.role === PORTAL_ROLE.FORWARD), ep = exitRoom.portals.findIndex((p) => p.role === PORTAL_ROLE.IN);
-  if (lp < 0 || ep < 0) throw new Error('shortenLevel: ' + level.biome + ' has no forward or in portal to join');
-  last.portals[lp].link = { room: exitRoom.id, portal: ep };
-  exitRoom.portals[ep].link = { room: last.id, portal: lp };
-  // Renumber along the path.
-  const newId = new Map(keep.map((r, i) => [r.id, i]));
-  for (const rm of keep) for (const p of rm.portals) if (p.link) p.link = { room: newId.get(p.link.room), portal: p.link.portal };
-  for (const e of level.exits) e.room = newId.get(e.room);
-  level.entrance.room = newId.get(level.entrance.room);
-  keep.forEach((r, i) => { r.id = i; r.depth = i; });
-  level.rooms = keep;
-  level.links = [];
-  for (const rm of keep) rm.portals.forEach((p, i) => { if (p.link && p.role !== PORTAL_ROLE.IN) level.links.push({ fromRoom: rm.id, fromPortal: i, toRoom: p.link.room, toPortal: p.link.portal }); });
-  return level;
-}
-
-/**
- * Round-3 finding 13: an exit behind a rune the player does not hold is left out of the room. This
- * build hands out no runes, so it would stand there shut for good with nothing to say why.
- */
-function dropSealedExits(level) {
-  for (let i = level.exits.length - 1; i >= 0; i--) {
-    const e = level.exits[i];
-    if (!e.locked) continue;
-    level.exits.splice(i, 1);
-    removePortal(level, level.rooms[e.room], e.portal);
-  }
-}
-
-/** deps.generateLevel of the run: lane K's level, cut to the run plan; the last biome's exit ends the run. */
-function makeLevel(biomeId, seed, runes) {
-  const level = generateLevel(biomeId, seed, runes, templateLib, {});
-  dropSealedExits(level);                      // before shortenLevel, which rebuilds level.links
-  const plan = RUN_PLAN[biomeId];
-  if (plan) shortenLevel(level, plan[0] + ((seed >>> 0) % (plan[1] - plan[0] + 1)));
-  if (biomeId === FINAL_BIOME) {
-    for (const e of level.exits) { e.to = null; const p = level.rooms[e.room].portals[e.portal]; if (p) p.to = null; }
-  }
-  return level;
+/** deps.generateLevel of the run: lane K's level in the played game's shape (world/graph.js RUN_PLAN). */
+function makeLevel(biomeId, seed, runes, opts) {
+  if (biomeId === 'foreman') return buildForemanLevel(bossContent.template, seed);
+  return generateLevel(biomeId, seed, runes, templateLib, { run: true, via: opts && opts.via });
 }
 
 /** True while the room still holds enemies the player has to kill (the look of its forward portals). */
 function roomHolds(rm) {
   const st = rm.state;
   if (!game.enemies || !st || st.cleared) return false;
+  if (rm.boss) return true;
   for (let i = 0; i < rm.spawns.length; i++) if (!st.dead[i]) return true;
   return false;
 }
@@ -1026,6 +987,7 @@ function reserveZero() {
 /** hooks.onRoom: load a room of the run everywhere and stand the hero at (x, y), its feet centre. */
 function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   const pl = sys.player, cam = sys.camera, world = sys.world;
+  dropBoss();
   room = rm; roomW = rm.pxW; roomH = rm.pxH;
   sys.tiles = createTiles(rm.w, rm.h, rm.collision);
   sys.terrain.setLevel(rm.w, rm.h, rm.collision, rm.material, rm.back);
@@ -1048,9 +1010,26 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   rebuildRoomLook();
   cam.teleport(pl.x, pl.y, facing);
   pl.update(0);                                  // pose the rig in the new room
+  syncVisited(sys.hud, theRun.level);
   sys.hud.visited[roomIndex] = 1; sys.hud.state.mapCurrent = roomIndex;
   sys.hud.clearPrompt();
+  if (rm.boss && game.enemies && !rm.state.cleared) spawnBoss(rm);
   game.swapped = true;
+}
+
+/** The Foreman of an arena room (game/boss.js). Its death wins the run. */
+function spawnBoss(rm) {
+  sys.boss = createBoss(sys.world, bossContent.def, { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
+    rig: bossContent.rig, clips: bossContent.clips, actors: sys.actors, tiles: sys.tiles, combat: sys.combat, bus: sys.bus,
+    x: rm.boss.x, y: rm.boss.y, vfx: sys.vfx, clock: sys.clock, camera: sys.camera, stream: aiStream, rigDraw: sys.rigDraw,
+    rampId: (n) => sys.palette.rampId(n), sound: playSound, onDefeat: () => { sys.hud.state.bossMax = 0; theRun.win(); },
+  });
+  sys.boss.writeHud(sys.hud.state);
+}
+/** Room swap or new game: the world entities are already gone, or are about to be cleared. */
+function dropBoss() {
+  if (sys.boss) { sys.boss.dispose(true); sys.boss = null; }
+  if (sys.hud) sys.hud.state.bossMax = 0;
 }
 
 /** hooks.spawnEnemy: one enemy from room.spawns[index]. */
@@ -1065,8 +1044,16 @@ function spawnRunEnemy(spawn, index) {
 /** hooks.freeEntity: an entity the room swap removes. Enemies give back their actor, AI row and hurtbox. */
 function freeRunEntity(id) { sys.ai.release(id); }
 
+/** The ramp set of a biome (same ramp ids and names everywhere) and the colour the hero's flame burns in it (G18). */
+function usePalette(b) {
+  const def = (b && biomePalettes[b.palette]) || biomePalettes.scaffold;
+  if (paletteDef !== def) { paletteDef = def; sys.palette.load(def); }
+  if (sys.vfx) sys.vfx.flameRamp = b && b.heroFlame ? sys.palette.rampId(b.heroFlame) : 0;
+}
+
 /** hooks.onBiome: the look, the sound and the minimap of a biome. */
 function onBiome(level, biomeId) {
+  usePalette(level.biomeDef);
   const b = level.biomeDef, fp = biomeFrameParams(b, state.quality, paletteDef);
   fp.ambientFloor = Math.max(fp.ambientFloor, 0.42);                         // round-2 look fix W3
   if (biomeId === 'scaffold') { fp.fog.color = [0.02, 0.05, 0.06]; fp.fog.density = 0.12; }   // W2
@@ -1075,15 +1062,19 @@ function onBiome(level, biomeId) {
   if (sys.audio) sys.audio.setBiome({ id: biomeId });
   if (sys.music && songs[b.music] && game.song !== b.music) { sys.music.setSong(songs[b.music]); game.song = b.music; }
   if (sys.music && theRun.biomesEntered > 1) sys.music.stinger('biome');
-  // Minimap: the rooms in a line.
-  const nodes = [], links = [];
-  for (let i = 0; i < level.rooms.length; i++) nodes.push({ x: i, y: 0 });
-  for (const l of level.links) links.push({ a: l.fromRoom, b: l.toRoom, kind: 1 });
-  sys.hud.setMap(nodes, links);
+  // Minimap: the room graph of the level.
+  const m = mapLayout(level);
+  sys.hud.setMap(m.nodes, m.links);
   game.banner = BANNERS[biomeId] || ''; game.bannerT = 210;
   // The passage between biomes refilled the medkit (run.enterPassage); the hero owns the charges.
   if (sys.player && theRun.biomesEntered > 1) sys.player.medkits = Math.max(sys.player.medkits, theRun.flaskMax);
 }
+
+/** hooks.onSafehouse: between two biomes. */
+function onSafehouse() { sys.hud.clearPrompt(); game.banner = ''; game.bannerT = 0; sys.screens.openSafehouse(); }
+
+/** hooks.onRune: a rune was taken; its exits have opened. */
+function onRune(bit) { game.banner = 'RUNE: ' + (RUNE_NAMES[bit] || ''); game.bannerT = 210; game.decorDirty = true; cue.chest(); }
 
 /** hooks.onWin: the last exit portal was taken. */
 function onWin() {
@@ -1100,6 +1091,7 @@ function onWin() {
  */
 function startRun(seed, prm) {
   game.mode = 'run'; run = theRun; sys.run = run;
+  sys.screens.close();
   sys.world.onKill = runKill;
   game.seed = seed >>> 0;
   sys.rng = createRng(game.seed);
@@ -1120,10 +1112,32 @@ function startRun(seed, prm) {
   game.swapped = false;
 }
 
-/** The title's START RUN: a new seed each time, unless the page pins one with ?seed=. */
+/** The title's START RUN: offer the saved run when there is one. */
 function startFromTitle() {
+  const rec = save.loadSave('run', {});
+  if (usableSave(rec)) { sys.screens.openResume(rec); return; }
+  startNewRun();
+}
+
+/** A new run: a new seed each time, unless the page pins one with ?seed=. */
+function startNewRun() {
+  save.clearSave('run');
   const qs = query.get('seed');
   startRun(qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, null);
+}
+
+/** Go on with a saved run (run.serialize record). */
+function continueRun(rec) {
+  game.mode = 'run'; run = theRun; sys.run = run;
+  sys.world.onKill = runKill;
+  game.seed = rec.seed >>> 0;
+  sys.rng = createRng(game.seed);
+  sys.menus.close();
+  game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
+  newGame(0, 0);
+  if (!theRun.resume(rec)) { startNewRun(); return; }
+  sys.enemyView.update(0);
+  game.swapped = false;
 }
 
 /**
@@ -1142,6 +1156,7 @@ function newGame(x, y) {
   });
 
   // Entities: drop the old room's, then the hero takes world id 1 (id 0 is kept as "no entity").
+  dropBoss();
   const a = sys.actors, world = sys.world, combat = sys.combat;
   sys.ai.clear();
   sys.enemyView.clear();
@@ -1171,6 +1186,7 @@ function newGame(x, y) {
   });
   if (pl.id !== HERO_ENTITY) throw new Error('resetGame: the hero must be world entity ' + HERO_ENTITY + ', got ' + pl.id);
   guardDamage(pl);
+  if (game.mode === 'run') { theRun.flaskBase = pl.medkits; theRun.bindPlayer(pl, combat); }   // runes, bench upgrades, saved health; the medkit item's charges are the base the bench adds to
   game.skillCooldown = itemDef(STARTING_LOADOUT.skill1).cooldown || 1;
   sys.hud.state.skill1Cost = itemDef(STARTING_LOADOUT.skill1).energyCost || 1;
   hero.actor = pl.actor;
@@ -1392,6 +1408,12 @@ const pv = window.__pv = {
       iris: game.mode === 'run' ? theRun.iris : 0, busy: game.mode === 'run' ? theRun.busy : false,
       banked: game.mode === 'run' ? theRun.banked : 0,
     };
+  },
+  /** The Foreman, or null. */
+  boss() {
+    const b = sys.boss;
+    if (!b) return null;
+    return { id: b.id, x: b.x, y: b.y, hp: b.hp, maxHp: b.maxHp, phase: b.phase, state: b.stateName, stateTime: b.stateTime, attack: b.attack, facing: b.facing, alive: b.alive, defeated: b.defeated, started: b.attacksStarted.slice(), strikes: b.strikes, landed: b.hitsLanded, globs: b.globsFired, stuns: b.stuns };
   },
   /** Put the hero's feet centre at (x, y), world px. Velocity is zeroed; the camera snaps. */
   teleport(x, y) { const pl = sys.player; pl.teleport(x, y); sys.camera.teleport(pl.x, pl.y, pl.facing); },

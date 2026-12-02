@@ -16,14 +16,17 @@
 // Spawn = { kind (lane J enemy id), x, y, px, py, tier, elite, air, facing }
 // Loot  = { kind: 'chest'|'chip'|'bits', x, y, px, py, amount (Bits, or the chip colour), colour? (SCROLL), point }
 
-import { PORTAL_ROLE, ROOM_TYPE } from '../contracts.js';
+import { PORTAL_ROLE, ROOM_TYPE, TILE } from '../contracts.js';
 import { WORLDGEN } from '../config.js';
+import { openCells } from './validate.js';
+import { RUNE_ROOMS } from './graph.js';
 
 /** @param {object} level @param {object} biome BiomeDef @param {number} tier biome depth @param {object} stream */
 export function populate(level, biome, tier, stream) {
   let eliteLeft = biome.elite ? 1 : 0;
   for (const room of level.rooms) {
     room.spawns = [];
+    if (room.tag === 'rune') { guard(room, level, tier); continue; }
     const want = Math.round(room.combatLength / WORLDGEN.combatTilesPerMonster);
     if (want <= 0 || room.type === ROOM_TYPE.ENTRANCE) continue;
     const inP = room.portals.find((p) => p.role === PORTAL_ROLE.IN);
@@ -57,6 +60,7 @@ export function populate(level, biome, tier, stream) {
   for (const room of level.rooms) {
     room.loot = [];
     room.lootPoints.forEach((pt, i) => {
+      if (room.tag === 'rune') { bits(room, pt, i, 15); return; }          // the rune is the prize; chips stay where they were
       if (pt.kind === 'chest') room.loot.push({ kind: 'chest', x: pt.x, y: pt.y, px: pt.px, py: pt.py, point: i });
       else if (pt.kind === 'chip') chipPts.push({ room, pt, i, key: stream.float() + (room.onMainPath ? 1 : 0) });
       else bits(room, pt, i, 10);
@@ -73,4 +77,41 @@ export function populate(level, biome, tier, stream) {
     } else bits(room, pt, i, 15);
   }
   level.chips = chips;
+  if (level.secret) secretCache(level);
+}
+
+/** The elite that stands between the in portal and a rune: the widest floor spot away from the portal. */
+function guard(room, level, tier) {
+  const inP = room.portals.find((p) => p.role === PORTAL_ROLE.IN);
+  const altar = room.interact.find((s) => s.kind === 'runeAltar');
+  if (!inP || !altar) return;
+  const cells = openCells(room);
+  const have = new Set(cells.map((c) => c.y * room.w + c.x));
+  const run = (c) => { let n = 0; for (let d = 1; d <= 4; d++) { if (have.has(c.y * room.w + c.x - d)) n++; if (have.has(c.y * room.w + c.x + d)) n++; } return n; };
+  const tall = (c) => c.y >= 3 && room.collision[(c.y - 2) * room.w + c.x] !== TILE.SOLID;
+  const ok = cells.filter((c) => Math.hypot(c.x - inP.x, c.y - inP.y) >= WORLDGEN.spawnExclusionTiles + 1 && tall(c));
+  if (ok.length === 0) return;
+  const score = (c) => run(c) * 4 + c.y * 2 - Math.abs(c.x - altar.x) * 0.5;
+  ok.sort((a, b) => score(b) - score(a) || a.x - b.x);
+  const c = ok[0], r = RUNE_ROOMS[level.biome];
+  room.spawns.push({ kind: r ? r.guard : 'bruiser', x: c.x, y: c.y, px: c.px, py: c.py, tier, elite: true, air: false, facing: inP.x > c.x ? 1 : -1 });
+}
+
+/** Entered by a hidden way: two chests and a stat chip wait by the entrance. */
+function secretCache(level) {
+  const room = level.rooms[level.entrance.room];
+  const inP = room.portals[level.entrance.portal];
+  const taken = room.portals.concat(room.loot, room.interact);
+  const cells = openCells(room).filter((c) => Math.abs(c.y - inP.y) <= 1 && Math.abs(c.x - inP.x) >= 3 && !taken.some((t) => Math.abs(t.x - c.x) < 2 && t.y === c.y));
+  cells.sort((a, b) => Math.abs(a.x - inP.x) - Math.abs(b.x - inP.x));
+  const kinds = ['chest', 'chest', 'chip'];
+  let last = -99;
+  for (const c of cells) {
+    if (!kinds.length) break;
+    if (Math.abs(c.x - last) < 3) continue;
+    const kind = kinds.shift();
+    last = c.x;
+    room.loot.push({ kind, x: c.x, y: c.y, px: c.px, py: c.py, amount: kind === 'chip' ? 0 : undefined, colour: kind === 'chip' ? 0 : undefined, point: -1 });
+    if (kind === 'chip') level.chips++;
+  }
 }

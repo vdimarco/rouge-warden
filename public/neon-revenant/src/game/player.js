@@ -508,7 +508,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       const absorbed = Math.min(p.shield, amount);
       if (absorbed > 0) {
         p.shield -= absorbed;
-        if (p.shield <= 0) { p.shield = 0; bus.emit(EVENT.SHIELD_BREAK, id, p.x, p.y - 14, 0); }
+        if (p.shield <= 0) { p.shield = 0; bus.emit(EVENT.SHIELD_BREAK, id, p.x, p.y - 56, 0); }   // the word floats over the damage number
       }
       const rest = amount - absorbed;
       // Round 4, finding 2: being shot holds the shield down longer than a melee hit does.

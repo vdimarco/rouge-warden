@@ -1,4 +1,4 @@
-// core/input.js: keyboard, mouse and gamepad as game actions. Lane B.
+// core/input.js: keyboard, mouse, gamepad and touch (virtual buttons) as game actions. Lane B.
 //
 // Device events only set flags. All game-visible state changes inside sample(tick), which
 // the fixed step calls once per tick, so the sim sees the same input on every machine for
@@ -10,6 +10,8 @@
 //   - One key may drive several actions (E is SKILL2 and INTERACT, G17). Each action has its
 //     own pressed flag and buffer; consuming one leaves the other.
 //   - setScripted(actions) replaces all devices with a fixed held set (harness, replays).
+//   - setVirtual(action, held) is the on-screen controls (ui/touch.js): same latch and buffer as
+//     a key. The mouse events a browser makes up after a touch are ignored (a tap is not MELEE).
 //
 // Gamepads: navigator.getGamepads() returns a new array on every call, so it is only polled while
 // at least one pad is connected (counted from the gamepadconnected / gamepaddisconnected events).
@@ -22,6 +24,7 @@ import { ACTION, ACTION_COUNT } from '../contracts.js';
 
 const NEVER = -0x40000000;
 const MOUSE_CODES = ['Mouse0', 'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4'];
+const TOUCH_MOUSE_MS = 800;                 // mouse events this soon after a touch are emulated ones
 
 /**
  * @param {{addEventListener:Function, removeEventListener?:Function}} target   normally `window`
@@ -52,6 +55,8 @@ export function createInput(target, bindings, opts) {
   // Set by device events, cleared by sample().
   const pressLatch = new Uint8Array(ACTION_COUNT);
   const scriptedHeld = new Uint8Array(ACTION_COUNT);
+  const virtualHeld = new Uint8Array(ACTION_COUNT);
+  let lastTouch = -TOUCH_MOUSE_MS;
   // Stick-as-digital state with hysteresis: left, right, up, down.
   const stickDigital = new Uint8Array(4);
 
@@ -135,10 +140,15 @@ export function createInput(target, bindings, opts) {
     codeDown(e.code);
   }
   function onKeyUp(e) { codeUp(e.code); }
-  function onMouseDown(e) { if (e.button >= 0 && e.button < MOUSE_CODES.length) codeDown(MOUSE_CODES[e.button]); }
+  function now() { return globalThis.performance ? globalThis.performance.now() : Date.now(); }
+  function onTouch() { lastTouch = now(); }
+  function onMouseDown(e) {
+    if (now() - lastTouch < TOUCH_MOUSE_MS) return;
+    if (e.button >= 0 && e.button < MOUSE_CODES.length) codeDown(MOUSE_CODES[e.button]);
+  }
   function onMouseUp(e) { if (e.button >= 0 && e.button < MOUSE_CODES.length) codeUp(MOUSE_CODES[e.button]); }
   function onContextMenu(e) { if (mouse2Bound && e.preventDefault) e.preventDefault(); }
-  function onBlur() { codeHeld.fill(0); pressLatch.fill(0); }
+  function onBlur() { codeHeld.fill(0); pressLatch.fill(0); virtualHeld.fill(0); }
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
@@ -146,6 +156,8 @@ export function createInput(target, bindings, opts) {
   target.addEventListener('mouseup', onMouseUp);
   target.addEventListener('contextmenu', onContextMenu);
   target.addEventListener('blur', onBlur);
+  target.addEventListener('touchstart', onTouch, { capture: true, passive: true });
+  target.addEventListener('touchend', onTouch, { capture: true, passive: true });
 
   function deadzone(v) {
     const dz = INPUT.stickDeadzone;
@@ -226,7 +238,7 @@ export function createInput(target, bindings, opts) {
           const codes = actionCodes[a];
           for (let i = 0; i < codes.length; i++) if (codeHeld[codes[i]]) { d = 1; break; }
           latched = pressLatch[a];
-          if (latched) d = 1;
+          if (latched || virtualHeld[a]) d = 1;
           if (pad && padButtonDown(pad, a)) { d = 1; device = 'pad'; }
         }
         // Keys and d-pad give a full-strength axis; the stick alone gives its analog value.
@@ -295,6 +307,13 @@ export function createInput(target, bindings, opts) {
       } catch (_) { /* rumble is optional */ }
     },
 
+    /** On-screen controls: hold or release one action. A press shorter than a tick still counts. */
+    setVirtual(action, held) {
+      if (!(action >= 0 && action < ACTION_COUNT)) return;
+      if (held && !virtualHeld[action]) { pressLatch[action] = 1; device = 'kb'; }
+      virtualHeld[action] = held ? 1 : 0;
+    },
+
     /**
      * Replace all devices with a fixed held set, from the next sample() on.
      * Pass an array of contracts.ACTION ids, or null to go back to devices.
@@ -315,7 +334,7 @@ export function createInput(target, bindings, opts) {
     /** Forget all state: held keys, latches, buffers. Call on scene load or when the tick counter restarts. */
     reset() {
       down.fill(0); prev.fill(0); pressedNow.fill(0); releasedNow.fill(0);
-      pressTick.fill(NEVER); pressLatch.fill(0); codeHeld.fill(0); stickDigital.fill(0);
+      pressTick.fill(NEVER); pressLatch.fill(0); codeHeld.fill(0); virtualHeld.fill(0); stickDigital.fill(0);
       axX = 0; axY = 0; anyPress = false;
     },
 
@@ -332,6 +351,8 @@ export function createInput(target, bindings, opts) {
       target.removeEventListener('mouseup', onMouseUp);
       target.removeEventListener('contextmenu', onContextMenu);
       target.removeEventListener('blur', onBlur);
+      target.removeEventListener('touchstart', onTouch, { capture: true });
+      target.removeEventListener('touchend', onTouch, { capture: true });
     },
   };
 

@@ -15,7 +15,14 @@ export const UNLOCKS = Object.freeze({
   cleaver:   Object.freeze({ cost: 25, name: 'THERMAL CLEAVER' }),
   blaster:   Object.freeze({ cost: 25, name: 'LASER BLASTER' }),
   recycler:  Object.freeze({ cost: 40, name: 'KEEP 20% OF CELLS ON DEATH' }),
+  chassis1:  Object.freeze({ cost: 8, name: 'PLATED CHASSIS: +25 HEALTH' }),
+  chassis2:  Object.freeze({ cost: 24, name: 'HEAVY CHASSIS: +25 HEALTH', needs: 'chassis1' }),
+  edge1:     Object.freeze({ cost: 14, name: 'HONED CORE: +15% DAMAGE' }),
+  edge2:     Object.freeze({ cost: 36, name: 'OVERCLOCKED CORE: +15% DAMAGE', needs: 'edge1' }),
 });
+/** What the safehouse bench sells, in list order: only unlocks that change the game (cleaver and blaster do not yet). */
+export const BENCH = Object.freeze(['chassis1', 'chassis2', 'edge1', 'edge2', 'medkit2', 'medkit3', 'startBits', 'recycler']);
+export const UPGRADE = Object.freeze({ chassisHp: 25, edgeMul: 0.15 });
 
 export const META_DEFAULTS = Object.freeze({
   cells: 0,            // banked, unspent
@@ -100,6 +107,11 @@ export function loadMeta(opts) {
       if (num(result.depth) > meta.bestDepth) meta.bestDepth = num(result.depth);
       meta.save();
     },
+
+    /** Extra maximum health from the bench. */
+    bonusHp() { return ((meta.unlocks.chassis1 ? 1 : 0) + (meta.unlocks.chassis2 ? 1 : 0)) * UPGRADE.chassisHp; },
+    /** Damage multiplier from the bench. */
+    damageMul() { return 1 + ((meta.unlocks.edge1 ? 1 : 0) + (meta.unlocks.edge2 ? 1 : 0)) * UPGRADE.edgeMul; },
 
     /** Medkit charges a run starts with. */
     medkitCharges() { return 1 + (meta.unlocks.medkit2 ? 1 : 0) + (meta.unlocks.medkit3 ? 1 : 0); },

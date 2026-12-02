@@ -328,7 +328,7 @@ export function createCombat(world, spatial, bus, opts) {
         }
       }
       bus.emit(EVENT.HURT, id, dealt, dirX, src);
-      bus.emit(EVENT.FLOAT_TEXT, (flags & DMG_FLAG.CRIT) ? FLOAT_TEXT.CRIT : FLOAT_TEXT.DAMAGE, Math.round(dealt), x, y - 4);
+      bus.emit(EVENT.FLOAT_TEXT, (flags & DMG_FLAG.CRIT) ? FLOAT_TEXT.CRIT : FLOAT_TEXT.DAMAGE, Math.round(dealt), x, y - (team[id] === TEAM.PLAYER ? 14 : 4));   // the hero's number starts clear of his head
       if (hp[id] <= 0) kill(src, id, x, y);
       return dealt;
     },

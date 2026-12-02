@@ -9,8 +9,8 @@
 //   5. sign      glyph signs on back walls above head height
 //   6. terminal  a terminal picture per 'terminal' interactable, plus a few dim wall screens
 //   7. portal    one oval per portal in its role colour
-//   8. props     crates and barrels on floors, away from portals, ladders, spawns and loot
-//      (chests and explosive crates are drawn by game/interact.js decorItems, not from here)
+//   8. props     breakable crates and explosive barrels (room.crates) on floors, away from portals,
+//      ladders, spawns and loot. They, and chests, are drawn by game/interact.js decorItems
 //   9. edge      foreground silhouettes at the room edges only (G5)
 // The emissive items (strip_light, portal, terminal, sign) are capped at EMISSIVE_MAX per room so
 // the light list (64) keeps room for the hero and flashes.
@@ -20,6 +20,7 @@ import { TILE as TS } from '../config.js';
 import { portalItem } from '../render/decor.js';
 import { lightColourAt } from './biomes.js';
 import { standableMask } from './validate.js';
+import { dressRoom } from './dressing.js';
 
 export const EMISSIVE_MAX = 48;
 
@@ -46,7 +47,7 @@ export function decorateRoom(room, biome, stream) {
   for (const p of room.allPortals) mark(p.x, p.y, 2, 2);
   for (const s of room.spawnPoints) mark(s.x, s.y, 1, 0);
   for (const s of room.lootPoints) mark(s.x, s.y, 1, 1);
-  for (const s of room.interact) mark(s.x, s.y, 1, 2);
+  for (const s of room.interact) mark(s.x, s.y, s.kind === 'runeAltar' ? 3 : 1, 2);
   for (const l of room.lights) mark(l.x, l.y, 2, 0);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (col[y * w + x] === TILE.LADDER) { mark(x, y, 1, 0); mark(x, y - 1, 1, 0); }
 
@@ -160,31 +161,37 @@ export function decorateRoom(room, biome, stream) {
   room.portals.forEach((p, i) => {
     const item = portalItem(p.px, p.py, p.role);
     item.portal = i;
-    if (p.locked) { item.ramp = 'danger_red'; item.shade = -2; }
+    if (p.locked) { item.ramp = 'neon_purple'; item.shade = -1; }          // a rune lock: not the red of a held door
     if (p.role === PORTAL_ROLE.IN && !p.link) { item.shade = -3; item.light = false; } else emissive++;
     it.push(item);
   });
 
-  // 8. Crates and barrels.
+  // 8. Crates and barrels. All are real (room.crates; game/interact.js draws and breaks them). The
+  // old third box stacked on two others is gone (it would hang in the air); its draws stay so the
+  // rest of a seed's dressing does not move.
+  const crates = [];
+  const crate = (tx, ty, kind) => crates.push({ x: tx, y: ty, px: tx * TS + TS / 2, py: (ty + 1) * TS, kind });
   for (let y = 2; y < h; y++) {
     for (let x = 2; x < w - 3; x++) {
       if (!stand[y * w + x] || busy[y * w + x] || busy[y * w + x + 1] || !stand[y * w + x + 1]) continue;
       if (at(x, y) !== TILE.EMPTY || at(x + 1, y) !== TILE.EMPTY) continue;
       if (!stream.chance(0.075)) continue;
-      const fy = (y + 1) * TS;
       if (stream.chance(D.barrel / Math.max(0.01, D.barrel + D.crate))) {
-        it.push({ type: 'barrel', x: x * TS + ri(0, 3), y: fy - 16, ramp: stream.chance(0.3) ? 'armour_red' : undefined });
+        ri(0, 3);
+        crate(x, y, stream.chance(0.3) ? 'barrel' : 'box');                // a red barrel explodes
       } else {
-        const v = stream.int(4);
-        it.push({ type: 'crate', x: x * TS, y: fy - 16, variant: v });
+        stream.int(4);
+        crate(x, y, 'box');
         if (stream.chance(0.5)) {
-          it.push({ type: 'crate', x: x * TS + 17, y: fy - 16, variant: (v + 1 + stream.int(3)) & 3 });
-          if (at(x, y - 1) === TILE.EMPTY && at(x + 1, y - 1) === TILE.EMPTY && stream.chance(0.5)) it.push({ type: 'crate', x: x * TS + 9, y: fy - 30, w: 14, h: 14, variant: stream.int(4) });
+          stream.int(3);
+          crate(x + 1, y, 'box');
+          if (at(x, y - 1) === TILE.EMPTY && at(x + 1, y - 1) === TILE.EMPTY && stream.chance(0.5)) stream.int(4);
         }
       }
       mark(x, y, 3, 1);
     }
   }
+  room.crates = crates;                       // every standable cell of a template is reachable (tools/tests/K)
 
   // 9. Foreground silhouettes, edges only.
   if (D.silhouette) {
@@ -204,6 +211,8 @@ export function decorateRoom(room, biome, stream) {
     it.push({ type: 'drape', x: -10, y: 0, w: ri(80, 120), h: ri(30, 46), variant: 1, seed: stream.int(4096), layer: LAYER.DECOR_FRONT });
     it.push({ type: 'drape', x: room.pxW - ri(80, 120), y: 0, w: 130, h: ri(26, 40), variant: 1, seed: stream.int(4096), layer: LAYER.DECOR_FRONT });
   }
+
+  emissive += dressRoom(room, biome, it, emissive);     // per-biome props (R5-biomes)
 
   room.decor = it;
   room.emissiveCount = emissive;

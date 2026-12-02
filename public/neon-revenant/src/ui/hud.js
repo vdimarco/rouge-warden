@@ -35,6 +35,8 @@ const LINK_COL = [COL.linkGreen, COL.linkBlue, COL.linkPurple, COL.orange];
 const CHIP_COL = [COL.hp, COL.linkPurple, COL.energy];
 const MAX_NODES = 32, MAX_LINKS = 64;
 const ENERGY_PIPS = 4;
+const LABEL_HOLD = 240, LABEL_FADE = 40;   // ticks the weapon label is solid, then fading
+const PROMPT_FLIP = 54;                    // view px from the prompt anchor (46 above the feet) to under the feet
 const BIOME_NAMES = { undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'BAZAAR', foundry: 'FOUNDRY' };
 const TAG_NAMES = { entrance: 'ENTRANCE', combat: 'COMBAT', exit: 'EXIT', treasure: 'TREASURE', terminal: 'TERMINAL', challenge: 'CHALLENGE' };
 
@@ -51,6 +53,8 @@ export function createHud(font, batcher, ui) {
   let nodes = 0, links = 0, minX = 0, minY = 0, maxX = 0, maxY = 0;
   let frame = 0;
   let lastRun = null;        // the run record of the last draw(), for the map overlay
+  // The weapon label shows for a while after a run starts or the weapons change, then fades out.
+  let labelName = '', labelRun = null, labelFrom = 0, labelLast = 0;
 
   const state = {
     /** Label over the weapon slots. */
@@ -388,7 +392,14 @@ export function createHud(font, batcher, ui) {
       // ---- bottom right: weapons
       const wy = B - 8 * u - 44 * u;
       const w2 = rx - 44 * u, w1 = w2 - 56 * u;
-      ui.text(state.weaponName, rx - font.width(state.weaponName, 0, u), wy - 14 * u, COL.text, 0, u);
+      // A tick that jumps backwards is a new load: start the label again.
+      if (state.weaponName !== labelName || run !== labelRun || tick < labelLast) { labelName = state.weaponName; labelRun = run; labelFrom = tick; }
+      labelLast = tick;
+      const shown = tick - labelFrom;
+      if (shown < LABEL_HOLD + LABEL_FADE) {
+        const la = shown <= LABEL_HOLD ? 1 : 1 - (shown - LABEL_HOLD) / LABEL_FADE;
+        ui.text(state.weaponName, rx - font.width(state.weaponName, 0, u), wy - 14 * u, COL.text, 0, u, la);
+      }
       weapon(w1, wy, ICON.SABER, 'J', state.cdMelee, u);
       if (player.heat === undefined) weapon(w2, wy, ICON.BLASTER, 'K', state.cdRanged, u);
       else blaster(w2, wy, 'K', player.heat, !!player.overheated, tick, u);
@@ -424,6 +435,10 @@ export function createHud(font, batcher, ui) {
         }
         if (tagX < L + 4 * u) tagX = L + 4 * u;
         if (tagX + pw > R - 4 * u) tagX = R - 4 * u - pw;
+        // A tag over a high thing would cover the corner HUD (item labels top left, minimap and
+        // currencies top right): put it under the player's feet instead.
+        const underCorner = tagY < py + 112 * u && (tagX < px + 126 * u || tagX + pw > R - 150 * u);
+        if (underCorner && state.promptX === state.promptX) tagY = Math.round(ui.layer.viewToBackY(state.promptY + PROMPT_FLIP));
         if (tagY < T + 4 * u) tagY = T + 4 * u;
         ui.rect(tagX, tagY, pw, th, 5 * u, COL.panel, 0.92);
         ui.frame(tagX, tagY, pw, th, 5 * u, u, COL.line, 1);

@@ -25,7 +25,7 @@ export const cue = Object.freeze({
   /** The last enemy of a room died and the portal opened: three rising notes and a shimmer. */
   roomClear() { duck(0.55, 0.6); note('ui_select', 0.75, 1.3, 0); note('ui_select', 1, 1.3, 0.1); note('pickup_cell', 1.12, 0.9, 0.2); },
   /** The shield broke: a low glass ring over a crunch. */
-  shieldBreak() { note('parry', 0.55, 0.9, 0); note('crate_break', 1.6, 1.1, 0); note('ui_move', 0.4, 1.5, 0.08); },
+  shieldBreak() { duck(0.7, 0.25); note('drone_fire', 0.5, 1, 0); note('explosion', 2.4, 0.4, 0); note('pickup_cell', 0.42, 0.9, 0.07); },
   /** E on something locked: two low buzzes. */
   denied() { note('ui_move', 0.42, 1.8, 0); note('ui_move', 0.34, 1.8, 0.1); },
   /** The run is won: a four note fanfare. */

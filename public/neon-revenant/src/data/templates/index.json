@@ -19,6 +19,26 @@
    "undercroft/uc_treasure_01.json",
    "undercroft/uc_terminal_01.json",
    "undercroft/uc_exit_01.json"
+  ],
+  "bazaar": [
+   "bazaar/bz_entrance_01.json",
+   "bazaar/bz_combat_01.json",
+   "bazaar/bz_combat_02.json",
+   "bazaar/bz_combat_03.json",
+   "bazaar/bz_combat_04.json",
+   "bazaar/bz_treasure_01.json",
+   "bazaar/bz_terminal_01.json",
+   "bazaar/bz_exit_01.json"
+  ],
+  "foundry": [
+   "foundry/fd_entrance_01.json",
+   "foundry/fd_combat_01.json",
+   "foundry/fd_combat_02.json",
+   "foundry/fd_combat_03.json",
+   "foundry/fd_combat_04.json",
+   "foundry/fd_treasure_01.json",
+   "foundry/fd_terminal_01.json",
+   "foundry/fd_exit_01.json"
   ]
  }
 }

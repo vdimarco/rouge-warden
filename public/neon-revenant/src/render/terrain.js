@@ -4,7 +4,7 @@
 // g material, b back, a reserved), builds the exact signed distance to the nearest open cell
 // (exact to 16 px) with its outward direction and the four face distances, and hands them to
 // the 'materials' chunk. Callers only see setLevel / setTile / draw, so a baked path could
-// replace this later without changing them. The room theme (street or sewer) is read from the
+// replace this later without changing them. The room theme (street, sewer, bazaar, foundry) is read from the
 // room's materials (world/biomes.js roomTheme), so no caller has to pass the biome in.
 //
 // Layers: draw(view, 'back') writes BACK.WALL panels and BACK.GIRDER lattices at LAYER.WALL_BACK;
@@ -25,7 +25,7 @@ import { LAYER, TILE as TILE_KIND, BACK, depthZ } from '../contracts.js';
 import { TILE } from '../config.js';
 import { drawFullscreen } from '../gl/fullscreen.js';
 import { unwrapTexture } from './palette.js';
-import { MATERIAL_UNIFORMS, MAT_THEME, SEWER_RAMPS, matRampTable, setMaterialUniforms, registerMaterialChunks } from '../shaders/chunks/materials.glsl.js';
+import { MATERIAL_UNIFORMS, MAT_THEME, SEWER_RAMPS, BAZAAR_RAMPS, FOUNDRY_RAMPS, matRampTable, setMaterialUniforms, registerMaterialChunks } from '../shaders/chunks/materials.glsl.js';
 import { SLUDGE_GLSL } from './water.js';
 import { roomTheme } from '../world/biomes.js';
 
@@ -151,8 +151,10 @@ export function terrainProgramDef() {
 export function createTerrain(ctx, registry, programs, opts) {
   const o = opts || {};
   const units = o.units || [0, 1];
-  let rampTable = matRampTable(o.rampId || null, o.ramps);
-  let sewerTable = matRampTable(o.rampId || null, { ...o.ramps, ...SEWER_RAMPS });
+  // One ramp table per room theme, indexed by MAT_THEME.
+  const THEME_RAMPS = [null, SEWER_RAMPS, BAZAAR_RAMPS, FOUNDRY_RAMPS];
+  const tablesFor = (rampId, ramps) => THEME_RAMPS.map((t) => matRampTable(rampId, t ? { ...ramps, ...t } : ramps));
+  let tables = tablesFor(o.rampId || null, o.ramps);
   let theme = MAT_THEME.STREET;
   let rampTex = o.rampTex || null;
   let map = null;                 // TexHandle, RGBA8UI
@@ -169,8 +171,7 @@ export function createTerrain(ctx, registry, programs, opts) {
     setRampTexture(tex) { rampTex = tex; },
     /** Replace the ramp table (biome change). `ramps` as in matRampTable overrides. */
     setRamps(rampId, ramps) {
-      rampTable = matRampTable(rampId || o.rampId || null, ramps);
-      sewerTable = matRampTable(rampId || o.rampId || null, { ...ramps, ...SEWER_RAMPS });
+      tables = tablesFor(rampId || o.rampId || null, ramps);
     },
 
     /**
@@ -230,7 +231,7 @@ export function createTerrain(ctx, registry, programs, opts) {
       const back = layer === 'back';
       gl.uniform1i(u.uPass, back ? 0 : 1);
       gl.uniform1f(u.uDepth, back ? zBack : zSolid);
-      setMaterialUniforms(gl, prog, theme === MAT_THEME.SEWER ? sewerTable : rampTable, lw * TILE, lh * TILE, theme);
+      setMaterialUniforms(gl, prog, tables[theme] || tables[MAT_THEME.STREET], lw * TILE, lh * TILE, theme);
       drawFullscreen(ctx);
     },
   };

@@ -376,7 +376,6 @@ function geometry(room, opts) {
       else if (!reachIn[cellOf(s)]) errors.push(`spawn ${name(s)} is not reachable from the in portal`);
     }
     for (const s of room.lootPoints) if (!reachIn[cellOf(s)]) errors.push(`loot ${name(s)} is not reachable`);
-    for (const s of room.interact) if (!reachIn[cellOf(s)]) errors.push(`interactable ${name(s)} is not reachable`);
   }
   if (!findOpenView(room)) errors.push(`no open ${WORLDGEN.openViewW}x${WORLDGEN.openViewH} view (G18)`);
   let reachable = 0, standable = 0;
@@ -384,6 +383,25 @@ function geometry(room, opts) {
   const res = { errors, standable: g.standable, reachIn, counts: { reachable, standable } };
   if (cache) cache.set(key, res);
   return res;
+}
+
+/**
+ * Standable cells reachable from the room's in portal, as anchors (x, y in tiles, px, py = feet).
+ * Used to place things no template has an anchor for (rune guard, secret cache).
+ */
+export function openCells(room) {
+  const ports = room.allPortals || room.portals;
+  const inP = ports.find((p) => p.role === PORTAL_ROLE.IN);
+  const g = roomGraph(room, {});
+  const out = [];
+  if (!inP) return out;
+  const r = g.reach(inP.y * room.w + inP.x);
+  for (let y = 0; y < room.h; y++) {
+    for (let x = 0; x < room.w; x++) {
+      if (r[y * room.w + x] && g.standable[y * room.w + x]) out.push({ x, y, px: x * TS + TS / 2, py: (y + 1) * TS });
+    }
+  }
+  return out;
 }
 
 /**
@@ -397,6 +415,9 @@ export function validateRoom(room, opts = {}) {
   const errors = g.errors.map((m) => pre + m);
   const hues = new Set(room.lights.map((l) => l.ramp));
   if (room.lights.length < WORLDGEN.lightAnchorsMin || hues.size < 2) errors.push(`${pre}${room.lights.length} light(s) with ${hues.size} hue(s), needs two hues (G18)`);
+  // Interactables and crates differ between rooms of one template, so they are checked outside the cache.
+  for (const s of room.interact.concat(room.crates || [])) if (g.reachIn && !g.reachIn[s.y * room.w + s.x]) errors.push(`${pre}${s.kind} at (${s.x},${s.y}) is not reachable`);
+  if (room.tag === 'rune' && !(room.interact.some((s) => s.kind === 'runeAltar') && (room.spawns.length === 0 || room.spawns.some((s) => s.elite)))) errors.push(`${pre}rune room without an altar or an elite guard`);
   const inP = room.portals.find((p) => p.role === PORTAL_ROLE.IN);
   for (const s of room.spawns) {
     const cell = s.y * room.w + s.x;
@@ -449,8 +470,8 @@ export function validateLevel(level, runes = 0, opts = {}) {
   const count = (t) => rooms.reduce((a, r) => a + (r.type === t ? 1 : 0), 0);
   const g = level.biomeDef ? level.biomeDef.graph : null;
   if (g) {
-    const c = count(ROOM_TYPE.COMBAT);
-    if (c < g.combatMin || c > g.combatMax) errors.push(`${c} combat rooms, wants ${g.combatMin}..${g.combatMax}`);
+    const c = count(ROOM_TYPE.COMBAT), [lo, hi] = level.combatRange || [g.combatMin, g.combatMax];
+    if (c < lo || c > hi) errors.push(`${c} combat rooms, wants ${lo}..${hi}`);
     if (count(ROOM_TYPE.TREASURE) !== g.treasure) errors.push('treasure room count');
     if (rooms.filter((r) => r.tag === 'terminal').length !== g.terminal) errors.push('terminal room count');
   }

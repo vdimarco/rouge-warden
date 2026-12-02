@@ -30,10 +30,10 @@ import { TILE, BACK, PORTAL_ROLE, PORTAL_ROLE_NAMES, ROOM_TYPE, TEMPLATE_LEGEND,
 import { TILE as TS, LIGHTING } from '../config.js';
 import { createStream, hashString } from '../core/rng.js';
 import { getBiome, lightColourAt } from './biomes.js';
-import { expandGraph } from './graph.js';
+import { expandGraph, runeRoomFor, RUN_PLAN, SECRET_COMBAT } from './graph.js';
 import { decorate } from './decorate.js';
 import { populate } from './spawn.js';
-import { validateLevel } from './validate.js';
+import { validateLevel, openCells } from './validate.js';
 
 /** @param {object[]} templates Template JSON objects @returns {{byId:Map<string,object>, byBiome:Map<string,object[]>}} */
 export function createTemplateLibrary(templates) {
@@ -143,8 +143,22 @@ export function buildRoom(t, mirror, biome) {
   };
 }
 
+/** A rune room: the altar takes the chest's spot. world/spawn.js puts the elite guard in front of it. */
+function placeAltar(room, rune) {
+  let i = room.lootPoints.findIndex((p) => p.kind === 'chest');
+  let a = i >= 0 ? room.lootPoints.splice(i, 1)[0] : null;
+  if (!a) {
+    const inP = room.portals.find((p) => p.role === PORTAL_ROLE.IN);
+    const cells = openCells(room);
+    cells.sort((p, q) => Math.abs(q.x - inP.x) - Math.abs(p.x - inP.x) || q.y - p.y);
+    a = cells[0];
+  }
+  room.rune = rune;
+  room.interact = room.interact.concat([{ x: a.x, y: a.y, px: a.px, py: a.py, kind: 'runeAltar', data: { rune } }]);
+}
+
 function fits(t, node) {
-  if (t.type !== node.typeName) return false;
+  if (t.type !== (node.fitType || node.typeName)) return false;
   for (const role of PORTAL_ROLE_NAMES) {
     let have = 0;
     for (const p of t.portals) if (p.role === role) have++;
@@ -158,28 +172,37 @@ function fits(t, node) {
  * @param {number} seed      run seed (u32)
  * @param {number} runes     RUNE bitset the player holds; exits that need a missing rune are `locked`
  * @param {{byId:Map, byBiome:Map}} lib  template library (createTemplateLibrary / loadTemplateLibrary)
- * @param {{decorate?:boolean, populate?:boolean, validate?:boolean, tier?:number}} [opts]
+ * @param {{decorate?:boolean, populate?:boolean, validate?:boolean, tier?:number, run?:boolean, via?:string, runeRooms?:boolean}} [opts]
+ *        run: the played game's room counts (graph.js RUN_PLAN). via 'secret': entered by a hidden exit (shorter, with a
+ *        cache at the entrance). runeRooms false: never add a rune room.
  *        decorate and populate default to true; validate (dev) throws on a bad level.
  * @returns {object} Level
  */
 export function generateLevel(biomeId, seed, runes, lib, opts = {}) {
   const biome = getBiome(biomeId);
   if (!lib || !lib.byBiome) throw new Error('generateLevel: pass the template library as the 4th argument');
-  const from = biome.templateBiome || biomeId;               // a stub biome borrows another biome's rooms
+  const from = lib.byBiome.has(biomeId) ? biomeId : (biome.templateBiome || biomeId);   // own rooms first; else borrow
   const pool = (lib.byBiome.get(from) || []).filter((t) => biome.templatePool.length === 0 || biome.templatePool.includes(t.id));
   if (pool.length === 0) throw new Error(`generateLevel: biome '${biomeId}' has no templates (looked in '${from}')`);
   const base = hash2i(seed | 0, hashString(biomeId) | 0);
   const stream = createStream(hash2i(base | 0, 1));
-  const graph = expandGraph(biome, stream);
+  const secret = opts.via === 'secret';
+  const rune = opts.runeRooms === false ? null : runeRoomFor(biomeId, runes | 0);
+  const runeStream = createStream(hash2i(base | 0, 4));
+  let combat = opts.run ? RUN_PLAN[biomeId] : undefined;
+  if (opts.run && secret) combat = [SECRET_COMBAT, SECRET_COMBAT];
+  const graph = expandGraph(biome, stream, { combat, rune, runeStream });
 
   const rooms = [];
   let prevId = '';
   for (const node of graph.nodes) {
-    const fit = pool.filter((t) => fits(t, node));
+    const isRune = node.tag === 'rune', pick = isRune ? runeStream : stream;   // the rest of the level does not move
+    let fit = pool.filter((t) => fits(t, node));
+    if (fit.length === 0 && isRune) fit = (lib.byBiome.get('scaffold') || []).filter((t) => fits(t, node));
     if (fit.length === 0) throw new Error(`generateLevel: no ${biomeId} template fits a ${node.tag} node (needs ${JSON.stringify(node.need)})`);
     const fresh = fit.length > 1 ? fit.filter((t) => t.id !== prevId) : fit;
-    const t = fresh[stream.int(fresh.length)];
-    const mirror = stream.chance(0.5);
+    const t = fresh[pick.int(fresh.length)];
+    const mirror = pick.chance(0.5);
     if (node.onMainPath) prevId = t.id;
     const room = buildRoom(t, mirror, biome);
     room.id = node.id; room.type = node.type; room.tag = node.tag; room.depth = node.depth; room.onMainPath = node.onMainPath;
@@ -187,6 +210,7 @@ export function generateLevel(biomeId, seed, runes, lib, opts = {}) {
     const left = { ...node.need };
     if (node.id === graph.entrance) left.in = 1;            // the spawn point of the biome
     room.portals = room.allPortals.filter((p) => left[PORTAL_ROLE_NAMES[p.role]]-- > 0);
+    if (isRune) placeAltar(room, node.rune);
     rooms.push(room);
   }
 
@@ -212,7 +236,8 @@ export function generateLevel(biomeId, seed, runes, lib, opts = {}) {
   const level = {
     biome: biomeId, biomeDef: biome, seed: seed >>> 0, runes: runes | 0, rooms, links,
     entrance: { room: entRoom.id, portal: entRoom.portals.findIndex((p) => p.role === PORTAL_ROLE.IN) },
-    exits, graph, borrowed: biome.templateBiome || '', chips: 0,
+    exits, graph, borrowed: from === biomeId ? '' : from, chips: 0, via: opts.via || '', secret,
+    combatRange: combat && biome.graph.combatMax > 1 ? [combat[0], Math.max(combat[1], rune ? 3 : 0)] : null,
   };
   if (opts.decorate !== false) decorate(level, biome, createStream(hash2i(base | 0, 2)));
   if (opts.populate !== false) populate(level, biome, opts.tier === undefined ? biome.depth : opts.tier, createStream(hash2i(base | 0, 3)));

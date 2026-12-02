@@ -1,4 +1,4 @@
-// game/run.js: one run from seed to death or win. Lane L.
+// game/run.js: one run from seed to death or win. Lane L, then R5-meta.
 //
 // A run walks the fixed biome graph (contracts.WORLD_GRAPH_DEF). Each biome is a Level from
 // world/generate.js: separate rooms joined by portals (G3). One room is loaded at a time.
@@ -8,8 +8,17 @@
 //   run.usePortal(portalIndex)    start the iris wipe; the room swaps when the iris is shut
 //   run.enterRoom(room, portal)   the swap itself (immediate); the iris then opens
 //   run.update()                  once per tick: timer, wipe, room-clear check
-//   run.takeExit(exitIndex)       bank Neural Cells, refill the medkit, enter the next biome
+//   run.takeExit(exitIndex)       bank Neural Cells, refill the medkit, go to the safehouse (when
+//                                 hooks.onSafehouse is given) or straight into the next biome
+//   run.leaveSafehouse()          on into the next biome
 //   run.die() / run.restart()     lose the cells in hand, start again from the first biome
+//   run.bindPlayer(player, combat)  the hero: gets the runes and bench upgrades; saved with the run
+//   run.autosave() / run.resume(obj)  write the run; load a saved one into this run object
+//   run.grantRune(bit)            keep a rune for good (meta) and open the exits it opens
+//
+// The run is saved when a room is entered or cleared, when something is used, when a rune is taken,
+// on its first tick, in the safehouse, and whenever the caller asks (page hidden, pause). Nothing is written before the run's first
+// tick, so a level built behind the title screen cannot overwrite the save on offer there.
 //
 // The run owns no rendering and no physics. The integrator passes hooks:
 //   hooks.onRoom(room, roomIndex, portalIndex, x, y, facing)
@@ -21,27 +30,58 @@
 //   hooks.freeEntity(id)          free the actor and animator of an entity the room swap removes
 //   hooks.onBiome(level, biomeId) palette, music, reverb
 //   hooks.onDeath(run), hooks.onRestart(run), hooks.onWin(run)
+//   hooks.onSafehouse(run)        open the safehouse screen; it calls run.leaveSafehouse()
+//   hooks.onRune(bit)             a rune was just taken
 //
 // Iris: `run.iris` is 0 (open) .. 1 (shut). It shuts over FX.irisWipeTicks (12) ticks, the
 // room swaps, and it opens over the same time. `run.busy` is true for the whole wipe; the
 // player takes no input and no damage then.
 
-import { FX } from '../config.js';
-import { EVENT, ENTITY, PORTAL_ROLE, ROOM_TYPE, ROOM_TYPE_NAMES, BIOME_IDS, WORLD_GRAPH_DEF, hash2i, hashU32 } from '../contracts.js';
+import { FX, COMBAT, PLAYER, TILE as TILE_PX } from '../config.js';
+import { EVENT, TILE, ENTITY, PORTAL_ROLE,PORTAL_ROLE_RAMP, ROOM_TYPE, ROOM_TYPE_NAMES, BIOME_IDS, WORLD_GRAPH_DEF, hash2i, hashU32 } from '../contracts.js';
+import { applyScroll } from './items.js';
 import { writeSave, clearSave } from '../core/save.js';
 import { ensureRoomState, WFLAG } from './world.js';
 import { anchorPos, portalRole } from './interact.js';
 
 export const RUN_TUNE = Object.freeze({
   startBiome: 'undercroft',
-  portalInset: 12,          // px the player stands inside the room from the portal anchor
+  portalInset: 28,          // px the player stands inside the room from the portal anchor
   medkitHeal: 0.6,          // of max HP per charge
   deathLockTicks: 45,       // before restart() is accepted
   startBitsUnlock: 50,
   recyclerKeep: 0.2,
 });
+/**
+ * How far inside the room the arriving hero stands: portalInset, or less where the body would end up
+ * in a wall or hazard (a short ledge by the portal). Never under 12 px.
+ */
+function arrivalInset(room, ax, y, facing) {
+  const col = room.collision;
+  if (!col) return RUN_TUNE.portalInset;                     // fake rooms of the node tests
+  const hw = PLAYER.colliderW / 2 - 0.5;
+  for (let d = RUN_TUNE.portalInset; d > 12; d -= 4) {
+    const x = ax + facing * d;
+    let clear = true;
+    for (let k = 0; clear && k < 3; k++) {
+      const tx = Math.floor((x + (k - 1) * hw) / TILE_PX);
+      for (let py = y - 1; py > y - PLAYER.colliderH; py -= 8) {
+        const ty = Math.floor(py / TILE_PX);
+        const c = tx < 0 || ty < 0 || tx >= room.w || ty >= room.h ? TILE.SOLID : col[ty * room.w + tx];
+        if (c === TILE.SOLID || c === TILE.BREAKABLE || c === TILE.HAZARD) { clear = false; break; }
+      }
+    }
+    const fx = Math.floor(x / TILE_PX), fy = Math.floor((y + 1) / TILE_PX);
+    const under = fx < 0 || fy < 0 || fx >= room.w || fy >= room.h ? TILE.SOLID : col[fy * room.w + fx];
+    if (clear && under !== TILE.EMPTY && under !== TILE.HAZARD) return d;
+  }
+  return 12;
+}
 
-export const RUN_PHASE = Object.freeze({ PLAY: 0, IRIS_CLOSE: 1, IRIS_OPEN: 2 });
+/** Version of the run record (serialize / resume). */
+export const RUN_SAVE_VERSION = 2;
+
+export const RUN_PHASE = Object.freeze({ PLAY: 0, IRIS_CLOSE: 1, IRIS_OPEN: 2, SAFEHOUSE: 3 });
 
 const pos2 = new Float32Array(2);
 
@@ -55,7 +95,7 @@ function roomTypeOf(room) {
 /**
  * @param {number} seed
  * @param {object} meta   game/meta.js meta
- * @param {{world: object, generateLevel: (biomeId:string, seed:number, runes:number) => object,
+ * @param {{world: object, generateLevel: (biomeId:string, seed:number, runes:number, opts:{via:string}) => object,
  *          bus?: {emit: Function}, pickups?: object, interact?: object, hooks?: object, units?: 'tile'|'px',
  *          save?: {write: (key:string, data:object) => boolean, clear: (key:string) => void},
  *          startBiome?: string}} deps
@@ -72,7 +112,7 @@ export function createRun(seed, meta, deps) {
   const N = FX.irisWipeTicks;
 
   let pendingRoom = -1, pendingPortal = -1, pendingExit = -1, wipeTick = 0;
-  let spawnedHere = 0;
+  let spawnedHere = 0, knownRunes = meta.runes | 0, resuming = false, pendingHero = null;
 
   /** The other end of a portal: fills linkOut[0] = room, [1] = portal. False when it leads nowhere. */
   const linkOut = new Int32Array(2);
@@ -107,18 +147,113 @@ export function createRun(seed, meta, deps) {
     }
   }
 
+  /** Medkit charges when full: the carried medkit's own (run.flaskBase) plus the bench charges. */
+  const flaskCap = () => (run.flaskBase || 1) - 1 + (meta.medkitCharges ? meta.medkitCharges() : 1);
+
   function resetCounters() {
     run.cells = 0;
     run.gold = meta.has && meta.has('startBits') ? RUN_TUNE.startBitsUnlock : 0;
     run.scrolls[0] = 0; run.scrolls[1] = 0; run.scrolls[2] = 0;
-    run.flaskMax = meta.medkitCharges ? meta.medkitCharges() : 1;
+    run.flaskMax = flaskCap();
     run.flask = run.flaskMax;
     run.timeTicks = 0; run.kills = 0;
     run.dead = false; run.won = false; run.deathTicks = 0; run.lostCells = 0; run.banked = 0;
-    run.biomesEntered = 0;
+    run.biomesEntered = 0; run.levelRunes = 0; run.via = ''; run.entryPortal = 0; run.safehouse = null;
+    knownRunes = meta.runes | 0; pendingHero = null;
     run.phase = RUN_PHASE.PLAY; run.iris = 0; run.busy = false;
     run.level = null; run.room = null; run.roomIndex = -1; run.biomeId = ''; run.biomeIndex = -1; run.depth = 0;
     pendingRoom = -1; pendingPortal = -1; pendingExit = -1; wipeTick = 0;
+  }
+
+  /** Bring the loaded level's rune locks (and the look of those portals) up to the runes held now. */
+  function refreshLocks() {
+    const level = run.level;
+    if (!level || !level.exits) return;
+    for (const e of level.exits) {
+      const need = e.rune | 0;
+      if (!need) continue;
+      const locked = (meta.runes & need) !== need;
+      e.locked = locked;
+      const rm = level.rooms[e.room], p = rm && rm.portals[e.portal];
+      if (!p) continue;
+      p.locked = locked;
+      const item = rm.decor && rm.decor.find((it) => it.portal === e.portal);
+      if (item) { item.ramp = locked ? 'neon_purple' : PORTAL_ROLE_RAMP[PORTAL_ROLE.EXIT]; item.shade = locked ? -1 : 0; }
+    }
+  }
+
+  function noticeRunes() {
+    const now = meta.runes | 0;
+    if (now === knownRunes) return;
+    const fresh = now & ~knownRunes;
+    knownRunes = now;
+    const pl = run.player;
+    if (pl) pl.abilities = (pl.abilities | 0) | now;
+    refreshLocks();
+    if (hooks.onRune && fresh) hooks.onRune(fresh);
+    run.autosave();
+  }
+
+  /** The runes and the bench upgrades on the bound hero. Safe to call again after buying. */
+  function applyMeta() {
+    const pl = run.player;
+    if (!pl) return;
+    pl.abilities = (pl.abilities | 0) | (meta.runes | 0);
+    const bonus = meta.bonusHp ? meta.bonusHp() : 0;
+    const add = bonus - (pl.benchHp | 0);
+    if (add !== 0 && typeof pl.maxHp === 'number') { pl.benchHp = bonus; pl.maxHp += add; pl.hp = Math.min(pl.maxHp, pl.hp + Math.max(0, add)); }
+    if (pl.refreshDamage && run.combat) {
+      if (!pl.chipDamage) {
+        const chips = pl.chipDamage = pl.refreshDamage;
+        pl.refreshDamage = () => { chips(); run.combat.damageMul[pl.id] *= meta.damageMul ? meta.damageMul() : 1; };
+      }
+      pl.refreshDamage();
+    }
+  }
+
+  /** The hero as a saved record, or null without one. */
+  function heroRecord() {
+    const pl = run.player;
+    if (!pl) return pendingHero;
+    return {
+      hp: Math.ceil(pl.hp), shield: Math.round(pl.shield || 0), energy: pl.energy || 0,
+      chips: pl.chips ? [pl.chips[0], pl.chips[1], pl.chips[2]] : [0, 0, 0],
+    };
+  }
+
+  /** Put a saved hero on the bound one: chips first (they raise max health), then what was left. */
+  function applyHero() {
+    const pl = run.player, h = pendingHero;
+    if (!pl || !h) return;
+    pendingHero = null;
+    if (pl.chips && Array.isArray(h.chips)) for (let c = 0; c < 3; c++) while (pl.chips[c] < Math.min(99, h.chips[c] | 0)) applyScroll(pl, c);
+    if (h.hp > 0) pl.hp = Math.min(pl.maxHp, h.hp);
+    if (typeof h.shield === 'number' && pl.maxShield !== undefined) pl.shield = Math.min(pl.maxShield, Math.max(0, h.shield));
+    if (typeof h.energy === 'number') pl.energy = Math.min(COMBAT.energyPips, Math.max(0, h.energy));
+    pl.medkits = run.flask;
+  }
+
+  /** Generate a biome's level and make it the current one; no room is loaded yet. */
+  function loadLevel(biomeId, runes, via) {
+    leaveRoom();
+    world.setRoom(null);
+    const levelSeed = hash2i(run.seed | 0, run.biomesEntered * 7919 + 1);
+    const level = deps.generateLevel(biomeId, levelSeed, runes, { via });
+    if (!level || !level.rooms || level.rooms.length === 0) throw new Error('run.enterBiome: generateLevel("' + biomeId + '") returned no rooms');
+    run.level = level; run.room = null; run.roomIndex = -1;
+    run.biomeId = biomeId; run.levelRunes = runes; run.via = via;
+    run.biomeIndex = BIOME_IDS.indexOf(biomeId);
+    const g = WORLD_GRAPH_DEF[biomeId];
+    run.depth = g ? g.depth : run.biomesEntered;
+    run.biomesEntered++;
+    knownRunes = meta.runes | 0;
+    refreshLocks();
+    return level;
+  }
+
+  function announceBiome() {
+    if (hooks.onBiome) hooks.onBiome(run.level, run.biomeId);
+    if (bus) bus.emit(EVENT.BIOME_ENTER, run.biomeIndex, run.depth, 0, 0);
   }
 
   function leaveRoom() {
@@ -139,6 +274,13 @@ export function createRun(seed, meta, deps) {
     gold: 0,              // Bits
     scrolls: [0, 0, 0],   // stat chips by SCROLL colour
     flask: 1, flaskMax: 1,// medkit charges
+    flaskBase: 1,         // charges of the medkit the hero carries; bench charges add to it
+    /** RUNE bits the current level was generated with, how it was entered, and the portal of the last room swap. */
+    levelRunes: 0, via: '', entryPortal: 0,
+    /** {to, via} while the safehouse is open. */
+    safehouse: null,
+    /** The hero and combat given to bindPlayer(). */
+    player: null, combat: null,
     timeTicks: 0, kills: 0,
     banked: 0,            // cells banked by this run
     lostCells: 0,         // cells lost at death (death screen)
@@ -149,24 +291,13 @@ export function createRun(seed, meta, deps) {
     /** True during the wipe: no input, no damage. */
     busy: false,
 
-    /** Generate the biome's level and enter its entrance room. */
-    enterBiome(biomeId) {
-      leaveRoom();
-      world.setRoom(null);
-      const levelSeed = hash2i(run.seed | 0, run.biomesEntered * 7919 + 1);
-      const level = deps.generateLevel(biomeId, levelSeed, meta.runes | 0);
-      if (!level || !level.rooms || level.rooms.length === 0) throw new Error('run.enterBiome: generateLevel("' + biomeId + '") returned no rooms');
-      run.level = level; run.room = null; run.roomIndex = -1;
-      run.biomeId = biomeId;
-      run.biomeIndex = BIOME_IDS.indexOf(biomeId);
-      const g = WORLD_GRAPH_DEF[biomeId];
-      run.depth = g ? g.depth : run.biomesEntered;
-      run.biomesEntered++;
-      if (hooks.onBiome) hooks.onBiome(level, biomeId);
-      if (bus) bus.emit(EVENT.BIOME_ENTER, run.biomeIndex, run.depth, 0, 0);
+    /** Generate the biome's level and enter its entrance room. `via` 'secret': by a hidden way. */
+    enterBiome(biomeId, via) {
+      run.safehouse = null;
+      const level = loadLevel(biomeId, meta.runes | 0, via || '');
+      announceBiome();
       const en = level.entrance || { room: 0, portal: 0 };
       run.enterRoom(en.room, en.portal);
-      save.write('run', run.serialize());
       return level;
     },
 
@@ -181,7 +312,7 @@ export function createRun(seed, meta, deps) {
       leaveRoom();
       const st = ensureRoomState(room);
       st.visited = true;
-      run.room = room; run.roomIndex = roomIndex;
+      run.room = room; run.roomIndex = roomIndex; run.entryPortal = portalIndex;
       world.setRoom(room);
 
       let x, y, facing = 1;
@@ -189,7 +320,7 @@ export function createRun(seed, meta, deps) {
       if (p) {
         anchorPos(p, units, pos2);
         facing = p.side === 'R' ? -1 : 1;
-        x = pos2[0] + facing * RUN_TUNE.portalInset; y = pos2[1];
+        x = pos2[0] + facing * arrivalInset(room, pos2[0], pos2[1], facing); y = pos2[1];
       } else if (typeof room.spawnX === 'number') { x = room.spawnX; y = room.spawnY; }
       else { x = room.w * 8; y = 32; }
 
@@ -210,6 +341,7 @@ export function createRun(seed, meta, deps) {
 
       if (bus) bus.emit(EVENT.ROOM_ENTER, roomIndex, portalIndex < 0 ? 0 : portalIndex, 0, 0);
       run.phase = RUN_PHASE.IRIS_OPEN; wipeTick = 0; run.iris = 1; run.busy = true;
+      run.autosave();
       return room;
     },
 
@@ -248,8 +380,10 @@ export function createRun(seed, meta, deps) {
     /** Once per tick, after combat and before the HUD. */
     update() {
       if (run.dead) { run.deathTicks++; return; }
-      if (run.won) return;
+      if (run.won || run.phase === RUN_PHASE.SAFEHOUSE) return;
       run.timeTicks++;
+      noticeRunes();
+      if (run.timeTicks === 1) run.autosave();       // no timer: saves are tied to events (no allocation in steady play)
       if (run.phase === RUN_PHASE.IRIS_CLOSE) {
         wipeTick++;
         run.iris = wipeTick >= N ? 1 : wipeTick / N;
@@ -271,6 +405,7 @@ export function createRun(seed, meta, deps) {
       if (st && !st.cleared && world.hostileCount() === 0) {
         st.cleared = true;
         if (bus) bus.emit(EVENT.ROOM_CLEAR, run.roomIndex, 0, 0, 0);
+        run.autosave();
       }
     },
 
@@ -292,8 +427,52 @@ export function createRun(seed, meta, deps) {
       run.enterPassage();
       const to = ex ? ex.to : null;
       if (!to || !WORLD_GRAPH_DEF[to]) { run.win(); return true; }
-      run.enterBiome(to);
+      const via = ex.secret ? 'secret' : '';
+      if (!hooks.onSafehouse) { run.enterBiome(to, via); return true; }
+      run.safehouse = { to, via };
+      run.phase = RUN_PHASE.SAFEHOUSE; run.busy = true; run.iris = 1;
+      run.autosave();
+      hooks.onSafehouse(run);
       return true;
+    },
+
+    /** The safehouse is left: take up what was bought and go on. @returns {boolean} false outside it */
+    leaveSafehouse() {
+      const s = run.safehouse;
+      if (!s || run.dead || run.won) return false;
+      run.safehouse = null;
+      run.refreshUpgrades();
+      run.enterBiome(s.to, s.via);
+      return true;
+    },
+
+    /** Bench upgrades onto the run and the hero; the medkit is filled. */
+    refreshUpgrades() {
+      run.flaskMax = flaskCap();
+      run.flask = run.flaskMax;
+      applyMeta();
+      if (run.player) run.player.medkits = run.flask;
+    },
+
+    /** The hero of this run (call after each new player is made). */
+    bindPlayer(player, combat) {
+      run.player = player || null; run.combat = combat || null;
+      applyMeta();
+      applyHero();
+    },
+
+    /** A rune taken: permanent from this moment; exits that need it open. */
+    grantRune(bit) {
+      meta.grantRune(bit);
+      if (run.player) run.player.abilities = (run.player.abilities | 0) | bit;
+      if (bus) bus.emit(EVENT.RUNE, bit, 0, 0, 0);
+      noticeRunes();
+    },
+
+    /** Write the run now (see the header for when it is called by itself). @returns {boolean} written */
+    autosave() {
+      if (resuming || run.dead || run.won || !run.level || run.timeTicks === 0) return false;
+      return save.write('run', run.serialize()) !== false;
     },
 
     win() {
@@ -354,37 +533,99 @@ export function createRun(seed, meta, deps) {
       return true;
     },
 
-    /** What pv.run holds (SYNTHESIS 1.10): written when a biome is entered, cleared on death and win. */
+    /** What pv.run holds (SYNTHESIS 1.10): the run, where it stands and what its rooms remember. */
     serialize() {
+      const level = run.level;
+      const rooms = level ? level.rooms.map((rm) => {
+        const st = ensureRoomState(rm);
+        const floor = rm === run.room && pickups && pickups.snapshot ? pickups.snapshot() : st.pickups.slice();
+        return {
+          t: rm.template || '', visited: st.visited, cleared: st.cleared, kills: st.kills,
+          dead: Array.from(st.dead, (v) => v | 0), used: Array.from(st.used, (v) => v | 0), looted: Array.from(st.looted, (v) => v | 0), pickups: floor,
+        };
+      }) : [];
       return {
+        v: RUN_SAVE_VERSION,
         seed: run.seed, biomeId: run.biomeId, biomesEntered: run.biomesEntered,
         cells: run.cells, gold: run.gold, scrolls: [run.scrolls[0], run.scrolls[1], run.scrolls[2]],
         flask: run.flask, timeTicks: run.timeTicks, kills: run.kills, banked: run.banked,
+        levelRunes: run.levelRunes, via: run.via, room: run.roomIndex, portal: run.entryPortal, rooms,
+        safehouse: run.safehouse ? { to: run.safehouse.to, via: run.safehouse.via } : null,
+        hero: heroRecord(),
       };
+    },
+
+    /**
+     * Load a serialize() record into this run: the same level from the same seed, its rooms as they
+     * were left, the hero back in the room he was in (at the portal he came in by) with what he had.
+     * A record whose rooms no longer match the level (the templates changed) starts the biome again.
+     * @returns {boolean} false when the record is not a usable save
+     */
+    resume(obj) {
+      if (!usableSave(obj)) return false;
+      const n = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0);
+      resuming = true;
+      try {
+        leaveRoom();
+        world.setRoom(null);
+        resetCounters();
+        run.seed = obj.seed >>> 0;
+        run.biomesEntered = Math.max(0, n(obj.biomesEntered) - 1);
+        const level = loadLevel(obj.biomeId, obj.levelRunes === undefined ? meta.runes | 0 : n(obj.levelRunes), obj.via === 'secret' ? 'secret' : '');
+        const saved = Array.isArray(obj.rooms) ? obj.rooms : [];
+        const same = saved.length === level.rooms.length && saved.every((s, i) => s && s.t === (level.rooms[i].template || ''));
+        if (same) {
+          level.rooms.forEach((rm, i) => {
+            const s = saved[i], st = ensureRoomState(rm);
+            st.visited = !!s.visited; st.cleared = !!s.cleared; st.kills = n(s.kills);
+            for (const k of ['dead', 'used', 'looted', 'pickups']) st[k] = Array.isArray(s[k]) ? s[k].slice() : [];
+          });
+        }
+        run.cells = n(obj.cells); run.gold = n(obj.gold);
+        if (Array.isArray(obj.scrolls)) for (let i = 0; i < 3; i++) run.scrolls[i] = n(obj.scrolls[i]);
+        run.flask = Math.min(run.flaskMax, n(obj.flask));
+        run.timeTicks = n(obj.timeTicks); run.kills = n(obj.kills); run.banked = n(obj.banked);
+        pendingHero = obj.hero && typeof obj.hero === 'object' ? obj.hero : null;
+        announceBiome();
+        const en = level.entrance || { room: 0, portal: 0 };
+        if (same && level.rooms[obj.room]) run.enterRoom(obj.room, typeof obj.portal === 'number' ? obj.portal : -1);
+        else run.enterRoom(en.room, en.portal);
+        applyHero();
+      } finally { resuming = false; }
+      const s = obj.safehouse;
+      if (s && WORLD_GRAPH_DEF[s.to] && hooks.onSafehouse) {
+        run.safehouse = { to: s.to, via: s.via === 'secret' ? 'secret' : '' };
+        run.phase = RUN_PHASE.SAFEHOUSE; run.busy = true; run.iris = 1;
+        hooks.onSafehouse(run);
+      } else if (s && WORLD_GRAPH_DEF[s.to]) run.enterBiome(s.to, s.via);
+      return true;
     },
   };
 
   resetCounters();
   world.onKill = onKill;
-  if (interact) { interact.onPortal = run.usePortal; interact.portalLocked = run.portalLocked; }
+  if (interact) {
+    interact.onPortal = run.usePortal; interact.portalLocked = run.portalLocked;
+    interact.onRune = run.grantRune;
+    interact.hasRune = (bit) => (meta.runes & bit) === bit;
+    interact.onUsed = run.autosave;
+  }
   return run;
 }
 
+/** True when the object can be given to run.resume(). */
+export function usableSave(obj) {
+  return !!obj && typeof obj === 'object' && typeof obj.seed === 'number' && typeof obj.biomeId === 'string' && !!WORLD_GRAPH_DEF[obj.biomeId];
+}
+
 /**
- * Rebuild a run from run.serialize() output. The biome is generated again from the same seed
- * and entered at its entrance; room states inside the biome are not kept.
+ * A new run object from run.serialize() output (run.resume does the work).
  * Returns null when the object is not a usable save.
  */
 export function restoreRun(obj, meta, deps) {
-  if (!obj || typeof obj !== 'object' || typeof obj.seed !== 'number' || typeof obj.biomeId !== 'string' || !WORLD_GRAPH_DEF[obj.biomeId]) return null;
+  if (!usableSave(obj)) return null;
   const run = createRun(obj.seed, meta, deps);
-  const n = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0);
-  run.biomesEntered = Math.max(0, n(obj.biomesEntered) - 1);
-  run.enterBiome(obj.biomeId);
-  run.cells = n(obj.cells); run.gold = n(obj.gold);
-  if (Array.isArray(obj.scrolls)) for (let i = 0; i < 3; i++) run.scrolls[i] = n(obj.scrolls[i]);
-  run.flask = Math.min(run.flaskMax, n(obj.flask));
-  run.timeTicks = n(obj.timeTicks); run.kills = n(obj.kills); run.banked = n(obj.banked);
+  run.resume(obj);
   return run;
 }
 

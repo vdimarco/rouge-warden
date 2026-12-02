@@ -1,0 +1,32 @@
+{
+  "id": "foreman",
+  "name": "THE FOREMAN",
+  "note": "Boss (game/boss.js, not game/enemies.js). Times in s, distances px, speeds px/s. Boxes are from the feet centre, x forward, y down.",
+  "rig": "foreman",
+  "clips": ["idle", "walk", "slam_windup", "slam", "cannon_windup", "cannon", "charge_windup", "charge", "stun", "roar", "death"],
+  "w": 44,
+  "h": 84,
+  "hp": 2400,
+  "introTime": 1.4,
+  "roarTime": 1.2,
+  "deathTime": 2.8,
+  "keepDistance": 56,
+  "phases": [
+    { "hpBelow": 1.0,  "walk": 38, "gap": 0.75, "attacks": ["slam", "cannon", "slam", "charge"], "telegraphMul": 1.0,  "slams": 1, "globs": 3, "shockwave": false },
+    { "hpBelow": 0.66, "walk": 48, "gap": 0.55, "attacks": ["slam", "charge", "cannon"],         "telegraphMul": 0.88, "slams": 1, "globs": 4, "shockwave": true },
+    { "hpBelow": 0.33, "walk": 62, "gap": 0.35, "attacks": ["charge", "slam", "cannon"],         "telegraphMul": 0.76, "slams": 2, "globs": 6, "shockwave": true }
+  ],
+  "slam": {
+    "telegraph": 0.95, "followTelegraph": 0.55, "active": 0.14, "recover": 0.8, "damage": 34, "knockX": 220, "knockY": 140,
+    "box": { "x": 0, "y": -80, "w": 84, "h": 80 }, "reach": 84,
+    "wave": { "speed": 165, "w": 14, "h": 13, "damage": 18, "life": 1.5, "start": 60 }
+  },
+  "cannon": {
+    "telegraph": 0.85, "interval": 0.16, "recover": 0.8, "damage": 18, "knockX": 150, "knockY": 100,
+    "gravity": 420, "speed": 165, "timeMin": 0.7, "timeMax": 1.35, "spread": 38, "splash": 15, "muzzle": { "x": 20, "y": -62 }
+  },
+  "charge": {
+    "telegraph": 0.9, "speed": 255, "speedPerPhase": 25, "maxTime": 1.7, "recover": 1.0, "stun": 1.5, "damage": 28, "knockX": 260, "knockY": 170,
+    "box": { "x": -6, "y": -44, "w": 40, "h": 44 }
+  }
+}

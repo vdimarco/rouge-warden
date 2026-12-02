@@ -7,6 +7,10 @@
 // crate, barrel, terminal, strip_light, portal (G5), silhouette (foreground, ramp 0), sign,
 // pipe (variant 0 run, horizontal when w >= h; 1 elbow, outer corner top-left, flip mirrors it),
 // lamp (rod, shade and bulb; its ramp is the light colour), drape (hanging cable loops).
+// Biome props (world/dressing.js): lantern, stall, bunting, glyph, crowd, chain (variant 1 hook,
+// 2 weight), furnace, pilot, pour (variant 1 sludge), vending, unit (0 AC, 1 junction box, 2 vent,
+// 3 antenna), crystal, junk (foreground cluster), heat (a light with no picture). lantern, glyph and
+// crystal take their colour from `ramp`; give them one.
 //
 // DecorItem = { type: string | number, x, y, w?, h?,     // top-left world px and size px
 //               ramp?: string | number,   // palette ramp name or id; 0 / absent = the type's default.
@@ -41,8 +45,10 @@ import { MATERIAL_UNIFORMS, MR, matRampTable, setMaterialUniforms, registerMater
 
 export { registerMaterialChunks };
 
-export const DECOR = Object.freeze({ RAILING: 0, LADDER: 1, GIRDER: 2, CABLE: 3, CRATE: 4, BARREL: 5, TERMINAL: 6, STRIP_LIGHT: 7, PORTAL: 8, SILHOUETTE: 9, SIGN: 10, PIPE: 11, LAMP: 12, DRAPE: 13 });
-export const DECOR_NAMES = Object.freeze(['railing', 'ladder', 'girder', 'cable', 'crate', 'barrel', 'terminal', 'strip_light', 'portal', 'silhouette', 'sign', 'pipe', 'lamp', 'drape']);
+export const DECOR = Object.freeze({ RAILING: 0, LADDER: 1, GIRDER: 2, CABLE: 3, CRATE: 4, BARREL: 5, TERMINAL: 6, STRIP_LIGHT: 7, PORTAL: 8, SILHOUETTE: 9, SIGN: 10, PIPE: 11, LAMP: 12, DRAPE: 13,
+  LANTERN: 14, STALL: 15, BUNTING: 16, GLYPH: 17, CROWD: 18, CHAIN: 19, FURNACE: 20, PILOT: 21, POUR: 22, VENDING: 23, UNIT: 24, CRYSTAL: 25, JUNK: 26, HEAT: 27 });
+export const DECOR_NAMES = Object.freeze(['railing', 'ladder', 'girder', 'cable', 'crate', 'barrel', 'terminal', 'strip_light', 'portal', 'silhouette', 'sign', 'pipe', 'lamp', 'drape',
+  'lantern', 'stall', 'bunting', 'glyph', 'crowd', 'chain', 'furnace', 'pilot', 'pour', 'vending', 'unit', 'crystal', 'junk', 'heat']);
 /** Default size, layer and light (radius, intensity, height; radius 0 = none) per type. */
 export const DECOR_DEFAULTS = Object.freeze([
   /* railing     */ { w: 32, h: 10, layer: LAYER.DECOR_BACK, light: [0, 0, 0] },
@@ -59,6 +65,20 @@ export const DECOR_DEFAULTS = Object.freeze([
   /* pipe        */ { w: 64, h: 10, layer: LAYER.DECOR_BACK, light: [0, 0, 0] },
   /* lamp        */ { w: 16, h: 24, layer: LAYER.DECOR_BACK, light: [128, 1.35, 12] },
   /* drape       */ { w: 24, h: 36, layer: LAYER.DECOR_BACK, light: [0, 0, 0] },
+  /* lantern     */ { w: 11, h: 20, layer: LAYER.DECOR_BACK, light: [56, 0.8, 8] },
+  /* stall       */ { w: 46, h: 40, layer: LAYER.DECOR_BACK, light: [56, 0.7, 10] },
+  /* bunting     */ { w: 96, h: 24, layer: LAYER.DECOR_BACK, light: [0, 0, 0] },
+  /* glyph       */ { w: 18, h: 22, layer: LAYER.DECOR_BACK, light: [44, 0.45, 6] },
+  /* crowd       */ { w: 96, h: 14, layer: LAYER.DECOR_FRONT, light: [0, 0, 0] },
+  /* chain       */ { w: 11, h: 64, layer: LAYER.DECOR_BACK, light: [0, 0, 0] },
+  /* furnace     */ { w: 44, h: 44, layer: LAYER.DECOR_BACK, light: [72, 0.7, 10] },
+  /* pilot       */ { w: 9, h: 20, layer: LAYER.DECOR_BACK, light: [44, 0.9, 8] },
+  /* pour        */ { w: 14, h: 64, layer: LAYER.DECOR_BACK, light: [88, 0.6, 10] },
+  /* vending     */ { w: 20, h: 30, layer: LAYER.DECOR_BACK, light: [40, 0.55, 8] },
+  /* unit        */ { w: 24, h: 18, layer: LAYER.DECOR_BACK, light: [0, 0, 0] },
+  /* crystal     */ { w: 16, h: 14, layer: LAYER.DECOR_BACK, light: [34, 0.4, 6] },
+  /* junk        */ { w: 56, h: 26, layer: LAYER.DECOR_FRONT, light: [0, 0, 0] },
+  /* heat        */ { w: 32, h: 4, layer: LAYER.DECOR_BACK, light: [72, 0.45, 8] },
 ]);
 export const DECOR_LIGHT_FLOATS = 8;
 /** Cosine of the half angle of a strip light's downward cone (about 65 degrees). */
@@ -299,6 +319,10 @@ PvMat dStrip(vec2 p, vec2 s) {
   if (y < 0) { if (x == 2 || x == w - 3) m.shade = -1; else m.ramp = -1; return m; }   // hanger rods
   if (y == 0) { m.shade = 0; return m; }
   if (y == 1 || x == 0 || x == w - 1) { m.shade = -1; return m; }
+  if (dGlow() == uMatRamp[MR_FLAME] || dGlow() == uMatRamp[MR_RED]) {                        // Foundry: a caged lamp, bars over a low orange tube
+    if ((x & 5) == 5 || x < 4 || x >= w - 4) { m.shade = -2; return m; }
+    dEmit(m, dGlow(), y == 2 ? 4 : 3, y == 2 ? 2.2 : 1.4); return m;
+  }
   if (y == 2) dEmit(m, dGlow(), 7, 7.0); else dEmit(m, dGlow(), 5, 5.0);
   return m;
 }
@@ -369,6 +393,292 @@ PvMat dSign(vec2 p, vec2 s, int seed) {
   return m;
 }
 
+// ---- Neon Bazaar, Foundry Deck and Undercroft props (world/dressing.js places them). ----
+void dFlat(inout PvMat m, int slot, int level, float em) { dEmit(m, uMatRamp[slot], level, em); }
+PvMat dBase(int slot, int shade) { PvMat m = matNew(slot, shade, 4.0, GF_RECV_SHADOW); m.dither = 0.0; return m; }
+void dNone(inout PvMat m) { m.ramp = -1; }
+
+// Paper lantern on a cord: ribbed barrel with dark caps and a tassel. s.y includes the cord.
+PvMat dLantern(vec2 p, vec2 s, int variant) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y), top = h - 15;
+  PvMat m = dBase(MR_CABLE, 0);
+  int cx = abs(2 * x + 1 - w) / 2, r = y - top;
+  if (r < 0) { if (cx != 0) dNone(m); return m; }
+  if (r < 2 || (r >= 11 && r < 13)) { if (cx > 2) dNone(m); else m.shade = 1; return m; }
+  if (r >= 13) { if (cx != 0) dNone(m); else dEmit(m, vMat.x, 3, 0.5); return m; }
+  float d = length(vec2(float(cx) / 5.6, (float(r) - 6.0) / 5.6));
+  if (d > 1.0) { dNone(m); return m; }
+  int lv = cx < 2 ? 6 : (cx < 4 ? 5 : 4);
+  if ((r & 1) == 0) lv -= 1;
+  dEmit(m, vMat.x != 0 ? vMat.x : uMatRamp[MR_HAZARD], lv, lv >= 5 ? 1.8 : 1.1);
+  return m;
+}
+// Street food cart: striped scalloped awning, posts, a lit counter with goods, body and wheels.
+// variant: 0 red and cream, 1 yellow and orange-brown, 2 cyan and white. vMat.x = light ramp.
+PvMat dStall(vec2 p, vec2 s, int variant, int seed) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_RUST, 0);
+  int a = variant == 1 ? uMatRamp[MR_HAZARD] : (variant == 2 ? uMatRamp[MR_ZONE_R] : uMatRamp[MR_RED]);
+  if (y < 11) {
+    int inset = y < 3 ? 3 - y : 0;
+    if (x < inset || x >= w - inset) { dNone(m); return m; }
+    bool stripe = ((x + 1) / 5 & 1) == 0;
+    int k = matMod(x + 1, 5);
+    if (y > 7 && y - 8 > min(k, 4 - k)) { dNone(m); return m; }
+    if (stripe) dEmit(m, a, y == 0 ? 5 : (y > 6 ? 3 : 4), 0.8);
+    else dEmit(m, uMatRamp[MR_SHELL], y > 6 ? 5 : 7, 0.5);
+    return m;
+  }
+  int ct = h - 17;                                            // counter top row
+  if (y < ct) {
+    if (x == 2 || x == 3 || x == w - 3 || x == w - 4) { m.ramp = uMatRamp[MR_RUST]; m.shade = (x == 2 || x == w - 4) ? 1 : -1; return m; }
+    if (x < 3 || x > w - 4) { dNone(m); return m; }
+    if (y == 12 && matMod(x, 8) == 4) { dFlat(m, MR_HAZARD, 7, 2.6); return m; }          // bulbs
+    // goods heaped on the counter
+    int g = (x - 5) / 7, gx = matMod(x - 5, 7);
+    int gh = 2 + int(pvRand2(ivec2(g, seed)) * 6.0);
+    if (x > 5 && x < w - 6 && y >= ct - gh && gx < 6 && !(y == ct - gh && (gx == 0 || gx == 5))) {
+      float c = pvRand2(ivec2(g, seed + 3));
+      dFlat(m, c < 0.5 ? MR_HAZARD : (c < 0.75 ? MR_RED : MR_ZONE_R), y == ct - gh ? 6 : (((y + gx) & 3) == 0 ? 3 : 4), 0.45);
+      return m;
+    }
+    dFlat(m, MR_RUST, y < 15 ? 1 : 2, 0.0);                  // warm dark inside
+    return m;
+  }
+  if (y == ct) { dFlat(m, MR_SHELL, 6, 0.3); return m; }
+  if (y == ct + 1) { m.ramp = uMatRamp[MR_RUST]; m.shade = -2; return m; }
+  // wheels
+  float wl = length(vec2(p.x - 10.0, p.y - float(h - 5))), wr = length(vec2(p.x - float(w - 10), p.y - float(h - 5)));
+  float wd = min(wl, wr);
+  if (wd < 5.0) { m.ramp = uMatRamp[MR_STEEL]; m.shade = wd > 3.4 ? -2 : (wd > 2.0 ? 1 : -1); if (wd < 1.2) m.shade = 2; return m; }
+  if (y >= h - 5 || x < 1 || x >= w - 1) { dNone(m); return m; }
+  m.ramp = variant == 2 ? uMatRamp[MR_GLASS] : (variant == 0 ? uMatRamp[MR_RED] : uMatRamp[MR_RUST]);
+  int sh = variant == 0 ? -2 : 0;
+  m.shade = y == ct + 2 ? sh + 2 : ((x & 7) == 0 ? sh - 1 : sh);
+  if (x == 1 || x == w - 2) m.shade = sh - 2;
+  return m;
+}
+// A sagging wire with flags and small lamps.
+PvMat dBunting(vec2 p, vec2 s, int seed) {
+  PvMat m = dBase(MR_CABLE, 0);
+  float sag = max(s.y - 14.0, 2.0);
+  int slot = int(p.x) / 13, lx = int(p.x) - slot * 13;
+  float tc = (float(slot * 13) + 6.5) / s.x;
+  int hy = int(floor(p.y - (1.0 + sag * 4.0 * tc * (1.0 - tc))));
+  float h = pvRand2(ivec2(slot, seed + 11));
+  if (h < 0.5 && lx >= 2 && lx < 11 && hy >= 1 && hy < 11 && !(hy > 7 && abs(lx - 6) < hy - 7)) {
+    int slotR = h < 0.17 ? MR_ZONE_L : (h < 0.34 ? MR_ZONE_R : MR_HAZARD);
+    dFlat(m, slotR, lx < 4 ? 3 : 4, 0.35);
+    return m;
+  }
+  if (h > 0.76 && hy >= 1 && hy < 5 && lx >= 5 && lx < 8) { dFlat(m, MR_HAZARD, 6 + (lx == 6 ? 1 : 0), 2.4); return m; }
+  float t = p.x / s.x;
+  if (abs(p.y - (1.0 + sag * 4.0 * t * (1.0 - t))) < max(0.6, abs(sag * 4.0 * (1.0 - 2.0 * t) / s.x) * 0.5)) { m.shade = 2; return m; }
+  dNone(m); return m;
+}
+// Floating glyph board: pale frame, saturated face, blocky strokes.
+PvMat dGlyph(vec2 p, vec2 s, int seed) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_STEEL, -2);
+  bool ex = x == 0 || x == w - 1, ey = y == 0 || y == h - 1;
+  if (ex && ey) { dNone(m); return m; }
+  if (ex || ey) { dEmit(m, vMat.x, 4, 1.2); return m; }
+  if (x == 1 || y == 1 || x == w - 2 || y == h - 2) { dEmit(m, vMat.x, 2, 0.8); return m; }
+  int gx = (x - 4) / 2, gy = (y - 4) / 2, nx = (w - 8) / 2, ny = (h - 8) / 2;
+  if (x >= 4 && y >= 4 && gx < nx && gy < ny) {
+    int blk = gy / 7, ly = gy - blk * 7;
+    bool on = ly < 6 && (ly == int(pvRand2(ivec2(blk, seed)) * 3.0) || (gx == nx / 2 && pvRand2(ivec2(blk, seed + 1)) > 0.3)
+              || pvRand2(ivec2(gx * 7 + gy * 31, seed + 2)) < 0.3 || (ly == 5 && pvRand2(ivec2(blk, seed + 4)) > 0.5));
+    if (on) { dEmit(m, vMat.x, 6, 1.8); return m; }
+  }
+  dEmit(m, vMat.x, 2, 0.6);
+  return m;
+}
+// Foreground crowd: black heads and shoulders with a thin neon rim.
+PvMat dCrowd(vec2 p, vec2 s, int seed) {
+  PvMat m = matNew(MR_VOID, -5, 12.0, GF_UNLIT); m.dither = 0.0;
+  int slot = int(p.x) / 15;
+  float cx = float(slot * 15) + 7.0, h = pvRand2(ivec2(slot, seed));
+  if (h < 0.22) { dNone(m); return m; }
+  float top = 1.0 + floor(h * 5.0);
+  float head = length((p - vec2(cx, top + 3.5)) / vec2(3.5, 3.8));
+  float body = length((p - vec2(cx, top + 14.0)) / vec2(6.8, 8.0));
+  if (head > 1.0 && body > 1.0) { dNone(m); return m; }
+  bool rim = (head <= 1.0 && p.y < top + 1.3) || (head > 1.0 && body > 0.8 && p.y < top + 10.0);
+  if (rim && h > 0.5) dEmit(m, uMatRamp[h > 0.75 ? MR_ZONE_L : MR_PURPLE], 2, 0.3);
+  return m;
+}
+// Heavy chain: alternating links; variant 1 ends in a hook, 2 in a ladle block.
+PvMat dChain(vec2 p, vec2 s, int variant) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_RUST, 0);
+  int cx = x - w / 2, end = h - (variant == 0 ? 0 : 14);
+  if (y < end) {
+    int k = matMod(y, 9);
+    bool ring = abs(cx) <= 2 && k < 6 && (abs(cx) == 2 || k == 0 || k == 5) && !(abs(cx) == 2 && (k == 0 || k == 5));
+    bool bar = cx == 0 && k >= 5;
+    if (!ring && !bar) { dNone(m); return m; }
+    m.shade = ring ? (cx < 0 ? 1 : -1) : 0;
+    return m;
+  }
+  vec2 q = vec2(float(cx), float(y - end));
+  if (variant == 1) {
+    float d = abs(length(q - vec2(-1.0, 9.0)) - 3.5);
+    bool block = abs(cx) <= 4 && q.y < 6.0;
+    if (block) { m.ramp = uMatRamp[MR_HAZARD]; m.shade = q.y < 1.0 ? 0 : -2; if (abs(cx) == 4) m.shade = -3; return m; }
+    if (d < 1.2 && !(q.x < -1.0 && q.y < 9.0)) { dFlat(m, MR_FLAME, 2, 0.4); return m; }
+    dNone(m); return m;
+  }
+  m.ramp = uMatRamp[MR_STEEL];
+  m.shade = q.y < 2.0 ? 2 : (abs(cx) >= 4 ? -2 : (matMod(int(q.y), 4) == 0 ? -2 : 0));
+  if (q.y > 11.0) { if (abs(cx) < 2) dFlat(m, MR_FLAME, 5, 2.0); else dNone(m); }
+  return m;
+}
+// Furnace: a domed iron housing, riveted, with an arched mouth of boiling light and a stack.
+PvMat dFurnace(vec2 p, vec2 s, int variant) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_STEEL, 0);
+  int cx = abs(2 * x + 1 - w) / 2, half_ = w / 2;
+  if (y < 9) { if (cx > 4) dNone(m); else { m.shade = cx == 4 ? -2 : (y == 0 ? 2 : (x < half_ ? 0 : -1)); if (matMod(y, 4) == 3) m.shade = -2; } return m; }
+  int roof = y < 19 ? half_ - 3 - (19 - y) : half_ - 3;
+  if (y >= h - 5) roof = half_;
+  if (cx > roof) { dNone(m); return m; }
+  m.shade = cx == roof ? -2 : (y == 9 || y == h - 5 ? 2 : 0);
+  if (y == 19 || y == 20) m.shade = y == 19 ? 1 : -2;
+  if ((x & 7) == 3 && (y == 23 || y == h - 8) ) m.shade = 2;
+  vec2 q = vec2(float(cx), float(y - 31));
+  float d = q.y < 0.0 ? length(q) - 9.0 : max(q.x - 9.0, q.y - 7.0);
+  if (d < 0.0) {
+    int t = int(floor(uTime.x / 7.0));
+    float n = pvValueNoise(vec2(float(x) / 4.0, float(y + t) / 3.0));
+    if (d > -1.5) dFlat(m, MR_FLAME, 2, 1.2);
+    else if (q.y > 1.0 - n * 7.0) dFlat(m, MR_FLAME, n > 0.62 ? 6 : (n > 0.4 ? 4 : 3), n > 0.62 ? 2.0 : 1.2);
+    else dFlat(m, MR_FLAME, 1, 0.6);
+    if (matMod(x, 5) == 2 && q.y > 3.0) dFlat(m, MR_RUST, 1, 0.0);
+    return m;
+  }
+  if (d < 2.5) { m.ramp = uMatRamp[MR_RUST]; m.shade = d < 1.2 ? 1 : -2; return m; }
+  return m;
+}
+// Blue pilot flame on a short iron post (refs/locked/biome-foundry.png).
+PvMat dPilot(vec2 p, vec2 s, int seed) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_STEEL, 0);
+  int cx = abs(2 * x + 1 - w) / 2;
+  if (y >= h - 7) { if ((y >= h - 2 && cx <= 4) || cx <= 1 || (y == h - 7 && cx <= 3)) { m.shade = y == h - 7 ? 2 : -1; return m; } dNone(m); return m; }
+  int t = int(floor(uTime.x / 5.0));
+  float n = pvRand2(ivec2(t, x + seed));
+  float top = 1.0 + n * 5.0 + float(cx * cx) * 0.9;
+  if (float(y) < top || cx > 3) { dNone(m); return m; }
+  int lv = cx == 0 && y > h - 13 ? 7 : (cx <= 1 ? 5 : 4);
+  dFlat(m, MR_BLUE, lv, lv >= 7 ? 2.4 : 1.5);
+  return m;
+}
+// A falling stream of slag (or, with a sludge ramp, a drain outflow): spout, wobbling column, splash.
+PvMat dPour(vec2 p, vec2 s, int variant) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_STEEL, 0);
+  int cx = x - w / 2;
+  if (y < 6) { m.shade = y == 0 ? 2 : (abs(cx) > w / 2 - 2 ? -2 : -1); if (y == 5) m.shade = 1; return m; }
+  int t = int(floor(uTime.x / 3.0));
+  float n = pvValueNoise(vec2(float(x) / 2.0, float(y - t * 3) / 7.0));
+  float half_ = 2.0 + n * 1.6;
+  if (y > h - 7) half_ += float(y - (h - 7)) * (0.5 + n * 0.5);
+  if (abs(float(cx) + 0.5) > half_) {
+    if (y > h - 16 && pvRand3(ivec3(x, y + t * 2, t >> 1)) > 0.965) { dFlat(m, MR_FLAME, 5, 2.0); if (variant == 1) m.ramp = uMatRamp[MR_RUST]; return m; }
+    dNone(m); return m;
+  }
+  bool edge = abs(float(cx) + 0.5) > half_ - 1.2;
+  if (variant == 1) { dFlat(m, MR_FLAME, edge ? 0 : (n > 0.55 ? 2 : 1), 0.25); return m; }       // sludge
+  dFlat(m, MR_FLAME, edge ? 2 : (n > 0.66 ? 5 : (n > 0.35 ? 4 : 3)), edge ? 0.7 : (n > 0.66 ? 1.7 : 1.1));
+  return m;
+}
+PvMat dVending(vec2 p, vec2 s, int seed) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_PURPLE, -1);
+  if (vMat.x != 0) m.ramp = vMat.x;
+  if (x == 0 || y == 0) { m.shade = 1; return m; }
+  if (x == w - 1 || y >= h - 2) { m.shade = -3; return m; }
+  if (x >= 3 && x < w - 5 && y >= 3 && y < h - 11) {
+    int row = (y - 3) / 4, ly = (y - 3) & 3, it = (x - 3) / 3;
+    if (ly == 3) dFlat(m, MR_SHELL, 4, 0.3);
+    else if (matMod(x - 3, 3) < 2 && ly > 0) { float c = pvRand2(ivec2(it, row + seed)); dFlat(m, c < 0.4 ? MR_HAZARD : (c < 0.7 ? MR_RED : MR_ZONE_R), 4, 0.6); }
+    else dFlat(m, MR_ZONE_R, 3, 0.5);
+    return m;
+  }
+  if (x >= w - 4 && x < w - 2 && y > 4 && y < 12) { dFlat(m, MR_ZONE_R, (y & 2) == 0 ? 5 : 2, 1.0); return m; }
+  if (y >= h - 8 && y < h - 5 && x > 3 && x < w - 5) { m.ramp = uMatRamp[MR_VOID]; m.shade = -3; return m; }
+  return m;
+}
+// Wall and roof hardware: 0 AC unit with a fan, 1 junction box with cables and an LED,
+// 2 vent louvres, 3 roof antenna mast with a beacon.
+PvMat dUnit(vec2 p, vec2 s, int variant, int seed) {
+  int x = int(p.x), y = int(p.y), w = int(s.x), h = int(s.y);
+  PvMat m = dBase(MR_SHELL, -1);
+  if (variant == 3) {
+    int cx = x - w / 2;
+    m.ramp = uMatRamp[MR_STEEL]; m.shade = 0;
+    if (y < 2 && abs(cx) <= 1) { dFlat(m, MR_RED, 5, (int(uTime.x) / 45 + seed) % 2 == 0 ? 2.6 : 0.3); return m; }
+    if (cx == 0) return m;
+    if ((y == 8 || y == 15) && abs(cx) < (y == 8 ? 5 : 7)) { m.shade = -1; return m; }
+    if (y > h - 12 && abs(cx) == (y - (h - 12)) / 2 + 1) { m.shade = -1; return m; }
+    dNone(m); return m;
+  }
+  bool ex = x == 0 || x == w - 1, ey = y == 0 || y == h - 1;
+  if (ex && ey) { dNone(m); return m; }
+  if (y == 0) m.shade = 1; else if (ex || y == h - 1) m.shade = -3;
+  if (variant == 0) {
+    float r = length(p - vec2(s.y * 0.5 + 1.0, s.y * 0.5));
+    float R = s.y * 0.5 - 2.0;
+    if (r < R) {
+      float a = atan(p.y - s.y * 0.5, p.x - s.y * 0.5 - 1.0 + 1e-4) + floor(uTime.x / 4.0) * 0.5 + float(seed);
+      m.ramp = uMatRamp[MR_STEEL]; m.shade = r < 1.5 ? 1 : (fract(a * 3.0 / PV_TAU) < 0.45 ? -1 : -3);
+    } else if (r < R + 1.0) m.shade = -3;
+    else if (x > h + 2 && x < w - 2 && (y & 2) == 0 && y > 2 && y < h - 3) m.shade = -3;
+  } else if (variant == 1) {
+    if (x == w / 2) m.shade = -3;
+    if (y == 3 && (x == 3 || x == w - 4)) dFlat(m, x == 3 ? MR_ZONE_R : MR_RED, 5, 1.6);
+    if (y > h - 6 && !ex && (x % 5) == 2) { m.ramp = uMatRamp[MR_CABLE]; m.shade = 1; }
+  } else { if (!ex && y > 1 && y < h - 2) { m.shade = (y & 3) == 2 ? -3 : ((y & 3) == 3 ? 0 : -2); } }
+  return m;
+}
+// Crystal cluster: three to four faceted shards growing from the floor.
+PvMat dCrystal(vec2 p, vec2 s, int seed) {
+  PvMat m = dBase(MR_CABLE, 0);
+  for (int i = 0; i < 4; i++) {
+    float h1 = pvRand2(ivec2(i, seed)), h2 = pvRand2(ivec2(i, seed + 9));
+    float bx = 2.5 + float(i) * (s.x - 5.0) / 3.0, ht = 5.0 + h1 * (s.y - 5.0), lean = (h2 - 0.5) * 0.6;
+    float up = s.y - p.y, dx = p.x - bx - lean * up;
+    float half_ = 2.3 * min(1.0, (ht - up) / 4.0);
+    if (up >= 0.0 && up < ht && abs(dx) < half_) {
+      int lv = dx < -0.5 ? 4 : (dx < 0.7 ? 3 : 2);
+      if (up > ht - 2.0) lv = 5;
+      dEmit(m, vMat.x, lv, lv >= 4 ? 1.1 : 0.6);
+      return m;
+    }
+  }
+  dNone(m); return m;
+}
+// Foreground junk: a black cluster of tanks, boxes, a leaning pipe and rails, with a broken
+// 1 px rim in the room zone colour so it reads as a shape and not as a hole.
+bool dJunkAt(vec2 p, vec2 s, int seed) {
+  if (p.x < 0.0 || p.x >= s.x || p.y < 0.0 || p.y >= s.y) return false;
+  float up = s.y - p.y;
+  int slot = int(p.x) / 14;
+  float h = pvRand2(ivec2(slot, seed));
+  float lx = p.x - float(slot * 14);
+  float top = 4.0 + h * (s.y - 8.0);
+  if (h < 0.35) return length(vec2((lx - 7.0) / 6.5, max(up - top + 4.0, 0.0) / 4.0)) < 1.0;      // tank
+  if (h < 0.7) return up < top * 0.7 && lx > 1.0 && lx < 13.0;                                     // box
+  return up < 3.0 || abs(lx - 6.0) < 1.5 && up < top + 4.0 || abs(up - top - 3.0) < 1.2;          // post and rail
+}
+PvMat dJunk(vec2 p, vec2 s, int seed) {
+  PvMat m = matNew(MR_VOID, -5, 12.0, GF_UNLIT); m.dither = 0.0;
+  if (!dJunkAt(p, s, seed)) { dNone(m); return m; }
+  if (!dJunkAt(p - vec2(0.0, 1.0), s, seed) && pvRand2(ivec2(int(p.x) >> 2, seed)) > 0.4) dEmit(m, dGlow(), 1, 0.2);
+  return m;
+}
+
 void main() {
   vec2 s = vec2(vParam.zw);
   vec2 p = pvWorld(gl_FragCoord.xy) - vPivot.xy;
@@ -388,7 +698,21 @@ void main() {
   else if (type == ${DECOR.SIGN}) m = dSign(p, s, seed);
   else if (type == ${DECOR.PIPE}) { m = dPipe(p, s, variant, seed); }
   else if (type == ${DECOR.LAMP}) m = dLamp(p, s);
-  else m = dDrape(p, s, seed, variant == 1);
+  else if (type == ${DECOR.DRAPE}) m = dDrape(p, s, seed, variant == 1);
+  else if (type == ${DECOR.LANTERN}) m = dLantern(p, s, variant);
+  else if (type == ${DECOR.STALL}) m = dStall(p, s, variant, seed);
+  else if (type == ${DECOR.BUNTING}) m = dBunting(p, s, seed);
+  else if (type == ${DECOR.GLYPH}) m = dGlyph(p, s, seed);
+  else if (type == ${DECOR.CROWD}) m = dCrowd(p, s, seed);
+  else if (type == ${DECOR.CHAIN}) m = dChain(p, s, variant);
+  else if (type == ${DECOR.FURNACE}) m = dFurnace(p, s, variant);
+  else if (type == ${DECOR.PILOT}) m = dPilot(p, s, seed);
+  else if (type == ${DECOR.POUR}) m = dPour(p, s, variant);
+  else if (type == ${DECOR.VENDING}) m = dVending(p, s, seed);
+  else if (type == ${DECOR.UNIT}) m = dUnit(p, s, variant, seed);
+  else if (type == ${DECOR.CRYSTAL}) m = dCrystal(p, s, seed);
+  else if (type == ${DECOR.JUNK}) m = dJunk(p, s, seed);
+  else discard;                                                 // 'heat' is a light with no picture
   if (m.ramp < 0) discard;
   if (m.emissive <= 0.0) m.shade += vMat.y - 128;
   vec3 n = m.normal;
@@ -481,7 +805,8 @@ export function createDecor(ctx, registry, programs, batcher, opts) { // eslint-
         if (def.light[0] > 0 && it.light !== false && decor.lightCount < 64) {
           const L = decor.lights, k = decor.lightCount++ * DECOR_LIGHT_FLOATS;
           L[k] = x + w * 0.5;
-          L[k + 1] = type === DECOR.STRIP_LIGHT || type === DECOR.LAMP ? y + h + 2 : y + h * 0.5;
+          L[k + 1] = type === DECOR.STRIP_LIGHT || type === DECOR.LAMP ? y + h + 2
+            : (type === DECOR.FURNACE ? y + h - 10 : (type === DECOR.POUR ? y + h - 8 : (type === DECOR.STALL ? y + 16 : y + h * 0.5)));
           L[k + 2] = def.light[0];
           L[k + 3] = ramp || zoneRamp(x + w * 0.5);
           L[k + 4] = def.light[1];

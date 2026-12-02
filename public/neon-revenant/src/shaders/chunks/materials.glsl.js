@@ -35,14 +35,18 @@ import { GFLAG, MATERIAL } from '../../contracts.js';
 export const MAT_RAMP_NAMES = Object.freeze([
   'steel', 'rust', 'concrete', 'cable', 'glass', 'hazard', 'void',
   'neon_magenta', 'neon_cyan', 'neon_green', 'danger_red', 'drone_shell', 'skin',
+  'flame', 'neon_purple', 'hud_blue',
 ]);
-export const MR = Object.freeze({ STEEL: 0, RUST: 1, CONCRETE: 2, CABLE: 3, GLASS: 4, HAZARD: 5, VOID: 6, ZONE_L: 7, ZONE_C: 8, ZONE_R: 9, RED: 10, SHELL: 11, PIPE: 12, COUNT: 13 });
+export const MR = Object.freeze({ STEEL: 0, RUST: 1, CONCRETE: 2, CABLE: 3, GLASS: 4, HAZARD: 5, VOID: 6, ZONE_L: 7, ZONE_C: 8, ZONE_R: 9, RED: 10, SHELL: 11, PIPE: 12, FLAME: 13, PURPLE: 14, BLUE: 15, COUNT: 16 });
 /** Fallback ids when no palette is given: the scaffold.json order (CONTRACTS 2.9). */
-export const MAT_RAMP_DEFAULT = Object.freeze([1, 2, 3, 10, 11, 12, 0, 16, 14, 15, 18, 9, 4]);
+export const MAT_RAMP_DEFAULT = Object.freeze([1, 2, 3, 10, 11, 12, 0, 16, 14, 15, 18, 9, 4, 13, 17, 19]);
 /** Room look themes (uMatLevel.z). */
-export const MAT_THEME = Object.freeze({ STREET: 0, SEWER: 1 });
+export const MAT_THEME = Object.freeze({ STREET: 0, SEWER: 1, BAZAAR: 2, FOUNDRY: 3 });
 /** Ramp slot overrides of the sewer theme (Undercroft): no magenta zone, green and cyan only. */
 export const SEWER_RAMPS = Object.freeze({ zone_l: 'neon_green', zone_c: 'neon_green', zone_r: 'neon_cyan' });
+/** Ramp slot overrides of Neon Bazaar and Foundry Deck (refs/locked/biome-bazaar.png, biome-foundry.png). */
+export const BAZAAR_RAMPS = Object.freeze({ zone_l: 'neon_magenta', zone_c: 'neon_magenta', zone_r: 'neon_magenta' });
+export const FOUNDRY_RAMPS = Object.freeze({ zone_l: 'flame', zone_c: 'flame', zone_r: 'flame' });
 export const MATERIAL_UNIFORMS = Object.freeze(['uMatRamp', 'uMatLevel']);
 export const MAT_DITHER_FLAT = 0.12;
 
@@ -84,6 +88,7 @@ const int MR_STEEL = ${MR.STEEL}; const int MR_RUST = ${MR.RUST}; const int MR_C
 const int MR_CABLE = ${MR.CABLE}; const int MR_GLASS = ${MR.GLASS}; const int MR_HAZARD = ${MR.HAZARD};
 const int MR_VOID = ${MR.VOID}; const int MR_ZONE_L = ${MR.ZONE_L}; const int MR_ZONE_C = ${MR.ZONE_C};
 const int MR_ZONE_R = ${MR.ZONE_R}; const int MR_RED = ${MR.RED}; const int MR_SHELL = ${MR.SHELL}; const int MR_PIPE = ${MR.PIPE};
+const int MR_FLAME = ${MR.FLAME}; const int MR_PURPLE = ${MR.PURPLE}; const int MR_BLUE = ${MR.BLUE};
 const float MAT_DITHER = ${MAT_DITHER_FLAT};
 uniform int uMatRamp[${MR.COUNT}];
 uniform vec4 uMatLevel;
@@ -131,7 +136,14 @@ bool matLip(inout PvMat m, ivec2 wp, float top) {
   return true;
 }
 
-bool matSewer() { return uMatLevel.z > 0.5; }
+int matTheme() { return int(uMatLevel.z + 0.5); }
+bool matSewer() { return matTheme() == ${MAT_THEME.SEWER}; }
+bool matBazaar() { return matTheme() == ${MAT_THEME.BAZAAR}; }
+bool matFoundry() { return matTheme() == ${MAT_THEME.FOUNDRY}; }
+// A fixed colour that ignores the lights: ramp slot and level 0..7, no bloom of its own.
+void matFlat(inout PvMat m, int slot, int level, float em) {
+  m.ramp = uMatRamp[slot]; m.emLevel = level; m.shade = level - 5; m.emissive = em; m.flags |= GF_UNLIT; m.dither = 0.0;
+}
 // Lit lip (round-3 finding 6): the 1 px walking surface glows in the colour of the room zone, with a
 // light edge under it, so every floor and walkway reads above whatever is behind it. Underground the
 // lip is broken into green and dull yellow dashes (refs/locked/biome-undercroft.png).
@@ -142,6 +154,7 @@ void matLitLip(inout PvMat m, ivec2 wp, float top) {
   m.ramp = matZoneRamp(float(wp.x));
   m.emLevel = h < 0.22 ? 3 : 4;
   if (matSewer() && h > 0.74) { m.ramp = uMatRamp[MR_HAZARD]; m.emLevel = 5; }
+  if (matFoundry()) m.emLevel = h < 0.22 ? 2 : 3;               // a heat-lit deck edge, under the slag's value
   m.shade = m.emLevel - 5; m.emissive = 1.0; m.flags |= GF_UNLIT; m.dither = 0.0;
 }
 // Wet floor (reference: streak reflections): thin broken vertical smears of the zone light under the
@@ -167,10 +180,21 @@ void matPlate(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
     int r = int(e.y);
     if (!matLip(m, wp, e.y)) {
       int k = wp.x & 15;
-      if (r < 12) { m.shade = k == 0 ? -2 : (k == 1 ? 0 : -1); m.height -= 2.0; }
-      else if (r == 12) m.shade = 1;
-      else if (r == 15) m.shade = -2;
-      else m.shade = (r == 13 && (wp.x & 7) == 3) ? 1 : 0;
+      if (r < 11) {
+        // Riveted truss: a post with a gusset every 32 px, X braces over a dark recess between.
+        int p = wp.x & 31;
+        int u = wp.x & 15, v = r - 5;
+        bool brace = abs(u - (v * 3 - 1)) <= 1 || abs((15 - u) - (v * 3 - 1)) <= 1;
+        if (p < 4) { m.shade = p == 0 ? 1 : (p == 3 ? -2 : 0); if (p == 1 && (v == 1 || v == 4)) m.shade = 2; }
+        else if ((p < 6 || p > 29) && (v == 0 || v == 5)) m.shade = 0;
+        else if (brace) m.shade = abs(u - (v * 3 - 1)) <= 0 ? 1 : 0;
+        else { m.ramp = uMatRamp[MR_VOID]; m.shade = -3; m.height -= 4.0; }
+      }
+      else if (r == 11) m.shade = 1;
+      else if (r == 12) m.shade = (wp.x & 7) == 3 ? 2 : 0;
+      else if (r == 13) m.shade = (wp.x & 7) == 3 ? -2 : 0;
+      else if (r == 14) m.shade = -1;
+      else m.shade = -2;
     }
     if (e.x < 1.0 || e.z < 1.0) m.shade = min(m.shade, -1);
   } else {
@@ -336,9 +360,81 @@ void matWood(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
   matBevel(m, sd, sn);
 }
 
+// -- Neon Bazaar (refs/locked/biome-bazaar.png): thick solids are stacked shipping containers on a
+//    96x48 grid, each in one of five paints; thin slabs are purple decks with a pink dash course.
+void matContainer(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
+  bool thin = e.y < 17.0 && e.w < 17.0;
+  if (thin) {
+    int r = int(e.y);
+    m.ramp = uMatRamp[MR_STEEL];
+    if (!matLip(m, wp, e.y)) {
+      if (r < 8) m.shade = r == 5 ? 1 : 0;
+      else if (r < 11 && matMod(wp.x, 24) < 14) { m.ramp = uMatRamp[MR_PURPLE]; m.shade = r == 8 ? -2 : -3; }
+      else m.shade = r == 15 ? -2 : -1;
+    }
+    matLitLip(m, wp, e.y);
+    if (e.y < 4.0) m.flags |= GF_WET;
+    return;
+  }
+  int row = int(floor(float(wp.y) / 48.0));
+  int ox = wp.x + (row & 1) * 40;
+  int cx = int(floor(float(ox) / 96.0));
+  int lx = ox - cx * 96, ly = wp.y - row * 48;
+  float h = pvRand2(ivec2(cx, row + 41));
+  int paint = h < 0.24 ? MR_ZONE_L : (h < 0.46 ? MR_BLUE : (h < 0.66 ? MR_PURPLE : (h < 0.82 ? MR_GLASS : MR_RUST)));
+  int base = paint == MR_ZONE_L ? -3 : (paint == MR_PURPLE ? -3 : (paint == MR_BLUE ? -3 : -2));
+  m.ramp = uMatRamp[paint];
+  int s;
+  if (ly < 4) s = ly == 0 ? base + 2 : (ly == 3 ? base - 1 : base + 1);                  // top rail
+  else if (ly >= 44) s = ly == 47 ? base - 2 : (ly == 44 ? base + 1 : base);             // bottom rail
+  else if (lx < 4 || lx >= 92) s = (lx == 0 || lx == 92) ? base + 1 : (lx == 95 || lx == 3 ? base - 2 : base);
+  else { int k = lx & 7; s = k < 2 ? base - 1 : (k == 2 ? base + 1 : base); m.height -= (k < 2 ? 2.0 : 0.0); }
+  if ((lx == 30 || lx == 62) && ly >= 6 && ly < 42) s = base + 1;                        // door bars
+  if ((lx >= 27 && lx < 34 || lx >= 59 && lx < 66) && ly >= 24 && ly < 27) s = base - 2; // latches
+  if (e.x < 1.0 || e.z < 1.0) s = min(s, base - 1);
+  m.shade = s; m.dither = 0.05;
+  if (e.y < 1.0) m.shade = base + 3;
+  matBevel(m, sd, sn);
+  matLitLip(m, wp, e.y);
+  if (e.y < 4.0) m.flags |= GF_WET;
+}
+// -- Foundry Deck (refs/locked/biome-foundry.png): dark iron. Thin slabs are deck beams with a row
+//    of rectangular slots; thick mass is bolted 32x32 plate with the odd hot seam.
+void matIron(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
+  m.ramp = uMatRamp[MR_STEEL];
+  bool thin = e.y < 17.0 && e.w < 17.0;
+  if (thin) {
+    int r = int(e.y), k = matMod(wp.x, 24);
+    if (!matLip(m, wp, e.y)) {
+      if (r == 5) m.shade = -2;
+      else if (r < 12) { bool slot = k >= 4 && k < 21 && r >= 7 && r < 11; m.shade = slot ? -3 : (k == 1 ? 1 : 0); if (slot) m.height -= 3.0; if (slot && r == 10) m.shade = -1; }
+      else if (r == 12) m.shade = 1;
+      else if (r == 15) { m.ramp = uMatRamp[MR_RUST]; m.shade = -2; }
+      else m.shade = (k == 12 && r == 13) ? 1 : -1;
+    }
+  } else {
+    int px = wp.x & 31, py = wp.y & 31;
+    float h = pvRand2(wp >> 5);
+    if (h < 0.35) m.ramp = uMatRamp[MR_RUST];
+    int s = -1;
+    if (px == 0 || py == 0) s = -3;
+    else if (py == 1 || px == 1) s = 0;
+    else if ((px == 4 || px == 27) && (py == 4 || py == 27)) s = 1;
+    else if (h > 0.84 && px > 7 && px < 25 && py > 9 && py < 23) s = (py & 3) == 2 ? -3 : -1;   // vent
+    else s = -1 + min(matSpeck(wp, 0.05), 0);
+    m.shade = s;
+    if (!matLip(m, wp, e.y)) matEdges(m, e);
+    if (h > 0.93 && px == 0 && py > 6 && py < 22) matFlat(m, MR_FLAME, py > 10 && py < 18 ? 3 : 2, 1.1);
+  }
+  matBevel(m, sd, sn);
+  matLitLip(m, wp, e.y);
+}
+
 PvMat materialEx(int id, ivec2 wp, float sd, vec2 sn, vec4 e) {
   PvMat m = matNew(MR_STEEL, 0, 8.0, ${SOLID_FLAGS});
-  if (id == ${M.PLATE_METAL}) matPlate(wp, sd, sn, e, m);
+  if (matBazaar() && id == ${M.CONCRETE}) matContainer(wp, sd, sn, e, m);
+  else if (matFoundry() && id == ${M.DIRT}) matIron(wp, sd, sn, e, m);
+  else if (id == ${M.PLATE_METAL}) matPlate(wp, sd, sn, e, m);
   else if (id == ${M.CONCRETE}) matConcrete(wp, sd, sn, e, m);
   else if (id == ${M.BRICK}) matBrick(wp, sd, sn, e, m);
   else if (id == ${M.GRATING}) matGrating(wp, sd, sn, e, m);
@@ -365,7 +461,71 @@ void material(int id, ivec2 worldPx, float sd, vec2 sn, out int ramp, out int sh
 // -- background wall (BACK.WALL): three tones only, two below the play layer's base.
 PvMat matBackWall(ivec2 wp, vec4 e) {
   PvMat m = matNew(MR_STEEL, -2, 0.0, GF_RECV_SHADOW);
+  if (matBazaar()) {
+    // Navy tenement wall: tall pilasters, shutter slats, a few dim warm and cyan windows.
+    int cx = int(floor(float(wp.x) / 40.0)), cy = wp.y >> 5;
+    int px = wp.x - cx * 40, py = wp.y & 31;
+    float h = pvRand2(ivec2(cx + 13, cy + 61));
+    m.ramp = uMatRamp[MR_BLUE];
+    int s = -4;
+    if (px < 3) s = px == 0 ? -3 : -4;
+    else if (py == 0) s = -3;
+    else if (h < 0.3 && px >= 9 && px < 31 && py >= 7 && py < 27) s = (py & 3) == 0 ? -3 : -5;
+    else if (h > 0.9 && px >= 14 && px < 26 && py >= 9 && py < 21) {
+      if (px == 20 || py == 15) s = -5;
+      else { matFlat(m, h > 0.95 ? MR_HAZARD : MR_ZONE_L, h > 0.95 ? 3 : 1, 0.35); return m; }
+    }
+    if (pvRand2(ivec2(cx, 7)) < 0.3) { m.ramp = uMatRamp[MR_PURPLE]; s = max(s, -4); }
+    if (e.y < 1.0) s = -2; else if (e.w < 1.0 || e.x < 1.0 || e.z < 1.0) s = -5;
+    m.shade = s; m.dither = 0.06;
+    return m;
+  }
+  if (matFoundry()) {
+    // Furnace hall wall: a fine square tile grid, brown, warmer toward the slag at the bottom.
+    int px = wp.x & 15, py = wp.y & 15;
+    ivec2 big = wp >> 6;
+    float h = pvRand2(big + ivec2(5, 29));
+    m.ramp = uMatRamp[MR_RUST];
+    int s = -2;
+    if (px == 0 || py == 0) s = -3;
+    else if (h < 0.3) { m.ramp = uMatRamp[MR_STEEL]; s = -2; }
+    else s += min(matSpeck(wp, 0.06), 0);
+    if ((wp.x & 127) < 5) { m.ramp = uMatRamp[MR_STEEL]; s = (wp.x & 127) == 0 ? -1 : -3; }   // columns
+    float low = uMatLevel.y - float(wp.y);                     // px above the room floor
+    if (low < 150.0 && s > -3 && pvRand2(ivec2(wp.x >> 4, wp.y >> 4)) > low / 150.0) { m.ramp = uMatRamp[MR_RUST]; s += 1; }
+    if (e.y < 1.0) s = -1; else if (e.w < 1.0 || e.x < 1.0 || e.z < 1.0) s = -3;
+    m.shade = s; m.dither = 0.06;
+    return m;
+  }
   if (matSewer()) {
+    // Deep dark recesses: arched culverts in the wall on a 112x64 grid, with a brick rim.
+    int ax = int(floor(float(wp.x) / 112.0)), ay = wp.y >> 6;
+    if (pvRand2(ivec2(ax + 3, ay + 17)) < 0.42) {
+      vec2 q = vec2(float(wp.x - ax * 112) - 56.0, float(wp.y & 63) - 34.0);
+      float d = q.y < 0.0 ? length(q) - 24.0 : max(abs(q.x) - 24.0, q.y - 26.0);
+      if (d < 0.0) {
+        m.ramp = uMatRamp[MR_VOID]; m.shade = -4; m.dither = 0.0;
+        if (q.y > 10.0 && abs(mod(q.x + 24.0, 8.0) - 4.0) < 0.9) m.shade = -2;        // grille bars
+        return m;
+      }
+      if (d < 5.0) {
+        m.ramp = uMatRamp[MR_RUST];
+        float a = q.y < 0.0 ? atan(q.y, q.x + 1e-4) * 28.0 : q.y;
+        m.shade = (d > 4.0 || mod(a, 8.0) < 1.0) ? -3 : (d < 1.0 ? 0 : -1); m.dither = 0.0;
+        return m;
+      }
+    }
+    // Rust-brown brickwork breaks the teal tile in broad patches.
+    if (pvValueNoise(vec2(wp) / vec2(70.0, 44.0) + 9.0) > 0.5) {
+      int row = wp.y >> 3, bx = wp.x + (row & 1) * 8;
+      float h = pvRand2(ivec2(bx >> 4, row));
+      m.ramp = uMatRamp[MR_RUST];
+      int s = h < 0.2 ? -3 : (h > 0.85 ? -1 : -2);
+      if ((wp.y & 7) == 0 || (bx & 15) == 0) s = -3;
+      if (e.y < 1.0) s = -1; else if (e.w < 1.0 || e.x < 1.0 || e.z < 1.0) s = -3;
+      m.shade = s; m.dither = 0.08;
+      return m;
+    }
     // Underground: big dim teal tiles, one calm value so walkways and pipes stand off it.
     int row = wp.y >> 4;
     int tx = (wp.x + (row & 1) * 12) % 24, ty = wp.y & 15;
@@ -474,14 +634,30 @@ PvMat matOneWay(int id, ivec2 wp, vec2 f, vec4 e) {
     m.ramp = -1;
     return m;
   }
-  // Gusset: two struts from the plate down to a point, under even tiles only.
-  if (((wp.x >> 4) & 1) == 0 && f.y < 11.0) {
-    float ax = abs(f.x - 8.0), want = 10.5 - f.y;
-    if (abs(ax - want) < 0.75 || (ax < 1.0 && f.y < 7.0)) {
-      m.shade = -1; m.height = 3.0; m.flags = GF_RECV_SHADOW; m.dither = 0.0;
+  if (matFoundry()) {
+    // Deck beam under the grate: slots between two flanges.
+    if (f.y < 10.0) {
+      int k = matMod(wp.x, 24); int r = int(f.y);
+      if (k >= 4 && k < 21 && r >= 6 && r < 9) { m.ramp = -1; return m; }
+      m.ramp = uMatRamp[MR_STEEL]; m.shade = r == 9 ? -2 : (k == 1 ? 1 : 0); m.flags = GF_RECV_SHADOW; m.dither = 0.0;
       return m;
     }
+    m.ramp = -1; return m;
   }
+  // Heavy riveted truss (round-4 finding): a post with gusset plates every 32 px, X braces in each
+  // 16 px bay and a riveted bottom chord. The bays are real holes: the city shows through.
+  m.ramp = uMatRamp[MR_STEEL]; m.flags = GF_RECV_SHADOW; m.dither = 0.0; m.height = 3.0;
+  int r = int(f.y), p = wp.x & 31, u = wp.x & 15, v = r - 5;
+  if (r >= 12 && r < 15) {
+    m.shade = r == 12 ? 1 : (r == 13 ? 0 : -2);
+    if (r == 13 && (wp.x & 7) == 3) m.shade = 2;
+    return m;
+  }
+  if (r >= 15) { if (p < 7 || p > 29) { m.shade = -2; return m; } m.ramp = -1; return m; }
+  if (p < 4) { m.shade = p == 0 ? 1 : (p == 3 ? -2 : 0); if (p == 1 && (v == 1 || v == 5)) m.shade = 2; return m; }
+  if ((p < 7 || p > 29) && (v <= 1 || v >= 5)) { m.shade = v <= 1 ? 0 : -1; return m; }
+  int a = u - (v * 2 + 1), b = (15 - u) - (v * 2 + 1);
+  if (a == 0 || a == 1 || b == 0 || b == 1) { m.shade = (a == 0 || b == 0) ? 0 : -1; return m; }
   m.ramp = -1;
   return m;
 }
@@ -489,6 +665,22 @@ PvMat matOneWay(int id, ivec2 wp, vec2 f, vec4 e) {
 // -- hazard: a row of 8 px steel teeth with glowing red tips. fromTop hangs them from a ceiling.
 PvMat matHazard(ivec2 wp, vec2 f, bool fromTop) {
   PvMat m = matNew(MR_STEEL, 0, 5.0, GF_RECV_SHADOW);
+  if (matFoundry() && !fromTop) {
+    // Molten slag channel: a hot skin that heaves, a flowing orange body, dark crust rafts.
+    int t = int(floor(uTime.x / 8.0));
+    float sy = 3.0 + floor(pvValueNoise(vec2(float(wp.x + t) / 11.0, float(t) * 0.17)) * 4.0);
+    float d = f.y - sy;
+    if (d < 0.0) {
+      // Spitting drops above the skin.
+      if (d > -5.0 && pvRand3(ivec3(wp.x >> 1, wp.y >> 1, t >> 1)) > 0.975) { matFlat(m, MR_FLAME, 5, 2.4); return m; }
+      m.ramp = -1; return m;
+    }
+    if (d < 2.0) { matFlat(m, MR_FLAME, d < 1.0 ? 5 : 4, d < 1.0 ? 1.7 : 1.3); return m; }
+    float n = pvValueNoise(vec2(float(wp.x - t) / 9.0, float(wp.y) / 4.0));
+    int lv = n > 0.7 ? 4 : (n > 0.4 ? 3 : (n > 0.22 ? 2 : 1));
+    matFlat(m, MR_FLAME, lv, lv >= 4 ? 1.1 : (lv == 3 ? 0.8 : 0.2));
+    return m;
+  }
   float yb = fromTop ? f.y : 16.0 - f.y;          // distance from the base, 0.5 at the base row
   int c = wp.x & 7;
   float h = c < 4 ? float(c) * 3.0 + 2.0 : float(7 - c) * 3.0 + 2.0;   // 2 5 8 11 11 8 5 2

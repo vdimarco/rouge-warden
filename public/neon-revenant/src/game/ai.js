@@ -36,6 +36,7 @@ const SHOT_RADIUS = 2;
 const SHOT_LIFE = 4;         // s
 const POISE_REGEN = COMBAT.breachDecay;   // per s, after POISE_REGEN_DELAY without a hit
 const POISE_REGEN_DELAY = 1.0;
+const COUNTER_WINDOW = 0.7;               // s after a hit in which def.counterReach applies
 const ELITE_ENRAGE_COOLDOWN = 0.6;        // cooldown multiplier below COMBAT.eliteBurstAt of max HP
 const MELEE_NEAR_X = 56, MELEE_NEAR_Y = 28; // px: a melee enemy this close has first claim on a free token
 const WADE_HOP = 250;                     // px/s: a ground enemy chasing through water jumps out of the pit
@@ -116,6 +117,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   const dmgMul = new Float32Array(cap);
   const elite = new Uint8Array(cap), enraged = new Uint8Array(cap);
   const attackIdx = new Int8Array(cap);
+  const countering = new Uint8Array(cap);     // 1 while the current attack is a swing back after a hit
   const cooldown = new Float32Array(cap);
   const token = new Uint8Array(cap);
   const hitDone = new Uint8Array(cap);
@@ -357,9 +359,11 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   function pickAttack(i) {
     const d = defs[i];
     const adx = Math.abs(tcx() - cx(i)), dy = tcy() - cy(i);
+    // Just hit: it swings back from further out, so an opening blow does not keep it out of reach.
+    const extra = lastAttacker[i] >= 0 && sinceHit[i] < COUNTER_WINDOW ? d.counterReach : 0;
     for (let k = 0; k < d.attacks.length; k++) {
       const atk = d.attacks[k];
-      if (adx > atk.range || adx < atk.rangeMin) continue;
+      if (adx > atk.range + extra || adx < atk.rangeMin) continue;
       if (dy > atk.rangeY || dy < -atk.rangeY) continue;
       return k;
     }
@@ -379,7 +383,8 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     attackIdx[i] = k;
     faceTarget(i);
     aimAtTarget(i, atk);
-    setState(i, AI.TELEGRAPH, rrange(atk.telegraphMin, atk.telegraphMax));
+    countering[i] = d.counterReach > 0 && lastAttacker[i] >= 0 && sinceHit[i] < COUNTER_WINDOW ? 1 : 0;
+    setState(i, AI.TELEGRAPH, rrange(atk.telegraphMin, atk.telegraphMax) * (countering[i] ? d.counterQuick : 1));
     telegraph[i] = 255;
     const ticks = Math.round(stateDur[i] / DT);
     if (bus) bus.emit(EVENT.TELEGRAPH, eid[i], k, ticks, 0);
@@ -691,7 +696,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     poise[i] -= (f & DMG_FLAG.HEAVY) ? amount * 1.5 : amount;
     const busy = state[i] === AI.TELEGRAPH || state[i] === AI.ATTACK;
     // Hit armour (round 4, finding 1): a committed attack takes the damage and carries on.
-    if (d.windupArmour && (state[i] === AI.ATTACK || (state[i] === AI.TELEGRAPH && stateT[i] >= d.armourAfter)) &&
+    if (d.windupArmour && (state[i] === AI.ATTACK || (state[i] === AI.TELEGRAPH && (countering[i] || stateT[i] >= d.armourAfter))) &&
         (f & (DMG_FLAG.GUARD_BREAK | DMG_FLAG.EXPLOSION)) === 0) {
       if (poise[i] < 1) poise[i] = 1;      // nearly broken: the first hit after the attack staggers it
       return 1;

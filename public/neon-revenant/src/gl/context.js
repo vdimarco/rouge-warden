@@ -151,6 +151,21 @@ export function backbufferSize(deviceW, deviceH, out) {
 }
 
 /**
+ * Phones: 100vh is taller than what is visible while the browser's address bar shows, which cuts the
+ * bottom of the picture (and the HUD) off. Size the full-page canvas in dynamic viewport units
+ * instead. Only for a fixed full-page canvas on a coarse pointer; elsewhere nothing changes.
+ * @param {HTMLCanvasElement} canvas
+ */
+export function fitViewport(canvas) {
+  if (typeof window === 'undefined' || !window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) return false;
+  if (typeof CSS === 'undefined' || !CSS.supports || !CSS.supports('height', '100dvh')) return false;
+  if (!canvas.style || getComputedStyle(canvas).position !== 'fixed') return false;
+  canvas.style.width = '100vw';
+  canvas.style.height = '100dvh';
+  return true;
+}
+
+/**
  * Track the canvas size in device pixels (device-pixel-content-box, falling back to CSS size x
  * devicePixelRatio). Never resizes in the middle of a frame.
  *
@@ -167,6 +182,7 @@ export function backbufferSize(deviceW, deviceH, out) {
  *   to the spec; needed by recreateContext callers), with `apply` and `pending` as properties
  */
 export function observeResize(canvas, cb) {
+  fitViewport(canvas);
   const size = new Int32Array(2);
   let wantW = 0, wantH = 0, raf = 0, stopped = false, pending = false;
   const applyNow = () => {

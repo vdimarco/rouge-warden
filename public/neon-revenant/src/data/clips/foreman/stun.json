@@ -1,0 +1,12 @@
+{
+  "name": "stun",
+  "ticks": 40,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"slump":{"root":[-2,12],"bones":{"torso":38,"head":22,"armFar":92,"foreFar":-6,"armNear":100,"foreNear":-4,"boom":34,"jib":90,"claw":90},"ik":{"legNear":[-22,-6],"legFar":[22,-6]}},"sag":{"root":[-2,13.5],"bones":{"torso":41,"head":25,"armFar":90,"foreFar":-6,"armNear":102,"foreNear":-4,"boom":36,"jib":94,"claw":90},"ik":{"legNear":[-22,-6],"legFar":[22,-6]}}},
+  "keys": [
+    {"t":0,"pose":"slump","hold":8,"ease":"IN_OUT"},
+    {"t":20,"pose":"sag","hold":8,"ease":"IN_OUT"}
+  ]
+}

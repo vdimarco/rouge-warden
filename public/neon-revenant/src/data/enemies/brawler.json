@@ -1,7 +1,7 @@
 {
   "id": "brawler",
   "name": "Gutter Brawler",
-  "note": "Melee rusher. Closes in and throws one lunging haymaker. The wind-up has hit armour after its first 0.08 s: roll or parry it.",
+  "note": "Melee rusher. Closes in and throws one lunging haymaker. The wind-up has hit armour after its first 0.08 s. Hit once, it swings back faster, from further out and armoured: roll or parry it.",
   "behaviour": "melee",
   "rig": "brawler",
   "clips": ["idle", "walk", "windup", "attack", "hurt", "death"],
@@ -19,6 +19,8 @@
   "hurtTime": 0.12,
   "hurtCooldown": 0,
   "windupArmour": true,
+  "counterReach": 16,
+  "counterQuick": 0.7,
   "armourAfter": 0.08,
   "deathTime": 1.1,
   "patrolSpeed": 40,
@@ -37,8 +39,8 @@
       "damage": 18,
       "range": 26,
       "rangeY": 22,
-      "box": { "x": 0, "y": -24, "w": 26, "h": 22 },
-      "lunge": 110
+      "box": { "x": 0, "y": -24, "w": 32, "h": 22 },
+      "lunge": 130
     }
   ]
 }

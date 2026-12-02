@@ -44,7 +44,7 @@ import { DEBUG_VIEWS } from '../contracts.js';
 import { FULLSCREEN_VS, drawFullscreen } from '../gl/fullscreen.js';
 import { GI_RANGE } from './light/giFlood.js';
 
-export const GLOW_STEPS = 24;
+export const GLOW_STEPS = 56;   // 24 drew visible rings round every lamp (round 4, walls)
 export const TINT_HUES = 24;
 export const TINT_SATS = 3;
 /** Strength of the wet-ground streaks (1 = the wave-2 value, which did not read in play). */
@@ -72,6 +72,15 @@ out vec4 oColor;
 const vec3 LW = vec3(0.30, 0.45, 0.25);   // level weight: keeps blue and magenta lights from reading as dark
 const float RIM_MIX = 0.6;                 // share of the light's hue in a rim pixel
 const float RIM_VALUE = 0.95;              // brightness of that hue
+// Characters: light above the knee is squeezed, so a portal or a lamp tints them but never takes
+// them to the pale end of their ramps; the haze in front of them is capped for the same reason.
+const float ENT_KNEE = 0.55;
+const float ENT_OVER = 0.08;
+const float ENT_GLOW_MAX = 0.05;
+// Walls: the light weight is nudged per masonry block, so the edge of a light pool steps along
+// the blocks instead of drawing a ring.
+const vec2 WALL_BLOCK = vec2(8.0, 4.0);
+const float WALL_BREAK = 0.30;
 
 // Hue of a light as a brightness-keeping multiplier, snapped to ${TINT_HUES} hues x ${TINT_SATS} saturation steps.
 vec3 tintOf(vec3 c) {
@@ -120,8 +129,19 @@ vec3 lightAt(ivec2 p, vec4 g1) {
 int levelOf(vec3 light, ivec2 p, vec4 g0, vec4 g1) {
   int shade = pvShade(g0);
   if (pvHasFlag(g1, GF_UNLIT)) return clamp(5 + shade, 0, PV_BANDS - 1);
-  int level = pvLightLevel(dot(light, LW), p + ivec2(uOrigin.xy), pvDither(g0), shade);
-  return pvEntityId(g0) != 0 ? pvEntityFloor(level) : level;
+  ivec2 wp = p + ivec2(uOrigin.xy);
+  bool entity = pvEntityId(g0) != 0;
+  float w = dot(light, LW);
+  if (entity) {
+    if (w > ENT_KNEE) w = ENT_KNEE + (w - ENT_KNEE) * ENT_OVER;
+  } else {
+    // World-anchored blocks, every other course shifted by half a block, plus a finer second size.
+    vec2 q = vec2(wp) / WALL_BLOCK;
+    q.x += 0.5 * mod(floor(q.y), 2.0);
+    w *= 1.0 + (pvRand2(ivec2(floor(q))) - 0.5) * WALL_BREAK;
+  }
+  int level = pvLightLevel(w, wp, pvDither(g0), shade);
+  return entity ? pvEntityFloor(level) : level;
 }
 
 void main() {
@@ -169,7 +189,8 @@ void main() {
       vec3 li = texelFetch(uFogLight, clamp(p - e * 4, ivec2(0), hi), 0).rgb;
       float a = dot(lo, LW), b = dot(li, LW);
       if (a > 0.1 && a > b * 1.04) {
-        level = min(level + (a > 0.7 ? 2 : 1), PV_BANDS - 1);
+        // One step only inside a very bright source (a portal): two took the silhouette to white.
+        level = min(level + (a > 0.7 && a < 1.6 ? 2 : 1), PV_BANDS - 1);
         tintSrc = lo + vec3(uAmbient.a * 0.5);
         rim = true;
       }
@@ -180,7 +201,8 @@ void main() {
   if ((flags & GF_UNLIT) == 0) {
     // Entities take half the wall tint, so a ramp colour stays inside its own ramp (red armour stays
     // red in the magenta zone); their rim pixels take the full hue of the light that hits them.
-    float ta = id == 0 ? uTint.a : uTint.a * 0.5;
+    // In very strong light (a portal) they take almost none: a cyan multiply greys red armour out.
+    float ta = id == 0 ? uTint.a : uTint.a * 0.5 * clamp(1.6 - dot(light, LW), 0.2, 1.0);
     col = min(col * mix(vec3(1.0), tintOf(tintSrc), ta), vec3(1.0));
     if (rim) {
       // A multiply tint cannot put teal on red armour (it only darkens it). The rim is half ramp
@@ -228,6 +250,10 @@ void main() {
     // Cone light counts double against the GI wash, so a shaft under a strip reads as a shaft.
     vec3 fl = texelFetch(uFogLight, p, 0).rgb * 1.8 + giAt(vec2(p) + 0.5, vec3(0.0, 0.0, 1.0)) * 0.4;
     glow += (fl + uFogColor.rgb) * dens;
+    if (id != 0) {
+      float mg = max(glow.r, max(glow.g, glow.b));
+      if (mg > ENT_GLOW_MAX) glow *= ENT_GLOW_MAX / mg;
+    }
   }
   if (uOpts.y != 0 && (flags & GF_WET) != 0 && uWeather.z > 0.0) {
     vec4 s = texelFetch(uSdf, p, 0);

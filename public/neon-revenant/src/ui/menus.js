@@ -15,11 +15,18 @@
 // screen is drawWin(ticks), for the caller that owns the win state. update() is called once
 // per tick after input.sample(); it returns true while a screen is open (the sim should not
 // step). All strings are made in createMenus; update and draw make none.
+//
+// Compact layout: on a touch device, or in a view narrower than 470 HUD units, the screens are
+// drawn against the whole backbuffer in a 320x170 design at the largest whole scale, with large
+// buttons. tap(fx, fy) (canvas fractions) presses them; it is applied by the next update().
+// In a browser createMenus also makes the on-screen controls (ui/touch.js), so main.js needs no
+// wiring; opts.touch === false leaves them out.
 
 import { ACTION, QUALITY_NAMES } from '../contracts.js';
 import { BINDINGS, TICK_RATE } from '../config.js';
 import { ICON } from './icons.js';
 import { cue } from '../audio/cues.js';
+import { createTouch } from './touch.js';
 
 const COL = Object.freeze({
   void: 0x05070d, panel: 0x0a0e16, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff,
@@ -84,6 +91,11 @@ const SCREENS = {
 };
 const STUB_TITLE = { collector: 'COLLECTOR', shop: 'SHOP', scroll: 'STAT CHIP' };
 const MAX_STACK = 4;
+/** The compact layout: design size in units, and the view width (HUD units) under which it is used. */
+const CW = 320, CH = 170, NARROW_W = 470;
+const MAX_HITS = 8, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
+const HELP_TOUCH = ['LEFT THUMB: move.  Up climbs, down + JUMP drops.', 'RIGHT THUMB: jump, roll, saber, shot, parry.'];
+const HELP_KEYS = ['A D move  SPACE jump  SHIFT roll  J saber', 'K shot  L parry  Q nade  R medkit  E use  ESC menu'];
 
 /**
  * @param {object} font ui/font.js font
@@ -92,7 +104,7 @@ const MAX_STACK = 4;
  * @param {object} ui ui/draw.js createUi(...)
  * @param {{onStart?:Function, onResume?:Function, onRestart?:Function, onTitle?:Function,
  *          onVolume?:(v:number)=>void, onQuality?:(name:string)=>void, bindings?:object,
- *          keyTarget?:object, pauseKey?:boolean}} [opts]
+ *          keyTarget?:object, pauseKey?:boolean, touch?:boolean}} [opts]
  * @returns {Menus}
  */
 export function createMenus(font, input, save, ui, opts) {
@@ -101,6 +113,9 @@ export function createMenus(font, input, save, ui, opts) {
   const stack = new Array(MAX_STACK).fill('');
   const cursors = new Int8Array(MAX_STACK);
   let depth = 0, frame = 0, enterLatch = 0;
+  let touch = null, tapOn = 0, tapX = 0, tapY = 0, winDrawn = false, winUp = false;
+  const hits = new Int32Array(MAX_HITS * 5);   // x, y, w, h, code: the buttons of the last compact draw
+  let hitCount = 0, hitScreen = '';
 
   const load = save ? (save.loadSave || save.load) : null;
   const write = save ? (save.writeSave || save.write) : null;
@@ -157,7 +172,142 @@ export function createMenus(font, input, save, ui, opts) {
     if (depth === 0 && name === 'pause') call(o.onResume);
   }
 
+  /** Apply a pending tap to the buttons of the screen as last drawn. */
+  function applyTap() {
+    tapOn = 0;
+    const name = stack[depth - 1], d = depth - 1;
+    if (name === 'map' || STUB_TITLE[name]) { enterLatch = 0; back(); return; }
+    if (hitScreen !== name) return;
+    for (let i = 0; i < hitCount; i++) {
+      const o5 = i * 5;
+      if (tapX < hits[o5] || tapY < hits[o5 + 1] || tapX >= hits[o5] + hits[o5 + 2] || tapY >= hits[o5 + 1] + hits[o5 + 3]) continue;
+      const code = hits[o5 + 4];
+      if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
+      else { cursors[d] = code; confirm(name, code); }
+      return;
+    }
+  }
+
   // ---- drawing helpers
+  const isTouch = () => !!(touch && touch.active);
+  const isCompact = () => isTouch() || ui.right - ui.left < NARROW_W * ui.u;
+
+  // ---- compact layout (touch and narrow views)
+  let mu = 1, ox = 0, oy = 0;
+  function compactBegin(alpha, rgb) {
+    dim(alpha, rgb);
+    mu = Math.max(1, Math.floor(Math.min(ui.backW / CW, ui.backH / CH)));
+    ox = (ui.backW - CW * mu) >> 1; oy = (ui.backH - CH * mu) >> 1;
+  }
+  function cText(s, x, y, rgb, size, scale, alpha) { center(s, ox + x * mu, oy + y * mu, rgb, size, scale * mu, alpha); }
+  function addHit(x, y, w, h, code) {
+    if (hitCount >= MAX_HITS) return;
+    const o5 = hitCount++ * 5;
+    hits[o5] = ox + x * mu; hits[o5 + 1] = oy + y * mu; hits[o5 + 2] = w * mu; hits[o5 + 3] = h * mu; hits[o5 + 4] = code;
+  }
+  /** A button in design units. `code` is the item it presses; `sel` highlights it. */
+  function button(label, x, y, w, h, code, sel) {
+    ui.rect(ox + x * mu, oy + y * mu, w * mu, h * mu, 4 * mu, sel ? COL.orange : COL.panel, sel ? 0.28 : 0.94);
+    ui.frame(ox + x * mu, oy + y * mu, w * mu, h * mu, 4 * mu, mu, sel ? COL.orange : COL.line, 1);
+    cText(label, x + w / 2, y + (h - 9) / 2, sel ? COL.white : COL.text, 1, 1);
+    addHit(x, y, w, h, code);
+  }
+  function cPanel(title, titleCol, x, y, w, h) {
+    ui.rect(ox + x * mu, oy + y * mu, w * mu, h * mu, 6 * mu, COL.panel, 0.94);
+    ui.frame(ox + x * mu, oy + y * mu, w * mu, h * mu, 6 * mu, mu, COL.line, 1);
+    ui.rect(ox + (x + 2) * mu, oy + (y + 1) * mu, (w - 4) * mu, 2 * mu, 0, titleCol, 1);
+    cText(title, CW / 2, y + 8, titleCol, 1, 2);
+  }
+  function cStat(label, x, y, value, rgb, minDigits) {
+    ui.text(label, ox + x * mu, oy + y * mu, COL.dim, 0, mu);
+    ui.number(value, ox + (x + 136) * mu - font.numberWidth(value, 0, mu, minDigits), oy + y * mu, rgb, 0, mu, minDigits);
+    ui.rect(ox + x * mu, oy + (y + 9) * mu, 136 * mu, mu, 0, COL.line, 0.6);
+  }
+  /** The six run numbers in two columns, from design row y. */
+  function cStats(y) {
+    const st = menus.stats, secs = Math.floor((st.timeTicks > 0 ? st.timeTicks : 0) / TICK_RATE), mm = Math.floor(secs / 60), ss = secs % 60;
+    cStat('RUN TIME (SEC)', 18, y, mm * 60 + ss, COL.white, 1);
+    cStat('KILLS', 18, y + 14, st.kills, COL.red, 1);
+    cStat('ROOMS CLEARED', 18, y + 28, st.rooms, COL.white, 1);
+    cStat('BITS', 166, y, st.bits, COL.yellow, 1);
+    cStat('NEURAL CELLS BANKED', 166, y + 14, st.cells, COL.cyan, 1);
+    cStat('SEED', 166, y + 28, st.seed, COL.dim, 1);
+  }
+
+  function compactTitle() {
+    compactBegin(0.74);
+    const ts = 2 * mu, tw = 13 * 8 * ts, tx = ox + ((CW * mu - tw) >> 1), ty = oy + 8 * mu;
+    ui.text('NEON', tx + ts, ty + ts, COL.magenta, 1, ts, 0.55);
+    ui.text('REVENANT', tx + 5 * 8 * ts + ts, ty + ts, COL.magenta, 1, ts, 0.55);
+    ui.text('NEON', tx, ty, COL.cyan, 1, ts);
+    ui.text('REVENANT', tx + 5 * 8 * ts, ty, COL.orange, 1, ts);
+    ui.rect(tx, oy + 29 * mu, Math.round(tw * 0.36), mu, 0, COL.cyan, 1);
+    ui.rect(tx + Math.round(tw * 0.36), oy + 29 * mu, tw - Math.round(tw * 0.36), mu, 0, COL.orange, 1);
+    cText('A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.', CW / 2, 35, COL.dim, 0, 1);
+    ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), ox + 18 * mu, oy + 62 * mu, 2 * mu, 0xffffff, 1);
+    ui.frame(ox + 16 * mu, oy + 60 * mu, 56 * mu, 56 * mu, 4 * mu, mu, COL.line, 1);
+    const cur = cursors[depth - 1];
+    button(SCREENS.title[0], 86, 52, 148, 32, 0, cur === 0);
+    button(SCREENS.title[1], 86, 90, 148, 32, 1, cur === 1);
+    const help = isTouch() ? HELP_TOUCH : HELP_KEYS;
+    cText(help[0], CW / 2, 133, COL.text, 0, 1);
+    cText(help[1], CW / 2, 144, COL.text, 0, 1);
+    cText(isTouch() ? 'TAP START RUN' : '^ v select   SPACE / ENTER confirm', CW / 2, 159, COL.dim, 0, 1);
+  }
+
+  function compactScreen(name) {
+    const cur = cursors[depth - 1];
+    if (name === 'title') { compactTitle(); return; }
+    if (name === 'pause') {
+      compactBegin(0.6);
+      cPanel('PAUSED', COL.cyan, 14, 20, 292, 130);
+      const items = SCREENS.pause;
+      for (let i = 0; i < 4; i++) button(items[i], 24 + (i & 1) * 138, 56 + (i >> 1) * 42, 134, 34, i, cur === i);
+    } else if (name === 'death') {
+      compactBegin(0.72, 0x12040a);
+      cPanel('SIGNAL LOST', COL.red, 8, 8, 304, 154);
+      cStats(40);
+      button(SCREENS.death[0], 24, 106, 134, 36, 0, cur === 0);
+      button(SCREENS.death[1], 162, 106, 134, 36, 1, cur === 1);
+    } else if (name === 'options') {
+      compactBegin(stack[0] === 'title' ? 0.86 : 0.7);
+      cPanel('SETTINGS', COL.cyan, 14, 8, 292, 154);
+      if (cur === 0) ui.rect(ox + 22 * mu, oy + 36 * mu, 276 * mu, 36 * mu, 4 * mu, COL.orange, 0.16);
+      ui.text('VOLUME', ox + 30 * mu, oy + 50 * mu, COL.white, 1, mu);
+      button('-', 94, 39, 38, 30, HIT_VOL_DOWN, false);
+      for (let k = 0; k < 10; k++) ui.rect(ox + (140 + k * 10) * mu, oy + 46 * mu, 7 * mu, 16 * mu, mu, k < volume ? COL.cyan : COL.line, 1);
+      button('+', 248, 39, 38, 30, HIT_VOL_UP, false);
+      button('', 24, 80, 272, 30, 1, cur === 1);
+      ui.text('QUALITY', ox + 38 * mu, oy + 91 * mu, cur === 1 ? COL.white : COL.text, 1, mu);
+      ui.text(QUALITY_NAMES[quality], ox + 140 * mu, oy + 91 * mu, COL.cyan, 1, mu);
+      button(SCREENS.options[2], 86, 120, 148, 32, 2, cur === 2);
+    } else {
+      compactBegin(0.7);
+      cPanel(STUB_TITLE[name], COL.purple, 30, 40, 260, 90);
+      cText('Not built in this wave.', CW / 2, 70, COL.dim, 0, 1);
+      button('BACK', 86, 88, 148, 32, 0, true);
+    }
+  }
+
+  function compactWin(ticks) {
+    compactBegin(0.8);
+    cPanel('RUN COMPLETE', COL.cyan, 8, 8, 304, 154);
+    cText('THE FOREMAN IS DOWN.', CW / 2, 40, COL.dim, 0, 1);
+    cStats(56);
+    const ready = ticks > 45;
+    ui.rect(ox + 50 * mu, oy + 112 * mu, 220 * mu, 34 * mu, 4 * mu, COL.orange, ready ? 0.22 : 0.06);
+    ui.frame(ox + 50 * mu, oy + 112 * mu, 220 * mu, 34 * mu, 4 * mu, mu, COL.orange, ready ? 1 : 0.3);
+    cText(isTouch() ? 'TAP: BACK TO THE TITLE' : 'SPACE: BACK TO THE TITLE', CW / 2, 125, ready ? COL.white : COL.dim, 0, 1);
+  }
+
+  /** The map has a keyboard footer; on touch a plate at the top says how to leave it. */
+  function mapCloseHint() {
+    const u = ui.u, cx = (ui.left + ui.right) >> 1, y = ui.top + 4 * u;
+    ui.rect(cx - 62 * u, y, 124 * u, 19 * u, 3 * u, COL.panel, 1);
+    ui.frame(cx - 62 * u, y, 124 * u, 19 * u, 3 * u, u, COL.orange, 1);
+    center('TAP TO CLOSE', cx, y + 6 * u, COL.white, 0, u);
+  }
+
   function center(s, cx, y, rgb, size, scale, alpha) { return ui.text(s, Math.round(cx - font.width(s, size, scale) / 2), y, rgb, size, scale, alpha); }
   function dim(alpha, rgb) { ui.rect(0, 0, ui.backW, ui.backH, 0, rgb === undefined ? COL.void : rgb, alpha); }
 
@@ -262,7 +412,7 @@ export function createMenus(font, input, save, ui, opts) {
     const w = 300 * u, h = 192 * u;
     const y = drawPanel('RUN COMPLETE', COL.cyan, w, h, u, 2);
     const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u;
-    center('SCAFFOLD ROW IS BEHIND YOU.', (ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
+    center('THE FOREMAN IS DOWN.',(ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
     const ry = drawStats(x, y + 62 * u, cw, u);
     const ready = ticks > 45, by = ry + 24 * u, bw = 210 * u, bx = (ui.left + ui.right - bw) >> 1;
     ui.rect(bx, by - 5 * u, bw, 19 * u, 3 * u, COL.orange, ready ? 0.2 : 0.06);
@@ -296,6 +446,12 @@ export function createMenus(font, input, save, ui, opts) {
     get volume() { return volume / 10; },
     get quality() { return QUALITY_NAMES[quality]; },
     rows,
+    /** The on-screen controls (ui/touch.js), null outside a browser or with opts.touch === false. */
+    get touch() { return touch; },
+    /** True while the run-complete screen was drawn in the last frame. */
+    get winShown() { return winUp; },
+    /** A tap at (fx, fy), fractions of the canvas. Applied by the next update(). */
+    tap(fx, fy) { if (depth === 0) return; tapOn = 1; tapX = fx * ui.backW; tapY = fy * ui.backH; },
 
     /** Open a screen on top of the current one. */
     open(name) {
@@ -303,13 +459,17 @@ export function createMenus(font, input, save, ui, opts) {
       if (depth > 0 && stack[depth - 1] === name) return;
       if (depth >= MAX_STACK) depth = MAX_STACK - 1;
       stack[depth] = name; cursors[depth] = 0; depth++;
-      enterLatch = 0;
+      enterLatch = 0; tapOn = 0;
     },
     /** Close every screen. */
-    close() { depth = 0; enterLatch = 0; },
+    close() { depth = 0; enterLatch = 0; tapOn = 0; },
 
     /** The run-complete screen, `ticks` since the win (the exit hint lights after 45). Same call site as draw(). */
-    drawWin(ticks) { if (ui.layer) drawWinScreen(ticks, ui.u); },
+    drawWin(ticks) {
+      if (!ui.layer) return;
+      winDrawn = true;
+      if (isCompact()) compactWin(ticks); else drawWinScreen(ticks, ui.u);
+    },
 
     /** Once per tick, after input.sample(). Returns true while a screen is open. */
     update() {
@@ -318,6 +478,7 @@ export function createMenus(font, input, save, ui, opts) {
         if (o.mapKey !== false && input.pressed(ACTION.MAP)) { eat(ACTION.MAP); menus.open('map'); cue.select(); return true; }
         return false;
       }
+      if (tapOn) { applyTap(); return depth > 0; }
       const name = stack[depth - 1], n = SCREENS[name].length, d = depth - 1;
       if (input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }
       if (input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); if (n > 1) cue.move(); }
@@ -339,11 +500,15 @@ export function createMenus(font, input, save, ui, opts) {
     /** Push the open screen. Call inside the 'hud' drawer after hud.draw, before ui.flush. */
     draw(view) {
       frame++;
+      winUp = winDrawn; winDrawn = false;
+      if (touch) touch.frame(ui);
+      hitCount = 0; hitScreen = '';
       if (depth === 0 || !ui.layer) return;
       const u = ui.u, name = stack[depth - 1];
-      if (name === 'title') drawTitle(u);
+      if (name !== 'map' && isCompact()) { hitScreen = name; compactScreen(name); }
+      else if (name === 'title') drawTitle(u);
       else if (name === 'death') drawDeath(u);
-      else if (name === 'map') { if (ui.mapOverlay) ui.mapOverlay(); }
+      else if (name === 'map') { if (ui.mapOverlay) ui.mapOverlay(); if (isTouch()) mapCloseHint(); }
       else if (name === 'pause') {
         dim(0.6);
         const w = 240 * u, h = 170 * u, y = drawPanel('PAUSED', COL.cyan, w, h, u);
@@ -363,7 +528,11 @@ export function createMenus(font, input, save, ui, opts) {
       }
     },
 
-    destroy() { if (keyTarget && keyTarget.removeEventListener) keyTarget.removeEventListener('keydown', onKey); },
+    destroy() {
+      if (keyTarget && keyTarget.removeEventListener) keyTarget.removeEventListener('keydown', onKey);
+      if (touch) { touch.destroy(); touch = null; }
+    },
   };
+  if (o.touch !== false && typeof window !== 'undefined' && keyTarget === window && input.setVirtual) touch = createTouch({ input, menus });
   return menus;
 }

@@ -34,6 +34,7 @@ const MIN_TELEGRAPH = 0.2;   // s. Nothing attacks without a readable wind-up.
 const FLASH_EMISSIVE = 10;
 const WINDUP_EMISSIVE_MAX = 16;
 const WINDUP_EMISSIVE_RELEASE = 20;
+const WINDUP_EMISSIVE_SOFT = 5;   // blink of a type that keeps its colours (windupSwap: false)
 
 function need(cond, id, msg) { if (!cond) throw new Error(`loadEnemyDef ${id}: ${msg}`); }
 function numOr(v, d) { return typeof v === 'number' && Number.isFinite(v) ? v : d; }
@@ -170,6 +171,10 @@ export function loadEnemyDef(json) {
     // window a hit does damage but does not interrupt. GUARD_BREAK and EXPLOSION still do.
     windupArmour: !!json.windupArmour, armourAfter: Math.max(0, numOr(json.armourAfter, 0)),
     hurtCooldown: Math.max(0, numOr(json.hurtCooldown, 0.3)),   // s before it may attack again after a flinch
+    // The swing back just after a hit: this much longer reach (px), a shorter wind-up (x counterQuick)
+    // that has hit armour from its first tick. 0 reach = no counter.
+    counterReach: Math.max(0, numOr(json.counterReach, 0)),
+    counterQuick: Math.min(1, Math.max(0.6, numOr(json.counterQuick, 1))),
     armourFront: Math.min(1, Math.max(0, numOr(json.armourFront, 0))),
     knockScale: numOr(json.knockScale, fixed ? 0 : 1),
     patrolSpeed: fixed ? 0 : numOr(json.patrolSpeed, ENEMY.patrolSpeed),
@@ -182,6 +187,9 @@ export function loadEnemyDef(json) {
     visionVertical: numOr(vision.vertical, ENEMY.visionVerticalTiles) * TS,
     visionOmni: vision.omni === undefined ? (fixed || flying) : !!vision.omni,
     leash: numOr(json.leash, ENEMY.leashTiles) * TS,
+    // false: the wind-up blink adds a little light but keeps the type's own colours, so the pose carries it.
+    windupSwap: json.windupSwap !== false,
+    clipOverrides: json.clipOverrides || null,
     attacks: Object.freeze(attacks),
     cost: numOr(json.cost, 1), cap: numOr(json.cap, 4),
   });
@@ -219,6 +227,7 @@ export async function loadEnemyContent(getJson, ids = ENEMY_IDS) {
       ]);
       rig = rigJson;
       def.clips.forEach((c, i) => { clips[c[0]] = clipJsons[i]; });
+      Object.assign(clips, def.clipOverrides);     // a def may carry its own version of a clip
     }
     out[id] = { def, rig, clips };
   }));
@@ -502,8 +511,11 @@ export function createEnemyView(ai, deps) {
         if (ai.flash[i] > 0) { em = FLASH_EMISSIVE; swap = rampPale; lift = 1; }
         else if (ai.state[i] === AI.TELEGRAPH) {
           const u = ai.telegraph[i] / 255;
-          if (ai.stateDur[i] - ai.stateT[i] < 0.12) { swap = rampDanger; em = WINDUP_EMISSIVE_RELEASE; }
-          else if (((tick >> 2) & 1) === 1) { swap = rampDanger; em = Math.round(WINDUP_EMISSIVE_MAX * u); }
+          if (ai.stateDur[i] - ai.stateT[i] < 0.12) { if (def.windupSwap) swap = rampDanger; em = def.windupSwap ? WINDUP_EMISSIVE_RELEASE : WINDUP_EMISSIVE_MAX >> 1; }
+          else if (((tick >> 2) & 1) === 1) {
+            if (def.windupSwap) { swap = rampDanger; em = Math.round(WINDUP_EMISSIVE_MAX * u); }
+            else em = Math.round(WINDUP_EMISSIVE_SOFT * u);
+          }
         } else if (ai.elite[i]) em = ai.enraged[i] ? 22 : 10;
         const shade = dead ? -2 : lift;
         let bones;
