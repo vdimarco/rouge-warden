@@ -189,6 +189,8 @@ export function createCombat(world, spatial, bus, opts) {
     onParry: null,
     /** Result of the last hitscan(): end x, end y of the ray. */
     rayEnd: new Float32Array(2),
+    /** Result of the last aim(): unit direction. */
+    aimDir: new Float32Array([1, 0]),
     lastX: 0, lastY: 0, lastDealt: 0,
 
     setActors(a) { actors = a; },
@@ -413,6 +415,35 @@ export function createCombat(world, spatial, bus, opts) {
         if (Math.abs(cy - y) > dy) continue;
         const d = Math.abs(cx - x);
         if (d < bestD) { bestD = d; best = t; c.lastX = cx; }
+      }
+      return best;
+    },
+
+    /**
+     * Aim for a hitscan from (x0, y0) facing `facing`: the nearest live enemy of `myTeam` that is in
+     * front, within `range`, within `maxAngle` radians of level and in clear sight. A target the
+     * level ray already crosses is shot level. Writes the unit direction to c.aim and returns the
+     * id, or -1 (c.aim is then level).
+     */
+    aim(x0, y0, facing, range, maxAngle, myTeam, tiles) {
+      const f = facing < 0 ? -1 : 1;
+      let best = -1, bestD = range * range;
+      c.aimDir[0] = f; c.aimDir[1] = 0;
+      const maxTan = Math.tan(maxAngle);
+      for (let i = 0; i < listN; i++) {
+        const t = list[i];
+        if (!alive[t] || team[t] === myTeam || team[t] === TEAM.NEUTRAL) continue;
+        refreshRect(t);
+        const dx = rx[t] + rw[t] * 0.5 - x0;
+        if (dx * f <= 2) continue;
+        const level = y0 > ry[t] + 1 && y0 < ry[t] + rh[t] - 1;
+        const dy = level ? 0 : ry[t] + rh[t] * 0.5 - y0;
+        if (Math.abs(dy) > dx * f * maxTan) continue;
+        const d = dx * dx + dy * dy;
+        if (d >= bestD) continue;
+        if (tiles && tiles.rayDDA(x0, y0, x0 + dx, y0 + dy, _ray)) continue;
+        const l = Math.sqrt(d);
+        best = t; bestD = d; c.aimDir[0] = dx / l; c.aimDir[1] = dy / l;
       }
       return best;
     },

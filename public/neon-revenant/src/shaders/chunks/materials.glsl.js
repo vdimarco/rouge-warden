@@ -34,11 +34,15 @@ import { GFLAG, MATERIAL } from '../../contracts.js';
 /** Slots of uMatRamp and the palette ramp name each one takes (scaffold.json names). */
 export const MAT_RAMP_NAMES = Object.freeze([
   'steel', 'rust', 'concrete', 'cable', 'glass', 'hazard', 'void',
-  'neon_magenta', 'neon_cyan', 'neon_green', 'danger_red', 'drone_shell',
+  'neon_magenta', 'neon_cyan', 'neon_green', 'danger_red', 'drone_shell', 'skin',
 ]);
-export const MR = Object.freeze({ STEEL: 0, RUST: 1, CONCRETE: 2, CABLE: 3, GLASS: 4, HAZARD: 5, VOID: 6, ZONE_L: 7, ZONE_C: 8, ZONE_R: 9, RED: 10, SHELL: 11, COUNT: 12 });
+export const MR = Object.freeze({ STEEL: 0, RUST: 1, CONCRETE: 2, CABLE: 3, GLASS: 4, HAZARD: 5, VOID: 6, ZONE_L: 7, ZONE_C: 8, ZONE_R: 9, RED: 10, SHELL: 11, PIPE: 12, COUNT: 13 });
 /** Fallback ids when no palette is given: the scaffold.json order (CONTRACTS 2.9). */
-export const MAT_RAMP_DEFAULT = Object.freeze([1, 2, 3, 10, 11, 12, 0, 16, 14, 15, 18, 9]);
+export const MAT_RAMP_DEFAULT = Object.freeze([1, 2, 3, 10, 11, 12, 0, 16, 14, 15, 18, 9, 4]);
+/** Room look themes (uMatLevel.z). */
+export const MAT_THEME = Object.freeze({ STREET: 0, SEWER: 1 });
+/** Ramp slot overrides of the sewer theme (Undercroft): no magenta zone, green and cyan only. */
+export const SEWER_RAMPS = Object.freeze({ zone_l: 'neon_green', zone_c: 'neon_green', zone_r: 'neon_cyan' });
 export const MATERIAL_UNIFORMS = Object.freeze(['uMatRamp', 'uMatLevel']);
 export const MAT_DITHER_FLAT = 0.12;
 
@@ -66,9 +70,9 @@ export function matRampTable(rampId, overrides) {
 }
 
 /** Set the two material uniforms on a bound program. No allocation. */
-export function setMaterialUniforms(gl, prog, table, levelWpx, levelHpx) {
+export function setMaterialUniforms(gl, prog, table, levelWpx, levelHpx, theme) {
   if (prog.u.uMatRamp) gl.uniform1iv(prog.u.uMatRamp, table);
-  if (prog.u.uMatLevel) gl.uniform4f(prog.u.uMatLevel, levelWpx, levelHpx, 0, 0);
+  if (prog.u.uMatLevel) gl.uniform4f(prog.u.uMatLevel, levelWpx, levelHpx, theme || 0, 0);
 }
 
 const M = MATERIAL;
@@ -79,7 +83,7 @@ export const materials = `
 const int MR_STEEL = ${MR.STEEL}; const int MR_RUST = ${MR.RUST}; const int MR_CONCRETE = ${MR.CONCRETE};
 const int MR_CABLE = ${MR.CABLE}; const int MR_GLASS = ${MR.GLASS}; const int MR_HAZARD = ${MR.HAZARD};
 const int MR_VOID = ${MR.VOID}; const int MR_ZONE_L = ${MR.ZONE_L}; const int MR_ZONE_C = ${MR.ZONE_C};
-const int MR_ZONE_R = ${MR.ZONE_R}; const int MR_RED = ${MR.RED}; const int MR_SHELL = ${MR.SHELL};
+const int MR_ZONE_R = ${MR.ZONE_R}; const int MR_RED = ${MR.RED}; const int MR_SHELL = ${MR.SHELL}; const int MR_PIPE = ${MR.PIPE};
 const float MAT_DITHER = ${MAT_DITHER_FLAT};
 uniform int uMatRamp[${MR.COUNT}];
 uniform vec4 uMatLevel;
@@ -127,6 +131,33 @@ bool matLip(inout PvMat m, ivec2 wp, float top) {
   return true;
 }
 
+bool matSewer() { return uMatLevel.z > 0.5; }
+// Lit lip (round-3 finding 6): the 1 px walking surface glows in the colour of the room zone, with a
+// light edge under it, so every floor and walkway reads above whatever is behind it. Underground the
+// lip is broken into green and dull yellow dashes (refs/locked/biome-undercroft.png).
+void matLitLip(inout PvMat m, ivec2 wp, float top) {
+  if (top >= 2.0) return;
+  if (top >= 1.0) { m.shade = 2; return; }
+  float h = pvRand2(ivec2(wp.x >> 3, wp.y >> 4));
+  m.ramp = matZoneRamp(float(wp.x));
+  m.emLevel = h < 0.22 ? 3 : 4;
+  if (matSewer() && h > 0.74) { m.ramp = uMatRamp[MR_HAZARD]; m.emLevel = 5; }
+  m.shade = m.emLevel - 5; m.emissive = 1.0; m.flags |= GF_UNLIT; m.dither = 0.0;
+}
+// Wet floor (reference: streak reflections): thin broken vertical smears of the zone light under the
+// lip of a thick floor. World anchored, static.
+void matWetSmear(inout PvMat m, ivec2 wp, float top) {
+  if (top < 5.0 || top >= 15.0) return;
+  float h = pvRand2(ivec2(wp.x, (wp.y >> 4) + 311));
+  if (h > 0.11) return;
+  float len = 3.0 + h * 90.0;
+  int r = int(top);
+  if (top - 5.0 > len || (r & 3) == 3) return;
+  m.ramp = matZoneRamp(float(wp.x));
+  m.emLevel = top < 8.0 ? 3 : 2;
+  m.shade = m.emLevel - 5; m.emissive = 0.8; m.flags |= GF_UNLIT; m.dither = 0.0;
+}
+
 // -- plate metal: bonded 32x16 panels, seams, corner rivets, 5% speckle. A slab one tile thick
 //    becomes a girder section: riveted lip, recessed web with stiffener ribs, bottom flange.
 void matPlate(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
@@ -157,6 +188,8 @@ void matPlate(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
   // Rain pools on top faces: the top 4 px reflect what is above them (composite wet streaks).
   if (e.y < 4.0) m.flags |= GF_WET;
   matBevel(m, sd, sn);
+  if (!thin) matWetSmear(m, wp, e.y);
+  matLitLip(m, wp, e.y);
 }
 
 // -- concrete: 48x32 pour panels, tie holes, hard-edged drip stains, 5% speckle.
@@ -174,6 +207,8 @@ void matConcrete(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
   // A concrete floor holds water deeper than a steel lip: the top 14 px take streak reflections.
   if (e.y < 14.0) m.flags |= GF_WET;
   matBevel(m, sd, sn);
+  matWetSmear(m, wp, e.y);
+  matLitLip(m, wp, e.y);
 }
 
 // -- brick: 8x4 running bond, dark mortar, per-brick tone, a few missing bricks.
@@ -189,6 +224,19 @@ void matBrick(ivec2 wp, float sd, vec2 sn, vec4 e, inout PvMat m) {
   matEdges(m, e);
   m.dither = 0.08;
   matBevel(m, sd, sn);
+  // Underground, every walking surface is a fat rusty main (refs/locked/biome-undercroft.png).
+  if (matSewer() && e.y < 8.0) {
+    int r = int(e.y), cx = wp.x & 31;
+    m.ramp = uMatRamp[MR_PIPE];
+    m.shade = r <= 2 ? 0 : (r <= 4 ? -1 : (r <= 6 ? -2 : -3));
+    if (r == 2 && (wp.x & 7) < 5) m.shade = 1;
+    if (pvRand2(ivec2(wp.x >> 1, wp.y >> 1)) < 0.16) { m.ramp = uMatRamp[MR_RUST]; m.shade = r < 4 ? 0 : -2; }
+    if (cx < 3 && r < 7) { m.ramp = uMatRamp[MR_SHELL]; m.shade = cx == 1 ? 0 : -2; }
+    m.flags |= GF_WET;
+    float ny = 1.0 - e.y / 3.5;
+    m.normal = normalize(vec3(0.0, ny * 0.8, 0.7));
+  }
+  matLitLip(m, wp, e.y);
 }
 
 // -- grating: a framed 16 px panel of bars with real holes. Light passes, so no OCCLUDER.
@@ -317,6 +365,20 @@ void material(int id, ivec2 worldPx, float sd, vec2 sn, out int ramp, out int sh
 // -- background wall (BACK.WALL): three tones only, two below the play layer's base.
 PvMat matBackWall(ivec2 wp, vec4 e) {
   PvMat m = matNew(MR_STEEL, -2, 0.0, GF_RECV_SHADOW);
+  if (matSewer()) {
+    // Underground: big dim teal tiles, one calm value so walkways and pipes stand off it.
+    int row = wp.y >> 4;
+    int tx = (wp.x + (row & 1) * 12) % 24, ty = wp.y & 15;
+    float h = pvRand2(ivec2((wp.x + (row & 1) * 12) / 24, row + 97));
+    m.ramp = uMatRamp[MR_GLASS];
+    int s = h < 0.18 ? -3 : -2;
+    if (tx == 0 || ty == 0) s = -3;
+    else if (ty == 1 && h > 0.6) s = -1;
+    else if (h > 0.93 && ty > 3 && ty < 12 && tx > 5 && tx < 19) s = (ty & 2) == 0 ? -3 : -1;
+    if (e.y < 1.0) s = -1; else if (e.w < 1.0 || e.x < 1.0 || e.z < 1.0) s = -3;
+    m.shade = s; m.dither = 0.08;
+    return m;
+  }
   int px = wp.x & 31, py = wp.y & 31;
   ivec2 panel = wp >> 5;
   float h = pvRand2(panel + ivec2(71, 13));
@@ -370,18 +432,23 @@ PvMat matGirder(int part, int baseShade) {
 }
 
 // -- ladder cell, 16 px wide: rails at x 3..4 and 11..12, a 2 px rung every 8 px.
-//    0 hole, 1 rail light, 2 rail dark, 3 rung top, 4 rung under.
+//    0 hole, 1 rail light, 2 rail dark, 3 rung top, 4 rung under, 5 outline.
+//    Round-3 finding 6: the lit edges are unlit (they keep their value in the dark) and a 1 px dark
+//    outline outside each rail separates the ladder from whatever is behind it.
 int matLadder(vec2 f) {
   int x = int(f.x) & 15, y = int(f.y) & 7;
   if (x == 3 || x == 11) return 1;
   if (x == 4 || x == 12) return 2;
-  if (x > 4 && x < 11) { if (y == 2) return 3; if (y == 3) return 4; }
+  if (x == 2 || x == 13) return 5;
+  if (x > 4 && x < 11) { if (y == 2) return 3; if (y == 3) return 4; if (y == 4) return 5; }
   return 0;
 }
 PvMat matLadderMat(int part) {
   PvMat m = matNew(MR_SHELL, 0, 4.0, GF_RECV_SHADOW);
   if (part == 0) { m.ramp = -1; return m; }
-  m.shade = part == 1 || part == 3 ? 0 : -1;
+  m.shade = part == 1 || part == 3 ? 2 : 0;
+  if (part == 1 || part == 3) { m.shade = 0; m.flags |= GF_UNLIT; if (part == 3) m.shade = -1; }
+  if (part == 5) { m.ramp = uMatRamp[MR_VOID]; m.shade = -3; }
   m.dither = 0.0;
   return m;
 }
@@ -397,6 +464,14 @@ PvMat matOneWay(int id, ivec2 wp, vec2 f, vec4 e) {
     if (r < 3) m.flags |= GF_WET;
     if (r == 0) m.normal = normalize(vec3(0.0, 0.7, 0.7));
     m.dither = 0.0;
+    matLitLip(m, wp, f.y);
+    return m;
+  }
+  if (matSewer() && id != ${M.WOOD}) {
+    // Catwalk frame: a lower chord with a post every 8 px.
+    if (f.y >= 9.0 && f.y < 11.0) { m.shade = f.y < 10.0 ? 1 : -1; m.flags = GF_RECV_SHADOW; m.dither = 0.0; return m; }
+    if (f.y < 9.0 && (wp.x & 7) < 2) { m.shade = (wp.x & 7) == 0 ? 0 : -1; m.flags = GF_RECV_SHADOW; m.dither = 0.0; return m; }
+    m.ramp = -1;
     return m;
   }
   // Gusset: two struts from the plate down to a point, under even tiles only.

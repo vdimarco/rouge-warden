@@ -1,7 +1,7 @@
 // ui/icons.js: HUD icons, painted by code into the font atlas. Lane O.
 //
-// Nothing here is a stored sprite: small icons are character maps in this file, the portrait and
-// the saber are drawn by arithmetic. paintIcons() fills the icon part of the atlas once and
+// Nothing here is a stored file: icons and the portrait are character maps in this file, the
+// saber is drawn by arithmetic. paintIcons() fills the icon part of the atlas once and
 // returns the rectangle table: 4 numbers per icon id (x, y, w, h in atlas texels).
 
 export const ICON = Object.freeze({
@@ -126,73 +126,64 @@ const MAPS = {
     '..kkkkkkk..'],
 };
 
-function hash2(x, y) {
-  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function vnoise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  let fx = x - xi, fy = y - yi;
-  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
-  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-}
+/** Colours of the portrait map: flame 1 (edge) .. 5 (core), skull face, red armour, cyan eyes. */
+const P = {
+  '1': 0xb02a0c, '2': 0xf0560e, '3': 0xff8a1a, '4': 0xffc232, '5': 0xfff0a0,
+  k: 0x08060a, D: 0x221e2a, d: 0x3a3442, g: 0x6a6470, G: 0xb4aab0,
+  R: 0xc42a30, r: 0x8c1a28, m: 0x560f20, H: 0xff5a42, C: 0x35e6f8, c: 0xd8feff, t: 0x1a8aa8,
+};
+/** The flaming skull, facing right: red-armoured helmet over a dark skull, flame swept up and back. */
+const SKULL_ART = [
+  '..........1...............',
+  '...1......11......1.......',
+  '......1...121....11.......',
+  '.....11...1231..121.......',
+  '..1..121..12321.1231......',
+  '.....12321.234212342......',
+  '...1..1343234543234441....',
+  '..12..1344345554344431....',
+  '...12234545555555455421...',
+  '..123345555kkkkkkkk5432...',
+  '.1.12455kkkRHHHHRRRkk41...',
+  '..12345kRRHHHRRRRRRRRk1...',
+  '...1245kRRRRRRRRRrrrrrk...',
+  '..12345kmrrkkkkkkkkkkkk...',
+  '.1.1244kmHRkcCCkDDkcCCk...',
+  '....123kmRrkttCkDDkttCk...',
+  '.....12kmrrDkkkDddDkkkk...',
+  '......1kmrDDDDDDkkDDddk...',
+  '.......kkmDDddDDDDDDDk....',
+  '........kkDkGkGkGkGkk.....',
+  '.....kk..kkdgkgkgkgk......',
+  '...kkRRkk.kkkkkkkkk.......',
+  '..kRHHRRRkkmmmmkkkkk......',
+  '.kRHRRRRRRRrkkkrRHHRkk....',
+  'kRRRRrrrRRRRrrrRRRRRRRk...',
+  'mrrrrrmmrrrrrrrrrrrrrmk...',
+];
+/** Loose sparks per flame frame, as x, y pairs. */
+const SPARKS = [[2, 3, 21, 2, 1, 12], [4, 1, 19, 0, 0, 9], [1, 5, 23, 5, 3, 0], [6, 0, 16, 1, 0, 15]];
 
 /**
- * The flaming skull portrait, 26 x 26, one of PORTRAIT_FRAMES flame frames.
+ * The flaming skull portrait, 26 x 26, one of PORTRAIT_FRAMES flame frames. The skull is still;
+ * the flame tongues sway a texel and shimmer between neighbouring heat colours.
  * @param {(x:number, y:number, rgb:number) => void} put
  */
 export function paintPortrait(put, ox, oy, frame) {
-  const N = PORTRAIT_SIZE, cx = N / 2;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(ox + x, oy + y, y < 15 ? 0x0c111c : 0x0a0d16);
-  // Flame: a teardrop of thresholded noise, wide at the skull and thin at the tip.
-  const FH = 17;
-  for (let y = 0; y < FH; y++) {
-    const t = y / (FH - 1);
-    const sway = Math.sin(frame * 1.571 + y * 0.55) * 1.3 * (1 - t);
-    const hw = 1.6 + 6.6 * Math.pow(t, 0.8);
+  const N = PORTRAIT_SIZE;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) put(ox + x, oy + y, y < 17 ? 0x0c111c : 0x0a0d16);
+  for (let y = 0; y < N; y++) {
+    const sway = y < 8 ? Math.round(Math.sin(frame * Math.PI / 2 + y * 0.8)) : 0;
     for (let x = 0; x < N; x++) {
-      const dx = Math.abs(x + 0.5 - cx - sway) / hw;
-      if (dx >= 1) continue;
-      const n = vnoise(x * 0.5 + frame * 7.3, y * 0.42 + frame * 1.9);
-      const v = (0.42 + 0.95 * n) * (1 - dx * dx) * (0.3 + 0.7 * t);
-      if (v > 0.66) put(ox + x, oy + y, 0xfff3d0);
-      else if (v > 0.47) put(ox + x, oy + y, 0xffd75a);
-      else if (v > 0.26) put(ox + x, oy + y, 0xff7a1a);
-      else if (v > 0.16) put(ox + x, oy + y, 0x9a3210);
+      let ch = SKULL_ART[y][x];
+      if (ch === '.') continue;
+      if (ch >= '2' && ch <= '4' && ((x * 7 + y * 13 + frame * 5) % 11) === 0) ch = String(+ch + 1);
+      const tx = x + sway;
+      if (tx >= 0 && tx < N) put(ox + tx, oy + y, P[ch]);
     }
   }
-  // Skull mask: cranium ellipse and a narrower jaw.
-  const mask = new Uint8Array(N * N);
-  const sx = cx, sy = 16, rx = 6.6, ry = 6.2;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const px = x + 0.5 - sx, py = y + 0.5 - sy;
-    const cran = (px * px) / (rx * rx) + (py * py) / (ry * ry) < 1 && y <= 21;
-    const jaw = y >= 20 && y <= 24 && Math.abs(px) < 4.6 - (y - 20) * 0.25;
-    if (cran || jaw) mask[y * N + x] = 1;
-  }
-  const at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? 0 : mask[y * N + x]);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    if (!at(x, y)) {
-      if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) put(ox + x, oy + y, 0x1a0b10);
-      continue;
-    }
-    const px = x + 0.5 - sx, py = y + 0.5 - sy;
-    const side = px * 0.62 + py * 0.45;
-    let col = side > 2.6 ? 0x9c8f7a : side < -3.4 ? 0xf6efdc : 0xd9cfb4;
-    if (y <= 11 && side < 0.5) col = 0xffe9b0;                 // flame light on the crown
-    // visor: dark housing with a cyan strip
-    if (y >= 14 && y <= 18 && Math.abs(px) < 6.2) col = 0x101822;
-    if (y >= 15 && y <= 17 && Math.abs(px) < 5.2) col = y === 15 ? 0x9af0ff : y === 16 ? 0x35d6e8 : 0x1f8fa0;
-    if (y === 15 && px > 1.5) col = 0x35d6e8;
-    // nose
-    if ((y === 19 && Math.abs(px) < 1) || (y === 20 && Math.abs(px) < 1.6)) col = 0x2a1a1c;
-    // teeth
-    if (y === 22 && Math.abs(px) < 4) col = 0x3a2a24;
-    if (y >= 23 && y <= 24 && Math.abs(px) < 3.6) col = (x & 1) ? 0x3a2a24 : 0xe8e0c8;
-    put(ox + x, oy + y, col);
-  }
+  const sp = SPARKS[frame % SPARKS.length];
+  for (let i = 0; i < sp.length; i += 2) put(ox + sp[i], oy + sp[i + 1], i === 0 ? 0xff8a1a : 0xb02a0c);
 }
 
 function line(put, x0, y0, x1, y1, rgb) {

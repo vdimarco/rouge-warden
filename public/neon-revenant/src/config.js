@@ -294,7 +294,8 @@ export const COMBAT = F({
   playerHp: 150,                // G2
   shieldMax: 50,                // G2: absorbs damage first; replaces one-hit protection
   shieldRegen: 25,              // per s
-  shieldDelay: 4.0,             // s without being hit
+  shieldDelay: 4.0,             // s without being hit, after a melee hit or a hazard
+  shieldDelayShot: 8.0,         // s without being hit, after a bolt or a laser (round 4, finding 2)
   energyPips: 4,                // G2
   energyRegenTime: 6.0,         // s per pip
   energyPerParry: 1,
@@ -303,8 +304,8 @@ export const COMBAT = F({
   skillCostMin: 1,
   skillCostMax: 2,
   rallyFraction: 0.8,           // of damage taken becomes recoverable
-  rallyDrainDelay: 0.08,
-  rallyDrainRate: 0.30,         // of max HP per s
+  rallyDrainDelay: 0.5,         // s (round 4: was 0.08)
+  rallyDrainRate: 0.10,         // of max HP per s (round 4: was 0.30)
   rallyRegain: 0.12,            // of damage dealt
   hurtLock: 0.25,
   hurtIFrames: 1.0,
@@ -356,7 +357,7 @@ export const COMBAT = F({
   depthScale: 1.25,             // enemy HP and damage per biome depth
   eliteHpMul: 4,
   eliteBurstAt: 0.5,
-  flashTicks: 4,
+  flashTicks: 2,
   contactDamage: false,
   crateFuseTicks: 6,            // G5
   crateBlastTiles: 2,
@@ -370,7 +371,7 @@ export const ENEMY = F({
   visionBehindTiles: 2,
   noticeMin: 0.3,
   noticeMax: 0.5,
-  telegraphLightMin: 0.35,
+  telegraphLightMin: 0.25,      // round 4: the Wire Rat bites after 0.25 to 0.3 s
   telegraphLightMax: 0.6,
   telegraphHeavyMin: 0.7,
   telegraphHeavyMax: 1.0,

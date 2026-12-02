@@ -36,6 +36,7 @@ const T = {
   FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, COUNT: 32,
 };
 const HAZARD_DAMAGE = 20;
+const LADDER_EXIT_SAFE = 10 / TICK_RATE;   // s of protection after climbing off the top of a ladder
 const ARC_SAMPLES = 9;
 const NULL_BUS = { emit() {} };
 
@@ -164,7 +165,9 @@ export function createPlayer(world, actors, animator, input, deps) {
     if (combat) {
       combat.critHint[id] = t[T.HEAT] >= (def.critHeat || 2) ? 1 : 0;
       combat.facing[id] = p.facing;
-      combat.hitscan(id, x0, y0, p.facing, 0, def.range, def.attacks[0], tiles);
+      aimBlaster(def, x0, y0);
+      x1 = x0 + combat.aimDir[0] * def.range; y1 = y0 + combat.aimDir[1] * def.range;
+      combat.hitscan(id, x0, y0, combat.aimDir[0], combat.aimDir[1], def.range, def.attacks[0], tiles);
       x1 = combat.rayEnd[0]; y1 = combat.rayEnd[1];
     }
     if (vfx && vfx.beam) vfx.beam(x0, y0, x1, y1, vfx.ramps ? (vfx.ramps[def.beamRamp] || 0) : 0, 2, COMBAT.beamTicks);
@@ -172,6 +175,11 @@ export function createPlayer(world, actors, animator, input, deps) {
     t[T.HEAT] += def.heatPerShot; t[T.HEAT_IDLE] = def.coolDelay;
     if (t[T.HEAT] >= 1) { t[T.HEAT] = 1; overheated = true; sfx('ui_move', 0.8); }
     p.shots++;
+  }
+
+  /** Round 4, finding 3: the blaster points at the nearest target in a forward cone, else level. */
+  function aimBlaster(def, x0, y0) {
+    combat.aim(x0, y0, p.facing, def.range, (def.aimConeDeg || 0) * Math.PI / 180, TEAM.PLAYER, tiles);
   }
 
   // ---- animation events of the hero's clips
@@ -291,6 +299,14 @@ export function createPlayer(world, actors, animator, input, deps) {
     return true;
   }
 
+  /** Near the top of a ladder (feet within 20 px under it) letting go puts the hero on top of it. */
+  function snapToLadderTop(centreX) {
+    const feet = a.y[actor] + a.h[actor], tx = Math.floor(centreX / TS), ty = Math.floor((feet - 1) / TS);
+    if (tiles.at(tx, ty) !== TILE.LADDER || tiles.at(tx, ty - 1) === TILE.LADDER) return;
+    const up = feet - ty * TS;
+    if (up > 0 && up <= 20 && !tiles.rectHitsSolid(a.x[actor], ty * TS - a.h[actor], a.w[actor], a.h[actor])) a.setPos(actor, a.x[actor], ty * TS - a.h[actor]);
+  }
+
   /** Corner correction: nudge sideways by up to `cornerCorrection` px so a clipped head corner slides past. */
   function cornerNudge() {
     const x = a.x[actor], y = a.y[actor], w = a.w[actor], h = a.h[actor];
@@ -307,7 +323,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   /**
    * Ledge auto-climb. Looks for a lip (the top of a solid or one-way cell with nothing solid
    * above it) whose top is within +10 / -6 px of the hand: in the column the hero is pressing
-   * into, or, for a one-way slab, in the hero's own column while rising with Jump or Up held.
+   * into, or, for a one-way slab, in the hero's own column while rising with Up held.
    * On success the climb starts and true is returned.
    */
   function tryLedge(ax, vy) {
@@ -324,13 +340,15 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (!solid && !tiles.onewayCell(tx, ty)) continue;
         if (tiles.solidCell(tx, ty - 1)) continue;
         if (!solid && vy < 0 && y + h <= lipY) continue;               // already above a one-way: just land on it
+        // Round 4, finding 5: under the slab (not just beside its end) only Up climbs it.
+        if (!solid && y + h > lipY && !input.down(ACTION.UP) && tiles.onewayCell(Math.floor((x + w / 2) / TS), ty)) continue;
         const ex = dir > 0 ? tx * TS + 2 : (tx + 1) * TS - 2 - w, ey = lipY - h;
         if (tiles.rectHitsSolid(ex, ey, w, h) || tiles.rectHitsSolid(x, ey, w, h)) continue;
         return beginLedge(ex, ey, dir);
       }
     }
     // from beneath a one-way slab
-    if (vy <= 40 && vy > -200 && (input.down(ACTION.JUMP) || input.down(ACTION.UP))) {
+    if (vy <= 40 && vy > -200 && input.down(ACTION.UP)) {
       const tx = Math.floor((x + w / 2) / TS);
       for (let ty = ty0; ty <= ty1; ty++) {
         const lipY = ty * TS;
@@ -493,7 +511,8 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (p.shield <= 0) { p.shield = 0; bus.emit(EVENT.SHIELD_BREAK, id, p.x, p.y - 14, 0); }
       }
       const rest = amount - absorbed;
-      t[T.SHIELD_DELAY] = COMBAT.shieldDelay;
+      // Round 4, finding 2: being shot holds the shield down longer than a melee hit does.
+      t[T.SHIELD_DELAY] = Math.max(t[T.SHIELD_DELAY], (flags & DMG_FLAG.PROJECTILE) ? COMBAT.shieldDelayShot : COMBAT.shieldDelay);
       p.damageTaken += amount;
       if (mode === M.USE) { setMode(M.FREE); t[T.USE] = 0; }
       if (rest <= 0) {                                   // the shield took all of it: no flinch
@@ -624,13 +643,24 @@ export function createPlayer(world, actors, animator, input, deps) {
         const lx = a.ladderX(actor, tiles, 2);
         const dirY = (input.down(ACTION.DOWN) ? 1 : 0) - (input.down(ACTION.UP) ? 1 : 0);
         let leave = lx < 0;
-        if (!leave) {
+        // Round 4, finding 11: an attack, shot, parry or roll lets go of the ladder and starts at once.
+        if (!leave && (input.buffered(ACTION.MELEE, INPUT.attackBuffer) || input.buffered(ACTION.RANGED, INPUT.attackBuffer) ||
+            input.buffered(ACTION.PARRY, INPUT.attackBuffer) || input.buffered(ACTION.ROLL, INPUT.rollBuffer))) {
+          snapToLadderTop(lx);
+          t[T.LADDER_CD] = 0.35;
+          face(axDir);
+          setMode(M.FREE);
+          a.vx[actor] = 0; a.vy[actor] = 0;
+        } else if (!leave) {
           const want = lx - a.w[actor] / 2;
           a.moveX(actor, approach(a.x[actor], want, TS / PLAYER.ladderSnapTicks) - a.x[actor], tiles, solids);
           a.vx[actor] = 0; a.vy[actor] = 0;
           const blocked = a.moveY(actor, dirY * PLAYER.ladderSpeed * dt, tiles, solids);
           if (blocked && dirY > 0) leave = true;                          // reached the floor
-          if (a.ladderX(actor, tiles, 0) < 0) leave = true;               // climbed off the top: it is a one-way
+          if (a.ladderX(actor, tiles, 0) < 0) {                           // climbed off the top: it is a one-way
+            leave = true;
+            if (dirY < 0) t[T.IFRAME] = Math.max(t[T.IFRAME], LADDER_EXIT_SAFE);
+          }
           face(axDir);
           if ((p.assists.buffer ? input.buffered(ACTION.JUMP, INPUT.jumpBuffer) : input.pressed(ACTION.JUMP))) {
             input.consume(ACTION.JUMP);
@@ -688,7 +718,9 @@ export function createPlayer(world, actors, animator, input, deps) {
             an.play(ANIM[weaponRanged.attacks[0].anim], true);
             if (vfx && vfx.beam) {                                         // aim line for the wind-up (G5)
               const x0 = a.x[actor] + a.w[actor] / 2 + p.facing * 8, y0 = a.y[actor] + a.h[actor] - 15;
-              vfx.beam(x0, y0, x0 + p.facing * weaponRanged.range, y0, vfx.ramps ? (vfx.ramps[weaponRanged.beamRamp] || 0) : 0, 1, COMBAT.blasterAimTicks);
+              let ax1 = p.facing, ay1 = 0;
+              if (combat) { aimBlaster(weaponRanged, x0, y0); ax1 = combat.aimDir[0]; ay1 = combat.aimDir[1]; }
+              vfx.beam(x0, y0, x0 + ax1 * weaponRanged.range, y0 + ay1 * weaponRanged.range, vfx.ramps ? (vfx.ramps[weaponRanged.beamRamp] || 0) : 0, 1, COMBAT.blasterAimTicks);
             }
           }
         }

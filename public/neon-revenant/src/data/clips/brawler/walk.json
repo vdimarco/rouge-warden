@@ -11,22 +11,22 @@
   "poses": {
     "contactNear": {
       "root": [0,1.6],
-      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 58, "foreNear": -112, "armFar": 40, "foreFar": -96 },
+      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 78, "foreNear": -96, "armFar": 58, "foreFar": -84 },
       "ik": { "legNear": [5,-1.5], "legFar": [-5,-1.5] }
     },
     "passNear": {
       "root": [0,0.8],
-      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 64, "foreNear": -112, "armFar": 34, "foreFar": -96 },
+      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 84, "foreNear": -96, "armFar": 52, "foreFar": -84 },
       "ik": { "legNear": [0,-1.5], "legFar": [0.5,-4.5] }
     },
     "contactFar": {
       "root": [0,1.6],
-      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 70, "foreNear": -112, "armFar": 28, "foreFar": -96 },
+      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 90, "foreNear": -96, "armFar": 46, "foreFar": -84 },
       "ik": { "legNear": [-5,-1.5], "legFar": [5,-1.5] }
     },
     "passFar": {
       "root": [0,0.8],
-      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 64, "foreNear": -112, "armFar": 34, "foreFar": -96 },
+      "bones": { "pelvis": -76, "spine": 14, "head": -8, "armNear": 84, "foreNear": -96, "armFar": 52, "foreFar": -84 },
       "ik": { "legNear": [0.5,-4.5], "legFar": [0,-1.5] }
     }
   },

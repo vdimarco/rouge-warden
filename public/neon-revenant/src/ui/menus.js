@@ -6,16 +6,20 @@
 //   pause    RESUME / RESTART RUN / SETTINGS / QUIT TO TITLE
 //   death    run stats (menus.stats) and NEW RUN / TITLE
 //   options  VOLUME (0..10) and QUALITY (contracts.QUALITY_NAMES), kept in the 'settings' save
+//   map      the room map (MAP key), painted by ui/hud.js through ui.mapOverlay; holds the sim
 //   collector, shop, scroll: not built; they open a one-line stub so callers do not break.
 //
 // Keys: UP / DOWN move, LEFT / RIGHT change a value, JUMP, MELEE, INTERACT or Enter confirm,
-// PAUSE goes back (and opens the pause screen when nothing is open). update() is called once
+// PAUSE goes back (and opens the pause screen when nothing is open), MAP opens and closes the
+// map. Moving, confirming and going back make their own sounds (audio/cues.js). The run-complete
+// screen is drawWin(ticks), for the caller that owns the win state. update() is called once
 // per tick after input.sample(); it returns true while a screen is open (the sim should not
 // step). All strings are made in createMenus; update and draw make none.
 
 import { ACTION, QUALITY_NAMES } from '../contracts.js';
 import { BINDINGS, TICK_RATE } from '../config.js';
 import { ICON } from './icons.js';
+import { cue } from '../audio/cues.js';
 
 const COL = Object.freeze({
   void: 0x05070d, panel: 0x0a0e16, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff,
@@ -76,7 +80,7 @@ const SCREENS = {
   pause: ['RESUME', 'RESTART RUN', 'SETTINGS', 'QUIT TO TITLE'],
   death: ['NEW RUN', 'TITLE'],
   options: ['VOLUME', 'QUALITY', 'BACK'],
-  collector: ['BACK'], shop: ['BACK'], scroll: ['BACK'],
+  map: ['CLOSE'], collector: ['BACK'], shop: ['BACK'], scroll: ['BACK'],
 };
 const STUB_TITLE = { collector: 'COLLECTOR', shop: 'SHOP', scroll: 'STAT CHIP' };
 const MAX_STACK = 4;
@@ -121,14 +125,16 @@ export function createMenus(font, input, save, ui, opts) {
   function changeValue(item, dir) {
     if (item === 0) {
       const v = Math.max(0, Math.min(10, volume + dir));
-      if (v !== volume) { volume = v; persist(); call(o.onVolume, volume / 10); }
+      if (v !== volume) { volume = v; persist(); call(o.onVolume, volume / 10); cue.move(); }
     } else if (item === 1) {
       quality = (quality + dir + QUALITY_NAMES.length) % QUALITY_NAMES.length;
-      persist(); call(o.onQuality, QUALITY_NAMES[quality]);
+      persist(); call(o.onQuality, QUALITY_NAMES[quality]); cue.move();
     }
   }
 
   function confirm(name, item) {
+    if (name === 'options' && item !== 2) { changeValue(item, 1); return; }
+    cue.select();
     if (name === 'title') {
       if (item === 0) { menus.close(); call(o.onStart); } else menus.open('options');
     } else if (name === 'pause') {
@@ -139,14 +145,14 @@ export function createMenus(font, input, save, ui, opts) {
     } else if (name === 'death') {
       if (item === 0) { menus.close(); call(o.onRestart); }
       else { depth = 0; menus.open('title'); call(o.onTitle); }
-    } else if (name === 'options') {
-      if (item === 2) back(); else changeValue(item, 1);
-    } else back();
+    } else if (name === 'options') back(true);
+    else back(true);
   }
 
-  function back() {
+  function back(quiet) {
     const name = stack[depth - 1];
     if (name === 'title' || name === 'death') return;
+    if (!quiet) cue.back();
     depth--;
     if (depth === 0 && name === 'pause') call(o.onResume);
   }
@@ -192,7 +198,7 @@ export function createMenus(font, input, save, ui, opts) {
       ui.text(rows[i].pad, c2, ry, COL.yellow, 0, u, 0.8);
       ry += lh;
     }
-    ui.text('E interacts inside a zone, else skill 2.  v + JUMP drops down.', c0, ry + 3 * u, COL.dim, 0, u);
+    ui.text('E: interact or skill 2.  ^ + JUMP climbs a ledge.  v + JUMP drops.', c0, ry + 3 * u, COL.dim, 0, u);
     return h;
   }
 
@@ -226,12 +232,12 @@ export function createMenus(font, input, save, ui, opts) {
     footer(u);
   }
 
-  function drawPanel(title, titleCol, w, h, u) {
+  function drawPanel(title, titleCol, w, h, u, titleScale) {
     const x = (ui.left + ui.right - w) >> 1, y = (ui.top + ui.bottom - h) >> 1;
     ui.rect(x, y, w, h, 6 * u, COL.panel, 0.94);
     ui.frame(x, y, w, h, 6 * u, 2 * u, COL.line, 1);
     ui.rect(x + 2 * u, y + 2 * u, w - 4 * u, 3 * u, 0, titleCol, 1);
-    center(title, (ui.left + ui.right) / 2, y + 16 * u, titleCol, 1, 3 * u);
+    center(title, (ui.left + ui.right) / 2, y + 16 * u, titleCol, 1, (titleScale || 3) * u);
     return y;
   }
 
@@ -244,9 +250,30 @@ export function createMenus(font, input, save, ui, opts) {
     dim(0.72, 0x12040a);
     const w = 300 * u, h = 220 * u;
     const y = drawPanel('SIGNAL LOST', COL.red, w, h, u);
-    const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u, rx = x + cw;
-    const st = menus.stats;
-    let ry = y + 58 * u;
+    const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u;
+    const ry = drawStats(x, y + 58 * u, cw, u);
+    drawItems('death', x + 30 * u, ry + 24 * u, u, u > 1 ? u : 1);
+    footer(u);
+  }
+
+  /** The run-complete screen: the stats of the run (menus.stats) and the way out. */
+  function drawWinScreen(ticks, u) {
+    dim(0.8);
+    const w = 300 * u, h = 192 * u;
+    const y = drawPanel('RUN COMPLETE', COL.cyan, w, h, u, 2);
+    const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u;
+    center('SCAFFOLD ROW IS BEHIND YOU.', (ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
+    const ry = drawStats(x, y + 62 * u, cw, u);
+    const ready = ticks > 45, by = ry + 24 * u, bw = 210 * u, bx = (ui.left + ui.right - bw) >> 1;
+    ui.rect(bx, by - 5 * u, bw, 19 * u, 3 * u, COL.orange, ready ? 0.2 : 0.06);
+    ui.frame(bx, by - 5 * u, bw, 19 * u, 3 * u, u, COL.orange, ready ? (((ticks >> 4) & 1) ? 1 : 0.65) : 0.3);
+    center('SPACE: BACK TO THE TITLE', (ui.left + ui.right) / 2, by + u, ready ? COL.white : COL.dim, 0, u);
+  }
+
+  /** The six run numbers of the death and run-complete screens. Returns the y of the last row. */
+  function drawStats(x, y, cw, u) {
+    const rx = x + cw, st = menus.stats;
+    let ry = y;
     const secs = Math.floor((st.timeTicks > 0 ? st.timeTicks : 0) / TICK_RATE), mm = Math.floor(secs / 60), ss = secs % 60;
     statRow('RUN TIME', x, ry, cw, u);
     let tx = rx - font.numberWidth(mm, 0, u, 2) - font.numberWidth(ss, 0, u, 2) - 3 * font.advance(0, u) + u;
@@ -256,8 +283,7 @@ export function createMenus(font, input, save, ui, opts) {
     ry += 14 * u; statRow('BITS', x, ry, cw, u); ui.number(st.bits, rx - font.numberWidth(st.bits, 0, u, 1), ry, COL.yellow, 0, u, 1);
     ry += 14 * u; statRow('NEURAL CELLS BANKED', x, ry, cw, u); ui.number(st.cells, rx - font.numberWidth(st.cells, 0, u, 1), ry, COL.cyan, 0, u, 1);
     ry += 14 * u; statRow('SEED', x, ry, cw, u); ui.number(st.seed, rx - font.numberWidth(st.seed, 0, u, 1), ry, COL.dim, 0, u, 1);
-    drawItems('death', x + 30 * u, ry + 24 * u, u, u > 1 ? u : 1);
-    footer(u);
+    return ry;
   }
 
   const menus = {
@@ -282,15 +308,20 @@ export function createMenus(font, input, save, ui, opts) {
     /** Close every screen. */
     close() { depth = 0; enterLatch = 0; },
 
+    /** The run-complete screen, `ticks` since the win (the exit hint lights after 45). Same call site as draw(). */
+    drawWin(ticks) { if (ui.layer) drawWinScreen(ticks, ui.u); },
+
     /** Once per tick, after input.sample(). Returns true while a screen is open. */
     update() {
       if (depth === 0) {
-        if (o.pauseKey !== false && input.pressed(ACTION.PAUSE)) { eat(ACTION.PAUSE); menus.open('pause'); return true; }
+        if (o.pauseKey !== false && input.pressed(ACTION.PAUSE)) { eat(ACTION.PAUSE); menus.open('pause'); cue.select(); return true; }
+        if (o.mapKey !== false && input.pressed(ACTION.MAP)) { eat(ACTION.MAP); menus.open('map'); cue.select(); return true; }
         return false;
       }
       const name = stack[depth - 1], n = SCREENS[name].length, d = depth - 1;
-      if (input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); }
-      if (input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); }
+      if (input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }
+      if (input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); if (n > 1) cue.move(); }
+      if (name === 'map' && input.pressed(ACTION.MAP)) { eat(ACTION.MAP); enterLatch = 0; back(); return depth > 0; }
       if (name === 'options') {
         if (input.pressed(ACTION.LEFT)) { changeValue(cursors[d], -1); eat(ACTION.LEFT); }
         if (input.pressed(ACTION.RIGHT)) { changeValue(cursors[d], 1); eat(ACTION.RIGHT); }
@@ -312,6 +343,7 @@ export function createMenus(font, input, save, ui, opts) {
       const u = ui.u, name = stack[depth - 1];
       if (name === 'title') drawTitle(u);
       else if (name === 'death') drawDeath(u);
+      else if (name === 'map') { if (ui.mapOverlay) ui.mapOverlay(); }
       else if (name === 'pause') {
         dim(0.6);
         const w = 240 * u, h = 170 * u, y = drawPanel('PAUSED', COL.cyan, w, h, u);

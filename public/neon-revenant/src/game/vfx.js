@@ -233,10 +233,18 @@ export function createVfx(opts) {
      */
     hitSpark(x, y, dirX, dirY, power) {
       const p = power > 0 ? power : 1;
-      if (particles) particles.emit(EMITTER.HIT_SPARK, x, y, dirX, dirY, 8 + 6 * p);
-      addFlash(FLASH.GLOW, x, y, 10 + 5 * p, R.flame, 5, 0);
-      addFlash(FLASH.STAR, x, y, 4 + 2 * p, R.flame, 3 + p, 4);
-      light(x, y, 36 + 12 * p, R.flame, 1.2 + 0.4 * p, 4);
+      // Round 4, finding 4: thin spark streaks around a small hot core, so both bodies stay readable.
+      if (particles) particles.emit(EMITTER.HIT_SPARK, x, y, dirX, dirY, 6 + 4 * p);
+      addFlash(FLASH.GLOW, x, y, 4 + 2 * p, R.flame, 3, 0);
+      addFlash(FLASH.STAR, x, y, 2 + p, R.flame, 2 + (p > 2 ? 1 : 0), 4);
+      for (let k = 0; k < 1 + p; k++) {                      // 1 px streaks fanned about the blow
+        if (beams.count >= C.beams - 8) break;                // keep room for shots and aim lines
+        const ang = Math.atan2(dirY, dirX) + (r24() * R24 - 0.5) * 2.2;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const r0 = 3 + r24() * R24 * 3, r1 = r0 + 4 + r24() * R24 * (3 + 2 * p);
+        vfx.beam(x + c * r0, y + s * r0, x + c * r1, y + s * r1, R.flame, 1, 2 + (k & 1));
+      }
+      light(x, y, 28 + 6 * p, R.flame, 0.6 + 0.2 * p, 3);
     },
 
     /**
@@ -396,8 +404,8 @@ export function createVfx(opts) {
       for (let k = 0; k < n * 4; k++) trails.pts[i * S4 + k] = arc[k];
       trails.n[i] = n; trails.ramp[i] = R.flame;
       trails.life[i] = trails.ticks[i] = heavy ? SLASH.ticksHeavy : SLASH.ticks;
-      addFlash(FLASH.GLOW, (tx + bx) * 0.5, (ty + by) * 0.5, heavy ? 18 : 12, R.flame, 3, 0);
-      light(tx, ty, 56, R.flame, heavy ? 1.8 : 1.4, 3);
+      addFlash(FLASH.GLOW, (tx + bx) * 0.5, (ty + by) * 0.5, heavy ? 11 : 8, R.flame, 2, 0);
+      light(tx, ty, 48, R.flame, heavy ? 1.2 : 0.9, 3);
     },
     /** Ramp for flames; 0 means the palette's `flame`. Foundry Deck sets a blue-white ramp (G18). */
     flameRamp: 0,

@@ -6,6 +6,7 @@
   "note": "Hitscan (G2). Fires on the SHOOT clip's PROJECTILE event (tick 8 = config.COMBAT.blaster startup). Overheats: each shot adds heat; at 1.0 the gun locks until it has cooled to 0. Crits while heat is at or over critHeat before the shot.",
   "crit": { "rule": "heat", "mul": 1.5 },
   "range": 320,
+  "aimConeDeg": 50,
   "beamRamp": "neon_cyan",
   "heatPerShot": 0.26,
   "coolDelay": 0.45,

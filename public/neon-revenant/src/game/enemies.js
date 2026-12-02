@@ -30,6 +30,10 @@ export const ENEMY_CLIP_ANIM = Object.freeze([ANIM.IDLE, ANIM.WALK, ANIM.TELEGRA
 const BEHAVIOUR_OF = { melee: BEHAVIOUR.MELEE, ranged: BEHAVIOUR.RANGED, flyer: BEHAVIOUR.FLYER, turret: BEHAVIOUR.TURRET, swarm: BEHAVIOUR.SWARM };
 const KIND_OF = { melee: ATTACK_KIND.MELEE, burst: ATTACK_KIND.BURST, hitscan: ATTACK_KIND.HITSCAN };
 const MIN_TELEGRAPH = 0.2;   // s. Nothing attacks without a readable wind-up.
+// Extra emissive bytes (255 = strength 8) for the cues. 32 is strength 1: a fully flat colour.
+const FLASH_EMISSIVE = 10;
+const WINDUP_EMISSIVE_MAX = 16;
+const WINDUP_EMISSIVE_RELEASE = 20;
 
 function need(cond, id, msg) { if (!cond) throw new Error(`loadEnemyDef ${id}: ${msg}`); }
 function numOr(v, d) { return typeof v === 'number' && Number.isFinite(v) ? v : d; }
@@ -161,7 +165,12 @@ export function loadEnemyDef(json) {
     w: json.w | 0, h: json.h | 0,
     hp: json.hp, poise: numOr(json.poise, json.hp * 0.5),
     staggerTime: numOr(json.staggerTime, 0.8), hurtTime: numOr(json.hurtTime, 0.2), deathTime: numOr(json.deathTime, 0.7),
-    superArmor: !!json.superArmor, armourFront: Math.min(1, Math.max(0, numOr(json.armourFront, 0))),
+    superArmor: !!json.superArmor,
+    // Hit armour on a committed attack: from `armourAfter` s into the wind-up to the end of the active
+    // window a hit does damage but does not interrupt. GUARD_BREAK and EXPLOSION still do.
+    windupArmour: !!json.windupArmour, armourAfter: Math.max(0, numOr(json.armourAfter, 0)),
+    hurtCooldown: Math.max(0, numOr(json.hurtCooldown, 0.3)),   // s before it may attack again after a flinch
+    armourFront: Math.min(1, Math.max(0, numOr(json.armourFront, 0))),
     knockScale: numOr(json.knockScale, fixed ? 0 : 1),
     patrolSpeed: fixed ? 0 : numOr(json.patrolSpeed, ENEMY.patrolSpeed),
     chaseSpeed: fixed ? 0 : numOr(json.chaseSpeed, ENEMY.chaseSpeed),
@@ -485,13 +494,18 @@ export function createEnemyView(ai, deps) {
         const x = ai.prevX[i] + (ai.bx[i] - ai.prevX[i]) * alpha + def.w * 0.5;
         const y = ai.prevY[i] + (ai.by[i] - ai.prevY[i]) * alpha + def.h;
         const f = ai.facing[i] < 0 ? -1 : 1;
-        // Wind-up cue: the rig glows for the whole wind-up and blinks danger red, 4 ticks on, 4 off,
-        // then stays red for the last 0.12 s. A hit flashes it white.
-        let em = ai.telegraph[i], swap = 0;
-        if (ai.flash[i] > 0) { em = 255; swap = rampPale; }
-        else if (ai.state[i] === AI.TELEGRAPH) { if (ai.stateDur[i] - ai.stateT[i] < 0.12 || ((tick >> 2) & 1) === 1) swap = rampDanger; }
-        else if (em === 0 && ai.elite[i]) em = ai.enraged[i] ? 70 : 30;
-        const shade = dead ? -2 : 0;
+        // Wind-up cue: the body blinks danger red, 4 ticks on, 4 off, then stays red for the last
+        // 0.12 s. The added emissive stays under strength 1, so the pose keeps its shading and the
+        // bloom stays soft. A hit flashes it pale for COMBAT.flashTicks, shaded, so the shape and
+        // the dark outline survive (round 4, finding 4).
+        let em = 0, swap = 0, lift = 0;
+        if (ai.flash[i] > 0) { em = FLASH_EMISSIVE; swap = rampPale; lift = 1; }
+        else if (ai.state[i] === AI.TELEGRAPH) {
+          const u = ai.telegraph[i] / 255;
+          if (ai.stateDur[i] - ai.stateT[i] < 0.12) { swap = rampDanger; em = WINDUP_EMISSIVE_RELEASE; }
+          else if (((tick >> 2) & 1) === 1) { swap = rampDanger; em = Math.round(WINDUP_EMISSIVE_MAX * u); }
+        } else if (ai.elite[i]) em = ai.enraged[i] ? 22 : 10;
+        const shade = dead ? -2 : lift;
         let bones;
         if (anim[i]) {
           bones = anim[i].bones;

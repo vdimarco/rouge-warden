@@ -8,6 +8,8 @@
 // Bloom source per texel (section 1.4 item 9): max(emissive, lit colour over the threshold).
 //   emissive  = g2.rgb * min(strength / 2, 1)   (strength 2 and up is full brightness)
 //   threshold = Biome uHazeBottom.a (RENDER.bloomThreshold when the block holds 0)
+//   A texel at full emissive strength (g2.a = 1) is a rig drawn with the 255 flash byte (nothing
+//   authored goes past strength 6.5): it blooms nothing, so a flashed body keeps its shape.
 // Where the play layer is empty (scene.a < 0.5) the nearest covered parallax texel counts when its
 // brightest channel is over PAR_THRESHOLD, so the city signs glow too.
 //
@@ -51,6 +53,7 @@ void main() {
       if (q.a < 0.5 && n > 0) q = texelFetch(uPar0, p, 0);
       if (q.a >= 0.5 && max3(q.rgb) > uParams.y) b = max(b, q.rgb * uParams.z);
     }
+    if (e.a > 0.99) b = vec3(0.0);
     oColor = vec4(b, 1.0);
     return;
   }

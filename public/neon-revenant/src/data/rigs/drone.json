@@ -1,6 +1,6 @@
 {
   "id": "drone",
-  "note": "Hover Drone (enemies-sheet, fourth figure). 22 px wide, 17 px tall, flies. The rig origin (0, 0) is the floor point under it at rest: the disc centre is 14 px above the origin and the claw tips hang 3 px above it, so an AI that keeps the origin on a hover line gets the gap for free. Emissive accents as on the locked sheet: red eye and magenta rim.",
+  "note": "Hover Drone (enemies-sheet, fourth figure). 22 px wide, flies: a wide dark saucer with a domed cap and aerial, a broken magenta light rim, a red eye in a black socket slung under it and three jointed claws that hang clear of each other. The rig origin (0, 0) is the floor point under it at rest: the disc centre is 14 px above the origin and the claw tips hang 3 px above it. Emissive accents: red eye and magenta rim.",
   "height": 17,
   "angleUnit": "deg",
   "pivot": [0,-14],
@@ -14,20 +14,34 @@
     { "name": "clawF", "parent": "body", "x": 4.4, "y": 4.6, "angle": 56, "length": 4 },
     { "name": "clawF2", "parent": "clawF", "x": 4, "y": 0, "angle": 74, "length": 4.2 }
   ],
-  "attach": [{"name": "eye", "bone": "eye", "x": 0, "y": 0},{"name": "muzzle", "bone": "eye", "x": 2, "y": 0},{"name": "centre", "bone": "body", "x": 0, "y": 0}],
+  "attach": [
+    { "name": "eye", "bone": "eye", "x": 0, "y": 0 },
+    { "name": "muzzle", "bone": "eye", "x": 2, "y": 0 },
+    { "name": "centre", "bone": "body", "x": 0, "y": 0 }
+  ],
   "parts": [
-    { "shape": "CAPSULE", "bone": "clawB", "a": [0,0], "b": [4,0], "r0": 1, "layer": -2, "ramp": "drone_shell", "shade": 0, "flags": 18 },
-    { "shape": "UCAPSULE", "bone": "clawB2", "a": [0,0], "b": [4.2,0], "r0": 1.1, "r1": 0.4, "layer": -2, "ramp": "drone_shell", "shade": 0, "flags": 18 },
-    { "shape": "CAPSULE", "bone": "clawM", "a": [0,0], "b": [3,0], "r0": 0.9, "layer": -2, "ramp": "drone_shell", "shade": -1, "flags": 18 },
-    { "shape": "UCAPSULE", "bone": "clawM2", "a": [0,0], "b": [3,0], "r0": 0.9, "r1": 0.4, "layer": -2, "ramp": "drone_shell", "shade": -3, "flags": 18 },
-    { "shape": "ELLIPSE", "bone": "body", "a": [0,-2.4], "b": [5.6,3.4], "layer": 0, "ramp": "drone_shell", "shade": -1, "flags": 18 },
-    { "shape": "ELLIPSE", "bone": "body", "a": [0,0], "b": [10.6,2.7], "layer": 1, "ramp": "drone_shell", "shade": 0, "flags": 18 },
-    { "shape": "OBOX", "bone": "body", "a": [-8.4,1.3], "b": [8.4,1.3], "r0": 1.2, "r1": 0, "layer": 2, "ramp": "neon_magenta", "shade": -1, "flags": 8, "emissive": 3 },
-    { "shape": "BOX", "bone": "body", "a": [-4.2,1.3], "b": [0.5,0.7], "bevel": 0, "layer": 3, "ramp": "drone_shell", "shade": -3, "flags": 8 },
-    { "shape": "BOX", "bone": "body", "a": [4.2,1.3], "b": [0.5,0.7], "bevel": 0, "layer": 3, "ramp": "drone_shell", "shade": -3, "flags": 8 },
-    { "shape": "CIRCLE", "bone": "body", "a": [0.2,3.4], "r0": 3, "layer": 0, "ramp": "cable", "shade": 3, "flags": 18 },
-    { "shape": "CIRCLE", "bone": "eye", "a": [0,0], "r0": 1.7, "layer": 4, "ramp": "danger_red", "flags": 24, "emissive": 4 },
-    { "shape": "CAPSULE", "bone": "clawF", "a": [0,0], "b": [4,0], "r0": 1, "layer": 5, "ramp": "drone_shell", "shade": -1, "flags": 18 },
-    { "shape": "UCAPSULE", "bone": "clawF2", "a": [0,0], "b": [4.2,0], "r0": 1.1, "r1": 0.4, "layer": 5, "ramp": "drone_shell", "shade": -1, "flags": 18 }
+    { "shape": "CAPSULE", "bone": "clawB", "a": [0,0], "b": [4,0], "r0": 1, "layer": -2, "ramp": "drone_shell", "shade": -1, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "clawB2", "a": [0,0], "b": [4.2,0], "r0": 1, "r1": 0.5, "layer": -2, "ramp": "drone_shell", "shade": -1, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "clawB2", "a": [0,0], "r0": 1.3, "layer": -1, "ramp": "drone_shell", "shade": 1, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "clawM", "a": [0,0], "b": [3,0], "r0": 0.7, "layer": -2, "ramp": "drone_shell", "shade": -3, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "clawM2", "a": [0,0], "b": [3,0], "r0": 0.7, "r1": 0.4, "layer": -2, "ramp": "drone_shell", "shade": -3, "flags": 50 },
+    { "shape": "ELLIPSE", "bone": "body", "a": [0,-2.4], "b": [5.8,3.3], "layer": 0, "ramp": "drone_shell", "shade": -2, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "body", "a": [-2.8,-4.2], "b": [1.2,-4.8], "r0": 0.5, "layer": 1, "ramp": "drone_shell", "shade": 2, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "body", "a": [-1.6,-5.4], "b": [-1.6,-6.6], "r0": 0.5, "layer": 0, "ramp": "drone_shell", "shade": 0, "flags": 50 },
+    { "shape": "ELLIPSE", "bone": "body", "a": [0,0], "b": [10.8,2.8], "layer": 1, "ramp": "drone_shell", "shade": -1, "flags": 50 },
+    { "shape": "OBOX", "bone": "body", "a": [-8.2,-1.2], "b": [8.2,-1.2], "r0": 0.9, "r1": 0, "layer": 2, "ramp": "drone_shell", "shade": 1, "flags": 50 },
+    { "shape": "OBOX", "bone": "body", "a": [-8.8,0.7], "b": [8.8,0.7], "r0": 1.3, "r1": 0, "layer": 2, "ramp": "neon_magenta", "shade": 0, "flags": 24, "emissive": 3 },
+    { "shape": "BOX", "bone": "body", "a": [-5.4,0.7], "b": [0.55,0.8], "bevel": 0, "layer": 3, "ramp": "cable", "shade": -3, "flags": 24 },
+    { "shape": "BOX", "bone": "body", "a": [-1.8,0.7], "b": [0.55,0.8], "bevel": 0, "layer": 3, "ramp": "cable", "shade": -3, "flags": 24 },
+    { "shape": "BOX", "bone": "body", "a": [1.8,0.7], "b": [0.55,0.8], "bevel": 0, "layer": 3, "ramp": "cable", "shade": -3, "flags": 24 },
+    { "shape": "BOX", "bone": "body", "a": [5.4,0.7], "b": [0.55,0.8], "bevel": 0, "layer": 3, "ramp": "cable", "shade": -3, "flags": 24 },
+    { "shape": "TRAPEZOID", "bone": "body", "a": [0,1.8], "b": [0,3.8], "r0": 6.2, "r1": 3.4, "extra": 0.3, "layer": 1, "ramp": "drone_shell", "shade": -3, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "body", "a": [0.2,3.9], "r0": 3.1, "layer": 3, "ramp": "cable", "shade": -4, "flags": 24 },
+    { "shape": "CIRCLE", "bone": "eye", "a": [0,0], "r0": 2.3, "layer": 4, "ramp": "drone_shell", "shade": 0, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "eye", "a": [0,0], "r0": 1.6, "layer": 5, "ramp": "danger_red", "shade": 0, "flags": 24, "emissive": 4 },
+    { "shape": "CIRCLE", "bone": "eye", "a": [0.5,-0.5], "r0": 0.55, "layer": 6, "ramp": "danger_red", "shade": 2, "flags": 24, "emissive": 4 },
+    { "shape": "CAPSULE", "bone": "clawF", "a": [0,0], "b": [4,0], "r0": 1.1, "layer": 7, "ramp": "drone_shell", "shade": 0, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "clawF2", "a": [0,0], "b": [4.2,0], "r0": 1.1, "r1": 0.5, "layer": 7, "ramp": "drone_shell", "shade": 0, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "clawF2", "a": [0,0], "r0": 1.4, "layer": 8, "ramp": "drone_shell", "shade": 2, "flags": 50 }
   ]
 }

@@ -15,25 +15,25 @@
     "contactNear": {
       "from": "lean",
       "root": [0, 3.6],
-      "bones": { "armNear": 128, "foreNear": -14, "weapon": 146, "armFar": 28, "foreFar": -88 },
+      "bones": { "armNear": 128, "foreNear": -14, "weapon": 160, "armFar": 28, "foreFar": -88 },
       "ik": { "legNear": [9, 0], "legFar": [-8, -3] }
     },
     "passNear": {
       "from": "lean",
       "root": [0, 2.0],
-      "bones": { "armNear": 112, "foreNear": -18, "weapon": 138, "armFar": 70, "foreFar": -80 },
+      "bones": { "armNear": 112, "foreNear": -18, "weapon": 157, "armFar": 70, "foreFar": -80 },
       "ik": { "legNear": [-3, 0], "legFar": [4, -9] }
     },
     "contactFar": {
       "from": "lean",
       "root": [0, 3.6],
-      "bones": { "armNear": 100, "foreNear": -30, "weapon": 142, "armFar": 122, "foreFar": -50 },
+      "bones": { "armNear": 100, "foreNear": -30, "weapon": 160, "armFar": 122, "foreFar": -50 },
       "ik": { "legNear": [-8, -3], "legFar": [7, 0] }
     },
     "passFar": {
       "from": "lean",
       "root": [0, 2.0],
-      "bones": { "armNear": 114, "foreNear": -22, "weapon": 138, "armFar": 78, "foreFar": -70 },
+      "bones": { "armNear": 114, "foreNear": -22, "weapon": 157, "armFar": 78, "foreFar": -70 },
       "ik": { "legNear": [4, -9], "legFar": [-5, 0] }
     }
   },

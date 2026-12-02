@@ -102,7 +102,7 @@ vec4 layerFar(ivec2 p, vec2 q) {
   if (k == 0 && p.y < 236) return vec4(0.0);
   int lvl = fgSkyLevel(q) + 1;                       // always one step off the sky behind it
   if (k == 1 && lp.x > 0 && lp.x < size.x - 1 && lp.y > 2 && imod(lp.x, 3) == 1 && imod(lp.y, 5) < 2
-      && h3(cell * 131 + lp.x / 3, lp.y / 5, 9) < 0.14) lvl += 2;
+      && h3(cell * 131 + lp.x / 3, lp.y / 5, 9) < 0.09) lvl += 1;
   return rc(uRamps.x, min(lvl, 6));
 }
 
@@ -168,10 +168,10 @@ vec4 midRow(ivec2 p, int row, int cw, int baseY, int hMin, int hRange, int baseL
       d = l - R - 1.0;
       if (d < 0.0) slvl = l > R - 1.0 ? 5 : (l < 1.5 ? 7 : 1);
     }
-    if (slvl >= 0) return rc(sramp, slvl);
-    // The sign lights the wall around it: two flat bands of the sign's own ramp.
-    if (d < 2.0) { col = rc(sramp, 2); glow = true; }
-    else if (d < 5.0) { col = rc(sramp, 1); glow = true; }
+    // Round-3 finding 6: the city stays behind the play layer. A sign is drawn two to three levels
+    // under a play-layer terminal (face 1, trim 2..3, core 4) and lights only a thin band of wall.
+    if (slvl >= 0) return rc(sramp, slvl >= 7 ? 4 : (slvl >= 5 ? slvl - 3 : slvl));
+    if (d < 2.5) { col = rc(sramp, 1); glow = true; }
   }
 
   // Windows: 2x3 on a 5x7 grid. Lit ones take the zone colour, unlit ones sit one step under the wall.
@@ -179,10 +179,10 @@ vec4 midRow(ivec2 p, int row, int cw, int baseY, int hMin, int hRange, int baseL
     int wx = lp.x - 2, wy = lp.y - 4;
     if (imod(wx, 5) < 2 && imod(wy, 7) < 3) {
       int wxi = wx / 5, wyi = wy / 7;
-      float fill = 0.05 + 0.12 * h3(cell, row, 22);
-      bool band = h3(cell, row, 23) > 0.7 && h3(cell, wyi, 24 + row) < 0.22;
+      float fill = 0.03 + 0.07 * h3(cell, row, 22);
+      bool band = h3(cell, row, 23) > 0.8 && h3(cell, wyi, 24 + row) < 0.18;
       // Lit windows are always the haze teal; zone colour is for signs only (round-2 style 5).
-      if (band || h3(cell * 97 + wxi, wyi, 21 + row) < fill) return rc(uRamps.x, 5);
+      if (band || h3(cell * 97 + wxi, wyi, 21 + row) < fill) return rc(uRamps.x, 3);
       if (!glow) return rc(ramp, max(lvl - 1, 0));
     }
   }

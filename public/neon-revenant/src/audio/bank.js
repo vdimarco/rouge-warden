@@ -29,6 +29,10 @@ export const PRIORITY = Object.freeze({ AMBIENT: 0, IMPACT: 1, PLAYER: 2, TELL: 
 /** Sample rate the bank is rendered at. The browser resamples an AudioBuffer of another rate. */
 export const BANK_RATE = 44100;
 
+let inUse = null;
+/** The engine the last loadBank() registered with, or null. audio/cues.js plays through it. */
+export function engineInUse() { return inUse; }
+
 const ids = new Map();
 const names = [];
 
@@ -94,4 +98,5 @@ export async function loadBank(json, audio) {
     const id = soundId(name);
     audio.register(id, def, renderVariants(def, BANK_RATE), BANK_RATE);
   }
+  inUse = audio;
 }

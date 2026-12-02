@@ -89,7 +89,8 @@ void main() {
     // leaves the lamp (a strip light is a line, not a point), and the edge fades over a wide angle.
     vec2 dv = d + l2.yz * CONE_APEX;
     float c = dot(dv, l2.yz) / max(length(dv), 1e-3);
-    cone = smoothstep(l2.w - 0.06, l2.w + CONE_SOFT, c);
+    // A wide cone fades over CONE_SOFT; a narrow one (hanging lamps) keeps a hard edge.
+    cone = smoothstep(l2.w - 0.03, l2.w + min(CONE_SOFT, (1.0 - l2.w) * 0.55), c);
     if (cone <= 0.0) discard;
   }
 

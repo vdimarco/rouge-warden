@@ -18,6 +18,41 @@ import { drawFullscreen } from '../gl/fullscreen.js';
 import { MR, matRampTable } from '../shaders/chunks/materials.glsl.js';
 
 export const WATER_PROGRAM = 'water';
+
+/**
+ * Toxic sludge for water TILES (the Undercroft channel and its pits). render/terrain.js includes this
+ * and draws every TILE.WATER cell with it; the spring-driven pool drawer below is not wired in main.js.
+ * Needs 'contract' and 'materials'. f = position in the cell, openUp = no water in the cell above.
+ */
+export const SLUDGE_GLSL = `
+// ---- lane F: sludge ----
+PvMat matSludge(ivec2 wp, vec2 f, bool openUp) {
+  PvMat m = matNew(MR_HAZARD, -2, 1.0, GF_RECV_SHADOW | GF_UNLIT);
+  m.dither = 0.0;
+  int t = int(floor(uTime.x / 12.0));                       // 5 Hz
+  int wob = int(pvValueNoise(vec2(float(wp.x + t * 2) / 9.0, 3.0)) * 3.0);   // 0..2 px
+  float d = openUp ? f.y - float(2 + wob) : f.y + 12.0;     // px under the surface
+  if (d < 0.0) { m.ramp = -1; return m; }
+  if (d < 2.0) {                                            // glowing scum on the surface
+    bool hot = pvRand2(ivec2((wp.x - t) >> 2, 7)) < 0.45;
+    m.ramp = uMatRamp[hot ? (matSewer() ? MR_ZONE_L : MR_ZONE_R) : MR_HAZARD];     // green in both themes
+    m.emLevel = d < 1.0 ? 5 : 3;
+    m.shade = m.emLevel - 5; m.emissive = hot ? 1.6 : 0.9;
+    return m;
+  }
+  m.shade = d < 7.0 ? -2 : -3;                              // brown body, darker with depth
+  int sx = wp.x + (wp.y >> 2) * 13 + ((wp.y >> 2) & 1) * t - (((wp.y >> 2) + 1) & 1) * t;
+  if ((wp.y & 3) == 1 && pvRand2(ivec2(sx >> 3, wp.y >> 2)) < 0.14 && (sx & 7) < 5) m.shade = d < 7.0 ? 0 : -1;
+  // Bubbles: a 2x2 blister that swells and pops on a hashed cycle.
+  int bc = wp.x >> 5;
+  float ph = fract(float(t) / 14.0 + pvRand2(ivec2(bc, 23)));
+  int bx = bc * 32 + 6 + int(pvRand2(ivec2(bc, (t + int(pvRand2(ivec2(bc, 23)) * 14.0)) / 14)) * 20.0);
+  int by = 6 + int((1.0 - ph) * 6.0);
+  if (openUp && ph > 0.35 && abs(wp.x - bx) <= 1 && abs(int(f.y) - by) <= 1) m.shade = int(f.y) < by ? 1 : -1;
+  m.emLevel = clamp(5 + m.shade, 0, 7); m.emissive = 0.35;
+  return m;
+}
+`;
 export const WATER_UNIFORMS = Object.freeze(['uCols', 'uPool', 'uInfo', 'uDepth']);
 export const WATER_MAX_POOLS = 8;
 export const WATER_MAX_COLS = 1024;

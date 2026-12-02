@@ -13,7 +13,7 @@
 //   frameGraph.setBiome(biomeFrameParams(biome, quality, paletteDef))
 //   WORLD_GRAPH.scaffold.exits -> [{ to:'foundry' }, { to:'foundry', rune:2, secret:true }]
 
-import { BIOME_IDS, WORLD_GRAPH_DEF, MATERIAL } from '../contracts.js';
+import { BIOME_IDS, WORLD_GRAPH_DEF, MATERIAL, TILE } from '../contracts.js';
 import { WORLDGEN } from '../config.js';
 
 /** Enemy ids used in rosters: the same list as game/enemies.js ENEMY_IDS (lane J). There is no Shield Android def yet. */
@@ -54,7 +54,8 @@ const DEFAULTS = {
   elite: null,                // { id, chance, minCombatLength }
   scrolls: 0,
   // Decoration rule weights (decorate.js). 0 turns a rule off.
-  decor: { railing: 0.85, cable: 0.5, crate: 0.5, barrel: 0.3, sign: 2, silhouette: true, truss: true, terminalGlow: 2 },
+  // drape: hanging cable loops; pipes: wall and ceiling mains; lamps: hanging lamps instead of strip lights.
+  decor: { railing: 1, cable: 0.75, drape: 0.5, crate: 0.5, barrel: 0.3, sign: 2, silhouette: true, truss: true, terminalGlow: 2, pipes: false, lamps: false },
 };
 
 function merge(base, over) {
@@ -108,7 +109,7 @@ const RAW = [
       { id: 'gunner', cost: 3, cap: 1, cls: 'ground', minTier: 1, weight: 1 },
     ],
     elite: { id: 'bruiser', chance: 0.25, minCombatLength: 40 },
-    decor: { railing: 0.85, cable: 0.5, crate: 0.5, barrel: 0.3, sign: 2, silhouette: true, truss: true, terminalGlow: 2 },
+    decor: { railing: 1, cable: 0.75, drape: 0.5, crate: 0.5, barrel: 0.3, sign: 2, silhouette: true, truss: true, terminalGlow: 2 },
   },
   {
     // Bible: sick green with amber work lamps. Amber is inside the 20 degree orange guard (G18)
@@ -116,7 +117,7 @@ const RAW = [
     id: 'undercroft', title: 'Undercroft',
     palette: 'undercroft', paletteFallback: 'scaffold',
     ambient: [0.04, 0.065, 0.045], ambientFloor: 0.28,
-    fog: { color: [0.05, 0.11, 0.06], density: 0.11, falloff: 0.35, noiseScale: 1 / 48, scrollX: 0.05, scrollY: 0.01 },
+    fog: { color: [0.02, 0.07, 0.07], density: 0.14, falloff: 0.35, noiseScale: 1 / 48, scrollX: 0.05, scrollY: 0.01 },
     weather: { rain: 0, angle: 0, wetness: 0.5, wind: 0 },
     parallax: { city: false, layers: 0 },
     reverb: 'sewer', music: 'undercroft',
@@ -131,7 +132,7 @@ const RAW = [
       { id: 'drone', cost: 2, cap: 2, cls: 'air', minTier: 0, weight: 1 },
     ],
     elite: null,
-    decor: { railing: 0.4, cable: 0.7, crate: 0.35, barrel: 0.45, sign: 1, silhouette: true, truss: false, terminalGlow: 1 },
+    decor: { railing: 0.9, cable: 0.7, drape: 0.35, crate: 0.35, barrel: 0.45, sign: 0, silhouette: true, truss: false, terminalGlow: 1, pipes: true, lamps: true },
   },
   {
     id: 'bazaar', title: 'Neon Bazaar', stub: true, templateBiome: 'scaffold',
@@ -213,6 +214,20 @@ export function biomeFrameParams(biome, quality, paletteDef) {
     fog: { ...biome.fog, color: biome.fog.color.slice() },
     weather: { rain: quality && quality.rain ? w.rain : 0, angle: w.angle, wetness: quality && quality.wet ? w.wetness : 0, wind: w.wind },
   };
+}
+
+/**
+ * Look theme of a room from its tiles: 1 (sewer) when most of its solid cells are brick, else 0.
+ * render/terrain.js calls it per room, so the Undercroft draws its own walls without a biome argument.
+ */
+export function roomTheme(collision, material, n) {
+  let solid = 0, brick = 0;
+  for (let i = 0; i < n; i++) {
+    if (collision[i] !== TILE.SOLID) continue;
+    solid++;
+    if (material[i] === MATERIAL.BRICK) brick++;
+  }
+  return brick * 2 > solid ? 1 : 0;
 }
 
 /** Ramp name for a light at room x (px) under the biome's light script; `authored` is the template's colour. */

@@ -20,8 +20,8 @@
   "#BBHBLBBBBBBBBBBLBBBHBBBLBBBB#",
   "#BBHBBBBBBBBBBBBBBBBHBBBBBBBB#",
   "#PBHBBBBBBBBBBBBBBBBHBBBBBBBB#",
-  "###############~~~~###########",
-  "##############################"
+  "###############====###########",
+  "#~~~~~~~~~~~~~~~~~~~~~~~~~~~~#"
  ],
  "portals": [
   { "x": 1, "y": 14, "side": "L", "role": "in" },

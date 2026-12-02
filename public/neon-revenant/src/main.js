@@ -71,6 +71,7 @@ import { createFont } from './ui/font.js';
 import { createUi, uiProgramDefs } from './ui/draw.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
+import { cue } from './audio/cues.js';
 
 const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
 
@@ -135,6 +136,7 @@ const hero = {
 };
 const HERO_ENTITY = 1;
 const DEATH_SCREEN_TICKS = 75;                 // from the killing blow to the death screen
+const HERO_FLASH_EMISSIVE = 10;                // extra emissive byte of the hit flash (as game/enemies.js)
 const v2 = new Float32Array(2);
 const oneBone = new Float32Array([0, 0, 1, 0]);
 let room = null;
@@ -220,9 +222,9 @@ function onPlayerDie(x, y) {
 function onRoomClear() {
   game.roomsCleared++; game.decorDirty = true;
   game.banner = BANNERS.clear; game.bannerT = 150;
-  playSound('portal_enter', sys.player.x, sys.player.y, 0.6);
+  cue.roomClear();
 }
-function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); }
+function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); cue.shieldBreak(); }
 /** Lane L's world.onKill slot: an enemy died at (x, y) (feet). Drop Bits (and sometimes a Cell). */
 function onWorldKill(id, kind, elite, x, y) {
   run.kills++;
@@ -261,6 +263,7 @@ function stepSim(tick) {
     if (++game.wonT > 45 && (input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.INTERACT) || input.pressed(ACTION.PAUSE))) {
       input.consume(ACTION.JUMP); input.consume(ACTION.MELEE); input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); input.consume(ACTION.PAUSE);
       game.won = 0;
+      cue.select();
       sys.menus.open('title');
     }
     bus.clear();
@@ -278,7 +281,10 @@ function stepSim(tick) {
   // Interactables first (G17): a press of E that a portal, terminal or chest takes must not reach skill 2.
   if (inRun) {
     const it = sys.interact;
-    const used = it.update(world.x[pl.id], world.y[pl.id], !pl.dead && input.pressed(ACTION.INTERACT));
+    const pressedE = !pl.dead && input.pressed(ACTION.INTERACT);
+    const used = it.update(world.x[pl.id], world.y[pl.id], pressedE);
+    if (pressedE && it.focus >= 0 && it.focusLocked && !deadPortal(it)) cue.denied();
+    else if (used && (it.kind[it.focus] === IKIND.CHEST || it.kind[it.focus] === IKIND.CURSED_CHEST)) cue.chest();
     pl.inInteractZone = it.focus >= 0;
     if (used) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
     // The prompt tag sits over the hero's head (view px).
@@ -436,7 +442,8 @@ function renderFrame(alpha) {
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
   const hx = pl.prevX + (pl.x - pl.prevX) * alpha, hy = pl.prevY + (pl.y - pl.prevY) * alpha;
   const flash = sys.feel.flashing(pl.id);
-  rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, 0, flash ? 255 : 0);
+  // A hit flash is pale, one shade up and under emissive strength 1, as on the enemies: the shape stays readable.
+  rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, flash ? 1 : 0, flash ? HERO_FLASH_EMISSIVE : 0);
   sys.fxDraw.submit(view, sys.particles, sys.vfx, 0, 0);
   batcher.upload();
   p.end('js.submit');
@@ -462,11 +469,10 @@ function drawHud(v, fg) {
     const hs = hud.state;
     hs.cdRanged = pl.overheated ? 1 : pl.heat;
     hs.cdSkill1 = game.skillCooldown > 0 ? Math.max(0, Math.min(1, pl.skillCooldown / game.skillCooldown)) : 0;
-    hs.skill1Count = Math.floor(pl.energy);
   }
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
   if (!sys.menus.active && !game.won) drawRunText(ui);
-  if (game.won && !sys.menus.active) drawWin(ui);
+  if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
   sys.menus.draw(v);
   ui.flush();
 }
@@ -488,37 +494,6 @@ function drawRunText(ui) {
     ui.frame(Math.round(cx - w / 2), y - 5 * u, w, 18 * u, 3 * u, u, UI_COL.cyan, 0.9);
     uiCenter(ui, it.message, cx, y, UI_COL.text, 0, u, 1);
   }
-}
-
-function winRow(ui, label, value, x, rx, y, u, rgb) {
-  ui.text(label, x, y, UI_COL.dim, 0, u);
-  ui.rect(x, y + 9 * u, rx - x, u, 0, UI_COL.line, 0.6);
-  ui.number(value, rx - sys.font.numberWidth(value, 0, u, 1), y, rgb, 0, u, 1);
-}
-
-/** The run-complete screen: the stats of the run (sys.menus.stats, filled when the run was won). */
-function drawWin(ui) {
-  const u = ui.u, font = sys.font, st = sys.menus.stats, cx = (ui.left + ui.right) / 2;
-  ui.rect(0, 0, ui.backW, ui.backH, 0, UI_COL.void, 0.8);
-  const w = 300 * u, h = 214 * u, px = (ui.left + ui.right - w) >> 1, py = (ui.top + ui.bottom - h) >> 1;
-  ui.rect(px, py, w, h, 6 * u, UI_COL.panel, 0.94);
-  ui.frame(px, py, w, h, 6 * u, 2 * u, UI_COL.line, 1);
-  ui.rect(px + 2 * u, py + 2 * u, w - 4 * u, 3 * u, 0, UI_COL.cyan, 1);
-  uiCenter(ui, 'RUN COMPLETE', cx, py + 16 * u, UI_COL.cyan, 1, 2 * u, 1);
-  uiCenter(ui, 'SCAFFOLD ROW IS BEHIND YOU.', cx, py + 42 * u, UI_COL.dim, 0, u, 1);
-  const x = px + 24 * u, rx = px + w - 24 * u;
-  let y = py + 64 * u;
-  const secs = Math.floor((st.timeTicks > 0 ? st.timeTicks : 0) / TICK_RATE), mm = Math.floor(secs / 60), ss = secs % 60;
-  ui.text('RUN TIME', x, y, UI_COL.dim, 0, u);
-  ui.rect(x, y + 9 * u, rx - x, u, 0, UI_COL.line, 0.6);
-  let tx = rx - font.numberWidth(mm, 0, u, 2) - font.numberWidth(ss, 0, u, 2) - 3 * font.advance(0, u) + u;
-  tx = ui.number(mm, tx, y, UI_COL.white, 0, u, 2); tx = ui.text(':', tx, y, UI_COL.white, 0, u); ui.number(ss, tx, y, UI_COL.white, 0, u, 2);
-  y += 14 * u; winRow(ui, 'KILLS', st.kills, x, rx, y, u, UI_COL.red);
-  y += 14 * u; winRow(ui, 'ROOMS CLEARED', st.rooms, x, rx, y, u, UI_COL.white);
-  y += 14 * u; winRow(ui, 'BITS', st.bits, x, rx, y, u, UI_COL.yellow);
-  y += 14 * u; winRow(ui, 'NEURAL CELLS BANKED', st.cells, x, rx, y, u, UI_COL.cyan);
-  y += 14 * u; winRow(ui, 'SEED', st.seed, x, rx, y, u, UI_COL.dim);
-  if (game.wonT > 45 && ((game.wonT >> 5) & 1)) uiCenter(ui, 'SPACE: BACK TO THE TITLE', cx, py + h - 22 * u, UI_COL.orange, 0, u, 1);
 }
 
 let resize = null;
@@ -978,9 +953,23 @@ function shortenLevel(level, keepCombat) {
   return level;
 }
 
+/**
+ * Round-3 finding 13: an exit behind a rune the player does not hold is left out of the room. This
+ * build hands out no runes, so it would stand there shut for good with nothing to say why.
+ */
+function dropSealedExits(level) {
+  for (let i = level.exits.length - 1; i >= 0; i--) {
+    const e = level.exits[i];
+    if (!e.locked) continue;
+    level.exits.splice(i, 1);
+    removePortal(level, level.rooms[e.room], e.portal);
+  }
+}
+
 /** deps.generateLevel of the run: lane K's level, cut to the run plan; the last biome's exit ends the run. */
 function makeLevel(biomeId, seed, runes) {
   const level = generateLevel(biomeId, seed, runes, templateLib, {});
+  dropSealedExits(level);                      // before shortenLevel, which rebuilds level.links
   const plan = RUN_PLAN[biomeId];
   if (plan) shortenLevel(level, plan[0] + ((seed >>> 0) % (plan[1] - plan[0] + 1)));
   if (biomeId === FINAL_BIOME) {
@@ -1101,7 +1090,7 @@ function onWin() {
   fillStats();
   sys.hud.clearPrompt();
   game.won = 1; game.wonT = 0;
-  if (sys.music) sys.music.stinger('item');
+  cue.win();
 }
 
 /**
@@ -1183,6 +1172,7 @@ function newGame(x, y) {
   if (pl.id !== HERO_ENTITY) throw new Error('resetGame: the hero must be world entity ' + HERO_ENTITY + ', got ' + pl.id);
   guardDamage(pl);
   game.skillCooldown = itemDef(STARTING_LOADOUT.skill1).cooldown || 1;
+  sys.hud.state.skill1Cost = itemDef(STARTING_LOADOUT.skill1).energyCost || 1;
   hero.actor = pl.actor;
   world.x[pl.id] = pl.x; world.y[pl.id] = pl.y; world.w[pl.id] = a.w[pl.actor]; world.h[pl.id] = a.h[pl.actor];
   world.hp[pl.id] = pl.hp; world.maxHp[pl.id] = pl.maxHp;

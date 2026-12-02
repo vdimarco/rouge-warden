@@ -20,6 +20,8 @@
   "hurtTime": 0.15,
   "deathTime": 1.3,
   "superArmor": true,
+  "windupArmour": true,
+  "armourAfter": 0.08,
   "knockScale": 0.4,
   "patrolSpeed": 35,
   "chaseSpeed": 80,

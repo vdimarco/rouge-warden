@@ -43,7 +43,7 @@
       "kind": "hitscan",
       "telegraph": [0.7, 0.8],
       "aimLock": 0.25,
-      "damage": 14,
+      "damage": 18,
       "range": 130,
       "rangeY": 100,
       "maxRange": 240,

@@ -12,10 +12,10 @@ import { TIMEGROUP } from '../contracts.js';
 const K = {
   light:      [COMBAT.hitstopLight, COMBAT.traumaLight, 1.5, 0,     1, COMBAT.flashTicks, 40],
   heavy:      [COMBAT.hitstopHeavy, COMBAT.traumaHeavy, 3,   0.015, 2, COMBAT.flashTicks, 80],
-  crit:       [COMBAT.hitstopCrit,  COMBAT.traumaCrit,  4,   0.03,  3, COMBAT.flashTicks + 2, 110],
+  crit:       [COMBAT.hitstopCrit,  COMBAT.traumaCrit,  4,   0.03,  3, COMBAT.flashTicks, 110],
   kill:       [COMBAT.hitstopKill,  COMBAT.traumaHeavy, 3,   0.02,  3, COMBAT.flashTicks, 90],
-  eliteKill:  [COMBAT.eliteKillStop, 0.6,               5,   0.05,  3, COMBAT.flashTicks + 4, 200],
-  hurt:       [COMBAT.hitstopHurt,  COMBAT.traumaHurt,  4,   0,     2, COMBAT.flashTicks + 2, 150],
+  eliteKill:  [COMBAT.eliteKillStop, 0.6,               5,   0.05,  3, COMBAT.flashTicks, 200],
+  hurt:       [COMBAT.hitstopHurt,  COMBAT.traumaHurt,  4,   0,     2, COMBAT.flashTicks, 150],
   parry:      [COMBAT.hitstopParry, 0.3,                2,   0.04,  2, COMBAT.flashTicks, 100],
   projectile: [2,                   0.08,               1,   0,     1, COMBAT.flashTicks, 0],
 };

@@ -33,7 +33,7 @@
       "shots": 4,
       "interval": 0.1,
       "speed": 180,
-      "damage": 7,
+      "damage": 10,
       "range": 150,
       "rangeY": 96,
       "aimLine": true,

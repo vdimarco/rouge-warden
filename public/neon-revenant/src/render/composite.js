@@ -47,6 +47,8 @@ import { GI_RANGE } from './light/giFlood.js';
 export const GLOW_STEPS = 24;
 export const TINT_HUES = 24;
 export const TINT_SATS = 3;
+/** Strength of the wet-ground streaks (1 = the wave-2 value, which did not read in play). */
+export const WET_GAIN = 2.2;
 
 const f = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 const dbg = (name) => DEBUG_VIEWS.indexOf(name) + 1;
@@ -220,6 +222,9 @@ void main() {
     // Integrator, wave 2: characters stand in front of most of the haze. At full strength the
     // screen-blended glow washed the hero's ramp out to a grey-teal and hid the outline.
     if (id != 0) dens *= 0.3;
+    // Round-3 finding 6: over the open shaft (nothing in the play layer) the haze is thinner, so the
+    // city stays dark and the walkways in front of it keep their contrast.
+    if (empty) dens *= 0.6;
     // Cone light counts double against the GI wash, so a shaft under a strip reads as a shaft.
     vec3 fl = texelFetch(uFogLight, p, 0).rgb * 1.8 + giAt(vec2(p) + 0.5, vec3(0.0, 0.0, 1.0)) * 0.4;
     glow += (fl + uFogColor.rgb) * dens;
@@ -243,8 +248,8 @@ void main() {
       // Streaks, not a sheet: 2 px columns with a hashed gain, broken where puddles end (world-anchored).
       float sg = pvRand2(ivec2(wpx.x >> 1, 3));
       float pud = pvValueNoise(vec2(float(wpx.x) * (1.0 / 22.0), 5.0));
-      float streak = (0.25 + 0.75 * sg * sg) * smoothstep(0.3, 0.55, pud);
-      glow += acc * (uWeather.z * fade * streak / ${f(RENDER.wetStreakTaps + 1)});
+      float streak = (0.15 + 1.1 * sg * sg) * smoothstep(0.25, 0.5, pud);
+      glow += acc * (uWeather.z * fade * streak * ${f(WET_GAIN)} / ${f(RENDER.wetStreakTaps + 1)});
     }
   }
   float gm = max(glow.r, max(glow.g, glow.b));

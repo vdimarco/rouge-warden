@@ -34,7 +34,7 @@
       "interval": 0.1,
       "speed": 190,
       "spread": 0.03,
-      "damage": 8,
+      "damage": 10,
       "range": 170,
       "rangeY": 28,
       "aimLevel": 0.3,

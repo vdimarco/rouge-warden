@@ -4,7 +4,8 @@
 // g material, b back, a reserved), builds the exact signed distance to the nearest open cell
 // (exact to 16 px) with its outward direction and the four face distances, and hands them to
 // the 'materials' chunk. Callers only see setLevel / setTile / draw, so a baked path could
-// replace this later without changing them.
+// replace this later without changing them. The room theme (street or sewer) is read from the
+// room's materials (world/biomes.js roomTheme), so no caller has to pass the biome in.
 //
 // Layers: draw(view, 'back') writes BACK.WALL panels and BACK.GIRDER lattices at LAYER.WALL_BACK;
 // draw(view, 'solid') writes solids, breakables, one-way slabs, ladders and hazards at
@@ -24,7 +25,9 @@ import { LAYER, TILE as TILE_KIND, BACK, depthZ } from '../contracts.js';
 import { TILE } from '../config.js';
 import { drawFullscreen } from '../gl/fullscreen.js';
 import { unwrapTexture } from './palette.js';
-import { MATERIAL_UNIFORMS, matRampTable, setMaterialUniforms, registerMaterialChunks } from '../shaders/chunks/materials.glsl.js';
+import { MATERIAL_UNIFORMS, MAT_THEME, SEWER_RAMPS, matRampTable, setMaterialUniforms, registerMaterialChunks } from '../shaders/chunks/materials.glsl.js';
+import { SLUDGE_GLSL } from './water.js';
+import { roomTheme } from '../world/biomes.js';
 
 export { registerMaterialChunks };
 
@@ -87,7 +90,11 @@ void main() {
   }
 
   int kind = c.r;
-  if (kind == T_EMPTY || kind == T_WATER) discard;
+  if (kind == T_EMPTY) discard;
+  if (kind == T_WATER) {
+    temit(matSludge(wp, f, tcell(t + ivec2(0, -1)).r != T_WATER));
+    return;
+  }
   int kl = tcell(t + ivec2(-1, 0)).r, kr = tcell(t + ivec2(1, 0)).r;
   int ku = tcell(t + ivec2(0, -1)).r, kd = tcell(t + ivec2(0, 1)).r;
 
@@ -130,7 +137,7 @@ void main() {
 
 /** Program definition for createProgramSet. Needs the 'materials' chunk registered. */
 export function terrainProgramDef() {
-  return { name: TERRAIN_PROGRAM, vs: ['contract', TERRAIN_VS], fs: ['contract', 'gbufferOut', 'materials', TERRAIN_FS], uniforms: TERRAIN_UNIFORMS.slice(), blocks: ['Frame'] };
+  return { name: TERRAIN_PROGRAM, vs: ['contract', TERRAIN_VS], fs: ['contract', 'gbufferOut', 'materials', SLUDGE_GLSL, TERRAIN_FS], uniforms: TERRAIN_UNIFORMS.slice(), blocks: ['Frame'] };
 }
 
 /**
@@ -145,6 +152,8 @@ export function createTerrain(ctx, registry, programs, opts) {
   const o = opts || {};
   const units = o.units || [0, 1];
   let rampTable = matRampTable(o.rampId || null, o.ramps);
+  let sewerTable = matRampTable(o.rampId || null, { ...o.ramps, ...SEWER_RAMPS });
+  let theme = MAT_THEME.STREET;
   let rampTex = o.rampTex || null;
   let map = null;                 // TexHandle, RGBA8UI
   let data = null;                // Uint8Array w * h * 4, kept for context restore
@@ -159,7 +168,10 @@ export function createTerrain(ctx, registry, programs, opts) {
 
     setRampTexture(tex) { rampTex = tex; },
     /** Replace the ramp table (biome change). `ramps` as in matRampTable overrides. */
-    setRamps(rampId, ramps) { rampTable = matRampTable(rampId || o.rampId || null, ramps); },
+    setRamps(rampId, ramps) {
+      rampTable = matRampTable(rampId || o.rampId || null, ramps);
+      sewerTable = matRampTable(rampId || o.rampId || null, { ...ramps, ...SEWER_RAMPS });
+    },
 
     /**
      * Load a room (G3: called once per room). Arrays are w * h bytes, row-major, row 0 at the top.
@@ -175,6 +187,7 @@ export function createTerrain(ctx, registry, programs, opts) {
       if (!map || lw !== w || lh !== h) map = registry.texture2D('terrain.map', { w, h, format: 'RGBA8UI', filter: 'nearest', wrap: 'clamp', data });
       else map.set(data);
       lw = w; lh = h;
+      theme = roomTheme(collision, material, n);
     },
 
     /** Change one tile (breakables). One 1x1 texSubImage; the CPU copy is kept in step for restore. */
@@ -217,7 +230,7 @@ export function createTerrain(ctx, registry, programs, opts) {
       const back = layer === 'back';
       gl.uniform1i(u.uPass, back ? 0 : 1);
       gl.uniform1f(u.uDepth, back ? zBack : zSolid);
-      setMaterialUniforms(gl, prog, rampTable, lw * TILE, lh * TILE);
+      setMaterialUniforms(gl, prog, theme === MAT_THEME.SEWER ? sewerTable : rampTable, lw * TILE, lh * TILE, theme);
       drawFullscreen(ctx);
     },
   };

@@ -6,7 +6,9 @@
 //
 // Fairness rules enforced here (config.ENEMY, SYNTHESIS 6.2):
 //   - attack tokens: 2 melee + 1 ranged, and never more than `maxAttackers` (2) at once.
-//     A token is held from the start of the wind-up to the start of RECOVER.
+//     A token is held from the start of the wind-up to the start of RECOVER. While a melee enemy
+//     is closing on the target, a ranged one may not take the second token, so two melee
+//     enemies can attack together.
 //   - no attack starts while the enemy is outside the view, within 0.4 s of entering it,
 //     or within 0.5 s of a room load.
 //   - every attack has a wind-up, and `telegraph[slot]` is non-zero for all of it.
@@ -16,7 +18,7 @@
 // World y is down. Nothing here allocates after createAI and spawn.
 
 import { TILE as TS, DT, ENEMY, COMBAT, PLAYER } from '../config.js';
-import { AI_STATE, EVENT, TEAM, ACTOR_FLAG, DMG_FLAG, FLOAT_TEXT, TIMEGROUP } from '../contracts.js';
+import { AI_STATE, EVENT, TEAM, ACTOR_FLAG, DMG_FLAG, FLOAT_TEXT, TIMEGROUP, TILE } from '../contracts.js';
 
 /** FSM states. The first eight are contracts.AI_STATE; IDLE and HURT are lane J additions. */
 export const AI = Object.freeze({ ...AI_STATE, IDLE: 8, HURT: 9 });
@@ -35,6 +37,8 @@ const SHOT_LIFE = 4;         // s
 const POISE_REGEN = COMBAT.breachDecay;   // per s, after POISE_REGEN_DELAY without a hit
 const POISE_REGEN_DELAY = 1.0;
 const ELITE_ENRAGE_COOLDOWN = 0.6;        // cooldown multiplier below COMBAT.eliteBurstAt of max HP
+const MELEE_NEAR_X = 56, MELEE_NEAR_Y = 28; // px: a melee enemy this close has first claim on a free token
+const WADE_HOP = 250;                     // px/s: a ground enemy chasing through water jumps out of the pit
 
 function approach(v, target, maxDelta) {
   if (v < target) { v += maxDelta; return v > target ? target : v; }
@@ -124,6 +128,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   const patrolDir = new Int8Array(cap);
   const homeX = new Float32Array(cap), homeY = new Float32Array(cap);
   const grounded = new Uint8Array(cap);
+  const wading = new Uint8Array(cap);         // 1 while hopping out of a water pit: keeps its forward speed
   const flash = new Uint8Array(cap);          // hit flash ticks left
   const telegraph = new Uint8Array(cap);      // emissive cue 0..255, non-zero for the whole wind-up
   const lastAttacker = new Int32Array(cap);
@@ -168,7 +173,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   function takeToken(i, kind) {
     if (inUse() >= maxAttackers) return false;
     if (kind === TOKEN.MELEE) { if (tokens.melee <= 0) return false; tokens.melee--; }
-    else { if (tokens.ranged <= 0) return false; tokens.ranged--; }
+    else { if (tokens.ranged <= 0 || (inUse() > 0 && meleeClosing())) return false; tokens.ranged--; }
     token[i] = kind;
     return true;
   }
@@ -176,6 +181,18 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     if (token[i] === TOKEN.MELEE) tokens.melee++;
     else if (token[i] === TOKEN.RANGED) tokens.ranged++;
     token[i] = TOKEN.NONE;
+  }
+
+  /** True when a melee or swarm enemy without a token is chasing close to the target. */
+  function meleeClosing() {
+    if (tokens.melee <= 0) return false;
+    for (let j = 0; j < ai.count; j++) {
+      if (!alive[j] || token[j] !== TOKEN.NONE || (state[j] !== AI.CHASE && state[j] !== AI.RECOVER)) continue;
+      const b = defs[j].behaviour;
+      if (b !== BEHAVIOUR.MELEE && b !== BEHAVIOUR.SWARM) continue;
+      if (Math.abs(tcx() - cx(j)) < MELEE_NEAR_X && Math.abs(tcy() - cy(j)) < MELEE_NEAR_Y) return true;
+    }
+    return false;
   }
 
   function setState(i, s, dur) {
@@ -219,6 +236,17 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     return room.solidCell(tx, ty) || room.onewayCell(tx, ty);
   }
   function wallAhead(i, dir) { return actors.onWall(actorId[i], dir, room, solids); }
+  /** Water at the feet row or one tile below, under the leading foot: a pit a ground enemy may wade. */
+  function waterAhead(i, dir) {
+    const a = actorId[i];
+    const lead = dir > 0 ? actors.x[a] + actors.w[a] + 2 : actors.x[a] - 3;
+    const tx = Math.floor(lead / TS), ty = Math.floor((actors.y[a] + actors.h[a] + 1) / TS);
+    if (!room.at) return false;
+    if (room.at(tx, ty) === TILE.WATER) return room.solidCell(tx, ty + 1) || room.at(tx, ty + 1) === TILE.WATER;
+    return false;
+  }
+  function inWater(i) { const a = actorId[i]; return !!room.at && room.at(Math.floor(cx(i) / TS), Math.floor((actors.y[a] + actors.h[a] - 1) / TS)) === TILE.WATER; }
+
   /** A ground enemy may step in `dir`: on the floor, no wall, no ledge. */
   function canWalk(i, dir) { return grounded[i] === 1 && !wallAhead(i, dir) && groundAhead(i, dir); }
 
@@ -227,6 +255,15 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     const a = actorId[i], d = defs[i];
     let want = dir * speed;
     let ok = true;
+    if (wading[i]) {
+      if (!grounded[i]) { actors.vx[a] = approach(actors.vx[a], want, d.accel * dt); return true; }
+      wading[i] = 0;
+    }
+    // Round 4, finding 16: a chasing enemy wades into a water pit and hops out on the far side.
+    if (dir !== 0 && state[i] === AI.CHASE && grounded[i]) {
+      if (inWater(i) && wallAhead(i, dir)) { actors.vy[a] = -WADE_HOP; actors.vx[a] = want; wading[i] = 1; grounded[i] = 0; return true; }
+      if (!wallAhead(i, dir) && (waterAhead(i, dir) || inWater(i))) { actors.vx[a] = approach(actors.vx[a], want * 0.7, d.accel * dt); return true; }
+    }
     if (dir !== 0 && !canWalk(i, dir)) { want = 0; ok = false; }
     actors.vx[a] = approach(actors.vx[a], want, d.accel * dt);
     return ok;
@@ -567,7 +604,6 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     prevX[i] = actors.x[a]; prevY[i] = actors.y[a];
     stateT[i] += dt;
     if (cooldown[i] > 0) cooldown[i] -= dt;
-    if (flash[i] > 0) flash[i]--;
     viewT[i] = inView(i) ? viewT[i] + dt : 0;
     sinceHit[i] += dt;
     if (sinceHit[i] > POISE_REGEN_DELAY && poise[i] < d.poise) { poise[i] += POISE_REGEN * dt; if (poise[i] > d.poise) poise[i] = d.poise; }
@@ -654,6 +690,12 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     if (blocked) return 3;
     poise[i] -= (f & DMG_FLAG.HEAVY) ? amount * 1.5 : amount;
     const busy = state[i] === AI.TELEGRAPH || state[i] === AI.ATTACK;
+    // Hit armour (round 4, finding 1): a committed attack takes the damage and carries on.
+    if (d.windupArmour && (state[i] === AI.ATTACK || (state[i] === AI.TELEGRAPH && stateT[i] >= d.armourAfter)) &&
+        (f & (DMG_FLAG.GUARD_BREAK | DMG_FLAG.EXPLOSION)) === 0) {
+      if (poise[i] < 1) poise[i] = 1;      // nearly broken: the first hit after the attack staggers it
+      return 1;
+    }
     if (poise[i] <= 0) {
       poise[i] = d.poise;
       releaseToken(i);
@@ -663,7 +705,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     } else if (!(d.superArmor && busy) && state[i] !== AI.STAGGER) {
       releaseToken(i);
       if (kb > 0) actors.vx[a] = dir * (knockX || 0) * kb * 0.5;
-      if (cooldown[i] < 0.3) cooldown[i] = 0.3;
+      if (cooldown[i] < d.hurtCooldown) cooldown[i] = d.hurtCooldown;
       setState(i, AI.HURT, d.hurtTime);
       if (dir !== 0) facing[i] = -dir;   // turn to the attacker
     }
@@ -753,7 +795,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
       poise[i] = def.poise; sinceHit[i] = 0;
       facing[i] = rnd() < 0.5 ? -1 : 1; patrolDir[i] = facing[i];
       attackIdx[i] = 0; cooldown[i] = rrange(0, 0.4); token[i] = TOKEN.NONE; hitDone[i] = 0;
-      burstLeft[i] = 0; loseT[i] = 0; viewT[i] = 0; waitT[i] = 0; flash[i] = 0; telegraph[i] = 0;
+      burstLeft[i] = 0; loseT[i] = 0; viewT[i] = 0; waitT[i] = 0; flash[i] = 0; telegraph[i] = 0; wading[i] = 0;
       homeX[i] = x; homeY[i] = y - def.h / 2; grounded[i] = 0; lastAttacker[i] = -1;
       bx[i] = prevX[i] = actors.x[a]; by[i] = prevY[i] = actors.y[a]; bw[i] = def.w; bh[i] = def.h;
       aimX[i] = facing[i]; aimY[i] = 0;
@@ -834,6 +876,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
       for (let k = 0; k < n; k++) {
         const i = start + k < n ? start + k : start + k - n;
         if (!alive[i]) continue;
+        if (flash[i] > 0) flash[i]--;           // the flash is real time: it ends during a hitstop too
         const edt = clock ? clock.dtFor(TIMEGROUP.ENEMY, eid[i]) : dt;
         if (edt > 0) { frozen[i] = 0; updateOne(i, edt); }
         else { frozen[i] = 1; prevX[i] = bx[i]; prevY[i] = by[i]; }

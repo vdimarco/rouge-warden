@@ -61,6 +61,9 @@ export function decorateRoom(room, biome, stream) {
     }
   }
 
+  // 2a. Mains (underground): fat pipes under ceilings, down the side walls and across the back wall.
+  if (D.pipes) pipeRuns();
+
   // 2. Railings on thin walkways (a slab with air under it), not on the ground floor.
   for (let y = 1; y < h - 2; y++) {
     let s = -1;
@@ -94,11 +97,36 @@ export function decorateRoom(room, biome, stream) {
     }
   }
 
-  // 4. Strip lights at the light anchors.
+  // 3b. Hanging cable loops under ceilings and slabs.
+  for (let k = 0, tries = 0, want = Math.round((w * h / 110) * (D.drape || 0)); k < want && tries < 80; tries++) {
+    const x = ri(2, w - 5), y = ri(0, h - 5);
+    const span = ri(2, 3);
+    let ok = true;
+    for (let dx = 0; dx < span; dx++) {
+      const c = at(x + dx, y);
+      if (!(c === TILE.SOLID || c === TILE.ONEWAY) || at(x + dx, y + 1) !== TILE.EMPTY || at(x + dx, y + 2) !== TILE.EMPTY || busy[(y + 1) * w + x + dx]) { ok = false; break; }
+    }
+    if (!ok) continue;
+    it.push({ type: 'drape', x: x * TS + ri(0, 6), y: (y + 1) * TS, w: span * TS - ri(2, 8), h: ri(20, 36), seed: stream.int(4096), flip: stream.chance(0.5) });
+    mark(x + 1, y + 1, 2, 0); k++;
+  }
+
+  // 4. Strip lights at the light anchors; underground a hanging lamp with a hard cone instead.
   for (const l of room.lights) {
     if (emissive >= EMISSIVE_MAX) break;
-    const wpx = l.radius <= 72 ? 24 : (stream.chance(0.5) ? 32 : 40);
-    it.push({ type: 'strip_light', x: l.px - wpx / 2, y: l.y * TS, w: wpx, h: 4, ramp: l.ramp });
+    if (D.lamps) {
+      // The rod reaches the ceiling above, or a pipe two tiles up when the ceiling is far.
+      let cy = l.y - 1;
+      while (cy >= 0 && at(l.x, cy) !== TILE.SOLID && at(l.x, cy) !== TILE.ONEWAY && l.y - cy < 4) cy--;
+      const hung = cy < 0 || at(l.x, cy) === TILE.SOLID || at(l.x, cy) === TILE.ONEWAY;
+      const top = hung ? (cy + 1) * TS : (l.y - 1) * TS;
+      if (!hung) it.push({ type: 'pipe', x: l.px - 28, y: top - 6, w: 56, h: 7, seed: stream.int(4096) });
+      const bottom = Math.max(l.y * TS + 6, top + 14);
+      it.push({ type: 'lamp', x: l.px - 8, y: top, w: 16, h: bottom - top, ramp: 'neon_green' });
+    } else {
+      const wpx = l.radius <= 72 ? 24 : (stream.chance(0.5) ? 32 : 40);
+      it.push({ type: 'strip_light', x: l.px - wpx / 2, y: l.y * TS, w: wpx, h: 4, ramp: l.ramp });
+    }
     emissive++;
   }
 
@@ -142,16 +170,16 @@ export function decorateRoom(room, biome, stream) {
     for (let x = 2; x < w - 3; x++) {
       if (!stand[y * w + x] || busy[y * w + x] || busy[y * w + x + 1] || !stand[y * w + x + 1]) continue;
       if (at(x, y) !== TILE.EMPTY || at(x + 1, y) !== TILE.EMPTY) continue;
-      if (!stream.chance(0.045)) continue;
+      if (!stream.chance(0.075)) continue;
       const fy = (y + 1) * TS;
       if (stream.chance(D.barrel / Math.max(0.01, D.barrel + D.crate))) {
         it.push({ type: 'barrel', x: x * TS + ri(0, 3), y: fy - 16, ramp: stream.chance(0.3) ? 'armour_red' : undefined });
       } else {
-        const v = stream.int(2);
+        const v = stream.int(4);
         it.push({ type: 'crate', x: x * TS, y: fy - 16, variant: v });
         if (stream.chance(0.5)) {
-          it.push({ type: 'crate', x: x * TS + 17, y: fy - 16, variant: 1 - v });
-          if (at(x, y - 1) === TILE.EMPTY && at(x + 1, y - 1) === TILE.EMPTY && stream.chance(0.5)) it.push({ type: 'crate', x: x * TS + 9, y: fy - 30, w: 14, h: 14 });
+          it.push({ type: 'crate', x: x * TS + 17, y: fy - 16, variant: (v + 1 + stream.int(3)) & 3 });
+          if (at(x, y - 1) === TILE.EMPTY && at(x + 1, y - 1) === TILE.EMPTY && stream.chance(0.5)) it.push({ type: 'crate', x: x * TS + 9, y: fy - 30, w: 14, h: 14, variant: stream.int(4) });
         }
       }
       mark(x, y, 3, 1);
@@ -165,10 +193,70 @@ export function decorateRoom(room, biome, stream) {
     it.push({ type: 'silhouette', x: room.pxW - ri(120, 200), y: fy + 7, w: 208, h: 8 });
     it.push({ type: 'silhouette', x: stream.chance(0.5) ? 0 : room.pxW - 6, y: 0, w: 6, h: ri(80, 130) });
     if (isSolid(w - 4, 0) && isSolid(w - 9, 0)) it.push({ type: 'silhouette', x: room.pxW - ri(100, 130), y: 0, w: 132, h: 9, variant: 1, layer: LAYER.DECOR_FRONT });
+    // Black pipe posts and stubs along the bottom edge (below the walking surface), a second post on
+    // the other side wall, and cable loops that cross the top corners in front of the play layer.
+    for (let x = ri(30, 90); x < room.pxW - 40; x += ri(90, 190)) {
+      const ph = ri(5, 8);
+      it.push({ type: 'silhouette', x, y: room.pxH - ph, w: ri(4, 7), h: ph, layer: LAYER.DECOR_FRONT });
+      if (stream.chance(0.5)) it.push({ type: 'drape', x: x + 6, y: room.pxH - 11, w: ri(40, 70), h: 11, variant: 1, seed: stream.int(4096), layer: LAYER.DECOR_FRONT });
+    }
+    it.push({ type: 'silhouette', x: it.some((d) => d.type === 'silhouette' && d.x === 0 && d.y === 0) ? room.pxW - 7 : 0, y: ri(40, 110), w: 7, h: ri(90, 150) });
+    it.push({ type: 'drape', x: -10, y: 0, w: ri(80, 120), h: ri(30, 46), variant: 1, seed: stream.int(4096), layer: LAYER.DECOR_FRONT });
+    it.push({ type: 'drape', x: room.pxW - ri(80, 120), y: 0, w: 130, h: ri(26, 40), variant: 1, seed: stream.int(4096), layer: LAYER.DECOR_FRONT });
   }
 
   room.decor = it;
   room.emissiveCount = emissive;
+
+  function pipeRuns() {
+    const pipe = (x, y, pw, ph, extra) => it.push({ type: 'pipe', x, y, w: pw, h: ph, seed: stream.int(4096), ...extra });
+    const wallAt = (x, y) => at(x, y) === TILE.EMPTY && back[y * w + x] === BACK.WALL;
+    // Under thick ceilings.
+    for (let y = 0; y < h - 3; y++) {
+      let s = -1;
+      for (let x = 0; x <= w; x++) {
+        const ok = x < w && isSolid(x, y) && isSolid(x, y - 1) && !isSolid(x, y + 1);
+        if (ok && s < 0) s = x;
+        if (!ok && s >= 0) {
+          if (x - s >= 4) {
+            pipe(s * TS, (y + 1) * TS + 1, (x - s) * TS, 11);
+            if (x - s >= 8 && stream.chance(0.6)) pipe((s + 1) * TS, (y + 1) * TS + 13, (x - s - 2) * TS, 5, { shade: -1 });
+          }
+          s = -1;
+        }
+      }
+    }
+    // Down the side walls of every open area, with an elbow at the top.
+    for (let x = 1; x < w - 1; x++) {
+      for (const dir of [-1, 1]) {
+        let s = -1;
+        for (let y = 0; y <= h; y++) {
+          const ok = y < h && !isSolid(x, y) && isSolid(x + dir, y);
+          if (ok && s < 0) s = y;
+          if (!ok && s >= 0) {
+            if (y - s >= 3 && stream.chance(0.8)) {
+              const px = dir < 0 ? x * TS + 2 : (x + 1) * TS - 11;
+              pipe(px, s * TS + 13, 9, (y - s) * TS - 13);
+              pipe(dir < 0 ? px : px - 9, s * TS + 4, 18, 18, { variant: 1, flip: dir > 0 });
+            }
+            s = -1;
+          }
+        }
+      }
+    }
+    // Risers on the back wall, floor to ceiling, one dim and thinner than the side mains.
+    for (let x = ri(5, 9); x < w - 5; x += ri(8, 13)) {
+      let s = -1;
+      for (let y = 0; y <= h; y++) {
+        const ok = y < h && (wallAt(x, y) || at(x, y) === TILE.ONEWAY);
+        if (ok && s < 0) s = y;
+        if (!ok && s >= 0) {
+          if (y - s >= 3 && stream.chance(0.75)) pipe(x * TS + 4, s * TS, 7, (y - s) * TS, { shade: -1 });
+          s = -1;
+        }
+      }
+    }
+  }
 }
 
 function nearPortal(room, x, y, r) {
