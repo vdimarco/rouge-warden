@@ -246,6 +246,11 @@
       "path": "public/ember-tide",
       "added": "2026-11-17T12:39:58+00:00",
       "updated": "2026-11-17T12:39:58+00:00"
+    },
+    "neon-revenant": {
+      "path": "public/neon-revenant",
+      "added": "2026-12-02T11:50:04-05:00",
+      "updated": "2026-12-02T11:50:04-05:00"
     }
   }
 }

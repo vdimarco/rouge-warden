@@ -1,0 +1,64 @@
+{
+ "id": "bz_combat_01",
+ "biome": "bazaar",
+ "type": "combat",
+ "w": 45,
+ "h": 17,
+ "grid": [
+  "#...........................................#",
+  "#.................................BBBBBBBBBB#",
+  "#.......................L.........BBBBBBBLBB#",
+  "#......................s..........BBBBBBBBBB#",
+  "#...............s...=H========....BBBBBBBBBB#",
+  "#...L................H..........L.BBBsBBcBBB#",
+  "#....................Hs...........BB######BB#",
+  "#P...........s.......H..........s.BB######BP#",
+  "#####H##...=======H====....s..####H########H#",
+  "#BBBBHBB...LBBBBBBH.....L.........HBBBBBBBBH#",
+  "#BBBBHBB....BBBBBBH..s............HBBBBBBBBH#",
+  "#BBBBHBB....BBBBBBH======.........HBBBBBBBBH#",
+  "#BBLBHBB...sBBBBBBH...L........s..HBBBLBBBBH#",
+  "#BBBBHBB.######BBBH.........######HBBBBBBBBH#",
+  "#PBBBHBB.######BBBH......s..######HBBBBsBBBH#",
+  "#############################################",
+  "#############################################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 43, "y": 7, "side": "R", "role": "forward" },
+  { "x": 1, "y": 7, "side": "L", "role": "side" }
+ ],
+ "spawns": [
+  { "x": 21, "y": 10, "kind": "ground" },
+  { "x": 25, "y": 14, "kind": "ground" },
+  { "x": 39, "y": 14, "kind": "ground" },
+  { "x": 37, "y": 5, "kind": "ground" },
+  { "x": 32, "y": 7, "kind": "ground" },
+  { "x": 13, "y": 7, "kind": "ground" },
+  { "x": 23, "y": 3, "kind": "ground" },
+  { "x": 11, "y": 12, "kind": "ground" },
+  { "x": 31, "y": 12, "kind": "ground" },
+  { "x": 22, "y": 6, "kind": "air" },
+  { "x": 27, "y": 8, "kind": "air" },
+  { "x": 16, "y": 4, "kind": "air" }
+ ],
+ "loot": [
+  { "x": 40, "y": 5, "kind": "cache" }
+ ],
+ "lights": [
+  { "x": 3, "y": 12, "colour": "neon_magenta", "radius": 96 },
+  { "x": 11, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 4, "y": 5, "colour": "neon_magenta", "radius": 96 },
+  { "x": 22, "y": 12, "colour": "neon_purple", "radius": 96 },
+  { "x": 24, "y": 9, "colour": "neon_purple", "radius": 96 },
+  { "x": 24, "y": 2, "colour": "neon_purple", "radius": 96 },
+  { "x": 38, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 32, "y": 5, "colour": "neon_cyan", "radius": 96 },
+  { "x": 41, "y": 2, "colour": "neon_cyan", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 25,
+ "zones": [
+  { "x": 8, "y": 1, "w": 12, "h": 6, "tag": "view" }
+ ]
+}

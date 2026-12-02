@@ -1,0 +1,12 @@
+{
+  "name": "cannon",
+  "ticks": 18,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"brace":{"root":[-3,6],"bones":{"torso":-14,"head":10,"armFar":20,"foreFar":-30,"armNear":160,"foreNear":-40,"boom":-62,"jib":96,"claw":90},"ik":{"legNear":[-23,-6],"legFar":[22,-6]}},"kick":{"root":[-8,7],"bones":{"torso":-24,"head":14,"armFar":6,"foreFar":-20,"armNear":172,"foreNear":-30,"boom":-74,"jib":110,"claw":90},"ik":{"legNear":[-23,-6],"legFar":[22,-6]}}},
+  "keys": [
+    {"t":0,"pose":"kick","hold":5},
+    {"t":14,"pose":"brace","ease":"OUT","hold":3}
+  ]
+}

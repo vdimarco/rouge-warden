@@ -1,0 +1,19 @@
+{
+  "id": "laser_blaster",
+  "name": "Laser Blaster",
+  "type": "hitscan",
+  "slot": "ranged",
+  "note": "Hitscan (G2). Fires on the SHOOT clip's PROJECTILE event (tick 8 = config.COMBAT.blaster startup). Overheats: each shot adds heat; at 1.0 the gun locks until it has cooled to 0. Crits while heat is at or over critHeat before the shot.",
+  "crit": { "rule": "heat", "mul": 1.5 },
+  "range": 320,
+  "aimConeDeg": 50,
+  "beamRamp": "neon_cyan",
+  "heatPerShot": 0.26,
+  "coolDelay": 0.45,
+  "coolRate": 0.45,
+  "overheatCoolRate": 0.6,
+  "critHeat": 0.7,
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 16, "kind": "projectile", "knockX": 90, "knockY": 30, "breach": 8, "flags": ["PROJECTILE"], "boxes": [] }
+  ]
+}

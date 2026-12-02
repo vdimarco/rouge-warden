@@ -1,0 +1,19 @@
+{
+  "name": "death",
+  "ticks": 30,
+  "loop": false,
+  "poseRate": 15,
+  "angleUnit": "deg",
+  "note": "The head jerks up, then slumps nose down on the pedestal with the barrel hanging. Stays.",
+  "poses": {
+    "jolt": { "root": [-0.8,0], "bones": {"head": -34, "barrel": 0}, "length": {"head": 1} },
+    "slump": { "root": [0,0], "bones": {"head": 58, "barrel": 14}, "length": {"head": 0.4} }
+  },
+  "keys": [{"t": 0, "pose": "jolt", "hold": 5},{"t": 18, "pose": "slump", "ease": "IN"}],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "explosion" },
+    { "t": 0, "type": "VFX", "vfx": "explosion", "bone": "head" },
+    { "t": 0, "type": "SHAKE", "trauma": 0.2 },
+    { "t": 18, "type": "VFX", "vfx": "sparks", "bone": "head" }
+  ]
+}

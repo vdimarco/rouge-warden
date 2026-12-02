@@ -1,0 +1,64 @@
+{
+  "id": "player",
+  "version": 1,
+  "sounds": {
+    "footstep": {"gain":0.3,"variants":4,"priority":0, "layers": [
+        {"kind":"burst","dur":0.045,"f0":900,"f1":420,"q":1.4,"curve":3,"color":"pink"},
+        {"kind":"tone","dur":0.05,"f0":120,"f1":70,"curve":3,"gain":0.5}
+    ]},
+    "jump": {"gain":0.45,"variants":3,"priority":2, "layers": [
+        {"kind":"sfxr","wave":"square","duty":0.6,"freq":0.2696,"freqRamp":0.2365,"attack":0,"sustain":0.1485,"decay":0.1757,"lpf":0.7736,"gain":0.7},
+        {"kind":"burst","dur":0.12,"attack":0.02,"f0":500,"f1":2200,"q":0.9,"gain":0.6}
+    ]},
+    "land": {"gain":0.5,"variants":3,"priority":1, "layers": [
+        {"kind":"tone","dur":0.11,"f0":130,"f1":48,"curve":2.5},
+        {"kind":"burst","dur":0.07,"f0":700,"f1":220,"q":0.9,"color":"pink","gain":0.7}
+    ]},
+    "roll": {"gain":0.45,"variants":3,"priority":2, "layers": [
+        {"kind":"burst","dur":0.3,"attack":0.08,"f0":380,"f1":1900,"q":0.8,"curve":1.5},
+        {"kind":"tone","dur":0.22,"attack":0.05,"f0":90,"f1":140,"gain":0.35}
+    ]},
+    "saber_swing_1": {"gain":0.5,"variants":3,"priority":2, "layers": [
+        {"kind":"burst","dur":0.17,"attack":0.03,"f0":600,"f1":2600,"q":1.6,"curve":1.6},
+        {"kind":"sfxr","wave":"saw","freq":0.1967,"freqRamp":0.1922,"vibStrength":0.25,"vibSpeed":0.6,"attack":0.115,"sustain":0.1627,"decay":0.1878,"lpf":0.6844,"lpfRes":0.5,"flanger":0.2,"gain":0.55}
+    ]},
+    "saber_swing_2": {"gain":0.5,"variants":3,"priority":2, "layers": [
+        {"kind":"burst","dur":0.16,"attack":0.02,"f0":2800,"f1":700,"q":1.6,"curve":1.6},
+        {"kind":"sfxr","wave":"saw","freq":0.2419,"freqRamp":-0.1977,"vibStrength":0.25,"vibSpeed":0.6,"attack":0.0939,"sustain":0.1627,"decay":0.1878,"lpf":0.6844,"lpfRes":0.5,"flanger":0.2,"gain":0.55}
+    ]},
+    "saber_swing_3": {"gain":0.6,"variants":3,"priority":2, "layers": [
+        {"kind":"burst","dur":0.26,"attack":0.06,"f0":400,"f1":3400,"q":1.4,"curve":1.4},
+        {"kind":"sfxr","wave":"saw","freq":0.1654,"freqRamp":0.1953,"vibStrength":0.3,"vibSpeed":0.62,"attack":0.1485,"sustain":0.21,"decay":0.21,"lpf":0.7317,"lpfRes":0.55,"flanger":0.25,"gain":0.6},
+        {"kind":"tone","dur":0.2,"attack":0.03,"f0":70,"f1":50,"gain":0.4}
+    ]},
+    "saber_hit": {"gain":0.7,"variants":3,"priority":1, "layers": [
+        {"kind":"tone","dur":0.1,"f0":110,"f1":45,"curve":3},
+        {"kind":"burst","dur":0.06,"f0":4200,"f1":1200,"q":0.8,"curve":3,"gain":0.8},
+        {"kind":"sfxr","wave":"square","duty":0.3,"freq":0.4443,"freqRamp":-0.3011,"attack":0,"sustain":0.115,"punch":0.5,"decay":0.1992,"flanger":0.3,"flangerRamp":-0.2,"gain":0.6}
+    ]},
+    "blaster_shot": {"gain":0.5,"variants":3,"priority":2, "layers": [
+        {"kind":"sfxr","wave":"saw","freq":0.6513,"freqRamp":-0.3249,"attack":0,"sustain":0.1328,"punch":0.4,"decay":0.2202,"hpf":0.179},
+        {"kind":"burst","dur":0.03,"f0":5000,"f1":2000,"q":0.7,"curve":3,"gain":0.5}
+    ]},
+    "parry": {"gain":0.6,"variants":2,"priority":2, "layers": [
+        {"kind":"tone","dur":0.32,"f0":2090,"fm":1.2,"fmRatio":1.51,"curve":2.5},
+        {"kind":"tone","dur":0.22,"f0":3170,"curve":3,"gain":0.5},
+        {"kind":"burst","dur":0.025,"f0":6000,"f1":3000,"q":0.7,"curve":3,"gain":0.7}
+    ]},
+    "hurt": {"gain":0.7,"variants":3,"priority":2,"duck":[0.5,0.3], "layers": [
+        {"kind":"sfxr","wave":"saw","freq":0.3436,"freqRamp":-0.239,"attack":0,"sustain":0.1627,"punch":0.3,"decay":0.2656,"lpf":0.7533,"vibStrength":0.2,"vibSpeed":0.7},
+        {"kind":"burst","dur":0.1,"f0":1800,"f1":500,"q":0.8,"gain":0.6},
+        {"kind":"tone","dur":0.14,"f0":95,"f1":50,"gain":0.7}
+    ]},
+    "death": {"gain":0.8,"variants":2,"priority":3,"duck":[0.4,0.8], "layers": [
+        {"kind":"sfxr","wave":"square","duty":0.4,"freq":0.3826,"freqRamp":-0.1748,"attack":0,"sustain":0.332,"decay":0.5556,"vibStrength":0.3,"vibSpeed":0.5,"lpf":0.8114,"lpfRamp":-0.3},
+        {"kind":"burst","dur":1,"f0":2400,"f1":160,"q":0.7,"curve":1.5,"gain":0.6},
+        {"kind":"tone","dur":0.8,"f0":80,"f1":30,"gain":0.8}
+    ]},
+    "medkit": {"gain":0.45,"variants":2,"priority":2,"jitter":0.3, "layers": [
+        {"kind":"tone","wave":"triangle","dur":0.16,"f0":587.33},
+        {"kind":"tone","wave":"triangle","dur":0.16,"delay":0.09,"f0":783.99},
+        {"kind":"tone","dur":0.34,"delay":0.18,"f0":1174.66,"fm":0.6,"fmRatio":2,"gain":0.9}
+    ]}
+  }
+}

@@ -1,0 +1,78 @@
+{
+ "id": "bz_combat_03",
+ "biome": "bazaar",
+ "type": "combat",
+ "w": 60,
+ "h": 17,
+ "grid": [
+  "#..........................................................#",
+  "#....................................................BBBBBB#",
+  "#..............................L.....................BBBBBB#",
+  "#.................c...s..............s...s....c......BBBBBB#",
+  "#.........Ls.....===H=====..............====H===....sBBBLBB#",
+  "#...................H.....s.................H........BBBBBB#",
+  "#...................HL........####.........LH........BBBBBB#",
+  "#P............s.....H.........####s.........H...s....BBsBBP#",
+  "####H##.....======H======...####H###....=====H=====..B##H###",
+  "#BBBHBBB...L......H......L..BBBBHBBB..L......H....L..BBBHBB#",
+  "#BBBHBBB.........sH.........BBsBHBBB.........H.......BBBHBB#",
+  "#BBBHBBB.......======.......B======B.........H.......BBBHBB#",
+  "#BBLHBBB..........L......s..BBBLBBBB...s....LH....s..BBLHBB#",
+  "#BBBHBBB######........######BBBBBBBB######...H.######BBBHBB#",
+  "#PBBHBBB######...s....######BBBsBBBB######.s.H.######BBsHBB#",
+  "############################################################",
+  "############################################################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 58, "y": 7, "side": "R", "role": "forward" },
+  { "x": 1, "y": 7, "side": "L", "role": "side" }
+ ],
+ "spawns": [
+  { "x": 17, "y": 14, "kind": "ground" },
+  { "x": 31, "y": 14, "kind": "ground" },
+  { "x": 43, "y": 14, "kind": "ground" },
+  { "x": 55, "y": 14, "kind": "ground" },
+  { "x": 17, "y": 10, "kind": "ground" },
+  { "x": 30, "y": 10, "kind": "ground" },
+  { "x": 14, "y": 7, "kind": "ground" },
+  { "x": 34, "y": 7, "kind": "ground" },
+  { "x": 48, "y": 7, "kind": "ground" },
+  { "x": 22, "y": 3, "kind": "ground" },
+  { "x": 41, "y": 3, "kind": "ground" },
+  { "x": 25, "y": 12, "kind": "ground" },
+  { "x": 39, "y": 12, "kind": "ground" },
+  { "x": 50, "y": 12, "kind": "ground" },
+  { "x": 55, "y": 7, "kind": "ground" },
+  { "x": 26, "y": 5, "kind": "air" },
+  { "x": 37, "y": 3, "kind": "air" },
+  { "x": 52, "y": 4, "kind": "air" },
+  { "x": 11, "y": 4, "kind": "air" }
+ ],
+ "loot": [
+  { "x": 46, "y": 3, "kind": "cache" },
+  { "x": 18, "y": 3, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 3, "y": 12, "colour": "neon_magenta", "radius": 96 },
+  { "x": 11, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 18, "y": 12, "colour": "neon_magenta", "radius": 96 },
+  { "x": 10, "y": 4, "colour": "neon_magenta", "radius": 96 },
+  { "x": 21, "y": 6, "colour": "neon_magenta", "radius": 96 },
+  { "x": 25, "y": 9, "colour": "neon_purple", "radius": 96 },
+  { "x": 31, "y": 12, "colour": "neon_purple", "radius": 96 },
+  { "x": 31, "y": 2, "colour": "neon_purple", "radius": 96 },
+  { "x": 38, "y": 9, "colour": "neon_purple", "radius": 96 },
+  { "x": 44, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 50, "y": 9, "colour": "neon_cyan", "radius": 96 },
+  { "x": 55, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 43, "y": 6, "colour": "neon_cyan", "radius": 96 },
+  { "x": 56, "y": 4, "colour": "neon_cyan", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 45,
+ "zones": [
+  { "x": 6, "y": 1, "w": 10, "h": 6, "tag": "view" },
+  { "x": 48, "y": 1, "w": 8, "h": 6, "tag": "view" }
+ ]
+}
