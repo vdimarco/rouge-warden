@@ -1,0 +1,34 @@
+{
+  "name": "attack",
+  "ticks": 30,
+  "loop": false,
+  "poseRate": 30,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Three-round burst on ticks 2, 8 and 14. Each shot is a STEP into one of two alternating kick poses (barrel out, head up 6 or 2 degrees), held until the next shot. PROJECTILE from bone barrel (attach muzzle), 200 px/s.",
+  "poses": {
+    "lock": { "root": [0,0], "bones": {"head": 0, "barrel": 0}, "length": {"head": 0.65} },
+    "shot": { "root": [-0.8,0], "bones": {"head": -6, "barrel": 0}, "length": {"head": 1.2} },
+    "shot2": { "root": [-0.3,0], "bones": {"head": -2, "barrel": 0}, "length": {"head": 0.9} },
+    "rest": { "root": [0,0], "bones": {"head": 0, "barrel": 0}, "length": {"head": 1} }
+  },
+  "keys": [
+    { "t": 0, "pose": "lock", "hold": 2 },
+    { "t": 2, "pose": "shot", "ease": "STEP", "hold": 6 },
+    { "t": 8, "pose": "shot2", "ease": "STEP", "hold": 6 },
+    { "t": 14, "pose": "shot", "ease": "STEP", "hold": 4 },
+    { "t": 26, "pose": "rest", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 2, "type": "PROJECTILE", "kind": "bullet", "bone": "barrel", "speed": 200 },
+    { "t": 2, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 2, "type": "VFX", "vfx": "muzzleFlash", "bone": "barrel" },
+    { "t": 8, "type": "PROJECTILE", "kind": "bullet", "bone": "barrel", "speed": 200 },
+    { "t": 8, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 8, "type": "VFX", "vfx": "muzzleFlash", "bone": "barrel" },
+    { "t": 14, "type": "PROJECTILE", "kind": "bullet", "bone": "barrel", "speed": 200 },
+    { "t": 14, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 14, "type": "VFX", "vfx": "muzzleFlash", "bone": "barrel" },
+    { "t": 16, "type": "TELEGRAPH_OFF" }
+  ]
+}

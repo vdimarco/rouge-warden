@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="/arcade/quiet.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON REVENANT · Cottage Arcade</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  body { overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #game { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; background: #000;
+          outline: none; cursor: crosshair; image-rendering: pixelated; }
+  /* Top centre: the HUD (lane O) owns the four corners. main.js hides it a few seconds after boot. */
+  #boot { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); margin: 0; color: #35d6e8; background: rgba(5, 7, 13, 0.6);
+          padding: 2px 6px; font: 12px/1.3 monospace; white-space: pre-wrap; text-align: center; pointer-events: none; opacity: 0.85; }
+  #boot:empty { display: none; }
+  #boot.err { color: #ff3340; opacity: 1; }
+  /* A start-up failure the player has to read (no WebGL2): centred, large. */
+  #boot.fatal { top: 50%; transform: translate(-50%, -50%); max-width: 80vw; padding: 20px 28px; font-size: 18px; line-height: 1.5;
+                color: #ffd75a; background: #0a0e16; border: 2px solid #ff3340; opacity: 1; }
+  /* The arcade's game switcher button: top centre, clear of the four HUD corners and above the banners.
+     The tap target is 44px; the drawn chip is smaller. */
+  #games { position: fixed; z-index: 3; left: 50%; top: 0; transform: translateX(-50%); display: grid; place-items: center;
+           min-width: 64px; height: 44px; margin: 0; padding: 0 4px; border: 0; background: none; cursor: pointer; }
+  #games span { padding: 4px 8px; border: 1px solid #35d6e8; background: rgba(5, 7, 13, 0.75); color: #35d6e8;
+                font: 700 11px/1.2 monospace; letter-spacing: 0.1em; }
+  #games:hover span, #games:focus-visible span { border-color: #ff7a1a; color: #ff7a1a; }
+</style>
+<script>
+  // Give the address its trailing slash, so the game list knows which cabinet this is.
+  if (location.pathname === '/neon-revenant') history.replaceState(null, '', '/neon-revenant/' + location.search + location.hash);
+</script>
+<script src="/arcade/switch.js"></script>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<pre id="boot"></pre>
+<button id="games" type="button" aria-label="Switch game" data-switch><span>GAMES</span></button>
+<script>
+  (() => {
+    const button = document.getElementById('games');
+    // The button never takes focus, so Space and Enter stay with the game.
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    // Pause a run before the game list covers it. With a menu already open, nothing is sent.
+    button.addEventListener('click', () => {
+      const pv = window.__pv;
+      let playing = false;
+      try { playing = !!pv && pv.run().screen === ''; } catch (e) { /* still booting */ }
+      if (!playing) return;
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Escape', key: 'Escape' }));
+    });
+  })();
+</script>
+<!-- Absolute, so the game also loads from /neon-revenant with no trailing slash. -->
+<script type="module" src="/neon-revenant/src/main.js"></script>
+<script src="/arcade/analytics.js" data-game="neon-revenant"></script>
+</body>
+</html>

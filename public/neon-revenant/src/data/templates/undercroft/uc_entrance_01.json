@@ -1,0 +1,48 @@
+{
+ "id": "uc_entrance_01",
+ "biome": "undercroft",
+ "type": "entrance",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "##############################",
+  "#BBBLBBBBBBBB#################",
+  "#BBBBBBBBBBBB#################",
+  "#BBBBBBBBBBBB#################",
+  "#BBBBBBBBBBBBBBBBBBBBBLBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBP#",
+  "#BBBBB=H=====############H####",
+  "#BBBBBBHBBLBBBBBBLBBBBBBBHBBB#",
+  "#BBBBBBHBBBBBBBBBBBBBBBBBHBBB#",
+  "#BBBBBBHBBBBBBBBBBBBBBBBBHBcB#",
+  "#==H=====BBBB#######H#########",
+  "#BBHBLBBBBBBBBBBLBBBHBBBLBBBB#",
+  "#BBHBBBBBBBBBBBBBBBBHBBBBBBBB#",
+  "#PBHBBBBBBBBBBBBBBBBHBBBBBBBB#",
+  "###############~~~~###########",
+  "##############################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 28, "y": 6, "side": "R", "role": "forward" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 27, "y": 10, "kind": "cache" }
+ ],
+ "lights": [
+  { "x": 5, "y": 12, "colour": "neon_green", "radius": 96 },
+  { "x": 10, "y": 8, "colour": "neon_cyan", "radius": 72 },
+  { "x": 16, "y": 12, "colour": "neon_green", "radius": 96 },
+  { "x": 24, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 17, "y": 8, "colour": "neon_green", "radius": 96 },
+  { "x": 22, "y": 4, "colour": "neon_cyan", "radius": 96 },
+  { "x": 4, "y": 1, "colour": "neon_green", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 1, "y": 1, "w": 12, "h": 6, "tag": "view" }
+ ]
+}

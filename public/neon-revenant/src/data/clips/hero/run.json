@@ -1,0 +1,54 @@
+{
+  "name": "run",
+  "ticks": 24,
+  "loop": true,
+  "poseRate": 30,
+  "angleUnit": "deg",
+  "drive": "distance",
+  "stride": 48,
+  "blendIn": 4,
+  "note": "refs/motion run frames 1 (contact), 3 (passing, knee at hip height, body highest), 5 (opposite contact), 7 (passing). Torso leans 15 degrees, the saber trails low behind in the near hand, the far fist pumps. Distance-driven: 48 px per cycle, 19.2 ticks per cycle at 150 px/s (6.25 steps per second). Each foot is planted for 8 of the 24 phase ticks (16 px of ground); the passing keys put the stance foot where the ground has carried it. poseRate 30 puts a pose step on every stance boundary.",
+  "poses": {
+    "lean": {
+      "bones": { "pelvis": -75, "spine": 2, "head": -6 }
+    },
+    "contactNear": {
+      "from": "lean",
+      "root": [0, 3.6],
+      "bones": { "armNear": 128, "foreNear": -14, "weapon": 146, "armFar": 28, "foreFar": -88 },
+      "ik": { "legNear": [9, 0], "legFar": [-8, -3] }
+    },
+    "passNear": {
+      "from": "lean",
+      "root": [0, 2.0],
+      "bones": { "armNear": 112, "foreNear": -18, "weapon": 138, "armFar": 70, "foreFar": -80 },
+      "ik": { "legNear": [-3, 0], "legFar": [4, -9] }
+    },
+    "contactFar": {
+      "from": "lean",
+      "root": [0, 3.6],
+      "bones": { "armNear": 100, "foreNear": -30, "weapon": 142, "armFar": 122, "foreFar": -50 },
+      "ik": { "legNear": [-8, -3], "legFar": [7, 0] }
+    },
+    "passFar": {
+      "from": "lean",
+      "root": [0, 2.0],
+      "bones": { "armNear": 114, "foreNear": -22, "weapon": 138, "armFar": 78, "foreFar": -70 },
+      "ik": { "legNear": [4, -9], "legFar": [-5, 0] }
+    }
+  },
+  "keys": [
+    { "t": 0, "pose": "contactNear" },
+    { "t": 6, "pose": "passNear", "ease": "LINEAR" },
+    { "t": 12, "pose": "contactFar", "ease": "LINEAR" },
+    { "t": 18, "pose": "passFar", "ease": "LINEAR" }
+  ],
+  "stance": [
+    { "chain": "legNear", "from": 0, "to": 8 },
+    { "chain": "legFar", "from": 12, "to": 20 }
+  ],
+  "events": [
+    { "t": 0, "type": "FOOTSTEP", "foot": 1 },
+    { "t": 12, "type": "FOOTSTEP", "foot": 0 }
+  ]
+}

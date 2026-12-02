@@ -437,6 +437,8 @@ const PAGES = [
   { id: "ember-drift", path: "/ember-drift/", boot: () => !!document.querySelector('#panel [data-go="start"]'), start: click('#panel [data-go="start"]'), sound: "ctx" },
   // Ember Tide makes its context on the first tap: Begin campaign sounds a blip, then its opening cutscene plays
   { id: "ember-tide", path: "/ember-tide/", boot: () => !!window.__emberTide && !!document.querySelector(".panel.title .btn.primary"), start: click(".panel.title .btn.primary"), sound: "ctx" },
+  // NEON REVENANT makes its context on the first key or click; Enter on the title starts a run. Its score is scheduled from a worker.
+  { id: "neon-revenant", path: "/neon-revenant/?seed=7", boot: () => { try { return window.__pv.run().screen === "title"; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
   { id: "lake-brawl", path: "/lake-brawl/", boot: () => !!window.dbg, start: (t) => t.key("Enter"), sound: "ctx" },
   // In Full Swing does not load quiet.js. Its own code stops the sound on visibilitychange when it is played flat on a phone (not on pagehide, not in a headset).
   { id: "vr", path: "/vr/", start: click("#playFlat"), sound: "ctx", slow: true, own: true, only: ["emulate", "real"] },

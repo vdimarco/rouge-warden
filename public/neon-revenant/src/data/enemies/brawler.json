@@ -1,0 +1,41 @@
+{
+  "id": "brawler",
+  "name": "Gutter Brawler",
+  "note": "Melee rusher. Closes in and throws one lunging haymaker.",
+  "behaviour": "melee",
+  "rig": "brawler",
+  "clips": ["idle", "walk", "windup", "attack", "hurt", "death"],
+  "look": {
+    "shape": "biped",
+    "body": "rust",
+    "trim": "cable",
+    "glow": "hazard"
+  },
+  "w": 12,
+  "h": 26,
+  "hp": 60,
+  "poise": 45,
+  "staggerTime": 0.8,
+  "hurtTime": 0.22,
+  "deathTime": 1.1,
+  "patrolSpeed": 40,
+  "chaseSpeed": 100,
+  "accel": 900,
+  "cost": 2,
+  "cap": 4,
+  "attacks": [
+    {
+      "name": "haymaker",
+      "kind": "melee",
+      "telegraph": [0.4, 0.55],
+      "active": 0.3,
+      "recover": [0.45, 0.7],
+      "cooldown": 1,
+      "damage": 18,
+      "range": 26,
+      "rangeY": 22,
+      "box": { "x": 0, "y": -24, "w": 26, "h": 22 },
+      "lunge": 110
+    }
+  ]
+}

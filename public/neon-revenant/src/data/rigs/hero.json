@@ -1,0 +1,83 @@
+{
+  "id": "hero",
+  "note": "The Revenant. 30 px sole to skull top, faces +x, feet at (0, 0), y down. Biped convention of docs/log/G.md. Red plates sit on a near-black under-suit (ramp cable) that shows at neck, waist, elbows and knees. The head flame is drawn by the FX lane at attach 'flame' (bone 'flame' carries the lag spring and no part). Thighs, upper arms, feet and the weapon do not inherit rotation: their clip angles are screen directions.",
+  "height": 30,
+  "angleUnit": "deg",
+  "pivot": [1, -14.7],
+  "bones": [
+    { "name": "pelvis", "x": 0, "y": -12.6, "angle": -90, "length": 3 },
+    { "name": "spine", "parent": "pelvis", "x": 3, "y": 0, "angle": 0, "length": 6.4 },
+    { "name": "head", "parent": "spine", "x": 7, "y": 0.9, "angle": 0, "length": 7 },
+    { "name": "flame", "parent": "head", "x": 7, "y": -0.4, "angle": 0, "length": 6 },
+    { "name": "thighFar", "parent": "pelvis", "x": 0.3, "y": -1.2, "angle": 100, "length": 6.5, "inherit": false },
+    { "name": "shinFar", "parent": "thighFar", "x": 6.5, "y": 0, "angle": 22, "length": 6.5 },
+    { "name": "footFar", "parent": "shinFar", "x": 6.5, "y": 0, "angle": 0, "length": 3, "inherit": false },
+    { "name": "thighNear", "parent": "pelvis", "x": 0.3, "y": 1, "angle": 68, "length": 6.5, "inherit": false },
+    { "name": "shinNear", "parent": "thighNear", "x": 6.5, "y": 0, "angle": 24, "length": 6.5 },
+    { "name": "footNear", "parent": "shinNear", "x": 6.5, "y": 0, "angle": 0, "length": 3, "inherit": false },
+    { "name": "armFar", "parent": "spine", "x": 5, "y": 2.6, "angle": 78, "length": 5, "inherit": false },
+    { "name": "foreFar", "parent": "armFar", "x": 5, "y": 0, "angle": -20, "length": 5 },
+    { "name": "armNear", "parent": "spine", "x": 5, "y": -1.6, "angle": 98, "length": 5, "inherit": false },
+    { "name": "foreNear", "parent": "armNear", "x": 5, "y": 0, "angle": -22, "length": 5 },
+    { "name": "weapon", "parent": "foreNear", "x": 5, "y": 0, "angle": 38, "length": 14.5, "inherit": false },
+    { "name": "scarf1", "parent": "spine", "x": 6, "y": -3, "angle": 150, "length": 4, "inherit": false },
+    { "name": "scarf2", "parent": "scarf1", "x": 4, "y": 0, "angle": 28, "length": 4 },
+    { "name": "scarf3", "parent": "scarf2", "x": 4, "y": 0, "angle": -30, "length": 4 }
+  ],
+  "ikChains": [
+    { "name": "legNear", "upper": "thighNear", "lower": "shinNear", "bend": 1 },
+    { "name": "legFar", "upper": "thighFar", "lower": "shinFar", "bend": 1 },
+    { "name": "armNear", "upper": "armNear", "lower": "foreNear", "bend": -1 },
+    { "name": "armFar", "upper": "armFar", "lower": "foreFar", "bend": -1 }
+  ],
+  "attach": [
+    { "name": "flame", "bone": "flame", "x": 0, "y": 0 },
+    { "name": "weaponTip", "bone": "weapon", "x": 14.5, "y": 0 },
+    { "name": "weaponBase", "bone": "weapon", "x": 1.5, "y": 0 },
+    { "name": "hand", "bone": "foreNear", "x": 5, "y": 0 },
+    { "name": "handFar", "bone": "foreFar", "x": 5.5, "y": 0 },
+    { "name": "visor", "bone": "head", "x": 4, "y": 3.5 },
+    { "name": "chest", "bone": "spine", "x": 3.5, "y": 0 }
+  ],
+  "springs": [
+    { "bone": "flame", "smooth": 0.12, "velX": -0.25, "velY": 0.05, "max": 60 }
+  ],
+  "chains": [
+    { "name": "scarf", "bone": "spine", "x": 6, "y": -3, "bones": ["scarf1", "scarf2", "scarf3"], "seg": 4, "gravity": 250, "damping": 0.88, "collide": true }
+  ],
+  "parts": [
+    { "shape": "UCAPSULE", "bone": "scarf1", "a": [0, 0], "b": [4, 0], "r0": 1.5, "r1": 2.3, "layer": -6, "ramp": "armour_red", "shade": -2, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "scarf2", "a": [0, 0], "b": [4, 0], "r0": 2.3, "r1": 1.9, "layer": -6, "ramp": "armour_red", "shade": -2, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "scarf3", "a": [0, 0], "b": [4, 0], "r0": 1.9, "r1": 0.6, "layer": -6, "ramp": "armour_red", "shade": -3, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "armFar", "a": [0, 0], "b": [5, 0], "r0": 1.5, "layer": -5, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "armFar", "a": [0.3, 0], "r0": 2.5, "layer": -5, "ramp": "armour_red", "shade": -3, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "foreFar", "a": [1.6, 0], "b": [4, 0], "r0": 1.9, "layer": -5, "ramp": "armour_red", "shade": -3, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "foreFar", "a": [5.3, 0], "r0": 1.8, "layer": -5, "ramp": "steel", "shade": -1, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "thighFar", "a": [0, 0], "b": [6.5, 0], "r0": 1.8, "layer": -4, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "thighFar", "a": [0.6, 0], "b": [4, 0], "r0": 2.9, "r1": 2.4, "layer": -4, "ramp": "armour_red", "shade": -3, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "shinFar", "a": [0, 0], "b": [4.8, 0], "r0": 1.5, "layer": -4, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "shinFar", "a": [1.9, 0], "b": [4.6, 0], "r0": 2.6, "r1": 1.9, "layer": -4, "ramp": "armour_red", "shade": -3, "flags": 50 },
+    { "shape": "RBOX", "bone": "footFar", "a": [1.3, -1.1], "b": [2.8, 1.3], "r0": 0.8, "layer": -4, "ramp": "armour_red", "shade": -4, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "pelvis", "a": [0.2, 0], "b": [2.6, 0], "r0": 3.2, "group": "body", "k": 1, "layer": 0, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "spine", "a": [0, 0], "b": [6.6, 0], "r0": 2.7, "group": "body", "k": 1, "layer": 0, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "RBOX", "bone": "pelvis", "a": [1.1, 0.2], "b": [1.4, 3.3], "r0": 0.9, "layer": 1, "ramp": "armour_red", "shade": -2, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "thighNear", "a": [0, 0], "b": [6.5, 0], "r0": 1.9, "layer": 2, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "thighNear", "a": [0.6, 0], "b": [4, 0], "r0": 3.1, "r1": 2.5, "layer": 2, "ramp": "armour_red", "shade": 0, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "shinNear", "a": [0, 0], "b": [4.8, 0], "r0": 1.6, "layer": 2, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "UCAPSULE", "bone": "shinNear", "a": [1.9, 0], "b": [4.6, 0], "r0": 2.7, "r1": 2, "layer": 2, "ramp": "armour_red", "shade": -1, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "shinNear", "a": [0.2, -0.6], "r0": 1.7, "layer": 2, "ramp": "armour_red", "shade": 2, "flags": 50 },
+    { "shape": "RBOX", "bone": "footNear", "a": [1.3, -1.1], "b": [2.9, 1.3], "r0": 0.8, "layer": 2, "ramp": "armour_red", "shade": -2, "flags": 50 },
+    { "shape": "RBOX", "bone": "spine", "a": [3.9, 0.4], "b": [2.5, 5], "r0": 1.9, "layer": 3, "ramp": "armour_red", "shade": 0, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "spine", "a": [6.3, -2.8], "b": [5.9, 2.6], "r0": 1.5, "layer": 3, "ramp": "armour_red", "shade": -2, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "head", "a": [4.3, 0.3], "r0": 3.6, "group": "head", "k": 0.6, "layer": 4, "ramp": "bone", "shade": -2, "flags": 50 },
+    { "shape": "RBOX", "bone": "head", "a": [1.5, 1.5], "b": [1.5, 1.9], "r0": 0.7, "group": "head", "k": 0.6, "layer": 4, "ramp": "bone", "shade": -3, "flags": 50 },
+    { "shape": "BOX", "bone": "head", "a": [4.1, 2.1], "b": [0.6, 2.1], "bevel": 0, "layer": 5, "ramp": "neon_cyan", "flags": 24, "emissive": 3 },
+    { "shape": "OBOX", "bone": "weapon", "a": [-1.4, 0], "b": [1.2, 0], "r0": 1.8, "r1": 0.2, "layer": 6, "ramp": "steel", "shade": 0, "flags": 50 },
+    { "shape": "OBOX", "bone": "weapon", "a": [1.6, 0], "b": [14.2, 0], "r0": 1.9, "r1": 0.25, "bevel": 0, "layer": 6, "ramp": "flame", "shade": -2, "flags": 8, "emissive": 4 },
+    { "shape": "OBOX", "bone": "weapon", "a": [2.4, 0], "b": [13.4, 0], "r0": 0.7, "r1": 0.1, "bevel": 0, "layer": 6, "ramp": "flame", "shade": 1, "flags": 8, "emissive": 4 },
+    { "shape": "CAPSULE", "bone": "armNear", "a": [0, 0], "b": [5, 0], "r0": 1.6, "layer": 7, "ramp": "cable", "shade": 0, "flags": 50 },
+    { "shape": "CAPSULE", "bone": "foreNear", "a": [1.6, 0], "b": [4, 0], "r0": 2.2, "layer": 7, "ramp": "armour_red", "shade": 1, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "foreNear", "a": [5.3, 0], "r0": 1.8, "layer": 7, "ramp": "steel", "shade": 0, "flags": 50 },
+    { "shape": "CIRCLE", "bone": "armNear", "a": [0.2, 0], "r0": 3.3, "layer": 8, "ramp": "armour_red", "shade": 2, "flags": 50 }
+  ]
+}

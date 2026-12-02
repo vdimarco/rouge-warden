@@ -1,0 +1,14 @@
+{
+  "name": "fall", "ticks": 24, "loop": true, "poseRate": 12, "angleUnit": "deg", "blendIn": 5,
+  "note": "refs/motion jump frames 5 (apex) to 7 (fall): legs reaching for the ground, far arm up, saber arm out behind.",
+  "poses": {
+    "a": { "root": [0, -0.6], "bones": { "pelvis": -93, "head": 6, "armNear": 140, "foreNear": -20, "weapon": 96, "armFar": -18, "foreFar": -48 },
+      "ik": { "legNear": [3, -0.5], "legFar": [-2.5, -3] } },
+    "b": { "from": "a", "bones": { "armNear": 148, "foreNear": -14, "weapon": 100, "armFar": -28, "foreFar": -40 },
+      "ik": { "legNear": [3.5, -1.5], "legFar": [-2, -2] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "a", "hold": 6 },
+    { "t": 12, "pose": "b", "hold": 6 }
+  ]
+}

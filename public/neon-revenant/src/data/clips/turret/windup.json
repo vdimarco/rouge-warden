@@ -1,0 +1,12 @@
+{
+  "name": "windup",
+  "ticks": 30,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "ATTACK1",
+  "note": "Telegraph (0.5 s): the head snaps level and the barrel draws back 1.4 px. Reached in 5 ticks, held. TELEGRAPH_ON carries bone barrel and shape line: draw the tracking beam from attach muzzle.",
+  "poses": { "scan": {"root": [0,0], "bones": {"head": -14, "barrel": 0}, "length": {"head": 1}}, "lock": {"root": [0,0], "bones": {"head": 0, "barrel": 0}, "length": {"head": 0.65}} },
+  "keys": [{"t": 0, "pose": "scan"},{"t": 5, "pose": "lock", "ease": "OUT", "hold": 25}],
+  "events": [{"t": 0, "type": "TELEGRAPH_ON", "bone": "barrel", "shape": "line"},{"t": 0, "type": "SFX", "sound": "enemy_alert"}]
+}

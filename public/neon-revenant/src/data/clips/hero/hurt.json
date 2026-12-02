@@ -1,0 +1,19 @@
+{
+  "name": "hurt", "ticks": 15, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Hurt lock 0.25 s = 15 ticks. The recoil appears on tick 0 with no blend and holds 5 ticks; the hurt i-frames (1.0 s) belong to the combat lane.",
+  "poses": {
+    "recoil": { "root": [-2.5, 1.5], "bones": { "pelvis": -112, "spine": -10, "head": -24, "armNear": 20, "foreNear": -30, "weapon": -40, "armFar": 40, "foreFar": -50 },
+      "ik": { "legNear": [4.5, 0], "legFar": [-5, 0] } },
+    "stagger": { "root": [-1.5, 2.4], "bones": { "pelvis": -98, "spine": 2, "head": -8, "armNear": 60, "foreNear": -30, "weapon": 10, "armFar": 90, "foreFar": -40 },
+      "ik": { "legNear": [4.5, 0], "legFar": [-5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "recoil", "hold": 5 },
+    { "t": 12, "pose": "stagger", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "hurt" },
+    { "t": 0, "type": "VFX", "vfx": "hurtFlash", "bone": "spine" },
+    { "t": 12, "type": "CANCEL_OPEN", "mask": "ALL" }
+  ]
+}

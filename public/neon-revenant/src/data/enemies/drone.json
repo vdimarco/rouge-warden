@@ -1,0 +1,55 @@
+{
+  "id": "drone",
+  "name": "Hover Drone",
+  "note": "Flyer. Hovers beside and above the player, shows a 1 px aim line for the whole wind-up, then fires a hitscan laser along the locked line.",
+  "behaviour": "flyer",
+  "rig": "drone",
+  "clips": {
+    "idle": "idle",
+    "walk": "move",
+    "windup": "windup",
+    "attack": "attack",
+    "hurt": "hurt",
+    "death": "death"
+  },
+  "look": {
+    "shape": "drone",
+    "body": "drone_shell",
+    "trim": "steel",
+    "glow": "danger_red"
+  },
+  "w": 18,
+  "h": 20,
+  "hp": 30,
+  "poise": 20,
+  "staggerTime": 0.6,
+  "hurtTime": 0.2,
+  "deathTime": 0.9,
+  "patrolSpeed": 30,
+  "chaseSpeed": 70,
+  "accel": 300,
+  "hoverHeight": 44,
+  "rangeMin": 56,
+  "cost": 3,
+  "cap": 3,
+  "vision": {
+    "ahead": 9,
+    "vertical": 6,
+    "omni": true
+  },
+  "attacks": [
+    {
+      "name": "laser",
+      "kind": "hitscan",
+      "telegraph": [0.7, 0.8],
+      "aimLock": 0.25,
+      "damage": 14,
+      "range": 130,
+      "rangeY": 100,
+      "maxRange": 240,
+      "recover": [0.6, 0.9],
+      "cooldown": 2,
+      "muzzle": { "x": 6, "y": -12 }
+    }
+  ]
+}

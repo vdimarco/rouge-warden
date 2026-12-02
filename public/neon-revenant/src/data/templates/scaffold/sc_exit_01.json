@@ -1,0 +1,78 @@
+{
+ "id": "sc_exit_01",
+ "biome": "scaffold",
+ "type": "exit",
+ "w": 45,
+ "h": 17,
+ "grid": [
+  "###########g................g################",
+  "#BBBBLBBBBBg................gBBBBBBBBLBBBBBB#",
+  "#BBBBBBBBBBg................gBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBg................gBBBBBBBBBBBBBBP#",
+  "#BBBBBBBBBBg..........s.....g####H###########",
+  "#BBBBBBBBBBg................gBBBBHBBBBLBBBBB#",
+  "#BBBBBBBBBBg................gBBBBHBBBBBBBBBB#",
+  "#BcBBBBBBBBg.......s........gBBBBHBBsBBBBBBB#",
+  "###H#######g....========....g###########H####",
+  "#BBHBBLBBBBg.......L........gBBLBBBBBBBBHBBB#",
+  "#BBHBBBBBBBg................gBBBBBBBBBBBHBBB#",
+  "#BBHBBBBBBBg........s.......gBBBBBBBsBBBHBBB#",
+  "########H##==================###H############",
+  "#BBLBBBBHBBg...L.........L..gBBBHBBLBBBBBBBB#",
+  "#BBBBBBBHBBg................gBBBHBBBBBBBBBBB#",
+  "#PBBBBBBHBBg...........s....gBBBHBBBBBBBBBBP#",
+  "#############################################"
+ ],
+ "mat": [
+  "bgggggggggg..................gggggggggggggggb",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "b...........................................b",
+  "bcccccccccccccccccccccccccccccccccccccccccccb"
+ ],
+ "portals": [
+  { "x": 1, "y": 15, "side": "L", "role": "in" },
+  { "x": 43, "y": 15, "side": "R", "role": "exit" },
+  { "x": 43, "y": 3, "side": "R", "role": "exit" }
+ ],
+ "spawns": [
+  { "x": 20, "y": 11, "kind": "ground" },
+  { "x": 36, "y": 11, "kind": "ground" },
+  { "x": 36, "y": 7, "kind": "ground" },
+  { "x": 23, "y": 15, "kind": "ground" },
+  { "x": 19, "y": 7, "kind": "ground" },
+  { "x": 22, "y": 4, "kind": "air" }
+ ],
+ "loot": [
+  { "x": 2, "y": 7, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 3, "y": 13, "colour": "neon_magenta", "radius": 96 },
+  { "x": 6, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 5, "y": 1, "colour": "neon_magenta", "radius": 96 },
+  { "x": 15, "y": 13, "colour": "neon_cyan", "radius": 96 },
+  { "x": 25, "y": 13, "colour": "neon_cyan", "radius": 96 },
+  { "x": 19, "y": 9, "colour": "neon_cyan", "radius": 96 },
+  { "x": 35, "y": 13, "colour": "neon_green", "radius": 96 },
+  { "x": 31, "y": 9, "colour": "neon_green", "radius": 96 },
+  { "x": 38, "y": 5, "colour": "neon_green", "radius": 96 },
+  { "x": 37, "y": 1, "colour": "neon_green", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 15,
+ "zones": [
+  { "x": 12, "y": 1, "w": 16, "h": 7, "tag": "view" }
+ ]
+}

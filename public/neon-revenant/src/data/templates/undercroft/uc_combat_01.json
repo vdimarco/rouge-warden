@@ -1,0 +1,70 @@
+{
+ "id": "uc_combat_01",
+ "biome": "undercroft",
+ "type": "combat",
+ "w": 48,
+ "h": 17,
+ "grid": [
+  "################################################",
+  "#BBBBBBLBBBBBBB####################BBBBBBLBBBBB#",
+  "#BBBBBBBBBBBBBB####################BBBBBBBBBBBB#",
+  "#BBBBBBBBsBBBBB####################BBBBBBsBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBLBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBsBBBcBsBBBBBsBBBBBBsBBBBBBsBBBBBBBB#",
+  "#BBBB===H======#############H######=====H==BBBB#",
+  "#BBBBBBBHBLBBBBBBBBBLBBBBBBBHBLBBBBBBBLBHBBBBBB#",
+  "#BBBBBBBHBBBBBBBBBBBBBBBBBBBHBBBBBBBBBBBHBBBBBB#",
+  "#PBBBBBBHBBBBBBBBBsBBBBBBBBBHBBsBBBBBBBBHBsBBBP#",
+  "#===H=====BBBBB#######H############BBB======H==#",
+  "#BBLHBBBBBBBBBBBBBLBBBHBBBLBBBBBBLBBBBBBBLBBHBB#",
+  "#BBBHBBBBBBBBBBBBBBBBBHBBBBBBBBBBBBBBBBBBBBBHBB#",
+  "#PBBHBBBBBBBBBBBBBBBBBHsBsBBBBBBsBBBBBBBsBBBHBB#",
+  "#################~~~~######~~~~#################",
+  "################################################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 46, "y": 10, "side": "R", "role": "forward" },
+  { "x": 1, "y": 10, "side": "L", "role": "side" }
+ ],
+ "spawns": [
+  { "x": 23, "y": 14, "kind": "ground" },
+  { "x": 25, "y": 14, "kind": "ground" },
+  { "x": 32, "y": 14, "kind": "ground" },
+  { "x": 18, "y": 10, "kind": "ground" },
+  { "x": 31, "y": 10, "kind": "ground" },
+  { "x": 24, "y": 6, "kind": "ground" },
+  { "x": 31, "y": 6, "kind": "ground" },
+  { "x": 40, "y": 14, "kind": "ground" },
+  { "x": 42, "y": 10, "kind": "ground" },
+  { "x": 38, "y": 6, "kind": "ground" },
+  { "x": 12, "y": 6, "kind": "ground" },
+  { "x": 18, "y": 6, "kind": "ground" },
+  { "x": 41, "y": 3, "kind": "air" },
+  { "x": 9, "y": 3, "kind": "air" }
+ ],
+ "loot": [
+  { "x": 16, "y": 6, "kind": "cache" }
+ ],
+ "lights": [
+  { "x": 3, "y": 12, "colour": "neon_green", "radius": 96 },
+  { "x": 10, "y": 8, "colour": "neon_green", "radius": 96 },
+  { "x": 7, "y": 1, "colour": "neon_green", "radius": 96 },
+  { "x": 18, "y": 12, "colour": "neon_green", "radius": 96 },
+  { "x": 26, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 33, "y": 12, "colour": "neon_green", "radius": 96 },
+  { "x": 20, "y": 8, "colour": "neon_cyan", "radius": 96 },
+  { "x": 30, "y": 8, "colour": "neon_green", "radius": 96 },
+  { "x": 25, "y": 4, "colour": "neon_green", "radius": 96 },
+  { "x": 41, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 38, "y": 8, "colour": "neon_green", "radius": 96 },
+  { "x": 41, "y": 1, "colour": "neon_cyan", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 30,
+ "zones": [
+  { "x": 1, "y": 1, "w": 14, "h": 6, "tag": "view" },
+  { "x": 35, "y": 1, "w": 12, "h": 6, "tag": "view" }
+ ]
+}

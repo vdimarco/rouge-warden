@@ -1,0 +1,35 @@
+{
+  "id": "rat",
+  "note": "Wire Rat (enemies-sheet, last figure). 10 px tall with the tail, about 17 px long, quadruped. Emissive accents as on the locked sheet: red eye and cyan tail. Legs do not inherit rotation: clip angles are screen directions (90 = straight down). No IK.",
+  "height": 10,
+  "angleUnit": "deg",
+  "pivot": [0,-4],
+  "bones": [
+    { "name": "body", "x": -3.5, "y": -4.2, "angle": 0, "length": 7 },
+    { "name": "head", "parent": "body", "x": 7, "y": 0.2, "angle": 14, "length": 4 },
+    { "name": "tail1", "parent": "body", "x": -1.6, "y": 0.2, "angle": -172, "length": 2.6 },
+    { "name": "tail2", "parent": "tail1", "x": 2.6, "y": 0, "angle": 44, "length": 2.4 },
+    { "name": "tail3", "parent": "tail2", "x": 2.4, "y": 0, "angle": 52, "length": 2.4 },
+    { "name": "tail4", "parent": "tail3", "x": 2.4, "y": 0, "angle": 56, "length": 2.2 },
+    { "name": "legBF", "parent": "body", "x": 1, "y": 1.2, "angle": 104, "length": 3.2, "inherit": false },
+    { "name": "legFF", "parent": "body", "x": 6.6, "y": 1.2, "angle": 84, "length": 3.2, "inherit": false },
+    { "name": "legBN", "parent": "body", "x": 0, "y": 1.4, "angle": 96, "length": 3.2, "inherit": false },
+    { "name": "legFN", "parent": "body", "x": 5.6, "y": 1.4, "angle": 78, "length": 3.2, "inherit": false }
+  ],
+  "attach": [{"name": "eye", "bone": "head", "x": 1.6, "y": -0.8},{"name": "mouth", "bone": "head", "x": 4, "y": 0.4},{"name": "tailTip", "bone": "tail4", "x": 2.2, "y": 0}],
+  "parts": [
+    { "shape": "CAPSULE", "bone": "tail1", "a": [0,0], "b": [2.6,0], "r0": 0.8, "layer": -3, "ramp": "cable", "shade": 3, "flags": 18 },
+    { "shape": "CAPSULE", "bone": "tail2", "a": [0,0], "b": [2.4,0], "r0": 0.7, "layer": -3, "ramp": "neon_cyan", "shade": -2, "flags": 8, "emissive": 2 },
+    { "shape": "CAPSULE", "bone": "tail3", "a": [0,0], "b": [2.4,0], "r0": 0.7, "layer": -3, "ramp": "neon_cyan", "shade": -1, "flags": 8, "emissive": 2 },
+    { "shape": "UCAPSULE", "bone": "tail4", "a": [0,0], "b": [2.2,0], "r0": 0.7, "r1": 0.4, "layer": -3, "ramp": "neon_cyan", "shade": 0, "flags": 8, "emissive": 2 },
+    { "shape": "UCAPSULE", "bone": "legBF", "a": [0,0], "b": [3,0], "r0": 1, "r1": 0.7, "layer": -2, "ramp": "drone_shell", "shade": -4, "flags": 18 },
+    { "shape": "UCAPSULE", "bone": "legFF", "a": [0,0], "b": [3,0], "r0": 0.9, "r1": 0.7, "layer": -2, "ramp": "drone_shell", "shade": -4, "flags": 18 },
+    { "shape": "ELLIPSE", "bone": "body", "a": [3.4,-0.2], "b": [4.6,2.5], "group": "body", "k": 0.8, "layer": 0, "ramp": "drone_shell", "shade": 0, "flags": 18 },
+    { "shape": "CIRCLE", "bone": "body", "a": [0.6,-0.2], "r0": 2.8, "group": "body", "k": 0.8, "layer": 0, "ramp": "drone_shell", "shade": 0, "flags": 18 },
+    { "shape": "UCAPSULE", "bone": "head", "a": [0,0], "b": [3.4,0.5], "r0": 2.1, "r1": 0.9, "layer": 1, "ramp": "drone_shell", "shade": -1, "flags": 18 },
+    { "shape": "TRI", "bone": "head", "a": [-0.6,-3.6], "b": [0.2,-1.4], "r0": 1, "r1": 0.3, "layer": 2, "ramp": "drone_shell", "shade": -3, "flags": 18 },
+    { "shape": "BOX", "bone": "head", "a": [1.6,-0.8], "b": [0.6,0.6], "bevel": 0, "layer": 3, "ramp": "danger_red", "flags": 24, "emissive": 3 },
+    { "shape": "UCAPSULE", "bone": "legBN", "a": [0,0], "b": [3,0], "r0": 1.2, "r1": 0.8, "layer": 4, "ramp": "drone_shell", "shade": 0, "flags": 18 },
+    { "shape": "UCAPSULE", "bone": "legFN", "a": [0,0], "b": [3,0], "r0": 1, "r1": 0.8, "layer": 4, "ramp": "drone_shell", "shade": 0, "flags": 18 }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "enemy",
+  "version": 1,
+  "sounds": {
+    "enemy_alert": {"gain":0.6,"variants":2,"priority":3,"tell":true,"jitter":0.3, "layers": [
+        {"kind":"sfxr","wave":"square","duty":0.5,"freq":0.4314,"arpMod":0.6086,"arpSpeed":0.6092,"attack":0,"sustain":0.2394,"decay":0.1627},
+        {"kind":"tone","dur":0.2,"delay":0.07,"f0":1320,"gain":0.25}
+    ]},
+    "enemy_shot": {"gain":0.5,"variants":3,"priority":1, "layers": [
+        {"kind":"sfxr","wave":"square","duty":0.2,"dutyRamp":0.3,"freq":0.4984,"freqRamp":-0.2898,"attack":0,"sustain":0.1485,"punch":0.3,"decay":0.21,"hpf":0.1462},
+        {"kind":"burst","dur":0.04,"f0":2500,"f1":900,"curve":3,"gain":0.5}
+    ]},
+    "drone_charge": {"gain":0.55,"variants":2,"priority":3,"tell":true,"jitter":0.3, "layers": [
+        {"kind":"sfxr","wave":"saw","freq":0.2237,"freqRamp":0.2002,"attack":0.3637,"sustain":0.332,"decay":0.1485,"vibStrength":0.15,"vibSpeed":0.75,"lpf":0.8931},
+        {"kind":"burst","dur":0.6,"attack":0.5,"f0":1200,"f1":6000,"q":2,"curve":1,"gain":0.4}
+    ]},
+    "drone_fire": {"gain":0.65,"variants":3,"priority":1, "layers": [
+        {"kind":"sfxr","wave":"saw","freq":0.8242,"freqRamp":-0.2967,"attack":0,"sustain":0.1627,"punch":0.6,"decay":0.2656,"flanger":0.4,"flangerRamp":-0.3},
+        {"kind":"burst","dur":0.18,"f0":5000,"f1":800,"q":0.8,"gain":0.6},
+        {"kind":"tone","dur":0.12,"f0":140,"f1":60,"gain":0.5}
+    ]}
+  }
+}

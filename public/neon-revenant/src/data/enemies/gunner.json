@@ -1,0 +1,53 @@
+{
+  "id": "gunner",
+  "name": "Heavy Gunner",
+  "note": "Slow. Front armour takes 70% off hits from the front and blocks poise damage: get behind it. Sweeps a 9 bolt fan from high to low.",
+  "behaviour": "ranged",
+  "rig": "heavy",
+  "clips": ["idle", "walk", "windup", "attack", "hurt", "death"],
+  "look": {
+    "shape": "biped",
+    "body": "steel",
+    "trim": "armour_red",
+    "glow": "hazard"
+  },
+  "w": 18,
+  "h": 32,
+  "hp": 180,
+  "poise": 120,
+  "staggerTime": 1,
+  "hurtTime": 0.18,
+  "deathTime": 1.2,
+  "superArmor": true,
+  "armourFront": 0.7,
+  "knockScale": 0.3,
+  "patrolSpeed": 25,
+  "chaseSpeed": 40,
+  "accel": 500,
+  "rangeMin": 50,
+  "rangeMax": 150,
+  "cost": 5,
+  "cap": 2,
+  "attacks": [
+    {
+      "name": "sweep",
+      "kind": "burst",
+      "heavy": true,
+      "telegraph": [0.8, 1],
+      "shots": 9,
+      "interval": 0.0667,
+      "speed": 160,
+      "sweep": 0.7,
+      "damage": 9,
+      "range": 190,
+      "rangeY": 40,
+      "aimLevel": 0.2,
+      "aimLine": true,
+      "aimLock": 0.3,
+      "maxRange": 260,
+      "recover": [0.8, 0.9],
+      "cooldown": 2,
+      "muzzle": { "x": 14, "y": -17 }
+    }
+  ]
+}

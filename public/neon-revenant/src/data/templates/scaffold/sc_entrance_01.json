@@ -1,0 +1,67 @@
+{
+ "id": "sc_entrance_01",
+ "biome": "scaffold",
+ "type": "entrance",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "##########g........g##########",
+  "#BBBBLBBBBg........gBBBBLBBBB#",
+  "#BBBBBBBBBg........gBBBBBBBBB#",
+  "#BBBBBBBBBg........gBBBBBBBBB#",
+  "#BBBBBBBBBg........gBBBBBBBBB#",
+  "#BBBBBBBBBg........gBBBBBBBBB#",
+  "#BBBBBBBBBg........gBBBBBBBBB#",
+  "#BcBBBBBBBg........gBBBBBBBBP#",
+  "####H#####g........g#####H####",
+  "#BBBHBLBBBg........gBBBBBHBLB#",
+  "#BBBHBBBBBg........gBBBBBHBBB#",
+  "#BBBHBBBBBg........gBBBBBHBBB#",
+  "#######H##==========##H#######",
+  "#BBLBBBHBBg...L....gBBHLBBBBB#",
+  "#BBBBBBHBBg........gBBHBBBBBB#",
+  "#PBBBBBHBBg........gBBHBBBBBB#",
+  "##############################"
+ ],
+ "mat": [
+  "bggggggggg..........gggggggggb",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "bccccccccccccccccccccccccccccb"
+ ],
+ "portals": [
+  { "x": 1, "y": 15, "side": "L", "role": "in" },
+  { "x": 28, "y": 7, "side": "R", "role": "forward" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 2, "y": 7, "kind": "cache" }
+ ],
+ "lights": [
+  { "x": 3, "y": 13, "colour": "neon_magenta", "radius": 96 },
+  { "x": 6, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 14, "y": 13, "colour": "neon_cyan", "radius": 96 },
+  { "x": 23, "y": 13, "colour": "neon_green", "radius": 96 },
+  { "x": 27, "y": 9, "colour": "neon_green", "radius": 96 },
+  { "x": 5, "y": 1, "colour": "neon_magenta", "radius": 96 },
+  { "x": 24, "y": 1, "colour": "neon_green", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 11, "y": 1, "w": 8, "h": 11, "tag": "view" }
+ ]
+}

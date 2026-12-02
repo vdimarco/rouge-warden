@@ -1,0 +1,49 @@
+{
+  "id": "rat",
+  "name": "Wire Rat",
+  "note": "Swarm biter. Fast, weak, hops at the player.",
+  "behaviour": "swarm",
+  "rig": "rat",
+  "clips": ["idle", "walk", "windup", "attack", "hurt", "death"],
+  "look": {
+    "shape": "rat",
+    "body": "cable",
+    "trim": "rust",
+    "glow": "neon_green"
+  },
+  "w": 12,
+  "h": 9,
+  "hp": 15,
+  "poise": 10,
+  "staggerTime": 0.5,
+  "hurtTime": 0.25,
+  "deathTime": 0.7,
+  "patrolSpeed": 50,
+  "chaseSpeed": 120,
+  "accel": 1400,
+  "cost": 1,
+  "cap": 6,
+  "vision": {
+    "ahead": 7,
+    "vertical": 2,
+    "behind": 3
+  },
+  "attacks": [
+    {
+      "name": "bite",
+      "kind": "melee",
+      "telegraph": [0.35, 0.45],
+      "active": 0.22,
+      "recover": [0.4, 0.5],
+      "cooldown": 0.9,
+      "damage": 8,
+      "range": 30,
+      "rangeY": 20,
+      "box": { "x": -2, "y": -12, "w": 14, "h": 14 },
+      "lunge": 170,
+      "hop": 150,
+      "knockX": 90,
+      "knockY": 60
+    }
+  ]
+}

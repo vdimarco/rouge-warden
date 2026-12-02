@@ -1,0 +1,27 @@
+{
+  "name": "ledge_climb", "ticks": 11, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Ledge auto-climb, 0.18 s = 11 ticks (PLAYER.ledgeClimbTime). ROOT CONVENTION: the entity root is the FINAL standing spot on top of the ledge for the whole clip; the pose's root offset carries the body from hanging (22 px below, 9 px behind) up onto it. The lip corner is about 4 px behind the root. Hands are pinned on the lip with arm IK.",
+  "poses": {
+    "hang": { "root": [-9.5, 23], "bones": { "pelvis": -92, "head": -16, "thighNear": 84, "shinNear": 16, "thighFar": 98, "shinFar": 20, "weapon": 96 },
+      "ik": { "armNear": [-3, -0.5], "armFar": [-4, -0.5] } },
+    "pull": { "root": [-7, 12.5], "bones": { "pelvis": -80, "spine": 6, "head": -14, "thighNear": 40, "shinNear": 80, "thighFar": 96, "shinFar": 24, "weapon": 60 },
+      "ik": { "armNear": [-2.5, -0.5], "armFar": [-3.5, -0.5] } },
+    "mantle": { "root": [-2.5, 5.5], "bones": { "pelvis": -58, "spine": 14, "head": -20, "thighFar": 128, "shinFar": 30, "weapon": 30 },
+      "ik": { "armNear": [3, -3], "armFar": [1, -1.5], "legNear": [2.5, 0] } },
+    "crouch": { "root": [0, 3.5], "bones": { "pelvis": -74, "spine": 6, "head": -10, "armNear": 72, "foreNear": -28, "weapon": 32, "armFar": 112, "foreFar": -28 },
+      "ik": { "legNear": [4.5, 0], "legFar": [-3.5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "hang", "hold": 1 },
+    { "t": 4, "pose": "pull", "ease": "OUT" },
+    { "t": 7, "pose": "mantle", "ease": "LINEAR" },
+    { "t": 10, "pose": "crouch", "ease": "OUT" }
+  ],
+  "events": [
+    { "t": 0, "type": "IFRAME_ON" },
+    { "t": 0, "type": "SFX", "sound": "jump" },
+    { "t": 8, "type": "FOOTSTEP", "foot": 1 },
+    { "t": 10, "type": "IFRAME_OFF" },
+    { "t": 10, "type": "CANCEL_OPEN", "mask": "ALL" }
+  ]
+}

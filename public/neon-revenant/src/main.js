@@ -1,0 +1,1442 @@
+// main.js: boot, wiring and the harness hook. Director-owned (lane TD).
+//
+// WAVE 3 BUILD (integrator 2, 2026-12-02): a playable run. Title, Undercroft (3 to 4 rooms), Scaffold Row
+// (4 to 6 rooms), each forward portal opening when the room's enemies are dead, then a run-complete screen.
+// Lanes K (templates, generateLevel) and L (run, meta, interact) are wired. The hand-written P1 room stays
+// as the harness scene 'room' (old tests and tools); the game and the scene 'level' play the run.
+// Integrator 1: one room that plays. Wired lanes: A (GL core), B (runtime),
+// C (frame graph, parallax city, bloom, present, HUD layer), D (lights, shadows, flood GI, composite),
+// E (palette, rig draw), F (terrain, decor), G (rig, clips, animator), H (physics), I (player, combat,
+// feel, camera, items), J (AI, enemy view), L (entity store, pickups), M (particles, vfx, forward FX,
+// rain), N (audio, music), O (font, HUD, menus), P (profiler), Q (hero and enemy rigs and clips).
+// Stand-ins that remain, each marked `P1`, used by the scene 'room' only:
+//   - the hand-written game/p1room.js with a fixed spawn list
+//   - the P1 run counters, a small object in this file
+// Signatures: docs/CONTRACTS.md. Integration notes: docs/log/INTEGRATION.md.
+
+import config, {
+  INTERNAL_W, INTERNAL_H, LOW_W, LOW_H, TILE as TILE_PX,
+  QUALITY, QUALITY_DEFAULT, DT, BINDINGS, LOOP, POOLS, TICK_RATE,
+} from './config.js';
+import * as contracts from './contracts.js';
+import { createContext, onContextLost, onContextRestored, observeResize } from './gl/context.js';
+import { createRegistry } from './gl/resources.js';
+import { createProgramSet, defineChunk } from './gl/shaders.js';
+import { createBatcher } from './gl/batch.js';
+import { createLoop } from './core/loop.js';
+import { createRng } from './core/rng.js';
+import { createClock } from './core/time.js';
+import { createBus } from './core/events.js';
+import { createInput } from './core/input.js';
+import * as save from './core/save.js';
+import { createPalette } from './render/palette.js';
+import { createRigDraw, rigProgramDef, registerSdfChunks } from './render/rigdraw.js';
+import { createFrameGraph, frameGraphProgramDefs } from './render/framegraph.js';
+import { createLights } from './render/lights.js';
+import { createOccluder, occluderProgramDefs } from './render/light/occluder.js';
+import { createShadowAtlas, shadowAtlasProgramDefs } from './render/light/shadowatlas.js';
+import { createDirect, directProgramDefs } from './render/light/direct.js';
+import { createGI, giProgramDefs } from './render/light/gi.js';
+import { createComposite, compositeProgramDefs } from './render/composite.js';
+import { createTerrain, terrainProgramDef, registerMaterialChunks } from './render/terrain.js';
+import { createDecor, decorProgramDef, DECOR_LIGHT_FLOATS } from './render/decor.js';
+import { createFxDraw, fxProgramDefs } from './render/fxdraw.js';
+import { createParticles, EMITTER } from './game/particles.js';
+import { createVfx } from './game/vfx.js';
+import { loadRig, rigAttachIndex } from './art/rig.js';
+import { loadClip } from './art/clip.js';
+import { createAnimator } from './art/animator.js';
+import { createTiles } from './physics/tiles.js';
+import { createActors } from './physics/actor.js';
+import { createAudio } from './audio/engine.js';
+import { loadBank, soundId } from './audio/bank.js';
+import { createMusic } from './audio/music.js';
+import { createProfiler, runPerf } from './dev/profiler.js';
+import { buildP1Room } from './game/p1room.js';
+import { createWorld } from './game/world.js';
+import { createPlayer, PSTATE_NAMES } from './game/player.js';
+import { createCombat } from './game/combat.js';
+import { createFeel } from './game/feel.js';
+import { createCamera } from './game/camera.js';
+import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES } from './game/items.js';
+import { createAI, AI, AI_NAMES } from './game/ai.js';
+import { loadEnemyContent, createEnemyView, spawnFromRecord } from './game/enemies.js';
+import { createPickups } from './game/pickups.js';
+import { loadTemplateLibrary, generateLevel } from './world/generate.js';
+import { biomeFrameParams } from './world/biomes.js';
+import { createRun } from './game/run.js';
+import { loadMeta } from './game/meta.js';
+import { createInteract, IKIND } from './game/interact.js';
+import { createFont } from './ui/font.js';
+import { createUi, uiProgramDefs } from './ui/draw.js';
+import { createHud } from './ui/hud.js';
+import { createMenus } from './ui/menus.js';
+
+const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
+
+const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+const bootEl = document.getElementById('boot');
+const query = new URLSearchParams(location.search);
+const HARNESS = !!query.get('harness');
+/** Enemies spawn in the real game. Harness loads are an empty room unless asked (old picture tests). */
+const ENEMIES_DEFAULT = query.has('enemies') ? query.get('enemies') !== '0' : !HARNESS;
+const HUD_ON = query.get('hud') !== '0';
+/** The run always has enemies unless the page says ?enemies=0 (or a load passes enemies: false). */
+const RUN_ENEMIES_DEFAULT = query.get('enemies') !== '0';
+
+/** Everything the lanes create, by name. Filled in by boot(); null until wired. */
+const sys = {
+  ctx: null, registry: null, programs: null, batcher: null,           // lane A
+  loop: null, rng: null, clock: null, bus: null, input: null,         // lane B
+  frameGraph: null, present: null, parallax: null,                    // lane C
+  lights: null, occluder: null, shadowAtlas: null, direct: null, gi: null, composite: null, // lane D
+  palette: null, rigDraw: null,                                       // lane E
+  terrain: null, decor: null, waterDraw: null,                        // lane F
+  tiles: null, actors: null, solids: null, spatial: null, projectiles: null, // lane H
+  world: null, run: null, meta: null, level: null, pickups: null, interact: null, // lanes K, L (run: the real run, or the P1 counters in the scene 'room')
+  player: null, combat: null, feel: null, camera: null, grenades: null, // lane I
+  ai: null, enemyView: null, boss: null,                              // lane J
+  particles: null, vfx: null, fxDraw: null,                           // lane M
+  audio: null, music: null,                                           // lane N
+  font: null, ui: null, hud: null, menus: null,                       // lane O
+  profiler: null,                                                     // lane P
+  animator: null,                                                     // lane G (the hero's)
+};
+
+const state = {
+  tick: 0,
+  scene: /** @type {string|null} */ (null),
+  quality: QUALITY[QUALITY_DEFAULT],
+  scripted: /** @type {number[]|null} */ (null),   // actions held by __pv.setInput
+  wired: /** @type {string[]} */ ([]),             // lanes wired so far
+  debugView: /** @type {string|null} */ (null),
+  frame: 0,
+  inPerf: false,
+  lightsVisible: 0,
+};
+
+/** Reused view record: filled once per rendered frame. */
+const view = { camX: 0, camY: 0, camIntX: 0, camIntY: 0, camFracX: 0, camFracY: 0, zoom: 1, tick: 0, alpha: 0, backW: 0, backH: 0 };
+
+function status(text, isError) {
+  if (!bootEl) return;
+  bootEl.textContent = text;
+  bootEl.className = isError ? 'err' : '';
+}
+
+// ---------------------------------------------------------------------------
+// Game state of the P1 room.
+// ---------------------------------------------------------------------------
+const hero = {
+  rig: null, rigHandle: -1, clips: null,
+  actor: -1,
+  attachFlame: 0, attachHand: 3, attachTip: 1, attachBase: 2, attachChest: 6,
+  light: -1,                                   // the hero's own warm light (lights id)
+};
+const HERO_ENTITY = 1;
+const DEATH_SCREEN_TICKS = 75;                 // from the killing blow to the death screen
+const v2 = new Float32Array(2);
+const oneBone = new Float32Array([0, 0, 1, 0]);
+let room = null;
+let paletteDef = null;
+let roomW = 0, roomH = 0;
+let enemyContent = null;
+let rampPale = 5;
+/** Rig handles of the small emissive props drawn through the rig drawer: pickups by PICKUP kind, the grenade. */
+const pickupRig = new Int32Array(16).fill(-1);
+let grenadeRig = -1;
+
+/** What is in play, and the play-test switches. */
+const game = {
+  mode: 'p1',         // 'p1': the hand-written room (scene 'room'); 'run': the generated run (scene 'level', the game)
+  enemies: ENEMIES_DEFAULT,
+  god: false,
+  deathT: 0,          // ticks since the hero died
+  restarts: 0,
+  seed: 1,
+  skillCooldown: 0,   // full cooldown of skill 1, s (HUD ring)
+  won: 0,             // 1 while the run-complete screen is up
+  wonT: 0,            // ticks it has been up
+  roomsCleared: 0,    // ROOM_CLEAR events of this run
+  swapped: false,     // applyRoom() ran inside this tick
+  decorDirty: false,  // the room's decor and lights must be rebuilt (a portal opened)
+  banner: '', bannerT: 0,   // one line at the top centre (biome name, ROOM CLEAR), ticks left
+  musicState: 'explore',    // what the music was last told (kept in the harness too, where there is no music)
+  aggroHold: 0,       // ticks the combat layer stays on after the last enemy lost interest
+};
+/** P1 run counters, in the shape the HUD and pickups read. The scene 'room' uses them; the run uses game/run.js. */
+const p1run = { gold: 0, cells: 0, flask: 0, flaskMax: 2, scrolls: [0, 0, 0], timeTicks: 0, kills: 0, meta: null };
+/** The active run record: p1run, or theRun (game/run.js) in mode 'run'. */
+let run = p1run;
+/** Lane L's run and what belongs to it. Made once in boot(). */
+let theRun = null, runKill = null, templateLib = null;
+const songs = {};
+/** Run length (the brief of integrator 2): combat rooms kept per biome, [min, max]; the last biome ends the run. */
+const RUN_PLAN = { undercroft: [1, 2], scaffold: [2, 4] };
+const FINAL_BIOME = 'scaffold';
+const BANNERS = { undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', clear: 'ROOM CLEAR. PORTAL OPEN' };
+/** Event counts since the last load or restart (play-tests assert on these). */
+const counters = { hits: 0, playerHits: 0, hurts: 0, playerHurts: 0, kills: 0, parries: 0, dodges: 0, telegraphs: 0, staggers: 0, floatTexts: 0, pickups: 0, bits: 0, deaths: 0, shots: 0 };
+
+/** P1 spawn list (feet centre, px). Lane K's templates and lane L's run.js replace it. */
+const P1_SPAWNS = [
+  { kind: 'brawler', px: 37 * TILE_PX + 8, py: 13 * TILE_PX, facing: -1 },   // low walkway, right tower
+  { kind: 'brawler', px: 12 * TILE_PX, py: 17 * TILE_PX, facing: 1 },        // sub-floor, left
+  { kind: 'trooper', px: 5 * TILE_PX, py: 13 * TILE_PX, facing: 1 },         // low walkway, left tower
+  { kind: 'drone', px: 24 * TILE_PX, py: 3 * TILE_PX, air: true },           // top of the open shaft: out of sight from the spawn
+];
+
+function playSound(name, x, y, gain) { if (sys.feel) sys.feel.sound(name, x, y, gain); }
+
+// Streams handed to systems that live across loads: load() replaces sys.rng, these follow it.
+let aiRng = null, lootRng = null;
+const aiStream = { float() { return aiRng.float(); } };
+const lootStream = { u32() { return lootRng.u32(); } };
+// The AI is created once and vfx once per load: the AI talks to whichever vfx is current.
+const aiRamps = { danger_red: 18 };
+const aiVfx = {
+  get ramps() { return sys.vfx ? sys.vfx.ramps : aiRamps; },
+  beam(x0, y0, x1, y1, ramp, width, ticks) { sys.vfx.beam(x0, y0, x1, y1, ramp, width, ticks); },
+  hitSpark(x, y, dirX, dirY, power) { sys.vfx.hitSpark(x, y, dirX, dirY, power); },
+  telegraphArc(x, y, radius, a0, a1, ticks) { sys.vfx.telegraphArc(x, y, radius, a0, a1, ticks); },
+};
+
+// ---- bus listeners (module-level functions: nothing is created per tick)
+function onFloatText(id, amount, x, y) { counters.floatTexts++; sys.vfx.floatText(x, y, id, 0, amount); if (id === FLOAT_TEXT.DODGE) counters.dodges++; }
+function onHit(attackerId) { counters.hits++; if (attackerId === HERO_ENTITY) counters.playerHits++; }
+function onHurt(targetId) { counters.hurts++; if (targetId === HERO_ENTITY) counters.playerHurts++; }
+function onKillEvent() { counters.kills++; }
+function onParry() { counters.parries++; }
+function onTelegraph(id, attack, ticks) { counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
+function onStagger() { counters.staggers++; }
+function onPickup(kind, amount, x, y) {
+  counters.pickups++;
+  if (kind === PICKUP.BITS) { counters.bits += amount; playSound('pickup_bit', x, y, 0.6); } else playSound('pickup_cell', x, y, 0.8);
+}
+function onPlayerDie(x, y) {
+  counters.deaths++; game.deathT = 0; playSound('death', x, y, 1);
+  if (game.mode === 'run') { theRun.die(); if (sys.music) sys.music.stinger('death'); }   // cells in hand are lost, meta is saved
+}
+function onRoomClear() {
+  game.roomsCleared++; game.decorDirty = true;
+  game.banner = BANNERS.clear; game.bannerT = 150;
+  playSound('portal_enter', sys.player.x, sys.player.y, 0.6);
+}
+function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); }
+/** Lane L's world.onKill slot: an enemy died at (x, y) (feet). Drop Bits (and sometimes a Cell). */
+function onWorldKill(id, kind, elite, x, y) {
+  run.kills++;
+  sys.pickups.dropFromEnemy(x, y - 10, !!elite, 0);
+}
+/** Clip events of enemy rigs: sounds only. Hits and shots come from the AI. */
+function onEnemyClipEvent(id, type, ev, x, y) {
+  if (type === CLIP_EVENT.SFX) playSound(ev.sound, x, y, 0.8);
+  else if (type === CLIP_EVENT.SHAKE && sys.camera) sys.camera.shake(ev.trauma * 0.5);
+}
+/** God mode sits in front of the hero's damage handler. */
+function guardDamage(pl) {
+  const take = pl.takeDamage;
+  pl.takeDamage = (amount, dirX, knockX, knockY, flags, sourceId) => (game.god ? 0 : take(amount, dirX, knockX, knockY, flags, sourceId));
+}
+
+// ---------------------------------------------------------------------------
+// Fixed tick. Order is locked (SYNTHESIS section 2.4, "Tick order inside step").
+// ---------------------------------------------------------------------------
+function step(tick) {
+  state.tick = tick;
+  const p = sys.profiler;
+  if (!state.inPerf) p.begin('js.sim');      // runPerf wraps step in 'js.sim' itself
+  stepSim(tick);
+  if (!state.inPerf) p.end('js.sim');
+}
+
+function stepSim(tick) {
+  const clock = sys.clock, bus = sys.bus, input = sys.input;
+  clock.advance();
+  // 1. input (scripted input from __pv.setInput overrides devices inside lane B)
+  input.sample(tick);
+  updateMusic();
+  // The run-complete screen (drawn in drawHud): a confirm key goes to the title.
+  if (game.won && !sys.menus.active) {
+    if (++game.wonT > 45 && (input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.INTERACT) || input.pressed(ACTION.PAUSE))) {
+      input.consume(ACTION.JUMP); input.consume(ACTION.MELEE); input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); input.consume(ACTION.PAUSE);
+      game.won = 0;
+      sys.menus.open('title');
+    }
+    bus.clear();
+    return;
+  }
+  // Menus: title, pause, death screen. While one is open the sim does not step. A restart happens in here.
+  if (sys.menus.update()) { bus.clear(); return; }
+  const pl = sys.player, a = sys.actors, cam = sys.camera, world = sys.world;
+  const inRun = game.mode === 'run';
+  // Age transient lights first: a 1 tick flash asked for during this tick must still be alive at render.
+  sys.lights.update();
+  if (game.bannerT > 0) game.bannerT--;
+  // The iris wipe of a room swap: nothing plays, the run counts the wipe and swaps the room when it is shut.
+  if (inRun && theRun.busy) { stepWipe(); bus.clear(); return; }
+  // Interactables first (G17): a press of E that a portal, terminal or chest takes must not reach skill 2.
+  if (inRun) {
+    const it = sys.interact;
+    const used = it.update(world.x[pl.id], world.y[pl.id], !pl.dead && input.pressed(ACTION.INTERACT));
+    pl.inInteractZone = it.focus >= 0;
+    if (used) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
+    // The prompt tag sits over the hero's head (view px).
+    if (it.focus >= 0 && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
+    else sys.hud.clearPrompt();
+  }
+  // 2. TODO(lane H): moving solids
+  // 3. player (dtFor: hitstop freezes the hero)
+  pl.update(clock.dtFor(TIMEGROUP.PLAYER, pl.id));
+  const pa = pl.actor;
+  const px = a.x[pa] + a.w[pa] / 2, py = a.y[pa] + a.h[pa];
+  world.x[pl.id] = px; world.y[pl.id] = py; world.hp[pl.id] = pl.hp;
+  // 4. enemies
+  const edt = clock.dt(TIMEGROUP.ENEMY);
+  sys.ai.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
+  sys.ai.setView(cam.x - INTERNAL_W / 2, cam.y - INTERNAL_H / 2, INTERNAL_W, INTERNAL_H);
+  sys.ai.update(edt, pl.id);
+  sys.enemyView.update(edt);
+  // 5. remaining actors
+  a.decayLift(clock.dt(TIMEGROUP.PLAYER));
+  // 6. projectiles (enemy bolts are stepped inside the AI), grenades
+  sys.grenades.update(clock.dt(TIMEGROUP.WORLD), sys.tiles);
+  // 7. combat
+  sys.combat.resolve(tick);
+  // 8. pickups, run counters. The hero owns the medkit charges; the run record mirrors them (a medkit pickup adds to it).
+  run.flask = pl.medkits;
+  sys.pickups.update(DT, pl.dead || (inRun && theRun.busy) ? null : pl, px, py, run, sys.tiles);
+  if (run.flask !== pl.medkits) pl.medkits = run.flask;
+  if (inRun) theRun.update();                  // timer, room-clear check, the first tick of a wipe
+  else if (!pl.dead) run.timeTicks++;
+  // events of this tick
+  bus.each(EVENT.ROOM_CLEAR, onRoomClear);
+  bus.each(EVENT.FLOAT_TEXT, onFloatText);
+  bus.each(EVENT.HIT, onHit);
+  bus.each(EVENT.HURT, onHurt);
+  bus.each(EVENT.KILL, onKillEvent);
+  bus.each(EVENT.PARRY, onParry);
+  bus.each(EVENT.TELEGRAPH, onTelegraph);
+  bus.each(EVENT.STAGGER, onStagger);
+  bus.each(EVENT.PICKUP, onPickup);
+  bus.each(EVENT.PLAYER_DIE, onPlayerDie);
+  bus.each(EVENT.SHIELD_BREAK, onShieldBreak);
+  // A portal opened, a chest opened: the room's decor and lights change.
+  if (inRun && (game.decorDirty || sys.interact.dirty)) rebuildRoomLook();
+  // 9. particles, flames, vfx ages (chains are stepped inside the animator)
+  const fdt = clock.dt(TIMEGROUP.FX);
+  heroFx(pl, px, py);
+  sys.particles.update(fdt, sys.tiles);
+  sys.vfx.update(fdt);
+  // 10. feel timers
+  sys.feel.update();
+  // 11. camera
+  pl.cameraFollow(cam);
+  cam.update(DT);
+  // 12. audio
+  if (sys.audio) sys.audio.setListener(cam.x, cam.y);
+  bus.clear();
+  // Death: hold on the body for a moment, then the death screen (NEW RUN starts a new run).
+  if (pl.dead && ++game.deathT === DEATH_SCREEN_TICKS) openDeathScreen();
+}
+
+/** True when the thing in reach is a portal that leads nowhere (the biome's arrival portal): no prompt for it. */
+function deadPortal(it) {
+  const d = it.data[it.focus];
+  if (it.kind[it.focus] !== IKIND.PORTAL || !d) return false;
+  const p = theRun.room.portals[d.index];
+  return !p || (!p.link && p.to === undefined);
+}
+
+/** The hero's flame and warm light follow the head and chest. */
+function heroFx(pl, px, py) {
+  if (!pl.dead) {
+    sys.animator.attachPos(hero.attachFlame, v2);
+    // In a roll the head passes under the body: keep the flame base 3 px above the floor.
+    sys.vfx.flame(v2[0], Math.min(v2[1] + 1, py - 3), sys.actors.vx[pl.actor], 0);
+  }
+  sys.lights.set(hero.light, px + pl.facing * 4, py - 20);
+}
+
+/** One tick of a room swap (run.busy): the iris shuts for 12 ticks, the room swaps, the iris opens for 12. */
+function stepWipe() {
+  const pl = sys.player, cam = sys.camera;
+  theRun.update();                               // calls applyRoom() through hooks.onRoom when the iris is shut; may win the run
+  game.swapped = false;
+  const fdt = sys.clock.dt(TIMEGROUP.FX);
+  heroFx(pl, pl.x, pl.y);
+  sys.particles.update(fdt, sys.tiles);
+  sys.vfx.update(fdt);
+  sys.feel.update();
+  cam.update(DT);
+  if (sys.audio) sys.audio.setListener(cam.x, cam.y);
+}
+
+/** Explore, combat (held 3 s after the last enemy loses interest), low health, silence on death. */
+function updateMusic() {
+  const pl = sys.player;
+  let want = 'explore';
+  if (pl && !game.won && sys.menus.active !== 'title') {
+    if (pl.dead) want = 'silent';
+    else {
+      if (sys.ai.aggroCount > 0) game.aggroHold = 180; else if (game.aggroHold > 0 && !sys.menus.active) game.aggroHold--;
+      if (game.aggroHold > 0) want = 'combat'; else if (pl.hp < pl.maxHp * 0.25) want = 'lowhp';
+    }
+  }
+  if (want !== game.musicState) { game.musicState = want; if (sys.music) sys.music.setState(want); }
+}
+
+/** Numbers of the death screen and the run-complete screen. */
+function fillStats() {
+  const st = sys.menus.stats;
+  st.timeTicks = run.timeTicks; st.kills = run.kills; st.bits = run.gold; st.seed = game.seed;
+  if (game.mode === 'run') { st.rooms = game.roomsCleared; st.cells = sys.meta.cells; }
+  else { st.rooms = sys.ai.aliveCount === 0 && game.enemies ? 1 : 0; st.cells = run.cells; }
+}
+
+function openDeathScreen() {
+  fillStats();
+  sys.menus.open('death');
+}
+
+// ---------------------------------------------------------------------------
+// Render: submit, then the frame graph runs passes 1 to 12.
+// ---------------------------------------------------------------------------
+function fillView(alpha) {
+  sys.camera.snapshot(view, alpha);            // camX, camY, camIntX, camIntY, camFracX, camFracY, zoom (shake and bumps included)
+  view.tick = state.tick; view.alpha = alpha;
+  view.backW = sys.ctx.canvas.width; view.backH = sys.ctx.canvas.height;
+}
+
+function submitPickup(kind, x, y) {
+  const h = pickupRig[kind] >= 0 ? pickupRig[kind] : pickupRig[PICKUP.BITS];
+  sys.rigDraw.submit(h, oneBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
+}
+
+/**
+ * One frame: every pass, ending on the backbuffer. No allocation.
+ * Round-2 code finding 1: the frame is always the current tick (alpha 1). FX, lights and flames
+ * have no previous position, so an interpolated body was drawn one tick behind its own flame.
+ */
+function renderFrame(alpha) {
+  const ctx = sys.ctx;
+  if (ctx.lost || !sys.programs.ready) return;
+  const p = sys.profiler, batcher = sys.batcher, rigDraw = sys.rigDraw, fg = sys.frameGraph, pl = sys.player;
+  state.frame++;
+  fillView(alpha);
+
+  // Submit. Roots are whole pixels (section 1.2).
+  p.begin('js.submit');
+  batcher.begin();
+  rigDraw.begin();
+  sys.decor.submit(view);
+  sys.enemyView.submit(alpha);
+  sys.pickups.forEach(submitPickup);
+  const gr = sys.grenades;
+  for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
+  const hx = pl.prevX + (pl.x - pl.prevX) * alpha, hy = pl.prevY + (pl.y - pl.prevY) * alpha;
+  const flash = sys.feel.flashing(pl.id);
+  rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, 0, flash ? 255 : 0);
+  sys.fxDraw.submit(view, sys.particles, sys.vfx, 0, 0);
+  batcher.upload();
+  p.end('js.submit');
+
+  fg.render(view);
+
+  p.count('draws', batcher.drawCalls + fg.stats.draws + (sys.occluder.draws || 0) + (sys.gi.draws || 0) + 5);
+  p.count('instances', batcher.count(BATCH.RIG) + batcher.count(BATCH.TERRAIN_DECOR) + batcher.count(BATCH.FX));
+  p.count('lights', state.lightsVisible);
+  p.count('particles', sys.particles.soa.count);
+  p.count('batchDrops', batcher.drops[BATCH.RIG] + batcher.drops[BATCH.FX] + batcher.drops[BATCH.TERRAIN_DECOR] + rigDraw.stats.dropped + sys.fxDraw.stats.dropped);
+}
+
+/** Pass 12: HUD and menus, at backbuffer resolution. */
+function drawHud(v, fg) {
+  const ui = sys.ui, hud = sys.hud, pl = sys.player, layer = fg.hud;
+  // The room-swap iris: everything outside a circle around the hero is the void colour. Under the HUD.
+  if (game.mode === 'run' && theRun.iris > 0 && pl && !sys.menus.active) {
+    layer.iris(layer.viewToBackX(pl.x - v.camX), layer.viewToBackY(pl.y - 16 - v.camY), (1 - theRun.iris) * 320 * layer.scale, 0.02, 0.027, 0.05, 1);
+  }
+  ui.begin(layer);
+  if (pl) {
+    const hs = hud.state;
+    hs.cdRanged = pl.overheated ? 1 : pl.heat;
+    hs.cdSkill1 = game.skillCooldown > 0 ? Math.max(0, Math.min(1, pl.skillCooldown / game.skillCooldown)) : 0;
+    hs.skill1Count = Math.floor(pl.energy);
+  }
+  if (!sys.menus.hidesHud) hud.draw(v, pl, run);
+  if (!sys.menus.active && !game.won) drawRunText(ui);
+  if (game.won && !sys.menus.active) drawWin(ui);
+  sys.menus.draw(v);
+  ui.flush();
+}
+
+const UI_COL = { void: 0x05070d, panel: 0x0a0e16, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff, cyan: 0x35d6e8, orange: 0xff7a1a, yellow: 0xffd75a, red: 0xff3340 };
+function uiCenter(ui, s, cx, y, rgb, size, scale, alpha) { return ui.text(s, Math.round(cx - sys.font.width(s, size, scale) / 2), y, rgb, size, scale, alpha); }
+
+/** The banner (biome name, ROOM CLEAR) and the line a terminal shows. */
+function drawRunText(ui) {
+  const u = ui.u, cx = (ui.left + ui.right) / 2;
+  if (game.bannerT > 0 && game.banner) {
+    const al = game.bannerT > 30 ? 1 : game.bannerT / 30;
+    uiCenter(ui, game.banner, cx, ui.top + 44 * u, UI_COL.cyan, 1, 2 * u, al);
+  }
+  const it = sys.interact;
+  if (game.mode === 'run' && it.messageTicks > 0 && it.message) {
+    const w = sys.font.width(it.message, 0, u) + 16 * u, y = ui.bottom - 64 * u;
+    ui.rect(Math.round(cx - w / 2), y - 5 * u, w, 18 * u, 3 * u, UI_COL.panel, 0.9);
+    ui.frame(Math.round(cx - w / 2), y - 5 * u, w, 18 * u, 3 * u, u, UI_COL.cyan, 0.9);
+    uiCenter(ui, it.message, cx, y, UI_COL.text, 0, u, 1);
+  }
+}
+
+function winRow(ui, label, value, x, rx, y, u, rgb) {
+  ui.text(label, x, y, UI_COL.dim, 0, u);
+  ui.rect(x, y + 9 * u, rx - x, u, 0, UI_COL.line, 0.6);
+  ui.number(value, rx - sys.font.numberWidth(value, 0, u, 1), y, rgb, 0, u, 1);
+}
+
+/** The run-complete screen: the stats of the run (sys.menus.stats, filled when the run was won). */
+function drawWin(ui) {
+  const u = ui.u, font = sys.font, st = sys.menus.stats, cx = (ui.left + ui.right) / 2;
+  ui.rect(0, 0, ui.backW, ui.backH, 0, UI_COL.void, 0.8);
+  const w = 300 * u, h = 214 * u, px = (ui.left + ui.right - w) >> 1, py = (ui.top + ui.bottom - h) >> 1;
+  ui.rect(px, py, w, h, 6 * u, UI_COL.panel, 0.94);
+  ui.frame(px, py, w, h, 6 * u, 2 * u, UI_COL.line, 1);
+  ui.rect(px + 2 * u, py + 2 * u, w - 4 * u, 3 * u, 0, UI_COL.cyan, 1);
+  uiCenter(ui, 'RUN COMPLETE', cx, py + 16 * u, UI_COL.cyan, 1, 2 * u, 1);
+  uiCenter(ui, 'SCAFFOLD ROW IS BEHIND YOU.', cx, py + 42 * u, UI_COL.dim, 0, u, 1);
+  const x = px + 24 * u, rx = px + w - 24 * u;
+  let y = py + 64 * u;
+  const secs = Math.floor((st.timeTicks > 0 ? st.timeTicks : 0) / TICK_RATE), mm = Math.floor(secs / 60), ss = secs % 60;
+  ui.text('RUN TIME', x, y, UI_COL.dim, 0, u);
+  ui.rect(x, y + 9 * u, rx - x, u, 0, UI_COL.line, 0.6);
+  let tx = rx - font.numberWidth(mm, 0, u, 2) - font.numberWidth(ss, 0, u, 2) - 3 * font.advance(0, u) + u;
+  tx = ui.number(mm, tx, y, UI_COL.white, 0, u, 2); tx = ui.text(':', tx, y, UI_COL.white, 0, u); ui.number(ss, tx, y, UI_COL.white, 0, u, 2);
+  y += 14 * u; winRow(ui, 'KILLS', st.kills, x, rx, y, u, UI_COL.red);
+  y += 14 * u; winRow(ui, 'ROOMS CLEARED', st.rooms, x, rx, y, u, UI_COL.white);
+  y += 14 * u; winRow(ui, 'BITS', st.bits, x, rx, y, u, UI_COL.yellow);
+  y += 14 * u; winRow(ui, 'NEURAL CELLS BANKED', st.cells, x, rx, y, u, UI_COL.cyan);
+  y += 14 * u; winRow(ui, 'SEED', st.seed, x, rx, y, u, UI_COL.dim);
+  if (game.wonT > 45 && ((game.wonT >> 5) & 1)) uiCenter(ui, 'SPACE: BACK TO THE TITLE', cx, py + h - 22 * u, UI_COL.orange, 0, u, 1);
+}
+
+let resize = null;
+/** rAF render callback. */
+function render(alpha, frameMs) {
+  if (resize) resize.apply();                  // round-1 code finding 6: resize before drawing, never after
+  renderFrame(1);                              // round-2 code finding 1: always the current tick
+  sys.profiler.frame(frameMs);
+  sys.profiler.draw(null, null);               // DOM overlay (F3); the HUD batch belongs to lane O's drawer
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+async function getJson(rel) {
+  const res = await fetch(new URL(rel, import.meta.url));
+  if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
+  return res.json();
+}
+
+const HERO_CLIPS = ['IDLE', 'RUN', 'JUMP', 'FALL', 'LAND', 'ROLL', 'ATTACK1', 'ATTACK2', 'ATTACK3', 'LADDER', 'HURT', 'DEATH', 'PARRY', 'SHOOT', 'LEDGE_CLIMB'];
+
+/** A one-bone emissive dot for the rig drawer (pickups, the grenade). */
+function dotRig(id, ramp, r, core) {
+  const parts = [{ shape: 'CIRCLE', bone: 'dot', a: [0, 0], r0: r, layer: 0, ramp, shade: 2, flags: 8, emissive: 5 }];
+  if (core) parts.push({ shape: 'CIRCLE', bone: 'dot', a: [0, 0], r0: r * 0.5, layer: 1, ramp: core, shade: 3, flags: 8, emissive: 6 });
+  return { id, boneCount: 1, bones: [{ name: 'dot' }], parts };
+}
+
+const NO_WEBGL2 = 'NEON REVENANT cannot start: this browser has no WebGL2.\n\nUse a current Chrome, Edge, Firefox or Safari and turn hardware acceleration on.\n(If WebGL is switched off in the browser settings or by a policy, switch it on and reload.)';
+function hasWebGL2() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch (_) { return false; }
+}
+
+async function boot() {
+  if (!hasWebGL2()) { const e = new Error('WebGL2 is not available'); e.userMessage = NO_WEBGL2; throw e; }
+  status('NEON REVENANT\nboot: loading');
+
+  // Data first (one round of fetches), so the program set can be made in one go.
+  const [palDef, rigJson, weaponJsons, enemies, lib, songScaffold, songUndercroft, ...clipJsons] = await Promise.all([
+    getJson('./data/palettes/scaffold.json'),
+    getJson('./data/rigs/hero.json'),
+    Promise.all(ITEM_FILES.map((n) => getJson(`./data/weapons/${n}.json`))),
+    loadEnemyContent(getJson),
+    loadTemplateLibrary(getJson),
+    getJson('./data/music/scaffold.json'),
+    getJson('./data/music/undercroft.json'),
+    ...HERO_CLIPS.map((n) => getJson(`./data/clips/hero/${n.toLowerCase()}.json`)),
+  ]);
+  paletteDef = palDef;
+  enemyContent = enemies;
+  templateLib = lib;
+  songs.scaffold = songScaffold; songs.undercroft = songUndercroft;
+  loadItems(weaponJsons);
+  status('NEON REVENANT\nboot: compiling');
+
+  // Lane A: GL core.
+  const ctx = sys.ctx = createContext(canvas);
+  sys.registry = createRegistry(ctx);
+  registerSdfChunks(defineChunk);                              // the contract chunks are registered by gl/shaders.js itself
+  registerMaterialChunks(defineChunk);
+  sys.programs = createProgramSet(ctx, [
+    rigProgramDef(), ...frameGraphProgramDefs(),
+    ...occluderProgramDefs(), ...shadowAtlasProgramDefs(), ...directProgramDefs(), ...giProgramDefs(), ...compositeProgramDefs(),
+    terrainProgramDef(), decorProgramDef(), ...fxProgramDefs(), ...uiProgramDefs(),
+  ]);
+  sys.batcher = createBatcher(ctx, sys.registry);
+  resize = observeResize(canvas, (w, h) => { view.backW = w; view.backH = h; });
+  state.wired.push('A');
+
+  // Lane P: profiler (F3 overlay, F9 context loss).
+  sys.profiler = createProfiler(ctx);
+  sys.profiler.bindKeys(window);
+  state.wired.push('P');
+
+  // Lane B: core runtime.
+  sys.clock = createClock();
+  sys.bus = createBus();
+  sys.rng = createRng(1);
+  sys.input = createInput(window, BINDINGS);
+  sys.loop = createLoop({ step, render, maxSteps: LOOP.maxSteps, onError: (e) => status('stopped: ' + (e && e.message || e), true) });
+  state.wired.push('B');
+
+  // Lane E: palette and rig draw.
+  const palette = sys.palette = createPalette(ctx, sys.registry);
+  palette.load(palDef);
+  sys.profiler.palette = palette;
+  const rampId = (name) => palette.rampId(name);
+  rampPale = rampId('pale');
+  sys.rigDraw = createRigDraw(ctx, sys.registry, sys.programs, sys.batcher, { rampId });
+  sys.rigDraw.setRampTexture(palette.rampTex);
+  state.wired.push('E');
+
+  // Lanes G and Q: the hero rig and its clips.
+  hero.rig = loadRig(rigJson);
+  hero.rigHandle = sys.rigDraw.registerRig(hero.rig);
+  hero.clips = {};
+  HERO_CLIPS.forEach((n, i) => { hero.clips[ANIM[n]] = loadClip(clipJsons[i], hero.rig); });
+  hero.attachFlame = rigAttachIndex(hero.rig, 'flame');
+  hero.attachHand = rigAttachIndex(hero.rig, 'hand');
+  hero.attachTip = rigAttachIndex(hero.rig, 'weaponTip');
+  hero.attachBase = rigAttachIndex(hero.rig, 'weaponBase');
+  hero.attachChest = rigAttachIndex(hero.rig, 'chest');
+  // Pickups and the grenade: small emissive dots on the rig drawer (lane L: pickups have no drawer).
+  pickupRig[PICKUP.BITS] = sys.rigDraw.registerRig(dotRig('pickup_bit', 'hazard', 1.6, 'flame'));
+  pickupRig[PICKUP.CELL] = sys.rigDraw.registerRig(dotRig('pickup_cell', 'neon_cyan', 2.0, 'pale'));
+  pickupRig[PICKUP.ENERGY] = sys.rigDraw.registerRig(dotRig('pickup_energy', 'neon_green', 1.8, 'pale'));
+  pickupRig[PICKUP.FOOD] = pickupRig[PICKUP.MEDKIT] = sys.rigDraw.registerRig(dotRig('pickup_food', 'neon_green', 2.4, null));
+  pickupRig[PICKUP.CHIP] = sys.rigDraw.registerRig(dotRig('pickup_chip', 'neon_magenta', 2.4, 'pale'));
+  grenadeRig = sys.rigDraw.registerRig(dotRig('grenade', 'steel', 2.2, 'danger_red'));
+  state.wired.push('G', 'Q');
+
+  // Lane F: terrain and decor.
+  const ropts = { rampId, rampTex: palette.rampTex };
+  sys.terrain = createTerrain(ctx, sys.registry, sys.programs, ropts);
+  sys.decor = createDecor(ctx, sys.registry, sys.programs, sys.batcher, ropts);
+  state.wired.push('F');
+
+  // Lane H: physics. The room's grid is loaded in load(). Hero, enemies and grenades share the store.
+  sys.actors = createActors(128);
+  state.wired.push('H');
+
+  // Lanes L, I, J: systems that live across loads. Per-load state is rebuilt in resetGame().
+  aiRng = sys.rng.stream('ai'); lootRng = sys.rng.stream('loot');
+  aiRamps.danger_red = rampId('danger_red');
+  sys.world = createWorld(POOLS.entities, { bus: sys.bus });
+  sys.world.onKill = onWorldKill;
+  sys.pickups = createPickups(sys.world, { bus: sys.bus, stream: lootStream, applyScroll });
+  sys.combat = createCombat(sys.world, null, sys.bus, { actors: sys.actors });
+  sys.ai = createAI(sys.world, null, null, sys.combat, sys.bus, { actors: sys.actors, vfx: aiVfx, clock: sys.clock, stream: aiStream });
+  sys.enemyView = createEnemyView(sys.ai, { rigDraw: sys.rigDraw, rampId });
+  for (const id in enemyContent) { const c = enemyContent[id]; sys.enemyView.addType(c.def, c.rig, c.clips); }
+  sys.enemyView.onEvent = onEnemyClipEvent;
+  // Lanes K and L: meta (saved), interactables, the run. The run takes world.onKill; the scene 'room' takes it back.
+  sys.meta = loadMeta();
+  sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage });
+  theRun = createRun(1, sys.meta, {
+    world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
+    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, freeEntity: freeRunEntity, onWin },
+  });
+  runKill = sys.world.onKill;
+  sys.world.onKill = onWorldKill;
+  theRun.portalLocked = portalLocked;            // forward and exit portals open when the room is clear
+  sys.interact.portalLocked = portalLocked;
+  sys.run = run;
+  state.wired.push('I', 'J', 'K', 'L');
+
+  // G10: one program status read per poll, yielding between polls. setTimeout, not rAF, so the
+  // harness (which may never deliver a second animation frame) still gets `ready`.
+  while (!sys.programs.pollReady()) await new Promise((r) => setTimeout(r, 0));
+  presetSamplers();
+  sys.programs.warmUp();
+  if (sys.programs.warmUpErrors.length) console.warn('warmUp: ' + sys.programs.warmUpErrors.join('; '));
+
+  // Lane C: frame graph (targets, Frame and Biome blocks, parallax city, bloom, present).
+  const quality = state.quality;
+  const fg = sys.frameGraph = createFrameGraph(ctx, sys.registry, sys.programs, quality, { rampId, profiler: sys.profiler });
+  fg.setPalette(palette);
+  sys.present = fg.present; sys.parallax = fg.parallax;
+  state.wired.push('C');
+
+  // Lane D: lights, occluder SDF, shadow atlas, direct, flood GI, composite. Plugged in as stages.
+  const lights = sys.lights = createLights();
+  lights.createTexture(sys.registry); lights.maxLights = quality.maxLights;
+  const occluder = sys.occluder = createOccluder(ctx, sys.registry, sys.programs);   // no profiler: the stage span covers it (queries cannot nest)
+  const atlas = sys.shadowAtlas = createShadowAtlas(ctx, sys.registry, sys.programs);
+  const direct = sys.direct = createDirect(ctx, sys.registry, sys.programs); direct.taps = quality.shadowTaps;
+  const gi = sys.gi = createGI(ctx, sys.registry, sys.programs, quality.gi);
+  const composite = sys.composite = createComposite(ctx, sys.registry, sys.programs);
+  composite.wet = quality.wet; composite.fog = quality.fog;
+  const ambient = new Float32Array(3);
+  let atlasTex = null;
+  fg.setStage('prepare', (v) => { state.lightsVisible = lights.upload(v); fg.setLightCount(state.lightsVisible); });
+  fg.setStage('occluder', (v, t) => { fg.setTarget('sdf', occluder.build(t.g1)); });
+  fg.setStage('atlas', (v, t) => { atlasTex = atlas.fill(t.sdf, lights.tex, state.lightsVisible, fg.quality.shadowSteps); fg.setTarget('atlas', atlasTex); });
+  fg.setStage('gi', (v, t) => { const b = fg.biomeData; ambient[0] = b[0]; ambient[1] = b[1]; ambient[2] = b[2]; gi.run(t.g2, t.sdf, ambient); });
+  fg.setStage('direct', (v, t) => { direct.run(t.g1, t.sdf, atlasTex, lights.tex, state.lightsVisible); });
+  fg.setStage('composite', (v, t) => { composite.run(t, gi, palette.rampTex, null, null, v); });
+  fg.setTarget('light', direct.light); fg.setTarget('fogLight', direct.fogLight);
+  fg.coverage = 'composite';
+  fg.stageDebugViews = ['sdf', 'direct', 'gi'];
+  // The biome: dark, cool ambient; teal haze; rain. (lane K: world/biomes.js will own this record.)
+  // Round-2 look fixes W2, W3: denser near-neutral fog that takes the hue of the zone lights; ambient floor 0.42.
+  fg.setBiome(p1Biome());
+  state.wired.push('D');
+
+  // Lane M: forward FX. Particles and vfx are remade in resetGame() so a load is repeatable.
+  sys.fxDraw = createFxDraw(ctx, sys.registry, sys.programs, sys.batcher, { rainBase: 0.1 });
+  sys.fxDraw.setRampTexture(palette.rampTex);
+  sys.fxDraw.setFogLight(direct.fogLight);
+  state.wired.push('M');
+
+  // Lane O: font, HUD, menus (pass 12, backbuffer resolution).
+  sys.font = createFont(ctx, sys.registry);
+  sys.ui = createUi(ctx, sys.programs, sys.batcher, sys.font);
+  sys.ui.setPalette(palette);
+  sys.hud = createHud(sys.font, sys.batcher, sys.ui);
+  sys.hud.setMap([{ x: 0, y: 0 }], []);          // P1: one room
+  sys.hud.visited[0] = 1;
+  sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
+    onRestart: restart, onStart: startFromTitle,
+    onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
+  });
+  state.wired.push('O');
+
+  // Drawers. G-buffer order: back wall, solid terrain, decor, rigs.
+  fg.addDrawer('gbuffer', (v) => sys.terrain.draw(v, 'back'), 0);
+  fg.addDrawer('gbuffer', (v) => sys.terrain.draw(v, 'solid'), 1);
+  fg.addDrawer('gbuffer', (v) => sys.decor.draw(v), 2);
+  fg.addDrawer('gbuffer', (v) => sys.rigDraw.flush(v), 10);
+  fg.addDrawer('fx', (v) => sys.fxDraw.flush(v), 0);
+  if (HUD_ON) fg.addDrawer('hud', drawHud, 0);
+
+  // Lane N: audio. Silent until the first key or click (autoplay policy). A failure here must not stop the game.
+  try {
+    const audio = createAudio();
+    for (const f of ['player', 'world', 'ui', 'enemy']) await loadBank(await getJson(`./data/sfx/${f}.json`), audio);
+    sys.audio = audio;
+    if (audio.setMasterVolume) audio.setMasterVolume(sys.menus.volume);     // the saved setting
+    if (!HARNESS) {
+      sys.music = createMusic(audio, sys.rng.stream('music'));
+      sys.music.setSong(songs.scaffold); game.song = 'scaffold';
+    }
+    audio.setBiome({ id: 'scaffold' });
+    // Round-2 code finding 11: keep asking until the context really runs (a first gesture may not resume it).
+    const unlock = () => {
+      audio.unlock();
+      if (audio.running) { window.removeEventListener('keydown', unlock); window.removeEventListener('pointerdown', unlock); }
+    };
+    window.addEventListener('keydown', unlock);
+    window.addEventListener('pointerdown', unlock);
+    state.wired.push('N');
+  } catch (e) {
+    console.warn('audio: ' + (e && e.message || e));
+  }
+
+  // Context loss: stop the sim; on restore rebuild registry, programs, data, then poll and resume.
+  onContextLost(ctx, () => { sys.loop.stop(); status('NEON REVENANT\ncontext lost', true); });
+  onContextRestored(ctx, () => sys.registry.restoreAll());
+  onContextRestored(ctx, () => sys.programs.restore());
+  onContextRestored(ctx, () => { sys.palette.reupload(); sys.rigDraw.restore(); sys.profiler.onContextRestored(); resumeAfterRestore(); });
+
+  // TODO(lane J): game/boss.js
+
+  // The harness starts in the hand-written room (old tests and tools). The game starts a run and
+  // holds it under the title screen: START RUN (Space, Enter, J or E) begins it, and that key press
+  // is also the gesture that unlocks the audio.
+  // ?scene=room opens the hand-written room with no title (the smoke test and old captures).
+  if (HARNESS || query.get('scene') === 'room') await load('room', { view: query.get('view') || null });
+  else {
+    const qs = query.get('seed');
+    await load('level', { seed: qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, view: query.get('view') || null });
+    sys.menus.open('title');
+  }
+  window.addEventListener('keydown', (e) => {
+    const m = /^Digit(\d)$/.exec(e.code);
+    if (m) setView(+m[1] <= 1 ? null : VIEW_KEYS[+m[1]] || null);
+  });
+  status('NEON REVENANT  wave 3\nA/D move, Space jump, Shift roll, J saber (x3), K blaster, L parry, Q grenade, R medkit, E portals and terminals, W/S ladders, S+Space drop, Esc pause, F3 profiler');
+  // The title screen lists the controls, so the boot line goes once the game is up.
+  if (bootEl) bootEl.hidden = true;
+  if (!HARNESS) sys.loop.start();
+}
+
+/** The biome record of the hand-written P1 room (round-2 look fixes W2, W3). */
+function p1Biome() {
+  const q = state.quality;
+  return {
+    palette: paletteDef,
+    ambient: [0.045, 0.06, 0.09], ambientFloor: 0.42,
+    fog: { color: [0.02, 0.05, 0.06], density: 0.12, falloff: 0.5, noiseScale: 1 / 64, scrollX: 0.12, scrollY: 0.03 },
+    weather: { rain: q.rain ? 0.8 : 0, angle: 0.26, wetness: q.wet ? 0.8 : 0, wind: 0 },
+  };
+}
+
+/**
+ * warmUp() draws each program once with default uniforms, so every sampler reads unit 0. A program
+ * that mixes sampler types (terrain: usampler2D map + sampler2D ramp; fxRain: usampler2D columns +
+ * sampler2D fog light) then raises INVALID_OPERATION. Give those samplers their real units first.
+ */
+function presetSamplers() {
+  const gl = sys.ctx.gl;
+  let p = sys.programs.use('terrain');
+  gl.uniform1i(p.u.uMap, 0); gl.uniform1i(p.u.uRampTex, 1);
+  p = sys.programs.use('fxRain');
+  gl.uniform1i(p.u.uRainColTex, 1); gl.uniform1i(p.u.uFogLight, 2);
+}
+
+/** Round-1 code finding 1: after a restore the programs relink; poll, warm up, then draw again. */
+async function resumeAfterRestore() {
+  const ctx = sys.ctx, gen = ctx.generation;
+  while (!sys.programs.pollReady()) {
+    await new Promise((r) => setTimeout(r, 0));
+    if (ctx.lost || ctx.generation !== gen) return;
+  }
+  presetSamplers();
+  sys.programs.warmUp();
+  sys.loop.resetTiming();
+  if (!HARNESS) sys.loop.start();
+  status('NEON REVENANT\ncontext restored');
+}
+
+// Keys 2..9 -> debug views (1 = lit).
+const VIEW_KEYS = [null, null, 'ramp', 'normal', 'emissive', 'sdf', 'direct', 'gi', 'flags', 'ids'];
+/** Legacy names of the wave 1 smoke build, kept for tools: g0 -> ramp, g1 -> normal, g2 -> emissive. */
+const VIEW_ALIAS = { g0: 'ramp', g1: 'normal', g2: 'emissive' };
+/** Debug view switch. null or 'lit' = the lit scene; any name of contracts.DEBUG_VIEWS. */
+function setView(name) {
+  let n = name || null;
+  if (n && VIEW_ALIAS[n]) n = VIEW_ALIAS[n];
+  if (n === 'lit') n = null;
+  if (n && !DEBUG_VIEWS.includes(n)) throw new Error(`__pv.setView: unknown view "${name}" (have ${DEBUG_VIEWS.join(', ')})`);
+  state.debugView = n;
+  sys.frameGraph.setDebugView(n);
+}
+
+function hexRgb(hex, out) {
+  const v = parseInt(hex.slice(1), 16);
+  out[0] = (v >> 16 & 255) / 255; out[1] = (v >> 8 & 255) / 255; out[2] = (v & 255) / 255;
+}
+
+/**
+ * Scene loader. 'room' is the hand-written P1 room; 'level' starts a run (Undercroft, then Scaffold Row).
+ * TODO(lanes E, D): 'asset' | 'lighttest'.
+ * params: { seed, view, enemies }. For 'room', enemies: true spawns the P1 enemies and false leaves the room
+ * empty; left out, the page default applies (on in the game, off under ?harness=1 unless ?enemies=1).
+ * For 'level', enemies default to on; { biome: 'scaffold' } starts in that biome, { room: n } in room n of it,
+ * { god: true } makes the hero take no damage and { fight: true } stands him in front of the first ground enemy.
+ */
+async function load(scene, params) {
+  if (!contracts.SCENES.includes(scene)) throw new Error(`__pv.load: unknown scene "${scene}"`);
+  if (scene !== 'room' && scene !== 'level') throw new Error(`__pv.load("${scene}"): not wired yet (this build has "room" and "level")`);
+  const prm = params || {};
+  state.scene = scene;
+  state.tick = 0;
+  state.frame = 0;
+  state.scripted = null;
+  sys.loop.setTick(0);
+  sys.loop.resetTiming();
+  sys.clock.reset();
+  sys.input.reset();
+  sys.input.setScripted(null);
+  sys.bus.clear();
+  game.seed = prm.seed === undefined ? 1 : prm.seed | 0;
+  game.enemies = prm.enemies === undefined ? (scene === 'level' ? RUN_ENEMIES_DEFAULT : ENEMIES_DEFAULT) : !!prm.enemies;
+  game.god = false; game.restarts = 0;
+  game.won = 0; game.wonT = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
+  sys.rng = createRng(game.seed);
+  sys.profiler.reset();
+  sys.frameGraph.frame = 0;
+  sys.menus.close();
+  setView(prm.view || null);
+
+  if (scene === 'level') {
+    startRun(game.seed, prm);
+    game.god = !!prm.god;                        // perf runs: the hero must outlive the measurement
+    if (prm.fight) {                             // perf runs: stand the hero in front of the first ground enemy so the room fights
+      const ai = sys.ai;
+      for (let i = 0; i < ai.count; i++) {
+        if (!ai.alive[i] || ai.defs[i].flying) continue;
+        const e = enemyInfo(i), pl = sys.player;
+        pl.teleport(e.x + (e.facing < 0 ? -24 : 24), e.y);
+        sys.camera.teleport(pl.x, pl.y, pl.facing);
+        break;
+      }
+    }
+    return;
+  }
+
+  // The hand-written room: collision, terrain map, decor, lights, rain. Nothing of a run stays behind.
+  game.mode = 'p1'; run = p1run; sys.run = run;
+  sys.world.onKill = onWorldKill;
+  sys.world.setRoom(null);
+  sys.interact.clear(); sys.interact.dirty = false;
+  sys.hud.clearPrompt();
+  sys.hud.setMap([{ x: 0, y: 0 }], []);
+  sys.hud.visited[0] = 1; sys.hud.state.mapCurrent = 0;
+  sys.frameGraph.setBiome(p1Biome());
+  room = buildP1Room();
+  roomW = room.w * TILE_PX; roomH = room.h * TILE_PX;
+  sys.tiles = createTiles(room.w, room.h, room.collision);
+  sys.terrain.setLevel(room.w, room.h, room.collision, room.material, room.back);
+  sys.decor.setLevel(room.decor, roomW, roomH);
+  sys.parallax.setRoom(roomW);                 // round-2 look fix W4: city signs take the room's light zone
+  addRoomLights(room.spawnX, room.spawnY);
+
+  resetGame();
+}
+
+const lightRgb = [0, 0, 0];
+/** The light list of the loaded room: one light per emissive decor item, then the hero's own. */
+function addRoomLights(heroX, heroY) {
+  const L = sys.lights, D = sys.decor.lights, rgb = lightRgb;
+  L.clear();
+  for (let i = 0; i < sys.decor.lightCount; i++) {
+    const k = i * DECOR_LIGHT_FLOATS;
+    hexRgb(paletteDef.ramps[D[k + 3]].colors[5], rgb);
+    const big = D[k + 2] >= 72;
+    // Strip lights and portals cast shadows and light the haze; terminal and sign glows are small fills.
+    const lid = L.add(D[k], D[k + 1], big ? D[k + 2] * 1.1 : D[k + 2] * 1.3, rgb[0], rgb[1], rgb[2], D[k + 4] * 1.5, D[k + 5] + 12,
+      big ? LIGHT_FLAG.SHADOW | LIGHT_FLAG.FOG : 0);
+    if (lid >= 0 && D[k + 6] > 0) L.setCone(lid, 0, 1, D[k + 6]);      // round-2 look fix W1: strip lights shine down
+  }
+  // The hero's orange flame and saber light: the only warm light in the room (bible: orange is the player's).
+  hero.light = L.add(heroX, heroY - 20, 56, 1.0, 0.48, 0.1, 1.3, 18, LIGHT_FLAG.FLICKER);
+}
+
+// ---------------------------------------------------------------------------
+// The run (lanes K and L): levels, room swaps, portals, win.
+// ---------------------------------------------------------------------------
+
+/** Remove portal `idx` of a room and renumber everything that points past it. */
+function removePortal(level, rm, idx) {
+  rm.portals.splice(idx, 1);
+  for (const other of level.rooms) for (const p of other.portals) if (p.link && p.link.room === rm.id && p.link.portal > idx) p.link.portal--;
+  rm.decor = rm.decor.filter((it) => it.portal !== idx);
+  for (const it of rm.decor) if (it.portal > idx) it.portal--;
+  for (const e of level.exits) if (e.room === rm.id && e.portal > idx) e.portal--;
+  if (level.entrance.room === rm.id && level.entrance.portal > idx) level.entrance.portal--;
+}
+
+/**
+ * Cut a generated level down to entrance, `keepCombat` combat rooms and the exit room, in a line.
+ * Lane K's graph has 4 to 6 combat rooms and two side rooms per biome; this build wants a short run.
+ * Portals that led to a dropped room are removed; the last kept combat room's forward portal is
+ * joined to the exit room. Rooms are renumbered 0..n-1 along the path.
+ */
+function shortenLevel(level, keepCombat) {
+  const rooms = level.rooms;
+  const main = rooms.filter((r) => r.onMainPath).sort((a, b) => a.depth - b.depth);
+  const combat = main.filter((r) => r.tag === 'combat');
+  const n = Math.max(1, Math.min(keepCombat, combat.length));
+  const exitRoom = main[main.length - 1], last = combat[n - 1];
+  const keep = [main[0], ...combat.slice(0, n), exitRoom];
+  const kept = new Set(keep.map((r) => r.id));
+  for (const rm of keep) {
+    for (let i = rm.portals.length - 1; i >= 0; i--) {
+      const p = rm.portals[i];
+      if (!p.link || kept.has(p.link.room)) continue;
+      if ((rm === last && p.role === PORTAL_ROLE.FORWARD) || (rm === exitRoom && p.role === PORTAL_ROLE.IN)) continue;   // rejoined below
+      removePortal(level, rm, i);
+    }
+  }
+  const lp = last.portals.findIndex((p) => p.role === PORTAL_ROLE.FORWARD), ep = exitRoom.portals.findIndex((p) => p.role === PORTAL_ROLE.IN);
+  if (lp < 0 || ep < 0) throw new Error('shortenLevel: ' + level.biome + ' has no forward or in portal to join');
+  last.portals[lp].link = { room: exitRoom.id, portal: ep };
+  exitRoom.portals[ep].link = { room: last.id, portal: lp };
+  // Renumber along the path.
+  const newId = new Map(keep.map((r, i) => [r.id, i]));
+  for (const rm of keep) for (const p of rm.portals) if (p.link) p.link = { room: newId.get(p.link.room), portal: p.link.portal };
+  for (const e of level.exits) e.room = newId.get(e.room);
+  level.entrance.room = newId.get(level.entrance.room);
+  keep.forEach((r, i) => { r.id = i; r.depth = i; });
+  level.rooms = keep;
+  level.links = [];
+  for (const rm of keep) rm.portals.forEach((p, i) => { if (p.link && p.role !== PORTAL_ROLE.IN) level.links.push({ fromRoom: rm.id, fromPortal: i, toRoom: p.link.room, toPortal: p.link.portal }); });
+  return level;
+}
+
+/** deps.generateLevel of the run: lane K's level, cut to the run plan; the last biome's exit ends the run. */
+function makeLevel(biomeId, seed, runes) {
+  const level = generateLevel(biomeId, seed, runes, templateLib, {});
+  const plan = RUN_PLAN[biomeId];
+  if (plan) shortenLevel(level, plan[0] + ((seed >>> 0) % (plan[1] - plan[0] + 1)));
+  if (biomeId === FINAL_BIOME) {
+    for (const e of level.exits) { e.to = null; const p = level.rooms[e.room].portals[e.portal]; if (p) p.to = null; }
+  }
+  return level;
+}
+
+/** True while the room still holds enemies the player has to kill (the look of its forward portals). */
+function roomHolds(rm) {
+  const st = rm.state;
+  if (!game.enemies || !st || st.cleared) return false;
+  for (let i = 0; i < rm.spawns.length; i++) if (!st.dead[i]) return true;
+  return false;
+}
+
+/**
+ * run.portalLocked and interact.portalLocked: forward, challenge and exit portals open when the
+ * room's enemies are dead; an exit behind a rune the player lacks stays shut.
+ */
+function portalLocked(i) {
+  const rm = theRun.room, p = rm && rm.portals ? rm.portals[i] : null;
+  if (!p) return true;
+  if (p.locked) return true;
+  if (rm.state && rm.state.cleared) return false;
+  return p.role === PORTAL_ROLE.FORWARD || p.role === PORTAL_ROLE.EXIT || p.role === PORTAL_ROLE.CHALLENGE;
+}
+
+/** Decor and lights of the run's room. A portal that is still shut is drawn in danger red. Allocates: room swaps and portal openings only. */
+function rebuildRoomLook() {
+  const rm = room, items = [], holds = roomHolds(rm);
+  for (const it of rm.decor) {
+    const p = it.portal !== undefined ? rm.portals[it.portal] : null;
+    if (p && holds && !p.locked && (p.role === PORTAL_ROLE.FORWARD || p.role === PORTAL_ROLE.EXIT || p.role === PORTAL_ROLE.CHALLENGE)) items.push({ ...it, ramp: 'danger_red', shade: -2 });
+    else items.push(it);
+  }
+  sys.interact.decorItems(items);                // chests (and crates) are not in room.decor
+  sys.interact.dirty = false; game.decorDirty = false;
+  sys.decor.setLevel(items, roomW, roomH);
+  const pl = sys.player;
+  addRoomLights(pl.x, pl.y);
+}
+
+const zeroTmp = new Int32Array(64);
+/** World id 0 means "no entity" to combat and the AI. A room swap frees it with everything else: take it back. */
+function reserveZero() {
+  const w = sys.world;
+  if (w.alive[0]) return;
+  let n = 0, id;
+  while ((id = w.create(ENTITY.PROP, TEAM.NEUTRAL, -1)) > 0 && n < zeroTmp.length) zeroTmp[n++] = id;
+  while (n > 0) w.destroy(zeroTmp[--n]);
+}
+
+/** hooks.onRoom: load a room of the run everywhere and stand the hero at (x, y), its feet centre. */
+function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
+  const pl = sys.player, cam = sys.camera, world = sys.world;
+  room = rm; roomW = rm.pxW; roomH = rm.pxH;
+  sys.tiles = createTiles(rm.w, rm.h, rm.collision);
+  sys.terrain.setLevel(rm.w, rm.h, rm.collision, rm.material, rm.back);
+  sys.parallax.setRoom(roomW);
+  // The old room's enemies were released one by one (hooks.freeEntity); this drops shots, tokens and the room timer.
+  sys.ai.clear(true);
+  sys.enemyView.clear();
+  sys.grenades.clear();
+  sys.ai.setTiles(sys.tiles);
+  sys.enemyView.setTiles(sys.tiles);
+  sys.particles.clear();
+  sys.vfx.clear();
+  const rainOn = state.quality.rain && rm.rain ? theRun.level.biomeDef.weather.rain : 0;
+  sys.vfx.setRain(rainOn, rainOn > 0 ? rm.rain : null);
+  reserveZero();
+  cam.setBounds(0, 0, roomW, roomH);
+  pl.setRoom(sys.tiles, x, y);
+  pl.facing = facing;
+  world.x[pl.id] = pl.x; world.y[pl.id] = pl.y;
+  rebuildRoomLook();
+  cam.teleport(pl.x, pl.y, facing);
+  pl.update(0);                                  // pose the rig in the new room
+  sys.hud.visited[roomIndex] = 1; sys.hud.state.mapCurrent = roomIndex;
+  sys.hud.clearPrompt();
+  game.swapped = true;
+}
+
+/** hooks.spawnEnemy: one enemy from room.spawns[index]. */
+function spawnRunEnemy(spawn, index) {
+  if (!game.enemies) return -1;
+  sys.ai.spawnIndex = index;
+  const id = spawnFromRecord(sys.ai, enemyContent, spawn, theRun.depth);
+  sys.ai.spawnIndex = -1;
+  return id;
+}
+
+/** hooks.freeEntity: an entity the room swap removes. Enemies give back their actor, AI row and hurtbox. */
+function freeRunEntity(id) { sys.ai.release(id); }
+
+/** hooks.onBiome: the look, the sound and the minimap of a biome. */
+function onBiome(level, biomeId) {
+  const b = level.biomeDef, fp = biomeFrameParams(b, state.quality, paletteDef);
+  fp.ambientFloor = Math.max(fp.ambientFloor, 0.42);                         // round-2 look fix W3
+  if (biomeId === 'scaffold') { fp.fog.color = [0.02, 0.05, 0.06]; fp.fog.density = 0.12; }   // W2
+  if (!(b.parallax && b.parallax.city)) fp.parallax = { groups: 0 };         // no city skyline underground
+  sys.frameGraph.setBiome(fp);
+  if (sys.audio) sys.audio.setBiome({ id: biomeId });
+  if (sys.music && songs[b.music] && game.song !== b.music) { sys.music.setSong(songs[b.music]); game.song = b.music; }
+  if (sys.music && theRun.biomesEntered > 1) sys.music.stinger('biome');
+  // Minimap: the rooms in a line.
+  const nodes = [], links = [];
+  for (let i = 0; i < level.rooms.length; i++) nodes.push({ x: i, y: 0 });
+  for (const l of level.links) links.push({ a: l.fromRoom, b: l.toRoom, kind: 1 });
+  sys.hud.setMap(nodes, links);
+  game.banner = BANNERS[biomeId] || ''; game.bannerT = 210;
+  // The passage between biomes refilled the medkit (run.enterPassage); the hero owns the charges.
+  if (sys.player && theRun.biomesEntered > 1) sys.player.medkits = Math.max(sys.player.medkits, theRun.flaskMax);
+}
+
+/** hooks.onWin: the last exit portal was taken. */
+function onWin() {
+  fillStats();
+  sys.hud.clearPrompt();
+  game.won = 1; game.wonT = 0;
+  if (sys.music) sys.music.stinger('item');
+}
+
+/**
+ * A new run from its first room: fresh hero, counters, level. Used by load('level'), the title's
+ * START RUN, the death screen's NEW RUN and the pause menu's RESTART RUN.
+ * @param {number} seed @param {{biome?:string, room?:number}} [prm] tools: start in another biome or room
+ */
+function startRun(seed, prm) {
+  game.mode = 'run'; run = theRun; sys.run = run;
+  sys.world.onKill = runKill;
+  game.seed = seed >>> 0;
+  sys.rng = createRng(game.seed);
+  sys.menus.close();
+  game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
+  if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
+  newGame(0, 0);
+  theRun.restart(game.seed);                     // first biome, entrance room (hooks: onBiome, applyRoom, spawnRunEnemy)
+  if (prm && prm.biome && prm.biome !== theRun.biomeId) theRun.enterBiome(prm.biome);
+  if (prm && prm.room > 0 && theRun.level.rooms[prm.room]) {
+    const rm = theRun.level.rooms[prm.room];
+    theRun.enterRoom(prm.room, Math.max(0, rm.portals.findIndex((p) => p.role === PORTAL_ROLE.IN)));
+  }
+  const pl = sys.player;
+  theRun.flaskMax = Math.max(theRun.flaskMax, pl.medkits);
+  pl.medkits = theRun.flask = theRun.flaskMax;
+  sys.enemyView.update(0);
+  game.swapped = false;
+}
+
+/** The title's START RUN: a new seed each time, unless the page pins one with ?seed=. */
+function startFromTitle() {
+  const qs = query.get('seed');
+  startRun(qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, null);
+}
+
+/**
+ * Everything that plays, from scratch, with the hero's feet at (x, y): FX pools, entities, the
+ * camera, the hero. No room-specific state (rain, camera bounds, enemies): the caller adds it.
+ * It does not touch the tick counter or the input, so it is safe inside a tick (hitstops are dropped).
+ */
+function newGame(x, y) {
+  aiRng = sys.rng.stream('ai'); lootRng = sys.rng.stream('loot');
+  // FX pools (remade so the same load + input gives the same pixels).
+  const rampId = (name) => sys.palette.rampId(name);
+  sys.particles = createParticles(POOLS.particles, { rampId, seed: 0x9e3779b9 });
+  sys.vfx = createVfx({
+    particles: sys.particles, rampId, seed: 0x51ed270b,
+    onLight: (x, y, radius, r, g, b, intensity, ticks) => { sys.lights.flash(x, y, radius, r, g, b, intensity, ticks); },
+  });
+
+  // Entities: drop the old room's, then the hero takes world id 1 (id 0 is kept as "no entity").
+  const a = sys.actors, world = sys.world, combat = sys.combat;
+  sys.ai.clear();
+  sys.enemyView.clear();
+  if (sys.grenades) sys.grenades.clear();
+  if (hero.actor >= 0) a.kill(hero.actor);
+  sys.pickups.clear();
+  combat.clear();
+  combat.onHit = null; combat.onParry = null;      // the new player chains its own
+  world.clear();
+  world.create(ENTITY.PROP, TEAM.NEUTRAL, -1);      // id 0
+  sys.clock.reset();
+  sys.ai.setTiles(sys.tiles);
+  sys.enemyView.setTiles(sys.tiles);
+
+  // Lane I: camera, feel, grenades, the hero.
+  const cam = sys.camera = createCamera({ w: INTERNAL_W, h: INTERNAL_H });
+  sys.feel = createFeel(sys.clock, cam, sys.lights, sys.particles, sys.audio, sys.input, { vfx: sys.vfx, soundId, emitters: EMITTER });
+  combat.feel = sys.feel;
+  sys.grenades = createGrenades(a, combat, sys.bus, { vfx: sys.vfx, feel: sys.feel });
+  sys.animator = createAnimator(hero.rig, hero.clips);
+  const pl = sys.player = createPlayer(world, a, sys.animator, sys.input, {
+    tiles: sys.tiles, solids: null, bus: sys.bus, combat, feel: sys.feel, camera: cam,
+    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles,
+    x, y,
+    melee: itemDef(STARTING_LOADOUT.melee), ranged: itemDef(STARTING_LOADOUT.ranged),
+    skill1: itemDef(STARTING_LOADOUT.skill1), medkit: itemDef(STARTING_LOADOUT.medkit),
+  });
+  if (pl.id !== HERO_ENTITY) throw new Error('resetGame: the hero must be world entity ' + HERO_ENTITY + ', got ' + pl.id);
+  guardDamage(pl);
+  game.skillCooldown = itemDef(STARTING_LOADOUT.skill1).cooldown || 1;
+  hero.actor = pl.actor;
+  world.x[pl.id] = pl.x; world.y[pl.id] = pl.y; world.w[pl.id] = a.w[pl.actor]; world.h[pl.id] = a.h[pl.actor];
+  world.hp[pl.id] = pl.hp; world.maxHp[pl.id] = pl.maxHp;
+  for (const k in counters) counters[k] = 0;
+  game.deathT = 0;
+}
+
+/**
+ * The hand-written room from scratch: newGame(), then its rain, camera bounds, enemies and the P1
+ * counters. Called by load('room') and by a restart there (death screen, pause menu).
+ */
+function resetGame() {
+  newGame(room.spawnX, room.spawnY);
+  const pl = sys.player, cam = sys.camera;
+  sys.vfx.setRain(state.quality.rain ? 0.8 : 0, state.quality.rain ? room.rain : null);
+  cam.setBounds(0, 0, roomW, roomH);
+  cam.teleport(pl.x, pl.y, 1);
+  sys.lights.set(hero.light, pl.x + 4, pl.y - 20);
+  pl.update(0);                                   // pose the rig before the first frame
+
+  // Lane J: the room's enemies.
+  if (game.enemies) {
+    for (let i = 0; i < P1_SPAWNS.length; i++) {
+      sys.ai.spawnIndex = i;
+      spawnFromRecord(sys.ai, enemyContent, P1_SPAWNS[i], 0);
+    }
+    sys.ai.spawnIndex = -1;
+    sys.enemyView.update(0);
+  }
+
+  run.gold = 0; run.cells = 0; run.flask = pl.medkits; run.flaskMax = pl.medkits; run.timeTicks = 0; run.kills = 0;
+  run.scrolls[0] = run.scrolls[1] = run.scrolls[2] = 0;
+}
+
+/**
+ * Death screen NEW RUN, pause menu RESTART RUN, __pv.restart. In a run: a new run from the first
+ * room with a new seed. In the scene 'room': the same room again.
+ */
+function restart() {
+  game.restarts++;
+  if (game.mode === 'run') { startRun(contracts.hashU32((game.seed + 0x9e3779b9 + game.restarts) >>> 0), null); return; }
+  sys.rng = createRng(game.seed + game.restarts);
+  sys.menus.close();
+  resetGame();
+}
+
+const sceneBuf = new Uint8Array(INTERNAL_W * INTERNAL_H * 4);
+const lowBuf = new Uint8Array(LOW_W * LOW_H * 4);
+const lowRes = { w: 0, h: 0, data: sceneBuf };
+/** Render once at alpha 1, then read a target back. Rows top first (CONTRACTS 2.4). Harness only. */
+function readLowRes(target) {
+  const name = target || 'scene';
+  if (!contracts.TARGETS.includes(name) && !['par0', 'par1', 'par2', 'final'].includes(name)) throw new Error(`__pv.readLowRes: unknown target "${name}"`);
+  renderFrame(1);
+  if (name === 'scene') {
+    sys.frameGraph.readScene(sceneBuf);
+    lowRes.w = INTERNAL_W; lowRes.h = INTERNAL_H; lowRes.data = sceneBuf;
+  } else {
+    sys.frameGraph.readTarget(name, lowBuf);
+    lowRes.w = LOW_W; lowRes.h = LOW_H; lowRes.data = lowBuf;
+  }
+  return lowRes;
+}
+
+const ready = boot().then(
+  () => undefined,
+  (err) => {
+    const noGl = err && (err.userMessage || /WebGL2 is not available/.test(String(err.message)));
+    status(noGl ? NO_WEBGL2 : 'NEON REVENANT could not start.\n' + (err && err.message ? err.message : err), true);
+    if (noGl && bootEl) bootEl.classList.add('fatal');
+    throw err;
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Harness hook (SYNTHESIS section 2.4 "Director", plus lane P's readLowRes / perf / setView) and
+// the play-test helpers of wave 3. Actions may be given as contracts.ACTION ids or as names
+// ('LEFT', 'RIGHT', 'UP', 'DOWN', 'JUMP', 'ROLL', 'MELEE', 'RANGED', 'PARRY', 'SKILL1', 'MEDKIT', 'PAUSE', ...).
+// ---------------------------------------------------------------------------
+function actionId(a) {
+  if (typeof a === 'number') return a;
+  const id = ACTION[String(a).toUpperCase()];
+  if (id === undefined) throw new Error(`__pv: unknown action "${a}" (have ${Object.keys(ACTION).join(', ')})`);
+  return id;
+}
+function actionList(actions) {
+  if (actions === null || actions === undefined) return [];
+  return (Array.isArray(actions) ? actions : [actions]).map(actionId);
+}
+function enemyInfo(i) {
+  const ai = sys.ai, d = ai.defs[i];
+  return {
+    id: ai.eid[i], slot: i, type: d.id, x: ai.bx[i] + d.w / 2, y: ai.by[i] + d.h, w: d.w, h: d.h,
+    hp: ai.hp[i], maxHp: ai.maxHp[i], state: ai.state[i], stateName: AI_NAMES[ai.state[i]] || String(ai.state[i]),
+    facing: ai.facing[i], telegraph: ai.telegraph[i], dead: ai.state[i] === AI.DEAD, frozen: sys.clock.frozen(ai.eid[i]),
+  };
+}
+
+const pv = window.__pv = {
+  ready,
+  load,
+  /** Advance n fixed ticks with no rAF and no rendering. */
+  step(n) { sys.loop.stepManual(n); },
+  /** Render once, then read 'scene' (480x270: sky + city + play layer) or any 576x352 target. The buffer is reused. */
+  readLowRes,
+  /** As readLowRes, bytes only. */
+  readPixels(target) { return readLowRes(target).data; },
+  perf(opts) {
+    const was = sys.loop.running;
+    sys.loop.stop();
+    state.inPerf = true;
+    return runPerf(sys.profiler, sys.ctx.gl, { ...opts, step: (n) => pv.step(n), render: () => renderFrame(1) })
+      .finally(() => { state.inPerf = false; if (was) { sys.loop.resetTiming(); sys.loop.start(); } });
+  },
+  stats() {
+    const a = sys.actors, pl = sys.player, id = pl ? pl.actor : -1, an = sys.animator, cam = sys.camera;
+    return {
+      ...sys.profiler.snapshot(), wired: state.wired.slice(), tick: state.tick, scene: state.scene,
+      view: state.debugView || 'lit', renderer: sys.ctx.caps.renderer,
+      rig: { ...sys.rigDraw.stats }, batchDrops: sys.batcher.totalDrops,
+      actor: id >= 0 ? { x: a.x[id], y: a.y[id], vx: a.vx[id], vy: a.vy[id], grounded: pl.grounded, facing: pl.facing, mode: pl.state } : null,
+      anim: an ? { state: an.state, tick: an.stateTick, done: an.done } : null,
+      cam: cam ? { x: cam.x - INTERNAL_W / 2, y: cam.y - INTERNAL_H / 2 } : null,
+      lights: { live: sys.lights.count, visible: state.lightsVisible, dropped: sys.lights.dropped },
+      particles: sys.particles ? sys.particles.soa.count : 0,
+      room: room ? { w: room.w, h: room.h } : null,
+      enemies: sys.ai ? sys.ai.aliveCount : 0, pickups: sys.pickups ? sys.pickups.count : 0,
+    };
+  },
+  /** Scripted input: the actions (ids or names) held from the next tick on. null = devices. */
+  setInput(actions) { state.scripted = actions ? actionList(actions) : null; sys.input.setScripted(state.scripted); },
+  /** Hold `actions` for n ticks, then release them (scripted input stays on, with nothing held). */
+  hold(actions, n) { pv.setInput(actionList(actions)); pv.step(n === undefined ? 1 : n); pv.setInput([]); },
+  /** Press `actions` for `ticks` (default 1), then step `after` ticks (default 0) with nothing held. */
+  tap(actions, ticks, after) { pv.hold(actions, ticks === undefined ? 1 : ticks); if (after > 0) pv.step(after); },
+  /** Run a script: [[actions, ticks], ...], e.g. [[['RIGHT'], 30], [['MELEE'], 1], [[], 6]]. */
+  script(list) { for (const [actions, n] of list) { pv.setInput(actionList(actions)); pv.step(n); } pv.setInput([]); },
+  /** Step one tick at a time, holding `actions`, until fn() is truthy. Returns the ticks stepped, or -1 after `max` (default 600). */
+  stepUntil(fn, max, actions) {
+    const m = max === undefined ? 600 : max;
+    pv.setInput(actionList(actions));
+    let n = 0;
+    while (n < m && !fn()) { pv.step(1); n++; }
+    const ok = !!fn();
+    pv.setInput([]);
+    return ok ? n : -1;
+  },
+  setView,
+
+  // ---- play-test helpers (wave 3)
+  /** Start the hand-written room with enemies: load('room', { enemies: true, seed }). */
+  start(opts) { return load('room', { enemies: true, ...(opts || {}) }); },
+  /** Start a run (Undercroft, then Scaffold Row): load('level', { seed, enemies, biome, room }). */
+  startRun(opts) { return load('level', opts || {}); },
+  /** Open the title screen over the loaded scene, as the game does at boot. tap('JUMP') picks START RUN. */
+  title() { sys.menus.open('title'); },
+  /** As the death screen's NEW RUN: a new run (mode 'run') or the same room again (scene 'room'). */
+  restart,
+  /** The loaded room of the run: index, biome, portals (feet px, role, locked), enemies left. null in the scene 'room'. */
+  room() {
+    if (game.mode !== 'run' || !theRun.room) return null;
+    const rm = theRun.room, roles = contracts.PORTAL_ROLE_NAMES;
+    return {
+      index: theRun.roomIndex, count: theRun.level.rooms.length, biome: theRun.biomeId, tag: rm.tag, template: rm.template, mirrored: rm.mirrored,
+      w: rm.w, h: rm.h, cleared: !!rm.state.cleared, spawns: rm.spawns.length, enemiesLeft: sys.world.hostileCount(),
+      portals: rm.portals.map((p, i) => ({ index: i, role: roles[p.role], x: p.px, y: p.py, side: p.side, locked: portalLocked(i), to: p.to === undefined ? undefined : p.to, link: p.link || null })),
+      chests: rm.loot.filter((l) => l.kind === 'chest').length, terminals: rm.interact.length,
+    };
+  },
+  /** Stand the hero on portal i of the loaded room (run mode). No tick is stepped. */
+  teleportToPortal(i) { const p = theRun.room.portals[i]; pv.teleport(p.px, p.py); return pv.player(); },
+  /** What the hero can use right now: { focus, prompt, noun, locked, message }. */
+  interact() { const it = sys.interact; return { focus: it.focus, prompt: it.prompt, noun: it.promptNoun, locked: it.focusLocked, message: it.message, count: it.count }; },
+  /** Kill every enemy of the room through combat (a play-test shortcut). Returns how many were hit. */
+  killAll() {
+    let n = 0;
+    for (const e of pv.enemies()) if (!e.dead) { sys.combat.damage(e.id, 99999, 1, 60, 40, 0, HERO_ENTITY); n++; }
+    return n;
+  },
+  /** Saved meta progress: banked cells, runs, deaths, wins. */
+  meta() { const m = sys.meta; return { cells: m.cells, totalCells: m.totalCells, runs: m.runs, deaths: m.deaths, wins: m.wins, kills: m.kills, bestDepth: m.bestDepth, bestTimeTicks: m.bestTimeTicks }; },
+  /** The hero. x, y = feet centre, world px. */
+  player() {
+    const pl = sys.player, an = sys.animator;
+    return {
+      id: pl.id, x: pl.x, y: pl.y, vx: pl.vx, vy: pl.vy, facing: pl.facing, grounded: pl.grounded,
+      hp: pl.hp, maxHp: pl.maxHp, recoverable: pl.recoverable, shield: pl.shield, maxShield: pl.maxShield,
+      energy: pl.energy, medkits: pl.medkits, heat: pl.heat, overheated: pl.overheated,
+      state: pl.state, stateName: PSTATE_NAMES[pl.state], combo: pl.combo, hitActive: pl.hitActive,
+      invulnerable: pl.invulnerable, dead: pl.dead, anim: an.state, animTick: an.stateTick,
+      frozen: sys.clock.frozen(pl.id), jumps: pl.jumps, rolls: pl.rolls, attacks: pl.attacks, shots: pl.shots, damageTaken: pl.damageTaken,
+    };
+  },
+  /** Living enemies (a dying one stays listed with dead: true until its clip ends). x, y = feet centre. */
+  enemies() {
+    const out = [], ai = sys.ai;
+    for (let i = 0; i < ai.count; i++) if (ai.alive[i]) out.push(enemyInfo(i));
+    return out;
+  },
+  /** One enemy by entity id, or null when it is gone. */
+  enemy(id) { const i = sys.ai.slotOf(id); return i >= 0 && sys.ai.alive[i] ? enemyInfo(i) : null; },
+  /** Pickups on the floor: [{ kind, kindName, x, y, amount }]. */
+  pickups() {
+    const out = [], names = Object.keys(PICKUP);
+    sys.pickups.forEach((kind, x, y, amount) => { out.push({ kind, kindName: names.find((n) => PICKUP[n] === kind), x, y, amount }); });
+    return out;
+  },
+  /** Run counters, the open menu screen ('' = none, 'death', 'pause', ...) and event counts since the last load or restart. */
+  run() {
+    return {
+      gold: run.gold, cells: run.cells, kills: run.kills, timeTicks: run.timeTicks, flask: run.flask,
+      dead: sys.player.dead, deathTicks: game.deathT, screen: game.won && !sys.menus.active ? 'win' : sys.menus.active, restarts: game.restarts,
+      enemies: game.enemies, god: game.god, seed: game.seed, counters: { ...counters },
+      mode: game.mode, won: !!game.won, roomsCleared: game.roomsCleared, music: game.musicState, banner: game.bannerT > 0 ? game.banner : '',
+      biome: game.mode === 'run' ? theRun.biomeId : 'scaffold', roomIndex: game.mode === 'run' ? theRun.roomIndex : 0,
+      rooms: game.mode === 'run' && theRun.level ? theRun.level.rooms.length : 1,
+      iris: game.mode === 'run' ? theRun.iris : 0, busy: game.mode === 'run' ? theRun.busy : false,
+      banked: game.mode === 'run' ? theRun.banked : 0,
+    };
+  },
+  /** Put the hero's feet centre at (x, y), world px. Velocity is zeroed; the camera snaps. */
+  teleport(x, y) { const pl = sys.player; pl.teleport(x, y); sys.camera.teleport(pl.x, pl.y, pl.facing); },
+  /**
+   * Put the hero `dist` px (default 30) in front of an enemy (the side it faces; negative = behind
+   * it), on the enemy's floor line, turned to face it. No tick is stepped.
+   */
+  teleportToEnemy(id, dist) {
+    const e = pv.enemy(id);
+    if (!e) throw new Error('__pv.teleportToEnemy: no enemy ' + id);
+    const off = (dist === undefined ? 30 : dist) * (e.facing < 0 ? -1 : 1);
+    pv.teleport(e.x + off, e.y);
+    sys.player.facing = off > 0 ? -1 : 1;
+    return pv.player();
+  },
+  /** God mode: the hero takes no damage (hits are ignored before shield and health). */
+  god(on) { game.god = on === undefined ? true : !!on; return game.god; },
+  /** Set the hero's health (and optionally shield) directly. */
+  setHp(hp, shield) { const pl = sys.player; pl.hp = Math.max(1, Math.min(pl.maxHp, hp)); if (shield !== undefined) pl.shield = Math.max(0, Math.min(pl.maxShield, shield)); },
+  /** Spawn an enemy: kind 'brawler' | 'trooper' | 'drone' | 'gunner' | 'turret' | 'rat' | 'bruiser'; feet centre px. Returns its id. */
+  spawn(kind, x, y, facing) {
+    if (!enemyContent[kind]) throw new Error(`__pv.spawn: unknown enemy "${kind}" (have ${Object.keys(enemyContent).join(', ')})`);
+    const id = spawnFromRecord(sys.ai, enemyContent, { kind, px: x, py: y, facing }, 0);
+    sys.enemyView.update(0);
+    return id;
+  },
+  /** Damage an enemy through combat, as a hit from the hero's side would. Returns the damage dealt. */
+  damageEnemy(id, amount) { const e = pv.enemy(id); return e ? sys.combat.damage(id, amount, e.x >= sys.player.x ? 1 : -1, 120, 80, 0, HERO_ENTITY) : 0; },
+  /** Drop a pickup: kind name or id ('BITS', 'CELL', 'FOOD', 'ENERGY', 'CHIP'). */
+  dropPickup(kind, x, y, amount) { return sys.pickups.spawn(typeof kind === 'number' ? kind : PICKUP[String(kind).toUpperCase()], x, y, amount === undefined ? 1 : amount, 0, 0); },
+  /** Names for the numbers above. */
+  names: { action: Object.keys(ACTION), playerState: PSTATE_NAMES, enemyState: AI_NAMES, pickup: Object.keys(PICKUP) },
+
+  // Extras for tools and the console. Not part of the locked hook.
+  config, contracts, sys, state, view, DT, hero, game, counters, TICK_RATE,
+  /** The lane L run (game/run.js). The active run record is sys.run. */
+  get theRun() { return theRun; },
+};

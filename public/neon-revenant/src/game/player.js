@@ -1,0 +1,882 @@
+// game/player.js: the hero controller. Lane I.
+//
+// States (player.state, PSTATE): IDLE RUN JUMP FALL LAND (the free states) ROLL LADDER LEDGE
+// ATTACK SHOOT PARRY HURT DEAD USE.
+// Movement numbers: config.PLAYER (G1). Health, shield, energy: config.COMBAT (G2). Ladders: G5.
+// Assists (player.assists, each a boolean that can be switched at run time):
+//   coyote, buffer, corner, stepUp, ledgeClimb, ledgeSnap, autoFace, rollCancel
+// Jump priority: ledge climb > ground jump > coyote jump > wall jump > double jump.
+//
+// createPlayer(world, actors, animator, input, deps)
+//   deps (each also looked up on `world` when missing; all but tiles are optional):
+//     tiles, solids, bus, combat, feel, vfx, particles, camera, grenades,
+//     sfx(name, x, y, gain), melee, ranged, skill1, medkit (WeaponDefs from items.js),
+//     entityId, x, y (spawn, feet centre), materialAt(x, y)
+// Per tick:  player.update(clock.dtFor(TIMEGROUP.PLAYER, player.id))     // 0 during hitstop
+// The controller drives the animator itself (animator.update is called inside update()).
+// No allocation in update().
+
+import { PLAYER, INPUT, COMBAT, ASSISTS, TILE as TS, TICK_RATE } from '../config.js';
+import { ACTION, ANIM, CANCEL, CLIP_EVENT, EVENT, TILE, TEAM, ENTITY, ACTOR_FLAG, RUNE, DMG_FLAG } from '../contracts.js';
+import { rigAttachIndex } from '../art/rig.js';
+import { EMITTER } from './particles.js';
+
+export const PSTATE = Object.freeze({ IDLE: 0, RUN: 1, JUMP: 2, FALL: 3, LAND: 4, ROLL: 5, LADDER: 6, LEDGE: 7, ATTACK: 8, SHOOT: 9, PARRY: 10, HURT: 11, DEAD: 12, USE: 13 });
+export const PSTATE_NAMES = Object.freeze(['idle', 'run', 'jump', 'fall', 'land', 'roll', 'ladder', 'ledge', 'attack', 'shoot', 'parry', 'hurt', 'dead', 'use']);
+
+const M = { FREE: 0, ROLL: 1, LADDER: 2, LEDGE: 3, ATTACK: 4, SHOOT: 5, PARRY: 6, HURT: 7, DEAD: 8, USE: 9 };
+const M_TO_STATE = [PSTATE.IDLE, PSTATE.ROLL, PSTATE.LADDER, PSTATE.LEDGE, PSTATE.ATTACK, PSTATE.SHOOT, PSTATE.PARRY, PSTATE.HURT, PSTATE.DEAD, PSTATE.USE];
+const BODY = ACTOR_FLAG.GRAVITY | ACTOR_FLAG.COLLIDE_TILES | ACTOR_FLAG.COLLIDE_SOLIDS | ACTOR_FLAG.ONEWAY | ACTOR_FLAG.RIDER | ACTOR_FLAG.PUSHABLE;
+
+// Timers and other per-tick doubles, in one Float64Array (no boxed numbers in the hot path).
+const T = {
+  COYOTE: 0, DROP: 1, ROLL: 2, ROLL_CD: 3, HURT: 4, IFRAME: 5, SHIELD_DELAY: 6, ENERGY: 7, RALLY_DELAY: 8,
+  HEAT: 9, HEAT_IDLE: 10, LEDGE: 11, LEDGE_CD: 12, LADDER_CD: 13, PARRY: 14, USE: 15, SKILL_CD: 16,
+  LX0: 17, LY0: 18, LX1: 19, LY1: 20, WALL_LOCK: 21, WALL_T: 22, WALL_COYOTE: 23, PREV_X: 24, PREV_Y: 25,
+  FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, COUNT: 32,
+};
+const HAZARD_DAMAGE = 20;
+const ARC_SAMPLES = 9;
+const NULL_BUS = { emit() {} };
+
+function approach(v, target, maxDelta) { return v < target ? Math.min(v + maxDelta, target) : Math.max(v - maxDelta, target); }
+
+/**
+ * @param {object|null} world   entity store or any bag of systems (see the header)
+ * @param {object} actors       physics/actor.js store
+ * @param {object} animator     art/animator.js instance for the hero rig
+ * @param {object} input        core/input.js
+ * @param {object} [deps]
+ */
+export function createPlayer(world, actors, animator, input, deps) {
+  const d = deps || {};
+  const pick = (k) => (d[k] !== undefined && d[k] !== null ? d[k] : (world && world[k] !== undefined ? world[k] : null));
+  let tiles = pick('tiles');
+  const solids = pick('solids'), bus = pick('bus') || NULL_BUS, combat = pick('combat'), feel = pick('feel');
+  const vfx = pick('vfx'), particles = pick('particles'), camera = pick('camera'), grenades = pick('grenades');
+  const EM = EMITTER;
+  const sfxFn = d.sfx || (feel ? feel.sound : null);
+  const materialAt = d.materialAt || null;
+  if (!tiles) throw new Error('createPlayer: deps.tiles (or world.tiles) is required');
+
+  const t = new Float64Array(T.COUNT);
+  const a = actors, an = animator;
+  const sx = d.x !== undefined ? d.x : 0, sy = d.y !== undefined ? d.y : 0;
+  const actor = a.spawn(sx - PLAYER.colliderW / 2, sy - PLAYER.colliderH, PLAYER.colliderW, PLAYER.colliderH, BODY);
+  const id = d.entityId !== undefined ? d.entityId : (world && typeof world.create === 'function' ? world.create(ENTITY.PLAYER, TEAM.PLAYER, actor) : 1);
+
+  const rig = an.rig || null;
+  const attachChest = rig ? rigAttachIndex(rig, 'chest') : -1;
+  const attachTip = rig ? rigAttachIndex(rig, 'weaponTip') : -1;
+  const attachBase = rig ? rigAttachIndex(rig, 'weaponBase') : -1;
+  // Integrator (wave 3): the crescent is vfx.slash, built from the blade of the contact pose. Clip
+  // events fire before that tick's pose is solved, so the event is kept and drawn after an.update.
+  let slashEv = null;
+  const v2 = new Float32Array(2);
+  const arcBuf = new Float32Array(ARC_SAMPLES * 4);
+  const animCtx = { vx: 0, vy: 0, onGround: true, facing: 1, x: 0, y: 0, tiles: null };
+
+  let mode = M.FREE, grounded = false, small = false;
+  let combo = 0, atk = null, hitHandle = -1, atkPhase = 0;
+  let airRolls = 0, airJumps = 0, rollAir = false, jumped = false;
+  let overheated = false, shotFired = false;
+  let weaponMelee = d.melee || null, weaponRanged = d.ranged || null, skill1 = d.skill1 || null, skill2 = d.skill2 || null, medkitDef = d.medkit || null;
+
+  function sfx(name, gain) { if (sfxFn) sfxFn(name, a.x[actor] + a.w[actor] / 2, a.y[actor] + a.h[actor] - 14, gain === undefined ? 1 : gain); }
+  function setAnim(s) { if (an.state !== s && an.hasState(s)) an.play(s); }
+  function playAnim(s) { if (an.hasState(s)) { an.play(s, true); return true; } return false; }
+
+  function animate(dt, onGround) {
+    animCtx.vx = a.vx[actor]; animCtx.vy = a.vy[actor];
+    animCtx.onGround = onGround; animCtx.facing = p.facing;
+    animCtx.x = a.x[actor] + a.w[actor] / 2; animCtx.y = a.y[actor] + a.h[actor];
+    animCtx.tiles = tiles;
+    an.update(dt, animCtx);
+    if (slashEv) {
+      const ev = slashEv; slashEv = null;
+      an.attachPos(attachChest, v2); const cx = v2[0], cy = v2[1];
+      an.attachPos(attachBase, v2); const bx = v2[0], by = v2[1];
+      an.attachPos(attachTip, v2);
+      vfx.slash(cx, cy, bx, by, v2[0], v2[1], p.facing, ev.to < ev.from, !!ev.heavy);
+    }
+  }
+
+  /** Back to the standing box. False when there is no headroom (the hero stays low). */
+  function tryStand() {
+    if (!small) return true;
+    if (!a.setSize(actor, PLAYER.colliderW, PLAYER.colliderH, tiles, solids)) return false;
+    small = false;
+    return true;
+  }
+
+  function closeHit() { if (hitHandle >= 0 && combat) combat.closeHit(hitHandle); hitHandle = -1; }
+
+  function setMode(m) {
+    if (mode === m) return;
+    if (mode === M.ATTACK || mode === M.SHOOT) { closeHit(); atk = null; }
+    if (mode === M.LADDER) a.flags[actor] &= ~ACTOR_FLAG.IGNORE_ONEWAY;
+    if (mode === M.PARRY && combat) combat.setParry(id, 0);
+    mode = m;
+    p.state = M_TO_STATE[m];
+    if (m !== M.ROLL) tryStand();
+  }
+
+  function gainEnergy(n) {
+    const before = p.energy;
+    p.energy = Math.max(0, Math.min(p.maxEnergy, p.energy + n));
+    if (p.energy !== before) bus.emit(EVENT.ENERGY, id, p.energy - before, p.energy, 0);
+  }
+
+  function face(ax) { if (ax !== 0) p.facing = ax < 0 ? -1 : 1; }
+
+  /** May an action with these CANCEL bits start now? */
+  function canAct(bit) {
+    switch (mode) {
+      case M.FREE: return true;
+      case M.ROLL: case M.ATTACK: case M.SHOOT: case M.PARRY: return an.done || (an.cancelMask & bit) !== 0;
+      default: return false;
+    }
+  }
+
+  // ---- the saber crescent: a ribbon about the chest that ends at the clip's `to` angle
+  function slashArc(fromDeg, toDeg, ticks) {
+    if (!vfx || !vfx.slashTrail || attachChest < 0) return;
+    an.attachPos(attachChest, v2);
+    const cx = v2[0], cy = v2[1], f = p.facing;
+    const rising = toDeg < fromDeg;
+    const a1 = (toDeg + (rising ? -8 : 8)) * Math.PI / 180, a0 = a1 + (rising ? 1 : -1) * 1.4;
+    for (let k = 0; k < ARC_SAMPLES; k++) {
+      const u = k / (ARC_SAMPLES - 1), ang = a0 + (a1 - a0) * u;
+      const c = Math.cos(ang) * f, s = Math.sin(ang);
+      const r0 = 15 + 3 * u, r1 = 24 + 7 * Math.sin(u * Math.PI * 0.85);
+      arcBuf[k * 4] = cx + f * 7 + c * r0; arcBuf[k * 4 + 1] = cy + s * r0 * 0.85;
+      arcBuf[k * 4 + 2] = cx + f * 7 + c * r1; arcBuf[k * 4 + 3] = cy + s * r1 * 0.85;
+    }
+    vfx.slashTrail(arcBuf, vfx.ramps ? vfx.ramps.flame : 0, ticks);
+  }
+
+  function fireBlaster() {
+    const def = weaponRanged;
+    if (!def || shotFired) return;
+    shotFired = true;
+    const x0 = a.x[actor] + a.w[actor] / 2 + p.facing * 8, y0 = a.y[actor] + a.h[actor] - 15;
+    let x1 = x0 + p.facing * def.range, y1 = y0;
+    if (combat) {
+      combat.critHint[id] = t[T.HEAT] >= (def.critHeat || 2) ? 1 : 0;
+      combat.facing[id] = p.facing;
+      combat.hitscan(id, x0, y0, p.facing, 0, def.range, def.attacks[0], tiles);
+      x1 = combat.rayEnd[0]; y1 = combat.rayEnd[1];
+    }
+    if (vfx && vfx.beam) vfx.beam(x0, y0, x1, y1, vfx.ramps ? (vfx.ramps[def.beamRamp] || 0) : 0, 2, COMBAT.beamTicks);
+    a.vx[actor] -= p.facing * 40;                        // recoil
+    t[T.HEAT] += def.heatPerShot; t[T.HEAT_IDLE] = def.coolDelay;
+    if (t[T.HEAT] >= 1) { t[T.HEAT] = 1; overheated = true; sfx('ui_move', 0.8); }
+    p.shots++;
+  }
+
+  // ---- animation events of the hero's clips
+  an.onEvent = (type, ev) => {
+    const fx = a.x[actor] + a.w[actor] / 2, fy = a.y[actor] + a.h[actor];
+    switch (type) {
+      case CLIP_EVENT.HIT_OPEN:
+        if (mode === M.ATTACK && atk && combat) { closeHit(); hitHandle = combat.openHit(id, atk, typeof ev.box === 'number' ? ev.box : 0); }
+        atkPhase = 1;
+        break;
+      case CLIP_EVENT.HIT_CLOSE: closeHit(); atkPhase = 2; break;
+      case CLIP_EVENT.SFX: sfx(ev.sound, 1); break;
+      case CLIP_EVENT.FOOTSTEP:
+        sfx('footstep', 0.7);
+        if (particles && EM) particles.emit(EM.DUST, fx - p.facing * 3, fy - 1, -p.facing, -0.4, 2);
+        bus.emit(EVENT.FOOTSTEP, id, fx, fy, materialAt ? materialAt(fx, fy + 1) : 0);
+        break;
+      case CLIP_EVENT.IMPULSE:
+        if (mode === M.ATTACK) { a.vx[actor] = p.facing * ev.vx; if (ev.vy) a.vy[actor] = ev.vy; }
+        break;
+      case CLIP_EVENT.SHAKE: if (camera) camera.shake(ev.trauma); break;
+      case CLIP_EVENT.PROJECTILE: if (mode === M.SHOOT) fireBlaster(); break;
+      case CLIP_EVENT.VFX: {
+        const name = ev.vfx;
+        if (name === 'slashArc') {
+          if (vfx && vfx.slash && attachChest >= 0 && attachBase >= 0 && attachTip >= 0) slashEv = ev;
+          else slashArc(ev.from, ev.to, ev.heavy ? 12 : 9);
+        }
+        else if (name === 'landDust' || name === 'jumpDust') { if (particles && EM) particles.emit(EM.DUST, fx, fy - 1, 0, -1, 7); }
+        else if (name === 'rollDust') { if (particles && EM) particles.emit(EM.DUST, fx, fy - 1, -p.facing, -0.5, 6); }
+        else if (name === 'groundSpark') { if (vfx && vfx.hitSpark && attachTip >= 0) { an.attachPos(attachTip, v2); vfx.hitSpark(v2[0], Math.min(v2[1], fy - 1), p.facing, -0.6, 2); } }
+        if (p.onVfx) p.onVfx(name, ev);
+        break;
+      }
+      default: break;
+    }
+  };
+
+  /** Reads tOpen, tClose and the length of the clip that was just played, for the per-phase time scale. */
+  function readAttackClip() {
+    const clip = an.clip;
+    t[T.ATK_OPEN] = -1; t[T.ATK_CLOSE] = -1; t[T.ATK_END] = clip ? clip.ticks : 0;
+    if (!clip) return;
+    const evs = clip.events;
+    for (let i = 0; i < evs.length; i++) {
+      const e = evs[i];
+      if (e.type === CLIP_EVENT.HIT_OPEN && t[T.ATK_OPEN] < 0) t[T.ATK_OPEN] = e.t;
+      else if (e.type === CLIP_EVENT.HIT_CLOSE && t[T.ATK_CLOSE] < 0) t[T.ATK_CLOSE] = e.t;
+    }
+  }
+
+  /** Clip time scale so the clip's startup / active / recovery last what the weapon's frame data says. */
+  function attackScale() {
+    if (!atk || t[T.ATK_OPEN] < 0 || t[T.ATK_CLOSE] < 0) return 1;
+    const open = t[T.ATK_OPEN], close = t[T.ATK_CLOSE], end = t[T.ATK_END];
+    if (atkPhase === 0) return atk.startup > 0 ? open / atk.startup : 1;
+    if (atkPhase === 1) return atk.active > 0 ? (close - open) / atk.active : 1;
+    return atk.recovery > 0 ? (end - close) / atk.recovery : 1;
+  }
+
+  function startAttack(index, ax) {
+    const def = weaponMelee;
+    if (!def) return false;
+    const next = def.attacks[index];
+    if (!next || !an.hasState(ANIM[next.anim])) return false;
+    if (mode === M.ROLL && !tryStand()) return false;
+    input.consume(ACTION.MELEE);
+    setMode(M.ATTACK);
+    closeHit();
+    face(ax);
+    if (ax === 0 && p.assists.autoFace && combat) {
+      const cx = a.x[actor] + a.w[actor] / 2;
+      if (combat.nearest(cx, a.y[actor] + a.h[actor] / 2, COMBAT.autoFaceTiles * TS, 24, TEAM.PLAYER) >= 0) p.facing = combat.lastX < cx ? -1 : 1;
+    }
+    combo = index; atk = next; atkPhase = 0;
+    if (combat) { combat.facing[id] = p.facing; combat.critHint[id] = 0; }
+    an.play(ANIM[next.anim], true);
+    readAttackClip();
+    p.attacks++;
+    return true;
+  }
+
+  function startRoll(ax) {
+    if (mode !== M.ROLL && !a.setSize(actor, PLAYER.rollColliderW, PLAYER.rollColliderH, tiles, solids)) return false;
+    input.consume(ACTION.ROLL);
+    const air = !grounded;
+    setMode(M.ROLL);
+    small = true;
+    face(ax);
+    rollAir = air;
+    if (air) airRolls--;
+    t[T.ROLL] = 0; t[T.GLITCH] = 0;
+    playAnim(ANIM.ROLL);
+    bus.emit(EVENT.ROLL, id, a.x[actor], a.y[actor], p.facing);
+    p.rolls++;
+    return true;
+  }
+
+  function doJump(kind) {
+    input.consume(ACTION.JUMP);
+    if (mode === M.ROLL && !tryStand()) return false;
+    setMode(M.FREE);
+    let vy = -(kind === 3 ? PLAYER.doubleJumpSpeed : kind === 2 ? PLAYER.wallJumpVy : PLAYER.jumpSpeed);
+    // lift: a moving solid hands its speed over (capped)
+    if (a.liftT[actor] > 0) {
+      const lx = Math.max(-PLAYER.liftCapX, Math.min(PLAYER.liftCapX, a.liftX[actor]));
+      const ly = Math.max(-PLAYER.liftCapY, Math.min(0, a.liftY[actor]));
+      a.vx[actor] += lx; vy += ly;
+    }
+    a.vy[actor] = vy;
+    t[T.COYOTE] = 0; t[T.WALL_COYOTE] = 0;
+    jumped = true; grounded = false;
+    if (an.hasState(ANIM.JUMP)) an.play(ANIM.JUMP, true);
+    sfx('jump', 0.8);
+    bus.emit(EVENT.JUMP, id, a.x[actor], a.y[actor], kind);
+    p.jumps++;
+    return true;
+  }
+
+  /** Corner correction: nudge sideways by up to `cornerCorrection` px so a clipped head corner slides past. */
+  function cornerNudge() {
+    const x = a.x[actor], y = a.y[actor], w = a.w[actor], h = a.h[actor];
+    const first = a.vx[actor] < 0 ? -1 : 1;
+    for (let k = 1; k <= PLAYER.cornerCorrection; k++) {
+      for (let n = 0; n < 2; n++) {
+        const s = n === 0 ? first : -first;
+        if (!tiles.rectHitsSolid(x + s * k, y - 1, w, h) && !tiles.rectHitsSolid(x + s * k, y, w, h)) { a.x[actor] = x + s * k; return true; }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Ledge auto-climb. Looks for a lip (the top of a solid or one-way cell with nothing solid
+   * above it) whose top is within +10 / -6 px of the hand: in the column the hero is pressing
+   * into, or, for a one-way slab, in the hero's own column while rising with Jump or Up held.
+   * On success the climb starts and true is returned.
+   */
+  function tryLedge(ax, vy) {
+    const x = a.x[actor], y = a.y[actor], w = a.w[actor], h = a.h[actor];
+    const handY = y + 4;
+    const ty0 = Math.floor((handY - PLAYER.ledgeClimbAbove) / TS), ty1 = Math.floor((handY + PLAYER.ledgeClimbBelow) / TS);
+    const dir = ax > 0 ? 1 : ax < 0 ? -1 : 0;
+    if (dir !== 0) {
+      const tx = Math.floor((dir > 0 ? x + w + 1 : x - 2) / TS);
+      for (let ty = ty0; ty <= ty1; ty++) {
+        const lipY = ty * TS;
+        if (lipY < handY - PLAYER.ledgeClimbAbove || lipY > handY + PLAYER.ledgeClimbBelow) continue;
+        const solid = tiles.solidCell(tx, ty);
+        if (!solid && !tiles.onewayCell(tx, ty)) continue;
+        if (tiles.solidCell(tx, ty - 1)) continue;
+        if (!solid && vy < 0 && y + h <= lipY) continue;               // already above a one-way: just land on it
+        const ex = dir > 0 ? tx * TS + 2 : (tx + 1) * TS - 2 - w, ey = lipY - h;
+        if (tiles.rectHitsSolid(ex, ey, w, h) || tiles.rectHitsSolid(x, ey, w, h)) continue;
+        return beginLedge(ex, ey, dir);
+      }
+    }
+    // from beneath a one-way slab
+    if (vy <= 40 && vy > -200 && (input.down(ACTION.JUMP) || input.down(ACTION.UP))) {
+      const tx = Math.floor((x + w / 2) / TS);
+      for (let ty = ty0; ty <= ty1; ty++) {
+        const lipY = ty * TS;
+        if (lipY < handY - PLAYER.ledgeClimbAbove || lipY > handY + PLAYER.ledgeClimbBelow) continue;
+        if (!tiles.onewayCell(tx, ty) || y + h <= lipY) continue;
+        const ey = lipY - h;
+        if (tiles.rectHitsSolid(x, ey, w, h)) continue;
+        return beginLedge(x, ey, p.facing);
+      }
+    }
+    return false;
+  }
+
+  function beginLedge(ex, ey, dir) {
+    setMode(M.LEDGE);
+    p.facing = dir;
+    t[T.LEDGE] = 0; t[T.LX0] = a.x[actor]; t[T.LY0] = a.y[actor]; t[T.LX1] = ex; t[T.LY1] = ey;
+    a.vx[actor] = 0; a.vy[actor] = 0;
+    playAnim(ANIM.LEDGE_CLIMB);
+    p.ledgeClimbs++;
+    return true;
+  }
+
+  function die(dirX, sourceId) {
+    setMode(M.DEAD);
+    p.hp = 0; p.recoverable = 0; p.dead = true;
+    t[T.DEAD_T] = 0;
+    a.vx[actor] = dirX * 120; a.vy[actor] = -160;
+    playAnim(ANIM.DEATH);
+    bus.emit(EVENT.PLAYER_DIE, a.x[actor] + a.w[actor] / 2, a.y[actor] + a.h[actor], sourceId, 0);
+  }
+
+  function useSkill(def) {
+    if (!def || t[T.SKILL_CD] > 0) return false;
+    const cost = def.energyCost || COMBAT.skillCostMin;
+    if (p.energy < cost) { sfx('ui_move', 0.6); return false; }
+    if (def.type === 'thrown') {
+      if (!grenades) return false;
+      const x = a.x[actor] + a.w[actor] / 2 + p.facing * 6, y = a.y[actor] + 8;
+      if (grenades.throw(def, id, TEAM.PLAYER, x, y, p.facing, a.vx[actor]) < 0) return false;
+    } else return false;
+    gainEnergy(-cost);
+    t[T.SKILL_CD] = def.cooldown || 1;
+    p.skillsUsed++;
+    return true;
+  }
+
+  const p = {
+    id, actor,
+    hp: COMBAT.playerHp, maxHp: COMBAT.playerHp, recoverable: 0,
+    shield: COMBAT.shieldMax, maxShield: COMBAT.shieldMax,
+    energy: COMBAT.energyPips, maxEnergy: COMBAT.energyPips,
+    state: PSTATE.IDLE, facing: 1,
+    /** RUNE bitset. MAG_GRIPS enables wall slide and wall jump. */
+    abilities: d.abilities | 0,
+    /** Off by default (brief). Set true to allow one air jump. */
+    doubleJump: false,
+    assists: Object.assign({}, ASSISTS),
+    dead: false,
+    medkits: medkitDef ? medkitDef.charges : 0,
+    /** Stat chips per SCROLL colour. */
+    chips: new Int32Array(3),
+    /** Set by the interact system while the hero stands in an interact zone: E then interacts and skill 2 does not fire (G17). */
+    inInteractZone: false,
+    /** Counters for tests, stats screens and the HUD. */
+    jumps: 0, rolls: 0, attacks: 0, shots: 0, ledgeClimbs: 0, skillsUsed: 0, damageTaken: 0,
+    /** @type {((name:string, ev:object) => void) | null} extra handler for clip VFX events */
+    onVfx: null,
+
+    /** Feet centre in world px. */
+    get x() { return a.x[actor] + a.w[actor] / 2; },
+    get y() { return a.y[actor] + a.h[actor]; },
+    /** Where the feet centre was before the last update (for render interpolation). */
+    get prevX() { return t[T.PREV_X]; },
+    get prevY() { return t[T.PREV_Y]; },
+    get vx() { return a.vx[actor]; },
+    get vy() { return a.vy[actor]; },
+    get grounded() { return grounded; },
+    get stateName() { return PSTATE_NAMES[p.state]; },
+    /** Blaster heat 0..1 and the overheat lock. */
+    get heat() { return t[T.HEAT]; },
+    get overheated() { return overheated; },
+    /** Combo step of the current melee attack (0-based), -1 when not attacking. */
+    get combo() { return mode === M.ATTACK ? combo : -1; },
+    /** True while a melee hit window is open. */
+    get hitActive() { return hitHandle >= 0 || (mode === M.ATTACK && atkPhase === 1); },
+    get invulnerable() { return t[T.IFRAME] > 0 || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd) || mode === M.LEDGE; },
+    get weapons() { return { melee: weaponMelee, ranged: weaponRanged, skill1, skill2, medkit: medkitDef }; },
+    /** Cooldown left on skills, seconds. */
+    get skillCooldown() { return t[T.SKILL_CD]; },
+
+    /** slot: 'melee' | 'ranged' | 'skill1' | 'skill2' | 'medkit'. */
+    equip(slot, def) {
+      if (slot === 'melee') weaponMelee = def;
+      else if (slot === 'ranged') weaponRanged = def;
+      else if (slot === 'skill1') skill1 = def;
+      else if (slot === 'skill2') skill2 = def;
+      else if (slot === 'medkit') { medkitDef = def; p.medkits = def ? def.charges : 0; }
+    },
+
+    /** Room swap or respawn: new collision grid, hero at (x, y) (feet centre). */
+    setRoom(newTiles, x, y) {
+      tiles = newTiles;
+      p.teleport(x, y);
+    },
+
+    teleport(x, y) {
+      const ox = a.x[actor] + a.w[actor] / 2, oy = a.y[actor] + a.h[actor];
+      if (mode !== M.DEAD) setMode(M.FREE);
+      tryStand();
+      a.setPos(actor, x - a.w[actor] / 2, y - a.h[actor]);
+      a.vx[actor] = 0; a.vy[actor] = 0;
+      t[T.PREV_X] = x; t[T.PREV_Y] = y;
+      if (an.shift) an.shift(x - ox, y - oy);
+    },
+
+    /** Full reset for a new run or a respawn. */
+    reset(x, y) {
+      mode = M.FREE; small = false; overheated = false; atk = null; hitHandle = -1; combo = 0;
+      t.fill(0);
+      a.w[actor] = PLAYER.colliderW; a.h[actor] = PLAYER.colliderH; a.flags[actor] = BODY;
+      p.hp = p.maxHp; p.recoverable = 0; p.shield = p.maxShield; p.energy = p.maxEnergy; p.dead = false;
+      p.medkits = medkitDef ? medkitDef.charges : 0;
+      p.teleport(x, y);
+      p.registerCombat();
+      setAnim(ANIM.IDLE);
+      p.state = PSTATE.IDLE;
+    },
+
+    /** (Re)adds the hero's hurtbox to combat. Call after combat.clear(). */
+    registerCombat() {
+      if (!combat) return;
+      combat.register(id, TEAM.PLAYER, actor, p.hp, ENTITY.PLAYER, 0);
+      combat.setHandler(id, p);
+      p.refreshDamage();
+    },
+
+    refreshDamage() { if (combat) combat.damageMul[id] = Math.pow(COMBAT.chipDamageMul, p.chips[0]); },
+
+    /** Heals and clears that much recoverable health. */
+    heal(amount) {
+      p.hp = Math.min(p.maxHp, p.hp + amount);
+      if (p.recoverable > p.maxHp - p.hp) p.recoverable = p.maxHp - p.hp;
+    },
+
+    gainEnergy,
+
+    /**
+     * Health model (G2). Called by combat (this object is the hero's damage handler) and by hazards.
+     * Shield absorbs first; the rest comes off health and 80% of it becomes recoverable (rally).
+     * @returns {number} damage dealt (0 when ignored)
+     */
+    takeDamage(amount, dirX, knockX, knockY, flags, sourceId) {
+      if (mode === M.DEAD || amount <= 0) return 0;
+      if (p.invulnerable && !(flags & DMG_FLAG.UNBLOCKABLE)) return 0;
+      const dir = dirX >= 0 ? 1 : -1;
+      const absorbed = Math.min(p.shield, amount);
+      if (absorbed > 0) {
+        p.shield -= absorbed;
+        if (p.shield <= 0) { p.shield = 0; bus.emit(EVENT.SHIELD_BREAK, id, p.x, p.y - 14, 0); }
+      }
+      const rest = amount - absorbed;
+      t[T.SHIELD_DELAY] = COMBAT.shieldDelay;
+      p.damageTaken += amount;
+      if (mode === M.USE) { setMode(M.FREE); t[T.USE] = 0; }
+      if (rest <= 0) {                                   // the shield took all of it: no flinch
+        t[T.IFRAME] = Math.max(t[T.IFRAME], 0.25);
+        if (!(flags & DMG_FLAG.NO_KNOCKBACK)) a.vx[actor] = dir * knockX * 0.3;
+        return amount;
+      }
+      p.hp -= rest;
+      if (p.hp <= 0) { die(dir, sourceId === undefined ? -1 : sourceId); return amount; }
+      p.recoverable = Math.min(p.maxHp - p.hp, p.recoverable + rest * COMBAT.rallyFraction);
+      t[T.RALLY_DELAY] = COMBAT.rallyDrainDelay;
+      setMode(M.HURT);
+      t[T.HURT] = COMBAT.hurtLock; t[T.IFRAME] = COMBAT.hurtIFrames;
+      if (!(flags & DMG_FLAG.NO_KNOCKBACK)) { a.vx[actor] = dir * Math.min(knockX, 180); a.vy[actor] = -Math.min(knockY, 140); }
+      playAnim(ANIM.HURT);
+      return amount;
+    },
+
+    /** Wire these to combat.onHit / combat.onParry (createPlayer chains them itself when deps.combat is given). */
+    onCombatHit(attackerId, targetId, def, isCrit, killed) {
+      if (attackerId !== id) return;
+      // rally: dealing damage wins back recoverable health
+      if (p.recoverable > 0 && combat) {
+        const back = Math.min(p.recoverable, combat.lastDealt * COMBAT.rallyRegain);
+        p.hp += back; p.recoverable -= back;
+        t[T.RALLY_DELAY] = COMBAT.rallyDrainDelay;
+      }
+      if (killed && combat && (combat.flags[targetId] & 1)) gainEnergy(COMBAT.energyPerEliteKill);
+    },
+    onCombatParry(defenderId) {
+      if (defenderId !== id) return;
+      gainEnergy(COMBAT.energyPerParry);
+      t[T.IFRAME] = Math.max(t[T.IFRAME], 0.35);
+      t[T.PARRY] = 0;                                    // no whiff lock: the hero may act at once
+      if (mode === M.PARRY) setMode(M.FREE);
+    },
+
+    /** Convenience for tick slot 11: camera.follow with this hero's numbers. */
+    cameraFollow(cam) {
+      cam.follow(p.x, p.y, a.vx[actor], a.vy[actor], p.facing, grounded, mode === M.LADDER || mode === M.LEDGE);
+    },
+
+    /** One fixed tick. dt = clock.dtFor(TIMEGROUP.PLAYER, player.id); 0 holds everything (hitstop). */
+    update(dt) {
+      if (dt <= 0) { animate(0, grounded); return; }
+      t[T.PREV_X] = a.x[actor] + a.w[actor] / 2; t[T.PREV_Y] = a.y[actor] + a.h[actor];
+
+      // ---- timers and resources
+      if (t[T.ROLL_CD] > 0) t[T.ROLL_CD] -= dt;
+      if (t[T.IFRAME] > 0) t[T.IFRAME] -= dt;
+      if (t[T.LEDGE_CD] > 0) t[T.LEDGE_CD] -= dt;
+      if (t[T.LADDER_CD] > 0) t[T.LADDER_CD] -= dt;
+      if (t[T.SKILL_CD] > 0) t[T.SKILL_CD] -= dt;
+      if (t[T.WALL_LOCK] > 0) t[T.WALL_LOCK] -= dt;
+      if (t[T.DROP] > 0) { t[T.DROP] -= dt; if (t[T.DROP] <= 0 && mode !== M.LADDER) a.flags[actor] &= ~ACTOR_FLAG.IGNORE_ONEWAY; }
+      if (mode !== M.DEAD) {
+        if (t[T.SHIELD_DELAY] > 0) t[T.SHIELD_DELAY] -= dt;
+        else if (p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + COMBAT.shieldRegen * dt);
+        if (p.energy < p.maxEnergy) { t[T.ENERGY] += dt; if (t[T.ENERGY] >= COMBAT.energyRegenTime) { t[T.ENERGY] = 0; gainEnergy(1); } } else t[T.ENERGY] = 0;
+        if (p.recoverable > 0) {
+          if (t[T.RALLY_DELAY] > 0) t[T.RALLY_DELAY] -= dt;
+          else { p.recoverable -= COMBAT.rallyDrainRate * p.maxHp * dt; if (p.recoverable < 0) p.recoverable = 0; }
+        }
+        const rd = weaponRanged;
+        if (t[T.HEAT_IDLE] > 0) t[T.HEAT_IDLE] -= dt;
+        else if (t[T.HEAT] > 0 && rd) {
+          t[T.HEAT] -= (overheated ? rd.overheatCoolRate : rd.coolRate) * dt;
+          if (t[T.HEAT] <= 0) { t[T.HEAT] = 0; overheated = false; }
+        }
+      }
+
+      const wasGrounded = grounded;
+      grounded = mode !== M.LADDER && mode !== M.LEDGE && a.onGround(actor, tiles, solids);
+      const ax = mode === M.DEAD ? 0 : input.axisX();
+      const axDir = ax > 0.01 ? 1 : ax < -0.01 ? -1 : 0;
+      let vx = a.vx[actor], vy = a.vy[actor];
+      if (grounded) { airRolls = PLAYER.airRolls; airJumps = p.doubleJump ? 1 : 0; t[T.WALL_T] = 0; }
+
+      // ---- ledge climb in progress: the body is moved along a fixed path, nothing else runs
+      if (mode === M.LEDGE) {
+        t[T.LEDGE] += dt;
+        const u = Math.min(1, t[T.LEDGE] / PLAYER.ledgeClimbTime);
+        const uy = Math.min(1, u / 0.6), ux = u <= 0.6 ? 0 : (u - 0.6) / 0.4;
+        a.setPos(actor, t[T.LX0] + (t[T.LX1] - t[T.LX0]) * ux, t[T.LY0] + (t[T.LY1] - t[T.LY0]) * uy);
+        a.vx[actor] = 0; a.vy[actor] = 0;
+        if (u >= 1) { setMode(M.FREE); grounded = true; t[T.LEDGE_CD] = 0.1; setAnim(axDir !== 0 ? ANIM.RUN : ANIM.IDLE); }
+        animate(dt, u >= 1);
+        finish();
+        return;
+      }
+
+      // ---- dead: fall, slide to a stop, hold the last frame
+      if (mode === M.DEAD) {
+        t[T.DEAD_T] += dt;
+        vx = approach(vx, 0, (grounded ? PLAYER.groundDecel : PLAYER.airDecel) * dt);
+        move(vx, vy, dt, false, 0);
+        animate(dt, grounded);
+        finish();
+        return;
+      }
+
+      // ---- hazards
+      if (t[T.IFRAME] <= 0 && mode !== M.ROLL && a.touches(actor, TILE.HAZARD, tiles)) {
+        if (combat) combat.damage(id, HAZARD_DAMAGE, -p.facing, 120, 200, DMG_FLAG.UNBLOCKABLE, -1);
+        else p.takeDamage(HAZARD_DAMAGE, -p.facing, 120, 200, DMG_FLAG.UNBLOCKABLE, -1);
+        if (mode === M.DEAD) { animate(dt, grounded); finish(); return; }
+        vx = a.vx[actor]; vy = a.vy[actor];
+      }
+
+      // ---- hurt lock
+      if (mode === M.HURT) {
+        t[T.HURT] -= dt;
+        if (t[T.HURT] <= 0) setMode(M.FREE);
+      }
+
+      // ---- ladder (G5): Up or Down on a ladder cell grabs it
+      if (mode === M.FREE && t[T.LADDER_CD] <= 0) {
+        const up = input.down(ACTION.UP), down = input.down(ACTION.DOWN) && !input.down(ACTION.JUMP);
+        const on = a.ladderX(actor, tiles, 0) >= 0;
+        if ((up && on) || (down && !grounded && on) || (down && grounded && !on && a.ladderX(actor, tiles, 2) >= 0)) {
+          setMode(M.LADDER);
+          a.flags[actor] |= ACTOR_FLAG.IGNORE_ONEWAY;
+          t[T.DROP] = 0;
+          grounded = false;
+        }
+      }
+      if (mode === M.LADDER) {
+        const lx = a.ladderX(actor, tiles, 2);
+        const dirY = (input.down(ACTION.DOWN) ? 1 : 0) - (input.down(ACTION.UP) ? 1 : 0);
+        let leave = lx < 0;
+        if (!leave) {
+          const want = lx - a.w[actor] / 2;
+          a.moveX(actor, approach(a.x[actor], want, TS / PLAYER.ladderSnapTicks) - a.x[actor], tiles, solids);
+          a.vx[actor] = 0; a.vy[actor] = 0;
+          const blocked = a.moveY(actor, dirY * PLAYER.ladderSpeed * dt, tiles, solids);
+          if (blocked && dirY > 0) leave = true;                          // reached the floor
+          if (a.ladderX(actor, tiles, 0) < 0) leave = true;               // climbed off the top: it is a one-way
+          face(axDir);
+          if ((p.assists.buffer ? input.buffered(ACTION.JUMP, INPUT.jumpBuffer) : input.pressed(ACTION.JUMP))) {
+            input.consume(ACTION.JUMP);
+            t[T.LADDER_CD] = 0.25;
+            setMode(M.FREE);
+            if (!input.down(ACTION.DOWN)) { a.vx[actor] = axDir * PLAYER.runSpeed * 0.6; doJump(0); }
+            leave = false;
+          } else if (!leave) {
+            setAnim(ANIM.LADDER);
+            a.vy[actor] = dirY * PLAYER.ladderSpeed;                      // for the animator and the camera only
+            animate(dirY !== 0 ? dt * 2 : 0, false);
+            a.vy[actor] = 0;
+            finish();
+            return;
+          }
+        }
+        if (leave) { setMode(M.FREE); t[T.LADDER_CD] = 0.12; }
+        grounded = a.onGround(actor, tiles, solids);
+        vx = a.vx[actor]; vy = a.vy[actor];
+      }
+
+      // ---- actions, in priority order. Input stays buffered through hitstop and locked states.
+      const acting = mode !== M.HURT && mode !== M.USE;
+      if (acting) {
+        // roll
+        if (input.buffered(ACTION.ROLL, INPUT.rollBuffer) && t[T.ROLL_CD] <= 0 && (grounded || airRolls > 0) && mode !== M.ROLL &&
+            (canAct(CANCEL.ROLL) || (p.assists.rollCancel && (mode === M.ATTACK || mode === M.SHOOT || mode === M.PARRY) && hitHandle < 0))) {
+          startRoll(axDir);
+        }
+        // parry
+        if (input.buffered(ACTION.PARRY, INPUT.attackBuffer) && mode !== M.PARRY && canAct(CANCEL.PARRY) && an.hasState(ANIM.PARRY)) {
+          if (mode !== M.ROLL || tryStand()) {
+            input.consume(ACTION.PARRY);
+            setMode(M.PARRY);
+            face(axDir);
+            t[T.PARRY] = COMBAT.parryWhiffLock;
+            if (combat) { combat.facing[id] = p.facing; combat.setParry(id, Math.round(COMBAT.parryWindow * TICK_RATE) + 1); }
+            an.play(ANIM.PARRY, true);
+          }
+        }
+        // melee: start, or chain inside the ATTACK cancel window
+        if (input.buffered(ACTION.MELEE, INPUT.attackBuffer) && weaponMelee) {
+          if (mode === M.ATTACK) {
+            if ((an.cancelMask & CANCEL.ATTACK) !== 0 || an.done) startAttack(combo + 1 < weaponMelee.attacks.length ? combo + 1 : 0, axDir);
+          } else if (canAct(CANCEL.ATTACK)) startAttack(0, axDir);
+        }
+        // ranged
+        if (input.buffered(ACTION.RANGED, INPUT.attackBuffer) && weaponRanged && mode !== M.SHOOT && canAct(CANCEL.ATTACK)) {
+          if (overheated) { input.consume(ACTION.RANGED); sfx('ui_move', 0.6); }
+          else if ((mode !== M.ROLL || tryStand()) && an.hasState(ANIM[weaponRanged.attacks[0].anim])) {
+            input.consume(ACTION.RANGED);
+            setMode(M.SHOOT);
+            face(axDir);
+            atk = null; atkPhase = 0; shotFired = false;
+            an.play(ANIM[weaponRanged.attacks[0].anim], true);
+            if (vfx && vfx.beam) {                                         // aim line for the wind-up (G5)
+              const x0 = a.x[actor] + a.w[actor] / 2 + p.facing * 8, y0 = a.y[actor] + a.h[actor] - 15;
+              vfx.beam(x0, y0, x0 + p.facing * weaponRanged.range, y0, vfx.ramps ? (vfx.ramps[weaponRanged.beamRamp] || 0) : 0, 1, COMBAT.blasterAimTicks);
+            }
+          }
+        }
+        // skills and the medkit
+        if (mode === M.FREE) {
+          if (input.pressed(ACTION.SKILL1) && skill1) { if (useSkill(skill1)) input.consume(ACTION.SKILL1); }
+          if (input.pressed(ACTION.SKILL2) && skill2 && !p.inInteractZone) { if (useSkill(skill2)) input.consume(ACTION.SKILL2); }
+          if (input.pressed(ACTION.MEDKIT) && medkitDef && p.medkits > 0 && p.hp < p.maxHp && grounded) {
+            input.consume(ACTION.MEDKIT);
+            setMode(M.USE);
+            t[T.USE] = medkitDef.useTicks / TICK_RATE;
+            sfx('medkit', 1);
+          }
+        }
+      }
+      if (mode === M.USE) {
+        t[T.USE] -= dt;
+        if (t[T.USE] <= 0) { p.medkits--; p.heal(p.maxHp * medkitDef.heal); setMode(M.FREE); }
+      }
+
+      // ---- horizontal velocity
+      const water = a.touches(actor, TILE.WATER, tiles);
+      const runSpeed = PLAYER.runSpeed * (water ? PLAYER.waterRunScale : 1);
+      if (mode === M.ROLL) {
+        t[T.ROLL] += dt;
+        const scale = rollAir ? PLAYER.airRollScale : 1;
+        if (t[T.ROLL] <= PLAYER.rollBoostTime) vx = p.facing * PLAYER.rollSpeed * scale;
+        else vx = approach(vx, p.facing * runSpeed * scale, PLAYER.groundDecel * dt);
+        t[T.GLITCH] -= 1;
+        if (t[T.GLITCH] <= 0 && vfx && vfx.glitchTrail) { t[T.GLITCH] = 2; vfx.glitchTrail(id, a.x[actor] + 5 - p.facing * 16 - 9, a.y[actor] - 4, 18, 16); }
+        if (t[T.ROLL] >= PLAYER.rollTime) {
+          if (tryStand()) { setMode(M.FREE); t[T.ROLL_CD] = PLAYER.rollCooldown; }
+          else vx = p.facing * runSpeed * 0.6;                            // no headroom: keep crawling
+        }
+      } else if (mode === M.ATTACK || mode === M.SHOOT || mode === M.PARRY || mode === M.USE) {
+        if (grounded) vx = approach(vx, 0, PLAYER.groundDecel * 0.35 * dt);
+        else vx = approach(vx, axDir * runSpeed * 0.6, PLAYER.airAccel * 0.5 * dt);
+        if (mode === M.PARRY) { t[T.PARRY] -= dt; if (an.done || t[T.PARRY] <= 0) setMode(M.FREE); }
+        else if (mode !== M.USE && (an.done || (axDir !== 0 && (an.cancelMask & CANCEL.MOVE) !== 0))) setMode(M.FREE);
+      } else if (mode === M.HURT) {
+        vx = approach(vx, 0, (grounded ? COMBAT.knockFriction : PLAYER.airDecel) * dt);
+      } else {
+        if (t[T.WALL_LOCK] <= 0) {
+          face(axDir);
+          const target = ax * runSpeed;
+          let accel;
+          if (grounded) accel = axDir === 0 ? PLAYER.groundDecel : (vx !== 0 && (vx < 0) !== (ax < 0) ? PLAYER.groundTurn : PLAYER.groundAccel);
+          else accel = axDir === 0 ? PLAYER.airDecel : PLAYER.airAccel;
+          vx = approach(vx, target, accel * dt);
+        }
+      }
+
+      // ---- jump. Priority: ledge climb > ground > coyote > wall > double.
+      if (grounded) t[T.COYOTE] = p.assists.coyote ? INPUT.coyote : 0;
+      else if (t[T.COYOTE] > 0) t[T.COYOTE] -= dt;
+      jumped = false;
+      a.vx[actor] = vx; a.vy[actor] = vy;
+      const free = mode === M.FREE;
+      if (free && !grounded && p.assists.ledgeClimb && t[T.LEDGE_CD] <= 0 && t[T.DROP] <= 0 && !input.down(ACTION.DOWN) && tryLedge(axDir, vy)) {
+        animate(dt, false);
+        finish();
+        return;
+      }
+      const wantJump = p.assists.buffer ? input.buffered(ACTION.JUMP, INPUT.jumpBuffer) : input.pressed(ACTION.JUMP);
+      if (wantJump && mode !== M.HURT && mode !== M.USE && canAct(CANCEL.JUMP)) {
+        const onFloor = grounded || t[T.COYOTE] > 0;
+        if (onFloor && input.down(ACTION.DOWN) && grounded) {
+          // Down + Jump drops through a one-way (or a ladder top); on solid ground it is a plain jump.
+          const feetTy = Math.floor((a.y[actor] + a.h[actor]) / TS);
+          const txL = Math.floor(a.x[actor] / TS), txR = Math.floor((a.x[actor] + a.w[actor] - 1) / TS);
+          const oneway = (tiles.onewayCell(txL, feetTy) || tiles.onewayCell(txR, feetTy)) && !tiles.solidCell(txL, feetTy) && !tiles.solidCell(txR, feetTy);
+          if (oneway) {
+            input.consume(ACTION.JUMP);
+            a.flags[actor] |= ACTOR_FLAG.IGNORE_ONEWAY;
+            t[T.DROP] = PLAYER.onewayDropIgnore; t[T.COYOTE] = 0; t[T.LEDGE_CD] = 0.3;
+            grounded = false;
+          } else doJump(0);
+        } else if (onFloor) {
+          doJump(grounded ? 0 : 1);
+        } else if ((p.abilities & RUNE.MAG_GRIPS) && free && (t[T.WALL_COYOTE] > 0)) {
+          const dir = t[T.WALL_T] >= 0 ? 1 : -1;                          // side the wall is on
+          if (doJump(2)) { a.vx[actor] = -dir * PLAYER.wallJumpVx; p.facing = -dir; t[T.WALL_LOCK] = PLAYER.wallJumpLock; }
+        } else if (p.doubleJump && airJumps > 0 && free) {
+          airJumps--;
+          doJump(3);
+        }
+      }
+      vx = a.vx[actor]; vy = a.vy[actor];
+
+      // variable height: releasing Jump cuts the rise
+      if (vy < -PLAYER.jumpCutSpeed && !input.down(ACTION.JUMP) && mode !== M.HURT) vy = -PLAYER.jumpCutSpeed;
+
+      // ---- wall slide (Mag Grips)
+      let maxFall = input.down(ACTION.DOWN) && !grounded ? PLAYER.fastFall : PLAYER.maxFall;
+      if ((p.abilities & RUNE.MAG_GRIPS) && free && !grounded) {
+        const wr = a.onWall(actor, 1, tiles, solids), wl = a.onWall(actor, -1, tiles, solids);
+        if ((wr && axDir > 0) || (wl && axDir < 0)) {
+          t[T.WALL_COYOTE] = PLAYER.wallCoyote;
+          t[T.WALL_T] = wr ? Math.abs(t[T.WALL_T]) + dt : -(Math.abs(t[T.WALL_T]) + dt);
+          if (vy > 0) {
+            const k = Math.min(1, Math.abs(t[T.WALL_T]) / PLAYER.wallSlideRamp);
+            maxFall = PLAYER.wallSlideMin + (PLAYER.wallSlideMax - PLAYER.wallSlideMin) * k;
+            setAnim(an.hasState(ANIM.WALL_SLIDE) ? ANIM.WALL_SLIDE : ANIM.FALL);
+          }
+        } else if (t[T.WALL_COYOTE] > 0) t[T.WALL_COYOTE] -= dt;
+      }
+      if (water) maxFall = PLAYER.waterMaxFall;
+
+      move(vx, vy, dt, water, maxFall);
+
+      // ---- after the move: landing, animation state
+      const nowGround = a.onGround(actor, tiles, solids);
+      if (nowGround && !wasGrounded && !jumped && t[T.FALL_SPEED] > 60) {
+        bus.emit(EVENT.LAND, id, p.x, p.y, t[T.FALL_SPEED]);
+        if (feel) feel.land(p.x, p.y, t[T.FALL_SPEED]);
+      }
+      if (mode === M.FREE) {
+        const s = an.state;
+        if (!nowGround) {
+          if (a.vy[actor] < 0) { if (s !== ANIM.JUMP && s !== ANIM.FALL && s !== ANIM.WALL_SLIDE) setAnim(ANIM.JUMP); }
+          else if (s !== ANIM.WALL_SLIDE || a.vy[actor] <= 0) setAnim(ANIM.FALL);
+        } else if (!grounded && !jumped || s === ANIM.JUMP || s === ANIM.FALL || s === ANIM.WALL_SLIDE) {
+          if (!playAnim(ANIM.LAND)) setAnim(ANIM.IDLE);
+        } else if (s === ANIM.LAND && !an.done && (an.cancelMask & CANCEL.MOVE) === 0) {
+          // hold the landing crouch until its MOVE window opens
+        } else {
+          setAnim(axDir !== 0 || Math.abs(a.vx[actor]) > 12 ? ANIM.RUN : ANIM.IDLE);
+        }
+        if (camera && camera.peek) camera.peek(nowGround && axDir === 0 && Math.abs(a.vx[actor]) < 1 ? (input.down(ACTION.UP) ? -1 : input.down(ACTION.DOWN) ? 1 : 0) : 0);
+      } else if (mode === M.USE) setAnim(an.hasState(ANIM.INTERACT) ? ANIM.INTERACT : ANIM.IDLE);
+      grounded = nowGround;
+      animate(mode === M.ATTACK ? dt * attackScale() : dt, nowGround);
+      finish();
+    },
+  };
+
+  /** Gravity and the X then Y move, with step-up, ledge snap and corner correction. */
+  function move(vx, vy, dt, water, maxFall) {
+    let vy1 = vy;
+    if (!grounded || vy < 0) {
+      let g = vy < 0 ? PLAYER.gravityRise : PLAYER.gravityFall;
+      if (Math.abs(vy) < PLAYER.apexHangSpeed && input.down(ACTION.JUMP) && mode !== M.DEAD) g *= PLAYER.apexHangGravityScale;
+      if (water) g *= PLAYER.waterGravityScale;
+      vy1 = vy + g * dt;
+      const cap = maxFall > 0 ? maxFall : PLAYER.maxFall;
+      if (vy1 > cap) vy1 = Math.max(cap, vy1 - PLAYER.gravityFall * 2 * dt);   // ease down to a lower cap
+    } else vy1 = 0;
+    t[T.FALL_SPEED] = vy1 > 0 ? vy1 : (vy > 0 ? vy : 0);
+    a.vx[actor] = vx;
+    // X: step-up on the ground, ledge snap (a lip up to 6 px above the feet) while falling
+    const lift = grounded ? (p.assists.stepUp ? PLAYER.stepUp : 0) : (vy1 >= 0 && p.assists.ledgeSnap ? PLAYER.ledgeSnap : 0);
+    const blockedX = lift > 0 ? a.moveXStep(actor, vx * dt, lift, tiles, solids) : a.moveX(actor, vx * dt, tiles, solids);
+    if (blockedX || (vx !== 0 && a.onWall(actor, vx > 0 ? 1 : -1, tiles, solids))) a.vx[actor] = 0;
+    // Y: average of the old and new speed, so the jump arc is the exact parabola
+    const dy = (grounded && vy >= 0) ? 0 : (vy + vy1) * 0.5 * dt;
+    a.vy[actor] = vy1;
+    if (dy !== 0 && a.moveY(actor, dy, tiles, solids)) {
+      if (dy < 0 && p.assists.corner) {
+        const left = a.leftY[actor];
+        if (left !== 0 && cornerNudge()) { if (a.moveExactY(actor, left, tiles, solids)) a.vy[actor] = 0; }
+        else a.vy[actor] = 0;
+      } else a.vy[actor] = 0;
+    }
+  }
+
+  /** End of every update: public state, combat mirrors. */
+  function finish() {
+    if (mode === M.FREE) {
+      const s = an.state;
+      p.state = s === ANIM.RUN ? PSTATE.RUN : s === ANIM.JUMP ? PSTATE.JUMP : s === ANIM.FALL || s === ANIM.WALL_SLIDE ? PSTATE.FALL : s === ANIM.LAND ? PSTATE.LAND : PSTATE.IDLE;
+    } else p.state = M_TO_STATE[mode];
+    if (combat) {
+      combat.facing[id] = p.facing;
+      combat.hp[id] = p.hp;
+      // combat.resolve() counts i-frames down before it tests hits, so 2 means "this tick".
+      // Only the roll and the ledge climb count as a dodge; hurt i-frames are refused by takeDamage.
+      if ((mode === M.LEDGE || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd)) && combat.iframe[id] < 2) combat.iframe[id] = 2;
+    }
+  }
+
+  // ---- wiring into combat: hurtbox, damage handler, hit and parry callbacks (chained, not replaced)
+  if (combat) {
+    p.registerCombat();
+    const prevHit = combat.onHit, prevParry = combat.onParry;
+    combat.onHit = (att, tgt, def, crit, killed) => { if (prevHit) prevHit(att, tgt, def, crit, killed); p.onCombatHit(att, tgt, def, crit, killed); };
+    combat.onParry = (def, att, x, y, refl) => { if (prevParry) prevParry(def, att, x, y, refl); p.onCombatParry(def, att, x, y, refl); };
+  }
+  t[T.PREV_X] = sx; t[T.PREV_Y] = sy;
+  if (an.hasState(ANIM.IDLE)) an.play(ANIM.IDLE);
+  return p;
+}

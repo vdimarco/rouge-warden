@@ -1,0 +1,49 @@
+{
+  "id": "trooper",
+  "name": "Corp Trooper",
+  "note": "Burst rifle. Keeps 70 to 130 px away, backs off when crowded, fires 3 bolts along the floor.",
+  "behaviour": "ranged",
+  "rig": "trooper",
+  "clips": ["idle", "walk", "windup", "attack", "hurt", "death"],
+  "look": {
+    "shape": "biped",
+    "body": "fatigues_green",
+    "trim": "steel",
+    "glow": "neon_cyan"
+  },
+  "w": 12,
+  "h": 26,
+  "hp": 50,
+  "poise": 35,
+  "staggerTime": 0.8,
+  "hurtTime": 0.22,
+  "deathTime": 1.1,
+  "patrolSpeed": 40,
+  "chaseSpeed": 80,
+  "accel": 900,
+  "rangeMin": 70,
+  "rangeMax": 130,
+  "cost": 3,
+  "cap": 3,
+  "attacks": [
+    {
+      "name": "burst",
+      "kind": "burst",
+      "telegraph": [0.5, 0.65],
+      "shots": 3,
+      "interval": 0.1,
+      "speed": 190,
+      "spread": 0.03,
+      "damage": 8,
+      "range": 170,
+      "rangeY": 28,
+      "aimLevel": 0.3,
+      "aimLine": true,
+      "aimLock": 0.2,
+      "maxRange": 260,
+      "recover": [0.5, 0.8],
+      "cooldown": 1.6,
+      "muzzle": { "x": 11, "y": -16 }
+    }
+  ]
+}

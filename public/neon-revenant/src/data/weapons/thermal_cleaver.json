@@ -1,0 +1,12 @@
+{
+  "id": "thermal_cleaver",
+  "name": "Thermal Cleaver",
+  "type": "melee",
+  "slot": "melee",
+  "note": "One slow overhead blow (config.COMBAT.cleaver: 18, 6, 22). It plays the ATTACK3 clip, time-scaled per phase by the controller. Crits a staggered target.",
+  "crit": { "rule": "staggered", "mul": 2.0 },
+  "trail": "flame",
+  "attacks": [
+    { "anim": "ATTACK3", "startup": 18, "active": 6, "recovery": 22, "damage": 70, "kind": "heavy", "knockX": 260, "knockY": 160, "breach": 70, "flags": ["HEAVY", "GUARD_BREAK"], "boxes": [{ "x": -2, "y": -36, "w": 36, "h": 36 }] }
+  ]
+}

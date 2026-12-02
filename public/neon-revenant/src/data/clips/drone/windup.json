@@ -1,0 +1,15 @@
+{
+  "name": "windup",
+  "ticks": 36,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "ATTACK1",
+  "note": "Telegraph (0.6 s): rises 1.5 px, tips toward the target and spreads the claws wide. Reached in 8 ticks, held. TELEGRAPH_ON carries bone eye and shape line: draw the 1 px dim aim line from attach eye for the whole wind-up and brighten the eye.",
+  "poses": {
+    "rest": { "root": [0,0], "bones": {"body": 0, "clawB": 124, "clawB2": -74, "clawM": 96, "clawM2": -30, "clawF": 56, "clawF2": 74} },
+    "charge": { "root": [0,-1.5], "bones": {"body": 12, "clawB": 160, "clawB2": -40, "clawM": 100, "clawM2": -10, "clawF": 20, "clawF2": 40} }
+  },
+  "keys": [{"t": 0, "pose": "rest"},{"t": 8, "pose": "charge", "ease": "OUT", "hold": 28}],
+  "events": [{"t": 0, "type": "TELEGRAPH_ON", "bone": "eye", "shape": "line"},{"t": 0, "type": "SFX", "sound": "drone_charge"}]
+}

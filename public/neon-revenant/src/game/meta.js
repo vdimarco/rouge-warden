@@ -1,0 +1,125 @@
+// game/meta.js: what survives a run. Lane L.
+//
+// Neural Cells are carried during a biome and banked when the player takes a biome exit
+// (run.takeExit). Death loses the cells in hand. Banked cells buy persistent unlocks.
+// Stored through core/save.js under the 'meta' key; tests pass their own load and write.
+
+import { loadSave, writeSave } from '../core/save.js';
+import { RUNE } from '../contracts.js';
+
+/** Persistent unlocks: id -> cost in banked Neural Cells and a display name. */
+export const UNLOCKS = Object.freeze({
+  medkit2:   Object.freeze({ cost: 10, name: 'SECOND MEDKIT CHARGE' }),
+  medkit3:   Object.freeze({ cost: 30, name: 'THIRD MEDKIT CHARGE', needs: 'medkit2' }),
+  startBits: Object.freeze({ cost: 15, name: 'START WITH 50 BITS' }),
+  cleaver:   Object.freeze({ cost: 25, name: 'THERMAL CLEAVER' }),
+  blaster:   Object.freeze({ cost: 25, name: 'LASER BLASTER' }),
+  recycler:  Object.freeze({ cost: 40, name: 'KEEP 20% OF CELLS ON DEATH' }),
+});
+
+export const META_DEFAULTS = Object.freeze({
+  cells: 0,            // banked, unspent
+  totalCells: 0,       // banked over all runs
+  runes: 0,            // RUNE bitset
+  unlocks: Object.freeze({}),
+  runs: 0, deaths: 0, wins: 0,
+  kills: 0,
+  bestDepth: 0,
+  bestTimeTicks: 0,    // fastest win, 0 = none
+});
+
+const RUNE_MASK = RUNE.MAG_GRIPS | RUNE.PHASE_DASH | RUNE.GRAPPLE_LINE | RUNE.CORE_OVERLOAD;
+
+/**
+ * @param {{load?: (key:string, defaults:object) => object, write?: (key:string, data:object) => boolean}} [opts]
+ *        default: core/save.js loadSave and writeSave (localStorage 'pv.meta')
+ */
+export function loadMeta(opts) {
+  const load = (opts && opts.load) || loadSave;
+  const write = (opts && opts.write) || writeSave;
+  const d = load('meta', META_DEFAULTS) || {};
+  const num = (v) => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+  const meta = {
+    cells: num(d.cells),
+    totalCells: num(d.totalCells),
+    runes: num(d.runes) & RUNE_MASK,
+    /** @type {{[id:string]: boolean}} */
+    unlocks: {},
+    runs: num(d.runs), deaths: num(d.deaths), wins: num(d.wins),
+    kills: num(d.kills),
+    bestDepth: num(d.bestDepth),
+    bestTimeTicks: num(d.bestTimeTicks),
+    /** False when the last save() could not be stored. */
+    saved: true,
+
+    /** Add cells to the bank and save. */
+    bankCells(n) {
+      n = num(n);
+      if (n === 0) return;
+      meta.cells += n; meta.totalCells += n;
+      meta.save();
+    },
+
+    has(id) { return meta.unlocks[id] === true; },
+
+    /** True when the unlock exists, is not owned, its prerequisite is owned and the bank covers it. */
+    canUnlock(id) {
+      const u = UNLOCKS[id];
+      if (!u || meta.unlocks[id]) return false;
+      if (u.needs && !meta.unlocks[u.needs]) return false;
+      return meta.cells >= u.cost;
+    },
+
+    /** Buy a persistent unlock with banked cells. @returns {boolean} true when it was bought now */
+    unlock(id) {
+      if (!meta.canUnlock(id)) return false;
+      meta.cells -= UNLOCKS[id].cost;
+      meta.unlocks[id] = true;
+      meta.save();
+      return true;
+    },
+
+    /** Runes are permanent from the moment they are picked up. */
+    grantRune(bit) {
+      bit &= RUNE_MASK;
+      if ((meta.runes & bit) === bit) return;
+      meta.runes |= bit;
+      meta.save();
+    },
+
+    /** Called by the run when it ends. result: { died, won, timeTicks, depth, kills }. */
+    recordRun(result) {
+      meta.runs++;
+      if (result.died) meta.deaths++;
+      if (result.won) {
+        meta.wins++;
+        if (meta.bestTimeTicks === 0 || result.timeTicks < meta.bestTimeTicks) meta.bestTimeTicks = num(result.timeTicks);
+      }
+      meta.kills += num(result.kills);
+      if (num(result.depth) > meta.bestDepth) meta.bestDepth = num(result.depth);
+      meta.save();
+    },
+
+    /** Medkit charges a run starts with. */
+    medkitCharges() { return 1 + (meta.unlocks.medkit2 ? 1 : 0) + (meta.unlocks.medkit3 ? 1 : 0); },
+
+    serialize() {
+      return {
+        cells: meta.cells, totalCells: meta.totalCells, runes: meta.runes, unlocks: Object.assign({}, meta.unlocks),
+        runs: meta.runs, deaths: meta.deaths, wins: meta.wins, kills: meta.kills,
+        bestDepth: meta.bestDepth, bestTimeTicks: meta.bestTimeTicks,
+      };
+    },
+
+    save() {
+      meta.saved = write('meta', meta.serialize()) === true;
+      return meta.saved;
+    },
+  };
+
+  if (d.unlocks && typeof d.unlocks === 'object') {
+    for (const id of Object.keys(d.unlocks)) if (UNLOCKS[id] && d.unlocks[id] === true) meta.unlocks[id] = true;
+  }
+  return meta;
+}
