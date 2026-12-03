@@ -1,2 +1,81 @@
 # Critic reviews
 
+
+## Round 0: reference critic
+
+Critic: art critic agent. Date: 2026-12-03.
+
+### What was there to review
+- `refs/locked/` holds only `LOCKED.md`, and it says "Empty until Phase 2 locks them." There are **0 locked images**.
+- `refs/generated/` holds one image, `probe_copper_wire.jpg` (1344 x 752). The seven sub-folders are empty. `GENLOG.md` shows every other Higgsfield job failed with "Out of credits" (0 credits spent).
+- `refs/video/` holds 24 frames (540 x 960 portrait) and the transcript. Most of each frame is a talking head. Only the top band is usable.
+- Read in full: `BRIEF.md`, `ART_DIRECTION.md`, `BIBLE.md` (to the end of section 14), `SCALE.md` (scale rows), `LOCKED.md`, `GENLOG.md`.
+
+### Verdict: FIX (blocked, not approved)
+No hero sheet, no enemy sheet, no boss, no biome anchors, no props. The engine builders have no locked target for any of the 7 checks. They must not treat the probe as locked.
+
+### Check table (against the only game-art image, the probe)
+
+| Check | Result |
+|---|---|
+| One consistent pixel size | FAIL. The hero is chunky (about 3 to 4 image px per art pixel). The background is soft, blurred and bloomed, with gradients. It is not on the same pixel grid. |
+| Palette family | PASS for mood. Teal darks, copper ramp, cyan light. Matches the B1 palette. Too many colours (about 135,000 unique values in the JPEG; about 25,000 at 1/4 scale). The engine will quantize to 24 to 26. |
+| Outline and rim rule | PASS. 1 art-pixel dark outline on hero and props. Warm rim on the copper. Background has no outline. This matches the rule in `ART_DIRECTION.md` section 4. |
+| Hero readable, unique silhouette | PASS. Cream head box, grey backpack, thin antenna with an amber tip. The only boxy shape with an antenna. Reads at small size. |
+| Hero matches spec | FAIL in 3 points (see P1). |
+| Enemies distinct from each other | CANNOT CHECK. No enemy image exists. |
+| Biomes distinct but one world | CANNOT CHECK. Only B1 is shown. B2 and B3 have no image. The video frames suggest B2 (cool blue-grey maze) and B3 (hot orange-red fin stack) are far apart in hue, which is good. |
+| Bright enough | BORDERLINE PASS. Mean luminance 0.21. 15% of pixels under 8% luminance. The hero and the lit copper read well. The deep background is dark. Raise the ambient floor to the 12 to 18% in the art direction. |
+| Real physics shown, not magic | PARTIAL. See P2. |
+| Buildable by a procedural pixel engine | PARTIAL. The hero, clamps, pins and fins are simple shapes plus light: buildable. The leg noise, the grain, the blur, the glass tube and the lightning bolt are not simple parts. See P3. |
+
+### Per-image findings
+
+**P1. `refs/generated/probe_copper_wire.jpg` (hero). Fail as a scale and design target.**
+- Size: the hero is about 175 of 752 px tall (23% of the frame). On a 270 px target that is about 63 px. The spec is 24 px (9%). The hero is about 2.6x too large. An engine builder who copies this will draw the hero at the wrong size.
+- Visor: the image has two vertical cyan slits. The spec is one horizontal slit, 6 x 2 px, with a 2 x 1 px core.
+- Legs: three or four rusty mechanical legs with painterly noise. The spec says four pad feet and simple shapes. The legs are the least buildable part.
+- Backpack: a strapped crate with an orange hazard stripe. Fine as a "fab kit". The strap detail is too fine for 12 px width.
+- Antenna and amber tip: correct.
+
+**P2. `refs/generated/probe_copper_wire.jpg` (world). Physics notes.**
+- The copper "wire" is a round pipe on clamps and posts. Real damascene copper lines are rectangular, cut into a trench in the dielectric, lined with a barrier (Ta/TaN, about 25 to 400 A, most preferred about 100 A in one patent) and capped on top. They are not free-standing pipes. Source: patents [US6040243](https://patents.google.com/patent/US6040243), [US7098537](https://patents.google.com/patent/US7098537), [Wikipedia: Copper interconnects](https://en.wikipedia.org/wiki/Copper_interconnects). Verified by search (patent text, no cross-section drawing).
+- The glass tubes with a glowing cyan lightning line are not physical. Electrons in copper drift at a fraction of a mm/s (about 0.07 mm/s per A/mm2, from v = J/(n q), n = 8.5e28 per m3) and are not visible. Source: [HyperPhysics, microscopic Ohm's law](https://hyperphysics.gsu.edu/hbase/electric/ohmmic.html) and [Wikipedia: Drift velocity](https://en.wikipedia.org/wiki/Drift_velocity). Keep cyan as a game licence (L4, "signal light") and say so in the codex. Do not draw it as a literal electron column in a glass tube.
+- The QFP-style chip with gold pins at the right is package scale (mm) next to a hero of 1.2 um. In `SCALE.md` tier A, the hero is 12 px and a power wire is about 12 to 40 px. A package with pins cannot share a frame at that scale, except as a far parallax image. Mark it as "package, seen from the side, far layer".
+- Bottom foreground "fins": ambiguous. Could be capacitor plates, heat-sink fins or a bump field. Name what it is before the engine builds it.
+
+**P3. `refs/generated/probe_copper_wire.jpg` (buildability). Do not copy these.**
+- Film grain and speckle over the whole frame: the engine must use a stable ordered dither, not noise.
+- Depth-of-field blur and bloom on far layers: the engine does this with palette fog and a chunky bloom at 480 x 270, not a blur.
+- Smooth glass gradients in the tubes: use 3 palette steps.
+
+**Video frames.** Not game art. They are style cues only. Read for mood: warm/cool contrast, thin bright lines on dark, saturated light on near-black.
+- `frame_01`: die inside a blue lens circle, tan blocks on dark blue lines. Useful for B2 colour: tan blocks, dark blue channels. Photo, not pixel art.
+- `frame_03`: copper-brown zoom blur with green flecks. Useful for the B1 copper ramp. Brown, not orange; the B1 ramp is more saturated than the frame.
+- `frame_06`: board with a die and a blue light cone. Navy. Useful for the print-port light.
+- `frame_21`: orange-red helical fin stack on black. Useful for B3 hot palette. Very high contrast; the game must keep ambient above black.
+- `frame_23`: blue-grey maze of wires seen from above. Useful for B2 plan view. Low contrast; the game needs brighter rails.
+- Frames 02, 04, 05, 07 to 12, 22: stock photos, motion blur and flat infographics (yellow transistor icons in 04). No style.
+- Frames 13 to 20, 24: talking head, black and white history photos (the Bell Labs team in 18), a burning vehicle, a UFO caption, a green PCB. No style. Do not use.
+
+### Errors found in the docs
+1. `ART_DIRECTION.md` names the wrong frames. It says `frame_21` is the blue-grey wire maze and `frame_18` is the orange-red helix. In the files, `frame_23` is the maze, `frame_21` is the helix, and `frame_18` is the black and white Bell Labs photo. Fix the file names.
+2. `ART_DIRECTION.md` says frames are "talking head, stock photos and machine renders". Correct, but they are 540 x 960 portrait with the art in the top half only. Crop before use.
+3. `LOCKED.md` is empty but the status file lists Phase 2 as open. This is consistent. No fix needed except the blocker in F1.
+
+### Fails (these would mislead the engine builders)
+- F1: no locked references at all (credits out). See fixPrompt below.
+- F2: probe hero scale, visor and legs. See fixPrompt below.
+- F3: probe world physics and buildability notes. Use as mood only.
+
+### Fix prompts
+**F1 (no references).** Either top up Higgsfield credits and re-run the batches in `GENLOG.md`, or build script-made reference mockups now, so the engine has targets. Script: `games/hairline/tools/mockups.mjs`, node, writes PNG files at 480 x 270, nearest scaled 4x for viewing. Use only the palettes in `ART_DIRECTION.md` section 3. Make: (1) hero side sheet at 24 px tall, 12 px wide, 1 px outline `#1a1220`, one horizontal 6 x 2 visor `#5ff3ff` with a 2 x 1 core `#e8ffff`, 1 px antenna with a 2 x 2 amber tip, four pad feet; (2) the same hero at 12 x 12 top down and 14 px wide 3D; (3) one B1 side room with a rectangular copper line in a trench, a Ta/TaN barrier line `#2a3238`, a via, a bond pad, rim light `#3fe0ff`; (4) one B2 plan room with VDD gold and VSS teal rails and a via door; (5) one B3 fin canyon with an HfO2 mint skin; (6) the four enemy silhouettes at their sizes (E1 spiky ball 12 px, E2 ring hole 24 px, E3 ray ring from above, E4 orange ball with a tail) and the boss slab tower at 120 px. Save to `refs/generated/mockups/`. Put each on one 480 x 270 canvas with no blur, no grain, one pixel size. Then list the chosen ones in `LOCKED.md`.
+
+**F2 (probe hero).** If regenerating with Higgsfield, use `--style` of the game and this prompt: "Pixel art, one single pixel size, no blur, no film grain. Side view of a small boxy maintenance robot, 12 px wide and 24 px tall at 480x270 scale: cream rounded-square head with ONE horizontal cyan visor slit, a grey box backpack, one thin antenna with an amber tip, four small flat pad feet. 1 px dark outline. Flat colours in 3 or 4 steps per material, no texture noise. Plain dark teal background. Full body, on a flat copper ledge." Reference image: none. Reject any result with two vertical eye slits, rusty textured legs, or a hero taller than about 10% of the frame height (the spec is 9%).
+
+**F3 (probe world).** Do not regenerate to fix this. Instead, in `docs/DECISIONS.md` record: the probe is mood only (palette, rim light, teal vs copper). Wires are rectangular lines in a trench with a barrier and a cap. Cyan "electron" light is a game licence, drawn as a thin line, not a glass tube. Packages appear only as far parallax. Name the foreground fins.
+
+### What could not be checked
+- No locked images exist, so hero consistency across views, enemy distinctness, biome distinctness and boss design were not reviewed.
+- No animation clips exist.
+- Web search gave patent text and general physics pages only. No cross-section diagram was found. Barrier thickness figures are from one patent range, not a standard.

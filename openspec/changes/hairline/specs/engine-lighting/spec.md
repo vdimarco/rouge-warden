@@ -1,0 +1,61 @@
+## ADDED Requirements
+
+### Requirement: Lit pixels with coloured lights
+The game SHALL light every pixel with normal-mapped point and spot lights. A light SHALL have a position, colour, radius, intensity and a shadow flag.
+
+#### Scenario: Copper wire near a cyan light
+- **WHEN** a cyan light sits near a copper wire in biome 1
+- **THEN** the wire shows a cyan-tinted highlight on the near side and keeps its copper tone on the far side
+
+### Requirement: Shadows
+Solid walls and tiles SHALL cast shadows from shadowed lights. Soft edges SHALL widen with distance from the blocker.
+
+#### Scenario: Hero in a lit room
+- **WHEN** the hero stands between a lamp and a wall
+- **THEN** the hero's shadow falls on the wall with a soft edge, and the shadow moves as the hero moves
+
+### Requirement: Dark rooms stay readable
+Ambient light SHALL never fall below 12% of albedo. The hero SHALL carry a faint light.
+
+#### Scenario: Darkest room
+- **WHEN** the darkest room of the slice is shown
+- **THEN** its mean luminance is above 8% and the hero is still the brightest warm shape
+
+### Requirement: Emissive glow
+Emissive pixels SHALL feed bloom in low-res space and add light to neighbours.
+
+#### Scenario: Hero visor
+- **WHEN** the hero stands in a dark corridor
+- **THEN** the cyan visor glows with a 1 to 2 px hot core and a chunky halo
+
+### Requirement: Top down lights
+In the top down view, lights SHALL sit above the floor. Tall objects SHALL cast longer shadows than low ones.
+
+#### Scenario: Power rail and pad
+- **WHEN** a lamp lights a bond pad and a flat wire in biome 2
+- **THEN** the pad casts a long shadow and the wire casts a short drop shadow
+
+### Requirement: 3D lights
+In the 3D view, one light SHALL cast a shadow map shadow and small lights SHALL use contact shadows or none.
+
+#### Scenario: Fin canyon
+- **WHEN** the hero walks between two fins
+- **THEN** a fin throws a shadow on the oxide floor and the HfO2 skin glows
+
+### Requirement: Quality ladder
+The game SHALL offer Low, Medium and High lighting. It SHALL drop one level if the 30-frame average stays above 12 ms for 2 seconds.
+
+#### Scenario: Slow laptop
+- **WHEN** the frame time stays above 12 ms for 2 seconds on High
+- **THEN** the game drops to Medium, the pixel grid does not change, and a small icon shows the new level
+
+#### Scenario: Player choice
+- **WHEN** the player picks Low in settings
+- **THEN** the game keeps Low until the player changes it
+
+### Requirement: Frame budget
+Lighting and post passes SHALL stay under 5 ms of GPU time at High on a mid laptop iGPU (to be measured).
+
+#### Scenario: Perf HUD
+- **WHEN** the perf HUD is on
+- **THEN** it shows per-pass times and flags any pass over its budget
