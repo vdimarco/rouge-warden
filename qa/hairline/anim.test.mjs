@@ -13,8 +13,9 @@ const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || '') +
 const run = (a, secs, dt = 1 / 60) => { for (let i = 0; i < Math.round(secs / dt); i++) a.update(dt); };
 const rigs = loadAllRigs();
 
-t('all 8 rigs load and pass the checks', () => {
-  assert.equal(RIG_IDS.length, 8);
+// Round 6: the enemies have a rig for each view they are drawn in, so there are 14 rigs (it was 8).
+t('all 14 rigs load and pass the checks', () => {
+  assert.equal(RIG_IDS.length, 14);
   for (const id of RIG_IDS) assert.ok(rigs[id].clips.size >= 6, id);
 });
 
