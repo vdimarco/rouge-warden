@@ -412,8 +412,8 @@ export function createSolidView() {
     faceX(out, x1, z0, z1, y0, y0 + 1, SD, 3, KEY, ex);
     faceZ(out, x0, x1, y1 - 1, y1, z1, SD, 7, KEY, ex);             // the lit lower edge of the face
     faceX(out, x1, z0, z1, y1 - 1, y1, SD, 5, KEY, ex);
-    faceZ(out, x0, x1, y1, h, z1, SD, 1, KEY, ex);                  // the foot
-    faceX(out, x1, z0, z1, y1, h, SD, 1, KEY, ex);
+    faceZ(out, x0, x1, y1, h, z1, DECK, 3, KEY, ex);                // the foot: a rail in the shade tone of the deck
+    faceX(out, x1, z0, z1, y1, h, DECK, 2, KEY, ex);
     // Panel seams: a dark line with a lit line beside it. One brass rivet in the middle of each panel.
     const sideRivet = (px, py, id) => {
       out.push({ type: 'rbox', x: px, y: py + 1, w: 2, h: 2, r: 0, ramp: SD, step: B(1), normalMode: 'flat', z: KEY + 1, id });

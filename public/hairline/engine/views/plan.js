@@ -1,18 +1,25 @@
 // Plan view (tier B). Top down room in B1: a brick copper frame of bevelled tiles with cyan lamps, a grey-violet
 // floor with thin copper traces.
 // Look targets: games/hairline/refs/locked/topdown.jpg (form) and topdown_mood.jpg (light).
-// Light (round 5). The floor is lit in flat steps, and every step is a shape with its own ramp, so there is no
-// dither and no point light pool:
-//   1. three floor tones, darkest along the frame and lightest in the middle (FLOOR_OUT, FLOOR_MID, FLOOR_CEN);
-//   2. a cyan wedge on the floor in front of each of the 8 wall lamps (two teal steps);
-//   3. a warm pool of two steps under the hero (radius 40 and 23 px), which moves with the hero;
-//   4. one warm key light from the upper right (frame.key, API.md "Round 4: render and light"). The frame, the
-//      bays, the block, the hero, the ports and the cache throw hard shadows to the lower left. A wall top throws
-//      28 px to the left and 28 px down. A shadow is one ramp colour darker than the floor under it.
+// Light (round 6). The floor is calm: one base tone, and every light step on it is a flat shape drawn once.
+//   1. the floor (PLAN_LOOK.floor) and one lit zone in the middle that is one step lighter (floorLit);
+//   2. the wall shadows: flat shapes in the dark floor step (shade), one for the frame and one for each bay and
+//      for the block. They are polygons, so a diagonal edge moves 1 px at a time, and they all have one colour,
+//      so where two meet they are one shape. A wall top throws PLAN_SHADOW px to the left and as far down;
+//   3. a warm pool of one step under the hero (radius 30 px), in a floor tone that is tinted warm. It moves
+//      with the hero;
+//   4. a teal wedge on the floor in front of each of the 8 wall lamps, drawn after the shadows, 16 px long,
+//      with a dithered last row;
+//   5. a 2 px bar of visor light on the floor ahead of the hero (PLAN_GLOW);
+//   6. one warm key light from the upper right (frame.key). Only things that move cast with it: the hero (one
+//      occluder at its feet), and what the shell adds (ports, caches, enemies). Its march is 1 px a sample, so
+//      these shadows have 1 px diagonal steps too. The frame, the bays and the block have the noshadow mask:
+//      their shadows are the shapes of item 2.
 // The hero is a three-quarter figure that stands on the floor (anim/tq.js). Its origin is at its feet.
-// The room art is built once (buildStatic). A frame adds only the hero, its pool, the particles and the shell extras.
-// Source for the stepped floor light: the hand-painted light shapes of top-down pixel games (a darker band along
-// the walls, a lighter field in the middle, hard edges). No single talk or paper was adapted.
+// The room art is built once (buildStatic). A frame adds only the hero, its pool, its visor bar, the particles
+// and the shell extras.
+// Source for the painted floor light: the hand-painted light and shadow shapes of top-down pixel games (one
+// shadow shape per wall, a lighter field in the middle, hard edges). No single talk or paper was adapted.
 
 import { parseRoom, createTileWorld, createPlanController, createParticles, TILE } from '../phys/index.js';
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
@@ -23,44 +30,90 @@ const T = 8;
 const W = 480;
 export const WALL_H = 24;                       // px: the height of the frame top, the bays and the block
 const LEDGE = 4;                         // px: the inner ledge of the frame, a lower step along the floor edge
-const LEDGE_H = 12;                      // px: its height. The frame top shades it on the top and right walls.
+const LEDGE_H = 12;                      // px: its height. It is in shade on the top and right walls.
 const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 // The hero neither casts nor takes the key shadow through its own pixels (noshadow): it is a figure that stands
 // up from the floor, and a screen pixel of its head is not over the floor it would shade. Its shadow comes
 // from one occluder at its feet (heroOcc), so the shadow starts at the feet and lies on the floor.
 const HERO_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);
 const HERO_FLAT = Object.freeze(['noglow', 'noshadow']);
+const WALL_MASK = Object.freeze(['outline', 'noshadow']);
 const HERO_H = 16;                       // px: the height its pixels report to the light pass
 // The key light. dir is the way the light travels on the screen (y down): to the lower left.
-// length 1.8: a 24 px wall top throws 14 samples of 2 px, which is 28 px left and 28 px down (40 px along the
-// line): 24 px of floor past the 4 px ledge. maxLength 40 keeps the march inside the 16 samples of High at a
-// 2 px stride. steps 1: a shadow is one ramp colour darker. intensity 0.75 gives a flat surface the same light
-// as the round 4 key (0.5 at length 0.6).
-export const PLAN_KEY = Object.freeze({ dir: 0.75 * Math.PI, length: 1.8, maxLength: 40, steps: 1, tip: 0, bias: 1, color: '#ffd08a', intensity: 0.75 });
+// maxLength 16 keeps the march at 1 px a sample on High (16 samples) and Medium (12), so a shadow edge moves
+// 1 px at a time. Low (8 samples) walks 2 px. length 1.1: the hero's 15 px caster throws 10 px left and 10 px
+// down. steps 1: a shadow is one ramp colour darker. intensity 0.598 gives a flat surface the same light as
+// the round 5 key (0.75 at length 1.8).
+export const PLAN_KEY = Object.freeze({ dir: 0.75 * Math.PI, length: 1.1, maxLength: 16, steps: 1, tip: 0, bias: 1, color: '#ffd08a', intensity: 0.598 });
+export const PLAN_SHADOW = 24;           // px: a wall top throws its painted shadow this far left and this far down
 const CYAN = '#3fe0ff';
 
-// Floor ramps. Every floor shape uses ramp entry 3, and the entry below it is the key shadow of that zone.
-// Stretched to 8 steps by the renderer: OUT 2b 2b 2b 2b 2b 43 43 4a, MID 1a 2b 2b 43 43 4a 4a 6e, CEN 1a 2b 2b 4a 4a 6e 6e 6e.
-// So the key shadow is the dark violet #2b2536 in every zone, and the dark zone along the frame is that colour
-// too: a shadow that crosses it does not go to black.
+// Floor ramps. Every floor shape uses ramp entry 3, and the entry below it is the key shadow of that shape.
+// Stretched to 8 steps by the renderer: floor 1a 2b 2b 43 43 43 43 52, floorLit 1a 2b 2b 52 52 52 52 6e,
+// pool 1a 2b 2b 62 62 62 62 62. So a key shadow is the dark violet #2b2536 on all three, which is also the
+// colour of the painted wall shadows (shade, one colour: a key shadow inside it changes nothing).
+// Round 6 added two colours to B1 (28): #524a60, the lit floor, and #62504f, the warm floor under the hero.
 export const PLAN_LOOK = Object.freeze({
+  floor: ['#1a1220', '#2b2536', '#433c50', '#433c50', '#524a60'],
+  floorLit: ['#1a1220', '#2b2536', '#524a60', '#524a60', '#6e5f52'],
+  shade: ['#2b2536', '#2b2536', '#2b2536'],
+  pool: ['#1a1220', '#2b2536', '#62504f', '#62504f', '#62504f'],
+  // Lamp light on the floor: one flat teal, a step lighter than the lit floor next to it.
+  wedge: ['#1f5a66', '#1f5a66', '#1f5a66'],
+  // The visor light on the floor ahead of the hero.
+  glow: ['#2b7b86', '#2b7b86', '#2b7b86'],
+  // A trace that lies in a painted wall shadow.
+  traceShade: ['#3a1d10', '#3a1d10', '#3a1d10'],
+  // Round 5 names, kept for the descent, which still draws the round 5 floor (see API.md, round 6 plan view).
   floorOut: ['#2b2536', '#2b2536', '#2b2536', '#433c50', '#4a555c'],
   floorMid: ['#1a1220', '#2b2536', '#433c50', '#4a555c', '#6e5f52'],
   floorCen: ['#1a1220', '#2b2536', '#4a555c', '#6e5f52', '#6e5f52'],
-  // The warm pool under the hero, entry 5: the outer step is the warm grey, the inner step the mid copper.
-  // In a key shadow each falls one colour (to the floor violet, to the dark copper).
-  poolOut: ['#1a1220', '#2b2536', '#433c50', '#6e5f52', '#6e5f52'],
-  poolIn: ['#1a1220', '#3a1d10', '#6b3216', '#a2501f', '#a2501f'],
-  // Lamp light on the floor: entry 2 is the wedge, entry 4 its core next to the lamp.
-  wedge: ['#12303a', '#1a4350', '#1f5a66', '#2b7b86'],
 });
 const F_BASE = 3;
-// The three floor zones as octagons [x0, y0, x1, y1, chamfer], in px. The floor itself is 24..456 by 24..248
-// with 56 px chamfers. The mid zone is 14 px inside it. The centre zone is the lightest.
-export const PLAN_ZONES = Object.freeze({ mid: [38, 38, 442, 234, 48], cen: [86, 68, 394, 204, 40] });
-export const PLAN_POOL = Object.freeze({ outer: 80, inner: 40 });   // diameters in px
-// The lamp wedge: half width at the wall, half width at the far end, length; then the same for its core.
-const WEDGE = Object.freeze({ near: 9, far: 15, len: 24, cNear: 6, cFar: 9, cLen: 10 });
+// The floor is the octagon 24..456 by 24..248 with 56 px chamfers. Zones as [x0, y0, x1, y1, chamfer], in px:
+// `mid` is the whole floor (the base tone), `cen` is the lit zone, one step lighter.
+export const PLAN_ZONES = Object.freeze({ mid: [24, 24, 456, 248, 56], cen: [72, 60, 408, 212, 40] });
+export const PLAN_POOL = Object.freeze({ radius: 30 });             // px
+// The lamp wedge: half width at the wall, half width at the far end, length (the last px row is dithered).
+export const PLAN_WEDGE = Object.freeze({ near: 9, far: 13, len: 16 });
+// The visor bar on the floor, by facing (0 = east, 2 = south): where its middle is from the feet, and its size.
+// It lies past the figure on the screen, so it also shows when the hero looks away from the camera.
+export const PLAN_GLOW = Object.freeze([
+  [17, -3, 2, 10], [14, 7, 0, 0], [0, 6, 10, 2], [-14, 7, 0, 0], [-17, -3, 2, 10], [-15, -30, 0, 0], [0, -35, 10, 2], [15, -30, 0, 0],
+]);
+
+// The frame tiles as [x0, y0, w, h, kind]. Every third tile is a wide one (52 px between two of 25 px).
+// kind: '#' raised, 'o' raised with a bolt, '=' recessed panel, 'W' wide with two bolts, 'L' wide with a lamp,
+// 'c' corner block.
+const ROW_TOP = '=W#oL==Lo#W=', ROW_BOTTOM = '=L#oW==Wo#L=', COL = 'oW==Wo';
+export const PLAN_TILES = Object.freeze((() => {
+  const out = [];
+  for (const [y0, row] of [[2, ROW_TOP], [252, ROW_BOTTOM]]) for (let g = 0; g < 4; g++) {
+    const x0 = 25 + 108 * g;
+    out.push([x0, y0, 25, 16, row[g * 3]], [x0 + 27, y0, 52, 16, row[g * 3 + 1]], [x0 + 81, y0, 25, 16, row[g * 3 + 2]]);
+  }
+  for (const x0 of [2, 462]) for (let g = 0; g < 2; g++) {
+    const y0 = 25 + 112 * g;
+    out.push([x0, y0, 16, 26, COL[g * 3]], [x0, y0 + 28, 16, 54, COL[g * 3 + 1]], [x0, y0 + 84, 16, 26, COL[g * 3 + 2]]);
+  }
+  for (const [x0, y0] of [[2, 2], [458, 2], [2, 248], [458, 248]]) out.push([x0, y0, 20, 20, 'c']);
+  return out.map((t) => Object.freeze(t));
+})());
+
+// The 8 wall lamps: the lamp, the point of the floor edge in front of it (fx, fy), the unit vector into the
+// room, and the turn of the slit. The two lamps of the top wall are on the wide tiles at x 186 and 294 and the
+// slit of the top-left chamfer is 7 px down its tile, so the HUD panel (0..146 by 0..26 px) covers no lamp.
+const DG = Math.SQRT1_2;
+const CORNERS = [[24, 24, 1, 1], [456, 24, -1, 1], [24, 248, 1, -1], [456, 248, -1, -1]];
+export const PLAN_LAMPS = Object.freeze((() => {
+  const out = [];
+  for (const t of PLAN_TILES) if (t[4] === 'L') { const top = t[1] < 100, x = t[0] + t[2] / 2; out.push({ x, y: t[1] + 8, fx: x, fy: top ? 24 : 248, nx: 0, ny: top ? 1 : -1, rot: 0 }); }
+  for (const [cx, cy, sx, sy] of CORNERS) {
+    const d = sx > 0 && sy > 0 ? 5 : 0;                 // the top-left slit: down the chamfer
+    out.push({ x: cx + sx * 15 - d, y: cy + sy * 15 + d, fx: cx + sx * 28 - d, fy: cy + sy * 28 + d, nx: sx * DG, ny: sy * DG, rot: sx * sy > 0 ? -Math.PI / 4 : Math.PI / 4 });
+  }
+  return out.map((l) => Object.freeze(l));
+})());
 
 // Copper traces on the floor, in px. Each is a polyline with 0, 45 or 90 degree runs, as in the reference.
 export const PLAN_TRACES = [

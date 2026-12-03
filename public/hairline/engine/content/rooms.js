@@ -123,8 +123,8 @@ export const LOOK = Object.freeze({
   // Its two shadow colours are the deck's, so a key shadow cuts through lit and unlit deck as one shape.
   deckLit: ['#3a1d10', '#4a555c', '#6e5f52', '#ffd08a', '#ffd08a', '#ffd08a'],
   // The deck beside a signal wire: one flat cyan step (round 6: #bff8ff; round 5 had the grey #b6c2c6, which did
-  // not read as light from the wire). In a key shadow it falls to the teal and the dark cyan.
-  deckTint: ['#3a1d10', '#0b5a73', '#2b7b86', '#bff8ff', '#bff8ff', '#bff8ff'],
+  // not read as light from the wire). In a key shadow it is the deck's shadow grey in the core and teal at the tip.
+  deckTint: ['#3a1d10', '#4a555c', '#2b7b86', '#bff8ff', '#bff8ff', '#bff8ff'],
   // The core of the glossy streak on the deck: #f2e6d0, with the deck's shadow colours (round 6).
   deckGloss: ['#3a1d10', '#4a555c', '#6e5f52', '#f2e6d0', '#f2e6d0', '#f2e6d0'],
   // The side of the slab (round 6): navy. As 8 steps: 0 #04080c, 1-2 #08121a, 3 #0c1c26, 4 #12303a (the long side),
