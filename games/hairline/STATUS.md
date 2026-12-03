@@ -3,6 +3,8 @@
 Read `docs/BRIEF.md` first. Update this file at the end of every round and after every compaction.
 
 ## Round
+Round 2 in progress (2026-12-03): references locked with fal (anchor r2_2). Engine workflow wf_82e564cf-372 and the descent zoom agent are building `public/hairline/engine/`. Landed so far: core, render, light, descent (about 3.6k lines). Not yet landed: phys, anim, views, content. The Phase 2 and Phase 3 lines below are older than this note.
+
 Round 1 closed (recorder, 2026-12-03). View plan: side scroller, then top down, then 3D (user). Higgsfield credits ran out, so no AI reference was made except one probe.
 
 ## Phases
