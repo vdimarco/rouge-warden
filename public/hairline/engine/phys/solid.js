@@ -5,14 +5,15 @@
 import { createEvents } from '../core/events.js';
 import { planRollTable } from './plan.js';
 
+// Round 3 (audit A2): the tier C hero is 10 nm wide. At 0.4167 nm per px that is 24 px, so the box is a 24 px cube.
+// A cube keeps the same size on a floor and on a fin wall. Speeds, pull, jump and roll are round 2 times 1.4.
 export const SOLID = Object.freeze({
-  half: [4, 4, 4], run: 90, accel: 1080, stop: 1350,
-  pull: 1350, maxFall: 240, jump: 180, airGrace: 12,   // airGrace in sub steps before the pull goes back to the floor
-  rollFrames: 18, rollDist: 48, iframeFrom: 3, iframeTo: 14, rollCool: 9, hurtFrames: 30,
+  half: [12, 12, 12], run: 126, accel: 1512, stop: 1890,
+  pull: 1890, maxFall: 336, jump: 252, airGrace: 12,   // airGrace in sub steps before the pull goes back to the floor
+  rollFrames: 18, rollDist: 67, iframeFrom: 3, iframeTo: 14, rollCool: 9, hurtFrames: 30,
   sub: 2, eps: 1e-6,
 });
 const UP = [0, -1, 0];
-const ROLL = planRollTable();
 
 // Solid world: boxes { x, y, z, w, h, d, walk } (min corner and size). walk:true lets a hero walk on its faces.
 export function createSolidWorld(room) {
@@ -36,11 +37,30 @@ export function createSolidWorld(room) {
     }
     return { moved: s * allowed, hit };
   }
-  return { boxes, sweepAxis };
+  // Lift a body out of any box it overlaps, along axis a in direction s (1 or -1). Returns the distance moved.
+  function liftOut(p, half, a, s) {
+    const o1 = (a + 1) % 3, o2 = (a + 2) % 3;
+    let moved = 0;
+    for (let pass = 0; pass < 8; pass++) {
+      let push = 0;
+      for (const b of boxes) {
+        if (p[o1] + half[o1] <= b.min[o1] + EPS || p[o1] - half[o1] >= b.max[o1] - EPS) continue;
+        if (p[o2] + half[o2] <= b.min[o2] + EPS || p[o2] - half[o2] >= b.max[o2] - EPS) continue;
+        if (p[a] + half[a] <= b.min[a] + EPS || p[a] - half[a] >= b.max[a] - EPS) continue;
+        const d = s > 0 ? b.max[a] - (p[a] - half[a]) : (p[a] + half[a]) - b.min[a];
+        if (d > push) push = d;
+      }
+      if (push === 0) break;
+      p[a] += s * push; moved += push;
+    }
+    return moved;
+  }
+  return { boxes, sweepAxis, liftOut };
 }
 
 export function createSolidController(opts = {}) {
   const P = { ...SOLID, ...(opts.params || {}) };
+  const ROLL = planRollTable(P.rollFrames, P.rollDist);
   const events = createEvents();
   const state = {
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, facing: 1, yawMove: 0, ground: false,
@@ -48,9 +68,10 @@ export function createSolidController(opts = {}) {
     hopsLeft: 0, squash: { x: 1, y: 1 }, dropT: 0, hp: opts.hp ?? 100,
     px: 0, py: 0, pz: 0, hurtT: 0, rollCool: 0, airT: 0, rdir: [0, 0, 0],
   };
-  const ctrl = { state, events, moveMul: 1, yaw: 0 };
+  const half = [P.half[0], P.half[1], P.half[2]];
+  const ctrl = { state, events, moveMul: 1, yaw: 0, half };
   const p = [0, 0, 0], v = [0, 0, 0];
-  const half = P.half;
+  let fresh = false;
   const sync = () => { state.x = p[0]; state.y = p[1]; state.z = p[2]; state.vx = v[0]; state.vy = v[1]; state.vz = v[2]; };
 
   ctrl.setYaw = (yaw) => { ctrl.yaw = yaw; };
@@ -58,6 +79,7 @@ export function createSolidController(opts = {}) {
     p[0] = x; p[1] = y; p[2] = z; v[0] = v[1] = v[2] = 0;
     state.n = [0, -1, 0]; state.rolling = false; state.rollT = 0; state.airT = 0;
     state.px = x; state.py = y; state.pz = z; sync();
+    fresh = true;
   };
   ctrl.hurt = (amount) => {
     if (state.iframes) return false;
@@ -84,6 +106,11 @@ export function createSolidController(opts = {}) {
   const axisOf = (n) => (n[0] !== 0 ? 0 : n[1] !== 0 ? 1 : 2);
 
   ctrl.step = (input, world, dt = 1 / 60) => {
+    // First tick after a spawn: a spawn point inside the floor is lifted onto it (a room may still use an old height).
+    if (fresh) {
+      fresh = false;
+      if (world.liftOut && world.liftOut(p, half, 1, -1) > 0) sync();
+    }
     state.px = state.x; state.py = state.y; state.pz = state.z;
     const ix = input.axis('left', 'right'), iy = input.axis('down', 'up');
     if (input.pressed('jump')) state.jumpBuf = 6;

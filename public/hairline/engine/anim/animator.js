@@ -22,7 +22,7 @@ export function createAnimator(rig, opts = {}) {
     rig, quality: opts.quality || 'high',
     clipId: null, clip: null, t: 0, speed: 1, finished: false,
     facing: rig.view === 'side' ? 1 : 0,
-    time: 0, flags: { iframes: false }, warnings: 0, flashT: 0,
+    time: 0, flags: { iframes: false }, warnings: 0, flashT: 0, yaw: 0,
     stateOverride: null,
   };
   const manual = {};                       // params set by setParam
@@ -187,6 +187,8 @@ export function createAnimator(rig, opts = {}) {
   };
   A.clearParam = (id) => { delete manual[id]; };
   A.setFacing = (f) => { A.facing = f; };
+  // 3d rigs only: turn about the y axis for drawing, in degrees. 0 shows the back, 180 the face.
+  A.setYaw = (deg) => { A.yaw = deg; };
   A.setVelocity = (vx, vy) => { vel = { x: vx, y: vy }; originSet = false; };
   A.setOrigin = (x, y) => { origin = { x, y }; originSet = true; };
   A.setState = (s) => { A.stateOverride = s; };
@@ -302,7 +304,7 @@ export function createAnimator(rig, opts = {}) {
     return { view: rig.view, bones, params: pr, chains: {}, state: clip.state, facing: rig.view === 'side' ? 1 : 0, iframes: false };
   };
 
-  const drawOpts = (o) => ({ facing: A.facing, flash: A.flashT > 0, ...o });
+  const drawOpts = (o) => ({ facing: A.facing, yaw: A.yaw, flash: A.flashT > 0, ...o });
   A.toShapes = (pose, org, o = {}) => buildShapes(rig, pose || A.pose(), org, drawOpts(o));
   A.toLights = (pose, org, o = {}) => buildLights(rig, pose || A.pose(), org, drawOpts(o));
   A.toSolid = (pose, org, o = {}) => buildSolid(rig, pose || A.pose(), org, drawOpts(o));

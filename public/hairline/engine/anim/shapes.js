@@ -476,11 +476,10 @@ export function buildLights(rig, pose, origin, opts = {}) {
       const pts = pose.chains[chain.id], e = pts[pts.length - 1];
       W3[0] = e.x; W3[1] = e.y; W3[2] = wb.z || 0;
     }
-    const pz = W3[2];
     toScreen(A3, W3[0], W3[1], W3[2]);
     let k = L.k;
     if (L.latch) k *= pose.params.latch ?? 0;
-    out.push({ x: A3[0], y: A3[1], z: S.view === 'side' ? 0 : pz, color: L.color, radius: L.radius, intensity: k, shadow: L.shadow, kind: 'point', id: L.id });
+    out.push({ x: A3[0], y: A3[1], z: S.view === 'side' ? 0 : A3[2], color: L.color, radius: L.radius, intensity: k, shadow: L.shadow, kind: 'point', id: L.id });
   }
   S.rig = null; S.pose = null;
   return out;

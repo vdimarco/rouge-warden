@@ -1,8 +1,5 @@
 // Springs, Verlet chains, hit stop, shake. Fixed tick only (dt = 1/60).
 
-import { createRng } from '../core/rng.js';
-import { approach } from './util.js';
-
 // Damped spring. k = stiffness, zeta = damping ratio. Sub steps keep it stable.
 export function createSpring({ k = 200, zeta = 0.6, x = 0, v = 0 } = {}) {
   const c = 2 * zeta * Math.sqrt(k);
@@ -88,28 +85,8 @@ export function createVerletChain({ n = 10, stick = 3, iters = 6, damp = 0.985, 
   return chain;
 }
 
-// Hit stop. kind: 'light' 3, 'heavy' 6, 'kill' 8 frames, or a number.
-export const HITSTOP = Object.freeze({ light: 3, heavy: 6, kill: 8 });
-export function createHitStop() {
-  const h = { left: 0 };
-  h.trigger = (kind) => { h.left = Math.max(h.left, typeof kind === 'number' ? kind : HITSTOP[kind] || 0); };
-  // Call once per tick. Returns true while the attacker and target must stay frozen.
-  h.tick = () => { if (h.left > 0) { h.left--; return true; } return false; };
-  Object.defineProperty(h, 'frozen', { get: () => h.left > 0 });
-  return h;
-}
-
-// Shake: trauma 0.3 light, 0.5 heavy, 0.8 kill. Decay 1.5 per s. Offset is whole px, max 4. Can be off.
-export const TRAUMA = Object.freeze({ light: 0.3, heavy: 0.5, kill: 0.8 });
-export function createTrauma({ max = 4, decay = 1.5, enabled = true, seed = 7 } = {}) {
-  const rng = createRng(seed);
-  const t = { value: 0, max, decay, enabled };
-  t.add = (a) => { t.value = Math.min(1, t.value + (typeof a === 'string' ? TRAUMA[a] || 0 : a)); };
-  t.step = (dt = 1 / 60) => { t.value = approach(t.value, 0, t.decay * dt); };
-  t.offset = () => {
-    if (!t.enabled || t.value <= 0) return { x: 0, y: 0 };
-    const m = t.max * t.value * t.value;
-    return { x: Math.round((rng.float() * 2 - 1) * m), y: Math.round((rng.float() * 2 - 1) * m) };
-  };
-  return t;
-}
+// Hit stop and shake live in anim/fx.js (audit E7). There is one behaviour, and this file passes it on.
+// createHitStop(): trigger(kind or ticks), step() once per tick (true while frozen), frozen, remaining, scale, jitter(), clear().
+// createTrauma({ decay, max, enabled, seed }): add(kind or amount, direction?), step(dt), trauma, shake (whole px, one read per tick).
+// HITSTOP is the tick table: tiny 1, light 3, heavy 6, kill 8. An unknown kind throws.
+export { createHitStop, createTrauma, TRAUMA, HIT_STOP_TICKS as HITSTOP } from '../anim/fx.js';

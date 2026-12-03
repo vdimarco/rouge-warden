@@ -4,18 +4,22 @@
 import { createEvents } from '../core/events.js';
 import { approach } from './util.js';
 
+// Round 3 (audit A2): the hero is 20 px wide and about 34 px tall with the antenna. The collider is 14 x 28.
+// Every length and speed is the round 2 value times 1.4. Gravity is times 1.4 too, so all times stay the same.
+// The frame counts (coyote, buffer, roll, i-frames) did not change. Tiles stay 16 px.
 export const SIDE = Object.freeze({
-  w: 12, h: 18,
-  run: 135, accel: 1500, stop: 1800, airMult: 0.65,
-  gravUp: 1350, gravDownMul: 1.15, maxFall: 240, fastFall: 330,
-  hang: 0.5, hangSpeed: 60,
-  jump: 185, varJump: 12, hop: 148, hops: 1,
+  w: 14, h: 28,
+  run: 189, accel: 2100, stop: 2520, airMult: 0.65,
+  gravUp: 1890, gravDownMul: 1.15, maxFall: 336, fastFall: 462,
+  hang: 0.5, hangSpeed: 84,
+  jump: 259, varJump: 12, hop: 207, hops: 1,
   coyote: 6, buffer: 6,
-  rollFrames: 24, rollSpeed: 200, rollTailFrom: 16, rollTailSpeed: 60,
+  rollFrames: 24, rollSpeed: 280, rollTailFrom: 16, rollTailSpeed: 84,
   iframeFrom: 3, iframeTo: 15, rollCool: 9, hurtFrames: 30,
-  cornerUp: 6, ledgeSide: 4,
-  clingSlide: 30, kickFrames: 8, kickSpeed: 150,
-  dropFrames: 12,
+  cornerUp: 8, ledgeSide: 6,
+  clingSlide: 42, kickFrames: 8, kickSpeed: 210,
+  dropFrames: 12, dropSpeed: 84,
+  hopNearBase: 10, hopNearMax: 34,   // px: a press this near the floor while falling waits for the landing
 });
 
 // Roll speed at roll tick t (1..rollFrames).
@@ -96,7 +100,7 @@ export function createSideController(opts = {}) {
     let jumped = false;
     if (state.jumpBuf > 0 && !state.rolling) {
       if (wasGround && down && world.onOneWayOnly(box)) {
-        state.dropT = P.dropFrames; state.jumpBuf = 0; state.vy = 60; state.ground = false;
+        state.dropT = P.dropFrames; state.jumpBuf = 0; state.vy = P.dropSpeed; state.ground = false;
         input.consume('jump');
       } else if (wasGround || state.coyote > 0) {
         input.consume('jump');
@@ -108,7 +112,7 @@ export function createSideController(opts = {}) {
         startJump(P.jump, 'wall');
         state.cling = 0; jumped = true;
       } else if (input.pressed('jump') && state.hopsLeft > 0) {
-        const reach = Math.min(24, state.vy * 0.1 + 7);
+        const reach = Math.min(P.hopNearMax, state.vy * 0.1 + P.hopNearBase);
         const near = state.vy > 0 && world.groundDistance(box, Math.ceil(reach), state.dropT > 0) >= 0;
         if (!near) {
           input.consume('jump');

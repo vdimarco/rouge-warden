@@ -1,11 +1,14 @@
 // Phys tests. Run: node qa/hairline/phys.test.mjs
+// Round 3 (audit A2): the hero grew. Side collider 14 x 28, plan radius 8, solid box 24 px cube.
+// Lengths and speeds are the round 2 numbers times 1.4. Frame counts are the same. The numbers below follow that.
 import assert from 'node:assert/strict';
 import { createInput } from '../../public/hairline/engine/core/index.js';
 import {
   parseRoom, createTileWorld, createSideController, createPlanController, createSolidController,
   createSolidWorld, createParticles, createSpring, createVerletChain, createHitStop, createTrauma,
-  hashState, planRollTable, TILE,
+  hashState, planRollTable, TILE, HITSTOP, TRAUMA,
 } from '../../public/hairline/engine/phys/index.js';
+import * as animFx from '../../public/hairline/engine/anim/fx.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -62,10 +65,11 @@ function jumpRise(holdTicks) {
   }
   return FY - minY;
 }
-t('side: held jump rises 48 px or a little more, under 56', () => {
+// Was 48 to 56. 49 px times 1.4 is 69: the jump clears 4 tiles (64 px) and not 5.
+t('side: held jump rises 64 px or a little more, under 72', () => {
   const rise = jumpRise(60);
   console.log('   held rise', rise);
-  assert.ok(rise >= 48 && rise < 56, `rise ${rise}`);
+  assert.ok(rise >= 64 && rise < 72, `rise ${rise}`);
 });
 t('side: tap jump rises less than half of a held jump', () => {
   const tap = jumpRise(1), held = jumpRise(60);
@@ -101,12 +105,20 @@ function tryLedge(h, hop) {
   }
   return g.st.y === FY - h && g.st.x > 192;
 }
-t('side: 48 px ledge is reached, 64 px ledge is not without the hop', () => {
-  assert.ok(tryLedge(48, false), 'reach 48');
-  assert.ok(!tryLedge(64, false), '64 must not be reached');
+// Was 48 and 64 px (3 and 4 tiles). The larger hero reaches 4 tiles with a jump and 5 with the hop.
+t('side: 64 px ledge is reached, 80 px ledge is not without the hop', () => {
+  assert.ok(tryLedge(64, false), 'reach 64');
+  assert.ok(!tryLedge(80, false), '80 must not be reached');
 });
-t('side: 64 px ledge is reached with the air hop', () => {
-  const g = rig(ledgeRows(64));
+t('side: 80 px and 96 px ledges are reached with the air hop', () => {
+  // 96 px needs the hop near the top of the jump (tick 21). 80 px has slack.
+  for (const [h, at] of [[80, 30], [96, 22]]) {
+    const q = rig(ledgeRows(h));
+    q.ctrl.spawn(185, FY); q.tick();
+    for (let i = 0; i < 120; i++) q.tick({ right: true, jump: i < at || i >= at + 3 });
+    assert.equal(q.st.y, FY - h, `ledge ${h}`);
+  }
+  const g = rig(ledgeRows(80));
   g.ctrl.spawn(185, FY); g.tick();
   let hops = 0; g.ctrl.events.on('hop', () => hops++);
   for (let i = 0; i < 120; i++) {
@@ -115,7 +127,7 @@ t('side: 64 px ledge is reached with the air hop', () => {
     g.tick({ right: true, ...phase });
   }
   assert.equal(hops, 1);
-  assert.equal(g.st.y, FY - 64);
+  assert.equal(g.st.y, FY - 80);
 });
 
 // ---------- side: coyote and buffer
@@ -178,12 +190,51 @@ t('side: roll is 24 frames, i-frames on ticks 3 to 15, hit at frame 8 does no da
   e.tick({ roll: true, right: true }); e.tick({ right: true });
   assert.equal(e.ctrl.hurt(20), true); assert.equal(e.st.hp, 80);
 });
-t('side: run speed is 135 px/s', () => {
+// Was 135. 135 times 1.4 is 189.
+t('side: run speed is 189 px/s', () => {
   const g = rig(FLOOR); g.ctrl.spawn(20, FY); g.tick();
   for (let i = 0; i < 30; i++) g.tick({ right: true });
   const x0 = g.st.x;
   for (let i = 0; i < 60; i++) g.tick({ right: true });
-  assert.ok(Math.abs(g.st.x - x0 - 135) <= 2, `${g.st.x - x0}`);
+  assert.ok(Math.abs(g.st.x - x0 - 189) <= 2, `${g.st.x - x0}`);
+});
+// New in round 3. Round 2 covered 70 px (3.9 body heights of 18). 98 px is 3.5 body heights of 28.
+t('side: roll covers 98 px', () => {
+  const g = rig(FLOOR); g.ctrl.spawn(60, FY); g.tick();
+  const x0 = g.st.x;
+  g.tick({ roll: true, right: true });
+  for (let i = 0; i < 24; i++) g.tick();
+  assert.ok(!g.st.rolling);
+  assert.ok(Math.abs(g.st.x - x0 - 98) <= 2, `${g.st.x - x0}`);
+});
+// New in round 3. The collider is 28 px tall and tiles are 16 px.
+t('side: a 1 tile high gap blocks the hero, a 2 tile gap lets it pass', () => {
+  const gap = (tiles) => {
+    const rows = FLOOR.map((r) => r);
+    // A wall from x = 160 to 239 that leaves `tiles` open rows above the floor.
+    for (let ty = 0; ty < 15 - tiles; ty++) rows[ty] = '.'.repeat(10) + '#'.repeat(5) + '.'.repeat(15);
+    const g = rig(rows); g.ctrl.spawn(100, FY); g.tick();
+    for (let i = 0; i < 120; i++) g.tick({ right: true });
+    return g.st;
+  };
+  const one = gap(1);
+  assert.equal(one.x, 160 - 7, `stopped at the wall, x ${one.x}`);
+  assert.ok(one.ground);
+  const two = gap(2);
+  assert.ok(two.x > 240 + 7, `walked through, x ${two.x}`);
+  assert.equal(two.y, FY);
+  // A roll does not shrink the collider, so it does not pass the 1 tile gap either.
+  const rows = FLOOR.map((r) => r);
+  for (let ty = 0; ty < 14; ty++) rows[ty] = '.'.repeat(10) + '#'.repeat(5) + '.'.repeat(15);
+  const r = rig(rows); r.ctrl.spawn(120, FY); r.tick();
+  r.tick({ right: true, roll: true });
+  for (let i = 0; i < 30; i++) r.tick({ right: true });
+  assert.equal(r.st.x, 160 - 7);
+  // The collider is 14 px wide, so it fits a 1 tile wide shaft.
+  const shaft = FLOOR.map((row, ty) => (ty < 15 ? '#'.repeat(6) + '.' + '#'.repeat(23) : row));
+  const f = rig(shaft); f.ctrl.spawn(104, 100);
+  for (let i = 0; i < 90; i++) f.tick();
+  assert.equal(f.st.y, FY, 'fell down the 1 tile shaft');
 });
 
 // ---------- side: one way and slopes
@@ -248,21 +299,21 @@ t('no tunneling: a 2 px wall stops a body at any speed', () => {
   g.st.vx = 20000; g.st.vy = 0;
   g.ctrl.state.vx = 20000;
   for (let i = 0; i < 5; i++) g.tick({ right: true, roll: false });
-  assert.ok(g.st.x <= 30 * 16 - 6);
+  assert.ok(g.st.x <= 30 * 16 - 7);   // half width is 7 now
 });
 
 // ---------- cling
 t('side: cling slows the slide and the wall kick jumps away', () => {
   const rows = FLOOR.map((r) => '#' + r.slice(1));
   const g = rig(rows, createSideController, { ctrl: { abilities: { cling: true } } });
-  g.ctrl.spawn(16 + 6, FY - 60);
+  g.ctrl.spawn(16 + 7, FY - 60);   // half width 7
   let maxVy = 0; const ev = [];
   g.ctrl.events.on('wall', () => ev.push('wall'));
   for (let i = 0; i < 20; i++) { g.tick({ left: true }); maxVy = Math.max(maxVy, g.st.vy); }
-  assert.equal(g.st.cling, -1); assert.ok(maxVy <= 30.01, `slide ${maxVy}`);
+  assert.equal(g.st.cling, -1); assert.ok(maxVy <= 42.01, `slide ${maxVy}`);   // slide cap 30 times 1.4
   g.tick({ left: true, jump: true });
   assert.deepEqual(ev, ['wall']);
-  assert.ok(g.st.vx > 100 && g.st.vy < -100);
+  assert.ok(g.st.vx > 140 && g.st.vy < -140);   // kick 210, jump 259
 });
 
 // ---------- determinism
@@ -291,7 +342,8 @@ function planRig(rows) {
   return { world, ctrl, st: ctrl.state, tick };
 }
 const OPEN = (() => { const r = []; for (let y = 0; y < 30; y++) r.push(y === 0 || y === 29 ? '#'.repeat(40) : '#' + '.'.repeat(38) + '#'); return r; })();
-t('plan: speed is 90 px/s and diagonals are normalized', () => {
+// Was 90. 90 times 1.4 is 126.
+t('plan: speed is 126 px/s and diagonals are normalized', () => {
   const a = planRig(OPEN); a.ctrl.spawn(100, 200);
   for (let i = 0; i < 10; i++) a.tick({ up: true });
   const y0 = a.st.y; for (let i = 0; i < 60; i++) a.tick({ up: true });
@@ -300,7 +352,7 @@ t('plan: speed is 90 px/s and diagonals are normalized', () => {
   for (let i = 0; i < 10; i++) b.tick({ up: true, right: true });
   const x0 = b.st.x, y1 = b.st.y; for (let i = 0; i < 60; i++) b.tick({ up: true, right: true });
   const diag = Math.hypot(b.st.x - x0, b.st.y - y1);
-  assert.ok(Math.abs(straight - 90) < 1, `${straight}`);
+  assert.ok(Math.abs(straight - 126) < 1, `${straight}`);
   assert.ok(Math.abs(diag - straight) < 0.5, `${diag} vs ${straight}`);
   assert.equal(b.st.facing8, 7);
 });
@@ -309,34 +361,47 @@ t('plan: pushing diagonally into a wall slides along it and does not catch on se
   for (let i = 0; i < 200; i++) g.tick({ up: true, right: true });   // reach the right wall
   const x = g.st.x, y = g.st.y;
   for (let i = 0; i < 60; i++) g.tick({ up: true, right: true });
-  assert.ok(g.st.x <= 39 * 8 - 4 + 1e-6, 'inside the wall');
-  assert.ok(y - g.st.y > 20 || g.st.y <= 8 + 4 + 0.01, 'kept sliding or reached the top wall');
-  // run along a long flat wall made of many tiles: speed along the wall stays near 90 times cos 45
-  const h = planRig(OPEN); h.ctrl.spawn(40, 12);
+  assert.ok(g.st.x <= 39 * 8 - 8 + 1e-6, 'inside the wall');   // radius 8
+  assert.ok(y - g.st.y > 20 || g.st.y <= 8 + 8 + 0.01, 'kept sliding or reached the top wall');
+  // run along a long flat wall made of many tiles: speed along the wall stays near 126 times cos 45 (89)
+  const h = planRig(OPEN); h.ctrl.spawn(40, 16);
   for (let i = 0; i < 5; i++) h.tick({ up: true, right: true });
   const xs = h.st.x; for (let i = 0; i < 60; i++) h.tick({ up: true, right: true });
-  assert.ok(h.st.x - xs > 60, `slide speed ${h.st.x - xs}`);
-  assert.ok(Math.abs(h.st.y - 12) < 1e-6 || Math.abs(h.st.y - 8 - 4) < 1e-6);
+  assert.ok(h.st.x - xs > 84, `slide speed ${h.st.x - xs}`);
+  assert.ok(Math.abs(h.st.y - 16) < 1e-6);
 });
 t('plan: round a convex corner without sticking', () => {
   const rows = OPEN.map((r) => r);
   const put = (y, x) => { rows[y] = rows[y].slice(0, x) + '#' + rows[y].slice(x + 1); };
   for (let y = 10; y < 15; y++) for (let x = 20; x < 25; x++) put(y, x);
-  const g = planRig(rows); g.ctrl.spawn(20 * 8 - 4 - 2, 200); // left of the block, below it
+  const g = planRig(rows); g.ctrl.spawn(20 * 8 - 8 - 2, 200); // left of the block, below it
   // push up and right: slides up along the block's left face, passes the corner
   for (let i = 0; i < 200; i++) g.tick({ up: true, right: true });
   assert.ok(g.st.y < 10 * 8, `got past the block top, y ${g.st.y}`);
 });
-t('plan: roll covers 48 px in 18 frames, i-frames on ticks 3 to 14', () => {
-  const tbl = planRollTable(); assert.ok(Math.abs(tbl.reduce((a, b) => a + b, 0) - 48) < 1e-9);
+// Was 48 px. 48 times 1.4 is 67.
+t('plan: roll covers 67 px in 18 frames, i-frames on ticks 3 to 14', () => {
+  const tbl = planRollTable(); assert.ok(Math.abs(tbl.reduce((a, b) => a + b, 0) - 67) < 1e-9);
   const g = planRig(OPEN); g.ctrl.spawn(100, 100);
   g.tick({ right: true, roll: true });
   const x0 = g.st.x - tbl[0]; const fl = [g.st.iframes];
   for (let i = 2; i <= 18; i++) { g.tick({ right: true }); fl.push(g.st.iframes); }
-  assert.ok(Math.abs(g.st.x - x0 - 48) < 0.01, `${g.st.x - x0}`);
+  assert.ok(Math.abs(g.st.x - x0 - 67) < 0.01, `${g.st.x - x0}`);
   const on = fl.map((f, i) => (f ? i + 1 : 0)).filter(Boolean);
   assert.equal(on[0], 3); assert.equal(on[on.length - 1], 14);
   g.tick({ right: true }); assert.ok(!g.st.rolling);
+});
+// New in round 3. The circle is 16 px across and plan tiles are 8 px.
+t('plan: a 1 tile corridor blocks the hero, 2 and 3 tile corridors let it pass', () => {
+  const through = (open) => {
+    const rows = OPEN.map((r, y) => (y >= 12 && y < 12 + open ? r : r.slice(0, 20) + '####' + r.slice(24)));
+    const g = planRig(rows); g.ctrl.spawn(100, 12 * 8 + open * 4);
+    for (let i = 0; i < 120; i++) g.tick({ right: true });
+    return g.st.x;
+  };
+  assert.ok(through(1) <= 20 * 8 - 8 + 0.01, `1 tile: x ${through(1)}`);
+  assert.ok(through(2) > 24 * 8 + 8, `2 tiles: x ${through(2)}`);
+  assert.ok(through(3) > 24 * 8 + 8, `3 tiles: x ${through(3)}`);
 });
 
 // ---------- solid
@@ -351,11 +416,11 @@ function solidRig(boxes, yaw = 0) {
 }
 const FLOOR3 = { x: -400, y: 0, z: -400, w: 800, h: 40, d: 800 };
 t('solid: walks on the floor at the run speed and stays on it', () => {
-  const g = solidRig([FLOOR3]); g.ctrl.spawn(0, -4, 0);
+  const g = solidRig([FLOOR3]); g.ctrl.spawn(0, -12, 0);   // half height is 12 now
   for (let i = 0; i < 20; i++) g.tick({ up: true });
   const z0 = g.st.z; for (let i = 0; i < 60; i++) g.tick({ up: true });
-  assert.ok(Math.abs(z0 - g.st.z - 90) < 1.5, `${z0 - g.st.z}`);
-  assert.ok(g.st.ground); assert.ok(Math.abs(g.st.y + 4) < 0.01);
+  assert.ok(Math.abs(z0 - g.st.z - 126) < 1.5, `${z0 - g.st.z}`);   // was 90
+  assert.ok(g.st.ground); assert.ok(Math.abs(g.st.y + 12) < 0.01);
 });
 t('solid: no tunneling through a thin wall at huge speed', () => {
   const wall = { x: -50, y: -100, z: -60, w: 100, h: 100, d: 2 };
@@ -368,7 +433,7 @@ t('solid: no tunneling through a thin wall at huge speed', () => {
 });
 t('solid: a fin side wall turns the pull and the hero walks up it', () => {
   const fin = { x: -60, y: -300, z: -40, w: 120, h: 300, d: 10, walk: true };   // face at z=-30 looks toward +z
-  const g = solidRig([FLOOR3, fin]); g.ctrl.spawn(0, -4, 0);
+  const g = solidRig([FLOOR3, fin]); g.ctrl.spawn(0, -12, 0);
   const surf = []; g.ctrl.events.on('surface', (e) => surf.push(e.to.join(',')));
   for (let i = 0; i < 60; i++) g.tick({ up: true });
   assert.deepEqual(g.st.n, [0, 0, 1], 'normal is the wall');
@@ -383,16 +448,42 @@ t('solid: a fin side wall turns the pull and the hero walks up it', () => {
 });
 t('solid: a wall that is not walkable does not turn the pull', () => {
   const wall = { x: -60, y: -80, z: -40, w: 120, h: 80, d: 10 };
-  const g = solidRig([FLOOR3, wall]); g.ctrl.spawn(0, -4, 0);
+  const g = solidRig([FLOOR3, wall]); g.ctrl.spawn(0, -12, 0);
   for (let i = 0; i < 90; i++) g.tick({ up: true });
   assert.deepEqual(g.st.n, [0, -1, 0]); assert.ok(g.st.ground);
 });
-t('solid: roll covers 48 px', () => {
-  const g = solidRig([FLOOR3]); g.ctrl.spawn(0, -4, 0);
+// Was 48 px.
+t('solid: roll covers 67 px', () => {
+  const g = solidRig([FLOOR3]); g.ctrl.spawn(0, -12, 0);
   for (let i = 0; i < 5; i++) g.tick();
   const z0 = g.st.z; g.tick({ up: true, roll: true });
   for (let i = 0; i < 17; i++) g.tick({ up: true });
-  assert.ok(Math.abs(z0 - g.st.z - 48) < 1.5, `${z0 - g.st.z}`);
+  assert.ok(Math.abs(z0 - g.st.z - 67) < 1.5, `${z0 - g.st.z}`);
+});
+// New in round 3. SCALE.md: fin gap 34 nm is 82 px, fin 19 px wide and 101 px tall. The hero is 24 px (10 nm).
+t('solid: the 24 px hero walks through the 82 px fin gap, and a 20 px gap stops it', () => {
+  const fins = (gap) => [FLOOR3,
+    { x: -gap / 2 - 19, y: -101, z: -200, w: 19, h: 101, d: 160 },
+    { x: gap / 2, y: -101, z: -200, w: 19, h: 101, d: 160 }];
+  const a = solidRig(fins(82)); a.ctrl.spawn(0, -12, 0);
+  assert.deepEqual(a.ctrl.half, [12, 12, 12]);
+  for (let i = 0; i < 150; i++) a.tick({ up: true });
+  assert.ok(a.st.z < -200 - 12, `passed the fins, z ${a.st.z}`);
+  // It can also hug one fin: 82 - 24 leaves 58 px to spare.
+  const c = solidRig(fins(82)); c.ctrl.spawn(41 - 12, -12, 0);
+  for (let i = 0; i < 150; i++) c.tick({ up: true });
+  assert.ok(c.st.z < -200 - 12, `passed along the fin face, z ${c.st.z}`);
+  const b = solidRig(fins(20)); b.ctrl.spawn(0, -12, 0);
+  for (let i = 0; i < 150; i++) b.tick({ up: true });
+  assert.ok(Math.abs(b.st.z - (-40 + 12)) < 0.01, `stopped at the fin ends, z ${b.st.z}`);
+});
+// New in round 3. Rooms written for the old 8 px box spawn at y = -4. That point is inside the floor for the new box.
+t('solid: a spawn inside the floor is lifted onto it on the first tick', () => {
+  const g = solidRig([FLOOR3]); g.ctrl.spawn(0, -4, 0);
+  g.tick();
+  assert.ok(Math.abs(g.st.y + 12) < 0.01, `y ${g.st.y}`);
+  for (let i = 0; i < 30; i++) g.tick({ up: true });
+  assert.ok(g.st.ground); assert.ok(Math.abs(g.st.y + 12) < 0.01);
 });
 
 // ---------- particles
@@ -408,6 +499,19 @@ t('particles: pool holds 2048, drops the oldest, draws records, deterministic', 
   };
   const a = run(), b = run(); assert.deepEqual(a, b); assert.ok(a.c < 2048);
 });
+// Audit E8, phys side. A new seed must restart the particle stream, or a replay after setSeed differs.
+t('particles: reseed empties the pool and replays the same stream', () => {
+  const p = createParticles(64, 5);
+  const shot = () => { p.emit({ n: 40, x: 0, y: 0, speed: [10, 80], life: [0.3, 1], color: 1 }); for (let i = 0; i < 10; i++) p.step(1 / 60); return hashState(p.draw([]).length ? p.draw([]) && Array.from(snap(p)) : []); };
+  const first = shot();
+  const drift = shot();            // the stream moved on, so the same call gives other particles
+  assert.notEqual(first, drift);
+  p.reseed(5); assert.equal(p.count, 0);
+  assert.equal(shot(), first);
+  p.reseed(6); assert.notEqual(shot(), first);
+  p.reseed(); assert.equal(shot(), first, 'no argument means the first seed');
+});
+function snap(p) { const out = []; p.draw(out); return out.map((r) => [r.x, r.y]); }
 t('particles: 2048 live cost well under 1 ms per step', () => {
   const p = createParticles(2048, 1);
   const out = [];
@@ -450,13 +554,21 @@ t('spring settles; hit stop counts frames; shake is whole px and off when off', 
   const s = createSpring({ k: 200, zeta: 0.6 });
   for (let i = 0; i < 120; i++) s.step(10);
   assert.ok(Math.abs(s.x - 10) < 0.01);
+  // Audit E7: phys passes on the anim hit stop and trauma. tick() is now step(), offset() is now the shake getter.
   const h = createHitStop(); h.trigger('heavy');
-  let f = 0; while (h.tick()) f++; assert.equal(f, 6);
-  h.trigger('kill'); h.trigger('light'); f = 0; while (h.tick()) f++; assert.equal(f, 8);
+  let f = 0; while (h.step()) f++; assert.equal(f, 6);
+  h.trigger('kill'); h.trigger('light'); f = 0; while (h.step()) f++; assert.equal(f, 8);
+  assert.throws(() => h.trigger('nope'), /unknown kind/);
   const tr = createTrauma(); tr.add('kill');
-  const o = tr.offset(); assert.ok(Number.isInteger(o.x) && Number.isInteger(o.y));
+  const o = tr.shake; assert.ok(Number.isInteger(o.x) && Number.isInteger(o.y));
   assert.ok(Math.abs(o.x) <= 4);
-  tr.enabled = false; assert.deepEqual(tr.offset(), { x: 0, y: 0 });
+  tr.enabled = false; assert.deepEqual(tr.shake, { x: 0, y: 0 });
+  assert.deepEqual(HITSTOP, { tiny: 1, light: 3, heavy: 6, kill: 8 });
+  assert.deepEqual(TRAUMA, { light: 0.3, heavy: 0.5, kill: 0.8 });
+});
+t('E7: phys and anim give the same hit stop and trauma functions', () => {
+  assert.equal(createHitStop, animFx.createHitStop);
+  assert.equal(createTrauma, animFx.createTrauma);
 });
 
 console.log(`${n} tests passed`);

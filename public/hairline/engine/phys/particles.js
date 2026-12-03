@@ -5,7 +5,7 @@ import { CONFIG } from '../core/config.js';
 import { createRng } from '../core/rng.js';
 
 export function createParticles(max = CONFIG.maxParticles, seed = 1) {
-  const rng = createRng(seed);
+  let rng = createRng(seed);
   const x = new Float32Array(max), y = new Float32Array(max);
   const vx = new Float32Array(max), vy = new Float32Array(max);
   const life = new Float32Array(max), maxLife = new Float32Array(max);
@@ -95,5 +95,7 @@ export function createParticles(max = CONFIG.maxParticles, seed = 1) {
     return out.length;
   }
   function clear() { alive.fill(0); count = 0; head = 0; }
-  return { max, emit, step, draw, clear, get count() { return count; } };
+  // Start again from a seed: empty pool, new stream. After this a replay gives the same particles.
+  function reseed(s = seed) { clear(); rng = createRng(s); }
+  return { max, emit, step, draw, clear, reseed, get count() { return count; } };
 }

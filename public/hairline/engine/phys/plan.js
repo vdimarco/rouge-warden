@@ -3,9 +3,11 @@
 
 import { createEvents } from '../core/events.js';
 
+// Round 3 (audit A2): the hero footprint is 20 px wide. The circle radius is 8, so the art overhangs by 2 px a side.
+// Speeds and the roll are the round 2 values times 1.4. Frame counts did not change.
 export const PLAN = Object.freeze({
-  radius: 4, run: 90, accel: 1080, stop: 1350,       // 5 frames to full speed, 4 to stop
-  rollFrames: 18, rollDist: 48, iframeFrom: 3, iframeTo: 14, rollCool: 9, hurtFrames: 30,
+  radius: 8, run: 126, accel: 1512, stop: 1890,      // 5 frames to full speed, 4 to stop
+  rollFrames: 18, rollDist: 67, iframeFrom: 3, iframeTo: 14, rollCool: 9, hurtFrames: 30,
   maxStep: 2,                                        // px per collision sub step
 });
 
@@ -16,7 +18,6 @@ export function planRollTable(frames = PLAN.rollFrames, dist = PLAN.rollDist) {
   const sum = w.reduce((a, b) => a + b, 0);
   return w.map((v) => (dist * v) / sum);
 }
-const ROLL = planRollTable();
 
 // Push a circle out of solid tiles. Returns { x, y, nx, ny } (ny, nx: summed push direction).
 // A face that touches another solid tile is skipped, so the circle does not catch on seams.
@@ -63,6 +64,7 @@ export function resolveCircle(world, x, y, r) {
 
 export function createPlanController(opts = {}) {
   const P = { ...PLAN, ...(opts.params || {}) };
+  const ROLL = planRollTable(P.rollFrames, P.rollDist);
   const events = createEvents();
   const state = {
     x: 0, y: 0, vx: 0, vy: 0, facing: 1, facing8: 0, ground: true,

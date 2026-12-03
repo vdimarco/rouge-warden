@@ -26,32 +26,90 @@ t('rig checks name the check number', () => {
   };
   bad((j) => { j.bones[2].parent = 'head'; }, 1);                              // parent after child
   bad((j) => { j.parts.find((p) => p.id === 'head').prim.size = [16, 8]; }, 2); // silhouette
+  bad((j) => { j.bones.find((b) => b.id === 'head').pos = [0, 8]; }, 2);        // 32 tall: too short
   bad((j) => { j.palette.SHELL_L = '#123456'; }, 3);                           // colour not in palette
   bad((j) => { j.clips.find((c) => c.id === 'idle').keys[0].b.torso = 40; }, 4); // over the limit
   bad((j) => { const c = j.clips.find((c) => c.id === 'run'); c.keys[c.keys.length - 1].b.torso = 11; }, 7); // loop mismatch
-  bad((j) => { j.parts[3].z = j.parts[4].z; }, 9);                              // same z
+  bad((j) => { j.parts.find((p) => p.id === 'torso').z = j.parts.find((p) => p.id === 'head').z; }, 9); // same z, no join tag
+  bad((j) => { j.parts.find((p) => p.id === 'shinNear').join = 'other'; }, 9);  // same z, different join tags
   const e = getRigData('killer_particle');
   e.parts.push({ id: 'antennaX', bone: 'body', prim: { t: 'rbox', size: [1, 4] }, z: 9, mat: { ramp: ['ST_D'] }, outline: 'none' });
   assert.throws(() => loadRig(e), (er) => er.check === 6);
 });
 
-t('hero side is 12 x 24 at rest and draws the locked look', () => {
+// The hero follows refs/locked/hero_sheet.jpg at the audit A2 size. The old checks (12 x 24, a visor
+// slit, stowed arms, four pad feet) were for the F1 stand-in, which the audit voided.
+t('hero side is 20 x 34 at rest and draws the locked look', () => {
   const rig = rigs.hero_side;
   const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { zBase: 0 });
   const b = recordBounds(recs);
-  near(b.w, 12, 0.51, 'width'); near(b.h, 24, 0.51, 'height');
-  const rs = rasterize(recs, -8, -26, 16, 28);
+  near(b.w, 20, 0.51, 'width'); near(b.h, 34, 0.51, 'height');
+  const rs = rasterize(recs, -14, -38, 28, 40);
   const st = coverStats(rs);
-  assert.ok(st.h >= 23 && st.h <= 25 && st.w >= 11 && st.w <= 13, 'raster ' + st.w + 'x' + st.h);
-  // Colours: cream shell, cyan visor, amber tip.
+  assert.ok(st.h >= 33 && st.h <= 35 && st.w >= 19 && st.w <= 21, 'raster ' + st.w + 'x' + st.h);
+  // Colours: cream shell, cyan visor, copper pipe, amber tip.
   const hexes = new Set(recs.flatMap((r) => (r.ramp || [r.palette])));
-  for (const c of ['#f2e6d0', '#c9b79a', '#6e5f52', '#5ff3ff', '#ffb23d', '#1a1220']) assert.ok(hexes.has(c), 'missing colour ' + c);
+  for (const c of ['#f2e6d0', '#c9b79a', '#6e5f52', '#5ff3ff', '#e8ffff', '#d9772c', '#ffb23d', '#1a1220']) assert.ok(hexes.has(c), 'missing colour ' + c);
   assert.ok(recs.some((r) => r.emissive && r.emissive.color === '#5ff3ff'), 'visor glows');
+  assert.ok(recs.some((r) => r.emissive && r.emissive.color === '#e8ffff' && r.emissive.k > 1), 'visor core is brighter');
   assert.ok(recs.some((r) => r.emissive && r.emissive.color === '#ffb23d'), 'antenna tip glows');
-  // Arms are stowed at rest.
-  assert.ok(!recs.some((r) => r.id === 'armNear'));
-  // Four pad feet: two per foot.
-  assert.equal(recs.filter((r) => r.id === 'padNear' || r.id === 'padFar').length, 4);
+  const by = (id) => { const r = recs.find((x) => x.id === id); assert.ok(r, 'part ' + id); return r; };
+  // The head is the read: it is the widest part, wider than the torso, and about 20 x 13.
+  const head = by('head'), torso = by('torso');
+  near(head.w, 20, 1e-9); assert.ok(head.h >= 13 && head.h <= 14);
+  near(torso.w, 14, 1e-9); near(torso.h, 10, 1e-9);
+  for (const r of recs) assert.ok(r.w === undefined || r.w <= head.w, r.id + ' is wider than the head');
+  // The visor is a panel on the front half of the head, not a slit: at least 8 x 4, inside a dark bezel.
+  const visor = by('visor'), bezel = by('bezel'), core = by('visorCore');
+  assert.ok(visor.w >= 8 && visor.h >= 4, 'visor panel ' + visor.w + 'x' + visor.h);
+  assert.ok(visor.x > head.x && visor.x - visor.w / 2 >= head.x, 'visor on the front half');
+  assert.ok(bezel.w > visor.w && bezel.h > visor.h && bezel.palette === '#1a1220');
+  assert.ok(core.w < visor.w && core.h < visor.h && core.z > visor.z && visor.z > bezel.z && bezel.z > head.z);
+  // Two arms and two legs, always drawn (no stowed arms, no pad feet).
+  for (const id of ['armNear', 'foreNear', 'handNear', 'armFar', 'thighNear', 'shinNear', 'soleNear', 'thighFar', 'shinFar', 'soleFar', 'slot', 'ear', 'collar']) by(id);
+  assert.ok(!recs.some((r) => /^pad|^pack/.test(r.id)), 'no pad feet, no backpack');
+  // The antenna rises, bends to the front and ends in the amber tip.
+  const pipe = by('antenna'), bend = by('antennaArm'), tip = by('tip');
+  assert.ok(bend.x > pipe.x && tip.x > bend.x, 'bend goes forward');
+  near(b.y0, Math.min(bend.y - bend.h / 2, tip.y - tip.h / 2), 1e-9, 'the bend is the top of the hero');
+});
+
+t('hero parts use three flat tones and never lean on light for form', () => {
+  // Each shell piece has one of three ramps. With the outline colour first, the lit steps of a ramp
+  // are one tone over most of the light range, so the form does not need dither.
+  for (const id of ['hero_side', 'hero_top', 'hero_3d']) {
+    const rig = rigs[id];
+    const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { zBase: 0 });
+    const tones = new Set();
+    for (const r of recs) {
+      assert.equal(r.normalMode, 'flat', id + ' ' + r.id + ' is drawn flat');
+      if (!r.ramp || !r.ramp.includes('#c9b79a')) continue;
+      assert.equal(r.ramp[0], '#1a1220', id + ' ' + r.id + ' ramp starts at the outline colour');
+      const count = (h) => r.ramp.filter((c) => c === h).length;
+      const main = ['#f2e6d0', '#c9b79a', '#6e5f52'].find((h) => count(h) >= 2);
+      assert.ok(main, id + ' ' + r.id + ' has a main tone: ' + r.ramp);
+      tones.add(main);
+    }
+    assert.deepEqual([...tones].sort(), ['#6e5f52', '#c9b79a', '#f2e6d0'], id + ' uses light, mid and dark');
+  }
+});
+
+t('pieces with one join tag share a z; ramps are made once and shared between frames', () => {
+  const rig = rigs.hero_side;
+  const a = createAnimator(rig);
+  const r1 = a.toShapes(a.poseAt('run', 0.05), { x: 0, y: 0 });
+  const r2 = a.toShapes(a.poseAt('run', 0.15), { x: 3, y: 0 });
+  const z = (list, id) => list.find((r) => r.id === id).z;
+  assert.equal(z(r1, 'thighNear'), z(r1, 'shinNear')); assert.equal(z(r1, 'shinNear'), z(r1, 'soleNear'));
+  assert.notEqual(z(r1, 'thighNear'), z(r1, 'thighFar'));
+  assert.equal(r1.length, r2.length);
+  for (let i = 0; i < r1.length; i++) {
+    assert.notEqual(r1[i], r2[i], 'records are new objects');
+    if (r1[i].ramp) { assert.equal(r1[i].ramp, r2[i].ramp, 'same ramp array for ' + r1[i].id); assert.ok(Object.isFrozen(r1[i].ramp)); }
+    if (r1[i].emissive) assert.equal(r1[i].emissive, r2[i].emissive, 'same emissive object for ' + r1[i].id);
+  }
+  // The rest of the record is per frame.
+  assert.notEqual(r1.find((r) => r.id === 'thighNear').rot, r2.find((r) => r.id === 'thighNear').rot);
 });
 
 t('shapes are valid records and every colour is in a palette', () => {
@@ -82,12 +140,12 @@ t('hot carrier has palette variants for B1 and B3', () => {
   assert.throws(() => loadRig(bad), (e) => e.check === 3);
 });
 
-t('hero hurt box is 12 x 18 on the feet; roll swaps it and i-frames remove it', () => {
+t('hero hurt box is 14 x 28 on the feet; roll swaps it and i-frames remove it', () => {
   const rig = rigs.hero_side;
   const a = createAnimator(rig);
   const hb = a.hurtBoxes();
   assert.equal(hb.length, 2 - 1);
-  near(hb[0].w, 12, 1e-9); near(hb[0].h, 18, 1e-9); near(hb[0].y - hb[0].h / 2, 0, 1e-9, 'bottom at feet');
+  near(hb[0].w, 14, 1e-9); near(hb[0].h, 28, 1e-9); near(hb[0].y - hb[0].h / 2, 0, 1e-9, 'bottom at feet');
   a.play('roll', { blend: 0 });
   run(a, 5 / 60);               // after frame 2 (4 ticks)
   assert.equal(a.flags.iframes, true);
@@ -95,7 +153,7 @@ t('hero hurt box is 12 x 18 on the feet; roll swaps it and i-frames remove it', 
   run(a, 0.2);
   assert.equal(a.flags.iframes, false);
   const low = rig.hurtBoxes(rig.restPose(), 'roll');
-  assert.equal(low.length, 1); near(low[0].h, 10, 1e-9);
+  assert.equal(low.length, 1); near(low[0].h, 14, 1e-9); near(low[0].y - low[0].h / 2, 0, 1e-9, 'low box sits on the feet');
 });
 
 t('two-bone IK reaches targets inside the reach', () => {
@@ -107,7 +165,7 @@ t('two-bone IK reaches targets inside the reach', () => {
 });
 
 t('hero leg IK: foot lands on the target in side and 3d', () => {
-  for (const [id, thigh, foot, tgt] of [['hero_side', 'thighNear', 'footNear', [-2.5, 1.5]], ['hero_side', 'thighFar', 'footFar', [1.5, 1.5]], ['hero_3d', 'thighL', 'footL', [-2.5, 1.5, 0]]]) {
+  for (const [id, thigh, foot, tgt] of [['hero_side', 'thighNear', 'footNear', [-4.75, 0.75]], ['hero_side', 'thighFar', 'footFar', [1.25, 0.75]], ['hero_3d', 'thighL', 'footL', [-4, 0.875, 0]]]) {
     const rig = rigs[id];
     const a = createAnimator(rig);
     a.ik.foot(thigh, ...tgt.slice(0, rig.view === '3d' ? 3 : 2));
@@ -123,17 +181,17 @@ t('hero leg IK: foot lands on the target in side and 3d', () => {
 t('foot planting: a planted foot does not slide while the body moves', () => {
   const rig = rigs.hero_side;
   const a = createAnimator(rig);
-  // A 45 degree slope y = x + 2.5 (world, y up). The planted foot pivot sits on it at x = -1.
-  const slopeY = (x) => x + 2.5;
+  // A 45 degree slope y = x + 3.25 (world, y up). The planted foot pivot sits on it at x = -2.5.
+  const slopeY = (x) => x + 3.25;
   a.setOrigin(0, 0);
-  a.ik.plant('thighNear', -1, slopeY(-1));
+  a.ik.plant('thighNear', -2.5, slopeY(-2.5));
   a.update(1 / 60);
   for (let i = 1; i <= 20; i++) {
     a.setOrigin(i * 0.04, i * 0.015);          // the body walks slowly up the slope
     a.update(1 / 60);
     const p = a.pose().bones.footNear;
-    near(p.x + i * 0.04, -1, 0.03, 'world x ' + i);
-    near(p.y + i * 0.015, slopeY(-1), 0.03, 'world y ' + i);
+    near(p.x + i * 0.04, -2.5, 0.03, 'world x ' + i);
+    near(p.y + i * 0.015, slopeY(-2.5), 0.03, 'world y ' + i);
   }
   a.ik.release('thighNear');
 });
@@ -167,33 +225,40 @@ t('springs: overshoot depends on damping, small tiers do not overshoot', () => {
   near(a.x, 3, 0.01);
 });
 
+// The antenna is a bent pipe now (it was a 1 px Verlet whip on the stand-in). It is one stiff bone on
+// a spring that leans back with speed. The lean is the antenna angle relative to the head, in degrees;
+// positive is back.
 t('antenna leans back while running and settles with a small overshoot', () => {
   const rig = rigs.hero_side;
+  const lean = (an) => { const p = an.pose().bones; return p.antenna.rot - p.head.rot; };
   const a = createAnimator(rig, { quality: 'high' });
   a.play('run', { blend: 0 });
   a.setVelocity(135, 0);
   run(a, 1.0);
-  const lag = () => { const p = a.pose().chains.antennaChain; return p.at(-1).x - p[0].x; };
-  const running = lag();
-  // Same clip with no motion: the lean of the pose alone.
+  const running = lean(a);
+  // Same clip with no motion: no lean.
   const still = createAnimator(rig, { quality: 'high' });
   still.play('run', { blend: 0 });
   run(still, 1.0);
-  const base = (() => { const p = still.pose().chains.antennaChain; return p.at(-1).x - p[0].x; })();
-  assert.ok(running < base - 0.3, 'tip trails behind: running ' + running + ' still ' + base);
+  near(lean(still), 0, 0.01, 'no lean at rest');
+  assert.ok(running > 8 && running <= 16.01, 'tip trails behind while running: ' + running);
+  // The tip of the bend moves back by about 1 px.
+  const tipX = (an) => { const p = an.pose().bones.antenna; return p.x + 5 * Math.cos(p.rot * Math.PI / 180) - 4 * Math.sin(p.rot * Math.PI / 180); };
+  assert.ok(tipX(a) < tipX(still) - 0.5, 'tip x ' + tipX(a) + ' against ' + tipX(still));
+  // Facing left and moving left gives the same lean in the rig frame.
+  const l = createAnimator(rig); l.setFacing(-1); l.play('run', { blend: 0 }); l.setVelocity(-135, 0); run(l, 1.0);
+  near(lean(l), running, 0.01, 'mirrored');
   a.play('idle', { blend: 0 });
   a.setVelocity(0, 0);
-  const raw = [];
-  for (let i = 0; i < 150; i++) { a.update(1 / 60); raw.push(lag()); }
-  const final = raw.at(-1);
-  const trace = raw.map((v) => v - final);          // distance from where it settles
+  const trace = [];
+  for (let i = 0; i < 150; i++) { a.update(1 / 60); trace.push(lean(a)); }
   const start = trace[0];
-  assert.ok(Math.abs(start) > 0.15, 'it starts away from rest: ' + start);
-  const crossings = trace.reduce((c, v, i) => (i && Math.sign(v) !== Math.sign(trace[i - 1]) && Math.abs(v) > 0.005 && Math.abs(trace[i - 1]) > 0.005 ? c + 1 : c), 0);
-  assert.ok(crossings <= 2, 'at most one small overshoot: crossings ' + crossings);
-  const over = Math.max(...trace.map((v) => v * -Math.sign(start)));
-  assert.ok(over < Math.abs(start) * 0.5, 'overshoot is small: ' + over + ' of ' + start);
-  near(trace.at(-30), 0, 0.15, 'settled (idle breathing moves it a little)');
+  assert.ok(start > 4, 'it starts away from rest: ' + start);
+  const crossings = trace.reduce((c, v, i) => (i && Math.sign(v) !== Math.sign(trace[i - 1]) && Math.abs(v) > 0.3 && Math.abs(trace[i - 1]) > 0.3 ? c + 1 : c), 0);
+  assert.ok(crossings <= 2, 'at most one visible overshoot: crossings ' + crossings);
+  const over = Math.max(...trace.map((v) => -v));
+  assert.ok(over > 0.3 && over < start * 0.5, 'a small overshoot: ' + over + ' of ' + start);
+  near(trace.at(-1), 0, 0.2, 'settled');
 });
 
 t('verlet chain keeps stick length and stays finite', () => {
@@ -349,14 +414,29 @@ t('hero has the same clips by role in all three views', () => {
   for (const id of ['hero_side', 'hero_top', 'hero_3d']) assert.equal(rigs[id].palette.VISOR, '#5ff3ff');
 });
 
-t('hero top: footprint 12 x 12 at all 8 facings, antenna dot stays amber after a roll', () => {
+// Audit A2: the top-down hero is 20 px across (it was 12).
+t('hero top: footprint 20 across at all 8 facings, antenna tip stays amber after a roll', () => {
   const rig = rigs.hero_top;
   for (let f = 0; f < 8; f++) {
     const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { facing: f, zBase: 0 });
     const b = recordBounds(recs);
-    const lim = f % 2 ? 17.2 : 14.6;           // a turned square is 17 px across on a diagonal facing
-    assert.ok(b.w <= lim && b.h <= lim && Math.min(b.w, b.h) >= 11.4, 'facing ' + f + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
+    const lim = f % 2 ? 29.5 : 23.1;           // 17 deep and 20 across plus the lean; a diagonal facing is wider
+    assert.ok(b.w <= lim && b.h <= lim && Math.min(b.w, b.h) >= 15.9, 'facing ' + f + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
+    // The head top is 14 deep and 20 across at every facing, and it is the largest part.
+    const head = recs.find((r) => r.id === 'head');
+    near(head.w, 14, 1e-9); near(head.h, 20, 1e-9);
+    // The visor bar sits at the front edge of the head: ahead of the head centre along the facing.
+    const visor = recs.find((r) => r.id === 'visor');
+    const a8 = f * Math.PI / 4;
+    assert.ok((visor.x - head.x) * Math.cos(a8) + (visor.y - head.y) * Math.sin(a8) > 5, 'visor in front at facing ' + f);
   }
+  // Two feet and two hands (no pads). They peek out in front of the head.
+  const rest = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { facing: 0, zBase: 0 });
+  for (const id of ['footL', 'footR', 'handL', 'handR']) assert.ok(rest.some((r) => r.id === id), id);
+  assert.ok(!rest.some((r) => /^pad|^pack/.test(r.id)));
+  const headR = rest.find((r) => r.id === 'head');
+  for (const id of ['handL', 'handR']) { const h = rest.find((r) => r.id === id); assert.ok(h.x + h.w / 2 > headR.x + headR.w / 2 + 1, id + ' peeks out'); }
+  near(rig.hurtBoxes(rig.restPose())[0].r, 7, 1e-9, 'hurt circle');
   const a = createAnimator(rig, { clip: 'roll' });
   a.setFacing(0);
   a.play('roll', { blend: 0, restart: true });
@@ -369,7 +449,7 @@ t('hero top: footprint 12 x 12 at all 8 facings, antenna dot stays amber after a
   assert.ok(tip.ramp.includes('#ffb23d') && tip.emissive.color === '#ffb23d');
 });
 
-t('hero top: the antenna dot is drawn last (largest z)', () => {
+t('hero top: the antenna tip is drawn last (largest z)', () => {
   const rig = rigs.hero_top;
   const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 });
   assert.equal(recs.reduce((m, r) => (r.z > m.z ? r : m)).id, 'tip');
@@ -423,6 +503,72 @@ t('hero lights: visor and antenna tip', () => {
   const l = buildLights(rig, rig.restPose(), { x: 0, y: 0 });
   assert.deepEqual(l.map((x) => x.color).sort(), ['#5ff3ff', '#ffb23d']);
   assert.ok(l.every((x) => x.kind === 'point' && x.shadow === false));
+});
+
+// The solid view sees the hero from behind by default. yaw turns it.
+t('hero 3d: 24 x 41, back view by default, yaw 180 shows the visor', () => {
+  const rig = rigs.hero_3d;
+  const pose = rig.restPose();
+  const back = buildShapes(rig, pose, { x: 0, y: 0 }, { zBase: 0 });
+  const b = recordBounds(back);
+  near(b.w, 24, 0.51); near(b.h, 41, 0.51);
+  const top = (list, id) => { const r = list.find((x) => x.id === id); return r.z; };
+  // From behind the head covers the visor, and the two back slots are on top of the head.
+  assert.ok(top(back, 'visor') < top(back, 'head') && top(back, 'earL') > top(back, 'head'));
+  const front = buildShapes(rig, pose, { x: 0, y: 0 }, { zBase: 0, yaw: 180 });
+  assert.ok(top(front, 'visor') > top(front, 'head') && top(front, 'visorCore') > top(front, 'visor') && top(front, 'earL') < top(front, 'head'));
+  const bf = recordBounds(front);
+  near(bf.w, 24, 0.51); near(bf.h, 41, 0.51);
+  // The antenna bends to the model's left: screen left from behind, screen right from the front.
+  const tx = (list) => list.find((r) => r.id === 'tip').x;
+  assert.ok(tx(back) < -3 && tx(front) > 3);
+  near(tx(back), -tx(front), 1e-6);
+  // A quarter turn shows the side: the head is 16 deep.
+  const side = buildShapes(rig, pose, { x: 0, y: 0 }, { zBase: 0, yaw: 90 });
+  near(side.find((r) => r.id === 'head').w, 16, 1e-6);
+  // The animator passes yaw through.
+  const a = createAnimator(rig);
+  a.setYaw(180);
+  assert.ok(top(a.toShapes(null, { x: 0, y: 0 }), 'visor') > top(a.toShapes(null, { x: 0, y: 0 }), 'head'));
+  const lights = buildLights(rig, pose, { x: 0, y: 0 }, { yaw: 180 });
+  assert.equal(lights.length, 2);
+  near(lights.find((l) => l.color === '#5ff3ff').z, 8.4, 1e-6, 'the visor light is on the near side after the turn');
+});
+
+t('roll: the tucked body turns about its own centre and stays above the floor', () => {
+  for (const id of ['hero_side', 'hero_3d']) {
+    const rig = rigs[id];
+    const a = createAnimator(rig);
+    const clip = rig.clips.get('roll');
+    let turned = 0;
+    for (let f = 0; f <= clip.frames; f += 0.5) {
+      const p = a.poseAt('roll', f / clip.fps);
+      const b = recordBounds(buildShapes(rig, p, { x: 0, y: 0 }, { zBase: 0 }));
+      // Screen y is down and the feet line is y = 0. The body may dip 2 px at most (the outline and a corner).
+      assert.ok(b.y1 <= 2.01, id + ' frame ' + f + ' dips ' + b.y1.toFixed(2) + ' px under the floor');
+      if (id === 'hero_side') {
+        assert.ok(b.h <= 34.01, 'never taller than standing: ' + b.h.toFixed(1));
+        if (f >= 3 && f <= 8) assert.ok(b.h <= 26, 'tucked height at frame ' + f + ' is ' + b.h.toFixed(1));
+      }
+      turned = Math.min(turned, id === 'hero_side' ? p.bones.hip.rot : 0);
+    }
+    if (id === 'hero_side') near(turned, -360, 0.5, 'one full turn forward');
+    // It ends standing.
+    const end = a.poseAt('roll', clip.duration), rest = a.poseAt('idle', 0);
+    near(end.bones.head.y, rest.bones.head.y, 0.01, id + ' head back up');
+    near(((end.bones.head.x % 1) + 1) % 1, ((rest.bones.head.x % 1) + 1) % 1, 0.01);
+  }
+});
+
+t('arms swing in the run and the walk, opposite to the legs', () => {
+  const a = createAnimator(rigs.hero_side);
+  const p0 = a.poseAt('run', 0), p3 = a.poseAt('run', 3 / 24);
+  // Near leg forward at frame 0: the near arm (upperArmL) is back, the far arm forward. Mirrored at frame 3.
+  assert.ok(p0.bones.thighNear.rot > 20 && p0.bones.upperArmL.rot < -15 && p0.bones.upperArmR.rot > 15);
+  assert.ok(p3.bones.thighNear.rot < -20 && p3.bones.upperArmL.rot > 15 && p3.bones.upperArmR.rot < -15);
+  const t3 = createAnimator(rigs.hero_top);
+  const w0 = t3.poseAt('walk', 0), w3 = t3.poseAt('walk', 3 / 24);
+  assert.ok(w0.bones.footL.x > w0.bones.footR.x + 3 && w3.bones.footL.x < w3.bones.footR.x - 3, 'feet alternate');
 });
 
 t('facing -1 mirrors the body', () => {

@@ -49,8 +49,8 @@ export default {
     { id: 'torso', parent: 'hip', pos: [0, 0], len: 10, dir: [0, 1], lim: [-12, 12] },
     { id: 'head', parent: 'torso', pos: [0, 10], len: 13, dir: [0, 1], lim: [-15, 15] },
     { id: 'antenna', parent: 'head', pos: [-2, 13], len: 5, dir: [0, 1], lim: [-40, 40] },
-    ...leg('Near', -3), ...leg('Far', 3),
-    ...arm('L', -6), ...arm('R', 5, { mount: 'weaponMount' }),
+    ...leg('Near', -4), ...leg('Far', 2),
+    ...arm('L', -7), ...arm('R', 6, { mount: 'weaponMount' }),
   ],
   parts: [
     // Far side first: it sits behind the torso and peeks out in front.
@@ -64,9 +64,9 @@ export default {
     detail('torsoBase', 'torso', rbox(12, 2, 0), [0, 1], 23, O_D),
     detail('slot', 'torso', rbox(4, 1, 0), [4, 6.5], 24, ['OUT']),
     // Head: the big box. Light top band, dark bottom band, ear slot at the back, visor panel in front.
-    piece('head', 'head', rbox(20, 13, 3), [0, 6.5], 30, T_M),
-    detail('headLight', 'head', rbox(18, 2, 1), [0, 12], 31, O_L),
-    detail('headBase', 'head', rbox(18, 2, 1), [0, 1], 32, O_D),
+    piece('head', 'head', rbox(20, 13, 4), [0, 6.5], 30, T_M),
+    detail('headLight', 'head', rbox(16, 2, 1), [0, 12], 31, O_L),
+    detail('headBase', 'head', rbox(16, 2, 1), [0, 1], 32, O_D),
     detail('ear', 'head', rbox(2, 3, 0), [-6, 6.5], 33, ['OUT']),
     detail('bezel', 'head', rbox(10, 9, 1), [4, 6.5], 34, ['OUT']),
     detail('visor', 'head', rbox(8, 5, 0), [4, 6.5], 35, ['VISOR'], { emissive: VISOR_GLOW(16) }),
@@ -81,7 +81,7 @@ export default {
   ],
   chains: [
     // The antenna is a stiff pipe. It leans back with speed and wobbles when the speed changes.
-    { id: 'antennaLag', kind: 'spring', root: 'antenna', n: 1, stick: 0, k: 260, zeta: 0.35, drive: 'vel', gain: 0.1, range: 16 },
+    { id: 'antennaLag', kind: 'spring', root: 'antenna', n: 1, stick: 0, k: 260, zeta: 0.5, drive: 'vel', gain: 0.1, range: 16 },
     { id: 'headLag', kind: 'spring', root: 'head', n: 1, stick: 0, k: 200, zeta: 0.6 },
   ],
   boxes: {
