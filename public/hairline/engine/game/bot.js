@@ -169,14 +169,8 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
         return out;
       }
       if (!evadeParry || !parries) {
-        if (evade <= 7) {
-          // Roll through it. A ring in the plan view: roll along it, so the next ring is not met at once.
-          if (evRing && !side) {
-            const l = Math.hypot(evX, evY) || 1, T = game.room.tileSize;
-            let tx = -evY / l, ty = evX / l;
-            if (game.world.solidAt(Math.floor((hero.x + tx * 96) / T), Math.floor((hero.y + ty * 96) / T))) { tx = -tx; ty = -ty; }
-            evX = tx; evY = ty;
-          }
+        if (evade <= (evRing ? 5 : 7)) {
+          // Roll through it, toward where it comes from. A ring is thin and fast: a later roll is enough.
           go(evX, evY, side);
           if (side && !out.left && !out.right) out.right = true;
           out.roll = !rollHeld; rollHeld = out.roll;
@@ -219,7 +213,9 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
     const keepOff = hold ? ENEMIES.via_void.pitHalf + 13 : 0;
     if (hitSwitch && target === stand && d < BOSS.switchReach - 4) { out.interact = (tick & 1) === 0; }
     if (inReach && (side ? Math.abs(dx) : d) >= keepOff) {
-      go(dx, dy, side);
+      // Face the target, but do not walk into the middle of the boss: its rings start there.
+      if (side || target.kind !== 'boss' || d > tr + 14) go(dx, dy, side);
+      else if (d < tr + 8) go(-dx, -dy, side);
       if (wantUp) { out.up = true; out.left = false; out.right = false; }
       if (!holdFire && !(skill >= 0.7 && soon && (target.kind === 'boss' || target.state !== 'windup'))) out.attack = (tick & 1) === 0;
     } else if ((side ? Math.abs(dx) : d) < keepOff) go(-dx || 1, -dy, side);
