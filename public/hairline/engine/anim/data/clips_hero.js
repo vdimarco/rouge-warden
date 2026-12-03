@@ -45,17 +45,20 @@ function bodyClips(view) {
 
   // Roll: the tucked body turns once about its own centre, not about the hip, so the big head does
   // not swing through the floor. One key per frame keeps the hip on the circle.
-  //   R    distance from the hip to the body centre (middle of torso plus head)
-  //   BALL radius of the tucked body. The centre drops from standing height to BALL above the floor.
-  // The side view also shrinks the body a little while tucked (squash params). 3d has no squash.
-  const ROLL = is3 ? { hipY: 7, R: 14.5, ball: 18, squash: 1 } : { hipY: 6, R: 12, ball: 15.5, squash: 0.75 };
+  //   R       distance from the hip to the body centre (middle of torso plus head)
+  //   hw, hh  half width and half height of the torso plus head box
+  //   legs    room for the folded legs while the body is upright
+  // The centre height follows the turning box, so the low corner rides on the floor like a tumbling
+  // crate. The side view also shrinks the body a little while tucked (squash params). 3d has no squash.
+  const ROLL = is3 ? { hipY: 7, R: 14.5, hw: 8, hh: 14.5, legs: 4, squash: 1 } : { hipY: 6, R: 12, hw: 10, hh: 11.5, legs: 3.5, squash: 0.75 };
   const rollKeys = () => {
     const keys = [];
     const angAt = (f) => (f <= 2 ? -30 * f : f <= 7 ? -60 - 38 * (f - 2) : -250 - 22 * (f - 7));
     const tuckAt = (f) => (f <= 2 ? f / 2 : f <= 9 ? 1 : (12 - f) / 3);
     for (let f = 0; f <= 12; f++) {
       const th = angAt(f), u = tuckAt(f), a = th * Math.PI / 180;
-      const cy = (ROLL.hipY + ROLL.R) * (1 - u) + ROLL.ball * u;
+      const low = ROLL.hw * Math.abs(Math.sin(a)) + ROLL.hh * Math.abs(Math.cos(a)) + ROLL.legs * Math.max(0, Math.cos(a));
+      const cy = (ROLL.hipY + ROLL.R) * (1 - u) + low * u;
       const y = cy - ROLL.R * Math.cos(a) - ROLL.hipY;
       const s = 1 + (ROLL.squash - 1) * u;
       const b = m(legs(44 * u, -76 * u, 44 * u, -76 * u), { torso: R(-10 * u), head: is3 ? { rx: -10 * u } : -10 * u },

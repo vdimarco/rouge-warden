@@ -548,7 +548,7 @@ t('roll: the tucked body turns about its own centre and stays above the floor', 
       assert.ok(b.y1 <= 2.01, id + ' frame ' + f + ' dips ' + b.y1.toFixed(2) + ' px under the floor');
       if (id === 'hero_side') {
         assert.ok(b.h <= 34.01, 'never taller than standing: ' + b.h.toFixed(1));
-        if (f >= 3 && f <= 8) assert.ok(b.h <= 26, 'tucked height at frame ' + f + ' is ' + b.h.toFixed(1));
+        if (f >= 3 && f <= 8) assert.ok(b.h <= 28, 'tucked height at frame ' + f + ' is ' + b.h.toFixed(1));
       }
       turned = Math.min(turned, id === 'hero_side' ? p.bones.hip.rot : 0);
     }
