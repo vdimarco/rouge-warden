@@ -40,13 +40,13 @@ function robot(x, y, t) {
 
 function scene(t, cam) {
   const s = [];
-  s.push({ type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'teal', normalMode: 'flat', z: -50 });
-  for (let i = 0; i < 6; i++) s.push({ type: 'capsule', x: 40 + i * 80, y: 60 + (i % 2) * 70, w: 60, h: 8, rot: i % 2 ? 0 : Math.PI / 12 * 0, ramp: 'copper', bevel: 3, z: -20 + i });
-  s.push({ type: 'rbox', x: 240, y: 254, w: 480, h: 36, r: 3, ramp: 'steel', normalMode: 'edge', bevel: 2, z: 0, mask: 'outline' });
-  s.push({ type: 'rbox', x: 330, y: 226, w: 64, h: 10, r: 2, ramp: 'steel', bevel: 3, z: 2, mask: 'outline' });
-  s.push({ type: 'ring', x: 330, y: 180, w: 36, h: 7, ramp: 'cyan', bevel: 3, z: 6, mask: 'outline', emissive: { color: '#3fe0ff', k: 0.25 } });
-  s.push({ type: 'poly', x: 410, y: 214, pts: [0, -12, 5, -4, 12, 0, 5, 4, 0, 12, -5, 4, -12, 0, -5, -4], ramp: 'copper', z: 8, mask: 'outline', normalMode: 'sdf', bevel: 3 });
-  s.push({ type: 'circle', x: 200, y: 232, w: 18, ramp: 'copper', bevel: 5, z: 4, mask: 'outline' });
+  s.push({ type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'bg', normalMode: 'flat', z: -50 });
+  for (let i = 0; i < 6; i++) s.push({ type: 'capsule', x: 40 + i * 80, y: 60 + (i % 2) * 70, w: 60, h: 8, rot: i % 2 ? 0 : Math.PI / 12 * 0, ramp: 'warm', bevel: 3, z: -20 + i });
+  s.push({ type: 'rbox', x: 240, y: 254, w: 480, h: 36, r: 3, ramp: 'metal', normalMode: 'edge', bevel: 2, z: 0, mask: 'outline' });
+  s.push({ type: 'rbox', x: 330, y: 226, w: 64, h: 10, r: 2, ramp: 'metal', bevel: 3, z: 2, mask: 'outline' });
+  s.push({ type: 'ring', x: 330, y: 180, w: 36, h: 7, ramp: 'cool', bevel: 3, z: 6, mask: 'outline', emissive: { color: '#3fe0ff', k: 0.25 } });
+  s.push({ type: 'poly', x: 410, y: 214, pts: [0, -12, 5, -4, 12, 0, 5, 4, 0, 12, -5, 4, -12, 0, -5, -4], ramp: 'warm', z: 8, mask: 'outline', normalMode: 'sdf', bevel: 3 });
+  s.push({ type: 'circle', x: 200, y: 232, w: 18, ramp: 'warm', bevel: 5, z: 4, mask: 'outline' });
   s.push(...robot(120, 230, t));
   s.push(...robot(270 + Math.round(Math.sin(t) * 20), 212, t * 1.3));
   return s;

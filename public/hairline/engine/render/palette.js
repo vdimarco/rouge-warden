@@ -25,10 +25,18 @@ const NAMED = {
   hub: ['#14161d', '#2c323f', '#5f6b80', '#8793a8', '#b8c2d2'],
 };
 
+// Generic roles for every palette: bg, warm, cool, metal. Views use these names.
+const ROLES = {
+  B1: { bg: NAMED.teal, warm: NAMED.copper, cool: NAMED.cyan, metal: NAMED.steel },
+  B2: { bg: ['#0a0d1c', '#11162b', '#1a2140', '#242d56'], warm: NAMED.gold, cool: NAMED.violet, metal: NAMED.slate },
+  B3: { bg: ['#07071a', '#0d0f2a', '#151a44', '#1f2660'], warm: ['#ff7a2a', '#ffc46a', '#fff0c0'], cool: NAMED.mint, metal: NAMED.fin },
+  HUB: { bg: NAMED.hub, warm: ['#3a2a1a', '#6a4a2a', '#a87a3e', '#e0b060', '#ffe0a0'], cool: ['#12303a', '#1f5a66', '#3fe0ff'], metal: NAMED.hub },
+};
+
 export function namedRamps(paletteId) {
   const pal = new Set(paletteFor(paletteId).map(norm));
   const out = {};
-  for (const [id, list] of Object.entries(NAMED)) {
+  for (const [id, list] of Object.entries({ ...NAMED, ...(ROLES[paletteId] || {}) })) {
     const kept = list.filter((h) => pal.has(h));
     if (kept.length >= 3) out[id] = kept;
   }
