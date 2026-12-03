@@ -8,3 +8,4 @@ research/deadcells-gameplay.md added by research agent: Dead Cells gameplay and 
 research/lighting-shadows.md added by research agent: 2D lighting and shadow comparison, recommended SDF-lit deferred design, frame budget, quality ladder, Dead Cells look recipe
 - research agent (webgl): added research/webgl-pixel-rendering.md. WebGL2 pixel pipeline research with sources, shader sketches, SwiftShader test plan, text pipeline diagram.
 research/physics-animation.md added by research agent: platformer physics and animation research with Celeste constants read from source, proposed numbers table
+research agent: added research/hardscifi-scale.md (hard sci-fi scale facts, EUV, physics, transcript fact-check)
