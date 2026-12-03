@@ -97,6 +97,7 @@ export const FALL_LIMIT = 240;
 // The hero's line and trim in B1 are the B1 browns (hero_sheet.jpg has a brown line and brown trim, and the shared
 // set has no brown). views/side.js makes the same choice for the side rig.
 const HERO_COLORS = Object.freeze({ line: '#3a1d10', brown: '#6b3216', pipeD: '#a2501f' });
+const HERO_CAST = 34;                     // the height of the hero's caster for the key light (px)
 
 // Clip a convex polygon [[x, z], ...] to a box. Sutherland and Hodgman, one edge of the box at a time.
 function clipBox(pts, x0, z0, x1, z1) {
@@ -129,7 +130,7 @@ export function createSolidView() {
   // Casters for the key light, in screen px: the footprint of the stack and of the hero, each with a height.
   // The hero's footprint is 12 px square on the deck: a diamond 24 px wide, the width of the body.
   const stackOcc = { type: 'poly', x: 0, y: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0], height: 63 };
-  const heroOcc = { type: 'poly', x: 0, y: 0, pts: [-12, 0, 0, -6, 12, 0, 0, 6], height: 30 };
+  const heroOcc = { type: 'poly', x: 0, y: 0, pts: [-12, 0, 0, -6, 12, 0, 0, 6], height: HERO_CAST };
   const occluders = [stackOcc, heroOcc];
   const frame = {
     camera: { x: 0, y: 0, zoom: 1, view: 'solid' }, time: 0, dt: 1 / 60, palette: 'B1',
@@ -164,9 +165,11 @@ export function createSolidView() {
   // is world z + oz. The view copies that place into its own controller state each tick and does not step it:
   // the hero stays on the deck. view.clip is a clip id for a combat pose, or ''.
   view.clip = '';
+  view.flash = false;                    // the shell sets it for the white frames of a hit (as views/side.js)
+  view.stun = false;                     // the shell sets it while the hero is stunned: dark visor, marks over the head
   view.shakeX = 0; view.shakeY = 0;
   view.setDriver = (c, ox = 0, oz = 0) => {
-    driver = c || null; dox = ox; doz = oz; view.clip = ''; curClip = '';
+    driver = c || null; dox = ox; doz = oz; view.clip = ''; view.flash = false; view.stun = false; curClip = '';
     if (driver) { const s = ctrl.state, d = driver.state; ctrl.spawn(d.x - dox, -ctrl.half[1], d.y - doz); s.px = s.x; s.pz = s.z; }
   };
   function drive() {
@@ -505,7 +508,7 @@ export function createSolidView() {
   }
 
   const org = { x: 0, y: 0 };
-  const heroOpts = { zBase: 0, facing: 0, squash: null };
+  const heroOpts = { zBase: 0, facing: 0, squash: null, flash: false, stun: false, time: 0 };
   view.draw = (r, alpha) => {
     placeLayers();
     dyn.length = 0;
@@ -515,6 +518,7 @@ export function createSolidView() {
     const key = Math.round(4 * (h.wx + h.wz) - 2 * h.wy) + 3;
     const pose = anim.pose();
     heroOpts.zBase = key; heroOpts.facing = facing; heroOpts.squash = ctrl.state.squash;
+    heroOpts.flash = !!view.flash; heroOpts.stun = !!view.stun; heroOpts.time = tick;
     const hero = hero3d.build(pose, org, heroOpts);
     for (let i = 0; i < hero.length; i++) dyn.push(hero[i]);
     // The surface under the hero takes its shadows.
@@ -532,7 +536,7 @@ export function createSolidView() {
       shadowRec.z = key - 6; shadowRec.height = Math.min(63, Math.max(0, -gy));
       dyn.push(shadowRec);
       // The caster of the key light follows the feet. Only on the slab: the stack is noshadow.
-      heroOcc.x = gx; heroOcc.y = gsy; heroOcc.height = onDeck ? Math.max(0, 30 - lift) : 0;
+      heroOcc.x = gx; heroOcc.y = gsy; heroOcc.height = onDeck ? Math.max(0, HERO_CAST - lift) : 0;
     } else heroOcc.height = 0;
     const hl = hero3d.lights(pose, org, heroOpts);
     for (let i = 0; i < hl.length; i++) lights.push(hl[i]);
