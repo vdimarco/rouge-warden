@@ -139,7 +139,8 @@ export function createSolidView() {
   const hero3d = createHero3D(HERO_COLORS);
   const camera = { x: 0, y: 0, zoom: 1, view: 'solid', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
   const view = { id: 'solid', camera };
-  const yaw = 0;
+  // The deck is drawn turned 45 degrees (sx = x - z). A yaw of -45 degrees makes up move up the screen and right move right.
+  const yaw = -Math.PI / 4;
   let stBack = [], stWorld = [], moving = [], roomLights = [];
   const dyn = [], lights = [];
   // The contact shadow under the hero: a flat diamond as wide as the body, in the colour of the core of a key

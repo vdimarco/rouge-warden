@@ -86,6 +86,7 @@ export function createGame(opts = {}) {
     held: Object.fromEntries(BUTTONS.map((b) => [b, false])),
     pressed: Object.fromEntries(BUTTONS.map((b) => [b, false])),
     age: Object.fromEntries(BUTTONS.map((b) => [b, 1e9])),
+    turn: false,              // the shell sets this for a player in the solid room (game/hero.js keyAxes)
   };
   const run = {
     seed, slot: opts.slot ?? 1, view, tick: 0, status: 'playing', cleared: false,

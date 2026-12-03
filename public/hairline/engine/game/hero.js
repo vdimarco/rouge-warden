@@ -41,9 +41,24 @@ export function createHero(G, opts = {}) {
   let rel = false, rec = 0;
   let lockMove = false, lockJump = false, lockRoll = false;
 
+  // The keys as a direction on the floor. In the solid room the floor is drawn turned 45 degrees (screen x = x - y,
+  // screen y = (x + y) / 2), so a player's keys are turned back by the same angle: right moves right on the screen,
+  // up moves up. inp.turn is set by the shell for a player in the solid room only; the bot steers in floor axes.
+  const R = Math.SQRT1_2;
+  function keyAxes() {
+    const kx = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
+    const ky = (inp.held.down ? 1 : 0) - (inp.held.up ? 1 : 0);
+    if (side || !inp.turn) return [kx, ky];
+    return [(kx + ky) * R, (ky - kx) * R];
+  }
+
   // What the controller sees. The locks hide the buttons that the state does not allow.
   const shim = {
-    axis(neg, pos) { return lockMove ? 0 : (inp.held[pos] ? 1 : 0) - (inp.held[neg] ? 1 : 0); },
+    axis(neg, pos) {
+      if (lockMove) return 0;
+      if (!side && inp.turn && (neg === 'left' || neg === 'up')) return keyAxes()[neg === 'left' ? 0 : 1];
+      return (inp.held[pos] ? 1 : 0) - (inp.held[neg] ? 1 : 0);
+    },
     down(a) {
       if (a === 'jump') return inp.held.jump && !lockJump;
       if (a === 'down') return inp.held.down && !lockMove;
@@ -75,8 +90,7 @@ export function createHero(G, opts = {}) {
   function startAttack(idx) {
     h.act = 'attack'; h.t = 0; h.combo = idx; h.swing = G.nextSerial();
     inp.age.attack = 1e9;
-    const ax = (inp.held.right ? 1 : 0) - (inp.held.left ? 1 : 0);
-    const ay = (inp.held.down ? 1 : 0) - (inp.held.up ? 1 : 0);
+    const [ax, ay] = keyAxes();
     if (side) {
       if (ax) st.facing = ax;
       h.aimX = st.facing; h.aimY = 0; h.aimUp = !!inp.held.up;
@@ -85,7 +99,7 @@ export function createHero(G, opts = {}) {
         const l = Math.hypot(ax, ay);
         h.aimX = ax / l; h.aimY = ay / l;
         st.facing8 = (((Math.round(Math.atan2(ay, ax) / (Math.PI / 4)) % 8) + 8) % 8);
-        if (ax) st.facing = ax;
+        if (ax) st.facing = Math.sign(ax);
       } else {
         const a = (st.facing8 * Math.PI) / 4;
         h.aimX = Math.cos(a); h.aimY = Math.sin(a);

@@ -56,6 +56,12 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   assert.equal(hero3dFacing(100, 100, 0), 0);
   assert.equal(hero3dFacing(100, 100, 3), 0, 'a diagonal away from the old facing takes the x axis');
   assert.equal(hero3dFacing(100, 70, 1), 0, 'a clear lead of one axis wins');
+  // Screen-straight moves (the keys follow the screen): right is (+x, -z), left (-x, +z), down (+x, +z), up (-x, -z).
+  assert.equal(hero3dFacing(100, -100, 2), 0, 'right faces the camera when the old facing is not on it');
+  assert.equal(hero3dFacing(-100, 100, 3), 1, 'left faces the camera when the old facing is not on it');
+  assert.equal(hero3dFacing(-100, -100, 0), 3, 'up turns one step from the old facing');
+  assert.equal(hero3dFacing(-100, -100, 1), 2);
+  assert.equal(hero3dFacing(100, 100, 2), 1, 'down turns one step from the old facing');
   ok('hero3dFacing: four facings, a dead zone, no flicker on a diagonal');
 }
 
@@ -301,7 +307,7 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   assert.equal(view.facing(), 0); assert.equal(view.state().hero.facing, 0);
   assert.ok(byId('visor').length === 1 && byId('visor')[0].emissive, 'spawn: the visor is drawn');
   // Each move turns the hero to its facing, and it keeps the last one when it stops.
-  for (const [held, f] of [[{ right: true }, 0], [{ down: true }, 1], [{ left: true }, 2], [{ up: true }, 3]]) {
+  for (const [held, f] of [[{ right: true }, 0], [{ up: true }, 3], [{ left: true }, 1], [{ up: true }, 2]]) {
     step(14, held); assert.equal(view.facing(), f, `facing after ${Object.keys(held)[0]}`);
     step(30); assert.equal(view.facing(), f, 'the facing is kept at rest');
     recs = draw(); assert.equal(byId('visor').length, f < 2 ? 1 : 0, `visor in facing ${f}`);

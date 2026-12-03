@@ -57,8 +57,10 @@ async function clip(page, name, x, y, w, h, scale) {
 // 1. The hero: three-quarter, facing the camera at spawn, four facings.
 {
   const page = await open('high', 6);
-  const moves = [['spawn', []], ['right', [[14, { right: true }], [20]]], ['down', [[14, { down: true }], [20]]], ['left', [[14, { left: true }], [20]]], ['up', [[14, { up: true }], [20]]]];
-  const want = { spawn: 0, right: 0, down: 1, left: 2, up: 3 };
+  // The keys follow the screen (a straight move on the screen is a diagonal on the floor), so the four facings
+  // come from right, up, left, and left then up (each grab starts at the spawn) (anim/rig_hero_3d.js hero3dFacing).
+  const moves = [['spawn', []], ['right', [[14, { right: true }], [20]]], ['up', [[14, { up: true }], [20]]], ['left', [[14, { left: true }], [20]]], ['up2', [[6, { left: true }], [20], [14, { up: true }], [20]]]];
+  const want = { spawn: 0, right: 0, up: 3, left: 1, up2: 2 };
   const seen = {}, tall = {};
   for (const [name, script] of moves) {
     const f = await grab(page, [[5], ...script], true);

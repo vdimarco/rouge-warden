@@ -440,6 +440,7 @@ function run(kind, script, ticks) {
   const rel = (list, id) => list.find((r) => r.id === id).y - list.find((r) => r.id === 'heroShadow').y;
   const idle = { L: rel(recs, 'soleL'), R: rel(recs, 'soleR'), a: rel(recs, 'handL'), b: rel(recs, 'handR') };
   let maxGap = 0, sawL = false, sawR = false, armMove = 0;
+  step(14, { left: true });             // facing 1 first: down then keeps it (the keys follow the screen)
   step(12, { down: true });
   for (let t = 0; t < 30; t++) {
     step(1, { down: true }); recs = draw();

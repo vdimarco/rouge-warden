@@ -99,7 +99,7 @@ export function createPlanController(opts = {}) {
 
     if (len) {
       state.facing8 = (((Math.round(Math.atan2(ay, ax) / (Math.PI / 4)) % 8) + 8) % 8);
-      if (ax) state.facing = ax;
+      if (ax) state.facing = Math.sign(ax);
     }
     if (state.rollCool > 0 && !state.rolling) state.rollCool--;
     if (!state.rolling && state.rollCool === 0 && input.buffered('roll')) {

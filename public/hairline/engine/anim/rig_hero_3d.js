@@ -42,14 +42,20 @@ export const HERO3D_FACINGS = 4;
 export const HERO3D_SIZE = Object.freeze({ w: 24, head: [14, 10, 10], torso: [10, 6, 10], leg: 8, top: 28, antenna: 36, tall: 37, body: 15 });
 
 // The facing for a move on the floor (world vx, vz in px/s). Keeps `prev` under `min` px/s and on a diagonal
-// that has prev as one of its two axes.
+// that has prev as one of its two axes; other diagonals are settled below.
 export function hero3dFacing(vx, vz, prev = 0, min = 12) {
   const ax = Math.abs(vx), az = Math.abs(vz);
   if (ax < min && az < min) return prev;
   const fx = vx > 0 ? 0 : 2, fz = vz > 0 ? 1 : 3;
   if (ax > az * 1.25) return fx;
   if (az > ax * 1.25) return fz;
-  return prev === fz ? fz : fx;
+  // A diagonal on the floor. The keys follow the screen (game/hero.js keyAxes), so a straight move on the screen
+  // is a diagonal here: right is (+x, -z), down (+x, +z). Keep prev when it is one of the two. Else face the
+  // camera (facing 0 or 1) when one of the two does. Else (down, up) turn by one step from prev.
+  if (prev === fx || prev === fz) return prev;
+  const fFront = fx === 0 || fx === 1, zFront = fz === 0 || fz === 1;
+  if (fFront !== zFront) return fFront ? fx : fz;
+  return ((fz - prev + 4) % 4 === 1 || (prev - fz + 4) % 4 === 1) ? fz : fx;
 }
 
 // Where to put the centre of a poly record so the renderer draws its points where they are.

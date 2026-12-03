@@ -378,6 +378,8 @@ export async function boot() {
   function stepGame() {
     const v = views[cur], r = game.run;
     if (bot) { const b = bot.act(game); for (const k in b) keys[k] = b[k]; } else inputFromCore(core.input, keys);
+    // A player's keys follow the screen in the solid room (game/hero.js keyAxes). The bot steers in floor axes.
+    game.input.turn = !bot && cur === 'solid';
     // A print port takes the interact press when the hero stands on one. The supply switch needs it elsewhere.
     game.step(keys);
     if (r.status === 'playing') runTicks++;
