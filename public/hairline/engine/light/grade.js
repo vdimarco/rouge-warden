@@ -16,11 +16,14 @@ export function lutLookup(lut, rgb) {
   return [lut.data[o], lut.data[o + 1], lut.data[o + 2]];
 }
 
-// Distance with a mild weight on green, near to how the eye sees a difference ("redmean" form).
+// Distance with a mild weight on green, near to how the eye sees a difference ("redmean" form),
+// plus a term for the brightness difference. The dark palette colours of different families sit close
+// together. Without the brightness term a tinted colour could snap to a darker colour of another family.
 function dist2(r1, g1, b1, r2, g2, b2) {
   const rm = (r1 + r2) / 2;
   const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
-  return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+  const dy = 0.299 * dr + 0.587 * dg + 0.114 * db;
+  return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db + 8 * dy * dy;
 }
 
 // palette: array of '#rrggbb'. opts: { size, saturation, contrast, lift:[r,g,b] 0..1, gain:[r,g,b] }
