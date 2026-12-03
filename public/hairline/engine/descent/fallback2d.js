@@ -31,7 +31,7 @@ function drawShape(ctx, s) {
         ctx.fillStyle = lighten(col); ctx.fillRect(x + 1, y + 1, Math.max(1, s.w - 3), 1); ctx.fillRect(x + 1, y + 1, 1, Math.max(1, s.h - 3));
       }
       if (s.mask === 'outline') ctx.strokeRect(x + 0.5, y + 0.5, s.w - 1, s.h - 1);
-      if (em) glow(ctx, 0, 0, Math.max(s.w, s.h) * 0.9, em);
+      if (em && Math.min(s.w, s.h) >= 3) glow(ctx, 0, 0, Math.max(s.w, s.h) * 0.9, em);
       ctx.restore(); break;
     }
     case 'circle': {

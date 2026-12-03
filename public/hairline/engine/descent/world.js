@@ -55,7 +55,6 @@ export function buildPackage(P, cam, st, seed) {
     }
   }
   buildHair(P, cam, st, seed);
-  // a few stray strands lying on the pad (thin hairs, 17 um class), side view only
 }
 
 // The hair: a cylinder along x. Cuticle scales are rows of tiles on its surface. Fine ridges show when close.
@@ -86,15 +85,15 @@ function buildHair(P, cam, st, seed) {
       const pts = [...surf(x0, a), ...surf(x1, a), ...surf(x1, b + 0.05), ...surf(xm, b + 0.11 + jig), ...surf(x0, b + 0.05)];
       const sh = Math.max(0, Math.min(3, nl + (hash(seed, i, k, 8) < 0.3 ? 1 : 0)));
       P.poly(pts, n, 'hair', 6, { shade: sh, outline: true, minOutline: 8 });
-    }
-    // fine ridges along the hair, when they are at least 6 px apart
-    const spacing = 420;
-    if (spacing / s >= 6) {
-      const per = Math.max(1, Math.round(R * dTh / spacing));
-      for (let q = 1; q < per; q++) {
-        const th = a + (q + 0.5 * hash(seed, k, q, 9)) * dTh / per;
-        const y = surf(0, th);
-        P.cap([-xr, y[1], y[2]], [xr, y[1], y[2]], 90, 'hair', 7, { shade: Math.max(0, nl - 1) });
+      // fine ridges inside the scale, when they are at least 6 px apart (new detail below about 66 nm/px)
+      const spacing = 420;
+      if (spacing / s >= 6) {
+        const per = Math.max(1, Math.round(R * (b - a) / spacing));
+        for (let q = 1; q < per; q++) {
+          const th = a + (q + 0.4 * hash(seed, k * 97 + i, q, 9)) * (b - a) / per;
+          const y = surf(0, th);
+          P.cap([x0 + 500, y[1], y[2]], [x1 - 500, y[1], y[2]], 90, 'hair', 7, { shade: Math.max(0, sh - 1) });
+        }
       }
     }
   }
