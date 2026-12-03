@@ -169,6 +169,7 @@ export class Quests {
     const G = this.G;
     this.set(q, 2); reward();
     G.sfx("victory"); G.ui.pop("Quest complete!", "gold");
+    window.reachy?.("win");
     if (q === "frisbee") this.frisbee.obj.visible = false;
     G.writeSave();
   }
