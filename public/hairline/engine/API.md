@@ -338,7 +338,7 @@ Owner: tools builder. Code in `games/hairline/tools/`. Tests: `qa/hairline/tools
 
 Owner: animation builder. Code in `anim/`. Tests: `qa/hairline/anim.test.mjs` (node, 36 checks), `anim.e2e.mjs` (browser, draws all rigs through the renderer in strict palette mode). Self-test page: `anim/selftest.html?test&rig=hero_side&clip=run&t=0.5&zoom=4&palette=B1`.
 
-Files: `rig.js` (loadRig), `checks.js` (RIG.md section 7), `fk.js` (bones, FK, two-bone IK apply, limits), `ik.js` (twoBone, fabrik), `clips.js` (compile, sample, events), `animator.js`, `shapes.js` (parts to ShapeRecord, lights, solid), `secondary.js` (spring, Verlet), `fx.js` (hit stop, trauma, squash, whip), `raster.js` (CPU raster for tests), `data/` (8 rigs and their clips). `index.js` also exports `loadBuiltinRig(id)`, `loadAllRigs()`, `getRigData(id)`, `RIG_IDS`, `HERO_RIGS`, `ENEMY_RIGS`, `BOSS_RIGS`.
+Files: `rig.js` (loadRig), `checks.js` (RIG.md section 7), `fk.js` (bones, FK, two-bone IK apply, limits), `ik.js` (twoBone, fabrik), `clips.js` (compile, sample, events), `animator.js`, `shapes.js` (parts to ShapeRecord, lights, solid), `secondary.js` (spring, Verlet), `fx.js` (hit stop, trauma, squash, whip), `raster.js` (CPU raster for tests), `data/` (14 rigs and their clips; 8 until round 6). `index.js` also exports `loadBuiltinRig(id)`, `loadAllRigs()`, `getRigData(id)`, `RIG_IDS`, `HERO_RIGS`, `ENEMY_RIGS`, `BOSS_RIGS`.
 
 **Rig data and clips**
 1. Rig JSON is `hairline.rig/1` from RIG.md with extra optional fields: `role` (`hero|enemy|boss`), `biomes` (palettes the colours must belong to), `variants` (`{B1:{slot:hex}}`, slot colour swaps per biome; the hot carrier uses it), `outlinePrepend` (hero: the outline colour `OUT` is put first in every ramp, so the renderer draws it as the outline), chain fields `stiff`, `zeta`, `inertia`, `restDir`, `ch`, `drive:'accel'`, `gain`, `range`, and pad `lim` in top view means slide in px.
@@ -1243,7 +1243,7 @@ The page `/hairline/` is the playable slice: title, side room, print port P1, pl
 
 ### Actors (`views/actors.js`)
 
-`createActors() -> { reset(), step(game, dt), build(game, view, out, { ox, oz, tick }), count, animators }`. `build` appends shape records for every foe, shot, hazard, pickup and enemy health bar of the game to `out`. One rig animator per entity id. `clipFor(entity)` and `heroClip(pose)` map fight states to clip names. Flat records (shots, hazard rings, bars) come from a pool. Latch-up in the solid room is the stack of the room itself: `bossOnDeck` adds the vent glow, the core window, the telegraph rings and the arcs to the stack. The `rig_latchup` rig is a flat front view and is not drawn in the iso room (its animator keeps the clip state).
+`createActors() -> { reset(), step(game, dt), build(game, view, out, { ox, oz, tick }), count, animators }`. `build` appends shape records for every foe, shot, hazard, pickup and enemy health bar of the game to `out`. One rig animator per entity id. `clipFor(entity)` and `heroClip(pose)` map fight states to clip names. Flat records (shots, hazard rings, bars) come from a pool. Round 6 changed the boss in the solid room: `bossOnDeck` now draws the `latchup_tq` rig (see "Round 6: enemies and the boss per view").
 
 ### Other changes
 
@@ -1263,8 +1263,54 @@ Added: `full`, `ui`, `touch`, `pad`, `audio`, `actors`, `store`, `game` (the cur
 
 ### Not done
 
-- Latch-up is not drawn with its rig in the solid room (see Actors). Its phases show as light and rings on the stack only.
+- (Round 5; done in round 6) Latch-up was not drawn with its rig in the solid room.
 - The rig animators allocate per frame (`toShapes` makes new records). The flat actor records are pooled.
-- The enemy rigs were compared with `enemies_sheet.jpg` by eye at 2x. Only `killer_particle` was redrawn.
+- (Round 5; done in round 6) Only `killer_particle` had been redrawn to `enemies_sheet.jpg`.
 - One room per view. No doors, no room graph, no elites, no weapons or items beyond the needle and the flask.
 - Not run: a real phone, a real GPU, a real pad, listening by a person.
+
+## Round 6: enemies and the boss per view (`anim/data/`, `views/actors.js`)
+
+Each enemy has a rig for every view it is drawn in. The game still knows 4 enemy types and one boss; only the drawing differs.
+
+### Rigs
+
+`VIEW_RIGS` (export of `anim/data/index.js`) maps `type -> { side, plan, solid }` to a rig id. `rigFor(type, view)` (export of `views/actors.js`) reads it and falls back to the type name.
+
+| Type | side | plan | solid | Notes |
+|---|---|---|---|---|
+| `killer_particle` | `killer_particle` | `killer_particle_top` | `killer_particle_tq` | Ball 13 px, 8 spikes that stand 3 px out (19 px across), outline `#0b0d14`, pink `underGlow` on the lower half. The views differ in where the shine sits. Param `flare`: longer spikes and the `eye`. |
+| `via_void` | `via_void` | `via_void_top` | `via_void_tq` | Side: edge-on, the flange 13 px under the origin (the floor). Plan: a round ring with a lit inner wall. Solid: a 2:1 octagon on the deck. Params `grow` (hole size), `open` (hot rim, wind-up), `crack` (rim cracks and two notches). 4 tendrils of 1 px in two bones each (`tl0..3`, `tu0..3`); the `idle_grow` clip sways them. |
+| `seu_strike` | `seu_strike_side` | `seu_strike` | `seu_strike_side` | One drawing with a second id: a white ring of 3 px, a white core, 8 rays of 1 px. B1 colours: `#1a1220 #7a52e0 #ff8fb0 #ffffff`. Param `strike`: longer rays and `flashRing`. |
+| `hot_carrier` | `hot_carrier` | `hot_carrier` | `hot_carrier` | One rig drawn along +x; actors.js turns it. Round head of 8 px, a straight tail of 3 flat steps (`tail1..3`, to 14, 10 and 6 px behind the centre), an `ember` on the Verlet chain `tailChain`. Param `tailLen` is gone; `flare` shows `flareRing`. |
+| `latchup` | `latchup` | `latchup` | `latchup_tq` | `latchup_tq` is new: three-quarter view, about 100 px tall and 70 px wide, 3 legs, 4 layers (`l1..l4`, each a copper drum and a teal flange with rivets, vents and lines), a cap, and the core window. The front rig `latchup` is unchanged. |
+
+`latchup_tq` params: `core` 0.3 to 1 (the size of the core window and the plume), `p2`, `p3` (phase 2 and 3 parts: amber then red lines, more vents, the `seam`), `latch` (white core and plume), `exposed` (green open core), `charge` (white window frame and lines), `gain`. A new param id was needed for the window because `shapes.js` scales a part by any param that is not in its fixed list. Its clips (`LATCHUP_TQ_CLIPS` in `clips_enemies.js`) have the same ids as the front rig's clips, so `clipFor` serves both.
+
+`anim/data/_enemy_common.js` holds the builders the enemy rig files share (`bone part circle oval box ring seg poly oct variant partOf`). A ramp of one slot is written three times, so the renderer draws one flat colour.
+
+The JSON copies in `content/rigs/` are written by `node public/hairline/engine/content/export-rigs.mjs`. Run it after a change to a rig file.
+
+### Actors (`views/actors.js`)
+
+- One animator per entity. When the view changes, the animator is made again for the rig of the new view.
+- `HIT_WHITE = 4`, `HIT_RECOIL = 2` (exports). On a hit (`entity.flash` starts at 6) the whole rig is drawn white for 4 ticks, which is 2 frames of 30 fps animation, and stands 2 px away from the hero. For the last 2 ticks it has its colours back and stands 1 px away. This is the same for the 4 enemies and the boss in the 3 views. In the side view the push is along x only.
+- A wind-up is white on its first 2 ticks and when `tell >= 0.87`.
+- Each tick, actors.js sets rig params from the entity: `crack` on a via void when `hp * 2 <= hpMax`; on `latchup_tq`, `core = 0.3 + 0.7 * gain`, `p2` and `p3` from `bossPhase`.
+- `hot_carrier` is turned so its tail is behind its motion on the screen (`px,py` to `x,y`), or behind its locked aim (`tx,ty`) in the wind-up. In the solid view the angle is taken after the 2:1 projection.
+- Body shapes have the `noglow` mask, so no halo is drawn over a body.
+- `bossOnDeck` (solid view) draws the `latchup_tq` rig with its feet on the deck at the boss position, the vent discs, a filled disc and hoop that grow in the wind-up, and the arcs. An arc is 5 pieces of 2 px in CYAN, each with a core of 1 px in WHITE. Arc count: 0 while open or dying, 4 while latched, otherwise 2 in a wind-up or attack, 1 when `gain > 0.5`, plus 1 in phase 3.
+
+### Check
+
+- `node qa/hairline/enemies.test.mjs`: 16 checks for the rules above (sizes, counts, colours, tail direction, cracks, flash and recoil, wind-ups, the boss size, window, phases and arcs, pooling).
+- With the server, `CHROME=<chromium> NODE_PATH=qa/browser/node_modules node qa/hairline/enemies.sheet.mjs` writes `enemies_side.png`, `enemies_plan.png`, `enemies_solid.png` and `boss_rest|windup|phase2|phase3_latched|stagger|hit.png` to `games/hairline/refs/round6/` (`OUT=<dir>` for another folder, `SCALE` default 4).
+- `qa/hairline/anim.test.mjs` now expects 14 rigs (it was 8).
+
+### Not done
+
+- In the solid room the room's own stack (`views/solid.js`, `content/rooms.js`) stands behind the boss rig and shows around it. The owner of the solid view should remove or lower it at the boss place.
+- The front rig `latchup` (side and plan views) was not redrawn. The boss fight runs in the solid room.
+- `seu_strike` and `hot_carrier` use one drawing for all views.
+- The rig animators still allocate per frame (`toShapes` in `anim/shapes.js`). The new code in actors.js uses pooled records.
+- Compared by eye with `enemies_sheet.jpg` and `boss_latchup.jpg` at 4x in software WebGL. Not run on a real GPU or a phone.
