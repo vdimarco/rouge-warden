@@ -23,7 +23,7 @@ function put(t, x, y, row, step, mat, nx, ny, nzPos, height, em, glow) {
   const i = (y * W + x) * 4;
   t.a0[i] = row; t.a0[i + 1] = step * 32; t.a0[i + 2] = mat; t.a0[i + 3] = 255;
   t.a1[i] = Math.round((nx * 0.5 + 0.5) * 255); t.a1[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-  t.a1[i + 2] = Math.max(0, Math.min(255, Math.round(height * 4))); t.a1[i + 3] = nzPos ? 255 : 0;
+  t.a1[i + 2] = Math.max(0, Math.min(255, Math.round(height * 4))); t.a1[i + 3] = nzPos ? 128 : 0; // bit 7: normal z is positive. Bits 0..4 are the mask flags (none here).
   if (em) { t.a2[i] = em[0]; t.a2[i + 1] = em[1]; t.a2[i + 2] = em[2]; t.a2[i + 3] = glow; }
 }
 
