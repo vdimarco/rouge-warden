@@ -9,7 +9,7 @@ export const SIDE = Object.freeze({
   run: 135, accel: 1500, stop: 1800, airMult: 0.65,
   gravUp: 1350, gravDownMul: 1.15, maxFall: 240, fastFall: 330,
   hang: 0.5, hangSpeed: 60,
-  jump: 180, varJump: 12, hop: 144, hops: 1,
+  jump: 185, varJump: 12, hop: 148, hops: 1,
   coyote: 6, buffer: 6,
   rollFrames: 24, rollSpeed: 200, rollTailFrom: 16, rollTailSpeed: 60,
   iframeFrom: 3, iframeTo: 15, rollCool: 9, hurtFrames: 30,

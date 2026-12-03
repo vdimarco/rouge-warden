@@ -187,10 +187,10 @@ t('side: run speed is 135 px/s', () => {
 });
 
 // ---------- side: one way and slopes
-const OW = (() => { const rows = FLOOR.map((r) => r); rows[11] = '.'.repeat(5) + '='.repeat(10) + '.'.repeat(15); return rows; })();
+const OW = (() => { const rows = FLOOR.map((r) => r); rows[13] = '.'.repeat(5) + '='.repeat(10) + '.'.repeat(15); return rows; })();
 t('side: jump up through a one way platform and land on it; down+jump drops', () => {
   const g = rig(OW); g.ctrl.spawn(120, FY); g.tick();
-  const top = 11 * 16;
+  const top = 13 * 16;
   let passed = false;
   for (let i = 0; i < 80; i++) { g.tick({ jump: i < 40 }); if (g.st.y < top - 10) passed = true; }
   assert.ok(passed, 'went above the platform');
@@ -209,7 +209,7 @@ const SLOPE = (() => {
   const put = (y, x, c) => { rows[y] = rows[y].slice(0, x) + c + rows[y].slice(x + 1); };
   put(14, 4, '/'); put(13, 5, '/'); put(12, 6, '/'); put(11, 7, '/');
   for (let x = 8; x < 12; x++) { put(11, x, '#'); put(12, x, '#'); put(13, x, '#'); put(14, x, '#'); }
-  for (let x = 4; x < 8; x++) for (let y = 15 - 1; y > 14 - (x - 4); y--) if (y > 14 - (x - 4) && !(y === 14 - (x - 4))) put(y, x, '#');
+  for (let x = 5; x < 8; x++) for (let y = 14 - (x - 4) + 1; y <= 14; y++) put(y, x, '#');
   return rows;
 })();
 t('side: walk up a 45 degree slope and back down, always grounded, no jitter', () => {
