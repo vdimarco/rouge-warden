@@ -243,6 +243,24 @@ function run(kind, script, ticks) {
     ok(`side: ${shifts.size} parallax speeds in the back layers, whole px`);
   }
 
+  // Side: the camera deadzone (CHEATSHEET.md). A run drags the camera and opens the look-ahead; a short turn back
+  // inside the box, and a short step forward again, leave it still. (The demo room is 640 px wide: the run starts
+  // at the spawn, where the camera is held at the room's left end.)
+  {
+    const m = mount(createSideView);
+    m.step(30);
+    const c0 = m.view.camera.x;
+    m.step(60, { right: true }); m.step(90);
+    const c1 = m.view.camera.x, hx = m.view.state().hero.x;
+    assert.ok(c1 > c0 + 20, `a run drags the camera (${c0.toFixed(1)} to ${c1.toFixed(1)})`);
+    assert.ok(hx - (c1 + 240) < 60, 'the hero stays inside the box: ' + (hx - (c1 + 240)).toFixed(1) + ' px right of centre');
+    m.step(5, { left: true }); m.step(40);
+    assert.ok(Math.abs(m.view.camera.x - c1) < 0.5, `turning back inside the box leaves the camera still (${c1.toFixed(1)} to ${m.view.camera.x.toFixed(1)})`);
+    m.step(3, { right: true }); m.step(40);
+    assert.ok(Math.abs(m.view.camera.x - c1) < 0.5, `a short step forward inside the box leaves it still (${m.view.camera.x.toFixed(1)})`);
+    ok('side: camera deadzone, a quarter of the screen wide, with look-ahead past its edge');
+  }
+
   // Contact and drop shadows follow the hero and sit on the surface under it.
   {
     const s = mount(createSideView);

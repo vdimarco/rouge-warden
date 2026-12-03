@@ -25,6 +25,9 @@ import { mergeRects, rowRuns } from './common.js';
 
 const T = 16;
 const W = 480, H = 270;
+// The side camera (followCamera). DEADZONE: half the width of the box the hero moves in without moving the camera
+// (120 px, a quarter of the screen). LOOK_AHEAD: px of the room shown ahead once the hero pushes past the box edge.
+export const DEADZONE = 60, LOOK_AHEAD = 64;
 const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 const HERO_MASK = Object.freeze(['outline', 'noglow']);
 const HERO_MASK_OCC = Object.freeze(['outline', 'occluder', 'noglow']);
@@ -171,7 +174,7 @@ export function createSideView() {
   const camera = { x: 0, y: 1, zoom: 1, view: 'side', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
   const view = { id: 'side', camera };
   const partRecs = [];
-  let lookAhead = 0;
+  let lookAhead = 0, focus = 0;
   // Built once per room.
   let stBack = [], stLevel = [], stNear = [], moving = [];
   // Reused each frame.
@@ -743,10 +746,16 @@ export function createSideView() {
   view.exit = () => {};
   view.world = null;
 
+  // The camera deadzone (gamedev-cheatsheet.com "camera deadzone"): the camera holds still while the hero moves in a
+  // box a quarter of the screen wide around `focus`. Past the box edge, focus is dragged with the hero, and only then
+  // does the look-ahead grow toward the way it pushes. Turning back inside the box moves nothing.
   function followCamera(snap) {
     const s = ctrl.state;
-    lookAhead += ((s.facing * 36) - lookAhead) * 0.05;
-    const tx = Math.max(0, Math.min(room.widthPx - W, s.x + lookAhead - W / 2));
+    if (snap) { focus = s.x; lookAhead = 0; }
+    let push = 0;
+    if (s.x > focus + DEADZONE) { focus = s.x - DEADZONE; push = 1; } else if (s.x < focus - DEADZONE) { focus = s.x + DEADZONE; push = -1; }
+    if (push) lookAhead += ((push * LOOK_AHEAD) - lookAhead) * 0.05;
+    const tx = Math.max(0, Math.min(room.widthPx - W, focus + lookAhead - W / 2));
     camera.target.x = tx; camera.target.y = 1;
     camera.x = snap ? tx : camera.x + (tx - camera.x) * 0.12;
     camera.y = 1;

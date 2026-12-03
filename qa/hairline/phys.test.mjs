@@ -566,10 +566,10 @@ t('spring settles; hit stop counts frames; shake is whole px and off when off', 
   assert.throws(() => h.trigger('nope'), /unknown kind/);
   const tr = createTrauma(); tr.add('kill');
   const o = tr.shake; assert.ok(Number.isInteger(o.x) && Number.isInteger(o.y));
-  assert.ok(Math.abs(o.x) <= 4);
+  assert.ok(Math.abs(o.x) <= 6);
   tr.enabled = false; assert.deepEqual(tr.shake, { x: 0, y: 0 });
   assert.deepEqual(HITSTOP, { tiny: 1, light: 3, heavy: 6, kill: 8 });
-  assert.deepEqual(TRAUMA, { light: 0.3, heavy: 0.5, kill: 0.8 });
+  assert.deepEqual(TRAUMA, { light: 0.3, heavy: 0.5, kill: 0.6 });   // one hit adds at most 0.6 (CHEATSHEET.md)
 });
 t('E7: phys and anim give the same hit stop and trauma functions', () => {
   assert.equal(createHitStop, animFx.createHitStop);

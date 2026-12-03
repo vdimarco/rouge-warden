@@ -678,12 +678,25 @@ t('hit stop: 3 / 6 / 8 ticks, longest wins', () => {
   assert.equal(h.scale, 1);
 });
 
-t('shake: trauma squared, whole px, max 4, off switch, decay', () => {
+t('shake: trauma squared, whole px, max 6, smooth noise, off switch, decay', () => {
   const tr = createTrauma({ seed: 3 });
   tr.add('kill');
-  let m = 0;
-  for (let i = 0; i < 200; i++) { const s = tr.shake; assert.ok(Number.isInteger(s.x) && Number.isInteger(s.y)); m = Math.max(m, Math.abs(s.x), Math.abs(s.y)); }
-  assert.ok(m <= 4 && m >= 2, 'max ' + m);
+  let m = 0, jump = 0, prev = null, sum = 0;
+  for (let i = 0; i < 200; i++) {
+    const s = tr.shake; assert.ok(Number.isInteger(s.x) && Number.isInteger(s.y)); m = Math.max(m, Math.abs(s.x), Math.abs(s.y));
+    if (prev) { const d = Math.max(Math.abs(s.x - prev.x), Math.abs(s.y - prev.y)); jump = Math.max(jump, d); sum += d; }
+    prev = s;
+  }
+  // One kill is 0.6 trauma: 0.36 x 6 px = 2.2 px at the top of the noise.
+  assert.ok(m <= 3 && m >= 2, 'max ' + m);
+  // Smooth noise (cheat sheet): the offset sways. Most ticks it stays or moves 1 px; a fresh random each tick jumped
+  // up to 4 px and moved on most ticks.
+  assert.ok(jump <= 1, 'largest step between two ticks ' + jump);
+  assert.ok(sum / 199 < 0.75, 'mean step between two ticks ' + (sum / 199).toFixed(2));
+  // Full trauma reaches the 6 px top.
+  const full = createTrauma({ seed: 5 }); full.add(1);
+  let mf = 0; for (let i = 0; i < 300; i++) { const s = full.shake; mf = Math.max(mf, Math.abs(s.x), Math.abs(s.y)); }
+  assert.ok(mf <= 6 && mf >= 5, 'full trauma max ' + mf);
   tr.setEnabled(false);
   assert.deepEqual(tr.shake, { x: 0, y: 0 });
   tr.setEnabled(true);

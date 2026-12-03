@@ -2,14 +2,15 @@
 // Pure code: runs in node. Numbers are from research/physics-animation.md section 13 [PROPOSED].
 //
 // Hit stop freezes the attacker and the victim for a few ticks. Particles and the camera keep running.
-// Shake is a decaying trauma value. Offset = trauma^2 times max px, in whole pixels, never rotated.
+// Shake is a decaying trauma value. Offset = trauma^2 times max px times smooth noise, in whole pixels, never rotated.
 
 import { clamp, lerp } from './math.js';
 import { mulberry32 } from '../core/rng.js';
 import { createChain } from './secondary.js';
 
 export const HIT_STOP_TICKS = { tiny: 1, light: 3, heavy: 6, kill: 8 };
-export const TRAUMA = { light: 0.3, heavy: 0.5, kill: 0.8 };
+// One hit adds at most 0.6 (cheat sheet). Two hits close together stack toward 1.
+export const TRAUMA = { light: 0.3, heavy: 0.5, kill: 0.6 };
 
 // trigger(kind or ticks). step() is called once per sim tick by the owner of the entities.
 // While frozen() is true the attacker and the victim do not advance.
@@ -35,9 +36,19 @@ export function createHitStop(ticks = HIT_STOP_TICKS) {
   return h;
 }
 
-export function createTrauma({ decay = 1.5, max = 4, enabled = true, seed = 7 } = {}) {
-  let v = 0, dir = null;
-  const rnd = mulberry32(seed);
+// The shake follows smooth value noise (gamedev-cheatsheet.com "screen shake": trauma 0 to 1, each hit adds 0.3 to
+// 0.6, offset = max x trauma^2 x smooth noise). A new random number each tick read as jitter. NOISE_HZ: noise cells a
+// second, so the picture sways at about that rate. The lattice is seeded, so a run is the same each time.
+export const SHAKE_MAX_PX = 6, NOISE_HZ = 12;
+export function createTrauma({ decay = 1.5, max = SHAKE_MAX_PX, enabled = true, seed = 7 } = {}) {
+  let v = 0, dir = null, time = 0;
+  const salt = (mulberry32(seed)() * 4294967296) >>> 0;
+  const hashN = (i, ch) => {
+    let h = (Math.imul(i, 374761393) + Math.imul(ch, 668265263) + salt) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return ((h >>> 0) / 4294967296) * 2 - 1;
+  };
+  const noise = (x, ch) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return lerp(hashN(i, ch), hashN(i + 1, ch), u); };
   const t = {
     decay, max, enabled,
     add(amount, direction) {
@@ -50,17 +61,16 @@ export function createTrauma({ decay = 1.5, max = 4, enabled = true, seed = 7 } 
     setEnabled(e) { t.enabled = !!e; },
     step(dt) { v = Math.max(0, v - t.decay * dt); if (v === 0) dir = null; },
     get trauma() { return v; },
-    // Offset in whole px for this tick. Call once per tick (it draws random numbers).
+    // Offset in whole px for this tick. Call once per tick: each read moves the noise on by one tick.
     get shake() {
-      const a = rnd(), b = rnd();
+      time += 1 / 60;
       if (!t.enabled || v <= 0) return { x: 0, y: 0 };
-      const amp = v * v * t.max;
+      const amp = v * v * t.max, nx = noise(time * NOISE_HZ, 1), ny = noise(time * NOISE_HZ, 2);
       let x, y;
       if (dir) {
-        // Along the hit direction, with a little sideways noise.
-        const s = (a * 2 - 1) * 0.35 + 0.65 * (b < 0.5 ? 1 : -1);
-        x = dir.x * s * amp; y = dir.y * s * amp;
-      } else { x = (a * 2 - 1) * amp; y = (b * 2 - 1) * amp; }
+        // Along the hit direction, with a little sideways sway.
+        x = (dir.x * nx - dir.y * ny * 0.35) * amp; y = (dir.y * nx + dir.x * ny * 0.35) * amp;
+      } else { x = nx * amp; y = ny * amp; }
       return { x: Math.round(x), y: Math.round(y) };
     },
   };
