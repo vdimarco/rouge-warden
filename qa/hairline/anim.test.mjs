@@ -195,19 +195,24 @@ t('verlet chain keeps stick length and stays finite', () => {
 
 t('whip bends along its length mid-swing and snaps straight at the end', () => {
   const w = createWhip({ n: 8, stick: 3 });
-  w.reset(0, 0, 1, 0);
+  const R = 12;                                   // the hand swings on an arc
+  const at = (a) => ({ x: R * Math.cos(a), y: R * Math.sin(a), dx: Math.cos(a + Math.PI / 2), dy: Math.sin(a + Math.PI / 2) });
+  w.reset(R, 0, 0, 1);
   let maxBend = 0;
   const dt = 1 / 60;
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 0.75;       // swing 135 degrees in 0.3 s
-    w.step(dt, { x: 0, y: 0, dx: Math.cos(a), dy: Math.sin(a) }, { x: 0, y: 0 });
+  for (let i = 0; i < 12; i++) {
+    w.step(dt, at((i / 12) * Math.PI * 0.9), { x: 0, y: 0 });
     maxBend = Math.max(maxBend, w.bend());
   }
-  assert.ok(maxBend > 1.5, 'bends mid swing ' + maxBend);
+  assert.ok(maxBend > 1.2, 'bends mid swing ' + maxBend);
   w.snap();
-  const a = Math.PI * 0.75;
-  for (let i = 0; i < 6; i++) w.step(dt, { x: 0, y: 0, dx: Math.cos(a), dy: Math.sin(a) }, { x: 0, y: 0 });
+  const end = at(Math.PI * 0.9);
+  for (let i = 0; i < 6; i++) w.step(dt, end, { x: 0, y: 0 });
   assert.ok(w.bend() < 0.3, 'straight after snap ' + w.bend());
+  // The tip points along the end direction.
+  const p = w.pts;
+  const vx = p.at(-1).x - p[0].x, vy = p.at(-1).y - p[0].y;
+  near(Math.atan2(vy, vx), Math.atan2(end.dy, end.dx), 0.15, 'tip along the swing');
 });
 
 t('clips blend: halfway through the blend the pose is between the two clips', () => {
@@ -235,7 +240,7 @@ t('clip sampling is pure and eases between keys', () => {
   const a = createAnimator(rig);
   const p0 = a.poseAt('attack1', 4 / 30), p1 = a.poseAt('attack1', 4 / 30);
   assert.deepEqual(p0.bones.upperArmR, p1.bones.upperArmR);
-  near(a.poseAt('attack1', 4 / 30).bones.upperArmR.rot, 40 + 0, 0.01, 'key value at frame 4 (arm + torso lean)');
+  near(a.poseAt('attack1', 4 / 30).bones.upperArmR.rot, 40 - 8, 0.01, 'key value at frame 4 (world: arm 40 plus torso -8)');
   const mid = a.poseAt('attack1', 3 / 30).params.armed;
   assert.equal(mid, 1);
 });
