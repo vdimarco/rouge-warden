@@ -25,7 +25,7 @@ Source: `docs/REVIEWS.md` F3. No regeneration. Credits are out, and the fix is a
 - Animation timing comes from `docs/RIG.md` and `research/physics-animation.md` until clips exist. Reason: no source image job ids.
 - No file above 1 MB is kept in `games/hairline`. Largest is `refs/locked/F1.jpg` (about 238 KB).
 
-## Descent (the shrink zoom) — design proposal, user flagged it as the key piece
+## Descent (the shrink zoom): design proposal, user flagged it as the key piece
 User: "I really want to make sure we get the transistor zoom piece right: getting smaller and smaller, not sure how to visualize that properly."
 Proposal (not yet built; engine round 1 only has a basic dissolve and integer zoom):
 1. One camera move, not a cut. Each shrink is a log-scale zoom of about 1000x, shown as 3 to 4 continuous decades (equal steps on a log scale).

@@ -13,8 +13,10 @@ precision highp sampler2D;
 out vec4 outColor;
 `;
 
-// Step 1: emissive extract at half size. A2 = emissive colour, alpha = glow strength.
+// Step 1: emissive extract at half size. A2 = emissive colour, alpha = glow strength k.
 // The strongest of the four pixels is kept (not the mean), so a 1 px lamp keeps its strength and its hue.
+// The halo strength is pow(k, 0.7) and does not depend on how dark the lamp colour is, so a small
+// dim lamp still glows. The colour only gives the hue.
 export const FRAG_EXTRACT = HEAD + `
 uniform sampler2D uA2;
 void main() {
@@ -23,10 +25,10 @@ void main() {
   float bs = 0.0;
   for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
     vec4 e = texelFetch(uA2, p + ivec2(i, j), 0);
-    float s = e.a * max(e.r, max(e.g, e.b));
-    if (s > bs) { bs = s; best = e.rgb * e.a; }
+    float m = max(e.r, max(e.g, e.b));
+    if (m > 0.02 && e.a > bs) { bs = e.a; best = e.rgb / m; }
   }
-  outColor = vec4(best, 1.0);
+  outColor = vec4(best * pow(bs, 0.7), 1.0);
 }`;
 
 // Dual filter, down: 5 taps (Marius Bjorge, ARM, "Bandwidth-efficient rendering", SIGGRAPH 2015).
