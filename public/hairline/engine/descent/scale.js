@@ -55,7 +55,7 @@ function trim(v) {
 }
 
 // Pick a 1-2-5 ruler length (nm) so that the bar is between minPx and maxPx long.
-export function niceBar(s, minPx = 64, maxPx = 150) {
+export function niceBar(s, minPx = 56, maxPx = 160) {
   const target = Math.sqrt(minPx * maxPx) * s;
   const dec = Math.pow(10, Math.floor(Math.log10(target)));
   let best = dec, bestErr = Infinity;

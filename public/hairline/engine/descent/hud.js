@@ -42,7 +42,7 @@ export function hudShapes(hop, hopIdx, st, opts = {}) {
   out.push(panel(6, 44, textWidth(you) + 6, 9));
   out.push(...textShapes(you, 9, 46, SH.visor, 1));
   // 3. Scale ruler (bottom left): a bar with end ticks. The label is the real length.
-  const bar = niceBar(s, 64, 150);
+  const bar = niceBar(s);
   const bx = 12, by = 250, bw = Math.round(bar.px);
   const label = fmtLength(bar.nm);
   out.push(panel(bx - 4, by - 22, Math.max(bw, textWidth(label, 2)) + 8, 30));

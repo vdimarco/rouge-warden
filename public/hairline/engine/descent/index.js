@@ -55,7 +55,7 @@ export function createDescent(cfg = {}) {
     // Draw order: motes, world, hero, HUD, flash. z is renumbered in that order.
     const all = [...motes, ...scene, ...hero.shapes, ...hud, ...flash];
     for (let i = 0; i < all.length; i++) all[i].z = i;
-    const bar = niceBar(st.s, 64, 150);
+    const bar = niceBar(st.s);
     const view = st.palIdx ? hop.to : hop.from;
     return {
       t, view, palette: st.pal, clear: CLEAR[st.pal], ambient: [0.55, 0.6, 0.7],

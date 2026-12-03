@@ -124,7 +124,7 @@ t('ruler bar and counter follow the zoom', () => {
   let prev = Infinity;
   for (let i = 0; i <= 300; i++) { const a = createDescent({ from: 'side', to: 'plan' }).frame(i / 300).hud.across; assert.ok(a <= prev); prev = a; }
   // bar length stays on screen and readable
-  for (let i = 0; i <= 200; i++) { const b = ALL.frame(i / 200).hud.ruler; assert.ok(b.px >= 60 && b.px <= 160, 'bar px ' + b.px); }
+  for (let i = 0; i <= 200; i++) { const b = ALL.frame(i / 200).hud.ruler; assert.ok(b.px >= 56 && b.px <= 160, 'bar px ' + b.px); }
   const nb = niceBar(0.05); assert.equal(nb.nm, 5);
   // hero real size counts down: 1.2 um, 60 nm, 6 nm, 1.6 nm
   assert.ok(Math.abs(ALL.frame(0).hud.heroNm - 1200) < 1e-6);
