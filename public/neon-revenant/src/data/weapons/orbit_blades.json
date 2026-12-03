@@ -1,0 +1,29 @@
+{
+  "id": "orbit_blades",
+  "name": "Orbit Blades",
+  "type": "orbit",
+  "slot": "skill",
+  "lore": "Three fan blades that still believe they are bolted to something.",
+  "energyCost": 1,
+  "cooldown": 12,
+  "ramp": "neon_magenta",
+  "sound": "orbit_cast",
+  "lifeTime": 6,
+  "radius": 28,
+  "blades": 3,
+  "every": 24,
+  "cut": 30,
+  "attacks": [
+    {
+      "damage": 9,
+      "kind": "light",
+      "knockX": 70,
+      "knockY": 40,
+      "breach": 8,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0
+    }
+  ]
+}

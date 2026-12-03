@@ -272,6 +272,7 @@ export function createInteract(world, deps) {
     promptNoun: '',
     /** True when focus is a portal that is locked (prompt reads LOCKED). */
     focusLocked: false,
+    itemHere: false, yielded: false,
     /** Terminal line on screen while messageTicks > 0. */
     message: '',
     messageTicks: 0,
@@ -443,7 +444,7 @@ export function createInteract(world, deps) {
         }
         if (adx < bestD) { bestD = adx; best = i; }
       }
-      interact.focus = best;
+      interact.focus = best; interact.yielded = false;
       if (best < 0) { interact.prompt = ''; interact.promptNoun = ''; interact.focusLocked = false; return false; }
       const bk = kind[best], bd = data[best];
       let verb = PROMPTS[bk], noun = NOUNS[bk], locked = false;
@@ -466,6 +467,9 @@ export function createInteract(world, deps) {
         if (interact.use(best)) away[best] = 0;
         return false;
       }
+      // Lane ITEMS2 (round 10): a floor item in reach takes E from a door (the card says SWAP; doors are walked into).
+      interact.yielded = bk === IKIND.PORTAL && interact.itemHere;
+      if (interact.yielded) { interact.prompt = ''; interact.promptNoun = ''; return false; }
       if (!pressed || locked) return false;
       return interact.use(best);
     },

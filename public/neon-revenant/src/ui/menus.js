@@ -87,8 +87,9 @@ export function controlRows(bindings) {
 
 const SCREENS = {
   title: ['START RUN', 'SETTINGS'],
-  pause: ['RESUME', 'RESTART RUN', 'SETTINGS', 'QUIT TO TITLE', 'CODEX'],
+  pause: ['RESUME', 'RESTART RUN', 'SETTINGS', 'QUIT TO TITLE', 'CODEX', 'LESSONS'],
   codex: ['BACK'],
+  lessons: ['BACK'],                  // lane TUTOR: ui/lessons.js draws it and keeps its own cursor
   death: ['NEW RUN', 'TITLE'],
   options: ['VOLUME', 'QUALITY', 'BACK'],
   map: ['CLOSE'], collector: ['BACK'], shop: ['BACK'], scroll: ['BACK'],
@@ -98,7 +99,7 @@ const STUB_TITLE = { collector: 'COLLECTOR', shop: 'SHOP', scroll: 'STAT CHIP' }
 const MAX_STACK = 4;
 /** The compact layout: design size in units, and the view width (HUD units) under which it is used. */
 const CW = 320, CH = 170, NARROW_W = 470;
-const MAX_HITS = 8, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
+const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
 const HELP_TOUCH = ['LEFT THUMB: move.  Up climbs, down + JUMP drops.', 'RIGHT THUMB: jump, roll, saber, shot, parry.'];
 const HELP_KEYS = ['A D move  SPACE jump  SHIFT roll  J saber', 'K shot  L parry  Q nade  R medkit  E use  ESC menu'];
 
@@ -135,6 +136,20 @@ export function createMenus(font, input, save, ui, opts) {
   const onKey = (e) => { if (depth > 0 && (e.code === 'Enter' || e.code === 'NumpadEnter')) enterLatch = 1; };
   if (keyTarget && keyTarget.addEventListener) keyTarget.addEventListener('keydown', onKey);
 
+  // Lane TUTOR (FIX9): on the lessons page the mouse presses what it points at (as a tap does). The left button
+  // is also MELEE, which would otherwise confirm the keyboard cursor. Merge: the pause menu and the codex too,
+  // so that CODEX, its ARMORY tab and LESSONS can be reached by mouse (a click used to confirm the cursor).
+  let clicked = false;
+  const MOUSE_PAGES = { pause: true, codex: true, lessons: true };
+  const onMouse = (e) => {
+    if (e.button !== 0 || depth === 0 || !MOUSE_PAGES[stack[depth - 1]]) return;
+    const c = typeof document !== 'undefined' ? document.getElementById('game') : null, r = c ? c.getBoundingClientRect() : null;
+    if (!r || !(r.width > 0)) return;
+    menus.tap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    clicked = true;
+  };
+  if (keyTarget && keyTarget.addEventListener) keyTarget.addEventListener('mousedown', onMouse);
+
   function persist() {
     stored.volume = volume / 10; stored.quality = QUALITY_NAMES[quality];
     try { if (write) write.call(save, 'settings', stored); } catch (_) { /* storage may be blocked */ }
@@ -162,6 +177,7 @@ export function createMenus(font, input, save, ui, opts) {
       else if (item === 1) { menus.close(); call(o.onRestart); }
       else if (item === 2) menus.open('options');
       else if (item === 4) { if (o.codex) o.codex.open(); menus.open('codex'); }
+      else if (item === 5) { if (o.lessons) { o.lessons.open(); menus.open('lessons'); } }
       else { depth = 0; menus.open('title'); call(o.onTitle); }
     } else if (name === 'death') {
       if (item === 0) { menus.close(); call(o.onRestart); }
@@ -178,6 +194,13 @@ export function createMenus(font, input, save, ui, opts) {
     if (depth === 0 && name === 'pause') call(o.onResume);
   }
 
+  /** Lane TUTOR: what a press on the lessons page asks for: 'close' back to the game, 'back', or '' (stay). */
+  function lessonResult(r) {
+    if (r === 'close') { cue.select(); depth = 0; call(o.onResume); }
+    else if (r === 'back') back();
+    else cue.move();
+  }
+
   /** Apply a pending tap to the buttons of the screen as last drawn. */
   function applyTap() {
     tapOn = 0;
@@ -188,7 +211,8 @@ export function createMenus(font, input, save, ui, opts) {
       const o5 = i * 5;
       if (tapX < hits[o5] || tapY < hits[o5 + 1] || tapX >= hits[o5] + hits[o5 + 2] || tapY >= hits[o5 + 1] + hits[o5 + 3]) continue;
       const code = hits[o5 + 4];
-      if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
+      if (name === 'lessons') lessonResult(o.lessons.press(code));
+      else if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
       else if (name === 'codex' && code >= CODE_TAB) { if (o.codex) o.codex.tapCode(code); cue.move(); }
       else { cursors[d] = code; confirm(name, code); }
       return;
@@ -207,10 +231,12 @@ export function createMenus(font, input, save, ui, opts) {
     ox = (ui.backW - CW * mu) >> 1; oy = (ui.backH - CH * mu) >> 1;
   }
   function cText(s, x, y, rgb, size, scale, alpha) { center(s, ox + x * mu, oy + y * mu, rgb, size, scale * mu, alpha); }
-  function addHit(x, y, w, h, code) {
+  function addHit(x, y, w, h, code) { addHitPx(ox + x * mu, oy + y * mu, w * mu, h * mu, code); }
+  /** A hit rectangle in backbuffer px. */
+  function addHitPx(x, y, w, h, code) {
     if (hitCount >= MAX_HITS) return;
     const o5 = hitCount++ * 5;
-    hits[o5] = ox + x * mu; hits[o5 + 1] = oy + y * mu; hits[o5 + 2] = w * mu; hits[o5 + 3] = h * mu; hits[o5 + 4] = code;
+    hits[o5] = x; hits[o5 + 1] = y; hits[o5 + 2] = w; hits[o5 + 3] = h; hits[o5 + 4] = code;
   }
   /** A button in design units. `code` is the item it presses; `sel` highlights it. */
   function button(label, x, y, w, h, code, sel) {
@@ -262,11 +288,14 @@ export function createMenus(font, input, save, ui, opts) {
   function compactScreen(name) {
     const cur = cursors[depth - 1];
     if (name === 'title') { compactTitle(); return; }
+    if (name === 'lessons') { o.lessons.draw(ui, font, addHitPx); return; }     // lane TUTOR: its own design size
     if (name === 'pause') {
       compactBegin(0.6);
       cPanel('PAUSED', COL.cyan, 14, 20, 292, 130);
       const items = SCREENS.pause;
       for (let i = 0; i < 4; i++) button(items[i], 24 + (i & 1) * 138, 56 + (i >> 1) * 42, 134, 34, i, cur === i);
+      // lane TUTOR: the lessons (every move and its key), in the other corner
+      if (o.lessons) button('LESSONS', 20, 23, 58, 24, 5, cur === 5);
       // lane STORY: the codex, a book glyph in the panel's corner
       button('', 270, 23, 30, 24, 4, cur === 4);
       ui.icon(ICON.CODEX, ox + 276 * mu, oy + 27 * mu, 2 * mu, PAL.amber, 1);
@@ -334,6 +363,7 @@ export function createMenus(font, input, save, ui, opts) {
         if ((frame >> 4) & 1) ui.text('>', x + 136 * s, iy, COL.orange, 1, s);
       }
       ui.text(items[i], x, iy, sel ? COL.white : COL.dim, 1, s);
+      if (name === 'pause') { hitScreen = name; addHitPx(x - 8 * s, iy - 4 * s, 154 * s, 16 * s, i); }   // merge: the mouse presses an item
       if (name === 'options' && i === 0) {
         for (let k = 0; k < 10; k++) ui.rect(x + (64 + k * 7) * s, iy + s, 5 * s, 7 * s, s, k < volume ? COL.cyan : COL.line, 1);
       } else if (name === 'options' && i === 1) {
@@ -475,6 +505,8 @@ export function createMenus(font, input, save, ui, opts) {
     get volume() { return volume / 10; },
     get quality() { return QUALITY_NAMES[quality]; },
     rows,
+    /** The buttons of the page as last drawn, [x, y, w, h, code] in backbuffer px (tests; allocates). */
+    get buttons() { const out = []; for (let i = 0; i < hitCount; i++) out.push(Array.from(hits.subarray ? hits.subarray(i * 5, i * 5 + 5) : hits.slice(i * 5, i * 5 + 5))); return out; },
     /** The on-screen controls (ui/touch.js), null outside a browser or with opts.touch === false. */
     get touch() { return touch; },
     /** True while the run-complete screen was drawn in the last frame. */
@@ -507,10 +539,20 @@ export function createMenus(font, input, save, ui, opts) {
         if (o.mapKey !== false && input.pressed(ACTION.MAP)) { eat(ACTION.MAP); menus.open('map'); cue.select(); return true; }
         return false;
       }
+      if (clicked) { clicked = false; eat(ACTION.MELEE); }          // the click is spent on what it pointed at
       if (tapOn) { applyTap(); return depth > 0; }
       const name = stack[depth - 1], n = SCREENS[name].length, d = depth - 1;
       if (name === 'codex' && o.codex) {
         for (const [a, k] of CODEX_KEYS) if (input.pressed(a)) { eat(a); o.codex.key(k); cue.move(); }
+      }
+      if (name === 'lessons') {                                   // lane TUTOR
+        for (const [a, k] of CODEX_KEYS) if (input.pressed(a)) { eat(a); o.lessons.key(k); cue.move(); }
+        let go = enterLatch === 1;
+        enterLatch = 0;
+        for (const a of [ACTION.JUMP, ACTION.MELEE, ACTION.INTERACT]) if (input.pressed(a)) { go = true; eat(a); }
+        if (go) { eat(ACTION.SKILL2); lessonResult(o.lessons.confirm()); }
+        else if (input.pressed(ACTION.PAUSE)) { eat(ACTION.PAUSE); back(); }
+        return depth > 0;
       }
       if (name !== 'codex' && input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }
       if (name !== 'codex' && input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); if (n > 1) cue.move(); }
@@ -542,10 +584,11 @@ export function createMenus(font, input, save, ui, opts) {
       else if (name === 'death') drawDeath(u);
       else if (name === 'map') { if (ui.mapOverlay) ui.mapOverlay(); if (isTouch()) mapCloseHint(); }
       else if (name === 'codex') { hitScreen = name; compactScreen(name); }
+      else if (name === 'lessons') { hitScreen = name; compactScreen(name); }
       else if (name === 'pause') {
         dim(0.6);
         const w = 240 * u, h = 170 * u, y = drawPanel('PAUSED', COL.cyan, w, h, u);
-        drawItems('pause', ((ui.left + ui.right - w) >> 1) + 40 * u, y + 62 * u, u, u > 1 ? u : 1);
+        drawItems('pause', ((ui.left + ui.right - w) >> 1) + 40 * u, y + 57 * u, u, u > 1 ? u : 1);   // FIX9: clear of the title
         footer(u);
       } else if (name === 'options') {
         dim(stack[0] === 'title' ? 0.86 : 0.7);
@@ -562,7 +605,7 @@ export function createMenus(font, input, save, ui, opts) {
     },
 
     destroy() {
-      if (keyTarget && keyTarget.removeEventListener) keyTarget.removeEventListener('keydown', onKey);
+      if (keyTarget && keyTarget.removeEventListener) { keyTarget.removeEventListener('keydown', onKey); keyTarget.removeEventListener('mousedown', onMouse); }
       if (touch) { touch.destroy(); touch = null; }
     },
   };

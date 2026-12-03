@@ -82,11 +82,15 @@ import { createArsenal, arsenalRigDefs, RAMP_RGB } from './game/arsenal.js';
 import { AUGMENTS, AUGMENT_IDS } from './game/augments.js';
 import { ITEM_INFO } from './game/items.js';
 import { ICON } from './ui/icons.js';
-import { drawLootCard } from './ui/lootcard.js';
+import { createGear } from './game/gear.js';                 // lane ITEMS2: new item types
+import { createGearView } from './ui/gearview.js';          // lane ITEMS2: their drawing, preview cards, armory
 import { createStory } from './game/story.js';
 import { createStoryWorld, BARK_KIND, barkRoll } from './game/storyworld.js';
 import { createSpeech } from './ui/speech.js';
 import { createCodex } from './ui/codex.js';
+import { createTutor, TUTOR_REWARD } from './game/tutor.js';
+import { createTutorCard, createTutorAid } from './ui/tutorcard.js';
+import { createLessonsPage } from './ui/lessons.js';
 
 const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
 
@@ -112,11 +116,14 @@ const sys = {
   world: null, run: null, meta: null, level: null, pickups: null, interact: null, // lanes K, L (run: the real run, or the P1 counters in the scene 'room')
   player: null, combat: null, feel: null, camera: null, grenades: null, // lane I
   loadout: null, skills: null,                                        // lane LOOT
+  gear: null, gearView: null, codex: null,                            // lane ITEMS2
   ai: null, enemyView: null, boss: null,                              // lane J
   particles: null, vfx: null, fxDraw: null,                           // lane M
   audio: null, music: null,                                           // lane N
   font: null, ui: null, hud: null, menus: null,                       // lane O
   profiler: null,                                                     // lane P
+  tutor: null, tutorCard: null, tutorAid: null, lessonsPage: null,    // lane TUTOR
+  lessonsLayout: null,                                                // lane TUTOR: rects of the lessons page (tests)
   animator: null,                                                     // lane G (the hero's)
 };
 
@@ -201,6 +208,8 @@ const game = {
   banner: '', bannerT: 0,   // one line at the top centre (biome name, ROOM CLEAR), ticks left
   musicState: 'explore',    // what the music was last told (kept in the harness too, where there is no music)
   aggroHold: 0,       // ticks the combat layer stays on after the last enemy lost interest
+  uses: 0,            // lane TUTOR: things used with the use button since the page loaded
+  tutorReps: 0,       // lane TUTOR: repetitions already sounded
 };
 /** P1 run counters, in the shape the HUD and pickups read. The scene 'room' uses them; the run uses game/run.js. */
 const p1run = { gold: 0, cells: 0, flask: 0, flaskMax: 2, scrolls: [0, 0, 0], timeTicks: 0, kills: 0, meta: null };
@@ -299,7 +308,7 @@ function skillReward(rm) {
 let storyOpening = false;
 const storyBoss = { id: '', dead: false };
 const barked = new Set();
-const storyIn = { x: 0, y: 0, dead: false, aggro: 0, pressed: false, skip: false, slams: 0, charged: 0 };
+const storyIn = { x: 0, y: 0, dead: false, aggro: 0, pressed: false, skip: false, slams: 0, charged: 0, holdPA: false };
 const TERM_LETTER = { undercroft: 'U', scaffold: 'S', bazaar: 'B', foundry: 'F', cathedral: 'C', spire: 'P' };
 const RUNE_LINE = { [contracts.RUNE.MAG_GRIPS]: 'RUNE.MAG', [contracts.RUNE.PHASE_DASH]: 'RUNE.PHASE', [contracts.RUNE.GRAPPLE_LINE]: 'RUNE.GRAPPLE', [contracts.RUNE.CORE_OVERLOAD]: 'RUNE.CORE' };
 /** The run being played, counted from 1 (meta counts runs that ended). */
@@ -331,7 +340,7 @@ function storyBossIntro(id) {
   storyBoss.id = id; storyBoss.dead = false;
   const e = id === 'lockkeeper' ? st.line(met === 1 ? 'LOCK.intro.first' : kills > 0 ? 'LOCK.intro.killed' : 'LOCK.intro.again')
     : st.line(met === 1 ? 'FORE.intro.first' : runNo() >= 4 ? 'FORE.intro.rui' : 'FORE.intro.again');
-  storySay(e, { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+  storySay(e, { anchor: 'top', owner: 'boss', now: true, speaker: id });          // TUTOR: play-test 2, clear of boss and hero
   // Moru's fifth box plays before the last boss of this build (bible 14.4).
   if (id === 'foreman') { st.setContext(runNo(), 'foundry', '', 0); st.cx.beforeFinal = true; const m = st.pick('MORU.5', { onceOnly: true }); st.cx.beforeFinal = false; if (m) storySay(m, { anchor: 'top', owner: 'moru' }); }
 }
@@ -339,7 +348,7 @@ function onBossPhase(bossId, phase) {
   const id = storyBoss.id;
   if (!id || storyBoss.dead) return;
   const e = sys.story.line((id === 'lockkeeper' ? 'LOCK.' : 'FORE.') + (phase >= 2 ? 'p3' : 'p2'));
-  storySay(e, { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+  storySay(e, { anchor: 'top', owner: 'boss', now: true, speaker: id });
 }
 /** The boss has fallen: its last line, the Lattice's note, and for the Lockkeeper, Moru's first box. */
 function storyBossDown() {
@@ -475,19 +484,22 @@ function stepSim(tick) {
     if (blinks !== doorIntent.blinks) { doorIntent.blinks = blinks; doorIntent.blinkTick = state.tick; }
     const st = pl.stateName, ax = input.axisX();
     const steer = st === 'roll' || st === 'hurt' || st === 'dead' || state.tick - doorIntent.blinkTick < 15 ? 0 : ax > 0.3 ? 1 : ax < -0.3 ? -1 : 0;
+    it.itemHere = !pl.dead && sys.loadout.reach(pl);       // lane ITEMS2: an item in a doorway gets E
     const used = it.update(world.x[pl.id], world.y[pl.id], pressedE, steer);
     if (pressedE && it.focus >= 0 && it.focusLocked && !deadPortal(it)) cue.denied();
     else if (used && (it.kind[it.focus] === IKIND.CHEST || it.kind[it.focus] === IKIND.CURSED_CHEST)) cue.chest();
-    pl.inInteractZone = it.focus >= 0;
+    pl.inInteractZone = it.focus >= 0 && !it.yielded;
     if (used) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
+    if (used && pressedE && it.focus >= 0 && it.kind[it.focus] !== IKIND.PORTAL) game.uses++;     // lane TUTOR
     // The prompt tag sits over the hero's head (view px).
-    if (it.focus >= 0 && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
+    if (it.focus >= 0 && !it.yielded && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
     else sys.hud.clearPrompt();
   }
   // Lane LOOT: OVERDRIVE, queued augment effects, and the floor item in reach (E takes it; Q for skill slot 1).
   {
-    const lo = sys.loadout, free = !pl.dead && !(inRun && sys.interact.focus >= 0);
+    const lo = sys.loadout, free = !pl.dead && !(inRun && sys.interact.focus >= 0 && !sys.interact.yielded);
     if (lo.update(DT, pl, free && input.pressed(ACTION.INTERACT), free && input.pressed(ACTION.SKILL1))) {
+      game.uses++;
       input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); input.consume(ACTION.SKILL1);
     }
     if (free && lo.state.focus >= 0) pl.inInteractZone = true;     // E takes the item, it does not fire skill 2
@@ -499,8 +511,8 @@ function stepSim(tick) {
     si.pressed = free && input.pressed(ACTION.INTERACT);
     // FIX8 (round 8, finding 4): a button skips the opening; the stick does not (a phone thumb rests on it).
     si.skip = input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.RANGED) || input.pressed(ACTION.ROLL) || input.pressed(ACTION.INTERACT);
-    si.slams = pl.slams | 0; si.charged = (pl.chargedMelee | 0) + (pl.chargedShots | 0);
-    if (sys.storyWorld.update(si)) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
+    si.slams = pl.slams | 0; si.charged = (pl.chargedMelee | 0) + (pl.chargedShots | 0); si.holdPA = sys.tutor.opens;     // lane TUTOR
+    if (sys.storyWorld.update(si)) { game.uses++; input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
     const npc = sys.storyWorld.npc;
     if (free && sys.storyWorld.useZone) { pl.inInteractZone = true; sys.hud.prompt('E', 'TALK', '', npc.x - (cam.x - INTERNAL_W / 2), npc.y - 34 - (cam.y - INTERNAL_H / 2)); }
   }
@@ -518,6 +530,7 @@ function stepSim(tick) {
   sys.enemyView.update(edt);
   if (sys.boss) {
     sys.boss.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
+    sys.gearView.bossFields(sys.boss);                // lane ITEMS2: stasis slows her, the decoy draws her aim
     sys.boss.update(edt, pl.id);
     if (sys.boss) sys.boss.writeHud(sys.hud.state);
     if (sys.boss && !sys.boss.alive && storyBoss.id && !storyBoss.dead) storyBossDown();
@@ -531,6 +544,7 @@ function stepSim(tick) {
   sys.combat.resolve(tick);
   sys.skills.update(clock.dt(TIMEGROUP.WORLD), pl);   // lane LOOT: drone, mines, fire waves, burns
   sys.arsenal.update(clock.dt(TIMEGROUP.WORLD), pl);  // lane ARSENAL: travelling shots, pools, statuses, turret
+  sys.gear.update(clock.dt(TIMEGROUP.WORLD), pl);     // lane ITEMS2
   // 8. pickups, run counters. The hero owns the medkit charges; the run record mirrors them (a medkit pickup adds to it).
   run.flask = pl.medkits;
   sys.pickups.update(DT, pl.dead || (inRun && theRun.busy) ? null : pl, px, py, run, sys.tiles);
@@ -571,11 +585,105 @@ function stepSim(tick) {
   pl.cameraFollow(cam);
   if (sys.boss) sys.boss.applyCamera(cam);
   cam.update(DT);
+  if (inRun) stepTutor(pl);                    // lane TUTOR: reads the hero's counters, changes nothing in the run but the reward
   // 12. audio
   if (sys.audio) sys.audio.setListener(cam.x, cam.y);
   bus.clear();
   // Death: hold on the body for a moment, then the death screen (NEW RUN starts a new run).
   if (pl.dead && ++game.deathT === DEATH_SCREEN_TICKS) openDeathScreen();
+}
+
+// ---------------------------------------------------------------------------
+// Lane TUTOR (game/tutor.js, ui/tutorcard.js): one lesson at a time, learned by doing the move.
+// ---------------------------------------------------------------------------
+const tutorIn = { player: null, loot: null, uses: 0, hostiles: 0, quiet: false, hold: false };
+function stepTutor(pl) {
+  const t = sys.tutor, h = tutorIn;
+  h.player = pl; h.loot = sys.loadout.state; h.uses = game.uses; h.hostiles = sys.ai ? sys.ai.aliveCount : 0;
+  h.hold = sys.storyWorld.phase !== '';        // the first lesson starts after the opening
+  // the card waits and steps aside: story lines, a boss, death, the win, a compare card, a run screen
+  h.quiet = !h.hold && !sys.speech.cur && !(sys.boss && sys.boss.alive) && !pl.dead && !game.won && sys.loadout.state.focus < 0 && !sys.screens.active;
+  const learned = t.tick(h);
+  if (learned) theRun.cells += TUTOR_REWARD;
+  if (t.reps !== game.tutorReps) { game.tutorReps = t.reps; if (t.flash && !t.lesson) cue.lessonDone(); else cue.lessonRep(); }
+}
+/** What a lesson needs of a room. */
+function tutorRoomInfo(rm) {
+  const walk = sys.walkTiles, info = { boss: !!rm.boss, ladder: false, walkway: false, wall: true, usable: false };
+  for (let y = 1; y < rm.h - 1; y++) {
+    for (let x = 1; x < rm.w - 1; x++) {
+      const v = walk.at(x, y);
+      if (v === contracts.TILE.LADDER) info.ladder = true;
+      else if (v === contracts.TILE.ONEWAY && walk.at(x, y - 1) === contracts.TILE.EMPTY && walk.at(x, y + 1) === contracts.TILE.EMPTY) info.walkway = true;
+    }
+  }
+  info.usable = rm.tag === 'entrance' || !!(rm.interact && rm.interact.length) || !!(rm.loot && rm.loot.some((l) => l.kind === 'chest' || l.kind === 'cursedChest'));
+  return info;
+}
+
+const tutorFrame = { show: false, tutor: null, mode: 'kb', icons: {}, reward: TUTOR_REWARD, vw: 0, vh: 0, dpr: 1, view: [0, 0, 0, 0], portrait: false, gap: 0,
+  obstacles: Array.from({ length: 32 }, () => [0, 0, 0, 0]), n: 0, hero: null, time: 0 };
+const aidIn = { show: false, tutor: null, room: 0, tiles: null, player: null, hostiles: 0 };
+const bossKeep = [[0, 0, 0, 0], [0, 0, 0, 0]];
+const TUTOR_BLOCKS = ['vitals', 'map', 'money', 'slots', 'boss', 'banner', 'prompt'];
+let touchLay = null, touchLayAge = 0, tutorObstacles = 0;
+function addTutorObstacle(x, y, w, h) { const o = tutorFrame.obstacles[tutorObstacles++]; o[0] = x; o[1] = y; o[2] = w; o[3] = h; return o; }
+/** May the tutorial put anything on screen now? */
+function tutorShows() {
+  const pl = sys.player;
+  return game.mode === 'run' && !!pl && !pl.dead && !game.won && !sys.menus.active && !sys.screens.active && !theRun.busy && !sys.speech.cur &&
+    sys.storyWorld.phase === '' && !(sys.boss && sys.boss.alive) && sys.loadout.state.focus < 0 && sys.tutor.visible;
+}
+/** The boss and the hero, backbuffer px: a boss's line at the top keeps clear of them. */
+function bossLineKeep(v) {
+  const b = sys.boss, pl = sys.player, L = sys.ui.layer;
+  if (!b || !pl || !L) { sys.speech.keep = null; return; }
+  const set = (r, x, y, w, h) => { r[0] = L.viewToBackX(x - w / 2 - v.camX); r[1] = L.viewToBackY(y - h - v.camY); r[2] = w * L.scale; r[3] = h * L.scale; };
+  set(bossKeep[0], b.x, b.y, (b.def && b.def.w) || 48, (b.def && b.def.h) || 70);
+  set(bossKeep[1], pl.x, pl.y, 20, 34);
+  sys.speech.keep = bossKeep;
+}
+/** The aids in the room, in the HUD pass. */
+function drawTutorAid(v, show) {
+  const a = aidIn;
+  a.show = show; a.tutor = sys.tutor; a.room = game.mode === 'run' && theRun.room ? theRun.biomesEntered * 100 + theRun.roomIndex : 0;
+  a.tiles = sys.walkTiles; a.player = sys.player; a.hostiles = sys.ai ? sys.ai.aliveCount : 0;
+  if (game.mode !== 'run' || !a.player) { sys.tutorAid.clear(); return; }
+  sys.tutorAid.update(a);
+  if (show) sys.tutorAid.draw(sys.ui, v);
+}
+/** The card: where the picture, the HUD, the thumbs and the hero are, in CSS px. */
+function drawTutorCard(v, show) {
+  const card = sys.tutorCard, f = tutorFrame, t = sys.tutor, ui = sys.ui, touch = sys.menus.touch, onTouch = isTouch();
+  f.show = show; f.tutor = t;
+  if (!show) { card.frame(f); if (touch) touch.setHint(null); return; }
+  const r = sys.ctx.canvas.getBoundingClientRect(), k = r.width / (ui.backW || 1), hs = sys.hud.state, ic = f.icons;
+  f.vw = window.innerWidth; f.vh = window.innerHeight; f.dpr = window.devicePixelRatio || 1;
+  f.view[0] = r.left + ui.left * k; f.view[1] = r.top + ui.top * k; f.view[2] = (ui.right - ui.left) * k; f.view[3] = (ui.bottom - ui.top) * k;
+  f.mode = onTouch ? 'touch' : sys.input.lastDevice();
+  f.portrait = onTouch && f.vh > f.vw;
+  f.time = performance.now();
+  ic.jump = ICON.JUMP; ic.roll = ICON.ROLL; ic.parry = ICON.PARRY; ic.medkit = ICON.MEDKIT; ic.interact = ICON.USE; ic.ult = ICON.ULT;
+  ic.melee = hs.meleeIcon; ic.ranged = hs.rangedIcon; ic.grenade = hs.skill1Icon; ic.skill2 = hs.skill2Icon >= 0 ? hs.skill2Icon : ICON.CANISTER;
+  tutorObstacles = 0;
+  const add = addTutorObstacle;
+  const L = ui.layer;
+  f.hero = add(r.left + L.viewToBackX(sys.player.x - 14 - v.camX) * k, r.top + L.viewToBackY(sys.player.y - 40 - v.camY) * k, 28 * L.scale * k, 46 * L.scale * k);
+  const B = sys.hud.blocks;
+  for (let i = 0; i < TUTOR_BLOCKS.length; i++) { const b = B[TUTOR_BLOCKS[i]]; if (b[2] > 0 && !sys.menus.hidesHud) add(r.left + b[0] * k - 2, r.top + b[1] * k - 2, b[2] * k + 4, b[3] * k + 4); }
+  f.gap = 0;
+  if (onTouch && touch) {
+    if (!touchLay || ++touchLayAge > 20 || touchLay.w !== f.vw) { touchLay = touch.layout(); touchLay.w = f.vw; touchLayAge = 0; }
+    let left = 1e9;
+    for (const b of touchLay.buttons) { add(b.x - b.r - 3, b.y - b.r - 3, 2 * b.r + 6, 2 * b.r + 6); if (b.id !== 'pause' && b.id !== 'map') left = Math.min(left, b.x - b.r); }
+    const s = touchLay.stick;
+    add(s.x - s.r - 4, s.y - s.r - 4, 2 * s.r + 8, 2 * s.r + 8);
+    if (!f.portrait) f.gap = (s.x + s.r + left) / 2;
+  }
+  sys.gearView.eachRect(add);                                    // merge: the item card and the slot chips
+  f.n = tutorObstacles;
+  const up = card.frame(f);
+  if (touch) { const l = up && !t.flash ? t.lesson : null; touch.setHint(l ? l.btn : null, l ? l.stick : ''); }
 }
 
 /** True when the thing in reach is a portal that leads nowhere (the biome's arrival portal): no prompt for it. */
@@ -717,12 +825,13 @@ function renderFrame(alpha) {
   if (game.mode === 'run') sys.storyWorld.submit(state.tick);       // lane STORY: Nona, the net, story objects, embers
   if (gate.on) rigDraw.submit(gate.rig, oneBone, Math.round(gate.x), Math.round(gate.y - gate.open * GATE_H), 1, LAYER.PROP, 0, 0, 0, 0, 0);
   sys.pickups.forEach(submitPickup);
+  sys.gearView.submit(state.tick);                                    // lane ITEMS2: effects, held shapes
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
   // Lane LOOT: floor item pods (bobbing), the ally drone, cryo mines.
   const ds = sys.loadout.state.drops;
   for (let i = 0; i < ds.length; i++) {
-    const info = ITEM_INFO[ds[i].id], h = info ? podRig[info.ramp] : -1;
+    const info = ITEM_INFO[ds[i].id], h = info ? sys.gearView.pod(ds[i].id, podRig[info.ramp]) : -1;   // lane ITEMS2: new items have their own look
     if (h >= 0) rigDraw.submit(h, oneBone, ds[i].x, ds[i].y - (((state.tick + i * 17) >> 4) & 1), 1, LAYER.PICKUP, 0, 0, 0, 0, i === sys.loadout.state.focus ? 4 : 0);
   }
   sys.skills.forEachDraw(submitSkillThing);
@@ -772,14 +881,18 @@ function drawHud(v, fg) {
   if (pl) lootHud(hud.state, pl);
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
   if (!sys.menus.active && !game.won && !sys.screens.active) drawRunText();
-  if (pl && !sys.menus.active && !game.won && !sys.screens.active) drawLootCard(ui, sys.font, sys.loadout, v, hud.state.touch);
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
   if (!sys.menus.active) sys.screens.draw();
   ui.touchActive = hud.state.touch;                                     // FIX8: bubbles keep clear of the thumb buttons
+  const lesson = tutorShows();                                          // lane TUTOR: the aid in the room, under the bubbles
+  drawTutorAid(v, lesson);
+  bossLineKeep(v);
   if (!sys.menus.active && !game.won) sys.speech.draw(v, ui.hudBlocks, sys.screens.active ? sys.screens.titleBox : null);   // lane STORY: over the safehouse too
   sys.menus.draw(v);
   if (sys.menus.active === 'pause') { sys.screens.drawLoadout(sys.loadout); hud.drawRunInfo(run); }   // lane LOOT: what the run carries; UIBEAUTY: time and money
   ui.flush();
+  sys.gearView.frame(v);                                              // lane ITEMS2: the preview card and the armory
+  drawTutorCard(v, lesson && !sys.menus.active);                         // lane TUTOR: after the HUD, so its blocks are known
 }
 
 /** Lane LOOT: what the HUD shows of the loadout (icons, costs, cooldowns, OVERDRIVE), and the touch ULT button. */
@@ -811,7 +924,7 @@ function lootHud(hs, pl) {
     th.use = !!pl.inInteractZone && !pl.dead; th.ult = S.ult; th.live = S.ultT > 0 ? S.ultT / LOOT_TUNE.ultTime : 0;
     // Lane ARSENAL: a ring round the held button fills with the charge.
     th.chargeM = pl.charging ? pl.chargeMelee : 0; th.chargeR = pl.charging ? pl.chargeRanged : 0;
-    th.readyM = pl.chargeReadyMelee; th.readyR = pl.chargeReadyRanged;
+    th.readyM = pl.chargeReadyMelee || pl.shieldArmed; th.readyR = pl.chargeReadyRanged;   // lane ITEMS2: MELEE fires a charged shield
     t.applyHud();
   } else if (t && t.setUlt) t.setUlt(S.ult >= 1, S.ultT > 0);
 }
@@ -1011,6 +1124,8 @@ async function boot() {
   // Lanes K and L: meta (saved), interactables, the run. The run takes world.onKill; the scene 'room' takes it back.
   sys.meta = loadMeta();
   sys.story = createStory(sys.meta, storyScript);
+  // Lane TUTOR: on in the game; off on harness pages unless ?tutor=1 (?tutor=0 switches it off anywhere).
+  sys.tutor = createTutor(sys.meta, { enabled: query.has('tutor') ? query.get('tutor') !== '0' : !HARNESS });
   sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage, combat: sys.combat });
   theRun = createRun(1, sys.meta, {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
@@ -1042,6 +1157,10 @@ async function boot() {
   // Lane ARSENAL: travelling shots, charged shots, status effects, the turret, the aegis, the razor fan.
   sys.arsenal = createArsenal({ combat: sys.combat, actors: sys.actors, sound: playSound, onLight: lootLight, camera: camProxy });
   sys.skills.arsenal = sys.arsenal;
+  // Lane ITEMS2: the new types.
+  sys.gear = createGear({ combat: sys.combat, actors: sys.actors, ai: sys.ai, arsenal: sys.arsenal, boss: () => sys.boss, sound: playSound, onLight: lootLight, camera: camProxy });
+  sys.skills.gear = sys.gear;
+  sys.ai.gear = sys.gear;
   sys.interact.onChestOpen = onChestLoot;
   theRun.lootRecord = () => sys.loadout.serialize();
   theRun.restoreLoot = (rec, pl) => sys.loadout.restore(rec, pl);
@@ -1102,8 +1221,12 @@ async function boot() {
   sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
     onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
-    codex: createCodex(() => sys.story.codex()),
+    codex: sys.codex = createCodex(() => sys.story.codex(), { armory: true }),   // lane ITEMS2: the ARMORY tab
+    lessons: sys.lessonsPage = createLessonsPage({ tutor: () => sys.tutor, isTouch, device: () => sys.input.lastDevice() }),   // lane TUTOR
   });
+  sys.tutorCard = createTutorCard({ onSkip: () => { if (!sys.menus.active && sys.tutor.skip()) { cue.back(); sys.tutorCard.hide(); } } });
+  sys.tutorAid = createTutorAid();
+  sys.lessonsLayout = () => sys.lessonsPage.layout;
   // Lane STORY: words on screen, and the story in the rooms (Nona, the net, objects, embers).
   sys.speech = createSpeech(sys.ui, sys.font);
   // FIX8 (round 8, findings 3 and 4): a story line is saved as seen only once it was on screen.
@@ -1124,12 +1247,16 @@ async function boot() {
     onBuy: (k) => { const why = sys.loadout.buy(k, theRun); if (!why) theRun.autosave(); return why; },
     bits: () => theRun.gold,
     carried: () => sys.loadout.state,                            // FIX7: the safehouse says what a buy replaces
+    reserve: () => sys.gearView.reserve(),                       // lane ITEMS2: room for the offer's card
   });
   if (sys.menus.touch) sys.menus.touch.addScreen(sys.screens);   // R5-touch: taps reach these screens
   // A closed or hidden tab keeps the run as it stands.
   const keep = () => { if (game.mode === 'run' && theRun) theRun.autosave(); };
   window.addEventListener('pagehide', keep);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
+  // Lane ITEMS2: preview cards (floor, mouse, held button, safehouse), the armory, the new items' drawing.
+  sys.gearView = createGearView({ sys, game, state, view, canvas, hero, enemyContent: () => enemyContent, run: () => theRun, palette: () => paletteDef, harness: HARNESS,
+    demoRigs: { drone: droneRigDef(), mine: mineRigDef(), grenade: dotRig('demo_grenade', 'steel', 2.2, 'danger_red') } });
   state.wired.push('O');
 
   // Drawers. G-buffer order: back wall, solid terrain, decor, rigs.
@@ -1297,6 +1424,7 @@ async function load(scene, params) {
   }
 
   // The hand-written room: collision, terrain map, decor, lights, rain. Nothing of a run stays behind.
+  sys.tutorCard.hide(); sys.tutorAid.clear();
   game.mode = 'p1'; run = p1run; sys.run = run;
   sys.world.onKill = onWorldKill;
   sys.world.setRoom(null);
@@ -1426,6 +1554,7 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   sys.arsenal.clear();
   sys.arsenal.setRoom(sys.tiles, sys.vfx);
   sys.loadout.setRoom(rm, sys.vfx);
+  sys.gear.clear(); sys.gear.setRoom(sys.tiles, sys.vfx, sys.particles);   // lane ITEMS2
   if (theRun.biomesEntered === 1 && rm.tag === 'entrance' && !(rm.state && rm.state.seeded)) {
     let sx = x;
     for (const d of [72, 56, 40, 24]) {
@@ -1445,6 +1574,8 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   if (rm.boss && game.enemies && !rm.state.cleared) spawnBoss(rm);
   barked.clear();
   sys.storyWorld.onRoom(rm, theRun.level, theRun.biomeId, roomIndex, sys.tiles, x, y, facing, theRun.biomesEntered === 1 && rm.tag === 'entrance');
+  if (theRun.biomesEntered === 1 && rm.tag !== 'entrance' && !rm.boss) sys.loadout.scout(rm, sys.tiles, x, y, facing);   // lane ITEMS2: new types early
+  sys.tutor.enterRoom(theRun.biomesEntered + ':' + theRun.biomeId + ':' + roomIndex, tutorRoomInfo(rm));   // lane TUTOR
   game.swapped = true;
 }
 
@@ -1594,6 +1725,7 @@ function startRun(seed, prm) {
   newGame(0, 0);
   sys.storyWorld.onRunStart(runNo(), true, storyOpening);         // lane STORY: the core drops into the net; the opening once
   storyOpening = false;
+  sys.tutor.newRun();                                              // lane TUTOR: a new run's rooms are all new
   theRun.restart(game.seed);                     // first biome, entrance room (hooks: onBiome, applyRoom, spawnRunEnemy)
   if (prm && prm.biome && prm.biome !== theRun.biomeId) theRun.enterBiome(prm.biome);
   if (prm && prm.room > 0 && theRun.level.rooms[prm.room]) {
@@ -1632,6 +1764,7 @@ function continueRun(rec) {
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
   newGame(0, 0);
   sys.storyWorld.onRunStart(runNo(), false, false);
+  sys.tutor.resumeRun();                                           // lane TUTOR: the rooms it entered stay entered
   if (!theRun.resume(rec)) { startNewRun(); return; }
   sys.enemyView.update(0);
   game.swapped = false;
@@ -1679,9 +1812,10 @@ function newGame(x, y) {
   sys.skills.setRoom(sys.tiles, sys.vfx);
   sys.arsenal.clear();
   sys.arsenal.setRoom(sys.tiles, sys.vfx);
+  sys.gear.clear(); sys.gear.setRoom(sys.tiles, sys.vfx, sys.particles);   // lane ITEMS2
   const pl = sys.player = createPlayer(world, a, sys.animator, sys.input, {
     tiles: sys.walkTiles || sys.tiles, rayTiles: sys.tiles, solids: null, bus: sys.bus, combat, feel: sys.feel, camera: cam,
-    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills, arsenal: sys.arsenal,
+    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills, arsenal: sys.arsenal, gear: sys.gear,
     x, y,
     melee: itemDef(STARTING_LOADOUT.melee), ranged: itemDef(STARTING_LOADOUT.ranged),
     skill1: itemDef(STARTING_LOADOUT.skill1), medkit: itemDef(STARTING_LOADOUT.medkit),
@@ -1694,7 +1828,9 @@ function newGame(x, y) {
   sys.loadout.setVfx(sys.vfx);
   sys.loadout.bind(pl);
   const heroHit = combat.onHit;
-  combat.onHit = (att, tgt, def, crit, killed) => { heroHit(att, tgt, def, crit, killed); sys.loadout.onHit(att, tgt, def, crit, killed); };
+  combat.onHit = (att, tgt, def, crit, killed) => { heroHit(att, tgt, def, crit, killed); sys.loadout.onHit(att, tgt, def, crit, killed); sys.gear.onHit(att, tgt, def, crit, killed); };
+  { const heroParry = combat.onParry; combat.onParry = (d, att, x, y, refl) => { if (heroParry) heroParry(d, att, x, y, refl); sys.gear.onParry(d, att, x, y, refl, pl); }; }   // lane ITEMS2: shield counters
+  sys.gear.setAnimator(sys.animator, hero.attachHand, hero.attachTip); sys.gear.setHero(pl);
   if (game.mode === 'run') { theRun.flaskBase = pl.medkits; theRun.bindPlayer(pl, combat); }   // runes, bench upgrades, saved health; the medkit item's charges are the base the bench adds to
   game.skillCooldown = itemDef(STARTING_LOADOUT.skill1).cooldown || 1;
   sys.hud.state.skill1Cost = itemDef(STARTING_LOADOUT.skill1).energyCost || 1;
@@ -2007,6 +2143,15 @@ const pv = window.__pv = {
   queueOffer() { const S = sys.loadout.state; S.pending++; S.sinceQueued = LOOT_TUNE.offerDelay; },
   /** Augment ids, item ids. */
   lootNames: { augments: AUGMENT_IDS, items: Object.keys(ITEM_INFO) },
+  /** Lane ITEMS2: gear state and counters; the preview card on screen (null when hidden). */
+  gear() {
+    const g = sys.gear, pl = sys.player, s = g.stats;
+    return { stats: { ...s, casts: { ...s.casts }, byItem: { ...s.byItem } }, jaws: g.jawCount, well: g.well.on, decoy: g.decoy.on ? { x: g.decoy.x, y: g.decoy.y, hits: g.decoy.hits } : null,
+      orbit: g.orbit.on, tether: g.tether.on ? g.tether.target : -1, stasis: g.stasis.on, siphon: g.siphon.on ? { healed: g.siphon.healed } : null, hook: g.hook.state,
+      shield: pl.shieldRaised, parryOpen: pl.parryOpen, blocked: pl.blockedHits, blockedDamage: pl.blockedDamage };
+  },
+  /** Lane ITEMS2: the preview card as shown (rect in CSS px, item, why), the obstacles it keeps clear of. */
+  preview() { return sys.gearView.preview(); },
   /** Lane ARSENAL: shots in flight, pools, statuses, turret, counters, and the hero's charges and aegis. */
   arsenal() {
     const ar = sys.arsenal, pl = sys.player, s = ar.stats;
@@ -2016,6 +2161,18 @@ const pv = window.__pv = {
       stats: { ...s, casts: { ...s.casts }, byWeapon: { ...s.byWeapon } },
       chargeMelee: pl.chargeMelee, chargeRanged: pl.chargeRanged, readyMelee: pl.chargeReadyMelee, readyRanged: pl.chargeReadyRanged,
       charging: pl.charging, chargedMelee: pl.chargedMelee, chargedShots: pl.chargedShots, guardT: pl.guardT, blocks: pl.blocks,
+    };
+  },
+
+  // ---- lane TUTOR (tests)
+  /** The tutorial: the lesson up, its pips, what is learned, the card on screen (CSS px) and the aids. */
+  tutor() {
+    const t = sys.tutor, c = sys.tutorCard, a = sys.tutorAid;
+    return {
+      enabled: t.enabled, off: t.off, beat: t.beat, want: t.rec.want, active: t.lesson ? t.lesson.id : '', pips: t.pips, visible: t.visible, replay: t.rec.replay, missing: t.missing,
+      flash: t.flash ? t.flash.id : '', flashFirst: t.flashFirst, done: Object.keys(t.rec.done), skipped: Object.keys(t.rec.skip), offers: { ...t.rec.offers },
+      rooms: t.rec.rooms.slice(), reps: t.reps, silent: t.silent, info: t.info ? { ...t.info } : null,
+      card: c.shown ? c.rect.slice() : null, holo: a.holo.on ? { x: a.holo.x, y: a.holo.y } : null, mark: a.mark.on ? { x: a.mark.x, y: a.mark.y } : null,
     };
   },
 

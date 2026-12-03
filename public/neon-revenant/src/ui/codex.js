@@ -15,12 +15,21 @@ const TAB_GLYPH = [ICON.EMBER, ICON.HOURGLASS, ICON.KETTLE, ICON.HEXDOT];
 const TAB_RGB = [SPEAKERS.rui.rgb, SPEAKERS.moru.rgb, SPEAKERS.nona.rgb, SPEAKERS.lattice.rgb];
 const ROW = 23, LIST_Y = 52, LIST_H = 88;
 
-/** @param {() => object[]} pagesFn game/story.js story.codex */
-export function createCodex(pagesFn) {
+/**
+ * Lane ITEMS2: with opts.armory the codex has a fifth tab, ARMORY; its page is drawn by ui/armory.js
+ * (ui/gearview.js), which also takes UP / DOWN through cx.onArmoryKey.
+ * @param {() => object[]} pagesFn game/story.js story.codex @param {{armory?:boolean}} [opts]
+ */
+export function createCodex(pagesFn, opts) {
+  const armory = !!(opts && opts.armory);
+  const nTabs = armory ? 5 : 4, TAB_STEP = armory ? 53 : 66, TAB_W = armory ? 50 : 62;
   let pages = [], tab = 0, scroll = 0;
   const yearsText = ['YEARS LEFT: 7', 'YEARS LEFT:'];
   const counts = [];
   const cx = {
+    /** Lane ITEMS2: true while the ARMORY tab is up. */
+    get armory() { return armory && tab === 4; },
+    onArmoryKey: null,
     get tab() { return tab; },
     get scroll() { return scroll; },
     get pages() { return pages; },
@@ -29,18 +38,21 @@ export function createCodex(pagesFn) {
       counts.length = 0;
       for (const p of pages) counts.push(p.of > 0 ? p.count + '/' + p.of : String(p.count));
       scroll = 0;
-      if (tab >= pages.length) tab = 0;
+      if (tab >= pages.length && !(armory && tab === 4)) tab = 0;
     },
     /** Arrow keys: LEFT/RIGHT change the tab, UP/DOWN scroll. dir: 'l' | 'r' | 'u' | 'd'. */
     key(dir) {
-      const n = pages.length || 1;
+      const n = armory ? 5 : pages.length || 1;
+      // Round 10: the armory takes all four arrows; LEFT on its first item and RIGHT on its last change the tab.
+      if (cx.armory && cx.onArmoryKey && cx.onArmoryKey(dir)) return;
+      if (cx.armory && (dir === 'u' || dir === 'd')) return;
       if (dir === 'l') { tab = (tab + n - 1) % n; scroll = 0; }
       else if (dir === 'r') { tab = (tab + 1) % n; scroll = 0; }
       else if (dir === 'u') scroll = Math.max(0, scroll - 1);
       else if (dir === 'd') scroll = Math.min(Math.max(0, cx.entryCount() - visible()), scroll + 1);
     },
     tapCode(code) {
-      if (code >= CODE_TAB && code < CODE_TAB + 4) { tab = code - CODE_TAB; scroll = 0; }
+      if (code >= CODE_TAB && code < CODE_TAB + nTabs) { tab = code - CODE_TAB; scroll = 0; }
       else if (code === CODE_UP) cx.key('u');
       else if (code === CODE_DOWN) cx.key('d');
     },
@@ -55,12 +67,20 @@ export function createCodex(pagesFn) {
       ui.icon(ICON.CODEX, ox + 18 * mu, oy + 14 * mu, mu, PAL.amber, 1);
       // tabs
       for (let i = 0; i < 4 && i < pages.length; i++) {
-        const x = 40 + i * 66, sel = i === tab;
-        ui.rect(ox + x * mu, oy + 10 * mu, 62 * mu, 18 * mu, 2 * mu, sel ? TAB_RGB[i] : PAL.glassHi, sel ? 0.2 : 0.9);
-        ui.frame(ox + x * mu, oy + 10 * mu, 62 * mu, 18 * mu, 2 * mu, mu, sel ? TAB_RGB[i] : PAL.line, 1);
+        const x = 40 + i * TAB_STEP, sel = i === tab;
+        ui.rect(ox + x * mu, oy + 10 * mu, TAB_W * mu, 18 * mu, 2 * mu, sel ? TAB_RGB[i] : PAL.glassHi, sel ? 0.2 : 0.9);
+        ui.frame(ox + x * mu, oy + 10 * mu, TAB_W * mu, 18 * mu, 2 * mu, mu, sel ? TAB_RGB[i] : PAL.line, 1);
         ui.icon(TAB_GLYPH[i], ox + (x + 5) * mu, oy + 14 * mu, mu, TAB_RGB[i], sel ? 1 : 0.6);
-        t(counts[i] || '', x + 18, 15, sel ? PAL.white : PAL.dim, 1);
-        addHit(x, 10, 62, 18, CODE_TAB + i);
+        t(counts[i] || '', x + (armory ? 15 : 18), 15, sel ? PAL.white : PAL.dim, 1);
+        addHit(x, 10, TAB_W, 18, CODE_TAB + i);
+      }
+      if (armory) {                                          // lane ITEMS2: the fifth tab, a blade glyph
+        const x = 40 + 4 * TAB_STEP, sel = tab === 4;
+        ui.rect(ox + x * mu, oy + 10 * mu, TAB_W * mu, 18 * mu, 2 * mu, sel ? PAL.amber : PAL.glassHi, sel ? 0.2 : 0.9);
+        ui.frame(ox + x * mu, oy + 10 * mu, TAB_W * mu, 18 * mu, 2 * mu, mu, sel ? PAL.amber : PAL.line, 1);
+        ui.icon(ICON.KATANA, ox + (x + 19) * mu, oy + 13 * mu, mu, 0xffffff, sel ? 1 : 0.7);
+        addHit(x, 10, TAB_W, 18, CODE_TAB + 4);
+        if (sel) return;                                     // ui/armory.js draws the page
       }
       const p = pages[tab];
       let y = LIST_Y - 16;

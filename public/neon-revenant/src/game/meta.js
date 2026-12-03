@@ -7,6 +7,7 @@
 import { loadSave, writeSave } from '../core/save.js';
 import { RUNE } from '../contracts.js';
 import { normalizeStory } from './story.js';
+import { normalizeTutor } from './tutor.js';
 
 /** Persistent unlocks: id -> cost in banked Neural Cells and a display name. */
 export const UNLOCKS = Object.freeze({
@@ -60,6 +61,8 @@ export function loadMeta(opts) {
     bestTimeTicks: num(d.bestTimeTicks),
     /** Lane STORY: what the story has shown and found (game/story.js). A save without one gets a fresh record. */
     story: normalizeStory(d.story),
+    /** Lane TUTOR: lessons learned, skipped and in progress (game/tutor.js). */
+    tutor: normalizeTutor(d.tutor),
     /** False when the last save() could not be stored. */
     saved: true,
 
@@ -125,6 +128,7 @@ export function loadMeta(opts) {
         runs: meta.runs, deaths: meta.deaths, wins: meta.wins, kills: meta.kills,
         bestDepth: meta.bestDepth, bestTimeTicks: meta.bestTimeTicks,
         story: meta.story,
+        tutor: meta.tutor,
       };
     },
 

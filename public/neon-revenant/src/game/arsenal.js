@@ -327,6 +327,8 @@ export function createArsenal(deps) {
     statusCounts() { const o = { burn: 0, bleed: 0, freeze: 0 }; for (let k = 0; k < MAX_STATUS; k++) if (sId[k] >= 0) o[sKind[k] === ST.BURN ? 'burn' : sKind[k] === ST.BLEED ? 'bleed' : 'freeze']++; return o; },
     /** Live shots as plain objects. Allocates (tests only). */
     list() { const out = []; for (let i = 0; i < MAX_SHOTS; i++) if (on[i]) out.push({ kind: DRAW_KINDS[kind[i]] || 'puff', x: x[i], y: y[i], vx: vx[i], vy: vy[i], phase: phase[i], stuck: phase[i] === 1 && kind[i] === K.BOLT, charged: !!chg[i], weapon: wdef[i] ? wdef[i].id : '' }); return out; },
+    /** Lane ITEMS2: put a status ('burn' | 'bleed') on a live enemy for `ticks`. */
+    status(target, name, ownerId, ticks) { if (STATUS_OF[name] && combat.alive[target]) addStatus(target, STATUS_OF[name], ownerId, ticks); },
     /** True while a disc of this owner is in the air. */
     discOut(ownerId) { for (let i = 0; i < MAX_SHOTS; i++) if (on[i] && kind[i] === K.DISC && owner[i] === ownerId) return true; return false; },
 

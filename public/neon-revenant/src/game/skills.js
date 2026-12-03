@@ -96,6 +96,8 @@ export function createSkills(deps) {
     casts: { emp: 0, drone: 0, blink: 0, mine: 0, wave: 0 },
     /** Lane ARSENAL: game/arsenal.js, set by main.js; casts the skill types this file does not know. */
     arsenal: null,
+    /** Lane ITEMS2: game/gear.js, casts the skill types neither this file nor the arsenal knows. */
+    gear: null,
 
     setRoom(t, v) { tiles = t; vfx = v; },
 
@@ -154,7 +156,7 @@ export function createSkills(deps) {
           break;
         }
         // Lane ARSENAL: the turret, the aegis and the razor fan live in game/arsenal.js.
-        default: return !!(skills.arsenal && skills.arsenal.cast(def, p));
+        default: return !!((skills.arsenal && skills.arsenal.cast(def, p)) || (skills.gear && skills.gear.cast(def, p)));
       }
       skills.casts[def.type]++;
       return true;

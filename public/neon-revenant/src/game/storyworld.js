@@ -31,6 +31,8 @@ const OBJECTS = Object.freeze({
  * @param {{rigDraw: object, story: object, speech: object, createAnimator: Function, nona: {rig: object, clips: object},
  *          light?: Function, sound?: Function}} d
  */
+const PA_HOLD = 480;                         // ticks (8 s)
+
 export function createStoryWorld(d) {
   const { rigDraw, story, speech } = d;
   const one = new Float32Array([0, 0, 1, 0]);
@@ -49,7 +51,7 @@ export function createStoryWorld(d) {
   const npc = { on: false, x: 0, y: 0, facing: 1, near: false, greeted: false, lastNear: false };
   const net = { on: false, x: 0, y: 0, sag: 0, funnelY: -1 };
   const drop = { on: false, t: 0, x0: 0, y0: 0, x: 0, y: 0, wait: 0 };
-  let phase = '', phaseT = 0, pendingPA = false, pendingStart = false, startOwner = 'radio';
+  let phase = '', phaseT = 0, pendingPA = false, pendingStart = false, startOwner = 'radio', paHeld = 0;
   const pos = new Float32Array(2);
 
   /** The top of the floor under (x, y) within 24 px, with nothing solid at body height; -1 when none. */
@@ -97,7 +99,7 @@ export function createStoryWorld(d) {
     onRunStart(runNo, isNew, opening) {
       run.no = runNo; run.biomes = {}; run.objSaid = {}; run.embers = {}; run.placed.length = 0; run.hidden = {};
       speech.drop('');
-      phase = ''; phaseT = 0; drop.on = false; pendingStart = false;
+      phase = ''; phaseT = 0; drop.on = false; pendingStart = false; paHeld = opening && isNew ? 0 : PA_HOLD;   // lane TUTOR: only the opening run waits
       story.meet('nona');
       if (opening && isNew) {
         story.setContext(runNo, 'undercroft', '', 0);
@@ -232,7 +234,9 @@ export function createStoryWorld(d) {
         }
       }
       // the Lattice's PA in a biome's first room
-      if (pendingPA && calm && !phase && !speech.busy) {
+      // lane TUTOR (FIX9): it waits while the very first lesson of all comes up (h.holdPA), 8 s at most, on the opening
+      // run and only when the opening was heard out (a skipped box of Moru's is not put off).
+      if (pendingPA && calm && !phase && !speech.busy && !(h.holdPA && paHeld < PA_HOLD && story.seen('MORU.0') && ++paHeld)) {
         pendingPA = false;
         story.setContext(run.no, run.biome, '', 0);
         say(story.pick('LAT.'), { anchor: 'top', owner: 'pa' });

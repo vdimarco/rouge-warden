@@ -22,6 +22,9 @@ export const ITEM_FILES = Object.freeze([
   // Lane ARSENAL: seven ranged weapons with travelling shots (game/arsenal.js), three skills.
   'filament_bow', 'frost_bow', 'ripper_disc', 'bolt_caster', 'pyre_hose', 'tumbler', 'arc_lash',
   'bulwark_turret', 'hardlight_aegis', 'razor_fan',
+  // Lane ITEMS2: four melee classes, two parry shields, a hook (game/gear.js), seven skills.
+  'longshore_pike', 'piledriver', 'twin_fangs', 'cable_whip', 'mirror_guard', 'ram_bulwark', 'mag_hook',
+  'jaw_trap', 'gravity_well', 'holo_decoy', 'orbit_blades', 'shock_tether', 'stasis_field', 'siphon_pylon',
 ]);
 
 /** What the hero starts a run with. */
@@ -47,23 +50,38 @@ export const ITEM_INFO = Object.freeze({
   cryo_mine: { slot: 'skill', icon: 'MINE', ramp: 'neon_cyan', tag: 'FREEZE TRAP', stats: [3, 4, 4] },
   flame_wave: { slot: 'skill', icon: 'WAVE', ramp: 'flame', tag: 'FIRE WALL, BURN', stats: [4, 2, 3] },
   // Lane ARSENAL. weight: how often the item comes up in a roll against the others of its slot (default 1).
-  filament_bow: { slot: 'ranged', icon: 'BOW', ramp: 'neon_green', tag: 'ARC ARROW, PIERCE', stats: [3, 3, 5], weight: 2 },
-  frost_bow: { slot: 'ranged', icon: 'FROSTBOW', ramp: 'neon_cyan', tag: 'ARROWS FREEZE', stats: [2, 3, 4], weight: 2 },
-  ripper_disc: { slot: 'ranged', icon: 'DISC', ramp: 'neon_magenta', tag: 'RETURNS, BLEEDS', stats: [3, 3, 3], weight: 2 },
-  bolt_caster: { slot: 'ranged', icon: 'XBOW', ramp: 'flame', tag: 'STICKY BLAST', stats: [4, 2, 4], weight: 2 },
-  pyre_hose: { slot: 'ranged', icon: 'HOSE', ramp: 'flame', tag: 'FLAME STREAM', stats: [3, 5, 1], weight: 2 },
-  tumbler: { slot: 'ranged', icon: 'LAUNCHER', ramp: 'hud_blue', tag: 'BOUNCING SHELL', stats: [5, 1, 3], weight: 2 },
-  arc_lash: { slot: 'ranged', icon: 'LASH', ramp: 'neon_purple', tag: 'WHIP, CHAINS', stats: [3, 4, 2], weight: 2 },
-  bulwark_turret: { slot: 'skill', icon: 'TURRET', ramp: 'neon_cyan', tag: 'DEPLOY GUN', stats: [3, 2, 2], weight: 2 },
-  hardlight_aegis: { slot: 'skill', icon: 'AEGIS', ramp: 'hud_blue', tag: 'FRONT SHIELD', stats: [1, 4, 3], weight: 2 },
-  razor_fan: { slot: 'skill', icon: 'FAN', ramp: 'neon_magenta', tag: '3 BLADES, BLEED', stats: [3, 4, 4], weight: 2 },
+  filament_bow: { slot: 'ranged', icon: 'BOW', ramp: 'neon_green', tag: 'ARC ARROW, PIERCE', stats: [3, 3, 5], weight: 4 },
+  frost_bow: { slot: 'ranged', icon: 'FROSTBOW', ramp: 'neon_cyan', tag: 'ARROWS FREEZE', stats: [2, 3, 4], weight: 4 },
+  ripper_disc: { slot: 'ranged', icon: 'DISC', ramp: 'neon_magenta', tag: 'RETURNS, BLEEDS', stats: [3, 3, 3], weight: 4 },
+  bolt_caster: { slot: 'ranged', icon: 'XBOW', ramp: 'flame', tag: 'STICKY BLAST', stats: [4, 2, 4], weight: 4 },
+  pyre_hose: { slot: 'ranged', icon: 'HOSE', ramp: 'flame', tag: 'FLAME STREAM', stats: [3, 5, 1], weight: 4 },
+  tumbler: { slot: 'ranged', icon: 'LAUNCHER', ramp: 'hud_blue', tag: 'BOUNCING SHELL', stats: [5, 1, 3], weight: 4 },
+  arc_lash: { slot: 'ranged', icon: 'LASH', ramp: 'neon_purple', tag: 'WHIP, CHAINS', stats: [3, 4, 2], weight: 4 },
+  bulwark_turret: { slot: 'skill', icon: 'TURRET', ramp: 'neon_cyan', tag: 'DEPLOY GUN', stats: [3, 2, 2], weight: 4 },
+  hardlight_aegis: { slot: 'skill', icon: 'AEGIS', ramp: 'hud_blue', tag: 'FRONT SHIELD', stats: [1, 4, 3], weight: 4 },
+  razor_fan: { slot: 'skill', icon: 'FAN', ramp: 'neon_magenta', tag: '3 BLADES, BLEED', stats: [3, 4, 4], weight: 4 },
+  // Lane ITEMS2.
+  longshore_pike: { slot: 'melee', icon: 'PIKE', ramp: 'neon_cyan', tag: 'LONG THRUSTS', stats: [3, 3, 5], weight: 3 },
+  piledriver: { slot: 'melee', icon: 'MAUL', ramp: 'flame', tag: 'GROUND QUAKE', stats: [5, 1, 4], weight: 3 },
+  twin_fangs: { slot: 'melee', icon: 'FANGS', ramp: 'neon_magenta', tag: 'FIVE FAST CUTS', stats: [3, 5, 1], weight: 3 },
+  cable_whip: { slot: 'melee', icon: 'WHIP', ramp: 'neon_green', tag: 'TIP CRITS', stats: [3, 3, 5], weight: 3 },
+  mirror_guard: { slot: 'ranged', icon: 'MIRROR', ramp: 'neon_cyan', tag: 'PARRY, REFLECT', stats: [2, 4, 1], weight: 4 },
+  ram_bulwark: { slot: 'ranged', icon: 'RAM', ramp: 'flame', tag: 'BLOCK, CHARGE', stats: [3, 2, 1], weight: 4 },
+  mag_hook: { slot: 'ranged', icon: 'HOOK', ramp: 'hud_blue', tag: 'DRAGS ENEMIES IN', stats: [2, 3, 5], weight: 4 },
+  jaw_trap: { slot: 'skill', icon: 'JAWS', ramp: 'flame', tag: 'TRAP, ROOTS', stats: [4, 4, 4], weight: 2 },
+  gravity_well: { slot: 'skill', icon: 'WELL', ramp: 'neon_purple', tag: 'PULLS, COLLAPSES', stats: [3, 2, 2], weight: 2 },
+  holo_decoy: { slot: 'skill', icon: 'DECOY', ramp: 'neon_cyan', tag: 'FOOLS ENEMIES', stats: [2, 4, 2], weight: 2 },
+  orbit_blades: { slot: 'skill', icon: 'ORBIT', ramp: 'neon_magenta', tag: 'SPINNING GUARD', stats: [3, 4, 2], weight: 2 },
+  shock_tether: { slot: 'skill', icon: 'TETHER', ramp: 'hud_blue', tag: 'LIVE LINK', stats: [3, 3, 3], weight: 2 },
+  stasis_field: { slot: 'skill', icon: 'STASIS', ramp: 'hud_blue', tag: 'SLOWS TIME', stats: [0, 3, 1], weight: 2 },
+  siphon_pylon: { slot: 'skill', icon: 'SIPHON', ramp: 'neon_green', tag: 'DRAINS, HEALS', stats: [2, 2, 1], weight: 2 },
 });
 
 /** Items that can drop or be sold, by slot (lane LOOT). */
 export const LOOT_POOL = Object.freeze({
-  melee: Object.freeze(['plasma_saber', 'thermal_cleaver', 'mono_katana', 'shock_baton']),
-  ranged: Object.freeze(['laser_blaster', 'scatter_gun', 'rail_driver', 'filament_bow', 'frost_bow', 'ripper_disc', 'bolt_caster', 'pyre_hose', 'tumbler', 'arc_lash']),
-  skill: Object.freeze(['frag_grenade', 'emp_pulse', 'sentry_drone', 'phase_blink', 'cryo_mine', 'flame_wave', 'bulwark_turret', 'hardlight_aegis', 'razor_fan']),
+  melee: Object.freeze(['plasma_saber', 'thermal_cleaver', 'mono_katana', 'shock_baton', 'longshore_pike', 'piledriver', 'twin_fangs', 'cable_whip']),
+  ranged: Object.freeze(['laser_blaster', 'scatter_gun', 'rail_driver', 'filament_bow', 'frost_bow', 'ripper_disc', 'bolt_caster', 'pyre_hose', 'tumbler', 'arc_lash', 'mirror_guard', 'ram_bulwark', 'mag_hook']),
+  skill: Object.freeze(['frag_grenade', 'emp_pulse', 'sentry_drone', 'phase_blink', 'cryo_mine', 'flame_wave', 'bulwark_turret', 'hardlight_aegis', 'razor_fan', 'jaw_trap', 'gravity_well', 'holo_decoy', 'orbit_blades', 'shock_tether', 'stasis_field', 'siphon_pylon']),
 });
 
 /**
@@ -84,7 +102,8 @@ export function weightedPick(pool, h) {
  * item has none. Built by loadItems, so nothing is made in a hot path.
  */
 const extraAttacks = new Map();
-const EXTRA_KEYS = ['charged', 'blast', 'chargedBlast', 'chain', 'pool', 'bash'];
+const EXTRA_KEYS = ['charged', 'blast', 'chargedBlast', 'chain', 'pool', 'bash',
+  'quake', 'chargedQuake', 'flurry', 'arc', 'boss', 'counter'];   // lane ITEMS2
 export function itemAttack(id, key) {
   const e = extraAttacks.get(id);
   return e && e[key] ? e[key] : null;
@@ -128,6 +147,9 @@ const COLOUR = {
   frag_grenade: SCROLL.GREEN, emp_pulse: SCROLL.GREEN, sentry_drone: SCROLL.GREEN, phase_blink: SCROLL.GREEN, cryo_mine: SCROLL.GREEN, flame_wave: SCROLL.GREEN,
   filament_bow: SCROLL.PURPLE, frost_bow: SCROLL.PURPLE, ripper_disc: SCROLL.PURPLE, bolt_caster: SCROLL.PURPLE, pyre_hose: SCROLL.PURPLE, tumbler: SCROLL.PURPLE, arc_lash: SCROLL.PURPLE,
   bulwark_turret: SCROLL.GREEN, hardlight_aegis: SCROLL.GREEN, razor_fan: SCROLL.GREEN,
+  longshore_pike: SCROLL.RED, piledriver: SCROLL.RED, twin_fangs: SCROLL.RED, cable_whip: SCROLL.RED,
+  mirror_guard: SCROLL.PURPLE, ram_bulwark: SCROLL.PURPLE, mag_hook: SCROLL.PURPLE,
+  jaw_trap: SCROLL.GREEN, gravity_well: SCROLL.GREEN, holo_decoy: SCROLL.GREEN, orbit_blades: SCROLL.GREEN, shock_tether: SCROLL.GREEN, stasis_field: SCROLL.GREEN, siphon_pylon: SCROLL.GREEN,
 };
 
 /**

@@ -1,0 +1,81 @@
+{
+  "id": "ram_bulwark",
+  "name": "Ram Bulwark",
+  "type": "shield",
+  "slot": "ranged",
+  "fire": "gear",
+  "lore": "Half a riot barrier with a grip welded on. Lean into it and walk.",
+  "crit": {
+    "rule": "none",
+    "mul": 1
+  },
+  "critHeat": 2,
+  "shield": {
+    "parryTicks": 9,
+    "block": 0.9,
+    "heatPerBlock": 0.15,
+    "walk": 0.36,
+    "reflectMul": 1
+  },
+  "range": 40,
+  "aimConeDeg": 0,
+  "beamRamp": "flame",
+  "heatPerShot": 0,
+  "coolDelay": 0.8,
+  "coolRate": 0.55,
+  "overheatCoolRate": 0.6,
+  "attacks": [
+    {
+      "anim": "PARRY",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "damage": 10,
+      "kind": "heavy",
+      "knockX": 300,
+      "knockY": 120,
+      "breach": 60,
+      "boxes": []
+    }
+  ],
+  "counter": {
+    "damage": 16,
+    "kind": "heavy",
+    "knockX": 340,
+    "knockY": 140,
+    "breach": 80,
+    "stun": 34,
+    "flags": [
+      "GUARD_BREAK"
+    ]
+  },
+  "charged": {
+    "anim": "ATTACK2",
+    "startup": 5,
+    "active": 16,
+    "recovery": 16,
+    "damage": 50,
+    "kind": "heavy",
+    "knockX": 380,
+    "knockY": 170,
+    "breach": 110,
+    "boxes": [
+      {
+        "x": -6,
+        "y": -32,
+        "w": 30,
+        "h": 32
+      }
+    ],
+    "name": "Ramrod",
+    "mode": "ram",
+    "lunge": 450,
+    "heat": 0.55,
+    "cooldown": 6,
+    "stun": 80,
+    "flags": [
+      "HEAVY",
+      "GUARD_BREAK"
+    ]
+  }
+}
