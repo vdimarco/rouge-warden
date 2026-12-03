@@ -371,11 +371,12 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   assert.ok(lum(hexOf(big[0])) > lum(hexOf(big[1])), 'the end that looks left is one step lighter than the long side');
   const long = big[1], le = ext([long]);
   assert.ok(le.w >= 430, `the long side runs the length of the slab (${le.w} px on the screen)`);
-  const lips = slab.filter((r) => r.ramp === LOOK.deck && vh(r) === SOLID_SIDE.lip && ext([r]).w >= 90);
-  assert.ok(lips.length >= 2 && lips.every((r) => lum(hexOf(r)) > lum('#433c50') + 80), 'a light lip over both faces');
+  const rails = slab.filter((r) => r.ramp === LOOK.deck && vh(r) === SOLID_SIDE.lip && ext([r]).w >= 90 && r.z === -1900 && ext([r]).h < 230);
+  const lips = rails.filter((r) => lum(hexOf(r)) > 150);
+  assert.ok(lips.length === 2 && lips.every((r) => lum(hexOf(r)) > lum('#433c50') + 80), 'a light lip over both faces');
   // What shows of the navy: the face minus the lip and the foot rail.
-  const foot = slab.filter((r) => r.ramp === LOOK.deck && vh(r) === SOLID_SIDE.foot && ext([r]).w >= 90 && r.pts[1] + r.y > lips[0].pts[1] + lips[0].y + 10);
-  assert.ok(foot.length >= 2 && foot.every((r) => lum(hexOf(r)) < 110), 'a darker rail under the face');
+  const foot = rails.filter((r) => !lips.includes(r));
+  assert.ok(foot.length === 2 && foot.every((r, i) => ext([r]).y1 >= ext([lips[i]]).y1 + 16) && foot.every((r) => lum(hexOf(r)) < 110), 'a darker rail under the face');
   const seams = byId('sideSeam'), seamLit = byId('sideSeamLit'), sideRivets = byId('sideRivet').filter((r) => r.w === 2 && r.ramp === LOOK.deck);
   assert.equal(seams.length, 7, 'seams every 60 px along 440 px'); assert.equal(seamLit.length, seams.length);
   assert.ok(seams.every((r) => lum(hexOf(r)) < lum(hexOf(long)) && ext([r]).w <= 2 && vh(r) >= 12) && seamLit.every((r) => lum(hexOf(r)) > lum(hexOf(long))), 'a seam is a dark line with a lit line beside it');
