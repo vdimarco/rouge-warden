@@ -146,6 +146,20 @@ function pickSweep(G, e) {
 }
 const tellOf = (move) => (move === 'latch' ? BOSS.latchTell : move === 'rings' ? BOSS.ringTell : move === 'sweep' ? BOSS.sweepTell : BOSS.volleyTell);
 
+// One tick of the attack state. e.t counts from 0 on the tick the tell ends. Returns true when the move is over.
+function attackStep(G, e) {
+  if (e.move === 'rings') {
+    if (e.t % BOSS.ringGap === 0 && e.t / BOSS.ringGap < BOSS.rings) ring(G, e);
+    return e.t >= BOSS.ringGap * (BOSS.rings - 1);
+  }
+  if (e.move === 'sweep') {
+    if (e.t === 0) sweep(G, e);
+    return e.t >= (G.side ? 30 : BOSS.sweepTicks);
+  }
+  if (e.t % BOSS.shotGap === 0 && e.t / BOSS.shotGap < BOSS.shots) volleyShot(G, e);
+  return e.t >= BOSS.shotGap * (BOSS.shots - 1);
+}
+
 const boss = {
   moves: false, first: 'idle', afterStagger: 'idle', deathT: 90,
   init(G, e) {
@@ -233,21 +247,14 @@ const boss = {
       e.tell = (e.t + 1) / n;
       if (e.t + 1 >= n) {
         if (e.move === 'latch') latch(G, e);
-        else { G.setState(e, 'attack'); G.emit('attack', e.x, e.y, e, null, 0, e.move); }
+        else {
+          // The first ring, the sweep or the first shot starts on the tick the tell ends.
+          G.setState(e, 'attack'); G.emit('attack', e.x, e.y, e, null, 0, e.move);
+          attackStep(G, e); e.t = 1; e.poseT = 1;
+        }
       }
     } else if (e.state === 'attack') {
-      let done = false;
-      if (e.move === 'rings') {
-        if (e.t % BOSS.ringGap === 0 && e.t / BOSS.ringGap < BOSS.rings) ring(G, e);
-        done = e.t >= BOSS.ringGap * (BOSS.rings - 1);
-      } else if (e.move === 'sweep') {
-        if (e.t === 0) sweep(G, e);
-        done = e.t >= (G.side ? 30 : BOSS.sweepTicks);
-      } else {
-        if (e.t % BOSS.shotGap === 0 && e.t / BOSS.shotGap < BOSS.shots) volleyShot(G, e);
-        done = e.t >= BOSS.shotGap * (BOSS.shots - 1);
-      }
-      if (done) G.setState(e, 'recover');
+      if (attackStep(G, e)) G.setState(e, 'recover');
     } else if (e.state === 'recover') {
       if (e.t >= BOSS.recover) { e.life = Math.round(BOSS.cooldown - BOSS.cooldownGain * e.gain); e.move = ''; G.setState(e, 'idle'); }
     } else if (e.state === 'latched') {
@@ -264,8 +271,10 @@ const boss = {
     const S = G.boss;
     let left = 0, total = 0, move = e.move;
     if (e.state === 'windup') { total = tellOf(move); left = e.t; }
-    else if (e.state === 'attack' && move === 'rings' && e.t < BOSS.ringGap * (BOSS.rings - 1)) { total = BOSS.ringGap; left = e.t % BOSS.ringGap; }
-    else return;
+    else if (e.state === 'attack' && move === 'rings' && e.t <= BOSS.ringGap * (BOSS.rings - 1)) {
+      // The next ring starts on the update that finds e.t at a whole ringGap. Count down to it.
+      total = BOSS.ringGap; left = (e.t - 1) % BOSS.ringGap;
+    } else return;
     const r = tells.add(e, move);
     if (move === 'rings') {
       if (G.side) tells.box(r, S.cx - 19, S.cy - 16, 38, 16); else tells.disc(r, S.cx, S.cy, BOSS.ringDisc);
