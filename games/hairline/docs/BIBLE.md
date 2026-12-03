@@ -291,12 +291,12 @@ Each entry: id, title, fact, source. Entries unlock by scan (hold interact near 
 | `c_nanosheet` | Nanosheets | IBM 2 nm test chip: 3 sheets of 5 x 40 nm, gate length 12 nm. | IBM Research; Tom's Hardware | [S] |
 | `c_hot_carrier` | Hot carriers | Fast carriers damage the gate oxide. | Sze and Ng | [B] |
 | `c_latchup` | Latch-up | PNPN path, holding current, taps and guard rings, power cycle. | TI SCAA124; patents | [S] |
-| `c_jesd78` | Testing latch-up | JESD78: supply overvoltage and current injection tests. | JEDEC JESD78 (check revision) | [S]/[U] |
+| `c_jesd78` | Testing latch-up | JESD78: a supply overvoltage test (typically 1.5 x the maximum) and a current injection test (typically +100 and -100 mA). | TI SCAA124; JEDEC JESD78 (revision text not opened) | [S] |
 | `c_low_re` | Swimming in syrup | Re about 1e-4 to 1e-5; reciprocal motion gives no net travel. | Purcell 1977 | [S] |
 | `c_brownian` | Brownian jitter | 50 nm particle in water: about 3 um RMS in 1 s. | textbook | [D] |
 | `c_stiction` | Stiction | Surface forces beat weight at small size. | textbook | [B] |
 | `c_euv_source` | The EUV source | Tin droplets, 25 um, 70 m/s, 50 kHz, pre-pulse and CO2 main pulse. (later biome) | TRUMPF; Laser Focus World | [S] |
-| `c_plasma` | The plasma | 25 to 50 eV electron temperature: about 290,000 to 580,000 K. | arXiv 2602.03583 | [S]/[D] |
+| `c_plasma` | The plasma | 25 to 50 eV electron temperature: about 290,000 to 580,000 K. Hidden until the eV range has a source. | none yet (arXiv 2602.03583 exists, numbers not seen) | [U]/[D] |
 | `c_mirrors` | Mirrors | Mo/Si about 70% at 13.5 nm. 11 reflections: about 2% survives. | Creol; ASML | [S]/[D] |
 | `c_ml_scale` | Why 10,000 times a hair | Wafer 300 mm is about 4,290 hairs across. | SCALE.md | [D] |
 | `c_licence` | Game license | Where the game bends physics: gravity, light, time, speed, tunnelling, open space (L9), a powered carrier (L10), the fluid film (L11). | SCALE.md section 4 | [L] |
