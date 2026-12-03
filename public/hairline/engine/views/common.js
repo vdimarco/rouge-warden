@@ -135,14 +135,14 @@ export function portShapes(view, port, state, tick, out, lights) {
   } else {
     const { x, y } = p;
     const Z = -1890;                                         // on the slab top, over its wires
-    out.push({ type: 'poly', x, y, pts: [-22, 0, 0, -11, 22, 0, 0, 11], ramp: 'steel', step: 170, normalMode: 'flat', mask: 'outline', material: 3, z: Z });
-    out.push({ type: 'poly', x, y, pts: [-16, 0, 0, -8, 16, 0, 0, 8], ramp: RAMP.panel, step: 120, normalMode: 'flat', z: Z + 1 });
-    const k = 4 + Math.round(scan * 0.6);
+    out.push({ type: 'poly', x, y, pts: [-30, 0, 0, -15, 30, 0, 0, 15], ramp: 'steel', step: 170, normalMode: 'flat', mask: 'outline', material: 3, z: Z });
+    out.push({ type: 'poly', x, y, pts: [-23, 0, 0, -11.5, 23, 0, 0, 11.5], ramp: RAMP.panel, step: 120, normalMode: 'flat', z: Z + 1 });
+    const k = 4 + scan;
     if (open) out.push({ type: 'poly', x, y, pts: [-k, 0, 0, -k / 2, k, 0, 0, k / 2], ramp, step: 220, normalMode: 'flat', z: Z + 2, emissive: { color: lamp, k: 0.5 } });
-    for (const [dx, dy] of [[-22, 0], [22, 0], [0, -11], [0, 11]]) {
+    for (const [dx, dy] of [[-30, 0], [30, 0], [0, -15], [0, 15]]) {
       out.push({ type: 'rbox', x: x + dx, y: y + dy - 3, w: 4, h: 7, r: 1, ramp, normalMode: 'flat', mask: 'outline', material: 4, z: Z + 3, emissive: em });
     }
-    out.push({ type: 'poly', x, y: y - 30, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 3000, emissive: em });
+    out.push({ type: 'poly', x, y: y - 56, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 3000, emissive: em });
     lights.push({ x, y: y - 6, z: 14, color: lamp, radius: open ? 60 : 40, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
   }
 }

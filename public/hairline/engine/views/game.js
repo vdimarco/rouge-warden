@@ -99,7 +99,7 @@ export async function boot() {
     if (cooldown > 0) { cooldown--; return; }
     if (!near || !core.input.pressed('interact')) return;
     if (portState(near) === 'locked') {
-      say('LOCKED. NEEDS ' + ABILITY_NAME[near.needs], '#ff4d4d', near, 72);
+      say('LOCKED. NEEDS ' + ABILITY_NAME[near.needs], '#ff4d4d', near, cur === 'plan' ? 44 : 72);
       core.events.emit('port:locked', { id: near.id, needs: near.needs });
       return;
     }
@@ -139,7 +139,7 @@ export async function boot() {
     else if (near) {
       const p = spotScreen(cur, near);
       const open = portState(near) === 'open';
-      label(out, open ? (near.dir === 'up' ? 'E  PRINT UP' : 'E  PRINT DOWN') : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - 72);
+      label(out, open ? (near.dir === 'up' ? 'E  PRINT UP' : 'E  PRINT DOWN') : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
     }
   }
 
