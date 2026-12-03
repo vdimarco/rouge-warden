@@ -1589,7 +1589,11 @@ function spawnBoss(rm) {
   const lock = c.def.id === 'lockkeeper';
   // FIX8 (round 8, finding 6): on a phone the boss starts nearer the middle, so her intro is not played under the
   // right thumb's buttons: at the door the view's left half covers about 0.4 of these 34-36 tile arenas.
-  const bossX = isTouch() ? Math.min(rm.boss.x, Math.round(roomW * 0.36)) : rm.boss.x;
+  // A mirrored arena (the Lock Chamber, entered by its right door) has her on the left, under the left thumb's
+  // stick: there she starts as far from the left wall instead.
+  const mirroredArena = rm.boss.x < roomW / 2;
+  const bossX = !isTouch() ? rm.boss.x
+    : mirroredArena ? Math.max(rm.boss.x, Math.round(roomW * 0.64)) : Math.min(rm.boss.x, Math.round(roomW * 0.36));
   sys.boss = createBoss(sys.world, c.def, { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
     rig: c.rig, clips: c.clips, actors: sys.actors, tiles: sys.tiles, combat: sys.combat, bus: sys.bus,
     x: bossX, y: rm.boss.y, vfx: sys.vfx, clock: sys.clock, camera: sys.camera, stream: aiStream, rigDraw: sys.rigDraw, particles: sys.particles,
@@ -1610,7 +1614,8 @@ function isTouch() { return !!(sys.menus && sys.menus.touch && sys.menus.touch.a
 function placeGate(rm) {
   gate.on = false; gate.opening = false;
   if (rm.bossId !== 'lockkeeper') return;
-  const p = rm.portals.find((q) => q.role === PORTAL_ROLE.EXIT && q.side === 'R');
+  // The floor exit (the lowest; on the right unless the arena is mirrored).
+  const p = rm.portals.filter((q) => q.role === PORTAL_ROLE.EXIT).sort((q1, q2) => q2.py - q1.py)[0];
   if (!p) return;
   gate.on = true; gate.x = p.px; gate.y = p.py; gate.open = rm.state && rm.state.cleared ? 1 : 0;
 }
@@ -2078,8 +2083,8 @@ const pv = window.__pv = {
     sys.enemyView.update(0);
     return pv.room();
   },
-  /** Lock 9's gate in the loaded room: { on, open (0 shut .. 1 up), opening }. */
-  lockGate() { return { on: gate.on, open: gate.open, opening: gate.opening }; },
+  /** Lock 9's gate in the loaded room: { on, open (0 shut .. 1 up), opening, x, y (feet, world px: the door it covers) }. */
+  lockGate() { return { on: gate.on, open: gate.open, opening: gate.opening, x: gate.x, y: gate.y }; },
   /** Damage the room's boss through combat as the hero (a phase change still stops at its threshold). */
   damageBoss(amount) { const b = sys.boss; return b && b.alive ? sys.combat.damage(b.id, amount, 1, 0, 0, 0, HERO_ENTITY) : 0; },
   /** Put the hero's feet centre at (x, y), world px. Velocity is zeroed; the camera snaps. */
