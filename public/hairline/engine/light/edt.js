@@ -8,14 +8,10 @@ const INF = 1e20;
 function edt1d(f, n, d, v, z) {
   let k = 0;
   v[0] = 0; z[0] = -INF; z[1] = INF;
+  const cross = (q, p) => ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
   for (let q = 1; q < n; q++) {
-    let s;
-    for (;;) {
-      const p = v[k];
-      s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
-      if (s <= z[k] && k > 0) k--; else break;
-    }
-    if (s <= z[k]) { k = 0; v[0] = q; z[0] = -INF; z[1] = INF; continue; }
+    let s = cross(q, v[k]);
+    while (s <= z[k]) { k--; s = cross(q, v[k]); }
     k++; v[k] = q; z[k] = s; z[k + 1] = INF;
   }
   k = 0;
