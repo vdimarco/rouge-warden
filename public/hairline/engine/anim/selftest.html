@@ -22,7 +22,7 @@ const rig = loadBuiltinRig(rigId);
 const anim = createAnimator(rig, { clip: q.get('clip') || undefined });
 if (q.has('facing')) anim.setFacing(Number(q.get('facing')));
 const zoom = Number(q.get('zoom') || 4);
-const floorY = rig.view === 'side' ? 175 : 135;
+const floorY = rig.view === 'side' ? (rig.size && rig.size[1] > 40 ? 135 + 20 : 135 + 12) : 135;
 
 // Play for `secs` of game time in 1/60 steps, then draw.
 function draw(secs = 0, vx = 0) {
