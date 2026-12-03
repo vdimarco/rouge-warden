@@ -14,7 +14,7 @@
 // No allocation after createCombat().
 
 import { POOLS, COMBAT, TICK_RATE } from '../config.js';
-import { EVENT, TEAM, HIT_KIND, DMG_FLAG, FLOAT_TEXT, ENTITY } from '../contracts.js';
+import { EVENT, TEAM, HIT_KIND, DMG_FLAG, FLOAT_TEXT, ENTITY, hash2i, hashToFloat } from '../contracts.js';
 
 /** combat.register(..., flags) bits. */
 export const TARGET_FLAG = Object.freeze({ ELITE: 1, SUPER_ARMOR: 2, NO_KNOCKBACK: 4, INVULNERABLE: 8 });
@@ -51,6 +51,9 @@ export function loadWeapon(json) {
       knockX: a.knockX ?? COMBAT.knockXMin, knockY: a.knockY ?? COMBAT.knockYMin, breach: a.breach ?? 10,
       flags: flagBits(a.flags) | ((a.kind === 'heavy') ? DMG_FLAG.HEAVY : 0),
       boxes: Object.freeze(boxes), critRule: crit.rule || 'none', critMul: crit.mul || 1, weapon: json.id,
+      // Lane LOOT: ticks of stun a hit puts on a non-player target (half on an elite), a forward step
+      // when the attack starts (px/s), and for crit rule 'close' the distance in px that crits.
+      stun: a.stun | 0, lunge: +a.lunge || 0, critRange: +json.critRange || 0,
     };
   });
   const def = Object.assign({}, json, { attacks, crit });
@@ -80,6 +83,10 @@ export function createCombat(world, spatial, bus, opts) {
   const facing = new Int8Array(cap).fill(1);
   const critHint = new Uint8Array(cap);        // set by the attacker for rule 'heat'
   const damageMul = new Float32Array(cap).fill(1);
+  // Lane LOOT, written each tick by the loadout (augments, OVERDRIVE): a chance (0..1) that any hit
+  // crits, a multiplier on top of damageMul, and one more on a staggered target.
+  const critChance = new Float32Array(cap), bonusMul = new Float32Array(cap).fill(1), staggerMul = new Float32Array(cap).fill(1);
+  let critSeq = 0;
   const rx = new Float32Array(cap), ry = new Float32Array(cap), rw = new Float32Array(cap), rh = new Float32Array(cap);
   const handlers = new Array(cap).fill(null);
   const list = new Int32Array(cap);            // dense list of registered ids
@@ -91,6 +98,7 @@ export function createCombat(world, spatial, bus, opts) {
   const hPrev = new Float32Array(MAX_HITS * 4), hHas = new Uint8Array(MAX_HITS);
   const hSet = new Int32Array(MAX_HITS * HITSET), hSetN = new Uint8Array(MAX_HITS);
   const _r = new Float32Array(4), _ray = new Float32Array(4);
+  const pierceT = new Float32Array(HITSET), pierceId = new Int32Array(HITSET);
 
   /** Hurtbox of a target into rx/ry/rw/rh. */
   function refreshRect(id) {
@@ -106,14 +114,26 @@ export function createCombat(world, spatial, bus, opts) {
     _r[1] = fy + box.y; _r[2] = box.w; _r[3] = box.h;
   }
 
-  function isCrit(def, owner, target, dirX) {
+  function ruleCrit(def, owner, target, dirX) {
     switch (def.critRule) {
       case 'back': return facing[target] === (dirX >= 0 ? 1 : -1) && kind[target] !== ENTITY.PROP;
       case 'staggered': return stagger[target] > 0;
       case 'finisher': return true;
       case 'heat': return critHint[owner] === 1;
+      case 'close': {
+        if (owner < 0) return false;
+        refreshRect(owner); refreshRect(target);
+        const d = (rx[target] + rw[target] * 0.5) - (rx[owner] + rw[owner] * 0.5);
+        return (d < 0 ? -d : d) <= def.critRange;
+      }
       default: return false;
     }
+  }
+  function isCrit(def, owner, target, dirX) {
+    if (ruleCrit(def, owner, target, dirX)) return true;
+    // A chance to crit (the Targeting Chip augment): a hash of a hit counter, so a replay crits on the same hits.
+    if (owner >= 0 && critChance[owner] > 0) return hashToFloat(hash2i(++critSeq, target)) < critChance[owner];
+    return false;
   }
 
   function kill(attacker, id, x, y) {
@@ -152,12 +172,15 @@ export function createCombat(world, spatial, bus, opts) {
       return 2;
     }
     const crit = isCrit(def, owner, target, dirX);
-    const amount = def.damage * (crit ? def.critMul : 1) * (owner >= 0 ? damageMul[owner] : 1);
+    let amount = def.damage * (crit ? def.critMul : 1) * (owner >= 0 ? damageMul[owner] * bonusMul[owner] : 1);
+    if (owner >= 0 && stagger[target] > 0) amount *= staggerMul[owner];
     const before = alive[target];
     c.lastX = x; c.lastY = y;
     const dealt = c.damage(target, amount, dirX, def.knockX, def.knockY, def.flags | (crit ? DMG_FLAG.CRIT : 0), owner);
     if (dealt <= 0) return 0;
     const killed = before === 1 && alive[target] === 0;
+    // Lane LOOT: stun weapons (baton, EMP, cryo) stagger what they hit; an elite for half as long.
+    if (!killed && def.stun > 0 && alive[target] && team[target] !== TEAM.PLAYER) c.setStagger(target, (tflags[target] & TARGET_FLAG.ELITE) ? def.stun >> 1 : def.stun);
     // Breach: enough poise damage stuns.
     if (!killed && !(tflags[target] & TARGET_FLAG.SUPER_ARMOR) && !handlers[target]) {
       breach[target] += def.breach;
@@ -178,6 +201,7 @@ export function createCombat(world, spatial, bus, opts) {
   const c = {
     capacity: cap,
     alive, team, kind, flags: tflags, actorOf, hp, maxHp, iframe, parry, stagger, breach, facing, critHint, damageMul,
+    critChance, bonusMul, staggerMul,
     /** Dense list of registered ids, `count` long. */
     list,
     get count() { return listN; },
@@ -204,6 +228,7 @@ export function createCombat(world, spatial, bus, opts) {
       alive[id] = 1; team[id] = teamId; actorOf[id] = actorId; hp[id] = hitPoints; maxHp[id] = hitPoints;
       kind[id] = entityKind | 0; tflags[id] = flags | 0;
       iframe[id] = 0; parry[id] = 0; stagger[id] = 0; breach[id] = 0; facing[id] = 1; critHint[id] = 0; damageMul[id] = 1;
+      critChance[id] = 0; bonusMul[id] = 1; staggerMul[id] = 1;
       handlers[id] = null;
     },
 
@@ -218,7 +243,7 @@ export function createCombat(world, spatial, bus, opts) {
     /** Drops every target and every open window (room swap). */
     clear() {
       for (let i = 0; i < listN; i++) { const id = list[i]; alive[id] = 0; actorOf[id] = -1; handlers[id] = null; }
-      listN = 0; hOpen.fill(0);
+      listN = 0; hOpen.fill(0); critSeq = 0;
     },
 
     /** Hurtbox for a target with no actor (turret, prop). */
@@ -369,6 +394,69 @@ export function createCombat(world, spatial, bus, opts) {
       if (best < 0) return -1;
       const r = applyHit(ownerId, best, def, x1, y1, dirX >= 0 ? 1 : -1);
       return r === 0 ? -1 : best;
+    },
+
+    /**
+     * Lane LOOT: hit every live target of another team whose hurtbox overlaps the rect (x, y, w, h),
+     * except ids for which skip(id) is true (a sweep that must hit each target once). dirX is the
+     * push direction. Returns the number hit; combat.rectHits[0..n-1] holds their ids.
+     */
+    hitRect(ownerId, x, y, w, h, def, dirX, skip) {
+      const ot = ownerId >= 0 ? team[ownerId] : TEAM.NEUTRAL;
+      let n = 0;
+      for (let i = 0; i < listN; i++) {
+        const t = list[i];
+        if (t === ownerId || !alive[t] || team[t] === ot || team[t] === TEAM.NEUTRAL) continue;
+        refreshRect(t);
+        if (rx[t] >= x + w || rx[t] + rw[t] <= x || ry[t] >= y + h || ry[t] + rh[t] <= y) continue;
+        if (skip && skip(t)) continue;
+        if (applyHit(ownerId, t, def, rx[t] + rw[t] * 0.5, ry[t] + rh[t] * 0.5, dirX >= 0 ? 1 : -1) === 1 && n < HITSET) c.rectHits[n++] = t;
+      }
+      return n;
+    },
+    rectHits: new Int32Array(HITSET),
+
+    /**
+     * Lane LOOT: a hitscan that passes through targets (the Rail Driver). Clips the ray on tiles, then
+     * hits every live hurtbox of another team along it, nearest first, at most `maxHits`.
+     * combat.rayEnd holds the wall end. Returns the number of targets hit.
+     */
+    hitscanPierce(ownerId, x0, y0, dirX, dirY, range, def, tiles, maxHits) {
+      let x1 = x0 + dirX * range, y1 = y0 + dirY * range;
+      if (tiles && tiles.rayDDA(x0, y0, x1, y1, _ray)) { x1 = _ray[0]; y1 = _ray[1]; }
+      c.rayEnd[0] = x1; c.rayEnd[1] = y1;
+      const dx = x1 - x0, dy = y1 - y0;
+      const ot = ownerId >= 0 ? team[ownerId] : TEAM.NEUTRAL;
+      const max = Math.min(maxHits > 0 ? maxHits : HITSET, HITSET);
+      let n = 0;
+      for (let i = 0; i < listN; i++) {
+        const t = list[i];
+        if (t === ownerId || !alive[t] || team[t] === ot || team[t] === TEAM.NEUTRAL) continue;
+        refreshRect(t);
+        let t0 = 0, t1 = 1, ok = true;
+        const bx0 = rx[t] - 1, bx1 = rx[t] + rw[t] + 1, by0 = ry[t] - 1, by1 = ry[t] + rh[t] + 1;
+        if (dx === 0) { if (x0 < bx0 || x0 > bx1) ok = false; }
+        else { let a = (bx0 - x0) / dx, b = (bx1 - x0) / dx; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
+        if (ok) {
+          if (dy === 0) { if (y0 < by0 || y0 > by1) ok = false; }
+          else { let a = (by0 - y0) / dy, b = (by1 - y0) / dy; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
+        }
+        if (!ok || t0 > t1) continue;
+        // insertion into the sorted scratch list
+        let k;
+        if (n < HITSET) k = n++;
+        else if (t0 >= pierceT[HITSET - 1]) continue;              // full: keep the nearest HITSET
+        else k = HITSET - 1;
+        while (k > 0 && pierceT[k - 1] > t0) { pierceT[k] = pierceT[k - 1]; pierceId[k] = pierceId[k - 1]; k--; }
+        pierceT[k] = t0; pierceId[k] = t;
+      }
+      let hits = 0;
+      for (let k = 0; k < n && hits < max; k++) {
+        const t = pierceId[k];
+        if (!alive[t]) continue;
+        if (applyHit(ownerId, t, def, x0 + dx * pierceT[k], y0 + dy * pierceT[k], dirX >= 0 ? 1 : -1) === 1) hits++;
+      }
+      return hits;
     },
 
     /**

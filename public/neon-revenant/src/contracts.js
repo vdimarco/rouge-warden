@@ -251,8 +251,9 @@ export const ACTION = Object.freeze({
   LEFT: 0, RIGHT: 1, UP: 2, DOWN: 3,
   JUMP: 4, ROLL: 5, MELEE: 6, RANGED: 7, PARRY: 8,
   SKILL1: 9, SKILL2: 10, MEDKIT: 11, INTERACT: 12, MAP: 13, PAUSE: 14,
+  ULT: 15,            // lane LOOT: OVERDRIVE, the ultimate charged by kills
 });
-export const ACTION_COUNT = 15;
+export const ACTION_COUNT = 16;
 
 // ---------------------------------------------------------------------------
 // Event names

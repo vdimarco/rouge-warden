@@ -58,11 +58,12 @@ import { createPlayer, PSTATE_NAMES } from './game/player.js';
 import { createCombat } from './game/combat.js';
 import { createFeel } from './game/feel.js';
 import { createCamera } from './game/camera.js';
-import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES } from './game/items.js';
+import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES, LOOT_POOL } from './game/items.js';
 import { createAI, AI, AI_NAMES } from './game/ai.js';
 import { loadEnemyContent, createEnemyView, spawnFromRecord } from './game/enemies.js';
 import { createPickups } from './game/pickups.js';
 import { loadTemplateLibrary, generateLevel } from './world/generate.js';
+import { walkCollision } from './world/traversal.js';
 import { biomeFrameParams } from './world/biomes.js';
 import { createRun, usableSave } from './game/run.js';
 import { loadMeta } from './game/meta.js';
@@ -75,6 +76,12 @@ import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { cue } from './audio/cues.js';
 import { createBoss, loadBossContent, buildForemanLevel } from './game/boss.js';
+import { createLoadout, LOOT_TUNE } from './game/loadout.js';
+import { createSkills } from './game/skills.js';
+import { AUGMENTS, AUGMENT_IDS } from './game/augments.js';
+import { ITEM_INFO } from './game/items.js';
+import { ICON } from './ui/icons.js';
+import { drawLootCard } from './ui/lootcard.js';
 
 const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
 
@@ -96,9 +103,10 @@ const sys = {
   lights: null, occluder: null, shadowAtlas: null, direct: null, gi: null, composite: null, // lane D
   palette: null, rigDraw: null,                                       // lane E
   terrain: null, decor: null, waterDraw: null,                        // lane F
-  tiles: null, actors: null, solids: null, spatial: null, projectiles: null, // lane H
+  tiles: null, walkTiles: null, actors: null, solids: null, spatial: null, projectiles: null, // lane H (walkTiles: the hero's grid, world/traversal.js)
   world: null, run: null, meta: null, level: null, pickups: null, interact: null, // lanes K, L (run: the real run, or the P1 counters in the scene 'room')
   player: null, combat: null, feel: null, camera: null, grenades: null, // lane I
+  loadout: null, skills: null,                                        // lane LOOT
   ai: null, enemyView: null, boss: null,                              // lane J
   particles: null, vfx: null, fxDraw: null,                           // lane M
   audio: null, music: null,                                           // lane N
@@ -152,6 +160,14 @@ let rampPale = 5;
 /** Rig handles of the small emissive props drawn through the rig drawer: pickups by PICKUP kind, the grenade. */
 const pickupRig = new Int32Array(16).fill(-1);
 let grenadeRig = -1;
+/** Lane LOOT: rig handles of floor item pods by glow ramp name, the ally drone and the cryo mine. */
+const podRig = {};
+let droneRig = -1, mineRig = -1;
+/** Camera proxy for systems made once (the camera is remade per load). */
+const camProxy = { shake(t) { if (sys.camera) sys.camera.shake(t); } };
+function lootLight(x, y, r, R, G, B, i, ticks) { if (sys.lights) sys.lights.flash(x, y, r, R, G, B, i, ticks); }
+const GLOW_RGB = { flame: [1.0, 0.48, 0.1], neon_cyan: [0.21, 0.84, 0.91], neon_green: [0.24, 1.0, 0.54], neon_magenta: [1.0, 0.25, 0.82], neon_purple: [0.48, 0.24, 1.0], hud_blue: [0.16, 0.55, 1.0] };
+function lootGlow(x, y, ramp) { const c = GLOW_RGB[ramp] || GLOW_RGB.neon_cyan; lootLight(x, y, 40, c[0], c[1], c[2], 1.1, 1); }
 
 /** What is in play, and the play-test switches. */
 const game = {
@@ -178,7 +194,7 @@ let run = p1run;
 /** Lane L's run and what belongs to it. Made once in boot(). */
 let theRun = null, runKill = null, templateLib = null;
 const songs = {};
-const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR. PORTAL OPEN' };
+const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR' };
 /** Event counts since the last load or restart (play-tests assert on these). */
 const counters = { hits: 0, playerHits: 0, hurts: 0, playerHurts: 0, kills: 0, parries: 0, dodges: 0, telegraphs: 0, staggers: 0, floatTexts: 0, pickups: 0, bits: 0, deaths: 0, shots: 0 };
 
@@ -222,16 +238,52 @@ function onPlayerDie(x, y) {
   if (game.mode === 'run') { theRun.die(); if (sys.music) sys.music.stinger('death'); }   // cells in hand are lost, meta is saved
 }
 function onRoomClear() {
+  if (game.mode === 'run' && theRun.room) { sys.loadout.onRoomClear(theRun.room); skillReward(theRun.room); }   // lane LOOT: augment offers
   game.roomsCleared++; game.decorDirty = true;
   game.banner = BANNERS.clear; game.bannerT = 150;
   cue.roomClear();
 }
+/**
+ * FIX7 (finding 4): the first biome's first combat room on the main path leaves a skill pod when it is
+ * cleared, so every run meets a second skill early. The skill is one the hero does not carry, picked from
+ * the run seed. On the floor by the hero (never in the air). Once per room (room state).
+ */
+function skillReward(rm) {
+  if (theRun.biomesEntered !== 1 || !rm.onMainPath || rm.tag !== 'combat' || !theRun.level) return;
+  const st = rm.state || (rm.state = {});
+  if (st.skillPod) return;
+  let first = null;
+  for (const r of theRun.level.rooms) if (r.onMainPath && r.tag === 'combat' && (!first || r.depth < first.depth)) first = r;
+  if (first !== rm) return;
+  st.skillPod = true;
+  const S = sys.loadout.state, pool = LOOT_POOL.skill.filter((id) => id !== S.skill1 && id !== S.skill2);
+  if (!pool.length) return;
+  const id = pool[(contracts.hash2i(theRun.seed | 0, 0x5c111) >>> 0) % pool.length];
+  const pl = sys.player, t = sys.tiles;
+  const y0 = Math.floor(pl.y);
+  const floorAt = (x) => {               // the top of the first floor under (x, hero feet), or -1
+    if (t.solidAt(x, y0 - 6) || t.solidAt(x, y0 - 14)) return -1;                   // that spot is in a wall
+    for (let y = y0 - 4; y < y0 + 160; y++) if (t.solidAt(x, y) || t.atPx(x, y) === contracts.TILE.ONEWAY) return (y >> 4) << 4;
+    return -1;
+  };
+  for (const d of [28, -28, 16, -16, 0]) {
+    const x = Math.round(pl.x + pl.facing * d), y = floorAt(x);
+    if (y >= 0) { sys.loadout.drop(id, x, y); return; }
+  }
+}
 function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); cue.shieldBreak(); }
 function onPortalEnter() { playSound('portal_enter', sys.player.x, sys.player.y, 1); }
 /** Lane L's world.onKill slot: an enemy died at (x, y) (feet). Drop Bits (and sometimes a Cell). */
-function onWorldKill(id, kind, elite, x, y) {
+function onWorldKill(id, kind, elite, x, y, killer) {
   run.kills++;
   sys.pickups.dropFromEnemy(x, y - 10, !!elite, 0);
+  if (sys.loadout) sys.loadout.onKill(id, kind, elite, x, y, killer);
+}
+/** Lane LOOT: a chest also gives a weapon or skill, the same one for the same run, room and chest. */
+function onChestLoot(x, y, slot) {
+  const rm = theRun && theRun.room;
+  const t = sys.tiles, side = t && (t.solidAt(x + 16, y - 8) || !t.solidAt(x + 16, y + 2) && t.atPx(x + 16, y + 2) !== contracts.TILE.ONEWAY) ? -14 : 14;
+  sys.loadout.drop('any', x + side, y, contracts.hash2i(((rm ? rm.id : 0) + 1) * 977 + slot, theRun ? theRun.biomesEntered : 0));
 }
 /** Clip events of enemy rigs: sounds only. Hits and shots come from the AI. */
 function onEnemyClipEvent(id, type, ev, x, y) {
@@ -286,7 +338,13 @@ function stepSim(tick) {
   if (inRun) {
     const it = sys.interact;
     const pressedE = !pl.dead && input.pressed(ACTION.INTERACT);
-    const used = it.update(world.x[pl.id], world.y[pl.id], pressedE);
+    // FIX7 (finding 5): a door takes the hero only while the player steers into it: not mid-roll, not just
+    // after a Phase Blink, not while knocked back.
+    const blinks = sys.skills.casts.blink;
+    if (blinks !== doorIntent.blinks) { doorIntent.blinks = blinks; doorIntent.blinkTick = state.tick; }
+    const st = pl.stateName, ax = input.axisX();
+    const steer = st === 'roll' || st === 'hurt' || st === 'dead' || state.tick - doorIntent.blinkTick < 15 ? 0 : ax > 0.3 ? 1 : ax < -0.3 ? -1 : 0;
+    const used = it.update(world.x[pl.id], world.y[pl.id], pressedE, steer);
     if (pressedE && it.focus >= 0 && it.focusLocked && !deadPortal(it)) cue.denied();
     else if (used && (it.kind[it.focus] === IKIND.CHEST || it.kind[it.focus] === IKIND.CURSED_CHEST)) cue.chest();
     pl.inInteractZone = it.focus >= 0;
@@ -294,6 +352,14 @@ function stepSim(tick) {
     // The prompt tag sits over the hero's head (view px).
     if (it.focus >= 0 && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
     else sys.hud.clearPrompt();
+  }
+  // Lane LOOT: OVERDRIVE, queued augment effects, and the floor item in reach (E takes it; Q for skill slot 1).
+  {
+    const lo = sys.loadout, free = !pl.dead && !(inRun && sys.interact.focus >= 0);
+    if (lo.update(DT, pl, free && input.pressed(ACTION.INTERACT), free && input.pressed(ACTION.SKILL1))) {
+      input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); input.consume(ACTION.SKILL1);
+    }
+    if (free && lo.state.focus >= 0) pl.inInteractZone = true;     // E takes the item, it does not fire skill 2
   }
   // 2. TODO(lane H): moving solids
   // 3. player (dtFor: hitstop freezes the hero)
@@ -318,6 +384,7 @@ function stepSim(tick) {
   sys.grenades.update(clock.dt(TIMEGROUP.WORLD), sys.tiles);
   // 7. combat
   sys.combat.resolve(tick);
+  sys.skills.update(clock.dt(TIMEGROUP.WORLD), pl);   // lane LOOT: drone, mines, fire waves, burns
   // 8. pickups, run counters. The hero owns the medkit charges; the run record mirrors them (a medkit pickup adds to it).
   run.flask = pl.medkits;
   sys.pickups.update(DT, pl.dead || (inRun && theRun.busy) ? null : pl, px, py, run, sys.tiles);
@@ -339,6 +406,13 @@ function stepSim(tick) {
   bus.each(EVENT.PORTAL_ENTER, onPortalEnter);
   // A portal opened, a chest opened: the room's decor and lights change.
   if (inRun && (game.decorDirty || sys.interact.dirty)) rebuildRoomLook();
+  // Lane LOOT: an augment offer that is due opens its card screen (the sim waits while it is up).
+  if (inRun && !theRun.busy && !pl.dead && !game.won && !sys.screens.active) {
+    const cards = sys.loadout.offer();
+    if (cards) { if (cards.length) sys.screens.openAugment(cards, false); else sys.loadout.skipOffer(); }
+  }
+  // Floor items glow in their colour (a light for one tick, renewed every tick).
+  { const ds = sys.loadout.state.drops; for (let i = 0; i < ds.length; i++) { const info = ITEM_INFO[ds[i].id]; if (info) lootGlow(ds[i].x, ds[i].y - 12, info.ramp); } }
   // 9. particles, flames, vfx ages (chains are stepped inside the animator)
   const fdt = clock.dt(TIMEGROUP.FX);
   heroFx(pl, px, py);
@@ -426,6 +500,12 @@ function fillView(alpha) {
   view.backW = sys.ctx.canvas.width; view.backH = sys.ctx.canvas.height;
 }
 
+/** skills.forEachDraw callback: the ally drone and the cryo mines (lane LOOT). */
+function submitSkillThing(kind, x, y, facing, glow) {
+  if (kind === 'drone') sys.rigDraw.submit(droneRig, oneBone, Math.round(x), Math.round(y), facing, LAYER.PICKUP, 0, 0, 0, 0, glow > 0.5 ? 3 : 0);
+  else sys.rigDraw.submit(mineRig, oneBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, 0, 0, glow >= 1 ? 6 : 0);
+}
+
 function submitPickup(kind, x, y) {
   const h = pickupRig[kind] >= 0 ? pickupRig[kind] : pickupRig[PICKUP.BITS];
   sys.rigDraw.submit(h, oneBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -453,10 +533,19 @@ function renderFrame(alpha) {
   sys.pickups.forEach(submitPickup);
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
+  // Lane LOOT: floor item pods (bobbing), the ally drone, cryo mines.
+  const ds = sys.loadout.state.drops;
+  for (let i = 0; i < ds.length; i++) {
+    const info = ITEM_INFO[ds[i].id], h = info ? podRig[info.ramp] : -1;
+    if (h >= 0) rigDraw.submit(h, oneBone, ds[i].x, ds[i].y - (((state.tick + i * 17) >> 4) & 1), 1, LAYER.PICKUP, 0, 0, 0, 0, i === sys.loadout.state.focus ? 4 : 0);
+  }
+  sys.skills.forEachDraw(submitSkillThing);
   const hx = pl.prevX + (pl.x - pl.prevX) * alpha, hy = pl.prevY + (pl.y - pl.prevY) * alpha;
   const flash = sys.feel.flashing(pl.id);
   // A hit flash is pale, one shade up and under emissive strength 1, as on the enemies: the shape stays readable.
-  rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, flash ? 1 : 0, flash ? HERO_FLASH_EMISSIVE : 0);
+  // OVERDRIVE: the hero glows (a flickering emissive lift, lane LOOT).
+  const od = sys.loadout.overdrive ? ((state.tick >> 2) & 1 ? 6 : 3) : 0;
+  rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, flash ? 1 : 0, flash ? HERO_FLASH_EMISSIVE : od);
   sys.fxDraw.submit(view, sys.particles, sys.vfx, 0, 0);
   batcher.upload();
   p.end('js.submit');
@@ -470,6 +559,9 @@ function renderFrame(alpha) {
   p.count('batchDrops', batcher.drops[BATCH.RIG] + batcher.drops[BATCH.FX] + batcher.drops[BATCH.TERRAIN_DECOR] + rigDraw.stats.dropped + sys.fxDraw.stats.dropped);
 }
 
+/** FIX7: the last Phase Blink seen (count and tick), for the door rule. */
+const doorIntent = { blinks: 0, blinkTick: -1000 };
+
 /** Pass 12: HUD and menus, at backbuffer resolution. */
 function drawHud(v, fg) {
   const ui = sys.ui, hud = sys.hud, pl = sys.player, layer = fg.hud;
@@ -477,6 +569,10 @@ function drawHud(v, fg) {
   if (game.mode === 'run' && theRun.iris > 0 && pl && !sys.menus.active) {
     layer.iris(layer.viewToBackX(pl.x - v.camX), layer.viewToBackY(pl.y - 16 - v.camY), (1 - theRun.iris) * 320 * layer.scale, 0.02, 0.027, 0.05, 1);
   }
+  // FIX7: backbuffer px per CSS px. A phone at devicePixelRatio 3 draws a 3x backbuffer; the HUD unit
+  // follows it so the HUD is the same size in CSS px as in the CDP-emulated pictures (finding 2).
+  const cssW = sys.ctx.canvas.clientWidth;
+  ui.density = cssW > 0 ? sys.ctx.canvas.width / cssW : 1;
   ui.begin(layer);
   if (pl) {
     const hs = hud.state;
@@ -484,31 +580,54 @@ function drawHud(v, fg) {
     hs.cdSkill1 = game.skillCooldown > 0 ? Math.max(0, Math.min(1, pl.skillCooldown / game.skillCooldown)) : 0;
   }
   hud.state.touch = !!(sys.menus.touch && sys.menus.touch.active);      // round 6: no keyboard labels on a phone
+  if (pl) lootHud(hud.state, pl);
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
-  if (!sys.menus.active && !game.won) drawRunText(ui);
+  if (!sys.menus.active && !game.won && !sys.screens.active) drawRunText();
+  if (pl && !sys.menus.active && !game.won && !sys.screens.active) drawLootCard(ui, sys.font, sys.loadout, v, hud.state.touch);
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
   if (!sys.menus.active) sys.screens.draw();
   sys.menus.draw(v);
+  if (sys.menus.active === 'pause') { sys.screens.drawLoadout(sys.loadout); hud.drawRunInfo(run); }   // lane LOOT: what the run carries; UIBEAUTY: time and money
   ui.flush();
 }
 
-const UI_COL = { void: 0x05070d, panel: 0x0a0e16, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff, cyan: 0x35d6e8, orange: 0xff7a1a, yellow: 0xffd75a, red: 0xff3340 };
-function uiCenter(ui, s, cx, y, rgb, size, scale, alpha) { return ui.text(s, Math.round(cx - sys.font.width(s, size, scale) / 2), y, rgb, size, scale, alpha); }
+/** Lane LOOT: what the HUD shows of the loadout (icons, costs, cooldowns, OVERDRIVE), and the touch ULT button. */
+const SKILL_LABEL = { frag_grenade: 'GRENADE', emp_pulse: 'EMP', sentry_drone: 'DRONE', phase_blink: 'BLINK', cryo_mine: 'MINE', flame_wave: 'FLAME' };
+let lastNameM = '', lastNameR = '';
+function lootHud(hs, pl) {
+  const S = sys.loadout.state;
+  const m = ITEM_INFO[S.melee], r = ITEM_INFO[S.ranged], s1 = ITEM_INFO[S.skill1], s2 = ITEM_INFO[S.skill2];
+  hs.meleeIcon = m ? ICON[m.icon] : ICON.SABER; hs.rangedIcon = r ? ICON[r.icon] : ICON.BLASTER;
+  hs.skill1Icon = s1 ? ICON[s1.icon] : -1; hs.skill2Icon = s2 ? ICON[s2.icon] : -1;
+  hs.skill1Label = SKILL_LABEL[S.skill1] || ''; hs.skill2Label = SKILL_LABEL[S.skill2] || '';
+  const w = pl.weapons;
+  hs.skill1Cost = w.skill1 ? w.skill1.energyCost || 1 : 1; hs.skill2Cost = w.skill2 ? w.skill2.energyCost || 1 : 1;
+  hs.cdSkill1 = pl.skill1CdMax > 0 ? Math.max(0, Math.min(1, pl.skillCooldown / pl.skill1CdMax)) : 0;
+  hs.cdSkill2 = pl.skill2CdMax > 0 ? Math.max(0, Math.min(1, pl.skill2Cooldown / pl.skill2CdMax)) : 0;
+  hs.ult = S.ult; hs.ultActive = S.ultT > 0 ? S.ultT / LOOT_TUNE.ultTime : 0;
+  if (S.melee !== lastNameM || S.ranged !== lastNameR) {     // a new name only when a weapon changed (no string per frame)
+    lastNameM = S.melee; lastNameR = S.ranged;
+    hs.weaponName = (w.melee ? w.melee.name : '') + ' & ' + (w.ranged ? w.ranged.name : '');
+  }
+  const t = sys.menus.touch;
+  if (t && t.hud) {
+    // Lane UIBEAUTY: the touch buttons show the carried items, cooldowns, heat, medkits, and appear when useful.
+    const th = t.hud;
+    th.melee = hs.meleeIcon; th.ranged = hs.rangedIcon; th.skill1 = hs.skill1Icon; th.skill2 = hs.skill2Icon;
+    th.cd1 = hs.cdSkill1; th.cd2 = hs.cdSkill2; th.short1 = pl.energy < hs.skill1Cost; th.short2 = pl.energy < hs.skill2Cost;
+    th.heat = pl.heat > 0 ? Math.min(1, pl.heat) : 0; th.hot = !!pl.overheated; th.med = run.flask | 0;
+    th.use = !!pl.inInteractZone && !pl.dead; th.ult = S.ult; th.live = S.ultT > 0 ? S.ultT / LOOT_TUNE.ultTime : 0;
+    t.applyHud();
+  } else if (t && t.setUlt) t.setUlt(S.ult >= 1, S.ultT > 0);
+}
+
 
 /** The banner (biome name, ROOM CLEAR) and the line a terminal shows. */
-function drawRunText(ui) {
-  const u = ui.u, cx = (ui.left + ui.right) / 2;
-  if (game.bannerT > 0 && game.banner) {
-    const al = game.bannerT > 30 ? 1 : game.bannerT / 30;
-    uiCenter(ui, game.banner, cx, ui.top + 44 * u, UI_COL.cyan, 1, 2 * u, al);
-  }
+function drawRunText() {
+  // Lane UIBEAUTY: the HUD places both, clear of its own blocks and the touch buttons.
+  if (game.bannerT > 0 && game.banner) sys.hud.drawBanner(game.banner, game.bannerT > 30 ? 1 : game.bannerT / 30);
   const it = sys.interact;
-  if (game.mode === 'run' && it.messageTicks > 0 && it.message) {
-    const w = sys.font.width(it.message, 0, u) + 16 * u, y = ui.bottom - 64 * u;
-    ui.rect(Math.round(cx - w / 2), y - 5 * u, w, 18 * u, 3 * u, UI_COL.panel, 0.9);
-    ui.frame(Math.round(cx - w / 2), y - 5 * u, w, 18 * u, 3 * u, u, UI_COL.cyan, 0.9);
-    uiCenter(ui, it.message, cx, y, UI_COL.text, 0, u, 1);
-  }
+  if (game.mode === 'run' && it.messageTicks > 0 && it.message) sys.hud.drawMessage(it.message);
 }
 
 let resize = null;
@@ -516,6 +635,7 @@ let resize = null;
 function render(alpha, frameMs) {
   if (resize) resize.apply();                  // round-1 code finding 6: resize before drawing, never after
   renderFrame(1);                              // round-2 code finding 1: always the current tick
+  if (pv.onFrame) pv.onFrame();                // play-test recorder: copy the picture while it is still there
   sys.profiler.frame(frameMs);
   sys.profiler.draw(null, null);               // DOM overlay (F3); the HUD batch belongs to lane O's drawer
 }
@@ -536,6 +656,45 @@ function dotRig(id, ramp, r, core) {
   const parts = [{ shape: 'CIRCLE', bone: 'dot', a: [0, 0], r0: r, layer: 0, ramp, shade: 2, flags: 8, emissive: 5 }];
   if (core) parts.push({ shape: 'CIRCLE', bone: 'dot', a: [0, 0], r0: r * 0.5, layer: 1, ramp: core, shade: 3, flags: 8, emissive: 6 });
   return { id, boneCount: 1, bones: [{ name: 'dot' }], parts };
+}
+
+/**
+ * Lane LOOT: a floor item pod. A steel cradle with a glowing data capsule floating in it, in the item's
+ * colour. The pivot is the cradle's floor contact (feet), the capsule hovers 8 to 16 px up.
+ */
+function podRigDef(ramp) {
+  const one = (shape, a, b, r0, layer, rp, shade, flags, emissive) => ({ shape, bone: 'dot', a, b, r0, layer, ramp: rp, shade, flags, emissive });
+  return { id: 'pod_' + ramp, boneCount: 1, bones: [{ name: 'dot' }], parts: [
+    one('CAPSULE', [-6, -1.5], [6, -1.5], 1.6, 0, 'steel', 0, 50, 0),
+    one('CAPSULE', [-6, -1.5], [-4, -6], 1.0, 0, 'steel', -1, 50, 0),
+    one('CAPSULE', [6, -1.5], [4, -6], 1.0, 0, 'steel', -1, 50, 0),
+    one('CAPSULE', [0, -17], [0, -9], 4.2, 1, ramp, 0, 8, 2),
+    one('CAPSULE', [0, -16], [0, -10], 2.4, 2, ramp, 2, 8, 3),
+    one('CIRCLE', [-1, -15], undefined, 1.0, 3, 'pale', 3, 8, 5),
+  ] };
+}
+/** The Sentry Drone: a shell, a green eye, two rotor arms. Pivot = its centre. */
+function droneRigDef() {
+  const one = (shape, a, b, r0, layer, rp, shade, flags, emissive) => ({ shape, bone: 'dot', a, b, r0, layer, ramp: rp, shade, flags, emissive });
+  return { id: 'ally_drone', boneCount: 1, bones: [{ name: 'dot' }], parts: [
+    one('CIRCLE', [0, 0], undefined, 5.5, 0, 'drone_shell', 1, 50, 0),
+    one('CAPSULE', [-4, 4], [4, 4], 1.4, 0, 'steel', -1, 50, 0),
+    one('CAPSULE', [-11, -6], [-4, -4], 1.0, 0, 'steel', 0, 50, 0),
+    one('CAPSULE', [-13, -7], [-8, -7], 0.8, 1, 'neon_green', 2, 8, 2),
+    one('CAPSULE', [11, -6], [4, -4], 1.0, 0, 'steel', 0, 50, 0),
+    one('CAPSULE', [13, -7], [8, -7], 0.8, 1, 'neon_green', 2, 8, 2),
+    one('CIRCLE', [2, 0.5], undefined, 2.3, 1, 'neon_green', 3, 8, 6),
+  ] };
+}
+/** The Cryo Mine: a flat disc with a cyan lamp. Pivot = floor contact. */
+function mineRigDef() {
+  const one = (shape, a, b, r0, layer, rp, shade, flags, emissive) => ({ shape, bone: 'dot', a, b, r0, layer, ramp: rp, shade, flags, emissive });
+  return { id: 'cryo_mine', boneCount: 1, bones: [{ name: 'dot' }], parts: [
+    one('CAPSULE', [-6, -2], [6, -2], 2.0, 0, 'steel', 0, 50, 0),
+    one('CAPSULE', [-4, -4], [4, -4], 1.2, 0, 'steel', 2, 50, 0),
+    one('CAPSULE', [-5, -2.5], [5, -2.5], 0.6, 1, 'neon_cyan', 1, 8, 3),
+    one('CIRCLE', [0, -5.5], undefined, 2.0, 2, 'neon_cyan', 3, 8, 6),
+  ] };
 }
 
 const NO_WEBGL2 = 'NEON REVENANT cannot start: this browser has no WebGL2.\n\nUse a current Chrome, Edge, Firefox or Safari and turn hardware acceleration on.\n(If WebGL is switched off in the browser settings or by a policy, switch it on and reload.)';
@@ -622,6 +781,8 @@ async function boot() {
   pickupRig[PICKUP.FOOD] = pickupRig[PICKUP.MEDKIT] = sys.rigDraw.registerRig(dotRig('pickup_food', 'neon_green', 2.4, null));
   pickupRig[PICKUP.CHIP] = sys.rigDraw.registerRig(dotRig('pickup_chip', 'neon_magenta', 2.4, 'pale'));
   grenadeRig = sys.rigDraw.registerRig(dotRig('grenade', 'steel', 2.2, 'danger_red'));
+  for (const r of ['flame', 'neon_cyan', 'neon_green', 'neon_magenta', 'neon_purple', 'hud_blue']) podRig[r] = sys.rigDraw.registerRig(podRigDef(r));   // lane LOOT
+  droneRig = sys.rigDraw.registerRig(droneRigDef()); mineRig = sys.rigDraw.registerRig(mineRigDef());
   state.wired.push('G', 'Q');
 
   // Lane F: terrain and decor.
@@ -652,12 +813,22 @@ async function boot() {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
     hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, freeEntity: freeRunEntity, onWin, onSafehouse, onRune },
   });
-  runKill = sys.world.onKill;
+  const baseRunKill = sys.world.onKill;
+  // Lane LOOT: kills also charge OVERDRIVE, set off Volatile Core and give an elite's item and augment offer.
+  runKill = (id, kind, elite, x, y, killer) => { baseRunKill(id, kind, elite, x, y, killer); sys.loadout.onKill(id, kind, elite, x, y, killer); };
   sys.world.onKill = onWorldKill;
   theRun.portalLocked = portalLocked;            // forward and exit portals open when the room is clear
   sys.interact.portalLocked = portalLocked;
   sys.run = run;
   state.wired.push('I', 'J', 'K', 'L');
+
+  // Lane LOOT: the carried loadout, floor items, augments, OVERDRIVE; the active skills.
+  sys.loadout = createLoadout({ combat: sys.combat, sound: playSound, onLight: lootLight, camera: camProxy, pickups: sys.pickups });
+  sys.skills = createSkills({ combat: sys.combat, sound: playSound, onLight: lootLight, camera: camProxy });
+  sys.interact.onChestOpen = onChestLoot;
+  theRun.lootRecord = () => sys.loadout.serialize();
+  theRun.restoreLoot = (rec, pl) => sys.loadout.restore(rec, pl);
+  state.wired.push('LOOT');
 
   // G10: one program status read per poll, yielding between polls. setTimeout, not rAF, so the
   // harness (which may never deliver a second animation frame) still gets `ready`.
@@ -719,6 +890,12 @@ async function boot() {
   sys.screens = createRunScreens(sys.input, sys.font, sys.ui, theRun, {
     onNewRun: startNewRun, onContinue: continueRun, onBack: () => sys.menus.open('title'),
     isTouch: () => !!(sys.menus.touch && sys.menus.touch.active),
+    // Lane LOOT: augment picks, the safehouse vendor.
+    onAugment: (id) => { sys.loadout.pick(id); theRun.autosave(); },
+    vendor: () => sys.loadout.state.stock,
+    onBuy: (k) => { const why = sys.loadout.buy(k, theRun); if (!why) theRun.autosave(); return why; },
+    bits: () => theRun.gold,
+    carried: () => sys.loadout.state,                            // FIX7: the safehouse says what a buy replaces
   });
   if (sys.menus.touch) sys.menus.touch.addScreen(sys.screens);   // R5-touch: taps reach these screens
   // A closed or hidden tab keeps the run as it stands.
@@ -738,7 +915,7 @@ async function boot() {
   // Lane N: audio. Silent until the first key or click (autoplay policy). A failure here must not stop the game.
   try {
     const audio = createAudio();
-    for (const f of ['player', 'world', 'ui', 'enemy']) await loadBank(await getJson(`./data/sfx/${f}.json`), audio);
+    for (const f of ['player', 'world', 'ui', 'enemy', 'loot']) await loadBank(await getJson(`./data/sfx/${f}.json`), audio);
     sys.audio = audio;
     if (audio.setMasterVolume) audio.setMasterVolume(sys.menus.volume);     // the saved setting
     if (!HARNESS) {
@@ -904,6 +1081,7 @@ async function load(scene, params) {
   room = buildP1Room();
   roomW = room.w * TILE_PX; roomH = room.h * TILE_PX;
   sys.tiles = createTiles(room.w, room.h, room.collision);
+  sys.walkTiles = createTiles(room.w, room.h, walkCollision(room.w, room.h, room.collision));
   sys.terrain.setLevel(room.w, room.h, room.collision, room.material, room.back);
   sys.decor.setLevel(room.decor, roomW, roomH);
   sys.parallax.setRoom(roomW);                 // round-2 look fix W4: city signs take the room's light zone
@@ -992,6 +1170,7 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   dropBoss();
   room = rm; roomW = rm.pxW; roomH = rm.pxH;
   sys.tiles = createTiles(rm.w, rm.h, rm.collision);
+  sys.walkTiles = createTiles(rm.w, rm.h, rm.walk || walkCollision(rm.w, rm.h, rm.collision));
   sys.terrain.setLevel(rm.w, rm.h, rm.collision, rm.material, rm.back);
   sys.parallax.setRoom(roomW);
   // The old room's enemies were released one by one (hooks.freeEntity); this drops shots, tokens and the room timer.
@@ -1006,8 +1185,21 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   sys.vfx.setRain(rainOn, rainOn > 0 ? rm.rain : null);
   reserveZero();
   cam.setBounds(0, 0, roomW, roomH);
-  pl.setRoom(sys.tiles, x, y);
+  pl.setRoom(sys.walkTiles, x, y, sys.tiles);    // the hero walks the grid with thin roofs one-way; his shots use the real one
   pl.facing = facing;
+  // Lane LOOT: skills lapse with the room; the room's floor items load. The run's first room has a weapon
+  // a few steps in from the arrival door, so a new item is met at once.
+  sys.skills.clear();
+  sys.skills.setRoom(sys.tiles, sys.vfx);
+  sys.loadout.setRoom(rm, sys.vfx);
+  if (theRun.biomesEntered === 1 && rm.tag === 'entrance' && !(rm.state && rm.state.seeded)) {
+    let sx = x;
+    for (const d of [72, 56, 40, 24]) {
+      const cx = x + facing * d;
+      if (!sys.tiles.solidAt(cx, y - 8) && !sys.tiles.solidAt(cx, y - 20) && (sys.tiles.solidAt(cx, y + 2) || sys.tiles.atPx(cx, y + 2) === contracts.TILE.ONEWAY)) { sx = cx; break; }
+    }
+    sys.loadout.seedStarter(rm, sx, y);
+  }
   world.x[pl.id] = pl.x; world.y[pl.id] = pl.y;
   rebuildRoomLook();
   cam.teleport(pl.x, pl.y, facing);
@@ -1073,7 +1265,16 @@ function onBiome(level, biomeId) {
 }
 
 /** hooks.onSafehouse: between two biomes. */
-function onSafehouse() { sys.hud.clearPrompt(); game.banner = ''; game.bannerT = 0; sys.screens.openSafehouse(); }
+function onSafehouse() {
+  sys.hud.clearPrompt(); game.banner = ''; game.bannerT = 0;
+  // Lane LOOT: one augment for leaving the biome (once per exit, a resumed save does not add another),
+  // then the safehouse with the vendor's stock.
+  sys.loadout.onBiomeExit(theRun.biomesEntered);
+  sys.loadout.restock(theRun.biomesEntered);
+  const cards = sys.loadout.offer();
+  if (cards && cards.length) sys.screens.openAugment(cards, true);
+  else sys.screens.openSafehouse();
+}
 
 /** hooks.onRune: a rune was taken; its exits have opened. */
 function onRune(bit) { game.banner = 'RUNE: ' + (RUNE_NAMES[bit] || ''); game.bannerT = 210; game.decorDirty = true; cue.chest(); }
@@ -1100,6 +1301,7 @@ function startRun(seed, prm) {
   sys.menus.close();
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
   if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
+  if (!sys.walkTiles) sys.walkTiles = sys.tiles;
   newGame(0, 0);
   theRun.restart(game.seed);                     // first biome, entrance room (hooks: onBiome, applyRoom, spawnRunEnemy)
   if (prm && prm.biome && prm.biome !== theRun.biomeId) theRun.enterBiome(prm.biome);
@@ -1179,15 +1381,23 @@ function newGame(x, y) {
   combat.feel = sys.feel;
   sys.grenades = createGrenades(a, combat, sys.bus, { vfx: sys.vfx, feel: sys.feel });
   sys.animator = createAnimator(hero.rig, hero.clips);
+  sys.skills.clear();
+  sys.skills.setRoom(sys.tiles, sys.vfx);
   const pl = sys.player = createPlayer(world, a, sys.animator, sys.input, {
-    tiles: sys.tiles, solids: null, bus: sys.bus, combat, feel: sys.feel, camera: cam,
-    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles,
+    tiles: sys.walkTiles || sys.tiles, rayTiles: sys.tiles, solids: null, bus: sys.bus, combat, feel: sys.feel, camera: cam,
+    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills,
     x, y,
     melee: itemDef(STARTING_LOADOUT.melee), ranged: itemDef(STARTING_LOADOUT.ranged),
     skill1: itemDef(STARTING_LOADOUT.skill1), medkit: itemDef(STARTING_LOADOUT.medkit),
   });
   if (pl.id !== HERO_ENTITY) throw new Error('resetGame: the hero must be world entity ' + HERO_ENTITY + ', got ' + pl.id);
   guardDamage(pl);
+  // Lane LOOT: a new run's loadout (a resumed run puts its saved one back in run.resume), hooked onto the hero and combat.
+  sys.loadout.reset(game.seed);
+  sys.loadout.setVfx(sys.vfx);
+  sys.loadout.bind(pl);
+  const heroHit = combat.onHit;
+  combat.onHit = (att, tgt, def, crit, killed) => { heroHit(att, tgt, def, crit, killed); sys.loadout.onHit(att, tgt, def, crit, killed); };
   if (game.mode === 'run') { theRun.flaskBase = pl.medkits; theRun.bindPlayer(pl, combat); }   // runes, bench upgrades, saved health; the medkit item's charges are the base the bench adds to
   game.skillCooldown = itemDef(STARTING_LOADOUT.skill1).cooldown || 1;
   sys.hud.state.skill1Cost = itemDef(STARTING_LOADOUT.skill1).energyCost || 1;
@@ -1436,9 +1646,9 @@ const pv = window.__pv = {
   /** Set the hero's health (and optionally shield) directly. */
   setHp(hp, shield) { const pl = sys.player; pl.hp = Math.max(1, Math.min(pl.maxHp, hp)); if (shield !== undefined) pl.shield = Math.max(0, Math.min(pl.maxShield, shield)); },
   /** Spawn an enemy: kind 'brawler' | 'trooper' | 'drone' | 'gunner' | 'turret' | 'rat' | 'bruiser'; feet centre px. Returns its id. */
-  spawn(kind, x, y, facing) {
+  spawn(kind, x, y, facing, elite) {
     if (!enemyContent[kind]) throw new Error(`__pv.spawn: unknown enemy "${kind}" (have ${Object.keys(enemyContent).join(', ')})`);
-    const id = spawnFromRecord(sys.ai, enemyContent, { kind, px: x, py: y, facing }, 0);
+    const id = spawnFromRecord(sys.ai, enemyContent, { kind, px: x, py: y, facing, elite: !!elite }, 0);
     sys.enemyView.update(0);
     return id;
   },
@@ -1448,6 +1658,36 @@ const pv = window.__pv = {
   dropPickup(kind, x, y, amount) { return sys.pickups.spawn(typeof kind === 'number' ? kind : PICKUP[String(kind).toUpperCase()], x, y, amount === undefined ? 1 : amount, 0, 0); },
   /** Names for the numbers above. */
   names: { action: Object.keys(ACTION), playerState: PSTATE_NAMES, enemyState: AI_NAMES, pickup: Object.keys(PICKUP) },
+
+  // ---- lane LOOT (tests and play-test shortcuts)
+  /** The run's loadout, floor items, augments, OVERDRIVE, skills in play, and the open card screen. */
+  loot() {
+    const S = sys.loadout.state, k = sys.skills;
+    return {
+      melee: S.melee, ranged: S.ranged, skill1: S.skill1, skill2: S.skill2, augments: S.augments.slice(),
+      ult: S.ult, ultT: S.ultT, overdrive: sys.loadout.overdrive, pending: S.pending, offers: S.offers,
+      drops: S.drops.map((d) => ({ ...d })), focus: S.focus, focusSlot: S.focusSlot,
+      taken: S.taken, chains: S.chains, booms: S.booms, thorns: S.thorns, leeched: S.leeched, ultUses: S.ultUses,
+      stock: S.stock.map((s) => ({ ...s })),
+      skills: { drone: k.drone.on, droneShots: k.drone.shots, mines: k.mines, waves: k.waves, burns: k.burns, casts: { ...k.casts } },
+      screen: sys.screens.active, cards: sys.screens.cards,
+      hero: { speedMul: sys.player.speedMul, doubleJump: sys.player.doubleJump, airDash: sys.player.airDash, maxShield: sys.player.maxShield,
+        heatMul: sys.player.heatMul, cooldownMul: sys.player.cooldownMul, energyRegenMul: sys.player.energyRegenMul, secondChance: sys.player.secondChance,
+        skill1Cd: sys.player.skillCooldown, skill2Cd: sys.player.skill2Cooldown },
+    };
+  },
+  /** Carry item `id` now (its slot from items.js ITEM_INFO; a skill goes to `slot` 1 or 2, default 2). */
+  giveItem(id, slot) { return sys.loadout.give(id, slot); },
+  /** Put item `id` on the floor at (x, y) feet px (default: 24 px in front of the hero). */
+  dropItem(id, x, y) { const pl = sys.player; return sys.loadout.drop(id, x === undefined ? pl.x + pl.facing * 24 : x, y === undefined ? pl.y : y); },
+  /** Take augment `id` at once (as if picked from an offer). */
+  grantAugment(id) { sys.loadout.state.pending++; return sys.loadout.pick(id); },
+  /** Set the OVERDRIVE charge (0..1). */
+  chargeUlt(v) { sys.loadout.state.ult = v === undefined ? 1 : v; },
+  /** Queue an augment offer that is due at once (it opens on the next tick). */
+  queueOffer() { const S = sys.loadout.state; S.pending++; S.sinceQueued = LOOT_TUNE.offerDelay; },
+  /** Augment ids, item ids. */
+  lootNames: { augments: AUGMENT_IDS, items: Object.keys(ITEM_INFO) },
 
   // Extras for tools and the console. Not part of the locked hook.
   config, contracts, sys, state, view, DT, hero, game, counters, TICK_RATE,

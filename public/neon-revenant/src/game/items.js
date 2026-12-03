@@ -14,10 +14,43 @@ import { ACTOR_FLAG, SCROLL } from '../contracts.js';
 import { loadWeapon } from './combat.js';
 
 /** File names (without .json) under src/data/weapons/. */
-export const ITEM_FILES = Object.freeze(['plasma_saber', 'thermal_cleaver', 'laser_blaster', 'frag_grenade', 'medkit']);
+export const ITEM_FILES = Object.freeze([
+  'plasma_saber', 'thermal_cleaver', 'laser_blaster', 'frag_grenade', 'medkit',
+  // Lane LOOT: two melee, two ranged, five skills.
+  'mono_katana', 'shock_baton', 'scatter_gun', 'rail_driver',
+  'emp_pulse', 'sentry_drone', 'phase_blink', 'cryo_mine', 'flame_wave',
+]);
 
 /** What the hero starts a run with. */
 export const STARTING_LOADOUT = Object.freeze({ melee: 'plasma_saber', ranged: 'laser_blaster', skill1: 'frag_grenade', skill2: null, medkit: 'medkit' });
+
+/**
+ * Lane LOOT: what the UI needs to show an item without reading its JSON. slot: 'melee' | 'ranged' | 'skill'.
+ * icon: ui/icons.js ICON name. ramp: palette ramp of its glow (floor pod, trail, beam). tag: three words or less.
+ * stats: the compare bars, 0..5 each: [damage, speed, reach] for weapons, [power, cost (5 = cheap), cooldown (5 = short)] for skills.
+ */
+export const ITEM_INFO = Object.freeze({
+  plasma_saber: { slot: 'melee', icon: 'SABER', ramp: 'flame', tag: 'COMBO, BACKSTAB', stats: [3, 3, 2] },
+  thermal_cleaver: { slot: 'melee', icon: 'CLEAVER', ramp: 'flame', tag: 'SLOW GUARD BREAK', stats: [5, 1, 2] },
+  mono_katana: { slot: 'melee', icon: 'KATANA', ramp: 'neon_cyan', tag: 'FAST, LONG REACH', stats: [2, 5, 4] },
+  shock_baton: { slot: 'melee', icon: 'BATON', ramp: 'neon_green', tag: 'EVERY HIT STUNS', stats: [2, 4, 1] },
+  laser_blaster: { slot: 'ranged', icon: 'BLASTER', ramp: 'neon_cyan', tag: 'HITSCAN BEAM', stats: [2, 4, 4] },
+  scatter_gun: { slot: 'ranged', icon: 'SCATTER', ramp: 'neon_magenta', tag: '5 PELLETS, SHOVE', stats: [4, 3, 1] },
+  rail_driver: { slot: 'ranged', icon: 'RAIL', ramp: 'hud_blue', tag: 'PIERCES ALL', stats: [5, 1, 5] },
+  frag_grenade: { slot: 'skill', icon: 'GRENADE', ramp: 'flame', tag: 'ARC, BLAST', stats: [4, 4, 4] },
+  emp_pulse: { slot: 'skill', icon: 'EMP', ramp: 'hud_blue', tag: 'RING STUN', stats: [2, 4, 3] },
+  sentry_drone: { slot: 'skill', icon: 'DRONE', ramp: 'neon_green', tag: 'ALLY GUN', stats: [3, 2, 1] },
+  phase_blink: { slot: 'skill', icon: 'BLINK', ramp: 'neon_magenta', tag: 'TELEPORT CUT', stats: [2, 4, 5] },
+  cryo_mine: { slot: 'skill', icon: 'MINE', ramp: 'neon_cyan', tag: 'FREEZE TRAP', stats: [3, 4, 4] },
+  flame_wave: { slot: 'skill', icon: 'WAVE', ramp: 'flame', tag: 'FIRE WALL, BURN', stats: [4, 2, 3] },
+});
+
+/** Items that can drop or be sold, by slot (lane LOOT). */
+export const LOOT_POOL = Object.freeze({
+  melee: Object.freeze(['plasma_saber', 'thermal_cleaver', 'mono_katana', 'shock_baton']),
+  ranged: Object.freeze(['laser_blaster', 'scatter_gun', 'rail_driver']),
+  skill: Object.freeze(['frag_grenade', 'emp_pulse', 'sentry_drone', 'phase_blink', 'cryo_mine', 'flame_wave']),
+});
 
 const defs = new Map();
 
@@ -37,9 +70,13 @@ export function itemDef(id) {
 
 export function hasItem(id) { return defs.has(id); }
 
-const POOL = { weapon: ['plasma_saber', 'thermal_cleaver', 'laser_blaster'], skill: ['frag_grenade'] };
+const POOL = { weapon: ['plasma_saber', 'thermal_cleaver', 'laser_blaster', 'mono_katana', 'shock_baton', 'scatter_gun', 'rail_driver'], skill: LOOT_POOL.skill };
 const AFFIXES = Object.freeze(['none', 'none', 'keen', 'heavy', 'swift']);   // keen: +crit mul, heavy: +breach, swift: cosmetic for now
-const COLOUR = { plasma_saber: SCROLL.RED, thermal_cleaver: SCROLL.RED, laser_blaster: SCROLL.PURPLE, frag_grenade: SCROLL.GREEN };
+const COLOUR = {
+  plasma_saber: SCROLL.RED, thermal_cleaver: SCROLL.RED, mono_katana: SCROLL.RED, shock_baton: SCROLL.RED,
+  laser_blaster: SCROLL.PURPLE, scatter_gun: SCROLL.PURPLE, rail_driver: SCROLL.PURPLE,
+  frag_grenade: SCROLL.GREEN, emp_pulse: SCROLL.GREEN, sentry_drone: SCROLL.GREEN, phase_blink: SCROLL.GREEN, cryo_mine: SCROLL.GREEN, flame_wave: SCROLL.GREEN,
+};
 
 /**
  * Rolls a drop. Not a hot path (allocates the instance).

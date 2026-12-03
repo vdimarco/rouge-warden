@@ -67,7 +67,7 @@ export function createPickups(world, deps) {
 
   function collect(i, player, run) {
     const k = soa.kind[i], n = soa.amount[i];
-    if (k === PICKUP.BITS) { if (run) run.gold += n; }
+    if (k === PICKUP.BITS) { if (run) run.gold += pickups.bitsMul === 1 ? n : Math.round(n * pickups.bitsMul); }
     else if (k === PICKUP.CELL) { if (run) run.cells += n; }
     else if (k === PICKUP.ENERGY) {
       if (player) {
@@ -99,6 +99,8 @@ export function createPickups(world, deps) {
   }
 
   const pickups = {
+    /** Lane LOOT (Mag Coil augment): magnet radius multiplier and Bits multiplier. */
+    magnetScale: 1, bitsMul: 1,
     soa,
     /** Collected since creation (all kinds). */
     collected: 0,
@@ -158,7 +160,7 @@ export function createPickups(world, deps) {
     update(dt, player, px, py, run, tiles) {
       const cy = py - PLAYER.colliderH * 0.5;
       const hw = PLAYER.colliderW * 0.5 + T.touchPad;
-      const r2 = T.magnetRadius * T.magnetRadius, c2 = T.collectRadius * T.collectRadius;
+      const mr = T.magnetRadius * pickups.magnetScale, r2 = mr * mr, c2 = T.collectRadius * T.collectRadius;
       for (let i = soa.count - 1; i >= 0; i--) {
         const age = soa.age[i] + dt;
         soa.age[i] = age;

@@ -1,0 +1,21 @@
+{
+  "id": "cryo_mine",
+  "name": "Cryo Mine",
+  "type": "mine",
+  "slot": "skill",
+  "note": "Lane LOOT. Drops a mine at the feet (it falls to the floor). It arms after armTicks; an enemy within trigger px sets it off (or lifeTime s pass): a blast of radius px that freezes (stuns) every enemy in it for freezeTicks. Three at most; a fourth replaces the oldest.",
+  "energyCost": 1,
+  "cooldown": 4,
+  "armTicks": 24,
+  "trigger": 22,
+  "radius": 52,
+  "freezeTicks": 150,
+  "lifeTime": 12,
+  "max": 3,
+  "ramp": "neon_cyan",
+  "sound": "mine_arm",
+  "blastSound": "cryo_blast",
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 26, "kind": "heavy", "knockX": 60, "knockY": 80, "breach": 0, "stun": 150, "flags": ["EXPLOSION"], "boxes": [] }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "rail_driver",
+  "name": "Rail Driver",
+  "type": "hitscan",
+  "slot": "ranged",
+  "fire": "pierce",
+  "note": "Lane LOOT. One slow, very long slug that passes through every enemy on the line (combat.hitscanPierce, up to pierce targets) and stops on a wall. Heavy heat: two shots and it locks. Crits a staggered target.",
+  "crit": { "rule": "staggered", "mul": 1.75 },
+  "pierce": 8,
+  "range": 440,
+  "aimConeDeg": 20,
+  "beamRamp": "hud_blue",
+  "beamWidth": 3,
+  "beamTicks": 7,
+  "shotSound": "rail_shot",
+  "recoil": 150,
+  "shake": 0.3,
+  "heatPerShot": 0.55,
+  "coolDelay": 0.7,
+  "coolRate": 0.4,
+  "overheatCoolRate": 0.55,
+  "critHeat": 2,
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 34, "kind": "projectile", "knockX": 170, "knockY": 50, "breach": 60, "flags": ["PROJECTILE", "HEAVY"], "boxes": [] }
+  ]
+}

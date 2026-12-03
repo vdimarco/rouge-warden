@@ -20,6 +20,7 @@
 
 import { TILE, PORTAL_ROLE, PORTAL_ROLE_NAMES, ROOM_TYPE, ROOM_TYPE_NAMES, TEMPLATE_LEGEND, MAT_LEGEND, WORLD_GRAPH_DEF } from '../contracts.js';
 import { PLAYER, WORLDGEN, TILE as TS, DT } from '../config.js';
+import { walkCollision } from './traversal.js';
 
 const MODE = { WALK: 0, JUMP: 1, TAP: 2, DROP: 3 };
 const TAP_TICKS = 4;            // a tapped jump releases after this many ticks
@@ -109,7 +110,9 @@ export function standableMask(w, h, collision) {
  * @param {{ledgeClimb?:boolean}} [opts]
  */
 export function roomGraph(room, opts = {}) {
-  const { w, h, collision: col } = room;
+  const { w, h } = room;
+  // The hero's grid (play-test 1): thin roofs are one-way, so he jumps up through them and drops through them.
+  const col = room.walk || walkCollision(w, h, room.collision);
   const P = PLAYER;
   const HW = P.colliderW / 2, HH = P.colliderH;
   const { solid, owTop, at } = tileFns(w, h, col);
