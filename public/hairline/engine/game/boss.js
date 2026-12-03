@@ -29,7 +29,7 @@ export const BOSS = Object.freeze({
   stagger: 240,                   // 4 s after a power cycle, with full damage
   surge: 0.5,                     // a hit is this much harder at gain 1: more loop gain, more current
   cooldown: 90, cooldownGain: 45, recover: 30,
-  ringTell: 24, rings: 3, ringGap: 36, ringSpeed: 120, ringThick: 7, waveSpeed: 130,
+  ringTell: 30, rings: 3, ringGap: 60, ringSpeed: 150, ringThick: 4, waveSpeed: 130,
   sweepTell: 30, sweepTicks: 100, sweepWidth: 5, sweepWave: 190,
   volleyTell: 18, shots: 3, shotGap: 10, shotSpeed: 170, latchedVolley: 90,
   addEvery: 600, maxAdds: 2, switchReach: 24,

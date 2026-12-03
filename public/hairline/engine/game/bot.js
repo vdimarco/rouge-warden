@@ -8,6 +8,7 @@ import { BOSS } from './boss.js';
 
 // A ring or a wave is seen from this far (px). It is drawn on the floor for its whole run (game.tells).
 const RING_SIGHT = 70;
+const RING_PX = BOSS.ringSpeed / 60;      // px a ring grows per tick
 
 export function createBot({ skill = 1, seed = 1 } = {}) {
   const rng = createRng((seed ^ 0x0b07b07) >>> 0);
@@ -50,7 +51,7 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
     const list = game.entities;
 
     let fleeX = 0, fleeY = 0, flee = false;          // an area to leave
-    let evade = 0, evadeParry = true, evX = 0, evY = 0;   // a hit to dodge: ticks until it lands
+    let evade = 0, evadeParry = true, evX = 0, evY = 0, evRing = false;   // a hit to dodge: ticks until it lands
     let target = null, best = 1e9, soon = false, holdFire = false;
 
     for (let i = 1; i < list.length; i++) {
@@ -86,15 +87,15 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
             if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = false; evX = dx; evY = 0; }
           }
           if (e.move === 'rings' && notice(e.id)) {
-            const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / 2.1);
-            if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; }
+            const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / RING_PX);
+            if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; evRing = true; }
           }
         }
         if (e.type === 'latchup' && e.state === 'attack' && e.move === 'rings' && e.t < BOSS.ringGap * (BOSS.rings - 1) && notice(e.id + 0.1 + 0.1 * Math.floor(e.t / BOSS.ringGap))) {
           // More rings follow, one per ringGap ticks.
           const left = BOSS.ringGap - (e.t % BOSS.ringGap);
-          const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / 2.1);
-          if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; }
+          const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / RING_PX);
+          if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; evRing = true; }
         }
         if (e.type === 'latchup' && e.state === 'windup' && e.move === 'latch') {
           if ((side ? Math.abs(dx) : d) < BOSS.column + 26 && notice(e.id + 0.5)) { flee = true; fleeX -= dx || 1; fleeY -= dy; }
@@ -113,7 +114,7 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
           if ((side ? Math.abs(dx) : d) < e.r + 22) { flee = true; fleeX -= dx || 1; fleeY -= dy; }
         } else if (e.type === 'ring') {
           const gap = d - e.r - 8;
-          if (gap > -4 && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / 2)); if (evade === 0 || k < evade) { evade = k; evadeParry = true; evX = dx; evY = dy; } }
+          if (gap > -4 && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / RING_PX)); if (evade === 0 || k < evade) { evade = k; evadeParry = true; evX = dx; evY = dy; evRing = true; } }
         } else if (e.type === 'wave') {
           const gap = Math.abs(e.x - hero.x) - 14, toHero = (hero.x - e.x) * e.vx > 0;
           if (toHero && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / (Math.abs(e.vx) / 60))); if (evade === 0 || k < evade) { evade = k; evadeParry = e.def.parry; evX = dx; evY = 0; } }
@@ -142,7 +143,7 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
         }
         hitSwitch = b.state === 'latched';
         if (!(target && target.kind === 'enemy' && best < 70)) target = hitSwitch ? stand : null;
-      } else if (skill >= 0.5 && b.bossPhase >= 2 && b.state !== 'stagger' && b.gain > 0.45 && b.gain < 0.9 && !(target && target.kind === 'enemy' && best < 70)) {
+      } else if (parries && b.bossPhase >= 2 && b.state !== 'stagger' && b.gain > 0.45 && b.gain < 0.9 && !(target && target.kind === 'enemy' && best < 70)) {
         let bd = 1e9;
         for (const t of S.taps) { const d = Math.hypot(t.x - hero.x, t.y - hero.y); if (!t.c && d < bd) { bd = d; stand = t; } }
         if (stand) target = null;
@@ -169,7 +170,13 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
       }
       if (!evadeParry || !parries) {
         if (evade <= 7) {
-          // Roll through it.
+          // Roll through it. A ring in the plan view: roll along it, so the next ring is not met at once.
+          if (evRing && !side) {
+            const l = Math.hypot(evX, evY) || 1, T = game.room.tileSize;
+            let tx = -evY / l, ty = evX / l;
+            if (game.world.solidAt(Math.floor((hero.x + tx * 96) / T), Math.floor((hero.y + ty * 96) / T))) { tx = -tx; ty = -ty; }
+            evX = tx; evY = ty;
+          }
           go(evX, evY, side);
           if (side && !out.left && !out.right) out.right = true;
           out.roll = !rollHeld; rollHeld = out.roll;
