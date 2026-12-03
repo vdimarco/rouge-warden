@@ -1,4 +1,6 @@
-// Round 5, solid view: the three-quarter hero (anim/rig_hero_3d.js) and what a frame of the view submits.
+// Solid view: the three-quarter hero (anim/rig_hero_3d.js) and what a frame of the view submits.
+// Round 6 (critic review of round 5, SOLID 1 to 5 and HERO 2 to 5): the hero is 37 px tall with two legs, a back
+// panel and a flat 2 px antenna; the slab has a navy side; one streak; a smaller pool; a ramp backdrop; a gold stack.
 // No browser. Run: node qa/hairline/solid.test.mjs
 import assert from 'node:assert/strict';
 import { createInput, createRng, isInPalette } from '../../public/hairline/engine/core/index.js';
@@ -9,7 +11,8 @@ import {
   HERO3D_FACINGS, HERO3D_SIZE, HERO3D_COLORS, hero3dFacing, polyCentre, readHero3D, createHero3D, hero3dBounds,
 } from '../../public/hairline/engine/anim/rig_hero_3d.js';
 import {
-  createSolidView, SOLID_STACK, SOLID_POOL, SOLID_STREAK, SOLID_BACK, SOLID_MOTES, SOLID_KEY,
+  createSolidView, SOLID_STACK, SOLID_POOL, SOLID_STREAK, SOLID_BACK, SOLID_MOTES, SOLID_KEY, SOLID_SIDE, SOLID_WIRES, SOLID_LEADS, SOLID_PADS,
+  SOLID_BOSS_ROOM,
 } from '../../public/hairline/engine/views/solid.js';
 
 let n = 0;
@@ -76,7 +79,7 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
       assert.ok(isInPalette('B1', r.hex), `${r.id}: ${r.hex}`);
       if (r.em) assert.ok(isInPalette('B1', r.em.color));
     }
-    // Size: 24 px wide at the head, feet on the origin, the top of the head 26 px up, the antenna above it.
+    // Size: 24 px wide at the head, feet on the origin, the top of the head 28 px up, the antenna above it.
     const body = ext(recs.filter((r) => has(r, 'outline') && !['collar', 'antenna', 'antennaArm', 'tip'].includes(r.id)));
     assert.ok(body.w >= 22 && body.w <= HERO3D_SIZE.w + 1, `facing ${f}: the body is ${body.w} px wide`);
     assert.ok(Math.abs((body.x0 + body.x1) / 2 - org.x) <= 1.5, `facing ${f}: the body is centred on the feet`);
@@ -148,6 +151,135 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   }
   assert.ok(withVisor >= 3 && without >= 3, `roll: the visor turns into view and out of it (${withVisor} frames with, ${without} without)`);
   ok(`createHero3D: walk lifts the feet in turn and swings the arms, the roll is a turning box (${withVisor} frames show the visor)`);
+}
+
+// Round 6. Proportions, legs, back panel, antenna, roll, hit flash, stun, lean.
+{
+  const anim = createAnimator(loadBuiltinRig('hero_3d'));
+  anim.play('idle'); anim.update(1 / 60);
+  const hero = createHero3D({ line: '#3a1d10', brown: '#6b3216', pipeD: '#a2501f' });
+  const org = { x: 0, y: 0 };
+  const opts = { facing: 0, zBase: 40, squash: { x: 1, y: 1 }, flash: false, stun: false, time: 0 };
+  const build = (f, o = {}) => { Object.assign(opts, { facing: f, flash: false, stun: false, time: 0 }, o); return hero.build(anim.pose(), org, opts).map((r) => ({ id: r.id, face: r.face, hex: hexOf(r), em: r.emissive, mask: r.mask, x: r.x, y: r.y, pts: Array.from(r.pts) })); };
+  assert.deepEqual([HERO3D_SIZE.head[2], HERO3D_SIZE.torso[2], HERO3D_SIZE.leg, HERO3D_SIZE.top], [10, 10, 8, 28]);
+  for (let f = 0; f < 4; f++) {
+    const recs = build(f);
+    const of = (...ids) => recs.filter((r) => ids.includes(r.id));
+    // SOLID 1: about 36 px tall without the antenna, the head 16 px high at its corners, 14 to 16 px of body under it.
+    const fig = ext(recs.filter((r) => has(r, 'outline') && !['collar', 'antenna', 'antennaArm', 'tip'].includes(r.id)));
+    assert.ok(fig.h >= 35 && fig.h <= 38 && Math.abs(fig.h - HERO3D_SIZE.tall) <= 1, `facing ${f}: the figure is ${fig.h} px tall`);
+    const head = ext(of('head')), [top, left, right] = of('head');
+    const corner = Math.max(...left.pts.filter((_, i) => i % 2).map((v) => v + left.y)) - Math.min(...top.pts.filter((_, i) => i % 2).map((v) => v + top.y));
+    assert.equal(head.h, 22, 'the head is 22 px high at its middle column (a 12 px top face over a 10 px face)');
+    const sideH = (r) => { const ys = r.pts.filter((_, i) => i % 2); return Math.min(Math.abs(ys[0] - ys[3]), Math.abs(ys[1] - ys[2])); };
+    assert.ok(sideH(left) === 10 && sideH(right) === 10, 'both faces of the head are 10 px high');
+    assert.ok(corner >= 22, 'top and left face stack');
+    const under = fig.y1 - head.y1;
+    assert.ok(under >= 14 && under <= 16 && under === HERO3D_SIZE.body, `facing ${f}: ${under} px of torso and legs show under the head`);
+    // Two legs: two blocks 3 px wide and 2 px apart, a dark face in the gap, a sole under each.
+    const lL = of('legL'), lR = of('legR');
+    assert.ok(lL.length === 3 && lR.length === 3, 'each leg is a box of its own');
+    const gap = of('legGap');
+    assert.ok(gap.length === 1 && gap[0].hex === '#6e5f52' && lum(gap[0].hex) < lum('#c9b79a'), `facing ${f}: the inner face of the far leg is dark (${gap.map((g) => g.hex)})`);
+    const ia = recs.findIndex((r) => r.id === 'legL'), ib = recs.findIndex((r) => r.id === 'legR'), ig = recs.findIndex((r) => r.id === 'legGap');
+    assert.ok(ig > Math.min(ia, ib) && ig < Math.max(ia, ib), 'the gap face is drawn on the far leg, before the near leg');
+    // The feet centres are 5 px apart across the body (2.5 px on the screen in y, 5 in x).
+    const cL = ext(of('soleL')), cR = ext(of('soleR'));
+    assert.equal(Math.abs((cL.x0 + cL.x1) / 2 - (cR.x0 + cR.x1) / 2), 5, 'the legs are 5 px apart, centre to centre');
+    assert.ok(of('legL').filter((r) => r.face !== 'top').every((r) => sideH(r) >= 6 && sideH(r) <= 7), 'a leg is 7 px high over its 1 px sole (6 at the low point of the idle bob)');
+    // SOLID 2: the back shows a panel with a dark port and four rivets. Only from behind.
+    const port = of('port'), rivets = of('rivet'), vents = of('ventL', 'ventR');
+    if (f >= 2) {
+      assert.ok(port.length === 1 && port[0].hex === '#1a1220', `facing ${f}: a dark port on the back`);
+      assert.equal(rivets.length, 4, `facing ${f}: four rivets`);
+      assert.ok(rivets.every((r) => r.hex === '#6b3216'), 'rivets in the brown trim');
+      const pe = ext(port), te = ext(of('torso'));
+      assert.ok(pe.w >= 4 && pe.x0 >= te.x0 && pe.x1 <= te.x1 && pe.y0 >= te.y0 && pe.y1 <= te.y1, 'the port lies on the torso');
+      const re = ext(rivets); assert.ok(re.w >= 7 && re.h >= 6, `the rivets mark the corners of a panel (${re.w} by ${re.h})`);
+      assert.equal(vents.length, 2, 'two vent slots on the back of the head');
+      assert.equal(of('slot').length, 0);
+    } else { assert.ok(port.length === 0 && rivets.length === 0 && vents.length === 0, `facing ${f}: no back panel from the front`); assert.equal(of('slot').length, 1, 'chest slot'); }
+    // HERO 3: the antenna in every facing. A dark collar, a pipe 2 px wide and 4 px up, a bend that goes 4 px to
+    // the side the hero looks at, and the amber tip as the last 2 by 2 px.
+    const collar = ext(of('collar')), pipe = ext(of('antenna')), arm = ext(of('antennaArm')), tip = ext(of('tip'));
+    assert.ok(collar.w === 4 && collar.h === 2 && of('collar')[0].hex === '#6e5f52', `facing ${f}: collar ${collar.w} by ${collar.h}`);
+    assert.ok(pipe.w === 2 && pipe.h === 4 && pipe.y1 === collar.y0, `facing ${f}: the pipe is ${pipe.w} px wide and ${pipe.h} px up`);
+    assert.ok(tip.w === 2 && tip.h === 2 && of('tip').length === 1 && of('tip')[0].hex === '#ffb23d' && of('tip')[0].em, `facing ${f}: the tip is 2 by 2 px of amber`);
+    const side = [1, -1, -1, 1][f], down = [1, 1, -1, -1][f];
+    assert.equal((tip.x0 + tip.x1) / 2 - (pipe.x0 + pipe.x1) / 2, 4 * side, `facing ${f}: the tip is 4 px to the ${side > 0 ? 'right' : 'left'}`);
+    assert.equal((tip.y0 + tip.y1) / 2 - (pipe.y0 - 1), 2 * down, `facing ${f}: the bend runs ${down > 0 ? 'toward' : 'away from'} the camera`);
+    assert.ok(arm.w === 4 && of('antennaArm').every((r) => ext([r]).w === 2 && ext([r]).h === 2), 'the bend is 2 px thick');
+    for (const r of of('collar', 'antenna', 'antennaArm', 'tip')) assert.equal(r.face, 'flat', 'the antenna is flat on the screen: no wedge of three faces');
+    assert.ok(pipe.y0 - 2 === -HERO3D_SIZE.antenna, 'HERO3D_SIZE.antenna is the top of the pipe');
+  }
+  ok('hero: 37 px tall, a 22 px head over 15 px of body, two legs with a dark gap, a back panel with a port and four rivets, a 2 px antenna with a 2 by 2 amber tip in four facings');
+
+  // A hit frame: every face is white and nothing glows. Stun: the visor is dark for 8 of 16 ticks, two marks circle.
+  for (let f = 0; f < 4; f++) {
+    const fl = build(f, { flash: true });
+    assert.ok(fl.length >= 60 && fl.every((r) => r.hex === '#ffffff' && !r.em), `facing ${f}: the flash frame is white`);
+    assert.ok(build(f).some((r) => r.hex !== '#ffffff'), 'and the next build is not');
+  }
+  const dark = build(0, { stun: true, time: 0 }), lit = build(0, { stun: true, time: 8 }), plain = build(0);
+  const vis = (rs) => rs.filter((r) => r.id === 'visor' || r.id === 'visorCore');
+  assert.ok(vis(dark).length === 1 && vis(dark)[0].hex === '#6e5f52' && !vis(dark)[0].em, 'stun: the visor is dark');
+  assert.ok(vis(lit).length === 2 && vis(lit)[0].hex === HERO3D_COLORS.visor && vis(lit)[0].em, 'stun: the visor is back 8 ticks later');
+  const marksAt = (t, f = 0) => build(f, { stun: true, time: t }).filter((r) => r.id === 'stunMark');
+  assert.ok(marksAt(0).length === 2 && marksAt(0).every((r) => ext([r]).w === 2 && ext([r]).h === 2 && r.hex === '#ffb23d'), 'stun: two 2 px marks');
+  assert.ok(marksAt(0).every((r) => ext([r]).y1 <= -HERO3D_SIZE.antenna), 'the marks are over the head');
+  assert.notDeepEqual(marksAt(0).map((r) => r.x), marksAt(4).map((r) => r.x), 'the marks move');
+  assert.ok(plain.every((r) => r.id !== 'stunMark') && marksAt(0, 2).length === 2, 'no marks without the stun; marks from behind too');
+  ok('hero: a white flash frame, and a stun with a dark visor and two marks over the head');
+
+  // Lean: the head goes 2 px ahead in an attack and 1 to 2 px back when hurt (read from the clip, HERO 4 and 5).
+  const q = { sL: 0, sR: 0, liftL: 0, liftR: 0, aL: 0, aR: 0, bob: 0, quarter: 0, crouch: 0, tumble: 0, phase: 0, lean: 0 };
+  const leanOf = (clip, n) => { anim.play(clip); let lo = 0, hi = 0; for (let t = 0; t < n; t++) { anim.update(1 / 60); readHero3D(anim.pose(), q); lo = Math.min(lo, q.lean); hi = Math.max(hi, q.lean); } return [lo, hi]; };
+  anim.play('idle'); for (let t = 0; t < 30; t++) anim.update(1 / 60);
+  assert.deepEqual(leanOf('idle', 60), [0, 0], 'no lean at rest');
+  const a1 = leanOf('attack1', 30), a3 = leanOf('attack3', 30);
+  anim.play('idle'); for (let t = 0; t < 30; t++) anim.update(1 / 60);
+  const hu = leanOf('hurt', 14);
+  assert.ok(a1[1] === 2 && a3[1] === 2, `attack: the body leans 2 px into the hit (${a1}, ${a3})`);
+  assert.ok(hu[0] <= -1 && hu[1] === 0, `hurt: the body leans back (${hu})`);
+  // The lean moves the head and the antenna, not the feet.
+  anim.play('attack1'); let moved = false;
+  for (let t = 0; t < 30 && !moved; t++) {
+    anim.update(1 / 60); readHero3D(anim.pose(), q);
+    if (q.lean !== 2 || q.quarter !== 0) continue;
+    const recs = hero.build(anim.pose(), org, Object.assign(opts, { facing: 0, flash: false, stun: false }));
+    const hx = ext(recs.filter((r) => r.id === 'head')), col = ext(recs.filter((r) => r.id === 'collar'));
+    assert.equal((hx.x0 + hx.x1) / 2, 2, 'the head is 2 px forward (facing 0: to the right)'); assert.equal((col.x0 + col.x1) / 2, 2, 'the antenna goes with the head');
+    moved = true;
+  }
+  assert.ok(moved, 'a frame of attack1 has the full lean');
+  ok(`hero: lean ${a1[1]} px into an attack, ${hu[0]} px back when hurt`);
+
+  // The roll (SOLID 2): the marks of each side slide with the turn, the box rises on its edges, and the visor
+  // shows once a turn in every facing, the two back facings included.
+  for (let f = 0; f < 4; f++) {
+    anim.play('idle'); for (let t = 0; t < 20; t++) anim.update(1 / 60);
+    anim.play('roll');
+    let visorTicks = 0, ballTicks = 0, maxLift = 0; const sigs = new Set(), phases = [];
+    for (let t = 0; t < 30; t++) {
+      anim.update(1 / 60); readHero3D(anim.pose(), q);
+      const recs = hero.build(anim.pose(), org, Object.assign(opts, { facing: f, flash: false, stun: false }));
+      if (q.quarter === 0) continue;
+      ballTicks++; phases.push(q.phase);
+      assert.ok(q.phase >= -0.5 && q.phase <= 0.5, `phase ${q.phase}`);
+      const box = recs.filter((r) => r.id === 'head');
+      maxLift = Math.max(maxLift, -Math.max(...box[1].pts.filter((_, i) => i % 2).map((v) => v + box[1].y)));
+      const vz = recs.filter((r) => r.id === 'ball' && r.emissive && hexOf(r) === HERO3D_COLORS.visor);
+      if (vz.length) visorTicks++;
+      sigs.add(recs.filter((r) => r.id === 'ball').map((r) => `${r.x},${r.y},${Array.from(r.pts)}`).join('|'));
+      const b = hero3dBounds(recs, org);
+      assert.ok(b.x1 - b.x0 <= 30 && b.y1 <= 8 && b.y0 >= -24, `facing ${f}: the ball stays low and on its spot (${b.y0} to ${b.y1})`);
+    }
+    assert.ok(ballTicks >= 10, `facing ${f}: ${ballTicks} ticks as a ball`);
+    assert.ok(visorTicks >= 3 && visorTicks < ballTicks, `facing ${f}: the visor shows for ${visorTicks} of ${ballTicks} ticks of the turn`);
+    assert.ok(sigs.size >= ballTicks * 0.7, `facing ${f}: ${sigs.size} different pictures in ${ballTicks} ticks (round 5 had one per quarter turn)`);
+    assert.ok(maxLift >= -5, 'the box rises when it stands on an edge');
+  }
+  ok('hero roll: the marks slide with the turn in every tick, and the visor shows once a turn in all four facings');
 }
 
 // The view: what a frame submits.

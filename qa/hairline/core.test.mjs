@@ -86,13 +86,17 @@ t('config: palette sizes and ids', () => {
   assert.equal(PALETTES.SHARED.length, 16);
   assert.equal(SHARED_SLOTS.length, 16);
   assert.equal(PALETTES.HUB.length, 24);
-  assert.equal(PALETTES.B1.length, 26);   // round 4: two grey-violets added for the plan floor. 26 is the limit (ART_DIRECTION: 24 to 26).
+  // Round 4: two grey-violets for the plan floor (26). Round 6: the lit plan floor #524a60 and the warm floor under
+  // the plan hero #62504f, so B1 has 28. The other biomes keep the ART_DIRECTION limit of 24 to 26.
+  assert.equal(PALETTES.B1.length, 28);
   assert.equal(PALETTES.B2.length, 25);
   assert.equal(PALETTES.B3.length, 26);
   for (const id of Object.keys(PALETTES)) for (const h of PALETTES[id]) assert.match(h, /^#[0-9a-f]{6}$/);
-  assert.equal(paletteFor('B1').length, 16 + 26);
-  for (const id of ['HUB', 'B1', 'B2', 'B3']) assert.ok(PALETTES[id].length >= 24 && PALETTES[id].length <= 26, id + ' has 24 to 26 colours');
-  assert.ok(isInPalette('B1', '#433c50') && isInPalette('B1', '#2b2536'));
+  assert.equal(paletteFor('B1').length, 16 + 28);
+  for (const id of ['HUB', 'B2', 'B3']) assert.ok(PALETTES[id].length >= 24 && PALETTES[id].length <= 26, id + ' has 24 to 26 colours');
+  assert.ok(PALETTES.B1.length >= 24 && PALETTES.B1.length <= 28, 'B1 has 24 to 28 colours');
+  assert.equal(new Set(paletteFor('B1')).size, 16 + 28, 'no colour of B1 is listed twice or is also a shared colour');
+  assert.ok(isInPalette('B1', '#433c50') && isInPalette('B1', '#2b2536') && isInPalette('B1', '#524a60') && isInPalette('B1', '#62504f'));
   assert.ok(isInPalette('B2', '#7a52e0') && !isInPalette('B1', '#123456'));
 });
 t('core: createCore step polls input then emits tick', () => {
