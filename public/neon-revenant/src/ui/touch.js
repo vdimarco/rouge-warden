@@ -404,7 +404,7 @@ export function createTouch({ input, menus }) {
 
   // ---- events
   // Touches on the host page's own controls (the arcade's GAMES button and switcher) keep their native click and scroll.
-  const foreign = (e) => !!(e.target && e.target.closest && e.target.closest('[data-switch], .gsw, [data-pt], [data-tutor]'));   // lane TUTOR: SKIP
+  const foreign = (e) => !!(e.target && e.target.closest && e.target.closest('[data-switch], .gsw, [data-pt], [data-tutor], [data-armory]'));   // lanes TUTOR, ITEMS2
 
   function onStart(e) {
     if (force === '0' || foreign(e)) return;

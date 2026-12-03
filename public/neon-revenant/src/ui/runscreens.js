@@ -139,7 +139,9 @@ export function createRunScreens(input, font, ui, run, opts) {
     }
     if (it.id.startsWith('buy:')) {
       // A buy that throws away a carried item needs the row chosen first (a tap on another row only selects it).
-      if (it.swap && !it.owned && armed !== cursor) { armed = cursor; cue.move(); say((o.isTouch && o.isTouch() ? 'TAP AGAIN' : 'AGAIN') + ' TO SWAP OUT ' + it.swap + '.', COL.amber); return; }
+      // Lane ITEMS2: on touch the first tap on any offer only selects it, so its preview card can be read before buying.
+      const finger = !!(o.isTouch && o.isTouch());
+      if ((it.swap || finger) && !it.owned && it.can && armed !== cursor) { armed = cursor; cue.move(); say(it.swap ? (finger ? 'TAP AGAIN' : 'AGAIN') + ' TO SWAP OUT ' + it.swap + '.' : 'TAP AGAIN TO BUY.', COL.amber); return; }
       armed = -1;
       const why = o.onBuy ? o.onBuy(+it.id.slice(4)) : 'CLOSED';
       if (why) { cue.denied(); say(why + '.', COL.red); } else { say('EQUIPPED.', COL.green); build(); }
@@ -256,11 +258,15 @@ export function createRunScreens(input, font, ui, run, opts) {
 
   /** FIX8 (round 8, finding 7): the open screen's title band of the last draw, backbuffer px, for story bubbles. */
   const titleBox = new Float32Array(4);
+  /** Lane ITEMS2: the safehouse or resume panel of the last draw, backbuffer px. */
+  const panelRect = new Float32Array(4);
 
   const screens = {
-    titleBox,
+    titleBox, panelRect,
     get active() { return mode; },
     get cursor() { return cursor; },
+    /** Lane ITEMS2 (round 10): the mouse moved onto safehouse row i: it is now the selected one (not armed). */
+    select(i) { if (mode === 'safehouse' && i >= 0 && i < items.length) cursor = i; },
     openSafehouse() { open('safehouse'); cursor = items.length - 1; },
     openResume(rec) { record = rec; open('resume'); },
     drawLoadout,
@@ -310,10 +316,12 @@ export function createRunScreens(input, font, ui, run, opts) {
     draw() {
       if (!mode || !ui.layer) return;
       if (mode === 'augment') { drawAugment(); return; }
-      const L = 0, T = 0, R = ui.backW, B = ui.backH;
+      const safe = mode === 'safehouse';
+      // Lane ITEMS2: the safehouse leaves a strip (right, or below on a tall view) for the offer's preview card.
+      const keep = safe && o.reserve ? o.reserve() : null;
+      const L = 0, T = 0, R = ui.backW - (keep ? keep.right : 0), B = ui.backH - (keep ? keep.bottom : 0);
       const cx = (L + R) >> 1;
       ui.rect(0, 0, ui.backW, ui.backH, 0, COL.void, mode === 'safehouse' ? 1 : 0.94);
-      const safe = mode === 'safehouse';
       // A finger needs taller rows than a cursor: on touch the rows take the height there is, up to 32 units.
       const touch = !!(o.isTouch && o.isTouch());
       // FIX7 (finding 1): the layout is fitted to the height there is. Rows shrink to MIN_ROW, a wide screen
@@ -348,6 +356,7 @@ export function createRunScreens(input, font, ui, run, opts) {
         ui.rect(cx - 30 * u, T, u, y - T - 8 * u, 0, COL.line, 1);
         ui.rect(cx - 52 * u, y - 10 * u, 46 * u, 6 * u, 3 * u, COL.amber, 1);
       }
+      panelRect[0] = x; panelRect[1] = y; panelRect[2] = w; panelRect[3] = h;
       stylePanel(ui, x, y, w, h, u, safe ? COL.amber : COL.cyan, 0.95);
       styleTitle(ui, font, safe ? 'SAFEHOUSE' : 'RUN IN PROGRESS', cx, y + 12 * u, 1, 2 * u, u, safe ? COL.amber : COL.cyan, 1);
       titleBox[0] = x; titleBox[1] = 0; titleBox[2] = w; titleBox[3] = y + 31 * u;           // FIX8: story bubbles keep clear

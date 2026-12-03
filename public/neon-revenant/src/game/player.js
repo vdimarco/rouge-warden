@@ -29,6 +29,9 @@ import { loadWeapon } from './combat.js';
 import { itemAttack } from './items.js';
 import { CHARGE } from './arsenal.js';
 
+const SHIELD_SLIDE = 0.07;                    // round 10: s after a charged shield is lowered in which MELEE still fires it
+const DT_SIM = 1 / 60;
+
 export const PSTATE = Object.freeze({ IDLE: 0, RUN: 1, JUMP: 2, FALL: 3, LAND: 4, ROLL: 5, LADDER: 6, LEDGE: 7, ATTACK: 8, SHOOT: 9, PARRY: 10, HURT: 11, DEAD: 12, USE: 13 });
 export const PSTATE_NAMES = Object.freeze(['idle', 'run', 'jump', 'fall', 'land', 'roll', 'ladder', 'ledge', 'attack', 'shoot', 'parry', 'hurt', 'dead', 'use']);
 
@@ -44,7 +47,7 @@ const T = {
   FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, SKILL2_CD: 32,
   SLAM: 33, SLAM_Y: 34, SLAM_REC: 35,
   // Lane ARSENAL: hold time of melee and ranged (s), a full charge released and waiting to start, the aegis, the lunge streaks.
-  CHG_M: 36, CHG_R: 37, PEND_M: 38, PEND_R: 39, GUARD: 40, CHG_FX: 41, COUNT: 42,
+  CHG_M: 36, CHG_R: 37, PEND_M: 38, PEND_R: 39, GUARD: 40, CHG_FX: 41, SH_ARM: 42, SH_CD: 43, COUNT: 44,
 };
 // Slag (round 6): 12 instead of 20, and a hit pops the hero up and out toward the nearer bank.
 // The old knock (120 px/s back, 140 up) peaked 12 px, under the 16 px pit, so the hero sat in
@@ -84,6 +87,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   const vfx = pick('vfx'), particles = pick('particles'), camera = pick('camera'), grenades = pick('grenades');
   const skills = pick('skills');                          // lane LOOT: game/skills.js, casts every skill but the grenade
   const arsenal = pick('arsenal');                        // lane ARSENAL: game/arsenal.js, travelling shots and charged shots
+  const gear = pick('gear');                              // lane ITEMS2: game/gear.js, extra effects of the new classes and the hook
   const EM = EMITTER;
   const sfxFn = d.sfx || (feel ? feel.sound : null);
   const materialAt = d.materialAt || null;
@@ -119,6 +123,10 @@ export function createPlayer(world, actors, animator, input, deps) {
   const chargeLock = [false, false], chargeReady = [false, false];
   let chargedShot = false, guardStun = 40;
   let chargedAtk = false;                                 // the ATTACK now playing is a charged strike (it lunges to the end of its hit)
+  // Lane ITEMS2, a shield in the ranged slot: raised while RANGED is held (parry first, then block).
+  let shieldUp = false;
+  const isShield = () => !!(weaponRanged && weaponRanged.type === 'shield');
+  let shieldHeld = false, shieldParry = false;
   // FIX8: the charged lunge stops at the first enemy its box reaches (lungeStop), or for a `through` strike the
   // hit sweeps back over the ground it crossed (lungeX0: where the lunge began). strikeRestart: a jump in the
   // strike's wind-up re-queued it (it starts again in the air without counting twice). jumpWaitT: a jump pressed
@@ -210,6 +218,20 @@ export function createPlayer(world, actors, animator, input, deps) {
     const charged = chargedShot;
     chargedShot = false;
     const x0 = a.x[actor] + a.w[actor] / 2 + p.facing * 8, y0 = a.y[actor] + a.h[actor] - 15;
+    // Lane ITEMS2: weapons with fire 'gear' (the magnet hook) are made by game/gear.js.
+    if (def.fire === 'gear') {
+      if (!gear || !combat) return;
+      combat.critHint[id] = 0; combat.facing[id] = p.facing;
+      aimBlaster(def, x0, y0);
+      if (!gear.fire(def, p, x0, y0, combat.aimDir[0], combat.aimDir[1], charged)) return;
+      const c = charged ? def.charged : null;
+      a.vx[actor] -= p.facing * (c && c.recoil ? c.recoil : (def.recoil || 0));
+      t[T.HEAT] += (c && c.heat ? c.heat : def.heatPerShot) * p.heatMul; t[T.HEAT_IDLE] = def.coolDelay;
+      if (t[T.HEAT] >= 1) { t[T.HEAT] = 1; overheated = true; sfx('ui_move', 0.8); }
+      p.shots++;
+      if (charged) p.chargedShots++;
+      return;
+    }
     // Lane ARSENAL: travelling shots (every weapon with a `shot` block) and every charged shot are made by game/arsenal.js.
     if (arsenal && combat && (charged || def.fire === 'shot')) {
       combat.critHint[id] = 0;
@@ -274,6 +296,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (mode === M.ATTACK && atk && combat) {
           closeHit(); hitHandle = combat.openHit(id, atk, typeof ev.box === 'number' ? ev.box : 0);
           if (chargedAtk && atk.through && combat.sweepBack) combat.sweepBack(hitHandle, a.x[actor] - lungeX0);   // FIX8
+          if (gear) { const w = chargedAtk && atk.weapon !== (weaponMelee && weaponMelee.id) ? null : weaponMelee; if (w) gear.swing(w, atk, chargedAtk, p); }   // lane ITEMS2
         }
         atkPhase = 1;
         break;
@@ -296,7 +319,8 @@ export function createPlayer(world, actors, animator, input, deps) {
       case CLIP_EVENT.PROJECTILE: if (mode === M.SHOOT) fireBlaster(); break;
       case CLIP_EVENT.VFX: {
         const name = ev.vfx;
-        if (name === 'slashArc') {
+        if (name === 'slashArc' && mode === M.ATTACK && ((weaponMelee && weaponMelee.noSlash) || (atk && weaponMelee && atk.weapon !== weaponMelee.id))) { /* lane ITEMS2: a thrust, a hammer, a whip or a shield draws its own */ }
+        else if (name === 'slashArc') {
           if (vfx && vfx.slash && attachChest >= 0 && attachBase >= 0 && attachTip >= 0) slashEv = ev;
           else slashArc(ev.from, ev.to, ev.heavy ? 12 : 9);
         }
@@ -360,12 +384,13 @@ export function createPlayer(world, actors, animator, input, deps) {
   /** Lane ARSENAL: the weapon's glow ramp for the charge (melee trail, ranged beam). */
   function chargeRampName(k) { return k === 0 ? (weaponMelee && weaponMelee.trail) || 'flame' : (weaponRanged && weaponRanged.beamRamp) || 'neon_cyan'; }
 
-  /** Lane ARSENAL: the released full charge of the melee weapon. A lunging heavy strike from the weapon's `charged` attack. */
-  function startChargedAttack(ax) {
-    const def = weaponMelee, next = def ? itemAttack(def.id, 'charged') : null;
+  /** Lane ARSENAL: the released full charge of the melee weapon. A lunging heavy strike from the weapon's `charged` attack.
+   *  Lane ITEMS2: `from` is a shield whose charged move is a ram. */
+  function startChargedAttack(ax, from) {
+    const def = from || weaponMelee, next = def ? itemAttack(def.id, 'charged') : null;
     if (!next || !an.hasState(ANIM[next.anim])) return false;
     if (mode === M.ROLL && !tryStand()) return false;
-    t[T.PEND_M] = 0;
+    if (from) t[T.PEND_R] = 0; else t[T.PEND_M] = 0;
     setMode(M.ATTACK);
     closeHit();
     face(ax);
@@ -374,14 +399,14 @@ export function createPlayer(world, actors, animator, input, deps) {
       const cx = a.x[actor] + a.w[actor] / 2;
       if (combat.nearest(cx, a.y[actor] + a.h[actor] / 2, COMBAT.autoFaceTiles * TS, 24, TEAM.PLAYER) >= 0) p.facing = combat.lastX < cx ? -1 : 1;
     }
-    combo = def.attacks.length - 1;                     // the next press starts the combo again
+    combo = (weaponMelee || def).attacks.length - 1;    // the next press starts the combo again
     atk = next; atkPhase = 0; chargedAtk = true;
     lungeX0 = a.x[actor]; lungeStop = !next.through && lungeContact(next);
     if (next.lunge > 0) a.vx[actor] = lungeStop ? 0 : p.facing * next.lunge;
     if (combat) { combat.facing[id] = p.facing; combat.critHint[id] = 0; }
     an.play(ANIM[next.anim], true);
     readAttackClip();
-    if (!strikeRestart) { p.attacks++; p.chargedMelee++; }
+    if (!strikeRestart) { p.attacks++; if (from) p.chargedShots++; else p.chargedMelee++; }
     strikeRestart = false;
     t[T.CHG_FX] = 0.3;
     if (vfx) {
@@ -438,9 +463,12 @@ export function createPlayer(world, actors, animator, input, deps) {
     const canHold = mode === M.FREE || mode === M.ROLL || mode === M.ATTACK || mode === M.SHOOT || mode === M.PARRY;
     for (let k = 0; k < 2; k++) {
       const act = k === 0 ? ACTION.MELEE : ACTION.RANGED, slot = k === 0 ? T.CHG_M : T.CHG_R;
-      const has = k === 0 ? !!(weaponMelee && itemAttack(weaponMelee.id, 'charged')) : !!(weaponRanged && weaponRanged.charged);
+      const shield = k === 1 && isShield();
+      const has = k === 0 ? !!(weaponMelee && itemAttack(weaponMelee.id, 'charged')) : !!(weaponRanged && weaponRanged.charged) && !(shield && (t[T.SH_CD] > 0 || overheated));
       if (!input.down(act)) {
-        if (t[slot] >= CHARGE.time && !chargeLock[k] && has) t[k === 0 ? T.PEND_M : T.PEND_R] = CHARGE.buffer;
+        // Round 10: lowering a charged shield never fires it. The release only leaves SHIELD_SLIDE for a MELEE press
+        // that comes with it (a thumb sliding from the shield button onto the blade).
+        if (t[slot] >= CHARGE.time && !chargeLock[k] && has) { if (shield) t[T.SH_ARM] = SHIELD_SLIDE; else t[k === 0 ? T.PEND_M : T.PEND_R] = CHARGE.buffer; }
         t[slot] = 0; chargeLock[k] = false; chargeReady[k] = false;
         continue;
       }
@@ -456,8 +484,28 @@ export function createPlayer(world, actors, animator, input, deps) {
         }
       }
     }
-    if (t[T.PEND_M] > 0) t[T.PEND_M] -= dt;
+    // Lane ITEMS2: a weapon whose swing outlasts the buffer (holdPend, the maul) keeps the released charge until the swing ends.
+    if (t[T.PEND_M] > 0 && !(mode === M.ATTACK && weaponMelee && weaponMelee.holdPend)) t[T.PEND_M] -= dt;
     if (t[T.PEND_R] > 0) t[T.PEND_R] -= dt;
+    if (t[T.SH_CD] > 0) t[T.SH_CD] -= dt;
+  }
+
+  /** Round 10: the shield's charged move is its own input: MELEE while a fully charged shield is held. */
+  function shieldStrikeInput() {
+    if (isShield() && !overheated && t[T.SH_CD] <= 0 && ((chargeReady[1] && input.down(ACTION.RANGED)) || t[T.SH_ARM] > 0) && input.buffered(ACTION.MELEE, INPUT.attackBuffer)) {
+      input.consume(ACTION.MELEE);
+      t[T.PEND_R] = CHARGE.buffer; t[T.SH_ARM] = 0; t[T.CHG_R] = 0; t[T.CHG_M] = 0; chargeReady[0] = chargeReady[1] = false;
+      chargeLock[0] = true; chargeLock[1] = input.down(ACTION.RANGED);
+    }
+    if (t[T.SH_ARM] > 0) t[T.SH_ARM] -= DT_SIM;
+  }
+
+  /** Round 10: what the charged shield move costs. */
+  function payShieldStrike() {
+    const c = weaponRanged.charged;
+    p.shieldStrikes++;
+    t[T.SH_CD] = c.cooldown || 0; t[T.HEAT] += c.heat || 0; t[T.HEAT_IDLE] = weaponRanged.coolDelay;
+    if (t[T.HEAT] >= 1) { t[T.HEAT] = 1; overheated = true; shieldHeld = false; }
   }
 
   /**
@@ -671,6 +719,34 @@ export function createPlayer(world, actors, animator, input, deps) {
     return true;
   }
 
+  /** Lane ITEMS2: the shield comes up with a parry window of `ticks`. */
+  function raiseShield(ax, ticks) {
+    setMode(M.FREE); setMode(M.PARRY);
+    shieldParry = true; face(ax);
+    t[T.PARRY] = ticks / TICK_RATE + 0.06;
+    if (combat) { combat.facing[id] = p.facing; combat.setParry(id, ticks + 1); }
+    an.play(ANIM.PARRY, true);
+  }
+
+  /** Lane ITEMS2: a held shield takes a hit from the front. Returns the damage that got through. */
+  function blockHit(amount, dir, knockX, flags, sourceId) {
+    const s = weaponRanged.shield, got = amount * (1 - s.block);
+    p.blockedHits++; p.blockedDamage += amount - got;
+    t[T.HEAT] += s.heatPerBlock; t[T.HEAT_IDLE] = weaponRanged.coolDelay;
+    if (t[T.HEAT] >= 1) { t[T.HEAT] = 1; overheated = true; shieldHeld = false; sfx('shield_break', 1); }
+    else sfx('shield_block', 1);
+    const absorbed = Math.min(p.shield, got);
+    p.shield -= absorbed;
+    t[T.SHIELD_DELAY] = Math.max(t[T.SHIELD_DELAY], COMBAT.shieldDelay * p.shieldDelayMul);
+    t[T.IFRAME] = Math.max(t[T.IFRAME], 0.2);
+    if (!(flags & DMG_FLAG.NO_KNOCKBACK)) a.vx[actor] = dir * knockX * 0.35;
+    if (vfx) { vfx.hitSpark(a.x[actor] + a.w[actor] / 2 + p.facing * 11, a.y[actor] + 12, p.facing, -0.3, 2); }
+    const rest = got - absorbed;
+    p.damageTaken += got;
+    if (rest > 0) { p.hp -= rest; if (p.hp <= 0) { if (p.secondChance > 0) { p.secondChance--; p.hp = Math.ceil(p.maxHp * 0.4); if (p.onSecondChance) p.onSecondChance(); } else die(dir, sourceId === undefined ? -1 : sourceId); } }
+    return Math.max(0.001, got);
+  }
+
   function die(dirX, sourceId) {
     setMode(M.DEAD);
     p.hp = 0; p.recoverable = 0; p.dead = true;
@@ -724,6 +800,9 @@ export function createPlayer(world, actors, animator, input, deps) {
     jumps: 0, slams: 0, rolls: 0, attacks: 0, shots: 0, ledgeClimbs: 0, skillsUsed: 0, damageTaken: 0,
     // lane TUTOR: moves the tutorial counts (game/tutor.js)
     runJumps: 0, wallJumps: 0, doubleJumps: 0, rollsInAir: 0, airDashes: 0, drops: 0, ladders: 0, combos: 0, parries: 0, parriesLanded: 0, skill1Uses: 0, skill2Uses: 0, heals: 0,
+    // merge: the shield's own counts (RANGED raised it; its charged move was paid for, which is not a charged shot)
+    shieldRaises: 0, shieldStrikes: 0,
+    get shieldCarried() { return isShield(); },
     /** @type {((name:string, ev:object) => void) | null} extra handler for clip VFX events */
     onVfx: null,
 
@@ -767,8 +846,18 @@ export function createPlayer(world, actors, animator, input, deps) {
     get chargeRanged() { return Math.min(1, t[T.CHG_R] / CHARGE.time); },
     get chargeReadyMelee() { return chargeReady[0]; },
     get chargeReadyRanged() { return chargeReady[1]; },
+    /** Round 10: a charged shield is held: MELEE now fires its move. And seconds until it can charge again. */
+    get shieldArmed() { return chargeReady[1] && isShield() && input.down(ACTION.RANGED); },
+    get shieldCooldown() { return Math.max(0, t[T.SH_CD]); },
     /** True while a charge has been held long enough to show (glow, slower walk). */
     get charging() { return t[T.CHG_M] >= CHARGE.show || t[T.CHG_R] >= CHARGE.show; },
+    // ---- lane ITEMS2: the shield
+    /** True while a shield is in the hero's guard: held, or in its parry window. */
+    get shieldRaised() { return !p.dead && isShield() && (shieldHeld || (mode === M.PARRY && shieldParry)); },
+    /** True while the shield's parry window is running. */
+    get parryOpen() { return mode === M.PARRY && shieldParry; },
+    /** True when the last parry was the shield's (game/gear.js adds its counter). Hits a held shield took. */
+    lastParryShield: false, blockedHits: 0, blockedDamage: 0,
     /** Seconds the hardlight aegis stays up. */
     get guardT() { return t[T.GUARD] > 0 ? t[T.GUARD] : 0; },
     /** Raise the aegis for `seconds`; a melee attacker it blocks is staggered for `counterStun` ticks. */
@@ -848,6 +937,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       t.fill(0);
       chargeLock[0] = chargeLock[1] = false; chargeReady[0] = chargeReady[1] = false; chargedShot = false;
       lungeStop = false; strikeRestart = false; jumpWaitT = 0; noCut = false;   // FIX8
+      shieldHeld = false; shieldParry = false;
       a.w[actor] = PLAYER.colliderW; a.h[actor] = PLAYER.colliderH; a.flags[actor] = BODY;
       popT = 0;
       p.hp = p.maxHp; p.recoverable = 0; p.shield = p.maxShield; p.energy = p.maxEnergy; p.dead = false;
@@ -885,6 +975,8 @@ export function createPlayer(world, actors, animator, input, deps) {
       if (mode === M.DEAD || amount <= 0) return 0;
       if (p.invulnerable && !(flags & DMG_FLAG.UNBLOCKABLE)) return 0;
       const dir = dirX >= 0 ? 1 : -1;
+      // Lane ITEMS2: a raised shield takes most of a hit from the front, without a flinch; each block heats it.
+      if (shieldHeld && isShield() && !(flags & DMG_FLAG.UNBLOCKABLE) && p.facing === -dir) return blockHit(amount, dir, knockX, flags, sourceId);
       // Lane ARSENAL: the hardlight aegis blocks every hit from the front (dir pushes away from the attacker).
       if (t[T.GUARD] > 0 && !(flags & DMG_FLAG.UNBLOCKABLE) && p.facing === -dir) {
         p.blocks++;
@@ -941,6 +1033,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     onCombatParry(defenderId) {
       if (defenderId !== id) return;
       p.parriesLanded++;                                 // lane TUTOR
+      p.lastParryShield = mode === M.PARRY && shieldParry && isShield();   // lane ITEMS2
       gainEnergy(COMBAT.energyPerParry);
       t[T.IFRAME] = Math.max(t[T.IFRAME], 0.35);
       t[T.PARRY] = 0;                                    // no whiff lock: the hero may act at once
@@ -1104,6 +1197,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (((t[T.CHG_FX] * 60) | 0) % 2 === 0 && vfx && vfx.glitchTrail) vfx.glitchTrail(id, a.x[actor] + a.w[actor] / 2 - 9 - p.facing * 8, a.y[actor] - 2, 18, 24);
       }
 
+      shieldStrikeInput();
       // ---- actions, in priority order. Input stays buffered through hitstop and locked states.
       const acting = mode !== M.HURT && mode !== M.USE;
       if (acting) {
@@ -1116,6 +1210,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (input.buffered(ACTION.PARRY, INPUT.attackBuffer) && mode !== M.PARRY && canAct(CANCEL.PARRY) && an.hasState(ANIM.PARRY)) {
           if (mode !== M.ROLL || tryStand()) {
             input.consume(ACTION.PARRY);
+            shieldParry = false;
             setMode(M.PARRY);
             face(axDir);
             t[T.PARRY] = COMBAT.parryWhiffLock;
@@ -1131,7 +1226,12 @@ export function createPlayer(world, actors, animator, input, deps) {
           } else if (canAct(CANCEL.ATTACK)) startAttack(0, axDir);
         }
         // ranged
-        if (input.buffered(ACTION.RANGED, INPUT.attackBuffer) && weaponRanged && mode !== M.SHOOT && canAct(CANCEL.ATTACK)) {
+        if (input.buffered(ACTION.RANGED, INPUT.attackBuffer) && isShield()) {   // lane ITEMS2: raise the shield (a parry window)
+          if (!(mode === M.PARRY && shieldParry) && canAct(CANCEL.PARRY)) {
+            if (overheated) { input.consume(ACTION.RANGED); sfx('ui_move', 0.6); }
+            else if ((mode !== M.ROLL || tryStand()) && an.hasState(ANIM.PARRY)) { input.consume(ACTION.RANGED); raiseShield(axDir, weaponRanged.shield.parryTicks); sfx('shield_up', 0.8); p.shieldRaises++; }
+          }
+        } else if (input.buffered(ACTION.RANGED, INPUT.attackBuffer) && weaponRanged && mode !== M.SHOOT && canAct(CANCEL.ATTACK)) {
           if (overheated) { input.consume(ACTION.RANGED); sfx('ui_move', 0.6); }
           else if ((mode !== M.ROLL || tryStand()) && an.hasState(ANIM[weaponRanged.attacks[0].anim])) {
             input.consume(ACTION.RANGED);
@@ -1141,7 +1241,11 @@ export function createPlayer(world, actors, animator, input, deps) {
         }
         // Lane ARSENAL: a full charge let go starts the charged move as soon as the hero may act.
         if (t[T.PEND_M] > 0 && weaponMelee && (mode !== M.ATTACK || atk !== itemAttack(weaponMelee.id, 'charged')) && canAct(CANCEL.ATTACK)) startChargedAttack(axDir);
-        if (t[T.PEND_R] > 0 && weaponRanged && canAct(CANCEL.ATTACK) && !(mode === M.SHOOT && !shotFired)) {
+        if (t[T.PEND_R] > 0 && isShield() && canAct(CANCEL.ATTACK)) {          // lane ITEMS2: the shield's charged move
+          if (weaponRanged.charged.mode === 'ram') { if (startChargedAttack(axDir, weaponRanged)) payShieldStrike(); }
+          else if (gear) { t[T.PEND_R] = 0; raiseShield(axDir, 10); p.chargedShots++; gear.pulse(weaponRanged, p); payShieldStrike(); }
+          else t[T.PEND_R] = 0;
+        } else if (t[T.PEND_R] > 0 && weaponRanged && canAct(CANCEL.ATTACK) && !(mode === M.SHOOT && !shotFired)) {
           t[T.PEND_R] = 0;
           if (overheated) sfx('ui_move', 0.6);
           else if ((mode !== M.ROLL || tryStand()) && an.hasState(ANIM[weaponRanged.attacks[0].anim])) { face(axDir); beginShot(true); }
@@ -1169,6 +1273,8 @@ export function createPlayer(world, actors, animator, input, deps) {
         t[T.USE] -= dt;
         if (t[T.USE] <= 0) { p.medkits--; p.heal(p.maxHp * medkitDef.heal); setMode(M.FREE); p.heals++; }
       }
+
+      shieldHeld = isShield() && input.down(ACTION.RANGED) && !overheated && mode === M.FREE;   // lane ITEMS2
 
       // ---- horizontal velocity
       const water = a.touches(actor, TILE.WATER, tiles);
@@ -1215,7 +1321,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (t[T.WALL_LOCK] <= 0) {
           face(axDir);
           // Lane ARSENAL: the hero walks while a charge he can see builds.
-          const target = ax * runSpeed * (grounded && (t[T.CHG_M] >= CHARGE.show || t[T.CHG_R] >= CHARGE.show) ? CHARGE.walk : 1);
+          const target = ax * runSpeed * (grounded && shieldHeld ? weaponRanged.shield.walk : grounded && (t[T.CHG_M] >= CHARGE.show || t[T.CHG_R] >= CHARGE.show) ? CHARGE.walk : 1);
           let accel;
           if (grounded) accel = axDir === 0 ? PLAYER.groundDecel : (vx !== 0 && (vx < 0) !== (ax < 0) ? PLAYER.groundTurn : PLAYER.groundAccel);
           else accel = axDir === 0 ? PLAYER.airDecel : PLAYER.airAccel;

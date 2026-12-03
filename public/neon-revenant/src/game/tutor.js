@@ -14,6 +14,10 @@
 // lesson, the active lesson, moves gained and waiting for a slot, the rooms of this run already entered, and
 // the off switch.
 //
+// Merge with lane ITEMS2: what the hero carries closes some lessons. A parry shield in the ranged slot does not
+// shoot, and its charged move is MELEE while it is held, so SHOOT and CHARGE SHOT wait for a gun (the card
+// of the shield itself teaches the shield). A Shock Tether casts only on an enemy: its SKILL lesson waits for one.
+//
 // A replay lasts while the room can hold it. In a new room that cannot, it ends (FIX9: it never stalls the
 // tutorial); if only the room lacked it (a ladder, a walkway) it comes back in the next room that has it.
 //
@@ -66,10 +70,10 @@ export const LESSONS = L([
     kb: ['HOLD', 'W'], pad: ['HOLD', 'UP'], touch: ['HOLD', 's:up'], btn: [], stick: 'up', missing: 'FIND A LADDER' }),
   L({ id: 'combo', name: 'TRIPLE SLASH', text: 'ATTACK THREE TIMES FAST', reps: 2, count: 'combos', aid: 'melee', gate: 'combo',
     kb: ['J', 'J', 'J', '/', 'LMB'], pad: ['X', 'X', 'X'], touch: ['melee', 'melee', 'melee'], btn: ['melee'], stick: '', missing: 'NEEDS A COMBO WEAPON' }),
-  L({ id: 'shot', name: 'SHOOT', text: 'TAP TO FIRE', reps: 3, count: 'shots', aid: 'shot',
-    kb: ['K', '/', 'RMB'], pad: ['Y'], touch: ['ranged'], btn: ['ranged'], stick: '' }),
+  L({ id: 'shot', name: 'SHOOT', text: 'TAP TO FIRE', reps: 3, count: 'shots', aid: 'shot', gate: 'gun',
+    kb: ['K', '/', 'RMB'], pad: ['Y'], touch: ['ranged'], btn: ['ranged'], stick: '', missing: 'NEEDS A GUN' }),
   L({ id: 'charge', name: 'CHARGE SHOT', text: 'HOLD FIRE, THEN LET GO', reps: 2, count: 'charged', aid: 'shot', gate: 'chargedRanged',
-    kb: ['HOLD', 'K', '/', 'RMB'], pad: ['HOLD', 'Y'], touch: ['HOLD', 'ranged'], btn: ['ranged'], stick: '' }),
+    kb: ['HOLD', 'K', '/', 'RMB'], pad: ['HOLD', 'Y'], touch: ['HOLD', 'ranged'], btn: ['ranged'], stick: '', missing: 'NEEDS A GUN' }),
   L({ id: 'parry', name: 'PARRY', text: 'TAP JUST BEFORE A HIT', reps: 2, count: 'parried', aid: 'parry',
     kb: ['L', '/', 'CTRL'], pad: ['RT'], touch: ['parry'], btn: ['parry'], stick: '' }),
   L({ id: 'skill', name: 'SKILL', text: 'USE YOUR FIRST SKILL', reps: 1, count: 'skill1', gate: 'skill1',
@@ -102,9 +106,13 @@ const COUNTERS = ['runJumps', 'drops', 'ladders', 'combos', 'rolls', 'shots', 's
 function snapshot(out, h, practised) {
   const p = h.player;
   out.runJumps = p.runJumps; out.drops = p.drops; out.ladders = p.ladders; out.combos = p.combos; out.rolls = p.rolls; out.shots = p.shots;
-  out.slams = p.slams; out.heavy = p.chargedMelee; out.charged = p.chargedShots; out.parries = p.parries; out.parried = p.parriesLanded + practised; out.skill1 = p.skill1Uses; out.skill2 = p.skill2Uses;
+  out.slams = p.slams; out.heavy = p.chargedMelee; out.charged = p.chargedShots - p.shieldStrikes; out.parries = p.parries + p.shieldRaises; out.parried = p.parriesLanded + practised; out.skill1 = p.skill1Uses; out.skill2 = p.skill2Uses;
   out.uses = h.uses; out.heals = p.heals; out.ults = h.loot.ultUses; out.airRolls = p.rollsInAir; out.wallJumps = p.wallJumps; out.doubleJumps = p.doubleJumps; out.airDashes = p.airDashes;
 }
+
+/** A skill that casts only on an enemy (game/gear.js refuses the cast without one). */
+const NEEDS_ENEMY = 'shock_tether';
+const castable = (id, h) => !!id && (id !== NEEDS_ENEMY || h.hostiles > 0);
 
 /** Does the hero have the move now? */
 function gateOpen(gate, h) {
@@ -114,9 +122,10 @@ function gateOpen(gate, h) {
   switch (gate) {
     case 'chargedMelee': return !!h.loot.melee;
     case 'combo': return p.comboLength >= 3;
-    case 'chargedRanged': { const r = p.weapons.ranged; return !!(r && r.charged); }
-    case 'skill1': return !!h.loot.skill1;
-    case 'skill2': return !!h.loot.skill2;
+    case 'gun': return !p.shieldCarried;
+    case 'chargedRanged': { if (p.shieldCarried) return false; const r = p.weapons.ranged; return !!(r && r.charged); }
+    case 'skill1': return castable(h.loot.skill1, h);
+    case 'skill2': return castable(h.loot.skill2, h);
     case 'medkit': return p.medkits > 0 && p.hp < p.maxHp - 1;
     case 'ult': return h.loot.ult >= 1;
     case 'airroll': return !p.airDash;
@@ -247,6 +256,7 @@ export function createTutor(meta, opts) {
     get missing() {
       const l = BY_ID[rec.active];
       if (!l || !rec.replay || (roomFits(l) && gateOpen(l.gate, lastH))) return '';
+      if ((l.id === 'skill' && lastH && lastH.loot.skill1 === NEEDS_ENEMY) || (l.id === 'skill2' && lastH && lastH.loot.skill2 === NEEDS_ENEMY)) return 'NEEDS AN ENEMY';
       return l.missing || '';
     },
     /** 'active' | 'done' | 'skip' | 'locked' | 'open', for the lessons page. */
@@ -292,7 +302,7 @@ export function createTutor(meta, opts) {
       quiet = h.quiet ? Math.min(quiet + 1, 1000) : 0;
       // the practice shot flies while PARRY's card is up and nothing real is about to hit
       if (rec.active === 'parry' && seen && !h.hostiles && t.visible) {
-        if (h.player.parries > was.parries && beat >= PARRY_BEAT.hit - PARRY_BEAT.early && beat <= PARRY_BEAT.hit + PARRY_BEAT.late) { practised++; beat = 0; }
+        if (h.player.parries + h.player.shieldRaises > was.parries && beat >= PARRY_BEAT.hit - PARRY_BEAT.early && beat <= PARRY_BEAT.hit + PARRY_BEAT.late) { practised++; beat = 0; }
         beat = (beat + 1) % PARRY_BEAT.period;
       } else beat = 0;
       snapshot(now, h, practised);

@@ -324,8 +324,10 @@ export function createBoss(world, def, arena, opts) {
   const left = () => actors.x[actor];
   const cx = () => actors.x[actor] + def.w * 0.5;
   const fy = () => actors.y[actor] + def.h;
-  const tcx = () => tgt[0] + tgt[2] * 0.5;
-  const tcy = () => tgt[1] + tgt[3] * 0.5;
+  // Lane ITEMS2: where she aims and walks; the holo decoy replaces it for a while (hits still test the real hero).
+  const lure = { on: false, x: 0, y: 0 };
+  const tcx = () => (lure.on ? lure.x : tgt[0] + tgt[2] * 0.5);
+  const tcy = () => (lure.on ? lure.y : tgt[1] + tgt[3] * 0.5);
   const sound = (n, gain) => { if (o.sound) o.sound(n, cx(), fy() - 40, gain); };
   const shake = (t) => { const cam = o.camera; if (cam) cam.shake(t); };
 
@@ -779,6 +781,22 @@ export function createBoss(world, def, arena, opts) {
     /** Puddles on the floor now: [{ x0, x1, life, kind }]. Tests only (allocates). */
     puddleList() { const out = []; for (let i = 0; i < MAX_PUDDLES; i++) if (pAlive[i]) out.push({ x0: px0[i], x1: px1[i], life: pLife[i], kind: pKind[i] }); return out; },
 
+    /** Lane ITEMS2: aim at (x, y) instead of the hero (the holo decoy); call setLure() to end it. */
+    setLure(x, y) { lure.on = x !== undefined; if (lure.on) { lure.x = x; lure.y = y; } },
+    get lured() { return lure.on; },
+    /** Lane ITEMS2: a stasis field slows the boss (1 = normal). */
+    slow: 1,
+    /** Lane ITEMS2: destroy globs within r of (x, y); onCut(bossId) per glob. Returns the count. */
+    cutShots(x, y, r, onCut) {
+      let n = 0;
+      for (let i = 0; i < MAX_GLOBS; i++) {
+        if (!gAlive[i] || (gx[i] - x) * (gx[i] - x) + (gy[i] - y) * (gy[i] - y) > r * r) continue;
+        gAlive[i] = 0; n++;
+        if (onCut) onCut(id);
+        if (vfx) vfx.hitSpark(gx[i], gy[i], -gvx[i], -gvy[i], 2);
+      }
+      return n;
+    },
     setTarget(x, y, w, h, isAlive) { tgt[0] = x; tgt[1] = y; tgt[2] = w; tgt[3] = h; tgtAlive = !!isAlive; },
     setTiles(t) { tiles = t; },
     setRigDraw(rd) { rigDraw = rd; handles = null; },
@@ -789,9 +807,9 @@ export function createBoss(world, def, arena, opts) {
       if (disposed || state === BOSS_STATE.GONE || dt <= 0) return;
       tick++;
       if (flash > 0) flash--;
-      const edt = clock && clock.dtFor ? clock.dtFor(TIMEGROUP.ENEMY, id) : dt;
+      const edt = (clock && clock.dtFor ? clock.dtFor(TIMEGROUP.ENEMY, id) : dt) * boss.slow;
       S[PREVX] = cx(); S[PREVY] = fy();
-      stepShots(dt);
+      stepShots(dt * boss.slow);
       if (edt <= 0) { animCtx.vx = 0; anim.update(0, animCtx); return; }
       S[T] += edt;
       if (pendingPhase > phase && state !== BOSS_STATE.DEAD) enterPhase();

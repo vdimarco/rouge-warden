@@ -137,10 +137,12 @@ export function createMenus(font, input, save, ui, opts) {
   if (keyTarget && keyTarget.addEventListener) keyTarget.addEventListener('keydown', onKey);
 
   // Lane TUTOR (FIX9): on the lessons page the mouse presses what it points at (as a tap does). The left button
-  // is also MELEE, which would otherwise confirm the keyboard cursor.
+  // is also MELEE, which would otherwise confirm the keyboard cursor. Merge: the pause menu and the codex too,
+  // so that CODEX, its ARMORY tab and LESSONS can be reached by mouse (a click used to confirm the cursor).
   let clicked = false;
+  const MOUSE_PAGES = { pause: true, codex: true, lessons: true };
   const onMouse = (e) => {
-    if (e.button !== 0 || depth === 0 || stack[depth - 1] !== 'lessons') return;
+    if (e.button !== 0 || depth === 0 || !MOUSE_PAGES[stack[depth - 1]]) return;
     const c = typeof document !== 'undefined' ? document.getElementById('game') : null, r = c ? c.getBoundingClientRect() : null;
     if (!r || !(r.width > 0)) return;
     menus.tap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
@@ -361,6 +363,7 @@ export function createMenus(font, input, save, ui, opts) {
         if ((frame >> 4) & 1) ui.text('>', x + 136 * s, iy, COL.orange, 1, s);
       }
       ui.text(items[i], x, iy, sel ? COL.white : COL.dim, 1, s);
+      if (name === 'pause') { hitScreen = name; addHitPx(x - 8 * s, iy - 4 * s, 154 * s, 16 * s, i); }   // merge: the mouse presses an item
       if (name === 'options' && i === 0) {
         for (let k = 0; k < 10; k++) ui.rect(x + (64 + k * 7) * s, iy + s, 5 * s, 7 * s, s, k < volume ? COL.cyan : COL.line, 1);
       } else if (name === 'options' && i === 1) {
@@ -502,6 +505,8 @@ export function createMenus(font, input, save, ui, opts) {
     get volume() { return volume / 10; },
     get quality() { return QUALITY_NAMES[quality]; },
     rows,
+    /** The buttons of the page as last drawn, [x, y, w, h, code] in backbuffer px (tests; allocates). */
+    get buttons() { const out = []; for (let i = 0; i < hitCount; i++) out.push(Array.from(hits.subarray ? hits.subarray(i * 5, i * 5 + 5) : hits.slice(i * 5, i * 5 + 5))); return out; },
     /** The on-screen controls (ui/touch.js), null outside a browser or with opts.touch === false. */
     get touch() { return touch; },
     /** True while the run-complete screen was drawn in the last frame. */

@@ -36,6 +36,14 @@ import { COMBAT } from '../config.js';
 import { itemDef, hasItem, ITEM_INFO, LOOT_POOL, STARTING_LOADOUT, weightedPick } from './items.js';
 
 const ANY_SLOTS = Object.freeze(['melee', 'ranged', 'skill', 'ranged', 'skill']);
+// Lane ITEMS2: the first area shows the new types early: the entrance pod is a new class, shield or hook; the
+// next rooms each add one more category (a trap or field, the other weapon slot, a tether, field or pylon).
+export const EARLY = Object.freeze({
+  melee: Object.freeze(['longshore_pike', 'piledriver', 'twin_fangs', 'cable_whip']),
+  ranged: Object.freeze(['mirror_guard', 'ram_bulwark', 'mag_hook']),
+  gadget: Object.freeze(['jaw_trap', 'gravity_well', 'holo_decoy', 'orbit_blades']),
+  power: Object.freeze(['shock_tether', 'stasis_field', 'siphon_pylon']),
+});
 import { AUGMENTS, rollOffer } from './augments.js';
 import { loadWeapon } from './combat.js';
 
@@ -78,6 +86,8 @@ export function createLoadout(deps) {
     /** Floor items of the loaded room (the room's own array), and the one in reach (-1). */
     drops: /** @type {{id:string, x:number, y:number}[]} */ ([]),
     focus: -1,
+    /** Lane ITEMS2: new-type pods laid in this run's first area, and the slot of the entrance pod. */
+    scouts: 0, starter: '',
     /** For a skill pod when both slots are full: the skill slot E replaces (Q replaces slot 1). */
     focusSlot: '',
     /** Counters for tests. */
@@ -116,12 +126,22 @@ export function createLoadout(deps) {
     if (deps.pickups) { deps.pickups.magnetScale = has('mag_coil') ? LOOT_TUNE.magnetScale : 1; deps.pickups.bitsMul = has('mag_coil') ? LOOT_TUNE.bitsMul : 1; }
   }
 
+  /** Round 10: an x near `x` that is not on top of another drop, over open air with floor under it. */
+  function apart(items, x, y) {
+    const free = (v) => !items.some((o) => Math.abs(o.x - v) < 13 && Math.abs(o.y - y) < 14);
+    const c = room.collision;
+    const stands = (v) => { if (!c) return true; const cx = Math.floor(v / 16), cy = Math.floor((y + 1) / 16); if (cx < 0 || cy < 1 || cx >= room.w || cy >= room.h) return false; const under = c[cy * room.w + cx], at = c[(cy - 1) * room.w + cx]; return under !== 0 && at !== 1; };
+    if (free(x)) return x;
+    for (let d = 16; d <= 64; d += 16) for (const v of [x + d, x - d]) if (free(v) && stands(v)) return v;
+    return x;
+  }
+
   /** Put an item on the floor of the loaded room at (x, y) (feet). */
   function drop(id, x, y) {
     if (!room || !id) return null;
     const st = room.state || (room.state = {});
     if (!st.items) st.items = [];
-    const it = { id, x: Math.round(x), y: Math.round(y) };
+    const it = { id, x: Math.round(apart(st.items, x, y)), y: Math.round(y) };
     st.items.push(it);
     L.drops = st.items;
     return it;
@@ -186,7 +206,7 @@ export function createLoadout(deps) {
       seed = runSeed >>> 0;
       L.melee = STARTING_LOADOUT.melee; L.ranged = STARTING_LOADOUT.ranged; L.skill1 = STARTING_LOADOUT.skill1; L.skill2 = '';
       L.augments = []; L.ult = 0; L.ultT = 0; L.pending = 0; L.offers = 0; L.firstOffer = false; L.secondUsed = false; L.sinceQueued = 0; L.exitN = 0;
-      L.focus = -1; L.focusSlot = ''; L.stock = [];
+      L.focus = -1; L.focusSlot = ''; L.stock = []; L.scouts = 0; L.starter = '';
       L.taken = L.chains = L.booms = L.thorns = L.leeched = L.ultUses = 0;
       chainN = boomN = thornN = 0;
     },
@@ -239,7 +259,36 @@ export function createLoadout(deps) {
       const st = rm.state || (rm.state = {});
       if (st.seeded) return null;
       st.seeded = true;
-      return drop(rollItem(hash2i(seed | 0, 3) & 1 ? 'melee' : 'ranged', 0x51a7), x, y);
+      L.starter = hash2i(seed | 0, 3) & 1 ? 'melee' : 'ranged';
+      const pool = EARLY[L.starter].filter(hasItem);
+      return drop(pool[(hash2i(seed | 0, 0x51a7) >>> 3) % pool.length], x, y);
+    },
+
+    /**
+     * Lane ITEMS2: a room of the first area (not the entrance) gets one more new type a few steps from where
+     * the hero arrives, three times a run, each of a different category. Once per room (room state).
+     */
+    scout(rm, tiles, x, y, facing) {
+      const st = rm.state || (rm.state = {});
+      if (st.scouted || L.scouts >= 3 || !L.starter) return null;
+      const kind = L.scouts === 0 ? 'gadget' : L.scouts === 1 ? (L.starter === 'melee' ? 'ranged' : 'melee') : 'power';
+      const held = [L.melee, L.ranged, L.skill1, L.skill2];
+      const pool = EARLY[kind].filter((id) => hasItem(id) && !held.includes(id));
+      if (!pool.length) return null;
+      for (const d of [56, 40, 72, 24, 88, -24, 0]) {
+        const px = Math.round(x + facing * d);
+        if (tiles.solidAt(px, y - 8) || tiles.solidAt(px, y - 20)) continue;
+        for (let fy = Math.floor(y) - 2; fy < y + 80; fy++) {
+          if (!(tiles.solidAt(px, fy) || tiles.onewayCell(Math.floor(px / 16), Math.floor(fy / 16)))) continue;
+          const top = Math.floor(fy / 16) * 16;
+          if (tiles.solidAt(px, top - 8) || (st.items && st.items.some((i) => Math.abs(i.x - px) < 24 && Math.abs(i.y - top) < 24))) break;
+          st.scouted = true; L.scouts++;
+          const it = drop(pool[(hash2i(seed | 0, 0x5c07 + L.scouts) >>> 2) % pool.length], px, top);
+          if (it) it.scout = 1;
+          return it;
+        }
+      }
+      return null;
     },
 
     onHit(att, tgt, d, crit, killed) {
@@ -389,6 +438,8 @@ export function createLoadout(deps) {
     },
 
     /** What the compare card shows for the item in reach, or null. Allocates: call on a change only. */
+    /** True when a floor item is within reach of the hero (the same box update() focuses with). */
+    reach(p) { for (let i = 0; i < L.drops.length; i++) { const it = L.drops[i]; if (Math.abs(it.x - p.x) <= LOOT_TUNE.reach && Math.abs(it.y - p.y) <= 20) return true; } return false; },
     focusInfo() {
       if (L.focus < 0) return null;
       const it = L.drops[L.focus], info = ITEM_INFO[it.id];
@@ -398,7 +449,7 @@ export function createLoadout(deps) {
 
     serialize() {
       return { melee: L.melee, ranged: L.ranged, skill1: L.skill1, skill2: L.skill2, augments: L.augments.slice(), ult: Math.round(L.ult * 1000) / 1000,
-        pending: L.pending, offers: L.offers, first: L.firstOffer, second: L.secondUsed, exit: L.exitN };
+        pending: L.pending, offers: L.offers, first: L.firstOffer, second: L.secondUsed, exit: L.exitN, scouts: L.scouts, starter: L.starter };
     },
 
     /** A saved record (serialize()); items or augments this build does not know are dropped. */
@@ -413,6 +464,7 @@ export function createLoadout(deps) {
       L.ult = typeof o.ult === 'number' && o.ult > 0 ? Math.min(1, o.ult) : 0; L.ultT = 0;
       L.pending = o.pending > 0 ? o.pending | 0 : 0; L.offers = o.offers > 0 ? o.offers | 0 : 0;
       L.firstOffer = !!o.first; L.secondUsed = !!o.second; L.exitN = o.exit | 0; L.sinceQueued = LOOT_TUNE.offerDelay;
+      L.scouts = o.scouts > 0 ? o.scouts | 0 : 0; L.starter = o.starter === 'melee' || o.starter === 'ranged' ? o.starter : '';
       if (p) lo.bind(p); else apply();
       return true;
     },

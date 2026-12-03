@@ -82,7 +82,8 @@ import { createArsenal, arsenalRigDefs, RAMP_RGB } from './game/arsenal.js';
 import { AUGMENTS, AUGMENT_IDS } from './game/augments.js';
 import { ITEM_INFO } from './game/items.js';
 import { ICON } from './ui/icons.js';
-import { drawLootCard } from './ui/lootcard.js';
+import { createGear } from './game/gear.js';                 // lane ITEMS2: new item types
+import { createGearView } from './ui/gearview.js';          // lane ITEMS2: their drawing, preview cards, armory
 import { createStory } from './game/story.js';
 import { createStoryWorld, BARK_KIND, barkRoll } from './game/storyworld.js';
 import { createSpeech } from './ui/speech.js';
@@ -115,6 +116,7 @@ const sys = {
   world: null, run: null, meta: null, level: null, pickups: null, interact: null, // lanes K, L (run: the real run, or the P1 counters in the scene 'room')
   player: null, combat: null, feel: null, camera: null, grenades: null, // lane I
   loadout: null, skills: null,                                        // lane LOOT
+  gear: null, gearView: null, codex: null,                            // lane ITEMS2
   ai: null, enemyView: null, boss: null,                              // lane J
   particles: null, vfx: null, fxDraw: null,                           // lane M
   audio: null, music: null,                                           // lane N
@@ -482,19 +484,20 @@ function stepSim(tick) {
     if (blinks !== doorIntent.blinks) { doorIntent.blinks = blinks; doorIntent.blinkTick = state.tick; }
     const st = pl.stateName, ax = input.axisX();
     const steer = st === 'roll' || st === 'hurt' || st === 'dead' || state.tick - doorIntent.blinkTick < 15 ? 0 : ax > 0.3 ? 1 : ax < -0.3 ? -1 : 0;
+    it.itemHere = !pl.dead && sys.loadout.reach(pl);       // lane ITEMS2: an item in a doorway gets E
     const used = it.update(world.x[pl.id], world.y[pl.id], pressedE, steer);
     if (pressedE && it.focus >= 0 && it.focusLocked && !deadPortal(it)) cue.denied();
     else if (used && (it.kind[it.focus] === IKIND.CHEST || it.kind[it.focus] === IKIND.CURSED_CHEST)) cue.chest();
-    pl.inInteractZone = it.focus >= 0;
+    pl.inInteractZone = it.focus >= 0 && !it.yielded;
     if (used) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
     if (used && pressedE && it.focus >= 0 && it.kind[it.focus] !== IKIND.PORTAL) game.uses++;     // lane TUTOR
     // The prompt tag sits over the hero's head (view px).
-    if (it.focus >= 0 && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
+    if (it.focus >= 0 && !it.yielded && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
     else sys.hud.clearPrompt();
   }
   // Lane LOOT: OVERDRIVE, queued augment effects, and the floor item in reach (E takes it; Q for skill slot 1).
   {
-    const lo = sys.loadout, free = !pl.dead && !(inRun && sys.interact.focus >= 0);
+    const lo = sys.loadout, free = !pl.dead && !(inRun && sys.interact.focus >= 0 && !sys.interact.yielded);
     if (lo.update(DT, pl, free && input.pressed(ACTION.INTERACT), free && input.pressed(ACTION.SKILL1))) {
       game.uses++;
       input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); input.consume(ACTION.SKILL1);
@@ -527,6 +530,7 @@ function stepSim(tick) {
   sys.enemyView.update(edt);
   if (sys.boss) {
     sys.boss.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
+    sys.gearView.bossFields(sys.boss);                // lane ITEMS2: stasis slows her, the decoy draws her aim
     sys.boss.update(edt, pl.id);
     if (sys.boss) sys.boss.writeHud(sys.hud.state);
     if (sys.boss && !sys.boss.alive && storyBoss.id && !storyBoss.dead) storyBossDown();
@@ -540,6 +544,7 @@ function stepSim(tick) {
   sys.combat.resolve(tick);
   sys.skills.update(clock.dt(TIMEGROUP.WORLD), pl);   // lane LOOT: drone, mines, fire waves, burns
   sys.arsenal.update(clock.dt(TIMEGROUP.WORLD), pl);  // lane ARSENAL: travelling shots, pools, statuses, turret
+  sys.gear.update(clock.dt(TIMEGROUP.WORLD), pl);     // lane ITEMS2
   // 8. pickups, run counters. The hero owns the medkit charges; the run record mirrors them (a medkit pickup adds to it).
   run.flask = pl.medkits;
   sys.pickups.update(DT, pl.dead || (inRun && theRun.busy) ? null : pl, px, py, run, sys.tiles);
@@ -621,7 +626,8 @@ const tutorFrame = { show: false, tutor: null, mode: 'kb', icons: {}, reward: TU
 const aidIn = { show: false, tutor: null, room: 0, tiles: null, player: null, hostiles: 0 };
 const bossKeep = [[0, 0, 0, 0], [0, 0, 0, 0]];
 const TUTOR_BLOCKS = ['vitals', 'map', 'money', 'slots', 'boss', 'banner', 'prompt'];
-let touchLay = null, touchLayAge = 0;
+let touchLay = null, touchLayAge = 0, tutorObstacles = 0;
+function addTutorObstacle(x, y, w, h) { const o = tutorFrame.obstacles[tutorObstacles++]; o[0] = x; o[1] = y; o[2] = w; o[3] = h; return o; }
 /** May the tutorial put anything on screen now? */
 function tutorShows() {
   const pl = sys.player;
@@ -659,8 +665,8 @@ function drawTutorCard(v, show) {
   f.time = performance.now();
   ic.jump = ICON.JUMP; ic.roll = ICON.ROLL; ic.parry = ICON.PARRY; ic.medkit = ICON.MEDKIT; ic.interact = ICON.USE; ic.ult = ICON.ULT;
   ic.melee = hs.meleeIcon; ic.ranged = hs.rangedIcon; ic.grenade = hs.skill1Icon; ic.skill2 = hs.skill2Icon >= 0 ? hs.skill2Icon : ICON.CANISTER;
-  let n = 0;
-  const add = (x, y, w, h) => { const o = f.obstacles[n++]; o[0] = x; o[1] = y; o[2] = w; o[3] = h; return o; };
+  tutorObstacles = 0;
+  const add = addTutorObstacle;
   const L = ui.layer;
   f.hero = add(r.left + L.viewToBackX(sys.player.x - 14 - v.camX) * k, r.top + L.viewToBackY(sys.player.y - 40 - v.camY) * k, 28 * L.scale * k, 46 * L.scale * k);
   const B = sys.hud.blocks;
@@ -674,7 +680,8 @@ function drawTutorCard(v, show) {
     add(s.x - s.r - 4, s.y - s.r - 4, 2 * s.r + 8, 2 * s.r + 8);
     if (!f.portrait) f.gap = (s.x + s.r + left) / 2;
   }
-  f.n = n;
+  sys.gearView.eachRect(add);                                    // merge: the item card and the slot chips
+  f.n = tutorObstacles;
   const up = card.frame(f);
   if (touch) { const l = up && !t.flash ? t.lesson : null; touch.setHint(l ? l.btn : null, l ? l.stick : ''); }
 }
@@ -818,12 +825,13 @@ function renderFrame(alpha) {
   if (game.mode === 'run') sys.storyWorld.submit(state.tick);       // lane STORY: Nona, the net, story objects, embers
   if (gate.on) rigDraw.submit(gate.rig, oneBone, Math.round(gate.x), Math.round(gate.y - gate.open * GATE_H), 1, LAYER.PROP, 0, 0, 0, 0, 0);
   sys.pickups.forEach(submitPickup);
+  sys.gearView.submit(state.tick);                                    // lane ITEMS2: effects, held shapes
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
   // Lane LOOT: floor item pods (bobbing), the ally drone, cryo mines.
   const ds = sys.loadout.state.drops;
   for (let i = 0; i < ds.length; i++) {
-    const info = ITEM_INFO[ds[i].id], h = info ? podRig[info.ramp] : -1;
+    const info = ITEM_INFO[ds[i].id], h = info ? sys.gearView.pod(ds[i].id, podRig[info.ramp]) : -1;   // lane ITEMS2: new items have their own look
     if (h >= 0) rigDraw.submit(h, oneBone, ds[i].x, ds[i].y - (((state.tick + i * 17) >> 4) & 1), 1, LAYER.PICKUP, 0, 0, 0, 0, i === sys.loadout.state.focus ? 4 : 0);
   }
   sys.skills.forEachDraw(submitSkillThing);
@@ -873,7 +881,6 @@ function drawHud(v, fg) {
   if (pl) lootHud(hud.state, pl);
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
   if (!sys.menus.active && !game.won && !sys.screens.active) drawRunText();
-  if (pl && !sys.menus.active && !game.won && !sys.screens.active) drawLootCard(ui, sys.font, sys.loadout, v, hud.state.touch);
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
   if (!sys.menus.active) sys.screens.draw();
   ui.touchActive = hud.state.touch;                                     // FIX8: bubbles keep clear of the thumb buttons
@@ -884,6 +891,7 @@ function drawHud(v, fg) {
   sys.menus.draw(v);
   if (sys.menus.active === 'pause') { sys.screens.drawLoadout(sys.loadout); hud.drawRunInfo(run); }   // lane LOOT: what the run carries; UIBEAUTY: time and money
   ui.flush();
+  sys.gearView.frame(v);                                              // lane ITEMS2: the preview card and the armory
   drawTutorCard(v, lesson && !sys.menus.active);                         // lane TUTOR: after the HUD, so its blocks are known
 }
 
@@ -916,7 +924,7 @@ function lootHud(hs, pl) {
     th.use = !!pl.inInteractZone && !pl.dead; th.ult = S.ult; th.live = S.ultT > 0 ? S.ultT / LOOT_TUNE.ultTime : 0;
     // Lane ARSENAL: a ring round the held button fills with the charge.
     th.chargeM = pl.charging ? pl.chargeMelee : 0; th.chargeR = pl.charging ? pl.chargeRanged : 0;
-    th.readyM = pl.chargeReadyMelee; th.readyR = pl.chargeReadyRanged;
+    th.readyM = pl.chargeReadyMelee || pl.shieldArmed; th.readyR = pl.chargeReadyRanged;   // lane ITEMS2: MELEE fires a charged shield
     t.applyHud();
   } else if (t && t.setUlt) t.setUlt(S.ult >= 1, S.ultT > 0);
 }
@@ -1149,6 +1157,10 @@ async function boot() {
   // Lane ARSENAL: travelling shots, charged shots, status effects, the turret, the aegis, the razor fan.
   sys.arsenal = createArsenal({ combat: sys.combat, actors: sys.actors, sound: playSound, onLight: lootLight, camera: camProxy });
   sys.skills.arsenal = sys.arsenal;
+  // Lane ITEMS2: the new types.
+  sys.gear = createGear({ combat: sys.combat, actors: sys.actors, ai: sys.ai, arsenal: sys.arsenal, boss: () => sys.boss, sound: playSound, onLight: lootLight, camera: camProxy });
+  sys.skills.gear = sys.gear;
+  sys.ai.gear = sys.gear;
   sys.interact.onChestOpen = onChestLoot;
   theRun.lootRecord = () => sys.loadout.serialize();
   theRun.restoreLoot = (rec, pl) => sys.loadout.restore(rec, pl);
@@ -1209,7 +1221,7 @@ async function boot() {
   sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
     onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
-    codex: createCodex(() => sys.story.codex()),
+    codex: sys.codex = createCodex(() => sys.story.codex(), { armory: true }),   // lane ITEMS2: the ARMORY tab
     lessons: sys.lessonsPage = createLessonsPage({ tutor: () => sys.tutor, isTouch, device: () => sys.input.lastDevice() }),   // lane TUTOR
   });
   sys.tutorCard = createTutorCard({ onSkip: () => { if (!sys.menus.active && sys.tutor.skip()) { cue.back(); sys.tutorCard.hide(); } } });
@@ -1235,12 +1247,16 @@ async function boot() {
     onBuy: (k) => { const why = sys.loadout.buy(k, theRun); if (!why) theRun.autosave(); return why; },
     bits: () => theRun.gold,
     carried: () => sys.loadout.state,                            // FIX7: the safehouse says what a buy replaces
+    reserve: () => sys.gearView.reserve(),                       // lane ITEMS2: room for the offer's card
   });
   if (sys.menus.touch) sys.menus.touch.addScreen(sys.screens);   // R5-touch: taps reach these screens
   // A closed or hidden tab keeps the run as it stands.
   const keep = () => { if (game.mode === 'run' && theRun) theRun.autosave(); };
   window.addEventListener('pagehide', keep);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); });
+  // Lane ITEMS2: preview cards (floor, mouse, held button, safehouse), the armory, the new items' drawing.
+  sys.gearView = createGearView({ sys, game, state, view, canvas, hero, enemyContent: () => enemyContent, run: () => theRun, palette: () => paletteDef, harness: HARNESS,
+    demoRigs: { drone: droneRigDef(), mine: mineRigDef(), grenade: dotRig('demo_grenade', 'steel', 2.2, 'danger_red') } });
   state.wired.push('O');
 
   // Drawers. G-buffer order: back wall, solid terrain, decor, rigs.
@@ -1538,6 +1554,7 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   sys.arsenal.clear();
   sys.arsenal.setRoom(sys.tiles, sys.vfx);
   sys.loadout.setRoom(rm, sys.vfx);
+  sys.gear.clear(); sys.gear.setRoom(sys.tiles, sys.vfx, sys.particles);   // lane ITEMS2
   if (theRun.biomesEntered === 1 && rm.tag === 'entrance' && !(rm.state && rm.state.seeded)) {
     let sx = x;
     for (const d of [72, 56, 40, 24]) {
@@ -1557,6 +1574,7 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   if (rm.boss && game.enemies && !rm.state.cleared) spawnBoss(rm);
   barked.clear();
   sys.storyWorld.onRoom(rm, theRun.level, theRun.biomeId, roomIndex, sys.tiles, x, y, facing, theRun.biomesEntered === 1 && rm.tag === 'entrance');
+  if (theRun.biomesEntered === 1 && rm.tag !== 'entrance' && !rm.boss) sys.loadout.scout(rm, sys.tiles, x, y, facing);   // lane ITEMS2: new types early
   sys.tutor.enterRoom(theRun.biomesEntered + ':' + theRun.biomeId + ':' + roomIndex, tutorRoomInfo(rm));   // lane TUTOR
   game.swapped = true;
 }
@@ -1794,9 +1812,10 @@ function newGame(x, y) {
   sys.skills.setRoom(sys.tiles, sys.vfx);
   sys.arsenal.clear();
   sys.arsenal.setRoom(sys.tiles, sys.vfx);
+  sys.gear.clear(); sys.gear.setRoom(sys.tiles, sys.vfx, sys.particles);   // lane ITEMS2
   const pl = sys.player = createPlayer(world, a, sys.animator, sys.input, {
     tiles: sys.walkTiles || sys.tiles, rayTiles: sys.tiles, solids: null, bus: sys.bus, combat, feel: sys.feel, camera: cam,
-    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills, arsenal: sys.arsenal,
+    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills, arsenal: sys.arsenal, gear: sys.gear,
     x, y,
     melee: itemDef(STARTING_LOADOUT.melee), ranged: itemDef(STARTING_LOADOUT.ranged),
     skill1: itemDef(STARTING_LOADOUT.skill1), medkit: itemDef(STARTING_LOADOUT.medkit),
@@ -1809,7 +1828,9 @@ function newGame(x, y) {
   sys.loadout.setVfx(sys.vfx);
   sys.loadout.bind(pl);
   const heroHit = combat.onHit;
-  combat.onHit = (att, tgt, def, crit, killed) => { heroHit(att, tgt, def, crit, killed); sys.loadout.onHit(att, tgt, def, crit, killed); };
+  combat.onHit = (att, tgt, def, crit, killed) => { heroHit(att, tgt, def, crit, killed); sys.loadout.onHit(att, tgt, def, crit, killed); sys.gear.onHit(att, tgt, def, crit, killed); };
+  { const heroParry = combat.onParry; combat.onParry = (d, att, x, y, refl) => { if (heroParry) heroParry(d, att, x, y, refl); sys.gear.onParry(d, att, x, y, refl, pl); }; }   // lane ITEMS2: shield counters
+  sys.gear.setAnimator(sys.animator, hero.attachHand, hero.attachTip); sys.gear.setHero(pl);
   if (game.mode === 'run') { theRun.flaskBase = pl.medkits; theRun.bindPlayer(pl, combat); }   // runes, bench upgrades, saved health; the medkit item's charges are the base the bench adds to
   game.skillCooldown = itemDef(STARTING_LOADOUT.skill1).cooldown || 1;
   sys.hud.state.skill1Cost = itemDef(STARTING_LOADOUT.skill1).energyCost || 1;
@@ -2122,6 +2143,15 @@ const pv = window.__pv = {
   queueOffer() { const S = sys.loadout.state; S.pending++; S.sinceQueued = LOOT_TUNE.offerDelay; },
   /** Augment ids, item ids. */
   lootNames: { augments: AUGMENT_IDS, items: Object.keys(ITEM_INFO) },
+  /** Lane ITEMS2: gear state and counters; the preview card on screen (null when hidden). */
+  gear() {
+    const g = sys.gear, pl = sys.player, s = g.stats;
+    return { stats: { ...s, casts: { ...s.casts }, byItem: { ...s.byItem } }, jaws: g.jawCount, well: g.well.on, decoy: g.decoy.on ? { x: g.decoy.x, y: g.decoy.y, hits: g.decoy.hits } : null,
+      orbit: g.orbit.on, tether: g.tether.on ? g.tether.target : -1, stasis: g.stasis.on, siphon: g.siphon.on ? { healed: g.siphon.healed } : null, hook: g.hook.state,
+      shield: pl.shieldRaised, parryOpen: pl.parryOpen, blocked: pl.blockedHits, blockedDamage: pl.blockedDamage };
+  },
+  /** Lane ITEMS2: the preview card as shown (rect in CSS px, item, why), the obstacles it keeps clear of. */
+  preview() { return sys.gearView.preview(); },
   /** Lane ARSENAL: shots in flight, pools, statuses, turret, counters, and the hero's charges and aegis. */
   arsenal() {
     const ar = sys.arsenal, pl = sys.player, s = ar.stats;

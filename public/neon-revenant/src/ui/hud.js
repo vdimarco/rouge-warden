@@ -81,6 +81,8 @@ export function createHud(font, batcher, ui) {
   const blockList = [blocks.vitals, blocks.map, blocks.money, blocks.slots, blocks.boss, blocks.prompt, blocks.banner];
   const AVOID = 5;
   ui.hudBlocks = blocks;
+  // Lane ITEMS2: where each round slot was drawn (backbuffer px x, y, diameter; 0 = not drawn), by key cap F K J E Q R.
+  const slotRects = new Int32Array(18), SLOT_KEYS = 'FKJEQR';
 
   const state = {
     /** Name of the carried weapons (kept for callers; not drawn: play-test 1 asked for no words). */
@@ -117,6 +119,7 @@ export function createHud(font, batcher, ui) {
 
   /** A round slot: disc, hairline ring, the icon; `frac` of a coloured ring (cooldown progress or a meter). */
   function roundSlot(x, y, d, icon, u, a, frac, ringCol, iconA, key) {
+    if (key) { const k = SLOT_KEYS.indexOf(key) * 3; if (k >= 0) { slotRects[k] = x; slotRects[k + 1] = y; slotRects[k + 2] = d; } }   // lane ITEMS2
     ui.disc(x, y, d, COL.void, 0.5 * a);
     ui.ring(x, y, d, u, 1, PAL.lineHi, 0.8 * a);
     if (frac > 0) ui.ring(x, y, d, 2 * u, frac, ringCol, a);
@@ -230,6 +233,7 @@ export function createHud(font, batcher, ui) {
     visited: new Uint8Array(MAX_NODES),
     /** Rectangles of the blocks of the last draw, backbuffer px [x, y, w, h] (w 0 = not drawn). */
     blocks,
+    slotRects,
 
     /**
      * Give the minimap its graph. Call when a level is made, not per frame.
@@ -270,6 +274,7 @@ export function createHud(font, batcher, ui) {
     draw(view, player, run) {
       frame++;
       lastRun = run;
+      slotRects.fill(0);                                   // lane ITEMS2
       for (let i = 0; i < blockList.length; i++) blockList[i][2] = 0;
       if (state.hidden || !ui.layer || !player) return;
       const u = ui.u, L = ui.left, T = ui.top, R = ui.right, B = ui.bottom;
