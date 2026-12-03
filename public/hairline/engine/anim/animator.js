@@ -101,7 +101,7 @@ export function createAnimator(rig, opts = {}) {
         if (dt > 0) { s.sp.step(dt, target); } else s.sp.reset(target);
         l[s.ch] = s.sp.x;
       }
-      A.warnings += clampLimits(rig, local);
+      clampLimits(rig, local); // spring overshoot past a limit is clamped quietly
     }
     solveFK(rig, local, world);
     // IK. Clip targets first, then caller overrides (they win).
