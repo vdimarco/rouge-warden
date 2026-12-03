@@ -126,6 +126,8 @@ export function createRampTable(paletteId, opts = {}) {
       rowFor([pal[0]]);       // row 0: flat outline colour
       for (const [n, l] of Object.entries(namedRamps(newId))) { named.set(n, l); rowFor(l); }
     },
+    // Rows as hex arrays (8 steps each). The lighting module builds its own ramp texture from them.
+    rowsHex() { return rows.map((r) => r.slice()); },
     // RGBA8 data for the ramp texture: 8 wide, 64 tall.
     rampData() {
       const d = new Uint8Array(STEPS * ROWS * 4);

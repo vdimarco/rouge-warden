@@ -173,7 +173,7 @@ export function createRenderer(canvas, opts = {}) {
     roomSDF = sdf;
     if (lightingOpt.current?.setRoomSDF) lightingOpt.current.setRoomSDF(sdf);
   };
-  R.setLighting = (l) => { lightingOpt.current = l; };
+  R.setLighting = (l) => { lightingOpt.current = l; lgKey = ''; if (l && roomSDF) l.setRoomSDF?.(roomSDF); };
 
   R.setPalette = function setPalette(id) {
     paletteFor(id); // throws on unknown id
@@ -260,7 +260,9 @@ export function createRenderer(canvas, opts = {}) {
     const lg = lightingOpt.current;
     if (lg && typeof lg.pass === 'function') {
       lg.setView?.(view);
+      syncLighting(lg, lights);
       lg.pass({
+        origin: { x: sc.x, y: sc.y }, bg: frame.clear || ramps.palette[0],
         renderer: R, gl, width: W, height: H, a0: res.a0, a1: res.a1, a2: res.a2, depth: res.depth,
         target: res.lightFbo, targetTexture: res.light, camera: { x: sc.x, y: sc.y, zoom },
         lights, occluders: frame.occluders || [], ambient, view, time: frame.time || 0, quality: R.quality, roomSDF,
@@ -285,6 +287,7 @@ export function createRenderer(canvas, opts = {}) {
     const clear = hexToRgb(frame.clear || ramps.palette[0]).map((c) => c / 255);
     gl.uniform3f(u.uClear, clear[0], clear[1], clear[2]);
     gl.uniform1i(u.uOutline, 1);
+    gl.uniform1i(u.uLit, lg && typeof lg.pass === 'function' ? 1 : 0);
     full(res.resolve);
     presented = res.fboA;
     let presentTex = res.finalA;
@@ -329,6 +332,18 @@ export function createRenderer(canvas, opts = {}) {
     frame = null;
   };
 
+  // Feed the lighting module with this frame's lights, ambient, occluders and ramps.
+  let lgKey = '';
+  function syncLighting(lg, lights) {
+    const key = R.paletteId + ':' + ramps.count;
+    if (key !== lgKey && lg.setPalette) { lg.setPalette(R.paletteId, ramps.rowsHex()); lgKey = key; }
+    lg.setLights?.(lights);
+    if (frame.occluders) lg.setOccluders?.(frame.occluders);
+    if (frame.ambient) lg.setAmbient?.(frame.ambient[0], frame.ambient[1], frame.ambient[2], 0.12);
+    const rim = hexToRgb(RIM[R.paletteId] || '#ffffff').map((v) => v / 255);
+    lg.setRim?.({ color: rim, strength: 0.6 });
+  }
+
   function builtinLight(lights, view, zoom, sc, time) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, res.lightFbo);
     gl.viewport(0, 0, W, H);
@@ -365,8 +380,9 @@ export function createRenderer(canvas, opts = {}) {
     if (R.lost || !res || !presented) return out;
     const tmp = new Uint8Array(w * h * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, presented);
-    gl.readPixels(x, H - y - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, tmp);
-    for (let row = 0; row < h; row++) out.set(tmp.subarray((h - 1 - row) * w * 4, (h - row) * w * 4), row * w * 4);
+    // Textures are in image order (row y is screen y), so no flip is needed.
+    gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, tmp);
+    out.set(tmp);
     return out;
   };
 
@@ -434,6 +450,7 @@ export function createRenderer(canvas, opts = {}) {
     build();
     R.lost = false;
     if (opts.warmup !== false) R.warmUp();
+    lightingOpt.current?.rebuild?.(); lgKey = '';
     emit('contextrestored');
   });
 
