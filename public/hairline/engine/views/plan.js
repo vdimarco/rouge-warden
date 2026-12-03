@@ -142,8 +142,10 @@ export function planShadows(room) {
   out.push([80, 24, 400, 24, 456, 80, 456, 192, 456 - L, 192 + L, 456 - L, 80 + L, 400 - L, 24 + L, 80 - L, 24 + L]);
   const rects = mergeRects(room.w, room.h, (x, y) => room.tiles[y * room.w + x] === TILE.SOLID);
   for (const r of rects) {
-    if (r.w * T !== 32) continue;
-    const x0 = r.x * T, y0 = r.y * T, x1 = x0 + 32, y1 = y0 + Math.min(r.h * T, 32);
+    let ph = r.h * T;
+    if (ph === 48) ph = 24;                              // a bay on the bottom wall is merged with the wall under it
+    if (r.w * T !== 32 || ph > 32 || ph < 24) continue;  // not a bay: a step of a chamfer
+    const x0 = r.x * T, y0 = r.y * T, x1 = x0 + 32, y1 = y0 + ph;
     out.push([x0, y0, x1, y0, x1, y1, x1 - L, y1 + L, x0 - L, y1 + L, x0 - L, y0 + L]);
   }
   return out;
@@ -340,8 +342,8 @@ export function createPlanView() {
           start = k;
         }
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-        // Only a straight, fully lit run of 16 px or more can carry a glint. Every third of those gets one.
-        if (len >= 16 && dark === 0 && (Math.abs(dx) < 0.5 || Math.abs(dy) < 0.5) && run++ % 3 === 1) {
+        // Only a straight, fully lit run of 16 px or more can carry a glint. Every second of those gets one.
+        if (len >= 16 && dark === 0 && (Math.abs(dx) < 0.5 || Math.abs(dy) < 0.5) && run++ % 2 === 1) {
           const g = Math.abs(dy) < 0.5;                      // a flat run: the glint is on its upper px
           rect(out, g ? Math.round(cx) - 4 : Math.round(cx), g ? Math.round(cy) - 1 : Math.round(cy) - 4, g ? 8 : 1, g ? 1 : 8, LOOK.copper, 4, -41, TR);
         }
