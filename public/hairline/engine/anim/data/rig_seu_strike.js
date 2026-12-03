@@ -1,372 +1,43 @@
-// Rig data seu_strike (hairline.rig/1). From games/hairline/docs/RIG.md. Clips are in clips_*.js.
-// Edits made by anim: see "Decisions by anim" in API.md.
-export default {
- "schema": "hairline.rig/1",
- "id": "seu_strike",
- "view": "top",
- "axes": "screen-aligned plan view; x right, y down, z up; no facings",
- "size": [
-  24,
-  24
- ],
- "palette": {
-  "OUT": "#2a1458",
-  "V_1": "#2a1458",
-  "V_2": "#4a2a9a",
-  "V_3": "#7a52e0",
-  "V_4": "#b49cff",
-  "W": "#e0e8f6",
-  "FLASH": "#ffffff"
- },
- "params": [
-  {
-   "id": "strike",
-   "def": 0,
-   "min": 0,
-   "max": 1
-  }
- ],
- "bones": [
-  {
-   "id": "root",
-   "parent": null,
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 0
-  },
-  {
-   "id": "ring",
-   "parent": "root",
-   "pos": [
-    0,
-    0,
-    1
-   ],
-   "len": 6,
-   "dir": [
-    1,
-    0,
-    0
-   ],
-   "lim": [
-    -360,
-    360
-   ]
-  },
-  {
-   "id": "core",
-   "parent": "root",
-   "pos": [
-    0,
-    0,
-    2
-   ],
-   "len": 2,
-   "dir": [
-    1,
-    0,
-    0
-   ]
-  },
-  {
-   "id": "ray0",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    1,
-    0,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray1",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    0.71,
-    0.71,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray2",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    0,
-    1,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray3",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    -0.71,
-    0.71,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray4",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    -1,
-    0,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray5",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    -0.71,
-    -0.71,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray6",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    0,
-    -1,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  },
-  {
-   "id": "ray7",
-   "parent": "ring",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 4,
-   "dir": [
-    0.71,
-    -0.71,
-    0
-   ],
-   "lim": [
-    -10,
-    10
-   ]
-  }
- ],
- "parts": [
-  {
-   "id": "rim",
-   "bone": "ring",
-   "prim": {
-    "t": "ring",
-    "r": 11.5,
-    "w": 1
-   },
-   "z": 1,
-   "mat": {
-    "ramp": [
-     "V_2",
-     "V_3"
-    ]
-   },
-   "bevel": {
-    "mode": "flat"
-   },
-   "outline": "none"
-  },
-  {
-   "id": "rays",
-   "bone": "ring",
-   "prim": {
-    "t": "capsule",
-    "a": [
-     7.5,
-     0
-    ],
-    "b": [
-     11,
-     0
-    ],
-    "r": 0.5,
-    "perBone": "ray*",
-    "bLenStrike": 12
-   },
-   "z": 2,
-   "mat": {
-    "ramp": [
-     "V_3",
-     "V_4"
-    ]
-   },
-   "bevel": {
-    "mode": "flat"
-   },
-   "emissive": {
-    "slot": "V_4",
-    "k": 0.8
-   },
-   "outline": "inherit"
-  },
-  {
-   "id": "ring",
-   "bone": "ring",
-   "prim": {
-    "t": "ring",
-    "r": 6,
-    "w": 2
-   },
-   "z": 3,
-   "mat": {
-    "ramp": [
-     "V_1",
-     "V_2",
-     "V_3"
-    ]
-   },
-   "bevel": {
-    "mode": "sdf",
-    "px": 1
-   },
-   "emissive": {
-    "slot": "V_3",
-    "k": 0.4
-   },
-   "outline": "inherit"
-  },
-  {
-   "id": "core",
-   "bone": "core",
-   "prim": {
-    "t": "ellipse",
-    "r": [
-     2,
-     2
-    ]
-   },
-   "z": 4,
-   "mat": {
-    "ramp": [
-     "V_4",
-     "W"
-    ]
-   },
-   "bevel": {
-    "mode": "flat"
-   },
-   "emissive": {
-    "slot": "W",
-    "k": 1.2,
-    "light": {
-     "color": "V_4",
-     "radius": 14,
-     "k": 0.6,
-     "shadow": false
-    }
-   },
-   "outline": "none"
-  }
- ],
- "chains": [],
- "boxes": {
-  "hurt": [
-   {
-    "id": "body",
-    "shape": "circle",
-    "bone": "root",
-    "at": [
-     0,
-     0
-    ],
-    "r": 7,
-    "state": "always"
-   }
+// Rig data seu_strike (hairline.rig/1), round 6. Locked image: refs/locked/enemy_seu_strike.jpg: a bright ring with a
+// white core and thin rays.
+// Colour (the open question of LOCKED.md and RIG.md section 8, decided here): the ring is the EUV violet ramp of B2
+// in a B2 room. A B1 room has one violet, the shared #7a52e0. There the ring is that violet at its edge, the B1 pink
+// #ff8fb0 as its bright step, and white. No brown. views/actors.js draws the strike mark in the same two colours.
+// The ring is 3 px wide and 18 px across, the rays reach 26 px. It is a flat disc of light that faces the camera in
+// every view. `seu_strike` uses the top-view math (plan room); `seu_strike_side` is the same drawing in the side-view
+// math (side and solid rooms). In the wind-up the rays grow and a white outer ring shows.
+import { bone, part, circle, ring, seg, variant } from './_enemy_common.js';
+
+const DIRS = [[1, 0], [0.71, 0.71], [0, 1], [-0.71, 0.71], [-1, 0], [-0.71, -0.71], [0, -1], [0.71, -0.71]];
+
+const top = {
+  schema: 'hairline.rig/1', id: 'seu_strike', view: 'top', axes: 'top view: x right, y down the screen, origin at the centre', size: [26, 26],
+  palette: { OUT: '#2a1458', V_2: '#4a2a9a', V_3: '#7a52e0', V_4: '#b49cff', W: '#e0e8f6', FLASH: '#ffffff' },
+  variants: { B1: { OUT: '#1a1220', V_2: '#7a52e0', V_3: '#7a52e0', V_4: '#ff8fb0', W: '#ffffff' } },
+  params: [{ id: 'strike', def: 0, min: 0, max: 1 }],
+  bones: [
+    bone('root', null, [0, 0, 0]),
+    bone('ring', 'root', [0, 0, 0], { len: 6, dir: [1, 0, 0], lim: [-360, 360] }),
+    bone('core', 'root', [0, 0, 0], { len: 2, dir: [1, 0, 0] }),
+    ...DIRS.map((d, i) => bone('ray' + i, 'ring', [0, 0, 0], { len: 4, dir: [d[0], d[1], 0], lim: [-10, 10] })),
   ],
-  "hit": []
- },
- "clips": [],
- "biomes": [
-  "B2"
- ],
- "role": "enemy"
- ,"variants": {
-  "B1": {
-   "OUT": "#3a1d10",
-   "V_1": "#3a1d10",
-   "V_2": "#6b3216",
-   "V_3": "#a2501f",
-   "V_4": "#ff8fb0",
-   "W": "#fff3c8"
-  }
- }
+  parts: [
+    part('flashRing', 'root', ring(14.5, 1), 1, ['W'], { glow: 1, when: 'strike' }),
+    // 8 thin rays. They grow to 17 px from the centre as `strike` rises.
+    part('rays', 'ring', { ...seg(10, 0, 13, 0, 0.5), perBone: 'ray*', bLenStrike: 17 }, 2, ['V_4'], { glow: 0.8 }),
+    part('edge', 'ring', ring(9, 1), 3, ['V_2'], { glow: 0.3, outline: 'OUT' }),
+    part('ring', 'ring', ring(8, 2), 4, ['V_4'], { glow: 0.9 }),
+    part('ringHot', 'ring', ring(6, 1), 5, ['W'], { glow: 1 }),
+    part('halo', 'core', circle(3), 6, ['V_4'], { glow: 0.8 }),
+    part('core', 'core', circle(2), 7, ['W'], { glow: 1.2, light: { color: 'V_4', radius: 14, k: 0.6, shadow: false } }),
+  ],
+  chains: [],
+  boxes: { hurt: [{ id: 'body', shape: 'circle', bone: 'root', at: [0, 0], r: 8, state: 'always' }], hit: [] },
+  clips: [], biomes: ['B2'], role: 'enemy',
 };
+
+export const SEU_STRIKE_SIDE = variant(top, 'seu_strike_side', (parts, r) => {
+  r.view = 'side'; r.axes = 'drawn for the side and the solid view; x right, y up, origin at the centre';
+});
+
+export default top;

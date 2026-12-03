@@ -7,6 +7,8 @@
 //   game.entities                        // what to draw: each has kind, type, x, y, pose, poseT, tell, flash ...
 //   game.fx                              // hit stop and shake for the camera
 //   game.run                             // the run state: health, flasks, cells, scrap, kills, status
+//   game.tells                           // this tick's danger shapes: one shared record per wind-up and per live zone
+//   game.token                           // the attack token: who may wind up, and when the next wind-up may start
 //
 // Coordinates are world px, y down, the same as engine/phys. Side: the hero's x, y is its feet.
 // Plan: x, y is the centre of its circle. Every other entity's x, y is its centre.
@@ -19,16 +21,17 @@ import {
   BOX, CIRCLE, RING, SEG, setBox, setCircle, setRing, setSeg, overlaps, createHitSystem, wasHit, markHit,
   MOVE, pushOut, moveCircle, pointSolid, lineOfSight, floorBelow,
 } from './hit.js';
-import { createHero, MISS, HIT, PARRIED, BLOCKED, HERO_POSES } from './hero.js';
+import { createHero, MISS, HIT, PARRIED, BLOCKED, HERO_POSES, STRENGTH } from './hero.js';
 import { ENEMIES, ENEMY_TYPES } from './enemies.js';
 import { BOSS, BOSS_TYPES, placeBoss } from './boss.js';
 import { makeArena } from './arena.js';
 import { createBot } from './bot.js';
+import { createTells, TELL_SHAPES, TELL_LAST } from './tells.js';
 
 export {
-  HERO, DAMAGE, DROPS, heroDamage, reflectDamage, ENEMIES, BOSS, makeArena, createBot,
+  HERO, DAMAGE, DROPS, heroDamage, reflectDamage, ENEMIES, BOSS, makeArena, createBot, TELL_SHAPES, TELL_LAST,
   BOX, CIRCLE, RING, SEG, setBox, setCircle, setRing, setSeg, overlaps, createHitSystem, wasHit, markHit,
-  MOVE, pushOut, moveCircle, pointSolid, lineOfSight, floorBelow, MISS, HIT, PARRIED, BLOCKED, HERO_POSES,
+  MOVE, pushOut, moveCircle, pointSolid, lineOfSight, floorBelow, MISS, HIT, PARRIED, BLOCKED, HERO_POSES, STRENGTH,
 };
 
 export const BUTTONS = Object.freeze(['left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'parry', 'heal', 'interact']);
@@ -41,6 +44,8 @@ export const EVENT_TYPES = Object.freeze([
 
 const DT = 1 / 60;
 const HEAVY_STAGGER = 20;
+// The attack token (REVIEWS round 5, Play 3): one wind-up at a time, a pause between two, none right after the door.
+export const TOKEN = Object.freeze({ max: 1, gap: 30, grace: 90 });
 const TYPES = { ...ENEMY_TYPES, ...BOSS_TYPES };
 
 // Fill a game input from the core input object. Parry is skill1 and the flask is skill2.
@@ -58,6 +63,7 @@ function blankEntity() {
     hp: 0, hpMax: 0, pose: '', phase: '', poseT: 0, state: '', t: 0, tell: 0, flash: 0, stop: 0,
     a: 0, b: 0, c: 0, d: 0, tx: 0, ty: 0, hx: 0, hy: 0, x2: 0, y2: 0, r0: 0, g: 0, life: 0,
     owner: null, def: null, amount: 0, serial: 0, stagT: 0, deathT: 18, reflected: false,
+    ask: 0, askAt: -99, hitX: 0, hitY: 0, hitT: 0,
     gain: 0, bossPhase: 0, cycles: 0, move: '',
     hurt: { shape: 1, x: 0, y: 0, w: 0, h: 0, r: 0, on: false },
     seen: new Int32Array(6), seenI: 0,
@@ -85,6 +91,7 @@ export function createGame(opts = {}) {
     seed, slot: opts.slot ?? 1, view, tick: 0, status: 'playing', cleared: false,
     hp: HERO.hp, hpMax: opts.hp ?? HERO.hp, flasks: opts.flasks ?? HERO.flasks, flasksMax: opts.flasks ?? HERO.flasks,
     cells: opts.cells ?? 0, scrap: 0, scrapLost: 0,
+    hurtLeft: 0, stunLeft: 0, slowLeft: 0, invuln: 0,   // ticks left of the hero's states, for the HUD (0: not in it)
     kills: 0, killsBy: { killer_particle: 0, via_void: 0, seu_strike: 0, hot_carrier: 0, latchup: 0 },
     swings: 0, hitsLanded: 0, damageDealt: 0, damageTaken: 0, parries: 0, blocks: 0, dodges: 0, rolls: 0,
     stats: { fabrication: 0, signal: 0, tolerance: 0, ...(opts.stats || {}) },
@@ -98,19 +105,31 @@ export function createGame(opts = {}) {
   const pool = [];
   const hits = createHitSystem();
   let serial = 1, nextId = 2, tick = 0, evN = 0, hostiles = 0;
+  const token = {
+    max: Math.max(1, Math.min(4, opts.windups ?? TOKEN.max)), gap: opts.windupGap ?? TOKEN.gap, grace: opts.windupGrace ?? TOKEN.grace,
+    held: 0, holders: [null, null, null, null], ids: [0, 0, 0, 0], lastStart: -1e9, lastEnd: -1e9,
+    queueId: 0, nextId: 0, nextT: 0, nextAt: 0,
+  };
 
   const G = {
-    view, side, room, world, rng, input, run, fx, entities, events, hits, hero: null, boss: null,
+    view, side, room, world, rng, input, run, fx, entities, events, hits, token, hero: null, boss: null,
     get tick() { return tick; },
   };
 
   // An event record. Records are reused: read them before the next step.
-  G.emit = (type, x = 0, y = 0, src = null, dst = null, amount = 0, kind = '') => {
+  // cx, cy: the contact point (the place x, y when there is none). dx, dy: the unit direction of the blow.
+  // strength: 0 to 1 (STRENGTH). scrap, cells: what a kill drops. tell: the shape record of a 'telegraph' (set by
+  // the end of the step).
+  G.emit = (type, x = 0, y = 0, src = null, dst = null, amount = 0, kind = '', cx = x, cy = y, dx = 0, dy = 0, strength = 0, scrap = 0, cells = 0) => {
     let ev = evPool[evN];
-    if (!ev) { ev = { type: '', tick: 0, x: 0, y: 0, id: 0, src: '', target: 0, amount: 0, kind: '' }; evPool.push(ev); }
+    if (!ev) {
+      ev = { type: '', tick: 0, x: 0, y: 0, id: 0, src: '', target: 0, amount: 0, kind: '', cx: 0, cy: 0, dx: 0, dy: 0, strength: 0, scrap: 0, cells: 0, tell: null };
+      evPool.push(ev);
+    }
     evN++;
     ev.type = type; ev.tick = tick; ev.x = x; ev.y = y; ev.id = src ? src.id : 0; ev.src = src ? src.type : '';
     ev.target = dst ? dst.id : 0; ev.amount = amount; ev.kind = kind;
+    ev.cx = cx; ev.cy = cy; ev.dx = dx; ev.dy = dy; ev.strength = strength; ev.scrap = scrap; ev.cells = cells; ev.tell = null;
     events.push(ev);
     if (bus) bus.emit(busNames[type] || (busNames[type] = 'game:' + type), ev);
     return ev;
@@ -118,6 +137,35 @@ export function createGame(opts = {}) {
   G.nextSerial = () => (serial = (serial + 1) | 0) || (serial = 1);
 
   G.setState = (e, s) => { e.state = s; e.pose = s; e.t = 0; e.poseT = 0; e.tell = 0; };
+
+  // The attack token. An enemy asks before each wind-up. It gets the token when no other wind-up runs,
+  // token.gap ticks have passed since the last one started and since it ended, and the room is older than
+  // token.grace ticks. The one that has asked for the longest goes first. A denied enemy asks again next tick.
+  G.askWindup = (e) => {
+    if (tick - e.askAt > 10) e.ask = tick;                   // a new wait starts
+    e.askAt = tick;
+    if (tick > token.grace && token.held < token.max && tick - token.lastEnd >= token.gap && tick - token.lastStart >= token.gap
+      && (token.queueId === 0 || token.queueId === e.id)) {
+      for (let i = 0; i < token.max; i++) if (!token.holders[i]) { token.holders[i] = e; token.ids[i] = e.id; break; }
+      token.held++; token.lastStart = tick; e.askAt = -99;
+      if (token.queueId === e.id) token.queueId = 0;
+      return true;
+    }
+    if (token.nextId === 0 || e.ask < token.nextT) { token.nextId = e.id; token.nextT = e.ask; }
+    return false;
+  };
+  // A holder keeps the token for its wind-up (the SEU strike: for its whole string of strikes).
+  function stepToken() {
+    for (let i = 0; i < token.max; i++) {
+      const e = token.holders[i];
+      if (!e) continue;
+      const T = TYPES[e.type];
+      if (e.alive && e.id === token.ids[i] && (e.state === 'windup' || (T.holdsToken && T.holdsToken(e)))) continue;
+      token.holders[i] = null; token.ids[i] = 0; token.held--; token.lastEnd = tick;
+    }
+    token.queueId = token.nextId; token.nextId = 0;
+    token.nextAt = Math.max(token.grace + 1, token.lastEnd + token.gap, token.lastStart + token.gap);
+  }
 
   // Make an entity. kind: enemy, boss, projectile, zone, prop, drop.
   G.spawn = (kind, type, x, y) => {
@@ -165,11 +213,7 @@ export function createGame(opts = {}) {
   }
   G.stopBoth = stopBoth; G.shake = shake;
 
-  function dropLoot(e) {
-    const D = DROPS[e.type];
-    if (!D) return;
-    const n = rng.int(D.scrap[0], D.scrap[1]);
-    const cells = D.cells + (D.cell > 0 && rng.chance(D.cell) ? 1 : 0);
+  function dropLoot(e, n, cells) {
     for (let i = 0; i < n + cells; i++) {
       const d = G.spawn('drop', i < n ? 'scrap' : 'cell', e.x, e.y);
       const a = rng.range(0, Math.PI * 2), s = rng.range(40, 110);
@@ -188,17 +232,30 @@ export function createGame(opts = {}) {
     if (amount < 0) return false;
     e.hp -= amount; e.flash = 6;
     if (by && by.team === 0) run.damageDealt += amount;
+    // Where the blow lands and which way it pushes: from the attacker to the nearest point of the hurt shape.
+    const hs = e.hurt;
+    let cx, cy, ux = e.x - fromX, uy = e.y - fromY;
+    const ul = Math.hypot(ux, uy);
+    if (ul > 1e-6) { ux /= ul; uy /= ul; } else { ux = by && by.facing < 0 ? -1 : 1; uy = 0; }
+    if (hs.shape === BOX) {
+      cx = fromX < hs.x ? hs.x : fromX > hs.x + hs.w ? hs.x + hs.w : fromX;
+      cy = fromY < hs.y ? hs.y : fromY > hs.y + hs.h ? hs.y + hs.h : fromY;
+    } else { const rr = Math.min(hs.r, ul); cx = hs.x - ux * rr; cy = hs.y - uy * rr; }
+    e.hitX = ux; e.hitY = uy; e.hitT = tick;
     let killed = false;
     if (e.hpMax > 0 && e.hp <= 0) {
       e.hp = 0; killed = true;
       G.setState(e, 'death'); e.hurt.on = false; e.deathT = T.deathT || 18; e.vx = 0; e.vy = 0;
       run.kills++; if (e.type in run.killsBy) run.killsBy[e.type]++;
       hostiles--;
-      G.emit('kill', e.x, e.y, by, e, amount, e.type);
-      dropLoot(e);
+      const D = DROPS[e.type];
+      const scrap = D ? rng.int(D.scrap[0], D.scrap[1]) : 0;
+      const cells = D ? D.cells + (D.cell > 0 && rng.chance(D.cell) ? 1 : 0) : 0;
+      G.emit('kill', e.x, e.y, by, e, amount, e.type, cx, cy, ux, uy, STRENGTH.kill, scrap, cells);
+      dropLoot(e, scrap, cells);
       if (T.onDeath) T.onDeath(G, e);
     } else {
-      G.emit('hit', e.x, e.y, by, e, amount, amount > 0 ? '' : 'immune');
+      G.emit('hit', e.x, e.y, by, e, amount, amount > 0 ? '' : 'immune', cx, cy, ux, uy, amount > 0 ? STRENGTH[def.stop] || STRENGTH.light : 0);
       // Poise: a wind-up is broken only by a heavy hit or a parry. An attack is broken only by a parry.
       const can = T.canStagger ? T.canStagger(G, e, def)
         : def === DAMAGE.reflect || (e.state === 'windup' ? def.stagger >= HEAVY_STAGGER : e.state !== 'attack');
@@ -227,7 +284,7 @@ export function createGame(opts = {}) {
   function hitHero(hb) {
     const hero = G.hero, o = hb.owner, T = TYPES[o.type];
     markHit(hero, hb.serial);
-    const res = hero.takeHit(hb.def, hb.amount, o.x, o.y);
+    const res = hero.takeHit(hb.def, hb.amount, o.x, o.y, o);
     if (res === MISS) return;
     if (res === PARRIED) {
       stopBoth(hero, o, 'heavy'); shake('light');
@@ -357,6 +414,13 @@ export function createGame(opts = {}) {
     const n = entities.length;
     for (let i = 1; i < n; i++) if (entities[i].alive) stepEntity(entities[i]);
     resolveHits();
+    stepToken();
+    tells.build();
+    // A 'telegraph' of this tick carries the shape record of its wind-up.
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (ev.type === 'telegraph') ev.tell = tells.find(ev.target || ev.id);
+    }
 
     // Take the dead out. The order of the rest does not change.
     let w = 1;
@@ -373,6 +437,8 @@ export function createGame(opts = {}) {
   const BLANK = blankEntity();
   delete BLANK.hurt; delete BLANK.seen;
 
+  const tells = createTells(G, TYPES);
+  G.tells = tells;
   G.hero = createHero(G, { hp: run.hpMax, params: opts.heroParams });
   entities.push(G.hero);
   const T0 = room.tileSize;
@@ -384,7 +450,8 @@ export function createGame(opts = {}) {
   // The first 'spawn' events stay in events until the first step, so the caller can read them.
 
   return {
-    view, room, world, rng, run, fx, entities, events, hits, input,
+    view, room, world, rng, run, fx, entities, events, hits, input, token,
+    tells: tells.list,
     get hero() { return G.hero; },
     get boss() { return G.boss; },
     get tick() { return tick; },

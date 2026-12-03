@@ -1,300 +1,80 @@
-// Rig data via_void (hairline.rig/1). From games/hairline/docs/RIG.md. Clips are in clips_*.js.
-// Edits made by anim: see "Decisions by anim" in API.md.
-export default {
- "schema": "hairline.rig/1",
- "id": "via_void",
- "view": "side",
- "axes": "x right, y up, origin at hole centre on the wire surface",
- "size": [
-  24,
-  24
- ],
- "palette": {
-  "OUT": "#3a1d10",
-  "CU_1": "#3a1d10",
-  "CU_2": "#6b3216",
-  "CU_3": "#a2501f",
-  "CU_4": "#d9772c",
-  "CU_5": "#f2a24a",
-  "CU_6": "#ffd08a",
-  "VOID": "#04080c",
-  "FLASH": "#ffffff"
- },
- "params": [
-  {
-   "id": "grow",
-   "def": 0.35,
-   "min": 0.35,
-   "max": 1
-  },
-  {
-   "id": "open",
-   "def": 0,
-   "min": 0,
-   "max": 1
-  }
- ],
- "bones": [
-  {
-   "id": "root",
-   "parent": null,
-   "pos": [
-    0,
-    0
-   ],
-   "len": 0
-  },
-  {
-   "id": "ring",
-   "parent": "root",
-   "pos": [
-    0,
-    0
-   ],
-   "len": 12,
-   "dir": [
-    1,
-    0
-   ],
-   "lim": [
-    -30,
-    30
-   ]
-  },
-  {
-   "id": "core",
-   "parent": "root",
-   "pos": [
-    0,
-    0
-   ],
-   "len": 8,
-   "dir": [
-    1,
-    0
-   ],
-   "mount": "mouth"
-  },
-  {
-   "id": "tendril0",
-   "parent": "ring",
-   "pos": [
-    0,
-    12
-   ],
-   "len": 5,
-   "dir": [
-    0,
-    1
-   ],
-   "lim": [
-    -20,
-    20
-   ]
-  },
-  {
-   "id": "tendril1",
-   "parent": "ring",
-   "pos": [
-    10,
-    6
-   ],
-   "len": 5,
-   "dir": [
-    0.87,
-    0.5
-   ],
-   "lim": [
-    -20,
-    20
-   ]
-  },
-  {
-   "id": "tendril2",
-   "parent": "ring",
-   "pos": [
-    -10,
-    6
-   ],
-   "len": 5,
-   "dir": [
-    -0.87,
-    0.5
-   ],
-   "lim": [
-    -20,
-    20
-   ]
-  },
-  {
-   "id": "tendril3",
-   "parent": "ring",
-   "pos": [
-    12,
-    0
-   ],
-   "len": 5,
-   "dir": [
-    1,
-    0
-   ],
-   "lim": [
-    -20,
-    20
-   ]
-  },
-  {
-   "id": "tendril4",
-   "parent": "ring",
-   "pos": [
-    -12,
-    0
-   ],
-   "len": 5,
-   "dir": [
-    -1,
-    0
-   ],
-   "lim": [
-    -20,
-    20
-   ]
-  },
-  {
-   "id": "tendril5",
-   "parent": "ring",
-   "pos": [
-    0,
-    -12
-   ],
-   "len": 5,
-   "dir": [
-    0,
-    -1
-   ],
-   "lim": [
-    -20,
-    20
-   ]
-  }
- ],
- "parts": [
-  {
-   "id": "tendrils",
-   "bone": "ring",
-   "prim": {
-    "t": "capsule",
-    "a": [
-     0,
-     0
-    ],
-    "b": [
-     0,
-     5
-    ],
-    "r": 0.5,
-    "perBone": "tendril*"
-   },
-   "z": 1,
-   "mat": {
-    "ramp": [
-     "CU_3",
-     "CU_5"
-    ]
-   },
-   "bevel": {
-    "mode": "flat"
-   },
-   "emissive": {
-    "slot": "CU_6",
-    "k": 0.4
-   },
-   "outline": "inherit"
-  },
-  {
-   "id": "ring",
-   "bone": "ring",
-   "prim": {
-    "t": "ring",
-    "r": 12,
-    "w": 3
-   },
-   "z": 2,
-   "mat": {
-    "ramp": [
-     "CU_2",
-     "CU_3",
-     "CU_4",
-     "CU_5"
-    ]
-   },
-   "bevel": {
-    "mode": "sdf",
-    "px": 1.5
-   },
-   "emissive": {
-    "slot": "CU_6",
-    "k": 0.5
-   },
-   "outline": "inherit",
-   "paramScale": "grow"
-  },
-  {
-   "id": "core",
-   "bone": "core",
-   "prim": {
-    "t": "ellipse",
-    "r": [
-     8,
-     8
-    ]
-   },
-   "z": 3,
-   "mat": {
-    "ramp": [
-     "VOID",
-     "CU_1"
-    ]
-   },
-   "bevel": {
-    "mode": "flat"
-   },
-   "outline": "none",
-   "paramScale": "grow"
-  }
- ],
- "chains": [
-  {
-   "id": "tendrilSway",
-   "kind": "spring",
-   "root": "ring",
-   "n": 6,
-   "stick": 0,
-   "k": 120,
-   "zeta": 0.7
-  }
- ],
- "boxes": {
-  "hurt": [
-   {
-    "id": "hole",
-    "shape": "circle",
-    "bone": "core",
-    "at": [
-     0,
-     0
-    ],
-    "r": 9,
-    "state": "always",
-    "scaleParam": "grow",
-    "rMin": 3
-   }
-  ],
-  "hit": []
- },
- "clips": [],
- "biomes": [
-  "B1"
- ],
- "role": "enemy"
-};
+// Rig data via_void (hairline.rig/1), round 6. Locked image: refs/locked/enemy_via_void.jpg: a dark hole in a wide
+// copper flange, with thin tendrils that rise from the rim.
+// Three entries, one per view. The flange keeps its size (it is the footprint); the hole grows with `grow`.
+//   via_void      side room: the flange lies on the floor 13 px under the origin and is seen edge-on; tendrils rise.
+//   via_void_top  plan room: seen from above: a round flange, the hole, the lit inner wall, tendrils on the floor.
+//   via_void_tq   solid room: a 2:1 oval on the deck with a rim edge; tendrils rise.
+// 4 tendrils of 1 px in two pieces each: the clips sway them. `crack` (set by views/actors.js at half hp) shows the
+// cracks in the rim and a broken notch. `open` above 0.5 (the wind-up and the open pit) lights a hot rim.
+import { bone, part, circle, oval, box, ring, seg, oct, partOf } from './_enemy_common.js';
+
+const PALETTE = { OUT: '#3a1d10', CU_1: '#3a1d10', CU_2: '#6b3216', CU_3: '#a2501f', CU_4: '#d9772c', CU_5: '#f2a24a', CU_6: '#ffd08a', VOID: '#04080c', HOT: '#ff5a2a', FLASH: '#ffffff' };
+const PARAMS = [{ id: 'grow', def: 0.35, min: 0.35, max: 1 }, { id: 'open', def: 0, min: 0, max: 1 }, { id: 'crack', def: 0, min: 0, max: 1 }];
+const BOXES = { hurt: [{ id: 'hole', shape: 'circle', bone: 'core', at: [0, 0], r: 9, state: 'always', scaleParam: 'grow', rMin: 3 }], hit: [] };
+const CHAINS = [{ id: 'tendrilSway', kind: 'spring', root: 'ring', n: 4, stick: 0, k: 120, zeta: 0.7 }];
+
+// roots: [x, y, dx, dy] of each tendril: where it leaves the rim and which way it grows. Lower piece 7 px, upper 6 px.
+function bones(roots) {
+  const list = [bone('root', null, [0, 0]), bone('ring', 'root', [0, 0], { len: 12, dir: [1, 0] })];
+  roots.forEach((t, i) => list.push(bone('tl' + i, 'ring', [t[0], t[1]], { len: 7, dir: [t[2], t[3]], lim: [-40, 40] })));
+  list.push(bone('core', 'root', [0, 0], { len: 8, dir: [1, 0], mount: 'mouth' }));
+  roots.forEach((t, i) => list.push(bone('tu' + i, 'tl' + i, [t[2] * 7, t[3] * 7], { len: 6, dir: [t[2], t[3]], lim: [-50, 50] })));
+  return list;
+}
+const tendrils = (z) => [
+  part('tendrils', 'ring', { ...seg(0, 0, 0, 7, 0.5), perBone: 'tl*' }, z, ['CU_3'], { glow: 0.2 }),
+  part('tendrilTips', 'ring', { ...seg(0, 0, 0, 6, 0.5), perBone: 'tu*' }, z + 1, ['CU_5'], { glow: 0.5 }),
+];
+const rig = (id, axes, size, roots, parts) => ({
+  schema: 'hairline.rig/1', id, view: 'side', axes, size, palette: PALETTE, params: PARAMS, bones: bones(roots), parts,
+  chains: CHAINS, boxes: BOXES, clips: [], biomes: ['B1'], role: 'enemy',
+});
+
+// Side room. Floor line at y -13.
+const F = -10;
+const side = rig('via_void', 'x right, y up, origin 13 px above the floor', [28, 26],
+  [[-10, F + 1, -0.26, 0.97], [-4, F + 1, 0.17, 0.98], [4, F + 1, -0.17, 0.98], [10, F + 1, 0.26, 0.97]], [
+    ...tendrils(1),
+    part('flange', 'root', oval(14, 3), 3, ['CU_2', 'CU_3', 'CU_4'], { at: [0, F - 0.5], outline: 'OUT' }),
+    part('lip', 'root', oval(12, 1.5), 4, ['CU_5'], { at: [0, F + 1] }),
+    part('hotRim', 'core', oval(10, 2), 5, ['HOT'], { at: [0, F + 1], glow: 0.9, scale: 'grow', when: 'open' }),
+    part('core', 'core', oval(9, 1.5), 6, ['VOID'], { at: [0, F + 1], scale: 'grow' }),
+    part('crackA', 'root', seg(-9, F + 2, -7, F - 2, 0.5), 7, ['CU_1'], { when: 'crack' }),
+    part('crackB', 'root', seg(7, F + 2, 10, F - 1, 0.5), 8, ['CU_1'], { when: 'crack' }),
+    part('notch', 'root', box(3, 3), 9, ['VOID'], { at: [12.5, F - 1.5], when: 'crack' }),
+  ]);
+
+// Plan room: from above.
+const D = 0.71;
+export const VIA_VOID_TOP = rig('via_void_top', 'drawn for the plan view; x right, y up, origin at the centre of the hole', [28, 28],
+  [[-9.5, 9.5, -D, D], [9.5, 9.5, D, D], [-9.5, -9.5, -D, -D], [9.5, -9.5, D, -D]], [
+    ...tendrils(1),
+    part('flange', 'root', ring(14, 5), 3, ['CU_2', 'CU_3', 'CU_4', 'CU_5'], { bevel: 1.5, outline: 'OUT' }),
+    part('lip', 'root', ring(10, 1), 4, ['CU_5']),
+    part('hotRim', 'core', ring(10, 1), 5, ['HOT'], { glow: 0.9, scale: 'grow', when: 'open' }),
+    // The inner wall that the key light reaches (lower right), then the hole.
+    part('wall', 'core', circle(9), 6, ['CU_2'], { scale: 'grow' }),
+    part('core', 'core', circle(8), 7, ['VOID'], { at: [-1, 1], scale: 'grow' }),
+    part('crackA', 'root', seg(-13, 3, -9.5, 1, 0.5), 8, ['CU_1'], { when: 'crack' }),
+    part('crackB', 'root', seg(4, -9.5, 6, -13, 0.5), 9, ['CU_1'], { when: 'crack' }),
+    part('crackC', 'root', seg(-9.5, 1, -10, -2, 0.5), 10, ['CU_1'], { when: 'crack' }),
+    part('notch', 'root', box(3, 3), 11, ['VOID'], { at: [12, 6], when: 'crack' }),
+  ]);
+
+// Solid room: a 2:1 oval on the deck.
+export const VIA_VOID_TQ = rig('via_void_tq', 'drawn for the solid (three-quarter) view; x right, y up, origin at the centre of the hole', [30, 30],
+  [[-12, 3, -0.26, 0.97], [-5, 6, 0.17, 0.98], [5, 6, -0.17, 0.98], [12, 3, 0.26, 0.97]], [
+    ...tendrils(1),
+    part('edge', 'root', oct(15), 3, ['CU_2'], { at: [0, -2], outline: 'OUT' }),
+    part('flange', 'root', oct(15), 4, ['CU_3', 'CU_4', 'CU_5'], { outline: 'OUT' }),
+    part('lip', 'root', oct(11), 5, ['CU_5']),
+    part('hotRim', 'core', oval(10.5, 5), 6, ['HOT'], { glow: 0.9, scale: 'grow', when: 'open' }),
+    part('wall', 'core', oval(9.5, 4.5), 7, ['CU_2'], { scale: 'grow' }),
+    part('core', 'core', oval(8.5, 3.5), 8, ['VOID'], { at: [-0.5, 0.5], scale: 'grow' }),
+    part('crackA', 'root', seg(-13, 2, -9, -1, 0.5), 9, ['CU_1'], { when: 'crack' }),
+    part('crackB', 'root', seg(5, -4, 8, -6.5, 0.5), 10, ['CU_1'], { when: 'crack' }),
+    part('notch', 'root', box(3, 2), 11, ['VOID'], { at: [12, -3], when: 'crack' }),
+  ]);
+void partOf;
+
+export default side;

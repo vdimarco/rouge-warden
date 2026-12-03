@@ -7,6 +7,8 @@ import { HERO, DAMAGE, heroDamage } from './damage.js';
 import { setBox, setCircle } from './hit.js';
 
 const DT = 1 / 60;
+// How hard a blow is, 0 to 1, by the hit stop kind of its damage row.
+export const STRENGTH = Object.freeze({ tiny: 0.2, light: 0.4, heavy: 0.7, kill: 1 });
 // takeHit results.
 export const MISS = 0, HIT = 1, PARRIED = 2, BLOCKED = 3;
 const ATTACK_POSES = ['attack1', 'attack2', 'attack3'];
@@ -29,6 +31,9 @@ export function createHero(G, opts = {}) {
     tell: 0, flash: 0, stop: 0, size: 1,
     combo: 0, chain: 0, comboT: 99, aimX: 1, aimY: 0, aimUp: false, swing: 0,
     lodgeT: 0, iframes: false, rolling: false, parrying: false, blocking: false, ground: false,
+    // For the HUD and the views. Ticks left in the state, 0 when not in it. hitX, hitY: the unit direction of the
+    // last blow that hurt (from the attacker to the hero). hitT: its tick.
+    hurtLeft: 0, stunLeft: 0, slowLeft: 0, invuln: 0, hitX: 0, hitY: 0, hitT: 0,
     hurt: { shape: side ? 0 : 1, x: 0, y: 0, w: 14, h: 28, r: 8, on: true },
     seen: new Int32Array(6), seenI: 0, ctrl,
     gain: 0, bossPhase: 0, cycles: 0, move: '',
@@ -61,6 +66,10 @@ export function createHero(G, opts = {}) {
     h.hp = st.hp; run.hp = st.hp; h.iframes = st.iframes; h.rolling = st.rolling;
     if (side) setBox(h.hurt, ctrl.box.x, ctrl.box.y, ctrl.box.w, ctrl.box.h);
     else setCircle(h.hurt, st.x, st.y, 8);
+    h.hurtLeft = h.act === 'hurt' ? HERO.hurtStun - h.t : 0;
+    h.stunLeft = h.act === 'stun' ? HERO.stunFrames - h.t : 0;
+    h.slowLeft = h.lodgeT; h.invuln = st.hurtT > 0 ? st.hurtT : 0;
+    run.hurtLeft = h.hurtLeft; run.stunLeft = h.stunLeft; run.slowLeft = h.slowLeft; run.invuln = h.invuln;
   }
 
   function startAttack(idx) {
@@ -211,16 +220,18 @@ export function createHero(G, opts = {}) {
       pose();
       return;
     }
-    if (blocked) return;
+    if (blocked) { sync(); return; }
     h.act = 'hurt'; h.t = 0; h.chain = 0; h.parrying = false; h.blocking = false;
     const dx = h.cx - fromX, dy = h.cy - fromY, l = Math.hypot(dx, dy) || 1;
     if (side) { st.vx = (dx >= 0 ? 1 : -1) * 160; st.vy = -140; }
     else { st.vx = (dx / l) * 180; st.vy = (dy / l) * 180; }
+    h.hurtLeft = HERO.hurtStun; run.hurtLeft = HERO.hurtStun;
     pose();                 // the pose changes on the hit tick, also in hit stop
   };
 
   // An enemy hit box touched the hero. Returns MISS, HIT, PARRIED or BLOCKED.
-  h.takeHit = (def, amount, fromX, fromY) => {
+  // by: the entity that hit (an enemy, a shot or a zone); the 'hurt' event names it in target.
+  h.takeHit = (def, amount, fromX, fromY, by = null) => {
     if (h.act === 'dead') return MISS;
     if (h.parrying && def.parry) {
       run.parries++;
@@ -236,8 +247,15 @@ export function createHero(G, opts = {}) {
     }
     const blocked = h.blocking && def.parry;
     if (blocked) { amount *= HERO.blockTake; run.blocks++; G.emit('block', h.cx, h.cy, h, null, amount); }
+    // The direction of the blow, and the point on the body where it lands.
+    let ux = h.cx - fromX, uy = h.cy - fromY;
+    const ul = Math.hypot(ux, uy);
+    if (ul > 1e-6) { ux /= ul; uy /= ul; } else { ux = -h.facing; uy = 0; }
+    const rr = Math.min(side ? 7 : 8, ul);
+    h.hitX = ux; h.hitY = uy; h.hitT = G.tick;
     h.applyDamage(amount, fromX, fromY, blocked);
-    G.emit('hurt', h.cx, h.cy, h, null, amount, blocked ? 'blocked' : '');
+    G.emit('hurt', h.cx, h.cy, h, by, amount, blocked ? 'blocked' : '', h.cx - ux * rr, h.cy - uy * rr, ux, uy,
+      h.act === 'dead' ? STRENGTH.kill : blocked ? STRENGTH.tiny : STRENGTH[def.stop] || STRENGTH.light);
     return blocked ? BLOCKED : HIT;
   };
 
@@ -245,10 +263,11 @@ export function createHero(G, opts = {}) {
     if (h.act === 'dead') return;
     h.act = 'stun'; h.t = HERO.stunFrames - ticks; h.chain = 0;
     st.vx = 0; if (!side) st.vy = 0;
-    G.emit('stun', h.cx, h.cy, h);
+    h.stunLeft = ticks; run.stunLeft = ticks; h.hurtLeft = 0; run.hurtLeft = 0;
+    G.emit('stun', h.cx, h.cy, h, null, ticks);
     pose();
   };
-  h.lodge = () => { h.lodgeT = HERO.lodgeFrames; G.emit('lodge', h.cx, h.cy, h); };
+  h.lodge = () => { h.lodgeT = HERO.lodgeFrames; h.slowLeft = h.lodgeT; run.slowLeft = h.lodgeT; G.emit('lodge', h.cx, h.cy, h, null, h.lodgeT); };
   h.heal = (n) => { st.hp = Math.min(hpMax, st.hp + n); sync(); };
 
   return h;

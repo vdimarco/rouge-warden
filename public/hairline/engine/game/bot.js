@@ -6,6 +6,9 @@ import { createRng } from '../core/rng.js';
 import { ENEMIES } from './enemies.js';
 import { BOSS } from './boss.js';
 
+// A ring or a wave is seen from this far (px). It is drawn on the floor for its whole run (game.tells).
+const RING_SIGHT = 70;
+
 export function createBot({ skill = 1, seed = 1 } = {}) {
   const rng = createRng((seed ^ 0x0b07b07) >>> 0);
   const react = Math.round(18 - 14 * skill);        // ticks before a new danger is seen
@@ -110,10 +113,10 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
           if ((side ? Math.abs(dx) : d) < e.r + 22) { flee = true; fleeX -= dx || 1; fleeY -= dy; }
         } else if (e.type === 'ring') {
           const gap = d - e.r - 8;
-          if (gap > -4 && gap < 26 && notice(e.id)) { const k = Math.max(1, Math.round(gap / 2)); if (evade === 0 || k < evade) { evade = k; evadeParry = true; evX = dx; evY = dy; } }
+          if (gap > -4 && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / 2)); if (evade === 0 || k < evade) { evade = k; evadeParry = true; evX = dx; evY = dy; } }
         } else if (e.type === 'wave') {
           const gap = Math.abs(e.x - hero.x) - 14, toHero = (hero.x - e.x) * e.vx > 0;
-          if (toHero && gap < 40 && notice(e.id)) { const k = Math.max(1, Math.round(gap / (Math.abs(e.vx) / 60))); if (evade === 0 || k < evade) { evade = k; evadeParry = e.def.parry; evX = dx; evY = 0; } }
+          if (toHero && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / (Math.abs(e.vx) / 60))); if (evade === 0 || k < evade) { evade = k; evadeParry = e.def.parry; evX = dx; evY = 0; } }
         } else if (e.type === 'sweep') {
           const th = Math.atan2(hero.cy - e.y, hero.cx - e.x), w = Math.PI * 2 / BOSS.sweepTicks;
           let da = (th - e.a) * e.b; da = ((da % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);

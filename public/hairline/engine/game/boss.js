@@ -127,14 +127,21 @@ function sweep(G, e) {
     }
   } else {
     const z = G.spawn('zone', 'sweep', S.cx, S.cy);
-    // Start on the far side from the hero, so there is time to read it.
-    z.owner = e; z.a = Math.atan2(G.hero.cy - S.cy, G.hero.cx - S.cx) + Math.PI; z.b = G.rng.chance(0.5) ? 1 : -1;
+    // The start angle and the turn were set when the wind-up began (pickSweep), so the tell can show them.
+    z.owner = e; z.a = e.tx; z.b = e.ty;
     z.r = BOSS.sweepWidth; z.def = DAMAGE.boss_sweep; z.amount = surge(e, z.def); z.serial = G.nextSerial();
     z.x2 = z.x + Math.cos(z.a) * S.reach; z.y2 = z.y + Math.sin(z.a) * S.reach;
     G.setState(z, 'on');
   }
   G.emit('shot', e.x, e.y, e, null, 0, 'sweep');
 }
+
+// The sweep starts on the far side from the hero, so there is time to read it.
+function pickSweep(G, e) {
+  const S = G.boss;
+  e.tx = Math.atan2(G.hero.cy - S.cy, G.hero.cx - S.cx) + Math.PI; e.ty = G.rng.chance(0.5) ? 1 : -1;
+}
+const tellOf = (move) => (move === 'latch' ? BOSS.latchTell : move === 'rings' ? BOSS.ringTell : move === 'sweep' ? BOSS.sweepTell : BOSS.volleyTell);
 
 const boss = {
   moves: false, first: 'idle', afterStagger: 'idle', deathT: 90,
@@ -210,14 +217,16 @@ const boss = {
     }
 
     if (e.state === 'idle') {
-      if (--e.life <= 0 && hero.alive) {
+      // The boss waits for the attack token like any enemy. The latch does not: the physics forces it.
+      if (--e.life <= 0 && hero.alive && G.askWindup(e)) {
         const k = G.rng.float();
         e.move = P === 1 ? 'rings' : P === 2 ? (k < 0.5 ? 'rings' : 'sweep') : (k < 0.35 ? 'rings' : k < 0.65 ? 'sweep' : 'volley');
+        if (e.move === 'sweep') pickSweep(G, e);
         G.setState(e, 'windup');
-        G.emit('telegraph', e.x, e.y, e, null, e.move === 'rings' ? BOSS.ringTell : e.move === 'sweep' ? BOSS.sweepTell : BOSS.volleyTell, e.move);
+        G.emit('telegraph', e.x, e.y, e, null, tellOf(e.move), e.move);
       }
     } else if (e.state === 'windup') {
-      const n = e.move === 'latch' ? BOSS.latchTell : e.move === 'rings' ? BOSS.ringTell : e.move === 'sweep' ? BOSS.sweepTell : BOSS.volleyTell;
+      const n = tellOf(e.move);
       e.tell = (e.t + 1) / n;
       if (e.t + 1 >= n) {
         if (e.move === 'latch') latch(G, e);
@@ -247,6 +256,26 @@ const boss = {
       }
     }
   },
+  // The danger shape of the move that is coming. Plan: on the floor round the vent. Side: where the waves start.
+  tell(G, e, tells) {
+    const S = G.boss;
+    let left = 0, total = 0, move = e.move;
+    if (e.state === 'windup') { total = tellOf(move); left = e.t; }
+    else if (e.state === 'attack' && move === 'rings' && e.t < BOSS.ringGap * (BOSS.rings - 1)) { total = BOSS.ringGap; left = e.t % BOSS.ringGap; }
+    else return;
+    const r = tells.add(e, move);
+    if (move === 'rings') {
+      if (G.side) tells.box(r, S.cx - 19, S.cy - 16, 38, 16); else tells.disc(r, S.cx, S.cy, BOSS.r + BOSS.ringThick);
+    } else if (move === 'sweep') {
+      if (G.side) tells.box(r, S.cx - 20, S.cy - 26, 40, 26);
+      else { tells.line(r, S.cx, S.cy, S.cx + Math.cos(e.tx) * S.reach, S.cy + Math.sin(e.tx) * S.reach, BOSS.sweepWidth); r.turn = e.ty; r.locked = true; }
+    } else if (move === 'volley') {
+      const dx = G.hero.cx - e.x, dy = G.hero.cy - e.y, l = Math.hypot(dx, dy) || 1;
+      tells.ray(r, e.x, e.y, dx / l, dy / l, BOSS.shotSpeed * 200 * DT, 4);
+    } else if (G.side) tells.box(r, S.cx - BOSS.column, S.cy - 400, BOSS.column * 2, 400);
+    else tells.disc(r, S.cx, S.cy, BOSS.column);
+    tells.windup(r, left, total);
+  },
 };
 
 // The latched current column. It cannot be parried or rolled. It grows while the supply is on (runaway).
@@ -258,6 +287,11 @@ const column = {
     if (G.side) setBox(hb, c.x - c.r, c.y - 400, c.r * 2, 400); else setCircle(hb, c.x, c.y, c.r);
   },
   sync() {},
+  tell(G, c, tells) {
+    const r = tells.add(c, 'column');
+    if (G.side) tells.box(r, c.x - c.r, c.y - 400, c.r * 2, 400); else tells.disc(r, c.x, c.y, c.r);
+    tells.live(r);
+  },
 };
 // Plan view: a current ring that grows from the boss.
 const ringZ = {
@@ -269,6 +303,8 @@ const ringZ = {
   sync() {},
   onHitHero(G, z) { const e = z.owner; if (e && e.state !== 'latched' && e.state !== 'death') setGain(G, e, e.gain + BOSS.gainRing); },
   onParried(G, z) { z.alive = false; parriedRing(G, z); },
+  // Every tick: the band's outer radius r, inner radius r0 and width w.
+  tell(G, z, tells) { tells.live(tells.ring(tells.add(z, 'ring'), z.x, z.y, z.r, z.r0)); },
 };
 // Side view: the ring and the sweep are waves that run along the floor.
 const wave = {
@@ -281,6 +317,7 @@ const wave = {
   sync() {},
   onHitHero(G, z) { if (z.def === DAMAGE.boss_ring) ringZ.onHitHero(G, z); },
   onParried(G, z) { z.alive = false; parriedRing(G, z); },
+  tell(G, z, tells) { tells.live(tells.box(tells.add(z, 'wave'), z.x - z.w / 2, z.y + 8 - z.h, z.w, z.h)); },
 };
 function parriedRing(G, z) {
   const e = z.owner;
@@ -299,6 +336,7 @@ const sweepZ = {
     setSeg(G.hits.add(z, 1, z.def, z.amount, z.serial), z.x, z.y, z.x2, z.y2, z.r);
   },
   sync() {},
+  tell(G, z, tells) { const r = tells.live(tells.line(tells.add(z, 'sweep'), z.x, z.y, z.x2, z.y2, z.r)); r.turn = z.b; r.locked = true; },
 };
 const tap = { update() {}, sync() {} };
 // The supply switch. A hit on it while the boss is latched cycles the power.

@@ -1,6 +1,8 @@
 // The four enemies. Each has the states spawn, patrol, aggro, windup, attack, recover, stagger, death.
 // The pose name is the state name. `tell` runs 0 to 1 in a wind-up, for the flash.
 // All four are circles and move the same way in side and plan coordinates. Physics notes: BIBLE.md section 9.
+// A wind-up starts only with the attack token (G.askWindup, index.js). An enemy without it waits and asks again.
+// tell(G, e, tells) gives the danger shape of the tick (tells.js).
 
 import { DAMAGE, reflectDamage } from './damage.js';
 import { MOVE, moveCircle, setBox, setCircle, lineOfSight } from './hit.js';
@@ -63,7 +65,7 @@ const particle = {
       const d = G.heroDist(e);
       if (!hero.alive || d > K.lose) { e.hx = e.x; e.hy = e.y; G.setState(e, 'patrol'); return; }
       if (d > K.dashRange || !lineOfSight(G.world, e.x, e.y, hero.cx, hero.cy)) toward(G, e, hero.cx, hero.cy, K.approach);
-      else if (e.t >= 12) { aimAtHero(G, e); G.setState(e, 'windup'); G.emit('telegraph', e.x, e.y, e, null, K.windup, e.type); }
+      else if (e.t >= 12 && G.askWindup(e)) { aimAtHero(G, e); G.setState(e, 'windup'); G.emit('telegraph', e.x, e.y, e, null, K.windup, e.type); }
     } else if (e.state === 'windup') {
       e.tell = (e.t + 1) / K.windup;
       if (e.t === K.lockAt) aimAtHero(G, e);
@@ -78,7 +80,19 @@ const particle = {
   },
   onHitHero(G, e) { G.hero.lodge(); e.vx = 0; e.vy = 0; G.setState(e, 'recover'); },
   onParried(G, e) { G.damage(e, reflectDamage(DAMAGE.particle_dash.amount, G.run.stats), DAMAGE.reflect, G.hero.cx, G.hero.cy, G.hero); },
+  tell(G, e, tells) { if (e.state === 'windup') dashTell(G, e, tells, ENEMIES.killer_particle, 'dash', ENEMIES.killer_particle.dash * ENEMIES.killer_particle.dashTicks * DT); },
 };
+// The line of a dash. Until the lock frame it follows the hero, as the dash will.
+function dashTell(G, e, tells, K, move, len) {
+  let ux = e.tx, uy = e.ty;
+  const locked = e.t > K.lockAt;
+  if (!locked) {
+    const dx = G.hero.cx - e.x, dy = G.hero.cy - e.y, l = Math.hypot(dx, dy) || 1;
+    ux = dx / l; uy = dy / l;
+  }
+  const r = tells.windup(tells.ray(tells.add(e, move), e.x, e.y, ux, uy, len, e.r + 1), e.t, K.windup);
+  r.locked = locked;
+}
 
 // ---- hot carrier ----
 function launch(G, e, speed) {
@@ -104,7 +118,7 @@ const carrier = {
       } else {
         const d = G.heroDist(e);
         if (!hero.alive || d > K.lose) { G.setState(e, 'patrol'); return; }
-        if ((e.b >= K.bounces || e.t > K.patience) && d < 230 && lineOfSight(G.world, e.x, e.y, hero.cx, hero.cy)) {
+        if ((e.b >= K.bounces || e.t > K.patience) && d < 230 && lineOfSight(G.world, e.x, e.y, hero.cx, hero.cy) && G.askWindup(e)) {
           aimAtHero(G, e); G.setState(e, 'windup'); G.emit('telegraph', e.x, e.y, e, null, K.windup, e.type);
         }
       }
@@ -128,6 +142,7 @@ const carrier = {
     G.emit('reflect', e.x, e.y, G.hero, e, reflectDamage(DAMAGE.carrier_dart.amount, G.run.stats), e.type);
     G.damage(e, reflectDamage(DAMAGE.carrier_dart.amount, G.run.stats), DAMAGE.reflect, G.hero.cx, G.hero.cy, G.hero);
   },
+  tell(G, e, tells) { if (e.state === 'windup') dashTell(G, e, tells, ENEMIES.hot_carrier, 'dart', ENEMIES.hot_carrier.dart * ENEMIES.hot_carrier.dartTicks * DT); },
 };
 
 // ---- single-event upset ----
@@ -149,7 +164,7 @@ const seu = {
         const fy = G.floor(e.x, e.y) - K.hover;
         toward(G, e, e.x + Math.sign(dx) * dir * 40, fy, K.sink);
       } else if (dir) toward(G, e, e.x + dx * dir * 40, e.y + dy * dir * 40, K.speed);
-      if (e.t + 1 >= K.think) { G.setState(e, 'windup'); mark(G, e); }
+      if (e.t + 1 >= K.think && G.askWindup(e)) { G.setState(e, 'windup'); mark(G, e); }
     } else if (e.state === 'windup') {
       e.tell = (e.t + 1) / K.windup;
       if (e.t + 1 >= K.windup) { G.setState(e, 'attack'); G.emit('attack', e.x, e.y, e, null, 0, e.type); }
@@ -163,6 +178,8 @@ const seu = {
       if (e.t + 1 >= K.recover) G.setState(e, 'aggro');
     }
   },
+  // The token stays with it between the strikes of one string.
+  holdsToken(e) { return e.state === 'attack'; },
 };
 function mark(G, e) {
   const K = ENEMIES.seu_strike, hero = G.hero, lead = e.b === 0 ? 0 : K.lead;
@@ -191,6 +208,13 @@ const seuMark = {
   },
   sync() {},
   onHitHero(G) { G.hero.stun(ENEMIES.seu_strike.stun); },
+  // Plan: the whole struck disc from the first tick. Side: the struck column above the floor.
+  tell(G, m, tells) {
+    const K = ENEMIES.seu_strike, r = tells.add(m, 'strike');
+    if (G.side) tells.box(r, m.x - K.ring, m.y - 220, K.ring * 2, 220); else tells.disc(r, m.x, m.y, K.ring);
+    r.r = K.ring;
+    if (m.state === 'windup') tells.windup(r, m.t, K.windup); else tells.live(r);
+  },
 };
 
 // ---- via void ----
@@ -207,7 +231,7 @@ const voidE = {
       e.size = Math.min(1, e.size + (e.state === 'aggro' ? K.heat : 1) / K.grow);
       if (e.state === 'patrol' && hero.alive && d < K.near) { G.setState(e, 'aggro'); G.emit('aggro', e.x, e.y, e); }
       else if (e.state === 'aggro' && (!hero.alive || d > K.far)) G.setState(e, 'patrol');
-      if (e.size >= 1) { G.setState(e, 'windup'); G.emit('telegraph', e.x, e.y, e, null, K.windup, e.type); }
+      if (e.size >= 1 && G.askWindup(e)) { G.setState(e, 'windup'); G.emit('telegraph', e.x, e.y, e, null, K.windup, e.type); }
     } else if (e.state === 'windup') {
       e.tell = (e.t + 1) / K.windup;
       if (e.t + 1 >= K.windup) { e.serial = G.nextSerial(); e.c = 1; G.setState(e, 'attack'); G.emit('pit:open', e.x, e.y, e, null, K.pitHalf * 2, G.view); }
@@ -225,6 +249,13 @@ const voidE = {
   afterStagger: 'patrol',
   onHurt(G, e) { if (e.state === 'stagger') e.size = Math.max(0.1, e.size - ENEMIES.via_void.hurtShrink); },
   onDeath(G, e) { if (e.c) G.emit('pit:close', e.x, e.y, e); },
+  tell(G, e, tells) {
+    if (e.state !== 'windup' && e.state !== 'attack') return;
+    const K = ENEMIES.via_void, r = tells.add(e, 'pit');
+    if (G.side) tells.box(r, e.x - K.pitHalf, e.y, K.pitHalf * 2, 12); else tells.disc(r, e.x, e.y, K.pitHalf);
+    r.r = K.pitHalf;
+    if (e.state === 'windup') tells.windup(r, e.t, K.windup); else tells.live(r);
+  },
 };
 function bead(G, e) {
   const hero = G.hero;

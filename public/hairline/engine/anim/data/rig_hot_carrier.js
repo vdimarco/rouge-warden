@@ -1,240 +1,38 @@
-// Rig data hot_carrier (hairline.rig/1). From games/hairline/docs/RIG.md. Clips are in clips_*.js.
-// Edits made by anim: see "Decisions by anim" in API.md.
+// Rig data hot_carrier (hairline.rig/1), round 6. Locked image: refs/locked/enemy_hot_carrier.jpg, with the
+// "known flaw" note of LOCKED.md: a hot orange-white ball with a short bright tail, not flames.
+// The rig is drawn flying to +x: a round head of 8 px at the origin and a straight tail of 13 px behind it, in three
+// flat steps. views/actors.js turns the whole drawing to the direction of motion, in the projection of each view, so
+// one rig serves the side, plan and solid rooms. In the wind-up the head pulls back and a bright ring flares.
+import { bone, part, circle, box, ring, poly } from './_enemy_common.js';
+
 export default {
- "schema": "hairline.rig/1",
- "id": "hot_carrier",
- "view": "3d",
- "axes": "right-handed; x right, y up, z toward viewer; trail along +z in rest; origin at ball centre",
- "size": [
-  10,
-  10,
-  24
- ],
- "palette": {
-  "OUT": "#6a1a6a",
-  "H_1": "#6a1a6a",
-  "H_2": "#ff7a2a",
-  "H_3": "#ffc46a",
-  "H_4": "#fff0c0",
-  "FLASH": "#ffffff"
- },
- "params": [
-  {
-   "id": "flare",
-   "def": 0,
-   "min": 0,
-   "max": 1
-  },
-  {
-   "id": "tailLen",
-   "def": 1,
-   "min": 0.3,
-   "max": 1
-  }
- ],
- "bones": [
-  {
-   "id": "root",
-   "parent": null,
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 0
-  },
-  {
-   "id": "ball",
-   "parent": "root",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 5,
-   "dir": [
-    0,
-    0,
-    -1
-   ]
-  },
-  {
-   "id": "core",
-   "parent": "ball",
-   "pos": [
-    0,
-    0,
-    0
-   ],
-   "len": 2.5,
-   "dir": [
-    0,
-    0,
-    -1
-   ]
-  },
-  {
-   "id": "tail",
-   "parent": "ball",
-   "pos": [
-    0,
-    0,
-    5
-   ],
-   "len": 14,
-   "dir": [
-    0,
-    0,
-    1
-   ],
-   "ik": "fabrik"
-  }
- ],
- "parts": [
-  {
-   "id": "tail",
-   "bone": "tail",
-   "prim": {
-    "t": "trail",
-    "n": 7,
-    "r0": 4,
-    "r1": 0.5
-   },
-   "mat": {
-    "ramp": [
-     "H_1",
-     "H_2",
-     "H_3"
-    ]
-   },
-   "bevel": {
-    "mode": "sdf",
-    "px": 1
-   },
-   "emissive": {
-    "slot": "H_3",
-    "k": 0.8
-   },
-   "outline": "none",
-   "paramScale": "tailLen"
-  },
-  {
-   "id": "ball",
-   "bone": "ball",
-   "prim": {
-    "t": "sphere",
-    "r": 5
-   },
-   "mat": {
-    "ramp": [
-     "H_2",
-     "H_3",
-     "H_4"
-    ]
-   },
-   "bevel": {
-    "mode": "sdf",
-    "px": 2
-   },
-   "emissive": {
-    "slot": "H_3",
-    "k": 1.0,
-    "light": {
-     "color": "H_2",
-     "radius": 24,
-     "k": 0.8,
-     "shadow": true
-    }
-   },
-   "outline": "none",
-   "zb": 20
-  },
-  {
-   "id": "core",
-   "bone": "core",
-   "prim": {
-    "t": "sphere",
-    "r": 2.5
-   },
-   "mat": {
-    "ramp": [
-     "H_4"
-    ]
-   },
-   "bevel": {
-    "mode": "flat"
-   },
-   "emissive": {
-    "slot": "H_4",
-    "k": 1.4
-   },
-   "outline": "none",
-   "zb": 22
-  }
- ],
- "chains": [
-  {
-   "id": "tailChain",
-   "kind": "verlet",
-   "root": "tail",
-   "n": 7,
-   "stick": 2,
-   "iters": 6,
-   "damp": 0.97,
-   "gravity": 0,
-   "parts": [
-    "tail"
-   ],
-   "stiff": 0.02,
-   "restDir": [
-    0,
-    -1
-   ]
-  }
- ],
- "boxes": {
-  "hurt": [
-   {
-    "id": "ball",
-    "shape": "sphere",
-    "bone": "ball",
-    "at": [
-     0,
-     0,
-     0
-    ],
-    "r": 5,
-    "state": "always"
-   }
+  schema: 'hairline.rig/1', id: 'hot_carrier', view: 'side', axes: 'x is the direction of flight, y up, origin at the head centre', size: [18, 8],
+  palette: { OUT: '#6a1a6a', H_1: '#6a1a6a', H_2: '#ff7a2a', H_3: '#ffc46a', H_4: '#fff0c0', W: '#ffffff', FLASH: '#ffffff' },
+  // B1: the red-orange of a hot spot, amber, pale gold, white.
+  variants: { B1: { OUT: '#3a1d10', H_1: '#ff5a2a', H_2: '#ffb23d', H_3: '#ffd08a', H_4: '#fff3c8' } },
+  params: [{ id: 'flare', def: 0, min: 0, max: 1 }],
+  bones: [
+    bone('root', null, [0, 0]),
+    bone('ball', 'root', [0, 0], { len: 4, dir: [1, 0] }),
+    bone('core', 'ball', [0, 0], { len: 2, dir: [1, 0], lim: [-360, 360] }),
+    bone('tail', 'ball', [-4, 0], { len: 12, dir: [-1, 0], ik: 'fabrik' }),
   ],
-  "hit": [
-   {
-    "id": "touch",
-    "shape": "sphere",
-    "bone": "ball",
-    "at": [
-     0,
-     0,
-     0
-    ],
-    "r": 5.5,
-    "state": "always",
-    "dmg": 1
-   }
-  ]
- },
- "clips": [],
- "biomes": [
-  "B3"
- ],
- "role": "enemy",
- "variants": {
-  "B1": {
-   "OUT": "#ff5a2a",
-   "H_1": "#ff5a2a",
-   "H_2": "#d9772c",
-   "H_3": "#f2a24a",
-   "H_4": "#ffd08a"
-  }
- }
+  parts: [
+    // The tail: three flat steps, each shorter and brighter. Straight edges, no flame shapes.
+    part('tail1', 'ball', poly(1, 4, -11, 1.5, -14, 0, -11, -1.5, 1, -4), 1, ['H_1'], { glow: 0.5, outline: 'OUT' }),
+    part('tail2', 'ball', poly(1, 3, -8, 1, -10, 0, -8, -1, 1, -3), 2, ['H_2'], { glow: 0.7 }),
+    part('tail3', 'ball', poly(1, 2, -5, 0.5, -6, 0, -5, -0.5, 1, -2), 3, ['H_3'], { glow: 0.8 }),
+    // A spark at the end of the tail. It rides a short Verlet chain, so it lags when the carrier turns.
+    part('ember', 'tail', circle(0.5), 4, ['H_3'], { glow: 0.8 }),
+    part('flareRing', 'ball', ring(6.5, 1), 5, ['H_4'], { glow: 1, when: 'flare' }),
+    part('ball', 'ball', circle(4), 6, ['H_2', 'H_3', 'H_4'], { bevel: 2, glow: 1, glowSlot: 'H_3', outline: 'OUT', light: { color: 'H_2', radius: 24, k: 0.8, shadow: true } }),
+    part('core', 'core', circle(2), 7, ['H_4'], { glow: 1.4 }),
+    part('spark', 'core', box(2, 2), 8, ['W'], { glow: 1.4 }),
+  ],
+  chains: [{ id: 'tailChain', kind: 'verlet', root: 'tail', n: 7, stick: 2, iters: 6, damp: 0.97, gravity: 0, parts: ['ember'], stiff: 0.05, restDir: [-1, 0] }],
+  boxes: {
+    hurt: [{ id: 'ball', shape: 'circle', bone: 'ball', at: [0, 0], r: 5, state: 'always' }],
+    hit: [{ id: 'touch', shape: 'circle', bone: 'ball', at: [0, 0], r: 5.5, state: 'always', dmg: 1 }],
+  },
+  clips: [], biomes: ['B3'], role: 'enemy',
 };
