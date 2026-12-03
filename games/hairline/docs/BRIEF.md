@@ -15,7 +15,12 @@ Every agent reads this file first. If a later file disagrees with this brief, th
 9. Build, review, fix in rounds. Critics check against references (style, design, motion, performance). Revert changes that make things worse. Keep a global status file and logs.
 10. No PIXELGAME.jpg exists. The user chose: use the video frames plus Dead Cells research as the style guide.
 11. First pass scope: **vertical slice**, polished. Full engine, lighting, one hero, 3 connected areas, 4 enemy types, 1 boss, the shrink ability. Expand in later rounds.
-13. **VIEW CHANGE (user, latest, overrides all side-view text below): the game is TOP DOWN, not a side scroller.** Think Hades and Enter the Gungeon view (3/4 top-down, camera above), with Dead Cells pace, combat and pixel look. No gravity. Movement is 8-way on a plane. Walls and props cast shadows from top-down lights. Characters need a top-down rig (head, shoulders, limbs seen from above, facing in 8 directions). Rooms are plan-view floor plans. Scale tiers still gate access. Where this file says platformer, jump, coyote time, slopes or side view, read top-down equivalents: dash with i-frames, 8-way movement, wall collision, doors and vents as links.
+13. **VIEW PLAN (user, latest, overrides all side-view text below): the game changes dimension as you shrink.** It starts as a SIDE SCROLLER, then goes TOP DOWN, then goes 3D. Each step is a new carrier tier, so the view change is a story beat. Real basis:
+    - Tier A, side scroller: cross-section of the package and the metal stack (the view in the video). Gravity-like pull is a game license, explained as a carrier with a pad grip on a surface. Dead Cells style.
+    - Tier B, top down: the die floor plan seen from above (plan view of a layout: wires, vias, cells, pads). 8-way movement, no gravity, walls and traces cast shadows. Hades or Gungeon view.
+    - Tier C, 3D: the transistor itself (FinFET or nanosheet gate-all-around). It is a true 3D structure, so the world becomes 3D: a chase or free camera, real depth. Built with the same low-res pixel renderer, lit by the same lights. Keep this tier small in the first slice.
+    - Shared across tiers: pixel look, lighting, palette quantization, the same player process, the same codex, one save.
+    - Slice scope: one area per view (side, top down, 3D), 4 enemy types spread across them, 1 boss, the shrink ability as the gate between views.
 12. Art tool: Higgsfield MCP (no FAL tools exist in this session). Spend credits with care (see Budget).
 
 ## The video (what it is, and what is true)

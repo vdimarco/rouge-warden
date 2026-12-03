@@ -3,7 +3,7 @@
 Read `docs/BRIEF.md` first. Update this file at the end of every round and after every compaction.
 
 ## Round
-Round 0: setup done. View changed to TOP DOWN by the user. Phase 1 workflow stopped and will restart with top-down briefs.
+Round 0: setup done. View plan: side scroller, then top down, then 3D (user). Phase 1 workflow stopped; restart with the three-view brief.
 
 ## Phases
 - [ ] Phase 1: research (Dead Cells, WebGL pixel techniques, hard-sci-fi scale facts)
