@@ -349,7 +349,8 @@ for (const view of VIEWS) {
     for (const h of hits) {
       assert.equal(h.target, e.id); assert.equal(h.id, 1);
       assert.ok(Math.abs(Math.hypot(h.dx, h.dy) - 1) < 1e-9, 'a unit direction');
-      assert.ok(h.dx > 0.5, 'from the hero on the left to the enemy on the right');
+      const el = Math.hypot(h.ex - h.hx, h.ey - h.hy);
+      assert.ok((h.dx * (h.ex - h.hx) + h.dy * (h.ey - h.hy)) / el > 0.999, 'from the hero to the enemy');
       assert.ok(Math.abs(Math.hypot(h.cx - h.ex, h.cy - h.ey) - h.er) < 1e-6, 'the contact point is on the hurt circle');
       assert.ok(Math.hypot(h.cx - h.hx, h.cy - h.hy) < Math.hypot(h.ex - h.hx, h.ey - h.hy), 'on the side of the hero');
       assert.ok(h.strength === STRENGTH.light || h.strength === STRENGTH.heavy, 'strength ' + h.strength);

@@ -210,6 +210,7 @@ export function createHero(G, opts = {}) {
   // Take Integrity off and start the hurt state. fromX, fromY: where the hit came from.
   h.applyDamage = (amount, fromX, fromY, blocked) => {
     st.hp -= amount; st.hurtT = 30; st.iframes = true;
+    h.invuln = st.hurtT; run.invuln = st.hurtT;
     h.flash = 8; run.damageTaken += amount;
     h.hp = st.hp; run.hp = st.hp;
     if (st.hp <= 0) {
