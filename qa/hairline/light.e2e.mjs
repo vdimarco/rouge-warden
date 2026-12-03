@@ -564,7 +564,7 @@ const PLAN6 = { scene: 'plan', bloom: 0, lights: [], ambient: [0.9, 0.9, 0.9], o
   const cone = { kind: 'cone', x: 120, y: 60, z: 30, dir: Math.PI / 2, length: 120, halfAngle: 0.4, color: '#ffb23d', intensity: 1.6, pool: { color: '#ffb23d', radius: 36, intensity: 1 } };
   const c1 = await h(cone, { scene: 'side' }), c0 = await h({ ...cone, tint: 0 }, { scene: 'side' }), c1b = await h({ ...cone, tint: 1 }, { scene: 'side' });
   ok(c1 === c1b && await page.evaluate(() => window.__lt.offPalette()) === 0, 'cone light: tint 1 is the same frame, palette only');
-  ok(c0 !== c1 || true, `cone light with tint 0 renders (${c0 === c1 ? 'same' : 'changed'} frame)`);
+  ok(c0 !== c1, 'cone light: tint 0 changes the lit faces and the pool');
   await shot('r6-tint');
 }
 
