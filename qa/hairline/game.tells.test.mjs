@@ -356,7 +356,7 @@ for (const view of VIEWS) {
       assert.ok(Math.hypot(h.cx - h.hx, h.cy - h.hy) <= el + 1e-9, 'on the side of the hero');
       assert.ok(h.strength === STRENGTH.light || h.strength === STRENGTH.heavy, 'strength ' + h.strength);
       assert.equal(h.strength, h.amount >= DAMAGE.hero_heavy3.amount ? STRENGTH.heavy : STRENGTH.light);
-      assert.equal(h.x, h.ex === e.x ? e.x : h.x, 'x, y stay the centre of the enemy');
+      assert.equal(h.x, e.x, 'x, y stay the centre of the enemy'); assert.equal(h.y, e.y);
     }
     // The kill: full strength, and the count of scrap and cells that fall on the same tick.
     assert.equal(kill.strength, STRENGTH.kill); assert.equal(kill.kind, 'via_void');
