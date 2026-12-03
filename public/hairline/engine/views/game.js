@@ -16,13 +16,13 @@
 import { createCore, createSave } from '../core/index.js';
 import { createRenderer } from '../render/index.js';
 import { createLighting } from '../light/index.js';
-import { ROOM_OF_VIEW } from '../content/index.js';
+import { ROOM_OF_VIEW, SIDE_AREA } from '../content/index.js';
 import { textShapes, textWidth } from '../descent/font.js';
 import { createSideView } from './side.js';
 import { createPlanView } from './plan.js';
 import { createSolidView } from './solid.js';
 import { createTransitions, createDescentPlayer } from './transitions.js';
-import { PORTS, CACHES, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes } from './common.js';
+import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes } from './common.js';
 import { ROOMS } from '../content/index.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
 import {
@@ -36,6 +36,8 @@ const KEY_VIEW = { Digit1: 'side', Digit2: 'plan', Digit3: 'solid', Numpad1: 'si
 const W = 480, H = 270;
 const MSG_TICKS = 150;          // how long a message stays (2.5 s)
 const PORT_COOLDOWN = 20;       // ticks after an arrival before a port takes a press again
+const KEY_HOLD = 50;            // ticks between taking a print key and the start of its descent (AUDIT A8)
+const CARD_TICKS = 120;         // the name of a side room shows this long after entering it
 
 // ---------------------------------------------------------------- the slice: who stands where
 // Side and plan: world px of the room. Solid: the game runs on the deck as a plan room of 100 x 440 px
@@ -52,9 +54,19 @@ function solidPlaneRoom() {
 }
 // The foes of each room (BIBLE sections 9 and 10). Latch-up is the stack itself: its vent and core window are at the
 // foot of the stack's near face (game y 182 is that face), and that is where the needle hurts it.
+// Keyed by room id for the side area (AUDIT A8: three rooms) and by view for the plan and solid rooms.
+// guardian: this foe has GUARDIAN.hp times the health and drops the print key of the room (views/common.js KEYS).
 export const FOES = Object.freeze({
-  side: { enemies: [{ type: 'killer_particle', x: 318, y: 150 }, { type: 'via_void', x: 468, y: 214 }, { type: 'hot_carrier', x: 540, y: 120 }] },
-  plan: { enemies: [{ type: 'seu_strike', x: 250, y: 120 }, { type: 'killer_particle', x: 330, y: 160 }, { type: 'hot_carrier', x: 400, y: 96 }] },
+  side_a: { enemies: [{ type: 'killer_particle', x: 260, y: 150 }, { type: 'hot_carrier', x: 380, y: 110 }, { type: 'killer_particle', x: 470, y: 190 },
+    { type: 'via_void', x: 560, y: 214 }] },
+  side_b: { enemies: [{ type: 'via_void', x: 230, y: 214 }, { type: 'seu_strike', x: 330, y: 120 }, { type: 'hot_carrier', x: 450, y: 90 },
+    { type: 'killer_particle', x: 520, y: 160 }, { type: 'seu_strike', x: 560, y: 100 }] },
+  demo_side: { enemies: [
+    { type: 'killer_particle', x: 318, y: 150, guardian: { key: 'demo_side', name: 'PARTICLE CLUSTER', adds: 'killer_particle' } },
+    { type: 'via_void', x: 468, y: 214 }, { type: 'hot_carrier', x: 540, y: 120 }] },
+  plan: { enemies: [
+    { type: 'seu_strike', x: 250, y: 120, guardian: { key: 'demo_plan', name: 'UPSET CLUSTER', adds: 'hot_carrier' } },
+    { type: 'killer_particle', x: 330, y: 160 }, { type: 'hot_carrier', x: 400, y: 96 }] },
   solid: {
     enemies: [{ type: 'hot_carrier', x: 50, y: 300 }],
     boss: { x: 50, y: 194, taps: [{ x: 14, y: 262 }, { x: 86, y: 262 }, { x: 14, y: 414 }, { x: 86, y: 414 }], switches: [{ x: 50, y: 424 }] },
@@ -80,6 +92,13 @@ export async function boot() {
   let anyKey = false;            // a key or a touch went down since the last sim tick
   let cooldown = 0;
   let near = null;               // the port the hero stands on, or null
+  let nearDoor = null;           // the hatch the hero stands at, or null (side area, full play)
+  let key = null;                // the print key on the floor: { x, y, ability, port, name }, or null
+  let keyT = 0;                  // ticks left before the taken key's descent starts
+  let card = 0;                  // ticks left of the room name
+  // The room of each view. A new run (startRun) starts in the first room of the side area; the plain test page shows
+  // the last one, demo_side, as before.
+  const rooms = { side: ROOM_OF_VIEW.side, plan: 'demo_plan', solid: 'demo_solid' };
   let msg = null;                // { text, color, x, y, left } in draw px of the current view
   const perf = { workMs: 0, frameDt: 0 };
   const views = { side: createSideView(), plan: createPlanView(), solid: createSolidView() };
@@ -115,7 +134,7 @@ export async function boot() {
   // ---------------------------------------------------------------- the game, the UI and the sound (full play)
   let game = null, bot = null;
   let slot = 1, runTicks = 0, winT = 0, lastFoe = '', stepT = 0, codexNew = 0;
-  const cleared = { side: false, plan: false, solid: false };
+  const cleared = {};            // room id -> its foes are gone (side_a, side_b, demo_side, plan, solid)
   const carry = { on: false, hp: 0, flasks: 0, cells: 0, scrap: 0 };
   const keys = {}, uiIn = { down: {}, pressed: {} }, hudState = {};
   const stepRec = { x: 0, y: 0 }, uiRec = { id: '' };
@@ -140,11 +159,11 @@ export async function boot() {
   function makeGame(id) {
     const solid = id === 'solid', h = views[id].hero();
     views[id].setDriver(null);
-    const foes = cleared[id] ? null : FOES[id];
+    const foes = cleared[foeKey(id)] ? null : FOES[foeKey(id)];
     game = createGame({
       seed: (seed * 7919 + slot * 977 + VIEW_INDEX[id]) >>> 0,
       view: id === 'side' ? 'side' : 'plan',
-      room: solid ? solidPlaneRoom() : ROOMS[ROOM_OF_VIEW[id]],
+      room: solid ? solidPlaneRoom() : ROOMS[rooms[id]],
       spawn: solid ? { x: h.x + SOLID_PLANE.ox, y: h.z + SOLID_PLANE.oz } : { x: h.x, y: h.y },
       enemies: foes ? foes.enemies : [], boss: foes && foes.boss ? foes.boss : null,
       slot, shake: store.data.settings.shake !== false, events: core.events,
@@ -169,14 +188,19 @@ export async function boot() {
     carry.on = true; carry.hp = r.hp; carry.flasks = r.flasks; carry.cells = r.cells; carry.scrap = r.scrap;
     for (const k of CARRIED) carry[k] = r[k];
     for (const k of Object.keys(r.killsBy)) carry.killsBy[k] = r.killsBy[k];
-    if (r.cleared && r.status === 'playing') cleared[cur] = true;
+    if (r.cleared && r.status === 'playing') cleared[foeKey(cur)] = true;
   }
+  const foeKey = (id) => (id === 'side' ? rooms.side : id);
   // A new sample: every room as at the start, the hero at the side room's spawn point.
   function startRun() {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
-    carry.on = false; cleared.side = cleared.plan = cleared.solid = false;
-    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null;
+    carry.on = false; for (const k of Object.keys(cleared)) delete cleared[k];
+    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null; key = null; keyT = 0;
+    // AUDIT A8: a new run owns no print key. The hops seen stay, so a repeat descent is the short cut.
+    for (const a of Object.keys(ABILITY_NAME)) ctx.save.abilities[a] = false;
+    store.write();
+    rooms.side = SIDE_AREA[0]; views.side.setRoom(rooms.side);
     cur = null;
     enterView('side', null);
     if (ui.unlock('c_fiducial')) codexNew++;
@@ -191,6 +215,15 @@ export async function boot() {
     slot = (slot % 25) + 1;
   }
   const recap = { run: null, cleared: false, cause: '', tier: 'A', codexNew: 0 };
+  const guardBar = { hp: 0, hpMax: 1, alive: true, gain: -1, state: '' };    // the HUD bar of a guardian
+  // The HUD numbers of this tick: the run, and the bar of the guardian or of the boss.
+  function hud() {
+    const gd = game && game.guardian;
+    if (gd && gd.alive && gd.state !== 'death') {
+      guardBar.hp = gd.hp; guardBar.hpMax = gd.hpMax;
+      hudStateFrom(game.run, cur, guardBar, hudState, gd.guardian.name, 1);
+    } else hudStateFrom(game ? game.run : null, cur || 'side', game && game.boss && game.boss.e.alive && game.boss.e.pose !== 'death' ? game.boss.e : null, hudState);
+  }
 
   // Read this tick's game events: the cause of a death, the codex, the end of the run.
   function gameEvents() {
@@ -205,6 +238,7 @@ export async function boot() {
       } else if (e.type === 'run:end') {
         if (e.kind === 'dead') { if (!lastFoe && game.boss) lastFoe = 'latchup'; endRun(false); } else winT = WIN_HOLD;
       } else if (e.type === 'reward') ui.banner('TUNNEL PATTERN LOADED', '#7bff9a', 'PATTERN');
+      else if (e.type === 'key' && KEYS[e.kind]) key = { x: Math.round(e.x), y: Math.round(e.y), ...KEYS[e.kind] };
     }
   }
   function command(c) {
@@ -228,8 +262,9 @@ export async function boot() {
   function enterView(id, from) {
     if (cur) views[cur].exit();
     cur = id;
-    ctx.room = ROOM_OF_VIEW[id];
-    near = null; msg = null;
+    ctx.room = rooms[id] || ROOM_OF_VIEW[id];
+    near = null; nearDoor = null; msg = null; key = null; keyT = 0;
+    card = full && id === 'side' ? CARD_TICKS : 0;
     // Full play: a room starts with an empty ramp table (128 rows). The rooms, the rigs of the foes, the flat actor
     // records and the UI each add rows, and the rows of the last room or of a menu are not needed in this one.
     if (full) renderer.setPalette(renderer.paletteId);
@@ -248,6 +283,10 @@ export async function boot() {
 
   // ---------------------------------------------------------------- ports, caches, messages
   const portState = (port) => (!port.needs || ctx.save.abilities[port.needs] ? 'open' : 'locked');
+  // The side view's ports stand in the last room of the side area only.
+  const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE : PORTS[cur]);
+  const doorsHere = () => (full && cur === 'side' ? DOORS[rooms.side] || NONE : NONE);
+  const NONE = Object.freeze([]);
 
   function say(text, color, spot, up) {
     const p = spotScreen(cur, spot);
@@ -266,9 +305,26 @@ export async function boot() {
       say(ABILITY_NAME[c.ability] + ' PATTERN LOADED', '#7bff9a', c, 34);
       core.events.emit('ability', { id: c.ability });
     }
-    near = null;
-    for (const p of PORTS[cur]) if (nearSpot(cur, h, p)) near = p;
+    if (card > 0) card--;
+    // A print key on the floor (AUDIT A8): take it, and its descent starts after a short hold.
+    if (key && !keyT && nearSpot(cur, h, key, 12)) {
+      ctx.save.abilities[key.ability] = true;
+      store.write();
+      if (full) ui.banner(key.name, '#7bff9a', 'KEY');
+      core.events.emit('ability', { id: key.ability });
+      keyT = KEY_HOLD;
+    }
+    if (keyT > 0 && --keyT === 0) {
+      const port = portsHere().find((p) => p.id === key.port);
+      key = null;
+      if (port) { startDescent(port); return; }
+    }
+    near = null; nearDoor = null;
+    for (const p of portsHere()) if (nearSpot(cur, h, p)) near = p;
+    for (const d of doorsHere()) if (nearSpot(cur, h, d)) nearDoor = d;
     if (cooldown > 0) { cooldown--; return; }
+    if (keyT > 0) return;
+    if (nearDoor && core.input.pressed('interact')) { goThrough(nearDoor); return; }
     if (!near || !core.input.pressed('interact')) return;
     if (portState(near) === 'locked') {
       say('LOCKED. NEEDS ' + ABILITY_NAME[near.needs], '#ff4d4d', near, cur === 'plan' ? 44 : 72);
@@ -276,6 +332,22 @@ export async function boot() {
       return;
     }
     startDescent(near);
+  }
+
+  // A hatch to the next side room: the run goes on, the room fades, the hero stands at the other end of the link.
+  function goThrough(door) {
+    keepRun();
+    cooldown = PORT_COOLDOWN;
+    transitions.start(() => enterRoom(door.to, door.id), { ticks: 10, flash: 0 });
+    core.events.emit('door', { id: door.id, from: rooms.side, to: door.to });
+  }
+  function enterRoom(id, doorId) {
+    rooms.side = id;
+    views.side.setRoom(id);
+    const d = (DOORS[id] || NONE).find((x) => x.id === doorId);
+    if (d) views.side.spawnAt(d.x, d.y);
+    enterView('side', 'side');
+    cooldown = PORT_COOLDOWN;
   }
 
   function startDescent(port) {
@@ -309,13 +381,24 @@ export async function boot() {
 
   // Called by the view inside draw(), before begin(). Adds ports, caches, the prompt and the message.
   function drawExtras(out, lights) {
-    for (const p of PORTS[cur]) portShapes(cur, p, portState(p), tick, out, lights);
+    for (const d of doorsHere()) doorShapes(d, tick, out, lights);
+    for (const p of portsHere()) {
+      const st = portState(p);
+      portShapes(cur, p, st, tick, out, lights);
+      if (st === 'locked') lookDownShapes(cur, p, tick, out);
+    }
+    if (key && !keyT) cacheShapes(cur, key, tick, out, lights);
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
     if (full && game) {
       actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick; actorOpts.lights = lights;
       actors.build(game, cur, out, actorOpts);
     }
+    if (card > 0 && cur === 'side' && ROOMS[rooms.side].name) {
+      const cam = views[cur].camera;
+      label(out, ROOMS[rooms.side].name, '#e8e4dc', Math.floor(cam.x) + W / 2, Math.floor(cam.y) + 30);
+    }
     if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
+    else if (nearDoor) label(out, 'E  ' + ROOMS[nearDoor.to].name, '#e8e4dc', nearDoor.x, nearDoor.y - 72);
     else if (near) {
       const p = spotScreen(cur, near);
       const open = portState(near) === 'open';
@@ -392,7 +475,7 @@ export async function boot() {
     if (cur === 'side') { v.stun = h.stunLeft; v.hitDir = Math.sign(h.hitX); } else if (cur === 'solid') v.stun = h.stunLeft > 0;
     v.shakeX = game.fx.shakeX; v.shakeY = game.fx.shakeY;
     actors.step(game, 1 / 60, cur);
-    hudStateFrom(r, cur, game.boss && game.boss.e.alive && game.boss.e.pose !== 'death' ? game.boss.e : null, hudState);
+    hud();
     // A foot plant every 16 ticks of a run on the ground: the step sound.
     if (h.pose === 'run') { if (++stepT % 16 === 8) { stepRec.x = h.x; stepRec.y = h.y; core.events.emit('step', stepRec); } } else stepT = 0;
     audio.listener.x = (cur === 'side' ? v.camera.x : 0) + W / 2;
@@ -490,18 +573,20 @@ export async function boot() {
     return n;
   }
   function frame() {
-    if (full) hudStateFrom(game ? game.run : null, cur || 'side', game && game.boss && game.boss.e.alive ? game.boss.e : null, hudState);
+    if (full) hud();
     onRender(0);
     return { w: W, h: H, hash: renderer.frameHash(), stats: renderer.stats() };
   }
   // Start again as a fresh boot would: every view rebuilt, tick 0, no transition, no descent.
-  function restart(view) {
+  function restart(view, roomId) {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
+    rooms.side = roomId && ROOMS[roomId] && ROOMS[roomId].view === 'side' ? roomId : ROOM_OF_VIEW.side;
+    views.side.setRoom(rooms.side);
     tick = 0; cooldown = 0; anyKey = false;
     const id = view || cur || 'side';
     cur = null;
-    if (full) { carry.on = false; cleared.side = cleared.plan = cleared.solid = false; runTicks = 0; winT = 0; if (ui.mode !== 'play') ui.open('play'); }
+    if (full) { carry.on = false; for (const k of Object.keys(cleared)) delete cleared[k]; runTicks = 0; winT = 0; if (ui.mode !== 'play') ui.open('play'); }
     enterView(id, null);
   }
   const perfOut = {};
@@ -515,6 +600,9 @@ export async function boot() {
       ...(cur ? views[cur].state() : { view: null }), tick, transition: transitions.active, paused,
       mode: player.active ? 'descent' : 'play', descent: player.state(),
       port: near ? { id: near.id, state: portState(near) } : null, message: msg ? msg.text : null,
+      room: rooms[cur] || null, door: nearDoor ? { id: nearDoor.id, to: nearDoor.to } : null,
+      key: key ? { x: key.x, y: key.y, ability: key.ability, taken: keyT > 0 } : null,
+      guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
       ...(full ? {
         ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
@@ -525,7 +613,7 @@ export async function boot() {
         touch: { visible: touch.visible, mode: touch.mode },
       } : {}),
     }),
-    goto: (view, roomId, spawn) => { restart(view); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y, spawn.z); },
+    goto: (view, roomId, spawn) => { restart(view, roomId); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y, spawn.z); },
     switchView: (id) => setView(id, false),
     // Same stream and same world as a fresh boot with ?seed=n (E8). The save is kept.
     setSeed: (n) => { core.rng.reseed(n); restart(); },

@@ -12,7 +12,7 @@ const rect = (set, x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (l
 const SIDE_LEGEND = { '.': 'empty', '#': 'solid', '=': 'oneway', '/': 'slope_r', '\\': 'slope_l', '^': 'hazard', '~': 'liquid' };
 
 export const SIDE_ROOM = {
-  schema: 'hairline.room/1', id: 'demo_side', view: 'side', biome: 'B1', size: [40, 17], tileSize: 16,
+  schema: 'hairline.room/1', id: 'demo_side', view: 'side', biome: 'B1', size: [40, 17], tileSize: 16, name: 'BOND PAD',
   tiles: paint(40, 17, (set) => {
     rect(set, 0, 0, 1, 16, '#');            // left pillar
     rect(set, 38, 0, 39, 16, '#');          // right pillar
@@ -47,6 +47,48 @@ export const SIDE_ROOM = {
   ],
   doors: [],
   graph: { enter: [], exit: [], links: [] },
+};
+
+// AUDIT A8: the side area is three rooms in a line, entered from the left. Back-wall hatches (views/common.js DOORS)
+// join them. side_a and side_b have the pillars, the deck and copper platforms of demo_side, with no lamp and no
+// stage: the lamp marks the last room, where the guardian waits.
+const pillarLights = (amberA, amberB) => [
+  { x: 20, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winL' },
+  { x: 620, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winR' },
+  { x: 36, y: 150, z: 0, color: '#ffd08a', radius: 120, intensity: 1.2, shadow: false, id: 'pilL' },
+  { x: 604, y: 150, z: 0, color: '#ffd08a', radius: 120, intensity: 1.2, shadow: false, id: 'pilR' },
+  { x: amberA, y: 150, z: 0, color: '#ffb23d', radius: 120, intensity: 0.8, flicker: { amp: 0.08, hz: 2.7 }, shadow: false, id: 'ambA' },
+  { x: amberB, y: 110, z: 0, color: '#ffb23d', radius: 120, intensity: 0.8, flicker: { amp: 0.08, hz: 3.1 }, shadow: false, id: 'ambB' },
+];
+const sideShell = (set) => {
+  rect(set, 0, 0, 1, 16, '#'); rect(set, 38, 0, 39, 16, '#'); rect(set, 0, 14, 39, 16, '#');
+};
+
+// The scribe line: the cut between two dies. Low and high platforms in a zigzag.
+export const SIDE_A = {
+  schema: 'hairline.room/1', id: 'side_a', view: 'side', biome: 'B1', size: [40, 17], tileSize: 16, name: 'SCRIBE LINE',
+  tiles: paint(40, 17, (set) => {
+    sideShell(set);
+    rect(set, 6, 11, 10, 11, '='); rect(set, 14, 8, 18, 8, '='); rect(set, 22, 11, 26, 11, '='); rect(set, 29, 8, 33, 8, '=');
+  }),
+  legend: SIDE_LEGEND,
+  entities: [{ type: 'spawn', id: 'start', x: 4, y: 14, args: {} }],
+  lights: pillarLights(200, 500),
+  doors: [], graph: { enter: [], exit: [], links: [] },
+};
+
+// The test keys: probe pads in the scribe line. Three heights of platform.
+export const SIDE_B = {
+  schema: 'hairline.room/1', id: 'side_b', view: 'side', biome: 'B1', size: [40, 17], tileSize: 16, name: 'TEST KEYS',
+  tiles: paint(40, 17, (set) => {
+    sideShell(set);
+    rect(set, 5, 10, 8, 10, '='); rect(set, 11, 7, 15, 7, '='); rect(set, 18, 10, 21, 10, '=');
+    rect(set, 25, 7, 29, 7, '='); rect(set, 32, 10, 35, 10, '=');
+  }),
+  legend: SIDE_LEGEND,
+  entities: [{ type: 'spawn', id: 'start', x: 4, y: 14, args: {} }],
+  lights: pillarLights(150, 420),
+  doors: [], graph: { enter: [], exit: [], links: [] },
 };
 
 const PLAN_LEGEND = { '.': 'empty', '#': 'solid' };
@@ -139,5 +181,7 @@ export const LOOK = Object.freeze({
   tealSheet: ['#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#3fe0ff', '#bff8ff'],
 });
 
-export const ROOMS = { demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
+export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
 export const ROOM_OF_VIEW = { side: 'demo_side', plan: 'demo_plan', solid: 'demo_solid' };
+// The side area in walking order (AUDIT A8). A new run starts in the first.
+export const SIDE_AREA = Object.freeze(['side_a', 'side_b', 'demo_side']);

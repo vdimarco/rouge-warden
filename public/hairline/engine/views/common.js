@@ -74,12 +74,70 @@ export const PORTS = Object.freeze({
 });
 
 // A pattern cache holds the print pattern of the next carrier. Touch it to own the ability.
-// The design gives these as elite rewards (BIBLE section 8). Until elites exist, the demo rooms hold them.
-export const CACHES = Object.freeze({
-  side: [{ ability: 'shrink_1', x: 208, y: 112 }],
-  plan: [{ ability: 'shrink_2', x: 120, y: 220 }],
-  solid: [],
+// AUDIT A8 (round 7): no cache lies in a room any more. A guardian drops the pattern as a print key (KEYS); the key
+// is drawn with cacheShapes where the guardian fell. CACHES stays for rooms that want a fixed cache.
+export const CACHES = Object.freeze({ side: [], plan: [], solid: [] });
+
+// AUDIT A8: the print key that the guardian of a room drops. ability: what taking it gives. port: the port that
+// it opens, which the descent then runs at once. name: the banner. A new run owns no key.
+export const KEYS = Object.freeze({
+  demo_side: Object.freeze({ ability: 'shrink_1', port: 'P1', name: 'PRINT KEY P1' }),
+  demo_plan: Object.freeze({ ability: 'shrink_2', port: 'P2', name: 'PRINT KEY P2' }),
 });
+
+// AUDIT A8: back-wall hatches between the side rooms. Hatches with the same id in two rooms are the two ends of one
+// link. x, y: world px of the hatch foot, on the deck. dir: the arrow over it.
+export const DOORS = Object.freeze({
+  side_a: [{ id: 'ab', x: 584, y: 224, to: 'side_b', dir: 'right' }],
+  side_b: [{ id: 'ab', x: 56, y: 224, to: 'side_a', dir: 'left' }, { id: 'bc', x: 584, y: 224, to: 'demo_side', dir: 'right' }],
+  demo_side: [{ id: 'bc', x: 56, y: 224, to: 'side_b', dir: 'left' }],
+});
+
+// Shapes and one light for a hatch in the back wall (side view): a steel frame round a dark way, a cyan lamp strip
+// over it and an arrow for the way. Behind the hero and the foes. Pure.
+export function doorShapes(door, tick, out, lights) {
+  const { x, y } = door, Z = -40;
+  out.push({ type: 'rbox', x, y: y - 24, w: 32, h: 48, r: 3, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: Z });
+  out.push({ type: 'rbox', x, y: y - 21, w: 22, h: 42, r: 2, ramp: RAMP.panel, normalMode: 'flat', z: Z + 1 });
+  for (let i = 0; i < 4; i++) out.push({ type: 'rbox', x, y: y - 36 + i * 9, w: 18, h: 1, r: 0, ramp: RAMP.pillar, normalMode: 'flat', z: Z + 2 });
+  const on = ((tick >> 4) & 1) === 0;
+  out.push({ type: 'rbox', x, y: y - 50, w: 20, h: 2, r: 0, ramp: 'cool', normalMode: 'flat', z: Z + 2, emissive: { color: '#3fe0ff', k: on ? 0.9 : 0.6 } });
+  const d = door.dir === 'left' ? -1 : 1;
+  out.push({ type: 'poly', x, y: y - 58, pts: [-3 * d, -4, 3 * d, 0, -3 * d, 4], ramp: 'cool', normalMode: 'flat', z: Z + 2, emissive: { color: '#3fe0ff', k: 0.8 } });
+  lights.push({ x, y: y - 48, z: 0, color: '#3fe0ff', radius: 44, intensity: 0.6, shadow: false, id: 'door' });
+}
+
+// AUDIT A8: a locked port shows a small look down into the next scale, so the player wants it.
+// Side: a porthole over the port with the cell rows of the plan scale: copper traces, pads, a row edge and one
+// carrier that runs along a trace. Plan: the pad itself is the window, with the fins of the solid scale.
+// Every colour is in B1. Pure.
+export const LOOK_DOWN = Object.freeze({ side: Object.freeze({ dy: 96, w: 48, h: 28 }), plan: Object.freeze({ r: 11 }) });
+const LD_TRACE = ['#3a1d10', '#6b3216', '#a2501f', '#d9772c'];
+const LD_FIN = ['#1a1220', '#2a3238', '#4a555c', '#7d8a90'];
+export function lookDownShapes(view, port, tick, out) {
+  const p = spotScreen(view, port);
+  const em = { color: '#3fe0ff', k: 0.9 };
+  if (view === 'side') {
+    const L = LOOK_DOWN.side, cx = p.x, cy = p.y - L.dy, Z = 8;
+    out.push({ type: 'rbox', x: cx, y: cy, w: L.w + 6, h: L.h + 6, r: 3, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: Z, lookDown: 1 });
+    out.push({ type: 'rbox', x: cx, y: cy, w: L.w, h: L.h, r: 1, ramp: RAMP.panel, normalMode: 'flat', z: Z + 1, lookDown: 1 });
+    const x0 = cx - L.w / 2, y0 = cy - L.h / 2;
+    // A cell row edge, then three traces with pads at their ends.
+    out.push({ type: 'rbox', x: cx, y: y0 + 4, w: L.w - 2, h: 1, r: 0, ramp: RAMP.tealLine, normalMode: 'flat', z: Z + 2, lookDown: 1 });
+    for (const [ty, a, b] of [[9, 4, 30], [15, 12, 44], [21, 2, 26]]) {
+      out.push({ type: 'rbox', x: x0 + (a + b) / 2, y: y0 + ty, w: b - a, h: 2, r: 0, ramp: LD_TRACE, normalMode: 'flat', z: Z + 2, lookDown: 1 });
+      for (const e of [a, b]) out.push({ type: 'rbox', x: x0 + e, y: y0 + ty, w: 4, h: 4, r: 0, ramp: LD_TRACE, step: 200, normalMode: 'flat', z: Z + 3, lookDown: 1 });
+    }
+    const run = (tick >> 1) % 32;                         // the carrier runs along the middle trace, then again
+    out.push({ type: 'rbox', x: x0 + 12 + run, y: y0 + 15, w: 2, h: 2, r: 0, ramp: 'cool', normalMode: 'flat', z: Z + 4, emissive: em, lookDown: 1 });
+  } else if (view === 'plan') {
+    const r = LOOK_DOWN.plan.r, Z = -28.5, h = { height: 2 };
+    for (const dx of [-6, -2, 2, 6]) out.push({ type: 'rbox', x: p.x + dx, y: p.y, w: 2, h: Math.round(2 * Math.sqrt(r * r - dx * dx)) - 2, r: 0, ramp: LD_FIN, normalMode: 'flat', z: Z, ...h, lookDown: 1 });
+    out.push({ type: 'rbox', x: p.x, y: p.y, w: 2 * r - 4, h: 2, r: 0, ramp: LD_TRACE, normalMode: 'flat', z: Z + 0.1, ...h, lookDown: 1 });
+    const run = ((tick >> 2) % 16) - 8;
+    out.push({ type: 'rbox', x: p.x + run, y: p.y, w: 2, h: 2, r: 0, ramp: 'cool', normalMode: 'flat', z: Z + 0.2, ...h, emissive: em, lookDown: 1 });
+  }
+}
 
 export const ABILITY_NAME = Object.freeze({ shrink_1: 'RETICLE STEP I', shrink_2: 'RETICLE STEP II' });
 

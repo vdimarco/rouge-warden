@@ -169,6 +169,8 @@ const blockOf = (id) => (/^(head|ear|bezel|visor|collar|antenna|tip)/.test(id) ?
 
 export function createSideView() {
   let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
+  // roomId: the side room to build (content/rooms.js ROOMS). staged: it has the lamp and the stage drum (demo_side).
+  let roomId = 'demo_side', staged = true;
   let own = null, driven = false;        // own: this view's controller. driven: the shell's game moves the hero (setDriver)
   let tick = 0, landT = 0, hopT = 0, curClip = '';
   const camera = { x: 0, y: 1, zoom: 1, view: 'side', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
@@ -219,7 +221,8 @@ export function createSideView() {
     tick = 0; curClip = ''; landT = 0; hopT = 0; lookAhead = 0;
     swing = null; whiteT = 0; flashQuiet = 99; hurtT = 0; hurtDir = 0; stunned = false; stunT = 0;
     view.clip = ''; view.flash = false; view.stun = 0; view.hitDir = 0;
-    room = parseRoom(ROOMS.demo_side);
+    room = parseRoom(ROOMS[roomId]);
+    staged = room.lights.some((l) => l.kind === 'cone');
     world = createTileWorld(room);
     ctrl = own = createSideController({}); driven = false;
     const rig = loadBuiltinRig('hero_side');
@@ -365,6 +368,7 @@ export function createSideView() {
     const RW = room.widthPx;
     flat(out, -8, -8, RW + 16, H + 16, WALL[1], -95);
     const h = BAND.y1 - BAND.y0;
+    if (staged) {
     flat(out, BAND.x - BAND.w / 2, BAND.y0, BAND.w, h, WALL[2], -94.8);
     flat(out, BAND.x - BAND.core / 2, BAND.y0, BAND.core, h, WALL[3], -94.6);
     for (const [half, hex] of [[BAND.w / 2, WALL[2]], [BAND.core / 2, WALL[3]]]) for (const d of [-1, 1]) {
@@ -379,6 +383,7 @@ export function createSideView() {
           bx + ux - uy - (ax + bx) / 2, 0.5 + uy + ux, ax - ux - uy - (ax + bx) / 2, -0.5 - uy + ux,
         ], palette: hex, normalMode: 'flat', z: -94.5, dither: true });
       }
+    }
     }
     // The ceiling band and the skirting are the darkest step. A 1 px line of the wall step tops the skirting.
     flat(out, -8, -8, RW + 16, BAND.y0 + 8, WALL[0], -94.4);
@@ -588,6 +593,7 @@ export function createSideView() {
       for (let x = px + 12; x < px + pw - 4; x += 28) rivet(out, x, py + 8, LOOK.copper, 5, 0);
       buildUnder(out, px, px + pw, py + SLAB);
     }
+    if (staged) {
     // The stage (the anchor's centre piece, round 6): a round drum on a pedestal. Every piece of the drum has a
     // ramp of one colour, so the picture is the flat steps written in STAGE and no lamp draws circles on it.
     const SCX = STAGE.x, SY = STAGE.y, FY = SY - 1;          // FY: the centre line of the top face
@@ -649,6 +655,7 @@ export function createSideView() {
     // Bolts on the rim ring: a row at the back, a row at the front and one at each end.
     for (const dx of [-45, -27, -9, 9, 27, 45]) for (const y of [FY - 6, FY + 5]) flat(out, SCX + dx - 1, y, 2, 1, CU[2], 4.23, { stage: 'bolt' });
     for (const d of [-1, 1]) flat(out, SCX + d * 88 - 1, FY - 1, 2, 2, CU[2], 4.23, { stage: 'bolt' });
+    }
     // Ramps up to the stage: a wedge with a lit slope edge.
     for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
       const k = room.tiles[y * room.w + x];
@@ -667,12 +674,14 @@ export function createSideView() {
     }
     // The probe that hangs over the stage (the anchor has it at the top centre). It ends in a lamp shade.
     // The bulb is the mouth of the cone light in the room data (LAMP). All of it is in front of the beam.
+    if (staged) {
     const PZ = LAMP.beamZ + 50;
     pipe(out, [[LAMP.x - 12, -8], [LAMP.x - 12, 20], [LAMP.x, 20], [LAMP.x, LAMP.y - 14]], 6, LOOK.copperLo, 5, PZ, (r) => { r.mask = 'outline'; r.material = 9; r.z = PZ; });
     block(out, LAMP.x - 4, LAMP.y - 14, 8, 4, { base: 4, z: PZ + 1, lip: 1, under: 1, material: 9 });
     out.push({ type: 'poly', x: LAMP.x, y: LAMP.y - 5, pts: [-4, -5, 4, -5, 9, 4, -9, 4], ramp: LOOK.copper, step: B(3), normalMode: 'flat', mask: 'outline', material: 9, z: PZ + 1 });
     out.push({ type: 'poly', x: LAMP.x, y: LAMP.y - 5, pts: [-4, -5, -1, -5, -4, 4, -9, 4], ramp: LOOK.copper, step: B(5), normalMode: 'flat', mask: 'outline', material: 9, z: PZ + 1 });
     out.push({ type: 'rbox', x: LAMP.x, y: LAMP.y, w: 12, h: 2, r: 0, ramp: GOLD, step: B(7), normalMode: 'flat', z: PZ + 2, emissive: { color: '#ffd08a', k: 0.7 } });
+    }
     void RW;
   }
 
@@ -733,6 +742,9 @@ export function createSideView() {
   }
 
   view.init = (c) => { ctx = c; setup(); };
+  // Build another side room (AUDIT A8: the side area is a chain of rooms). The hero stands at the room's spawn.
+  view.setRoom = (id) => { if (!ROOMS[id] || ROOMS[id].view !== 'side') throw new Error('side: no room ' + id); roomId = id; setup(); };
+  view.roomId = () => roomId;
   view.enter = (from) => {
     void from;
     // No room SDF and no occluders in this view. The camera sees the front faces of the deck and the stage.

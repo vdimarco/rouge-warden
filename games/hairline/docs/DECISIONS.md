@@ -51,5 +51,5 @@ Source: `docs/AUDIT.md` section 3. Recorded here so this file has the full decis
 ## User direction, 2026-12-03 (round 6)
 Source: `docs/AUDIT.md` section 4, which has the user's words and the details.
 - A7. The descent becomes a long, staged dive: about 700x on screen from the hair on the first descent, five or more real layers per hop, buildup, held beat, dive, arrival with a wide still view. First viewing 9 to 12 s; repeats 3 s and skippable. Supersedes "Hold it to about 3 seconds" above and the on-screen part of A5. Carrier sizes in `SCALE.md` do not change.
-- A8. The shrink is a skill earned from a guardian after about 2 to 3 minutes in the side area. Ports are locked and show a look down before that.
+- A8. The shrink is a skill earned from a guardian after about 2 to 3 minutes in the side area. Ports are locked and show a look down before that. Built in round 7: three side rooms joined by hatches; the guardian is a killer particle with 8 times the health that sheds two particles at half health; the plan room's guardian is an SEU strike that sheds two hot carriers (OpenSpec design D23).
 - A9. Left click attacks, right click parries.

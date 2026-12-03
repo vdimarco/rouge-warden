@@ -170,9 +170,9 @@ Review:
 - [ ] 14.5 A7: four phases (buildup, held beat, dive, arrival) in 9 to 12 seconds the first time; a 3 second cut after that; skip rules; reduced motion
 - [ ] 14.6 A7: sound for the phases (rising tone, silence, rise with speed, one chord)
 - [ ] 14.7 A7: a test that measures the on-screen magnification for each hop and the phase lengths
-- [ ] 14.8 A8: a new run starts without the shrink; ports are locked and show the next scale
-- [ ] 14.9 A8: more side rooms with doors, 2 to 3 minutes of play, and a guardian that drops print key P1; the first descent plays after the pick-up
-- [ ] 14.10 A8: the second key is earned the same way in the plan area
+- [x] 14.8 A8: a new run starts without the shrink; ports are locked and show the next scale
+- [x] 14.9 A8: more side rooms with doors, 2 to 3 minutes of play, and a guardian that drops print key P1; the first descent plays after the pick-up (the length is estimated from bot time, 33 to 45 s of fighting; not yet timed with a person)
+- [x] 14.10 A8: the second key is earned the same way in the plan area
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check
 - [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)

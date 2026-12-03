@@ -1783,3 +1783,12 @@ Old assertions changed to the new rule:
 - The room's stack still stands behind the Latch-up rig in the solid room. The solid tests assert the stack, and the game uses it as a wall.
 - The look ahead into the lattice has no trigger in the game.
 - The volley tell is a line under 24 px when the hero stands on the boss. It is then hidden by the two bodies.
+
+## Round 7: the earned shrink (AUDIT A8)
+
+- `content`: `ROOMS.side_a`, `ROOMS.side_b` and `SIDE_AREA` (`['side_a', 'side_b', 'demo_side']`, walking order). A side room has a `name`.
+- `views/side.js`: `view.setRoom(id)` builds that side room and puts the hero at its spawn; `view.roomId()`. The stage drum, the lamp and the lit wall band are built only in a room with a cone light.
+- `views/common.js`: `DOORS[roomId]` (hatches `{ id, x, y, to, dir }`; the same id in two rooms is one link), `KEYS[roomId]` (`{ ability, port, name }`), `doorShapes(door, tick, out, lights)`, `lookDownShapes(view, port, tick, out)` (records carry `lookDown: 1`), `LOOK_DOWN`. `CACHES` is empty.
+- `game`: `spawnEnemy(type, x, y, { guardian: { key, name, adds } })`. `GUARDIAN = { hp: 8, shed: 0.5, n: 2, spread: 40 }`. `game.guardian` is the living guardian or null. Events: `guardian:shed` (kind = the adds type) and `key` (x, y on the floor; kind = the key id). Events of a blow given with `game.damage` outside a step stay in `game.events` until the next step.
+- Shell (`views/game.js`): `FOES` is keyed by side room id, and by `plan` and `solid`. A new run (`startRun`) clears the abilities and starts in `SIDE_AREA[0]`. `__hl.goto(view, roomId, spawn)` takes a side room id (default `demo_side`). `state()` adds `room`, `door` (`{ id, to }` when the hero stands at a hatch), `key` (`{ x, y, ability, taken }`) and `guardian` (`{ hp, hpMax, type }`).
+- Check: `node qa/hairline/area.test.mjs`; `play.e2e` part `run`.

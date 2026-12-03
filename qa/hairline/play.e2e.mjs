@@ -75,8 +75,8 @@ if (ONLY.includes('run')) {
   s = await state(page);
   ok(s.ui === 'play' && s.view === 'side', 'run: Enter on START enters the side room', s.ui + ' ' + s.view);
   ok(s.audio.context === 'running', 'run: the key started the sound', s.audio.context);
-  ok(s.foes.length === 3 && s.run.hp === 100 && s.run.flasks === 2, 'run: three foes, full Integrity, two flasks', JSON.stringify(s.foes.map((f) => f.type)));
-  ok(s.cachesShown === false, 'run: the pattern cache is hidden while foes live');
+  ok(s.room === 'side_a' && s.foes.length === 4 && s.run.hp === 100 && s.run.flasks === 2, 'run: the first side room, four foes, full Integrity, two flasks', JSON.stringify({ room: s.room, foes: s.foes.map((f) => f.type) }));
+  ok(!s.save.abilities.shrink_1 && !s.save.abilities.shrink_2, 'run: a new run owns no print key (AUDIT A8)', JSON.stringify(s.save.abilities));
 
   // The hero's own moves through the real input: the needle, the roll.
   const moves = await page.evaluate(() => {
@@ -124,8 +124,52 @@ if (ONLY.includes('run')) {
 
   const a = await fight('side', 3600);
   ok(a.kills >= 1, 'run: side room, the bot kills an enemy', JSON.stringify({ kills: a.kills, ticks: a.ticks, hp: a.s.run.hp, ui: a.s.ui }));
-  const pa = await port('side', 'shrink_1', 572, 224, 0, 'plan');
-  ok(pa.near && pa.near.id === 'P1' && pa.sawDescent && pa.view === 'plan', 'run: the print port P1 runs the descent to the plan room', JSON.stringify(pa));
+  // AUDIT A8: the hatches lead through the side area to the guardian's room. The run is carried.
+  async function hatch(x, to) {
+    return page.evaluate(([px, dest]) => {
+      const h = window.__hl;
+      h.views.side.spawnAt(px, 224); h.step(30);
+      const door = h.state().door;
+      h.step(1, { interact: true }); h.step(30);
+      const s2 = h.state();
+      return { door, room: s2.room, kills: s2.run.kills, foes: s2.foes.length, guardian: s2.guardian, ok: s2.room === dest };
+    }, [x, to]);
+  }
+  const ha = await hatch(584, 'side_b');
+  ok(ha.door && ha.door.to === 'side_b' && ha.ok && ha.kills >= 1 && ha.foes === 5, 'run: the hatch leads to the second side room; the kills are kept', JSON.stringify(ha));
+  await shot(page, 'play_side_b');
+  const hb = await hatch(584, 'demo_side');
+  ok(hb.ok && hb.guardian && hb.guardian.hpMax > 200, 'run: the second hatch leads to the guardian room', JSON.stringify(hb));
+  // The port is locked and shows the look down; E says so.
+  const lk = await page.evaluate(() => {
+    const h = window.__hl;
+    h.views.side.spawnAt(572, 224); h.step(30);
+    const p = h.state().port;
+    h.step(1, { interact: true }); h.step(2);
+    return { port: p, msg: h.state().message, mode: h.state().mode };
+  });
+  ok(lk.port && lk.port.state === 'locked' && /LOCKED/.test(lk.msg || '') && lk.mode === 'play', 'run: the port P1 is locked before the key', JSON.stringify(lk));
+  await shot(page, 'play_locked');
+  // The guardian: wear it down to a few points, then the bot ends the fight in the game's own step. It drops the key.
+  const gk = await page.evaluate(() => {
+    const h = window.__hl, g = h.game, e = g.guardian;
+    while (e.hp > 20) g.damage(e, 'hero_light1', 12, e.x - 10, e.y);
+    let n = 0, key = null;
+    while (n < 3600 && !(key = h.state().key)) { const k = h.bot(30, 0.9); n += k || 1; if (!k) h.step(1); if (h.state().mode === 'descent') break; }
+    const s2 = h.state();
+    return { n, key, mode: s2.mode, shed: e.shed, foes: s2.foes.length };
+  });
+  ok(gk.shed && (gk.key || gk.mode === 'descent'), 'run: the guardian sheds at half health and drops print key P1', JSON.stringify(gk));
+  if (gk.key && !gk.key.taken) await shot(page, 'play_key');
+  const pa = await page.evaluate(() => {
+    const h = window.__hl, k = h.state().key;
+    if (k && !k.taken) { h.views.side.spawnAt(k.x, k.y); }
+    let n = 0, sawDescent = false, own = false;
+    while (n < 1400) { h.step(10); n += 10; const s2 = h.state(); own = own || s2.save.abilities.shrink_1; if (s2.mode === 'descent') sawDescent = true; if (s2.view === 'plan' && s2.mode === 'play' && !s2.transition) break; }
+    const s2 = h.state();
+    return { sawDescent, own, view: s2.view, n, kills: s2.run.kills, foes: s2.foes.length };
+  });
+  ok(pa.own && pa.sawDescent && pa.view === 'plan', 'run: taking the key runs the descent through P1 to the plan room', JSON.stringify(pa));
   ok(pa.kills >= 1 && pa.foes === 3, 'run: the run is carried into the plan room (kills kept, three new foes)', JSON.stringify(pa));
 
   const b = await fight('plan', 3600);
@@ -175,10 +219,10 @@ if (ONLY.includes('run')) {
     const h = window.__hl;
     h.step(1, { jump: true }); h.step(30);
     const s2 = h.state();
-    return { ui: s2.ui, view: s2.view, hp: s2.run.hp, kills: s2.run.kills, slot: s2.slot, foes: s2.foes.length, hero: s2.hero, scrap: s2.run.scrap, abilities: s2.save.abilities };
+    return { ui: s2.ui, view: s2.view, room: s2.room, hp: s2.run.hp, kills: s2.run.kills, slot: s2.slot, foes: s2.foes.length, hero: s2.hero, scrap: s2.run.scrap, abilities: s2.save.abilities };
   });
-  ok(again.ui === 'play' && again.view === 'side' && again.hp === 100 && again.kills === 0 && again.foes === 3 && again.slot === 2, 'run: a new sample starts in the side room', JSON.stringify(again));
-  ok(again.abilities.shrink_1 === true, 'run: the print patterns stay in the save', JSON.stringify(again.abilities));
+  ok(again.ui === 'play' && again.view === 'side' && again.hp === 100 && again.kills === 0 && again.foes === 4 && again.slot === 2, 'run: a new sample starts in the first side room', JSON.stringify(again));
+  ok(again.abilities.shrink_1 === false && again.abilities.shrink_2 === false, 'run: a new sample owns no print key (AUDIT A8)', JSON.stringify(again.abilities));
 
   // Pause and the menu.
   const pause = await page.evaluate(() => {

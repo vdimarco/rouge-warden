@@ -52,6 +52,16 @@ const CHIP_DEFAULT = Object.freeze([COPPER, GOLD]);
 
 // A hit: entity.flash starts at 6. White and 2 px of recoil while it is above FLASH_TAIL (4 ticks), then 1 px.
 export const HIT_WHITE = 4, HIT_RECOIL = 2;
+export const GUARDIAN_SCALE = 1.8;
+// Scale the shape records out[from..] by k round (cx, cy): places, sizes, corner radii and polygon points.
+function grow(out, from, cx, cy, k) {
+  for (let i = from; i < out.length; i++) {
+    const h = out[i];
+    h.x = cx + (h.x - cx) * k; h.y = cy + (h.y - cy) * k;
+    if (h.w) h.w *= k; if (h.h) h.h *= k; if (h.r) h.r *= k;
+    if (h.pts) { const p = h.pts; for (let j = 0; j < p.length; j++) p[j] *= k; }
+  }
+}
 const FLASH_TAIL = 2;
 // How each type stands in a view. lift: px over the deck in the solid room. floor: it lies on the floor (no lift, no
 // shadow, drawn under the things that stand). turn: the drawing is turned to the motion. glow: it lights the floor.
@@ -282,6 +292,9 @@ export function createActors() {
       h.height = 14;
       out.push(h);
     }
+    // A guardian (AUDIT A8) is its type's rig drawn GUARDIAN_SCALE times larger round the body centre. Its hit
+    // circle is that much larger too (game/index.js GUARDIAN.scale).
+    if (e.guardian) grow(out, from, org.x, org.y, GUARDIAN_SCALE);
     if (K.turn) {
       // To the locked aim in the wind-up, else to the motion. With no motion the last direction stays.
       let dx = e.x - e.px, dy = e.y - e.py;
@@ -301,8 +314,8 @@ export function createActors() {
     if (e.pose === 'windup' && !boss) {
       hoop(out, e.x, e.y, e.r + 3 + 12 * (1 - e.tell), 1, HOT, depth(e.x, e.y, 7), 0.6);
     }
-    // A health bar over a hurt enemy. The boss has its bar in the HUD.
-    if (!boss && e.hp < e.hpMax && e.pose !== 'death') {
+    // A health bar over a hurt enemy. The boss and a guardian have their bar in the HUD.
+    if (!boss && !e.guardian && e.hp < e.hpMax && e.pose !== 'death') {
       const by = org.y - e.r - 8, w = 14, f = Math.max(1, Math.round((w * e.hp) / e.hpMax));
       rec(out, 'rbox', org.x, by, w + 2, 3, INK, 1980);
       rec(out, 'rbox', org.x - w / 2 + f / 2, by, f, 1, RED, 1981);

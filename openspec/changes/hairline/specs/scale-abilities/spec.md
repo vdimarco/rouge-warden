@@ -73,6 +73,18 @@ A new run SHALL start without the shrink skill. A print port SHALL be visible an
 - **WHEN** the player starts a new run
 - **THEN** the hero has no print key and each port is locked
 
+#### Scenario: Through the side area
+- **WHEN** a new run starts
+- **THEN** the hero stands in the first of three side rooms, a hatch at the far end of each room leads to the next one, and the run (health, flasks, kills) is carried through each hatch
+
+#### Scenario: Locked port
+- **WHEN** the hero stands at a port before owning its key and presses interact
+- **THEN** the port stays shut, the message names the missing key, and the port shows a window into the next scale with a carrier moving in it
+
+#### Scenario: Guardian
+- **WHEN** the hero brings the guardian of the side area or the plan room to half health
+- **THEN** it sheds two more foes once, and when it falls its print key lies on the floor where it fell
+
 ### Requirement: The staged descent (user direction, 2026-12-03)
 The first descent SHALL start at the hair (70 um) and dive without a cut to the 100 nm carrier, about 700 times on screen. The hero SHALL shrink to one pixel before the camera follows. Each hop SHALL pass five or more layers of real structure. The first viewing of a hop SHALL take 9 to 12 seconds in four phases: buildup (about 2.5 s), held beat (about 0.3 s), dive (about 5 s, speed on an exponential curve), arrival (about 2.5 s, a still wide view, a name card with the place and the scale, one chord, no attacks). The carrier sizes in `SCALE.md` SHALL stay.
 

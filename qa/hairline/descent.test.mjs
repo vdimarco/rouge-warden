@@ -16,7 +16,7 @@ import { loadBuiltinRig, createAnimator, HERO_RIGS } from '../../public/hairline
 import { createHero3D } from '../../public/hairline/engine/anim/rig_hero_3d.js';
 import { textShapes, textWidth } from '../../public/hairline/engine/descent/font.js';
 import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer, diveTicks } from '../../public/hairline/engine/views/transitions.js';
-import { PORTS, CACHES } from '../../public/hairline/engine/views/common.js';
+import { PORTS, CACHES, KEYS } from '../../public/hairline/engine/views/common.js';
 import { ROLES, rolesHexes, SH, BANNED } from '../../public/hairline/engine/descent/colors.js';
 import { paletteFor, isInPalette } from '../../public/hairline/engine/core/index.js';
 
@@ -417,7 +417,9 @@ t('ports: every port has its other end, and a going-down port names an ability o
   }
   assert.deepEqual([...ids].sort(), ['P1', 'P2']);
   assert.equal(PORTS.side[0].needs, 'shrink_1'); assert.equal(PORTS.plan.find((p) => p.to === 'solid').needs, 'shrink_2');
-  assert.deepEqual(CACHES.side.map((c) => c.ability), ['shrink_1']); assert.deepEqual(CACHES.plan.map((c) => c.ability), ['shrink_2']);
+  // AUDIT A8: no fixed cache; the guardian of the room drops the key that opens its port.
+  assert.equal(CACHES.side.length + CACHES.plan.length, 0);
+  assert.deepEqual([KEYS.demo_side.ability, KEYS.demo_side.port], ['shrink_1', 'P1']); assert.deepEqual([KEYS.demo_plan.ability, KEYS.demo_plan.port], ['shrink_2', 'P2']);
 });
 
 // Round 3 integration. With every glyph 3 px wide, W read as H ("VIEH") and N read as a small n.

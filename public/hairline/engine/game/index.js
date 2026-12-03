@@ -39,13 +39,17 @@ export const EVENT_TYPES = Object.freeze([
   'spawn', 'aggro', 'telegraph', 'attack', 'swing', 'guard', 'hit', 'kill', 'hurt', 'parry', 'block', 'dodge', 'reflect',
   'hitstop', 'shake', 'roll', 'jump', 'land', 'flask', 'stun', 'lodge', 'shake_off', 'stick', 'defect', 'scar',
   'strike', 'fizzle', 'pit:open', 'pit:close', 'shot', 'impact', 'drop', 'pickup', 'tap', 'latch', 'powercycle',
-  'boss:phase', 'reward', 'hero:death', 'run:end',
+  'boss:phase', 'reward', 'hero:death', 'run:end', 'key', 'guardian:shed',
 ]);
 
 const DT = 1 / 60;
 const HEAVY_STAGGER = 20;
 // The attack token (REVIEWS round 5, Play 3): one wind-up at a time, a pause between two, none right after the door.
 export const TOKEN = Object.freeze({ max: 1, gap: 30, grace: 90 });
+// A guardian (AUDIT A8) is one of the four enemies with this many times the health. It fights as its type does.
+// When its health first falls to `shed` of the most, it sheds guardian.adds (a type) `n` times, beside it.
+export const GUARDIAN = Object.freeze({ hp: 8, scale: 1.8, shed: 0.5, n: 2, spread: 40 });
+// scale: the body radius (hit and hurt circle) is that many times its type's; views/actors.js draws the rig as large.
 const TYPES = { ...ENEMY_TYPES, ...BOSS_TYPES };
 
 // Fill a game input from the core input object. Parry is skill1 and the flask is skill2.
@@ -64,7 +68,7 @@ function blankEntity() {
     a: 0, b: 0, c: 0, d: 0, tx: 0, ty: 0, hx: 0, hy: 0, x2: 0, y2: 0, r0: 0, g: 0, life: 0,
     owner: null, def: null, amount: 0, serial: 0, stagT: 0, deathT: 18, reflected: false,
     ask: 0, askAt: -99, hitX: 0, hitY: 0, hitT: 0,
-    gain: 0, bossPhase: 0, cycles: 0, move: '',
+    gain: 0, bossPhase: 0, cycles: 0, move: '', guardian: null, shed: false,
     hurt: { shape: 1, x: 0, y: 0, w: 0, h: 0, r: 0, on: false },
     seen: new Int32Array(6), seenI: 0,
   };
@@ -113,7 +117,7 @@ export function createGame(opts = {}) {
   };
 
   const G = {
-    view, side, room, world, rng, input, run, fx, entities, events, hits, token, hero: null, boss: null,
+    view, side, room, world, rng, input, run, fx, entities, events, hits, token, hero: null, boss: null, guardian: null,
     get tick() { return tick; },
   };
 
@@ -183,10 +187,17 @@ export function createGame(opts = {}) {
     if (kind === 'enemy' || kind === 'boss') { hostiles++; G.emit('spawn', e.x, e.y, e); }
     return e;
   };
-  G.spawnEnemy = (type, x, y) => {
+  // o.guardian: a guardian (AUDIT A8): GUARDIAN.hp times the health. Its death drops a print key ('key' event,
+  // kind = o.guardian.key) on the floor under it. o.guardian.name names it on the HUD bar.
+  G.spawnEnemy = (type, x, y, o) => {
     if (type === 'latchup') return placeBoss(G, { x, y });
     if (!ENEMY_TYPES[type] || !ENEMIES[type]) throw new Error('game: unknown enemy ' + type);
-    return G.spawn('enemy', type, x, y);
+    const e = G.spawn('enemy', type, x, y);
+    if (o && o.guardian) {
+      e.guardian = o.guardian; e.hpMax = Math.round(e.hpMax * GUARDIAN.hp); e.hp = e.hpMax; e.r *= GUARDIAN.scale;
+      G.guardian = e;
+    }
+    return e;
   };
   // A shot. It flies, it dies on a solid tile, and it carries one hit.
   G.shoot = (owner, type, def, x, y, vx, vy, g = 0, life = 180, r = 3) => {
@@ -256,6 +267,11 @@ export function createGame(opts = {}) {
       G.emit('kill', e.x, e.y, by, e, amount, e.type, cx, cy, ux, uy, STRENGTH.kill, scrap, cells);
       dropLoot(e, scrap, cells);
       if (T.onDeath) T.onDeath(G, e);
+      if (e.guardian) {
+        const ky = side ? floorBelow(world, e.x, e.y) : e.y;
+        G.emit('key', e.x, ky, by, e, 0, e.guardian.key || '');
+        if (G.guardian === e) G.guardian = null;
+      }
     } else {
       G.emit('hit', e.x, e.y, by, e, amount, amount > 0 ? '' : 'immune', cx, cy, ux, uy, amount > 0 ? STRENGTH[def.stop] || STRENGTH.light : 0);
       // Poise: a wind-up is broken only by a heavy hit or a parry. An attack is broken only by a parry.
@@ -267,6 +283,15 @@ export function createGame(opts = {}) {
         if (T.moves !== false) { e.vx = (dx / l) * def.knock; e.vy = side ? 0 : (dy / l) * def.knock; }
       }
       if (T.onHurt) T.onHurt(G, e, amount);
+      if (e.guardian && e.guardian.adds && !e.shed && e.hp <= e.hpMax * GUARDIAN.shed) {
+        e.shed = true;
+        for (let i = 0; i < GUARDIAN.n; i++) {
+          const d = (i % 2 ? 1 : -1) * GUARDIAN.spread * (1 + (i >> 1));
+          const a = G.spawnEnemy(e.guardian.adds, e.x + d, e.y);
+          if (pointSolid(world, a.x, a.y)) { a.x = e.x; a.y = e.y; }
+        }
+        G.emit('guardian:shed', e.x, e.y, e, null, GUARDIAN.n, e.guardian.adds);
+      }
     }
     return killed ? 2 : 1;
   };
@@ -447,7 +472,7 @@ export function createGame(opts = {}) {
   const sp = opts.spawn || (side ? { x: 3 * T0, y: floorBelow(world, 3 * T0, room.heightPx / 2) } : { x: room.widthPx * 0.2, y: room.heightPx / 2 });
   G.hero.spawn(sp.x, sp.y);
   run.hp = G.hero.hp;
-  for (const e of opts.enemies || []) G.spawnEnemy(e.type, e.x, e.y);
+  for (const e of opts.enemies || []) G.spawnEnemy(e.type, e.x, e.y, e);
   if (opts.boss) placeBoss(G, opts.boss === true ? {} : opts.boss);
   // The first 'spawn' events stay in events until the first step, so the caller can read them.
 
@@ -456,6 +481,7 @@ export function createGame(opts = {}) {
     tells: tells.list,
     get hero() { return G.hero; },
     get boss() { return G.boss; },
+    get guardian() { return G.guardian; },
     get tick() { return tick; },
     step,
     spawnEnemy: G.spawnEnemy,

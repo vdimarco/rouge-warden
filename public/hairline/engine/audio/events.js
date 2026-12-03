@@ -56,6 +56,8 @@ export const EVENT_SFX = Object.freeze({
 // Game events that make no sound of their own, each with the reason. A test checks that every game event type is
 // in EVENT_SFX or here.
 export const SILENT = Object.freeze({
+  'game:guardian:shed': 'each new particle sounds with its own spawn',
+  'game:key': 'the guardian falls with the kill sound; the key sounds when the hero takes it (ability)',
   'game:aggro': 'the tell that follows is the warning',
   'game:attack': 'the tell ends on the attack; the hit or the hurt sounds',
   'game:guard': 'the parry or the block sounds when it works',
