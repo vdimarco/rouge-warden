@@ -20,7 +20,8 @@ function bodyClips(view) {
   const hip = (y) => [0, y];
   const legs = (a, b, c, d) => ({ ['thigh' + N]: R(a), ['shin' + N]: R(b), ['thigh' + F]: R(c), ['shin' + F]: R(d) });
   const body = (torso, head, hy) => ({ torso: R(torso), head: is3 ? { rx: head } : head, hip: hip(hy) });
-  const arm = (up, fore, side = 'R') => ({ ['upperArm' + side]: R(up), ['foreArm' + side]: R(fore) });
+  // With no side the weapon is held in both hands, so the near arm shows in front of the torso.
+  const arm = (up, fore, side) => (side ? { ['upperArm' + side]: R(up), ['foreArm' + side]: R(fore) } : { upperArmR: R(up), foreArmR: R(fore), upperArmL: R(up), foreArmL: R(fore) });
   const swap = (b) => {
     const o = { ...b };
     const a = ['thigh', 'shin'];
