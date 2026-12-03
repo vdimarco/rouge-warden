@@ -81,4 +81,44 @@ t('mask flags combine', () => {
   assert.equal(maskFlags('none'), 0);
   assert.throws(() => maskFlags('glow'), /unknown mask/);
 });
+t('ramp cache: a second lookup is a hit and makes no row (AUDIT E6)', () => {
+  const rt = createRampTable('B1', { strict: true });
+  const rows0 = rt.count;
+  const c0 = rt.cacheStats();
+  const a = rt.resolve({ ramp: 'warm' });
+  const b = rt.resolve({ ramp: ['#3a1d10', '#6b3216', '#a2501f', '#d9772c'] });
+  const f = rt.resolve({ palette: '#3fe0ff' });
+  const c1 = rt.cacheStats();
+  assert.equal(c1.misses - c0.misses, 3);
+  const rows1 = rt.count;
+  // Same name, a NEW array with the same colours (views build one per frame), same flat colour.
+  for (let i = 0; i < 50; i++) {
+    assert.equal(rt.resolve({ ramp: 'warm' }), a);
+    assert.equal(rt.resolve({ ramp: ['#3a1d10', '#6b3216', '#a2501f', '#d9772c'] }), b);
+    assert.equal(rt.resolve({ palette: '#3fe0ff' }), f);
+  }
+  const c2 = rt.cacheStats();
+  assert.equal(c2.misses, c1.misses, 'no miss on repeat');
+  assert.equal(c2.hits - c1.hits, 150);
+  assert.equal(rt.count, rows1, 'no new rows');
+  assert.ok(rows1 >= rows0);
+  // A ramp that is a prefix of another one is a different row.
+  const short = rt.resolve({ ramp: ['#3a1d10', '#6b3216', '#a2501f'] });
+  assert.notEqual(short, b);
+  // A name that is registered again points at the new row.
+  rt.registerRamp('warm', ['#2a3238', '#4a555c', '#7d8a90']);
+  assert.notEqual(rt.resolve({ ramp: 'warm' }), a);
+  // A palette switch drops the cache: old rows are gone, the lookup works again.
+  rt.setPalette('B2');
+  const w2 = rt.resolve({ ramp: 'warm' });
+  assert.ok(w2 < rt.count);
+  assert.throws(() => rt.resolve({ ramp: ['#3a1d10', '#6b3216', '#a2501f', '#d9772c'] }), /not in palette/);
+});
+t('mask flags: noglow bit, empty mask, array with one entry', () => {
+  assert.equal(maskFlags('noglow'), 8);
+  assert.equal(maskFlags(['outline', 'noglow']), 9);
+  assert.equal(maskFlags(undefined), 0);
+  assert.equal(maskFlags(['outline']), 1);
+  assert.throws(() => maskFlags(['outline', 'glow']), /unknown mask/);
+});
 console.log(`render.test: ${n} passed`);

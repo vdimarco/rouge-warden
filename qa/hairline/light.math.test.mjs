@@ -1,7 +1,8 @@
 // Light math, grade LUT, ramps, occluder raster, quality ladder. Run: node qa/hairline/light.math.test.mjs
 import assert from 'node:assert/strict';
-import { parseColor, flicker, packLights, rasterizeOccluders } from '../../public/hairline/engine/light/lightmath.js';
-import { buildGradeLUT, buildRampData, LUT_SIZE } from '../../public/hairline/engine/light/grade.js';
+import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds } from '../../public/hairline/engine/light/lightmath.js';
+import { buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from '../../public/hairline/engine/light/grade.js';
+import { hexToRgb } from '../../public/hairline/engine/core/config.js';
 import { createQualityLadder, QUALITY } from '../../public/hairline/engine/light/quality.js';
 import { paletteFor, PALETTES } from '../../public/hairline/engine/core/config.js';
 
@@ -138,6 +139,98 @@ t('quality settings follow the spec ladder', () => {
   assert.equal(QUALITY.low.steps, 8); assert.equal(QUALITY.low.aoTaps, 0);
   assert.equal(QUALITY.medium.steps, 16); assert.equal(QUALITY.medium.aoTaps, 4);
   assert.equal(QUALITY.high.steps, 24); assert.equal(QUALITY.high.aoTaps, 6); assert.equal(QUALITY.high.soft, true);
+});
+
+t('packLights: a reused result gives the same numbers and the same arrays', () => {
+  const ls = [];
+  for (let i = 0; i < 20; i++) ls.push({ x: i, y: i * 2, z: 3, color: i % 2 ? '#ffd08a' : [0.2, 0.4, 0.6], radius: 50 + i, intensity: 0.5 + i / 40, shadow: i % 3 === 0, kind: i === 4 ? 'spot' : 'point', dir: 1, cone: 1 });
+  const fresh = packLights(ls, 1.5);
+  const reuse = packLights(ls.slice(0, 3), 0.2);
+  const again = packLights(ls, 1.5, 16, 8, reuse);
+  assert.equal(again, reuse); assert.equal(again.L0, reuse.L0);
+  assert.equal(again.count, fresh.count); assert.equal(again.shadowCount, fresh.shadowCount);
+  assert.deepEqual(Array.from(again.L0), Array.from(fresh.L0));
+  assert.deepEqual(Array.from(again.L1), Array.from(fresh.L1));
+  assert.deepEqual(Array.from(again.L2), Array.from(fresh.L2));
+  assert.deepEqual(again.order, fresh.order);
+  // Shadow casters first, in list order. Then the others, in list order.
+  assert.deepEqual(fresh.order.slice(0, 7), [0, 3, 6, 9, 12, 15, 18]);
+  assert.equal(fresh.shadowCount, 7);
+  assert.deepEqual(fresh.order.slice(7, 10), [1, 2, 4]);
+  // A shorter list after a longer one leaves no stale light behind.
+  const short = packLights(ls.slice(0, 1), 0, 16, 8, again);
+  assert.equal(short.count, 1);
+  assert.ok(Array.from(short.L0).slice(4).every((v) => v === 0));
+});
+t('occluder signature: equal lists give equal numbers, a moved one differs', () => {
+  const a = [{ type: 'rect', x: 10, y: 20, w: 12, h: 18 }, { type: 'poly', x: 5, y: 5, pts: [0, -3, 3, 3, -3, 3], height: 8 }];
+  const b = JSON.parse(JSON.stringify(a));
+  const sa = occluderSignature(a).slice(), sb = occluderSignature(b).slice();
+  assert.deepEqual(sa, sb);
+  b[0].x = 11;
+  assert.notDeepEqual(occluderSignature(b).slice(), sa);
+  b[0].x = 10; b[1].pts[1] = -4;
+  assert.notDeepEqual(occluderSignature(b).slice(), sa);
+  const out = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9];
+  assert.equal(occluderSignature([], out).length, 0, 'the reused array is cut to size');
+});
+t('occluder map: a reused buffer with the old box cleared equals a fresh map (AUDIT E5)', () => {
+  const w = 96, h = 64;
+  const lists = [
+    [{ type: 'rect', x: 20, y: 20, w: 12, h: 18 }, { type: 'circle', x: 60, y: 30, r: 7, height: 10 }],
+    [{ type: 'rect', x: 23, y: 21, w: 12, h: 18 }, { type: 'poly', x: 70, y: 40, pts: [0, -8, 8, 6, -8, 6] }],
+    [{ type: 'rect', x: -4, y: 60, w: 20, h: 20 }],
+    [],
+    [{ type: 'circle', x: 95, y: 2, w: 9 }],
+  ];
+  const buf = new Uint8Array(w * h * 2);
+  let box = [0, 0, 0, 0];
+  for (const list of lists) for (const origin of [{ x: 0, y: 0 }, { x: 3, y: -2 }]) {
+    for (let y = box[1]; y < box[3]; y++) buf.fill(0, (y * w + box[0]) * 2, (y * w + box[2]) * 2);
+    box = occluderBounds(list, w, h, origin).slice();
+    rasterizeOccluders(list, w, h, origin, buf);
+    const fresh = rasterizeOccluders(list, w, h, origin);
+    assert.deepEqual(Array.from(buf), Array.from(fresh));
+    // Every drawn pixel is inside the box.
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (fresh[(y * w + x) * 2]) assert.ok(x >= box[0] && x < box[2] && y >= box[1] && y < box[3], `pixel ${x},${y} outside box ${box}`);
+    }
+  }
+});
+t('grade LUT: every palette colour looked up through the LUT is itself (dark colours too)', () => {
+  const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+  for (const id of ['HUB', 'B1', 'B2', 'B3']) {
+    const pal = paletteFor(id), lut = buildGradeLUT(pal);
+    for (const h of pal) {
+      const c = hexToRgb(h), got = lutLookup(lut, c.map((v) => v / 255));
+      // Two palette colours that are nearly the same (B3 has a pair 8 units apart) may swap.
+      assert.ok(far(c, got) <= 8, `${id} ${h} came back as ${got}`);
+    }
+  }
+  assert.equal(lutIndex(0), 0); assert.equal(lutIndex(1), LUT_SIZE - 1);
+  // The dark quarter of the range gets half of the cells.
+  assert.equal(lutIndex(0.25), Math.round(0.5 * (LUT_SIZE - 1)));
+});
+t('grade LUT: a warm light on the dark teal ramp never comes out darker than a dimmer one', () => {
+  // The case that made a dark disc under an amber lamp: tint, restore the step brightness, look up.
+  const pal = paletteFor('B1'), lut = buildGradeLUT(pal);
+  const ramp = ['#04080c', '#08121a', '#0c1c26', '#12303a'];
+  const lw = [0.299, 0.587, 0.114];
+  const luma = (c) => c[0] * lw[0] + c[1] * lw[1] + c[2] * lw[2];
+  let last = -1;
+  for (let k = 0; k <= 2.0001; k += 0.05) {
+    const L = [0.3 + k * 1.0, 0.29 + k * 0.7, 0.28 + k * 0.24];
+    const f = luma(L);
+    const tint = L.map((v) => Math.min(2.5, v / f));
+    const stp = Math.max(0, Math.min(7, Math.floor(4 + (f - 1) * 3.5 + 0.5)));
+    const base = hexToRgb(ramp[Math.round(stp * 3 / 7)]).map((v) => v / 255);
+    let c = base.map((v, i) => v * (1 + (tint[i] - 1) * 0.5));
+    const sc = Math.max(0.5, Math.min(2, luma(base) / Math.max(luma(c), 1e-4)));
+    c = c.map((v) => v * sc);
+    const out = luma(lutLookup(lut, c));
+    assert.ok(out >= last - 1e-9, `brightness fell at light ${k.toFixed(2)}: ${out} < ${last}`);
+    last = out;
+  }
 });
 
 console.log(`${n} tests passed`);
