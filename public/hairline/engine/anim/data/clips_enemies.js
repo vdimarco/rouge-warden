@@ -40,13 +40,14 @@ export const KILLER_PARTICLE_CLIPS = [
 ];
 
 // E2 Via Void (round 6: 4 tendrils in two pieces each; the clips sway them, the flange does not turn).
+// The idle clip does not key `grow`: views/actors.js sets it from the game's `size`, so the hole grows as the void does.
 // sway(v, w): the lower pieces lean by v (alternating), the upper pieces bend on by w.
 const sway = (v, w = v) => ({ tl0: v, tl1: -v, tl2: v, tl3: -v, tu0: w, tu1: -w, tu2: w, tu3: -w });
 export const VIA_VOID_CLIPS = [
   { id: 'idle_grow', frames: 24, fps: 12, loop: true, keys: loop(24, [
-    K(0, { ring: [0, 0], ...sway(-10, -14) }, { grow: 0.35, open: 0 }),
+    K(0, { ring: [0, 0], ...sway(-10, -14) }, { open: 0 }),
     K(6, { ...sway(0, 12) }, null, 'io'),
-    K(12, { ...sway(10, 14) }, { grow: 0.45 }, 'io'),
+    K(12, { ...sway(10, 14) }, null, 'io'),
     K(18, { ...sway(0, -12) }, null, 'io'),
   ]) },
   // Telegraph: 30 ticks. The tendrils stand up stiff and spread, the hole opens to full size and the hot rim blinks on.

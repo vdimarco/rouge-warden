@@ -2,10 +2,11 @@
 
 export const bone = (id, parent, pos, extra) => ({ id, parent, pos, len: 0, ...(extra || {}) });
 
-// One part. `ramp` is a list of palette slots, dark to light. One slot is a flat colour.
+// One part. `ramp` is a list of palette slots, dark to light. One slot is one flat step: it is written three times,
+// so the renderer keeps that exact colour in any light (a single colour would be shaded through its nearest ramp).
 // o: { at, bevel (px, 0 = flat), glow (k), glowSlot, light, outline ('none' | a slot), scale (param), when (param), join }
 export function part(id, boneId, prim, z, ramp, o = {}) {
-  const p = { id, bone: boneId, prim, z, mat: { ramp }, bevel: o.bevel ? { mode: 'sdf', px: o.bevel } : { mode: 'flat' }, outline: o.outline || 'none' };
+  const p = { id, bone: boneId, prim, z, mat: { ramp: ramp.length === 1 ? [ramp[0], ramp[0], ramp[0]] : ramp }, bevel: o.bevel ? { mode: 'sdf', px: o.bevel } : { mode: 'flat' }, outline: o.outline || 'none' };
   if (o.at) p.at = o.at;
   if (o.glow) p.emissive = { slot: o.glowSlot || ramp[ramp.length - 1], k: o.glow, ...(o.light ? { light: o.light } : {}) };
   if (o.scale) p.paramScale = o.scale;

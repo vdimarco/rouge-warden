@@ -13,35 +13,37 @@ const PARAMS = [{ id: 'grow', def: 0.35, min: 0.35, max: 1 }, { id: 'open', def:
 const BOXES = { hurt: [{ id: 'hole', shape: 'circle', bone: 'core', at: [0, 0], r: 9, state: 'always', scaleParam: 'grow', rMin: 3 }], hit: [] };
 const CHAINS = [{ id: 'tendrilSway', kind: 'spring', root: 'ring', n: 4, stick: 0, k: 120, zeta: 0.7 }];
 
-// roots: [x, y, dx, dy] of each tendril: where it leaves the rim and which way it grows. Lower piece 7 px, upper 6 px.
+// roots: [x, y, dx, dy] of each tendril: where it leaves the rim and which way it grows. Lower piece 8 px, upper 7 px.
 function bones(roots) {
   const list = [bone('root', null, [0, 0]), bone('ring', 'root', [0, 0], { len: 12, dir: [1, 0] })];
-  roots.forEach((t, i) => list.push(bone('tl' + i, 'ring', [t[0], t[1]], { len: 7, dir: [t[2], t[3]], lim: [-40, 40] })));
+  roots.forEach((t, i) => list.push(bone('tl' + i, 'ring', [t[0], t[1]], { len: 8, dir: [t[2], t[3]], lim: [-40, 40] })));
   list.push(bone('core', 'root', [0, 0], { len: 8, dir: [1, 0], mount: 'mouth' }));
-  roots.forEach((t, i) => list.push(bone('tu' + i, 'tl' + i, [t[2] * 7, t[3] * 7], { len: 6, dir: [t[2], t[3]], lim: [-50, 50] })));
+  roots.forEach((t, i) => list.push(bone('tu' + i, 'tl' + i, [t[2] * 8, t[3] * 8], { len: 7, dir: [t[2], t[3]], lim: [-50, 50] })));
   return list;
 }
 const tendrils = (z) => [
-  part('tendrils', 'ring', { ...seg(0, 0, 0, 7, 0.5), perBone: 'tl*' }, z, ['CU_3'], { glow: 0.2 }),
-  part('tendrilTips', 'ring', { ...seg(0, 0, 0, 6, 0.5), perBone: 'tu*' }, z + 1, ['CU_5'], { glow: 0.5 }),
+  part('tendrils', 'ring', { ...seg(0, 0, 0, 8, 0.5), perBone: 'tl*' }, z, ['CU_5'], { glow: 0.3 }),
+  part('tendrilTips', 'ring', { ...seg(0, 0, 0, 7, 0.5), perBone: 'tu*' }, z + 1, ['CU_6'], { glow: 0.6 }),
 ];
 const rig = (id, axes, size, roots, parts) => ({
   schema: 'hairline.rig/1', id, view: 'side', axes, size, palette: PALETTE, params: PARAMS, bones: bones(roots), parts,
   chains: CHAINS, boxes: BOXES, clips: [], biomes: ['B1'], role: 'enemy',
 });
 
-// Side room. Floor line at y -13.
-const F = -10;
-const side = rig('via_void', 'x right, y up, origin 13 px above the floor', [28, 26],
-  [[-10, F + 1, -0.26, 0.97], [-4, F + 1, 0.17, 0.98], [4, F + 1, -0.17, 0.98], [10, F + 1, 0.26, 0.97]], [
+// Side room. Floor line at y -13. The flange is seen a little from above, as the stage top of the room is.
+const F = -9;
+const side = rig('via_void', 'x right, y up, origin 13 px above the floor', [28, 30],
+  [[-11, F + 1, -0.26, 0.97], [-5, F + 3, 0.17, 0.98], [5, F + 3, -0.17, 0.98], [11, F + 1, 0.26, 0.97]], [
     ...tendrils(1),
-    part('flange', 'root', oval(14, 3), 3, ['CU_2', 'CU_3', 'CU_4'], { at: [0, F - 0.5], outline: 'OUT' }),
-    part('lip', 'root', oval(12, 1.5), 4, ['CU_5'], { at: [0, F + 1] }),
-    part('hotRim', 'core', oval(10, 2), 5, ['HOT'], { at: [0, F + 1], glow: 0.9, scale: 'grow', when: 'open' }),
-    part('core', 'core', oval(9, 1.5), 6, ['VOID'], { at: [0, F + 1], scale: 'grow' }),
-    part('crackA', 'root', seg(-9, F + 2, -7, F - 2, 0.5), 7, ['CU_1'], { when: 'crack' }),
-    part('crackB', 'root', seg(7, F + 2, 10, F - 1, 0.5), 8, ['CU_1'], { when: 'crack' }),
-    part('notch', 'root', box(3, 3), 9, ['VOID'], { at: [12.5, F - 1.5], when: 'crack' }),
+    part('edge', 'root', oval(14, 4), 3, ['CU_2'], { at: [0, F - 2], outline: 'OUT' }),
+    part('flange', 'root', oval(14, 4), 4, ['CU_4'], { at: [0, F], outline: 'OUT' }),
+    part('lip', 'root', oval(11, 3), 5, ['CU_5'], { at: [0, F] }),
+    part('hotRim', 'core', oval(10.5, 3), 6, ['HOT'], { at: [0, F], glow: 0.9, scale: 'grow', when: 'open' }),
+    part('wall', 'core', oval(9.5, 2.5), 7, ['CU_2'], { at: [0, F], scale: 'grow' }),
+    part('core', 'core', oval(9, 2), 8, ['VOID'], { at: [0, F + 0.5], scale: 'grow' }),
+    part('crackA', 'root', seg(-13, F + 1, -10, F - 3, 0.5), 9, ['CU_1'], { when: 'crack' }),
+    part('crackB', 'root', seg(8, F - 3, 11, F - 5, 0.5), 10, ['CU_1'], { when: 'crack' }),
+    part('notch', 'root', box(3, 3), 11, ['VOID'], { at: [12.5, F + 1.5], when: 'crack' }),
   ]);
 
 // Plan room: from above.

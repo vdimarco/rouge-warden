@@ -3,7 +3,7 @@
 // LOCKED.md asks for flat-sided blocks, not pipes, so each layer is a square drum under a wider teal flange, drawn in
 // the 2:1 projection of views/solid.js (a square of half side s is a diamond 4s wide and 2s tall). Three faces per
 // block, one flat ramp step each: top light, left mid, right dark.
-// About 97 px tall: 3 legs (two in front, one behind the plume), a hot plume from the vent to the underside, four
+// About 100 px tall: 3 legs (two in front, one behind the plume), a hot plume from the vent to the underside, four
 // layers that get narrower, a cap with a port. Origin: the centre of the feet, on the deck.
 // Params (views/actors.js sets all but `charge`):
 //   core     0.3 to 1: the size of the core window in the front corner of layer 1 and of the plume. 0.3 + 0.7 x boss.gain.
@@ -56,7 +56,7 @@ function layer(k, d, dh, f, fh) {
 
 const LEG = { outline: 'OUT' };
 export default {
-  schema: 'hairline.rig/1', id: 'latchup_tq', view: 'side', axes: 'drawn for the solid (three-quarter) view; x right, y up, origin at the centre of the feet', size: [64, 97],
+  schema: 'hairline.rig/1', id: 'latchup_tq', view: 'side', axes: 'drawn for the solid (three-quarter) view; x right, y up, origin at the centre of the feet', size: [72, 100],
   palette: PALETTE,
   params: [
     { id: 'core', def: 0.3, min: 0.3, max: 1 }, { id: 'p2', def: 0, min: 0, max: 1 }, { id: 'p3', def: 0, min: 0, max: 1 },
@@ -65,7 +65,7 @@ export default {
   bones: [
     bone('root', null, [0, 0]),
     bone('legs', 'root', [0, 0]),
-    bone('body', 'root', [0, 27]),
+    bone('body', 'root', [0, 30]),
     bone('l1', 'body', [0, 0]),
     bone('l2', 'l1', [0, 18]),
     bone('l3', 'l2', [0, 14]),
@@ -74,27 +74,27 @@ export default {
   ],
   parts: [
     // The third leg, behind the plume.
-    part('legBack', 'legs', seg(0, 30, 0, 17, 2), 1, ['CU_2'], LEG),
-    part('footBack', 'legs', oct(5), 2, ['CU_2'], { at: [0, 16], outline: 'OUT' }),
+    part('legBack', 'legs', seg(0, 32, 0, 19, 2), 1, ['CU_2'], LEG),
+    part('footBack', 'legs', oct(5), 2, ['CU_2'], { at: [0, 18], outline: 'OUT' }),
     // The plume: hot gas from the vent in the deck to the underside. Three flat steps. It widens with the gain.
-    part('plume', 'legs', box(12, 22, 3), 3, ['HOT'], { at: [0, 12], glow: 0.8, scale: 'core' }),
-    part('plumeMid', 'legs', box(8, 20, 2), 4, ['AMBER'], { at: [0, 12], glow: 0.9, scale: 'core' }),
-    part('plumeCore', 'legs', box(4, 18, 1), 5, ['WHITE'], { at: [0, 12], glow: 1, scale: 'core' }),
-    part('plumeLatch', 'legs', box(12, 22, 3), 6, ['WHITE'], { at: [0, 12], glow: 1.2, scale: 'core', when: 'latch' }),
+    part('plume', 'legs', box(12, 24, 3), 3, ['HOT'], { at: [0, 13], glow: 0.8, scale: 'core' }),
+    part('plumeMid', 'legs', box(8, 22, 2), 4, ['AMBER'], { at: [0, 13], glow: 0.9, scale: 'core' }),
+    part('plumeCore', 'legs', box(4, 20, 1), 5, ['WHITE'], { at: [0, 13], glow: 1, scale: 'core' }),
+    part('plumeLatch', 'legs', box(12, 24, 3), 6, ['WHITE'], { at: [0, 13], glow: 1.2, scale: 'core', when: 'latch' }),
     // The two front legs: a thigh from the underside out to a knee, a shin down to a foot pad.
-    part('footL', 'legs', oct(6), 7, ['CU_2', 'CU_3', 'CU_4'], { at: [-27, 2], outline: 'OUT' }),
-    part('footR', 'legs', oct(6), 8, ['CU_2', 'CU_3', 'CU_4'], { at: [27, 2], outline: 'OUT' }),
-    part('shinL', 'legs', seg(-26, 4, -23, 17, 2.5), 9, ['CU_2', 'CU_3', 'CU_4'], { bevel: 1, ...LEG }),
-    part('shinR', 'legs', seg(26, 4, 23, 17, 2.5), 10, ['CU_1', 'CU_2', 'CU_3'], { bevel: 1, ...LEG }),
-    part('thighL', 'legs', seg(-23, 17, -14, 27, 3), 11, ['CU_2', 'CU_3', 'CU_4'], { bevel: 1, ...LEG }),
-    part('thighR', 'legs', seg(23, 17, 14, 27, 3), 12, ['CU_1', 'CU_2', 'CU_3'], { bevel: 1, ...LEG }),
-    part('kneeL', 'legs', circle(3.5), 13, ['T_1', 'T_3', 'T_4'], { at: [-23, 17], bevel: 1, ...LEG }),
-    part('kneeR', 'legs', circle(3.5), 14, ['T_1', 'T_2', 'T_3'], { at: [23, 17], bevel: 1, ...LEG }),
+    part('footL', 'legs', oct(6), 7, ['CU_2', 'CU_3', 'CU_4'], { at: [-33, 2], outline: 'OUT' }),
+    part('footR', 'legs', oct(6), 8, ['CU_2', 'CU_3', 'CU_4'], { at: [33, 2], outline: 'OUT' }),
+    part('shinL', 'legs', seg(-32, 4, -28, 18, 2.5), 9, ['CU_3', 'CU_4', 'CU_5'], { bevel: 1, ...LEG }),
+    part('shinR', 'legs', seg(32, 4, 28, 18, 2.5), 10, ['CU_2', 'CU_3', 'CU_4'], { bevel: 1, ...LEG }),
+    part('thighL', 'legs', seg(-28, 18, -17, 29, 3), 11, ['CU_3', 'CU_4', 'CU_5'], { bevel: 1, ...LEG }),
+    part('thighR', 'legs', seg(28, 18, 17, 29, 3), 12, ['CU_2', 'CU_3', 'CU_4'], { bevel: 1, ...LEG }),
+    part('kneeL', 'legs', circle(3.5), 13, ['T_1', 'T_3', 'T_4'], { at: [-28, 18], bevel: 1, ...LEG }),
+    part('kneeR', 'legs', circle(3.5), 14, ['T_1', 'T_2', 'T_3'], { at: [28, 18], bevel: 1, ...LEG }),
     // Four layers, bottom to top.
-    ...layer(1, 12, 12, 14.5, 6),
-    ...layer(2, 10.5, 8, 12.5, 6),
-    ...layer(3, 9, 8, 11, 5),
-    ...layer(4, 8, 7, 9.5, 5),
+    ...layer(1, 14, 12, 17, 6),
+    ...layer(2, 12, 8, 15, 6),
+    ...layer(3, 10.5, 8, 13, 5),
+    ...layer(4, 9, 7, 11, 5),
     // The core window in the front corner of layer 1: a dark bezel and three flat steps that grow with `core`.
     part('bezel', 'l1', box(14, 12, 1), 70, ['INK'], { at: [0, -6], outline: 'OUT' }),
     part('bezelIn', 'l1', box(12, 10), 71, ['CU_1'], { at: [0, -6] }),
@@ -107,8 +107,8 @@ export default {
     part('coreOpen', 'l1', box(12, 10), 78, ['GREEN'], { at: [0, -6], glow: 0.9, when: 'exposed' }),
     part('coreOpenIn', 'l1', box(6, 4), 79, ['WHITE'], { at: [0, -6], glow: 1, when: 'exposed' }),
     // The cap and its port.
-    part('seam', 'l4', box(34, 3), 168, ['WHITE'], { at: [0, 12.5], glow: 1.2, when: 'p3' }),
-    ...block('cap', 'cap', 6.5, 5, 0, 170, 'CU_5', 'CU_4', 'CU_2'),
+    part('seam', 'l4', box(40, 3), 168, ['WHITE'], { at: [0, 12.5], glow: 1.2, when: 'p3' }),
+    ...block('cap', 'cap', 7.5, 5, 0, 170, 'CU_5', 'CU_4', 'CU_2'),
     part('port', 'cap', box(4, 5), 174, ['CU_3', 'CU_4', 'CU_5'], { at: [0, 8], outline: 'OUT' }),
     part('portLamp', 'cap', box(2, 2), 175, ['CY'], { at: [0, 9], glow: 0.9 }),
     part('portLamp2', 'cap', box(2, 2), 176, ['AMBER'], { at: [0, 9], glow: 0.9, when: 'p2' }),

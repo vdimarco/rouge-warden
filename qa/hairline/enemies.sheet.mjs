@@ -2,8 +2,7 @@
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/enemies.sheet.mjs [side plan solid]
 //   OUT=<dir> (default games/hairline/refs/round6)   SCALE=4
 // Each picture is the real room at SCALE with twelve enemies placed by hand through window.__hl.game: the four types
-// in columns (killer particle, via void, SEU strike, hot carrier), and three rows: at rest, in the wind-up (tell 0.9,
-// so the white frame of the last ticks shows on some), and hit (entity.flash 5: white and pushed 2 px; the via void
+// in columns (killer particle, via void, SEU strike, hot carrier), and three rows: at rest, in the wind-up (tell 0.6), and hit (entity.flash 5: white and pushed 2 px; the via void
 // row is at half hp, so its rim is cracked). The solid picture also has Latch-up. The game is not stepped after the
 // placing, only views/actors.js, so every enemy holds its pose. Files: enemies_<view>.png, and for the solid room
 // boss_<state>.png (rest at gain 0.2, wind-up of the rings, phase 2 at gain 0.6, phase 3 latched, staggered, hit).
@@ -28,7 +27,7 @@ const errors = [];
 const GRID = {
   side: { x: 150, y: 150, dx: 46, dy: 34, vx: 150, vdx: 44 },
   plan: { x: 150, y: 96, dx: 50, dy: 44 },
-  solid: { x: 14, y: 250, dx: 24, dy: 40 },
+  solid: { x: 14, y: 330, dx: 24, dy: 30 },
 };
 export const BOSS_STATES = [
   ['rest', { pose: 'idle', gain: 0.2, bossPhase: 1 }],
@@ -48,7 +47,7 @@ for (const view of VIEWS) {
   await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.__hl && window.__hl.game, null, { timeout: 90000 });
   const info = await page.evaluate(({ view, g }) => {
     const h = window.__hl, game = h.game;
-    h.step(2);
+    h.step(34);                 // past the spawn print of the room's own foes
     // The room's own foes leave the picture. The boss stays.
     for (const e of game.entities) if (e.kind === 'enemy') { e.x = -900; e.y = -900; e.px = e.x; e.py = e.y; }
     const types = ['killer_particle', 'via_void', 'seu_strike', 'hot_carrier'];
@@ -56,7 +55,7 @@ for (const view of VIEWS) {
     for (let row = 0; row < 3; row++) for (let c = 0; c < 4; c++) {
       const e = game.spawnEnemy(types[c], g.x + c * g.dx, g.y + row * g.dy);
       made.push(e);
-      e.pose = row === 1 ? 'windup' : 'patrol'; e.state = e.pose; e.tell = row === 1 ? (c & 1 ? 0.9 : 0.6) : 0; e.poseT = 12; e.size = 0.8;
+      e.pose = row === 1 ? 'windup' : 'patrol'; e.state = e.pose; e.tell = row === 1 ? 0.6 : 0; e.poseT = 12; e.size = 0.8;
       e.tx = 0.8; e.ty = c === 3 ? -0.6 : 0.6; e.vx = 60; e.vy = c === 3 && row === 0 ? 40 : -20; e.px = e.x - e.vx / 60; e.py = e.y - e.vy / 60;
       // In the side room a via void sits on the floor under its spawn place: the three stand side by side there.
       if (view === 'side' && c === 1) { e.x = g.vx + row * g.vdx; e.px = e.x; }

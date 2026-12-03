@@ -17,6 +17,7 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
   const react = Math.round(18 - 14 * skill);        // ticks before a new danger is seen
   const pRead = 0.5 + 0.48 * skill;                 // chance to read one tell right
   const parries = skill >= 0.7;
+  const jumps = skill >= 0.5;                       // it knows that a floor wave can be jumped; below that it rolls
   const healAt = 30 + 25 * skill;
   const out = { left: false, right: false, up: false, down: false, jump: false, attack: false, roll: false, parry: false, heal: false, interact: false };
   const seen = new Map();                            // danger id -> { since, ok, mark }
@@ -174,9 +175,20 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
         return out;
       }
       if (!evadeParry || !parries) {
-        if (evade <= (evRing ? 12 : 7)) {
-          // Roll through it, toward where it comes from. The roll's first 2 frames are open, and the roll closes
-          // on a ring fast, so the roll for a ring starts early.
+        if (evRing && side && jumps) {
+          // A ring is a low wave on the floor: jump it.
+          if (evade <= 8 && hero.ground) { out.jump = !jumpHeld; jumpHeld = out.jump; return out; }
+        } else if (evade <= (evRing && !side ? 6 : 7)) {
+          // Roll through it, toward where it comes from.
+          if (evRing && !side) {
+            // A ring: roll along a chord of it, so the roll ends as far from the vent as it began and the band
+            // crosses in the i-frames. Close to the vent: roll straight across.
+            const d = Math.hypot(evX, evY) || 1, c = Math.min(1, 34 / d), sn = Math.sqrt(1 - c * c), T = game.room.tileSize;
+            const ix = evX / d, iy = evY / d;
+            let rx = ix * c - iy * sn, ry = iy * c + ix * sn;
+            if (game.world.solidAt(Math.floor((hero.x + rx * 67) / T), Math.floor((hero.y + ry * 67) / T))) { rx = ix * c + iy * sn; ry = iy * c - ix * sn; }
+            evX = rx; evY = ry;
+          }
           go(evX, evY, side);
           if (side && !out.left && !out.right) out.right = true;
           out.roll = !rollHeld; rollHeld = out.roll;

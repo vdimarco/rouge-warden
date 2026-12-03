@@ -16,8 +16,8 @@ const side = {
     bone('glintB', 'body', [0, 0], { len: 2, dir: [-1, 1], lim: [-360, 360] }),
   ],
   parts: [
-    { ...part('spikes', 'body', { t: 'spikes', n: 8, r0: 5.5, len: 4, lenFlare: 6, w: 3.4, seed: 5 }, 1, ['ST_M', 'ST_L', 'ST_H'], { outline: 'OUT' }), paramScale: 'flare' },
-    part('core', 'body', circle(6.5), 2, ['ST_D', 'ST_M', 'ST_L', 'ST_H'], { bevel: 3, outline: 'OUT' }),
+    { ...part('spikes', 'body', { t: 'spikes', n: 8, r0: 5.5, len: 4, lenFlare: 6, w: 3.4, seed: 5 }, 1, ['ST_L', 'ST_L', 'ST_H'], { outline: 'OUT' }), paramScale: 'flare' },
+    part('core', 'body', circle(6.5), 2, ['ST_M', 'ST_L', 'ST_L', 'ST_H'], { bevel: 3, outline: 'OUT' }),
     part('shine', 'body', oval(2.5, 1.5), 3, ['ST_H'], { at: [-1, 3.5] }),
     part('underGlow', 'body', oval(4.5, 2), 4, ['GLINT'], { at: [0, -3.5], glow: 0.6 }),
     part('underCore', 'body', box(3, 1), 5, ['GOLD'], { at: [0, -4.5], glow: 0.5 }),

@@ -253,7 +253,7 @@ export function createActors() {
     // A flyer hangs over the floor: its shadow marks its place. A light marks it with a glow.
     if (!K.floor && !boss) {
       if (solid) disc(out, e.x, e.y, e.r * 0.7, K.glow ? PINK : STEEL, floorZ(3), K.glow ? 0.3 : 0);
-      else if (view === 'plan') disc(out, e.x - 4, e.y + 7, e.r * 0.7, K.glow ? PINK : SHADE, floorZ(3), K.glow ? 0.3 : 0);
+      else if (view === 'plan' && !K.glow) disc(out, e.x - 4, e.y + 7, e.r * 0.7, SHADE, floorZ(3));
     }
     // The tell: a hot hoop closes on the body, and a dash shows its line once it is locked.
     if (e.pose === 'windup' && !boss) {
