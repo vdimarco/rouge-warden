@@ -71,7 +71,8 @@ for (const view of ['side', 'plan', 'solid']) {
 
 // Plan (round 4, updated in round 5): flat floor tones, hard key shadows to the lower left of raised pieces, a
 // standing hero with a visor. Round 5 lit the floor (three tones, lamp wedges, a pool under the hero) and made
-// the shadows 24 to 30 px long in one flat step; qa/hairline/plan.e2e.mjs checks those in detail.
+// the shadows 24 to 30 px long in one flat step. Round 6: one lit zone, painted 24 px shadows, a warm floor-step
+// pool; qa/hairline/plan.e2e.mjs checks those in detail.
 {
   const page = await open('plan', '&quality=high');
   const px = await page.evaluate(() => { window.__hl.step(10, { down: true }); window.__hl.step(4); window.__hl.frame(); return Array.from(window.__hl.pixels(0, 0, 480, 270)); });
@@ -105,7 +106,8 @@ for (const view of ['side', 'plan', 'solid']) {
   for (let y = hy - 30; y <= hy; y++) for (let x = hx - 10; x < hx + 10; x++) { const c = at(x, y); if (c === '#5ff3ff' || c === '#e8ffff' || c === '#3fe0ff' || c === '#bff8ff') cyan++; if (c === '#f2e6d0' || c === '#c9b79a') cream++; }
   assert.ok(cyan >= 30, `plan: visor px ${cyan}`); assert.ok(cream >= 150, `plan: shell px ${cream}`);
   // Round 5: the hero stands in a warm pool, so the shadow is compared with the pool beside the feet, not with the floor.
-  assert.ok(lum(at(hx - 5, hy + 3)) < lum(at(hx + 9, hy + 3)) - 20 && at(hx + 9, hy + 3) === '#a2501f', `plan: the hero throws a shadow to the lower left of its feet (${at(hx - 5, hy + 3)} beside ${at(hx + 9, hy + 3)})`);
+  // Round 6: the pool is one warm floor step (#62504f), not the copper disc, and the shadow on it is the dark floor step.
+  assert.ok(lum(at(hx - 5, hy + 3)) < lum(at(hx + 9, hy + 3)) - 20 && at(hx + 9, hy + 3) === '#62504f' && at(hx - 5, hy + 3) === '#2b2536', `plan: the hero throws a shadow to the lower left of its feet (${at(hx - 5, hy + 3)} beside ${at(hx + 9, hy + 3)})`);
   ok(`plan: flat floor ${floorHex}, hard shadows to the lower left (block, wall, hero), lit lip, standing hero with visor`);
   await page.close();
 }
