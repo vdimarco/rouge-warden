@@ -273,8 +273,12 @@ t('side: walk up a 45 degree slope and back down, always grounded, no jitter', (
   }
   assert.ok(Math.min(...ys) <= FY - 63, `climbed ${FY - Math.min(...ys)}`);
   assert.equal(lost, 0, 'ground lost on the slope');
-  // y changes by at most 2 per tick (no jitter)
-  for (let i = 1; i < ys.length; i++) assert.ok(Math.abs(ys[i] - ys[i - 1]) <= 3, `jump at ${i}`);
+  // No jitter. The run is 189 px/s, so one tick moves 3 or 4 px along x and the same up a 45 degree slope.
+  // The limit was 3 px at 135 px/s. The climb also never goes back down.
+  for (let i = 1; i < ys.length; i++) {
+    assert.ok(Math.abs(ys[i] - ys[i - 1]) <= 4, `jump at ${i}`);
+    assert.ok(ys[i] <= ys[i - 1], `went down at ${i}`);
+  }
   // back down from the top of the block
   const h = rig(SLOPE); h.ctrl.spawn(150, 176); h.tick();
   let air = 0;
