@@ -320,7 +320,7 @@ void main() {
   // Halo. The bloom value picks a band (0..3). A band is a palette colour of the lamp's own hue,
   // so a cyan lamp gives a cyan halo on any surface. It is never added to the surface colour.
   float g = max(bloom.r, max(bloom.g, bloom.b));
-  if (g > 0.004) {
+  if (g > 0.004 && glow < 0.25) {   // a lamp pixel keeps its own colour
     vec3 hue = bloom / g;
     float lv = floor(min(g * uGlowGain, 1.0) * 3.0 + 0.5 + (b2 - 0.5) * uGlowBand);
     if (lv >= 1.0) {
