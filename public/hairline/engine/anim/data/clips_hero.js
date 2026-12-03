@@ -29,7 +29,7 @@ function bodyClips(view) {
   };
   const m = (...parts) => Object.assign({}, ...parts);
   const ARMED = { armed: 1 };
-  const roll = is3 ? (v) => ({ rx: v }) : (v) => v;
+  const roll = (v) => (is3 ? { rx: v } : { rz: v });
 
   const run0 = m(legs(32, -8, -28, -45), body(-4, 1, -0.5));
   const run1 = m(legs(18, -25, -38, -60), body(-5, 0, -1.2));

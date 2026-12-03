@@ -30,7 +30,8 @@ export function silhouetteMask(rgba, w, h, opts = {}) {
   const { tol = 40, paletteTol = 28, alphaMin = 128 } = opts;
   const out = new Uint8Array(w * h);
   const pal = opts.palette ? opts.palette.map(hexToRgb) : null;
-  const bg = opts.bg ? (typeof opts.bg === 'string' ? hexToRgb(opts.bg) : opts.bg) : (pal ? null : estimateBg(rgba, w, h));
+  // bg: hex string, [r,g,b], 'auto' (border estimate) or unset (auto in background mode, none in palette mode).
+  const bg = opts.bg === 'auto' || (!opts.bg && !pal) ? estimateBg(rgba, w, h) : opts.bg ? (typeof opts.bg === 'string' ? hexToRgb(opts.bg) : opts.bg) : null;
   for (let p = 0, i = 0; p < w * h; p++, i += 4) {
     if (rgba[i + 3] < alphaMin) continue;
     const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
@@ -96,7 +97,7 @@ export function compareImages(A, B, opts = {}) {
     cw = A.w; ch = A.h; a = mA; b = (B.w === A.w && B.h === A.h) ? mB : resizeMask(mB, B.w, B.h, A.w, A.h);
   } else { cw = ch = size; a = normalizeMask(mA, A.w, A.h, size); b = normalizeMask(mB, B.w, B.h, size); }
   const v = iou(a, b);
-  return { iou: v, differPct: (1 - v) * 100, areaA: maskArea(mA), areaB: maskArea(mB), w: cw, h: ch, maskA: a, maskB: b };
+  return { iou: v, differPct: (1 - v) * 100, areaA: maskArea(mA), areaB: maskArea(mB), w: cw, h: ch, maskA: a, maskB: b, bbA: maskBBox(mA, A.w, A.h), bbB: maskBBox(mB, B.w, B.h) };
 }
 
 // Diff image of two masks: both = light grey, only A = red, only B = cyan, none = dark.

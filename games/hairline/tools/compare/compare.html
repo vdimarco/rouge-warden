@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hairline reference compare</title>
+<style>
+  body { margin: 0; background: #0b0d14; color: #e8e2d4; font: 13px/1.4 monospace; padding: 12px; }
+  canvas { image-rendering: pixelated; border: 1px solid #333; margin: 4px; background: #000; }
+  .row { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  label { margin-right: 12px; }
+  #score { font-size: 18px; color: #5ff3ff; margin: 8px 0; }
+</style>
+</head>
+<body>
+<h3>Reference compare</h3>
+<div>
+  <label>Reference <input type="file" id="fref" accept="image/*"></label>
+  <label>Render <input type="file" id="frender" accept="image/*"></label>
+  <label>Align <select id="align"><option>bbox</option><option>none</option></select></label>
+  <label>Palette <select id="pal"><option value="">none</option><option>B1</option><option>B2</option><option>B3</option><option>HUB</option></select></label>
+  <button id="go">Compare</button>
+</div>
+<div id="score">load two images</div>
+<div class="row"><div>side by side<br><canvas id="side"></canvas></div>
+<div>overlay 50%<br><canvas id="overlay"></canvas></div>
+<div>diff (red: ref only, cyan: render only)<br><canvas id="diff"></canvas></div></div>
+<script type="module" src="compare.js"></script>
+</body>
+</html>
