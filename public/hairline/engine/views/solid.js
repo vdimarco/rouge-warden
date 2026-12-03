@@ -31,8 +31,7 @@ const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 const CYAN = '#3fe0ff';
 const PLATE_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);   // a halo never covers a plate of the stack
 const LAMP_MASK = Object.freeze(['noshadow']);
-const TEAL = ['#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#3fe0ff'];
-const DECK = LOOK.deck, LIT = LOOK.deckLit, WELL = LOOK.well, BRASS = LOOK.brass;
+const DECK = LOOK.deck, LIT = LOOK.deckLit;
 // World (x, y down, z) to screen. Orthographic 2:1.
 const sx = (x, z) => x - z;
 const sy = (x, y, z) => (x + z) / 2 + y;
@@ -347,7 +346,8 @@ export function createSolidView() {
 
   // A signal wire on a level plane, in world x and z. Rows on the screen from the top: 2 px of tinted deck, a
   // 3 px tube (cyan, a white-cyan core, cyan), 1 px of shade under the tube, 2 px of
-  // tinted deck. The tint is flat, one cool step of the deck. The tube and its core are lamps for the halo pass.
+  // tinted deck. The tint is flat, one cyan step (LOOK.deckTint; round 5 had a grey that did not read as light
+  // from the wire). The tube and its core are lamps for the halo pass.
   // The row under the tube is the shade tone of the deck: the tube stands on the deck.
   function wire(out, ax, az, bx, bz, y, z, k = 0.9) {
     // Each run is 2 px longer at both ends, so two runs close their corner.
@@ -363,7 +363,7 @@ export function createSolidView() {
   // The drop of a wire over the edge of the slab: the tube runs down the +x face to a socket. The face beside
   // it is tinted one step (teal on the navy panel).
   function drop(out, x, z, y1, key) {
-    faceX(out, x, z - 3.5, z + 3.5, 2, y1 + 1, WELL, 5, key, { id: 'dropTint' });
+    faceX(out, x, z - 3.5, z + 3.5, 2, y1 + 1, LOOK.slabSide, 7, key, { id: 'dropTint' });
     faceX(out, x, z - 1.5, z + 1.5, 0, y1, LOOK.cyan, 5, key + 1, { emissive: { color: CYAN, k: 0.9 }, height: 0, mask: LAMP_MASK, id: 'drop' });
     faceX(out, x, z - 0.5, z + 0.5, 0, y1, LOOK.cyan, 7, key + 2, { emissive: { color: CYAN, k: 0.9 }, height: 0, mask: LAMP_MASK, id: 'dropCore' });
     faceX(out, x, z - 2.5, z + 2.5, y1, y1 + 2, LOOK.steel, 5, key + 2, { id: 'dropSocket' });
@@ -392,38 +392,59 @@ export function createSolidView() {
       ground(out, x0 + 12, a, x1 - 12, b, 0, DECK, base - 1, KEY, ex);
       ground(out, x0 + 13.5, a + 1.5, x1 - 12, b, 0, DECK, base, KEY, ex);
     }
-    // Light on the deck: flat shapes with hard edges. The pool in front of the stack, then the glossy streak.
-    // Both use the lit ramp, whose shadow colours are the deck's, so a key shadow cuts through them as one shape.
+    // Light on the deck: flat shapes with hard edges. The pool in front of the stack, then the glossy streak:
+    // one band with a lighter core that runs the length of the deck. They use the lit ramps, whose shadow
+    // colours are the deck's, so a key shadow cuts through them as one shape.
     const lit = { height: 0, material: 2 };
     disc(out, SOLID_POOL.x, SOLID_POOL.z, SOLID_POOL.r, SOLID_POOL.sides, top, 0, LIT, 5, KEY + 1, { ...lit, id: 'stackPool' });
-    for (const [dz, wd] of SOLID_STREAK.bands) {
+    SOLID_STREAK.bands.forEach(([dz, wd], i) => {
       const a = SOLID_STREAK.z + dz, b = a + SOLID_STREAK.skew;
-      poly(out, [P(top.x0, 0, a), P(top.x1, 0, b), P(top.x1, 0, b + wd), P(top.x0, 0, a + wd)], LIT, 5, KEY + 1, { ...lit, id: 'streak' });
-    }
-    // Side faces: a frame in the shade tone of the deck with navy panels and rivets, under a light top lip.
-    faceZ(out, x0, x1, 0, h, z1, DECK, 3, KEY, ex);
-    faceX(out, x1, z0, z1, 0, h, DECK, 3, KEY, ex);
-    faceZ(out, x0, x1, 0, 2, z1, DECK, 6, KEY, ex);
-    faceX(out, x1, z0, z1, 0, 2, DECK, 4, KEY, ex);
-    faceX(out, x1, z0, z1, h - 2, h, DECK, 2, KEY, ex);
-    faceZ(out, x0, x1, h - 2, h, z1, DECK, 2, KEY, ex);
-    for (let z = -220; z < 220; z += 110) {
-      const a = z + 9, b = z + 101;
-      faceX(out, x1, a, b, 5, h - 4, WELL, 2, KEY, ex);
-      faceX(out, x1, a, b, 5, 7, WELL, 0, KEY, ex);                 // the shade under the upper lip
-      faceX(out, x1, a, b, h - 5, h - 4, WELL, 4, KEY, ex);         // the lit lower lip
-      for (const zz of [z + 4, z + 106]) {
-        const [px, py] = P(x1, h / 2, zz);
-        out.push({ type: 'rbox', x: px, y: Math.round(py), w: 2, h: 2, r: 0, ramp: DECK, step: B(5), normalMode: 'flat', z: KEY + 1 });
+      const quad = clipBox([[top.x0, a], [top.x1, b], [top.x1, b + wd], [top.x0, a + wd]], top.x0, top.z0, top.x1, top.z1);
+      convex(out, quad.map(([x, z]) => P(x, 0, z)), i ? LOOK.deckGloss : LIT, 5, KEY + 1, { ...lit, id: i ? 'streakCore' : 'streak' });
+    });
+    // Side faces (round 6): a navy face under a light lip, with a dark foot. The +z end (left on the screen) is
+    // one step lighter than the long +x side. Under the lip a 1 px shade row, over the foot a 1 px lit row.
+    const SD = LOOK.slabSide, y0 = SOLID_SIDE.lip, y1 = y0 + SOLID_SIDE.face;
+    faceZ(out, x0, x1, 0, h, z1, SD, 5, KEY, ex);
+    faceX(out, x1, z0, z1, 0, h, SD, 4, KEY, ex);
+    faceZ(out, x0, x1, 0, y0, z1, DECK, 6, KEY, ex);                // the lip
+    faceX(out, x1, z0, z1, 0, y0, DECK, 4, KEY, ex);
+    faceZ(out, x0, x1, y0, y0 + 1, z1, SD, 4, KEY, ex);             // the shade under the lip
+    faceX(out, x1, z0, z1, y0, y0 + 1, SD, 3, KEY, ex);
+    faceZ(out, x0, x1, y1 - 1, y1, z1, SD, 7, KEY, ex);             // the lit lower edge of the face
+    faceX(out, x1, z0, z1, y1 - 1, y1, SD, 5, KEY, ex);
+    faceZ(out, x0, x1, y1, h, z1, SD, 1, KEY, ex);                  // the foot
+    faceX(out, x1, z0, z1, y1, h, SD, 1, KEY, ex);
+    // Panel seams: a dark line with a lit line beside it. One brass rivet in the middle of each panel.
+    const sideRivet = (px, py, id) => {
+      out.push({ type: 'rbox', x: px, y: py + 1, w: 2, h: 2, r: 0, ramp: SD, step: B(1), normalMode: 'flat', z: KEY + 1, id });
+      out.push({ type: 'rbox', x: px, y: py, w: 2, h: 2, r: 0, ramp: DECK, step: B(4), normalMode: 'flat', z: KEY + 2, id });
+      out.push({ type: 'rbox', x: px - 0.5, y: py - 0.5, w: 1, h: 1, r: 0, ramp: DECK, step: B(6), normalMode: 'flat', z: KEY + 3, id });
+    };
+    const first = Math.ceil((z0 + 1) / SOLID_SIDE.seam) * SOLID_SIDE.seam;
+    let prev = z0;
+    for (let z = first; z <= z1; z += SOLID_SIDE.seam) {
+      const end = z >= z1;
+      if (!end) {
+        faceX(out, x1, z, z + 1, y0 + 1, y1 - 1, SD, 1, KEY, { ...ex, id: 'sideSeam' });
+        faceX(out, x1, z + 1, z + 2, y0 + 1, y1 - 1, SD, 5, KEY, { ...ex, id: 'sideSeamLit' });
       }
+      const mid = (prev + Math.min(z, z1)) / 2, [px, py] = P(x1, (y0 + y1) / 2, mid);
+      sideRivet(Math.round(px), Math.round(py), 'sideRivet');
+      prev = z;
     }
-    faceZ(out, x0 + 8, x1 - 8, 5, h - 4, z1, WELL, 2, KEY, ex);
-    faceZ(out, x0 + 8, x1 - 8, 5, 7, z1, WELL, 0, KEY, ex);
-    // Signal wires on the deck, as in the reference. The two near ones start at the contact pads.
+    if (prev < z1 - 8) { const [px, py] = P(x1, (y0 + y1) / 2, (prev + z1) / 2); sideRivet(Math.round(px), Math.round(py), 'sideRivet'); }
+    { const [px, py] = P(-24, (y0 + y1) / 2, z1); sideRivet(Math.round(px), Math.round(py), 'sideRivet'); const [qx, qy] = P(24, (y0 + y1) / 2, z1); sideRivet(Math.round(qx), Math.round(qy), 'sideRivet'); }
+    // Signal wires on the deck, as in the reference. The near one ends in a socket short of the boss's place.
     const wires = SOLID_WIRES;
     for (const w of wires) for (let i = 0; i < w.length - 1; i++) wire(out, w[i][0], w[i][1], w[i + 1][0], w[i + 1][1], 0, KEY + 2);
-    // Two leads run to the edge and drop down the side of the slab, as in the reference.
+    { const e = wires[0][wires[0].length - 1], [px, py] = P(e[0], 0, e[1]);
+      out.push({ type: 'rbox', x: Math.round(px), y: Math.round(py), w: 8, h: 5, r: 1, ramp: LOOK.steel, step: B(3), normalMode: 'flat', z: KEY + 6, mask: 'outline', id: 'wireSocket' });
+      out.push({ type: 'rbox', x: Math.round(px), y: Math.round(py) - 0.5, w: 4, h: 2, r: 0, ramp: LOOK.cyan, step: B(7), normalMode: 'flat', z: KEY + 7, mask: LAMP_MASK, emissive: { color: CYAN, k: 0.9 }, id: 'wireSocket' }); }
+    // Leads run to the edge and drop down the side of the slab, as in the reference: two from the near wire and
+    // one from each contact pad on the right face of the stack.
     for (const z of SOLID_LEADS) { wire(out, 20, z, x1 - 2, z, 0, KEY + 2); drop(out, x1, z, h - 5, KEY + 5); }
+    for (const z of SOLID_PADS) { wire(out, 42, z, x1 - 2, z, 0, KEY + 2); drop(out, x1, z, h - 5, KEY + 5); }
     // Rivets along both long edges.
     for (let z = -200; z <= 200; z += 40) for (const x of [-44, 44]) rivet(out, x, 0, z, KEY + 8, 0);
   }
@@ -445,17 +466,21 @@ export function createSolidView() {
         sides(out, b, CUT, y0, y0 + 1, LOOK.cyan, [2, 4, 0], k, { ...ex, emissive: null, id: 'glassShade' });
         sides(out, b, CUT, mid - 1, mid + 1, LOOK.cyan, [7, 7, 5], k, { ...ex, id: 'glassCore' });
       } else {
-        plate(out, b, { look: kind, material: 10 + i, patch: kind === 'cap' ? 14 : 0 });
+        // The block under the teal sheet stays copper. The plates over it and the cap are gold.
+        const key = plate(out, b, { look: kind === 'copper' && i === 1 ? 'block' : kind, material: 10 + i, patch: kind === 'cap' ? 14 : 0 });
+        // The teal sheet: 6 px of bright teal between its lit top row and its 2 px foot, with a core line.
+        if (kind === 'teal') sides(out, b, CUT, y0 + 3, y0 + 4, LOOK.cyan, [7, 7, 5], key, { mask: LAMP_MASK, material: 10 + i, height: Math.min(63, -y0), emissive: { color: CYAN, k: 0.6 }, id: 'tealCore' });
       }
       top = y0; i++;
     }
     // Rivets on the cap, as in the reference: a ring of 8 round the lighter middle.
     for (const [x, z] of [[-24, -94], [0, -98], [24, -94], [-28, -70], [28, -70], [-24, -46], [0, -42], [24, -46]]) rivet(out, x, -78, z, 4 * (x + z) + 600, 63, LOOK.copper, 4, 7, 3);
-    // Two contact pads on the copper block: a dark housing with a lit window. Each feeds a wire on the slab.
-    for (const x of [-14, 14]) {
-      plate(out, { x0: x - 7, x1: x + 7, z0: -38, z1: -29, y0: -12, h: 8 }, { look: 'pad', material: 30, zOff: 8, rim: 2, cut: 1 });
-      const [px, py] = P(x, -8, -29);
-      out.push({ type: 'rbox', x: px, y: Math.round(py), w: 6, h: 3, r: 1, ramp: LOOK.cyan, step: B(6), normalMode: 'flat', mask: 'noshadow', z: 4 * (x - 33) + 40, emissive: { color: CYAN, k: 0.9 } });
+    // Two contact pads on the right face of the copper block: a dark housing with a lit window. Each feeds a
+    // lead that drops over the edge of the slab. (Round 5 had them on the near face, where the boss stands now.)
+    for (const z of SOLID_PADS) {
+      plate(out, { x0: x1, x1: x1 + 9, z0: z - 7, z1: z + 7, y0: -12, h: 8 }, { look: 'pad', material: 30, zOff: 8, rim: 2, cut: 1 });
+      const [px, py] = P(x1 + 9, -8, z);
+      out.push({ type: 'rbox', x: px, y: Math.round(py), w: 6, h: 3, r: 1, ramp: LOOK.cyan, step: B(6), normalMode: 'flat', mask: 'noshadow', z: 4 * (x1 + 9 + z) + 40, emissive: { color: CYAN, k: 0.9 }, id: 'padWindow' });
     }
     // The caster of the key light: the footprint of the stack body on the slab, in screen px.
     const g = 3, c = P((x0 + x1) / 2, 0, (z0 + z1) / 2);
@@ -464,15 +489,18 @@ export function createSolidView() {
     for (let j = 0; j < 4; j++) { stackOcc.pts[j * 2] = q[j][0] - c[0]; stackOcc.pts[j * 2 + 1] = q[j][1] - c[1]; }
   }
 
-  // The backdrop: four flat teal steps (a base and three ellipses, lightest behind the stack). No dither: a step
-  // edge is a hard line. It follows a part of the camera move (SOLID_BACK.follow).
+  // The backdrop (round 6): a vertical ramp of four flat teal steps, darkest at the top. Each step is a flat
+  // band. A step edge is broken by a strip of ordered dither, SOLID_BACK.dither px high: a record of the ramp of
+  // the four steps at half a step, so the renderer's Bayer pattern draws a checker of the two steps. Nowhere else
+  // is there dither. It follows a part of the camera move (SOLID_BACK.follow).
   function buildBack(out, tag) {
     const cx = cam0x + W / 2, cy = cam0y + H / 2;      // screen centre at the spawn point
-    const r0 = { type: 'rbox', x: cx, y: cy, w: W * 3, h: H * 3, r: 0, palette: SOLID_BACK.steps[0], normalMode: 'flat', z: -2000, id: 'back0' };
-    out.push(r0); tag(r0, SOLID_BACK.follow);
-    SOLID_BACK.rings.forEach(([ex, ey, rx, ry], i) => {
-      const a = ellipse(out, cam0x + ex, cam0y + ey, rx, ry, 32, SOLID_BACK.steps[i + 1], 0, -1999 + i, { id: 'back' + (i + 1) });
-      for (let j = a; j < out.length; j++) tag(out[j], SOLID_BACK.follow);
+    const add = (r) => { out.push(r); tag(r, SOLID_BACK.follow); };
+    add({ type: 'rbox', x: cx, y: cy, w: W * 3, h: H * 3, r: 0, palette: SOLID_BACK.steps[0], normalMode: 'flat', z: -2000, id: 'back0' });
+    SOLID_BACK.bands.forEach((y, i) => {
+      const hgt = H * 1.5 + H / 2 - y;                 // from the band's first row to the lower edge of back0
+      add({ type: 'rbox', x: cx, y: cam0y + y + hgt / 2, w: W * 3, h: hgt, r: 0, palette: SOLID_BACK.steps[i + 1], normalMode: 'flat', z: -1999 + i, id: 'back' + (i + 1) });
+      add({ type: 'rbox', x: cx, y: cam0y + y - SOLID_BACK.dither / 2, w: W * 3, h: SOLID_BACK.dither, r: 0, ramp: SOLID_BACK.steps, step: DITHER_STEP[i], normalMode: 'flat', z: -1996 + i, mask: 'noshadow', id: 'backDither' });
     });
   }
 

@@ -122,8 +122,20 @@ export const LOOK = Object.freeze({
   // Light that lies on the deck as a flat shape (the pool in front of the stack, the glossy streak): #ffd08a.
   // Its two shadow colours are the deck's, so a key shadow cuts through lit and unlit deck as one shape.
   deckLit: ['#3a1d10', '#4a555c', '#6e5f52', '#ffd08a', '#ffd08a', '#ffd08a'],
-  // The deck beside a signal wire: one flat cool step (#b6c2c6). In a key shadow it falls to the steel greys.
-  deckTint: ['#3a1d10', '#4a555c', '#7d8a90', '#b6c2c6', '#b6c2c6', '#b6c2c6'],
+  // The deck beside a signal wire: one flat cyan step (round 6: #bff8ff; round 5 had the grey #b6c2c6, which did
+  // not read as light from the wire). In a key shadow it falls to the teal and the dark cyan.
+  deckTint: ['#3a1d10', '#0b5a73', '#2b7b86', '#bff8ff', '#bff8ff', '#bff8ff'],
+  // The core of the glossy streak on the deck: #f2e6d0, with the deck's shadow colours (round 6).
+  deckGloss: ['#3a1d10', '#4a555c', '#6e5f52', '#f2e6d0', '#f2e6d0', '#f2e6d0'],
+  // The side of the slab (round 6): navy. As 8 steps: 0 #04080c, 1-2 #08121a, 3 #0c1c26, 4 #12303a (the long side),
+  // 5-6 #1a4350 (the end that looks left), 7 #1f5a66.
+  slabSide: ['#04080c', '#08121a', '#0c1c26', '#12303a', '#1a4350', '#1f5a66'],
+  // The plates and the cap of the stack (round 6): gold. As 8 steps: 0 line, 1-2 #a2501f, 3 #d9772c, 4 #f2a24a,
+  // 5-6 #ffb23d (the top), 7 #ffd36b (rim, cap patch).
+  stackGold: ['#1a1220', '#a2501f', '#d9772c', '#f2a24a', '#ffb23d', '#ffd36b'],
+  // The teal sheet of the stack (round 6). As 8 steps: 0 #12303a, 1-2 #1a4350, 3 #1f5a66, 4 #2b7b86 (the sheet),
+  // 5-6 #3fe0ff, 7 #bff8ff.
+  tealSheet: ['#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#3fe0ff', '#bff8ff'],
 });
 
 export const ROOMS = { demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
