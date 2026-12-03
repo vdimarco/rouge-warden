@@ -1454,3 +1454,89 @@ State: `{ hp, hpMax, flasks, flasksMax, cells, scrap, tier, stun, slow, boss: nu
 - There is no setting to turn the damage flash off.
 - The banner shows one line at a time. Two unlocks on one tick show one banner.
 
+
+## Round 6: solid view (`views/solid.js`, `anim/rig_hero_3d.js`, `content/rooms.js` LOOK)
+
+Fixes for the round 5 critic's SOLID 1 to 5 and HERO 2 to 5 in this view. Earlier sections describe round 5; where they differ, this section holds.
+
+### Hero (`anim/rig_hero_3d.js`)
+
+- `HERO3D_SIZE = { w: 24, head: [14, 10, 10], torso: [10, 6, 10], leg: 8, top: 28, antenna: 36, tall: 37, body: 15 }`. The figure is 28 px to the top of the head and 37 px with the antenna (round 5: 26 and 34). The head box is 14 wide, 10 deep and 10 tall, which is 16 px on the screen at its corners and 22 px down its middle column (top face plus front face).
+- `readHero3D(pose)` also returns `phase` (-0.5 to 0.5 inside a quarter of the roll) and `lean` (-2 to 2 px: forward in an attack, back when hurt or dying, 1 in the walk).
+- `HERO3D_COLORS` has `flash: '#ffffff'` and `off: '#6e5f52'`.
+- `build(pose, origin, opts)` and `lights(pose, origin, opts)` take `opts = { facing, zBase, squash, flash, stun, time }`. `flash: true` draws every face white with no emissive. `stun: true` darkens the visor on alternate 8-tick spans of `time` and adds two `stunMark` records (2 x 2 amber) that circle over the head.
+- Part ids added: `sole`, `legL`, `legR`, `legGap`, `torsoBase`, `port`, `portLip`, `rivet` (4, on the back), `ventL`, `ventR`, `collar`, `pipe`, `antennaArm`, `tip`, `stunMark`. The antenna is drawn in screen px: a 4 x 2 collar, a 2 px pipe, an elbow, and a 2 x 2 amber emissive `tip` that leans to the facing side. It shows in all four facings.
+- Roll: the box is 12 x 14 x 12. The marks on each side slide by `round(phase * 12)` px with the turn, the box rises up to 2 px on its edges, and the visor shows once a turn in every facing.
+- All records are pooled. `build` allocates nothing after the first call.
+
+### Room (`views/solid.js`)
+
+- `SOLID_SIDE = { lip: 2, face: 16, foot: 2, seam: 60 }`: the slab side is a 2 px light lip, a 16 px navy face (`LOOK.slabSide`; 1 px shade row, 14 px, 1 px lit row), and a 2 px foot rail. Seams (`sideSeam`, `sideSeamLit`) every 60 px and one `sideRivet` per panel, two on the end face.
+- `SOLID_POOL = { x: 0, z: -8, r: 36, sides: 28 }` (round 5: r 50). The pool no longer reaches the deck edges.
+- `SOLID_STREAK = { z: 138, skew: -300, bands: [[0, 40], [15, 10]] }`: one streak. `bands[0]` is the band (id `streak`, `#ffd08a`), `bands[1]` its core (id `streakCore`, `#f2e6d0`, ramp `LOOK.deckGloss`). Round 5 had two separate bands.
+- `SOLID_BACK = { steps, bands: [84, 164, 232], dither: 2, rings, follow: 0.15 }`: the backdrop is a vertical ramp of the four steps as level bands; `bands` are the first screen rows of steps 1 to 3. Each edge has a 4 px tall checker of 2 px cells (id `backDither`), fixed to the screen in x. `rings` is kept for the descent: three very wide ellipses whose top rows are the band rows. `steps` is unchanged.
+- Stack looks: the cap and the two plates use `LOOK.stackGold` (top `#ffb23d`, rim and patch `#ffd36b`, lit face `#f2a24a`, shade face `#d9772c`); the block under the teal sheet stays `LOOK.copper`. The teal sheet uses `LOOK.tealSheet` (6 px of `#2b7b86`) with an emissive `tealCore` line.
+- `wireTint` is `#bff8ff` (`LOOK.deckTint`), 2 px each side of the tube.
+- `SOLID_WIRES`, `SOLID_LEADS = [14, 74]` and `SOLID_PADS = [-82, -54]` changed: the contact pads (`padWindow`) are on the +x face of the stack, and the near wire ends in a `wireSocket`.
+- `SOLID_BOSS_ROOM = { x0: -34, x1: 34, z0: -38, z1: 6 }`: deck in front of the stack with no wire, pad or socket, for the boss rig. `solid.test.mjs` asserts it stays free.
+- `view.flash` and `view.stun` (booleans, false after `setDriver`) are passed to the hero as `opts.flash` and `opts.stun`. `views/game.js` does not set `view.stun` yet.
+- Frame cost: about 1226 shape records (round 5: 497), mostly the 726 dither cells; CPU median 0.8 ms per draw against 0.7 ms under SwiftShader.
+
+### LOOK ramps (`content/rooms.js`)
+
+`deckTint` (now cyan), and new `deckGloss`, `slabSide`, `stackGold`, `tealSheet`. All hexes are in B1 or the shared palette. B1 has no blue navy, so the slab side is the grey-violets `#2b2536` and `#433c50`.
+
+### Check
+
+- `node qa/hairline/solid.test.mjs` (17 tests). Changed round 5 assertions: backdrop rings became level bands with dither cells; the side wells became the navy face, lip, seams and rivets; the pool is smaller and inside the deck; two streak bands became one band with a core; cap tones moved to gold; the wire tint is `#bff8ff`; four drops instead of two.
+- With the server: `NODE_PATH=qa/browser/node_modules node qa/hairline/solid.e2e.mjs` (10 checks; `SHOTS=<dir>` keeps the pictures). Pictures: `games/hairline/refs/round6/solid_*.png`.
+
+### Not done
+
+- The small grey box in the lower left corner in play is Latch-up's supply switch (`FOES.solid.boss.switches` in `views/game.js`), drawn as flat upright boxes by `prop()` in `views/actors.js`. It is a gameplay prop outside this module and is still there.
+- The needle arc is drawn by `views/actors.js`; the hero only leans into the attack.
+- The descent draws `SOLID_BACK.rings`, so its far layer has the bands without the dither.
+- Checked under SwiftShader only, not on a real GPU.
+
+## Round 6: plan view (calm floor, painted shadows, wedges, pool, frame, hero)
+
+Files: `views/plan.js`, `anim/tq.js`, `anim/data/rig_hero_top.js`, `content/rigs/hero_top.json`, `core/config.js` (B1 only). Tests: `qa/hairline/plan.test.mjs`, `plan.e2e.mjs`, the plan blocks of `views.test.mjs` and `views.e2e.mjs`. Pictures: `games/hairline/refs/round6/plan_*.png`. Where this section differs from "Round 5: plan view", this section is the rule.
+
+Palette
+- B1 has 28 colours (was 26). New: `#524a60` (the lit floor step) and `#62504f` (the warm floor step under the hero). `core.test.mjs` asserts 28 for B1 and 24 to 26 for the other biomes.
+
+Floor and light (`PLAN_LOOK`, `PLAN_ZONES`, `planZone`)
+- Two floor tones: the base floor `#433c50` and one lit zone `#524a60`. `PLAN_ZONES.mid` is the floor inside the frame and `PLAN_ZONES.cen` is the lit zone: an octagon `[x0, y0, x1, y1, chamfer]` whose 45 degree edges are drawn as 1 px steps. `planZone(x, y)` returns 0 off the floor, 1 on the base floor, 2 in the lit zone.
+- `PLAN_LOOK` ramps: `floor`, `floorLit`, `shade` (the painted shadow, `#2b2536`), `pool` (`#62504f`), `wedge` and `glow` (`#2b7b86`), `traceShade`. `floorOut`, `floorMid` and `floorCen` are kept with their round 5 values only because the descent module reads them. Do not use them in new code.
+- There is no dither on the floor. The only dither in the view is the last row of each lamp wedge.
+
+Shadows (`PLAN_KEY`, `PLAN_SHADOW`, `planShadows`, `view.shadows()`, `view.inShadow(x, y)`)
+- Wall, bay and block shadows are painted records, not marched. `planShadows(room)` returns one polygon per caster (the frame as one 8 point polygon, each bay and block as a hexagon), each thrown `PLAN_SHADOW` = 24 px left and 24 px down. They share one flat colour and one z (-56), so shadows that touch are one shape. Their slanted edges move 1 px per row.
+- All wall records carry the `noshadow` mask, so the key light does not draw a second shadow from them.
+- `PLAN_KEY.maxLength` is 16 (was 30). The marched key shadow is now only for the hero and enemies; its stride is 1 px on High and Medium and 2 px on Low.
+- `view.shadows()` returns the polygons. `view.inShadow(x, y)` is true for a floor point in a painted shadow. Neither allocates.
+
+Lamp wedges (`PLAN_LAMPS`, `PLAN_WEDGE`, `view.lamps()`)
+- 8 lamps: 4 on the top and bottom walls, 4 on the chamfers. Each throws a wedge on the floor, 18 px wide at the wall and 26 px at the far end, 16 px long (`PLAN_WEDGE = { near: 9, far: 13, len: 16 }`), in one flat teal `#2b7b86`. The 16th row is a 1 px checker. Wedges are drawn after the shadows (z -52), so a wedge in a wall shadow keeps its colour.
+- No lamp is under the HUD panel (taken as 146 by 26 px at the top left). The top-left chamfer lamp moved 5 px down-left along its chamfer and the first top-wall lamp is at x 186.
+
+Hero pool and visor light (`PLAN_POOL`, `PLAN_GLOW`)
+- One disc of radius 30 px under the hero in `#62504f`, hard edge, record id `pool`, z -55. The hero's key shadow falls on it in `#2b2536`.
+- `PLAN_GLOW[facing8]` is `{ x, y, pts }`: a 2 px teal bar on the floor ahead of the hero for each of the 8 facings (8 by 2 px on the axes, a 1 px stair on the diagonals). Record id `visorGlow`, z -50, `noshadow`.
+- Both records are made once and moved each frame.
+
+Frame (`PLAN_TILES`)
+- `PLAN_TILES` is the list `[x0, y0, w, h, kind]`. Along the top and bottom walls the tiles come in groups of 25, 52 and 25 px (pitch 108), along the sides 26, 54 and 26 px (pitch 112): every third tile is a wide one. The ledge on the top and right walls is in shade (`#3a1d10`), on the bottom and left walls lit (`#6b3216` with a light riser line).
+
+Hero rig (`anim/tq.js`, `rig_hero_top`)
+- The outline is the palette slot `LINE`: `#3a1d10` in B1 (rig `variants.B1`), `#6e5f52` otherwise. Outlined parts carry `outline: 'LINE'`. The bezel, the slots and the arm gap stay `#1a1220`.
+- `TQ_LEG = { w: 3, h: 4, side: 2 }`: legs are 3 px wide and 4 px tall on a full-width sole. In the side facings the leading leg is offset 2 px.
+- Facings 3 and 4 (back three-quarter and back) have their own visor rows: a 2 px cyan sliver and ear on 3, vents and a 4 by 2 px port on 4, so the 8 facings are 8 different pictures.
+- A 1 by 6 px `rim` part (z 58) lights the head edge on the key side when the bezel does not reach that edge.
+
+Not done
+- The corner blocks of the frame were not enlarged.
+- The rim light is on the key-light side. It does not follow the nearest lamp.
+- On Low quality the hero's marched shadow has 2 px steps.
+- The descent module (`descent/target.js`, `descent/colors.js`) still holds its own copy of the round 5 lamps, tiles and floor tones, so the last frame of a descent into the plan room does not match the room exactly.
+- The attack arc and the hurt and stun poses of the top-down hero were not changed.
