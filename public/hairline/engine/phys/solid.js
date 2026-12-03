@@ -117,10 +117,10 @@ export function createSolidController(opts = {}) {
       const ai = axisOf(n), ns = n[ai];
       let vn = v[ai] * ns;                                  // speed along the normal
       // Tangent velocity.
-      const vt = [v[0] - n[0] * vn * ns, v[1] - n[1] * vn * ns, v[2] - n[2] * vn * ns];
+      const vt = [v[0], v[1], v[2]];
       vt[ai] = 0;
       if (state.rolling && state.rollT <= P.rollFrames) {
-        const sp = (ROLL[state.rollT - 1] * 60) * (P.rollDist ? 1 : 1);
+        const sp = ROLL[state.rollT - 1] * 60;
         vt[0] = state.rdir[0] * sp; vt[1] = state.rdir[1] * sp; vt[2] = state.rdir[2] * sp; vt[ai] = 0;
       } else {
         const sp = P.run * ctrl.moveMul;
