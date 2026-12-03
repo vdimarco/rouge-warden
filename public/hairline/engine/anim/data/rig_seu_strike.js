@@ -3,7 +3,7 @@
 // Colour (the open question of LOCKED.md and RIG.md section 8, decided here): the ring is the EUV violet ramp of B2
 // in a B2 room. A B1 room has one violet, the shared #7a52e0. There the ring is that violet at its edge, the B1 pink
 // #ff8fb0 as its bright step, and white. No brown. views/actors.js draws the strike mark in the same two colours.
-// The ring is 3 px wide and 18 px across, the rays reach 26 px. It is a flat disc of light that faces the camera in
+// The white ring is 3 px wide inside a pink and violet edge, 18 px across; the rays reach 26 px. It is a flat disc of light that faces the camera in
 // every view. `seu_strike` uses the top-view math (plan room); `seu_strike_side` is the same drawing in the side-view
 // math (side and solid rooms). In the wind-up the rays grow and a white outer ring shows.
 import { bone, part, circle, ring, seg, variant } from './_enemy_common.js';
@@ -25,11 +25,12 @@ const top = {
     part('flashRing', 'root', ring(14.5, 1), 1, ['W'], { glow: 0.4, when: 'strike' }),
     // 8 thin rays. They grow to 17 px from the centre as `strike` rises.
     part('rays', 'ring', { ...seg(10, 0, 13, 0, 0.5), perBone: 'ray*', bLenStrike: 17 }, 2, ['V_4'], { glow: 0.4 }),
-    part('edge', 'ring', ring(9, 1), 3, ['V_2'], { outline: 'OUT' }),
-    part('ring', 'ring', ring(8, 2), 4, ['V_4'], { glow: 0.4 }),
-    part('ringHot', 'ring', ring(6, 1), 5, ['W'], { glow: 0.4 }),
-    part('halo', 'core', circle(3), 6, ['V_4'], { glow: 0.4 }),
-    part('core', 'core', circle(2), 7, ['W'], { glow: 1.2, light: { color: 'V_4', radius: 14, k: 0.6, shadow: false } }),
+    // The disc: a violet edge, 1.5 px of the bright step, a white ring of 3 px, the bright step again, a white core.
+    part('edge', 'ring', circle(9), 3, ['V_2'], { outline: 'OUT' }),
+    part('ring', 'ring', circle(8), 4, ['V_4'], { glow: 0.4 }),
+    part('ringHot', 'ring', circle(6.5), 5, ['W'], { glow: 0.4 }),
+    part('halo', 'core', circle(3.5), 6, ['V_4'], { glow: 0.4 }),
+    part('core', 'core', circle(1.5), 7, ['W'], { glow: 1.2, light: { color: 'V_4', radius: 14, k: 0.6, shadow: false } }),
   ],
   chains: [],
   boxes: { hurt: [{ id: 'body', shape: 'circle', bone: 'root', at: [0, 0], r: 8, state: 'always' }], hit: [] },

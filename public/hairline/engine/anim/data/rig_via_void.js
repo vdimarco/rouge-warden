@@ -4,9 +4,9 @@
 //   via_void      side room: the flange lies on the floor 13 px under the origin and is seen edge-on; tendrils rise.
 //   via_void_top  plan room: seen from above: a round flange, the hole, the lit inner wall, tendrils on the floor.
 //   via_void_tq   solid room: a 2:1 oval on the deck with a rim edge; tendrils rise.
-// 4 tendrils of 1 px in two pieces each: the clips sway them. `crack` (set by views/actors.js at half hp) shows the
-// cracks in the rim and a broken notch. `open` above 0.5 (the wind-up and the open pit) lights a hot rim.
-import { bone, part, circle, oval, box, ring, seg, oct, partOf } from './_enemy_common.js';
+// 4 tendrils of 1 px in two pieces each: the clips sway them. `crack` (set by views/actors.js at half hp) shows two
+// cracks through the rim and two broken pieces. `open` above 0.5 (the wind-up and the open pit) lights a hot rim.
+import { bone, part, circle, oval, box, ring, seg, oct, poly } from './_enemy_common.js';
 
 const PALETTE = { OUT: '#3a1d10', CU_1: '#3a1d10', CU_2: '#6b3216', CU_3: '#a2501f', CU_4: '#d9772c', CU_5: '#f2a24a', CU_6: '#ffd08a', VOID: '#04080c', HOT: '#ff5a2a', FLASH: '#ffffff' };
 const PARAMS = [{ id: 'grow', def: 0.35, min: 0.35, max: 1 }, { id: 'open', def: 0, min: 0, max: 1 }, { id: 'crack', def: 0, min: 0, max: 1 }];
@@ -41,9 +41,11 @@ const side = rig('via_void', 'x right, y up, origin 13 px above the floor', [28,
     part('hotRim', 'core', oval(10.5, 3), 6, ['HOT'], { at: [0, F], glow: 0.9, scale: 'grow', when: 'open' }),
     part('wall', 'core', oval(9.5, 2.5), 7, ['CU_2'], { at: [0, F], scale: 'grow' }),
     part('core', 'core', oval(9, 2), 8, ['VOID'], { at: [0, F + 0.5], scale: 'grow' }),
-    part('crackA', 'root', seg(-13, F + 1, -10, F - 3, 0.5), 9, ['CU_1'], { when: 'crack' }),
-    part('crackB', 'root', seg(8, F - 3, 11, F - 5, 0.5), 10, ['CU_1'], { when: 'crack' }),
-    part('notch', 'root', box(3, 3), 11, ['VOID'], { at: [12.5, F + 1.5], when: 'crack' }),
+    // Half hp: two zigzag cracks through the flange and its edge, and two pieces broken out of the rim.
+    part('crackA', 'root', poly(-10, F + 3, -8, F + 3, -9, F, -7, F - 6, -9, F - 6, -11, F), 9, ['VOID'], { when: 'crack' }),
+    part('crackB', 'root', poly(6, F + 3, 8, F + 3, 7, F - 1, 9, F - 6, 7, F - 6, 5, F - 1), 10, ['VOID'], { when: 'crack' }),
+    part('notch', 'root', box(4, 4), 11, ['VOID'], { at: [13, F + 1], when: 'crack' }),
+    part('notchB', 'root', box(3, 3), 12, ['VOID'], { at: [-13.5, F - 3.5], when: 'crack' }),
   ]);
 
 // Plan room: from above.
@@ -51,16 +53,16 @@ const D = 0.71;
 export const VIA_VOID_TOP = rig('via_void_top', 'drawn for the plan view; x right, y up, origin at the centre of the hole', [28, 28],
   [[-9.5, 9.5, -D, D], [9.5, 9.5, D, D], [-9.5, -9.5, -D, -D], [9.5, -9.5, D, -D]], [
     ...tendrils(1),
-    part('flange', 'root', ring(14, 5), 3, ['CU_2', 'CU_3', 'CU_4', 'CU_5'], { bevel: 1.5, outline: 'OUT' }),
+    part('flange', 'root', ring(14, 5), 3, ['CU_3', 'CU_4', 'CU_4', 'CU_5'], { bevel: 1.5, outline: 'OUT' }),
     part('lip', 'root', ring(10, 1), 4, ['CU_5']),
     part('hotRim', 'core', ring(10, 1), 5, ['HOT'], { glow: 0.9, scale: 'grow', when: 'open' }),
     // The inner wall that the key light reaches (lower right), then the hole.
     part('wall', 'core', circle(9), 6, ['CU_2'], { scale: 'grow' }),
     part('core', 'core', circle(8), 7, ['VOID'], { at: [-1, 1], scale: 'grow' }),
-    part('crackA', 'root', seg(-13, 3, -9.5, 1, 0.5), 8, ['CU_1'], { when: 'crack' }),
-    part('crackB', 'root', seg(4, -9.5, 6, -13, 0.5), 9, ['CU_1'], { when: 'crack' }),
-    part('crackC', 'root', seg(-9.5, 1, -10, -2, 0.5), 10, ['CU_1'], { when: 'crack' }),
-    part('notch', 'root', box(3, 3), 11, ['VOID'], { at: [12, 6], when: 'crack' }),
+    part('crackA', 'root', poly(-14, 4, -14, 2, -11, 2, -9, 0, -9, 2, -11, 4), 8, ['VOID'], { when: 'crack' }),
+    part('crackB', 'root', poly(3, -9, 5, -9, 6, -11, 8, -14, 6, -14, 4, -11), 9, ['VOID'], { when: 'crack' }),
+    part('notch', 'root', box(4, 4), 10, ['VOID'], { at: [12, 7], when: 'crack' }),
+    part('notchB', 'root', box(3, 3), 11, ['VOID'], { at: [-7, -12], when: 'crack' }),
   ]);
 
 // Solid room: a 2:1 oval on the deck.
@@ -73,10 +75,10 @@ export const VIA_VOID_TQ = rig('via_void_tq', 'drawn for the solid (three-quarte
     part('hotRim', 'core', oval(10.5, 5), 6, ['HOT'], { glow: 0.9, scale: 'grow', when: 'open' }),
     part('wall', 'core', oval(9.5, 4.5), 7, ['CU_2'], { scale: 'grow' }),
     part('core', 'core', oval(8.5, 3.5), 8, ['VOID'], { at: [-0.5, 0.5], scale: 'grow' }),
-    part('crackA', 'root', seg(-13, 2, -9, -1, 0.5), 9, ['CU_1'], { when: 'crack' }),
-    part('crackB', 'root', seg(5, -4, 8, -6.5, 0.5), 10, ['CU_1'], { when: 'crack' }),
-    part('notch', 'root', box(3, 2), 11, ['VOID'], { at: [12, -3], when: 'crack' }),
+    part('crackA', 'root', poly(-14, 2, -12, 3, -10, 0, -9, -3, -11, -4, -12, -1), 9, ['VOID'], { when: 'crack' }),
+    part('crackB', 'root', poly(4, -4, 6, -4, 7, -6, 9, -9, 7, -9, 5, -6), 10, ['VOID'], { when: 'crack' }),
+    part('notch', 'root', box(4, 3), 11, ['VOID'], { at: [13, 2], when: 'crack' }),
+    part('notchB', 'root', box(3, 3), 12, ['VOID'], { at: [-8, 6], when: 'crack' }),
   ]);
-void partOf;
 
 export default side;
