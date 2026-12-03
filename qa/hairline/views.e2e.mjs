@@ -210,6 +210,8 @@ for (const view of ['side', 'plan', 'solid']) {
       const scale = Math.floor(Math.min(info.bw / 480, info.bh / 270));
       assert.ok(scale >= 1, `${tag}: scale ${scale}`);
       // Find the picture in the page: the letterbox bars are one flat colour, the picture is not.
+      await page.screenshot({ path: `${SHOTS}/layout-${L.w}x${L.h}@${L.dpr}.png` });      // with the hint, for the report
+      await page.evaluate(() => { document.getElementById('hint').style.visibility = 'hidden'; });
       const shot = await page.screenshot();
       const box = await page.evaluate(async (b64) => {
         const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
@@ -235,7 +237,7 @@ for (const view of ['side', 'plan', 'solid']) {
       assert.ok(info.w <= info.iw && info.h <= info.ih && Math.abs(info.w / info.h - 480 / 270) < 0.02, `${tag}: CSS fit keeps the shape`);
       ok(`${tag}: no __hl, hint shown, too few device px: canvas 480x270 shown at ${info.w}x${info.h} CSS px (not a whole scale)`);
     }
-    await page.screenshot({ path: `${SHOTS}/layout-${L.w}x${L.h}@${L.dpr}.png` });
+    if (info.bw === 480) await page.screenshot({ path: `${SHOTS}/layout-${L.w}x${L.h}@${L.dpr}.png` });
     // Keys 1, 2, 3 are test shortcuts only. In normal play they must not start a dissolve or throw.
     await page.keyboard.press('Digit2'); await page.keyboard.press('Digit3');
     await page.waitForTimeout(200);
