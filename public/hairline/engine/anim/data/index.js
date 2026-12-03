@@ -14,9 +14,8 @@ import { KILLER_PARTICLE_CLIPS, VIA_VOID_CLIPS, SEU_STRIKE_CLIPS, HOT_CARRIER_CL
 const BASE = [
   [heroSide, HERO_SIDE_CLIPS], [heroTop, HERO_TOP_CLIPS], [hero3d, HERO_3D_CLIPS],
   [killer, KILLER_PARTICLE_CLIPS], [viaVoid, VIA_VOID_CLIPS], [seu, SEU_STRIKE_CLIPS],
-  [hot, HOT_CLIPS()], [latch, LATCHUP_CLIPS],
+  [hot, HOT_CARRIER_CLIPS], [latch, LATCHUP_CLIPS],
 ];
-function HOT_CLIPS() { return HOT_CARRIER_CLIPS; }
 
 export const RIG_IDS = BASE.map(([r]) => r.id);
 
