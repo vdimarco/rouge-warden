@@ -6,16 +6,23 @@ export const FLOATS = 36;
 export const TYPES = { capsule: 0, rbox: 1, ring: 2, circle: 3, poly: 4 };
 export const NORMAL_MODES = { sdf: 0, edge: 1, flat: 2 };
 export const MASK_BITS = { none: 0, outline: 1, noshadow: 2, occluder: 4 };
+const BLACK = [0, 0, 0];
 export const ROT_STEPS = 24;       // rotation is quantised to 15 degrees
 
 export const quantRot = (rot) => Math.round(((rot || 0) / (Math.PI * 2)) * ROT_STEPS) * ((Math.PI * 2) / ROT_STEPS);
 
 export function maskFlags(mask) {
-  const list = Array.isArray(mask) ? mask : [mask || 'none'];
+  if (mask == null) return 0;
+  if (typeof mask === 'string') {
+    const b = MASK_BITS[mask];
+    if (b === undefined) throw new Error('unknown mask ' + mask);
+    return b;
+  }
   let f = 0;
-  for (const m of list) {
-    if (!(m in MASK_BITS)) throw new Error('unknown mask ' + m);
-    f |= MASK_BITS[m];
+  for (let i = 0; i < mask.length; i++) {
+    const b = MASK_BITS[mask[i]];
+    if (b === undefined) throw new Error('unknown mask ' + mask[i]);
+    f |= b;
   }
   return f;
 }
@@ -42,7 +49,7 @@ export function packShape(rec, row, out, o, hexRgb) {
   }
   const fl = nm | (maskFlags(rec.mask) << 2) | ((rec.flip?.x ? 1 : 0) << 7) | ((rec.flip?.y ? 1 : 0) << 8) | (npts << 9);
   const em = rec.emissive;
-  const rgb = em ? hexRgb(em.color) : [0, 0, 0];
+  const rgb = em ? hexRgb(em.color) : BLACK;
   out[o] = rec.x; out[o + 1] = rec.y; out[o + 2] = w; out[o + 3] = h;
   out[o + 4] = rec.r ?? 0; out[o + 5] = type === TYPES.poly ? 0 : quantRot(rec.rot); out[o + 6] = rec.bevel ?? 2; out[o + 7] = rec.z ?? 0;
   out[o + 8] = type; out[o + 9] = row; out[o + 10] = rec.step ?? 128; out[o + 11] = fl;

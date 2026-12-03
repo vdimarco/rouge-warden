@@ -61,6 +61,12 @@ export function createRampTable(paletteId, opts = {}) {
   const rows = [];            // each: array of 8 hex
   const named = new Map();
   let dirty = true;
+  // Lookup caches. A hit builds no array and no string. Cleared when the palette or a named ramp changes.
+  const END = {};                 // key of the row number inside a trie node
+  let trie = new Map();           // raw colour -> Map -> ... -> END -> row
+  const flat = new Map();         // raw colour -> row (flat row)
+  const namedRow = new Map();     // ramp name -> row
+  let hits = 0, misses = 0;
 
   const nearest = (hex) => {
     const c = hexToRgb(hex);
@@ -105,24 +111,49 @@ export function createRampTable(paletteId, opts = {}) {
         if (rec.palette >= rows.length) throw new Error('unknown palette row ' + rec.palette);
         return rec.palette;
       }
-      let ramp = rec.ramp;
+      const ramp = rec.ramp;
       if (typeof ramp === 'string') {
-        ramp = named.get(ramp);
-        if (!ramp) throw new Error('unknown ramp ' + rec.ramp);
+        let r = namedRow.get(ramp);
+        if (r !== undefined) { hits++; return r; }
+        const list = named.get(ramp);
+        if (!list) throw new Error('unknown ramp ' + rec.ramp);
+        misses++;
+        r = rowFor(list); namedRow.set(ramp, r);
+        return r;
       }
       if (Array.isArray(ramp)) {
-        if (ramp.length < 3 || ramp.length > 6) throw new Error('a ramp needs 3 to 6 colours');
-        return rowFor(ramp);
+        const n = ramp.length;
+        if (n < 3 || n > 6) throw new Error('a ramp needs 3 to 6 colours');
+        // Walk the trie by the colours as given. The array may be a new one each frame.
+        let node = trie;
+        for (let i = 0; i < n && node; i++) node = node.get(ramp[i]);
+        let r = node ? node.get(END) : undefined;
+        if (r !== undefined) { hits++; return r; }
+        misses++;
+        r = rowFor(ramp);
+        node = trie;
+        for (let i = 0; i < n; i++) { let nx = node.get(ramp[i]); if (!nx) { nx = new Map(); node.set(ramp[i], nx); } node = nx; }
+        node.set(END, r);
+        return r;
       }
-      if (typeof rec.palette === 'string') return rowFor([rec.palette]);
+      if (typeof rec.palette === 'string') {
+        let r = flat.get(rec.palette);
+        if (r !== undefined) { hits++; return r; }
+        misses++;
+        r = rowFor([rec.palette]); flat.set(rec.palette, r);
+        return r;
+      }
       throw new Error('shape has no palette or ramp');
     },
-    registerRamp(name, hexes) { named.set(name, hexes.map(norm)); return rowFor(hexes); },
+    // Cache counters for tests: { hits, misses }.
+    cacheStats() { return { hits, misses }; },
+    registerRamp(name, hexes) { named.set(name, hexes.map(norm)); namedRow.delete(name); return rowFor(hexes); },
     rampNames() { return [...named.keys()]; },
     // Switch palette. Clears all rows. Registers the default named ramps.
     setPalette(newId) {
       id = newId; pal = paletteFor(newId).map(norm); palRgb = pal.map(hexToRgb);
       keys.clear(); rows.length = 0; named.clear(); dirty = true;
+      trie = new Map(); flat.clear(); namedRow.clear();
       rowFor([pal[0]]);       // row 0: flat outline colour
       for (const [n, l] of Object.entries(namedRamps(newId))) { named.set(n, l); rowFor(l); }
     },
