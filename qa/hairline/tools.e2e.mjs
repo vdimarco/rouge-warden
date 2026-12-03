@@ -42,7 +42,9 @@ const browser = await chromium.launch(LAUNCH);
 const open = async (url, vp = { width: 900, height: 700 }) => {
   const page = await browser.newPage({ viewport: vp });
   page.on('pageerror', (e) => errors.push(url + ' ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(url + ' ' + m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(url + ' ' + m.text()); });
+  // The viewer asks for content/rigs/index.json, which may not exist yet. Any other 404 is an error.
+  page.on('response', (r) => { if (r.status() === 404 && !/content\/rigs\/index\.json/.test(r.url())) errors.push(url + ' 404 ' + r.url()); });
   await page.goto(srv.url + url);
   return page;
 };
