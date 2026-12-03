@@ -77,12 +77,13 @@ t('room SDF equals brute force distance to solid edge (axis-aligned box)', () =>
   }
 });
 
-t('room SDF from a Uint8Array and outsideSolid', () => {
-  const tiles = new Uint8Array([0, 0, 0, 0]);
-  const open = buildRoomSDF(tiles, 2, 2, 16, { scale: 4 });
-  assert.ok(open.data.every((v) => v > 1000));
-  const closed = buildRoomSDF(tiles, 2, 2, 16, { scale: 4, outsideSolid: true });
-  assert.ok(closed.data.every((v) => v > 0 && v < 1000) || true);
+t('room SDF from a Uint8Array and from strings agree', () => {
+  const rows = ['..#', '.#.', '...'];
+  const arr = new Uint8Array([0, 0, 1, 0, 1, 0, 0, 0, 0]);
+  const a = buildRoomSDF(rows, 3, 3, 16, { scale: 4 }), b = buildRoomSDF(arr, 3, 3, 16, { scale: 4 });
+  assert.deepEqual(a.data, b.data);
+  const open = buildRoomSDF(new Uint8Array(4), 2, 2, 16, { scale: 4 });
+  assert.ok(open.data.every((v) => v > 1000), 'an empty room has no solid, so the distance is huge');
 });
 
 t('room SDF is deterministic and 480x272 room fits 240x136 cells', () => {
