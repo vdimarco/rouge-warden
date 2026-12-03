@@ -29,7 +29,7 @@ export function packShape(rec, row, out, o, hexRgb) {
   let w = rec.w ?? 1, h = rec.h ?? w;
   if (type === TYPES.circle) h = w;
   let npts = 0;
-  out.fill(0, o + 20, o + FLOATS);
+  out.fill(0, o + 18, o + FLOATS);
   if (type === TYPES.poly) {
     const p = rec.pts || [];
     npts = p.length >> 1;
