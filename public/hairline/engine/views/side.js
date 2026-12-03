@@ -44,13 +44,18 @@ const GOLD = Object.freeze([OUTLINE, '#a2501f', '#d9772c', '#f2a24a', '#ffd08a',
 export const LAMP = Object.freeze({ x: 320, y: 63, beamZ: -90 });
 // The back wall, dark to light. 0: the ceiling band, the skirting and the plate seams. 1: the wall.
 // 2: the band of light under the lamp. 3: the core of the band (also the last step of the lamp cone).
-export const WALL = Object.freeze(['#08121a', '#0c1c26', '#12303a', '#1a4350']);
+// Round 8 (anchor.jpg): the wall is a glowing teal, not navy. The band under the lamp is wide and the core is the
+// first step of the lamp cone.
+export const WALL = Object.freeze(['#0c1c26', '#12303a', '#1a4350', '#1f5a66']);
 // The band of light on the back wall: one vertical band under the lamp, from the ceiling band to the skirting.
 // w: the band. core: its brighter middle. Each of the four step edges is a checker 2 px wide (DITHER).
-export const BAND = Object.freeze({ x: LAMP.x, w: 120, core: 60, y0: 12, y1: 197, dither: 2 });
+export const BAND = Object.freeze({ x: LAMP.x, w: 220, core: 100, y0: 12, y1: 197, dither: 2 });
 // Far layer colours: copper seen through a lot of fluid, so it is close to the wall. Dark to light.
 // `band` is the one warm tone: a dark copper for the collars. All four are darker than the mid layer body.
-export const FAR = Object.freeze({ shade: '#2b2536', body: '#2a3238', lit: '#4a555c', band: '#3a1d10', spill: '#0b5a73' });
+// Round 8 (anchor.jpg): the far machines are round copper columns in shade, darker and warmer than the teal wall.
+// body: the column. lit: the lit stripe left of the axis. shade: the turned-away side. band: the collars; bandLit
+// the top edge of a collar. spill: the teal light round a far window.
+export const FAR = Object.freeze({ shade: '#1a1220', body: '#2b2536', lit: '#3a1d10', band: '#3a1d10', bandLit: '#6b3216', spill: '#1f5a66' });
 export const FAR_COLUMNS = Object.freeze([40, 148, 404, 540]);
 // Mid layer ramp: dark copper. Its body is one tone under the level copper and its top tone is the level's
 // body tone, so the mid layer never reaches the value of the play layer. No outline.
@@ -80,16 +85,13 @@ export const ORB_TONES = Object.freeze([
   Object.freeze({ rim: '#1f5a66', body: '#2b7b86', glint: '#bff8ff' }),
 ]);
 
-// AUDIT A8 follow-up: each side room has its own background set. demo_side (BOND PAD) is the anchor picture and its
-// numbers stay as they were. The two rooms before it keep the same wall steps, deck and pillars, so the area reads as
-// one place, and change what stands on the wall:
-//  - SCRIBE LINE (side_a): a scribe gantry across the far layer with two heads over a row of wafers on a feed rail.
-//    The wall traces are long scribe lanes with kerf ticks.
-//  - TEST KEYS (side_b): three test racks with rows of pilot lights, probe arms that hang from the ceiling with a
-//    needle and a cyan tip, and a grid of test pads on the wall joined by traces.
-// A set: traces (wall polylines), columns (far machine columns), ducts [x0, x1, y, boxX], pipes [[pts], th],
-// joints and clamps (pipe blocks), valves, tanks [cx, top, w, h], orbs, plates (seam x) and extra (named pieces).
-const kerfs = (y, x0, x1, every) => { const out = [[[x0, y], [x1, y]]]; for (let x = x0 + 12; x < x1; x += every) out.push([[x, y - 4], [x, y + 4]]); return out; };
+// Round 8: each side room has its own set (AUDIT A8 follow-up, redone against anchor.jpg). The three rooms share the
+// teal wall, the round copper far columns, the deck and the pillars, so the area reads as one place. Each has a lit
+// centre piece under its lamp at LAMP.x: BOND PAD the stage drum, SCRIBE LINE a wafer chuck under a scribe head on a
+// gantry, TEST KEYS a probe station (a test pad and a probe card on rods). The pieces round it change too: wafer
+// cassettes in SCRIBE LINE, copper tanks in TEST KEYS.
+// A set: centre, traces (wall polylines), columns (far columns), ducts [x0, x1, y, boxX], pipes [[pts], th], joints
+// and clamps (pipe blocks), valves, tanks [cx, top, w, h], orbs, plates (seam x) and extra (named mid pieces).
 export const SETS = Object.freeze({
   demo_side: Object.freeze({
     traces: [
@@ -111,51 +113,59 @@ export const SETS = Object.freeze({
     valves: [[478, 96]],
     tanks: [[132, 108, 30, 58], [596, 92, 26, 50]],
     orbs: ORBS,
-    plates: [96, 192, 448, 544],
+    plates: [72, 176, 464, 568],
     extra: [],
+    centre: 'stage',
   }),
   side_a: Object.freeze({
+    centre: 'chuck',
     traces: [
-      ...kerfs(58, 14, 300, 36), ...kerfs(58, 340, 626, 36), ...kerfs(150, 60, 580, 44),
-      [[120, 0], [120, 58]], [[520, 0], [520, 58]], [[300, 58], [300, 100], [320, 120], [320, 150]],
-      [[40, 150], [40, 196]], [[600, 150], [600, 196]], [[200, 150], [200, 180], [228, 196]],
+      [[30, 40], [30, 90], [70, 90]], [[130, 0], [130, 50], [160, 80], [160, 150]], [[420, 0], [420, 64], [446, 90], [446, 160]],
+      [[510, 40], [560, 40], [560, 120]], [[100, 150], [100, 196]], [[600, 90], [600, 150], [576, 174]], [[8, 160], [40, 160], [56, 176]],
     ],
-    columns: [],
-    ducts: [[500, 600, 96, 556]],
+    columns: [52, 176, 464, 588],
+    ducts: [[76, 152, 60, 114]],
     pipes: [
-      [[[-20, 120], [30, 120], [30, 240]], 4], [[[610, 240], [610, 186], [660, 186]], 4],
-      [[[230, 0], [230, 26]]], [[[410, 0], [410, 26]]],
+      [[[-20, 128], [26, 128], [26, 240]], 8], [[[614, 240], [614, 140], [660, 140]], 8],
+      [[[220, 0], [220, 48], [196, 48], [196, 150]], 6], [[[420, 0], [420, 30], [452, 30], [452, 110]], 6],
+      [[[64, 240], [64, 190], [210, 190], [210, 240]], 4], [[[430, 240], [430, 190], [576, 190], [576, 240]], 4],
     ],
-    joints: [[230, 26], [410, 26]],
-    clamps: [[30, 160], [610, 210]],
-    valves: [[30, 200]],
-    tanks: [[90, 110, 24, 48]],
-    orbs: [
-      [120, 218, 12, 1], [132, 216, 14, 0], [126, 207, 10, 2],
-      [508, 218, 14, 2], [521, 216, 12, 1], [514, 207, 10, 0], [318, 219, 10, 0], [328, 218, 12, 2],
-    ],
-    plates: [64, 176, 464, 576],
-    extra: [['gantry', 60, 580, 30, [196, 444]], ['rail', 40, 600, 198, 64]],
-  }),
-  side_b: Object.freeze({
-    traces: [
-      [[20, 186], [620, 186]], [[60, 186], [60, 150]], [[140, 186], [140, 132], [160, 112]], [[260, 186], [260, 160]],
-      [[340, 186], [340, 140], [360, 120]], [[460, 186], [460, 154]], [[560, 186], [560, 128], [584, 104]],
-      [[200, 0], [200, 30]], [[440, 0], [440, 30]],
-    ],
-    columns: [],
-    ducts: [[30, 120, 14, 70]],
-    pipes: [[[[520, 240], [520, 200], [640, 200]], 4], [[[-20, 200], [40, 200], [40, 240]], 4]],
-    joints: [],
-    clamps: [[580, 200], [20, 200]],
-    valves: [[590, 60]],
+    joints: [[196, 150], [452, 110]],
+    clamps: [[26, 170], [614, 190], [120, 190], [520, 190]],
+    valves: [[26, 206]],
     tanks: [],
     orbs: [
-      [230, 218, 12, 0], [241, 216, 14, 1], [236, 207, 10, 2],
-      [404, 218, 14, 2], [417, 216, 12, 0], [410, 207, 10, 1], [600, 219, 10, 1], [92, 219, 10, 2],
+      [206, 218, 14, 0], [220, 216, 16, 1], [233, 218, 12, 2], [214, 207, 10, 1],
+      [410, 218, 12, 2], [423, 216, 16, 0], [437, 218, 14, 1], [416, 207, 10, 0],
+      [76, 218, 12, 1], [88, 216, 10, 2], [566, 218, 12, 0], [554, 216, 10, 2],
     ],
-    plates: [180, 300, 420, 540],
-    extra: [['rack', 104], ['rack', 300], ['rack', 496], ['pads', 30, 70, 600, 110, 40, 40], ['probe', 200, 118, -1], ['probe', 440, 118, 1], ['probe', 560, 96, -1]],
+    plates: [72, 176, 464, 568],
+    extra: [['cassette', 132], ['cassette', 508]],
+  }),
+  side_b: Object.freeze({
+    centre: 'prober',
+    traces: [
+      [[40, 30], [40, 80], [84, 80]], [[150, 0], [150, 40], [176, 66], [176, 140]], [[466, 0], [466, 50], [494, 78], [494, 150]],
+      [[560, 20], [596, 20], [596, 100]], [[90, 150], [90, 196]], [[548, 150], [548, 196]], [[6, 120], [36, 120], [52, 136]],
+    ],
+    columns: [44, 196, 444, 596],
+    ducts: [[480, 560, 64, 520]],
+    pipes: [
+      [[[-20, 96], [30, 96], [30, 240]], 8], [[[610, 240], [610, 180], [660, 180]], 8],
+      [[[120, 0], [120, 40]], 6], [[[560, 0], [560, 40]], 6],
+      [[[60, 240], [60, 184], [226, 184], [226, 240]], 4], [[[414, 240], [414, 184], [580, 184], [580, 240]], 4],
+    ],
+    joints: [[120, 40], [560, 40]],
+    clamps: [[30, 150], [610, 210], [150, 184], [490, 184]],
+    valves: [[30, 196]],
+    tanks: [[120, 96, 30, 60], [560, 96, 30, 60]],
+    orbs: [
+      [216, 218, 12, 1], [229, 216, 16, 0], [242, 218, 14, 2], [223, 207, 10, 2],
+      [398, 218, 14, 0], [411, 216, 16, 1], [425, 218, 12, 2], [418, 207, 10, 1],
+      [84, 218, 10, 0], [94, 217, 12, 1], [530, 218, 12, 2], [541, 217, 10, 0],
+    ],
+    plates: [72, 176, 464, 568],
+    extra: [],
   }),
 });
 // Motes: this many are alive on average over the whole room. Round 6: a mote is a point or a plus with 1 px arms
@@ -249,7 +259,7 @@ const blockOf = (id) => (/^(head|ear|bezel|visor|collar|antenna|tip)/.test(id) ?
 export function createSideView() {
   let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
   // roomId: the side room to build (content/rooms.js ROOMS). staged: it has the lamp and the stage drum (demo_side).
-  let roomId = 'demo_side', staged = true, set = SETS.demo_side;
+  let roomId = 'demo_side', staged = true, set = SETS.demo_side, centre = 'stage';
   let own = null, driven = false;        // own: this view's controller. driven: the shell's game moves the hero (setDriver)
   let tick = 0, landT = 0, hopT = 0, curClip = '';
   const camera = { x: 0, y: 1, zoom: 1, view: 'side', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
@@ -303,6 +313,7 @@ export function createSideView() {
     room = parseRoom(ROOMS[roomId]);
     staged = room.lights.some((l) => l.kind === 'cone');
     set = SETS[roomId] || SETS.demo_side;
+    centre = staged ? set.centre || 'stage' : '';
     world = createTileWorld(room);
     ctrl = own = createSideController({}); driven = false;
     const rig = loadBuiltinRig('hero_side');
@@ -475,21 +486,25 @@ export function createSideView() {
 
   // Far layer piece: a flat-sided machine column with two collars and a dim lamp. One flat colour per face.
   function farColumn(out, bx) {
+    // A round copper column in shade (anchor.jpg): a dark edge, the body, a lit stripe left of the axis, a 1 px
+    // highlight in it and a wide shaded side. Three collars, each a wider ring with a lit top edge and bolts.
     flat(out, bx - 22, -8, 44, H + 16, FAR.body, -70);
-    flat(out, bx - 22, -8, 1, H + 16, FAR.lit, -70);
-    flat(out, bx + 17, -8, 5, H + 16, FAR.shade, -70);
-    for (const cy of [52, 138]) {
-      flat(out, bx - 27, cy, 54, 12, FAR.band, -68);
-      flat(out, bx - 27, cy, 54, 1, FAR.lit, -68);
-      flat(out, bx - 27, cy + 10, 54, 2, FAR.shade, -68);
-      flat(out, bx - 22, cy + 12, 44, 3, FAR.shade, -69);
-      flat(out, bx - 19, cy + 5, 2, 2, FAR.body, -67); flat(out, bx + 17, cy + 5, 2, 2, FAR.body, -67);
+    flat(out, bx - 22, -8, 3, H + 16, FAR.shade, -70);
+    flat(out, bx - 12, -8, 9, H + 16, FAR.lit, -70);
+    flat(out, bx - 9, -8, 1, H + 16, FAR.bandLit, -69.9);
+    flat(out, bx + 10, -8, 12, H + 16, FAR.shade, -70);
+    for (const cy of [36, 120, 176]) {
+      flat(out, bx - 26, cy, 52, 14, FAR.band, -68);
+      flat(out, bx - 26, cy, 52, 2, FAR.bandLit, -68);
+      flat(out, bx - 26, cy + 11, 52, 3, FAR.shade, -68);
+      flat(out, bx + 12, cy + 2, 14, 9, FAR.body, -67.9);
+      for (const dx of [-18, -2]) flat(out, bx + dx, cy + 5, 2, 2, FAR.bandLit, -67);
+      flat(out, bx - 22, cy + 14, 44, 2, FAR.shade, -69);
     }
-    // A dim lamp. It is far away, so it is small and weak. One flat step of cyan spill lies on the column round it.
-    flat(out, bx - 9, 84, 18, 30, FAR.spill, -68.5, { r: 6 });
-    flat(out, bx - 5, 88, 10, 22, FAR.shade, -68, { r: 3 });
-    flat(out, bx - 2, 92, 4, 14, '#1596b8', -67, { r: 2 });
-    out.push({ type: 'rbox', x: bx, y: 99, w: 2, h: 10, r: 1, palette: '#3fe0ff', normalMode: 'flat', z: -66, emissive: { color: '#1596b8', k: 0.3 } });
+    // A dim window, like the near pillars but far away: a dark frame, a teal glass and a cyan line.
+    flat(out, bx - 9, 62, 18, 44, FAR.shade, -68.5, { r: 4 });
+    flat(out, bx - 7, 66, 14, 36, FAR.spill, -68, { r: 3 });
+    out.push({ type: 'rbox', x: bx, y: 84, w: 2, h: 22, r: 1, palette: '#2b7b86', normalMode: 'flat', z: -67, emissive: { color: '#1596b8', k: 0.3 } });
   }
   // Far layer piece: a duct between two columns with a machine box that hangs from it.
   function farDuct(out, x0, x1, y, boxX) {
@@ -550,7 +565,6 @@ export function createSideView() {
       const e = pl[pl.length - 1];
       out.push({ type: 'ring', x: e[0] + 0.5, y: e[1] + 0.5, w: 5, h: 1, palette: WALL[0], normalMode: 'flat', z: -85 });
     }
-    for (const x of set.extra) if (x[0] === 'pads') wallPads(out, ...x.slice(1));
     for (let i = t0; i < out.length; i++) tag(out[i], 0.3);
     // Far layer (0.45): machine columns, and ducts with a hanging cabinet between them. Grey-teal with
     // dark copper bands, flat colours, no outline, no lamp light. The bay over the stage stays open for the beam.
@@ -559,10 +573,6 @@ export function createSideView() {
     // because the beam is on the wall behind it: columns stay out of world x 285 to 355.
     for (const bx of set.columns) farColumn(out, bx);
     for (const d of set.ducts) farDuct(out, ...d);
-    for (const x of set.extra) {
-      if (x[0] === 'gantry') farGantry(out, ...x.slice(1));
-      else if (x[0] === 'rack') farRack(out, x[1]);
-    }
     for (let i = p0; i < out.length; i++) tag(out[i], 0.45);
     // Mid layer (0.7): copper pipes, valves and tanks between the far machines and the level. Lit by the lamps.
     const m0 = out.length;
@@ -576,92 +586,27 @@ export function createSideView() {
     }
     for (const [x, y] of set.valves) midValve(out, x, y, mt);
     for (const t of set.tanks) midTank(out, ...t, mt);
-    for (const x of set.extra) {
-      if (x[0] === 'rail') midRail(out, x[1], x[2], x[3], x[4], mt);
-      else if (x[0] === 'probe') midProbe(out, x[1], x[2], x[3], mt);
-    }
+    for (const x of set.extra) if (x[0] === 'cassette') midCassette(out, x[1], mt);
     for (let i = m0; i < out.length; i++) tag(out[i], 0.7);
   }
 
-  // SCRIBE LINE, far layer: a gantry beam across the room on two legs, with scribe heads that hang from it. Each
-  // head ends in a cyan tip that glows a little, over the wafers on the feed rail.
-  function farGantry(out, x0, x1, y, heads) {
-    for (const lx of [x0, x1 - 14]) {
-      flat(out, lx, y, 14, H, FAR.body, -72);
-      flat(out, lx, y, 1, H, FAR.lit, -72);
-      flat(out, lx + 11, y, 3, H, FAR.shade, -72);
-      for (const cy of [y + 60, y + 140]) { flat(out, lx - 3, cy, 20, 6, FAR.band, -71); flat(out, lx - 3, cy, 20, 1, FAR.lit, -71); }
+  // SCRIBE LINE, mid layer: a wafer cassette on a stand. A copper frame with two side rails and a stack of wafers
+  // in its slots: grey-white edges with a cyan line in every other one. Lit by the lamps like the other mid pieces.
+  function midCassette(out, cx, tag) {
+    const a = out.length, z = -50, R = MID, top = 112, h = 76;
+    rect(out, cx - 2, -8, 5, top + 10, R, 5, z - 1);
+    rect(out, cx - 2, -8, 1, top + 10, R, 7, z - 1);
+    rect(out, cx - 22, top, 44, h, R, 3, z, { r: 2 });
+    rect(out, cx - 22, top, 6, h, R, 5, z); rect(out, cx - 22, top, 1, h, R, 7, z);
+    rect(out, cx + 16, top, 6, h, R, 4, z);
+    rect(out, cx - 24, top - 4, 48, 5, R, 6, z + 1, { r: 1 }); rect(out, cx - 24, top + h - 1, 48, 5, R, 6, z + 1, { r: 1 });
+    for (let i = 0; i < 9; i++) {
+      const y = top + 6 + i * 7;
+      flat(out, cx - 15, y, 30, 3, i % 3 === 1 ? '#7d8a90' : '#4a555c', z + 0.5);
+      flat(out, cx - 15, y, 30, 1, '#b6c2c6', z + 0.6);
+      if (i % 2 === 0) flat(out, cx + 4, y + 1, 1, 1, '#3fe0ff', z + 0.7);
     }
-    flat(out, x0 - 6, y, x1 - x0 + 12, 12, FAR.body, -70);
-    flat(out, x0 - 6, y, x1 - x0 + 12, 1, FAR.lit, -70);
-    flat(out, x0 - 6, y + 10, x1 - x0 + 12, 2, FAR.shade, -70);
-    for (let x = x0 + 10; x < x1 - 4; x += 20) flat(out, x, y + 4, 2, 4, FAR.shade, -69.5);   // the rack teeth of the beam
-    for (const hx of heads) {
-      flat(out, hx - 12, y + 12, 24, 14, FAR.body, -69, { r: 2 });
-      flat(out, hx - 11, y + 12, 22, 1, FAR.lit, -68.8);
-      flat(out, hx - 6, y + 16, 8, 6, FAR.shade, -68.8);
-      out.push({ type: 'rbox', x: hx + 7, y: y + 19, w: 2, h: 2, r: 0, palette: '#a2501f', normalMode: 'flat', z: -68.6, emissive: { color: '#a2501f', k: 0.3 } });
-      flat(out, hx - 3, y + 26, 6, 64, FAR.body, -69.2);
-      flat(out, hx - 3, y + 26, 1, 64, FAR.lit, -69.2);
-      flat(out, hx - 6, y + 90, 12, 8, FAR.shade, -69, { r: 2 });
-      flat(out, hx - 1, y + 98, 2, 6, '#1596b8', -68.8);
-      out.push({ type: 'rbox', x: hx, y: y + 105, w: 2, h: 3, r: 1, palette: '#3fe0ff', normalMode: 'flat', z: -68.6, emissive: { color: '#1596b8', k: 0.3 } });
-    }
-  }
-
-  // TEST KEYS, far layer: a tall test rack with a lit edge, two rows of pilot lights and a dark vent.
-  function farRack(out, bx) {
-    flat(out, bx - 26, -8, 52, H + 16, FAR.body, -70);
-    flat(out, bx - 26, -8, 1, H + 16, FAR.lit, -70);
-    flat(out, bx + 21, -8, 5, H + 16, FAR.shade, -70);
-    for (let i = 0; i < 4; i++) {
-      const cy = 34 + i * 38;
-      flat(out, bx - 20, cy, 38, 28, FAR.shade, -69.5);
-      flat(out, bx - 20, cy, 38, 1, FAR.band, -69.4);
-      for (let k = 0; k < 4; k++) {
-        const on = (i + k + Math.round(bx / 100)) % 3 === 0;
-        const px = bx - 15 + k * 9, py = cy + 8;
-        if (on) out.push({ type: 'rbox', x: px + 1, y: py + 1, w: 2, h: 2, r: 0, palette: k % 2 ? '#3fe0ff' : '#ffb23d', normalMode: 'flat', z: -69, emissive: { color: k % 2 ? '#1596b8' : '#a2501f', k: 0.3 } });
-        else flat(out, px, py, 2, 2, FAR.body, -69);
-      }
-      for (let k = 0; k < 3; k++) flat(out, bx - 16, cy + 16 + k * 3, 30, 1, FAR.body, -69);
-    }
-  }
-
-  // TEST KEYS, wall: a grid of test pads in the darkest wall step, each a square ring with a dot.
-  function wallPads(out, x0, y0, x1, y1, dx, dy) {
-    for (let y = y0; y <= y1; y += dy) for (let x = x0; x <= x1; x += dx) {
-      if (Math.abs(x - 320) < 30 && y > 80) continue;       // the room's middle stays plain
-      flat(out, x - 3, y - 3, 7, 1, WALL[0], -86); flat(out, x - 3, y + 3, 7, 1, WALL[0], -86);
-      flat(out, x - 3, y - 2, 1, 5, WALL[0], -86); flat(out, x + 3, y - 2, 1, 5, WALL[0], -86);
-      flat(out, x, y, 1, 1, WALL[0], -86);
-    }
-  }
-
-  // SCRIBE LINE, mid layer: a feed rail with wafers on it. A wafer seen from the side is a thin disc: a copper
-  // body with a lit top line and a cyan edge where the scribe has cut.
-  function midRail(out, x0, x1, y, every, tag) {
-    const a = out.length;
-    rect(out, x0, y, x1 - x0, 4, MID, 5, -50);
-    rect(out, x0, y, x1 - x0, 1, MID, 7, -50);
-    for (let x = x0 + 16; x < x1 - 8; x += 40) rect(out, x, y + 4, 3, 40, MID, 4, -51);
-    for (let x = x0 + every / 2; x < x1 - 20; x += every) {
-      rect(out, x - 14, y - 4, 28, 4, MID, 6, -49, { r: 2 });
-      rect(out, x - 13, y - 4, 26, 1, MID, 7, -49);
-      out.push({ type: 'rbox', x: x + 0.5, y: y - 3.5, w: 1, h: 3, r: 0, palette: '#1596b8', normalMode: 'flat', z: -48.8 });
-    }
-    for (let i = a; i < out.length; i++) tag(out[i]);
-  }
-
-  // TEST KEYS, mid layer: a probe arm from the ceiling. It drops, bends toward the room's middle (dir) and ends in
-  // a needle with a cyan tip that glows a little.
-  function midProbe(out, x, y, dir, tag) {
-    const a = out.length, ex = x + dir * 26;
-    pipe(out, [[x, -8], [x, y - 30], [ex, y - 30]], 6, MID, 5, -50);
-    rect(out, ex - 7, y - 36, 14, 12, MID, 5, -49, { r: 2 });
-    rect(out, ex - 7, y - 36, 14, 1, MID, 7, -49);
-    out.push({ type: 'poly', x: ex, y: y - 24, pts: [-3, 0, 3, 0, 1, 18, -1, 18], ramp: MID, step: B(6), normalMode: 'flat', z: -49 });
-    out.push({ type: 'rbox', x: ex, y: y - 4, w: 2, h: 3, r: 1, palette: '#3fe0ff', normalMode: 'flat', z: -48.6, emissive: { color: '#1596b8', k: 0.3 } });
+    for (const lx of [cx - 20, cx + 16]) rect(out, lx, top + h + 4, 4, H, R, 4, z - 1);
     for (let i = a; i < out.length; i++) tag(out[i]);
   }
 
@@ -748,7 +693,9 @@ export function createSideView() {
       for (let x = px + 12; x < px + pw - 4; x += 28) rivet(out, x, py + 8, LOOK.copper, 5, 0);
       buildUnder(out, px, px + pw, py + SLAB);
     }
-    if (staged) {
+    if (centre === 'chuck') centreChuck(out);
+    if (centre === 'prober') centreProber(out);
+    if (centre === 'stage') {
     // The stage (the anchor's centre piece, round 6): a round drum on a pedestal. Every piece of the drum has a
     // ramp of one colour, so the picture is the flat steps written in STAGE and no lamp draws circles on it.
     const SCX = STAGE.x, SY = STAGE.y, FY = SY - 1;          // FY: the centre line of the top face
@@ -829,7 +776,8 @@ export function createSideView() {
     }
     // The probe that hangs over the stage (the anchor has it at the top centre). It ends in a lamp shade.
     // The bulb is the mouth of the cone light in the room data (LAMP). All of it is in front of the beam.
-    if (staged) {
+    if (centre === 'chuck') scribeHead(out);
+    else if (staged) {
     const PZ = LAMP.beamZ + 50;
     pipe(out, [[LAMP.x - 12, -8], [LAMP.x - 12, 20], [LAMP.x, 20], [LAMP.x, LAMP.y - 14]], 6, LOOK.copperLo, 5, PZ, (r) => { r.mask = 'outline'; r.material = 9; r.z = PZ; });
     block(out, LAMP.x - 4, LAMP.y - 14, 8, 4, { base: 4, z: PZ + 1, lip: 1, under: 1, material: 9 });
@@ -838,6 +786,71 @@ export function createSideView() {
     out.push({ type: 'rbox', x: LAMP.x, y: LAMP.y, w: 12, h: 2, r: 0, ramp: GOLD, step: B(7), normalMode: 'flat', z: PZ + 2, emissive: { color: '#ffd08a', k: 0.7 } });
     }
     void RW;
+  }
+
+
+  // SCRIBE LINE centre piece (round 8): a wafer chuck under the lamp. A shaded pedestal with a collar, a copper
+  // platter (lip and face) and a wafer on it: a grey-white disc with cyan scribe lines. Behind the walk line.
+  function centreChuck(out) {
+    const X = LAMP.x, TOP = 196, DECK = room.h * T - 3 * T;
+    block(out, X - 18, TOP + 6, 36, DECK - TOP - 4, { ramp: LOOK.copperLo, base: 5, z: 1.5, lip: 0, under: 0, r: 0, material: 5 });
+    rect(out, X - 16, TOP + 8, 3, DECK - TOP - 8, LOOK.copperLo, 6, 1.5, { material: 5 });
+    rect(out, X + 10, TOP + 8, 7, DECK - TOP - 8, LOOK.copperLo, 3, 1.5, { material: 5 });
+    block(out, X - 26, TOP + 14, 52, 6, { base: 4, z: 1.6, lip: 2, under: 1, material: 5 });
+    for (const dx of [-18, 0, 18]) rivet(out, X + dx, TOP + 17, LOOK.copper, 4, 1.7, 5);
+    out.push({ type: 'poly', x: X, y: TOP + 4, pts: ovalPts(72, 6), ramp: fixed('#a2501f'), step: B(4), normalMode: 'flat', mask: 'outline', material: 7, z: 3 });
+    out.push({ type: 'poly', x: X, y: TOP, pts: ovalPts(72, 6), ramp: fixed('#d9772c'), step: B(4), normalMode: 'flat', mask: 'outline', material: 7, z: 3.04 });
+    out.push({ type: 'poly', x: X, y: TOP, pts: ovalPts(62, 5), ramp: fixed('#f2a24a'), step: B(4), normalMode: 'flat', material: 7, z: 3.08 });
+    out.push({ type: 'poly', x: X, y: TOP - 1, pts: ovalPts(52, 4), ramp: fixed('#7d8a90'), step: B(4), normalMode: 'flat', material: 7, z: 3.12, stage: 'wafer' });
+    out.push({ type: 'poly', x: X - 1, y: TOP - 1.5, pts: ovalPts(46, 3), ramp: fixed('#b6c2c6'), step: B(4), normalMode: 'flat', material: 7, z: 3.16, stage: 'wafer' });
+    // Scribe lines: the streets between the dies, cyan, across the wafer face.
+    for (let dx = -36; dx <= 36; dx += 12) {
+      const hh = Math.floor(ovalAt(46, 3, dx));
+      flat(out, X + dx - 1, TOP - 1.5 - hh, 1, 2 * hh, '#3fe0ff', 3.2, { stage: 'scribe' });
+    }
+    flat(out, X - 40, TOP - 2, 78, 1, '#3fe0ff', 3.2, { stage: 'scribe' });
+    for (const dx of [-60, -30, 30, 60]) flat(out, X + dx - 1, TOP + 6, 2, 2, '#ffd08a', 3.3);
+  }
+
+  // SCRIBE LINE lamp (round 8): the scribe head on a gantry. A thick copper beam under the ceiling, a drop and a
+  // head with a teal window; the cone leaves its nozzle (LAMP). In front of the beam.
+  function scribeHead(out) {
+    const PZ = LAMP.beamZ + 50, X = LAMP.x, ex = { mask: 'outline', material: 9 };
+    pipe(out, [[X - 150, 18], [X + 150, 18]], 10, LOOK.copperLo, 5, PZ, (r) => Object.assign(r, ex, { z: PZ }));
+    for (let x = X - 140; x <= X + 140; x += 20) rect(out, x, 22, 3, 2, LOOK.copperLo, 3, PZ + 0.1, ex);
+    block(out, X - 14, 10, 28, 20, { base: 4, z: PZ + 0.5, lip: 2, under: 2, material: 9 });
+    pipe(out, [[X, 28], [X, 40]], 8, LOOK.copper, 4, PZ + 0.6, (r) => Object.assign(r, ex, { z: PZ + 0.6 }));
+    block(out, X - 13, 40, 26, 17, { base: 5, z: PZ + 1, lip: 2, under: 2, material: 9 });
+    out.push({ type: 'rbox', x: X - 3, y: 48, w: 10, h: 6, r: 1, ramp: LOOK.cyan, step: B(5), normalMode: 'flat', z: PZ + 1.2, emissive: { color: CYAN, k: 0.6 } });
+    rivet(out, X + 8, 46, LOOK.copper, 5, PZ + 1.2, 9); rivet(out, X + 8, 52, LOOK.copper, 5, PZ + 1.2, 9);
+    out.push({ type: 'poly', x: X, y: LAMP.y - 3, pts: [-6, -4, 6, -4, 3, 3, -3, 3], ramp: LOOK.copper, step: B(3), normalMode: 'flat', mask: 'outline', material: 9, z: PZ + 1 });
+    out.push({ type: 'rbox', x: X, y: LAMP.y, w: 6, h: 2, r: 0, ramp: LOOK.cyan, step: B(7), normalMode: 'flat', z: PZ + 2, emissive: { color: '#bff8ff', k: 0.7 } });
+  }
+
+  // TEST KEYS centre piece (round 8): a probe station. A copper block on the deck with a gold test pad, and over
+  // it a probe card on two rods: a copper ring with needles that meet on the pad. Behind the walk line.
+  function centreProber(out) {
+    const X = LAMP.x, DECK = room.h * T - 3 * T, PAD = DECK - 16, CARD = 176;
+    block(out, X - 40, PAD, 80, DECK - PAD + 2, { base: 4, z: 1.5, lip: 2, under: 2, material: 5 });
+    rect(out, X - 38, PAD + 6, 76, 6, LOOK.panel, 2, 1.6, { material: 5 });
+    for (const dx of [-30, -20, 20, 30]) out.push({ type: 'rbox', x: X + dx, y: PAD + 9, w: 3, h: 2, r: 0, palette: dx < 0 ? '#ffb23d' : '#3fe0ff', normalMode: 'flat', z: 1.7, emissive: { color: dx < 0 ? '#ffb23d' : '#1596b8', k: 0.4 } });
+    rect(out, X - 18, PAD - 3, 36, 3, LOOK.gold, 4, 1.8, { mask: 'outline', material: 6, stage: 'pad' });
+    rect(out, X - 17, PAD - 3, 34, 1, LOOK.gold, 6, 1.9, { material: 6 });
+    // The rods from the ceiling and the card ring.
+    for (const dx of [-34, 34]) {
+      rect(out, X + dx - 2, -8, 4, CARD + 8, LOOK.copperLo, 5, 1.2, { mask: 'outline', material: 8 });
+      rect(out, X + dx - 2, -8, 1, CARD + 8, LOOK.copperLo, 6, 1.2, { material: 8 });
+    }
+    out.push({ type: 'poly', x: X, y: CARD + 3, pts: ovalPts(46, 6), ramp: fixed('#6b3216'), step: B(4), normalMode: 'flat', mask: 'outline', material: 8, z: 2 });
+    out.push({ type: 'poly', x: X, y: CARD, pts: ovalPts(46, 6), ramp: fixed('#d9772c'), step: B(4), normalMode: 'flat', mask: 'outline', material: 8, z: 2.04 });
+    out.push({ type: 'poly', x: X, y: CARD, pts: ovalPts(30, 3), ramp: fixed('#1a1220'), step: B(4), normalMode: 'flat', material: 8, z: 2.08 });
+    for (const dx of [-36, -12, 12, 36]) flat(out, X + dx - 1, CARD - 4, 2, 2, '#ffd08a', 2.1);
+    // The needles: thin steel lines from the ring to the pad.
+    for (const dx of [-24, -14, -5, 5, 14, 24]) {
+      const ax = X + dx, ay = CARD + 6, bx = X + dx * 0.25, by = PAD - 4, len = Math.hypot(bx - ax, by - ay);
+      out.push({ type: 'capsule', x: (ax + bx) / 2, y: (ay + by) / 2, w: len, h: 1, rot: Math.atan2(by - ay, bx - ax), palette: '#b6c2c6', normalMode: 'flat', z: 1.95, stage: 'needle' });
+    }
+    out.push({ type: 'rbox', x: X, y: PAD - 4, w: 10, h: 1, r: 0, palette: '#bff8ff', normalMode: 'flat', z: 1.96, emissive: { color: CYAN, k: 0.5 } });
   }
 
   // Near silhouettes at the frame edge. One flat colour, so no light changes them.

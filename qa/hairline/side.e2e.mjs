@@ -20,11 +20,11 @@ const errors = [];
 const W = 480, H = 270;
 const OUT = '#1a1220', WALL = '#12303a';
 const SHELL = ['#f2e6d0', '#c9b79a', '#6e5f52'];
-const BEAM = ['#1a4350', '#1f5a66', '#2b7b86'];
+const BEAM = ['#1f5a66', '#2b7b86', '#1596b8'];   // round 8: one step brighter, over the teal wall
 const COPPER = new Set(['#3a1d10', '#6b3216', '#a2501f', '#d9772c', '#f2a24a', '#ffd08a', '#ffd36b']);
 // Round 5: the wall ramp, the far layer colours, the mid layer colours, the under-deck colours, the hero's line and trim.
-const WALLS = ['#08121a', '#0c1c26', '#12303a', '#1a4350'];
-const FAR = new Set(['#2b2536', '#2a3238', '#4a555c', '#3a1d10', '#0b5a73']);
+const WALLS = ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'];   // round 8: the teal wall of anchor.jpg
+const FAR = new Set(['#1a1220', '#2b2536', '#3a1d10', '#6b3216', '#1f5a66', '#2b7b86']);   // round 8: copper columns in shade
 const MIDC = new Set(['#2b2536', '#3a1d10', '#6b3216', '#a2501f']);
 // Round 6: the hero's outline is the shared warm grey (it is in every biome palette). It was the B1 brown #3a1d10.
 const LINE = '#6e5f52', BROWN = '#6b3216';
@@ -104,7 +104,7 @@ const SY = 208, LX = 320, LY = 64;
   // The cone stands in the vertical band of the wall: the band's core shows on both sides of it at y 100, the
   // band outside the core, then the wall.
   assert.equal(f.main(LX + 25, 100), WALLS[3], 'the core of the band beside the cone');
-  assert.equal(f.main(LX + 45, 100), WALLS[2], 'the band beside its core');
+  assert.equal(f.main(LX - 60, 100), WALLS[2], 'the band beside its core');
   // Steps go up toward the axis: the level never drops on the way in.
   const level = (c) => BEAM.indexOf(c);
   let peak = -1;
@@ -183,14 +183,15 @@ const SY = 208, LX = 320, LY = 64;
 
   // ---- round 5: depth by colour. The camera is at 0 here, so the layers sit at their base places.
   assert.equal(f.cx, 0);
-  const farC = f.main(394, 120), farC2 = f.main(162, 80), midC = f.main(126, 120), midPipe = f.main(478, 80), deckC = f.main(150, 232), wallC = f.main(440, 100);
-  assert.ok(farC === '#2a3238' && farC2 === '#2a3238', `far column body: ${farC} ${farC2}`);
+  const farC = f.main(408, 150), farC2 = f.main(152, 150), midC = f.main(126, 120), midPipe = f.main(478, 80), deckC = f.main(150, 232), wallC = f.main(440, 100);
+  assert.ok(farC === '#2b2536' && farC2 === '#2b2536', `far column body: ${farC} ${farC2}`);   // round 8: copper in shade
   assert.ok(MIDC.has(midC) && MIDC.has(midPipe), `mid tank ${midC}, mid pipe ${midPipe}`);
   assert.equal(wallC, WALLS[1], 'wall beside the far column');   // round 6: the wall outside the band is step 1 (the radial glow of round 5 made it step 2 here)
-  assert.ok(lum(wallC) < lum(farC) && lum(farC) + 10 < lum(midC) && lum(midC) + 25 < lum(deckC), `value order wall ${lum(wallC).toFixed(0)}, far ${lum(farC).toFixed(0)}, mid ${lum(midC).toFixed(0)}, deck ${lum(deckC).toFixed(0)}`);
+  // Round 8 (anchor.jpg): the far columns are dark against the teal wall; mid and deck stay brighter.
+  assert.ok(lum(farC) <= lum(wallC) + 4 && lum(farC) + 10 < lum(midC) && lum(midC) + 25 < lum(deckC), `value order wall ${lum(wallC).toFixed(0)}, far ${lum(farC).toFixed(0)}, mid ${lum(midC).toFixed(0)}, deck ${lum(deckC).toFixed(0)}`);
   // Round 6 (changed, was under 16): the wall outside the light band is one step darker, so the far column is
   // 23 over it. It stays far under the mid layer and the deck (the order above).
-  assert.ok(lum(farC) - lum(wallC) < 26, 'the far column stays near the wall');
+  assert.ok(Math.abs(lum(farC) - lum(wallC)) < 26, 'the far column stays near the wall');
   // In the back area (over the platforms' height, away from the pillar) the two brightest coppers belong to the
   // level only: the columns x 370 to 440 and 500 to 560 between y 30 and 150 hold far and mid shapes only.
   for (let yy = 30; yy < 150; yy += 2) for (const [x0, x1] of [[372, 436], [504, 560]]) for (let x = x0; x < x1; x += 2) {
@@ -202,15 +203,15 @@ const SY = 208, LX = 320, LY = 64;
   // Round 6 (changed): the wall has one vertical band of light under the lamp, in three flat steps a row (wall,
   // band, core), and a darker ceiling band. Round 5 had a radial glow of four steps, which read as discs.
   assert.equal(f.main(LX + 25, 100), WALLS[3], 'the core of the band');
-  assert.equal(f.main(LX + 45, 100), WALLS[2], 'the band');
+  assert.equal(f.main(LX - 60, 100), WALLS[2], 'the band');
   assert.equal(f.main(80, 100), WALLS[1], 'the wall is a step darker at the side of the room');
   assert.equal(f.main(300, 6), WALLS[0], 'dark ceiling band');
   const wallSeen = new Set(); for (let i = 0; i < f.px.length; i += 4) { const h = '#' + [f.px[i], f.px[i + 1], f.px[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''); if (WALLS.includes(h)) wallSeen.add(h); }
   assert.equal(wallSeen.size, 4, 'all four wall steps are in the picture');
   // The band is vertical: the same step down a column, at three places.
-  for (const [x, want] of [[LX + 45, WALLS[2]], [LX - 45, WALLS[2]], [LX - 28, WALLS[3]]]) for (const yy of [30, 60, 90]) assert.equal(f.main(x, yy), want, `column ${x} at y ${yy}`);
+  for (const [x, want] of [[LX - 60, WALLS[2]], [LX - 90, WALLS[2]], [LX - 40, WALLS[3]]]) for (const yy of [30, 60, 90]) assert.equal(f.main(x, yy), want, `column ${x} at y ${yy}`);
   // Flat steps: a 16 x 16 block of wall has one main colour (no dither).
-  for (const [bx, by] of [[LX + 36, 96], [434, 96]]) {
+  for (const [bx, by] of [[LX - 46, 96], [434, 96]]) {
     const cnt = new Map();
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const c = f.at(bx + x, by + y); cnt.set(c, (cnt.get(c) || 0) + 1); }
     assert.ok(Math.max(...cnt.values()) >= 224, `wall block at ${bx},${by}: ${[...cnt]}`);
@@ -218,7 +219,7 @@ const SY = 208, LX = 320, LY = 64;
   // Dither only in a narrow band (decision A4): the two columns outside the band edge are a checker of the wall
   // and the band; the column inside is all band and the third column outside is all wall.
   {
-    const E = LX - 60;                     // the band starts at this column
+    const E = LX - 110;                    // the band starts at this column
     let checker = 0, rows = 0;
     for (let yy = 40; yy < 100; yy++) {
       const a = f.at(E - 2, yy), b = f.at(E - 1, yy);
@@ -275,7 +276,7 @@ const SY = 208, LX = 320, LY = 64;
   assert.equal(f.at(LX - 20, SY + 24), '#0c1c26', 'a dark panel in the side');
   // Lamp spill: the pillar is at its lightest copper round the window, and the far column has a cyan step round its lamp.
   // (At camera 0 the right pillar is off screen; the far column at 404 is clear of the level.)
-  assert.equal(f.main(404 + 7, 99), '#0b5a73', 'cyan spill on the far column');
+  assert.equal(f.main(404 + 5, 84), '#1f5a66', 'teal spill round the far column window');   // round 8
   // The cyan window light tints the top copper step toward a pale tone, so the spill is a pale or light copper.
   assert.ok(['#ffd08a', '#c9b79a', '#f2e6d0', '#bff8ff'].includes(f.at(6, 72)), `a light step round the pillar window: ${f.at(6, 72)}`);
   assert.ok(lum(f.at(6, 72)) > lum(f.at(12, 126)), `the spill is lighter than the pillar away from the lamp: ${f.at(6, 72)} against ${f.at(12, 126)}`);

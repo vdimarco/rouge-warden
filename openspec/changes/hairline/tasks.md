@@ -173,7 +173,8 @@ Review:
 - [x] 14.8 A8: a new run starts without the shrink; ports are locked and show the next scale
 - [x] 14.9 A8: more side rooms with doors, 2 to 3 minutes of play, and a guardian that drops print key P1; the first descent plays after the pick-up (the length is estimated from bot time, 33 to 45 s of fighting; not yet timed with a person)
 - [x] 14.10 A8: the second key is earned the same way in the plan area
-- [x] 14.11 A8: SCRIBE LINE and TEST KEYS have their own background art (a scribe gantry and wafer rail; test racks, probe arms and pads)
+- [x] 14.11 A8: SCRIBE LINE and TEST KEYS have their own background art
+- [x] 14.12 Round 8: the three side rooms redone against anchor.jpg: a teal wall glow, round copper far columns, a lamp over a centre piece in each room (stage drum, wafer chuck, probe station) (D24)
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check
 - [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)

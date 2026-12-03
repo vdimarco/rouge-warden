@@ -33,7 +33,7 @@ export const SIDE_ROOM = {
     // just in front of the wall and behind every other layer. It ends on the walk line of the stage (y 208),
     // where its warm pool lights the top face. views/side.js draws the lamp shade at the same place (LAMP).
     { kind: 'cone', x: 320, y: 64, dir: Math.PI / 2, cone: 0.76, length: 144, near: 6, z: -90, color: '#ffd08a', intensity: 1,
-      steps: 3, fall: 1, edge: 200, ramp: ['#1a4350', '#1f5a66', '#2b7b86'], light: 0.6,
+      steps: 3, fall: 1, edge: 200, ramp: ['#1f5a66', '#2b7b86', '#1596b8'], light: 0.6,
       pool: { color: '#ffd08a', radius: 64, depth: 6, intensity: 1.6 }, shadow: false, id: 'lamp' },
     // The light the stage throws back on its own front and on the deck near it. Soft and wide.
     { x: 320, y: 208, z: 0, color: '#ffd08a', radius: 190, intensity: 0.9, shadow: false, id: 'stage' },
@@ -50,8 +50,15 @@ export const SIDE_ROOM = {
 };
 
 // AUDIT A8: the side area is three rooms in a line, entered from the left. Back-wall hatches (views/common.js DOORS)
-// join them. side_a and side_b have the pillars, the deck and copper platforms of demo_side, with no lamp and no
-// stage: the lamp marks the last room, where the guardian waits.
+// join them. side_a and side_b have the pillars, the deck and copper platforms of demo_side. Round 8: each room has a
+// lamp over a centre piece of its own (views/side.js SETS), and its platforms keep the beam clear; only BOND PAD has
+// the stage drum, where the guardian waits.
+const centreLamp = (color, poolY) => [
+  { kind: 'cone', x: 320, y: 64, dir: Math.PI / 2, cone: 0.76, length: poolY - 64, near: 6, z: -90, color, intensity: 1,
+    steps: 3, fall: 1, edge: 200, ramp: ['#1f5a66', '#2b7b86', '#1596b8'], light: 0.6,
+    pool: { color, radius: 60, depth: 6, intensity: 1.4 }, shadow: false, id: 'lamp' },
+  { x: 320, y: poolY, z: 0, color, radius: 160, intensity: 0.8, shadow: false, id: 'stage' },
+];
 const pillarLights = (amberA, amberB) => [
   { x: 20, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winL' },
   { x: 620, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winR' },
@@ -69,25 +76,25 @@ export const SIDE_A = {
   schema: 'hairline.room/1', id: 'side_a', view: 'side', biome: 'B1', size: [40, 17], tileSize: 16, name: 'SCRIBE LINE',
   tiles: paint(40, 17, (set) => {
     sideShell(set);
-    rect(set, 6, 11, 10, 11, '='); rect(set, 14, 8, 18, 8, '='); rect(set, 22, 11, 26, 11, '='); rect(set, 29, 8, 33, 8, '=');
+    rect(set, 5, 11, 9, 11, '='); rect(set, 12, 8, 16, 8, '='); rect(set, 24, 11, 28, 11, '='); rect(set, 30, 8, 34, 8, '=');
   }),
   legend: SIDE_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 4, y: 14, args: {} }],
-  lights: pillarLights(200, 500),
+  lights: [...centreLamp('#bff8ff', 196), ...pillarLights(140, 500)],
   doors: [], graph: { enter: [], exit: [], links: [] },
 };
 
-// The test keys: probe pads in the scribe line. Three heights of platform.
+// The test keys: probe pads in the scribe line. A probe station stands under the lamp. Three heights of platform.
 export const SIDE_B = {
   schema: 'hairline.room/1', id: 'side_b', view: 'side', biome: 'B1', size: [40, 17], tileSize: 16, name: 'TEST KEYS',
   tiles: paint(40, 17, (set) => {
     sideShell(set);
-    rect(set, 5, 10, 8, 10, '='); rect(set, 11, 7, 15, 7, '='); rect(set, 18, 10, 21, 10, '=');
-    rect(set, 25, 7, 29, 7, '='); rect(set, 32, 10, 35, 10, '=');
+    rect(set, 4, 10, 7, 10, '='); rect(set, 10, 7, 14, 7, '='); rect(set, 14, 10, 16, 10, '=');
+    rect(set, 24, 10, 26, 10, '='); rect(set, 25, 7, 29, 7, '='); rect(set, 32, 10, 35, 10, '=');
   }),
   legend: SIDE_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 4, y: 14, args: {} }],
-  lights: pillarLights(150, 420),
+  lights: [...centreLamp('#ffd08a', 206), ...pillarLights(150, 500)],
   doors: [], graph: { enter: [], exit: [], links: [] },
 };
 

@@ -2,7 +2,7 @@
 // Checks: the three side rooms and their hatches link both ways and stand on free deck; each room's foes stand in free
 // space; a guardian has GUARDIAN.hp times the health, sheds its adds once at half health and drops its key on the
 // floor; every key opens a port that is gated by the key's ability; a locked port draws a look down in B1 colours only;
-// each side room has its own background set in B1 and shared colours.
+// each side room has its own background set in B1 and shared colours, a lamp and a lit centre piece of its own.
 import assert from 'node:assert/strict';
 import { ROOMS, ROOM_OF_VIEW, SIDE_AREA } from '../../public/hairline/engine/content/rooms.js';
 import { PORTS, DOORS, KEYS, LOOK_DOWN, lookDownShapes, doorShapes, portShapes } from '../../public/hairline/engine/views/common.js';
@@ -137,12 +137,27 @@ t('each side room has its own background: its own set, its own pieces, B1 and sh
     assert.ok(far.filter((r) => !r.emissive).every((r) => Object.values(FAR).includes(r.palette) || r.palette === '#1596b8'), id + ': far layer in the far colours');
     sign[id] = far.map((r) => `${r._bx | 0},${r.y | 0},${r.w | 0}`).sort().join(';');
   }
-  // Three different far layers, and the named pieces that make each room.
+  // Three different far layers. Each room has a lamp over a lit centre piece of its own (round 8, anchor.jpg).
   assert.equal(new Set(Object.values(sign)).size, SIDE_AREA.length, 'each room has its own far layer');
-  const kinds = (id) => SETS[id].extra.map((x) => x[0]);
-  assert.ok(kinds('side_a').includes('gantry') && kinds('side_a').includes('rail'), 'SCRIBE LINE: the gantry and the wafer rail');
-  assert.ok(kinds('side_b').includes('rack') && kinds('side_b').includes('probe') && kinds('side_b').includes('pads'), 'TEST KEYS: racks, probes and pads');
-  assert.equal(kinds('demo_side').length, 0, 'BOND PAD keeps the anchor picture');
+  assert.deepEqual(SIDE_AREA.map((id) => SETS[id].centre), ['chuck', 'prober', 'stage']);
+  for (const id of SIDE_AREA) {
+    const cone = ROOMS[id].lights.find((l) => l.kind === 'cone');
+    assert.ok(cone && cone.x === 320, id + ': a lamp over the centre piece');
+    view.setRoom(id);
+    view.draw(renderer, 1);
+    const level = calls[1];
+    const tag = { chuck: 'wafer', prober: 'needle', stage: 'inner' }[SETS[id].centre];
+    assert.ok(level.some((r) => r.stage === tag), `${id}: the ${SETS[id].centre} is drawn`);
+    // The beam is a clear shaft: no platform crosses it above the centre piece.
+    const tan = Math.tan(cone.cone / 2);
+    for (let y = 0; y < ROOMS[id].tiles.length; y++) for (let x = 0; x < ROOMS[id].tiles[y].length; x++) {
+      if (ROOMS[id].tiles[y][x] !== '=') continue;
+      const py = y * 16, half = (cone.near || 0) + Math.max(0, py - cone.y) * tan;
+      assert.ok(x * 16 + 16 <= cone.x - half || x * 16 >= cone.x + half || py > cone.y + cone.length, `${id}: platform tile ${x},${y} in the beam`);
+    }
+  }
+  assert.ok(SETS.side_a.extra.some((x) => x[0] === 'cassette'), 'SCRIBE LINE: wafer cassettes');
+  assert.ok(SETS.side_b.tanks.length >= 2, 'TEST KEYS: copper tanks');
 });
 
 console.log(n + ' area tests passed');

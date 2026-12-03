@@ -295,9 +295,10 @@ const SY = 208, SX0 = 224, SX1 = 416;
   const dFar = dist(FAR.body, wall), dMid = dist(midBody, wall), dLevel = dist(LEVEL_BODY, wall);
   assert.ok(dFar < dMid * 0.5 && dMid < dLevel * 0.6, `distance to the wall: far ${dFar.toFixed(0)}, mid ${dMid.toFixed(0)}, level ${dLevel.toFixed(0)}`);
   assert.ok(dFar <= dLevel * 0.3, 'the far body keeps at most 30 % of the copper (70 % wall)');
-  // Value: wall, far body, mid body and level body are four separate values, in that order.
-  assert.ok(lumOf(wall) < lumOf(FAR.body) && lumOf(FAR.body) + 10 < lumOf(midBody) && lumOf(midBody) + 40 < lumOf(LEVEL_BODY), 'value order: wall, far, mid, level');
-  assert.ok(lumOf(FAR.body) - lumOf(wall) < 16, 'the far columns fade into the wall');
+  // Value (round 8, anchor.jpg): the far columns are dark shapes against the teal glow of the wall, then mid,
+  // then level. Four separate values: far, wall, mid, level.
+  assert.ok(lumOf(FAR.body) + 10 < lumOf(wall) && lumOf(wall) < lumOf(midBody) && lumOf(midBody) + 40 < lumOf(LEVEL_BODY), 'value order: far, wall, mid, level');
+  assert.ok(lumOf(wall) - lumOf(FAR.body) < 30, 'the far columns stay near the wall in value (fog)');
   // Contrast inside a layer falls with depth.
   const span = (list) => Math.max(...list.map(lumOf)) - Math.min(...list.map(lumOf));
   const farSpan = span([FAR.shade, FAR.body, FAR.lit, FAR.band]), midSpan = span(MID.slice(2)), levelSpan = span(['#6b3216', '#a2501f', '#d9772c', '#f2a24a', '#ffd08a']);
@@ -399,7 +400,7 @@ const SY = 208, SX0 = 224, SX1 = 416;
   const wallAt = (x, y) => { let best = null; for (const r of plain) if (r.w > 1 && Math.abs(x - r.x) <= r.w / 2 && Math.abs(y - r.y) <= r.h / 2 && (!best || r.z > best.z)) best = r; return WALL.indexOf(best.palette); };
   assert.ok(plain.filter((r) => r.w === 1).every((r) => r.palette === WALL[0] && Math.abs(r.x - LAMP.x) > BAND.w / 2 + 20), 'plate seams: 1 px, darkest step, none near the band');
   assert.equal(BAND.x, LAMP.x, 'the band stands under the lamp');
-  assert.ok(BAND.core < BAND.w && BAND.w <= 140 && BAND.core >= 40);
+  assert.ok(BAND.core < BAND.w && BAND.w <= 240 && BAND.core >= 40);   // round 8: a wide glow, as anchor.jpg
   for (let y = BAND.y0 + 2; y < BAND.y1 - 1; y += 5) {
     const row = []; for (let x = 0; x < 640; x++) row.push(wallAt(x + 0.5, y + 0.5));
     assert.deepEqual([...new Set(row)].sort(), [1, 2, 3], `row ${y}: three steps`);
