@@ -29,7 +29,7 @@ export const SIDE_ROOM = {
   entities: [{ type: 'spawn', id: 'start', x: 5, y: 14, args: {} }],
   lights: [
     { x: 320, y: 120, z: 0, color: '#ffd08a', radius: 230, intensity: 1.7, shadow: true, id: 'lamp' },
-    { x: 320, y: 14, z: 0, color: '#1596b8', radius: 300, intensity: 1.1, shadow: false, id: 'beam' },
+    { x: 320, y: 14, z: 0, color: '#e8e4dc', radius: 300, intensity: 0.55, shadow: false, id: 'beam' },
     { x: 20, y: 76, z: 0, color: '#3fe0ff', radius: 110, intensity: 1.2, shadow: false, id: 'winL' },
     { x: 620, y: 76, z: 0, color: '#3fe0ff', radius: 110, intensity: 1.2, shadow: false, id: 'winR' },
     { x: 112, y: 140, z: 0, color: '#ffb23d', radius: 120, intensity: 0.8, flicker: { amp: 0.08, hz: 3 }, shadow: false, id: 'platL' },
@@ -79,7 +79,7 @@ export const SOLID_ROOM = {
   ],
   entities: [{ type: 'spawn', id: 'start', x: 0, y: 0, args: { px: [-18, -4, 90] } }],
   lights: [
-    { x: 40, y: -160, z: -20, color: '#ffd08a', radius: 420, intensity: 1.6, shadow: true, id: 'key' },
+    { x: 40, y: -160, z: -20, color: '#ffd08a', radius: 420, intensity: 1.15, shadow: true, id: 'key' },
     { x: -10, y: -40, z: -70, color: '#3fe0ff', radius: 120, intensity: 1.3, shadow: false, id: 'glow' },
   ],
   doors: [],

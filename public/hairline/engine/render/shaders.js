@@ -113,7 +113,7 @@ void main() {
   }
   float hgt = clamp((fE.x + clamp(-d, 0.0, bev)) * 4.0 / 255.0, 0.0, 1.0);
   o0 = vec4(fC.y / 255.0, fC.z / 255.0, fE.y / 255.0, 1.0);
-  o1 = vec4(n2 * 0.5 + 0.5, hgt, float(mask) / 255.0);
+  o1 = vec4(n2 * 0.5 + 0.5, hgt, float(mask | 128) / 255.0);   // bit 7: normal z is positive (the light module reads it)
   o2 = vec4(fD.rgb, fD.a);
 }`;
 

@@ -122,9 +122,9 @@ export function createSolidView() {
       for (const [px, py] of pts) rel.push(px - cx, py - cy);
       out.push({ type: 'poly', x: cx, y: cy, pts: rel, ramp, step, normalMode: 'flat', z, ...extra });
     };
-    poly([P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], 'steel', 200, KEY + 1, { mask: 'outline', height: 0 });
-    poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y0 + h, z1), P(x0, y0 + h, z1)], 'steel', 110, KEY, { mask: 'outline' });
-    poly([P(x1, y0, z0), P(x1, y0, z1), P(x1, y0 + h, z1), P(x1, y0 + h, z0)], [ '#04080c', '#08121a', '#0c1c26', '#12303a' ], 150, KEY, { mask: 'outline' });
+    poly([P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], 'steel', 118, KEY + 1, { mask: 'outline', height: 0 });
+    poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y0 + h, z1), P(x0, y0 + h, z1)], RAMP.panel, 170, KEY, { mask: 'outline' });
+    poly([P(x1, y0, z0), P(x1, y0, z1), P(x1, y0 + h, z1), P(x1, y0 + h, z0)], [ '#04080c', '#08121a', '#0c1c26', '#12303a' ], 100, KEY, { mask: 'outline' });
     // Rails and seams on the top plane.
     for (let z = -200; z < 220; z += 110) groundLine(out, -50, z, 50, z, RAMP.panel, KEY + 2);
     groundLine(out, -44, -220, -44, 220, 'steel', KEY + 2, { step: 240 });
@@ -190,11 +190,12 @@ export function createSolidView() {
     parts.draw(partRecs);
     for (const rec of partRecs) out.push(rec);
     partRecs.length = 0;
-    const lights = lightsFor().concat(anim.toLights(pose, org, { biome: 'B1' }).map((l) => ({ ...l, z: Math.max(l.z || 0, 20) })));
+    const fill = { x: org.x, y: org.y - 10, z: 16, color: '#f2e6d0', radius: 64, intensity: 0.9, shadow: false, id: 'fill' };
+    const lights = lightsFor().concat([fill],anim.toLights(pose, org, { biome: 'B1' }).map((l) => ({ ...l, z: Math.max(l.z || 0, 20) })));
     // Occluders in screen space: the stack and the hero. They cast shadows away from the key light.
     const sb = { x0: sx(STACK_BOX.x0, STACK_BOX.z1), x1: sx(STACK_BOX.x1, STACK_BOX.z0) };
     const occ = [
-      { type: 'rect', x: Math.round((sb.x0 + sb.x1) / 2), y: Math.round(sy(0, 0, -70)), w: sb.x1 - sb.x0 - 20, h: 36, height: 60 },
+      { type: 'rect', x: Math.round((sb.x0 + sb.x1) / 2), y: Math.round(sy(0, 0, -70)), w: sb.x1 - sb.x0 - 20, h: 36, height: 30 },
       { type: 'rect', x: org.x, y: org.y - 8, w: 8, h: 14, height: 14 },
     ];
     r.begin({

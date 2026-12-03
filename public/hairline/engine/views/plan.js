@@ -122,6 +122,7 @@ export function createPlanView() {
     for (const rec of partRecs) out.push(rec);
     partRecs.length = 0;
     const lights = room.lights.map((l) => ({ ...l })).concat(anim.toLights(pose, org, { facing: s.facing8, biome: 'B1' }));
+    lights.push({ x, y, z: 14, color: '#f2e6d0', radius: 56, intensity: 0.9, shadow: false, id: 'fill' });
     r.begin({
       camera: { x: 0, y: 1, zoom: 1, view: 'plan' }, time: tick / 60, dt: 1 / 60, palette: 'B1',
       ambient: [0.3, 0.3, 0.36], lights, occluders: [{ type: 'rect', x, y, w: 8, h: 8, height: 24 }], clear: '#08121a',

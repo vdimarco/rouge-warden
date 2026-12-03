@@ -259,7 +259,8 @@ export function createRenderer(canvas, opts = {}) {
     const lights = userLights.slice(0, CONFIG.maxLights);
     const lg = lightingOpt.current;
     if (lg && typeof lg.pass === 'function') {
-      lg.setView?.(view);
+      // The solid view has no matrices for the light module yet: it is lit as a plan (screen position and height).
+      lg.setView?.(view === 'solid' && !frame.solid ? 'plan' : view);
       syncLighting(lg, lights);
       lg.pass({
         origin: { x: sc.x, y: sc.y }, bg: frame.clear || ramps.palette[0],

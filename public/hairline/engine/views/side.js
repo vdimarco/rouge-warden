@@ -177,12 +177,14 @@ export function createSideView() {
     const opts = { facing: s.facing, squash: s.squash, zBase: 100, biome: 'B1' };
     out.push(...anim.toShapes(pose, org, opts));
     const lights = room.lights.map((l) => ({ ...l })).concat(anim.toLights(pose, org, { facing: s.facing, biome: 'B1' }));
+    // A soft fill that follows the hero, so the cream body never goes to black in a dark corner.
+    lights.push({ x: p.x, y: p.y - 14, z: 0, color: '#f2e6d0', radius: 70, intensity: 0.75, shadow: false, id: 'fill' });
     parts.draw(partRecs);
     for (const rec of partRecs) out.push(rec);
     partRecs.length = 0;
     r.begin({
       camera: { x: camera.x, y: camera.y, zoom: 1, view: 'side' }, time: tick / 60, dt: 1 / 60, palette: 'B1',
-      ambient: [0.28, 0.34, 0.38], lights, occluders: [{ type: 'rect', x: p.x, y: p.y - 9, w: 12, h: 18 }], clear: '#04080c',
+      ambient: [0.3, 0.29, 0.28], lights, occluders: [{ type: 'rect', x: p.x, y: p.y - 9, w: 12, h: 18 }], clear: '#04080c',
     });
     r.drawShape(out);
     r.end();
