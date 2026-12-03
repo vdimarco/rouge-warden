@@ -5,7 +5,15 @@ Bodies SHALL be built from a shape data format. A body SHALL have parts, a z-ord
 
 #### Scenario: Hero build
 - **WHEN** the hero data is loaded
-- **THEN** the body shows a head block, visor slit, backpack, antenna and four pad feet in the locked colours
+- **THEN** the body shows a big box head with a wide cyan visor panel, a bent copper antenna with an amber tip, a box torso with a chest slot, two arms and two legs, in the locked colours, as in `refs/locked/hero_sheet.jpg`
+
+#### Scenario: Hero size
+- **WHEN** the hero rigs are drawn at rest
+- **THEN** the side rig is 20 px wide and 34 px tall within 1 px, the top-down rig is 20 px wide, and the 3D rig is 24 px wide
+
+#### Scenario: No stand-in parts
+- **WHEN** the hero rig data is checked
+- **THEN** it has no backpack part and no pad-foot parts, and the visor is a panel at least 8 px wide
 
 ### Requirement: Rigs and clips
 Rigs SHALL support forward kinematics, two-bone IK for legs and FABRIK for chains. Clips SHALL be data with keys, easing and events.
@@ -48,4 +56,4 @@ The hero SHALL have clips in side, top down and 3D with the same parts and colou
 
 #### Scenario: Top down roll
 - **WHEN** the hero rolls in tier B
-- **THEN** the core markings turn once, the shadow shrinks by 15% at mid-roll, and the antenna dot stays amber
+- **THEN** the head tips forward once, the shadow shrinks by 15% at mid-roll, and the antenna tip stays amber

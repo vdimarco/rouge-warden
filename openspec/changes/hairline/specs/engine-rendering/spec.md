@@ -29,8 +29,19 @@ Each biome SHALL use its own palette from `ART_DIRECTION.md` plus the shared set
 - **WHEN** a frame of biome 1 is captured
 - **THEN** every pixel colour is in the biome 1 palette or the shared palette
 
+### Requirement: Flat steps, dither only in bands
+Surfaces SHALL be shaded in flat ramp steps. The ordered dither SHALL appear only in a narrow band at the boundary between two ramp steps, about a quarter of a step wide. No surface SHALL be a full-area checker.
+
+#### Scenario: Flat lit floor
+- **WHEN** a 16x16 px area of a floor under even light is read
+- **THEN** at most a quarter of its pixels differ from the main colour
+
+#### Scenario: Gradient across a wall
+- **WHEN** a light falls off across a wall
+- **THEN** the wall shows flat bands of colour with a thin dithered edge between two bands
+
 ### Requirement: Outline and silhouette
-Characters and interactables SHALL have a 1 px outline from depth jumps. The hero SHALL read as a cream square with an amber antenna pixel at 6x6 px.
+Characters and interactables SHALL have a 1 px outline from depth jumps. Level pieces SHALL follow one outline rule. The hero SHALL read at a quarter of its size as a cream block with a cyan bar and one amber antenna pixel.
 
 #### Scenario: Hero among enemies
 - **WHEN** the hero stands in a room with all four enemy types
@@ -43,12 +54,20 @@ The game SHALL provide a side view (tier A), a top down view (tier B) and a 3D v
 - **WHEN** the player moves from tier A to tier B to tier C
 - **THEN** the hero keeps its colours and shape, and the pixel size, outline and bloom style stay the same
 
-### Requirement: View transition
-When the player uses a print port, the game SHALL show a carrier print scene of 2 to 3 seconds, swap the view under an exposure flash, and show a card with the new tier and its size.
+### Requirement: The descent is the shrink transition
+When the player uses a print port, the game SHALL play the descent: one continuous log-scale zoom into a feature on screen, of about 3 seconds. The hero SHALL keep its size on screen while the world grows. A ruler SHALL show the real scale and count down. The view SHALL swap under an exposure flash. A card SHALL show the new tier and its size. The zoom hops SHALL be 20x (tier A to B) and 10x (tier B to C) in carrier size, from `SCALE.md`. The 30 tick dither dissolve alone SHALL NOT be used for a tier change in normal play.
 
 #### Scenario: First shrink
 - **WHEN** the player uses port P1 with `shrink_1`
-- **THEN** a violet sweep crosses the screen, the view dissolves by dither and zoom to the plan view, no pop is seen, and the card reads "TIER B: PLAN VIEW. 60 nm"
+- **THEN** the camera dives into the bond pad, the ruler counts down from the 10 um range to the 100 nm range, the hero stays 20 px wide, a violet flash hides the swap to the plan view, no pop is seen, and the card reads "TIER B: PLAN VIEW. 100 nm"
+
+#### Scenario: First descent of a save
+- **WHEN** the player shrinks for the first time in a save
+- **THEN** a lead-in shot of the hair (70 um) plays before the zoom
+
+#### Scenario: Going back up
+- **WHEN** the player de-prints at a port used before
+- **THEN** the same hop plays in reverse
 
 #### Scenario: Repeat shrink
 - **WHEN** the player has used a print port before and presses skip
@@ -59,7 +78,7 @@ The game SHALL survive a lost WebGL context and a resize.
 
 #### Scenario: Context lost
 - **WHEN** the browser loses the WebGL context and restores it
-- **THEN** the game pauses, rebuilds its resources, and resumes in the same room
+- **THEN** the simulation does not step while the context is lost, the game rebuilds its resources, and it resumes in the same room with the same state
 
 ### Requirement: Test mode
 The game SHALL support `?test`, which steps game time by a fixed step and allows pixel reads.
@@ -67,3 +86,7 @@ The game SHALL support `?test`, which steps game time by a fixed step and allows
 #### Scenario: Software WebGL
 - **WHEN** the page runs in headless Chromium with software WebGL and `?test`
 - **THEN** a script can step N frames and read a frame without waiting for wall time
+
+#### Scenario: Normal play has no test hooks
+- **WHEN** the page runs without `?test`
+- **THEN** `window.__hl` does not exist, and keys 1, 2 and 3 do not change the view

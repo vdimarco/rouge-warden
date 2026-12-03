@@ -1,18 +1,18 @@
 ## ADDED Requirements
 
 ### Requirement: Hub
-The game SHALL have a hub, the Scribe Lane, with a metrology table, carrier printer, probe card rack, yield board and wafer map.
+The game SHALL have a hub, the Scribe Lane: the strip of scribe lane left at the edge of the sample die, beside the seal ring. It SHALL have a metrology table, carrier printer, probe rack, yield board and wafer map.
 
 #### Scenario: Start of a run
-- **WHEN** the player picks a wafer on the wafer map
-- **THEN** the run starts in biome 1 with that wafer's seed
+- **WHEN** the player picks a sample die on the wafer map (slot 1 to 25, one per wafer of the lot)
+- **THEN** the run starts in biome 1 with the seed `hash(lotId, slot)`
 
 ### Requirement: Three connected biomes
 The slice SHALL have biome 1 (package and upper metal, side), biome 2 (die floor plan, top down) and biome 3 (FinFET cell, 3D). They SHALL connect through print ports and be reachable in both directions.
 
 #### Scenario: Go down
 - **WHEN** the player with `shrink_1` uses port P1 in biome 1
-- **THEN** the view changes to the plan view of biome 2 and the player arrives at the pad ring entry
+- **THEN** the descent zoom plays, the view changes to the plan view of biome 2, and the player arrives at the pad ring entry
 
 #### Scenario: Go back up
 - **WHEN** the player uses a port already used once
@@ -39,7 +39,7 @@ Each biome SHALL be assembled from room chunks by a concept graph and a seed. Th
 - **WHEN** a lot id and slot are used twice
 - **THEN** both runs have the same layout
 
-#### Scenario: New wafer
+#### Scenario: New sample
 - **WHEN** the player starts slot 2 after slot 1
 - **THEN** the room order and variations differ
 
@@ -65,5 +65,5 @@ Doors with `requires` SHALL stay closed until the player holds the ability. Each
 The slice SHALL have 8 to 12 rooms in biome 1, 8 to 12 in biome 2, and 6 rooms plus the arena in biome 3.
 
 #### Scenario: Length
-- **WHEN** a skilled player plays one wafer
+- **WHEN** a skilled player plays one sample die
 - **THEN** it takes 25 to 45 minutes (to be tuned with the bot)

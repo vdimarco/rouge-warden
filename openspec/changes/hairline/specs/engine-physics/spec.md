@@ -8,7 +8,7 @@ The game SHALL simulate at 60 Hz and render interpolated. Input SHALL be read on
 - **THEN** the simulation speed is the same as at 60 Hz and motion looks smooth
 
 ### Requirement: Side controller feel
-The hero SHALL run at 135 px/s, jump up to 48 px with a held jump, and cut the jump on release. It SHALL have 6 frames of coyote time, a 6 frame jump buffer, one air hop, and a slip-roll of 24 frames with i-frames on ticks 3 to 15.
+The hero is about 34 px tall with a collider of about 14 x 28 px (audit A2). It SHALL run at about 5.6 body heights per second (about 190 px/s), jump about 2 body heights with a held jump (64 to 68 px), and cut the jump on release. It SHALL have 6 frames of coyote time, a 6 frame jump buffer, one air hop, and a slip-roll of 24 frames with i-frames on ticks 3 to 15. The exact numbers are set by the physics retune and written in `public/hairline/engine/API.md`. Until the retune lands, the code has the old values for a 24 px hero (135 px/s, 48 px).
 
 #### Scenario: Ledge jump
 - **WHEN** the hero steps off a ledge and presses jump 5 frames later
@@ -27,8 +27,8 @@ The hero SHALL run at 135 px/s, jump up to 48 px with a held jump, and cut the j
 - **THEN** the hero takes no damage
 
 #### Scenario: Reach
-- **WHEN** a ledge is 48 px above the floor
-- **THEN** a held jump reaches it, and a ledge 64 px high is not reached without the air hop
+- **WHEN** a ledge is 4 tiles (64 px) above the floor
+- **THEN** a held jump reaches it, and a ledge 6 tiles (96 px) high is not reached without the air hop
 
 ### Requirement: Platforms and slopes
 The game SHALL support solid tiles, one-way platforms and 45 degree slopes. Down plus jump SHALL drop through a one-way platform.
@@ -38,7 +38,7 @@ The game SHALL support solid tiles, one-way platforms and 45 degree slopes. Down
 - **THEN** the hero passes through and lands on top
 
 ### Requirement: Top down movement
-In tier B the hero SHALL move in 8 directions at 90 px/s with normalized diagonals, and slide along walls. Slip-roll SHALL cover 48 px in 18 frames.
+In tier B the hero is 20 px wide (audit A2). It SHALL move in 8 directions at about 7.5 body widths per second (about 150 px/s) with normalized diagonals, and slide along walls. Slip-roll SHALL cover about 4 body widths (about 80 px) in 18 frames. The exact numbers are set by the physics retune. Until it lands, the code has the old values for a 12 px hero (90 px/s, 48 px).
 
 #### Scenario: Diagonal
 - **WHEN** the player holds up and right

@@ -10,8 +10,8 @@ A tool SHALL turn the shape data into a lit pixel body, show it in the browser, 
 ### Requirement: Reference compare
 A tool SHALL show a render beside a reference image, as an overlay, and as a diff. It SHALL report the percent of silhouette pixels that differ (IoU).
 
-#### Scenario: Compare to the probe render
-- **WHEN** the user loads `refs/generated/probe_copper_wire.jpg` and a render
+#### Scenario: Compare to a locked reference
+- **WHEN** the user loads `refs/locked/hero_sheet.jpg` and a render of the hero rig
 - **THEN** the tool shows side by side, overlay at 50%, and a diff, and prints one IoU number
 
 ### Requirement: Clip viewer

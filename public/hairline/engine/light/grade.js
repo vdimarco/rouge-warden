@@ -1,9 +1,20 @@
 // Palette aware grade LUT and ramp texture data. Pure. Runs in node.
 // The LUT turns any lit colour into the nearest palette colour. One fetch per pixel.
 // Layout: width size*size, height size. Cell (r, g, b) is at x = r + b*size, y = g.
+// Cell index i holds the value (i / (size-1))^2, so dark colours get small cells. The dark palette colours
+// sit a few units apart; with equal cells (8 units at size 32) a lit dark colour could snap to a darker one.
 import { hexToRgb } from '../core/config.js';
 
 export const LUT_SIZE = 32;
+
+// Cell index of a channel value v in 0..1. The shader does the same: floor(sqrt(v) * (size-1) + 0.5).
+export const lutIndex = (v, size = LUT_SIZE) => Math.round(Math.sqrt(Math.max(0, Math.min(1, v))) * (size - 1));
+// Look a colour up. rgb in 0..1. Returns [r, g, b] in 0..255 (a palette colour).
+export function lutLookup(lut, rgb) {
+  const s = lut.size;
+  const o = (lutIndex(rgb[1], s) * s * s + lutIndex(rgb[0], s) + lutIndex(rgb[2], s) * s) * 4;
+  return [lut.data[o], lut.data[o + 1], lut.data[o + 2]];
+}
 
 // Distance with a mild weight on green, near to how the eye sees a difference ("redmean" form).
 function dist2(r1, g1, b1, r2, g2, b2) {
@@ -23,7 +34,7 @@ export function buildGradeLUT(palette, opts = {}) {
   const data = new Uint8Array(size * size * size * 4);
   const cache = new Map();
   for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
-    let R = r / (size - 1), G = g / (size - 1), B = b / (size - 1);
+    let R = (r / (size - 1)) ** 2, G = (g / (size - 1)) ** 2, B = (b / (size - 1)) ** 2;
     const y = 0.299 * R + 0.587 * G + 0.114 * B;
     R = y + (R - y) * sat; G = y + (G - y) * sat; B = y + (B - y) * sat;
     R = (R - 0.5) * con + 0.5; G = (G - 0.5) * con + 0.5; B = (B - 0.5) * con + 0.5;

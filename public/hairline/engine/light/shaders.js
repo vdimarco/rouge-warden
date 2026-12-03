@@ -187,7 +187,7 @@ float aoAt(vec2 p) {
 
 vec3 lutQuant(vec3 c) {
   float m = float(uLutSize - 1);
-  ivec3 q = ivec3(clamp(c, 0.0, 1.0) * m + 0.5);
+  ivec3 q = ivec3(sqrt(clamp(c, 0.0, 1.0)) * m + 0.5); // cells are finer in the darks (grade.js)
   return texelFetch(uLut, ivec2(q.r + q.b * uLutSize, q.g), 0).rgb;
 }
 
@@ -303,7 +303,12 @@ void main() {
     int stp = int(clamp(floor(s + 0.5 + (b - 0.5) * uBand), 0.0, 7.0));
     vec3 albedo = texelFetch(uRamp, ivec2(int(base), int(row)), 0).rgb;
     vec3 c = texelFetch(uRamp, ivec2(stp, int(row)), 0).rgb;
+    // Tint by the light colour, then put the brightness of the ramp step back. A warm light on a cool
+    // surface must not come out darker than the step it picked.
+    const vec3 LW = vec3(0.299, 0.587, 0.114);
+    float l0 = dot(c, LW);
     c *= mix(vec3(1.0), tint, 0.5);
+    c *= clamp(l0 / max(dot(c, LW), 0.0001), 0.5, 2.0);
     c = max(c, albedo * uFloor);
     float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) * uRimK;
     c += uRimCol * rim;
@@ -320,8 +325,8 @@ void main() {
     float lv = floor(min(g * uGlowGain, 1.0) * 3.0 + 0.5 + (b2 - 0.5) * uGlowBand);
     if (lv >= 1.0) {
       vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
-      const vec3 LW = vec3(0.299, 0.587, 0.114);
-      if (dot(gc, LW) > dot(q, LW)) q = gc;
+      const vec3 LG = vec3(0.299, 0.587, 0.114);
+      if (dot(gc, LG) > dot(q, LG)) q = gc;
     }
   }
   outColor = vec4(q, 1.0);

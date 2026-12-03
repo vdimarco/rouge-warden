@@ -26,7 +26,7 @@ The hero SHALL have a light and a heavy attack with a combo, a parry, a slip-rol
 The slice SHALL have 4 weapons: Probe Needle, Bond Wire Whip, FIB Emitter and Mo/Si Mirror. Each SHALL have a class colour and distinct feel.
 
 #### Scenario: Choose a weapon
-- **WHEN** the player takes a weapon from the probe card rack
+- **WHEN** the player takes a weapon from the probe rack
 - **THEN** the weapon shows in the HUD with its class colour and its stats
 
 ### Requirement: Items
@@ -71,7 +71,7 @@ The boss SHALL be Latch-up. It SHALL have 3 phases, 4 moves (one that cannot be 
 - **THEN** it is defeated and the hero gets `tunnel`, a codex entry and KGD credits
 
 ### Requirement: Run loop
-A run SHALL be one wafer of a 25-wafer lot. Death SHALL scrap the carrier, keep KGD credits, codex and unlocks, and lose scrap and items.
+A run SHALL be one sample die from a failed 25-wafer lot (one sample per wafer, slot 1 to 25). Death SHALL scrap the carrier, keep KGD credits, codex and unlocks, and lose scrap and items.
 
 #### Scenario: Death
 - **WHEN** the hero dies in biome 2

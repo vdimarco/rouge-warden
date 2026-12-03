@@ -3,12 +3,12 @@
 import { CONFIG, hexToRgb, paletteFor } from '../core/config.js';
 import { buildRoomSDF, edtSquared, sampleSDF } from './edt.js';
 import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, MAX_LIGHTS, MAX_SHADOW } from './lightmath.js';
-import { buildGradeLUT, buildRampData, LUT_SIZE } from './grade.js';
+import { buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from './grade.js';
 import { createQualityLadder, QUALITY, LEVELS } from './quality.js';
 import { VERT, FRAG_EXTRACT, FRAG_DOWN, FRAG_UP, FRAG_LIGHT } from './shaders.js';
 
 export { buildRoomSDF, edtSquared, sampleSDF, parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds };
-export { buildGradeLUT, buildRampData, createQualityLadder, QUALITY, LEVELS };
+export { buildGradeLUT, buildRampData, lutIndex, lutLookup, createQualityLadder, QUALITY, LEVELS };
 
 const VIEW_ID = { side: 0, plan: 1, solid: 2 };
 const SAMPLERS = ['uA0', 'uA1', 'uA2', 'uDepth', 'uSdf', 'uOcc', 'uRamp', 'uLut', 'uBloom', 'uShadowMap'];

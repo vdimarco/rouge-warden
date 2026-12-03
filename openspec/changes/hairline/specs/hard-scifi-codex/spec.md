@@ -30,7 +30,18 @@ The codex SHALL state that the transistor was invented at Bell Labs in December 
 
 #### Scenario: Read the myth entry
 - **WHEN** the player opens "The transistor is not alien"
-- **THEN** it names the inventors, the date, the 1956 Nobel Prize, the 1998 radio show origin of the claim, and the 1994 Air Force report on the Mogul balloons
+- **THEN** it names the inventors, the date, the 1956 Nobel Prize, Philip Corso's 1997 book "The Day After Roswell" as the main source of the claim, and the 1994 Air Force report on the Mogul balloons
+
+### Requirement: The setting has no wafer-versus-package conflict
+The setting SHALL be a failure analysis lab. The die SHALL be a packaged sample that was opened and delayered. Bond wires, a strip of scribe lane at the die edge and open space between structures SHALL each be explained by that setting.
+
+#### Scenario: Read the failure analysis entry
+- **WHEN** the player opens "Failure analysis"
+- **THEN** it says the package was opened and the dielectric etched away, and that real delayering is rougher than shown (game licence)
+
+#### Scenario: Killer particle ratio
+- **WHEN** an entry compares a hair to a killer particle
+- **THEN** it gives the arithmetic (70 um / 15 nm, about 4,700) and does not say "1000 times"
 
 ### Requirement: Scale facts are consistent
 Numbers in the game, codex and docs SHALL match `SCALE.md`.

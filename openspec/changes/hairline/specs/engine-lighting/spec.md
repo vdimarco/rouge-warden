@@ -26,7 +26,7 @@ Emissive pixels SHALL feed bloom in low-res space and add light to neighbours.
 
 #### Scenario: Hero visor
 - **WHEN** the hero stands in a dark corridor
-- **THEN** the cyan visor glows with a 1 to 2 px hot core and a chunky halo
+- **THEN** the cyan visor panel glows with a brighter core and a chunky halo that stays cyan
 
 ### Requirement: Top down lights
 In the top down view, lights SHALL sit above the floor. Tall objects SHALL cast longer shadows than low ones.
@@ -43,11 +43,15 @@ In the 3D view, one light SHALL cast a shadow map shadow and small lights SHALL 
 - **THEN** a fin throws a shadow on the oxide floor and the HfO2 skin glows
 
 ### Requirement: Quality ladder
-The game SHALL offer Low, Medium and High lighting. It SHALL drop one level if the 30-frame average stays above 12 ms for 2 seconds.
+The game SHALL offer Low, Medium and High lighting. It SHALL drop one level if the 30-frame average of the frame work time stays above 12 ms for 2 seconds. The work time is the time the game spends in update and draw for one frame. It SHALL NOT be the interval between frames, which is 16.7 ms on every 60 Hz display.
 
 #### Scenario: Slow laptop
-- **WHEN** the frame time stays above 12 ms for 2 seconds on High
+- **WHEN** the frame work time stays above 12 ms for 2 seconds on High
 - **THEN** the game drops to Medium, the pixel grid does not change, and a small icon shows the new level
+
+#### Scenario: Fast machine on a 60 Hz display
+- **WHEN** each frame takes 4 ms of work and frames arrive every 16.7 ms
+- **THEN** the game stays on High
 
 #### Scenario: Player choice
 - **WHEN** the player picks Low in settings

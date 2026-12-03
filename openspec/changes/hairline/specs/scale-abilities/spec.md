@@ -1,18 +1,26 @@
 ## ADDED Requirements
 
 ### Requirement: Carrier tiers
-The game SHALL have tiers A, B and C with fixed views and sizes from `SCALE.md`: 1.2 um, 60 nm and 6 nm.
+The game SHALL have tiers A, B and C with fixed views and carrier sizes from `SCALE.md`: 2.0 um, 100 nm and 10 nm. The hero SHALL be 20 px wide in tiers A and B and 24 px wide in tier C.
 
 #### Scenario: Tier card
 - **WHEN** the player enters tier C
-- **THEN** a card reads "TIER C: 3D. 6 nm" and the HUD shows the carrier FN-3
+- **THEN** a card reads "TIER C: 3D. 10 nm" and the HUD shows the carrier FN-3
 
 ### Requirement: Shrink is the gate between views
-The player SHALL be able to change tier only at a print port and only with the matching ability.
+In normal play the player SHALL be able to change tier only at a print port and only with the matching ability owned. Keys 1, 2 and 3 SHALL change the tier only in test mode (`?test`). A tier change SHALL play the descent zoom (see `engine-rendering`).
 
 #### Scenario: No ability
 - **WHEN** the player without `shrink_2` touches the contact pillar port
 - **THEN** the port stays closed and shows the ability it needs
+
+#### Scenario: Number keys in normal play
+- **WHEN** the player presses 1, 2 or 3 on the normal page
+- **THEN** the tier does not change
+
+#### Scenario: Away from a port
+- **WHEN** the player with `shrink_1` presses interact away from a print port
+- **THEN** the tier does not change
 
 #### Scenario: Elite reward
 - **WHEN** the player kills the biome 1 elite
@@ -23,7 +31,7 @@ Cross-section sizes SHALL match `SCALE.md`. Lengths along a path MAY be compress
 
 #### Scenario: Fin gap
 - **WHEN** the hero stands between two fins in biome 3
-- **THEN** the gap is 82 px (34 nm at 0.4167 nm per px) and the fin is 19 px wide
+- **THEN** the gap is 82 px (34 nm at 0.4167 nm per px), the fin is 19 px wide, and the 24 px hero (10 nm) fits in the gap
 
 #### Scenario: Hair
 - **WHEN** the player looks at the hair in the hub
@@ -44,8 +52,8 @@ Abilities SHALL be `cling`, `shrink_1`, `shrink_2` and `tunnel` (a hook). `tunne
 - **THEN** the hero passes on some tries, and a thicker wall passes less often
 
 ### Requirement: Carrier print is a licence
-The game SHALL say, in the codex, where the shrink bends physics.
+The game SHALL say, in the codex, where the shrink bends physics. The list SHALL include open space in a solid chip (L9), a powered carrier (L10) and the fluid film (L11).
 
 #### Scenario: Read the licence
 - **WHEN** the player opens the entry "Game licence"
-- **THEN** it lists gravity, light, time, speed and tunnelling, each with a short reason
+- **THEN** it lists gravity, light, time, speed, tunnelling, open space, the powered carrier and the fluid film, each with a short reason
