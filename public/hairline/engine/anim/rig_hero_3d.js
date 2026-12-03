@@ -98,7 +98,7 @@ export function readHero3D(pose, out = Q0) {
   const hand = (w) => (w.m ? -(w.z - 5 * w.m[7]) : -w.z);
   out.aL = clamp(Math.round(hand(b.foreArmL)), -3, 3); out.aR = clamp(Math.round(hand(b.foreArmR)), -3, 3);
   // The lean of the body: the head is ahead of the hip in an attack (2 px) and behind it when hurt (-2 px).
-  out.lean = out.quarter === 0 && !out.crouch && b.head ? clamp(Math.round(-b.head.z), -2, 2) : 0;
+  out.lean = out.quarter === 0 && !out.crouch && b.head ? clamp(Math.round(-b.head.z), -2, 2) + 0 : 0;   // + 0: never -0
   return out;
 }
 
