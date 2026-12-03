@@ -99,10 +99,26 @@ export function createTileWorld(room, opts = {}) {
   const solidAt = (tx, ty) => tileAt(tx, ty) === 1;
   const fl = (v) => Math.floor(v / T);
 
+  // Backing: solid tiles under a slope (and the solid tiles under those). A body walking on the
+  // slope sinks into them by a few px, so rect tests skip them. The slope itself holds the body up.
+  // solidAt still says solid, so particles and chains do not enter them.
+  const soft = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) {
+    for (let y = 1; y < h; y++) {
+      if (tiles[y * w + x] !== 1) continue;
+      const up = tiles[(y - 1) * w + x];
+      if (up === TILE.SLOPE_R || up === TILE.SLOPE_L || soft[(y - 1) * w + x]) soft[y * w + x] = 1;
+    }
+  }
+  const hard = (tx, ty) => {
+    const c = tileAt(tx, ty);
+    return c === 1 && !(tx >= 0 && tx < w && ty >= 0 && ty < h && soft[ty * w + tx]);
+  };
+
   // True if a pixel rectangle touches a full solid tile.
   function solidRect(x, y, rw, rh) {
     const tx0 = fl(x), tx1 = fl(x + rw - 1), ty0 = fl(y), ty1 = fl(y + rh - 1);
-    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (tileAt(tx, ty) === 1) return true;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (hard(tx, ty)) return true;
     return false;
   }
   function kindRect(x, y, rw, rh, kind) {

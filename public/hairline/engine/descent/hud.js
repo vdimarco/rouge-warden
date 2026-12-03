@@ -96,8 +96,8 @@ export function trailShapes(hop, hopIdx, st, opts = {}) {
     levels.push({ tier, screenNm: TIERS[tier].nmPerPx * SCREEN.w, age: i + 1 });
   }
   for (const lv of levels) {
-    const size = Math.max(5, Math.round(64 * Math.pow(ratio, 0.7) / (1 + lv.age * 0.8)));
-    const y = Math.round(st.ay + 26 + (SCREEN.h - st.ay - 36) * (1 - ratio) * 0.95 + lv.age * 10);
+    const size = Math.max(5, Math.round(48 * Math.pow(ratio, 0.7) / (1 + lv.age * 0.8)));
+    const y = Math.round(st.ay + 36 + (SCREEN.h - st.ay - 46) * (1 - ratio) * 0.95 + lv.age * 10);
     const x = Math.round(st.ax - 2 + lv.age * 6);
     // dotted drop line
     for (let yy = Math.round(st.ay + 8); yy < y - size / 2; yy += 4) out.push(rect(x, yy, 1, 1, SH.shellDark));
