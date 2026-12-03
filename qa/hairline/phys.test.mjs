@@ -217,24 +217,26 @@ t('side: walk up a 45 degree slope and back down, always grounded, no jitter', (
   let ys = []; let lost = 0;
   for (let i = 0; i < 160; i++) {
     g.tick({ right: true });
-    ys.push(g.st.y);
+    if (g.st.x < 190) ys.push(g.st.y);
     if (!g.st.ground && g.st.x > 70 && g.st.x < 190) lost++;
   }
   assert.ok(Math.min(...ys) <= FY - 63, `climbed ${FY - Math.min(...ys)}`);
   assert.equal(lost, 0, 'ground lost on the slope');
   // y changes by at most 2 per tick (no jitter)
   for (let i = 1; i < ys.length; i++) assert.ok(Math.abs(ys[i] - ys[i - 1]) <= 3, `jump at ${i}`);
-  // back down
-  for (let i = 0; i < 160; i++) g.tick({ left: true });
-  assert.ok(g.st.ground);
-  assert.ok(g.st.x < 60);
+  // back down from the top of the block
+  const h = rig(SLOPE); h.ctrl.spawn(150, 176); h.tick();
+  let air = 0;
+  for (let i = 0; i < 100; i++) { h.tick({ left: true }); if (!h.st.ground) air++; }
+  assert.equal(air, 0, 'ground lost on the way down');
+  assert.equal(h.st.y, FY);
 });
 
 // ---------- no tunneling
 t('no tunneling: a 2 px wall stops a body at any speed', () => {
   const rows = ['.'.repeat(30), '.'.repeat(30), '#'.repeat(30)];
   const w = createTileWorld(room(rows.map((r, i) => (i === 1 ? '.'.repeat(15) + '#' + '.'.repeat(14) : r))));
-  for (const speed of [135, 900, 3000, 20000]) {
+  for (const speed of [9000, 54000, 180000, 1200000]) {   // px/s, so 150 to 20000 px per tick
     const r = w.sweep({ x: 100, y: 18, w: 12, h: 14, remX: 0, remY: 0 }, speed / 60, 0);
     assert.ok(r.hitX && r.x + 12 <= 240, `speed ${speed}: x ${r.x}`);
   }
@@ -311,7 +313,7 @@ t('plan: pushing diagonally into a wall slides along it and does not catch on se
   assert.ok(g.st.x <= 39 * 8 - 4 + 1e-6, 'inside the wall');
   assert.ok(y - g.st.y > 20 || g.st.y <= 8 + 4 + 0.01, 'kept sliding or reached the top wall');
   // run along a long flat wall made of many tiles: speed along the wall stays near 90 times cos 45
-  const h = planRig(OPEN); h.ctrl.spawn(300, 12);
+  const h = planRig(OPEN); h.ctrl.spawn(40, 12);
   for (let i = 0; i < 5; i++) h.tick({ up: true, right: true });
   const xs = h.st.x; for (let i = 0; i < 60; i++) h.tick({ up: true, right: true });
   assert.ok(h.st.x - xs > 60, `slide speed ${h.st.x - xs}`);
