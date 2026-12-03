@@ -66,15 +66,14 @@ export const SOLID_POOL = Object.freeze({ x: 0, z: -8, r: 36, sides: 28 });
 // (#f2e6d0), so the streak has two steps. Round 5 had two short bands that crossed the deck.
 export const SOLID_STREAK = Object.freeze({ z: 138, skew: -300, bands: [[0, 40], [15, 10]] });
 // The backdrop (round 6): a vertical ramp of four flat teal steps, darkest at the top. `bands` are the screen
-// rows (for the camera at the spawn point) where the next step begins. Each step edge is broken by `dither` px of
-// ordered dither (the renderer's Bayer pattern at half a ramp step; DITHER_STEP holds the step values that give
-// it). `rings` is the same ramp as very wide ellipses, for the far layer of the descent (descent/world.js).
-const BACK_BANDS = [64, 136, 206];
+// rows (for the camera at the spawn point) where the next step begins. Each step edge is broken by a checker of
+// cells `dither` px square, two rows high (records id `backDither`). `rings` is the same ramp as very wide
+// ellipses, for the far layer of the descent (descent/world.js draws SOLID_BACK.rings).
+const BACK_BANDS = [84, 164, 232];
 export const SOLID_BACK = Object.freeze({
   steps: ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'], bands: BACK_BANDS, dither: 2,
   rings: BACK_BANDS.map((y) => [240, y + 4000, 12000, 4000]), follow: 0.15,
 });
-const DITHER_STEP = [55, 128, 201];
 export const SOLID_MOTES = 44;
 // Signal wires on the deck (world x, z), as polylines. The descent draws the same list (descent/target.js).
 // Round 6: no wire runs on the deck in front of the stack (x -34 to 34, z -38 to 6). That place is the boss's.
@@ -490,17 +489,22 @@ export function createSolidView() {
   }
 
   // The backdrop (round 6): a vertical ramp of four flat teal steps, darkest at the top. Each step is a flat
-  // band. A step edge is broken by a strip of ordered dither, SOLID_BACK.dither px high: a record of the ramp of
-  // the four steps at half a step, so the renderer's Bayer pattern draws a checker of the two steps. Nowhere else
-  // is there dither. It follows a part of the camera move (SOLID_BACK.follow).
+  // band. A step edge is broken by a narrow band of ordered dither: a checker of cells SOLID_BACK.dither px
+  // square, one row of the lighter step over the edge and one row of the darker step under it. Nowhere else is
+  // there dither. The bands follow a part of the camera move in y (SOLID_BACK.follow). The cells follow it too and
+  // stay where they are on the screen in x (the bands are level, so nothing else moves in x).
   function buildBack(out, tag) {
     const cx = cam0x + W / 2, cy = cam0y + H / 2;      // screen centre at the spawn point
-    const add = (r) => { out.push(r); tag(r, SOLID_BACK.follow); };
+    const add = (r, fx) => { out.push(r); tag(r, SOLID_BACK.follow, fx); };
     add({ type: 'rbox', x: cx, y: cy, w: W * 3, h: H * 3, r: 0, palette: SOLID_BACK.steps[0], normalMode: 'flat', z: -2000, id: 'back0' });
+    const d = SOLID_BACK.dither;
     SOLID_BACK.bands.forEach((y, i) => {
       const hgt = H * 1.5 + H / 2 - y;                 // from the band's first row to the lower edge of back0
       add({ type: 'rbox', x: cx, y: cam0y + y + hgt / 2, w: W * 3, h: hgt, r: 0, palette: SOLID_BACK.steps[i + 1], normalMode: 'flat', z: -1999 + i, id: 'back' + (i + 1) });
-      add({ type: 'rbox', x: cx, y: cam0y + y - SOLID_BACK.dither / 2, w: W * 3, h: SOLID_BACK.dither, r: 0, ramp: SOLID_BACK.steps, step: DITHER_STEP[i], normalMode: 'flat', z: -1996 + i, mask: 'noshadow', id: 'backDither' });
+      for (let x = -2 * d; x < W + 2 * d; x += 2 * d) {
+        add({ type: 'rbox', x: cam0x + x + d / 2, y: cam0y + y - d / 2, w: d, h: d, r: 0, palette: SOLID_BACK.steps[i + 1], normalMode: 'flat', z: -1996 + i, id: 'backDither' }, 0);
+        add({ type: 'rbox', x: cam0x + x + d + d / 2, y: cam0y + y + d / 2, w: d, h: d, r: 0, palette: SOLID_BACK.steps[i], normalMode: 'flat', z: -1996 + i, id: 'backDither' }, 0);
+      }
     });
   }
 
@@ -533,7 +537,7 @@ export function createSolidView() {
 
   function buildStatic() {
     stBack = []; stWorld = []; moving = [];
-    const tag = (r, f) => { r._bx = r.x; r._by = r.y; r._f = f; moving.push(r); };
+    const tag = (r, f, fx = f) => { r._bx = r.x; r._by = r.y; r._f = f; r._fx = fx; moving.push(r); };
     buildBack(stBack, tag);
     buildSlab(stWorld);
     buildStack(stWorld);
@@ -545,7 +549,7 @@ export function createSolidView() {
   // Far layers follow only a part (f) of the camera move.
   function placeLayers() {
     const dx = Math.round(camera.x) - cam0x, dy = Math.round(camera.y) - cam0y;
-    for (let i = 0; i < moving.length; i++) { const r = moving[i]; r.x = r._bx + Math.round(dx * (1 - r._f)); r.y = r._by + Math.round(dy * (1 - r._f)); }
+    for (let i = 0; i < moving.length; i++) { const r = moving[i]; r.x = r._bx + Math.round(dx * (1 - r._fx)); r.y = r._by + Math.round(dy * (1 - r._f)); }
   }
 
   // The top of the highest box under a point, at or below a height. Returns world y, or null.

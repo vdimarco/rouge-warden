@@ -129,7 +129,7 @@ export const LOOK = Object.freeze({
   deckGloss: ['#3a1d10', '#4a555c', '#6e5f52', '#f2e6d0', '#f2e6d0', '#f2e6d0'],
   // The side of the slab (round 6): navy. As 8 steps: 0 #04080c, 1-2 #08121a, 3 #0c1c26, 4 #12303a (the long side),
   // 5-6 #1a4350 (the end that looks left), 7 #1f5a66.
-  slabSide: ['#04080c', '#08121a', '#0c1c26', '#12303a', '#1a4350', '#1f5a66'],
+  slabSide: ['#04080c', '#08121a', '#1a1220', '#2b2536', '#433c50', '#7d8a90'],
   // The plates and the cap of the stack (round 6): gold. As 8 steps: 0 line, 1-2 #a2501f, 3 #d9772c, 4 #f2a24a,
   // 5-6 #ffb23d (the top), 7 #ffd36b (rim, cap patch).
   stackGold: ['#1a1220', '#a2501f', '#d9772c', '#f2a24a', '#ffb23d', '#ffd36b'],
