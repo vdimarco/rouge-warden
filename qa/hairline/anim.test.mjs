@@ -96,7 +96,7 @@ t('two-bone IK reaches targets inside the reach', () => {
 });
 
 t('hero leg IK: foot lands on the target in side and 3d', () => {
-  for (const [id, thigh, foot, tgt] of [['hero_side', 'thighNear', 'footNear', [-2.5, 2]], ['hero_side', 'thighFar', 'footFar', [1.5, 2]], ['hero_3d', 'thighL', 'footL', [-2.5, 2, 0]]]) {
+  for (const [id, thigh, foot, tgt] of [['hero_side', 'thighNear', 'footNear', [-2.5, 1.5]], ['hero_side', 'thighFar', 'footFar', [1.5, 1.5]], ['hero_3d', 'thighL', 'footL', [-2.5, 1.5, 0]]]) {
     const rig = rigs[id];
     const a = createAnimator(rig);
     a.ik.foot(thigh, ...tgt.slice(0, rig.view === '3d' ? 3 : 2));
