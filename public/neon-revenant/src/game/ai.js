@@ -36,7 +36,9 @@ const SHOT_RADIUS = 2;
 const SHOT_LIFE = 4;         // s
 const POISE_REGEN = COMBAT.breachDecay;   // per s, after POISE_REGEN_DELAY without a hit
 const POISE_REGEN_DELAY = 1.0;
-const COUNTER_WINDOW = 0.7;               // s after a hit in which def.counterReach applies
+const SEPARATE_REACH = 0.75;               // two enemies push apart while their centres are nearer than this x their mean width
+const SEPARATE_SPEED = 90;                 // px/s at full overlap, shared between the two
+const COUNTER_WINDOW = 0.7;              // s after a hit in which def.counterReach applies
 const ELITE_ENRAGE_COOLDOWN = 0.6;        // cooldown multiplier below COMBAT.eliteBurstAt of max HP
 const MELEE_NEAR_X = 56, MELEE_NEAR_Y = 28; // px: a melee enemy this close has first claim on a free token
 const WADE_HOP = 250;                     // px/s: a ground enemy chasing through water jumps out of the pit
@@ -238,6 +240,41 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     return room.solidCell(tx, ty) || room.onewayCell(tx, ty);
   }
   function wallAhead(i, dir) { return actors.onWall(actorId[i], dir, room, solids); }
+
+  /** Can i be pushed sideways? Not dead, fixed, frozen or hit back; a walker never off a ledge. */
+  function pushable(i, dir) {
+    if (!alive[i] || frozen[i] || state[i] === AI.DEAD || state[i] === AI.HURT || state[i] === AI.STAGGER || defs[i].fixed) return false;
+    return defs[i].flying || !grounded[i] || groundAhead(i, dir);
+  }
+
+  /**
+   * Gamedev cheatsheet (steering, separation): two enemies whose bodies overlap by more than a
+   * quarter of their width push apart, harder the deeper, so a crowd reads as several bodies and
+   * never stacks on one spot. Moves go through moveX, so walls still stop them.
+   */
+  function separate(dt) {
+    const n = ai.count;
+    for (let i = 0; i < n; i++) {
+      if (!alive[i] || state[i] === AI.DEAD) continue;
+      const ai_ = actorId[i];
+      for (let j = i + 1; j < n; j++) {
+        if (!alive[j] || state[j] === AI.DEAD) continue;
+        const aj = actorId[j];
+        const dy = cy(i) - cy(j), hh = (actors.h[ai_] + actors.h[aj]) * 0.5;
+        if (dy > hh || dy < -hh) continue;
+        const reach = (actors.w[ai_] + actors.w[aj]) * 0.5 * SEPARATE_REACH;
+        let dx = cx(i) - cx(j);
+        if (dx >= reach || dx <= -reach) continue;
+        if (dx === 0) dx = (i & 1) ? 0.01 : -0.01;                       // same spot: split by slot
+        const dir = dx > 0 ? 1 : -1;
+        const push = SEPARATE_SPEED * (1 - Math.abs(dx) / reach) * dt;
+        const pi = pushable(i, dir), pj = pushable(j, -dir);
+        const share = pi && pj ? 0.5 : 1;
+        if (pi) { actors.moveX(ai_, dir * push * share, room, solids); bx[i] = actors.x[ai_]; }
+        if (pj) { actors.moveX(aj, -dir * push * share, room, solids); bx[j] = actors.x[aj]; }
+      }
+    }
+  }
   /** Water at the feet row or one tile below, under the leading foot: a pit a ground enemy may wade. */
   function waterAhead(i, dir) {
     const a = actorId[i];
@@ -925,6 +962,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
         if (alive[i] && s !== AI.IDLE && s !== AI.PATROL && s !== AI.DEAD) aggro++;
       }
       ai.aggroCount = aggro;
+      separate(dt);
       stepShots(dt);
     },
 

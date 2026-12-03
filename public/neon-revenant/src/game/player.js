@@ -114,6 +114,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   const animCtx = { vx: 0, vy: 0, onGround: true, facing: 1, x: 0, y: 0, tiles: null };
 
   let mode = M.FREE, grounded = false, small = false;
+  let safeLong = false;   // gamedev cheatsheet: these i-frames are a real safety window (hurt, Second Chance, Phase Blink), so the hero blinks
   let combo = 0, atk = null, hitHandle = -1, atkPhase = 0;
   let airRolls = 0, airJumps = 0, rollAir = false, jumped = false, popT = 0, popDir = 0;
   let overheated = false, shotFired = false;
@@ -742,6 +743,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     const absorbed = Math.min(p.shield, got);
     p.shield -= absorbed;
     t[T.SHIELD_DELAY] = Math.max(t[T.SHIELD_DELAY], COMBAT.shieldDelay * p.shieldDelayMul);
+    if (t[T.IFRAME] <= 0) safeLong = false;
     t[T.IFRAME] = Math.max(t[T.IFRAME], 0.2);
     if (!(flags & DMG_FLAG.NO_KNOCKBACK)) a.vx[actor] = dir * knockX * 0.35;
     if (vfx) { vfx.hitSpark(a.x[actor] + a.w[actor] / 2 + p.facing * 11, a.y[actor] + 12, p.facing, -0.3, 2); }
@@ -887,6 +889,8 @@ export function createPlayer(world, actors, animator, input, deps) {
     /** True while a melee hit window is open. */
     get hitActive() { return hitHandle >= 0 || (mode === M.ATTACK && atkPhase === 1); },
     get invulnerable() { return t[T.IFRAME] > 0 || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd) || mode === M.LEDGE || mode === M.SLAM; },
+    /** True while the hero should blink: a hurt, Second Chance or Phase Blink safety window is running. */
+    get safeBlink() { return safeLong && t[T.IFRAME] > 0 && mode !== M.DEAD; },
     get weapons() { return { melee: weaponMelee, ranged: weaponRanged, skill1, skill2, medkit: medkitDef }; },
     /** Cooldown left on skills, seconds (slot 1, slot 2). */
     get skillCooldown() { return t[T.SKILL_CD]; },
@@ -894,7 +898,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     /** Seconds until the next energy pip, 0..COMBAT.energyRegenTime / energyRegenMul. */
     get energyTimer() { return t[T.ENERGY]; },
     /** Gives i-frames for `seconds` (Phase Blink, Second Chance). */
-    protect(seconds) { if (t[T.IFRAME] < seconds) t[T.IFRAME] = seconds; },
+    protect(seconds) { if (t[T.IFRAME] < seconds) { if (t[T.IFRAME] <= 0) safeLong = false; t[T.IFRAME] = seconds; if (seconds >= 0.5) safeLong = true; } },
     /** Clears both skill cooldowns (OVERDRIVE starts). */
     resetCooldowns() { t[T.SKILL_CD] = 0; t[T.SKILL2_CD] = 0; },
     /**
@@ -1000,6 +1004,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       p.damageTaken += amount;
       if (mode === M.USE) { setMode(M.FREE); t[T.USE] = 0; }
       if (rest <= 0) {                                   // the shield took all of it: no flinch
+        if (t[T.IFRAME] <= 0) safeLong = false;
         t[T.IFRAME] = Math.max(t[T.IFRAME], 0.25);
         if (!(flags & DMG_FLAG.NO_KNOCKBACK)) a.vx[actor] = dir * knockX * 0.3;
         return amount;
@@ -1010,7 +1015,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         // Lane LOOT, Second Chance: the killing blow leaves 40% health and two seconds of safety.
         p.secondChance--;
         p.hp = Math.ceil(p.maxHp * 0.4); p.recoverable = 0;
-        t[T.IFRAME] = Math.max(t[T.IFRAME], 2);
+        t[T.IFRAME] = Math.max(t[T.IFRAME], 2); safeLong = true;
         if (p.onSecondChance) p.onSecondChance();
         return amount;
       }
@@ -1018,7 +1023,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       p.recoverable = Math.min(p.maxHp - p.hp, p.recoverable + rest * COMBAT.rallyFraction);
       t[T.RALLY_DELAY] = COMBAT.rallyDrainDelay;
       setMode(M.HURT);
-      t[T.HURT] = COMBAT.hurtLock; t[T.IFRAME] = COMBAT.hurtIFrames;
+      t[T.HURT] = COMBAT.hurtLock; t[T.IFRAME] = COMBAT.hurtIFrames; safeLong = true;
       if (!(flags & DMG_FLAG.NO_KNOCKBACK)) { a.vx[actor] = dir * Math.min(knockX, 180); a.vy[actor] = -Math.min(knockY, 140); }
       playAnim(ANIM.HURT);
       return amount;
