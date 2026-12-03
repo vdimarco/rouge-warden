@@ -77,7 +77,7 @@ export const SOLID_ROOM = {
     { id: 'slab', x: -50, y: 0, z: -220, w: 100, h: 20, d: 440, walk: true },
     { id: 'stack', x: -32, y: -78, z: -102, w: 64, h: 78, d: 64, walk: true },
   ],
-  entities: [{ type: 'spawn', id: 'start', x: -18, y: -4, args: { z: 90 } }],
+  entities: [{ type: 'spawn', id: 'start', x: 0, y: 0, args: { px: [-18, -4, 90] } }],
   lights: [
     { x: 40, y: -160, z: -20, color: '#ffd08a', radius: 420, intensity: 1.6, shadow: true, id: 'key' },
     { x: -10, y: -40, z: -70, color: '#3fe0ff', radius: 120, intensity: 1.3, shadow: false, id: 'glow' },
