@@ -65,18 +65,17 @@ const page = await open();
   ok('locked port: E shows "LOCKED. NEEDS RETICLE STEP I" for 2.5 s and does not change the tier');
 }
 
-// 2. The pattern cache gives the ability. The port opens.
+// 2. The print key gives the ability and the port opens. AUDIT A8: the key drops from the guardian in full play
+// (play.e2e part run walks that path); this page has no foes, so the test grants the ability as the key does.
 {
   let s = await page.evaluate(() => { window.__hl.goto('side', null, { x: 178, y: 112 }); window.__hl.step(10); return window.__hl.state(); });
   assert.equal(s.save.abilities.shrink_1, false);
-  await shot(page, 'cache-side');
-  s = await step(page, 20, { right: true });
-  assert.equal(s.save.abilities.shrink_1, true, 'walking into the cache gives shrink_1');
-  assert.equal(s.message, 'RETICLE STEP I PATTERN LOADED');
+  s = await page.evaluate(() => { window.__hl.grant('shrink_1'); window.__hl.step(2); return window.__hl.state(); });
+  assert.equal(s.save.abilities.shrink_1, true);
   s = await page.evaluate(() => { window.__hl.goto('side', null, { x: 572, y: 224 }); window.__hl.step(25); return window.__hl.state(); });
   assert.deepEqual(s.port, { id: 'P1', state: 'open' });
   await shot(page, 'port-side-open');
-  ok('pattern cache gives shrink_1 and the side port opens');
+  ok('the key ability opens the side port');
 }
 
 // 3. First descent: the dive the user picked (draft B2, AUDIT A7), about 10 s, through the renderer. Phases in
@@ -170,8 +169,8 @@ const page = await open();
   await shot(page, 'port-plan-locked');
   s = await step(page, 1, { interact: true });
   assert.equal(s.message, 'LOCKED. NEEDS RETICLE STEP II'); assert.equal(s.mode, 'play');
-  s = await page.evaluate(() => { window.__hl.goto('plan', null, { x: 100, y: 220 }); window.__hl.step(5); window.__hl.step(30, { right: true }); return window.__hl.state(); });
-  assert.equal(s.save.abilities.shrink_2, true, 'the plan cache gives shrink_2');
+  s = await page.evaluate(() => { window.__hl.grant('shrink_2'); window.__hl.step(2); return window.__hl.state(); });
+  assert.equal(s.save.abilities.shrink_2, true, 'the plan key ability');
   s = await page.evaluate(() => { window.__hl.goto('plan', null, { x: 392, y: 204 }); window.__hl.step(25); window.__hl.step(1, { interact: true }); return window.__hl.state(); });
   assert.deepEqual([s.descent.hop, s.descent.kind, s.descent.ticks], ['plan-solid', 'full', 180]);
   s = await step(page, 29, { attack: true });
@@ -234,7 +233,7 @@ await page.close();
 // 9. The save. Test mode keeps it in memory unless ?save=1. With ?save=1 it is in localStorage under hairline.save.v1.
 {
   const p1 = await open('&save=1&reset');
-  let s = await p1.evaluate(() => { window.__hl.goto('side', null, { x: 178, y: 112 }); window.__hl.step(30, { right: true }); return { s: window.__hl.state(), raw: localStorage.getItem('hairline.save.v1') }; });
+  let s = await p1.evaluate(() => { window.__hl.goto('side', null, { x: 178, y: 112 }); window.__hl.grant('shrink_1'); window.__hl.step(30); return { s: window.__hl.state(), raw: localStorage.getItem('hairline.save.v1') }; });
   assert.equal(s.s.save.abilities.shrink_1, true);
   assert.deepEqual(JSON.parse(s.raw), { v: 1, abilities: { shrink_1: true, shrink_2: false }, hops: {}, ports: {} });
   await p1.close();
