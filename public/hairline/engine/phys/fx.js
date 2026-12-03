@@ -26,13 +26,14 @@ export function createSpring({ k = 200, zeta = 0.6, x = 0, v = 0 } = {}) {
 export function createVerletChain({ n = 10, stick = 3, iters = 6, damp = 0.985, gravity = 540, pinEnd = false } = {}) {
   const x = new Float64Array(n), y = new Float64Array(n);
   const px = new Float64Array(n), py = new Float64Array(n);
+  const sx_ = new Float64Array(n), sy_ = new Float64Array(n);   // last position outside solid tiles
   let rootX = 0, rootY = 0, endX = 0, endY = 0, hasEnd = pinEnd;
   const chain = { n, stick, x, y };
 
   chain.reset = (rx, ry, dx = 0, dy = 1) => {
     rootX = rx; rootY = ry;
     for (let i = 0; i < n; i++) {
-      x[i] = px[i] = rx + dx * stick * i; y[i] = py[i] = ry + dy * stick * i;
+      x[i] = px[i] = sx_[i] = rx + dx * stick * i; y[i] = py[i] = sy_[i] = ry + dy * stick * i;
     }
   };
   chain.setRoot = (rx, ry) => { rootX = rx; rootY = ry; };
@@ -41,10 +42,10 @@ export function createVerletChain({ n = 10, stick = 3, iters = 6, damp = 0.985, 
   function pushOut(world, i) {
     const T = world.tileSize;
     const tx = Math.floor(x[i] / T), ty = Math.floor(y[i] / T);
-    if (!world.solidAt(tx, ty)) return;
+    if (!world.solidAt(tx, ty)) { sx_[i] = x[i]; sy_[i] = y[i]; return; }
     const l = tx * T, t = ty * T;
     // Leave by the side the point came from. If it started inside, leave by the nearest free side.
-    const ptx = Math.floor(px[i] / T), pty = Math.floor(py[i] / T);
+    const ptx = Math.floor(sx_[i] / T), pty = Math.floor(sy_[i] / T);
     if (ptx !== tx || pty !== ty) {
       const sx = Math.sign(ptx - tx), sy = Math.sign(pty - ty);
       if (sy !== 0 && sx === 0 && !world.solidAt(tx, ty + sy)) { y[i] = sy < 0 ? t - 0.01 : t + T + 0.01; return; }
