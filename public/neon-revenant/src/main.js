@@ -843,7 +843,8 @@ function renderFrame(alpha) {
   const ch = pl.charging ? Math.max(pl.chargeMelee, pl.chargeRanged) : 0;
   const chEm = ch >= 1 ? ((state.tick >> 3) & 1 ? 7 : 4) : ch > 0 ? Math.round(ch * 3) : 0;
   const od = sys.loadout.overdrive ? ((state.tick >> 2) & 1 ? 6 : 3) : chEm;
-  rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, flash ? 1 : 0, flash ? HERO_FLASH_EMISSIVE : od);
+  // Gamedev cheatsheet (i-frames): the hero blinks at 10 Hz (3 ticks shown, 3 hidden) while it cannot be hurt.
+  if (!(pl.safeBlink && ((state.tick / 3) | 0) & 1)) rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, flash ? 1 : 0, flash ? HERO_FLASH_EMISSIVE : od);
   sys.fxDraw.submit(view, sys.particles, sys.vfx, 0, 0);
   batcher.upload();
   p.end('js.submit');
