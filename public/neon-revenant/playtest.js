@@ -5,6 +5,7 @@
 (() => {
   if (!new URLSearchParams(location.search).has('playtest')) return;
   const TOKEN = 'phc_v36Y6bWGWmKqp2iTsmN5APUMgnGvZwLJdesVWvipauaC';
+  const RELAY = '/neon-revenant/run-log', DIRECT = 'https://us.i.posthog.com/i/v0/e/';
   const FLUSH_MS = 15000, WATCH_MS = 100, SAMPLE_MS = 1000;
   const session = crypto.randomUUID();
   const code = 'pt-' + session.slice(0, 6);
@@ -94,9 +95,13 @@
         data: JSON.stringify(out).slice(0, 48000), $process_person_profile: false,
       },
     });
+    // Send through the arcade's own address first, which browser blockers leave alone, and go straight to
+    // analytics only if that fails (a local server has no such route).
+    const post = (url) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, keepalive: body.length < 60000 })
+      .then((r) => { if (!r.ok) throw new Error(String(r.status)); });
     try {
-      fetch('https://us.i.posthog.com/i/v0/e/', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, keepalive: body.length < 60000 })
-        .then((r) => { if (r.ok) sent++; else failed++; show(); }, () => { failed++; show(); });
+      post(RELAY).catch(() => post(DIRECT))
+        .then(() => { sent++; show(); }, () => { failed++; show(); });
     } catch { failed++; show(); }
   }
 
@@ -123,7 +128,10 @@
   const $ = (id) => box.querySelector('#' + id);
   let capTimer = 0;
   function caption(text) { const c = $('npt-cap'); c.textContent = text; c.hidden = !text; clearTimeout(capTimer); capTimer = setTimeout(() => { c.hidden = true; }, 2500); }
-  function show() { $('npt-info').textContent = `Sends your run, notes and spoken words to the arcade's analytics. No pictures or audio. Code ${code}. Saved ${sent}${failed ? ', failed ' + failed : ''}.`; }
+  function show() {
+    // The pill itself shows how many batches got through, so nobody has to open the sheet to check.
+    $('npt-rec').textContent = `PLAYTEST ${sent}${failed ? ' · ' + failed + ' failed' : ''}`;
+    $('npt-info').textContent = `Sends your run, notes and spoken words to the arcade's analytics. No pictures or audio. Code ${code}. Saved ${sent}${failed ? ', failed ' + failed : ''}.`; }
   box.addEventListener('mousedown', (e) => { if (e.target.id !== 'npt-note') e.preventDefault(); });
   for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click']) box.addEventListener(type, (e) => e.stopPropagation());
   for (const type of ['keydown', 'keyup']) box.addEventListener(type, (e) => e.stopPropagation());
