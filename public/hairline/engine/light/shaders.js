@@ -14,16 +14,19 @@ out vec4 outColor;
 `;
 
 // Step 1: emissive extract at half size. A2 = emissive colour, alpha = glow strength.
+// The strongest of the four pixels is kept (not the mean), so a 1 px lamp keeps its strength and its hue.
 export const FRAG_EXTRACT = HEAD + `
 uniform sampler2D uA2;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) * 2;
-  vec3 sum = vec3(0.0);
+  vec3 best = vec3(0.0);
+  float bs = 0.0;
   for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
     vec4 e = texelFetch(uA2, p + ivec2(i, j), 0);
-    sum += e.rgb * e.a;
+    float s = e.a * max(e.r, max(e.g, e.b));
+    if (s > bs) { bs = s; best = e.rgb * e.a; }
   }
-  outColor = vec4(sum * 0.25, 1.0);
+  outColor = vec4(best, 1.0);
 }`;
 
 // Dual filter, down: 5 taps (Marius Bjorge, ARM, "Bandwidth-efficient rendering", SIGGRAPH 2015).
@@ -94,7 +97,10 @@ uniform vec3 uRimCol;
 uniform float uRimK;
 uniform vec3 uBg;
 uniform float uBloomK;
-uniform float uSpread;
+uniform float uSpread;      // colour dither before the palette lookup. 0 by default (flat colour).
+uniform float uBand;        // dither band at a ramp step boundary, in steps (0.25 = a quarter step)
+uniform float uGlowGain;    // halo strength to band scale
+uniform float uGlowBand;    // dither band at a halo band boundary, in bands
 uniform int uLutSize;
 uniform int uCount;
 uniform int uShadowCount;
@@ -197,7 +203,7 @@ void main() {
 
   if (a0.a < 0.5) {
     // Empty pixel. Show the clear colour plus the halo of neighbours.
-    col = uBg + a2.rgb * glow + bloom;
+    col = uBg + a2.rgb * glow;
   } else {
     float row = floor(a0.r * 255.0 + 0.5);
     float base = floor(a0.g * 255.0 / 32.0);
@@ -292,8 +298,9 @@ void main() {
     float f = dot(Lc, vec3(0.299, 0.587, 0.114));
     vec3 tint = clamp(Lc / max(f, 0.001), 0.0, 2.5);
     float s = base + (f - 1.0) * 3.5;
+    // Flat steps. The Bayer pattern only shows inside a band of uBand steps around a step boundary.
     float b = bayer(dpos);
-    int stp = int(clamp(floor(s + b), 0.0, 7.0));
+    int stp = int(clamp(floor(s + 0.5 + (b - 0.5) * uBand), 0.0, 7.0));
     vec3 albedo = texelFetch(uRamp, ivec2(int(base), int(row)), 0).rgb;
     vec3 c = texelFetch(uRamp, ivec2(stp, int(row)), 0).rgb;
     c *= mix(vec3(1.0), tint, 0.5);
@@ -301,9 +308,21 @@ void main() {
     float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) * uRimK;
     c += uRimCol * rim;
     c = max(c, a2.rgb * glow) + a2.rgb * glow * 0.15;
-    col = c + bloom;
+    col = c;
   }
   float b2 = bayer(dpos);
-  vec3 dithered = col + (b2 - 0.5) * uSpread;
-  outColor = vec4(lutQuant(dithered), 1.0);
+  vec3 q = lutQuant(col + (b2 - 0.5) * uSpread);
+  // Halo. The bloom value picks a band (0..3). A band is a palette colour of the lamp's own hue,
+  // so a cyan lamp gives a cyan halo on any surface. It is never added to the surface colour.
+  float g = max(bloom.r, max(bloom.g, bloom.b));
+  if (g > 0.004) {
+    vec3 hue = bloom / g;
+    float lv = floor(min(g * uGlowGain, 1.0) * 3.0 + 0.5 + (b2 - 0.5) * uGlowBand);
+    if (lv >= 1.0) {
+      vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
+      const vec3 LW = vec3(0.299, 0.587, 0.114);
+      if (dot(gc, LW) > dot(q, LW)) q = gc;
+    }
+  }
+  outColor = vec4(q, 1.0);
 }`;
