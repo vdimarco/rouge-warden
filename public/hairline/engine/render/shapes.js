@@ -5,7 +5,8 @@
 export const FLOATS = 36;
 export const TYPES = { capsule: 0, rbox: 1, ring: 2, circle: 3, poly: 4 };
 export const NORMAL_MODES = { sdf: 0, edge: 1, flat: 2 };
-export const MASK_BITS = { none: 0, outline: 1, noshadow: 2, occluder: 4 };
+// noglow: the halo of a lamp is never drawn over this shape (for the hero and other things that must stay readable).
+export const MASK_BITS = { none: 0, outline: 1, noshadow: 2, occluder: 4, noglow: 8 };
 const BLACK = [0, 0, 0];
 export const ROT_STEPS = 24;       // rotation is quantised to 15 degrees
 

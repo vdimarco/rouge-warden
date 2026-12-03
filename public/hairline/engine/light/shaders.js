@@ -43,7 +43,8 @@ void main() {
   outColor = vec4(c * 0.125, 1.0);
 }`;
 
-// Dual filter, up: 8 taps. Adds the finer level (uAdd) so the halo keeps a hot core.
+// Dual filter, up: 8 taps. The coarse level counts half and the finer level (uAdd) counts in full,
+// so the halo is tight: a hot ring at the lamp and a short tail. Result: lv0 + lv1/2 + lv2/4.
 export const FRAG_UP = HEAD + `
 uniform sampler2D uSrc;
 uniform sampler2D uAdd;
@@ -62,7 +63,7 @@ void main() {
   c += texture(uSrc, uv + vec2(-1.0, -1.0) * t).rgb * 2.0;
   c *= (1.0 / 12.0);
   vec3 a = texelFetch(uAdd, ivec2(gl_FragCoord.xy), 0).rgb;
-  outColor = vec4(c + a * 0.5, 1.0);
+  outColor = vec4(c * 0.5 + a, 1.0);
 }`;
 
 // Main light pass. One full screen triangle. Reads the G-buffer, writes palette colours only.
@@ -320,7 +321,9 @@ void main() {
   // Halo. The bloom value picks a band (0..3). A band is a palette colour of the lamp's own hue,
   // so a cyan lamp gives a cyan halo on any surface. It is never added to the surface colour.
   float g = max(bloom.r, max(bloom.g, bloom.b));
-  if (g > 0.004 && glow < 0.25) {   // a lamp pixel keeps its own colour
+  int flg = int(a1.a * 255.0 + 0.5);
+  // A lamp pixel keeps its own colour. A shape with the noglow mask (bit 3) is never covered by a halo.
+  if (g > 0.004 && glow < 0.25 && (a0.a < 0.5 || (flg & 8) == 0)) {
     vec3 hue = bloom / g;
     float lv = floor(min(g * uGlowGain, 1.0) * 3.0 + 0.5 + (b2 - 0.5) * uGlowBand);
     if (lv >= 1.0) {
