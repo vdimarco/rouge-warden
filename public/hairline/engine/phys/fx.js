@@ -44,19 +44,17 @@ export function createVerletChain({ n = 10, stick = 3, iters = 6, damp = 0.985, 
     const tx = Math.floor(x[i] / T), ty = Math.floor(y[i] / T);
     if (!world.solidAt(tx, ty)) { sx_[i] = x[i]; sy_[i] = y[i]; return; }
     const l = tx * T, t = ty * T;
-    // Leave by the side the point came from. If it started inside, leave by the nearest free side.
-    const ptx = Math.floor(sx_[i] / T), pty = Math.floor(sy_[i] / T);
-    if (ptx !== tx || pty !== ty) {
-      const sx = Math.sign(ptx - tx), sy = Math.sign(pty - ty);
-      if (sy !== 0 && sx === 0 && !world.solidAt(tx, ty + sy)) { y[i] = sy < 0 ? t - 0.01 : t + T + 0.01; return; }
-      if (sx !== 0 && sy === 0 && !world.solidAt(tx + sx, ty)) { x[i] = sx < 0 ? l - 0.01 : l + T + 0.01; return; }
-    }
+    // Leave by the free side nearest to the last safe position, so a thin floor is not crossed.
     let best = Infinity, bx = x[i], by = y[i];
-    const tryD = (d, nx, ny, free) => { if (free && d < best) { best = d; bx = nx; by = ny; } };
-    tryD(x[i] - l, l - 0.01, y[i], !world.solidAt(tx - 1, ty));
-    tryD(l + T - x[i], l + T + 0.01, y[i], !world.solidAt(tx + 1, ty));
-    tryD(y[i] - t, x[i], t - 0.01, !world.solidAt(tx, ty - 1));
-    tryD(t + T - y[i], x[i], t + T + 0.01, !world.solidAt(tx, ty + 1));
+    const tryD = (nx, ny, free) => {
+      if (!free) return;
+      const d = (nx - sx_[i]) ** 2 + (ny - sy_[i]) ** 2;
+      if (d < best) { best = d; bx = nx; by = ny; }
+    };
+    tryD(l - 0.01, y[i], !world.solidAt(tx - 1, ty));
+    tryD(l + T + 0.01, y[i], !world.solidAt(tx + 1, ty));
+    tryD(x[i], t - 0.01, !world.solidAt(tx, ty - 1));
+    tryD(x[i], t + T + 0.01, !world.solidAt(tx, ty + 1));
     x[i] = bx; y[i] = by;
   }
 
