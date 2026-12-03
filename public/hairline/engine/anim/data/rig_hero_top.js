@@ -2,7 +2,7 @@
 // The hero of refs/locked/hero_sheet.jpg seen from above, at the audit A2 size: the head top is 20 px
 // across and 14 px deep. Hands and feet peek out in front. Higher parts shift up the screen (leanPx).
 // Axes: +x forward, +y right, z up. The rig is turned to 8 facings at draw time.
-import { HERO_PALETTE, T_L, T_M, T_D, T_PIPE, O_M, O_D, piece, detail, rbox, VISOR_GLOW, CORE_GLOW, TIP_GLOW } from './_hero_common.js';
+import { HERO_PALETTE, T_M, T_D, T_PIPE, O_L, piece, detail, rbox, VISOR_GLOW, CORE_GLOW, TIP_GLOW } from './_hero_common.js';
 
 const arm = (side, y, extra) => [
   { id: 'upperArm' + side, parent: 'torso', pos: [0, y, 1], len: 4, dir: [1, 0, 0], lim: [-170, 170] },
@@ -11,7 +11,7 @@ const arm = (side, y, extra) => [
 const armParts = (side, z) => [
   piece('arm' + side, 'upperArm' + side, rbox(5, 3, 1), [2, 0], z, T_M, { join: 'arm' + side }),
   piece('fore' + side, 'foreArm' + side, rbox(4, 3, 1), [2, 0], z, T_M, { join: 'arm' + side }),
-  piece('hand' + side, 'foreArm' + side, rbox(3, 3, 1), [4.5, 0], z, T_D, { join: 'arm' + side }),
+  piece('hand' + side, 'foreArm' + side, rbox(3, 3, 1), [4.5, 0], z, T_M, { join: 'arm' + side }),
 ];
 
 export default {
@@ -43,8 +43,8 @@ export default {
     piece('torso', 'torso', rbox(10, 14, 2), null, 2, T_D),
     ...armParts('L', 3), ...armParts('R', 4),
     // Head top: light, with a mid band along the back edge.
-    piece('head', 'head', rbox(14, 20, 3), null, 10, T_L),
-    detail('headBack', 'head', rbox(2, 16, 0), [-6, 0], 11, O_M),
+    piece('head', 'head', rbox(14, 20, 3), null, 10, T_M),
+    detail('headTop', 'head', rbox(10, 18, 2), [0, 0], 11, O_L),
     // The visor is on the front face. From above it shows as a cyan bar along the front edge.
     detail('bezel', 'head', rbox(3, 16, 1), [5.5, 0], 12, ['OUT']),
     detail('visor', 'head', rbox(2, 12, 0), [6, 0], 13, ['VISOR'], { emissive: VISOR_GLOW(16) }),
@@ -67,4 +67,3 @@ export default {
   role: 'hero',
   outlinePrepend: true,
 };
-void O_D;

@@ -1,7 +1,7 @@
 // Rig data hero_side (hairline.rig/1). Clips are in clips_hero.js.
 // Built from refs/locked/hero_sheet.jpg (left figure) at the audit A2 size: 20 px wide, 34 px tall.
 // Head 20 x 14, torso 14 x 10, legs 6, antenna 4. Feet centre is the origin. x is forward, y is up.
-import { HERO_PALETTE, T_L, T_M, T_D, T_PIPE, O_L, O_D, piece, detail, rbox, VISOR_GLOW, CORE_GLOW, TIP_GLOW } from './_hero_common.js';
+import { HERO_PALETTE, T_M, T_D, T_PIPE, O_L, O_D, piece, detail, rbox, VISOR_GLOW, CORE_GLOW, TIP_GLOW } from './_hero_common.js';
 
 const leg = (side, x) => [
   { id: 'thigh' + side, parent: 'hip', pos: [x, 0], len: 3, dir: [0, -1], lim: [-50, 50], ik: 'two-bone', bend: 1 },
@@ -19,11 +19,15 @@ const legParts = (side, z, tone) => [
   piece('shin' + side, 'shin' + side, rbox(5, 3, 1), [0, -1.5], z, tone, { join: 'leg' + side }),
   piece('sole' + side, 'foot' + side, rbox(6, 1, 0), [0.5, 0.5], z, T_D, { join: 'leg' + side }),
 ];
-const armParts = (name, side, z, tone, handTone) => [
+// Arm: sleeve, forearm and gripper hand share a z. A light cap on the shoulder, a dark cuff band
+// and a dark notch between the gripper fingers sit on top.
+const armParts = (name, side, z, tone, lit) => [
   piece('arm' + name, 'upperArm' + side, rbox(4, 5, 1), [0, -2], z, tone, { join: 'arm' + name }),
   piece('fore' + name, 'foreArm' + side, rbox(4, 5, 1), [0, -2], z, tone, { join: 'arm' + name }),
-  piece('hand' + name, 'foreArm' + side, rbox(4, 3, 1), [0, -4.5], z, handTone, { join: 'arm' + name }),
+  piece('hand' + name, 'foreArm' + side, rbox(4, 3, 1), [0, -4.5], z, tone, { join: 'arm' + name }),
   detail('cuff' + name, 'foreArm' + side, rbox(4, 1, 0), [0, -2.5], z + 1, O_D),
+  detail('grip' + name, 'foreArm' + side, rbox(2, 1, 0), [0, -5.5], z + 2, ['OUT']),
+  ...(lit ? [detail('cap' + name, 'upperArm' + side, rbox(4, 1, 0), [0, 0], z + 3, O_L)] : []),
 ];
 
 export default {
@@ -49,19 +53,19 @@ export default {
   ],
   parts: [
     // Far side first: it sits behind the torso and peeks out in front.
-    ...armParts('Far', 'R', 2, T_D, T_D),
+    ...armParts('Far', 'R', 1, T_D, false),
     ...legParts('Far', 6, T_D),
     ...legParts('Near', 8, T_M),
     // Torso: box, a dark band under the head, a dark base band, one chest slot.
     piece('torso', 'torso', rbox(14, 10, 2), [0, 5], 20, T_M),
-    detail('torsoLight', 'torso', rbox(10, 5, 0), [1, 5.5], 21, O_L),
+    detail('torsoLight', 'torso', rbox(12, 1, 0), [0, 8.5], 21, O_L),
     detail('torsoNeck', 'torso', rbox(12, 1, 0), [0, 9.5], 22, O_D),
     detail('torsoBase', 'torso', rbox(12, 2, 0), [0, 1], 23, O_D),
     detail('slot', 'torso', rbox(4, 1, 0), [4, 6.5], 24, ['OUT']),
     // Head: the big box. Light top band, dark bottom band, ear slot at the back, visor panel in front.
     piece('head', 'head', rbox(20, 14, 3), [0, 7], 30, T_M),
-    detail('headLight', 'head', rbox(18, 8, 2), [0, 9], 31, O_L),
-    detail('headBase', 'head', rbox(16, 1, 0), [0, 0.5], 32, O_D),
+    detail('headLight', 'head', rbox(18, 2, 1), [0, 13], 31, O_L),
+    detail('headBase', 'head', rbox(18, 2, 1), [0, 1], 32, O_D),
     detail('ear', 'head', rbox(2, 3, 0), [-6, 6.5], 33, ['OUT']),
     detail('bezel', 'head', rbox(10, 8, 1), [4, 7], 34, ['OUT']),
     detail('visor', 'head', rbox(8, 4, 0), [4, 7], 35, ['VISOR'], { emissive: VISOR_GLOW(16) }),
@@ -72,7 +76,7 @@ export default {
     piece('antennaArm', 'antenna', rbox(4, 2, 0), [2, 3], 40, T_PIPE, { join: 'antenna' }),
     piece('tip', 'antenna', rbox(2, 2, 0), [5, 3], 40, ['ANT', 'ANT', 'ANT_C', 'ANT_C'], { join: 'antenna', emissive: TIP_GLOW(10) }),
     // Near arm in front.
-    ...armParts('Near', 'L', 50, T_L, T_M),
+    ...armParts('Near', 'L', 50, T_M, true),
   ],
   chains: [
     // The antenna is a stiff pipe. It leans back with speed and wobbles when the speed changes.
