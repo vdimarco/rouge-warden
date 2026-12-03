@@ -68,9 +68,11 @@ for (const view of ['side', 'plan', 'solid']) {
 }
 
 // Side: jump goes up and lands again.
+// The jump starts on the dais (x 240), where nothing is overhead. Reason for the change: since the A2 jump numbers
+// (68 px high) a jump at the spawn point lands on the one way platform 64 px above it, so y did not come back.
 {
   const page = await open('side');
-  const y0 = await page.evaluate(() => { window.__hl.step(30); return window.__hl.state().hero.y; });
+  const y0 = await page.evaluate(() => { window.__hl.goto('side', null, { x: 240, y: 208 }); window.__hl.step(30); return window.__hl.state().hero.y; });
   const top = await page.evaluate(() => { window.__hl.step(12, { jump: true }); return window.__hl.state().hero.y; });
   assert.ok(top < y0 - 10, 'jump rises');
   const y1 = await page.evaluate(() => { window.__hl.step(90); return window.__hl.state().hero; });
