@@ -68,7 +68,7 @@ export const PORTS = Object.freeze({
   side: [{ id: 'P1', x: 572, y: 224, to: 'plan', dir: 'down', needs: 'shrink_1' }],
   plan: [
     { id: 'P1', x: 96, y: 136, to: 'side', dir: 'up' },
-    { id: 'P2', x: 408, y: 212, to: 'solid', dir: 'down', needs: 'shrink_2' },
+    { id: 'P2', x: 392, y: 204, to: 'solid', dir: 'down', needs: 'shrink_2' },
   ],
   solid: [{ id: 'P2', x: 14, y: 0, z: 150, to: 'plan', dir: 'up' }],
 });

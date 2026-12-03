@@ -6,7 +6,8 @@ import { ROOMS, ROOM_OF_VIEW } from '../../public/hairline/engine/content/index.
 import { parseRoom, createTileWorld, createSideController, createPlanController, createSolidWorld, createSolidController, hashState } from '../../public/hairline/engine/phys/index.js';
 import { buildRoomSDF, sampleSDF } from '../../public/hairline/engine/light/index.js';
 import { RIG_IDS, loadBuiltinRig } from '../../public/hairline/engine/anim/index.js';
-import { mergeRects, rowRuns } from '../../public/hairline/engine/views/common.js';
+import { mergeRects, rowRuns, PORTS, CACHES, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes } from '../../public/hairline/engine/views/common.js';
+import { isInPalette } from '../../public/hairline/engine/core/index.js';
 
 let n = 0;
 const ok = (m) => { n++; console.log('ok', m); };
@@ -94,5 +95,58 @@ function run(kind, script, ticks) {
   assert.equal(hashState(a.trace), hashState(b.trace));
   assert.notEqual(a.ctrl.state.z, 90);
   ok('solid hero moves on the slab and replays the same');
+}
+
+// Print ports and pattern caches (AUDIT A6).
+{
+  // Each port and cache stands in free space, and the hero can stand on it.
+  const side = parseRoom(ROOMS.demo_side), plan = parseRoom(ROOMS.demo_plan);
+  const tileAt = (room, T, x, y) => room.tiles[Math.floor(y / T) * room.w + Math.floor(x / T)];
+  for (const p of PORTS.side) {
+    assert.equal(tileAt(side, 16, p.x, p.y - 1), 0, 'side port in air');
+    assert.equal(tileAt(side, 16, p.x, p.y + 1), 1, 'side port on a solid floor');
+    for (const dx of [-27, 27]) assert.equal(tileAt(side, 16, p.x + dx, p.y - 20), 0, 'side port posts in air');
+  }
+  for (const c of CACHES.side) { assert.equal(tileAt(side, 16, c.x, c.y - 1), 0); assert.equal(tileAt(side, 16, c.x, c.y + 1), 2, 'side cache on a platform'); }
+  for (const s of [...PORTS.plan, ...CACHES.plan]) for (const [dx, dy] of [[0, 0], [-16, -16], [16, 16], [-16, 16], [16, -16]]) assert.equal(tileAt(plan, 8, s.x + dx, s.y + dy), 0, 'plan spot in free floor');
+  const slab = ROOMS.demo_solid.boxes.find((b) => b.id === 'slab');
+  for (const p of PORTS.solid) assert.ok(p.x - 20 > slab.x && p.x + 20 < slab.x + slab.w && p.z > slab.z && p.z < slab.z + slab.d, 'solid port on the slab');
+  ok('ports and caches stand in free space on a floor');
+
+  // Reach.
+  assert.ok(nearSpot('side', { x: 572, y: 224 }, PORTS.side[0]));
+  assert.ok(!nearSpot('side', { x: 540, y: 224 }, PORTS.side[0]));
+  assert.ok(!nearSpot('side', { x: 572, y: 160 }, PORTS.side[0]), 'not from the platform above');
+  assert.ok(nearSpot('plan', { x: 100, y: 140 }, PORTS.plan[0]) && !nearSpot('plan', { x: 130, y: 136 }, PORTS.plan[0]));
+  assert.ok(nearSpot('solid', { x: 14, y: -12, z: 150 }, PORTS.solid[0]) && !nearSpot('solid', { x: 14, y: -12, z: 90 }, PORTS.solid[0]));
+  assert.deepEqual(spotScreen('solid', { x: 14, y: 0, z: 150 }), { x: -136, y: 82 });
+  assert.deepEqual(spotScreen('plan', { x: 5, y: 6 }), { x: 5, y: 6 });
+  ok('port reach and screen position');
+
+  // Shapes: palette colours only, one light each, and the locked look differs from the open look.
+  const NAMED = new Set(['warm', 'cool', 'steel', 'bg', 'metal']);
+  const hexes = (rec) => [...(Array.isArray(rec.ramp) ? rec.ramp : []), ...(rec.emissive ? [rec.emissive.color] : [])];
+  for (const view of ['side', 'plan', 'solid']) for (const p of PORTS[view]) for (const state of ['open', 'locked']) {
+    const out = [], lights = [];
+    portShapes(view, p, state, 12, out, lights);
+    assert.ok(out.length >= 6 && lights.length === 1, `${view} ${p.id} ${state}`);
+    for (const rec of out) {
+      assert.ok(Array.isArray(rec.ramp) || NAMED.has(rec.ramp), 'ramp ' + rec.ramp);
+      for (const h of hexes(rec)) assert.ok(isInPalette('B1', h), `${h} is not in B1`);
+      assert.ok(Number.isFinite(rec.x) && Number.isFinite(rec.y) && Number.isFinite(rec.z));
+    }
+    assert.ok(isInPalette('B1', lights[0].color));
+    const a = [], b = []; portShapes(view, p, 'open', 12, a, []); portShapes(view, p, 'locked', 12, b, []);
+    assert.notEqual(JSON.stringify(a), JSON.stringify(b));
+    assert.ok(a.length > b.length, 'an open port has a scan line');
+  }
+  for (const view of ['side', 'plan']) for (const c of CACHES[view]) {
+    const out = [], lights = [];
+    cacheShapes(view, c, 0, out, lights);
+    assert.ok(out.length >= 3 && lights.length === 1);
+    for (const rec of out) for (const h of hexes(rec)) assert.ok(isInPalette('B1', h), `${h} is not in B1`);
+    assert.ok(ABILITY_NAME[c.ability]);
+  }
+  ok('port and cache shapes use B1 colours; open and locked differ');
 }
 console.log(`views.test: ${n} passed`);

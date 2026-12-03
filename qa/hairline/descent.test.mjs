@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createDescent, descent, HOPS, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount } from '../../public/hairline/engine/descent/index.js';
 import { hopState, hopsFor, decadesOf } from '../../public/hairline/engine/descent/hops.js';
-import { LADDER } from '../../public/hairline/engine/descent/hud.js';
+import { LADDER, cardText, cardShapes } from '../../public/hairline/engine/descent/hud.js';
+import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer } from '../../public/hairline/engine/views/transitions.js';
+import { PORTS, CACHES } from '../../public/hairline/engine/views/common.js';
 import { ROLES, rolesHexes, SH } from '../../public/hairline/engine/descent/colors.js';
 import { paletteFor, isInPalette } from '../../public/hairline/engine/core/index.js';
 
@@ -234,6 +236,116 @@ t('API: descent.frame(t) and descent.run(target, from, to, opts)', () => {
   const h3 = descent.run(r, 'plan', 'solid', { input: { pressed: (a) => pressed && a === 'interact' } });
   h3.update(0.1); assert.ok(!h3.finished); pressed = true; h3.update(0.1); assert.ok(h3.finished);
   return h3.promise.then(() => {});
+});
+
+// ------------------------------------------------------------------ the game shell uses the descent (AUDIT E4, A5, A6)
+function fakeRenderer(log = []) {
+  return { log, begin: (fr) => log.push({ palette: fr.palette, lights: fr.lights, view: fr.camera.view }), drawShape: () => {}, end: () => {}, setPalette: () => {} };
+}
+
+t('run: draw:false moves time without drawing; seek is exact; lights go into begin', () => {
+  const r = fakeRenderer();
+  const h = descent.run(r, 'side', 'plan', { seed: 3, draw: false, duration: 3000 });
+  assert.equal(r.log.length, 0, 'no draw at start');
+  h.update(1 / 60); h.seek(0.5);
+  assert.equal(r.log.length, 0, 'no draw from update or seek');
+  assert.equal(h.t, 0.5);
+  const fr = h.draw();
+  assert.equal(r.log.length, 1);
+  assert.ok(r.log[0].lights.length >= 1 && r.log[0].lights === fr.lights, 'the frame lights reach the renderer');
+  for (let k = 0; k <= 180; k++) h.seek(k / 180);
+  assert.ok(h.finished && h.t === 1);
+  assert.equal(r.log.length, 1);
+  const h2 = descent.run(r, 'side', 'plan', { draw: false }); h2.skip();
+  assert.ok(h2.finished); assert.equal(r.log.length, 1, 'skip does not draw');
+});
+
+t('tier card: shown after the flash, names the tier you arrive in, also in reverse', () => {
+  const hop = HOPS[0];
+  assert.deepEqual(cardText(hop), { title: 'TIER B: PLAN VIEW', sub: 'CARRIER ' + fmtLength(TIERS.B.heroNm) });
+  assert.deepEqual(cardText(hop, true), { title: 'TIER A: SIDE VIEW', sub: 'CARRIER ' + fmtLength(TIERS.A.heroNm) });
+  assert.equal(cardText(HOPS[1]).title, 'TIER C: TRANSISTOR');
+  for (const h of HOPS) for (const rev of [false, true]) for (const s of cardShapes(h, rev)) {
+    assert.ok(s.x - s.w / 2 >= 0 && s.x + s.w / 2 <= 480 && s.y >= 0 && s.y <= 270, 'card inside the screen');
+    assert.ok(isInPalette('B1', s.palette) && isInPalette('B2', s.palette) && isInPalette('B3', s.palette), 'card colour is shared: ' + s.palette);
+  }
+  const nCard = cardShapes(hop).length;
+  const down = createDescent({ from: 'side', to: 'plan', seed: 2 }), noCard = createDescent({ from: 'side', to: 'plan', seed: 2, card: false });
+  const extra = (u) => down.frame(u).shapes.length - noCard.frame(u).shapes.length;
+  assert.equal(extra(hop.flash - 0.1), 0, 'no card before the flash');
+  assert.equal(extra(hop.flash + 0.15), nCard, 'card after the flash');
+  assert.equal(extra(hop.flash + 0.4), 0, 'card goes away');
+  // Reverse: play time runs from u = 1 to 0, so "after the flash" is u below the flash.
+  const up = createDescent({ from: 'plan', to: 'side', seed: 2 }), upNo = createDescent({ from: 'plan', to: 'side', seed: 2, card: false });
+  const tOf = (u) => 1 - u;
+  assert.equal(up.frame(tOf(hop.flash - 0.15)).shapes.length - upNo.frame(tOf(hop.flash - 0.15)).shapes.length, cardShapes(hop, true).length);
+  assert.equal(up.frame(tOf(hop.flash + 0.15)).shapes.length - upNo.frame(tOf(hop.flash + 0.15)).shapes.length, 0);
+});
+
+t('descent plan: first time 3 s, later under 1 s, going up is the quick reverse', () => {
+  assert.equal(hopIdFor('side', 'plan'), 'side-plan'); assert.equal(hopIdFor('plan', 'side'), 'side-plan');
+  assert.equal(hopIdFor('side', 'solid'), null); assert.equal(descentPlan('side', 'side'), null);
+  const first = descentPlan('side', 'plan', {});
+  assert.deepEqual(first, { hop: 'side-plan', reverse: false, kind: 'full', ticks: 180, skipAfter: 30 });
+  assert.equal(first.ticks / 60, 3); assert.equal(first.skipAfter / 60, 0.5);
+  const again = descentPlan('side', 'plan', { 'side-plan': true });
+  assert.equal(again.kind, 'short'); assert.ok(again.ticks / 60 < 1);
+  const up = descentPlan('plan', 'side', {});
+  assert.ok(up.reverse && up.kind === 'up' && up.ticks / 60 < 1 && up.ticks <= again.ticks);
+  assert.equal(descentPlan('plan', 'solid', { 'side-plan': true }).kind, 'full', 'each hop has its own first time');
+  assert.deepEqual(DESCENT_TICKS, { full: 180, short: 48, up: 36, skipAfter: 30 });
+});
+
+t('descent player: steps in sim ticks, skip only after 0.5 s, ends once', () => {
+  const r = fakeRenderer();
+  const P = createDescentPlayer(r, null);
+  const done = [];
+  P.start('side', 'plan', { seed: 4, seen: {}, onDone: (i) => done.push(i) });
+  assert.ok(P.active);
+  for (let k = 1; k <= 29; k++) assert.equal(P.tick(true), false, 'a key before 0.5 s does not skip');
+  assert.equal(P.state().k, 29); assert.equal(P.state().skippable, false);
+  assert.equal(r.log.length, 0, 'ticks do not draw');
+  P.draw(); assert.equal(r.log.length, 1);
+  assert.equal(P.tick(false), false); assert.equal(P.state().skippable, true);
+  assert.equal(P.tick(true), true, 'a key after 0.5 s skips');
+  assert.ok(!P.active && P.state() === null);
+  assert.deepEqual(done.map((d) => [d.hop, d.kind, d.skipped, d.k, d.from, d.to]), [['side-plan', 'full', true, 31, 'side', 'plan']]);
+  // No key: exactly 180 ticks. The time is k / 180 with no drift.
+  P.start('side', 'plan', { seed: 4, seen: {}, onDone: (i) => done.push(i) });
+  for (let k = 1; k < 180; k++) { assert.equal(P.tick(false), false); assert.equal(P.state().t, k / 180); }
+  assert.equal(P.tick(false), true);
+  assert.equal(done[1].skipped, false);
+  // Seen before: 48 ticks, and a key cannot cut it shorter. Going up: 36 ticks.
+  P.start('side', 'plan', { seen: { 'side-plan': true }, onDone: (i) => done.push(i) });
+  let n1 = 0; while (P.active) { P.tick(true); n1++; }
+  P.start('plan', 'side', { seen: {}, onDone: (i) => done.push(i) });
+  let n2 = 0; while (P.active) { P.tick(false); n2++; }
+  assert.deepEqual([n1, n2], [48, 36]);
+  assert.ok(done[3].reverse);
+  // Same tick, same frame: two players give the same shapes.
+  const a = createDescentPlayer(fakeRenderer(), null), b = createDescentPlayer(fakeRenderer(), null);
+  a.start('plan', 'solid', { seed: 9 }); b.start('plan', 'solid', { seed: 9 });
+  for (let k = 0; k < 77; k++) { a.tick(false); b.tick(false); }
+  const fa = descent.run(fakeRenderer(), 'plan', 'solid', { seed: 9, draw: false, duration: 3000 });
+  fa.seek(77 / 180);
+  assert.equal(a.state().t, b.state().t); assert.equal(a.state().t, fa.t);
+});
+
+t('ports: every port has its other end, and a going-down port names an ability of the save', () => {
+  const ids = new Set();
+  for (const view of Object.keys(PORTS)) for (const p of PORTS[view]) {
+    const other = PORTS[p.to].find((o) => o.id === p.id);
+    assert.ok(other && other.to === view, `${view} ${p.id} has no way back`);
+    assert.ok(hopIdFor(view, p.to), `${view} to ${p.to} is one hop`);
+    const down = !descentPlan(view, p.to).reverse;
+    assert.equal(p.dir, down ? 'down' : 'up');
+    assert.equal(!!p.needs, down, 'only a port going down is gated');
+    if (p.needs) assert.ok(['shrink_1', 'shrink_2'].includes(p.needs));
+    ids.add(p.id);
+  }
+  assert.deepEqual([...ids].sort(), ['P1', 'P2']);
+  assert.equal(PORTS.side[0].needs, 'shrink_1'); assert.equal(PORTS.plan.find((p) => p.to === 'solid').needs, 'shrink_2');
+  assert.deepEqual(CACHES.side.map((c) => c.ability), ['shrink_1']); assert.deepEqual(CACHES.plan.map((c) => c.ability), ['shrink_2']);
 });
 
 console.log(`\n${n} descent tests passed`);
