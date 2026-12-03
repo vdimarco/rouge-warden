@@ -10,15 +10,41 @@
 // Coordinates: side and plan draw the game's world px as they are. The solid view runs the game on the floor plane
 // and projects it 2:1 (as views/solid.js): screen x = wx - wz, screen y = (wx + wz) / 2.
 // Colours are B1 and SHARED palette colours. Flat records are made once and used again each frame.
+//
+// Round 6 (enemies):
+//   - Each enemy type has a rig per view (VIEW_RIGS in anim/data/index.js). Latch-up stands in the solid room with its
+//     own three-quarter rig, latchup_tq.
+//   - A hit: the whole rig is white for HIT_WHITE ticks (2 animation frames at 30 fps) and is pushed 2 px away from
+//     the hero for those ticks, then 1 px for the rest of entity.flash.
+//   - A wind-up: the rig is white on its first 2 ticks and from tell 0.87 on (the last ticks before the attack).
+//   - The hot carrier is turned to its motion (to its locked aim in the wind-up), so its tail is behind it.
+//   - The via void lies on the floor. `crack` is set at half hp.
 
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
+import { VIEW_RIGS } from '../anim/data/index.js';
 
 const HOT = '#ff5a2a', AMBER = '#ffb23d', GOLD = '#ffd08a', PINK = '#ff8fb0', CYAN = '#3fe0ff', ICE = '#bff8ff';
+const VIOLET = '#7a52e0', WHITE = '#ffffff', SHADE = '#2b2536';
 const INK = '#0b0d14', RED = '#ff4d4d', GREEN = '#7bff9a', COPPER = '#d9772c', DARK = '#3a1d10', STEEL = '#4a555c', STEEL_D = '#2a3238', CREAM = '#f2e6d0';
 const FLAT_MASK = Object.freeze(['noglow', 'noshadow']);
 const BODY_MASK = Object.freeze(['outline', 'noshadow']);
 const BODY_FLAT = Object.freeze(['noshadow']);
 const SQ2 = Math.SQRT2;
+
+// A hit: entity.flash starts at 6. White and 2 px of recoil while it is above FLASH_TAIL (4 ticks), then 1 px.
+export const HIT_WHITE = 4, HIT_RECOIL = 2;
+const FLASH_TAIL = 2;
+// How each type stands in a view. lift: px over the deck in the solid room. floor: it lies on the floor (no lift, no
+// shadow, drawn under the things that stand). turn: the drawing is turned to the motion. glow: it lights the floor.
+const KIND = Object.freeze({
+  killer_particle: Object.freeze({ lift: 10, floor: false, turn: false, glow: false }),
+  via_void: Object.freeze({ lift: 0, floor: true, turn: false, glow: false }),
+  seu_strike: Object.freeze({ lift: 12, floor: false, turn: false, glow: true }),
+  hot_carrier: Object.freeze({ lift: 10, floor: false, turn: true, glow: false }),
+});
+const NO_KIND = Object.freeze({ lift: 0, floor: false, turn: false, glow: false });
+// The rig id of an entity type in a view.
+export function rigFor(type, view) { const m = VIEW_RIGS[type]; return (m && m[view]) || type; }
 
 // Game pose to clip, by rig.
 const CLIPS = Object.freeze({
@@ -52,7 +78,8 @@ export function createActors() {
   const ramps = new Map(), ems = new Map();
   const org = { x: 0, y: 0 };
   const drawOpts = { facing: 1, zBase: 0, biome: 'B1', flash: false };
-  const P = { x: 0, y: 0 };
+  const P = { x: 0, y: 0 }, R = { x: 0, y: 0 };
+  let hero = null;
   let n = 0, stamp = 0, view = 'side', ox = 0, oz = 0, bw = 1e9, bh = 1e9;
 
   const rampOf = (c) => { let r = ramps.get(c); if (!r) ramps.set(c, r = [c, c, c]); return r; };
@@ -110,25 +137,28 @@ export function createActors() {
     r.rot = Math.atan2(dy, dx);
   }
 
+  // The slot of an entity: one animator of the rig that its type has in this view.
   function slotOf(e) {
+    const rid = rigFor(e.type, view);
     let s = slots.get(e.id);
-    if (s) return s;
-    const type = e.type;
-    if (!rigs[type]) { rigs[type] = loadBuiltinRig(type); free[type] = []; }
-    const anim = free[type].pop() || createAnimator(rigs[type]);
-    s = { anim, type, clip: '', seen: 0 };
+    if (s && s.rid === rid) return s;
+    if (!rigs[rid]) { rigs[rid] = loadBuiltinRig(rid); free[rid] = []; }
+    const anim = free[rid].pop() || createAnimator(rigs[rid]);
+    if (s) { free[s.rid].push(s.anim); s.anim = anim; s.rid = rid; s.clip = ''; return s; }   // the view changed under it
+    s = { anim, type: e.type, rid, clip: '', seen: 0, ang: 0 };
     slots.set(e.id, s);
     return s;
   }
 
   function reset() {
-    for (const s of slots.values()) free[s.type].push(s.anim);
+    for (const s of slots.values()) free[s.rid].push(s.anim);
     slots.clear();
   }
 
   // Once per sim tick.
   function step(game, dt = 1 / 60) {
     if (!game) return;
+    hero = game.hero;
     stamp++;
     const list = game.entities;
     for (let i = 1; i < list.length; i++) {
@@ -138,20 +168,52 @@ export function createActors() {
       s.seen = stamp;
       const want = clipFor(e);
       if (want !== s.clip) { s.anim.play(want, { blend: 0.05 }); s.clip = want; }
-      if (e.type === 'via_void') s.anim.setParam('grow', e.size);
+      if (e.type === 'via_void') { s.anim.setParam('grow', e.size); s.anim.setParam('crack', e.hp * 2 <= e.hpMax ? 1 : 0); }
       else if (e.type === 'latchup') {
         s.anim.setParam('gain', e.gain);
         s.anim.setParam('latch', e.pose === 'latched' ? 1 : 0);
         s.anim.setParam('exposed', e.pose === 'stagger' ? 1 : 0);
+        if (s.rid === 'latchup_tq') {
+          s.anim.setParam('core', 0.3 + 0.7 * e.gain);
+          s.anim.setParam('p2', e.bossPhase >= 2 ? 1 : 0);
+          s.anim.setParam('p3', e.bossPhase >= 3 ? 1 : 0);
+        }
       }
       if (e.stop <= 0) s.anim.update(dt);
     }
-    if (slots.size) for (const [id, s] of slots) if (s.seen !== stamp) { free[s.type].push(s.anim); slots.delete(id); }
+    if (slots.size) for (const [id, s] of slots) if (s.seen !== stamp) { free[s.rid].push(s.anim); slots.delete(id); }
   }
 
+  // Turn the records from index `from` on by angle `a` (clockwise on the screen) about (cx, cy). In place.
+  function turn(list, from, cx, cy, a) {
+    const c = Math.cos(a), sn = Math.sin(a);
+    for (let i = from; i < list.length; i++) {
+      const h = list[i], dx = h.x - cx, dy = h.y - cy;
+      h.x = cx + dx * c - dy * sn; h.y = cy + dx * sn + dy * c;
+      if (h.type === 'poly') {
+        const q = h.pts;
+        for (let k = 0; k < q.length; k += 2) { const px = q[k], py = q[k + 1]; q[k] = px * c - py * sn; q[k + 1] = px * sn + py * c; }
+      } else if (h.type === 'rbox' || h.type === 'capsule') h.rot = (h.rot || 0) + a;
+    }
+  }
+  // The push of a hit, in screen px, away from the hero: HIT_RECOIL px while the rig is white, then 1 px.
+  function recoil(e) {
+    R.x = 0; R.y = 0;
+    if (e.flash <= 0 || !hero) return R;
+    const k = e.flash > FLASH_TAIL ? HIT_RECOIL : 1;
+    const a = place(hero.cx, hero.cy), ax = a.x, ay = a.y, b = place(e.x, e.y);
+    let dx = b.x - ax, dy = view === 'side' ? 0 : b.y - ay;
+    const l = Math.hypot(dx, dy);
+    if (l < 0.01) { dx = e.facing < 0 ? 1 : -1; dy = 0; } else { dx /= l; dy /= l; }
+    R.x = Math.round(dx * k); R.y = Math.round(dy * k);
+    if (!R.x && !R.y) R.x = dx < 0 ? -k : k;
+    return R;
+  }
+  // White: a hit (the first HIT_WHITE ticks of entity.flash), the first 2 ticks of a wind-up and its last ticks.
+  const white = (e) => e.flash > FLASH_TAIL || (e.pose === 'windup' && (e.poseT < 2 || e.tell >= 0.87));
+
   function body(out, e, tick) {
-    const s = slots.get(e.id);
-    if (!s) return;
+    const s = slotOf(e);
     // A spawn prints in: a closing cyan hoop, and the body blinks in over the second half.
     if (e.pose === 'spawn') {
       hoop(out, e.x, e.y, (e.r + 4) + 14 * (1 - e.tell), 1, CYAN, depth(e.x, e.y, 6), 0.7);
@@ -160,10 +222,17 @@ export function createActors() {
     const boss = e.kind === 'boss';
     if (boss && view === 'solid') { bossOnDeck(out, e, s, tick); return; }
     if (e.pose === 'death' && (e.poseT & 2)) return;
-    const p = place(e.x, e.y);
+    const K = KIND[e.type] || NO_KIND;
+    const solid = view === 'solid';
+    const p = place(e.x, e.y), px = p.x, py = p.y;
+    const push = recoil(e);
     // The rigs put their origin at the body centre. The boss rig stands on its feet.
-    org.x = Math.round(p.x); org.y = Math.round(p.y + (view === 'solid' ? (boss ? 0 : -10) : boss ? e.h / 2 : 0));
-    drawOpts.facing = e.facing; drawOpts.zBase = depth(e.x, e.y, boss ? -2 : 0); drawOpts.flash = e.flash > 0 && (e.flash & 1) === 1;
+    org.x = Math.round(px) + push.x; org.y = Math.round(py + (solid ? -K.lift : boss ? e.h / 2 : 0)) + push.y;
+    drawOpts.facing = boss ? e.facing : 1;
+    // A thing on the floor is drawn under the things that stand. In the side room a small enemy is drawn over the hero.
+    drawOpts.zBase = K.floor && view === 'plan' ? floorZ(6) : view === 'side' && !boss ? 180 : depth(e.x, e.y, boss ? -2 : 0);
+    drawOpts.flash = white(e);
+    const from = out.length;
     const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts);
     for (let i = 0; i < sh.length; i++) {
       const h = sh[i];
@@ -171,8 +240,21 @@ export function createActors() {
       h.height = 14;
       out.push(h);
     }
-    // In the solid view a flyer hangs over the deck: its shadow marks its place.
-    if (view === 'solid' && !boss) disc(out, e.x, e.y, e.r * 0.7, STEEL, floorZ(3));
+    if (K.turn) {
+      // To the locked aim in the wind-up, else to the motion. With no motion the last direction stays.
+      let dx = e.x - e.px, dy = e.y - e.py;
+      if (e.pose === 'windup' && (e.tx || e.ty)) { dx = e.tx; dy = e.ty; } else if (dx * dx + dy * dy < 0.01) { dx = e.vx || 0; dy = e.vy || 0; }
+      if (dx * dx + dy * dy > 1e-4) {
+        const a = place(e.x, e.y), ax = a.x, ay = a.y, b = place(e.x + dx, e.y + dy);
+        s.ang = Math.atan2(b.y - ay, b.x - ax);
+      }
+      turn(out, from, org.x, org.y, s.ang);
+    }
+    // A flyer hangs over the floor: its shadow marks its place. A light marks it with a glow.
+    if (!K.floor && !boss) {
+      if (solid) disc(out, e.x, e.y, e.r * 0.7, K.glow ? PINK : STEEL, floorZ(3), K.glow ? 0.3 : 0);
+      else if (view === 'plan') disc(out, e.x - 4, e.y + 7, e.r * 0.7, K.glow ? PINK : SHADE, floorZ(3), K.glow ? 0.3 : 0);
+    }
     // The tell: a hot hoop closes on the body, and a dash shows its line once it is locked.
     if (e.pose === 'windup' && !boss) {
       hoop(out, e.x, e.y, e.r + 3 + 12 * (1 - e.tell), 1, HOT, depth(e.x, e.y, 7), 0.6);
@@ -186,48 +268,56 @@ export function createActors() {
     }
   }
 
-  // Latch-up in the solid view. The room's own stack is its body: the banded tower of boss_latchup.jpg. The rig's
-  // animator keeps the state (gain, latch, exposed); here it shows as the hot vent at the foot of the stack, the
-  // glow that climbs with the loop gain, and arcs from the cap to the deck. A flat front-view rig would not sit
-  // in the 2:1 projection.
+  // Latch-up in the solid view: its own rig, latchup_tq, stands over the vent at the foot of the room's stack (the
+  // tower of boss_latchup.jpg: four layers on three legs, about 97 px tall). The rig shows the gain (core window and
+  // plume), the phase (line colour, vents, seam) and the state (white when latched, green when open). Here: the vent
+  // in the deck under it, the tell of a wind-up as a filled disc that grows at the vent, and the arcs.
   let arcSeed = 1;
   const arcRnd = () => { arcSeed = (Math.imul(arcSeed, 1664525) + 1013904223) >>> 0; return arcSeed / 4294967296; };
   function bossOnDeck(out, e, s, tick) {
-    const pr = s.anim.pose().params || NONE;
     const gain = e.gain, latched = e.pose === 'latched', open = e.pose === 'stagger', dying = e.pose === 'death';
-    const flash = e.flash > 0 && (e.flash & 1) === 1;
-    const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y);
-    const z = depth(e.x, e.y, 0);
     if (dying && (e.poseT & 2)) return;
-    // The vent on the deck: a dark mouth, a hot pool that grows with the gain, a bright core.
-    const hot = flash ? CREAM : open ? GREEN : latched ? GOLD : HOT;
-    disc(out, e.x, e.y, 15, INK, floorZ(1));
-    disc(out, e.x, e.y, 6 + 7 * gain + ((tick >> 3) & 1), hot, floorZ(2), 0.7);
-    disc(out, e.x, e.y, 3 + 3 * gain, flash ? CREAM : GOLD, floorZ(3), 0.9);
-    // The core window in the foot of the stack, over the vent: where the needle goes in.
-    rec(out, 'rbox', x, y - 13, 20, 16, INK, z - 2);
-    rec(out, 'rbox', x, y - 13, 16, 12, open ? GREEN : DARK, z - 1, open ? 0.5 : 0);
-    const bars = 1 + Math.round(gain * 4);
-    for (let i = 0; i < bars; i++) rec(out, 'rbox', x - 6 + i * 3, y - 13, 2, 8, hot, z, 0.8);
-    // A wind-up: a hoop closes on the vent. The move shows in its colour.
-    if (e.pose === 'windup') hoop(out, e.x, e.y, 18 + 22 * (1 - e.tell), 2, e.move === 'latch' ? GOLD : HOT, floorZ(5), 0.7);
-    // Arcs from the cap of the stack to the deck: more of them, and longer, as the gain rises. They hold 4 ticks.
-    const arcs = latched ? 4 : e.pose === 'windup' || e.pose === 'attack' ? 2 : gain > 0.5 ? 1 : 0;
+    const p = place(e.x, e.y), push = recoil(e);
+    const x = Math.round(p.x) + push.x, y = Math.round(p.y) + push.y;
+    const z = depth(e.x, e.y, 0);
+    // The vent on the deck: a dark mouth and a hot pool that grows with the gain.
+    const hot = open ? STEEL : latched ? GOLD : HOT;
+    disc(out, e.x, e.y, 13, INK, floorZ(1));
+    disc(out, e.x, e.y, 5 + 6 * gain + ((tick >> 3) & 1), hot, floorZ(2), open ? 0 : 0.7);
+    // A wind-up: a filled disc grows at the vent for the whole wind-up, with a hard edge. Gold for the latch.
+    if (e.pose === 'windup') {
+      const r = 10 + 34 * e.tell, c = e.move === 'latch' ? GOLD : HOT;
+      disc(out, e.x, e.y, r, c, floorZ(4), 0.5);
+      hoop(out, e.x, e.y, r, 2, (tick & 2) ? WHITE : c, floorZ(5), 0.8);
+    }
+    org.x = x; org.y = y;
+    drawOpts.facing = 1; drawOpts.zBase = z; drawOpts.flash = white(e);
+    const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts);
+    for (let i = 0; i < sh.length; i++) {
+      const h = sh[i];
+      h.mask = h.mask === 'outline' ? BODY_MASK : BODY_FLAT;
+      h.height = 40;
+      out.push(h);
+    }
+    // Arcs from the cap to the deck: 2 px wide, cyan with a white core. More of them as the fight goes on.
+    // They hold 4 ticks. None while the supply is off.
+    const arcs = open || dying ? 0 : latched ? 4 : (e.pose === 'windup' || e.pose === 'attack' ? 2 : gain > 0.5 ? 1 : 0) + (e.bossPhase >= 3 ? 1 : 0);
     arcSeed = ((tick >> 2) * 2654435761) >>> 0 || 1;
     for (let k = 0; k < arcs; k++) {
       const side = arcRnd() < 0.5 ? -1 : 1;
-      let ax = x + side * (20 + arcRnd() * 30), ay = y - 96 - arcRnd() * 20;
-      const tx = x + side * (30 + arcRnd() * 60), ty = y + 4 + arcRnd() * 30;
+      let ax = x + side * (4 + arcRnd() * 14), ay = y - 88 + arcRnd() * 10;
+      const tx = x + side * (34 + arcRnd() * 44), ty = y - 4 + arcRnd() * 26;
       for (let i = 1; i <= 5; i++) {
-        const bx = ax + (tx - ax) / (6 - i) + (i < 5 ? (arcRnd() - 0.5) * 16 : 0), by = ay + (ty - ay) / (6 - i);
-        const r = rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay) + 1, 1, (k + i) & 1 ? ICE : CYAN, z + 40, 0.8);
-        r.rot = Math.atan2(by - ay, bx - ax);
+        const bx = ax + (tx - ax) / (6 - i) + (i < 5 ? (arcRnd() - 0.2) * side * 14 : 0), by = ay + (ty - ay) / (6 - i);
+        const len = Math.hypot(bx - ax, by - ay) + 1, rot = Math.atan2(by - ay, bx - ax);
+        rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, len, 2, CYAN, z + 200, 0.8).rot = rot;
+        rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, len, 1, WHITE, z + 201, 1).rot = rot;
         ax = bx; ay = by;
       }
+      // Where it lands: a small bright spot on the deck.
+      rec(out, 'rbox', Math.round(tx), Math.round(ty), 4, 2, ICE, z + 202, 0.9);
     }
-    void pr;
   }
-  const NONE = Object.freeze({});
 
   function shot(out, e) {
     const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y) - (view === 'solid' ? 10 : 0);
@@ -244,8 +334,10 @@ export function createActors() {
   function zone(out, e, tick) {
     const blink = (tick & 2) === 0;
     if (e.type === 'seu_mark') {
-      hoop(out, e.x, e.y, e.r, 1, PINK, floorZ(2), 0.6);
-      if (e.tell > 0) disc(out, e.x, e.y, Math.max(1, e.r * Math.min(1, e.tell)), blink ? PINK : HOT, floorZ(1), 0.3);
+      // The strike mark, in the colours of the SEU ring: a violet edge, a pink band, and a pink disc that fills it.
+      hoop(out, e.x, e.y, e.r + 1, 1, VIOLET, floorZ(2));
+      hoop(out, e.x, e.y, e.r, 2, blink ? WHITE : PINK, floorZ(3), 0.6);
+      if (e.tell > 0) disc(out, e.x, e.y, Math.max(1, e.r * Math.min(1, e.tell)), blink ? PINK : VIOLET, floorZ(1), 0.3);
     } else if (e.type === 'ring') {
       hoop(out, e.x, e.y, e.r, 3, blink ? GOLD : AMBER, floorZ(4), 0.7);
       hoop(out, e.x, e.y, Math.max(0, e.r - 4), 1, HOT, floorZ(3));
@@ -324,6 +416,7 @@ export function createActors() {
   function build(game, v, out, o) {
     n = 0;
     if (!game) return 0;
+    hero = game.hero;
     view = v; ox = (o && o.ox) || 0; oz = (o && o.oz) || 0;
     bw = game.room.widthPx; bh = game.room.heightPx;
     const tick = (o && o.tick) || 0, list = game.entities;

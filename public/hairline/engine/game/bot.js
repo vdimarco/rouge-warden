@@ -5,9 +5,11 @@
 import { createRng } from '../core/rng.js';
 import { ENEMIES } from './enemies.js';
 import { BOSS } from './boss.js';
+import { DAMAGE } from './damage.js';
 
 // A ring or a wave is seen from this far (px). It is drawn on the floor for its whole run (game.tells).
 const RING_SIGHT = 70;
+const RING_DEF = DAMAGE.boss_ring;
 const RING_PX = BOSS.ringSpeed / 60;      // px a ring grows per tick
 
 export function createBot({ skill = 1, seed = 1 } = {}) {
@@ -86,16 +88,19 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
             const k = Math.round(left + Math.max(0, Math.abs(dx) - 28) / 3.2);
             if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = false; evX = dx; evY = 0; }
           }
-          if (e.move === 'rings' && notice(e.id)) {
+          if (e.move === 'rings' && notice(e.id + 0.1)) {
             const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / RING_PX);
             if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; evRing = true; }
           }
         }
-        if (e.type === 'latchup' && e.state === 'attack' && e.move === 'rings' && e.t < BOSS.ringGap * (BOSS.rings - 1) && notice(e.id + 0.1 + 0.1 * Math.floor(e.t / BOSS.ringGap))) {
-          // More rings follow, one per ringGap ticks.
-          const left = BOSS.ringGap - (e.t % BOSS.ringGap);
-          const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / RING_PX);
-          if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; evRing = true; }
+        if (e.type === 'latchup' && e.state === 'attack' && e.move === 'rings' && e.t > 0) {
+          // More rings follow, one per ringGap ticks. The vent shows the count down (game.tells).
+          const j = Math.ceil(e.t / BOSS.ringGap);
+          if (j < BOSS.rings && notice(e.id + 0.1 + 0.1 * j)) {      // the same key as the ring zone that comes of it
+            const left = j * BOSS.ringGap - e.t;
+            const k = Math.round(left + Math.max(0, (side ? Math.abs(dx) - 28 : d - BOSS.r - 8)) / RING_PX);
+            if (evade === 0 || k < evade) { evade = Math.max(1, k); evadeParry = true; evX = dx; evY = dy; evRing = true; }
+          }
         }
         if (e.type === 'latchup' && e.state === 'windup' && e.move === 'latch') {
           if ((side ? Math.abs(dx) : d) < BOSS.column + 26 && notice(e.id + 0.5)) { flee = true; fleeX -= dx || 1; fleeY -= dy; }
@@ -114,10 +119,10 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
           if ((side ? Math.abs(dx) : d) < e.r + 22) { flee = true; fleeX -= dx || 1; fleeY -= dy; }
         } else if (e.type === 'ring') {
           const gap = d - e.r - 8;
-          if (gap > -4 && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / RING_PX)); if (evade === 0 || k < evade) { evade = k; evadeParry = true; evX = dx; evY = dy; evRing = true; } }
+          if (gap > -4 && gap < RING_SIGHT && notice(e.owner && e.owner.type === 'latchup' ? e.owner.id + 0.1 + 0.1 * e.c : e.id)) { const k = Math.max(1, Math.round(gap / RING_PX)); if (evade === 0 || k < evade) { evade = k; evadeParry = true; evX = dx; evY = dy; evRing = true; } }
         } else if (e.type === 'wave') {
           const gap = Math.abs(e.x - hero.x) - 14, toHero = (hero.x - e.x) * e.vx > 0;
-          if (toHero && gap < RING_SIGHT && notice(e.id)) { const k = Math.max(1, Math.round(gap / (Math.abs(e.vx) / 60))); if (evade === 0 || k < evade) { evade = k; evadeParry = e.def.parry; evX = dx; evY = 0; } }
+          if (toHero && gap < RING_SIGHT && notice(e.owner && e.def === RING_DEF ? e.owner.id + 0.1 + 0.1 * e.c : e.id)) { const k = Math.max(1, Math.round(gap / (Math.abs(e.vx) / 60))); if (evade === 0 || k < evade) { evade = k; evadeParry = e.def.parry; evX = dx; evY = 0; } }
         } else if (e.type === 'sweep') {
           const th = Math.atan2(hero.cy - e.y, hero.cx - e.x), w = Math.PI * 2 / BOSS.sweepTicks;
           let da = (th - e.a) * e.b; da = ((da % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);

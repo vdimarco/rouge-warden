@@ -108,11 +108,13 @@ function ring(G, e) {
     for (let d = -1; d <= 1; d += 2) {
       const w = G.spawn('zone', 'wave', S.cx + d * 14, S.cy - 8);
       w.owner = e; w.facing = d; w.vx = d * BOSS.waveSpeed; w.w = 10; w.h = 16; w.def = DAMAGE.boss_ring; w.amount = surge(e, w.def); w.serial = G.nextSerial();
+      w.c = Math.round(e.t / BOSS.ringGap);
       G.setState(w, 'on');
     }
   } else {
     const r = G.spawn('zone', 'ring', S.cx, S.cy);
     r.owner = e; r.r = BOSS.r; r.def = DAMAGE.boss_ring; r.amount = surge(e, r.def); r.serial = G.nextSerial();
+    r.c = Math.round(e.t / BOSS.ringGap);       // which ring of the string: 0, 1 or 2
     G.setState(r, 'on');
   }
   G.emit('shot', e.x, e.y, e, null, 0, 'ring');
