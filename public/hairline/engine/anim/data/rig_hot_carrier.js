@@ -146,7 +146,8 @@ export default {
      "shadow": true
     }
    },
-   "outline": "none"
+   "outline": "none",
+   "zb": 20
   },
   {
    "id": "core",
@@ -167,7 +168,8 @@ export default {
     "slot": "H_4",
     "k": 1.4
    },
-   "outline": "none"
+   "outline": "none",
+   "zb": 22
   }
  ],
  "chains": [

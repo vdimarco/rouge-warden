@@ -226,23 +226,43 @@ export default {
  ],
  "parts": [
   {
+   "id": "rim",
+   "bone": "ring",
+   "prim": {
+    "t": "ring",
+    "r": 11.5,
+    "w": 1
+   },
+   "z": 1,
+   "mat": {
+    "ramp": [
+     "V_2",
+     "V_3"
+    ]
+   },
+   "bevel": {
+    "mode": "flat"
+   },
+   "outline": "none"
+  },
+  {
    "id": "rays",
    "bone": "ring",
    "prim": {
     "t": "capsule",
     "a": [
-     8,
+     7.5,
      0
     ],
     "b": [
-     10,
+     11,
      0
     ],
     "r": 0.5,
     "perBone": "ray*",
     "bLenStrike": 12
    },
-   "z": 1,
+   "z": 2,
    "mat": {
     "ramp": [
      "V_3",
@@ -266,7 +286,7 @@ export default {
     "r": 6,
     "w": 2
    },
-   "z": 2,
+   "z": 3,
    "mat": {
     "ramp": [
      "V_1",
@@ -294,7 +314,7 @@ export default {
      2
     ]
    },
-   "z": 3,
+   "z": 4,
    "mat": {
     "ramp": [
      "V_4",

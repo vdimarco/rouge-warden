@@ -108,8 +108,8 @@ export default {
    "mat": {
     "ramp": [
      "ST_D",
-     "ST_M",
      "ST_L",
+     "ST_H",
      "HOT"
     ]
    },
@@ -154,8 +154,8 @@ export default {
    "mat": {
     "ramp": [
      "ST_D",
-     "ST_M",
      "ST_L",
+     "ST_H",
      "ST_H"
     ]
    },
@@ -164,6 +164,35 @@ export default {
     "px": 2
    },
    "outline": "inherit"
+  },
+  {
+   "id": "underGlow",
+   "bone": "body",
+   "prim": {
+    "t": "ellipse",
+    "r": [
+     2.5,
+     1
+    ]
+   },
+   "at": [
+    0,
+    -2.5
+   ],
+   "z": 3,
+   "mat": {
+    "ramp": [
+     "GLINT"
+    ]
+   },
+   "bevel": {
+    "mode": "flat"
+   },
+   "emissive": {
+    "slot": "GLINT",
+    "k": 0.6
+   },
+   "outline": "none"
   },
   {
    "id": "glintA",
@@ -180,7 +209,7 @@ export default {
     2.5,
     0
    ],
-   "z": 3,
+   "z": 4,
    "mat": {
     "ramp": [
      "GLINT"
@@ -210,7 +239,7 @@ export default {
     1.5,
     0
    ],
-   "z": 4,
+   "z": 5,
    "mat": {
     "ramp": [
      "ST_H"
