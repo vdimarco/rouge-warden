@@ -29,7 +29,7 @@ export function loadRig(json, opts = {}) {
     paramDefaults() { const o = {}; for (const p of params) o[p.id] = p.def; return o; },
     hurtBoxes(pose, state) { return boxesAt(rig, rig.boxes.hurt, pose, state, true); },
     hitBoxes(pose, state) { return boxesAt(rig, rig.boxes.hit, pose, state, false); },
-    restPose() { return restPose(rig); },
+    restPose(params) { return restPose(rig, params); },
   };
 
   // Chains: validate the root and map parts.

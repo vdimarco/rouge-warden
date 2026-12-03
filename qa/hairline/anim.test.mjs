@@ -343,7 +343,8 @@ t('hero top: footprint 12 x 12 at all 8 facings, antenna dot stays amber after a
   for (let f = 0; f < 8; f++) {
     const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { facing: f, zBase: 0 });
     const b = recordBounds(recs);
-    assert.ok(b.w <= 14.6 && b.h <= 14.6 && Math.max(b.w, b.h) >= 11.4, 'facing ' + f + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
+    const lim = f % 2 ? 17.2 : 14.6;           // a turned square is 17 px across on a diagonal facing
+    assert.ok(b.w <= lim && b.h <= lim && Math.min(b.w, b.h) >= 11.4, 'facing ' + f + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
   }
   const a = createAnimator(rig, { clip: 'roll' });
   a.setFacing(0);
