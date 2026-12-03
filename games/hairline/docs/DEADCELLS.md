@@ -5,6 +5,8 @@ Merged from `research/deadcells-look.md` (look) and `research/deadcells-gameplay
 Tags: **[V]** seen in a search result or code (source named). **[U]** unverified (memory or community lore). **[H]** Hairline's own value, tuned by play. Hairline never claims a [H] value is a Dead Cells fact.
 Frames at 60 Hz. 1 px = 1 render pixel at 480x270. Tile 16 px (side), 8 px (top down).
 
+Audit note (2026-12-03, `AUDIT.md` A2): the hero is now 20 px wide and about 34 px tall in the side view (collider about 14 x 28), 20 px wide top down and 24 px wide in 3D. The Hairline values in this file were set for the old 12 x 24 px hero (hitbox 12 x 18, run 135 px/s, held jump 48 px, top-down run 90 px/s, hit radius 4 px). Audit A2 scales jump, run and roll by about 1.4 (34 / 24 = 1.42), so the feel per body height stays: run about 190 px/s, held jump about 67 px. Frame counts (coyote, buffer, roll length, i-frames, attack frames) do not change. The physics retune sets the final numbers and writes them in `public/hairline/engine/API.md`. Until this file is re-tabled from those numbers, read each px value below as the old value.
+
 ## 1. Sources
 
 - Thomas Vasseur, "Art Design Deep Dive: Using a 3D pipeline for 2D animation in Dead Cells", Game Developer, 2018.

@@ -36,3 +36,14 @@ Proposal (not yet built; engine round 1 only has a basic dissolve and integer zo
 6. Detail must be real at every scale: unique art for each decade, so the player sees new structure appear (strands, cuticle scales, wire grid, fin, lattice atoms).
 7. Hold it to about 3 seconds, skippable, and replayable from the codex.
 Generated keyframes (refs/generated/zoom/Z1..Z5) show the levels; they are weak as sequence frames because the platform stays the same size. Build the sequence in the engine, not from images.
+
+## Audit decisions (lead, round 3, 2026-12-03)
+Source: `docs/AUDIT.md` section 3. Recorded here so this file has the full decision history. Earlier entries that disagree are superseded.
+- A1. The setting is a failure analysis lab. Lot HL-0925 failed final test. Sample dies are decapsulated and delayered. Reason: a wafer has scribe lanes and no bond wires; a packaged die has bond wires and almost no lane; a finished chip is solid. The FA lab makes all three true at once. Each run is one sample die (`seed = hash(lotId, slot)` stays). The lab's FIB tool prints the carriers. New licenses L9 (open space), L10 (powered carrier), L11 (fluid film) are in `SCALE.md`.
+- A2. Hero size: 20 px wide in tiers A and B, 24 px in tier C; about 34 px tall in the side view. Carriers: 2.0 um, 100 nm, 10 nm, stub 1.6 nm. Shrink ratios stay 20x and 10x. Reason: at 12 x 22 px the hero was a blob and dither ate its shading. Supersedes "Round 1 close" (F1 stand-ins as size targets) for the hero.
+- A3. Hero design follows `refs/locked/hero_sheet.jpg`. The visor slit, backpack and four pad feet are void. The amber antenna tip is kept by decision, though the sheet shows a copper tip.
+- A4. Dither rule: flat ramp steps; Bayer dither only in a band about a quarter of a step wide at a step boundary; no full-area checker. This refines the F3 line "Replace film grain with a stable ordered dither".
+- A5. The descent keeps the `SCALE.md` hop table (20x, 10x). Point 1 of the "Descent" proposal above ("about 1000x") is not adopted; the user has not chosen it. The descent starts from the hair as a lead-in shot.
+- A6. In normal play the tier changes only at a print port with the ability owned. Keys 1, 2, 3 are test mode only.
+- The art route is fal. Higgsfield has no credits. The ten fal images in `refs/locked/` are the locked set; F1 is superseded ("Round 1 close" said AI references would replace it).
+- Follow-on from A1 (docs agent, for the lead to confirm): the die is wire bonded, so the B1 "bump field" is gold stud bumps (40 to 50 um, from 25 um wire), not C4 solder bumps. A die has bond wires or C4 bumps, not both.

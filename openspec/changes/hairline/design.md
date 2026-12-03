@@ -50,7 +50,7 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 ### D6. Deferred lights with SDF soft shadows, SDF AO
 - One full-screen pass loops over up to 8 shadowed lights and 8 more unshadowed lights. Shadows by marching a distance field (16 to 24 steps). AO from 4 to 6 SDF taps.
 - Source: Inigo Quilez, "Soft shadows in raymarched SDFs" (iquilezles.org/articles/rmshadows); Ryan Kaplan, "Distance fields" (rykap.com/2020/09/23/distance-fields); RTSDF, arXiv 2210.04449. Room SDF built on the CPU by an exact distance transform; dynamic occluders by jump flooding: Rong and Tan, "Jump Flooding in GPU", ACM I3D 2006.
-- Built state: the room SDF is the CPU exact distance transform (source: Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled Functions", 2012, the standard two-pass method; named from memory, not re-read). Jump flooding for dynamic occluders is not built. The occluder map is rebuilt on the CPU and uploaded each frame (audit E5: upload only on change).
+- Built state: the room SDF is the CPU exact distance transform (source: Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled Functions", 2012, two passes of a 1D lower envelope of parabolas; named in `light/edt.js`). Jump flooding for dynamic occluders is not built. The occluder map is rebuilt on the CPU and uploaded each frame (audit E5: upload only on change).
 - Alternatives named and not chosen: 1D polar shadow maps (Game Developer "Fast 2D shadows in Unity using 1D shadow mapping"; mattdesl "2D Pixel Perfect Shadows"). Radiance cascades (Sannikov; arXiv 2505.02041, 2408.14425) are the Ultra tier option, after the base ships.
 
 ### D7. Top down shadows and height lights

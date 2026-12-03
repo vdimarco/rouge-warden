@@ -24,7 +24,6 @@ Then read `docs/AUDIT.md` (audit of 2026-12-03). It lists what is built, the fin
     - Shared across tiers: pixel look, lighting, palette quantization, the same player process, the same codex, one save.
     - Slice scope: one area per view (side, top down, 3D), 4 enemy types spread across them, 1 boss, the shrink ability as the gate between views.
 
-
 ## The video (what it is, and what is true)
 The video zooms from a human hair into an iPhone chip, down to transistors, then explains EUV lithography
 (tin droplets, laser pulses, 13.5 nm light, mirrors). It then claims the transistor is alien technology.
