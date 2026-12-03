@@ -63,7 +63,8 @@ for (const view of VIEWS) {
       }
     }
     assert.deepEqual([...moves], ['rings']);
-    assert.equal(tell, 24); assert.equal(rings, 3);
+    // Round 6: the ring tell is 30 frames (it was 24), the same as the sweep.
+    assert.equal(tell, BOSS.ringTell); assert.equal(BOSS.ringTell, 30); assert.equal(rings, 3);
   });
 
   t(`${view}: the boss wind-up lasts as long as the telegraph says`, () => {
@@ -79,7 +80,9 @@ for (const view of VIEWS) {
     // 1. Stand still: hit.
     let f = fight(view); put(f.g, ...near);
     let r = until(f.g, () => f.h.hp < HERO.hp);
-    assert.ok(Math.abs(HERO.hp - f.h.hp - DAMAGE.boss_ring.amount * (1 + BOSS.surge * 0)) < 1, 'ring damage ' + (HERO.hp - f.h.hp));
+    // Round 6: in the side view a ring is a floor wave with its own damage row (boss_wave).
+    const ringRow = view === 'side' ? DAMAGE.boss_wave : DAMAGE.boss_ring;
+    assert.ok(Math.abs(HERO.hp - f.h.hp - ringRow.amount * (1 + BOSS.surge * 0)) < 1, 'ring damage ' + (HERO.hp - f.h.hp));
     // 2. Roll toward the boss as each ring comes.
     f = fight(view); put(f.g, ...near);
     const ringNear = (f, d = 16) => f.g.entities.some((x) => (x.type === 'ring' && Math.abs(Math.hypot(f.h.cx - x.x, f.h.cy - x.y) - x.r) < d) || (x.type === 'wave' && Math.abs(x.x - f.h.x) < d + 6 && (f.h.x - x.x) * x.vx > 0));
@@ -359,8 +362,9 @@ for (const view of VIEWS) {
       until(g, () => h.hp < HERO.hp, () => { b.gain = gain; return {}; }, 300);
       return HERO.hp - h.hp;
     };
-    assert.ok(Math.abs(dmg(0) - DAMAGE.boss_ring.amount) < 0.2);
-    assert.ok(Math.abs(dmg(0.8) - DAMAGE.boss_ring.amount * 1.4) < 0.2);
+    const row = view === 'side' ? DAMAGE.boss_wave : DAMAGE.boss_ring;       // round 6: the side wave has its own row
+    assert.ok(Math.abs(dmg(0) - row.amount) < 0.2);
+    assert.ok(Math.abs(dmg(0.8) - row.amount * 1.4) < 0.2);
   });
 }
 
