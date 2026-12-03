@@ -1,7 +1,7 @@
 // Light math, grade LUT, ramps, occluder raster, quality ladder. Run: node qa/hairline/light.math.test.mjs
 import assert from 'node:assert/strict';
 import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds,
-  shoulder, glowLevel, GLOW_RINGS, keyGeom, keyShadowLevel, coneGeom, beamLevel, packCones, MAX_CONES } from '../../public/hairline/engine/light/lightmath.js';
+  shoulder, glowLevel, GLOW_RINGS, keyGeom, keyShadowLevel, keyShadowLevelFast, occluderDiff, tintColor, LUMA, coneGeom, beamLevel, packCones, MAX_CONES } from '../../public/hairline/engine/light/lightmath.js';
 import { buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from '../../public/hairline/engine/light/grade.js';
 import { hexToRgb } from '../../public/hairline/engine/core/config.js';
 import { createQualityLadder, QUALITY } from '../../public/hairline/engine/light/quality.js';
@@ -383,6 +383,147 @@ t('quality: halo strides and key samples per level', () => {
   assert.deepEqual(QUALITY.low.haloStrides, [2, 1]);
   assert.deepEqual(QUALITY.high.haloStrides, [4, 2, 1]);
   assert.ok(QUALITY.low.keySteps < QUALITY.medium.keySteps && QUALITY.medium.keySteps < QUALITY.high.keySteps);
+});
+
+// ---- Round 6 ----------------------------------------------------------------------------------------
+t('round 6 key march: 1 px a sample for 40 px on High and for 24 px on Medium and Low', () => {
+  assert.deepEqual([QUALITY.low.keySteps, QUALITY.medium.keySteps, QUALITY.high.keySteps], [24, 32, 40]);
+  const key = { dir: 0, length: 1.74, maxLength: 40 };
+  const hi = keyGeom(key, QUALITY.high.keySteps);
+  assert.equal(hi.step, 1); assert.equal(hi.n, 40); assert.ok(Math.abs(hi.sx + 1) < 1e-9 && Math.abs(hi.sy) < 1e-9);
+  // A diagonal sample is 1.41 px long: 40 px take 29 samples.
+  const dg = keyGeom({ ...key, dir: 0.75 * Math.PI }, QUALITY.high.keySteps);
+  assert.equal(dg.step, 1); assert.equal(dg.n, 29);
+  for (const q of ['low', 'medium']) {
+    const g = keyGeom({ ...key, maxLength: 24 }, QUALITY[q].keySteps);
+    assert.equal(g.step, 1, q + ': 24 px at 1 px a sample'); assert.equal(g.n, 24);
+  }
+  // Past the samples of a level the stride grows, as before.
+  assert.equal(keyGeom(key, QUALITY.low.keySteps).step, 2);
+  assert.equal(keyGeom(key, 16).step, 3, 'the round 4 march (16 samples) walked 40 px in 3 px steps');
+  // 1 px edges: the shadow of a 24 px block grows by one pixel when the light gets a little flatter.
+  const block = (x, y) => (x >= 100 && x < 116 && y >= 40 && y < 56 ? 24 : 0);
+  let last = -1, ones = 0;
+  for (let len = 1.0; len <= 1.76; len += 0.02) {
+    const g = keyGeom({ dir: 0, length: len, maxLength: 40, steps: 1 }, 40);
+    let run = 0; for (let x = 116; x < 170; x++) if (keyShadowLevel(block, x, 48, 0, g)) run++;
+    if (last >= 0 && run - last === 1) ones++;
+    assert.ok(last < 0 || (run - last >= 0 && run - last <= 1), `the edge moves by at most 1 px (${last} to ${run})`);
+    last = run;
+  }
+  assert.ok(ones >= 14, `the shadow length takes every whole value (${ones} single steps)`);
+  assert.ok(last >= 39, `a 24 px block reaches 40 px (${last})`);
+});
+
+t('round 6 key march: the fast walk gives the same level as the plain one, with fewer reads', () => {
+  // A height field with walls, thin posts and single pixels. maxAt is the true maximum within `reach`.
+  const W = 96, H = 64;
+  let seed = 12345;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  const hmap = new Float32Array(W * H);
+  const box = (x0, y0, w, h, hh) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (x >= 0 && y >= 0 && x < W && y < H) hmap[y * W + x] = Math.max(hmap[y * W + x], hh); };
+  box(10, 8, 20, 6, 24); box(50, 30, 1, 20, 24); box(70, 10, 3, 3, 12.25); box(30, 44, 14, 2, 63.75);
+  for (let i = 0; i < 40; i++) box(Math.floor(rnd() * W), Math.floor(rnd() * H), 1 + Math.floor(rnd() * 2), 1 + Math.floor(rnd() * 2), Math.floor(rnd() * 240) / 4);
+  const heightAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : hmap[y * W + x]);
+  const maxOf = (reach) => {
+    const m = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let v = 0;
+      for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) v = Math.max(v, heightAt(x + i, y + j));
+      m[y * W + x] = v;
+    }
+    return (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : m[y * W + x]);
+  };
+  const max7 = maxOf(7), max3 = maxOf(3);
+  let pixels = 0, plain = 0, fast = 0;
+  for (const dir of [0, 0.75 * Math.PI, Math.PI / 2, Math.atan2(1, -2), -2.2, 0.3]) {
+    for (const [steps, tip] of [[2, 2], [1, 0], [2, 0]]) {
+      for (const [maxSamples, maxLength, reach, maxAt] of [[40, 40, 7, max7], [24, 24, 3, max3], [24, 40, 3, max3], [32, 40, 7, max7], [8, 40, 3, max3]]) {
+        const g = keyGeom({ dir, length: 1.5, maxLength, steps, tip }, maxSamples);
+        const st = { coarse: 0, fine: 0 };
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          for (const h of [0, 12]) {
+            const a = keyShadowLevel(heightAt, x, y, h, g);
+            const b = keyShadowLevelFast(heightAt, maxAt, x, y, h, g, reach, 4, st);
+            if (a !== b) assert.fail(`dir ${dir} steps ${steps} samples ${maxSamples} max ${maxLength} at ${x},${y} h ${h}: plain ${a}, fast ${b}`);
+            pixels++; plain += g.n;
+          }
+        }
+        fast += st.coarse + st.fine;
+      }
+    }
+  }
+  assert.ok(fast < plain * 0.7, `in a busy field the fast walk reads under 70 percent (${(fast / pixels).toFixed(1)} against ${(plain / pixels).toFixed(1)} a pixel)`);
+  // Open floor far from any caster: 40 px cost 5 reads.
+  const st = { coarse: 0, fine: 0 };
+  const g = keyGeom({ dir: 0, length: 1.74, maxLength: 40 }, 40);
+  assert.equal(keyShadowLevelFast(() => 0, () => 0, 200, 200, 0, g, 7, 4, st), 0);
+  assert.deepEqual(st, { coarse: 5, fine: 0 });
+});
+
+t('round 6 light tint: tint 1 is the colour, tint 0 is a white light of the same brightness', () => {
+  const amber = parseColor('#ffb23d');
+  const lum = (c, o = 0) => c[o] * LUMA[0] + c[o + 1] * LUMA[1] + c[o + 2] * LUMA[2];
+  const full = tintColor(amber, 1, 2, [0, 0, 0], 0), none = tintColor(amber, 0, 2, [0, 0, 0], 0), half = tintColor(amber, 0.5, 2, [0, 0, 0], 0);
+  assert.deepEqual(full, amber.map((v) => v * 2));
+  assert.ok(Math.abs(none[0] - none[1]) < 1e-12 && Math.abs(none[1] - none[2]) < 1e-12, 'tint 0 is grey');
+  for (const c of [none, half]) assert.ok(Math.abs(lum(c) - lum(full)) < 1e-9, 'the brightness does not change');
+  assert.ok(half[0] > none[0] && half[0] < full[0] && half[2] < none[2] && half[2] > full[2]);
+  assert.deepEqual(tintColor(amber, undefined, 1, [0, 0, 0], 0), amber, 'no tint field: as before');
+  assert.deepEqual(tintColor(amber, 7, 1, [0, 0, 0], 0), amber, 'the tint is clamped to 0..1');
+  // Point lights.
+  const l = { x: 1, y: 2, color: '#ffb23d', radius: 40, intensity: 1.5 };
+  const a = packLights([l]), b = packLights([{ ...l, tint: 0 }]), c = packLights([{ ...l, tint: 0.3 }]);
+  assert.ok(Math.abs(a.L1[0] - amber[0] * 1.5) < 1e-6);
+  assert.ok(Math.abs(b.L1[0] - b.L1[1]) < 1e-6 && Math.abs(b.L1[1] - b.L1[2]) < 1e-6);
+  for (const p of [b, c]) assert.ok(Math.abs(lum(p.L1) - lum(a.L1)) < 1e-5, 'a tinted point light is as bright as the plain one');
+  assert.ok(c.L1[0] - c.L1[2] > 0.1 && c.L1[0] - c.L1[2] < a.L1[0] - a.L1[2]);
+  // Cone lights: the lit faces (S) and the pool (P) take the tint, the beam colours (B) do not.
+  const cone = { kind: 'cone', x: 0, y: 0, length: 80, color: '#ffb23d', pool: { color: '#ffd08a', radius: 30 } };
+  const p1 = packCones([cone]), p0 = packCones([{ ...cone, tint: 0 }]);
+  assert.deepEqual([...p0.B], [...p1.B]);
+  assert.ok(Math.abs(p0.S[0] - p0.S[2]) < 1e-6 && p1.S[0] - p1.S[2] > 0.5);
+  assert.ok(Math.abs(p0.P[0] - p0.P[2]) < 1e-6 && p1.P[0] - p1.P[2] > 0.3);
+  assert.ok(Math.abs(lum(p0.S) - lum(p1.S)) < 1e-5 && Math.abs(lum(p0.P) - lum(p1.P)) < 1e-5);
+});
+
+t('round 6 occluders: only the box of the ones that changed is drawn again', () => {
+  const W = 480, H = 270, o = { x: 0, y: 0 };
+  const stack = { type: 'poly', x: 240, y: 120, pts: [-60, 0, 0, -30, 60, 0, 0, 30], height: 63 };
+  const hero = { type: 'rect', x: 100.2, y: 200, w: 12, h: 4, height: 14 };
+  const list = [stack, hero], st = {}, box = [0, 0, 0, 0];
+  const buf = new Uint8Array(W * H * 2);
+  const sync = (org = o) => {
+    const dirty = occluderDiff(list, W, H, org, st, box);
+    if (dirty) {
+      for (let y = box[1]; y < box[3]; y++) buf.fill(0, (y * W + box[0]) * 2, (y * W + box[2]) * 2);
+      rasterizeOccluders(list, W, H, org, buf, box);
+    }
+    return dirty ? (box[2] - box[0]) * (box[3] - box[1]) : 0;
+  };
+  const same = (org = o) => assert.deepEqual(Buffer.from(buf), Buffer.from(rasterizeOccluders(list, W, H, org)), 'the map equals a fresh one');
+  assert.ok(sync() > 120 * 60, 'first call: everything'); same();
+  assert.equal(sync(), 0, 'no change: nothing to draw');
+  hero.x = 100.4;                                   // under a pixel, the same pixels
+  assert.equal(sync(), 0, 'a move that covers the same pixels sends nothing');
+  hero.x = 103;
+  const moved = sync();
+  assert.ok(moved > 0 && moved <= 22 * 8, `a walking hero sends its own box (${moved} px), not the stack`); same();
+  hero.x = 236; hero.y = 118;                       // onto the stack: the clip keeps the stack's pixels
+  assert.ok(sync() > 0); same();
+  hero.height = 20; assert.ok(sync() > 0, 'a new height is a change'); same();
+  stack.pts[2] = -4; assert.ok(sync() > 100 * 50, 'a changed poly point'); same();
+  list.pop(); assert.ok(sync() > 0 && sync() === 0, 'a removed occluder clears its box'); same();
+  list.push(hero, { type: 'circle', x: 400, y: 60, r: 9 }); assert.ok(sync() > 0); same();
+  // A camera move changes every occluder.
+  const o2 = { x: 3, y: -2 };
+  assert.ok(sync(o2) > 120 * 60); same(o2);
+  // The clip keeps what is outside it.
+  const c = rasterizeOccluders([{ type: 'rect', x: 20, y: 20, w: 10, h: 10 }], 64, 64, o, null, [0, 0, 20, 64]);
+  let n = 0, right = 0; for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (c[(y * 64 + x) * 2]) { n++; if (x >= 20) right++; }
+  assert.equal(n, 50); assert.equal(right, 0);
+  // No garbage: the state arrays are made once.
+  const sig = st.sig; for (let i = 0; i < 50; i++) { hero.x += 1; sync(); } assert.equal(st.sig, sig);
 });
 
 console.log(`${n} tests passed`);

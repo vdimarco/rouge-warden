@@ -466,7 +466,9 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   assert.equal(r.moveUploads, 2, 'a moved occluder sends the map once');
   // 1 shape batch + 5 in the lighting module (halo seed, 3 spread, light) + resolve + blit.
   assert.equal(r.lit.drawCalls, 8); assert.equal(r.lit.passes, 8);
-  assert.ok(r.lit.cpuMs >= r.lit.endMs && r.lit.endMs > 0, 'cpuMs covers begin to end');
+  // Round 6: was `endMs > 0`. The page clock moves in 0.1 ms steps and end() can take less than one step, so the
+  // old line failed about one run in three. The rule is that cpuMs covers begin to end and holds endMs.
+  assert.ok(r.lit.cpuMs >= r.lit.endMs && r.lit.cpuMs > 0 && r.lit.endMs >= 0, 'cpuMs covers begin to end');
   assert.ok(r.lit.passMs.bloom >= 0 && r.lit.passMs.light >= 0);
   const page2 = await open('B1');
   const b = await page2.evaluate(() => { const s = window.__selftest; s.draw(0); return s.renderer.stats(); });
@@ -494,6 +496,164 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   await page3.close();
   ok(`no ramp cache miss and no occluder upload on a repeated frame; draw calls ${r.lit.drawCalls} with the lighting module, ${b.drawCalls} without`);
   await page.close(); await page2.close();
+}
+
+// ---- Round 6 ----
+// Pixels a shape list covers: the frame with the shapes against the frame without them.
+const cover = (page, shapes, cam = { x: 0, y: 0, zoom: 1, view: 'side' }) => page.evaluate(([shapes, cam]) => {
+  const rr = window.__selftest.renderer;
+  const bg = { type: 'rbox', x: 240, y: 135, w: 600, h: 400, r: 0, ramp: 'bg', normalMode: 'flat', z: -50 };
+  const frame = (list) => { rr.begin({ camera: cam, time: 0, ambient: [0.6, 0.6, 0.6], lights: [] }); rr.drawShape([bg, ...list]); rr.end(); return rr.readPixels(0, 0, 480, 270); };
+  const A = frame(shapes), B = frame([]);
+  const px = []; let x0 = 480, y0 = 270, x1 = -1, y1 = -1;
+  for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) {
+    const i = (y * 480 + x) * 4;
+    if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { px.push(x + ',' + y); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  }
+  return { n: px.length, px, box: [x0, y0, x1, y1] };
+}, [shapes, cam]);
+const flat = { ramp: 'warm', normalMode: 'flat', z: 5 };
+
+// Poly snap (round 5 report from the solid view): a poly whose centre is a whole pixel covers the pixels its
+// points say, whatever its size. Before, the centre moved half a pixel when the size was odd.
+{
+  const page = await open('B1');
+  const cells = (x0, y0, w, h) => { const o = []; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) o.push(x + ',' + y); return o; };
+  const a = await cover(page, [{ ...flat, type: 'poly', x: 100, y: 50, pts: [0, 0, 3, 0, 3, 2, 0, 2] }]);
+  assert.deepEqual(a.px, cells(100, 50, 3, 2), 'a 3 by 2 poly from a whole-pixel corner');
+  const b = await cover(page, [{ ...flat, type: 'poly', x: 100, y: 50, pts: [-2, -2, 2, -2, 2, 2, -2, 2] }]);
+  assert.deepEqual(b.px, cells(98, 48, 4, 4), 'an even poly about its centre, as before');
+  const c = await cover(page, [{ ...flat, type: 'poly', x: 101.5, y: 51, pts: [-1.5, -1, 1.5, -1, 1.5, 1, -1.5, 1] }]);
+  assert.deepEqual(c.px, cells(100, 50, 3, 2), 'an odd poly about a half-pixel centre');
+  // Every size from 1 to 9 from the same corner: the left and top edges stay on the corner.
+  for (let w = 1; w <= 9; w++) for (const h of [1, 2, 5]) {
+    const r = await cover(page, [{ ...flat, type: 'poly', x: 60, y: 80, pts: [0, 0, w, 0, w, h, 0, h] }]);
+    assert.deepEqual(r.box, [60, 80, 60 + w - 1, 80 + h - 1], `poly ${w} by ${h} from 60,80`);
+    assert.equal(r.n, w * h);
+  }
+  // Two triangles that share an edge and one centre: the pair is the whole rectangle, with no hole on the edge.
+  const pair = [{ ...flat, type: 'poly', x: 200, y: 100, pts: [0, 0, 9, 0, 0, 7] }, { ...flat, type: 'poly', x: 200, y: 100, pts: [9, 0, 9, 7, 0, 7] }];
+  const p = await cover(page, pair);
+  assert.deepEqual(p.px, cells(200, 100, 9, 7), 'two triangles with a shared edge');
+  // Polys of different sizes that share an edge line up (a 5 px and a 4 px piece of one 9 px strip).
+  const strip = await cover(page, [{ ...flat, type: 'poly', x: 300, y: 100, pts: [0, 0, 5, 0, 5, 3, 0, 3] }, { ...flat, type: 'poly', x: 305, y: 100, pts: [0, 0, 4, 0, 4, 3, 0, 3] }]);
+  assert.deepEqual(strip.px, cells(300, 100, 9, 3), 'an odd and an even poly side by side');
+  // A camera on a whole pixel moves them by that pixel.
+  const moved = await cover(page, [{ ...flat, type: 'poly', x: 100, y: 50, pts: [0, 0, 3, 0, 3, 2, 0, 2] }], { x: 7, y: -3, zoom: 1, view: 'side' });
+  assert.deepEqual(moved.px, cells(93, 53, 3, 2));
+  ok('poly snap: a poly on a whole-pixel centre covers the pixels of its points (sizes 1 to 9, shared edges, camera)');
+  await page.close();
+}
+
+// Tight quads (round 6): each shape is drawn in a box that fits it. Nothing may be cut off.
+{
+  const page = await open('B1');
+  const near = (v, want, tol, msg) => assert.ok(Math.abs(v - want) <= tol, `${msg}: ${v}, want ${want} +-${tol}`);
+  const size = (r) => [r.box[2] - r.box[0] + 1, r.box[3] - r.box[1] + 1];
+  const D = Math.PI / 180;
+  // A thin box turned 30 degrees: 40 by 6.
+  let r = await cover(page, [{ ...flat, type: 'rbox', x: 120, y: 120, w: 40, h: 6, r: 0, rot: 30 * D }]);
+  near(r.n, 240, 14, 'turned box area'); near(size(r)[0], 40 * Math.cos(30 * D) + 6 * Math.sin(30 * D), 1.5, 'turned box width'); near(size(r)[1], 40 * Math.sin(30 * D) + 6 * Math.cos(30 * D), 1.5, 'turned box height');
+  // Upright and on its side.
+  r = await cover(page, [{ ...flat, type: 'rbox', x: 120, y: 120, w: 40, h: 6, r: 0, rot: 90 * D }]);
+  assert.deepEqual(size(r), [6, 40]); assert.equal(r.n, 240);
+  r = await cover(page, [{ ...flat, type: 'rbox', x: 120, y: 120, w: 41, h: 7, r: 0 }]);
+  assert.deepEqual(size(r), [41, 7]); assert.equal(r.n, 287);
+  // A long capsule at 45 degrees: length 60 (end to end), thickness 8.
+  r = await cover(page, [{ ...flat, type: 'capsule', x: 240, y: 120, w: 60, h: 8, rot: 45 * D }]);
+  near(r.n, 52 * 8 + Math.PI * 16, 20, 'capsule area'); near(size(r)[0], 52 * Math.SQRT1_2 + 8, 1.5, 'capsule width'); near(size(r)[1], 52 * Math.SQRT1_2 + 8, 1.5, 'capsule height');
+  // A capsule whose h is larger than its w, at three turns: the same count each time (a turn of 90 degrees).
+  const tall = [];
+  for (const rot of [0, 90, 180]) tall.push(await cover(page, [{ ...flat, type: 'capsule', x: 240, y: 120, w: 4, h: 10, rot: rot * D }]));
+  assert.ok(tall[0].n > 0 && tall[0].n === tall[2].n && Math.abs(tall[1].n - tall[0].n) <= 2, `capsule with h over w is whole at each turn (${tall.map((t) => t.n)})`);
+  assert.deepEqual(size(tall[1]), size(tall[0]).reverse());
+  // Circle and ring keep their full size.
+  r = await cover(page, [{ ...flat, type: 'circle', x: 360, y: 120, w: 18 }]);
+  assert.deepEqual(size(r), [18, 18]); near(r.n, Math.PI * 81, 10, 'circle area');
+  r = await cover(page, [{ ...flat, type: 'ring', x: 360, y: 120, w: 36, h: 7 }]);
+  const ringSize = size(r);
+  assert.ok(ringSize[0] === ringSize[1] && ringSize[0] >= 36, `ring is whole (${ringSize})`);
+  // A turned poly: a 20 by 4 strip at 60 degrees.
+  r = await cover(page, [{ ...flat, type: 'poly', x: 120, y: 200, pts: [-10, -2, 10, -2, 10, 2, -10, 2], rot: 60 * D }]);
+  near(r.n, 80, 8, 'turned poly area'); near(size(r)[1], 20 * Math.sin(60 * D) + 4 * Math.cos(60 * D), 1.5, 'turned poly height');
+  // An outline around a turned shape is whole: the outlined shape covers a ring of pixels more than the plain one.
+  const plain = await cover(page, [{ ...flat, type: 'rbox', x: 240, y: 200, w: 30, h: 9, r: 2, rot: 15 * D }]);
+  const lined = await cover(page, [{ ...flat, type: 'rbox', x: 240, y: 200, w: 30, h: 9, r: 2, rot: 15 * D, mask: 'outline' }]);
+  assert.ok(lined.n >= plain.n && size(lined)[0] >= size(plain)[0], 'outline is not cut');
+  // Zoom 2: the box grows with the zoom.
+  r = await cover(page, [{ ...flat, type: 'rbox', x: 240, y: 135, w: 40, h: 6, r: 0, rot: 30 * D }], { x: 0, y: 0, zoom: 2, view: 'side' });
+  near(r.n, 960, 40, 'turned box area at zoom 2');
+  ok('tight quads: turned boxes, capsules, circles, rings and polys are whole');
+  await page.close();
+}
+
+// Perf numbers (round 6): stats() fields, perf(), mark() and the HUD.
+{
+  const page = await open('B1', '&lit&hud');
+  const r = await page.evaluate(async () => {
+    const s = window.__selftest, rr = s.renderer, out = {};
+    s.draw(0);
+    out.stats = rr.stats();
+    out.rows = rr.ramps.count;
+    const rec = {};
+    out.same = rr.perf(rec) === rec; out.perf = { ...rec };
+    // mark(): buildMs then starts before the view's own work.
+    const busy = () => { let a = 0; const t = performance.now(); while (performance.now() - t < 6) a += Math.sqrt(a + 1); return a; };
+    rr.mark(); busy(); s.draw(0); out.marked = rr.stats().buildMs;
+    busy(); s.draw(0); out.unmarked = rr.stats().buildMs;
+    out.hud = !!rr.hud; out.lines = rr.hud ? rr.hud.lines() : [];
+    for (let i = 0; i < 16; i++) s.draw(0);
+    const el = document.getElementById('hl-perf');
+    out.el = el ? el.textContent : ''; out.style = el ? el.style.color + '|' + el.style.backgroundColor : '';
+    out.hashOn = rr.frameHash();
+    rr.hud.toggle(false); s.draw(0); out.hidden = el.style.display; out.hashOff = rr.frameHash();
+    out.pal = rr.ramps.palette.slice();
+    return out;
+  });
+  assert.equal(r.stats.rampRows, r.rows); assert.equal(r.stats.rampMax, 128);
+  assert.ok(r.stats.rampRows > 3 && r.stats.rampRows <= 128);
+  assert.ok(r.stats.buildMs >= 0 && r.stats.buildMs <= r.stats.cpuMs + 1e-6, 'buildMs is part of cpuMs');
+  assert.equal(r.same, true, 'perf(out) fills and returns out');
+  for (const k of ['drawCalls', 'passes', 'shapes', 'buildMs', 'buildPeakMs', 'cpuMs', 'endMs', 'rampRows', 'rampMax', 'quality', 'scale', 'occUploads', 'occBytes']) assert.ok(k in r.perf, 'perf.' + k);
+  assert.equal(r.perf.drawCalls, 8); assert.equal(r.perf.rampRows, r.rows); assert.ok(r.perf.buildPeakMs >= r.perf.buildMs);
+  assert.ok(r.marked >= 5.5, `mark() starts buildMs before the view's work (${r.marked} ms)`);
+  assert.ok(r.unmarked < 5, `without mark() buildMs starts at begin() (${r.unmarked} ms)`);
+  assert.equal(r.hud, true, 'the HUD is on with ?test&hud');
+  assert.equal(r.lines.length, 6);
+  assert.match(r.el, /draw calls 8 {2}passes 8/); assert.match(r.el, /cpu build \d+\.\d\d ms/); assert.match(r.el, new RegExp(`ramp rows ${r.rows} of 128`));
+  assert.equal(r.hidden, 'none'); assert.equal(r.hashOn, r.hashOff, 'the HUD is not in the picture');
+  const toHex = (c) => '#' + c.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join('');
+  for (const c of r.style.split('|')) assert.ok(r.pal.includes(toHex(c)), `HUD colour ${c} is a palette colour`);
+  const page2 = await open('B1');
+  const off = await page2.evaluate(() => { const rr = window.__selftest.renderer; return { hud: rr.hud, el: !!document.getElementById('hl-perf'), p: rr.perf() }; });
+  assert.equal(off.hud, null, 'no HUD without `hud` in the URL'); assert.equal(off.el, false);
+  assert.equal(off.p.occUploads, 0, 'perf() works without the lighting module');
+  ok(`perf: stats().buildMs and rampRows (${r.rows} of 128), perf(), mark(), HUD with ?test&hud`);
+  await page.close(); await page2.close();
+}
+
+// Pooled shape lists (round 6): the picture from toShapes(pose, origin, opts, out) equals the old call.
+{
+  const page = await open('B1');
+  const r = await page.evaluate(async () => {
+    const A = await import('/hairline/engine/anim/index.js');
+    const s = window.__selftest, rr = s.renderer, out = { ids: [], bad: [] };
+    const cam = { x: 0, y: 0, zoom: 1, view: 'side' };
+    const draw = (list) => { rr.begin({ camera: cam, time: 0, ambient: [0.5, 0.5, 0.5], lights: [] }); rr.drawShape(s.scene(0, cam)); rr.drawShape(list); rr.end(); return rr.frameHash(); };
+    const pooled = [];
+    for (const id of A.RIG_IDS) {
+      const rig = A.loadBuiltinRig(id), a = A.createAnimator(rig);
+      for (let i = 0; i < 7; i++) a.update(1 / 60);
+      const org = { x: 240, y: 150 };
+      const h1 = draw(a.toShapes(a.pose(), org, { facing: -1 }));
+      const h2 = draw(a.toShapes(a.pose(), org, { facing: -1 }, pooled));
+      out.ids.push(id); if (h1 !== h2) out.bad.push(id);
+    }
+    return out;
+  });
+  assert.ok(r.ids.length >= 10); assert.deepEqual(r.bad, [], 'pooled records draw the same frame');
+  ok(`pooled toShapes draws the same frame as the old call (${r.ids.length} rigs)`);
+  await page.close();
 }
 
 // The game page itself: no view may be a full-area checker (AUDIT L2). Before round 3, 70 to 78 percent of the

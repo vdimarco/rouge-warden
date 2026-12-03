@@ -20,6 +20,18 @@ function colorOf(c) {
   return v;
 }
 
+// Light tint (round 6). tint 1 (default): the light colours a surface with its full colour. tint 0: the light
+// only makes the surface brighter (a white light of the same brightness, so the ramp step is the same and the
+// surface keeps its own ramp colours). Values between mix the two. Writes k * colour into arr[o..o+3).
+export const LUMA = Object.freeze([0.299, 0.587, 0.114]);
+export function tintColor(col, tint, k, arr, o) {
+  const t = tint == null ? 1 : Math.max(0, Math.min(1, tint));
+  if (t >= 1) { arr[o] = col[0] * k; arr[o + 1] = col[1] * k; arr[o + 2] = col[2] * k; return arr; }
+  const y = col[0] * LUMA[0] + col[1] * LUMA[1] + col[2] * LUMA[2];
+  arr[o] = (y + (col[0] - y) * t) * k; arr[o + 1] = (y + (col[1] - y) * t) * k; arr[o + 2] = (y + (col[2] - y) * t) * k;
+  return arr;
+}
+
 // Small stable hash of an id string. Gives each light its own flicker phase.
 export function hashId(id) {
   let h = 2166136261;
@@ -39,6 +51,7 @@ export function flicker(light, time) {
 
 // Pack the light list into three vec4 arrays for the shader.
 // L0 = x, y, z, radius. L1 = r,g,b times intensity, 1 if shadowed. L2 = dirx, diry, cos(cone/2), 1 if spot.
+// A light may carry `tint` (0..1, default 1): how much of its colour goes into the surface (see tintColor).
 // view 'side': a lamp has z 0, so the shader lifts it (see Decisions by light).
 // out (optional): a result of an earlier call. Its arrays are filled again, so a frame makes no garbage.
 // A light with kind 'cone' is not packed here. It has its own slots (packCones) and does not count in max.
@@ -63,7 +76,7 @@ export function packLights(lights, time = 0, max = MAX_LIGHTS, maxShadow = MAX_S
     const k = (l.intensity == null ? 1 : l.intensity) * flicker(l, time);
     const o = slot * 4;
     L0[o] = l.x; L0[o + 1] = l.y; L0[o + 2] = l.z || 0; L0[o + 3] = Math.max(1, l.radius);
-    L1[o] = col[0] * k; L1[o + 1] = col[1] * k; L1[o + 2] = col[2] * k; L1[o + 3] = slot < shadowCount ? 1 : 0;
+    tintColor(col, l.tint, k, L1, o); L1[o + 3] = slot < shadowCount ? 1 : 0;
     const spot = l.kind === 'spot';
     const d = l.dir || 0;
     L2[o] = Math.cos(d); L2[o + 1] = Math.sin(d);
@@ -101,8 +114,10 @@ export function glowLevel(x, steps = 2, bayer = 0.5, band = 0, rings = GLOW_RING
 //   of a shadow are only 1 colour darker. bias: a caster must be this many px higher than the receiver.
 // maxSamples: the march length of the quality level (QUALITY[level].keySteps).
 // The march moves one whole pixel on the longer axis per sample, so the shadow edge is hard.
-// Returns { on, sx, sy, rise, n, tip, bias, drop, dx, dy, dz, r, g, b } (out is filled again when given).
-export function keyGeom(key, maxSamples = 16, out = {}) {
+// Returns { on, sx, sy, step, rise, n, tip, bias, drop, dx, dy, dz, r, g, b } (out is filled again when given).
+// Round 6: the levels have 24 (Low), 32 (Medium) and 40 (High) samples, so a shadow of up to 24 px has 1 px edges
+// on every level and one of up to 40 px on High (a diagonal step is 1.41 px long, so a diagonal reaches further).
+export function keyGeom(key, maxSamples = 40, out = {}) {
   out.on = false; out.n = 0;
   if (!key) return out;
   const dir = key.dir || 0;
@@ -113,6 +128,7 @@ export function keyGeom(key, maxSamples = 16, out = {}) {
   const unit = 1 / cheb;                                     // px walked per sample at a 1 px step
   const stepPx = Math.max(1, Math.ceil(maxLen / unit / Math.max(1, maxSamples)));
   const dl = unit * stepPx;
+  out.step = stepPx;                                         // px on the longer axis per sample (1 = every pixel)
   out.sx = (ux / cheb) * stepPx; out.sy = (uy / cheb) * stepPx;
   out.rise = dl / len;                                       // height the ray gains per sample
   out.n = Math.min(maxSamples, Math.max(1, Math.ceil(maxLen / dl)));
@@ -142,13 +158,42 @@ export function keyShadowLevel(heightAt, x, y, h, g) {
   return g.drop === 2 && best >= g.tip ? 2 : 1;
 }
 
+// The march the shader runs (round 6). Same answer as keyShadowLevel, with fewer reads.
+//   maxAt(x, y): the highest caster within `reach` px of the pixel (Chebyshev distance). The shader reads it from
+//   the alpha of the halo field, which the spread passes fill (strides 4, 2, 1 give reach 7; 2, 1 give reach 3).
+//   If no caster near sample i is higher than the ray at i, the next skip = floor(reach / step) samples are clear
+//   too (the ray only rises), so the march jumps over them. Near a caster it reads `run` heights in a row, then
+//   asks again. It stops as soon as the darkest level is certain. stats (optional) counts { coarse, fine } reads.
+export function keyShadowLevelFast(heightAt, maxAt, x, y, h, g, reach = 7, run = 4, stats = null) {
+  if (!g || !g.on) return 0;
+  const skip = Math.floor(reach / (g.step || 1));
+  const lim = g.drop === 2 ? g.tip : 0;
+  let best = 0, left = 0;
+  for (let i = 1; i <= g.n;) {
+    const qx = x + Math.floor(g.sx * i + 0.5), qy = y + Math.floor(g.sy * i + 0.5);
+    if (skip > 0 && left === 0) {
+      if (stats) stats.coarse++;
+      if (maxAt(qx, qy) - h - g.bias <= g.rise * i) { i += skip + 1; continue; }
+      left = run;
+    }
+    if (left > 0) left--;
+    if (stats) stats.fine++;
+    const over = (heightAt(qx, qy) - h - g.bias) / g.rise - i;
+    if (over > best) best = over;
+    if (best > 0 && best >= lim) break;
+    i++;
+  }
+  if (best <= 0) return 0;
+  return g.drop === 2 && best >= g.tip ? 2 : 1;
+}
+
 // ---- Cone light: a visible beam in flat steps, with a pool at its end (side view) ----------------
 export const MAX_CONES = 4;
 const TONES = { 1: [0.5, 0.5, 0.5], 2: [0.4, 0.66, 0.66], 3: [0.34, 0.52, 0.74] };
 
 // Numbers of one cone light. out is filled again when given.
 // light = { kind:'cone', x, y, dir, cone=PI/6, length, near=0, z=2000, color, intensity=1, steps=3, fall=0.6, edge=2,
-//           ramp?:[hex dim..bright], beam=1, light=0.6, pool?:{ color, radius, depth, intensity=1 }, flicker? }
+//           ramp?:[hex dim..bright], beam=1, light=0.6, pool?:{ color, radius, depth, intensity=1 }, flicker?, tint=1 }
 export function coneGeom(l, out = {}) {
   const half = Math.max(0.01, Math.min(1.4, (l.cone == null ? Math.PI / 6 : l.cone) / 2));
   const d = l.dir == null ? Math.PI / 2 : l.dir;           // default: straight down
@@ -207,7 +252,8 @@ export function packCones(lights, time = 0, out = null) {
     res.C3[o] = Math.max(1, pr); res.C3[o + 1] = Math.max(1, p && p.depth != null ? p.depth : pr * 0.45);
     res.C3[o + 2] = p ? (p.intensity == null ? 1 : p.intensity) * flicker(l, time) : 0; res.C3[o + 3] = 0;
     const pc = p && p.color ? colorOf(p.color) : col;
-    for (let c = 0; c < 3; c++) { res.P[n * 3 + c] = pc[c]; res.S[n * 3 + c] = col[c] * k; }
+    // tint (0..1, default 1) acts on what the cone does to surfaces: the lit faces and the pool. The beam keeps its colours.
+    tintColor(pc, l.tint, 1, res.P, n * 3); tintColor(col, l.tint, k, res.S, n * 3);
     n++;
   }
   res.count = n;
@@ -253,27 +299,27 @@ export function occluderBounds(list, w, h, origin = { x: 0, y: 0 }, out = [0, 0,
 // Draw the dynamic occluders into a w*h two-channel map (R = 255 when covered, G = height px*4, max 255).
 // origin = world position of the top-left render pixel. Heights above 63 px count as tall.
 // out (optional): a w*h*2 buffer to draw into. It must be clear where the list can touch. Returns the buffer.
-export function rasterizeOccluders(list, w, h, origin = { x: 0, y: 0 }, out = null) {
+// clip (optional, round 6): [x0, y0, x1, y1). Only pixels inside it are written. No garbage when out is given.
+const NO_CLIP = [0, 0, 1e9, 1e9];
+export function rasterizeOccluders(list, w, h, origin = { x: 0, y: 0 }, out = null, clip = null) {
   if (!out) out = new Uint8Array(w * h * 2);
-  const put = (x, y, hh) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return;
-    const i = (y * w + x) * 2;
-    out[i] = 255;
-    if (hh > out[i + 1]) out[i + 1] = hh;
-  };
-  for (const o of list) {
+  const c = clip || NO_CLIP;
+  const X0 = Math.max(0, c[0]), Y0 = Math.max(0, c[1]), X1 = Math.min(w, c[2]), Y1 = Math.min(h, c[3]);
+  if (X1 <= X0 || Y1 <= Y0) return out;
+  for (let li = 0; li < list.length; li++) {
+    const o = list[li];
     const hh = Math.max(0, Math.min(255, Math.round((o.height == null ? 63.75 : o.height) * 4)));
     const cx = o.x - origin.x, cy = o.y - origin.y;
     if (o.type === 'rect') {
-      const x0 = Math.round(cx - o.w / 2), x1 = Math.round(cx + o.w / 2);
-      const y0 = Math.round(cy - o.h / 2), y1 = Math.round(cy + o.h / 2);
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, hh);
+      const x0 = Math.max(X0, Math.round(cx - o.w / 2)), x1 = Math.min(X1, Math.round(cx + o.w / 2));
+      const y0 = Math.max(Y0, Math.round(cy - o.h / 2)), y1 = Math.min(Y1, Math.round(cy + o.h / 2));
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 2; out[i] = 255; if (hh > out[i + 1]) out[i + 1] = hh; }
     } else if (o.type === 'circle') {
       const r = o.r != null ? o.r : (o.w || 0) / 2;
-      const y0 = Math.floor(cy - r), y1 = Math.ceil(cy + r), x0 = Math.floor(cx - r), x1 = Math.ceil(cx + r);
+      const y0 = Math.max(Y0, Math.floor(cy - r)), y1 = Math.min(Y1 - 1, Math.ceil(cy + r)), x0 = Math.max(X0, Math.floor(cx - r)), x1 = Math.min(X1 - 1, Math.ceil(cx + r));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-        if (dx * dx + dy * dy <= r * r) put(x, y, hh);
+        if (dx * dx + dy * dy <= r * r) { const i = (y * w + x) * 2; out[i] = 255; if (hh > out[i + 1]) out[i + 1] = hh; }
       }
     } else if (o.type === 'poly' && o.pts && o.pts.length >= 6) {
       const p = o.pts;
@@ -282,15 +328,66 @@ export function rasterizeOccluders(list, w, h, origin = { x: 0, y: 0 }, out = nu
         miny = Math.min(miny, p[i + 1]); maxy = Math.max(maxy, p[i + 1]);
         minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]);
       }
-      for (let y = Math.floor(cy + miny); y <= Math.ceil(cy + maxy); y++) for (let x = Math.floor(cx + minx); x <= Math.ceil(cx + maxx); x++) {
+      const py0 = Math.max(Y0, Math.floor(cy + miny)), py1 = Math.min(Y1 - 1, Math.ceil(cy + maxy));
+      const px0 = Math.max(X0, Math.floor(cx + minx)), px1 = Math.min(X1 - 1, Math.ceil(cx + maxx));
+      for (let y = py0; y <= py1; y++) for (let x = px0; x <= px1; x++) {
         const px = x + 0.5 - cx, py = y + 0.5 - cy;
         let inside = false;
         for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
           if ((p[i + 1] > py) !== (p[j + 1] > py) && px < ((p[j] - p[i]) * (py - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) inside = !inside;
         }
-        if (inside) put(x, y, hh);
+        if (inside) { const i = (y * w + x) * 2; out[i] = 255; if (hh > out[i + 1]) out[i + 1] = hh; }
       }
     }
   }
   return out;
+}
+
+// What changed in an occluder list since the last call (round 6). The map is drawn again only inside `box`.
+//   state: an object kept by the caller ({} at first). It holds the numbers and the pixel box of each occluder.
+//   box: [x0, y0, x1, y1) is filled with the pixels to draw again and to send: the old and the new place of every
+//        occluder that changed. Returns true when there is something to draw.
+// A rect is compared by the pixels it covers, so a move of less than a pixel that rounds to the same pixels is
+// no change. A circle and a poly are compared by their numbers. A new origin (the camera moved) changes them all.
+const one = [null], bb = [0, 0, 0, 0], acc = [0, 0, 0, 0];
+function growBox(sb, k) {
+  if (sb[k + 2] <= sb[k] || sb[k + 3] <= sb[k + 1]) return;
+  if (sb[k] < acc[0]) acc[0] = sb[k];
+  if (sb[k + 1] < acc[1]) acc[1] = sb[k + 1];
+  if (sb[k + 2] > acc[2]) acc[2] = sb[k + 2];
+  if (sb[k + 3] > acc[3]) acc[3] = sb[k + 3];
+}
+export function occluderDiff(list, w, h, origin, state, box) {
+  const N = 8;
+  if (!state.sig || state.sig.length < list.length * N) {
+    const cap = Math.max(8, list.length * 2);
+    const sig = new Float64Array(cap * N), bx = new Int32Array(cap * 4);
+    if (state.sig) { sig.set(state.sig); bx.set(state.box); }
+    state.sig = sig; state.box = bx; state.n = state.n || 0;
+  }
+  const sig = state.sig, sb = state.box;
+  acc[0] = w; acc[1] = h; acc[2] = 0; acc[3] = 0;
+  const n = Math.max(list.length, state.n);
+  for (let i = 0; i < n; i++) {
+    const o = i < list.length ? list[i] : null, s = i * N, k = i * 4;
+    let t = 0, a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0;
+    if (o) {
+      const cx = o.x - origin.x, cy = o.y - origin.y;
+      t = OCC_TYPE[o.type] || 0;
+      e = o.height == null ? -1 : o.height;
+      if (t === 1) { a = Math.round(cx - o.w / 2); b = Math.round(cy - o.h / 2); c = Math.round(cx + o.w / 2); d = Math.round(cy + o.h / 2); }
+      else if (t === 2) { a = cx; b = cy; c = o.r != null ? o.r : (o.w || 0) / 2; }
+      else if (t === 3 && o.pts) { a = cx; b = cy; f = o.pts.length; for (let j = 0; j < o.pts.length; j++) g = g * 1.000003 + o.pts[j] * (j + 1); }
+    }
+    const was = i < state.n;
+    if (was && sig[s] === t && sig[s + 1] === a && sig[s + 2] === b && sig[s + 3] === c && sig[s + 4] === d && sig[s + 5] === e && sig[s + 6] === f && sig[s + 7] === g) continue;
+    if (was) growBox(sb, k);                                 // the old place must be cleared
+    sig[s] = t; sig[s + 1] = a; sig[s + 2] = b; sig[s + 3] = c; sig[s + 4] = d; sig[s + 5] = e; sig[s + 6] = f; sig[s + 7] = g;
+    if (o) { one[0] = o; occluderBounds(one, w, h, origin, bb); one[0] = null; sb[k] = bb[0]; sb[k + 1] = bb[1]; sb[k + 2] = bb[2]; sb[k + 3] = bb[3]; }
+    else { sb[k] = sb[k + 1] = sb[k + 2] = sb[k + 3] = 0; }
+    growBox(sb, k);
+  }
+  state.n = list.length;
+  box[0] = acc[0]; box[1] = acc[1]; box[2] = acc[2]; box[3] = acc[3];
+  return acc[2] > acc[0] && acc[3] > acc[1];
 }

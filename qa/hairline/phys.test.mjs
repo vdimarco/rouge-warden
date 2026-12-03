@@ -6,7 +6,7 @@ import { createInput } from '../../public/hairline/engine/core/index.js';
 import {
   parseRoom, createTileWorld, createSideController, createPlanController, createSolidController,
   createSolidWorld, createParticles, createSpring, createVerletChain, createHitStop, createTrauma,
-  hashState, planRollTable, TILE, HITSTOP, TRAUMA,
+  hashState, planRollTable, resolveCircle, TILE, HITSTOP, TRAUMA,
 } from '../../public/hairline/engine/phys/index.js';
 import * as animFx from '../../public/hairline/engine/anim/fx.js';
 
@@ -574,6 +574,32 @@ t('spring settles; hit stop counts frames; shake is whole px and off when off', 
 t('E7: phys and anim give the same hit stop and trauma functions', () => {
   assert.equal(createHitStop, animFx.createHitStop);
   assert.equal(createTrauma, animFx.createTrauma);
+});
+
+t('round 6: resolveCircle fills an out object; the old call still returns a new one', () => {
+  const w = createTileWorld(planRoom(['##########', '#........#', '#...##...#', '#........#', '##########']));
+  const out = { x: 0, y: 0, nx: 0, ny: 0 };
+  let seed = 7;
+  const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
+  let pushed = 0;
+  for (let i = 0; i < 400; i++) {
+    const x = rnd() * 160, y = rnd() * 80, r = 4 + rnd() * 6;
+    const a = resolveCircle(w, x, y, r);
+    const b = resolveCircle(w, x, y, r, out);
+    assert.equal(b, out, 'the out object is returned');
+    assert.deepEqual({ x: b.x, y: b.y, nx: b.nx, ny: b.ny }, a);
+    assert.notEqual(a, out);
+    if (a.x !== x || a.y !== y) pushed++;
+  }
+  assert.ok(pushed > 50, `the cases push the circle (${pushed})`);
+  // The controller uses the pooled form: same path as a hand step with the old call.
+  const c = createPlanController({});
+  c.spawn(40, 24);
+  const input = createInput();
+  input.setAction('right', true); input.setAction('down', true);
+  for (let i = 0; i < 60; i++) { input.poll(); c.step(input, w, 1 / 60); }
+  const free = resolveCircle(w, c.state.x, c.state.y, 8);
+  assert.ok(Math.abs(free.x - c.state.x) < 1e-6 && Math.abs(free.y - c.state.y) < 1e-6, 'the controller ends clear of the walls');
 });
 
 console.log(`${n} tests passed`);

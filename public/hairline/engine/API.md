@@ -753,7 +753,7 @@ New exports of `views/side.js` (all plain data, read by the tests):
 - `UNDER = { void, dark, lit }` and `SLAB = 18`: the deck is drawn once from the merged deck rects as an 18 px slab; below it are flat brackets, pipes, drops and valve rings over the void.
 - `ORBS`: 14 entries `[x, y, d]`, d 6 to 14 px, in clusters on the deck. Each is a rim `#0b5a73`, a body `#1596b8` and an emissive core `#bff8ff` (z -24 to -22). They do not move.
 - `MOTES = { every: 3, life: [3, 6.5], warm: 420 }`: one mote every 3 ticks from `ctx.core.rng`, three sizes, 10 % amber near the beam. `setup` runs 420 warm-up ticks with a local generator so the first frame holds 40 or more; the sim's rng is not used for the warm-up.
-- `HERO_WARM = { LINE: '#3a1d10', BROWN: '#6b3216' }` and `heroRamps(rig)`: a Map from part id to the warm ramp the side view draws that part with. The rig keeps shared colours (`#1a1220` line, `#6e5f52` brown) so it works in every biome; the side view swaps them in B1.
+- (Round 5; changed in round 6, see "Round 6: side view".) `HERO_WARM = { LINE: '#3a1d10', BROWN: '#6b3216' }` and `heroRamps(rig)`: a Map from part id to the warm ramp the side view draws that part with. The rig keeps shared colours (`#1a1220` line, `#6e5f52` brown) so it works in every biome; the side view swaps them in B1.
 - `OUTLINE`, `LAMP`, `FAR_COLUMNS` are unchanged.
 
 Behaviour:
@@ -872,6 +872,19 @@ What changed for callers:
 Picture values (not in SCALE.md, drawn sizes only): cuticle row 3.5 um and scale length 8 um, copper grain 1.5 um, and the tier C factors `KX = sqrt(2) * s1`, `KZ = s1 / cos 30` nm per room px, which make the last frame of hop 1 the solid room's own dimetric picture. The ruler, the ladder, the counter and `state.nmPerPx` still come from `scale.js` and are unchanged.
 
 Not done: the lattice stub (hop 2's far end) has the round 4 look. Neighbour plan cells are copies of one cell. The HUD's number strings are still built each frame.
+
+## Round 6: descent (look ahead into the lattice, port ring, wire field, rail, no garbage)
+
+Files: `engine/descent/`. Tests: `node qa/hairline/descent.test.mjs` (45), `descent.e2e.mjs`, `descent.game.e2e.mjs`, strips with `node qa/hairline/descent.strip.mjs` (default folder `games/hairline/refs/round6`).
+
+- **Hop 2 is a look ahead.** `HOPS[2]` goes from the solid room (0.4167 nm/px) to `TIERS.D.heroNm / 24` = 0.0667 nm/px, where the 24 px rig is the 1.6 nm carrier to scale: the zoom on the screen is the shrink ratio 6.25. Its palette is B1 at both ends. Its window is the dark seat of port P2 (`hop.seat`, nm). `hop.look` is true.
+- `createDescent({ lookAhead, holdMs, backMs })`: when `lookAhead` is true, the route goes down and its last hop has `look`, the play goes down the hop, holds the vista for `holdMs` (default `LOOK_HOLD_MS` 1000) and comes back in `backMs` (default `LOOK_BACK_MS` 1000), eased. The last frame is the first frame of the hop: the room the hero left. The result has `lookAhead`, `holdMs`, `backMs` and `timeOfLook(phase, q)` (`'hold'` or `'back'`, q 0..1, gives t). `timeOf(i, u)` is the way down. `frame.state.look` is 0 down, 1 held, 2 back; `frame.state.hold` is 0..1.
+- `descent.run(target, from, to, { lookAhead, holdMs, backMs, panel })`: `lookAhead` defaults to true when `to` is `'lattice'`.
+- **The vista** (`world.js` `buildLattice`, `LATTICE = { cell, row, step, terrace, band }` in nm): the Si(100) surface from the lattice constant. Terraces and steps first, dimer rows from 2.5 px a row, dimers from 3 px, atom pairs near the carrier from 4.6 px. While it is held the pairs flip. The numbers are textbook values that were not checked in a source this round: see the note in `world.js` before they go in the codex.
+- **Port ring** (hop 1): `boreBegin(P, cam, hop, st, x0, x1)` draws the ring of the plan room's port and sets the clip to the bore; `boreRadius(hop, st)` is its radius in nm; `windowRect` returns `r` for a hop with `bore`. `buildFar(arena, out, kind, cam, st, seed, grow, bore)` cuts the backdrop to the bore. `frame.state.window` has `r`.
+- **Hop 0**: the grains are a tiling of hexes in three copper steps with a 1 px dark boundary, teal at the frame edge. The tilt starts at u 0.16. The wire field is the plan frame's darker copper with a lit and a dark 1 px edge. New colour roles: `pool`, `stackGold`.
+- **HUD**: `PANEL_TICKS = 40`. The title and ruler panels are drawn on the first and last 40 ticks of a play (`frame.hud.panel`; `cfg.panel` true or false holds it). The rail is 40 px (`HUD.ladder.w`), has no panel, and is drawn at one dim step on every frame. `frame.hud.ruler` keeps its numbers on every frame.
+- **Pooling**: `Bag` (the shape list of `play`, keeps its store; `count(list)`), `Painter.boxBegin/boxEnd`, `quadBegin/quadEnd`, `sphBegin/sphEnd` (the caller writes the numbers into `P.D` at the returned place, so no number goes through a call), `hashI` (integer hash 0..16383), `fmtLabel(table, prefix, nm)`, `niceBar(s, min, max, out)`, `splitWeighted(t, weights, out)`. `poolStats()` gives `{ records, boxes, points, strings, painter }`; a second pass over the same ticks adds nothing. A frame of `play` still costs boxed numbers (measured 18 to 60 KB a frame in `descent/`, 24 to 41 KB in the hero rig of `anim/`).
 
 ## Round 5: game (gameplay simulation)
 
@@ -1540,3 +1553,56 @@ Not done
 - On Low quality the hero's marched shadow has 2 px steps.
 - The descent module (`descent/target.js`, `descent/colors.js`) still holds its own copy of the round 5 lamps, tiles and floor tones, so the last frame of a descent into the plan room does not match the room exactly.
 - The attack arc and the hurt and stun poses of the top-down hero were not changed.
+
+## Round 6: side view (`views/side.js`, `anim/data/rig_hero_side.js`, the `demo_side` room)
+
+Fixes for the round 5 critic: side items 1 to 5 and hero items 2, 4 and 5. The picture is checked by `qa/hairline/side.test.mjs` (22) and `qa/hairline/side.e2e.mjs` (21). Pictures: `games/hairline/refs/round6/side_*.png`.
+
+### Hero outline
+
+- The rig's `LINE` slot is `#6e5f52`, a colour of the shared set, so the rig draws the same in every biome palette. The rig has no `variants`. The descent draws this rig as it is.
+- `HERO_LINE = '#6e5f52'` (export). `HERO_WARM = { BROWN: '#6b3216' }`: the side view swaps only the brown trim. `heroRamps(rig)` now holds only the parts whose ramp has the brown slot (11 parts; it was every outlined part).
+- The bezel, the slots and the gripper notch stay `#1a1220`. A detail with no outline keeps `#1a1220` as its first ramp step.
+- `content/rigs/hero_side.json` is written again from the rig (only this file).
+
+### Fields the shell sets on the view
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `view.clip` | string | As before. `'attack1'`, `'attack2'`, `'attack3'` also start the arc. `'stun'` is the same as `view.stun > 0`. |
+| `view.flash` | boolean | As before, the shell may blink it. The view starts ONE hit on the first tick it is true after 3 ticks or more of false: the whole rig is `#ffffff` for `HURT.white` (2) ticks, then the body leans back for `HURT.ticks` (12) ticks. Later blinks of the flag in the same hit draw nothing. |
+| `view.hitDir` | -1, 0, 1 | New. The way the hit pushes the hero (the sign of the knock-back speed). 0: away from the facing. Read when a hit starts. |
+| `view.stun` | number | New. Over 0 while the hero is stunned (ticks left, or any positive number). |
+
+`setDriver` and `setup` reset all four. `state().hero` has three more fields: `stunned` (boolean), `hurt` (ticks of lean left), `white` (boolean).
+
+### Swing, hurt and stun
+
+- `SWING[clip] = { on, frames, hold, r, a0, a1, lean, w }` for `attack1`, `attack2`, `attack3`. The arc shows for `frames` (3) clip frames from clip frame `on` (the clip's `hit_on`), two ticks each at 30 fps. The tip moves on a circle of `r` px round the shoulder (`SHOULDER`, from the feet) from angle `a0` to `a1` (degrees, 0 is forward, negative is up). Each frame adds one piece; a piece is a `poly` of 6 points. `w` is the width of a piece at an age of 0, 1 and 2 frames. Colours by age: `SWING_COLORS = ['#e8ffff', '#5ff3ff', '#3fe0ff']` (shared colours). The needle is the last `NEEDLE_LEN` (14) px of the line from the near hand to the tip, and stays `hold` frames after the arc.
+- `attack3` is the large hit: `r` 29 (21), sweep 195 degrees (150), widths 6, 4, 2 (4, 3, 2), lean 3 (2).
+- Lean: the view moves the hero's records in three rigid blocks. The head block moves `lean` px, the torso and the arms `trunc(lean / 2)`, the legs stay. The clips are not changed (the 3D rig shares them).
+- `HURT = { white: 2, ticks: 12, lean: 4 }`. The knock-back lean is `ceil(lean * left / ticks)` px toward `hitDir`. No rim and no arc is drawn over a white frame.
+- `STUN = { period: 16, on: 4, drop: 2, marks: 2, radius: 9, y: 39 }`. While stunned the clip is `idle`, the head block hangs `drop` px and sways 1 px, the visor is `#1a1220` with a `#6e5f52` bar and no glow, and it is lit for the last `on` ticks of every `period`. The hero's visor light is left out of the frame's lights while the visor is dark. Two plus marks (`#ffb23d` arms, `#fff3c8` centre) circle `y` px over the feet. Record ids: `stunMark0h`, `stunMark0v`, `stunMark0c`, `stunMark1h`, ...
+- The arc, the needle, the marks, the rim and the plus parts of motes are records made once and reused.
+
+### Room
+
+- `BAND = { x, w: 120, core: 60, y0, y1, dither: 2 }`: one vertical band of light on the back wall under the lamp. A row of the wall has three flat steps: `WALL[1]` wall, `WALL[2]` band, `WALL[3]` core. The ceiling band and the skirting are `WALL[0]`. The radial glow of round 5 is gone. At each of the four step edges the two columns outside the edge are a checker (372 `poly` records with `dither: true`). No other dither.
+- The lamp (`rooms.js`, `demo_side`): `fall: 1, edge: 200`, pool radius 64, depth 6. One cone with three flat steps along its length: `#2b7b86` under the lamp, `#1f5a66`, then `#1a4350`, which ends on the stage. The renderer can draw one pixel of the next step at each side edge.
+- `STAGE = { x, y, w: 192, face: 14, lip: 3, rings, side, bands, deck }`: a round drum. The top is a flat ellipse 14 px high made of `rings`: `rim` `#d9772c`, `grooveA` `#a2501f`, `mid` `#f2a24a`, `grooveB` `#a2501f`, `inner` `#ffd08a`. Each is a `poly` of 8 points with a ramp of one colour, so no lamp draws circles on it. The side is `bands` (half width, colour) from `#f2a24a` on the axis to `#6b3216` at the ends, with a bottom edge 4 px lower in the middle, a `#3a1d10` underside, six panels (`#0c1c26`) that get narrower toward the ends, and two rows of rivets. Stage records carry `stage: <name>` (`rim`, `mid`, `inner`, `grooveA`, `grooveB`, `lip`, `band`, `under`, `panel`, `rivet`, `bolt`, `shade`). `ovalAt(hw, hh, dx)` and `ovalPts(hw, hh)` give the ellipse.
+- `ORBS` is 14 entries `[x, y, d, tone]`, 10 to 16 px, in piles: four on each side of the stage, three at each tower. `ORB_TONES[tone] = { rim, body, glint }`. An orb is a rim disc, a body disc 4 px smaller and 1 px up and left, and a 2 x 1 glint. Records carry `orb: <index>`.
+- `MOTES = { every, life, warm, k: 0.35 }`. A mote is a point, or a plus 3 or 5 px across with 1 px arms and a lighter centre, on whole pixels. `k` is under the halo threshold, so no mote has a ring. The extra records of a plus carry `plus: 'v'` or `plus: 'c'`.
+- `TOWER = { base: 4 }`, `DECK_BASE = 5`, `PLATFORM_LIP = 6`: the towers are one ramp step darker than the deck.
+- Cost: about 1,330 shapes a frame (860 in round 5), 8 draw calls. The added shapes are in the cached static batches.
+
+### Requests to the wiring owner (`views/game.js`, `views/actors.js`)
+
+1. In `stepGame`, set `v.stun = h.stunLeft` and `v.hitDir = Math.sign(h.hitX)` on the side view each tick. Until then the stun pose and the direction of the knock-back do not show in play (the knock-back falls back to away from the facing).
+2. In `heroFx`, do not draw the level needle bar in the side view: the view draws the needle and the arc. Keep the bar of an attack aimed up (`h.aimUp`): the view has no upward arc yet. `h.hitX` is the direction from the attacker to the hero, which is the push direction `view.hitDir` wants.
+
+### Not done
+
+- The outline `#6e5f52` is also the grey of the shell's thin bands, so those bands join the line.
+- The dim step of the cone is the colour of the band's core: inside the core the cone has no edge in its last third.
+- An attack aimed up has no arc of its own in the view (the arc is always the forward sweep).
+- Not checked on a real GPU or a phone.

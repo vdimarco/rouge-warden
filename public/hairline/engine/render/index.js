@@ -6,10 +6,12 @@ import { createRampTable, STEPS, ROWS } from './palette.js';
 import { fitScale, splitCamera, carryShift } from './target.js';
 import { FLOATS, packShape } from './shapes.js';
 import { SHAPE_VS, SHAPE_FS, FULL_VS, LIGHT_FS, RESOLVE_FS, TRANS_FS, BLIT_FS } from './shaders.js';
+import { createPerfHud, perfLines } from './perfhud.js';
 
 export { fitScale, splitCamera, carryShift } from './target.js';
 export { createRampTable, namedRamps, rampTo8 } from './palette.js';
-export { packShape, quantRot, FLOATS } from './shapes.js';
+export { packShape, quantRot, FLOATS, MASK_BITS } from './shapes.js';
+export { createPerfHud, perfLines } from './perfhud.js';
 
 const VIEWS = { side: 0, plan: 1, solid: 2 };
 const QUALITY = { low: 0, medium: 1, high: 2 };
@@ -66,6 +68,8 @@ export function createRenderer(canvas, opts = {}) {
   let frame = null, drawCalls = 0, shapes = 0;
   const passMs = { gbuffer: 0, light: 0, bloom: 0, post: 0, blit: 0 };
   let cpuMs = 0, endMs = 0, tBegin = 0, passes = 0;
+  // CPU time to build the frame: from mark() (or from begin() when mark was not called) to the start of end().
+  let buildMs = 0, buildPeakMs = 0, peakLeft = 0, tMark = 0;
   const dither = { band: 0.25 };
   let userLights = [];
   let ambient = [0.3, 0.3, 0.3];
@@ -261,6 +265,9 @@ export function createRenderer(canvas, opts = {}) {
     const view = cam.view || 'side';
     let t0 = now();
     const tEnd = t0;
+    buildMs = tEnd - (tMark > 0 ? tMark : tBegin); tMark = 0;
+    // The peak is the largest build time of the last 120 frames or so.
+    if (buildMs >= buildPeakMs || --peakLeft <= 0) { buildPeakMs = buildMs; peakLeft = 120; }
 
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, W, H);
@@ -388,6 +395,7 @@ export function createRenderer(canvas, opts = {}) {
     t1 = now(); passMs.blit = t1 - t0;
     endMs = t1 - tEnd; cpuMs = t1 - tBegin; R.cpuMs = cpuMs;
     frame = null;
+    if (R.hud) R.hud.frame();
   };
 
   // Feed the lighting module with this frame's lights, ambient, occluders and ramps.
@@ -467,7 +475,30 @@ export function createRenderer(canvas, opts = {}) {
   // drawCalls and passes include the lighting module's own (bloom chain and light pass).
   // cpuMs: CPU work time of the last frame, from begin() to the end of end(). This is the value for
   // lighting.frame(ms, dt). endMs: the part spent inside end(). passMs: CPU submit time per pass, not GPU time.
-  R.stats = () => ({ drawCalls, passes, shapes, passMs: { ...passMs }, cpuMs, endMs, quality: R.quality, scale: R.scale, dither: { ...dither } });
+  // buildMs (round 6): the CPU time to build the frame, from mark() (or begin()) to the start of end(). rampRows: rows of the ramp table in use; rampMax (128) is the limit.
+  R.stats = () => ({ drawCalls, passes, shapes, passMs: { ...passMs }, cpuMs, endMs, buildMs, rampRows: ramps.count, rampMax: ROWS, quality: R.quality, scale: R.scale, dither: { ...dither } });
+
+  // Call at the start of the frame's own work (before the view builds its shape lists), so buildMs covers that
+  // work too. Without it buildMs starts at begin() and holds only the packing of the shapes.
+  R.mark = function mark() { tMark = now(); };
+
+  // The numbers of the perf HUD, written into `out` (no object is made when out is given):
+  // { drawCalls, passes, shapes, buildMs, buildPeakMs, cpuMs, endMs, rampRows, rampMax, quality, scale, occUploads, occBytes }.
+  // occUploads and occBytes come from the lighting module (0 without one): how often and how many bytes of
+  // the occluder map were sent since the module was made.
+  R.perf = function perf(out = {}) {
+    out.drawCalls = drawCalls; out.passes = passes; out.shapes = shapes;
+    out.buildMs = buildMs; out.buildPeakMs = buildPeakMs; out.cpuMs = cpuMs; out.endMs = endMs;
+    out.rampRows = ramps.count; out.rampMax = ROWS; out.quality = R.quality; out.scale = R.scale;
+    const lg = lightingOpt.current;
+    out.occUploads = lg && lg.occStats ? lg.occStats().uploads : 0;
+    out.occBytes = lg && lg.occStats ? lg.occStats().bytes : 0;
+    return out;
+  };
+  // Perf HUD: only on a test page, and only when the URL asks for it (?test&hud). See perfhud.js.
+  R.hud = null;
+  if (test && opts.hud !== false && typeof location !== 'undefined' && typeof document !== 'undefined'
+    && (opts.hud === true || new URLSearchParams(location.search).has('hud'))) R.hud = createPerfHud(R);
 
   R.warmUp = function warmUp() {
     // Draw one of each shape type and run every pass, so the driver builds all pipelines now.

@@ -28,12 +28,26 @@ float snap1(float v, float size) {
 void main() {
   float w = i0.z * uZoom, h = i0.w * uZoom;
   float rot = i1.y;
+  int type = int(i2.x + 0.5);
+  // Half size of the quad in the shape's own frame, plus 1 px. A thin long shape gets a thin long quad
+  // (round 6; it was a square round the diagonal, so a 400 x 2 strip ran the shape maths on 400 x 400 pixels).
+  vec2 he;
+  if (type == 1 || type == 4) he = vec2(w, h) * 0.5;        // rounded box; poly (the box of its points)
+  else if (type == 0) he = vec2(max(w, h), h) * 0.5;        // capsule: w = length, h = thickness
+  else he = vec2(w) * 0.5;                                  // ring, circle: w = diameter
+  he += 1.0;
+  float sw = w, sh = h;
   float q = floor(rot / 0.2617993878 + 0.5);               // 15 degree steps
-  if (abs(mod(q, 12.0)) == 6.0) { float t = w; w = h; h = t; } // 90 degree turn swaps axes
+  if (abs(mod(q, 12.0)) == 6.0) { sw = h; sh = w; }        // 90 degree turn swaps axes
   vec2 c = (i0.xy - uCam - uSize * 0.5) * uZoom + uSize * 0.5;
-  c = vec2(snap1(c.x, w), snap1(c.y, h));
-  float R = 0.5 * length(vec2(i0.z, i0.w)) * uZoom + 2.0;
-  vec2 s = c + aCorner * R;
+  // The centre is snapped by the parity of the size, so the edges of a box land on pixel edges.
+  // A poly has no such size: its points are offsets from the centre. Its centre goes to the nearest half px,
+  // so a centre given on a whole or a half px stays where it is and the points land where they are given.
+  if (type == 4) c = floor(c * 2.0 + 0.5) * 0.5;
+  else c = vec2(snap1(c.x, sw), snap1(c.y, sh));
+  float cs = cos(rot), sn = sin(rot);
+  vec2 lc = aCorner * he;
+  vec2 s = c + vec2(cs * lc.x - sn * lc.y, sn * lc.x + cs * lc.y);
   float z = clamp(i1.w, -2000.0, 2000.0);
   gl_Position = vec4(s.x / uSize.x * 2.0 - 1.0, s.y / uSize.y * 2.0 - 1.0, (0.5 - z / 4096.0) * 2.0 - 1.0, 1.0);
   fA = vec4(c, i0.zw * uZoom); fB = i1; fC = i2; fD = i3; fE = i4;
@@ -85,7 +99,7 @@ void main() {
   int type = int(fC.x + 0.5);
   int flags = int(fC.w + 0.5);
   int nm = flags & 3;
-  int mask = (flags >> 2) & 31;
+  int mask = ((flags >> 2) & 31) | (((flags >> 13) & 3) << 5);
   vec2 fl = vec2(((flags >> 7) & 1) == 1 ? -1.0 : 1.0, ((flags >> 8) & 1) == 1 ? -1.0 : 1.0);
   gN = (flags >> 9) & 15;
   gP[0] = fP0.xy * uZoom; gP[1] = fP0.zw * uZoom; gP[2] = fP1.xy * uZoom; gP[3] = fP1.zw * uZoom;
@@ -99,7 +113,9 @@ void main() {
   if (d > -0.001) discard;
   float bev = max(fB.z * uZoom, 0.5);
   vec2 n2 = vec2(0.0);
-  if (nm == 0 || nm == 1) {
+  // The normal is flat away from the edge (sdf: past the bevel; edge: past the edge band). Only pixels near
+  // the edge need the gradient, which is four more evaluations of the shape (round 6: same output, less work).
+  if ((nm == 0 && -d < bev) || (nm == 1 && -d < min(1.5 * uZoom, bev + 0.5))) {
     float e = 0.5;
     vec2 g = vec2(sdf(lp + vec2(e, 0.0), type, fA.zw, r) - sdf(lp - vec2(e, 0.0), type, fA.zw, r),
                   sdf(lp + vec2(0.0, e), type, fA.zw, r) - sdf(lp - vec2(0.0, e), type, fA.zw, r));
@@ -108,7 +124,7 @@ void main() {
       g /= gl2;
       g = Rm * (g * fl);
       if (nm == 0) n2 = g * (1.0 - clamp(-d / bev, 0.0, 1.0)) * 0.85;
-      else if (-d < min(1.5 * uZoom, bev + 0.5)) n2 = g * 0.8;
+      else n2 = g * 0.8;
     }
   }
   float hgt = clamp((fE.x + clamp(-d, 0.0, bev)) * 4.0 / 255.0, 0.0, 1.0);

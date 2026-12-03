@@ -2,10 +2,11 @@
 // Rule (engine-lighting spec): the 30-frame average stays over 12 ms for 2 s -> drop one level.
 export const LEVELS = ['low', 'medium', 'high'];
 
+// keySteps: samples of the key light march (round 6: 24, 32, 40; they were 8, 12, 16). See keyGeom in lightmath.js.
 export const QUALITY = Object.freeze({
-  low:    { steps: 8,  aoTaps: 0, soft: false, haloStrides: [2, 1], keySteps: 8 },
-  medium: { steps: 16, aoTaps: 4, soft: false, haloStrides: [4, 2, 1], keySteps: 12 },
-  high:   { steps: 24, aoTaps: 6, soft: true,  haloStrides: [4, 2, 1], keySteps: 16 },
+  low:    { steps: 8,  aoTaps: 0, soft: false, haloStrides: [2, 1], keySteps: 24 },
+  medium: { steps: 16, aoTaps: 4, soft: false, haloStrides: [4, 2, 1], keySteps: 32 },
+  high:   { steps: 24, aoTaps: 6, soft: true,  haloStrides: [4, 2, 1], keySteps: 40 },
 });
 
 export function createQualityLadder({ level = 'high', limitMs = 12, window = 30, holdSec = 2, auto = true, onChange = () => {} } = {}) {

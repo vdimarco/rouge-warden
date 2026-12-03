@@ -2,11 +2,12 @@
 // Checks: log-scale zoom, hero size, ruler numbers against SCALE.md, determinism, palette, API.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createDescent, descent, HOPS, LEAD, LEAD_MS, LEAD_IN, wantsLeadIn, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount, PRINT, roomAnchors } from '../../public/hairline/engine/descent/index.js';
+import inspector from 'node:inspector';
+import { createDescent, descent, LOOK_HOLD_MS, LOOK_BACK_MS, HOPS, LEAD, LEAD_MS, LEAD_IN, wantsLeadIn, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount, PRINT, roomAnchors } from '../../public/hairline/engine/descent/index.js';
 import { hopState, hopsFor, decadesOf, splitWeighted, SWAP_HALF, WINDOW_OPEN, WINDOW_FULL } from '../../public/hairline/engine/descent/hops.js';
-import { LADDER, LADDER_PX, ladderY, logPos, cardText, cardShapes, cardBox, CARD_Y } from '../../public/hairline/engine/descent/hud.js';
+import { LADDER, LADDER_PX, ladderY, logPos, cardText, cardShapes, cardBox, CARD_Y, HUD, PANEL_TICKS } from '../../public/hairline/engine/descent/hud.js';
 import { SWAP_GROUPS, groupOf, groupsDone, HERO_Z } from '../../public/hairline/engine/descent/hero.js';
-import { windowRect, HAIR } from '../../public/hairline/engine/descent/world.js';
+import { windowRect, HAIR, LATTICE, boreRadius } from '../../public/hairline/engine/descent/world.js';
 import { PLAN } from '../../public/hairline/engine/descent/target.js';
 import { ROOMS, ROOM_OF_VIEW, LOOK, SOLID_ROOM } from '../../public/hairline/engine/content/rooms.js';
 import { PLAN_LOOK } from '../../public/hairline/engine/views/plan.js';
@@ -27,8 +28,10 @@ const ALL = createDescent({ from: 'side', to: 'lattice', seed: 7 });
 t('three hops cover side to lattice; zoom is 3 to 4 decades', () => {
   assert.equal(ALL.hops.length, 3);
   const dec = ALL.hops.reduce((a, h) => a + decadesOf(h), 0);
-  assert.ok(dec >= 3 && dec <= 4, 'decades ' + dec);        // 100 nm/px to 0.05 nm/px = 3.3 decades (2000x)
-  assert.ok(Math.abs(dec - Math.log10(100 / 0.05)) < 1e-9);
+  // Round 6: hop 2 is a look ahead that ends at 1.6 nm / 24 px = 0.0667 nm/px (the 24 px rig is the 1.6 nm carrier
+  // to scale), not at the 0.05 nm/px of the tier D room. 100 / 0.0667 = 1500x, 3.18 decades. (Was 2000x.)
+  assert.ok(dec >= 3 && dec <= 4, 'decades ' + dec);
+  assert.ok(Math.abs(dec - Math.log10(100 / (TIERS.D.heroNm / 24))) < 1e-9);
 });
 
 t('log scale: nm per px falls strictly with t, and the log speed stays even', () => {
@@ -42,7 +45,7 @@ t('log scale: nm per px falls strictly with t, and the log speed stays even', ()
     if (i) steps.push(f.camera.decades - prevDec);
     prevDec = f.camera.decades;
   }
-  assert.ok(ALL.frame(0).camera.scale === 100 && Math.abs(ALL.frame(1).camera.scale - 0.05) < 1e-9);
+  assert.ok(ALL.frame(0).camera.scale === 100 && Math.abs(ALL.frame(1).camera.scale - 1.6 / 24) < 1e-9);   // round 6: the look-ahead end, see the first test
   // decades is per hop, so compare steps inside one hop (the middle third of each hop)
   for (let h = 0; h < 3; h++) {
     const a = Math.floor(N * (h + 0.0) / 3) + 2, b = Math.floor(N * (h + 1.0) / 3) - 2;
@@ -80,7 +83,11 @@ t('hop ends match the SCALE.md tier table', () => {
   const want = { A: '100 nm', B: '5 nm', C: '0.4167 nm', D: '0.05 nm' };
   for (const r of rows) assert.ok(r.includes('| ' + want[r[2]]), r);
   assert.equal(HOPS[0].s0, 100); assert.equal(HOPS[0].s1, 5);
-  assert.ok(Math.abs(HOPS[1].s1 - 200 / 480) < 1e-12); assert.equal(HOPS[2].s1, 0.05);
+  assert.ok(Math.abs(HOPS[1].s1 - 200 / 480) < 1e-12);
+  // Round 6 (new rule): hop 2 ends where the 24 px rig is the 1.6 nm carrier, so the zoom on the screen is the
+  // shrink ratio of SCALE.md, 10 nm / 1.6 nm = 6.25. The tier D row of SCALE.md (0.05 nm/px, 32 px hero) is unchanged.
+  assert.ok(Math.abs(HOPS[2].s1 - TIERS.D.heroNm / 24) < 1e-12 && Math.abs(HOPS[2].s0 / HOPS[2].s1 - 6.25) < 1e-9);
+  assert.ok(Math.abs(TIERS.C.heroNm / TIERS.D.heroNm - 6.25) < 1e-12 && Math.abs(HOPS[2].heroW[1] * HOPS[2].s1 - TIERS.D.heroNm) < 1e-12);
   // shrink ratios 20x, 10x (hero), 6.25x to the tier D stub. Carrier sizes are AUDIT A2: 2.0 um, 100 nm, 10 nm.
   assert.deepEqual([TIERS.A.heroNm, TIERS.B.heroNm, TIERS.C.heroNm, TIERS.D.heroNm], [2000, 100, 10, 1.6]);
   assert.equal(TIERS.A.heroNm / TIERS.B.heroNm, 20);
@@ -104,7 +111,8 @@ t('hero keeps its screen size while the world scales', () => {
   const d0 = createDescent({ from: 'side', to: 'plan' });
   for (let i = 0; i <= 50; i++) assert.equal(d0.frame(i / 50).state.hero.width, 20);
   // two zoom levels with the same pitch give the same hero shapes (zoom does not scale the hero)
-  const a = d0.frame(0.0), b = d0.frame(0.2);
+  // (round 6: the tilt of hop 0 starts at u 0.16, so the second frame is at u 0.14)
+  const a = d0.frame(0.0), b = d0.frame(0.14);
   assert.equal(a.state.pitchDeg, 0); assert.equal(b.state.pitchDeg, 0);
   assert.ok(a.camera.scale / b.camera.scale > 1.3);
   // The hero records are the rig parts. They carry an id such as 'visor'. The old check filtered by colour and
@@ -318,16 +326,21 @@ t('tier card: shown after the swap, names the tier you arrive in, also in revers
   const down = createDescent({ from: 'side', to: 'plan', seed: 2 }), noCard = createDescent({ from: 'side', to: 'plan', seed: 2, card: false });
   const extra = (u) => down.frame(u).shapes.length - noCard.frame(u).shapes.length;
   assert.equal(extra(hop.swap - 0.1), 0, 'no card before the swap');
-  // Round 5: while the card is up the scale ladder has no panel (one record less) and its marks are a step darker.
-  assert.equal(extra(hop.swap + 0.15), nCard - 1, 'card after the swap');
+  // Round 6 (new rule, critic descent 5): the scale rail never has a panel and is drawn at one strength, with or
+  // without the card. So the card adds exactly its own records. (Round 5 took the panel away under the card.)
+  assert.equal(extra(hop.swap + 0.15), nCard, 'card after the swap');
   const lad = (d) => d.frame(hop.swap + 0.15).shapes.filter((s) => s.x >= 424 && s.x <= 474 && s.y >= 32 && s.y <= 186 && s.z > 1000);
-  assert.ok(lad(noCard).some((s) => s.palette === SH.panel && s.w === 50) && !lad(down).some((s) => s.palette === SH.panel && s.w === 50), 'the ladder panel goes while the card is up');
-  assert.ok(lad(noCard).some((s) => s.palette === SH.visor) && !lad(down).some((s) => s.palette === SH.visor || s.palette === SH.ui), 'the ladder is dimmed while the card is up');
+  for (const d of [noCard, down]) {
+    assert.ok(!lad(d).some((s) => s.palette === SH.panel && s.w >= 40), 'the rail has no panel');
+    assert.ok(lad(d).some((s) => s.palette === SH.shellDark) && !lad(d).some((s) => s.palette === SH.ui), 'the rail marks are the dim step');
+    assert.ok(lad(d).some((s) => s.palette === SH.visor), 'the marker is the one bright mark of the rail');
+  }
+  assert.equal(JSON.stringify(lad(noCard)), JSON.stringify(lad(down)), 'the rail is the same under the card');
   assert.equal(extra(hop.swap + 0.4), 0, 'card goes away');
   // Reverse: play time runs from u = 1 to 0, so "after the swap" is u below the swap.
   const up = createDescent({ from: 'plan', to: 'side', seed: 2 }), upNo = createDescent({ from: 'plan', to: 'side', seed: 2, card: false });
   const tOf = (u) => 1 - u;
-  assert.equal(up.frame(tOf(hop.swap - 0.15)).shapes.length - upNo.frame(tOf(hop.swap - 0.15)).shapes.length, cardShapes(hop, true).length - 1);
+  assert.equal(up.frame(tOf(hop.swap - 0.15)).shapes.length - upNo.frame(tOf(hop.swap - 0.15)).shapes.length, cardShapes(hop, true).length);
   assert.equal(up.frame(tOf(hop.swap + 0.15)).shapes.length - upNo.frame(tOf(hop.swap + 0.15)).shapes.length, 0);
 });
 
@@ -472,12 +485,14 @@ t('lead-in (A5): starts at a 70 um hair cross section and ends exactly at the ti
   const a = hopState(LEAD, 1), b = hopState(HOPS[0], 0);
   assert.ok(Math.abs(a.s - b.s) < 1e-9); assert.equal(a.s, 100); assert.equal(a.pal, b.pal);
   assert.ok(Math.abs(a.pitch - b.pitch) < 1e-12 && Math.abs(a.yaw - b.yaw) < 1e-12 && Math.abs(a.ay - b.ay) < 1e-12 && Math.abs(a.heroW - b.heroW) < 1e-9);
-  const plain = createDescent({ from: 'side', to: 'plan', seed: 7 });
+  // (Round 6: the text panel depends on the tick of the play, and the lead-in shifts the ticks. The frames are
+  // compared with the panel held on in both.)
+  const plain = createDescent({ from: 'side', to: 'plan', seed: 7, panel: true }), leadP = createDescent({ from: 'side', to: 'plan', seed: 7, leadIn: true, panel: true });
   const strip = (f) => JSON.stringify(f.shapes.filter((x) => typeof x.id === 'string'));
   assert.equal(strip(LEADD.frame(tJoin)), strip(plain.frame(0)), 'the hero at the join is the hero of the hop start');
   // after the join the frames are the frames of the plain hop
   for (const u of [0.1, 0.5, 0.56, 0.9, 1]) {
-    assert.equal(JSON.stringify(LEADD.frame(LEADD.timeOf(1, u)).shapes), JSON.stringify(plain.frame(u).shapes), 'hop frame at u=' + u);
+    assert.equal(JSON.stringify(leadP.frame(leadP.timeOf(1, u)).shapes), JSON.stringify(plain.frame(u).shapes), 'hop frame at u=' + u);
   }
 });
 
@@ -546,6 +561,9 @@ t('scale bar: label times px is the true length at every moment, and it is drawn
     assert.equal(r.label, fmtLength(r.nm));
     assert.ok(r.px >= 56 && r.px <= 160, `${name} ${i}: bar ${r.px} px`);
     const bar = f.hud.boxes.find((b) => b.id === 'ruler.bar');
+    // Round 6 (new rule): the text panels, the ruler bar with them, are drawn only in the first and last 40 ticks
+    // of a play. In between the numbers stay in frame.hud.ruler and nothing of the ruler is drawn.
+    if (!f.hud.panel) { assert.ok(!bar && !f.hud.boxes.some((b) => b.id === 'ruler.0' || b.id === 'title'), `${name} ${i}: no ruler outside the panel ticks`); continue; }
     assert.ok(bar, 'the bar has a box');
     assert.ok(Math.abs(bar.w - r.px) <= 1, `${name} ${i}: bar drawn ${bar.w} px, wants ${r.px}`);
     const lab = f.hud.boxes.find((b) => b.id === 'ruler.0');
@@ -694,8 +712,11 @@ t('window: the next tier is a patch under the hero that grows with the zoom and 
     const w0 = d.frame(0).state.window;
     assert.ok(w0 && w0.open === 0, 'the window is there from the start, closed');
     // closed, it is exactly the screen of the next tier: 480 px at hop.s1
-    assert.ok(Math.abs((w0.x1 - w0.x0) - 480 * hop.s1) < 1e-9 && Math.abs((w0.y1 - w0.y0) - 270 * hop.s1) < 1e-9, JSON.stringify(w0));
-    assert.ok(Math.abs((w0.x1 - w0.x0) / hop.s0 - 480 * hop.s1 / hop.s0) < 1e-9);
+    // Round 6 (new rule): hop 1 opens the port ring of the plan room (a circle, hop.bore = 11 room px of nm) and
+    // hop 2 the dark seat of the solid room's port (hop.seat). Only hop 0 still starts as the next tier's screen.
+    if (hop.bore) assert.ok(Math.abs(w0.r - hop.bore) < 1e-9 && Math.abs(hop.bore / hop.s0 - 11) < 1e-9 && Math.abs((w0.x1 - w0.x0) - 2 * hop.bore) < 1e-9, JSON.stringify(w0));
+    else if (hop.seat) assert.ok(Math.abs((w0.x1 - w0.x0) - 2 * hop.seat) < 1e-9 && Math.abs((w0.y1 - w0.y0) - 2 * hop.seat) < 1e-9, JSON.stringify(w0));
+    else assert.ok(Math.abs((w0.x1 - w0.x0) - 480 * hop.s1) < 1e-9 && Math.abs((w0.y1 - w0.y0) - 270 * hop.s1) < 1e-9, JSON.stringify(w0));
     let prevPx = 0, openAt = null;
     for (let i = 0; i <= 400; i++) {
       const u = (hop.swap - 1e-6) * i / 400, f = d.frame(u), w = f.state.window;
@@ -720,7 +741,8 @@ t('window: the next tier is a patch under the hero that grows with the zoom and 
     // the window brings shapes of the next tier: more world shapes with it than the old world alone has at u = 0
     const a = d.frame(hop.swap - WINDOW_OPEN / 2), b = d.frame(hop.swap - 0.001), c = d.frame(hop.swap + 0.001);
     // (the solid room is one slab and one stack: its outline is about 100 records; hop 1 had no window before round 5)
-    const least = hop.id === 'plan-solid' ? 60 : 200;
+    // (round 6: the outline of the solid room is 60 records now, the old side quads of the slab are gone: least 50)
+    const least = hop.id === 'plan-solid' ? 50 : 200;
     assert.ok(a.state.layers.world > least && b.state.layers.world > least, `${hop.id}: ${a.state.layers.world}, ${b.state.layers.world}`);
     // across the swap the world keeps its place: the count of world shapes changes by under a quarter
     assert.ok(Math.abs(b.state.layers.world - c.state.layers.world) / c.state.layers.world < 0.25, `world shapes before ${b.state.layers.world} and after ${c.state.layers.world} the swap`);
@@ -801,18 +823,19 @@ t('ramp table: a run empties it on its first frame and when it ends, and no fram
   assert.equal(calls.filter((c) => c[0] === 'pal').length, 1, 'no palette change in a hop between two B1 rooms');
   h.skip();
   assert.deepEqual(calls[calls.length - 1], ['pal', 'B1'], 'the end empties the table for the room');
-  // A hop that changes the palette (the lattice stub is B3) resets once at the swap.
+  // Round 6 (new rule): the lattice vista is drawn in B1 like the room it is under (its roles are the B1 teals),
+  // so the hop into it never changes the palette: one reset at the start, none at the swap. (Was B1 then B3.)
   calls.length = 0; r.paletteId = 'B1';
   const h2 = descent.run(r, 'solid', 'lattice', { seed: 3, draw: false, duration: 3000 });
   h2.draw(); h2.seek(0.5); h2.draw(); h2.seek(0.9); h2.draw(); h2.seek(0.95); h2.draw();
-  assert.deepEqual(calls.filter((c) => c[0] === 'pal'), [['pal', 'B1'], ['pal', 'B3']], 'the palette change resets once');
+  assert.deepEqual(calls.filter((c) => c[0] === 'pal'), [['pal', 'B1']], 'no palette change, one reset');
   h2.skip();
-  assert.deepEqual(calls[calls.length - 1], ['pal', 'B3']);
+  assert.deepEqual(calls[calls.length - 1], ['pal', 'B1']);
 });
 
 // ------------------------------------------------------------------ round 5
 t('round 5: each tier is drawn in the palette of its room, and no record is magenta', () => {
-  assert.deepEqual(HOPS.map((h) => h.pal), [['B1', 'B1'], ['B1', 'B1'], ['B1', 'B3']], 'the three demo rooms are biome B1; the lattice stub is B3');
+  assert.deepEqual(HOPS.map((h) => h.pal), [['B1', 'B1'], ['B1', 'B1'], ['B1', 'B1']], 'the three demo rooms are biome B1; round 6: the lattice vista under the solid room is B1 too');
   for (const v of ['side', 'plan', 'solid']) assert.equal(ROOMS[ROOM_OF_VIEW[v]].biome, 'B1');
   assert.deepEqual([...BANNED].sort(), ['#6a1a6a', '#c03ab0', '#ff8ae8', '#ff8fb0']);
   for (const pal of ['B1', 'B2', 'B3']) for (const hex of rolesHexes(pal)) assert.ok(!BANNED.includes(hex), `role colour ${hex} of ${pal} is banned`);
@@ -869,12 +892,24 @@ t('round 5: a hop ends on the room outline at the room\'s place, then the detail
   let found = 0;
   for (const r of PLAN.walls) {
     const x0 = Math.max(-6, r.x), x1 = Math.min(486, r.x + r.w), y0 = Math.max(-6, r.y - 1), y1 = Math.min(276, r.y + r.h - 1);
-    if (end0.some((s) => s.type === 'rbox' && s.x === (x0 + x1) / 2 && s.y === (y0 + y1) / 2 && s.w === x1 - x0 && s.h === y1 - y0 && s.palette === LOOK.copper[2])) found++;
+    if (end0.some((s) => s.type === 'rbox' && s.x === (x0 + x1) / 2 && s.y === (y0 + y1) / 2 && s.w === x1 - x0 && s.h === y1 - y0 && s.palette === LOOK.copper[1])) found++;   // round 6: the plan frame's darker copper (was copper[2])
   }
   assert.equal(found, PLAN.walls.length, `wall blocks at their room px: ${found} of ${PLAN.walls.length}`);
+  // Round 6 (critic, descent 3): the wires have bevels. Each wall 4 px or taller has a 1 px lit far edge and a 1 px dark near edge.
+  const tall = PLAN.walls.filter((r) => r.h >= 4 && r.y >= 0 && r.y + r.h <= 270 && r.x >= 0 && r.x + r.w <= 480);
+  assert.ok(tall.length >= 10);
+  for (const r of tall) {
+    const edges = end0.filter((s) => s.h === 1 && s.w === r.w && s.x === r.x + r.w / 2 && s.y >= r.y - 2 && s.y <= r.y + r.h);
+    assert.ok(edges.some((s) => s.palette === ROLES.frame.B1[1]) && edges.some((s) => s.palette === ROLES.trace.B1[0]), `bevel edges of the wire at ${r.x},${r.y}: ${JSON.stringify(edges.map((s) => [s.y, s.palette]))}`);
+  }
   // the floor zones are at their room px too: the first row of the centre zone
   const cz = PLAN.zones.cen;
-  assert.ok(end0.some((s) => s.palette === PLAN_LOOK.floorCen[2] && s.x === (cz[0] + cz[2]) / 2 && s.y === (cz[1] + cz[3]) / 2 - 1 && s.w === cz[2] - cz[0]), 'centre zone');
+  // Round 6: the plan room draws its floor in #433c50 with one lit zone (#524a60) in the middle, not the round 5
+  // centre rectangle in floorCen. The descent ends on that: floor step 2 as the ground, the lit zone in bands
+  // centred on the centre zone, inside it.
+  assert.equal(PLAN_LOOK.floor[4], ROLES.floor.B1[3]); assert.equal(PLAN_LOOK.floor[2], ROLES.floor.B1[2]);
+  const lit = end0.filter((s) => s.palette === PLAN_LOOK.floor[4] && s.type === 'rbox' && s.w > 100);
+  assert.ok(lit.length >= 4 && lit.every((s) => s.x === (cz[0] + cz[2]) / 2 && s.x - s.w / 2 >= cz[0] && s.x + s.w / 2 <= cz[2] && s.y >= cz[1] && s.y <= cz[3]), 'the lit zone of the floor');
   // the print: nothing of the detail before the last 20 ticks, all of it at the end, and a print line between
   const lampGlow = (f) => worldOf(f).filter((s) => s.emissive && s.palette === '#3fe0ff' && s.w < 100).length;   // (not the print line)
   assert.ok(worldOf(d0.frame(1 - PRINT / 2)).some((s) => s.emissive && s.palette === '#3fe0ff' && s.w > 300 && s.h <= 3), 'the print line');
@@ -920,7 +955,8 @@ t('round 5: hair of cuticle scales, copper grains in three steps with dark bound
     // a grain is a polygon that takes the key shadow: its ramp has the darker steps under its colour
     const grains = w.filter((s) => s.type === 'poly' && s.ramp && s.ramp[0] !== s.ramp[2] && M.includes(s.palette));
     const steps = new Set(grains.map((s) => s.palette));
-    assert.ok(grains.length >= 15 && steps.size >= 3, `u=${u}: ${grains.length} grains in ${steps.size} copper steps`);
+    // (round 6: the grains are a tiling of bigger hexes and the ones at the frame edge are teal or dark, so 10 is the least)
+    assert.ok(grains.length >= 10 && steps.size >= 3, `u=${u}: ${grains.length} grains in ${steps.size} copper steps`);
     for (const s of grains) assert.equal(s.mask, 'none', 'a grain has no ink outline: the boundary is the pad colour');
     assert.ok(w.some((s) => s.palette === M[0] && s.w * s.h > 20000), 'the dark copper ground of the pad');
     assert.ok(w.some((s) => ROLES.diel.B1.includes(s.palette) && s.type === 'poly' && s.ramp[0] !== s.ramp[2]), 'teal grains at the far edge of the field');
@@ -955,7 +991,11 @@ t('round 5: small text panels, nothing at the lower left, the ladder is dimmed u
   for (const [name, d] of ROUTES) for (let i = 0; i <= 120; i++) {
     const f = d.frame(i / 120), B = f.hud.boxes;
     const fixed = B.filter((b) => b.kind === 'panel' && ['title', 'ruler', 'ladder'].includes(b.id));
-    assert.equal(fixed.length, 3);
+    // Round 6 (new rule, critic descent 5): the title and the ruler panel are drawn only in the first and the last 40
+    // ticks of a play; the rail keeps its reserved box (40 px wide, no panel record) on every frame.
+    assert.equal(fixed.length, f.hud.panel ? 3 : 1);
+    assert.equal(B.find((b) => b.id === 'ladder').w, 40, 'the rail is 40 px wide');
+    if (!f.hud.panel) { assert.ok(!B.some((b) => b.id === 'title' || b.id === 'ruler')); continue; }
     const area = fixed.reduce((a, b) => a + b.w * b.h, 0) / (480 * 270);
     worst = Math.max(worst, area);
     assert.ok(area < 0.125, `${name} ${i}: the three panels cover ${(area * 100).toFixed(1)} % of the screen`);
@@ -999,6 +1039,157 @@ t('round 5: the play path reuses its buffers, and its frames are the snapshot fr
   const h = descent.run(r, 'side', 'plan', { draw: false, leadIn: false });
   h.draw(); h.seek(0.5); h.draw();
   assert.ok(seen[0] === seen[1], 'the run hands the renderer the same array each frame');
+});
+
+// ------------------------------------------------------------------ round 6
+const worldOf6 = (f) => f.shapes.slice(f.state.layers.far + f.state.layers.motes, f.state.layers.far + f.state.layers.motes + f.state.layers.world);
+
+t('round 6: hop 2 is a look ahead: 6.25x down to the silicon surface, a held vista, and back to the solid room', () => {
+  const hop = HOPS[2], S1 = TIERS.D.heroNm / 24;
+  assert.ok(hop.look && hop.window && Math.abs(hop.s0 / hop.s1 - 6.25) < 1e-9);
+  const d = createDescent({ from: 'solid', to: 'lattice', lookAhead: true, seed: 3 }), plain = createDescent({ from: 'solid', to: 'lattice', seed: 3 });
+  assert.ok(d.lookAhead && !plain.lookAhead, 'a look ahead only when asked for');
+  assert.ok(!createDescent({ from: 'lattice', to: 'solid', lookAhead: true }).lookAhead, 'never going up');
+  assert.ok(!createDescent({ from: 'side', to: 'plan', lookAhead: true }).lookAhead, 'only a route that ends in the lattice');
+  assert.ok(Math.abs(d.duration - plain.duration - (LOOK_HOLD_MS + LOOK_BACK_MS) / 1000) < 1e-9, 'the hold and the way back are added to the play');
+  // the way down is the plain hop
+  const tDown = d.timeOf(0, 1), down = d.frame(tDown);
+  assert.ok(Math.abs(tDown - 3 / 5) < 1e-9);
+  assert.equal(down.state.world, 'lattice'); assert.ok(Math.abs(down.camera.scale - S1) < 1e-12); assert.equal(down.state.look, 0);
+  for (const u of [0, 0.3, 0.6, 0.9]) assert.ok(Math.abs(d.frame(d.timeOf(0, u)).camera.scale - plain.frame(u).camera.scale) < 1e-12);
+  // the carrier is to scale in the vista: the 24 px rig is 1.6 nm
+  assert.equal(down.state.hero.width, 24); assert.ok(Math.abs(down.state.hero.width * down.camera.scale - TIERS.D.heroNm) < 1e-9);
+  // the hold: the camera stands still, the state says so, and the dimers flip (same count of shapes, other shapes)
+  const h1 = d.frame(d.timeOfLook('hold', 0.1)), h2 = d.frame(d.timeOfLook('hold', 0.7));
+  for (const h of [h1, h2]) { assert.equal(h.state.look, 1); assert.ok(Math.abs(h.camera.scale - S1) < 1e-12); assert.equal(h.state.world, 'lattice'); assert.deepEqual(h.state.anchor, down.state.anchor); }
+  assert.ok(Math.abs(h1.state.hold - 0.1) < 1e-9 && Math.abs(h2.state.hold - 0.7) < 1e-9);
+  assert.equal(h1.state.layers.world, h2.state.layers.world);
+  assert.notEqual(JSON.stringify(worldOf6(h1)), JSON.stringify(worldOf6(h2)), 'the dimers flip while the vista is held');
+  // the way back: the scale rises strictly and the play ends as it began, in the solid room
+  let prev = S1;
+  for (let i = 1; i <= 60; i++) { const f = d.frame(d.timeOfLook('back', i / 60)); assert.equal(f.state.look, 2); assert.ok(f.camera.scale > prev, 'back ' + i); prev = f.camera.scale; }
+  const a = d.frame(0), z = d.frame(1);
+  assert.equal(z.state.world, 'solid'); assert.equal(z.camera.scale, TIERS.C.nmPerPx); assert.equal(z.view, 'solid');
+  assert.equal(JSON.stringify(z.shapes), JSON.stringify(a.shapes), 'the last frame is the first frame: the room the hero left');
+  // every colour of the look ahead is a B1 colour, and no frame is over the shape budget
+  const N = 300; let peak = 0;
+  for (let i = 0; i <= N; i++) { const f = d.frame(i / N); peak = Math.max(peak, f.shapes.length); for (const sh of f.shapes) assert.ok(isInPalette('B1', sh.palette), `look ahead ${i}: ${sh.palette}`); }
+  assert.ok(peak <= 8000, 'peak shapes ' + peak);
+  console.log('   look ahead: peak shapes', peak);
+  // descent.run looks ahead by default when it is sent to the lattice, and can be told not to
+  const r = { paletteId: 'B1', begin() {}, end() {}, drawShape() {}, setPalette() {} };
+  assert.ok(descent.run(r, 'solid', 'lattice', { draw: false }).descent.lookAhead);
+  assert.ok(!descent.run(r, 'solid', 'lattice', { draw: false, lookAhead: false }).descent.lookAhead);
+});
+
+t('round 6: the lattice vista is the Si(100) surface from the lattice constant, with new detail at each size', () => {
+  const a = SCALE.siCellNm;
+  assert.ok(Math.abs(LATTICE.cell - a / Math.SQRT2) < 1e-12 && Math.abs(LATTICE.row - 2 * a / Math.SQRT2) < 1e-12 && Math.abs(LATTICE.step - a / 4) < 1e-12);
+  assert.ok(Math.abs(LATTICE.cell - 0.384) < 0.001 && Math.abs(LATTICE.row - 0.768) < 0.001 && Math.abs(LATTICE.step - 0.136) < 0.001);
+  const d = createDescent({ from: 'solid', to: 'lattice', seed: 3 }), F = ROLES.fin.B1, A = ROLES.atom.B1, T = ROLES.diel.B1;
+  const count = (f) => { const w = worldOf6(f); return { terr: new Set(w.filter((s) => T.includes(s.palette)).map((s) => s.palette)).size, beads: w.filter((s) => (s.palette === F[1] || s.palette === F[2]) && s.w <= 12 && s.h <= 12).length, atoms: w.filter((s) => (s.palette === A[2] || s.palette === A[3]) && s.w <= 4 && s.h <= 4).length }; };
+  // at the end: a row is 11.5 px and a dimer 5.8 px, so the terraces, the dimers and the atom pairs are all drawn
+  const end = d.frame(1), ce = count(end);
+  assert.ok(Math.abs(LATTICE.row / end.camera.scale - 11.52) < 0.01);
+  assert.ok(ce.terr >= 2 && ce.beads >= 300 && ce.atoms >= 40, JSON.stringify(ce));
+  // just after the swap a dimer is under 4.6 px: dimers, no atoms yet. Each size adds detail, none is lost.
+  const mid = d.frame(HOPS[2].swap + 0.02), cm = count(mid);
+  assert.ok(LATTICE.cell / mid.camera.scale >= 3 && LATTICE.cell / mid.camera.scale < 4.6, 'a dimer is ' + LATTICE.cell / mid.camera.scale + ' px');
+  assert.ok(cm.beads >= 300 && cm.atoms === 0 && cm.terr >= 2, JSON.stringify(cm));
+  // the light is the carrier's: lit dimers are nearer to the hero than the dim ones, on average by more than 40 px
+  const w = worldOf6(end), hx = end.state.anchor.x, hy = end.state.anchor.y - 8;
+  const mean = (col) => { const b = w.filter((s) => s.palette === col && s.w <= 12 && s.h <= 12); return b.reduce((q, s) => q + Math.hypot(s.x - hx, s.y - hy), 0) / b.length; };
+  assert.ok(mean(F[1]) - mean(F[2]) > 40, `lit dimers at ${mean(F[2]).toFixed(0)} px, dim ones at ${mean(F[1]).toFixed(0)} px`);
+  // before the swap the vista is inside the seat of the port: the window starts as the seat, 11 room px x sqrt(2)
+  assert.ok(Math.abs(HOPS[2].seat - 11 * Math.SQRT2 * TIERS.C.nmPerPx) < 1e-12);
+});
+
+t('round 6: hop 1 opens the port ring (a circle that grows), not a rectangle', () => {
+  const hop = HOPS[1], d = createDescent({ from: 'plan', to: 'solid', seed: 3 });
+  assert.ok(Math.abs(hop.bore / TIERS.B.nmPerPx - 11) < 1e-9, 'the bore starts as the dark middle of the port, 11 room px');
+  let prev = 0;
+  for (let i = 0; i <= 100; i++) {
+    const u = (hop.swap - 1e-6) * i / 100, f = d.frame(u), w = f.state.window, st = hopState(hop, u);
+    assert.ok(Math.abs(w.r - boreRadius(hop, st)) < 1e-9 && Math.abs(w.x1 - w.r) < 1e-9 && Math.abs(w.y0 + w.r) < 1e-9, 'the window is the square round the bore');
+    const px = w.r / f.camera.scale;
+    assert.ok(px >= prev - 1e-9, `the bore only grows on the screen: ${px} after ${prev}`); prev = px;
+  }
+  assert.ok(prev > 276, 'the bore is past the corners of the screen at the swap: ' + prev);
+  // half open: the ring is drawn (ink and the grey of the port ring) and the deck of the solid room is inside it
+  let uh = hop.swap - WINDOW_OPEN; while (d.frame(uh).state.window.r / d.frame(uh).camera.scale < 60) uh += 0.002;
+  const half = d.frame(uh), w = worldOf6(half), r = half.state.window.r / half.camera.scale, ax = half.state.anchor.x, ay = half.state.anchor.y;
+  assert.ok(r > 14 && r < 240, 'bore radius ' + r);
+  assert.ok(w.some((s) => ROLES.barrier.B1.includes(s.palette)), 'the port ring');
+  const deck = w.filter((s) => s.palette === LOOK.deck[3]);   // the top of the deck of the solid room
+  assert.ok(deck.length > 0, 'the deck is printed inside the ring');
+  for (const s of deck) assert.ok(Math.abs(s.x - ax) <= r * 1.5 + s.w / 2 + 2 && Math.abs(s.y - ay) <= r * 1.5 + s.h / 2 + 2, `deck record outside the ring: ${s.x},${s.y}`);
+});
+
+t('round 6: one 40 px scale rail at the dim step, the text panel only in the first and last 40 ticks', () => {
+  assert.equal(PANEL_TICKS, 40); assert.equal(HUD.ladder.w, 40);
+  for (const [name, d] of [...ROUTES, ['look', createDescent({ from: 'solid', to: 'lattice', lookAhead: true, seed: 5 })]]) {
+    const ticks = Math.round(d.duration * 60);
+    for (let k = 0; k <= ticks; k++) {
+      const f = d.frame(k / ticks), B = f.hud.boxes, want = k <= PANEL_TICKS || k >= ticks - PANEL_TICKS;
+      assert.equal(f.hud.panel, want, `${name} tick ${k} of ${ticks}`);
+      assert.equal(B.some((b) => b.id === 'title'), want); assert.equal(B.some((b) => b.id === 'ruler.bar'), want);
+      const rail = B.filter((b) => b.id === 'ladder');
+      assert.equal(rail.length, 1, 'one rail'); assert.equal(rail[0].w, 40); assert.equal(rail[0].x + rail[0].w, 476);
+      if (k % 20) continue;
+      // the rail is drawn in the dim step with one bright marker, and has no panel record
+      const L = f.state.layers, h0 = L.far + L.motes + L.world + L.hero + L.near, hud = f.shapes.slice(h0, h0 + L.hud).filter((s) => s.x >= 436 && s.x <= 476 && s.y >= 32 && s.y <= 168);
+      assert.ok(hud.length > 10 && !hud.some((s) => s.palette === SH.panel && s.w >= 30), `${name} ${k}: no rail panel`);
+      const dim = hud.filter((s) => s.palette === SH.shellDark).length, bright = hud.filter((s) => s.palette === SH.visor || s.palette === SH.ui).length;
+      assert.ok(dim >= hud.length * 0.8 && bright >= 1 && bright <= 4, `${name} ${k}: ${dim} dim and ${bright} bright of ${hud.length}`);
+    }
+  }
+  // cfg.panel holds the panel on (true) or off (false) for a whole play
+  assert.ok(createDescent({ from: 'side', to: 'plan', panel: true }).frame(0.5).hud.panel);
+  assert.ok(!createDescent({ from: 'side', to: 'plan', panel: false }).frame(0).hud.panel);
+});
+
+// Sampled allocation of a block of pooled frames, garbage included, split by the module that allocated.
+async function allocOf(d, N, passes) {
+  const session = new inspector.Session(); session.connect();
+  const post = (m, p) => new Promise((res, rej) => session.post(m, p, (e, r) => (e ? rej(e) : res(r))));
+  await post('HeapProfiler.startSampling', { samplingInterval: 512, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+  for (let p = 0; p < passes; p++) for (let i = 0; i <= N; i++) d.play(i / N);
+  const { profile } = await post('HeapProfiler.stopSampling'); session.disconnect();
+  let own = 0, other = 0;
+  (function walk(nd) { if (/\/engine\/descent\//.test(nd.callFrame.url)) own += nd.selfSize; else other += nd.selfSize; nd.children.forEach(walk); })(profile.head);
+  return { own: own / (passes * (N + 1)), other: other / (passes * (N + 1)) };
+}
+const ALLOC = [];
+for (const [name, cfg, budget] of [['lead and hop 0', { from: 'side', to: 'plan', seed: 7, leadIn: true }, 90000], ['hop 1', { from: 'plan', to: 'solid', seed: 7 }, 30000], ['look ahead', { from: 'solid', to: 'lattice', seed: 7, lookAhead: true }, 45000]]) {
+  const d = createDescent(cfg), N = Math.round(d.duration * 60);
+  for (let p = 0; p < 12; p++) for (let i = 0; i <= N; i++) d.play(i / N);
+  ALLOC.push({ name, d, N, budget, got: await allocOf(d, N, 4) });
+}
+
+t('round 6: a descent reuses every buffer: a second pass adds no record, box, point array, string or painter slot', () => {
+  for (const { name, d, N } of ALLOC) {
+    const before = d.poolStats(), first = d.play(0), shapes = first.shapes, rec0 = shapes[0], recs = [];
+    for (let i = 0; i <= N; i++) { const f = d.play(i / N); assert.ok(f === first && f.shapes === shapes, 'one frame object and one shape list'); if (i % 30 === 0) recs.push(f.shapes[f.shapes.length - 1]); }
+    assert.deepEqual(d.poolStats(), before, name + ': the pool did not grow in a pass over every tick');
+    assert.ok(before.records > 900 && before.boxes > 10 && before.points > 100 && before.strings > 20, JSON.stringify(before));
+    // the records are the same objects on the next pass
+    assert.ok(d.play(0).shapes[0] === rec0);
+    for (let i = 0, k = 0; i <= N; i += 30, k++) { const f = d.play(i / N); assert.ok(f.shapes[f.shapes.length - 1] === recs[k], name + ': the record of tick ' + i + ' is reused'); }
+    const last = d.play(1);
+    assert.equal(shapes.length, last.state.shapeCount, 'the list is as long as the frame');
+  }
+});
+
+t('round 6: allocation of a pooled frame, garbage counted (a gross budget: numbers the engine boxes are in it)', () => {
+  // Measured with the sampling heap profiler, 4 passes over every tick after 12 warm passes. What is left in the
+  // descent's own code are numbers the engine boxes when a fraction goes through a call it did not inline. No
+  // record, array, string or closure is made (the test before this one). The budgets are about 1.5 times the
+  // measured values (60, 18 and 29 KB a frame); before the round 6 pooling the three were about 132, 100 and
+  // (with the new vista) 221 KB a frame, the hero rig included.
+  for (const { name, budget, got } of ALLOC) {
+    console.log(`   ${name}: ${Math.round(got.own)} B a frame in descent/, ${Math.round(got.other)} B in other modules (the hero rig)`);
+    assert.ok(got.own < budget, `${name}: ${Math.round(got.own)} B a frame, budget ${budget}`);
+  }
 });
 
 console.log(`\n${n} descent tests passed`);

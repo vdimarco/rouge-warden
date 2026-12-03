@@ -12,10 +12,18 @@
 // in prepare(). That covers colour ramps, masks, bevels, per-bone lists and spike fans. A frame only
 // does the bone math and makes one plain object per record. Ramp arrays are shared and frozen, so a
 // caller must not edit them.
+//
+// Pooled calls (round 6): buildShapes(rig, pose, origin, opts, out) and buildLights(..., out) fill the
+// array `out` and make nothing new once the pool has grown: the records, their point lists and their
+// emissive objects are kept on `out.pool` and used again by the next call with the same array.
+// Without `out` both work as before and return a new array of new records.
 
 import { lerp, clamp } from './math.js';
 import { mulberry32 } from '../core/rng.js';
 import { buildTQ, lightsTQ } from './tq.js';
+import { poolOf, blankRecord, blankLight } from './pool.js';
+
+export { poolOf } from './pool.js';
 
 const FLASH_HEX = '#ffffff';
 const DEG = Math.PI / 180;
@@ -167,9 +175,9 @@ export function partLook(rig, part, opts = {}) {
 // The draw state of one buildShapes call. One object, reused, so a frame makes no helper objects.
 
 const S = {
-  rig: null, pose: null, out: null, view: 'side', is3: false,
+  rig: null, pose: null, out: null, pool: null, n: 0, emisDyn: false, emisCol: null, emisK: 0, view: 'side', is3: false,
   ox: 0, oy: 0, f: 1, sqx: 1, sqy: 1, lean: 0.33, cph: 1, sph: 0, cyaw: 1, syaw: 0,
-  zBase: 100, flashOn: false, occ: false,
+  zBase: 100, flashOn: false, occ: false, npt: 0,
   pp: null, look: null, sc: 1, emis: null, mask: 'none',
 };
 // Scratch vectors. Each helper says which ones it writes.
@@ -219,11 +227,51 @@ function setSpace(rig, pose, origin, opts) {
   S.cyaw = Math.cos(yaw); S.syaw = Math.sin(yaw);
 }
 
+function nextRecord() {
+  const pool = S.pool, i = S.n++;
+  let o = pool[i];
+  if (!o) pool[i] = o = blankRecord();
+  S.out[i] = o;
+  return o;
+}
+const PT = [];                     // the points of the poly being built
+const SPK = [0, 0, 0, 0, 0, 0];    // one spike triangle
+
+function pushPooled(type, x, y, w, h, r, rot, pts, depth, zOff) {
+  const pp = S.pp, L = S.look;
+  const o = nextRecord();
+  o.type = type; o.x = x; o.y = y;
+  o.w = undefined; o.h = undefined; o.r = undefined; o.rot = undefined; o.pts = undefined;
+  if (type === 'poly') {
+    const n = S.npt;
+    let own = o.ptsOwn;
+    if (!own || own.length !== n) own = o.ptsOwn = new Array(n);   // a part keeps its point count, so this runs once
+    for (let i = 0; i < n; i++) own[i] = pts[i];
+    o.pts = own;
+  } else {
+    o.w = w;
+    if (type !== 'circle') o.h = h;
+    if (type === 'rbox') o.r = r;
+    if (rot !== undefined && (type === 'rbox' || type === 'capsule')) o.rot = rot;
+  }
+  if (L.palette) { o.palette = L.palette; o.ramp = undefined; } else { o.ramp = L.ramp; o.palette = undefined; }
+  o.step = L.step;
+  o.normalMode = pp.normalMode; o.bevel = pp.bevel; o.id = pp.id;
+  if (S.emisDyn) {
+    const e = o.emisOwn || (o.emisOwn = { color: '', k: 0 });
+    e.color = S.emisCol; e.k = S.emisK; o.emissive = e;
+  } else o.emissive = S.emis || undefined;
+  o.mask = S.mask;
+  o.z = S.is3 ? S.zBase + Math.round(depth * 2) + pp.zb : S.zBase + pp.z + zOff;
+  o.height = undefined; o.material = undefined; o.flip = undefined;
+}
+
 // One record. The field set is fixed. `pts` is only on a poly.
 function push(type, x, y, w, h, r, rot, pts, depth, zOff) {
+  if (S.pool) { pushPooled(type, x, y, w, h, r, rot, pts, depth, zOff); return; }
   const pp = S.pp, L = S.look;
   const o = { type, x, y };
-  if (type === 'poly') o.pts = pts;
+  if (type === 'poly') o.pts = pts.slice(0, S.npt);
   else {
     o.w = w;
     if (type !== 'circle') o.h = h;
@@ -239,42 +287,54 @@ function push(type, x, y, w, h, r, rot, pts, depth, zOff) {
   S.out.push(o);
 }
 
+function emissiveK(e, pose) {
+  let k = e.k;
+  if (e.kLatch !== undefined) k = lerp(k, e.kLatch, pose.params.latch ?? 0);
+  if (e.gain) k *= 0.2 + 0.8 * (pose.params.gain ?? 0);
+  return k;
+}
 function emissiveNow(pp, pose) {
   const e = pp.emis;
   if (!e) return null;
   if (!e.dyn) return e.fixed;
-  let k = e.k;
-  if (e.kLatch !== undefined) k = lerp(k, e.kLatch, pose.params.latch ?? 0);
-  if (e.gain) k *= 0.2 + 0.8 * (pose.params.gain ?? 0);
-  return { color: e.color, k };
+  return { color: e.color, k: emissiveK(e, pose) };
 }
 
-export function buildShapes(rig, pose, origin, opts = {}) {
+// out (optional, round 6): an array to fill. Its records are reused by the next call with the same array
+// (see the note at the top). Use the records before that next call. Returns out, or a new array.
+export function buildShapes(rig, pose, origin, opts = {}, out = null) {
   const P = prepare(rig, opts.biome);
-  if (rig.src.draw === 'tq') return buildTQ(P, rig, pose, origin, opts);   // the plan view hero: one pose per facing (tq.js)
+  if (rig.src.draw === 'tq') return buildTQ(P, rig, pose, origin, opts, out);   // the plan view hero: one pose per facing (tq.js)
   setSpace(rig, pose, origin, opts);
   S.zBase = opts.zBase ?? 100;
   S.flashOn = !!opts.flash; S.occ = !!opts.occluder;
-  const out = S.out = [];
-  for (const pp of P.parts) {
+  S.pool = out ? poolOf(out) : null; S.n = 0;
+  out = S.out = out || [];
+  const parts = P.parts;
+  for (let pi = 0; pi < parts.length; pi++) {
+    const pp = parts[pi];
     if (pp.when && !partActive(pp.part, pose, opts)) continue;
     S.pp = pp;
     S.look = S.flashOn ? pp.flash : pp.look;
-    S.emis = S.flashOn ? null : emissiveNow(pp, pose);
+    S.emisDyn = false;
+    if (S.flashOn || !pp.emis) S.emis = null;
+    else if (!S.pool || !pp.emis.dyn) S.emis = emissiveNow(pp, pose);
+    else { S.emis = null; S.emisDyn = true; S.emisCol = pp.emis.color; S.emisK = emissiveK(pp.emis, pose); }
     S.sc = pp.scaleOf ? pp.scaleOf(pose.params[pp.scaleParam] ?? 1) : 1;
     S.mask = S.occ && pp.masks ? pp.masks : S.look.mask;
     const wb = pose.bones[pp.bone];
     if (pp.perBone) {
-      for (const pb of pp.perBone) drawPrim(pb.prim, pose.bones[pb.id], pp.at, pb.id);
+      for (let k = 0; k < pp.perBone.length; k++) { const pb = pp.perBone[k]; drawPrim(pb.prim, pose.bones[pb.id], pp.at, pb.id); }
     } else if (pp.repeat) {
-      for (const id of pp.repeat) drawPrim(pp.prim, pose.bones[id], pp.at, id);
+      for (let k = 0; k < pp.repeat.length; k++) drawPrim(pp.prim, pose.bones[pp.repeat[k]], pp.at, pp.repeat[k]);
     } else if (pp.chain && pp.chain.kind === 'verlet' && pose.chains[pp.chain.id]) {
       drawChainPart(pp.chain, pose.chains[pp.chain.id], wb);
     } else {
       drawPrim(pp.prim, wb, pp.at, null);
     }
   }
-  S.out = null; S.rig = null; S.pose = null; S.pp = null;
+  if (S.pool) out.length = S.n;
+  S.out = null; S.pool = null; S.rig = null; S.pose = null; S.pp = null;
   return out;
 }
 
@@ -325,17 +385,19 @@ function drawPrim(prim, wb, at, boneId) {
       for (let i = 0; i < prim.n; i++) {
         const c = fan.cos[i], s = fan.sin[i], l = len * fan.lf[i];
         // Triangle: base on the circle, tip out.
-        polyAt(wb, ax, ay, az, [r0 * c - hw * s, r0 * s + hw * c, r0 * c + hw * s, r0 * s - hw * c, (r0 + l) * c, (r0 + l) * s]);
+        SPK[0] = r0 * c - hw * s; SPK[1] = r0 * s + hw * c; SPK[2] = r0 * c + hw * s; SPK[3] = r0 * s - hw * c; SPK[4] = (r0 + l) * c; SPK[5] = (r0 + l) * s;
+        polyAt(wb, ax, ay, az, SPK);
       }
       break;
     }
     case 'sdfunion':
-      for (const it of prim.items) {
+      for (let k = 0; k < prim.items.length; k++) {
+        const it = prim.items[k];
         if (it.at) { IT[0] = it.at[0] + ax; IT[1] = it.at[1] + ay; IT[2] = (it.at[2] || 0) + az; drawPrim(it, wb, IT, boneId); } else drawPrim(it, wb, at, boneId);
       }
       break;
     case 'box3':
-      if (prim.copies) for (const cp of prim.copies) box3(wb, ax + cp[0], ay + cp[1], az + (cp[2] || 0), prim.size, prim.r ?? 0);
+      if (prim.copies) for (let k = 0; k < prim.copies.length; k++) { const cp = prim.copies[k]; box3(wb, ax + cp[0], ay + cp[1], az + (cp[2] || 0), prim.size, prim.r ?? 0); }
       else box3(wb, ax, ay, az, prim.size, prim.r ?? 0);
       break;
     case 'cyl': {
@@ -411,13 +473,15 @@ function polyAt(wb, cx, cy, cz, pts) {
     const c = Math.cos(wb.rot * DEG), s = Math.sin(wb.rot * DEG);
     x0 = c; x1 = s; y0 = -s; y1 = c;
   }
-  const out = new Array(pts.length);
-  for (let i = 0; i < pts.length; i += 2) {
+  const n = pts.length;
+  while (PT.length < n) PT.push(0);
+  for (let i = 0; i < n; i += 2) {
     // Local point to a rig vector using the bone axes, then to a screen vector.
     dirScreen(C3, x0 * pts[i] + y0 * pts[i + 1], x1 * pts[i] + y1 * pts[i + 1]);
-    out[i] = C3[0]; out[i + 1] = C3[1];
+    PT[i] = C3[0]; PT[i + 1] = C3[1];
   }
-  push('poly', A3[0], A3[1], 0, 0, 0, 0, out, A3[2], 0);
+  S.npt = n;
+  push('poly', A3[0], A3[1], 0, 0, 0, 0, PT, A3[2], 0);
 }
 
 // 3d box projected to the screen. Uses the bounding box of the turned box.
@@ -463,12 +527,16 @@ function drawChainPart(chain, pts, wb) {
 }
 
 // Lights from emissive parts that carry a `light` block. Light format is API.md section 3.
-export function buildLights(rig, pose, origin, opts = {}) {
+// out (optional, round 6): an array to fill; its light objects are reused by the next call with the same array.
+export function buildLights(rig, pose, origin, opts = {}, out = null) {
   const P = prepare(rig, opts.biome);
-  if (rig.src.draw === 'tq') return lightsTQ(P, rig, pose, origin, opts);
+  if (rig.src.draw === 'tq') return lightsTQ(P, rig, pose, origin, opts, out);
   setSpace(rig, pose, origin, opts);
-  const out = [];
-  for (const pp of P.parts) {
+  const pool = out ? poolOf(out) : null;
+  let n = 0;
+  if (!out) out = [];
+  for (let pi = 0; pi < P.parts.length; pi++) {
+    const pp = P.parts[pi];
     const L = pp.light;
     if (!L || (pp.when && !partActive(pp.part, pose, opts))) continue;
     const wb = pose.bones[pp.bone];
@@ -482,8 +550,12 @@ export function buildLights(rig, pose, origin, opts = {}) {
     toScreen(A3, W3[0], W3[1], W3[2]);
     let k = L.k;
     if (L.latch) k *= pose.params.latch ?? 0;
-    out.push({ x: A3[0], y: A3[1], z: S.view === 'side' ? 0 : A3[2], color: L.color, radius: L.radius, intensity: k, shadow: L.shadow, kind: 'point', id: L.id });
+    if (!pool) { out.push({ x: A3[0], y: A3[1], z: S.view === 'side' ? 0 : A3[2], color: L.color, radius: L.radius, intensity: k, shadow: L.shadow, kind: 'point', id: L.id }); continue; }
+    const o = pool[n] || (pool[n] = blankLight());
+    o.x = A3[0]; o.y = A3[1]; o.z = S.view === 'side' ? 0 : A3[2]; o.color = L.color; o.radius = L.radius; o.intensity = k; o.shadow = L.shadow; o.kind = 'point'; o.id = L.id;
+    out[n++] = o;
   }
+  if (pool) out.length = n;
   S.rig = null; S.pose = null;
   return out;
 }

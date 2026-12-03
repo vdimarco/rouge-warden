@@ -20,7 +20,7 @@ export const HOPS = Object.freeze([
     s0: TIERS.A.nmPerPx, s1: TIERS.B.nmPerPx,  // 100 nm/px to 5 nm/px
     heroNm: [TIERS.A.heroNm, TIERS.B.heroNm],
     pal: ['B1', 'B1'],
-    pitch: [0, 90], yaw: [0, 0], tilt: [0.30, 0.64],   // pitch 0 = side, 90 = plan
+    pitch: [0, 90], yaw: [0, 0], tilt: [0.16, 0.62],   // pitch 0 = side, 90 = plan
     // The end anchor: port P1 of the plan room (views/common.js PORTS.plan, 96,136) on the screen. The plan camera
     // is at y 1 and the rig origin is 2 px under the anchor, so the anchor is (96, 136 - 1 - 2).
     swap: 0.56, window: true, print: true, ax: [240, 96], ay: [176, 133],
@@ -38,20 +38,27 @@ export const HOPS = Object.freeze([
     pitch: [90, 30], yaw: [0, 45], tilt: [0.20, 0.62],
     // Start: port P2 of the plan room (392,204). End: the feet of the hero on port P2 of the solid room (world
     // 14,0,150) with the camera of views/solid.js solidCamera: (102, 253). A test checks both against the views.
-    swap: 0.66, window: true, print: true, ax: [392, 102], ay: [201, 253],
+    // bore: the window of this hop is the bore of port P2, 11 room px = 55 nm in radius (world.js boreBegin).
+    swap: 0.66, window: true, bore: 11 * TIERS.B.nmPerPx, print: true, ax: [392, 102], ay: [201, 253],
     counter: { unitNm: SCALE.gatePitchNm, noun: 'GATE PITCHES ACROSS' },
     fact: { text: '129,000 SILICON CELLS FIT ACROSS A HAIR', ratio: 'hairPerCell' },
     heroW: [20, 24],
   },
   {
+    // Round 6: a look ahead. Tier D has no room yet, so this hop ends in a vista of the silicon surface, and a play
+    // with lookAhead holds it for a moment and comes back (index.js). The rig is 24 px wide and the tier D carrier
+    // is 1.6 nm (SCALE.md), so the hop ends at 1.6 / 24 = 0.0667 nm per px: the carrier is to scale and the zoom
+    // on the screen is the shrink ratio, 10 nm / 1.6 nm = 6.25. (Tier D itself is 0.05 nm per px with a 32 px hero.)
     id: 'solid-lattice', from: 'solid', to: 'lattice', tierFrom: 'C', tierTo: 'D',
-    title: 'TIER C > TIER D', sub: 'TRANSISTOR TO LATTICE (STUB)', card: 'Tier D: lattice',
+    title: 'TIER C > TIER D', sub: 'TRANSISTOR TO LATTICE (LOOK AHEAD)', card: 'Tier D: lattice',
     dive: 'fin',
-    s0: TIERS.C.nmPerPx, s1: TIERS.D.nmPerPx,  // 0.4167 nm/px to 0.05 nm/px
+    s0: TIERS.C.nmPerPx, s1: TIERS.D.heroNm / 24,  // 0.4167 nm/px to 0.0667 nm/px
     heroNm: [TIERS.C.heroNm, TIERS.D.heroNm],
-    pal: ['B1', 'B3'],
-    pitch: [30, 55], yaw: [45, 20], tilt: [0.55, 1.0],
-    swap: 0.78, window: true, ax: [102, 102], ay: [253, 253],
+    pal: ['B1', 'B1'],
+    pitch: [30, 50], yaw: [45, 24], tilt: [0.25, 0.9],
+    // seat: the window of this hop is the dark seat of port P2 of the solid room, 11 room px from its centre
+    // (11 x sqrt(2) x 0.4167 nm = 6.5 nm). The hero walks up to the left of the tier card for the vista (its box stays clear of the card at x 172).
+    swap: 0.72, window: true, seat: 11 * Math.SQRT2 * TIERS.C.nmPerPx, look: true, ax: [102, 150], ay: [253, 200],
     counter: { unitNm: SCALE.siCellNm, noun: 'SILICON CELLS ACROSS' },
     fact: { text: '28 CELLS SPAN A 15 nm GATE', ratio: 'gateInCells' },
     heroW: [24, 24],
@@ -97,14 +104,15 @@ export function hopsFor(fromView, toView) {
 export function easeLog(u) { return 0.72 * u + 0.28 * (u * u * (3 - 2 * u)); }
 
 // Split global t (0..1) over segments with weights (seconds). Returns { index, u }. u runs 0..1 inside the segment.
-export function splitWeighted(t, weights) {
-  let total = 0; for (const w of weights) total += w;
+export function splitWeighted(t, weights, out = { index: 0, u: 0 }) {
+  let total = 0; for (let i = 0; i < weights.length; i++) total += weights[i];
   let x = clamp01(t) * total;
+  out.index = 0; out.u = 0;
   for (let i = 0; i < weights.length; i++) {
-    if (x < weights[i] || i === weights.length - 1) return { index: i, u: clamp01(x / weights[i]) };
+    if (x < weights[i] || i === weights.length - 1) { out.index = i; out.u = clamp01(x / weights[i]); return out; }
     x -= weights[i];
   }
-  return { index: 0, u: 0 };
+  return out;
 }
 
 // Split global t (0..1) over n hops. Returns { index, u }.
@@ -146,6 +154,7 @@ export function hopState(hop, u, start = null, out = {}) {
   o.lead = !!hop.lead; o.window = !!hop.window && !post; o.windowOpen = windowOpen;
   // Cross-print: 0 until the last PRINT of the hop, 1 at its end.
   o.printQ = hop.print ? clamp01((u - (1 - PRINT)) / PRINT) : 0;
+  o.hold = 0; o.look = 0;                                  // set by a look-ahead play (index.js): hold 0..1, look 0 down, 1 held, 2 back
   return o;
 }
 

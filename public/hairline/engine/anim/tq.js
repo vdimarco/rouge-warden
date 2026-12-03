@@ -18,6 +18,8 @@
 //   params.bob     the body above the feet rises by this many px (whole px).
 // Origin: the feet, on the floor. y is down on the screen. The figure is 20 px wide and about 29 px tall.
 
+import { poolOf, blankRecord, blankLight } from './pool.js';
+
 const C8 = [1, Math.SQRT1_2, 0, -Math.SQRT1_2, -1, -Math.SQRT1_2, 0, Math.SQRT1_2];
 const S8 = [0, Math.SQRT1_2, 1, Math.SQRT1_2, 0, -Math.SQRT1_2, -1, -Math.SQRT1_2];
 const DEG = Math.PI / 180;
@@ -66,7 +68,7 @@ export function readPose(rig, pose, facing, out = Q) {
 // ---------------------------------------------------------------------------------------------
 // Records. `D` is the draw state of one call.
 
-const D = { out: null, parts: null, ox: 0, oy: 0, zBase: 0, flash: false, occ: false };
+const D = { out: null, pool: null, n: 0, parts: null, ox: 0, oy: 0, zBase: 0, flash: false, occ: false };
 
 function part(id) {
   const pp = D.parts.get(id);
@@ -79,6 +81,21 @@ function box(id, x0, y0, w, h, r = 0, dz = 0) {
   if (w <= 0 || h <= 0) return;
   const pp = part(id);
   const L = D.flash ? pp.flash : pp.look;
+  if (D.pool) {
+    // Pooled record (round 6): every field is set, nothing is made once the pool has grown.
+    const i = D.n++;
+    const o = D.pool[i] || (D.pool[i] = blankRecord());
+    D.out[i] = o;
+    o.type = 'rbox'; o.x = D.ox + x0 + w / 2; o.y = D.oy + y0 + h / 2; o.w = w; o.h = h; o.r = r; o.rot = undefined; o.pts = undefined;
+    if (L.palette) { o.palette = L.palette; o.ramp = undefined; } else { o.ramp = L.ramp; o.palette = undefined; }
+    o.step = L.step;
+    o.normalMode = 'flat'; o.bevel = pp.bevel; o.id = id;
+    o.emissive = !D.flash && pp.emis ? pp.emis.fixed : undefined;
+    o.mask = D.occ && pp.masks ? pp.masks : L.mask;
+    o.z = D.zBase + pp.z + dz;
+    o.height = undefined; o.material = undefined; o.flip = undefined;
+    return;
+  }
   const o = { type: 'rbox', x: D.ox + x0 + w / 2, y: D.oy + y0 + h / 2, w, h, r };
   if (L.palette) o.palette = L.palette; else o.ramp = L.ramp;
   if (L.step !== undefined) o.step = L.step;
@@ -93,13 +110,16 @@ function partsOf(P) {
   return P.byId;
 }
 
-export function buildTQ(P, rig, pose, origin, opts = {}) {
+// out (optional, round 6): an array to fill; its records are reused by the next call with the same array.
+export function buildTQ(P, rig, pose, origin, opts = {}, out = null) {
   const q = readPose(rig, pose, opts.facing ?? pose.facing ?? 0);
-  D.out = []; D.parts = partsOf(P); D.ox = Math.round(origin.x); D.oy = Math.round(origin.y);
+  D.pool = out ? poolOf(out) : null; D.n = 0;
+  D.out = out || []; D.parts = partsOf(P); D.ox = Math.round(origin.x); D.oy = Math.round(origin.y);
   D.zBase = opts.zBase ?? 100; D.flash = !!opts.flash; D.occ = !!opts.occluder;
   if (q.quarter === 0) stand(q); else ball(q);
-  const out = D.out;
-  D.out = null; D.parts = null;
+  out = D.out;
+  if (D.pool) out.length = D.n;
+  D.out = null; D.pool = null; D.parts = null;
   return out;
 }
 
@@ -230,17 +250,23 @@ function ball(q) {
 }
 
 // Lights of the emissive parts: the visor throws a small pool on the floor ahead of the hero, the tip glows.
-export function lightsTQ(P, rig, pose, origin, opts = {}) {
+export function lightsTQ(P, rig, pose, origin, opts = {}, out = null) {
   const q = readPose(rig, pose, opts.facing ?? pose.facing ?? 0);
-  const out = [];
-  if (q.quarter !== 0) return out;
+  const pool = out ? poolOf(out) : null;
+  let n = 0;
+  if (!out) out = [];
+  if (q.quarter !== 0) { if (pool) out.length = 0; return out; }
   const ox = Math.round(origin.x), oy = Math.round(origin.y);
   for (const pp of P.parts) {
     const L = pp.light;
     if (!L) continue;
     let x = ox, y = oy, z = 12;
     if (pp.id === 'tip') { x = ox + Math.round(q.c * 3); y = oy - 29 - q.bob + Math.round(q.s * 2); z = 28; } else { x = ox + Math.round(q.c * 11); y = oy - 13 + Math.round(q.s * 9); }
-    out.push({ x, y, z, color: L.color, radius: L.radius, intensity: L.k, shadow: L.shadow, kind: 'point', id: L.id });
+    if (!pool) { out.push({ x, y, z, color: L.color, radius: L.radius, intensity: L.k, shadow: L.shadow, kind: 'point', id: L.id }); continue; }
+    const o = pool[n] || (pool[n] = blankLight());
+    o.x = x; o.y = y; o.z = z; o.color = L.color; o.radius = L.radius; o.intensity = L.k; o.shadow = L.shadow; o.kind = 'point'; o.id = L.id;
+    out[n++] = o;
   }
+  if (pool) out.length = n;
   return out;
 }

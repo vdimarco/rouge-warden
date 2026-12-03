@@ -5,16 +5,17 @@
 // another label, a mark or the hero is moved to its next allowed place or left out. The list is in
 // frame.hud.boxes, and qa/hairline/descent.test.mjs checks it at 480 x 270 for every route.
 //
-// Round 5: the panels are small, so the zoom has the screen.
-//   top left   two lines: the hop and the size of the carrier, then the counter. (The sub title and the fact are
-//              in frame.hud for a host that wants them; they are not drawn.)
-//   top right  the scale ruler, one row: the length as a label, then the bar, which ends at x 468.
-//   right      the log ladder, 50 px wide. While the tier card is up it has no panel and its marks are one step
-//              darker, so the card is the one thing to read.
+// Round 6: the zoom has the screen. The text panels are up only at the start and the end of a play.
+//   top left   two lines: the hop and the size of the carrier, then the counter. Drawn with opts.panel, which the
+//              caller sets on the first and the last PANEL_TICKS (40) ticks of a play. (The sub title and the fact
+//              are in frame.hud for a host that wants them; they are not drawn.)
+//   top right  the scale ruler, one row: the length as a label, then the bar, which ends at x 468. With opts.panel.
+//   right      the scale rail, 40 px wide, on every frame: no panel, its axis, ticks and labels one step dark
+//              (SH.shellDark, about 60 percent), one bright marker (SH.visor) and the current length under it.
 // The hero arrives at the lower left in the solid room, so nothing of the HUD is there.
 // Records come from an arena (opts.arena) and the layout object can be reused (opts.layout): the play path makes
 // no arrays and no records here.
-import { SCREEN, SCALE, TIERS, fmtCount, fmtLength, niceBar } from './scale.js';
+import { SCREEN, SCALE, TIERS, fmtCount, fmtLength, fmtLabel, niceBar } from './scale.js';
 import { SH } from './colors.js';
 import { textInto, textWidth } from './font.js';
 import { project, Arena, emis } from './project.js';
@@ -29,9 +30,25 @@ export const LADDER = Object.freeze([
   { nm: 5, label: '5 nm', note: '' },
 ]);
 const LADDER_ID = ['ladder.0', 'ladder.1', 'ladder.2', 'ladder.3', 'ladder.4'];
+const LADDER_W = LADDER.map((l) => textWidth(l.label));
+// Label tables (scale.js fmtLabel): a label is made once for each rounded value.
+const YOU = new Map(), NEXT = new Map(), COUNT = new Map(), BAR = { nm: 0, px: 0 };
+// How many label strings the HUD tables hold (tests).
+export function hudCacheSize() { let n = YOU.size + NEXT.size; for (const m of COUNT.values()) n += m.size; return n; }
+function countLabel(hop, across) {
+  let m = COUNT.get(hop.id); if (!m) { m = new Map(); COUNT.set(hop.id, m); }
+  const c = fmtCount(across);
+  let str = m.get(c); if (str === undefined) { str = c + ' ' + hop.counter.noun; m.set(c, str); }
+  return str;
+}
 
-const LX = { top: 40, bottom: 168, x: 456 };     // ladder y range and the x of its axis
-export const HUD = Object.freeze({ title: { x: 6, y: 6, lines: 2 }, ruler: { right: 474, y: 6, h: 16 }, ladder: { x: 424, w: 50, y: LX.top - 8, h: LX.bottom - LX.top + 26 } });
+// Round 6: one scale rail, 40 px wide (x 436 to 476). The axis is at x 466, the labels end 5 px left of it and the
+// marker is on its right. It has no panel and its marks are the dim shell tones ("60 percent strength"); the one
+// bright thing on it is the marker. The title panel and the ruler bar show only on the first and the last
+// PANEL_TICKS ticks of a descent (opts.panel).
+const LX = { top: 40, bottom: 168, x: 466 };     // rail y range and the x of its axis
+export const PANEL_TICKS = 40;
+export const HUD = Object.freeze({ title: { x: 6, y: 6, lines: 2 }, ruler: { right: 474, y: 6, h: 16 }, ladder: { x: 436, w: 40, y: LX.top - 8, h: LX.bottom - LX.top + 26 } });
 export const logPos = (nm) => {
   const a = Math.log10(LADDER[0].nm), b = Math.log10(LADDER[LADDER.length - 1].nm);
   return Math.max(0, Math.min(1, (a - Math.log10(nm)) / (a - b)));
@@ -39,12 +56,11 @@ export const logPos = (nm) => {
 // The ladder marker shows the real length of 100 px of the screen. y of the marker for a scale s (nm per px).
 export const LADDER_PX = 100;
 export const ladderY = (s) => Math.round(LX.top + logPos(LADDER_PX * s) * (LX.bottom - LX.top));
-const EM_MARK = emis(SH.visor, 0.4);
 
 // ---------------------------------------------------------------- layout
 const hit = (a, b, pad = 0) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
 const inScreen = (b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= SCREEN.w && b.y + b.h <= SCREEN.h;
-const TB = { x: 0, y: 0, w: 0, h: 0 };
+const TB = { x: 0, y: 0, w: 0, h: 0 }, NO_OPTS = Object.freeze({});
 
 export class Layout {
   constructor(pooled = false) { this.pooled = pooled; this.shapes = []; this.boxes = []; this.pool = []; this.arena = null; this.ladder = { y: 0, nm: 0, px: LADDER_PX }; }
@@ -105,50 +121,53 @@ export function hudLayout(hop, hopIdx, st, opts = {}) {
     reticle = true;
   }
 
-  // 2. Title, carrier size and counter (top left): two lines.
-  const across = (SCREEN.w * s) / hop.counter.unitNm;
-  const you = 'YOU ' + fmtLength(st.heroNm);
-  const count = fmtCount(across) + ' ' + hop.counter.noun;
-  const tw = textWidth(hop.title), w = Math.max(tw + 8 + textWidth(you), textWidth(count));
-  L.panel('title', 6, 6, w + 6, 18);
-  L.text('title.0', hop.title, 9, 9, SH.signal, 1, 'title');
-  L.text('you.0', you, 9 + tw + 8, 9, SH.visor, 1, 'title');
-  L.text('title.1', count, 9, 17, SH.ui, 1, 'title');
-  // 3. Scale ruler (top right): the label is the real length of the bar. The bar has end ticks.
-  const bar = niceBar(s);
-  const bw = Math.round(bar.px), label = fmtLength(bar.nm), lw = textWidth(label, 2);
-  const R = HUD.ruler, bx = R.right - 6 - bw, pw = bw + lw + 18;
-  L.panel('ruler', R.right - pw, R.y, pw, R.h);
-  L.rect(bx, R.y + 7, bw, 2, SH.ui);
-  L.rect(bx, R.y + 3, 1, 10, SH.ui);
-  L.rect(bx + bw - 1, R.y + 3, 1, 10, SH.ui);
-  L.box('ruler.bar', 'bar', bx, R.y + 3, bw, 10, 'ruler', bar.nm, bw);
-  L.text('ruler.0', label, bx - 6 - lw, R.y + 3, SH.ui, 2, 'ruler');
-  // 4. Log ladder (right): 70 um down to 5 nm. Labels are on the left of the axis and the marker is on the right,
-  //    so the marker never covers a label. Under the ladder: the length of 100 px, as a number.
-  const lx = LX.x, G = HUD.ladder, dim = !!card;
-  if (dim) L.box('ladder', 'panel', G.x, G.y, G.w, G.h); else L.panel('ladder', G.x, G.y, G.w, G.h);
-  const mid = dim ? SH.shellDark : SH.shellMid;
+  // 2. Title, carrier size and counter (top left): two lines. 3. Scale ruler (top right): the label is the real
+  //    length of the bar. Both only while opts.panel is on (the first and last 40 ticks; default: on).
+  if (opts.panel !== false) {
+    const across = (SCREEN.w * s) / hop.counter.unitNm;
+    const you = fmtLabel(YOU, 'YOU ', st.heroNm);
+    const count = countLabel(hop, across);
+    const tw = textWidth(hop.title), w = Math.max(tw + 8 + textWidth(you), textWidth(count));
+    L.panel('title', 6, 6, w + 6, 18);
+    L.text('title.0', hop.title, 9, 9, SH.signal, 1, 'title');
+    L.text('you.0', you, 9 + tw + 8, 9, SH.visor, 1, 'title');
+    L.text('title.1', count, 9, 17, SH.ui, 1, 'title');
+    const bar = niceBar(s, 56, 160, BAR);
+    const bw = Math.round(bar.px), label = fmtLength(bar.nm), lw = textWidth(label, 2);
+    const R = HUD.ruler, bx = R.right - 6 - bw, pw = bw + lw + 18;
+    L.panel('ruler', R.right - pw, R.y, pw, R.h);
+    L.rect(bx, R.y + 7, bw, 2, SH.ui);
+    L.rect(bx, R.y + 3, 1, 10, SH.ui);
+    L.rect(bx + bw - 1, R.y + 3, 1, 10, SH.ui);
+    L.box('ruler.bar', 'bar', bx, R.y + 3, bw, 10, 'ruler', bar.nm, bw);
+    L.text('ruler.0', label, bx - 6 - lw, R.y + 3, SH.ui, 2, 'ruler');
+  }
+  // 4. The scale rail (right): 70 um down to 5 nm, log. Labels are on the left of the axis and the marker is on the
+  //    right, so the marker never covers a label. Under it: the length of 100 px, as a number on a small panel.
+  const lx = LX.x, G = HUD.ladder;
+  L.box('ladder', 'panel', G.x, G.y, G.w, G.h);
   L.rect(lx, LX.top, 1, LX.bottom - LX.top + 1, SH.shellDark);
   for (let i = 0; i < LADDER.length; i++) {
     const st2 = LADDER[i];
     const y = Math.round(LX.top + logPos(st2.nm) * (LX.bottom - LX.top));
-    L.rect(lx - 3, y, 4, 1, mid);
-    L.text(LADDER_ID[i], st2.label, lx - 6 - textWidth(st2.label), y - 2, mid, 1, 'ladder');
+    L.rect(lx - 3, y, 4, 1, SH.shellDark);
+    L.text(LADDER_ID[i], st2.label, lx - 5 - LADDER_W[i], y - 2, SH.shellDark, 1, 'ladder');
   }
   const my = ladderY(s);
-  L.rect(lx + 2, my, 2, 1, dim ? SH.shellMid : SH.visor);
-  L.rect(lx + 4, my - 1, 9, 3, dim ? SH.shellMid : SH.visor, dim ? null : EM_MARK);
-  L.box('ladder.mark', 'mark', lx + 2, my - 1, 11, 3, 'ladder', LADDER_PX * s);
+  L.rect(lx + 2, my, 2, 1, SH.visor);
+  L.rect(lx + 4, my - 1, 6, 3, SH.visor);
+  L.box('ladder.mark', 'mark', lx + 2, my - 1, 8, 3, 'ladder', LADDER_PX * s);
   L.ladder.y = my; L.ladder.nm = LADDER_PX * s;
-  L.text('ladder.now', fmtLength(LADDER_PX * s), G.x + 4, LX.bottom + 9, dim ? SH.shellMid : SH.visor, 1, 'ladder');
+  const now = fmtLength(LADDER_PX * s), nw = textWidth(now);
+  L.rect(G.x + G.w - nw - 5, LX.bottom + 7, nw + 4, 9, SH.panel);
+  L.text('ladder.now', now, G.x + G.w - nw - 3, LX.bottom + 9, SH.shellMid, 1, 'ladder');
   // 5. Skip hint
   if (opts.skipHint) L.text('skip', 'SKIP', 446, 258, SH.shellMid);
   // 6. Trail: where you came from, as a speck far below. A dotted line links it to the hero.
   if (!hop.lead) trail(L, hop, hopIdx, st, opts);
   // 7. Reticle label: inside the frame at the lower left, else under it, beside it or over it. Left out when none is free.
   if (reticle) {
-    const nl = 'NEXT ' + fmtLength(SCREEN.w * hop.s1), nw = textWidth(nl), xm = (rx0 + rx1) / 2 - nw / 2;
+    const nl = fmtLabel(NEXT, 'NEXT ', SCREEN.w * hop.s1), nw = textWidth(nl), xm = (rx0 + rx1) / 2 - nw / 2;
     (rx1 - rx0 > nw + 12 && L.labelAt('next', 'next.panel', nl, rx0 + 5, ry1 - 10, SH.visor)) || L.labelAt('next', 'next.panel', nl, xm, ry1 + 4, SH.visor)
       || L.labelAt('next', 'next.panel', nl, rx1 + 4, ry1 - 6, SH.visor) || L.labelAt('next', 'next.panel', nl, rx0 - nw - 4, ry1 - 6, SH.visor) || L.labelAt('next', 'next.panel', nl, xm, ry0 - 9, SH.visor);
   }
@@ -160,16 +179,17 @@ export function hudLayout(hop, hopIdx, st, opts = {}) {
 // Old entry point: the shapes only.
 export function hudShapes(hop, hopIdx, st, opts = {}) { return hudLayout(hop, hopIdx, st, opts).shapes; }
 const TIER_ID = ['trail.0', 'trail.1', 'trail.2'], TIER_SIZE = ['trail.0.size', 'trail.1.size', 'trail.2.size'], TIER_LBL = ['trail.0.tier', 'trail.1.tier', 'trail.2.tier'], TIER_PNL = ['trail.0.tier.panel', 'trail.1.tier.panel', 'trail.2.tier.panel'];
+const TIER_LETTER = ['A', 'B', 'C', 'D'];
 const TIER_NAME = { A: 'TIER A', B: 'TIER B', C: 'TIER C', D: 'TIER D' };
 
 // The previous levels shrink to specks and drop away below the hero.
-function trail(L, hop, hopIdx, st, opts = {}) {
+function trail(L, hop, hopIdx, st, opts = NO_OPTS) {
   const ratio = st.s / hop.s0;                         // 1 at start, small at end
   // Entry 0 is the start tier of this hop. Older entries come from chained hops.
   const feet = opts.heroBox ? opts.heroBox.y + opts.heroBox.h : st.ay;
   const n = 1 + (opts.priorHops ?? 0);
   for (let age = 0; age < n; age++) {
-    const tier = String.fromCharCode(hop.tierFrom.charCodeAt(0) - age);
+    const tier = TIER_LETTER[hop.tierFrom.charCodeAt(0) - 65 - age];
     const screenNm = age ? TIERS[tier].nmPerPx * SCREEN.w : hop.s0 * SCREEN.w;
     const size = Math.max(5, Math.round(48 * Math.pow(ratio, 0.7) / (1 + age * 0.8)));
     const ph = Math.max(3, Math.round(size * 0.56));

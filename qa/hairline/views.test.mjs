@@ -221,7 +221,7 @@ function run(kind, script, ticks) {
       const mk = Array.isArray(r.mask) ? r.mask : [r.mask];
       if (mk.includes('outline')) outlined++;
       // The hero: no lamp halo is drawn over it.
-      if (typeof r.id === 'string' && mk.includes('outline') && Array.isArray(r.ramp) && (r.ramp[0] === '#1a1220' || r.ramp[0] === '#3a1d10') && r.ramp.includes('#c9b79a')) { heroParts++; assert.ok(mk.includes('noglow'), `${id}: hero part ${r.id} has no noglow mask`); }
+      if (typeof r.id === 'string' && mk.includes('outline') && Array.isArray(r.ramp) && (r.ramp[0] === '#1a1220' || r.ramp[0] === '#3a1d10' || r.ramp[0] === '#6e5f52') && r.ramp.includes('#c9b79a')   /* round 6: the side hero's outline is the shared grey */) { heroParts++; assert.ok(mk.includes('noglow'), `${id}: hero part ${r.id} has no noglow mask`); }
     }
     assert.ok(heroParts >= 8, `${id}: found ${heroParts} hero parts`);
     assert.ok(outlined >= 40, `${id}: ${outlined} outlined shapes`);

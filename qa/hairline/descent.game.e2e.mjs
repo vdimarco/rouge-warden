@@ -138,9 +138,14 @@ const page = await open();
   // Round 5: the ruler is one row at the top right (its bar ends at x 468).
   const card = await inPanel(170, 188, 140, 26), ruler = await inPanel(396, 7, 76, 14);
   assert.ok(card.panel > 2000 && card.text > 150, `tier card not found (${JSON.stringify(card)})`);
-  assert.ok(ruler.panel > 700 && ruler.text > 40, `scale ruler not found (${JSON.stringify(ruler)})`);
+  // Round 6 (new rule, critic descent 5): the title and ruler panels are drawn only in the first and the last 40
+  // ticks of a descent. At k 203 of 264 there is no ruler; at k 263 it is back. (Round 5: the ruler on every frame.)
+  assert.ok(ruler.panel < 100, `the scale ruler is drawn in the middle of the descent (${JSON.stringify(ruler)})`);
   s = await step(page, 60);                                   // k 263
   assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 263); assert.equal(s.view, 'side');
+  await shot(page, 'descent-1-k263-end');
+  const rulerEnd = await inPanel(396, 7, 76, 14);
+  assert.ok(rulerEnd.panel > 500 && rulerEnd.text > 40, `scale ruler not found in the last ticks (${JSON.stringify(rulerEnd)})`);
   s = await step(page, 1);                                    // k 264: done
   assert.equal(s.mode, 'play'); assert.equal(s.view, 'plan'); assert.equal(s.descent, null);
   assert.deepEqual([s.hero.x, s.hero.y], [96, 136], 'the hero stands on the plan end of port P1');

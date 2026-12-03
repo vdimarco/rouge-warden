@@ -8,9 +8,13 @@
 // the play layer is full copper. The far layer is flat grey-teal (about 70 % wall colour) with no outline and
 // no lamp light (palette fog). The mid layer is dark copper (about 40 % wall colour), lit, with no outline.
 // Level pieces have a 1 px outline in one colour (OUTLINE).
-// The back wall is a ramp of four flat teal steps: darkest at the edges, brightest round the lamp beam.
-// The stage lamp is a cone light (API.md, round 4): a beam in flat steps on the back wall, behind
-// every other layer, and a warm pool on the top face of the stage.
+// The back wall (round 6) has one vertical band of light under the lamp: the wall, the band and its core are
+// three flat teal steps, and each step edge is a 2 px checker. The ceiling band and the skirting are darker.
+// The stage lamp is a cone light (API.md, round 4): one cone in three flat steps from the lamp down, on the
+// back wall, behind every other layer. Its last step ends on the inner disc of the stage.
+// The stage (round 6) is a round drum: a top face 14 px high with three rings, a lip, and a side that turns
+// away from the lamp in flat steps. Its colours are fixed (one colour per ramp), so no point light draws
+// circles on it.
 // The level art is built once per room (buildStatic). A frame only moves the parallax layers and adds
 // the hero, the particles and the shell extras.
 
@@ -34,8 +38,12 @@ export const OUTLINE = '#1a1220';
 const GOLD = Object.freeze([OUTLINE, '#a2501f', '#d9772c', '#f2a24a', '#ffd08a', '#ffd08a']);
 // The stage lamp hangs over the centre of the stage. The beam plane is just in front of the back wall.
 export const LAMP = Object.freeze({ x: 320, y: 63, beamZ: -90 });
-// The back wall ramp, dark to light. Step 3 is also the dim step of the lamp beam: the glow round the beam.
+// The back wall, dark to light. 0: the ceiling band, the skirting and the plate seams. 1: the wall.
+// 2: the band of light under the lamp. 3: the core of the band (also the last step of the lamp cone).
 export const WALL = Object.freeze(['#08121a', '#0c1c26', '#12303a', '#1a4350']);
+// The band of light on the back wall: one vertical band under the lamp, from the ceiling band to the skirting.
+// w: the band. core: its brighter middle. Each of the four step edges is a checker 2 px wide (DITHER).
+export const BAND = Object.freeze({ x: LAMP.x, w: 120, core: 60, y0: 12, y1: 197, dither: 2 });
 // Far layer colours: copper seen through a lot of fluid, so it is close to the wall. Dark to light.
 // `band` is the one warm tone: a dark copper for the collars. All four are darker than the mid layer body.
 export const FAR = Object.freeze({ shade: '#2b2536', body: '#2a3238', lit: '#4a555c', band: '#3a1d10', spill: '#0b5a73' });
@@ -48,21 +56,37 @@ export const UNDER = Object.freeze({ void: '#04080c', dark: '#3a1d10', lit: '#6b
 const VOID = Object.freeze([OUTLINE, UNDER.void, UNDER.void, UNDER.void, UNDER.void, UNDER.void]);
 // The deck slab is this thick. Under it the camera sees the under-deck layer.
 export const SLAB = 18;
-// Glow clusters: round cyan lights that pile up behind the deck edge, left and right of the stage
-// (anchor.jpg). [x, y, diameter]. Each is two flat discs (a dim rim and a brighter body) and a core.
+// Ramp steps (0..7 of LOOK.copper). The deck face is step 5. Round 6: the towers at the frame edge are one step
+// darker, and the top highlight of a platform is one step lower than the lip of the deck (7).
+export const TOWER = Object.freeze({ base: 4 });
+export const DECK_BASE = 5, PLATFORM_LIP = 6;
+// Glow clusters (round 6): round lights piled behind the deck edge, a pile of four on each side of the stage
+// and a pile of three farther out (anchor.jpg). [x, y, diameter, tone]. An orb is two flat discs (a rim and a
+// lighter body set up and to the left) and a lighter pixel pair at its top left. Three tones, so a pile is
+// not one blue.
 export const ORBS = Object.freeze([
-  [46, 220, 9], [58, 223, 13], [72, 219, 7], [164, 221, 11], [178, 217, 7], [190, 220, 14], [204, 214, 9], [214, 219, 11],
-  [426, 219, 12], [436, 214, 8], [449, 219, 14], [463, 222, 8], [552, 220, 10], [566, 223, 13],
+  [172, 217, 14, 0], [186, 215, 16, 1], [200, 218, 12, 2], [195, 208, 10, 0],
+  [440, 218, 12, 2], [453, 215, 16, 0], [467, 217, 14, 1], [445, 208, 10, 1],
+  [52, 218, 12, 0], [63, 217, 10, 2], [58, 208, 10, 1],
+  [556, 218, 12, 1], [568, 217, 10, 0], [562, 208, 10, 2],
 ]);
-const ORB = Object.freeze({ rim: '#0b5a73', body: '#1596b8', core: '#bff8ff' });
-// Motes: this many are alive on average over the whole room. Three sizes.
-export const MOTES = Object.freeze({ every: 3, life: Object.freeze([3, 6.5]), warm: 420 });
-const MOTE_EM = Object.freeze({ color: CYAN, k: 0.8 });
-const MOTE_EM_DIM = Object.freeze({ color: CYAN, k: 0.35 });   // a 1 px mote: no halo ring
-const MOTE_EM_WARM = Object.freeze({ color: '#ffb23d', k: 0.6 });
-// The hero's browns in this view (hero_sheet.jpg: a dark brown line, warm brown shade and trim). The rig keeps
-// shared colours in its LINE and BROWN slots, because it is also drawn in palettes with no brown.
-export const HERO_WARM = Object.freeze({ LINE: '#3a1d10', BROWN: '#6b3216' });
+export const ORB_TONES = Object.freeze([
+  Object.freeze({ rim: '#0b5a73', body: '#1596b8', glint: '#bff8ff' }),
+  Object.freeze({ rim: '#1596b8', body: '#3fe0ff', glint: '#e8ffff' }),
+  Object.freeze({ rim: '#1f5a66', body: '#2b7b86', glint: '#bff8ff' }),
+]);
+// Motes: this many are alive on average over the whole room. Round 6: a mote is a point or a plus with 1 px arms
+// (3 px or 5 px across). No mote has a halo: `k` is under the ring threshold of the lighting module (0.45).
+export const MOTES = Object.freeze({ every: 3, life: Object.freeze([3, 6.5]), warm: 420, k: 0.35 });
+const MOTE_EM = Object.freeze({ color: CYAN, k: MOTES.k });
+const MOTE_EM_WARM = Object.freeze({ color: '#ffb23d', k: MOTES.k });
+// Mote colours: [centre, arms]. The arms of a plus are one step dimmer than its centre.
+const MOTE_COOL = Object.freeze(['#bff8ff', CYAN]), MOTE_DIM = Object.freeze([CYAN, '#1596b8']), MOTE_WARM = Object.freeze(['#ffd36b', '#ffb23d']);
+// The hero's trim in this view (hero_sheet.jpg: warm brown shade and trim). The rig keeps a shared colour in its
+// BROWN slot, because it is also drawn in palettes with no brown. Round 6: the outline (slot LINE) is not
+// swapped any more. It is the rig's own #6e5f52, a shared colour that every biome palette has.
+export const HERO_WARM = Object.freeze({ BROWN: '#6b3216' });
+export const HERO_LINE = '#6e5f52';
 // The ramps of the rig's parts with the warm colours in those two slots. Part id -> ramp. Built once per rig.
 // It follows the ramp rule of anim/shapes.js (the outline slot goes first; 2 colours are doubled; at most 6).
 export function heroRamps(rig) {
@@ -72,7 +96,7 @@ export function heroRamps(rig) {
     const outline = part.outline || 'inherit';
     const pre = outline === 'none' ? null : outline === 'inherit' ? (rig.outlinePrepend ? 'OUT' : null) : outline;
     const slots = part.mat.ramp;
-    if (pre !== 'LINE' && !slots.includes('LINE') && !slots.includes('BROWN')) continue;
+    if (!slots.includes('BROWN')) continue;
     let list = slots.map(hex);
     if (pre) list = list.length === 1 ? [hex(pre), list[0], list[0], list[0]] : [hex(pre), ...list];
     if (list.length === 1) continue;
@@ -82,7 +106,62 @@ export function heroRamps(rig) {
   return out;
 }
 // Warm rim on the hero inside the lamp cone: 1 px on the top of the head and on the side toward the lamp.
-const RIM = Object.freeze([HERO_WARM.LINE, '#ffd08a', '#ffd08a', '#ffd08a', '#ffd08a', '#ffd08a']);
+const RIM = Object.freeze([HERO_LINE, '#ffd08a', '#ffd08a', '#ffd08a', '#ffd08a', '#ffd08a']);
+// A ramp of one colour with the level outline first: an outlined piece that no light changes.
+const fixedRamps = new Map();
+const fixed = (hex) => { let r = fixedRamps.get(hex); if (!r) fixedRamps.set(hex, r = Object.freeze([OUTLINE, hex, hex, hex, hex, hex])); return r; };
+// The stage drum (round 6), in px. Its colours are the copper steps, lit to dark.
+//   face: the top face, an ellipse (8 points) `w` wide and `h` high round the walk line. Three rings: the rim
+//         ring, the mid ring and the inner disc, with a 1 px groove (2 px at the sides) between them.
+//   lip:  the edge of the top plate under the face. side: the drum side under it, `w` wide, down to `bottom`
+//         at the ends and `belly` px lower in the middle (a round drum seen from a little above).
+//   bands: the side in flat steps by distance from the axis. The first band is the part inside the lamp cone:
+//         one step above the lit face of the deck.
+export const STAGE = Object.freeze({
+  x: 320, y: 208, w: 192, face: 14, lip: 3,
+  rings: Object.freeze([
+    Object.freeze({ id: 'rim', hw: 96, hh: 7, color: '#d9772c' }),
+    Object.freeze({ id: 'grooveA', hw: 81, hh: 5, color: '#a2501f' }),
+    Object.freeze({ id: 'mid', hw: 79, hh: 4, color: '#f2a24a' }),
+    Object.freeze({ id: 'grooveB', hw: 65, hh: 3, color: '#a2501f' }),
+    Object.freeze({ id: 'inner', hw: 63, hh: 2, color: '#ffd08a' }),
+  ]),
+  side: Object.freeze({ hw: 94, bottom: 242, belly: 4, under: 4 }),
+  bands: Object.freeze([[44, '#f2a24a'], [70, '#d9772c'], [86, '#a2501f'], [94, '#6b3216']]),
+  deck: '#d9772c',
+});
+// Half height of a flat ellipse drawn with 8 points, at dx from its centre: flat over the middle 55 %, then a
+// straight edge down to 30 % at the end.
+export const ovalAt = (hw, hh, dx) => { const a = Math.round(hw * 0.55), d = Math.abs(dx); return d <= a ? hh : d >= hw ? hh * 0.3 : hh * 0.3 + (hw - d) / (hw - a) * hh * 0.7; };
+const ovalPts = (hw, hh) => { const a = Math.round(hw * 0.55), k = hh * 0.3; return [-a, -hh, a, -hh, hw, -k, hw, k, a, hh, -a, hh, -hw, k, -hw, -k]; };
+// The needle swing (round 6): a white-cyan arc that follows the tip of the needle.
+//   from, to: the clip frames (30 a second) in which the arc shows. reach: px from the hand to the tip.
+//   lean: px the head leans into the hit (the torso leans half of it). The third hit is longer and larger.
+export const SWING = Object.freeze({
+  // The arc of a needle swing. It shows for `frames` clip frames (30 fps, so two ticks each) from the frame `on`,
+  // the clip's hit_on. The tip sweeps from angle a0 to a1 (degrees, 0 is forward, negative is up) at `r` px
+  // from the shoulder; each frame adds one piece. `w` is the width of a piece at 0, 1 and 2 frames old.
+  // The third hit is larger: a longer reach, a wider sweep, wider pieces and more lean.
+  attack1: Object.freeze({ on: 4, frames: 3, hold: 2, r: 21, a0: -105, a1: 45, lean: 2, w: Object.freeze([4, 3, 2]) }),
+  attack2: Object.freeze({ on: 4, frames: 3, hold: 2, r: 21, a0: 60, a1: -90, lean: 2, w: Object.freeze([4, 3, 2]) }),
+  attack3: Object.freeze({ on: 5, frames: 3, hold: 3, r: 29, a0: -135, a1: 60, lean: 3, w: Object.freeze([6, 4, 2]) }),
+});
+const DEG = Math.PI / 180;
+export const NEEDLE_LEN = 14;
+export const SHOULDER = Object.freeze({ x: 1, y: 17 });   // the pivot of the arc, from the feet (x is forward)
+export const SWING_COLORS = Object.freeze(['#e8ffff', '#5ff3ff', '#3fe0ff']);   // newest piece first
+const SWING_EM = Object.freeze({ color: '#5ff3ff', k: 0.4 });
+// A hit: the whole rig is white for this many ticks, and the body leans back by HURT.lean px, less each tick.
+export const HURT = Object.freeze({ white: 2, ticks: 12, lean: 4 });
+// Stun: the head hangs, the visor is dark and blinks on for `on` of every `period` ticks, and two marks circle
+// over the head.
+export const STUN = Object.freeze({ period: 16, on: 4, drop: 2, marks: 2, radius: 9, y: 39 });
+const STUN_DARK = '#1a1220', STUN_BAR = '#6e5f52', MARK_ARM = '#ffb23d', MARK_CORE = '#fff3c8';
+const MARK_EM = Object.freeze({ color: '#ffb23d', k: 0.4 });
+const HERO_FX = Object.freeze(['noglow']);
+// Which block of the body a part belongs to: 2 the head, 1 the torso and the arms, 0 the legs. A lean moves
+// each block by whole px, so the pixels of a block never tear.
+const blockOf = (id) => (/^(head|ear|bezel|visor|collar|antenna|tip)/.test(id) ? 2 : /^(torso|slot|arm|fore|hand|cuff|grip)/.test(id) ? 1 : 0);
 
 export function createSideView() {
   let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
@@ -103,8 +182,28 @@ export function createSideView() {
   const rimTop = { type: 'rbox', x: 0, y: 0, w: 14, h: 1, r: 0, rot: 0, ramp: RIM, step: B(6), normalMode: 'flat', z: 0, mask: HERO_MASK, id: 'rimTop' };
   const rimSide = { type: 'rbox', x: 0, y: 0, w: 1, h: 7, r: 0, rot: 0, ramp: RIM, step: B(6), normalMode: 'flat', z: 0, mask: HERO_MASK, id: 'rimSide' };
   const mote = { n: 1, x: 0, y: 0, vx: 0, vy: 0, life: MOTES.life, size: 1, color: CYAN, z: -30, emissive: MOTE_EM };
+  // The second bar and the centre of a plus-shaped mote. Made once, used again each frame.
+  const PLUS_MAX = 96;
+  const plusV = [], plusC = [];
+  for (let i = 0; i < PLUS_MAX; i++) {
+    plusV.push({ type: 'rbox', x: 0, y: 0, w: 1, h: 3, r: 0, rot: 0, palette: CYAN, normalMode: 'flat', z: 0, mask: 'noshadow', emissive: MOTE_EM, plus: 'v' });
+    plusC.push({ type: 'rbox', x: 0, y: 0, w: 1, h: 1, r: 0, rot: 0, palette: CYAN, normalMode: 'flat', z: 0, mask: 'noshadow', emissive: MOTE_EM, plus: 'c' });
+  }
   let coneTan = 0, coneNear = 0, coneEnd = 0;
-  let warmRamps = null;
+  let warmRamps = null, blocks = null;
+  // The needle swing: three arc pieces (index = age in frames) and the needle. The same records every frame.
+  let swing = null;
+  const arc = [];
+  for (let i = 0; i < 3; i++) arc.push({ type: 'poly', x: 0, y: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], palette: SWING_COLORS[i], normalMode: 'flat', z: 0, mask: HERO_FX, emissive: SWING_EM, id: 'arc' + i });
+  const needle = { type: 'poly', x: 0, y: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0], palette: SWING_COLORS[0], normalMode: 'flat', z: 0, mask: HERO_FX, emissive: SWING_EM, id: 'needle' };
+  // Hurt and stun.
+  let whiteT = 0, flashQuiet = 99, hurtT = 0, hurtDir = 0, stunned = false, stunT = 0;
+  const marks = [];
+  for (let i = 0; i < STUN.marks; i++) {
+    marks.push({ type: 'rbox', x: 0, y: 0, w: 3, h: 1, r: 0, rot: 0, palette: MARK_ARM, normalMode: 'flat', z: 0, mask: HERO_FX, emissive: MARK_EM, id: 'stunMark' + i + 'h' });
+    marks.push({ type: 'rbox', x: 0, y: 0, w: 1, h: 3, r: 0, rot: 0, palette: MARK_ARM, normalMode: 'flat', z: 0, mask: HERO_FX, emissive: MARK_EM, id: 'stunMark' + i + 'v' });
+    marks.push({ type: 'rbox', x: 0, y: 0, w: 1, h: 1, r: 0, rot: 0, palette: MARK_CORE, normalMode: 'flat', z: 0, mask: HERO_FX, emissive: MARK_EM, id: 'stunMark' + i + 'c' });
+  }
   const frame = {
     camera: { x: 0, y: 1, zoom: 1, view: 'side' }, time: 0, dt: 1 / 60, palette: 'B1',
     ambient: [0.27, 0.27, 0.31], lights, occluders, clear: '#04080c',
@@ -112,12 +211,15 @@ export function createSideView() {
 
   function setup() {
     tick = 0; curClip = ''; landT = 0; hopT = 0; lookAhead = 0;
+    swing = null; whiteT = 0; flashQuiet = 99; hurtT = 0; hurtDir = 0; stunned = false; stunT = 0;
+    view.clip = ''; view.flash = false; view.stun = 0; view.hitDir = 0;
     room = parseRoom(ROOMS.demo_side);
     world = createTileWorld(room);
     ctrl = own = createSideController({}); driven = false;
     const rig = loadBuiltinRig('hero_side');
     anim = createAnimator(rig);
     warmRamps = heroRamps(rig);
+    blocks = new Map(rig.parts.map((p) => [p.id, blockOf(p.id)]));
     parts = createParticles(768, 7);
     buildStatic();
     const lamp = room.lights.find((l) => l.kind === 'cone');
@@ -141,11 +243,17 @@ export function createSideView() {
   // controller's state and does not step it. null gives the hero back to the view's own controller.
   // view.clip: a clip id that the shell sets for a combat pose (attack1, parry, hurt, die ...), or '' for the view's choice.
   view.clip = '';
-  view.flash = false;                    // the shell sets it for the white frames of a hit
+  // The shell sets view.flash while the hero's hit flash runs (it may blink). The view makes its own picture of a
+  // hit from the first tick it is true: the whole rig white for HURT.white ticks, then the knock-back lean.
+  view.flash = false;
+  // Stun: the shell sets view.stun to the ticks left (game.hero.stunLeft), 0 when the hero is not stunned.
+  // view.clip 'stun' means the same. view.hitDir: -1 or 1, the way the last blow pushes the hero in x; 0 = from the front.
+  view.stun = 0; view.hitDir = 0;
   view.shakeX = 0; view.shakeY = 0;      // the shell's screen shake, in whole px
   view.setDriver = (c) => {
     if (c) { ctrl = c; driven = true; listen(c); } else { ctrl = own; driven = false; }
     view.clip = ''; curClip = ''; landT = 0; hopT = 0;
+    view.flash = false; view.stun = 0; view.hitDir = 0; whiteT = 0; flashQuiet = 99; hurtT = 0; stunned = false; swing = null;
   };
 
   function dust(x, y, n) {
@@ -156,19 +264,21 @@ export function createSideView() {
   }
 
   // One mote. Cool sparks drift up through the hall. Most rise from the deck line, as in the anchor.
-  // Three sizes. A few are amber and stay near the lamp beam. A few float in front of the level.
+  // Three kinds: a point, a plus 3 px across and a plus 5 px across. A few are amber and stay near the lamp
+  // beam. A few float in front of the level. The particle keeps the colour of the arms; draw() adds the centre.
   function emitMote(rng) {
     const a = rng.float(), b = rng.float(), c = rng.float(), d = rng.float(), e = rng.float();
     const warm = e < 0.1;
     mote.x = warm ? LAMP.x - 70 + a * 140 : a * room.widthPx;
     mote.y = b < 0.65 ? 166 + c * 58 : 24 + c * 140;
     mote.vx = (d - 0.5) * 6; mote.vy = -(3 + c * 8);
-    mote.size = d < 0.55 ? 1 : d < 0.88 ? 2 : 3;
-    mote.color = warm ? '#ffb23d' : mote.size === 2 || b > 0.8 ? '#bff8ff' : CYAN;
-    mote.emissive = warm ? MOTE_EM_WARM : mote.size === 1 && c < 0.7 ? MOTE_EM_DIM : MOTE_EM;
+    mote.size = d < 0.6 ? 1 : d < 0.9 ? 3 : 5;
+    mote.color = warm ? MOTE_WARM[1] : mote.size === 1 ? (b > 0.5 ? MOTE_COOL[0] : CYAN) : b > 0.8 || mote.size === 5 ? MOTE_COOL[1] : MOTE_DIM[1];
+    mote.emissive = warm ? MOTE_EM_WARM : MOTE_EM;
     mote.z = e > 0.86 ? 60 : -30;
     parts.emit(mote);
   }
+  const moteCentre = (arm) => (arm === MOTE_WARM[1] ? MOTE_WARM[0] : arm === MOTE_DIM[1] ? MOTE_DIM[0] : MOTE_COOL[0]);
 
   // ------------------------------------------------------------------ static art
 
@@ -192,7 +302,7 @@ export function createSideView() {
         rect(out, x0 + w - 1, y0 + 1, 1, h - 2, ramp, base - 1, z, ex);
       }
       if (under) rect(out, x0 + 1, y0 + h - under, w - 2, under, ramp === LOOK.copper ? LOOK.copperLo : ramp, ramp === LOOK.copper ? 5 : base - 2, z, ex);
-      if (lip) rect(out, x0 + 1, y0, w - 2, lip, ramp, Math.min(7, base + 2), z, ex);
+      if (lip) rect(out, x0 + 1, y0, w - 2, lip, ramp, o.lipBase ?? Math.min(7, base + 2), z, ex);
     }
   }
   // A rivet: a 2 px bright head with a 1 px shade under it.
@@ -241,21 +351,35 @@ export function createSideView() {
   }
 
   function buildBackdrop(out) {
-    // The back wall is as wide as the room. Four flat teal steps: a vertical ramp (dark ceiling band, dark
-    // skirting) and a radial ramp centred on the lamp beam. The lamp beam is drawn on it by the cone light,
-    // so every shape here has a z under LAMP.beamZ. Rounded boxes give the rings of the ramp.
+    // The back wall is as wide as the room: the wall step, with a darker ceiling band and skirting. One band of
+    // light stands under the lamp, from the ceiling band to the skirting: the band and its brighter core. So a
+    // row of the wall has three flat steps, and the picture has no disc. Each step edge is a checker 2 px wide
+    // (a narrow band of ordered dither, decision A4): one thin diagonal piece for every two rows.
+    // The lamp cone is drawn on the wall by the cone light, so every shape here has a z under LAMP.beamZ.
     const RW = room.widthPx;
     flat(out, -8, -8, RW + 16, H + 16, WALL[1], -95);
-    out.push({ type: 'rbox', x: LAMP.x, y: 124, w: 460, h: 260, r: 128, palette: WALL[2], normalMode: 'flat', z: -94.8 });
-    // The glow round the beam: one rounded shape, wider than the cone, over the stage.
-    out.push({ type: 'rbox', x: LAMP.x, y: 142, w: 188, h: 168, r: 82, palette: WALL[3], normalMode: 'flat', z: -94.6 });
-    // The ceiling band and the corners are the darkest step.
-    flat(out, -8, -8, RW + 16, 20, WALL[0], -94.4);
-    for (const x of [0, RW]) out.push({ type: 'rbox', x, y: 0, w: 220, h: 110, r: 50, palette: WALL[0], normalMode: 'flat', z: -94.4 });
-    // Wall plates: a 1 px seam every 128 px in the darkest step, and a dark skirting band low on the wall.
-    for (let x = 128; x < RW; x += 128) flat(out, x, 12, 1, 186, WALL[0], -94.2);
-    flat(out, -8, 198, RW + 16, 80, WALL[0], -94.2);
-    flat(out, -8, 197, RW + 16, 1, WALL[1], -94.1);
+    const h = BAND.y1 - BAND.y0;
+    flat(out, BAND.x - BAND.w / 2, BAND.y0, BAND.w, h, WALL[2], -94.8);
+    flat(out, BAND.x - BAND.core / 2, BAND.y0, BAND.core, h, WALL[3], -94.6);
+    for (const [half, hex] of [[BAND.w / 2, WALL[2]], [BAND.core / 2, WALL[3]]]) for (const d of [-1, 1]) {
+      // The two columns outside the edge are a checker: the lighter pixels are (near column, odd row) and (far
+      // column, even row). One thin piece covers such a pair of pixel centres and no other.
+      const near = d > 0 ? BAND.x + half : BAND.x - half - 1, far = near + d;      // the px columns
+      for (let y = BAND.y0; y < BAND.y1 - 1; y += 2) {
+        const ax = far + 0.5, ay = y + 0.5, bx = near + 0.5, by = y + 1.5, k = 0.3 * Math.SQRT1_2;
+        const ux = (bx - ax) * k, uy = (by - ay) * k;         // 0.3 px along the piece; (-uy, ux) is 0.3 px across
+        out.push({ type: 'poly', x: (ax + bx) / 2, y: y + 1, pts: [
+          ax - ux + uy - (ax + bx) / 2, -0.5 - uy - ux, bx + ux + uy - (ax + bx) / 2, 0.5 + uy - ux,
+          bx + ux - uy - (ax + bx) / 2, 0.5 + uy + ux, ax - ux - uy - (ax + bx) / 2, -0.5 - uy + ux,
+        ], palette: hex, normalMode: 'flat', z: -94.5, dither: true });
+      }
+    }
+    // The ceiling band and the skirting are the darkest step. A 1 px line of the wall step tops the skirting.
+    flat(out, -8, -8, RW + 16, BAND.y0 + 8, WALL[0], -94.4);
+    flat(out, -8, BAND.y1 + 1, RW + 16, 80, WALL[0], -94.2);
+    flat(out, -8, BAND.y1, RW + 16, 1, WALL[1], -94.1);
+    // Wall plates: a 1 px seam in the darkest step, four in the room, none near the band.
+    for (const x of [96, 192, 448, 544]) flat(out, x, BAND.y0, 1, h, WALL[0], -94.2);
   }
 
   // Far layer piece: a flat-sided machine column with two collars and a dim lamp. One flat colour per face.
@@ -375,15 +499,16 @@ export function createSideView() {
     for (let i = m0; i < out.length; i++) tag(out[i], 0.7);
   }
 
-  // Glow clusters behind the deck edge. Flat colours: a dim rim, a brighter body set up and to the left,
-  // and a core that glows. They are in front of the mid layer and behind the level, so the deck cuts them.
+  // Glow clusters behind the deck edge. Flat colours: a rim, a lighter body set up and to the left, and a
+  // lighter pixel pair at the top left that glows a little (no halo). They are in front of the mid layer and
+  // behind the level, so the deck cuts them. A later orb of a pile is drawn over the one before it.
   function buildOrbs(out) {
     for (let i = 0; i < ORBS.length; i++) {
-      const [x, y, d] = ORBS[i];
-      out.push({ type: 'circle', x, y, w: d, palette: ORB.rim, normalMode: 'flat', z: -24 });
-      if (d >= 7) out.push({ type: 'circle', x: x - (d >= 11 ? 1 : 0), y: y - (d >= 11 ? 1 : 0), w: d - 4, palette: ORB.body, normalMode: 'flat', z: -23 });
-      const c = d >= 11 ? 3 : d >= 8 ? 2 : 1;
-      out.push({ type: 'rbox', x: x - (d >= 11 ? 1.5 : d >= 8 ? 1 : 0.5), y: y - (d >= 11 ? 1.5 : d >= 8 ? 1 : 0.5), w: c, h: c, r: c >= 3 ? 1 : 0, palette: ORB.core, normalMode: 'flat', z: -22, emissive: MOTE_EM });
+      const [x, y, d, tone] = ORBS[i], t = ORB_TONES[tone], z = -24 + i * 0.05;
+      out.push({ type: 'circle', x, y, w: d, palette: t.rim, normalMode: 'flat', z, orb: i });
+      out.push({ type: 'circle', x: x - 1, y: y - 1, w: d - 4, palette: t.body, normalMode: 'flat', z: z + 0.01, orb: i });
+      const g = Math.round(d * 0.2);
+      out.push({ type: 'rbox', x: x - g, y: y - g - 0.5, w: 2, h: 1, r: 0, palette: t.glint, normalMode: 'flat', z: z + 0.02, emissive: MOTE_EM, orb: i });
     }
   }
 
@@ -426,14 +551,15 @@ export function createSideView() {
       const px = r.x * T, py = r.y * T, pw = r.w * T, ph = r.h * T;
       const isPillar = (r.x === 0 || r.x + r.w === room.w) && r.h >= 8;
       if (isPillar) {
-        // A flat-sided copper pillar with collars and a cyan window.
-        const left = px === 0;
-        block(out, px, -8, pw, H + 16, { base: 5, lip: 0, under: 0, z: 0, mask: ['outline', 'occluder'] });
-        rect(out, left ? px + 4 : px + 3, -8, 3, H + 16, LOOK.copper, 6, 0, { mask: 'outline', material: 1 });
-        rect(out, left ? px + pw - 7 : px + pw - 9, -8, 6, H + 16, LOOK.copper, 4, 0, { mask: 'outline', material: 1 });
+        // A flat-sided copper pillar with collars and a cyan window. Round 6: the tower is one ramp step
+        // darker than the deck (TOWER), so the frame edge is darker than the stage and the hero (anchor.jpg).
+        const left = px === 0, tb = TOWER.base;
+        block(out, px, -8, pw, H + 16, { base: tb, lip: 0, under: 0, z: 0, mask: ['outline', 'occluder'] });
+        rect(out, left ? px + 4 : px + 3, -8, 3, H + 16, LOOK.copper, tb + 1, 0, { mask: 'outline', material: 1 });
+        rect(out, left ? px + pw - 7 : px + pw - 9, -8, 6, H + 16, LOOK.copper, tb - 1, 0, { mask: 'outline', material: 1 });
         for (const cy of [18, 112, 198]) {
-          block(out, px - 4, cy, pw + 8, 13, { base: 5, z: 3, under: 3 });
-          rivet(out, px + 6, cy + 6, LOOK.copper, 5, 3); rivet(out, px + pw - 6, cy + 6, LOOK.copper, 5, 3);
+          block(out, px - 4, cy, pw + 8, 13, { base: tb, z: 3, under: 3, lipBase: tb + 1 });
+          rivet(out, px + 6, cy + 6, LOOK.copper, tb - 1, 3); rivet(out, px + pw - 6, cy + 6, LOOK.copper, tb - 1, 3);
           rect(out, px, cy + 13, pw, 3, LOOK.copperLo, 5, 1, { mask: 'outline', material: 1 });   // the collar shades the pillar under it
         }
         lampWindow(out, px + pw / 2, 72, 10, 34, 4);
@@ -449,67 +575,74 @@ export function createSideView() {
       // sees the under-deck layer: a dark void with pipes and brackets (round 5; it was a row of windows).
       const px = deckX0, py = deckY, pw = deckX1 - deckX0;
       block(out, px, py + SLAB, pw, H - py - SLAB + 8, { ramp: VOID, base: 7, lip: 0, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
-      block(out, px, py, pw, SLAB, { base: 5, lip: 2, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
+      block(out, px, py, pw, SLAB, { base: DECK_BASE, lip: 2, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
       rect(out, px, py + 2, pw, 1, LOOK.copper, 6, 0, { mask: 'outline', material: 1 });
       rect(out, px, py + SLAB - 5, pw, 5, LOOK.copperLo, 5, 0, { mask: 'outline', material: 1 });
       rect(out, px, py + SLAB - 5, pw, 1, LOOK.copper, 3, 0, { mask: 'outline', material: 1 });
       for (let x = px + 12; x < px + pw - 4; x += 28) rivet(out, x, py + 8, LOOK.copper, 5, 0);
       buildUnder(out, px, px + pw, py + SLAB);
     }
-    // The stage (the anchor's centre piece): a wide drum on a pedestal, a plate rim, and a lit top face seen
-    // from a little above.
-    const SX0 = 14 * T, SX1 = 26 * T, SY = 13 * T, SW = SX1 - SX0, SCX = (SX0 + SX1) / 2;
-    const DY = SY + 7, DH = 40;                 // the drum: top and height
+    // The stage (the anchor's centre piece, round 6): a round drum on a pedestal. Every piece of the drum has a
+    // ramp of one colour, so the picture is the flat steps written in STAGE and no lamp draws circles on it.
+    const SCX = STAGE.x, SY = STAGE.y, FY = SY - 1;          // FY: the centre line of the top face
+    const SD = STAGE.side, CU = ['#3a1d10', '#6b3216', '#a2501f', '#d9772c', '#f2a24a', '#ffd08a'];
+    const SA = Math.round(SD.hw * 0.55);                     // the bottom of the side is flat this far from the axis
+    const sideBottom = (dx) => SD.bottom + SD.belly * Math.min(1, (SD.hw - Math.abs(dx)) / (SD.hw - SA));
+    const lipBottom = (dx) => FY + STAGE.lip + ovalAt(STAGE.w / 2, STAGE.face / 2, dx);
+    const bandAt = (dx) => { for (let i = 0; i < STAGE.bands.length; i++) if (Math.abs(dx) <= STAGE.bands[i][0]) return CU.indexOf(STAGE.bands[i][1]); return 1; };
+    const DM = 10;                                           // material id of the drum side
     // The pedestal under the drum, in shade. Lower z than the drum, so the drum's outline lies on it.
-    block(out, SCX - 30, DY + DH - 2, 60, 40, { ramp: LOOK.copperLo, base: 5, z: 1.5, lip: 0, under: 0, r: 0, material: 5 });
-    rect(out, SCX - 29, DY + DH, 2, 38, LOOK.copperLo, 6, 1.5, { material: 5 });
-    rect(out, SCX + 22, DY + DH, 7, 38, LOOK.copperLo, 3, 1.5, { material: 5 });
-    out.push({ type: 'circle', x: SCX, y: DY + DH + 13, w: 15, ramp: LOOK.copperLo, step: B(6), normalMode: 'flat', mask: 'outline', material: 6, z: 1.6 });
-    out.push({ type: 'ring', x: SCX, y: DY + DH + 13, w: 11, h: 2, ramp: LOOK.copperLo, step: B(4), normalMode: 'flat', z: 1.7 });
-    rect(out, SCX - 2, DY + DH + 8, 4, 2, LOOK.copper, 5, 1.7);
+    const PY = SD.bottom + SD.belly + SD.under - 2;
+    block(out, SCX - 30, PY, 60, 40, { ramp: LOOK.copperLo, base: 5, z: 1.5, lip: 0, under: 0, r: 0, material: 5 });
+    rect(out, SCX - 29, PY + 2, 2, 38, LOOK.copperLo, 6, 1.5, { material: 5 });
+    rect(out, SCX + 22, PY + 2, 7, 38, LOOK.copperLo, 3, 1.5, { material: 5 });
+    out.push({ type: 'circle', x: SCX, y: PY + 13, w: 15, ramp: LOOK.copperLo, step: B(6), normalMode: 'flat', mask: 'outline', material: 6, z: 1.6 });
+    out.push({ type: 'ring', x: SCX, y: PY + 13, w: 11, h: 2, ramp: LOOK.copperLo, step: B(4), normalMode: 'flat', z: 1.7 });
+    rect(out, SCX - 2, PY + 8, 4, 2, LOOK.copper, 5, 1.7);
     // Braces from the pedestal up to the drum, in the under-deck colours.
     for (const d of [-1, 1]) {
-      out.push({ type: 'poly', x: SCX + d * 30, y: DY + DH, pts: [0, 0, d * 34, 0, d * 34, 3, d * 4, 22, 0, 22], palette: UNDER.dark, normalMode: 'flat', z: 1.4 });
-      out.push({ type: 'poly', x: SCX + d * 30, y: DY + DH, pts: [d * 4, 6, d * 24, 6, d * 6, 18, d * 4, 18], palette: UNDER.void, normalMode: 'flat', z: 1.45 });
+      out.push({ type: 'poly', x: SCX + d * 30, y: PY + 2, pts: [0, 0, d * 34, 0, d * 34, 3, d * 4, 22, 0, 22], palette: UNDER.dark, normalMode: 'flat', z: 1.4 });
+      out.push({ type: 'poly', x: SCX + d * 30, y: PY + 2, pts: [d * 4, 6, d * 24, 6, d * 6, 18, d * 4, 18], palette: UNDER.void, normalMode: 'flat', z: 1.45 });
     }
-    block(out, SX0 + 6, DY, SW - 12, DH, { base: 4, z: 2, lip: 0, under: 0, r: 2 });
-    // The plate shades the drum for 2 px. Under that shade the lamp's spill lies on the drum as a warm band:
-    // the whole width one step up, and the middle (under the pool) two steps up.
-    rect(out, SX0 + 7, DY, SW - 14, 4, LOOK.copperLo, 5, 2, { mask: 'outline', material: 1 });
-    rect(out, SX0 + 7, DY + 4, SW - 14, 3, LOOK.copper, 5, 2, { mask: 'outline', material: 1 });
-    rect(out, SCX - 64, DY + 4, 128, 2, LOOK.copper, 6, 2, { mask: 'outline', material: 1 });
-    rect(out, SCX - 40, DY + 4, 80, 1, LOOK.copper, 7, 2, { mask: 'outline', material: 1 });
-    // The underside of the drum.
-    rect(out, SX0 + 7, DY + DH - 6, SW - 14, 6, LOOK.copperLo, 5, 2, { mask: 'outline', material: 1 });
-    rect(out, SX0 + 7, DY + DH - 6, SW - 14, 1, LOOK.copper, 3, 2, { mask: 'outline', material: 1 });
-    for (let i = 0; i < 4; i++) inset(out, SX0 + 16 + i * 42, DY + 13, 34, 12, 2);
-    for (let i = 0; i < 5; i++) rivet(out, SX0 + 11 + i * 42, DY + 19, LOOK.copper, 4, 2);
-    for (let x = SX0 + 24; x < SX1 - 8; x += 21) rivet(out, x, DY + 30, LOOK.copper, 4, 2);
-    // A drum is round: its two ends turn away from the lamp, so they are darker in two flat steps.
-    for (const [w, base] of [[14, 3], [6, 2]]) {
-      rect(out, SX0 + 7, DY + 7, w, DH - 13, LOOK.copper, base, 2.05, { mask: 'outline', material: 1 });
-      rect(out, SX1 - 7 - w, DY + 7, w, DH - 13, LOOK.copper, base, 2.05, { mask: 'outline', material: 1 });
+    // The drum side: one silhouette from the face down. Its bottom is lower in the middle (a round drum seen
+    // from a little above). `stage` names the piece for the tests.
+    const drum = (w, dy, hex, z, tag) => {
+      const a = Math.min(w, SA), yb = sideBottom(w) - FY + dy, ym = SD.bottom + SD.belly - FY + dy;
+      out.push({ type: 'poly', x: SCX, y: FY, pts: w <= SA ? [-w, 0, w, 0, w, ym, -w, ym] : [-w, 0, w, 0, w, yb, a, ym, -a, ym, -w, yb],
+        ramp: fixed(hex), step: B(4), normalMode: 'flat', mask: 'outline', material: DM, z, stage: tag });
+    };
+    // The underside: the same shape, 4 px lower, in the darkest copper. Then the side, in flat steps: each
+    // band is narrower and one step lighter. The band on the axis is the part inside the lamp cone.
+    drum(SD.hw, SD.under, CU[0], 1.96, 'under');
+    for (let i = STAGE.bands.length - 1; i >= 0; i--) drum(STAGE.bands[i][0], 0, STAGE.bands[i][1], 2 + (STAGE.bands.length - 1 - i) * 0.01, 'band');
+    // The top plate shades the side for 2 px under its lip, where the side is lit.
+    out.push({ type: 'poly', x: SCX, y: FY + STAGE.lip + 2, pts: ovalPts(STAGE.bands[1][0], STAGE.face / 2), palette: CU[2], normalMode: 'flat', z: 2.1, stage: 'shade' });
+    // Dark panels in the side. They get narrower toward the ends, as they turn away (three on each half).
+    const panel = (x0, y0, w, h, edge) => {
+      flat(out, x0, y0, w, h, '#0c1c26', 2.12, { stage: 'panel' });
+      flat(out, x0, y0, w, 1, '#04080c', 2.13, { stage: 'panelShade' });
+      flat(out, x0, y0 + h, w, 1, edge, 2.13, { stage: 'panelEdge' });
+    };
+    for (const d of [-1, 1]) for (const [x0, w, y0, h] of [[4, 34, 225, 11], [46, 24, 224, 11], [77, 8, 223, 10]]) {
+      panel(d > 0 ? SCX + x0 : SCX - x0 - w, y0, w, h, CU[Math.min(5, bandAt(x0 + w / 2) + 1)]);
     }
-    // The rim of the plate: its edge, with a lit top line and a dark underside. The top face lies over its upper half.
-    block(out, SX0, SY - 1, SW, 10, { base: 5, z: 4, lip: 0, under: 2, r: 3, mask: 'outline', material: 7 });
-    rect(out, SX0 + 3, SY + 5, SW - 6, 1, LOOK.copper, 7, 4, { mask: 'outline', material: 7 });
-    for (let x = SX0 + 10; x < SX1 - 4; x += 24) rect(out, x, SY + 6, 2, 1, LOOK.copperLo, 5, 4, { mask: 'outline', material: 7 });
-    // The top face: three flat ellipses (cut-corner polys) round the walk line (SY): the plate, a raised
-    // gold ring with a dark groove round it, and the inner disc (anchor.jpg). The hero stands on the face,
-    // not on its far edge. The pool of the stage lamp lights it in flat steps.
-    const face = (hw, hh, cut, ramp, base, z) => out.push({
-      type: 'poly', x: SCX, y: SY - 1, pts: [-hw, 0, -hw + cut, -hh, hw - cut, -hh, hw, 0, hw - cut, hh, -hw + cut, hh],
-      ramp, step: B(base), normalMode: 'flat', mask: 'outline', material: 7, z,
-    });
-    // The z steps are under 0.25, so the outline pass draws no line between the rim, the face and its rings.
-    face(SW / 2 - 1, 6, 14, LOOK.copper, 4, 4.04);
-    face(SW / 2 - 13, 5, 11, LOOK.copper, 2, 4.08);
-    face(SW / 2 - 15, 4, 10, GOLD, 3, 4.12);
-    face(SW / 2 - 34, 2, 6, GOLD, 4, 4.16);
-    for (const dx of [-80, -48, -16, 16, 48, 80]) {
-      rect(out, SCX + dx - 1, SY - 7, 2, 1, LOOK.copperLo, 5, 4.2, { mask: 'outline', material: 7 });
-      rect(out, SCX + dx - 1, SY + 4, 2, 1, LOOK.copperLo, 5, 4.2, { mask: 'outline', material: 7 });
+    // Rivets in two rows that follow the lip and the bottom of the side. They crowd toward the ends.
+    for (let k = -6; k <= 6; k++) {
+      const dx = Math.round((SD.hw - 4) * Math.sin(k * 12 * Math.PI / 180)), b = bandAt(dx);
+      for (const y of [Math.round(lipBottom(dx)) + 3, Math.round(sideBottom(dx)) - 5]) {
+        flat(out, SCX + dx - 1, y, 2, 2, CU[Math.max(0, b - 1)], 2.14, { stage: 'rivet' });
+        flat(out, SCX + dx - 1, y - 1, 2, 2, CU[Math.min(5, b + 1)], 2.15, { stage: 'rivet' });
+      }
     }
+    // The top plate: its lip (the same ellipse as the face, STAGE.lip px lower), then the face in three rings
+    // round the walk line: the rim ring, the mid ring and the inner disc, with a darker groove between them
+    // (anchor.jpg). The inner disc is as wide as the end of the lamp cone: it is the lit ellipse.
+    // The z steps are under 0.25, so the outline pass draws no line between the lip, the face and its rings.
+    out.push({ type: 'poly', x: SCX, y: FY + STAGE.lip, pts: ovalPts(STAGE.w / 2, STAGE.face / 2), ramp: fixed(CU[2]), step: B(4), normalMode: 'flat', mask: 'outline', material: 7, z: 4, stage: 'lip' });
+    STAGE.rings.forEach((g, i) => out.push({ type: 'poly', x: SCX, y: FY, pts: ovalPts(g.hw, g.hh), ramp: fixed(g.color), step: B(4), normalMode: 'flat', mask: 'outline', material: 7, z: 4.04 + i * 0.04, stage: g.id }));
+    // Bolts on the rim ring: a row at the back, a row at the front and one at each end.
+    for (const dx of [-45, -27, -9, 9, 27, 45]) for (const y of [FY - 6, FY + 5]) flat(out, SCX + dx - 1, y, 2, 1, CU[2], 4.23, { stage: 'bolt' });
+    for (const d of [-1, 1]) flat(out, SCX + d * 88 - 1, FY - 1, 2, 2, CU[2], 4.23, { stage: 'bolt' });
     // Ramps up to the stage: a wedge with a lit slope edge.
     for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
       const k = room.tiles[y * room.w + x];
@@ -521,7 +654,7 @@ export function createSideView() {
     // One way platforms: a flat copper plate on two brackets, with a cyan strip in its underside.
     for (const o of oneways) {
       const pw = o.w * T, px = o.x * T, py = o.y * T;
-      block(out, px, py, pw, 7, { base: 5, z: 6, lip: 2, under: 2, mask: ['outline', 'occluder'], material: 8 });
+      block(out, px, py, pw, 7, { base: 5, z: 6, lip: 2, under: 2, lipBase: PLATFORM_LIP, mask: ['outline', 'occluder'], material: 8 });
       rect(out, px + 5, py + 7, pw - 10, 2, LOOK.cyan, 5, 7, { emissive: { color: CYAN, k: 0.8 } });
       for (const bx of [px + 2, px + pw - 5]) rect(out, bx, py + 7, 3, 4, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
       for (let x = px + 7; x < px + pw - 3; x += 12) rect(out, x, py + 3, 2, 1, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
@@ -580,12 +713,17 @@ export function createSideView() {
   function chooseClip() {
     const s = ctrl.state;
     let want;
-    if (view.clip) want = view.clip;
+    if (stunned) want = 'idle';             // the stun pose is made in draw(): the head hangs, the visor blinks
+    else if (view.clip) want = view.clip;
     else if (s.rolling) want = 'roll';
     else if (!s.ground) want = hopT > 0 ? 'air_hop' : s.vy < -45 ? 'jump_up' : s.vy < 45 ? 'jump_apex' : 'fall';
     else if (landT > 0) want = 'land';
     else want = Math.abs(s.vx) > 15 ? 'run' : 'idle';
-    if (want !== curClip) { anim.play(want, { blend: want === 'roll' ? 0.03 : 0.07 }); curClip = want; }
+    if (want !== curClip) {
+      anim.play(want, { blend: want === 'roll' ? 0.03 : 0.07 }); curClip = want;
+      swing = SWING[want] || null;
+      if (want === 'hurt' && hurtT === 0) { hurtT = HURT.ticks; hurtDir = view.hitDir || -s.facing; }
+    }
   }
 
   view.init = (c) => { ctx = c; setup(); };
@@ -618,6 +756,13 @@ export function createSideView() {
     const s = ctrl.state;
     if (landT > 0) landT--;
     if (hopT > 0) hopT--;
+    // A hit: the first tick of the shell's flash starts two white frames and the knock-back lean.
+    if (whiteT > 0) whiteT--;
+    if (hurtT > 0) hurtT--;
+    if (view.flash && flashQuiet >= 3) { whiteT = HURT.white; hurtT = HURT.ticks; hurtDir = view.hitDir || -s.facing; }
+    flashQuiet = view.flash ? 0 : flashQuiet + 1;
+    const st = view.stun > 0 || view.clip === 'stun';
+    stunT = st ? (stunned ? stunT + 1 : 0) : 0; stunned = st;
     anim.setFacing(s.facing);
     chooseClip();
     anim.setOrigin(s.x, -s.y);
@@ -627,6 +772,15 @@ export function createSideView() {
     followCamera(false);
   };
 
+  // Make `rec` (a poly with 4 points) the piece from (ax, ay) to (bx, by), wa px wide at a and wb px wide at b.
+  function quad(rec, ax, ay, bx, by, wa, wb) {
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, mx = (ax + bx) / 2, my = (ay + by) / 2;
+    const q = rec.pts;
+    rec.x = mx; rec.y = my;
+    q[0] = ax - mx + nx * wa / 2; q[1] = ay - my + ny * wa / 2; q[2] = bx - mx + nx * wb / 2; q[3] = by - my + ny * wb / 2;
+    q[4] = bx - mx - nx * wb / 2; q[5] = by - my - ny * wb / 2; q[6] = ax - mx - nx * wa / 2; q[7] = ay - my - ny * wa / 2;
+  }
+
   view.draw = (r, alpha) => {
     const s = ctrl.state;
     placeLayers();
@@ -634,8 +788,19 @@ export function createSideView() {
     const p = renderPos(s.px, s.py, s.x, s.y, alpha);
     const pose = anim.pose();
     const org = { x: p.x, y: p.y };
-    const hero = anim.toShapes(pose, org, { facing: s.facing, squash: s.squash, zBase: 100, biome: 'B1', flash: view.flash });
-    let headRec = null, topRec = null;
+    const white = whiteT > 0;
+    const hero = anim.toShapes(pose, org, { facing: s.facing, squash: s.squash, zBase: 100, biome: 'B1', flash: white });
+    // The lean of the body, in whole px at the head (the torso and the arms move half of it, the legs stay):
+    // into the hit while the needle swings, back after a hit. In a stun the head hangs and sways.
+    const fr = swing ? anim.frame() : 0;
+    const sk = swing ? Math.floor(fr) - swing.on : -1;          // which frame of the arc: 0, 1, 2, then the hold
+    let lean = 0, dropHead = 0, dropTorso = 0;
+    if (swing) lean = s.facing * (sk >= 0 && sk < swing.frames + swing.hold ? swing.lean : sk === -1 || sk === swing.frames + swing.hold ? 1 : 0);
+    else if (hurtT > 0) lean = hurtDir * Math.ceil(HURT.lean * hurtT / HURT.ticks);
+    if (stunned) { const q = (stunT >> 3) & 3; lean += q === 1 ? 1 : q === 3 ? -1 : 0; dropHead = STUN.drop; dropTorso = STUN.drop >> 1; }
+    const leanTorso = Math.trunc(lean / 2);
+    const dark = stunned && !white && (stunT % STUN.period) < STUN.period - STUN.on;
+    let headRec = null, topRec = null, handRec = null, foreRec = null;
     for (let i = 0; i < hero.length; i++) {
       const h = hero[i];
       // No lamp halo and no beam is drawn over the hero, so it stays readable next to a window.
@@ -643,15 +808,48 @@ export function createSideView() {
       if (h.mask === 'outline') h.mask = HERO_MASK; else if (h.mask === 'none') h.mask = HERO_NOGLOW;
       if (h.id === 'visorCore' && h.emissive) h.emissive = CORE_EM;
       else if (Array.isArray(h.mask) && h.mask.length === 2 && h.mask[1] === 'occluder') h.mask = HERO_MASK_OCC;
-      if (h.id === 'head') headRec = h; else if (h.id === 'headLight') topRec = h;
-      // The warm line and trim of this view. A flashing part (no ramp) keeps its flash colour.
+      const b = blocks.get(h.id) || 0;
+      if (b === 2) { h.x += lean; h.y += dropHead; } else if (b === 1) { h.x += leanTorso; h.y += dropTorso; }
+      if (h.id === 'head') headRec = h; else if (h.id === 'headLight') topRec = h; else if (h.id === 'handNear') handRec = h; else if (h.id === 'foreNear') foreRec = h;
+      // The visor of a stunned hero is dark, with a dead bar where the core is. It blinks on for a few ticks.
+      if (dark && (h.id === 'visor' || h.id === 'visorLow' || h.id === 'visorCore')) { h.palette = h.id === 'visorCore' ? STUN_BAR : STUN_DARK; h.emissive = null; }
+      // The warm trim of this view. A flashing part (no ramp) keeps its flash colour.
       if (h.ramp) { const w = warmRamps.get(h.id); if (w) h.ramp = w; }
       dyn.push(h);
+    }
+    // The needle and its arc. The tip is `r` px from the shoulder. Each of the three arc frames adds one piece
+    // of the sweep; the newest piece is white and the widest, the older ones are cyan and thinner.
+    if (swing && handRec && sk >= 0 && sk < swing.frames + swing.hold && !white) {
+      const cx = p.x + s.facing * SHOULDER.x + leanTorso, cy = p.y - SHOULDER.y + dropTorso;
+      const n = Math.min(sk + 1, swing.frames), da = (swing.a1 - swing.a0) / swing.frames * DEG;
+      const at = swing.a0 * DEG + da * n;
+      const tx = cx + s.facing * Math.cos(at) * swing.r, ty = cy + Math.sin(at) * swing.r;
+      // The needle: the last NEEDLE_LEN px of the line from the near hand to the tip.
+      let nx = tx - handRec.x, ny = ty - handRec.y; const nl = Math.hypot(nx, ny) || 1, nk = Math.min(1, NEEDLE_LEN / nl);
+      quad(needle, tx - nx * nk, ty - ny * nk, tx, ty, 2, 1); needle.z = 157; dyn.push(needle);
+      if (sk < swing.frames) for (let j = 0; j < n; j++) {
+        const age = n - 1 - j, rec = arc[age], q = rec.pts, w = swing.w[age], a = swing.a0 * DEG + da * j;
+        rec.x = cx; rec.y = cy; rec.z = 158 + (2 - age) * 0.1;
+        for (let k = 0; k < 3; k++) {
+          const ak = a + da * k / 2, c = s.facing * Math.cos(ak), sn = Math.sin(ak), wi = k === 0 ? Math.max(1, w - 1) : w;
+          q[k * 2] = c * swing.r; q[k * 2 + 1] = sn * swing.r;
+          q[10 - k * 2] = c * (swing.r - wi); q[11 - k * 2] = sn * (swing.r - wi);
+        }
+        dyn.push(rec);
+      }
+    }
+    // Two marks circle over the head of a stunned hero: a plus of 1 px arms each.
+    if (stunned && headRec) {
+      for (let i = 0; i < STUN.marks; i++) {
+        const a = stunT * 0.18 + i * Math.PI * 2 / STUN.marks;
+        const mx = Math.round(headRec.x + Math.cos(a) * STUN.radius) + 0.5, my = Math.round(p.y - STUN.y + dropHead + Math.sin(a) * 2.5) + 0.5;
+        for (let j = 0; j < 3; j++) { const m = marks[i * 3 + j]; m.x = mx; m.y = my; m.z = 170 + j * 0.1; dyn.push(m); }
+      }
     }
     // Warm rim while the hero is inside the lamp cone (anchor.jpg): 1 px of the lamp colour on the top of
     // the head, and on the side of the head toward the lamp when the hero is off its axis.
     const hd = p.y - 26 - LAMP.y, off = p.x - LAMP.x;
-    if (headRec && topRec && coneTan > 0 && hd > 0 && p.y <= coneEnd + 4 && Math.abs(off) < coneNear + hd * coneTan - 6 && !s.rolling) {
+    if (headRec && topRec && !white && coneTan > 0 && hd > 0 && p.y <= coneEnd + 4 && Math.abs(off) < coneNear + hd * coneTan - 6 && !s.rolling) {
       const rot = topRec.rot || 0, up = topRec.h / 2 - 0.5;
       rimTop.rot = rot; rimTop.w = topRec.w - 4; rimTop.z = topRec.z;
       rimTop.x = topRec.x + Math.sin(rot) * up; rimTop.y = topRec.y - Math.cos(rot) * up;
@@ -673,12 +871,29 @@ export function createSideView() {
     lights.length = 0;
     for (let i = 0; i < room.lights.length; i++) lights.push(room.lights[i]);
     const hl = anim.toLights(pose, org, { facing: s.facing, biome: 'B1' });
-    for (let i = 0; i < hl.length; i++) lights.push(hl[i]);
+    for (let i = 0; i < hl.length; i++) if (!(dark && hl[i].color === '#5ff3ff')) lights.push(hl[i]);   // a dark visor gives no light
     // A small lamp that follows the hero, so the cream body never goes dark in a corner.
     fill.x = p.x; fill.y = p.y - 16;
     lights.push(fill);
     parts.draw(partRecs);
-    for (let i = 0; i < partRecs.length; i++) dyn.push(partRecs[i]);
+    // A mote sits on whole px. A mote of 3 or 5 px is a plus: the particle is the level bar, and a second bar and
+    // a lighter centre come from the pool.
+    let np = 0;
+    for (let i = 0; i < partRecs.length; i++) {
+      const r = partRecs[i];
+      if (r.emissive === MOTE_EM || r.emissive === MOTE_EM_WARM) {
+        const size = r.w;
+        r.x = Math.floor(r.x) + 0.5; r.y = Math.floor(r.y) + 0.5;
+        if (size > 1 && np < PLUS_MAX) {
+          const v = plusV[np], c = plusC[np++];
+          r.h = 1;
+          v.x = c.x = r.x; v.y = c.y = r.y; v.h = size; v.palette = r.palette; v.emissive = c.emissive = r.emissive; v.z = r.z; c.z = r.z + 1;
+          c.palette = moteCentre(r.palette);
+          dyn.push(v); dyn.push(c);
+        }
+      }
+      dyn.push(r);
+    }
     partRecs.length = 0;
     if (view.extras) view.extras(dyn, lights);   // shell hook: ports, caches, messages (game.js)
     frame.camera.x = camera.x + view.shakeX; frame.camera.y = camera.y + view.shakeY; frame.time = tick / 60;
@@ -694,7 +909,7 @@ export function createSideView() {
     const s = ctrl.state;
     return {
       view: 'side', room: room.id, tick, seed: ctx.core.rng.seed,
-      hero: { x: s.x, y: s.y, vx: Math.round(s.vx * 100) / 100, vy: Math.round(s.vy * 100) / 100, hp: s.hp, ground: s.ground, rolling: s.rolling, facing: s.facing, clip: curClip },
+      hero: { x: s.x, y: s.y, vx: Math.round(s.vx * 100) / 100, vy: Math.round(s.vy * 100) / 100, hp: s.hp, ground: s.ground, rolling: s.rolling, facing: s.facing, clip: curClip, stunned, hurt: hurtT, white: whiteT > 0 },
       camera: { x: camera.x, y: camera.y }, lights: room.lights.length + 2, particles: parts.count ?? 0, entities: [],
       doors: [], biome: 'B1',
     };

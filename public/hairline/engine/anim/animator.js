@@ -305,8 +305,19 @@ export function createAnimator(rig, opts = {}) {
   };
 
   const drawOpts = (o) => ({ facing: A.facing, yaw: A.yaw, flash: A.flashT > 0, ...o });
-  A.toShapes = (pose, org, o = {}) => buildShapes(rig, pose || A.pose(), org, drawOpts(o));
-  A.toLights = (pose, org, o = {}) => buildLights(rig, pose || A.pose(), org, drawOpts(o));
+  // The same options in one reused object, for the pooled calls (no object per frame).
+  const DO = {};
+  const drawOptsPooled = (o) => {
+    for (const k in DO) DO[k] = undefined;
+    DO.facing = A.facing; DO.yaw = A.yaw; DO.flash = A.flashT > 0;
+    if (o) for (const k in o) DO[k] = o[k];
+    return DO;
+  };
+  // toShapes(pose, org, opts) returns a new array of new records, as before.
+  // toShapes(pose, org, opts, out) (round 6) fills `out` and reuses its records: no garbage once the pool has
+  // grown. Draw the records before the next call with the same array. toLights has the same two forms.
+  A.toShapes = (pose, org, o, out) => (out ? buildShapes(rig, pose || A.pose(), org, drawOptsPooled(o), out) : buildShapes(rig, pose || A.pose(), org, drawOpts(o || {})));
+  A.toLights = (pose, org, o, out) => (out ? buildLights(rig, pose || A.pose(), org, drawOptsPooled(o), out) : buildLights(rig, pose || A.pose(), org, drawOpts(o || {})));
   A.toSolid = (pose, org, o = {}) => buildSolid(rig, pose || A.pose(), org, drawOpts(o));
   A.hurtBoxes = (pose, state) => rig.hurtBoxes(pose || A.pose(), state);
   A.hitBoxes = (pose, state) => rig.hitBoxes(pose || A.pose(), state);

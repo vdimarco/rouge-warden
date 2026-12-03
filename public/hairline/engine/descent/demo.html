@@ -21,7 +21,7 @@
       <option value="side,solid">side to solid (2 hops)</option>
       <option value="side,plan">side to plan</option>
       <option value="plan,solid">plan to solid</option>
-      <option value="solid,lattice">solid to lattice (stub)</option>
+      <option value="solid,lattice">solid to lattice (look ahead with look=1)</option>
       <option value="side,lattice">side to lattice (all)</option>
       <option value="solid,side">solid to side (reverse)</option>
     </select>
@@ -29,7 +29,7 @@
     <input id="t" type="range" min="0" max="1000" value="0">
     <span id="info"></span>
   </div>
-  <div id="note">Preview: canvas 2D fallback (not the game renderer). URL: ?t=0.5&amp;route=side,plan&amp;seed=1&amp;lead=1&amp;gl=1 (lead=1 adds the hair lead-in; gl=1 uses the game renderer and the lighting module).</div>
+  <div id="note">Preview: canvas 2D fallback (not the game renderer). URL: ?t=0.5&amp;route=side,plan&amp;seed=1&amp;lead=1&amp;look=1&amp;gl=1 (lead=1 adds the hair lead-in; look=1 makes a route into the lattice a look ahead; gl=1 uses the game renderer and the lighting module).</div>
 </div>
 <script type="module">
 import { descent, createDescent } from './index.js';
@@ -61,12 +61,14 @@ routeSel.value = route;
 let d, seed = Number(q.get('seed') || 1);
 // lead=1: the hair lead-in before the first hop (only on a route that goes down from the side view). lead=0: none.
 let lead = q.get('lead') === '1';
+// look=1: a route that ends in the lattice holds the vista and comes back (the look ahead).
+let look = q.get('look') === '1';
 let runH = null;
-function setup() { const [a, b] = routeSel.value.split(','); d = createDescent({ seed, from: a, to: b, leadIn: lead }); descent.configure({ seed, from: a, to: b, leadIn: lead }); runH = null; }
+function setup() { const [a, b] = routeSel.value.split(','); d = createDescent({ seed, from: a, to: b, leadIn: lead, lookAhead: look }); descent.configure({ seed, from: a, to: b, leadIn: lead, lookAhead: look }); runH = null; }
 function show(t) {
   const fr = d.frame(t);
   // One run for each route: a run empties the renderer's ramp table on its first frame only.
-  if (!runH) runH = descent.run(target, ...routeSel.value.split(','), { seed, leadIn: lead, lighting, draw: false, skippable: false });
+  if (!runH) runH = descent.run(target, ...routeSel.value.split(','), { seed, leadIn: lead, lookAhead: look, lighting, draw: false, skippable: false });
   runH.draw(t);
   slider.value = Math.round(t * 1000);
   info.textContent = 't=' + t.toFixed(3) + ' ' + fr.state.hop + ' ' + fr.state.nmPerPx.toFixed(3) + ' nm/px shapes=' + fr.shapes.length + (usedGL ? ' GL' : ' 2D');
@@ -80,7 +82,7 @@ function tick() { if (!playing) return; const t = (performance.now() - t0) / 100
 setup();
 show(Number(q.get('t') || 0));
 // Test hooks: step to any t without wall time.
-window.__descent = { show, frame: (t) => d.frame(t), setRoute(r) { routeSel.value = r; setup(); }, setSeed(s) { seed = s; setup(); }, setLead(on) { lead = !!on; setup(); },
+window.__descent = { show, frame: (t) => d.frame(t), setRoute(r) { routeSel.value = r; setup(); }, setSeed(s) { seed = s; setup(); }, setLead(on) { lead = !!on; setup(); }, setLook(on) { look = !!on; setup(); }, timeOfLook: (ph, x) => d.timeOfLook(ph, x),
   timeOf: (i, u) => d.timeOf(i, u), canvas: () => document.getElementById('c'), usedGL: () => usedGL,
   info: () => ({ duration: d.duration, hops: d.hops.map((h) => h.id), segments: d.segments, leadIn: d.leadIn, leadShare: d.leadShare }) };
 document.documentElement.dataset.ready = '1';

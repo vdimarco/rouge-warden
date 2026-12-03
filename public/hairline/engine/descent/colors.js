@@ -64,11 +64,17 @@ export const ROLES = {
   // Round 5. Each tier is drawn with the colours of the room it ends in. The three demo rooms are biome B1
   // (content/rooms.js), so these B1 rows are the ramps of those rooms (LOOK in content/rooms.js, PLAN_LOOK in
   // views/plan.js). The B2 and B3 rows are stand-ins from those palettes for a room of another biome.
-  // floor of the plan room: key shadow, along the frame, mid zone, centre zone
+  // floor of the plan room: ink, key shadow, the floor, the lit zone (round 6: views/plan.js PLAN_LOOK)
   floor: {
-    B1: ['#1a1220', '#2b2536', '#433c50', '#4a555c'],
+    B1: ['#1a1220', '#2b2536', '#433c50', '#524a60'],
     B2: ['#05060d', '#11162b', '#1a2140', '#242d56'],
     B3: ['#03030a', '#0d0f2a', '#151a44', '#1f2660'],
+  },
+  // the warm floor under the hero in the plan room (round 6: PLAN_LOOK.pool)
+  pool: {
+    B1: ['#1a1220', '#2b2536', '#62504f', '#62504f'],
+    B2: ['#05060d', '#11162b', '#242d56', '#242d56'],
+    B3: ['#03030a', '#0d0f2a', '#1f2660', '#1f2660'],
   },
   // traces on the plan floor: dark red copper, a pad tone and a glint
   trace: {
@@ -91,6 +97,12 @@ export const ROLES = {
   // the plates of the stack: shade side, lit side, top, cap
   plate: {
     B1: ['#6b3216', '#a2501f', '#d9772c', '#f2a24a'],
+    B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
+    B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // the gold plates and the cap of the stack (round 6: LOOK.stackGold): shade face, lit face, top, rim and patch
+  stackGold: {
+    B1: ['#d9772c', '#f2a24a', '#ffb23d', '#ffd36b'],
     B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
     B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
   },

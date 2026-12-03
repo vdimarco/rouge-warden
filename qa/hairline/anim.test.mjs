@@ -90,7 +90,10 @@ t('hero parts use three flat tones and never lean on light for form', () => {
       assert.equal(r.normalMode, 'flat', id + ' ' + r.id + ' is drawn flat');
       if (!r.ramp || !r.ramp.includes('#c9b79a')) continue;
       // Round 6: hero_top has its own outline colour (palette slot LINE, a dark brown). The other two keep OUT.
-      assert.equal(r.ramp[0], rig.palette.LINE || '#1a1220', id + ' ' + r.id + ' ramp starts at the outline colour');
+      // Round 6, hero_side: its LINE is now the shared grey #6e5f52 (it was #1a1220 in the rig, swapped by the view).
+      // Its outlined pieces start at LINE; a detail with no outline (a seam on the shell) keeps OUT as its first step.
+      const lined = (Array.isArray(r.mask) ? r.mask : [r.mask]).includes('outline');
+      assert.equal(r.ramp[0], id === 'hero_side' && !lined ? '#1a1220' : rig.palette.LINE || '#1a1220', id + ' ' + r.id + ' ramp starts at the outline colour');
       const count = (h) => r.ramp.filter((c) => c === h).length;
       const main = ['#f2e6d0', '#c9b79a', '#6e5f52'].find((h) => count(h) >= 2);
       assert.ok(main, id + ' ' + r.id + ' has a main tone: ' + r.ramp);

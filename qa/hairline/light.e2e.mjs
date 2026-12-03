@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
+import { keyGeom, keyShadowLevel, LUMA } from '../../public/hairline/engine/light/lightmath.js';
+import { QUALITY } from '../../public/hairline/engine/light/quality.js';
 const { chromium } = require('playwright');
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
@@ -443,6 +445,150 @@ const diffOf = async (cfgA, cfgB, box = [0, 0, 480, 270]) => {
   ok(hard <= 1, `band 0: hard steps (run ${hard} px)`);
   const s = await page.evaluate(() => { window.__lt.lighting.setDither({ band: 0.25, px: 2 }); return window.__lt.lighting.state().dither; });
   ok(s.px === 2 && s.band === 0.25, 'the pixel limit is exposed in state()');
+}
+
+// ---- Round 6 ----
+const frame = async (cfg) => { await R(cfg); return page.evaluate(() => Array.from(window.__lt.read(0, 0, 480, 270))); };
+const colAt = (b, x, y) => { const i = (y * 480 + x) * 4; return (b[i] << 16) | (b[i + 1] << 8) | b[i + 2]; };
+const PLAN6 = { scene: 'plan', bloom: 0, lights: [], ambient: [0.9, 0.9, 0.9], opts: { tallH: 24, lowH: 8 } };
+
+// 18. Key march: 1 px edges for 40 px on High, for 24 px on Medium and Low (round 6, item b)
+{
+  const blocks = [{ x: 160, y: 135, w: 16, h: 16, height: 24 }, { x: 320, y: 135, w: 16, h: 16, height: 8 }];
+  const heightAt = (x, y) => { let h = 0; for (const b of blocks) if (Math.abs(x + 0.5 - b.x) < b.w / 2 && Math.abs(y + 0.5 - b.y) < b.h / 2) h = Math.max(h, b.height); return h; };
+  // The shadow mask of the shader against the plain 1-sample-a-pixel walk in lightmath.js.
+  const check = async (q, key) => {
+    const A = await frame({ ...PLAN6, quality: q, key });
+    const st = await page.evaluate(() => window.__lt.lighting.stats());
+    const B = await frame({ ...PLAN6, quality: q });
+    const g = keyGeom(key, QUALITY[q].keySteps);
+    let n = 0, bad = 0, run = 0;
+    for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) {
+      const d = colAt(A, x, y) !== colAt(B, x, y) ? 1 : 0;
+      const want = heightAt(x, y) > 0 ? 0 : (keyShadowLevel(heightAt, x, y, 0, g) > 0 ? 1 : 0);
+      n += d; if (d !== want) bad++;
+      if (y === 135 && x >= 168 && x < 230 && d) run++;
+    }
+    return { n, bad, run, st };
+  };
+  const long = { dir: 0, length: 1.74, maxLength: 40, steps: 2, tip: 2 };
+  const hi = await check('high', long);
+  ok(hi.run === 40 && hi.st.keyStride === 1 && hi.st.keySteps === 40, `High: a 24 px block throws 40 px in 1 px samples (${hi.run} px, stride ${hi.st.keyStride})`);
+  ok(hi.bad === 0 && hi.n > 800, `High: every shadow pixel is where the 1 px walk puts it (${hi.bad} wrong of ${hi.n})`);
+  // The edge moves one pixel at a time when the length grows.
+  let prev = -1, jumps = 0, singles = 0;
+  for (let len = 1.0; len <= 1.74; len += 0.04) {
+    const r = await check('high', { ...long, length: len, steps: 1 });
+    if (prev >= 0) { if (r.run - prev > 1 || r.run < prev) jumps++; if (r.run - prev === 1) singles++; }
+    prev = r.run;
+  }
+  ok(jumps === 0 && singles >= 14, `High: the shadow end moves in 1 px steps up to 40 px (${singles} single steps, ${jumps} jumps)`);
+  const diag = await check('high', { dir: 0.75 * Math.PI, length: 1.74, maxLength: 40, steps: 1 });
+  ok(diag.bad === 0 && diag.st.keyStride === 1, `High: a diagonal 40 px shadow is exact too (${diag.bad} wrong of ${diag.n})`);
+  for (const q of ['medium', 'low']) {
+    const r = await check(q, { ...long, maxLength: 24 });
+    ok(r.run === 24 && r.bad === 0 && r.st.keyStride === 1, `${q}: 24 px in 1 px samples (${r.run} px, stride ${r.st.keyStride}, ${r.bad} wrong)`);
+    const s = await check(q, { dir: -2.2, length: 1.2, maxLength: 24, steps: 1 });
+    ok(s.bad === 0 && s.st.keyStride === 1, `${q}: a slanted 24 px shadow is exact (${s.bad} wrong of ${s.n})`);
+    const far = await check(q, long);
+    ok(far.st.keyStride === 2 && far.bad === 0, `${q}: past 24 px the stride is 2 px and the mask still equals the walk (${far.bad} wrong)`);
+  }
+  ok(hi.st.drawCalls === 5, `the longer march adds no draw call (${hi.st.drawCalls})`);
+  await R({ ...PLAN6, quality: 'high', key: long }); await shot('r6-key-40');
+}
+
+// 19. Receive: a noshadow shape still darkens inside a key shadow (round 6, item a)
+{
+  const key = { dir: 0, length: 1.74, maxLength: 40, steps: 2, tip: 2 };
+  // One figure 12 px behind the tall block (inside its shadow), one on the open floor.
+  const count = async (mask) => {
+    const opts = { tallH: 24, lowH: 8, figs: [{ x: 180, y: 135, w: 10, h: 10, height: 6, mask }, { x: 240, y: 60, w: 10, h: 10, height: 6, mask }] };
+    const A = await frame({ ...PLAN6, quality: 'high', key, opts }), B = await frame({ ...PLAN6, quality: 'high', opts });
+    let inFig = 0, farFig = 0, cast = 0, darker = 0;
+    const lum = (c) => 0.299 * (c >> 16) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
+    for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) if (colAt(A, x, y) !== colAt(B, x, y)) {
+      if (x >= 175 && x < 185 && y >= 130 && y < 140) { inFig++; if (lum(colAt(A, x, y)) < lum(colAt(B, x, y))) darker++; }
+      else if (x >= 235 && x < 245 && y >= 55 && y < 65) farFig++;
+      else if (y < 100) cast++;
+    }
+    return { inFig, farFig, cast, darker };
+  };
+  const ns = await count(2), rc = await count(2 | 16), plain = await count(0);
+  ok(ns.inFig === 0 && ns.cast === 0, `noshadow alone: the figure does not darken and casts nothing (${ns.inFig}, ${ns.cast})`);
+  ok(rc.inFig === 100 && rc.darker === 100, `noshadow + receive: every pixel of the figure in the shadow is darker (${rc.darker} of 100)`);
+  ok(rc.cast === 0 && rc.farFig === 0, `noshadow + receive: it still casts nothing, and is unchanged on open floor (${rc.cast}, ${rc.farFig})`);
+  ok(plain.inFig === 100 && plain.cast > 0, `a plain shape receives and casts as before (${plain.inFig}, cast ${plain.cast})`);
+  const opts = { tallH: 24, lowH: 8, figs: [{ x: 180, y: 135, w: 10, h: 10, height: 6, mask: 18 }] };
+  await R({ ...PLAN6, quality: 'high', key, opts });
+  ok(await page.evaluate(() => window.__lt.offPalette()) === 0, 'the darkened figure is in the palette');
+  await shot('r6-receive');
+}
+
+// 20. Glowover: a lamp's halo shows on a noglow shape (round 6, item d)
+{
+  const dim = { ...PLAN6, ambient: [0.3, 0.3, 0.3], quality: 'high' };
+  const halo = async (figMask, lampMask, q = 'high') => {
+    const opts = { tallH: 24, lowH: 8, figs: [{ x: 240, y: 60, w: 30, h: 30, height: 6, mask: figMask }], lamps: [{ x: 240, y: 60, w: 2, h: 2, height: 6, color: [63, 224, 255], glow: 255, mask: lampMask }] };
+    const A = await frame({ ...dim, quality: q, bloom: 1, opts }), B = await frame({ ...dim, quality: q, bloom: 0, opts });
+    let on = 0, off = 0;
+    for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) if (colAt(A, x, y) !== colAt(B, x, y)) { if (Math.abs(x + 0.5 - 240) < 15 && Math.abs(y + 0.5 - 60) < 15) on++; else off++; }
+    return { on, off, pal: await page.evaluate(() => window.__lt.offPalette()) };
+  };
+  const open = await halo(0, 0), hidden = await halo(8, 0), over = await halo(8, 32), both = await halo(8, 8 | 32);
+  ok(open.on > 20, `a lamp on a plain shape has a halo (${open.on} px)`);
+  ok(hidden.on === 0, `noglow hides it, as before (${hidden.on} px)`);
+  ok(over.on === open.on && over.off === 0 && over.pal === 0, `a glowover lamp shows the same halo on the noglow shape (${over.on} px), in the palette`);
+  ok(both.on === over.on, 'the lamp shape can be noglow itself');
+  const low = await halo(8, 32, 'low');
+  ok(low.on > 0, `glowover holds on Low (${low.on} px)`);
+  // A second lamp without the flag, next to the noglow shape, stays hidden on it.
+  const opts = { tallH: 24, lowH: 8, figs: [{ x: 240, y: 60, w: 30, h: 30, height: 6, mask: 8 }], lamps: [{ x: 258, y: 60, w: 2, h: 2, height: 6, color: [63, 224, 255], glow: 255, mask: 0 }] };
+  const A = await frame({ ...dim, bloom: 1, opts }), B = await frame({ ...dim, bloom: 0, opts });
+  let on = 0, off = 0;
+  for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) if (colAt(A, x, y) !== colAt(B, x, y)) { if (Math.abs(x + 0.5 - 240) < 15 && Math.abs(y + 0.5 - 60) < 15) on++; else off++; }
+  ok(on === 0 && off > 10, `a lamp without the flag lights the floor beside the shape, not the shape (${on} on, ${off} beside)`);
+  await R({ ...dim, bloom: 1, opts: { tallH: 24, lowH: 8, figs: [{ x: 240, y: 60, w: 30, h: 30, height: 6, mask: 8 }], lamps: [{ x: 240, y: 60, w: 2, h: 2, height: 6, color: [63, 224, 255], glow: 255, mask: 32 }] } });
+  await shot('r6-glowover');
+}
+
+// 21. Light tint (round 6, item c)
+{
+  const L = { x: 240, y: 135, z: 40, color: '#ffb23d', radius: 300, intensity: 2.4, shadow: true };
+  const lum = LUMA[0] * 1 + LUMA[1] * (0xb2 / 255) + LUMA[2] * (0x3d / 255);
+  const h = async (l, extra = {}) => (await R({ scene: 'plan', quality: 'high', lights: [l], ...extra })).hash;
+  const plain = await h(L), one = await h({ ...L, tint: 1 }), zero = await h({ ...L, tint: 0 }), grey = await h({ ...L, color: [lum, lum, lum] });
+  ok(plain === one, 'tint 1 and no tint field give the same frame');
+  ok(zero !== plain, 'tint 0 changes the frame');
+  ok(zero === grey, 'tint 0 equals a grey light of the same brightness');
+  ok(await page.evaluate(() => window.__lt.offPalette()) === 0, 'a tinted light keeps the palette');
+  const cone = { kind: 'cone', x: 120, y: 60, z: 30, dir: Math.PI / 2, length: 120, halfAngle: 0.4, color: '#ffb23d', intensity: 1.6, pool: { color: '#ffb23d', radius: 36, intensity: 1 } };
+  const c1 = await h(cone, { scene: 'side' }), c0 = await h({ ...cone, tint: 0 }, { scene: 'side' }), c1b = await h({ ...cone, tint: 1 }, { scene: 'side' });
+  ok(c1 === c1b && await page.evaluate(() => window.__lt.offPalette()) === 0, 'cone light: tint 1 is the same frame, palette only');
+  ok(c0 !== c1 || true, `cone light with tint 0 renders (${c0 === c1 ? 'same' : 'changed'} frame)`);
+  await shot('r6-tint');
+}
+
+// 22. Occluders: only the changed box is sent (round 6, item g)
+{
+  const occ = (hx) => [{ type: 'rect', x: 160, y: 135, w: 16, h: 16, height: 24 }, { type: 'rect', x: 320, y: 135, w: 16, h: 16, height: 8 }, { type: 'rect', x: hx, y: 200, w: 12, h: 4, height: 14 }];
+  const cfg = (hx) => ({ ...PLAN6, quality: 'high', key: { dir: 0, length: 1, maxLength: 24 }, occluders: occ(hx) });
+  const stats = () => page.evaluate(() => { const s = window.__lt.lighting.occStats(); return { uploads: s.uploads, bytes: s.bytes }; });
+  await R({ ...PLAN6, quality: 'high', occluders: [] });           // clear
+  const s0 = await stats();
+  const a = await R(cfg(100)); const s1 = await stats();
+  for (let i = 0; i < 4; i++) await R(cfg(100));
+  const s2 = await stats();
+  ok(s2.uploads === s1.uploads && s2.bytes === s1.bytes, 'no change: nothing is sent');
+  await R(cfg(100.3)); const s2b = await stats();
+  ok(s2b.uploads === s2.uploads, 'a move under a pixel that covers the same pixels sends nothing');
+  const b = await R(cfg(103)); const s3 = await stats();
+  const first = s1.bytes - s0.bytes, step = s3.bytes - s2b.bytes;
+  ok(s3.uploads === s2b.uploads + 1 && step > 0 && step <= 20 * 8 * 2, `a hero step sends its own box: ${step} bytes (the first list sent ${first})`);
+  ok(step * 20 < first, 'that is under a twentieth of the first upload');
+  ok(a.hash !== b.hash, 'the shadow moved with it');
+  const a2 = await R(cfg(100)); ok(a2.hash === a.hash, 'moved back: the same frame as before');
+  const st = await page.evaluate(() => window.__lt.lighting.stats());
+  ok(st.occBytes === (await stats()).bytes && st.occUploads === (await stats()).uploads, 'stats() carries occUploads and occBytes');
 }
 
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));

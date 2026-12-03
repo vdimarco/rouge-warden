@@ -13,23 +13,43 @@ precision highp sampler2D;
 out vec4 outColor;
 `;
 
-// Halo field, step 1: the seed. Full size. A lamp pixel (A2 alpha = glow strength k) writes hue * s.
+// Halo field, step 1: the seed. Full size. A lamp pixel (A2 alpha = glow strength k) writes its strength
 // s = pow(k, 0.7) * (0.55 + 0.45 * share of lamp pixels in its 3 x 3 block). So a 1 px mote is weaker than
 // a wide lamp of the same k, and its halo is smaller. The colour only gives the hue.
+// Round 6 layout of the halo field (RGBA8):
+//   R = strength v.   G, B = the hue as shares of r and g in r + g + b (G has 7 bits; its lowest bit is the
+//   glowover flag of the lamp).   A = caster height for the key light (px * 4, as in the G-buffer): the higher
+//   of the pixel's own height (0 for a noshadow shape) and the dynamic occluder over it. A is 0 when no key
+//   light is on (uKeyOn.x = 0), and then the pass reads A1 only at lamp pixels.
 export const FRAG_SEED = HEAD + `
 uniform sampler2D uA2;
+uniform sampler2D uA1;
+uniform sampler2D uOcc;
 uniform vec2 uSize;
+uniform vec2 uKeyOn;        // x: 1 = a key light is on. y: 1 = the occluder map has entries.
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 e = texelFetch(uA2, p, 0);
   float m = max(e.r, max(e.g, e.b));
-  if (m <= 0.02 || e.a <= 0.02) { outColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  bool lamp = m > 0.02 && e.a > 0.02;
+  float hc = 0.0, over = 0.0;
+  if (lamp || uKeyOn.x > 0.5) {
+    vec4 a1 = texelFetch(uA1, p, 0);
+    int fl = int(a1.a * 255.0 + 0.5);
+    if (uKeyOn.x > 0.5) {
+      if ((fl & 2) == 0) hc = a1.b;
+      if (uKeyOn.y > 0.5) { vec2 o = texelFetch(uOcc, p, 0).rg; if (o.x > 0.5) hc = max(hc, o.y); }
+    }
+    if ((fl & 32) != 0) over = 1.0;
+  }
+  if (!lamp) { outColor = vec4(0.0, 0.0, 0.0, hc); return; }
   ivec2 mx = ivec2(uSize) - 1;
   float cnt = 0.0;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     cnt += texelFetch(uA2, clamp(p + ivec2(i, j), ivec2(0), mx), 0).a > 0.1 ? 1.0 : 0.0;
   }
-  outColor = vec4(e.rgb / m * pow(e.a, 0.7) * (0.55 + 0.05 * cnt), 1.0);
+  float sum = e.r + e.g + e.b;
+  outColor = vec4(pow(e.a, 0.7) * (0.55 + 0.05 * cnt), (floor(e.r / sum * 127.0 + 0.5) * 2.0 + over) / 255.0, e.g / sum, hc);
 }`;
 
 // Halo field, step 2: spread. Each pixel takes the best of itself and its 8 neighbours at uStride px,
@@ -38,6 +58,9 @@ void main() {
 // about 1 px short between them. This is the max-plus form of the jump flooding passes of Rong and Tan
 // ("Jump flooding in GPU", I3D 2006). The halo follows the lamp's outline at a fixed width, so a thin
 // strip and a wide window both get clean rings (a blur gave a thin lamp almost no halo).
+// The hue bytes travel with the winner. Alpha takes the plain maximum of the 9 reads, so after strides
+// 4, 2, 1 it holds the highest caster within 7 px (Low, strides 2, 1: within 3 px). The key light march
+// uses it to jump over open floor (round 6; no extra read here, the pass reads these 9 pixels anyway).
 export const FRAG_SPREAD = HEAD + `
 uniform sampler2D uSrc;
 uniform vec2 uSize;
@@ -46,19 +69,18 @@ uniform float uRadius;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   ivec2 mx = ivec2(uSize) - 1;
-  vec3 best = texelFetch(uSrc, p, 0).rgb;
-  float bv = max(best.r, max(best.g, best.b));
+  vec4 best = texelFetch(uSrc, p, 0);
   int st = int(uStride);
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     if (i == 0 && j == 0) continue;
     ivec2 q = p + ivec2(i, j) * st;
     if (q.x < 0 || q.y < 0 || q.x > mx.x || q.y > mx.y) continue;
-    vec3 c = texelFetch(uSrc, q, 0).rgb;
-    float cv = max(c.r, max(c.g, c.b));
-    float v = cv - length(vec2(float(i), float(j))) * uStride / uRadius;
-    if (v > bv) { bv = v; best = c * (v / cv); }
+    vec4 c = texelFetch(uSrc, q, 0);
+    best.a = max(best.a, c.a);
+    float v = c.r - length(vec2(float(i), float(j))) * uStride / uRadius;
+    if (v > best.r) { best.r = v; best.gb = c.gb; }
   }
-  outColor = vec4(best, 1.0);
+  outColor = best;
 }`;
 
 // Main light pass. One full screen triangle. Reads the G-buffer, writes palette colours only.
@@ -82,8 +104,9 @@ uniform sampler2D uSdf;     // R16F room SDF in px
 uniform sampler2D uOcc;     // RG8 dynamic occluders: covered, height*4
 uniform sampler2D uRamp;    // 8 x 128 ramps
 uniform sampler2D uLut;     // palette grade LUT
-uniform sampler2D uBloom;   // halo field, full size: hue * v
+uniform sampler2D uBloom;   // halo field, full size: v, hue shares, highest caster near the pixel (see FRAG_SEED)
 uniform sampler2D uShadowMap; // solid view, light 0
+uniform sampler2D uSeed;    // the halo seed: its alpha is the caster height of each pixel (key light)
 uniform vec2 uSize;
 uniform vec2 uOrigin;       // world position of the top left render pixel
 uniform int uView;
@@ -123,6 +146,7 @@ uniform vec2 uShadowTexel;
 // uKey1 = colours darker (1 or 2), tip length in samples, bias px, 1 when the occluder map has entries.
 uniform vec4 uKey0;
 uniform vec4 uKey1;
+uniform vec4 uKey2;         // x: samples the march may jump when no caster is near (0 = read every sample)
 uniform vec3 uKeyDir;       // unit vector toward the light
 uniform vec3 uKeyCol;       // colour times intensity
 // Cone lights (lightmath.js packCones).
@@ -208,23 +232,37 @@ float aoAt(vec2 p) {
   return 1.0 - 0.65 * occ / float(uAO);
 }
 
-// Key light shadow. Walk toward the light over the height buffer (A1.b) and the occluder map.
+// Key light shadow. Walk toward the light over the caster heights (the alpha of the halo seed: the G-buffer
+// height of a shape that casts, or the dynamic occluder over it, whichever is higher).
 // A sample that is higher than the ray shadows this pixel. The walk moves whole pixels, so the edge is hard.
 // Returns 0 (lit), 1 (one colour darker: the tip of the shadow, or uKey1.x = 1) or 2.
 // Screen space height shadows are the common trick of top-down pixel games (a height map and a light
 // direction; see API.md for the source note). A shape with the noshadow mask (bit 1) casts none.
+// Round 6: up to 40 samples, one per pixel. The alpha of the halo field holds the highest caster within
+// 7 px (3 px on Low). Where that is under the ray, the next uKey2.x samples are clear as well (the ray only
+// rises), so the walk jumps over them: open floor costs 5 reads for 40 px. Near a caster it reads 4 heights
+// in a row, then asks again. It stops as soon as the darkest level is certain. lightmath.js
+// keyShadowLevelFast is the same walk in JS; the tests compare it with the plain one.
 float keyShadow(ivec2 px, float h) {
   int n = int(uKey0.w);
+  int skip = int(uKey2.x);
+  float lim = uKey1.x > 1.5 ? uKey1.y : 0.0;
+  float hb = h + uKey1.z;
   float best = 0.0;
   ivec2 mx = ivec2(uSize) - 1;
-  for (int i = 1; i <= 16; i++) {
+  int i = 1, left = 0;
+  for (int it = 0; it < 40; it++) {
     if (i > n) break;
     ivec2 q = px + ivec2(floor(uKey0.xy * float(i) + 0.5));
     if (q.x < 0 || q.y < 0 || q.x > mx.x || q.y > mx.y) break;
-    vec4 qa = texelFetch(uA1, q, 0);
-    float hq = (int(qa.a * 255.0 + 0.5) & 2) == 0 ? qa.b * 63.75 : 0.0;
-    if (uKey1.w > 0.5) { vec2 o = texelFetch(uOcc, q, 0).rg; if (o.x > 0.5) hq = max(hq, o.y * 63.75); }
-    best = max(best, (hq - h - uKey1.z) / uKey0.z - float(i));
+    if (skip > 0 && left == 0) {
+      if (texelFetch(uBloom, q, 0).a * 63.75 - hb <= uKey0.z * float(i)) { i += skip + 1; continue; }
+      left = 4;
+    }
+    if (left > 0) left--;
+    best = max(best, (texelFetch(uSeed, q, 0).a * 63.75 - hb) / uKey0.z - float(i));
+    if (best > 0.0 && best >= lim) break;
+    i++;
   }
   if (best <= 0.0) return 0.0;
   return (uKey1.x > 1.5 && best >= uKey1.y) ? 2.0 : 1.0;
@@ -241,7 +279,8 @@ void main() {
   vec4 a0 = texelFetch(uA0, px, 0);
   vec4 a1 = texelFetch(uA1, px, 0);
   vec4 a2 = texelFetch(uA2, px, 0);
-  vec3 bloom = texelFetch(uBloom, px, 0).rgb * uBloomK;
+  vec4 hf = texelFetch(uBloom, px, 0);      // halo field: strength, hue shares (with the glowover flag), caster height
+  float g = hf.r * uBloomK;
   float glow = a2.a;
   ivec2 dpos = px;
   bool cover = a0.a >= 0.5;
@@ -376,7 +415,8 @@ void main() {
       }
       if (uKey0.w > 0.5) {
         Lc += uKeyCol * clamp((dot(N, uKeyDir) + 0.25) / 1.25, 0.0, 1.0);
-        if ((flg & 2) == 0 && glow < 0.25) {
+        // A noshadow shape takes no shadow, unless it also has the receive mask (bit 4): the hero under a wall shadow.
+        if (((flg & 2) == 0 || (flg & 16) != 0) && glow < 0.25) {
           // A pixel under a dynamic occluder stands at the occluder's height: it does not shadow itself.
           float hk = h;
           if (uKey1.w > 0.5 && selfOcc.x > 0.5) hk = max(hk, selfOcc.y * 63.75);
@@ -397,7 +437,7 @@ void main() {
   // The slope is taken from the light value, not from the step, so a thin shape on a floor (a trace, a seam)
   // gets the same narrow band as the floor round it.
   float band = min(uBand, uBandPx * 3.5 * fwidth(e));
-  float gx = min(max(bloom.r, max(bloom.g, bloom.b)) * uGlowGain, 1.0);
+  float gx = min(g * uGlowGain, 1.0);
   float gring = max(uGlowT.y - uGlowT.x, 0.01);
   float gband = min(uGlowBand, uBandPx * fwidth(gx) / gring);
   vec3 col;
@@ -448,20 +488,28 @@ void main() {
     vec3 bc = lutQuant(beamCol);
     if (dot(bc, LW) > dot(q, LW)) q = bc;
   }
-  // Halo. The bloom value picks a ring (0..uGlowSteps). A ring is a palette colour of the lamp's own hue,
+  // Halo. The halo value picks a ring (0..uGlowSteps). A ring is a palette colour of the lamp's own hue,
   // so a cyan lamp gives a cyan halo on any surface. It is never added to the surface colour.
-  float g = max(bloom.r, max(bloom.g, bloom.b));
-  if (g > 0.004 && open) {
-    vec3 hue = bloom / g;
-    float gd = gx + (b2 - 0.5) * gband * gring;
-    float lv = min(step(uGlowT.x, gd) + step(uGlowT.y, gd) + step(uGlowT.z, gd), uGlowSteps);
-    if (lv >= 1.0) {
-      float lq = dot(q, LW);
-      vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
-      // On a surface that is already as bright as this ring, use the next tone up (one step at most),
-      // so a lamp on a lit wall still has a halo.
-      if (dot(gc, LW) <= lq && lv < 2.5) gc = lutQuant(hue * (lv < 1.5 ? 0.72 : 1.0));
-      if (dot(gc, LW) > lq) q = gc;
+  if (g > 0.004 && glow < 0.25) {
+    int hg = int(hf.g * 255.0 + 0.5);
+    // A lamp with the glowover mask also shows its halo on a noglow shape (round 6).
+    bool over = cover && (flg & 8) != 0;
+    if (!over || (hg & 1) == 1) {
+      vec3 hue = vec3(float(hg >> 1) / 127.0, hf.b, 0.0);
+      hue.b = max(1.0 - hue.r - hue.g, 0.0);
+      hue /= max(max(hue.r, hue.g), max(hue.b, 0.001));
+      float gd = gx + (b2 - 0.5) * gband * gring;
+      float lv = min(step(uGlowT.x, gd) + step(uGlowT.y, gd) + step(uGlowT.z, gd), uGlowSteps);
+      if (lv >= 1.0) {
+        float lq = dot(q, LW);
+        vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
+        // On a surface that is already as bright as this ring, use the next tone up (one step at most),
+        // so a lamp on a lit wall still has a halo.
+        if (dot(gc, LW) <= lq && lv < 2.5) gc = lutQuant(hue * (lv < 1.5 ? 0.72 : 1.0));
+        // On a noglow shape (glowover) the ring is drawn in that upper tone whatever the surface: the body is
+        // often brighter than any ring, and the ring must still read.
+        if (dot(gc, LW) > lq || over) q = gc;
+      }
     }
   }
   outColor = vec4(q, 1.0);

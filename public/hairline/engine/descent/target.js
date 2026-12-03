@@ -47,6 +47,7 @@ export const PLAN = Object.freeze({
     return out;
   })()),
   ports: PORTS.plan, caches: CACHES.plan,
+  pool: (planView.PLAN_POOL && planView.PLAN_POOL.radius) || 30,    // px: the warm disc under the hero (round 6)
   key: planView.PLAN_KEY,
 });
 
@@ -68,6 +69,7 @@ export const SOLID = Object.freeze({
     : [[[-14, -24], [-14, 8], [20, 8], [20, 60], [-22, 60], [-22, 216]], [[14, -24], [14, 8]], [[26, 216], [26, 150], [-6, 150], [-6, 110]],
       [[-14, -110], [-14, -160], [30, -160], [30, -216]], [[10, -110], [10, -130], [40, -130]], [[20, 8], [48, 8]], [[20, 60], [48, 60]]],
   seams: [-165, -55, 55, 165],
+  side: solidView.SOLID_SIDE || { lip: 2, face: 16, foot: 2, seam: 60 },
   pool: solidView.SOLID_POOL || { x: 0, z: -4, r: 55 },
   streak: solidView.SOLID_STREAK || { z: 112, skew: -70, bands: [[0, 13], [18, 4]] },
   back: solidView.SOLID_BACK || { steps: ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'], rings: [[300, 130, 300, 190], [310, 125, 200, 124], [318, 118, 108, 64]] },

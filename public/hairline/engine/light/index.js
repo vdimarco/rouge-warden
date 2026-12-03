@@ -2,22 +2,22 @@
 // Reads the G-buffer (API.md 2.1), writes palette colours only. See "Decisions by light" in API.md.
 import { CONFIG, hexToRgb, paletteFor } from '../core/config.js';
 import { buildRoomSDF, edtSquared, sampleSDF } from './edt.js';
-import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, MAX_LIGHTS, MAX_SHADOW,
-  packCones, keyGeom, keyShadowLevel, coneGeom, beamLevel, glowLevel, shoulder, MAX_CONES } from './lightmath.js';
+import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, occluderDiff, MAX_LIGHTS, MAX_SHADOW,
+  packCones, keyGeom, keyShadowLevel, keyShadowLevelFast, coneGeom, beamLevel, glowLevel, shoulder, tintColor, MAX_CONES } from './lightmath.js';
 import { RAMP_ROWS, buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from './grade.js';
 import { createQualityLadder, QUALITY, LEVELS } from './quality.js';
 import { VERT, FRAG_SEED, FRAG_SPREAD, FRAG_LIGHT } from './shaders.js';
 
-export { buildRoomSDF, edtSquared, sampleSDF, parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds };
-export { packCones, keyGeom, keyShadowLevel, coneGeom, beamLevel, glowLevel, shoulder, MAX_CONES };
+export { buildRoomSDF, edtSquared, sampleSDF, parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, occluderDiff };
+export { packCones, keyGeom, keyShadowLevel, keyShadowLevelFast, coneGeom, beamLevel, glowLevel, shoulder, tintColor, MAX_CONES };
 export { buildGradeLUT, buildRampData, lutIndex, lutLookup, createQualityLadder, QUALITY, LEVELS };
 
 const VIEW_ID = { side: 0, plan: 1, solid: 2 };
-const SAMPLERS = ['uA0', 'uA1', 'uA2', 'uDepth', 'uSdf', 'uOcc', 'uRamp', 'uLut', 'uBloom', 'uShadowMap'];
+const SAMPLERS = ['uA0', 'uA1', 'uA2', 'uDepth', 'uSdf', 'uOcc', 'uRamp', 'uLut', 'uBloom', 'uShadowMap', 'uSeed'];
 const UNIFORMS = ['uSize', 'uOrigin', 'uView', 'uSteps', 'uAO', 'uSoft', 'uHasSdf', 'uSdfSize', 'uSdfScale', 'uWallH', 'uAmb', 'uFloor',
   'uRimCol', 'uRimK', 'uBg', 'uBloomK', 'uSpread', 'uBand', 'uBandPx', 'uKnee', 'uGlowGain', 'uGlowBand', 'uGlowSteps', 'uGlowT', 'uLutSize', 'uCount', 'uShadowCount',
   'uL0', 'uL1', 'uL2', 'uInvVP', 'uVP', 'uLightVP', 'uShadowBias', 'uShadowTexel',
-  'uKey0', 'uKey1', 'uKeyDir', 'uKeyCol', 'uConeCount', 'uC0', 'uC1', 'uC2', 'uC3', 'uCB', 'uCP', 'uCS'];
+  'uKey0', 'uKey1', 'uKey2', 'uKeyDir', 'uKeyCol', 'uConeCount', 'uC0', 'uC1', 'uC2', 'uC3', 'uCB', 'uCP', 'uCS'];
 
 function compile(gl, type, src) {
   const sh = gl.createShader(type);
@@ -78,16 +78,18 @@ export function createLighting(renderer, opts = {}) {
   const kg = {};
   let pc = null;                 // packed cone lights, reused
   let sdfDirty = true, lutDirty = true, rampDirty = true;
-  // Occluder map. One CPU buffer for the life of the module. It is drawn and uploaded again only when
-  // the list or the origin changes, and then only the box that changed is sent (texSubImage2D).
+  // Occluder map. One CPU buffer for the life of the module. Round 6: each occluder is compared with its
+  // own last state (occluderDiff). Only the pixel box of the ones that changed is drawn again and sent
+  // (texSubImage2D), so a hero that walks next to a large fixed caster sends a few hundred bytes, and a
+  // move that covers the same pixels sends nothing.
   const occBuf = new Uint8Array(W * H * 2);
-  let occSig = [], occSigNew = [], occListDirty = true, occTexDirty = true;
-  let occOx = NaN, occOy = NaN;
-  const occBox = [0, 0, 0, 0], occNew = [0, 0, 0, 0];
-  let occUploads = 0;
+  const occState = {}, occBox = [0, 0, 0, 0], occOrigin = { x: 0, y: 0 };
+  let occTexDirty = true, occCovered = false;
+  let occUploads = 0, occBytes = 0;
+  const occCount = { uploads: 0, bytes: 0 };
   let pk = null;                 // packed lights, reused
   let bgSrc = null, bgRgb = [0.02, 0.03, 0.05];
-  const lastStats = { passMs: { bloom: 0, light: 0 }, quality: 'high', lights: 0, shadowLights: 0, cones: 0, key: false, drawCalls: 0, passes: 0, occUploads: 0 };
+  const lastStats = { passMs: { bloom: 0, light: 0 }, quality: 'high', lights: 0, shadowLights: 0, cones: 0, key: false, keySteps: 0, keyStride: 0, drawCalls: 0, passes: 0, occUploads: 0, occBytes: 0 };
   const ORIGIN0 = { x: 0, y: 0 };
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -100,7 +102,7 @@ export function createLighting(renderer, opts = {}) {
   function initGL() {
     const prog = { seed: program(gl, FRAG_SEED), spread: program(gl, FRAG_SPREAD), light: program(gl, FRAG_LIGHT) };
     // Sampler units never change. Set them once.
-    gl.useProgram(prog.seed.p); gl.uniform1i(prog.seed.u.uA2 ?? null, 0);
+    gl.useProgram(prog.seed.p); gl.uniform1i(prog.seed.u.uA2 ?? null, 0); gl.uniform1i(prog.seed.u.uA1 ?? null, 1); gl.uniform1i(prog.seed.u.uOcc ?? null, 2);
     gl.useProgram(prog.spread.p); gl.uniform1i(prog.spread.u.uSrc ?? null, 0);
     gl.useProgram(prog.light.p);
     SAMPLERS.forEach((n, i) => gl.uniform1i(prog.light.u[n] ?? null, i));
@@ -113,8 +115,9 @@ export function createLighting(renderer, opts = {}) {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       return { t, f, w, h };
     };
-    // The halo field: two full size targets, written in turn.
-    const halo = [mk(W, H), mk(W, H)];
+    // The halo field: three full size targets. [0] holds the seed and is kept (the key light reads the caster
+    // heights from its alpha). The spread passes write [1] and [2] in turn.
+    const halo = [mk(W, H), mk(W, H), mk(W, H)];
     const nearest = gl.NEAREST;
     R = {
       prog, halo,
@@ -125,7 +128,7 @@ export function createLighting(renderer, opts = {}) {
       dummyDepth: tex(gl, 1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]), nearest),
       dummyRGBA: tex(gl, 1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]), nearest),
     };
-    occTexDirty = occListDirty = sdfDirty = lutDirty = rampDirty = true;
+    occTexDirty = sdfDirty = lutDirty = rampDirty = true;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   initGL();
@@ -149,28 +152,25 @@ export function createLighting(renderer, opts = {}) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 8, r.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, r.data);
     rampDirty = false;
   }
-  // Draw the list into occBuf and send the changed box. Called only when the list or origin changed.
-  function uploadOcc(ox, oy) {
-    const full = occTexDirty; // new texture (first use or after a lost context): send all of it
-    // Clear the old box, draw the new list, then send the union of both boxes.
-    for (let y = occBox[1]; y < occBox[3]; y++) occBuf.fill(0, (y * W + occBox[0]) * 2, (y * W + occBox[2]) * 2);
-    const o = { x: ox, y: oy };
-    occluderBounds(occluders, W, H, o, occNew);
-    rasterizeOccluders(occluders, W, H, o, occBuf);
-    let x0 = Math.min(occBox[0], occNew[0]), y0 = Math.min(occBox[1], occNew[1]);
-    let x1 = Math.max(occBox[2], occNew[2]), y1 = Math.max(occBox[3], occNew[3]);
-    if (occBox[2] <= occBox[0] || occBox[3] <= occBox[1]) { x0 = occNew[0]; y0 = occNew[1]; x1 = occNew[2]; y1 = occNew[3]; }
-    else if (occNew[2] <= occNew[0] || occNew[3] <= occNew[1]) { x0 = occBox[0]; y0 = occBox[1]; x1 = occBox[2]; y1 = occBox[3]; }
-    if (full) { x0 = 0; y0 = 0; x1 = W; y1 = H; }
-    occBox[0] = occNew[0]; occBox[1] = occNew[1]; occBox[2] = occNew[2]; occBox[3] = occNew[3];
-    occListDirty = false; occTexDirty = false; occOx = ox; occOy = oy;
-    if (x1 <= x0 || y1 <= y0) return;
+  // Bring the occluder map up to date. Draws and sends only the box of the occluders that changed.
+  function syncOcc(ox, oy) {
+    occOrigin.x = ox; occOrigin.y = oy;
+    let dirty = occluderDiff(occluders, W, H, occOrigin, occState, occBox);
+    if (occTexDirty) {
+      // New texture (first use or after a lost context): draw and send all of it.
+      occBox[0] = 0; occBox[1] = 0; occBox[2] = W; occBox[3] = H; dirty = true; occTexDirty = false;
+    }
+    if (!dirty) return;
+    const x0 = occBox[0], y0 = occBox[1], x1 = occBox[2], y1 = occBox[3];
+    for (let y = y0; y < y1; y++) occBuf.fill(0, (y * W + x0) * 2, (y * W + x1) * 2);
+    rasterizeOccluders(occluders, W, H, occOrigin, occBuf, occBox);
+    occCovered = occluders.length > 0;
     gl.bindTexture(gl.TEXTURE_2D, R.occ);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, gl.RG, gl.UNSIGNED_BYTE, occBuf, (y0 * W + x0) * 2);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    occUploads++;
+    occUploads++; occBytes += (x1 - x0) * (y1 - y0) * 2;
   }
 
   function bindTex(unit, t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
@@ -184,22 +184,28 @@ export function createLighting(renderer, opts = {}) {
 
   // Halo field (the bloom of this renderer): a seed pass, then spread passes with strides 4, 2, 1
   // (Low: 2, 1). All at full size, so the rings do not move when the camera scrolls by one pixel.
-  function bloom(a2) {
+  // With a key light the seed also writes the caster height of each pixel, and the spread passes carry
+  // its maximum (the key march reads both; see shaders.js).
+  let haloReach = 0;
+  function bloom(a2, a1, keyOn) {
     const { prog, halo } = R;
     const strides = QUALITY[ladder.level].haloStrides;
     gl.useProgram(prog.seed.p);
     gl.uniform2f(prog.seed.u.uSize, W, H);
-    bindTex(0, a2);
+    gl.uniform2f(prog.seed.u.uKeyOn, keyOn ? 1 : 0, occCovered ? 1 : 0);
+    bindTex(0, a2); bindTex(1, a1); bindTex(2, R.occ);
     fsPass(halo[0].f, W, H);
     gl.useProgram(prog.spread.p);
     gl.uniform2f(prog.spread.u.uSize, W, H);
     gl.uniform1f(prog.spread.u.uRadius, Math.max(1, glow.radius));
     let src = 0;
+    haloReach = 0;
     for (let i = 0; i < strides.length; i++) {
+      const dst = src === 1 ? 2 : 1;
       bindTex(0, halo[src].t);
       gl.uniform1f(prog.spread.u.uStride, strides[i]);
-      fsPass(halo[1 - src].f, W, H);
-      src = 1 - src;
+      fsPass(halo[dst].f, W, H);
+      src = dst; haloReach += strides[i];
     }
     return halo[src].t;
   }
@@ -212,14 +218,9 @@ export function createLighting(renderer, opts = {}) {
 
     // The list is read at pass time. At most 16 are used.
     setLights(list) { lights = list; },
-    // May be called every frame. The map is drawn again only when the numbers in the list change.
-    setOccluders(list) {
-      occluders = list;
-      occluderSignature(list, occSigNew);
-      let same = occSigNew.length === occSig.length;
-      for (let i = 0; same && i < occSigNew.length; i++) if (occSigNew[i] !== occSig[i]) same = false;
-      if (!same) { const t = occSig; occSig = occSigNew; occSigNew = t; occListDirty = true; }
-    },
+    // May be called every frame, and the caller may keep one list and change its entries. The list is read at
+    // pass time. The map is drawn again only where an occluder changed (see syncOcc).
+    setOccluders(list) { occluders = list || []; },
     setRoomSDF(s) { sdf = s; sdfDirty = true; },
     setAmbient(r, g, b, fl = 0.12) { amb = [r, g, b]; floor = Math.max(0.12, fl); },
     setRim(r) {
@@ -285,6 +286,8 @@ export function createLighting(renderer, opts = {}) {
     frame(ms, dtSec) { return ladder.push(ms, dtSec); },
     rebuild() { initGL(); },
     stats() { return { ...lastStats, passMs: { ...lastStats.passMs }, quality: ladder.level }; },
+    // Occluder map counters, in one reused object: { uploads, bytes } since the module was made.
+    occStats() { occCount.uploads = occUploads; occCount.bytes = occBytes; return occCount; },
     state() { return { view, floor, ambient: amb.slice(), bloom: bloomK, dither: { ...dither }, glow: { ...glow, rings: glow.rings.slice() }, tone: { ...tone }, key: key ? { ...key } : null, lights: Math.min(lights.length, MAX_LIGHTS), occluders: occluders.length, hasSDF: !!sdf }; },
 
     // inputs: { a0, a1, a2, depth?, target?, width?, height?, origin?:{x,y}, time?, bg?, solid? }
@@ -299,10 +302,12 @@ export function createLighting(renderer, opts = {}) {
       if (lutDirty) uploadLUT();
       if (rampDirty) uploadRamps();
       if (sdfDirty) uploadSDF();
-      if (occListDirty || occTexDirty || origin.x !== occOx || origin.y !== occOy) uploadOcc(origin.x, origin.y);
+      syncOcc(origin.x, origin.y);
+      // Key light. Not used in the solid view with matrices.
+      keyGeom(view === 'solid' ? null : key, q.keySteps, kg);
 
       const t0 = clock();
-      const bloomTex = bloom(inp.a2);
+      const bloomTex = bloom(inp.a2, inp.a1, kg.on);
       const t1 = clock();
 
       const u = R.prog.light.u;
@@ -311,6 +316,7 @@ export function createLighting(renderer, opts = {}) {
       bindTex(3, inp.depth || R.dummyDepth); bindTex(4, R.sdf); bindTex(5, R.occ);
       bindTex(6, R.ramp); bindTex(7, R.lut); bindTex(8, bloomTex);
       bindTex(9, (inp.solid && inp.solid.shadowMap) || R.dummyDepth);
+      bindTex(10, R.halo[0].t);
       const w = inp.width || W, h = inp.height || H;
       pk = packLights(lights, time, MAX_LIGHTS, MAX_SHADOW, pk);
       gl.uniform2f(u.uSize, w, h);
@@ -338,11 +344,11 @@ export function createLighting(renderer, opts = {}) {
       gl.uniform1f(u.uGlowBand, glow.band);
       gl.uniform1f(u.uGlowSteps, glow.steps);
       gl.uniform3f(u.uGlowT, glow.rings[0], glow.rings[1], glow.rings[2]);
-      // Key light and cone lights. Not used in the solid view with matrices.
-      keyGeom(view === 'solid' ? null : key, q.keySteps, kg);
+      // Key light and cone lights.
       gl.uniform4f(u.uKey0, kg.on ? kg.sx : 0, kg.on ? kg.sy : 0, kg.on ? kg.rise : 1, kg.on ? kg.n : 0);
       if (kg.on) {
-        gl.uniform4f(u.uKey1, kg.drop, kg.tip, kg.bias, occluders.length ? 1 : 0);
+        gl.uniform4f(u.uKey1, kg.drop, kg.tip, kg.bias, occCovered ? 1 : 0);
+        gl.uniform4f(u.uKey2, Math.floor(haloReach / kg.step), 0, 0, 0);
         gl.uniform3f(u.uKeyDir, kg.dx, kg.dy, kg.dz);
         gl.uniform3f(u.uKeyCol, kg.r, kg.g, kg.b);
       }
@@ -370,8 +376,8 @@ export function createLighting(renderer, opts = {}) {
       // CPU submit times, not GPU times.
       lastStats.passMs.bloom = t1 - t0; lastStats.passMs.light = clock() - t1;
       lastStats.quality = ladder.level; lastStats.lights = pk.count; lastStats.shadowLights = pk.shadowCount;
-      lastStats.cones = pc.count; lastStats.key = kg.on;
-      lastStats.drawCalls = draws; lastStats.passes = draws; lastStats.occUploads = occUploads;
+      lastStats.cones = pc.count; lastStats.key = kg.on; lastStats.keySteps = kg.on ? kg.n : 0; lastStats.keyStride = kg.on ? kg.step : 0;
+      lastStats.drawCalls = draws; lastStats.passes = draws; lastStats.occUploads = occUploads; lastStats.occBytes = occBytes;
     },
     dispose() { /* GL objects are freed with the context */ },
   };

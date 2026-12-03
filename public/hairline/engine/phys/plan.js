@@ -21,7 +21,9 @@ export function planRollTable(frames = PLAN.rollFrames, dist = PLAN.rollDist) {
 
 // Push a circle out of solid tiles. Returns { x, y, nx, ny } (ny, nx: summed push direction).
 // A face that touches another solid tile is skipped, so the circle does not catch on seams.
-export function resolveCircle(world, x, y, r) {
+// out (optional, round 6): an object to fill and return, so a caller in the sim loop makes no garbage.
+// Without it a new object is returned, as before.
+export function resolveCircle(world, x, y, r, out) {
   const T = world.tileSize;
   let nx = 0, ny = 0;
   for (let iter = 0; iter < 4; iter++) {
@@ -59,8 +61,12 @@ export function resolveCircle(world, x, y, r) {
     }
     if (!moved) break;
   }
-  return { x, y, nx, ny };
+  if (!out) return { x, y, nx, ny };
+  out.x = x; out.y = y; out.nx = nx; out.ny = ny;
+  return out;
 }
+
+const RC = { x: 0, y: 0, nx: 0, ny: 0 };   // scratch of the controller's own resolveCircle calls
 
 export function createPlanController(opts = {}) {
   const P = { ...PLAN, ...(opts.params || {}) };
@@ -131,7 +137,7 @@ export function createPlanController(opts = {}) {
     let x = state.x, y = state.y, pnx = 0, pny = 0;
     for (let i = 0; i < steps; i++) {
       x += mx / steps; y += my / steps;
-      const r = resolveCircle(world, x, y, P.radius);
+      const r = resolveCircle(world, x, y, P.radius, RC);
       x = r.x; y = r.y; pnx += r.nx; pny += r.ny;
     }
     state.x = x; state.y = y;

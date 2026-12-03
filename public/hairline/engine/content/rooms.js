@@ -28,12 +28,13 @@ export const SIDE_ROOM = {
   legend: SIDE_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 5, y: 14, args: {} }],
   lights: [
-    // The stage lamp (round 4): a cone light. Its beam is three flat teal steps on the back wall (z -90 is
-    // just in front of the wall and behind every other layer). It ends on the walk line of the stage (y 208),
+    // The stage lamp: a cone light. Round 6: one cone in three flat steps along its length (fall 1 and a hard
+    // edge, so no step runs down the sides): the lightest under the lamp, the darkest ends on the stage. z -90 is
+    // just in front of the wall and behind every other layer. It ends on the walk line of the stage (y 208),
     // where its warm pool lights the top face. views/side.js draws the lamp shade at the same place (LAMP).
     { kind: 'cone', x: 320, y: 64, dir: Math.PI / 2, cone: 0.76, length: 144, near: 6, z: -90, color: '#ffd08a', intensity: 1,
-      steps: 3, fall: 0.6, edge: 2, ramp: ['#1a4350', '#1f5a66', '#2b7b86'], light: 0.6,
-      pool: { color: '#ffd08a', radius: 80, depth: 7, intensity: 1.6 }, shadow: false, id: 'lamp' },
+      steps: 3, fall: 1, edge: 200, ramp: ['#1a4350', '#1f5a66', '#2b7b86'], light: 0.6,
+      pool: { color: '#ffd08a', radius: 64, depth: 6, intensity: 1.6 }, shadow: false, id: 'lamp' },
     // The light the stage throws back on its own front and on the deck near it. Soft and wide.
     { x: 320, y: 208, z: 0, color: '#ffd08a', radius: 190, intensity: 0.9, shadow: false, id: 'stage' },
     { x: 20, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winL' },

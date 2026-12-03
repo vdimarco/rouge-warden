@@ -44,7 +44,7 @@ export function groupOf(id) {
   return g;
 }
 // How many groups are already the new rig at swap progress q.
-export function groupsDone(q) { let n = 0; for (const g of SWAP_GROUPS) if (q >= g.at) n++; return n; }
+export function groupsDone(q) { let n = 0; for (let i = 0; i < SWAP_GROUPS.length; i++) if (q >= SWAP_GROUPS[i].at) n++; return n; }
 
 const squash = { x: 1, y: 1 };
 const org = { x: 0, y: 0 };

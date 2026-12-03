@@ -46,34 +46,50 @@ export function derived() {
   };
 }
 
+// Round 6: the formatters keep every string they have made, by its rounded number. A descent shows the same few
+// thousand values each time it plays, so after the first pass a frame makes no string. The rounding leaves at most
+// four digits, so the tables are bounded (about 20,000 lengths, a few hundred counts).
+const COUNTS = new Map(), UM = new Map(), NM = new Map();
+// How many label strings the format caches hold (tests: a second pass over the same frames adds none).
+export function labelCacheSize() { return COUNTS.size + UM.size + NM.size; }
 // Format a count with commas. Big numbers lose small digits. Small numbers keep one decimal.
 export function fmtCount(n) {
-  if (n >= 1000) return commas(Math.round(n / 10) * 10);
-  if (n >= 10) return String(Math.round(n));
-  return (Math.round(n * 10) / 10).toFixed(1);
+  const r = n >= 1000 ? Math.round(n / 10) * 10 : n >= 10 ? Math.round(n) : Math.round(n * 10) / 10;
+  const key = n >= 10 ? r : -r - 1;                 // 9.96 is "10.0" and 10.2 is "10": two keys
+  let str = COUNTS.get(key);
+  if (str === undefined) { str = n >= 1000 ? commas(r) : n >= 10 ? String(r) : r.toFixed(1); COUNTS.set(key, str); }
+  return str;
 }
 function commas(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
 // Format a length in nm as "70 um", "100 nm", "0.5 nm".
+const trim = (v) => (v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100);
 export function fmtLength(nm) {
-  if (nm >= 1000) return trim(nm / 1000) + ' um';
-  return trim(nm) + ' nm';
+  const um = nm >= 1000, r = trim(um ? nm / 1000 : nm), M = um ? UM : NM;
+  let str = M.get(r);
+  if (str === undefined) { str = String(r) + (um ? ' um' : ' nm'); M.set(r, str); }
+  return str;
 }
-function trim(v) {
-  const r = v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
-  return String(r);
+// "<prefix><length>" from a table the caller owns (a Map): the HUD labels "YOU 1.53 um" and "NEXT 24 nm".
+export function fmtLabel(table, prefix, nm) {
+  const key = nm >= 1000 ? -trim(nm / 1000) : trim(nm);
+  let str = table.get(key);
+  if (str === undefined) { str = prefix + fmtLength(nm); table.set(key, str); }
+  return str;
 }
 
-// Pick a 1-2-5 ruler length (nm) so that the bar is between minPx and maxPx long.
-export function niceBar(s, minPx = 56, maxPx = 160) {
+// Pick a 1-2-5 ruler length (nm) so that the bar is between minPx and maxPx long. `out` is filled when given.
+const STEPS_125 = [1, 2, 5, 10];
+export function niceBar(s, minPx = 56, maxPx = 160, out = { nm: 0, px: 0 }) {
   const target = Math.sqrt(minPx * maxPx) * s;
   const dec = Math.pow(10, Math.floor(Math.log10(target)));
   let best = dec, bestErr = Infinity;
-  for (const m of [1, 2, 5, 10]) {
-    const v = dec * m, px = v / s;
+  for (let i = 0; i < 4; i++) {
+    const v = dec * STEPS_125[i], px = v / s;
     if (px < minPx || px > maxPx) continue;
     const err = Math.abs(Math.log(v / target));
     if (err < bestErr) { bestErr = err; best = v; }
   }
-  return { nm: best, px: best / s };
+  out.nm = best; out.px = best / s;
+  return out;
 }

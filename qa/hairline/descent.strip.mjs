@@ -1,6 +1,6 @@
 // Frame strips of the descent, through the game renderer and the lighting module. Needs the site on 8765.
 //   CHROME=/opt/pw-browsers/chromium NODE_PATH=qa/browser/node_modules node qa/hairline/descent.strip.mjs
-// Env: OUT (folder, default games/hairline/refs/round5), SITE_URL, CHROME, FRAMES (default 10 for each strip),
+// Env: OUT (folder, default games/hairline/refs/round6), SITE_URL, CHROME, FRAMES (default 10 for each strip),
 //      ONLY (comma list of strip names), GL=0 (use the canvas 2D preview), SINGLES=1 (also save each frame at 3x).
 // A strip is FRAMES pictures of one segment at even steps of its own time u, 2 in a row, each 480 x 270 at 2x,
 // with u, the tick of the game's play (264 ticks with the lead-in, 180 without) and the scale under each picture. Time is stepped. There is no wall time.
@@ -13,7 +13,7 @@ const require = createRequire(new URL('../browser/', import.meta.url));
 const { chromium } = require('playwright');
 
 const ROOT = new URL('../../', import.meta.url).pathname;
-const OUT = process.env.OUT || path.join(ROOT, 'games/hairline/refs/round5');
+const OUT = process.env.OUT || path.join(ROOT, 'games/hairline/refs/round6');
 const BASE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const FRAMES = Number(process.env.FRAMES || 10);
 const GL = process.env.GL !== '0';
@@ -25,6 +25,7 @@ const STRIPS = [
   { name: 'descent_strip_1_side_plan', route: 'side,plan', lead: true, seg: 1, u0: 0, u1: 1 },
   { name: 'descent_strip_2_plan_solid', route: 'plan,solid', lead: false, seg: 0, u0: 0, u1: 1 },
   { name: 'descent_strip_3_solid_lattice', route: 'solid,lattice', lead: false, seg: 0, u0: 0, u1: 1 },
+  { name: 'descent_strip_4_look_ahead', route: 'solid,lattice', lead: false, look: true, seg: 0, u0: 0, u1: 1 },
   { name: 'descent_strip_swap_side_plan', route: 'side,plan', lead: false, seg: 0, u0: 0.40, u1: 0.66 },
   { name: 'descent_strip_swap_plan_solid', route: 'plan,solid', lead: false, seg: 0, u0: 0.56, u1: 0.76 },
 ];
@@ -48,7 +49,7 @@ for (const S of STRIPS) {
   if (only && !only.some((o) => S.name.includes(o))) continue;
   const res = await page.evaluate(async ({ S, FRAMES, singles }) => {
     const D = window.__descent;
-    D.setLead(S.lead); D.setRoute(S.route);
+    D.setLead(S.lead); D.setLook(!!S.look); D.setRoute(S.route);
     const cols = 2, rows = Math.ceil(FRAMES / cols), sc = 2, W = 480, H = 270, cap = 12, gap = 4;
     const sheet = document.createElement('canvas');
     sheet.width = cols * (W * sc + gap) + gap; sheet.height = rows * (H * sc + cap + gap) + gap;
@@ -61,7 +62,8 @@ for (const S of STRIPS) {
     const tg = tmp.getContext('2d', { willReadFrequently: true });
     for (let i = 0; i < FRAMES; i++) {
       const u = S.u0 + (S.u1 - S.u0) * i / (FRAMES - 1);
-      const t = D.timeOf(S.seg, u);
+      // A look ahead strip: its frames are even steps of the whole play (down, hold, back), the last one the room again.
+      const t = S.look ? i / (FRAMES - 1) : D.timeOf(S.seg, u);
       const fr = D.show(t);
       const cv = D.canvas();
       tg.clearRect(0, 0, W, H); tg.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, W, H);
@@ -73,7 +75,7 @@ for (const S of STRIPS) {
       g.fillStyle = '#e8e4dc';
       g.fillText(`${fr.state.hop}  u ${u.toFixed(3)}  tick ${Math.round(t * (S.lead ? 264 : 180))}/${S.lead ? 264 : 180}  ${fr.state.nmPerPx.toFixed(fr.state.nmPerPx < 10 ? 2 : 0)} nm/px  bar ${fr.hud.ruler.label}  ${fr.state.palette}` +
         (fr.state.swap ? `  swap ${fr.state.swap.done}/5` : '') + (fr.state.window ? `  window ${fr.state.window.open.toFixed(2)}` : ''), x + 2, y + H * sc + 1);
-      const pp = (8 * W + 472) * 4;                              // inside the ruler panel (round 5: one row at the top right)
+      const pp = (176 * W + 474) * 4;                            // inside the small panel of the rail's number (round 6: the ruler bar is not on every frame)
       info.push({ panel: (px[pp] << 16) | (px[pp + 1] << 8) | px[pp + 2], u, t, hop: fr.state.hop, s: fr.state.nmPerPx, colours: seen.size, sum, shapes: fr.shapes.length, bar: fr.hud.ruler.label });
       if (singles) { const one = document.createElement('canvas'); one.width = W * 3; one.height = H * 3; const og = one.getContext('2d'); og.imageSmoothingEnabled = false; og.drawImage(tmp, 0, 0, W * 3, H * 3); shots.push(one.toDataURL('image/png')); }
     }
@@ -83,7 +85,7 @@ for (const S of STRIPS) {
   res.shots.forEach((d, i) => fs.writeFileSync(path.join(OUT, `${S.name}_f${String(i).padStart(2, '0')}_3x.png`), Buffer.from(d.split(',')[1], 'base64')));
   for (let i = 0; i < res.info.length; i++) {
     const f = res.info[i];
-    if (GL && f.panel !== 0x0b0d14) errors.push(`${S.name} frame ${i}: the ruler panel is #${f.panel.toString(16)}, not the panel colour (stale ramp rows)`);
+    if (GL && f.panel !== 0x0b0d14) errors.push(`${S.name} frame ${i}: the panel of the rail's number is #${f.panel.toString(16)}, not the panel colour (stale ramp rows)`);
     if (f.colours < 8) errors.push(`${S.name} frame ${i}: only ${f.colours} colours`);
     if (i && f.sum === res.info[i - 1].sum) errors.push(`${S.name} frame ${i}: same picture as the frame before`);
   }

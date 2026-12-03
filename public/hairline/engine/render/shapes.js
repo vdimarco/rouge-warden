@@ -2,11 +2,16 @@
 // One instance = 36 floats. Layout (vec4 each):
 //  0: x, y, w, h        1: r, rot, bevel, z       2: type, row, step, flags
 //  3: emissive r,g,b, k 4: height, material, 0, 0   5..8: poly points (8 x,y pairs)
+// flags (a whole number in a float): bits 0-1 normal mode, 2-6 mask bits 0-4, 7 flip x, 8 flip y, 9-12 poly point
+// count, 13-14 mask bits 5-6. The shader puts the mask in the G-buffer (A1.A, with bit 7 set).
 export const FLOATS = 36;
 export const TYPES = { capsule: 0, rbox: 1, ring: 2, circle: 3, poly: 4 };
 export const NORMAL_MODES = { sdf: 0, edge: 1, flat: 2 };
 // noglow: the halo of a lamp is never drawn over this shape (for the hero and other things that must stay readable).
-export const MASK_BITS = { none: 0, outline: 1, noshadow: 2, occluder: 4, noglow: 8 };
+// receive (round 6): with noshadow, the shape still casts no key shadow, but it is darkened inside one (the hero
+//   under a wall shadow). Without noshadow it changes nothing: a shape receives by default.
+// glowover (round 6): on a lamp shape. Its halo is also drawn over noglow shapes (the hero's own antenna tip).
+export const MASK_BITS = { none: 0, outline: 1, noshadow: 2, occluder: 4, noglow: 8, receive: 16, glowover: 32 };
 const BLACK = [0, 0, 0];
 export const ROT_STEPS = 24;       // rotation is quantised to 15 degrees
 
@@ -43,12 +48,13 @@ export function packShape(rec, row, out, o, hexRgb) {
     npts = p.length >> 1;
     if (npts < 3 || npts > 8) throw new Error('poly needs 3 to 8 points');
     for (let i = 0; i < npts * 2; i++) out[o + 20 + i] = p[i];
-    // Bounds for the quad: largest point distance.
-    let m = 1;
-    for (let i = 0; i < npts; i++) m = Math.max(m, Math.hypot(p[i * 2], p[i * 2 + 1]));
-    w = h = m * 2;
+    // Bounds for the quad: the box of the points about the centre (round 6; it was the largest point distance).
+    let mx = 0.5, my = 0.5;
+    for (let i = 0; i < npts; i++) { const ax = Math.abs(p[i * 2]), ay = Math.abs(p[i * 2 + 1]); if (ax > mx) mx = ax; if (ay > my) my = ay; }
+    w = mx * 2; h = my * 2;
   }
-  const fl = nm | (maskFlags(rec.mask) << 2) | ((rec.flip?.x ? 1 : 0) << 7) | ((rec.flip?.y ? 1 : 0) << 8) | (npts << 9);
+  const mk = maskFlags(rec.mask);
+  const fl = nm | ((mk & 31) << 2) | ((rec.flip?.x ? 1 : 0) << 7) | ((rec.flip?.y ? 1 : 0) << 8) | (npts << 9) | ((mk >> 5) << 13);
   const em = rec.emissive;
   const rgb = em ? hexRgb(em.color) : BLACK;
   out[o] = rec.x; out[o + 1] = rec.y; out[o + 2] = w; out[o + 3] = h;

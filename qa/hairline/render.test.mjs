@@ -74,7 +74,11 @@ t('poly packing: 3 to 8 points, bounds', () => {
   const out = new Float32Array(FLOATS);
   packShape({ type: 'poly', x: 0, y: 0, pts: [0, -4, 4, 4, -4, 4], z: 0 }, 0, out, 0, hexToRgb);
   assert.equal((out[11] >> 9) & 15, 3);
-  assert.ok(out[2] >= 2 * Math.hypot(4, 4) - 1e-6);
+  // Round 6: the quad of a poly is the box of its points about the centre (it was a square of twice the largest
+  // point distance, 11.3 px here). The centre no longer depends on this size (see the poly snap check in render.e2e).
+  assert.deepEqual([out[2], out[3]], [8, 8]);
+  packShape({ type: 'poly', x: 0, y: 0, pts: [0, 0, 3, 0, 3, 2, 0, 2], z: 0 }, 0, out, 0, hexToRgb);
+  assert.deepEqual([out[2], out[3]], [6, 4]);
   assert.throws(() => packShape({ type: 'poly', x: 0, y: 0, pts: [0, 0, 1, 1] }, 0, out, 0, hexToRgb), /3 to 8/);
   assert.throws(() => packShape({ type: 'blob', x: 0, y: 0 }, 0, out, 0, hexToRgb), /unknown shape/);
 });
@@ -122,5 +126,28 @@ t('mask flags: noglow bit, empty mask, array with one entry', () => {
   assert.equal(maskFlags(undefined), 0);
   assert.equal(maskFlags(['outline']), 1);
   assert.throws(() => maskFlags(['outline', 'glow']), /unknown mask/);
+});
+t('round 6 masks: receive and glowover, and where they sit in the flags', () => {
+  assert.equal(maskFlags('receive'), 16);
+  assert.equal(maskFlags('glowover'), 32);
+  assert.equal(maskFlags(['noshadow', 'receive']), 18);
+  assert.equal(maskFlags(['outline', 'noglow', 'glowover']), 41);
+  const out = new Float32Array(FLOATS);
+  // The old bits keep their place: normal mode 0-1, mask bits 0-4 at 2-6, flips at 7-8, point count at 9-12.
+  packShape({ type: 'poly', x: 0, y: 0, pts: [0, -4, 4, 4, -4, 4], mask: ['outline', 'noshadow', 'receive', 'glowover'], flip: { y: true } }, 0, out, 0, hexToRgb);
+  const fl = out[11];
+  assert.equal((fl >> 2) & 31, 1 | 2 | 16); assert.equal((fl >> 8) & 1, 1); assert.equal((fl >> 9) & 15, 3);
+  assert.equal((fl >> 13) & 3, 1, 'mask bit 5 (glowover) is flag bit 13');
+  assert.equal(((fl >> 2) & 31) | (((fl >> 13) & 3) << 5), 51, 'the shader puts the six mask bits together again');
+  assert.equal(Math.fround(fl), fl, 'the flags fit a float');
+});
+t('round 6 perf HUD lines', async () => {
+  const { perfLines } = await import('../../public/hairline/engine/render/perfhud.js');
+  const lines = perfLines({ drawCalls: 8, passes: 8, shapes: 412, buildMs: 0.52, buildPeakMs: 1.3, cpuMs: 0.9, endMs: 0.38, rampRows: 71, rampMax: 128, quality: 'high', scale: 3, occUploads: 4, occBytes: 912 });
+  assert.equal(lines[0], 'draw calls 8  passes 8');
+  assert.equal(lines[1], 'cpu build 0.52 ms  (peak 1.30)');
+  assert.equal(lines[3], 'ramp rows 71 of 128');
+  assert.ok(lines.join(' ').includes('occluder uploads 4'));
+  const again = []; assert.equal(perfLines({ drawCalls: 1, passes: 1, shapes: 0, buildMs: 0, buildPeakMs: 0, cpuMs: 0, endMs: 0, rampRows: 1, rampMax: 128, quality: 'low', scale: 1, occUploads: 0, occBytes: 0 }, again), again);
 });
 console.log(`render.test: ${n} passed`);

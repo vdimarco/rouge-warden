@@ -6,13 +6,15 @@ import assert from 'node:assert/strict';
 import { createInput, createRng, isInPalette, PALETTES } from '../../public/hairline/engine/core/index.js';
 import { ROOMS } from '../../public/hairline/engine/content/index.js';
 import { loadBuiltinRig, buildShapes, rasterize } from '../../public/hairline/engine/anim/index.js';
-import { coneGeom } from '../../public/hairline/engine/light/lightmath.js';
-import { createSideView, OUTLINE, LAMP, FAR_COLUMNS, WALL, FAR, MID, UNDER, SLAB, ORBS, MOTES, HERO_WARM, heroRamps } from '../../public/hairline/engine/views/side.js';
+import { coneGeom, beamLevel } from '../../public/hairline/engine/light/lightmath.js';
+import { createSideView, OUTLINE, LAMP, FAR_COLUMNS, WALL, FAR, MID, UNDER, SLAB, ORBS, MOTES, HERO_WARM, HERO_LINE, heroRamps, BAND, STAGE, SWING, SWING_COLORS, HURT, STUN, TOWER, DECK_BASE, PLATFORM_LIP, ORB_TONES, NEEDLE_LEN } from '../../public/hairline/engine/views/side.js';
 
 let n = 0;
 const ok = (m) => { n++; console.log('ok', m); };
 const SHELL = { L: '#f2e6d0', M: '#c9b79a', D: '#6e5f52' };
-const LINE = HERO_WARM.LINE, BROWN = HERO_WARM.BROWN;   // the hero's outline and its brown trim in the side view (round 5)
+// Round 6: the hero's outline is the shared warm grey (every biome palette has it; the round 5 brown of B1 broke
+// the descent lead-in). Only the brown trim is a B1 colour, swapped in by the side view.
+const LINE = HERO_LINE, BROWN = HERO_WARM.BROWN;
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const lumOf = (h) => { const c = rgb(h); return c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; };
 const dist = (a, b) => { const p = rgb(a), q = rgb(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
@@ -125,7 +127,7 @@ const tone = (r) => {
   for (const side of ['Near', 'Far']) {
     for (const id of ['thigh' + side, 'shin' + side]) {
       assert.equal(tone(by(id)), SHELL.M, id + ' is cream');
-      assert.ok(!by(id).ramp.includes(SHELL.D), id + ' has no grey step: it stays cream in dim light');
+      assert.ok(!by(id).ramp.slice(1).includes(SHELL.D), id + ' has no grey shade step: it stays cream in dim light (round 6: step 0, the outline, is the shared grey)');
     }
     const sole = box(by('sole' + side));
     assert.equal(tone(by('sole' + side)), BROWN, 'brown sole'); assert.equal(sole.y1 - sole.y0, 1, 'the sole is 1 px');
@@ -155,31 +157,36 @@ const tone = (r) => {
 }
 
 {
-  // Outline (round 5): the dark brown of the palette, not near-black. Deep shade on the shell is brown too.
+  // Outline (round 6): a colour of the shared set, lighter than near-black. Deep shade on the shell is brown.
   let outlined = 0;
   for (const r of recs) {
     if (!masks(r).includes('outline')) continue;
     outlined++;
-    assert.ok(Array.isArray(r.ramp) && r.ramp[0] === LINE, `part ${r.id} has the brown outline (${r.ramp && r.ramp[0]})`);
+    assert.ok(Array.isArray(r.ramp) && r.ramp[0] === LINE, `part ${r.id} has the hero outline (${r.ramp && r.ramp[0]})`);
   }
   assert.ok(outlined >= 20, `${outlined} outlined parts`);
-  assert.ok(isInPalette('B1', LINE) && lumOf(LINE) > lumOf(OUTLINE) && lumOf(LINE) < 45, 'a dark brown of B1');
+  // Changed in round 6 (was: a dark brown of B1). The outline must be in every biome palette, so it is a shared colour.
+  assert.ok(PALETTES.SHARED.includes(LINE), 'the outline is a shared colour');
+  for (const b of Object.keys(PALETTES)) if (b !== 'SHARED') assert.ok(isInPalette(b, LINE), `palette ${b} has the outline colour`);
+  assert.ok(lumOf(LINE) > lumOf(OUTLINE) && lumOf(LINE) < lumOf(SHELL.M), 'darker than the shell, lighter than near-black');
+  assert.equal(rig.palette.LINE, LINE, 'the rig holds the outline colour itself: no view swaps it');
+  assert.ok(!('LINE' in HERO_WARM), 'the side view swaps only the brown trim');
   for (const id of ['head', 'torso']) assert.equal(by(id).ramp[1], BROWN, id + ': the deepest shade step is brown');
   for (const id of ['bezel', 'slot', 'ear', 'gripNear']) assert.equal(by(id).palette, OUTLINE, id + ' stays near-black');
-  assert.deepEqual([LINE, BROWN], ['#3a1d10', '#6b3216']); assert.ok(isInPalette('B1', BROWN));
+  assert.deepEqual([LINE, BROWN], ['#6e5f52', '#6b3216']); assert.ok(isInPalette('B1', BROWN));
   // The rig itself: shared colours only, so it draws in every palette (the descent draws it in a B2 frame).
   const shared = new Set(PALETTES.SHARED);
   for (const [slot, hex] of Object.entries(rig.palette)) assert.ok(shared.has(hex), `rig slot ${slot} ${hex} is a shared colour`);
   for (const [id, ramp] of rigRamps) for (const h of ramp) assert.ok(shared.has(h), `rig part ${id}: ${h}`);
   // The swap changes only the two slots: same length, and every other entry is the same colour.
-  assert.ok(warm.size >= 20, `${warm.size} parts get the warm ramp`);
+  assert.ok(warm.size >= 8 && [...warm.keys()].every((id) => rigRamps.get(id).includes(rig.palette.BROWN)), `${warm.size} parts get the warm ramp: round 6, only the parts with brown in them (was every outlined part)`);
   for (const [id, w] of warm) {
     const base = rigRamps.get(id);
     assert.ok(base && base.length === w.length && Object.isFrozen(w), 'warm ramp of ' + id);
     for (let i = 0; i < w.length; i++) assert.ok(w[i] === base[i] || (w[i] === LINE && base[i] === rig.palette.LINE && i === 0) || (w[i] === BROWN && base[i] === rig.palette.BROWN), `${id} step ${i}: ${base[i]} to ${w[i]}`);
   }
   assert.equal(heroRamps(rig).get('head').join(), warm.get('head').join());
-  ok(`hero: ${outlined} outlined parts, all with the dark brown ${LINE}; details stay ${OUTLINE}`);
+  ok(`hero: ${outlined} outlined parts, all with the shared ${LINE}; details stay ${OUTLINE}`);
 }
 
 // ---------------------------------------------------------------------------------------------- the view
@@ -214,6 +221,21 @@ const SY = 208, SX0 = 224, SX1 = 416;
   for (const h of [...c.ramp, c.color, c.pool.color]) assert.ok(isInPalette('B1', h), 'beam colour ' + h);
   const lum = (h) => parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.59 + parseInt(h.slice(5, 7), 16) * 0.11;
   assert.ok(lum(c.ramp[0]) < lum(c.ramp[1]) && lum(c.ramp[1]) < lum(c.ramp[2]) && lum(c.ramp[0]) > lum('#12303a'), 'beam steps go dim to bright, all brighter than the wall');
+  // Round 6: one cone. Its three steps run along its length (the lightest at the lamp, the darkest ends on the
+  // stage) and no step runs down its sides, so the picture has one cone and not three nested ones.
+  assert.equal(c.fall, 1, 'the light falls to nothing at the end: three equal steps along the length');
+  assert.ok(c.edge >= 50, 'a hard side edge');
+  {
+    const lv = (x, y) => beamLevel(c, x, y);
+    const at = (t) => c.y + c.near + (c.length - c.near) * t;
+    assert.deepEqual([0.1, 0.5, 0.9].map((t) => lv(c.x, at(t))), [3, 2, 1], 'steps along the axis: 3, 2, 1');
+    for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const y = at(t), hw = (y - coneGeom(c).py) * coneGeom(c).tan, on = lv(c.x, y);
+      for (let dx = 0; dx < hw - 1.5; dx++) assert.equal(lv(c.x + dx, y), on, `row ${Math.round(y)}: one step across the cone (x +${dx})`);
+      assert.equal(lv(c.x + hw + 1, y), 0, 'nothing outside the cone');
+    }
+    assert.equal(lv(c.x, c.y + c.length + 1), 0, 'the cone ends on the stage');
+  }
   assert.ok(c.pool && c.pool.intensity > 0 && c.pool.radius >= 60 && c.pool.radius <= (SX1 - SX0) / 2, 'the pool fits the stage');
   assert.ok(parseInt(c.pool.color.slice(1, 3), 16) > parseInt(c.pool.color.slice(5, 7), 16) + 60, 'the pool is warm');
   const g = coneGeom(c);
@@ -223,7 +245,7 @@ const SY = 208, SX0 = 224, SX1 = 416;
   const behind = f.back.filter((r) => r.z < LAMP.beamZ);
   assert.ok(behind.length >= 2 && behind.every((r) => r._f === undefined && !r.ramp), 'behind the beam: flat wall shapes that do not move');
   for (const batch of [f.level, f.dyn, f.near]) for (const r of batch) assert.ok(r.z > LAMP.beamZ, 'in front of the beam plane');
-  assert.ok(!f.back.some((r) => r.type === 'poly' && r._f === undefined), 'the old drawn light shaft is gone');
+  assert.ok(!f.back.some((r) => r.type === 'poly' && r._f === undefined && !r.dither), 'the old drawn light shaft is gone (round 6: the only polys on the wall are the 1 px dither pieces)');
   // The lamp: a glowing bulb at the cone mouth, under an outlined shade.
   const bulb = f.level.find((r) => r.emissive && r.emissive.color === '#ffd08a' && Math.abs(r.x - LAMP.x) < 1 && Math.abs(r.y - LAMP.y) < 3);
   assert.ok(bulb && bulb.emissive.k >= 0.5, 'bulb at the cone mouth');
@@ -233,23 +255,25 @@ const SY = 208, SX0 = 224, SX1 = 416;
 
 {
   // The stage has a top face: flat pieces of the plate material that the walk line runs through.
+  // Round 6: the face is a flat ellipse 12 to 14 px high (it was a cut box), with its rings as ellipses inside it.
   const faces = f.level.filter((r) => r.type === 'poly' && r.material === 7);
-  assert.ok(faces.length >= 3, 'face, groove and inner disc');
+  assert.ok(faces.length >= 4, 'lip, rim ring, mid ring and inner disc');
   const ext = (r) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.x + r.pts[i]); x1 = Math.max(x1, r.x + r.pts[i]); y0 = Math.min(y0, r.y + r.pts[i + 1]); y1 = Math.max(y1, r.y + r.pts[i + 1]); } return { x0, x1, y0, y1 }; };
-  const outer = faces.map(ext).sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))[0];
+  const rim = faces.find((r) => r.stage === 'rim'), outer = ext(rim);
   assert.ok(outer.y0 <= SY - 4 && outer.y1 >= SY + 2, `the top face spans y ${outer.y0} to ${outer.y1} round the walk line ${SY}`);
-  assert.ok(outer.y1 - outer.y0 >= 8, 'the face is 8 px high or more');
+  assert.ok(outer.y1 - outer.y0 >= 12 && outer.y1 - outer.y0 <= 14, `the face is ${outer.y1 - outer.y0} px high (12 to 14)`);
+  assert.equal(outer.y1 - outer.y0, STAGE.face);
   assert.ok(outer.x0 >= SX0 && outer.x1 <= SX1 && outer.x1 - outer.x0 >= (SX1 - SX0) - 8, 'the face is as wide as the stage');
   const zs = faces.map((r) => r.z).sort((a, b) => a - b);
   assert.ok(zs[zs.length - 1] - zs[0] < 0.25, 'the rings share one outline (z steps under 0.25)');
-  const inner = faces.find((r) => r.ramp.includes('#ffd08a') && r.ramp.includes('#f2a24a') && r.ramp[0] === OUTLINE && r !== faces[0]);
-  assert.ok(inner, 'a gold inner disc');
+  const inner = faces.find((r) => r.stage === 'inner');
+  assert.ok(inner && inner.ramp[0] === OUTLINE && inner.ramp.slice(1).every((h) => h === '#ffd08a'), 'a gold inner disc, one flat colour');
   const pool = ROOMS.demo_side.lights.find((l) => l.kind === 'cone').pool;
   const ie = ext(inner);
   assert.ok(ie.x0 < LAMP.x - pool.radius + 12 && ie.x1 > LAMP.x + pool.radius - 12, 'the pool lies on the inner disc');
   // The hero stands in front of the face.
   for (const r of f.dyn) if (r.id) assert.ok(r.z > zs[zs.length - 1]);
-  ok(`stage: a top face ${outer.y1 - outer.y0} px high round the walk line, with a groove and a gold disc under the lamp pool`);
+  ok(`stage: a top face ${outer.y1 - outer.y0} px high round the walk line, with a gold disc under the lamp pool`);
 }
 
 {
@@ -327,10 +351,12 @@ const SY = 208, SX0 = 224, SX1 = 416;
     assert.ok(Array.isArray(r.ramp), 'an outlined level piece has a ramp');
     assert.equal(r.ramp[0], OUTLINE, `outline colour of a level piece at ${r.x},${r.y} is ${r.ramp[0]}`);
   }
-  assert.ok(outlined >= 150, `${outlined} outlined level shapes`);
+  assert.ok(outlined >= 140, `${outlined} outlined level shapes`);   // round 6: 150 before; the drum is now a few large pieces
   // A piece without the mask must lie inside an outlined piece (a rivet, an inset, a lamp glass), or be a
   // light strip. Check: its centre is covered by an outlined shape with a lower or equal z.
-  const inside = (o, x, y) => (o.type === 'circle' ? Math.hypot(x - o.x, y - o.y) <= o.w / 2 : o.type === 'poly' ? Math.abs(x - o.x) <= 96 && Math.abs(y - o.y) <= 16 : Math.abs(x - o.x) <= o.w / 2 && Math.abs(y - o.y) <= o.h / 2);
+  // A poly covers its bounding box here (the drum pieces and the ellipses are convex and nearly fill it).
+  const polyBox = (o, x, y) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < o.pts.length; i += 2) { x0 = Math.min(x0, o.pts[i]); x1 = Math.max(x1, o.pts[i]); y0 = Math.min(y0, o.pts[i + 1]); y1 = Math.max(y1, o.pts[i + 1]); } return x - o.x >= x0 && x - o.x <= x1 && y - o.y >= y0 && y - o.y <= y1; };
+  const inside = (o, x, y) => (o.type === 'circle' ? Math.hypot(x - o.x, y - o.y) <= o.w / 2 : o.type === 'poly' ? polyBox(o, x, y) : Math.abs(x - o.x) <= o.w / 2 && Math.abs(y - o.y) <= o.h / 2);
   let bare = 0;
   for (const r of f.level) {
     if (masks(r).includes('outline') || r.emissive) continue;
@@ -351,7 +377,7 @@ const SY = 208, SX0 = 224, SX1 = 416;
   const a = m.draw().dyn.find((r) => r.id === 'visorCore').emissive, b = m.draw().dyn.find((r) => r.id === 'visorCore').emissive;
   assert.equal(a, b, 'the same emissive object each frame (no per-frame garbage)');
   // The view draws the hero with the brown line and trim, and uses the same ramp objects every frame.
-  for (const r of hero) if (masks(r).includes('outline')) assert.equal(r.ramp[0], LINE, `hero part ${r.id} in the frame has the brown outline`);
+  for (const r of hero) if (masks(r).includes('outline')) assert.equal(r.ramp[0], LINE, `hero part ${r.id} in the frame has the hero outline`);
   assert.equal(hero.find((r) => r.id === 'soleNear').ramp[1], BROWN);
   assert.equal(m.draw().dyn.find((r) => r.id === 'head').ramp, m.draw().dyn.find((r) => r.id === 'head').ramp, 'the same ramp object each frame');
   ok('hero in the side view: every part has noglow, the visor core has no halo');
@@ -359,62 +385,81 @@ const SY = 208, SX0 = 224, SX1 = 416;
 
 // ---------------------------------------------------------------------------------------------- round 5
 {
-  // The back wall is a ramp of four flat teal steps: dark at the edges and the ceiling, brightest round the beam.
+  // Round 6 (was: four steps, radial round the beam, which read as discs). One vertical band of light stands
+  // under the lamp, so a row of the wall has three flat steps: wall, band, core. The ceiling band and the skirting
+  // are a fourth, darker step. Dither is only a checker 2 px wide at each step edge.
   assert.equal(WALL.length, 4);
   for (let i = 0; i < 4; i++) { assert.ok(isInPalette('B1', WALL[i])); if (i) assert.ok(lumOf(WALL[i]) > lumOf(WALL[i - 1]), 'wall steps go dark to light'); }
   const wallShapes = f.back.filter((r) => r.z < LAMP.beamZ);
-  assert.ok(wallShapes.every((r) => WALL.includes(r.palette)), 'the wall uses only its four steps');
-  for (const h of WALL) assert.ok(wallShapes.some((r) => r.palette === h), 'wall step ' + h + ' is drawn');
-  // A sampler: the colour of the wall at a point is the shape with the highest z that covers it.
-  const covers = (r, x, y) => {
-    const dx = Math.abs(x - r.x) - (r.w / 2 - (r.r || 0)), dy = Math.abs(y - r.y) - (r.h / 2 - (r.r || 0));
-    return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - (r.r || 0) <= 0;
-  };
-  const wallAt = (x, y) => { let best = null; for (const r of wallShapes) if (r.w > 1 && covers(r, x, y) && (!best || r.z > best.z)) best = r; return WALL.indexOf(best.palette); };
-  assert.ok(wallShapes.filter((r) => r.w === 1).every((r) => r.palette === WALL[0] && Math.abs(r.x - LAMP.x) > 40), 'plate seams: 1 px, darkest step, none behind the beam');
-  // Radial: along a row at the height of the beam, the step never rises away from the lamp, on both sides.
-  for (const y of [120, 150, 180]) for (const dir of [-1, 1]) {
-    let last = 4, seen = new Set();
-    for (let d = 0; d <= 300; d += 4) { const k = wallAt(LAMP.x + dir * d, y); assert.ok(k <= last, `wall step rises away from the lamp at x ${LAMP.x + dir * d}, y ${y}`); last = k; seen.add(k); }
-    assert.ok(seen.size >= 3, `row ${y}: ${seen.size} steps from the lamp to the edge`);
-    assert.equal(wallAt(LAMP.x, y), 3, 'the brightest step is behind the beam');
+  assert.ok(wallShapes.every((r) => WALL.includes(r.palette) && !r.ramp), 'the wall uses only its four flat steps');
+  assert.ok(!wallShapes.some((r) => r.type === 'circle' || (r.r || 0) > 0), 'no disc and no round corner on the wall');
+  const plain = wallShapes.filter((r) => !r.dither), dots = wallShapes.filter((r) => r.dither);
+  const wallAt = (x, y) => { let best = null; for (const r of plain) if (r.w > 1 && Math.abs(x - r.x) <= r.w / 2 && Math.abs(y - r.y) <= r.h / 2 && (!best || r.z > best.z)) best = r; return WALL.indexOf(best.palette); };
+  assert.ok(plain.filter((r) => r.w === 1).every((r) => r.palette === WALL[0] && Math.abs(r.x - LAMP.x) > BAND.w / 2 + 20), 'plate seams: 1 px, darkest step, none near the band');
+  assert.equal(BAND.x, LAMP.x, 'the band stands under the lamp');
+  assert.ok(BAND.core < BAND.w && BAND.w <= 140 && BAND.core >= 40);
+  for (let y = BAND.y0 + 2; y < BAND.y1 - 1; y += 5) {
+    const row = []; for (let x = 0; x < 640; x++) row.push(wallAt(x + 0.5, y + 0.5));
+    assert.deepEqual([...new Set(row)].sort(), [1, 2, 3], `row ${y}: three steps`);
+    let changes = 0; for (let x = 1; x < 640; x++) if (row[x] !== row[x - 1]) changes++;
+    assert.equal(changes, 4, `row ${y}: wall, band, core, band, wall`);
+    assert.equal(row[LAMP.x], 3); assert.equal(row[LAMP.x - BAND.core / 2 - 3], 2); assert.equal(row[LAMP.x + BAND.w / 2 + 3], 1);
+    for (let x = 0; x < 320; x++) assert.equal(row[x], row[639 - x], 'the band is the same on both sides of the lamp');
   }
-  // Vertical: the ceiling band and the skirting are the darkest step.
+  // The band is vertical: a column has one step from the ceiling band to the skirting.
+  for (const x of [LAMP.x, LAMP.x + BAND.core / 2 + 10, 100]) assert.equal(new Set([20, 60, 100, 140, 180, 195].map((y) => wallAt(x, y))).size, 1, 'column ' + x + ' is one step');
   assert.equal(wallAt(LAMP.x, 4), 0, 'dark ceiling band'); assert.equal(wallAt(LAMP.x, 215), 0, 'dark skirting'); assert.equal(wallAt(40, 4), 0);
-  assert.ok(new Set([4, 60, 140, 215].map((y) => wallAt(LAMP.x, y))).size >= 2 && new Set([20, 60, 100, 140, 180, 215].map((y) => wallAt(120, y))).size >= 3, 'the ramp is vertical too');
-  // The glow is wider than the cone and stops short of the wall 100 px from the axis (the beam reads inside it).
+  // Dither (decision A4): only within 2 px outside each of the four step edges, in the lighter of the two steps.
+  assert.ok(dots.length >= 300, `${dots.length} dither pieces`);
+  const edges = [[BAND.w / 2, WALL[2]], [BAND.core / 2, WALL[3]]];
+  for (const r of dots) {
+    const e = edges.find(([half]) => Math.abs(Math.abs(r.x - LAMP.x) - half - 1) < 1e-9);
+    assert.ok(e && r.palette === e[1] && r.type === 'poly' && r.pts.length === 8 && r.pts.every((v) => Math.abs(v) <= 1.2) && r.y > BAND.y0 && r.y < BAND.y1, `dither piece at ${r.x},${r.y}`);
+  }
+  assert.equal(BAND.dither, 2, 'the dither band is 2 px wide');
   const cone = ROOMS.demo_side.lights.find((l) => l.kind === 'cone'), g = coneGeom(cone);
-  assert.ok(wallAt(LAMP.x + (140 - cone.y) * g.tan + 14, 140) === 3 && wallAt(LAMP.x + 100, 140) < 3, 'glow: wider than the beam, narrower than 200 px');
-  assert.equal(cone.ramp[0], WALL[3], 'the glow is the dim step of the beam');
-  ok('back wall: four flat steps, radial round the beam and vertical (ceiling and skirting dark)');
+  assert.ok((cone.length) * g.tan <= BAND.w / 2 + 4, 'the cone stays inside the band');
+  assert.equal(cone.ramp[0], WALL[3], 'the dim step of the cone is the core of the band: the cone fades into it at the stage');
+  ok(`back wall: one vertical band in three flat steps a row, ${dots.length} dither pieces at its four edges only`);
 }
 
 {
-  // Glow clusters: 10 to 14 round cyan lights, 6 to 14 px, behind the deck edge on both sides of the stage.
-  assert.ok(ORBS.length >= 10 && ORBS.length <= 14, `${ORBS.length} orbs`);
+  // Glow orbs (round 6): piled by the stage and at the pillars, 10 to 16 px, as on anchor.jpg. Each is two flat
+  // steps and a 2 px glint. Changed: sizes were 6 to 14 px, and each orb had to touch the deck line.
+  assert.ok(ORBS.length >= 10 && ORBS.length <= 16, `${ORBS.length} orbs`);
   const left = ORBS.filter((o) => o[0] < SX0), right = ORBS.filter((o) => o[0] > SX1);
   assert.ok(left.length >= 4 && right.length >= 4 && left.length + right.length === ORBS.length, `orbs: ${left.length} left and ${right.length} right of the stage`);
   const DECK = 224;
-  for (const [x, y, d] of ORBS) {
-    assert.ok(d >= 6 && d <= 14, 'orb size ' + d);
-    assert.ok(y - d / 2 < DECK - 2 && y + d / 2 > DECK - 8, `orb at ${x},${y} sits on the deck line or on the orb under it`);
-    const discs = f.back.filter((r) => r.type === 'circle' && r._f === undefined && Math.abs(r.x - x) <= 1 && Math.abs(r.y - y) <= 1);
-    assert.ok(discs.length === 2, `orb at ${x}: a rim disc and a body disc (${discs.length})`);
-    const [rim, body] = discs.sort((a, b) => b.w - a.w);
-    assert.ok(rim.w === d && body.w < rim.w && body.z > rim.z && lumOf(body.palette) > lumOf(rim.palette), 'two flat steps: a dim rim and a brighter body');
+  const byStage = ORBS.filter((o) => Math.abs(o[0] - LAMP.x) < 96 + 60);
+  assert.ok(byStage.length >= 8, `${byStage.length} orbs within 60 px of the stage`);
+  ORBS.forEach(([x, y, d, tone], i) => {
+    assert.ok(d >= 10 && d <= 16, 'orb size ' + d);
+    // An orb rests on the deck, or on two orbs under it (a pile).
+    const onDeck = y + d / 2 >= DECK - 2 && y + d / 2 <= DECK + 3;
+    const under = ORBS.filter((o) => o !== ORBS[i] && o[1] > y && Math.hypot(o[0] - x, o[1] - y) <= (o[2] + d) / 2 + 1);
+    assert.ok(onDeck || under.length >= 2, `orb at ${x},${y} rests on the deck or on two orbs`);
+    const recs = f.back.filter((r) => r.orb === i);
+    assert.equal(recs.length, 3, 'rim, body, glint');
+    const [rim, body, glint] = recs;
+    assert.ok(rim.type === 'circle' && body.type === 'circle' && rim.w === d && body.w === d - 4 && body.z > rim.z && lumOf(body.palette) > lumOf(rim.palette), 'two flat steps: a dim rim and a brighter body');
+    assert.ok(body.x < rim.x && body.y < rim.y, 'the rim is thicker at the bottom right (the light comes from the top left)');
     assert.ok(!rim.ramp && !body.ramp && isInPalette('B1', rim.palette) && isInPalette('B1', body.palette), 'flat B1 colours');
-    const core = f.back.find((r) => r.emissive && r.type === 'rbox' && r.z > body.z && Math.abs(r.x - x) <= 2 && Math.abs(r.y - y) <= 2 && r.w <= 3);
-    assert.ok(core && lumOf(core.palette) > lumOf(body.palette), 'a bright core that glows');
-    for (const r of [rim, body, core]) assert.ok(r.z > Math.max(...f.back.filter((q) => q._f === 0.7).map((q) => q.z)) && r.z < Math.min(...f.level.filter((q) => q.y > 200).map((q) => q.z)), 'between the mid layer and the deck');
-  }
-  assert.ok(new Set(ORBS.map((o) => o[2])).size >= 5, 'orbs of many sizes');
-  ok(`glow clusters: ${ORBS.length} orbs (${left.length} left, ${right.length} right), two flat steps and a core each`);
+    assert.deepEqual([rim.palette, body.palette, glint.palette], [ORB_TONES[tone].rim, ORB_TONES[tone].body, ORB_TONES[tone].glint]);
+    assert.ok(glint.type === 'rbox' && glint.w === 2 && glint.h === 1 && glint.emissive && glint.emissive.k < 0.45 && lumOf(glint.palette) > lumOf(body.palette) && glint.x < x && glint.y < y, 'a glint at the top left, with no halo');
+    for (const r of recs) assert.ok(r.z > Math.max(...f.back.filter((q) => q._f === 0.7).map((q) => q.z)) && r.z < Math.min(...f.level.filter((q) => q.y > 200).map((q) => q.z)), 'between the mid layer and the deck');
+  });
+  assert.ok(new Set(ORBS.map((o) => o[2])).size >= 4 && new Set(ORBS.map((o) => o[3])).size === 3, 'orbs of many sizes and three tones');
+  ok(`glow orbs: ${ORBS.length} orbs of 10 to 16 px (${left.length} left, ${right.length} right), piled, two flat steps and a glint each`);
 }
 
 {
   // Motes: 40 or more in the first frame a player sees, in three sizes, and the same on every start.
   const count = (v) => {
-    const d = v.draw().dyn.filter((r) => r.id === undefined && r.mask === 'noshadow' && r.emissive);
+    // Round 6: a mote of 3 or 5 px is a plus. The particle is its level bar; the pooled `plus` records are the
+    // other bar and the centre, and are not counted here.
+    const all = v.draw().dyn;
+    const d = all.filter((r) => r.id === undefined && r.mask === 'noshadow' && r.emissive && !r.plus && r.orb === undefined);
+    d.plus = all.filter((r) => r.plus);
     const cx = v.view.camera.x;
     return d.filter((r) => r.x >= cx && r.x < cx + 480 && r.y >= 0 && r.y < 224);
   };
@@ -422,12 +467,29 @@ const SY = 208, SX0 = 224, SX1 = 416;
   const ma = count(a), mb = count(b);
   assert.ok(ma.length >= 40 && ma.length <= 110, `${ma.length} motes in the first frame`);
   const sizes = new Map(); for (const r of ma) sizes.set(r.w, (sizes.get(r.w) || 0) + 1);
-  assert.deepEqual([...sizes.keys()].sort(), [1, 2, 3], 'three sizes');
-  assert.ok(sizes.get(1) > sizes.get(2) && sizes.get(2) > sizes.get(3) && sizes.get(3) >= 2, `sizes: ${[...sizes].sort()}`);
+  // Changed in round 6: the sizes were 1, 2 and 3 px squares. Now a point, a plus of 3 px and a plus of 5 px.
+  assert.deepEqual([...sizes.keys()].sort(), [1, 3, 5], 'three sizes');
+  assert.ok(sizes.get(1) > sizes.get(3) && sizes.get(3) > sizes.get(5) && sizes.get(5) >= 2, `sizes: ${[...sizes].sort()}`);
+  {
+    // Every mote over 1 px is a plus: a level bar and an upright bar of the same length, 1 px thick, on whole px,
+    // with a lighter centre pixel.
+    const all = a.draw().dyn, bars = all.filter((r) => r.id === undefined && r.mask === 'noshadow' && r.emissive && !r.plus && r.w > 1);
+    const vs = all.filter((r) => r.plus === 'v'), cs = all.filter((r) => r.plus === 'c');
+    assert.ok(bars.length >= 8 && vs.length === bars.length && cs.length === bars.length, `${bars.length} plus motes, ${vs.length} upright bars, ${cs.length} centres`);
+    bars.forEach((h, i) => {
+      const v = vs[i], c = cs[i];
+      assert.ok(h.h === 1 && v.w === 1 && v.h === h.w && v.x === h.x && v.y === h.y && c.x === h.x && c.y === h.y && c.w === 1 && c.h === 1, 'a plus with 1 px arms');
+      assert.ok((h.x * 2) % 2 === 1 && (h.y * 2) % 2 === 1, 'on whole pixels');
+      assert.ok(v.palette === h.palette && lumOf(c.palette) > lumOf(h.palette) && c.z > v.z, 'a lighter centre');
+      assert.ok(h.emissive.k < 0.45, 'no halo');
+    });
+    assert.equal(a.draw().dyn.filter((r) => r.plus === 'v')[0], vs[0], 'the plus records are pooled (no per-frame garbage)');
+  }
   assert.deepEqual(ma.map((r) => [r.x, r.y, r.w]), mb.map((r) => [r.x, r.y, r.w]), 'the same motes on every start');
+  const AMBER = ma.filter((r) => rgb(r.palette)[0] > rgb(r.palette)[2] + 40);
   for (const r of ma) assert.ok(isInPalette('B1', r.palette), 'mote colour ' + r.palette);
   assert.ok(ma.filter((r) => r.y > 135).length > ma.length * 0.5, `most motes are in the lower half of the hall (${ma.filter((r) => r.y > 135).length} of ${ma.length})`);
-  assert.ok(ma.some((r) => r.palette === '#ffb23d') && ma.filter((r) => r.palette === '#ffb23d').every((r) => Math.abs(r.x - LAMP.x) < 110), 'a few amber motes, near the beam');
+  assert.ok(AMBER.length >= 1 && AMBER.every((r) => Math.abs(r.x - LAMP.x) < 110), 'a few amber motes, near the beam');
   assert.ok(ma.some((r) => r.z > 7) && ma.filter((r) => r.z < 0).length > ma.length * 0.6, 'most motes are behind the level, a few in front');
   // The count holds while the game runs, and the same input gives the same motes (the core rng drives them).
   a.step(600); b.step(600);
@@ -439,29 +501,65 @@ const SY = 208, SX0 = 224, SX1 = 416;
 }
 
 {
-  // The stage: three ellipses on the top (plate, raised ring, inner disc), a warm band on the drum side, a pedestal.
-  const faces = f.level.filter((r) => r.type === 'poly' && r.material === 7).sort((a, b) => a.z - b.z);
+  // The stage (round 6): a round drum. On top, three rings round the walk line as flat ellipses (rim ring, mid
+  // ring, inner disc) with a darker groove between them, as on anchor.jpg. The side is one curved silhouette in
+  // flat bands that get darker toward the ends. Changed: round 5 had cut boxes of 12 points, lit spill bands and
+  // four dark end boxes.
+  const faces = f.level.filter((r) => r.type === 'poly' && r.material === 7 && r.stage !== 'lip').sort((a, b) => a.z - b.z);
   const hw = (r) => Math.max(...r.pts.filter((_, i) => i % 2 === 0)), hh = (r) => Math.max(...r.pts.filter((_, i) => i % 2 === 1));
-  assert.ok(faces.length >= 4, 'plate, groove, ring and inner disc');
+  assert.deepEqual(faces.map((r) => r.stage), ['rim', 'grooveA', 'mid', 'grooveB', 'inner'], 'three rings and two grooves');
   for (let i = 1; i < faces.length; i++) assert.ok(hw(faces[i]) < hw(faces[i - 1]) && hh(faces[i]) < hh(faces[i - 1]), 'each ellipse lies inside the one under it');
-  for (const r of faces) { assert.equal(r.x, LAMP.x); assert.ok(hw(r) / hh(r) >= 12, 'a flat ellipse'); assert.ok(r.pts.length === 12, 'cut corners'); }
-  assert.ok(hh(faces[0]) * 2 >= 12, `the top face is ${hh(faces[0]) * 2} px high (it was 10)`);
-  const gold = faces.filter((r) => r.ramp.includes('#ffd08a') && r.ramp.includes('#f2a24a') && !r.ramp.includes('#6b3216'));
-  assert.ok(gold.length >= 2 && gold[1].step > gold[0].step, 'a gold ring and a lighter inner disc');
-  // The drum under the rim: a shade line, then the lamp spill as a band that is brighter toward the middle.
-  const bands = f.level.filter((r) => r.type === 'rbox' && r.z === 2 && r.y > SY + 9 && r.y < SY + 15 && r.h <= 3 && r.w >= 60 && r.ramp && r.ramp.includes('#ffd08a'));
-  assert.ok(bands.length >= 3, `${bands.length} spill bands on the drum side`);
-  bands.sort((a, b) => b.w - a.w);
-  for (let i = 1; i < bands.length; i++) assert.ok(bands[i].step > bands[i - 1].step && Math.abs(bands[i].x - LAMP.x) < 1, 'a narrower band is one step brighter and centred under the lamp');
-  assert.ok(bands[0].w >= (SX1 - SX0) - 20, 'the widest band runs the width of the drum');
-  // The drum ends are darker (a round drum), in two flat steps, the same on both sides.
-  const ends = f.level.filter((r) => r.type === 'rbox' && r.z > 2 && r.z < 2.1 && r.h > 20);
-  assert.equal(ends.length, 4);
-  for (const e of ends) assert.ok(e.step < 144 && ends.some((o) => o !== e && o.w === e.w && Math.abs((o.x - LAMP.x) + (e.x - LAMP.x)) < 1e-9), 'dark ends, mirrored');
+  for (const r of faces) {
+    assert.equal(r.x, LAMP.x); assert.ok(hw(r) / hh(r) >= 12, 'a flat ellipse'); assert.equal(r.pts.length, 16, 'an ellipse of 8 points');
+    assert.ok(r.ramp[0] === OUTLINE && new Set(r.ramp.slice(1)).size === 1, 'one flat colour: no lamp draws circles on the face');
+    for (let i = 0; i < 16; i += 2) assert.ok(r.pts.some((v, j) => j % 2 === 0 && Math.abs(v + r.pts[i]) < 1e-9 && Math.abs(r.pts[j + 1] - r.pts[i + 1]) < 1e-9), 'mirrored left to right');
+  }
+  assert.ok(hh(faces[0]) * 2 >= 12 && hh(faces[0]) * 2 <= 14, `the top face is ${hh(faces[0]) * 2} px high`);
+  const col = (id) => faces.find((r) => r.stage === id).ramp[1];
+  assert.ok(lumOf(col('rim')) < lumOf(col('mid')) && lumOf(col('mid')) < lumOf(col('inner')), 'the rings get lighter toward the lamp pool');
+  assert.ok(lumOf(col('grooveA')) < lumOf(col('rim')) && lumOf(col('grooveB')) < lumOf(col('mid')), 'a groove is darker than the ring outside it');
+  for (const g of STAGE.rings) assert.ok(isInPalette('B1', g.color));
+  // The plate has a lip: the same ellipse, a few px lower, one step darker than the rim ring.
+  const lip = f.level.find((r) => r.stage === 'lip');
+  assert.ok(lip && hw(lip) === hw(faces[0]) && lip.y - faces[0].y === STAGE.lip && lumOf(lip.ramp[1]) < lumOf(col('rim')) && lip.z < faces[0].z, 'the lip of the plate');
+  // The side of the drum: bands, each narrower one a step lighter, all from the face down. The bottom edge is
+  // lower in the middle than at the ends (a round drum seen from a little above).
+  const bands = f.level.filter((r) => r.stage === 'band').sort((a, b) => hw(b) - hw(a));
+  assert.equal(bands.length, STAGE.bands.length); assert.ok(bands.length >= 4, `${bands.length} bands`);
+  for (let i = 1; i < bands.length; i++) assert.ok(hw(bands[i]) < hw(bands[i - 1]) && lumOf(bands[i].ramp[1]) > lumOf(bands[i - 1].ramp[1]) && bands[i].z > bands[i - 1].z && bands[i].x === LAMP.x, 'a narrower band is one step lighter and centred under the lamp');
+  for (const b of bands) assert.ok(new Set(b.ramp.slice(1)).size === 1 && isInPalette('B1', b.ramp[1]), 'a band is one flat B1 colour');
+  const wide = bands[0], yAt = (r, sx) => { let m = -1e9; for (let i = 0; i < r.pts.length; i += 2) if (Math.sign(r.pts[i]) === sx || (sx === 0 && Math.abs(r.pts[i]) < hw(r) - 1)) m = Math.max(m, r.pts[i + 1]); return m; };
+  assert.ok(hw(wide) >= (SX1 - SX0) / 2 - 4 && hw(wide) < (SX1 - SX0) / 2, 'the drum is a little narrower than its top plate');
+  const endY = Math.max(...wide.pts.filter((_, i) => i % 2 === 1 && Math.abs(wide.pts[i - 1]) === hw(wide))), midY = Math.max(...wide.pts.filter((_, i) => i % 2 === 1));
+  assert.ok(midY - endY >= 3 && midY - endY <= 6, `the bottom of the drum is ${midY - endY} px lower in the middle than at its ends`);
+  void yAt;
+  const und = f.level.find((r) => r.stage === 'under');
+  assert.ok(und && und.ramp[1] === '#3a1d10' && und.z < wide.z, 'a dark underside shows under the drum');
+  // Panels: dark insets, narrower toward the ends (they turn away), the same on both halves.
+  const panels = f.level.filter((r) => r.stage === 'panel');
+  assert.equal(panels.length, 6);
+  for (const d of [-1, 1]) {
+    const half = panels.filter((r) => Math.sign(r.x - LAMP.x) === d).sort((a, b) => Math.abs(a.x - LAMP.x) - Math.abs(b.x - LAMP.x));
+    assert.ok(half.length === 3 && half[0].w > half[1].w && half[1].w > half[2].w, 'panels get narrower toward the end of the drum');
+    for (const q of half) assert.ok(panels.some((o) => o.w === q.w && Math.abs((o.x - LAMP.x) + (q.x - LAMP.x)) < 1e-9 && o !== q), 'mirrored');
+  }
   // The pedestal under the drum is narrower, in shade, and behind the drum.
   const ped = f.level.find((r) => r.type === 'rbox' && r.material === 5 && masks(r).includes('outline'));
   assert.ok(ped && ped.w < (SX1 - SX0) / 2 && ped.z < 2 && ped.x === LAMP.x && ped.ramp.includes('#3a1d10') && !ped.ramp.includes('#d9772c'), 'pedestal');
-  ok(`stage: ${faces.length} ellipses on the top, ${bands.length} spill bands on the drum, dark drum ends, a pedestal`);
+  ok(`stage: a round drum, ${faces.length} ellipses on the top (3 rings), ${bands.length} flat bands on the side, ${panels.length} panels, a pedestal`);
+}
+
+{
+  // Round 6: the towers are one step darker than the deck, so the lit stage and the platform lips are the lightest metal.
+  assert.equal(TOWER.base, DECK_BASE - 1, 'tower base step is one under the deck');
+  assert.ok(PLATFORM_LIP > DECK_BASE, 'a platform lip is lighter than the deck');
+  const stepOf = (r) => (r.step - 16) / 32;
+  const towers = f.level.filter((r) => r.type === 'rbox' && r.ramp && r.w >= 28 && r.h >= 200 && masks(r).includes('outline'));
+  assert.ok(towers.length >= 2 && towers.some((r) => r.x < 40) && towers.some((r) => r.x > 600), 'a tower at each end');
+  for (const t of towers) assert.equal(stepOf(t), TOWER.base, 'tower body step');
+  const deck = f.level.filter((r) => r.type === 'rbox' && r.ramp && r.h === SLAB && r.w >= 100 && r.y > 224);
+  assert.ok(deck.length >= 1); for (const dk of deck) assert.equal(stepOf(dk), DECK_BASE, 'deck step');
+  ok(`towers: body step ${TOWER.base}, one under the deck (${DECK_BASE})`);
 }
 
 {
@@ -483,8 +581,9 @@ const SY = 208, SX0 = 224, SX1 = 416;
   const voidRec = f.level.find((r) => r.ramp && r.ramp[1] === UNDER.void && r.w >= 560);   // from pillar to pillar
   assert.ok(voidRec && Math.abs(voidRec.y - voidRec.h / 2 - (DECK + SLAB)) < 1e-9 && voidRec.ramp.slice(1).every((h) => h === UNDER.void), 'a dark void under the slab');
   // No window (a dark inset panel) in the deck outside the stage.
-  const panels = f.level.filter((r) => r.type === 'rbox' && r.ramp && r.ramp[0] === '#04080c' && r.ramp.includes('#12303a') && r.y > DECK && r.h >= 8);
-  assert.ok(panels.length >= 3 && panels.every((r) => r.x > SX0 && r.x < SX1), 'the only dark panels below the deck line are on the stage drum');
+  // Round 6: the drum panels are flat #0c1c26 pieces (they were lit ramps).
+  const panels = f.level.filter((r) => r.type === 'rbox' && (r.palette === '#0c1c26' || (r.ramp && r.ramp[0] === '#04080c' && r.ramp.includes('#12303a'))) && r.y > DECK && r.h >= 8);
+  assert.ok(panels.length >= 3 && panels.every((r) => r.x > SX0 && r.x < SX1 && r.stage === 'panel'), 'the only dark panels below the deck line are on the stage drum');
   ok(`under the deck: a ${SLAB} px slab over ${under.length} flat pipe, bracket and bolt shapes in ${UNDER.dark} and ${UNDER.lit}`);
 }
 
@@ -537,6 +636,125 @@ const SY = 208, SX0 = 224, SX1 = 416;
   assert.equal(rims(v.draw()).length, 0, 'no rim on the deck beside the stage');
   void hd;
   ok('hero rim: warm 1 px rim on the head inside the lamp cone only, toward the lamp');
+}
+
+// ---------------------------------------------------------------------------------------------- round 6: hero states
+const partIds = new Set(rig.parts.map((p) => p.id));
+const heroOf = (d) => d.dyn.filter((r) => typeof r.id === 'string' && partIds.has(r.id));
+const part = (d, id) => d.dyn.find((r) => r.id === id);
+
+{
+  // Needle swing: a white-cyan arc for three clip frames (two ticks each) from the hit frame, one piece more each
+  // frame; the body leans into it; the third hit is larger.
+  const run = (clip) => {
+    const v = mount(); v.view.spawnAt(300, SY); v.step(30);
+    const rest = v.draw(), headX = part(rest, 'head').x, legX = part(rest, 'shinNear').x, px = v.view.hero().x;
+    v.view.clip = clip;
+    const frames = [];
+    for (let t = 0; t < 30; t++) {
+      v.step(1); const d = v.draw();
+      const arcs = d.dyn.filter((r) => /^arc\d$/.test(r.id));
+      frames.push({ t, arcs: arcs.map((r) => ({ id: r.id, palette: r.palette, z: r.z, pts: r.pts.slice(), x: r.x, y: r.y, rec: r })), needle: part(d, 'needle'), lean: part(d, 'head').x - headX, leg: part(d, 'shinNear').x - legX, clip: v.view.state().hero.clip });
+    }
+    return { frames, px, v };
+  };
+  const reach = (fr) => Math.max(0, ...fr.arcs.map((a) => { let m = 0; for (let i = 0; i < a.pts.length; i += 2) m = Math.max(m, Math.hypot(a.pts[i], a.pts[i + 1])); return m; }));
+  const sum = {};
+  for (const clip of ['attack1', 'attack2', 'attack3']) {
+    const S = SWING[clip], { frames } = run(clip);
+    assert.equal(frames[2].clip, clip);
+    const on = frames.filter((fr) => fr.arcs.length);
+    assert.ok(on.length >= S.frames * 2 - 1 && on.length <= S.frames * 2 + 1, `${clip}: the arc shows for ${on.length} ticks (3 frames at 30 fps)`);
+    assert.equal(on[on.length - 1].t - on[0].t + 1, on.length, 'without a break');
+    const counts = [...new Set(on.map((fr) => fr.arcs.length))];
+    assert.deepEqual(counts, [1, 2, 3], `${clip}: the arc grows by one piece each frame (3 frames)`);
+    for (const fr of on) {
+      const newest = fr.arcs.find((a) => a.id === 'arc0');
+      assert.ok(newest && newest.palette === '#e8ffff', 'the newest piece is white');
+      for (const a of fr.arcs) { assert.equal(a.palette, SWING_COLORS[+a.id[3]]); assert.equal(a.pts.length, 12); }
+      if (fr.arcs.length === 3) assert.ok(fr.arcs.some((a) => rgb(a.palette)[2] > rgb(a.palette)[0] + 60), 'the old pieces are cyan');
+      assert.ok(fr.needle, 'the needle is drawn with the arc');
+      // The clip moves the head too, so the head is at least S.lean px forward of its rest place.
+      assert.ok(fr.lean >= S.lean, `${clip}: the head leans ${fr.lean} px into the swing`);
+    }
+    for (const c of SWING_COLORS) assert.ok(PALETTES.SHARED.includes(c), 'arc colour ' + c + ' is a shared colour');
+    assert.ok(frames.slice(on[on.length - 1].t + S.hold * 2 + 3).every((fr) => !fr.needle && !fr.arcs.length), 'no arc and no needle after the swing');
+    // Width: the newest piece is the widest.
+    const w = (a) => Math.hypot(a.pts[2] - a.pts[8], a.pts[3] - a.pts[9]);
+    const full = on.find((fr) => fr.arcs.length === 3).arcs.sort((a, b) => a.id.localeCompare(b.id));
+    assert.ok(w(full[0]) > w(full[1]) && w(full[1]) > w(full[2]), 'pieces get thinner with age');
+    sum[clip] = { reach: Math.max(...on.map(reach)), width: w(full[0]), sweep: Math.abs(S.a1 - S.a0), lean: S.lean };
+  }
+  assert.ok(sum.attack3.reach >= sum.attack1.reach + 6 && sum.attack3.width > sum.attack1.width && sum.attack3.sweep > sum.attack1.sweep && sum.attack3.lean > sum.attack1.lean, 'the third hit is larger: reach, width, sweep and lean');
+  assert.ok(NEEDLE_LEN >= 10);
+  // Facing left mirrors the arc. The same records every frame.
+  const v = mount(); v.view.spawnAt(300, SY); v.step(30); v.view.hero().facing = -1; v.view.clip = 'attack1';
+  let seen = null, same = true, left = false;
+  for (let t = 0; t < 20; t++) { v.step(1); const d = v.draw(); const a = part(d, 'arc0'); if (a) { if (seen && seen !== a) same = false; seen = a; if (part(d, 'head').x < 300 - 1 && a.pts.some((q, i) => i % 2 === 0 && q < -10)) left = true; } }
+  assert.ok(seen && same, 'the arc records are reused (no per-frame garbage)'); assert.ok(left, 'facing left: the arc is on the left');
+  ok(`swing: a 3-frame white-cyan arc with a lean; reach ${sum.attack1.reach.toFixed(0)} px, third hit ${sum.attack3.reach.toFixed(0)} px`);
+}
+
+{
+  // Hurt: the shell's flash makes the whole rig white for HURT.white ticks, and the body leans away from the hit.
+  const v = mount(); v.view.spawnAt(300, SY); v.step(30);
+  const rest = v.draw(), headX = part(rest, 'head').x, torsoX = part(rest, 'torso').x, legX = part(rest, 'shinNear').x;
+  v.view.hitDir = -1; v.view.flash = true;   // the idle clip stays, so every move here is the view's knock-back
+  const leans = [], whites = [];
+  for (let t = 0; t < 16; t++) {
+    v.step(1); if (t >= 7) { v.view.flash = false; } else v.view.flash = (t & 1) === 0;   // the shell blinks its flag
+    const d = v.draw(), hero = heroOf(d);
+    const white = hero.filter((r) => r.palette === '#ffffff' && !r.ramp).length;
+    whites.push(white === hero.length ? 1 : white === 0 || hero.some((r) => r.ramp) ? 0 : -1);
+    leans.push([part(d, 'head').x - headX, part(d, 'torso').x - torsoX, part(d, 'shinNear').x - legX]);
+    if (whites[t] === 1) assert.ok(!d.dyn.some((r) => r.id === 'rimTop'), 'no rim over the white flash');
+  }
+  assert.ok(!whites.includes(-1));
+  assert.deepEqual(whites.slice(0, HURT.white + 2), [...Array(HURT.white).fill(1), 0, 0], `white for ${HURT.white} ticks, then the colours are back`);
+  assert.equal(whites.reduce((a, b) => a + b, 0), HURT.white, 'one flash for one hit: the blinking flag does not start it again');
+  assert.ok(Math.abs(leans[0][0] + HURT.lean) < 0.5, 'knock-back: the head goes back by HURT.lean px, away from the hit');
+  for (let t = 1; t < leans.length; t++) assert.ok(leans[t][0] >= leans[t - 1][0] - 2, 'the lean comes back');
+  assert.ok(leans.slice(0, 6).every((l) => l[0] < 0 && Math.abs(l[1]) <= Math.abs(l[0]) && Math.abs(l[2]) < 0.5), 'the head leads, the torso follows by half, the feet stay');
+  // The other side.
+  const u = mount(); u.view.spawnAt(300, SY); u.step(30); const hx = part(u.draw(), 'head').x;
+  u.view.hitDir = 1; u.view.flash = true; u.step(1);
+  assert.ok(part(u.draw(), 'head').x - hx > 0, 'a hit from the left knocks the head to the right');
+  assert.equal(u.view.state().hero.white, true);
+  ok(`hurt: ${HURT.white} white ticks and a knock-back of ${HURT.lean} px that comes back in ${HURT.ticks} ticks`);
+}
+
+{
+  // Stun: the head hangs, the visor is dark and blinks on for a few ticks, and marks circle over the head.
+  const v = mount(); v.view.spawnAt(300, SY); v.step(30);
+  const rest = v.draw(), headY = part(rest, 'head').y;
+  assert.ok(part(rest, 'visor').palette === '#5ff3ff' && !rest.dyn.some((r) => /^stunMark/.test(r.id)));
+  v.view.stun = 90;
+  let lit = 0, dark = 0, run = 0, runs = [];
+  const mx = new Set();
+  for (let t = 0; t < STUN.period * 3; t++) {
+    v.step(1); const d = v.draw();
+    const vis = part(d, 'visor'), core = part(d, 'visorCore');
+    const isDark = vis.palette === '#1a1220';
+    if (isDark) { dark++; assert.ok(!vis.emissive && !core.emissive && core.palette === '#6e5f52', 'a dark visor does not glow; its core is a dead bar'); if (run) { runs.push(run); run = 0; } assert.ok(!d.frame.lights.some((l) => l.color === '#5ff3ff'), 'a dark visor gives no light'); }
+    else { lit++; run++; assert.equal(vis.palette, '#5ff3ff'); }
+    assert.ok(Math.abs(part(d, 'head').y - headY - STUN.drop) < 0.6, 'the head hangs (the idle clip breathes under 1 px)');
+    const marks = d.dyn.filter((r) => /^stunMark/.test(r.id));
+    assert.equal(marks.length, STUN.marks * 3, 'two marks: a plus each');
+    for (const mk of marks) { assert.ok(mk.y < part(d, 'head').y - 6 && Math.abs(mk.x - part(d, 'head').x) <= STUN.radius + 1, 'over the head'); assert.ok(PALETTES.SHARED.includes(mk.palette)); }
+    mx.add(marks[0].x);
+    assert.equal(v.view.state().hero.clip, 'idle'); assert.equal(v.view.state().hero.stunned, true);
+  }
+  assert.equal(lit, STUN.on * 3, `the visor is lit ${STUN.on} of every ${STUN.period} ticks`);
+  assert.ok(runs.every((r) => r === STUN.on) && dark > lit * 2, 'it blinks: short lit runs');
+  assert.ok(mx.size >= 6, 'the marks move');
+  assert.equal(part(v.draw(), 'stunMark0h'), part(v.draw(), 'stunMark0h'), 'the mark records are reused');
+  v.view.stun = 0; v.step(2);
+  const after = v.draw();
+  assert.ok(part(after, 'visor').palette === '#5ff3ff' && Math.abs(part(after, 'head').y - headY) < 0.6 && !after.dyn.some((r) => /^stunMark/.test(r.id)), 'the stun ends');
+  // The clip name 'stun' from the shell does the same.
+  v.view.clip = 'stun'; v.step(1);
+  assert.equal(v.view.state().hero.stunned, true);
+  ok(`stun: head down ${STUN.drop} px, dark visor that blinks ${STUN.on} of ${STUN.period} ticks, ${STUN.marks} marks`);
 }
 
 console.log(`side.test: ${n} passed`);

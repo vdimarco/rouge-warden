@@ -32,8 +32,19 @@ function blank() {
   return { type: 'rbox', x: 0, y: 0, w: 1, h: 1, r: 0, rot: 0, pts: undefined, palette: '', ramp: null, step: undefined, normalMode: 'flat', bevel: 0,
     emissive: null, z: 0, mask: 'none', height: undefined, id: undefined, material: undefined };
 }
+// The shape list of the pooled play path. An array whose length is set to 0 gives its store back to the engine and
+// grows it again push by push: about 16 bytes of garbage a record, on every frame. A Bag keeps its store: push
+// writes at its own count n, build() sets n to 0 at the start of a frame and the length to n at the end.
+export class Bag extends Array {
+  static get [Symbol.species]() { return Array; }
+  constructor() { super(); this.n = 0; }
+  push(r) { this[this.n++] = r; return this.n; }
+}
+// How many shapes a list holds while it is being filled (an Array or a Bag).
+export function count(a) { return a.n === undefined ? a.length : a.n; }
+
 export class Arena {
-  constructor(pooled = false) { this.pooled = pooled; this.recs = []; this.ptsOf = []; this.n = 0; }
+  constructor(pooled = false) { this.pooled = pooled; this.recs = []; this.ptsOf = []; this.n = 0; this.ptsMade = 0; }
   reset() { this.n = 0; }
   // A record with every field at its default. The caller sets what it needs.
   rec() {
@@ -50,7 +61,14 @@ export class Arena {
   // The point array of the record handed out last, n numbers long.
   pts(rec, n) {
     let p;
-    if (!this.pooled) p = new Array(n); else { p = this.ptsOf[this.n - 1]; p.length = n; }
+    if (!this.pooled) p = new Array(n);
+    else {
+      // One array for each length this record has had (6 to 16 numbers): setting the length of one array up and
+      // down makes the engine cut and grow its store, which is garbage on every frame.
+      const by = this.ptsOf[this.n - 1];
+      p = by[n];
+      if (!p) { p = by[n] = new Array(n).fill(0.5); this.ptsMade++; }
+    }
     rec.pts = p; rec.type = 'poly';
     return p;
   }
@@ -165,7 +183,7 @@ export class Painter {
   //   (0 to 63) once the camera looks down on it, so the lighting module throws a hard shadow from it.
   constructor() {
     this.cam = null; this.clip = null; this.floorZ = null; this.count = 0;
-    this.cap_ = 0; this.dn = 0;
+    this.cap_ = 0; this.dn = 0; this.eh = 0.5; this.eh = 0; this.cur = 0; this.k = 0;
     this._grow(2048); this.D = new Float64Array(2048 * 12);
     this.sp = new Float64Array(64);
   }
@@ -203,6 +221,42 @@ export class Painter {
     }
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     this.depth[i] = (z0 + z1) / 2 * cam.sp + (mx * cam.sy + my * cam.cy) * cam.cp;
+  }
+  // The same box and sphere for a loop over thousands of marks, with no number passed through a call (a fraction
+  // passed to a call that is not inlined is boxed: six boxed numbers a box). boxBegin returns the place k in P.D:
+  // the caller writes x0, x1, y0, y1, z0, z1 at D[k..k+5] (read P.D after boxBegin, it can grow) and calls boxEnd.
+  // sphBegin: x, y, z, r at D[k..k+3], then sphEnd. The clip, the key shadow height and the depth are as in box/sphere.
+  boxBegin(mat, layer, o) { const i = this._item(BOX, layer, mat, 0, o || NO, 6); this.cur = i; return this.off[i]; }
+  boxEnd() {
+    const i = this.cur, D = this.D, k = this.off[i], c = this.clip, cam = this.cam, o = this.opt[i];
+    if (c) {
+      if (D[k + 1] <= c.x0 || D[k] >= c.x1 || D[k + 3] <= c.y0 || D[k + 2] >= c.y1) { this.count--; this.dn = k; return; }
+      if (D[k] < c.x0) D[k] = c.x0; if (D[k + 1] > c.x1) D[k + 1] = c.x1; if (D[k + 2] < c.y0) D[k + 2] = c.y0; if (D[k + 3] > c.y1) D[k + 3] = c.y1;
+    }
+    const z1 = D[k + 5];
+    if (this.floorZ !== null && o.cast !== false && cam.sp > 0.49 && z1 > this.floorZ) {
+      const h = Math.min(63, (z1 - this.floorZ) / cam.s);
+      if (h >= 1) this.hgt[i] = h;
+    }
+    this.depth[i] = (D[k + 4] + z1) / 2 * cam.sp + ((D[k] + D[k + 1]) / 2 * cam.sy + (D[k + 2] + D[k + 3]) / 2 * cam.cy) * cam.cp;
+  }
+  sphBegin(mat, layer, shade, o) { const i = this._item(SPH, layer, mat, shade, o, 4); this.cur = i; return this.off[i]; }
+  sphEnd() {
+    const i = this.cur, D = this.D, k = this.off[i], c = this.clip, cam = this.cam;
+    if (c && !(D[k] >= c.x0 && D[k] <= c.x1 && D[k + 1] >= c.y0 && D[k + 1] <= c.y1)) { this.count--; this.dn = k; return; }
+    this.depth[i] = D[k + 2] * cam.sp + (D[k] * cam.sy + D[k + 1] * cam.cy) * cam.cp;
+  }
+  // A quad the same way: quadBegin returns k, the caller writes the four corners (x, y, z each) at D[k..k+11], then quadEnd.
+  quadBegin(mat, layer, shade, o) { const i = this._item(POLY, layer, mat, shade, o, 24); this.cur = i; return this.off[i]; }
+  quadEnd() {
+    const i = this.cur, D = this.D, k = this.off[i], cam = this.cam, c = this.clip;
+    let w = 0;
+    for (let q = 0; q < 12; q += 3) {
+      const x = D[k + q], y = D[k + q + 1];
+      if (c && !(x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1)) { this.count--; this.dn = k; return; }
+      w += D[k + q + 2] * cam.sp + (x * cam.sy + y * cam.cy) * cam.cp;
+    }
+    this.np[i] = 4; this.depth[i] = w / 4;
   }
   // A polygon in 3D: begin, 3 to 8 points, end.
   polyBegin(mat, layer, shade, o) { this.cur = this._item(POLY, layer, mat, shade, o, 24); this.curOk = true; this.curW = 0; }
@@ -257,17 +311,20 @@ export class Painter {
   // Sort and write the records into `out` (an array) from `arena`. Returns the number written.
   flush(arena, out) {
     this.arena = arena; this.out = out;
-    const before = out.length;
+    const before = count(out);
     this._sort();
     for (let q = 0; q < this.count; q++) {
       const i = this.order[q], k = this.kind[i];
       if (k === BOX) this._box(i); else if (k === POLY) this._poly(i); else if (k === SPH) this._sphere(i); else this._cap(i);
     }
-    return out.length - before;
+    return count(out) - before;
   }
 
   // sp = this.sp, n screen points. Clip, round, drop empty shapes.
-  _emit(n, mat, shade, o, hgt, receive, outline) {
+  // The height in px comes in this.eh, not as an argument: a fraction passed to a call that is not inlined is a
+  // boxed number, one piece of garbage a record.
+  _emit(n, mat, shade, o, receive, outline) {
+    const hgt = this.eh;
     n = clipPoly(this.sp, n, -PAD, -PAD, SCREEN.w + PAD, SCREEN.h + PAD);
     if (n < 3) return;
     const pts = CLIP_OUT;
@@ -325,7 +382,7 @@ export class Painter {
       if (f === 0 && o.topShade !== undefined) shade = o.topShade;
       else if (f === 1 && o.yShade !== undefined) shade = o.yShade;
       else if (f === 3 && o.xShade !== undefined) shade = o.xShade;
-      this._emit(4, mat, shade, o, hgt, !!o.receive && f === 0, o.outline !== false);
+      this.eh = hgt; this._emit(4, mat, shade, o, !!o.receive && f === 0, o.outline !== false);
     }
   }
 
@@ -337,7 +394,7 @@ export class Painter {
       const x = D[k + q * 3], y = D[k + q * 3 + 1], z = D[k + q * 3 + 2];
       sp[q * 2] = c.ax + (x * c.cy - y * c.sy) / c.s; sp[q * 2 + 1] = c.ay + (-z * c.cp + (x * c.sy + y * c.cy) * c.sp) / c.s;
     }
-    this._emit(n, this.mat[i], this.shade[i], o, 0, !!o.receive, !!o.outline);
+    this.eh = 0; this._emit(n, this.mat[i], this.shade[i], o, !!o.receive, !!o.outline);
   }
 
   _sphere(i) {
@@ -358,7 +415,7 @@ export class Painter {
     const c = this.cam, D = this.D, k = this.off[i], o = this.opt[i];
     const a = project(c, D[k], D[k + 1], D[k + 2]); const ax = a[0], ay = a[1];
     const b = project(c, D[k + 3], D[k + 4], D[k + 5]); const bx = b[0], by = b[1];
-    const len = Math.hypot(bx - ax, by - ay);
+    const len = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     const th = Math.max(1, R(D[k + 6] / c.s));
     if (len < 1) return;
     if ((ax < -20 && bx < -20) || (ax > SCREEN.w + 20 && bx > SCREEN.w + 20) || (ay < -20 && by < -20) || (ay > SCREEN.h + 20 && by > SCREEN.h + 20)) return;

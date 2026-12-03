@@ -9,15 +9,18 @@
 //   shade   the far arm and the far leg are the mid cream one light step down, not the grey tone. The grey
 //           tone is only a 1 px band under the head and under the torso. The deepest ramp step is brown;
 //   arm     a light sleeve (the torso side is the mid tone), a 2 px brown cuff, a mid hand with a 2 x 2 gripper notch;
-//   line    the outline is the slot LINE, not OUT. The side view draws it dark brown. OUT stays for the bezel and the slots.
+//   line    the outline is the slot LINE, not OUT. OUT stays for the bezel and the slots.
+// Round 6: LINE is #6e5f52, a shared colour (see PALETTE).
 import { HERO_PALETTE, T_L, T_M, T_D, T_PIPE, O_D, piece, detail, rbox, CORE_GLOW } from './_hero_common.js';
 
 // Two slots of this rig only. LINE is the outline. BROWN is the trim (soles, cuffs, torso base) and the deepest
 // shade step of the shell. The hero sheet has a dark brown line and warm brown shade, but the shared palette
-// has no brown, and this rig is also drawn in other palettes (the descent draws it in a B2 frame). So here the
-// two slots hold the nearest shared colours, and a view in a biome that has browns swaps them:
-// views/side.js draws LINE as #3a1d10 and BROWN as #6b3216 (heroRamps there).
-const PALETTE = Object.freeze({ ...HERO_PALETTE, LINE: '#1a1220', BROWN: '#6e5f52', VISOR_D: '#3fe0ff' });
+// has no brown, and this rig is also drawn in other palettes (the descent draws it in a B2 frame).
+// Round 6: LINE is the darkest tone of the cream ramp, #6e5f52 (critic, hero item 2). It is a shared colour, so
+// every biome palette has it, and no view swaps it. (Round 5 drew the line in the B1 brown #3a1d10 in the side
+// view only; that brown is in no other palette.) BROWN holds the same shared colour; views/side.js draws the
+// trim in the B1 brown #6b3216 (heroRamps there), because the side room is always B1.
+const PALETTE = Object.freeze({ ...HERO_PALETTE, LINE: '#6e5f52', BROWN: '#6e5f52', VISOR_D: '#3fe0ff' });
 // Lit ramps of the shell with a brown deepest step (the sheet's shadows are warm brown).
 const W_L = ['SHELL_M', 'SHELL_L', 'SHELL_L', 'SHELL_L'];
 const W_M = ['BROWN', 'SHELL_M', 'SHELL_M', 'SHELL_M', 'SHELL_L'];

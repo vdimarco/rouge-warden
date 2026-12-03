@@ -19,11 +19,12 @@ export function mockRamps() {
 function targets() {
   return { a0: new Uint8Array(W * H * 4), a1: new Uint8Array(W * H * 4), a2: new Uint8Array(W * H * 4) };
 }
-function put(t, x, y, row, step, mat, nx, ny, nzPos, height, em, glow) {
+function put(t, x, y, row, step, mat, nx, ny, nzPos, height, em, glow, mask = 0) {
   const i = (y * W + x) * 4;
   t.a0[i] = row; t.a0[i + 1] = step * 32; t.a0[i + 2] = mat; t.a0[i + 3] = 255;
   t.a1[i] = Math.round((nx * 0.5 + 0.5) * 255); t.a1[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-  t.a1[i + 2] = Math.max(0, Math.min(255, Math.round(height * 4))); t.a1[i + 3] = nzPos ? 128 : 0; // bit 7: normal z is positive. Bits 0..4 are the mask flags (none here).
+  t.a1[i + 2] = Math.max(0, Math.min(255, Math.round(height * 4))); t.a1[i + 3] = (nzPos ? 128 : 0) | mask; // bit 7: normal z is positive. Bits 0..5 are the mask flags (render/shapes.js MASK_BITS).
+  t.a2[i] = t.a2[i + 1] = t.a2[i + 2] = t.a2[i + 3] = 0;
   if (em) { t.a2[i] = em[0]; t.a2[i + 1] = em[1]; t.a2[i + 2] = em[2]; t.a2[i + 3] = glow; }
 }
 
@@ -73,22 +74,34 @@ export function sideScene(o = {}) {
 }
 
 // Plan scene. Flat floor. A tall block and a low block. Light above the floor between them.
+// Round 6 options, all drawn over the floor in this order:
+//   blocks: [{ x, y, w, h, height, mask? }] in place of the two default blocks (copper, row 2).
+//   figs:   [{ x, y, w, h, height, mask }] boxes in the hero shell ramp (row 4). mask = MASK_BITS numbers,
+//           for example 2 | 16 (noshadow and receive) or 8 (noglow).
+//   lamps:  [{ x, y, w, h, color: [r, g, b], glow: 0..255, height?, mask? }] lit boxes (the mask may be 32, glowover).
+//   noOcc:  true = the blocks are not in the dynamic occluder list (they cast from the G-buffer height only).
 export function planScene(o = {}) {
   const opt = Object.assign({ tallH: 24, lowH: 2 }, o);
   const t = targets();
-  const blocks = [
+  const blocks = opt.blocks || [
     { x: 160, y: 135, w: 16, h: 16, height: opt.tallH },
     { x: 320, y: 135, w: 16, h: 16, height: opt.lowH },
   ];
+  const figs = opt.figs || [], lamps = opt.lamps || [];
+  const inBox = (b, wx, wy) => Math.abs(wx - b.x) < b.w / 2 && Math.abs(wy - b.y) < b.h / 2;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const wx = x + 0.5, wy = y + 0.5;
-    let hit = null;
-    for (const b of blocks) if (Math.abs(wx - b.x) < b.w / 2 && Math.abs(wy - b.y) < b.h / 2) hit = b;
-    if (hit) put(t, x, y, 2, 4, 1, 0, 0, true, hit.height);
+    let hit = null, fig = null, lamp = null;
+    for (const b of blocks) if (inBox(b, wx, wy)) hit = b;
+    for (const b of figs) if (inBox(b, wx, wy)) fig = b;
+    for (const b of lamps) if (inBox(b, wx, wy)) lamp = b;
+    if (lamp) put(t, x, y, 2, 5, 3, 0, 0, true, lamp.height || 0, lamp.color, lamp.glow == null ? 255 : lamp.glow, lamp.mask || 0);
+    else if (fig) put(t, x, y, 4, 2, 2, 0, 0, true, fig.height || 0, null, 0, fig.mask || 0);
+    else if (hit) put(t, x, y, 2, 4, 1, 0, 0, true, hit.height, null, 0, hit.mask || 0);
     else put(t, x, y, 5, 3, 0, 0, 0, true, 0);
   }
-  const occluders = blocks.map((b) => ({ type: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, height: b.height }));
-  return { kind: 'plan', ...t, blocks, occluders, sdf: null };
+  const occluders = opt.noOcc ? [] : blocks.map((b) => ({ type: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, height: b.height }));
+  return { kind: 'plan', ...t, blocks, figs, lamps, occluders, sdf: null };
 }
 
 // 4x4 matrix helpers, column major, as WebGL wants them.
