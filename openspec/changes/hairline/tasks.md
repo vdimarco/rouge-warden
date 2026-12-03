@@ -160,3 +160,16 @@ Review:
 - [x] 13.5 Specs for the round 5 gameplay, HUD, touch and sound (`specs/gameplay-core/spec.md`)
 - [ ] 13.6 The normal page at 60 fps on a real GPU (in SwiftShader at 1280 x 720 a frame takes about 117 ms)
 - [ ] 13.7 A scripted run through the page that beats Latch-up (the win path is covered by `game.boss.test` in node only)
+
+## 14. User direction of 2026-12-03 (audit A7 to A9)
+
+- [x] 14.1 A9: mouse left click attacks, right click parries (`engine/core/input.js`, `input.mouse.test`, 15 checks). Not yet clicked through in a browser
+- [ ] 14.2 A9: mouse buttons on the controls screen and in `API.md`
+- [ ] 14.3 A7: first descent starts at the hair and dives without a cut to the 100 nm carrier, about 700 times on screen; the hero is one pixel before the camera follows
+- [ ] 14.4 A7: five or more layers of real structure for each hop
+- [ ] 14.5 A7: four phases (buildup, held beat, dive, arrival) in 9 to 12 seconds the first time; a 3 second cut after that; skip rules; reduced motion
+- [ ] 14.6 A7: sound for the phases (rising tone, silence, rise with speed, one chord)
+- [ ] 14.7 A7: a test that measures the on-screen magnification for each hop and the phase lengths
+- [ ] 14.8 A8: a new run starts without the shrink; ports are locked and show the next scale
+- [ ] 14.9 A8: more side rooms with doors, 2 to 3 minutes of play, and a guardian that drops print key P1; the first descent plays after the pick-up
+- [ ] 14.10 A8: the second key is earned the same way in the plan area

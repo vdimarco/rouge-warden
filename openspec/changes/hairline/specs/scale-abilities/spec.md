@@ -57,3 +57,37 @@ The game SHALL say, in the codex, where the shrink bends physics. The list SHALL
 #### Scenario: Read the licence
 - **WHEN** the player opens the entry "Game licence"
 - **THEN** it lists gravity, light, time, speed, tunnelling, open space, the powered carrier and the fluid film, each with a short reason
+
+### Requirement: The shrink is earned (user direction, 2026-12-03)
+A new run SHALL start without the shrink skill. A print port SHALL be visible and locked until the player owns the key for it, and a locked port SHALL show a small view of the next scale. The guardian at the end of the side area SHALL drop print key P1. The plan area SHALL give the second key the same way.
+
+#### Scenario: Locked port
+- **WHEN** the player stands at a print port without its key and presses interact
+- **THEN** the port stays shut, a line says that the key is missing, and the small view of the next scale stays on the port
+
+#### Scenario: Guardian drops the key
+- **WHEN** the player defeats the side area guardian after about 2 to 3 minutes of play and picks up print key P1
+- **THEN** the first descent plays immediately and the save records the key
+
+#### Scenario: New run
+- **WHEN** the player starts a new run
+- **THEN** the hero has no print key and each port is locked
+
+### Requirement: The staged descent (user direction, 2026-12-03)
+The first descent SHALL start at the hair (70 um) and dive without a cut to the 100 nm carrier, about 700 times on screen. The hero SHALL shrink to one pixel before the camera follows. Each hop SHALL pass five or more layers of real structure. The first viewing of a hop SHALL take 9 to 12 seconds in four phases: buildup (about 2.5 s), held beat (about 0.3 s), dive (about 5 s, speed on an exponential curve), arrival (about 2.5 s, a still wide view, a name card with the place and the scale, one chord, no attacks). The carrier sizes in `SCALE.md` SHALL stay.
+
+#### Scenario: First viewing
+- **WHEN** the player sees a hop for the first time
+- **THEN** the four phases play in order, the scale rail counts down through each power of ten in real units, and skip does nothing in the first 2 seconds
+
+#### Scenario: Repeat viewing
+- **WHEN** the player takes a hop that they have seen before
+- **THEN** a 3 second cut of the dive plays and the player can skip it
+
+#### Scenario: Reduced motion
+- **WHEN** the system asks for reduced motion
+- **THEN** the hop is a cross-fade with the scale readout and no camera dive
+
+#### Scenario: Measured
+- **WHEN** `qa/hairline/descent.strip.mjs` and the descent timing test run
+- **THEN** the pictures show five layers and the hero as one pixel, and the test reports the on-screen magnification and the length of each phase inside the limits above

@@ -310,49 +310,104 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   assert.equal(view.facing(), 0, 'reset: the hero faces the camera again');
   ok('solid view: spawns facing the camera, turns to four facings with the move, keeps the facing at rest');
 
-  // Backdrop: four flat teal steps, dark to light toward the middle, and the motes.
+  // Backdrop (round 6, SOLID 4): a vertical ramp of four flat teal steps, darkest at the top, each a level band.
+  // Round 5 had three ellipses; this asserts the new rule. A step edge is a 2 px checker of the two steps.
   assert.equal(frame.clear, SOLID_BACK.steps[0]);
-  assert.equal(SOLID_BACK.steps.length, 4);
+  assert.equal(SOLID_BACK.steps.length, 4); assert.equal(SOLID_BACK.bands.length, 3); assert.equal(SOLID_BACK.dither, 2);
+  const camY = Math.round(view.camera.y), camX = Math.round(view.camera.x);
+  let prevTop = -1e9;
   for (let i = 0; i < 4; i++) {
     assert.ok(isInPalette('B1', SOLID_BACK.steps[i]));
-    if (i) assert.ok(lum(SOLID_BACK.steps[i]) > lum(SOLID_BACK.steps[i - 1]), 'the steps get lighter');
+    if (i) assert.ok(lum(SOLID_BACK.steps[i]) > lum(SOLID_BACK.steps[i - 1]), 'the steps get lighter down the frame');
     const layer = byId('back' + i);
-    assert.ok(layer.length >= 1 && layer.every((r) => hexOf(r) === SOLID_BACK.steps[i] && !r.emissive), `back${i} is one flat colour`);
-    if (i > 1) assert.ok(ext(byId('back' + i).filter((r) => r.pts)).w < ext(byId('back' + (i - 1)).filter((r) => r.pts)).w, 'each ring is smaller than the one behind it');
+    assert.ok(layer.length === 1 && layer[0].type === 'rbox' && hexOf(layer[0]) === SOLID_BACK.steps[i] && !layer[0].emissive, `back${i} is one flat band`);
+    const top = layer[0].y - layer[0].h / 2 - camY, bottom = layer[0].y + layer[0].h / 2 - camY;
+    assert.ok(layer[0].x - layer[0].w / 2 - camX <= 0 && layer[0].x + layer[0].w / 2 - camX >= 480 && bottom >= 270, `back${i} spans the frame and reaches its lower edge`);
+    if (i) { assert.equal(top, SOLID_BACK.bands[i - 1], `step ${i} begins at row ${SOLID_BACK.bands[i - 1]}`); assert.ok(top > prevTop + 40 && top > 0 && top < 270, 'the steps are wide bands inside the frame'); }
+    prevTop = top;
   }
+  // The dither: per edge one row of cells of the lighter step over it and one row of the darker step under it,
+  // 2 px cells, 4 px apart, the two rows offset by 2 px. Nothing else of the backdrop is dithered.
+  const dith = byId('backDither');
+  assert.ok(dith.every((r) => r.type === 'rbox' && r.w === 2 && r.h === 2 && !r.emissive), 'dither cells are 2 px squares');
+  for (let i = 0; i < 3; i++) {
+    const y = SOLID_BACK.bands[i];
+    const over = dith.filter((r) => r.y - camY === y - 1), under = dith.filter((r) => r.y - camY === y + 1);
+    assert.ok(over.length >= 120 && under.length >= 120, `edge ${i}: ${over.length} and ${under.length} cells`);
+    assert.ok(over.every((r) => hexOf(r) === SOLID_BACK.steps[i + 1]) && under.every((r) => hexOf(r) === SOLID_BACK.steps[i]), `edge ${i}: lighter cells over the edge, darker cells under it`);
+    const xs = (list) => list.map((r) => r.x - 1 - camX).sort((p, q) => p - q);
+    const xo = xs(over), xu = xs(under);
+    assert.ok(xo.every((x, k) => !k || x - xo[k - 1] === 4) && xu.every((x, k) => !k || x - xu[k - 1] === 4), 'cells are 4 px apart');
+    assert.equal(((xu[0] - xo[0]) % 4 + 4) % 4, 2, 'the two rows are offset by one cell: a checker');
+    assert.ok(xo[0] <= 0 && xo[xo.length - 1] >= 476, 'the checker spans the frame');
+  }
+  assert.equal(dith.length, dith.filter((r) => SOLID_BACK.bands.some((y) => Math.abs(r.y - camY - y) === 1)).length, 'dither only at the three step edges');
+  // The descent draws the same ramp from SOLID_BACK.rings (very wide ellipses whose top is the band's first row).
+  assert.ok(SOLID_BACK.rings.length === 3 && SOLID_BACK.rings.every((r, i) => r[1] - r[3] === SOLID_BACK.bands[i] && r[2] >= 4000), 'rings for the descent match the bands');
   const motes = byId('mote');
   assert.equal(motes.length, SOLID_MOTES); assert.ok(SOLID_MOTES >= 40, 'enough motes that 20 or more show beside the slab');
-  assert.ok(motes.every((r) => r.w >= 1 && r.w <= 3 && r.z > byId('back3')[0].z && r.z < -1000), 'motes are 1 to 3 px, in front of the backdrop and behind the slab');
+  assert.ok(motes.every((r) => r.w >= 1 && r.w <= 3 && r.z > byId('back3')[0].z && r.z > Math.max(...dith.map((d) => d.z)) && r.z < -1000), 'motes are 1 to 3 px, in front of the backdrop and behind the slab');
   const inFrame = motes.filter((r) => r.x - view.camera.x >= 0 && r.x - view.camera.x < 480 && r.y - view.camera.y >= 0 && r.y - view.camera.y < 270).length;
   assert.ok(inFrame >= 36, `${inFrame} motes are in the frame`);
   const before = motes.map((r) => r.y); const sameRecs = motes.slice();
   step(120); recs = draw();
   assert.ok(byId('mote').every((r, i) => r === sameRecs[i]), 'mote records are reused');
   assert.ok(byId('mote').filter((r, i) => r.y !== before[i]).length >= SOLID_MOTES * 0.8, 'the motes drift');
-  ok(`solid backdrop: ${SOLID_BACK.steps.join(' ')} in four flat layers, ${SOLID_MOTES} motes (${inFrame} in the frame) that drift`);
+  ok(`solid backdrop: ${SOLID_BACK.steps.join(' ')} as a vertical ramp of four flat bands, ${dith.length} dither cells on three edges, ${SOLID_MOTES} motes (${inFrame} in the frame) that drift`);
 
-  // The deck: light step on top, a lighter lip, navy wells in the sides; the pool and the glossy streak drawn on it.
+  // The deck: light step on top, a lighter lip; the pool and the glossy streak drawn on it.
   view.reset(); step(5); recs = draw();
   const slab = recs.filter((r) => r.z === -1900 && r.type === 'poly');
   assert.equal(hexOf(slab[0]), '#ffd08a'); assert.equal(hexOf(slab[1]), '#c9b79a');
   assert.ok(lum(hexOf(slab[1])) > 170, 'the deck top is a light step (the round 4 top was #6e5f52)');
-  assert.ok(slab.some((r) => r.ramp === LOOK.well && lum(hexOf(r)) < 60), 'navy wells in the sides');
-  const pool = byId('stackPool'), streak = byId('streak');
+  // The side of the slab (round 6, SOLID 3; round 5 had a brown frame with dark wells): a navy face 14 to 16 px
+  // tall under a light lip, panel seams every 60 px and a rivet per panel.
+  assert.ok(SOLID_SIDE.face >= 14 && SOLID_SIDE.face <= 16 && SOLID_SIDE.seam === 60 && SOLID_SIDE.lip + SOLID_SIDE.face + SOLID_SIDE.foot === 20);
+  const sideFaces = slab.filter((r) => r.ramp === LOOK.slabSide && !r.id);
+  const navy = ['#2b2536', '#433c50'];
+  const vh = (r) => Math.abs(r.pts[7] - r.pts[1]);                 // the height of a face quad on the screen (its left edge)
+  const big = sideFaces.filter((r) => vh(r) === 20);
+  assert.ok(big.length === 2 && big.every((r) => navy.includes(hexOf(r))), `two navy side faces: ${big.map(hexOf)}`);
+  assert.ok(lum(hexOf(big[0])) > lum(hexOf(big[1])), 'the end that looks left is one step lighter than the long side');
+  const long = big[1], le = ext([long]);
+  assert.ok(le.w >= 430, `the long side runs the length of the slab (${le.w} px on the screen)`);
+  const lips = slab.filter((r) => r.ramp === LOOK.deck && vh(r) === SOLID_SIDE.lip && ext([r]).w >= 90);
+  assert.ok(lips.length >= 2 && lips.every((r) => lum(hexOf(r)) > lum('#433c50') + 80), 'a light lip over both faces');
+  // What shows of the navy: the face minus the lip and the foot rail.
+  const foot = slab.filter((r) => r.ramp === LOOK.deck && vh(r) === SOLID_SIDE.foot && ext([r]).w >= 90 && r.pts[1] + r.y > lips[0].pts[1] + lips[0].y + 10);
+  assert.ok(foot.length >= 2 && foot.every((r) => lum(hexOf(r)) < 110), 'a darker rail under the face');
+  const seams = byId('sideSeam'), seamLit = byId('sideSeamLit'), sideRivets = byId('sideRivet').filter((r) => r.w === 2 && r.ramp === LOOK.deck);
+  assert.equal(seams.length, 7, 'seams every 60 px along 440 px'); assert.equal(seamLit.length, seams.length);
+  assert.ok(seams.every((r) => lum(hexOf(r)) < lum(hexOf(long)) && ext([r]).w <= 2 && vh(r) >= 12) && seamLit.every((r) => lum(hexOf(r)) > lum(hexOf(long))), 'a seam is a dark line with a lit line beside it');
+  const sx0 = seams.map((r) => ext([r]).x0).sort((p, q) => p - q);
+  assert.ok(sx0.every((x, k) => !k || Math.abs(Math.abs(x - sx0[k - 1]) - 60) <= 1), `seams are 60 px apart (${sx0})`);
+  assert.equal(sideRivets.length, 8 + 2, 'a rivet in each of the 8 panels of the long side, two on the end');
+  assert.ok(sideRivets.every((r) => hexOf(r) === '#c9b79a'), 'brass rivets');
+  const pool = byId('stackPool'), streak = byId('streak'), core = byId('streakCore');
   const pe = ext(pool);
   assert.ok(pool.every((r) => hexOf(r) === '#ffd08a' && r.step === pool[0].step && !r.emissive && !has(r, 'noshadow')), 'the pool is one flat step and takes the stack shadow');
-  assert.ok(Math.abs(pe.w - 4 * SOLID_POOL.r) <= 6 || pe.w >= 120, `pool ${pe.w} by ${pe.h}`);
-  assert.equal(streak.length, SOLID_STREAK.bands.length);
-  for (const r of streak) {
-    assert.ok(hexOf(r) === '#ffd08a' && lum(hexOf(r)) > lum(hexOf(slab[1])), 'the streak is the lighter step');
-    const e = ext([r]); assert.ok(e.w > 100 && e.w > 4 * e.h, `a streak band is long and thin (${e.w} by ${e.h})`);
-    // Diagonal on the screen: not along either slab axis (those run at dy/dx = +0.5 and -0.5).
-    const slope = (r.pts[3] - r.pts[1]) / (r.pts[2] - r.pts[0]);
-    assert.ok(Math.abs(Math.abs(slope) - 0.5) > 0.2, `the streak runs across the deck, slope ${slope.toFixed(2)}`);
-  }
+  // Round 6 (SOLID 4): the pool is smaller and lies in front of the stack. It no longer reaches the deck's edges.
+  assert.ok(SOLID_POOL.r <= 40 && SOLID_POOL.r + Math.abs(SOLID_POOL.x) < 48, 'the pool is inside the deck');
+  assert.ok(Math.abs(pe.w - 2 * Math.SQRT2 * SOLID_POOL.r) <= 4 && Math.abs(pe.h - Math.SQRT2 * SOLID_POOL.r) <= 4, `pool ${pe.w} by ${pe.h}: a whole ellipse`);
+  assert.ok(SOLID_POOL.z - SOLID_POOL.r < -38 && SOLID_POOL.z + SOLID_POOL.r > 6 && SOLID_POOL.z + SOLID_POOL.r < 40, 'it starts under the stack and ends a little in front of the boss place');
+  // One streak, two steps (round 5 had two bands across the deck): a band and a lighter core inside it, running
+  // the length of the deck.
+  assert.equal(SOLID_STREAK.bands.length, 2); assert.equal(streak.length, 1); assert.equal(core.length, 1);
+  assert.ok(hexOf(streak[0]) === '#ffd08a' && hexOf(core[0]) === '#f2e6d0', 'two steps: the band and its core');
+  assert.ok(lum(hexOf(core[0])) > lum(hexOf(streak[0])) && lum(hexOf(streak[0])) > lum(hexOf(slab[1])), 'each lighter than the one under it');
+  const se = ext(streak), ce = ext(core);
+  assert.ok(se.w >= 300 && se.w >= 0.7 * 580, `the streak runs the length of the deck (${se.w} of about 580 px on the screen)`);
+  assert.ok(ce.x0 >= se.x0 && ce.x1 <= se.x1 && ce.y0 >= se.y0 && ce.y1 <= se.y1, 'the core is inside the band');
+  const [b0, b1] = SOLID_STREAK.bands;
+  assert.ok(b1[0] > b0[0] && b1[0] + b1[1] < b0[0] + b0[1] && b1[1] * 3 <= b0[1], 'the core is the thin middle of the band');
+  // Its width across: the band's z width times the cosine of its slant on the deck.
+  const across = b0[1] * 96 / Math.hypot(96, SOLID_STREAK.skew);
+  assert.ok(across >= 8 && across <= 16, `the band is ${across.toFixed(1)} px across`);
   assert.ok(pool[0].z > slab[1].z && streak[0].z > slab[1].z && pool[0].z < byId('wireTint')[0].z, 'pool and streak lie on the deck, under the wires');
+  for (const r of [...streak, ...core]) assert.ok(!r.emissive && !has(r, 'noshadow'), 'the streak takes shadows');
   // No light draws the pool: the dithered half-disc of round 4 came from a cone light.
   assert.ok(frame.lights.every((l) => l.kind !== 'cone'), 'no cone light');
-  ok(`solid deck: top ${hexOf(slab[1])}, lip ${hexOf(slab[0])}, navy wells, a flat pool ellipse ${pe.w} by ${pe.h} and ${streak.length} streak bands, no pool light`);
+  ok(`solid deck: top ${hexOf(slab[1])}, lip ${hexOf(slab[0])}, navy side ${hexOf(long)} with ${seams.length} seams and ${sideRivets.length} rivets, a pool ellipse ${pe.w} by ${pe.h}, one streak ${se.w} px long with a core, no pool light`);
 
   // The stack: plates with cut corners and a top highlight, glass gaps with a bright core line, rivets.
   assert.equal(SOLID_STACK.reduce((a, b) => a + b[0], 0), 78, 'the stack is as high as its collision box');
@@ -371,7 +426,21 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   const capZ = tops.slice().sort((p, q) => p.y - q.y)[0].z;      // the highest plate on the screen
   const cap = recs.filter((r) => r.z === capZ);
   const capHex = new Set(cap.map(hexOf));
-  assert.ok(capHex.has('#f2a24a') && capHex.has('#ffd08a') && capHex.has('#d9772c') && capHex.has('#a2501f'), `cap tones: ${[...capHex].join(' ')}`);
+  // Round 6 (SOLID 5): the cap and the plates are gold. The top is #ffb23d with a #ffd36b rim and patch (round 5:
+  // #f2a24a and #ffd08a), the lit face #f2a24a, the shade face #d9772c.
+  assert.ok(capHex.has('#ffb23d') && capHex.has('#ffd36b') && capHex.has('#f2a24a') && capHex.has('#d9772c'), `cap tones: ${[...capHex].join(' ')}`);
+  const capTop = cap.filter((r) => r.pts.length === 16).map(hexOf);
+  assert.deepEqual(capTop, ['#ffd36b', '#ffb23d', '#ffd36b'], 'cap top: rim, plate, lighter patch');
+  const yellow = (h) => parseInt(h.slice(3, 5), 16) - parseInt(h.slice(5, 7), 16);     // green over blue: more is more yellow
+  assert.ok(parseInt('#ffb23d'.slice(3, 5), 16) > parseInt('#f2a24a'.slice(3, 5), 16) && yellow('#ffb23d') > yellow('#f2a24a'), 'the new top is one step toward yellow');
+  const golds = recs.filter((r) => r.ramp === LOOK.stackGold && r.pts && r.pts.length === 16), coppers = recs.filter((r) => r.ramp === LOOK.copper && r.pts && r.pts.length === 16);
+  assert.ok(golds.length >= 6 && coppers.length >= 1, 'the two plates and the cap are gold, the block under the teal sheet stays copper');
+  // The teal sheet: 6 px of bright teal on both seen faces, with a bright core line.
+  const tealFaces = recs.filter((r) => r.ramp === LOOK.tealSheet && r.pts && r.pts.length === 8 && hexOf(r) === '#2b7b86');
+  assert.ok(tealFaces.length >= 2, 'teal faces');
+  const tc = byId('tealCore');
+  assert.ok(tc.length === 3 && tc.every((r) => r.emissive) && tc.filter((r) => hexOf(r) === '#bff8ff').length >= 2, 'a bright core line on the teal sheet');
+  { const layer = SOLID_STACK.find((b) => b[1] === 'teal'); assert.equal(layer[0] - 1 - 2, 6, 'the sheet shows 6 px between its lit top row and its 2 px foot'); }
   const discs = recs.filter((r) => r.type === 'circle' && r.w === 3 && r.id !== 'mote');
   assert.ok(discs.length >= 8 + 16, `${discs.length} rivet discs`);
   for (const d of discs) {
@@ -381,15 +450,34 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   }
   const capRivets = discs.filter((d) => d.y < -60);
   assert.ok(capRivets.length >= 8, `${capRivets.length} rivets on the cap`);
-  ok(`solid stack: ${SOLID_STACK.length} layers (78 px), ${tops.length} cut-corner plate faces, 3 glass gaps of 7 px or more with core lines, ${discs.length} rivets with shadow and light px`);
+  ok(`solid stack: ${SOLID_STACK.length} layers (78 px), gold cap and plates, a 6 px teal sheet with a core line, ${tops.length} cut-corner plate faces, 3 glass gaps of 7 px or more with core lines, ${discs.length} rivets with shadow and light px`);
 
   // Wires: tube, core, tint and foot; and the drop over the slab edge.
   const drops = byId('drop');
-  assert.ok(drops.length >= 2 && drops.every((r) => r.emissive), 'two wires run down the side of the slab');
+  assert.ok(drops.length === SOLID_LEADS.length + SOLID_PADS.length && drops.length >= 4 && drops.every((r) => r.emissive), 'four wires run down the side of the slab');
   assert.ok(byId('dropCore').length === drops.length && byId('dropCore').every((r) => hexOf(r) === '#bff8ff'), 'the drops have a core');
   for (const r of drops) { const e = ext([r]); assert.ok(e.h >= 10 && e.w <= 6, `a drop is a vertical run (${e.w} by ${e.h})`); assert.ok(r.z > byId('wire')[0].z, 'the drop is in front of the slab side'); }
-  assert.ok(byId('wireTint').every((r) => !r.emissive && hexOf(r) === '#b6c2c6'), 'the tint on the deck is one flat step');
-  ok(`solid wires: ${byId('wire').length} runs with core, tint and foot, ${drops.length} drops over the edge`);
+  // Round 6 (SOLID 5): the tint is cyan (#bff8ff; round 5 had the grey #b6c2c6), one flat step, 2 px on each side
+  // of the 3 px tube and its 1 px foot.
+  const tints = byId('wireTint'), tubes = byId('wire');
+  assert.ok(tints.length === tubes.length && tints.every((r) => !r.emissive && hexOf(r) === '#bff8ff'), 'the tint on the deck is one flat cyan step');
+  const cyanish = (h) => parseInt(h.slice(5, 7), 16) - parseInt(h.slice(1, 3), 16);
+  assert.ok(cyanish('#bff8ff') > cyanish('#b6c2c6') + 30, 'more cyan than the round 5 grey');
+  for (let i = 0; i < tints.length; i++) {
+    const t = tints[i], w = tubes[i];
+    const tTop = t.y + Math.min(t.pts[1], t.pts[3]), wTop = w.y + Math.min(w.pts[1], w.pts[3]), tBot = t.y + Math.max(t.pts[5], t.pts[7]), wBot = w.y + Math.max(w.pts[5], w.pts[7]);
+    assert.ok(wTop - tTop === 2 && tBot - wBot === 3, `wire ${i}: 2 px of tint over the tube, the foot and 2 px under it (${wTop - tTop}, ${tBot - wBot})`);
+  }
+  // The deck in front of the stack is free for the boss: no wire, pad or socket there.
+  const inRoom = (x, z) => x > SOLID_BOSS_ROOM.x0 && x < SOLID_BOSS_ROOM.x1 && z > SOLID_BOSS_ROOM.z0 && z < SOLID_BOSS_ROOM.z1;
+  for (const w of SOLID_WIRES) for (let i = 0; i < w.length - 1; i++) for (let t = 0; t <= 1; t += 0.05) assert.ok(!inRoom(w[i][0] + (w[i + 1][0] - w[i][0]) * t, w[i][1] + (w[i + 1][1] - w[i][1]) * t), `wire through the boss place: ${w[i]} to ${w[i + 1]}`);
+  assert.ok(SOLID_BOSS_ROOM.z0 === -38 && SOLID_BOSS_ROOM.z1 - SOLID_BOSS_ROOM.z0 >= 40 && SOLID_BOSS_ROOM.x1 - SOLID_BOSS_ROOM.x0 >= 64, 'the free place is as wide as the stack and 40 px deep');
+  const pads = byId('padWindow');
+  assert.equal(pads.length, SOLID_PADS.length);
+  const stackRight = 32 - (-70);      // screen x of the middle of the stack's right face is right of its centre
+  assert.ok(pads.every((r) => r.x - (0 - -70) > 30), 'the contact pads are on the right face of the stack, not on the near face');
+  assert.ok(byId('wireSocket').length === 2, 'the near wire ends in a socket');
+  ok(`solid wires: ${tubes.length} runs with core, cyan tint and foot, ${drops.length} drops over the edge, none in the boss place`);
 
   // Shadows: the stack and the hero cast from occluders; the hero's caster and its contact shadow are body-wide.
   const [so, ho] = frame.occluders;

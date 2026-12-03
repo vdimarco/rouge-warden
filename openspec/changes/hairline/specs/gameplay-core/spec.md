@@ -159,3 +159,18 @@ All sound SHALL be made in the browser with the Web Audio API, with no sample fi
 #### Scenario: Volume
 - **WHEN** the player sets the volume to 0 in the settings
 - **THEN** no sound is heard and the setting is kept in the save
+
+### Requirement: Mouse buttons (user direction, 2026-12-03)
+On a desktop, the left mouse button SHALL attack and the right mouse button SHALL parry. The browser menu SHALL stay shut over the game and SHALL open on page controls. Touch and pen input SHALL use the touch controls.
+
+#### Scenario: Left click
+- **WHEN** the player presses the left mouse button on the game during play
+- **THEN** the hero attacks as with the attack key
+
+#### Scenario: Right click
+- **WHEN** the player presses the right mouse button on the game
+- **THEN** the hero parries and no browser menu opens
+
+#### Scenario: Click on a page control
+- **WHEN** the player clicks a button or a link on the page
+- **THEN** the control works and the hero does not attack
