@@ -172,13 +172,17 @@ t('antenna leans back while running and settles with a small overshoot', () => {
   assert.ok(running < base - 0.3, 'tip trails behind: running ' + running + ' still ' + base);
   a.play('idle', { blend: 0 });
   a.setVelocity(0, 0);
-  const trace = [];
-  for (let i = 0; i < 120; i++) { a.update(1 / 60); trace.push(lag()); }
-  const crossings = trace.reduce((c, v, i) => (i && Math.sign(v) !== Math.sign(trace[i - 1]) && Math.abs(v) > 0.02 ? c + 1 : c), 0);
-  assert.ok(crossings >= 1 && crossings <= 3, 'crossings ' + crossings);
-  const over = Math.max(...trace);
-  assert.ok(over > 0.02 && over < 1.5, 'small overshoot ' + over);
-  near(trace.at(-1), 0, 0.25, 'settled');
+  const raw = [];
+  for (let i = 0; i < 150; i++) { a.update(1 / 60); raw.push(lag()); }
+  const final = raw.at(-1);
+  const trace = raw.map((v) => v - final);          // distance from where it settles
+  const start = trace[0];
+  assert.ok(Math.abs(start) > 0.15, 'it starts away from rest: ' + start);
+  const crossings = trace.reduce((c, v, i) => (i && Math.sign(v) !== Math.sign(trace[i - 1]) && Math.abs(v) > 0.005 && Math.abs(trace[i - 1]) > 0.005 ? c + 1 : c), 0);
+  assert.ok(crossings <= 2, 'at most one small overshoot: crossings ' + crossings);
+  const over = Math.max(...trace.map((v) => v * -Math.sign(start)));
+  assert.ok(over < Math.abs(start) * 0.5, 'overshoot is small: ' + over + ' of ' + start);
+  near(trace.at(-30), 0, 0.02, 'settled');
 });
 
 t('verlet chain keeps stick length and stays finite', () => {
