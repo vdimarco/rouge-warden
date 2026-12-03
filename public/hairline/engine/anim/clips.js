@@ -70,7 +70,7 @@ export function compileClip(rig, src) {
     if (!(x.f >= 0 && x.f <= src.frames)) throw new Error('clip ' + where + ': event ' + x.e + ' at frame ' + x.f + ' is outside the clip');
     return { f: x.f, e: x.e, t: x.f / src.fps };
   }).sort((a, b) => a.f - b.f);
-  return { id: src.id, frames: src.frames, fps: src.fps, loop: !!src.loop, duration: src.frames / src.fps, events, tracks, ptracks, itracks, note: src.note || '' };
+  return { id: src.id, state: src.state || src.id, frames: src.frames, fps: src.fps, loop: !!src.loop, duration: src.frames / src.fps, events, tracks, ptracks, itracks, note: src.note || '' };
 }
 
 function seg(list, f) {

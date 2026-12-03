@@ -368,7 +368,7 @@ t('solid: no tunneling through a thin wall at huge speed', () => {
   }
 });
 t('solid: a fin side wall turns the pull and the hero walks up it', () => {
-  const fin = { x: -60, y: -80, z: -40, w: 120, h: 80, d: 10, walk: true };   // face at z=-30 looks toward +z
+  const fin = { x: -60, y: -300, z: -40, w: 120, h: 300, d: 10, walk: true };   // face at z=-30 looks toward +z
   const g = solidRig([FLOOR3, fin]); g.ctrl.spawn(0, -4, 0);
   const surf = []; g.ctrl.events.on('surface', (e) => surf.push(e.to.join(',')));
   for (let i = 0; i < 60; i++) g.tick({ up: true });
