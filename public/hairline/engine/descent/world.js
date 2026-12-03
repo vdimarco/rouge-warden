@@ -3,6 +3,7 @@
 // Origin of every world: the point under the hero's feet.
 import { SCALE } from './scale.js';
 import { windowFor } from './project.js';
+import { shadeOf } from './colors.js';
 
 // Integer hash to [0,1). Same inputs, same output, on every machine.
 export function hash(seed, a, b = 0, c = 0) {
@@ -74,7 +75,7 @@ function buildHair(P, cam, st, seed) {
     if (facingV <= 0.02) continue;
     // reject rows that have no height above the pad
     const zMid = R * (1 - Math.cos(m));
-    const nl = Math.max(0, Math.min(3, (n[0] * -0.35 + n[1] * 0.45 + n[2] * 0.82) < 0 ? 0 : (n[1] * 0.45 + n[2] * 0.82) < 0.5 ? 1 : 2));
+    const nl = shadeOf(n);
     // row band
     P.poly([...surf(-xr, a), ...surf(xr, a), ...surf(xr, b + 0.05), ...surf(-xr, b + 0.05)], n, 'hair', 5, { shade: Math.max(0, nl - 1), outline: false });
     // scales
@@ -187,8 +188,8 @@ export function buildLattice(P, cam, st, seed) {
       const shade = q[2] > 0.7 ? 2 : 1;
       P.sphere(x, y, z, r, 'atom', 1 + Math.round(q[2] * 4), { shade: dop ? 3 : shade, emissive: dop ? { color: '#ffffff', k: 0.9 } : (q[2] > 0.7 ? { color: '#6ff0e0', k: 0.15 } : null) });
       if (bondPx >= 3 && q[2] > 0.7) {
-        // bond to the atom one step down and diagonal
-        P.cap([x, y, z], [x + a * 0.25, y + a * 0.25, z - a * 0.25], r * 0.5, 'bond', 1 + Math.round(q[2] * 4) - 1, { shade: 1 });
+        // bond to the neighbour at (-1/4,-1/4,-1/4) a. It is a real diamond-cubic bond.
+        P.cap([x, y, z], [x - a * 0.25, y - a * 0.25, z - a * 0.25], r * 0.5, 'bond', 3.5, { shade: 1 });
       }
     }
   }
