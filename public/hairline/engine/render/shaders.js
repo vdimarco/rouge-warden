@@ -191,7 +191,7 @@ uniform int uLit;         // 1: tLight already holds final palette colours (ligh
 uniform float uBand;      // dither band at a ramp step boundary, in steps (0.25 = a quarter step)
 out vec4 o;
 const int B4[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-const float DEPS = 0.5 / 4096.0;
+const float DEPS = 0.2 / 4096.0;   // a z step of 0.25 or more is a depth jump
 vec3 snapPal(vec3 c) {
   vec3 best = vec3(0.0); float bd = 1e9;
   for (int i = 0; i < 64; i++) {
@@ -210,16 +210,23 @@ void main() {
   float dC = texelFetch(tDepth, t, 0).r;
   bool cover = A0.a > 0.5;
   ivec2 offs[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-  // Outline: a 4-neighbour with the outline flag that is nearer than this pixel.
+  // Outline rule. This pixel becomes outline when a 4-neighbour has the outline flag and
+  //   (a) is nearer than this pixel (any z step of 0.25 or more), or
+  //   (b) is at the same depth, and its material id is higher than this pixel's (two pieces at one z).
+  // The line is drawn on the farther (or lower id) pixel, in ramp[0] of the outlined neighbour.
   float bestD = 2.0; int outRow = -1;
   if (uOutline == 1) {
+    int mat = cover ? int(A0.b * 255.0 + 0.5) : -1;
     for (int k = 0; k < 4; k++) {
       ivec2 q = clamp(t + offs[k], ivec2(0), mx);
       vec4 nA0 = texelFetch(tA0, q, 0);
       if (nA0.a < 0.5) continue;
       int nf = int(texelFetch(tA1, q, 0).w * 255.0 + 0.5);
+      if ((nf & 1) == 0) continue;
       float nd = texelFetch(tDepth, q, 0).r;
-      if ((nf & 1) == 1 && nd < dC - DEPS && nd < bestD) { bestD = nd; outRow = int(nA0.r * 255.0 + 0.5); }
+      bool nearer = nd < dC - DEPS;
+      bool piece = cover && abs(nd - dC) <= DEPS && int(nA0.b * 255.0 + 0.5) > mat;
+      if ((nearer || piece) && nd < bestD) { bestD = nd; outRow = int(nA0.r * 255.0 + 0.5); }
     }
   }
   if (outRow >= 0) { o = vec4(texelFetch(tRamp, ivec2(0, outRow), 0).rgb, 1.0); return; }
