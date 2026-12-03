@@ -56,3 +56,27 @@ The user asked for a full audit because earlier rounds ran on a weaker model. Th
 - A4. Dither rule: flat ramp steps, with Bayer dither only in a narrow band (about a quarter of a step) at the boundary between two steps. No surface may be a full-area checker.
 - A5. The descent keeps the `SCALE.md` hop table (20x, 10x). The user has not chosen the 1000x option. The descent starts from the hair as a lead-in shot.
 - A6. Tier change in normal play only happens at a print port with the ability owned. Keys 1/2/3 are test mode only.
+
+## 4. User direction of 2026-12-03 (during round 6)
+
+The user played the build and gave this direction. It has priority over the round 5 critic's descent fixes and over older descent text where they disagree (`DECISIONS.md` "Hold it to about 3 seconds", audit A5 for the on-screen magnification).
+
+User's words: "the zooming is not drastic enough. It should be a lot more. There should be more buildup. It should be more exciting. It should be more kind of like wonder. And it should kind of be like unlocked after a couple of minutes of gameplay, or maybe a boss or something that unlocks a skill." And: "add right and left clicking for attacking."
+
+- A7. The descent must read as a far larger change of scale. The carrier sizes in `SCALE.md` stay (the science stays correct). The drama comes from the camera path and the staging.
+  - Magnification on screen: the first descent starts at the hair (70 um, the human world) and dives without a cut to the 100 nm carrier. That is about 700x on screen in one shot. The hero shrinks to a single pixel before the camera follows. Later hops use their full pixel ratio as one continuous zoom with no hard swap.
+  - Layers: each hop passes at least five different layers of real structure, each with art of its own, as parallax planes that grow from a speck and fly past the camera (for hop 0: hair cuticle, package edge, bond wire, passivation, top metal, vias, the wire field).
+  - Scale readout: the rail counts down live through each power of ten in real units, with one plain comparison at the end ("700 times smaller than a hair").
+  - Staging for the first time each hop is seen, 9 to 12 seconds in all:
+    1. Buildup, about 2.5 s. The port ring spins up, the room light dims toward the port, the hero is pulled in and crouches, a low tone rises, the screen shakes a little more each beat.
+    2. One held beat of silence, about 0.3 s.
+    3. The dive, about 5 s. Speed rises along an exponential curve. Layers streak past. The sound rises with the speed.
+    4. Arrival, about 2.5 s. The camera slows hard, the new place opens as a wide still view, the light comes up, a name card gives the place and the scale, and one chord plays. This is the moment of wonder; nothing attacks during it.
+  - A hop the player has seen before plays a 3 second cut of the dive and can be skipped. The first time cannot be skipped in its first 2 seconds. Reduced motion gets a cross-fade with the scale readout.
+  - Check: `qa/hairline/descent.strip.mjs` pictures show the five layers and the hero as one pixel; a test measures the on-screen magnification per hop and the phase lengths.
+- A8. The shrink is a skill that the player earns. A new run starts without it.
+  - Print ports are visible but locked. A locked port shows a small look down into the next scale, so the player wants it.
+  - The side area takes about 2 to 3 minutes and ends at a guardian. Defeating the guardian drops the shrink skill ("print key P1"), and the first descent plays right after the pick-up.
+  - The second descent is earned the same way in the plan area. Latch-up stays the final boss of the slice.
+  - This replaces the round 5 state in which the shrink was available at the first port. It needs more side rooms and a guardian; that is content for the next round.
+- A9. Mouse: left click is attack, right click is parry (`DEFAULT_MOUSE` in `engine/core/input.js`). Done by the lead, with `qa/hairline/input.mouse.test.mjs`. The browser menu stays shut over the game and still opens on page controls. Aim toward the cursor in the plan and solid views is not built.

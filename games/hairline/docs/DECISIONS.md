@@ -47,3 +47,9 @@ Source: `docs/AUDIT.md` section 3. Recorded here so this file has the full decis
 - A6. In normal play the tier changes only at a print port with the ability owned. Keys 1, 2, 3 are test mode only.
 - The art route is fal. Higgsfield has no credits. The ten fal images in `refs/locked/` are the locked set; F1 is superseded ("Round 1 close" said AI references would replace it).
 - Follow-on from A1 (docs agent, for the lead to confirm): the die is wire bonded, so the B1 "bump field" is gold stud bumps (40 to 50 um, from 25 um wire), not C4 solder bumps. A die has bond wires or C4 bumps, not both.
+
+## User direction, 2026-12-03 (round 6)
+Source: `docs/AUDIT.md` section 4, which has the user's words and the details.
+- A7. The descent becomes a long, staged dive: about 700x on screen from the hair on the first descent, five or more real layers per hop, buildup, held beat, dive, arrival with a wide still view. First viewing 9 to 12 s; repeats 3 s and skippable. Supersedes "Hold it to about 3 seconds" above and the on-screen part of A5. Carrier sizes in `SCALE.md` do not change.
+- A8. The shrink is a skill earned from a guardian after about 2 to 3 minutes in the side area. Ports are locked and show a look down before that.
+- A9. Left click attacks, right click parries.

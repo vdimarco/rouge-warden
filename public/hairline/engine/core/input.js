@@ -1,4 +1,4 @@
-// Input. Keyboard now, pad as a stub. Read once per tick with poll().
+// Input. Keyboard and mouse buttons now, pad as a stub. Read once per tick with poll().
 // A press stays in a 6 frame buffer, so a jump pressed a little early still counts.
 
 import { CONFIG } from './config.js';
@@ -15,6 +15,9 @@ export const DEFAULT_KEYS = Object.freeze({
   skill1: ['KeyU'], skill2: ['KeyI'], interact: ['KeyE'], pause: ['Escape', 'KeyP'],
   hud: ['F3'],
 });
+
+// Mouse buttons: left click attacks, right click parries. Touch and pen go through the touch controls.
+export const DEFAULT_MOUSE = Object.freeze({ 0: 'attack', 2: 'skill1' });
 
 export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBuffer) {
   const byCode = new Map();
@@ -50,6 +53,26 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
     const kd = (e) => { if (setKey(e.code, true) && e.code !== 'F3') e.preventDefault(); };
     const ku = (e) => { setKey(e.code, false); };
     const blur = () => { for (const a of ACTIONS) setAction(a, false); };
+    // A click on a page control (the menu button, a link, a form field) is not an attack.
+    const onControl = (e) => !!(e.target && e.target.closest && e.target.closest('button, a, input, select, textarea, label'));
+    const md = (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const a = DEFAULT_MOUSE[e.button];
+      if (!a || onControl(e)) return;
+      setAction(a, true);
+      if (e.button === 2) e.preventDefault();
+    };
+    const mu = (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const a = DEFAULT_MOUSE[e.button];
+      if (a) setAction(a, false);
+    };
+    // The right button parries, so the browser menu stays shut over the game. It still opens on page controls.
+    const cm = (e) => { if (!onControl(e)) e.preventDefault(); };
+    target.addEventListener('pointerdown', md);
+    target.addEventListener('pointerup', mu);
+    target.addEventListener('pointercancel', mu);
+    target.addEventListener('contextmenu', cm);
     target.addEventListener('keydown', kd);
     target.addEventListener('keyup', ku);
     target.addEventListener('blur', blur);
@@ -57,6 +80,10 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
       target.removeEventListener('keydown', kd);
       target.removeEventListener('keyup', ku);
       target.removeEventListener('blur', blur);
+      target.removeEventListener('pointerdown', md);
+      target.removeEventListener('pointerup', mu);
+      target.removeEventListener('pointercancel', mu);
+      target.removeEventListener('contextmenu', cm);
     };
   }
   // Pad stub: give a function that returns an action map. Real pad code comes later.
