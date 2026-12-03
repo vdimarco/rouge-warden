@@ -80,3 +80,7 @@ User's words: "the zooming is not drastic enough. It should be a lot more. There
   - The second descent is earned the same way in the plan area. Latch-up stays the final boss of the slice.
   - This replaces the round 5 state in which the shrink was available at the first port. It needs more side rooms and a guardian; that is content for the next round.
 - A9. Mouse: left click is attack, right click is parry (`DEFAULT_MOUSE` in `engine/core/input.js`). Done by the lead, with `qa/hairline/input.mouse.test.mjs`. The browser menu stays shut over the game and still opens on page controls. Aim toward the cursor in the plan and solid views is not built.
+
+## 5. Reference added by the user (2026-12-03)
+
+The user gave https://gamedev-cheatsheet.com/ as a reference. `docs/CHEATSHEET.md` compares Hairline with its rules and lists the gaps: screen shake with fresh random numbers instead of smooth noise, no camera deadzone, and missing tests for one hit per swing, acceleration times, input during hit stop and tunnelling. Agents read `CHEATSHEET.md` after this file and follow its rules unless section 4 says otherwise.
