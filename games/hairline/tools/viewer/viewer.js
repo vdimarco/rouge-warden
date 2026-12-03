@@ -2,7 +2,7 @@
 // URL: ?rig=<url of rig json>&view=side|top|3d&palette=B1&test (test: no loop, stepped, use window.__viewer)
 // window.__viewer = { ready, loadRig(json), capture({clip,frame}) -> png data URL, draw(), renderer }
 import { createRenderer } from '/engine/render/index.js';
-import { loadRig } from '/engine/anim/rig.js';
+import { loadLenient } from '../lib/clipcheck.js';
 import { createAnimator } from '/engine/anim/animator.js';
 
 const q = new URLSearchParams(location.search);
@@ -29,7 +29,10 @@ async function fillRigList() {
 }
 
 function setRig(json) {
-  const rig = loadRig(json);
+  // The viewer shows a rig even when a loop is bad (the clip viewer reports that). Other rig errors stop here.
+  const lr = loadLenient(json);
+  if (lr.fatal) throw new Error(lr.fatal.message);
+  const rig = lr.rig;
   state.rig = rig;
   state.anim = createAnimator(rig);
   const cs = $('clip');
