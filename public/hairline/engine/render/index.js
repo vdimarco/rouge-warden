@@ -64,6 +64,8 @@ export function createRenderer(canvas, opts = {}) {
   let inst = new Float32Array(FLOATS * 512), count = 0;
   let frame = null, drawCalls = 0, shapes = 0;
   const passMs = { gbuffer: 0, light: 0, bloom: 0, post: 0, blit: 0 };
+  let cpuMs = 0, endMs = 0, tBegin = 0, passes = 0;
+  const dither = { band: 0.25 };
   let userLights = [];
   let ambient = [0.3, 0.3, 0.3];
   let trans = null;           // { t, zoomSnap, zoomLive, flash, flashColor }
@@ -72,7 +74,22 @@ export function createRenderer(canvas, opts = {}) {
   let res = null;             // GL resources, null when lost
   let carry = { fx: 0, fy: 0 };
   let roomSDF = null;
-  const hexRgb = (h) => hexToRgb(h);
+  // Cached colour parse. The result is shared: do not change it.
+  const rgbCache = new Map();
+  const hexRgb = (h) => {
+    let v = rgbCache.get(h);
+    if (!v) { if (rgbCache.size > 512) rgbCache.clear(); v = hexToRgb(h); rgbCache.set(h, v); }
+    return v;
+  };
+  // Scratch objects, reused every frame.
+  const CAM0 = { x: 0, y: 0, zoom: 1, view: 'side' };
+  const CLEAR0 = new Float32Array([0, 0, 0, 0]), CLEAR1 = new Float32Array([128 / 255, 128 / 255, 0, 0]), DEPTH1 = new Float32Array([1]);
+  const NO_LIST = [];
+  const lightsCut = [];
+  const passIn = { origin: { x: 0, y: 0 }, camera: { x: 0, y: 0, zoom: 1 } };
+  const one = [null];
+  const rimSet = { color: null, strength: 0.6 };
+  const bPos = new Float32Array(64), bCol = new Float32Array(64);
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
   function tex(w, h, internal, format, type, filter = gl.NEAREST) {
@@ -151,35 +168,47 @@ export function createRenderer(canvas, opts = {}) {
   R.begin = function begin(f) {
     if (R.lost || !res) return;
     frame = f || {};
-    count = 0; shapes = 0; drawCalls = 0;
+    tBegin = now();
+    count = 0; shapes = 0; drawCalls = 0; passes = 0;
     if (frame.palette && frame.palette !== R.paletteId) R.setPalette(frame.palette);
     if (frame.ambient) ambient = frame.ambient;
-    userLights = frame.lights || [];
-    const cam = frame.camera || { x: 0, y: 0, zoom: 1, view: 'side' };
+    userLights = frame.lights || NO_LIST;
+    const cam = frame.camera || CAM0;
     R.view = cam.view || 'side';
   };
 
   R.drawShape = function drawShape(batch) {
     if (R.lost || !res) return;
-    const list = Array.isArray(batch) ? batch : [batch];
-    for (const rec of list) {
+    let list = batch;
+    if (!Array.isArray(batch)) { one[0] = batch; list = one; }
+    for (let i = 0; i < list.length; i++) {
+      const rec = list[i];
       if ((count + 1) * FLOATS > inst.length) { const n = new Float32Array(inst.length * 2); n.set(inst); inst = n; }
       packShape(rec, ramps.resolve(rec), inst, count * FLOATS, hexRgb);
       count++; shapes++;
     }
+    one[0] = null;
   };
 
   R.setRoomSDF = function setRoomSDF(sdf) {
     roomSDF = sdf;
     if (lightingOpt.current?.setRoomSDF) lightingOpt.current.setRoomSDF(sdf);
   };
-  R.setLighting = (l) => { lightingOpt.current = l; lgKey = ''; if (l && roomSDF) l.setRoomSDF?.(roomSDF); };
+  R.setLighting = (l) => { lightingOpt.current = l; lgKey = ''; if (l) { l.setDither?.(dither); if (roomSDF) l.setRoomSDF?.(roomSDF); } };
 
   R.setPalette = function setPalette(id) {
     paletteFor(id); // throws on unknown id
     R.paletteId = id;
     ramps.setPalette(id);
     if (res) uploadPalette();
+  };
+
+  // Dither rule (AUDIT A4): flat ramp steps, Bayer only in a band at a step boundary.
+  // band is the band width in steps: 0.25 by default, 0 = hard steps, 1 = dither everywhere (the old look).
+  R.setDither = function setDither(d = {}) {
+    if (d.band != null) dither.band = Math.max(0, Math.min(1, d.band));
+    lightingOpt.current?.setDither?.(d);
+    return { ...dither };
   };
 
   R.setQuality = function setQuality(q) {
@@ -220,12 +249,13 @@ export function createRenderer(canvas, opts = {}) {
 
   R.end = function end() {
     if (R.lost || !res || !frame) return;
-    const cam = frame.camera || { x: 0, y: 0, zoom: 1, view: 'side' };
+    const cam = frame.camera || CAM0;
     const zoom = Math.max(1, Math.round(cam.zoom || 1));
     const sc = splitCamera(cam.x || 0, cam.y || 0);
     carry = zoom === 1 ? sc : { fx: 0, fy: 0 };
     const view = cam.view || 'side';
     let t0 = now();
+    const tEnd = t0;
 
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, W, H);
@@ -233,18 +263,17 @@ export function createRenderer(canvas, opts = {}) {
 
     // 1. G-buffer.
     gl.bindFramebuffer(gl.FRAMEBUFFER, res.gbuf);
-    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
-    gl.clearBufferfv(gl.COLOR, 1, [128 / 255, 128 / 255, 0, 0]);
-    gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]);
-    gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    gl.clearBufferfv(gl.COLOR, 0, CLEAR0);
+    gl.clearBufferfv(gl.COLOR, 1, CLEAR1);
+    gl.clearBufferfv(gl.COLOR, 2, CLEAR0);
+    gl.clearBufferfv(gl.DEPTH, 0, DEPTH1);
     if (count) {
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
       gl.useProgram(res.shape.p);
       gl.bindVertexArray(res.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, res.ib);
-      const used = inst.subarray(0, count * FLOATS);
-      if (used.byteLength > res.ibSize) { gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW); res.ibSize = inst.byteLength; }
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, used);
+      if (count * FLOATS * 4 > res.ibSize) { gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW); res.ibSize = inst.byteLength; }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, count * FLOATS);
       gl.uniform2f(res.shape.u.uCam, sc.x, sc.y);
       gl.uniform1f(res.shape.u.uZoom, zoom);
       gl.uniform2f(res.shape.u.uSize, W, H);
@@ -252,26 +281,40 @@ export function createRenderer(canvas, opts = {}) {
       drawCalls++;
       gl.disable(gl.DEPTH_TEST);
     }
+    passes++;
     gl.bindVertexArray(null);
     let t1 = now(); passMs.gbuffer = t1 - t0; t0 = t1;
 
     // 2. Light pass. Own module if set, else the built-in one.
-    const lights = userLights.slice(0, CONFIG.maxLights);
+    let lights = userLights;
+    if (lights.length > CONFIG.maxLights) {
+      lightsCut.length = 0;
+      for (let i = 0; i < CONFIG.maxLights; i++) lightsCut.push(userLights[i]);
+      lights = lightsCut;
+    }
     const lg = lightingOpt.current;
+    const clearHex = frame.clear || ramps.palette[0];
+    let lgBloomMs = 0;
     if (lg && typeof lg.pass === 'function') {
       // The solid view has no matrices for the light module yet: it is lit as a plan (screen position and height).
       lg.setView?.(view === 'solid' && !frame.solid ? 'plan' : view);
       syncLighting(lg, lights);
-      lg.pass({
-        origin: { x: sc.x, y: sc.y }, bg: frame.clear || ramps.palette[0],
-        renderer: R, gl, width: W, height: H, a0: res.a0, a1: res.a1, a2: res.a2, depth: res.depth,
-        target: res.lightFbo, targetTexture: res.light, camera: { x: sc.x, y: sc.y, zoom },
-        lights, occluders: frame.occluders || [], ambient, view, time: frame.time || 0, quality: R.quality, roomSDF,
-      });
+      const pi = passIn;
+      pi.origin.x = sc.x; pi.origin.y = sc.y; pi.bg = clearHex;
+      pi.renderer = R; pi.gl = gl; pi.width = W; pi.height = H; pi.a0 = res.a0; pi.a1 = res.a1; pi.a2 = res.a2; pi.depth = res.depth;
+      pi.target = res.lightFbo; pi.targetTexture = res.light; pi.camera.x = sc.x; pi.camera.y = sc.y; pi.camera.zoom = zoom;
+      pi.lights = lights; pi.occluders = frame.occluders || NO_LIST; pi.ambient = ambient; pi.view = view; pi.time = frame.time || 0;
+      pi.quality = R.quality; pi.roomSDF = roomSDF;
+      lg.pass(pi);
+      // Count the module's own draw calls and passes (bloom chain plus the light pass).
+      const ls = lg.stats?.();
+      if (ls) { drawCalls += ls.drawCalls || 0; passes += ls.passes || 0; lgBloomMs = ls.passMs?.bloom || 0; }
+      else passes++;
     } else {
       builtinLight(lights, view, zoom, sc, frame.time || 0);
+      passes++;
     }
-    t1 = now(); passMs.light = t1 - t0; t0 = t1;
+    t1 = now(); passMs.bloom = lgBloomMs; passMs.light = Math.max(0, t1 - t0 - lgBloomMs); t0 = t1;
 
     // 3. Resolve: outline, ramp step, dither, palette snap.
     gl.bindFramebuffer(gl.FRAMEBUFFER, res.fboA);
@@ -285,11 +328,12 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1i(u.uPalN, ramps.palette.length);
     gl.uniform1i(u.uView, VIEWS[view] ?? 0);
     gl.uniform2i(u.uCam, sc.x, sc.y);
-    const clear = hexToRgb(frame.clear || ramps.palette[0]).map((c) => c / 255);
-    gl.uniform3f(u.uClear, clear[0], clear[1], clear[2]);
+    const clear = hexRgb(clearHex);
+    gl.uniform3f(u.uClear, clear[0] / 255, clear[1] / 255, clear[2] / 255);
+    gl.uniform1f(u.uBand, dither.band);
     gl.uniform1i(u.uOutline, 1);
     gl.uniform1i(u.uLit, lg && typeof lg.pass === 'function' ? 1 : 0);
-    full(res.resolve);
+    full(res.resolve); passes++;
     presented = res.fboA;
     let presentTex = res.finalA;
 
@@ -303,10 +347,10 @@ export function createRenderer(canvas, opts = {}) {
       gl.uniform2f(tu.uSize, W, H);
       gl.uniform1f(tu.uT, trans.t); gl.uniform1f(tu.uZoomSnap, trans.zoomSnap); gl.uniform1f(tu.uZoomLive, trans.zoomLive);
       gl.uniform1f(tu.uFlash, trans.flash);
-      const fc = hexToRgb(ramps.nearest(trans.flashColor)).map((c) => c / 255);
-      gl.uniform3f(tu.uFlashCol, fc[0], fc[1], fc[2]);
+      const fc = hexRgb(ramps.nearest(trans.flashColor));
+      gl.uniform3f(tu.uFlashCol, fc[0] / 255, fc[1] / 255, fc[2] / 255);
       gl.uniform1i(tu.uPalN, ramps.palette.length);
-      full(res.trans);
+      full(res.trans); passes++;
       presented = res.fboB; presentTex = res.finalB;
     }
     t1 = now(); passMs.post = t1 - t0; t0 = t1;
@@ -328,8 +372,9 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1f(bu.uScale, fit.scale);
     gl.uniform2f(bu.uShift, sh.dx, -sh.dy);
     gl.uniform3f(bu.uBar, BAR[0], BAR[1], BAR[2]);
-    full(res.blit);
+    full(res.blit); passes++;
     t1 = now(); passMs.blit = t1 - t0;
+    endMs = t1 - tEnd; cpuMs = t1 - tBegin;
     frame = null;
   };
 
@@ -341,8 +386,8 @@ export function createRenderer(canvas, opts = {}) {
     lg.setLights?.(lights);
     if (frame.occluders) lg.setOccluders?.(frame.occluders);
     if (frame.ambient) lg.setAmbient?.(frame.ambient[0], frame.ambient[1], frame.ambient[2], 0.12);
-    const rim = hexToRgb(RIM[R.paletteId] || '#ffffff').map((v) => v / 255);
-    lg.setRim?.({ color: rim, strength: 0.6 });
+    rimSet.color = RIM[R.paletteId] || '#ffffff';
+    lg.setRim?.(rimSet);
   }
 
   function builtinLight(lights, view, zoom, sc, time) {
@@ -354,9 +399,11 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1i(u.tA0, 0); gl.uniform1i(u.tA1, 1); gl.uniform1i(u.tA2, 2);
     gl.uniform2f(u.uSize, W, H);
     gl.uniform1i(u.uView, VIEWS[view] ?? 0);
-    const pos = new Float32Array(64), col = new Float32Array(64);
+    const pos = bPos, col = bCol;
+    pos.fill(0); col.fill(0);
     lights.forEach((l, i) => {
-      const c = Array.isArray(l.color) ? l.color : hexToRgb(l.color).map((v) => v / 255);
+      const h = Array.isArray(l.color) ? null : hexRgb(l.color);
+      const c = h ? [h[0] / 255, h[1] / 255, h[2] / 255] : l.color;
       let k = l.intensity ?? 1;
       if (l.flicker) k *= 1 + l.flicker.amp * Math.sin(time * l.flicker.hz * Math.PI * 2);
       pos[i * 4] = ((l.x - sc.x) - W / 2) * zoom + W / 2;
@@ -368,8 +415,8 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform4fv(u.uLPos, pos); gl.uniform4fv(u.uLCol, col);
     gl.uniform1i(u.uN, lights.length);
     gl.uniform3f(u.uAmbient, Math.max(ambient[0], 0.12), Math.max(ambient[1], 0.12), Math.max(ambient[2], 0.12)); // floor 12 percent
-    const rim = hexToRgb(RIM[R.paletteId] || '#ffffff').map((v) => v / 255);
-    gl.uniform3f(u.uRimColor, rim[0], rim[1], rim[2]);
+    const rim = hexRgb(RIM[R.paletteId] || '#ffffff');
+    gl.uniform3f(u.uRimColor, rim[0] / 255, rim[1] / 255, rim[2] / 255);
     gl.uniform1f(u.uRimK, 0.6);
     gl.uniform1i(u.uQuality, QUALITY[R.quality]);
     full(p);
@@ -405,7 +452,10 @@ export function createRenderer(canvas, opts = {}) {
     return R.scale;
   };
 
-  R.stats = () => ({ drawCalls, shapes, passMs: { ...passMs }, quality: R.quality, scale: R.scale });
+  // drawCalls and passes include the lighting module's own (bloom chain and light pass).
+  // cpuMs: CPU work time of the last frame, from begin() to the end of end(). This is the value for
+  // lighting.frame(ms, dt). endMs: the part spent inside end(). passMs: CPU submit time per pass, not GPU time.
+  R.stats = () => ({ drawCalls, passes, shapes, passMs: { ...passMs }, cpuMs, endMs, quality: R.quality, scale: R.scale, dither: { ...dither } });
 
   R.warmUp = function warmUp() {
     // Draw one of each shape type and run every pass, so the driver builds all pipelines now.

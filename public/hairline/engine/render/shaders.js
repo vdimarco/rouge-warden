@@ -188,6 +188,7 @@ uniform ivec2 uCam;       // used by the world-space dither in solid view
 uniform vec3 uClear;
 uniform int uOutline;
 uniform int uLit;         // 1: tLight already holds final palette colours (lighting module)
+uniform float uBand;      // dither band at a ramp step boundary, in steps (0.25 = a quarter step)
 out vec4 o;
 const int B4[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 const float DEPS = 0.5 / 4096.0;
@@ -243,7 +244,8 @@ void main() {
   float idxF = (lum + (A0.g - 0.502)) * 7.0;
   ivec2 dp = (uView == 2) ? t + uCam : t;
   float th = (float(B4[(dp.x & 3) + 4 * (dp.y & 3)]) + 0.5) / 16.0;
-  int idx = int(clamp(floor(idxF + th), 0.0, 7.0));
+  // Flat steps. The Bayer pattern only shows inside a band of uBand steps around a step boundary.
+  int idx = int(clamp(floor(idxF + 0.5 + (th - 0.5) * uBand), 0.0, 7.0));
   int row = int(A0.r * 255.0 + 0.5);
   vec3 col = texelFetch(tRamp, ivec2(idx, row), 0).rgb;
   float mxc = max(max(Lc.r, Lc.g), max(Lc.b, 0.001));

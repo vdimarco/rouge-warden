@@ -12,7 +12,7 @@ export const ROT_STEPS = 24;       // rotation is quantised to 15 degrees
 export const quantRot = (rot) => Math.round(((rot || 0) / (Math.PI * 2)) * ROT_STEPS) * ((Math.PI * 2) / ROT_STEPS);
 
 export function maskFlags(mask) {
-  if (mask == null) return 0;
+  if (!mask) return 0;
   if (typeof mask === 'string') {
     const b = MASK_BITS[mask];
     if (b === undefined) throw new Error('unknown mask ' + mask);
