@@ -19,14 +19,47 @@
   #lost { top: 40%; display: none; }
   body.lost #lost { display: block; }
   body.test #hint, body.test #lost, body.lost #hint { display: none; }
+  /* The arcade's game list: a 44 px target with a smaller drawn chip. A script below keeps it clear of the picture where the
+     window has room above it, and otherwise between the Integrity bar and the top-centre notice. */
+  #games { position: fixed; z-index: 3; left: 20.5%; top: env(safe-area-inset-top, 0px); transform: translateX(-50%); display: grid; place-items: center;
+    min-width: 64px; height: 44px; margin: 0; padding: 0 2px; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #games span { padding: 4px 7px; border: 1px solid #d9772c; background: rgba(4, 8, 12, 0.78); color: #f2a24a;
+    font: 700 11px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; }
+  #games:hover span, #games:focus-visible span { border-color: #3fe0ff; color: #3fe0ff; }
+  #games:focus-visible { outline: none; }
+  body.test #games { display: none; }
   @keyframes hint-fade { to { opacity: 0; visibility: hidden; } }
   @media (prefers-reduced-motion: reduce) { #hint { animation-duration: 0.01s; } }
 </style>
+<script>
+  // Give the address its trailing slash, so the game list knows which cabinet this is.
+  if (location.pathname === '/hairline') history.replaceState(null, '', '/hairline/' + location.search + location.hash);
+</script>
+<script src="/arcade/switch.js"></script>
 </head>
 <body>
 <canvas id="screen" width="480" height="270" tabindex="0" aria-label="Hairline game screen"></canvas>
 <div id="hint"><b>A D</b> move &nbsp; <b>Space</b> jump &nbsp; <b>J</b> needle &nbsp; <b>Shift</b> roll &nbsp; <b>U</b> mirror &nbsp; <b>I</b> flask &nbsp; <b>E</b> print port &nbsp; <b>Esc</b> menu</div>
 <div id="lost" role="status">Paused. The graphics context was lost. The game resumes when it returns.</div>
+<button id="games" type="button" aria-label="Switch game" data-switch><span>GAMES</span></button>
+<script>
+  (() => {
+    const button = document.getElementById('games'), screen = document.getElementById('screen');
+    // The button never takes focus from a click, so the keys stay with the game.
+    button.addEventListener('mousedown', (e) => e.preventDefault());
+    // Above the picture when the window has 44 px there. Otherwise on its top edge, right of the Integrity bar.
+    const place = () => {
+      const r = screen.getBoundingClientRect();
+      if (!r.width) return;
+      const half = button.offsetWidth / 2, x = r.left + r.width * 0.205;
+      button.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
+      button.style.top = r.top >= 44 ? Math.max(0, r.top - 44) + 'px' : '';
+    };
+    addEventListener('resize', place);
+    if (window.ResizeObserver) new ResizeObserver(place).observe(screen);
+    place();
+  })();
+</script>
 <script type="module">
   import { boot } from './engine/views/game.js';
   if (new URLSearchParams(location.search).has('test')) document.body.classList.add('test');

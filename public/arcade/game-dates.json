@@ -251,6 +251,11 @@
       "path": "public/neon-revenant",
       "added": "2026-12-02T11:50:04-05:00",
       "updated": "2026-12-02T11:50:04-05:00"
+    },
+    "hairline": {
+      "path": "public/hairline",
+      "added": "2026-12-03T03:29:13+00:00",
+      "updated": "2026-12-03T14:56:14+00:00"
     }
   }
 }
