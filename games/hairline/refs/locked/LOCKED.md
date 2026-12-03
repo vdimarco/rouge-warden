@@ -39,3 +39,7 @@ Not locked: F2, F3, anchor, probe_copper_wire.jpg.
 - `locked/transistor3d.jpg` (D2): 3D nanosheet stack, gold gate, teal sheets, cyan wires.
 - `locked/hero_sheet.jpg` (r4_H): hero side, front and back in cream. Use this over the gold H1.
 - Candidates, not yet locked: round4 E1 killer particle, E2 via void, E3 SEU ring, E4 hot carrier, B latch-up boss (`generated/round4/`).
+
+## Round 4 locks (user: "lock them all")
+Locked: `enemy_killer_particle.jpg`, `enemy_via_void.jpg`, `enemy_seu_strike.jpg`, `enemy_hot_carrier.jpg`, `boss_latchup.jpg`.
+Note: the hot carrier reads as fire. The engine draws it as a hot orange-white ball with a short bright tail, not flames.
