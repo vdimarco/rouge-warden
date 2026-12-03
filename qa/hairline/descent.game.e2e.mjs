@@ -107,14 +107,18 @@ const page = await open();
   const hB = await page.evaluate(() => window.__hl.frame().hash);
   assert.notEqual(hA, hB);
   await shot(page, 'descent-1-k115-card');
-  // The card and the ruler are in the frame (white UI text and the cyan card frame near the top middle).
-  const top = await page.evaluate(() => Array.from(window.__hl.pixels(120, 60, 240, 34)));
-  let ui = 0, panel = 0;
-  for (let i = 0; i < top.length; i += 4) { const h = hexOf(top, i); if (h === '#e8e4dc') ui++; if (h === '#0b0d14') panel++; }
-  assert.ok(ui > 150 && panel > 3000, `tier card not found (ui ${ui}, panel ${panel})`);
-  const ruler = await page.evaluate(() => Array.from(window.__hl.pixels(8, 228, 150, 30)));
-  let rUi = 0; for (let i = 0; i < ruler.length; i += 4) if (hexOf(ruler, i) === '#e8e4dc') rUi++;
-  assert.ok(rUi > 60, 'scale ruler not found');
+  // The card and the ruler are in the frame: a dark panel with lit text on it (the text colour depends on the light).
+  const inPanel = async (x, y, w, h) => {
+    const px = await page.evaluate((r) => Array.from(window.__hl.pixels(...r)), [x, y, w, h]);
+    let panel = 0, text = 0;
+    for (let i = 0; i < px.length; i += 4) { if (hexOf(px, i) === '#0b0d14') panel++; else if (px[i] + px[i + 1] + px[i + 2] > 380) text++; }
+    return { panel, text };
+  };
+  const card = await inPanel(170, 64, 140, 26), ruler = await inPanel(10, 230, 60, 24);
+  assert.ok(card.panel > 2000 && card.text > 150, `tier card not found (${JSON.stringify(card)})`);
+  assert.ok(ruler.panel > 700 && ruler.text > 40, `scale ruler not found (${JSON.stringify(ruler)})`);
+  const early = await page.evaluate(() => 0);
+  void early;
   s = await step(page, 64);                                   // k 179
   assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 179); assert.equal(s.view, 'side');
   s = await step(page, 1);                                    // k 180: done
