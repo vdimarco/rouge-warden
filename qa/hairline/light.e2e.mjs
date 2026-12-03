@@ -266,11 +266,183 @@ const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: tru
   await R(heroCfg(120));
   ok(await ups() === u3, 'a new list with the same numbers does not send the map');
   const st = await page.evaluate(() => window.__lt.lighting.stats());
-  ok(st.drawCalls === 6 && st.passes === 6, `high quality: 6 draw calls in the module (extract, 2 down, 2 up, light), got ${st.drawCalls}`);
+  ok(st.drawCalls === 5 && st.passes === 5, `high quality: 5 draw calls in the module (halo seed, 3 spread, light), got ${st.drawCalls}`);
   await R({ scene: 'side', quality: 'low' });
   const stLow = await page.evaluate(() => window.__lt.lighting.stats());
-  ok(stLow.drawCalls === 4, `low quality: 4 draw calls (got ${stLow.drawCalls})`);
+  ok(stLow.drawCalls === 4, `low quality: 4 draw calls (halo seed, 2 spread, light), got ${stLow.drawCalls}`);
   await R({ scene: 'side', quality: 'high' });
+}
+
+// ---- Round 4 ----
+// Pixels that differ between two frames, inside a box. Returns counts, the colours of the changed pixels (frame A),
+// the box of the change, and the count of lone pixels (a changed pixel whose 4 neighbours all have another colour).
+const diffOf = async (cfgA, cfgB, box = [0, 0, 480, 270]) => {
+  await R(cfgA);
+  const pal = await page.evaluate(() => window.__lt.offPalette());
+  const A = await page.evaluate(() => Array.from(window.__lt.read(0, 0, 480, 270)));
+  await R(cfgB);
+  const B = await page.evaluate(() => Array.from(window.__lt.read(0, 0, 480, 270)));
+  const key = (b, x, y) => { const i = (y * 480 + x) * 4; return (b[i] << 16) | (b[i + 1] << 8) | b[i + 2]; };
+  const cols = new Map(); let n = 0, lone = 0, outside = 0, x0 = 480, y0 = 270, x1 = -1, y1 = -1;
+  const mask = new Uint8Array(480 * 270);
+  for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) {
+    if (key(A, x, y) === key(B, x, y)) continue;
+    if (x < box[0] || y < box[1] || x >= box[2] || y >= box[3]) { outside++; continue; }
+    mask[y * 480 + x] = 1; n++;
+    const k = key(A, x, y); cols.set(k, (cols.get(k) || 0) + 1);
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    let same = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const qx = x + dx, qy = y + dy; if (qx >= 0 && qy >= 0 && qx < 480 && qy < 270 && key(A, qx, qy) === k) same++; }
+    if (!same) lone++;
+  }
+  const lum = (k) => 0.299 * (k >> 16) + 0.587 * ((k >> 8) & 255) + 0.114 * (k & 255);
+  return { n, lone, outside, pal, cols: [...cols.entries()].sort((a, b) => lum(a[0]) - lum(b[0])), box: [x0, y0, x1, y1], mask, A, key, lum };
+};
+
+// 13. Halo: flat rings, no dither spray (round 4, finding 1)
+{
+  // A dim room, so both rings are lighter than the wall. On a bright wall the dim ring does not show.
+  const base = { scene: 'side', quality: 'high', lights: [], ambient: [0.12, 0.12, 0.12] };
+  const h = await diffOf({ ...base, bloom: 1 }, { ...base, bloom: 0 }, [20, 80, 100, 160]);
+  ok(h.n >= 20 && h.cols.length === 2, `halo is two flat colours (${h.cols.length} colours in ${h.n} pixels)`);
+  ok(h.lone === 0, `halo has no lone pixel, so no checker (${h.lone})`);
+  ok(h.outside === 0 && h.pal === 0, 'halo stays near the lamp and in the palette');
+  // The bright ring is inside the dim ring: its mean distance to the lamp is smaller.
+  const dist = new Map();
+  for (let y = 80; y < 160; y++) for (let x = 20; x < 100; x++) if (h.mask[y * 480 + x]) {
+    const k = h.key(h.A, x, y), d = Math.hypot(x + 0.5 - 60, y + 0.5 - 120);
+    const e = dist.get(k) || [0, 0, 0]; e[0] += d; e[1]++; e[2] = Math.max(e[2], d); dist.set(k, e);
+  }
+  const dim = dist.get(h.cols[0][0]), bright = dist.get(h.cols[1][0]);
+  ok(bright[0] / bright[1] < dim[0] / dim[1] && bright[2] < dim[2], `bright ring is inside the dim ring (mean ${(bright[0] / bright[1]).toFixed(1)} px and ${(dim[0] / dim[1]).toFixed(1)} px)`);
+  const one = await diffOf({ ...base, bloom: 1, glow: { steps: 1 } }, { ...base, bloom: 0 }, [20, 80, 100, 160]);
+  ok(one.cols.length === 1 && one.lone === 0, `setGlow steps 1: one ring colour (${one.cols.length})`);
+  const three = await diffOf({ ...base, bloom: 1, glow: { steps: 3 } }, { ...base, bloom: 0 }, [20, 80, 100, 160]);
+  ok(three.cols.length <= 3 && three.cols.length >= 2 && three.lone === 0, `setGlow steps 3: at most three ring colours (${three.cols.length})`);
+  const wide = await diffOf({ ...base, bloom: 1, glow: { radius: 20 } }, { ...base, bloom: 0 }, [0, 60, 140, 190]);
+  ok(wide.n > h.n * 1.5 && wide.cols.length === 2, `setGlow radius widens the rings (${h.n} to ${wide.n} pixels)`);
+  for (const q of ['low', 'medium']) {
+    const hq = await diffOf({ ...base, quality: q, bloom: 1 }, { ...base, quality: q, bloom: 0 }, [20, 80, 100, 160]);
+    ok(hq.cols.length === 2 && hq.lone === 0, `halo on ${q}: two flat colours, no lone pixel`);
+  }
+  const gs = await page.evaluate(() => window.__lt.lighting.state().glow);
+  ok(gs && gs.band === 0 && gs.steps === 2, 'glow band 0 and 2 steps are the defaults in state()');
+}
+
+// 14. Lit colour stops at the top step of the material ramp (round 4, finding 2)
+{
+  const hex = (h) => { const v = parseInt(h.slice(1), 16); return 0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255); };
+  const maxIn = (x, y, w, h) => page.evaluate(([x, y, w, h]) => {
+    const b = window.__lt.read(x, y, w, h); let m = 0; const s = new Set();
+    for (let i = 0; i < b.length; i += 4) { m = Math.max(m, 0.299 * b[i] + 0.587 * b[i + 1] + 0.114 * b[i + 2]); s.add((b[i] << 16) | (b[i + 1] << 8) | b[i + 2]); }
+    return { m, n: s.size };
+  }, [x, y, w, h]);
+  for (const k of [2.2, 8, 30]) {
+    await R({ scene: 'side', quality: 'high', bloom: 0, opts: { ball: true, hero: true, pillar: false, lamp: false, heroX: 100 },
+      lights: [{ x: 110, y: 200, z: 30, color: '#ffffff', radius: 400, intensity: k, shadow: false }, { x: 150, y: 190, z: 40, color: '#ffffff', radius: 400, intensity: k, shadow: false }] });
+    const hero = await maxIn(95, 216, 10, 16), ball = await maxIn(137, 213, 26, 26), wall = await maxIn(40, 40, 400, 150);
+    ok(hero.m <= hex('#f2e6d0') + 0.5, `light ${k}: hero is never brighter than the top of its ramp (${hero.m.toFixed(1)} of ${hex('#f2e6d0').toFixed(1)})`);
+    ok(ball.m <= hex('#ffd08a') + 0.5, `light ${k}: copper is never brighter than the top of its ramp (${ball.m.toFixed(1)} of ${hex('#ffd08a').toFixed(1)})`);
+    ok(wall.m <= hex('#b6c2c6') + 0.5, `light ${k}: back wall is never brighter than the top of its ramp (${wall.m.toFixed(1)})`);
+    if (k === 8) ok(ball.n >= 3, `light 8: the ball keeps its shading (${ball.n} colours)`);
+    ok(await page.evaluate(() => window.__lt.offPalette()) === 0, `light ${k}: palette only`);
+  }
+  const ts = await page.evaluate(() => window.__lt.lighting.state().tone);
+  ok(ts && ts.knee === 0.8, 'tone knee is exposed in state()');
+}
+
+// 15. Key light: short hard shadows in plan view (round 4, finding 3)
+{
+  const base = { scene: 'plan', quality: 'high', bloom: 0, lights: [], ambient: [0.9, 0.9, 0.9], opts: { tallH: 24, lowH: 8 } };
+  const key = { dir: 0, length: 0.5, maxLength: 16, steps: 2, tip: 2 };
+  const d = await diffOf({ ...base, key }, base);
+  ok(d.n > 150 && d.outside === 0 && d.pal === 0, `key light changes ${d.n} pixels, all in the palette`);
+  // Light travels to +x. Tall block: x 152..167, y 127..142. Low block: x 312..327.
+  const run = (y, xa) => { let n = 0; for (let x = xa; x < xa + 40; x++) if (d.mask[y * 480 + x]) n++; return n; };
+  const tall = run(135, 168), low = run(135, 328);
+  ok(tall >= 10 && tall <= 12, `24 px block throws a shadow near 11 px (${tall})`);
+  ok(low >= 2 && low <= 4 && low < tall, `8 px block throws a shorter shadow (${low})`);
+  let wrong = 0, rows = 0;
+  for (let y = 0; y < 270; y++) { let any = 0; for (let x = 0; x < 300; x++) if (d.mask[y * 480 + x]) { any = 1; if (x < 168 || x > 180 || y < 127 || y > 142) wrong++; } rows += any; }
+  ok(wrong === 0 && rows === 16, `hard edge: the shadow is as high as the block (${rows} rows) and falls only away from the light (${wrong} pixels elsewhere)`);
+  ok(d.cols.length === 2 && d.lone === 0, `shadow is two flat colours, no dither (${d.cols.length} colours, ${d.lone} lone pixels)`);
+  // Darker than the lit floor, and the tip is the lighter of the two.
+  const floor = d.lum(d.key(d.A, 100, 60));
+  ok(d.lum(d.cols[1][0]) < floor && d.lum(d.cols[0][0]) < d.lum(d.cols[1][0]), 'both shadow colours are darker than the lit floor');
+  ok(d.key(d.A, 169, 135) === d.cols[0][0] && d.key(d.A, 167 + tall, 135) === d.cols[1][0], 'the core is two steps down, the tip one step down');
+  const one = await diffOf({ ...base, key: { ...key, steps: 1 } }, base);
+  ok(one.cols.length === 1 && one.cols[0][0] === d.cols[1][0], 'steps 1: one colour, one step down');
+  const down = await diffOf({ ...base, key: { ...key, dir: Math.PI / 2 } }, base);
+  ok(down.box[1] >= 143 && down.box[0] >= 152 && down.n > 150, `dir PI/2: the shadow falls below the blocks (from y ${down.box[1]})`);
+  const lowQ = await diffOf({ ...base, quality: 'low', key }, { ...base, quality: 'low' });
+  ok(Math.abs(lowQ.n - d.n) <= d.n * 0.25 && lowQ.cols.length <= 2, `low quality keeps the shadow (${lowQ.n} pixels)`);
+  // A warm key with intensity lights the floor too; the shadow stays.
+  await R({ ...base, key: { ...key, color: '#ffd08a', intensity: 0.6 } });
+  const litFloor = await luma(100, 60), shade = await luma(170, 131, 4, 8);
+  await R(base);
+  ok(litFloor > await luma(100, 60) && shade < litFloor - 6, 'key intensity lights the floor and the shadow stays darker');
+  await R({ ...base, key });
+  const st = await page.evaluate(() => ({ s: window.__lt.lighting.stats(), k: window.__lt.lighting.state().key }));
+  ok(st.s.key === true && st.s.drawCalls === 5 && st.k && st.k.dir === 0, 'the key light adds no draw call and shows in stats() and state()');
+  await shot('plan-key');
+  await R(base);
+  ok((await page.evaluate(() => window.__lt.lighting.stats())).key === false, 'setKeyLight(null) turns it off');
+}
+
+// 16. Cone light: a beam in flat steps and a pool on the floor (round 4, finding 4)
+{
+  const base = { scene: 'side', quality: 'high', bloom: 0, lights: [], ambient: [0.3, 0.3, 0.3], opts: { ball: false, pillar: false, lamp: false } };
+  const cone = { kind: 'cone', x: 240, y: 40, dir: Math.PI / 2, cone: 0.8, length: 200, z: 5, steps: 3, color: '#ffd08a', intensity: 1,
+    ramp: ['#1a4350', '#1f5a66', '#2b7b86'], light: 0, pool: { color: '#ffd08a', radius: 70, depth: 24, intensity: 2.5 } };
+  const d = await diffOf({ ...base, lights: [cone] }, base, [0, 16, 480, 240]);
+  ok(d.n > 4000 && d.pal === 0, `cone beam draws on the back wall (${d.n} pixels), palette only`);
+  ok(d.cols.length === 3, `beam is three flat steps (${d.cols.length} colours)`);
+  ok(d.lone <= d.n * 0.002, `beam has no dither spray (${d.lone} lone pixels of ${d.n})`);
+  const want = ['#1a4350', '#1f5a66', '#2b7b86'].map((h) => parseInt(h.slice(1), 16));
+  ok(d.cols.every((c) => want.includes(c[0])), 'beam uses its own ramp colours');
+  // Bright near the lamp, dimmer at the far end and at the edges.
+  const at = (x, y) => d.lum(d.key(d.A, x, y));
+  ok(at(240, 60) > at(240, 225), 'beam fades along its length');
+  let edgeX = 240; while (d.mask[150 * 480 + edgeX + 1]) edgeX++;
+  ok(at(240, 150) > at(edgeX, 150), `beam is dimmer at its edge (x ${edgeX})`);
+  let in0 = 0; for (let x = 0; x < 480; x++) if (d.mask[30 * 480 + x]) in0++;
+  ok(in0 === 0 && d.box[1] >= 40, 'no beam above the lamp');
+  const two = await diffOf({ ...base, lights: [{ ...cone, steps: 2 }] }, base, [0, 16, 480, 240]);
+  ok(two.cols.length === 2, `steps 2: two flat colours (${two.cols.length})`);
+  // The pool: the floor under the beam is lighter than the floor away from it. The floor is in front of the beam.
+  await R({ ...base, lights: [cone] });
+  const pool = await luma(232, 241, 16, 3), away = await luma(60, 241, 16, 3);
+  const st = await page.evaluate(() => window.__lt.lighting.stats());
+  await R(base);
+  const before = await luma(232, 241, 16, 3);
+  ok(pool > away + 6 && pool > before + 6, `warm pool where the beam meets the floor (pool ${pool.toFixed(1)}, away ${away.toFixed(1)})`);
+  ok(st.cones === 1 && st.lights === 0 && st.drawCalls === 5, 'a cone uses no point light slot and no draw call');
+  // A beam plane behind the back wall draws nothing on it.
+  const hidden = await diffOf({ ...base, lights: [{ ...cone, z: -50, pool: null }] }, base, [0, 16, 480, 240]);
+  ok(hidden.n === 0, `a beam behind the wall is hidden (${hidden.n} pixels)`);
+  await R({ ...base, lights: [cone] });
+  await shot('side-cone');
+}
+
+// 17. Dither band: at most a few pixels wide (round 4, finding 1)
+{
+  const cfg = { scene: 'side', quality: 'high', bloom: 0, opts: { ball: false, pillar: false, lamp: false },
+    lights: [{ x: 60, y: 120, z: 0, color: '#ffffff', radius: 420, intensity: 2.2, shadow: false }] };
+  // Longest run, along a row, of pixels that differ from both row neighbours: the width of a dither band.
+  // Rows near the light row only (y 114 to 126), so the row crosses each band straight on.
+  const widest = async (c) => { await R(c); return page.evaluate(() => {
+    const b = window.__lt.read(16, 24, 448, 200); let best = 0;
+    for (let y = 90; y <= 102; y += 2) { let run = 0;
+      for (let x = 1; x < 447; x++) { const o = (y * 448 + x) * 4;
+        const eq = (p) => b[o] === b[p] && b[o + 1] === b[p + 1] && b[o + 2] === b[p + 2];
+        if (eq(o - 4) || eq(o + 4)) run = 0; else { run++; if (run > best) best = run; } } }
+    return best; }); };
+  const def = await widest(cfg), old = await widest({ ...cfg, dither: { band: 1 } }), hard = await widest({ ...cfg, dither: { band: 0 } });
+  ok(def <= 6, `default: a dither band is at most a few pixels wide (longest alternating run ${def} px)`);
+  ok(old > def * 2, `band 1 has no pixel limit (run ${old} px)`);
+  ok(hard <= 1, `band 0: hard steps (run ${hard} px)`);
+  const s = await page.evaluate(() => { window.__lt.lighting.setDither({ band: 0.25, px: 2 }); return window.__lt.lighting.state().dither; });
+  ok(s.px === 2 && s.band === 0.25, 'the pixel limit is exposed in state()');
 }
 
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));

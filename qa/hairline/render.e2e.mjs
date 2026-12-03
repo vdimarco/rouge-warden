@@ -375,6 +375,66 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   await page.close();
 }
 
+// Round 4: the frame's key light and cone lights reach the lighting module. The built-in pass ignores both.
+{
+  const page = await open('B1', '&lit');
+  const r = await page.evaluate(() => {
+    const s = window.__selftest, rr = s.renderer, lg = s.lighting, out = {};
+    const cone = { kind: 'cone', x: 200, y: 40, length: 120, z: 2000, color: '#ffd08a' };
+    const pts = []; for (let i = 0; i < 18; i++) pts.push({ x: 20 + i * 20, y: 100, z: 20, color: '#ffd08a', radius: 60, intensity: 0.4 });
+    const draw = (view, extra) => {
+      const cam = { x: 0, y: 0, zoom: 1, view };
+      rr.begin({ camera: cam, time: 0, dt: 1 / 60, ambient: [0.3, 0.32, 0.34], lights: pts.concat([cone]), occluders: [], ...extra });
+      rr.drawShape(s.scene(0, cam)); rr.end();
+      return { st: lg.stats(), key: lg.state().key, rs: rr.stats() };
+    };
+    out.plan = draw('plan', { key: { dir: 0.75 * Math.PI, length: 0.5, maxLength: 14 } });
+    out.next = draw('plan', {});
+    out.side = draw('side', {});
+    return out;
+  });
+  assert.equal(r.plan.st.key, true, 'frame.key turns the key light on');
+  assert.ok(Math.abs(r.plan.key.dir - 0.75 * Math.PI) < 1e-9);
+  assert.equal(r.next.st.key, false, 'a frame with no key turns it off');
+  assert.equal(r.next.key, null);
+  assert.equal(r.side.st.cones, 1, 'the cone light reaches the module after 18 point lights');
+  assert.equal(r.side.st.lights, 16, 'point lights are still cut to 16');
+  assert.equal(r.plan.rs.drawCalls, 8, 'key light and cone add no draw call');
+  const page2 = await open('B1');
+  const b = await page2.evaluate(() => {
+    const s = window.__selftest, rr = s.renderer, cam = { x: 0, y: 0, zoom: 1, view: 'plan' };
+    rr.begin({ camera: cam, time: 0, dt: 1 / 60, ambient: [0.3, 0.32, 0.34], key: { dir: 0 }, occluders: [],
+      lights: [{ kind: 'cone', x: 200, y: 40, length: 120 }, { x: 100, y: 100, z: 20, color: '#ffd08a', radius: 60, intensity: 1 }] });
+    rr.drawShape(s.scene(0, cam)); rr.end();
+    return rr.stats();
+  });
+  assert.equal(b.drawCalls, 4, 'built-in pass: a key and a cone are ignored, no error');
+  ok('frame.key and cone lights pass through the renderer to the lighting module; the built-in pass ignores them');
+  await page.close(); await page2.close();
+}
+
+// Round 4 (integration): setPalette empties the ramp table. A refill to the same number of rows is a new table, and
+// the lighting module must get it. Before the fix it kept the old rows when the count was equal (red HUD text in the game).
+{
+  const page = await open('B1', '&lit');
+  const r = await page.evaluate(() => {
+    const s = window.__selftest, rr = s.renderer, cam = { x: 0, y: 0, zoom: 1, view: 'side' };
+    const hex = (p) => '#' + [p[0], p[1], p[2]].map((v) => v.toString(16).padStart(2, '0')).join('');
+    const draw = (c) => {
+      rr.begin({ camera: cam, time: 0, dt: 1 / 60, ambient: [1, 1, 1], lights: [], occluders: [] });
+      rr.drawShape([{ type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, palette: c, normalMode: 'flat', z: 0, mask: 'noglow' }]); rr.end();
+      return { px: hex(rr.readPixels(240, 135, 1, 1)), rows: rr.ramps ? rr.ramps.count : null };
+    };
+    rr.setPalette('B1'); const a = draw('#ff5a2a');
+    rr.setPalette('B1'); const b = draw('#3fe0ff');
+    return { a, b };
+  });
+  assert.equal(r.a.px, '#ff5a2a');
+  assert.equal(r.b.px, '#3fe0ff', 'after setPalette the lighting module draws with the new rows, not the old ones');
+  ok('setPalette and a refill to the same row count: the lighting module gets the new ramp rows');
+  await page.close();
+}
+
 // Per-frame work (AUDIT E5, E6) and stats.
 {
   const page = await open('B1', '&lit');
@@ -404,8 +464,8 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   assert.equal(r.sameUploads, 0, 'occluder map sent again with no change');
   assert.equal(r.camUploads, 1, 'a camera move of 1 px sends the occluder map once');
   assert.equal(r.moveUploads, 2, 'a moved occluder sends the map once');
-  // 1 shape batch + 6 in the lighting module (extract, 2 down, 2 up, light) + resolve + blit.
-  assert.equal(r.lit.drawCalls, 9); assert.equal(r.lit.passes, 9);
+  // 1 shape batch + 5 in the lighting module (halo seed, 3 spread, light) + resolve + blit.
+  assert.equal(r.lit.drawCalls, 8); assert.equal(r.lit.passes, 8);
   assert.ok(r.lit.cpuMs >= r.lit.endMs && r.lit.endMs > 0, 'cpuMs covers begin to end');
   assert.ok(r.lit.passMs.bloom >= 0 && r.lit.passMs.light >= 0);
   const page2 = await open('B1');
@@ -460,7 +520,7 @@ for (const view of ['side', 'plan', 'solid']) {
     return { chk, flat, n, stats: window.__hl.renderer.stats() };
   });
   assert.ok(r.chk <= r.n * 0.1, `game ${view}: ${r.chk} of ${r.n} patches are checker patches`);
-  assert.equal(r.stats.drawCalls, 9, `game ${view}: draw calls`);
+  assert.equal(r.stats.drawCalls, 8, `game ${view}: draw calls`);
   ok(`game ${view}: ${r.chk} of ${r.n} patches are checker (${r.flat} are 90% one colour); ${r.stats.shapes} shapes, ${r.stats.drawCalls} draw calls, ${r.stats.passes} passes`);
   await page.close();
 }

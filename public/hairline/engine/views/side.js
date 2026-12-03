@@ -2,9 +2,12 @@
 // Look target: games/hairline/refs/locked/anchor.jpg. Views only fill the G-buffer and the light list.
 //
 // Layers, back to front (the parallax factor is how much of the camera move a layer follows):
-//   backdrop and light shaft (1.0), wall traces (0.3), far pillars (0.45), mid pipes (0.7),
+//   back wall (1.0), wall traces (0.3), far machines and ducts (0.45), mid pipes and tanks (0.7),
 //   level (1.0), hero and particles, near silhouettes (1.25).
-// Far layers use darker and cooler ramps and have no outline. That is the depth fog.
+// The far layer is flat dark copper with no outline and no lamp light (palette fog). The mid layer is
+// lit copper with no outline. Level pieces have a 1 px outline in one colour (OUTLINE).
+// The stage lamp is a cone light (API.md, round 4): a beam in flat steps on the back wall, behind
+// every other layer, and a warm pool on the top face of the stage.
 // The level art is built once per room (buildStatic). A frame only moves the parallax layers and adds
 // the hero, the particles and the shell extras.
 
@@ -18,7 +21,21 @@ const W = 480, H = 270;
 const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 const HERO_MASK = Object.freeze(['outline', 'noglow']);
 const HERO_MASK_OCC = Object.freeze(['outline', 'occluder', 'noglow']);
+const HERO_NOGLOW = Object.freeze(['noglow']);
+// The visor core keeps its colour here but throws no halo: at k 1 its halo left stray pixels in front of the face.
+const CORE_EM = Object.freeze({ color: '#e8ffff', k: 0.3 });
 const CYAN = '#3fe0ff';
+// Every outlined level piece starts its ramp with this colour, so all level outlines are the same.
+export const OUTLINE = '#1a1220';
+// Gold for outlined pieces (LOOK.gold starts with a brown, which gave a brown outline).
+const GOLD = Object.freeze([OUTLINE, '#a2501f', '#d9772c', '#f2a24a', '#ffd08a', '#ffd08a']);
+// The stage lamp hangs over the centre of the stage. The beam plane is just in front of the back wall.
+export const LAMP = Object.freeze({ x: 320, y: 63, beamZ: -90 });
+// Far layer colours: copper seen through a lot of fluid. Dark to light.
+const FAR = Object.freeze({ shade: '#1a1220', body: '#3a1d10', lit: '#6b3216' });
+export const FAR_COLUMNS = Object.freeze([40, 148, 404, 540]);
+// Mid layer ramp: one tone brighter than the far layer and one darker than the level copper. No outline.
+const MID = Object.freeze(['#04080c', '#3a1d10', '#6b3216', '#a2501f', '#d9772c']);
 
 export function createSideView() {
   let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
@@ -31,7 +48,7 @@ export function createSideView() {
   let stBack = [], stLevel = [], stNear = [], moving = [];
   // Reused each frame.
   const dyn = [], lights = [];
-  const fill = { x: 0, y: 0, z: 0, color: '#f2e6d0', radius: 64, intensity: 0.7, shadow: false, id: 'fill' };
+  const fill = { x: 0, y: 0, z: 0, color: '#f2e6d0', radius: 34, intensity: 0.7, shadow: false, id: 'fill' };
   const shadowRec = { type: 'rbox', x: 0, y: 0, w: 16, h: 2, r: 1, palette: '#3a1d10', normalMode: 'flat', z: 99 };
   const occluders = [];
   const frame = {
@@ -130,18 +147,81 @@ export function createSideView() {
   }
 
   function buildBackdrop(out) {
-    // The back wall is as wide as the room. Flat teal bands: no lamp reaches it.
+    // The back wall is as wide as the room. Flat teal bands. The lamp beam is drawn on it by the cone light,
+    // so every shape here has a z under LAMP.beamZ.
     flat(out, -8, -8, room.widthPx + 16, H + 16, '#12303a', -95);
     flat(out, -8, -8, room.widthPx + 16, 26, '#0c1c26', -94);
-    // The light shaft over the stage: three nested bands, widest at the floor.
-    const shaft = (x0, x1, x2, x3, hex, z) => out.push({ type: 'poly', x: 320, y: 104, pts: [x0 - 320, -112, x1 - 320, -112, x2 - 320, 108, x3 - 320, 108], palette: hex, normalMode: 'flat', z });
-    shaft(256, 384, 452, 188, '#1a4350', -93);
-    shaft(286, 354, 404, 236, '#1f5a66', -92);
-    shaft(310, 330, 352, 288, '#2b7b86', -91);
+    // Wall plates: a dark seam every 128 px and a dark skirting band low on the wall.
+    for (let x = 64; x < room.widthPx; x += 128) flat(out, x, 18, 1, 190, '#0c1c26', -94);
+    flat(out, -8, 196, room.widthPx + 16, 40, '#0c1c26', -94);
+    flat(out, -8, 195, room.widthPx + 16, 1, '#1a4350', -94);
+  }
+
+  // Far layer piece: a flat-sided machine column with two collars and a dim lamp. One flat colour per face.
+  function farColumn(out, bx) {
+    flat(out, bx - 22, -8, 44, H + 16, FAR.body, -70);
+    flat(out, bx - 22, -8, 1, H + 16, FAR.lit, -70);
+    flat(out, bx + 17, -8, 5, H + 16, FAR.shade, -70);
+    for (const cy of [52, 138]) {
+      flat(out, bx - 27, cy, 54, 12, FAR.body, -68);
+      flat(out, bx - 27, cy, 54, 2, FAR.lit, -68);
+      flat(out, bx - 27, cy + 10, 54, 2, FAR.shade, -68);
+      flat(out, bx - 22, cy + 12, 44, 3, FAR.shade, -69);
+      flat(out, bx - 19, cy + 5, 2, 2, FAR.lit, -67); flat(out, bx + 17, cy + 5, 2, 2, FAR.lit, -67);
+    }
+    // A dim lamp. It is far away, so it is small and weak.
+    flat(out, bx - 5, 88, 10, 22, FAR.shade, -68, { r: 3 });
+    flat(out, bx - 2, 92, 4, 14, '#0b5a73', -67, { r: 2 });
+    out.push({ type: 'rbox', x: bx, y: 99, w: 2, h: 10, r: 1, palette: '#1596b8', normalMode: 'flat', z: -66, emissive: { color: '#1596b8', k: 0.3 } });
+  }
+  // Far layer piece: a duct between two columns with a machine box that hangs from it.
+  function farDuct(out, x0, x1, y, boxX) {
+    flat(out, x0, y, x1 - x0, 9, FAR.body, -72);
+    flat(out, x0, y, x1 - x0, 2, FAR.lit, -72);
+    flat(out, x0, y + 7, x1 - x0, 2, FAR.shade, -72);
+    for (let x = x0 + 14; x < x1 - 8; x += 26) flat(out, x, y - 1, 4, 11, FAR.shade, -71);
+    // The box: a cabinet with a dark door, a lit top edge and one amber pilot light.
+    flat(out, boxX - 3, y + 9, 6, 8, FAR.shade, -71);
+    flat(out, boxX - 17, y + 17, 34, 30, FAR.body, -71, { r: 2 });
+    flat(out, boxX - 16, y + 17, 32, 2, FAR.lit, -70);
+    flat(out, boxX - 12, y + 24, 16, 17, FAR.shade, -70);
+    flat(out, boxX + 8, y + 24, 5, 2, FAR.lit, -70);
+    flat(out, boxX + 8, y + 29, 5, 2, FAR.lit, -70);
+    out.push({ type: 'rbox', x: boxX + 10.5, y: y + 38, w: 3, h: 3, r: 1, palette: '#a2501f', normalMode: 'flat', z: -69, emissive: { color: '#a2501f', k: 0.3 } });
+    // A drain pipe from the box to the floor.
+    flat(out, boxX - 9, y + 47, 4, H, FAR.body, -72);
+    flat(out, boxX - 9, y + 47, 1, H, FAR.lit, -72);
+  }
+
+  // Mid layer piece: a copper tank on legs with two bands, a gauge and a feed pipe to the ceiling. Lit.
+  function midTank(out, cx, top, w, h, tag) {
+    const a = out.length, z = -52, R = MID;
+    rect(out, cx - 2, -8, 5, top + 10, R, 5, z - 1);
+    rect(out, cx - 2, -8, 1, top + 10, R, 7, z - 1);
+    rect(out, cx - w / 2, top, w, h, R, 5, z, { r: 5 });
+    rect(out, cx - w / 2 + 2, top + 3, 2, h - 8, R, 7, z);                       // lit left side
+    rect(out, cx + w / 2 - 5, top + 3, 4, h - 6, R, 4, z);                       // shaded right side
+    for (const by of [top + 10, top + h - 14]) { rect(out, cx - w / 2 - 1, by, w + 2, 3, R, 6, z + 1); rect(out, cx - w / 2 - 1, by + 3, w + 2, 1, R, 3, z + 1); }
+    out.push({ type: 'circle', x: cx - 1, y: top + h / 2, w: 11, ramp: R, step: B(3), normalMode: 'flat', z: z + 1 });
+    out.push({ type: 'circle', x: cx - 1, y: top + h / 2, w: 7, ramp: LOOK.panel, step: B(4), normalMode: 'flat', z: z + 2 });
+    out.push({ type: 'rbox', x: cx - 0.5, y: top + h / 2 - 1, w: 1, h: 3, r: 0, palette: '#ffb23d', normalMode: 'flat', z: z + 3, emissive: { color: '#ffb23d', k: 0.3 } });
+    for (const lx of [cx - w / 2 + 3, cx + w / 2 - 7]) rect(out, lx, top + h, 4, H, R, 4, z - 1);
+    for (let i = a; i < out.length; i++) tag(out[i]);
+  }
+  // Mid layer piece: a valve wheel on a pipe.
+  function midValve(out, x, y, tag) {
+    const a = out.length;
+    rect(out, x - 6, y - 5, 12, 10, MID, 5, -48, { r: 1 });
+    rect(out, x - 6, y - 5, 12, 2, MID, 7, -48);
+    out.push({ type: 'ring', x, y, w: 17, h: 2, ramp: MID, step: B(6), normalMode: 'flat', z: -47 });
+    rect(out, x - 7, y - 1, 14, 2, MID, 6, -47);
+    rect(out, x - 2, y - 2, 4, 4, MID, 7, -46, { r: 1 });
+    for (let i = a; i < out.length; i++) tag(out[i]);
   }
 
   function buildFar(out, tag) {
-    // Wall traces (the anchor has thin routed lines on the back wall). Dark, so they show on every band.
+    // Wall traces (the anchor has thin routed lines on the back wall). Dark, so they show on every band
+    // and on the lamp beam.
     const lines = [
       [[30, 40], [30, 96], [78, 96]], [[150, 0], [150, 58], [182, 90], [182, 150]], [[262, 20], [262, 120]],
       [[392, 0], [392, 70], [420, 98], [420, 170]], [[470, 60], [520, 60], [520, 130]], [[560, 0], [560, 44]],
@@ -158,34 +238,35 @@ export function createSideView() {
       out.push({ type: 'circle', x: e[0], y: e[1], w: 5, palette: '#0c1c26', normalMode: 'flat', z: -85 });
     }
     for (let i = t0; i < out.length; i++) tag(out[i], 0.3);
-    // Far pillars: flat-sided, dark and cool. No outline, no lamp light.
+    // Far layer (0.45): machine columns, and ducts with a hanging cabinet between them. Dark copper,
+    // flat colours, no outline, no lamp light. The bay over the stage stays open for the beam.
     const p0 = out.length;
-    for (const bx of [84, 236, 404, 556]) {
-      flat(out, bx - 22, -8, 44, H + 16, '#0c1c26', -70);
-      flat(out, bx - 22, -8, 3, H + 16, '#1a4350', -70);
-      flat(out, bx + 8, -8, 14, H + 16, '#08121a', -70);
-      for (const cy of [52, 138]) {
-        flat(out, bx - 27, cy, 54, 12, '#08121a', -68);
-        flat(out, bx - 27, cy, 54, 2, '#1a4350', -68);
-        flat(out, bx - 27, cy + 10, 54, 2, '#04080c', -68);
-        flat(out, bx - 22, cy + 12, 44, 3, '#04080c', -69);
-        flat(out, bx - 19, cy + 5, 2, 2, '#12303a', -67); flat(out, bx + 17, cy + 5, 2, 2, '#12303a', -67);
-      }
-      // A dim lamp. It is far away, so it is small and weak.
-      flat(out, bx - 5, 88, 10, 22, '#04080c', -68, { r: 3 });
-      flat(out, bx - 2, 92, 4, 14, '#0b5a73', -67, { r: 2 });
-      out.push({ type: 'rbox', x: bx, y: 99, w: 2, h: 10, r: 1, palette: '#1596b8', normalMode: 'flat', z: -66, emissive: { color: '#1596b8', k: 0.3 } });
-    }
+    // This layer moves up to 88 px against the level. No column may cross the beam at any camera place,
+    // because the beam is on the wall behind it: columns stay out of world x 285 to 355.
+    for (const bx of FAR_COLUMNS) farColumn(out, bx);
+    farDuct(out, 62, 126, 22, 94);
+    farDuct(out, 426, 518, 30, 472);
     for (let i = p0; i < out.length; i++) tag(out[i], 0.45);
-    // Mid layer: copper pipes, between the far pillars and the level.
+    // Mid layer (0.7): copper pipes, valves and tanks between the far machines and the level. Lit by the lamps.
     const m0 = out.length;
-    const mid = (pts) => pipe(out, pts, 6, LOOK.mid, 4, -50, (r) => { r.height = 20; });
+    const mt = (r) => { r.height = 20; };
+    const mid = (pts, th = 6) => pipe(out, pts, th, MID, 5, -50, mt);
     mid([[-20, 30], [34, 30], [34, 0]]);
     mid([[-20, 104], [22, 104], [22, 150], [-20, 150]]);
     mid([[176, 0], [176, 72]]);
     mid([[450, 0], [450, 36], [478, 36], [478, 150], [462, 150], [462, 216]]);
     mid([[620, 60], [580, 60], [580, 0]]);
-    for (const [x, y] of [[176, 72], [462, 204]]) block(out, x - 6, y - 4, 12, 8, { ramp: LOOK.mid, base: 5, z: -48, mask: 'none', height: 20 });
+    // A long feed line low on the wall, with an elbow down behind the deck at each end.
+    mid([[52, 240], [52, 184], [206, 184], [206, 240]], 4);
+    mid([[540, 240], [540, 176], [640, 176]], 4);
+    for (const [x, y] of [[176, 72], [462, 204]]) block(out, x - 6, y - 4, 12, 8, { ramp: MID, base: 6, z: -48, mask: 'none', height: 20 });
+    for (const [x, y] of [[478, 60], [478, 128], [22, 126], [100, 184], [160, 184], [590, 176]]) {
+      const horiz = y === 184 || y === 176;
+      block(out, x - (horiz ? 3 : 5), y - (horiz ? 4 : 3), horiz ? 6 : 10, horiz ? 8 : 6, { ramp: MID, base: 6, z: -48, mask: 'none', height: 20, lip: 1, under: 1 });
+    }
+    midValve(out, 478, 96, mt);
+    midTank(out, 132, 108, 30, 58, mt);
+    midTank(out, 596, 92, 26, 50, mt);
     for (let i = m0; i < out.length; i++) tag(out[i], 0.7);
   }
 
@@ -229,25 +310,35 @@ export function createSideView() {
         }
       }
     }
-    // The stage (the anchor's centre piece): a wide drum under a plate, with an amber inlay.
-    const SX0 = 14 * T, SX1 = 26 * T, SY = 13 * T;
-    block(out, SX0 + 6, SY + 5, SX1 - SX0 - 12, 58, { base: 5, z: 2, lip: 0, under: 0, r: 2 });
-    rect(out, SX0 + 7, SY + 5, SX1 - SX0 - 14, 3, LOOK.copperLo, 5, 2, { mask: 'outline', material: 1 });      // the plate shades the drum
-    rect(out, SX0 + 7, SY + 46, SX1 - SX0 - 14, 17, LOOK.copperLo, 5, 2, { mask: 'outline', material: 1 });
-    rect(out, SX0 + 7, SY + 46, SX1 - SX0 - 14, 1, LOOK.copper, 6, 2, { mask: 'outline', material: 1 });
+    // The stage (the anchor's centre piece): a drum, a plate rim, and a lit top face seen from a little above.
+    const SX0 = 14 * T, SX1 = 26 * T, SY = 13 * T, SW = SX1 - SX0, SCX = (SX0 + SX1) / 2;
+    block(out, SX0 + 6, SY + 7, SW - 12, 56, { base: 4, z: 2, lip: 0, under: 0, r: 2 });
+    rect(out, SX0 + 7, SY + 7, SW - 14, 3, LOOK.copperLo, 5, 2, { mask: 'outline', material: 1 });      // the plate shades the drum
+    rect(out, SX0 + 7, SY + 46, SW - 14, 17, LOOK.copperLo, 5, 2, { mask: 'outline', material: 1 });
+    rect(out, SX0 + 7, SY + 46, SW - 14, 1, LOOK.copper, 6, 2, { mask: 'outline', material: 1 });
     for (let i = 0; i < 4; i++) inset(out, SX0 + 16 + i * 42, SY + 20, 34, 14, 2);
-    for (let i = 0; i < 5; i++) rivet(out, SX0 + 11 + i * 42, SY + 27, LOOK.copper, 5, 2);
-    for (let x = SX0 + 14; x < SX1 - 8; x += 21) rivet(out, x, SY + 13, LOOK.copper, 5, 2);
-    for (let x = SX0 + 24; x < SX1 - 8; x += 21) rivet(out, x, SY + 41, LOOK.copper, 5, 2);
+    for (let i = 0; i < 5; i++) rivet(out, SX0 + 11 + i * 42, SY + 27, LOOK.copper, 4, 2);
+    for (let x = SX0 + 14; x < SX1 - 8; x += 21) rivet(out, x, SY + 14, LOOK.copper, 4, 2);
+    for (let x = SX0 + 24; x < SX1 - 8; x += 21) rivet(out, x, SY + 41, LOOK.copper, 4, 2);
     // A round hatch on the drum.
     out.push({ type: 'circle', x: SX0 + 150, y: SY + 54, w: 15, ramp: LOOK.copper, step: B(5), normalMode: 'flat', mask: 'outline', material: 6, z: 3 });
     out.push({ type: 'ring', x: SX0 + 150, y: SY + 54, w: 11, h: 2, ramp: LOOK.copper, step: B(3), normalMode: 'flat', z: 4 });
     rect(out, SX0 + 148, SY + 49, 4, 2, LOOK.copper, 7, 4);
-    // The plate. Its top is the walk line of the stage tiles.
-    block(out, SX0, SY, SX1 - SX0, 6, { base: 6, z: 5, lip: 2, under: 2, r: 2, mask: ['outline'], material: 7 });
-    rect(out, SX0 + 34, SY, SX1 - SX0 - 68, 2, LOOK.gold, 7, 5, { mask: 'outline', material: 7, emissive: { color: '#ffd08a', k: 0.22 } });
-    rect(out, SX0 + 34, SY + 2, SX1 - SX0 - 68, 1, LOOK.gold, 5, 5, { mask: 'outline', material: 7 });
-    for (let x = SX0 + 10; x < SX1 - 4; x += 24) rect(out, x, SY + 3, 2, 1, LOOK.copperLo, 5, 5, { mask: 'outline', material: 7 });
+    // The rim of the plate: its edge, with a dark underside. The top face lies over its upper half.
+    block(out, SX0, SY - 1, SW, 9, { base: 5, z: 4, lip: 0, under: 2, r: 2, mask: 'outline', material: 7 });
+    for (let x = SX0 + 10; x < SX1 - 4; x += 24) rect(out, x, SY + 5, 2, 1, LOOK.copperLo, 5, 4, { mask: 'outline', material: 7 });
+    // The top face: a flat octagon 10 px high (a disc seen from a little above). The walk line (SY) runs
+    // through it, so the hero stands on the face, not on its far edge. A groove and a gold inner disc
+    // are the rings of the anchor's stage. The pool of the stage lamp lights it in flat steps.
+    const face = (hw, hh, cut, ramp, base, z) => out.push({
+      type: 'poly', x: SCX, y: SY - 1, pts: [-hw, 0, -hw + cut, -hh, hw - cut, -hh, hw, 0, hw - cut, hh, -hw + cut, hh],
+      ramp, step: B(base), normalMode: 'flat', mask: 'outline', material: 7, z,
+    });
+    // The z steps are under 0.25, so the outline pass draws no line between the rim, the face and its rings.
+    face(SW / 2 - 1, 5, 10, LOOK.copper, 4, 4.05);
+    face(SW / 2 - 17, 3, 7, LOOK.copper, 2, 4.1);
+    face(SW / 2 - 21, 2, 6, GOLD, 4, 4.15);
+    for (const dx of [-84, -56, -28, 28, 56, 84]) rect(out, SCX + dx - 1, SY - 5, 2, 1, LOOK.copperLo, 5, 4.2, { mask: 'outline', material: 7 });
     // Ramps up to the stage: a wedge with a lit slope edge.
     for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
       const k = room.tiles[y * room.w + x];
@@ -264,10 +355,14 @@ export function createSideView() {
       for (const bx of [px + 2, px + pw - 5]) rect(out, bx, py + 7, 3, 4, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
       for (let x = px + 7; x < px + pw - 3; x += 12) rect(out, x, py + 3, 2, 1, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
     }
-    // The probe that hangs over the stage (the anchor has it at the top centre). Its tip is the stage lamp.
-    pipe(out, [[320, -8], [320, 22], [330, 22], [330, 56]], 6, LOOK.copperLo, 5, -40, (r) => { r.mask = 'outline'; r.material = 9; r.z = -40; });
-    out.push({ type: 'circle', x: 330, y: 64, w: 12, ramp: LOOK.copperLo, step: B(6), normalMode: 'flat', mask: 'outline', material: 9, z: -39 });
-    out.push({ type: 'circle', x: 330, y: 64, w: 6, ramp: LOOK.gold, step: B(7), normalMode: 'flat', z: -38, emissive: { color: '#ffd08a', k: 0.6 } });
+    // The probe that hangs over the stage (the anchor has it at the top centre). It ends in a lamp shade.
+    // The bulb is the mouth of the cone light in the room data (LAMP). All of it is in front of the beam.
+    const PZ = LAMP.beamZ + 50;
+    pipe(out, [[LAMP.x - 12, -8], [LAMP.x - 12, 20], [LAMP.x, 20], [LAMP.x, LAMP.y - 14]], 6, LOOK.copperLo, 5, PZ, (r) => { r.mask = 'outline'; r.material = 9; r.z = PZ; });
+    block(out, LAMP.x - 4, LAMP.y - 14, 8, 4, { base: 4, z: PZ + 1, lip: 1, under: 1, material: 9 });
+    out.push({ type: 'poly', x: LAMP.x, y: LAMP.y - 5, pts: [-4, -5, 4, -5, 9, 4, -9, 4], ramp: LOOK.copper, step: B(3), normalMode: 'flat', mask: 'outline', material: 9, z: PZ + 1 });
+    out.push({ type: 'poly', x: LAMP.x, y: LAMP.y - 5, pts: [-4, -5, -1, -5, -4, 4, -9, 4], ramp: LOOK.copper, step: B(5), normalMode: 'flat', mask: 'outline', material: 9, z: PZ + 1 });
+    out.push({ type: 'rbox', x: LAMP.x, y: LAMP.y, w: 12, h: 2, r: 0, ramp: GOLD, step: B(7), normalMode: 'flat', z: PZ + 2, emissive: { color: '#ffd08a', k: 0.7 } });
     void RW;
   }
 
@@ -375,8 +470,11 @@ export function createSideView() {
     const hero = anim.toShapes(pose, org, { facing: s.facing, squash: s.squash, zBase: 100, biome: 'B1' });
     for (let i = 0; i < hero.length; i++) {
       const h = hero[i];
-      // No lamp halo is drawn over the hero, so it stays readable next to a window.
-      if (h.mask === 'outline') h.mask = HERO_MASK; else if (Array.isArray(h.mask) && h.mask.length === 2 && h.mask[1] === 'occluder') h.mask = HERO_MASK_OCC;
+      // No lamp halo and no beam is drawn over the hero, so it stays readable next to a window.
+      // That holds for the details too (bezel, cuff, pipe): a halo over them hid the visor frame and the antenna.
+      if (h.mask === 'outline') h.mask = HERO_MASK; else if (h.mask === 'none') h.mask = HERO_NOGLOW;
+      if (h.id === 'visorCore' && h.emissive) h.emissive = CORE_EM;
+      else if (Array.isArray(h.mask) && h.mask.length === 2 && h.mask[1] === 'occluder') h.mask = HERO_MASK_OCC;
       dyn.push(h);
     }
     // Contact shadow: a dark line on the floor under the feet. It shrinks as the hero rises.

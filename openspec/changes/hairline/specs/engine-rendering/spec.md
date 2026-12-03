@@ -55,15 +55,19 @@ The game SHALL provide a side view (tier A), a top down view (tier B) and a 3D v
 - **THEN** the hero keeps its colours and shape, and the pixel size, outline and bloom style stay the same
 
 ### Requirement: The descent is the shrink transition
-When the player uses a print port, the game SHALL play the descent: one continuous log-scale zoom into a feature on screen, of about 3 seconds. The hero SHALL keep its size on screen while the world grows. A ruler SHALL show the real scale and count down. The view SHALL swap under an exposure flash. A card SHALL show the new tier and its size. The zoom hops SHALL be 20x (tier A to B) and 10x (tier B to C) in carrier size, from `SCALE.md`. The 30 tick dither dissolve alone SHALL NOT be used for a tier change in normal play.
+When the player uses a print port, the game SHALL play the descent: one continuous log-scale zoom into a feature on screen, of about 3 seconds. The hero SHALL keep its size on screen while the world grows. A ruler SHALL show the real scale and count down. The view SHALL swap with no full-screen flash: the next tier SHALL show before the swap in a window on the surface under the hero, and the hero SHALL be printed again part by part from the feet up. A card SHALL show the new tier and its size. The zoom hops SHALL be 20x (tier A to B) and 10x (tier B to C) in carrier size, from `SCALE.md`. The 30 tick dither dissolve alone SHALL NOT be used for a tier change in normal play.
 
 #### Scenario: First shrink
 - **WHEN** the player uses port P1 with `shrink_1`
-- **THEN** the camera dives into the bond pad, the ruler counts down from the 10 um range to the 100 nm range, the hero stays 20 px wide, a violet flash hides the swap to the plan view, no pop is seen, and the card reads "TIER B: PLAN VIEW. 100 nm"
+- **THEN** the camera dives into the bond pad, the ruler counts down from the 10 um range to the 100 nm range, the hero stays 20 px wide, a window to the plan view opens under the hero and grows to the whole screen before the palette changes, the hero is re-printed from the feet up, no flash and no pop is seen, and the card reads "TIER B: PLAN VIEW. 100 nm"
 
 #### Scenario: First descent of a save
 - **WHEN** the player shrinks for the first time in a save
-- **THEN** a lead-in shot of the hair (70 um) plays before the zoom
+- **THEN** a lead-in shot of the hair (70 um, 175 px across at 400 nm per px) plays for 1.4 s before the 3 s zoom, with the carrier drawn to scale (5 px) and a true scale bar
+
+#### Scenario: Labels at 480 x 270
+- **WHEN** any frame of a descent is shown, down or up
+- **THEN** no HUD text touches another text, a mark, the hero or the tier card, and none leaves the screen
 
 #### Scenario: Going back up
 - **WHEN** the player de-prints at a port used before

@@ -3,12 +3,14 @@
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/descent.e2e.mjs
 // Steps t with no wall time and saves PNGs. Env: OUT (folder), ROUTE (default side,solid), SITE_URL, EXTRA=1 (more frames).
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import fs from 'node:fs';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-const OUT = process.env.OUT || '/tmp/claude-0/-home-user-rouge-warden/bccfd9fd-e619-554f-80f4-6c3e80e82df2/scratchpad/hl';
+const OUT = process.env.OUT || join(tmpdir(), 'hairline-shots');
 const BASE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const ROUTE = process.env.ROUTE || 'side,solid';
 fs.mkdirSync(OUT, { recursive: true });

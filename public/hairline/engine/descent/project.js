@@ -83,16 +83,37 @@ const R = Math.round;
 
 // The painter collects items, sorts them (layer, then depth) and makes ShapeRecords.
 export class Painter {
-  constructor(cam) { this.cam = cam; this.items = []; this.shapes = []; this.count = 0; }
+  // clip: a world rectangle { x0, x1, y0, y1 } (nm). While it is set, boxes are cut to it and other items are
+  //   dropped when they reach outside. world.js uses it to draw the next world inside the window.
+  // floorZ: the z (nm) that counts as the floor for the key light. A box that rises above it gets a `height` in px
+  //   (0 to 63) once the camera looks down on it, so the lighting module throws a hard shadow from it.
+  constructor(cam) { this.cam = cam; this.items = []; this.shapes = []; this.count = 0; this.clip = null; this.floorZ = null; }
 
   // Box item. b = { x0,x1,y0,y1,z0,z1, mat, layer, emissive, shade }
-  box(b) { this.items.push({ t: 'box', b, layer: b.layer || 0 }); }
-  // Polygon in 3D. pts = [x,y,z,...] (3..6 points), n = normal, mat, layer, outline
-  poly(pts, n, mat, layer = 0, opt = {}) { this.items.push({ t: 'poly', pts, n, mat, layer, opt }); }
+  box(b) {
+    const src = b, c = this.clip;
+    if (c) {
+      if (b.x1 <= c.x0 || b.x0 >= c.x1 || b.y1 <= c.y0 || b.y0 >= c.y1) return;
+      if (b.x0 < c.x0 || b.x1 > c.x1 || b.y0 < c.y0 || b.y1 > c.y1) {
+        b = { ...b, x0: Math.max(b.x0, c.x0), x1: Math.min(b.x1, c.x1), y0: Math.max(b.y0, c.y0), y1: Math.min(b.y1, c.y1) };
+      }
+    }
+    if (this.floorZ !== null && b.cast !== false && this.cam.sp > 0.5 && b.z1 > this.floorZ) {
+      const h = Math.min(63, (b.z1 - this.floorZ) / this.cam.s);
+      if (h >= 1) { if (b === src) b = { ...b }; b.height = h; }
+    }
+    this.items.push({ t: 'box', b, layer: b.layer || 0 });
+  }
+  _in(x, y) { const c = this.clip; return !c || (x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1); }
+  // Polygon in 3D. pts = [x,y,z,...] (3..8 points), n = normal, mat, layer, outline
+  poly(pts, n, mat, layer = 0, opt = {}) {
+    if (this.clip) for (let i = 0; i < pts.length; i += 3) if (!this._in(pts[i], pts[i + 1])) return;
+    this.items.push({ t: 'poly', pts, n, mat, layer, opt });
+  }
   // Sphere (lit atom). x,y,z centre, r radius (nm)
-  sphere(x, y, z, r, mat, layer = 0, opt = {}) { this.items.push({ t: 'sph', x, y, z, r, mat, layer, opt }); }
+  sphere(x, y, z, r, mat, layer = 0, opt = {}) { if (this._in(x, y)) this.items.push({ t: 'sph', x, y, z, r, mat, layer, opt }); }
   // Capsule between two 3D points. width in nm.
-  cap(a, b, wNm, mat, layer = 0, opt = {}) { this.items.push({ t: 'cap', a, b, wNm, mat, layer, opt }); }
+  cap(a, b, wNm, mat, layer = 0, opt = {}) { if (this._in(a[0], a[1]) && this._in(b[0], b[1])) this.items.push({ t: 'cap', a, b, wNm, mat, layer, opt }); }
   // Raw shape already in screen space (hero, HUD)
   raw(shape, layer = 0) { this.items.push({ t: 'raw', shape, layer }); }
 
@@ -139,11 +160,20 @@ export class Painter {
     const rp = ramp(mat, this.cam.pal);
     const col = rp[Math.max(0, Math.min(3, shade))];
     const mask = opt.outline && Math.min(w, h) >= (opt.minOutline || 5) ? 'outline' : 'none';
-    const em = opt.emissive || null;
+    // emissive { ramp: n, k }: the glow is step n of the material's ramp in the palette of this frame.
+    const em = opt.emissive ? (opt.emissive.ramp !== undefined ? { color: rp[opt.emissive.ramp], k: opt.emissive.k } : opt.emissive) : null;
+    // The colour is exact: the ramp is this one colour, so the light pass cannot move it (the renderer picks a ramp
+    // step from the light, and round 3 lost every shade of the painter that way). A face that takes the key
+    // shadow (opt.receive) has the two darker steps under its colour, and step 255 puts full light on the top one.
+    const sh = Math.max(0, Math.min(3, shade));
+    const rmp = opt.receive && sh > 0 ? [rp[Math.max(0, sh - 2)], rp[sh - 1], col] : [col, col, col];
+    const hgt = opt.height ? Math.round(opt.height) : 0;
     // Axis aligned rectangle: use rbox.
     if (n === 4 && isRect(pts)) {
-      this._push({ type: 'rbox', x: (minx + maxx) / 2, y: (miny + maxy) / 2, w: Math.max(1, w), h: Math.max(1, h), r: 0, rot: 0,
-        palette: col, ramp: rp.slice(0, 3), normalMode: 'flat', bevel: 0, emissive: em, z: 0, mask });
+      const rec = { type: 'rbox', x: (minx + maxx) / 2, y: (miny + maxy) / 2, w: Math.max(1, w), h: Math.max(1, h), r: 0, rot: 0,
+        palette: col, ramp: rmp, step: 255, normalMode: 'flat', bevel: 0, emissive: em, z: 0, mask };
+      if (hgt) rec.height = hgt;
+      this._push(rec);
       return;
     }
     const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
@@ -152,10 +182,14 @@ export class Painter {
     if (n > 8) { // renderer allows 8 points: keep every other point of the long tail
       const keep = []; const step = n / 8;
       for (let i = 0; i < 8; i++) { const k = Math.floor(i * step); keep.push(rel[k * 2], rel[k * 2 + 1]); }
-      this._push({ type: 'poly', x: cx, y: cy, w, h, pts: keep, palette: col, ramp: rp.slice(0, 3), normalMode: 'flat', emissive: em, z: 0, mask });
+      const rec = { type: 'poly', x: cx, y: cy, w, h, pts: keep, palette: col, ramp: rmp, step: 255, normalMode: 'flat', emissive: em, z: 0, mask };
+      if (hgt) rec.height = hgt;
+      this._push(rec);
       return;
     }
-    this._push({ type: 'poly', x: cx, y: cy, w, h, pts: rel, palette: col, ramp: rp.slice(0, 3), normalMode: 'flat', emissive: em, z: 0, mask });
+    const rec = { type: 'poly', x: cx, y: cy, w, h, pts: rel, palette: col, ramp: rmp, step: 255, normalMode: 'flat', emissive: em, z: 0, mask };
+    if (hgt) rec.height = hgt;
+    this._push(rec);
   }
 
   _box(b) {
@@ -186,7 +220,7 @@ export class Painter {
       }
       const shade = b.shade !== undefined ? b.shade : shadeOf(f.n);
       const hi = f.n[2] === 1 && b.topShade !== undefined ? b.topShade : shade;
-      this._emitPoly(sp, b.mat, hi, { outline: b.outline !== false, emissive: b.emissive, minOutline: b.minOutline });
+      this._emitPoly(sp, b.mat, hi, { outline: b.outline !== false, emissive: b.emissive, minOutline: b.minOutline, height: b.height, receive: b.receive && f.n[2] === 1 });
     }
   }
 
@@ -207,7 +241,7 @@ export class Painter {
     if (d < 1.2 || p[0] < -d || p[0] > SCREEN.w + d || p[1] < -d || p[1] > SCREEN.h + d) return;
     const rp = ramp(it.mat, c.pal);
     this._push({ type: 'circle', x: R(p[0]), y: R(p[1]), w: Math.max(2, R(d)), h: Math.max(2, R(d)), r: 0, rot: 0,
-      palette: rp[it.opt.shade === undefined ? 2 : it.opt.shade], ramp: rp.slice(0, 4), normalMode: 'sdf', bevel: Math.max(1, d / 3),
+      palette: rp[it.opt.shade === undefined ? 2 : it.opt.shade], ramp: rp.slice(0, 4), normalMode: it.opt.flat ? 'flat' : 'sdf', bevel: it.opt.flat ? 0 : Math.max(1, d / 3),
       emissive: it.opt.emissive || null, z: 0, mask: it.opt.outline ? 'outline' : 'none' });
   }
 
@@ -220,7 +254,8 @@ export class Painter {
     if ((a[0] < -20 && b[0] < -20) || (a[0] > SCREEN.w + 20 && b[0] > SCREEN.w + 20) || (a[1] < -20 && b[1] < -20) || (a[1] > SCREEN.h + 20 && b[1] > SCREEN.h + 20)) return;
     const rp = ramp(it.mat, c.pal);
     this._push({ type: 'capsule', x: R((a[0] + b[0]) / 2), y: R((a[1] + b[1]) / 2), w: Math.max(1, R(len)), h: th, r: 0,
-      rot: Math.atan2(b[1] - a[1], b[0] - a[0]), palette: rp[it.opt.shade === undefined ? 1 : it.opt.shade], ramp: rp.slice(0, 3),
+      rot: Math.atan2(b[1] - a[1], b[0] - a[0]), palette: rp[it.opt.shade === undefined ? 1 : it.opt.shade],
+      ramp: [rp[it.opt.shade === undefined ? 1 : it.opt.shade], rp[it.opt.shade === undefined ? 1 : it.opt.shade], rp[it.opt.shade === undefined ? 1 : it.opt.shade]],
       normalMode: 'flat', bevel: 0, emissive: null, z: 0, mask: 'none' });
   }
 }

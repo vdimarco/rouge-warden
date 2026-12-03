@@ -109,12 +109,14 @@ Called by the renderer in `end()`. Views fill the list. The format is fixed.
 ```js
 Light = { x, y, z,           // world px. z is height above the floor (plan view, solid) or 0 for side view lamps
           color: '#rrggbb' | [r,g,b], radius, intensity, shadow: boolean,
-          kind: 'point' | 'spot', dir?: radians, cone?: radians,   // spot only
+          kind: 'point' | 'spot' | 'cone', dir?: radians, cone?: radians,   // spot and cone. Cone lights: see "Round 4: render and light"
           flicker?: {amp, hz}, id?: string }
 Occluder = { type:'rect'|'circle'|'poly', x, y, w, h, r, pts, height? }   // height used in plan view for shadow length
 
 createLighting(renderer, opts) -> {
-  setLights(lights[]),            // at most 16. First 8 with shadow:true cast shadows; the rest are unshadowed.
+  setLights(lights[]),            // at most 16. First 8 with shadow:true cast shadows; the rest are unshadowed. Plus 4 cone lights (round 4).
+  setKeyLight(key | null),        // round 4: a directional light with short hard shadows (plan view). Views pass it as frame.key.
+  setTone({knee}), setGlow({gain, band, steps, radius, rings}), setDither({band, spread, px}),   // round 3 and 4
   setOccluders(occluders[]),      // dynamic blockers (hero, enemies)
   setRoomSDF(sdf),                // sdf = { w, h, scale, data: Float32Array } distance in px to the nearest solid, per tile cell
   setAmbient(r,g,b, floor=0.12),  // floor of 12 percent of albedo. Never lower.
@@ -277,7 +279,7 @@ Where API.md was open, these rules hold. The renderer builder MUST follow them.
 4. **Ramps.** The light module owns the ramp texture (8 steps by 64 rows). The renderer calls `lighting.setPalette(idOrHexArray, rampRows, grade?)` or `lighting.setRamps(rows)`. A row is 1 to 8 hex colours, dark to light. A short row is stretched by nearest pick, so no new colour appears. The renderer does not need its own ramp texture for the light pass.
 5. **Pass inputs.** `pass({ a0, a1, a2, depth?, target?, width?, height?, origin:{x,y}, time, bg, solid? })`. `a0..a2` are WebGLTextures. `target` is an FBO of 480x270 RGBA8 (null means the canvas). `origin` is the world position of the top-left render pixel, already snapped. `bg` is the clear colour for pixels with coverage 0. The output holds palette colours only. Blit it with nearest.
 6. **Quantize order.** The pass does: ramp pick by lit value with Bayer 4x4 dither (screen pixels; world pixels in solid), colour tint from the lights, 12 percent albedo floor, rim, emissive, then bloom added, then ONE dithered palette LUT lookup. Nothing blends after the lookup.
-7. **Bloom.** Emissive (`A2.rgb * A2.a`) is extracted at 240x135, then a dual filter (Bjorge, ARM, SIGGRAPH 2015) goes down 2 or 3 levels (Low 2, Medium and High 3) and back up. The halo is added before quantize, so it is chunky and in palette. The output size stays 480x270. `lighting.setBloom(k)` scales it (0 turns it off).
+7. **Bloom.** (Replaced in round 4 by the halo field. See "Round 4: render and light".) Emissive (`A2.rgb * A2.a`) was extracted at 240x135, then a dual filter (Bjorge, ARM, SIGGRAPH 2015) goes down 2 or 3 levels (Low 2, Medium and High 3) and back up. The halo is added before quantize, so it is chunky and in palette. The output size stays 480x270. `lighting.setBloom(k)` scales it (0 turns it off).
 8. **Side lamps.** A side view lamp has `z = 0`. The shader lifts it by `0.3 * radius` so flat faces (normal z) are lit. Plan and solid use `z` as given.
 9. **Room SDF.** `buildRoomSDF(tiles, w, h, tileSize, {scale=2, wallHeight})` returns `{ w, h, scale, data, wallHeight }`. `w` and `h` are CELLS (the cell is `scale` px; 480x272 px gives 240x136 cells). Signed: positive in air, negative in solid. Room origin is world (0,0). `tiles` is an array of strings (`#` is solid) or a `Uint8Array` (truthy is solid). `wallHeight` (px) is used in plan view only: a wall blocks a ray only if it is taller than the ray at that point. Side view walls are always tall. The data is uploaded as R16F with bilinear filter.
 10. **Start inside a wall.** A pixel inside a wall tile sees through its own wall. Rays start 3 px out along the normal.
@@ -396,11 +398,11 @@ Owner: renderer and lighting. Files: `render/`, `light/`. Tests: `qa/hairline/re
 
 **Halo (L4).**
 6. Why the halo was grey. The bloom colour was added to the surface colour and the sum was snapped to the palette. Cyan added to copper is grey.
-7. The rule now. The bloom value picks a band from 0 to 3. A band is the palette colour nearest to `hue * 0.45`, `hue * 0.72` or `hue * 1.0`, where `hue` is the lamp colour at full brightness. The band colour replaces the pixel only when it is brighter than the pixel. On a surface that is already as bright as the band, the next band up is tried once. So the final image is palette only and a cyan lamp has a cyan halo on any wall.
+7. The rule now (round 4 changed the count: 2 flat rings by default, no dither). The bloom value picks a band from 0 to 3. A band is the palette colour nearest to `hue * 0.45`, `hue * 0.72` or `hue * 1.0`, where `hue` is the lamp colour at full brightness. The band colour replaces the pixel only when it is brighter than the pixel. On a surface that is already as bright as the band, the next band up is tried once. So the final image is palette only and a cyan lamp has a cyan halo on any wall.
 8. Size and strength per lamp. The halo comes from each emissive shape: its `emissive.k` and its size. Strength is `pow(k, 0.7)` and does not depend on how dark the emissive colour is. The extract keeps the strongest of four pixels, so a 1 px or 2 px lamp still glows. The up filter weights are fine 1, middle 1/2, coarse 1/4, so the halo is tight (about 2 px for a mote, 3 to 4 px for a 6 x 14 lamp, 6 to 8 px for a 10 x 34 lamp at `k` 0.9).
 9. Controls. `lighting.setGlow({ gain, band })`: `gain` (default 2.2) scales every halo, `band` (default 0.35) is the dither width at a halo band boundary. `lighting.setBloom(k)` still scales the bloom value (0 turns it off). A lamp pixel (`emissive.k` 0.25 or more) is never covered by a halo.
 10. New mask `noglow` (bit 3 of the flags in A1.A). A halo is never drawn over a shape with this mask. Use it for the hero or an enemy that must stay readable next to a lamp. Example: `mask: ['outline', 'noglow']`.
-11. Source. The blur is still the dual filter of Bjorge (ARM, SIGGRAPH 2015). The banded, hue keeping composite is our own rule. No source fit.
+11. Source. The blur was the dual filter of Bjorge (ARM, SIGGRAPH 2015) until round 4, which replaced it. The banded, hue keeping composite is our own rule. No source fit.
 
 **Outline (L5).**
 12. The rule. A pixel becomes outline when one of its 4 neighbours has the `outline` mask and (a) that neighbour is nearer by a z step of 0.25 or more, or (b) it is at the same z and its `material` id is higher than this pixel's. The line is 1 px wide. It is drawn on the farther (or lower id) pixel, so it lies just outside the silhouette. Its colour is `ramp[0]` of the outlined shape.
@@ -416,7 +418,7 @@ Owner: renderer and lighting. Files: `render/`, `light/`. Tests: `qa/hairline/re
 **Timing and stats.**
 19. `lighting.frame(ms, dtSec)` is unchanged. `ms` is the CPU WORK time of the frame in ms (update plus draw). It is not the time between two frames. With vsync that interval is 16.7 ms on every machine, which is over the 12 ms limit, so the ladder would fall to Low everywhere (AUDIT E1). `dtSec` is the real time since the last frame. It only counts how long the work stayed slow.
 20. `renderer.stats()` has new fields: `cpuMs` (CPU time from `begin()` to the end of `end()`, so it holds the view's shape building and all GL calls), `endMs` (the part inside `end()`), `passes`, `dither`. `renderer.cpuMs` is the same number with no object built. The game shell should call `lighting.frame(simMs + renderer.cpuMs, frameDt)`.
-21. `drawCalls` and `passes` now count the lighting module too. With the module on High: 9 draw calls and 9 passes (1 shape batch, bloom extract, 2 down, 2 up, light, resolve, blit). Medium is the same. Low is 7. With a transition, 1 more. With the built-in light pass: 4.
+21. (Round 4: now 8 on High and Medium, 7 on Low. See "Round 4: render and light".) `drawCalls` and `passes` now count the lighting module too. With the module on High: 9 draw calls and 9 passes (1 shape batch, bloom extract, 2 down, 2 up, light, resolve, blit). Medium is the same. Low is 7. With a transition, 1 more. With the built-in light pass: 4.
 22. `passMs.bloom` is now filled from the module. All pass times are CPU submit times, not GPU times.
 
 **Self-test pages.** `render/selftest.html?test&lit` uses the lighting module in place of the built-in pass and gives `__selftest.lighting`. The mock G-buffer of `light/selftest.html` writes 128 in A1.A (bit 7 only), as the renderer does.
@@ -513,7 +515,187 @@ This section adds to sections 1 and 7. Where it differs from older text, it wins
 5. `window.__hl` exists only under `?test`. `?view` and `?scale` and keys 1, 2, 3 are test only. Extra hooks: `goto(view, roomId, spawn)`, `grant(ability, on)`, `resetSave()`, `pixels(x, y, w, h)`, `perf`. `state()` adds `mode` (`play` or `descent`), `descent`, `port`, `message`, `paused`, `save`.
 6. Normal play never reads pixels back. `renderer.frameHash()` is for tests.
 7. Print ports and pattern caches are data in `views/common.js` (`PORTS`, `CACHES`). A view calls `view.extras(out, lights)` before `renderer.begin`, and may have `view.spawnAt(x, y, z)`.
-8. Descent lengths (`views/transitions.js` `DESCENT_TICKS`): first time 180 ticks, a seen hop 48, going up 36. Any key skips from tick 30. The room does not step during a descent.
-9. Descent hero (`descent/hero.js`): the real rigs. `hopState(hop, u).heroView` is the view whose rig is drawn; it changes at `hop.flash`. Carrier sizes in `descent/scale.js` `TIERS`: 2000, 100, 10, 1.6 nm.
+8. Descent lengths (`views/transitions.js` `DESCENT_TICKS`): first time 180 ticks (264 for the first side to plan descent: 84 ticks of hair lead-in, then the 180 tick hop; round 4), a seen hop 48, going up 36. Any key skips from tick 30. The room does not step during a descent.
+9. Descent hero (`descent/hero.js`): the real rigs. `hopState(hop, u).heroView` is the view whose rig is drawn; it changes at `hop.swap` (round 4, was `hop.flash`; see "Round 4: descent"). Carrier sizes in `descent/scale.js` `TIERS`: 2000, 100, 10, 1.6 nm.
 10. `descent/font.js`: glyphs are 5 px tall and 3, 4 or 5 px wide. Use `textWidth(str, scale)`; do not assume 4 px per character.
+
+## Round 4: render and light (flat glow, no clipping, key light, cone light)
+
+Owner: renderer and lighting. Files: `render/`, `light/`. Tests: `qa/hairline/light.math.test.mjs`, `light.e2e.mjs`, `render.e2e.mjs`. Where this section and an older one disagree, this section wins. No existing call changed its shape. All new fields are optional. Everything here is in the lighting module (`light/`). The built-in light pass of `render/` (used only when no lighting module is given) has none of it.
+
+**Dither band in pixels (decision A4).**
+1. What was wrong. The band was 0.25 of a step wide. Where the light fell off slowly, 0.25 of a step was 10 or more pixels, so a lamp pool was a wide spray of checker pixels.
+2. The rule now. The band is also at most `px` pixels wide (default 2). The shader measures how fast the light value changes on screen (`fwidth`) and shrinks the band to fit. A slow falloff gives flat steps with a thin dithered line where two steps meet.
+3. Control. `lighting.setDither({ band, spread, px })`. `band` 0 gives hard steps. `band` 1 turns the pixel limit off (the round 2 look). `lighting.state().dither` shows `{ band, spread, px }`. `renderer.setDither({ band })` is unchanged and still returns `{ band }`.
+4. Source. The screen space derivative is the usual way to keep a step edge a fixed number of pixels wide (anti-aliased `step` with `fwidth`). Here it limits a Bayer band, not a blend. No single source was adapted.
+
+**No clipping (lit colour stops at the top ramp step).**
+5. What was wrong. A strong lamp pushed every pixel of a bright shape to the top step, and the tint and rim could go past it to white. The hero lost all shading.
+6. The rule now. Two parts. Light above 1 goes through a soft shoulder: `e = f - 1; if (e > 0) e = e / (1 + knee * e)`, with `knee` 0.8. So twice the light is no longer twice the steps, and a shape under a lamp keeps its mid steps. Then the final colour is cut, per channel, at the top ramp step of the material (after tint and rim). A lamp pixel may show its own emissive colour and no more.
+7. Control. `lighting.setTone({ knee })`. `knee` 0 is the old straight line. The cap at the top step is always on. `lighting.state().tone` shows it. `shoulder(f, knee)` in `light/lightmath.js` is the same function for tests.
+8. Source. The shoulder is the Reinhard curve (Reinhard et al., "Photographic tone reproduction", SIGGRAPH 2002) used only on the part above 1.
+
+**Halo: flat rings (replaces the blur bloom).**
+9. What was wrong. The halo value came from a blur and each ring boundary was dithered 0.35 of a ring wide. Round a small lamp that is the whole halo, so the glow was a dither spray. A thin lamp (a strip, a 1 px mote) almost vanished in the blur.
+10. The rule now. A halo is 2 flat colours: a bright inner ring and a dim outer ring. There is no dither (`band` 0). The ring colours are still the palette colours nearest to `hue * 0.45`, `hue * 0.72` and `hue * 1.0` (round 3, item 7), and a ring still shows only where it is brighter than the pixel under it. On a bright wall the dim ring does not show.
+11. How the halo value is made. Pass 1 (seed, 480x270): each lamp pixel writes `hue * pow(k, 0.7) * size`, where `size` is 0.6 for a lone pixel and 1.0 inside a lamp 3 px or more wide. Passes 2 to 4 (spread): each pixel takes the best of itself and 8 neighbours at 4, then 2, then 1 px, and a value loses `distance / radius` on the way. The result is `max over lamp pixels of (s - distance / radius)`. So the rings follow the outline of the lamp at a fixed width. Low runs strides 2 and 1.
+12. Reach. A halo can reach 7 px from the lamp along an axis on High and Medium, and 3 px on Low (the sum of the strides). With the defaults the outer ring ends about 5 px from a big lamp and the inner ring about 3 px. A lamp with `emissive.k` under about 0.45 has no ring at the default gain.
+13. Controls. `lighting.setGlow({ gain, band, steps, radius, rings })`. `gain` (default 2.2) scales the value, so a larger gain makes every halo wider. `radius` (default 10) is the px a value of 1 can travel. `steps` is the number of rings, 1 to 3 (default 2). `rings` (default `[0.4, 0.6, 0.8]`) are the values where ring 1, 2 and 3 start. `band` is the dither width at a ring edge in rings (default 0). `lighting.setBloom(0)` still turns halos off. `glowLevel(x, steps, bayer, band, rings)` in `lightmath.js` is the ring rule for tests.
+14. Source. The spread passes are the jump flooding passes of Rong and Tan ("Jump flooding in GPU with applications to Voronoi diagram and distance transform", I3D 2006), in a max-plus form that carries a falling value in place of a seed position. This replaces the dual filter of Bjorge. The ring rule is our own.
+
+**Key light: short hard shadows in the plan view.**
+15. The API for views. Put a `key` object in the frame: `renderer.begin({ camera, lights, occluders, ambient, key })`. The renderer passes it on every frame (`lighting.setKeyLight(frame.key || null)`), so a frame with no `key` has no key light. Without the renderer, call `lighting.setKeyLight(key)`. It works in the `plan` and `side` views. The `solid` view ignores it (it has its own shadow map).
+16. The fields.
+```js
+key = { dir,                 // radians on screen, y down. The way the light TRAVELS. Shadows fall that way. 0.75 * PI = to the lower left.
+        length: 0.4,         // shadow px for each px of height. A 24 px wall throws about 9 px.
+        maxLength: 12,       // longest shadow in px
+        steps: 2,            // 1 or 2: how many ramp colours darker the shadow is
+        tip: 2,              // with steps 2: the last 2 px of a shadow are only 1 colour darker
+        bias: 1,             // a caster must be this many px higher than the receiver
+        color: '#ffffff', intensity: 0 }   // intensity above 0 also lights surfaces that face the light. 0 = shadows only.
+```
+17. What casts. Any pixel with a height: a shape with `height` (G-buffer A1.B, 0 to 63 px), and a dynamic occluder with `height` in `setOccluders`. A shape with the `noshadow` mask does not cast. A shape with no `height` casts nothing, so the hero needs a `height` on its shapes or an occluder with a `height`. A pixel takes the higher of its own height and the occluder over it, so a caster does not shade its own top.
+18. What a shadow looks like. A hard edge with no dither. The core is 2 ramp colours darker than the lit surface and the last `tip` px are 1 colour darker. "A colour darker" walks down the ramp until the colour changes, so a short ramp still drops a whole colour. At the bottom of a ramp it stays there. The edge is hard because the march moves one whole pixel on the longer axis for each sample.
+19. Cost. Up to 16 height samples per pixel on High, 12 on Medium, 8 on Low (`QUALITY[level].keySteps`). When `maxLength` is longer than the samples, the samples are 2 or more px apart and a caster thinner than that can be missed. No extra draw call. `lighting.stats().key` is true when it is on.
+20. For tests: `keyGeom(key, maxSamples)` and `keyShadowLevel(heightAt, x, y, h, geom)` in `lightmath.js` do the same march on the CPU.
+21. Source. This is a screen space march over a height map, as in relief or height field shadows (Tatarchuk, "Practical parallax occlusion mapping with approximate soft shadows", SIGGRAPH 2006 course), with the soft part removed and the result cut to ramp colours. The whole-pixel step and the tip are our own rule.
+
+**Cone light: a beam in flat steps with a pool (side view).**
+22. The record. A light with `kind: 'cone'` in the frame's `lights`. Up to 4. They do not use the 16 point light slots.
+```js
+{ kind: 'cone', x, y,        // the lamp, world px
+  dir: PI / 2,               // radians, y down. Default: straight down.
+  cone: PI / 6,              // full angle of the beam
+  length,                    // px from the lamp to the end of the beam
+  near: 0,                   // half width of the beam at the lamp, px (the lamp mouth)
+  z: 2000,                   // the beam plane. Shapes with a lower z are behind the beam and are tinted by it. Shapes with a higher z are in front.
+  color, intensity: 1,
+  steps: 3,                  // 1 to 3 flat steps
+  fall: 0.6,                 // how much the beam fades along its length, 0 to 1
+  edge: 2,                   // larger = a wider bright core. 1 = the fade runs from the axis to the edge.
+  ramp: ['#dim', '#mid', '#bright'],   // optional: the beam colours, palette hexes, dim to bright. Without it: tones of `color`.
+  beam: 1, light: 0.6,       // beam = brightness of the tones. light = how much the cone lights surfaces in front of the plane.
+  pool: { color, radius, depth, intensity: 1 },   // optional: an ellipse of light at the end of the beam, on surfaces in front of the plane
+  flicker? }
+```
+23. What it looks like. Behind the plane the beam replaces the pixel with one of its flat colours, only where that is brighter than the pixel. The level is brightest at the lamp and on the axis, and falls in whole steps along the length and toward the edges. No dither (it uses the glow `band`, default 0). In front of the plane, surfaces inside the cone get normal light from it (ramp steps, capped as above). The pool is an ellipse `radius` wide and `depth` high centred on the end of the beam. It lights only surfaces in front of the plane, so put the end of the beam on the floor line.
+24. Rules it keeps. A beam is not drawn over a shape with the `noglow` mask or over a lamp pixel. The pass needs the depth texture for the plane test (the renderer gives it). Cone lights work in `side` and `plan`. `lighting.stats().cones` counts them. No extra draw call.
+25. For tests: `coneGeom(light)`, `beamLevel(light, x, y, bayer, band)` and `packCones(lights, time, out)` in `lightmath.js`.
+26. Source. A flat 2D cone in place of marched volumetric light (for example Wronski, "Volumetric fog", SIGGRAPH 2014) was the aim. No talk or paper fit a stepped pixel art beam. The falloff and the steps are our own rule.
+
+**Draw calls and frame cost.**
+27. Draw calls with the module: 8 on High and Medium (shape batch, halo seed, 3 spread, light, resolve, blit), 7 on Low. Round 3 was 9 and 7. The built-in pass is 4, as before. The key light, cone lights and the cap add no draw call.
+28. The halo passes now run at 480x270 (the blur ran at 240x135 and below). Measured in SwiftShader (software WebGL) on High, one frame with a 1 px readback, round 3 against round 4: side 78 ms to 82 ms, plan 89 ms to 109 ms, solid 224 ms to 238 ms. CPU time per frame is unchanged (0.3 to 0.5 ms). These are software numbers. No GPU was measured.
+
+**Self-test.** `light/selftest.html`: `__lt.render(cfg)` takes `key`, `tone`, `glow`, `dither` and cone lights in `lights`, and starts from the defaults on each call. The mock side scene now has a depth target (back wall z 0, tiles z 10, lamp z 5, ball and hero z 20).
+
+## Round 4: plan view (standing hero, key light, flat floor)
+
+Owner: plan view. Files: `views/plan.js`, `anim/tq.js`, `anim/data/rig_hero_top.js`, the `topClips` part of `anim/data/clips_hero.js`, `PLAN_ROOM` and `LOOK.floor` in `content/rooms.js`. Tests: `qa/hairline/anim.test.mjs` (two `hero top` tests), `views.test.mjs` (plan part of the shadow block), `views.e2e.mjs` (the plan block). Where this section and an older one disagree about the plan view or `hero_top`, this section wins.
+
+**The hero (`hero_top`).**
+1. It is a three-quarter figure that stands on the floor, as in `topdown.jpg`: head top and one face, visor, antenna, torso, two arms, two legs. 20 px wide, 29 px tall (31 seen from the back). The round 3 top-down blob is gone.
+2. The origin is at the feet. `view.hero()` x, y, the hurt circle (r 7) and the collider are at the feet. The figure rises about 29 px above that point and may overlap a wall that is above it on the screen.
+3. A rig asks for this draw with `draw: 'tq'` in its JSON. `buildShapes` and `buildLights` (and so `animator.toShapes` and `toLights`) then call `buildTQ` and `lightsTQ` in `anim/tq.js`. No call changed its shape. `opts.facing` is 0 to 7 (0 = east, 2 = south, toward the camera; the same as `facing8` of the plan controller).
+4. No record is turned. Every record is an `rbox` with no `rot`, on whole pixels. Each facing is its own pose: the visor slides to the side and narrows (16 px bezel toward the camera, 10 px from the side, a 1 px strip on the back diagonals, none from the back, where two vent slots show), an ear slot shows from the side, the near arm is drawn over the torso and the far arm under it, the feet stand where the hips are, and the antenna bends toward the facing.
+5. How the pose is read (the bones did not change): `footL.x` and `footR.x` are the stride; `upperArmL` and `upperArmR` are the swing of a hanging arm, or the yaw of a raised arm when `armed` is 1; the torso twist shifts the head 1 px per 18 degrees; the `hip` angle is the tumble of the roll, one pose per quarter turn (stand, back, top, face up); the new param `bob` lifts the body by whole px. `leanPx` is not used by this draw.
+6. Clips changed: `walk` is 6 frames at 18 fps (it was 24) with arm swing 30 degrees and `bob`; `idle` is 12 frames at 8 fps with `bob`. The other plan clips are as before.
+7. Part ids: `footL footR torso slot armL foreL handL armR foreR handR head headTop bezel visor visorCore ear ventL ventR collar antenna antennaArm tip`. A part that a pose does not show is not in the list. The tip glow is 0.4 so the light pass draws no halo ring on it.
+8. Source: the 8 way character sheets of top-down pixel games (one drawing per facing). No single sheet was adapted. The design is `hero_sheet.jpg`.
+
+**Light of the plan view.**
+9. `views/plan.js` exports `PLAN_KEY` and puts it in the frame as `frame.key`: `{ dir: 0.75 * PI, length: 0.6, maxLength: 16, steps: 2, tip: 2, bias: 1, color: '#ffd08a', intensity: 0.5 }`. The frame top and the blocks are 24 px high, so they throw about 10 px to the left and 10 px down.
+10. The hero casts from one occluder at its feet (`frame.occluders[0]`: a 12 x 4 slab, height 14). Its own shapes have the `noshadow` mask and a `height` of 16: a pixel of a standing figure is not over the floor it would shade. So the hero is not darkened by a wall shadow.
+11. The plan room has no point light, no fill lamp and no room SDF (the SDF fed the ambient occlusion, which drew ragged dark patches along the walls). The floor is one flat colour with hard shadows. The only point lights are the two small hero lamps (radius 16 and 10), plus what the shell adds for a port or a cache.
+12. `LOOK.floor` is `['#1a1220', '#2b2536', '#433c50', '#6e5f52']` (set by the integrator; the two grey-violets were added to B1, see "Round 4: integration"). Before that it was `['#1a1220', '#2a3238', '#4a555c', '#7d8a90']`. The frame top is the mid copper `#a2501f` with a 3 px lip: bright on edges that face the key light, dark on the others.
+13. Done by the integrator: B1 has two grey-violets and the floor uses them.
+
+## Round 4: side view (hero details, cone lamp, stage top face, back layers, outlines)
+
+Owner: side view. Files: `views/side.js`, `anim/data/rig_hero_side.js`, `SIDE_ROOM` in `content/rooms.js`, `content/rigs/hero_side.json`. Tests: `qa/hairline/side.test.mjs` (node, 10 checks) and `qa/hairline/side.e2e.mjs` (browser, 12 checks; `SHOTS=<dir>` keeps the pictures). No call changed its shape.
+
+**Hero rig (`hero_side`).**
+1. Visor: bezel 10 x 8, cyan panel 8 x 4, core 4 x 2, all on whole pixels. The bezel shows 1 px in front of and behind the panel and 2 px over and under it.
+2. Antenna: collar 4 x 1, copper pipe 2 px thick that rises 4 px, a bend 4 px to the front, amber tip 2 x 2.
+3. Arm: a dark cuff band 2 px high with a light line over it, and a light hand with a dark notch 2 px deep (two fingers). Both arms.
+4. Legs: 5 px wide, 3 px apart (thigh bones at x -4.5 and 3.5). With a 1 px outline on each leg, 1 px of floor shows.
+5. Three tones: head = light top 3 rows, mid face, dark bottom 2 rows. Torso = mid side face, light front face 5 px wide, dark base 2 rows.
+6. Rule for rig authors: a band that reaches the edge of the silhouette must be a `piece` with the z and the `join` tag of its parent, listed after the parent. A `detail` there makes a hole in the outline, because the outline pass draws a line only next to a pixel with the outline mask. At equal z the later record wins (depth test LEQUAL).
+7. The rig has its own glow numbers: visor `k` 0.3, tip `k` 0.5. The lights of the visor and the tip are unchanged.
+
+**The view.**
+8. `views/side.js` exports `OUTLINE` (`#1a1220`), `LAMP` (`{ x, y, beamZ }`) and `FAR_COLUMNS`.
+9. Hero masks: every hero record gets `noglow`, details too. The visor core is drawn with `emissive.k` 0.3 in this view (one shared object), so it throws no halo. The rig data keeps `k` 1.5.
+10. The stage lamp is one cone light in `SIDE_ROOM.lights` (id `lamp`): `z: -90`, `steps: 3`, `ramp` of three B1 teals, `length` so the beam ends on the stage walk line (y 208), and a warm `pool` (`radius` 80, `depth` 7). The drawn light shaft polys are gone. A point light `stage` (radius 190, intensity 0.9) is the spill on the drum and the deck. The hero fill lamp has radius 34 (it was 64 and drew a disc on the floor).
+11. Depth plan (z): back wall -95 to -94, beam plane -90, wall traces -86, far layer -72 to -66, mid layer -53 to -46, lamp fixture -40, level 0 to 7, hero 100, near silhouettes 300. Only the back wall is behind the beam plane.
+12. Stage: drum (z 2), plate rim (z 4), then the top face: a flat octagon 10 px high round the walk line, a groove and a gold inner disc at z 4.05, 4.1 and 4.15. A z step under 0.25 gives no outline between them.
+13. Back layers. Far (parallax 0.45): four machine columns, two ducts with a hanging cabinet. Flat palette colours `#1a1220`, `#3a1d10`, `#6b3216`, no light, no outline. Mid (0.7): pipes, flanges, a valve wheel and two tanks in the lit ramp `MID` (`#04080c` to `#d9772c`), no outline. Far columns stay out of world x 285 to 355 at every camera place, so none hides the beam.
+14. Outlines: every level record with the `outline` mask has a ramp that starts with `OUTLINE`. A local `GOLD` ramp replaces `LOOK.gold` on outlined pieces (its first colour was a brown).
+15. Cost: about 660 shapes in a frame (544 before), 8 draw calls on High, as before. The static lists are still built once per room.
+16. Sources. The stepped beam and pool are the cone light of "Round 4: render and light". Parallax layers with palette fog are the usual 2D layer method (Dead Cells notes in `docs/DEADCELLS.md`); no single source was adapted for the layer art.
+
+## Round 4: solid view (warm slab, framing, limbs, flat light)
+
+Owner: solid view. Files: `views/solid.js`, `anim/data/rig_hero_3d.js` (and `content/rigs/hero_3d.json`, written by `content/export-rigs.mjs`), `SOLID_ROOM`, `LOOK.brass` and `LOOK.well` in `content/rooms.js`. Tests: `qa/hairline/views.test.mjs` (the two solid blocks), `views.e2e.mjs` (the solid block), `anim.test.mjs` (`hero 3d`). Where this section and an older one disagree about the solid view or `hero_3d`, this section wins. No call changed its shape.
+
+**Materials.**
+1. The slab is brass: `LOOK.brass = ['#1a1220', '#2a3238', '#4a555c', '#6e5f52', '#c9b79a', '#ffd08a']`. As 8 steps: 0 outline, 1 and 2 `#2a3238`, 3 `#4a555c`, 4 `#6e5f52` (the top), 5 and 6 `#c9b79a` (rims, the lit pool), 7 `#ffd08a`. Shade goes to the cool greys. B1 has no brass colour, so the warm tones are the two shell greys of the shared set.
+2. The side of the slab has dark teal wells (`LOOK.well`) in a brass frame, with a lit lower lip. The far end plate is one step down (`#4a555c`). The base plate of the stack is brass. The contact pads are dark steel.
+3. The hero stays the lightest warm shape: its head and torso are `#f2e6d0`, and no pool light follows it (a pool is `#c9b79a`, the tone of its limbs).
+
+**Camera.**
+4. `solidCamera(heroScreenX, heroScreenY, out?) -> { x, y }` (exported, pure). The stack is fixed in the frame with its top 20 px under the top edge. The camera follows 45 percent of the hero's x move. It moves further only to keep the hero's feet inside a box (48 to 432 px across, 76 to 256 px down).
+5. Result: the hero is always whole in the frame. The whole stack is in the frame for every hero place up to the port (z 150). At the last 40 px of the near end of the slab the camera goes down and cuts up to 10 px of the cap.
+
+**Light.**
+6. `SOLID_ROOM.lights` is empty. A point light draws a round pool, which is wrong on a slab seen at an angle.
+7. `SOLID_KEY` (exported) is the frame's `key`: `{ dir: atan2(1, -2), length: 0.5, maxLength: 32, steps: 2, tip: 3, color: '#ffd08a', intensity: 0.65 }`. The solid view is lit in plan mode, so the key light of "Round 4: render and light" works here. Its direction is the screen line of world +z, so a shadow falls along the slab toward the camera. Ambient (0.5) plus the key on a level face (0.5) is level 1, at which a face shows exactly its authored ramp step. Keep that sum when you change either.
+8. Casters are `frame.occluders`: `[0]` the footprint of the stack (a diamond, height 63) and `[1]` the hero's feet (a small diamond, height 30, less in a jump, 0 on the stack). Every raised shape of the stack and every hero shape has the `noshadow` mask: in this projection a tall pixel is drawn above its foot, so its own height would shade the faces under it.
+9. One pool light in front of the stack: a cone light with `length: 1`, `z: -2000`, `light: 0`, `beam: 0` and `pool: { radius: 78, depth: 39 }`. A pool twice as wide as it is high is a circle on the slab. It is one flat step (`#6e5f52` to `#c9b79a`).
+10. The contact shadow of round 3 is kept: a flat hexagon under the feet (`#2a3238`, `noshadow`). The key light adds the long shadow.
+11. Draw calls are unchanged (8 on High, 7 on Low).
+
+**Channels.**
+12. A signal channel is a dark groove 5 px wide with a lamp strip 3 px wide (`emissive.k` 0.9). The strip was 2 px, which the halo seed counts as thin (0.6), so its rings were weak. At 3 px it gets the full two flat rings of the light pass. One lead runs to the edge and down the side of the slab.
+
+**Hero (`hero_3d`).**
+13. Head and torso use the light tone (`T_L`). The torso is 14 px wide (it was 17). An arm is 3 px wide at x 9.5, so it stands 1 px clear of the torso and the outline pass draws a line round it. Arm and leg are the mid tone with a dark cuff, a dark hand (`SHELL_D`) and a dark foot (`OUT`). A leg is 5 px wide with a 3 px gap to the other. The size is still 24 x 41.
+14. The view turns the rig by 20 degrees toward a sideways move (it was 40, which hid the far arm and leg behind the torso).
+15. The view moves each limb record down the screen by half a px for each px it swings toward the camera, at most 3 px (`LIMB_DEPTH`, `LIMB_MAX` in `views/solid.js`). The rig is drawn as a flat elevation, so without this a step toward the camera did not show. Body parts are not moved.
+16. Source: the front and back walk frames of top-down pixel games (feet take turns, 1 to 3 px). No single sheet was adapted. The limb shift is the depth term of the 2:1 dimetric projection (`y = (x + z) / 2`).
+
+**Open.** The solid view still has no mesh pass and no real depth (see "Decisions by integrator"). The hero has no top face on its head. The port light of `views/common.js` is a pool ellipse now (integration pass).
+
+## Round 4: descent (lead-in shot, labels, hero re-print, zoom field)
+
+Owner: descent builder. Files: `descent/`. Tests: `qa/hairline/descent.test.mjs` (32), `descent.e2e.mjs`, `descent.game.e2e.mjs`, `descent.strip.mjs`. This section replaces item 9 of "Round 3: shell and integration" where the two differ (`hop.flash` is gone).
+
+1. **Lead-in shot (decision A5).** `createDescent({ leadIn: true, leadMs = 1400 })` puts the segment `LEAD` (`hops.js`, id `lead-in`) before the first hop. It runs from 400 nm/px to 100 nm/px in the side view, palette B1. At 400 nm/px the 70 um hair cut face is 175 px across (`LEAD_IN` in `scale.js`). The hair lies on the bond pad next to a 45 um ball bond with a 25 um wire. The carrier is drawn to scale: 2.0 um is 5 px at the start and 20 px at the end, where the lead-in state equals `hopState(HOPS[0], 0)` exactly. The lead-in plays only on the way down from the side view. `descent.leadIn`, `.leadShare`, `.segments`, `.timeOf(segment, u)`, `.locate(t)` describe the timeline. With a fixed `duration` the lead-in takes `leadMs / (leadMs + hop time)` of it.
+2. **`descent.run(target, from, to, opts)`**: new `opts.leadIn` (`true`, `false`, or `'auto'`, the default) and `opts.leadMs`. `'auto'` (`wantsLeadIn`) plays the lead-in when the route goes down from `'side'` and each hop has 2 s or more. The game does not use `'auto'`: `views/transitions.js` passes `leadIn: true` and 264 ticks for the first side to plan descent (the lead-in in ticks 0 to 84, the hop in 84 to 264) and `leadIn: false` for every other play. A caller that wants the old 3 s hop passes `leadIn: false`.
+3. **No flash.** `hop.flash` is now `hop.swap` (0.56, 0.66, 0.78) and `flashShapes` is removed. The palette changes at `hop.swap` and nothing covers the screen. For a hop with `window: true` (side to plan, solid to lattice) the next tier is drawn before the swap inside a window on the surface under the hero (`world.js` `windowRect`, `buildWindow`). Closed, the window is the next tier's screen (480 x 270 px at `hop.s1`), so it grows with the zoom from the first frame. From `swap - WINDOW_OPEN` (0.17) it opens faster, and it covers the screen `WINDOW_FULL` (0.015) before the swap. `frame.state.window` is `{ open, x0, x1, y0, y1 }` in nm round the hero, or null.
+4. **Hero re-print.** `hopState().swapQ` runs 0 to 1 over `swap ± SWAP_HALF` (0.07). `hero.js` draws both rigs on one anchor, pressed to one height, and replaces part groups from the feet up: legs 0.1, torso 0.3, arms 0.5, head 0.7, antenna 0.9 (`SWAP_GROUPS`, `groupOf`, `groupsDone`). A cyan line marks the height reached. `frame.state.swap` is `{ q, done, from, to }` while it runs. There is no blend, because a ShapeRecord has no alpha.
+5. **HUD layout.** `hud.js` `hudLayout()` returns `{ shapes, boxes, ladder }`. Every text, panel, bar and mark has a box (`frame.hud.boxes`: `{ id, kind, x, y, w, h, text?, on? }`), and a free label takes the first place that touches nothing. The ladder labels stand left of the axis and the marker right of it, so the "1 um" label has no neighbour. The marker is at `ladderY(nmPerPx)`: the place of what 100 px are (`frame.hud.ladder = { y, nm, px: 100 }`), also printed under the ladder. The tier card moved under the hero (`CARD_Y = 186`); above the hero there is no free place in tier C. The lead-in has dimension lines: `HAIR 70 um` (the diameter, shown while both ends are on the screen), `WIRE 25 um`, and a `YOU` pointer while the carrier is under 12 px.
+6. **Zoom field.** Flat tones only. A painter record has an exact colour: its ramp is `[c, c, c]` with `step: 255`, or `[two darker steps, c]` for a face that takes the key shadow. Structures grow in by size: hair cuticle rings, cortex cells, pigment grains; pad grains; the die window; cell rows as bands, then standard-cell blocks (from 4 px a cell), then gates (from 3 px a pitch), fins, M1; in the stub, a grid every 4 cells, a dot for each cell, then atoms. A far layer moves at 0.45 of the zoom in the side view and near dust at 1.6 (`FAR_RATE`, `NEAR_RATE`). `frame.state.layers` counts the records of each layer.
+7. **Light.** `frame.key` is the round 4 key light (`dir` 0.75 pi, `length` 0.5, `maxLength` 10, `steps` 2) once the camera looks down by more than 30 degrees, else null. The painter sets `height` on boxes above the floor. `frame.camera.view` is `'solid'` for the lattice stub, because the renderer and the lighting module know three views. `frame.ambient` is 0.8, 0.82, 0.9. The cone light is not used: the lead-in is lit flat.
+8. **Ramp table.** A run calls `setPalette` on its first frame and when it ends, also when the palette is the same. A room and a descent together need more than the table's 64 rows. The renderer hands the rows to the lighting module again after every `setPalette` (`render/index.js` `lgStale`; `render.e2e` checks it), so no frame shows rows of an earlier table. The 1 px off-screen record that forced a new row count is gone.
+9. **Sources.** The lead-in follows the "Powers of Ten" rule (Eames, 1977): one centre, one log rate, a counter of the size on the screen. The window is the nested-frame idea of the same film, drawn as a hole in the surface. Level of detail by projected size (bands, then blocks, then parts) is the usual mipmap or impostor rule. For the stepped re-print of the hero I found no source that fits a renderer with no alpha; it is my own.
+10. **Drawn values that SCALE.md does not hold** (picture only, not sourced): hair cuticle 3 um thick in 0.5 um layers, cortex cells 4 um, ball bond 45 um wide and 30 um high, pad grains about 1.5 um. The 70 um hair, 25 um wire, 10 mm die and the 143 hairs across a die are from SCALE.md.
+
+Requests to other scopes: both were done in the integration pass (see "Round 4: integration").
+
+## Round 4: integration
+
+Owner: integrator. This section wins where it and an older one disagree.
+
+1. **Ramp rows after `setPalette`.** `renderer.setPalette(id)` empties the ramp table. The renderer now gives the rows to the lighting module on the next frame, also when the new table has as many rows as the old one. Test: `render.e2e` (a full-screen flat shape before and after `setPalette`). The descent no longer adds a pad record.
+2. **Descent lengths.** `DESCENT_TICKS = { full: 180, lead: 84, short: 48, up: 36, skipAfter: 30 }`. `descentPlan(from, to, seen)` returns `{ hop, reverse, kind, leadIn, ticks, skipAfter }`. `leadIn` is true only for the first full side to plan descent, and then `ticks` is 264. The player passes `leadIn` and `leadMs` to `descent.run`. Tests: `descent.test`, `descent.game.e2e`.
+3. **Descent hero.** The plan rig is drawn with facing 2 (toward the camera) in the descent.
+4. **B1 has 26 colours.** `#2b2536` and `#433c50` (grey-violet) were added for the plan floor. 26 is the limit of `ART_DIRECTION.md`. The brass that the solid view asked for did not fit. `#8e8466` was tried as the slab top: it is brighter than the dim halo ring of a channel, so the ring did not show on the slab.
+5. **Side room.** The top platform moved from tiles 17 to 22 to tiles 10 to 15 (row 7), and the side pattern cache from x 320 to x 208. Nothing crosses the beam of the stage lamp.
+6. **Shell art (`views/common.js`).** The cache plate uses an outlined ramp that starts with `#1a1220`. In the solid view the port light is a cone light with no beam and a pool twice as wide as it is high (radius 44 open, 30 locked), and the port arrow has the depth key of its pad (`4 * (x + z) + 2`), so a hero in front of the port covers it.
+7. **Solid view fall.** `views/solid.js` exports `FALL_LIMIT` (240). A hero that falls that far below the slab top is put back at the spawn point. Before this it fell for ever. Test: `views.test`.
+8. **QA scripts.** The default picture folder of `views.e2e`, `descent.e2e` and `descent.game.e2e` is `os.tmpdir()/hairline-shots` (it was a path of one work session). `descent.strip` prints the tick of the game's play (264 with the lead-in, 180 without).
+9. **Draw calls (SwiftShader, High, 30 s of play in each view, 300 frames each):** 8 in every frame in the side, plan and solid views. Low is 7.
+10. **Not done, open for the owners.** Light: a `noshadow` shape cannot receive the key shadow; the key march is 16 samples; a cone beam replaces darker pixels behind its plane; `setView` has no `'lattice'`. Anim: `CORE_GLOW` k 1.5 with the 0.3 override in `views/side.js`; outline holes in `hero_top` and `hero_3d` were not checked; no projection option in `toShapes`. Render: the ramp table has 64 rows and the three views use 47. Shell: port and cache shapes are built as new records each frame.
 

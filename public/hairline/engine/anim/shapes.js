@@ -15,6 +15,7 @@
 
 import { lerp, clamp } from './math.js';
 import { mulberry32 } from '../core/rng.js';
+import { buildTQ, lightsTQ } from './tq.js';
 
 const FLASH_HEX = '#ffffff';
 const DEG = Math.PI / 180;
@@ -250,6 +251,7 @@ function emissiveNow(pp, pose) {
 
 export function buildShapes(rig, pose, origin, opts = {}) {
   const P = prepare(rig, opts.biome);
+  if (rig.src.draw === 'tq') return buildTQ(P, rig, pose, origin, opts);   // the plan view hero: one pose per facing (tq.js)
   setSpace(rig, pose, origin, opts);
   S.zBase = opts.zBase ?? 100;
   S.flashOn = !!opts.flash; S.occ = !!opts.occluder;
@@ -463,6 +465,7 @@ function drawChainPart(chain, pts, wb) {
 // Lights from emissive parts that carry a `light` block. Light format is API.md section 3.
 export function buildLights(rig, pose, origin, opts = {}) {
   const P = prepare(rig, opts.biome);
+  if (rig.src.draw === 'tq') return lightsTQ(P, rig, pose, origin, opts);
   setSpace(rig, pose, origin, opts);
   const out = [];
   for (const pp of P.parts) {

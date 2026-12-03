@@ -42,10 +42,11 @@ export function createTransitions(renderer) {
 
 // Lengths of a descent in sim ticks (60 per second).
 //   full: the first time a hop plays. 3 s, with the scale ruler, the tier card and the skip hint.
+//   lead: the hair lead-in (AUDIT A5) before the first full side to plan hop. 1.4 s more, so that descent is 264 ticks.
 //   short: the same hop again. 0.8 s.
 //   up: going back up through a port. The reverse, 0.6 s.
 //   skipAfter: a key skips a full descent from this tick on (0.5 s).
-export const DESCENT_TICKS = Object.freeze({ full: 180, short: 48, up: 36, skipAfter: 30 });
+export const DESCENT_TICKS = Object.freeze({ full: 180, lead: 84, short: 48, up: 36, skipAfter: 30 });
 
 // The hop id of a one-step view change, or null. 'side','plan' and 'plan','side' both give 'side-plan'.
 export function hopIdFor(from, to) {
@@ -59,7 +60,9 @@ export function descentPlan(from, to, seen = {}) {
   if (!hop) return null;
   const reverse = HOPS.find((x) => x.id === hop).from !== from;
   const kind = reverse ? 'up' : seen[hop] ? 'short' : 'full';
-  return { hop, reverse, kind, ticks: DESCENT_TICKS[kind], skipAfter: kind === 'full' ? DESCENT_TICKS.skipAfter : Infinity };
+  // The lead-in (the hair) plays once: before the first full hop out of tier A. It adds its own ticks, so the hop keeps its 3 s.
+  const leadIn = kind === 'full' && hop === HOPS[0].id;
+  return { hop, reverse, kind, leadIn, ticks: DESCENT_TICKS[kind] + (leadIn ? DESCENT_TICKS.lead : 0), skipAfter: kind === 'full' ? DESCENT_TICKS.skipAfter : Infinity };
 }
 
 // createDescentPlayer(renderer, lighting) -> player
@@ -75,6 +78,7 @@ export function createDescentPlayer(renderer, lighting) {
       plan = p; k = 0; from = a; to = b; onDone = opts.onDone || null;
       run = descent.run(renderer, a, b, {
         seed: opts.seed ?? 1, duration: (p.ticks / 60) * 1000, draw: false, lighting, skippable: false, skipHint: p.kind === 'full',
+        leadIn: p.leadIn, leadMs: (DESCENT_TICKS.lead / 60) * 1000,
       });
       return p;
     },

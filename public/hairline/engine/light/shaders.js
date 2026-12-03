@@ -13,76 +13,76 @@ precision highp sampler2D;
 out vec4 outColor;
 `;
 
-// Step 1: emissive extract at half size. A2 = emissive colour, alpha = glow strength k.
-// The strongest of the four pixels is kept (not the mean), so a 1 px lamp keeps its strength and its hue.
-// The halo strength is pow(k, 0.7) and does not depend on how dark the lamp colour is, so a small
-// dim lamp still glows. The colour only gives the hue.
-export const FRAG_EXTRACT = HEAD + `
+// Halo field, step 1: the seed. Full size. A lamp pixel (A2 alpha = glow strength k) writes hue * s.
+// s = pow(k, 0.7) * (0.55 + 0.45 * share of lamp pixels in its 3 x 3 block). So a 1 px mote is weaker than
+// a wide lamp of the same k, and its halo is smaller. The colour only gives the hue.
+export const FRAG_SEED = HEAD + `
 uniform sampler2D uA2;
+uniform vec2 uSize;
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy) * 2;
-  vec3 best = vec3(0.0);
-  float bs = 0.0;
-  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-    vec4 e = texelFetch(uA2, p + ivec2(i, j), 0);
-    float m = max(e.r, max(e.g, e.b));
-    if (m > 0.02 && e.a > bs) { bs = e.a; best = e.rgb / m; }
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 e = texelFetch(uA2, p, 0);
+  float m = max(e.r, max(e.g, e.b));
+  if (m <= 0.02 || e.a <= 0.02) { outColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  ivec2 mx = ivec2(uSize) - 1;
+  float cnt = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    cnt += texelFetch(uA2, clamp(p + ivec2(i, j), ivec2(0), mx), 0).a > 0.1 ? 1.0 : 0.0;
   }
-  outColor = vec4(best * pow(bs, 0.7), 1.0);
+  outColor = vec4(e.rgb / m * pow(e.a, 0.7) * (0.55 + 0.05 * cnt), 1.0);
 }`;
 
-// Dual filter, down: 5 taps (Marius Bjorge, ARM, "Bandwidth-efficient rendering", SIGGRAPH 2015).
-export const FRAG_DOWN = HEAD + `
+// Halo field, step 2: spread. Each pixel takes the best of itself and its 8 neighbours at uStride px,
+// where a neighbour loses distance / uRadius on the way. Run with strides 4, 2, 1 the field is
+// v(p) = max over lamp pixels of (s - distance / radius), exact on the axes and diagonals and at most
+// about 1 px short between them. This is the max-plus form of the jump flooding passes of Rong and Tan
+// ("Jump flooding in GPU", I3D 2006). The halo follows the lamp's outline at a fixed width, so a thin
+// strip and a wide window both get clean rings (a blur gave a thin lamp almost no halo).
+export const FRAG_SPREAD = HEAD + `
 uniform sampler2D uSrc;
-uniform vec2 uTexel; // 1 / source size
+uniform vec2 uSize;
+uniform float uStride;
+uniform float uRadius;
 void main() {
-  vec2 uv = (gl_FragCoord.xy * 2.0) * uTexel;
-  vec3 c = texture(uSrc, uv).rgb * 4.0;
-  c += texture(uSrc, uv + vec2(-1.0, -1.0) * uTexel).rgb;
-  c += texture(uSrc, uv + vec2( 1.0, -1.0) * uTexel).rgb;
-  c += texture(uSrc, uv + vec2(-1.0,  1.0) * uTexel).rgb;
-  c += texture(uSrc, uv + vec2( 1.0,  1.0) * uTexel).rgb;
-  outColor = vec4(c * 0.125, 1.0);
-}`;
-
-// Dual filter, up: 8 taps. The coarse level counts half and the finer level (uAdd) counts in full,
-// so the halo is tight: a hot ring at the lamp and a short tail. Result: lv0 + lv1/2 + lv2/4.
-export const FRAG_UP = HEAD + `
-uniform sampler2D uSrc;
-uniform sampler2D uAdd;
-uniform vec2 uTexel; // 1 / source size (the smaller one)
-uniform vec2 uAddTexel;
-void main() {
-  vec2 uv = gl_FragCoord.xy * 0.5 * uTexel;
-  vec2 t = uTexel;
-  vec3 c = texture(uSrc, uv + vec2(-2.0, 0.0) * t).rgb;
-  c += texture(uSrc, uv + vec2(-1.0,  1.0) * t).rgb * 2.0;
-  c += texture(uSrc, uv + vec2( 0.0,  2.0) * t).rgb;
-  c += texture(uSrc, uv + vec2( 1.0,  1.0) * t).rgb * 2.0;
-  c += texture(uSrc, uv + vec2( 2.0,  0.0) * t).rgb;
-  c += texture(uSrc, uv + vec2( 1.0, -1.0) * t).rgb * 2.0;
-  c += texture(uSrc, uv + vec2( 0.0, -2.0) * t).rgb;
-  c += texture(uSrc, uv + vec2(-1.0, -1.0) * t).rgb * 2.0;
-  c *= (1.0 / 12.0);
-  vec3 a = texelFetch(uAdd, ivec2(gl_FragCoord.xy), 0).rgb;
-  outColor = vec4(c * 0.5 + a, 1.0);
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 mx = ivec2(uSize) - 1;
+  vec3 best = texelFetch(uSrc, p, 0).rgb;
+  float bv = max(best.r, max(best.g, best.b));
+  int st = int(uStride);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (i == 0 && j == 0) continue;
+    ivec2 q = p + ivec2(i, j) * st;
+    if (q.x < 0 || q.y < 0 || q.x > mx.x || q.y > mx.y) continue;
+    vec3 c = texelFetch(uSrc, q, 0).rgb;
+    float cv = max(c.r, max(c.g, c.b));
+    float v = cv - length(vec2(float(i), float(j))) * uStride / uRadius;
+    if (v > bv) { bv = v; best = c * (v / cv); }
+  }
+  outColor = vec4(best, 1.0);
 }`;
 
 // Main light pass. One full screen triangle. Reads the G-buffer, writes palette colours only.
+// Round 4 rules (API.md "Round 4: render and light"):
+//   - Ramp steps are flat. The Bayer band at a step boundary is at most uBandPx pixels wide.
+//   - Light above 1 goes through a soft shoulder (uKnee). The lit colour never passes the top ramp step.
+//   - A halo is flat rings (uGlowSteps, 2 by default), with no dither unless uGlowBand is set.
+//   - Key light (plan): a height march toward the light. A shadow is 1 or 2 ramp colours darker, hard edged.
+//   - Cone lights (side, plan): a beam in flat steps and a pool at its end.
 export const FRAG_LIGHT = HEAD + `
 #define MAXL 16
+#define MAXC 4
 #define SIDE 0
 #define PLAN 1
 #define SOLID 2
 uniform sampler2D uA0;      // row, ramp step, material, coverage
 uniform sampler2D uA1;      // normal xy, height, flag
 uniform sampler2D uA2;      // emissive rgb, glow
-uniform sampler2D uDepth;   // solid view only
+uniform sampler2D uDepth;   // scene depth (solid view; cone beam plane)
 uniform sampler2D uSdf;     // R16F room SDF in px
 uniform sampler2D uOcc;     // RG8 dynamic occluders: covered, height*4
 uniform sampler2D uRamp;    // 8 x 64 ramps
 uniform sampler2D uLut;     // palette grade LUT
-uniform sampler2D uBloom;   // half size bloom
+uniform sampler2D uBloom;   // halo field, full size: hue * v
 uniform sampler2D uShadowMap; // solid view, light 0
 uniform vec2 uSize;
 uniform vec2 uOrigin;       // world position of the top left render pixel
@@ -102,8 +102,12 @@ uniform vec3 uBg;
 uniform float uBloomK;
 uniform float uSpread;      // colour dither before the palette lookup. 0 by default (flat colour).
 uniform float uBand;        // dither band at a ramp step boundary, in steps (0.25 = a quarter step)
-uniform float uGlowGain;    // halo strength to band scale
-uniform float uGlowBand;    // dither band at a halo band boundary, in bands
+uniform float uBandPx;      // and at most this many pixels wide (2). Large = no pixel limit.
+uniform float uKnee;        // soft shoulder for light above 1 (0 = straight line)
+uniform float uGlowGain;    // scales the halo value (1 = as stored)
+uniform float uGlowBand;    // dither band at a halo ring boundary, in rings (0 = hard rings)
+uniform float uGlowSteps;   // number of halo rings (1..3)
+uniform vec3 uGlowT;        // ring thresholds on the 0..1 halo scale: outer, inner, third
 uniform int uLutSize;
 uniform int uCount;
 uniform int uShadowCount;
@@ -115,9 +119,25 @@ uniform mat4 uVP;
 uniform mat4 uLightVP;
 uniform float uShadowBias;
 uniform vec2 uShadowTexel;
+// Key light. uKey0 = step toward the light per sample (px, x and y), height gained per sample, sample count (0 = off).
+// uKey1 = colours darker (1 or 2), tip length in samples, bias px, 1 when the occluder map has entries.
+uniform vec4 uKey0;
+uniform vec4 uKey1;
+uniform vec3 uKeyDir;       // unit vector toward the light
+uniform vec3 uKeyCol;       // colour times intensity
+// Cone lights (lightmath.js packCones).
+uniform int uConeCount;
+uniform vec4 uC0[MAXC];
+uniform vec4 uC1[MAXC];
+uniform vec4 uC2[MAXC];
+uniform vec4 uC3[MAXC];
+uniform vec3 uCB[MAXC * 3];
+uniform vec3 uCP[MAXC];
+uniform vec3 uCS[MAXC];
 
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 float bayer(ivec2 p) { return (BAYER[(p.y & 3) * 4 + (p.x & 3)] + 0.5) / 16.0; }
+const vec3 LW = vec3(0.299, 0.587, 0.114);
 
 float sdfAt(vec2 w) {
   if (uHasSdf == 0) return 4096.0;
@@ -188,6 +208,28 @@ float aoAt(vec2 p) {
   return 1.0 - 0.65 * occ / float(uAO);
 }
 
+// Key light shadow. Walk toward the light over the height buffer (A1.b) and the occluder map.
+// A sample that is higher than the ray shadows this pixel. The walk moves whole pixels, so the edge is hard.
+// Returns 0 (lit), 1 (one colour darker: the tip of the shadow, or uKey1.x = 1) or 2.
+// Screen space height shadows are the common trick of top-down pixel games (a height map and a light
+// direction; see API.md for the source note). A shape with the noshadow mask (bit 1) casts none.
+float keyShadow(ivec2 px, float h) {
+  int n = int(uKey0.w);
+  float best = 0.0;
+  ivec2 mx = ivec2(uSize) - 1;
+  for (int i = 1; i <= 16; i++) {
+    if (i > n) break;
+    ivec2 q = px + ivec2(floor(uKey0.xy * float(i) + 0.5));
+    if (q.x < 0 || q.y < 0 || q.x > mx.x || q.y > mx.y) break;
+    vec4 qa = texelFetch(uA1, q, 0);
+    float hq = (int(qa.a * 255.0 + 0.5) & 2) == 0 ? qa.b * 63.75 : 0.0;
+    if (uKey1.w > 0.5) { vec2 o = texelFetch(uOcc, q, 0).rg; if (o.x > 0.5) hq = max(hq, o.y * 63.75); }
+    best = max(best, (hq - h - uKey1.z) / uKey0.z - float(i));
+  }
+  if (best <= 0.0) return 0.0;
+  return (uKey1.x > 1.5 && best >= uKey1.y) ? 2.0 : 1.0;
+}
+
 vec3 lutQuant(vec3 c) {
   float m = float(uLutSize - 1);
   ivec3 q = ivec3(sqrt(clamp(c, 0.0, 1.0)) * m + 0.5); // cells are finer in the darks (grade.js)
@@ -199,26 +241,63 @@ void main() {
   vec4 a0 = texelFetch(uA0, px, 0);
   vec4 a1 = texelFetch(uA1, px, 0);
   vec4 a2 = texelFetch(uA2, px, 0);
-  vec3 bloom = textureLod(uBloom, (vec2(px) + 0.5) / uSize, 0.0).rgb * uBloomK;
+  vec3 bloom = texelFetch(uBloom, px, 0).rgb * uBloomK;
   float glow = a2.a;
   ivec2 dpos = px;
-  vec3 col;
+  bool cover = a0.a >= 0.5;
+  int flg = int(a1.a * 255.0 + 0.5);
+  float row = floor(a0.r * 255.0 + 0.5);
+  float base = floor(a0.g * 255.0 / 32.0);
+  vec3 N;
+  N.xy = a1.rg * 2.0 - 1.0;
+  N.z = sqrt(max(0.0, 1.0 - dot(N.xy, N.xy))) * (a1.a > 0.25 ? 1.0 : -1.0);
+  float h = a1.b * 255.0 / 4.0;
+  vec2 w = uOrigin + vec2(px) + 0.5;
+  vec3 Lc = vec3(0.0);
+  float ao = 1.0;
+  float drop = 0.0;           // key shadow: ramp colours darker
+  vec3 beamCol = vec3(0.0);   // cone beam colour for this pixel (0 = none)
+  float beamL = 0.0;
 
-  if (a0.a < 0.5) {
-    // Empty pixel. Show the clear colour plus the halo of neighbours.
-    col = uBg + a2.rgb * glow;
-  } else {
-    float row = floor(a0.r * 255.0 + 0.5);
-    float base = floor(a0.g * 255.0 / 32.0);
-    vec3 N;
-    N.xy = a1.rg * 2.0 - 1.0;
-    float nz2 = max(0.0, 1.0 - dot(N.xy, N.xy));
-    N.z = sqrt(nz2) * (a1.a > 0.25 ? 1.0 : -1.0);
-    float h = a1.b * 255.0 / 4.0;
+  // Cone lights: the beam (flat steps) and the pool at its end. Side and plan only.
+  if (uView != SOLID && uConeCount > 0) {
+    float dep = cover ? texelFetch(uDepth, px, 0).r : 1.0;
+    float bb = bayer(px);
+    for (int i = 0; i < MAXC; i++) {
+      if (i >= uConeCount) break;
+      vec2 ax = uC0[i].zw;
+      vec2 d = w - uC0[i].xy;
+      float t = dot(d, ax);
+      float perp = abs(dot(d, vec2(-ax.y, ax.x)));
+      float t0 = uC1[i].y, t1 = uC1[i].z;
+      bool front = cover && dep < uC2[i].x;          // nearer than the beam plane: lit, not covered
+      float ndl = clamp((dot(N, normalize(vec3(-ax * 0.8, 0.6))) + 0.25) / 1.25, 0.0, 1.0);
+      if (t > t0 && t < t1) {
+        float hw = t * uC1[i].x;
+        if (perp < hw) {
+          float e = 1.0 - perp / hw;
+          float a = 1.0 - uC1[i].w * (t - t0) / (t1 - t0);
+          float v = a * min(1.0, e * uC2[i].w);
+          float ns = uC2[i].y;
+          float lv = clamp(floor(v * ns + 1.0 + (bb - 0.5) * uGlowBand), 1.0, ns);
+          if (front) Lc += uCS[i] * uC2[i].z * (lv / ns) * ndl;
+          else {
+            vec3 bc = uCB[i * 3 + int(lv) - 1];
+            float bl = dot(bc, LW);
+            if (bl > beamL) { beamL = bl; beamCol = bc; }
+          }
+        }
+      }
+      if (front && uC3[i].z > 0.0) {
+        vec2 pd = vec2(perp / uC3[i].x, (t - t1) / uC3[i].y);
+        float d2 = dot(pd, pd);
+        if (d2 < 1.0) { float att = 1.0 - d2; Lc += uCP[i] * uC3[i].z * att * att * ndl; }
+      }
+    }
+  }
+
+  if (cover) {
     vec3 P;
-    vec3 Lc = vec3(0.0);
-    float ao = 1.0;
-
     if (uView == SOLID) {
       float dep = texelFetch(uDepth, px, 0).r;
       vec4 ndc = vec4((vec2(px) + 0.5) / uSize * 2.0 - 1.0, dep * 2.0 - 1.0, 1.0);
@@ -270,7 +349,6 @@ void main() {
         Lc += uL1[i].rgb * att * ndl * spot * sh;
       }
     } else {
-      vec2 w = uOrigin + vec2(px) + 0.5;
       P = vec3(w, h);
       // Start the ray outside a wall surface: push out along the normal.
       vec2 ps = w + N.xy * 3.0;
@@ -296,46 +374,94 @@ void main() {
         if (i < uShadowCount) sh = marchShadow(ps, h, lp, selfOcc);
         Lc += uL1[i].rgb * att * ndl * spot * sh * mix(1.0, ao, 0.35);
       }
+      if (uKey0.w > 0.5) {
+        Lc += uKeyCol * clamp((dot(N, uKeyDir) + 0.25) / 1.25, 0.0, 1.0);
+        if ((flg & 2) == 0 && glow < 0.25) {
+          // A pixel under a dynamic occluder stands at the occluder's height: it does not shadow itself.
+          float hk = h;
+          if (uKey1.w > 0.5 && selfOcc.x > 0.5) hk = max(hk, selfOcc.y * 63.75);
+          drop = keyShadow(px, hk);
+        }
+      }
     }
     Lc += uAmb * ao;
-    float f = dot(Lc, vec3(0.299, 0.587, 0.114));
+  }
+  float f = dot(Lc, LW);
+  // Soft shoulder: light above 1 is compressed, so a shape under a strong lamp keeps its shading.
+  float e = f - 1.0;
+  if (e > 0.0) e = e / (1.0 + uKnee * e);
+  float s = cover ? base + e * 3.5 : 0.0;
+  // Flat steps. The Bayer pattern only shows inside a band of uBand steps around a step boundary, and the
+  // band is never wider than uBandPx pixels: where the light changes slowly the band shrinks with it
+  // (screen space derivative of the light value; the idea is the one used for anti-aliased step edges).
+  // The slope is taken from the light value, not from the step, so a thin shape on a floor (a trace, a seam)
+  // gets the same narrow band as the floor round it.
+  float band = min(uBand, uBandPx * 3.5 * fwidth(e));
+  float gx = min(max(bloom.r, max(bloom.g, bloom.b)) * uGlowGain, 1.0);
+  float gring = max(uGlowT.y - uGlowT.x, 0.01);
+  float gband = min(uGlowBand, uBandPx * fwidth(gx) / gring);
+  vec3 col;
+
+  if (!cover) {
+    // Empty pixel. Show the clear colour plus the halo of neighbours.
+    col = uBg + a2.rgb * glow;
+  } else {
     vec3 tint = clamp(Lc / max(f, 0.001), 0.0, 2.5);
-    float s = base + (f - 1.0) * 3.5;
-    // Flat steps. The Bayer pattern only shows inside a band of uBand steps around a step boundary.
     float b = bayer(dpos);
-    int stp = int(clamp(floor(s + 0.5 + (b - 0.5) * uBand), 0.0, 7.0));
-    vec3 albedo = texelFetch(uRamp, ivec2(int(base), int(row)), 0).rgb;
-    vec3 c = texelFetch(uRamp, ivec2(stp, int(row)), 0).rgb;
+    int stp = int(clamp(floor(s + 0.5 + (b - 0.5) * band), 0.0, 7.0));
+    int irow = int(row);
+    vec3 albedo = texelFetch(uRamp, ivec2(int(base), irow), 0).rgb;
+    vec3 c = texelFetch(uRamp, ivec2(stp, irow), 0).rgb;
+    // Key shadow: go down the ramp by whole colours (a short ramp repeats a colour over several steps).
+    for (int k = 0; k < 2; k++) {
+      if (float(k) >= drop) break;
+      vec3 c0 = c;
+      for (int j = 0; j < 4; j++) {
+        if (stp == 0) break;
+        stp--;
+        c = texelFetch(uRamp, ivec2(stp, irow), 0).rgb;
+        if (c != c0) break;
+      }
+    }
+    // The lit colour never passes the top ramp step of the material (no clip to white).
+    vec3 cap = max(texelFetch(uRamp, ivec2(7, irow), 0).rgb, c);
     // Tint by the light colour, then put the brightness of the ramp step back. A warm light on a cool
     // surface must not come out darker than the step it picked.
-    const vec3 LW = vec3(0.299, 0.587, 0.114);
     float l0 = dot(c, LW);
     c *= mix(vec3(1.0), tint, 0.5);
     c *= clamp(l0 / max(dot(c, LW), 0.0001), 0.5, 2.0);
     c = max(c, albedo * uFloor);
     float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) * uRimK;
     c += uRimCol * rim;
-    c = max(c, a2.rgb * glow) + a2.rgb * glow * 0.15;
+    c = min(c, cap);
+    // A lamp pixel shows its own colour, and no more than that.
+    vec3 em = a2.rgb * glow;
+    c = min(max(c, em) + em * 0.15, max(cap, a2.rgb));
     col = c;
   }
   float b2 = bayer(dpos);
   vec3 q = lutQuant(col + (b2 - 0.5) * uSpread);
-  // Halo. The bloom value picks a band (0..3). A band is a palette colour of the lamp's own hue,
+  // A lamp pixel keeps its own colour. A shape with the noglow mask (bit 3) is never covered by a beam or a halo.
+  bool open = glow < 0.25 && (!cover || (flg & 8) == 0);
+  // Cone beam. A flat palette colour per step. It only shows where it is brighter than the surface.
+  if (beamL > 0.0 && open) {
+    vec3 bc = lutQuant(beamCol);
+    if (dot(bc, LW) > dot(q, LW)) q = bc;
+  }
+  // Halo. The bloom value picks a ring (0..uGlowSteps). A ring is a palette colour of the lamp's own hue,
   // so a cyan lamp gives a cyan halo on any surface. It is never added to the surface colour.
   float g = max(bloom.r, max(bloom.g, bloom.b));
-  int flg = int(a1.a * 255.0 + 0.5);
-  // A lamp pixel keeps its own colour. A shape with the noglow mask (bit 3) is never covered by a halo.
-  if (g > 0.004 && glow < 0.25 && (a0.a < 0.5 || (flg & 8) == 0)) {
+  if (g > 0.004 && open) {
     vec3 hue = bloom / g;
-    float lv = floor(min(g * uGlowGain, 1.0) * 3.0 + 0.5 + (b2 - 0.5) * uGlowBand);
+    float gd = gx + (b2 - 0.5) * gband * gring;
+    float lv = min(step(uGlowT.x, gd) + step(uGlowT.y, gd) + step(uGlowT.z, gd), uGlowSteps);
     if (lv >= 1.0) {
-      const vec3 LG = vec3(0.299, 0.587, 0.114);
-      float lq = dot(q, LG);
+      float lq = dot(q, LW);
       vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
-      // On a surface that is already as bright as this band, use the next band up (one step at most),
+      // On a surface that is already as bright as this ring, use the next tone up (one step at most),
       // so a lamp on a lit wall still has a halo.
-      if (dot(gc, LG) <= lq && lv < 2.5) gc = lutQuant(hue * (lv < 1.5 ? 0.72 : 1.0));
-      if (dot(gc, LG) > lq) q = gc;
+      if (dot(gc, LW) <= lq && lv < 2.5) gc = lutQuant(hue * (lv < 1.5 ? 0.72 : 1.0));
+      if (dot(gc, LW) > lq) q = gc;
     }
   }
   outColor = vec4(q, 1.0);

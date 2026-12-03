@@ -189,4 +189,5 @@ Still unverified ([U]), do not print as fact:
 - Bond wire loop length (L1), pads at the die edge, FIB deposition time (L6).
 - Molecular motor body size "about 10 nm" (only the 8 nm kinesin step was seen).
 - Latch-up detail in FinFET nodes (the mechanism is sourced for bulk CMOS).
+- Drawn values of the descent lead-in (round 4, picture choices with no source): hair cuticle 3 um thick in 0.5 um layers, cortex cells 4 um, ball bond 45 um wide and 30 um high, bond pad grains about 1.5 um. The 70 um hair, the 25 um wire and the 10 mm die are in section 1.
 - Purcell 1977 page numbers; Weste and Harris latch-up condition (textbook, not re-checked).

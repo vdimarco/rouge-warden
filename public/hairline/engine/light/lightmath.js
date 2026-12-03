@@ -41,17 +41,19 @@ export function flicker(light, time) {
 // L0 = x, y, z, radius. L1 = r,g,b times intensity, 1 if shadowed. L2 = dirx, diry, cos(cone/2), 1 if spot.
 // view 'side': a lamp has z 0, so the shader lifts it (see Decisions by light).
 // out (optional): a result of an earlier call. Its arrays are filled again, so a frame makes no garbage.
+// A light with kind 'cone' is not packed here. It has its own slots (packCones) and does not count in max.
 export function packLights(lights, time = 0, max = MAX_LIGHTS, maxShadow = MAX_SHADOW, out = null) {
-  const n = Math.min(lights.length, max);
+  const n = max;
   const res = out && out.L0.length === max * 4 ? out
     : { count: 0, shadowCount: 0, L0: new Float32Array(max * 4), L1: new Float32Array(max * 4), L2: new Float32Array(max * 4), order: [] };
   const { L0, L1, L2, order } = res;
   L0.fill(0); L1.fill(0); L2.fill(0); order.length = 0;
   // Shadowed lights go first so the first 8 slots are the shadow casters.
   let shadowCount = 0;
-  for (let i = 0; i < lights.length && shadowCount < maxShadow; i++) if (lights[i].shadow) { order.push(i); shadowCount++; }
-  for (let i = 0, k = 0; i < lights.length; i++) {
+  for (let i = 0; i < lights.length && shadowCount < maxShadow; i++) if (lights[i].shadow && lights[i].kind !== 'cone') { order.push(i); shadowCount++; }
+  for (let i = 0, k = 0; i < lights.length && order.length < n; i++) {
     if (k < shadowCount && order[k] === i) { k++; continue; } // already a shadow caster
+    if (lights[i].kind === 'cone') continue;
     order.push(i);
   }
   order.length = Math.min(order.length, n);
@@ -68,6 +70,147 @@ export function packLights(lights, time = 0, max = MAX_LIGHTS, maxShadow = MAX_S
     L2[o + 2] = spot ? Math.cos((l.cone == null ? Math.PI / 3 : l.cone) / 2) : -1; L2[o + 3] = spot ? 1 : 0;
   }
   res.count = order.length; res.shadowCount = Math.min(shadowCount, order.length);
+  return res;
+}
+
+// ---- Tone: soft shoulder above full light --------------------------------------------------------
+// The lit value f is 1 at "the base step". Light above 1 is compressed, so a strong lamp does not push
+// every pixel of a shape to its top ramp step (the shape keeps its shading). knee 0 is the old straight line.
+// The shader does the same: e = f - 1; if (e > 0) e = e / (1 + knee * e).
+export function shoulder(f, knee = 0.8) {
+  const e = f - 1;
+  return e > 0 ? e / (1 + knee * e) : e;
+}
+
+// ---- Halo: flat rings --------------------------------------------------------------------------
+// x = bloom value times gain, clamped to 0..1. rings = where ring 1, 2 and 3 start on that scale. steps caps the count.
+// 0 = no halo, 1 = the dim outer ring, 2 = the bright inner ring. bayer (0..1) and band give the optional dither.
+export const GLOW_RINGS = Object.freeze([0.4, 0.6, 0.8]);
+export function glowLevel(x, steps = 2, bayer = 0.5, band = 0, rings = GLOW_RINGS) {
+  const v = Math.min(Math.max(x, 0), 1) + (bayer - 0.5) * band * Math.max(rings[1] - rings[0], 0.01);
+  let lv = 0;
+  for (let i = 0; i < 3; i++) if (v >= rings[i]) lv++;
+  return Math.min(steps, lv);
+}
+
+// ---- Key light: a directional light with short hard shadows (plan view) --------------------------
+// key = { dir, length=0.4, maxLength=12, steps=2, tip=2, bias=1, color='#ffffff', intensity=0 }
+//   dir: radians on screen (y down). The way the light TRAVELS. Shadows fall that way. PI/4 = to the lower right.
+//   length: shadow length in px for each px of height of the caster. 0.4 gives a 24 px wall a 9 px shadow.
+//   maxLength: longest shadow in px. steps: 1 or 2 ramp colours darker. tip: with steps 2, the last `tip` px
+//   of a shadow are only 1 colour darker. bias: a caster must be this many px higher than the receiver.
+// maxSamples: the march length of the quality level (QUALITY[level].keySteps).
+// The march moves one whole pixel on the longer axis per sample, so the shadow edge is hard.
+// Returns { on, sx, sy, rise, n, tip, bias, drop, dx, dy, dz, r, g, b } (out is filled again when given).
+export function keyGeom(key, maxSamples = 16, out = {}) {
+  out.on = false; out.n = 0;
+  if (!key) return out;
+  const dir = key.dir || 0;
+  const ux = -Math.cos(dir), uy = -Math.sin(dir);           // unit vector toward the light, on screen
+  const cheb = Math.max(Math.abs(ux), Math.abs(uy));
+  const len = Math.max(0.02, key.length == null ? 0.4 : key.length);
+  const maxLen = Math.max(1, key.maxLength == null ? 12 : key.maxLength);
+  const unit = 1 / cheb;                                     // px walked per sample at a 1 px step
+  const stepPx = Math.max(1, Math.ceil(maxLen / unit / Math.max(1, maxSamples)));
+  const dl = unit * stepPx;
+  out.sx = (ux / cheb) * stepPx; out.sy = (uy / cheb) * stepPx;
+  out.rise = dl / len;                                       // height the ray gains per sample
+  out.n = Math.min(maxSamples, Math.max(1, Math.ceil(maxLen / dl)));
+  out.drop = key.steps === 1 ? 1 : 2;
+  out.tip = out.drop === 2 ? Math.max(0, key.tip == null ? 2 : key.tip) / dl : 0;
+  out.bias = key.bias == null ? 1 : key.bias;
+  const dz = 1 / len, m = Math.hypot(1, dz);
+  out.dx = ux / m; out.dy = uy / m; out.dz = dz / m;         // unit vector toward the light, 3D
+  const col = colorOf(key.color || '#ffffff'), k = key.intensity == null ? 0 : key.intensity;
+  out.r = col[0] * k; out.g = col[1] * k; out.b = col[2] * k;
+  out.on = true;
+  return out;
+}
+
+// Shadow level of the key light at pixel (x, y) with height h. heightAt(x, y) gives the height in px of any
+// pixel (the G-buffer height or a dynamic occluder, whichever is higher). The shader does the same march.
+// 0 = lit, 1 = one colour darker (the tip, or steps 1), 2 = two colours darker.
+export function keyShadowLevel(heightAt, x, y, h, g) {
+  if (!g || !g.on) return 0;
+  let best = 0;
+  for (let i = 1; i <= g.n; i++) {
+    const qx = x + Math.floor(g.sx * i + 0.5), qy = y + Math.floor(g.sy * i + 0.5);
+    const over = (heightAt(qx, qy) - h - g.bias) / g.rise - i;
+    if (over > best) best = over;
+  }
+  if (best <= 0) return 0;
+  return g.drop === 2 && best >= g.tip ? 2 : 1;
+}
+
+// ---- Cone light: a visible beam in flat steps, with a pool at its end (side view) ----------------
+export const MAX_CONES = 4;
+const TONES = { 1: [0.5, 0.5, 0.5], 2: [0.4, 0.66, 0.66], 3: [0.34, 0.52, 0.74] };
+
+// Numbers of one cone light. out is filled again when given.
+// light = { kind:'cone', x, y, dir, cone=PI/6, length, near=0, z=2000, color, intensity=1, steps=3, fall=0.6, edge=2,
+//           ramp?:[hex dim..bright], beam=1, light=0.6, pool?:{ color, radius, depth, intensity=1 }, flicker? }
+export function coneGeom(l, out = {}) {
+  const half = Math.max(0.01, Math.min(1.4, (l.cone == null ? Math.PI / 6 : l.cone) / 2));
+  const d = l.dir == null ? Math.PI / 2 : l.dir;           // default: straight down
+  out.ax = Math.cos(d); out.ay = Math.sin(d);
+  out.tan = Math.tan(half);
+  const back = (l.near || 0) / out.tan;                    // the cone starts `near` px wide: move the apex back
+  out.px = l.x - out.ax * back; out.py = l.y - out.ay * back;
+  out.t0 = back; out.t1 = back + Math.max(1, l.length || 1);
+  out.fall = l.fall == null ? 0.6 : Math.max(0, Math.min(1, l.fall));
+  out.edge = l.edge == null ? 2 : Math.max(1, l.edge);
+  out.steps = Math.max(1, Math.min(3, Math.round(l.steps == null ? 3 : l.steps)));
+  return out;
+}
+
+// Beam level at a world pixel centre: 0 outside, 1 (dim) .. steps (bright). Flat steps: the level falls along
+// the length (by `fall`) and toward the edges. The shader does the same. bayer and band give the optional dither.
+export function beamLevel(l, x, y, bayer = 0.5, band = 0, geom = null) {
+  const g = geom || coneGeom(l);
+  const dx = x - g.px, dy = y - g.py;
+  const t = dx * g.ax + dy * g.ay;
+  if (t <= g.t0 || t >= g.t1) return 0;
+  const hw = t * g.tan, perp = Math.abs(-dx * g.ay + dy * g.ax);
+  if (perp >= hw) return 0;
+  const e = 1 - perp / hw, a = 1 - g.fall * (t - g.t0) / (g.t1 - g.t0);
+  const v = a * Math.min(1, e * g.edge);
+  return Math.max(1, Math.min(g.steps, Math.floor(v * g.steps + 1 + (bayer - 0.5) * band)));
+}
+
+// Pack up to MAX_CONES cone lights for the shader. Other lights are skipped. out is reused when given.
+// C0 = apex x, y, axis x, y. C1 = tan(half), t0, t1, fall. C2 = beam plane depth (window), steps, surface light k, edge.
+// C3 = pool half width, pool half depth, pool k, 0. B = 3 beam colours per cone (dim to bright). P = pool colour.
+// S = surface light colour times intensity.
+const cg = {};
+export function packCones(lights, time = 0, out = null) {
+  const res = out || { count: 0, C0: new Float32Array(MAX_CONES * 4), C1: new Float32Array(MAX_CONES * 4), C2: new Float32Array(MAX_CONES * 4),
+    C3: new Float32Array(MAX_CONES * 4), B: new Float32Array(MAX_CONES * 9), P: new Float32Array(MAX_CONES * 3), S: new Float32Array(MAX_CONES * 3) };
+  let n = 0;
+  for (let i = 0; i < lights.length && n < MAX_CONES; i++) {
+    const l = lights[i];
+    if (l.kind !== 'cone') continue;
+    const g = coneGeom(l, cg), o = n * 4;
+    const k = (l.intensity == null ? 1 : l.intensity) * flicker(l, time);
+    const col = colorOf(l.color || '#ffffff');
+    res.C0[o] = g.px; res.C0[o + 1] = g.py; res.C0[o + 2] = g.ax; res.C0[o + 3] = g.ay;
+    res.C1[o] = g.tan; res.C1[o + 1] = g.t0; res.C1[o + 2] = g.t1; res.C1[o + 3] = g.fall;
+    const z = Math.max(-2000, Math.min(2000, l.z == null ? 2000 : l.z));
+    res.C2[o] = 0.5 - z / 4096; res.C2[o + 1] = g.steps; res.C2[o + 2] = l.light == null ? 0.6 : l.light; res.C2[o + 3] = g.edge;
+    const tones = TONES[g.steps], bk = l.beam == null ? 1 : l.beam;
+    for (let s = 0; s < 3; s++) {
+      const b = n * 9 + s * 3;
+      const rc = l.ramp && l.ramp.length ? colorOf(l.ramp[Math.min(s, l.ramp.length - 1)]) : null;
+      for (let c = 0; c < 3; c++) res.B[b + c] = rc ? rc[c] : col[c] * tones[s] * bk;
+    }
+    const p = l.pool;
+    const pr = p ? (p.radius == null ? (g.t1 - g.t0) * 0.4 : p.radius) : 1;
+    res.C3[o] = Math.max(1, pr); res.C3[o + 1] = Math.max(1, p && p.depth != null ? p.depth : pr * 0.45);
+    res.C3[o + 2] = p ? (p.intensity == null ? 1 : p.intensity) * flicker(l, time) : 0; res.C3[o + 3] = 0;
+    const pc = p && p.color ? colorOf(p.color) : col;
+    for (let c = 0; c < 3; c++) { res.P[n * 3 + c] = pc[c]; res.S[n * 3 + c] = col[c] * k; }
+    n++;
+  }
+  res.count = n;
   return res;
 }
 

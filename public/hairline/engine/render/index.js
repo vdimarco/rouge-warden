@@ -195,12 +195,14 @@ export function createRenderer(canvas, opts = {}) {
     roomSDF = sdf;
     if (lightingOpt.current?.setRoomSDF) lightingOpt.current.setRoomSDF(sdf);
   };
+  let lgKey = '', lgRows = -1, lgStale = false;
   R.setLighting = (l) => { lightingOpt.current = l; lgKey = ''; if (l) { l.setDither?.(dither); if (roomSDF) l.setRoomSDF?.(roomSDF); } };
 
   R.setPalette = function setPalette(id) {
     paletteFor(id); // throws on unknown id
     R.paletteId = id;
     ramps.setPalette(id);
+    lgStale = true;         // the table was emptied: the lighting module must read the rows again, also when their number is the same
     if (res) uploadPalette();
   };
 
@@ -287,13 +289,20 @@ export function createRenderer(canvas, opts = {}) {
     let t1 = now(); passMs.gbuffer = t1 - t0; t0 = t1;
 
     // 2. Light pass. Own module if set, else the built-in one.
-    let lights = userLights;
-    if (lights.length > CONFIG.maxLights) {
-      lightsCut.length = 0;
-      for (let i = 0; i < CONFIG.maxLights; i++) lightsCut.push(userLights[i]);
-      lights = lightsCut;
-    }
+    // The lighting module keeps its own limits (16 lights, and 4 cone lights that do not count in the 16).
+    // The built-in pass takes the first 16 and has no cone lights.
     const lg = lightingOpt.current;
+    const hasLg = !!(lg && typeof lg.pass === 'function');
+    let lights = userLights;
+    if (!hasLg) {
+      let cut = lights.length > CONFIG.maxLights;
+      for (let i = 0; !cut && i < lights.length; i++) if (lights[i].kind === 'cone') cut = true;
+      if (cut) {
+        lightsCut.length = 0;
+        for (let i = 0; i < userLights.length && lightsCut.length < CONFIG.maxLights; i++) if (userLights[i].kind !== 'cone') lightsCut.push(userLights[i]);
+        lights = lightsCut;
+      }
+    }
     const clearHex = frame.clear || ramps.palette[0];
     let lgBloomMs = 0;
     if (lg && typeof lg.pass === 'function') {
@@ -380,12 +389,13 @@ export function createRenderer(canvas, opts = {}) {
   };
 
   // Feed the lighting module with this frame's lights, ambient, occluders and ramps.
-  let lgKey = '', lgRows = -1;
+  // lgStale: setPalette emptied the ramp table since the last copy. A refill to the same number of rows is still a new table.
   function syncLighting(lg, lights) {
-    if ((lgKey !== R.paletteId || lgRows !== ramps.count) && lg.setPalette) { lg.setPalette(R.paletteId, ramps.rowsHex()); lgKey = R.paletteId; lgRows = ramps.count; }
+    if ((lgStale || lgKey !== R.paletteId || lgRows !== ramps.count) && lg.setPalette) { lg.setPalette(R.paletteId, ramps.rowsHex()); lgKey = R.paletteId; lgRows = ramps.count; lgStale = false; }
     lg.setLights?.(lights);
     if (frame.occluders) lg.setOccluders?.(frame.occluders);
     if (frame.ambient) lg.setAmbient?.(frame.ambient[0], frame.ambient[1], frame.ambient[2], 0.12);
+    lg.setKeyLight?.(frame.key || null);            // frame.key: the key light of this frame (plan view shadows)
     rimSet.color = RIM[R.paletteId] || '#ffffff';
     lg.setRim?.(rimSet);
   }

@@ -28,6 +28,31 @@ Emissive pixels SHALL feed bloom in low-res space and add light to neighbours.
 - **WHEN** the hero stands in a dark corridor
 - **THEN** the cyan visor panel glows with a brighter core and a chunky halo that stays cyan
 
+### Requirement: Flat light steps (round 4)
+Light SHALL fall off in flat ramp steps. Dither SHALL appear only in a band at most 2 px wide where two steps meet. A halo round a lamp SHALL be flat rings with no dither. A lit shape SHALL keep its shading under a strong lamp: the lit colour SHALL stop at the top step of its ramp.
+
+#### Scenario: Lamp pool on a wall
+- **WHEN** a lamp lights a flat wall in the side view
+- **THEN** the pool shows flat steps, and the dithered line between two steps is 2 px wide or less
+
+#### Scenario: Hero under the stage lamp
+- **WHEN** the hero stands in the pool of the stage lamp
+- **THEN** its body still shows light, mid and dark tones and no part is pure white
+
+### Requirement: Key light shadows (round 4)
+The top down view and the 3D view SHALL have one key light. Raised pieces SHALL throw a hard-edged shadow in its direction, two ramp colours darker than the lit surface, with no dither. The shadow length SHALL follow the height of the piece.
+
+#### Scenario: Block on the plan floor
+- **WHEN** the plan room is shown with the key light travelling to the lower left
+- **THEN** the free block, the frame and the hero each throw a hard shadow to the lower left, and the floor to the upper right of the block is not shaded
+
+### Requirement: Beam of light (round 4)
+A lamp SHALL be able to throw a beam: a cone in 2 or 3 flat steps on the wall behind it, with a pool of light where it meets the floor.
+
+#### Scenario: Stage lamp in the side view
+- **WHEN** the side room is shown
+- **THEN** a teal beam in three flat steps falls from the lamp to the stage, nothing crosses it, and the stage top shows a warm pool
+
 ### Requirement: Top down lights
 In the top down view, lights SHALL sit above the floor. Tall objects SHALL cast longer shadows than low ones.
 

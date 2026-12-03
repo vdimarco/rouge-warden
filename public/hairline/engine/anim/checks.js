@@ -23,8 +23,8 @@ function restRecords(rig, rest) {
 export function runChecks(rig, src, opts = {}) {
   const rest = rig.restPose();
 
-  // 2. Hero silhouette sizes (audit A2). Side: 20 x 34. Top: 20 across, with the lean at most 23, and
-  // 14 to 20 deep. 3d: 24 x 41.
+  // 2. Hero silhouette sizes (audit A2). Side: 20 x 34. Top (plan view, round 4): a standing three-quarter
+  // figure 20 wide and 29 to 31 tall. 3d: 24 x 41.
   if (rig.role === 'hero') {
     const b = recordBounds(restRecords(rig, rest));
     const near = (a, v, tol = 0.51) => Math.abs(a - v) <= tol;
@@ -32,7 +32,8 @@ export function runChecks(rig, src, opts = {}) {
     if (rig.id === 'hero_side') {
       if (!near(b.w, 20) || !near(b.h, 34)) fail(2, 'hero_side silhouette is ' + is + ', must be 20 x 34');
     } else if (rig.id === 'hero_top') {
-      if (b.w < 13.49 || b.w > 20.01 || b.h < 19.49 || b.h > 23.01) fail(2, 'hero_top footprint is ' + is + ', must be 14 to 20 deep and 20 across plus at most 3 lean');
+      // Round 4: a three-quarter figure that stands on the floor. 20 px wide. 29 px tall with the antenna (31 seen from the back).
+      if (!near(b.w, 20) || b.h < 28.49 || b.h > 31.01) fail(2, 'hero_top figure is ' + is + ', must be 20 wide and 29 to 31 tall');
     } else if (rig.id === 'hero_3d') {
       if (!near(b.w, 24) || !near(b.h, 41)) fail(2, 'hero_3d silhouette is ' + is + ', must be 24 x 41');
     }

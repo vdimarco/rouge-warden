@@ -1,20 +1,29 @@
-// Plan view (tier B). Top down room in B1: a chunky copper frame with cyan slits, a slate floor with copper traces.
+// Plan view (tier B). Top down room in B1: a chunky copper frame with cyan slits, a grey floor with copper traces.
 // Look targets: games/hairline/refs/locked/topdown.jpg (form) and topdown_mood.jpg (light).
-// The key lamp is at the upper right. Walls and blocks throw shadows to the lower left (room SDF).
-// The room art is built once (buildStatic). A frame adds only the hero, its shadow, the particles and the shell extras.
+// Light (round 4): one warm key light from the upper right (frame.key, API.md "Round 4: render and light").
+// The frame, the bays, the block and the hero throw short hard shadows to the lower left. No point light
+// touches the floor, so the floor is one flat colour with shadows on it and no light pools.
+// The hero is a three-quarter figure that stands on the floor (anim/tq.js). Its origin is at its feet.
+// The room art is built once (buildStatic). A frame adds only the hero, the particles and the shell extras.
 
 import { parseRoom, createTileWorld, createPlanController, createParticles, TILE } from '../phys/index.js';
-import { buildRoomSDF } from '../light/index.js';
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
 import { ROOMS, LOOK } from '../content/index.js';
-import { mergeRects, solidMask } from './common.js';
+import { mergeRects } from './common.js';
 
 const T = 8;
 const W = 480;
 const WALL_H = 24;
 const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
-const HERO_MASK = Object.freeze(['outline', 'noglow']);
-const HERO_MASK_OCC = Object.freeze(['outline', 'occluder', 'noglow']);
+// The hero neither casts nor takes the key shadow through its own pixels (noshadow): it is a figure that stands
+// up from the floor, and a screen pixel of its head is not over the floor it would shade. Its shadow comes
+// from one occluder at its feet (HERO_OCC), so the shadow starts at the feet and lies on the floor.
+const HERO_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);
+const HERO_FLAT = Object.freeze(['noglow', 'noshadow']);
+const HERO_H = 16;                       // px: the height its pixels report to the light pass
+// The key light. dir is the way the light travels on the screen (y down): to the lower left.
+// A 24 px wall throws about 14 px along that line, which is 10 px left and 10 px down.
+export const PLAN_KEY = Object.freeze({ dir: 0.75 * Math.PI, length: 0.6, maxLength: 16, steps: 2, tip: 2, bias: 1, color: '#ffd08a', intensity: 0.5 });
 const CYAN = '#3fe0ff';
 
 // Copper traces on the floor, in px. Each is a polyline with 0, 45 or 90 degree runs, as in the reference.
@@ -28,23 +37,20 @@ const TRACES = [
 ];
 
 export function createPlanView() {
-  let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null, sdf = null;
+  let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
   let tick = 0, curClip = '';
   const camera = { x: 0, y: 1, zoom: 1, view: 'plan', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
   const view = { id: 'plan', camera };
   const partRecs = [];
   let stFloor = [], stWalls = [];
   const dyn = [], lights = [];
-  // The hero's own lamp: a warm pool on the floor round it (topdown_mood.jpg).
-  const fill = { x: 0, y: 0, z: 22, color: '#ffd08a', radius: 84, intensity: 1.25, shadow: false, id: 'fill' };
-  const shadowRec = { type: 'circle', x: 0, y: 0, w: 19, palette: '#0c1c26', normalMode: 'flat', height: 0, z: 60 };
-  // No dynamic occluder for the hero. The lighting module samples a blocker 12 times along the ray to the
-  // lamp. On a long ray the samples are further apart than the hero, so its shadow broke into square copies.
-  // The hero's shadow is the drawn disc. Walls and blocks still throw real shadows (room SDF).
-  const occluders = [];
+  // The hero's shadow caster: a low slab under its feet, as wide as the body. The key light sweeps it to the
+  // lower left. It is hidden by the feet, so only its shadow shows.
+  const heroOcc = { type: 'rect', x: 0, y: 0, w: 12, h: 4, height: 14 };
+  const occluders = [heroOcc];
   const frame = {
     camera: { x: 0, y: 1, zoom: 1, view: 'plan' }, time: 0, dt: 1 / 60, palette: 'B1',
-    ambient: [0.43, 0.44, 0.48], lights, occluders, clear: '#08121a',
+    ambient: [0.56, 0.54, 0.6], lights, occluders, key: PLAN_KEY, clear: '#08121a',
   };
 
   function setup() {
@@ -54,7 +60,6 @@ export function createPlanView() {
     ctrl = createPlanController({});
     anim = createAnimator(loadBuiltinRig('hero_top'));
     parts = createParticles(512, 11);
-    sdf = buildRoomSDF(solidMask(room), room.w, room.h, T, { scale: 2, wallHeight: WALL_H });
     buildStatic();
     const sp = room.entities.find((e) => e.type === 'spawn');
     ctrl.spawn(sp.x * T + T / 2, sp.y * T + T / 2);
@@ -67,7 +72,9 @@ export function createPlanView() {
   }
 
   view.init = (c) => { ctx = c; setup(); };
-  view.enter = () => { ctx.renderer.setRoomSDF(sdf); curClip = ''; chooseClip(); };
+  // No room SDF: it fed the point light shadows and the ambient occlusion, which drew ragged dark blobs along
+  // the walls. The key light reads heights from the G-buffer and needs none.
+  view.enter = () => { ctx.renderer.setRoomSDF(null); curClip = ''; chooseClip(); };
   view.exit = () => {};
   view.world = null;
 
@@ -153,27 +160,27 @@ export function createPlanView() {
   }
 
   function buildWalls(out) {
-    const Z = 10;
+    const Z = 10, BODY = 3, LIP = 3;          // BODY: the ramp entry of the frame top (mid copper)
     const WL = { height: WALL_H, mask: 'outline', material: 1 };
     const rects = mergeRects(room.w, room.h, (x, y) => room.tiles[y * room.w + x] === TILE.SOLID);
-    for (const r of rects) rect(out, r.x * T, r.y * T, r.w * T, r.h * T, LOOK.copper, 4, Z, WL);
+    for (const r of rects) rect(out, r.x * T, r.y * T, r.w * T, r.h * T, LOOK.copper, BODY, Z, WL);
     // Chamfers. The tiles are steps; the art is a 45 degree face through the step corners.
     const CH = 56;
     const corners = [[24, 24, 1, 1], [456, 24, -1, 1], [24, 248, 1, -1], [456, 248, -1, -1]];
     for (const [cx, cy, sx, sy] of corners) {
-      out.push({ type: 'poly', x: cx, y: cy, pts: [0, 0, sx * CH, 0, 0, sy * CH], ramp: LOOK.copper, step: B(4), normalMode: 'flat', z: Z, ...WL });
+      out.push({ type: 'poly', x: cx, y: cy, pts: [0, 0, sx * CH, 0, 0, sy * CH], ramp: LOOK.copper, step: B(BODY), normalMode: 'flat', z: Z, ...WL });
     }
-    // Bevel: 2 px on each open edge. Edges that face the lamp (up, right) are lit; the others are in shade.
+    // The lip: LIP px on each open edge. Edges that face the key light (up, right) are bright; the others are in shade.
     const lit = { n: true, e: true, s: false, w: false };
     for (const e of wallEdges()) {
       const L = lit[e.side];
       const ramp = L ? LOOK.copper : LOOK.copperLo, base = L ? 6 : 5;
       // Runs on a chamfer step are short. The chamfer face hides them, so skip them.
       if ((e.b1 - e.b0) * T <= 8 && !(e.a > 8 && e.a < room.h - 9 && e.b0 > 8 && e.b0 < room.w - 9)) continue;
-      if (e.side === 'n') rect(out, e.b0 * T, e.a * T, (e.b1 - e.b0) * T, 2, ramp, base, Z, WL);
-      else if (e.side === 's') rect(out, e.b0 * T, e.a * T + T - 2, (e.b1 - e.b0) * T, 2, ramp, base, Z, WL);
-      else if (e.side === 'w') rect(out, e.a * T, e.b0 * T, 2, (e.b1 - e.b0) * T, ramp, base, Z, WL);
-      else rect(out, e.a * T + T - 2, e.b0 * T, 2, (e.b1 - e.b0) * T, ramp, base, Z, WL);
+      if (e.side === 'n') rect(out, e.b0 * T, e.a * T, (e.b1 - e.b0) * T, LIP, ramp, base, Z, WL);
+      else if (e.side === 's') rect(out, e.b0 * T, e.a * T + T - LIP, (e.b1 - e.b0) * T, LIP, ramp, base, Z, WL);
+      else if (e.side === 'w') rect(out, e.a * T, e.b0 * T, LIP, (e.b1 - e.b0) * T, ramp, base, Z, WL);
+      else rect(out, e.a * T + T - LIP, e.b0 * T, LIP, (e.b1 - e.b0) * T, ramp, base, Z, WL);
     }
     // Chamfer bevels: a 3 px band along each 45 degree face.
     for (const [cx, cy, sx, sy] of corners) {
@@ -246,13 +253,13 @@ export function createPlanView() {
     const hero = anim.toShapes(pose, org, { facing: s.facing8, zBase: 100, biome: 'B1' });
     for (let i = 0; i < hero.length; i++) {
       const h = hero[i];
-      if (h.mask === 'outline') h.mask = HERO_MASK; else if (Array.isArray(h.mask) && h.mask.length === 2 && h.mask[1] === 'occluder') h.mask = HERO_MASK_OCC;
+      h.mask = h.mask === 'outline' ? HERO_MASK : HERO_FLAT;
+      h.height = HERO_H;
       dyn.push(h);
     }
-    // Drop shadow: a dark disc under the hero, pushed away from the key lamp (down and left).
+    // The shadow caster follows the feet. In the roll the body is off the floor for a moment: a smaller shadow.
     const sc = pose.params && pose.params.shadowScale ? pose.params.shadowScale : 1;
-    shadowRec.x = x - 4; shadowRec.y = y + 4; shadowRec.w = Math.round(19 * sc);
-    dyn.push(shadowRec);
+    heroOcc.x = x; heroOcc.y = y - 1; heroOcc.w = Math.round(12 * sc);
     parts.draw(partRecs);
     for (let i = 0; i < partRecs.length; i++) dyn.push(partRecs[i]);
     partRecs.length = 0;
@@ -260,8 +267,6 @@ export function createPlanView() {
     for (let i = 0; i < room.lights.length; i++) lights.push(room.lights[i]);
     const hl = anim.toLights(pose, org, { facing: s.facing8, biome: 'B1' });
     for (let i = 0; i < hl.length; i++) lights.push(hl[i]);
-    fill.x = x; fill.y = y;
-    lights.push(fill);
     if (view.extras) view.extras(dyn, lights);   // shell hook: ports, caches, messages (game.js)
     frame.time = tick / 60;
     r.begin(frame);
@@ -276,7 +281,7 @@ export function createPlanView() {
     return {
       view: 'plan', room: room.id, tick, seed: ctx.core.rng.seed,
       hero: { x: s.x, y: s.y, vx: Math.round(s.vx * 100) / 100, vy: Math.round(s.vy * 100) / 100, hp: s.hp, ground: true, rolling: s.rolling, facing8: s.facing8, clip: curClip },
-      camera: { x: 0, y: 1 }, lights: room.lights.length + 2, particles: 0, entities: [], doors: [], biome: 'B1',
+      camera: { x: 0, y: 1 }, lights: lights.length, particles: 0, entities: [], doors: [], biome: 'B1',
     };
   };
   view.reset = () => { const sp = room.entities.find((e) => e.type === 'spawn'); ctrl.spawn(sp.x * T + T / 2, sp.y * T + T / 2); };

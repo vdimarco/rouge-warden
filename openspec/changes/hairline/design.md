@@ -57,6 +57,8 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 - Lamp at height Lz about 24 px. Tall objects cast shadows by similar triangles. Floor features get a 1 tap drop shadow from the height map.
 - Source: none fit. This is our derivation (research/topdown-view.md section 6). Visibility polygon (Amit Patel, Red Blob Games "2D Visibility") is the optional fog-of-war tool.
 
+- Round 4 (built): the plan view and the solid view use a key light. It is a screen space march over the height channel of the G-buffer, cut to ramp colours (2 colours darker, 1 at the tip), with a hard edge. Source: Natalya Tatarchuk, "Practical parallax occlusion mapping with approximate soft shadows", SIGGRAPH 2006 course (height field shadows), with the soft part removed. The whole-pixel step and the tip are ours. The point lamp of the first two lines is no longer used in the plan room.
+
 ### D8. 3D tier: instanced low-poly boxes, one shadow map, contact shadows
 - A transistor is mostly boxes and prisms. One instanced mesh draws it. One 512x512 depth map for one light. Screen-space contact shadows of 12 to 16 steps. Baked AO.
 - Source: research/view3d-and-transitions.md section 1. Shadow map: Lance Williams, "Casting Curved Shadows on Curved Surfaces", SIGGRAPH 1978 (the standard method; named from memory). Contact shadows: none fit; a short screen-space depth march toward the light, as commonly done. Orthographic 2:1 dimetric (26.565 degrees), as pixel art 2:1 lines give clean stairs (computed). No external source for the exact angle choice.
@@ -82,6 +84,10 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 - Extract frames with ffmpeg, mark joints, compute angles, compare by silhouette IoU.
 - Source: Richard Williams, "The Animator's Survival Kit" (four walk poses, memory). The pipeline is ours.
 
+- Round 4 (built, replaces the dual filter for halos): a halo is 2 flat rings. A seed pass and three spread passes (strides 4, 2, 1) carry a falling value from each lamp pixel. Source: Rong and Tan, "Jump flooding in GPU with applications to Voronoi diagram and distance transform", I3D 2006, in a max-plus form. The ring rule is ours.
+- Round 4: light above 1 goes through a soft shoulder and the lit colour stops at the top ramp step. Source: Reinhard et al., "Photographic tone reproduction for digital images", SIGGRAPH 2002, used only above 1.
+- Round 4: the dither band is at most 2 px wide (screen space derivative of the light value). Source: the common `fwidth` step edge; no single source was adapted.
+
 ### D14. Hit stop and shake
 - Light 3, heavy 6, kill 8 frames. Trauma-squared shake in whole pixels.
 - Source: Celeste `Freeze(0.05)` and `Freeze(0.1)` (read); Jonasson and Purho "Juice it or lose it" (2012); Nijman "The Art of Screenshake" (2013); Eiserloh "Juicing Your Cameras With Math", GDC 2016 (memory).
@@ -91,7 +97,8 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 - Hops (audit A5): the `SCALE.md` tier table. Carrier size 20x (2.0 um to 100 nm), then 10x (100 nm to 10 nm). Pixel scale 100 to 5 to 0.4167 nm per px. The user has not chosen a 1000x-per-step option. The first descent of a save starts with a lead-in shot of the hair.
 - Gate (audit A6): a tier change in normal play happens only at a print port with the ability owned. Keys 1, 2, 3 are test mode only.
 - Source: Charles and Ray Eames, "Powers of Ten" (1977): one continuous zoom with the scale shown at each power of ten. The infinite zoom in the user's video. Super Mario Odyssey 8-bit pipe (MarioWiki, GamesBeat) and Fez (Wikipedia, Game Developer "The dimensions of Fez") for a dimension change as a story beat. The log-scale timing, the ruler and the pitch turn are ours (`docs/DECISIONS.md`, "Descent"). The exposure flash as a swap cover: none fit; it is a common cut technique.
-- Built state: the descent module works alone and has tests (`descent.test`, `descent.e2e`). The game does not use it yet (audit E4). The 30 tick dither dissolve in `views/transitions.js` stays as a tool for test-mode view switches. Its mask is the Bayer pattern of D4.
+- Round 4 (built): the exposure flash is gone. The next tier shows before the swap in a window on the surface under the hero, and the hero is printed again part by part from the feet up. The first descent out of tier A opens with the lead-in shot of the hair (400 to 100 nm per px, 84 ticks before the 180 tick hop). Structures grow in by their size on the screen. Sources: "Powers of Ten" for the lead-in and the nested window; level of detail by projected size is the usual mipmap or impostor rule; for the stepped re-print with no alpha, none fit (ours).
+- Built state: the descent module has tests (`descent.test`, `descent.e2e`, `descent.strip`) and the game uses it at a print port (`descent.game.e2e`). The 30 tick dither dissolve in `views/transitions.js` stays as a tool for test-mode view switches. Its mask is the Bayer pattern of D4.
 
 ### D16. Level assembly: hand-made rooms, concept graph, solvability by construction
 - Source: Sebastien Benard, "Building the level design of a procedurally generated metroidvania: a hybrid approach" (Game Developer 2017, summary only); Spelunky solution path (Darius Kazemi, tinysubversions.com); Joris Dormans, "Adventures in Level Design" (PCG Workshop 2010). Validator (fixed-point reachability) is ours.
@@ -116,7 +123,10 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 ### D21. Techniques with no source yet
 - Palette fog for depth layers (far layers step toward the darkest biome colour): none fit; ours, after the F3 decision to replace blur.
 - Bevels and rivets on metal from SDF edge normals: Quilez distance functions (D2) for the shapes; the bevel strip is ours.
-- Halo colour in bloom (audit L4): the halo must keep the emitter's hue after palette quantize. None fit; to be solved in the look pass and written here.
+- Halo colour in bloom (audit L4): the halo must keep the emitter's hue after palette quantize. None fit; solved in rounds 3 and 4 by picking the ring colours from the palette by hue (see D9).
+- Cone light (round 4, side view lamp): a flat 2D cone in 2 or 3 steps with a pool ellipse at its end. The aim was a stepped stand-in for marched volumetric light (Wronski, "Volumetric fog", SIGGRAPH 2014). No source fit a stepped pixel beam; the falloff and the steps are ours.
+- Plan hero as one drawing per facing (round 4): the 8 way character sheets of top-down pixel games. No single sheet was adapted.
+- Solid hero limb shift (round 4): the depth term of the 2:1 dimetric projection, applied to limb records only. Ours.
 
 ## Engine layering
 

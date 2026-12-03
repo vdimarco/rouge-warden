@@ -68,8 +68,8 @@ Trued up in the audit of 2026-12-03 (`games/hairline/docs/AUDIT.md`, finding D4)
 - [ ] 7.9 Sound
 
 ## 8. QA
-- [x] 8.1 Node tests for the engine: 13 suites, 173 checks (core, render, light, phys, anim, descent, views, tools)
-- [x] 8.2 Browser checks per module in `?test` mode, software WebGL: render, light, anim, views, tools, descent
+- [x] 8.1 Node tests for the engine: 14 suites, 250 checks in round 4 (core, render, light, phys, anim, descent, views, side, tools)
+- [x] 8.2 Browser checks per module in `?test` mode, software WebGL: render, light, anim, views, side, tools, descent, descent.game, descent.strip
 - [ ] 8.3 Layouts at 390, 320 and 1280 wide; screenshots
 - [ ] 8.4 Perf test; note the real iGPU run that could not be done here
 - [x] 8.5 Critic rounds in `docs/REVIEWS.md` (round 0, round 2 scores, round 3 audit)
@@ -85,7 +85,7 @@ Engine bugs:
 - [x] 10.1 E1: feed the quality ladder the work time of a frame, not the frame interval. Test: a 60 Hz loop with 4 ms of work stays on High for 10 s Done: `core/loop.js` `frameEnd(workMs, frameDt)`, `core.test` (three ladder cases).
 - [x] 10.2 E2: install `window.__hl` only under `?test`. Test: it is undefined on the normal page Done: `views.e2e` (no `__hl` on the normal page at five layouts).
 - [x] 10.3 E3: pause the sim while the WebGL context is lost; resume in the same state. Test: the tick count does not advance while lost Done: `views.e2e` and `descent.game.e2e` (no tick while lost, same state after the restore).
-- [ ] 10.4 E4, A5: use `engine/descent/` as the shrink transition in the game. Hops 20x and 10x from the `SCALE.md` tier table. A lead-in shot of the hair before the first descent Partly: the game plays the descent through the renderer at a print port (`descent.game.e2e`). Not done: the lead-in shot. The hair is only the backdrop of the first frame.
+- [x] 10.4 E4, A5: use `engine/descent/` as the shrink transition in the game. Hops 20x and 10x from the `SCALE.md` tier table. A lead-in shot of the hair before the first descent Partly: the game plays the descent through the renderer at a print port (`descent.game.e2e`). Round 4: the lead-in shot is built and plays for 84 ticks before the first side to plan hop (`descent.test`, `descent.game.e2e`).
 - [x] 10.5 A6: tier change in normal play only at a print port with the ability owned. Keys 1, 2, 3 work only under `?test`. Test: both cases Done: `descent.game.e2e` (locked port, cache, open port) and `views.e2e` (keys 1, 2, 3 do nothing on the normal page).
 - [x] 10.6 E5: upload the occluder map only when it changes. Test: `occUploads` stays flat on a still frame Done: `light.e2e` (`occUploads`).
 - [x] 10.7 E6: remove per-frame garbage (`rowFor`, static level shapes, regex and spread per part) Done: `render.test` (ramp cache), `views.test` (static art built once), `anim/shapes.js` rewritten.
@@ -97,13 +97,45 @@ Look (frames next to the locked references):
 - [x] 10.11 A2: retune the physics for the new hero: side collider about 14 x 28, jump, run and roll times about 1.4. Record the final numbers in `API.md` and in the `engine-physics` spec Done: `phys.test` (36). Numbers in `API.md` "Round 3 phys".
 - [x] 10.12 A2: descent data to the new carrier sizes (2.0 um, 100 nm, 10 nm; hero 20, 20, 24 px) in `descent/scale.js` and `hops.js`, with `descent.test` Done by the integrator: carriers 2000, 100, 10 nm; the descent draws the real hero rigs (20, 20, 24 px); `descent.test`.
 - [x] 10.13 L2, A4: dither only in a narrow band between two ramp steps. Test: a flat lit 16 x 16 area has at most a quarter of its pixels off the main colour Done in the renderer (`render.e2e`: side 1, plan 44, solid 10 checker patches of 480). The plan view still has too many.
-- [ ] 10.14 L3: side view: a bright pool on the stage, depth layers, bevels and rivets, as in `anchor.jpg` Partly: depth layers, bevels, rivets, lit lip are in. Not done: an elliptical lit stage top and a pool on a floor plane; far pillars are navy, not fogged copper.
+- [x] 10.14 L3: side view: a bright pool on the stage, depth layers, bevels and rivets, as in `anchor.jpg` Partly: depth layers, bevels, rivets, lit lip are in. Round 4: the stage has a top face with a stepped warm pool, the lamp throws a beam, and the back layers are copper (`side.test`, `side.e2e`).
 - [x] 10.15 L4: bloom: the cyan halo stays cyan; lamps on pillars glow Done: `light.e2e` halo checks (cyan, per-lamp size).
-- [ ] 10.16 L5: one outline rule for all level pieces Partly: the renderer rule is one rule now (z step 0.25, material id). Some view pieces still have no outline mask.
-- [ ] 10.17 L6: plan view: a lit grey-violet floor and a lit hero, as in `topdown.jpg` Partly: the floor and the hero are lit. Not done: the floor is slate, not grey-violet; the frame is too orange; shadow blobs have ragged dither edges.
+- [ ] 10.16 L5: one outline rule for all level pieces Partly: the renderer rule is one rule now (z step 0.25, material id). Some view pieces still have no outline mask. Round 4: every outlined level shape of the side view and the cache plate use `#1a1220`; the plan and solid views were not audited for pieces with no outline, so this stays open.
+- [x] 10.17 L6: plan view: a lit grey-violet floor and a lit hero, as in `topdown.jpg` Partly: the floor and the hero are lit. Round 4: grey-violet floor (`#433c50`, added to B1), mid copper frame, hard key shadows with no dither (`views.e2e`).
 - [x] 10.18 L7: solid view: the hero reads and casts a shadow Done: `views.test` (hero shadows), round 3 screenshots.
 
 Docs and facts:
 - [x] 10.19 D2 to D6, P1 to P5: docs truth-up (this change)
 - [ ] 10.20 P4: when the codex data is written, `c_transistor_1947` names Corso's 1997 book as the main source
 - [ ] 10.21 `STATUS.md` and `AUDIT.md` say 11 locked images. The fal set is 10; the eleventh file is the superseded `F1.jpg`. The lead owns both files Done for `STATUS.md` (says 10). `AUDIT.md` is the lead's file and still says 11.
+
+## 11. Round 4: look and descent, second pass
+
+Light:
+- [x] 11.1 Halo as two flat rings with no dither; the dither band between two light steps is at most 2 px Done: `light.math.test`, `light.e2e`.
+- [x] 11.2 No clipping: soft shoulder above 1, lit colour capped at the top ramp step Done: `light.e2e`, `side.e2e` (three tones on the hero under the lamp).
+- [x] 11.3 Key light with hard two-colour shadows (`frame.key`), used by the plan and solid views Done: `light.e2e`, `render.e2e`, `views.e2e`.
+- [x] 11.4 Cone light with a stepped beam and a pool, used by the side lamp Done: `light.e2e`, `side.e2e`.
+- [ ] 11.5 A shape with `noshadow` can still receive the key shadow (the hero under a wall); shadows of the reference length (20 to 30 px)
+- [ ] 11.6 Frame cost measured on a real GPU; the round 4 rules in the built-in light pass of `render/`
+
+Views:
+- [x] 11.7 Plan hero as a standing figure, 20 x 29 px, one pose per facing Done: `anim.test`, `views.e2e`.
+- [x] 11.8 Plan floor grey-violet and flat, no light blobs Done: `views.e2e`; B1 has 26 colours (`core.test`).
+- [x] 11.9 Side hero details to `hero_sheet.jpg`, stage top face, two copper back layers, one outline colour Done: `side.test`, `side.e2e`.
+- [x] 11.10 The beam of the side lamp is a clear shaft (top platform and cache moved) Done: `side.e2e`, `descent.game.e2e`.
+- [x] 11.11 Solid view: warm slab, the stack and the hero in the frame, limbs clear of the torso, lamp strips with flat rings Done: `views.test`, `views.e2e`. The slab is taupe, not gold.
+- [x] 11.12 Solid view: a hero that falls off the slab returns to the spawn point Done: `views.test`.
+- [ ] 11.13 A brass colour for the solid slab (B1 is full; needs the lead's palette decision, for example B3 for the solid room)
+- [ ] 11.14 Stepped ledge on the plan frame; rounded plates and a mesh pass in the solid view; the glow clusters and under-deck pipes of `anchor.jpg`
+
+Descent:
+- [x] 11.15 Lead-in shot of the hair with a true scale bar, 84 ticks before the first hop Done: `descent.test`, `descent.game.e2e`.
+- [x] 11.16 No HUD label touches another at 480 x 270 Done: `descent.test` (2,527 frames).
+- [x] 11.17 Rig swap with no flash: a window to the next tier and a re-print from the feet up Done: `descent.test`, `descent.strip`.
+- [x] 11.18 The lighting module gets the new ramp rows after every `setPalette` Done: `render.e2e`.
+- [ ] 11.19 No per-frame garbage in the descent (pooled records)
+- [ ] 11.20 Hop 2 (solid to lattice) art
+
+Review:
+- [ ] 11.21 Critic round for round 4 against the locked references
+

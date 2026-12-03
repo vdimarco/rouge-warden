@@ -23,14 +23,19 @@ export const SIDE_ROOM = {
     rect(set, 30, 10, 34, 10, '=');
     rect(set, 11, 10, 12, 10, '=');
     rect(set, 27, 10, 28, 10, '=');
-    rect(set, 17, 7, 22, 7, '=');
+    rect(set, 10, 7, 15, 7, '=');           // the top platform, left of the lamp: the beam is a clear shaft (anchor.jpg)
   }),
   legend: SIDE_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 5, y: 14, args: {} }],
   lights: [
-    // The stage lamp: a bright warm pool on the stage that falls off along the deck.
-    { x: 320, y: 150, z: 0, color: '#ffd08a', radius: 190, intensity: 2.8, shadow: false, id: 'lamp' },
-    { x: 320, y: 14, z: 0, color: '#bff8ff', radius: 300, intensity: 0.3, shadow: false, id: 'beam' },
+    // The stage lamp (round 4): a cone light. Its beam is three flat teal steps on the back wall (z -90 is
+    // just in front of the wall and behind every other layer). It ends on the walk line of the stage (y 208),
+    // where its warm pool lights the top face. views/side.js draws the lamp shade at the same place (LAMP).
+    { kind: 'cone', x: 320, y: 64, dir: Math.PI / 2, cone: 0.76, length: 144, near: 6, z: -90, color: '#ffd08a', intensity: 1,
+      steps: 3, fall: 0.6, edge: 2, ramp: ['#1a4350', '#1f5a66', '#2b7b86'], light: 0.6,
+      pool: { color: '#ffd08a', radius: 80, depth: 7, intensity: 1.6 }, shadow: false, id: 'lamp' },
+    // The light the stage throws back on its own front and on the deck near it. Soft and wide.
+    { x: 320, y: 208, z: 0, color: '#ffd08a', radius: 190, intensity: 0.9, shadow: false, id: 'stage' },
     { x: 20, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winL' },
     { x: 620, y: 76, z: 0, color: '#3fe0ff', radius: 100, intensity: 1.1, shadow: false, id: 'winR' },
     { x: 112, y: 150, z: 0, color: '#ffb23d', radius: 110, intensity: 0.7, flicker: { amp: 0.08, hz: 3 }, shadow: false, id: 'platL' },
@@ -64,12 +69,8 @@ export const PLAN_ROOM = {
   legend: PLAN_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 30, y: 17, args: {} }],
   lights: [
-    // The key lamp is high over the upper right, so wall shadows are short and fall to the lower left.
-    { x: 410, y: 20, z: 150, color: '#ffd08a', radius: 1400, intensity: 0.95, shadow: true, id: 'key' },
-    { x: 40, y: 40, z: 26, color: '#3fe0ff', radius: 70, intensity: 0.9, shadow: false, id: 'c1' },
-    { x: 440, y: 40, z: 26, color: '#3fe0ff', radius: 70, intensity: 0.9, shadow: false, id: 'c2' },
-    { x: 40, y: 232, z: 26, color: '#3fe0ff', radius: 70, intensity: 0.9, shadow: false, id: 'c3' },
-    { x: 440, y: 232, z: 26, color: '#3fe0ff', radius: 70, intensity: 0.9, shadow: false, id: 'c4' },
+    // Round 4: the plan room has no point light. Its light is the key light of views/plan.js (PLAN_KEY), which
+    // gives flat light and short hard shadows. A lamp here would draw a pool on the floor.
   ],
   doors: [],
   graph: { enter: [], exit: [], links: [] },
@@ -84,9 +85,8 @@ export const SOLID_ROOM = {
   ],
   entities: [{ type: 'spawn', id: 'start', x: 0, y: 0, args: { px: [-18, -12, 90] } }],
   lights: [
-    // The key lamp is high behind the stack, so shadows fall along the slab toward the camera.
-    { x: 10, y: -170, z: -200, color: '#ffd08a', radius: 560, intensity: 1.25, shadow: false, id: 'key' },
-    { x: 0, y: -40, z: -30, color: '#3fe0ff', radius: 110, intensity: 1.1, shadow: false, id: 'glow' },
+    // Round 4: the solid room has no point light. A point light draws a round pool, which is wrong on a slab
+    // seen at an angle. Its light is the key light of views/solid.js (SOLID_KEY) and two pool lights there.
   ],
   doors: [],
   graph: { enter: [], exit: [], links: [] },
@@ -102,8 +102,17 @@ export const LOOK = Object.freeze({
   steel: ['#1a1220', '#2a3238', '#4a555c', '#7d8a90', '#b6c2c6'],
   mid: ['#04080c', '#3a1d10', '#3a1d10', '#6b3216', '#a2501f'],
   panel: ['#04080c', '#08121a', '#0c1c26', '#12303a'],
-  floor: ['#0c1c26', '#12303a', '#12303a', '#2a3238', '#4a555c', '#7d8a90'],
+  // Plan floor (round 4): the grey-violet of topdown.jpg with a darker violet for the tip of a key shadow and the
+  // violet-black outline colour for its core. #2b2536 and #433c50 were added to B1 by the integrator (26 colours).
+  floor: ['#1a1220', '#2b2536', '#433c50', '#6e5f52'],
   cyan: ['#0b5a73', '#1596b8', '#3fe0ff', '#bff8ff'],
+  // Solid view slab (round 4): warm brass. B1 has no brass, so the lit tones are the two warm shell greys and
+  // the pale copper, and the shade goes to the cool barrier greys (shadows shift to blue, ART_DIRECTION 3).
+  // The integrator tried the B3 brass #8e8466 as the top: it is brighter than the dim halo ring of a channel, so the
+  // ring no longer showed on the slab, and B1 has no free colour for it (26 is the limit).
+  brass: ['#1a1220', '#2a3238', '#4a555c', '#6e5f52', '#c9b79a', '#ffd08a'],
+  // The wells in the side of the slab: dark teal, lighter than the far background beams.
+  well: ['#08121a', '#0c1c26', '#1a4350', '#1f5a66'],
 });
 
 export const ROOMS = { demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };

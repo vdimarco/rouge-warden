@@ -73,15 +73,18 @@ function read(x, y, w, h) {
   return b; // row 0 is image row y (top first)
 }
 
-// cfg: { scene, opts, quality, bloom, dither:{band,spread}, glow:{gain,band}, lights, occluders, ambient, time }
+// cfg: { scene, opts, quality, bloom, dither:{band,spread,px}, glow:{gain,band,steps}, tone:{knee}, key, lights, occluders, ambient, time }
+// Each call starts from the module defaults, so a setting of one call does not leak into the next.
 function render(cfg = {}) {
   loadScene(cfg);
   const k = scene.kind;
   lighting.setView(k);
   if (cfg.quality) lighting.setQuality(cfg.quality);
   lighting.setBloom(cfg.bloom == null ? 1 : cfg.bloom);
-  lighting.setDither(cfg.dither || { band: 0.25, spread: 0 });
-  lighting.setGlow(cfg.glow || { gain: 2.2, band: 0.35 });
+  lighting.setDither({ band: 0.25, spread: 0, px: 2, ...(cfg.dither || {}) });
+  lighting.setGlow({ gain: 2.2, band: 0, steps: 2, radius: 10, rings: [0.4, 0.6, 0.8], ...(cfg.glow || {}) });
+  lighting.setTone({ knee: 0.8, ...(cfg.tone || {}) });
+  lighting.setKeyLight(cfg.key || null);
   const a = cfg.ambient || [0.1, 0.12, 0.18];
   lighting.setAmbient(a[0], a[1], a[2], cfg.floor == null ? 0.12 : cfg.floor);
   lighting.setRoomSDF(k === 'side' ? scene.sdf : (k === 'plan' ? { w: 1, h: 1, scale: 1, data: new Float32Array([4096]), wallHeight: 24 } : null));
@@ -94,7 +97,8 @@ function render(cfg = {}) {
   lighting.setLights(lights);
   lighting.setOccluders(cfg.occluders || (k === 'plan' ? scene.occluders : (k === 'side' && cfg.opts && cfg.opts.hero ? [{ type: 'rect', x: scene.hero.x, y: scene.hero.y, w: scene.hero.w, h: scene.hero.h }] : [])));
   const inp = { a0: texCache.a0, a1: texCache.a1, a2: texCache.a2, target: outFbo, width: W, height: H, origin: { x: 0, y: 0 }, time: cfg.time || 0, bg: '#04080c' };
-  if (k === 'solid') { inp.depth = texCache.depth; inp.solid = Object.assign({}, scene.solid, { shadowMap: texCache.shadow }); }
+  if (texCache.depth) inp.depth = texCache.depth;
+  if (k === 'solid') inp.solid = Object.assign({}, scene.solid, { shadowMap: texCache.shadow });
   lighting.pass(inp);
   show();
   const px = read(0, 0, W, H);

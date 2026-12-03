@@ -48,11 +48,30 @@ export const ROLES = {
     B2: ['#2a1458', '#4a2a9a', '#7a52e0', '#b49cff'],
     B3: ['#6a1a6a', '#c03ab0', '#ff8ae8', '#ffc46a'],
   },
-  // hair (keratin): warm tan, as in refs/generated/zoom/Z1
+  // hair (keratin): a dark brown hair with tan lights. Browner and darker than the copper pad, so the two do not
+  // merge, and darker than the hero shell, so the hero reads in front of it. (Round 3 used the copper ramp.)
   hair: {
-    B1: ['#6b3216', '#a2501f', '#d9772c', '#f2a24a'],
+    B1: ['#3a1d10', '#6b3216', '#6e5f52', '#c9b79a'],
     B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
     B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // gold: the ball bond and the bond wire (lead-in). Yellower than the copper pad.
+  gold: {
+    B1: ['#a2501f', '#f2a24a', '#ffd36b', '#fff3c8'],
+    B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
+    B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // far layer: the package cavity behind the scene, two steps above the clear colour
+  far: {
+    B1: ['#08121a', '#0c1c26', '#12303a', '#1a4350'],
+    B2: ['#0a0d1c', '#11162b', '#1a2140', '#242d56'],
+    B3: ['#07071a', '#0d0f2a', '#151a44', '#1f2660'],
+  },
+  // ink: the shared outline colour, for silhouettes and dimension lines
+  ink: {
+    B1: ['#1a1220', '#1a1220', '#1a1220', '#1a1220'],
+    B2: ['#1a1220', '#1a1220', '#1a1220', '#1a1220'],
+    B3: ['#1a1220', '#1a1220', '#1a1220', '#1a1220'],
   },
   // silicon atom spheres
   atom: {

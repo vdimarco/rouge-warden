@@ -23,7 +23,8 @@ export const PALETTES = Object.freeze({
   B1: hexes(`#04080c #08121a #0c1c26 #12303a #1a4350 #1f5a66 #2b7b86
     #3a1d10 #6b3216 #a2501f #d9772c #f2a24a #ffd08a
     #0b5a73 #1596b8 #3fe0ff #bff8ff
-    #2a3238 #4a555c #7d8a90 #b6c2c6 #ff5a2a #ffd36b #ff8fb0`),
+    #2a3238 #4a555c #7d8a90 #b6c2c6 #ff5a2a #ffd36b #ff8fb0
+    #2b2536 #433c50`),   // round 4: two grey-violets for the plan floor and its shadows (topdown.jpg). 26 is the limit.
   B2: hexes(`#05060d #0a0d1c #11162b #1a2140 #242d56
     #34406e #46568c #5f72a8 #8497c4 #b4c2e2 #e0e8f6
     #2a1458 #4a2a9a #7a52e0 #b49cff

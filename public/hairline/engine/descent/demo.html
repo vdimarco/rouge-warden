@@ -29,7 +29,7 @@
     <input id="t" type="range" min="0" max="1000" value="0">
     <span id="info"></span>
   </div>
-  <div id="note">Preview: canvas 2D fallback (not the game renderer). URL: ?t=0.5&amp;route=side,plan&amp;seed=1&amp;gl=1 (gl=1 uses ../render/index.js when it exists).</div>
+  <div id="note">Preview: canvas 2D fallback (not the game renderer). URL: ?t=0.5&amp;route=side,plan&amp;seed=1&amp;lead=1&amp;gl=1 (lead=1 adds the hair lead-in; gl=1 uses the game renderer and the lighting module).</div>
 </div>
 <script type="module">
 import { descent, createDescent } from './index.js';
@@ -39,23 +39,35 @@ const routeSel = document.getElementById('route');
 const slider = document.getElementById('t');
 const info = document.getElementById('info');
 let target = cv.getContext('2d');
-let usedGL = false;
+let usedGL = false, lighting = null;
 if (q.get('gl')) {
   try {
     const mod = await import('../render/index.js');
     const gl = document.createElement('canvas'); gl.width = 480; gl.height = 270; gl.id = 'c';
     cv.replaceWith(gl);
-    target = mod.createRenderer(gl, { test: true, palette: 'B1' });
+    target = mod.createRenderer(gl, { test: true, palette: 'B1', quality: q.get('quality') || 'high' });
+    // The game draws the descent through the lighting module, so the preview does too (gl=1&light=0 turns it off).
+    if (q.get('light') !== '0') {
+      const lm = await import('../light/index.js');
+      lighting = lm.createLighting(target, { palette: 'B1', quality: q.get('quality') || 'high', auto: false });
+      target.setLighting(lighting);
+    }
+    await target.ready; window.__target = target;
     usedGL = true;
   } catch (e) { console.warn('render/ not ready, using 2D fallback', e); }
 }
 let route = (q.get('route') || 'side,solid');
 routeSel.value = route;
 let d, seed = Number(q.get('seed') || 1);
-function setup() { const [a, b] = routeSel.value.split(','); d = createDescent({ seed, from: a, to: b }); descent.configure({ seed, from: a, to: b }); }
+// lead=1: the hair lead-in before the first hop (only on a route that goes down from the side view). lead=0: none.
+let lead = q.get('lead') === '1';
+let runH = null;
+function setup() { const [a, b] = routeSel.value.split(','); d = createDescent({ seed, from: a, to: b, leadIn: lead }); descent.configure({ seed, from: a, to: b, leadIn: lead }); runH = null; }
 function show(t) {
   const fr = d.frame(t);
-  descent.run(target, ...routeSel.value.split(','), { seed }).draw(t);
+  // One run for each route: a run empties the renderer's ramp table on its first frame only.
+  if (!runH) runH = descent.run(target, ...routeSel.value.split(','), { seed, leadIn: lead, lighting, draw: false, skippable: false });
+  runH.draw(t);
   slider.value = Math.round(t * 1000);
   info.textContent = 't=' + t.toFixed(3) + ' ' + fr.state.hop + ' ' + fr.state.nmPerPx.toFixed(3) + ' nm/px shapes=' + fr.shapes.length + (usedGL ? ' GL' : ' 2D');
   return fr;
@@ -68,7 +80,9 @@ function tick() { if (!playing) return; const t = (performance.now() - t0) / 100
 setup();
 show(Number(q.get('t') || 0));
 // Test hooks: step to any t without wall time.
-window.__descent = { show, frame: (t) => d.frame(t), setRoute(r) { routeSel.value = r; setup(); }, setSeed(s) { seed = s; setup(); }, info: () => ({ duration: d.duration, hops: d.hops.map((h) => h.id) }) };
+window.__descent = { show, frame: (t) => d.frame(t), setRoute(r) { routeSel.value = r; setup(); }, setSeed(s) { seed = s; setup(); }, setLead(on) { lead = !!on; setup(); },
+  timeOf: (i, u) => d.timeOf(i, u), canvas: () => document.getElementById('c'), usedGL: () => usedGL,
+  info: () => ({ duration: d.duration, hops: d.hops.map((h) => h.id), segments: d.segments, leadIn: d.leadIn, leadShare: d.leadShare }) };
 document.documentElement.dataset.ready = '1';
 </script>
 </body>

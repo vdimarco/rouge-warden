@@ -28,7 +28,7 @@ The design is `refs/locked/hero_sheet.jpg`. Older numbers (12 px wide, 24 px tal
 
 - Width: **20 px** in tier A (side) and tier B (top down). **24 px** in tier C (3D).
 - Side view: about **34 px tall** with the antenna (the hero is about 2 tiles). Head about 20 x 14. Torso about 14 x 10. Legs 6. Antenna 4.
-- Top down: 20 px wide. The head top is 20 across and about 14 deep. Hands and feet peek out. A 2 to 3 px lean shows height.
+- Top down (round 4): a standing three-quarter figure, 20 px wide and 29 px tall, as in `topdown.jpg`. Head top and one face, visor, antenna, torso, two arms, two legs. Each of the 8 facings is its own drawing. No part is turned. The origin is at the feet. The older text (head top 20 across and 14 deep, hands and feet peek out, a 2 to 3 px lean) is void.
 - 3D: 24 px wide, about 41 px tall (the side sizes times 1.2).
 - Head: a big rounded box, the widest part. One small dark ear slot on each side.
 - Visor: a wide panel on the face, not a slit. Dark bezel about 16 x 8 (`#1a1220`), cyan panel about 12 x 4 (`#5ff3ff`), bright core about 6 x 2 (`#e8ffff`). In the side view the panel sits on the front half of the head, as in the left figure of the sheet.
@@ -54,13 +54,14 @@ The design is `refs/locked/hero_sheet.jpg`. Older numbers (12 px wide, 24 px tal
 ### Hub: Scribe Lane (24)
 `#0b0c10 #14161d #1e222c #2c323f #424b5c #5f6b80 #8793a8 #b8c2d2 #3a2a1a #6a4a2a #a87a3e #e0b060 #ffe0a0 #12303a #1f5a66 #3fe0ff #5a1f1f #a03a2a #ff7a4a #3d3a2a #6e6a44 #aaa468 #d8d49a #fff4d0`
 
-### B1: Package and upper metal (24), complementary copper vs cyan
+### B1: Package and upper metal (26), complementary copper vs cyan
 - Dielectric and voids: `#04080c #08121a #0c1c26 #12303a #1a4350`
 - Teal mids: `#1f5a66 #2b7b86`
 - Copper ramp: `#3a1d10 #6b3216 #a2501f #d9772c #f2a24a #ffd08a`
 - Electron cyan: `#0b5a73 #1596b8 #3fe0ff #bff8ff`
 - Barrier and steel: `#2a3238 #4a555c #7d8a90 #b6c2c6`
 - Hot and contaminant: `#ff5a2a #ffd36b #ff8fb0`
+- Plan floor, grey-violet (round 4, from `topdown.jpg`): `#2b2536 #433c50`. B1 is now at the limit of 26.
 
 ### B2: Die floor plan (25), analogous blue to violet with a gold rail accent
 - Darks: `#05060d #0a0d1c #11162b #1a2140 #242d56`

@@ -76,7 +76,7 @@ export const PORTS = Object.freeze({
 // A pattern cache holds the print pattern of the next carrier. Touch it to own the ability.
 // The design gives these as elite rewards (BIBLE section 8). Until elites exist, the demo rooms hold them.
 export const CACHES = Object.freeze({
-  side: [{ ability: 'shrink_1', x: 320, y: 112 }],
+  side: [{ ability: 'shrink_1', x: 208, y: 112 }],
   plan: [{ ability: 'shrink_2', x: 120, y: 220 }],
   solid: [],
 });
@@ -142,11 +142,19 @@ export function portShapes(view, port, state, tick, out, lights) {
     for (const [dx, dy] of [[-30, 0], [30, 0], [0, -15], [0, 15]]) {
       out.push({ type: 'rbox', x: x + dx, y: y + dy - 3, w: 4, h: 7, r: 1, ramp, normalMode: 'flat', mask: 'outline', material: 4, z: Z + 3, emissive: em });
     }
-    out.push({ type: 'poly', x, y: y - 56, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 3000, emissive: em });
-    lights.push({ x, y: y - 6, z: 14, color: lamp, radius: open ? 60 : 40, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
+    // The arrow hangs over the pad at the pad's own depth (the hero's depth key in views/solid.js is 4 * (x + z) + 3),
+    // so a hero in front of the port covers it and a hero behind it does not.
+    out.push({ type: 'poly', x, y: y - 56, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 4 * (port.x + port.z) + 2, emissive: em });
+    // A pool on the slab, not a round point light: an ellipse twice as wide as it is high is a circle on the slab in
+    // this projection (the cone light with no beam, as the stack pool of views/solid.js).
+    const pr = open ? 44 : 30;
+    lights.push({ kind: 'cone', x, y: y - 1, dir: Math.PI / 2, cone: 0.1, length: 1, z: -2000, color: lamp, intensity: 1, steps: 1, light: 0, beam: 0,
+      pool: { color: lamp, radius: pr, depth: pr / 2, intensity: open ? 1.0 : 1.2 }, shadow: false, id: 'port' });
   }
 }
 
+// An outlined piece starts its ramp with the level outline colour (OUTLINE in views/side.js), so its outline is not brown.
+const CACHE_GOLD = ['#1a1220', '#a2501f', '#d9772c', '#f2a24a', '#ffd08a', '#ffd08a'];
 // Shapes and one light for a pattern cache: a small gold reticle plate with a cyan window. It bobs 2 px.
 export function cacheShapes(view, cache, tick, out, lights) {
   const p = spotScreen(view, cache);
@@ -154,7 +162,7 @@ export function cacheShapes(view, cache, tick, out, lights) {
   const x = p.x, y = p.y - (view === 'side' ? 14 : 0) + bob;
   const h = view === 'plan' ? { height: 14 } : {};
   const z = view === 'solid' ? 3000 : view === 'plan' ? -26 : 9;
-  out.push({ type: 'rbox', x, y, w: 13, h: 11, r: 2, ramp: RAMP.gold, bevel: 2, mask: 'outline', material: 5, z, ...h });
+  out.push({ type: 'rbox', x, y, w: 13, h: 11, r: 2, ramp: CACHE_GOLD, bevel: 2, mask: 'outline', material: 5, z, ...h });
   out.push({ type: 'rbox', x, y, w: 7, h: 5, r: 1, ramp: 'cool', normalMode: 'flat', z: z + 1, ...h, emissive: { color: '#3fe0ff', k: 0.9 } });
   out.push({ type: 'rbox', x, y, w: 1, h: 5, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });
   out.push({ type: 'rbox', x, y, w: 7, h: 1, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });

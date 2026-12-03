@@ -257,8 +257,28 @@ function run(kind, script, ticks) {
     assert.ok(air && air.w < groundW, 'side: the shadow shrinks in a jump');
     assert.ok(air.y > s.view.hero().y + 8, 'side: the shadow stays on the floor');
     const p = mount(createPlanView); p.step(5);
-    const ps = p.draw().batches.flat().find((r) => r.type === 'circle' && r.palette === '#0c1c26');
-    assert.ok(ps && ps.x < p.view.hero().x && ps.y > p.view.hero().y, 'plan: the drop shadow is down and left of the hero (lamp at the upper right)');
+    // Round 4: the plan view has no drawn shadow disc. The key light of the frame throws the shadows: its
+    // direction is to the lower left (light from the upper right), and the hero casts from an occluder at its feet.
+    const pd = p.draw();
+    const key = pd.frame.key;
+    assert.ok(key && Math.cos(key.dir) < -0.5 && Math.sin(key.dir) > 0.5, 'plan: the key light travels down and left');
+    assert.ok(key.length > 0.3 && key.length <= 0.8 && key.maxLength <= 16, 'plan: short shadows, within the 16 samples of High');
+    assert.ok(key.intensity > 0 && isInPalette('B1', key.color) && parseInt(key.color.slice(1, 3), 16) > parseInt(key.color.slice(5, 7), 16), 'plan: the key light is warm');
+    assert.ok(!pd.batches.flat().some((r) => r.type === 'circle' && r.palette === '#0c1c26'), 'plan: no drawn shadow disc');
+    const oc = pd.frame.occluders;
+    assert.equal(oc.length, 1);
+    assert.ok(oc[0].height >= 8 && oc[0].x === Math.round(p.view.hero().x) && Math.abs(oc[0].y - p.view.hero().y) <= 2 && oc[0].w <= 14, 'plan: the hero casts from a slab at its feet');
+    p.step(30, { right: true });
+    const oc2 = p.draw().frame.occluders;
+    assert.equal(oc2, oc, 'plan: the occluder list is reused'); assert.equal(oc2[0].x, Math.round(p.view.hero().x), 'plan: the caster follows the hero');
+    // Raised pieces carry a height for the key light, and the hero stands on its feet: no part is turned.
+    const all = p.draw().batches.flat();
+    assert.ok(all.filter((r) => r.height >= 20).length >= 20, 'plan: the frame and the blocks have a height');
+    const heroRecs = all.filter((r) => typeof r.id === 'string' && Array.isArray(r.mask) && r.mask.includes('noglow'));
+    assert.ok(heroRecs.length >= 14 && heroRecs.every((r) => r.rot === undefined && r.mask.includes('noshadow')), 'plan: hero parts are square to the grid and cast through the occluder only');
+    assert.ok(heroRecs.every((r) => r.y <= p.view.hero().y + 2), 'plan: the figure stands up from its feet');
+    // No point light touches the floor: no room lamp and no fill lamp. The only lights are the two small hero lamps.
+    assert.ok(p.draw().frame.lights.every((l) => l.radius <= 16), 'plan: no lamp wide enough to draw a pool on the floor');
     const d = mount(createSolidView); d.step(5);
     const ds = d.draw().batches.flat().find((r) => r.type === 'poly' && r.pts.length === 12);
     const h = d.view.hero();
@@ -267,7 +287,138 @@ function run(kind, script, ticks) {
     d.view.spawnAt(0, -100, -70); d.step(40);
     const top = d.draw().batches.flat().find((r) => r.type === 'poly' && r.pts.length === 12);
     assert.ok(top && top.y < -70, 'solid: on the stack the shadow is on the cap, not on the slab');
-    ok('hero shadows: side contact line, plan disc, solid diamond on the surface under the hero');
+    ok('hero shadows: side contact line, plan key light and feet occluder, solid diamond on the surface under the hero');
+    // Round 4 integration: a hero that walks off the slab does not fall for ever. It comes back at the spawn point.
+    const { FALL_LIMIT } = await import('../../public/hairline/engine/views/solid.js');
+    const f = mount(createSolidView); f.step(5);
+    const home = { ...f.view.hero() };
+    f.view.spawnAt(400, -10, 400); f.step(4);
+    assert.ok(!f.view.hero().ground, 'solid: no ground far off the slab');
+    let maxY = -1e9; for (let i = 0; i < 300; i++) { f.step(1); maxY = Math.max(maxY, f.view.hero().y); }
+    const back = f.view.hero();
+    assert.ok(maxY > 100 && maxY <= FALL_LIMIT + 40, 'solid: the fall ends near the limit: ' + maxY);
+    assert.ok(back.ground && Math.abs(back.x - home.x) < 1 && Math.abs(back.z - home.z) < 1, 'solid: back on the slab at the spawn point: ' + JSON.stringify(back));
+    ok('solid: a hero that falls off the slab is printed again at the spawn point');
   }
+}
+// Round 4, solid view: warm slab, a camera that keeps the stack and the hero in the frame, flat light
+// (key light and one pool, no round point light), wide channels. Added by the solid view owner.
+{
+  const { LOOK } = await import('../../public/hairline/engine/content/index.js');
+  const { createSolidView, solidCamera, SOLID_KEY } = await import('../../public/hairline/engine/views/solid.js');
+  const { createRng } = await import('../../public/hairline/engine/core/index.js');
+  const { rampTo8 } = await import('../../public/hairline/engine/render/palette.js');
+  const lum = (h) => parseInt(h.slice(1, 3), 16) * 0.299 + parseInt(h.slice(3, 5), 16) * 0.587 + parseInt(h.slice(5, 7), 16) * 0.114;
+  const warm = (h) => parseInt(h.slice(1, 3), 16) > parseInt(h.slice(5, 7), 16);
+
+  // The brass ramp: 8 steps that never get darker, warm from the base step up, cool below it.
+  const b8 = rampTo8(LOOK.brass);
+  for (let i = 1; i < 8; i++) assert.ok(lum(b8[i]) >= lum(b8[i - 1]), `brass step ${i} is darker than step ${i - 1}`);
+  assert.ok(warm(b8[4]) && warm(b8[5]) && warm(b8[7]) && !warm(b8[3]) && !warm(b8[1]), 'brass: warm light, cool shade');
+  ok('LOOK.brass: 8 steps dark to light, warm from the base step, cool in shade');
+
+  // Camera. The stack top is at screen y -151 and the stack spans screen x -15 to 155 (cap overhang and base).
+  const STACK = { top: -151, left: -15, right: 155 };
+  const sp = ROOMS.demo_solid.entities[0].args.px;
+  const feet = (x, y, z) => [x - z, (x + z) / 2 + y];
+  const c0 = solidCamera(...feet(sp[0], 0, sp[2]));
+  assert.ok(STACK.top - c0.y >= 12, `spawn: the stack top is ${STACK.top - c0.y} px under the top edge`);
+  assert.ok(STACK.left - c0.x >= 0 && STACK.right - c0.x <= 480, 'spawn: the stack is inside the frame from left to right');
+  const hs = feet(sp[0], 0, sp[2]);
+  assert.ok(hs[0] - c0.x > 60 && hs[0] - c0.x < 200 && hs[1] - c0.y > 150 && hs[1] - c0.y < 240, `spawn: the hero stands at the lower left (${hs[0] - c0.x}, ${hs[1] - c0.y})`);
+  let whole = 0, all = 0;
+  for (let z = -208; z <= 208; z += 8) for (let x = -38; x <= 38; x += 19) for (const y of [0, -78]) {
+    if (y === -78 && (x < -32 || x > 32 || z < -102 || z > -38)) continue;      // on the stack only where it is
+    const f = feet(x, y, z), c = solidCamera(f[0], f[1]);
+    const fx = f[0] - c.x, fy = f[1] - c.y;
+    // The whole hero is in the frame: 12 px to each side of the feet, 41 px up, the shadow 5 px down.
+    assert.ok(fx - 12 >= 0 && fx + 12 <= 480 && fy - 41 >= 0 && fy + 5 <= 270, `hero out of frame at ${x},${y},${z}: ${fx},${fy}`);
+    all++;
+    if (STACK.top - c.y >= 0 && STACK.left - c.x >= 0 && STACK.right - c.x <= 480) whole++;
+    // Up to z 150 (the port) nothing of the stack is cut.
+    if (z <= 150) assert.ok(STACK.top - c.y >= 0, `stack top cut with the hero at ${x},${y},${z}`);
+  }
+  assert.ok(whole / all > 0.85, `the whole stack is in the frame for ${whole} of ${all} hero places`);
+  ok(`solid camera: hero always in the frame, the whole stack in the frame for ${whole} of ${all} places (all up to the port)`);
+
+  // What a frame submits.
+  const calls = [];
+  let frame = null;
+  const renderer = { setRoomSDF() {}, begin: (f) => { frame = f; calls.length = 0; }, drawShape: (a) => calls.push(a), end() {} };
+  const input = createInput();
+  const view = createSolidView();
+  view.init({ core: { input, rng: createRng(3) }, renderer });
+  view.enter(null);
+  const step = (n, held = {}) => { for (let t = 0; t < n; t++) { for (const a of ['left', 'right', 'up', 'down', 'jump', 'roll']) input.setAction(a, !!held[a]); input.poll(); view.update(1 / 60); } };
+  const draw = () => { view.draw(renderer, 1); return calls.flat(); };
+  step(5);
+  let recs = draw();
+  assert.deepEqual([Math.round(view.camera.x), Math.round(view.camera.y)], [c0.x, c0.y], 'the view uses solidCamera');
+
+  // Key light: it travels down the slab toward the camera (screen: left and down), warm, and ambient plus key is level 1.
+  assert.equal(frame.key, SOLID_KEY);
+  assert.ok(Math.cos(SOLID_KEY.dir) < -0.8 && Math.sin(SOLID_KEY.dir) > 0.3, 'solid: the key light travels along the slab');
+  assert.ok(warm(SOLID_KEY.color) && isInPalette('B1', SOLID_KEY.color) && SOLID_KEY.steps === 2);
+  const kc = [1, 3, 5].map((i) => parseInt(SOLID_KEY.color.slice(i, i + 2), 16) / 255);
+  const dz = 1 / SOLID_KEY.length, face = (dz / Math.hypot(1, dz) + 0.25) / 1.25;      // a level face, as the light pass does
+  const level = frame.ambient[0] * 0.299 + frame.ambient[1] * 0.587 + frame.ambient[2] * 0.114 + (kc[0] * 0.299 + kc[1] * 0.587 + kc[2] * 0.114) * SOLID_KEY.intensity * face;
+  assert.ok(Math.abs(level - 1) < 0.08, `solid: a level face is lit at ${level.toFixed(3)} (1 shows the authored ramp step; a step is 0.29 wide)`);
+  // Casters: the stack footprint (a diamond on the screen, the full height) and the hero's feet.
+  const [so, ho] = frame.occluders;
+  assert.equal(frame.occluders.length, 2);
+  assert.ok(so.type === 'poly' && so.height === 63 && so.pts.length === 8 && Math.abs(so.x - 70) <= 1 && Math.abs(so.y + 35) <= 1, 'solid: the stack casts from its footprint');
+  const h0 = view.hero();
+  assert.ok(ho.height >= 20 && ho.x === Math.round(h0.x - h0.z) && ho.y === Math.round((h0.x + h0.z) / 2), 'solid: the hero casts from its feet');
+  // No round pool: no point light wider than the hero's own lamps. One pool light with an ellipse 2 : 1.
+  const pools = frame.lights.filter((l) => l.kind === 'cone');
+  assert.ok(frame.lights.filter((l) => l.kind !== 'cone').every((l) => l.radius <= 20), 'solid: no point light wide enough to draw a round pool');
+  assert.ok(pools.length >= 1 && pools.every((l) => l.pool && Math.abs(l.pool.radius - 2 * l.pool.depth) < 1e-9 && l.length <= 1 && l.light === 0 && isInPalette('B1', l.pool.color)), 'solid: pool lights are ellipses with no beam');
+  // The slab: brass, not steel. Its top and its rim are warm at light level 1.
+  const slab = recs.filter((r) => r.z === -1900 && r.type === 'poly');
+  assert.ok(slab.length >= 30 && slab.every((r) => r.ramp === LOOK.brass || r.ramp === LOOK.well), 'solid: the slab is brass with teal wells');
+  const stepHex = (r) => rampTo8(r.ramp)[Math.floor(r.step / 32)];
+  assert.equal(stepHex(slab[0]), '#c9b79a', 'slab rim'); assert.equal(stepHex(slab[1]), '#6e5f52', 'slab top');
+  // Channels: each lamp strip is 3 px wide, so the light pass gives it its full flat halo. A dark groove lies under it.
+  const lamps = recs.filter((r) => r.z === -1896 && r.emissive);
+  assert.ok(lamps.length >= 12, `solid: ${lamps.length} channel pieces`);
+  for (const r of lamps) { const ys = r.pts.filter((_, i) => i % 2 === 1); assert.equal(r.pts[5] - r.pts[3], 3, 'a channel is 3 px wide'); assert.ok(r.emissive.k >= 0.8 && ys.length === 4); }
+  assert.equal(recs.filter((r) => r.z === -1897 && r.ramp === LOOK.brass && r.pts[5] - r.pts[3] === 5).length, lamps.length, 'solid: a groove under each channel');
+  // The stack and the hero neither take nor throw a key shadow from their own pixels.
+  const has = (r, k) => (Array.isArray(r.mask) ? r.mask : [r.mask]).includes(k);
+  assert.ok(recs.filter((r) => r.height > 0).every((r) => has(r, 'noshadow')), 'solid: raised pieces are noshadow (the occluders cast)');
+  const hero = recs.filter((r) => typeof r.id === 'string');
+  assert.ok(hero.length >= 25 && hero.every((r) => has(r, 'noshadow') && has(r, 'noglow')), 'solid: hero parts are noshadow and noglow');
+  // Contact shadow: kept, on the surface under the feet, and it does not take the key shadow twice.
+  const ds = recs.find((r) => r.type === 'poly' && r.pts.length === 12);
+  assert.ok(ds && has(ds, 'noshadow') && stepHex(ds) === '#2a3238' && Math.abs(ds.x - ho.x) <= 2 && Math.abs(ds.y - ho.y) <= 2, 'solid: contact shadow under the feet');
+  ok('solid frame: key light and two casters, one pool ellipse, no round point light, brass slab, 3 px channels in grooves, contact shadow');
+
+  // Limbs: both arms and both legs are drawn, clear of the torso, in a tone that is not the torso's.
+  const part = (id) => hero.find((r) => r.id === id);
+  const torso = part('torso');
+  for (const s of ['L', 'R']) {
+    const arm = part('arm' + s), thigh = part('thigh' + s), sole = part('sole' + s);
+    assert.ok(arm && thigh && sole && part('fore' + s) && part('hand' + s) && part('shin' + s), 'solid: limb parts of side ' + s);
+    assert.ok(Math.abs(arm.x - torso.x) - arm.w / 2 - torso.w / 2 >= 0.99, `solid: arm ${s} stands 1 px clear of the torso`);
+    assert.notDeepEqual(arm.ramp, torso.ramp); assert.notDeepEqual(thigh.ramp, torso.ramp); assert.notDeepEqual(sole.ramp, thigh.ramp);
+  }
+  assert.ok(Math.abs(part('thighL').x - part('thighR').x) - part('thighL').w >= 2, 'solid: a gap of 2 px or more between the legs');
+  // A walk toward the camera: the feet take turns, 1 px or more apart in height, and the turn is small.
+  const base = part('soleL').y;
+  assert.ok(Math.abs(part('soleR').y - base) < 0.5, 'idle: both feet on the ground');
+  let maxGap = 0, sawL = false, sawR = false, armMove = 0;
+  step(12, { down: true });
+  for (let t = 0; t < 30; t++) {
+    step(1, { down: true }); recs = draw();
+    const l = recs.find((r) => r.id === 'soleL'), r = recs.find((r) => r.id === 'soleR'), a = recs.find((r) => r.id === 'handL'), b = recs.find((r) => r.id === 'handR');
+    maxGap = Math.max(maxGap, Math.abs(l.y - r.y)); if (l.y < r.y - 0.9) sawL = true; if (r.y < l.y - 0.9) sawR = true;
+    armMove = Math.max(armMove, Math.abs(a.y - b.y));
+    const head = recs.find((r) => r.id === 'head'), tr = recs.find((r) => r.id === 'torso');
+    for (const s of ['L', 'R']) { const arm = recs.find((r) => r.id === 'arm' + s); assert.ok(Math.abs(arm.x - tr.x) + arm.w / 2 > tr.w / 2 + 1, `walk: arm ${s} shows beside the torso`); }
+    assert.ok(head.w <= 29, 'walk: the turn is small');
+  }
+  assert.ok(maxGap >= 1 && sawL && sawR, `walk: the feet take turns (gap ${maxGap} px)`);
+  assert.ok(armMove >= 1, `walk: the arms swing (${armMove} px)`);
+  ok(`solid hero: two arms clear of the torso, two legs with a gap, dark feet; in a walk the feet take turns (${maxGap} px) and the arms swing (${armMove} px)`);
 }
 console.log(`views.test: ${n} passed`);

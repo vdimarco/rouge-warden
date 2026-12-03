@@ -1,7 +1,10 @@
 // Hop data and the time maths of the descent. Pure. Runs in node.
 // One hop = one shrink. Each hop has a log-scale zoom (nm per px), a camera pitch and yaw,
-// and two palettes (before and after the exposure flash).
-import { TIERS, SCALE } from './scale.js';
+// and two palettes (before and after the swap).
+// Round 4: there is no exposure flash. At hop.swap the palette changes, and round it (SWAP_HALF on each side) the
+// hero is re-printed part by part from the old rig to the new one. Before it, the next world shows through a
+// window under the hero that opens until it fills the screen (hops with a window: true).
+import { TIERS, SCALE, LEAD_IN } from './scale.js';
 
 const rad = (d) => d * Math.PI / 180;
 export const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -18,7 +21,7 @@ export const HOPS = Object.freeze([
     heroNm: [TIERS.A.heroNm, TIERS.B.heroNm],
     pal: ['B1', 'B2'],
     pitch: [0, 90], yaw: [0, 0], tilt: [0.30, 0.64],   // pitch 0 = side, 90 = plan
-    flash: 0.56, ay: [176, 140],
+    swap: 0.56, window: true, ay: [176, 140],
     counter: { unitNm: SCALE.pitchNm, noun: 'WIRE PITCHES ACROSS' },
     fact: { text: '2,300 WIRE PITCHES FIT ACROSS A HAIR', ratio: 'hairPerPitch' },
     heroW: [20, 20],
@@ -31,7 +34,7 @@ export const HOPS = Object.freeze([
     heroNm: [TIERS.B.heroNm, TIERS.C.heroNm],
     pal: ['B2', 'B3'],
     pitch: [90, 30], yaw: [0, 45], tilt: [0.20, 0.62],
-    flash: 0.66, ay: [140, 108],
+    swap: 0.66, window: false, ay: [140, 108],
     counter: { unitNm: SCALE.gatePitchNm, noun: 'GATE PITCHES ACROSS' },
     fact: { text: '129,000 SILICON CELLS FIT ACROSS A HAIR', ratio: 'hairPerCell' },
     heroW: [20, 24],
@@ -44,12 +47,33 @@ export const HOPS = Object.freeze([
     heroNm: [TIERS.C.heroNm, TIERS.D.heroNm],
     pal: ['B3', 'B3'],
     pitch: [30, 55], yaw: [45, 20], tilt: [0.55, 1.0],
-    flash: 0.78, ay: [108, 150],
+    swap: 0.78, window: true, ay: [108, 150],
     counter: { unitNm: SCALE.siCellNm, noun: 'SILICON CELLS ACROSS' },
     fact: { text: '28 CELLS SPAN A 15 nm GATE', ratio: 'gateInCells' },
     heroW: [24, 24],
   },
 ]);
+
+// The lead-in shot (DECISIONS A5). Not a hop: no shrink, no view change, no palette change. The camera zooms from
+// the cut end of a 70 um hair to tier A. The carrier is 2.0 um all the way, so it grows on the screen.
+export const LEAD = Object.freeze({
+  id: 'lead-in', lead: true, from: 'side', to: 'side', tierFrom: 'A', tierTo: 'A',
+  title: 'HAIR > TIER A', sub: 'HAIR TO PACKAGE', card: null,
+  dive: 'bond pad',
+  s0: LEAD_IN.nmPerPx, s1: TIERS.A.nmPerPx,   // 400 nm/px to 100 nm/px
+  heroNm: [TIERS.A.heroNm, TIERS.A.heroNm],
+  pal: ['B1', 'B1'],
+  pitch: [0, 0], yaw: [0, 0], tilt: [0, 1],
+  swap: 2, window: false, ay: [176, 176],      // swap 2: never
+  counter: { unitNm: SCALE.hairNm, noun: 'HAIRS ACROSS' },
+  fact: { text: '143 HAIRS FIT ACROSS A 10 mm DIE', ratio: 'hairPerDie' },
+  heroW: [TIERS.A.heroNm / LEAD_IN.nmPerPx, 20],
+});
+
+// Half length of the hero re-print, in hop time. The swap of a hop runs from swap - SWAP_HALF to swap + SWAP_HALF.
+export const SWAP_HALF = 0.07;
+// The window opens over this much hop time and is full screen WINDOW_FULL before the swap.
+export const WINDOW_OPEN = 0.17, WINDOW_FULL = 0.015;
 
 const VIEW_RANK = { side: 0, plan: 1, solid: 2, lattice: 3 };
 
@@ -66,6 +90,17 @@ export function hopsFor(fromView, toView) {
 // Zoom easing. Mostly linear in log scale, a little soft at both ends. Strictly rising.
 export function easeLog(u) { return 0.72 * u + 0.28 * (u * u * (3 - 2 * u)); }
 
+// Split global t (0..1) over segments with weights (seconds). Returns { index, u }. u runs 0..1 inside the segment.
+export function splitWeighted(t, weights) {
+  let total = 0; for (const w of weights) total += w;
+  let x = clamp01(t) * total;
+  for (let i = 0; i < weights.length; i++) {
+    if (x < weights[i] || i === weights.length - 1) return { index: i, u: clamp01(x / weights[i]) };
+    x -= weights[i];
+  }
+  return { index: 0, u: 0 };
+}
+
 // Split global t (0..1) over n hops. Returns { index, u }.
 export function split(t, n) {
   const x = clamp01(t) * n;
@@ -81,19 +116,25 @@ export function hopState(hop, u) {
   const p = smooth(hop.tilt[0], hop.tilt[1], u);          // tilt progress
   const pitch = rad(lerp(hop.pitch[0], hop.pitch[1], p));
   const yaw = rad(lerp(hop.yaw[0], hop.yaw[1], p));
-  const fw = 0.05;
-  const flash = Math.max(0, 1 - Math.abs(u - hop.flash) / fw);
+  const post = u >= hop.swap;
+  // Hero re-print: 0 = the old rig, 1 = the new rig. It is 0.5 at the swap.
+  const swapQ = hop.lead ? 0 : clamp01((u - (hop.swap - SWAP_HALF)) / (2 * SWAP_HALF));
+  // Window: 0 = the size of the next screen, 1 = it fills this screen. Only before the swap.
+  const windowOpen = hop.window && !post ? smooth(hop.swap - WINDOW_OPEN, hop.swap - WINDOW_FULL, u) : 0;
   const heroNm = Math.exp(lerp(Math.log(hop.heroNm[0]), Math.log(hop.heroNm[1]), e));
   return {
     u, e, s, pitch, yaw, tiltP: p,
     decades: Math.log10(hop.s0 / s),
     ax: 240, ay: lerp(hop.ay[0], hop.ay[1], p),
-    flash, palIdx: u >= hop.flash ? 1 : 0,
-    pal: hop.pal[u >= hop.flash ? 1 : 0],
-    heroNm, heroW: lerp(hop.heroW[0], hop.heroW[1], p),
-    heroView: u >= hop.flash ? hop.to : hop.from,           // the hero rig changes under the flash
+    palIdx: post ? 1 : 0,
+    pal: hop.pal[post ? 1 : 0],
+    heroNm, heroW: hop.lead ? hop.heroNm[0] / s : lerp(hop.heroW[0], hop.heroW[1], p),
+    heroView: post ? hop.to : hop.from,                    // the rig that owns the hero box (width, anchor)
+    heroFrom: hop.from, heroTo: hop.to, swapQ,             // both rigs are drawn while 0 < swapQ < 1
+    heroScale: hop.lead ? hop.heroNm[0] / s / 20 : 1,      // lead-in only: the 2.0 um carrier, to scale (20 px = 1)
     lift: smooth(0.12, 0.55, u),
-    post: u >= hop.flash,                                  // content after the flash
+    post,                                                  // content after the swap
+    lead: !!hop.lead, window: hop.window && !post, windowOpen,
   };
 }
 

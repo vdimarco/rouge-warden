@@ -240,6 +240,8 @@ Roll: the big head cannot tuck into a ball. The roll is a low forward tumble: th
 
 ### 4.4 Top-down rig (`hero_top`)
 
+**Round 4: this section is void.** The rig is now a standing three-quarter figure, 20 px wide and 29 px tall, with one pose per facing and no turned record (`draw: 'tq'`, `anim/tq.js`). The origin is at the feet. The spec is in `public/hairline/engine/API.md`, "Round 4: plan view". The text below describes the round 3 rig and is kept as history.
+
 **20 px wide** (across the aim). Parts keep the side-rig names where they exist.
 
 Height rule: screen offset = `-z * 0.33` px on screen y. Heights (z): soles 0, torso 4, arms 5, head 9, antenna tip 11. So the head sits about 3 px up-screen of the feet. This is the lean.

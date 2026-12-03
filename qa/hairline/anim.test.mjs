@@ -414,30 +414,79 @@ t('hero has the same clips by role in all three views', () => {
   for (const id of ['hero_side', 'hero_top', 'hero_3d']) assert.equal(rigs[id].palette.VISOR, '#5ff3ff');
 });
 
-// Audit A2: the top-down hero is 20 px across (it was 12).
-t('hero top: footprint 20 across at all 8 facings, antenna tip stays amber after a roll', () => {
+// Round 4: the plan view hero is a three-quarter figure that stands on the floor (anim/tq.js). It replaces the
+// round 3 top-down blob (a 14 x 20 head top that was turned to the facing). The old checks of that footprint
+// went with it. The width (20 px, audit A2), the hurt circle, the roll shadow and the amber tip are kept.
+t('hero top: a standing figure 20 wide, one pose per facing, no record is turned', () => {
   const rig = rigs.hero_top;
+  const at = (f, pose) => buildShapes(rig, pose || rig.restPose(), { x: 0, y: 0 }, { facing: f, zBase: 0 });
+  const by = (recs, id) => recs.find((r) => r.id === id);
+  const seen = new Set();
   for (let f = 0; f < 8; f++) {
-    const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { facing: f, zBase: 0 });
+    const recs = at(f);
     const b = recordBounds(recs);
-    const lim = f % 2 ? 29.5 : 23.1;           // 17 deep and 20 across plus the lean; a diagonal facing is wider
-    assert.ok(b.w <= lim && b.h <= lim && Math.min(b.w, b.h) >= 15.9, 'facing ' + f + ' ' + b.w.toFixed(1) + 'x' + b.h.toFixed(1));
-    // The head top is 14 deep and 20 across at every facing, and it is the largest part.
-    const head = recs.find((r) => r.id === 'head');
-    near(head.w, 14, 1e-9); near(head.h, 20, 1e-9);
-    // The visor bar sits at the front edge of the head: ahead of the head centre along the facing.
-    const visor = recs.find((r) => r.id === 'visor');
-    const a8 = f * Math.PI / 4;
-    assert.ok((visor.x - head.x) * Math.cos(a8) + (visor.y - head.y) * Math.sin(a8) > 5, 'visor in front at facing ' + f);
+    near(b.w, 20, 1e-9, 'facing ' + f + ' width');
+    assert.ok(b.h >= 29 && b.h <= 31, 'facing ' + f + ' height ' + b.h);
+    assert.ok(b.y1 <= 1 && b.y1 >= 0, 'the origin is at the feet');
+    for (const r of recs) {
+      assert.equal(r.type, 'rbox', r.id);
+      assert.ok(r.rot === undefined, 'facing ' + f + ': ' + r.id + ' has no rot');
+      assert.ok(Number.isInteger(r.x - r.w / 2) && Number.isInteger(r.y - r.h / 2) && Number.isInteger(r.w) && Number.isInteger(r.h), 'facing ' + f + ': ' + r.id + ' is on whole px');
+    }
+    // The head box is the same at every facing: 20 x 15, the largest part.
+    const head = by(recs, 'head');
+    near(head.w, 20, 1e-9); near(head.h, 15, 1e-9); near(head.x, 0, 1e-9); near(head.y, -17.5, 1e-9);
+    for (const id of ['footL', 'footR', 'torso', 'armL', 'armR', 'handL', 'handR', 'headTop', 'collar', 'antenna', 'tip']) assert.ok(by(recs, id), 'facing ' + f + ' has ' + id);
+    assert.ok(!recs.some((r) => /^pad|^pack/.test(r.id)));
+    seen.add(JSON.stringify(recs.map((r) => [r.id, r.x, r.y, r.w, r.h])));
   }
-  // Two feet and two hands (no pads). They peek out in front of the head.
-  const rest = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { facing: 0, zBase: 0 });
-  for (const id of ['footL', 'footR', 'handL', 'handR']) assert.ok(rest.some((r) => r.id === id), id);
-  assert.ok(!rest.some((r) => /^pad|^pack/.test(r.id)));
-  const headR = rest.find((r) => r.id === 'head');
-  for (const id of ['handL', 'handR']) { const h = rest.find((r) => r.id === id); assert.ok(h.x + h.w / 2 > headR.x + headR.w / 2 + 1, id + ' peeks out'); }
+  assert.equal(seen.size, 8, 'the 8 facings are 8 different poses');
+  // The visor is on the face. Toward the camera (2) it is the whole 12 px panel in the middle of the head.
+  const v = (f) => by(at(f), 'visor');
+  near(v(2).w, 12, 1e-9); near(v(2).x, 0, 1e-9); near(v(2).h, 4, 1e-9);
+  near(by(at(2), 'bezel').w, 16, 1e-9); near(by(at(2), 'visorCore').w, 6, 1e-9);
+  // Turned, it slides to that side and gets narrower. Left and right mirror each other.
+  assert.ok(v(1).x > 2 && v(1).w < 12 && v(0).x > v(1).x && v(0).w < v(1).w, 'the visor turns with the hero');
+  for (const [l, r] of [[3, 1], [4, 0], [5, 7]]) { near(v(l).x, -v(r).x, 1e-9); near(v(l).w, v(r).w, 1e-9); }
+  // From the back (6) there is no visor: two vent slots show. On the back diagonals a 1 px strip is left.
+  assert.ok(!v(6) && by(at(6), 'ventL') && by(at(6), 'ventR') && !by(at(2), 'ventL'));
+  near(v(7).w, 1, 1e-9); assert.ok(v(7).x > 8);
+  // The antenna bends toward the facing, and the tip is the highest part when the hero looks away.
+  assert.ok(by(at(0), 'tip').x > by(at(0), 'antenna').x && by(at(4), 'tip').x < by(at(4), 'antenna').x);
+  assert.ok(by(at(6), 'tip').y < by(at(2), 'tip').y);
+  // The arm that is nearer the camera is drawn over the torso, the other one under it.
+  const side = at(0);
+  assert.ok(by(side, 'armR').z > by(side, 'torso').z && by(side, 'armL').z < by(side, 'torso').z);
   near(rig.hurtBoxes(rig.restPose())[0].r, 7, 1e-9, 'hurt circle');
-  const a = createAnimator(rig, { clip: 'roll' });
+});
+
+t('hero top: walk cycle (feet, arms, bob) and the roll poses', () => {
+  const rig = rigs.hero_top;
+  const a = createAnimator(rig);
+  const by = (recs, id) => recs.find((r) => r.id === id);
+  const fr = (n, f) => a.toShapes(a.poseAt('walk', n / 18), { x: 0, y: 0 }, { facing: f, zBase: 0 });
+  // Seen from the side the feet cross: left ahead at frame 0, right ahead at frame 3.
+  assert.ok(by(fr(0, 0), 'footL').x - by(fr(0, 0), 'footR').x >= 5 && by(fr(3, 0), 'footR').x - by(fr(3, 0), 'footL').x >= 5);
+  // Toward the camera the foot that swings forward is off the floor.
+  assert.ok(by(fr(0, 2), 'footL').y !== by(fr(0, 2), 'footR').y);
+  // The hand of the right arm is ahead when the left foot is ahead.
+  assert.ok(by(fr(0, 0), 'handR').x > by(fr(3, 0), 'handR').x + 2);
+  // The body is 1 px up between two contacts. The feet stay on the floor line.
+  near(by(fr(0, 2), 'head').y - by(fr(1.5, 2), 'head').y, 1, 1e-9);
+  const poses = new Set();
+  for (let n = 0; n < 6; n++) poses.add(JSON.stringify(fr(n, 1).map((r) => [r.id, r.x, r.y])));
+  assert.ok(poses.size >= 4, 'the walk has ' + poses.size + ' different frames');
+  for (let n = 0; n < 6; n++) for (let f = 0; f < 8; f++) assert.ok(!fr(n, f).some((r) => r.rot !== undefined));
+  // Roll: three tucked poses between two standing ones. None is turned. The shadow shrinks at mid roll.
+  const kinds = [];
+  for (let i = 0; i <= 12; i++) {
+    const recs = a.toShapes(a.poseAt('roll', i / 30), { x: 0, y: 0 }, { facing: 0, zBase: 0 });
+    assert.ok(!recs.some((r) => r.rot !== undefined));
+    assert.ok(recordBounds(recs).w <= 24.01, 'roll frame ' + i);
+    const k = by(recs, 'torso') ? 'stand' : by(recs, 'visor') ? 'face' : by(recs, 'ventL') ? 'back' : 'top';
+    if (kinds.at(-1) !== k) kinds.push(k);
+  }
+  assert.deepEqual(kinds, ['stand', 'back', 'top', 'face', 'stand']);
   a.setFacing(0);
   a.play('roll', { blend: 0, restart: true });
   const scales = [];
@@ -568,7 +617,7 @@ t('arms swing in the run and the walk, opposite to the legs', () => {
   assert.ok(p0.bones.thighNear.rot > 20 && p0.bones.upperArmL.rot < -15 && p0.bones.upperArmR.rot > 15);
   assert.ok(p3.bones.thighNear.rot < -20 && p3.bones.upperArmL.rot > 15 && p3.bones.upperArmR.rot < -15);
   const t3 = createAnimator(rigs.hero_top);
-  const w0 = t3.poseAt('walk', 0), w3 = t3.poseAt('walk', 3 / 24);
+  const w0 = t3.poseAt('walk', 0), w3 = t3.poseAt('walk', 3 / 18);   // round 4: the plan walk runs at 18 fps
   assert.ok(w0.bones.footL.x > w0.bones.footR.x + 3 && w3.bones.footL.x < w3.bones.footR.x - 3, 'feet alternate');
 });
 

@@ -3,9 +3,9 @@
 export const LEVELS = ['low', 'medium', 'high'];
 
 export const QUALITY = Object.freeze({
-  low:    { steps: 8,  aoTaps: 0, soft: false, bloomLevels: 2 },
-  medium: { steps: 16, aoTaps: 4, soft: false, bloomLevels: 3 },
-  high:   { steps: 24, aoTaps: 6, soft: true,  bloomLevels: 3 },
+  low:    { steps: 8,  aoTaps: 0, soft: false, haloStrides: [2, 1], keySteps: 8 },
+  medium: { steps: 16, aoTaps: 4, soft: false, haloStrides: [4, 2, 1], keySteps: 12 },
+  high:   { steps: 24, aoTaps: 6, soft: true,  haloStrides: [4, 2, 1], keySteps: 16 },
 });
 
 export function createQualityLadder({ level = 'high', limitMs = 12, window = 30, holdSec = 2, auto = true, onChange = () => {} } = {}) {

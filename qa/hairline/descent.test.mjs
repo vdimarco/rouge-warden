@@ -2,9 +2,11 @@
 // Checks: log-scale zoom, hero size, ruler numbers against SCALE.md, determinism, palette, API.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createDescent, descent, HOPS, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount } from '../../public/hairline/engine/descent/index.js';
-import { hopState, hopsFor, decadesOf } from '../../public/hairline/engine/descent/hops.js';
-import { LADDER, cardText, cardShapes } from '../../public/hairline/engine/descent/hud.js';
+import { createDescent, descent, HOPS, LEAD, LEAD_MS, LEAD_IN, wantsLeadIn, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount } from '../../public/hairline/engine/descent/index.js';
+import { hopState, hopsFor, decadesOf, splitWeighted, SWAP_HALF, WINDOW_OPEN, WINDOW_FULL } from '../../public/hairline/engine/descent/hops.js';
+import { LADDER, LADDER_PX, ladderY, logPos, cardText, cardShapes, cardBox, CARD_Y } from '../../public/hairline/engine/descent/hud.js';
+import { SWAP_GROUPS, groupOf, groupsDone } from '../../public/hairline/engine/descent/hero.js';
+import { windowRect } from '../../public/hairline/engine/descent/world.js';
 import { textShapes, textWidth } from '../../public/hairline/engine/descent/font.js';
 import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer } from '../../public/hairline/engine/views/transitions.js';
 import { PORTS, CACHES } from '../../public/hairline/engine/views/common.js';
@@ -96,7 +98,7 @@ t('hero keeps its screen size while the world scales', () => {
   assert.equal(JSON.stringify(heroOf(a)), JSON.stringify(heroOf(b)));
   // the side rig is 20 x 34 at pitch 0 (A2)
   assert.equal(a.state.hero.bbox.w, 20); assert.equal(a.state.hero.bbox.h, 34);
-  // after the flash of each hop the hero is the rig of the new view
+  // after the swap of each hop the hero is the rig of the new view
   assert.equal(createDescent({ from: 'plan', to: 'solid' }).frame(0.9).state.hero.width, 24);
 });
 
@@ -200,7 +202,7 @@ t('new detail per decade: hair scales, grains, wire grid, gates, fins, atoms', (
   // hair scales: polygons with the copper hair ramp at the start
   const f0 = d.frame(0.0);
   assert.ok(f0.shapes.filter((s) => s.type === 'poly').length > 15, 'cuticle scales');
-  // wire grid appears after the first flash
+  // wire grid appears after the first swap
   const mid = d.frame(0.40);
   assert.ok(mid.shapes.filter((s) => s.type === 'rbox').length > 500, 'wire grid');
   // atoms: circles at the end
@@ -233,13 +235,21 @@ t('API: descent.frame(t) and descent.run(target, from, to, opts)', () => {
   let steps = 0;
   while (!h.finished && steps < 1000) { h.update(1 / 60); steps++; }
   assert.ok(h.finished && done === 1);
-  assert.ok(steps >= 175 && steps <= 185, 'about 3 s per hop: ' + steps);
+  // Round 4: the first way down from tier A plays the hair lead-in (1.4 s) and then the hop (3 s).
+  assert.equal(h.descent.leadIn, true);
+  assert.ok(steps >= 259 && steps <= 269, 'lead-in 1.4 s and 3 s per hop: ' + steps);
+  // Without the lead-in the hop is 3 s, as before.
+  const hn = descent.run(ctx, 'side', 'plan', { seed: 3, leadIn: false });
+  let stepsN = 0;
+  while (!hn.finished && stepsN < 1000) { hn.update(1 / 60); stepsN++; }
+  assert.ok(stepsN >= 175 && stepsN <= 185, 'about 3 s per hop: ' + stepsN);
   // fake renderer
   const log = [];
   const r = { begin: (fr) => log.push('begin:' + fr.palette), drawShape: (b) => log.push('shapes:' + (b.length > 0)), end: () => log.push('end'), setPalette: () => {} };
   const h2 = descent.run(r, 'side', 'solid', { seed: 3 });
   assert.deepEqual(log.slice(0, 3), ['begin:B1', 'shapes:true', 'end']);
-  assert.equal(h2.descent.duration, 6);
+  assert.ok(Math.abs(h2.descent.duration - (6 + LEAD_MS / 1000)) < 1e-9, 'two hops and the lead-in: ' + h2.descent.duration);
+  assert.equal(descent.run(r, 'side', 'solid', { seed: 3, leadIn: false, draw: false }).descent.duration, 6);
   // skip
   h2.skip(); assert.ok(h2.finished && h2.t === 1);
   assert.equal(log[log.length - 3].startsWith('begin:B3'), true);
@@ -272,7 +282,7 @@ t('run: draw:false moves time without drawing; seek is exact; lights go into beg
   assert.ok(h2.finished); assert.equal(r.log.length, 1, 'skip does not draw');
 });
 
-t('tier card: shown after the flash, names the tier you arrive in, also in reverse', () => {
+t('tier card: shown after the swap, names the tier you arrive in, also in reverse', () => {
   const hop = HOPS[0];
   assert.deepEqual(cardText(hop), { title: 'TIER B: PLAN VIEW', sub: 'CARRIER ' + fmtLength(TIERS.B.heroNm) });
   assert.deepEqual(cardText(hop, true), { title: 'TIER A: SIDE VIEW', sub: 'CARRIER ' + fmtLength(TIERS.A.heroNm) });
@@ -284,28 +294,32 @@ t('tier card: shown after the flash, names the tier you arrive in, also in rever
   const nCard = cardShapes(hop).length;
   const down = createDescent({ from: 'side', to: 'plan', seed: 2 }), noCard = createDescent({ from: 'side', to: 'plan', seed: 2, card: false });
   const extra = (u) => down.frame(u).shapes.length - noCard.frame(u).shapes.length;
-  assert.equal(extra(hop.flash - 0.1), 0, 'no card before the flash');
-  assert.equal(extra(hop.flash + 0.15), nCard, 'card after the flash');
-  assert.equal(extra(hop.flash + 0.4), 0, 'card goes away');
-  // Reverse: play time runs from u = 1 to 0, so "after the flash" is u below the flash.
+  assert.equal(extra(hop.swap - 0.1), 0, 'no card before the swap');
+  assert.equal(extra(hop.swap + 0.15), nCard, 'card after the swap');
+  assert.equal(extra(hop.swap + 0.4), 0, 'card goes away');
+  // Reverse: play time runs from u = 1 to 0, so "after the swap" is u below the swap.
   const up = createDescent({ from: 'plan', to: 'side', seed: 2 }), upNo = createDescent({ from: 'plan', to: 'side', seed: 2, card: false });
   const tOf = (u) => 1 - u;
-  assert.equal(up.frame(tOf(hop.flash - 0.15)).shapes.length - upNo.frame(tOf(hop.flash - 0.15)).shapes.length, cardShapes(hop, true).length);
-  assert.equal(up.frame(tOf(hop.flash + 0.15)).shapes.length - upNo.frame(tOf(hop.flash + 0.15)).shapes.length, 0);
+  assert.equal(up.frame(tOf(hop.swap - 0.15)).shapes.length - upNo.frame(tOf(hop.swap - 0.15)).shapes.length, cardShapes(hop, true).length);
+  assert.equal(up.frame(tOf(hop.swap + 0.15)).shapes.length - upNo.frame(tOf(hop.swap + 0.15)).shapes.length, 0);
 });
 
-t('descent plan: first time 3 s, later under 1 s, going up is the quick reverse', () => {
+t('descent plan: first time 3 s (4.4 s with the hair lead-in out of tier A), later under 1 s, going up is the quick reverse', () => {
   assert.equal(hopIdFor('side', 'plan'), 'side-plan'); assert.equal(hopIdFor('plan', 'side'), 'side-plan');
   assert.equal(hopIdFor('side', 'solid'), null); assert.equal(descentPlan('side', 'side'), null);
   const first = descentPlan('side', 'plan', {});
-  assert.deepEqual(first, { hop: 'side-plan', reverse: false, kind: 'full', ticks: 180, skipAfter: 30 });
-  assert.equal(first.ticks / 60, 3); assert.equal(first.skipAfter / 60, 0.5);
+  // Round 4 integration: the first descent out of tier A has the lead-in (1.4 s, 84 ticks) before its 3 s hop (180 ticks).
+  assert.deepEqual(first, { hop: 'side-plan', reverse: false, kind: 'full', leadIn: true, ticks: 264, skipAfter: 30 });
+  assert.equal(first.ticks / 60, 1.4 + 3); assert.equal(first.skipAfter / 60, 0.5);
+  const second = descentPlan('plan', 'solid', {});
+  assert.deepEqual(second, { hop: 'plan-solid', reverse: false, kind: 'full', leadIn: false, ticks: 180, skipAfter: 30 });
+  assert.equal(second.ticks / 60, 3);
   const again = descentPlan('side', 'plan', { 'side-plan': true });
-  assert.equal(again.kind, 'short'); assert.ok(again.ticks / 60 < 1);
+  assert.equal(again.kind, 'short'); assert.ok(again.ticks / 60 < 1); assert.equal(again.leadIn, false);
   const up = descentPlan('plan', 'side', {});
-  assert.ok(up.reverse && up.kind === 'up' && up.ticks / 60 < 1 && up.ticks <= again.ticks);
+  assert.ok(up.reverse && up.kind === 'up' && up.ticks / 60 < 1 && up.ticks <= again.ticks && up.leadIn === false);
   assert.equal(descentPlan('plan', 'solid', { 'side-plan': true }).kind, 'full', 'each hop has its own first time');
-  assert.deepEqual(DESCENT_TICKS, { full: 180, short: 48, up: 36, skipAfter: 30 });
+  assert.deepEqual(DESCENT_TICKS, { full: 180, lead: 84, short: 48, up: 36, skipAfter: 30 });
 });
 
 t('descent player: steps in sim ticks, skip only after 0.5 s, ends once', () => {
@@ -322,9 +336,13 @@ t('descent player: steps in sim ticks, skip only after 0.5 s, ends once', () => 
   assert.equal(P.tick(true), true, 'a key after 0.5 s skips');
   assert.ok(!P.active && P.state() === null);
   assert.deepEqual(done.map((d) => [d.hop, d.kind, d.skipped, d.k, d.from, d.to]), [['side-plan', 'full', true, 31, 'side', 'plan']]);
-  // No key: exactly 180 ticks. The time is k / 180 with no drift.
+  // No key: exactly 264 ticks (84 of lead-in, 180 of hop). The time is k / 264 with no drift.
   P.start('side', 'plan', { seed: 4, seen: {}, onDone: (i) => done.push(i) });
-  for (let k = 1; k < 180; k++) { assert.equal(P.tick(false), false); assert.equal(P.state().t, k / 180); }
+  const inf = descent.info();
+  assert.equal(inf.leadIn, true, 'the first descent out of tier A plays the lead-in');
+  assert.ok(Math.abs(inf.leadShare * 264 - 84) < 1e-9, 'the lead-in ends on tick 84: ' + inf.leadShare * 264);
+  assert.ok(Math.abs(inf.duration - 4.4) < 1e-9);
+  for (let k = 1; k < 264; k++) { assert.equal(P.tick(false), false); assert.equal(P.state().t, k / 264); }
   assert.equal(P.tick(false), true);
   assert.equal(done[1].skipped, false);
   // Seen before: 48 ticks, and a key cannot cut it shorter. Going up: 36 ticks.
@@ -337,6 +355,7 @@ t('descent player: steps in sim ticks, skip only after 0.5 s, ends once', () => 
   // Same tick, same frame: two players give the same shapes.
   const a = createDescentPlayer(fakeRenderer(), null), b = createDescentPlayer(fakeRenderer(), null);
   a.start('plan', 'solid', { seed: 9 }); b.start('plan', 'solid', { seed: 9 });
+  assert.equal(descent.info().leadIn, false, 'no lead-in on the second hop');
   for (let k = 0; k < 77; k++) { a.tick(false); b.tick(false); }
   const fa = descent.run(fakeRenderer(), 'plan', 'solid', { seed: 9, draw: false, duration: 3000 });
   fa.seek(77 / 180);
@@ -381,6 +400,376 @@ t('font: W, H, M and N are different glyphs, and the text width matches the shap
     for (const s of textShapes(str, 0, 0, '#ffffff', 2)) right2 = Math.max(right2, s.x + s.w / 2);
     assert.equal(right2, textWidth(str, 2), str + ' at scale 2');
   }
+});
+
+
+// ------------------------------------------------------------------ Round 4: lead-in, labels, swap, zoom field
+const LEADD = createDescent({ from: 'side', to: 'plan', seed: 7, leadIn: true });
+const hitBox = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+t('lead-in (A5): starts at a 70 um hair cross section and ends exactly at the tier A start of the hop', () => {
+  assert.match(SCALE_MD, /Human hair width \| 70 um/);
+  assert.match(SCALE_MD, /\| Hairs across a die \| 10 mm \/ 70 um \| about 143 \|/);
+  assert.equal(SCALE.hairNm, 70000); assert.equal(SCALE.dieNm, 10e6);
+  assert.ok(Math.abs(derived().hairPerDie - SCALE.stated.hairPerDie) < 1, 'die / hair = ' + derived().hairPerDie);
+  assert.ok(LEAD.fact.text.startsWith('143 '));
+  assert.deepEqual(LEADD.segments, ['lead-in', 'side-plan']);
+  assert.equal(LEADD.leadIn, true);
+  assert.ok(Math.abs(LEADD.leadShare - LEAD_MS / (LEAD_MS + 3000)) < 1e-12);
+  assert.ok(Math.abs(LEADD.duration - (LEAD_MS + 3000) / 1000) < 1e-12);
+  // first frame: 400 nm/px, so the hair is 175 px across and the whole cut face is on the 270 px screen
+  const f0 = LEADD.frame(0);
+  assert.equal(f0.camera.scale, LEAD_IN.nmPerPx); assert.equal(LEAD_IN.nmPerPx, 400);
+  assert.equal(SCALE.hairNm / f0.camera.scale, 175); assert.equal(LEAD_IN.hairPx, 175);
+  assert.ok(LEAD_IN.hairPx < 270 && LEAD_IN.hairPx > 135, 'the hair fills more than half the height and fits');
+  assert.equal(f0.state.lead, true); assert.equal(f0.state.hop, 'lead-in'); assert.equal(f0.view, 'side'); assert.equal(f0.palette, 'B1');
+  // the hair is drawn: a 'HAIR 70 um' label with a dimension line of 175 px
+  const hairLabel = f0.hud.boxes.find((b) => b.kind === 'text' && /^HAIR 70 um/.test(b.text));
+  assert.ok(hairLabel, 'the hair is named with its size');
+  const dim = f0.hud.boxes.find((b) => b.id === 'dim.hair.line');
+  assert.ok(dim && dim.nm === 70000 && Math.abs(dim.px - 175) <= 1 && Math.abs(dim.w - 175) <= 1, 'hair dimension line: ' + JSON.stringify(dim));
+  // the line keeps the true length while it is on the screen, and it is there for a good part of the lead-in
+  let shown = 0;
+  for (let i = 0; i <= 100; i++) {
+    const f = LEADD.frame(LEADD.timeOf(0, i / 100)), dl = f.hud.boxes.find((b) => b.id === 'dim.hair.line');
+    if (!dl) continue;
+    shown++;
+    assert.ok(Math.abs(dl.px * f.camera.scale - 70000) <= f.camera.scale, `hair line ${dl.px} px at ${f.camera.scale} nm/px`);
+    const wl = f.hud.boxes.find((b) => b.id === 'dim.wire.line');
+    if (wl) assert.ok(Math.abs(wl.px * f.camera.scale - 25000) <= f.camera.scale, `wire line ${wl.px} px at ${f.camera.scale} nm/px`);
+  }
+  assert.ok(shown >= 30, 'the hair is measured for ' + shown + ' percent of the lead-in');
+  // the end of the lead-in is the start of the hop: same scale, pitch, anchor, palette, hero
+  const tJoin = LEADD.timeOf(1, 0);
+  assert.ok(Math.abs(tJoin - LEADD.leadShare) < 1e-12);
+  const a = hopState(LEAD, 1), b = hopState(HOPS[0], 0);
+  assert.ok(Math.abs(a.s - b.s) < 1e-9); assert.equal(a.s, 100); assert.equal(a.pal, b.pal);
+  assert.ok(Math.abs(a.pitch - b.pitch) < 1e-12 && Math.abs(a.yaw - b.yaw) < 1e-12 && Math.abs(a.ay - b.ay) < 1e-12 && Math.abs(a.heroW - b.heroW) < 1e-9);
+  const plain = createDescent({ from: 'side', to: 'plan', seed: 7 });
+  const strip = (f) => JSON.stringify(f.shapes.filter((x) => typeof x.id === 'string'));
+  assert.equal(strip(LEADD.frame(tJoin)), strip(plain.frame(0)), 'the hero at the join is the hero of the hop start');
+  // after the join the frames are the frames of the plain hop
+  for (const u of [0.1, 0.5, 0.56, 0.9, 1]) {
+    assert.equal(JSON.stringify(LEADD.frame(LEADD.timeOf(1, u)).shapes), JSON.stringify(plain.frame(u).shapes), 'hop frame at u=' + u);
+  }
+});
+
+t('lead-in: the carrier is drawn to scale (2.0 um), and the zoom is strictly inward', () => {
+  let prev = Infinity, prevW = 0;
+  for (let i = 0; i <= 200; i++) {
+    const f = LEADD.frame(LEADD.timeOf(0, i / 200));
+    const s = f.camera.scale;
+    assert.ok(s < prev || i === 0, 'scale falls'); prev = s;
+    assert.ok(Math.abs(f.hud.heroNm - 2000) < 1e-6, 'the carrier is 2.0 um in the whole lead-in');
+    const w = f.state.hero.width;
+    assert.ok(Math.abs(w - 2000 / s) < 1e-6, `hero px ${w} is 2000 nm at ${s} nm/px`);
+    assert.ok(w >= prevW, 'the hero grows'); prevW = w;
+    const bb = f.state.hero.bbox;
+    assert.ok(Math.abs(bb.x + bb.w / 2 - 240) < 1e-9);
+  }
+  assert.equal(LEADD.frame(0).state.hero.width, 5);
+  assert.ok(Math.abs(LEADD.frame(LEADD.timeOf(0, 1)).state.hero.width - 20) < 1e-6);
+  // no lead-in on the way up, on a later hop, or when not asked for
+  assert.equal(createDescent({ from: 'plan', to: 'side', leadIn: true }).leadIn, false);
+  assert.equal(createDescent({ from: 'plan', to: 'solid', leadIn: true }).leadIn, false);
+  assert.equal(createDescent({ from: 'side', to: 'plan' }).leadIn, false);
+  assert.equal(createDescent({ from: 'side', to: 'lattice', leadIn: true }).segments.length, 4);
+});
+
+t('lead-in rule of descent.run: auto plays it on the first long way down from tier A only', () => {
+  assert.equal(wantsLeadIn('side', 'plan', {}), true);
+  assert.equal(wantsLeadIn('side', 'solid', {}), true);
+  assert.equal(wantsLeadIn('side', 'plan', { duration: 3000 }), true);
+  assert.equal(wantsLeadIn('side', 'plan', { duration: 800 }), false, 'the short repeat has no lead-in');
+  assert.equal(wantsLeadIn('plan', 'side', { duration: 3000 }), false, 'no lead-in on the way up');
+  assert.equal(wantsLeadIn('plan', 'solid', {}), false);
+  assert.equal(wantsLeadIn('side', 'plan', { leadIn: false }), false);
+  assert.equal(wantsLeadIn('side', 'plan', { leadIn: true, duration: 800 }), true);
+  // with a fixed duration the lead-in takes its share and the total stays the same
+  const r = fakeRenderer();
+  const h = descent.run(r, 'side', 'plan', { seed: 3, draw: false, duration: 3000 });
+  assert.equal(h.descent.leadIn, true); assert.equal(h.descent.duration, 3);
+  h.seek(h.descent.leadShare / 2);
+  assert.equal(h.draw().state.lead, true);
+  h.seek(h.descent.leadShare + 0.01);
+  assert.equal(h.draw().state.lead, false);
+  // splitWeighted is the inverse of timeOf
+  for (const [i, u] of [[0, 0], [0, 0.4], [1, 0.25], [1, 1]]) {
+    const got = splitWeighted(LEADD.timeOf(i, u), [LEAD_MS, 3000]);
+    if (i === 0 && u === 0) assert.equal(got.index, 0);
+    assert.ok(got.index === i && Math.abs(got.u - u) < 1e-9 || (u === 1 && got.index === i), JSON.stringify(got));
+  }
+});
+
+// Every descent the game or the demo can show, with the frames to test.
+const ROUTES = [
+  ['lead', createDescent({ from: 'side', to: 'lattice', seed: 7, leadIn: true })],
+  ['down', ALL],
+  ['up', createDescent({ from: 'lattice', to: 'side', seed: 7 })],
+  ['hop0', createDescent({ from: 'side', to: 'plan', seed: 5 })],
+  ['hop1', createDescent({ from: 'plan', to: 'solid', seed: 5 })],
+  ['hop2', createDescent({ from: 'solid', to: 'lattice', seed: 5 })],
+  ['nohint', createDescent({ from: 'side', to: 'solid', seed: 5, skipHint: false, leadIn: true })],
+];
+
+t('scale bar: label times px is the true length at every moment, and it is drawn that long', () => {
+  for (const [name, d] of ROUTES) for (let i = 0; i <= 240; i++) {
+    const f = d.frame(i / 240), r = f.hud.ruler, s = f.camera.scale;
+    assert.ok(Math.abs(r.px * s - r.nm) < 1e-6 * r.nm, `${name} ${i}: ${r.px} px at ${s} nm/px is not ${r.nm} nm`);
+    assert.equal(r.label, fmtLength(r.nm));
+    assert.ok(r.px >= 56 && r.px <= 160, `${name} ${i}: bar ${r.px} px`);
+    const bar = f.hud.boxes.find((b) => b.id === 'ruler.bar');
+    assert.ok(bar, 'the bar has a box');
+    assert.ok(Math.abs(bar.w - r.px) <= 1, `${name} ${i}: bar drawn ${bar.w} px, wants ${r.px}`);
+    const lab = f.hud.boxes.find((b) => b.id === 'ruler.0');
+    assert.equal(lab.text, r.label);
+  }
+});
+
+t('ladder: the marker sits at the true place of the current scale at every moment', () => {
+  // the stops are at their own place on the log axis, in order, and at least a label height apart
+  const ys = LADDER.map((l) => f0y(l.nm));
+  function f0y(nm) { return ladderY(nm / LADDER_PX); }
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= 7, 'stops ' + ys.join(','));
+  assert.equal(logPos(LADDER[0].nm), 0); assert.equal(logPos(LADDER[LADDER.length - 1].nm), 1);
+  for (const [name, d] of ROUTES) {
+    let prevY = null;
+    for (let i = 0; i <= 240; i++) {
+      const f = d.frame(i / 240), lad = f.hud.ladder, s = f.camera.scale;
+      assert.ok(Math.abs(lad.nm - LADDER_PX * s) < 1e-6 * lad.nm, 'the marker shows what 100 px are');
+      assert.equal(lad.px, LADDER_PX);
+      assert.equal(lad.y, ladderY(s), `${name} ${i}`);
+      // log axis: the marker is between the two stops that bracket the value
+      for (let k = 0; k < LADDER.length - 1; k++) {
+        if (lad.nm <= LADDER[k].nm && lad.nm >= LADDER[k + 1].nm) assert.ok(lad.y >= ys[k] && lad.y <= ys[k + 1], `${name} ${i}: marker ${lad.y} not between ${ys[k]} and ${ys[k + 1]}`);
+      }
+      if (prevY !== null) assert.ok(d.reverse ? lad.y <= prevY : lad.y >= prevY, `${name} ${i}: the marker moves one way`);
+      prevY = lad.y;
+      const mark = f.hud.boxes.find((b) => b.id === 'ladder.mark');
+      assert.ok(mark && mark.y <= lad.y && mark.y + mark.h > lad.y, 'the drawn marker is at ladder.y');
+      const val = f.hud.boxes.find((b) => b.id === 'ladder.now');
+      assert.equal(val.text, fmtLength(lad.nm), 'the value under the header is the marker value');
+    }
+  }
+  // the lead-in starts above the 10 um stop (40 um) and ends on it; hop 0 ends at 500 nm
+  assert.ok(LEADD.frame(0).hud.ladder.y < ys[1]); assert.equal(LEADD.frame(LEADD.leadShare).hud.ladder.y, ys[1]);
+  assert.equal(LEADD.frame(0).hud.ladder.nm, 40000);
+});
+
+t('labels at 480x270: no text touches another text, a mark, the hero or the card (the "1 um" overlap)', () => {
+  let frames = 0, texts = 0;
+  for (const [name, d] of ROUTES) for (let i = 0; i <= 360; i++) {
+    const f = d.frame(i / 360), boxes = f.hud.boxes;
+    frames++;
+    const ids = new Set();
+    for (const b of boxes) { assert.ok(!ids.has(b.id), `${name} ${i}: two boxes named ${b.id}`); ids.add(b.id); }
+    for (const b of boxes) {
+      if (b.kind !== 'text') continue;
+      texts++;
+      assert.ok(b.x >= 1 && b.y >= 1 && b.x + b.w <= 479 && b.y + b.h <= 269, `${name} ${i}: "${b.text}" leaves the screen ${JSON.stringify(b)}`);
+      for (const o of boxes) {
+        if (o === b || o.id === b.on) continue;                       // a text sits on its own panel
+        if (o.kind === 'panel' && b.on && o.id !== b.on && !hitBox(b, o)) continue;
+        assert.ok(!hitBox(b, o), `${name} ${i} (u=${f.state.u.toFixed(3)} ${f.state.hop}): "${b.text}" overlaps ${o.id} ${JSON.stringify(b)} ${JSON.stringify(o)}`);
+      }
+      // a text on a panel is inside it
+      if (b.on) { const p = boxes.find((o) => o.id === b.on); assert.ok(p && b.x >= p.x && b.y >= p.y && b.x + b.w <= p.x + p.w && b.y + b.h <= p.y + p.h, `${name} ${i}: "${b.text}" leaves its panel`); }
+    }
+    // panels do not cover each other, the hero or the reticle either
+    const solid = boxes.filter((b) => b.kind === 'panel' || b.id === 'hero');
+    for (let a = 0; a < solid.length; a++) for (let c = a + 1; c < solid.length; c++) {
+      assert.ok(!hitBox(solid[a], solid[c]), `${name} ${i}: ${solid[a].id} covers ${solid[c].id}`);
+    }
+    // every ladder stop label is on the screen and named
+    for (const l of LADDER) assert.ok(boxes.some((b) => b.kind === 'text' && b.text === l.label && b.id.startsWith('ladder.')), `${name} ${i}: ladder label ${l.label}`);
+  }
+  console.log('   frames', frames, 'texts', texts);
+  // The boxes are the drawn glyphs: each text box holds exactly the shapes of its string.
+  const f = LEADD.frame(0.2);
+  for (const b of f.hud.boxes.filter((x) => x.kind === 'text')) {
+    const want = textShapes(b.text, b.x, b.y, '#ffffff', b.h / 5).map((g) => [g.x, g.y, g.w, g.h].join(','));
+    const have = new Set(f.shapes.map((g) => [g.x, g.y, g.w, g.h].join(',')));
+    for (const w of want) assert.ok(have.has(w), `glyph of "${b.text}" is drawn where its box says`);
+  }
+});
+
+t('swap: no flash. The palette changes once, at the swap, and no HUD-sized blank covers the screen', () => {
+  for (const hop of HOPS) {
+    assert.equal(hop.flash, undefined, 'the flash is gone');
+    assert.ok(hop.swap > 0.5 && hop.swap < 0.85);
+    const d = createDescent({ hops: [hop], from: hop.from, to: hop.to, seed: 3 });
+    let changes = 0, prev = null;
+    for (let i = 0; i <= 600; i++) {
+      const f = d.frame(i / 600);
+      if (prev && f.palette !== prev) { changes++; assert.ok(Math.abs(i / 600 - hop.swap) <= 1 / 600 + 1e-9, 'palette changes at the swap'); }
+      prev = f.palette;
+      // no record covers the screen in a bright colour (the old flash was a full-screen rect of the lightest tone)
+      for (const s of f.shapes) {
+        if (s.type !== 'rbox' || s.w < 440 || s.h < 240) continue;
+        assert.ok(s.palette !== SH.white && s.palette !== SH.visorCore && s.palette !== SH.visor, `full-screen bright rect at u=${i / 600}`);
+      }
+      // no step of the swap window has a frame without the hero
+      assert.ok(f.shapes.filter((s) => typeof s.id === 'string').length >= 10, 'the hero is on the screen at u=' + i / 600);
+    }
+    assert.equal(changes, hop.pal[0] === hop.pal[1] ? 0 : 1, hop.id + ' palette changes');
+  }
+});
+
+t('swap: the hero is re-printed part by part from the feet up, with both rigs on the screen at the midpoint', () => {
+  assert.deepEqual(SWAP_GROUPS.map((g) => g.id), ['legs', 'torso', 'arms', 'head', 'antenna']);
+  for (let i = 1; i < SWAP_GROUPS.length; i++) assert.ok(SWAP_GROUPS[i].at > SWAP_GROUPS[i - 1].at);
+  assert.equal(groupsDone(0), 0); assert.equal(groupsDone(0.5), 3); assert.equal(groupsDone(1), 5);
+  assert.equal(groupOf('shin_f'), 0); assert.equal(groupOf('visor'), 3); assert.equal(groupOf('antenna'), 4);
+  for (const [hop, idsFrom, idsTo] of [[HOPS[0], 'side', 'plan'], [HOPS[1], 'plan', 'solid']]) {
+    const d = createDescent({ hops: [hop], from: hop.from, to: hop.to, seed: 3 });
+    const heroIds = (u) => d.frame(u).shapes.filter((s) => typeof s.id === 'string').map((s) => s.id);
+    const before = heroIds(hop.swap - SWAP_HALF - 0.01), after = heroIds(hop.swap + SWAP_HALF + 0.01);
+    assert.notDeepEqual(before, after, 'two different rigs');
+    assert.equal(d.frame(hop.swap - SWAP_HALF - 0.01).state.swap, null);
+    assert.equal(d.frame(hop.swap + SWAP_HALF + 0.01).state.swap, null);
+    // midpoint: swapQ 0.5, three groups new (legs, torso, arms), head and antenna still old
+    assert.ok(Math.abs(d.frame(hop.swap).state.swapQ - 0.5) < 1e-9, 'swapQ at the swap is ' + d.frame(hop.swap).state.swapQ);
+    const uMid = hop.swap + 0.002;                                    // just past the middle: the arms have arrived
+    const mid = d.frame(uMid);
+    assert.deepEqual({ done: mid.state.swap.done, from: mid.state.swap.from, to: mid.state.swap.to }, { done: 3, from: idsFrom, to: idsTo });
+    const midIds = heroIds(uMid);
+    const oldHead = before.filter((id) => groupOf(id) >= 3), newLow = after.filter((id) => groupOf(id) < 3);
+    assert.ok(oldHead.length >= 2 && newLow.length >= 4);
+    assert.deepEqual(midIds.slice().sort(), [...oldHead, ...newLow].sort(), 'old head on new body at the midpoint');
+    // the groups arrive one after another, and never go back
+    let prevDone = 0; const seen = new Set();
+    for (let i = 0; i <= 140; i++) {
+      const u = hop.swap - SWAP_HALF + (2 * SWAP_HALF) * i / 140;
+      const f = d.frame(u), sw = f.state.swap;
+      const done = sw ? sw.done : (f.state.swapQ >= 1 ? 5 : 0);
+      assert.ok(done >= prevDone, 'groups only arrive'); prevDone = done; seen.add(done);
+      // matched silhouette: the hero box keeps its centre and its feet, and its height changes by small steps
+      const bb = f.state.hero.bbox;
+      assert.ok(Math.abs(bb.x + bb.w / 2 - 240) < 1e-9);
+      assert.ok(bb.h >= 17 && bb.h <= 44, 'hero height in the swap ' + bb.h);
+    }
+    assert.deepEqual([...seen].sort(), [0, 1, 2, 3, 4, 5], 'each part group has its own step');
+    // each step is on the screen for at least 2 frames at 60 fps in a 3 s hop
+    const perStep = (2 * SWAP_HALF) * 0.2 * 180;
+    assert.ok(perStep >= 4, 'frames per step ' + perStep);
+    // the print line marks the height reached and rises
+    const lineY = (u) => { const f = d.frame(u); const l = f.shapes.filter((s) => s.palette === SH.visor && s.h === 1 && s.w >= 28 && Math.abs(s.x - 240) < 1); return l.length ? l[0].y : null; };
+    const y1 = lineY(hop.swap - 0.03), y2 = lineY(hop.swap + 0.03);
+    assert.ok(y1 !== null && y2 !== null && y2 < y1, `print line rises: ${y1} then ${y2}`);
+    assert.equal(lineY(hop.swap + SWAP_HALF + 0.02), null, 'no print line after the swap');
+  }
+});
+
+t('window: the next tier is a patch under the hero that grows with the zoom and covers the screen at the swap', () => {
+  // state.window is a world rectangle in nm round the hero column. Its screen width is (x1 - x0) / nmPerPx.
+  for (const hop of HOPS.filter((h) => h.window)) {
+    const d = createDescent({ hops: [hop], from: hop.from, to: hop.to, seed: 3 });
+    const w0 = d.frame(0).state.window;
+    assert.ok(w0 && w0.open === 0, 'the window is there from the start, closed');
+    // closed, it is exactly the screen of the next tier: 480 px at hop.s1
+    assert.ok(Math.abs((w0.x1 - w0.x0) - 480 * hop.s1) < 1e-9 && Math.abs((w0.y1 - w0.y0) - 270 * hop.s1) < 1e-9, JSON.stringify(w0));
+    assert.ok(Math.abs((w0.x1 - w0.x0) / hop.s0 - 480 * hop.s1 / hop.s0) < 1e-9);
+    let prevPx = 0, openAt = null;
+    for (let i = 0; i <= 400; i++) {
+      const u = (hop.swap - 1e-6) * i / 400, f = d.frame(u), w = f.state.window;
+      assert.ok(w, 'window at u=' + u);
+      assert.ok(w.x0 < 0 && w.x1 > 0 && w.y0 < 0 && w.y1 > 0, 'the window holds the hero');
+      const px = (w.x1 - w.x0) / f.camera.scale;
+      // it grows while its edge is on the screen; once it is wider than the screen it stays wider
+      if (prevPx < 480) assert.ok(px > prevPx, `the window only grows on the screen: ${px} after ${prevPx}`); else assert.ok(px >= 480, 'stays full: ' + px);
+      prevPx = px;
+      if (w.open > 0 && openAt === null) openAt = u;
+      if (u < hop.swap - WINDOW_OPEN) assert.equal(w.open, 0);
+    }
+    assert.ok(Math.abs(openAt - (hop.swap - WINDOW_OPEN)) < 0.01, 'opens at ' + openAt);
+    // full before the swap: wider and taller than the screen, so the swap changes the palette and nothing else
+    const fl = d.frame(hop.swap - WINDOW_FULL / 2), full = fl.state.window, s = fl.camera.scale;
+    assert.equal(full.open, 1);
+    assert.ok(-full.x0 / s >= 240 && full.x1 / s >= 240 && (full.y1 - full.y0) / s >= 270, 'full before the swap: ' + JSON.stringify(full) + ' at ' + s);
+    assert.equal(d.frame(hop.swap + 0.001).state.window, null, 'no window after the swap');
+    // half open it is a patch, not the screen
+    const st = hopState(hop, hop.swap - WINDOW_OPEN * 0.8), r = windowRect(hop, st);
+    assert.ok((r.x1 - r.x0) / st.s > 30 && (r.x1 - r.x0) / st.s < 480, 'a patch: ' + (r.x1 - r.x0) / st.s);
+    // the window brings shapes of the next tier: more world shapes with it than the old world alone has at u = 0
+    const a = d.frame(hop.swap - WINDOW_OPEN / 2), b = d.frame(hop.swap - 0.001), c = d.frame(hop.swap + 0.001);
+    assert.ok(a.state.layers.world > 200 && b.state.layers.world > 200);
+    // across the swap the world keeps its place: the count of world shapes changes by under a quarter
+    assert.ok(Math.abs(b.state.layers.world - c.state.layers.world) / c.state.layers.world < 0.25, `world shapes before ${b.state.layers.world} and after ${c.state.layers.world} the swap`);
+  }
+  assert.deepEqual(HOPS.map((h) => !!h.window), [true, false, true]);
+});
+
+t('zoom field: every moment has structure in stepped tones, and something of the next scale grows in', () => {
+  // The round 3 frame at k=0.60 of hop 0 was one flat field with thin lines. Count the tones and the pieces.
+  const d = createDescent({ from: 'side', to: 'plan', seed: 7 });
+  for (let i = 0; i <= 60; i++) {
+    const u = i / 60, f = d.frame(u);
+    const world = f.shapes.slice(f.state.layers.far + f.state.layers.motes, f.state.layers.far + f.state.layers.motes + f.state.layers.world);
+    const tones = new Set(world.map((s) => (s.ramp ? s.ramp[s.ramp.length - 1] : s.palette)));
+    assert.ok(tones.size >= 5, `u=${u.toFixed(2)}: ${tones.size} tones in the world`);
+    assert.ok(world.length >= 150, `u=${u.toFixed(2)}: ${world.length} world shapes`);
+    // big pieces (over 12 px both ways) and fine pieces (6 px or less one way) together: sizes to compare
+    const big = world.filter((s) => s.w >= 12 && s.h >= 12).length, fine = world.filter((s) => Math.min(s.w, s.h) <= 6).length;
+    assert.ok(big >= 3 && fine >= 30, `u=${u.toFixed(2)}: big ${big}, fine ${fine}`);
+  }
+  // parallax: a far layer that moves slower and a near layer that moves faster than the world
+  for (const [name, dd] of ROUTES.slice(0, 2)) for (let i = 0; i <= 40; i++) {
+    const f = dd.frame(i / 40);
+    // the far layer stands behind the side view; from above the depth is the window and the lifted metal
+    if (f.state.pitchDeg < 20) assert.ok(f.state.layers.far >= 1, `${name} ${i}: far layer`);
+    assert.ok(f.state.layers.near >= 3, `${name} ${i}: near dust`);
+  }
+  const fa = d.frame(0.30), fb = d.frame(0.34);
+  assert.ok(fa.state.layers.near >= 3, 'near dust');
+  assert.notEqual(JSON.stringify(fa.shapes.slice(0, fa.state.layers.far)), JSON.stringify(fb.shapes.slice(0, fb.state.layers.far)), 'the far layer moves with the zoom');
+  // grow-in: between two moments 4 frames apart the picture changes at every part of each hop (no dead time)
+  for (const [name, dd] of ROUTES) {
+    let prev = null;
+    for (let i = 0; i <= 45; i++) {
+      const f = dd.frame(i / 45);
+      const sig = JSON.stringify(f.shapes.slice(0, f.shapes.length - f.state.layers.hud - f.state.layers.card).map((s) => [s.type, Math.round(s.x), Math.round(s.y), Math.round(s.w), Math.round(s.h)]));
+      assert.notEqual(sig, prev, `${name} ${i}: the picture stands still`);
+      prev = sig;
+    }
+  }
+});
+
+t('ramps: a record with a ramp names only palette colours, and its last step is its flat colour', () => {
+  for (const [name, d] of ROUTES.slice(0, 3)) for (let i = 0; i <= 40; i++) {
+    const f = d.frame(i / 40);
+    for (const s of f.shapes) {
+      if (!s.ramp) continue;
+      for (const c of s.ramp) assert.ok(isInPalette(f.palette, c), `${name} ${i}: ramp colour ${c} not in ${f.palette}`);
+      if (s.emissive && s.emissive.color) assert.ok(isInPalette(f.palette, s.emissive.color));
+    }
+    // the key light is on only when the camera looks down
+    if (f.key) { assert.ok(f.state.pitchDeg > 30, 'key light with pitch ' + f.state.pitchDeg); assert.ok(f.key.length > 0 && Number.isFinite(f.key.dir)); }
+    for (const s of f.shapes) if (s.height !== undefined) assert.ok(s.height >= 0 && s.height <= 63 && Number.isFinite(s.height));
+  }
+  // the camera view is one the renderer and the lighting module know
+  for (let i = 0; i <= 30; i++) assert.ok(['side', 'plan', 'solid'].includes(ALL.frame(i / 30).camera.view));
+  // the card sits under the feet of the hero in every hop (the hero box ends at y 179 at most)
+  for (const h of HOPS) for (const rev of [false, true]) { const b = cardBox(h, rev); assert.ok(b.y === CARD_Y - 1 && b.y > 180 && b.y + b.h < 224 && b.x > 126, JSON.stringify(b)); }
+});
+
+t('ramp table: a run empties it on its first frame and when it ends, and no frame carries a pad record', () => {
+  const calls = [];
+  const r = { paletteId: 'B1', begin: () => {}, end: () => {}, drawShape: (b) => calls.push(['draw', b.length, b[b.length - 1]]), setPalette(id) { this.paletteId = id; calls.push(['pal', id]); } };
+  const h = descent.run(r, 'side', 'plan', { seed: 3, draw: false, duration: 3000 });
+  assert.equal(calls.length, 0);
+  const f0 = h.draw();
+  assert.deepEqual(calls[0], ['pal', 'B1'], 'the first frame empties the table though the palette is the same');
+  assert.equal(calls[1][1], f0.state.shapeCount, 'the first frame has no extra record');
+  h.seek(0.1); const f1 = h.draw();
+  assert.equal(calls.length, 3, 'no reset on the second frame');
+  // Round 4 integration: the renderer hands the rows to the lighting module after every setPalette (render.e2e checks
+  // that), so the 1 px off-screen record that forced a new row count is gone.
+  assert.equal(calls[2][1], f1.state.shapeCount, 'a later frame has no extra record');
+  for (const s of f1.shapes) assert.ok(!(s.x < 0 && s.y < 0 && s.w === 1 && s.h === 1), 'no 1 px record off the screen');
+  h.seek(0.9); h.draw();
+  assert.deepEqual(calls[3], ['pal', 'B2'], 'the palette change resets once');
+  h.skip();
+  assert.deepEqual(calls[calls.length - 1], ['pal', 'B2'], 'the end empties the table for the room');
 });
 
 console.log(`\n${n} descent tests passed`);

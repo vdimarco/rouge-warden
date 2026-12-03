@@ -197,30 +197,36 @@ function walkFrom() {
   ]) };
 }
 
-// Top-down hero (two feet, two arms). The feet slide forward and back under the head by up to 2 px.
-// Arms swing in the ground plane (yaw). Positive yaw turns from forward toward the right side.
+// Plan view hero (two feet, two arms). The rig is drawn by anim/tq.js as a three-quarter figure, one pose per
+// facing. The bones are numbers for that draw: a foot slides forward and back by up to 2 px, an upper arm
+// angle is the swing of a hanging arm (positive = forward) or, with `armed`, the yaw of a raised arm
+// (positive = toward the right hand), the hip angle is the tumble of the roll, and `bob` lifts the body 1 px.
 function topClips() {
   const feet = (a) => ({ footL: [a, 0], footR: [a, 0] });
   const step = (a) => ({ footL: [a, 0], footR: [-a, 0] });
   const body = (torso, head) => ({ torso, head });
   const arm = (up, fore, side = 'R') => ({ ['upperArm' + side]: up, ['foreArm' + side]: fore });
-  // Walk swing: the left arm goes forward with the right foot.
-  const sw = (a) => ({ upperArmL: -a, upperArmR: -a });
+  // Walk swing: the right arm goes forward with the left foot.
+  const sw = (a) => ({ upperArmL: -a, upperArmR: a });
   const m = (...p) => Object.assign({}, ...p);
   const ARMED = { armed: 1 };
   const z = { footL: [0, 0], footR: [0, 0] };
   return [
-    { id: 'idle', frames: 6, fps: 12, loop: true, keys: loop(6, [
-      K(0, m(z, body(0, 0), { hip: [0, 0] }), { armed: 0, leanPx: 0.33 }),
-      K(3, m(z, body(1, 2), { hip: [0, 0] }), null, 'io'),
+    // Idle: the body rises 1 px and sinks again, 1.5 s for the loop.
+    { id: 'idle', frames: 12, fps: 8, loop: true, keys: loop(12, [
+      K(0, m(z, body(0, 0), sw(0), { hip: [0, 0] }), { armed: 0, leanPx: 0.33, bob: 0 }),
+      K(5, m(z, body(0, 0)), { bob: 0 }),
+      K(6, m(z, body(0, 0)), { bob: 1 }),
+      K(11, m(z, body(0, 0)), { bob: 1 }),
     ]) },
-    { id: 'walk', frames: 6, fps: 24, loop: true, events: [{ f: 0, e: 'step' }, { f: 3, e: 'step' }], keys: loop(6, [
-      K(0, m(step(2), body(3, 0), sw(14), { hip: [0, 0] })),
-      K(1, m(step(1), body(1.5, 0), sw(7)), null, 'io'),
-      K(2, m(step(0), body(0, 0), sw(0))),
-      K(3, m(step(-2), body(-3, 0), sw(-14))),
-      K(4, m(step(-1), body(-1.5, 0), sw(-7)), null, 'io'),
-      K(5, m(step(0), body(0, 0), sw(0))),
+    // Walk: 6 frames, two steps. Contact at 0 and 3 (the body is low), passing between them (the body is 1 px up).
+    { id: 'walk', frames: 6, fps: 18, loop: true, events: [{ f: 0, e: 'step' }, { f: 3, e: 'step' }], keys: loop(6, [
+      K(0, m(step(2), body(3, 0), sw(30), { hip: [0, 0] }), { bob: 0 }),
+      K(1, m(step(1), body(1.5, 0), sw(15)), { bob: 1 }, 'io'),
+      K(2, m(step(0), body(0, 0), sw(0)), { bob: 1 }),
+      K(3, m(step(-2), body(-3, 0), sw(-30)), { bob: 0 }),
+      K(4, m(step(-1), body(-1.5, 0), sw(-15)), { bob: 1 }, 'io'),
+      K(5, m(step(0), body(0, 0), sw(0)), { bob: 1 }),
     ]) },
     { id: 'roll', frames: 12, fps: 30, loop: false, events: [{ f: 2, e: 'iframes_on' }, { f: 7, e: 'iframes_off' }], keys: [
       K(0, m(z, { hip: { r: 0 } }), { shadowScale: 1 }),

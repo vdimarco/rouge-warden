@@ -43,18 +43,21 @@ export function sideScene(o = {}) {
   }
   const sdf = buildRoomSDF(rows, 30, 17, 16, { scale: 2 });
   const t = targets();
+  // Window depth as the renderer writes it: 0.5 - z / 4096. Back wall z 0, tiles z 10, lamp z 5, ball and hero z 20.
+  const depth = new Float32Array(W * H);
+  const zAt = (x, y, z) => { depth[y * W + x] = 0.5 - z / 4096; };
   const ball = { x: 150, y: 226, r: 14 };
   const hero = { x: opt.heroX, y: 224, w: 12, h: 18 };
   const lampPos = opt.lampPos || { x: 60, y: 120 };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const wx = x + 0.5, wy = y + 0.5;
-    if (opt.hero && Math.abs(wx - hero.x) < hero.w / 2 && Math.abs(wy - hero.y) < hero.h / 2) { put(t, x, y, 4, 2, 1, 0, 0, true, 6); continue; }
-    if (opt.lamp && Math.hypot(wx - lampPos.x, wy - lampPos.y) < 3) { put(t, x, y, 3, 5, 2, 0, 0, true, 2, [0x3f, 0xe0, 0xff], 255); continue; }
+    if (opt.hero && Math.abs(wx - hero.x) < hero.w / 2 && Math.abs(wy - hero.y) < hero.h / 2) { put(t, x, y, 4, 2, 1, 0, 0, true, 6); zAt(x, y, 20); continue; }
+    if (opt.lamp && Math.hypot(wx - lampPos.x, wy - lampPos.y) < 3) { put(t, x, y, 3, 5, 2, 0, 0, true, 2, [0x3f, 0xe0, 0xff], 255); zAt(x, y, 5); continue; }
     if (opt.ball) {
       const dx = wx - ball.x, dy = wy - ball.y;
       if (dx * dx + dy * dy < ball.r * ball.r) {
         const nx = dx / ball.r, ny = dy / ball.r, nz = Math.sqrt(1 - nx * nx - ny * ny);
-        put(t, x, y, 2, 4, 1, nx, ny, true, nz * ball.r); continue;
+        put(t, x, y, 2, 4, 1, nx, ny, true, nz * ball.r); zAt(x, y, 20); continue;
       }
     }
     const d = sampleSDF(sdf, wx, wy);
@@ -63,10 +66,10 @@ export function sideScene(o = {}) {
       const gy = sampleSDF(sdf, wx, wy + 1) - sampleSDF(sdf, wx, wy - 1);
       const gl = Math.hypot(gx, gy) || 1;
       const s = Math.max(0, 1 - -d / 5) * 0.8;
-      put(t, x, y, 1, 3, 0, (gx / gl) * s, (gy / gl) * s, true, 12);
-    } else put(t, x, y, 3, 3, 0, 0, 0, true, 0);
+      put(t, x, y, 1, 3, 0, (gx / gl) * s, (gy / gl) * s, true, 12); zAt(x, y, 10);
+    } else { put(t, x, y, 3, 3, 0, 0, 0, true, 0); zAt(x, y, 0); }
   }
-  return { kind: 'side', ...t, sdf, tiles: rows, ball, hero, lampPos };
+  return { kind: 'side', ...t, depth, sdf, tiles: rows, ball, hero, lampPos };
 }
 
 // Plan scene. Flat floor. A tall block and a low block. Light above the floor between them.

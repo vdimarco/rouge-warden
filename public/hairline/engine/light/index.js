@@ -2,19 +2,22 @@
 // Reads the G-buffer (API.md 2.1), writes palette colours only. See "Decisions by light" in API.md.
 import { CONFIG, hexToRgb, paletteFor } from '../core/config.js';
 import { buildRoomSDF, edtSquared, sampleSDF } from './edt.js';
-import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, MAX_LIGHTS, MAX_SHADOW } from './lightmath.js';
+import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, MAX_LIGHTS, MAX_SHADOW,
+  packCones, keyGeom, keyShadowLevel, coneGeom, beamLevel, glowLevel, shoulder, MAX_CONES } from './lightmath.js';
 import { buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from './grade.js';
 import { createQualityLadder, QUALITY, LEVELS } from './quality.js';
-import { VERT, FRAG_EXTRACT, FRAG_DOWN, FRAG_UP, FRAG_LIGHT } from './shaders.js';
+import { VERT, FRAG_SEED, FRAG_SPREAD, FRAG_LIGHT } from './shaders.js';
 
 export { buildRoomSDF, edtSquared, sampleSDF, parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds };
+export { packCones, keyGeom, keyShadowLevel, coneGeom, beamLevel, glowLevel, shoulder, MAX_CONES };
 export { buildGradeLUT, buildRampData, lutIndex, lutLookup, createQualityLadder, QUALITY, LEVELS };
 
 const VIEW_ID = { side: 0, plan: 1, solid: 2 };
 const SAMPLERS = ['uA0', 'uA1', 'uA2', 'uDepth', 'uSdf', 'uOcc', 'uRamp', 'uLut', 'uBloom', 'uShadowMap'];
 const UNIFORMS = ['uSize', 'uOrigin', 'uView', 'uSteps', 'uAO', 'uSoft', 'uHasSdf', 'uSdfSize', 'uSdfScale', 'uWallH', 'uAmb', 'uFloor',
-  'uRimCol', 'uRimK', 'uBg', 'uBloomK', 'uSpread', 'uBand', 'uGlowGain', 'uGlowBand', 'uLutSize', 'uCount', 'uShadowCount',
-  'uL0', 'uL1', 'uL2', 'uInvVP', 'uVP', 'uLightVP', 'uShadowBias', 'uShadowTexel'];
+  'uRimCol', 'uRimK', 'uBg', 'uBloomK', 'uSpread', 'uBand', 'uBandPx', 'uKnee', 'uGlowGain', 'uGlowBand', 'uGlowSteps', 'uGlowT', 'uLutSize', 'uCount', 'uShadowCount',
+  'uL0', 'uL1', 'uL2', 'uInvVP', 'uVP', 'uLightVP', 'uShadowBias', 'uShadowTexel',
+  'uKey0', 'uKey1', 'uKeyDir', 'uKeyCol', 'uConeCount', 'uC0', 'uC1', 'uC2', 'uC3', 'uCB', 'uCP', 'uCS'];
 
 function compile(gl, type, src) {
   const sh = gl.createShader(type);
@@ -63,9 +66,17 @@ export function createLighting(renderer, opts = {}) {
   let bloomK = 1, paletteHex = paletteFor(opts.palette || 'B1');
   let rampRows = [], gradeOpts = {};
   // Dither: band = width of the Bayer band at a ramp step boundary, in steps. spread = colour dither (0 = flat).
-  const dither = { band: 0.25, spread: 0 };
-  // Halo: gain scales the bloom value to the band scale. band = dither width at a halo band boundary.
-  const glow = { gain: 2.2, band: 0.35 };
+  // px = the band is never wider than this many pixels (round 4). band 1 turns the pixel limit off (the old look).
+  const dither = { band: 0.25, spread: 0, px: 2 };
+  // Halo: flat rings. gain scales the bloom value to the ring scale. steps = number of rings (2: a bright inner
+  // ring and a dim outer ring). band = dither width at a ring boundary, in rings (0 = hard rings, the default).
+  const glow = { gain: 2.2, band: 0, steps: 2, radius: 10, rings: [0.4, 0.6, 0.8] };
+  // Tone: knee of the soft shoulder for light above 1. 0 = the old straight line.
+  const tone = { knee: 0.8 };
+  // Key light (plan view): direction, short hard shadows. null = off. kg holds its packed numbers.
+  let key = null;
+  const kg = {};
+  let pc = null;                 // packed cone lights, reused
   let sdfDirty = true, lutDirty = true, rampDirty = true;
   // Occluder map. One CPU buffer for the life of the module. It is drawn and uploaded again only when
   // the list or the origin changes, and then only the box that changed is sent (texSubImage2D).
@@ -76,7 +87,7 @@ export function createLighting(renderer, opts = {}) {
   let occUploads = 0;
   let pk = null;                 // packed lights, reused
   let bgSrc = null, bgRgb = [0.02, 0.03, 0.05];
-  const lastStats = { passMs: { bloom: 0, light: 0 }, quality: 'high', lights: 0, shadowLights: 0, drawCalls: 0, passes: 0, occUploads: 0 };
+  const lastStats = { passMs: { bloom: 0, light: 0 }, quality: 'high', lights: 0, shadowLights: 0, cones: 0, key: false, drawCalls: 0, passes: 0, occUploads: 0 };
   const ORIGIN0 = { x: 0, y: 0 };
   const clock = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -87,28 +98,26 @@ export function createLighting(renderer, opts = {}) {
 
   let R = null; // GL resources
   function initGL() {
-    const prog = { extract: program(gl, FRAG_EXTRACT), down: program(gl, FRAG_DOWN), up: program(gl, FRAG_UP), light: program(gl, FRAG_LIGHT) };
+    const prog = { seed: program(gl, FRAG_SEED), spread: program(gl, FRAG_SPREAD), light: program(gl, FRAG_LIGHT) };
     // Sampler units never change. Set them once.
-    gl.useProgram(prog.extract.p); gl.uniform1i(prog.extract.u.uA2 ?? null, 0);
-    gl.useProgram(prog.down.p); gl.uniform1i(prog.down.u.uSrc ?? null, 0);
-    gl.useProgram(prog.up.p); gl.uniform1i(prog.up.u.uSrc ?? null, 0); gl.uniform1i(prog.up.u.uAdd ?? null, 1);
+    gl.useProgram(prog.seed.p); gl.uniform1i(prog.seed.u.uA2 ?? null, 0);
+    gl.useProgram(prog.spread.p); gl.uniform1i(prog.spread.u.uSrc ?? null, 0);
     gl.useProgram(prog.light.p);
     SAMPLERS.forEach((n, i) => gl.uniform1i(prog.light.u[n] ?? null, i));
     // A missing uniform (the compiler removed it) gets a null location. gl.uniform* ignores null.
     for (const n of UNIFORMS) if (prog.light.u[n] === undefined) prog.light.u[n] = null;
     const mk = (w, h) => {
-      const t = tex(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, gl.LINEAR);
+      const t = tex(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, gl.NEAREST);
       const f = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       return { t, f, w, h };
     };
-    const hw = Math.ceil(W / 2), hh = Math.ceil(H / 2);
-    const lv = [mk(hw, hh), mk(Math.ceil(hw / 2), Math.ceil(hh / 2)), mk(Math.ceil(hw / 4), Math.ceil(hh / 4))];
-    const up = [mk(lv[1].w, lv[1].h), mk(hw, hh)]; // up[0] has size of lv[1], up[1] has size of lv[0]
+    // The halo field: two full size targets, written in turn.
+    const halo = [mk(W, H), mk(W, H)];
     const nearest = gl.NEAREST;
     R = {
-      prog, lv, up,
+      prog, halo,
       occ: tex(gl, W, H, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(W * H * 2), nearest),
       ramp: tex(gl, 8, 64, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8 * 64 * 4), nearest),
       lut: tex(gl, LUT_SIZE * LUT_SIZE, LUT_SIZE, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(LUT_SIZE ** 3 * 4), nearest),
@@ -173,32 +182,27 @@ export function createLighting(renderer, opts = {}) {
     draws++;
   }
 
-  // Bloom: extract emissive at half size, dual filter down, dual filter up. All at low resolution.
+  // Halo field (the bloom of this renderer): a seed pass, then spread passes with strides 4, 2, 1
+  // (Low: 2, 1). All at full size, so the rings do not move when the camera scrolls by one pixel.
   function bloom(a2) {
-    const { prog, lv, up } = R;
-    const levels = QUALITY[ladder.level].bloomLevels; // 2 or 3 down levels
-    gl.useProgram(prog.extract.p);
+    const { prog, halo } = R;
+    const strides = QUALITY[ladder.level].haloStrides;
+    gl.useProgram(prog.seed.p);
+    gl.uniform2f(prog.seed.u.uSize, W, H);
     bindTex(0, a2);
-    fsPass(lv[0].f, lv[0].w, lv[0].h);
-    gl.useProgram(prog.down.p);
-    for (let i = 1; i < levels; i++) {
-      bindTex(0, lv[i - 1].t);
-      gl.uniform2f(prog.down.u.uTexel, 1 / lv[i - 1].w, 1 / lv[i - 1].h);
-      fsPass(lv[i].f, lv[i].w, lv[i].h);
+    fsPass(halo[0].f, W, H);
+    gl.useProgram(prog.spread.p);
+    gl.uniform2f(prog.spread.u.uSize, W, H);
+    gl.uniform1f(prog.spread.u.uRadius, Math.max(1, glow.radius));
+    let src = 0;
+    for (let i = 0; i < strides.length; i++) {
+      bindTex(0, halo[src].t);
+      gl.uniform1f(prog.spread.u.uStride, strides[i]);
+      fsPass(halo[1 - src].f, W, H);
+      src = 1 - src;
     }
-    gl.useProgram(prog.up.p);
-    // Walk up. With 3 levels: lv2 -> up0 (size lv1, adds lv1) -> up1 (size lv0, adds lv0).
-    let src = lv[levels - 1];
-    for (let i = levels - 2; i >= 0; i--) {
-      const dst = i === 1 ? up[0] : up[1];
-      bindTex(0, src.t); bindTex(1, lv[i].t);
-      gl.uniform2f(prog.up.u.uTexel, 1 / src.w, 1 / src.h);
-      fsPass(dst.f, dst.w, dst.h);
-      src = dst;
-    }
-    return src.t;
+    return halo[src].t;
   }
-
 
   const api = {
     get quality() { return ladder.level; },
@@ -226,17 +230,37 @@ export function createLighting(renderer, opts = {}) {
     setBloom(k) { bloomK = k; },
     // Dither rule (AUDIT A4). band: width of the Bayer band at a ramp step boundary, in steps (default 0.25,
     // 0 = hard steps, 1 = the old full-area dither). spread: colour dither before the palette lookup (default 0).
+    // px: the band is at most this many pixels wide (default 2), so a slow light falloff gives flat steps with a
+    // thin dithered line between them, never a wide spray. band 1 ignores px.
     setDither(d = {}) {
       if (d.band != null) dither.band = Math.max(0, Math.min(1, d.band));
       if (d.spread != null) dither.spread = Math.max(0, d.spread);
+      if (d.px != null) dither.px = Math.max(0, d.px);
       return { ...dither };
     },
-    // Halo. gain: larger makes every halo wider and brighter (default 2.2). band: dither width at a halo
-    // band boundary, in bands (default 0.35). Per lamp, the emissive k and the lamp size set the halo.
+    // Tone. knee: soft shoulder for light above 1 (default 0.8, 0 = none). The lit colour is also capped at the
+    // top ramp step of the material, always.
+    setTone(t = {}) {
+      if (t.knee != null) tone.knee = Math.max(0, t.knee);
+      return { ...tone };
+    },
+    // Key light: a directional light for the plan view. Raised pieces (G-buffer height, and dynamic occluders
+    // with a height) throw a short hard shadow. See keyGeom in lightmath.js for the fields. null turns it off.
+    // The object is read at pass time, so a view may keep one object and change its fields.
+    setKeyLight(k) { key = k || null; },
+    // Halo: flat rings round every lamp (round 4). The halo value at a pixel is
+    //   v = max over lamp pixels of (s - distance / radius) * gain / 2.2,   s = pow(k, 0.7) * size factor.
+    // gain (default 2.2): larger makes every halo wider. radius (default 10): px a halo of s = 1 can reach.
+    // rings (default [0.4, 0.6, 0.8]): the values where the outer, inner and third ring start.
+    // steps: number of rings, 1 to 3 (default 2: a dim outer ring and a bright inner ring).
+    // band: dither width at a ring boundary, in rings (default 0 = hard rings). Cone beams use the same band.
     setGlow(g = {}) {
       if (g.gain != null) glow.gain = Math.max(0, g.gain);
       if (g.band != null) glow.band = Math.max(0, Math.min(1, g.band));
-      return { ...glow };
+      if (g.steps != null) glow.steps = Math.max(1, Math.min(3, Math.round(g.steps)));
+      if (g.radius != null) glow.radius = Math.max(1, g.radius);
+      if (g.rings) for (let i = 0; i < 3; i++) if (g.rings[i] != null) glow.rings[i] = g.rings[i];
+      return { ...glow, rings: glow.rings.slice() };
     },
     // palette: id ('B1') or array of hex. ramps: array of ramp rows (hex arrays, dark to light), row = index.
     setPalette(p, ramps, grade) {
@@ -261,7 +285,7 @@ export function createLighting(renderer, opts = {}) {
     frame(ms, dtSec) { return ladder.push(ms, dtSec); },
     rebuild() { initGL(); },
     stats() { return { ...lastStats, passMs: { ...lastStats.passMs }, quality: ladder.level }; },
-    state() { return { view, floor, ambient: amb.slice(), bloom: bloomK, dither: { ...dither }, glow: { ...glow }, lights: Math.min(lights.length, MAX_LIGHTS), occluders: occluders.length, hasSDF: !!sdf }; },
+    state() { return { view, floor, ambient: amb.slice(), bloom: bloomK, dither: { ...dither }, glow: { ...glow, rings: glow.rings.slice() }, tone: { ...tone }, key: key ? { ...key } : null, lights: Math.min(lights.length, MAX_LIGHTS), occluders: occluders.length, hasSDF: !!sdf }; },
 
     // inputs: { a0, a1, a2, depth?, target?, width?, height?, origin?:{x,y}, time?, bg?, solid? }
     //   solid = { invViewProj, viewProj, lightViewProj, shadowMap, shadowBias?, shadowSize? } (Float32Array 16 each)
@@ -308,8 +332,26 @@ export function createLighting(renderer, opts = {}) {
       gl.uniform1f(u.uBloomK, bloomK);
       gl.uniform1f(u.uSpread, dither.spread);
       gl.uniform1f(u.uBand, dither.band);
-      gl.uniform1f(u.uGlowGain, glow.gain);
+      gl.uniform1f(u.uBandPx, dither.band >= 1 ? 1e6 : dither.px);
+      gl.uniform1f(u.uKnee, tone.knee);
+      gl.uniform1f(u.uGlowGain, glow.gain / 2.2);          // 2.2 is the neutral gain (kept from round 3)
       gl.uniform1f(u.uGlowBand, glow.band);
+      gl.uniform1f(u.uGlowSteps, glow.steps);
+      gl.uniform3f(u.uGlowT, glow.rings[0], glow.rings[1], glow.rings[2]);
+      // Key light and cone lights. Not used in the solid view with matrices.
+      keyGeom(view === 'solid' ? null : key, q.keySteps, kg);
+      gl.uniform4f(u.uKey0, kg.on ? kg.sx : 0, kg.on ? kg.sy : 0, kg.on ? kg.rise : 1, kg.on ? kg.n : 0);
+      if (kg.on) {
+        gl.uniform4f(u.uKey1, kg.drop, kg.tip, kg.bias, occluders.length ? 1 : 0);
+        gl.uniform3f(u.uKeyDir, kg.dx, kg.dy, kg.dz);
+        gl.uniform3f(u.uKeyCol, kg.r, kg.g, kg.b);
+      }
+      pc = packCones(lights, time, pc);
+      gl.uniform1i(u.uConeCount, view === 'solid' ? 0 : pc.count);
+      if (pc.count) {
+        gl.uniform4fv(u.uC0, pc.C0); gl.uniform4fv(u.uC1, pc.C1); gl.uniform4fv(u.uC2, pc.C2); gl.uniform4fv(u.uC3, pc.C3);
+        gl.uniform3fv(u.uCB, pc.B); gl.uniform3fv(u.uCP, pc.P); gl.uniform3fv(u.uCS, pc.S);
+      }
       gl.uniform1i(u.uLutSize, LUT_SIZE);
       gl.uniform1i(u.uCount, pk.count);
       gl.uniform1i(u.uShadowCount, pk.shadowCount);
@@ -328,6 +370,7 @@ export function createLighting(renderer, opts = {}) {
       // CPU submit times, not GPU times.
       lastStats.passMs.bloom = t1 - t0; lastStats.passMs.light = clock() - t1;
       lastStats.quality = ladder.level; lastStats.lights = pk.count; lastStats.shadowLights = pk.shadowCount;
+      lastStats.cones = pc.count; lastStats.key = kg.on;
       lastStats.drawCalls = draws; lastStats.passes = draws; lastStats.occUploads = occUploads;
     },
     dispose() { /* GL objects are freed with the context */ },

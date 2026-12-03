@@ -4,13 +4,15 @@
 // Env: SITE_URL, CHROME, SHOTS (folder for the pictures). All time is stepped in sim ticks. No wall time.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { paletteFor } from '../../public/hairline/engine/core/config.js';
 
 const require = createRequire(new URL('../browser/', import.meta.url));
 const { chromium } = require('playwright');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const SHOTS = process.env.SHOTS || '/tmp/claude-0/-home-user-rouge-warden/bccfd9fd-e619-554f-80f4-6c3e80e82df2/scratchpad/hl';
+const SHOTS = process.env.SHOTS || join(tmpdir(), 'hairline-shots');
 mkdirSync(SHOTS, { recursive: true });
 const exe = process.env.CHROME || (existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
 
@@ -65,7 +67,7 @@ const page = await open();
 
 // 2. The pattern cache gives the ability. The port opens.
 {
-  let s = await page.evaluate(() => { window.__hl.goto('side', null, { x: 290, y: 112 }); window.__hl.step(10); return window.__hl.state(); });
+  let s = await page.evaluate(() => { window.__hl.goto('side', null, { x: 178, y: 112 }); window.__hl.step(10); return window.__hl.state(); });
   assert.equal(s.save.abilities.shrink_1, false);
   await shot(page, 'cache-side');
   s = await step(page, 20, { right: true });
@@ -77,11 +79,11 @@ const page = await open();
   ok('pattern cache gives shrink_1 and the side port opens');
 }
 
-// 3. First descent: 180 ticks (3 s), through the renderer, with the ruler and the tier card. No key: it plays in full.
+// 3. First descent: 264 ticks (1.4 s of hair lead-in, then the 3 s hop), through the renderer, with the ruler and the tier card. No key: it plays in full.
 {
   let s = await step(page, 1, { interact: true });
   assert.equal(s.mode, 'descent');
-  assert.deepEqual(s.descent, { hop: 'side-plan', kind: 'full', reverse: false, k: 0, ticks: 180, t: 0, skippable: false });
+  assert.deepEqual(s.descent, { hop: 'side-plan', kind: 'full', reverse: false, k: 0, ticks: 264, t: 0, skippable: false });
   assert.equal(s.transition, true, 'the room dissolves into the descent');
   const hero0 = s.hero;
   s = await step(page, 20, { right: true });
@@ -90,23 +92,39 @@ const page = await open();
   // A key before 0.5 s does not skip.
   s = await step(page, 1, { jump: true });
   assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 21);
-  // Frames: palette colours only (B1 before the flash, B2 after), and the picture changes.
+  // Frames: palette colours only (B1 before the swap, B2 after), and the picture changes.
+  // Round 4: the first descent opens with the hair lead-in (A5). It has its own 84 ticks (1.4 s, to k 84),
+  // then the hop runs its 180 ticks from k 84 to 264. The swap of the hop (u 0.56) is at k 185.
   const b1 = new Set(paletteFor('B1')), b2 = new Set(paletteFor('B2'));
-  s = await step(page, 39);                                   // k 60, u 0.33
+  s = await step(page, 9);                                    // k 30: in the lead-in
   let seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 60: colour ${h} (${c} px) is not in B1`);
+  for (const [h, c] of seen) assert.ok(b1.has(h), `lead-in k 30: colour ${h} (${c} px) is not in B1`);
+  assert.ok(seen.size >= 8, 'lead-in frame has ' + seen.size + ' colours');
+  const hL = await page.evaluate(() => window.__hl.frame().hash);
+  await shot(page, 'descent-1-k030-lead-in');
+  s = await step(page, 54);                                   // k 84: the lead-in ends exactly where the hop starts
+  assert.equal(s.descent.k, 84);
+  s = await step(page, 6);                                    // k 90: the hop has begun
+  seen = await colours(page);
+  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 90: colour ${h} (${c} px) is not in B1`);
   assert.ok(seen.size >= 8, 'descent frame has ' + seen.size + ' colours');
   const hA = await page.evaluate(() => window.__hl.frame().hash);
-  await shot(page, 'descent-1-k060');
-  s = await step(page, 30);                                   // k 90
+  assert.notEqual(hL, hA);
   await shot(page, 'descent-1-k090');
-  s = await step(page, 25);                                   // k 115, u 0.64: after the flash at 0.56, the card is up
-  assert.equal(s.descent.k, 115);
+  s = await step(page, 42);                                   // k 132, hop u 0.27
+  await shot(page, 'descent-1-k132');
+  s = await step(page, 37);                                   // k 169, hop u 0.47: before the swap, the window to tier B is open
+  assert.equal(s.descent.k, 169);
   seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b2.has(h), `descent k 115: colour ${h} (${c} px) is not in B2`);
+  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 169: colour ${h} (${c} px) is not in B1`);
+  await shot(page, 'descent-1-k169-window');
+  s = await step(page, 34);                                   // k 203, hop u 0.66: after the swap at 0.56, the card is up
+  assert.equal(s.descent.k, 203);
+  seen = await colours(page);
+  for (const [h, c] of seen) assert.ok(b2.has(h), `descent k 203: colour ${h} (${c} px) is not in B2`);
   const hB = await page.evaluate(() => window.__hl.frame().hash);
   assert.notEqual(hA, hB);
-  await shot(page, 'descent-1-k115-card');
+  await shot(page, 'descent-1-k203-card');
   // The card and the ruler are in the frame: a dark panel with lit text on it (the text colour depends on the light).
   const inPanel = async (x, y, w, h) => {
     const px = await page.evaluate((r) => Array.from(window.__hl.pixels(...r)), [x, y, w, h]);
@@ -114,12 +132,12 @@ const page = await open();
     for (let i = 0; i < px.length; i += 4) { if (hexOf(px, i) === '#0b0d14') panel++; else if (px[i] + px[i + 1] + px[i + 2] > 380) text++; }
     return { panel, text };
   };
-  const card = await inPanel(170, 64, 140, 26), ruler = await inPanel(10, 230, 60, 24);
+  const card = await inPanel(170, 188, 140, 26), ruler = await inPanel(10, 230, 60, 24);
   assert.ok(card.panel > 2000 && card.text > 150, `tier card not found (${JSON.stringify(card)})`);
   assert.ok(ruler.panel > 700 && ruler.text > 40, `scale ruler not found (${JSON.stringify(ruler)})`);
-  s = await step(page, 64);                                   // k 179
-  assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 179); assert.equal(s.view, 'side');
-  s = await step(page, 1);                                    // k 180: done
+  s = await step(page, 60);                                   // k 263
+  assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 263); assert.equal(s.view, 'side');
+  s = await step(page, 1);                                    // k 264: done
   assert.equal(s.mode, 'play'); assert.equal(s.view, 'plan'); assert.equal(s.descent, null);
   assert.deepEqual([s.hero.x, s.hero.y], [96, 136], 'the hero stands on the plan end of port P1');
   assert.deepEqual(s.save.hops, { 'side-plan': true }); assert.deepEqual(s.save.ports, { P1: true });
@@ -129,7 +147,7 @@ const page = await open();
   seen = await colours(page);
   for (const [h, c] of seen) assert.ok(b1.has(h), `plan after the descent: colour ${h} (${c} px) is not in B1`);
   await shot(page, 'plan-arrived');
-  ok('first descent: 180 ticks, no skip before 0.5 s, palette frames, tier card and ruler, arrives on the plan port');
+  ok('first descent: 264 ticks (84 lead-in + 180 hop), no skip before 0.5 s, palette frames, tier card and ruler, arrives on the plan port');
 }
 
 // 4. Going up through the used port: the quick reverse (36 ticks). No ability needed.
@@ -231,7 +249,7 @@ await page.close();
 // 9. The save. Test mode keeps it in memory unless ?save=1. With ?save=1 it is in localStorage under hairline.save.v1.
 {
   const p1 = await open('&save=1&reset');
-  let s = await p1.evaluate(() => { window.__hl.goto('side', null, { x: 290, y: 112 }); window.__hl.step(30, { right: true }); return { s: window.__hl.state(), raw: localStorage.getItem('hairline.save.v1') }; });
+  let s = await p1.evaluate(() => { window.__hl.goto('side', null, { x: 178, y: 112 }); window.__hl.step(30, { right: true }); return { s: window.__hl.state(), raw: localStorage.getItem('hairline.save.v1') }; });
   assert.equal(s.s.save.abilities.shrink_1, true);
   assert.deepEqual(JSON.parse(s.raw), { v: 1, abilities: { shrink_1: true, shrink_2: false }, hops: {}, ports: {} });
   await p1.close();

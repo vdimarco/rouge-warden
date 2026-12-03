@@ -16,9 +16,18 @@ export const SCALE = Object.freeze({
   siCellNm: 0.543,        // silicon lattice constant
   siBondNm: 0.235,        // nearest Si-Si bond
   padNm: 25000,           // gold bond wire, 25 um
+  wireNm: 25000,          // gold bond wire, 25 um (same number, named for the lead-in shot)
+  ballNm: 45000,          // gold ball on the pad: 40 to 50 um from 25 um wire (the stud bump row of SCALE.md)
+  dieNm: 10e6,            // phone SoC die, about 10 mm square
   // SCALE.md section 2: the printed ratios. The tests check the arithmetic against these.
-  stated: Object.freeze({ hairPerPitch: 2300, hairPerCell: 129000, gateInCells: 28 }),
+  stated: Object.freeze({ hairPerPitch: 2300, hairPerCell: 129000, gateInCells: 28, hairPerDie: 143 }),
 });
+
+// The lead-in shot (DECISIONS A5): the first descent starts on the cut end of a hair and zooms to tier A.
+// 400 nm per px is a chosen value [L]: the 70 um hair is 175 px tall, so the whole cross section is on the screen
+// (480 x 270 px = 192 um x 108 um). The lead-in is a camera move: the carrier keeps its real size (2.0 um) and
+// grows on the screen from 5 px to 20 px. From tier A on, the carrier shrinks and stays 20 px.
+export const LEAD_IN = Object.freeze({ nmPerPx: 400, hairPx: 70000 / 400 });
 
 // SCALE.md section 3. nm per game pixel for each tier, and the carrier size (AUDIT A2: 2.0 um, 100 nm, 10 nm).
 export const TIERS = Object.freeze({
@@ -33,6 +42,7 @@ export function derived() {
     hairPerPitch: SCALE.hairNm / SCALE.pitchNm,
     hairPerCell: SCALE.hairNm / SCALE.siCellNm,
     gateInCells: SCALE.gateLenNm / SCALE.siCellNm,
+    hairPerDie: SCALE.dieNm / SCALE.hairNm,
   };
 }
 

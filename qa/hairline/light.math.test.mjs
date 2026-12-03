@@ -1,6 +1,7 @@
 // Light math, grade LUT, ramps, occluder raster, quality ladder. Run: node qa/hairline/light.math.test.mjs
 import assert from 'node:assert/strict';
-import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds } from '../../public/hairline/engine/light/lightmath.js';
+import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds,
+  shoulder, glowLevel, GLOW_RINGS, keyGeom, keyShadowLevel, coneGeom, beamLevel, packCones, MAX_CONES } from '../../public/hairline/engine/light/lightmath.js';
 import { buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from '../../public/hairline/engine/light/grade.js';
 import { hexToRgb } from '../../public/hairline/engine/core/config.js';
 import { createQualityLadder, QUALITY } from '../../public/hairline/engine/light/quality.js';
@@ -231,6 +232,157 @@ t('grade LUT: a warm light on the dark teal ramp never comes out darker than a d
     assert.ok(out >= last - 1e-9, `brightness fell at light ${k.toFixed(2)}: ${out} < ${last}`);
     last = out;
   }
+});
+
+// ---- Round 4: tone shoulder, halo rings, key light, cone light ----
+
+t('shoulder: unchanged below 1, compressed and rising above, bounded by 1/knee', () => {
+  assert.equal(shoulder(0.4), 0.4 - 1);
+  assert.equal(shoulder(1), 0);
+  let last = 0;
+  for (let f = 1.05; f < 12; f += 0.05) {
+    const e = shoulder(f);
+    assert.ok(e > last && e < f - 1 && e < 1 / 0.8, `shoulder(${f}) = ${e}`);
+    last = e;
+  }
+  assert.equal(shoulder(3, 0), 2, 'knee 0 is linear');
+});
+
+t('glowLevel: flat rings, 2 by default, no dither at band 0', () => {
+  assert.equal(glowLevel(0.39), 0);
+  assert.equal(glowLevel(0.41), 1);
+  assert.equal(glowLevel(0.61), 2);
+  assert.equal(glowLevel(0.95), 2, 'steps 2 caps the count');
+  assert.equal(glowLevel(0.95, 3), 3);
+  assert.equal(glowLevel(0.95, 1), 1);
+  for (const x of [0.1, 0.39, 0.41, 0.59, 0.61, 0.9]) for (let b = 0; b < 1; b += 1 / 16) assert.equal(glowLevel(x, 2, b, 0), glowLevel(x, 2, 0.5, 0), 'band 0 ignores the bayer value');
+  // With a band, only values near a ring edge can change.
+  assert.notEqual(glowLevel(0.41, 2, 0, 1), glowLevel(0.41, 2, 0.99, 1));
+  assert.equal(glowLevel(0.5, 2, 0, 0.25), glowLevel(0.5, 2, 0.99, 0.25));
+  assert.deepEqual([...GLOW_RINGS], [0.4, 0.6, 0.8]);
+  let last = 0;
+  for (let x = 0; x <= 1; x += 0.01) { const l = glowLevel(x, 3); assert.ok(l >= last); last = l; }
+});
+
+// A height field with one 10x10 block of height hh at (20..29, 20..29).
+const block = (hh) => (x, y) => (x >= 20 && x < 30 && y >= 20 && y < 30 ? hh : 0);
+
+t('keyGeom: off without a key, whole-pixel steps, shadows fall the way the light travels', () => {
+  assert.equal(keyGeom(null).on, false);
+  const g = keyGeom({ dir: 0, length: 0.5, maxLength: 12 });       // light travels to +x
+  assert.equal(g.on, true);
+  assert.equal(g.sx, -1); assert.ok(Math.abs(g.sy) < 1e-9);       // the march goes toward the light
+  assert.equal(g.drop, 2);
+  const d = keyGeom({ dir: Math.PI / 4, length: 0.5, maxLength: 12 });
+  assert.ok(Math.abs(Math.abs(d.sx) - 1) < 1e-9 && Math.abs(Math.abs(d.sy) - 1) < 1e-9, 'diagonal: one pixel on each axis per sample');
+  assert.ok(Math.abs(Math.hypot(d.dx, d.dy, d.dz) - 1) < 1e-9, 'unit light vector');
+  assert.ok(d.dz > 0);
+  assert.equal(keyGeom({ dir: 0, steps: 1 }).drop, 1);
+  assert.equal(keyGeom({ dir: 0, steps: 1 }).tip, 0);
+  // A long shadow with few samples takes bigger whole-pixel steps and stays inside the sample budget.
+  const far = keyGeom({ dir: 0, length: 1, maxLength: 40 }, 8);
+  assert.ok(far.n <= 8 && Number.isInteger(far.sx) && Math.abs(far.sx) * far.n >= 40);
+  const o = {}; assert.equal(keyGeom({ dir: 1 }, 16, o), o, 'fills the given object');
+  assert.deepEqual([keyGeom({ dir: 0 }).r, keyGeom({ dir: 0 }).g, keyGeom({ dir: 0 }).b], [0, 0, 0], 'intensity 0 by default: shadows only');
+  const w = keyGeom({ dir: 0, color: '#ff8000', intensity: 0.5 });
+  assert.ok(Math.abs(w.r - 0.5) < 1e-6 && w.b === 0);
+});
+
+t('keyShadowLevel: hard edge, length follows height, 2 steps with a 1-step tip, direction', () => {
+  const key = { dir: 0, length: 0.5, maxLength: 16, steps: 2, tip: 2, bias: 1 };
+  const g = keyGeom(key);
+  const row = (hh) => { const a = []; for (let x = 30; x < 50; x++) a.push(keyShadowLevel(block(hh), x, 25, 0, g)); return a; };
+  const tall = row(24), low = row(8);
+  const len = (a) => a.filter((v) => v > 0).length;
+  assert.ok(len(tall) >= 10 && len(tall) <= 12, `24 px block at length 0.5: shadow near 11 px (${len(tall)})`);
+  assert.ok(len(low) >= 2 && len(low) <= 4, `8 px block: shadow near 3 px (${len(low)})`);
+  assert.ok(len(tall) > len(low));
+  // Levels along the shadow: 2, then the tip at 1, then 0. Never back up.
+  for (const a of [tall, low]) for (let i = 1; i < a.length; i++) assert.ok(a[i] <= a[i - 1], 'level never rises away from the caster');
+  assert.equal(tall[0], 2); assert.equal(tall.filter((v) => v === 1).length, 2, 'tip is 2 px');
+  // No shadow on the light side, above or below the block.
+  assert.equal(keyShadowLevel(block(24), 15, 25, 0, g), 0);
+  assert.equal(keyShadowLevel(block(24), 33, 15, 0, g), 0);
+  assert.equal(keyShadowLevel(block(24), 33, 31, 0, g), 0, 'hard side edge: one pixel past the block is lit');
+  assert.equal(keyShadowLevel(block(24), 33, 29, 0, g), 2);
+  // The top of the block does not shade itself. A receiver as high as the caster is lit.
+  assert.equal(keyShadowLevel(block(24), 25, 25, 24, g), 0);
+  assert.equal(keyShadowLevel(block(24), 32, 25, 24, g), 0);
+  // steps 1: one level only.
+  const g1 = keyGeom({ ...key, steps: 1 });
+  assert.deepEqual([...new Set(row(24).map((_, i) => keyShadowLevel(block(24), 30 + i, 25, 0, g1)))].sort(), [0, 1]);
+  // maxLength caps a very tall caster.
+  const cap = keyGeom({ ...key, maxLength: 6 });
+  let n = 0; for (let x = 30; x < 60; x++) if (keyShadowLevel(block(60), x, 25, 0, cap)) n++;
+  assert.ok(n <= 6, `maxLength 6 caps the shadow (${n})`);
+  // Light travelling down the screen: the shadow is below the block.
+  const gd = keyGeom({ ...key, dir: Math.PI / 2 });
+  assert.equal(keyShadowLevel(block(24), 25, 33, 0, gd), 2);
+  assert.equal(keyShadowLevel(block(24), 25, 17, 0, gd), 0);
+  assert.equal(keyShadowLevel(block(24), 33, 25, 0, gd), 0);
+  assert.equal(keyShadowLevel(block(24), 33, 25, 0, null), 0, 'no key: no shadow');
+});
+
+t('coneGeom and beamLevel: flat steps along the length and at the edges', () => {
+  const l = { kind: 'cone', x: 100, y: 50, dir: Math.PI / 2, cone: 0.8, length: 120, steps: 3, fall: 0.6, edge: 2 };
+  const g = coneGeom(l);
+  assert.ok(Math.abs(g.ax) < 1e-9 && g.ay === 1, 'default-style dir: straight down');
+  assert.equal(coneGeom({ x: 0, y: 0, length: 10 }).ay, 1, 'dir defaults to down');
+  // Along the axis: 3 at the lamp, falling to a lower level at the end, never rising. Each level is a run.
+  const axis = []; for (let y = 51; y < 170; y++) axis.push(beamLevel(l, 100, y + 0.5));
+  for (let i = 1; i < axis.length; i++) assert.ok(axis[i] <= axis[i - 1]);
+  assert.equal(axis[0], 3); assert.ok(axis[axis.length - 1] < 3 && axis[axis.length - 1] >= 1);
+  assert.ok(new Set(axis).size >= 2 && new Set(axis).size <= 3, 'two or three flat steps along the length');
+  // Across the beam: bright in the middle, dimmer at the edges, 0 outside, symmetric.
+  const cross = []; for (let x = 40; x < 161; x++) cross.push(beamLevel(l, x, 110.5));
+  const mid = cross[60], inside = cross.filter((v) => v > 0);
+  assert.equal(cross[0], 0); assert.equal(cross[cross.length - 1], 0);
+  assert.ok(inside[0] < mid && inside[inside.length - 1] < mid, 'edges are dimmer than the middle');
+  for (let i = 0; i <= 60; i++) assert.equal(cross[60 - i], cross[60 + i], 'symmetric');
+  let changes = 0; for (let i = 1; i < cross.length; i++) if (cross[i] !== cross[i - 1]) changes++;
+  assert.ok(changes <= 2 * 3, `flat steps across: at most 6 changes (${changes})`);
+  // Outside: above the lamp and past the end.
+  assert.equal(beamLevel(l, 100, 40.5), 0);
+  assert.equal(beamLevel(l, 100, 175.5), 0);
+  // steps caps the levels. Band 0 ignores the bayer value.
+  const l2 = { ...l, steps: 2 };
+  let top = 0; for (let y = 51; y < 170; y++) top = Math.max(top, beamLevel(l2, 100, y + 0.5));
+  assert.equal(top, 2);
+  for (let y = 51; y < 170; y += 7) assert.equal(beamLevel(l, 110.5, y + 0.5, 0, 0), beamLevel(l, 110.5, y + 0.5, 0.99, 0));
+  // near: the beam starts that wide at the lamp.
+  const ln = { ...l, near: 5 };
+  assert.ok(beamLevel(ln, 104.5, 51.5) > 0 && beamLevel(l, 104.5, 51.5) === 0);
+  assert.equal(beamLevel(ln, 108.5, 51.5), 0);
+});
+
+t('packCones: up to 4 cones, own ramp or tones of the colour, pool; packLights skips cones', () => {
+  const cone = (i) => ({ kind: 'cone', x: 10 * i, y: 5, length: 100, color: '#ffd08a' });
+  const ls = [{ x: 1, y: 2, z: 0, color: '#ffffff', radius: 50, intensity: 1 }];
+  for (let i = 0; i < 6; i++) ls.push(cone(i));
+  const p = packCones(ls);
+  assert.equal(MAX_CONES, 4); assert.equal(p.count, 4);
+  assert.equal(p.C0[0], 0); assert.equal(p.C0[4], 10);
+  assert.equal(packLights(ls).count, 1, 'cones do not use the 16 light slots');
+  assert.equal(packCones([ls[0]]).count, 0);
+  // Tones of the colour: dim to bright.
+  assert.ok(p.B[0] < p.B[3] && p.B[3] < p.B[6]);
+  // An own ramp is used as given; a short ramp repeats its last colour.
+  const r = packCones([{ ...cone(0), ramp: ['#102030', '#204060'] }]);
+  assert.ok(Math.abs(r.B[0] - 0x10 / 255) < 1e-6 && Math.abs(r.B[3] - 0x20 / 255) < 1e-6 && Math.abs(r.B[6] - 0x20 / 255) < 1e-6);
+  // Pool: off without one, sized and coloured with one.
+  assert.equal(p.C3[2], 0);
+  const q = packCones([{ ...cone(0), pool: { color: '#ff0000', radius: 40, depth: 12, intensity: 2 } }]);
+  assert.equal(q.C3[0], 40); assert.equal(q.C3[1], 12); assert.equal(q.C3[2], 2);
+  assert.deepEqual([q.P[0], q.P[1], q.P[2]], [1, 0, 0]);
+  // z maps to the window depth of the beam plane. Reuse keeps the same buffers.
+  assert.equal(packCones([{ ...cone(0), z: -91 }]).C2[0], Math.fround(0.5 + 91 / 4096));
+  assert.equal(packCones(ls, 0, p), p);
+});
+
+t('quality: halo strides and key samples per level', () => {
+  assert.deepEqual(QUALITY.low.haloStrides, [2, 1]);
+  assert.deepEqual(QUALITY.high.haloStrides, [4, 2, 1]);
+  assert.ok(QUALITY.low.keySteps < QUALITY.medium.keySteps && QUALITY.medium.keySteps < QUALITY.high.keySteps);
 });
 
 console.log(`${n} tests passed`);

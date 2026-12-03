@@ -159,3 +159,98 @@ Side 6.5, plan 6.5, solid 6. The integrator agrees that none of the three matche
 ### What could not be checked
 A real GPU, a phone, frame time on an integrated GPU, sound, touch, gamepad, motion sensors. `openspec validate` (the CLI is not installed).
 
+
+## Round 4, integration check (2026-12-03)
+
+Reviewer: the integrator agent. This is a check of the round 4 workflow, not a critic round. Method: ran every node suite and every browser script, stepped 30 s of play with keys in each view under `?test`, and looked at fresh 3x frames next to `refs/round3/`, `anchor.jpg`, `topdown.jpg`, `transistor3d.jpg` and `hero_sheet.jpg`. Frames: `refs/round4/` (`side_3x.png`, `plan_3x.png`, `solid_3x.png`, `hero_6x.png`, `descent_strip_*.png`).
+
+### Verdict: KEEP the round 4 changes. No view is worse than round 3. Nothing was reverted.
+
+### Tests
+- Node: 14 suites, 250 checks, all pass.
+- Browser (SwiftShader): render 26, light 96, views 21, side 12, anim 10, tools 6, descent.game 10, descent 5 frames, descent.strip 6. All pass.
+- 30 s of stepped play in each view: no console error, 8 draw calls in every frame (Low is 7).
+
+### Views against round 3 and the references
+| View | Against round 3 | Still differs from the reference |
+|---|---|---|
+| Side | Better: copper back layers in place of navy pillars, a stepped beam, a lit stage top, a hero with a bezel and no halo spray. | The drum shows stepped light circles. No glow clusters at the deck line, no pipes under the deck. |
+| Plan | Better: a standing hero, a flat grey-violet floor, hard shadows, no light blobs. | Shadows are about 10 px (20 to 30 in the reference). The frame top has no stepped ledge. |
+| Solid | Better: the whole stack in the frame, a warm slab, clean channels, limbs that read. | The slab is taupe, not gold. Plates have square corners. The hero has no top face. |
+| Descent | Better: the hair lead-in, no flash, no label overlap, detail that grows in. | Hop 2 is a stub. |
+
+### Breaks found and fixed in this check
+- The lighting module kept old ramp rows after `setPalette` when the row count was the same.
+- The lead-in was squeezed into the 180 ticks of the first descent. It has its own 84 ticks now.
+- In the solid view a hero that walked off the slab fell for ever.
+- A platform and the pattern cache crossed the beam of the side lamp.
+
+### What could not be checked
+A real GPU, a phone, frame time on an integrated GPU, sound, touch, gamepad, motion sensors. `openspec validate` (the CLI is not installed).
+
+
+## Round 4, critic review (2026-12-03)
+
+Reviewer: the art critic agent. No code was changed. Compared: the locked set in `refs/locked/` (not `F1.jpg`), `refs/round3/`, `refs/round4/`, and fresh frames taken in this review from `/hairline/?test&scale=3&view=side|plan|solid&quality=high` (Chromium, SwiftShader, 1440 x 810). The fresh run also walked the hero in each view (right, left, up, down, a jump, the stage) and ran the first descent in the game from port P1 (11 frames, ticks 10 to 290). No page error.
+
+### Are the saved frames honest?
+Yes, with one note. The fresh `side`, `plan` and `solid` frames differ from `refs/round4/*_3x.png` in 0.3 %, 0.2 % and 0.7 % of pixels. The differences are motes, the portal pulse and the hero. The note: `solid_3x.png` shows the hero facing the camera with the visor. At spawn the live solid view shows the hero's back: a blank cream box with two slots. The saved frame is the better pose, not the first thing a player sees. The descent strips match what the game plays.
+
+### Scores (10 means a player cannot tell it from the reference style)
+| View | Round 3 | Round 4 | Reference |
+|---|---|---|---|
+| Side | 6.5 | 7.0 | `anchor.jpg` |
+| Plan | 4.5 | 6.0 | `topdown.jpg`, `topdown_mood.jpg` |
+| Solid | 6.0 | 6.5 | `transistor3d.jpg` |
+| Hero | 5.5 | 6.5 | `hero_sheet.jpg` |
+| Descent | not scored | 5.5 | the three views it joins |
+
+No view reaches 8. All four scored views are better than round 3. The gains are composition and cleanliness (no checker blobs, no grey bloom, a real stage light, a standing hero in the plan view). What is still missing in every view is light: the references are lit pictures, and the game is mostly flat fills.
+
+### Side (7.0)
+1. Depth does not separate. The far pillars, the mid machines and the hero's floor are the same copper at the same value, and the hero spawns in front of a brown pillar. In `anchor.jpg` the far columns are dark teal-brown and fade into the back wall. Fix: tint each back layer toward the wall colour (far layer about 70 % wall teal, mid layer about 40 %) and drop its contrast, so only the play layer is full copper.
+2. The back wall is one flat teal. The anchor has a green-teal gradient, brighter behind the stage, with thin dark circuit lines on it. Fix: a 4-step vertical and radial ramp centred on the beam, and 1 px trace lines in the darkest wall step.
+3. No glow clusters and few motes. The anchor has soft blue orbs piled along the deck line and about 60 bright specks. The game has about 8 specks. Fix: 10 to 14 round cyan sprites (6 to 14 px, two flat alpha steps) behind the deck edge left and right of the stage, and raise the mote count to 40 or more with 3 sizes.
+4. The stage is a box, not the anchor's wide round drum. The lit top is a thin ellipse, 6 px tall, and the light does not spill on the drum's side or on the hero. Fix: a rim ring and an inner disc on the top (three ellipses, as in the anchor), a warm top-edge highlight band on the drum side, and warm rim pixels on the hero while inside the cone.
+5. Nothing under the deck. The anchor shows dark pipes, struts and bolts below the floor line. The game shows two rows of black windows. Fix: replace the lower window row with a dark under-deck layer of pipes and brackets in the two darkest copper steps. Also give the wall lamps (the cyan capsules) a 1-step cyan spill on the pillar around them. Now they are stickers.
+
+### Plan (6.0)
+1. The floor has no light at all. Round 3 had an ugly pool; round 4 removed it and put nothing back. `topdown.jpg` has a soft value change across the floor, and `topdown_mood.jpg` has a warm pool on the hero. The 8 cyan wall lamps light nothing. Fix: a 3-step ramp on the floor, lightest near the centre, a short cyan wedge on the floor in front of each wall lamp, and a warm 2-step pool (radius about 40 px, hard edge, no checker) under the hero.
+2. Shadows are too short. The top wall and the blocks cast about 8 to 10 px. In `topdown.jpg` the top wall's shadow covers about 15 % of the floor and the right wall's a wide diagonal band. Fix: shadow length 24 to 30 px for the frame and blocks, one direction (down-left), drawn as one flat darker floor step.
+3. The frame is flat saturated orange. The reference frame is darker brick copper built from bevelled tiles in three tones, with a stepped inner ledge. Fix: shift the frame one ramp step darker and redder, give every tile a light top-left edge and a dark bottom-right edge, and add a 4 px inner ledge in a darker step along the floor edge.
+4. Traces are too loud. They are 3 px, bright orange, with 7 px pads at every end. The reference has 1 to 2 px dark red-copper lines with small dots and a few glints. Fix: 2 px traces one step darker, 4 px pads, and a 1 px lighter glint on about one segment in five.
+5. Hero and props sit on the floor without weight. The hero's shadow is a small dark wedge, the pickups and ports have none, and the floor has no specks. Fix: a hero shadow the size of the body offset down-left to match item 2, the same for pickups and port rings, and 30 or so 1 px dust specks on the floor as in the reference.
+
+### Solid (6.5)
+1. The hero is a flat front view pasted on an isometric world. No top face, no side face. In `transistor3d.jpg` the head shows its top, front and side. At spawn the player sees the blank back. Fix: draw the solid rig as a true three-quarter box (2 px lighter top face, 3 px darker side face on head and torso) for the four facings, and spawn facing the camera.
+2. The slab is taupe-brown and matt. The reference deck is pale gold-olive, lit, with a glossy streak and navy side panels. Fix: move the deck top to the light olive-gold step, add one diagonal lighter streak band across it, and keep the sides navy with a lighter top lip.
+3. The stack is flat orange with square corners. The reference plates are gold with a bright rim, rounded corners, round raised rivets and thick teal glass between plates. Fix: cut 3 px corners on each plate, add a 1 px highlight on the near top edges and a lighter centre patch on the top plate, draw rivets as 3 px discs with a shadow pixel, and make the teal gaps 2 px taller with a bright core line.
+4. Wires are flat ribbons. The reference wires are raised glowing tubes, lighter in the core, and they tint the deck beside them. Fix: a white-cyan 1 px core, a 1-step cyan tint on the deck 2 px each side (flat, no checker), and a visible drop where a wire goes over the slab edge.
+5. The light on the deck does not read. The tan half-disc under the stack looks like a stain, its edge is dithered, and the hero's shadow is a few pixels. The background is diagonal stripes; the reference is a teal gradient with motes. Fix: make the pool a clean ellipse in the light deck step with the stack's shadow cut out as one hard shape, give the hero a shadow as wide as the body, and replace the stripe background with a 4-step teal ramp and 20 or more motes.
+
+### Hero (6.5)
+1. The side-view visor is small. It is about 8 x 5 px in a dark box. On the sheet the three-quarter visor fills most of the face and has a brighter core. Fix: side visor 11 x 7 px, 1 px dark bezel, 2 px lighter core bar.
+2. The antenna tip does not glow. Audit A3 asks for an amber tip so the hero reads at small size. Round 3 had a cyan ball (wrong colour); round 4 has plain copper. In the plan view facing down the pipe is a straight stub with no bend. Fix: a 2 x 2 amber-white tip with a 1 px amber halo in all views, and draw the bend toward the viewer as a lighter end-cap in the down facing.
+3. Legs and shadow sides are grey. The sheet has cream legs with brown soles and warm brown shadow steps. The game has dark grey legs and grey-beige shading, which reads as a different material. Fix: remap the hero's two shadow steps to the warm brown ramp, cream legs, a 1 px brown sole.
+4. Arms do not read. On the sheet the arms are clear tubes with a cuff band and gripper hands. In idle the side arm is a striped patch, and in the plan and solid front views the arms merge with the torso. Fix: a 1 px dark gap between arm and torso, a 2 px darker cuff, a 2 x 2 gripper in a darker tone.
+5. Black outline and no rim light. The sheet has no black line, and the anchor shows a warm rim on the hero. Fix: outline in the darkest brown of the cream ramp instead of near-black, and a 1 px light rim on the side that faces the nearest light.
+
+### Descent (5.5)
+1. The colours of the descent are not the colours of the rooms. The plan tier in the descent is gold wires on navy with violet. The room it lands in is copper on grey-violet. The solid tier in the descent is tan beams with magenta and blue blocks; the solid room is an orange stack on a brown slab. Magenta is not in the palette. Fix: draw each descent tier with the palette of the room it ends in (`paletteFor` the target biome), and remove magenta.
+2. The end is a hard cut. At the last tick the dense wire field is replaced by the plan room with no shared shape. Fix: make the last 20 ticks zoom into one cell of the wire field that has the room's outline (the octagon frame), then cross-print it.
+3. The hair does not read as a hair. It is a brown disc with a camouflage patchwork. Fix: draw overlapping cuticle scales in rows that follow the curve, two brown tones and a light edge, and a soft highlight band on the upper left.
+4. The middle of hop 1 is a flat orange hexagon field for about 40 ticks, and the hero shows stripe artefacts while it is drawn there (ticks 120 to 190). It looks like another game. Fix: shade the grains with three copper steps and dark grain boundaries, keep the far wall teal visible at the edges, and draw the hero from the normal rig with no line effect unless the effect is clearly a print animation.
+5. Hop 2 is a stub, and the text panels cover about a third of the frame. Fix: build hop 2 to the same standard as hop 1, or do not show it. Shrink the top-left panel to two lines and let the scale rail fade to 60 % when the tier card is up.
+
+### Regressions from round 3
+- Plan: the floor now has no lighting. Round 3's pool was ragged, but it was light. Round 4 is flat-lit.
+- Side: the back layers lost their value separation. Round 3's navy pillars were the wrong colour but stood behind the play layer. Round 4's copper back layers sit at the play layer's value. There are also fewer motes.
+- Solid: the hero's ground shadow shrank from a body-wide shape to a few pixels. The wire glow on the deck is gone. The tan half-disc with a dithered edge is new and reads as a stain.
+- Hero: the side visor is smaller than in round 3, and the glowing antenna tip is gone (round 3 had one in the wrong colour).
+- None of these makes a view worse overall than round 3.
+
+### What to do first
+Light before detail: the floor light in the plan view, layer tinting in the side view, the three-quarter hero in the solid view, and the room palettes in the descent. Those four changes are worth about one point each.
+
+### What could not be checked
+A real GPU, a phone, sound, touch, gamepad, motion. Motion was judged from still frames stepped in `?test`, not from live play.
