@@ -43,7 +43,7 @@ export const HOPS = Object.freeze([
     s0: TIERS.C.nmPerPx, s1: TIERS.D.nmPerPx,  // 0.4167 nm/px to 0.05 nm/px
     heroNm: [TIERS.C.heroNm, TIERS.D.heroNm],
     pal: ['B3', 'B3'],
-    pitch: [30, 30], yaw: [45, 45], tilt: [0, 1],
+    pitch: [30, 55], yaw: [45, 20], tilt: [0.55, 1.0],
     flash: 0.78, ay: [108, 150],
     counter: { unitNm: SCALE.siCellNm, noun: 'SILICON CELLS ACROSS' },
     fact: { text: '28 CELLS SPAN A 15 nm GATE', ratio: 'gateInCells' },

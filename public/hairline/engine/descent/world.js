@@ -172,12 +172,12 @@ export function buildDie(P, cam, st, seed, lift, opts = {}) {
 const BASIS = [[0, 0, 0], [0, .5, .5], [.5, 0, .5], [.5, .5, 0], [.25, .25, .25], [.25, .75, .75], [.75, .25, .75], [.75, .75, .25]];
 
 export function buildLattice(P, cam, st, seed) {
-  const a = SCALE.siCellNm, r = SCALE.siBondNm * 0.5;
+  const a = SCALE.siCellNm, r = 0.075;          // drawn radius 0.075 nm: smaller than the real 0.111 nm so atoms do not merge
   const win = windowFor(cam, -a, 0, 1.0);
   const i0 = Math.floor(win.x0 / a), i1 = Math.ceil(win.x1 / a), j0 = Math.floor(win.y0 / a), j1 = Math.ceil(win.y1 / a);
   const sPx = cam.s;
   const dPx = 2 * r / sPx;
-  if (dPx < 3) return;                              // atoms under 3 px are not drawn (too many, too small)
+  if (dPx < 2.6) return;                              // atoms under 3 px are not drawn (too many, too small)
   const bondPx = SCALE.siBondNm / sPx;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     for (let b = 0; b < 8; b++) {
