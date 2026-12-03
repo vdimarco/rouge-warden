@@ -16,7 +16,7 @@ function img(w, h, bg, rects) {
 t('background estimate and mask', () => {
   const a = img(40, 40, [10, 20, 30], [[10, 10, 20, 30, [240, 230, 200]]]);
   const bg = estimateBg(a.data, a.w, a.h);
-  assert.ok(Math.abs(bg[0] - 10) < 16 && Math.abs(bg[2] - 30) < 16);
+  assert.deepEqual(bg, [10, 20, 30]); // exact, so a tight palette mask can drop the background
   const m = silhouetteMask(a.data, a.w, a.h);
   assert.equal(m.reduce((x, y) => x + y, 0), 200);
   assert.deepEqual(maskBBox(m, a.w, a.h), { x: 10, y: 10, w: 10, h: 20 });
