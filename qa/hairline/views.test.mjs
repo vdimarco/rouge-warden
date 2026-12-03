@@ -262,13 +262,15 @@ function run(kind, script, ticks) {
     const pd = p.draw();
     const key = pd.frame.key;
     assert.ok(key && Math.cos(key.dir) < -0.5 && Math.sin(key.dir) > 0.5, 'plan: the key light travels down and left');
-    // Round 5 (critic, plan item 2): a wall top throws 24 to 30 px to the left and as far down, and the march of
-    // High (16 samples) still reaches the end of the shadow at a stride of 2 px or less.
+    // Round 6 (critic, plan item 1): the wall shadows are painted shapes (planShadows, 24 px each way), and the key
+    // light only throws the shadows of things that move. Its march is 1 px a sample on High (16 samples), so a
+    // shadow edge has 1 px steps. (Round 5 asserted here that the key threw 24 to 30 px from a wall at a 2 px stride.)
     const { keyGeom } = await import('../../public/hairline/engine/light/lightmath.js');
+    const { planShadows, PLAN_SHADOW } = await import('../../public/hairline/engine/views/plan.js');
     const kg = keyGeom(key, 16);
     const stride = Math.round(Math.abs(kg.sx));
-    let reach = 0; for (let i = 1; i <= kg.n; i++) if ((24 - kg.bias) / kg.rise - i > 0) reach = i * stride;
-    assert.ok(reach >= 24 && reach <= 30 && stride <= 2 && kg.n <= 16, `plan: a 24 px wall throws ${reach} px each way at a ${stride} px stride`);
+    assert.ok(stride === 1 && kg.n <= 16, `plan: the key march moves ${stride} px a sample`);
+    assert.ok(PLAN_SHADOW >= 24 && PLAN_SHADOW <= 30 && planShadows(p.view.roomData()).length >= 7 && p.view.inShadow(200.5, 40.5) && !p.view.inShadow(200.5, 60.5), `plan: a wall top throws a painted shadow of ${PLAN_SHADOW} px each way`);
     assert.equal(key.steps, 1, 'plan: a shadow is one flat step darker');
     assert.ok(key.intensity > 0 && isInPalette('B1', key.color) && parseInt(key.color.slice(1, 3), 16) > parseInt(key.color.slice(5, 7), 16), 'plan: the key light is warm');
     assert.ok(!pd.batches.flat().some((r) => r.type === 'circle' && r.palette === '#0c1c26'), 'plan: no drawn shadow disc');
