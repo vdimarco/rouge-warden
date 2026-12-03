@@ -79,11 +79,14 @@ const page = await open();
   ok('pattern cache gives shrink_1 and the side port opens');
 }
 
-// 3. First descent: 264 ticks (1.4 s of hair lead-in, then the 3 s hop), through the renderer, with the ruler and the tier card. No key: it plays in full.
+// 3. First descent: the dive the user picked (draft B2, AUDIT A7), about 10 s, through the renderer. Phases in
+// order (buildup, beat, dive, arrival), the name card on arrival. No key: it plays in full.
 {
   let s = await step(page, 1, { interact: true });
   assert.equal(s.mode, 'descent');
-  assert.deepEqual(s.descent, { hop: 'side-plan', kind: 'full', reverse: false, k: 0, ticks: 264, t: 0, skippable: false });
+  const N = s.descent.ticks;
+  assert.ok(N >= 570 && N <= 630, 'the dive is about 10 s: ' + N + ' ticks');
+  assert.deepEqual(s.descent, { hop: 'side-plan', kind: 'full', reverse: false, dive: 'B2', k: 0, ticks: N, t: 0, skippable: false, phase: 'buildup' });
   assert.equal(s.transition, true, 'the room dissolves into the descent');
   const hero0 = s.hero;
   s = await step(page, 20, { right: true });
@@ -92,71 +95,42 @@ const page = await open();
   // A key before 0.5 s does not skip.
   s = await step(page, 1, { jump: true });
   assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 21);
-  // Frames: palette colours only, and the picture changes. Round 5: the plan room is biome B1, so tier B is drawn
-  // in B1 too (round 4 drew it in B2, with magenta-free but foreign colours), and no frame has a banned colour.
-  // Round 4: the first descent opens with the hair lead-in (A5). It has its own 84 ticks (1.4 s, to k 84),
-  // then the hop runs its 180 ticks from k 84 to 264. The swap of the hop (u 0.56) is at k 185.
   const b1 = new Set(paletteFor('B1'));
-  s = await step(page, 9);                                    // k 30: in the lead-in
-  let seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b1.has(h), `lead-in k 30: colour ${h} (${c} px) is not in B1`);
-  assert.ok(seen.size >= 8, 'lead-in frame has ' + seen.size + ' colours');
-  const hL = await page.evaluate(() => window.__hl.frame().hash);
-  await shot(page, 'descent-1-k030-lead-in');
-  s = await step(page, 54);                                   // k 84: the lead-in ends exactly where the hop starts
-  assert.equal(s.descent.k, 84);
-  s = await step(page, 6);                                    // k 90: the hop has begun
-  seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 90: colour ${h} (${c} px) is not in B1`);
-  assert.ok(seen.size >= 8, 'descent frame has ' + seen.size + ' colours');
-  const hA = await page.evaluate(() => window.__hl.frame().hash);
-  assert.notEqual(hL, hA);
-  await shot(page, 'descent-1-k090');
-  s = await step(page, 42);                                   // k 132, hop u 0.27
-  await shot(page, 'descent-1-k132');
-  s = await step(page, 37);                                   // k 169, hop u 0.47: before the swap, the window to tier B is open
-  assert.equal(s.descent.k, 169);
-  seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 169: colour ${h} (${c} px) is not in B1`);
-  await shot(page, 'descent-1-k169-window');
-  s = await step(page, 34);                                   // k 203, hop u 0.66: after the swap at 0.56, the card is up
-  assert.equal(s.descent.k, 203);
-  seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 203: colour ${h} (${c} px) is not in B1`);
-  for (const [h] of seen) assert.ok(!['#6a1a6a', '#c03ab0', '#ff8ae8', '#ff8fb0'].includes(h), 'no magenta: ' + h);
-  assert.ok(seen.has('#433c50') && seen.has('#a2501f'), 'tier B has the floor and the copper of the plan room');
-  const hB = await page.evaluate(() => window.__hl.frame().hash);
-  assert.notEqual(hA, hB);
-  await shot(page, 'descent-1-k203-card');
-  // The card and the ruler are in the frame: a dark panel with lit text on it (the text colour depends on the light).
+  const look = async (k, phase, name) => {
+    s = await step(page, k - s.descent.k);
+    assert.equal(s.descent.k, k); assert.equal(s.descent.phase, phase, `k ${k}: phase`);
+    const seen = await colours(page);
+    for (const [h, c] of seen) assert.ok(b1.has(h), `dive k ${k}: colour ${h} (${c} px) is not in B1`);
+    for (const [h] of seen) assert.ok(!['#6a1a6a', '#c03ab0', '#ff8ae8', '#ff8fb0'].includes(h), 'no magenta: ' + h);
+    assert.ok(seen.size >= 8, `dive k ${k} has ${seen.size} colours`);
+    await shot(page, `descent-1-k${String(k).padStart(3, '0')}-${name}`);
+    return page.evaluate(() => window.__hl.frame().hash);
+  };
+  const hashes = [await look(30, 'buildup', 'buildup'), await look(100, 'buildup', 'pull-back'), await look(130, 'beat', 'freeze'),
+    await look(300, 'dive', 'dive'), await look(380, 'dive', 'plunge'), await look(560, 'arrival', 'card')];
+  assert.equal(new Set(hashes).size, hashes.length, 'each phase draws its own picture');
+  // The name card on arrival: a dark panel with lit text on it (descent/drafts.js hud).
   const inPanel = async (x, y, w, h) => {
     const px = await page.evaluate((r) => Array.from(window.__hl.pixels(...r)), [x, y, w, h]);
     let panel = 0, text = 0;
-    for (let i = 0; i < px.length; i += 4) { if (hexOf(px, i) === '#0b0d14') panel++; else if (px[i] + px[i + 1] + px[i + 2] > 380) text++; }
+    for (let i = 0; i < px.length; i += 4) { if (px[i] + px[i + 1] + px[i + 2] < 60) panel++; else if (px[i] + px[i + 1] + px[i + 2] > 380) text++; }
     return { panel, text };
   };
-  // Round 5: the ruler is one row at the top right (its bar ends at x 468).
-  const card = await inPanel(170, 188, 140, 26), ruler = await inPanel(396, 7, 76, 14);
-  assert.ok(card.panel > 2000 && card.text > 150, `tier card not found (${JSON.stringify(card)})`);
-  // Round 6 (new rule, critic descent 5): the title and ruler panels are drawn only in the first and the last 40
-  // ticks of a descent. At k 203 of 264 there is no ruler; at k 263 it is back. (Round 5: the ruler on every frame.)
-  assert.ok(ruler.panel < 100, `the scale ruler is drawn in the middle of the descent (${JSON.stringify(ruler)})`);
-  s = await step(page, 60);                                   // k 263
-  assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 263); assert.equal(s.view, 'side');
-  await shot(page, 'descent-1-k263-end');
-  const rulerEnd = await inPanel(396, 7, 76, 14);
-  assert.ok(rulerEnd.panel > 500 && rulerEnd.text > 40, `scale ruler not found in the last ticks (${JSON.stringify(rulerEnd)})`);
-  s = await step(page, 1);                                    // k 264: done
+  const card = await inPanel(170, 188, 140, 36);
+  assert.ok(card.panel > 2000 && card.text > 150, `name card not found (${JSON.stringify(card)})`);
+  s = await step(page, N - 1 - s.descent.k);
+  assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, N - 1); assert.equal(s.view, 'side');
+  s = await step(page, 1);                                    // k N: done
   assert.equal(s.mode, 'play'); assert.equal(s.view, 'plan'); assert.equal(s.descent, null);
   assert.deepEqual([s.hero.x, s.hero.y], [96, 136], 'the hero stands on the plan end of port P1');
   assert.deepEqual(s.save.hops, { 'side-plan': true }); assert.deepEqual(s.save.ports, { P1: true });
   assert.equal(s.transition, true, 'the descent dissolves into the room');
   s = await step(page, 12);
   assert.equal(s.transition, false);
-  seen = await colours(page);
+  const seen = await colours(page);
   for (const [h, c] of seen) assert.ok(b1.has(h), `plan after the descent: colour ${h} (${c} px) is not in B1`);
   await shot(page, 'plan-arrived');
-  ok('first descent: 264 ticks (84 lead-in + 180 hop), no skip before 0.5 s, palette frames, tier card and ruler, arrives on the plan port');
+  ok(`first descent: the dive B2 in ${N} ticks, phases in order, no skip before 0.5 s, palette frames, name card, arrives on the plan port`);
 }
 
 // 4. Going up through the used port: the quick reverse (36 ticks). No ability needed.
@@ -175,16 +149,18 @@ const page = await open();
   ok('going up: reverse descent in 36 ticks (0.6 s), back on the side port');
 }
 
-// 5. The same hop again is short (48 ticks, under 1 s).
+// 5. The same hop again is the 3 s cut of the dive (BR). It plays in full with no key.
 {
   let s = await step(page, 25);
   s = await step(page, 1, { interact: true });
-  assert.deepEqual([s.descent.kind, s.descent.ticks, s.descent.reverse], ['short', 48, false]);
-  s = await step(page, 47);
+  const N = s.descent.ticks;
+  assert.deepEqual([s.descent.kind, s.descent.dive, s.descent.reverse], ['short', 'BR', false]);
+  assert.ok(Math.abs(N / 60 - 3) < 0.1, 'the repeat is 3 s: ' + N);
+  s = await step(page, N - 1);
   assert.equal(s.mode, 'descent');
   s = await step(page, 1);
   assert.equal(s.view, 'plan'); assert.equal(s.mode, 'play');
-  ok('second descent of the same hop: 48 ticks (0.8 s)');
+  ok(`second descent of the same hop: the 3 s cut, ${N} ticks`);
 }
 
 // 6. The next port needs shrink_2. Then the first plan to solid descent is full again, and a key skips it after 0.5 s.

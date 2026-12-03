@@ -120,6 +120,19 @@ const RAW = {
     z('highpass', 1500, 7000, 0.8, 0.1, 0.6, 0.1, 0.15, 0.09),
     o('sine', n(4, 4), n(4, 4), 0.86, 0.003, 0.04, 0.4, 0.17),
   ] },
+  // The dive (audio/engine.js dive). The slam: a deep drop, a burst of noise and a low square click. The chord when
+  // the name card comes: open fifths on D with the ninth, one long ring.
+  dive_slam: { group: 'world', prio: 3, max: 1, gap: 0.3, layers: [
+    o('sine', 140, 34, 0, 0.001, 0.03, 0.5, 0.4),
+    z('lowpass', 4200, 180, 0.8, 0, 0.001, 0.01, 0.35, 0.5),
+    o('square', 220, 55, 0, 0.001, 0, 0.12, 0.12, ['lowpass', 1800, 400, 0.8]),
+  ] },
+  dive_chord: { group: 'world', prio: 3, max: 1, gap: 0.5, tuned: true, layers: [
+    o('triangle', n(0, 2), n(0, 2), 0, 0.02, 0.2, 1.2, 0.2),
+    o('triangle', n(7, 2), n(7, 2), 0, 0.02, 0.2, 1.2, 0.17),
+    o('sine', n(2, 4), n(2, 4), 0.04, 0.02, 0.15, 1.2, 0.13),
+    o('sine', n(7, 4), n(7, 4), 0.08, 0.02, 0.1, 1.2, 0.1),
+  ] },
   scale_tick: { group: 'world', prio: 2, max: 3, gap: 0.02, tuned: true, layers: [
     o('triangle', n(0, 4), n(0, 4), 0, 0.002, 0.02, 0.22, 0.24),
     z('highpass', 5000, 5000, 0.8, 0, 0.001, 0, 0.012, 0.144),

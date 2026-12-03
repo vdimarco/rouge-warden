@@ -132,7 +132,7 @@ export async function boot() {
     ui.setHud(hudState);
     ui.setTouchHint(isTouchDevice(window));
     ui.setScale(autoScale());
-    audio.bind(core.events, { scale: () => (player.active && player.nmPerPx ? player.nmPerPx() : 0) });
+    audio.bind(core.events, { scale: () => (player.active && player.nmPerPx ? player.nmPerPx() : 0), dive: () => (player.active ? player.dive() : null) });
     audio.listener.on = true;
   }
 

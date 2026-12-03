@@ -4,7 +4,16 @@
 // 2. createDescentPlayer: the tier change of normal play. It drives engine/descent/ (the log-scale zoom) in sim ticks.
 //    The frames go through the real renderer and the lighting module (descent.run with draw:false, then handle.draw()).
 
-import { descent, HOPS } from '../descent/index.js';
+import { descent, drawTo, HOPS } from '../descent/index.js';
+import { createDraft } from '../descent/drafts.js';
+
+// The first descent (side to plan) is the dive the user picked (AUDIT A7): draft B2, "Plunge", about 10 s. When it
+// plays again it is the 3 s cut BR. Both can be skipped after skipAfter ticks. The other hops keep the zoom of
+// descent/index.js. Draft timings in descent/drafts.js VERSIONS.
+export const DIVE = Object.freeze({ full: 'B2', repeat: 'BR' });
+const DRAFTS = {};
+const draftOf = (id) => DRAFTS[id] || (DRAFTS[id] = createDraft(id));
+export const diveTicks = (id) => Math.round(draftOf(id).duration * 60);
 
 export const TRANSITION_TICKS = 30;
 
@@ -61,8 +70,12 @@ export function descentPlan(from, to, seen = {}) {
   const reverse = HOPS.find((x) => x.id === hop).from !== from;
   const kind = reverse ? 'up' : seen[hop] ? 'short' : 'full';
   // The lead-in (the hair) plays once: before the first full hop out of tier A. It adds its own ticks, so the hop keeps its 3 s.
-  const leadIn = kind === 'full' && hop === HOPS[0].id;
-  return { hop, reverse, kind, leadIn, ticks: DESCENT_TICKS[kind] + (leadIn ? DESCENT_TICKS.lead : 0), skipAfter: kind === 'full' ? DESCENT_TICKS.skipAfter : Infinity };
+  if (hop === HOPS[0].id && !reverse) {
+    const dive = kind === 'full' ? DIVE.full : DIVE.repeat;
+    return { hop, reverse, kind, leadIn: false, dive, ticks: diveTicks(dive), skipAfter: DESCENT_TICKS.skipAfter };
+  }
+  // The hair lead-in (DESCENT_TICKS.lead) was the start of the first descent. The dive replaces it.
+  return { hop, reverse, kind, leadIn: false, dive: null, ticks: DESCENT_TICKS[kind], skipAfter: kind === 'full' ? DESCENT_TICKS.skipAfter : Infinity };
 }
 
 // createDescentPlayer(renderer, lighting) -> player
@@ -76,6 +89,7 @@ export function createDescentPlayer(renderer, lighting) {
       const p = descentPlan(a, b, opts.seen);
       if (!p) return null;
       plan = p; k = 0; from = a; to = b; onDone = opts.onDone || null; nm = 0;
+      if (p.dive) { run = diveRun(draftOf(p.dive)); return p; }
       run = descent.run(renderer, a, b, {
         seed: opts.seed ?? 1, duration: (p.ticks / 60) * 1000, draw: false, lighting, skippable: false, skipHint: p.kind === 'full',
         leadIn: p.leadIn, leadMs: (DESCENT_TICKS.lead / 60) * 1000, start: opts.start,
@@ -98,10 +112,23 @@ export function createDescentPlayer(renderer, lighting) {
       return false;
     },
     // The frame is drawn from the descent's pooled buffers. Its scale is kept for the shrink tone (engine/audio).
-    draw() { if (run) { const fr = run.draw(); if (fr && fr.hud) nm = fr.hud.nmPerPx; } },
+    draw() { if (run) { const fr = run.draw(); if (fr && fr.hud) nm = fr.hud.nmPerPx; else if (fr && fr.info) nm = fr.info.nmPerPx; } },
     nmPerPx: () => (run ? nm : 0),
+    // The dive's state for its sound, read once a tick (audio/engine.js dive): null outside a dive.
+    dive() { return run && run.dive ? run.dive() : null; },
     cancel() { run = null; onDone = null; },
-    state() { return run ? { hop: plan.hop, kind: plan.kind, reverse: plan.reverse, k, ticks: plan.ticks, t: k / plan.ticks, skippable: k >= plan.skipAfter } : null; },
+    state() { return run ? { hop: plan.hop, kind: plan.kind, reverse: plan.reverse, dive: plan.dive, k, ticks: plan.ticks, t: k / plan.ticks, skippable: k >= plan.skipAfter, phase: run.dive ? run.dive().phase : null } : null; },
   };
+  // A dive run has the shape of a descent run: seek(u), draw(), skip(). Its time is u times the draft's length.
+  function diveRun(d) {
+    let u = 0, fresh = true;
+    const at = (hint) => d.frame(Math.min(u, 0.9999) * d.duration, { game: true, hint });
+    return {
+      seek(x) { u = Math.max(0, Math.min(1, x)); },
+      skip() { u = 1; },
+      draw() { const fr = at(k >= plan.skipAfter); drawTo(renderer, fr, { lighting, fresh }); fresh = false; return fr; },
+      dive() { return d.state(Math.min(u, 0.9999) * d.duration); },        // no shapes: the state only
+    };
+  }
   return P;
 }

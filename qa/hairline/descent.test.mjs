@@ -15,7 +15,7 @@ import { SOLID_BACK, SOLID_STACK, solidCamera } from '../../public/hairline/engi
 import { loadBuiltinRig, createAnimator, HERO_RIGS } from '../../public/hairline/engine/anim/index.js';
 import { createHero3D } from '../../public/hairline/engine/anim/rig_hero_3d.js';
 import { textShapes, textWidth } from '../../public/hairline/engine/descent/font.js';
-import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer } from '../../public/hairline/engine/views/transitions.js';
+import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer, diveTicks } from '../../public/hairline/engine/views/transitions.js';
 import { PORTS, CACHES } from '../../public/hairline/engine/views/common.js';
 import { ROLES, rolesHexes, SH, BANNED } from '../../public/hairline/engine/descent/colors.js';
 import { paletteFor, isInPalette } from '../../public/hairline/engine/core/index.js';
@@ -348,14 +348,16 @@ t('descent plan: first time 3 s (4.4 s with the hair lead-in out of tier A), lat
   assert.equal(hopIdFor('side', 'plan'), 'side-plan'); assert.equal(hopIdFor('plan', 'side'), 'side-plan');
   assert.equal(hopIdFor('side', 'solid'), null); assert.equal(descentPlan('side', 'side'), null);
   const first = descentPlan('side', 'plan', {});
-  // Round 4 integration: the first descent out of tier A has the lead-in (1.4 s, 84 ticks) before its 3 s hop (180 ticks).
-  assert.deepEqual(first, { hop: 'side-plan', reverse: false, kind: 'full', leadIn: true, ticks: 264, skipAfter: 30 });
-  assert.equal(first.ticks / 60, 1.4 + 3); assert.equal(first.skipAfter / 60, 0.5);
+  // The first descent out of tier A is the dive the user picked (draft B2, about 10 s; it replaced the lead-in and
+  // the 3 s hop). It can be skipped after 0.5 s.
+  assert.deepEqual(first, { hop: 'side-plan', reverse: false, kind: 'full', leadIn: false, dive: 'B2', ticks: diveTicks('B2'), skipAfter: 30 });
+  assert.ok(first.ticks / 60 >= 9.5 && first.ticks / 60 <= 10.5, 'the dive is about 10 s: ' + first.ticks / 60); assert.equal(first.skipAfter / 60, 0.5);
   const second = descentPlan('plan', 'solid', {});
-  assert.deepEqual(second, { hop: 'plan-solid', reverse: false, kind: 'full', leadIn: false, ticks: 180, skipAfter: 30 });
+  assert.deepEqual(second, { hop: 'plan-solid', reverse: false, kind: 'full', leadIn: false, dive: null, ticks: 180, skipAfter: 30 });
   assert.equal(second.ticks / 60, 3);
+  // The dive again: the 3 s cut BR, skippable after 0.5 s.
   const again = descentPlan('side', 'plan', { 'side-plan': true });
-  assert.equal(again.kind, 'short'); assert.ok(again.ticks / 60 < 1); assert.equal(again.leadIn, false);
+  assert.equal(again.kind, 'short'); assert.equal(again.dive, 'BR'); assert.ok(Math.abs(again.ticks / 60 - 3) < 0.1); assert.equal(again.skipAfter, 30); assert.equal(again.leadIn, false);
   const up = descentPlan('plan', 'side', {});
   assert.ok(up.reverse && up.kind === 'up' && up.ticks / 60 < 1 && up.ticks <= again.ticks && up.leadIn === false);
   assert.equal(descentPlan('plan', 'solid', { 'side-plan': true }).kind, 'full', 'each hop has its own first time');
@@ -376,21 +378,20 @@ t('descent player: steps in sim ticks, skip only after 0.5 s, ends once', () => 
   assert.equal(P.tick(true), true, 'a key after 0.5 s skips');
   assert.ok(!P.active && P.state() === null);
   assert.deepEqual(done.map((d) => [d.hop, d.kind, d.skipped, d.k, d.from, d.to]), [['side-plan', 'full', true, 31, 'side', 'plan']]);
-  // No key: exactly 264 ticks (84 of lead-in, 180 of hop). The time is k / 264 with no drift.
+  // No key: the dive (B2) runs its whole length. The time is k / ticks with no drift.
   P.start('side', 'plan', { seed: 4, seen: {}, onDone: (i) => done.push(i) });
-  const inf = descent.info();
-  assert.equal(inf.leadIn, true, 'the first descent out of tier A plays the lead-in');
-  assert.ok(Math.abs(inf.leadShare * 264 - 84) < 1e-9, 'the lead-in ends on tick 84: ' + inf.leadShare * 264);
-  assert.ok(Math.abs(inf.duration - 4.4) < 1e-9);
-  for (let k = 1; k < 264; k++) { assert.equal(P.tick(false), false); assert.equal(P.state().t, k / 264); }
+  const N = diveTicks('B2');
+  assert.equal(P.state().dive, 'B2');
+  for (let k = 1; k < N; k++) { assert.equal(P.tick(false), false); assert.equal(P.state().t, k / N); }
   assert.equal(P.tick(false), true);
   assert.equal(done[1].skipped, false);
-  // Seen before: 48 ticks, and a key cannot cut it shorter. Going up: 36 ticks.
+  // Seen before: the 3 s cut BR, which a key held from the start ends on tick 30 (0.5 s). Going up: 36 ticks.
   P.start('side', 'plan', { seen: { 'side-plan': true }, onDone: (i) => done.push(i) });
+  assert.equal(P.state().dive, 'BR');
   let n1 = 0; while (P.active) { P.tick(true); n1++; }
   P.start('plan', 'side', { seen: {}, onDone: (i) => done.push(i) });
   let n2 = 0; while (P.active) { P.tick(false); n2++; }
-  assert.deepEqual([n1, n2], [48, 36]);
+  assert.deepEqual([n1, n2], [30, 36]);
   assert.ok(done[3].reverse);
   // Same tick, same frame: two players give the same shapes.
   const a = createDescentPlayer(fakeRenderer(), null), b = createDescentPlayer(fakeRenderer(), null);

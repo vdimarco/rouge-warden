@@ -10,7 +10,7 @@
 import { SFX } from './sfx.js';
 import { createVoicePool, POOL, KIND } from './voices.js';
 import { songOf, SONGS, MUSIC_VOICES, BED_OF_VIEW } from './notes.js';
-import { shepard, crossings, octavesAt, partialPos, PARTIALS, TICK_HZ } from './shrink.js';
+import { shepard, crossings, octavesAt, partialPos, PARTIALS, TICK_HZ, DIVE_SOUND } from './shrink.js';
 import { EVENT_SFX, EVENT_NAMES, resolve } from './events.js';
 
 export const DEFAULT_VOLUME = Object.freeze({ master: 0.8, music: 0.7, sfx: 0.9 });
@@ -58,7 +58,7 @@ export function createAudio(opts = {}) {
   if (opts.volume) Object.assign(vol, opts.volume);
 
   let ctx = null, failed = null, held = false, gone = false, timer = 0;
-  let master = null, musicBus = null, musicFade = null, sfxBus = null, comp = null, out = null, tapPre = null, tapOut = null;
+  let master = null, musicBus = null, musicFade = null, musicDuck = null, sfxBus = null, comp = null, out = null, tapPre = null, tapOut = null;
   let meterBuf = null;
   const voices = [];                            // effect voices, the order of the pool: osc first, then noise
   const mOsc = [], mNoise = [];                 // music voices
@@ -102,7 +102,9 @@ export function createAudio(opts = {}) {
     tapPre.fftSize = tapOut.fftSize = 2048;
     meterBuf = new Float32Array(2048);
     master.gain.value = vol.master * TRIM.master; musicBus.gain.value = vol.music * TRIM.music; sfxBus.gain.value = vol.sfx * TRIM.sfx;
-    musicFade.connect(musicBus); musicBus.connect(master); sfxBus.connect(master);
+    // musicDuck: the dive takes the music down while it plays (dive.start, dive.stop); musicFade is the song change.
+    musicDuck = ctx.createGain(); musicDuck.gain.value = 1; counts.nodes += 1;
+    musicFade.connect(musicDuck); musicDuck.connect(musicBus); musicBus.connect(master); sfxBus.connect(master);
     master.connect(comp); master.connect(tapPre);
     comp.connect(trim); trim.connect(shaper); shaper.connect(out); out.connect(tapOut); out.connect(ctx.destination);
     counts.nodes += 10;
@@ -119,6 +121,16 @@ export function createAudio(opts = {}) {
       S.osc.push(o); S.gain.push(g);
     }
     counts.nodes += 1 + PARTIALS * 2;
+    // The dive (views/transitions.js DIVE): a rising tone for the buildup and a rush of noise for the fall.
+    D.bus = ctx.createGain(); D.bus.gain.value = 0; D.bus.connect(sfxBus);
+    D.osc = ctx.createOscillator(); D.osc.type = 'sawtooth'; D.osc.frequency.value = DIVE_SOUND.rise[0];
+    D.oscF = ctx.createBiquadFilter(); D.oscF.type = 'lowpass'; D.oscF.frequency.value = 300; D.oscG = ctx.createGain(); D.oscG.gain.value = 0;
+    D.osc.connect(D.oscF); D.oscF.connect(D.oscG); D.oscG.connect(D.bus); D.osc.start();
+    D.noise = ctx.createBufferSource(); D.noise.buffer = noise; D.noise.loop = true;
+    D.noiseF = ctx.createBiquadFilter(); D.noiseF.type = 'bandpass'; D.noiseF.frequency.value = 300; D.noiseF.Q.value = 0.9;
+    D.noiseG = ctx.createGain(); D.noiseG.gain.value = 0;
+    D.noise.connect(D.noiseF); D.noiseF.connect(D.noiseG); D.noiseG.connect(D.bus); D.noise.start(0, 0.71);
+    counts.nodes += 7;
     if (ctx.addEventListener) ctx.addEventListener('statechange', onState);
   }
 
@@ -365,6 +377,51 @@ export function createAudio(opts = {}) {
     },
   };
 
+  // ------------------------------------------------------------------ the dive
+  // update(st) once a tick with the dive's state (descent/drafts.js state: phase, pu, speed, slam, card).
+  // The music is ducked to silence from start to stop. Buildup: a sawtooth rises two octaves and its filter opens. Beat: silence. Dive: noise whose loudness and pitch
+  // follow the speed. Arrival: the slam hit, the rush cut, then one chord when the name card comes.
+  const D = { bus: null, osc: null, oscF: null, oscG: null, noise: null, noiseF: null, noiseG: null, active: false, phase: '', slam: false, chord: false, cues: [] };
+  function diveSet(p, v, tc) { if (ctx) p.setTargetAtTime(v, ctx.currentTime, tc); }
+  const dive = {
+    get active() { return D.active; },
+    get cues() { return D.cues; },
+    start() {
+      D.active = true; D.phase = ''; D.slam = false; D.chord = false; D.cues = [];
+      if (ctx) { D.bus.gain.setTargetAtTime(1, ctx.currentTime, 0.02); hold(musicDuck.gain, ctx.currentTime); musicDuck.gain.setTargetAtTime(0, ctx.currentTime, 0.12); }
+    },
+    update(st) {
+      if (!D.active || !st) return;
+      const X = DIVE_SOUND;
+      if (st.phase !== D.phase) { D.cues.push(st.phase); D.phase = st.phase; }
+      if (st.phase === 'buildup') {
+        const q = clamp(st.pu, 0, 1);
+        if (ctx) {
+          diveSet(D.osc.frequency, X.rise[0] * Math.pow(X.rise[1] / X.rise[0], q), 0.03);
+          diveSet(D.oscF.frequency, 300 + 2700 * q * q, 0.03);
+          diveSet(D.oscG.gain, X.riseGain * (0.15 + 0.85 * q * q), 0.03);
+          diveSet(D.noiseG.gain, 0, 0.02);
+        }
+      } else if (st.phase === 'beat') {
+        if (ctx) { diveSet(D.oscG.gain, 0, 0.004); diveSet(D.noiseG.gain, 0, 0.004); }   // the freeze: nothing sounds
+      } else if (st.phase === 'dive') {
+        const k = clamp(st.speed / X.topSpeed, 0, 1);
+        if (ctx) {
+          diveSet(D.oscG.gain, 0, 0.01);
+          diveSet(D.noiseG.gain, X.rushGain * (0.12 + 0.88 * k), 0.03);
+          diveSet(D.noiseF.frequency, 250 + 5200 * k, 0.03);
+        }
+      } else if (st.phase === 'arrival') {
+        if (!D.slam) { D.slam = true; D.cues.push('slam'); play('dive_slam', evOpts); if (ctx) { diveSet(D.noiseG.gain, 0, 0.02); diveSet(D.oscG.gain, 0, 0.01); } }
+        if (!D.chord && st.card >= 0) { D.chord = true; D.cues.push('chord'); play('dive_chord', evOpts); }
+      }
+    },
+    stop() {
+      D.active = false;
+      if (ctx) { D.bus.gain.setTargetAtTime(0, ctx.currentTime, 0.05); diveSet(D.oscG.gain, 0, 0.05); diveSet(D.noiseG.gain, 0, 0.05); hold(musicDuck.gain, ctx.currentTime); musicDuck.gain.setTargetAtTime(1, ctx.currentTime, 0.4); }
+    },
+  };
+
   // ------------------------------------------------------------------ the event API
   // The listener: the world x of the middle of the screen and half the screen width. Tells take their pan from it.
   const listener = { x: 0, half: 240, on: false };
@@ -381,8 +438,10 @@ export function createAudio(opts = {}) {
     if (e.musicBySrc && rec && e.musicBySrc[rec.src]) { setIntensity(1); music(e.musicBySrc[rec.src]); }
     if (e.music === 'bed') music(M.bed);
     if (e.intensity !== undefined) setIntensity(e.intensity === 'amount' ? (rec ? rec.amount : 1) : e.intensity);
+    // A descent that is the dive has its own sound (dive above) in place of the charge and the shrink tone.
+    if (e.shrink === 'start' && rec && rec.dive) { dive.start(); return 0; }
     if (e.shrink === 'start') shrink.start(scaleOf ? scaleOf() : 0);
-    else if (e.shrink === 'stop') shrink.stop();
+    else if (e.shrink === 'stop') { shrink.stop(); if (D.active) dive.stop(); }
     const sfx = resolve(name, rec);
     if (!sfx) return 0;
     evOpts.pan = listener.on && rec && SFX[sfx].pan ? clamp((rec.x - listener.x) / listener.half, -1, 1) * 0.7 : 0;
@@ -392,8 +451,9 @@ export function createAudio(opts = {}) {
   // scale() gives the nm per px of the descent picture (or 0); it is read on each 'tick' while the shrink tone is on.
   function bind(events, o = {}) {
     scaleOf = o.scale || null;
+    const diveOf = o.dive || null;
     const offs = EVENT_NAMES.map((name) => events.on(name, (rec) => event(name, rec)));
-    offs.push(events.on('tick', () => { if (S.active && scaleOf) shrink.update(scaleOf()); }));
+    offs.push(events.on('tick', () => { if (S.active && scaleOf) shrink.update(scaleOf()); if (D.active && diveOf) dive.update(diveOf()); }));
     return () => { for (const off of offs) off(); scaleOf = null; };
   }
 
@@ -434,6 +494,7 @@ export function createAudio(opts = {}) {
       time: now, song: M.song ? M.song.id : null, wanted: M.wanted, bed: M.bed, intensity: M.intensity, step: M.next,
       voices: pool.total, live: ctx ? pool.live(now + START) : 0, pool: { ...pool.stats }, counts: { ...counts },
       shrink: { active: S.active, ticks: S.ticks, octaves: S.octaves, lastTick: S.lastTick },
+      dive: { active: D.active, phase: D.phase, cues: D.cues.slice() },
       latency: ctx ? (ctx.baseLatency || 0) : 0,
     };
   }
@@ -446,7 +507,7 @@ export function createAudio(opts = {}) {
   const A = {
     attach, detach, start, play, event, bind, stopAll,
     music, setBed, setIntensity, update: tick,
-    shrink, listener, set, setHeld, meter, state, dispose,
+    shrink, dive, listener, set, setHeld, meter, state, dispose,
     get context() { return ctx; },
     get muted() { return muted; },
     get running() { return running(); },

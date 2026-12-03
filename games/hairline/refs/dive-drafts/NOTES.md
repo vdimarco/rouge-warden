@@ -96,3 +96,17 @@ Drawn values with no source (pictures only, do not put them in the codex):
 - E's landing field (M6) is busy: horizontal stripes over the whole screen.
 - No sound. The beats and the slam are timed for it, but nothing plays.
 - Checked in Chromium with software WebGL (SwiftShader) only. Not checked on a GPU, a phone or with reduced motion.
+
+## B2: the user's pick, refined (in the game)
+
+The user picked B and said "go" on these changes. `dive_B2.mp4`, `contact_B2.png`.
+
+- Buildup 2.0 s (B: 1.5). The shrink is 1.15 to 1.33 s, the pull back 1.27 to 2.0 s.
+- Beat 0.35 s, the same hard freeze.
+- Dive 4.5 s (B: 3.5) on the same steep curve, exp(3.4 u), no brake until 97.5%.
+- Arrival 3.1 s: the slam and the shock ring, then about 1.5 s of quiet with the light, the name card (0.55 s) and "700 TIMES SMALLER THAN A HAIR" (1.45 s). A cursor blinks after the last line, so the picture is not frozen.
+- The shake (buildup and slam) is smooth value noise, not a new random number each frame (CHEATSHEET.md, screen shake).
+- Total 9.95 s, 597 ticks.
+- Sound (audio/engine.js `dive`): the music is ducked. A sawtooth rises D1 to D3 with its filter opening in the buildup. The freeze is silent. A noise rush follows the dive speed in loudness and pitch. The slam is a hit (`dive_slam`) and the name card brings one chord (`dive_chord`, open fifths on D with the ninth).
+
+BR is the 3 s cut that plays when the same port is used again: buildup 0.5 s, beat 0.12 s, dive 1.9 s, arrival 0.5 s, no comparison card. `dive_BR.mp4`. Both can be skipped after 0.5 s.

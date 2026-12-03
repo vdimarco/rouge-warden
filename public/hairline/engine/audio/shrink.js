@@ -46,3 +46,8 @@ export function crossings(prev, now, out) {
   else for (let i = LADDER_NM.length - 1; i >= 0; i--) if (a <= LADDER_NM[i] && b > LADDER_NM[i]) out[c++] = i;
   return c;
 }
+
+// The dive (views/transitions.js DIVE, audio/engine.js dive). rise: the buildup tone glides D1 to D3. topSpeed: the
+// dive speed (decades of zoom a second, descent/drafts.js state.speed) at which the rush is full; the B2 dive peaks
+// near 2. Gains are at the sfx bus, below the shrink tone's six partials together.
+export const DIVE_SOUND = Object.freeze({ rise: [n(0, 1), n(0, 3)], riseGain: 0.11, rushGain: 0.3, topSpeed: 2 });

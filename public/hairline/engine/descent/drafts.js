@@ -6,7 +6,8 @@
 // world drawn in real nm, so layers at different heights move at different rates (real parallax), and a timeline per
 // version (buildup, held beat, dive, arrival).
 //
-// createDraft(id) -> { id, name, duration, phases, frame(tSeconds), samples() }
+// createDraft(id) -> { id, name, duration, phases, frame(tSeconds, { game, hint }), samples() }
+// B2 is the first descent of the game and BR its repeat (views/transitions.js DIVE).
 // A frame is { shapes, clear, palette, camera, ambient, lights, key, info }. shapes are ShapeRecords in screen px.
 // Time is a parameter. Nothing here reads the clock, so every frame is the same each time it is built.
 //
@@ -248,7 +249,15 @@ export function createDraft(id) {
     return S;
   }
 
-  function frame(t) { return build(V, T, state(t)); }
+  function frame(t, opts) {
+    GAME.on = !!(opts && opts.game); GAME.hint = !!(opts && opts.hint);
+    const S = state(t), fr = build(V, T, S);
+    GAME.on = false; GAME.hint = false;
+    fr.time = t;
+    // For the sound (audio/engine.js dive): the phase, the speed in decades a second, the time since the slam, the card.
+    fr.info.slam = S.slam; fr.info.card = S.card; fr.info.pu = S.pu;
+    return fr;
+  }
   // Eight sample times for the contact sheet, with a phase name each.
   function samples() {
     const s = [];
@@ -751,9 +760,12 @@ export function fmtLen(nm) {
 // The rail: the screen's width in real units on a log scale, 3 mm at the top to 1 um at the bottom.
 const RAIL = { x: 464, y0: 30, y1: 238, top: 3e7, bot: 1e3 };
 const railY = (nm) => lerp(RAIL.y0, RAIL.y1, clamp01(Math.log10(RAIL.top / nm) / Math.log10(RAIL.top / RAIL.bot)));
+// In the game (frame(t, opts) with opts.game) the draft label is hidden; opts.hint shows SKIP at the lower right.
+const GAME = { on: false, hint: false };
 function hud(V, S, hero, layer) {
   // version tag
-  text('DRAFT ' + V.id + '  ' + V.name, 6, 6, DIM, 1, 930);
+  if (!GAME.on) text('DRAFT ' + V.id + '  ' + V.name, 6, 6, DIM, 1, 930);
+  if (GAME.hint) text('SKIP', 446, 258, DIM, 1, 930);
   // big live readout of the field
   const label = fmtLen(S.field);
   const wBig = textWidth(label, 2);

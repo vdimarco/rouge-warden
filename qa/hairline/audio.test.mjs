@@ -159,7 +159,7 @@ t('event table: every game event is mapped or silent with a reason, and no key i
   for (const r of Object.values(SILENT)) assert.ok(typeof r === 'string' && r.length > 5);
 });
 t('event table: every effect it names exists, and every effect can be reached', () => {
-  const used = new Set(['scale_tick']);     // the shrink tone plays it
+  const used = new Set(['scale_tick', 'dive_slam', 'dive_chord']);     // the shrink tone and the dive voice play these
   for (const [k, e] of Object.entries(EVENT_SFX)) {
     const names = e.sfx ? [e.sfx] : [...Object.values(e.map), e.else];
     assert.ok(e.sfx || (e.by && e.map && 'else' in e), k + ' is not a full entry');
@@ -477,8 +477,8 @@ t('engine: no context before a gesture; the first gesture makes one and every no
   assert.equal(audio.state().context, 'running');
   page.win.fire('pointerdown'); page.win.fire('click');
   assert.equal(made.contexts, 1, 'one context only');
-  assert.equal(made.byType.osc, POOL.osc + MUSIC_VOICES.osc + PARTIALS);
-  assert.equal(made.byType.buffer, POOL.noise + MUSIC_VOICES.noise);
+  assert.equal(made.byType.osc, POOL.osc + MUSIC_VOICES.osc + PARTIALS + 1, 'the dive adds its rising tone');
+  assert.equal(made.byType.buffer, POOL.noise + MUSIC_VOICES.noise + 1, 'the dive adds its rush');
   assert.equal(made.byType.compressor, 1); assert.equal(made.byType.shaper, 1); assert.equal(made.byType.analyser, 2);
   assert.equal(audio.state().counts.nodes, made.nodes, 'the engine counts its nodes');
   assert.equal(audio.state().wanted, 'package', 'the bed asked for before the start is kept');
