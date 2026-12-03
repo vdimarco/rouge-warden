@@ -22,5 +22,7 @@
   "critHeat": 2,
   "attacks": [
     { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 8, "kind": "projectile", "knockX": 230, "knockY": 70, "breach": 12, "flags": ["PROJECTILE"], "boxes": [] }
-  ]
+  ],
+  "charged": { "anim": "SHOOT", "name": "Breach Blast", "mode": "blast", "damage": 9, "kind": "projectile", "knockX": 340, "knockY": 110, "breach": 30, "stun": 28, "flags": ["PROJECTILE"],
+    "pellets": 11, "spreadDeg": 54, "range": 120, "beamWidth": 2, "beamTicks": 4, "heat": 0.5, "shake": 0.45, "recoil": 280 }
 }

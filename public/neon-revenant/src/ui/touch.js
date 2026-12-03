@@ -4,7 +4,8 @@
 // A DOM overlay over the canvas (crisp at any size, no HUD records, nothing on the GPU path):
 //   left thumb    a floating stick: left, right, and up / down when the push is mostly vertical
 //   right thumb   round glass buttons with pixel glyphs, no words: JUMP, melee and ranged (the carried
-//                 weapons' icons; the ranged ring is the heat meter), ROLL, PARRY, skill 1 and skill 2
+//                 weapons' icons; the ranged ring is the heat meter; lane ARSENAL: while a hold charges
+//                 either one its ring fills cyan, then glows white when the charge is full), ROLL, PARRY, skill 1 and skill 2
 //                 (the carried skills' icons with a cooldown sweep, dim when energy is short), MEDKIT
 //                 (with the count), USE, and OVERDRIVE (a ring of its charge; it glows when ready).
 //                 Skill 2, MEDKIT and USE appear only when they do something: a second skill carried,
@@ -81,6 +82,8 @@ const CSS_TEXT = `
 #pv-touch .pv-b .n { position: absolute; right: -4px; bottom: -4px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box;
   border-radius: 8px; background: #0a0e16; border: 1px solid rgba(255, 215, 90, 0.65); color: #ffd75a;
   font: 700 9px/13px ui-monospace, Menlo, monospace; text-align: center; }
+#pv-touch .pv-b.charged { box-shadow: 0 0 16px rgba(160, 240, 255, 0.85); animation: pv-charged 0.27s ease-in-out infinite alternate; }
+@keyframes pv-charged { from { box-shadow: 0 0 6px rgba(160, 240, 255, 0.5); } to { box-shadow: 0 0 20px rgba(230, 250, 255, 1); } }
 #pv-touch .pv-b.ult { opacity: 0.6; }
 #pv-touch .pv-b.ult.ready { opacity: 1; border-color: #ff3fd0; animation: pv-pulse 1.1s ease-in-out infinite; }
 #pv-touch .pv-b.ult.live { opacity: 1; background: radial-gradient(circle, rgba(255, 63, 208, 0.48), rgba(255, 63, 208, 0.10) 72%); }
@@ -127,7 +130,7 @@ export function createTouch({ input, menus }) {
   const DIR_ACTIONS = [ACTION.LEFT, ACTION.RIGHT, ACTION.UP, ACTION.DOWN];
   // What main.js tells the buttons (icons are ui/icons.js ids, -1 = none).
   const hud = { melee: ICON.SABER, ranged: ICON.BLASTER, skill1: ICON.GRENADE, skill2: -1, cd1: 0, cd2: 0, short1: false, short2: false,
-    heat: 0, hot: false, med: 1, use: false, ult: 0, live: 0 };
+    heat: 0, hot: false, med: 1, use: false, ult: 0, live: 0, chargeM: 0, chargeR: 0, readyM: false, readyR: false };
   const urls = new Map();                                 // icon id -> data URL of its pixels
   let atlas = null, table = null;
 
@@ -223,11 +226,20 @@ export function createTouch({ input, menus }) {
     setOff(med, n <= 0);
     if (med.v.count !== n) { med.v.count = n; med.n.textContent = String(n); }
     setOff(byId.interact, !h.use);
-    // the ranged ring is the heat meter: yellow, orange, red; locked when overheated
-    setVar(rg, '--rf', h.heat);
-    const hc = h.hot || h.heat >= 0.7 ? '#ff3340' : h.heat >= 0.45 ? '#ff7a1a' : '#ffd75a';
+    // the ranged ring is the heat meter: yellow, orange, red; locked when overheated.
+    // Lane ARSENAL: while a charge builds, the ring of the held button is the charge: cyan filling, white and
+    // pulsing when full (melee and ranged alike).
+    const me = byId.melee;
+    setVar(me, '--rf', h.chargeM > 0 ? h.chargeM : 0);
+    const mc = h.readyM ? '#f4f7fa' : '#35d6e8';
+    if (me.v.rc !== mc) { me.v.rc = mc; me.el.style.setProperty('--rc', mc); }
+    setClass(me, 'charged', !!h.readyM);
+    const charging = h.chargeR > 0;
+    setVar(rg, '--rf', charging ? h.chargeR : h.heat);
+    const hc = charging ? (h.readyR ? '#f4f7fa' : '#35d6e8') : h.hot || h.heat >= 0.7 ? '#ff3340' : h.heat >= 0.45 ? '#ff7a1a' : '#ffd75a';
     if (rg.v.rc !== hc) { rg.v.rc = hc; rg.el.style.setProperty('--rc', hc); }
     setClass(rg, 'dim', !!h.hot);
+    setClass(rg, 'charged', !!h.readyR);
     setVar(ult, '--rf', h.live > 0 ? h.live : h.ult);
     setClass(ult, 'ready', h.ult >= 1 && !(h.live > 0));
     setClass(ult, 'live', h.live > 0);
@@ -277,6 +289,15 @@ export function createTouch({ input, menus }) {
       tl = Math.min(tl, b.x - b.r); tr = Math.max(tr, b.x + b.r); tt = Math.min(tt, b.y - b.r); tb = Math.max(tb, b.y + b.r);
     }
     if (uiRef) uiRef.touchTop = portrait ? null : [tl / k, tt / k, (tr - tl) / k, (tb - tt) / k];
+    // FIX8 (round 8, finding 6): the thumb cluster and the stick over the picture, backbuffer px (landscape only),
+    // so story bubbles keep clear of them.
+    if (uiRef) {
+      let cl = 1e9, ct = 1e9, cr = -1e9, cb = -1e9;
+      for (let i = 0; i < CLUSTER.length; i++) { const b = buttons[i]; cl = Math.min(cl, b.x - b.r); cr = Math.max(cr, b.x + b.r); ct = Math.min(ct, b.y - b.r); cb = Math.max(cb, b.y + b.r); }
+      const sr2 = STICK_R * s, sx = sl + sr2 + 30 * s, sy = H - sb - sr2 - 26 * s;
+      uiRef.touchCluster = portrait ? null : [cl / k, ct / k, (cr - cl) / k, (cb - ct) / k];
+      uiRef.touchStick = portrait ? null : [(sx - sr2) / k, (sy - sr2) / k, 2 * sr2 / k, 2 * sr2 / k];
+    }
     for (const b of buttons) {
       const st2 = b.el.style, d = b.r * 2;
       st2.width = st2.height = d + 'px'; st2.left = (b.x - b.r) + 'px'; st2.top = (b.y - b.r) + 'px';
@@ -391,6 +412,11 @@ export function createTouch({ input, menus }) {
       }
       const b = buttonAt(x, y);
       if (b) { f.kind = 'button'; f.button = b; hold(b, true); continue; }
+      // lane STORY: a tap on a story bubble advances it (touch.playTap: { hits(fx, fy), tap(fx, fy) })
+      if (touch.playTap) {
+        const c = doc.getElementById('game'), r = c ? c.getBoundingClientRect() : null;
+        if (r && r.width > 0 && touch.playTap.hits((x - r.left) / r.width, (y - r.top) / r.height)) { f.kind = 'ptap'; continue; }
+      }
       if (x < win.innerWidth * (portrait ? 0.4 : 0.45) && y > win.innerHeight * (portrait ? 0.42 : 0.2) && stick.id < 0) {
         f.kind = 'stick'; stick.id = t.identifier;
         const r = stick.r;
@@ -431,8 +457,14 @@ export function createTouch({ input, menus }) {
         if (mode === MODE_MENU) {
           const c = doc.getElementById('game'), r = c.getBoundingClientRect();
           const target = menus.active ? menus : extraScreen();
-          if (target) target.tap((t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height);
+          const fx = (t.clientX - r.left) / r.width, fy = (t.clientY - r.top) / r.height;
+          // FIX8 (round 8, finding 7): over a run screen (safehouse) a tap on the story bubble moves it on.
+          if (!menus.active && touch.playTap && touch.playTap.hits(fx, fy)) touch.playTap.tap(fx, fy);
+          else if (target) target.tap(fx, fy);
         } else if (mode === MODE_WIN) { input.setVirtual(ACTION.JUMP, true); input.setVirtual(ACTION.JUMP, false); }
+      } else if (f.kind === 'ptap' && !cancelled && Math.hypot(t.clientX - f.x0, t.clientY - f.y0) < TAP_SLOP && touch.playTap) {
+        const c = doc.getElementById('game'), r = c.getBoundingClientRect();
+        touch.playTap.tap((t.clientX - r.left) / r.width, (t.clientY - r.top) / r.height);
       }
     }
     if (!cancelled) win.dispatchEvent(new Event('pointerdown'));   // audio unlock, inside a real user activation
@@ -460,6 +492,8 @@ export function createTouch({ input, menus }) {
   const touch = {
     /** True while the touch layout is in use (menus.js draws large buttons then). */
     get active() { return enabled && !hiddenByKey; },
+    /** Lane STORY: { hits(fx, fy), tap(fx, fy) } for taps on a story bubble in play (canvas fractions), or null. */
+    playTap: null,
     /** What the buttons show; main.js writes it, then calls applyHud(). */
     hud,
     applyHud,

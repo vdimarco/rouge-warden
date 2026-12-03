@@ -8,5 +8,7 @@
   "trail": "flame",
   "attacks": [
     { "anim": "ATTACK3", "startup": 18, "active": 6, "recovery": 22, "damage": 70, "kind": "heavy", "knockX": 260, "knockY": 160, "breach": 70, "flags": ["HEAVY", "GUARD_BREAK"], "boxes": [{ "x": -2, "y": -36, "w": 36, "h": 36 }] }
-  ]
+  ],
+  "charged": { "anim": "ATTACK3", "name": "Meltdown", "startup": 12, "active": 7, "recovery": 24, "damage": 150, "kind": "heavy", "knockX": 380, "knockY": 220, "breach": 140, "stun": 90, "lunge": 220,
+    "flags": ["HEAVY", "GUARD_BREAK"], "boxes": [{ "x": -10, "y": -44, "w": 64, "h": 46 }] }
 }

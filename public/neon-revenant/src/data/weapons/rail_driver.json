@@ -22,5 +22,8 @@
   "critHeat": 2,
   "attacks": [
     { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 34, "kind": "projectile", "knockX": 170, "knockY": 50, "breach": 60, "flags": ["PROJECTILE", "HEAVY"], "boxes": [] }
-  ]
+  ],
+  "charged": { "anim": "SHOOT", "name": "Overcharge Rail", "mode": "rail", "damage": 78, "kind": "projectile", "knockX": 260, "knockY": 80, "breach": 120, "flags": ["PROJECTILE", "HEAVY"],
+    "range": 520, "pierce": 16, "beamWidth": 6, "beamTicks": 10, "radius": 42, "heat": 0.6, "shake": 0.5, "recoil": 260 },
+  "chargedBlast": { "damage": 30, "kind": "heavy", "knockX": 220, "knockY": 160, "breach": 60, "flags": ["EXPLOSION"] }
 }

@@ -94,6 +94,8 @@ export function createSkills(deps) {
     get burns() { let n = 0; for (let i = 0; i < MAX_BURNS; i++) if (bId[i] >= 0) n++; return n; },
     /** Counters for tests: casts by type. */
     casts: { emp: 0, drone: 0, blink: 0, mine: 0, wave: 0 },
+    /** Lane ARSENAL: game/arsenal.js, set by main.js; casts the skill types this file does not know. */
+    arsenal: null,
 
     setRoom(t, v) { tiles = t; vfx = v; },
 
@@ -151,7 +153,8 @@ export function createSkills(deps) {
           play(def.sound, fx, y, 1);
           break;
         }
-        default: return false;
+        // Lane ARSENAL: the turret, the aegis and the razor fan live in game/arsenal.js.
+        default: return !!(skills.arsenal && skills.arsenal.cast(def, p));
       }
       skills.casts[def.type]++;
       return true;

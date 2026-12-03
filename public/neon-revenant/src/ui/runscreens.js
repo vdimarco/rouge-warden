@@ -165,6 +165,7 @@ export function createRunScreens(input, font, ui, run, opts) {
     ui.rect(0, 0, ui.backW, ui.backH, 0, 0x05070d, 0.82);
     const touch = !!(o.isTouch && o.isTouch());
     styleTitle(ui, font, 'AUGMENT', cx, T + 14 * u, 1, 2 * u, u, COL.cyan, 1);
+    titleBox[0] = L; titleBox[1] = T; titleBox[2] = R - L; titleBox[3] = 33 * u;          // FIX8: story bubbles keep clear
     const stack = (R - L) < (B - T) * 1.1;                     // portrait-ish: one card per row
     let w, h, gap = 8 * u;
     if (stack) { w = Math.min(240 * u, R - L - 16 * u); h = Math.min(58 * u, Math.floor((B - T - 70 * u - gap * (n - 1)) / Math.max(1, n))); }
@@ -253,7 +254,11 @@ export function createRunScreens(input, font, ui, run, opts) {
     }
   }
 
+  /** FIX8 (round 8, finding 7): the open screen's title band of the last draw, backbuffer px, for story bubbles. */
+  const titleBox = new Float32Array(4);
+
   const screens = {
+    titleBox,
     get active() { return mode; },
     get cursor() { return cursor; },
     openSafehouse() { open('safehouse'); cursor = items.length - 1; },
@@ -345,6 +350,7 @@ export function createRunScreens(input, font, ui, run, opts) {
       }
       stylePanel(ui, x, y, w, h, u, safe ? COL.amber : COL.cyan, 0.95);
       styleTitle(ui, font, safe ? 'SAFEHOUSE' : 'RUN IN PROGRESS', cx, y + 12 * u, 1, 2 * u, u, safe ? COL.amber : COL.cyan, 1);
+      titleBox[0] = x; titleBox[1] = 0; titleBox[2] = w; titleBox[3] = y + 31 * u;           // FIX8: story bubbles keep clear
       center(font.width(sub, 0, u) <= w - 16 * u ? sub : subShort, cx, y + 36 * u, COL.dim, 0, u);
       let ry = y + 50 * u;
       if (safe) {

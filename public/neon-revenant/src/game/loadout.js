@@ -33,7 +33,9 @@
 
 import { TEAM, DMG_FLAG, hash2i } from '../contracts.js';
 import { COMBAT } from '../config.js';
-import { itemDef, hasItem, ITEM_INFO, LOOT_POOL, STARTING_LOADOUT } from './items.js';
+import { itemDef, hasItem, ITEM_INFO, LOOT_POOL, STARTING_LOADOUT, weightedPick } from './items.js';
+
+const ANY_SLOTS = Object.freeze(['melee', 'ranged', 'skill', 'ranged', 'skill']);
 import { AUGMENTS, rollOffer } from './augments.js';
 import { loadWeapon } from './combat.js';
 
@@ -129,11 +131,12 @@ export function createLoadout(deps) {
   function rollItem(slot, salt) {
     const h = hash2i(seed | 0, salt | 0) >>> 0;
     let s = slot;
-    if (s === 'any') s = ['melee', 'ranged', 'skill'][h % 3];
+    // Lane ARSENAL: a chest or an elite gives a secondary (ranged or skill) four times in five.
+    if (s === 'any') s = ANY_SLOTS[h % ANY_SLOTS.length];
     const held = s === 'melee' ? [L.melee] : s === 'ranged' ? [L.ranged] : [L.skill1, L.skill2];
     let pool = LOOT_POOL[s].filter((id) => hasItem(id) && !held.includes(id));
     if (pool.length === 0) pool = LOOT_POOL[s].filter((id) => hasItem(id));
-    return pool[(h >>> 4) % pool.length];
+    return weightedPick(pool, h >>> 4);
   }
 
   function take(i, skillSlot) {

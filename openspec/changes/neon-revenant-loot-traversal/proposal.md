@@ -10,3 +10,7 @@ A phone play-test of NEON REVENANT found that one jump could not reach the next 
 - Runs gain more weapons and skills, an OVERDRIVE ultimate, augment picks, floor drops and a safehouse vendor.
 - The interface uses icons, fades when idle and has a portrait phone layout.
 - On phones, the arcade's GAMES button moves aside during a run.
+- Down + Jump in the air dives and lands a shockwave. Holding attack charges a stronger strike or shot.
+- Ten more ranged weapons and skills.
+- A new first boss, the Lockkeeper.
+- A story told in short speech bubbles, a character to talk to, memory pickups and a codex.

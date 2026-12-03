@@ -289,6 +289,9 @@ export function createInteract(world, deps) {
     portalLocked: null,
     /** Lane LOOT: (x, y, slot, cursed) => void when a chest opens (feet x, y of the chest). */
     onChestOpen: null,
+    /** Lane STORY: (x, y) => string, the line a terminal shows ('' = its own); storyLine is true while that line is the story's. */
+    onTerminal: null,
+    storyLine: false,
 
     /**
      * @param {string} kindName  one of contracts.INTERACT_KINDS, 'box', or 'crate' / 'barrel' (explosive)
@@ -385,7 +388,11 @@ export function createInteract(world, deps) {
         const idx = data[i] ? data[i].index : -1;
         if (!interact.onPortal || !interact.onPortal(idx)) return false;
       } else if (k === IKIND.TERMINAL) {
-        interact.message = (data[i] && data[i].text) || LORE[0];
+        // Lane STORY: the story picks the line (bible 11.5 terminals) and shows it as a bubble; the room's own
+        // line is the fallback when there is no story or it has nothing for this biome.
+        const told = interact.onTerminal ? interact.onTerminal(x[i], y[i]) : '';
+        interact.storyLine = !!told;
+        interact.message = told || (data[i] && data[i].text) || LORE[0];
         interact.messageTicks = T.messageTicks;
         if (state[i] === ISTATE.IDLE) markUsed(i);
       } else if (k === IKIND.CHEST || k === IKIND.CURSED_CHEST) {

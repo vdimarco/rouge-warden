@@ -75,13 +75,18 @@ import { createUi, uiProgramDefs } from './ui/draw.js';
 import { createHud } from './ui/hud.js';
 import { createMenus } from './ui/menus.js';
 import { cue } from './audio/cues.js';
-import { createBoss, loadBossContent, buildForemanLevel } from './game/boss.js';
+import { createBoss, loadBossContent, buildForemanLevel, spliceBossArena, lockGateRig } from './game/boss.js';
 import { createLoadout, LOOT_TUNE } from './game/loadout.js';
 import { createSkills } from './game/skills.js';
+import { createArsenal, arsenalRigDefs, RAMP_RGB } from './game/arsenal.js';
 import { AUGMENTS, AUGMENT_IDS } from './game/augments.js';
 import { ITEM_INFO } from './game/items.js';
 import { ICON } from './ui/icons.js';
 import { drawLootCard } from './ui/lootcard.js';
+import { createStory } from './game/story.js';
+import { createStoryWorld, BARK_KIND, barkRoll } from './game/storyworld.js';
+import { createSpeech } from './ui/speech.js';
+import { createCodex } from './ui/codex.js';
 
 const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
 
@@ -150,12 +155,19 @@ const DEATH_SCREEN_TICKS = 75;                 // from the killing blow to the d
 const HERO_FLASH_EMISSIVE = 10;                // extra emissive byte of the hit flash (as game/enemies.js)
 const v2 = new Float32Array(2);
 const oneBone = new Float32Array([0, 0, 1, 0]);
+const oneBoneMirror = new Float32Array([0, 0, -1, 0]);   // FIX8: rigdraw needs mirrored bones when facing < 0
 let room = null;
 let paletteDef = null;
 let biomePalettes = null;                       // R5-biomes: ramp sets by biome.palette
 let roomW = 0, roomH = 0;
 let enemyContent = null;
 let bossContent = null;
+/** Lane BOSSES: every boss's content by id (bossContent above is The Foreman's). */
+const bossContents = {};
+/** Lock 9's gate over the Lock Chamber's floor exit: rig handle, feet px, 0 shut .. 1 up. */
+const gate = { rig: -1, on: false, x: 0, y: 0, open: 0, opening: false };
+/** Wind-ups and the close-sweep patience on a touch screen (game/boss.js boss.assist). */
+const TOUCH_BOSS_ASSIST = 1.15;
 let rampPale = 5;
 /** Rig handles of the small emissive props drawn through the rig drawer: pickups by PICKUP kind, the grenade. */
 const pickupRig = new Int32Array(16).fill(-1);
@@ -163,6 +175,9 @@ let grenadeRig = -1;
 /** Lane LOOT: rig handles of floor item pods by glow ramp name, the ally drone and the cryo mine. */
 const podRig = {};
 let droneRig = -1, mineRig = -1;
+/** Lane ARSENAL: rig handles of shots, the turret and the aegis pane by arsenal draw kind; a rotating one-bone scratch. */
+const arsenalRig = {};
+const spinBone = new Float32Array([0, 0, 1, 0]);
 /** Camera proxy for systems made once (the camera is remade per load). */
 const camProxy = { shake(t) { if (sys.camera) sys.camera.shake(t); } };
 function lootLight(x, y, r, R, G, B, i, ticks) { if (sys.lights) sys.lights.flash(x, y, r, R, G, B, i, ticks); }
@@ -227,13 +242,19 @@ function onHit(attackerId) { counters.hits++; if (attackerId === HERO_ENTITY) co
 function onHurt(targetId) { counters.hurts++; if (targetId === HERO_ENTITY) counters.playerHurts++; }
 function onKillEvent() { counters.kills++; }
 function onParry() { counters.parries++; }
-function onTelegraph(id, attack, ticks) { counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
+function onTelegraph(id, attack, ticks) { if (!barked.has(id)) { barked.add(id); storyBark(id, 'see', 20); } counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
 function onStagger() { counters.staggers++; }
 function onPickup(kind, amount, x, y) {
   counters.pickups++;
   if (kind === PICKUP.BITS) { counters.bits += amount; playSound('pickup_bit', x, y, 0.6); } else playSound('pickup_cell', x, y, 0.8);
 }
-function onPlayerDie(x, y) {
+function onPlayerDie(x, y, killer) {
+  if (game.mode === 'run') {
+    let by = '';
+    if (sys.boss && killer === sys.boss.id) by = sys.boss.def.id;
+    else { const sl = sys.ai.slotOf(killer); if (sl >= 0) by = sys.ai.defs[sl].id; }
+    sys.story.setLast(theRun.biomeId, by);
+  }
   counters.deaths++; game.deathT = 0; playSound('death', x, y, 1);
   if (game.mode === 'run') { theRun.die(); if (sys.music) sys.music.stinger('death'); }   // cells in hand are lost, meta is saved
 }
@@ -270,6 +291,109 @@ function skillReward(rm) {
     const x = Math.round(pl.x + pl.facing * d), y = floorAt(x);
     if (y >= 0) { sys.loadout.drop(id, x, y); return; }
   }
+}
+// ---------------------------------------------------------------------------
+// Lane STORY (docs/STORY_BIBLE.md): lines for moments the run already has. Words only: nothing here changes a run.
+// ---------------------------------------------------------------------------
+/** The next new run plays the opening (the title's START RUN on a save that has never seen it). */
+let storyOpening = false;
+const storyBoss = { id: '', dead: false };
+const barked = new Set();
+const storyIn = { x: 0, y: 0, dead: false, aggro: 0, pressed: false, skip: false, slams: 0, charged: 0 };
+const TERM_LETTER = { undercroft: 'U', scaffold: 'S', bazaar: 'B', foundry: 'F', cathedral: 'C', spire: 'P' };
+const RUNE_LINE = { [contracts.RUNE.MAG_GRIPS]: 'RUNE.MAG', [contracts.RUNE.PHASE_DASH]: 'RUNE.PHASE', [contracts.RUNE.GRAPPLE_LINE]: 'RUNE.GRAPPLE', [contracts.RUNE.CORE_OVERLOAD]: 'RUNE.CORE' };
+/** The run being played, counted from 1 (meta counts runs that ended). */
+function runNo() { return (sys.meta.runs | 0) + 1; }
+/** Queue a story line. FIX8: it is marked seen by speech.onShow once it was on screen, not here. */
+function storySay(e, opts) { if (!e) return false; return sys.speech.say(e, opts); }
+/** interact.onTerminal: the biome's next terminal line, as a bubble over the terminal. */
+function storyTerminal(x, y) {
+  const b = theRun ? theRun.biomeId : '', L = TERM_LETTER[b];
+  if (!L) return '';
+  sys.story.setContext(runNo(), b, '', 0);
+  const e = sys.story.pickUnseen('TERM.' + L);
+  if (!e) return '';
+  storySay(e, { anchor: 'world', wx: x, wy: y - 30, owner: 'term', now: true });
+  return e.lines.join(' ');
+}
+/** The title's sub line after a win (bible 11.1). */
+function titleSubline() {
+  const w = sys.meta.wins | 0, e = sys.story.line(w >= 3 ? 'TITLE.W3' : w >= 1 ? 'TITLE.W1' : '');
+  sys.menus.subline = e ? e.lines.join('  ') : '';
+}
+function bossFollow(out) { const b = sys.boss; if (!b) return false; out[0] = b.x; out[1] = b.y - ((b.def && b.def.h) || 70) - 14; return true; }
+/** A boss is in its intro: its line, by how often you have met it (bible 11.9). */
+function storyBossIntro(id) {
+  const st = sys.story;
+  if (id !== 'lockkeeper' && id !== 'foreman') return;
+  const kills = st.boss(id).kills, met = st.bossMet(id);
+  st.meet(id);
+  storyBoss.id = id; storyBoss.dead = false;
+  const e = id === 'lockkeeper' ? st.line(met === 1 ? 'LOCK.intro.first' : kills > 0 ? 'LOCK.intro.killed' : 'LOCK.intro.again')
+    : st.line(met === 1 ? 'FORE.intro.first' : runNo() >= 4 ? 'FORE.intro.rui' : 'FORE.intro.again');
+  storySay(e, { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+  // Moru's fifth box plays before the last boss of this build (bible 14.4).
+  if (id === 'foreman') { st.setContext(runNo(), 'foundry', '', 0); st.cx.beforeFinal = true; const m = st.pick('MORU.5', { onceOnly: true }); st.cx.beforeFinal = false; if (m) storySay(m, { anchor: 'top', owner: 'moru' }); }
+}
+function onBossPhase(bossId, phase) {
+  const id = storyBoss.id;
+  if (!id || storyBoss.dead) return;
+  const e = sys.story.line((id === 'lockkeeper' ? 'LOCK.' : 'FORE.') + (phase >= 2 ? 'p3' : 'p2'));
+  storySay(e, { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+}
+/** The boss has fallen: its last line, the Lattice's note, and for the Lockkeeper, Moru's first box. */
+function storyBossDown() {
+  const st = sys.story, id = storyBoss.id;
+  storyBoss.dead = true;
+  const kills = st.bossKilled(id);
+  if (id === 'lockkeeper') {
+    storySay(st.line(kills === 1 ? 'LOCK.death.first' : 'LOCK.death.again'), { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+    st.setContext(runNo(), 'undercroft', '', 0);
+    const lat = st.pick('LAT.LOCK', { onceOnly: true });
+    if (lat) storySay(lat, { anchor: 'top', owner: 'moru' });
+    for (const k of ['MORU.1A', 'MORU.1B', 'MORU.1C']) { const e = st.line(k); if (e && !st.seen(k) && st.holds(e)) { storySay(e, { anchor: 'top', owner: 'moru' }); st.meet('moru'); } }
+  } else storySay(st.line(kills === 1 ? 'FORE.death.first' : 'FORE.death.again'), { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+}
+/** A bark over an enemy (bible 11.8): 20% when it first attacks, 15% when it breaks. Never in a boss fight. */
+function storyBark(id, set, chance) {
+  if (game.mode !== 'run' || (sys.boss && sys.boss.alive)) return;
+  const slot = sys.ai.slotOf(id);
+  if (slot < 0) return;
+  const kind = BARK_KIND[sys.ai.defs[slot].id];
+  if (!kind || barkRoll(id * 31 + set.length, theRun.seed ^ state.tick) >= chance) return;
+  const e = sys.story.pick('BARK.' + kind + '.' + set);
+  if (e && sys.speech.bark(e.lines[0], sys.world.x[id], sys.world.y[id] - sys.ai.defs[slot].h - 4)) sys.story.mark(e, 'BARK.' + kind + '.' + set);
+}
+/** The death screen's line (bible 11.10): first death, then the killer, then the biome, then the pool. */
+function storyDeathLine() {
+  const st = sys.story;
+  st.setContext(sys.meta.runs | 0, st.st.last.biome, '', 0);
+  const e = st.pick('DEATH.');
+  if (e) st.mark(e);
+  sys.menus.deathLine = e ? e.lines : null;
+}
+/** The interim ending under RUN COMPLETE (bible 11.13 and 14.4): the Lattice, Nona, Moru. */
+function storyEnding() {
+  const st = sys.story, out = [];
+  st.setContext(sys.meta.runs | 0, 'foundry', '', 0);
+  for (const pre of ['LAT.FOREMAN', 'WIN.FORE', 'MORU.3A', 'MORU.6A', 'MORU.3B']) {
+    if (out.length >= 3) break;
+    const e = st.pick(pre, { onceOnly: pre !== 'WIN.FORE' });
+    if (e) { st.mark(e); out.push({ lines: e.lines, speaker: e.speaker }); }
+  }
+  sys.menus.ending = out;
+  titleSubline();
+}
+/** The safehouse between biomes: Nona at her bench (a line, or what she says of the cells), then Pim. */
+function storySafehouse() {
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, 'safehouse', theRun.banked);
+  const n = st.pick('SAFE.', { onceOnly: true }) || st.pick('NONA.', { onceOnly: true }) || st.pick('BANK.');
+  // FIX8 (round 8, finding 3): the safehouse lines go first; a boss aftermath still talking waits behind them.
+  storySay(n, { anchor: 'top', owner: 'safe', defer: true });
+  st.setContext(runNo(), theRun.biomeId, '', theRun.banked);
+  const p = st.pick('PIM.');
+  if (p) { storySay(p, { anchor: 'top', owner: 'safe', front: true }); st.meet('pim'); }
 }
 function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); cue.shieldBreak(); }
 function onPortalEnter() { playSound('portal_enter', sys.player.x, sys.player.y, 1); }
@@ -313,6 +437,13 @@ function stepSim(tick) {
   // 1. input (scripted input from __pv.setInput overrides devices inside lane B)
   input.sample(tick);
   updateMusic();
+  // lane STORY: lines type, wait and go (held while paused). FIX8 (round 8, findings 5 and 7): only boss, terminal
+  // and Nona lines come up in a fight; only the safehouse's lines while a run screen is open.
+  if (!sys.menus.active) {
+    const fight = game.mode === 'run' && sys.ai && (sys.ai.aggroCount > 0 || !!(sys.boss && sys.boss.alive));
+    sys.speech.hold = sys.screens.active ? 2 : fight ? 1 : 0;
+    sys.speech.update();
+  }
   // The run-complete screen (drawn in drawHud): a confirm key goes to the title.
   if (game.won && !sys.menus.active) {
     if (++game.wonT > 45 && (input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.INTERACT) || input.pressed(ACTION.PAUSE))) {
@@ -361,6 +492,18 @@ function stepSim(tick) {
     }
     if (free && lo.state.focus >= 0) pl.inInteractZone = true;     // E takes the item, it does not fire skill 2
   }
+  // Lane STORY: Nona, the net, story objects, embers, the opening. INTERACT near Nona talks (and fires no skill).
+  if (inRun) {
+    const free = !pl.dead && sys.interact.focus < 0 && sys.loadout.state.focus < 0, si = storyIn;
+    si.x = pl.x; si.y = pl.y; si.dead = pl.dead; si.aggro = sys.ai.aggroCount + (sys.boss && sys.boss.alive ? 1 : 0);
+    si.pressed = free && input.pressed(ACTION.INTERACT);
+    // FIX8 (round 8, finding 4): a button skips the opening; the stick does not (a phone thumb rests on it).
+    si.skip = input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.RANGED) || input.pressed(ACTION.ROLL) || input.pressed(ACTION.INTERACT);
+    si.slams = pl.slams | 0; si.charged = (pl.chargedMelee | 0) + (pl.chargedShots | 0);
+    if (sys.storyWorld.update(si)) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
+    const npc = sys.storyWorld.npc;
+    if (free && sys.storyWorld.useZone) { pl.inInteractZone = true; sys.hud.prompt('E', 'TALK', '', npc.x - (cam.x - INTERNAL_W / 2), npc.y - 34 - (cam.y - INTERNAL_H / 2)); }
+  }
   // 2. TODO(lane H): moving solids
   // 3. player (dtFor: hitstop freezes the hero)
   pl.update(clock.dtFor(TIMEGROUP.PLAYER, pl.id));
@@ -377,7 +520,9 @@ function stepSim(tick) {
     sys.boss.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
     sys.boss.update(edt, pl.id);
     if (sys.boss) sys.boss.writeHud(sys.hud.state);
+    if (sys.boss && !sys.boss.alive && storyBoss.id && !storyBoss.dead) storyBossDown();
   }
+  stepGate();                                    // lane BOSSES: Lock 9 opening
   // 5. remaining actors
   a.decayLift(clock.dt(TIMEGROUP.PLAYER));
   // 6. projectiles (enemy bolts are stepped inside the AI), grenades
@@ -385,6 +530,7 @@ function stepSim(tick) {
   // 7. combat
   sys.combat.resolve(tick);
   sys.skills.update(clock.dt(TIMEGROUP.WORLD), pl);   // lane LOOT: drone, mines, fire waves, burns
+  sys.arsenal.update(clock.dt(TIMEGROUP.WORLD), pl);  // lane ARSENAL: travelling shots, pools, statuses, turret
   // 8. pickups, run counters. The hero owns the medkit charges; the run record mirrors them (a medkit pickup adds to it).
   run.flask = pl.medkits;
   sys.pickups.update(DT, pl.dead || (inRun && theRun.busy) ? null : pl, px, py, run, sys.tiles);
@@ -403,6 +549,7 @@ function stepSim(tick) {
   bus.each(EVENT.PICKUP, onPickup);
   bus.each(EVENT.PLAYER_DIE, onPlayerDie);
   bus.each(EVENT.SHIELD_BREAK, onShieldBreak);
+  bus.each(EVENT.BOSS_PHASE, onBossPhase);
   bus.each(EVENT.PORTAL_ENTER, onPortalEnter);
   // A portal opened, a chest opened: the room's decor and lights change.
   if (inRun && (game.decorDirty || sys.interact.dirty)) rebuildRoomLook();
@@ -447,6 +594,28 @@ function heroFx(pl, px, py) {
     sys.vfx.flame(v2[0], Math.min(v2[1] + 1, py - 3), sys.actors.vx[pl.actor], 0);
   }
   sys.lights.set(hero.light, px + pl.facing * 4, py - 20);
+  if (!pl.dead && pl.charging) chargeGlow(pl);
+}
+
+/**
+ * Lane ARSENAL: the charge builds as light in the weapon's colour: at the blade tip (melee) or the muzzle
+ * (ranged), growing with the charge, with sparks drawn in; when full it pulses and throws a brighter star.
+ */
+function chargeGlow(pl) {
+  const melee = pl.chargeMelee >= pl.chargeRanged, k = melee ? pl.chargeMelee : pl.chargeRanged, ready = melee ? pl.chargeReadyMelee : pl.chargeReadyRanged;
+  const w = pl.weapons, name = melee ? (w.melee && w.melee.trail) || 'flame' : (w.ranged && w.ranged.beamRamp) || 'neon_cyan';
+  const c = RAMP_RGB[name] || RAMP_RGB.neon_cyan;
+  if (melee) sys.animator.attachPos(hero.attachTip, v2);
+  else { v2[0] = pl.x + pl.facing * 10; v2[1] = pl.y - 15; }
+  const pulse = ready ? (((state.tick >> 3) & 1) ? 1.35 : 0.9) : 1;
+  lootLight(v2[0], v2[1], (14 + 34 * k) * pulse, c[0], c[1], c[2], (0.6 + 1.6 * k) * pulse, 1);
+  const vfx = sys.vfx, r = vfx.ramps ? (vfx.ramps[name] || 0) : 0;
+  // a glow in the weapon's colour that swells with the charge; when full it pulses with a star
+  if ((state.tick & 1) === 0) vfx.glint(v2[0], v2[1], (3 + 7 * k) * pulse, r, 2, ready && ((state.tick >> 3) & 1) ? 4 : 0);
+  if ((state.tick & 3) === 0 && !ready) {
+    const ang = state.tick * 0.9, d = 12 - 8 * k;           // a spark drawn in toward the point
+    vfx.hitSpark(v2[0] + Math.cos(ang) * d, v2[1] + Math.sin(ang) * d, -Math.cos(ang), -Math.sin(ang), 1);
+  }
 }
 
 /** One tick of a room swap (run.busy): the iris shuts for 12 ticks, the room swaps, the iris opens for 12. */
@@ -488,6 +657,7 @@ function fillStats() {
 
 function openDeathScreen() {
   fillStats();
+  if (game.mode === 'run') storyDeathLine(); else sys.menus.deathLine = null;
   sys.menus.open('death');
 }
 
@@ -502,8 +672,22 @@ function fillView(alpha) {
 
 /** skills.forEachDraw callback: the ally drone and the cryo mines (lane LOOT). */
 function submitSkillThing(kind, x, y, facing, glow) {
-  if (kind === 'drone') sys.rigDraw.submit(droneRig, oneBone, Math.round(x), Math.round(y), facing, LAYER.PICKUP, 0, 0, 0, 0, glow > 0.5 ? 3 : 0);
+  if (kind === 'drone') sys.rigDraw.submit(droneRig, facing < 0 ? oneBoneMirror : oneBone, Math.round(x), Math.round(y), facing, LAYER.PICKUP, 0, 0, 0, 0, glow > 0.5 ? 3 : 0);
   else sys.rigDraw.submit(mineRig, oneBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, 0, 0, glow >= 1 ? 6 : 0);
+}
+
+/**
+ * arsenal.forEachDraw callback (lane ARSENAL): shots turn with their flight (the bone carries the angle), the
+ * turret and the aegis pane face the way they face. All-glow shots take their weapon's colour (rampSwap).
+ */
+const ARSENAL_SWAP = { arrow: 1, shard: 1, slug: 1, knife: 1 };
+function submitArsenalThing(kind, x, y, ang, facing, glow, ramp) {
+  const h = arsenalRig[kind];
+  if (h === undefined || h < 0) return;
+  const swap = ARSENAL_SWAP[kind] ? sys.palette.rampId(ramp) : 0, em = glow >= 1 ? 3 : 0;
+  if (kind === 'turret' || kind === 'aegis') { sys.rigDraw.submit(h, facing < 0 ? oneBoneMirror : oneBone, Math.round(x), Math.round(y), facing, LAYER.PICKUP, 0, 0, 0, 0, em); return; }
+  spinBone[2] = Math.cos(ang); spinBone[3] = Math.sin(ang);
+  sys.rigDraw.submit(h, spinBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, swap, 0, em);
 }
 
 function submitPickup(kind, x, y) {
@@ -530,6 +714,8 @@ function renderFrame(alpha) {
   sys.decor.submit(view);
   sys.enemyView.submit(alpha);
   if (sys.boss) sys.boss.submit(alpha);
+  if (game.mode === 'run') sys.storyWorld.submit(state.tick);       // lane STORY: Nona, the net, story objects, embers
+  if (gate.on) rigDraw.submit(gate.rig, oneBone, Math.round(gate.x), Math.round(gate.y - gate.open * GATE_H), 1, LAYER.PROP, 0, 0, 0, 0, 0);
   sys.pickups.forEach(submitPickup);
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -540,11 +726,14 @@ function renderFrame(alpha) {
     if (h >= 0) rigDraw.submit(h, oneBone, ds[i].x, ds[i].y - (((state.tick + i * 17) >> 4) & 1), 1, LAYER.PICKUP, 0, 0, 0, 0, i === sys.loadout.state.focus ? 4 : 0);
   }
   sys.skills.forEachDraw(submitSkillThing);
+  sys.arsenal.forEachDraw(submitArsenalThing);
   const hx = pl.prevX + (pl.x - pl.prevX) * alpha, hy = pl.prevY + (pl.y - pl.prevY) * alpha;
   const flash = sys.feel.flashing(pl.id);
   // A hit flash is pale, one shade up and under emissive strength 1, as on the enemies: the shape stays readable.
-  // OVERDRIVE: the hero glows (a flickering emissive lift, lane LOOT).
-  const od = sys.loadout.overdrive ? ((state.tick >> 2) & 1 ? 6 : 3) : 0;
+  // OVERDRIVE: the hero glows (a flickering emissive lift, lane LOOT). Lane ARSENAL: a charge lifts it as it builds, and pulses when full.
+  const ch = pl.charging ? Math.max(pl.chargeMelee, pl.chargeRanged) : 0;
+  const chEm = ch >= 1 ? ((state.tick >> 3) & 1 ? 7 : 4) : ch > 0 ? Math.round(ch * 3) : 0;
+  const od = sys.loadout.overdrive ? ((state.tick >> 2) & 1 ? 6 : 3) : chEm;
   rigDraw.submit(hero.rigHandle, sys.animator.bones, hx, hy, sys.animator.facing, LAYER.PLAYER, pl.id, 0, flash ? rampPale : 0, flash ? 1 : 0, flash ? HERO_FLASH_EMISSIVE : od);
   sys.fxDraw.submit(view, sys.particles, sys.vfx, 0, 0);
   batcher.upload();
@@ -586,13 +775,16 @@ function drawHud(v, fg) {
   if (pl && !sys.menus.active && !game.won && !sys.screens.active) drawLootCard(ui, sys.font, sys.loadout, v, hud.state.touch);
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
   if (!sys.menus.active) sys.screens.draw();
+  ui.touchActive = hud.state.touch;                                     // FIX8: bubbles keep clear of the thumb buttons
+  if (!sys.menus.active && !game.won) sys.speech.draw(v, ui.hudBlocks, sys.screens.active ? sys.screens.titleBox : null);   // lane STORY: over the safehouse too
   sys.menus.draw(v);
   if (sys.menus.active === 'pause') { sys.screens.drawLoadout(sys.loadout); hud.drawRunInfo(run); }   // lane LOOT: what the run carries; UIBEAUTY: time and money
   ui.flush();
 }
 
 /** Lane LOOT: what the HUD shows of the loadout (icons, costs, cooldowns, OVERDRIVE), and the touch ULT button. */
-const SKILL_LABEL = { frag_grenade: 'GRENADE', emp_pulse: 'EMP', sentry_drone: 'DRONE', phase_blink: 'BLINK', cryo_mine: 'MINE', flame_wave: 'FLAME' };
+const SKILL_LABEL = { frag_grenade: 'GRENADE', emp_pulse: 'EMP', sentry_drone: 'DRONE', phase_blink: 'BLINK', cryo_mine: 'MINE', flame_wave: 'FLAME',
+  bulwark_turret: 'TURRET', hardlight_aegis: 'AEGIS', razor_fan: 'FAN' };
 let lastNameM = '', lastNameR = '';
 function lootHud(hs, pl) {
   const S = sys.loadout.state;
@@ -617,6 +809,9 @@ function lootHud(hs, pl) {
     th.cd1 = hs.cdSkill1; th.cd2 = hs.cdSkill2; th.short1 = pl.energy < hs.skill1Cost; th.short2 = pl.energy < hs.skill2Cost;
     th.heat = pl.heat > 0 ? Math.min(1, pl.heat) : 0; th.hot = !!pl.overheated; th.med = run.flask | 0;
     th.use = !!pl.inInteractZone && !pl.dead; th.ult = S.ult; th.live = S.ultT > 0 ? S.ultT / LOOT_TUNE.ultTime : 0;
+    // Lane ARSENAL: a ring round the held button fills with the charge.
+    th.chargeM = pl.charging ? pl.chargeMelee : 0; th.chargeR = pl.charging ? pl.chargeRanged : 0;
+    th.readyM = pl.chargeReadyMelee; th.readyR = pl.chargeReadyRanged;
     t.applyHud();
   } else if (t && t.setUlt) t.setUlt(S.ult >= 1, S.ultT > 0);
 }
@@ -627,7 +822,7 @@ function drawRunText() {
   // Lane UIBEAUTY: the HUD places both, clear of its own blocks and the touch buttons.
   if (game.bannerT > 0 && game.banner) sys.hud.drawBanner(game.banner, game.bannerT > 30 ? 1 : game.bannerT / 30);
   const it = sys.interact;
-  if (game.mode === 'run' && it.messageTicks > 0 && it.message) sys.hud.drawMessage(it.message);
+  if (game.mode === 'run' && it.messageTicks > 0 && it.message && !it.storyLine) sys.hud.drawMessage(it.message);
 }
 
 let resize = null;
@@ -725,6 +920,11 @@ async function boot() {
   songs.scaffold = songScaffold; songs.undercroft = songUndercroft;
   loadItems(weaponJsons);
   bossContent = await loadBossContent(getJson);
+  bossContents.foreman = bossContent;
+  bossContents.lockkeeper = await loadBossContent(getJson, 'lockkeeper');
+  // Lane STORY: the script (from docs/STORY_BIBLE.md) and Nona's rig.
+  const [storyScript, nonaRig, nonaIdle, nonaTalk] = await Promise.all([
+    getJson('./data/story/script.json'), getJson('./data/rigs/nona.json'), getJson('./data/clips/nona/idle.json'), getJson('./data/clips/nona/talk.json')]);
   status('NEON REVENANT\nboot: compiling');
 
   // Lane A: GL core.
@@ -783,6 +983,8 @@ async function boot() {
   grenadeRig = sys.rigDraw.registerRig(dotRig('grenade', 'steel', 2.2, 'danger_red'));
   for (const r of ['flame', 'neon_cyan', 'neon_green', 'neon_magenta', 'neon_purple', 'hud_blue']) podRig[r] = sys.rigDraw.registerRig(podRigDef(r));   // lane LOOT
   droneRig = sys.rigDraw.registerRig(droneRigDef()); mineRig = sys.rigDraw.registerRig(mineRigDef());
+  { const defs = arsenalRigDefs(); for (const k in defs) arsenalRig[k] = sys.rigDraw.registerRig(defs[k]); }   // lane ARSENAL
+  gate.rig = sys.rigDraw.registerRig(lockGateRig());                                                         // lane BOSSES
   state.wired.push('G', 'Q');
 
   // Lane F: terrain and decor.
@@ -808,6 +1010,7 @@ async function boot() {
   sys.enemyView.onEvent = onEnemyClipEvent;
   // Lanes K and L: meta (saved), interactables, the run. The run takes world.onKill; the scene 'room' takes it back.
   sys.meta = loadMeta();
+  sys.story = createStory(sys.meta, storyScript);
   sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage, combat: sys.combat });
   theRun = createRun(1, sys.meta, {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
@@ -815,7 +1018,18 @@ async function boot() {
   });
   const baseRunKill = sys.world.onKill;
   // Lane LOOT: kills also charge OVERDRIVE, set off Volatile Core and give an elite's item and augment offer.
-  runKill = (id, kind, elite, x, y, killer) => { baseRunKill(id, kind, elite, x, y, killer); sys.loadout.onKill(id, kind, elite, x, y, killer); };
+  runKill = (id, kind, elite, x, y, killer) => {
+    baseRunKill(id, kind, elite, x, y, killer); sys.loadout.onKill(id, kind, elite, x, y, killer);
+    // Lane STORY: a working dead may say something as it breaks; an elite leaves a memory ember.
+    if (kind !== ENTITY.BOSS) { storyBark(id, 'die', 15); if (elite) sys.storyWorld.dropEmber(x, y); }
+    // Lane BOSSES: the Lockkeeper's reward (an item at her feet now, an augment pick) waits for her to sit down and the gate to rise.
+    if (kind === ENTITY.BOSS && sys.boss && sys.boss.def.id === 'lockkeeper') {
+      sys.loadout.state.sinceQueued = LOOT_TUNE.offerDelay - Math.round((sys.boss.def.deathTime + GATE_OPEN_S + 0.4) / DT);
+      // The item she drops is laid on the floor in front of her, not under the body that sits down there.
+      const ds = sys.loadout.state.drops, it = ds[ds.length - 1];
+      if (it && Math.abs(it.x - x) < 2) it.x = Math.round(Math.max(TILE_PX * 2, Math.min(roomW - TILE_PX * 3, x + sys.boss.facing * 40)));
+    }
+  };
   sys.world.onKill = onWorldKill;
   theRun.portalLocked = portalLocked;            // forward and exit portals open when the room is clear
   sys.interact.portalLocked = portalLocked;
@@ -825,6 +1039,9 @@ async function boot() {
   // Lane LOOT: the carried loadout, floor items, augments, OVERDRIVE; the active skills.
   sys.loadout = createLoadout({ combat: sys.combat, sound: playSound, onLight: lootLight, camera: camProxy, pickups: sys.pickups });
   sys.skills = createSkills({ combat: sys.combat, sound: playSound, onLight: lootLight, camera: camProxy });
+  // Lane ARSENAL: travelling shots, charged shots, status effects, the turret, the aegis, the razor fan.
+  sys.arsenal = createArsenal({ combat: sys.combat, actors: sys.actors, sound: playSound, onLight: lootLight, camera: camProxy });
+  sys.skills.arsenal = sys.arsenal;
   sys.interact.onChestOpen = onChestLoot;
   theRun.lootRecord = () => sys.loadout.serialize();
   theRun.restoreLoot = (rec, pl) => sys.loadout.restore(rec, pl);
@@ -885,7 +1102,18 @@ async function boot() {
   sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
     onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
+    codex: createCodex(() => sys.story.codex()),
   });
+  // Lane STORY: words on screen, and the story in the rooms (Nona, the net, objects, embers).
+  sys.speech = createSpeech(sys.ui, sys.font);
+  // FIX8 (round 8, findings 3 and 4): a story line is saved as seen only once it was on screen.
+  sys.speech.onQueue = (e) => sys.story.queued(e); sys.speech.onShow = (e) => sys.story.mark(e); sys.speech.onLose = (e) => sys.story.unqueued(e);
+  if (sys.menus.touch) sys.menus.touch.playTap = sys.speech;
+  { const nr = loadRig(nonaRig);
+    sys.storyWorld = createStoryWorld({ rigDraw: sys.rigDraw, story: sys.story, speech: sys.speech, createAnimator,
+      nona: { rig: nr, clips: { idle: loadClip(nonaIdle, nr), talk: loadClip(nonaTalk, nr) } }, light: lootLight, sound: playSound }); }
+  sys.interact.onTerminal = storyTerminal;
+  titleSubline();
   sys.mapScreen = createMapScreen(sys.ui, sys.font, sys.hud, theRun);
   sys.screens = createRunScreens(sys.input, sys.font, sys.ui, theRun, {
     onNewRun: startNewRun, onContinue: continueRun, onBack: () => sys.menus.open('title'),
@@ -1115,7 +1343,10 @@ function addRoomLights(heroX, heroY) {
 /** deps.generateLevel of the run: lane K's level in the played game's shape (world/graph.js RUN_PLAN). */
 function makeLevel(biomeId, seed, runes, opts) {
   if (biomeId === 'foreman') return buildForemanLevel(bossContent.template, seed);
-  return generateLevel(biomeId, seed, runes, templateLib, { run: true, via: opts && opts.via });
+  const level = generateLevel(biomeId, seed, runes, templateLib, { run: true, via: opts && opts.via });
+  // Lane BOSSES: the Undercroft ends in the Lock Chamber; its way up runs through the Lockkeeper.
+  if (biomeId === 'undercroft') spliceBossArena(level, bossContents.lockkeeper);
+  return level;
 }
 
 /** True while the room still holds enemies the player has to kill (the look of its forward portals). */
@@ -1136,6 +1367,7 @@ function portalLocked(i) {
   if (!p) return true;
   if (p.locked) return true;
   if (rm.state && rm.state.cleared) return false;
+  if (rm.boss && roomHolds(rm)) return true;      // lane BOSSES: the door shuts behind you until the boss is down
   return p.role === PORTAL_ROLE.FORWARD || p.role === PORTAL_ROLE.EXIT || p.role === PORTAL_ROLE.CHALLENGE;
 }
 
@@ -1144,7 +1376,7 @@ function rebuildRoomLook() {
   const rm = room, items = [], holds = roomHolds(rm);
   for (const it of rm.decor) {
     const p = it.portal !== undefined ? rm.portals[it.portal] : null;
-    if (p && holds && !p.locked && (p.role === PORTAL_ROLE.FORWARD || p.role === PORTAL_ROLE.EXIT || p.role === PORTAL_ROLE.CHALLENGE)) items.push({ ...it, ramp: 'danger_red', shade: -2 });
+    if (p && holds && !p.locked && (p.role === PORTAL_ROLE.FORWARD || p.role === PORTAL_ROLE.EXIT || p.role === PORTAL_ROLE.CHALLENGE || (rm.boss && p.role === PORTAL_ROLE.IN))) items.push({ ...it, ramp: 'danger_red', shade: -2 });
     else items.push(it);
   }
   sys.interact.decorItems(items);                // chests (and crates) are not in room.decor
@@ -1191,6 +1423,8 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   // a few steps in from the arrival door, so a new item is met at once.
   sys.skills.clear();
   sys.skills.setRoom(sys.tiles, sys.vfx);
+  sys.arsenal.clear();
+  sys.arsenal.setRoom(sys.tiles, sys.vfx);
   sys.loadout.setRoom(rm, sys.vfx);
   if (theRun.biomesEntered === 1 && rm.tag === 'entrance' && !(rm.state && rm.state.seeded)) {
     let sx = x;
@@ -1207,21 +1441,68 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   syncVisited(sys.hud, theRun.level);
   sys.hud.visited[roomIndex] = 1; sys.hud.state.mapCurrent = roomIndex;
   sys.hud.clearPrompt();
+  placeGate(rm);
   if (rm.boss && game.enemies && !rm.state.cleared) spawnBoss(rm);
+  barked.clear();
+  sys.storyWorld.onRoom(rm, theRun.level, theRun.biomeId, roomIndex, sys.tiles, x, y, facing, theRun.biomesEntered === 1 && rm.tag === 'entrance');
   game.swapped = true;
 }
 
-/** The Foreman of an arena room (game/boss.js). Its death wins the run. */
+/**
+ * A boss of an arena room (game/boss.js): The Foreman (his death wins the run) or the Lockkeeper (the
+ * Undercroft's exit room: her death opens Lock 9 and the way on). Its name goes up as the banner and
+ * the music plays its boss figure.
+ */
 function spawnBoss(rm) {
-  sys.boss = createBoss(sys.world, bossContent.def, { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
-    rig: bossContent.rig, clips: bossContent.clips, actors: sys.actors, tiles: sys.tiles, combat: sys.combat, bus: sys.bus,
-    x: rm.boss.x, y: rm.boss.y, vfx: sys.vfx, clock: sys.clock, camera: sys.camera, stream: aiStream, rigDraw: sys.rigDraw,
-    rampId: (n) => sys.palette.rampId(n), sound: playSound, onDefeat: () => { sys.hud.state.bossMax = 0; theRun.win(); },
+  const c = bossContents[rm.bossId || 'foreman'] || bossContent;
+  const lock = c.def.id === 'lockkeeper';
+  // FIX8 (round 8, finding 6): on a phone the boss starts nearer the middle, so her intro is not played under the
+  // right thumb's buttons: at the door the view's left half covers about 0.4 of these 34-36 tile arenas.
+  const bossX = isTouch() ? Math.min(rm.boss.x, Math.round(roomW * 0.36)) : rm.boss.x;
+  sys.boss = createBoss(sys.world, c.def, { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
+    rig: c.rig, clips: c.clips, actors: sys.actors, tiles: sys.tiles, combat: sys.combat, bus: sys.bus,
+    x: bossX, y: rm.boss.y, vfx: sys.vfx, clock: sys.clock, camera: sys.camera, stream: aiStream, rigDraw: sys.rigDraw, particles: sys.particles,
+    rampId: (n) => sys.palette.rampId(n), sound: playSound,
+    onDefeat: lock ? onLockkeeperDown : () => { sys.hud.state.bossMax = 0; theRun.win(); },
   });
+  if (isTouch()) sys.boss.assist = TOUCH_BOSS_ASSIST;
   sys.boss.writeHud(sys.hud.state);
+  // FIX8 (round 8, finding 6): the boss bar carries the name; no second banner.
+  game.banner = ''; game.bannerT = 0;
+  if (sys.music) sys.music.stinger('boss');
+  storyBossIntro(c.def.id);
 }
+/** True while the touch controls are in use (a phone). */
+function isTouch() { return !!(sys.menus && sys.menus.touch && sys.menus.touch.active); }
+
+/** The Lock Chamber's gate: over the floor exit of a Lockkeeper room, shut until she is down. */
+function placeGate(rm) {
+  gate.on = false; gate.opening = false;
+  if (rm.bossId !== 'lockkeeper') return;
+  const p = rm.portals.find((q) => q.role === PORTAL_ROLE.EXIT && q.side === 'R');
+  if (!p) return;
+  gate.on = true; gate.x = p.px; gate.y = p.py; gate.open = rm.state && rm.state.cleared ? 1 : 0;
+}
+/** onDefeat of the Lockkeeper: she has sat down. The gate grinds up; the shaft behind it is dry. */
+function onLockkeeperDown() {
+  sys.hud.state.bossMax = 0;
+  if (gate.on && gate.open < 1) gate.opening = true;
+  game.decorDirty = true;
+}
+/** One tick of the gate going up: dust (not water) falls out of the shaft, the floor shakes. */
+function stepGate() {
+  if (!gate.opening) return;
+  gate.open += DT / GATE_OPEN_S;
+  const top = gate.y - gate.open * GATE_H;
+  if ((state.tick & 1) === 0) sys.particles.emit(EMITTER.DUST, gate.x + ((state.tick * 7) % 40) - 20, gate.y - 2, 0, -1, 2);
+  if ((state.tick % 5) === 0) sys.particles.emit(EMITTER.SMOKE, gate.x + ((state.tick * 13) % 36) - 18, top + 4, 0, 1, 1);
+  if ((state.tick % 20) === 0) { playSound('crate_break', gate.x, gate.y - 40, 0.6); sys.camera.shake(0.12); }
+  if (gate.open >= 1) { gate.open = 1; gate.opening = false; playSound('explosion', gate.x, gate.y - 40, 0.5); sys.camera.shake(0.3); }
+}
+const GATE_OPEN_S = 1.8, GATE_H = 84;
 /** Room swap or new game: the world entities are already gone, or are about to be cleared. */
 function dropBoss() {
+  storyBoss.id = '';
   if (sys.boss) { sys.boss.dispose(true); sys.boss = null; }
   if (sys.hud) sys.hud.state.bossMax = 0;
 }
@@ -1274,16 +1555,24 @@ function onSafehouse() {
   const cards = sys.loadout.offer();
   if (cards && cards.length) sys.screens.openAugment(cards, true);
   else sys.screens.openSafehouse();
+  storySafehouse();
 }
 
 /** hooks.onRune: a rune was taken; its exits have opened. */
-function onRune(bit) { game.banner = 'RUNE: ' + (RUNE_NAMES[bit] || ''); game.bannerT = 210; game.decorDirty = true; cue.chest(); }
+function onRune(bit) {
+  game.banner = 'RUNE: ' + (RUNE_NAMES[bit] || ''); game.bannerT = 210; game.decorDirty = true; cue.chest();
+  const e = sys.story.line(RUNE_LINE[bit]);
+  if (e && !sys.story.seen(e.id)) { storySay(e, { anchor: 'bottom', owner: 'rune', front: true }); sys.interact.storyLine = true; }
+  sys.story.flag('newRune');
+  if (bit === contracts.RUNE.GRAPPLE_LINE) sys.story.flag('grapple');
+}
 
 /** hooks.onWin: the last exit portal was taken. */
 function onWin() {
   fillStats();
   sys.hud.clearPrompt();
   game.won = 1; game.wonT = 0;
+  storyEnding();
   cue.win();
 }
 
@@ -1303,6 +1592,8 @@ function startRun(seed, prm) {
   if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
   if (!sys.walkTiles) sys.walkTiles = sys.tiles;
   newGame(0, 0);
+  sys.storyWorld.onRunStart(runNo(), true, storyOpening);         // lane STORY: the core drops into the net; the opening once
+  storyOpening = false;
   theRun.restart(game.seed);                     // first biome, entrance room (hooks: onBiome, applyRoom, spawnRunEnemy)
   if (prm && prm.biome && prm.biome !== theRun.biomeId) theRun.enterBiome(prm.biome);
   if (prm && prm.room > 0 && theRun.level.rooms[prm.room]) {
@@ -1326,6 +1617,7 @@ function startFromTitle() {
 /** A new run: a new seed each time, unless the page pins one with ?seed=. */
 function startNewRun() {
   save.clearSave('run');
+  storyOpening = (sys.meta.runs | 0) === 0 && !sys.story.shown('OPEN.1');
   const qs = query.get('seed');
   startRun(qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, null);
 }
@@ -1339,6 +1631,7 @@ function continueRun(rec) {
   sys.menus.close();
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
   newGame(0, 0);
+  sys.storyWorld.onRunStart(runNo(), false, false);
   if (!theRun.resume(rec)) { startNewRun(); return; }
   sys.enemyView.update(0);
   game.swapped = false;
@@ -1361,6 +1654,7 @@ function newGame(x, y) {
 
   // Entities: drop the old room's, then the hero takes world id 1 (id 0 is kept as "no entity").
   dropBoss();
+  gate.on = false; gate.opening = false;
   const a = sys.actors, world = sys.world, combat = sys.combat;
   sys.ai.clear();
   sys.enemyView.clear();
@@ -1383,15 +1677,18 @@ function newGame(x, y) {
   sys.animator = createAnimator(hero.rig, hero.clips);
   sys.skills.clear();
   sys.skills.setRoom(sys.tiles, sys.vfx);
+  sys.arsenal.clear();
+  sys.arsenal.setRoom(sys.tiles, sys.vfx);
   const pl = sys.player = createPlayer(world, a, sys.animator, sys.input, {
     tiles: sys.walkTiles || sys.tiles, rayTiles: sys.tiles, solids: null, bus: sys.bus, combat, feel: sys.feel, camera: cam,
-    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills,
+    grenades: sys.grenades, vfx: sys.vfx, particles: sys.particles, skills: sys.skills, arsenal: sys.arsenal,
     x, y,
     melee: itemDef(STARTING_LOADOUT.melee), ranged: itemDef(STARTING_LOADOUT.ranged),
     skill1: itemDef(STARTING_LOADOUT.skill1), medkit: itemDef(STARTING_LOADOUT.medkit),
   });
   if (pl.id !== HERO_ENTITY) throw new Error('resetGame: the hero must be world entity ' + HERO_ENTITY + ', got ' + pl.id);
   guardDamage(pl);
+  pl.onBlock = (src, flags, stun) => sys.arsenal.onBlock(pl, src, flags, stun);   // lane ARSENAL: the aegis
   // Lane LOOT: a new run's loadout (a resumed run puts its saved one back in run.resume), hooked onto the hero and combat.
   sys.loadout.reset(game.seed);
   sys.loadout.setVfx(sys.vfx);
@@ -1621,12 +1918,34 @@ const pv = window.__pv = {
       banked: game.mode === 'run' ? theRun.banked : 0,
     };
   },
-  /** The Foreman, or null. */
+  /** The boss of the room (The Foreman, the Lockkeeper), or null. */
   boss() {
     const b = sys.boss;
     if (!b) return null;
-    return { id: b.id, x: b.x, y: b.y, hp: b.hp, maxHp: b.maxHp, phase: b.phase, state: b.stateName, stateTime: b.stateTime, attack: b.attack, facing: b.facing, alive: b.alive, defeated: b.defeated, started: b.attacksStarted.slice(), strikes: b.strikes, landed: b.hitsLanded, globs: b.globsFired, stuns: b.stuns };
+    return { id: b.id, boss: b.def.id, name: b.def.name, x: b.x, y: b.y, hp: b.hp, maxHp: b.maxHp, phase: b.phase, state: b.stateName, stateTime: b.stateTime, attack: b.attack, facing: b.facing, alive: b.alive, defeated: b.defeated,
+      started: b.attacksStarted.slice(), strikes: b.strikes, landed: b.hitsLanded, globs: b.globsFired, stuns: b.stuns, puddles: b.puddles, assist: b.assist, hook: b.hook,
+      gate: { on: gate.on, open: gate.open, opening: gate.opening } };
   },
+  /**
+   * Lane BOSSES, tests only: start a run (load('level', opts)) and stand at the door of a boss room:
+   * 'lockkeeper' (the Undercroft's exit room) or 'foreman' (his arena). The iris is opening; step 13
+   * ticks to play. Returns pv.room().
+   */
+  async toBoss(id, opts) {
+    await load('level', opts || {});
+    if (id === 'foreman') theRun.enterBiome('foreman');
+    else if (id === 'lockkeeper') {
+      if (theRun.biomeId !== 'undercroft') theRun.enterBiome('undercroft');
+      const ri = theRun.level.rooms.findIndex((r) => r.bossId === 'lockkeeper');
+      theRun.enterRoom(ri, theRun.level.rooms[ri].portals.findIndex((p) => p.role === PORTAL_ROLE.IN));
+    } else throw new Error('__pv.toBoss: unknown boss "' + id + '" (have lockkeeper, foreman)');
+    sys.enemyView.update(0);
+    return pv.room();
+  },
+  /** Lock 9's gate in the loaded room: { on, open (0 shut .. 1 up), opening }. */
+  lockGate() { return { on: gate.on, open: gate.open, opening: gate.opening }; },
+  /** Damage the room's boss through combat as the hero (a phase change still stops at its threshold). */
+  damageBoss(amount) { const b = sys.boss; return b && b.alive ? sys.combat.damage(b.id, amount, 1, 0, 0, 0, HERO_ENTITY) : 0; },
   /** Put the hero's feet centre at (x, y), world px. Velocity is zeroed; the camera snaps. */
   teleport(x, y) { const pl = sys.player; pl.teleport(x, y); sys.camera.teleport(pl.x, pl.y, pl.facing); },
   /**
@@ -1688,6 +2007,17 @@ const pv = window.__pv = {
   queueOffer() { const S = sys.loadout.state; S.pending++; S.sinceQueued = LOOT_TUNE.offerDelay; },
   /** Augment ids, item ids. */
   lootNames: { augments: AUGMENT_IDS, items: Object.keys(ITEM_INFO) },
+  /** Lane ARSENAL: shots in flight, pools, statuses, turret, counters, and the hero's charges and aegis. */
+  arsenal() {
+    const ar = sys.arsenal, pl = sys.player, s = ar.stats;
+    return {
+      shots: ar.list(), pools: ar.pools, status: ar.statusCounts(),
+      turret: { on: ar.turret.on, x: ar.turret.x, y: ar.turret.y, shots: ar.turret.shots },
+      stats: { ...s, casts: { ...s.casts }, byWeapon: { ...s.byWeapon } },
+      chargeMelee: pl.chargeMelee, chargeRanged: pl.chargeRanged, readyMelee: pl.chargeReadyMelee, readyRanged: pl.chargeReadyRanged,
+      charging: pl.charging, chargedMelee: pl.chargedMelee, chargedShots: pl.chargedShots, guardT: pl.guardT, blocks: pl.blocks,
+    };
+  },
 
   // Extras for tools and the console. Not part of the locked hook.
   config, contracts, sys, state, view, DT, hero, game, counters, TICK_RATE,

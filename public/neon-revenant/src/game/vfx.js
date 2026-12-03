@@ -426,6 +426,17 @@ export function createVfx(opts) {
     },
 
     /**
+     * Lane ARSENAL: a glint of colour at (x, y): a soft glow, a small star (`rays` 0 for none) and a room
+     * light, with no ring and no particles. Charge build-up, the ready cue, muzzle flashes.
+     */
+    glint(x, y, radius, ramp, ticks, rays) {
+      const rp = ramp || R.neon_cyan, t = ticks > 0 ? ticks : 4;
+      addFlash(FLASH.GLOW, x, y, radius, rp, t, 0);
+      if (rays > 0) addFlash(FLASH.STAR, x, y, radius * 0.6, rp, t, rays);
+      light(x, y, radius * 2, rp, 1.4, t);
+    },
+
+    /**
      * The long saber ribbon of the reference: a flat orange streak with a hot core that trails
      * behind the attacker at hip height and thins to a point. It stays behind the body (the
      * crescent covers the front), so the hero is never painted over. (cx, cy) = chest.

@@ -28,6 +28,8 @@ import { ICON } from './icons.js';
 import { cue } from '../audio/cues.js';
 import { createTouch } from './touch.js';
 import { PAL, panel as stylePanel, button as styleButton, title as styleTitle, menuUnit } from './style.js';
+import { SPEAKERS } from './speech.js';
+import { CODE_TAB } from './codex.js';
 
 const COL = Object.freeze({
   void: 0x05070d, panel: 0x0a0e16, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff,
@@ -85,11 +87,13 @@ export function controlRows(bindings) {
 
 const SCREENS = {
   title: ['START RUN', 'SETTINGS'],
-  pause: ['RESUME', 'RESTART RUN', 'SETTINGS', 'QUIT TO TITLE'],
+  pause: ['RESUME', 'RESTART RUN', 'SETTINGS', 'QUIT TO TITLE', 'CODEX'],
+  codex: ['BACK'],
   death: ['NEW RUN', 'TITLE'],
   options: ['VOLUME', 'QUALITY', 'BACK'],
   map: ['CLOSE'], collector: ['BACK'], shop: ['BACK'], scroll: ['BACK'],
 };
+const CODEX_KEYS = [[ACTION.LEFT, 'l'], [ACTION.RIGHT, 'r'], [ACTION.UP, 'u'], [ACTION.DOWN, 'd']];
 const STUB_TITLE = { collector: 'COLLECTOR', shop: 'SHOP', scroll: 'STAT CHIP' };
 const MAX_STACK = 4;
 /** The compact layout: design size in units, and the view width (HUD units) under which it is used. */
@@ -157,6 +161,7 @@ export function createMenus(font, input, save, ui, opts) {
       if (item === 0) { menus.close(); call(o.onResume); }
       else if (item === 1) { menus.close(); call(o.onRestart); }
       else if (item === 2) menus.open('options');
+      else if (item === 4) { if (o.codex) o.codex.open(); menus.open('codex'); }
       else { depth = 0; menus.open('title'); call(o.onTitle); }
     } else if (name === 'death') {
       if (item === 0) { menus.close(); call(o.onRestart); }
@@ -184,6 +189,7 @@ export function createMenus(font, input, save, ui, opts) {
       if (tapX < hits[o5] || tapY < hits[o5 + 1] || tapX >= hits[o5] + hits[o5 + 2] || tapY >= hits[o5 + 1] + hits[o5 + 3]) continue;
       const code = hits[o5 + 4];
       if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
+      else if (name === 'codex' && code >= CODE_TAB) { if (o.codex) o.codex.tapCode(code); cue.move(); }
       else { cursors[d] = code; confirm(name, code); }
       return;
     }
@@ -241,7 +247,7 @@ export function createMenus(font, input, save, ui, opts) {
     ui.text('REVENANT', tx + 5 * 8 * ts, ty, COL.orange, 1, ts);
     ui.rect(tx, oy + 29 * mu, Math.round(tw * 0.36), mu, 0, COL.cyan, 1);
     ui.rect(tx + Math.round(tw * 0.36), oy + 29 * mu, tw - Math.round(tw * 0.36), mu, 0, COL.orange, 1);
-    cText('A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.', CW / 2, 35, COL.dim, 0, 1);
+    cText(menus.subline || 'A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.', CW / 2, 35, COL.dim, 0, 1);
     ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), ox + 18 * mu, oy + 62 * mu, 2 * mu, 0xffffff, 1);
     ui.frame(ox + 16 * mu, oy + 60 * mu, 56 * mu, 56 * mu, 4 * mu, mu, COL.line, 1);
     const cur = cursors[depth - 1];
@@ -261,10 +267,19 @@ export function createMenus(font, input, save, ui, opts) {
       cPanel('PAUSED', COL.cyan, 14, 20, 292, 130);
       const items = SCREENS.pause;
       for (let i = 0; i < 4; i++) button(items[i], 24 + (i & 1) * 138, 56 + (i >> 1) * 42, 134, 34, i, cur === i);
+      // lane STORY: the codex, a book glyph in the panel's corner
+      button('', 270, 23, 30, 24, 4, cur === 4);
+      ui.icon(ICON.CODEX, ox + 276 * mu, oy + 27 * mu, 2 * mu, PAL.amber, 1);
+    } else if (name === 'codex') {
+      compactBegin(0.86);
+      stylePanel(ui, ox + 8 * mu, oy + 4 * mu, 304 * mu, 162 * mu, mu, PAL.amber, 0.95);
+      if (o.codex) o.codex.draw(ui, font, mu, ox, oy, addHit, button);
+      button(SCREENS.codex[0], 110, 142, 100, 18, 0, true);
     } else if (name === 'death') {
       compactBegin(0.72, 0x12040a);
       cPanel('SIGNAL LOST', COL.red, 8, 8, 304, 154);
       cStats(40);
+      if (menus.deathLine) for (let i = 0; i < menus.deathLine.length; i++) cText(menus.deathLine[i], CW / 2, 83 + i * 9, COL.dim, 0, 1);
       button(SCREENS.death[0], 24, 106, 134, 36, 0, cur === 0);
       button(SCREENS.death[1], 162, 106, 134, 36, 1, cur === 1);
     } else if (name === 'options') {
@@ -289,12 +304,14 @@ export function createMenus(font, input, save, ui, opts) {
 
   function compactWin(ticks) {
     compactBegin(0.8);
-    cPanel('RUN COMPLETE', COL.cyan, 8, 8, 304, 154);
-    cText('THE FOREMAN IS DOWN.', CW / 2, 40, COL.dim, 0, 1);
-    cStats(56);
+    const nb = Math.min(3, menus.ending.length);
+    cPanel('RUN COMPLETE', COL.cyan, 8, 3, 304, 165);
+    cText('THE FOREMAN IS DOWN.', CW / 2, 27, COL.dim, 0, 1);
+    endingBeats(ticks, ox + 14 * mu, oy + 38 * mu, 292 * mu, mu, 20);
+    cStats(nb ? 40 + nb * 20 : 56);
     const ready = ticks > 45;
-    styleButton(ui, ox + 50 * mu, oy + 112 * mu, 220 * mu, 34 * mu, mu, ready, COL.orange);
-    cText(isTouch() ? 'TAP: BACK TO THE TITLE' : 'SPACE: BACK TO THE TITLE', CW / 2, 125, ready ? COL.white : COL.dim, 0, 1);
+    styleButton(ui, ox + 50 * mu, oy + 146 * mu, 220 * mu, 18 * mu, mu, ready, COL.orange);
+    cText(isTouch() ? 'TAP: BACK TO THE TITLE' : 'SPACE: BACK TO THE TITLE', CW / 2, 151, ready ? COL.white : COL.dim, 0, 1);
   }
 
   /** The map has a keyboard footer; on touch a plate at the top says how to leave it. */
@@ -364,7 +381,7 @@ export function createMenus(font, input, save, ui, opts) {
     const ly = ty + 11 * ts + 2 * u;
     ui.rect(tx, ly, Math.round(tw * 0.36), 2 * u, 0, COL.cyan, 1);
     ui.rect(tx + Math.round(tw * 0.36), ly, tw - Math.round(tw * 0.36), 2 * u, 0, COL.orange, 1);
-    center('A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.', (L + R) / 2, ly + 8 * u, COL.dim, 0, u);
+    center(menus.subline || 'A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.', (L + R) / 2, ly + 8 * u, COL.dim, 0, u);
     const top = ly + 30 * u;
     const narrow = W < 560 * u;
     const mx = L + Math.round(W * (narrow ? 0.06 : 0.1));
@@ -390,10 +407,11 @@ export function createMenus(font, input, save, ui, opts) {
 
   function drawDeath(u) {
     dim(0.72, 0x12040a);
-    const w = 300 * u, h = 220 * u;
+    const dl = menus.deathLine, w = 300 * u, h = (dl ? 246 : 220) * u;
     const y = drawPanel('SIGNAL LOST', COL.red, w, h, u);
     const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u;
-    const ry = drawStats(x, y + 58 * u, cw, u);
+    let ry = drawStats(x, y + 58 * u, cw, u);
+    if (dl) { for (let i = 0; i < dl.length; i++) center(dl[i], (ui.left + ui.right) / 2, ry + 18 * u + i * 10 * u, COL.dim, 0, u); ry += 26 * u; }
     drawItems('death', x + 30 * u, ry + 24 * u, u, u > 1 ? u : 1);
     footer(u);
   }
@@ -401,11 +419,12 @@ export function createMenus(font, input, save, ui, opts) {
   /** The run-complete screen: the stats of the run (menus.stats) and the way out. */
   function drawWinScreen(ticks, u) {
     dim(0.8);
-    const w = 300 * u, h = 192 * u;
+    const nb = Math.min(3, menus.ending.length), w = 300 * u, h = (192 + nb * 22) * u;
     const y = drawPanel('RUN COMPLETE', COL.cyan, w, h, u, 2);
     const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u;
     center('THE FOREMAN IS DOWN.',(ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
-    const ry = drawStats(x, y + 62 * u, cw, u);
+    endingBeats(ticks, x - 12 * u, y + 60 * u, cw + 24 * u, u);
+    const ry = drawStats(x, y + (62 + nb * 22) * u, cw, u);
     const ready = ticks > 45, by = ry + 24 * u, bw = 210 * u, bx = (ui.left + ui.right - bw) >> 1;
     styleButton(ui, bx, by - 5 * u, bw, 19 * u, u, ready, COL.orange);
     center('SPACE: BACK TO THE TITLE', (ui.left + ui.right) / 2, by + u, ready ? COL.white : COL.dim, 0, u);
@@ -427,7 +446,26 @@ export function createMenus(font, input, save, ui, opts) {
     return ry;
   }
 
+  /**
+   * Lane STORY: the run-complete screen's ending, one beat after another (menus.ending: [{ lines, speaker }]),
+   * each typed in after the one before, its speaker's glyph at the left. In a box of width w at (x, y).
+   */
+  function endingBeats(ticks, x, y, w, s, gap) {
+    const list = menus.ending;
+    for (let i = 0; i < list.length && i < 3; i++) {
+      const b = list[i], t0 = i * 70, k = ticks - t0;
+      if (k < 0) break;
+      const sp = SPEAKERS[b.speaker] || SPEAKERS.none, by = y + i * (gap || 22) * s;
+      const a = k < 12 ? k / 12 : 1;
+      if (sp.icon >= 0) ui.icon(sp.icon, x + 2 * s, by + s, s, sp.rgb, a);
+      let left = Math.floor(k * 1.2);
+      for (let j = 0; j < b.lines.length && left > 0; j++) { font.drawCount(ui.batcher, b.lines[j], left, x + 16 * s, by + j * 9 * s, sp.rgb, 0, s, a); left -= b.lines[j].length; }
+    }
+  }
+
   const menus = {
+    /** Lane STORY: the death screen's line ([l1, l2] or null), the title's sub line ('' = default), the ending beats. */
+    deathLine: null, subline: '', ending: [],
     /** Numbers for the death screen. Set the fields; the object is never replaced. */
     stats: { timeTicks: 0, kills: 0, rooms: 0, bits: 0, cells: 0, seed: 0 },
     /** Name of the open screen, '' when none. */
@@ -471,8 +509,11 @@ export function createMenus(font, input, save, ui, opts) {
       }
       if (tapOn) { applyTap(); return depth > 0; }
       const name = stack[depth - 1], n = SCREENS[name].length, d = depth - 1;
-      if (input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }
-      if (input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); if (n > 1) cue.move(); }
+      if (name === 'codex' && o.codex) {
+        for (const [a, k] of CODEX_KEYS) if (input.pressed(a)) { eat(a); o.codex.key(k); cue.move(); }
+      }
+      if (name !== 'codex' && input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }
+      if (name !== 'codex' && input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); if (n > 1) cue.move(); }
       if (name === 'map' && input.pressed(ACTION.MAP)) { eat(ACTION.MAP); enterLatch = 0; back(); return depth > 0; }
       if (name === 'options') {
         if (input.pressed(ACTION.LEFT)) { changeValue(cursors[d], -1); eat(ACTION.LEFT); }
@@ -500,6 +541,7 @@ export function createMenus(font, input, save, ui, opts) {
       else if (name === 'title') drawTitle(u);
       else if (name === 'death') drawDeath(u);
       else if (name === 'map') { if (ui.mapOverlay) ui.mapOverlay(); if (isTouch()) mapCloseHint(); }
+      else if (name === 'codex') { hitScreen = name; compactScreen(name); }
       else if (name === 'pause') {
         dim(0.6);
         const w = 240 * u, h = 170 * u, y = drawPanel('PAUSED', COL.cyan, w, h, u);

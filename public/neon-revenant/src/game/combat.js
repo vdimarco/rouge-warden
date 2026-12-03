@@ -54,6 +54,8 @@ export function loadWeapon(json) {
       // Lane LOOT: ticks of stun a hit puts on a non-player target (half on an elite), a forward step
       // when the attack starts (px/s), and for crit rule 'close' the distance in px that crits.
       stun: a.stun | 0, lunge: +a.lunge || 0, critRange: +json.critRange || 0,
+      // FIX8: a charged lunge that dashes through (the katana) instead of stopping at the first enemy it reaches.
+      through: !!a.through,
     };
   });
   const def = Object.assign({}, json, { attacks, crit });
@@ -125,6 +127,12 @@ export function createCombat(world, spatial, bus, opts) {
         refreshRect(owner); refreshRect(target);
         const d = (rx[target] + rw[target] * 0.5) - (rx[owner] + rw[owner] * 0.5);
         return (d < 0 ? -d : d) <= def.critRange;
+      }
+      case 'far': {                           // lane ARSENAL (Filament Bow): crits from at least critRange px away
+        if (owner < 0) return false;
+        refreshRect(owner); refreshRect(target);
+        const d = (rx[target] + rw[target] * 0.5) - (rx[owner] + rw[owner] * 0.5);
+        return (d < 0 ? -d : d) >= def.critRange;
       }
       default: return false;
     }
@@ -275,6 +283,33 @@ export function createCombat(world, spatial, bus, opts) {
 
     /** Closes every window an owner has open (interrupt, death). */
     closeOwner(ownerId) { for (let h = 0; h < MAX_HITS; h++) if (hOpen[h] && hOwner[h] === ownerId) { hOpen[h] = 0; hDef[h] = null; } },
+
+    /**
+     * FIX8: widen an open window's sweep back over a lunge. dx is how far (px, signed) the owner moved since the
+     * lunge began; the first resolve() then tests the union of the box there and the box now, so a target the
+     * lunge passed before the window opened is still hit.
+     */
+    sweepBack(handle, dx) {
+      if (handle < 0 || handle >= MAX_HITS || !hOpen[handle]) return;
+      boxWorld(hOwner[handle], hDef[handle].boxes[hBox[handle]]);
+      const p = handle * 4;
+      hPrev[p] = _r[0] - dx; hPrev[p + 1] = _r[1]; hPrev[p + 2] = _r[0] - dx + _r[2]; hPrev[p + 3] = _r[1] + _r[3]; hHas[handle] = 1;
+    },
+
+    /**
+     * FIX8: id of the first live target of another team (not neutral) whose hurtbox overlaps (x, y, w, h), else -1.
+     * Read only: hits nothing.
+     */
+    anyIn(x, y, w, h, myTeam) {
+      for (let i = 0; i < listN; i++) {
+        const t = list[i];
+        if (!alive[t] || team[t] === myTeam || team[t] === TEAM.NEUTRAL) continue;
+        refreshRect(t);
+        if (rx[t] >= x + w || rx[t] + rw[t] <= x || ry[t] >= y + h || ry[t] + rh[t] <= y) continue;
+        return t;
+      }
+      return -1;
+    },
 
     /** World rect of an open window's box this tick: out = x, y, w, h. For debug views. */
     hitRect(handle, out) {
