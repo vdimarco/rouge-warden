@@ -5,7 +5,8 @@
 // Movement numbers: config.PLAYER (G1). Health, shield, energy: config.COMBAT (G2). Ladders: G5.
 // Assists (player.assists, each a boolean that can be switched at run time):
 //   coyote, buffer, corner, stepUp, ledgeClimb, ledgeSnap, autoFace, rollCancel
-// Jump priority: ledge climb > ground jump > coyote jump > wall jump > double jump.
+// Jump priority: ledge climb > down slam (airborne, Down held) > ground jump > coyote jump > wall jump > double jump.
+// Down slam: a short hang, a straight dive the hero cannot be hit out of, and a shockwave where he lands.
 //
 // createPlayer(world, actors, animator, input, deps)
 //   deps (each also looked up on `world` when missing; all but tiles are optional):
@@ -20,12 +21,13 @@ import { PLAYER, INPUT, COMBAT, ASSISTS, TILE as TS, TICK_RATE } from '../config
 import { ACTION, ANIM, CANCEL, CLIP_EVENT, EVENT, TILE, TEAM, ENTITY, ACTOR_FLAG, RUNE, DMG_FLAG } from '../contracts.js';
 import { rigAttachIndex } from '../art/rig.js';
 import { EMITTER } from './particles.js';
+import { loadWeapon } from './combat.js';
 
 export const PSTATE = Object.freeze({ IDLE: 0, RUN: 1, JUMP: 2, FALL: 3, LAND: 4, ROLL: 5, LADDER: 6, LEDGE: 7, ATTACK: 8, SHOOT: 9, PARRY: 10, HURT: 11, DEAD: 12, USE: 13 });
 export const PSTATE_NAMES = Object.freeze(['idle', 'run', 'jump', 'fall', 'land', 'roll', 'ladder', 'ledge', 'attack', 'shoot', 'parry', 'hurt', 'dead', 'use']);
 
-const M = { FREE: 0, ROLL: 1, LADDER: 2, LEDGE: 3, ATTACK: 4, SHOOT: 5, PARRY: 6, HURT: 7, DEAD: 8, USE: 9 };
-const M_TO_STATE = [PSTATE.IDLE, PSTATE.ROLL, PSTATE.LADDER, PSTATE.LEDGE, PSTATE.ATTACK, PSTATE.SHOOT, PSTATE.PARRY, PSTATE.HURT, PSTATE.DEAD, PSTATE.USE];
+const M = { FREE: 0, ROLL: 1, LADDER: 2, LEDGE: 3, ATTACK: 4, SHOOT: 5, PARRY: 6, HURT: 7, DEAD: 8, USE: 9, SLAM: 10 };
+const M_TO_STATE = [PSTATE.IDLE, PSTATE.ROLL, PSTATE.LADDER, PSTATE.LEDGE, PSTATE.ATTACK, PSTATE.SHOOT, PSTATE.PARRY, PSTATE.HURT, PSTATE.DEAD, PSTATE.USE, PSTATE.FALL];
 const BODY = ACTOR_FLAG.GRAVITY | ACTOR_FLAG.COLLIDE_TILES | ACTOR_FLAG.COLLIDE_SOLIDS | ACTOR_FLAG.ONEWAY | ACTOR_FLAG.RIDER | ACTOR_FLAG.PUSHABLE;
 
 // Timers and other per-tick doubles, in one Float64Array (no boxed numbers in the hot path).
@@ -33,7 +35,8 @@ const T = {
   COYOTE: 0, DROP: 1, ROLL: 2, ROLL_CD: 3, HURT: 4, IFRAME: 5, SHIELD_DELAY: 6, ENERGY: 7, RALLY_DELAY: 8,
   HEAT: 9, HEAT_IDLE: 10, LEDGE: 11, LEDGE_CD: 12, LADDER_CD: 13, PARRY: 14, USE: 15, SKILL_CD: 16,
   LX0: 17, LY0: 18, LX1: 19, LY1: 20, WALL_LOCK: 21, WALL_T: 22, WALL_COYOTE: 23, PREV_X: 24, PREV_Y: 25,
-  FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, SKILL2_CD: 32, COUNT: 33,
+  FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, SKILL2_CD: 32,
+  SLAM: 33, SLAM_Y: 34, SLAM_REC: 35, COUNT: 36,
 };
 // Slag (round 6): 12 instead of 20, and a hit pops the hero up and out toward the nearer bank.
 // The old knock (120 px/s back, 140 up) peaked 12 px, under the 16 px pit, so the hero sat in
@@ -42,6 +45,16 @@ const HAZARD_DAMAGE = 12, HAZARD_POP_X = 150, HAZARD_POP_Y = 300, HAZARD_POP_TIM
 const LADDER_EXIT_SAFE = 10 / TICK_RATE;   // s of protection after climbing off the top of a ladder
 const AIR_DASH_SCALE = 1.15;               // lane LOOT: an air roll with the air dash augment (a plain one is PLAYER.airRollScale)
 const ARC_SAMPLES = 9;
+// Down slam. Times in s, speed in px/s, distances in px.
+const SLAM_HANG = 0.09, SLAM_SPEED = 620, SLAM_RECOVER = 0.2, SLAM_MAX_TIME = 2;
+const SLAM_MIN_HEIGHT = 20;                // no slam closer to the floor than this: the press stays a jump
+const SLAM_BIG_FALL = 56;                  // a dive this long lands the big shockwave
+const SLAM_RADIUS = 44, SLAM_BIG_RADIUS = 60;
+const slamHit = { startup: 0, active: 0, recovery: 0, knockY: 200, flags: ['EXPLOSION', 'UNBLOCKABLE'] };
+const SLAM_DEF = loadWeapon({ id: 'down_slam', attacks: [
+  Object.assign({ damage: 22, kind: 'light', knockX: 150, breach: 40, stun: 30 }, slamHit),
+  Object.assign({ damage: 38, kind: 'heavy', knockX: 220, breach: 80, stun: 60 }, slamHit),
+] });
 const NULL_BUS = { emit() {} };
 
 function approach(v, target, maxDelta) { return v < target ? Math.min(v + maxDelta, target) : Math.max(v - maxDelta, target); }
@@ -356,6 +369,45 @@ export function createPlayer(world, actors, animator, input, deps) {
     return true;
   }
 
+  /** True when nothing to land on lies within SLAM_MIN_HEIGHT under the feet. */
+  function highEnoughToSlam() {
+    const feet = a.y[actor] + a.h[actor];
+    const txL = Math.floor(a.x[actor] / TS), txR = Math.floor((a.x[actor] + a.w[actor] - 1) / TS);
+    for (let ty = Math.ceil(feet / TS); ty * TS <= feet + SLAM_MIN_HEIGHT; ty++) {
+      if (tiles.solidCell(txL, ty) || tiles.solidCell(txR, ty) || tiles.onewayCell(txL, ty) || tiles.onewayCell(txR, ty)) return false;
+    }
+    return true;
+  }
+
+  function startSlam() {
+    input.consume(ACTION.JUMP);
+    setMode(M.SLAM);
+    t[T.SLAM] = 0; t[T.SLAM_REC] = 0; t[T.SLAM_Y] = a.y[actor]; t[T.COYOTE] = 0; t[T.GLITCH] = 0;
+    a.vx[actor] = 0; a.vy[actor] = 0;
+    popT = 0;
+    setAnim(ANIM.FALL);
+    sfx('jump', 1);
+    p.slams++;
+  }
+
+  /** The dive reached the floor: the shockwave, then a short crouch. */
+  function slamImpact() {
+    const x = a.x[actor] + a.w[actor] / 2, y = a.y[actor] + a.h[actor];
+    const big = a.y[actor] - t[T.SLAM_Y] >= SLAM_BIG_FALL ? 1 : 0;
+    const radius = big ? SLAM_BIG_RADIUS : SLAM_RADIUS;
+    t[T.SLAM_REC] = SLAM_RECOVER;
+    if (combat) combat.explosion(x, y - 8, radius, SLAM_DEF.attacks[big], TEAM.PLAYER, id);
+    if (vfx) {
+      const ramp = vfx.ramps ? (vfx.ramps.flame || 0) : 0;
+      if (vfx.burst) vfx.burst(x, y - 4, radius, ramp, big ? 16 : 12);
+      if (vfx.hitSpark) { vfx.hitSpark(x - 10, y - 2, -1, -0.5, 2); vfx.hitSpark(x + 10, y - 2, 1, -0.5, 2); }
+    }
+    if (particles && EM) { particles.emit(EM.DUST, x - 8, y - 1, -1, -0.5, 10); particles.emit(EM.DUST, x + 8, y - 1, 1, -0.5, 10); }
+    if (camera) camera.shake(big ? 0.5 : 0.3);
+    sfx('explosion', big ? 0.7 : 0.45);
+    if (!playAnim(ANIM.LAND)) setAnim(ANIM.IDLE);
+  }
+
   /** True when column tx holds a ladder cell in the body's rows (plus `reach` px under the feet). */
   function ladderInColumn(tx, reach) {
     const ty0 = Math.floor(a.y[actor] / TS), ty1 = Math.floor((a.y[actor] + a.h[actor] - 1 + reach) / TS);
@@ -513,7 +565,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     /** Set by the interact system while the hero stands in an interact zone: E then interacts and skill 2 does not fire (G17). */
     inInteractZone: false,
     /** Counters for tests, stats screens and the HUD. */
-    jumps: 0, rolls: 0, attacks: 0, shots: 0, ledgeClimbs: 0, skillsUsed: 0, damageTaken: 0,
+    jumps: 0, slams: 0, rolls: 0, attacks: 0, shots: 0, ledgeClimbs: 0, skillsUsed: 0, damageTaken: 0,
     /** @type {((name:string, ev:object) => void) | null} extra handler for clip VFX events */
     onVfx: null,
 
@@ -554,6 +606,8 @@ export function createPlayer(world, actors, animator, input, deps) {
     get vx() { return a.vx[actor]; },
     get vy() { return a.vy[actor]; },
     get grounded() { return grounded; },
+    /** True from the hang of a down slam until its landing crouch ends. */
+    get slamming() { return mode === M.SLAM; },
     get stateName() { return PSTATE_NAMES[p.state]; },
     /** Blaster heat 0..1 and the overheat lock. */
     get heat() { return t[T.HEAT]; },
@@ -562,7 +616,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     get combo() { return mode === M.ATTACK ? combo : -1; },
     /** True while a melee hit window is open. */
     get hitActive() { return hitHandle >= 0 || (mode === M.ATTACK && atkPhase === 1); },
-    get invulnerable() { return t[T.IFRAME] > 0 || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd) || mode === M.LEDGE; },
+    get invulnerable() { return t[T.IFRAME] > 0 || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd) || mode === M.LEDGE || mode === M.SLAM; },
     get weapons() { return { melee: weaponMelee, ranged: weaponRanged, skill1, skill2, medkit: medkitDef }; },
     /** Cooldown left on skills, seconds (slot 1, slot 2). */
     get skillCooldown() { return t[T.SKILL_CD]; },
@@ -939,6 +993,21 @@ export function createPlayer(world, actors, animator, input, deps) {
         else vx = approach(vx, axDir * runSpeed * 0.6, PLAYER.airAccel * 0.5 * dt);
         if (mode === M.PARRY) { t[T.PARRY] -= dt; if (an.done || t[T.PARRY] <= 0) setMode(M.FREE); }
         else if (mode !== M.USE && (an.done || (axDir !== 0 && (an.cancelMask & CANCEL.MOVE) !== 0))) setMode(M.FREE);
+      } else if (mode === M.SLAM) {
+        vx = 0;
+        if (t[T.SLAM_REC] > 0) {                                          // the landing crouch
+          t[T.SLAM_REC] -= dt;
+          if (t[T.SLAM_REC] <= 0) setMode(M.FREE);
+        } else {
+          t[T.SLAM] += dt;
+          if (t[T.SLAM] < SLAM_HANG) { vy = 0; hover = true; }
+          else {
+            vy = SLAM_SPEED;
+            t[T.GLITCH] -= 1;
+            if (t[T.GLITCH] <= 0 && vfx && vfx.glitchTrail) { t[T.GLITCH] = 2; vfx.glitchTrail(id, a.x[actor] + a.w[actor] / 2 - 9, a.y[actor] - 14, 18, 26); }
+            if (t[T.SLAM] > SLAM_MAX_TIME) setMode(M.FREE);
+          }
+        }
       } else if (mode === M.HURT) {
         vx = approach(vx, 0, (grounded ? COMBAT.knockFriction : PLAYER.airDecel) * dt);
       } else {
@@ -967,7 +1036,9 @@ export function createPlayer(world, actors, animator, input, deps) {
         return;
       }
       const wantJump = p.assists.buffer ? input.buffered(ACTION.JUMP, INPUT.jumpBuffer) : input.pressed(ACTION.JUMP);
-      if (wantJump && mode !== M.HURT && mode !== M.USE && canAct(CANCEL.JUMP)) {
+      if (wantJump && !grounded && input.down(ACTION.DOWN) && mode !== M.HURT && mode !== M.USE && canAct(CANCEL.JUMP) && highEnoughToSlam()) {
+        startSlam();
+      } else if (wantJump && mode !== M.HURT && mode !== M.USE && canAct(CANCEL.JUMP)) {
         const onFloor = grounded || t[T.COYOTE] > 0;
         if (onFloor && input.down(ACTION.DOWN) && grounded) {
           // Down + Jump drops through a one-way (or a ladder top); on solid ground it is a plain jump.
@@ -1009,6 +1080,7 @@ export function createPlayer(world, actors, animator, input, deps) {
           }
         } else if (t[T.WALL_COYOTE] > 0) t[T.WALL_COYOTE] -= dt;
       }
+      if (mode === M.SLAM) maxFall = SLAM_SPEED;
       if (water) maxFall = PLAYER.waterMaxFall;
 
       move(vx, vy, dt, water, maxFall);
@@ -1019,6 +1091,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         bus.emit(EVENT.LAND, id, p.x, p.y, t[T.FALL_SPEED]);
         if (feel) feel.land(p.x, p.y, t[T.FALL_SPEED]);
       }
+      if (mode === M.SLAM && t[T.SLAM_REC] <= 0 && t[T.SLAM] >= SLAM_HANG && nowGround) slamImpact();
       if (mode === M.FREE) {
         const s = an.state;
         if (!nowGround) {
@@ -1080,7 +1153,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       combat.hp[id] = p.hp;
       // combat.resolve() counts i-frames down before it tests hits, so 2 means "this tick".
       // Only the roll and the ledge climb count as a dodge; hurt i-frames are refused by takeDamage.
-      if ((mode === M.LEDGE || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd)) && combat.iframe[id] < 2) combat.iframe[id] = 2;
+      if ((mode === M.LEDGE || mode === M.SLAM || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd)) && combat.iframe[id] < 2) combat.iframe[id] = 2;
     }
   }
 
