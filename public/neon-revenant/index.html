@@ -26,6 +26,16 @@
   #games span { padding: 4px 8px; border: 1px solid #35d6e8; background: rgba(5, 7, 13, 0.75); color: #35d6e8;
                 font: 700 11px/1.2 monospace; letter-spacing: 0.1em; }
   #games:hover span, #games:focus-visible span { border-color: #ff7a1a; color: #ff7a1a; }
+  /* Phones, during a run: the top centre holds the area title and the item card, so the button steps aside. */
+  @media (pointer: coarse) {
+    body.playing #games { z-index: 11; left: calc(env(safe-area-inset-left, 0px) + 6px); transform: none; opacity: 0.55; }
+  }
+  @media (pointer: coarse) and (orientation: landscape) {
+    body.playing #games { top: 40px; }
+  }
+  @media (pointer: coarse) and (orientation: portrait) {
+    body.playing #games { top: calc(env(safe-area-inset-top, 0px) + 56.25vw + 8px); }
+  }
 </style>
 <script>
   // Give the address its trailing slash, so the game list knows which cabinet this is.
@@ -40,6 +50,11 @@
 <script>
   (() => {
     const button = document.getElementById('games');
+    setInterval(() => {
+      let playing = false;
+      try { playing = !!window.__pv && window.__pv.run().screen === ''; } catch (e) { /* still booting */ }
+      document.body.classList.toggle('playing', playing);
+    }, 200);
     // The button never takes focus, so Space and Enter stay with the game.
     button.addEventListener('mousedown', (e) => e.preventDefault());
     // Pause a run before the game list covers it. With a menu already open, nothing is sent.

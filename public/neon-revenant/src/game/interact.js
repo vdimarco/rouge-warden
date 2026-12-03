@@ -1,6 +1,6 @@
 // game/interact.js: things the player uses with E, and breakable props. Lane L, then R5-meta.
 //
-//   portal    walk into the oval and press E: run.usePortal(index) (iris wipe, room swap). An exit
+//   portal    walk into the oval (no button): run.usePortal(index) (iris wipe, room swap). An exit
 //             behind a rune the player lacks stays shut and prompts "NEEDS <RUNE>"; an open exit
 //             prompts where it leads.
 //   runeAltar usable once the room holds no enemy (the elite guard): interact.onRune(bit)
@@ -36,6 +36,8 @@ export const INTERACT_TUNE = Object.freeze({
   capacity: 96,
   messageTicks: 240,
   portalReachX: 14, portalReachUp: 40, portalReachDown: 6,
+  doorWalkX: 10,                    // walking this close to an open door's centre goes through it
+  doorArmTicks: 12,                 // ticks away from a door before it takes you (so arriving never bounces back)
   useReachX: 18, useReachY: 22,
   crateDamage: 40,
   crateW: 16, crateH: 16,
@@ -121,6 +123,7 @@ export function createInteract(world, deps) {
   const x = new Float32Array(cap);
   const y = new Float32Array(cap);
   const timer = new Int16Array(cap);
+  const away = new Uint8Array(cap);                // doors: ticks the player has been clear of this one
   const slot = new Int16Array(cap).fill(-1);       // index into room.state.used, or -1
   const entity = new Int32Array(cap).fill(-1);     // world entity (crates), or -1
   const data = new Array(cap).fill(null);
@@ -242,6 +245,7 @@ export function createInteract(world, deps) {
   function openChest(i) {
     const cx = x[i], cy = y[i] - 10;
     markUsed(i);
+    if (interact.onChestOpen) interact.onChestOpen(cx, y[i], slot[i], kind[i] === IKIND.CURSED_CHEST);   // lane LOOT: a weapon or skill too
     const p = d.pickups;
     if (!p) return;
     const dat = data[i];
@@ -283,6 +287,11 @@ export function createInteract(world, deps) {
     hasRune: null,
     onUsed: null,
     portalLocked: null,
+    /** Lane LOOT: (x, y, slot, cursed) => void when a chest opens (feet x, y of the chest). */
+    onChestOpen: null,
+    /** Lane STORY: (x, y) => string, the line a terminal shows ('' = its own); storyLine is true while that line is the story's. */
+    onTerminal: null,
+    storyLine: false,
 
     /**
      * @param {string} kindName  one of contracts.INTERACT_KINDS, 'box', or 'crate' / 'barrel' (explosive)
@@ -291,6 +300,7 @@ export function createInteract(world, deps) {
      * @returns {number} slot id, or -1 when full or the kind is unknown
      */
     register(kindName, px, py, dat) {
+      if (interact.count < cap) away[interact.count] = 0;
       let k = INTERACT_KINDS.indexOf(kindName);
       if (k < 0) { if (CRATE_NAMES[kindName]) k = CRATE_NAMES[kindName]; else return -1; }
       if (interact.count >= cap) return -1;
@@ -321,7 +331,7 @@ export function createInteract(world, deps) {
       for (let p = 0; p < portals.length; p++) {
         anchorPos(portals[p], units, pos2);
         const pt = portals[p];
-        interact.register('portal', pos2[0], pos2[1], { index: p, role: portalRole(pt.role), rune: pt.rune | 0, locked: !!pt.locked, to: pt.to || '' });
+        interact.register('portal', pos2[0], pos2[1], { index: p, role: portalRole(pt.role), rune: pt.rune | 0, locked: !!pt.locked, to: pt.to || '', side: pt.side === 'L' ? -1 : pt.side === 'R' ? 1 : 0 });
       }
       const list = room.interact || [];
       for (let j = 0; j < list.length; j++) {
@@ -378,7 +388,11 @@ export function createInteract(world, deps) {
         const idx = data[i] ? data[i].index : -1;
         if (!interact.onPortal || !interact.onPortal(idx)) return false;
       } else if (k === IKIND.TERMINAL) {
-        interact.message = (data[i] && data[i].text) || LORE[0];
+        // Lane STORY: the story picks the line (bible 11.5 terminals) and shows it as a bubble; the room's own
+        // line is the fallback when there is no story or it has nothing for this biome.
+        const told = interact.onTerminal ? interact.onTerminal(x[i], y[i]) : '';
+        interact.storyLine = !!told;
+        interact.message = told || (data[i] && data[i].text) || LORE[0];
         interact.messageTicks = T.messageTicks;
         if (state[i] === ISTATE.IDLE) markUsed(i);
       } else if (k === IKIND.CHEST || k === IKIND.CURSED_CHEST) {
@@ -395,9 +409,12 @@ export function createInteract(world, deps) {
     /**
      * One tick. (px, py) is the player's bottom centre. `pressed` is input.pressed(ACTION.INTERACT).
      * Sets focus and prompt; uses the focused thing when pressed.
+     * `walk` (FIX7): the direction the player is steering on purpose, -1 left, 1 right, 0 none (also 0 while
+     * rolling, blinking or knocked back). An open door takes the hero only when that is toward its wall.
+     * Left out (undefined) by callers that do not track intent, such as the lane L tests: any approach counts.
      * @returns {boolean} true when the press was used (G17: the player lane must then not fire skill 2)
      */
-    update(px, py, pressed) {
+    update(px, py, pressed, walk) {
       if (interact.messageTicks > 0 && --interact.messageTicks === 0) interact.message = '';
       let best = -1, bestD = 1e9;
       for (let i = 0; i < interact.count; i++) {
@@ -419,7 +436,7 @@ export function createInteract(world, deps) {
         const dx = px - x[i];
         const adx = dx < 0 ? -dx : dx;
         if (k === IKIND.PORTAL) {
-          if (adx > T.portalReachX || py < y[i] - T.portalReachUp || py > y[i] + T.portalReachDown) continue;
+          if (adx > T.portalReachX || py < y[i] - T.portalReachUp || py > y[i] + T.portalReachDown) { if (away[i] < T.doorArmTicks) away[i]++; continue; }
         } else {
           const dy = py - y[i];
           if (adx > T.useReachX || dy > T.useReachY || dy < -T.useReachY) continue;
@@ -441,6 +458,14 @@ export function createInteract(world, deps) {
       }
       interact.focusLocked = locked;
       interact.prompt = verb; interact.promptNoun = noun;
+      // Doors need no button: an open one takes the player who walks into it.
+      // A door in a side wall is entered by steering toward that wall (the hero may stand past its centre).
+      const side = bk === IKIND.PORTAL && bd ? bd.side | 0 : 0;
+      const meant = walk === undefined || (walk !== 0 && (side !== 0 ? walk === side : (x[best] - px) * walk >= 0));
+      if (bk === IKIND.PORTAL && !locked && !pressed && meant && away[best] >= T.doorArmTicks && bestD <= T.doorWalkX) {
+        if (interact.use(best)) away[best] = 0;
+        return false;
+      }
       if (!pressed || locked) return false;
       return interact.use(best);
     },

@@ -21,6 +21,12 @@ export const REQUIRED_SOUNDS = Object.freeze([
   'explosion', 'crate_break',
   'pickup_bit', 'pickup_cell', 'portal_enter',
   'ui_move', 'ui_select', 'medkit',
+  // lane LOOT (src/data/sfx/loot.json)
+  'katana_swing', 'baton_swing', 'baton_zap', 'scatter_shot', 'rail_shot', 'emp_pulse', 'sentry_fire', 'blink',
+  'mine_arm', 'cryo_blast', 'flame_wave', 'overdrive', 'augment_pick', 'item_take', 'chain_zap',
+  // lane ARSENAL (src/data/sfx/loot.json): new weapons, skills, and the charge cues
+  'bow_shot', 'frost_hit', 'disc_throw', 'disc_hit', 'bolt_shot', 'bolt_beep', 'hose_burst', 'launcher_thump', 'lash_crack',
+  'turret_fire', 'aegis_up', 'aegis_block', 'fan_throw', 'charge_ready', 'charge_release', 'charged_shot',
 ]);
 
 /** Priority classes (research 06, 10.5). A voice is only stolen by an equal or higher class. */

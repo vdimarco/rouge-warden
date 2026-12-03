@@ -1,0 +1,43 @@
+{
+ "id": "uc_boss_lock_01",
+ "biome": "undercroft",
+ "type": "exit",
+ "w": 36,
+ "h": 17,
+ "note": "The Lock Chamber: the Lockkeeper's arena and the Undercroft's exit room (game/boss.js spliceBossArena puts it in the exit slot of every Undercroft level). Not in templates/index.json: keep it out of the generator pool. Floor exit (Scaffold Row) on the right behind Lock 9's gate; the upper left exit (Neon Bazaar, Mag Grips) on the left platform. Two one-way side platforms 48 px up, a high middle platform 96 px up with a ladder: the answers to the anchor and the flood.",
+ "grid": [
+  "####################################",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBLBBBBBBBBBBBBBBBBLBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBB===H====BBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBHBBBBBBBBBBBBBBBBB#",
+  "#PBBBBBBBBBBBBBBBHBBBBBBBBBBBBBBBBB#",
+  "#========BBBBBBBBHBBBBBBB=======BBB#",
+  "#BBBLBBBBBBBBBBBBHBBBBBBBBBBBBLBBBB#",
+  "#PBBBBBBBBBBBBBBBHBBBBBBBsBBBBBBBBP#",
+  "####################################",
+  "####################################"
+ ],
+ "portals": [
+  {"x":1,"y":14,"side":"L","role":"in"},
+  {"x":34,"y":14,"side":"R","role":"exit"},
+  {"x":1,"y":11,"side":"L","role":"exit"}
+ ],
+ "spawns": [{"x":25,"y":14,"kind":"boss"}],
+ "loot": [],
+ "lights": [
+  {"x":9,"y":2,"colour":"neon_green","radius":150},
+  {"x":26,"y":2,"colour":"neon_green","radius":150},
+  {"x":4,"y":13,"colour":"neon_cyan","radius":96},
+  {"x":30,"y":13,"colour":"neon_green","radius":96}
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [{"x":10,"y":1,"w":16,"h":7,"tag":"view"}]
+}

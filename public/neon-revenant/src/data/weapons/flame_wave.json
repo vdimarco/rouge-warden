@@ -1,0 +1,19 @@
+{
+  "id": "flame_wave",
+  "name": "Flame Wave",
+  "type": "wave",
+  "slot": "skill",
+  "note": "Lane LOOT. A wall of fire runs along the floor in front of the hero at speed px/s for lifeTime s, height px tall, and stops at a wall or a drop. It burns each enemy it touches once, then they burn for burnTicks more (burnDamage every 20 ticks).",
+  "energyCost": 2,
+  "cooldown": 7,
+  "speed": 250,
+  "lifeTime": 0.8,
+  "height": 30,
+  "burnTicks": 120,
+  "burnDamage": 4,
+  "ramp": "flame",
+  "sound": "flame_wave",
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 22, "kind": "heavy", "knockX": 150, "knockY": 140, "breach": 40, "flags": ["BURN", "EXPLOSION"], "boxes": [] }
+  ]
+}

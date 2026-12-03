@@ -138,6 +138,8 @@ export function createUi(ctx, programs, batcher, font) {
     left: 0, top: 0, right: 480, bottom: 270, backW: 480, backH: 270,
     /** HUD unit in px: half a game pixel at even present scales, never under 1. */
     u: 1,
+    /** Backbuffer px per CSS px of the canvas (main.js sets it before begin); 1 when unknown. */
+    density: 1,
     /** The hud layer of this frame (viewToBackX / viewToBackY, scale). */
     layer: null,
     drawn: 0,
@@ -158,7 +160,9 @@ export function createUi(ctx, programs, batcher, font) {
       ui.left = Math.max(0, Math.round(layer.viewX)); ui.top = Math.max(0, Math.round(layer.viewY));
       ui.right = Math.min(layer.backW, Math.round(layer.viewX + layer.viewW));
       ui.bottom = Math.min(layer.backH, Math.round(layer.viewY + layer.viewH));
-      ui.u = Math.max(1, layer.uiScale >> 1);
+      // One unit is at least one CSS px: on a phone at devicePixelRatio 3 the backbuffer is 3x its CSS
+      // size, and a 1 px unit drew a HUD a third of the size it was designed at (FIX7, finding 2).
+      ui.u = Math.max(1, layer.uiScale >> 1, Math.ceil(ui.density - 0.25));
     },
 
     /** Filled rounded rectangle. */

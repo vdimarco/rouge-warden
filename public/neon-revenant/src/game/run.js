@@ -218,6 +218,7 @@ export function createRun(seed, meta, deps) {
     return {
       hp: Math.ceil(pl.hp), shield: Math.round(pl.shield || 0), energy: pl.energy || 0,
       chips: pl.chips ? [pl.chips[0], pl.chips[1], pl.chips[2]] : [0, 0, 0],
+      loot: run.lootRecord ? run.lootRecord() : undefined,          // lane LOOT: weapons, skills, augments, OVERDRIVE charge
     };
   }
 
@@ -227,6 +228,8 @@ export function createRun(seed, meta, deps) {
     if (!pl || !h) return;
     pendingHero = null;
     if (pl.chips && Array.isArray(h.chips)) for (let c = 0; c < 3; c++) while (pl.chips[c] < Math.min(99, h.chips[c] | 0)) applyScroll(pl, c);
+    // Lane LOOT: the carried items and augments first (an augment can raise the shield cap).
+    if (h.loot && run.restoreLoot) run.restoreLoot(h.loot, pl);
     if (h.hp > 0) pl.hp = Math.min(pl.maxHp, h.hp);
     if (typeof h.shield === 'number' && pl.maxShield !== undefined) pl.shield = Math.min(pl.maxShield, Math.max(0, h.shield));
     if (typeof h.energy === 'number') pl.energy = Math.min(COMBAT.energyPips, Math.max(0, h.energy));
@@ -281,6 +284,8 @@ export function createRun(seed, meta, deps) {
     safehouse: null,
     /** The hero and combat given to bindPlayer(). */
     player: null, combat: null,
+    /** Lane LOOT, set by the integrator: () => record of the loadout, and (record, player) => put it back. */
+    lootRecord: null, restoreLoot: null,
     timeTicks: 0, kills: 0,
     banked: 0,            // cells banked by this run
     lostCells: 0,         // cells lost at death (death screen)
@@ -542,6 +547,8 @@ export function createRun(seed, meta, deps) {
         return {
           t: rm.template || '', visited: st.visited, cleared: st.cleared, kills: st.kills,
           dead: Array.from(st.dead, (v) => v | 0), used: Array.from(st.used, (v) => v | 0), looted: Array.from(st.looted, (v) => v | 0), pickups: floor,
+          // lane LOOT: weapons and skills lying on this room's floor, and whether its starter item was placed
+          items: Array.isArray(st.items) ? st.items.map((it) => ({ id: it.id, x: it.x, y: it.y })) : [], seeded: !!st.seeded,
         };
       }) : [];
       return {
@@ -579,6 +586,8 @@ export function createRun(seed, meta, deps) {
             const s = saved[i], st = ensureRoomState(rm);
             st.visited = !!s.visited; st.cleared = !!s.cleared; st.kills = n(s.kills);
             for (const k of ['dead', 'used', 'looted', 'pickups']) st[k] = Array.isArray(s[k]) ? s[k].slice() : [];
+            st.items = Array.isArray(s.items) ? s.items.filter((it) => it && typeof it.id === 'string' && isFinite(it.x) && isFinite(it.y)).map((it) => ({ id: it.id, x: +it.x, y: +it.y })) : [];
+            st.seeded = !!s.seeded || st.visited;   // an old save: a room already seen gets no starter item
           });
         }
         run.cells = n(obj.cells); run.gold = n(obj.gold);
