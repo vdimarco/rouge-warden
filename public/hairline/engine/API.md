@@ -360,3 +360,25 @@ Files: `rig.js` (loadRig), `checks.js` (RIG.md section 7), `fk.js` (bones, FK, t
 
 **Not done here**
 16. RIG.md checks 5 (hero reads at 6x6) and 8 (compare IoU) are image tests for the tools builder. Check 6 is done (no antenna parts, fill at or below 85 percent on a CPU raster).
+
+## Decisions by integrator
+
+Owner: integrator. Code in `views/` (side, plan, solid, transitions, game, common), `content/` (rooms, rig JSON), `public/hairline/index.html`. Tests: `qa/hairline/views.test.mjs` (node), `views.e2e.mjs` (Playwright).
+
+**Run.** Serve `public/`, open `/hairline/`. Keys 1, 2, 3 switch views with a dither dissolve (30 ticks, a short exposure flash). `?test&scale=3&view=side|plan|solid&seed=N&quality=low|medium|high` gives `window.__hl` (section 7). `goto(view)` rebuilds that view (hero, particles, animator) and resets the tick. `switchView(id)` does the same as the keys.
+
+**Edits made to other owners' files (the minimum to join the pieces).**
+1. `render/shaders.js`, row order. The render G-buffer had row 0 at the bottom (GL order). The light module needs image order (row y = world y, decision 1 of light). The shape vertex shader, shape fragment `P`, built-in light `P`, the resolve dither and highlight offsets, the transition dither and the blit now use image order. The blit flips once.
+2. `render/index.js` `readPixels`: no flip any more (the texture is already top-down).
+3. `render/shaders.js` shape fragment: A1.A is now `mask | 128`. Bit 7 is the "normal z is positive" flag that the light module reads (light decision 3). The renderer flags (bit 0 outline, bit 1 noshadow, bit 2 occluder) are unchanged.
+4. `render/shaders.js` resolve: new uniform `uLit`. When 1 the light texture already holds final palette colours (the lighting module output). The resolve then only adds the 1 px outline over it. With the built-in light pass `uLit` is 0 and nothing changes.
+5. `render/index.js` `syncLighting`: before `lighting.pass` the renderer passes the frame's lights, occluders, ambient, rim colour and the ramp rows (`ramps.rowsHex()`, new in `render/palette.js`) to the lighting module, and gives `pass` the `origin` (snapped camera) and `bg` (clear colour). The light module owns its own light list, so views still only write `frame.lights`.
+6. `render/index.js`: `view: 'solid'` without `frame.solid` matrices is lit as `plan` (screen position plus a height). See the solid view below. `setLighting` re-sends the palette and the room SDF. `contextrestored` calls `lighting.rebuild()`.
+
+**Views.**
+- Side: `phys` side controller on the 40x17 room, `hero_side` rig, parallax pillars and traces, copper floor and dais, one way plates with a cyan strip, room SDF shadows, particles for sparks and dust. Hero fill light follows the hero.
+- Plan: 60x34 tiles of 8 px, `hero_top` rig with 8 facings, walls are `height` 24 rbox shapes, the SDF has `wallHeight` 24, a key light at the upper right gives shadows to the lower left. Copper traces are capsules on the floor.
+- Solid: no mesh pass yet. Boxes are projected on the CPU (orthographic 2:1 dimetric, `sx = x - z`, `sy = (x + z)/2 + y`, world y down) into three polygons each. A face gets a ramp step bias (top 200, left 120, right 66), so it reads as 3D. The sort key is `4*(x+z) - 2*y` of the box centre, the slab is pushed to the back. The `hero_3d` rig is drawn flat (`toShapes`), not with `toSolid`. The stack, glow layers and signal wires follow `transistor3d.jpg`. Shadows come from two screen space occluder rectangles (stack, hero). This is a stand-in for D8 (instanced meshes, one shadow map, contact shadows); real depth, matrices and `lighting.pass({solid})` are still open.
+- Transition: `renderer.transition.capture()`, swap the view, then `set({t, flash})` each sim tick (so `?test` is exact).
+
+**Limits.** The tool HUD (`games/hairline/tools/hud`) is outside `public/`, so it is not wired in. The hero in the plan view is 8 px wide as in the rig data (the reference shows a bigger hero); the rig owner can scale it. Auto quality is off in `?test`.
