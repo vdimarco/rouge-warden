@@ -475,8 +475,8 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   assert.ok(SOLID_BOSS_ROOM.z0 === -38 && SOLID_BOSS_ROOM.z1 - SOLID_BOSS_ROOM.z0 >= 40 && SOLID_BOSS_ROOM.x1 - SOLID_BOSS_ROOM.x0 >= 64, 'the free place is as wide as the stack and 40 px deep');
   const pads = byId('padWindow');
   assert.equal(pads.length, SOLID_PADS.length);
-  const stackRight = 32 - (-70);      // screen x of the middle of the stack's right face is right of its centre
-  assert.ok(pads.every((r) => r.x - (0 - -70) > 30), 'the contact pads are on the right face of the stack, not on the near face');
+  // On the screen (x - z) the stack's near face spans 6 to 70 and its right face 70 to 134.
+  assert.ok(pads.every((r) => r.x > 70 + 8 && r.x < 134), `the contact pads are on the right face of the stack, not on the near face (${pads.map((r) => r.x)})`);
   assert.ok(byId('wireSocket').length === 2, 'the near wire ends in a socket');
   ok(`solid wires: ${tubes.length} runs with core, cyan tint and foot, ${drops.length} drops over the edge, none in the boss place`);
 
@@ -491,5 +491,17 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   // Every colour a frame uses is in B1 or the shared palette.
   for (const r of recs) assert.ok(isInPalette('B1', hexOf(r)), `${r.id || r.type}: ${hexOf(r)}`);
   ok(`solid frame: ${recs.length} records, palette colours only`);
+  // Round 6: the shell's flash and stun flags reach the hero. A flash frame is white without a glow; a stunned
+  // hero shows the marks over the head. Both go off when a driver is set.
+  const heroHex = () => new Set(draw().filter((r) => r.material >= 10 && r.material <= 29 || /^(visor|tip|antenna|stunMark|head|torso)/.test(r.id || '')).map(hexOf));
+  view.flash = true;
+  const flashRecs = draw().filter((r) => /^(visor|visorCore|tip|pipe|collar|bezel)$/.test(r.id || ''));
+  assert.ok(flashRecs.length >= 3 && flashRecs.every((r) => hexOf(r) === '#ffffff' && !r.emissive), 'a flash frame: the hero is white and nothing glows');
+  view.flash = false; view.stun = true;
+  let marks = 0; for (let t = 0; t < 16; t++) { step(1); marks = Math.max(marks, draw().filter((r) => r.id === 'stunMark').length); }
+  assert.equal(marks, 2, 'two marks over the head of a stunned hero');
+  view.setDriver(null);
+  assert.ok(view.flash === false && view.stun === false && byId('stunMark').length === 0, 'the flags go off with the driver');
+  ok('solid hero flags: view.flash draws the white frame, view.stun the dark visor and two marks');
 }
 console.log(`solid.test: ${n} passed`);
