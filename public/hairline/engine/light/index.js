@@ -186,6 +186,7 @@ export function createLighting(renderer, opts = {}) {
     frame(ms, dtSec) { return ladder.push(ms, dtSec); },
     rebuild() { initGL(); },
     stats() { return Object.assign({}, lastStats, { quality: ladder.level }); },
+    state() { return { view, floor, ambient: amb.slice(), bloom: bloomK, lights: lights.length, occluders: occluders.length, hasSDF: !!sdf }; },
 
     // inputs: { a0, a1, a2, depth?, target?, width?, height?, origin?:{x,y}, time?, bg?, solid? }
     //   solid = { invViewProj, viewProj, lightViewProj, shadowMap, shadowBias?, shadowSize? } (Float32Array 16 each)
