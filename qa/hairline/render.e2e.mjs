@@ -532,9 +532,10 @@ const flat = { ramp: 'warm', normalMode: 'flat', z: 5 };
     assert.equal(r.n, w * h);
   }
   // Two triangles that share an edge and one centre: the pair is the whole rectangle, with no hole on the edge.
-  const pair = [{ ...flat, type: 'poly', x: 200, y: 100, pts: [0, 0, 9, 0, 0, 7] }, { ...flat, type: 'poly', x: 200, y: 100, pts: [9, 0, 9, 7, 0, 7] }];
+  // (8 by 6: no pixel centre lies on the shared edge. A centre exactly on an edge belongs to neither poly; see API.md.)
+  const pair = [{ ...flat, type: 'poly', x: 200, y: 100, pts: [0, 0, 8, 0, 0, 6] }, { ...flat, type: 'poly', x: 200, y: 100, pts: [8, 0, 8, 6, 0, 6] }];
   const p = await cover(page, pair);
-  assert.deepEqual(p.px, cells(200, 100, 9, 7), 'two triangles with a shared edge');
+  assert.deepEqual(p.px, cells(200, 100, 8, 6), 'two triangles with a shared edge');
   // Polys of different sizes that share an edge line up (a 5 px and a 4 px piece of one 9 px strip).
   const strip = await cover(page, [{ ...flat, type: 'poly', x: 300, y: 100, pts: [0, 0, 5, 0, 5, 3, 0, 3] }, { ...flat, type: 'poly', x: 305, y: 100, pts: [0, 0, 4, 0, 4, 3, 0, 3] }]);
   assert.deepEqual(strip.px, cells(300, 100, 9, 3), 'an odd and an even poly side by side');
