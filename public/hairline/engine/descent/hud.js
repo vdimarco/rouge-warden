@@ -90,19 +90,26 @@ export function trailShapes(hop, hopIdx, st, opts = {}) {
   const out = [];
   const ratio = st.s / hop.s0;                         // 1 at start, small at end
   // Entry 0 is the start tier of this hop. Older entries come from chained hops.
-  const levels = [{ tier: hop.tierFrom, nm: hop.s0 * SCREEN.w, age: 0 }];
-  for (let i = 0; i < (opts.priorHops ?? 0); i++) levels.push({ tier: String.fromCharCode(hop.tierFrom.charCodeAt(0) - 1 - i), nm: hop.s0 * SCREEN.w * Math.pow(20, i + 1), age: i + 1 });
+  const levels = [{ tier: hop.tierFrom, screenNm: hop.s0 * SCREEN.w, age: 0 }];
+  for (let i = 0; i < (opts.priorHops ?? 0); i++) {
+    const tier = String.fromCharCode(hop.tierFrom.charCodeAt(0) - 1 - i);
+    levels.push({ tier, screenNm: TIERS[tier].nmPerPx * SCREEN.w, age: i + 1 });
+  }
   for (const lv of levels) {
-    const size = Math.max(5, Math.round(46 * Math.pow(ratio, 0.8) / (1 + lv.age * 0.8)));
+    const size = Math.max(5, Math.round(64 * Math.pow(ratio, 0.7) / (1 + lv.age * 0.8)));
     const y = Math.round(st.ay + 26 + (SCREEN.h - st.ay - 36) * (1 - ratio) * 0.95 + lv.age * 10);
     const x = Math.round(st.ax - 2 + lv.age * 6);
     // dotted drop line
     for (let yy = Math.round(st.ay + 8); yy < y - size / 2; yy += 4) out.push(rect(x, yy, 1, 1, SH.shellDark));
-    // the speck: a slab (the old platform) and a dot (the old hero)
-    out.push(rect(x - size / 2, y, size, Math.max(2, Math.round(size / 6)), SH.shellMid));
-    out.push(rect(x - size / 2, y + Math.max(2, Math.round(size / 6)), size, 1, SH.shellDark));
-    out.push(rect(x - 1, y - 3, 2, 3, SH.visor, { emissive: { color: SH.visor, k: 0.7 } }));
-    if (size >= 14) out.push(...textShapes(lv.tier, x + size / 2 + 3, y - 1, SH.shellMid, 1));
+    // the speck: a framed miniature of the old screen: a dark panel, a slab (the old platform) and a dot (the old hero)
+    const pw2 = size, ph = Math.max(3, Math.round(size * 0.56));
+    const x0 = Math.round(x - pw2 / 2), y0 = Math.round(y - ph / 2);
+    out.push(rect(x0 - 1, y0 - 1, pw2 + 2, ph + 2, SH.shellMid));
+    out.push(rect(x0, y0, pw2, ph, SH.panel));
+    out.push(rect(x0, y0 + Math.round(ph * 0.62), pw2, Math.max(1, ph - Math.round(ph * 0.62)), SH.shellDark));
+    out.push(rect(x0 + Math.round(pw2 / 2) - 1, y0 + Math.round(ph * 0.62) - 2, 2, 2, SH.visor, { emissive: { color: SH.visor, k: 0.7 } }));
+    if (size >= 28) out.push(...textShapes(fmtLength(lv.screenNm), x0 + 2, y0 + 2, SH.shellMid, 1));
+    if (size >= 14) out.push(...textShapes('TIER ' + lv.tier, x0 + pw2 + 4, y0 + Math.round(ph / 2) - 2, SH.shellMid, 1));
   }
   return out;
 }

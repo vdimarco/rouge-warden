@@ -16,7 +16,7 @@ export function hash(seed, a, b = 0, c = 0) {
 
 // ---------------------------------------------------------------- hop 0, before the flash
 // Side view of the package: a bond pad on a copper stack, and a hair lying behind it.
-const HAIR = { r: SCALE.hairNm / 2, yc: -(SCALE.hairNm / 2) - 2000, rowDeg: 14.5 };
+const HAIR = { r: SCALE.hairNm / 2, yc: -(SCALE.hairNm / 2) - 2000, rowDeg: 9.5 };
 
 export function buildPackage(P, cam, st, seed) {
   const s = cam.s;
@@ -65,7 +65,7 @@ function buildHair(P, cam, st, seed) {
   const nRows = Math.round(2 * Math.PI / dTh);
   const xr = 240 * s * 1.4 / Math.max(Math.abs(cam.cy), 0.5);
   const surf = (x, th) => [x, yc + R * Math.sin(th), R * (1 - Math.cos(th))];
-  const pw = 8000;                      // one scale is 8 um long along the hair
+  const pw = 13000;                     // one scale is about 13 um long along the hair and 6 um wide (cuticle, Z1)
   for (let k = 0; k < nRows; k++) {
     const a = k * dTh, b = (k + 1) * dTh, m = (a + b) / 2;
     const n = [0, Math.sin(m), -Math.cos(m)];
@@ -80,9 +80,11 @@ function buildHair(P, cam, st, seed) {
     // scales
     const off = (k % 2) * pw / 2;
     for (let i = Math.floor((-xr - off) / pw) - 1; i <= Math.ceil((xr - off) / pw) + 1; i++) {
-      const x0 = i * pw + off + 300, x1 = x0 + pw - 600, xm = (x0 + x1) / 2;
-      const jig = (hash(seed, i, k, 7) - 0.5) * 0.04;
-      const pts = [...surf(x0, a), ...surf(x1, a), ...surf(x1, b + 0.05), ...surf(xm, b + 0.11 + jig), ...surf(x0, b + 0.05)];
+      const x0 = i * pw + off + 300, x1 = x0 + pw - 600, xm = (x0 + x1) / 2, wd = x1 - x0;
+      const jig = (hash(seed, i, k, 7) - 0.5) * 0.03;
+      // a scale: flat top edge, rounded free edge that overlaps the next row
+      const pts = [...surf(x0, a), ...surf(x1, a), ...surf(x1, b + 0.04), ...surf(x1 - wd * 0.18, b + 0.085), ...surf(xm, b + 0.105 + jig),
+        ...surf(x0 + wd * 0.18, b + 0.085), ...surf(x0, b + 0.04)];
       const sh = Math.max(0, Math.min(3, nl + (hash(seed, i, k, 8) < 0.3 ? 1 : 0)));
       P.poly(pts, n, 'hair', 6, { shade: sh, outline: true, minOutline: 8 });
       // fine ridges inside the scale, when they are at least 6 px apart (new detail below about 66 nm/px)
