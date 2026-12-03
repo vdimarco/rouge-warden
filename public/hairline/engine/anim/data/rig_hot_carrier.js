@@ -15,7 +15,7 @@ export default {
     bone('root', null, [0, 0]),
     bone('ball', 'root', [0, 0], { len: 4, dir: [1, 0] }),
     bone('core', 'ball', [0, 0], { len: 2, dir: [1, 0], lim: [-360, 360] }),
-    bone('tail', 'ball', [-4, 0], { len: 12, dir: [-1, 0], ik: 'fabrik' }),
+    bone('tail', 'ball', [-3, 0], { len: 12.6, dir: [-1, 0], ik: 'fabrik' }),
   ],
   parts: [
     // The tail: three flat steps, each shorter and brighter. Straight edges, no flame shapes.
@@ -29,7 +29,7 @@ export default {
     part('core', 'core', circle(2), 7, ['H_4'], { glow: 1.4 }),
     part('spark', 'core', box(2, 2), 8, ['W'], { glow: 1.4 }),
   ],
-  chains: [{ id: 'tailChain', kind: 'verlet', root: 'tail', n: 7, stick: 2, iters: 6, damp: 0.97, gravity: 0, parts: ['ember'], stiff: 0.05, restDir: [-1, 0] }],
+  chains: [{ id: 'tailChain', kind: 'verlet', root: 'tail', n: 7, stick: 2.1, iters: 6, damp: 0.97, gravity: 0, parts: ['ember'], stiff: 0.05, restDir: [-1, 0] }],
   boxes: {
     hurt: [{ id: 'ball', shape: 'circle', bone: 'ball', at: [0, 0], r: 5, state: 'always' }],
     hit: [{ id: 'touch', shape: 'circle', bone: 'ball', at: [0, 0], r: 5.5, state: 'always', dmg: 1 }],
