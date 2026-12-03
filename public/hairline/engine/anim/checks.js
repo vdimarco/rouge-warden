@@ -42,7 +42,12 @@ export function runChecks(rig, src, opts = {}) {
   for (const [slot, hex] of Object.entries(rig.palette)) {
     if (!allowed.has(hex.toLowerCase())) fail(3, 'colour ' + slot + ' ' + hex + ' is not in the shared palette or biome ' + (rig.biomes.join(',') || '(none)'));
   }
-  void isInPalette;
+  for (const [biome, v] of Object.entries(rig.variants)) {
+    for (const [slot, hex] of Object.entries(v)) {
+      if (!rig.palette[slot]) fail(3, 'variant ' + biome + ' sets slot ' + slot + ' that the base palette does not have');
+      if (!isInPalette(biome, hex)) fail(3, 'variant ' + biome + ' colour ' + slot + ' ' + hex + ' is not in that palette');
+    }
+  }
   for (const p of rig.parts) {
     const slots = [...p.mat.ramp];
     if (p.emissive) slots.push(p.emissive.slot, ...(p.emissive.light ? [p.emissive.light.color] : []));

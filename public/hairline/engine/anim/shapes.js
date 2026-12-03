@@ -24,6 +24,13 @@ const SCALE_OF = {
   squash: () => 1,
 };
 
+// Palette of a rig for a biome. A rig can carry `variants: { B1: { slot: hex } }` for biomes where its
+// base colours are not in the palette (the hot carrier flies in B1 and in the B3 boss arena).
+export function paletteOf(rig, biome) {
+  const v = biome && rig.variants && rig.variants[biome];
+  return v ? { ...rig.palette, ...v } : rig.palette;
+}
+
 export function partActive(part, pose, opts) {
   if (!part.when) return true;
   if (opts && opts.states && opts.states.includes(part.when)) return true;
@@ -32,7 +39,7 @@ export function partActive(part, pose, opts) {
 
 // Resolve the colour ramp of a part to what the renderer takes.
 export function partLook(rig, part, opts = {}) {
-  const pal = rig.palette;
+  const pal = paletteOf(rig, opts.biome);
   const hex = (s) => {
     const h = pal[s] || (/^#[0-9a-f]{6}$/i.test(s) ? s : null);
     if (!h) throw new Error('rig ' + rig.id + ': part ' + part.id + ' uses unknown colour ' + s);
@@ -103,7 +110,7 @@ export function buildShapes(rig, pose, origin, opts = {}) {
   for (const part of rig.parts) {
     if (!partActive(part, pose, opts)) continue;
     const look = partLook(rig, part, opts);
-    const emis = emissiveOf(rig, part, pose);
+    const emis = emissiveOf(rig, part, pose, opts.biome);
     const sc = part.paramScale ? (SCALE_OF[part.paramScale] || ((v) => v))(pose.params[part.paramScale] ?? 1) : 1;
     const base = { ...look, normalMode: part.bevel ? part.bevel.mode : 'sdf', bevel: part.bevel && part.bevel.px !== undefined ? part.bevel.px : 1, id: part.id };
     if (emis && !opts.flash) base.emissive = emis;
@@ -142,13 +149,13 @@ function turnToDir(prim, bone) {
   return { ...prim, a: rot(prim.a), b: rot(prim.b) };
 }
 
-function emissiveOf(rig, part, pose) {
+function emissiveOf(rig, part, pose, biome) {
   const e = part.emissive;
   if (!e) return null;
   let k = e.k ?? 1;
   if (e.kLatch !== undefined) k = lerp(k, e.kLatch, pose.params.latch ?? 0);
   if (part.paramScale === 'gain') k *= 0.2 + 0.8 * (pose.params.gain ?? 0);
-  const color = rig.palette[e.slot];
+  const color = paletteOf(rig, biome)[e.slot];
   return { color: color.toLowerCase(), k };
 }
 
@@ -371,7 +378,7 @@ export function buildLights(rig, pose, origin, opts = {}) {
     if (part.paramScale === 'latch') k *= pose.params.latch ?? 0;
     out.push({
       x: s[0], y: s[1], z: sp.view === 'side' ? 0 : (sp.view === 'top' ? p[2] : p[2]),
-      color: rig.palette[L.color].toLowerCase(), radius: L.radius, intensity: k,
+      color: paletteOf(rig, opts.biome)[L.color].toLowerCase(), radius: L.radius, intensity: k,
       shadow: !!L.shadow, kind: 'point', id: rig.id + '.' + part.id,
     });
   }
@@ -388,7 +395,7 @@ export function buildSolid(rig, pose, origin, opts = {}) {
     if (!partActive(part, pose, opts)) continue;
     const wb = pose.bones[part.bone];
     const look = partLook(rig, part, opts);
-    const emis = emissiveOf(rig, part, pose);
+    const emis = emissiveOf(rig, part, pose, opts.biome);
     const sc = part.paramScale ? (SCALE_OF[part.paramScale] || ((v) => v))(pose.params[part.paramScale] ?? 1) : 1;
     const common = { id: part.id, ramp: look.ramp || [look.palette], mask: look.mask, bevel: part.bevel || { mode: 'sdf', px: 1 }, emissive: emis, m: wb.m };
     const place = (p, extra) => {

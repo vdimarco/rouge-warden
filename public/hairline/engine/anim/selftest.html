@@ -33,9 +33,9 @@ function draw(secs = 0, vx = 0) {
   const shapes = [
     { type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'bg', normalMode: 'flat', z: -50 },
     ...(rig.view === 'side' ? [{ type: 'rbox', x: 240, y: floorY + 6, w: 480, h: 12, r: 0, ramp: 'metal', normalMode: 'edge', z: 0, mask: 'outline' }] : []),
-    ...anim.toShapes(pose, o, { zBase: 10 }),
+    ...anim.toShapes(pose, o, { zBase: 10, biome: palette }),
   ];
-  r.begin({ camera: { x: 0, y: 0, zoom, view: rig.view === 'top' ? 'plan' : 'side' }, time: 0, dt: 1 / 60, palette, ambient: [0.4, 0.4, 0.45], lights: anim.toLights(pose, o).concat([{ x: 200, y: 90, z: 30, color: '#e8e4dc', radius: 200, intensity: 0.8 }]) });
+  r.begin({ camera: { x: 0, y: 0, zoom, view: rig.view === 'top' ? 'plan' : 'side' }, time: 0, dt: 1 / 60, palette, ambient: [0.4, 0.4, 0.45], lights: anim.toLights(pose, o, { biome: palette }).concat([{ x: 200, y: 90, z: 30, color: '#e8e4dc', radius: 200, intensity: 0.8 }]) });
   r.drawShape(shapes);
   r.end();
   return { shapes: shapes.length, state: pose.state };

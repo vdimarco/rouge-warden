@@ -11,8 +11,8 @@ export default {
   24
  ],
  "palette": {
-  "OUT": "#ff5a2a",
-  "H_1": "#ff5a2a",
+  "OUT": "#6a1a6a",
+  "H_1": "#6a1a6a",
   "H_2": "#ff7a2a",
   "H_3": "#ffc46a",
   "H_4": "#fff0c0",
@@ -223,8 +223,16 @@ export default {
  },
  "clips": [],
  "biomes": [
-  "B1",
   "B3"
  ],
- "role": "enemy"
+ "role": "enemy",
+ "variants": {
+  "B1": {
+   "OUT": "#ff5a2a",
+   "H_1": "#ff5a2a",
+   "H_2": "#d9772c",
+   "H_3": "#f2a24a",
+   "H_4": "#ffd08a"
+  }
+ }
 };

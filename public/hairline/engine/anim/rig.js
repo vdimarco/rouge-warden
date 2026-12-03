@@ -22,7 +22,7 @@ export function loadRig(json, opts = {}) {
   const paramDefs = new Map(params.map((p) => [p.id, p]));
   const rig = {
     id: json.id, view: json.view, size: json.size || null, facings: json.facings || 1,
-    palette: json.palette, biomes: json.biomes || [], role: json.role || (json.id.startsWith('hero') ? 'hero' : 'enemy'),
+    palette: json.palette, variants: json.variants || {}, biomes: json.biomes || [], role: json.role || (json.id.startsWith('hero') ? 'hero' : 'enemy'),
     outlinePrepend: !!json.outlinePrepend, bones: pb.bones, index: pb.index,
     parts: json.parts, params, paramDefs, chains: [], chainOfPart: new Map(),
     boxes: json.boxes, clips: new Map(), src: json,

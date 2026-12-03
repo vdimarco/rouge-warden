@@ -71,6 +71,17 @@ t('shapes are valid records and every colour is in a palette', () => {
   }
 });
 
+t('hot carrier has palette variants for B1 and B3', () => {
+  const rig = rigs.hot_carrier;
+  for (const biome of ['B1', 'B3']) {
+    const recs = buildShapes(rig, rig.restPose(), { x: 0, y: 0 }, { biome });
+    for (const r of recs) for (const c of (r.ramp || [r.palette])) assert.ok(isInPalette(biome, c), biome + ' ' + c);
+  }
+  const bad = getRigData('hot_carrier');
+  bad.variants.B1.H_2 = '#123456';
+  assert.throws(() => loadRig(bad), (e) => e.check === 3);
+});
+
 t('hero hurt box is 12 x 18 on the feet; roll swaps it and i-frames remove it', () => {
   const rig = rigs.hero_side;
   const a = createAnimator(rig);
