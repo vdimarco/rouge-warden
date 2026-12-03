@@ -40,8 +40,10 @@ const sy = (x, y, z) => (x + z) / 2 + y;
 // Stack layers from the bottom: [height, kind, grow]. grow widens the footprint (px a side; negative insets).
 // On screen a face that stands d px in front of another hides d px of it, so the overhangs are small.
 // The sum is the height of the physics box (78). Order as in the reference: base plate, copper block,
-// teal plate, then copper plates with glowing glass between them, then the wide gold cap.
+// teal sheet, then gold plates with glowing glass between them, then the wide gold cap.
 // Round 5: each glass gap is 2 px taller (7, 7, 9). The copper block gave the 6 px.
+// Round 6: the plates over the teal sheet and the cap are gold (LOOK.stackGold: the top is #ffb23d with a
+// #ffd36b rim, where round 5 had the orange #f2a24a). The teal sheet shows 6 px of bright teal with a core line.
 export const SOLID_STACK = Object.freeze([
   [4, 'brass', 7], [12, 'copper', 0], [9, 'teal', 3], [7, 'glow', -1], [8, 'copper', 1], [7, 'glow', -1],
   [8, 'copper', 1], [9, 'glow', 0], [14, 'cap', 3],
@@ -52,21 +54,39 @@ const SLAB = { x0: -50, x1: 50, z0: -220, z1: 220, h: 20 };
 const KEY = -1900;                        // the slab is behind every other piece
 const CUT = 3;                            // px cut from each corner of a plate of the stack
 
+// The side of the slab (round 6): under a 2 px light lip a navy face 16 px tall and a 2 px dark foot. The face
+// has a panel seam every `seam` px along the slab and one rivet in the middle of each panel.
+export const SOLID_SIDE = Object.freeze({ lip: 2, face: 16, foot: 2, seam: 60 });
 // The pool of light on the deck in front of the stack (the glow of the glass on the metal). A circle on the deck,
 // so an ellipse twice as wide as it is high on the screen. One flat step (#ffd08a on #c9b79a), a flat shape.
-export const SOLID_POOL = Object.freeze({ x: 0, z: -6, r: 50, sides: 28 });
-// The glossy streak on the deck: two bands (a wide one and a thin one) that cross the slab at a slant. z is where
-// a band meets the left edge, skew how far it moves in z on its way to the right edge, w its width in z.
-export const SOLID_STREAK = Object.freeze({ z: 112, skew: -70, bands: [[0, 13], [18, 4]] });
-// The backdrop: four flat teal steps, darkest first. Each later one is an ellipse on the one before
-// ([centre x, centre y, radius x, radius y] in screen px for the camera at the spawn point).
-export const SOLID_BACK = Object.freeze({ steps: ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'], rings: [[300, 130, 300, 190], [310, 125, 200, 124], [318, 118, 108, 64]], follow: 0.15 });
+// Round 6: it is smaller (radius 36, was 50) and no longer reaches the edges of the deck.
+export const SOLID_POOL = Object.freeze({ x: 0, z: -8, r: 36, sides: 28 });
+// The glossy streak on the deck (round 6): one band that runs the length of the deck, from the left edge near
+// the camera to the right edge behind the stack. z is where it meets the left edge, skew how far it moves in z on
+// its way to the right edge. bands: [offset, width] in z. The first is the band (#ffd08a), the second its core
+// (#f2e6d0), so the streak has two steps. Round 5 had two short bands that crossed the deck.
+export const SOLID_STREAK = Object.freeze({ z: 138, skew: -300, bands: [[0, 40], [15, 10]] });
+// The backdrop (round 6): a vertical ramp of four flat teal steps, darkest at the top. `bands` are the screen
+// rows (for the camera at the spawn point) where the next step begins. Each step edge is broken by `dither` px of
+// ordered dither (the renderer's Bayer pattern at half a ramp step; DITHER_STEP holds the step values that give
+// it). `rings` is the same ramp as very wide ellipses, for the far layer of the descent (descent/world.js).
+const BACK_BANDS = [64, 136, 206];
+export const SOLID_BACK = Object.freeze({
+  steps: ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'], bands: BACK_BANDS, dither: 2,
+  rings: BACK_BANDS.map((y) => [240, y + 4000, 12000, 4000]), follow: 0.15,
+});
+const DITHER_STEP = [55, 128, 201];
 export const SOLID_MOTES = 44;
 // Signal wires on the deck (world x, z), as polylines. The descent draws the same list (descent/target.js).
-export const SOLID_WIRES = Object.freeze([[[-14, -24], [-14, 8], [20, 8], [20, 60], [-22, 60], [-22, 216]], [[14, -24], [14, 8]], [[26, 216], [26, 150], [-6, 150], [-6, 110]],
+// Round 6: no wire runs on the deck in front of the stack (x -34 to 34, z -38 to 6). That place is the boss's.
+export const SOLID_WIRES = Object.freeze([[[-22, 216], [-22, 74], [20, 74], [20, 14], [-14, 14]], [[26, 216], [26, 150], [-6, 150], [-6, 110]],
   [[-14, -110], [-14, -160], [30, -160], [30, -216]], [[10, -110], [10, -130], [40, -130]]]);
 // The two leads that run to the edge of the slab: [z, ...]. Each goes from x 20 to the edge and drops down the side.
-export const SOLID_LEADS = Object.freeze([8, 60]);
+export const SOLID_LEADS = Object.freeze([14, 74]);
+// Two contact pads on the right face of the stack: [z, ...]. Each has a short lead that drops over the edge.
+export const SOLID_PADS = Object.freeze([-82, -54]);
+// The deck in front of the stack that the room keeps free of wires and pads (world x, z): the boss stands there.
+export const SOLID_BOSS_ROOM = Object.freeze({ x0: -34, x1: 34, z0: -38, z1: 6 });
 
 // The key light. dir is the way the light travels on the screen (y down). atan2(1, -2) is the screen line of
 // world +z, so shadows fall along the slab toward the camera: the lamp is high behind the stack.
@@ -272,14 +292,17 @@ export function createSolidView() {
 
   // Ramp steps of a material. With the light of this view at level 1 a face shows exactly its step.
   // copper (8 steps): 0 line, 1-2 #6b3216, 3 #a2501f, 4 #d9772c, 5-6 #f2a24a, 7 #ffd08a.
+  // stackGold (8 steps): 0 line, 1-2 #a2501f, 3 #d9772c, 4 #f2a24a, 5-6 #ffb23d, 7 #ffd36b.
+  // tealSheet (8 steps): 0 #12303a, 1-2 #1a4350, 3 #1f5a66, 4 #2b7b86, 5-6 #3fe0ff, 7 #bff8ff.
   // deck (8 steps): 0 line, 1-2 #4a555c, 3 #6e5f52, 4 #c9b79a, 5-6 #ffd08a, 7 #f2e6d0.
   const LOOKS = {
     //        ramp        top rim left right corner
-    copper: [LOOK.copper, 5, 7, 4, 3, 5],
-    cap: [LOOK.copper, 5, 7, 4, 3, 5],
+    block: [LOOK.copper, 5, 7, 4, 3, 5],
+    copper: [LOOK.stackGold, 5, 7, 4, 3, 5],
+    cap: [LOOK.stackGold, 5, 7, 4, 3, 5],
     brass: [DECK, 4, 5, 3, 2, 4],
     pad: [LOOK.steel, 4, 5, 3, 1, 4],
-    teal: [TEAL, 5, 7, 4, 3, 5],
+    teal: [LOOK.tealSheet, 4, 5, 4, 3, 4],
   };
 
   // The three faces we see of a plate with cut corners, between two heights: the +z face, the cut corner that
