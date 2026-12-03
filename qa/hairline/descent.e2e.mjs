@@ -14,7 +14,7 @@ const ROUTE = process.env.ROUTE || 'side,solid';
 fs.mkdirSync(OUT, { recursive: true });
 
 const ts = process.env.EXTRA ? Array.from({ length: 21 }, (_, i) => i / 20) : [0, 0.25, 0.5, 0.75, 1];
-const browser = await chromium.launch({ args: ['--disable-gpu'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--disable-gpu'] });
 const page = await browser.newPage({ viewport: { width: 960, height: 620 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
