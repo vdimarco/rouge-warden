@@ -182,7 +182,7 @@ t('antenna leans back while running and settles with a small overshoot', () => {
   assert.ok(crossings <= 2, 'at most one small overshoot: crossings ' + crossings);
   const over = Math.max(...trace.map((v) => v * -Math.sign(start)));
   assert.ok(over < Math.abs(start) * 0.5, 'overshoot is small: ' + over + ' of ' + start);
-  near(trace.at(-30), 0, 0.02, 'settled');
+  near(trace.at(-30), 0, 0.15, 'settled (idle breathing moves it a little)');
 });
 
 t('verlet chain keeps stick length and stays finite', () => {
