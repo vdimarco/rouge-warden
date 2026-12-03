@@ -188,10 +188,11 @@ t('every hit: the rig is white for 2 animation frames (4 ticks) and pushed 2 px 
     const e = s.e;
     e.pose = boss ? 'idle' : 'patrol'; e.state = e.pose; e.flash = 0; e.px = e.x; e.py = e.y; e.vx = 0; e.vy = 0;
     s.actors.step(s.game, 0);
-    const before = s.draw(), b0 = recordBounds(before);
-    assert.ok(!white(before), v + ' ' + type + ' is not white before the hit');
+    assert.ok(!white(s.draw()), v + ' ' + type + ' is not white before the hit');
     assert.ok(s.game.damage(e, 'hero_light1') >= 1, v + ' ' + type + ' takes the hit');
     const f0 = e.flash;
+    // The place without the push: the same entity with no flash (the knock-back of the hit turns a hot carrier).
+    e.flash = 0; const b0 = recordBounds(s.draw()); e.flash = f0;
     assert.ok(f0 >= HIT_WHITE, 'the game flash lasts at least the white');
     const hero = s.game.hero;
     // Where the hero is on the screen, seen from the enemy.
