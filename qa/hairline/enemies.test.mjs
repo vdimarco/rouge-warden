@@ -26,7 +26,16 @@ function scene(view, type, at = { x: 300, y: 150 }, boss = false) {
   const step = (k = 1) => { for (let i = 0; i < k; i++) { game.step({}); actors.step(game, 1 / 60); } };
   return { game, actors, e, out, draw, step };
 }
-const centre = (recs, id) => { const l = recs.filter((r) => r.id === id); return { x: l.reduce((s, r) => s + r.x, 0) / l.length, y: l.reduce((s, r) => s + r.y, 0) / l.length }; };
+// The middle of a part on the screen. A poly keeps its points beside its origin, so its middle is the mean of them.
+const centre = (recs, id) => {
+  const l = recs.filter((r) => r.id === id); let x = 0, y = 0;
+  for (const r of l) {
+    let px = 0, py = 0;
+    if (r.pts) { const k = r.pts.length / 2; for (let i = 0; i < r.pts.length; i += 2) { px += r.pts[i] / k; py += r.pts[i + 1] / k; } const c = Math.cos(r.rot || 0), s = Math.sin(r.rot || 0); [px, py] = [px * c - py * s, px * s + py * c]; }
+    x += r.x + px; y += r.y + py;
+  }
+  return { x: x / l.length, y: y / l.length };
+};
 
 t('every enemy type and the boss have a rig for the side, plan and solid views, and each one loads', () => {
   for (const type of [...TYPES, 'latchup']) for (const v of VIEWS) {
