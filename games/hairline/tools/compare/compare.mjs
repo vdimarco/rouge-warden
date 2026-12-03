@@ -1,7 +1,9 @@
 // Reference compare. Playwright-driven. Prints a score and writes PNGs.
 //   NODE_PATH=qa/browser/node_modules node games/hairline/tools/compare/compare.mjs \
 //     --ref games/hairline/refs/locked/anchor.jpg --render some.png --out /tmp/cmp [--palette B1] [--align bbox|none] [--size 128]
-//   Or draw a rig first:  --rig public/hairline/engine/content/rigs/hero_side.json [--clip idle --frame 0] [--view side|top|3d]
+//     [--crop-ref x,y,w,h] [--crop-render x,y,w,h]   (cut the hero out of a scene before the silhouette is made)
+//   Or draw a rig first:  --rig public/hairline/engine/content/rigs/hero_side.json [--clip idle --frame 0] [--view side|top|3d] [--scene]
+//     A rig is drawn bare (no floor, no backdrop) so only the body counts. --scene keeps the viewer scene.
 // Output: <out>/side.png, overlay.png, diff.png, render.png, score.json. Last stdout line: "IOU <number>".
 // With --min <n> the exit code is 1 if IoU is below n.
 import fs from 'node:fs';
@@ -16,6 +18,7 @@ function args(argv) {
   for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = argv[i].slice(2); o[k] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true; }
   return o;
 }
+const crop = (v) => (typeof v === 'string' ? v.split(',').map(Number) : null);
 const mime = (f) => (/\.png$/i.test(f) ? 'image/png' : 'image/jpeg');
 const dataUrl = (f) => `data:${mime(f)};base64,${fs.readFileSync(f).toString('base64')}`;
 
@@ -34,7 +37,7 @@ export async function compare(opts) {
       // Draw the rig in the viewer in test mode and take the 480x270 frame.
       const vp = await browser.newPage({ viewport: { width: 480, height: 270 } });
       const rigJson = JSON.parse(fs.readFileSync(opts.rig, 'utf8'));
-      await vp.goto(`${srv.url}/tools/viewer/index.html?test&view=${opts.view || 'side'}&palette=${opts.palette || 'B1'}`);
+      await vp.goto(`${srv.url}/tools/viewer/index.html?test&view=${opts.view || 'side'}&palette=${opts.palette || 'B1'}${opts.scene ? '' : '&bare'}`);
       await vp.evaluate(() => window.__viewer.ready);
       renderUrl = await vp.evaluate(async ([rig, clip, frame]) => {
         await window.__viewer.loadRig(rig);
@@ -49,6 +52,7 @@ export async function compare(opts) {
     await page.waitForFunction(() => window.__compare && window.__compare.ready);
     const out = await page.evaluate((o) => window.__compare.run(o), {
       ref: dataUrl(opts.ref), render: renderUrl, palette: opts.palette || null, align: opts.align || 'bbox', size: Number(opts.size || 128),
+      cropRef: crop(opts['crop-ref']), cropRender: crop(opts['crop-render']),
     });
     const files = [];
     if (opts.out) {

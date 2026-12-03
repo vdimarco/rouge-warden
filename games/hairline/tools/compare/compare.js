@@ -5,12 +5,17 @@ import { PALETTES } from '/engine/core/config.js';
 function loadImage(src) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image failed to load')); i.src = src; });
 }
-function readImage(img) {
+// Copy an image (optionally cropped to [x,y,w,h]) onto a canvas. All later steps use canvases.
+function toCanvas(img, crop) {
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  const [x, y, w, h] = crop || [0, 0, sw, sh];
   const c = document.createElement('canvas');
-  c.width = img.naturalWidth; c.height = img.naturalHeight;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(img, 0, 0);
-  return { data: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
+  c.width = w; c.height = h;
+  c.getContext('2d', { willReadFrequently: true }).drawImage(img, x, y, w, h, 0, 0, w, h);
+  return c;
+}
+function readImage(c) {
+  return { data: c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
 }
 function paletteList(id) { return id ? [...PALETTES.SHARED, ...(PALETTES[id] || [])] : null; }
 
@@ -22,9 +27,11 @@ function fitDraw(g, img, bb, size) {
   g.drawImage(img, bb.x, bb.y, bb.w, bb.h, Math.floor((size - w) / 2), Math.floor((size - h) / 2), w, h);
 }
 
-// opts: { ref, render (data URLs or URLs), palette:'B1'|..., align:'bbox'|'none', size, tol }
+// opts: { ref, render (data URLs or URLs), palette:'B1'|..., align:'bbox'|'none', size, tol, cropRef, cropRender }
 async function run(opts) {
-  const [ri, pi] = await Promise.all([loadImage(opts.ref), loadImage(opts.render)]);
+  const [r0, p0] = await Promise.all([loadImage(opts.ref), loadImage(opts.render)]);
+  // opts.cropRef and opts.cropRender: [x,y,w,h] in image pixels, to cut the hero out of a scene.
+  const ri = toCanvas(r0, opts.cropRef), pi = toCanvas(p0, opts.cropRender);
   const A = readImage(ri), B = readImage(pi);
   const align = opts.align || 'bbox', size = opts.size || 128;
   const pal = paletteList(opts.palette);

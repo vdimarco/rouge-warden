@@ -1,5 +1,5 @@
 // Asset viewer: draws a rig with the real renderer and lights, in side, top and 3D views.
-// URL: ?rig=<url of rig json>&view=side|top|3d&palette=B1&test (test: no loop, stepped, use window.__viewer)
+// URL: ?rig=<url of rig json>&view=side|top|3d&palette=B1&bare&test (test: no loop, stepped, use window.__viewer)
 // window.__viewer = { ready, loadRig(json), capture({clip,frame}) -> png data URL, draw(), renderer }
 import { createRenderer } from '/engine/render/index.js';
 import { loadLenient } from '../lib/clipcheck.js';
@@ -7,6 +7,7 @@ import { createAnimator } from '/engine/anim/animator.js';
 
 const q = new URLSearchParams(location.search);
 const test = q.has('test');
+const bare = q.has('bare');
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
 const state = { rig: null, anim: null, clip: null, t: 0, playing: !test, view: q.get('view') || 'side', palette: q.get('palette') || 'B1', zoom: Number(q.get('zoom') || (test ? 1 : 3)), light: { x: 200, y: 120 }, lz: 24 };
@@ -58,9 +59,10 @@ function draw() {
   const r = renderer;
   const view = VIEWMAP[state.view];
   const cam = { x: 0, y: 0, zoom: state.zoom, view };
-  const shapes = [{ type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'bg', normalMode: 'flat', z: -50 }];
-  // A floor strip so the body has something to stand on in side view.
-  if (state.view === 'side') shapes.push({ type: 'rbox', x: 240, y: 200, w: 480, h: 20, r: 0, ramp: 'metal', normalMode: 'edge', bevel: 2, z: -10, mask: 'outline' });
+  const shapes = [];
+  // Bare mode (?bare) draws the body alone, for the compare tool. Else a backdrop, and a floor strip in side view.
+  if (!bare) shapes.push({ type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'bg', normalMode: 'flat', z: -50 });
+  if (!bare && state.view === 'side') shapes.push({ type: 'rbox', x: 240, y: 200, w: 480, h: 20, r: 0, ramp: 'metal', normalMode: 'edge', bevel: 2, z: -10, mask: 'outline' });
   const lights = [
     { x: state.light.x, y: state.light.y, z: state.lz, color: '#5ff3ff', radius: 110, intensity: 1.1, shadow: false },
     { x: 80, y: 60, z: 30, color: '#ffd08a', radius: 160, intensity: 0.5 },
