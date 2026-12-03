@@ -1,10 +1,18 @@
-// Plan view (tier B). Top down room in B1: a chunky copper frame with cyan slits, a grey floor with copper traces.
+// Plan view (tier B). Top down room in B1: a brick copper frame of bevelled tiles with cyan lamps, a grey-violet
+// floor with thin copper traces.
 // Look targets: games/hairline/refs/locked/topdown.jpg (form) and topdown_mood.jpg (light).
-// Light (round 4): one warm key light from the upper right (frame.key, API.md "Round 4: render and light").
-// The frame, the bays, the block and the hero throw short hard shadows to the lower left. No point light
-// touches the floor, so the floor is one flat colour with shadows on it and no light pools.
+// Light (round 5). The floor is lit in flat steps, and every step is a shape with its own ramp, so there is no
+// dither and no point light pool:
+//   1. three floor tones, darkest along the frame and lightest in the middle (FLOOR_OUT, FLOOR_MID, FLOOR_CEN);
+//   2. a cyan wedge on the floor in front of each of the 8 wall lamps (two teal steps);
+//   3. a warm pool of two steps under the hero (radius 40 and 23 px), which moves with the hero;
+//   4. one warm key light from the upper right (frame.key, API.md "Round 4: render and light"). The frame, the
+//      bays, the block, the hero, the ports and the cache throw hard shadows to the lower left. A wall top throws
+//      28 px to the left and 28 px down. A shadow is one ramp colour darker than the floor under it.
 // The hero is a three-quarter figure that stands on the floor (anim/tq.js). Its origin is at its feet.
-// The room art is built once (buildStatic). A frame adds only the hero, the particles and the shell extras.
+// The room art is built once (buildStatic). A frame adds only the hero, its pool, the particles and the shell extras.
+// Source for the stepped floor light: the hand-painted light shapes of top-down pixel games (a darker band along
+// the walls, a lighter field in the middle, hard edges). No single talk or paper was adapted.
 
 import { parseRoom, createTileWorld, createPlanController, createParticles, TILE } from '../phys/index.js';
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
@@ -13,21 +21,49 @@ import { mergeRects } from './common.js';
 
 const T = 8;
 const W = 480;
-const WALL_H = 24;
+export const WALL_H = 24;                       // px: the height of the frame top, the bays and the block
+const LEDGE = 4;                         // px: the inner ledge of the frame, a lower step along the floor edge
+const LEDGE_H = 12;                      // px: its height. The frame top shades it on the top and right walls.
 const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 // The hero neither casts nor takes the key shadow through its own pixels (noshadow): it is a figure that stands
 // up from the floor, and a screen pixel of its head is not over the floor it would shade. Its shadow comes
-// from one occluder at its feet (HERO_OCC), so the shadow starts at the feet and lies on the floor.
+// from one occluder at its feet (heroOcc), so the shadow starts at the feet and lies on the floor.
 const HERO_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);
 const HERO_FLAT = Object.freeze(['noglow', 'noshadow']);
 const HERO_H = 16;                       // px: the height its pixels report to the light pass
 // The key light. dir is the way the light travels on the screen (y down): to the lower left.
-// A 24 px wall throws about 14 px along that line, which is 10 px left and 10 px down.
-export const PLAN_KEY = Object.freeze({ dir: 0.75 * Math.PI, length: 0.6, maxLength: 16, steps: 2, tip: 2, bias: 1, color: '#ffd08a', intensity: 0.5 });
+// length 1.8: a 24 px wall top throws 14 samples of 2 px, which is 28 px left and 28 px down (40 px along the
+// line): 24 px of floor past the 4 px ledge. maxLength 40 keeps the march inside the 16 samples of High at a
+// 2 px stride. steps 1: a shadow is one ramp colour darker. intensity 0.75 gives a flat surface the same light
+// as the round 4 key (0.5 at length 0.6).
+export const PLAN_KEY = Object.freeze({ dir: 0.75 * Math.PI, length: 1.8, maxLength: 40, steps: 1, tip: 0, bias: 1, color: '#ffd08a', intensity: 0.75 });
 const CYAN = '#3fe0ff';
 
+// Floor ramps. Every floor shape uses ramp entry 3, and the entry below it is the key shadow of that zone.
+// Stretched to 8 steps by the renderer: OUT 2b 2b 2b 2b 2b 43 43 4a, MID 1a 2b 2b 43 43 4a 4a 6e, CEN 1a 2b 2b 4a 4a 6e 6e 6e.
+// So the key shadow is the dark violet #2b2536 in every zone, and the dark zone along the frame is that colour
+// too: a shadow that crosses it does not go to black.
+export const PLAN_LOOK = Object.freeze({
+  floorOut: ['#2b2536', '#2b2536', '#2b2536', '#433c50', '#4a555c'],
+  floorMid: ['#1a1220', '#2b2536', '#433c50', '#4a555c', '#6e5f52'],
+  floorCen: ['#1a1220', '#2b2536', '#4a555c', '#6e5f52', '#6e5f52'],
+  // The warm pool under the hero, entry 5: the outer step is the warm grey, the inner step the mid copper.
+  // In a key shadow each falls one colour (to the floor violet, to the dark copper).
+  poolOut: ['#1a1220', '#2b2536', '#433c50', '#6e5f52', '#6e5f52'],
+  poolIn: ['#1a1220', '#3a1d10', '#6b3216', '#a2501f', '#a2501f'],
+  // Lamp light on the floor: entry 2 is the wedge, entry 4 its core next to the lamp.
+  wedge: ['#12303a', '#1a4350', '#1f5a66', '#2b7b86'],
+});
+const F_BASE = 3;
+// The three floor zones as octagons [x0, y0, x1, y1, chamfer], in px. The floor itself is 24..456 by 24..248
+// with 56 px chamfers. The mid zone is 14 px inside it. The centre zone is the lightest.
+export const PLAN_ZONES = Object.freeze({ mid: [38, 38, 442, 234, 48], cen: [86, 68, 394, 204, 40] });
+export const PLAN_POOL = Object.freeze({ outer: 80, inner: 40 });   // diameters in px
+// The lamp wedge: half width at the wall, half width at the far end, length; then the same for its core.
+const WEDGE = Object.freeze({ near: 9, far: 15, len: 24, cNear: 6, cFar: 9, cLen: 10 });
+
 // Copper traces on the floor, in px. Each is a polyline with 0, 45 or 90 degree runs, as in the reference.
-const TRACES = [
+export const PLAN_TRACES = [
   [[30, 100], [86, 100], [108, 78], [300, 78]], [[300, 78], [300, 60], [212, 60]], [[330, 78], [420, 78], [442, 100], [452, 100]],
   [[330, 96], [330, 120], [300, 120]], [[40, 200], [120, 200], [130, 190], [200, 190], [214, 176]],
   [[190, 176], [190, 208]], [[240, 150], [180, 150], [160, 170]], [[200, 196], [330, 196], [336, 190], [440, 190]],
@@ -36,18 +72,29 @@ const TRACES = [
   [[60, 48], [60, 70], [150, 70]], [[250, 36], [250, 50]], [[396, 44], [396, 62], [430, 62]],
 ];
 
+const inOct = (x, y, o) => x >= o[0] && x < o[2] && y >= o[1] && y < o[3]
+  && (x - o[0]) + (y - o[1]) >= o[4] && (o[2] - x) + (y - o[1]) >= o[4] && (x - o[0]) + (o[3] - y) >= o[4] && (o[2] - x) + (o[3] - y) >= o[4];
+// Which floor zone a px is in: 0 = along the frame, 1 = mid, 2 = centre. Pure.
+export function planZone(x, y) { return inOct(x, y, PLAN_ZONES.cen) ? 2 : (inOct(x, y, PLAN_ZONES.mid) ? 1 : 0); }
+
 export function createPlanView() {
   let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
+  let own = null, driven = false;        // as views/side.js: the shell's game may own the hero (setDriver)
   let tick = 0, curClip = '';
   const camera = { x: 0, y: 1, zoom: 1, view: 'plan', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
   const view = { id: 'plan', camera };
   const partRecs = [];
   let stFloor = [], stWalls = [];
   const dyn = [], lights = [];
-  // The hero's shadow caster: a low slab under its feet, as wide as the body. The key light sweeps it to the
-  // lower left. It is hidden by the feet, so only its shadow shows.
-  const heroOcc = { type: 'rect', x: 0, y: 0, w: 12, h: 4, height: 14 };
+  // The hero's shadow caster: a low slab under its feet, as wide as the body. The key light sweeps it 14 px to
+  // the left and 14 px down, so the shadow is about the size of the body. The feet hide the slab itself.
+  const heroOcc = { type: 'rect', x: 0, y: 0, w: 14, h: 6, height: 13 };
   const occluders = [heroOcc];
+  // The warm pool under the hero: two flat discs on the floor, under the traces. Reused every frame.
+  const poolOut = { type: 'circle', x: 0, y: 0, w: PLAN_POOL.outer, ramp: PLAN_LOOK.poolOut, step: B(5), normalMode: 'flat', z: -57, height: 0, id: 'poolOut' };
+  const poolIn = { type: 'circle', x: 0, y: 0, w: PLAN_POOL.inner, ramp: PLAN_LOOK.poolIn, step: B(5), normalMode: 'flat', z: -56, height: 0, id: 'poolIn' };
+  const org = { x: 0, y: 0 };
+  const heroOpts = { facing: 0, zBase: 100, biome: 'B1' };
   const frame = {
     camera: { x: 0, y: 1, zoom: 1, view: 'plan' }, time: 0, dt: 1 / 60, palette: 'B1',
     ambient: [0.56, 0.54, 0.6], lights, occluders, key: PLAN_KEY, clear: '#08121a',
@@ -57,7 +104,7 @@ export function createPlanView() {
     tick = 0; curClip = '';
     room = parseRoom(ROOMS.demo_plan);
     world = createTileWorld(room, { outside: { left: 'solid', right: 'solid', top: 'solid', bottom: 'solid' } });
-    ctrl = createPlanController({});
+    ctrl = own = createPlanController({}); driven = false;
     anim = createAnimator(loadBuiltinRig('hero_top'));
     parts = createParticles(512, 11);
     buildStatic();
@@ -67,9 +114,13 @@ export function createPlanView() {
 
   function chooseClip() {
     const s = ctrl.state;
-    const want = s.rolling ? 'roll' : (Math.hypot(s.vx, s.vy) > 12 ? 'walk' : 'idle');
+    const want = view.clip || (s.rolling ? 'roll' : (Math.hypot(s.vx, s.vy) > 12 ? 'walk' : 'idle'));
     if (want !== curClip) { anim.play(want, { blend: 0.06 }); curClip = want; }
   }
+  // As views/side.js: the shell's game gives its plan controller, and a clip id for a combat pose.
+  view.clip = '';
+  view.flash = false; view.shakeX = 0; view.shakeY = 0;
+  view.setDriver = (c) => { if (c) { ctrl = c; driven = true; } else { ctrl = own; driven = false; } view.clip = ''; curClip = ''; };
 
   view.init = (c) => { ctx = c; setup(); };
   // No room SDF: it fed the point light shadows and the ambient occlusion, which drew ragged dark blobs along
@@ -80,7 +131,7 @@ export function createPlanView() {
 
   view.update = (dt) => {
     tick++;
-    ctrl.step(ctx.core.input, world, dt);
+    if (!driven) ctrl.step(ctx.core.input, world, dt);
     const s = ctrl.state;
     anim.setFacing(s.facing8);
     chooseClip();
@@ -101,48 +152,91 @@ export function createPlanView() {
     out.push(r);
     return r;
   }
+  const isSolid = (tx, ty) => tx < 0 || ty < 0 || tx >= room.w || ty >= room.h || room.tiles[ty * room.w + tx] === TILE.SOLID;
+
+  function octagon(out, o, ramp, z) {
+    const [x0, y0, x1, y1, c] = o;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const a = x0 - cx, b = y0 - cy, d = x1 - cx, e = y1 - cy;
+    out.push({ type: 'poly', x: cx, y: cy, pts: [a + c, b, d - c, b, d, b + c, d, e - c, d - c, e, a + c, e, a, e - c, a, b + c],
+      ramp, step: B(F_BASE), normalMode: 'flat', z, height: 0 });
+  }
+
+  // The 8 wall lamps: where the wedge starts on the floor edge, and the way it points (unit vector).
+  const DG = Math.SQRT1_2;
+  const LAMPS = [];
+  for (const x of [91.5, 388.5]) { LAMPS.push({ x, y: 10, fx: x, fy: 24, nx: 0, ny: 1, rot: 0 }); LAMPS.push({ x, y: 260, fx: x, fy: 248, nx: 0, ny: -1, rot: 0 }); }
+  for (const [cx, cy, sx, sy] of [[24, 24, 1, 1], [456, 24, -1, 1], [24, 248, 1, -1], [456, 248, -1, -1]]) {
+    LAMPS.push({ x: cx + sx * 15, y: cy + sy * 15, fx: cx + sx * 28, fy: cy + sy * 28, nx: sx * DG, ny: sy * DG, rot: sx * sy > 0 ? -Math.PI / 4 : Math.PI / 4 });
+  }
 
   function buildFloor(out) {
     const FL = { height: 0 };
-    rect(out, -2, -2, W + 4, 276, LOOK.floor, 4, -50, FL);
-    // Plate seams: one dark line and one lit line, so a seam reads as a shallow groove.
-    for (const x of [96, 192, 288, 384]) {
-      rect(out, x, 24, 1, 224, LOOK.floor, 2, -48, FL);
-      rect(out, x + 1, 24, 1, 224, LOOK.floor, 5, -48, FL);
+    // 1. The three floor tones. The base is the dark tone along the frame.
+    rect(out, -2, -2, W + 4, 276, PLAN_LOOK.floorOut, F_BASE, -60, FL);
+    octagon(out, PLAN_ZONES.mid, PLAN_LOOK.floorMid, -59);
+    octagon(out, PLAN_ZONES.cen, PLAN_LOOK.floorCen, -58);
+    // 2. Lamp light: a wedge and a short core in front of each lamp. noshadow: a lamp fills the key shadow it is in.
+    const WG = { height: 0, mask: 'noshadow' };
+    for (const l of LAMPS) {
+      const tx = -l.ny, ty = l.nx;                 // along the wall
+      const q = (near, far, len) => [-tx * near, -ty * near, tx * near, ty * near, tx * far + l.nx * len, ty * far + l.ny * len, -tx * far + l.nx * len, -ty * far + l.ny * len].map(Math.round);
+      out.push({ type: 'poly', x: Math.round(l.fx), y: l.fy, pts: q(WEDGE.near, WEDGE.far, WEDGE.len), ramp: PLAN_LOOK.wedge, step: B(2), normalMode: 'flat', z: -55, ...WG });
+      out.push({ type: 'poly', x: Math.round(l.fx), y: l.fy, pts: q(WEDGE.cNear, WEDGE.cFar, WEDGE.cLen), ramp: PLAN_LOOK.wedge, step: B(4), normalMode: 'flat', z: -54, ...WG });
     }
-    for (const y of [136]) {
-      rect(out, 24, y, 432, 1, LOOK.floor, 2, -48, FL);
-      rect(out, 24, y + 1, 432, 1, LOOK.floor, 5, -48, FL);
+    // Dust: 1 px specks, one tone lighter than the floor under them, and a few teal ones (topdown.jpg).
+    let seed = 0x2f6e2b1;
+    const rnd = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    for (let n = 0; n < 40;) {
+      const x = 28 + Math.floor(rnd() * 424), y = 28 + Math.floor(rnd() * 216);
+      if (isSolid(x >> 3, y >> 3) || isSolid((x + 4) >> 3, y >> 3) || isSolid((x - 4) >> 3, y >> 3) || isSolid(x >> 3, (y + 4) >> 3) || isSolid(x >> 3, (y - 4) >> 3)) continue;
+      const zn = planZone(x, y);
+      if (n % 5 === 4) rect(out, x, y, 1, 1, PLAN_LOOK.wedge, 4, -53, FL);
+      else rect(out, x, y, 1, 1, zn === 2 ? PLAN_LOOK.floorCen : (zn === 1 ? PLAN_LOOK.floorMid : PLAN_LOOK.floorOut), 5, -53, FL);
+      n++;
     }
+    // Plate seams: one line each, one tone darker than the floor it crosses (none in the dark zone).
+    const seam = (x0, y0, dx, dy, len) => {
+      for (let i = 0, start = 0; i <= len; i++) {
+        const zn = i < len ? planZone(x0 + dx * i, y0 + dy * i) : -1;
+        const z0 = planZone(x0 + dx * start, y0 + dy * start);
+        if (zn === z0) continue;
+        if (z0 > 0) rect(out, x0 + dx * start, y0 + dy * start, dx ? i - start : 1, dy ? i - start : 1, PLAN_LOOK.floorMid, z0 === 2 ? 3 : 1, -48, FL);
+        start = i;
+      }
+    };
+    for (const x of [96, 192, 288, 384]) seam(x, 24, 0, 1, 224);
+    seam(24, 136, 1, 0, 432);
     // Floor rivets at the plate corners.
     for (const x of [96, 192, 288, 384]) for (const y of [40, 130, 143, 232]) {
-      for (const dx of [-5, 6]) rect(out, x + dx, y, 2, 2, LOOK.floor, 2, -47, FL);
+      for (const dx of [-5, 6]) rect(out, x + dx, y, 2, 2, PLAN_LOOK.floorMid, 1, -47, FL);
     }
-    // Traces: a 3 px copper line with a lit edge on the side of the key lamp (up and right).
+    // Traces: a 2 px line of dark red copper. Small 4 px pads at the ends. About one run in five has a 1 px glint.
     const TR = { height: 1 };
-    for (const pl of TRACES) {
+    let run = 0;
+    for (const pl of PLAN_TRACES) {
       for (let i = 0; i < pl.length - 1; i++) {
         const [x0, y0] = pl[i], [x1, y1] = pl[i + 1];
         const dx = x1 - x0, dy = y1 - y0;
         const len = Math.hypot(dx, dy);
         const ang = Math.atan2(dy, dx);
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-        out.push({ type: 'capsule', x: cx, y: cy, w: len + 3, h: 3, rot: ang, ramp: LOOK.copperLo, step: B(7), normalMode: 'flat', z: -42, ...TR });
-        // The lit edge is 1 px toward the lamp: up for a flat run, right for an upright run.
-        let ox = 0, oy = -1;
-        if (Math.abs(dx) < 0.5) { ox = 1; oy = 0; } else if (dx * dy > 0) { ox = 1; oy = -1; } else if (dx * dy < 0) { ox = -0.5; oy = -1; }
-        out.push({ type: 'capsule', x: cx + ox, y: cy + oy, w: len + 1, h: 1, rot: ang, ramp: LOOK.copper, step: B(5), normalMode: 'flat', z: -41, ...TR });
+        out.push({ type: 'capsule', x: cx, y: cy, w: len + 2, h: 2, rot: ang, ramp: LOOK.copperLo, step: B(5), normalMode: 'flat', z: -42, ...TR });
+        // Only a straight run of 16 px or more can carry one. Every third of those is about one run in five.
+        if (len >= 16 && (Math.abs(dx) < 0.5 || Math.abs(dy) < 0.5) && run++ % 3 === 1) {
+          const g = Math.abs(dy) < 0.5;                      // a flat run: the glint is on its upper px
+          rect(out, g ? Math.round(cx) - 4 : Math.round(cx), g ? Math.round(cy) - 1 : Math.round(cy) - 4, g ? 8 : 1, g ? 1 : 8, LOOK.copper, 4, -41, TR);
+        }
       }
       for (const [x, y] of [pl[0], pl[pl.length - 1]]) {
-        out.push({ type: 'circle', x, y, w: 6, ramp: LOOK.copper, step: B(4), normalMode: 'flat', mask: 'outline', material: 2, z: -40, height: 2 });
-        out.push({ type: 'circle', x, y, w: 2, ramp: LOOK.gold, step: B(6), normalMode: 'flat', z: -39, height: 2 });
+        rect(out, x - 2, y - 2, 4, 4, LOOK.copper, 3, -40, { r: 1, height: 1 });
+        rect(out, x, y - 1, 1, 1, LOOK.copper, 5, -39, TR);
       }
     }
   }
 
   // Edges of the wall mass that face open floor, as runs. side: 'n' (faces up), 's', 'w', 'e'.
   function wallEdges() {
-    const solid = (x, y) => x < 0 || y < 0 || x >= room.w || y >= room.h || room.tiles[y * room.w + x] === TILE.SOLID;
     const runs = [];
     for (const [side, ox, oy, horiz] of [['n', 0, -1, true], ['s', 0, 1, true], ['w', -1, 0, false], ['e', 1, 0, false]]) {
       const A = horiz ? room.h : room.w, Bn = horiz ? room.w : room.h;
@@ -150,7 +244,7 @@ export function createPlanView() {
         let start = -1;
         for (let b = 0; b <= Bn; b++) {
           const x = horiz ? b : a, y = horiz ? a : b;
-          const open = b < Bn && solid(x, y) && !solid(x + ox, y + oy);
+          const open = b < Bn && isSolid(x, y) && !isSolid(x + ox, y + oy);
           if (open && start < 0) start = b;
           if (!open && start >= 0) { runs.push({ side, a, b0: start, b1: b }); start = -1; }
         }
@@ -160,81 +254,103 @@ export function createPlanView() {
   }
 
   function buildWalls(out) {
-    const Z = 10, BODY = 3, LIP = 3;          // BODY: the ramp entry of the frame top (mid copper)
+    const Z = 10;
+    const C = LOOK.copper, CL = LOOK.copperLo;
+    // Tones of the frame (topdown.jpg: brick copper in three tones). GROUT is the body, one ramp step darker and
+    // redder than the round 4 frame. FACE is a raised tile. The light comes from the upper right, so the top and
+    // right edge of a raised tile are LITE and its bottom and left edge are DARK.
+    const GROUT = [C, 1], FACE = [C, 3], LITE = [C, 4], DARK = [CL, 1], LOW = [CL, 5];
     const WL = { height: WALL_H, mask: 'outline', material: 1 };
+    const P = { height: WALL_H };
+    const put = (x0, y0, w, h, tone, dz, extra) => rect(out, x0, y0, w, h, tone[0], tone[1], Z + dz, extra || P);
     const rects = mergeRects(room.w, room.h, (x, y) => room.tiles[y * room.w + x] === TILE.SOLID);
-    for (const r of rects) rect(out, r.x * T, r.y * T, r.w * T, r.h * T, LOOK.copper, BODY, Z, WL);
+    for (const r of rects) rect(out, r.x * T, r.y * T, r.w * T, r.h * T, C, GROUT[1], Z, WL);
     // Chamfers. The tiles are steps; the art is a 45 degree face through the step corners.
     const CH = 56;
     const corners = [[24, 24, 1, 1], [456, 24, -1, 1], [24, 248, 1, -1], [456, 248, -1, -1]];
     for (const [cx, cy, sx, sy] of corners) {
-      out.push({ type: 'poly', x: cx, y: cy, pts: [0, 0, sx * CH, 0, 0, sy * CH], ramp: LOOK.copper, step: B(BODY), normalMode: 'flat', z: Z, ...WL });
+      out.push({ type: 'poly', x: cx, y: cy, pts: [0, 0, sx * CH, 0, 0, sy * CH], ramp: C, step: B(GROUT[1]), normalMode: 'flat', z: Z, ...WL });
     }
-    // The lip: LIP px on each open edge. Edges that face the key light (up, right) are bright; the others are in shade.
-    const lit = { n: true, e: true, s: false, w: false };
-    for (const e of wallEdges()) {
-      const L = lit[e.side];
-      const ramp = L ? LOOK.copper : LOOK.copperLo, base = L ? 6 : 5;
-      // Runs on a chamfer step are short. The chamfer face hides them, so skip them.
-      if ((e.b1 - e.b0) * T <= 8 && !(e.a > 8 && e.a < room.h - 9 && e.b0 > 8 && e.b0 < room.w - 9)) continue;
-      if (e.side === 'n') rect(out, e.b0 * T, e.a * T, (e.b1 - e.b0) * T, LIP, ramp, base, Z, WL);
-      else if (e.side === 's') rect(out, e.b0 * T, e.a * T + T - LIP, (e.b1 - e.b0) * T, LIP, ramp, base, Z, WL);
-      else if (e.side === 'w') rect(out, e.a * T, e.b0 * T, LIP, (e.b1 - e.b0) * T, ramp, base, Z, WL);
-      else rect(out, e.a * T + T - LIP, e.b0 * T, LIP, (e.b1 - e.b0) * T, ramp, base, Z, WL);
-    }
-    // Chamfer bevels: a 3 px band along each 45 degree face.
-    for (const [cx, cy, sx, sy] of corners) {
-      const L = sy < 0;            // the two lower chamfers face up, toward the lamp
-      out.push({ type: 'poly', x: cx, y: cy, pts: [sx * CH, 0, 0, sy * CH, 0, sy * (CH - 4), sx * (CH - 4), 0], ramp: L ? LOOK.copper : LOOK.copperLo, step: B(L ? 6 : 5), normalMode: 'flat', z: Z, ...WL });
-    }
-    // The frame top: seams, inset panels, bolt plates and cyan slits (topdown.jpg).
-    const P = { height: WALL_H - 2 };
-    const panelH = (x0, y0, w) => {
-      rect(out, x0, y0, w, 10, LOOK.copperLo, 6, Z + 1, P);
-      rect(out, x0, y0, w, 1, LOOK.copperLo, 3, Z + 1, P);
-      rect(out, x0, y0 + 10, w, 1, LOOK.copper, 7, Z + 1, P);
+    // A raised tile: face, light top and right edge, dark bottom and left edge.
+    const tile = (x0, y0, w, h) => {
+      put(x0, y0, w, h, FACE, 1);
+      put(x0, y0, w, 1, LITE, 2); put(x0 + w - 1, y0, 1, h, LITE, 2);
+      put(x0, y0 + h - 1, w - 1, 1, DARK, 2); put(x0, y0 + 1, 1, h - 1, DARK, 2);
     };
-    const panelV = (x0, y0, h) => {
-      rect(out, x0, y0, 10, h, LOOK.copperLo, 6, Z + 1, P);
-      rect(out, x0, y0, 1, h, LOOK.copperLo, 3, Z + 1, P);
-      rect(out, x0 + 10, y0, 1, h, LOOK.copper, 7, Z + 1, P);
+    // A recessed panel: a dark face, in shade under its top and right rim, with a lit bottom and left rim.
+    const panel = (x0, y0, w, h) => {
+      put(x0, y0, w, h, DARK, 1);
+      put(x0, y0 + h - 1, w, 1, FACE, 2); put(x0, y0, 1, h, FACE, 2);
+      put(x0 + 3, y0 + 3, w - 6, h - 6, LOW, 2);
     };
+    const bolt = (x, y) => { put(x - 1, y - 1, 3, 3, DARK, 3); put(x, y - 1, 2, 1, LITE, 4); };
     const slit = (x, y, w, h, rot = 0) => {
-      out.push({ type: 'rbox', x, y, w: w + 6, h: h + 6, r: 2, rot, ramp: LOOK.steel, step: B(3), normalMode: 'flat', mask: 'outline', material: 3, z: Z + 2, ...P });
-      out.push({ type: 'rbox', x, y, w, h, r: 1, rot, ramp: LOOK.cyan, step: B(5), normalMode: 'flat', z: Z + 3, ...P, emissive: { color: CYAN, k: 0.9 } });
+      out.push({ type: 'rbox', x, y, w: w + 6, h: h + 6, r: 2, rot, ramp: LOOK.steel, step: B(3), normalMode: 'flat', mask: 'outline', material: 3, z: Z + 5, ...P });
+      out.push({ type: 'rbox', x, y, w, h, r: 1, rot, ramp: LOOK.cyan, step: B(5), normalMode: 'flat', z: Z + 6, ...P, emissive: { color: CYAN, k: 0.9 } });
     };
-    const bolt = (x, y) => {
-      rect(out, x - 5, y - 5, 10, 10, LOOK.copper, 6, Z + 2, { ...P, r: 2, mask: 'outline', material: 4 });
-      rect(out, x - 5, y - 5, 10, 2, LOOK.copper, 7, Z + 2, { ...P, mask: 'outline', material: 4 });
-      rect(out, x - 1, y - 1, 3, 3, LOOK.copperLo, 5, Z + 3, P);
-    };
-    for (const y of [5, 255]) {
-      for (const [x0, w] of [[150, 80], [262, 80]]) panelH(x0, y, w);
-      for (const x of [98, 382]) slit(x, y + 6, 22, 4);
-      for (const x of [240, 138, 354]) bolt(x, y + 6);
-      for (const x of [60, 420]) rect(out, x, y - 5, 1, 24, LOOK.copperLo, 4, Z + 1, P);
+    // Top and bottom walls: 16 tiles of 25 x 16 px between the corner blocks. '#' raised, 'o' raised with a bolt,
+    // '=' panel, 'L' lamp tile.
+    const ROW = '#=L#=o#==#o=#L=#';
+    for (const y0 of [2, 252]) {
+      for (let i = 0; i < 16; i++) {
+        const x0 = 25 + 27 * i, k = ROW[i];
+        if (k === '=') panel(x0, y0, 25, 16); else tile(x0, y0, 25, 16);
+        if (k === 'o') bolt(x0 + 12, y0 + 8);
+      }
     }
-    for (const x of [5, 465]) {
-      for (const y0 of [88, 146]) panelV(x, y0, 38);
-      bolt(x + 5, 136);
-      for (const y of [72, 200]) rect(out, x - 5, y, 24, 1, LOOK.copperLo, 4, Z + 1, P);
+    // Side walls: 8 tiles of 16 x 26 px.
+    const COL = '#=o==o=#';
+    for (const x0 of [2, 462]) {
+      for (let j = 0; j < 8; j++) {
+        const y0 = 25 + 28 * j, k = COL[j];
+        if (k === '=') panel(x0, y0, 16, 26); else tile(x0, y0, 16, 26);
+        if (k === 'o') bolt(x0 + 8, y0 + 13);
+      }
     }
-    // Slits on the chamfers, turned 45 degrees, and a bolt in each outer corner.
+    // Corner blocks: one tile with a round bolt head.
     for (const [cx, cy, sx, sy] of corners) {
-      slit(cx + sx * 16, cy + sy * 16, 20, 4, sx * sy > 0 ? -Math.PI / 4 : Math.PI / 4);
-      out.push({ type: 'circle', x: cx - sx * 12, y: cy - sy * 12, w: 11, ramp: LOOK.copper, step: B(6), normalMode: 'flat', mask: 'outline', material: 4, z: Z + 2, ...P });
-      out.push({ type: 'circle', x: cx - sx * 12 + 1, y: cy - sy * 12 - 1, w: 5, ramp: LOOK.copper, step: B(7), normalMode: 'flat', z: Z + 3, ...P });
+      const x0 = sx > 0 ? 2 : 458, y0 = sy > 0 ? 2 : 248;
+      tile(x0, y0, 20, 20);
+      out.push({ type: 'circle', x: x0 + 10, y: y0 + 10, w: 9, ramp: C, step: B(4), normalMode: 'flat', mask: 'outline', material: 4, z: Z + 3, ...P });
+      out.push({ type: 'circle', x: x0 + 11, y: y0 + 9, w: 3, ramp: C, step: B(5), normalMode: 'flat', z: Z + 4, ...P });
+      // The chamfer: a raised tile turned 45 degrees that carries a lamp.
+      const rot = sx * sy > 0 ? -Math.PI / 4 : Math.PI / 4;
+      out.push({ type: 'rbox', x: cx + sx * 15, y: cy + sy * 15, w: 40, h: 16, r: 1, rot, ramp: C, step: B(FACE[1]), normalMode: 'flat', z: Z + 1, ...P });
+      // Its two long edges: the upper one is lit, the lower one is dark.
+      const ex = sx * 5.5, ey = sy * 5.5;
+      out.push({ type: 'capsule', x: cx + sx * 15 - ex, y: cy + sy * 15 - ey, w: 38, h: 1, rot, ramp: sy > 0 ? C : CL, step: B(sy > 0 ? LITE[1] : DARK[1]), normalMode: 'flat', z: Z + 2, ...P });
+      out.push({ type: 'capsule', x: cx + sx * 15 + ex, y: cy + sy * 15 + ey, w: 38, h: 1, rot, ramp: sy > 0 ? CL : C, step: B(sy > 0 ? DARK[1] : LITE[1]), normalMode: 'flat', z: Z + 2, ...P });
     }
-    // Tops of the bays and of the free block: a recessed plate with rivets.
+    for (const l of LAMPS) slit(l.x, l.y, 17, 4, l.rot);
+    // The inner ledge: LEDGE px along every edge of the frame that faces the floor, LEDGE_H high. On the top and
+    // right walls the frame top shades it (the key light does that). On the bottom and left walls it is lit and
+    // has a light riser line where it meets the frame top and a lip line at the floor.
+    const LG = { height: LEDGE_H };
+    const frameEdge = (e) => (e.side === 's' && e.a === 2) || (e.side === 'n' && e.a === room.h - 3) || (e.side === 'e' && e.a === 2) || (e.side === 'w' && e.a === room.w - 3);
+    for (const e of wallEdges()) {
+      if (!frameEdge(e)) continue;
+      const b0 = e.b0 * T, len = (e.b1 - e.b0) * T;
+      if (e.side === 's') { put(b0, 24 - LEDGE, len, LEDGE, LOW, 7, LG); put(b0, 23, len, 1, DARK, 8, LG); }
+      else if (e.side === 'n') { put(b0, 248, len, LEDGE, LOW, 7, LG); put(b0, 248 + LEDGE - 1, len, 1, LITE, 8, P); put(b0, 248, len, 1, FACE, 8, LG); }
+      else if (e.side === 'e') { put(24 - LEDGE, b0, LEDGE, len, LOW, 7, LG); put(24 - LEDGE, b0, 1, len, LITE, 8, P); put(23, b0, 1, len, FACE, 8, LG); }
+      else { put(456, b0, LEDGE, len, LOW, 7, LG); put(456, b0, 1, len, DARK, 8, LG); }
+    }
+    // The same ledge along each chamfer face: a 4 px band.
+    for (const [cx, cy, sx, sy] of corners) {
+      out.push({ type: 'poly', x: cx, y: cy, pts: [sx * CH, 0, 0, sy * CH, 0, sy * (CH - 6), sx * (CH - 6), 0], ramp: CL, step: B(LOW[1]), normalMode: 'flat', z: Z + 7, ...LG });
+    }
+    // The bays and the free block: a raised tile with a recessed plate and four rivets.
     for (const r of rects) {
-      const pw = r.w * T, ph = r.h * T, px = r.x * T, py = r.y * T;
+      const pw = r.w * T, px = r.x * T, py = r.y * T;
+      let ph = r.h * T;
+      if (pw === 32 && ph === 48) ph = 24;       // a bay on the bottom wall is merged with the wall under it
       if (pw !== 32 || ph > 32 || ph < 24) continue;
-      const free = ph === 32;
-      const y0 = free ? py + 6 : (py < 100 ? py + 2 : py + 6), hh = free ? 20 : 16;
-      rect(out, px + 6, y0, 20, hh, LOOK.copperLo, 6, Z + 1, P);
-      rect(out, px + 6, y0, 20, 1, LOOK.copperLo, 3, Z + 1, P);
-      rect(out, px + 6, y0 + hh, 20, 1, LOOK.copper, 7, Z + 1, P);
-      for (const [dx, dy] of [[8, 2], [22, 2], [8, hh - 4], [22, hh - 4]]) rect(out, px + dx, y0 + dy, 2, 2, LOOK.copper, 6, Z + 2, P);
+      tile(px + 2, py + 2, pw - 4, ph - 4);
+      const y0 = py + 7, hh = ph - 14;
+      put(px + 7, y0, 18, hh, LOW, 3);
+      put(px + 7, y0, 18, 1, DARK, 4); put(px + 24, y0, 1, hh, DARK, 4);
+      put(px + 7, y0 + hh - 1, 17, 1, LITE, 4);
+      for (const [dx, dy] of [[9, 2], [21, 2], [9, hh - 4], [21, hh - 4]]) put(px + dx, y0 + dy, 2, 2, LITE, 5);
     }
   }
 
@@ -249,8 +365,12 @@ export function createPlanView() {
     dyn.length = 0;
     const x = Math.round(s.px + (s.x - s.px) * alpha), y = Math.round(s.py + (s.y - s.py) * alpha);
     const pose = anim.pose();
-    const org = { x, y };
-    const hero = anim.toShapes(pose, org, { facing: s.facing8, zBase: 100, biome: 'B1' });
+    org.x = x; org.y = y;
+    heroOpts.facing = s.facing8; heroOpts.flash = view.flash;
+    // The warm pool lies on the floor round the feet.
+    poolOut.x = x; poolOut.y = y - 2; poolIn.x = x; poolIn.y = y - 2;
+    dyn.push(poolOut); dyn.push(poolIn);
+    const hero = anim.toShapes(pose, org, heroOpts);
     for (let i = 0; i < hero.length; i++) {
       const h = hero[i];
       h.mask = h.mask === 'outline' ? HERO_MASK : HERO_FLAT;
@@ -259,16 +379,16 @@ export function createPlanView() {
     }
     // The shadow caster follows the feet. In the roll the body is off the floor for a moment: a smaller shadow.
     const sc = pose.params && pose.params.shadowScale ? pose.params.shadowScale : 1;
-    heroOcc.x = x; heroOcc.y = y - 1; heroOcc.w = Math.round(12 * sc);
+    heroOcc.x = x; heroOcc.y = y - 1; heroOcc.w = Math.round(14 * sc);
     parts.draw(partRecs);
     for (let i = 0; i < partRecs.length; i++) dyn.push(partRecs[i]);
     partRecs.length = 0;
     lights.length = 0;
     for (let i = 0; i < room.lights.length; i++) lights.push(room.lights[i]);
-    const hl = anim.toLights(pose, org, { facing: s.facing8, biome: 'B1' });
+    const hl = anim.toLights(pose, org, heroOpts);
     for (let i = 0; i < hl.length; i++) lights.push(hl[i]);
     if (view.extras) view.extras(dyn, lights);   // shell hook: ports, caches, messages (game.js)
-    frame.time = tick / 60;
+    frame.time = tick / 60; frame.camera.x = view.shakeX; frame.camera.y = 1 + view.shakeY;
     r.begin(frame);
     r.drawShape(stFloor);
     r.drawShape(stWalls);
@@ -287,6 +407,8 @@ export function createPlanView() {
   view.reset = () => { const sp = room.entities.find((e) => e.type === 'spawn'); ctrl.spawn(sp.x * T + T / 2, sp.y * T + T / 2); };
   view.spawnAt = (x, y) => ctrl.spawn(x, y);
   view.hero = () => ctrl.state;
+  view.roomData = () => room;
   view.staticCount = () => stFloor.length + stWalls.length;
+  view.lamps = () => LAMPS;
   return view;
 }

@@ -15,8 +15,11 @@ public/hairline/engine/
   light/                 lighting builder: light pass, shadows, SDF, AO, bloom, quality ladder
   phys/                  physics builder: controllers, tile world, particles, springs/verlet
   anim/                  animation builder: rig loader, pose, IK, chains, clips
-  views/                 integrator: side.js, plan.js, solid.js, transitions
+  views/                 integrator: side.js, plan.js, solid.js, transitions, game.js (shell), actors.js (enemy and boss drawing)
   content/               integrator: rigs, rooms, enemies, codex data, boss
+  game/                  combat builder: hero fight state, hit boxes, enemies, Latch-up, run state, bot (round 5)
+  ui/                    UI builder: HUD, menus, codex, touch, gamepad, save v2 (round 5)
+  audio/                 audio builder: engine, effects, music, events (round 5)
 games/hairline/tools/    tools builder: asset viewer, compare, clip viewer, room editor, validators, bot
 qa/hairline/             each builder: *.test.mjs (node, no libraries), *.e2e.mjs (Playwright)
 ```
@@ -72,7 +75,7 @@ Renderer {
 
 | Target | Channels | Meaning |
 |---|---|---|
-| A0 albedo | R = palette ROW (0..63), G = ramp step base (0..255), B = material id, A = coverage (255 drawn) | Colour is NOT stored. A row indexes the palette LUT (64 rows by 8 steps). |
+| A0 albedo | R = palette ROW (0..127), G = ramp step base (0..255), B = material id, A = coverage (255 drawn) | Colour is NOT stored. A row indexes the palette LUT (128 rows by 8 steps). |
 | A1 normal+height | RG = normal.xy mapped (n*0.5+0.5)*255, B = height 0..255, A = normal.z sign/flag | z is rebuilt: sqrt(1-x^2-y^2). Height is in px*4 (0..63 px). |
 | A2 emissive | RGB = emissive colour from the biome palette, A = glow strength 0..255 | Feeds bloom and adds light to neighbours. |
 | depth | DEPTH24 | Written from `z` (side, plan) or real depth (solid). Outline pass reads depth jumps. |
@@ -89,7 +92,7 @@ ShapeRecord = {
   r,               // corner radius (rbox). Ignored by others.
   rot,             // radians, about (x,y). Quantized by the renderer. poly ignores rot (pre-rotated points).
   pts,             // poly only: [x0,y0,x1,y1,...] relative to (x,y), at most 8 points
-  palette,         // palette ROW index (0..63) or hex string (renderer resolves to the nearest row; throws in test mode if not in palette)
+  palette,         // palette ROW index (0..127) or hex string (renderer resolves to the nearest row; throws in test mode if not in palette)
   ramp,            // array of 3..6 palette slots/hexes dark to light, or a ramp id registered by setPalette
   normalMode,      // 'sdf' (pillow bevel, px = bevel) | 'edge' (flat face, 1 to 2 px strip lit top-left) | 'flat'
   bevel,           // px, default 2
@@ -251,7 +254,7 @@ Files: `render/index.js` (createRenderer), `target.js`, `palette.js`, `shapes.js
 - **Ready.** `renderer.ready` is a Promise. It resolves after the shaders compile and one warm-up frame ran. `renderer.warmUp()` can be called again. Await `ready` before the first `?test` frame.
 - **Lights and ambient in `begin`.** `frame.lights` (Light[]), `frame.occluders` and `frame.ambient` are read by `begin(frame)`. The renderer passes them to the light pass. The renderer has no `setLights`. A lighting module is set with `createRenderer(canvas,{lighting})` or `renderer.setLighting(l)`. The renderer calls `l.setView(view)` and `l.pass(inputs)`. `inputs = { renderer, gl, width, height, a0, a1, a2, depth, target (FBO), targetTexture, camera:{x,y,zoom}, lights, occluders, ambient, view, time, quality, roomSDF }`. The pass MUST write light into `target`: RGB = light colour / 2 (RGBA8, so the range is 0 to 2), A = 1, and 0 where A0 coverage is 0. The renderer then does outline, ramp step, dither and palette snap. With no lighting module, a built-in pass is used: ambient (floor 12 percent), up to 16 point lights with N.L and a squared falloff, no shadows, a rim for outlined shapes, and a cheap emissive glow from A2.
 - **Light height.** Lights with `z` 0 or missing use height 18 px in the built-in pass. Pixel height comes from A1.B (px * 4).
-- **Palette rows.** A row is one 8-step ramp. `palette` (row number or hex) and `ramp` (3 to 6 hex, or a name) resolve to a row. A ramp of n colours is resampled to 8 steps by picking, never by blending. Row 0 is a flat row of the darkest palette colour. At most 64 rows. The renderer registers these names per palette: `shell visor antenna` (shared) and `bg warm cool metal` (every palette), plus `copper cyan steel teal` (B1), `slate gold violet` (B2), `fin mint` (B3), `hub`. `renderer.ramps` has `registerRamp(name, hex[])`, `rowFor(hex[])`, `rampNames()`. A hex with no ramp makes a flat row. In `test:true` a hex outside the palette throws. Otherwise it snaps to the nearest palette colour.
+- **Palette rows.** A row is one 8-step ramp. `palette` (row number or hex) and `ramp` (3 to 6 hex, or a name) resolve to a row. A ramp of n colours is resampled to 8 steps by picking, never by blending. Row 0 is a flat row of the darkest palette colour. At most 128 rows (64 before round 5). The renderer registers these names per palette: `shell visor antenna` (shared) and `bg warm cool metal` (every palette), plus `copper cyan steel teal` (B1), `slate gold violet` (B2), `fin mint` (B3), `hub`. `renderer.ramps` has `registerRamp(name, hex[])`, `rowFor(hex[])`, `rampNames()`. A hex with no ramp makes a flat row. In `test:true` a hex outside the palette throws. Otherwise it snaps to the nearest palette colour.
 - **First ramp colour is the outline colour.** The outline pixel takes `ramp[0]` of the nearer shape. The hero ramp starts with `#1a1220`.
 - **Light to step.** `idx = clamp(floor((lum + (step-128)/255) * 7 + bayer))`. `step` is a new optional ShapeRecord field (0..255, default 128): a brightness bias. Coloured light tints the ramp colour and the result is snapped to the nearest palette colour (so only palette colours appear). White light picks the exact ramp colour.
 - **Extra optional ShapeRecord fields.** `height` (px, plan and solid shading), `material` (0..255, goes to A0.B), `step` (above). `mask` may be an array, e.g. `['outline','occluder']`. Flags are stored in A1.A: bit 0 outline, bit 1 noshadow, bit 2 occluder. A lighting module reads them there.
@@ -274,9 +277,9 @@ Owner: lighting builder. Code in `light/`. Tests: `qa/hairline/light.edt.test.mj
 Where API.md was open, these rules hold. The renderer builder MUST follow them.
 
 1. **Row order.** In every target (A0, A1, A2, depth, light output, occluder map), texel row `y` is world `y` (y down, image order). The final blit flips once. `readPixels` then returns rows top first.
-2. **A0 ramp step.** Base step is `G >> 5` (0..7). Write `step * 32` or `step * 36`; both read the same. Row is `R` (0..63).
+2. **A0 ramp step.** Base step is `G >> 5` (0..7). Write `step * 32` or `step * 36`; both read the same. Row is `R` (0..127).
 3. **A1 normal.** `RG` is the normal xy in world axes (y down in side and plan). `A` >= 64 means z is positive, else negative. In `solid`, `RG` is the WORLD normal x and y (y up), and z is rebuilt with the sign in `A`. Height `B` is px * 4.
-4. **Ramps.** The light module owns the ramp texture (8 steps by 64 rows). The renderer calls `lighting.setPalette(idOrHexArray, rampRows, grade?)` or `lighting.setRamps(rows)`. A row is 1 to 8 hex colours, dark to light. A short row is stretched by nearest pick, so no new colour appears. The renderer does not need its own ramp texture for the light pass.
+4. **Ramps.** The light module owns the ramp texture (8 steps by 128 rows). The renderer calls `lighting.setPalette(idOrHexArray, rampRows, grade?)` or `lighting.setRamps(rows)`. A row is 1 to 8 hex colours, dark to light. A short row is stretched by nearest pick, so no new colour appears. The renderer does not need its own ramp texture for the light pass.
 5. **Pass inputs.** `pass({ a0, a1, a2, depth?, target?, width?, height?, origin:{x,y}, time, bg, solid? })`. `a0..a2` are WebGLTextures. `target` is an FBO of 480x270 RGBA8 (null means the canvas). `origin` is the world position of the top-left render pixel, already snapped. `bg` is the clear colour for pixels with coverage 0. The output holds palette colours only. Blit it with nearest.
 6. **Quantize order.** The pass does: ramp pick by lit value with Bayer 4x4 dither (screen pixels; world pixels in solid), colour tint from the lights, 12 percent albedo floor, rim, emissive, then bloom added, then ONE dithered palette LUT lookup. Nothing blends after the lookup.
 7. **Bloom.** (Replaced in round 4 by the halo field. See "Round 4: render and light".) Emissive (`A2.rgb * A2.a`) was extracted at 240x135, then a dual filter (Bjorge, ARM, SIGGRAPH 2015) goes down 2 or 3 levels (Low 2, Medium and High 3) and back up. The halo is added before quantize, so it is chunky and in palette. The output size stays 480x270. `lighting.setBloom(k)` scales it (0 turns it off).
@@ -699,3 +702,569 @@ Owner: integrator. This section wins where it and an older one disagree.
 9. **Draw calls (SwiftShader, High, 30 s of play in each view, 300 frames each):** 8 in every frame in the side, plan and solid views. Low is 7.
 10. **Not done, open for the owners.** Light: a `noshadow` shape cannot receive the key shadow; the key march is 16 samples; a cone beam replaces darker pixels behind its plane; `setView` has no `'lattice'`. Anim: `CORE_GLOW` k 1.5 with the 0.3 override in `views/side.js`; outline holes in `hero_top` and `hero_3d` were not checked; no projection option in `toShapes`. Render: the ramp table has 64 rows and the three views use 47. Shell: port and cache shapes are built as new records each frame.
 
+
+## Round 5: plan view (lit floor, long shadows, tiled frame, quiet traces, hero weight)
+
+Owner: plan view. Files: `views/plan.js`, `anim/tq.js`, `anim/data/rig_hero_top.js`, `content/rigs/hero_top.json`. Tests: `qa/hairline/plan.test.mjs` (node), `plan.e2e.mjs` (browser), the plan blocks of `views.test.mjs` and `views.e2e.mjs`. Where this section and "Round 4: plan view" disagree, this section wins. No call changed its shape. Pictures: `games/hairline/refs/round5/plan_*.png`.
+
+**How the floor is lit.**
+1. Every light step on the floor is a flat shape with its own ramp. There is no point light on the floor and no dither, so every edge is hard. The room still has no room SDF and no lamp in `PLAN_ROOM.lights`.
+2. Three floor tones (`PLAN_LOOK.floorOut`, `floorMid`, `floorCen`, each drawn at ramp entry 3): `#2b2536` along the frame, `#433c50` in the mid zone, `#4a555c` in the centre. The zones are octagons, `PLAN_ZONES = { mid: [38, 38, 442, 234, 48], cen: [86, 68, 394, 204, 40] }` as `[x0, y0, x1, y1, chamfer]` in px. `planZone(x, y)` returns 0, 1 or 2 for a px (pure).
+3. A key shadow is `#2b2536` in all three zones (the ramp entry under each tone). The dark zone along the frame is that colour already, so a shadow that crosses it does not go to black.
+4. Lamp light: each of the 8 wall lamps has a teal wedge on the floor in front of it (`#1a4350`, 24 px long, 18 to 30 px wide) and a core next to the lamp (`#1f5a66`, 10 px). Ramp `PLAN_LOOK.wedge`. They have the `noshadow` mask, so they stay lit inside the wall shadow. `view.lamps()` returns the 8 lamps as `{ x, y, fx, fy, nx, ny, rot }`: the lamp, the point of the floor edge in front of it, and the unit vector into the room.
+5. The warm pool under the hero: two discs on the floor, `PLAN_POOL = { outer: 80, inner: 40 }` px across (radius 40 and 20), ids `poolOut` (`#6e5f52`) and `poolIn` (`#a2501f`), at z -57 and -56 (over the floor tones, under the wedges, the seams and the traces). They are two records that the view moves each frame (no new object). In a key shadow they fall to `#433c50` and `#6b3216`.
+6. Source: hand-placed light shapes with hard edges, as top-down pixel games paint them. No talk or paper fit flat stepped light on a floor. The colours are the nearest B1 has: there is no warm tone between `#6e5f52` and `#c9b79a`, so the inner pool step is the mid copper.
+
+**Key light (`PLAN_KEY`).**
+7. `{ dir: 0.75 * PI, length: 1.8, maxLength: 40, steps: 1, tip: 0, bias: 1, color: '#ffd08a', intensity: 0.75 }`. A 24 px wall top throws 28 px to the left and 28 px down (14 samples at a 2 px stride on High): 24 px of floor past the ledge. Measured under the top wall in SwiftShader: 24 px of floor on High, 23 on Medium (3 px stride), 21 on Low (4 px stride). One direction, one ramp colour darker, no tip.
+8. `intensity` 0.75 with `length` 1.8 gives a flat surface the same light as round 4 (0.5 with 0.6), so the ambient is unchanged (`[0.56, 0.54, 0.6]`).
+9. The hero's caster (`frame.occluders[0]`) is a 14 x 6 slab, height 13: the shadow is swept 14 px each way, about 28 x 20 px, the size of the body. Ports (ring 6 px, posts 10 px) and the cache (14 px) cast through their own `height` and need no change.
+10. Still true: the hero's own pixels have the `noshadow` mask, so a wall shadow does not darken the hero.
+
+**Frame.**
+11. The body is `#6b3216` (one ramp step darker and redder than round 4). On it lie raised tiles: face `#a2501f`, a 1 px `#d9772c` edge on the top and right (toward the key light), a 1 px `#3a1d10` edge on the bottom and left. 16 tiles of 25 x 16 px on the top and on the bottom wall, 8 of 16 x 26 px on each side wall, one of 20 x 20 px with a bolt head in each corner, one turned 45 degrees on each chamfer. Some are recessed panels (dark face, lit lower rim). The bays and the block are a tile with a recessed plate and four rivets (the two bottom bays had no plate in round 4).
+12. The critic asked for a light top-left edge. The key light comes from the upper right, so the light edges are top and right, and the shadows agree with them.
+13. The inner ledge: 4 px along every edge of the frame that faces the floor and along the chamfers, `height` 12, `#6b3216`. The frame top shades it on the top and right walls (it shows `#3a1d10`). On the bottom and left walls it is lit and has a `#d9772c` riser line where it meets the frame top.
+14. The lamps moved 6 px: top and bottom lamps are at x 91.5 and 388.5 (the middle of a tile), 17 x 4 px in a 23 x 10 housing.
+
+**Floor detail.**
+15. Traces: 2 px capsules in `#6b3216` (`LOOK.copperLo` entry 5), 4 x 4 px pads in `#a2501f` with a 1 px glint, and a 1 x 8 px `#d9772c` glint on every third straight run of 16 px or more (8 of 34 runs).
+16. Plate seams are one line, one tone darker than the floor they cross, and stop in the dark zone. 40 dust specks of 1 px (32 one tone lighter than the floor, 8 teal) from a fixed list: the sim rng is not used.
+17. `LOOK.floor` in `content/rooms.js` is no longer used by the plan view. It is left in place for other readers.
+
+**Hero (`hero_top`).**
+18. Legs are cream (`T_M`) on a 3 x 1 px brown sole (`soleL`, `soleR`). Each arm has a 2 px cuff band (`cuffL`, `cuffR`, `#6e5f52`), a cream hand with a 1 px gap between the gripper fingers (`gripL`, `gripR`) and, where the arm lies on the torso, a 1 px dark gap beside it (`gapL`, `gapR`).
+19. The tip is amber-white (`['ANT', 'ANT_C', 'ANT_C', 'ANT_C']`) with `emissive.k` 0.7 (it was 0.4). Toward the camera (facings 1 to 3 with `by > 0`, in practice facing 2) the bend is a 4 x 4 px pipe mouth with the tip in its middle.
+20. Part z values changed (feet 0 to 7, torso 20, arms 30 to 37, head 50 to 57, antenna 60, tip 61; the near arm is +10, the far arm -20, the near foot +4). The largest z a pose can reach is 63 (it was 41). Part ids added: `soleL soleR gapL gapR cuffL cuffR gripL gripR`.
+
+**Not done.**
+21. The amber halo ring round the tip does not show in the plan view: the hero's shapes have the `noglow` mask and the pool under the tip is as bright as the ring. The outline is still `#1a1220`, and the shell shadow tone is still `#6e5f52` (the shared palette has no warmer dark). No rim light on the hero.
+22. Shadow edges move in 2 px steps on High (the march has 16 samples for 40 px). A 1 px stride needs 28 samples in `light/`.
+23. The pool is drawn in the room's light only: the descent and the shell do not know it.
+
+## Round 5: side view (depth layers, wall ramp, orbs and motes, stage, under-deck, hero)
+
+Owner: side view (`views/side.js`, `anim/data/rig_hero_side.js`, `qa/hairline/side.test.mjs`, `qa/hairline/side.e2e.mjs`). No source was adapted beyond the round 4 notes; the layout follows `games/hairline/refs/locked/anchor.jpg` and `hero_sheet.jpg`.
+
+New exports of `views/side.js` (all plain data, read by the tests):
+
+- `WALL = ['#08121a','#0c1c26','#12303a','#1a4350']`: the back wall's four flat steps. Base is `WALL[1]`; a rounded box round the lamp column is `WALL[2]`; the glow dome under the lamp is `WALL[3]` (the dim beam step); the ceiling band, corners and skirting are `WALL[0]`. Traces and panel seams are 1 px lines in `WALL[0]`; seams start at x 128 every 128 px.
+- `FAR = { shade, body, lit, band, spill }`: the far layer (parallax 0.45), steel `#2a3238` on shade `#2b2536`, about 70 % toward the wall. `MID`: the mid layer's ramp (parallax 0.7), dark copper. B1 has no tan, so the far layer is steel rather than a tinted copper.
+- `UNDER = { void, dark, lit }` and `SLAB = 18`: the deck is drawn once from the merged deck rects as an 18 px slab; below it are flat brackets, pipes, drops and valve rings over the void.
+- `ORBS`: 14 entries `[x, y, d]`, d 6 to 14 px, in clusters on the deck. Each is a rim `#0b5a73`, a body `#1596b8` and an emissive core `#bff8ff` (z -24 to -22). They do not move.
+- `MOTES = { every: 3, life: [3, 6.5], warm: 420 }`: one mote every 3 ticks from `ctx.core.rng`, three sizes, 10 % amber near the beam. `setup` runs 420 warm-up ticks with a local generator so the first frame holds 40 or more; the sim's rng is not used for the warm-up.
+- `HERO_WARM = { LINE: '#3a1d10', BROWN: '#6b3216' }` and `heroRamps(rig)`: a Map from part id to the warm ramp the side view draws that part with. The rig keeps shared colours (`#1a1220` line, `#6e5f52` brown) so it works in every biome; the side view swaps them in B1.
+- `OUTLINE`, `LAMP`, `FAR_COLUMNS` are unchanged.
+
+Behaviour:
+
+- The stage has a pedestal, a drum with a shade band and three warm spill bands under the top, a 10 px rim, and four concentric top-face polygons (inner disc brightest).
+- `lampWindow` pillars get a copper spill step and a `#0b5a73` ring round each lamp.
+- While the hero stands inside the cone light, two 1 px warm rim records (top and lamp side of the head) are added; they are reused objects.
+- `frame.ambient` is `[0.27, 0.27, 0.31]` (was `[0.2, 0.22, 0.26]`).
+- Cost at the spawn frame: 8 draw calls, 860 shapes (limit 900).
+
+Hero side rig (`rig_hero_side.js`, `content/rigs/hero_side.json`): bezel 13x9, visor 11x7 with a 1 px low row and a 7x2 core bar; antenna pipe, arm and a 2x2 amber tip with a plus-shaped halo (the hero's top is 1 px above the bend); cream legs with a 1 px brown sole; sleeve, 2 px brown cuff, hand and gripper notch; a 1 px dark gap between arm and torso; far arm bone at x 5; every part outlined with `LINE`.
+
+Tests: `node qa/hairline/side.test.mjs` (18) and, with the server, `NODE_PATH=qa/browser/node_modules node qa/hairline/side.e2e.mjs` (18; `SHOTS=<dir>` keeps the pictures). Pictures: `games/hairline/refs/round5/side_*.png`.
+
+## Round 5: solid view (three-quarter hero, light deck, stack details, wires, flat pool, backdrop)
+
+Owner: solid view. Files: `views/solid.js`, `anim/rig_hero_3d.js` (new), three ramps in `content/rooms.js` (`LOOK`).
+Tests: `qa/hairline/solid.test.mjs` (node), `qa/hairline/solid.e2e.mjs` (browser), and the solid parts of
+`views.test.mjs` and `views.e2e.mjs`. Pictures: `games/hairline/refs/round5/solid_*.png`.
+
+Technique sources: the 2:1 dimetric projection and the three-tone box (top lightest, one side lit, one in shade) are
+the standard isometric pixel art construction; the hero follows `anim/tq.js` (the plan view's three-quarter figure)
+for its parts and tones. No outside shader or library was adapted: every piece is flat `poly`, `rbox` and `circle`
+records in ramp steps.
+
+### `anim/rig_hero_3d.js` (new, pure module, no imports)
+
+The solid view's hero is drawn as boxes in the view's projection, not as the flat front figure of round 4.
+The rig data `hero_3d` (bones and clips, `anim/data/rig_hero_3d.js`) is unchanged; this module reads its pose.
+
+- `HERO3D_FACINGS = 4`. A facing is the world direction the visor looks: `0` = +x (screen lower right), `1` = +z
+  (screen lower left), `2` = -x, `3` = -z. Facings 0 and 1 show the visor, 2 and 3 show the back of the head.
+- `HERO3D_SIZE = { w: 24, head: [14, 10, 12], torso: [8, 6, 8], leg: 6, top: 26, antenna: 34 }` (px).
+- `hero3dFacing(vx, vz, prev = 0, min = 12) -> 0..3`: the facing for a floor velocity in px/s. Under `min` it keeps
+  `prev`; on a diagonal it keeps `prev` if `prev` is one of the two axes (no flicker), else it takes the x axis.
+- `readHero3D(pose, out?) -> { sL, sR, liftL, liftR, aL, aR, bob, quarter, crouch, tumble }`: stride, foot lift and
+  arm swing in px, read from the animator pose. `quarter` 0 is standing; 1 to 3 are the quarter turns of the roll.
+- `HERO3D_COLORS`: the default colours (`line`, `edge`, `top`, `lit`, `shade`, `dark`, `brown`, `bezel`, `visor`,
+  `core`, `pipe`, `pipeD`, `tip`, `tipCore`). All in the shared palette or B1.
+- `createHero3D(colors?) -> { build, lights, colors }`.
+  - `build(pose, origin, { facing, zBase, squash }) -> ShapeRecord[]`: `origin` is the centre of the feet on the
+    screen. Every record is a 4-point `poly` at the same `z` (`zBase`), so the order of the list is the draw order
+    and the outline (mask `outline`) goes round the silhouette only. Each box part gives up to three records with
+    the same `id`: top face, left face, right face, in tones top / lit / shade. Detail patches (visor, bezel, ears,
+    highlights) have masks `noglow`, `noshadow` only. The list and all records are reused by the next call.
+  - `lights(pose, origin, { facing }) -> [visor, tip]`: two point lights (radius 18 and 12), reused.
+  - Part ids: `soleL/R`, `legL/R`, `torsoBase`, `torso`, `slot`, `handL/R`, `cuffL/R`, `foreL/R`, `armL/R`, `head`,
+    `headEdge`, `headBase`, `bezel`, `visor`, `visorCore`, `earL/R`, `collar`, `antenna`, `antennaArm`, `tip`; in
+    the roll `head` (the box), `ball` (its face patches) and the two hands.
+- `hero3dBounds(shapes, origin, out?) -> { x0, y0, x1, y1 }` relative to the origin.
+- `polyCentre(xs, ys, n, out) -> out {x, y}`: the centre to give a `poly` record so the renderer draws its points
+  where they are. The renderer snaps a shape's centre by the parity of its size (whole px for an even size, half
+  px for an odd one), and a poly's size is twice its largest point distance. A poly with a whole-px centre and an
+  odd size is drawn half a px off, which leaves holes along an edge two polys share and breaks a 1 px strip into
+  dashes. `views/solid.js` uses it for every poly it makes. (A request to the render owner is in the round 5 report.)
+
+### `views/solid.js`
+
+Kept: `solidCamera`, `SOLID_KEY`, `FALL_LIMIT`, `createSolidView`, `view.extras`, the two occluders (stack, hero).
+Changed and new:
+
+- The hero is `createHero3D` with `HERO_COLORS = { line: '#3a1d10', brown: '#6b3216', pipeD: '#a2501f' }`. It
+  spawns with facing 0 (visor toward the camera), turns with `hero3dFacing` each tick, keeps its facing at rest,
+  and `view.reset()` sets facing 0 again. `view.facing()` returns it; `view.state().hero.facing` reports it.
+- Hero shadow: record id `heroShadow`, a 26 by 13 diamond (the body is 24 wide) in the deck's shadow step
+  `#4a555c` (dark copper on the stack cap), `noshadow`. The hero occluder is a 24 by 12 diamond, height 30.
+- Deck: ramp `LOOK.deck`. Top `#c9b79a`, lip `#ffd08a`, sides framed in the deck ramp with navy `LOOK.well` panels.
+  B1 has no olive, so the top is the nearest light warm step B1 has; a true olive-gold needs a palette colour.
+- `SOLID_POOL = { x, z, r, sides }`: the pool in front of the stack is a drawn disc on the deck (an ellipse 2:1 on
+  the screen), ids `stackPool`, ramp `LOOK.deckLit`, one flat step `#ffd08a`. It takes the key shadow, so the
+  stack's shadow is cut out of it as one hard shape. The round 4 cone pool light is gone: `frame.lights` holds only
+  the hero's two lamps, and no cone light.
+- `SOLID_STREAK = { z, skew, bands }`: the glossy streak, two bands (13 and 4 px) of the lighter step across the
+  deck, ids `streak`.
+- `SOLID_STACK`: the layers bottom-up as `[height, kind, grow]` (sum 78, the collision height). Plates have 3 px
+  cut corners, a 1 px highlight under the near top edges and a shaded foot row; the cap has a lighter centre
+  patch and 8 rivets. Glass gaps (`glass`, `glassShade`, `glassCore`) are 7, 7 and 9 px with a core line.
+  A rivet is a shadow px, a 3 px disc and a light px, at three z values in a row.
+- Wires (were channels): per run `wireTint` (a flat cool step `#b6c2c6`, 2 px wider than the tube on each side,
+  ramp `LOOK.deckTint`), `wireFoot` (1 px dark row: the tube is raised), `wire` (3 px, emissive) and `wireCore`
+  (1 px `#bff8ff`, emissive). Two runs go over the slab edge and down its side: `dropTint`, `drop`, `dropCore`,
+  `dropSocket`, `dropNode`.
+- `SOLID_BACK = { steps, rings, follow }`: the backdrop is four flat teal steps (`frame.clear` is the first, then
+  three ellipses, ids `back0` to `back3`) that follow 15 percent of the camera. The diagonal beams are gone.
+- `SOLID_MOTES = 44`: fixed mote records (ids `mote`, 1 to 3 px, emissive) moved each frame with a generator of
+  their own (not the sim rng, so they do not change the sim). `view.state().particles` is their count. The view
+  no longer makes a particle system.
+
+### `content/rooms.js`: `LOOK`
+
+Added `deck`, `deckLit` and `deckTint` (6 colours each, all B1 or shared). `LOOK.brass` is kept and is no longer
+used by the solid view.
+
+## Round 5: descent (room palettes, one outline and cross-print, cuticle hair, copper grains, rig hero, pooled buffers)
+
+Files: `engine/descent/` (`index.js`, `hops.js`, `target.js`, `world.js`, `hero.js`, `hud.js`, `font.js`, `project.js`, `colors.js`). Tests: `qa/hairline/descent.test.mjs` (39), `descent.e2e.mjs`, `descent.game.e2e.mjs`, strips with `descent.strip.mjs` (writes `games/hairline/refs/round5/descent_strip_*.png`).
+
+What changed for callers:
+
+- **Palettes.** Hops 0 (side to plan) and 1 (plan to solid) are drawn in B1 from the first to the last frame, because both target rooms are B1. Only the lattice stub changes to B3. `colors.js` exports `BANNED` (`#6a1a6a #c03ab0 #ff8ae8 #ff8fb0`): no frame of any hop has one of them. `frame.clear` is the clear colour of the world on screen (`#2b2536` in the plan field, the solid backdrop's darkest step in the solid room).
+- **`createDescent(cfg)`** returns, next to the round 4 members:
+  - `play(t)`: the same frame as `frame(t)`, built into pooled buffers. The frame object, its `shapes` array, `state`, `camera`, `hud` and all records are reused by the next `play` call. Do not keep them. `frame(t)` still returns a fresh snapshot.
+  - `poolStats()`: `{ records, shapes }`, the sizes of the pool. They stop growing after one pass over the play.
+  - `starts`: the screen place `[x, y]` where the hero stands at the start of each hop. A chained hop starts where the one before ended.
+  - `cfg.start: [x, y]` (also `descent.run(..., { start })`): the hero's screen place at the start of the first hop. Default: hop 0 (240, 176), hop 1 (392, 201), hop 2 (102, 253).
+- **`descent.run(...).draw()`** uses `play`, so a descent in the game makes no new shape records per frame.
+- **`frame.state`** has new fields: `anchor: {x, y}` (the hero's feet on the screen; it moves from the start place to the place the next room puts the hero), `world` (`'package' | 'plan' | 'solid' | 'lattice'`, the world that is drawn full screen), `printQ` (0 to 1, the cross-print over the last `PRINT` of hops 0 and 1).
+- **`PRINT`** (`hops.js`, re-exported by `index.js`): `20 / 180`, the share of a hop in which the room's detail is printed behind a cyan line. Before it the room is drawn as outline (walls, frame, ports), after it the full room.
+- **`roomAnchors()`** (`target.js`, re-exported): `{ planArrive, planLeave, solidArrive }`, each `[x, y]`, read from `PORTS` and the view cameras. `hops.js` holds the same numbers and a test compares them.
+- **End of a hop.** Hop 0 ends on one plan cell that is the plan room at its own place: 5 nm per room px, walls at the room's px, the hero on port P1 at (96, 133). Hop 1 ends on the solid room's picture: slab, stack with its 9 layers, wires, pool and backdrop rings at the room's px, the hero on port P2 at (102, 253). The window is used by all three hops; when it is full the old world is no longer drawn.
+- **Hero.** `hero.js`: `HERO_Z = 64`, `heroInto(arena, out, st, zBase)` copies the records of the normal rig (side rig facing 1, plan rig facing 0, solid and lattice from `createHero3D`) and keeps the rig's own z inside the band `zBase .. zBase + HERO_Z`. There is no second hero drawing and no squash outside the swap. `heroShapes(st, zBase)` is the snapshot form.
+- **HUD.** `hud.js`: `HUD` (places: title panel at (6, 6) with two lines, ruler one row with its right edge at x 474 and y 6, ladder panel x 424, w 50), `Layout`, `hudLayout(hop, hopIdx, st, opts)` (returns the layout: `shapes`, `boxes`, `ladder`), `motesInto`, `cardInto`, `cardBox`. The sub line and the fact line are no longer drawn. Fixed panels cover at most 10.2 % of the screen. While the tier card is up the ladder has no panel. `font.js`: `textInto(arena, out, str, x, y, color, sc)`.
+- **`project.js`.** `Arena` (pooled records) and `Painter` take positional arguments (`box(x0, x1, y0, y1, z0, z1, material, layer, options)`, `quad`, `cap`, `sphere`, `clip`). New box options `yShade`, `xShade`. A box thinner than 0.34 px draws its top face only. The key shadow is cast when the camera pitch gives `cam.sp > 0.49` (pitch 30 degrees counts).
+- **`world.js`.** `buildPackage` (hair with rows of cuticle scales: `HAIR.row` 3500 nm, `HAIR.scale` 8000 nm; copper pad with grains of `GRAIN` 1500 nm in three copper steps and dark grain boundaries), `buildCells` (the field of plan rooms), `buildSolid` (`KX`, `KZ`: nm per room px along the deck and in height), `buildLattice`, `windowRect`, `windowBegin`, `windowEnd`, `buildFar`, `nearShapes`. Lit parts lose their glow while the camera goes into them (full under 1.5 screen px per room px, none from 4), so a glow plate does not put a halo on the HUD panels.
+
+Picture values (not in SCALE.md, drawn sizes only): cuticle row 3.5 um and scale length 8 um, copper grain 1.5 um, and the tier C factors `KX = sqrt(2) * s1`, `KZ = s1 / cos 30` nm per room px, which make the last frame of hop 1 the solid room's own dimetric picture. The ruler, the ladder, the counter and `state.nmPerPx` still come from `scale.js` and are unchanged.
+
+Not done: the lattice stub (hop 2's far end) has the round 4 look. Neighbour plan cells are copies of one cell. The HUD's number strings are still built each frame.
+
+## Round 5: game (gameplay simulation)
+
+Files: `engine/game/` (`index.js`, `hero.js`, `enemies.js`, `boss.js`, `hit.js`, `damage.js`, `arena.js`, `bot.js`). Owner: gameplay builder. Tests: `qa/hairline/game.hero.test.mjs` (36), `game.hit.test.mjs` (10), `game.enemies.test.mjs` (65), `game.boss.test.mjs` (37), `game.run.test.mjs` (32), `game.bot.test.mjs` (30, prints the win rate table).
+
+This is the rules of the fight. It draws nothing and touches no DOM. It runs in node. It uses `phys/` for movement, the hit stop and the trauma, and `core/rng.js` for the seed. Nothing else imports it yet: the integrator wires it to the views.
+
+### Use
+
+```js
+import { createGame, inputFromCore } from './game/index.js';
+const game = createGame({ seed: 7, view: 'side', enemies: [{ type: 'hot_carrier', x: 300, y: 200 }] });
+const keys = {};
+// once per 60 Hz tick:
+const events = game.step(inputFromCore(input, keys));
+for (const e of game.entities) draw(e.kind, e.type, e.pose, e.poseT, e.x, e.y, e.facing, e.tell, e.flash);
+camera.x += game.fx.shakeX; camera.y += game.fx.shakeY;
+```
+
+`createGame(opts)`:
+
+| Option | Meaning |
+|---|---|
+| `seed` | Number. The same seed and inputs give the same run. |
+| `view` | `'side'` or `'plan'`. Default `'side'`. The solid view uses `'plan'` (the floor plane). |
+| `room` | Room JSON of `phys` (`parseRoom`). Default `makeArena(view)`: a closed 480 x 272 room. |
+| `world` | A tile world, when the caller already has one. |
+| `spawn` | `{x, y}` of the hero. |
+| `enemies` | `[{type, x, y}]`. Types: `killer_particle`, `via_void`, `seu_strike`, `hot_carrier`. |
+| `boss` | `true`, or `{x, y, taps: [{x,y} x4], switches: [{x,y}]}`. Puts Latch-up in the room. |
+| `stats` | `{fabrication, signal, tolerance}`. Each Fabrication point adds 15 percent to the needle. |
+| `hp`, `flasks`, `cells`, `slot` | Starting values of the run. |
+| `shake` | `false` turns the screen shake off (`fx.shakeX`, `fx.shakeY` stay 0). |
+| `events` | A `core/events.js` bus. Each game event is also sent to it as `game:<type>`. |
+| `heroParams` | Overrides for the phys controller. |
+
+It returns `{ view, room, world, rng, run, fx, entities, events, hits, input, hero, boss, tick, step, spawnEnemy, damage, hash }`.
+
+- `step(input)` runs one tick and returns `events` (the same array each tick). `input` has one boolean per button of `BUTTONS`: `left right up down jump attack roll parry heal interact`. The game finds the presses itself. `inputFromCore(input, out)` fills such an object from the engine input (`parry` is `skill1`, `heal` is `skill2`).
+- `spawnEnemy(type, x, y)` adds an enemy during the run.
+- `damage(entity, row, amount?, fromX?, fromY?)` hurts an enemy, the boss or a prop as the hero does. `row` is a `DAMAGE` id. It returns 0 (no hit), 1 (hit) or 2 (kill). The stat bonus is not added. It asks for no hit stop.
+- `hash()` is one number for the whole state, for replay tests.
+- `fx.hitStop` and `fx.trauma` are the `phys` fx objects. `fx.shakeX`, `fx.shakeY` are the camera offset of this tick in whole px.
+
+### Coordinates
+
+World px, y down, the same as `phys`. Side view: the hero's `x, y` are the feet (`hero.cx, hero.cy` are the body centre). Plan view: the hero's `x, y` are the centre. Every other entity: `x, y` are the centre. In the side view "up" for an enemy is the screen up; in the plan view it is the far wall. The same enemy code runs in both: the side view adds gravity for the hero, the drops and the beads, and turns the boss rings and the sweep into waves that run along the floor.
+
+### Time
+
+One state of N frames ends on its Nth tick. The tick of the button press counts as frame 1. `entity.t` is the ticks done in the state. `entity.stop > 0` means the entity is held by a hit stop: it does not move and `poseT` does not advance.
+
+### Entities
+
+`game.entities` is a list of pooled objects. `entities[0]` is the hero. Do not keep a reference past the entity's death: the object is used again. `id` is new for each spawn.
+
+Fields for the renderer: `id, kind, type, x, y, px, py` (place before this tick) `, vx, vy, facing` (1 or -1) `, r, w, h, hp, hpMax, pose, phase` (hero only) `, poseT` (ticks in the pose) `, state, tell` (0 to 1, the progress of a telegraph or a hold) `, flash` (ticks left of the hit flash) `, stop, size, a, x2, y2`.
+
+| kind | type | poses |
+|---|---|---|
+| `hero` | `hero` | `idle run jump fall roll attack1 attack2 attack3 attack_up parry block hurt stun flask death` (`HERO_POSES`). `phase` for attacks: `windup active recover`. For the mirror: `active hold recover`. |
+| `enemy` | `killer_particle` | `spawn patrol aggro windup attack recover stuck stagger death`. `stuck`: it missed and sits in the wall. |
+| `enemy` | `via_void` | `spawn patrol aggro windup attack recover stagger death`. `size` (0.15 to 1) is its growth. In `attack` its pit is open: `ENEMIES.via_void.pitHalf` px to each side. |
+| `enemy` | `seu_strike` | `spawn patrol aggro windup attack recover stagger death`. |
+| `enemy` | `hot_carrier` | `spawn patrol aggro windup attack recover stagger death`. |
+| `boss` | `latchup` | `spawn idle windup attack recover latched stagger death`. `move` is `rings`, `sweep`, `volley` or `latch`. `gain` 0 to 1, `bossPhase` 1 to 3, `cycles`. |
+| `projectile` | `bead`, `carrier_shot` | One pose. `reflected` is true after a parry. |
+| `zone` | `seu_mark` | The marked place of a strike. `tell` fills, then the strike lands. `r` is the radius. |
+| `zone` | `ring` | Plan view. A current ring: centre `x, y`, radius `r`. |
+| `zone` | `wave` | Side view. A ring or a sweep as a wave on the floor: box `w, h`. |
+| `zone` | `sweep` | Plan view. A beam from `x, y` to `x2, y2`, angle `a`. |
+| `zone` | `column` | The latch-up current column. Radius `r` grows while the supply is on. |
+| `prop` | `tap` | A well tap. States `open`, `plugged`. `tell` is the hold (0 to 1). |
+| `prop` | `switch` | The supply switch. States `off`, `arming`, `live`. |
+| `drop` | `scrap`, `cell` | `amount` is its worth. |
+
+### Events
+
+`game.events` holds this tick's events. The records are used again on the next step: copy what you keep. The first `spawn` events are in `game.events` right after `createGame`, until the first step.
+
+A record is `{ type, tick, x, y, id, src, target, amount, kind }`. `id` and `src` are the id and the type of the entity that did it. `target` is the id of the entity it was done to, or 0.
+
+| type | When | amount, kind |
+|---|---|---|
+| `spawn`, `aggro` | An enemy appears, sees the hero. | |
+| `telegraph` | A wind-up starts. | amount: its frames. kind: the move. |
+| `attack` | The wind-up ends and the hit is live. | kind: the move. |
+| `swing` | The hero's needle goes live. | amount: 1, 2 or 3. |
+| `guard` | The mirror comes up. | |
+| `hit` | The hero's hit lands. | amount: damage. kind: `immune` when it did nothing. |
+| `kill` | An enemy or the boss dies. | |
+| `hurt` | The hero is hit. | amount: damage. kind: `blocked` or empty. |
+| `parry`, `block`, `dodge`, `reflect` | The mirror or the roll worked. | |
+| `hitstop` | A freeze was asked for. | amount: ticks. kind: `tiny light heavy kill`. |
+| `shake` | Trauma was added. | amount: trauma. kind. |
+| `roll`, `jump`, `land`, `flask` | Hero moves. `flask` is the tick the flask heals. | |
+| `stun`, `lodge`, `shake_off` | The hero is stunned; a carrier sits in the hero; the hero rolls it off. | |
+| `stick`, `defect` | A killer particle hits a wall; a stuck one becomes a defect. | The integrator changes the tile. |
+| `scar` | A hot carrier hits a wall. | The place on the wall. |
+| `strike`, `fizzle` | An SEU strike lands; it ends with no strike. | The integrator flips the tile. |
+| `pit:open`, `pit:close` | A via void opens or closes its pit. | amount: the width in px. |
+| `shot`, `impact` | A projectile, ring or wave starts; a projectile ends. | kind: its type. |
+| `drop`, `pickup` | Scrap or a cell falls; the hero takes it. | amount, kind `scrap` or `cell`. |
+| `tap` | A well tap is plugged. | amount: the gain after it. |
+| `latch` | The boss latches. | |
+| `powercycle` | The supply was cycled. | amount: the count. |
+| `boss:phase` | A new boss phase. | amount: 2 or 3. |
+| `reward` | The boss dropped its reward. | kind: `tunnel`. |
+| `hero:death`, `run:end` | | `run:end` kind: `dead` or `won`. amount: cells. |
+
+### Hero (numbers in `HERO`, `damage.js`)
+
+- Needle combo: three hits. Wind-up, active, recover frames: 4/3/8, 4/3/8, 6/4/14. Damage 12, 12, 24. A press in the last 10 frames of a hit (from frame 3) chains to the next. A roll cancels a hit from frame 2 and a jump from frame 4. After the third hit, or when the window passes, the combo starts again.
+- Roll: the phys roll. 24 frames, i-frames on frames 3 to 15. It avoids every hit whose `DAMAGE` row has `roll: true`.
+- Mirror: the first 12 frames of a press are the parry. A parried hit does no damage and goes back at 70 percent (`reflect`). A projectile flies back. The enemy is staggered. Held longer, the mirror blocks: the hero takes 30 percent. Rows with `parry: false` go through both.
+- Hurt: 12 frames with no control, a knock back, then the phys hurt i-frames. Stun (from an SEU strike) is 20 frames.
+- Death: at 0 Integrity. The run ends with `dead` and the scrap is lost. The cells stay.
+- Flask: 2 per run. 36 frames; the heal of 40 comes on frame 24. A hit before that loses the drink, not the flask.
+- Hit stop: `tiny 1, light 3, heavy 6, kill 8` ticks, on the attacker and the victim only. Screen shake: trauma `light 0.3, heavy 0.5, kill 0.8`.
+
+### Hit boxes (`hit.js`)
+
+Shapes: `BOX` (centre, `w, h`), `CIRCLE`, `RING` (radius `r`, thickness), `SEG` (a thick line). `setBox`, `setCircle`, `setRing`, `setSeg` fill a shape; `overlaps(a, b)` tests two. `createHitSystem()` holds the pooled hit boxes of one tick. A hit box has a `serial`: one serial hurts one target one time. Each entity has one hurt box, `entity.hurt`. Helpers on the tile world: `pointSolid`, `lineOfSight`, `floorBelow`, `moveCircle`, `pushOut`.
+
+Poise: a light hit staggers an enemy only outside its wind-up and attack. A heavy hit (the third) and a parry always stagger. The boss and the props never stagger from a hit.
+
+### Enemies (numbers in `ENEMIES`, `enemies.js`)
+
+Each one spawns for 30 ticks (no hurt box), patrols, sees the hero, winds up with a tell, attacks, recovers.
+
+| Enemy | hp | Tell | Attack | How to beat it |
+|---|---|---|---|---|
+| `killer_particle` | 45 | 24 frames; the line is locked on frame 18 | A straight dash, 250 px/s for 22 ticks. It does not turn. | Step off the line or roll through. Parry it. It sticks in a wall for its recover. Left stuck for 5 s it becomes a defect. |
+| `via_void` | 70 | 30 frames | It opens a pit under itself for 3 s and throws 5 beads. It grows over 6 s. | Do not stand in the pit (no roll, no parry). Parry a bead back. |
+| `seu_strike` | 60 | 36 frames; a mark on the hero's place | 3 strikes, 10 frames apart, radius 26. A strike stuns for 20 frames. It also hurts enemies (half damage). | Leave the mark or roll. It cannot be parried. Hit it in its long recover (80 frames). |
+| `hot_carrier` | 40 | 18 frames; the line is locked on frame 12 | A fast dart, 300 px/s, 2 wall bounces. A hit lodges in the hero: slow for 2.5 s, a roll shakes it off. | Parry or roll the dart. |
+
+### Latch-up (numbers in `BOSS`, `boss.js`)
+
+The real fault: two parasitic transistors (a PNPN thyristor) feed each other. Once the loop gain reaches 1 the structure latches, the current runs away, and only taking the supply off ends it.
+
+- 900 hp. The slabs take half of a hit. In the stagger a hit is whole. While it is latched a hit does nothing.
+- `boss.gain` is the loop gain, 0 to 1. Phase 1 (trigger): a slow leak. Phase 2 (regeneration) and phase 3 (runaway): the gain grows faster the higher it is. A ring that hits the hero adds 0.06. A parried ring takes 0.06 off. More gain: the boss attacks sooner and hits up to 50 percent harder.
+- Well taps: 4. Stand on one for 120 ticks and the gain falls by 0.25. A hit, or leaving, starts the hold again. A plugged tap opens again at the next power cycle.
+- At gain 1: a 40 frame tell, then `latched`. The current column grows (radius 30 to 70). It cannot be rolled or parried. The supply switch is live 30 ticks later.
+- Power cycle: hit the live switch, or press `interact` within 24 px. Gain 0, taps open, the boss is staggered for 240 ticks.
+- Each phase keeps its last hit points (70 percent, 35 percent, 1 hp) until its power cycle. At that floor the gain runs away fast. So the kill takes three power cycles or more.
+- Moves: phase 1 current rings (3 rings; roll through or parry). Phase 2 adds the sweep (no parry) and hot carrier adds (2 at most). Phase 3 adds the volley (parry it back).
+- Death: 10 KGD cells, 20 scrap, `run.reward = 'tunnel'`, `run.status = 'won'`.
+- Side view: 2 switches on the left and right walls, taps on the floor, rings and sweep as floor waves (jump or roll). Plan view: 1 switch at the far wall, taps in the corners.
+
+### Run state (`game.run`)
+
+`seed, slot, view, tick, status` (`playing`, `dead`, `won`) `, cleared` (no enemy left) `, hp, hpMax, flasks, flasksMax, cells, scrap, scrapLost, kills, killsBy{type}, swings, hitsLanded, damageDealt, damageTaken, parries, blocks, dodges, rolls, stats, weapon, shield, bossPhase, bossCycles, bossGain, reward`. It is plain data: the save and the HUD read it.
+
+### Damage and drop tables (`damage.js`)
+
+`DAMAGE[id]` is `{ amount, stop, shake, knock, stagger, parry, roll }`. `stop` and `shake` are kinds of the fx module. Rows: `hero_light1 12`, `hero_light2 12`, `hero_heavy3 24`, `reflect`, `particle_dash 14`, `carrier_dart 15`, `seu_strike 16`, `void_bead 10`, `void_pit 12`, `boss_ring 10`, `boss_sweep 14`, `boss_volley 10`, `boss_column 20`. `DROPS[type]` is `{ scrap: [low, high], cell: chance, cells: count }`. `heroDamage(id, stats)` adds the stat bonus.
+
+### Bot (`bot.js`)
+
+`createBot({ skill, seed })` gives `{ act(game) }`, which returns an input for `step`. `skill` 0 to 1 sets the reaction delay (18 to 4 ticks) and the chance to read a tell (50 to 98 percent). From 0.7 it parries. From 0.5 it uses the well taps. It is a test tool: it reads the game state, not the screen.
+
+Win rates, 20 seeds, `node qa/hairline/game.bot.test.mjs`: each enemy as a pack of three, 20/20 at skill 0.25 and at 0.9 in both views (the novice takes about 1.5 to 3 times the damage). Latch-up: side 2/20 and 20/20, plan 5/20 and 20/20.
+
+### Not done
+
+- No picture. The views do not draw these entities yet and no sound is wired.
+- The solid view has no own mapping. Use `view: 'plan'` and project the floor plane.
+- Tile changes are events only (`strike`, `pit:open`, `pit:close`, `defect`, `scar`). The game does not edit the room.
+- No Tj heat, no Charge, no items (ECC, decap) and one weapon only.
+- The enemy packs do not tell the two bot skills apart by win rate, only by damage taken.
+- A well tap is a weak choice for the player: it only delays the latch, and each phase needs its latch.
+- `trauma.add` with a direction and the `trauma.shake` getter of `anim/fx.js` make one small object per call. The game reads `shake` only while the trauma is above 0.
+
+## Round 5: UI and input (`ui/`)
+
+Import from `ui/index.js`. The UI is not wired into `views/game.js` yet. `ui/demo.html` is a working host (`?screen=title|play|pause|codex|controls|settings|death|recap&ui=1|2&touch=auto|on|off&extra=1&test`). Tests: `node qa/hairline/ui.test.mjs` (40) and, with the server, `NODE_PATH=qa/browser/node_modules node qa/hairline/ui.e2e.mjs` (16 checks; `ONLY=screens,hud,game,keys,save,pad,touch`, `SHOTS=<dir>`).
+
+### How it draws
+
+There is no overlay pass. The UI adds `rbox` records to a view's frame: flat ramp `[c, c, c]`, mask `['noglow', 'noshadow']`, height 60, z 1990 to 1999, at whole pixels from the camera's top left. The colours come out exact under coloured lights, with the lighting module and with the built-in pass (checked in the side, plan and solid views). All colours are SHARED palette colours, so they are in every biome palette (`UI_COLORS`). Records are pooled. Text for a screen is built in `open()`; a frame makes no string and no object. The camera zoom must be 1, or the HUD scales with the world.
+
+### Screens (`createUI`)
+
+`createUI({ save, entries = CODEX, showAll = false })` gives:
+
+- `mode` (one of `MODES`: `title, play, pause, codex, controls, settings, death, recap`), `blocking` (the game must not step), `fullscreen` (the UI draws the whole frame), `capturing` (`''`, `'keys'` or `'pad'`: the controls screen waits for the next key or pad button).
+- `open(mode, info)`. `info` is `{ run, cause, tier }` for `death` and `recap`. Input is ignored for 2 ticks after `open` (45 on death).
+- `step(inp)` once a tick, with `inp = { down: {action: bool}, pressed: {action: bool} }` (`readInput(coreInput, inp)` fills it). Menus use `up, down, left, right`, accept on `jump`, `attack` or `interact`, back on `roll` or `pause`.
+- `take()` returns the next command or `null`. Commands are `{ type, id, value }` from a fixed pool of 16: `start`, `resume`, `pause`, `quit`, `restart`, `setting` (`id`, `value`; already stored in `save.data.settings` and written), `bindings` (the bindings changed; rebuild the keymap), `erase` (the save was reset; settings kept).
+- `build(out, camX, camY)` pushes the UI's records for a world frame (HUD, pause panel, death band). `draw(renderer, time)` draws a full screen frame itself when `fullscreen`.
+- `setHud(state)`, `setScale(1|2)`, `setTouchHint(bool)` (prompts name touch buttons), `setShowAll(bool)`, `unlock(codexId)`, `captureKey(code)`, `capturePad(button)`, `cancelCapture()`, `hud`, `pen`, `entries`.
+
+### HUD
+
+State: `{ hp, hpMax, flasks, flasksMax, cells, scrap, tier, boss: { name, hp, hpMax, pips } | null }`. `hudStateFrom(run, view, boss, out, bossName = 'LATCH-UP', pips = 3)` fills it from `game.run`. The tier comes from `TIER_OF_VIEW` (`side A, plan B, solid C, lattice D`) and the carrier size from `descent/scale.js` (`TIER_INFO`, `sizeLabel(nm)`). `createHud()` gives `step(state)` (damage trail), `draw(pen, state, sc)`, `reset()`. `hudLayout(sc, state, out)` gives the rectangles for tests.
+
+### Input (`input.js`)
+
+- Bindings data: `{ keys: { action: [code, code] }, pad: { action: [button, button] } }` for `BIND_ACTIONS`. `defaultBindings()`, `cleanBindings(raw)` (repairs any data; `Escape` always pauses), `rebindKey(b, action, slot, code)` and `rebindPad(...)` (a code in use moves from its old action), `keymapOf(b)` for `core/input.js` `createInput`, `keyLabel(code)`, `padLabel(button)`.
+- `createGamepad({ getPads, bindings, deadzone = 0.35 })` gives `{ state: { connected, id, actions, ax, ay, last }, poll(), setBindings(b) }`. Standard mapping; the left stick and the d-pad both move.
+- `createInputFeed()` gives `apply(input, padActions, touchState)` and `release(input)`. It sets actions on the core input only on a change, so the keyboard, the pad and touch work together. Known gap: letting go on the pad lets go of the same action held on a key.
+
+### Touch (`touch.js`)
+
+`touchLayout(w, h, { extra })` is pure and returns places in CSS px for the `stick` and for `buttons.jump`, `attack`, `roll`, `interact`, `pause` (and `skill1` parry, `skill2` flask with `extra`). Every target is 44 px or more (`MIN_TARGET`). In portrait the controls sit under the picture (checked at 390x844 and 320x568); in landscape at the two sides (844x390, 568x320). `createTouchControls({ root, win, mode: 'auto'|'on'|'off', extra, onChange })` adds `#hl-touch` with `[data-control]` elements and gives `{ state: { left, right, up, down, jump, attack, roll, interact, skill1, skill2, pause, ax, ay }, el, visible, mode, setMode, layout, release, rects, dispose }`. With `auto` it shows only when `isTouchDevice(win)` is true. The stick has 8 directions.
+
+### Save (`save.js`)
+
+`createSave({ storage = localStorage, key = SAVE_KEY, oldKey = OLD_SAVE_KEY })` gives `{ data, status, error, load(), write(), reset(keepSettings) }`. `data` is `{ v: 2, abilities, hops, ports, codex, settings: { shake, quality, hudScale, touch, volume, bindings }, stats }`; `abilities`, `hops` and `ports` have the shape of the `core/save.js` data. `status` is `new`, `loaded`, `migrated` (from `hairline.save.v1`), `recovered` (bad data; a clean save, the bad text is kept in `error`), `newer` (a later version; it is read as far as known and never written over) or `memory` (no storage; the game still runs). `recordRun(save, run, cleared)` adds a run to `stats`.
+
+### Codex (`codex.js`, `codex-data.js`)
+
+`CODEX` has 36 entries with the ids of BIBLE section 18. Each number carries its `SCALE.md` tag and source line. `entryStatus(e)` and `isUnverified(e)`: an entry with a `U` number shows a red UNVERIFIED mark on its page and in the list (`c_plasma` now). `mergeCodex(base, extra)` lets content data replace or add entries by id. `checkCodex(entries)` returns a list of faults (missing tag, missing source, text too long).
+
+### Wiring recipe
+
+Each tick: `pad.poll(); feed.apply(core.input, pad.state.actions, touch.state); core.input.poll(); readInput(core.input, inp); ui.step(inp); for (let c = ui.take(); c; c = ui.take()) handle(c);` and step the game only when `!ui.blocking`. Each frame: `if (ui.fullscreen) ui.draw(renderer, time); else` add `ui.build(shapes, cam.x, cam.y)` after the view's shapes (the `drawExtras` place). On `keydown`: `if (ui.capturing === 'keys') ui.captureKey(e.code)`. On the `bindings` command: make the core input again from `keymapOf(save.data.settings.bindings)` and call `pad.setBindings`.
+
+### Not done
+
+- Not connected to `views/game.js`. Volume is stored but drives no sound.
+- No real phone, real gamepad or real GPU run: touches are CDP touch events and the pad is a stand-in object, in SwiftShader.
+- Garbage is checked by pool sizes, not by a heap measurement.
+- `[B]` numbers are shown as textbook values, not re-checked. BIBLE says an unverified entry stays hidden; here it shows with a mark.
+
+## Round 5: audio (`audio/`)
+
+Owner: audio builder. Files: `audio/` (`index.js`, `engine.js`, `sfx.js`, `events.js`, `voices.js`, `notes.js`, `shrink.js`, `demo.html`). Tests: `qa/hairline/audio.test.mjs` (35, node), `qa/hairline/audio.e2e.mjs` (88 checks, browser). Bench: `/hairline/engine/audio/demo.html`.
+
+All sound is made in the browser with the Web Audio API. There is no sample file and no library. `sfx.js`, `events.js`, `voices.js`, `notes.js` and `shrink.js` are pure and run in node. Only `engine.js` touches an `AudioContext`. Nothing in the game imports `audio/` yet: the integrator wires it (see "Wiring" below).
+
+### Use
+
+```js
+import { createAudio } from './audio/index.js';
+const audio = createAudio({ strict: test, volume: { master: save.settings.volume / 10 } }).attach(window);
+const unbind = audio.bind(core.events, { scale: () => (descentRuns ? frame.hud.nmPerPx : 0) });
+audio.listener.on = true;                 // then each tick: audio.listener.x = the world x of the middle of the screen
+audio.play('parry');                      // or by hand
+```
+
+`createAudio(opts)`: `strict` (an unknown effect or song name throws; else it is silent and counted), `volume: { master, music, sfx }` (0 to 1; defaults 0.8, 0.7, 0.9), `muted`, `seed` (of the random detune; it never touches the game rng). For tests: `AudioContext`, `window`, `document`, `timer: false`.
+
+| Call | Meaning |
+|---|---|
+| `attach(target = window)` | The first key, tap or click on the target starts the sound. It also listens for the page hiding and showing. Returns the engine. |
+| `start()` | The same by hand. Call it inside a user gesture. Returns false with no Web Audio. |
+| `play(name, opts?)` | Play an effect of `SFX`. `opts`: `{ gain: 0 to 2, rate: pitch factor, pan: -1 to 1 }`. Returns a copy id above 0, or 0 when nothing sounded (not started, hidden, muted, over a limit). |
+| `event(name, record)` | Play what the event table says for a bus event. `bind` calls it. |
+| `bind(events, { scale })` | Listen on a `core/events.js` bus for every name of `EVENT_SFX`, and on `tick` for the shrink tone. `scale()` gives the nm per px of the descent picture. Returns the unbind function. |
+| `music(id)` | `'package'`, `'die'`, `'transistor'`, `'boss'` or `null`. The old song fades for 0.5 s, then the new one starts. |
+| `setBed(viewOrId)` | The bed of a view (`side` package hum, `plan` die floor, `solid` transistor). It plays unless the boss theme is on, and it comes back after it. |
+| `setIntensity(1..3)` | The layers of the boss theme: the boss phase. |
+| `shrink.start(nmPerPx)`, `shrink.update(nmPerPx)`, `shrink.stop()` | The shrink tone. `shrink.active`, `.ticks`, `.octaves`, `.lastTick`. |
+| `set({ master, music, sfx, muted })` | Volumes 0 to 1 and mute. |
+| `setHeld(bool)` | Stop all sound (the context is suspended) until it is released. |
+| `stopAll()` | Cut every effect voice. |
+| `update()` | One pass of the music scheduler. A 25 ms timer calls it; a loop may call it too. |
+| `meter('out' | 'pre', out)` | `{ peak, rms, flat }` of the last 2048 samples: the output, or the mix before the limiter. `flat` is the longest run of samples at 0.975 or more. |
+| `state()` | Plain data for tests and tools: `context`, `hidden`, `held`, `muted`, `volume`, `song`, `wanted`, `bed`, `intensity`, `step`, `voices`, `live`, `pool`, `counts`, `shrink`. It makes objects: do not call it in the loop. |
+| `dispose()` | Take the listeners off and close the context. |
+
+### Engine
+
+- Graph: 12 oscillator voices and 6 noise voices for effects, 6 and 2 for music, 6 sine partials for the shrink tone; then `sfx` and `music` gains, `master`, a compressor, a trim, a soft clip, the `out` gain (mute and fades), the speakers. Two `AnalyserNode` taps: before the limiter and at the output.
+- Every node (119) is made once, in the first gesture. A sound only sets `AudioParam` values on a voice that already exists. No node and no object is made per sound, per note or per frame. Both tests count the nodes.
+- Start: no `AudioContext` exists before the first gesture. `setBed`, `music`, `set` and the shrink calls before it are remembered.
+- Hidden page: on `visibilitychange`, `pagehide` and `freeze` the context is suspended and the scheduler timer stops. A tap, a key or a `resume()` from outside does not wake it. It resumes on show with a 60 ms fade. It works with and without `/arcade/quiet.js`.
+- Limiter: a `DynamicsCompressorNode` (threshold -3 dB, ratio 20, hard knee, 3 ms attack). The node adds a fixed make-up gain (Web Audio API, DynamicsCompressorNode processing); `makeupGain()` computes it and the trim takes it out, so play under the threshold passes at unity (measured 0.99 to 1.00). Then a `WaveShaperNode` soft clip: straight to 0.8, a tanh shoulder that ends at 0.98. No output sample can pass 0.98.
+- Levels measured in Chromium at the default volumes (peak, 1.0 is full scale): beds 0.26 to 0.36, boss theme 0.59, effects 0.12 to 0.43, a busy boss fight 0.72 with the mix before the limiter at 0.75. Overload (all volumes at 1, big effects at double gain, mix peak 2.7): output peak 0.94, no flat top.
+
+### Effects (`sfx.js`)
+
+An effect is 1 to 4 layers. A layer is an oscillator (sine, triangle, square, sawtooth) or filtered white noise, with a pitch sweep, a filter sweep and an attack, hold and decay.
+
+| Group | Names |
+|---|---|
+| hero | `step jump land roll swing1 swing2 swing3 flask` |
+| combat | `hit kill parry block hurt death zap` |
+| world | `pickup pickup_cell ability deny port_charge scale_tick ui_move ui_ok` |
+| enemy | `tell_killer_particle tell_via_void tell_seu_strike tell_hot_carrier` |
+| boss | `tell_latchup latch powercycle boss_phase` |
+
+- The three swings rise in pitch; the third is longer and has a low body.
+- Each tell is as long as the wind-up in `game/enemies.js` (0.4, 0.5, 0.6, 0.3 s). Killer particle: two rising blips and a lock click on frame 18. Via void: a hollow tone that sinks under a rumble. SEU strike: counter clicks that come faster under a thin rising tone. Hot carrier: a short zip up with a crackle.
+- Tuned effects (`tuned: true`) use notes of the key, so they agree with the music.
+
+Voice limits (`voices.js`): an effect has `max` live copies (1 to 3). At the limit a `retrig` effect cuts its oldest copy; another one is dropped. An effect starts again only `gap` seconds after its last start (three hits on one tick sound once). With no free voice a layer steals the voice with the lowest priority that ends first, never one with a higher priority than its own. Priorities: 0 step, 1 movement and pickups, 2 swings, hits and tells, 3 parry, hurt, death, port and boss.
+
+### Events (`events.js`)
+
+`EVENT_SFX` maps bus names to effects. The game sends `game:<type>` when `createGame({ events })` gets the core bus.
+
+| Bus event | Sound |
+|---|---|
+| `step` (the view sends it on a foot plant) | `step` |
+| `game:jump`, `game:land`, `game:roll`, `game:flask` | the same name |
+| `game:swing` | `swing1`, `swing2`, `swing3` by `amount` |
+| `game:hit` | `hit`; `block` when `kind` is `immune` |
+| `game:hurt` | `hurt`; `block` when `kind` is `blocked` |
+| `game:parry`, `game:block`, `game:kill` | the same name |
+| `game:strike`, `game:shot` (carrier shot) | `zap` |
+| `game:telegraph` | `tell_<src>` for the four enemies, `tell_latchup` for the boss |
+| `game:pickup` | `pickup` (scrap), `pickup_cell` (cell). `game:tap`: `pickup_cell` |
+| `game:spawn` with `src: 'latchup'` | the boss theme, intensity 1 |
+| `game:boss:phase` | `boss_phase`, intensity = `amount` |
+| `game:latch`, `game:powercycle` | the same name |
+| `game:reward`, `game:run:end` | back to the bed (`reward` also plays `ability`) |
+| `game:hero:death` | `death` |
+| `view:change` | the bed of `record.to` |
+| `descent:start`, `descent:end` | `port_charge` and the shrink tone on; the tone off |
+| `ability`, `port:locked` | `ability`, `deny` |
+| `pause` with `reason: 'contextlost'`, `resume` | sound held, sound released. Another pause reason does not stop the sound. |
+| `ui:move`, `ui:ok` (the shell sends them) | `ui_move`, `ui_ok` |
+
+`SILENT` lists the game events with no sound of their own, each with a reason. A test fails when a game event type is in neither table.
+
+### Music (`notes.js`)
+
+- Key: D dorian (D E F G A B C), tonic D1 = 36.71 Hz. `n(degree, octave)` gives a frequency. Every pitched note of the four songs and of the tuned effects is in it.
+- A song is tracks of step patterns (16 steps a bar). `'.'` is a rest, a number is a scale degree, `X` and `x` are loud and soft hits for noise and the kick. Each track loops over its own length, so the tracks drift against each other and a bed does not repeat soon.
+- `package` (72 bpm): a low saw hum on D with the fifth, a slow bell. `die` (96): a clock tick, a pulse bass, a repeating figure. `transistor` (60): a low sine with a slow beat, single glass notes. `boss` (138): kick, saw bass, stabs; layer 2 adds hat and snare, layer 3 a lead and an alarm.
+- Scheduler: a 25 ms timer schedules the steps of the next 0.2 s on the context clock (the look-ahead pattern of Chris Wilson, "A Tale of Two Clocks", web.dev). A note is `setTargetAtTime` calls on the gain of the track's voice.
+
+### Shrink zoom (`shrink.js`)
+
+A Shepard tone (R. N. Shepard, 1964, J. Acoust. Soc. Am. 36): six sine partials one octave apart (D1 to D6) under a fixed raised-cosine loudness curve. All glide down together; a partial that leaves at the bottom comes back at the top, where its gain is 0. The glide is tied to the scale: one decade of zoom is 1.5 octaves (`OCT_PER_DECADE`), with 400 nm per px as octave 0. So the tone falls on the way down and rises on the way up. A `scale_tick` sounds when the ladder marker (the length of 100 px) passes a ladder stop of `descent/hud.js` `LADDER`; the notes go down the key: A5, F5, D5, A4, D4. The first descent (400 to 5 nm per px) passes 10 um and 1 um; the next hops pass 100 nm, then 5 nm. The 70 um stop is above the start of the lead-in, so it never ticks.
+
+### Wiring (requests to the integrator)
+
+1. `public/hairline/index.html`: put `<script src="/arcade/quiet.js"></script>` first in `<head>`. `qa/arcade/quiet.mjs` fails its scan as soon as a script of the page imports `audio/`.
+2. `views/game.js`: create and attach the engine, `bind` it to `core.events`, pass `events: core.events` to `createGame`, set `audio.listener.x` each tick, send `step` on a foot plant, send `ui:move` and `ui:ok` from the menu, and call `audio.set({ master: settings.volume / 10 })` when the setting changes.
+3. `qa/arcade/quiet.mjs`: the page needs an entry in `PAGES` (the audio builder's report has the line).
+
+### Not done
+
+- No person has listened to it. The tests prove level, pitch, timing and silence, not that it sounds good.
+- No ducking of the music under a big effect, no reverb, no stereo width for the music.
+- No sound yet for `stick`, `defect`, `scar` and `pit:close` (listed in `SILENT`).
+- Not tried on a phone, in Safari or in Firefox. `StereoPannerNode` and `cancelAndHoldAtTime` have fallbacks in the code, not tested.
+
+## Round 5: wiring (`views/game.js`, `views/actors.js`)
+
+The page `/hairline/` is the playable slice: title, side room, print port P1, plan room, print port P2, solid room with Latch-up, death band, lot report, save.
+
+### URL
+
+- No query: the whole game. Save key `hairline.save.v2` (`ui/save.js`).
+- `?test`: the round 4 page. No enemies, no UI, no sound, the small core save. Every round 4 hook and check works as before.
+- `?test&play`: the whole game with `window.__hl` and manual stepping. More: `start=1` (skip the title), `view=side|plan|solid`, `fit=1` (fit the window as the normal page does), `touch=on|off|auto`, `save=1` (use localStorage), `reset`, `seed=`, `quality=`.
+
+### Flow
+
+- One `createGame` (`game/index.js`) per room. `FOES` in `game.js` places the foes. The run state (`game.run`) is carried from room to room. The fight state of the hero (hp, flasks) is copied by `keepRun()`.
+- The game owns the hero body. `view.setDriver(ctrl)` (side, plan) and `view.setDriver(ctrl, ox, oz)` (solid) make the view read position, velocity and facing from the phys controller of the game. `setDriver(null)` gives the body back to the view (`?test`).
+- The solid room runs the game as a plan room on the deck: `SOLID_PLANE` is `{ ox: 50, oz: 220, w: 100, h: 440, tile: 2 }`. Game x is deck x minus ox, game y is deck z minus oz. The stack tiles are solid.
+- Order of one tick: `core.input.poll`, `stepUI` (menus take the input when they are open), `stepGame` (`game.step(readInput(...))`, events to UI and audio), `view.step`, `actors.step`, transitions.
+- Events: `gameEvents()` sends each game event to `audio.event`, to the HUD (`ui.toast`, boss bar) and to the save (`unlockCodex`). `death` opens the death band. A press there opens the lot report (`recordRun`). A press on the report starts a new run in the side room.
+- Pattern caches are drawn and can be taken only after the room is cleared (`cachesShown()`).
+- A room starts with an empty ramp table (`renderer.setPalette(renderer.paletteId)` in `enterView`).
+
+### View additions
+
+- `view.setDriver(ctrl[, ox, oz])`, `view.clip` (clip name override from the fight state; null means the own choice of the view), `view.flash` (side, plan: hero hit flash 0..1), `view.shakeX`, `view.shakeY` (px, added to the camera), `view.roomData()`.
+- `plan.js` exports `WALL_H`, `PLAN_TRACES`. `solid.js` exports `SOLID_WIRES`, `SOLID_LEADS`. `descent/target.js` uses them, so the descent target and the room cannot differ.
+- `transitions.start(..., { start: [x, y] })` gives the descent the place of the hero. `transitions.nmPerPx()` is the scale of the last drawn descent frame (HUD scale bar).
+
+### Actors (`views/actors.js`)
+
+`createActors() -> { reset(), step(game, dt), build(game, view, out, { ox, oz, tick }), count, animators }`. `build` appends shape records for every foe, shot, hazard, pickup and enemy health bar of the game to `out`. One rig animator per entity id. `clipFor(entity)` and `heroClip(pose)` map fight states to clip names. Flat records (shots, hazard rings, bars) come from a pool. Latch-up in the solid room is the stack of the room itself: `bossOnDeck` adds the vent glow, the core window, the telegraph rings and the arcs to the stack. The `rig_latchup` rig is a flat front view and is not drawn in the iso room (its animator keeps the clip state).
+
+### Other changes
+
+- `core/input.js`: `input.setKeymap(map)`. It lets every action go, then installs the map. Default keys now have U (skill1, parry) and I (skill2, flask).
+- `render/palette.js`: `ROWS` is 128 (was 64). The light module follows (`RAMP_ROWS` in `light/grade.js`). A full room with three enemy types, the HUD and the flat actor colours needs more than 64 rows. The G-buffer stores the row in 8 bits, so no shader changed. `render.test` and `light.math.test` assert the new size.
+- `render/index.js`: `renderer.rampCount()`.
+- `anim/data/rig_seu_strike.js`, `rig_latchup.js`: a `variants.B1` map, so the rigs use B1 colours in a B1 room. `rig_killer_particle.js`: larger (size 18, 11 spikes, pink underside) to `enemies_sheet.jpg`.
+- `index.html` loads `/arcade/quiet.js` first. `qa/arcade/quiet.mjs` has a `hairline` entry in `PAGES`.
+
+### Hooks (`window.__hl`, with `?test`)
+
+Added: `full`, `ui`, `touch`, `pad`, `audio`, `actors`, `store`, `game` (the current game), `bot(n, skill)` (lets `game/bot.js` play n ticks), `hurt(amount)`, `rampRows()`. `state()` adds `ui`, `slot`, `runTicks`, `cleared`, `cachesShown`, `run`, `fighter`, `foes`, `audio`, `touch`. `document.documentElement.dataset.ready` is `'1'` when the page can take input.
+
+### Check
+
+`qa/hairline/play.e2e.mjs` (59 checks; `ONLY=plain,run,touch,audio`, `SHOTS=<dir>`): the plain test page; a scripted run (title, a kill in each view, both descents, damage, death, report, restart, pause); touch layout at 390x844, 320x568 and 844x390 (every control at least 44 px, inside the window, none over another, a touch swings, the stick moves); no AudioContext before a key or tap, sound after it.
+
+### Not done
+
+- Latch-up is not drawn with its rig in the solid room (see Actors). Its phases show as light and rings on the stack only.
+- The rig animators allocate per frame (`toShapes` makes new records). The flat actor records are pooled.
+- The enemy rigs were compared with `enemies_sheet.jpg` by eye at 2x. Only `killer_particle` was redrawn.
+- One room per view. No doors, no room graph, no elites, no weapons or items beyond the needle and the flask.
+- Not run: a real phone, a real GPU, a real pad, listening by a person.

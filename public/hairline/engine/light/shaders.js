@@ -80,7 +80,7 @@ uniform sampler2D uA2;      // emissive rgb, glow
 uniform sampler2D uDepth;   // scene depth (solid view; cone beam plane)
 uniform sampler2D uSdf;     // R16F room SDF in px
 uniform sampler2D uOcc;     // RG8 dynamic occluders: covered, height*4
-uniform sampler2D uRamp;    // 8 x 64 ramps
+uniform sampler2D uRamp;    // 8 x 128 ramps
 uniform sampler2D uLut;     // palette grade LUT
 uniform sampler2D uBloom;   // halo field, full size: hue * v
 uniform sampler2D uShadowMap; // solid view, light 0

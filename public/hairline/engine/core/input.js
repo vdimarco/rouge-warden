@@ -18,7 +18,12 @@ export const DEFAULT_KEYS = Object.freeze({
 
 export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBuffer) {
   const byCode = new Map();
-  for (const a of ACTIONS) for (const c of keymap[a] || []) byCode.set(c, a);
+  // Replace the key map (the controls screen). Every held action is let go first, so no key stays down under its old action.
+  function setKeymap(map) {
+    if (byCode.size) for (const a of ACTIONS) setAction(a, false);
+    byCode.clear();
+    for (const a of ACTIONS) for (const c of (map && map[a]) || []) byCode.set(c, a);
+  }
   const raw = Object.fromEntries(ACTIONS.map((a) => [a, false]));   // key state now
   const state = { ...raw };            // snapshot at last poll
   const pressed = { ...raw };          // went down this tick
@@ -28,6 +33,7 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
   const pendingUp = new Set();
   let padFn = null;                    // stub: () => ({ action: bool, ... }) or null
   let enabled = true;
+  setKeymap(keymap);
 
   function setAction(a, down) {
     if (!enabled && down) return;      // a paused input takes releases only
@@ -77,7 +83,7 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
     enabled = !!on;
   }
   return {
-    attach, setKey, setAction, setPad, poll, setEnabled,
+    attach, setKey, setAction, setPad, poll, setEnabled, setKeymap,
     get enabled() { return enabled; },
     // True if any action went down this tick.
     anyPressed: () => ACTIONS.some((a) => pressed[a]),

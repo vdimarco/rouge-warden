@@ -88,10 +88,10 @@ t('grade LUT: exact palette colours map to themselves; black and white go to the
   assert.ok(lum(light) > 220);
 });
 
-t('ramp data: 8 x 64, stretches short ramps with palette colours only', () => {
+t('ramp data: 8 x 128, stretches short ramps with palette colours only', () => {
   const rows = []; rows[3] = ['#04080c', '#1f5a66', '#bff8ff'];
   const d = buildRampData(rows);
-  assert.equal(d.data.length, 8 * 64 * 4);
+  assert.equal(d.data.length, 8 * 128 * 4);
   const col = (r, s) => '#' + [0, 1, 2].map((k) => d.data[(r * 8 + s) * 4 + k].toString(16).padStart(2, '0')).join('');
   assert.equal(col(3, 0), '#04080c'); assert.equal(col(3, 7), '#bff8ff');
   const used = new Set(); for (let s = 0; s < 8; s++) used.add(col(3, s));

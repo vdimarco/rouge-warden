@@ -2,15 +2,21 @@
 // Checks: log-scale zoom, hero size, ruler numbers against SCALE.md, determinism, palette, API.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createDescent, descent, HOPS, LEAD, LEAD_MS, LEAD_IN, wantsLeadIn, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount } from '../../public/hairline/engine/descent/index.js';
+import { createDescent, descent, HOPS, LEAD, LEAD_MS, LEAD_IN, wantsLeadIn, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount, PRINT, roomAnchors } from '../../public/hairline/engine/descent/index.js';
 import { hopState, hopsFor, decadesOf, splitWeighted, SWAP_HALF, WINDOW_OPEN, WINDOW_FULL } from '../../public/hairline/engine/descent/hops.js';
 import { LADDER, LADDER_PX, ladderY, logPos, cardText, cardShapes, cardBox, CARD_Y } from '../../public/hairline/engine/descent/hud.js';
-import { SWAP_GROUPS, groupOf, groupsDone } from '../../public/hairline/engine/descent/hero.js';
-import { windowRect } from '../../public/hairline/engine/descent/world.js';
+import { SWAP_GROUPS, groupOf, groupsDone, HERO_Z } from '../../public/hairline/engine/descent/hero.js';
+import { windowRect, HAIR } from '../../public/hairline/engine/descent/world.js';
+import { PLAN } from '../../public/hairline/engine/descent/target.js';
+import { ROOMS, ROOM_OF_VIEW, LOOK, SOLID_ROOM } from '../../public/hairline/engine/content/rooms.js';
+import { PLAN_LOOK } from '../../public/hairline/engine/views/plan.js';
+import { SOLID_BACK, SOLID_STACK, solidCamera } from '../../public/hairline/engine/views/solid.js';
+import { loadBuiltinRig, createAnimator, HERO_RIGS } from '../../public/hairline/engine/anim/index.js';
+import { createHero3D } from '../../public/hairline/engine/anim/rig_hero_3d.js';
 import { textShapes, textWidth } from '../../public/hairline/engine/descent/font.js';
 import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer } from '../../public/hairline/engine/views/transitions.js';
 import { PORTS, CACHES } from '../../public/hairline/engine/views/common.js';
-import { ROLES, rolesHexes, SH } from '../../public/hairline/engine/descent/colors.js';
+import { ROLES, rolesHexes, SH, BANNED } from '../../public/hairline/engine/descent/colors.js';
 import { paletteFor, isInPalette } from '../../public/hairline/engine/core/index.js';
 
 let n = 0;
@@ -48,12 +54,23 @@ t('log scale: nm per px falls strictly with t, and the log speed stays even', ()
 
 t('hops join: scale, palette, pitch, yaw and anchor match at each boundary', () => {
   for (let i = 0; i < HOPS.length - 1; i++) {
-    const a = hopState(HOPS[i], 1), b = hopState(HOPS[i + 1], 0);
+    // Round 5: the anchor moves to the hero's place in the room, so a hop of a route starts where the hop before it
+    // ended (createDescent hands that place to hopState as `start`).
+    const a = hopState(HOPS[i], 1), b = hopState(HOPS[i + 1], 0, { ax: a.ax, ay: a.ay });
     assert.ok(Math.abs(a.s - b.s) / a.s < 1e-9, 's hop ' + i);
     assert.equal(a.pal, b.pal);
     assert.ok(Math.abs(a.pitch - b.pitch) < 1e-9); assert.ok(Math.abs(a.yaw - b.yaw) < 1e-9);
-    assert.ok(Math.abs(a.ay - b.ay) < 1e-9);
+    assert.ok(Math.abs(a.ay - b.ay) < 1e-9 && Math.abs(a.ax - b.ax) < 1e-9);
     assert.ok(Math.abs(a.heroW - b.heroW) < 1e-9);
+  }
+  // In a route the anchor in the frames has no jump at a boundary, and it never moves more than 4 px in a tick.
+  for (const d of [ALL, createDescent({ from: 'side', to: 'solid', leadIn: true })]) {
+    const N = 180 * d.segments.length; let prev = d.frame(0).state.anchor;
+    for (let i = 1; i <= N; i++) {
+      const a = d.frame(i / N).state.anchor;
+      assert.ok(Math.abs(a.x - prev.x) <= 4 && Math.abs(a.y - prev.y) <= 4, `anchor jumps at ${i}/${N}: ${JSON.stringify(prev)} to ${JSON.stringify(a)}`);
+      prev = { ...a };
+    }
   }
 });
 
@@ -78,7 +95,7 @@ t('hero keeps its screen size while the world scales', () => {
     // Round 3: the descent draws the real hero rigs (A2). 20 px in the side and plan views, 24 px in the solid view.
     assert.ok(w === 20 || w === 24, 'hero width ' + w);
     const bb = f.state.hero.bbox;
-    assert.equal(bb.x + bb.w / 2, 240, 'hero centred in x');
+    assert.equal(bb.x + bb.w / 2, f.state.anchor.x, 'hero centred on the anchor in x');
     assert.ok(bb.h >= 17 && bb.h <= 42, 'hero height ' + bb.h);
     widths.add(w);
   }
@@ -181,8 +198,14 @@ t('shapes follow the ShapeRecord contract and stay inside a budget', () => {
       if (s.type === 'poly') assert.ok(s.pts.length >= 6 && s.pts.length <= 16);
       assert.ok(Math.abs(s.x) < 800 && Math.abs(s.y) < 600, 'far shape ' + s.type);
     }
-    // z is unique and rising
-    for (let k = 1; k < f.shapes.length; k++) assert.ok(f.shapes[k].z > f.shapes[k - 1].z);
+    // z is unique and rising outside the hero. Round 5: the hero keeps the z steps of its rig in a band of its own
+    // (HERO_Z wide, above the world and under the near dust and the HUD), so parts that share a z are one outline.
+    const L = f.state.layers, h0 = L.far + L.motes + L.world, h1 = h0 + L.hero;
+    for (let k = 1; k < f.shapes.length; k++) {
+      if (k >= h0 && k < h1) { assert.ok(f.shapes[k].z >= h0 && f.shapes[k].z < h0 + HERO_Z, 'hero z in its band'); continue; }
+      assert.ok(f.shapes[k].z > f.shapes[k - 1].z || k === h1, 'z rises at ' + k);
+    }
+    if (h1 < f.shapes.length) assert.equal(f.shapes[h1].z, h0 + HERO_Z, 'the layers over the hero start above its band');
   }
   assert.ok(max < 12000, 'peak shapes ' + max);
   console.log('   peak shapes', max);
@@ -252,7 +275,7 @@ t('API: descent.frame(t) and descent.run(target, from, to, opts)', () => {
   assert.equal(descent.run(r, 'side', 'solid', { seed: 3, leadIn: false, draw: false }).descent.duration, 6);
   // skip
   h2.skip(); assert.ok(h2.finished && h2.t === 1);
-  assert.equal(log[log.length - 3].startsWith('begin:B3'), true);
+  assert.equal(log[log.length - 3].startsWith('begin:B1'), true);   // round 5: the solid room is biome B1, so the tier is drawn in B1
   // skip by input
   let pressed = false;
   const h3 = descent.run(r, 'plan', 'solid', { input: { pressed: (a) => pressed && a === 'interact' } });
@@ -295,12 +318,16 @@ t('tier card: shown after the swap, names the tier you arrive in, also in revers
   const down = createDescent({ from: 'side', to: 'plan', seed: 2 }), noCard = createDescent({ from: 'side', to: 'plan', seed: 2, card: false });
   const extra = (u) => down.frame(u).shapes.length - noCard.frame(u).shapes.length;
   assert.equal(extra(hop.swap - 0.1), 0, 'no card before the swap');
-  assert.equal(extra(hop.swap + 0.15), nCard, 'card after the swap');
+  // Round 5: while the card is up the scale ladder has no panel (one record less) and its marks are a step darker.
+  assert.equal(extra(hop.swap + 0.15), nCard - 1, 'card after the swap');
+  const lad = (d) => d.frame(hop.swap + 0.15).shapes.filter((s) => s.x >= 424 && s.x <= 474 && s.y >= 32 && s.y <= 186 && s.z > 1000);
+  assert.ok(lad(noCard).some((s) => s.palette === SH.panel && s.w === 50) && !lad(down).some((s) => s.palette === SH.panel && s.w === 50), 'the ladder panel goes while the card is up');
+  assert.ok(lad(noCard).some((s) => s.palette === SH.visor) && !lad(down).some((s) => s.palette === SH.visor || s.palette === SH.ui), 'the ladder is dimmed while the card is up');
   assert.equal(extra(hop.swap + 0.4), 0, 'card goes away');
   // Reverse: play time runs from u = 1 to 0, so "after the swap" is u below the swap.
   const up = createDescent({ from: 'plan', to: 'side', seed: 2 }), upNo = createDescent({ from: 'plan', to: 'side', seed: 2, card: false });
   const tOf = (u) => 1 - u;
-  assert.equal(up.frame(tOf(hop.swap - 0.15)).shapes.length - upNo.frame(tOf(hop.swap - 0.15)).shapes.length, cardShapes(hop, true).length);
+  assert.equal(up.frame(tOf(hop.swap - 0.15)).shapes.length - upNo.frame(tOf(hop.swap - 0.15)).shapes.length, cardShapes(hop, true).length - 1);
   assert.equal(up.frame(tOf(hop.swap + 0.15)).shapes.length - upNo.frame(tOf(hop.swap + 0.15)).shapes.length, 0);
 });
 
@@ -465,7 +492,7 @@ t('lead-in: the carrier is drawn to scale (2.0 um), and the zoom is strictly inw
     assert.ok(Math.abs(w - 2000 / s) < 1e-6, `hero px ${w} is 2000 nm at ${s} nm/px`);
     assert.ok(w >= prevW, 'the hero grows'); prevW = w;
     const bb = f.state.hero.bbox;
-    assert.ok(Math.abs(bb.x + bb.w / 2 - 240) < 1e-9);
+    assert.ok(Math.abs(bb.x + bb.w / 2 - f.state.anchor.x) < 1e-9);
   }
   assert.equal(LEADD.frame(0).state.hero.width, 5);
   assert.ok(Math.abs(LEADD.frame(LEADD.timeOf(0, 1)).state.hero.width - 20) < 1e-6);
@@ -645,7 +672,7 @@ t('swap: the hero is re-printed part by part from the feet up, with both rigs on
       assert.ok(done >= prevDone, 'groups only arrive'); prevDone = done; seen.add(done);
       // matched silhouette: the hero box keeps its centre and its feet, and its height changes by small steps
       const bb = f.state.hero.bbox;
-      assert.ok(Math.abs(bb.x + bb.w / 2 - 240) < 1e-9);
+      assert.ok(Math.abs(bb.x + bb.w / 2 - f.state.anchor.x) < 1e-9);
       assert.ok(bb.h >= 17 && bb.h <= 44, 'hero height in the swap ' + bb.h);
     }
     assert.deepEqual([...seen].sort(), [0, 1, 2, 3, 4, 5], 'each part group has its own step');
@@ -653,7 +680,7 @@ t('swap: the hero is re-printed part by part from the feet up, with both rigs on
     const perStep = (2 * SWAP_HALF) * 0.2 * 180;
     assert.ok(perStep >= 4, 'frames per step ' + perStep);
     // the print line marks the height reached and rises
-    const lineY = (u) => { const f = d.frame(u); const l = f.shapes.filter((s) => s.palette === SH.visor && s.h === 1 && s.w >= 28 && Math.abs(s.x - 240) < 1); return l.length ? l[0].y : null; };
+    const lineY = (u) => { const f = d.frame(u); const l = f.shapes.filter((s) => s.palette === SH.visor && s.h === 1 && s.w >= 28 && s.w <= 36 && Math.abs(s.x - f.state.anchor.x) < 1); return l.length ? l[0].y : null; };
     const y1 = lineY(hop.swap - 0.03), y2 = lineY(hop.swap + 0.03);
     assert.ok(y1 !== null && y2 !== null && y2 < y1, `print line rises: ${y1} then ${y2}`);
     assert.equal(lineY(hop.swap + SWAP_HALF + 0.02), null, 'no print line after the swap');
@@ -692,11 +719,13 @@ t('window: the next tier is a patch under the hero that grows with the zoom and 
     assert.ok((r.x1 - r.x0) / st.s > 30 && (r.x1 - r.x0) / st.s < 480, 'a patch: ' + (r.x1 - r.x0) / st.s);
     // the window brings shapes of the next tier: more world shapes with it than the old world alone has at u = 0
     const a = d.frame(hop.swap - WINDOW_OPEN / 2), b = d.frame(hop.swap - 0.001), c = d.frame(hop.swap + 0.001);
-    assert.ok(a.state.layers.world > 200 && b.state.layers.world > 200);
+    // (the solid room is one slab and one stack: its outline is about 100 records; hop 1 had no window before round 5)
+    const least = hop.id === 'plan-solid' ? 60 : 200;
+    assert.ok(a.state.layers.world > least && b.state.layers.world > least, `${hop.id}: ${a.state.layers.world}, ${b.state.layers.world}`);
     // across the swap the world keeps its place: the count of world shapes changes by under a quarter
     assert.ok(Math.abs(b.state.layers.world - c.state.layers.world) / c.state.layers.world < 0.25, `world shapes before ${b.state.layers.world} and after ${c.state.layers.world} the swap`);
   }
-  assert.deepEqual(HOPS.map((h) => !!h.window), [true, false, true]);
+  assert.deepEqual(HOPS.map((h) => !!h.window), [true, true, true]);   // round 5: hop 1 (plan to solid) has a window too
 });
 
 t('zoom field: every moment has structure in stepped tones, and something of the next scale grows in', () => {
@@ -743,7 +772,8 @@ t('ramps: a record with a ramp names only palette colours, and its last step is 
       if (s.emissive && s.emissive.color) assert.ok(isInPalette(f.palette, s.emissive.color));
     }
     // the key light is on only when the camera looks down
-    if (f.key) { assert.ok(f.state.pitchDeg > 30, 'key light with pitch ' + f.state.pitchDeg); assert.ok(f.key.length > 0 && Number.isFinite(f.key.dir)); }
+    // (30 degrees is the solid room, which has a key light)
+    if (f.key) { assert.ok(f.state.pitchDeg > 29.9, 'key light with pitch ' + f.state.pitchDeg); assert.ok(f.key.length > 0 && Number.isFinite(f.key.dir)); }
     for (const s of f.shapes) if (s.height !== undefined) assert.ok(s.height >= 0 && s.height <= 63 && Number.isFinite(s.height));
   }
   // the camera view is one the renderer and the lighting module know
@@ -766,10 +796,209 @@ t('ramp table: a run empties it on its first frame and when it ends, and no fram
   // that), so the 1 px off-screen record that forced a new row count is gone.
   assert.equal(calls[2][1], f1.state.shapeCount, 'a later frame has no extra record');
   for (const s of f1.shapes) assert.ok(!(s.x < 0 && s.y < 0 && s.w === 1 && s.h === 1), 'no 1 px record off the screen');
+  // Round 5: side to plan is B1 all the way (the plan room is biome B1), so there is no reset inside the hop.
   h.seek(0.9); h.draw();
-  assert.deepEqual(calls[3], ['pal', 'B2'], 'the palette change resets once');
+  assert.equal(calls.filter((c) => c[0] === 'pal').length, 1, 'no palette change in a hop between two B1 rooms');
   h.skip();
-  assert.deepEqual(calls[calls.length - 1], ['pal', 'B2'], 'the end empties the table for the room');
+  assert.deepEqual(calls[calls.length - 1], ['pal', 'B1'], 'the end empties the table for the room');
+  // A hop that changes the palette (the lattice stub is B3) resets once at the swap.
+  calls.length = 0; r.paletteId = 'B1';
+  const h2 = descent.run(r, 'solid', 'lattice', { seed: 3, draw: false, duration: 3000 });
+  h2.draw(); h2.seek(0.5); h2.draw(); h2.seek(0.9); h2.draw(); h2.seek(0.95); h2.draw();
+  assert.deepEqual(calls.filter((c) => c[0] === 'pal'), [['pal', 'B1'], ['pal', 'B3']], 'the palette change resets once');
+  h2.skip();
+  assert.deepEqual(calls[calls.length - 1], ['pal', 'B3']);
+});
+
+// ------------------------------------------------------------------ round 5
+t('round 5: each tier is drawn in the palette of its room, and no record is magenta', () => {
+  assert.deepEqual(HOPS.map((h) => h.pal), [['B1', 'B1'], ['B1', 'B1'], ['B1', 'B3']], 'the three demo rooms are biome B1; the lattice stub is B3');
+  for (const v of ['side', 'plan', 'solid']) assert.equal(ROOMS[ROOM_OF_VIEW[v]].biome, 'B1');
+  assert.deepEqual([...BANNED].sort(), ['#6a1a6a', '#c03ab0', '#ff8ae8', '#ff8fb0']);
+  for (const pal of ['B1', 'B2', 'B3']) for (const hex of rolesHexes(pal)) assert.ok(!BANNED.includes(hex), `role colour ${hex} of ${pal} is banned`);
+  for (const [name, d] of ROUTES) for (let i = 0; i <= 90; i++) {
+    const f = d.frame(i / 90);
+    for (const s of f.shapes) {
+      assert.ok(!BANNED.includes(s.palette), `${name} ${i}: ${s.palette}`);
+      if (s.ramp) for (const c of s.ramp) assert.ok(!BANNED.includes(c), `${name} ${i}: ramp ${c}`);
+      if (s.emissive && s.emissive.color) assert.ok(!BANNED.includes(s.emissive.color));
+    }
+  }
+  // The end of each hop uses the colours of its room: the plan floor and frame, the deck and the teal backdrop.
+  const tones = (f) => new Set(f.shapes.slice(0, f.state.layers.far + f.state.layers.motes + f.state.layers.world).map((s) => s.palette));
+  const pe = tones(createDescent({ from: 'side', to: 'plan' }).frame(1));
+  // (the floor shapes of the plan view use entry 3 of their ramp stretched to 8 steps: #2b2536, #433c50 and #4a555c)
+  const FLOOR = [PLAN_LOOK.floorOut[2], PLAN_LOOK.floorMid[2], PLAN_LOOK.floorCen[2]];
+  assert.deepEqual(FLOOR, ['#2b2536', '#433c50', '#4a555c']);
+  for (const c of [...FLOOR, LOOK.copper[2]]) assert.ok(pe.has(c), 'plan room colour ' + c);
+  const fs1 = createDescent({ from: 'plan', to: 'solid' }).frame(1), se = tones(fs1);
+  for (const c of [LOOK.deck[3], LOOK.deck[4], SOLID_BACK.steps[1], SOLID_BACK.steps[2]]) assert.ok(se.has(c), 'solid room colour ' + c);
+  assert.equal(fs1.clear, SOLID_BACK.steps[0], 'the clear colour of the solid tier is the room backdrop');
+});
+
+t('round 5: the anchor moves to the hero\'s place in the room (ports of the views)', () => {
+  const A = roomAnchors();
+  const p1 = PORTS.plan.find((p) => p.id === 'P1'), p2 = PORTS.plan.find((p) => p.id === 'P2'), s2 = PORTS.solid[0];
+  assert.deepEqual(A.planArrive, [p1.x, p1.y - 3]); assert.deepEqual(A.planLeave, [p2.x, p2.y - 3]);
+  const cam = solidCamera(s2.x - s2.z, (s2.x + s2.z) / 2 + s2.y);
+  assert.deepEqual(A.solidArrive, [s2.x - s2.z - cam.x, (s2.x + s2.z) / 2 + s2.y - cam.y]);
+  assert.deepEqual([HOPS[0].ax[1], HOPS[0].ay[1]], A.planArrive);
+  assert.deepEqual([HOPS[1].ax[0], HOPS[1].ay[0]], A.planLeave);
+  assert.deepEqual([HOPS[1].ax[1], HOPS[1].ay[1]], A.solidArrive);
+  assert.deepEqual([HOPS[2].ax[0], HOPS[2].ay[0]], A.solidArrive);
+  const d0 = createDescent({ from: 'side', to: 'plan' }), d1 = createDescent({ from: 'plan', to: 'solid' });
+  assert.deepEqual(d0.frame(0).state.anchor, { x: 240, y: 176 }); assert.deepEqual(d0.frame(1).state.anchor, { x: A.planArrive[0], y: A.planArrive[1] });
+  assert.deepEqual(d1.frame(0).state.anchor, { x: A.planLeave[0], y: A.planLeave[1] }); assert.deepEqual(d1.frame(1).state.anchor, { x: A.solidArrive[0], y: A.solidArrive[1] });
+  // cfg.start puts the first frame where the hero stands in the room it leaves
+  assert.deepEqual(createDescent({ from: 'plan', to: 'solid', start: [200, 120] }).frame(0).state.anchor, { x: 200, y: 120 });
+  // the plan rig stands with its origin on the port (the plan camera is at y 1)
+  const hb = d0.frame(1).state.hero.bbox;
+  assert.equal(hb.x + hb.w / 2, p1.x); assert.ok(hb.y + hb.h >= p1.y - 1 && hb.y + hb.h <= p1.y, 'feet on the port: ' + (hb.y + hb.h));
+});
+
+t('round 5: a hop ends on the room outline at the room\'s place, then the detail is printed (no hard cut)', () => {
+  assert.ok(Math.abs(PRINT - 20 / 180) < 1e-12);
+  const worldOf = (f) => f.shapes.slice(f.state.layers.far + f.state.layers.motes, f.state.layers.far + f.state.layers.motes + f.state.layers.world);
+  // hop 0: every wall block of the plan room is a rectangle at its room px (camera y 1), from before the print on
+  const d0 = createDescent({ from: 'side', to: 'plan' });
+  for (const u of [1, 1 - PRINT]) {
+    const f = d0.frame(u), w = worldOf(f);
+    if (u === 1) { assert.equal(f.camera.scale, 5); assert.equal(f.state.pitchDeg, 90); assert.equal(f.state.world, 'plan'); }
+  }
+  const end0 = worldOf(d0.frame(1));
+  let found = 0;
+  for (const r of PLAN.walls) {
+    const x0 = Math.max(-6, r.x), x1 = Math.min(486, r.x + r.w), y0 = Math.max(-6, r.y - 1), y1 = Math.min(276, r.y + r.h - 1);
+    if (end0.some((s) => s.type === 'rbox' && s.x === (x0 + x1) / 2 && s.y === (y0 + y1) / 2 && s.w === x1 - x0 && s.h === y1 - y0 && s.palette === LOOK.copper[2])) found++;
+  }
+  assert.equal(found, PLAN.walls.length, `wall blocks at their room px: ${found} of ${PLAN.walls.length}`);
+  // the floor zones are at their room px too: the first row of the centre zone
+  const cz = PLAN.zones.cen;
+  assert.ok(end0.some((s) => s.palette === PLAN_LOOK.floorCen[2] && s.x === (cz[0] + cz[2]) / 2 && s.y === (cz[1] + cz[3]) / 2 - 1 && s.w === cz[2] - cz[0]), 'centre zone');
+  // the print: nothing of the detail before the last 20 ticks, all of it at the end, and a print line between
+  const lampGlow = (f) => worldOf(f).filter((s) => s.emissive && s.palette === '#3fe0ff' && s.w < 100).length;   // (not the print line)
+  assert.ok(worldOf(d0.frame(1 - PRINT / 2)).some((s) => s.emissive && s.palette === '#3fe0ff' && s.w > 300 && s.h <= 3), 'the print line');
+  const before = d0.frame(1 - PRINT - 0.005), mid = d0.frame(1 - PRINT / 2), end = d0.frame(1);
+  assert.equal(before.state.printQ, 0); assert.ok(Math.abs(mid.state.printQ - 0.5) < 1e-9); assert.equal(end.state.printQ, 1);
+  assert.equal(lampGlow(before), 0, 'no lamps before the print');
+  assert.ok(lampGlow(end) >= 8, 'the lamps of the room at the end: ' + lampGlow(end));
+  assert.ok(lampGlow(mid) > 0 && lampGlow(mid) <= lampGlow(end));
+  let prev = 0;
+  for (let k = 0; k <= 20; k++) { const g = lampGlow(d0.frame(1 - PRINT + PRINT * k / 20)); assert.ok(g >= prev, `the print only adds (tick ${k}: ${g} lamps after ${prev})`); prev = g; }
+  // hop 1: the cap of the stack and the hero's port are where the solid view draws them
+  const d1 = createDescent({ from: 'plan', to: 'solid' }), f1 = d1.frame(1), w1 = worldOf(f1);
+  assert.ok(Math.abs(f1.state.pitchDeg - 30) < 1e-9 && Math.abs(f1.state.yawDeg - 45) < 1e-9);
+  const st = SOLID_ROOM.boxes.find((b) => b.id === 'stack'), capG = SOLID_STACK[SOLID_STACK.length - 1][2];
+  const cx = st.x + st.w / 2, czz = st.z + st.d / 2, cam = solidCamera(PORTS.solid[0].x - PORTS.solid[0].z, (PORTS.solid[0].x + PORTS.solid[0].z) / 2 + PORTS.solid[0].y);
+  const sx = cx - czz - cam.x, sy = (cx + czz) / 2 - st.h - cam.y;
+  assert.ok(w1.some((s) => s.type === 'poly' && Math.abs(s.x - sx) <= 1 && Math.abs(s.y - sy) <= 1 && Math.abs(s.w - 2 * (st.w + 2 * capG)) <= 2 && Math.abs(s.h - (st.w + 2 * capG)) <= 2), `the cap of the stack at (${sx}, ${sy})`);
+  assert.equal(d1.frame(1 - PRINT - 0.005).state.printQ, 0);
+  const wires = (f) => worldOf(f).filter((s) => s.emissive && s.palette === '#3fe0ff').length;
+  assert.equal(wires(d1.frame(1 - PRINT - 0.005)), 0); assert.ok(wires(f1) >= 8, 'signal wires at the end');
+  // the lead-in and the stub do not print
+  assert.equal(createDescent({ from: 'solid', to: 'lattice' }).frame(1).state.printQ, 0);
+});
+
+t('round 5: hair of cuticle scales, copper grains in three steps with dark boundaries', () => {
+  const lead = createDescent({ from: 'side', to: 'plan', leadIn: true });
+  const f = lead.frame(0), L = f.state.layers, world = f.shapes.slice(L.far + L.motes, L.far + L.motes + L.world);
+  // the scales: polygons of six points in the two browns and the light brown, in rows (HAIR.row), over a dark ground
+  const scales = world.filter((s) => s.type === 'poly' && s.pts.length === 12 && ROLES.hair.B1.slice(0, 3).includes(s.palette));
+  assert.ok(scales.length >= 100, 'cuticle scales on the cut end: ' + scales.length);
+  const by = {}; for (const s of scales) by[s.palette] = (by[s.palette] || 0) + 1;
+  assert.ok(by[ROLES.hair.B1[1]] >= 20 && by[ROLES.hair.B1[2]] >= 20, 'two browns: ' + JSON.stringify(by));
+  // the highlight band is at the upper left of the disc: the light brown scales lie left of and above the centre
+  const hairC = { x: 240 + HAIR.x / 400, y: 176 - HAIR.r / 400 };
+  const lit = scales.filter((s) => s.palette === ROLES.hair.B1[2]), mx = lit.reduce((a, s) => a + s.x, 0) / lit.length, my = lit.reduce((a, s) => a + s.y, 0) / lit.length;
+  assert.ok(mx < hairC.x - 8 && my < hairC.y - 8, `highlight at the upper left: ${mx.toFixed(0)}, ${my.toFixed(0)} against ${hairC.x}, ${hairC.y}`);
+  assert.ok(world.some((s) => s.palette === ROLES.hair.B1[3]), 'tan free edges in the highlight band');
+  assert.ok(Math.floor((HAIR.r - HAIR.medulla) / HAIR.row) >= 6, 'rows of scales');
+  // the grains of hop 0 while the camera tilts: three copper steps, on the dark copper of the pad (the boundaries)
+  const d0 = createDescent({ from: 'side', to: 'plan' }), M = ROLES.metal.B1;
+  for (const u of [0.4, 0.44, 0.48]) {
+    const g = d0.frame(u), GL = g.state.layers, w = g.shapes.slice(GL.far + GL.motes, GL.far + GL.motes + GL.world);
+    // a grain is a polygon that takes the key shadow: its ramp has the darker steps under its colour
+    const grains = w.filter((s) => s.type === 'poly' && s.ramp && s.ramp[0] !== s.ramp[2] && M.includes(s.palette));
+    const steps = new Set(grains.map((s) => s.palette));
+    assert.ok(grains.length >= 15 && steps.size >= 3, `u=${u}: ${grains.length} grains in ${steps.size} copper steps`);
+    for (const s of grains) assert.equal(s.mask, 'none', 'a grain has no ink outline: the boundary is the pad colour');
+    assert.ok(w.some((s) => s.palette === M[0] && s.w * s.h > 20000), 'the dark copper ground of the pad');
+    assert.ok(w.some((s) => ROLES.diel.B1.includes(s.palette) && s.type === 'poly' && s.ramp[0] !== s.ramp[2]), 'teal grains at the far edge of the field');
+  }
+});
+
+t('round 5: the hero is the rig of the view, with the z steps of the rig (no outline round each part)', () => {
+  const d0 = createDescent({ from: 'side', to: 'plan' });
+  for (const [u, rigId] of [[0, HERO_RIGS.side], [0.9, HERO_RIGS.top]]) {
+    const f = d0.frame(u), L = f.state.layers, h0 = L.far + L.motes + L.world, hero = f.shapes.slice(h0, h0 + L.hero).filter((s) => typeof s.id === 'string');
+    // the facing each view starts in: the side rig looks right (1), the plan rig has facing 0 (views/plan.js)
+    const facing = rigId === HERO_RIGS.top ? 0 : 1, a = createAnimator(loadBuiltinRig(rigId)); a.setFacing(facing);
+    const rig = a.toShapes(a.pose(), { x: 0, y: 0 }, { biome: 'B1', squash: { x: 1, y: 1 }, zBase: 0, facing });
+    assert.deepEqual(hero.map((s) => s.id), rig.map((s) => s.id), 'the parts of the rig, in its order');
+    assert.deepEqual(hero.map((s) => s.z - h0), rig.map((s) => s.z), 'the z of the rig');
+    assert.deepEqual(hero.map((s) => s.mask), rig.map((s) => s.mask));
+    assert.deepEqual(hero.map((s) => [s.w, s.h]), rig.map((s) => [s.w, s.h]), 'no squash outside the swap');
+  }
+  // parts of one limb share a z, so the renderer draws one outline round the limb
+  const f = d0.frame(0), z = (id) => f.shapes.find((s) => s.id === id).z;
+  assert.equal(z('thighNear'), z('shinNear')); assert.equal(z('shinNear'), z('soleNear'));
+  // the solid rig is the box rig of the solid view: every record on one z
+  const fs = createDescent({ from: 'plan', to: 'solid' }).frame(0.95), LS = fs.state.layers, s0 = LS.far + LS.motes + LS.world;
+  const h3 = fs.shapes.slice(s0, s0 + LS.hero);
+  assert.ok(h3.length >= 40 && h3.every((s) => s.type === 'poly' && s.z === s0 && Number.isFinite(s.w) && Number.isFinite(s.h)), 'the box rig on one z');
+  const ref = createHero3D().build(createAnimator(loadBuiltinRig(HERO_RIGS['3d'])).pose(), { x: fs.state.anchor.x, y: fs.state.anchor.y }, { facing: 0, zBase: 0 });
+  assert.deepEqual(h3.map((s) => [s.id, s.x, s.y]), ref.map((s) => [s.id, s.x, s.y]), 'as the solid view draws it, feet on the anchor');
+});
+
+t('round 5: small text panels, nothing at the lower left, the ladder is dimmed under the card', () => {
+  let worst = 0;
+  for (const [name, d] of ROUTES) for (let i = 0; i <= 120; i++) {
+    const f = d.frame(i / 120), B = f.hud.boxes;
+    const fixed = B.filter((b) => b.kind === 'panel' && ['title', 'ruler', 'ladder'].includes(b.id));
+    assert.equal(fixed.length, 3);
+    const area = fixed.reduce((a, b) => a + b.w * b.h, 0) / (480 * 270);
+    worst = Math.max(worst, area);
+    assert.ok(area < 0.125, `${name} ${i}: the three panels cover ${(area * 100).toFixed(1)} % of the screen`);
+    const title = B.find((b) => b.id === 'title');
+    assert.equal(title.h, 18, 'the title panel is two lines'); assert.ok(title.w <= 200);
+    assert.ok(!B.some((b) => b.id === 'title.2' || b.id === 'title.3' || b.id === 'you'), 'no third line and no panel for the carrier size');
+    assert.ok(B.find((b) => b.id === 'ruler').h <= 16 && B.find((b) => b.id === 'ladder').w <= 50);
+    // the hero arrives at the lower left of the solid room: the fixed panels keep out of that corner
+    for (const b of fixed) assert.ok(!(b.x < 240 && b.y + b.h > 135), `${b.id} at the lower left`);
+  }
+  console.log('   fixed panels cover at most', (worst * 100).toFixed(1), '% of the screen (round 4: about 18 %)');
+});
+
+t('round 5: the play path reuses its buffers, and its frames are the snapshot frames', () => {
+  const key = (s) => JSON.stringify([s.type, s.x, s.y, s.w, s.h, s.r, s.rot, s.pts ? Array.from(s.pts) : null, s.palette, s.ramp, s.step, s.normalMode, s.bevel, s.emissive, s.z, s.mask, s.height, s.id]);
+  for (const [name, d] of ROUTES.slice(0, 3)) {
+    const N = 90;
+    for (let i = 0; i <= N; i++) {
+      const a = d.play(i / N), b = d.frame(i / N);
+      assert.equal(a.shapes.length, b.shapes.length, `${name} ${i}`);
+      for (let k = 0; k < a.shapes.length; k++) if (key(a.shapes[k]) !== key(b.shapes[k])) assert.fail(`${name} ${i} shape ${k}: ${key(a.shapes[k])} is not ${key(b.shapes[k])}`);
+      assert.deepEqual(JSON.parse(JSON.stringify(a.state)), JSON.parse(JSON.stringify(b.state)));
+      assert.deepEqual(JSON.parse(JSON.stringify(a.hud)), JSON.parse(JSON.stringify(b.hud)));
+      assert.equal(a.clear, b.clear); assert.equal(a.key, b.key);
+    }
+    // a second pass over the same times: the same frame object, the same array, the same records, and no new ones
+    const before = d.poolStats(), f1 = d.play(0.3), arr = f1.shapes, r0 = arr[0], r9 = arr[9];
+    for (let i = 0; i <= N; i++) d.play(i / N);
+    const f2 = d.play(0.3);
+    assert.ok(f2 === f1 && f2.shapes === arr && f2.shapes[0] === r0 && f2.shapes[9] === r9 && f2.state === f1.state && f2.hud === f1.hud && f2.lights === f1.lights, 'the frame, the array and the records are reused');
+    assert.deepEqual(d.poolStats(), before, 'no new record in the second pass');
+    assert.ok(before.records > 500);
+    // a snapshot is not touched by later frames
+    const snap = d.frame(0.3), sig = JSON.stringify(snap.shapes.map(key));
+    d.play(0.7); d.frame(0.8);
+    assert.equal(JSON.stringify(snap.shapes.map(key)), sig, 'a frame from frame(t) is a copy the caller can keep');
+  }
+  // descent.run draws from the pool
+  const seen = [];
+  const r = { paletteId: 'B1', begin: () => {}, end: () => {}, drawShape: (b) => seen.push(b), setPalette() {} };
+  const h = descent.run(r, 'side', 'plan', { draw: false, leadIn: false });
+  h.draw(); h.seek(0.5); h.draw();
+  assert.ok(seen[0] === seen[1], 'the run hands the renderer the same array each frame');
 });
 
 console.log(`\n${n} descent tests passed`);

@@ -6,8 +6,8 @@ export default {
  "view": "side",
  "axes": "x right, y up, origin at body centre",
  "size": [
-  12,
-  12
+  18,
+  18
  ],
  "palette": {
   "OUT": "#2a3238",
@@ -97,11 +97,11 @@ export default {
    "bone": "body",
    "prim": {
     "t": "spikes",
-    "n": 8,
-    "r0": 3.5,
-    "len": 2,
-    "lenFlare": 3,
-    "w": 2,
+    "n": 11,
+    "r0": 5.5,
+    "len": 3,
+    "lenFlare": 4,
+    "w": 3,
     "seed": 11
    },
    "z": 1,
@@ -133,19 +133,19 @@ export default {
      {
       "t": "ellipse",
       "r": [
-       4,
-       4
+       6,
+       6
       ]
      },
      {
       "t": "ellipse",
       "r": [
-       2.5,
-       2.5
+       4,
+       4
       ],
       "at": [
-       1.5,
-       1
+       2,
+       1.5
       ]
      }
     ]
@@ -171,13 +171,13 @@ export default {
    "prim": {
     "t": "ellipse",
     "r": [
-     2.5,
-     1
+     4.5,
+     2
     ]
    },
    "at": [
     0,
-    -2.5
+    -3.5
    ],
    "z": 3,
    "mat": {
@@ -206,7 +206,7 @@ export default {
     "r": 0
    },
    "at": [
-    2.5,
+    4,
     0
    ],
    "z": 4,
@@ -276,7 +276,7 @@ export default {
      0,
      0
     ],
-    "r": 5,
+    "r": 7,
     "state": "always"
    }
   ],
@@ -289,7 +289,7 @@ export default {
      0,
      0
     ],
-    "r": 6,
+    "r": 8,
     "state": "charge",
     "dmg": 1
    }

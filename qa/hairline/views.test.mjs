@@ -221,7 +221,7 @@ function run(kind, script, ticks) {
       const mk = Array.isArray(r.mask) ? r.mask : [r.mask];
       if (mk.includes('outline')) outlined++;
       // The hero: no lamp halo is drawn over it.
-      if (typeof r.id === 'string' && mk.includes('outline') && Array.isArray(r.ramp) && r.ramp[0] === '#1a1220' && r.ramp.includes('#c9b79a')) { heroParts++; assert.ok(mk.includes('noglow'), `${id}: hero part ${r.id} has no noglow mask`); }
+      if (typeof r.id === 'string' && mk.includes('outline') && Array.isArray(r.ramp) && (r.ramp[0] === '#1a1220' || r.ramp[0] === '#3a1d10') && r.ramp.includes('#c9b79a')) { heroParts++; assert.ok(mk.includes('noglow'), `${id}: hero part ${r.id} has no noglow mask`); }
     }
     assert.ok(heroParts >= 8, `${id}: found ${heroParts} hero parts`);
     assert.ok(outlined >= 40, `${id}: ${outlined} outlined shapes`);
@@ -262,7 +262,14 @@ function run(kind, script, ticks) {
     const pd = p.draw();
     const key = pd.frame.key;
     assert.ok(key && Math.cos(key.dir) < -0.5 && Math.sin(key.dir) > 0.5, 'plan: the key light travels down and left');
-    assert.ok(key.length > 0.3 && key.length <= 0.8 && key.maxLength <= 16, 'plan: short shadows, within the 16 samples of High');
+    // Round 5 (critic, plan item 2): a wall top throws 24 to 30 px to the left and as far down, and the march of
+    // High (16 samples) still reaches the end of the shadow at a stride of 2 px or less.
+    const { keyGeom } = await import('../../public/hairline/engine/light/lightmath.js');
+    const kg = keyGeom(key, 16);
+    const stride = Math.round(Math.abs(kg.sx));
+    let reach = 0; for (let i = 1; i <= kg.n; i++) if ((24 - kg.bias) / kg.rise - i > 0) reach = i * stride;
+    assert.ok(reach >= 24 && reach <= 30 && stride <= 2 && kg.n <= 16, `plan: a 24 px wall throws ${reach} px each way at a ${stride} px stride`);
+    assert.equal(key.steps, 1, 'plan: a shadow is one flat step darker');
     assert.ok(key.intensity > 0 && isInPalette('B1', key.color) && parseInt(key.color.slice(1, 3), 16) > parseInt(key.color.slice(5, 7), 16), 'plan: the key light is warm');
     assert.ok(!pd.batches.flat().some((r) => r.type === 'circle' && r.palette === '#0c1c26'), 'plan: no drawn shadow disc');
     const oc = pd.frame.occluders;
@@ -280,12 +287,15 @@ function run(kind, script, ticks) {
     // No point light touches the floor: no room lamp and no fill lamp. The only lights are the two small hero lamps.
     assert.ok(p.draw().frame.lights.every((l) => l.radius <= 16), 'plan: no lamp wide enough to draw a pool on the floor');
     const d = mount(createSolidView); d.step(5);
-    const ds = d.draw().batches.flat().find((r) => r.type === 'poly' && r.pts.length === 12);
+    // Round 5: the shadow is the record 'heroShadow', a 2:1 diamond as wide as the body (24 px) or wider.
+    const ds = d.draw().batches.flat().find((r) => r.id === 'heroShadow');
     const h = d.view.hero();
-    assert.ok(ds, 'solid: drop shadow');
+    assert.ok(ds && ds.type === 'poly' && ds.pts.length === 8, 'solid: drop shadow');
     assert.ok(Math.abs(ds.x - (h.x - h.z)) < 12 && ds.y >= Math.round((h.x + h.z) / 2), 'solid: the shadow is on the slab under the hero');
+    const dxs = ds.pts.filter((_, i) => i % 2 === 0), dys = ds.pts.filter((_, i) => i % 2 === 1);
+    assert.ok(Math.max(...dxs) - Math.min(...dxs) >= 24 && Math.max(...dys) - Math.min(...dys) >= 12, 'solid: the shadow is as wide as the body');
     d.view.spawnAt(0, -100, -70); d.step(40);
-    const top = d.draw().batches.flat().find((r) => r.type === 'poly' && r.pts.length === 12);
+    const top = d.draw().batches.flat().find((r) => r.id === 'heroShadow');
     assert.ok(top && top.y < -70, 'solid: on the stack the shadow is on the cap, not on the slab');
     ok('hero shadows: side contact line, plan key light and feet occluder, solid diamond on the surface under the hero');
     // Round 4 integration: a hero that walks off the slab does not fall for ever. It comes back at the spawn point.
@@ -369,56 +379,81 @@ function run(kind, script, ticks) {
   assert.ok(so.type === 'poly' && so.height === 63 && so.pts.length === 8 && Math.abs(so.x - 70) <= 1 && Math.abs(so.y + 35) <= 1, 'solid: the stack casts from its footprint');
   const h0 = view.hero();
   assert.ok(ho.height >= 20 && ho.x === Math.round(h0.x - h0.z) && ho.y === Math.round((h0.x + h0.z) / 2), 'solid: the hero casts from its feet');
-  // No round pool: no point light wider than the hero's own lamps. One pool light with an ellipse 2 : 1.
-  const pools = frame.lights.filter((l) => l.kind === 'cone');
-  assert.ok(frame.lights.filter((l) => l.kind !== 'cone').every((l) => l.radius <= 20), 'solid: no point light wide enough to draw a round pool');
-  assert.ok(pools.length >= 1 && pools.every((l) => l.pool && Math.abs(l.pool.radius - 2 * l.pool.depth) < 1e-9 && l.length <= 1 && l.light === 0 && isInPalette('B1', l.pool.color)), 'solid: pool lights are ellipses with no beam');
-  // The slab: brass, not steel. Its top and its rim are warm at light level 1.
-  const slab = recs.filter((r) => r.z === -1900 && r.type === 'poly');
-  assert.ok(slab.length >= 30 && slab.every((r) => r.ramp === LOOK.brass || r.ramp === LOOK.well), 'solid: the slab is brass with teal wells');
+  // Round 5: no pool light at all. The pool is a drawn ellipse in one flat step, and the only lights are the hero's two small lamps.
+  assert.ok(frame.lights.length === 2 && frame.lights.every((l) => l.kind !== 'cone' && l.radius <= 20), 'solid: no cone pool and no point light wide enough to draw a round pool');
   const stepHex = (r) => rampTo8(r.ramp)[Math.floor(r.step / 32)];
-  assert.equal(stepHex(slab[0]), '#c9b79a', 'slab rim'); assert.equal(stepHex(slab[1]), '#6e5f52', 'slab top');
-  // Channels: each lamp strip is 3 px wide, so the light pass gives it its full flat halo. A dark groove lies under it.
-  const lamps = recs.filter((r) => r.z === -1896 && r.emissive);
-  assert.ok(lamps.length >= 12, `solid: ${lamps.length} channel pieces`);
-  for (const r of lamps) { const ys = r.pts.filter((_, i) => i % 2 === 1); assert.equal(r.pts[5] - r.pts[3], 3, 'a channel is 3 px wide'); assert.ok(r.emissive.k >= 0.8 && ys.length === 4); }
-  assert.equal(recs.filter((r) => r.z === -1897 && r.ramp === LOOK.brass && r.pts[5] - r.pts[3] === 5).length, lamps.length, 'solid: a groove under each channel');
+  const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const r of list) for (let i = 0; i < r.pts.length; i += 2) { x0 = Math.min(x0, r.x + r.pts[i]); x1 = Math.max(x1, r.x + r.pts[i]); y0 = Math.min(y0, r.y + r.pts[i + 1]); y1 = Math.max(y1, r.y + r.pts[i + 1]); } return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0 }; };
+  const pool = recs.filter((r) => r.id === 'stackPool');
+  const pe = ext(pool);
+  assert.ok(pool.length >= 1 && pool.every((r) => r.ramp === pool[0].ramp && r.step === pool[0].step && !r.emissive) && isInPalette('B1', stepHex(pool[0])), 'solid: the pool is one flat step');
+  assert.ok(pe.w >= 120 && Math.abs(pe.w - 2 * pe.h) <= 3, `solid: the pool is an ellipse 2 : 1 (${pe.w} by ${pe.h})`);
+  // The slab: a light deck, not steel and not taupe. Its top is the light deck step, its lip one step lighter, the wells are navy.
+  const slab = recs.filter((r) => r.z === -1900 && r.type === 'poly');
+  assert.ok(slab.length >= 30 && slab.every((r) => r.ramp === LOOK.deck || r.ramp === LOOK.well), 'solid: the slab is the deck ramp with navy wells');
+  assert.equal(stepHex(slab[0]), '#ffd08a', 'slab lip'); assert.equal(stepHex(slab[1]), '#c9b79a', 'slab top');
+  assert.ok(lum(stepHex(pool[0])) > lum(stepHex(slab[1])) && warm(stepHex(pool[0])), 'solid: the pool is lighter than the deck, and warm');
+  // Wires: each run is a 3 px emissive tube with a 1 px white-cyan core on it, a flat tint on the deck 2 px or more to each side, and a dark foot row.
+  const lamps = recs.filter((r) => r.id === 'wire');
+  assert.ok(lamps.length >= 12, `solid: ${lamps.length} wire pieces`);
+  for (const r of lamps) { const ys = r.pts.filter((_, i) => i % 2 === 1); assert.equal(r.pts[5] - r.pts[3], 3, 'a wire is 3 px wide'); assert.ok(r.emissive.k >= 0.8 && ys.length === 4); }
+  const cores = recs.filter((r) => r.id === 'wireCore'), tints = recs.filter((r) => r.id === 'wireTint'), foots = recs.filter((r) => r.id === 'wireFoot');
+  assert.ok(cores.length === lamps.length && tints.length === lamps.length && foots.length === lamps.length, 'solid: a core, a tint and a foot row for each wire');
+  for (let i = 0; i < lamps.length; i++) {
+    assert.equal(cores[i].pts[5] - cores[i].pts[3], 1, 'the core is 1 px'); assert.ok(cores[i].z > lamps[i].z && cores[i].emissive);
+    assert.equal(stepHex(cores[i]), '#bff8ff', 'the core is white-cyan'); assert.equal(stepHex(lamps[i]), '#3fe0ff', 'the tube is cyan');
+    const t = tints[i];
+    assert.ok(t.pts[5] - t.pts[3] >= 3 + 2 + 2 && !t.emissive && t.z < lamps[i].z && t.step === tints[0].step, 'the tint is flat and 2 px wider on each side');
+    assert.ok(Math.abs(lum(stepHex(t)) - lum(stepHex(slab[1]))) < 20 && !warm(stepHex(t)) && stepHex(t) !== stepHex(slab[1]), 'the tint is one cool step beside the deck tone');
+  }
   // The stack and the hero neither take nor throw a key shadow from their own pixels.
   const has = (r, k) => (Array.isArray(r.mask) ? r.mask : [r.mask]).includes(k);
   assert.ok(recs.filter((r) => r.height > 0).every((r) => has(r, 'noshadow')), 'solid: raised pieces are noshadow (the occluders cast)');
-  const hero = recs.filter((r) => typeof r.id === 'string');
+  const hero = recs.filter((r) => typeof r.id === 'string' && has(r, 'noglow'));
   assert.ok(hero.length >= 25 && hero.every((r) => has(r, 'noshadow') && has(r, 'noglow')), 'solid: hero parts are noshadow and noglow');
   // Contact shadow: kept, on the surface under the feet, and it does not take the key shadow twice.
-  const ds = recs.find((r) => r.type === 'poly' && r.pts.length === 12);
-  assert.ok(ds && has(ds, 'noshadow') && stepHex(ds) === '#2a3238' && Math.abs(ds.x - ho.x) <= 2 && Math.abs(ds.y - ho.y) <= 2, 'solid: contact shadow under the feet');
-  ok('solid frame: key light and two casters, one pool ellipse, no round point light, brass slab, 3 px channels in grooves, contact shadow');
+  const ds = recs.find((r) => r.id === 'heroShadow');
+  assert.ok(ds && has(ds, 'noshadow') && stepHex(ds) === '#4a555c' && Math.abs(ds.x - ho.x) <= 2 && Math.abs(ds.y - ho.y) <= 2, 'solid: contact shadow under the feet');
+  assert.ok(ext([ds]).w >= ext([ho]).w && ext([ho]).w === 24, 'solid: the shadow and the caster are as wide as the body');
+  ok('solid frame: key light and two casters, a drawn pool ellipse and no pool light, deck slab, 3 px wires with core, tint and foot, body-wide contact shadow');
 
-  // Limbs: both arms and both legs are drawn, clear of the torso, in a tone that is not the torso's.
+  // Limbs: both arms and both legs are drawn as boxes, in a tone that is not the torso's. Each part is up to three faces.
+  const partsOf = (list, id) => list.filter((r) => r.id === id);
   const part = (id) => hero.find((r) => r.id === id);
   const torso = part('torso');
+  const faceSet = (id) => new Set(partsOf(hero, id).map((r) => stepHex(r)));
   for (const s of ['L', 'R']) {
-    const arm = part('arm' + s), thigh = part('thigh' + s), sole = part('sole' + s);
-    assert.ok(arm && thigh && sole && part('fore' + s) && part('hand' + s) && part('shin' + s), 'solid: limb parts of side ' + s);
-    assert.ok(Math.abs(arm.x - torso.x) - arm.w / 2 - torso.w / 2 >= 0.99, `solid: arm ${s} stands 1 px clear of the torso`);
-    assert.notDeepEqual(arm.ramp, torso.ramp); assert.notDeepEqual(thigh.ramp, torso.ramp); assert.notDeepEqual(sole.ramp, thigh.ramp);
+    const arm = part('arm' + s), leg = part('leg' + s), sole = part('sole' + s);
+    assert.ok(arm && leg && sole && part('fore' + s) && part('hand' + s) && part('cuff' + s), 'solid: limb parts of side ' + s);
+    assert.notDeepEqual(arm.ramp, torso.ramp); assert.notDeepEqual(sole.ramp, leg.ramp);
+    assert.ok(partsOf(hero, 'leg' + s).length === 3 && faceSet('leg' + s).size >= 2, 'solid: a leg is a box with faces in different tones');
   }
-  assert.ok(Math.abs(part('thighL').x - part('thighR').x) - part('thighL').w >= 2, 'solid: a gap of 2 px or more between the legs');
-  // A walk toward the camera: the feet take turns, 1 px or more apart in height, and the turn is small.
-  const base = part('soleL').y;
-  assert.ok(Math.abs(part('soleR').y - base) < 0.5, 'idle: both feet on the ground');
+  assert.ok(partsOf(hero, 'head').length === 3 && faceSet('head').size === 3, 'solid: the head shows a top, a left and a right face in three tones');
+  // In world terms the legs are 2 px apart and the arms 1 px clear of the torso: on the screen the centres of the two
+  // legs are 5 px apart along the slab's z axis and the arms 12 px.
+  assert.ok(Math.abs(part('legL').x - part('legR').x) >= 4.5, 'solid: a gap between the legs');
+  assert.ok(Math.abs(part('armL').x - part('armR').x) >= 11.5 && Math.abs(part('armL').x - part('armR').x) > ext(partsOf(hero, 'torso').slice(0, 1)).w / 2 + 2, 'solid: the arms stand outside the torso');
+  // A walk toward the camera: the feet take turns, 1 px or more apart in height, and the figure keeps its width.
+  const rel = (list, id) => list.find((r) => r.id === id).y - list.find((r) => r.id === 'heroShadow').y;
+  const idle = { L: rel(recs, 'soleL'), R: rel(recs, 'soleR'), a: rel(recs, 'handL'), b: rel(recs, 'handR') };
   let maxGap = 0, sawL = false, sawR = false, armMove = 0;
   step(12, { down: true });
   for (let t = 0; t < 30; t++) {
     step(1, { down: true }); recs = draw();
-    const l = recs.find((r) => r.id === 'soleL'), r = recs.find((r) => r.id === 'soleR'), a = recs.find((r) => r.id === 'handL'), b = recs.find((r) => r.id === 'handR');
-    maxGap = Math.max(maxGap, Math.abs(l.y - r.y)); if (l.y < r.y - 0.9) sawL = true; if (r.y < l.y - 0.9) sawR = true;
-    armMove = Math.max(armMove, Math.abs(a.y - b.y));
-    const head = recs.find((r) => r.id === 'head'), tr = recs.find((r) => r.id === 'torso');
-    for (const s of ['L', 'R']) { const arm = recs.find((r) => r.id === 'arm' + s); assert.ok(Math.abs(arm.x - tr.x) + arm.w / 2 > tr.w / 2 + 1, `walk: arm ${s} shows beside the torso`); }
-    assert.ok(head.w <= 29, 'walk: the turn is small');
+    const now = recs.filter((r) => typeof r.id === 'string' && has(r, 'noglow'));
+    const facing = view.facing();
+    assert.equal(facing, 1, 'walk down: the hero faces the lower left');
+    // In facing 1 the hero's left and right swap places on the screen, so compare each sole with the same sole at idle in facing 1.
+    const l = rel(recs, 'soleL'), r = rel(recs, 'soleR');
+    if (t === 0) { idle.L1 = l; idle.R1 = r; idle.min = Math.min(l, r); }
+    maxGap = Math.max(maxGap, Math.abs((l - r) - (idle.L1 - idle.R1)));
+    if ((l - r) - (idle.L1 - idle.R1) <= -0.9) sawL = true; if ((l - r) - (idle.L1 - idle.R1) >= 0.9) sawR = true;
+    armMove = Math.max(armMove, Math.abs(rel(recs, 'handL') - rel(recs, 'handR')) );
+    const e = ext(now.filter((q) => has(q, 'outline')));
+    assert.ok(e.w <= 26, `walk: the figure keeps its width (${e.w})`);
+    for (const s of ['L', 'R']) assert.ok(now.some((q) => q.id === 'arm' + s), `walk: arm ${s} is drawn`);
   }
   assert.ok(maxGap >= 1 && sawL && sawR, `walk: the feet take turns (gap ${maxGap} px)`);
   assert.ok(armMove >= 1, `walk: the arms swing (${armMove} px)`);
-  ok(`solid hero: two arms clear of the torso, two legs with a gap, dark feet; in a walk the feet take turns (${maxGap} px) and the arms swing (${armMove} px)`);
+  ok(`solid hero: boxes with three faces, two arms outside the torso, two legs with a gap, dark feet; in a walk the feet take turns (${maxGap} px) and the arms swing (${armMove} px)`);
 }
 console.log(`views.test: ${n} passed`);

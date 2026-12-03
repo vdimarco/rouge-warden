@@ -1,0 +1,64 @@
+// Hairline game numbers: hero frames, the damage table, enemy drops. Pure data.
+// Frame counts follow games/hairline/docs/DEADCELLS.md section 4 (all [H], tuned by the bot test).
+
+export const HERO = Object.freeze({
+  hp: 100,
+  flasks: 2, flaskHeal: 40, flaskFrames: 36, flaskAt: 24,
+  // Probe Needle: a 3 hit combo. The last hit is heavier. reach is the side box, off and r the plan circle.
+  // lunge: px/s held on the active frames (about 6 px for a light hit, 13 px for the heavy one).
+  attacks: Object.freeze([
+    Object.freeze({ id: 'hero_light1', windup: 4, active: 3, recover: 8, lunge: 160, reach: 28, off: 15, r: 15 }),
+    Object.freeze({ id: 'hero_light2', windup: 4, active: 3, recover: 8, lunge: 160, reach: 28, off: 15, r: 15 }),
+    Object.freeze({ id: 'hero_heavy3', windup: 6, active: 4, recover: 14, lunge: 240, reach: 34, off: 18, r: 18 }),
+  ]),
+  comboWindow: 10,      // ticks after the active frames in which the next press continues the combo
+  chainFrom: 3,         // recovery tick from which the next hit can start
+  rollCancelFrom: 2,    // recovery tick from which a roll or a parry can start
+  jumpCancelFrom: 4,
+  parryWindow: 12, parryRecover: 10, parryIframes: 12,
+  blockTake: 0.3,       // a block takes 30 percent
+  reflect: 0.7,         // Mo/Si mirror reflectivity at 13.5 nm
+  hurtStun: 12, stunFrames: 20, deathFrames: 60,
+  lodgeSlow: 0.6, lodgeFrames: 150,
+  statBonus: 0.15,      // per stat point
+  pickup: 12, magnet: 48,
+});
+
+// One row per damage source.
+// amount: Integrity. stop and shake: kinds of the fx module. knock: px/s. stagger: ticks.
+// parry: the mirror can parry or block it. roll: roll i-frames avoid it.
+const row = (amount, stop, shake, knock, stagger, parry, roll) =>
+  Object.freeze({ amount, stop, shake, knock, stagger, parry, roll });
+export const DAMAGE = Object.freeze({
+  hero_light1:   row(12, 'light', 'light', 70, 14, false, false),
+  hero_light2:   row(12, 'light', 'light', 70, 14, false, false),
+  hero_heavy3:   row(24, 'heavy', 'heavy', 170, 26, false, false),
+  reflect:       row(0, 'heavy', 'light', 120, 50, false, false),   // amount comes from the parried hit times 0.7
+  particle_dash: row(14, 'light', 'light', 150, 0, true, true),
+  carrier_dart:  row(15, 'light', 'light', 170, 0, true, true),
+  seu_strike:    row(16, 'heavy', 'heavy', 0, 30, false, true),
+  void_bead:     row(10, 'light', 'light', 110, 10, true, true),
+  void_pit:      row(12, 'light', 'light', 0, 0, false, false),
+  boss_ring:     row(10, 'light', 'light', 160, 0, true, true),
+  boss_sweep:    row(14, 'heavy', 'heavy', 200, 0, false, true),
+  boss_volley:   row(10, 'light', 'light', 130, 10, true, true),
+  boss_column:   row(20, 'heavy', 'heavy', 220, 0, false, false),
+});
+
+// Drops on death. scrap: [lowest, highest] pieces, each worth 1. cell: chance of one KGD cell. cells: fixed count.
+export const DROPS = Object.freeze({
+  killer_particle: Object.freeze({ scrap: [2, 4], cell: 0.25, cells: 0 }),
+  via_void:        Object.freeze({ scrap: [3, 5], cell: 0.35, cells: 0 }),
+  seu_strike:      Object.freeze({ scrap: [3, 6], cell: 0.4, cells: 0 }),
+  hot_carrier:     Object.freeze({ scrap: [2, 3], cell: 0.25, cells: 0 }),
+  latchup:         Object.freeze({ scrap: [20, 20], cell: 0, cells: 10 }),
+});
+
+// Damage of a hero hit with the stat bonus.
+export function heroDamage(id, stats) {
+  return DAMAGE[id].amount * (1 + HERO.statBonus * ((stats && stats.fabrication) || 0));
+}
+// Damage that a parried hit sends back.
+export function reflectDamage(amount, stats) {
+  return amount * HERO.reflect * (1 + HERO.statBonus * ((stats && stats.tolerance) || 0));
+}

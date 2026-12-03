@@ -254,3 +254,143 @@ Light before detail: the floor light in the plan view, layer tinting in the side
 
 ### What could not be checked
 A real GPU, a phone, sound, touch, gamepad, motion. Motion was judged from still frames stepped in `?test`, not from live play.
+
+
+## Round 5, integration check (2026-12-03)
+
+Reviewer: the integrator agent. This is a check of the round 5 workflow, not a critic round. Method: ran every node suite and every browser script after the wiring, stepped 30 s of play in each view (plain `?test` with keys, `?test&play` with the bot), ran the normal page for 30 s with real keys, and looked at fresh frames next to `refs/round4/`, `anchor.jpg`, `topdown.jpg`, `transistor3d.jpg`, `hero_sheet.jpg`, the four enemy images and `boss_latchup.jpg`. Frames: `refs/round5/` (`side_3x.png`, `plan_3x.png`, `solid_3x.png`, `hero_6x.png`, `enemies_6x.png`, `descent_strip_*.png`, `hud_*.png`, `touch_*.png`).
+
+### Verdict: KEEP the round 5 changes. No view is worse than round 4. Nothing was reverted.
+
+### Tests
+- Node: 24 suites, 571 checks, all pass.
+- Browser (SwiftShader): play 59, audio 88, light 96, render 26, views 21, side 18, ui 16, anim 10, solid 10, descent.game 10, plan 9, tools 6, descent 5 frames, descent.strip 6. All pass.
+- `QUIET_URL=http://localhost:8765 node qa/arcade/quiet.mjs --only=hairline`: 35 of 35. Without `QUIET_URL` the script looks for port 8912 and fails to connect.
+- No test was edited in this check.
+
+### Play
+| Run | Draw calls | CPU build time of a frame (ms, median / p95 / max) | Whole frame in SwiftShader at 3x with the test readback (ms, median) | Result after 1800 ticks |
+|---|---|---|---|---|
+| Side, plain | 8 | 0.5 / 1.1 / 5.4 | 116 | no error |
+| Side, play with the bot | 8 | 0.6 / 1.0 / 2.8 | 116 | 3 kills, Integrity 71 |
+| Plan, plain | 8 | 0.5 / 0.9 / 3.3 | 90 | no error |
+| Plan, play with the bot | 8 | 0.5 / 1.1 / 9.9 | 92 | 3 kills, Integrity 86 |
+| Solid, plain | 8 | 0.7 / 1.3 / 4.8 | 322 | no error |
+| Solid, play with the bot | 8 | 0.8 / 1.5 / 6.7 | 325 | 1 kill, Latch-up at 324 of 900, Integrity 53 |
+
+- 300 frames each, one frame every 6 ticks. The sim costs about 0.05 ms a tick (the largest tick was 4.8 ms).
+- The normal page at 1280 x 720 (scale 2), 30 s with real keys: no console error, no page error, no `__hl`. In SwiftShader a frame takes about 117 ms (9 frames a second). This is a software number; no GPU was measured.
+- The only console lines were Chromium's "GPU stall due to ReadPixels" warnings from the test readback.
+
+### Views against round 4 and the references
+| View | Against round 4 | Still differs from the reference |
+|---|---|---|
+| Side | Better: grey-teal back layers that stand behind the copper play layer, a lit back wall with trace lines, glow clusters at the deck line, about 60 motes, pipes under the deck. | The stage is still a box with a lit top, not the wide round drum of `anchor.jpg`. |
+| Plan | Better: a lit floor zone, long shadows to the lower left, cyan wedges at the wall lamps, a tiled darker frame, thin dark traces. | The warm pool under the hero is two flat orange discs and is louder than the pool in `topdown_mood.jpg`. |
+| Solid | Better: a three-quarter hero with a top face, a pale gold deck with a streak, plates with cut corners and rivets, wires with a bright core, a teal backdrop with motes. | The hero's body and legs are short under the head. With its back to the camera the hero is a blank cream box. |
+| Hero | Better in the side view (larger visor, amber antenna tip, cream legs). | Arms still merge with the torso in the plan view. |
+| Descent | Better: each tier has the colours of the room it ends in, the hair has cuticle scales, the zoom ends inside the plan room, the text panel is two lines. | Hop 2 (solid to lattice) is still a stub. |
+| Enemies | New. Killer particle, via void, hot carrier and SEU strike read as four shapes. | The killer particle is 12 px wide and its spikes are hard to see. The hot carrier is a teardrop, not the comet with a flame tail. Only the killer particle was redrawn to its image. |
+| Latch-up | New. The stack of the solid room with a vent glow, rings and arcs. | `boss_latchup.jpg` is a tower on legs with a fire under it. The boss has no rig of its own in the room. |
+
+### What could not be checked
+A real GPU, a phone (touch was emulated in Chromium), a gamepad, the sound by ear, motion sensors. `openspec validate` (the CLI is not installed). The scripted run through the page does not beat Latch-up.
+
+
+
+## Round 5, critic review (2026-12-03)
+
+Reviewer: the critic agent. No code was changed. Compared: the locked set in `refs/locked/` (not `F1.jpg`), `refs/round4/`, `refs/round5/`, and fresh frames taken in this review from `/hairline/?test&scale=3&view=side|plan|solid&quality=high` (Chromium, SwiftShader, 1440 x 810). The fresh run also walked the hero in each view, played a short fight in each view on `?test&play&start=1&view=...&scale=3&quality=high&seed=3` with scripted input (walk to the nearest foe, needle every 12 ticks in range, roll away from an attack; no bot), and ran the first descent in the game from port P1 (13 frames, one every 20 ticks). No page error and no console error. The fresh frames were not saved in the repository: this review may edit only this file.
+
+### Are the saved frames honest?
+Yes. The fresh `side`, `plan` and `solid` frames are the same as `refs/round5/side_3x.png`, `plan_3x.png` and `solid_3x.png` pixel for pixel (0 pixels differ). The solid frame now shows the spawn pose, so the round 4 note is closed. The descent in the game matches `descent_strip_0` and `descent_strip_1`. Three notes:
+- `play_*.png` were taken at scale 2 on Low. They are proof of the run, not of the look.
+- No saved picture shows an enemy attack as it lands, a hit on an enemy, or a Latch-up ring. `enemies_6x.png` shows the enemies at rest. The weak parts of the fight are not in the saved set.
+- `enemies_6x.png` shows the killer particle at 6x. On the page it is 12 px wide and smaller than the hero's head.
+
+### Scores (10 means a player cannot tell it from the reference style; for play, Dead Cells is 10)
+| Item | Round 4 | Round 5 | Reference |
+|---|---|---|---|
+| Side | 7.0 | 7.5 | `anchor.jpg` |
+| Plan | 6.0 | 6.5 | `topdown.jpg`, `topdown_mood.jpg` |
+| Solid | 6.5 | 7.0 | `transistor3d.jpg` |
+| Hero | 6.5 | 7.0 | `hero_sheet.jpg` |
+| Descent | 5.5 | 6.5 | the three views it joins |
+| Enemies | not scored | 5.0 | the four enemy images, `boss_latchup.jpg` |
+| Play | not scored | 4.5 | Dead Cells |
+
+No item reaches 8. Each look score is up by half a point to one point. The look is now ahead of the play: the rooms are close to their pictures, and the fight in them is hard to read.
+
+### What the scripted fights showed
+| View | Ticks | Result | What was seen |
+|---|---|---|---|
+| Side | 294 | 2 kills, Integrity 90 | The killer particle's tell is clear: a red ring and a red dashed aim line. Each small enemy died in 3 needle hits (about 30 ticks) and was hidden behind the hero for most of that time. |
+| Plan | 104 | 2 kills, Integrity 55 | The SEU wind-up, the killer particle's dash and the hot carrier's wind-up all started inside 15 ticks. The hero lost 45 Integrity in under 2 seconds. The SEU mark is a 1 px pink circle. |
+| Solid | 959 | 1 kill, hero dead, Latch-up at 708 of 900 | The Latch-up ring took Integrity while almost nothing showed on the deck (see Play 1). The hero rolls as a plain cream cube. |
+
+The script did not use the mirror or the flask, and it did not reach a power cycle. Those are not judged here.
+
+### Side (7.5)
+1. The back wall light is two hard discs. A large circle around the lamp and a second one at the left meet in a sharp arc, about 190 px across each. `anchor.jpg` has a soft green-teal column that is brightest behind the stage. Fix: replace the discs with a vertical band about 120 px wide under the lamp, 3 flat steps, with the step edges broken by a 2 px ordered dither, and no second disc.
+2. The lamp cone is two stacked flat trapezoids with a hard corner where they meet. Fix: one cone, 3 steps of alpha from the lamp down, the lowest step ending on the stage top so the cone and the lit ellipse join.
+3. The stage is still a box with a thin lit ellipse (about 6 px tall), and it has the same value as the deck. In the anchor the drum is the brightest thing in the frame and three rings wide. Fix: make the top face 12 to 14 px tall with a rim ring, a mid ring and an inner disc, and raise the drum side one ramp step above the deck in the cone.
+4. The motes have square dark-teal halos, so each one reads as a sticker of 5 x 5 px. The glow orbs at the deck line are small (about 6 to 10 px) and all one blue. Fix: drop the halo square for a plus shape of 1 px arms, and pile 3 to 4 orbs of 10 to 16 px with a lighter top-left pixel pair left and right of the stage.
+5. The left tower and the platforms are at full saturated orange and pull the eye away from the hero, who spawns in front of a grey pillar next to it. The anchor frames the hero with the darkest values at the edges. Fix: take the left tower one ramp step darker, lower the platform top highlight by one step, and add 1 px of warm rim on the hero's lamp side inside the cone.
+
+### Plan (6.5)
+1. The light on the floor is a stack of hard shapes: a lit octagon, shadow blocks and teal wedges, all with stair-step edges of 4 px. The floor reads as patchwork. `topdown.jpg` has one shadow shape per wall and a calm floor. Fix: cut the lit zone to one step of difference from the base floor, draw diagonal shadow edges at 1 px steps, and join the top wall shadow and the block shadows into one flat shape.
+2. The warm pool is two flat orange discs (about 80 px and 40 px across) in the frame's own colour. It is the loudest thing on the floor and it hides the hero's shadow, which is now a brown wedge on orange. Fix: one disc of radius 30 px in a floor step that is tinted warm, not in copper, and the hero's shadow in the dark floor step on top of it.
+3. The cyan wedges at the wall lamps are dark teal trapezoids that sit on the shadow. They look like floor tiles, not light. Fix: draw them after the shadows, one step lighter than the lit floor, 16 px long, and let them fade with a dithered last row.
+4. The hero does not read from above when it faces up or left: a cream box with one dot. The arms still merge with the torso and the legs are 2 px sticks (round 4 Hero 4, still open). Fix: a 1 px dark gap between arm and body, legs 3 px wide with a brown sole, and a 2 px visor glow on the floor in front of the hero so the facing reads from behind.
+5. The frame is better but each tile is the same. The reference frame has large corner blocks, a stepped inner ledge and fewer lamps. The HUD panel also covers the top-left corner lamp. Fix: add a 4 px darker inner ledge along the whole floor edge, make every third tile a wide one, and move the top-left lamp 60 px down the diagonal, clear of the HUD.
+
+### Solid (7.0)
+1. The hero is small and squashed. It is about 22 x 30 px, the body and legs are a 10 px lump under the head, and next to a stack 135 px wide it reads as a pawn. In `transistor3d.jpg` the hero is about half the height of the stack and its body is as tall as its head. Fix: body and legs 14 to 16 px under a 16 px head, legs as two separate blocks with a 1 px gap, hero height about 36 px.
+2. With its back to the camera, and in a roll, the hero is a blank cream cube with two dots. Fix: a back panel with a dark port and four rivets (as on `hero_sheet.jpg`, back view), the antenna always drawn, and a roll that shows the visor edge once per turn.
+3. The slab has almost no side. The reference deck is a thick block with navy side panels and bolts. Here the side is a thin dark channel, so the deck reads as a card. Fix: a side face 14 to 16 px tall in navy with a lighter top lip, panel seams every 60 px and a rivet per panel.
+4. The light on the deck is still shapes, not light: a flat peach half-disc and diagonal peach streaks at the lower left that look like camouflage. The backdrop is three hard ellipses. Fix: keep one streak band, 2 steps, running the length of the deck; shrink the pool to the area in front of the stack; and replace the ellipses with a vertical 4-step ramp with dithered step edges.
+5. The stack is close, but it is orange where the reference is gold, the teal layer is thin, and the wires do not tint the deck. Fix: move the plate top one step toward yellow, make the teal sheet 6 px tall with a bright core line, and add a 1-step cyan tint 2 px each side of every wire. Also remove the small grey box in the lower left corner in play (STATUS item 7, still there).
+
+### Hero (7.0)
+1. The side view is good and the other two are behind it. Side: large visor, amber tip, cream legs. Plan and solid: see Plan 4 and Solid 1 and 2. Fix those three before any more side work.
+2. The outline is still near-black in every view, and there is no rim light. Round 4 Hero 5 is still open. Fix: outline in the darkest brown of the cream ramp, and a 1 px light rim on the side toward the nearest lamp.
+3. The antenna does not read as a pipe with a bend outside the side view. In the solid view it is an orange wedge that looks like a flame. In the plan view it is a stub. Fix: 2 px pipe, 4 px up, 4 px forward, a dark collar at the base, the amber tip as the last 2 x 2 px, in all facings.
+4. The needle attack has no shape. The swing is a thin cyan bar with a red tick, drawn for a few frames, and the arm barely moves. Fix: a 3-frame arc of 2 to 3 px in white-cyan that follows the tip, a body lean of 2 px into the hit, and a longer third hit with a larger arc.
+5. Hurt and stun have no pose that reads. In the stun frame the hero stands as in idle. Fix: a 2-frame white flash on the whole rig when hit, a knocked-back lean, and for stun a visor that blinks dark with two small marks over the head.
+
+### Descent (6.5)
+1. Hop 2 (solid to lattice) is still a stub. It ends in a field of dots with a card, and no room. Fix: build the lattice room, or cut the hop from the slice.
+2. The middle of hop 0 is still weak. For about 60 ticks the frame is one brown hair edge and then a field of flat orange hexagons. The hair has scales now, but the grain field has two flat tones and no grain boundaries. Fix: three copper steps per grain picked by grain id, a 1 px dark boundary, and the teal far wall kept at the frame edge until the wire field shows.
+3. The wire field is saturated orange bars around grey-violet cells. It is the loudest picture in the whole game, and louder than the plan room it turns into. Fix: draw the wires in the plan frame's darker brick copper and add a 1 px light top edge and a dark bottom edge, as the room's tiles have.
+4. Hop 1 ends in a hard swap. The solid room first shows as a small picture in a dark rectangle on the plan floor, then a navy void replaces the plan room. Fix: zoom into the port ring until it fills the frame, and print the deck inside the ring's outline, as hop 0 does with the octagon.
+5. The scale rail and its box cover the right 15 percent of the frame for the whole descent, and the top-left panel repeats the same numbers. Fix: one rail, 40 px wide, at 60 percent strength, and the panel only on the first and last 40 ticks.
+
+### Enemies (5.0)
+1. Latch-up is not the boss of `boss_latchup.jpg`. The picture is a tower on legs with a fire under it and lightning around it. The game shows the room's stack with a black box and a red disc at its foot. Fix: give the boss its own rig: a 4-layer tower about 100 px tall on 3 legs, a hot core window that grows with `boss.gain`, and arcs of 2 px with a white core.
+2. The killer particle is too small. It is 12 px across, and its spikes are single pixels. In `enemy_killer_particle.jpg` it is a spiked ball about the size of the hero's head. Fix: 18 to 20 px across, 8 spikes of 3 px, a pink glint on the lower half, and a dark outline so it shows in front of the grey pillars.
+3. The hot carrier is a teardrop that points down, like a map pin. It does not say which way it will fly. Fix: a round white-orange head of 8 px and a tail of 10 to 14 px that trails behind the direction of motion, 3 flat steps, no flame shapes.
+4. The SEU strike is a brown hub with pink spokes. `enemy_seu_strike.jpg` is a bright ring with a white core and rays. It also uses pink, which the palette note in `LOCKED.md` leaves open. Fix: decide the colour (violet ramp, as RIG.md says), then draw a 3 px bright ring, a white core and 8 thin rays, with the strike mark in the same colour.
+5. The via void is the best of the four, but it is idle art: a ring with a black hole. The reference has tendrils. No enemy shows damage. Fix: 3 to 4 tendrils of 1 px that sway, a rim that cracks at half hp, and for every enemy a 2-frame white flash and a 2 px recoil on each hit.
+
+### Play (4.5)
+1. The Latch-up ring cannot be seen. The ring zone grew from radius 28 to 52 and took Integrity, and the frame showed about ten orange specks on a peach deck. This is the main attack of the boss. Fix: draw the ring as a solid band 3 px wide in red-white with a dark 1 px edge, on the floor plane, above the deck light; the tell as a filled red disc that grows at the vent for the whole wind-up.
+2. A hit on an enemy gives almost no picture. There is hit stop and a small red bar, but no spark, no flash on the enemy, no number, and a small enemy is behind the hero while it is hit. Fix: a 6-frame white-cyan spark of 10 to 14 px at the contact point, the enemy flash and recoil of Enemies 5, 3 to 5 scrap chips on a kill, and draw small enemies in front of the hero.
+3. Enemies attack together and without order. In the plan room three attacks began inside 15 ticks. Dead Cells lets a player read one threat at a time. Fix: an attack token: one enemy in wind-up at a time on screen (two from the second room), 30 ticks or more between two wind-ups, and no wind-up in the first 90 ticks after the hero enters a room.
+4. The tells differ in strength. The killer particle's red ring and aim line are clear. The SEU mark is a 1 px pink circle that is lost on the lit floor, the via void's wind-up shows only two small orange discs, and the hot carrier's wind-up shows nothing that stands out. Fix: one tell language for all: a red-white flash on the enemy at the start of the wind-up, a filled danger shape on the floor (line, disc or cone) at 2 steps of alpha, and a white frame on the last 4 ticks before the attack.
+5. The HUD is clean but says too little for a fight. There is an Integrity bar with a damage trail, two flasks, the tier tag, cells, scrap and a boss bar with pips. There is no sign of the roll or the mirror being ready, no boss gain meter (the fight is about loop gain), no stun or slow mark on the hero, and the "CODEX: NEW ENTRY" banner sits in the play field during a fight. Fix: a gain meter under the boss bar that turns red near 1, a status icon next to the Integrity bar for stun and slow, a 2 px flash of the screen edge on damage, and the codex banner in the HUD row, not over the room.
+
+### Regressions from round 4
+- Solid: the hero is smaller and squatter. It was about 25 x 37 px with clear legs and a large front visor; it is now about 22 x 30 px with a lump for a body. The three-quarter head is a gain. The proportion is a loss.
+- Solid: diagonal peach streaks on the lower left of the deck are new and read as noise. The grey box in the lower left corner in play is new.
+- Plan: the clean flat floor of round 4 is gone. The lit zone, the long shadows and the wedges all have coarse stair-step edges, and the floor is busier than `topdown.jpg`.
+- Plan: the hero's dark ground shadow, which read well in round 4, now sits inside an orange disc and is hard to see.
+- Side: the back wall has two hard light discs that round 4 did not have. Round 4's wall was flat, which was wrong, but it had no false shapes.
+- Side: the motes have square halos. Round 4 had few motes, but each was a clean point.
+- Descent: none found.
+- None of these makes a view worse overall than round 4.
+
+### What to do first
+Read before polish. The four changes that are worth the most: the Latch-up ring and one tell language (Play 1 and 4), hit feedback on enemies (Play 2), the attack token (Play 3), and the solid hero's proportions (Solid 1). After those, the boss rig (Enemies 1) and the plan floor (Plan 1 and 2).
+
+### What could not be checked
+A real GPU, a phone, sound by ear, touch, gamepad, motion. Motion and timing were judged from frames stepped in `?test`, not from live play at 60 frames a second. The mirror, the flask, the well taps and a power cycle were not used by the script. Latch-up was not beaten.

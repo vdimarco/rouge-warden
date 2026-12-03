@@ -4,7 +4,7 @@ import { CONFIG, hexToRgb, paletteFor } from '../core/config.js';
 import { buildRoomSDF, edtSquared, sampleSDF } from './edt.js';
 import { parseColor, flicker, packLights, rasterizeOccluders, occluderSignature, occluderBounds, MAX_LIGHTS, MAX_SHADOW,
   packCones, keyGeom, keyShadowLevel, coneGeom, beamLevel, glowLevel, shoulder, MAX_CONES } from './lightmath.js';
-import { buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from './grade.js';
+import { RAMP_ROWS, buildGradeLUT, buildRampData, lutIndex, lutLookup, LUT_SIZE } from './grade.js';
 import { createQualityLadder, QUALITY, LEVELS } from './quality.js';
 import { VERT, FRAG_SEED, FRAG_SPREAD, FRAG_LIGHT } from './shaders.js';
 
@@ -119,7 +119,7 @@ export function createLighting(renderer, opts = {}) {
     R = {
       prog, halo,
       occ: tex(gl, W, H, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(W * H * 2), nearest),
-      ramp: tex(gl, 8, 64, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8 * 64 * 4), nearest),
+      ramp: tex(gl, 8, RAMP_ROWS, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(8 * RAMP_ROWS * 4), nearest),
       lut: tex(gl, LUT_SIZE * LUT_SIZE, LUT_SIZE, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(LUT_SIZE ** 3 * 4), nearest),
       sdf: tex(gl, 1, 1, gl.R16F, gl.RED, gl.FLOAT, new Float32Array([4096]), gl.LINEAR),
       dummyDepth: tex(gl, 1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]), nearest),
@@ -146,7 +146,7 @@ export function createLighting(renderer, opts = {}) {
   function uploadRamps() {
     const r = buildRampData(rampRows);
     gl.bindTexture(gl.TEXTURE_2D, R.ramp);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 8, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, r.data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 8, r.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, r.data);
     rampDirty = false;
   }
   // Draw the list into occBuf and send the changed box. Called only when the list or origin changed.

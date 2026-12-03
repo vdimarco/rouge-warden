@@ -127,6 +127,9 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 - Cone light (round 4, side view lamp): a flat 2D cone in 2 or 3 steps with a pool ellipse at its end. The aim was a stepped stand-in for marched volumetric light (Wronski, "Volumetric fog", SIGGRAPH 2014). No source fit a stepped pixel beam; the falloff and the steps are ours.
 - Plan hero as one drawing per facing (round 4): the 8 way character sheets of top-down pixel games. No single sheet was adapted.
 - Solid hero limb shift (round 4): the depth term of the 2:1 dimetric projection, applied to limb records only. Ours.
+- Solid view room (rounds 4 and 5): standard 2:1 isometric box construction with three tones per box (top, left, right). No outside source beyond that construction was adapted.
+- Enemies in the views (round 5): rig animators per entity with flat pooled records for shots, rings and bars. Latch-up in the solid room is the stack of the room with emissive effects, because the boss rig is a flat front view. None fit; ours.
+- Touch layout (round 5): a stick on the left and a button diamond on the right, each control at least 44 px (the usual phone target size, WCAG 2.5.5 and the platform guides). The portrait layout keeps the controls under the picture.
 
 ## Engine layering
 

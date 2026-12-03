@@ -1,0 +1,343 @@
+// Actors: everything of engine/game that is not the hero's body. Enemies and the boss are drawn with their rigs
+// (engine/anim); shots, zones, props and drops are flat pooled records. One module for the three views.
+//
+//   const actors = createActors();
+//   actors.reset()                      a new room: let go of every animator
+//   actors.step(game, dt)               once per sim tick: pick clips, advance the rigs
+//   actors.build(game, view, out, o)    once per frame: push the records. o: { ox, oz } (solid: game x = world x + ox,
+//                                       game y = world z + oz), { tick }
+//
+// Coordinates: side and plan draw the game's world px as they are. The solid view runs the game on the floor plane
+// and projects it 2:1 (as views/solid.js): screen x = wx - wz, screen y = (wx + wz) / 2.
+// Colours are B1 and SHARED palette colours. Flat records are made once and used again each frame.
+
+import { loadBuiltinRig, createAnimator } from '../anim/index.js';
+
+const HOT = '#ff5a2a', AMBER = '#ffb23d', GOLD = '#ffd08a', PINK = '#ff8fb0', CYAN = '#3fe0ff', ICE = '#bff8ff';
+const INK = '#0b0d14', RED = '#ff4d4d', GREEN = '#7bff9a', COPPER = '#d9772c', DARK = '#3a1d10', STEEL = '#4a555c', STEEL_D = '#2a3238', CREAM = '#f2e6d0';
+const FLAT_MASK = Object.freeze(['noglow', 'noshadow']);
+const BODY_MASK = Object.freeze(['outline', 'noshadow']);
+const BODY_FLAT = Object.freeze(['noshadow']);
+const SQ2 = Math.SQRT2;
+
+// Game pose to clip, by rig.
+const CLIPS = Object.freeze({
+  killer_particle: { spawn: 'drift', patrol: 'drift', stuck: 'stick', aggro: 'drift', windup: 'windup', attack: 'charge', recover: 'stick', stagger: 'hurt', death: 'die' },
+  via_void: { spawn: 'idle_grow', patrol: 'idle_grow', aggro: 'idle_grow', windup: 'windup', attack: 'open_pit', recover: 'retract', stagger: 'hurt', death: 'die' },
+  seu_strike: { spawn: 'spin', patrol: 'spin', aggro: 'spin', windup: 'telegraph', attack: 'strike', recover: 'recover', stagger: 'hurt', death: 'die' },
+  hot_carrier: { spawn: 'fly', patrol: 'fly', aggro: 'fly', windup: 'windup', attack: 'fly', recover: 'bounce', stagger: 'hurt', death: 'die' },
+  latchup: { spawn: 'idle', idle: 'idle', recover: 'idle', latched: 'latch_hold', stagger: 'stagger_loop', death: 'die' },
+});
+const BOSS_WINDUP = { rings: 'rings_windup', sweep: 'well_sweep', volley: 'volley', latch: 'latch_on' };
+const BOSS_ATTACK = { rings: 'rings_release', sweep: 'well_sweep', volley: 'volley', latch: 'latch_on' };
+
+export function clipFor(e) {
+  if (e.type === 'latchup') {
+    if (e.pose === 'windup') return BOSS_WINDUP[e.move] || 'rings_windup';
+    if (e.pose === 'attack') return BOSS_ATTACK[e.move] || 'rings_release';
+  }
+  const m = CLIPS[e.type];
+  return (m && m[e.pose]) || (m && m.patrol) || 'idle';
+}
+
+// Hero pose of engine/game to a clip of the hero rigs, or '' when the view picks (idle, run, jump, fall, roll).
+const HERO_CLIP = Object.freeze({ attack1: 'attack1', attack2: 'attack2', attack3: 'attack3', attack_up: 'attack3', parry: 'parry', block: 'parry', hurt: 'hurt', stun: 'hurt', flask: 'skill_cast', death: 'die' });
+export const heroClip = (pose) => HERO_CLIP[pose] || '';
+
+export function createActors() {
+  const rigs = {};                    // type -> rig
+  const free = {};                    // type -> animators not in use
+  const slots = new Map();            // entity id -> { anim, type, clip, seen }
+  const recs = [];                    // flat records, pooled
+  const ramps = new Map(), ems = new Map();
+  const org = { x: 0, y: 0 };
+  const drawOpts = { facing: 1, zBase: 0, biome: 'B1', flash: false };
+  const P = { x: 0, y: 0 };
+  let n = 0, stamp = 0, view = 'side', ox = 0, oz = 0, bw = 1e9, bh = 1e9;
+
+  const rampOf = (c) => { let r = ramps.get(c); if (!r) ramps.set(c, r = [c, c, c]); return r; };
+  const emOf = (c, k) => { const key = c + k; let e = ems.get(key); if (!e) ems.set(key, e = { color: c, k }); return e; };
+
+  function rec(out, type, x, y, w, h, color, z, glow = 0) {
+    let r = recs[n];
+    if (!r) recs.push(r = { type: 'rbox', x: 0, y: 0, w: 0, h: 0, r: 0, rot: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], ramp: null, normalMode: 'flat', z: 0, mask: FLAT_MASK, height: 60, emissive: null, id: 'actor' });
+    n++;
+    r.type = type; r.x = x; r.y = y; r.w = w; r.h = h; r.r = 0; r.rot = 0; r.ramp = rampOf(color); r.z = z;
+    r.emissive = glow > 0 ? emOf(color, glow) : null;
+    out.push(r);
+    return r;
+  }
+
+  // Game place to draw place.
+  function place(x, y) {
+    if (view !== 'solid') { P.x = x; P.y = y; return P; }
+    const wx = x - ox, wz = y - oz;
+    P.x = wx - wz; P.y = (wx + wz) / 2;
+    return P;
+  }
+  // Draw order of a thing that stands at a game place.
+  const depth = (x, y, d = 0) => (view === 'solid' ? Math.round(4 * (x - ox + y - oz)) + 3 + d : view === 'plan' ? 90 + d : 96 + d);
+  const floorZ = (d = 0) => (view === 'solid' ? -1880 + d : view === 'plan' ? -40 + d : 94 + d);
+
+  // A disc that lies on the floor: a circle in side and plan, a 2:1 octagon on the deck in the solid view.
+  function disc(out, x, y, r, color, z, glow = 0) {
+    const p = place(x, y);
+    if (view !== 'solid') return rec(out, 'circle', Math.round(p.x), Math.round(p.y), Math.max(1, Math.round(r * 2)), 0, color, z, glow);
+    const q = rec(out, 'poly', Math.round(p.x), Math.round(p.y), 0, 0, color, z, glow);
+    const rx = r * SQ2, ry = rx / 2;
+    for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; q.pts[i * 2] = Math.round(Math.cos(a) * rx); q.pts[i * 2 + 1] = Math.round(Math.sin(a) * ry); }
+    return q;
+  }
+  // The edge of a circle on the floor. Plan and side: a ring. Solid: dots along the ellipse.
+  function hoop(out, x, y, r, th, color, z, glow = 0) {
+    if (r < 1) return;
+    if (view !== 'solid') { const p = place(x, y); rec(out, 'ring', Math.round(p.x), Math.round(p.y), Math.round(r * 2), th, color, z, glow); return; }
+    const k = Math.max(12, Math.min(40, Math.round(r / 2.2)));
+    for (let i = 0; i < k; i++) {
+      const a = (i / k) * Math.PI * 2;
+      const gx = x + Math.cos(a) * r, gy = y + Math.sin(a) * r;
+      if (gx < 0 || gy < 0 || gx > bw || gy > bh) continue;       // off the deck: nothing to lie on
+      const p = place(gx, gy);
+      rec(out, 'rbox', Math.round(p.x), Math.round(p.y), th + 1, th, color, z, glow);
+    }
+  }
+  // A straight line between two game places.
+  function line(out, x0, y0, x1, y1, th, color, z, glow = 0) {
+    const a = place(x0, y0), ax = a.x, ay = a.y, b = place(x1, y1);
+    const dx = b.x - ax, dy = b.y - ay, len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const r = rec(out, 'rbox', (ax + b.x) / 2, (ay + b.y) / 2, len, th, color, z, glow);
+    r.rot = Math.atan2(dy, dx);
+  }
+
+  function slotOf(e) {
+    let s = slots.get(e.id);
+    if (s) return s;
+    const type = e.type;
+    if (!rigs[type]) { rigs[type] = loadBuiltinRig(type); free[type] = []; }
+    const anim = free[type].pop() || createAnimator(rigs[type]);
+    s = { anim, type, clip: '', seen: 0 };
+    slots.set(e.id, s);
+    return s;
+  }
+
+  function reset() {
+    for (const s of slots.values()) free[s.type].push(s.anim);
+    slots.clear();
+  }
+
+  // Once per sim tick.
+  function step(game, dt = 1 / 60) {
+    if (!game) return;
+    stamp++;
+    const list = game.entities;
+    for (let i = 1; i < list.length; i++) {
+      const e = list[i];
+      if (e.kind !== 'enemy' && e.kind !== 'boss') continue;
+      const s = slotOf(e);
+      s.seen = stamp;
+      const want = clipFor(e);
+      if (want !== s.clip) { s.anim.play(want, { blend: 0.05 }); s.clip = want; }
+      if (e.type === 'via_void') s.anim.setParam('grow', e.size);
+      else if (e.type === 'latchup') {
+        s.anim.setParam('gain', e.gain);
+        s.anim.setParam('latch', e.pose === 'latched' ? 1 : 0);
+        s.anim.setParam('exposed', e.pose === 'stagger' ? 1 : 0);
+      }
+      if (e.stop <= 0) s.anim.update(dt);
+    }
+    if (slots.size) for (const [id, s] of slots) if (s.seen !== stamp) { free[s.type].push(s.anim); slots.delete(id); }
+  }
+
+  function body(out, e, tick) {
+    const s = slots.get(e.id);
+    if (!s) return;
+    // A spawn prints in: a closing cyan hoop, and the body blinks in over the second half.
+    if (e.pose === 'spawn') {
+      hoop(out, e.x, e.y, (e.r + 4) + 14 * (1 - e.tell), 1, CYAN, depth(e.x, e.y, 6), 0.7);
+      if (e.tell < 0.5 || (tick & 2)) return;
+    }
+    const boss = e.kind === 'boss';
+    if (boss && view === 'solid') { bossOnDeck(out, e, s, tick); return; }
+    if (e.pose === 'death' && (e.poseT & 2)) return;
+    const p = place(e.x, e.y);
+    // The rigs put their origin at the body centre. The boss rig stands on its feet.
+    org.x = Math.round(p.x); org.y = Math.round(p.y + (view === 'solid' ? (boss ? 0 : -10) : boss ? e.h / 2 : 0));
+    drawOpts.facing = e.facing; drawOpts.zBase = depth(e.x, e.y, boss ? -2 : 0); drawOpts.flash = e.flash > 0 && (e.flash & 1) === 1;
+    const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts);
+    for (let i = 0; i < sh.length; i++) {
+      const h = sh[i];
+      h.mask = h.mask === 'outline' ? BODY_MASK : BODY_FLAT;
+      h.height = 14;
+      out.push(h);
+    }
+    // In the solid view a flyer hangs over the deck: its shadow marks its place.
+    if (view === 'solid' && !boss) disc(out, e.x, e.y, e.r * 0.7, STEEL, floorZ(3));
+    // The tell: a hot hoop closes on the body, and a dash shows its line once it is locked.
+    if (e.pose === 'windup' && !boss) {
+      hoop(out, e.x, e.y, e.r + 3 + 12 * (1 - e.tell), 1, HOT, depth(e.x, e.y, 7), 0.6);
+      if ((e.type === 'killer_particle' || e.type === 'hot_carrier') && e.tell > 0.5) line(out, e.x, e.y, e.x + e.tx * 70, e.y + e.ty * 70, 1, HOT, depth(e.x, e.y, -1), 0.5);
+    }
+    // A health bar over a hurt enemy. The boss has its bar in the HUD.
+    if (!boss && e.hp < e.hpMax && e.pose !== 'death') {
+      const by = org.y - e.r - 8, w = 14, f = Math.max(1, Math.round((w * e.hp) / e.hpMax));
+      rec(out, 'rbox', org.x, by, w + 2, 3, INK, 1980);
+      rec(out, 'rbox', org.x - w / 2 + f / 2, by, f, 1, RED, 1981);
+    }
+  }
+
+  // Latch-up in the solid view. The room's own stack is its body: the banded tower of boss_latchup.jpg. The rig's
+  // animator keeps the state (gain, latch, exposed); here it shows as the hot vent at the foot of the stack, the
+  // glow that climbs with the loop gain, and arcs from the cap to the deck. A flat front-view rig would not sit
+  // in the 2:1 projection.
+  let arcSeed = 1;
+  const arcRnd = () => { arcSeed = (Math.imul(arcSeed, 1664525) + 1013904223) >>> 0; return arcSeed / 4294967296; };
+  function bossOnDeck(out, e, s, tick) {
+    const pr = s.anim.pose().params || NONE;
+    const gain = e.gain, latched = e.pose === 'latched', open = e.pose === 'stagger', dying = e.pose === 'death';
+    const flash = e.flash > 0 && (e.flash & 1) === 1;
+    const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y);
+    const z = depth(e.x, e.y, 0);
+    if (dying && (e.poseT & 2)) return;
+    // The vent on the deck: a dark mouth, a hot pool that grows with the gain, a bright core.
+    const hot = flash ? CREAM : open ? GREEN : latched ? GOLD : HOT;
+    disc(out, e.x, e.y, 15, INK, floorZ(1));
+    disc(out, e.x, e.y, 6 + 7 * gain + ((tick >> 3) & 1), hot, floorZ(2), 0.7);
+    disc(out, e.x, e.y, 3 + 3 * gain, flash ? CREAM : GOLD, floorZ(3), 0.9);
+    // The core window in the foot of the stack, over the vent: where the needle goes in.
+    rec(out, 'rbox', x, y - 13, 20, 16, INK, z - 2);
+    rec(out, 'rbox', x, y - 13, 16, 12, open ? GREEN : DARK, z - 1, open ? 0.5 : 0);
+    const bars = 1 + Math.round(gain * 4);
+    for (let i = 0; i < bars; i++) rec(out, 'rbox', x - 6 + i * 3, y - 13, 2, 8, hot, z, 0.8);
+    // A wind-up: a hoop closes on the vent. The move shows in its colour.
+    if (e.pose === 'windup') hoop(out, e.x, e.y, 18 + 22 * (1 - e.tell), 2, e.move === 'latch' ? GOLD : HOT, floorZ(5), 0.7);
+    // Arcs from the cap of the stack to the deck: more of them, and longer, as the gain rises. They hold 4 ticks.
+    const arcs = latched ? 4 : e.pose === 'windup' || e.pose === 'attack' ? 2 : gain > 0.5 ? 1 : 0;
+    arcSeed = ((tick >> 2) * 2654435761) >>> 0 || 1;
+    for (let k = 0; k < arcs; k++) {
+      const side = arcRnd() < 0.5 ? -1 : 1;
+      let ax = x + side * (20 + arcRnd() * 30), ay = y - 96 - arcRnd() * 20;
+      const tx = x + side * (30 + arcRnd() * 60), ty = y + 4 + arcRnd() * 30;
+      for (let i = 1; i <= 5; i++) {
+        const bx = ax + (tx - ax) / (6 - i) + (i < 5 ? (arcRnd() - 0.5) * 16 : 0), by = ay + (ty - ay) / (6 - i);
+        const r = rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay) + 1, 1, (k + i) & 1 ? ICE : CYAN, z + 40, 0.8);
+        r.rot = Math.atan2(by - ay, bx - ax);
+        ax = bx; ay = by;
+      }
+    }
+    void pr;
+  }
+  const NONE = Object.freeze({});
+
+  function shot(out, e) {
+    const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y) - (view === 'solid' ? 10 : 0);
+    const z = depth(e.x, e.y, 4);
+    const c = e.reflected ? CYAN : e.type === 'bead' ? COPPER : HOT;
+    const l = Math.hypot(e.vx, e.vy) || 1;
+    const q = place(e.x - (e.vx / l) * 7, e.y - (e.vy / l) * 7);
+    rec(out, 'rbox', Math.round((x + q.x) / 2), Math.round((y + q.y - (view === 'solid' ? 10 : 0)) / 2), 5, 3, e.reflected ? CYAN : DARK, z - 1);
+    rec(out, 'circle', x, y, e.r * 2 + 2, 0, c, z, 0.7);
+    rec(out, 'circle', x, y, 2, 0, e.reflected ? ICE : GOLD, z + 1, 0.8);
+    if (view === 'solid') disc(out, e.x, e.y, 2.5, STEEL, floorZ(3));
+  }
+
+  function zone(out, e, tick) {
+    const blink = (tick & 2) === 0;
+    if (e.type === 'seu_mark') {
+      hoop(out, e.x, e.y, e.r, 1, PINK, floorZ(2), 0.6);
+      if (e.tell > 0) disc(out, e.x, e.y, Math.max(1, e.r * Math.min(1, e.tell)), blink ? PINK : HOT, floorZ(1), 0.3);
+    } else if (e.type === 'ring') {
+      hoop(out, e.x, e.y, e.r, 3, blink ? GOLD : AMBER, floorZ(4), 0.7);
+      hoop(out, e.x, e.y, Math.max(0, e.r - 4), 1, HOT, floorZ(3));
+    } else if (e.type === 'wave') {
+      rec(out, 'rbox', Math.round(e.x), Math.round(e.y), Math.max(2, e.w), Math.max(2, e.h), blink ? GOLD : AMBER, floorZ(4), 0.7);
+    } else if (e.type === 'sweep') {
+      line(out, e.x, e.y, e.x2, e.y2, 5, HOT, floorZ(4), 0.6);
+      line(out, e.x, e.y, e.x2, e.y2, 1, GOLD, floorZ(5), 0.8);
+    } else if (e.type === 'column') {
+      disc(out, e.x, e.y, e.r, HOT, floorZ(1), 0.5);
+      hoop(out, e.x, e.y, e.r, 2, blink ? GOLD : AMBER, floorZ(4), 0.8);
+      if (view === 'solid') {
+        // The current column stands on the deck: a hot shaft over the disc.
+        const p = place(e.x, e.y), w = Math.round(e.r * SQ2 * 0.5);
+        rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 70, w, 140, blink ? AMBER : HOT, depth(e.x, e.y, -4), 0.6);
+        rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 70, Math.max(2, w >> 2), 140, GOLD, depth(e.x, e.y, -3), 0.8);
+      }
+    }
+  }
+
+  function prop(out, e, tick) {
+    if (e.type === 'tap') {
+      const plugged = e.pose === 'plugged';
+      disc(out, e.x, e.y, 9, STEEL_D, floorZ(0));
+      hoop(out, e.x, e.y, 9, 1, plugged ? GREEN : CYAN, floorZ(2), plugged ? 0.6 : 0.3);
+      if (plugged) disc(out, e.x, e.y, 5, GREEN, floorZ(1), 0.5);
+      else if (e.tell > 0) disc(out, e.x, e.y, 1 + 7 * Math.min(1, e.tell), CYAN, floorZ(1), 0.5);
+    } else if (e.type === 'switch') {
+      const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y), z = depth(e.x, e.y, 0);
+      const live = e.pose === 'live', arming = e.pose === 'arming';
+      rec(out, 'rbox', x, y - 8, 12, 18, INK, z);
+      rec(out, 'rbox', x, y - 8, 10, 16, STEEL, z + 1);
+      rec(out, 'rbox', x, y - 12, 6, 6, live ? ((tick & 8) ? GREEN : CREAM) : arming ? AMBER : STEEL_D, z + 2, live || arming ? 0.8 : 0);
+      rec(out, 'rbox', x, y - 3, 6, 2, live ? GREEN : STEEL_D, z + 2);
+      if (live) hoop(out, e.x, e.y, 14 + ((tick >> 2) & 3), 1, GREEN, floorZ(2), 0.6);
+    }
+  }
+
+  function drop(out, e, tick) {
+    const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y) - (view === 'solid' ? 3 : 0), z = depth(e.x, e.y, 2);
+    if (e.type === 'cell') { rec(out, 'rbox', x, y, 5, 5, INK, z); rec(out, 'rbox', x, y, 3, 3, (tick & 8) ? ICE : CYAN, z + 1, 0.8); }
+    else { rec(out, 'rbox', x, y, 4, 4, DARK, z); rec(out, 'rbox', x, y, 2, 2, COPPER, z + 1); }
+  }
+
+  // The hero's needle and mirror. The body itself is the view's rig.
+  function heroFx(out, h, side) {
+    const cx = h.cx, cy = h.cy;
+    const z = depth(h.x, side ? cy : h.y, 8);
+    if (h.act === 'attack' && h.phase === 'active') {
+      if (side) {
+        const p = place(cx, cy);
+        if (h.aimUp) { rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 26, 1, 30, ICE, z, 0.9); rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 40, 3, 3, CYAN, z, 0.8); }
+        else { rec(out, 'rbox', Math.round(p.x + h.aimX * 22), Math.round(p.y) - 2, 30, 1, ICE, z, 0.9); rec(out, 'rbox', Math.round(p.x + h.aimX * 36), Math.round(p.y) - 2, 3, 3, CYAN, z, 0.8); }
+      } else {
+        const lift = view === 'solid' ? 14 : 6;
+        const a = place(cx + h.aimX * 8, cy + h.aimY * 8), ax = a.x, ay = a.y - lift, b = place(cx + h.aimX * 34, cy + h.aimY * 34);
+        const bx = b.x, by = b.y - lift;
+        const r = rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay), 1, ICE, z, 0.9);
+        r.rot = Math.atan2(by - ay, bx - ax);
+        rec(out, 'rbox', Math.round(bx), Math.round(by), 3, 3, CYAN, z, 0.8);
+      }
+    } else if (h.act === 'parry') {
+      const c = h.parrying ? ICE : CREAM;
+      if (side) { const p = place(cx, cy); rec(out, 'rbox', Math.round(p.x + h.facing * 11), Math.round(p.y) - 2, 2, 16, c, z, h.parrying ? 0.9 : 0); }
+      else {
+        const lift = view === 'solid' ? 14 : 6;
+        const p = place(cx + h.aimX * 12, cy + h.aimY * 12);
+        const r = rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - lift, 2, 14, c, z, h.parrying ? 0.9 : 0);
+        if (view === 'plan') r.rot = Math.atan2(h.aimY, h.aimX);
+      }
+    }
+    if (h.lodgeT > 0) { const p = place(cx, cy); rec(out, 'rbox', Math.round(p.x) + 3, Math.round(p.y) - (view === 'solid' ? 16 : 4), 3, 3, HOT, z + 1, 0.8); }
+  }
+
+  // Once per frame. Returns the count of flat records used.
+  function build(game, v, out, o) {
+    n = 0;
+    if (!game) return 0;
+    view = v; ox = (o && o.ox) || 0; oz = (o && o.oz) || 0;
+    bw = game.room.widthPx; bh = game.room.heightPx;
+    const tick = (o && o.tick) || 0, list = game.entities;
+    for (let i = 1; i < list.length; i++) {
+      const e = list[i];
+      if (e.kind === 'enemy' || e.kind === 'boss') body(out, e, tick);
+      else if (e.kind === 'projectile') shot(out, e);
+      else if (e.kind === 'zone') zone(out, e, tick);
+      else if (e.kind === 'prop') prop(out, e, tick);
+      else if (e.kind === 'drop') drop(out, e, tick);
+    }
+    heroFx(out, game.hero, game.view === 'side');
+    return n;
+  }
+
+  return { reset, step, build, get count() { return n; }, get animators() { return slots.size; } };
+}

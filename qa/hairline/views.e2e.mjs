@@ -69,42 +69,50 @@ for (const view of ['side', 'plan', 'solid']) {
   await page.close();
 }
 
-// Plan (round 4): flat floor, hard key shadows to the lower left of raised pieces, a standing hero with a visor.
+// Plan (round 4, updated in round 5): flat floor tones, hard key shadows to the lower left of raised pieces, a
+// standing hero with a visor. Round 5 lit the floor (three tones, lamp wedges, a pool under the hero) and made
+// the shadows 24 to 30 px long in one flat step; qa/hairline/plan.e2e.mjs checks those in detail.
 {
   const page = await open('plan', '&quality=high');
   const px = await page.evaluate(() => { window.__hl.step(10, { down: true }); window.__hl.step(4); window.__hl.frame(); return Array.from(window.__hl.pixels(0, 0, 480, 270)); });
   const at = (x, y) => hexOf(px, (y * 480 + x) * 4);
   const lum = (h) => parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.59 + parseInt(h.slice(5, 7), 16) * 0.11;
-  // A 16 x 16 patch of open floor is one colour (no light pool, no dither; a 1 px mote may drift through).
+  // A 16 x 16 patch of open floor is one colour (no dither; a 1 px mote may drift through). Round 5: the patch is
+  // in the centre tone, clear of the pool that now lies under the hero.
   const patch = new Map();
-  for (let y = 156; y < 172; y++) for (let x = 256; x < 272; x++) patch.set(at(x, y), (patch.get(at(x, y)) || 0) + 1);
+  for (let y = 100; y < 116; y++) for (let x = 140; x < 156; x++) patch.set(at(x, y), (patch.get(at(x, y)) || 0) + 1);
   const [floorHex, floorN] = [...patch].sort((a, b) => b[1] - a[1])[0];
   assert.ok(floorN >= 250, `plan: the floor patch has ${256 - floorN} px off its main colour ${floorHex}`);
   assert.ok(lum(floorHex) > 60, `plan: the floor is lit (${floorHex})`);
   // The free block (x 352..384, y 112..144) shades the floor to its lower left and not to its upper right.
   assert.ok(lum(at(346, 150)) < lum(floorHex) - 20, `plan: shadow below left of the block (${at(346, 150)})`);
-  assert.equal(at(392, 106), floorHex, 'plan: no shadow above right of the block');
-  // The shadow edge is hard: along a row through it there are at most 3 colours (floor, tip, core) and no checker.
-  const row = []; for (let x = 330; x < 352; x++) row.push(at(x, 132));
+  assert.equal(at(388, 104), floorHex, 'plan: no shadow above right of the block');
+  // The shadow edge is hard: along a row through it there are at most 3 colours (floor, shadow, block outline) and no checker.
+  const row = []; for (let x = 318; x < 352; x++) row.push(at(x, 132));
   assert.ok(new Set(row).size <= 3, `plan: shadow row colours ${[...new Set(row)].join(' ')}`);
   let flips = 0; for (let i = 1; i < row.length; i++) if (row[i] !== row[i - 1]) flips++;
   assert.ok(flips <= 2, `plan: the shadow edge flips ${flips} times (a dither would flip more)`);
   // The top wall shades the floor under it. The bottom wall has a bright lip on its upper edge.
   assert.ok(lum(at(200, 28)) < lum(floorHex) - 20, 'plan: shadow under the top wall');
-  assert.ok(lum(at(280, 249)) > 150 && lum(at(280, 249)) > lum(at(280, 258)) + 40, `plan: lit lip on the bottom wall (${at(280, 249)} over ${at(280, 258)})`);
+  // Round 5: the lip is now the inner ledge. Its riser line (1 px, where the ledge meets the frame top) is lit on
+  // the bottom wall, and the ledge of the top wall is in the shade of the frame top.
+  assert.ok(lum(at(280, 250)) > 130 && lum(at(280, 250)) > lum(at(280, 248)) + 40, `plan: lit riser on the bottom wall ledge (${at(280, 250)} over ${at(280, 248)})`);
+  assert.ok(lum(at(280, 248)) > lum(at(280, 20)) + 15, `plan: the bottom ledge is lit (${at(280, 248)}), the top ledge is in shade (${at(280, 20)})`);
   // The hero faces the camera: a cyan visor over its feet, cream above it, a dark shadow at its lower left.
   const h = await page.evaluate(() => window.__hl.state().hero);
   const hx = Math.round(h.x), hy = Math.round(h.y);
   let cyan = 0, cream = 0;
   for (let y = hy - 30; y <= hy; y++) for (let x = hx - 10; x < hx + 10; x++) { const c = at(x, y); if (c === '#5ff3ff' || c === '#e8ffff' || c === '#3fe0ff' || c === '#bff8ff') cyan++; if (c === '#f2e6d0' || c === '#c9b79a') cream++; }
   assert.ok(cyan >= 30, `plan: visor px ${cyan}`); assert.ok(cream >= 150, `plan: shell px ${cream}`);
-  assert.ok(lum(at(hx - 5, hy + 3)) < lum(floorHex) - 20 && at(hx + 8, hy + 3) === floorHex, 'plan: the hero throws a shadow to the lower left of its feet');
+  // Round 5: the hero stands in a warm pool, so the shadow is compared with the pool beside the feet, not with the floor.
+  assert.ok(lum(at(hx - 5, hy + 3)) < lum(at(hx + 9, hy + 3)) - 20 && at(hx + 9, hy + 3) === '#a2501f', `plan: the hero throws a shadow to the lower left of its feet (${at(hx - 5, hy + 3)} beside ${at(hx + 9, hy + 3)})`);
   ok(`plan: flat floor ${floorHex}, hard shadows to the lower left (block, wall, hero), lit lip, standing hero with visor`);
   await page.close();
 }
 
-// Solid (round 4): warm brass slab, the whole stack in the frame, a hero with limbs and a ground shadow,
-// flat halo rings on the channels, a hard key shadow in front of the stack.
+// Solid (round 4, updated in round 5): a light warm deck, the whole stack in the frame, a three-quarter hero with
+// limbs and a body-wide ground shadow, wires with a core and a flat tint, a hard key shadow in front of the stack.
+// qa/hairline/solid.e2e.mjs checks the round 5 items in detail.
 {
   const page = await open('solid', '&quality=high');
   const got = await page.evaluate(() => { window.__hl.step(45); window.__hl.frame(); return { px: Array.from(window.__hl.pixels(0, 0, 480, 270)), s: window.__hl.state() }; });
@@ -123,61 +131,67 @@ for (const view of ['side', 'plan', 'solid']) {
   for (const [x, z] of [[-20, -90], [20, -50], [0, -70]]) { const [cx, cy] = scr(x, -78, z); assert.ok(COPPER.has(at(cx, cy)), `solid: cap top at ${cx},${cy} is ${at(cx, cy)}`); }
   const [fx, fy] = scr(h.x, h.y + 12, h.z);
   assert.ok(fx > 60 && fx < 200 && fy > 150 && fy < 250, `solid: the hero stands at the lower left (${fx}, ${fy})`);
-  // The slab top is warm and flat: a 16 x 16 patch between the channels is one colour, the brass base.
-  const [sxp, syp] = scr(2, 0, 84);
+  // The slab top is warm and flat: a 16 x 16 patch between the wires is one colour, the light deck step.
+  // Round 5: the patch moved clear of the pool and the streak, which are now drawn on the deck.
+  const [sxp, syp] = scr(22, 0, 106);
   const patch = new Map();
   for (let y = syp - 8; y < syp + 8; y++) for (let x = sxp - 8; x < sxp + 8; x++) patch.set(at(x, y), (patch.get(at(x, y)) || 0) + 1);
   const [slabHex, slabN] = [...patch].sort((a, b) => b[1] - a[1])[0];
-  assert.equal(slabHex, '#6e5f52', 'solid: the slab top is the warm brass base');
+  assert.equal(slabHex, '#c9b79a', 'solid: the slab top is the light deck step');
   assert.ok(slabN >= 250, `solid: the slab patch has ${256 - slabN} px off its main colour (flat, no dither)`);
   // Over the whole frame the slab is warm: far more brass than steel grey.
   const count = new Map();
   for (let i = 0; i < px.length; i += 4) { const c = hexOf(px, i); count.set(c, (count.get(c) || 0) + 1); }
   const n = (c) => count.get(c) || 0;
-  assert.ok(n('#6e5f52') + n('#c9b79a') > 4 * (n('#7d8a90') + n('#b6c2c6')), `solid: brass ${n('#6e5f52') + n('#c9b79a')} px against light steel ${n('#7d8a90') + n('#b6c2c6')} px`);
-  // A channel: a column across the long run at x -22 shows slab, ring(s), lamp, ring(s), slab, with no checker.
+  assert.ok(n('#ffd08a') + n('#c9b79a') > 4 * (n('#7d8a90') + n('#b6c2c6')), `solid: warm deck ${n('#ffd08a') + n('#c9b79a')} px against light steel ${n('#7d8a90') + n('#b6c2c6')} px`);
+  // A wire: a column across the long run at x -22 shows deck, tint, tube with its core, foot, tint, deck, with no checker.
+  // The column is at z 150, clear of the glossy streak that crosses the deck near z 120.
   {
-    const [cx, cy] = scr(-22, 0, 120);
+    const [cx, cy] = scr(-22, 0, 150);
     const col = []; for (let y = cy - 9; y <= cy + 9; y++) col.push(at(cx, y));
-    assert.ok(CYANS.has(col[9]) && lum(col[9]) > 150, `solid: the channel lamp is bright (${col[9]})`);
+    const coreAt = col.indexOf('#bff8ff');
+    assert.ok(coreAt >= 6 && coreAt <= 10 && col.lastIndexOf('#bff8ff') === coreAt, `solid: one white-cyan core px in the wire column: ${col.join(' ')}`);
+    assert.ok(col[coreAt - 1] === '#5ff3ff' && col[coreAt + 1] === '#5ff3ff', 'solid: the core lies in a bright cyan tube');
     let flips = 0; for (let i = 1; i < col.length; i++) if (col[i] !== col[i - 1]) flips++;
-    assert.ok(flips <= 8, `solid: the channel column changes colour ${flips} times (flat rings, a dither would flip more): ${col.join(' ')}`);
-    // '#5ff3ff' is the lamp colour with no other light on it. Before the integration pass the round port light of the
-    // shell (60 px) reached this column and lifted the strip to '#bff8ff'; the port now has a flat pool on the slab.
+    assert.ok(flips <= 8, `solid: the wire column changes colour ${flips} times (flat steps, a dither would flip more): ${col.join(' ')}`);
     const lampRun = col.filter((c) => c === '#3fe0ff' || c === '#bff8ff' || c === '#5ff3ff').length;
-    assert.ok(lampRun >= 3, `solid: the lamp strip is ${lampRun} px wide`);
-    const ring = col.filter((c) => c === '#1596b8' || c === '#0b5a73' || c === '#1f5a66' || c === '#2b7b86').length;
-    assert.ok(ring >= 2, `solid: flat halo rings beside the lamp (${ring} px): ${col.join(' ')}`);
-    for (const c of col) assert.ok(CYANS.has(c) || ['#6e5f52', '#c9b79a', '#4a555c', '#2a3238', '#1f5a66', '#2b7b86'].includes(c), `solid: ${c} in the channel column`);
+    assert.ok(lampRun >= 3, `solid: the wire is ${lampRun} px wide`);
+    // The glow on the deck: a flat cool tint, 2 px above the tube and 2 px under its foot.
+    assert.ok(col[coreAt - 2] === '#b6c2c6' && col[coreAt - 3] === '#b6c2c6', `solid: flat tint above the wire: ${col.join(' ')}`);
+    assert.ok(col[coreAt + 3] === '#b6c2c6' && col[coreAt + 4] === '#b6c2c6', `solid: flat tint under the wire: ${col.join(' ')}`);
+    assert.ok(col[coreAt + 2] !== '#b6c2c6' && lum(col[coreAt + 2]) < lum('#5ff3ff'), 'solid: a darker foot row under the tube (the wire is raised)');
+    for (const c of col) assert.ok(CYANS.has(c) || ['#6e5f52', '#c9b79a', '#ffd08a', '#b6c2c6', '#4a555c'].includes(c), `solid: ${c} in the wire column`);
   }
   // The stack throws a hard shadow on the slab toward the camera: darker than the slab next to the base plate,
   // and not past its length.
   {
     const a = scr(-27, 0, -24), b = scr(-27, 0, 20);
-    assert.ok(lum(at(a[0], a[1])) < lum('#6e5f52') - 10, `solid: key shadow in front of the stack (${at(a[0], a[1])})`);
-    assert.ok(lum(at(b[0], b[1])) >= lum('#6e5f52'), `solid: no shadow 58 px in front of the stack (${at(b[0], b[1])})`);
+    assert.ok(lum(at(a[0], a[1])) < lum('#c9b79a') - 60, `solid: key shadow in front of the stack (${at(a[0], a[1])})`);
+    assert.ok(lum(at(b[0], b[1])) >= lum('#c9b79a'), `solid: no shadow 58 px in front of the stack (${at(b[0], b[1])})`);
   }
-  // The hero: a light head and torso, limbs in the mid tone, dark lines between arm and torso, dark feet,
-  // and the ground shadow under them.
+  // The hero (round 5: a three-quarter box figure): a cream top face, a lit left face, a visor on the face toward the
+  // camera, a dark line round the figure, brown feet, and a ground shadow as wide as the body.
   {
-    let light = 0, mid = 0, visor = 0;
-    for (let y = fy - 42; y <= fy; y++) for (let x = fx - 13; x <= fx + 13; x++) { const c = at(x, y); if (c === '#f2e6d0') light++; else if (c === '#c9b79a') mid++; else if (c === '#5ff3ff' || c === '#e8ffff') visor++; }
-    assert.ok(light >= 250, `solid: light shell px ${light}`); assert.ok(mid >= 60, `solid: mid tone px (limbs, bands) ${mid}`); assert.ok(visor >= 40, `solid: visor px ${visor}`);
-    // A row through the forearms: arm, line, torso, line, arm. So 4 or more dark runs (the outer lines and the two gaps).
-    const runs = (y) => { let r = 0, prev = false; for (let x = fx - 14; x <= fx + 14; x++) { const d = at(x, y) === '#1a1220'; if (d && !prev) r++; prev = d; } return r; };
-    let best = 0; for (let y = fy - 16; y <= fy - 9; y++) best = Math.max(best, runs(y));
-    assert.ok(best >= 4, `solid: the arms stand clear of the torso (${best} dark runs in a row)`);
-    // A row through the legs: two legs with a gap between them.
-    const legRow = []; for (let x = fx - 8; x <= fx + 8; x++) legRow.push(at(x, fy - 4));
-    const legs = legRow.join(' ').split('#1a1220').filter((seg) => seg.includes('#c9b79a')).length;
-    assert.ok(legs >= 2, `solid: two legs in the row above the feet: ${legRow.join(' ')}`);
-    let foot = 0; for (let y = fy - 3; y <= fy; y++) for (let x = fx - 8; x <= fx + 8; x++) if (at(x, y) === '#1a1220') foot++;
-    assert.ok(foot >= 16, `solid: dark feet px ${foot}`);
-    let shade = 0; for (let y = fy; y <= fy + 6; y++) for (let x = fx - 13; x <= fx + 12; x++) if (at(x, y) === '#2a3238') shade++;
-    assert.ok(shade >= 20, `solid: ground shadow under the hero (${shade} px)`);
+    let top = 0, lit = 0, visor = 0, line = 0;
+    for (let y = fy - 42; y <= fy; y++) for (let x = fx - 13; x <= fx + 13; x++) { const c = at(x, y); if (c === '#fff3c8') top++; else if (c === '#f2e6d0') lit++; else if (c === '#5ff3ff' || c === '#e8ffff') visor++; else if (c === '#3a1d10') line++; }
+    assert.ok(top >= 60, `solid: top face px ${top}`); assert.ok(lit >= 120, `solid: lit side face px ${lit}`); assert.ok(visor >= 60, `solid: visor px ${visor}`);
+    assert.ok(line >= 80, `solid: outline px ${line}`);
+    // The silhouette: in a row through the head the outline stands 22 to 26 px apart (the body is 24 wide).
+    const row = []; for (let x = fx - 16; x <= fx + 16; x++) row.push(at(x, fy - 20));
+    const span = row.lastIndexOf('#3a1d10') - row.indexOf('#3a1d10');
+    assert.ok(span >= 22 && span <= 26, `solid: the head is ${span} px from line to line`);
+    // Two legs: under the torso, on the row 3 px above the feet, two runs of shell tone are parted by a darker px.
+    let feet = 0; for (let y = fy - 6; y <= fy; y++) for (let x = fx - 10; x <= fx + 10; x++) if (at(x, y) === '#6b3216' || at(x, y) === '#3a1d10') feet++;
+    assert.ok(feet >= 16, `solid: dark feet and leg lines px ${feet}`);
+    // The ground shadow: one flat step, 24 px or more wide on its widest row, 10 or more rows deep. At the spawn
+    // point its left end lies on a wire, where the wire's glow turns the shadow step to the dark cyan '#1596b8'.
+    let widest = 0, rows = 0, shade = 0;
+    for (let y = fy - 8; y <= fy + 9; y++) { let x0 = 999, x1 = -1; for (let x = fx - 18; x <= fx + 18; x++) if (at(x, y) === '#4a555c' || (x < fx - 6 && at(x, y) === '#1596b8')) { shade++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); } if (x1 >= 0) { rows++; widest = Math.max(widest, x1 - x0 + 1); } }
+    assert.ok(shade >= 90, `solid: ground shadow under the hero (${shade} px)`);
+    assert.ok(widest >= 24 && rows >= 10, `solid: the shadow is as wide as the body (${widest} px, ${rows} rows)`);
   }
   if (process.env.SHOTS) await page.locator('#screen').screenshot({ path: `${SHOTS}/solid-round4.png` });
-  ok(`solid: stack top at row ${firstCopper}, flat brass slab ${slabHex}, flat channel rings, key shadow, hero with arms, legs, feet and ground shadow`);
+  ok(`solid: stack top at row ${firstCopper}, flat deck ${slabHex}, wires with core and tint, key shadow, three-quarter hero with a body-wide ground shadow`);
   await page.close();
 }
 

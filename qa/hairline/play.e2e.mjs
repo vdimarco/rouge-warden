@@ -1,0 +1,287 @@
+// Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
+//   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
+//   ONLY=run,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, touch_*.png)
+// Checks:
+//   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
+//          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
+//          carry the run, the hero takes damage, dies, the death band and the lot report show, and a new sample starts.
+//   touch  the touch layout at 390x844, 320x568 and 844x390: every control is at least 44 px, inside the window,
+//          none overlaps another, in portrait none lies over the picture; a touch on a button reaches the game.
+//   audio  no AudioContext before a gesture; a key (desktop) and a tap (phone) start it; the room bed plays.
+//   plain  the plain test page (?test, no play) has no UI, no enemies and no sound, as the view tests expect.
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
+
+const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+const ONLY = (process.env.ONLY || 'plain,run,touch,audio').split(',');
+const SHOTS = process.env.SHOTS || '';
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const exe = process.env.CHROME || process.env.CHROMIUM_PATH || process.env.CHROME_PATH || undefined;
+const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+
+let passed = 0, failed = 0;
+const errors = [];
+function ok(cond, name, detail = '') {
+  if (cond) { passed++; console.log('ok ' + name); } else { failed++; console.log('FAIL ' + name + (detail ? ': ' + detail : '')); }
+}
+async function open(query, opts = {}) {
+  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 960, height: 540 }, hasTouch: !!opts.touch, isMobile: !!opts.touch, deviceScaleFactor: opts.dpr || 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(query + ': ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(query + ': ' + m.text()); });
+  await page.goto(`${SITE}/hairline/?${query}`);
+  await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.__hl, null, { timeout: 90000 });
+  return { ctx, page };
+}
+const shot = async (page, name) => { if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.locator('#screen').screenshot({ path: join(SHOTS, name + '.png') }); } };
+const state = (page) => page.evaluate(() => window.__hl.state());
+
+// ------------------------------------------------------------------ plain test page
+if (ONLY.includes('plain')) {
+  const { ctx, page } = await open('test&view=side&scale=2&quality=low');
+  const r = await page.evaluate(() => {
+    const h = window.__hl; h.step(30, { right: true });
+    const s = h.state();
+    return { full: h.full, ui: h.ui, game: h.game, keys: Object.keys(s), hero: s.hero, touch: !!document.getElementById('hl-touch'), save: s.save };
+  });
+  ok(r.full === false && r.ui === null && r.game === null, 'plain test page: no UI and no game');
+  ok(!r.keys.includes('foes') && !r.touch, 'plain test page: no foes in the state, no touch controls');
+  ok(r.hero.x > 88, 'plain test page: the view moves its own hero', JSON.stringify(r.hero));
+  ok(r.save && r.save.settings === undefined, 'plain test page: the small core save');
+  await ctx.close();
+}
+
+// ------------------------------------------------------------------ the scripted run
+if (ONLY.includes('run')) {
+  const { ctx, page } = await open('test&play&scale=2&quality=low&seed=3');
+  let s = await state(page);
+  ok(s.ui === 'title' && s.view === null, 'run: the game opens on the title screen', s.ui);
+  ok(s.audio.context === 'none', 'run: no AudioContext before a key', s.audio.context);
+  await shot(page, 'play_title');
+  // A real key: Enter is the accept key of a menu. It starts the sound and the run.
+  await page.keyboard.down('Enter');
+  await page.evaluate(() => window.__hl.step(2));
+  await page.keyboard.up('Enter');
+  await page.evaluate(() => window.__hl.step(40));
+  s = await state(page);
+  ok(s.ui === 'play' && s.view === 'side', 'run: Enter on START enters the side room', s.ui + ' ' + s.view);
+  ok(s.audio.context === 'running', 'run: the key started the sound', s.audio.context);
+  ok(s.foes.length === 3 && s.run.hp === 100 && s.run.flasks === 2, 'run: three foes, full Integrity, two flasks', JSON.stringify(s.foes.map((f) => f.type)));
+  ok(s.cachesShown === false, 'run: the pattern cache is hidden while foes live');
+
+  // The hero's own moves through the real input: the needle, the roll.
+  const moves = await page.evaluate(() => {
+    const h = window.__hl, out = {};
+    h.step(1, { attack: true }); h.step(2); out.attack = h.state().fighter.pose; out.clip = h.state().hero.clip;
+    h.step(40);
+    h.step(1, { roll: true, right: true }); h.step(3, { right: true }); out.roll = h.state().fighter.pose;
+    h.step(40);
+    out.swings = h.state().run.swings; out.rolls = h.state().run.rolls;
+    return out;
+  });
+  ok(moves.attack === 'attack1' && moves.clip === 'attack1', 'run: J swings the needle and the rig plays attack1', JSON.stringify(moves));
+  ok(moves.roll === 'roll' && moves.rolls === 1 && moves.swings >= 1, 'run: the roll', JSON.stringify(moves));
+
+  // Each room: the bot fights until a kill (or the room is clear). The pictures are taken in the fight.
+  async function fight(view, maxTicks) {
+    const before = (await state(page)).run.kills;
+    let t = 0, s2 = null, shotDone = false;
+    while (t < maxTicks) {
+      t += await page.evaluate(() => window.__hl.bot(120, 0.9));
+      s2 = await state(page);
+      if (!shotDone && t >= 240) { await shot(page, 'play_' + view); shotDone = true; }
+      if (s2.run.kills > before || s2.run.status !== 'playing' || s2.ui !== 'play') break;
+    }
+    if (!shotDone) await shot(page, 'play_' + view);
+    return { kills: s2.run.kills - before, ticks: t, s: s2 };
+  }
+  // The print port of a room: own the ability, stand on the pad, press E, wait for the descent.
+  async function port(view, ability, x, y, z, to) {
+    return page.evaluate(([v, a, px, py, pz, dest]) => {
+      const h = window.__hl;
+      h.grant(a);
+      h.views[v].spawnAt(px, py, pz);
+      // The game's hero is the body: put it on the pad too (side and plan: the same px; solid: the floor plane).
+      const g = h.game; if (v !== 'solid') g.hero.ctrl.spawn(px, py);
+      h.step(30);
+      const near = h.state().port;
+      h.step(1, { interact: true });
+      let n = 0, sawDescent = false;
+      while (n < 1200) { h.step(10); n += 10; const s = h.state(); if (s.mode === 'descent') sawDescent = true; if (s.view === dest && s.mode === 'play' && !s.transition) break; }
+      const s = h.state();
+      return { near, sawDescent, view: s.view, n, hp: s.run.hp, kills: s.run.kills, cells: s.run.cells, foes: s.foes.length, hero: s.hero };
+    }, [view, ability, x, y, z, to]);
+  }
+
+  const a = await fight('side', 3600);
+  ok(a.kills >= 1, 'run: side room, the bot kills an enemy', JSON.stringify({ kills: a.kills, ticks: a.ticks, hp: a.s.run.hp, ui: a.s.ui }));
+  const pa = await port('side', 'shrink_1', 572, 224, 0, 'plan');
+  ok(pa.near && pa.near.id === 'P1' && pa.sawDescent && pa.view === 'plan', 'run: the print port P1 runs the descent to the plan room', JSON.stringify(pa));
+  ok(pa.kills >= 1 && pa.foes === 3, 'run: the run is carried into the plan room (kills kept, three new foes)', JSON.stringify(pa));
+
+  const b = await fight('plan', 3600);
+  ok(b.kills >= 1, 'run: plan room, the bot kills an enemy', JSON.stringify({ kills: b.kills, ticks: b.ticks, hp: b.s.run.hp, ui: b.s.ui }));
+  const pb = await port('plan', 'shrink_2', 392, 204, 0, 'solid');
+  ok(pb.sawDescent && pb.view === 'solid', 'run: the print port P2 runs the descent to the solid room', JSON.stringify(pb));
+  s = await state(page);
+  ok(s.foes.some((f) => f.type === 'latchup') && s.run.bossPhase === 1, 'run: Latch-up is in the solid room', JSON.stringify(s.foes));
+  const bossHp = s.foes.find((f) => f.type === 'latchup').hp;
+
+  const c = await fight('solid', 4800);
+  ok(c.kills >= 1, 'run: solid room, the bot kills an enemy', JSON.stringify({ kills: c.kills, ticks: c.ticks, hp: c.s.run.hp, ui: c.s.ui }));
+  await page.evaluate(() => window.__hl.bot(600, 0.9));
+  s = await state(page);
+  const boss = s.foes.find((f) => f.type === 'latchup');
+  ok(s.ui !== 'play' || (boss && boss.hp < bossHp), 'run: the needle hurts Latch-up at the foot of the stack', JSON.stringify(boss));
+  await shot(page, 'play_solid_boss');
+  ok(s.run.damageTaken > 0 || s.ui === 'death', 'run: the hero took damage in the fights', String(s.run.damageTaken));
+
+  // Damage, death, the report, a new sample. (If the boss already won, the death band is up.)
+  if (s.ui === 'play') {
+    const d = await page.evaluate(() => {
+      const h = window.__hl, hp0 = h.state().run.hp;
+      const hp1 = h.hurt(5); h.step(2);
+      const pose = h.state().fighter.pose;
+      h.step(60);
+      h.hurt(9999);
+      let n = 0; while (h.state().ui === 'play' && n < 300) { h.step(5); n += 5; }
+      return { hp0, hp1, pose, ui: h.state().ui, n };
+    });
+    ok(d.hp1 < d.hp0 && d.pose === 'hurt', 'run: a hit takes Integrity and plays the hurt pose', JSON.stringify(d));
+    ok(d.ui === 'death', 'run: at 0 Integrity the death band opens', JSON.stringify(d));
+  } else ok(s.ui === 'death', 'run: the boss killed the hero: the death band is open', s.ui);
+  await page.evaluate(() => window.__hl.step(60));
+  await shot(page, 'play_death');
+  const rep = await page.evaluate(() => {
+    const h = window.__hl;
+    h.step(1, { jump: true }); h.step(5);
+    const ui1 = h.state().ui;
+    h.frame();
+    return { ui1, stats: h.state().save.stats };
+  });
+  ok(rep.ui1 === 'recap', 'run: a press opens the lot report', rep.ui1);
+  ok(rep.stats.runs === 1 && rep.stats.deaths === 1, 'run: the save counts the run', JSON.stringify(rep.stats));
+  await shot(page, 'play_recap');
+  const again = await page.evaluate(() => {
+    const h = window.__hl;
+    h.step(1, { jump: true }); h.step(30);
+    const s2 = h.state();
+    return { ui: s2.ui, view: s2.view, hp: s2.run.hp, kills: s2.run.kills, slot: s2.slot, foes: s2.foes.length, hero: s2.hero, scrap: s2.run.scrap, abilities: s2.save.abilities };
+  });
+  ok(again.ui === 'play' && again.view === 'side' && again.hp === 100 && again.kills === 0 && again.foes === 3 && again.slot === 2, 'run: a new sample starts in the side room', JSON.stringify(again));
+  ok(again.abilities.shrink_1 === true, 'run: the print patterns stay in the save', JSON.stringify(again.abilities));
+
+  // Pause and the menu.
+  const pause = await page.evaluate(() => {
+    const h = window.__hl, t0 = h.state().runTicks;
+    h.step(1, { pause: true }); h.step(20);
+    const ui1 = h.state().ui, t1 = h.state().runTicks;
+    h.frame();
+    h.step(1, { pause: true }); h.step(5);
+    return { ui1, frozen: t1 - t0 <= 1, ui2: h.state().ui };
+  });
+  ok(pause.ui1 === 'pause' && pause.frozen && pause.ui2 === 'play', 'run: Esc pauses the world and resumes it', JSON.stringify(pause));
+  await ctx.close();
+}
+
+// ------------------------------------------------------------------ touch layout
+if (ONLY.includes('touch')) {
+  for (const [w, h] of [[390, 844], [320, 568], [844, 390]]) {
+    const { ctx, page } = await open('test&play&start=1&fit=1&quality=low', { viewport: { width: w, height: h }, touch: true, dpr: 2 });
+    const r = await page.evaluate(() => {
+      const box = document.getElementById('hl-touch');
+      // The picture, not the canvas: the canvas can cover the window, with the 480 x 270 picture at a whole scale in its centre.
+      const el = document.getElementById('screen'), cb = el.getBoundingClientRect();
+      const sc = Math.max(1, Math.floor(Math.min(el.width / 480, el.height / 270))), k = cb.width / el.width;
+      const pw = Math.min(el.width, 480 * sc) * k, ph = Math.min(el.height, 270 * sc) * k;
+      const cv = { left: cb.left + (cb.width - pw) / 2, top: cb.top + (cb.height - ph) / 2, width: pw, height: ph };
+      const list = [...box.querySelectorAll('[data-control]')].map((el) => { const b = el.getBoundingClientRect(); return { id: el.dataset.control, x: b.left, y: b.top, w: b.width, h: b.height }; });
+      return { shown: getComputedStyle(box).display !== 'none', list, cv: { x: cv.left, y: cv.top, w: cv.width, h: cv.height }, mode: window.__hl.touch.rects().mode };
+    });
+    const tag = `touch ${w}x${h}`;
+    ok(r.shown && r.list.length === 8, `${tag}: the stick, six buttons and pause are shown`, r.list.map((c) => c.id).join(' '));
+    const small = r.list.filter((c) => c.w < 44 || c.h < 44);
+    ok(small.length === 0, `${tag}: every control is at least 44 px`, JSON.stringify(small));
+    const outside = r.list.filter((c) => c.x < 0 || c.y < 0 || c.x + c.w > w + 0.5 || c.y + c.h > h + 0.5);
+    ok(outside.length === 0, `${tag}: every control is inside the window`, JSON.stringify(outside));
+    const hit = (p, q2) => p.x < q2.x + q2.w && q2.x < p.x + p.w && p.y < q2.y + q2.h && q2.y < p.y + p.h;
+    // Round buttons: the boxes of two neighbours on the diamond may touch at a corner, so circles are tested by centre distance.
+    const over = [];
+    for (let i = 0; i < r.list.length; i++) for (let j = i + 1; j < r.list.length; j++) {
+      const p = r.list[i], q2 = r.list[j];
+      const round = p.id !== 'pause' && q2.id !== 'pause';
+      const d = Math.hypot(p.x + p.w / 2 - q2.x - q2.w / 2, p.y + p.h / 2 - q2.y - q2.h / 2);
+      if (round ? d < (p.w + q2.w) / 2 - 0.5 : hit(p, q2)) over.push(p.id + '/' + q2.id);
+    }
+    ok(over.length === 0, `${tag}: no control lies over another`, over.join(' '));
+    ok(r.cv.w <= w + 0.5 && r.cv.h <= h + 0.5 && r.cv.w >= Math.min(w, h * 16 / 9) * 0.7, `${tag}: the picture fits and uses the width`, JSON.stringify(r.cv));
+    if (h > w) {
+      const onPic = r.list.filter((c) => c.id !== 'pause' && hit(c, r.cv));
+      ok(onPic.length === 0, `${tag}: in portrait no play control lies over the picture`, JSON.stringify(onPic));
+    }
+    // A touch on the attack button reaches the game: the needle swings. A touch on the stick moves the hero.
+    const t = await page.evaluate(() => {
+      const hl = window.__hl, box = document.getElementById('hl-touch');
+      const el = (id) => box.querySelector(`[data-control="${id}"]`);
+      const ev = (node, type, id, x, y) => node.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      const ctxBefore = hl.state().audio.context;
+      const a = el('attack').getBoundingClientRect();
+      ev(el('attack'), 'pointerdown', 11, a.left + a.width / 2, a.top + a.height / 2);
+      hl.step(4);
+      const pose = hl.state().fighter.pose;
+      ev(el('attack'), 'pointerup', 11, a.left + a.width / 2, a.top + a.height / 2);
+      hl.step(40);
+      const x0 = hl.state().fighter.x;
+      const st = el('stick').getBoundingClientRect();
+      ev(el('stick'), 'pointerdown', 12, st.right - 4, st.top + st.height / 2);
+      hl.step(30);
+      const x1 = hl.state().fighter.x;
+      ev(el('stick'), 'pointerup', 12, st.right - 4, st.top + st.height / 2);
+      hl.step(4);
+      return { pose, moved: x1 - x0, ctxBefore };
+    });
+    ok(t.pose === 'attack1', `${tag}: a touch on ATTACK swings the needle`, JSON.stringify(t));
+    ok(t.moved > 20, `${tag}: the stick moves the hero`, JSON.stringify(t));
+    if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: join(SHOTS, `touch_${w}x${h}.png`) }); }
+    await ctx.close();
+  }
+}
+
+// ------------------------------------------------------------------ sound starts on a gesture
+if (ONLY.includes('audio')) {
+  {
+    const { ctx, page } = await open('test&play&scale=2&quality=low');
+    await page.evaluate(() => window.__hl.step(120));
+    ok((await state(page)).audio.context === 'none', 'audio: 2 s on the title with no key: no AudioContext');
+    await page.keyboard.press('Space');
+    await page.evaluate(() => window.__hl.step(1, { jump: true }));
+    await page.evaluate(() => window.__hl.step(30));
+    await page.waitForTimeout(700);
+    const a = await page.evaluate(() => { const st = window.__hl.audio.state(); const m = window.__hl.audio.meter('out', {}); return { ctx: st.context, bed: st.bed, song: st.song, wanted: st.wanted, peak: m.peak, ui: window.__hl.state().ui }; });
+    ok(a.ctx === 'running', 'audio: the first key starts the context', JSON.stringify(a));
+    ok(a.ui === 'play' && (a.song === 'package' || a.wanted === 'package' || a.bed === 'package'), 'audio: the side room bed is on', JSON.stringify(a));
+    ok(a.peak > 0.001 && a.peak <= 0.98, 'audio: sound comes out and does not clip', String(a.peak));
+    // A swing is heard as an effect: the play count goes up.
+    const n = await page.evaluate(() => { const h = window.__hl, c0 = h.audio.state().counts; h.step(1, { attack: true }); h.step(8); const c1 = h.audio.state().counts; return { c0, c1 }; });
+    ok(JSON.stringify(n.c0) !== JSON.stringify(n.c1), 'audio: a needle swing plays an effect', JSON.stringify(n.c1));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open('test&play&fit=1&quality=low', { viewport: { width: 390, height: 844 }, touch: true, dpr: 2 });
+    ok((await state(page)).audio.context === 'none', 'audio (phone): no AudioContext before a tap');
+    await page.touchscreen.tap(195, 300);
+    await page.waitForTimeout(200);
+    ok((await state(page)).audio.context === 'running', 'audio (phone): the first tap starts the context', (await state(page)).audio.context);
+    await ctx.close();
+  }
+}
+
+await browser.close();
+if (errors.length) { failed++; console.log('FAIL page errors:\n  ' + [...new Set(errors)].slice(0, 8).join('\n  ')); } else { passed++; console.log('ok no page errors'); }
+console.log(`play.e2e: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

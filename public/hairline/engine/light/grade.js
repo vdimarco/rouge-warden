@@ -61,11 +61,12 @@ export function buildGradeLUT(palette, opts = {}) {
   return { size, width: size * size, height: size, data };
 }
 
-// Ramp texture: 8 steps wide, 64 rows high. rows[r] is an array of 1..8 hex colours, dark to light.
+// Ramp texture: 8 steps wide, RAMP_ROWS (128) rows high. rows[r] is an array of 1..8 hex colours, dark to light.
 // A short ramp is stretched to 8 steps by picking the nearest entry. No new colours are made.
+export const RAMP_ROWS = 128; // the same number as ROWS in render/palette.js
 export function buildRampData(rows) {
-  const data = new Uint8Array(8 * 64 * 4);
-  for (let r = 0; r < 64; r++) {
+  const data = new Uint8Array(8 * RAMP_ROWS * 4);
+  for (let r = 0; r < RAMP_ROWS; r++) {
     const ramp = rows[r];
     for (let s = 0; s < 8; s++) {
       let rgb = [255, 0, 255]; // magenta marks an empty row
@@ -78,5 +79,5 @@ export function buildRampData(rows) {
       data[o] = rgb[0]; data[o + 1] = rgb[1]; data[o + 2] = rgb[2]; data[o + 3] = 255;
     }
   }
-  return { width: 8, height: 64, data };
+  return { width: 8, height: RAMP_ROWS, data };
 }

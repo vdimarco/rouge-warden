@@ -66,19 +66,19 @@ export function descentPlan(from, to, seen = {}) {
 }
 
 // createDescentPlayer(renderer, lighting) -> player
-//   start(from, to, { seed, seen, onDone }) -> plan or null. tick(skipPressed) once per sim tick. draw() once per frame.
+//   start(from, to, { seed, seen, onDone, start: [x, y] }) -> plan or null. start: the hero's place on the screen. tick(skipPressed) once per sim tick. draw() once per frame.
 //   state() -> null or { hop, kind, reverse, k, ticks, t, skippable }.
 export function createDescentPlayer(renderer, lighting) {
-  let run = null, plan = null, k = 0, onDone = null, from = null, to = null;
+  let run = null, plan = null, k = 0, onDone = null, from = null, to = null, nm = 0;
   const P = {
     get active() { return !!run; },
     start(a, b, opts = {}) {
       const p = descentPlan(a, b, opts.seen);
       if (!p) return null;
-      plan = p; k = 0; from = a; to = b; onDone = opts.onDone || null;
+      plan = p; k = 0; from = a; to = b; onDone = opts.onDone || null; nm = 0;
       run = descent.run(renderer, a, b, {
         seed: opts.seed ?? 1, duration: (p.ticks / 60) * 1000, draw: false, lighting, skippable: false, skipHint: p.kind === 'full',
-        leadIn: p.leadIn, leadMs: (DESCENT_TICKS.lead / 60) * 1000,
+        leadIn: p.leadIn, leadMs: (DESCENT_TICKS.lead / 60) * 1000, start: opts.start,
       });
       return p;
     },
@@ -97,7 +97,9 @@ export function createDescentPlayer(renderer, lighting) {
       run.seek(k / plan.ticks);
       return false;
     },
-    draw() { if (run) run.draw(); },
+    // The frame is drawn from the descent's pooled buffers. Its scale is kept for the shrink tone (engine/audio).
+    draw() { if (run) { const fr = run.draw(); if (fr && fr.hud) nm = fr.hud.nmPerPx; } },
+    nmPerPx: () => (run ? nm : 0),
     cancel() { run = null; onDone = null; },
     state() { return run ? { hop: plan.hop, kind: plan.kind, reverse: plan.reverse, k, ticks: plan.ticks, t: k / plan.ticks, skippable: k >= plan.skipAfter } : null; },
   };

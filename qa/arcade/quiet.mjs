@@ -425,6 +425,8 @@ const PAGES = [
   // First Breath builds its sound graph on the Play tap (#play) and schedules her heart ahead on a timer (design.md 11);
   // a hidden page pauses the run, and quiet.js suspends the context
   { id: "first-breath", path: "/first-breath/", boot: () => { const b = document.querySelector("#play"); return !!window.__fb && !!b && !b.disabled && b.getClientRects().length > 0; }, start: click("#play"), sound: "ctx", music: true },
+  // Hairline makes its context on the first key or tap (the title screen); Enter on START enters the side room, whose bed and music play
+  { id: "hairline", path: "/hairline/", boot: () => document.documentElement.dataset.ready === "1", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "neon", path: "/neon/", boot: () => !!document.querySelector("#start"), start: click("#start"), sound: "ctx" },
   { id: "primordia", path: "/primordia/", start: click("#playBtn"), sound: "ctx" },
   { id: "olympus", path: "/olympus/", start: click('button[aria-label="Enable audio"]'), sound: "ctx" },

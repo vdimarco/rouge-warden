@@ -19,9 +19,11 @@ export const HOPS = Object.freeze([
     dive: 'bond pad',                         // the feature the camera dives into
     s0: TIERS.A.nmPerPx, s1: TIERS.B.nmPerPx,  // 100 nm/px to 5 nm/px
     heroNm: [TIERS.A.heroNm, TIERS.B.heroNm],
-    pal: ['B1', 'B2'],
+    pal: ['B1', 'B1'],
     pitch: [0, 90], yaw: [0, 0], tilt: [0.30, 0.64],   // pitch 0 = side, 90 = plan
-    swap: 0.56, window: true, ay: [176, 140],
+    // The end anchor: port P1 of the plan room (views/common.js PORTS.plan, 96,136) on the screen. The plan camera
+    // is at y 1 and the rig origin is 2 px under the anchor, so the anchor is (96, 136 - 1 - 2).
+    swap: 0.56, window: true, print: true, ax: [240, 96], ay: [176, 133],
     counter: { unitNm: SCALE.pitchNm, noun: 'WIRE PITCHES ACROSS' },
     fact: { text: '2,300 WIRE PITCHES FIT ACROSS A HAIR', ratio: 'hairPerPitch' },
     heroW: [20, 20],
@@ -32,9 +34,11 @@ export const HOPS = Object.freeze([
     dive: 'gate',
     s0: TIERS.B.nmPerPx, s1: TIERS.C.nmPerPx,  // 5 nm/px to 0.4167 nm/px
     heroNm: [TIERS.B.heroNm, TIERS.C.heroNm],
-    pal: ['B2', 'B3'],
+    pal: ['B1', 'B1'],
     pitch: [90, 30], yaw: [0, 45], tilt: [0.20, 0.62],
-    swap: 0.66, window: false, ay: [140, 108],
+    // Start: port P2 of the plan room (392,204). End: the feet of the hero on port P2 of the solid room (world
+    // 14,0,150) with the camera of views/solid.js solidCamera: (102, 253). A test checks both against the views.
+    swap: 0.66, window: true, print: true, ax: [392, 102], ay: [201, 253],
     counter: { unitNm: SCALE.gatePitchNm, noun: 'GATE PITCHES ACROSS' },
     fact: { text: '129,000 SILICON CELLS FIT ACROSS A HAIR', ratio: 'hairPerCell' },
     heroW: [20, 24],
@@ -45,9 +49,9 @@ export const HOPS = Object.freeze([
     dive: 'fin',
     s0: TIERS.C.nmPerPx, s1: TIERS.D.nmPerPx,  // 0.4167 nm/px to 0.05 nm/px
     heroNm: [TIERS.C.heroNm, TIERS.D.heroNm],
-    pal: ['B3', 'B3'],
+    pal: ['B1', 'B3'],
     pitch: [30, 55], yaw: [45, 20], tilt: [0.55, 1.0],
-    swap: 0.78, window: true, ay: [108, 150],
+    swap: 0.78, window: true, ax: [102, 102], ay: [253, 253],
     counter: { unitNm: SCALE.siCellNm, noun: 'SILICON CELLS ACROSS' },
     fact: { text: '28 CELLS SPAN A 15 nm GATE', ratio: 'gateInCells' },
     heroW: [24, 24],
@@ -64,7 +68,7 @@ export const LEAD = Object.freeze({
   heroNm: [TIERS.A.heroNm, TIERS.A.heroNm],
   pal: ['B1', 'B1'],
   pitch: [0, 0], yaw: [0, 0], tilt: [0, 1],
-  swap: 2, window: false, ay: [176, 176],      // swap 2: never
+  swap: 2, window: false, ax: [240, 240], ay: [176, 176],      // swap 2: never
   counter: { unitNm: SCALE.hairNm, noun: 'HAIRS ACROSS' },
   fact: { text: '143 HAIRS FIT ACROSS A 10 mm DIE', ratio: 'hairPerDie' },
   heroW: [TIERS.A.heroNm / LEAD_IN.nmPerPx, 20],
@@ -74,6 +78,8 @@ export const LEAD = Object.freeze({
 export const SWAP_HALF = 0.07;
 // The window opens over this much hop time and is full screen WINDOW_FULL before the swap.
 export const WINDOW_OPEN = 0.17, WINDOW_FULL = 0.015;
+// The cross-print at the end of a hop with print: true: the last 20 ticks of a 180 tick hop.
+export const PRINT = 20 / 180;
 
 const VIEW_RANK = { side: 0, plan: 1, solid: 2, lattice: 3 };
 
@@ -108,9 +114,11 @@ export function split(t, n) {
   return { index, u: x - index };
 }
 
-// State of one hop at local time u (0..1).
-export function hopState(hop, u) {
+// State of one hop at local time u (0..1). start: { ax, ay } replaces the start anchor of the hop (a chained
+// route starts a hop where the hop before it ended). out: an object to fill (the play path reuses one).
+export function hopState(hop, u, start = null, out = {}) {
   u = clamp01(u);
+  const ax0 = start ? start.ax : hop.ax[0], ay0 = start ? start.ay : hop.ay[0];
   const e = easeLog(u);
   const s = hop.s0 * Math.pow(hop.s1 / hop.s0, e);       // nm per px, log interpolation
   const p = smooth(hop.tilt[0], hop.tilt[1], u);          // tilt progress
@@ -122,20 +130,23 @@ export function hopState(hop, u) {
   // Window: 0 = the size of the next screen, 1 = it fills this screen. Only before the swap.
   const windowOpen = hop.window && !post ? smooth(hop.swap - WINDOW_OPEN, hop.swap - WINDOW_FULL, u) : 0;
   const heroNm = Math.exp(lerp(Math.log(hop.heroNm[0]), Math.log(hop.heroNm[1]), e));
-  return {
-    u, e, s, pitch, yaw, tiltP: p,
-    decades: Math.log10(hop.s0 / s),
-    ax: 240, ay: lerp(hop.ay[0], hop.ay[1], p),
-    palIdx: post ? 1 : 0,
-    pal: hop.pal[post ? 1 : 0],
-    heroNm, heroW: hop.lead ? hop.heroNm[0] / s : lerp(hop.heroW[0], hop.heroW[1], p),
-    heroView: post ? hop.to : hop.from,                    // the rig that owns the hero box (width, anchor)
-    heroFrom: hop.from, heroTo: hop.to, swapQ,             // both rigs are drawn while 0 < swapQ < 1
-    heroScale: hop.lead ? hop.heroNm[0] / s / 20 : 1,      // lead-in only: the 2.0 um carrier, to scale (20 px = 1)
-    lift: smooth(0.12, 0.55, u),
-    post,                                                  // content after the swap
-    lead: !!hop.lead, window: hop.window && !post, windowOpen,
-  };
+  const o = out;
+  o.u = u; o.e = e; o.s = s; o.pitch = pitch; o.yaw = yaw; o.tiltP = p;
+  o.decades = Math.log10(hop.s0 / s);
+  o.ax = Math.round(lerp(ax0, hop.ax[1], p)); o.ay = Math.round(lerp(ay0, hop.ay[1], p));   // whole px: the hero and the world move together
+  o.ax0 = ax0; o.ay0 = ay0; o.ax1 = hop.ax[1]; o.ay1 = hop.ay[1];
+  o.palIdx = post ? 1 : 0;
+  o.pal = hop.pal[post ? 1 : 0];
+  o.heroNm = heroNm; o.heroW = hop.lead ? hop.heroNm[0] / s : lerp(hop.heroW[0], hop.heroW[1], p);
+  o.heroView = post ? hop.to : hop.from;                   // the rig that owns the hero box (width, anchor)
+  o.heroFrom = hop.from; o.heroTo = hop.to; o.swapQ = swapQ; // both rigs are drawn while 0 < swapQ < 1
+  o.heroScale = hop.lead ? hop.heroNm[0] / s / 20 : 1;     // lead-in only: the 2.0 um carrier, to scale (20 px = 1)
+  o.lift = smooth(0.12, 0.55, u);
+  o.post = post;                                           // content after the swap
+  o.lead = !!hop.lead; o.window = !!hop.window && !post; o.windowOpen = windowOpen;
+  // Cross-print: 0 until the last PRINT of the hop, 1 at its end.
+  o.printQ = hop.print ? clamp01((u - (1 - PRINT)) / PRINT) : 0;
+  return o;
 }
 
 // Total zoom of a hop in decades.

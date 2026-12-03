@@ -1,8 +1,17 @@
 // Game shell. One renderer and one light module shared by the three views.
 // Normal play: the tier changes only at a print port, with the ability owned (AUDIT A6). The change is the descent.
 // Test mode (?test): window.__hl (engine/API.md section 7), keys 1, 2, 3 and __hl.goto as shortcuts, no rAF loop.
-// URL: ?test  ?seed=N  ?quality=low|medium|high  ?reset (empty the save)
+// URL: ?test  ?seed=N  ?quality=low|medium|high  ?reset (empty the save)  ?touch=auto|on|off
 //      test only: ?view=side|plan|solid  ?scale=N (canvas size)  ?save=1 (use localStorage; the default is memory)
+//                 ?play (the whole game in test mode: title, enemies, HUD, sound; without it the rooms are empty, as
+//                 the view tests expect)  ?start=1 (with ?play: skip the title)
+//
+// Round 5, the playable slice ("full" below: normal play, or ?test&play):
+//   engine/game runs one game per room: the hero's combat, the enemies, the boss. Its hero controller drives the view's
+//   hero (view.setDriver). views/actors.js draws its entities. engine/ui gives the title, the HUD, the menus, touch,
+//   the gamepad, the codex and the save (ui/save.js, v2). engine/audio is bound to the core event bus.
+//   Flow: title -> side room (three enemies; the pattern cache shows when the room is clear) -> print port -> plan room
+//   -> print port -> solid room with Latch-up -> death band and lot report, or the cleared report -> a new sample.
 
 import { createCore, createSave } from '../core/index.js';
 import { createRenderer } from '../render/index.js';
@@ -14,15 +23,54 @@ import { createPlanView } from './plan.js';
 import { createSolidView } from './solid.js';
 import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes } from './common.js';
+import { ROOMS } from '../content/index.js';
+import { createGame, inputFromCore, createBot } from '../game/index.js';
+import {
+  createUI, createSave as createSaveV2, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice,
+  hudStateFrom, recordRun, CODEX, isUnverified, TIER_OF_VIEW,
+} from '../ui/index.js';
+import { createAudio } from '../audio/index.js';
+import { createActors, heroClip } from './actors.js';
 
 const KEY_VIEW = { Digit1: 'side', Digit2: 'plan', Digit3: 'solid', Numpad1: 'side', Numpad2: 'plan', Numpad3: 'solid' };
 const W = 480, H = 270;
 const MSG_TICKS = 150;          // how long a message stays (2.5 s)
 const PORT_COOLDOWN = 20;       // ticks after an arrival before a port takes a press again
 
+// ---------------------------------------------------------------- the slice: who stands where
+// Side and plan: world px of the room. Solid: the game runs on the deck as a plan room of 100 x 440 px
+// (game x = world x + SOLID_PLANE.ox, game y = world z + SOLID_PLANE.oz). The stack is solid in it.
+export const SOLID_PLANE = Object.freeze({ ox: 50, oz: 220, w: 100, h: 440, tile: 2 });
+function solidPlaneRoom() {
+  const T = SOLID_PLANE.tile, w = SOLID_PLANE.w / T, h = SOLID_PLANE.h / T;
+  const st = ROOMS.demo_solid.boxes.find((b) => b.id === 'stack');
+  const x0 = (st.x + SOLID_PLANE.ox) / T, x1 = (st.x + st.w + SOLID_PLANE.ox) / T, y0 = (st.z + SOLID_PLANE.oz) / T, y1 = (st.z + st.d + SOLID_PLANE.oz) / T;
+  const rows = [];
+  for (let y = 0; y < h; y++) { let r = ''; for (let x = 0; x < w; x++) r += x >= x0 && x < x1 && y >= y0 && y < y1 ? '#' : '.'; rows.push(r); }
+  return { schema: 'hairline.room/1', id: 'demo_solid_plane', view: 'plan', biome: 'B1', size: [w, h], tileSize: T, tiles: rows,
+    legend: { '.': 'empty', '#': 'solid' }, entities: [], lights: [], doors: [], variants: [], graph: { enter: [], exit: [], links: [] } };
+}
+// The foes of each room (BIBLE sections 9 and 10). Latch-up is the stack itself: its vent and core window are at the
+// foot of the stack's near face (game y 182 is that face), and that is where the needle hurts it.
+export const FOES = Object.freeze({
+  side: { enemies: [{ type: 'killer_particle', x: 318, y: 150 }, { type: 'via_void', x: 468, y: 214 }, { type: 'hot_carrier', x: 540, y: 120 }] },
+  plan: { enemies: [{ type: 'seu_strike', x: 250, y: 120 }, { type: 'killer_particle', x: 330, y: 160 }, { type: 'hot_carrier', x: 400, y: 96 }] },
+  solid: {
+    enemies: [{ type: 'hot_carrier', x: 50, y: 300 }],
+    boss: { x: 50, y: 194, taps: [{ x: 14, y: 262 }, { x: 86, y: 262 }, { x: 14, y: 414 }, { x: 86, y: 414 }], switches: [{ x: 50, y: 424 }] },
+  },
+});
+const VIEW_INDEX = { side: 0, plan: 1, solid: 2 };
+// The codex entry a first kill opens.
+const CODEX_OF_KILL = { killer_particle: 'c_killer_particle', via_void: 'c_electromigration', seu_strike: 'c_soft_error', hot_carrier: 'c_hot_carrier', latchup: 'c_latchup' };
+const CODEX_OF_VIEW = { side: 'c_layers', plan: 'c_cell_rows', solid: 'c_fin' };
+const SHOT_OWNER = { bead: 'via_void', carrier_shot: 'latchup', seu_mark: 'seu_strike', ring: 'latchup', wave: 'latchup', sweep: 'latchup', column: 'latchup' };
+const WIN_HOLD = 150;           // ticks between the boss's death and the lot report
+
 export async function boot() {
   const q = new URLSearchParams(location.search);
   const test = q.has('test');
+  const full = !test || q.has('play');     // the whole game: enemies, HUD, menus, sound
   const canvas = document.getElementById('screen');
   const quality = q.get('quality') || (test ? 'medium' : 'high');
   const seed = Number(q.get('seed') || 1);
@@ -36,8 +84,16 @@ export async function boot() {
   const perf = { workMs: 0, frameDt: 0 };
   const views = { side: createSideView(), plan: createPlanView(), solid: createSolidView() };
 
+  // The save. In full play it is the v2 save of engine/ui (settings, bindings, codex, stats; v1 is migrated).
+  // The plain test page keeps the small core save in memory, as the view tests expect.
+  let storage = null;
+  if (!test || q.get('save') === '1') { try { storage = window.localStorage; } catch { storage = null; } }
+  const store = full ? createSaveV2({ storage }) : createSave({ storage });
+  if (q.has('reset')) store.reset();
+
   const core = createCore({
     seed,
+    keymap: full ? keymapOf(store.data.settings.bindings) : undefined,
     step: (dt) => onStep(dt),
     render: (alpha) => onRender(alpha),
     // E1: the ladder gets the CPU work time of the frame (steps plus draw), not the time between two frames.
@@ -52,20 +108,138 @@ export async function boot() {
   const transitions = createTransitions(renderer);
   const player = createDescentPlayer(renderer, lighting);
 
-  let storage = null;
-  if (!test || q.get('save') === '1') { try { storage = window.localStorage; } catch { storage = null; } }
-  const store = createSave({ storage });
-  if (q.has('reset')) store.reset();
   const ctx = { core, renderer, lighting, save: store.data, room: null };
   for (const v of Object.values(views)) { v.init(ctx); v.extras = drawExtras; }
   core.input.attach(window);
+
+  // ---------------------------------------------------------------- the game, the UI and the sound (full play)
+  let game = null, bot = null;
+  let slot = 1, runTicks = 0, winT = 0, lastFoe = '', stepT = 0, codexNew = 0;
+  const cleared = { side: false, plan: false, solid: false };
+  const carry = { on: false, hp: 0, flasks: 0, cells: 0, scrap: 0 };
+  const keys = {}, uiIn = { down: {}, pressed: {} }, hudState = {};
+  const stepRec = { x: 0, y: 0 }, uiRec = { id: '' };
+  const actorOpts = { ox: 0, oz: 0, tick: 0 };
+  const actors = full ? createActors() : null;
+  // BIBLE section 18: an entry with an unverified fact stays hidden until it is verified.
+  const ui = full ? createUI({ save: store, entries: CODEX.filter((e) => !isUnverified(e)) }) : null;
+  const touch = full ? createTouchControls({ mode: q.get('touch') || store.data.settings.touch, extra: true }) : null;
+  const pad = full ? createGamepad({ bindings: store.data.settings.bindings }) : null;
+  const feed = full ? createInputFeed() : null;
+  const audio = full ? createAudio({ strict: test, volume: { master: store.data.settings.volume / 10 } }).attach(window) : null;
+  const autoScale = () => (store.data.settings.hudScale || (Math.min(innerWidth / W, innerHeight / H) < 1.4 ? 2 : 1));
+  if (full) {
+    ui.setHud(hudState);
+    ui.setTouchHint(isTouchDevice(window));
+    ui.setScale(autoScale());
+    audio.bind(core.events, { scale: () => (player.active && player.nmPerPx ? player.nmPerPx() : 0) });
+    audio.listener.on = true;
+  }
+
+  // Start the game of the room the hero just entered. The view's own controller holds the arrival place.
+  function makeGame(id) {
+    const solid = id === 'solid', h = views[id].hero();
+    views[id].setDriver(null);
+    const foes = cleared[id] ? null : FOES[id];
+    game = createGame({
+      seed: (seed * 7919 + slot * 977 + VIEW_INDEX[id]) >>> 0,
+      view: id === 'side' ? 'side' : 'plan',
+      room: solid ? solidPlaneRoom() : ROOMS[ROOM_OF_VIEW[id]],
+      spawn: solid ? { x: h.x + SOLID_PLANE.ox, y: h.z + SOLID_PLANE.oz } : { x: h.x, y: h.y },
+      enemies: foes ? foes.enemies : [], boss: foes && foes.boss ? foes.boss : null,
+      slot, shake: store.data.settings.shake !== false, events: core.events,
+      cells: carry.on ? carry.cells : 0,
+    });
+    if (carry.on) {
+      const r = game.run, st = game.hero.ctrl.state;
+      st.hp = carry.hp; game.hero.hp = carry.hp; r.hp = carry.hp; r.flasks = carry.flasks; r.scrap = carry.scrap;
+      for (const k of CARRIED) r[k] = carry[k] || 0;
+      for (const k of Object.keys(r.killsBy)) r.killsBy[k] = carry.killsBy[k] || 0;
+    }
+    actors.reset();
+    if (solid) views.solid.setDriver(game.hero.ctrl, SOLID_PLANE.ox, SOLID_PLANE.oz); else views[id].setDriver(game.hero.ctrl);
+    bot = null;
+    if (ui.unlock(CODEX_OF_VIEW[id])) codexNew++;
+  }
+  const CARRIED = ['kills', 'swings', 'hitsLanded', 'damageDealt', 'damageTaken', 'parries', 'blocks', 'dodges', 'rolls'];
+  carry.killsBy = {};
+  function keepRun() {
+    if (!game) return;
+    const r = game.run;
+    carry.on = true; carry.hp = r.hp; carry.flasks = r.flasks; carry.cells = r.cells; carry.scrap = r.scrap;
+    for (const k of CARRIED) carry[k] = r[k];
+    for (const k of Object.keys(r.killsBy)) carry.killsBy[k] = r.killsBy[k];
+    if (r.cleared && r.status === 'playing') cleared[cur] = true;
+  }
+  // A new sample: every room as at the start, the hero at the side room's spawn point.
+  function startRun() {
+    player.cancel(); transitions.cancel();
+    for (const v of Object.values(views)) v.init(ctx);
+    carry.on = false; cleared.side = cleared.plan = cleared.solid = false;
+    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null;
+    cur = null;
+    enterView('side', null);
+    if (ui.unlock('c_fiducial')) codexNew++;
+  }
+  function endRun(won) {
+    const r = game.run;
+    recap.run = r; recap.cleared = won; recap.cause = lastFoe; recap.tier = TIER_OF_VIEW[cur]; recap.codexNew = codexNew;
+    const t = r.tick; r.tick = runTicks;                    // the report shows the time of the whole run
+    recordRun(store, r, won);
+    ui.open(won ? 'recap' : 'death', recap);
+    r.tick = t;
+    slot = (slot % 25) + 1;
+  }
+  const recap = { run: null, cleared: false, cause: '', tier: 'A', codexNew: 0 };
+
+  // Read this tick's game events: the cause of a death, the codex, the end of the run.
+  function gameEvents() {
+    const ev = game.events;
+    for (let i = 0; i < ev.length; i++) {
+      const e = ev[i];
+      if (e.type === 'hitstop' && e.id === 1 && e.target) {
+        const list = game.entities;
+        for (let j = 1; j < list.length; j++) if (list[j].id === e.target) { lastFoe = SHOT_OWNER[list[j].type] || list[j].type; break; }
+      } else if (e.type === 'kill') {
+        if (CODEX_OF_KILL[e.kind] && ui.unlock(CODEX_OF_KILL[e.kind])) { codexNew++; sayAt('CODEX: NEW ENTRY', '#3fe0ff'); }
+      } else if (e.type === 'run:end') {
+        if (e.kind === 'dead') { if (!lastFoe && game.boss) lastFoe = 'latchup'; endRun(false); } else winT = WIN_HOLD;
+      } else if (e.type === 'reward') sayAt('TUNNEL PATTERN LOADED', '#7bff9a');
+    }
+  }
+  function sayAt(text, color) {
+    const cam = views[cur].camera;
+    msg = { text, color, x: Math.floor(cam.x) + W / 2, y: Math.floor(cam.y) + 40, left: MSG_TICKS };
+  }
+
+  function command(c) {
+    if (c.type === 'start' || c.type === 'restart') startRun();
+    else if (c.type === 'pause') core.events.emit('pause', PAUSE_MENU);
+    else if (c.type === 'resume') core.events.emit('resume', PAUSE_MENU);
+    else if (c.type === 'quit') { game = null; audio.music(null); audio.setBed(null); }
+    else if (c.type === 'bindings') { core.input.setKeymap(keymapOf(store.data.settings.bindings)); pad.setBindings(store.data.settings.bindings); }
+    else if (c.type === 'erase') ctx.save = store.data;
+    else if (c.type === 'setting') {
+      const st = store.data.settings;
+      if (c.id === 'volume') audio.set({ master: st.volume / 10 });
+      else if (c.id === 'touch') touch.setMode(st.touch);
+      else if (c.id === 'hudScale') ui.setScale(autoScale());
+      else if (c.id === 'shake') { if (game) game.fx.trauma.enabled = st.shake !== false; }
+      else if (c.id === 'quality' && st.quality !== 'auto') { renderer.setQuality(st.quality); lighting.setQuality(st.quality); }
+    }
+  }
+  const PAUSE_MENU = { reason: 'menu' };
 
   function enterView(id, from) {
     if (cur) views[cur].exit();
     cur = id;
     ctx.room = ROOM_OF_VIEW[id];
     near = null; msg = null;
+    // Full play: a room starts with an empty ramp table (128 rows). The rooms, the rigs of the foes, the flat actor
+    // records and the UI each add rows, and the rows of the last room or of a menu are not needed in this one.
+    if (full) renderer.setPalette(renderer.paletteId);
     views[id].enter(from);
+    if (full) makeGame(id);
     core.events.emit('view:change', { from, to: id });
   }
 
@@ -85,10 +259,13 @@ export async function boot() {
     msg = { text, color, x: p.x, y: p.y - up, left: MSG_TICKS };
   }
 
+  // A pattern cache is an elite reward (BIBLE section 8): in full play it shows when the room's foes are gone.
+  const cachesShown = () => !full || !game || game.run.cleared;
+
   function playSpots() {
     const h = views[cur].hero();
     for (const c of CACHES[cur]) {
-      if (ctx.save.abilities[c.ability] || !nearSpot(cur, h, c, 12)) continue;
+      if (!cachesShown() || ctx.save.abilities[c.ability] || !nearSpot(cur, h, c, 12)) continue;
       ctx.save.abilities[c.ability] = true;
       store.write();
       say(ABILITY_NAME[c.ability] + ' PATTERN LOADED', '#7bff9a', c, 34);
@@ -108,10 +285,14 @@ export async function boot() {
 
   function startDescent(port) {
     const from = cur, to = port.to;
+    if (full) keepRun();
+    // The first frame of the descent has the hero where it stood in the room (descent/index.js, `start`).
+    const hp = spotScreen(from, views[from].hero()), cam = views[from].camera;
+    const start = [Math.round(hp.x - cam.x), Math.round(hp.y - cam.y)];
     // The room fades into the descent. The descent has no room, so it has no room shadows.
     transitions.start(() => {
       renderer.setRoomSDF(null);
-      const plan = player.start(from, to, { seed: core.rng.seed, seen: ctx.save.hops, onDone: (info) => endDescent(port, info) });
+      const plan = player.start(from, to, { seed: core.rng.seed, seen: ctx.save.hops, start, onDone: (info) => endDescent(port, info) });
       core.events.emit('descent:start', { port: port.id, ...plan });
     }, { ticks: 10, flash: 0 });
     msg = null;
@@ -134,12 +315,21 @@ export async function boot() {
   // Called by the view inside draw(), before begin(). Adds ports, caches, the prompt and the message.
   function drawExtras(out, lights) {
     for (const p of PORTS[cur]) portShapes(cur, p, portState(p), tick, out, lights);
-    for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
+    if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
+    if (full && game) {
+      actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick;
+      actors.build(game, cur, out, actorOpts);
+    }
     if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
     else if (near) {
       const p = spotScreen(cur, near);
       const open = portState(near) === 'open';
       label(out, open ? (near.dir === 'up' ? 'E  PRINT UP' : 'E  PRINT DOWN') : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
+    }
+    // The HUD and the panels that lie over the world (pause, the death band). The camera of this frame, shake included.
+    if (full) {
+      const v = views[cur], cam = v.camera;
+      ui.build(out, cur === 'plan' ? v.shakeX : Math.floor(cam.x) + v.shakeX, cur === 'plan' ? 1 + v.shakeY : Math.floor(cam.y) + v.shakeY);
     }
   }
 
@@ -160,8 +350,10 @@ export async function boot() {
     tick++;
     const skip = anyKey || core.input.anyPressed();
     anyKey = false;
+    if (full) { if (!stepUI()) { transitions.tick(); return; } }
     if (player.active) player.tick(skip);
     else {
+      if (full && game) stepGame(dt);
       views[cur].update(dt);
       playSpots();
       if (msg && --msg.left <= 0) msg = null;
@@ -169,8 +361,47 @@ export async function boot() {
     transitions.tick();
   }
 
+  // The pad, touch and the menus. Returns true when the world may step.
+  function stepUI() {
+    pad.poll();
+    if (ui.capturing === 'pad' && pad.state.last >= 0) ui.capturePad(pad.state.last);
+    readInput(core.input, uiIn);
+    const was = ui.mode, menu = ui.blocking;
+    ui.step(uiIn);
+    if (menu) {
+      const p = uiIn.pressed;
+      if (p.up || p.down || p.left || p.right) { uiRec.id = 'move'; core.events.emit('ui:move', uiRec); }
+      if (ui.mode !== was || p.jump || p.attack || p.interact) { uiRec.id = 'ok'; core.events.emit('ui:ok', uiRec); }
+    }
+    for (let c = ui.take(); c; c = ui.take()) command(c);
+    // Pad and touch go into the core input for the next tick's poll.
+    feed.apply(core.input, pad.state.actions, touch.state);
+    return !ui.blocking && cur !== null;
+  }
+
+  // One tick of the room's game, then the view's hero follows it.
+  function stepGame() {
+    const v = views[cur], r = game.run;
+    if (bot) { const b = bot.act(game); for (const k in b) keys[k] = b[k]; } else inputFromCore(core.input, keys);
+    // A print port takes the interact press when the hero stands on one. The supply switch needs it elsewhere.
+    game.step(keys);
+    if (r.status === 'playing') runTicks++;
+    gameEvents();
+    const h = game.hero;
+    v.clip = heroClip(h.pose);
+    v.flash = h.flash > 0 && (h.flash & 1) === 1;
+    v.shakeX = game.fx.shakeX; v.shakeY = game.fx.shakeY;
+    actors.step(game, 1 / 60);
+    hudStateFrom(r, cur, game.boss && game.boss.e.alive && game.boss.e.pose !== 'death' ? game.boss.e : null, hudState);
+    // A foot plant every 16 ticks of a run on the ground: the step sound.
+    if (h.pose === 'run') { if (++stepT % 16 === 8) { stepRec.x = h.x; stepRec.y = h.y; core.events.emit('step', stepRec); } } else stepT = 0;
+    audio.listener.x = (cur === 'side' ? v.camera.x : 0) + W / 2;
+    if (winT > 0 && --winT === 0) endRun(true);
+  }
+
   function onRender(alpha) {
     if (paused) return;
+    if (full && (ui.fullscreen || cur === null)) { ui.draw(renderer, tick / 60); return; }
     if (player.active) player.draw(); else views[cur].draw(renderer, alpha);
   }
 
@@ -195,32 +426,54 @@ export async function boot() {
 
   addEventListener('keydown', (e) => {
     if (e.repeat || paused) return;
+    // The controls screen takes the next key. In a menu, Enter is the accept key as well.
+    if (full && ui.capturing === 'keys') { ui.captureKey(e.code); e.preventDefault(); return; }
+    if (full && ui.capturing === 'pad' && e.code === 'Escape') { ui.cancelCapture(); return; }
+    if (full && e.code === 'Enter' && ui.blocking) { core.input.setAction('jump', true); enterHeld = true; e.preventDefault(); }
     anyKey = true;
-    const id = test && KEY_VIEW[e.code];
+    const id = test && !full && KEY_VIEW[e.code];
     if (id) setView(id, false);
-  });
+  }, true);
+  addEventListener('keyup', (e) => { if (e.code === 'Enter' && enterHeld) { enterHeld = false; core.input.setAction('jump', false); } });
   addEventListener('pointerdown', () => { if (!paused) anyKey = true; });
+  addEventListener('blur', () => { if (full) { feed.release(core.input); touch.release(); } });
+  let enterHeld = false;
 
   // Canvas size. The renderer picks the largest whole scale that fits the device pixels and letterboxes the rest.
   // A window with fewer device pixels than 480 x 270 cannot hold scale 1: then the canvas is 480 x 270 and CSS
   // shrinks it to fit. That is the only case with a scale that is not a whole number.
   const fit = () => {
-    if (test) {
+    if (test && !q.has('fit')) {
       if (q.has('scale')) renderer.resize(W * Number(q.get('scale')), H * Number(q.get('scale')), 1);
       return;
     }
     const d = window.devicePixelRatio || 1;
-    if (innerWidth * d >= W && innerHeight * d >= H) { renderer.resize(innerWidth, innerHeight); return; }
+    const aw = innerWidth * d, ah = innerHeight * d;
+    if (aw >= W && ah >= H) {
+      // A phone: the largest whole scale can leave much of a narrow window empty (390 px wide at ratio 2 holds 780
+      // device px: scale 1, a picture 240 CSS px wide). When it would use under 70 percent of the window, the
+      // canvas is drawn one whole scale larger and CSS shrinks it to fit. The pixels are then not all the same size.
+      const sc = Math.floor(Math.min(aw / W, ah / H));
+      const phone = innerWidth < 600 || innerHeight < 420;
+      if (!phone || Math.max((sc * W) / aw, (sc * H) / ah) >= 0.7) { renderer.resize(innerWidth, innerHeight); return; }
+      renderer.resize(W * (sc + 1), H * (sc + 1), 1);
+      const kk = Math.min(innerWidth / W, innerHeight / H);
+      canvas.style.width = Math.floor(W * kk) + 'px';
+      canvas.style.height = Math.floor(H * kk) + 'px';
+      return;
+    }
     renderer.resize(W, H, 1);
     const k = Math.min(innerWidth / W, innerHeight / H);
     canvas.style.width = Math.floor(W * k) + 'px';
     canvas.style.height = Math.floor(H * k) + 'px';
   };
   fit();
-  addEventListener('resize', () => { fit(); if (!test && !paused && cur) onRender(core.loop.alpha); });
+  addEventListener('resize', () => { fit(); if (full) ui.setScale(autoScale()); if (!test && !paused && (cur || full)) onRender(core.loop.alpha); });
 
   await renderer.ready;
-  enterView((test && q.get('view')) || 'side', null);
+  // Full play opens on the title screen: no room is entered before START. ?start=1 (test) goes straight to the side room.
+  if (!full) enterView((test && q.get('view')) || 'side', null);
+  else if (test && q.get('start') === '1') { ui.open('play'); startRun(); if (q.get('view') && q.get('view') !== 'side') setView(q.get('view'), true); }
 
   // ---------------------------------------------------------------- test hooks
   function stepN(n = 1, inputs) {
@@ -236,6 +489,7 @@ export async function boot() {
     return n;
   }
   function frame() {
+    if (full) hudStateFrom(game ? game.run : null, cur || 'side', game && game.boss && game.boss.e.alive ? game.boss.e : null, hudState);
     onRender(0);
     return { w: W, h: H, hash: renderer.frameHash(), stats: renderer.stats() };
   }
@@ -244,8 +498,9 @@ export async function boot() {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
     tick = 0; cooldown = 0; anyKey = false;
-    const id = view || cur;
+    const id = view || cur || 'side';
     cur = null;
+    if (full) { carry.on = false; cleared.side = cleared.plan = cleared.solid = false; runTicks = 0; winT = 0; if (ui.mode !== 'play') ui.open('play'); }
     enterView(id, null);
   }
   const hooks = {
@@ -254,10 +509,18 @@ export async function boot() {
     frame,
     pixels: (x, y, w, h) => renderer.readPixels(x, y, w, h),
     state: () => ({
-      ...views[cur].state(), tick, transition: transitions.active, paused,
+      ...(cur ? views[cur].state() : { view: null }), tick, transition: transitions.active, paused,
       mode: player.active ? 'descent' : 'play', descent: player.state(),
       port: near ? { id: near.id, state: portState(near) } : null, message: msg ? msg.text : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
+      ...(full ? {
+        ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
+        run: game ? JSON.parse(JSON.stringify(game.run)) : null,
+        fighter: game ? { x: game.hero.x, y: game.hero.y, pose: game.hero.pose, act: game.hero.act, hp: game.hero.hp } : null,
+        foes: game ? game.entities.filter((e) => e.kind === 'enemy' || e.kind === 'boss').map((e) => ({ id: e.id, kind: e.kind, type: e.type, x: Math.round(e.x), y: Math.round(e.y), hp: e.hp, pose: e.pose })) : [],
+        audio: { context: audio.state().context, song: audio.state().song, bed: audio.state().bed },
+        touch: { visible: touch.visible, mode: touch.mode },
+      } : {}),
     }),
     goto: (view, roomId, spawn) => { restart(view); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y, spawn.z); },
     switchView: (id) => setView(id, false),
@@ -268,9 +531,26 @@ export async function boot() {
     grant: (id, on = true) => { ctx.save.abilities[id] = !!on; store.write(); },
     resetSave: () => store.reset(),
     core, renderer, lighting, views, perf, save: ctx.save,
+    rampRows: () => renderer.rampCount(),
+    // Full play (?test&play): the parts, and a bot that plays the hero for n ticks through the game's own input.
+    full, ui, touch, pad, audio, actors, store,
+    get game() { return game; },
+    bot(n = 60, skill = 0.9) {
+      if (!full || !game) return 0;
+      bot = createBot({ skill, seed: 7 });
+      const g = game;
+      let k = 0;
+      for (; k < n && game === g && g.run.status === 'playing' && !ui.blocking; k++) stepN(1);
+      bot = null;
+      for (const b in keys) keys[b] = false;
+      return k;
+    },
+    // Hurt the hero as an enemy does (a test of the hurt, the death and the report).
+    hurt(amount = 10) { if (game && game.hero.alive) { game.hero.applyDamage(amount, game.hero.cx - 10, game.hero.cy, false); if (game.hero.act === 'dead') lastFoe = lastFoe || 'killer_particle'; } return game ? game.run.hp : 0; },
   };
   if (test) window.__hl = hooks;                             // E2: no global in normal play
   if (test) frame(); else onRender(0);                       // no pixel read back in normal play
   if (!test) core.loop.start();
+  document.documentElement.dataset.ready = '1';              // the boot signal (qa/arcade/quiet.mjs and the play checks)
   return hooks;
 }

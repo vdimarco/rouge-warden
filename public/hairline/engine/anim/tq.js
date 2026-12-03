@@ -126,7 +126,10 @@ function foot(id, q, right, stride) {
   const x = -right * q.s + stride * q.c * 1.5;
   const lift = stride > 0.75 ? 1 : 0;                  // the foot that swings forward is off the floor
   const y = Math.round(depth * 0.3) - lift;
-  box(id, Math.round(x - 2.5), -4 + y, 5, 4, 1, depth > 0.01 ? 2 : 0);
+  const dz = depth > 0.01 ? 4 : 0;
+  box(id, Math.round(x - 2.5), -4 + y, 5, 4, 1, dz);
+  // Round 5: the leg is cream and stands on a brown sole (hero_sheet.jpg). The sole is the bottom row.
+  box(id === 'footL' ? 'soleL' : 'soleR', Math.round(x - 2.5) + 1, -1 + y, 3, 1, 0, dz);
 }
 
 function arm(side, q, right, ang, up) {
@@ -136,14 +139,20 @@ function arm(side, q, right, ang, up) {
   const sx = -right * q.s, sy = Math.round(depth * 0.2) + up;
   const hx = fwd * q.c - lat * q.s, hy = (fwd * q.s + lat * q.c) * 0.5;
   // In front of the torso when the arm is nearer the camera than the body, else behind it.
-  const dz = depth > 0.01 ? 4 : (depth < -0.01 ? -5 : 0);
+  const dz = depth > 0.01 ? 10 : (depth < -0.01 ? -20 : 0);
   // Seen from the side the near arm hangs a little behind the middle of the body, so the chest shows.
   const x0 = Math.round(sx - 1.5 - (Math.abs(q.s) < 0.5 ? q.c * 2 : 0));
   box('arm' + side, x0, -11 + sy, 3, 4, 1, dz);
+  // Round 5: a 1 px dark gap where an arm lies on the torso, so the arm reads as its own tube.
+  const tw = Math.abs(q.s) > 0.5 ? 6 : 5;
+  const gx = x0 + 1 >= 0 ? x0 - 1 : x0 + 3;
+  if (dz >= 0 && gx >= -tw && gx < tw) box('gap' + side, gx, -10 + sy, 1, 5, 0, dz);
   const fx = x0 + Math.round(hx / 2), fy = -8 + sy + Math.round(hy / 2) - (raise ? 2 : 0);
   box('fore' + side, fx, fy, 3, 3, 0, dz);
+  box('cuff' + side, fx, fy + 1, 3, 2, 0, dz);         // the cuff band: the lower 2 px of the fore arm, darker
   const ex = x0 + Math.round(hx), ey = -5 + sy + Math.round(hy) - raise;
   box('hand' + side, ex, ey, 3, 2, 0, dz);
+  box('grip' + side, ex + 1, ey + 1, 1, 1, 0, dz);     // the gap between the two gripper fingers
 }
 
 function head(q, hx, up, turn, mir) {
@@ -172,6 +181,8 @@ function antenna(q, hx, top) {
   const px = hx - 1, py = top - 4;                     // the top of the pipe
   if (bx !== 0) box('antennaArm', bx > 0 ? px : px + bx, py + by, Math.abs(bx) + 2, 2, 0);
   else if (by < 0) box('antennaArm', px, py + by, 2, -by, 0);
+  // Round 5: toward the camera the bend is seen end on, a 4 px pipe mouth with the tip in its middle.
+  else if (by > 0) box('antennaArm', px - 1, py + by - 1, 4, 4, 1);
   box('tip', px + bx + q.lag, py + by, 2, 2, 0);
 }
 
@@ -192,7 +203,7 @@ function ball(q) {
     box('tip', -1 + Math.round(q.c * 3), y + 6 + Math.round(q.s * 3), 2, 2, 0);
     box('handL', -12, y + 6, 3, 3, 0); box('handR', 9, y + 6, 3, 3, 0);
   } else {
-    box('footL', -7, -4, 5, 4, 1, 40); box('footR', 2, -4, 5, 4, 1, 40);
+    box('footL', -7, -4, 5, 4, 1, 62); box('footR', 2, -4, 5, 4, 1, 62);
     box('head', -10, y, 20, 15, 3);
     box('headTop', -9, y + 9, 18, 5, 2);
     box('bezel', -8, y + 1, 16, 7, 1);

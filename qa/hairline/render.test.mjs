@@ -47,10 +47,12 @@ t('ramp table: rows are stable and shared; strict mode throws; loose mode snaps'
   const pal = new Set(loose.palette.map((h) => hexToRgb(h).join(',')));
   for (let i = 0; i < loose.count * 8; i++) assert.ok(pal.has([d[i * 4], d[i * 4 + 1], d[i * 4 + 2]].join(',')), 'row colour in palette');
 });
-t('ramp table: 64 row limit and palette switch resets rows', () => {
+t('ramp table: 128 row limit and palette switch resets rows', () => {
   const rt = createRampTable('B1');
   const pal = rt.palette;
-  assert.throws(() => { for (let i = 0; i < 70; i++) rt.rowFor([pal[i % pal.length], pal[(i + 1) % pal.length], pal[(Math.floor(i / pal.length) + 3) % pal.length]]); }, /full/);
+  assert.throws(() => { for (let i = 0; i < 140; i++) rt.rowFor([pal[i % pal.length], pal[(i + 1) % pal.length], pal[(Math.floor(i / pal.length) + 3) % pal.length]]); }, /full/);
+  assert.equal(rt.count, ROWS);
+  assert.equal(ROWS, 128);
   rt.setPalette('B2');
   assert.ok(rt.count < 20);
   assert.equal(rt.paletteId, 'B2');

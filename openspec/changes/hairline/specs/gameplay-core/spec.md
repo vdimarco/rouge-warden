@@ -93,7 +93,15 @@ The game SHALL support keyboard, gamepad and touch with the same actions. Touch 
 
 #### Scenario: Phone play
 - **WHEN** the game runs at 390 wide
-- **THEN** a left stick and 5 buttons show, none is cut off, and none is smaller than 44 px
+- **THEN** a left stick, the attack, jump, roll and use buttons, the parry and flask buttons and a pause button show, none is cut off, none lies over another, and none is smaller than 44 px
+
+#### Scenario: Phone on its side
+- **WHEN** the game runs at 844 by 390
+- **THEN** the same controls show at the left and right of the picture, each at least 44 px
+
+#### Scenario: Sound waits for the player
+- **WHEN** the title screen is open and no key or touch was made
+- **THEN** no sound context exists, and the first key or tap starts the sound
 
 #### Scenario: Small phone at 320
 - **WHEN** the game runs at 320 wide
@@ -102,3 +110,52 @@ The game SHALL support keyboard, gamepad and touch with the same actions. Touch 
 #### Scenario: Desktop at 1280
 - **WHEN** the game runs at 1280 wide
 - **THEN** the picture is scaled by a whole number and the HUD text is readable
+
+### Requirement: Playable slice (round 5)
+The page `/hairline/` SHALL play one run through three rooms: the side room at 2.0 um, the plan room at 100 nm after print port P1, and the solid room at 10 nm with Latch-up after print port P2. Each room has enemies. The pattern cache of a room shows when the room is cleared.
+
+#### Scenario: A run
+- **WHEN** the player presses Enter on START, kills an enemy with J in the side room, and uses port P1 and port P2
+- **THEN** the plan room and the solid room open in turn with the Integrity, the flasks and the kill count carried over, and Latch-up stands in the solid room with its bar on the HUD
+
+#### Scenario: Death and a new sample
+- **WHEN** Integrity reaches 0
+- **THEN** the death band opens, a press opens the lot report, the save counts the run, and a press starts a new run in the side room with the print patterns kept
+
+#### Scenario: A cleared room
+- **WHEN** the last enemy of a room dies
+- **THEN** the pattern cache of that room shows, and the print port opens once the pattern is taken
+
+#### Scenario: Latch-up takes damage
+- **WHEN** the hero swings the needle at the foot of the stack in the solid room
+- **THEN** the Latch-up bar on the HUD goes down
+
+### Requirement: HUD (round 5)
+In play the HUD SHALL show Integrity as a bar and a number, the flasks, the carrier tier with its size (A 2.0 um, B 100 nm, C 10 nm), the cells and the scrap. In the solid room it SHALL show the Latch-up bar with three phase marks. The HUD SHALL be drawn at whole pixels of the 480 x 270 picture, and no HUD part SHALL lie over another.
+
+#### Scenario: Damage
+- **WHEN** an enemy hits the hero
+- **THEN** the Integrity bar and its number fall, and a trail shows the lost part for a short time
+
+#### Scenario: Tier label
+- **WHEN** the hero arrives in the plan room through port P1
+- **THEN** the HUD reads "B 100 nm"
+
+#### Scenario: Menus
+- **WHEN** the player presses the pause key in play
+- **THEN** the sim stops and a menu offers resume, settings, controls and the codex
+
+### Requirement: Sound (round 5)
+All sound SHALL be made in the browser with the Web Audio API, with no sample file. No sound context SHALL exist before a key or a tap. Each room SHALL have a bed, combat events SHALL have effects, Latch-up SHALL have a theme, and the descent SHALL have a falling tone. The page SHALL go silent when it is hidden. The output SHALL not clip.
+
+#### Scenario: A hit
+- **WHEN** the needle hits an enemy
+- **THEN** a hit effect plays in the same tick
+
+#### Scenario: Hidden page
+- **WHEN** the tab is hidden during play
+- **THEN** the sound context is suspended, and a key or a tap does not wake it until the tab shows again
+
+#### Scenario: Volume
+- **WHEN** the player sets the volume to 0 in the settings
+- **THEN** no sound is heard and the setting is kept in the save

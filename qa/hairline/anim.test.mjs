@@ -62,7 +62,8 @@ t('hero side is 20 x 34 at rest and draws the locked look', () => {
   // The visor is a panel on the front half of the head, not a slit: at least 8 x 4, inside a dark bezel.
   const visor = by('visor'), bezel = by('bezel'), core = by('visorCore');
   assert.ok(visor.w >= 8 && visor.h >= 4, 'visor panel ' + visor.w + 'x' + visor.h);
-  assert.ok(visor.x > head.x && visor.x - visor.w / 2 >= head.x, 'visor on the front half');
+  // Round 5 (critic, hero item 1): the panel is 11 x 7, so it starts up to 3 px behind the middle of the head.
+  assert.ok(visor.x > head.x && visor.x - visor.w / 2 >= head.x - 3, 'visor toward the front of the head');
   assert.ok(bezel.w > visor.w && bezel.h > visor.h && bezel.palette === '#1a1220');
   assert.ok(core.w < visor.w && core.h < visor.h && core.z > visor.z && visor.z > bezel.z && bezel.z > head.z);
   // Two arms and two legs, always drawn (no stowed arms, no pad feet).
@@ -71,7 +72,10 @@ t('hero side is 20 x 34 at rest and draws the locked look', () => {
   // The antenna rises, bends to the front and ends in the amber tip.
   const pipe = by('antenna'), bend = by('antennaArm'), tip = by('tip');
   assert.ok(bend.x > pipe.x && tip.x > bend.x, 'bend goes forward');
-  near(b.y0, Math.min(bend.y - bend.h / 2, tip.y - tip.h / 2), 1e-9, 'the bend is the top of the hero');
+  // Round 5 (critic, hero item 2): the tip glows. Its 1 px amber halo is the only thing over the bend.
+  const halo = by('tipHaloV');
+  near(b.y0, Math.min(bend.y - bend.h / 2, tip.y - tip.h / 2) - 1, 1e-9, 'the bend, with 1 px of tip halo over it, is the top of the hero');
+  near(halo.y - halo.h / 2, b.y0, 1e-9, 'the top row is the halo of the tip');
 });
 
 t('hero parts use three flat tones and never lean on light for form', () => {

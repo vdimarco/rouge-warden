@@ -198,6 +198,8 @@ export function createRenderer(canvas, opts = {}) {
   let lgKey = '', lgRows = -1, lgStale = false;
   R.setLighting = (l) => { lightingOpt.current = l; lgKey = ''; if (l) { l.setDither?.(dither); if (roomSDF) l.setRoomSDF?.(roomSDF); } };
 
+  // Rows of the ramp table in use (ROWS, 128, is the limit). For the shell and for tests.
+  R.rampCount = () => ramps.count;
   R.setPalette = function setPalette(id) {
     paletteFor(id); // throws on unknown id
     R.paletteId = id;

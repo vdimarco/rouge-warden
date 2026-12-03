@@ -6,34 +6,33 @@
 // brightness step, so the box reads as 3D with no mesh pass. The sort key is the box centre (x + z, then height).
 // The light pass runs in plan mode (screen position and a height) because no matrices go to the lighting module.
 //
-// A box has a bevelled rim: the top face has a lit frame, each side face has a lit top strip and a shaded foot.
-// The slab, the stack and the far beams are built once (buildStatic). A frame adds the hero, its shadow,
-// the particles and the shell extras.
+// The slab, the stack and the backdrop are built once (buildStatic). A frame adds the hero, its shadow, the motes
+// and the shell extras.
 //
-// Round 4 (see API.md, "Round 4: solid view"):
-//   - The slab is warm brass with dark teal wells in its side, as in the reference. It was cold steel.
-//   - The camera frames the whole stack and the hero. It only moves when the hero would leave the frame.
-//   - Light is flat: ambient plus the key light give every face its authored ramp step. The key light
-//     (frame.key) throws the hard two colour shadow of the stack and of the hero along the slab. Two pool
-//     lights (cone lights with a pool and no beam) draw a flat warm ellipse on the slab: one in front of the
-//     stack, one under the hero. There is no round point light pool.
-//   - A signal channel is a dark groove with a 3 px lamp strip, so the light pass draws its flat halo rings.
+// Round 5 (critic review of round 4; see API.md, "Round 5: solid view"):
+//   - Hero: a three-quarter figure made of boxes with a top face and two side faces, in four facings
+//     (anim/rig_hero_3d.js). It starts with its visor toward the camera.
+//   - Slab: the top is the light olive-gold step with a glossy streak. The sides are navy panels under a light lip.
+//   - Stack: plates with cut corners, a highlight on the near top edges, rivets, and taller glass gaps with a core line.
+//   - Wires: a raised tube with a white-cyan core. The deck beside it has a flat cool tint. Two wires drop over the edge.
+//   - Light on the deck: every step is a flat shape. The pool in front of the stack is a clean ellipse, and the key
+//     light cuts the shadow of the stack out of it as one hard shape. The hero's shadow is as wide as its body.
+//   - Backdrop: four flat teal steps and a field of motes. The far beams (diagonal stripes) are gone.
+// Round 4 rules that still hold: the camera frames the whole stack and the hero, the light is flat (ambient plus
+// the key light show each face at its authored ramp step), and the room has no round point light.
 
-import { parseRoom, createSolidWorld, createSolidController, createParticles } from '../phys/index.js';
+import { parseRoom, createSolidWorld, createSolidController } from '../phys/index.js';
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
+import { createHero3D, hero3dFacing, polyCentre } from '../anim/rig_hero_3d.js';
 import { ROOMS, LOOK } from '../content/index.js';
 
 const W = 480, H = 270;
 const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 const CYAN = '#3fe0ff';
-// The hero and the stack take no key shadow and throw none from their own pixels (noshadow). They cast from
-// the two occluders of the frame (a footprint with a height), as the hero of the plan view does.
-const HERO_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);
-const HERO_MASK_OCC = Object.freeze(['outline', 'occluder', 'noglow', 'noshadow']);
-const HERO_FLAT = Object.freeze(['noglow', 'noshadow']);
 const PLATE_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);   // a halo never covers a plate of the stack
+const LAMP_MASK = Object.freeze(['noshadow']);
 const TEAL = ['#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#3fe0ff'];
-const BRASS = LOOK.brass, WELL = LOOK.well;
+const DECK = LOOK.deck, LIT = LOOK.deckLit, WELL = LOOK.well, BRASS = LOOK.brass;
 // World (x, y down, z) to screen. Orthographic 2:1.
 const sx = (x, z) => x - z;
 const sy = (x, y, z) => (x + z) / 2 + y;
@@ -41,16 +40,33 @@ const sy = (x, y, z) => (x + z) / 2 + y;
 // Stack layers from the bottom: [height, kind, grow]. grow widens the footprint (px a side; negative insets).
 // On screen a face that stands d px in front of another hides d px of it, so the overhangs are small.
 // The sum is the height of the physics box (78). Order as in the reference: base plate, copper block,
-// teal plate, then copper plates with glowing gaps, then the wide gold cap.
-const STACK = [
-  [4, 'brass', 7], [18, 'copper', 0], [9, 'teal', 3], [5, 'glow', -1], [8, 'copper', 1], [5, 'glow', -1],
-  [8, 'copper', 1], [7, 'glow', 0], [14, 'cap', 3],
-];
+// teal plate, then copper plates with glowing glass between them, then the wide gold cap.
+// Round 5: each glass gap is 2 px taller (7, 7, 9). The copper block gave the 6 px.
+export const SOLID_STACK = Object.freeze([
+  [4, 'brass', 7], [12, 'copper', 0], [9, 'teal', 3], [7, 'glow', -1], [8, 'copper', 1], [7, 'glow', -1],
+  [8, 'copper', 1], [9, 'glow', 0], [14, 'cap', 3],
+]);
+const STACK = SOLID_STACK;
 const STACK_BOX = { x0: -32, x1: 32, z0: -102, z1: -38 };
 const SLAB = { x0: -50, x1: 50, z0: -220, z1: 220, h: 20 };
 const KEY = -1900;                        // the slab is behind every other piece
-const TURN = 20;                          // degrees the rig turns toward a sideways move
-const LIMB_DEPTH = 0.5, LIMB_MAX = 3;     // screen px a limb moves down for each px it swings toward the camera, and the most
+const CUT = 3;                            // px cut from each corner of a plate of the stack
+
+// The pool of light on the deck in front of the stack (the glow of the glass on the metal). A circle on the deck,
+// so an ellipse twice as wide as it is high on the screen. One flat step (#ffd08a on #c9b79a), a flat shape.
+export const SOLID_POOL = Object.freeze({ x: 0, z: -6, r: 50, sides: 28 });
+// The glossy streak on the deck: two bands (a wide one and a thin one) that cross the slab at a slant. z is where
+// a band meets the left edge, skew how far it moves in z on its way to the right edge, w its width in z.
+export const SOLID_STREAK = Object.freeze({ z: 112, skew: -70, bands: [[0, 13], [18, 4]] });
+// The backdrop: four flat teal steps, darkest first. Each later one is an ellipse on the one before
+// ([centre x, centre y, radius x, radius y] in screen px for the camera at the spawn point).
+export const SOLID_BACK = Object.freeze({ steps: ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'], rings: [[300, 130, 300, 190], [310, 125, 200, 124], [318, 118, 108, 64]], follow: 0.15 });
+export const SOLID_MOTES = 44;
+// Signal wires on the deck (world x, z), as polylines. The descent draws the same list (descent/target.js).
+export const SOLID_WIRES = Object.freeze([[[-14, -24], [-14, 8], [20, 8], [20, 60], [-22, 60], [-22, 216]], [[14, -24], [14, 8]], [[26, 216], [26, 150], [-6, 150], [-6, 110]],
+  [[-14, -110], [-14, -160], [30, -160], [30, -216]], [[10, -110], [10, -130], [40, -130]]]);
+// The two leads that run to the edge of the slab: [z, ...]. Each goes from x 20 to the edge and drops down the side.
+export const SOLID_LEADS = Object.freeze([8, 60]);
 
 // The key light. dir is the way the light travels on the screen (y down). atan2(1, -2) is the screen line of
 // world +z, so shadows fall along the slab toward the camera: the lamp is high behind the stack.
@@ -78,48 +94,58 @@ export function solidCamera(hx, hy, out = { x: 0, y: 0 }) {
 // World px below the slab top (y is down) at which a fallen hero goes back to the spawn point.
 export const FALL_LIMIT = 240;
 
+// The hero's line and trim in B1 are the B1 browns (hero_sheet.jpg has a brown line and brown trim, and the shared
+// set has no brown). views/side.js makes the same choice for the side rig.
+const HERO_COLORS = Object.freeze({ line: '#3a1d10', brown: '#6b3216', pipeD: '#a2501f' });
+
+// Clip a convex polygon [[x, z], ...] to a box. Sutherland and Hodgman, one edge of the box at a time.
+function clipBox(pts, x0, z0, x1, z1) {
+  const cut = (src, ax, lim, keepLess) => {
+    const res = [];
+    for (let i = 0; i < src.length; i++) {
+      const a = src[i], b = src[(i + 1) % src.length];
+      const ina = keepLess ? a[ax] <= lim : a[ax] >= lim, inb = keepLess ? b[ax] <= lim : b[ax] >= lim;
+      if (ina) res.push(a);
+      if (ina !== inb) { const t = (lim - a[ax]) / (b[ax] - a[ax]); res.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    }
+    return res;
+  };
+  return cut(cut(cut(cut(pts, 0, x0, false), 0, x1, true), 1, z0, false), 1, z1, true);
+}
+
 export function createSolidView() {
-  let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
-  let tick = 0, curClip = '', yawDeg = 180;
+  let ctx = null, room = null, world = null, ctrl = null, anim = null;
+  let tick = 0, curClip = '', facing = 0;
+  let driver = null, dox = 0, doz = 0;    // the shell's game moves the hero on the deck (setDriver)
+  const hero3d = createHero3D(HERO_COLORS);
   const camera = { x: 0, y: 0, zoom: 1, view: 'solid', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
   const view = { id: 'solid', camera };
-  const partRecs = [];
   const yaw = 0;
   let stBack = [], stWorld = [], moving = [], roomLights = [];
   const dyn = [], lights = [];
-  // Pool lights: a cone light with no beam (1 px long, behind every shape) and a pool. The pool is an ellipse
-  // twice as wide as it is high, which is a circle on the slab in this projection. It is one flat step.
-  const pool = (id, radius, k) => ({ kind: 'cone', x: 0, y: 0, dir: Math.PI / 2, cone: 0.1, length: 1, z: -2000, color: '#ffd08a', intensity: 1, steps: 1, light: 0, beam: 0,
-    pool: { color: '#ffd08a', radius, depth: radius / 2, intensity: k }, shadow: false, id });
-  const stackPool = pool('stackPool', 78, 0.75);
-  // The contact shadow under the feet: a flat hexagon two colours under the slab top. The key light adds the
-  // long shadow from the hero's occluder.
-  const shadowRec = { type: 'poly', x: 0, y: 0, pts: [-11, 0, -6, -4, 6, -4, 11, 0, 6, 4, -6, 4], ramp: BRASS, step: B(1), normalMode: 'flat', mask: 'noshadow', z: 0, height: 0 };
+  // The contact shadow under the hero: a flat diamond as wide as the body, in the colour of the core of a key
+  // shadow on the deck (#4a555c), so it joins the long shadow the key light throws from the hero's occluder.
+  const shadowRec = { type: 'poly', x: 0, y: 0, pts: [-13, 0, 0, -6.5, 13, 0, 0, 6.5], ramp: DECK, step: B(2), normalMode: 'flat', mask: 'noshadow', z: 0, height: 0, id: 'heroShadow' };
   // Casters for the key light, in screen px: the footprint of the stack and of the hero, each with a height.
+  // The hero's footprint is 12 px square on the deck: a diamond 24 px wide, the width of the body.
   const stackOcc = { type: 'poly', x: 0, y: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0], height: 63 };
-  const heroOcc = { type: 'poly', x: 0, y: 0, pts: [-7, 0, 0, -3.5, 7, 0, 0, 3.5], height: 30 };
+  const heroOcc = { type: 'poly', x: 0, y: 0, pts: [-12, 0, 0, -6, 12, 0, 0, 6], height: 30 };
   const occluders = [stackOcc, heroOcc];
   const frame = {
     camera: { x: 0, y: 0, zoom: 1, view: 'solid' }, time: 0, dt: 1 / 60, palette: 'B1',
-    ambient: [0.48, 0.5, 0.56], lights, occluders, key: SOLID_KEY, clear: '#12303a',
+    ambient: [0.48, 0.5, 0.56], lights, occluders, key: SOLID_KEY, clear: SOLID_BACK.steps[0],
   };
-  // Limb parts of the rig and their draw order bias. A limb that swings toward the camera is drawn lower on the
-  // screen and one that swings away is drawn higher, as depth does in this projection (see draw).
-  const LIMB = /^(thigh|shin|sole|arm|fore|hand|cuff)[LR]$/;
-  const limbZb = new Map();
   const camT = { x: 0, y: 0 };
-  let cam0x = 0, cam0y = 0;               // the camera at the spawn point: the far layers are placed for it
+  let cam0x = 0, cam0y = 0;               // the camera at the spawn point: the backdrop is placed for it
+  // Motes: a fixed field of specks that drift up. Records are made once (buildMotes) and moved each frame.
+  const motes = [];
 
   function setup() {
-    tick = 0; curClip = ''; yawDeg = 180;
+    tick = 0; curClip = ''; facing = 0;
     room = parseRoom(ROOMS.demo_solid);
     world = createSolidWorld(room);
     ctrl = createSolidController({});
-    const rig = loadBuiltinRig('hero_3d');
-    anim = createAnimator(rig);
-    limbZb.clear();
-    for (const p of rig.parts) if (LIMB.test(p.id)) limbZb.set(p.id, p.zb || 0);
-    parts = createParticles(512, 13);
+    anim = createAnimator(loadBuiltinRig('hero_3d'));
     const sp = room.entities.find((e) => e.type === 'spawn').args.px;
     ctrl.spawn(sp[0], sp[1], sp[2]);
     ctrl.setYaw(yaw);
@@ -131,8 +157,23 @@ export function createSolidView() {
   function chooseClip() {
     const s = ctrl.state;
     const moving2 = Math.hypot(s.vx, s.vz) > 12 || Math.abs(s.vy) > 40;
-    const want = s.rolling ? 'roll' : (moving2 ? 'walk' : 'idle');
+    const want = view.clip || (s.rolling ? 'roll' : (moving2 ? 'walk' : 'idle'));
     if (want !== curClip) { anim.play(want, { blend: 0.06 }); curClip = want; }
+  }
+  // The shell's game runs this room on the floor plane (a plan controller: x, y). Its x is world x + ox and its y
+  // is world z + oz. The view copies that place into its own controller state each tick and does not step it:
+  // the hero stays on the deck. view.clip is a clip id for a combat pose, or ''.
+  view.clip = '';
+  view.shakeX = 0; view.shakeY = 0;
+  view.setDriver = (c, ox = 0, oz = 0) => {
+    driver = c || null; dox = ox; doz = oz; view.clip = ''; curClip = '';
+    if (driver) { const s = ctrl.state, d = driver.state; ctrl.spawn(d.x - dox, -ctrl.half[1], d.y - doz); s.px = s.x; s.pz = s.z; }
+  };
+  function drive() {
+    const s = ctrl.state, d = driver.state;
+    s.px = d.px - dox; s.pz = d.py - doz; s.py = s.y = -ctrl.half[1];
+    s.x = d.x - dox; s.z = d.y - doz; s.vx = d.vx; s.vz = d.vy; s.vy = 0;
+    s.rolling = d.rolling; s.ground = true; s.hp = d.hp;
   }
 
   view.init = (c) => { ctx = c; setup(); };
@@ -159,40 +200,30 @@ export function createSolidView() {
 
   view.update = (dt) => {
     tick++;
-    ctrl.step(ctx.core.input, world, dt);
+    if (driver) drive(); else ctrl.step(ctx.core.input, world, dt);
     // Off the slab there is nothing under the hero. After FALL_LIMIT px of fall it is printed again at the spawn point
     // (before the integration pass of round 4 it fell for ever).
     if (ctrl.state.y > FALL_LIMIT) view.reset();
     chooseClip();
-    // Turn the rig to the way it moves on screen. yaw 180 shows the face, 0 the back.
+    // The hero looks the way it moves: one of four facings along the world axes (anim/rig_hero_3d.js).
     const s = ctrl.state;
-    const mvx = s.vx - s.vz, mvy = (s.vx + s.vz) / 2;
-    if (Math.hypot(mvx, mvy) > 12) {
-      const away = mvy < -4;
-      const side = Math.abs(mvx) > 12 ? Math.sign(mvx) : 0;
-      // A small turn: at 20 degrees both arms and both legs stay clear of the torso. At 40 the far ones hid behind it.
-      yawDeg = away ? (side * TURN) : (180 - side * TURN);
-    }
-    anim.setYaw(yawDeg);
+    facing = hero3dFacing(s.vx, s.vz, facing);
+    anim.setYaw(0);
     anim.setFacing(1);
     anim.setOrigin(s.x, -s.y);
     anim.update(dt);
-    const rng = ctx.core.rng;
-    if (tick % 4 === 0) {
-      parts.emit({ n: 1, x: camera.x + rng.float() * W, y: camera.y + 40 + rng.float() * 200, vx: (rng.float() - 0.5) * 4, vy: -(3 + rng.float() * 8), life: [2, 4], size: rng.chance(0.3) ? 2 : 1, color: rng.chance(0.4) ? '#bff8ff' : CYAN, z: -1500, emissive: { color: CYAN, k: 0.8 } });
-    }
-    parts.step(dt, null);
     follow(false);
   };
 
   // ------------------------------------------------------------------ static art
 
   const P = (x, y, z) => [sx(x, z), sy(x, y, z)];
-  // A polygon from screen points. Centred on its bounds, as the renderer wants.
+  // A polygon from screen points. polyCentre picks the centre, so the renderer draws the points where they are.
+  const pcx = [], pcy = [], pcc = { x: 0, y: 0 };
   function poly(out, pts, ramp, base, z, extra) {
-    let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
-    for (const [px, py] of pts) { mnx = Math.min(mnx, px); mny = Math.min(mny, py); mxx = Math.max(mxx, px); mxy = Math.max(mxy, py); }
-    const cx = Math.round((mnx + mxx) / 2), cy = Math.round((mny + mxy) / 2);
+    pcx.length = 0; pcy.length = 0;
+    for (const [px, py] of pts) { pcx.push(px); pcy.push(py); }
+    const { x: cx, y: cy } = polyCentre(pcx, pcy, pts.length, pcc);
     const rel = [];
     for (const [px, py] of pts) rel.push(px - cx, py - cy);
     const r = { type: 'poly', x: cx, y: cy, pts: rel, normalMode: 'flat', z };
@@ -201,6 +232,35 @@ export function createSolidView() {
     out.push(r);
     return r;
   }
+  // A convex polygon with any number of points, as records of at most 8 points: slices round the centre that
+  // overlap by one edge, so no seam shows between two slices.
+  function convex(out, pts, ramp, base, z, extra) {
+    const n = pts.length;
+    if (n < 3) return;
+    if (n <= 8) { poly(out, pts, ramp, base, z, extra); return; }
+    let cx = 0, cy = 0;
+    for (const p of pts) { cx += p[0]; cy += p[1]; }
+    const c = [cx / n, cy / n];
+    for (let i = 0; i < n; i += 5) {
+      const piece = [c];
+      for (let j = 0; j <= 6; j++) piece.push(pts[(i + j) % n]);
+      poly(out, piece, ramp, base, z, extra);
+    }
+  }
+  // A circle on a level plane (world x, z, radius), cut to a box in x and z. On the screen it is an ellipse.
+  function disc(out, cx, cz, r, sides, box, y, ramp, base, z, extra) {
+    const ring = [];
+    for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
+    convex(out, clipBox(ring, box.x0, box.z0, box.x1, box.z1).map(([x, z]) => P(x, y, z)), ramp, base, z, extra);
+  }
+  // An ellipse in screen px.
+  function ellipse(out, cx, cy, rx, ry, sides, ramp, base, z, extra) {
+    const ring = [];
+    for (let i = 0; i < sides; i++) { const a = (i / sides) * Math.PI * 2; ring.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); }
+    const a = out.length;
+    convex(out, ring, ramp, base, z, extra);
+    return a;
+  }
   // A quad on a level plane (y), in world x and z.
   const ground = (out, x0, z0, x1, z1, y, ramp, base, z, extra) => poly(out, [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)], ramp, base, z, extra);
   // Quads on the two faces we see: the +z face (left on screen) and the +x face (right on screen).
@@ -208,107 +268,138 @@ export function createSolidView() {
   const faceX = (out, x, z0, z1, y0, y1, ramp, base, key, extra) => poly(out, [P(x, y0, z0), P(x, y0, z1), P(x, y1, z1), P(x, y1, z0)], ramp, base, key, extra);
 
   // Ramp steps of a material. With the light of this view at level 1 a face shows exactly its step.
-  // brass (8 steps): 0 outline, 1-2 #2a3238, 3 #4a555c, 4 #6e5f52, 5-6 #c9b79a, 7 #ffd08a.
+  // copper (8 steps): 0 line, 1-2 #6b3216, 3 #a2501f, 4 #d9772c, 5-6 #f2a24a, 7 #ffd08a.
+  // deck (8 steps): 0 line, 1-2 #4a555c, 3 #6e5f52, 4 #c9b79a, 5-6 #ffd08a, 7 #f2e6d0.
   const LOOKS = {
-    //        ramp           top  rim  left right
-    copper: [LOOK.copper, 4, 6, 4, 3],
-    cap: [LOOK.copper, 5, 7, 4, 3],
-    brass: [BRASS, 4, 5, 4, 3],
-    pad: [LOOK.steel, 4, 5, 3, 1],
-    teal: [TEAL, 5, 7, 5, 3],
+    //        ramp        top rim left right corner
+    copper: [LOOK.copper, 5, 7, 4, 3, 5],
+    cap: [LOOK.copper, 5, 7, 4, 3, 5],
+    brass: [DECK, 4, 5, 3, 2, 4],
+    pad: [LOOK.steel, 4, 5, 3, 1, 4],
+    teal: [TEAL, 5, 7, 4, 3, 5],
   };
 
-  // A box with a bevelled rim. y0 is the top (smaller y), h the height. All faces share z and material,
-  // so the outline goes round the box and the bevel strips have no line of their own.
-  function box(out, b, o) {
-    const { x0, x1, y0, z0, z1 } = b, y1 = y0 + b.h;
+  // The three faces we see of a plate with cut corners, between two heights: the +z face, the cut corner that
+  // looks at the camera (6 px wide for a 3 px cut) and the +x face. steps = [left, corner, right].
+  function sides(out, b, c, ya, yb, ramp, steps, key, ex) {
+    const { x0, x1, z0, z1 } = b;
+    faceZ(out, x0 + c, x1 - c, ya, yb, z1, ramp, steps[0], key, ex);
+    poly(out, [P(x1 - c, ya, z1), P(x1, ya, z1 - c), P(x1, yb, z1 - c), P(x1 - c, yb, z1)], ramp, steps[1], key, ex);
+    faceX(out, x1, z0 + c, z1 - c, ya, yb, ramp, steps[2], key, ex);
+  }
+  // The top of a plate with cut corners, g px inside its edge: 8 points.
+  const octagon = (b, c, g, y) => [P(b.x0 + g + c, y, b.z0 + g), P(b.x1 - g - c, y, b.z0 + g), P(b.x1 - g, y, b.z0 + g + c), P(b.x1 - g, y, b.z1 - g - c),
+    P(b.x1 - g - c, y, b.z1 - g), P(b.x0 + g + c, y, b.z1 - g), P(b.x0 + g, y, b.z1 - g - c), P(b.x0 + g, y, b.z0 + g + c)];
+
+  // A plate: a box with cut corners. y0 is the top (smaller y), h the height. All faces share z and material, so
+  // the outline goes round the plate. The top has a lit rim. Each face has a 1 px highlight along its top edge
+  // and, on a tall plate, a shaded foot. The cut corner is one step lighter than the +z face: it looks at the camera.
+  function plate(out, b, o) {
+    const { x0, x1, y0, z0, z1 } = b, y1 = y0 + b.h, c = o.cut ?? CUT;
     const key = Math.round(4 * ((x0 + x1) / 2 + (z0 + z1) / 2) - 2 * (y0 + y1) / 2) + (o.zOff || 0);
     const hgt = Math.min(63, Math.max(0, -y0));
-    const [ramp, top, rim, left, right] = LOOKS[o.look];
+    const [ramp, top, rim, left, right, corner] = LOOKS[o.look];
     const ex = { mask: o.mask || PLATE_MASK, material: o.material ?? 1, height: hgt };
-    const rm = o.rim ?? 3;
-    // Top face: a lit frame (the bevel) round a flat middle.
-    ground(out, x0, z0, x1, z1, y0, ramp, rim, key, ex);
-    if (x1 - x0 > rm * 2 + 2) ground(out, x0 + rm, z0 + rm, x1 - rm, z1 - rm, y0, ramp, top, key, ex);
-    // +z face (left on screen) and +x face (right on screen).
-    faceZ(out, x0, x1, y0, y1, z1, ramp, left, key, ex);
-    faceX(out, x1, z0, z1, y0, y1, ramp, right, key, ex);
-    if (b.h >= 6) {
-      // Bevel under the rim (lit) and a shaded foot.
-      faceZ(out, x0, x1, y0, y0 + 2, z1, ramp, left + 2, key, ex);
-      faceX(out, x1, z0, z1, y0, y0 + 2, ramp, right + 2, key, ex);
-      faceZ(out, x0, x1, y1 - 2, y1, z1, ramp, left - 1, key, ex);
-      faceX(out, x1, z0, z1, y1 - 2, y1, ramp, right - 1, key, ex);
-    }
+    const rm = o.rim ?? 2;
+    poly(out, octagon(b, c, 0, y0), ramp, rim, key, ex);
+    if (x1 - x0 > rm * 2 + c * 2 + 2) poly(out, octagon(b, c, rm, y0), ramp, top, key, ex);
+    if (o.patch) poly(out, octagon(b, c + 3, o.patch, y0), ramp, rim, key, ex);       // the lighter middle of the cap
+    sides(out, b, c, y0, y1, ramp, [left, corner, right], key, ex);
+    sides(out, b, c, y0, y0 + 1, ramp, [rim, rim, left + 1], key, ex);
+    if (b.h >= 8) sides(out, b, c, y1 - 2, y1, ramp, [left - 1, left, right - 1], key, ex);
     return key;
   }
 
-  // A stud on a level plane: a 4 px head with a shade under it.
-  function stud(out, x, y, z, ramp, base, zz, height) {
-    const px = sx(x, z), py = Math.round(sy(x, y, z));
-    out.push({ type: 'rbox', x: px, y: py + 1, w: 4, h: 2, r: 1, ramp: LOOK.copperLo, step: B(5), normalMode: 'flat', z: zz, height, mask: 'noshadow' });
-    out.push({ type: 'rbox', x: px, y: py, w: 4, h: 2, r: 1, ramp, step: B(base), normalMode: 'flat', z: zz, height, mask: 'noshadow' });
+  // A rivet on a level plane: a 3 px disc with a light middle and a shadow pixel under it, toward the camera.
+  function rivet(out, x, y, z, zz, height, ramp = LOOK.copper, body = 4, lit = 7, shade = 2) {
+    const px = Math.round(sx(x, z)), py = Math.round(sy(x, y, z));
+    const ex = { normalMode: 'flat', height, mask: 'noshadow' };
+    out.push({ type: 'rbox', x: px + 0.5, y: py + 2.5, w: 3, h: 1, r: 0, ramp, step: B(shade), z: zz, ...ex });
+    out.push({ type: 'circle', x: px + 0.5, y: py + 0.5, w: 3, ramp, step: B(body), z: zz + 1, ...ex });
+    out.push({ type: 'rbox', x: px + 0.5, y: py + 0.5, w: 1, h: 1, r: 0, ramp, step: B(lit), z: zz + 2, ...ex });
   }
 
-  // A signal channel on a level plane, in world x and z: a dark groove 5 px wide with a 3 px lamp strip in it.
-  // The strip is 3 px wide so the light pass gives it its full halo: two flat rings (API.md, round 4, item 11).
+  // A signal wire on a level plane, in world x and z. Rows on the screen from the top: 2 px of tinted deck, a
+  // 3 px tube (cyan, a white-cyan core, cyan), 1 px of shade under the tube, 2 px of
+  // tinted deck. The tint is flat, one cool step of the deck. The tube and its core are lamps for the halo pass.
+  // The row under the tube is the shade tone of the deck: the tube stands on the deck.
   function wire(out, ax, az, bx, bz, y, z, k = 0.9) {
-    const p0 = P(ax, y, az), p1 = P(bx, y, bz);
+    // Each run is 2 px longer at both ends, so two runs close their corner.
+    const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+    const p0 = P(ax - ux * 2, y, az - uz * 2), p1 = P(bx + ux * 2, y, bz + uz * 2);
     const h = Math.max(0, -y);
-    const strip = (half, ramp, base, zz, extra) => poly(out, [[p0[0], p0[1] - half], [p1[0], p1[1] - half], [p1[0], p1[1] + half], [p0[0], p0[1] + half]], ramp, base, zz, extra);
-    strip(2.5, BRASS, 1, z, { height: h, mask: 'noshadow' });
-    strip(1.5, LOOK.cyan, 5, z + 1, { emissive: { color: CYAN, k }, height: h });
+    const strip = (ya, yb, ramp, base, zz, extra) => poly(out, [[p0[0], p0[1] + ya], [p1[0], p1[1] + ya], [p1[0], p1[1] + yb], [p0[0], p0[1] + yb]], ramp, base, zz, extra);
+    strip(-4, 4, LOOK.deckTint, 4, z, { height: h, id: 'wireTint' });
+    strip(1, 2, DECK, 3, z + 1, { height: h, id: 'wireFoot' });
+    strip(-2, 1, LOOK.cyan, 5, z + 1, { emissive: { color: CYAN, k }, height: h, mask: LAMP_MASK, id: 'wire' });
+    strip(-1, 0, LOOK.cyan, 7, z + 2, { emissive: { color: CYAN, k }, height: h, mask: LAMP_MASK, id: 'wireCore' });
+  }
+  // The drop of a wire over the edge of the slab: the tube runs down the +x face to a socket. The face beside
+  // it is tinted one step (teal on the navy panel).
+  function drop(out, x, z, y1, key) {
+    faceX(out, x, z - 3.5, z + 3.5, 2, y1 + 1, WELL, 5, key, { id: 'dropTint' });
+    faceX(out, x, z - 1.5, z + 1.5, 0, y1, LOOK.cyan, 5, key + 1, { emissive: { color: CYAN, k: 0.9 }, height: 0, mask: LAMP_MASK, id: 'drop' });
+    faceX(out, x, z - 0.5, z + 0.5, 0, y1, LOOK.cyan, 7, key + 2, { emissive: { color: CYAN, k: 0.9 }, height: 0, mask: LAMP_MASK, id: 'dropCore' });
+    faceX(out, x, z - 2.5, z + 2.5, y1, y1 + 2, LOOK.steel, 5, key + 2, { id: 'dropSocket' });
+    // The bend at the edge: a bright node where the tube turns down.
+    const [px, py] = P(x, 0, z);
+    out.push({ type: 'rbox', x: px, y: Math.round(py), w: 4, h: 3, r: 1, ramp: LOOK.cyan, step: B(7), normalMode: 'flat', z: key + 3, mask: LAMP_MASK, emissive: { color: CYAN, k: 0.9 }, id: 'dropNode' });
   }
 
   function buildSlab(out) {
     const { x0, x1, z0, z1, h } = SLAB;
     const ex = { mask: 'outline', material: 1, height: 0 };
-    // Top: a lit rim round a brass plate.
-    ground(out, x0, z0, x1, z1, 0, BRASS, 5, KEY, ex);
-    ground(out, x0 + 3, z0 + 3, x1 - 3, z1 - 3, 0, BRASS, 4, KEY, ex);
-    // The far end plate is in shade: one step down, to the cool grey (palette fog, as the reference fades).
-    ground(out, x0 + 3, z0 + 3, x1 - 3, -165, 0, BRASS, 3, KEY, ex);
+    const top = { x0: x0 + 2, z0: z0 + 2, x1: x1 - 2, z1: z1 - 2 };
+    // Top: a lit lip round the deck plate. The deck is the light olive-gold step.
+    ground(out, x0, z0, x1, z1, 0, DECK, 5, KEY, ex);
+    ground(out, top.x0, top.z0, top.x1, top.z1, 0, DECK, 4, KEY, ex);
     // Plate seams: a dark groove with a lit far edge. Each plate has a thin inset line, as the reference plates.
     const seams = [-165, -55, 55, 165];
     for (const z of seams) {
-      ground(out, x0 + 3, z, x1 - 3, z + 1.5, 0, BRASS, 2, KEY, ex);
-      ground(out, x0 + 3, z - 1.5, x1 - 3, z, 0, BRASS, 5, KEY, ex);
+      ground(out, top.x0, z, top.x1, z + 1.5, 0, DECK, 3, KEY, ex);
+      ground(out, top.x0, z - 1.5, top.x1, z, 0, DECK, 5, KEY, ex);
     }
-    const ends = [z0 + 3, ...seams, z1 - 3];
+    const ends = [top.z0, ...seams, top.z1];
     for (let i = 0; i < ends.length - 1; i++) {
-      const a = ends[i] + 9, b = ends[i + 1] - 9, base = i === 0 ? 3 : 4;
+      const a = ends[i] + 9, b = ends[i + 1] - 9, base = 4;
       if (b - a < 20) continue;
-      ground(out, x0 + 12, a, x1 - 12, b, 0, BRASS, base - 1, KEY, ex);
-      ground(out, x0 + 13.5, a + 1.5, x1 - 12, b, 0, BRASS, base, KEY, ex);
+      ground(out, x0 + 12, a, x1 - 12, b, 0, DECK, base - 1, KEY, ex);
+      ground(out, x0 + 13.5, a + 1.5, x1 - 12, b, 0, DECK, base, KEY, ex);
     }
-    // Side faces: a brass frame with dark teal wells and rivets (the reference has navy panels in a brass frame).
-    faceZ(out, x0, x1, 0, h, z1, BRASS, 4, KEY, ex);
-    faceX(out, x1, z0, z1, 0, h, BRASS, 3, KEY, ex);
-    faceZ(out, x0, x1, 0, 2, z1, BRASS, 5, KEY, ex);
-    faceX(out, x1, z0, z1, 0, 2, BRASS, 5, KEY, ex);
-    faceX(out, x1, z0, z1, h - 2, h, BRASS, 2, KEY, ex);
-    faceZ(out, x0, x1, h - 2, h, z1, BRASS, 3, KEY, ex);
+    // Light on the deck: flat shapes with hard edges. The pool in front of the stack, then the glossy streak.
+    // Both use the lit ramp, whose shadow colours are the deck's, so a key shadow cuts through them as one shape.
+    const lit = { height: 0, material: 2 };
+    disc(out, SOLID_POOL.x, SOLID_POOL.z, SOLID_POOL.r, SOLID_POOL.sides, top, 0, LIT, 5, KEY + 1, { ...lit, id: 'stackPool' });
+    for (const [dz, wd] of SOLID_STREAK.bands) {
+      const a = SOLID_STREAK.z + dz, b = a + SOLID_STREAK.skew;
+      poly(out, [P(top.x0, 0, a), P(top.x1, 0, b), P(top.x1, 0, b + wd), P(top.x0, 0, a + wd)], LIT, 5, KEY + 1, { ...lit, id: 'streak' });
+    }
+    // Side faces: a frame in the shade tone of the deck with navy panels and rivets, under a light top lip.
+    faceZ(out, x0, x1, 0, h, z1, DECK, 3, KEY, ex);
+    faceX(out, x1, z0, z1, 0, h, DECK, 3, KEY, ex);
+    faceZ(out, x0, x1, 0, 2, z1, DECK, 6, KEY, ex);
+    faceX(out, x1, z0, z1, 0, 2, DECK, 4, KEY, ex);
+    faceX(out, x1, z0, z1, h - 2, h, DECK, 2, KEY, ex);
+    faceZ(out, x0, x1, h - 2, h, z1, DECK, 2, KEY, ex);
     for (let z = -220; z < 220; z += 110) {
       const a = z + 9, b = z + 101;
-      faceX(out, x1, a, b, 5, h - 4, WELL, 4, KEY, ex);
-      faceX(out, x1, a, b, 5, 7, WELL, 1, KEY, ex);                 // the shade under the upper lip
-      faceX(out, x1, a, b, h - 5, h - 4, WELL, 6, KEY, ex);         // the lit lower lip
+      faceX(out, x1, a, b, 5, h - 4, WELL, 2, KEY, ex);
+      faceX(out, x1, a, b, 5, 7, WELL, 0, KEY, ex);                 // the shade under the upper lip
+      faceX(out, x1, a, b, h - 5, h - 4, WELL, 4, KEY, ex);         // the lit lower lip
       for (const zz of [z + 4, z + 106]) {
         const [px, py] = P(x1, h / 2, zz);
-        out.push({ type: 'rbox', x: px, y: Math.round(py), w: 2, h: 2, r: 0, ramp: BRASS, step: B(5), normalMode: 'flat', z: KEY + 1 });
+        out.push({ type: 'rbox', x: px, y: Math.round(py), w: 2, h: 2, r: 0, ramp: DECK, step: B(5), normalMode: 'flat', z: KEY + 1 });
       }
     }
-    faceZ(out, x0 + 8, x1 - 8, 5, h - 4, z1, WELL, 4, KEY, ex);
-    faceZ(out, x0 + 8, x1 - 8, 5, 7, z1, WELL, 1, KEY, ex);
-    // Signal channels on the top plane, as in the reference. The two near ones start at the contact pads.
-    const wires = [[[-14, -24], [-14, 8], [20, 8], [20, 60], [-22, 60], [-22, 216]], [[14, -24], [14, 8]], [[26, 216], [26, 150], [-6, 150], [-6, 110]],
-      [[-14, -110], [-14, -160], [30, -160], [30, -216]], [[10, -110], [10, -130], [40, -130]]];
-    for (const w of wires) for (let i = 0; i < w.length - 1; i++) wire(out, w[i][0], w[i][1], w[i + 1][0], w[i + 1][1], 0, KEY + 3);
-    // One lead also runs to the edge and down the side of the slab, as in the reference: a lamp strip on the +x face.
-    wire(out, 20, 8, x1, 8, 0, KEY + 3);
-    faceX(out, x1, 6.5, 9.5, 0, h - 3, LOOK.cyan, 5, KEY + 5, { emissive: { color: CYAN, k: 0.9 }, height: 0 });
-    // Copper studs along both long edges.
-    for (let z = -200; z <= 200; z += 40) for (const x of [-45, 45]) stud(out, x, 0, z, LOOK.copper, 6, KEY + 6, 0);
+    faceZ(out, x0 + 8, x1 - 8, 5, h - 4, z1, WELL, 2, KEY, ex);
+    faceZ(out, x0 + 8, x1 - 8, 5, 7, z1, WELL, 0, KEY, ex);
+    // Signal wires on the deck, as in the reference. The two near ones start at the contact pads.
+    const wires = SOLID_WIRES;
+    for (const w of wires) for (let i = 0; i < w.length - 1; i++) wire(out, w[i][0], w[i][1], w[i + 1][0], w[i + 1][1], 0, KEY + 2);
+    // Two leads run to the edge and drop down the side of the slab, as in the reference.
+    for (const z of SOLID_LEADS) { wire(out, 20, z, x1 - 2, z, 0, KEY + 2); drop(out, x1, z, h - 5, KEY + 5); }
+    // Rivets along both long edges.
+    for (let z = -200; z <= 200; z += 40) for (const x of [-44, 44]) rivet(out, x, 0, z, KEY + 8, 0);
   }
 
   function buildStack(out) {
@@ -319,22 +410,25 @@ export function createSolidView() {
       const y0 = top - h;
       const b = { x0: x0 - grow, x1: x1 + grow, z0: z0 - grow, z1: z1 + grow, y0, h };
       if (kind === 'glow') {
-        // A glowing gap between two plates. It is inset, so the plates overhang it.
+        // Glowing glass between two plates. It is inset, so the plates overhang it: cyan, with a dark row under
+        // the plate above it and a bright core line in the middle.
         const k = Math.round(4 * (-70) - 2 * (y0 + h / 2));
-        const ex = { emissive: { color: CYAN, k: 0.9 }, height: Math.min(63, -y0), mask: 'noshadow' };
-        faceZ(out, b.x0, b.x1, y0, top, b.z1, LOOK.cyan, 6, k, ex);
-        faceX(out, b.x1, b.z0, b.z1, y0, top, LOOK.cyan, 4, k, ex);
+        const ex = { emissive: { color: CYAN, k: 0.9 }, height: Math.min(63, -y0), mask: LAMP_MASK, id: 'glass' };
+        const mid = y0 + Math.floor(h / 2);
+        sides(out, b, CUT, y0, top, LOOK.cyan, [4, 5, 2], k, ex);
+        sides(out, b, CUT, y0, y0 + 1, LOOK.cyan, [2, 4, 0], k, { ...ex, emissive: null, id: 'glassShade' });
+        sides(out, b, CUT, mid - 1, mid + 1, LOOK.cyan, [7, 7, 5], k, { ...ex, id: 'glassCore' });
       } else {
-        box(out, b, { look: kind, material: 10 + i, rim: kind === 'cap' ? 4 : 3 });
+        plate(out, b, { look: kind, material: 10 + i, patch: kind === 'cap' ? 14 : 0 });
       }
       top = y0; i++;
     }
-    // Studs on the cap, as in the reference.
-    for (const [x, z] of [[-24, -94], [0, -94], [24, -94], [-12, -70], [12, -70], [-24, -46], [0, -46], [24, -46]]) stud(out, x, -78, z, LOOK.copper, 7, 4 * (x + z) + 600, 63);
-    // Two contact pads on the copper block: a dark housing with a lit window. Each feeds a channel on the slab.
+    // Rivets on the cap, as in the reference: a ring of 8 round the lighter middle.
+    for (const [x, z] of [[-24, -94], [0, -98], [24, -94], [-28, -70], [28, -70], [-24, -46], [0, -42], [24, -46]]) rivet(out, x, -78, z, 4 * (x + z) + 600, 63, LOOK.copper, 4, 7, 3);
+    // Two contact pads on the copper block: a dark housing with a lit window. Each feeds a wire on the slab.
     for (const x of [-14, 14]) {
-      box(out, { x0: x - 7, x1: x + 7, z0: -38, z1: -29, y0: -14, h: 10 }, { look: 'pad', material: 30, zOff: 8, rim: 2 });
-      const [px, py] = P(x, -9, -29);
+      plate(out, { x0: x - 7, x1: x + 7, z0: -38, z1: -29, y0: -12, h: 8 }, { look: 'pad', material: 30, zOff: 8, rim: 2, cut: 1 });
+      const [px, py] = P(x, -8, -29);
       out.push({ type: 'rbox', x: px, y: Math.round(py), w: 6, h: 3, r: 1, ramp: LOOK.cyan, step: B(6), normalMode: 'flat', mask: 'noshadow', z: 4 * (x - 33) + 40, emissive: { color: CYAN, k: 0.9 } });
     }
     // The caster of the key light: the footprint of the stack body on the slab, in screen px.
@@ -342,30 +436,45 @@ export function createSolidView() {
     const q = [P(x0 - g, 0, z0 - g), P(x1 + g, 0, z0 - g), P(x1 + g, 0, z1 + g), P(x0 - g, 0, z1 + g)];
     stackOcc.x = c[0]; stackOcc.y = c[1];
     for (let j = 0; j < 4; j++) { stackOcc.pts[j * 2] = q[j][0] - c[0]; stackOcc.pts[j * 2 + 1] = q[j][1] - c[1]; }
-    // The pool of light in front of the stack (the glow of its gaps on the slab).
-    const f = P(0, 0, z1 + 34);
-    stackPool.x = f[0]; stackPool.y = f[1] - 1;
   }
 
-  // Far beams: other lines of the same metal layer, deep behind the slab. Flat dark colours (palette fog).
+  // The backdrop: four flat teal steps (a base and three ellipses, lightest behind the stack). No dither: a step
+  // edge is a hard line. It follows a part of the camera move (SOLID_BACK.follow).
   function buildBack(out, tag) {
     const cx = cam0x + W / 2, cy = cam0y + H / 2;      // screen centre at the spawn point
-    const r0 = { type: 'rbox', x: cx, y: cy, w: W * 3, h: H * 3, r: 0, palette: '#12303a', normalMode: 'flat', z: -2000 };
-    out.push(r0); tag(r0, 0);
-    const beam = (ox, oy, wdt, f, top, side, lit) => {
-      const a = out.length;
-      const q = (x, y, z) => [sx(x, z) + ox, sy(x, y, z) + oy];
-      poly(out, [q(-wdt, 0, -700), q(wdt, 0, -700), q(wdt, 0, 700), q(-wdt, 0, 700)], top, 0, -1990);
-      poly(out, [q(wdt, 0, -700), q(wdt, 0, 700), q(wdt, 14, 700), q(wdt, 14, -700)], side, 0, -1990);
-      poly(out, [q(wdt - 2, 0, -700), q(wdt, 0, -700), q(wdt, 0, 700), q(wdt - 2, 0, 700)], lit, 0, -1989);
-      for (let i = a; i < out.length; i++) tag(out[i], f);
-    };
-    beam(-300, 30, 16, 0.3, '#0c1c26', '#08121a', '#1a4350');
-    beam(-190, 110, 22, 0.4, '#0c1c26', '#08121a', '#1a4350');
-    beam(-60, 190, 14, 0.5, '#0c1c26', '#08121a', '#1f5a66');
-    beam(190, -70, 20, 0.3, '#0c1c26', '#08121a', '#1a4350');
-    beam(300, 40, 26, 0.4, '#0c1c26', '#08121a', '#1a4350');
-    beam(400, 150, 18, 0.55, '#0c1c26', '#08121a', '#1f5a66');
+    const r0 = { type: 'rbox', x: cx, y: cy, w: W * 3, h: H * 3, r: 0, palette: SOLID_BACK.steps[0], normalMode: 'flat', z: -2000, id: 'back0' };
+    out.push(r0); tag(r0, SOLID_BACK.follow);
+    SOLID_BACK.rings.forEach(([ex, ey, rx, ry], i) => {
+      const a = ellipse(out, cam0x + ex, cam0y + ey, rx, ry, 32, SOLID_BACK.steps[i + 1], 0, -1999 + i, { id: 'back' + (i + 1) });
+      for (let j = a; j < out.length; j++) tag(out[j], SOLID_BACK.follow);
+    });
+  }
+
+  // Motes: SOLID_MOTES specks at fixed places (a small generator of their own, not the sim rng). 1, 2 and 3 px.
+  function buildMotes() {
+    motes.length = 0;
+    let s = 0x2545f491;
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    for (let i = 0; i < SOLID_MOTES; i++) {
+      const size = i % 7 === 0 ? 3 : (i % 3 === 0 ? 2 : 1);
+      const rec = size === 3
+        ? { type: 'circle', x: 0, y: 0, w: 3, palette: '#bff8ff', normalMode: 'flat', z: -1500, mask: 'noshadow', emissive: { color: CYAN, k: 0.9 }, id: 'mote' }
+        : { type: 'rbox', x: 0, y: 0, w: size, h: size, r: 0, palette: i % 4 === 0 ? '#bff8ff' : CYAN, normalMode: 'flat', z: -1500, mask: 'noshadow', emissive: { color: CYAN, k: size === 2 ? 0.9 : 0.6 }, id: 'mote' };
+      motes.push({ rec, bx: rnd() * (W + 20), by: rnd() * (H + 20), sp: 2 + rnd() * 5, ph: rnd() * 6.283, amp: 1 + rnd() * 3 });
+    }
+  }
+  // Move the motes: a slow rise with a small sway. They follow 30 percent of the camera move.
+  function placeMotes(out) {
+    const cx = Math.round(camera.x), cy = Math.round(camera.y), t = tick / 60;
+    const px = (cx - cam0x) * 0.3, py = (cy - cam0y) * 0.3;
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      let x = (m.bx + Math.sin(t * 0.4 + m.ph) * m.amp - px) % (W + 20), y = (m.by - t * m.sp - py) % (H + 20);
+      if (x < 0) x += W + 20;
+      if (y < 0) y += H + 20;
+      m.rec.x = cx + Math.round(x) - 10; m.rec.y = cy + Math.round(y) - 10;
+      out.push(m.rec);
+    }
   }
 
   function buildStatic() {
@@ -374,6 +483,7 @@ export function createSolidView() {
     buildBack(stBack, tag);
     buildSlab(stWorld);
     buildStack(stWorld);
+    buildMotes();
     // Room lights, moved to screen space once. The light pass works in plan mode here.
     roomLights = room.lights.map((l) => ({ ...l, x: sx(l.x, l.z), y: Math.round((l.x + l.z) / 2), z: Math.max(8, -l.y) }));
   }
@@ -395,50 +505,39 @@ export function createSolidView() {
   }
 
   const org = { x: 0, y: 0 };
-  const toOpts = { zBase: 0, biome: 'B1', squash: null };
-  const lightOpts = { biome: 'B1' };
+  const heroOpts = { zBase: 0, facing: 0, squash: null };
   view.draw = (r, alpha) => {
     placeLayers();
     dyn.length = 0;
+    placeMotes(dyn);
     const h = heroScreen(alpha);
     org.x = Math.round(h.x); org.y = Math.round(h.y);
     const key = Math.round(4 * (h.wx + h.wz) - 2 * h.wy) + 3;
     const pose = anim.pose();
-    toOpts.zBase = key; toOpts.squash = ctrl.state.squash;
-    const hero = anim.toShapes(pose, org, toOpts);
-    for (let i = 0; i < hero.length; i++) {
-      const s = hero[i];
-      if (s.mask === 'outline') s.mask = HERO_MASK; else if (s.mask === 'none' || s.mask == null) s.mask = HERO_FLAT;
-      else if (Array.isArray(s.mask) && s.mask.length === 2 && s.mask[1] === 'occluder') s.mask = HERO_MASK_OCC;
-      // The rig is drawn as a flat elevation. In this projection 1 px of depth is half a px down the screen.
-      // Only the limbs get it, and at most LIMB_MAX px, so a step and an arm swing show from the front and the back.
-      const zb = limbZb.get(s.id);
-      if (zb !== undefined) s.y += Math.max(-LIMB_MAX, Math.min(LIMB_MAX, Math.round((s.z - key - zb) * 0.5 * LIMB_DEPTH)));
-      dyn.push(s);
-    }
-    // The surface under the hero takes its shadows and its pool of light.
+    heroOpts.zBase = key; heroOpts.facing = facing; heroOpts.squash = ctrl.state.squash;
+    const hero = hero3d.build(pose, org, heroOpts);
+    for (let i = 0; i < hero.length; i++) dyn.push(hero[i]);
+    // The surface under the hero takes its shadows.
     const gy = surfaceUnder(h.wx, h.wz, h.wy);
     const onGround = gy !== null && gy - h.wy < 90;
     lights.length = 0;
     for (let i = 0; i < roomLights.length; i++) lights.push(roomLights[i]);
-    lights.push(stackPool);
     if (onGround) {
       const lift = gy - h.wy;
       const gx = Math.round(sx(h.wx, h.wz)), gsy = Math.round(sy(h.wx, gy, h.wz));
-      // Contact shadow: under the feet, 1 px toward the camera.
-      shadowRec.x = gx - 1; shadowRec.y = gsy + 1;
-      shadowRec.z = key - 2; shadowRec.height = Math.min(63, Math.max(0, -gy));
+      const onDeck = gy > -1;
+      // Contact shadow: under the feet, as wide as the body. On the cap of the stack it is the dark copper.
+      shadowRec.x = gx; shadowRec.y = gsy;
+      shadowRec.ramp = onDeck ? DECK : LOOK.copper; shadowRec.step = onDeck ? B(2) : B(3);
+      shadowRec.z = key - 6; shadowRec.height = Math.min(63, Math.max(0, -gy));
       dyn.push(shadowRec);
       // The caster of the key light follows the feet. Only on the slab: the stack is noshadow.
-      heroOcc.x = gx; heroOcc.y = gsy; heroOcc.height = gy > -1 ? Math.max(0, 30 - lift) : 0;
+      heroOcc.x = gx; heroOcc.y = gsy; heroOcc.height = onDeck ? Math.max(0, 30 - lift) : 0;
     } else heroOcc.height = 0;
-    parts.draw(partRecs);
-    for (let i = 0; i < partRecs.length; i++) dyn.push(partRecs[i]);
-    partRecs.length = 0;
-    const hl = anim.toLights(pose, org, lightOpts);
-    for (let i = 0; i < hl.length; i++) { const l = hl[i]; l.z = Math.max(l.z || 0, 20); lights.push(l); }
+    const hl = hero3d.lights(pose, org, heroOpts);
+    for (let i = 0; i < hl.length; i++) lights.push(hl[i]);
     if (view.extras) view.extras(dyn, lights);   // shell hook: ports, caches, messages (game.js)
-    frame.camera.x = camera.x; frame.camera.y = camera.y; frame.time = tick / 60;
+    frame.camera.x = camera.x + view.shakeX; frame.camera.y = camera.y + view.shakeY; frame.time = tick / 60;
     r.begin(frame);
     r.drawShape(stBack);
     r.drawShape(stWorld);
@@ -450,13 +549,16 @@ export function createSolidView() {
     const s = ctrl.state;
     return {
       view: 'solid', room: room.id, tick, seed: ctx.core.rng.seed,
-      hero: { x: Math.round(s.x * 100) / 100, y: Math.round(s.y * 100) / 100, z: Math.round(s.z * 100) / 100, vx: s.vx, vy: s.vy, hp: s.hp, ground: s.ground, rolling: s.rolling, clip: curClip },
-      camera: { x: camera.x, y: camera.y }, lights: room.lights.length + 2, particles: 0, entities: [], doors: [], biome: 'B1',
+      hero: { x: Math.round(s.x * 100) / 100, y: Math.round(s.y * 100) / 100, z: Math.round(s.z * 100) / 100, vx: s.vx, vy: s.vy, hp: s.hp, ground: s.ground, rolling: s.rolling, clip: curClip, facing },
+      camera: { x: camera.x, y: camera.y }, lights: room.lights.length + 2, particles: motes.length, entities: [], doors: [], biome: 'B1',
     };
   };
-  view.reset = () => { const sp = room.entities.find((e) => e.type === 'spawn').args.px; ctrl.spawn(sp[0], sp[1], sp[2]); };
+  // Back to the spawn point, facing the camera again.
+  view.reset = () => { const sp = room.entities.find((e) => e.type === 'spawn').args.px; ctrl.spawn(sp[0], sp[1], sp[2]); facing = 0; };
   view.spawnAt = (x, y, z) => ctrl.spawn(x, y, z);
+  view.roomData = () => room;
   view.hero = () => ctrl.state;
+  view.facing = () => facing;
   view.staticCount = () => stBack.length + stWorld.length;
   return view;
 }

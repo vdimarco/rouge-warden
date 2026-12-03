@@ -359,4 +359,14 @@ export default {
   "B2"
  ],
  "role": "enemy"
+ ,"variants": {
+  "B1": {
+   "OUT": "#3a1d10",
+   "V_1": "#3a1d10",
+   "V_2": "#6b3216",
+   "V_3": "#a2501f",
+   "V_4": "#ff8fb0",
+   "W": "#fff3c8"
+  }
+ }
 };

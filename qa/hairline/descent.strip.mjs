@@ -1,6 +1,6 @@
 // Frame strips of the descent, through the game renderer and the lighting module. Needs the site on 8765.
 //   CHROME=/opt/pw-browsers/chromium NODE_PATH=qa/browser/node_modules node qa/hairline/descent.strip.mjs
-// Env: OUT (folder, default games/hairline/refs/round4), SITE_URL, CHROME, FRAMES (default 10 for each strip),
+// Env: OUT (folder, default games/hairline/refs/round5), SITE_URL, CHROME, FRAMES (default 10 for each strip),
 //      ONLY (comma list of strip names), GL=0 (use the canvas 2D preview), SINGLES=1 (also save each frame at 3x).
 // A strip is FRAMES pictures of one segment at even steps of its own time u, 2 in a row, each 480 x 270 at 2x,
 // with u, the tick of the game's play (264 ticks with the lead-in, 180 without) and the scale under each picture. Time is stepped. There is no wall time.
@@ -13,7 +13,7 @@ const require = createRequire(new URL('../browser/', import.meta.url));
 const { chromium } = require('playwright');
 
 const ROOT = new URL('../../', import.meta.url).pathname;
-const OUT = process.env.OUT || path.join(ROOT, 'games/hairline/refs/round4');
+const OUT = process.env.OUT || path.join(ROOT, 'games/hairline/refs/round5');
 const BASE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const FRAMES = Number(process.env.FRAMES || 10);
 const GL = process.env.GL !== '0';
@@ -73,7 +73,7 @@ for (const S of STRIPS) {
       g.fillStyle = '#e8e4dc';
       g.fillText(`${fr.state.hop}  u ${u.toFixed(3)}  tick ${Math.round(t * (S.lead ? 264 : 180))}/${S.lead ? 264 : 180}  ${fr.state.nmPerPx.toFixed(fr.state.nmPerPx < 10 ? 2 : 0)} nm/px  bar ${fr.hud.ruler.label}  ${fr.state.palette}` +
         (fr.state.swap ? `  swap ${fr.state.swap.done}/5` : '') + (fr.state.window ? `  window ${fr.state.window.open.toFixed(2)}` : ''), x + 2, y + H * sc + 1);
-      const pp = (232 * W + 14) * 4;                             // inside the ruler panel
+      const pp = (8 * W + 472) * 4;                              // inside the ruler panel (round 5: one row at the top right)
       info.push({ panel: (px[pp] << 16) | (px[pp + 1] << 8) | px[pp + 2], u, t, hop: fr.state.hop, s: fr.state.nmPerPx, colours: seen.size, sum, shapes: fr.shapes.length, bar: fr.hud.ruler.label });
       if (singles) { const one = document.createElement('canvas'); one.width = W * 3; one.height = H * 3; const og = one.getContext('2d'); og.imageSmoothingEnabled = false; og.drawImage(tmp, 0, 0, W * 3, H * 3); shots.push(one.toDataURL('image/png')); }
     }

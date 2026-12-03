@@ -54,18 +54,18 @@ Trued up in the audit of 2026-12-03 (`games/hairline/docs/AUDIT.md`, finding D4)
 - [x] 6.4 Room editor and schema validator (`hairline.room/1`) (`tools.room.test`, `tools.e2e`)
 - [x] 6.5 Level validator (fixed point reachability, softlock check) (`tools.level.test`)
 - [ ] 6.6 Perf HUD. The module is built and tested in node (`tools.bot.test`). It is not wired into the game
-- [ ] 6.7 Bot player. The policy and runner are built and tested (`tools.bot.test`). There is no slice for it to play
+- [ ] 6.7 Bot player. The policy and runner are built and tested (`tools.bot.test`). Round 5: `game/bot.js` plays the slice rooms (`game.bot.test`, `__hl.bot` in `play.e2e`); the tools bot is still not wired to the page
 
-## 7. Content (nothing built; the page is a tech demo with three demo rooms)
+## 7. Content (round 5: a playable slice of three rooms; see section 12)
 - [ ] 7.1 Hub: Scribe Lane strip at the die edge
 - [ ] 7.2 B1 rooms (10), B2 rooms (10), B3 rooms (6 plus arena)
-- [ ] 7.3 4 enemies, 1 boss (Latch-up), 4 weapons, 7 items
+- [ ] 7.3 4 enemies, 1 boss (Latch-up), 4 weapons, 7 items. Round 5: the 4 enemies and Latch-up are in the slice (`game.enemies.test`, `game.boss.test`, `play.e2e`). One weapon (the needle) and the flask only
 - [ ] 7.4 Shrink abilities, print ports (demo only: two print ports and two pattern caches in the demo rooms, `descent.game.e2e`; the real source of an ability is an elite, and none exists)
-- [ ] 7.5 Codex entries with sources
-- [ ] 7.6 Save and run loop (save built and tested: `core/save.js`, key `hairline.save.v1`; no run loop)
-- [ ] 7.7 Combat (attack, parry, damage), HUD, doors
-- [ ] 7.8 Touch controls and gamepad
-- [ ] 7.9 Sound
+- [ ] 7.5 Codex entries with sources. Round 5: `ui/codex-data.js` and the codex screen are built and unlock on kills and rooms; `c_plasma` stays hidden (unverified); the full entry list is not written
+- [x] 7.6 Save and run loop Done for the slice: `ui/save.js` (key `hairline.save.v2`), title, run, death, lot report, new run (`ui.test`, `play.e2e`)
+- [ ] 7.7 Combat (attack, parry, damage), HUD, doors. Round 5: combat and HUD are built and wired (`game.*.test`, `ui.test`, `play.e2e`). No doors: the rooms are joined by the print ports only
+- [x] 7.8 Touch controls and gamepad Done: `ui/touch.js`, `ui/input.js`; layouts at 390x844, 320x568 and 844x390 in `play.e2e` and `ui.e2e`. Not run on a real phone or a real pad
+- [x] 7.9 Sound Done: `audio/` wired to the game events, starts on the first key or tap (`audio.test`, `audio.e2e`, `play.e2e`, `qa/arcade/quiet.mjs --only=hairline`). No person listened to it
 
 ## 8. QA
 - [x] 8.1 Node tests for the engine: 14 suites, 250 checks in round 4 (core, render, light, phys, anim, descent, views, side, tools)
@@ -139,3 +139,24 @@ Descent:
 Review:
 - [ ] 11.21 Critic round for round 4 against the locked references
 
+## 12. Round 5 (playable slice)
+- [x] 12.1 Combat core: hero fight state, hit boxes, 4 enemies, Latch-up, run state, bot (`engine/game/`, six `game.*.test` suites)
+- [x] 12.2 UI: HUD, title, pause, settings, controls, codex, death band, lot report, touch, gamepad, save v2 (`engine/ui/`, `ui.test`, `ui.e2e`)
+- [x] 12.3 Audio: effects, beds, music, boss theme, shrink zoom (`engine/audio/`, `audio.test`, `audio.e2e`)
+- [x] 12.4 Wiring: `/hairline/` plays title, side room, P1, plan room, P2, solid room with Latch-up, death, report, restart (`views/game.js`, `views/actors.js`, `play.e2e` 59 checks)
+- [x] 12.5 `?test` keeps the round 4 page; `?test&play` runs the whole game with hooks
+- [x] 12.6 Ramp table 128 rows (a full room passed 64); `render.test` and `light.math.test` assert the new size
+- [ ] 12.7 Latch-up drawn with its own rig in the solid room (it is the stack of the room with light effects; `rig_latchup` is a flat front view)
+- [ ] 12.8 Enemy rigs checked part by part against `enemies_sheet.jpg` (only `killer_particle` was redrawn)
+- [ ] 12.9 No per-frame garbage in the rig animators (`toShapes` makes new records)
+- [ ] 12.10 Runs on a real phone, a real GPU and a real pad; a person listens to the mix
+- [ ] 12.11 Critic round for round 5 against the locked references
+
+## 13. Round 5: integration check
+- [x] 13.1 Every node suite and browser check run after the wiring: 24 node suites (571 checks), 13 browser scripts, `descent.strip`, `quiet.mjs --only=hairline` (35, with `QUIET_URL` on port 8765). All pass; no test was changed in this check
+- [x] 13.2 30 s of stepped play in each view, plain `?test` and `?test&play` with the bot, and 30 s of the normal page with keys: no console error, no page error, 8 draw calls in every frame
+- [x] 13.3 Side, plan, solid and descent compared with `refs/round4/` and the locked references. No view is worse; nothing was reverted
+- [x] 13.4 Final pictures in `refs/round5/`: `side_3x`, `plan_3x`, `solid_3x`, `hero_6x`, `enemies_6x`, six `descent_strip_*`, `hud_*`, `touch_*`
+- [x] 13.5 Specs for the round 5 gameplay, HUD, touch and sound (`specs/gameplay-core/spec.md`)
+- [ ] 13.6 The normal page at 60 fps on a real GPU (in SwiftShader at 1280 x 720 a frame takes about 117 ms)
+- [ ] 13.7 A scripted run through the page that beats Latch-up (the win path is covered by `game.boss.test` in node only)

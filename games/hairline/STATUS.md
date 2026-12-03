@@ -3,18 +3,18 @@
 Read `docs/BRIEF.md` first. Update this file at the end of every round and after every compaction.
 
 ## Round
-Round 4 (2026-12-03): look and descent, second pass. Five agents worked on the light, the plan view, the side view, the solid view and the descent. The integrator ran every test, acted on the cross-scope requests, compared each view with `refs/round3/` and the locked references, and saved `refs/round4/`. No view is worse than round 3, so nothing was reverted. Still to run: the critic for round 4.
-Read `docs/AUDIT.md` right after `docs/BRIEF.md`. The API notes of this round are in `public/hairline/engine/API.md`, sections "Round 4: ..." (the last one, "Round 4: integration", wins).
+Round 5 (2026-12-03): the playable slice. Seven agents built the look passes, combat, UI and audio. The wiring agent joined them on the page. The integrator ran every test, played each view for 30 s, compared each view with `refs/round4/` and the locked references, and saved the final pictures in `refs/round5/`. No view is worse than round 4, so nothing was reverted. Still to run: the critic for round 5.
+Read `docs/AUDIT.md` right after `docs/BRIEF.md`. The API notes are in `public/hairline/engine/API.md`; of the "Round 5: ..." sections the last one, "Round 5: wiring", wins. The check of this round is in `docs/REVIEWS.md` "Round 5, integration check".
 
 ## Phases
 - [x] Phase 1: research. Eight notes in `research/`. Some facts rest on search snippets and are tagged.
 - [x] Phase 2: bible and locked references. 10 fal images locked in `refs/locked/` (anchor, topdown, topdown_mood, transistor3d, hero_sheet, 4 enemies, boss). `F1.jpg` is superseded. No animation clip videos exist (Higgsfield has no credits); clip timing comes from `docs/RIG.md`.
 - [~] Phase 3: engine and tools. Built and tested: core, render, light, phys, anim, descent, views, tools. AUDIT E1 to E8 are fixed. Round 4 added the key light, the cone light, flat halos, the lead-in shot and the hero re-print.
-- [ ] Phase 4: vertical slice content. Nothing built. The page is a tech demo: three demo rooms, two print ports, two pattern caches, the descent between tiers, a save.
-- [~] Phase 5: review loops. One critic round ran (style 5.5, perf 6, spec 5.5). Round 3 look pass, self-scored: side 6.5, plan 6.5, solid 6. No critic has scored round 3 or round 4.
+- [~] Phase 4: vertical slice content. Round 5: `/hairline/` plays one run through three rooms (side, plan, solid) with 4 enemy types, Latch-up, the needle, the flask, HUD, menus, codex, touch, gamepad code, sound and save v2. Missing: the hub, more rooms, doors, elites, 3 weapons, 7 items, a boss rig in the room.
+- [~] Phase 5: review loops. One critic round ran (style 5.5, perf 6, spec 5.5). Round 3 look pass, self-scored: side 6.5, plan 6.5, solid 6. The critic scored round 4: side 7.0, plan 6.0, solid 6.5, hero 6.5, descent 5.5. No critic has scored round 5.
 - [ ] Phase 6: arcade machine in all views, OpenSpec archive, PR screenshots.
 
-## Tests (round 4, after integration, all pass)
+## Tests (round 4, after integration, all pass; the round 5 numbers are in the round 5 section below)
 - Node, 14 suites, 250 checks: anim 42, core 21, descent 32, light.edt 7, light.math 24, phys 36, render 12, side 10, tools.bot 9, tools.clips 7, tools.level 12, tools.mask 8, tools.room 9, views 21. Run: `for f in qa/hairline/*.test.mjs; do node $f || echo FAIL $f; done`.
 - Browser in SwiftShader: `render.e2e` 26, `light.e2e` 96, `views.e2e` 21, `side.e2e` 12, `anim.e2e` 10, `tools.e2e` 6, `descent.game.e2e` 10, `descent.e2e` 5 frames, `descent.strip` 6 strips.
 - Play check under `?test`: 1800 ticks (30 s) with keys in each view, a frame every 6 ticks. No console error and no page error. 8 draw calls in every one of the 300 frames of each view (Low is 7). The normal page ran 18 s with keys: no error, no `__hl`.
@@ -36,6 +36,44 @@ Read `docs/AUDIT.md` right after `docs/BRIEF.md`. The API notes of this round ar
 | Descent: rig swap | fixed | No flash. The hero is printed again from the feet up. |
 | Descent: zoom field | fixed, gaps | Flat tones, a window to the next tier, detail by size. Hop 2 (solid to lattice) is a stub. The descent still builds new arrays and records each frame. |
 
+## Round 5 (2026-12-03): playable slice
+Seven agents built the look passes, `engine/game` (combat, 4 enemies, Latch-up, run, bot), `engine/ui` (HUD, menus, codex, touch, gamepad, save v2) and `engine/audio`. The wiring agent joined them in `views/game.js` and `views/actors.js`. `/hairline/` plays: title, side room, P1, plan room, P2, solid room with Latch-up, death, lot report, new run. `?test` alone is the round 4 page; `?test&play` is the whole game with hooks.
+
+### Tests (round 5, run by the integrator after the wiring, all pass)
+- Node, 24 suites, 571 checks: anim 42, audio 35, core 21, descent 39, game.boss 37, game.bot 30, game.enemies 65, game.hero 36, game.hit 10, game.run 32, light.edt 7, light.math 24, phys 36, plan 9, render 12, side 18, solid 12, tools.bot 9, tools.clips 7, tools.level 12, tools.mask 8, tools.room 9, ui 40, views 21.
+- Browser in SwiftShader: play 59, audio 88, light 96, render 26, views 21, side 18, ui 16, anim 10, solid 10, descent.game 10, plan 9, tools 6, descent 5 frames, descent.strip 6 strips.
+- `QUIET_URL=http://localhost:8765 node qa/arcade/quiet.mjs --only=hairline`: 35 of 35. Without `QUIET_URL` the script looks for port 8912.
+- `node qa/arcade/machines.mjs` was not run: Hairline has no arcade machine yet.
+- Two older tests were edited by the wiring agent for the 128 row ramp table (`render.test`, `light.math.test`). The limit is still tested. The integrator changed no test.
+
+### Play check (integrator)
+- 1800 ticks (30 s) in each view, twice: plain `?test` with keys, and `?test&play` with the bot. A frame every 6 ticks. No console error, no page error. 8 draw calls in every one of the 300 frames of all six runs.
+- CPU time to build a frame (`renderer.stats().cpuMs`), median / p95 / max in ms: side 0.5 / 1.1 / 5.4 (play 0.6 / 1.0 / 2.8), plan 0.5 / 0.9 / 3.3 (play 0.5 / 1.1 / 9.9), solid 0.7 / 1.3 / 4.8 (play 0.8 / 1.5 / 6.7). The sim is about 0.05 ms a tick.
+- One whole frame in SwiftShader on High at 3x with the test readback, median: side 116 ms, plan 90 ms, solid 322 ms. Software numbers.
+- The bot after 30 s: side 3 kills, plan 3 kills, solid 1 kill and Latch-up at 324 of 900. The ramp table used 71, 55 and 58 of 128 rows.
+- The normal page, 1280 x 720, 30 s with real keys (Enter, arrows, J, K, U, Space): no error, no `__hl`. About 9 frames a second in SwiftShader (117 ms a frame).
+
+### Views against round 4 (pictures in `refs/round5/`)
+| View | Verdict | What changed, what is still off |
+|---|---|---|
+| Side | better, kept | Back layers stand behind the play layer, lit back wall, glow clusters, about 60 motes, pipes under the deck. The stage is still a box, not the round drum of `anchor.jpg`. |
+| Plan | better, kept | Lit floor zone, long shadows, lamp wedges, tiled frame, thin traces. The warm pool under the hero is two loud orange discs. |
+| Solid | better, kept | Three-quarter hero with a top face, pale gold deck, cut plate corners, rivets, wire cores, teal backdrop. The hero's back is a blank box and its legs are short. |
+| Descent | better, kept | Room colours in each tier, cuticle scales on the hair, the zoom ends in the plan room, a two-line panel. Hop 2 is a stub. |
+| Enemies | new | Four shapes that read. The killer particle is 12 px wide. The hot carrier is a teardrop, not a comet. |
+| Latch-up | new, gap | The stack of the room with a vent glow, rings and arcs. Not the tower of `boss_latchup.jpg`. No rig in the room. |
+
+### Round 5 gaps
+1. Latch-up has no rig of its own in the solid room. `rig_latchup` is a flat front view; a three-quarter rig is needed.
+2. Only `killer_particle` was redrawn to its locked image. `via_void`, `hot_carrier` and `seu_strike` were compared by eye.
+3. The scripted run through the page does not beat Latch-up. The win path is covered in node only (`game.boss.test`).
+4. The rig animators (`toShapes`) make new records each frame. Only the flat actor records are pooled.
+5. Content: one room per view, no doors, no room graph, no elites, one weapon and the flask, no items, no hub.
+6. Phone layout: at 320 CSS px and ratio 2 the picture is 240 px wide (whole scale 1). At 390 CSS px and ratio 2 the canvas is drawn at scale 2 and CSS shrinks it to 390, so the pixels are not all the same size.
+7. A small grey box shows in the lower left corner of the solid room in play (`hud_solid_1280.png`). The integrator did not find what draws it.
+8. Declined by the wiring agent, open for the lead: a B1 palette swap (B1 stays at 26) and a change of `LOOK.floor`. Open for their owners: poly snap, glow mask, light tint, `keySteps`, a `noshadow` receiver (render, light), pooled `toShapes` (anim).
+9. No critic round for round 5. No arcade machine (phase 6).
+
 ## Open issues
 1. Abilities come from two demo "pattern caches" (`views/common.js` `CACHES`). The design says elites give them. The lead has not confirmed the caches.
 2. Per-frame garbage: the descent (about 2.5 ms a frame in node, up to 9,195 shapes) and the port and cache shapes of the shell build new records each frame. The rule "no per-frame garbage" is not met there.
@@ -51,15 +89,16 @@ Read `docs/AUDIT.md` right after `docs/BRIEF.md`. The API notes of this round ar
 12. `refs/round4/` also holds the agents' work pictures (`side_final_*`, `plan_round4_*`, `solid_round4_*`, `*_demo_*`, `*_plain_*`, `selftest_*`, `descent_lead_in_*`, `descent_swap_*`). They were made before the integration pass: the old floor colour, the top platform under the lamp. The integrator's files are `side_3x.png`, `plan_3x.png`, `solid_3x.png`, `hero_6x.png`, `descent_strip_*.png` and `descent_game_k*.png`.
 
 ## Not verified
-A real GPU, a phone, frame time on an iGPU, sound (none exists), touch (none exists), gamepad, motion sensors. All browser checks ran in SwiftShader. Layouts at 390, 320 and 1280 were checked only by `views.e2e` (canvas size and scale), not by eye.
+A real GPU, a real phone (touch ran in Chromium's emulation only), frame time on an iGPU, a real gamepad, the sound by ear (levels and clipping were measured only), motion sensors. All browser checks ran in SwiftShader. The phone layouts at 390 x 844, 320 x 568 and 844 x 390 were checked by `play.e2e`, `ui.e2e` and by eye on the pictures; 1280 x 720 by eye on `hud_*_1280.png`. `openspec validate` has not run (no CLI), and the change is not archived.
 
 ## Next actions
-1. Round 4 critic: score `refs/round4/` against the locked references.
-2. The lead decides: B2 and B3 palettes for the plan and solid rooms (that would give the solid slab a real brass), and whether the pattern caches stay.
-3. Light owner: let a `noshadow` shape receive the key shadow; a longer key march; frame cost on a real GPU.
-4. Descent owner: pooled buffers for the descent frames; hop 2 art.
-5. Phase 4: rooms, doors, 4 enemies, boss, combat, HUD, codex, touch controls, sound.
-6. Phase 6: arcade machine, layout checks at 390, 320 and 1280.
+1. Round 5 critic: score `refs/round5/` against the locked references.
+2. Latch-up: a three-quarter rig in the solid room, and a scripted run that beats it.
+3. Enemy rigs part by part against their locked images (via void, hot carrier, SEU strike).
+4. The lead decides: the B1 swap and `LOOK.floor`, B2 and B3 palettes for the plan and solid rooms, whether the pattern caches stay.
+5. Anim owner: pooled records in `toShapes`. Descent owner: pooled buffers, hop 2 art.
+6. Content: doors and a room graph, more rooms, elites, weapons, items, the hub.
+7. A real GPU and a real phone run. Then phase 6: arcade machine, layout checks at 390, 320 and 1280, OpenSpec archive.
 
 ## Log
 - Setup: folders, brief, video frames and transcript copied into `games/hairline/refs/video/`.
@@ -68,3 +107,5 @@ A real GPU, a phone, frame time on an iGPU, sound (none exists), touch (none exi
 - Round 3: lead audit (`docs/AUDIT.md`). Old workflow stopped at its review stage.
 - Round 3: fix workflow done (docs, render and light, hero, phys, shell and descent, look). Integrator fixed the descent hero, carrier sizes and the font, checked E1 to E8 and L1 to L7, saved `refs/round3/`.
 - Round 4: light, plan, side, solid and descent agents done. Integrator: the lighting module gets the new ramp rows after every `setPalette`, the lead-in has its own 84 ticks, B1 has two grey-violets (26), the beam of the side lamp is clear, a fall off the solid slab ends at the spawn point, `refs/round4/` saved. Details in `CHANGELOG.md`.
+- Round 5: look passes, combat, UI and audio built by seven agents. Wiring agent: the slice plays end to end, `play.e2e` (59), ramp table 128 rows, `quiet.mjs` entry, `refs/round5/play_*` and `touch_*`. Details in `CHANGELOG.md`.
+- Round 5 integrator: all tests run again (571 node checks, 13 browser scripts, quiet 35), 30 s of play per view with 8 draw calls a frame, views compared with round 4 (all better, nothing reverted), final pictures in `refs/round5/`, specs for HUD and sound, `tasks.md` section 13.

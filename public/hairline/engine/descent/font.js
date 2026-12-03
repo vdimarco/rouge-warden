@@ -47,3 +47,23 @@ export function textShapes(str, x, y, color, sc = 1) {
   }
   return out;
 }
+
+// The same, into `out` with records from an arena (project.js Arena). Makes no array.
+export function textInto(arena, out, str, x, y, color, sc = 1) {
+  let gx = x;
+  for (let ci = 0; ci < str.length; ci++) {
+    const g = glyph(str[ci]);
+    const gw = widthOf(g);
+    for (let r = 0; r < GLYPH_H; r++) {
+      let c = 0;
+      while (c < gw) {
+        if (g[r * gw + c] === '1') {
+          let e = c; while (e < gw && g[r * gw + e] === '1') e++;
+          out.push(arena.rect(gx + c * sc, y + r * sc, (e - c) * sc, sc, color));
+          c = e;
+        } else c++;
+      }
+    }
+    gx += (gw + 1) * sc;
+  }
+}

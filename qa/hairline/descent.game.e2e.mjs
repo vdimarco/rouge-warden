@@ -92,10 +92,11 @@ const page = await open();
   // A key before 0.5 s does not skip.
   s = await step(page, 1, { jump: true });
   assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 21);
-  // Frames: palette colours only (B1 before the swap, B2 after), and the picture changes.
+  // Frames: palette colours only, and the picture changes. Round 5: the plan room is biome B1, so tier B is drawn
+  // in B1 too (round 4 drew it in B2, with magenta-free but foreign colours), and no frame has a banned colour.
   // Round 4: the first descent opens with the hair lead-in (A5). It has its own 84 ticks (1.4 s, to k 84),
   // then the hop runs its 180 ticks from k 84 to 264. The swap of the hop (u 0.56) is at k 185.
-  const b1 = new Set(paletteFor('B1')), b2 = new Set(paletteFor('B2'));
+  const b1 = new Set(paletteFor('B1'));
   s = await step(page, 9);                                    // k 30: in the lead-in
   let seen = await colours(page);
   for (const [h, c] of seen) assert.ok(b1.has(h), `lead-in k 30: colour ${h} (${c} px) is not in B1`);
@@ -121,7 +122,9 @@ const page = await open();
   s = await step(page, 34);                                   // k 203, hop u 0.66: after the swap at 0.56, the card is up
   assert.equal(s.descent.k, 203);
   seen = await colours(page);
-  for (const [h, c] of seen) assert.ok(b2.has(h), `descent k 203: colour ${h} (${c} px) is not in B2`);
+  for (const [h, c] of seen) assert.ok(b1.has(h), `descent k 203: colour ${h} (${c} px) is not in B1`);
+  for (const [h] of seen) assert.ok(!['#6a1a6a', '#c03ab0', '#ff8ae8', '#ff8fb0'].includes(h), 'no magenta: ' + h);
+  assert.ok(seen.has('#433c50') && seen.has('#a2501f'), 'tier B has the floor and the copper of the plan room');
   const hB = await page.evaluate(() => window.__hl.frame().hash);
   assert.notEqual(hA, hB);
   await shot(page, 'descent-1-k203-card');
@@ -132,7 +135,8 @@ const page = await open();
     for (let i = 0; i < px.length; i += 4) { if (hexOf(px, i) === '#0b0d14') panel++; else if (px[i] + px[i + 1] + px[i + 2] > 380) text++; }
     return { panel, text };
   };
-  const card = await inPanel(170, 188, 140, 26), ruler = await inPanel(10, 230, 60, 24);
+  // Round 5: the ruler is one row at the top right (its bar ends at x 468).
+  const card = await inPanel(170, 188, 140, 26), ruler = await inPanel(396, 7, 76, 14);
   assert.ok(card.panel > 2000 && card.text > 150, `tier card not found (${JSON.stringify(card)})`);
   assert.ok(ruler.panel > 700 && ruler.text > 40, `scale ruler not found (${JSON.stringify(ruler)})`);
   s = await step(page, 60);                                   // k 263

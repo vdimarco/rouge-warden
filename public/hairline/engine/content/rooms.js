@@ -69,8 +69,9 @@ export const PLAN_ROOM = {
   legend: PLAN_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 30, y: 17, args: {} }],
   lights: [
-    // Round 4: the plan room has no point light. Its light is the key light of views/plan.js (PLAN_KEY), which
-    // gives flat light and short hard shadows. A lamp here would draw a pool on the floor.
+    // The plan room has no point light. Its light is the key light of views/plan.js (PLAN_KEY) and, since round 5,
+    // flat light shapes on the floor (three floor tones, lamp wedges, the hero's pool). A lamp here would draw a
+    // dithered pool on the floor.
   ],
   doors: [],
   graph: { enter: [], exit: [], links: [] },
@@ -113,6 +114,16 @@ export const LOOK = Object.freeze({
   brass: ['#1a1220', '#2a3238', '#4a555c', '#6e5f52', '#c9b79a', '#ffd08a'],
   // The wells in the side of the slab: dark teal, lighter than the far background beams.
   well: ['#08121a', '#0c1c26', '#1a4350', '#1f5a66'],
+  // Solid view deck (round 5): the top of the slab is the light olive-gold step. B1 and the shared set have no
+  // olive, so that step is the warm shell mid #c9b79a. As 8 steps: 0 line, 1 and 2 #4a555c, 3 #6e5f52, 4 #c9b79a
+  // (the deck), 5 and 6 #ffd08a (lips, lit edges), 7 #f2e6d0. A key shadow on the deck is #6e5f52 at its tip and
+  // #4a555c in its core.
+  deck: ['#3a1d10', '#4a555c', '#6e5f52', '#c9b79a', '#ffd08a', '#f2e6d0'],
+  // Light that lies on the deck as a flat shape (the pool in front of the stack, the glossy streak): #ffd08a.
+  // Its two shadow colours are the deck's, so a key shadow cuts through lit and unlit deck as one shape.
+  deckLit: ['#3a1d10', '#4a555c', '#6e5f52', '#ffd08a', '#ffd08a', '#ffd08a'],
+  // The deck beside a signal wire: one flat cool step (#b6c2c6). In a key shadow it falls to the steel greys.
+  deckTint: ['#3a1d10', '#4a555c', '#7d8a90', '#b6c2c6', '#b6c2c6', '#b6c2c6'],
 });
 
 export const ROOMS = { demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };

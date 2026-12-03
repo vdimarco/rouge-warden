@@ -4,7 +4,7 @@
 import { paletteFor, hexToRgb } from '../core/config.js';
 
 export const STEPS = 8;
-export const ROWS = 64;
+export const ROWS = 128;   // rows are stored in 8 bits of the G-buffer, so 256 is the hard limit
 
 const norm = (h) => String(h).toLowerCase();
 
@@ -51,7 +51,7 @@ export function rampTo8(hexes) {
   return out;
 }
 
-// Row table. Holds up to 64 rows of 8 colours. Hex in, row index out.
+// Row table. Holds up to 128 rows of 8 colours. Hex in, row index out.
 export function createRampTable(paletteId, opts = {}) {
   const strict = !!opts.strict; // strict: throw if a hex is not in the palette
   let pal = paletteFor(paletteId).map(norm);
@@ -159,7 +159,7 @@ export function createRampTable(paletteId, opts = {}) {
     },
     // Rows as hex arrays (8 steps each). The lighting module builds its own ramp texture from them.
     rowsHex() { return rows.map((r) => r.slice()); },
-    // RGBA8 data for the ramp texture: 8 wide, 64 tall.
+    // RGBA8 data for the ramp texture: 8 wide, ROWS tall.
     rampData() {
       const d = new Uint8Array(STEPS * ROWS * 4);
       for (let r = 0; r < rows.length; r++) {

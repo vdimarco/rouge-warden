@@ -46,12 +46,12 @@ export const ROLES = {
   epi: {
     B1: ['#6b3216', '#a2501f', '#ff5a2a', '#ffd36b'],
     B2: ['#2a1458', '#4a2a9a', '#7a52e0', '#b49cff'],
-    B3: ['#6a1a6a', '#c03ab0', '#ff8ae8', '#ffc46a'],
+    B3: ['#5a5240', '#ff7a2a', '#ffc46a', '#fff0c0'],
   },
-  // hair (keratin): a dark brown hair with tan lights. Browner and darker than the copper pad, so the two do not
-  // merge, and darker than the hero shell, so the hero reads in front of it. (Round 3 used the copper ramp.)
+  // hair (keratin): two browns for the cuticle scales, a red-brown for a scale in the highlight band and a tan for
+  // the lit free edge of a scale. Darker than the copper pad, and darker than the hero shell.
   hair: {
-    B1: ['#3a1d10', '#6b3216', '#6e5f52', '#c9b79a'],
+    B1: ['#3a1d10', '#6b3216', '#a2501f', '#c9b79a'],
     B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
     B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
   },
@@ -60,6 +60,45 @@ export const ROLES = {
     B1: ['#a2501f', '#f2a24a', '#ffd36b', '#fff3c8'],
     B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
     B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // Round 5. Each tier is drawn with the colours of the room it ends in. The three demo rooms are biome B1
+  // (content/rooms.js), so these B1 rows are the ramps of those rooms (LOOK in content/rooms.js, PLAN_LOOK in
+  // views/plan.js). The B2 and B3 rows are stand-ins from those palettes for a room of another biome.
+  // floor of the plan room: key shadow, along the frame, mid zone, centre zone
+  floor: {
+    B1: ['#1a1220', '#2b2536', '#433c50', '#4a555c'],
+    B2: ['#05060d', '#11162b', '#1a2140', '#242d56'],
+    B3: ['#03030a', '#0d0f2a', '#151a44', '#1f2660'],
+  },
+  // traces on the plan floor: dark red copper, a pad tone and a glint
+  trace: {
+    B1: ['#3a1d10', '#6b3216', '#a2501f', '#d9772c'],
+    B2: ['#2a1458', '#5c4310', '#a67a1e', '#e0b040'],
+    B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // the frame of a plan room: recessed panel, body, raised tile, lit edge
+  frame: {
+    B1: ['#6b3216', '#a2501f', '#d9772c', '#f2a24a'],
+    B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
+    B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // the slab of the solid room (LOOK.deck): seam, side, deck, rim and lit pool
+  brass: {
+    B1: ['#4a555c', '#6e5f52', '#c9b79a', '#ffd08a'],
+    B2: ['#1a2140', '#34406e', '#46568c', '#8497c4'],
+    B3: ['#1f2660', '#5a5240', '#8e8466', '#c8bc90'],
+  },
+  // the plates of the stack: shade side, lit side, top, cap
+  plate: {
+    B1: ['#6b3216', '#a2501f', '#d9772c', '#f2a24a'],
+    B2: ['#5c4310', '#a67a1e', '#e0b040', '#ffe08a'],
+    B3: ['#5a5240', '#8e8466', '#c8bc90', '#ffc46a'],
+  },
+  // teal: the wells in the side of the slab, the teal plate, the backdrop of the solid room
+  well: {
+    B1: ['#0c1c26', '#12303a', '#1a4350', '#1f5a66'],
+    B2: ['#0a0d1c', '#11162b', '#1a2140', '#242d56'],
+    B3: ['#07071a', '#0d0f2a', '#151a44', '#1f2660'],
   },
   // far layer: the package cavity behind the scene, two steps above the clear colour
   far: {
@@ -111,3 +150,5 @@ export function shadeOf(n) {
   const d = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
   return d < 0 ? 0 : d < 0.5 ? 1 : d < 0.95 ? 2 : 3;
 }
+// The colours of one palette that no descent record may use (the round 4 critic: magenta is not in a room).
+export const BANNED = Object.freeze(['#6a1a6a', '#c03ab0', '#ff8ae8', '#ff8fb0']);
