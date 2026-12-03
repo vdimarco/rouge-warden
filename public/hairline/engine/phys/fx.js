@@ -43,6 +43,13 @@ export function createVerletChain({ n = 10, stick = 3, iters = 6, damp = 0.985, 
     const tx = Math.floor(x[i] / T), ty = Math.floor(y[i] / T);
     if (!world.solidAt(tx, ty)) return;
     const l = tx * T, t = ty * T;
+    // Leave by the side the point came from. If it started inside, leave by the nearest free side.
+    const ptx = Math.floor(px[i] / T), pty = Math.floor(py[i] / T);
+    if (ptx !== tx || pty !== ty) {
+      const sx = Math.sign(ptx - tx), sy = Math.sign(pty - ty);
+      if (sy !== 0 && sx === 0 && !world.solidAt(tx, ty + sy)) { y[i] = sy < 0 ? t - 0.01 : t + T + 0.01; return; }
+      if (sx !== 0 && sy === 0 && !world.solidAt(tx + sx, ty)) { x[i] = sx < 0 ? l - 0.01 : l + T + 0.01; return; }
+    }
     let best = Infinity, bx = x[i], by = y[i];
     const tryD = (d, nx, ny, free) => { if (free && d < best) { best = d; bx = nx; by = ny; } };
     tryD(x[i] - l, l - 0.01, y[i], !world.solidAt(tx - 1, ty));
