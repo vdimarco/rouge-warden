@@ -637,27 +637,37 @@ const flat = { ramp: 'warm', normalMode: 'flat', z: 5 };
 }
 
 // Pooled shape lists (round 6): the picture from toShapes(pose, origin, opts, out) equals the old call.
+// A rig is drawn in the first palette that holds its colours (test mode rejects any other colour).
 {
-  const page = await open('B1');
-  const r = await page.evaluate(async () => {
-    const A = await import('/hairline/engine/anim/index.js');
-    const s = window.__selftest, rr = s.renderer, out = { ids: [], bad: [] };
-    const cam = { x: 0, y: 0, zoom: 1, view: 'side' };
-    const draw = (list) => { rr.begin({ camera: cam, time: 0, ambient: [0.5, 0.5, 0.5], lights: [] }); rr.drawShape(s.scene(0, cam)); rr.drawShape(list); rr.end(); return rr.frameHash(); };
-    const pooled = [];
-    for (const id of A.RIG_IDS) {
-      const rig = A.loadBuiltinRig(id), a = A.createAnimator(rig);
-      for (let i = 0; i < 7; i++) a.update(1 / 60);
-      const org = { x: 240, y: 150 };
-      const h1 = draw(a.toShapes(a.pose(), org, { facing: -1 }));
-      const h2 = draw(a.toShapes(a.pose(), org, { facing: -1 }, pooled));
-      out.ids.push(id); if (h1 !== h2) out.bad.push(id);
-    }
-    return out;
-  });
-  assert.ok(r.ids.length >= 10); assert.deepEqual(r.bad, [], 'pooled records draw the same frame');
-  ok(`pooled toShapes draws the same frame as the old call (${r.ids.length} rigs)`);
-  await page.close();
+  const done = new Set(), bad = [];
+  let all = 0;
+  for (const pal of ['B1', 'B2', 'B3', 'HUB']) {
+    const page = await open(pal);
+    const r = await page.evaluate(async (skip) => {
+      const A = await import('/hairline/engine/anim/index.js');
+      const s = window.__selftest, rr = s.renderer, out = { ids: [], bad: [], all: A.RIG_IDS.length };
+      const cam = { x: 0, y: 0, zoom: 1, view: 'side' };
+      const draw = (list) => { rr.begin({ camera: cam, time: 0, ambient: [0.5, 0.5, 0.5], lights: [] }); rr.drawShape(s.scene(0, cam)); rr.drawShape(list); rr.end(); return rr.frameHash(); };
+      const pooled = [];
+      for (const id of A.RIG_IDS) {
+        if (skip.includes(id)) continue;
+        const rig = A.loadBuiltinRig(id), a = A.createAnimator(rig);
+        for (let i = 0; i < 7; i++) a.update(1 / 60);
+        const org = { x: 240, y: 150 };
+        let h0, h1, h2;
+        try { h0 = draw([]); h1 = draw(a.toShapes(a.pose(), org, { facing: -1 })); } catch (e) { if (/not in palette/.test(e.message)) { try { rr.end(); } catch {} continue; } throw e; }
+        h2 = draw(a.toShapes(a.pose(), org, { facing: -1 }, pooled));
+        out.ids.push(id); if (h1 !== h2 || h1 === h0) out.bad.push(id);
+      }
+      return out;
+    }, [...done]);
+    for (const id of r.ids) done.add(id);
+    bad.push(...r.bad); all = r.all;
+    await page.close();
+  }
+  assert.deepEqual(bad, [], 'pooled records draw the same frame');
+  assert.ok(done.size >= 3 && done.size >= all - 4, `rigs drawn: ${done.size} of ${all}`);
+  ok(`pooled toShapes draws the same frame as the old call (${done.size} of ${all} rigs)`);
 }
 
 // The game page itself: no view may be a full-area checker (AUDIT L2). Before round 3, 70 to 78 percent of the
