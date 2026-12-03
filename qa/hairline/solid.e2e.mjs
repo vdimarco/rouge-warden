@@ -103,8 +103,8 @@ async function clip(page, name, x, y, w, h, scale) {
   // The roll is a box that turns; the jump keeps the figure and leaves the shadow on the deck.
   const r = await grab(page, [[5], [8, { right: true, roll: true }]], true);
   assert.ok(r.hero.rolling, 'rolling');
-  const rc = r.count(r.feet[0] - 14, r.feet[1] - 28, r.feet[0] + 14, r.feet[1]);
-  console.log('ROLLDBG', r.hero, [...rc].join(' '));
+  // The frame draws the ball where the hero was a tick ago (4.6 px at roll speed), so the window reaches further back.
+  const rc = r.count(r.feet[0] - 20, r.feet[1] - 28, r.feet[0] + 14, r.feet[1] + 3);
   assert.ok((rc.get('#fff3c8') || 0) + (rc.get('#f2e6d0') || 0) >= 150 && (rc.get('#3a1d10') || 0) >= 50, 'roll: a box in the shell tones with an outline');
   let above = 0; for (let y = r.feet[1] - 44; y < r.feet[1] - 28; y++) for (let x = r.feet[0] - 10; x <= r.feet[0] + 10; x++) if (r.at(x, y) === '#fff3c8' || r.at(x, y) === '#f2e6d0') above++;
   assert.ok(above <= 12, `roll: the ball is low (${above} shell px above 28 px; the standing figure is 28 px to the top of its head and 37 with the antenna)`);
