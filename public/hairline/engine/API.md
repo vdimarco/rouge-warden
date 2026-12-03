@@ -382,3 +382,41 @@ Owner: integrator. Code in `views/` (side, plan, solid, transitions, game, commo
 - Transition: `renderer.transition.capture()`, swap the view, then `set({t, flash})` each sim tick (so `?test` is exact).
 
 **Limits.** The tool HUD (`games/hairline/tools/hud`) is outside `public/`, so it is not wired in. The hero in the plan view is 8 px wide as in the rig data (the reference shows a bigger hero); the rig owner can scale it. Auto quality is off in `?test`.
+
+## Round 3: render and light (AUDIT L2, L4, L5, E5, E6, decision A4)
+
+Owner: renderer and lighting. Files: `render/`, `light/`. Tests: `qa/hairline/render.test.mjs`, `render.e2e.mjs`, `light.math.test.mjs`, `light.e2e.mjs`. Where this section and "Decisions by render" or "Decisions by light" disagree, this section wins. No existing call changed its shape. All new fields and functions are optional.
+
+**Dither (A4).**
+1. Why whole surfaces were a checker. Cause one: the ramp step was `floor(s + bayer)`, so any light value between two steps was dithered over the whole surface. Cause two: after the light tint, the colour was dithered again by 9 percent before the palette lookup. The dark palette colours sit 2 to 4 percent apart, so this second dither mixed two or three palette colours over whole walls.
+2. The rule now. The step is `floor(s + 0.5 + (bayer - 0.5) * band)`. `band` is the width of the dithered zone at a step boundary, in steps. The default is 0.25. Inside a step the colour is flat. The colour dither before the palette lookup is off (0).
+3. Controls. `renderer.setDither({ band })` sets both light paths and returns `{ band }`. `lighting.setDither({ band, spread })` sets the module alone. `band` 0 gives hard steps. `band` 1 gives the old full-area dither. `spread` is the old colour dither (default 0; keep it 0). `renderer.stats().dither` and `lighting.state().dither` show the values.
+4. Palette snap (the second cause, continued). A warm light on a cool dark surface could snap to a darker colour of another family (a dark disc under an amber lamp). Three fixes. The grade LUT cells are now spaced by the square root of the value, so dark colours get small cells (`lutIndex`, `lutLookup` in `light/grade.js`). The nearest colour search has a brightness term. After the tint the shader puts the brightness of the picked ramp step back.
+5. Source. The rule is the common pixel art rule (dither only where two shades meet) applied to an ordered Bayer threshold (Bayer 1973). No single talk or paper was adapted for the band.
+
+**Halo (L4).**
+6. Why the halo was grey. The bloom colour was added to the surface colour and the sum was snapped to the palette. Cyan added to copper is grey.
+7. The rule now. The bloom value picks a band from 0 to 3. A band is the palette colour nearest to `hue * 0.45`, `hue * 0.72` or `hue * 1.0`, where `hue` is the lamp colour at full brightness. The band colour replaces the pixel only when it is brighter than the pixel. On a surface that is already as bright as the band, the next band up is tried once. So the final image is palette only and a cyan lamp has a cyan halo on any wall.
+8. Size and strength per lamp. The halo comes from each emissive shape: its `emissive.k` and its size. Strength is `pow(k, 0.7)` and does not depend on how dark the emissive colour is. The extract keeps the strongest of four pixels, so a 1 px or 2 px lamp still glows. The up filter weights are fine 1, middle 1/2, coarse 1/4, so the halo is tight (about 2 px for a mote, 3 to 4 px for a 6 x 14 lamp, 6 to 8 px for a 10 x 34 lamp at `k` 0.9).
+9. Controls. `lighting.setGlow({ gain, band })`: `gain` (default 2.2) scales every halo, `band` (default 0.35) is the dither width at a halo band boundary. `lighting.setBloom(k)` still scales the bloom value (0 turns it off). A lamp pixel (`emissive.k` 0.25 or more) is never covered by a halo.
+10. New mask `noglow` (bit 3 of the flags in A1.A). A halo is never drawn over a shape with this mask. Use it for the hero or an enemy that must stay readable next to a lamp. Example: `mask: ['outline', 'noglow']`.
+11. Source. The blur is still the dual filter of Bjorge (ARM, SIGGRAPH 2015). The banded, hue keeping composite is our own rule. No source fit.
+
+**Outline (L5).**
+12. The rule. A pixel becomes outline when one of its 4 neighbours has the `outline` mask and (a) that neighbour is nearer by a z step of 0.25 or more, or (b) it is at the same z and its `material` id is higher than this pixel's. The line is 1 px wide. It is drawn on the farther (or lower id) pixel, so it lies just outside the silhouette. Its colour is `ramp[0]` of the outlined shape.
+13. What this gives. An outlined shape has a closed ring on the empty background, on a plain shape behind it, and on another outlined shape behind it. Two outlined shapes at the same z and the same `material` merge into one silhouette (floor tiles should do this). To split two pieces that share a z, give one a higher `material` (0 to 255, a ShapeRecord field that was unused until now).
+14. What was fixed. A z step under 1 (for example 4.5 against 5) gave no line. The renderer cannot see which shapes a view left without the mask. If level pieces look uneven, check that every piece has `mask: 'outline'` and that pieces that must be split differ in z or `material`.
+15. A line can be hard to see when `ramp[0]` is close to the colour behind it (a dark copper line on a dark wall). Start the ramp with a darker colour to fix that.
+
+**Per-frame work (E5, E6).**
+16. Occluder map. `lighting.setOccluders(list)` may be called every frame. The map is drawn and sent only when the numbers in the list or the origin change. One CPU buffer is reused. Only the box that changed is sent, with `texSubImage2D`. `lighting.stats().occUploads` counts the uploads.
+17. Ramp rows. `ramps.resolve(rec)` has a cache for a ramp name, a ramp array (walked by its colours, so a new array with the same colours is a hit) and a flat colour. A hit builds no array and no string. `ramps.cacheStats()` gives `{ hits, misses }`. A palette switch clears the cache.
+18. Also removed per frame: the light list copy, the packed light arrays (`packLights(..., out)` reuses them), closures for each uniform, colour parsing for the clear colour, rim and emissive colours, the clear value arrays, the pass input object, the mask array per shape. The grade LUT is built again only when the palette or the grade changes (before, every new ramp row built it again).
+
+**Timing and stats.**
+19. `lighting.frame(ms, dtSec)` is unchanged. `ms` is the CPU WORK time of the frame in ms (update plus draw). It is not the time between two frames. With vsync that interval is 16.7 ms on every machine, which is over the 12 ms limit, so the ladder would fall to Low everywhere (AUDIT E1). `dtSec` is the real time since the last frame. It only counts how long the work stayed slow.
+20. `renderer.stats()` has new fields: `cpuMs` (CPU time from `begin()` to the end of `end()`, so it holds the view's shape building and all GL calls), `endMs` (the part inside `end()`), `passes`, `dither`. `renderer.cpuMs` is the same number with no object built. The game shell should call `lighting.frame(simMs + renderer.cpuMs, frameDt)`.
+21. `drawCalls` and `passes` now count the lighting module too. With the module on High: 9 draw calls and 9 passes (1 shape batch, bloom extract, 2 down, 2 up, light, resolve, blit). Medium is the same. Low is 7. With a transition, 1 more. With the built-in light pass: 4.
+22. `passMs.bloom` is now filled from the module. All pass times are CPU submit times, not GPU times.
+
+**Self-test pages.** `render/selftest.html?test&lit` uses the lighting module in place of the built-in pass and gives `__selftest.lighting`. The mock G-buffer of `light/selftest.html` writes 128 in A1.A (bit 7 only), as the renderer does.

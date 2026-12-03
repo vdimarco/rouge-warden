@@ -9,7 +9,8 @@
 <canvas id="c" width="480" height="270"></canvas>
 <script type="module">
 // Draws one rig through the real renderer. Not game code.
-// URL: ?test&rig=hero_side&clip=run&t=0.1&palette=B1&zoom=4&facing=1&quality=low
+// URL: ?test&rig=hero_side&clip=run&t=0.1&palette=B1&zoom=4&facing=1&quality=low&yaw=180&vx=0&lit=0.8
+// yaw turns a 3d rig (0 back, 180 face). lit is the strength of the test light.
 import { createRenderer } from '../render/index.js';
 import { loadBuiltinRig, createAnimator } from './index.js';
 
@@ -22,7 +23,9 @@ const rig = loadBuiltinRig(rigId);
 const anim = createAnimator(rig, { clip: q.get('clip') || undefined });
 if (q.has('facing')) anim.setFacing(Number(q.get('facing')));
 const zoom = Number(q.get('zoom') || 4);
-const floorY = rig.view === 'side' ? (rig.size && rig.size[1] > 40 ? 135 + 20 : 135 + 12) : 135;
+const floorY = rig.view === 'side' ? (rig.size && rig.size[1] > 40 ? 135 + 20 : 135 + 12) : rig.view === '3d' && rig.role === 'hero' ? 135 + 12 : 135;
+const yaw = Number(q.get('yaw') || 0);
+const lit = Number(q.get('lit') || 0.8);
 
 // Play for `secs` of game time in 1/60 steps, then draw.
 function draw(secs = 0, vx = 0) {
@@ -33,14 +36,14 @@ function draw(secs = 0, vx = 0) {
   const shapes = [
     { type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'bg', normalMode: 'flat', z: -50 },
     ...(rig.view === 'side' ? [{ type: 'rbox', x: 240, y: floorY + 6, w: 480, h: 12, r: 0, ramp: 'metal', normalMode: 'edge', z: 0, mask: 'outline' }] : []),
-    ...anim.toShapes(pose, o, { zBase: 10, biome: palette }),
+    ...anim.toShapes(pose, o, { zBase: 30, biome: palette, yaw }),
   ];
-  r.begin({ camera: { x: 0, y: 0, zoom, view: rig.view === 'top' ? 'plan' : 'side' }, time: 0, dt: 1 / 60, palette, ambient: [0.4, 0.4, 0.45], lights: anim.toLights(pose, o, { biome: palette }).concat([{ x: 200, y: 90, z: 30, color: '#e8e4dc', radius: 200, intensity: 0.8 }]) });
+  r.begin({ camera: { x: 0, y: 0, zoom, view: rig.view === 'top' ? 'plan' : 'side' }, time: 0, dt: 1 / 60, palette, ambient: [0.4, 0.4, 0.45], lights: anim.toLights(pose, o, { biome: palette }).concat([{ x: 200, y: 90, z: 30, color: '#e8e4dc', radius: 200, intensity: lit }]) });
   r.drawShape(shapes);
   r.end();
   return { shapes: shapes.length, state: pose.state };
 }
-window.__anim = { renderer: r, anim, rig, draw, ready: r.ready.then(() => draw(Number(q.get('t') || 0))) };
+window.__anim = { renderer: r, anim, rig, draw, ready: r.ready.then(() => draw(Number(q.get('t') || 0), Number(q.get('vx') || 0))) };
 </script>
 </body>
 </html>

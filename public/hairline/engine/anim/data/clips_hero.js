@@ -2,6 +2,10 @@
 // from RIG.md section 4. The light attack follows the engine-animation spec: the hit window opens at
 // frame 4, closes at frame 7, and recovery ends at frame 15.
 //
+// Sizes follow the audit A2 hero (side 20 x 34 with 6 px legs, 3d 24 x 41 with 7 px legs). Hip offsets
+// were authored for 4 px legs and are scaled by the leg length (HIP below), so the feel per body
+// height stays. Angles did not change.
+//
 // Rotation sign (all views): counter-clockwise from the bone rest direction is positive.
 // A leg rest points down, so a positive thigh angle swings the foot forward.
 // A torso rest points up, so a negative torso angle leans forward.
@@ -17,7 +21,9 @@ function bodyClips(view) {
   const is3 = view === '3d';
   const N = is3 ? 'L' : 'Near', F = is3 ? 'R' : 'Far';
   const R = (v) => (is3 ? { rx: v } : v);
-  const hip = (y) => [0, y];
+  // Hip offsets scale with the leg length: 6 / 4 in the side view, 7 / 4 in 3d.
+  const HIP = is3 ? 1.75 : 1.5;
+  const hip = (y) => [0, y * HIP];
   const legs = (a, b, c, d) => ({ ['thigh' + N]: R(a), ['shin' + N]: R(b), ['thigh' + F]: R(c), ['shin' + F]: R(d) });
   const body = (torso, head, hy) => ({ torso: R(torso), head: is3 ? { rx: head } : head, hip: hip(hy) });
   // With no side the weapon is held in both hands, so the near arm shows in front of the torso.
@@ -30,45 +36,69 @@ function bodyClips(view) {
   };
   const m = (...parts) => Object.assign({}, ...parts);
   const ARMED = { armed: 1 };
-  const roll = (v) => (is3 ? { rx: v } : { rz: v });
+  // Arm swing while moving: the near arm goes back when the near leg goes forward. L is the near arm.
+  const sw = (a) => ({ upperArmL: R(-a), foreArmL: R(18), upperArmR: R(a), foreArmR: R(18) });
 
   const run0 = m(legs(32, -8, -28, -45), body(-4, 1, -0.5));
   const run1 = m(legs(18, -25, -38, -60), body(-5, 0, -1.2));
   const run2 = m(legs(0, -50, -15, -10), body(-4, -1, -0.2));
 
+  // Roll: the tucked body turns once about its own centre, not about the hip, so the big head does
+  // not swing through the floor. One key per frame keeps the hip on the circle.
+  //   R    distance from the hip to the body centre (middle of torso plus head)
+  //   BALL radius of the tucked body. The centre drops from standing height to BALL above the floor.
+  // The side view also shrinks the body a little while tucked (squash params). 3d has no squash.
+  const ROLL = is3 ? { hipY: 7, R: 14.5, ball: 18, squash: 1 } : { hipY: 6, R: 12, ball: 15.5, squash: 0.75 };
+  const rollKeys = () => {
+    const keys = [];
+    const angAt = (f) => (f <= 2 ? -30 * f : f <= 7 ? -60 - 38 * (f - 2) : -250 - 22 * (f - 7));
+    const tuckAt = (f) => (f <= 2 ? f / 2 : f <= 9 ? 1 : (12 - f) / 3);
+    for (let f = 0; f <= 12; f++) {
+      const th = angAt(f), u = tuckAt(f), a = th * Math.PI / 180;
+      const cy = (ROLL.hipY + ROLL.R) * (1 - u) + ROLL.ball * u;
+      const y = cy - ROLL.R * Math.cos(a) - ROLL.hipY;
+      const s = 1 + (ROLL.squash - 1) * u;
+      const b = m(legs(44 * u, -76 * u, 44 * u, -76 * u), { torso: R(-10 * u), head: is3 ? { rx: -10 * u } : -10 * u },
+        is3 ? { hip: { y, z: -ROLL.R * Math.sin(a), rx: th } } : { hip: { x: ROLL.R * Math.sin(a), y, rz: th } },
+        { upperArmL: R(30 * u), foreArmL: R(60 * u), upperArmR: R(30 * u), foreArmR: R(60 * u) });
+      keys.push(K(f, b, is3 ? null : { squashX: s, squashY: s }));
+    }
+    return keys;
+  };
+
   const clips = [
     { id: 'idle', frames: 8, fps: 12, loop: true, keys: loop(8, [
       K(0, m(legs(0, 0, 0, 0), body(0, 0, 0)), { armed: 0 }),
-      K(4, m(legs(2, -4, -2, -2), body(1, 2, -0.5)), null, 'io'),
+      K(4, m(legs(2, -4, -2, -2), body(1, 2, -0.5), { foreArmL: R(5), foreArmR: R(5) }), null, 'io'),
     ]) },
     { id: 'run', frames: 6, fps: 24, loop: true, events: [{ f: 0, e: 'step' }, { f: 3, e: 'step' }], keys: loop(6, [
-      K(0, run0), K(1, run1), K(2, run2), K(3, swap(run0)), K(4, swap(run1)), K(5, swap(run2)),
+      K(0, m(run0, sw(28))), K(1, m(run1, sw(14))), K(2, m(run2, sw(0))), K(3, m(swap(run0), sw(-28))), K(4, m(swap(run1), sw(-14))), K(5, m(swap(run2), sw(0))),
     ]) },
     { id: 'run_start', frames: 3, fps: 24, loop: false, keys: [
       K(0, m(legs(0, 0, 0, 0), body(0, 0, 0))),
-      K(3, m(legs(26, -10, -20, -40), body(-5, 1, -0.8)), null, 'out'),
+      K(3, m(legs(26, -10, -20, -40), body(-5, 1, -0.8), sw(22)), null, 'out'),
     ] },
     { id: 'run_stop', frames: 3, fps: 24, loop: false, keys: [
-      K(0, m(legs(30, -10, -25, -40), body(-5, 1, -0.6))),
-      K(2, m(legs(14, -8, -14, -10), body(3, 2, -0.8)), null, 'out'),
+      K(0, m(legs(30, -10, -25, -40), body(-5, 1, -0.6), sw(26))),
+      K(2, m(legs(14, -8, -14, -10), body(3, 2, -0.8), sw(-8)), null, 'out'),
       K(3, m(legs(0, 0, 0, 0), body(0, 0, 0)), null, 'out'),
     ] },
     { id: 'jump_up', frames: 3, fps: 12, loop: false, keys: [
       K(0, m(legs(0, 0, 0, 0), body(0, 0, -1)), { armed: 0 }),
       K(1, m(legs(10, -20, -5, -10), body(-3, -3, 0.5)), null, 'out'),
-      K(3, m(legs(22, -48, -8, -20), body(-4, -4, 1)), null, 'out'),
+      K(3, m(legs(22, -48, -8, -20), body(-4, -4, 1), arm(40, 15)), null, 'out'),
     ] },
     { id: 'jump_apex', frames: 2, fps: 12, loop: true, keys: loop(2, [
-      K(0, m(legs(24, -52, -8, -24), body(-3, -2, 1))),
-      K(1, m(legs(20, -45, -4, -18), body(-2, 0, 0.6)), null, 'io'),
+      K(0, m(legs(24, -52, -8, -24), body(-3, -2, 1), arm(46, 15))),
+      K(1, m(legs(20, -45, -4, -18), body(-2, 0, 0.6), arm(52, 12)), null, 'io'),
     ]) },
     { id: 'fall', frames: 2, fps: 12, loop: true, keys: loop(2, [
-      K(0, m(legs(8, -12, -10, -6), body(2, 3, 0.4))),
-      K(1, m(legs(12, -8, -14, -4), body(3, 4, 0.8)), null, 'io'),
+      K(0, m(legs(8, -12, -10, -6), body(2, 3, 0.4), arm(110, 10))),
+      K(1, m(legs(12, -8, -14, -4), body(3, 4, 0.8), arm(122, 6)), null, 'io'),
     ]) },
     { id: 'land', frames: 4, fps: 30, loop: false, events: [{ f: 0, e: 'dust' }], keys: [
-      K(0, m(legs(30, -70, 24, -60), body(-6, 4, -2))),
-      K(2, m(legs(22, -50, 16, -40), body(-4, 2, -1.5)), null, 'out'),
+      K(0, m(legs(30, -70, 24, -60), body(-6, 4, -2), arm(30, 40))),
+      K(2, m(legs(22, -50, 16, -40), body(-4, 2, -1.5), arm(16, 24)), null, 'out'),
       K(4, m(legs(0, 0, 0, 0), body(0, 0, 0)), null, 'out'),
     ] },
     { id: 'air_hop', frames: 6, fps: 30, loop: false, keys: [
@@ -77,12 +107,7 @@ function bodyClips(view) {
       K(4, m(legs(40, -72, 34, -66), body(-6, -3, 0.5))),
       K(6, m(legs(20, -40, 10, -25), body(-3, 0, 0)), null, 'io'),
     ] },
-    { id: 'roll', frames: 12, fps: 30, loop: false, events: [{ f: 2, e: 'iframes_on' }, { f: 7, e: 'iframes_off' }], keys: [
-      K(0, m(legs(0, 0, 0, 0), body(0, 0, 0), { hip: { y: 0, ...roll(0) } })),
-      K(2, m(legs(40, -75, 40, -75), body(-10, -10, -1.5), { hip: { y: -1.5, ...roll(-60) } }), null, 'out'),
-      K(7, m(legs(46, -78, 46, -78), body(-10, -10, -1.5), { hip: { y: -1.5, ...roll(-250) } })),
-      K(12, m(legs(0, 0, 0, 0), body(0, 0, 0), { hip: { y: 0, ...roll(-360) } }), null, 'out'),
-    ] },
+    { id: 'roll', frames: 12, fps: 30, loop: false, events: [{ f: 2, e: 'iframes_on' }, { f: 7, e: 'iframes_off' }], keys: rollKeys() },
     { id: 'attack1', frames: 15, fps: 30, loop: false, events: [{ f: 4, e: 'hit_on' }, { f: 7, e: 'hit_off' }, { f: 9, e: 'cancel_window' }], keys: [
       K(0, m(arm(-70, 20), legs(0, 0, 0, 0), body(4, 0, 0)), ARMED),
       K(2, m(arm(-100, 40), legs(-6, -10, 8, -10), body(7, 2, -0.5)), ARMED, 'out'),
@@ -127,15 +152,15 @@ function bodyClips(view) {
     ]) },
     { id: 'hurt', frames: 6, fps: 30, loop: false, keys: [
       K(0, m(legs(0, 0, 0, 0), body(0, 0, 0)), { armed: 0 }),
-      K(1, m(legs(-10, -10, 12, -14), body(11, 14, -1)), null, 'out'),
-      K(4, m(legs(-6, -6, 8, -8), body(8, 10, -0.6)), null, 'io'),
+      K(1, m(legs(-10, -10, 12, -14), body(11, 14, -1), arm(70, 30)), null, 'out'),
+      K(4, m(legs(-6, -6, 8, -8), body(8, 10, -0.6), arm(40, 20)), null, 'io'),
       K(6, m(legs(0, 0, 0, 0), body(0, 0, 0)), null, 'io'),
     ] },
     { id: 'die', frames: 14, fps: 24, loop: false, note: 'carrier is scrapped; parts scatter as debris', keys: [
       K(0, m(legs(0, 0, 0, 0), body(0, 0, 0)), { armed: 0 }),
-      K(3, m(legs(-20, -30, 20, -40), body(11, 14, -1)), null, 'out'),
-      K(8, m(legs(-40, -60, 40, -70), body(12, 15, -2)), null, 'in'),
-      K(14, m(legs(-48, -78, 48, -78), body(12, 15, -2)), null, 'out'),
+      K(3, m(legs(-20, -30, 20, -40), body(11, 14, -1), arm(80, 30)), null, 'out'),
+      K(8, m(legs(-40, -60, 40, -70), body(12, 15, -2), arm(120, 20)), null, 'in'),
+      K(14, m(legs(-48, -78, 48, -78), body(12, 15, -2), arm(20, 10)), null, 'out'),
     ] },
     { id: 'print_in', frames: 12, fps: 24, loop: false, note: 'carrier prints in at a port, built line by line', keys: [
       K(0, m(legs(0, 0, 0, 0), body(0, 0, 1)), { armed: 0, ...(is3 ? {} : { squashY: 0.6 }) }),
@@ -160,92 +185,96 @@ function walkFrom() {
   const N = 'L', F = 'R';
   const R = (v) => ({ rx: v });
   const legs = (a, b, c, d) => ({ ['thigh' + N]: R(a), ['shin' + N]: R(b), ['thigh' + F]: R(c), ['shin' + F]: R(d) });
-  const body = (t, h, y) => ({ torso: R(t), head: R(h), hip: [0, y] });
+  const body = (t, h, y) => ({ torso: R(t), head: R(h), hip: [0, y * 1.75] });
   const m = (...p) => Object.assign({}, ...p);
-  const w0 = m(legs(26, -6, -24, -36), body(-3, 0, -0.5));
-  const w1 = m(legs(14, -20, -30, -50), body(-3, 0, -1));
-  const w2 = m(legs(0, -42, -12, -8), body(-3, 0, -0.2));
-  const swapw = (b) => ({ ...b, thighL: b.thighR, thighR: b.thighL, shinL: b.shinR, shinR: b.shinL });
+  const sw = (a) => ({ upperArmL: R(-a), foreArmL: R(12), upperArmR: R(a), foreArmR: R(12) });
+  const w0 = m(legs(26, -6, -24, -36), body(-3, 0, -0.5), sw(20));
+  const w1 = m(legs(14, -20, -30, -50), body(-3, 0, -1), sw(10));
+  const w2 = m(legs(0, -42, -12, -8), body(-3, 0, -0.2), sw(0));
+  const swapw = (b) => ({ ...b, thighL: b.thighR, thighR: b.thighL, shinL: b.shinR, shinR: b.shinL, upperArmL: b.upperArmR, upperArmR: b.upperArmL });
   return { frames: 6, fps: 24, loop: true, events: [{ f: 0, e: 'step' }, { f: 3, e: 'step' }], keys: loop(6, [
     K(0, w0), K(1, w1), K(2, w2), K(3, swapw(w0)), K(4, swapw(w1)), K(5, swapw(w2)),
   ]) };
 }
 
-// Top-down hero. Pads shuffle in and out by at most 1 px. Arms swing in the ground plane (yaw).
+// Top-down hero (two feet, two arms). The feet slide forward and back under the head by up to 2 px.
+// Arms swing in the ground plane (yaw). Positive yaw turns from forward toward the right side.
 function topClips() {
-  const pads = (a) => ({ footFL: [a, 0], footFR: [a, 0], footBL: [-a, 0], footBR: [-a, 0] });
-  const padsWalk = (a, b) => ({ footFL: [a, 0], footBR: [-a, 0], footFR: [b, 0], footBL: [-b, 0] });
+  const feet = (a) => ({ footL: [a, 0], footR: [a, 0] });
+  const step = (a) => ({ footL: [a, 0], footR: [-a, 0] });
   const body = (torso, head) => ({ torso, head });
   const arm = (up, fore, side = 'R') => ({ ['upperArm' + side]: up, ['foreArm' + side]: fore });
+  // Walk swing: the left arm goes forward with the right foot.
+  const sw = (a) => ({ upperArmL: -a, upperArmR: -a });
   const m = (...p) => Object.assign({}, ...p);
   const ARMED = { armed: 1 };
-  const z = { footFL: [0, 0], footFR: [0, 0], footBL: [0, 0], footBR: [0, 0] };
+  const z = { footL: [0, 0], footR: [0, 0] };
   return [
     { id: 'idle', frames: 6, fps: 12, loop: true, keys: loop(6, [
       K(0, m(z, body(0, 0), { hip: [0, 0] }), { armed: 0, leanPx: 0.33 }),
       K(3, m(z, body(1, 2), { hip: [0, 0] }), null, 'io'),
     ]) },
     { id: 'walk', frames: 6, fps: 24, loop: true, events: [{ f: 0, e: 'step' }, { f: 3, e: 'step' }], keys: loop(6, [
-      K(0, m(padsWalk(1, -1), body(2, 0), { hip: [0, 0] })),
-      K(1, m(padsWalk(0.5, -0.5), body(1, 0)), null, 'io'),
-      K(2, m(padsWalk(0, 0), body(0, 0))),
-      K(3, m(padsWalk(-1, 1), body(-2, 0))),
-      K(4, m(padsWalk(-0.5, 0.5), body(-1, 0)), null, 'io'),
-      K(5, m(padsWalk(0, 0), body(0, 0))),
+      K(0, m(step(2), body(3, 0), sw(14), { hip: [0, 0] })),
+      K(1, m(step(1), body(1.5, 0), sw(7)), null, 'io'),
+      K(2, m(step(0), body(0, 0), sw(0))),
+      K(3, m(step(-2), body(-3, 0), sw(-14))),
+      K(4, m(step(-1), body(-1.5, 0), sw(-7)), null, 'io'),
+      K(5, m(step(0), body(0, 0), sw(0))),
     ]) },
     { id: 'roll', frames: 12, fps: 30, loop: false, events: [{ f: 2, e: 'iframes_on' }, { f: 7, e: 'iframes_off' }], keys: [
       K(0, m(z, { hip: { r: 0 } }), { shadowScale: 1 }),
-      K(6, m(pads(0.5), { hip: { r: -180 } }), { shadowScale: 0.85 }),
+      K(6, m(feet(1), { hip: { r: -180 } }), { shadowScale: 0.85 }),
       K(12, m(z, { hip: { r: -360 } }), { shadowScale: 1 }),
     ] },
     { id: 'attack1', frames: 15, fps: 30, loop: false, events: [{ f: 4, e: 'hit_on' }, { f: 7, e: 'hit_off' }, { f: 9, e: 'cancel_window' }], keys: [
-      K(0, m(arm(-60, 20), body(10, 4), pads(0)), ARMED),
-      K(2, m(arm(-90, 40), body(18, 8), pads(0.5)), ARMED, 'out'),
-      K(4, m(arm(10, 10), body(-10, -4), pads(1)), ARMED, 'in'),
-      K(7, m(arm(70, 5), body(-22, -10), pads(1)), ARMED),
-      K(10, m(arm(40, 20), body(-10, -4), pads(0.5)), ARMED, 'io'),
-      K(15, m(arm(0, 0), body(0, 0), pads(0)), { armed: 0 }, 'io'),
+      K(0, m(arm(-60, 20), body(10, 4), feet(0)), ARMED),
+      K(2, m(arm(-90, 40), body(18, 8), feet(1)), ARMED, 'out'),
+      K(4, m(arm(10, 10), body(-10, -4), feet(2)), ARMED, 'in'),
+      K(7, m(arm(70, 5), body(-22, -10), feet(2)), ARMED),
+      K(10, m(arm(40, 20), body(-10, -4), feet(1)), ARMED, 'io'),
+      K(15, m(arm(0, 0), body(0, 0), feet(0)), { armed: 0 }, 'io'),
     ] },
     { id: 'attack2', frames: 15, fps: 30, loop: false, events: [{ f: 4, e: 'hit_on' }, { f: 7, e: 'hit_off' }, { f: 9, e: 'cancel_window' }], keys: [
-      K(0, m(arm(70, 20), body(-10, -4), pads(0)), ARMED),
-      K(2, m(arm(95, 40), body(-18, -8), pads(0.5)), ARMED, 'out'),
-      K(4, m(arm(-10, 10), body(10, 4), pads(1)), ARMED, 'in'),
-      K(7, m(arm(-70, 5), body(22, 10), pads(1)), ARMED),
-      K(10, m(arm(-40, 20), body(10, 4), pads(0.5)), ARMED, 'io'),
-      K(15, m(arm(0, 0), body(0, 0), pads(0)), { armed: 0 }, 'io'),
+      K(0, m(arm(70, 20), body(-10, -4), feet(0)), ARMED),
+      K(2, m(arm(95, 40), body(-18, -8), feet(1)), ARMED, 'out'),
+      K(4, m(arm(-10, 10), body(10, 4), feet(2)), ARMED, 'in'),
+      K(7, m(arm(-70, 5), body(22, 10), feet(2)), ARMED),
+      K(10, m(arm(-40, 20), body(10, 4), feet(1)), ARMED, 'io'),
+      K(15, m(arm(0, 0), body(0, 0), feet(0)), { armed: 0 }, 'io'),
     ] },
     { id: 'attack3', frames: 14, fps: 30, loop: false, events: [{ f: 5, e: 'hit_on' }, { f: 9, e: 'hit_off' }], keys: [
-      K(0, m(arm(-80, 20), body(14, 6), pads(0)), ARMED),
-      K(3, m(arm(-120, 60), body(26, 14), pads(0.5)), ARMED, 'out'),
-      K(5, m(arm(0, 10), body(-10, -4), pads(1)), ARMED, 'in'),
-      K(9, m(arm(100, 5), body(-28, -14), pads(1)), ARMED),
-      K(12, m(arm(50, 20), body(-10, -4), pads(0.5)), ARMED, 'io'),
-      K(14, m(arm(0, 0), body(0, 0), pads(0)), { armed: 0 }, 'io'),
+      K(0, m(arm(-80, 20), body(14, 6), feet(0)), ARMED),
+      K(3, m(arm(-120, 60), body(26, 14), feet(1)), ARMED, 'out'),
+      K(5, m(arm(0, 10), body(-10, -4), feet(2)), ARMED, 'in'),
+      K(9, m(arm(100, 5), body(-28, -14), feet(2)), ARMED),
+      K(12, m(arm(50, 20), body(-10, -4), feet(1)), ARMED, 'io'),
+      K(14, m(arm(0, 0), body(0, 0), feet(0)), { armed: 0 }, 'io'),
     ] },
     { id: 'parry', frames: 8, fps: 30, loop: false, events: [{ f: 1, e: 'parry_on' }, { f: 5, e: 'parry_off' }], keys: [
-      K(0, m(arm(20, 40), body(0, 0), pads(0)), ARMED),
-      K(1, m(arm(10, 110), body(-6, -4), pads(0.5)), ARMED, 'out'),
-      K(5, m(arm(10, 100), body(-6, -4), pads(0.5)), ARMED),
-      K(8, m(arm(0, 0), body(0, 0), pads(0)), { armed: 0 }, 'io'),
+      K(0, m(arm(20, 40), body(0, 0), feet(0)), ARMED),
+      K(1, m(arm(10, 110), body(-6, -4), feet(1)), ARMED, 'out'),
+      K(5, m(arm(10, 100), body(-6, -4), feet(1)), ARMED),
+      K(8, m(arm(0, 0), body(0, 0), feet(0)), { armed: 0 }, 'io'),
     ] },
     { id: 'skill_cast', frames: 12, fps: 30, loop: false, keys: [
-      K(0, m(arm(0, 0, 'R'), arm(0, 0, 'L'), body(0, 0), pads(0)), ARMED),
-      K(4, m(arm(30, 20, 'R'), arm(-30, 20, 'L'), body(-4, 0), pads(0.5)), ARMED, 'out'),
-      K(8, m(arm(30, 10, 'R'), arm(-30, 10, 'L'), body(-4, 0), pads(0.5)), ARMED),
-      K(12, m(arm(0, 0, 'R'), arm(0, 0, 'L'), body(0, 0), pads(0)), { armed: 0 }, 'io'),
+      K(0, m(arm(0, 0, 'R'), arm(0, 0, 'L'), body(0, 0), feet(0)), ARMED),
+      K(4, m(arm(30, 20, 'R'), arm(-30, 20, 'L'), body(-4, 0), feet(1)), ARMED, 'out'),
+      K(8, m(arm(30, 10, 'R'), arm(-30, 10, 'L'), body(-4, 0), feet(1)), ARMED),
+      K(12, m(arm(0, 0, 'R'), arm(0, 0, 'L'), body(0, 0), feet(0)), { armed: 0 }, 'io'),
     ] },
     { id: 'hurt', frames: 6, fps: 30, loop: false, keys: [
       K(0, m(z, body(0, 0)), { armed: 0 }),
-      K(1, m(pads(1), body(-14, -20)), null, 'out'),
+      K(1, m(feet(2), body(-14, -20)), null, 'out'),
       K(6, m(z, body(0, 0)), null, 'io'),
     ] },
     { id: 'die', frames: 14, fps: 24, loop: false, keys: [
       K(0, m(z, body(0, 0)), { armed: 0 }),
-      K(5, m(pads(1), body(-25, -40)), null, 'out'),
-      K(14, m(pads(1), body(-30, -45), { hip: { r: -120 } }), null, 'out'),
+      K(5, m(feet(2), body(-25, -40)), null, 'out'),
+      K(14, m(feet(2), body(-30, -45), { hip: { r: -120 } }), null, 'out'),
     ] },
     { id: 'print_in', frames: 12, fps: 24, loop: false, keys: [
-      K(0, m(pads(1), body(0, 0)), { armed: 0, leanPx: 0 }),
+      K(0, m(feet(2), body(0, 0)), { armed: 0, leanPx: 0 }),
       K(8, m(z, body(0, 0)), { leanPx: 0.33 }, 'out'),
       K(12, m(z, body(0, 0)), null),
     ] },

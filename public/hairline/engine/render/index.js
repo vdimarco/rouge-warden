@@ -57,6 +57,7 @@ export function createRenderer(canvas, opts = {}) {
     quality: opts.quality || 'high',
     paletteId: opts.palette || 'B1',
     lost: false, ready: null, scale: 1, view: null,
+    cpuMs: 0,                   // CPU work time of the last frame in ms (begin to the end of end). Feed lighting.frame with it.
     ramps,
   };
 
@@ -374,7 +375,7 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform3f(bu.uBar, BAR[0], BAR[1], BAR[2]);
     full(res.blit); passes++;
     t1 = now(); passMs.blit = t1 - t0;
-    endMs = t1 - tEnd; cpuMs = t1 - tBegin;
+    endMs = t1 - tEnd; cpuMs = t1 - tBegin; R.cpuMs = cpuMs;
     frame = null;
   };
 
