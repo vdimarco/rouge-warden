@@ -40,7 +40,7 @@ export const DAMAGE = Object.freeze({
   void_bead:     row(10, 'light', 'light', 110, 10, true, true),
   void_pit:      row(12, 'light', 'light', 0, 0, false, false),
   boss_ring:     row(8, 'light', 'light', 160, 0, true, true),
-  boss_wave:     row(13, 'light', 'light', 160, 0, true, true),   // side view: a ring is a wave on the floor
+  boss_wave:     row(19, 'light', 'light', 160, 0, true, true),   // side view: a ring is a wave on the floor
   boss_sweep:    row(14, 'heavy', 'heavy', 200, 0, false, true),
   boss_volley:   row(10, 'light', 'light', 130, 10, true, true),
   boss_column:   row(20, 'heavy', 'heavy', 220, 0, false, false),
