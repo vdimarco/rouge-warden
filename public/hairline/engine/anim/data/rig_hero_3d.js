@@ -17,7 +17,7 @@ const leg = (s, x) => [
   { id: 'foot' + s, parent: 'shin' + s, pos: [0, -3.5, 0], len: 3, dir: [0, 0, -1], lim3: { x: [-35, 35] } },
 ];
 const arm = (s, x, extra) => [
-  { id: 'shoulder' + s, parent: 'torso', pos: [x, 11, 0], len: 0 },
+  { id: 'shoulder' + s, parent: 'torso', pos: [x, 10, 0], len: 0 },
   { id: 'upperArm' + s, parent: 'shoulder' + s, pos: [0, 0, 0], len: 5, dir: [0, -1, 0], lim3: { x: [-170, 170], z: [-90, 90] } },
   { id: 'foreArm' + s, parent: 'upperArm' + s, pos: [0, -5, 0], len: 5, dir: [0, -1, 0], lim3: { x: [0, 140] }, ...(extra || {}) },
 ];
