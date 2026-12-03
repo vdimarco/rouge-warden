@@ -65,7 +65,7 @@ export function createLighting(renderer, opts = {}) {
   // Dither: band = width of the Bayer band at a ramp step boundary, in steps. spread = colour dither (0 = flat).
   const dither = { band: 0.25, spread: 0 };
   // Halo: gain scales the bloom value to the band scale. band = dither width at a halo band boundary.
-  const glow = { gain: 1.2, band: 0.35 };
+  const glow = { gain: 2.2, band: 0.35 };
   let sdfDirty = true, lutDirty = true, rampDirty = true;
   // Occluder map. One CPU buffer for the life of the module. It is drawn and uploaded again only when
   // the list or the origin changes, and then only the box that changed is sent (texSubImage2D).
@@ -231,7 +231,7 @@ export function createLighting(renderer, opts = {}) {
       if (d.spread != null) dither.spread = Math.max(0, d.spread);
       return { ...dither };
     },
-    // Halo. gain: larger makes every halo wider and brighter (default 1.2). band: dither width at a halo
+    // Halo. gain: larger makes every halo wider and brighter (default 2.2). band: dither width at a halo
     // band boundary, in bands (default 0.35). Per lamp, the emissive k and the lamp size set the halo.
     setGlow(g = {}) {
       if (g.gain != null) glow.gain = Math.max(0, g.gain);
