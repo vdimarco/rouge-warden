@@ -34,6 +34,12 @@ function hashF(a, b = 0, c = 0) {
   h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
+// Smooth value noise in -1..1 (the cheat sheet's shake rule: smooth noise, not a fresh random number each frame).
+// x: time in noise cells. ch: a channel, so x and y shake apart.
+function snoise(x, ch) {
+  const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return lerp(hashF(i, ch, 77), hashF(i + 1, ch, 77), u) * 2 - 1;
+}
 const logLerp = (a, b, t) => Math.exp(lerp(Math.log(a), Math.log(b), t));
 
 // ------------------------------------------------------------------ materials (B1 ramps, dark to light)
@@ -102,6 +108,15 @@ export const VERSIONS = Object.freeze({
   B: { ...BASE, id: 'B', name: 'PLUNGE', build: 1.5, beat: 0.35, dive: 3.5, arrive: 2.4,
     close: 0.95, shrink: [0.86, 1.0], pull: [0.95, 1.5], curve: { a: 3.4, brake: 0.975, q: 1 }, drift: 0, streak: 1, shake: 4,
     slam: true, card: 0.45, compare: 1.2 },
+  // B2: the user's pick (B), refined. Buildup 2.0 s, the same freeze, a 4.5 s dive on the same steep curve, then the
+  // slam and 1.5 s of quiet after it with the light and the two cards. The shake runs on smooth noise. About 10 s.
+  B2: { ...BASE, id: 'B2', name: 'PLUNGE (FINAL)', build: 2.0, beat: 0.35, dive: 4.5, arrive: 3.1,
+    close: 1.27, shrink: [1.15, 1.33], pull: [1.27, 2.0], curve: { a: 3.4, brake: 0.975, q: 1 }, drift: 0, streak: 1, shake: 4,
+    smooth: true, slam: true, card: 0.55, compare: 1.45 },
+  // BR: the cut of B2 when the dive plays again. 3 s, the same order of events, no comparison card.
+  BR: { ...BASE, id: 'BR', name: 'PLUNGE (REPEAT)', build: 0.5, beat: 0.12, dive: 1.9, arrive: 0.5,
+    close: 0.32, shrink: [0.18, 0.3], pull: [0.3, 0.5], curve: { a: 3.4, brake: 0.975, q: 1 }, drift: 0, streak: 1, shake: 3,
+    smooth: true, slam: true, card: 0.08, compare: 99 },
   C: { ...BASE, id: 'C', name: 'THROUGH THE RINGS', sWide: 6000, build: 2.6, beat: 0.3, dive: 6.6, arrive: 2.8,
     close: 1.3, shrink: [1.0, 1.5], pull: [1.3, 2.6], curve: { a: 0.35, brake: 0.86, q: 2 }, drift: 0, streak: 0, shake: 0.6,
     rings: true, card: 0.55, compare: 1.5 },
@@ -189,7 +204,8 @@ export function createDraft(id) {
       S.phase = 'buildup'; S.pu = b;
       const beat = Math.floor(t / 0.25), amp = V.shake * sstep(V.build * 0.25, V.build, t) * (0.4 + 0.6 * ((beat % 2) ? 1 : 0.6));
       const a = Math.round(amp);
-      if (a > 0 && (V.shake >= 2 || t < V.close)) { S.sx = Math.round((hashF(fi, 1) * 2 - 1) * a); S.sy = Math.round((hashF(fi, 2) * 2 - 1) * a); }
+      if (V.smooth) { S.sx = Math.round(snoise(t * 14, 1) * amp); S.sy = Math.round(snoise(t * 14, 2) * amp); }
+      else if (a > 0 && (V.shake >= 2 || t < V.close)) { S.sx = Math.round((hashF(fi, 1) * 2 - 1) * a); S.sy = Math.round((hashF(fi, 2) * 2 - 1) * a); }
     }
     // --- held beat(s)
     if (t >= T.beat0 && t < T.beat1) { S.phase = 'beat'; S.pu = (t - T.beat0) / V.beat; S.sx = 0; S.sy = 0; }
@@ -220,10 +236,11 @@ export function createDraft(id) {
     // --- arrival
     if (t >= T.arr0) {
       const a = t - T.arr0; S.pu = a / V.arrive; S.phase = 'arrival';
-      S.lightUp = sstep(0.05, V.id === 'B' ? 0.5 : 1.3, a);
+      S.lightUp = sstep(0.05, V.slam ? 0.5 : 1.3, a);
       S.dim = lerp(0.35, 0, S.lightUp);
       S.card = a - V.card; S.compare = a - V.compare;
-      if (V.slam) { const k = Math.max(0, 1 - a / 0.35); const am = Math.round(4 * k); S.slam = a; if (am) { S.sx = Math.round((hashF(fi, 3) * 2 - 1) * am); S.sy = Math.round((hashF(fi, 4) * 2 - 1) * am); } }
+      if (V.slam && V.smooth) { const k = Math.max(0, 1 - a / 0.35), am = 4 * k * k; S.slam = a; S.sx = Math.round(snoise(a * 30, 3) * am); S.sy = Math.round(snoise(a * 30, 4) * am); }
+      else if (V.slam) { const k = Math.max(0, 1 - a / 0.35); const am = Math.round(4 * k); S.slam = a; if (am) { S.sx = Math.round((hashF(fi, 3) * 2 - 1) * am); S.sy = Math.round((hashF(fi, 4) * 2 - 1) * am); } }
       if (id === 'A') { const br = sstep(0, V.arrive, a); S.H = Hend * (1 + 0.035 * Math.sin(Math.PI * br)); }   // a slow breath: the place opens
     }
     S.field = S.H - S.heroZ;           // what the screen spans, nm, at the carrier's plane
@@ -798,6 +815,8 @@ function hud(V, S, hero, layer) {
     const n = Math.floor(S.compare * 45), w = textWidth(s, 2) + 16, x = 240 - w / 2, y = 36;
     panel(x, y, w, 16, 950);
     text(s.slice(0, n), x + 8, y + 3, '#ffd36b', 2, 955);
+    // The quiet after the slam: once the line is typed, a cursor blinks at its end (3 Hz), so the picture still lives.
+    if (V.smooth && n >= s.length && Math.floor(S.compare * 3) % 2 === 0) sRect(x + 8 + textWidth(s, 2) + 2, y + 3, 4, 10, '#ffd36b', 955);
   }
 }
 // Which layer the camera is passing, by the field width. Real order, top to bottom.
@@ -856,7 +875,7 @@ function build(V, T, S) {
     const R = V.pit[0].hole * kp;
     lights.push({ x: px(0, kp), y: py(0, kp), z: 30, color: '#3fe0ff', radius: Math.max(40, Math.min(260, R * 2.4)), intensity: 0.5 + 1.1 * S.spin, shadow: false, kind: 'point', id: 'port' });
   }
-  if (hero) lights.push({ x: hero.x, y: hero.y - 4, z: 20, color: '#5ff3ff', radius: 70, intensity: 0.6, shadow: false, kind: 'point', id: 'hero' });
+  if (hero) lights.push({ x: hero.x, y: hero.y - 4, z: 20, color: '#5ff3ff', radius: 70, intensity: V.smooth && S.slam > 0.5 ? 0.6 + 0.15 * Math.sin((S.slam - 0.5) * Math.PI * 1.6) : 0.6, shadow: false, kind: 'point', id: 'hero' });
   if (S.lightUp > 0) lights.push({ x: CX0, y: CY0, z: 60, color: '#ffd08a', radius: 40 + 420 * S.lightUp, intensity: 0.55 * S.lightUp, shadow: false, kind: 'point', id: 'arrive' });
   const amb = 0.8;
   return {
