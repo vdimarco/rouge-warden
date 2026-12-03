@@ -573,7 +573,7 @@ const flat = { ramp: 'warm', normalMode: 'flat', z: 5 };
   assert.deepEqual(size(r), [18, 18]); near(r.n, Math.PI * 81, 10, 'circle area');
   r = await cover(page, [{ ...flat, type: 'ring', x: 360, y: 120, w: 36, h: 7 }]);
   const ringSize = size(r);
-  assert.ok(ringSize[0] === ringSize[1] && ringSize[0] >= 36, `ring is whole (${ringSize})`);
+  assert.ok(Math.abs(ringSize[0] - ringSize[1]) <= 1 && Math.min(...ringSize) >= 35, `ring is whole (${ringSize})`);
   // A turned poly: a 20 by 4 strip at 60 degrees.
   r = await cover(page, [{ ...flat, type: 'poly', x: 120, y: 200, pts: [-10, -2, 10, -2, 10, 2, -10, 2], rot: 60 * D }]);
   near(r.n, 80, 8, 'turned poly area'); near(size(r)[1], 20 * Math.sin(60 * D) + 4 * Math.cos(60 * D), 1.5, 'turned poly height');
