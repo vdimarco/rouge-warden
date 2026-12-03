@@ -15,7 +15,8 @@ const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const url = opt('url', `${SITE}/hairline/?test`);
 const seeds = Number(opt('seeds', 20));
 const { chromium } = require('playwright');
-const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const exe = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
   const resp = await page.goto(url).catch((e) => ({ status: () => 0, err: e }));
