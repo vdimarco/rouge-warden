@@ -107,8 +107,8 @@ function stand(q) {
   const up = -q.bob + q.crouch;                       // y shift of everything above the feet
   // Feet. A point of the body is (forward, right). On the screen: x = fwd * c - right * s,
   // depth toward the camera = fwd * s + right * c.
-  foot('footL', q, -3.5, q.sL);
-  foot('footR', q, 3.5, q.sR);
+  foot('footL', q, -3.5, q.sL, q.sR);
+  foot('footR', q, 3.5, q.sR, q.sL);
   // Torso: 12 wide seen from the front or the back, 10 from the side.
   const tw = Math.abs(q.s) > 0.5 ? 12 : 10;
   const side = Math.abs(q.s) < 0.5;
@@ -127,12 +127,15 @@ function stand(q) {
 }
 
 // Round 6: a leg is a post 3 px wide and 4 px tall, and its bottom row is the brown sole (hero_sheet.jpg).
-// Seen from the front or the back the two posts stand 4 px apart. Seen from the side the far leg stands
-// LEG_SIDE px ahead of the near one, so both show.
+// Seen from the front or the back the two posts stand 4 px apart. Seen from the side the legs would hide each
+// other, so each stands `side` px off the middle: the leg whose stride leads goes forward, and at rest the far
+// leg does. `other` is the stride of the other foot.
 export const TQ_LEG = Object.freeze({ w: 3, h: 4, side: 2 });
-function foot(id, q, right, stride) {
+function foot(id, q, right, stride, other) {
   const depth = right * q.c + stride * q.s;
-  const x = -right * q.s + stride * q.c * 1.5 - Math.sign(right) * q.c * Math.abs(q.c) * TQ_LEG.side;
+  const lead = stride - other;
+  const ahead = lead > 0.01 ? 1 : (lead < -0.01 ? -1 : -Math.sign(right * q.c));
+  const x = -right * q.s + stride * q.c * 1.5 + ahead * q.c * Math.abs(q.c) * TQ_LEG.side;
   const lift = stride > 0.75 ? 1 : 0;                  // the foot that swings forward is off the floor
   const y = Math.round(depth * 0.3) - lift;
   const dz = depth > 0.01 ? 4 : 0;

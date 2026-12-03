@@ -59,7 +59,7 @@ export const PLAN_LOOK = Object.freeze({
   shade: ['#2b2536', '#2b2536', '#2b2536'],
   pool: ['#1a1220', '#2b2536', '#62504f', '#62504f', '#62504f'],
   // Lamp light on the floor: one flat teal, a step lighter than the lit floor next to it.
-  wedge: ['#1f5a66', '#1f5a66', '#1f5a66'],
+  wedge: ['#2b7b86', '#2b7b86', '#2b7b86'],
   // The visor light on the floor ahead of the hero.
   glow: ['#2b7b86', '#2b7b86', '#2b7b86'],
   // A trace that lies in a painted wall shadow.
