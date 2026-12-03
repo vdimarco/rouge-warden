@@ -70,9 +70,10 @@ export function hudShapes(hop, hopIdx, st, opts = {}) {
     const x0 = st.ax - w2 / 2, x1 = st.ax + w2 / 2;
     const y0 = st.ay - nextAy * k, y1 = y0 + h2;
     const L = Math.max(3, Math.min(10, Math.round(w2 / 6)));
-    for (const [cx, cyy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
-      out.push(rect(Math.round(sx > 0 ? cx : cx - L), Math.round(cyy - (sy > 0 ? 0 : 0)), L, 1, SH.visor, { emissive: { color: SH.visor, k: 0.6 } }));
-      out.push(rect(Math.round(cx - (sx > 0 ? 0 : 0)) - (sx > 0 ? 0 : 1), Math.round(sy > 0 ? cyy : cyy - L), 1, L, SH.visor, { emissive: { color: SH.visor, k: 0.6 } }));
+    for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+      const em = { emissive: { color: SH.visor, k: 0.6 } };
+      out.push(rect(Math.round(sx > 0 ? cx : cx - L), Math.round(sy > 0 ? cy : cy - 1), L, 1, SH.visor, em));
+      out.push(rect(Math.round(sx > 0 ? cx : cx - 1), Math.round(sy > 0 ? cy : cy - L), 1, L, SH.visor, em));
     }
     const nl = 'NEXT ' + fmtLength(SCREEN.w * hop.s1);
     if (w2 > textWidth(nl) + 4) out.push(...textShapes(nl, Math.round(x0 + 3), Math.round(y1 - 8), SH.visor, 1));
@@ -87,9 +88,6 @@ export function hudShapes(hop, hopIdx, st, opts = {}) {
 // The previous levels shrink to specks and drop away below the hero.
 export function trailShapes(hop, hopIdx, st, opts = {}) {
   const out = [];
-  const n = (opts.trailFrom ?? hopIdx) + 1;           // number of earlier levels to show: this hop's start tier and those before
-  const kids = [];
-  for (let i = 0; i <= (opts.priorHops ?? 0); i++) kids.push(i);
   const ratio = st.s / hop.s0;                         // 1 at start, small at end
   // Entry 0 is the start tier of this hop. Older entries come from chained hops.
   const levels = [{ tier: hop.tierFrom, nm: hop.s0 * SCREEN.w, age: 0 }];
