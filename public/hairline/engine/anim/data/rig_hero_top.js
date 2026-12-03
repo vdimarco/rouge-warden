@@ -6,7 +6,7 @@
 // turned: every record is a box square to the pixel grid. The `prim` sizes below are the sizes seen from the
 // front (facing 2). Bones are in the floor plane: +x forward, +y right, z up. tq.js reads them as numbers
 // (foot stride, arm swing, twist, tumble); see the list at the top of that file.
-import { HERO_PALETTE, T_M, T_D, T_PIPE, O_L, piece, detail, rbox, VISOR_GLOW, CORE_GLOW } from './_hero_common.js';
+import { HERO_PALETTE, T_L, T_M, T_D, T_PIPE, piece, detail, rbox, VISOR_GLOW, CORE_GLOW } from './_hero_common.js';
 
 const arm = (side, y, extra) => [
   { id: 'upperArm' + side, parent: 'torso', pos: [0, y, 1], len: 4, dir: [1, 0, 0], lim: [-170, 170] },
@@ -24,8 +24,11 @@ const armParts = (side) => { const z = side === 'L' ? 30 : 34; return [
   detail('grip' + side, 'foreArm' + side, rbox(1, 1, 0), null, z + 3, DARK),
 ]; };
 const DARK = ['OUT'];
-// Round 6 (critic, hero item 2): the outline of this rig is the darkest brown of the cream ramp, not the
-// violet-black. Details that must stay dark (bezel, slots, gaps) keep OUT.
+// Round 6 (critic, hero item 2): the outline of this rig is brown, not the violet-black (palette slot LINE).
+// The base colour is the darkest tone of the cream ramp (#6e5f52, shared, so the rig loads in any biome). In a
+// B1 room the variant makes it the dark copper brown #3a1d10: on the plan floor (#433c50, #524a60, #62504f)
+// a #6e5f52 line is as light as the floor and the figure lost its edge. Details that must stay dark (bezel,
+// slots, gaps) keep OUT.
 const LINE = { outline: 'LINE' };
 // Round 5 (critic, hero item 2): the tip is amber-white and strong enough for the light pass to draw one amber
 // halo ring round it (the ring starts at about 0.45). The hero's own shapes have the noglow mask, so the ring
@@ -41,6 +44,7 @@ export default {
   size: [20, 29],
   facings: 8,
   palette: { ...HERO_PALETTE, LINE: '#6e5f52' },
+  variants: { B1: { LINE: '#3a1d10' } },
   params: [
     { id: 'armed', def: 0, min: 0, max: 1 },
     { id: 'leanPx', def: 0.33, min: 0, max: 0.5 },
@@ -68,7 +72,7 @@ export default {
     ...armParts('L'), ...armParts('R'),
     // Head: the box is the mid tone (the face we see). The top face is the light tone.
     piece('head', 'head', rbox(20, 15, 3), null, 50, T_M, LINE),
-    detail('headTop', 'head', rbox(18, 5, 2), null, 51, O_L),
+    detail('headTop', 'head', rbox(18, 5, 2), null, 51, ['LINE', ...T_L]),
     detail('rim', 'head', rbox(1, 6, 0), null, 58, ['SHELL_L']),
     // The visor panel on the front face: dark bezel, cyan panel, bright core. tq.js moves and narrows it as
     // the hero turns. From the back it is gone and two vent slots show.
@@ -93,7 +97,7 @@ export default {
     hit: [],
   },
   clips: [],
-  biomes: [],
+  biomes: ['B1'],
   role: 'hero',
   outlinePrepend: true,
 };

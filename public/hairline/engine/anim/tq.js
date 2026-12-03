@@ -27,12 +27,12 @@ const DEG = Math.PI / 180;
 // x values are for a turn to the right; a turn to the left mirrors them. [x0, x1] in px from the centre.
 // Round 6: the two rows that show the back. A vent is a thin tall slit near an edge of the head (two square dots
 // in the middle read as eyes). On a back diagonal the side face shows the ear slot, the back shows one vent,
-// and the visor is a 2 px cyan strip in a 3 px bezel at the edge.
+// and the visor is a 1 px cyan strip in a 3 px bezel at the edge.
 const VISOR = [
   { bezel: [-8, 8], cyan: [-6, 6], core: [-3, 3], ear: null, vents: null },
   { bezel: [-4, 9], cyan: [-2, 8], core: [1, 6], ear: [-8, -7], vents: null },
   { bezel: [-1, 9], cyan: [1, 8], core: [4, 8], ear: [-6, -4], vents: null },
-  { bezel: [7, 10], cyan: [8, 10], core: null, ear: [2, 4], vents: [[-7, -6]] },
+  { bezel: [7, 10], cyan: [8, 9], core: null, ear: [2, 4], vents: [[-7, -6]] },
   { bezel: null, cyan: null, core: null, ear: null, vents: [[-8, -7], [7, 8]] },
 ];
 // Facing (0 = east, 2 = south, toward the camera) to the VISOR row and the mirror flag.

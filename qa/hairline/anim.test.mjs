@@ -89,7 +89,8 @@ t('hero parts use three flat tones and never lean on light for form', () => {
     for (const r of recs) {
       assert.equal(r.normalMode, 'flat', id + ' ' + r.id + ' is drawn flat');
       if (!r.ramp || !r.ramp.includes('#c9b79a')) continue;
-      assert.equal(r.ramp[0], '#1a1220', id + ' ' + r.id + ' ramp starts at the outline colour');
+      // Round 6: hero_top has its own outline colour (palette slot LINE, a dark brown). The other two keep OUT.
+      assert.equal(r.ramp[0], rig.palette.LINE || '#1a1220', id + ' ' + r.id + ' ramp starts at the outline colour');
       const count = (h) => r.ramp.filter((c) => c === h).length;
       const main = ['#f2e6d0', '#c9b79a', '#6e5f52'].find((h) => count(h) >= 2);
       assert.ok(main, id + ' ' + r.id + ' has a main tone: ' + r.ramp);

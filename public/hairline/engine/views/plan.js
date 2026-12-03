@@ -149,16 +149,16 @@ export function planShadows(room) {
   return out;
 }
 
-// The visor bar as a polygon for each facing (points relative to the feet): 10 px long, 2 px thick, across the
-// way the hero looks.
+// The visor bar as a polygon for each facing (points relative to the feet): 8 px long, 2 px thick, across the
+// way the hero looks. It lies past the figure on the screen, so it also shows when the hero looks away.
 const GLOW_AT = [[17, -3], [14, 9], [0, 6], [-14, 9], [-17, -3], [-16, -29], [0, -35], [16, -29]];
 export const PLAN_GLOW = Object.freeze(GLOW_AT.map(([cx, cy], f) => {
   const a = f * Math.PI / 4, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
   if (c && s) {                                         // a diagonal: a 2 px stair across the facing
     const tx = -s, ty = c;                              // along the bar
-    return Object.freeze({ x: cx, y: cy, pts: Object.freeze([-tx * 4 - c, -ty * 4 - s, tx * 4 - c, ty * 4 - s, tx * 4 + c, ty * 4 + s, -tx * 4 + c, -ty * 4 + s]) });
+    return Object.freeze({ x: cx, y: cy, pts: Object.freeze([-tx * 3 - c, -ty * 3 - s, tx * 3 - c, ty * 3 - s, tx * 3 + c, ty * 3 + s, -tx * 3 + c, -ty * 3 + s]) });
   }
-  const hw = c ? 1 : 5, hh = c ? 5 : 1;
+  const hw = c ? 1 : 4, hh = c ? 4 : 1;
   return Object.freeze({ x: cx, y: cy, pts: Object.freeze([-hw, -hh, hw, -hh, hw, hh, -hw, hh]) });
 }));
 

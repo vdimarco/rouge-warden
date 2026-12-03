@@ -55,17 +55,30 @@ async function clip(page, name, x, y, w, h, scale) {
 
 // 1. The hero: three-quarter, facing the camera at spawn, four facings.
 {
-  const page = await open('high', 6);
-  const moves = [['spawn', []], ['right', [[14, { right: true }], [20]]], ['down', [[14, { down: true }], [20]]], ['left', [[14, { left: true }], [20]]], ['up', [[14, { up: true }], [20]]]];
-  for (const [name, script] of moves) {
-    const f = await grab(page, [[5], ...script], true);
-    const [fx, fy] = f.feet;
-    const c = f.count(fx - 14, fy - 42, fx + 14, fy + 2);
-    console.log(name, f.hero.facing, [...c].sort((a,b)=>b[1]-a[1]).map(e=>e.join(':')).join(' '));
-    for (let y = fy - 42; y <= fy + 3; y++) { let row=''; for (let x = fx - 16; x <= fx + 16; x++) { const k=f.at(x,y); row += k==='#3a1d10'?'#':k==='#fff3c8'?'T':k==='#f2e6d0'?'L':k==='#e8ffff'?'V':k==='#5ff3ff'?'v':k==='#ffb23d'?'A':k==='#ffd36b'?'a':k==='#c9b79a'?'.':k==='#ffd08a'?',':'o'; } console.log(String(y-fy).padStart(4), row); }
-  }
-  const r = await grab(page, [[5], [8, { right: true, roll: true }]], true);
-  { const [fx,fy]=r.feet; for (let y = fy - 42; y <= fy + 3; y++) { let row=''; for (let x = fx - 16; x <= fx + 16; x++) { const k=r.at(x,y); row += k==='#3a1d10'?'#':k==='#fff3c8'?'T':k==='#f2e6d0'?'L':k==='#e8ffff'?'V':k==='#5ff3ff'?'v':k==='#c9b79a'?'.':k==='#ffd08a'?',':'o'; } console.log(String(y-fy).padStart(4), row); } }
+  const page = await open('high', 3);
+  const f = await grab(page, [[45]]);
+  const S = (k) => ({'#c9b79a':'.','#ffd08a':',','#f2e6d0':'G','#4a555c':'s','#3a1d10':'#','#0c1c26':'0','#12303a':'1','#1a4350':'2','#1f5a66':'3','#ffb23d':'A','#ffd36b':'a','#f2a24a':'c','#d9772c':'d','#bff8ff':'W','#5ff3ff':'v','#3fe0ff':'w','#2b7b86':'t','#2b2536':'n','#433c50':'N','#6e5f52':'b'}[k] || 'o');
+  const line = (x0, z0, x1, z1, y=0) => { let s=''; const n=Math.max(Math.abs(x1-x0),Math.abs(z1-z0)); for (let i=0;i<=n;i++){ const [sx,sy]=f.scr(x0+(x1-x0)*i/n, y, z0+(z1-z0)*i/n); s+=S(f.at(sx,sy)); } return s; };
+  console.log('cam', f.cam, 'hero', f.hero.x, f.hero.z);
+  console.log('x0 z-40..60 ', line(0,-40,0,60));
+  console.log('x-27 z-40..40', line(-27,-40,-27,40));
+  console.log('x-14 z-40..60', line(-14,-40,-14,60));
+  console.log('x20 z-40..60', line(20,-40,20,60));
+  console.log('z-10 x-46..46', line(-46,-10,46,-10));
+  console.log('x0 z60..216', line(0,60,0,216));
+  console.log('x-30 z60..216', line(-30,60,-30,216));
+  console.log('x30 z60..216', line(30,60,30,216));
+  console.log('col x=3  ', Array.from({length:270},(_, y)=>S(f.at(3,y))).join(''));
+  console.log('col x=4  ', Array.from({length:270},(_, y)=>S(f.at(4,y))).join(''));
+  console.log('col x=476', Array.from({length:270},(_, y)=>S(f.at(476,y))).join(''));
+  const [cx, cy] = f.scr(0, -78, -70);
+  console.log('cap', f.at(cx,cy), f.at(cx-50,cy), f.at(cx-20,cy), f.at(cx+50, cy));
+  console.log('cap row', Array.from({length:160},(_, i)=>S(f.at(cx-80+i,cy))).join(''));
+  console.log('col cx-30', Array.from({length:110},(_, i)=>S(f.at(cx-30,cy+20+i))).join(''));
+  console.log('col cx+40', Array.from({length:110},(_, i)=>S(f.at(cx+40,cy+20+i))).join(''));
+  // slab side: column under the deck edge on the long side and the end
+  for (const [x,z] of [[48,100],[48,130],[48,150],[0,220],[-20,220]]) { const [sx,sy]=f.scr(x,0,z); console.log('side', x, z, Array.from({length:30},(_, i)=>f.at(sx,sy-3+i)).join(' ')); }
+  { const [sx,sy]=f.scr(48,10,60); console.log('side row y10 z60..200', line(48,60,48,200,10)); }
   await page.close();
 }
 await browser.close();
