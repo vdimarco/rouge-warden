@@ -115,6 +115,7 @@ export function buildDie(P, cam, st, seed, lift, opts = {}) {
   const gp = SCALE.gatePitchNm;
   const gateOk = gp / s >= 2.2, finOk = SCALE.finPitchNm / s >= 2.2, m1Ok = SCALE.pitchNm / s >= 2.4;
   const skinOk = s < 1.6;
+  const planar = cam.sp > 0.97;                       // seen from straight above: legs and skin are hidden, skip them
   const i0 = Math.floor(win.x0 / gp), i1 = Math.ceil(win.x1 / gp);
   for (let j = r0; j <= r1; j++) {
     const c = j * ROW;
@@ -131,14 +132,16 @@ export function buildDie(P, cam, st, seed, lift, opts = {}) {
         const gx = i * gp;
         if (hash(seed, i, j, 11) < 0.07) continue;        // a few dummy gaps in the row
         P.box({ x0: gx - 7.5, x1: gx + 7.5, y0: c - 52, y1: c + 52, z0: -30, z1: 0, mat: 'metal', layer: 4, minOutline: 4 });
-        P.box({ x0: gx - 7.5, x1: gx + 7.5, y0: c - 60, y1: c - 46, z0: -72, z1: -30, mat: 'metal', layer: 4, minOutline: 4 });
-        P.box({ x0: gx - 7.5, x1: gx + 7.5, y0: c + 46, y1: c + 60, z0: -72, z1: -30, mat: 'metal', layer: 4, minOutline: 4 });
-        if (skinOk) {
+        if (!planar) {
+          P.box({ x0: gx - 7.5, x1: gx + 7.5, y0: c - 60, y1: c - 46, z0: -72, z1: -30, mat: 'metal', layer: 4, minOutline: 4 });
+          P.box({ x0: gx - 7.5, x1: gx + 7.5, y0: c + 46, y1: c + 60, z0: -72, z1: -30, mat: 'metal', layer: 4, minOutline: 4 });
+        }
+        if (skinOk && !planar) {
           for (const fy of FIN_Y) P.box({ x0: gx - 9.5, x1: gx + 9.5, y0: c + fy - 6, y1: c + fy + 6, z0: -32, z1: -30, mat: 'skin', layer: 3, outline: false,
             emissive: { color: '#8ef0b8', k: 0.5 } });
         }
         // source and drain (raised epi) in the gap after this gate
-        if (finOk) {
+        if (finOk && (!planar || gp / s >= 5)) {
           const ex = gx + gp / 2;
           for (const fy of FIN_Y) {
             P.box({ x0: ex - 13, x1: ex + 13, y0: c + fy - 7, y1: c + fy + 7, z0: -32, z1: -12, mat: 'epi', layer: 3, minOutline: 4 });
