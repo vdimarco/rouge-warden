@@ -440,7 +440,7 @@ t('verlet: chain keeps its length, trails the root, stays out of tiles', () => {
     assert.ok(Math.abs(d - 3) < 0.5, `stick ${i}: ${d}`);
   }
   const w = createTileWorld(room(['....', '....', '####']));
-  const d = createVerletChain({ n: 10, stick: 3, gravity: 2000 }); d.reset(16, 20, 0, 1);
+  const d = createVerletChain({ n: 10, stick: 3, gravity: 2000 }); d.reset(16, 20, 1, 0);
   for (let i = 0; i < 120; i++) { d.setRoot(16, 20); d.step(1 / 60, w); }
   for (let i = 0; i < 10; i++) assert.ok(d.y[i] <= 32.01, `point ${i} in tile: ${d.y[i]}`);
   const rope = createVerletChain({ n: 8, stick: 4, pinEnd: true }); rope.reset(0, 0, 1, 0); rope.setRoot(0, 0); rope.setEnd(20, 0);
