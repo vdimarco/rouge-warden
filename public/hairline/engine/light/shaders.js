@@ -133,6 +133,8 @@ float marchShadow(vec2 p, float h, vec3 lp, vec2 selfOcc) {
   float t = 3.0;
   float k = uSoft == 1 ? 10.0 : 64.0;
   float limit = D - 2.0;
+  float d0 = sdfAt(p);      // a start inside a wall sees through its own wall
+  bool left = d0 >= 0.0;
   for (int i = 0; i < 24; i++) {
     if (i >= uSteps || t >= limit) break;
     vec2 q = p + dir * t;
@@ -140,8 +142,8 @@ float marchShadow(vec2 p, float h, vec3 lp, vec2 selfOcc) {
     float d = sdfAt(q);
     bool tall = (uView == SIDE) || (uWallH > rayZ);
     if (tall) {
-      if (d < 0.0) return 0.0;
-      res = min(res, k * d / t);
+      if (d >= 0.0) { left = true; res = min(res, k * d / t); }
+      else if (left || d < d0 - 0.75) return 0.0;
     }
     float rest = (limit - t) / float(uSteps - i);
     t += max(d, rest);
@@ -258,7 +260,6 @@ void main() {
         }
         Lc += uL1[i].rgb * att * ndl * spot * sh;
       }
-      ao = mix(1.0, a2.a * 0.0 + 1.0, 0.0);
     } else {
       vec2 w = uOrigin + vec2(px) + 0.5;
       P = vec3(w, h);
@@ -292,9 +293,9 @@ void main() {
     vec3 tint = clamp(Lc / max(f, 0.001), 0.0, 2.5);
     float s = base + (f - 1.0) * 3.5;
     float b = bayer(dpos);
-    int step = int(clamp(floor(s + b), 0.0, 7.0));
+    int stp = int(clamp(floor(s + b), 0.0, 7.0));
     vec3 albedo = texelFetch(uRamp, ivec2(int(base), int(row)), 0).rgb;
-    vec3 c = texelFetch(uRamp, ivec2(step, int(row)), 0).rgb;
+    vec3 c = texelFetch(uRamp, ivec2(stp, int(row)), 0).rgb;
     c *= mix(vec3(1.0), tint, 0.5);
     c = max(c, albedo * uFloor);
     float rim = pow(1.0 - clamp(N.z, 0.0, 1.0), 2.0) * uRimK;
