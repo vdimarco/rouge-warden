@@ -111,6 +111,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   let airRolls = 0, airJumps = 0, rollAir = false, jumped = false, popT = 0, popDir = 0;
   let overheated = false, shotFired = false;
   let ladderCol = -1;                                     // tile column of the ladder being climbed
+  let ladderRide = 0;                                     // lane TUTOR: px climbed on this ride (a ride counts once)
   let hover = false;                                      // this tick is an air dash: no gravity
   // Lane ARSENAL, charged attacks: [melee, ranged]. lock: the charge was cancelled (a hit) and waits for the
   // button to come up; ready: the charge is full (the cue has played). chargedShot: the SHOOT clip now playing
@@ -161,7 +162,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     if (mode === M.ATTACK || mode === M.SHOOT) { closeHit(); atk = null; }
     if (mode === M.SHOOT) chargedShot = false;           // a charged shot cut off before it fired is lost
     chargedAtk = false;
-    if (mode === M.LADDER) a.flags[actor] &= ~ACTOR_FLAG.IGNORE_ONEWAY;
+    if (mode === M.LADDER) { a.flags[actor] &= ~ACTOR_FLAG.IGNORE_ONEWAY; ladderRide = 0; }
     if (mode === M.PARRY && combat) combat.setParry(id, 0);
     mode = m;
     p.state = M_TO_STATE[m];
@@ -352,6 +353,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     an.play(ANIM[next.anim], true);
     readAttackClip();
     p.attacks++;
+    if (index === 2) p.combos++;                          // lane TUTOR: a third blow in a row (FIX9: not the weapon's last)
     return true;
   }
 
@@ -494,6 +496,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     playAnim(ANIM.ROLL);
     bus.emit(EVENT.ROLL, id, a.x[actor], a.y[actor], p.facing);
     p.rolls++;
+    if (air) { if (p.airDash) p.airDashes++; else p.rollsInAir++; }
     return true;
   }
 
@@ -515,6 +518,9 @@ export function createPlayer(world, actors, animator, input, deps) {
     sfx('jump', 0.8);
     bus.emit(EVENT.JUMP, id, a.x[actor], a.y[actor], kind);
     p.jumps++;
+    if (kind === 2) p.wallJumps++;
+    else if (kind === 3) p.doubleJumps++;
+    else if (Math.abs(a.vx[actor]) > 40) p.runJumps++;
     return true;
   }
 
@@ -693,6 +699,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     t[cd] = (def.cooldown || 1) * p.cooldownMul;
     if (slot === 2) p.skill2CdMax = t[cd]; else p.skill1CdMax = t[cd];
     p.skillsUsed++;
+    if (slot === 2) p.skill2Uses++; else p.skill1Uses++;
     return true;
   }
 
@@ -715,6 +722,8 @@ export function createPlayer(world, actors, animator, input, deps) {
     inInteractZone: false,
     /** Counters for tests, stats screens and the HUD. */
     jumps: 0, slams: 0, rolls: 0, attacks: 0, shots: 0, ledgeClimbs: 0, skillsUsed: 0, damageTaken: 0,
+    // lane TUTOR: moves the tutorial counts (game/tutor.js)
+    runJumps: 0, wallJumps: 0, doubleJumps: 0, rollsInAir: 0, airDashes: 0, drops: 0, ladders: 0, combos: 0, parries: 0, parriesLanded: 0, skill1Uses: 0, skill2Uses: 0, heals: 0,
     /** @type {((name:string, ev:object) => void) | null} extra handler for clip VFX events */
     onVfx: null,
 
@@ -749,6 +758,8 @@ export function createPlayer(world, actors, animator, input, deps) {
     // ---- lane ARSENAL
     /** Counters: charged melee strikes and charged shots made, hits the aegis blocked. */
     chargedMelee: 0, chargedShots: 0, blocks: 0,
+    /** Lane TUTOR: blows in the carried melee weapon's combo (0 without one). */
+    get comboLength() { return weaponMelee ? weaponMelee.attacks.length : 0; },
     /** @type {((sourceId:number, flags:number, counterStun:number) => void) | null} the aegis blocked a hit. */
     onBlock: null,
     /** Melee and ranged charge 0..1 (1 = full), and true once full (the ready cue has played). */
@@ -929,6 +940,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     },
     onCombatParry(defenderId) {
       if (defenderId !== id) return;
+      p.parriesLanded++;                                 // lane TUTOR
       gainEnergy(COMBAT.energyPerParry);
       t[T.IFRAME] = Math.max(t[T.IFRAME], 0.35);
       t[T.PARRY] = 0;                                    // no whiff lock: the hero may act at once
@@ -1050,7 +1062,9 @@ export function createPlayer(world, actors, animator, input, deps) {
           const want = Math.round(lx - a.w[actor] / 2);
           a.moveX(actor, approach(a.x[actor], want, TS / PLAYER.ladderSnapTicks) - a.x[actor], tiles, solids);
           a.vx[actor] = 0; a.vy[actor] = 0;
+          const rideY = a.y[actor];
           const blocked = a.moveY(actor, dirY * PLAYER.ladderSpeed * dt, tiles, solids);
+          if (ladderRide >= 0 && (ladderRide += Math.abs(a.y[actor] - rideY)) >= 32) { ladderRide = -1; p.ladders++; }
           if (blocked && dirY > 0) leave = true;                          // reached the floor
           if (ladderOn(0) < 0) {                                          // climbed off the top: it is a one-way
             leave = true;
@@ -1107,6 +1121,7 @@ export function createPlayer(world, actors, animator, input, deps) {
             t[T.PARRY] = COMBAT.parryWhiffLock;
             if (combat) { combat.facing[id] = p.facing; combat.setParry(id, Math.round(COMBAT.parryWindow * TICK_RATE) + 1); }
             an.play(ANIM.PARRY, true);
+            p.parries++;
           }
         }
         // melee: start, or chain inside the ATTACK cancel window
@@ -1152,7 +1167,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       }
       if (mode === M.USE) {
         t[T.USE] -= dt;
-        if (t[T.USE] <= 0) { p.medkits--; p.heal(p.maxHp * medkitDef.heal); setMode(M.FREE); }
+        if (t[T.USE] <= 0) { p.medkits--; p.heal(p.maxHp * medkitDef.heal); setMode(M.FREE); p.heals++; }
       }
 
       // ---- horizontal velocity
@@ -1248,6 +1263,7 @@ export function createPlayer(world, actors, animator, input, deps) {
             a.flags[actor] |= ACTOR_FLAG.IGNORE_ONEWAY;
             t[T.DROP] = PLAYER.onewayDropIgnore; t[T.COYOTE] = 0; t[T.LEDGE_CD] = 0.3;
             grounded = false;
+            p.drops++;
           } else doJump(0);
         } else if (onFloor) {
           doJump(grounded ? 0 : 1);

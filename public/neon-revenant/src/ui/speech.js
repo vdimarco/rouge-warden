@@ -89,9 +89,9 @@ export function createSpeech(ui, font) {
   // A top bubble of w x h: under the HUD's top row, clear of the boss bar, the banner, the phone's top buttons and
   // (FIX8, finding 7) an open run screen's title. Writes place[0..1].
   const place = new Float32Array(2);
-  function placeTop(w, h, m, blocks, title) {
-    const L = ui.left, T = ui.top, R = ui.right, B = ui.bottom;
-    const x = (L + R - w) >> 1;
+  function placeTop(w, h, m, blocks, title) { placeAt((ui.left + ui.right - w) >> 1, w, h, m, blocks, title); }
+  function placeAt(x, w, h, m, blocks, title) {
+    const T = ui.top, B = ui.bottom;
     let y = T + m + Math.round((B - T) * 0.12 * sp.cinema);
     for (let pass = 0; pass < 2; pass++) {
       if (blocks) for (let i = 0; i < 5; i++) { const b = avoid(blocks)[i]; if (hits(x, y, w, h, b)) y = b[1] + b[3] + m; }
@@ -109,6 +109,8 @@ export function createSpeech(ui, font) {
 
   const sp = {
     onQueue: null, onShow: null, onLose: null,
+    /** Lane TUTOR: [boss, hero] rectangles in backbuffer px a boss's line keeps clear of, or null. */
+    keep: null,
     /** 0 lines flow; 1 a fight (only boss, terminal and Nona lines come up); 2 a run screen (only safehouse lines). */
     hold: 0,
     /** The bubble on screen, or null. */
@@ -270,7 +272,17 @@ export function createSpeech(ui, font) {
         x = (L + R - w) >> 1; y = ((T + B - h) >> 1);
       } else if (c.anchor === 'bottom') {
         x = (L + R - w) >> 1; y = B - h - Math.round((B - T) * (sp.cinema > 0 ? 0.14 : 0.2));
-      } else { placeTop(w, h, m, blocks, title); x = place[0]; y = place[1]; }
+      } else {
+        placeTop(w, h, m, blocks, title); x = place[0]; y = place[1];
+        // Lane TUTOR (play-test 2): a boss's line sits at the top and slides aside when the boss or the hero is up there.
+        if (c.owner === 'boss' && sp.keep) {
+          for (let k = 0; k < 3; k++) {
+            const cx = k === 0 ? x : k === 1 ? R - m - w : L + m;
+            placeAt(cx, w, h, m, blocks, title);
+            if (!hits(cx, place[1], w, h, sp.keep[0]) && !hits(cx, place[1], w, h, sp.keep[1])) { x = cx; y = place[1]; break; }
+          }
+        }
+      }
       if (x < L + m) x = L + m;
       if (x + w > R - m) x = R - m - w;
       if (y < T + m) y = T + m;

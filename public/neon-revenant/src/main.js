@@ -87,6 +87,9 @@ import { createStory } from './game/story.js';
 import { createStoryWorld, BARK_KIND, barkRoll } from './game/storyworld.js';
 import { createSpeech } from './ui/speech.js';
 import { createCodex } from './ui/codex.js';
+import { createTutor, TUTOR_REWARD } from './game/tutor.js';
+import { createTutorCard, createTutorAid } from './ui/tutorcard.js';
+import { createLessonsPage } from './ui/lessons.js';
 
 const { ACTION, LAYER, TIMEGROUP, BATCH, ANIM, CLIP_EVENT, LIGHT_FLAG, DEBUG_VIEWS, EVENT, ENTITY, TEAM, PICKUP, FLOAT_TEXT, PORTAL_ROLE } = contracts;
 
@@ -117,6 +120,8 @@ const sys = {
   audio: null, music: null,                                           // lane N
   font: null, ui: null, hud: null, menus: null,                       // lane O
   profiler: null,                                                     // lane P
+  tutor: null, tutorCard: null, tutorAid: null, lessonsPage: null,    // lane TUTOR
+  lessonsLayout: null,                                                // lane TUTOR: rects of the lessons page (tests)
   animator: null,                                                     // lane G (the hero's)
 };
 
@@ -201,6 +206,8 @@ const game = {
   banner: '', bannerT: 0,   // one line at the top centre (biome name, ROOM CLEAR), ticks left
   musicState: 'explore',    // what the music was last told (kept in the harness too, where there is no music)
   aggroHold: 0,       // ticks the combat layer stays on after the last enemy lost interest
+  uses: 0,            // lane TUTOR: things used with the use button since the page loaded
+  tutorReps: 0,       // lane TUTOR: repetitions already sounded
 };
 /** P1 run counters, in the shape the HUD and pickups read. The scene 'room' uses them; the run uses game/run.js. */
 const p1run = { gold: 0, cells: 0, flask: 0, flaskMax: 2, scrolls: [0, 0, 0], timeTicks: 0, kills: 0, meta: null };
@@ -299,7 +306,7 @@ function skillReward(rm) {
 let storyOpening = false;
 const storyBoss = { id: '', dead: false };
 const barked = new Set();
-const storyIn = { x: 0, y: 0, dead: false, aggro: 0, pressed: false, skip: false, slams: 0, charged: 0 };
+const storyIn = { x: 0, y: 0, dead: false, aggro: 0, pressed: false, skip: false, slams: 0, charged: 0, holdPA: false };
 const TERM_LETTER = { undercroft: 'U', scaffold: 'S', bazaar: 'B', foundry: 'F', cathedral: 'C', spire: 'P' };
 const RUNE_LINE = { [contracts.RUNE.MAG_GRIPS]: 'RUNE.MAG', [contracts.RUNE.PHASE_DASH]: 'RUNE.PHASE', [contracts.RUNE.GRAPPLE_LINE]: 'RUNE.GRAPPLE', [contracts.RUNE.CORE_OVERLOAD]: 'RUNE.CORE' };
 /** The run being played, counted from 1 (meta counts runs that ended). */
@@ -331,7 +338,7 @@ function storyBossIntro(id) {
   storyBoss.id = id; storyBoss.dead = false;
   const e = id === 'lockkeeper' ? st.line(met === 1 ? 'LOCK.intro.first' : kills > 0 ? 'LOCK.intro.killed' : 'LOCK.intro.again')
     : st.line(met === 1 ? 'FORE.intro.first' : runNo() >= 4 ? 'FORE.intro.rui' : 'FORE.intro.again');
-  storySay(e, { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+  storySay(e, { anchor: 'top', owner: 'boss', now: true, speaker: id });          // TUTOR: play-test 2, clear of boss and hero
   // Moru's fifth box plays before the last boss of this build (bible 14.4).
   if (id === 'foreman') { st.setContext(runNo(), 'foundry', '', 0); st.cx.beforeFinal = true; const m = st.pick('MORU.5', { onceOnly: true }); st.cx.beforeFinal = false; if (m) storySay(m, { anchor: 'top', owner: 'moru' }); }
 }
@@ -339,7 +346,7 @@ function onBossPhase(bossId, phase) {
   const id = storyBoss.id;
   if (!id || storyBoss.dead) return;
   const e = sys.story.line((id === 'lockkeeper' ? 'LOCK.' : 'FORE.') + (phase >= 2 ? 'p3' : 'p2'));
-  storySay(e, { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+  storySay(e, { anchor: 'top', owner: 'boss', now: true, speaker: id });
 }
 /** The boss has fallen: its last line, the Lattice's note, and for the Lockkeeper, Moru's first box. */
 function storyBossDown() {
@@ -480,6 +487,7 @@ function stepSim(tick) {
     else if (used && (it.kind[it.focus] === IKIND.CHEST || it.kind[it.focus] === IKIND.CURSED_CHEST)) cue.chest();
     pl.inInteractZone = it.focus >= 0;
     if (used) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
+    if (used && pressedE && it.focus >= 0 && it.kind[it.focus] !== IKIND.PORTAL) game.uses++;     // lane TUTOR
     // The prompt tag sits over the hero's head (view px).
     if (it.focus >= 0 && !pl.dead && !deadPortal(it)) sys.hud.prompt('E', it.prompt, it.promptNoun, world.x[pl.id] - (cam.x - INTERNAL_W / 2), world.y[pl.id] - 46 - (cam.y - INTERNAL_H / 2));
     else sys.hud.clearPrompt();
@@ -488,6 +496,7 @@ function stepSim(tick) {
   {
     const lo = sys.loadout, free = !pl.dead && !(inRun && sys.interact.focus >= 0);
     if (lo.update(DT, pl, free && input.pressed(ACTION.INTERACT), free && input.pressed(ACTION.SKILL1))) {
+      game.uses++;
       input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); input.consume(ACTION.SKILL1);
     }
     if (free && lo.state.focus >= 0) pl.inInteractZone = true;     // E takes the item, it does not fire skill 2
@@ -499,8 +508,8 @@ function stepSim(tick) {
     si.pressed = free && input.pressed(ACTION.INTERACT);
     // FIX8 (round 8, finding 4): a button skips the opening; the stick does not (a phone thumb rests on it).
     si.skip = input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.RANGED) || input.pressed(ACTION.ROLL) || input.pressed(ACTION.INTERACT);
-    si.slams = pl.slams | 0; si.charged = (pl.chargedMelee | 0) + (pl.chargedShots | 0);
-    if (sys.storyWorld.update(si)) { input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
+    si.slams = pl.slams | 0; si.charged = (pl.chargedMelee | 0) + (pl.chargedShots | 0); si.holdPA = sys.tutor.opens;     // lane TUTOR
+    if (sys.storyWorld.update(si)) { game.uses++; input.consume(ACTION.INTERACT); input.consume(ACTION.SKILL2); }
     const npc = sys.storyWorld.npc;
     if (free && sys.storyWorld.useZone) { pl.inInteractZone = true; sys.hud.prompt('E', 'TALK', '', npc.x - (cam.x - INTERNAL_W / 2), npc.y - 34 - (cam.y - INTERNAL_H / 2)); }
   }
@@ -571,11 +580,103 @@ function stepSim(tick) {
   pl.cameraFollow(cam);
   if (sys.boss) sys.boss.applyCamera(cam);
   cam.update(DT);
+  if (inRun) stepTutor(pl);                    // lane TUTOR: reads the hero's counters, changes nothing in the run but the reward
   // 12. audio
   if (sys.audio) sys.audio.setListener(cam.x, cam.y);
   bus.clear();
   // Death: hold on the body for a moment, then the death screen (NEW RUN starts a new run).
   if (pl.dead && ++game.deathT === DEATH_SCREEN_TICKS) openDeathScreen();
+}
+
+// ---------------------------------------------------------------------------
+// Lane TUTOR (game/tutor.js, ui/tutorcard.js): one lesson at a time, learned by doing the move.
+// ---------------------------------------------------------------------------
+const tutorIn = { player: null, loot: null, uses: 0, hostiles: 0, quiet: false, hold: false };
+function stepTutor(pl) {
+  const t = sys.tutor, h = tutorIn;
+  h.player = pl; h.loot = sys.loadout.state; h.uses = game.uses; h.hostiles = sys.ai ? sys.ai.aliveCount : 0;
+  h.hold = sys.storyWorld.phase !== '';        // the first lesson starts after the opening
+  // the card waits and steps aside: story lines, a boss, death, the win, a compare card, a run screen
+  h.quiet = !h.hold && !sys.speech.cur && !(sys.boss && sys.boss.alive) && !pl.dead && !game.won && sys.loadout.state.focus < 0 && !sys.screens.active;
+  const learned = t.tick(h);
+  if (learned) theRun.cells += TUTOR_REWARD;
+  if (t.reps !== game.tutorReps) { game.tutorReps = t.reps; if (t.flash && !t.lesson) cue.lessonDone(); else cue.lessonRep(); }
+}
+/** What a lesson needs of a room. */
+function tutorRoomInfo(rm) {
+  const walk = sys.walkTiles, info = { boss: !!rm.boss, ladder: false, walkway: false, wall: true, usable: false };
+  for (let y = 1; y < rm.h - 1; y++) {
+    for (let x = 1; x < rm.w - 1; x++) {
+      const v = walk.at(x, y);
+      if (v === contracts.TILE.LADDER) info.ladder = true;
+      else if (v === contracts.TILE.ONEWAY && walk.at(x, y - 1) === contracts.TILE.EMPTY && walk.at(x, y + 1) === contracts.TILE.EMPTY) info.walkway = true;
+    }
+  }
+  info.usable = rm.tag === 'entrance' || !!(rm.interact && rm.interact.length) || !!(rm.loot && rm.loot.some((l) => l.kind === 'chest' || l.kind === 'cursedChest'));
+  return info;
+}
+
+const tutorFrame = { show: false, tutor: null, mode: 'kb', icons: {}, reward: TUTOR_REWARD, vw: 0, vh: 0, dpr: 1, view: [0, 0, 0, 0], portrait: false, gap: 0,
+  obstacles: Array.from({ length: 32 }, () => [0, 0, 0, 0]), n: 0, hero: null, time: 0 };
+const aidIn = { show: false, tutor: null, room: 0, tiles: null, player: null, hostiles: 0 };
+const bossKeep = [[0, 0, 0, 0], [0, 0, 0, 0]];
+const TUTOR_BLOCKS = ['vitals', 'map', 'money', 'slots', 'boss', 'banner', 'prompt'];
+let touchLay = null, touchLayAge = 0;
+/** May the tutorial put anything on screen now? */
+function tutorShows() {
+  const pl = sys.player;
+  return game.mode === 'run' && !!pl && !pl.dead && !game.won && !sys.menus.active && !sys.screens.active && !theRun.busy && !sys.speech.cur &&
+    sys.storyWorld.phase === '' && !(sys.boss && sys.boss.alive) && sys.loadout.state.focus < 0 && sys.tutor.visible;
+}
+/** The boss and the hero, backbuffer px: a boss's line at the top keeps clear of them. */
+function bossLineKeep(v) {
+  const b = sys.boss, pl = sys.player, L = sys.ui.layer;
+  if (!b || !pl || !L) { sys.speech.keep = null; return; }
+  const set = (r, x, y, w, h) => { r[0] = L.viewToBackX(x - w / 2 - v.camX); r[1] = L.viewToBackY(y - h - v.camY); r[2] = w * L.scale; r[3] = h * L.scale; };
+  set(bossKeep[0], b.x, b.y, (b.def && b.def.w) || 48, (b.def && b.def.h) || 70);
+  set(bossKeep[1], pl.x, pl.y, 20, 34);
+  sys.speech.keep = bossKeep;
+}
+/** The aids in the room, in the HUD pass. */
+function drawTutorAid(v, show) {
+  const a = aidIn;
+  a.show = show; a.tutor = sys.tutor; a.room = game.mode === 'run' && theRun.room ? theRun.biomesEntered * 100 + theRun.roomIndex : 0;
+  a.tiles = sys.walkTiles; a.player = sys.player; a.hostiles = sys.ai ? sys.ai.aliveCount : 0;
+  if (game.mode !== 'run' || !a.player) { sys.tutorAid.clear(); return; }
+  sys.tutorAid.update(a);
+  if (show) sys.tutorAid.draw(sys.ui, v);
+}
+/** The card: where the picture, the HUD, the thumbs and the hero are, in CSS px. */
+function drawTutorCard(v, show) {
+  const card = sys.tutorCard, f = tutorFrame, t = sys.tutor, ui = sys.ui, touch = sys.menus.touch, onTouch = isTouch();
+  f.show = show; f.tutor = t;
+  if (!show) { card.frame(f); if (touch) touch.setHint(null); return; }
+  const r = sys.ctx.canvas.getBoundingClientRect(), k = r.width / (ui.backW || 1), hs = sys.hud.state, ic = f.icons;
+  f.vw = window.innerWidth; f.vh = window.innerHeight; f.dpr = window.devicePixelRatio || 1;
+  f.view[0] = r.left + ui.left * k; f.view[1] = r.top + ui.top * k; f.view[2] = (ui.right - ui.left) * k; f.view[3] = (ui.bottom - ui.top) * k;
+  f.mode = onTouch ? 'touch' : sys.input.lastDevice();
+  f.portrait = onTouch && f.vh > f.vw;
+  f.time = performance.now();
+  ic.jump = ICON.JUMP; ic.roll = ICON.ROLL; ic.parry = ICON.PARRY; ic.medkit = ICON.MEDKIT; ic.interact = ICON.USE; ic.ult = ICON.ULT;
+  ic.melee = hs.meleeIcon; ic.ranged = hs.rangedIcon; ic.grenade = hs.skill1Icon; ic.skill2 = hs.skill2Icon >= 0 ? hs.skill2Icon : ICON.CANISTER;
+  let n = 0;
+  const add = (x, y, w, h) => { const o = f.obstacles[n++]; o[0] = x; o[1] = y; o[2] = w; o[3] = h; return o; };
+  const L = ui.layer;
+  f.hero = add(r.left + L.viewToBackX(sys.player.x - 14 - v.camX) * k, r.top + L.viewToBackY(sys.player.y - 40 - v.camY) * k, 28 * L.scale * k, 46 * L.scale * k);
+  const B = sys.hud.blocks;
+  for (let i = 0; i < TUTOR_BLOCKS.length; i++) { const b = B[TUTOR_BLOCKS[i]]; if (b[2] > 0 && !sys.menus.hidesHud) add(r.left + b[0] * k - 2, r.top + b[1] * k - 2, b[2] * k + 4, b[3] * k + 4); }
+  f.gap = 0;
+  if (onTouch && touch) {
+    if (!touchLay || ++touchLayAge > 20 || touchLay.w !== f.vw) { touchLay = touch.layout(); touchLay.w = f.vw; touchLayAge = 0; }
+    let left = 1e9;
+    for (const b of touchLay.buttons) { add(b.x - b.r - 3, b.y - b.r - 3, 2 * b.r + 6, 2 * b.r + 6); if (b.id !== 'pause' && b.id !== 'map') left = Math.min(left, b.x - b.r); }
+    const s = touchLay.stick;
+    add(s.x - s.r - 4, s.y - s.r - 4, 2 * s.r + 8, 2 * s.r + 8);
+    if (!f.portrait) f.gap = (s.x + s.r + left) / 2;
+  }
+  f.n = n;
+  const up = card.frame(f);
+  if (touch) { const l = up && !t.flash ? t.lesson : null; touch.setHint(l ? l.btn : null, l ? l.stick : ''); }
 }
 
 /** True when the thing in reach is a portal that leads nowhere (the biome's arrival portal): no prompt for it. */
@@ -776,10 +877,14 @@ function drawHud(v, fg) {
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
   if (!sys.menus.active) sys.screens.draw();
   ui.touchActive = hud.state.touch;                                     // FIX8: bubbles keep clear of the thumb buttons
+  const lesson = tutorShows();                                          // lane TUTOR: the aid in the room, under the bubbles
+  drawTutorAid(v, lesson);
+  bossLineKeep(v);
   if (!sys.menus.active && !game.won) sys.speech.draw(v, ui.hudBlocks, sys.screens.active ? sys.screens.titleBox : null);   // lane STORY: over the safehouse too
   sys.menus.draw(v);
   if (sys.menus.active === 'pause') { sys.screens.drawLoadout(sys.loadout); hud.drawRunInfo(run); }   // lane LOOT: what the run carries; UIBEAUTY: time and money
   ui.flush();
+  drawTutorCard(v, lesson && !sys.menus.active);                         // lane TUTOR: after the HUD, so its blocks are known
 }
 
 /** Lane LOOT: what the HUD shows of the loadout (icons, costs, cooldowns, OVERDRIVE), and the touch ULT button. */
@@ -1011,6 +1116,8 @@ async function boot() {
   // Lanes K and L: meta (saved), interactables, the run. The run takes world.onKill; the scene 'room' takes it back.
   sys.meta = loadMeta();
   sys.story = createStory(sys.meta, storyScript);
+  // Lane TUTOR: on in the game; off on harness pages unless ?tutor=1 (?tutor=0 switches it off anywhere).
+  sys.tutor = createTutor(sys.meta, { enabled: query.has('tutor') ? query.get('tutor') !== '0' : !HARNESS });
   sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage, combat: sys.combat });
   theRun = createRun(1, sys.meta, {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
@@ -1103,7 +1210,11 @@ async function boot() {
     onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
     codex: createCodex(() => sys.story.codex()),
+    lessons: sys.lessonsPage = createLessonsPage({ tutor: () => sys.tutor, isTouch, device: () => sys.input.lastDevice() }),   // lane TUTOR
   });
+  sys.tutorCard = createTutorCard({ onSkip: () => { if (!sys.menus.active && sys.tutor.skip()) { cue.back(); sys.tutorCard.hide(); } } });
+  sys.tutorAid = createTutorAid();
+  sys.lessonsLayout = () => sys.lessonsPage.layout;
   // Lane STORY: words on screen, and the story in the rooms (Nona, the net, objects, embers).
   sys.speech = createSpeech(sys.ui, sys.font);
   // FIX8 (round 8, findings 3 and 4): a story line is saved as seen only once it was on screen.
@@ -1297,6 +1408,7 @@ async function load(scene, params) {
   }
 
   // The hand-written room: collision, terrain map, decor, lights, rain. Nothing of a run stays behind.
+  sys.tutorCard.hide(); sys.tutorAid.clear();
   game.mode = 'p1'; run = p1run; sys.run = run;
   sys.world.onKill = onWorldKill;
   sys.world.setRoom(null);
@@ -1445,6 +1557,7 @@ function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   if (rm.boss && game.enemies && !rm.state.cleared) spawnBoss(rm);
   barked.clear();
   sys.storyWorld.onRoom(rm, theRun.level, theRun.biomeId, roomIndex, sys.tiles, x, y, facing, theRun.biomesEntered === 1 && rm.tag === 'entrance');
+  sys.tutor.enterRoom(theRun.biomesEntered + ':' + theRun.biomeId + ':' + roomIndex, tutorRoomInfo(rm));   // lane TUTOR
   game.swapped = true;
 }
 
@@ -1594,6 +1707,7 @@ function startRun(seed, prm) {
   newGame(0, 0);
   sys.storyWorld.onRunStart(runNo(), true, storyOpening);         // lane STORY: the core drops into the net; the opening once
   storyOpening = false;
+  sys.tutor.newRun();                                              // lane TUTOR: a new run's rooms are all new
   theRun.restart(game.seed);                     // first biome, entrance room (hooks: onBiome, applyRoom, spawnRunEnemy)
   if (prm && prm.biome && prm.biome !== theRun.biomeId) theRun.enterBiome(prm.biome);
   if (prm && prm.room > 0 && theRun.level.rooms[prm.room]) {
@@ -1632,6 +1746,7 @@ function continueRun(rec) {
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
   newGame(0, 0);
   sys.storyWorld.onRunStart(runNo(), false, false);
+  sys.tutor.resumeRun();                                           // lane TUTOR: the rooms it entered stay entered
   if (!theRun.resume(rec)) { startNewRun(); return; }
   sys.enemyView.update(0);
   game.swapped = false;
@@ -2016,6 +2131,18 @@ const pv = window.__pv = {
       stats: { ...s, casts: { ...s.casts }, byWeapon: { ...s.byWeapon } },
       chargeMelee: pl.chargeMelee, chargeRanged: pl.chargeRanged, readyMelee: pl.chargeReadyMelee, readyRanged: pl.chargeReadyRanged,
       charging: pl.charging, chargedMelee: pl.chargedMelee, chargedShots: pl.chargedShots, guardT: pl.guardT, blocks: pl.blocks,
+    };
+  },
+
+  // ---- lane TUTOR (tests)
+  /** The tutorial: the lesson up, its pips, what is learned, the card on screen (CSS px) and the aids. */
+  tutor() {
+    const t = sys.tutor, c = sys.tutorCard, a = sys.tutorAid;
+    return {
+      enabled: t.enabled, off: t.off, beat: t.beat, want: t.rec.want, active: t.lesson ? t.lesson.id : '', pips: t.pips, visible: t.visible, replay: t.rec.replay, missing: t.missing,
+      flash: t.flash ? t.flash.id : '', flashFirst: t.flashFirst, done: Object.keys(t.rec.done), skipped: Object.keys(t.rec.skip), offers: { ...t.rec.offers },
+      rooms: t.rec.rooms.slice(), reps: t.reps, silent: t.silent, info: t.info ? { ...t.info } : null,
+      card: c.shown ? c.rect.slice() : null, holo: a.holo.on ? { x: a.holo.x, y: a.holo.y } : null, mark: a.mark.on ? { x: a.mark.x, y: a.mark.y } : null,
     };
   },
 

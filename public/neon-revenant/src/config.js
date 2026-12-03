@@ -217,7 +217,7 @@ export const BINDINGS = F({
     [ACTION.INTERACT]: [12, 3],
     [ACTION.MAP]: [8],
     [ACTION.PAUSE]: [9],
-    [ACTION.ULT]: [10, 11],          // either stick click
+    [ACTION.ULT]: [10],              // left stick click (11, the right one, skips a lesson: ui/tutorcard.js)
   }),
   padAxisX: 0,
   padAxisY: 1,

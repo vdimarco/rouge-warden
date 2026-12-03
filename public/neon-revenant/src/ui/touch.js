@@ -105,6 +105,15 @@ const CSS_TEXT = `
 #pv-touch .pv-deck { position: absolute; left: 0; right: 0; bottom: 0; display: none; border-top: 1px solid rgba(53, 214, 232, 0.28);
   background: linear-gradient(180deg, rgba(53, 214, 232, 0.10), transparent 4px), repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 4px),
     radial-gradient(120% 55% at 50% 100%, #0c1628 0%, #05070d 72%); }
+#pv-touch .pv-b.hint:not(.off) { opacity: 1 !important; border-color: #ffd75a; outline: 2.5px solid #ffd75a; outline-offset: 4px;
+  animation: pv-hint 0.8s ease-in-out infinite; }
+@keyframes pv-hint { 0%, 100% { outline-offset: 3px; outline-color: rgba(255, 215, 90, 0.45); } 50% { outline-offset: 7px; outline-color: #ffd75a; } }
+#pv-touch .pv-stick[data-hint] { opacity: 1 !important; border-color: rgba(255, 215, 90, 0.85); }
+#pv-touch .pv-stick[data-hint="up"] i:nth-child(1), #pv-touch .pv-stick[data-hint="down"] i:nth-child(2),
+#pv-touch .pv-stick[data-hint="side"] i:nth-child(3), #pv-touch .pv-stick[data-hint="side"] i:nth-child(4) {
+  width: 13px; height: 13px; margin: -3px 0 0 -3px; border-color: #ffd75a; border-width: 4px 4px 0 0; filter: drop-shadow(0 0 4px #ffd75a);
+  animation: pv-blink 0.8s steps(2, jump-none) infinite; }
+@keyframes pv-blink { from { opacity: 1; } to { opacity: 0.35; } }
 #pv-safe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 `;
@@ -121,6 +130,7 @@ export function createTouch({ input, menus }) {
   let enabled = false, hiddenByKey = false, mode = 0, screen = '', since = 0, portrait = false, dirty = true;
   let lastW = 0, lastH = 0, lastSig = '', lastTouch = 0, idle = false;
   let uiRef = null;
+  let hintKey = '|';                                      // lane TUTOR: what pulses now
   const extra = [];                                       // screens outside menus.js: { active, tap(fx, fy) }
   const buttons = [];                                     // { id, el, ic, actions, x, y, r, held, off, glyph, v }
   const byId = {};
@@ -394,7 +404,7 @@ export function createTouch({ input, menus }) {
 
   // ---- events
   // Touches on the host page's own controls (the arcade's GAMES button and switcher) keep their native click and scroll.
-  const foreign = (e) => !!(e.target && e.target.closest && e.target.closest('[data-switch], .gsw, [data-pt]'));
+  const foreign = (e) => !!(e.target && e.target.closest && e.target.closest('[data-switch], .gsw, [data-pt], [data-tutor]'));   // lane TUTOR: SKIP
 
   function onStart(e) {
     if (force === '0' || foreign(e)) return;
@@ -497,6 +507,14 @@ export function createTouch({ input, menus }) {
     /** What the buttons show; main.js writes it, then calls applyHud(). */
     hud,
     applyHud,
+    /** Lane TUTOR: pulse the buttons `ids` and the stick push `dir` ('up' | 'down' | 'side' | ''). null clears. */
+    setHint(ids, dir) {
+      const key = (ids ? ids.join(',') : '') + '|' + (dir || '');
+      if (!root || key === hintKey) return;
+      hintKey = key;
+      for (const b of buttons) b.el.classList.toggle('hint', !!ids && ids.indexOf(b.id) >= 0);
+      if (dir) stickEl.setAttribute('data-hint', dir); else stickEl.removeAttribute('data-hint');
+    },
     frame(ui) {
       uiRef = ui;
       if (!enabled) return;
