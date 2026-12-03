@@ -338,7 +338,8 @@ for (const view of VIEWS) {
     let kill = null, drops = 0, cells = 0;
     for (let i = 0; i < 900 && !kill; i++) {
       safe(g);
-      for (const ev of g.step({ attack: i > 35 && i % 2 === 0, right: i < 2 || e.x - g.hero.cx > 20 })) {
+      if (g.hero.act === 'free' && g.hero.x > 232) g.hero.ctrl.spawn(228, view === 'side' ? 256 : 136);     // the lunge carries it past: put it back
+      for (const ev of g.step({ attack: i > 35 && i % 2 === 0 })) {
         if (ev.type === 'hit') hits.push({ ...ev, ex: e.hurt.x, ey: e.hurt.y, er: e.hurt.r, hx: g.hero.cx, hy: g.hero.cy });
         if (ev.type === 'kill') kill = { ...ev };
         if (kill && ev.type === 'drop') { if (ev.kind === 'scrap') drops++; else cells++; }
