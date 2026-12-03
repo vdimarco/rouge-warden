@@ -176,12 +176,13 @@ export function buildLattice(P, cam, st, seed) {
   const win = windowFor(cam, -a, 0, 1.0);
   const i0 = Math.floor(win.x0 / a), i1 = Math.ceil(win.x1 / a), j0 = Math.floor(win.y0 / a), j1 = Math.ceil(win.y1 / a);
   const sPx = cam.s;
-  if (a / sPx < 2) return;
+  const dPx = 2 * r / sPx;
+  if (dPx < 3) return;                              // atoms under 3 px are not drawn (too many, too small)
   const bondPx = SCALE.siBondNm / sPx;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     for (let b = 0; b < 8; b++) {
       const q = BASIS[b];
-      if (q[2] < 0.5) continue;                       // top two sub-layers only
+      if (q[2] < (dPx >= 6 ? 0.5 : 0.7)) continue;      // top sub-layer only until the atoms are large
       const x = (i + q[0]) * a, y = (j + q[1]) * a, z = -a + q[2] * a;
       // lit sphere. Deeper layers are darker. A rare bright atom: a dopant (game licence).
       const dop = hash(seed, i, j, b) < 0.004;
