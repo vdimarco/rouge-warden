@@ -116,7 +116,7 @@ export function buildShapes(rig, pose, origin, opts = {}) {
     const prim = part.prim;
     if (prim.perBone) {
       const re = new RegExp('^' + prim.perBone.replace('*', '.*') + '$');
-      for (const b of rig.bones) if (re.test(b.id)) drawPrim(ctx, prim, pose.bones[b.id], part.at, b.id);
+      for (const b of rig.bones) if (re.test(b.id)) drawPrim(ctx, turnToDir(prim, b), pose.bones[b.id], part.at, b.id);
     } else if (prim.t === 'sdfunion' && prim.repeatBones) {
       for (const id of prim.repeatBones) drawPrim(ctx, prim, pose.bones[id], part.at);
     } else if (chain && chain.kind === 'verlet' && pose.chains[chain.id]) {
@@ -127,6 +127,19 @@ export function buildShapes(rig, pose, origin, opts = {}) {
     void bone;
   }
   return out;
+}
+
+// A capsule that is drawn once per bone points along each bone's rest `dir`.
+// The capsule a->b is the pattern. It is turned about the bone pivot by the angle between its own
+// axis and the bone dir.
+function turnToDir(prim, bone) {
+  if (!bone.dir || !prim.a || !prim.b) return prim;
+  const base = Math.atan2(prim.b[1] - prim.a[1], prim.b[0] - prim.a[0]);
+  const t = Math.atan2(bone.dir[1], bone.dir[0]) - base;
+  if (Math.abs(t) < 1e-9) return prim;
+  const c = Math.cos(t), s = Math.sin(t);
+  const rot = (p) => [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+  return { ...prim, a: rot(prim.a), b: rot(prim.b) };
 }
 
 function emissiveOf(rig, part, pose) {
