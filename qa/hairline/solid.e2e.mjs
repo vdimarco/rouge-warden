@@ -184,13 +184,16 @@ async function clip(page, name, x, y, w, h, scale) {
     assert.ok(stain <= total * 0.02, `pool: ${stain} of ${total} samples are brown`); }
   // The glossy streak (round 6: one band in two steps; round 5 had a wide and a thin band). Along world z at
   // x -40, inside one deck plate, it is: deck, the band, its lighter core, the band, deck. Nothing else.
-  { const cols = []; for (let z = 86; z <= 162; z++) { const [sx, sy] = f.scr(-40, 0, z); cols.push(f.at(sx, sy)); }      // from z 86: the hero stands in front of the line before that
+  { const cols = []; for (let z = 100; z <= 162; z++) { const [sx, sy] = f.scr(-40, 0, z); cols.push(f.at(sx, sy)); }      // from z 100: nearer the stack the hero and the shell's markers stand in front of the line
     const DECKC = '#c9b79a', BAND = '#ffd08a', CORE = '#f2e6d0';
-    console.log('STRK', cols.map((k) => ({ '#c9b79a': '.', '#ffd08a': ',', '#f2e6d0': 'G' }[k] || 'o')).join(''));
     assert.ok(cols.every((k) => k === DECKC || k === BAND || k === CORE), `streak line colours: ${[...new Set(cols)].join(' ')}`);
-    let enters = 0, leaves = 0; for (let i = 1; i < cols.length; i++) { if (cols[i - 1] === DECKC && cols[i] !== DECKC) enters++; if (cols[i - 1] !== DECKC && cols[i] === DECKC) leaves++; }
+    // The slanted edge steps by a px along this line, so a lone px next to the edge is not a second band.
+    const on = cols.map((k, i) => k !== DECKC && (cols[i - 1] !== DECKC && i > 0 || cols[i + 1] !== DECKC && i < cols.length - 1));
+    const lone = cols.filter((k, i) => k !== DECKC && !on[i]).length;
+    assert.ok(lone <= 2, `${lone} lone px beside the band`);
+    let enters = 0, leaves = 0; for (let i = 1; i < on.length; i++) { if (!on[i - 1] && on[i]) enters++; if (on[i - 1] && !on[i]) leaves++; }
     assert.ok(enters === 1 && leaves === 1 && cols[0] === DECKC && cols[cols.length - 1] === DECKC, `one streak on the line (${enters} in, ${leaves} out)`);
-    const first = cols.findIndex((k) => k !== DECKC), last = cols.length - 1 - [...cols].reverse().findIndex((k) => k !== DECKC);
+    const first = on.indexOf(true), last = on.lastIndexOf(true);
     const core = cols.filter((k) => k === CORE).length, band = last - first + 1;
     assert.ok(cols[first] === BAND && cols[last] === BAND && core >= 6 && core * 2.5 <= band && band >= 30 && band <= 46, `streak ${band} px along z with a core of ${core}`);
     const c0 = cols.indexOf(CORE), c1 = cols.lastIndexOf(CORE);

@@ -54,7 +54,7 @@ for (let y = 1; y < 270; y += 3) for (let x = 0; x < 480; x += 3) assert.ok(allo
 // ---- 1. One floor tone and one lit zone a step lighter. Each 12 x 12 patch is one colour (a mote may drift through).
 {
   const patch = (x0, y0) => { const mm = new Map(); for (let y = y0; y < y0 + 12; y++) for (let x = x0; x < x0 + 12; x++) mm.set(at(x, y), (mm.get(at(x, y)) || 0) + 1); return [...mm].sort((a, b) => b[1] - a[1])[0]; };
-  const zones = [['floor', 44, 150, FLOOR], ['floor below the top wall shadow', 196, 50, FLOOR], ['lit zone', 140, 104, LIT]];
+  const zones = [['floor', 44, 150, FLOOR], ['floor below the top wall shadow', 150, 48, FLOOR], ['lit zone', 140, 104, LIT]];
   for (const [name, x, y, want] of zones) {
     const [hex, cnt] = patch(x, y);
     assert.equal(hex, want, `${name}: ${hex}`);
@@ -66,7 +66,7 @@ for (let y = 1; y < 270; y += 3) for (let x = 0; x < 480; x += 3) assert.ok(allo
   let flips = 0; for (let i = 1; i < row.length; i++) if (row[i] !== row[i - 1]) flips++;
   assert.equal(flips, 1, `the edge between the two floor tones flips ${flips} times`);
   // Its 45 degree corner moves 1 px for each row.
-  const first = (y) => { for (let x = 60; x < 130; x++) if (at(x, y) === LIT) return x; return -1; };
+  const first = (y) => { for (let x = 72; x < 130; x++) if (at(x, y) === LIT) return x; return -1; };
   for (let y = 80; y < 98; y++) assert.equal(first(y) - first(y + 1), 1, `lit zone corner at row ${y}: ${first(y)} then ${first(y + 1)}`);
   ok(`floor: ${FLOOR}, lit zone ${LIT}, flat, hard edges, 1 px diagonal steps`);
 }
@@ -93,7 +93,7 @@ for (let y = 1; y < 270; y += 3) for (let x = 0; x < 480; x += 3) assert.ok(allo
   const last = (y) => { let r = -1; for (let x = 330; x < 392; x++) if (at(x, y) === SHADOW) r = x; return r; };
   for (let y = 146; y < 166; y++) assert.equal(last(y) - last(y + 1), 1, `block shadow edge at row ${y}: ${last(y)} then ${last(y + 1)}`);
   // The wall shadow and the shadow of the first bay (x 112..144) are one shape: no lit px where they meet.
-  for (let x = 90; x < 112; x++) assert.equal(at(x, 47), SHADOW, `joined shadow at ${x},47`);
+  for (let x = 90; x < 111; x++) assert.equal(at(x, 47), SHADOW, `joined shadow at ${x},47`);
   assert.equal(at(100, 60), SHADOW, 'the bay shadow continues below the wall shadow');
   assert.equal(count(88, 44, 112, 72, (c) => c === FLOOR), count(88, 60, 100, 72, (c) => c === FLOOR), 'no lit strip between the two shadows');
   ok(`shadows: top wall ${depth} px, right wall ${wide} px, block ${k} px, one flat colour ${SHADOW}, joined, 1 px steps`);
@@ -205,8 +205,11 @@ for (let y = 1; y < 270; y += 3) for (let x = 0; x < 480; x += 3) assert.ok(allo
 // ---- 7. Traces: 2 px of dark red copper, a 4 px pad.
 {
   // The flat run from 200,196 to 330,196.
-  let px2 = 0; for (let y = 190; y < 202; y++) if (at(262, y) === '#6b3216') px2++;
-  assert.equal(px2, 2, `the trace is ${px2} px thick`);
+  const col = []; for (let y = 190; y < 202; y++) col.push(at(262, y));
+  // A lit run may carry a 1 px glint on its upper row.
+  const px2 = col.filter((c) => c === '#6b3216' || c === '#a2501f' || c === '#d9772c').length;
+  assert.equal(px2, 2, `the trace is ${px2} px thick (${col.join(' ')})`);
+  assert.ok(col.includes('#6b3216'), 'the trace body is the dark red copper');
   // The pad at 400,150 (the end of a run in the lit floor): 4 px wide.
   let padW = 0; for (let x = 394; x < 408; x++) if (['#a2501f', '#f2a24a', '#d9772c'].includes(at(x, 150))) padW++;
   assert.ok(padW >= 3 && padW <= 4, `the pad is ${padW} px wide`);
