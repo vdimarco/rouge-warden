@@ -392,7 +392,7 @@ t('boss: 4 slabs, 132 tall, core only hurts when exposed', () => {
   assert.deepEqual(rig.hurtBoxes(q).map((b) => b.id).sort(), ['armour', 'core']);
   const solid = createAnimator(rig).toSolid(null, { x: 0, y: 0, z: 0 });
   assert.ok(solid.some((s) => s.kind === 'box3') && solid.some((s) => s.kind === 'cyl'));
-  const top = Math.max(...solid.filter((s) => s.id.startsWith('cap')).map((s) => s.center[1] + 6));
+  const top = Math.max(...solid.filter((s) => s.id === 'cap').map((s) => s.center[1] + 6));
   near(top, 132, 0.01);
   // Slabs turn with their clips.
   const a = createAnimator(rig, { clip: 'well_sweep' });
