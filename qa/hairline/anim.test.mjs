@@ -164,7 +164,12 @@ t('antenna leans back while running and settles with a small overshoot', () => {
   run(a, 1.0);
   const lag = () => { const p = a.pose().chains.antennaChain; return p.at(-1).x - p[0].x; };
   const running = lag();
-  assert.ok(running < -0.4, 'tip trails behind: ' + running);
+  // Same clip with no motion: the lean of the pose alone.
+  const still = createAnimator(rig, { quality: 'high' });
+  still.play('run', { blend: 0 });
+  run(still, 1.0);
+  const base = (() => { const p = still.pose().chains.antennaChain; return p.at(-1).x - p[0].x; })();
+  assert.ok(running < base - 0.3, 'tip trails behind: running ' + running + ' still ' + base);
   a.play('idle', { blend: 0 });
   a.setVelocity(0, 0);
   const trace = [];
