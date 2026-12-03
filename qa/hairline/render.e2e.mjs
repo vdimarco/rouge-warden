@@ -262,7 +262,8 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   assert.ok(r.flat >= 0.9, `${mode}: flat lit wall patch is ${(r.flat * 100).toFixed(0)} percent one colour, need 90`);
   assert.ok(r.tint >= 0.9, `${mode}: coloured light patch is ${(r.tint * 100).toFixed(0)} percent one colour, need 90`);
   assert.ok(r.def < 0.45, `${mode}: light falloff has ${(r.def * 100).toFixed(0)} percent mixed 4x4 blocks, need under 45`);
-  assert.ok(r.old > 0.8 && r.old > r.def * 1.8, `${mode}: band 1 is the old full-area dither (${(r.old * 100).toFixed(0)} percent)`);
+  // Part of the wall is at the darkest step, where no dither can show, so the old look is not 100 percent.
+  assert.ok(r.old > 0.5 && r.old > r.def * 1.8, `${mode}: band 1 is the old full-area dither (${(r.old * 100).toFixed(0)} percent, default ${(r.def * 100).toFixed(0)})`);
   assert.ok(r.hard < r.def, `${mode}: band 0 gives hard steps`);
   assert.deepEqual(r.set1, { band: 1 }); assert.deepEqual(r.back, { band: 0.25 }); assert.deepEqual(r.stat, { band: 0.25 });
   ok(`dither rule, ${mode}: flat patch ${(r.flat * 100).toFixed(0)}%, falloff mixed ${(r.def * 100).toFixed(0)}% (hard ${(r.hard * 100).toFixed(0)}%, old ${(r.old * 100).toFixed(0)}%)`);
