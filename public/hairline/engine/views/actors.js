@@ -3,7 +3,7 @@
 //
 //   const actors = createActors();
 //   actors.reset()                      a new room: let go of every animator
-//   actors.step(game, dt)               once per sim tick: pick clips, advance the rigs
+//   actors.step(game, dt, view)         once per sim tick: pick clips, advance the rigs, read the events (sparks, chips)
 //   actors.build(game, view, out, o)    once per frame: push the records. o: { ox, oz } (solid: game x = world x + ox,
 //                                       game y = world z + oz), { tick }
 //
@@ -19,6 +19,15 @@
 //   - A wind-up: the rig is white on its first 2 ticks and from tell 0.87 on (the last ticks before the attack).
 //   - The hot carrier is turned to its motion (to its locked aim in the wind-up), so its tail is behind it.
 //   - The via void lies on the floor. `crack` is set at half hp.
+//
+// Round 6 (wiring): what the game says is drawn here, the same way in the three views.
+//   - Tells (game.tells): one routine. A 1 px outline of the full shape in the danger colour, a flat fill of the same
+//     colour that grows with k, a white frame on the last TELL_LAST ticks, a blinking white core while it is live.
+//     The Latch-up ring is a band of 3 px, red with a white core line, between two dark edge lines.
+//   - Sparks: a `hit`, `kill`, `hurt` or `parry` event starts a spark of SPARK.frames frames at its contact point,
+//     10 to 14 px across by the event's strength. A `kill` also throws chips along the blow.
+//   - A flyer is drawn in front of the hero in every view.
+//   - Animator shape lists are pooled (animator.toShapes(..., out)); the flat records were pooled before.
 
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
 import { VIEW_RIGS } from '../anim/data/index.js';
@@ -31,6 +40,15 @@ const FLAT_MASK = Object.freeze(['noglow', 'noshadow']);
 const BODY_MASK = Object.freeze(['outline', 'noshadow', 'noglow']);
 const BODY_FLAT = Object.freeze(['noshadow', 'noglow']);
 const SQ2 = Math.SQRT2;
+// The danger colour of the biome (B1 and SHARED hold it) and the dark edge of a live band.
+export const DANGER = RED;
+// A spark: frames of TICKS ticks each. size = base + span * strength px (10 to 14). Chips of a kill: count, life.
+export const SPARK = Object.freeze({ frames: 6, ticks: 2, base: 10, span: 4, chips: 4, chipsMax: 12, chipLife: 26, max: 96 });
+const SPARK_LIFE = SPARK.frames * SPARK.ticks;
+const CHIP_COLORS = Object.freeze({
+  killer_particle: [STEEL, PINK], via_void: [COPPER, DARK], seu_strike: [VIOLET, PINK], hot_carrier: [HOT, GOLD], latchup: [COPPER, CYAN],
+});
+const CHIP_DEFAULT = Object.freeze([COPPER, GOLD]);
 
 // A hit: entity.flash starts at 6. White and 2 px of recoil while it is above FLASH_TAIL (4 ticks), then 1 px.
 export const HIT_WHITE = 4, HIT_RECOIL = 2;
@@ -43,6 +61,7 @@ const KIND = Object.freeze({
   seu_strike: Object.freeze({ lift: 12, floor: false, turn: false, glow: true }),
   hot_carrier: Object.freeze({ lift: 10, floor: false, turn: true, glow: false }),
 });
+const FRONT = 48;
 const NO_KIND = Object.freeze({ lift: 0, floor: false, turn: false, glow: false });
 // The rig id of an entity type in a view.
 export function rigFor(type, view) { const m = VIEW_RIGS[type]; return (m && m[view]) || type; }
@@ -81,6 +100,13 @@ export function createActors() {
   const drawOpts = { facing: 1, zBase: 0, biome: 'B1', flash: false };
   const P = { x: 0, y: 0 }, R = { x: 0, y: 0 };
   let hero = null;
+  // Sparks and chips (pooled): kind 0 spark, 1 chip. x, y: game px. lift: px over the floor (solid and plan chips).
+  const fx = [];
+  let fxN = 0, chipSeed = 1;
+  // The tells drawn by the last build: { key: 'src:move', live, last, x, y, w, h } in draw px (a box round the shape).
+  const tellBoxes = [];
+  let tellN = 0;
+  const sparkLight = { x: 0, y: 0, z: 8, color: GOLD, radius: 44, intensity: 0, tint: 0.35, shadow: false, id: 'spark' };
   let n = 0, stamp = 0, view = 'side', ox = 0, oz = 0, bw = 1e9, bh = 1e9;
 
   const rampOf = (c) => { let r = ramps.get(c); if (!r) ramps.set(c, r = [c, c, c]); return r; };
@@ -96,6 +122,14 @@ export function createActors() {
     return r;
   }
 
+  // A four-point poly at x, y (whole px).
+  function poly4(out, x, y, color, z, x0, y0, x1, y1, x2, y2, x3, y3) {
+    const r = rec(out, 'poly', x, y, 0, 0, color, z);
+    const q = r.pts;
+    q[0] = x0; q[1] = y0; q[2] = x1; q[3] = y1; q[4] = x2; q[5] = y2; q[6] = x3; q[7] = y3;
+    q.length = 8;
+    return r;
+  }
   // Game place to draw place.
   function place(x, y) {
     if (view !== 'solid') { P.x = x; P.y = y; return P; }
@@ -146,7 +180,7 @@ export function createActors() {
     if (!rigs[rid]) { rigs[rid] = loadBuiltinRig(rid); free[rid] = []; }
     const anim = free[rid].pop() || createAnimator(rigs[rid]);
     if (s) { free[s.rid].push(s.anim); s.anim = anim; s.rid = rid; s.clip = ''; return s; }   // the view changed under it
-    s = { anim, type: e.type, rid, clip: '', seen: 0, ang: 0 };
+    s = { anim, type: e.type, rid, clip: '', seen: 0, ang: 0, shapes: [] };
     slots.set(e.id, s);
     return s;
   }
@@ -154,10 +188,11 @@ export function createActors() {
   function reset() {
     for (const s of slots.values()) free[s.rid].push(s.anim);
     slots.clear();
+    fxN = 0; tellN = 0; tellBoxes.length = 0;
   }
 
   // Once per sim tick.
-  function step(game, dt = 1 / 60) {
+  function step(game, dt = 1 / 60, v = '') {
     if (!game) return;
     hero = game.hero;
     stamp++;
@@ -183,6 +218,9 @@ export function createActors() {
       if (e.stop <= 0) s.anim.update(dt);
     }
     if (slots.size) for (const [id, s] of slots) if (s.seen !== stamp) { free[s.rid].push(s.anim); slots.delete(id); }
+    if (v) view = v;
+    stepFx(game);
+    readEvents(game);
   }
 
   // Turn the records from index `from` on by angle `a` (clockwise on the screen) about (cx, cy). In place.
@@ -231,10 +269,13 @@ export function createActors() {
     org.x = Math.round(px) + push.x; org.y = Math.round(py + (solid ? -K.lift : boss ? e.h / 2 : 0)) + push.y;
     drawOpts.facing = boss ? e.facing : 1;
     // A thing on the floor is drawn under the things that stand. In the side room a small enemy is drawn over the hero.
-    drawOpts.zBase = K.floor && view === 'plan' ? floorZ(6) : view === 'side' && !boss ? 180 : depth(e.x, e.y, boss ? -2 : 0);
+    // Round 6: a flyer is in front of the hero in the plan room (the hero's rig is at z 100) and in the solid room
+    // (48 more: 12 px of depth), so a small enemy is never hidden by the hero's body.
+    drawOpts.zBase = K.floor && view === 'plan' ? floorZ(6) : view === 'side' && !boss ? 180
+      : view === 'plan' && !boss ? 150 : depth(e.x, e.y, boss ? -2 : K.floor ? 0 : FRONT);
     drawOpts.flash = white(e);
     const from = out.length;
-    const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts);
+    const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts, s.shapes);
     for (let i = 0; i < sh.length; i++) {
       const h = sh[i];
       h.mask = h.mask === 'outline' ? BODY_MASK : BODY_FLAT;
@@ -259,7 +300,6 @@ export function createActors() {
     // The tell: a hot hoop closes on the body, and a dash shows its line once it is locked.
     if (e.pose === 'windup' && !boss) {
       hoop(out, e.x, e.y, e.r + 3 + 12 * (1 - e.tell), 1, HOT, depth(e.x, e.y, 7), 0.6);
-      if ((e.type === 'killer_particle' || e.type === 'hot_carrier') && e.tell > 0.5) line(out, e.x, e.y, e.x + e.tx * 70, e.y + e.ty * 70, 1, HOT, depth(e.x, e.y, -1), 0.5);
     }
     // A health bar over a hurt enemy. The boss has its bar in the HUD.
     if (!boss && e.hp < e.hpMax && e.pose !== 'death') {
@@ -285,15 +325,10 @@ export function createActors() {
     const hot = open ? STEEL : latched ? GOLD : HOT;
     disc(out, e.x, e.y, 13, INK, floorZ(1));
     disc(out, e.x, e.y, 5 + 6 * gain + ((tick >> 3) & 1), hot, floorZ(2), open ? 0 : 0.7);
-    // A wind-up: a filled disc grows at the vent for the whole wind-up, with a hard edge. Gold for the latch.
-    if (e.pose === 'windup') {
-      const r = 10 + 34 * e.tell, c = e.move === 'latch' ? GOLD : HOT;
-      disc(out, e.x, e.y, r, c, floorZ(4), 0.5);
-      hoop(out, e.x, e.y, r, 2, (tick & 2) ? WHITE : c, floorZ(5), 0.8);
-    }
+    // A wind-up: the tell routine draws the filled red disc that grows at the vent (drawTells).
     org.x = x; org.y = y;
     drawOpts.facing = 1; drawOpts.zBase = z; drawOpts.flash = white(e);
-    const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts);
+    const sh = s.anim.toShapes(s.anim.pose(), org, drawOpts, s.shapes);
     for (let i = 0; i < sh.length; i++) {
       const h = sh[i];
       h.mask = h.mask === 'outline' ? BODY_MASK : BODY_FLAT;
@@ -332,29 +367,191 @@ export function createActors() {
     if (view === 'solid') disc(out, e.x, e.y, 2.5, STEEL, floorZ(3));
   }
 
+  // A zone's danger shape is its tell (drawTells). Here: what stands on it.
   function zone(out, e, tick) {
     const blink = (tick & 2) === 0;
     if (e.type === 'seu_mark') {
-      // The strike mark, in the colours of the SEU ring: a violet edge, a pink band, and a pink disc that fills it.
-      hoop(out, e.x, e.y, e.r + 1, 1, VIOLET, floorZ(2));
-      hoop(out, e.x, e.y, e.r, 2, blink ? WHITE : PINK, floorZ(3), 0.6);
-      if (e.tell > 0) disc(out, e.x, e.y, Math.max(1, e.r * Math.min(1, e.tell)), blink ? PINK : VIOLET, floorZ(1), 0.3);
-    } else if (e.type === 'ring') {
-      hoop(out, e.x, e.y, e.r, 3, blink ? GOLD : AMBER, floorZ(4), 0.7);
-      hoop(out, e.x, e.y, Math.max(0, e.r - 4), 1, HOT, floorZ(3));
-    } else if (e.type === 'wave') {
-      rec(out, 'rbox', Math.round(e.x), Math.round(e.y), Math.max(2, e.w), Math.max(2, e.h), blink ? GOLD : AMBER, floorZ(4), 0.7);
-    } else if (e.type === 'sweep') {
-      line(out, e.x, e.y, e.x2, e.y2, 5, HOT, floorZ(4), 0.6);
-      line(out, e.x, e.y, e.x2, e.y2, 1, GOLD, floorZ(5), 0.8);
-    } else if (e.type === 'column') {
-      disc(out, e.x, e.y, e.r, HOT, floorZ(1), 0.5);
-      hoop(out, e.x, e.y, e.r, 2, blink ? GOLD : AMBER, floorZ(4), 0.8);
-      if (view === 'solid') {
-        // The current column stands on the deck: a hot shaft over the disc.
-        const p = place(e.x, e.y), w = Math.round(e.r * SQ2 * 0.5);
-        rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 70, w, 140, blink ? AMBER : HOT, depth(e.x, e.y, -4), 0.6);
-        rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 70, Math.max(2, w >> 2), 140, GOLD, depth(e.x, e.y, -3), 0.8);
+      // The strike mark keeps the SEU's own violet edge, so the player knows whose strike it is.
+      hoop(out, e.x, e.y, e.r + 2, 1, VIOLET, floorZ(2));
+    } else if (e.type === 'column' && view === 'solid') {
+      // The current column stands on the deck: a hot shaft over the disc.
+      const p = place(e.x, e.y), w = Math.round(e.r * SQ2 * 0.5);
+      rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 70, w, 140, blink ? AMBER : HOT, depth(e.x, e.y, -4), 0.6);
+      rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 70, Math.max(2, w >> 2), 140, GOLD, depth(e.x, e.y, -3), 0.8);
+    }
+  }
+
+  // ---------------------------------------------------------------- tells (game.tells)
+  // A band along a circle on the floor. Plan and side: a ring record. Solid: straight pieces along the 2:1 ellipse,
+  // left out where the circle is off the deck.
+  function band(out, x, y, r, th, color, z, glow = 0) {
+    if (r < 1) return;
+    if (view !== 'solid') { const p = place(x, y); rec(out, 'ring', Math.round(p.x), Math.round(p.y), Math.round(r * 2), th, color, z, glow); return; }
+    const k = Math.max(12, Math.min(48, Math.round(r / 2.5)));
+    let px = 0, py = 0, pin = false;
+    for (let i = 0; i <= k; i++) {
+      const a = (i / k) * Math.PI * 2;
+      const gx = x + Math.cos(a) * r, gy = y + Math.sin(a) * r;
+      const inside = gx >= 0 && gy >= 0 && gx <= bw && gy <= bh;
+      const q = place(gx, gy), qx = q.x, qy = q.y;
+      if (i > 0 && inside && pin) {
+        const dx = qx - px, dy = qy - py;
+        rec(out, 'rbox', (px + qx) / 2, (py + qy) / 2, Math.hypot(dx, dy) + 1, th, color, z, glow).rot = Math.atan2(dy, dx);
+      }
+      px = qx; py = qy; pin = inside;
+    }
+  }
+  function tellBox(t, x0, y0, x1, y1) {
+    let b = tellBoxes[tellN];
+    if (!b) tellBoxes.push(b = { key: '', src: '', move: '', shape: '', live: false, last: false, x: 0, y: 0, w: 0, h: 0 });
+    tellN++;
+    b.key = t.src + ':' + t.move; b.src = t.src; b.move = t.move; b.shape = t.shape; b.live = t.live; b.last = t.last;
+    b.x = Math.min(x0, x1); b.y = Math.min(y0, y1); b.w = Math.abs(x1 - x0); b.h = Math.abs(y1 - y0);
+  }
+  // Every tell of this tick. z: on the floor, under everything that stands (side: behind the hero, over the room).
+  function drawTells(out, list, tick) {
+    tellN = 0;
+    const blink = (tick & 2) === 0;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      const edge = t.last ? WHITE : DANGER, k = t.live ? 1 : Math.max(0.12, t.k);
+      const z = floorZ(7);
+      if (t.shape === 'ring') {
+        // The current ring: dark edge, 3 px of red, a white core line. The band the game hurts in is r0 to r.
+        const rm = t.r - t.w / 2 + 1.5;
+        band(out, t.x, t.y, rm + 1, 5, INK, z);
+        band(out, t.x, t.y, rm, 3, DANGER, z + 1, 0.7);
+        band(out, t.x, t.y, rm - 1, 1, blink ? WHITE : GOLD, z + 2, 0.9);
+        const p = place(t.x, t.y), e = view === 'solid' ? t.r * SQ2 : t.r;
+        tellBox(t, p.x - e, p.y - (view === 'solid' ? e / 2 : e), p.x + e, p.y + (view === 'solid' ? e / 2 : e));
+      } else if (t.shape === 'disc') {
+        disc(out, t.x, t.y, Math.max(1, t.r * k), DANGER, z, 0.4);
+        band(out, t.x, t.y, t.r, t.last ? 2 : 1, edge, z + 1, t.last ? 0.9 : 0.5);
+        if (t.live) band(out, t.x, t.y, Math.max(2, t.r - 3), 1, blink ? WHITE : GOLD, z + 2, 0.8);
+        const p = place(t.x, t.y), e = view === 'solid' ? t.r * SQ2 : t.r;
+        tellBox(t, p.x - e, p.y - (view === 'solid' ? e / 2 : e), p.x + e, p.y + (view === 'solid' ? e / 2 : e));
+      } else if (t.shape === 'line') {
+        const dx = t.x2 - t.x, dy = t.y2 - t.y, l = Math.hypot(dx, dy);
+        if (l < 1) continue;
+        const nx = (-dy / l) * t.w, ny = (dx / l) * t.w, th = Math.max(2, Math.round(t.w * (view === 'solid' ? 1.4 : 2)));
+        // The fill runs out from the attacker as the wind-up goes on. The two edge lines show the whole reach.
+        line(out, t.x, t.y, t.x + dx * k, t.y + dy * k, th, DANGER, z, 0.4);
+        line(out, t.x + nx, t.y + ny, t.x2 + nx, t.y2 + ny, t.last ? 2 : 1, edge, z + 1, 0.6);
+        line(out, t.x - nx, t.y - ny, t.x2 - nx, t.y2 - ny, t.last ? 2 : 1, edge, z + 1, 0.6);
+        line(out, t.x2 + nx, t.y2 + ny, t.x2 - nx, t.y2 - ny, t.last ? 2 : 1, edge, z + 1, 0.6);
+        if (t.live) line(out, t.x, t.y, t.x2, t.y2, 1, blink ? WHITE : GOLD, z + 2, 0.9);
+        const a = place(t.x, t.y), ax = a.x, ay = a.y, b = place(t.x2, t.y2);
+        tellBox(t, Math.min(ax, b.x) - th, Math.min(ay, b.y) - th, Math.max(ax, b.x) + th, Math.max(ay, b.y) + th);
+      } else {
+        // A box (the side room): the fill rises from its lower edge.
+        const x0 = Math.round(t.x), y0 = Math.round(t.y), w = Math.max(2, Math.round(t.w)), h = Math.max(2, Math.round(t.h));
+        const fh = Math.max(1, Math.round(h * k)), e2 = t.last ? 2 : 1;
+        rec(out, 'rbox', x0 + w / 2, y0 + h - fh / 2, w, fh, DANGER, z, 0.4);
+        rec(out, 'rbox', x0 + w / 2, y0 + e2 / 2, w, e2, edge, z + 1, 0.6);
+        rec(out, 'rbox', x0 + w / 2, y0 + h - e2 / 2, w, e2, edge, z + 1, 0.6);
+        rec(out, 'rbox', x0 + e2 / 2, y0 + h / 2, e2, h, edge, z + 1, 0.6);
+        rec(out, 'rbox', x0 + w - e2 / 2, y0 + h / 2, e2, h, edge, z + 1, 0.6);
+        if (t.live) rec(out, 'rbox', x0 + w / 2, y0 + 1.5, Math.max(1, w - 4), 1, blink ? WHITE : GOLD, z + 2, 0.9);
+        tellBox(t, x0, y0, x0 + w, y0 + h);
+      }
+    }
+    tellBoxes.length = tellN;
+  }
+
+  // ---------------------------------------------------------------- sparks and chips
+  const chipRnd = () => { chipSeed = (Math.imul(chipSeed, 1664525) + 1013904223) >>> 0; return chipSeed / 4294967296; };
+  function addFx(kind, x, y, dx, dy, size, lift, c0, c1, life) {
+    let f = fx[fxN];
+    if (!f) { if (fx.length >= SPARK.max) return null; fx.push(f = { kind: 0, x: 0, y: 0, dx: 0, dy: 0, vx: 0, vy: 0, vh: 0, lift: 0, size: 0, t: 0, life: 0, c0: WHITE, c1: WHITE }); }
+    fxN++;
+    f.kind = kind; f.x = x; f.y = y; f.dx = dx; f.dy = dy; f.vx = 0; f.vy = 0; f.vh = 0; f.lift = lift; f.size = size; f.t = 0; f.life = life; f.c0 = c0; f.c1 = c1;
+    return f;
+  }
+  function liftOf(game, id) {
+    if (view !== 'solid') return 0;
+    if (id === 1) return 14;
+    const list = game.entities;
+    for (let i = 1; i < list.length; i++) if (list[i].id === id) return list[i].kind === 'boss' ? 22 : (KIND[list[i].type] || NO_KIND).lift;
+    return 8;
+  }
+  // Read this tick's events. A spark for each blow that lands, chips for a kill.
+  function readEvents(game) {
+    const ev = game.events, side = game.view === 'side';
+    for (let i = 0; i < ev.length; i++) {
+      const e = ev[i];
+      if (e.type === 'hit' || e.type === 'kill') {
+        if (e.type === 'hit' && e.strength <= 0) { addFx(0, e.cx, e.cy, e.dx, e.dy, SPARK.base, liftOf(game, e.target), STEEL, STEEL, SPARK_LIFE); continue; }
+        const lift = liftOf(game, e.target), kill = e.type === 'kill';
+        addFx(0, e.cx, e.cy, e.dx, e.dy, Math.round(SPARK.base + SPARK.span * Math.min(1, e.strength)), lift, WHITE, kill ? GOLD : ICE, SPARK_LIFE);
+        if (!kill) continue;
+        const cols = CHIP_COLORS[e.kind] || CHIP_DEFAULT, k = Math.min(SPARK.chipsMax, SPARK.chips + e.scrap);
+        chipSeed = (Math.imul(e.tick + 1, 2654435761) ^ (e.target * 40503)) >>> 0 || 1;
+        for (let j = 0; j < k; j++) {
+          const f = addFx(1, e.cx, e.cy, 0, 0, 1 + (j & 1), lift + 2, cols[j & 1], cols[j & 1], SPARK.chipLife - (j % 3) * 4);
+          if (!f) break;
+          const a = Math.atan2(e.dy, e.dx) + (chipRnd() - 0.5) * 2.2, sp = 50 + chipRnd() * 110;
+          f.vx = Math.cos(a) * sp; f.vy = Math.sin(a) * sp;
+          if (side) f.vy -= 60 + chipRnd() * 60; else f.vh = 50 + chipRnd() * 70;
+        }
+      } else if (e.type === 'hurt') {
+        addFx(0, e.cx, e.cy, e.dx, e.dy, Math.round(SPARK.base + SPARK.span * Math.min(1, e.strength)), liftOf(game, 1), WHITE, e.kind === 'blocked' ? ICE : DANGER, SPARK_LIFE);
+      } else if (e.type === 'parry') {
+        addFx(0, e.cx, e.cy, e.dx, e.dy, SPARK.base + SPARK.span, liftOf(game, 1), WHITE, CYAN, SPARK_LIFE);
+      }
+    }
+  }
+  function stepFx(game) {
+    const side = game.view === 'side', dt = 1 / 60;
+    for (let i = 0; i < fxN; i++) {
+      const f = fx[i];
+      if (++f.t >= f.life) { fxN--; fx[i] = fx[fxN]; fx[fxN] = f; i--; continue; }
+      if (f.kind !== 1) continue;
+      f.x += f.vx * dt; f.y += f.vy * dt;
+      if (side) { f.vy += 620 * dt; f.vx *= 0.98; }
+      else { f.lift += f.vh * dt; f.vh -= 420 * dt; if (f.lift <= 0) { f.lift = 0; f.vh = 0; f.vx *= 0.7; f.vy *= 0.7; } else { f.vx *= 0.97; f.vy *= 0.97; } }
+    }
+  }
+  const topZ = (x, y) => (view === 'solid' ? depth(x, y, 120) : 1900);
+  function drawFx(out, lights) {
+    let lit = false;
+    for (let i = 0; i < fxN; i++) {
+      const f = fx[i], p = place(f.x, f.y);
+      const x = Math.round(p.x), y = Math.round(p.y - (view === 'side' ? 0 : f.lift)), z = topZ(f.x, f.y);
+      if (f.kind === 1) {
+        // A chip: 1 or 2 px, it blinks out over its last ticks.
+        if (f.life - f.t < 6 && (f.t & 1)) continue;
+        rec(out, 'rbox', x, y, f.size + 1, f.size, f.c0, z - 1);
+        continue;
+      }
+      // The spark. Its long ray lies along the blow. Six frames: a white block, a white star, a star in colour with
+      // a white core, then the four tips fly out and go.
+      const fr = Math.min(SPARK.frames - 1, Math.floor(f.t / SPARK.ticks)), s = f.size;
+      const q = place(f.x + f.dx, f.y + f.dy), a = Math.abs(f.dx) + Math.abs(f.dy) < 0.01 ? 0 : Math.atan2(q.y - p.y, q.x - p.x);
+      const ca = Math.cos(a), sa = Math.sin(a);
+      // The first three frames stand on a dark shape 1 px larger, so the spark reads on a white enemy and on a light deck.
+      if (fr === 0) {
+        rec(out, 'rbox', x, y, Math.round(s * 0.5) + 2, Math.round(s * 0.5) + 2, INK, z).rot = a + Math.PI / 4;
+        rec(out, 'rbox', x, y, Math.round(s * 0.5), Math.round(s * 0.5), f.c1, z + 1, 0.9).rot = a + Math.PI / 4;
+        rec(out, 'rbox', x, y, 2, 2, WHITE, z + 2);
+      } else if (fr <= 2) {
+        const th = fr === 1 ? 3 : 1, s2 = Math.round(s * 0.7);
+        rec(out, 'rbox', x, y, s + 2, th + 2, INK, z).rot = a;
+        rec(out, 'rbox', x, y, s2 + 2, th + 2, INK, z).rot = a + Math.PI / 2;
+        rec(out, 'rbox', x, y, s, th, f.c1, z + 1, 0.9).rot = a;
+        rec(out, 'rbox', x, y, s2, th, f.c1, z + 1, 0.9).rot = a + Math.PI / 2;
+        rec(out, 'circle', x, y, fr === 1 ? Math.round(s * 0.5) : 4, 0, WHITE, z + 2, 0.9);
+      } else {
+        const d = s / 2 - (fr === 3 ? 2 : fr === 4 ? 1 : 0.5), d2 = d * 0.7, w = fr === 5 ? 1 : 2;
+        rec(out, 'rbox', Math.round(x + ca * d), Math.round(y + sa * d), w, w, f.c1, z);
+        rec(out, 'rbox', Math.round(x - ca * d), Math.round(y - sa * d), w, w, f.c1, z);
+        rec(out, 'rbox', Math.round(x - sa * d2), Math.round(y + ca * d2), w, w, f.c1, z);
+        rec(out, 'rbox', Math.round(x + sa * d2), Math.round(y - ca * d2), w, w, f.c1, z);
+        if (fr === 3) rec(out, 'rbox', x, y, 2, 2, WHITE, z + 1);
+      }
+      // One short light for the newest strong spark. Its low tint keeps the floor in its own colour (light `tint`).
+      if (lights && !lit && f.size >= SPARK.base + SPARK.span && f.t < 8) {
+        sparkLight.x = x; sparkLight.y = y; sparkLight.color = f.c1 === DANGER ? RED : f.c1; sparkLight.intensity = 1.1 * (1 - f.t / 8);
+        lights.push(sparkLight); lit = true;
       }
     }
   }
@@ -369,10 +566,24 @@ export function createActors() {
     } else if (e.type === 'switch') {
       const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y), z = depth(e.x, e.y, 0);
       const live = e.pose === 'live', arming = e.pose === 'arming';
-      rec(out, 'rbox', x, y - 8, 12, 18, INK, z);
-      rec(out, 'rbox', x, y - 8, 10, 16, STEEL, z + 1);
-      rec(out, 'rbox', x, y - 12, 6, 6, live ? ((tick & 8) ? GREEN : CREAM) : arming ? AMBER : STEEL_D, z + 2, live || arming ? 0.8 : 0);
-      rec(out, 'rbox', x, y - 3, 6, 2, live ? GREEN : STEEL_D, z + 2);
+      const lamp = live ? ((tick & 8) ? GREEN : CREAM) : arming ? AMBER : STEEL_D;
+      if (view === 'solid') {
+        // The supply switch on the deck: a pedestal in the room's 2:1 projection (a top diamond and two side faces),
+        // copper as the room's own posts, with a lamp on its top and a status slot on the left face.
+        const hw = 8, hh = 4, ht = 12;
+        const o = poly4(out, x, y, INK, z, -hw - 1, -ht, 0, -ht - hh - 1, hw + 1, -ht, hw + 1, 1).pts;
+        o[8] = 0; o[9] = hh + 2; o[10] = -hw - 1; o[11] = 1;
+        poly4(out, x, y, COPPER, z + 1, -hw, -ht, 0, -ht + hh, 0, hh, -hw, 0);
+        poly4(out, x, y, DARK, z + 1, 0, -ht + hh, hw, -ht, hw, 0, 0, hh);
+        poly4(out, x, y, GOLD, z + 2, -hw, -ht, 0, -ht - hh, hw, -ht, 0, -ht + hh);
+        poly4(out, x, y, lamp, z + 3, -4, -ht, 0, -ht - 2, 4, -ht, 0, -ht + 2).emissive = live || arming ? emOf(lamp, 0.8) : null;
+        rec(out, 'rbox', x - 4, y - 4, 4, 2, live ? GREEN : INK, z + 3);
+      } else {
+        rec(out, 'rbox', x, y - 8, 12, 18, INK, z);
+        rec(out, 'rbox', x, y - 8, 10, 16, STEEL, z + 1);
+        rec(out, 'rbox', x, y - 12, 6, 6, lamp, z + 2, live || arming ? 0.8 : 0);
+        rec(out, 'rbox', x, y - 3, 6, 2, live ? GREEN : STEEL_D, z + 2);
+      }
       if (live) hoop(out, e.x, e.y, 14 + ((tick >> 2) & 3), 1, GREEN, floorZ(2), 0.6);
     }
   }
@@ -391,7 +602,7 @@ export function createActors() {
       if (side) {
         const p = place(cx, cy);
         if (h.aimUp) { rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 26, 1, 30, ICE, z, 0.9); rec(out, 'rbox', Math.round(p.x), Math.round(p.y) - 40, 3, 3, CYAN, z, 0.8); }
-        else { rec(out, 'rbox', Math.round(p.x + h.aimX * 22), Math.round(p.y) - 2, 30, 1, ICE, z, 0.9); rec(out, 'rbox', Math.round(p.x + h.aimX * 36), Math.round(p.y) - 2, 3, 3, CYAN, z, 0.8); }
+        // Round 6: the level swing (needle and arc) is drawn by the side view itself (views/side.js).
       } else {
         const lift = view === 'solid' ? 14 : 6;
         const a = place(cx + h.aimX * 8, cy + h.aimY * 8), ax = a.x, ay = a.y - lift, b = place(cx + h.aimX * 34, cy + h.aimY * 34);
@@ -421,6 +632,7 @@ export function createActors() {
     view = v; ox = (o && o.ox) || 0; oz = (o && o.oz) || 0;
     bw = game.room.widthPx; bh = game.room.heightPx;
     const tick = (o && o.tick) || 0, list = game.entities;
+    drawTells(out, game.tells, tick);
     for (let i = 1; i < list.length; i++) {
       const e = list[i];
       if (e.kind === 'enemy' || e.kind === 'boss') body(out, e, tick);
@@ -430,8 +642,9 @@ export function createActors() {
       else if (e.kind === 'drop') drop(out, e, tick);
     }
     heroFx(out, game.hero, game.view === 'side');
+    drawFx(out, o && o.lights);
     return n;
   }
 
-  return { reset, step, build, get count() { return n; }, get animators() { return slots.size; } };
+  return { reset, step, build, tellBoxes, get count() { return n; }, get animators() { return slots.size; }, get sparks() { return fxN; }, fx };
 }

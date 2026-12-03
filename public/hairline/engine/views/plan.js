@@ -184,6 +184,7 @@ export function createPlanView() {
   const glow = { type: 'poly', x: 0, y: 0, pts: PLAN_GLOW[0].pts, ramp: PLAN_LOOK.glow, step: B(F_BASE), normalMode: 'flat', z: -50, height: 0, mask: 'noshadow', id: 'visorGlow' };
   const org = { x: 0, y: 0 };
   const heroOpts = { facing: 0, zBase: 100, biome: 'B1' };
+  const heroShapes = [], heroLights = [];
   const frame = {
     camera: { x: 0, y: 1, zoom: 1, view: 'plan' }, time: 0, dt: 1 / 60, palette: 'B1',
     ambient: [0.56, 0.54, 0.6], lights, occluders, key: PLAN_KEY, clear: '#08121a',
@@ -485,7 +486,7 @@ export function createPlanView() {
     const g = PLAN_GLOW[((Math.round(s.facing8 || 0) % 8) + 8) % 8];
     glow.x = x + g.x; glow.y = y + g.y; glow.pts = g.pts;
     dyn.push(glow);
-    const hero = anim.toShapes(pose, org, heroOpts);
+    const hero = anim.toShapes(pose, org, heroOpts, heroShapes);       // pooled lists (round 6 wiring)
     for (let i = 0; i < hero.length; i++) {
       const h = hero[i];
       h.mask = h.mask === 'outline' ? HERO_MASK : HERO_FLAT;
@@ -500,7 +501,7 @@ export function createPlanView() {
     partRecs.length = 0;
     lights.length = 0;
     for (let i = 0; i < room.lights.length; i++) lights.push(room.lights[i]);
-    const hl = anim.toLights(pose, org, heroOpts);
+    const hl = anim.toLights(pose, org, heroOpts, heroLights);
     for (let i = 0; i < hl.length; i++) lights.push(hl[i]);
     if (view.extras) view.extras(dyn, lights);   // shell hook: ports, caches, messages (game.js)
     frame.time = tick / 60; frame.camera.x = view.shakeX; frame.camera.y = 1 + view.shakeY;

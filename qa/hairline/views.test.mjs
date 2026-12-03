@@ -166,7 +166,7 @@ function run(kind, script, ticks) {
   ok('LOOK ramps have 3 to 6 colours, all in B1');
 
   const NAMED = new Set(['shell', 'visor', 'antenna', 'bg', 'warm', 'cool', 'metal', 'copper', 'cyan', 'steel', 'teal']);
-  const MASKS = new Set(['none', 'outline', 'noshadow', 'occluder', 'noglow']);
+  const MASKS = new Set(['none', 'outline', 'noshadow', 'occluder', 'noglow', 'receive', 'glowover']);      // round 6: the two new mask bits of render/shapes.js
   function mount(make) {
     const calls = [];
     let frame = null, sdf = 'unset';
@@ -388,10 +388,11 @@ function run(kind, script, ticks) {
   const pool = recs.filter((r) => r.id === 'stackPool');
   const pe = ext(pool);
   assert.ok(pool.length >= 1 && pool.every((r) => r.ramp === pool[0].ramp && r.step === pool[0].step && !r.emissive) && isInPalette('B1', stepHex(pool[0])), 'solid: the pool is one flat step');
-  assert.ok(pe.w >= 120 && Math.abs(pe.w - 2 * pe.h) <= 3, `solid: the pool is an ellipse 2 : 1 (${pe.w} by ${pe.h})`);
+  // Round 6: the pool is smaller (r 36: about 101 px wide), in front of the stack.
+  assert.ok(pe.w >= 96 && pe.w <= 110 && Math.abs(pe.w - 2 * pe.h) <= 3, `solid: the pool is an ellipse 2 : 1 (${pe.w} by ${pe.h})`);
   // The slab: a light deck, not steel and not taupe. Its top is the light deck step, its lip one step lighter, the wells are navy.
   const slab = recs.filter((r) => r.z === -1900 && r.type === 'poly');
-  assert.ok(slab.length >= 30 && slab.every((r) => r.ramp === LOOK.deck || r.ramp === LOOK.well), 'solid: the slab is the deck ramp with navy wells');
+  assert.ok(slab.length >= 30 && slab.every((r) => r.ramp === LOOK.deck || r.ramp === LOOK.slabSide || r.ramp === LOOK.deckGloss), 'solid: the slab is the deck ramp with a navy side face (round 6: slabSide and deckGloss replace the wells)');
   assert.equal(stepHex(slab[0]), '#ffd08a', 'slab lip'); assert.equal(stepHex(slab[1]), '#c9b79a', 'slab top');
   assert.ok(lum(stepHex(pool[0])) > lum(stepHex(slab[1])) && warm(stepHex(pool[0])), 'solid: the pool is lighter than the deck, and warm');
   // Wires: each run is a 3 px emissive tube with a 1 px white-cyan core on it, a flat tint on the deck 2 px or more to each side, and a dark foot row.
@@ -405,7 +406,8 @@ function run(kind, script, ticks) {
     assert.equal(stepHex(cores[i]), '#bff8ff', 'the core is white-cyan'); assert.equal(stepHex(lamps[i]), '#3fe0ff', 'the tube is cyan');
     const t = tints[i];
     assert.ok(t.pts[5] - t.pts[3] >= 3 + 2 + 2 && !t.emissive && t.z < lamps[i].z && t.step === tints[0].step, 'the tint is flat and 2 px wider on each side');
-    assert.ok(Math.abs(lum(stepHex(t)) - lum(stepHex(slab[1]))) < 20 && !warm(stepHex(t)) && stepHex(t) !== stepHex(slab[1]), 'the tint is one cool step beside the deck tone');
+    // Round 6: the tint is the white-cyan #bff8ff (round 5: a grey beside the deck tone).
+    assert.ok(stepHex(t) === '#bff8ff' && !warm(stepHex(t)), 'the tint is one flat cyan step');
   }
   // The stack and the hero neither take nor throw a key shadow from their own pixels.
   const has = (r, k) => (Array.isArray(r.mask) ? r.mask : [r.mask]).includes(k);

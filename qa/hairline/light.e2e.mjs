@@ -561,8 +561,10 @@ const PLAN6 = { scene: 'plan', bloom: 0, lights: [], ambient: [0.9, 0.9, 0.9], o
   ok(zero !== plain, 'tint 0 changes the frame');
   ok(zero === grey, 'tint 0 equals a grey light of the same brightness');
   ok(await page.evaluate(() => window.__lt.offPalette()) === 0, 'a tinted light keeps the palette');
-  const cone = { kind: 'cone', x: 120, y: 60, z: 30, dir: Math.PI / 2, length: 120, halfAngle: 0.4, color: '#ffb23d', intensity: 1.6, pool: { color: '#ffb23d', radius: 36, intensity: 1 } };
-  const c1 = await h(cone, { scene: 'side' }), c0 = await h({ ...cone, tint: 0 }, { scene: 'side' }), c1b = await h({ ...cone, tint: 1 }, { scene: 'side' });
+  const cone = { kind: 'cone', x: 240, y: 40, dir: Math.PI / 2, cone: 0.8, length: 200, z: 5, steps: 3, color: '#ffb23d', intensity: 1,
+    ramp: ['#1a4350', '#1f5a66', '#2b7b86'], light: 1, pool: { color: '#ffb23d', radius: 70, depth: 24, intensity: 2.5 } };
+  const side = { scene: 'side', bloom: 0, ambient: [0.3, 0.3, 0.3] };
+  const c1 = await h(cone, side), c0 = await h({ ...cone, tint: 0 }, side), c1b = await h({ ...cone, tint: 1 }, side);
   ok(c1 === c1b && await page.evaluate(() => window.__lt.offPalette()) === 0, 'cone light: tint 1 is the same frame, palette only');
   ok(c0 !== c1, 'cone light: tint 0 changes the lit faces and the pool');
   await shot('r6-tint');

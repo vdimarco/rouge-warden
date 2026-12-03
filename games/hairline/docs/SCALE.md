@@ -101,6 +101,7 @@ Check that the carrier fits its world (all [D] from the numbers above):
   - Fin height 42 nm = 100.8 px, drawn 101 px. Gate pitch 70 nm = 168 px.
   - HfO2 skin 2 nm [U] = 4.8 px, drawn 5 px: a visible glowing layer.
 - Tier D (stub), 0.05 nm per px. One silicon cell 0.543 nm = 10.9 px. The hero is 3 cells wide.
+- Round 6: the descent's look ahead from tier C ends at 1.6 nm / 24 px = 0.0667 nm per px (the 24 px rig is the tier D carrier to scale). Tier D itself stays 0.05 nm per px. The Si(100) surface numbers the look ahead draws (surface cell a / sqrt 2 = 0.384 nm, dimer row pitch 0.768 nm, step a / 4 = 0.136 nm) are derived from the lattice constant above and are not checked in a source yet [U]: do not print them in the codex.
 
 ## 4. Game licenses (all bends of physics, small)
 

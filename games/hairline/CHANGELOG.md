@@ -114,4 +114,11 @@ games/hairline/STATUS.md, docs/DECISIONS.md, refs/locked/LOCKED.md edited by rec
   - `openspec/changes/hairline/`: `specs/gameplay-core/spec.md` gets the HUD and Sound requirements and two slice scenarios; `tasks.md` section 13.
   - `docs/REVIEWS.md`: "Round 5, integration check". `STATUS.md` updated.
   - Not done: see `STATUS.md` "Round 5 gaps".
-
+- Round 6 (2026-12-03) wiring agent. Why: the views did not draw the tells, the hit data or the new HUD requests of the seven round 6 agents. Details in `public/hairline/engine/API.md`, "Round 6: wiring".
+  - `views/actors.js`: one routine draws `game.tells` in the side, plan and solid rooms (outline, fill that grows, white last ticks, live core; the Latch-up ring is a 3 px red band with a white core and dark edges). Sparks of 6 frames and 10 to 14 px on `hit`, `kill`, `hurt` and `parry`; chips on a kill; a flyer is in front of the hero in every view; pooled rig lists; the supply switch is a pedestal in the solid room.
+  - `views/game.js`: `view.stun` and `view.hitDir`, the banner for the codex and the reward, `renderer.mark()`, `__hl.perf()`, `__hl.tells()`, a bot that is kept between calls.
+  - `views/side.js`, `views/plan.js`: pooled hero lists; the side hero's antenna tip has `glowover`.
+  - `qa/hairline/play.e2e.mjs`: parts `tells` and `boss` (108 checks in all). A bot at skill 0.9 beats Latch-up through the page and the lot report opens.
+  - Shared tests brought to the round 6 rules: `audio.test.mjs` (hop 2 ends above the 5 nm stop), `views.test.mjs` and `views.e2e.mjs` (solid pool, slab ramps, cyan tint, gold cap, mask names).
+  - Pictures: `refs/round6/wiring_*`.
+  - Not done: `receive` on the hero, `tint` on room lights, the room's stack behind the boss rig, a trigger for the look ahead, a setting for the damage flash, OpenSpec documents for round 6.

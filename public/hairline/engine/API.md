@@ -1623,9 +1623,9 @@ Every call of round 5 still works. A caller that changes nothing gets the same p
 ### Key light: 1 px samples
 
 - `QUALITY.low.keySteps = 24`, `medium = 32`, `high = 40` (were 8, 12, 16). A sample is 1 px along the longer axis of the direction. On High a `maxLength` up to 40 has 1 px edges. On Medium up to 32 and on Low up to 24. Past that the stride grows to the next whole pixel (Low at 40 px: 2 px), as before.
-- The shader skips open floor: it reads the largest caster height near a point from the halo field (reach 7 px on High and Medium, 3 px on Low) and only then walks single pixels. The result is the same as the plain walk. `keyShadowLevelFast(heightAt, maxAt, x, y, h, geom, reach = 7, run = 4, stats)` in `lightmath.js` is the same code on the CPU; `keyShadowLevel` is the plain walk. The tests hold the two equal.
+- The shader skips open floor: it reads the largest caster height near a point from the halo field (reach 7 px on High and Medium, 3 px on Low), one read for the samples on both sides of that point, and walks single pixels only near a caster. The result is the same as the plain walk. `keyShadowLevelFast(heightAt, maxAt, x, y, h, geom, reach = 7, run = 4, stats)` in `lightmath.js` is the same code on the CPU; `keyShadowLevel` is the plain walk. The tests hold the two equal.
 - `keyGeom(key, maxSamples = 40, out)` also fills `out.step` (px per sample). `lighting.stats()` has `keySteps` (samples of this frame) and `keyStride`.
-- Cost: no new draw call. A plan frame with a 40 px key costs the same as the round 5 frame did with 16 px (see the numbers at the end).
+- Cost: no new draw call. Open floor costs 3 reads for 40 px on High (round 5: 16 reads for 16 samples) and 7 reads on Low at 40 px (round 5: 8). The light pass alone, plan mock, median ms in SwiftShader, round 5 then round 6: High 16 px 48 and 42, High 40 px 45 and 43, Low 16 px 32 and 29, Low 24 px 30 and 30, Low 40 px 32 and 33 (the last pair is inside the run-to-run spread of 2 ms).
 - Views can now raise `maxLength` to 40 without the 3 px stair of round 5.
 
 ### Light tint
@@ -1648,7 +1648,7 @@ Every call of round 5 still works. A caller that changes nothing gets the same p
 - `polyCentre` in `anim/rig_hero_3d.js` (the round 5 fix in the solid view) still works and is no longer needed.
 - A pixel centre that lies exactly on an edge is outside the poly. Two polys that share such an edge leave that pixel open. Overlap them by a pixel, or keep points on whole pixels (a pixel centre is at a half).
 - The packed `w` and `h` of a poly are the box of its points about the centre: `w = 2 * max|x|`, `h = 2 * max|y|` (before: a square of twice the largest point distance). A poly has no `rot`.
-- Changed pictures against round 5: side demo 290 pixels on the slopes of triangles, solid demo 256 pixels (trace lines are continuous now, plus the finer key shadow). The plan demo is the same frame.
+- Changed pictures against round 5 (round 5 views): side demo 331 pixels (290 on the slopes of triangles, 41 on one halo ring), solid demo 239 pixels (thin poly lines are 1 px where the old snap made them 2 px). The plan demo is the same frame.
 
 ### Shapes are drawn in tight boxes
 
@@ -1657,7 +1657,7 @@ The vertex shader makes each quad as large as the shape, turned with it (before:
 ### Occluders: only changes are sent
 
 - `lighting.setOccluders(list)` stores the list. At the pass the module compares each occluder with the last frame (`occluderDiff(list, w, h, origin, state, box)`), draws the changed box again on the CPU (`rasterizeOccluders(list, w, h, origin, out, clip)`) and sends that box with `texSubImage2D`. A rect is compared by the pixels it covers, so a move under a pixel sends nothing.
-- A hero step in the plan mock sends 160 bytes. The first list sends the box of all occluders.
+- The first frame sends the whole map (480 x 270 x 2 bytes). After that a hero step in the plan mock sends its own box, under 320 bytes.
 - `lighting.occStats()` gives `{ uploads, bytes }` (one object, reused). `lighting.stats()` has `occUploads` and `occBytes`.
 - A camera move still changes every occluder (the map is in screen pixels).
 
@@ -1685,15 +1685,17 @@ Median ms for one `__hl.frame()` with its read-back, 3x scale, 3 rounds of 16 fr
 
 | view, quality | round 5 | round 6 |
 |---|---|---|
-| side, high | 132 | 60 |
-| side, medium | 134 | 59 |
-| side, low | 127 | 56 |
-| plan, high | 97 | 64 |
-| plan, medium | 87 | 58 |
-| plan, low | 85 | 57 |
-| solid, high | 239 | 117 |
-| solid, medium | 233 | 117 |
-| solid, low | 231 | 116 |
+| side, high | 136 | 55 |
+| side, medium | 132 | 58 |
+| side, low | 132 | 52 |
+| plan, high | 87 | 55 |
+| plan, medium | 88 | 55 |
+| plan, low | 79 | 52 |
+| solid, high | 218 | 106 |
+| solid, medium | 218 | 106 |
+| solid, low | 209 | 107 |
+
+Both columns use the round 5 views; the round 6 column has only the files of this section changed. With `&play` (the whole game): side high 145 and 56, plan high 117 and 57, solid high 250 and 145 (second round 107), side low 131 and 55, plan low 93 and 56, solid low 228 and 116.
 
 Draw calls are 8 on High and Medium and 7 on Low, as in round 5.
 
@@ -1716,3 +1718,68 @@ Draw calls are 8 on High and Medium and 7 on Low, as in round 5.
 - `phys/solid.js` and `phys/side.js` still return new objects from some sweeps.
 - The solid view has no key march (it uses the shadow map), so items (a) and (b) apply to side and plan.
 - Not measured on a real GPU or a phone.
+
+---
+
+## Round 6: wiring (`views/actors.js`, `views/game.js`, `qa/hairline/play.e2e.mjs`)
+
+The views now draw what `engine/game` says. One routine serves the side, plan and solid rooms.
+
+### Tells (`actors.build` draws `game.tells`)
+
+- `DANGER` (export of `views/actors.js`) is the danger colour, `#ff4d4d`.
+- Wind-up: a 1 px outline of the full shape in `DANGER`, and a flat fill of the same colour that grows with `k` (a disc grows from its centre, a line runs out from the attacker, a box fills from its lower edge). On the last `TELL_LAST` (4) ticks the outline is white and 2 px.
+- Live: the fill is full and a white or gold core line blinks every 2 ticks.
+- `ring` (the Latch-up current ring): a band of 3 px in `DANGER` with a 1 px white core line, on a 5 px dark band (`#0b0d14`), so it has a dark edge on both sides. In the solid room the band is straight pieces along the 2:1 ellipse, left out where the circle is off the deck.
+- The Latch-up `rings` wind-up is the `disc` tell at the vent: a filled red disc that grows. `bossOnDeck` no longer draws its own disc.
+- A zone's own drawing (`zone()`) is now only what is not the danger shape: the violet edge of an SEU mark and the shaft of the column in the solid room.
+- The tells are on the floor (`floorZ`), under everything that stands. In the side room they are behind the hero and in front of the room.
+- `actors.tellBoxes`: the tells of the last build, `{ key: 'src:move', src, move, shape, live, last, x, y, w, h }` in draw px. The list and its records are pooled. `__hl.tells()` gives copies in frame px (test pages with `&play`).
+
+### Sparks and chips
+
+- `SPARK = { frames: 6, ticks: 2, base: 10, span: 4, chips: 4, chipsMax: 12, chipLife: 26, max: 96 }` (export).
+- `actors.step(game, dt, view)` reads `game.events` of the tick. `hit` with strength above 0, `kill`, `hurt` and `parry` each start a spark at `cx, cy`. Its size is `base + span * strength` px (10 to 14). It lasts 6 frames of 2 ticks: a block, a star of 3 px rays, a star of 1 px rays with a white core, then four tips that fly out. The first three frames stand on a dark shape 1 px larger. The long ray lies along `dx, dy`.
+- Colours: a hit on a foe is white-cyan (`#bff8ff`), a kill is gold, a blow on the hero is `DANGER`, a block or a parry is cyan, an `immune` hit is a small steel spark.
+- A `kill` throws `chips + scrap` chips (12 at most) along the blow, in two colours of the dead type. In the side room they fall; in the plan and solid rooms they hop once and stop.
+- A spark of full size (a kill, a parry, a killing blow) adds one point light for 8 ticks with `tint: 0.35`, so the floor under it keeps its own colour. `actors.build(game, view, out, { ox, oz, tick, lights })` takes the frame's light list.
+- `actors.sparks` is the count of live sparks and chips; `actors.fx` is the pooled list.
+- The sound of a hit is on the same tick: the game sends `game:hit`, `game:kill` and `game:hurt` on the core bus inside `game.step`, and `actors.step` runs right after it. `play.e2e` checks both.
+
+### Other changes in `views/actors.js`
+
+- A flyer is drawn in front of the hero in every view: side z 180 (as before), plan z 150 (the hero is at 100), solid 48 more than its depth (12 px).
+- The rig lists are pooled: `animator.toShapes(pose, origin, opts, slot.shapes)`. A caller that keeps a record over the next build must copy it.
+- The supply switch in the solid room is a pedestal in the room's 2:1 projection (gold top, copper and dark side faces, a lamp on the top). It was two upright grey boxes.
+- `heroFx` no longer draws the level needle bar in the side room: `views/side.js` draws the needle and the arc. The bar is kept for an attack aimed up.
+- The old 1 px dash line of a wind-up is gone; the tell shows the line.
+
+### `views/game.js`
+
+- Each tick: side `view.stun = hero.stunLeft`, `view.hitDir = sign(hero.hitX)`; solid `view.stun = hero.stunLeft > 0`.
+- The codex banner comes from `ui.unlock` only. The reward line is `ui.banner('TUNNEL PATTERN LOADED', '#7bff9a', 'PATTERN')`. `sayAt` is gone.
+- `renderer.mark()` is called at the start of each render, so `buildMs` counts the views' list building.
+- Hooks: `__hl.perf()` (`renderer.perf`), `__hl.tells()`, and `__hl.bot(n, skill)` keeps one bot while the room and the skill are the same, so a test can step it one tick at a time.
+- `views/side.js` and `views/plan.js` use pooled hero lists (`toShapes` and `toLights` with a kept array). The side hero's antenna tip has the masks `noglow` and `glowover`.
+
+### Check
+
+`play.e2e.mjs` has two new parts (`ONLY=tells,boss`):
+
+- `tells`: a bot (skill 0.5) plays the side and the plan room one tick at a time, then the hero stands still in a new room. For each tell kind the page draws a frame when the wind-up is half done and when the shape is first live, and counts `DANGER` or white pixels in the tell's box (12 or more). A kind that went live must have had a wind-up tell first. A hit must have a spark and a changed sound count on its own tick. A kill must throw 4 chips or more.
+- `boss`: a bot at skill 0.9 beats Latch-up in the solid room (`BOSS_SEED`, default 3), with the same tell checks for `latchup:rings`, `ring:ring`, `latchup:latch`, `column:column` and the sweep. Then the lot report opens and the save counts a cleared run.
+
+Old assertions changed to the new rule:
+
+- `audio.test.mjs`: hop 2 ends at 0.0667 nm/px, so the ladder marker does not pass the 5 nm stop (`[]`); down to 0.05 nm/px it does (`[4]`).
+- `views.test.mjs` solid block: the pool is 96 to 110 px wide; the slab uses `LOOK.deck`, `LOOK.slabSide` or `LOOK.deckGloss`; the wire tint is `#bff8ff`; the mask set has `receive` and `glowover`.
+- `views.e2e.mjs`: the copper set has the gold tones `#ffb23d` and `#ffd36b`.
+- `enemies.test.mjs` and `side.test.mjs`: a record list that is kept over a later draw is copied (the records are pooled now). No assertion changed.
+
+### Not done
+
+- `receive` is not used. In the plan room the wall shadows are painted polygons, not key shadows, so the flag would only darken the hero in the shadow of its own feet. In the side room the hero has no `noshadow` mask. The hero does not darken in a painted shadow.
+- `tint` is used only on the spark light. The room lights are as they were, because the view tests assert the lit colours.
+- The room's stack still stands behind the Latch-up rig in the solid room. The solid tests assert the stack, and the game uses it as a wall.
+- The look ahead into the lattice has no trigger in the game.
+- The volley tell is a line under 24 px when the hero stands on the boss. It is then hidden by the two bodies.

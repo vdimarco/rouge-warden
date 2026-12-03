@@ -161,9 +161,9 @@ export function keyShadowLevel(heightAt, x, y, h, g) {
 // The march the shader runs (round 6). Same answer as keyShadowLevel, with fewer reads.
 //   maxAt(x, y): the highest caster within `reach` px of the pixel (Chebyshev distance). The shader reads it from
 //   the alpha of the halo field, which the spread passes fill (strides 4, 2, 1 give reach 7; 2, 1 give reach 3).
-//   If no caster near sample i is higher than the ray at i, the next skip = floor(reach / step) samples are clear
-//   too (the ray only rises), so the march jumps over them. Near a caster it reads `run` heights in a row, then
-//   asks again. It stops as soon as the darkest level is certain. stats (optional) counts { coarse, fine } reads.
+//   It is read at sample i + skip, with skip = floor(reach / step): that read covers the samples i to
+//   i + 2 * skip. If it is not higher than the ray at i, all of them are clear (the ray only rises), so the march
+//   jumps over them. Near a caster it reads `run` heights in a row, then asks again. It stops as soon as the darkest level is certain. stats (optional) counts { coarse, fine } reads.
 export function keyShadowLevelFast(heightAt, maxAt, x, y, h, g, reach = 7, run = 4, stats = null) {
   if (!g || !g.on) return 0;
   const skip = Math.floor(reach / (g.step || 1));
@@ -173,7 +173,8 @@ export function keyShadowLevelFast(heightAt, maxAt, x, y, h, g, reach = 7, run =
     const qx = x + Math.floor(g.sx * i + 0.5), qy = y + Math.floor(g.sy * i + 0.5);
     if (skip > 0 && left === 0) {
       if (stats) stats.coarse++;
-      if (maxAt(qx, qy) - h - g.bias <= g.rise * i) { i += skip + 1; continue; }
+      const j = i + skip;
+      if (maxAt(x + Math.floor(g.sx * j + 0.5), y + Math.floor(g.sy * j + 0.5)) - h - g.bias <= g.rise * i) { i += 2 * skip + 1; continue; }
       left = run;
     }
     if (left > 0) left--;

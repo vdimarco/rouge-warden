@@ -432,7 +432,13 @@ t('round 6 key march: the fast walk gives the same level as the plain one, with 
       for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) v = Math.max(v, heightAt(x + i, y + j));
       m[y * W + x] = v;
     }
-    return (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : m[y * W + x]);
+    // Off the map the true maximum is worked out on the spot (the shader does not ask there: it reads heights).
+    return (x, y) => {
+      if (x >= 0 && y >= 0 && x < W && y < H) return m[y * W + x];
+      let v = 0;
+      for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) v = Math.max(v, heightAt(x + i, y + j));
+      return v;
+    };
   };
   const max7 = maxOf(7), max3 = maxOf(3);
   let pixels = 0, plain = 0, fast = 0;
@@ -454,11 +460,19 @@ t('round 6 key march: the fast walk gives the same level as the plain one, with 
     }
   }
   assert.ok(fast < plain * 0.7, `in a busy field the fast walk reads under 70 percent (${(fast / pixels).toFixed(1)} against ${(plain / pixels).toFixed(1)} a pixel)`);
-  // Open floor far from any caster: 40 px cost 5 reads.
+  // Open floor far from any caster: 40 px cost 3 reads on High. Low at 40 px (20 samples of 2 px, reach 3): 7 reads.
+  // The round 5 march read 16 heights on High and 8 on Low.
   const st = { coarse: 0, fine: 0 };
   const g = keyGeom({ dir: 0, length: 1.74, maxLength: 40 }, 40);
   assert.equal(keyShadowLevelFast(() => 0, () => 0, 200, 200, 0, g, 7, 4, st), 0);
-  assert.deepEqual(st, { coarse: 5, fine: 0 });
+  assert.deepEqual(st, { coarse: 3, fine: 0 });
+  const stLow = { coarse: 0, fine: 0 };
+  const gLow = keyGeom({ dir: 0, length: 1.74, maxLength: 40 }, 24);
+  assert.equal(keyShadowLevelFast(() => 0, () => 0, 200, 200, 0, gLow, 3, 4, stLow), 0);
+  assert.deepEqual(stLow, { coarse: 7, fine: 0 });
+  const stLow24 = { coarse: 0, fine: 0 };
+  keyShadowLevelFast(() => 0, () => 0, 200, 200, 0, keyGeom({ dir: 0, length: 1.74, maxLength: 24 }, 24), 3, 4, stLow24);
+  assert.deepEqual(stLow24, { coarse: 4, fine: 0 });
 });
 
 t('round 6 light tint: tint 1 is the colour, tint 0 is a white light of the same brightness', () => {

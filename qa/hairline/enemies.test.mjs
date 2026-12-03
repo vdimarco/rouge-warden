@@ -22,7 +22,9 @@ function scene(view, type, at = { x: 300, y: 150 }, boss = false) {
   const game = createGame({ seed: 5, view: view === 'side' ? 'side' : 'plan', spawn: { x: 120, y: 150 }, enemies: type ? [{ type, ...at }] : [], boss });
   const actors = createActors(), out = [];
   const e = game.entities.find((x) => (boss ? x.kind === 'boss' : x.kind === 'enemy'));
-  const draw = (tick = 0) => { out.length = 0; actors.build(game, view, out, { ox: 0, oz: 0, tick }); return out.filter((r) => r.id !== 'actor'); };
+  // Round 6 wiring: the rig records are pooled per animator (toShapes(..., out)), so a list that is kept over the next
+  // draw is copied here.
+  const draw = (tick = 0) => { out.length = 0; actors.build(game, view, out, { ox: 0, oz: 0, tick }); return out.filter((r) => r.id !== 'actor').map((r) => ({ ...r, pts: r.pts ? r.pts.slice() : r.pts })); };
   const step = (k = 1) => { for (let i = 0; i < k; i++) { game.step({}); actors.step(game, 1 / 60); } };
   return { game, actors, e, out, draw, step };
 }

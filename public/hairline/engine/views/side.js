@@ -29,6 +29,7 @@ const B = (i) => i * 32 + 16;            // ramp entry (0..7) to the step field
 const HERO_MASK = Object.freeze(['outline', 'noglow']);
 const HERO_MASK_OCC = Object.freeze(['outline', 'occluder', 'noglow']);
 const HERO_NOGLOW = Object.freeze(['noglow']);
+const TIP_MASK = Object.freeze(['noglow', 'glowover']);
 // The visor core keeps its colour here but throws no halo: at k 1 its halo left stray pixels in front of the face.
 const CORE_EM = Object.freeze({ color: '#e8ffff', k: 0.3 });
 const CYAN = '#3fe0ff';
@@ -196,6 +197,8 @@ export function createSideView() {
   const arc = [];
   for (let i = 0; i < 3; i++) arc.push({ type: 'poly', x: 0, y: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], palette: SWING_COLORS[i], normalMode: 'flat', z: 0, mask: HERO_FX, emissive: SWING_EM, id: 'arc' + i });
   const needle = { type: 'poly', x: 0, y: 0, pts: [0, 0, 0, 0, 0, 0, 0, 0], palette: SWING_COLORS[0], normalMode: 'flat', z: 0, mask: HERO_FX, emissive: SWING_EM, id: 'needle' };
+  const heroShapes = [], heroLights = [];
+  const heroOpts = { facing: 1, squash: null, zBase: 100, biome: 'B1', flash: false }, lightOpts = { facing: 1, biome: 'B1' };
   // Hurt and stun.
   let whiteT = 0, flashQuiet = 99, hurtT = 0, hurtDir = 0, stunned = false, stunT = 0;
   const marks = [];
@@ -789,7 +792,9 @@ export function createSideView() {
     const pose = anim.pose();
     const org = { x: p.x, y: p.y };
     const white = whiteT > 0;
-    const hero = anim.toShapes(pose, org, { facing: s.facing, squash: s.squash, zBase: 100, biome: 'B1', flash: white });
+    // Round 6 wiring: the hero's shape and light lists are pooled (animator.toShapes(..., out)).
+    heroOpts.facing = s.facing; heroOpts.squash = s.squash; heroOpts.flash = white;
+    const hero = anim.toShapes(pose, org, heroOpts, heroShapes);
     // The lean of the body, in whole px at the head (the torso and the arms move half of it, the legs stay):
     // into the hit while the needle swings, back after a hit. In a stun the head hangs and sways.
     const fr = swing ? anim.frame() : 0;
@@ -806,6 +811,8 @@ export function createSideView() {
       // No lamp halo and no beam is drawn over the hero, so it stays readable next to a window.
       // That holds for the details too (bezel, cuff, pipe): a halo over them hid the visor frame and the antenna.
       if (h.mask === 'outline') h.mask = HERO_MASK; else if (h.mask === 'none') h.mask = HERO_NOGLOW;
+      // The antenna tip is the hero's beacon: its halo shows on the noglow hero too (mask `glowover`, round 6).
+      if (h.id === 'tip' && h.emissive) h.mask = TIP_MASK;
       if (h.id === 'visorCore' && h.emissive) h.emissive = CORE_EM;
       else if (Array.isArray(h.mask) && h.mask.length === 2 && h.mask[1] === 'occluder') h.mask = HERO_MASK_OCC;
       const b = blocks.get(h.id) || 0;
@@ -870,7 +877,8 @@ export function createSideView() {
     }
     lights.length = 0;
     for (let i = 0; i < room.lights.length; i++) lights.push(room.lights[i]);
-    const hl = anim.toLights(pose, org, { facing: s.facing, biome: 'B1' });
+    lightOpts.facing = s.facing;
+    const hl = anim.toLights(pose, org, lightOpts, heroLights);
     for (let i = 0; i < hl.length; i++) if (!(dark && hl[i].color === '#5ff3ff')) lights.push(hl[i]);   // a dark visor gives no light
     // A small lamp that follows the hero, so the cream body never goes dark in a corner.
     fill.x = p.x; fill.y = p.y - 16;

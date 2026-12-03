@@ -122,7 +122,7 @@ for (const view of ['side', 'plan', 'solid']) {
   const at = (x, y) => hexOf(px, (y * 480 + x) * 4);
   const lum = (c) => parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11;
   const scr = (x, y, z) => [Math.round(x - z - cam.x), Math.round((x + z) / 2 + y - cam.y)];      // world to frame px
-  const COPPER = new Set(['#a2501f', '#d9772c', '#f2a24a', '#ffd08a']);
+  const COPPER = new Set(['#a2501f', '#d9772c', '#f2a24a', '#ffd08a', '#ffb23d', '#ffd36b']);      // round 6: the cap and plates are gold
   const CYANS = new Set(['#0b5a73', '#1596b8', '#3fe0ff', '#5ff3ff', '#bff8ff', '#e8ffff']);
   // Framing: the cap of the stack starts 12 px or more under the top edge, and it is all there: the top rows
   // have no copper, the cap's four corners are copper.
@@ -151,17 +151,20 @@ for (const view of ['side', 'plan', 'solid']) {
   {
     const [cx, cy] = scr(-22, 0, 150);
     const col = []; for (let y = cy - 9; y <= cy + 9; y++) col.push(at(cx, y));
-    const coreAt = col.indexOf('#bff8ff');
-    assert.ok(coreAt >= 6 && coreAt <= 10 && col.lastIndexOf('#bff8ff') === coreAt, `solid: one white-cyan core px in the wire column: ${col.join(' ')}`);
+    // Round 6: the tint on the deck is the white-cyan #bff8ff too (round 5: the grey #b6c2c6), so the core is the
+    // one white-cyan px that lies between two px of the tube.
+    const cores = col.map((c, i) => (c === '#bff8ff' && col[i - 1] === '#5ff3ff' && col[i + 1] === '#5ff3ff' ? i : -1)).filter((i) => i >= 0);
+    const coreAt = cores[0];
+    assert.ok(cores.length === 1 && coreAt >= 6 && coreAt <= 10, `solid: one white-cyan core px in the wire column: ${col.join(' ')}`);
     assert.ok(col[coreAt - 1] === '#5ff3ff' && col[coreAt + 1] === '#5ff3ff', 'solid: the core lies in a bright cyan tube');
     let flips = 0; for (let i = 1; i < col.length; i++) if (col[i] !== col[i - 1]) flips++;
     assert.ok(flips <= 8, `solid: the wire column changes colour ${flips} times (flat steps, a dither would flip more): ${col.join(' ')}`);
     const lampRun = col.filter((c) => c === '#3fe0ff' || c === '#bff8ff' || c === '#5ff3ff').length;
     assert.ok(lampRun >= 3, `solid: the wire is ${lampRun} px wide`);
     // The glow on the deck: a flat cool tint, 2 px above the tube and 2 px under its foot.
-    assert.ok(col[coreAt - 2] === '#b6c2c6' && col[coreAt - 3] === '#b6c2c6', `solid: flat tint above the wire: ${col.join(' ')}`);
-    assert.ok(col[coreAt + 3] === '#b6c2c6' && col[coreAt + 4] === '#b6c2c6', `solid: flat tint under the wire: ${col.join(' ')}`);
-    assert.ok(col[coreAt + 2] !== '#b6c2c6' && lum(col[coreAt + 2]) < lum('#5ff3ff'), 'solid: a darker foot row under the tube (the wire is raised)');
+    assert.ok(col[coreAt - 2] === '#bff8ff' && col[coreAt - 3] === '#bff8ff', `solid: flat tint above the wire: ${col.join(' ')}`);
+    assert.ok(col[coreAt + 3] === '#bff8ff' && col[coreAt + 4] === '#bff8ff', `solid: flat tint under the wire: ${col.join(' ')}`);
+    assert.ok(col[coreAt + 2] !== '#bff8ff' && lum(col[coreAt + 2]) < lum('#5ff3ff'), 'solid: a darker foot row under the tube (the wire is raised)');
     for (const c of col) assert.ok(CYANS.has(c) || ['#6e5f52', '#c9b79a', '#ffd08a', '#b6c2c6', '#4a555c'].includes(c), `solid: ${c} in the wire column`);
   }
   // The stack throws a hard shadow on the slab toward the camera: darker than the slab next to the base plate,
@@ -179,7 +182,8 @@ for (const view of ['side', 'plan', 'solid']) {
     assert.ok(top >= 60, `solid: top face px ${top}`); assert.ok(lit >= 120, `solid: lit side face px ${lit}`); assert.ok(visor >= 60, `solid: visor px ${visor}`);
     assert.ok(line >= 80, `solid: outline px ${line}`);
     // The silhouette: in a row through the head the outline stands 22 to 26 px apart (the body is 24 wide).
-    const row = []; for (let x = fx - 16; x <= fx + 16; x++) row.push(at(x, fy - 20));
+    // Round 6: the hero is 2 px taller (28 px to the top of the head), so the row through the head is 22 px over the feet (it was 20).
+    const row = []; for (let x = fx - 16; x <= fx + 16; x++) row.push(at(x, fy - 22));
     const span = row.lastIndexOf('#3a1d10') - row.indexOf('#3a1d10');
     assert.ok(span >= 22 && span <= 26, `solid: the head is ${span} px from line to line`);
     // Two legs: under the torso, on the row 3 px above the feet, two runs of shell tone are parted by a darker px.

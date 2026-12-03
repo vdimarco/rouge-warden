@@ -369,7 +369,9 @@ const SY = 208, SX0 = 224, SX1 = 416;
 
 {
   // The hero in the frame: no halo and no beam is drawn over any of its parts, details included.
-  const hero = f.dyn.filter((r) => typeof r.id === 'string' && rig.parts.some((p) => p.id === r.id));
+  // Round 6 wiring: the hero's records are pooled by the animator and used again by the next draw, so the list that
+  // is kept over later draws is a copy.
+  const hero = f.dyn.filter((r) => typeof r.id === 'string' && rig.parts.some((p) => p.id === r.id)).map((r) => ({ ...r }));
   assert.ok(hero.length >= 30, `${hero.length} hero records`);
   for (const r of hero) assert.ok(masks(r).includes('noglow'), `hero part ${r.id} has the noglow mask`);
   assert.ok(hero.find((r) => r.id === 'visorCore').emissive.k < 0.45, 'the core throws no halo in this view');

@@ -1,6 +1,6 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, touch_*.png)
+//   ONLY=run,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -8,6 +8,10 @@
 //   touch  the touch layout at 390x844, 320x568 and 844x390: every control is at least 44 px, inside the window,
 //          none overlaps another, in portrait none lies over the picture; a touch on a button reaches the game.
 //   audio  no AudioContext before a gesture; a key (desktop) and a tap (phone) start it; the room bed plays.
+//   tells  (round 6) a bot plays the side and the plan room: every tell kind is drawn (danger pixels in its box) in the
+//          wind-up, before the attack is live; a hit starts a spark and its sound on the same tick; a kill throws chips.
+//   boss   (round 6) a bot at skill 0.9 beats Latch-up in the solid room through the page (BOSS_SEED, default 3), with
+//          the same tell checks for the rings, the ring band and the latch, and the win screen (the lot report) opens.
 //   plain  the plain test page (?test, no play) has no UI, no enemies and no sound, as the view tests expect.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -18,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,tells,boss,touch,audio').split(',');
 const SHOTS = process.env.SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const exe = process.env.CHROME || process.env.CHROMIUM_PATH || process.env.CHROME_PATH || undefined;
@@ -186,6 +190,123 @@ if (ONLY.includes('run')) {
     return { ui1, frozen: t1 - t0 <= 1, ui2: h.state().ui };
   });
   ok(pause.ui1 === 'pause' && pause.frozen && pause.ui2 === 'play', 'run: Esc pauses the world and resumes it', JSON.stringify(pause));
+  await ctx.close();
+}
+
+// ------------------------------------------------------------------ tells, sparks and the win (round 6 wiring)
+// A bot plays a room through the page, one tick at a time. For every tell kind (src:move) the page draws a frame the
+// first time the wind-up is half done and the first time the shape is live, and counts the danger pixels (the red of
+// views/actors.js DANGER, or white) inside the box that actors.js reports for that tell.
+const WATCH = `window.__watch = (maxTicks, skill, stopAtKills) => {
+  const h = window.__hl, seen = {}, order = [], counts = { hit: 0, kill: 0, hurt: 0 };
+  const res = { ticks: 0, seen, order, counts, sparks: 0, sparkMax: 0, chips: 0, hitSound: null, shots: [] };
+  const danger = (box) => {
+    h.frame();
+    const b = h.tells().find((t) => t.key === box);
+    if (!b) return { px: 0, box: null };
+    const x0 = Math.max(0, b.x - 2), y0 = Math.max(0, b.y - 2), x1 = Math.min(480, b.x + b.w + 2), y1 = Math.min(270, b.y + b.h + 2);
+    if (x1 <= x0 || y1 <= y0) return { px: 0, box: b, off: true };
+    const px = h.pixels(0, 0, 480, 270);
+    let n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * 480 + x) * 4; if ((px[i] === 255 && px[i + 1] === 77 && px[i + 2] === 77) || (px[i] === 255 && px[i + 1] === 255 && px[i + 2] === 255)) n++; }
+    return { px: n, box: b };
+  };
+  const g0 = h.game;
+  for (let t = 0; t < maxTicks; t++) {
+    const before = res.hitSound ? null : JSON.stringify(h.audio.state().counts);
+    if (skill < 0) h.step(1); else if (h.bot(1, skill) !== 1) break;      // skill -1: the hero stands still
+    res.ticks++;
+    const g = h.game;
+    if (g !== g0) break;
+    for (const e of g.events) {
+      if (e.type in counts) counts[e.type]++;
+      if (!res.hitSound && e.type === 'hit' && e.strength > 0) res.hitSound = { tick: g.tick, changed: JSON.stringify(h.audio.state().counts) !== before, sparks: h.actors.sparks };
+      if (e.type === 'kill') res.chips = Math.max(res.chips, h.actors.fx.slice(0, h.actors.sparks).filter((f) => f.kind === 1).length);
+    }
+    res.sparkMax = Math.max(res.sparkMax, h.actors.sparks);
+    for (const tl of g.tells) {
+      const key = tl.src + ':' + tl.move;
+      let r = seen[key];
+      if (!r) { r = seen[key] = { wind: -1, windPx: -1, live: -1, livePx: -1, lastSeen: false, off: false }; order.push(key); }
+      if (!tl.live) {
+        if (r.wind < 0) r.wind = g.tick;
+        if (tl.last) r.lastSeen = true;
+        // A line under 24 px (the hero stands on the attacker) is hidden by the two bodies: wait for a longer one.
+        if (r.windPx < 0 && tl.k >= 0.5 && (tl.shape !== 'line' || Math.hypot(tl.x2 - tl.x, tl.y2 - tl.y) >= 24)) { const d = danger(key); if (d.off) r.off = true; else r.windPx = d.px; }
+      } else {
+        if (r.live < 0) r.live = g.tick;
+        if (r.livePx < 0 && (tl.shape !== 'ring' || tl.r > 40)) { const d = danger(key); if (d.off) r.off = true; else r.livePx = d.px; }
+      }
+    }
+    if (g.run.status !== 'playing' || h.ui.mode !== 'play' || (stopAtKills && g.run.kills >= stopAtKills)) break;
+  }
+  res.status = h.game.run.status; res.ui = h.ui.mode; res.hp = h.game.run.hp; res.kills = h.game.run.kills;
+  return res;
+};`;
+// A zone that is live from its first tick has its wind-up in the tell of the enemy that makes it.
+const WIND_OF = { 'ring:ring': 'latchup:rings', 'column:column': 'latchup:latch', 'sweep:sweep': 'latchup:sweep', 'wave:wave': 'latchup:rings' };
+function checkTells(tag, r, need) {
+  for (const k of need) ok(!!r.seen[k], `${tag}: the tell ${k} came up`, r.order.join(' '));
+  for (const key of r.order) {
+    const t = r.seen[key], w = WIND_OF[key] ? r.seen[WIND_OF[key]] : t;
+    if (t.live >= 0) {
+      ok(w && w.wind >= 0 && w.wind < t.live, `${tag}: ${key} had a wind-up tell before it was live`, JSON.stringify({ t, w }));
+      if (t.livePx >= 0) ok(t.livePx >= 12, `${tag}: ${key} is drawn while it is live (${t.livePx} danger px)`, JSON.stringify(t));
+    }
+    if (!WIND_OF[key] && t.windPx >= 0) ok(t.windPx >= 12, `${tag}: ${key} is on the screen in its wind-up (${t.windPx} danger px)`, JSON.stringify(t));
+  }
+}
+if (ONLY.includes('tells')) {
+  const NEED = { side: ['via_void:pit'], plan: ['killer_particle:dash'] };
+  const IDLE_NEED = { side: ['via_void:pit', 'hot_carrier:dart'], plan: ['seu_mark:strike', 'killer_particle:dash', 'hot_carrier:dart'] };
+  for (const view of ['side', 'plan']) {
+    const { ctx, page } = await open(`test&play&start=1&view=${view}&scale=2&quality=low&seed=3`);
+    await page.keyboard.press('KeyK');                         // a gesture: the sound may start
+    await page.evaluate(WATCH);
+    const r = await page.evaluate(() => window.__watch(3000, Number(new URLSearchParams(location.search).get('skill') || 0.5), 0));
+    checkTells('tells ' + view, r, NEED[view]);
+    ok(r.counts.hit >= 1 && r.sparkMax >= 1, `tells ${view}: a hit starts a spark`, JSON.stringify(r.counts) + ' ' + r.sparkMax);
+    ok(r.hitSound && r.hitSound.changed && r.hitSound.sparks >= 1, `tells ${view}: the hit has its sound and its spark on the same tick`, JSON.stringify(r.hitSound));
+    ok(r.counts.kill === 0 || r.chips >= 4, `tells ${view}: a kill throws chips`, String(r.chips));
+    ok(Object.values(r.seen).some((t) => t.lastSeen), `tells ${view}: a wind-up reaches its white last ticks`);
+    // The hero stands still (a new room): each enemy of the room gets its turn, so each kind of attack is seen.
+    await page.evaluate((v) => window.__hl.goto(v), view);
+    const idle = await page.evaluate(() => window.__watch(1500, -1, 0));
+    checkTells('tells ' + view + ' (hero idle)', idle, IDLE_NEED[view]);
+    ok(idle.counts.hurt >= 1 && idle.sparkMax >= 1, `tells ${view} (hero idle): a blow on the hero starts a spark`, JSON.stringify(idle.counts));
+    await ctx.close();
+  }
+}
+
+// ------------------------------------------------------------------ the boss: a bot beats Latch-up, the win screen
+if (ONLY.includes('boss')) {
+  const { ctx, page } = await open('test&play&start=1&view=solid&scale=2&quality=low&seed=' + (process.env.BOSS_SEED || 3));
+  await page.keyboard.press('KeyK');
+  await page.evaluate(WATCH);
+  let s = await state(page);
+  ok(s.view === 'solid' && s.foes.some((f) => f.type === 'latchup'), 'boss: the solid room with Latch-up', JSON.stringify(s.foes));
+  // The fight in parts, so a picture can be taken at each part (SHOTS).
+  const all = { seen: {}, order: [], counts: { hit: 0, kill: 0, hurt: 0 }, sparkMax: 0, chips: 0, hitSound: null };
+  let ticks = 0, r = null, part = 0;
+  const wantShot = ['latchup:rings', 'ring:ring', 'latchup:latch', 'column:column'];
+  while (ticks < 30000) {
+    r = await page.evaluate(() => window.__watch(120, 0.9, 0));
+    ticks += r.ticks;
+    for (const k of r.order) { if (!all.seen[k]) { all.seen[k] = r.seen[k]; all.order.push(k); if (wantShot.includes(k)) await shot(page, `boss_${String(++part).padStart(2, '0')}_${k.replace(':', '_')}`); } else { const a = all.seen[k], b = r.seen[k]; for (const f of ['wind', 'windPx', 'live', 'livePx']) if (a[f] < 0) a[f] = b[f]; a.lastSeen = a.lastSeen || b.lastSeen; } }
+    for (const k of Object.keys(all.counts)) all.counts[k] += r.counts[k];
+    all.sparkMax = Math.max(all.sparkMax, r.sparkMax); all.chips = Math.max(all.chips, r.chips); all.hitSound = all.hitSound || r.hitSound;
+    if (r.status !== 'playing' || r.ui !== 'play' || r.ticks === 0) break;
+  }
+  checkTells('boss', all, ['latchup:rings', 'ring:ring']);
+  ok(all.hitSound && all.hitSound.changed, 'boss: a hit on a foe has its sound on the same tick', JSON.stringify(all.hitSound));
+  ok(r.status === 'won', 'boss: the bot beats Latch-up', JSON.stringify({ status: r.status, ui: r.ui, hp: r.hp, ticks, kills: r.kills }));
+  ok(all.chips >= 4, 'boss: a kill throws chips', String(all.chips));
+  await shot(page, 'boss_90_down');
+  // The lot report comes after the hold.
+  const win = await page.evaluate(() => { const h = window.__hl; let n = 0; while (h.ui.mode === 'play' && n < 400) { h.step(5); n += 5; } h.step(30); h.frame(); const st = h.state(); return { ui: st.ui, n, stats: st.save.stats, cleared: st.cleared, codex: st.save.codex }; });
+  ok(win.ui === 'recap', 'boss: the win screen (the lot report) opens', JSON.stringify(win));
+  ok(win.stats && win.stats.runs === 1 && win.stats.deaths === 0, 'boss: the save counts a cleared run', JSON.stringify(win.stats));
+  await shot(page, 'boss_99_win');
   await ctx.close();
 }
 

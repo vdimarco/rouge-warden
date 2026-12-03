@@ -239,8 +239,9 @@ float aoAt(vec2 p) {
 // Screen space height shadows are the common trick of top-down pixel games (a height map and a light
 // direction; see API.md for the source note). A shape with the noshadow mask (bit 1) casts none.
 // Round 6: up to 40 samples, one per pixel. The alpha of the halo field holds the highest caster within
-// 7 px (3 px on Low). Where that is under the ray, the next uKey2.x samples are clear as well (the ray only
-// rises), so the walk jumps over them: open floor costs 5 reads for 40 px. Near a caster it reads 4 heights
+// 7 px (3 px on Low). It is read uKey2.x samples ahead: where it is under the ray at the current sample, the
+// 2 * uKey2.x + 1 samples around the read are clear (the ray only rises), so the walk jumps over them: open
+// floor costs 3 reads for 40 px. Near a caster it reads 4 heights
 // in a row, then asks again. It stops as soon as the darkest level is certain. lightmath.js
 // keyShadowLevelFast is the same walk in JS; the tests compare it with the plain one.
 float keyShadow(ivec2 px, float h) {
@@ -256,7 +257,10 @@ float keyShadow(ivec2 px, float h) {
     ivec2 q = px + ivec2(floor(uKey0.xy * float(i) + 0.5));
     if (q.x < 0 || q.y < 0 || q.x > mx.x || q.y > mx.y) break;
     if (skip > 0 && left == 0) {
-      if (texelFetch(uBloom, q, 0).a * 63.75 - hb <= uKey0.z * float(i)) { i += skip + 1; continue; }
+      // One read in the middle of the next 2 * skip + 1 samples covers them all.
+      ivec2 qc = px + ivec2(floor(uKey0.xy * float(i + skip) + 0.5));
+      if (qc.x >= 0 && qc.y >= 0 && qc.x <= mx.x && qc.y <= mx.y
+        && texelFetch(uBloom, qc, 0).a * 63.75 - hb <= uKey0.z * float(i)) { i += 2 * skip + 1; continue; }
       left = 4;
     }
     if (left > 0) left--;

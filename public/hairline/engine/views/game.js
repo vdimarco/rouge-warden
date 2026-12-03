@@ -119,7 +119,7 @@ export async function boot() {
   const carry = { on: false, hp: 0, flasks: 0, cells: 0, scrap: 0 };
   const keys = {}, uiIn = { down: {}, pressed: {} }, hudState = {};
   const stepRec = { x: 0, y: 0 }, uiRec = { id: '' };
-  const actorOpts = { ox: 0, oz: 0, tick: 0 };
+  const actorOpts = { ox: 0, oz: 0, tick: 0, lights: null };
   const actors = full ? createActors() : null;
   // BIBLE section 18: an entry with an unverified fact stays hidden until it is verified.
   const ui = full ? createUI({ save: store, entries: CODEX.filter((e) => !isUnverified(e)) }) : null;
@@ -201,17 +201,12 @@ export async function boot() {
         const list = game.entities;
         for (let j = 1; j < list.length; j++) if (list[j].id === e.target) { lastFoe = SHOT_OWNER[list[j].type] || list[j].type; break; }
       } else if (e.type === 'kill') {
-        if (CODEX_OF_KILL[e.kind] && ui.unlock(CODEX_OF_KILL[e.kind])) { codexNew++; sayAt('CODEX: NEW ENTRY', '#3fe0ff'); }
+        if (CODEX_OF_KILL[e.kind] && ui.unlock(CODEX_OF_KILL[e.kind])) codexNew++;      // ui.unlock raises the banner in the HUD row
       } else if (e.type === 'run:end') {
         if (e.kind === 'dead') { if (!lastFoe && game.boss) lastFoe = 'latchup'; endRun(false); } else winT = WIN_HOLD;
-      } else if (e.type === 'reward') sayAt('TUNNEL PATTERN LOADED', '#7bff9a');
+      } else if (e.type === 'reward') ui.banner('TUNNEL PATTERN LOADED', '#7bff9a', 'PATTERN');
     }
   }
-  function sayAt(text, color) {
-    const cam = views[cur].camera;
-    msg = { text, color, x: Math.floor(cam.x) + W / 2, y: Math.floor(cam.y) + 40, left: MSG_TICKS };
-  }
-
   function command(c) {
     if (c.type === 'start' || c.type === 'restart') startRun();
     else if (c.type === 'pause') core.events.emit('pause', PAUSE_MENU);
@@ -317,7 +312,7 @@ export async function boot() {
     for (const p of PORTS[cur]) portShapes(cur, p, portState(p), tick, out, lights);
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
     if (full && game) {
-      actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick;
+      actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick; actorOpts.lights = lights;
       actors.build(game, cur, out, actorOpts);
     }
     if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
@@ -390,8 +385,11 @@ export async function boot() {
     const h = game.hero;
     v.clip = heroClip(h.pose);
     v.flash = h.flash > 0 && (h.flash & 1) === 1;
+    // The stun and the push of the last blow, for the view's own hurt and stun pictures (side: ticks and a sign;
+    // solid: a flag). hitX points from the attacker to the hero.
+    if (cur === 'side') { v.stun = h.stunLeft; v.hitDir = Math.sign(h.hitX); } else if (cur === 'solid') v.stun = h.stunLeft > 0;
     v.shakeX = game.fx.shakeX; v.shakeY = game.fx.shakeY;
-    actors.step(game, 1 / 60);
+    actors.step(game, 1 / 60, cur);
     hudStateFrom(r, cur, game.boss && game.boss.e.alive && game.boss.e.pose !== 'death' ? game.boss.e : null, hudState);
     // A foot plant every 16 ticks of a run on the ground: the step sound.
     if (h.pose === 'run') { if (++stepT % 16 === 8) { stepRec.x = h.x; stepRec.y = h.y; core.events.emit('step', stepRec); } } else stepT = 0;
@@ -401,6 +399,7 @@ export async function boot() {
 
   function onRender(alpha) {
     if (paused) return;
+    renderer.mark();                                           // buildMs counts the view's list building too
     if (full && (ui.fullscreen || cur === null)) { ui.draw(renderer, tick / 60); return; }
     if (player.active) player.draw(); else views[cur].draw(renderer, alpha);
   }
@@ -503,6 +502,8 @@ export async function boot() {
     if (full) { carry.on = false; cleared.side = cleared.plan = cleared.solid = false; runTicks = 0; winT = 0; if (ui.mode !== 'play') ui.open('play'); }
     enterView(id, null);
   }
+  const perfOut = {};
+  let botKeep = null, botGame = null, botSkill = 0;
   const hooks = {
     ready: Promise.resolve(),
     step: stepN,
@@ -532,12 +533,21 @@ export async function boot() {
     resetSave: () => store.reset(),
     core, renderer, lighting, views, perf, save: ctx.save,
     rampRows: () => renderer.rampCount(),
+    perf: () => renderer.perf(perfOut),
+    // Full play: the tells drawn by the last frame, in frame px: [{ key: 'src:move', shape, live, last, x, y, w, h }].
+    tells() {
+      if (!full || !game || !cur) return [];
+      const v = views[cur], cx = cur === 'plan' ? v.shakeX : Math.floor(v.camera.x) + v.shakeX, cy = cur === 'plan' ? 1 + v.shakeY : Math.floor(v.camera.y) + v.shakeY;
+      return actors.tellBoxes.map((b) => ({ ...b, x: Math.round(b.x - cx), y: Math.round(b.y - cy), w: Math.round(b.w), h: Math.round(b.h) }));
+    },
     // Full play (?test&play): the parts, and a bot that plays the hero for n ticks through the game's own input.
     full, ui, touch, pad, audio, actors, store,
     get game() { return game; },
     bot(n = 60, skill = 0.9) {
       if (!full || !game) return 0;
-      bot = createBot({ skill, seed: 7 });
+      // The same bot goes on while the room and the skill are the same, so a caller may step it one tick at a time.
+      if (!botKeep || botGame !== game || botSkill !== skill) { botKeep = createBot({ skill, seed: 7 }); botGame = game; botSkill = skill; }
+      bot = botKeep;
       const g = game;
       let k = 0;
       for (; k < n && game === g && g.run.status === 'playing' && !ui.blocking; k++) stepN(1);

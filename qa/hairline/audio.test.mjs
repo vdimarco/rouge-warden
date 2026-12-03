@@ -428,7 +428,10 @@ t('shrink: one tick for each ladder stop the marker passes, in both directions',
   // lead-in and hop 1: 400 nm/px to 5 nm/px. The marker (100 px) goes from 40 um to 500 nm: it passes 10 um and 1 um.
   assert.deepEqual(walk(LEAD_IN.nmPerPx, HOPS[0].s1, 264), [1, 2]);
   assert.deepEqual(walk(HOPS[1].s0, HOPS[1].s1, 180), [3]);
-  assert.deepEqual(walk(HOPS[2].s0, HOPS[2].s1, 180), [4]);
+  // Round 6: hop 2 is the look ahead. It ends at 0.0667 nm/px (the marker is 6.67 nm), above the 5 nm stop, so no tick.
+  // Down to tier D itself (0.05 nm/px) the marker passes it.
+  assert.deepEqual(walk(HOPS[2].s0, HOPS[2].s1, 180), []);
+  assert.deepEqual(walk(HOPS[2].s0, 0.05, 180), [4]);
   assert.deepEqual(walk(HOPS[0].s1, LEAD_IN.nmPerPx, 264), [2, 1], 'the way up');
   assert.deepEqual(walk(1000, 0.04, 3), [0, 1, 2, 3, 4], 'big steps lose no stop');
   assert.deepEqual(walk(1000, 0.04, 1), [0, 1, 2, 3, 4]);
