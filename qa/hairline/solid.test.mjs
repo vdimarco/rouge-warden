@@ -493,7 +493,6 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   ok(`solid frame: ${recs.length} records, palette colours only`);
   // Round 6: the shell's flash and stun flags reach the hero. A flash frame is white without a glow; a stunned
   // hero shows the marks over the head. Both go off when a driver is set.
-  const heroHex = () => new Set(draw().filter((r) => r.material >= 10 && r.material <= 29 || /^(visor|tip|antenna|stunMark|head|torso)/.test(r.id || '')).map(hexOf));
   view.flash = true;
   const flashRecs = draw().filter((r) => /^(visor|visorCore|tip|pipe|collar|bezel)$/.test(r.id || ''));
   assert.ok(flashRecs.length >= 3 && flashRecs.every((r) => hexOf(r) === '#ffffff' && !r.emissive), 'a flash frame: the hero is white and nothing glows');
@@ -501,7 +500,7 @@ const ext = (list) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const
   let marks = 0; for (let t = 0; t < 16; t++) { step(1); marks = Math.max(marks, draw().filter((r) => r.id === 'stunMark').length); }
   assert.equal(marks, 2, 'two marks over the head of a stunned hero');
   view.setDriver(null);
-  assert.ok(view.flash === false && view.stun === false && byId('stunMark').length === 0, 'the flags go off with the driver');
+  assert.ok(view.flash === false && view.stun === false && draw().filter((r) => r.id === 'stunMark').length === 0, 'the flags go off with the driver');
   ok('solid hero flags: view.flash draws the white frame, view.stun the dark visor and two marks');
 }
 console.log(`solid.test: ${n} passed`);
