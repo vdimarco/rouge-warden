@@ -140,15 +140,15 @@ async function clip(page, name, x, y, w, h, scale) {
   // The dither is a narrow band: at a step edge, 4 rows hold a 2 px checker of the two steps, and no other row does.
   let ditherRows = [];
   { const rows = []; let prevStep = -1;
-    for (let y = 0; y < 270; y++) {
+    for (let y = 0; y < 226; y++) {                    // the slab's corner begins under row 228 at the left edge
       const seg = []; for (let x = 0; x < 24; x++) seg.push(f.at(x, y));
-      if (!seg.every((k) => BACK.includes(k))) break;
+      if (!seg.every((k) => BACK.includes(k))) continue;   // a mote
       const kinds = new Set(seg); let flips = 0; for (let i = 1; i < seg.length; i++) if (seg[i] !== seg[i - 1]) flips++;
       if (kinds.size === 2 && flips >= 8) { rows.push(y); const idx = [...kinds].map((k) => BACK.indexOf(k)).sort(); assert.equal(idx[1] - idx[0], 1, `row ${y} mixes two neighbouring steps`); assert.ok(flips <= 12, `row ${y}: 2 px cells`); continue; }
       if (kinds.size === 1) { const st = BACK.indexOf(seg[0]); assert.ok(st >= prevStep, `row ${y}: the steps get lighter down the frame`); prevStep = st; }
     }
     const groups = []; for (const y of rows) { if (groups.length && y - groups[groups.length - 1][1] === 1) groups[groups.length - 1][1] = y; else groups.push([y, y]); }
-    assert.ok(groups.length >= 2 && groups.length <= 3 && groups.every((g) => g[1] - g[0] + 1 === 4), `dither bands at the left edge: ${groups.map((g) => g.join('-')).join(' ')}`);
+    assert.ok(groups.length === 2 && groups.every((g) => g[1] - g[0] + 1 === 4), `dither bands at the left edge: ${groups.map((g) => g.join('-')).join(' ')}`);
     assert.ok(prevStep >= 2, 'three steps or more show down the left edge');
     ditherRows = groups; }
   // Motes: small bright specks with backdrop all round them. 20 or more show.
@@ -173,7 +173,7 @@ async function clip(page, name, x, y, w, h, scale) {
   flat(22, 106, 8, '#c9b79a', 'deck patch'); flat(-10, -188, 8, '#c9b79a', 'deck patch behind the stack');
   // Round 6: the pool is smaller (r 36 at z -8) and lies in front of the stack.
   flat(-24, 0, 4, '#ffd08a', 'pool patch'); flat(22, 1, 4, '#ffd08a', 'pool patch');
-  flat(-40, 30, 4, '#c9b79a', 'deck where the round 5 pool was');
+  flat(-27, 36, 4, '#c9b79a', 'deck where the round 5 pool was');
   // Across the pool's front edge (world z -6 to 40 at x -27): pool, then deck, one change, no checker.
   { const cols = []; for (let z = -6; z <= 40; z++) { const [sx, sy] = f.scr(-27, 0, z); cols.push(f.at(sx, sy)); }
     const kinds = new Set(cols); let flips = 0; for (let i = 1; i < cols.length; i++) if (cols[i] !== cols[i - 1]) flips++;
@@ -184,8 +184,9 @@ async function clip(page, name, x, y, w, h, scale) {
     assert.ok(stain <= total * 0.02, `pool: ${stain} of ${total} samples are brown`); }
   // The glossy streak (round 6: one band in two steps; round 5 had a wide and a thin band). Along world z at
   // x -40, inside one deck plate, it is: deck, the band, its lighter core, the band, deck. Nothing else.
-  { const cols = []; for (let z = 70; z <= 162; z++) { const [sx, sy] = f.scr(-40, 0, z); cols.push(f.at(sx, sy)); }
+  { const cols = []; for (let z = 86; z <= 162; z++) { const [sx, sy] = f.scr(-40, 0, z); cols.push(f.at(sx, sy)); }      // from z 86: the hero stands in front of the line before that
     const DECKC = '#c9b79a', BAND = '#ffd08a', CORE = '#f2e6d0';
+    console.log('STRK', cols.map((k) => ({ '#c9b79a': '.', '#ffd08a': ',', '#f2e6d0': 'G' }[k] || 'o')).join(''));
     assert.ok(cols.every((k) => k === DECKC || k === BAND || k === CORE), `streak line colours: ${[...new Set(cols)].join(' ')}`);
     let enters = 0, leaves = 0; for (let i = 1; i < cols.length; i++) { if (cols[i - 1] === DECKC && cols[i] !== DECKC) enters++; if (cols[i - 1] !== DECKC && cols[i] === DECKC) leaves++; }
     assert.ok(enters === 1 && leaves === 1 && cols[0] === DECKC && cols[cols.length - 1] === DECKC, `one streak on the line (${enters} in, ${leaves} out)`);
