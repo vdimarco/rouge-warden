@@ -79,6 +79,85 @@ export const ORB_TONES = Object.freeze([
   Object.freeze({ rim: '#1596b8', body: '#3fe0ff', glint: '#e8ffff' }),
   Object.freeze({ rim: '#1f5a66', body: '#2b7b86', glint: '#bff8ff' }),
 ]);
+
+// AUDIT A8 follow-up: each side room has its own background set. demo_side (BOND PAD) is the anchor picture and its
+// numbers stay as they were. The two rooms before it keep the same wall steps, deck and pillars, so the area reads as
+// one place, and change what stands on the wall:
+//  - SCRIBE LINE (side_a): a scribe gantry across the far layer with two heads over a row of wafers on a feed rail.
+//    The wall traces are long scribe lanes with kerf ticks.
+//  - TEST KEYS (side_b): three test racks with rows of pilot lights, probe arms that hang from the ceiling with a
+//    needle and a cyan tip, and a grid of test pads on the wall joined by traces.
+// A set: traces (wall polylines), columns (far machine columns), ducts [x0, x1, y, boxX], pipes [[pts], th],
+// joints and clamps (pipe blocks), valves, tanks [cx, top, w, h], orbs, plates (seam x) and extra (named pieces).
+const kerfs = (y, x0, x1, every) => { const out = [[[x0, y], [x1, y]]]; for (let x = x0 + 12; x < x1; x += every) out.push([[x, y - 4], [x, y + 4]]); return out; };
+export const SETS = Object.freeze({
+  demo_side: Object.freeze({
+    traces: [
+      [[30, 40], [30, 96], [78, 96]], [[150, 0], [150, 58], [182, 90], [182, 150]], [[262, 20], [262, 120]],
+      [[392, 0], [392, 70], [420, 98], [420, 170]], [[470, 60], [520, 60], [520, 130]], [[560, 0], [560, 44]],
+      [[96, 150], [96, 200]], [[330, 90], [330, 140]], [[226, 30], [226, 84], [246, 104], [246, 168]],
+      [[300, 150], [276, 174], [276, 196]], [[352, 24], [352, 50], [372, 70], [372, 128]], [[596, 70], [596, 150], [570, 176]],
+      [[8, 170], [40, 170], [58, 188]], [[196, 0], [196, 26], [214, 44]],
+    ],
+    columns: FAR_COLUMNS,
+    ducts: [[62, 126, 22, 94], [426, 518, 30, 472]],
+    pipes: [
+      [[[-20, 30], [34, 30], [34, 0]]], [[[-20, 104], [22, 104], [22, 150], [-20, 150]]], [[[176, 0], [176, 72]]],
+      [[[450, 0], [450, 36], [478, 36], [478, 150], [462, 150], [462, 216]]], [[[620, 60], [580, 60], [580, 0]]],
+      [[[52, 240], [52, 184], [206, 184], [206, 240]], 4], [[[540, 240], [540, 176], [640, 176]], 4],
+    ],
+    joints: [[176, 72], [462, 204]],
+    clamps: [[478, 60], [478, 128], [22, 126], [100, 184], [160, 184], [590, 176]],
+    valves: [[478, 96]],
+    tanks: [[132, 108, 30, 58], [596, 92, 26, 50]],
+    orbs: ORBS,
+    plates: [96, 192, 448, 544],
+    extra: [],
+  }),
+  side_a: Object.freeze({
+    traces: [
+      ...kerfs(58, 14, 300, 36), ...kerfs(58, 340, 626, 36), ...kerfs(150, 60, 580, 44),
+      [[120, 0], [120, 58]], [[520, 0], [520, 58]], [[300, 58], [300, 100], [320, 120], [320, 150]],
+      [[40, 150], [40, 196]], [[600, 150], [600, 196]], [[200, 150], [200, 180], [228, 196]],
+    ],
+    columns: [],
+    ducts: [[500, 600, 96, 556]],
+    pipes: [
+      [[[-20, 120], [30, 120], [30, 240]], 4], [[[610, 240], [610, 186], [660, 186]], 4],
+      [[[230, 0], [230, 26]]], [[[410, 0], [410, 26]]],
+    ],
+    joints: [[230, 26], [410, 26]],
+    clamps: [[30, 160], [610, 210]],
+    valves: [[30, 200]],
+    tanks: [[90, 110, 24, 48]],
+    orbs: [
+      [120, 218, 12, 1], [132, 216, 14, 0], [126, 207, 10, 2],
+      [508, 218, 14, 2], [521, 216, 12, 1], [514, 207, 10, 0], [318, 219, 10, 0], [328, 218, 12, 2],
+    ],
+    plates: [64, 176, 464, 576],
+    extra: [['gantry', 60, 580, 30, [196, 444]], ['rail', 40, 600, 198, 64]],
+  }),
+  side_b: Object.freeze({
+    traces: [
+      [[20, 186], [620, 186]], [[60, 186], [60, 150]], [[140, 186], [140, 132], [160, 112]], [[260, 186], [260, 160]],
+      [[340, 186], [340, 140], [360, 120]], [[460, 186], [460, 154]], [[560, 186], [560, 128], [584, 104]],
+      [[200, 0], [200, 30]], [[440, 0], [440, 30]],
+    ],
+    columns: [],
+    ducts: [[30, 120, 14, 70]],
+    pipes: [[[[520, 240], [520, 200], [640, 200]], 4], [[[-20, 200], [40, 200], [40, 240]], 4]],
+    joints: [],
+    clamps: [[580, 200], [20, 200]],
+    valves: [[590, 60]],
+    tanks: [],
+    orbs: [
+      [230, 218, 12, 0], [241, 216, 14, 1], [236, 207, 10, 2],
+      [404, 218, 14, 2], [417, 216, 12, 0], [410, 207, 10, 1], [600, 219, 10, 1], [92, 219, 10, 2],
+    ],
+    plates: [180, 300, 420, 540],
+    extra: [['rack', 104], ['rack', 300], ['rack', 496], ['pads', 30, 70, 600, 110, 40, 40], ['probe', 200, 118, -1], ['probe', 440, 118, 1], ['probe', 560, 96, -1]],
+  }),
+});
 // Motes: this many are alive on average over the whole room. Round 6: a mote is a point or a plus with 1 px arms
 // (3 px or 5 px across). No mote has a halo: `k` is under the ring threshold of the lighting module (0.45).
 export const MOTES = Object.freeze({ every: 3, life: Object.freeze([3, 6.5]), warm: 420, k: 0.35 });
@@ -170,7 +249,7 @@ const blockOf = (id) => (/^(head|ear|bezel|visor|collar|antenna|tip)/.test(id) ?
 export function createSideView() {
   let ctx = null, room = null, world = null, ctrl = null, anim = null, parts = null;
   // roomId: the side room to build (content/rooms.js ROOMS). staged: it has the lamp and the stage drum (demo_side).
-  let roomId = 'demo_side', staged = true;
+  let roomId = 'demo_side', staged = true, set = SETS.demo_side;
   let own = null, driven = false;        // own: this view's controller. driven: the shell's game moves the hero (setDriver)
   let tick = 0, landT = 0, hopT = 0, curClip = '';
   const camera = { x: 0, y: 1, zoom: 1, view: 'side', shake: { x: 0, y: 0 }, target: { x: 0, y: 0 } };
@@ -223,6 +302,7 @@ export function createSideView() {
     view.clip = ''; view.flash = false; view.stun = 0; view.hitDir = 0;
     room = parseRoom(ROOMS[roomId]);
     staged = room.lights.some((l) => l.kind === 'cone');
+    set = SETS[roomId] || SETS.demo_side;
     world = createTileWorld(room);
     ctrl = own = createSideController({}); driven = false;
     const rig = loadBuiltinRig('hero_side');
@@ -390,7 +470,7 @@ export function createSideView() {
     flat(out, -8, BAND.y1 + 1, RW + 16, 80, WALL[0], -94.2);
     flat(out, -8, BAND.y1, RW + 16, 1, WALL[1], -94.1);
     // Wall plates: a 1 px seam in the darkest step, four in the room, none near the band.
-    for (const x of [96, 192, 448, 544]) flat(out, x, BAND.y0, 1, h, WALL[0], -94.2);
+    for (const x of set.plates) flat(out, x, BAND.y0, 1, h, WALL[0], -94.2);
   }
 
   // Far layer piece: a flat-sided machine column with two collars and a dim lamp. One flat colour per face.
@@ -459,15 +539,8 @@ export function createSideView() {
   function buildFar(out, tag) {
     // Wall traces (the anchor has thin routed lines on the back wall): 1 px lines in the darkest wall step,
     // each with a small ring at its end. They show on every band of the wall and on the lamp beam.
-    const lines = [
-      [[30, 40], [30, 96], [78, 96]], [[150, 0], [150, 58], [182, 90], [182, 150]], [[262, 20], [262, 120]],
-      [[392, 0], [392, 70], [420, 98], [420, 170]], [[470, 60], [520, 60], [520, 130]], [[560, 0], [560, 44]],
-      [[96, 150], [96, 200]], [[330, 90], [330, 140]], [[226, 30], [226, 84], [246, 104], [246, 168]],
-      [[300, 150], [276, 174], [276, 196]], [[352, 24], [352, 50], [372, 70], [372, 128]], [[596, 70], [596, 150], [570, 176]],
-      [[8, 170], [40, 170], [58, 188]], [[196, 0], [196, 26], [214, 44]],
-    ];
     const t0 = out.length;
-    for (const pl of lines) {
+    for (const pl of set.traces) {
       for (let i = 0; i < pl.length - 1; i++) {
         const [x0, y0] = pl[i], [x1, y1] = pl[i + 1];
         const len = Math.hypot(x1 - x0, y1 - y0);
@@ -477,45 +550,127 @@ export function createSideView() {
       const e = pl[pl.length - 1];
       out.push({ type: 'ring', x: e[0] + 0.5, y: e[1] + 0.5, w: 5, h: 1, palette: WALL[0], normalMode: 'flat', z: -85 });
     }
+    for (const x of set.extra) if (x[0] === 'pads') wallPads(out, ...x.slice(1));
     for (let i = t0; i < out.length; i++) tag(out[i], 0.3);
     // Far layer (0.45): machine columns, and ducts with a hanging cabinet between them. Grey-teal with
     // dark copper bands, flat colours, no outline, no lamp light. The bay over the stage stays open for the beam.
     const p0 = out.length;
     // This layer moves up to 88 px against the level. No column may cross the beam at any camera place,
     // because the beam is on the wall behind it: columns stay out of world x 285 to 355.
-    for (const bx of FAR_COLUMNS) farColumn(out, bx);
-    farDuct(out, 62, 126, 22, 94);
-    farDuct(out, 426, 518, 30, 472);
+    for (const bx of set.columns) farColumn(out, bx);
+    for (const d of set.ducts) farDuct(out, ...d);
+    for (const x of set.extra) {
+      if (x[0] === 'gantry') farGantry(out, ...x.slice(1));
+      else if (x[0] === 'rack') farRack(out, x[1]);
+    }
     for (let i = p0; i < out.length; i++) tag(out[i], 0.45);
     // Mid layer (0.7): copper pipes, valves and tanks between the far machines and the level. Lit by the lamps.
     const m0 = out.length;
     const mt = (r) => { r.height = 20; };
-    const mid = (pts, th = 6) => pipe(out, pts, th, MID, 5, -50, mt);
-    mid([[-20, 30], [34, 30], [34, 0]]);
-    mid([[-20, 104], [22, 104], [22, 150], [-20, 150]]);
-    mid([[176, 0], [176, 72]]);
-    mid([[450, 0], [450, 36], [478, 36], [478, 150], [462, 150], [462, 216]]);
-    mid([[620, 60], [580, 60], [580, 0]]);
-    // A long feed line low on the wall, with an elbow down behind the deck at each end.
-    mid([[52, 240], [52, 184], [206, 184], [206, 240]], 4);
-    mid([[540, 240], [540, 176], [640, 176]], 4);
-    for (const [x, y] of [[176, 72], [462, 204]]) block(out, x - 6, y - 4, 12, 8, { ramp: MID, base: 6, z: -48, mask: 'none', height: 20 });
-    for (const [x, y] of [[478, 60], [478, 128], [22, 126], [100, 184], [160, 184], [590, 176]]) {
-      const horiz = y === 184 || y === 176;
+    for (const [pts, th = 6] of set.pipes) pipe(out, pts, th, MID, 5, -50, mt);
+    for (const [x, y] of set.joints) block(out, x - 6, y - 4, 12, 8, { ramp: MID, base: 6, z: -48, mask: 'none', height: 20 });
+    for (const [x, y] of set.clamps) {
+      // A clamp on a level pipe is tall and thin; on an upright pipe it is wide and flat.
+      const horiz = set.pipes.some(([pts]) => pts.some((p, i) => i && p[1] === y && pts[i - 1][1] === y && Math.min(p[0], pts[i - 1][0]) <= x && x <= Math.max(p[0], pts[i - 1][0])));
       block(out, x - (horiz ? 3 : 5), y - (horiz ? 4 : 3), horiz ? 6 : 10, horiz ? 8 : 6, { ramp: MID, base: 6, z: -48, mask: 'none', height: 20, lip: 1, under: 1 });
     }
-    midValve(out, 478, 96, mt);
-    midTank(out, 132, 108, 30, 58, mt);
-    midTank(out, 596, 92, 26, 50, mt);
+    for (const [x, y] of set.valves) midValve(out, x, y, mt);
+    for (const t of set.tanks) midTank(out, ...t, mt);
+    for (const x of set.extra) {
+      if (x[0] === 'rail') midRail(out, x[1], x[2], x[3], x[4], mt);
+      else if (x[0] === 'probe') midProbe(out, x[1], x[2], x[3], mt);
+    }
     for (let i = m0; i < out.length; i++) tag(out[i], 0.7);
+  }
+
+  // SCRIBE LINE, far layer: a gantry beam across the room on two legs, with scribe heads that hang from it. Each
+  // head ends in a cyan tip that glows a little, over the wafers on the feed rail.
+  function farGantry(out, x0, x1, y, heads) {
+    for (const lx of [x0, x1 - 14]) {
+      flat(out, lx, y, 14, H, FAR.body, -72);
+      flat(out, lx, y, 1, H, FAR.lit, -72);
+      flat(out, lx + 11, y, 3, H, FAR.shade, -72);
+      for (const cy of [y + 60, y + 140]) { flat(out, lx - 3, cy, 20, 6, FAR.band, -71); flat(out, lx - 3, cy, 20, 1, FAR.lit, -71); }
+    }
+    flat(out, x0 - 6, y, x1 - x0 + 12, 12, FAR.body, -70);
+    flat(out, x0 - 6, y, x1 - x0 + 12, 1, FAR.lit, -70);
+    flat(out, x0 - 6, y + 10, x1 - x0 + 12, 2, FAR.shade, -70);
+    for (let x = x0 + 10; x < x1 - 4; x += 20) flat(out, x, y + 4, 2, 4, FAR.shade, -69.5);   // the rack teeth of the beam
+    for (const hx of heads) {
+      flat(out, hx - 12, y + 12, 24, 14, FAR.body, -69, { r: 2 });
+      flat(out, hx - 11, y + 12, 22, 1, FAR.lit, -68.8);
+      flat(out, hx - 6, y + 16, 8, 6, FAR.shade, -68.8);
+      out.push({ type: 'rbox', x: hx + 7, y: y + 19, w: 2, h: 2, r: 0, palette: '#a2501f', normalMode: 'flat', z: -68.6, emissive: { color: '#a2501f', k: 0.3 } });
+      flat(out, hx - 3, y + 26, 6, 64, FAR.body, -69.2);
+      flat(out, hx - 3, y + 26, 1, 64, FAR.lit, -69.2);
+      flat(out, hx - 6, y + 90, 12, 8, FAR.shade, -69, { r: 2 });
+      flat(out, hx - 1, y + 98, 2, 6, '#1596b8', -68.8);
+      out.push({ type: 'rbox', x: hx, y: y + 105, w: 2, h: 3, r: 1, palette: '#3fe0ff', normalMode: 'flat', z: -68.6, emissive: { color: '#1596b8', k: 0.3 } });
+    }
+  }
+
+  // TEST KEYS, far layer: a tall test rack with a lit edge, two rows of pilot lights and a dark vent.
+  function farRack(out, bx) {
+    flat(out, bx - 26, -8, 52, H + 16, FAR.body, -70);
+    flat(out, bx - 26, -8, 1, H + 16, FAR.lit, -70);
+    flat(out, bx + 21, -8, 5, H + 16, FAR.shade, -70);
+    for (let i = 0; i < 4; i++) {
+      const cy = 34 + i * 38;
+      flat(out, bx - 20, cy, 38, 28, FAR.shade, -69.5);
+      flat(out, bx - 20, cy, 38, 1, FAR.band, -69.4);
+      for (let k = 0; k < 4; k++) {
+        const on = (i + k + Math.round(bx / 100)) % 3 === 0;
+        const px = bx - 15 + k * 9, py = cy + 8;
+        if (on) out.push({ type: 'rbox', x: px + 1, y: py + 1, w: 2, h: 2, r: 0, palette: k % 2 ? '#3fe0ff' : '#ffb23d', normalMode: 'flat', z: -69, emissive: { color: k % 2 ? '#1596b8' : '#a2501f', k: 0.3 } });
+        else flat(out, px, py, 2, 2, FAR.body, -69);
+      }
+      for (let k = 0; k < 3; k++) flat(out, bx - 16, cy + 16 + k * 3, 30, 1, FAR.body, -69);
+    }
+  }
+
+  // TEST KEYS, wall: a grid of test pads in the darkest wall step, each a square ring with a dot.
+  function wallPads(out, x0, y0, x1, y1, dx, dy) {
+    for (let y = y0; y <= y1; y += dy) for (let x = x0; x <= x1; x += dx) {
+      if (Math.abs(x - 320) < 30 && y > 80) continue;       // the room's middle stays plain
+      flat(out, x - 3, y - 3, 7, 1, WALL[0], -86); flat(out, x - 3, y + 3, 7, 1, WALL[0], -86);
+      flat(out, x - 3, y - 2, 1, 5, WALL[0], -86); flat(out, x + 3, y - 2, 1, 5, WALL[0], -86);
+      flat(out, x, y, 1, 1, WALL[0], -86);
+    }
+  }
+
+  // SCRIBE LINE, mid layer: a feed rail with wafers on it. A wafer seen from the side is a thin disc: a copper
+  // body with a lit top line and a cyan edge where the scribe has cut.
+  function midRail(out, x0, x1, y, every, tag) {
+    const a = out.length;
+    rect(out, x0, y, x1 - x0, 4, MID, 5, -50);
+    rect(out, x0, y, x1 - x0, 1, MID, 7, -50);
+    for (let x = x0 + 16; x < x1 - 8; x += 40) rect(out, x, y + 4, 3, 40, MID, 4, -51);
+    for (let x = x0 + every / 2; x < x1 - 20; x += every) {
+      rect(out, x - 14, y - 4, 28, 4, MID, 6, -49, { r: 2 });
+      rect(out, x - 13, y - 4, 26, 1, MID, 7, -49);
+      out.push({ type: 'rbox', x: x + 0.5, y: y - 3.5, w: 1, h: 3, r: 0, palette: '#1596b8', normalMode: 'flat', z: -48.8 });
+    }
+    for (let i = a; i < out.length; i++) tag(out[i]);
+  }
+
+  // TEST KEYS, mid layer: a probe arm from the ceiling. It drops, bends toward the room's middle (dir) and ends in
+  // a needle with a cyan tip that glows a little.
+  function midProbe(out, x, y, dir, tag) {
+    const a = out.length, ex = x + dir * 26;
+    pipe(out, [[x, -8], [x, y - 30], [ex, y - 30]], 6, MID, 5, -50);
+    rect(out, ex - 7, y - 36, 14, 12, MID, 5, -49, { r: 2 });
+    rect(out, ex - 7, y - 36, 14, 1, MID, 7, -49);
+    out.push({ type: 'poly', x: ex, y: y - 24, pts: [-3, 0, 3, 0, 1, 18, -1, 18], ramp: MID, step: B(6), normalMode: 'flat', z: -49 });
+    out.push({ type: 'rbox', x: ex, y: y - 4, w: 2, h: 3, r: 1, palette: '#3fe0ff', normalMode: 'flat', z: -48.6, emissive: { color: '#1596b8', k: 0.3 } });
+    for (let i = a; i < out.length; i++) tag(out[i]);
   }
 
   // Glow clusters behind the deck edge. Flat colours: a rim, a lighter body set up and to the left, and a
   // lighter pixel pair at the top left that glows a little (no halo). They are in front of the mid layer and
   // behind the level, so the deck cuts them. A later orb of a pile is drawn over the one before it.
   function buildOrbs(out) {
-    for (let i = 0; i < ORBS.length; i++) {
-      const [x, y, d, tone] = ORBS[i], t = ORB_TONES[tone], z = -24 + i * 0.05;
+    for (let i = 0; i < set.orbs.length; i++) {
+      const [x, y, d, tone] = set.orbs[i], t = ORB_TONES[tone], z = -24 + i * 0.05;
       out.push({ type: 'circle', x, y, w: d, palette: t.rim, normalMode: 'flat', z, orb: i });
       out.push({ type: 'circle', x: x - 1, y: y - 1, w: d - 4, palette: t.body, normalMode: 'flat', z: z + 0.01, orb: i });
       const g = Math.round(d * 0.2);

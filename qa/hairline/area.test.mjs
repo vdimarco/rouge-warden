@@ -1,7 +1,8 @@
 // AUDIT A8 (round 7): the side area, the guardians, the print keys and the locked ports. Run: node qa/hairline/area.test.mjs
 // Checks: the three side rooms and their hatches link both ways and stand on free deck; each room's foes stand in free
 // space; a guardian has GUARDIAN.hp times the health, sheds its adds once at half health and drops its key on the
-// floor; every key opens a port that is gated by the key's ability; a locked port draws a look down in B1 colours only.
+// floor; every key opens a port that is gated by the key's ability; a locked port draws a look down in B1 colours only;
+// each side room has its own background set in B1 and shared colours.
 import assert from 'node:assert/strict';
 import { ROOMS, ROOM_OF_VIEW, SIDE_AREA } from '../../public/hairline/engine/content/rooms.js';
 import { PORTS, DOORS, KEYS, LOOK_DOWN, lookDownShapes, doorShapes, portShapes } from '../../public/hairline/engine/views/common.js';
@@ -9,6 +10,8 @@ import { createGame, GUARDIAN, ENEMIES } from '../../public/hairline/engine/game
 import { isInPalette } from '../../public/hairline/engine/core/index.js';
 import { FOES } from '../../public/hairline/engine/views/game.js';
 import { GUARDIAN_SCALE } from '../../public/hairline/engine/views/actors.js';
+import { createSideView, SETS, FAR, WALL } from '../../public/hairline/engine/views/side.js';
+import { createInput, createRng, PALETTES } from '../../public/hairline/engine/core/index.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -111,6 +114,35 @@ t('a locked port draws a look down; an open port does not; hatches and look down
   doorShapes(DOORS.side_b[1], 3, out, lights);
   for (const h of hexes(out)) assert.ok(isInPalette('B1', h), 'door ' + h);
   assert.equal(lights.length, 1);
+});
+
+t('each side room has its own background: its own set, its own pieces, B1 and shared colours, the same wall', () => {
+  const calls = [];
+  const renderer = { setRoomSDF: () => {}, begin: () => { calls.length = 0; }, drawShape: (a) => calls.push(a), end: () => {} };
+  const view = createSideView();
+  view.init({ core: { input: createInput(), rng: createRng(3) }, renderer });
+  view.enter(null);
+  const sign = {};
+  for (const id of SIDE_AREA) {
+    assert.ok(SETS[id], id + ': a set');
+    view.setRoom(id);
+    view.draw(renderer, 1);
+    const back = calls[0];
+    const hexes = back.flatMap((r) => [r.palette, ...(Array.isArray(r.ramp) ? r.ramp : []), r.emissive && r.emissive.color]).filter(Boolean);
+    for (const h of hexes) assert.ok(PALETTES.B1.includes(h) || PALETTES.SHARED.includes(h), `${id}: ${h}`);
+    // The wall is the same step in every room, so the area reads as one place.
+    assert.ok(back.some((r) => r.palette === WALL[1] && r.w > 600), id + ': the wall');
+    const far = back.filter((r) => r._f === 0.45), mid = back.filter((r) => r._f === 0.7), traces = back.filter((r) => r._f === 0.3);
+    assert.ok(far.length >= 40 && mid.length >= 20 && traces.length >= 10, `${id}: ${traces.length} trace, ${far.length} far, ${mid.length} mid`);
+    assert.ok(far.filter((r) => !r.emissive).every((r) => Object.values(FAR).includes(r.palette) || r.palette === '#1596b8'), id + ': far layer in the far colours');
+    sign[id] = far.map((r) => `${r._bx | 0},${r.y | 0},${r.w | 0}`).sort().join(';');
+  }
+  // Three different far layers, and the named pieces that make each room.
+  assert.equal(new Set(Object.values(sign)).size, SIDE_AREA.length, 'each room has its own far layer');
+  const kinds = (id) => SETS[id].extra.map((x) => x[0]);
+  assert.ok(kinds('side_a').includes('gantry') && kinds('side_a').includes('rail'), 'SCRIBE LINE: the gantry and the wafer rail');
+  assert.ok(kinds('side_b').includes('rack') && kinds('side_b').includes('probe') && kinds('side_b').includes('pads'), 'TEST KEYS: racks, probes and pads');
+  assert.equal(kinds('demo_side').length, 0, 'BOND PAD keeps the anchor picture');
 });
 
 console.log(n + ' area tests passed');
