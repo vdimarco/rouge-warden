@@ -420,3 +420,84 @@ Owner: renderer and lighting. Files: `render/`, `light/`. Tests: `qa/hairline/re
 22. `passMs.bloom` is now filled from the module. All pass times are CPU submit times, not GPU times.
 
 **Self-test pages.** `render/selftest.html?test&lit` uses the lighting module in place of the built-in pass and gives `__selftest.lighting`. The mock G-buffer of `light/selftest.html` writes 128 in A1.A (bit 7 only), as the renderer does.
+
+## Round 3 phys (AUDIT A2, E7, E8)
+
+This section overrides the older phys numbers in section 5.2 and in "Decisions by phys". Test: `qa/hairline/phys.test.mjs` (node, 36 tests).
+
+Rule for the retune: every length and speed is the round 2 value times 1.4. Side gravity is times 1.4 too, so every time is the same (apex at tick 21, a full jump is 42 ticks in the air). Frame counts did not change: coyote 6, buffer 6, variable jump 12, roll 24 with i-frames on ticks 3 to 15, roll cooldown 9, hurt 30. Tiles stay 16 px (side) and 8 px (plan). The hero art grew by more than 1.4 (18 to 28 px tall), so the jump is 2.5 body heights, down from 2.7. This follows A2.
+
+### Side controller (`SIDE`)
+
+| Item | Round 2 | Round 3 |
+|---|---|---|
+| Collider `w` x `h` | 12 x 18 | 14 x 28. Hitbox is x-7..x+7, y-28..y |
+| Run | 135 px/s | 189 px/s (9.5 hero widths of 20 px per second) |
+| Accel / stop | 1500 / 1800 px/s^2 | 2100 / 2520 px/s^2 |
+| Gravity up | 1350 px/s^2 | 1890 px/s^2 (down is times 1.15, as before) |
+| Max fall / fast fall | 240 / 330 px/s | 336 / 462 px/s |
+| Apex hang below | 60 px/s | 84 px/s |
+| Jump speed | 185 px/s | 259 px/s |
+| Held jump rise (measured) | 49 px | 69 px. Clears 4 tiles (64 px), not 5 |
+| Tap jump rise (measured) | 14 px | 20 px |
+| Air hop speed | 148 px/s | 207 px/s (80 percent of the jump) |
+| Jump plus hop (measured) | 64 px ledge | 80 px ledge with slack, 96 px with the hop near the apex. Best case 120 px |
+| Roll speed, then tail | 200 to 60 px/s | 280 to 84 px/s |
+| Roll distance (measured) | 70 px | 98 px (3.5 body heights) |
+| Cling slide cap | 30 px/s | 42 px/s |
+| Wall kick `vx` | 150 px/s | 210 px/s (lock 8 ticks, as before) |
+| Corner help, sideways / up | 6 / 4 px | 8 / 6 px |
+| Drop through start speed | 60 px/s | 84 px/s (`dropSpeed`, new name) |
+| Hop waits for landing within | min(24, vy x 0.1 + 7) px | min(34, vy x 0.1 + 10) px (`hopNearMax`, `hopNearBase`, new names) |
+
+Level rules that follow:
+- A gap 1 tile high (16 px) blocks the hero. A gap 2 tiles high (32 px) lets it pass. Doors and tunnels are 2 tiles high or more.
+- The roll keeps the full collider. It does not pass a 1 tile gap.
+- The collider is 14 px wide, so it fits a shaft 1 tile wide.
+- A one way platform 4 tiles above the floor is reached with one held jump. In round 2 that needed the hop. 5 and 6 tiles need the hop.
+
+### Plan controller (`PLAN`)
+
+| Item | Round 2 | Round 3 |
+|---|---|---|
+| Circle radius | 4 px | 8 px. The 20 px art overhangs the circle by 2 px a side |
+| Run | 90 px/s | 126 px/s |
+| Accel / stop | 1080 / 1350 px/s^2 | 1512 / 1890 px/s^2 (5 frames to full speed, 4 to stop) |
+| Roll | 48 px in 18 ticks | 67 px in 18 ticks, same (1 - t^2) shape, peak 335 px/s. i-frames 3 to 14 |
+
+Level rules: a corridor 1 tile wide (8 px) blocks the hero. A corridor 2 tiles wide (16 px) is an exact fit and passes. Use 3 tiles (24 px) or more for normal paths. SCALE.md asks for 48 px channels. `planRollTable(frames, dist)` defaults follow `PLAN`. The controller builds its table from its own params.
+
+### Solid controller (`SOLID`)
+
+| Item | Round 2 | Round 3 |
+|---|---|---|
+| Box half size | [4, 4, 4] | [12, 12, 12]. 24 px is 10 nm at 0.4167 nm per px |
+| Run | 90 px/s | 126 px/s |
+| Accel / stop | 1080 / 1350 | 1512 / 1890 px/s^2 |
+| Pull / max fall | 1350 / 240 | 1890 / 336 |
+| Jump speed | 180 px/s | 252 px/s |
+| Roll | 48 px in 18 ticks | 67 px in 18 ticks |
+
+- The box is a cube, so it is the same size on the floor and on a fin wall.
+- Fin gap check (SCALE.md: gap 82 px, fin 19 px wide, 101 px tall): the 24 px hero walks through with 58 px to spare. A 20 px gap stops it. Both are tested.
+- `ctrl.half` is the half size. `state.x,y,z` is the box centre. The feet are at `y + ctrl.half[1]` on the floor. Do not use the number 4.
+- A spawn point on the floor is `y = -12`. A room that still spawns at `y = -4` works: on the first tick after `spawn` the box is lifted out of any box it overlaps, straight up. `world.liftOut(p, half, axis, sign)` is the helper.
+
+### Hit stop and shake (E7)
+
+`phys/fx.js` no longer has its own copy. It passes on `createHitStop` and `createTrauma` from `anim/fx.js`. The frame counts and trauma values were the same in both. The API is the anim one, so two names changed for phys callers:
+
+| Old phys name | Now |
+|---|---|
+| `hitStop.tick()` | `hitStop.step()`. True while frozen. Also `frozen`, `remaining`, `scale`, `jitter()`, `clear()` |
+| `hitStop.left` | `hitStop.remaining` |
+| `trauma.offset()` | `trauma.shake` (a getter, read it once per tick) |
+| `trauma.value` | `trauma.trauma` |
+| `trauma.step()` with no argument | `trauma.step(dt)`. `dt` is required |
+| an unknown kind did nothing | an unknown kind throws |
+
+`HITSTOP` from phys is the anim table: tiny 1, light 3, heavy 6, kill 8. `shake` draws from its random stream when shake is off too, so turning shake off does not change a replay.
+
+### Seeds (E8, phys side)
+
+`createParticles(max, seed)` has `reseed(seed?)`. It empties the pool and restarts the stream. With no argument it uses the first seed. The owner of `setSeed` must call it on every particle pool, or particles differ after a new seed. Controllers, the tile world, springs and chains use no random numbers.
