@@ -199,6 +199,7 @@ export function createSolidView() {
       { type: 'rect', x: Math.round((sb.x0 + sb.x1) / 2), y: Math.round(sy(0, 0, -70)), w: sb.x1 - sb.x0 - 20, h: 36, height: 30 },
       { type: 'rect', x: org.x, y: org.y - 8, w: 8, h: 14, height: 14 },
     ];
+    if (view.extras) view.extras(out, lights);   // shell hook: ports, caches, messages (game.js)
     r.begin({
       camera: { x: cx, y: cy, zoom: 1, view: 'solid' }, time: tick / 60, dt: 1 / 60, palette: 'B1',
       ambient: [0.26, 0.32, 0.38], lights, occluders: occ, clear: '#04080c',
@@ -216,6 +217,7 @@ export function createSolidView() {
     };
   };
   view.reset = () => { const sp = room.entities.find((e) => e.type === 'spawn').args.px; ctrl.spawn(sp[0], sp[1], sp[2]); };
+  view.spawnAt = (x, y, z) => ctrl.spawn(x, y, z);
   view.hero = () => ctrl.state;
   return view;
 }

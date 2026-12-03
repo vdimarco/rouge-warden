@@ -124,6 +124,7 @@ export function createPlanView() {
     partRecs.length = 0;
     const lights = room.lights.map((l) => ({ ...l })).concat(anim.toLights(pose, org, { facing: s.facing8, biome: 'B1' }));
     lights.push({ x, y, z: 14, color: '#f2e6d0', radius: 56, intensity: 0.9, shadow: false, id: 'fill' });
+    if (view.extras) view.extras(out, lights);   // shell hook: ports, caches, messages (game.js)
     r.begin({
       camera: { x: 0, y: 1, zoom: 1, view: 'plan' }, time: tick / 60, dt: 1 / 60, palette: 'B1',
       ambient: [0.3, 0.3, 0.36], lights, occluders: [{ type: 'rect', x, y, w: 8, h: 8, height: 24 }], clear: '#08121a',
@@ -141,6 +142,7 @@ export function createPlanView() {
     };
   };
   view.reset = () => { const sp = room.entities.find((e) => e.type === 'spawn'); ctrl.spawn(sp.x * T + T / 2, sp.y * T + T / 2); };
+  view.spawnAt = (x, y) => ctrl.spawn(x, y);
   view.hero = () => ctrl.state;
   return view;
 }

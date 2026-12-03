@@ -183,6 +183,7 @@ export function createSideView() {
     parts.draw(partRecs);
     for (const rec of partRecs) out.push(rec);
     partRecs.length = 0;
+    if (view.extras) view.extras(out, lights);   // shell hook: ports, caches, messages (game.js)
     r.begin({
       camera: { x: camera.x, y: camera.y, zoom: 1, view: 'side' }, time: tick / 60, dt: 1 / 60, palette: 'B1',
       ambient: [0.3, 0.29, 0.28], lights, occluders: [{ type: 'rect', x: p.x, y: p.y - 9, w: 12, h: 18 }], clear: '#04080c',

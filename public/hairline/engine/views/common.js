@@ -87,7 +87,7 @@ export const ABILITY_NAME = Object.freeze({ shrink_1: 'RETICLE STEP I', shrink_2
 export function nearSpot(view, h, spot, reach = 14) {
   if (view === 'side') return Math.abs(h.x - spot.x) <= reach && h.y <= spot.y + 2 && h.y >= spot.y - 30;
   if (view === 'plan') return Math.hypot(h.x - spot.x, h.y - spot.y) <= reach;
-  return Math.hypot(h.x - spot.x, h.z - spot.z) <= reach + 2 && Math.abs(h.y - spot.y) <= 8;
+  return Math.hypot(h.x - spot.x, h.z - spot.z) <= reach + 2 && Math.abs(h.y - spot.y) <= 20;
 }
 
 // World to draw position. Side and plan draw world px as they are. Solid is 2:1 dimetric (as views/solid.js).
@@ -111,16 +111,17 @@ export function portShapes(view, port, state, tick, out, lights) {
   const up = port.dir === 'up';
   if (view === 'side') {
     const { x, y } = p;
-    out.push({ type: 'rbox', x, y: y - 2, w: 38, h: 5, r: 2, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: 7 });
-    out.push({ type: 'rbox', x, y: y - 4, w: 26, h: 2, r: 1, ramp: RAMP.panel, normalMode: 'flat', z: 8 });
-    for (const sx of [-15, 15]) {
-      out.push({ type: 'rbox', x: x + sx, y: y - 15, w: 5, h: 22, r: 2, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: 7 });
-      out.push({ type: 'rbox', x: x + sx, y: y - 27, w: 7, h: 4, r: 2, ramp, normalMode: 'flat', mask: 'outline', material: 4, z: 9, emissive: em });
+    out.push({ type: 'rbox', x, y: y - 2, w: 54, h: 5, r: 2, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: 7 });
+    out.push({ type: 'rbox', x, y: y - 4, w: 36, h: 2, r: 1, ramp: RAMP.panel, normalMode: 'flat', z: 8 });
+    for (const sx of [-22, 22]) {
+      out.push({ type: 'rbox', x: x + sx, y: y - 21, w: 6, h: 34, r: 2, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: 7 });
+      out.push({ type: 'rbox', x: x + sx, y: y - 12, w: 8, h: 3, r: 1, ramp: 'steel', step: 60, bevel: 1, mask: 'outline', material: 3, z: 8 });
+      out.push({ type: 'rbox', x: x + sx, y: y - 39, w: 8, h: 5, r: 2, ramp, normalMode: 'flat', mask: 'outline', material: 4, z: 9, emissive: em });
     }
-    if (open) out.push({ type: 'rbox', x, y: y - 7 - scan, w: 24, h: 1, r: 0, ramp, normalMode: 'flat', z: 6, emissive: { color: lamp, k: 0.5 } });
-    const ay = y - 38;
+    if (open) out.push({ type: 'rbox', x, y: y - 7 - scan * 1.75, w: 36, h: 1, r: 0, ramp, normalMode: 'flat', z: 6, emissive: { color: lamp, k: 0.5 } });
+    const ay = y - 50;
     out.push({ type: 'poly', x, y: ay, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 9, emissive: em });
-    lights.push({ x, y: y - 18, z: 0, color: lamp, radius: open ? 64 : 44, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
+    lights.push({ x, y: y - 22, z: 0, color: lamp, radius: open ? 70 : 48, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
   } else if (view === 'plan') {
     const { x, y } = p;
     out.push({ type: 'circle', x, y, w: 26, ramp: RAMP.panel, normalMode: 'flat', height: 1, z: -30 });
