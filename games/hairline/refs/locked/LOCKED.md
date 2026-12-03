@@ -33,3 +33,9 @@ Not locked: F2, F3, anchor, probe_copper_wire.jpg.
 - Shows: side view, B1 package and metal. Cream boxy robot, cyan visor, amber antenna, lit copper platform, copper columns with cyan light windows, teal dielectric, cyan electron sparks, depth layers.
 - What the engine must copy: warm copper vs cool teal and cyan, rim light on the hero, glow from sparks and windows, layered depth, bevelled metal. What it changes: chip-accurate rectangular vias and layered metal, chunky pixels.
 - Known flaw: columns read as pipes (steampunk). The engine draws flat-sided copper blocks.
+
+## Round 3 and 4 locks (user said "go for it" to the proposed picks)
+- `locked/topdown.jpg` (T1): top-down plan layout. Copper traces on slate, cyan wall lights, cast shadows. `locked/topdown_mood.jpg` (T2): mood and lighting for the top-down view (gold-lit floor grid, cyan accents). Flaw: pillars read as pipes.
+- `locked/transistor3d.jpg` (D2): 3D nanosheet stack, gold gate, teal sheets, cyan wires.
+- `locked/hero_sheet.jpg` (r4_H): hero side, front and back in cream. Use this over the gold H1.
+- Candidates, not yet locked: round4 E1 killer particle, E2 via void, E3 SEU ring, E4 hot carrier, B latch-up boss (`generated/round4/`).

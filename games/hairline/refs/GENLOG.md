@@ -36,3 +36,11 @@ Append every Higgsfield job: id, model, prompt, cost, verdict.
 - H1 hero side/front/back sheet (01a239ea-3104-7a01-b5e6-aafbfacb14da). Colour drifted from cream to gold.
 - H2 hero 10-view sheet (01a239ea-3102-7fc2-95a1-86f42e92153c). Not 8 top-down directions; colour drifted to gold.
 Status: candidates only. None locked yet.
+
+## Round 4 (kontext, source = locked/anchor.jpg)
+- H hero sheet recoloured cream (01a239ec-7b1b-7323-bef7-3f0dfdf7a1e8). Locked.
+- E1 killer particle (…7b06-7c31-b06a-204ae68dbc0c): grey spiked ball, pink glints. Good.
+- E2 via void (…7b31-7722-b750-4e0ff02a6da2): dark hole in copper ring with tendrils. Good.
+- E3 SEU ring (…7b2e-7142-8de8-8191d8a30613): magenta-white target with rays. Reads well.
+- E4 hot carrier (…7b50-7712-a745-c28781081eed): comet fireball between glass walls. Reads more as fire than a carrier.
+- B latch-up boss (…7b60-70d1-94b8-ab19b2f29f15): stacked four-layer machine, hot core, lightning. Strong.
