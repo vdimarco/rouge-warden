@@ -99,7 +99,7 @@ export async function boot() {
     frame,
     pixels: (x, y, w, h) => renderer.readPixels(x, y, w, h),
     state: () => ({ ...views[cur].state(), tick, transition: transitions.active }),
-    goto: (view, roomId, spawn) => { setView(view, true); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y); },
+    goto: (view, roomId, spawn) => { views[view].init(ctx); tick = 0; cur = null; setView(view, true); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y); },
     switchView: (id) => setView(id, false),
     setSeed: (n) => { Object.assign(core.rng, createRng(n)); },
     setQuality: (qq) => { renderer.setQuality(qq); lighting.setQuality(qq); },

@@ -29,6 +29,7 @@ export function createPlanView() {
   const partRecs = [];
 
   function setup() {
+    tick = 0; curClip = '';
     room = parseRoom(ROOMS.demo_plan);
     world = createTileWorld(room, { outside: { left: 'solid', right: 'solid', top: 'solid', bottom: 'solid' } });
     ctrl = createPlanController({});

@@ -32,6 +32,7 @@ export function createSolidView() {
   let yaw = 0;
 
   function setup() {
+    tick = 0; curClip = '';
     room = parseRoom(ROOMS.demo_solid);
     world = createSolidWorld(room);
     ctrl = createSolidController({});

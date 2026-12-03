@@ -19,6 +19,7 @@ export function createSideView() {
   let lookAhead = 0;
 
   function setup() {
+    tick = 0; curClip = ''; landT = 0; hopT = 0; lookAhead = 0;
     room = parseRoom(ROOMS.demo_side);
     world = createTileWorld(room);
     ctrl = createSideController({});
