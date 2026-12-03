@@ -36,6 +36,10 @@
   @media (pointer: coarse) and (orientation: portrait) {
     body.playing #games { top: calc(env(safe-area-inset-top, 0px) + 56.25vw + 8px); }
   }
+  /* Desktop, during a run: story lines use the top centre, so the button moves to the bottom edge. */
+  @media not all and (pointer: coarse) {
+    body.playing #games { top: auto; bottom: 0; opacity: 0.55; }
+  }
 </style>
 <script>
   // Give the address its trailing slash, so the game list knows which cabinet this is.
@@ -70,5 +74,7 @@
 <!-- Absolute, so the game also loads from /neon-revenant with no trailing slash. -->
 <script type="module" src="/neon-revenant/src/main.js"></script>
 <script src="/arcade/analytics.js" data-game="neon-revenant"></script>
+<!-- Records a run for review, only with ?playtest in the address. -->
+<script src="/neon-revenant/playtest.js" defer></script>
 </body>
 </html>
