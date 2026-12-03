@@ -29,11 +29,11 @@ export function createSpring({ k = 200, zeta = 0.6, x = 0, v = 0 } = {}) {
 
 // Verlet chain in a plane (x,y) with optional z. Point 0 is pinned to the root.
 // stiff pulls each point toward its rest place on the root frame (0..1 per inner step).
-export function createChain({ n = 4, stick = 1, iters = 4, damp = 0.985, gravity = 0, stiff = 0.1 } = {}) {
+export function createChain({ n = 4, stick = 1, iters = 4, damp = 0.985, gravity = 0, stiff = 0.1, inertia = 0.15 } = {}) {
   const pts = [];
   for (let i = 0; i < n; i++) pts.push({ x: 0, y: 0, px: 0, py: 0 });
   const c = {
-    n, stick, iters, damp, gravity, stiff, pts, acc: 0, lowQuality: false,
+    n, stick, iters, damp, gravity, stiff, inertia, pts, acc: 0, lowQuality: false,
     // Lay the chain straight from (x,y) along unit (dx,dy).
     reset(x, y, dx, dy) {
       for (let i = 0; i < n; i++) {
@@ -44,11 +44,12 @@ export function createChain({ n = 4, stick = 1, iters = 4, damp = 0.985, gravity
       c.acc = 0;
     },
     // root = {x,y,dx,dy}: pin place and rest direction. move = {x,y}: how far the whole body moved
-    // this frame (rig units), so the chain keeps its inertia. g = gravity in units/s^2, y up is negative.
+    // this frame (rig units). A fraction (inertia) of it is left behind, so the chain trails the body.
+    // A full lag would be wrong: a 1 px stick on a body that moves 2 px a frame would snap. g = gravity in units/s^2, y up is negative.
     step(dt, root, move, g = 0) {
       // Body motion first: shift all points except the root by -move. Same for old places.
       if (move) {
-        for (let i = 1; i < n; i++) { pts[i].x -= move.x; pts[i].y -= move.y; pts[i].px -= move.x; pts[i].py -= move.y; }
+        for (let i = 1; i < n; i++) { pts[i].x -= move.x * c.inertia; pts[i].y -= move.y * c.inertia; pts[i].px -= move.x * c.inertia; pts[i].py -= move.y * c.inertia; }
       }
       c.acc += dt;
       const it = c.lowQuality ? 1 : c.iters;

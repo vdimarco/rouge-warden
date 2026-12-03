@@ -119,8 +119,6 @@ export function validateRoom(json) {
     if (!okColor) err('light_color', `${tag}: color must be #rrggbb or [r,g,b]`);
     if (l.intensity !== undefined && !(l.intensity >= 0)) err('light_intensity', `${tag}: intensity must be 0 or more`);
     if (l.kind === 'spot' && (typeof l.dir !== 'number' || typeof l.cone !== 'number')) err('light_spot', `${tag}: a spot light needs dir and cone`);
-    const px = l.x * (json.view === 'solid' ? 1 : tileSize), py = l.y * (json.view === 'solid' ? 1 : tileSize);
-    void px; void py;
   });
 
   // Graph.
