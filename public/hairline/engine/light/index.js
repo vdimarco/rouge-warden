@@ -240,10 +240,14 @@ export function createLighting(renderer, opts = {}) {
     },
     // palette: id ('B1') or array of hex. ramps: array of ramp rows (hex arrays, dark to light), row = index.
     setPalette(p, ramps, grade) {
-      paletteHex = typeof p === 'string' ? paletteFor(p) : p;
-      if (ramps) rampRows = ramps;
+      const next = typeof p === 'string' ? paletteFor(p) : p;
+      // The grade LUT is costly to build. Build it again only when the palette or the grade changes.
+      let same = !grade && next.length === paletteHex.length;
+      for (let i = 0; same && i < next.length; i++) if (next[i] !== paletteHex[i]) same = false;
+      paletteHex = next;
+      if (ramps) { rampRows = ramps; rampDirty = true; }
       if (grade) gradeOpts = grade;
-      lutDirty = rampDirty = true;
+      if (!same) lutDirty = true;
     },
     setRamps(rows) { rampRows = rows; rampDirty = true; },
     // Quality. The player choice pins the level. setAuto(true) lets the ladder drop it again.
