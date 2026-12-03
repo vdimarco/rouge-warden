@@ -46,7 +46,7 @@ export function createAnimator(rig, opts = {}) {
         springs.push({ chain: c, bone: bi, ch: c.ch || (rig.view === '3d' ? (c.root.startsWith('slab') || c.root === 'cap' ? 'ry' : 'rx') : 'rz'), sp: createSpring({ k: c.k ?? 200, zeta: c.zeta ?? 0.6 }) });
       }
     } else if (c.kind === 'verlet') {
-      const ch = createChain({ n: c.n, stick: c.stick, iters: c.iters ?? 4, damp: c.damp ?? 0.985, gravity: c.gravity ?? 0, stiff: c.stiff ?? 0.1 });
+      const ch = createChain({ n: c.n, stick: c.stick, iters: c.iters ?? 4, damp: c.damp ?? 0.985, gravity: c.gravity ?? 0, stiff: c.stiff ?? 0.1, inertia: c.inertia ?? 0.15, zeta: c.zeta ?? 0.5 });
       verlets.set(c.id, { chain: c, ch, low: createSpring({ k: 200, zeta: 0.6 }), primed: false });
     }
   }

@@ -950,7 +950,7 @@ export default {
     "antenna",
     "tip"
    ],
-   "stiff": 0.12
+   "stiff": 0.04
   },
   {
    "id": "packLag",

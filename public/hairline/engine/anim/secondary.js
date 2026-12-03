@@ -29,11 +29,11 @@ export function createSpring({ k = 200, zeta = 0.6, x = 0, v = 0 } = {}) {
 
 // Verlet chain in a plane (x,y) with optional z. Point 0 is pinned to the root.
 // stiff pulls each point toward its rest place on the root frame (0..1 per inner step).
-export function createChain({ n = 4, stick = 1, iters = 4, damp = 0.985, gravity = 0, stiff = 0.1, inertia = 0.15 } = {}) {
+export function createChain({ n = 4, stick = 1, iters = 4, damp = 0.985, gravity = 0, stiff = 0.1, inertia = 0.15, zeta = 0.5 } = {}) {
   const pts = [];
   for (let i = 0; i < n; i++) pts.push({ x: 0, y: 0, px: 0, py: 0 });
   const c = {
-    n, stick, iters, damp, gravity, stiff, inertia, pts, acc: 0, lowQuality: false,
+    n, stick, iters, damp, gravity, stiff, inertia, zeta, pts, acc: 0, lowQuality: false,
     // Lay the chain straight from (x,y) along unit (dx,dy).
     reset(x, y, dx, dy) {
       for (let i = 0; i < n; i++) {
@@ -61,12 +61,13 @@ export function createChain({ n = 4, stick = 1, iters = 4, damp = 0.985, gravity
         pts[0].x = pts[0].px = root.x; pts[0].y = pts[0].py = root.y;
         for (let i = 1; i < n; i++) {
           const p = pts[i];
-          const vx = (p.x - p.px) * damp2, vy = (p.y - p.py) * damp2;
+          // Velocity loses a share to the rest spring's damper (ratio zeta), so it does not ring.
+          const keep = damp2 * Math.max(0, 1 - 2 * c.zeta * Math.sqrt(c.stiff));
+          const vx = (p.x - p.px) * keep, vy = (p.y - p.py) * keep;
           p.px = p.x; p.py = p.y;
-          p.x += vx; p.y += vy + g * c.gravity * dts * dts;
           // Soft pull to the rest shape (gives the standing antenna its shape).
           const rx = root.x + root.dx * c.stick * i, ry = root.y + root.dy * c.stick * i;
-          p.x += (rx - p.x) * c.stiff; p.y += (ry - p.y) * c.stiff;
+          p.x += vx + (rx - p.x) * c.stiff; p.y += vy + (ry - p.y) * c.stiff + g * c.gravity * dts * dts;
         }
         for (let k = 0; k < it; k++) {
           for (let i = 0; i < n - 1; i++) {
