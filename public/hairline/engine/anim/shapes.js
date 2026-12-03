@@ -7,28 +7,48 @@
 //   sdfunion the items are drawn one by one (the renderer has no smooth union).
 //   spikes   one triangle poly per spike.
 //   3d parts are projected to the screen (x right, y up, depth z). Use buildSolid for the real 3d view.
+//
+// Speed rule (audit E6): everything that does not depend on the pose is made once per rig and biome
+// in prepare(). That covers colour ramps, masks, bevels, per-bone lists and spike fans. A frame only
+// does the bone math and makes one plain object per record. Ramp arrays are shared and frozen, so a
+// caller must not edit them.
 
-import { DEG, lerp, clamp } from './math.js';
-import { toWorld } from './fk.js';
+import { lerp, clamp } from './math.js';
 import { mulberry32 } from '../core/rng.js';
 
 const FLASH_HEX = '#ffffff';
+const DEG = Math.PI / 180;
+const HEX = /^#[0-9a-f]{6}$/i;
+const ZERO = Object.freeze([0, 0, 0]);
 
 // How a paramScale value turns into a size factor. Params not listed scale by their value.
+const ONE = () => 1;
+const SAME = (v) => v;
 const SCALE_OF = {
   latch: (v) => 0.75 + 0.75 * v,
-  flare: () => 1,
-  tailLen: () => 1,
-  gain: () => 1,
-  strike: () => 1,
-  squash: () => 1,
+  flare: ONE,
+  tailLen: ONE,
+  gain: ONE,
+  strike: ONE,
+  squash: ONE,
 };
+
+// ---------------------------------------------------------------------------------------------
+// Prepared data, made once per rig and biome.
+
+const PREP = new WeakMap();      // rig -> Map(biome or '' -> Prepared)
+const PALS = new WeakMap();      // rig -> Map(biome -> merged palette)
 
 // Palette of a rig for a biome. A rig can carry `variants: { B1: { slot: hex } }` for biomes where its
 // base colours are not in the palette (the hot carrier flies in B1 and in the B3 boss arena).
 export function paletteOf(rig, biome) {
   const v = biome && rig.variants && rig.variants[biome];
-  return v ? { ...rig.palette, ...v } : rig.palette;
+  if (!v) return rig.palette;
+  let m = PALS.get(rig);
+  if (!m) PALS.set(rig, m = new Map());
+  let p = m.get(biome);
+  if (!p) m.set(biome, p = Object.freeze(Object.assign({}, rig.palette, v)));
+  return p;
 }
 
 export function partActive(part, pose, opts) {
@@ -37,103 +57,30 @@ export function partActive(part, pose, opts) {
   return (pose.params[part.when] || 0) > 0.5;
 }
 
-// Resolve the colour ramp of a part to what the renderer takes.
-export function partLook(rig, part, opts = {}) {
-  const pal = paletteOf(rig, opts.biome);
+// The colour ramp of a part, as the renderer takes it. Built once in prepare().
+function makeLook(rig, part, pal, flash) {
   const hex = (s) => {
-    const h = pal[s] || (/^#[0-9a-f]{6}$/i.test(s) ? s : null);
+    const h = pal[s] || (HEX.test(s) ? s : null);
     if (!h) throw new Error('rig ' + rig.id + ': part ' + part.id + ' uses unknown colour ' + s);
     return h.toLowerCase();
   };
   const outline = part.outline || 'inherit';
   const mask = outline === 'none' ? 'none' : 'outline';
-  if (opts.flash) return { palette: FLASH_HEX, mask };
+  const shift = part.mat.shift;
+  if (flash) return Object.freeze({ palette: FLASH_HEX, ramp: null, mask, step: shift ? 128 : undefined });
   let list = part.mat.ramp.map(hex);
   const prependSlot = outline === 'none' ? null : outline === 'inherit' ? (rig.outlinePrepend ? 'OUT' : null) : outline;
   if (prependSlot) {
     const o = hex(prependSlot);
     if (list.length === 1) list = [o, list[0], list[0], list[0]]; else list = [o, ...list];
   }
-  const out = { mask };
-  if (list.length === 1) out.palette = list[0];
+  let palette = null, ramp = null;
+  if (list.length === 1) palette = list[0];
   else {
     if (list.length === 2) list = [list[0], list[0], list[1], list[1]];
-    out.ramp = list.slice(0, 6);
+    ramp = Object.freeze(list.slice(0, 6));
   }
-  if (part.mat.shift) out.step = clamp(128 + part.mat.shift * 36, 0, 255);
-  return out;
-}
-
-function addAt(a, at) { return at ? [a[0] + at[0], a[1] + at[1], (a[2] || 0) + (at[2] || 0)] : [a[0], a[1], a[2] || 0]; }
-
-// Build the screen transform for a rig view.
-function makeSpace(rig, pose, origin, opts) {
-  const p = pose.params;
-  const view = rig.view;
-  const f = opts.facing ?? pose.facing ?? (view === 'side' ? 1 : 0);
-  const sqx = (p.squashX ?? 1) * (opts.squash ? opts.squash.x : 1);
-  const sqy = (p.squashY ?? 1) * (opts.squash ? opts.squash.y : 1);
-  const lean = p.leanPx ?? 0.33;
-  const ox = origin.x, oy = origin.y;
-  const ph = view === 'top' ? f * Math.PI / 4 : 0;
-  const cph = Math.cos(ph), sph = Math.sin(ph);
-  const sp = {
-    view, f, sqx, sqy,
-    // Rig point to screen [X, Y, depth].
-    pt(x, y, z = 0) {
-      if (view === 'side') return [ox + f * x * sqx, oy - y * sqy, 0];
-      if (view === 'top') return [ox + x * cph - y * sph, oy + x * sph + y * cph - z * lean, z];
-      return [ox + x, oy - y, z];
-    },
-    // Rig direction (dx,dy) to a screen angle, clockwise on screen (radians).
-    ang(dx, dy) {
-      const a = sp.pt(dx, dy, 0), o = sp.pt(0, 0, 0);
-      return Math.atan2(a[1] - o[1], a[0] - o[0]);
-    },
-    // Scale of a w x h box turned by screen angle a.
-    box(w, h, a) {
-      const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
-      if (view === 'side') return [w * Math.hypot(c * sqx, s * sqy), h * Math.hypot(s * sqx, c * sqy)];
-      return [w, h];
-    },
-  };
-  return sp;
-}
-
-export function buildShapes(rig, pose, origin, opts = {}) {
-  const sp = makeSpace(rig, pose, origin, opts);
-  const zBase = opts.zBase ?? 100;
-  const out = [];
-  const is3 = rig.view === '3d';
-  const rigFlip = sp.view === 'side' && sp.f < 0;
-
-  for (const part of rig.parts) {
-    if (!partActive(part, pose, opts)) continue;
-    const look = partLook(rig, part, opts);
-    const emis = emissiveOf(rig, part, pose, opts.biome);
-    const sc = part.paramScale ? (SCALE_OF[part.paramScale] || ((v) => v))(pose.params[part.paramScale] ?? 1) : 1;
-    const base = { ...look, normalMode: part.bevel ? part.bevel.mode : 'sdf', bevel: part.bevel && part.bevel.px !== undefined ? part.bevel.px : 1, id: part.id };
-    if (emis && !opts.flash) base.emissive = emis;
-    if (opts.occluder && look.mask === 'outline') base.mask = ['outline', 'occluder'];
-    if (rigFlip) base.flip = undefined;
-    const ctx = { rig, pose, sp, part, base, sc, zBase, out, opts, is3 };
-    const chain = rig.chainOfPart.get(part.id);
-    const bone = rig.bones[rig.index.get(part.bone)];
-    const wb = pose.bones[part.bone];
-    const prim = part.prim;
-    if (prim.perBone) {
-      const re = new RegExp('^' + prim.perBone.replace('*', '.*') + '$');
-      for (const b of rig.bones) if (re.test(b.id)) drawPrim(ctx, turnToDir(prim, b), pose.bones[b.id], part.at, b.id);
-    } else if (prim.t === 'sdfunion' && prim.repeatBones) {
-      for (const id of prim.repeatBones) drawPrim(ctx, prim, pose.bones[id], part.at);
-    } else if (chain && chain.kind === 'verlet' && pose.chains[chain.id]) {
-      drawChainPart(ctx, chain, pose.chains[chain.id], wb);
-    } else {
-      drawPrim(ctx, prim, wb, part.at);
-    }
-    void bone;
-  }
-  return out;
+  return Object.freeze({ palette, ramp, mask, step: shift ? clamp(128 + shift * 36, 0, 255) : undefined });
 }
 
 // A capsule that is drawn once per bone points along each bone's rest `dir`.
@@ -146,242 +93,396 @@ function turnToDir(prim, bone) {
   if (Math.abs(t) < 1e-9) return prim;
   const c = Math.cos(t), s = Math.sin(t);
   const rot = (p) => [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
-  return { ...prim, a: rot(prim.a), b: rot(prim.b) };
+  return Object.assign({}, prim, { a: rot(prim.a), b: rot(prim.b) });
 }
 
-function emissiveOf(rig, part, pose, biome) {
-  const e = part.emissive;
+// Bones whose id matches a pattern with one `*` (for example "ray*"). No regex.
+function bonesLike(rig, pattern) {
+  const star = pattern.indexOf('*');
+  const head = star < 0 ? pattern : pattern.slice(0, star), tail = star < 0 ? '' : pattern.slice(star + 1);
+  return rig.bones.filter((b) => (star < 0 ? b.id === pattern : b.id.length >= head.length + tail.length && b.id.startsWith(head) && b.id.endsWith(tail)));
+}
+
+// The fan of a spikes primitive: angle and length factor per spike. The seed fixes it.
+function spikeFan(prim) {
+  const rnd = mulberry32(prim.seed ?? 1);
+  const cos = new Float64Array(prim.n), sin = new Float64Array(prim.n), lf = new Float64Array(prim.n);
+  for (let i = 0; i < prim.n; i++) {
+    const a = (i / prim.n) * Math.PI * 2 + (rnd() - 0.5) * 0.25;
+    lf[i] = 0.85 + rnd() * 0.3;
+    cos[i] = Math.cos(a); sin[i] = Math.sin(a);
+  }
+  return { cos, sin, lf };
+}
+
+function prepare(rig, biome) {
+  let m = PREP.get(rig);
+  if (!m) PREP.set(rig, m = new Map());
+  const key = biome || '';
+  let P = m.get(key);
+  if (P) return P;
+  const pal = paletteOf(rig, biome);
+  const parts = rig.parts.map((part) => {
+    const prim = part.prim;
+    const e = part.emissive;
+    const dynK = !!e && (e.kLatch !== undefined || part.paramScale === 'gain');
+    const color = e ? pal[e.slot].toLowerCase() : null;
+    const L = e && e.light;
+    return {
+      part, prim, id: part.id, bone: part.bone, at: part.at || null, z: part.z || 0, zb: part.zb || 0,
+      look: makeLook(rig, part, pal, false), flash: makeLook(rig, part, pal, true),
+      normalMode: part.bevel ? part.bevel.mode : 'sdf',
+      bevel: part.bevel && part.bevel.px !== undefined ? part.bevel.px : 1,
+      bevelSolid: part.bevel || Object.freeze({ mode: 'sdf', px: 1 }),
+      scaleOf: part.paramScale ? (SCALE_OF[part.paramScale] || SAME) : null, scaleParam: part.paramScale || null,
+      when: part.when || null,
+      emis: e ? { color, k: e.k ?? 1, kLatch: e.kLatch, gain: part.paramScale === 'gain', dyn: dynK, fixed: dynK ? null : Object.freeze({ color, k: e.k ?? 1 }) } : null,
+      light: L ? { color: pal[L.color].toLowerCase(), radius: L.radius, k: L.k ?? 0.5, shadow: !!L.shadow, id: rig.id + '.' + part.id, latch: part.paramScale === 'latch' } : null,
+      chain: rig.chainOfPart.get(part.id) || null,
+      perBone: prim.perBone ? bonesLike(rig, prim.perBone).map((b) => ({ id: b.id, prim: turnToDir(prim, b) })) : null,
+      repeat: prim.t === 'sdfunion' && prim.repeatBones ? prim.repeatBones : null,
+      fan: prim.t === 'spikes' ? spikeFan(prim) : null,
+      masks: null,
+    };
+  });
+  for (const p of parts) p.masks = p.look.mask === 'outline' ? Object.freeze(['outline', 'occluder']) : null;
+  P = { parts, pal };
+  m.set(key, P);
+  return P;
+}
+
+// Resolve the colour ramp of a part to what the renderer takes. Kept for tools. It reads the prepared data.
+export function partLook(rig, part, opts = {}) {
+  const P = prepare(rig, opts.biome);
+  const pp = P.parts[rig.parts.indexOf(part)] || null;
+  const L = pp ? (opts.flash ? pp.flash : pp.look) : makeLook(rig, part, P.pal, !!opts.flash);
+  const out = { mask: L.mask };
+  if (L.palette) out.palette = L.palette; else out.ramp = L.ramp;
+  if (L.step !== undefined && !opts.flash) out.step = L.step;
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The draw state of one buildShapes call. One object, reused, so a frame makes no helper objects.
+
+const S = {
+  rig: null, pose: null, out: null, view: 'side', is3: false,
+  ox: 0, oy: 0, f: 1, sqx: 1, sqy: 1, lean: 0.33, cph: 1, sph: 0, cyaw: 1, syaw: 0,
+  zBase: 100, flashOn: false, occ: false,
+  pp: null, look: null, sc: 1, emis: null, mask: 'none',
+};
+// Scratch vectors. Each helper says which ones it writes.
+const A3 = [0, 0, 0], B3 = [0, 0, 0], C3 = [0, 0, 0], W3 = [0, 0, 0];
+
+// Point in a bone frame to the rig frame. Writes `o`.
+function tw(o, wb, px, py, pz) {
+  if (S.is3) {
+    const m = wb.m;
+    o[0] = wb.x + m[0] * px + m[1] * py + m[2] * pz;
+    o[1] = wb.y + m[3] * px + m[4] * py + m[5] * pz;
+    o[2] = wb.z + m[6] * px + m[7] * py + m[8] * pz;
+    return o;
+  }
+  const c = Math.cos(wb.rot * DEG), s = Math.sin(wb.rot * DEG);
+  o[0] = wb.x + c * px - s * py; o[1] = wb.y + s * px + c * py; o[2] = (wb.z || 0) + pz;
+  return o;
+}
+
+// Rig point to screen [X, Y, depth]. Writes `o`. `o` may be the same array as the input.
+function toScreen(o, x, y, z) {
+  if (S.view === 'side') { o[0] = S.ox + S.f * x * S.sqx; o[1] = S.oy - y * S.sqy; o[2] = 0; } else if (S.view === 'top') {
+    o[0] = S.ox + x * S.cph - y * S.sph; o[1] = S.oy + x * S.sph + y * S.cph - z * S.lean; o[2] = z;
+  } else { o[0] = S.ox + x * S.cyaw + z * S.syaw; o[1] = S.oy - y; o[2] = z * S.cyaw - x * S.syaw; }
+  return o;
+}
+// Rig direction (dx,dy) to a screen vector. Writes `o`.
+function dirScreen(o, dx, dy) {
+  if (S.view === 'side') { o[0] = S.f * dx * S.sqx; o[1] = 0 - dy * S.sqy; } else if (S.view === 'top') {
+    o[0] = dx * S.cph - dy * S.sph; o[1] = dx * S.sph + dy * S.cph;
+  } else { o[0] = dx * S.cyaw; o[1] = 0 - dy; }
+  return o;
+}
+
+function setSpace(rig, pose, origin, opts) {
+  const p = pose.params;
+  S.rig = rig; S.pose = pose; S.view = rig.view; S.is3 = rig.view === '3d';
+  S.f = opts.facing ?? pose.facing ?? (S.view === 'side' ? 1 : 0);
+  S.sqx = (p.squashX ?? 1) * (opts.squash ? opts.squash.x : 1);
+  S.sqy = (p.squashY ?? 1) * (opts.squash ? opts.squash.y : 1);
+  S.lean = p.leanPx ?? 0.33;
+  S.ox = origin.x; S.oy = origin.y;
+  const ph = S.view === 'top' ? S.f * Math.PI / 4 : 0;
+  S.cph = Math.cos(ph); S.sph = Math.sin(ph);
+  // 3d rigs can be turned about the y axis. yaw 0 shows the back (the model faces -z), 180 the face.
+  const yaw = S.is3 ? (opts.yaw || 0) * DEG : 0;
+  S.cyaw = Math.cos(yaw); S.syaw = Math.sin(yaw);
+}
+
+// One record. The field set is fixed. `pts` is only on a poly.
+function push(type, x, y, w, h, r, rot, pts, depth, zOff) {
+  const pp = S.pp, L = S.look;
+  const o = { type, x, y };
+  if (type === 'poly') o.pts = pts;
+  else {
+    o.w = w;
+    if (type !== 'circle') o.h = h;
+    if (type === 'rbox') o.r = r;
+    if (rot !== undefined && (type === 'rbox' || type === 'capsule')) o.rot = rot;
+  }
+  if (L.palette) o.palette = L.palette; else o.ramp = L.ramp;
+  if (L.step !== undefined) o.step = L.step;
+  o.normalMode = pp.normalMode; o.bevel = pp.bevel; o.id = pp.id;
+  if (S.emis) o.emissive = S.emis;
+  o.mask = S.mask;
+  o.z = S.is3 ? S.zBase + Math.round(depth * 2) + pp.zb : S.zBase + pp.z + zOff;
+  S.out.push(o);
+}
+
+function emissiveNow(pp, pose) {
+  const e = pp.emis;
   if (!e) return null;
-  let k = e.k ?? 1;
+  if (!e.dyn) return e.fixed;
+  let k = e.k;
   if (e.kLatch !== undefined) k = lerp(k, e.kLatch, pose.params.latch ?? 0);
-  if (part.paramScale === 'gain') k *= 0.2 + 0.8 * (pose.params.gain ?? 0);
-  const color = paletteOf(rig, biome)[e.slot];
-  return { color: color.toLowerCase(), k };
+  if (e.gain) k *= 0.2 + 0.8 * (pose.params.gain ?? 0);
+  return { color: e.color, k };
 }
 
-function rec(ctx, o, depth) {
-  const r = { ...ctx.base, ...o };
-  r.z = ctx.is3 ? ctx.zBase + Math.round(depth * 2) : ctx.zBase + ctx.part.z + (o.zOff || 0);
-  delete r.zOff;
-  if (r.flip === undefined) delete r.flip;
-  if (ctx.part.mat.shift && r.step === undefined) r.step = 128;
-  ctx.out.push(r);
+export function buildShapes(rig, pose, origin, opts = {}) {
+  const P = prepare(rig, opts.biome);
+  setSpace(rig, pose, origin, opts);
+  S.zBase = opts.zBase ?? 100;
+  S.flashOn = !!opts.flash; S.occ = !!opts.occluder;
+  const out = S.out = [];
+  for (const pp of P.parts) {
+    if (pp.when && !partActive(pp.part, pose, opts)) continue;
+    S.pp = pp;
+    S.look = S.flashOn ? pp.flash : pp.look;
+    S.emis = S.flashOn ? null : emissiveNow(pp, pose);
+    S.sc = pp.scaleOf ? pp.scaleOf(pose.params[pp.scaleParam] ?? 1) : 1;
+    S.mask = S.occ && pp.masks ? pp.masks : S.look.mask;
+    const wb = pose.bones[pp.bone];
+    if (pp.perBone) {
+      for (const pb of pp.perBone) drawPrim(pb.prim, pose.bones[pb.id], pp.at, pb.id);
+    } else if (pp.repeat) {
+      for (const id of pp.repeat) drawPrim(pp.prim, pose.bones[id], pp.at, id);
+    } else if (pp.chain && pp.chain.kind === 'verlet' && pose.chains[pp.chain.id]) {
+      drawChainPart(pp.chain, pose.chains[pp.chain.id], wb);
+    } else {
+      drawPrim(pp.prim, wb, pp.at, null);
+    }
+  }
+  S.out = null; S.rig = null; S.pose = null; S.pp = null;
+  return out;
 }
 
-// Point in a bone frame, to screen.
-function sPoint(ctx, wb, p) {
-  const w = toWorld(ctx.rig, wb, p[0], p[1], p[2] || 0);
-  return ctx.sp.pt(w[0], w[1], w[2]);
-}
-
-// World (rig) direction of the bone local x axis in the plane.
-function boneAxis(ctx, wb, lx, ly) {
-  const o = toWorld(ctx.rig, wb, 0, 0, 0), a = toWorld(ctx.rig, wb, lx, ly, 0);
-  return [a[0] - o[0], a[1] - o[1]];
-}
-
-function drawPrim(ctx, prim, wb, at, boneId) {
-  const { sp, sc } = ctx;
+function drawPrim(prim, wb, at, boneId) {
+  const sc = S.sc;
+  const ax = at ? at[0] : 0, ay = at ? at[1] : 0, az = at ? (at[2] || 0) : 0;
   switch (prim.t) {
     case 'capsule': case 'capsule3': {
       const r = (prim.r ?? 1) * sc;
-      let a = addAt(prim.a || [0, 0], at), b = addAt(prim.b || [0, 0], at);
+      const a = prim.a || ZERO, b = prim.b || ZERO;
+      const a0 = a[0] + ax, a1 = a[1] + ay, a2 = (a[2] || 0) + az;
+      let b0 = b[0] + ax, b1 = b[1] + ay, b2 = (b[2] || 0) + az;
       if (prim.bLenStrike !== undefined) {
-        const k = ctx.pose.params.strike ?? 0;
-        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-        const nl = lerp(l, prim.bLenStrike - Math.hypot(a[0], a[1]) + l, k);
-        b = [a[0] + dx / l * nl, a[1] + dy / l * nl, 0];
+        const k = S.pose.params.strike ?? 0;
+        const dx = b0 - a0, dy = b1 - a1, l = Math.hypot(dx, dy) || 1;
+        const nl = lerp(l, prim.bLenStrike - Math.hypot(a0, a1) + l, k);
+        b0 = a0 + dx / l * nl; b1 = a1 + dy / l * nl; b2 = 0;
       }
-      segment(ctx, wb, a, b, r);
+      segment(wb, a0, a1, a2, b0, b1, b2, r);
       break;
     }
-    case 'rbox': {
-      const c = addAt([0, 0], at);
-      const w = prim.size[0] * sc, h = prim.size[1] * sc;
-      boxAt(ctx, wb, c, w, h, prim.r ?? 0);
+    case 'rbox':
+      boxAt(wb, ax, ay, az, prim.size[0] * sc, prim.size[1] * sc, prim.r ?? 0);
       break;
-    }
     case 'ellipse': {
       const rx = prim.r[0] * sc, ry = prim.r[1] * sc;
-      const list = prim.copies ? prim.copies : [[0, 0]];
-      for (const off of list) {
-        const c = addAt([off[0], off[1]], at);
-        if (Math.abs(rx - ry) < 1e-6) circleAt(ctx, wb, c, rx * 2);
-        else boxAt(ctx, wb, c, rx * 2, ry * 2, Math.min(rx, ry));
+      const round = Math.abs(rx - ry) < 1e-6;
+      const n = prim.copies ? prim.copies.length : 1;
+      for (let i = 0; i < n; i++) {
+        const off = prim.copies ? prim.copies[i] : ZERO;
+        if (round) circleAt(wb, off[0] + ax, off[1] + ay, az, rx * 2);
+        else boxAt(wb, off[0] + ax, off[1] + ay, az, rx * 2, ry * 2, Math.min(rx, ry));
       }
       break;
     }
     case 'ring': {
-      const c = addAt([0, 0], at);
-      const s = sPoint(ctx, wb, c);
-      rec(ctx, { type: 'ring', x: s[0], y: s[1], w: prim.r * 2 * sc, h: prim.w * sc }, s[2]);
+      tw(W3, wb, ax, ay, az); toScreen(A3, W3[0], W3[1], W3[2]);
+      push('ring', A3[0], A3[1], prim.r * 2 * sc, prim.w * sc, 0, 0, null, A3[2], 0);
       break;
     }
-    case 'poly': {
-      polyAt(ctx, wb, addAt([0, 0], at), prim.pts, 0);
+    case 'poly':
+      polyAt(wb, ax, ay, az, prim.pts);
       break;
-    }
     case 'spikes': {
-      const flare = ctx.pose.params.flare ?? 0;
-      const len = lerp(prim.len, prim.lenFlare ?? prim.len, flare);
-      const rnd = mulberry32(prim.seed ?? 1);
+      const fan = S.pp.fan;
+      const len = lerp(prim.len, prim.lenFlare ?? prim.len, S.pose.params.flare ?? 0);
+      const r0 = prim.r0, hw = prim.w / 2;
       for (let i = 0; i < prim.n; i++) {
-        const a = (i / prim.n) * Math.PI * 2 + (rnd() - 0.5) * 0.25;
-        const l = len * (0.85 + rnd() * 0.3);
-        const c = Math.cos(a), s = Math.sin(a);
-        const r0 = prim.r0, hw = prim.w / 2;
+        const c = fan.cos[i], s = fan.sin[i], l = len * fan.lf[i];
         // Triangle: base on the circle, tip out.
-        const pts = [r0 * c - hw * s, r0 * s + hw * c, r0 * c + hw * s, r0 * s - hw * c, (r0 + l) * c, (r0 + l) * s];
-        polyAt(ctx, wb, addAt([0, 0], at), pts, 0);
+        polyAt(wb, ax, ay, az, [r0 * c - hw * s, r0 * s + hw * c, r0 * c + hw * s, r0 * s - hw * c, (r0 + l) * c, (r0 + l) * s]);
       }
       break;
     }
-    case 'sdfunion': {
+    case 'sdfunion':
       for (const it of prim.items) {
-        const itAt = it.at ? addAt(it.at, at) : at;
-        drawPrim(ctx, { ...it, r: it.r }, wb, itAt);
+        if (it.at) { IT[0] = it.at[0] + ax; IT[1] = it.at[1] + ay; IT[2] = (it.at[2] || 0) + az; drawPrim(it, wb, IT, boneId); } else drawPrim(it, wb, at, boneId);
       }
       break;
-    }
-    case 'box3': {
-      box3(ctx, wb, addAt([0, 0], at), prim.size);
+    case 'box3':
+      if (prim.copies) for (const cp of prim.copies) box3(wb, ax + cp[0], ay + cp[1], az + (cp[2] || 0), prim.size, prim.r ?? 0);
+      else box3(wb, ax, ay, az, prim.size, prim.r ?? 0);
       break;
-    }
     case 'cyl': {
-      const c = addAt([0, 0], at);
-      const r = prim.r * sc, h = prim.h;
+      const r = prim.r * sc;
       // Seen from the side: a box 2r wide and h tall, along the bone y axis.
-      boxAt(ctx, wb, c, r * 2, h, Math.min(r, 2), 'y');
+      boxAt(wb, ax, ay, az, r * 2, prim.h, Math.min(r, 2));
       break;
     }
-    case 'sphere': {
-      const c = addAt([0, 0], at);
-      circleAt(ctx, wb, c, prim.r * 2 * sc);
+    case 'sphere':
+      circleAt(wb, ax, ay, az, prim.r * 2 * sc);
       break;
-    }
     case 'torus': {
-      const c = addAt([0, 0], at);
-      const s = sPoint(ctx, wb, c);
-      rec(ctx, { type: 'ring', x: s[0], y: s[1], w: prim.R * 2 * sc, h: Math.max(1, prim.r * 2) }, s[2]);
+      tw(W3, wb, ax, ay, az); toScreen(A3, W3[0], W3[1], W3[2]);
+      push('ring', A3[0], A3[1], prim.R * 2 * sc, Math.max(1, prim.r * 2), 0, 0, null, A3[2], 0);
       break;
     }
     case 'trail': {
       // Without a chain: a straight tail along the bone axis.
       const n = prim.n;
-      for (let i = 0; i < n; i++) {
-        const k = i / Math.max(1, n - 1);
-        circleAt(ctx, wb, addAt([0, 0, i * 2], at), lerp(prim.r0, prim.r1, k) * 2);
-      }
+      for (let i = 0; i < n; i++) circleAt(wb, ax, ay, az + i * 2, lerp(prim.r0, prim.r1, i / Math.max(1, n - 1)) * 2);
       break;
     }
     default:
-      throw new Error('shapes: unknown primitive ' + prim.t + ' in part ' + ctx.part.id + (boneId ? ' (' + boneId + ')' : ''));
+      throw new Error('shapes: unknown primitive ' + prim.t + ' in part ' + S.pp.id + (boneId ? ' (' + boneId + ')' : ''));
   }
 }
+// Scratch for the offset of an sdfunion item. drawPrim reads `at` before it draws, so reuse is safe.
+const IT = [0, 0, 0];
 
-function segment(ctx, wb, a, b, r) {
-  const sa = sPoint(ctx, wb, a), sb = sPoint(ctx, wb, b);
-  const dx = sb[0] - sa[0], dy = sb[1] - sa[1];
+function segment(wb, a0, a1, a2, b0, b1, b2, r) {
+  tw(W3, wb, a0, a1, a2); toScreen(A3, W3[0], W3[1], W3[2]);
+  tw(W3, wb, b0, b1, b2); toScreen(B3, W3[0], W3[1], W3[2]);
+  const dx = B3[0] - A3[0], dy = B3[1] - A3[1];
   const len = Math.hypot(dx, dy);
-  const mx = (sa[0] + sb[0]) / 2, my = (sa[1] + sb[1]) / 2, md = (sa[2] + sb[2]) / 2;
-  const t = Math.max(0.5, r * 2 * (ctx.sp.view === 'side' ? Math.min(ctx.sp.sqx, 1.5) : 1));
-  if (len < 1e-6) rec(ctx, { type: 'circle', x: mx, y: my, w: t }, md);
-  else rec(ctx, { type: 'capsule', x: mx, y: my, w: len + t, h: t, rot: Math.atan2(dy, dx) }, md);
+  const mx = (A3[0] + B3[0]) / 2, my = (A3[1] + B3[1]) / 2, md = (A3[2] + B3[2]) / 2;
+  const t = Math.max(0.5, r * 2 * (S.view === 'side' ? Math.min(S.sqx, 1.5) : 1));
+  if (len < 1e-6) push('circle', mx, my, t, 0, 0, 0, null, md, 0);
+  else push('capsule', mx, my, len + t, t, 0, Math.atan2(dy, dx), null, md, 0);
 }
 
-function circleAt(ctx, wb, c, d) {
-  const s = sPoint(ctx, wb, c);
-  const k = ctx.sp.view === 'side' ? (ctx.sp.sqx + ctx.sp.sqy) / 2 : 1;
-  rec(ctx, { type: 'circle', x: s[0], y: s[1], w: d * k }, s[2]);
+function circleAt(wb, cx, cy, cz, d) {
+  tw(W3, wb, cx, cy, cz); toScreen(A3, W3[0], W3[1], W3[2]);
+  const k = S.view === 'side' ? (S.sqx + S.sqy) / 2 : 1;
+  push('circle', A3[0], A3[1], d * k, 0, 0, 0, null, A3[2], 0);
 }
 
-// axis 'x' (default): w is along the bone x axis. 'y': w is across, h is along the bone y axis.
-function boxAt(ctx, wb, c, w, h, r) {
-  const s = sPoint(ctx, wb, c);
-  const ax = boneAxis(ctx, wb, 1, 0);
-  const a = ctx.sp.ang(ax[0], ax[1]);
-  const [sw, sh] = ctx.sp.box(w, h, a);
-  rec(ctx, { type: 'rbox', x: s[0], y: s[1], w: sw, h: sh, r, rot: a }, s[2]);
+// Screen angle of the bone x axis (clockwise on screen, radians). Uses C3.
+function boneAngle(wb) {
+  // The bone x axis in the rig plane, then to the screen.
+  let dx, dy;
+  if (S.is3) { dx = wb.m[0]; dy = wb.m[3]; } else { dx = Math.cos(wb.rot * DEG); dy = Math.sin(wb.rot * DEG); }
+  dirScreen(C3, dx, dy);
+  return Math.atan2(C3[1], C3[0]);
 }
 
-function polyAt(ctx, wb, c, pts, _r) {
-  const s = sPoint(ctx, wb, c);
-  const ax = boneAxis(ctx, wb, 1, 0), ay = boneAxis(ctx, wb, 0, 1);
-  const out = [];
-  for (let i = 0; i < pts.length; i += 2) {
-    // Local point to rig vector using the bone axes, then to a screen vector.
-    const vx = ax[0] * pts[i] + ay[0] * pts[i + 1], vy = ax[1] * pts[i] + ay[1] * pts[i + 1];
-    const o = ctx.sp.pt(0, 0, 0), q = ctx.sp.pt(vx, vy, 0);
-    out.push(q[0] - o[0], q[1] - o[1]);
+// w is along the bone x axis, h along the bone y axis.
+function boxAt(wb, cx, cy, cz, w, h, r) {
+  tw(W3, wb, cx, cy, cz); toScreen(A3, W3[0], W3[1], W3[2]);
+  const a = boneAngle(wb);
+  let sw = w, sh = h;
+  if (S.view === 'side') {
+    const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    sw = w * Math.hypot(c * S.sqx, s * S.sqy); sh = h * Math.hypot(s * S.sqx, c * S.sqy);
   }
-  rec(ctx, { type: 'poly', x: s[0], y: s[1], pts: out }, s[2]);
-  void _r;
+  push('rbox', A3[0], A3[1], sw, sh, r, a, null, A3[2], 0);
+}
+
+function polyAt(wb, cx, cy, cz, pts) {
+  tw(W3, wb, cx, cy, cz); toScreen(A3, W3[0], W3[1], W3[2]);
+  // The bone axes in the rig plane.
+  let x0, x1, y0, y1;
+  if (S.is3) { x0 = wb.m[0]; x1 = wb.m[3]; y0 = wb.m[1]; y1 = wb.m[4]; } else {
+    const c = Math.cos(wb.rot * DEG), s = Math.sin(wb.rot * DEG);
+    x0 = c; x1 = s; y0 = -s; y1 = c;
+  }
+  const out = new Array(pts.length);
+  for (let i = 0; i < pts.length; i += 2) {
+    // Local point to a rig vector using the bone axes, then to a screen vector.
+    dirScreen(C3, x0 * pts[i] + y0 * pts[i + 1], x1 * pts[i] + y1 * pts[i + 1]);
+    out[i] = C3[0]; out[i + 1] = C3[1];
+  }
+  push('poly', A3[0], A3[1], 0, 0, 0, 0, out, A3[2], 0);
 }
 
 // 3d box projected to the screen. Uses the bounding box of the turned box.
-function box3(ctx, wb, c, size) {
-  const s = sPoint(ctx, wb, c);
+function box3(wb, cx, cy, cz, size, r) {
+  tw(W3, wb, cx, cy, cz); toScreen(A3, W3[0], W3[1], W3[2]);
   const m = wb.m;
   const hx = size[0] / 2, hy = size[1] / 2, hz = size[2] / 2;
-  const w = 2 * (Math.abs(m[0]) * hx + Math.abs(m[1]) * hy + Math.abs(m[2]) * hz);
+  // Row 0 of yaw * m gives the screen x extent.
+  const r0 = S.cyaw * m[0] + S.syaw * m[6], r1 = S.cyaw * m[1] + S.syaw * m[7], r2 = S.cyaw * m[2] + S.syaw * m[8];
+  const w = 2 * (Math.abs(r0) * hx + Math.abs(r1) * hy + Math.abs(r2) * hz);
   const h = 2 * (Math.abs(m[3]) * hx + Math.abs(m[4]) * hy + Math.abs(m[5]) * hz);
-  rec(ctx, { type: 'rbox', x: s[0], y: s[1], w, h, r: Math.min(ctx.part.prim.r ?? 0, 2) }, s[2]);
+  push('rbox', A3[0], A3[1], w, h, Math.min(r, 2), undefined, null, A3[2], 0);
 }
 
 // A part driven by a Verlet chain: capsules along the points, the rest at the last point.
-function drawChainPart(ctx, chain, pts, wb) {
-  const { part, sp } = ctx;
-  const prim = part.prim;
+function drawChainPart(chain, pts, wb) {
+  const prim = S.pp.prim;
   const z = wb.z || 0;
-  const S = (p) => sp.pt(p.x, p.y, z);
   if (prim.t === 'capsule' || prim.t === 'capsule3') {
     const len = Math.hypot((prim.b[0] - prim.a[0]), (prim.b[1] - prim.a[1]));
     const m = Math.max(1, Math.min(pts.length - 1, Math.round(len / chain.stick)));
+    const t = Math.max(0.5, (prim.r ?? 0.5) * 2);
     for (let i = 0; i < m; i++) {
-      const a = S(pts[i]), b = S(pts[i + 1]);
-      const t = Math.max(0.5, (prim.r ?? 0.5) * 2);
-      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
-      rec(ctx, { type: 'capsule', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, w: l + t, h: t, rot: Math.atan2(dy, dx) }, a[2]);
+      toScreen(A3, pts[i].x, pts[i].y, z); toScreen(B3, pts[i + 1].x, pts[i + 1].y, z);
+      const dx = B3[0] - A3[0], dy = B3[1] - A3[1], l = Math.hypot(dx, dy);
+      push('capsule', (A3[0] + B3[0]) / 2, (A3[1] + B3[1]) / 2, l + t, t, 0, Math.atan2(dy, dx), null, A3[2], 0);
     }
   } else if (prim.t === 'trail') {
-    const shown = Math.max(1, Math.ceil(pts.length * (ctx.pose.params.tailLen ?? 1)));
+    const shown = Math.max(1, Math.ceil(pts.length * (S.pose.params.tailLen ?? 1)));
     for (let i = 0; i < shown; i++) {
       const k = i / Math.max(1, pts.length - 1);
-      const s = S(pts[i]);
-      rec(ctx, { type: 'circle', x: s[0], y: s[1], w: lerp(prim.r0, prim.r1, k) * 2 }, s[2] - i * 0.01);
+      toScreen(A3, pts[i].x, pts[i].y, z);
+      push('circle', A3[0], A3[1], lerp(prim.r0, prim.r1, k) * 2, 0, 0, 0, null, A3[2] - i * 0.01, 0);
     }
   } else {
     // Tip parts sit on the last point.
-    const s = S(pts[pts.length - 1]);
+    const e = pts[pts.length - 1];
+    toScreen(A3, e.x, e.y, z);
     const r = prim.r ? (Array.isArray(prim.r) ? prim.r[0] : prim.r) : 1;
-    if (prim.t === 'ellipse' || prim.t === 'sphere') rec(ctx, { type: 'circle', x: s[0], y: s[1], w: r * 2 }, s[2]);
-    else rec(ctx, { type: 'circle', x: s[0], y: s[1], w: 2 }, s[2]);
+    const round = prim.t === 'ellipse' || prim.t === 'sphere';
+    push('circle', A3[0], A3[1], round ? r * 2 : 2, 0, 0, 0, null, A3[2], 0);
   }
 }
 
 // Lights from emissive parts that carry a `light` block. Light format is API.md section 3.
 export function buildLights(rig, pose, origin, opts = {}) {
-  const sp = makeSpace(rig, pose, origin, opts);
+  const P = prepare(rig, opts.biome);
+  setSpace(rig, pose, origin, opts);
   const out = [];
-  for (const part of rig.parts) {
-    const L = part.emissive && part.emissive.light;
-    if (!L || !partActive(part, pose, opts)) continue;
-    const wb = pose.bones[part.bone];
-    let p = toWorld(rig, wb, (part.at || [0, 0])[0], (part.at || [0, 0])[1], (part.at || [0, 0, 0])[2] || 0);
-    const chain = rig.chainOfPart.get(part.id);
+  for (const pp of P.parts) {
+    const L = pp.light;
+    if (!L || (pp.when && !partActive(pp.part, pose, opts))) continue;
+    const wb = pose.bones[pp.bone];
+    const at = pp.at || ZERO;
+    tw(W3, wb, at[0], at[1], at[2] || 0);
+    const chain = pp.chain;
     if (chain && chain.kind === 'verlet' && pose.chains[chain.id]) {
-      const e = pose.chains[chain.id].at(-1);
-      p = [e.x, e.y, wb.z || 0];
+      const pts = pose.chains[chain.id], e = pts[pts.length - 1];
+      W3[0] = e.x; W3[1] = e.y; W3[2] = wb.z || 0;
     }
-    const s = sp.pt(p[0], p[1], p[2]);
-    let k = L.k ?? 0.5;
-    if (part.paramScale === 'latch') k *= pose.params.latch ?? 0;
-    out.push({
-      x: s[0], y: s[1], z: sp.view === 'side' ? 0 : (sp.view === 'top' ? p[2] : p[2]),
-      color: paletteOf(rig, opts.biome)[L.color].toLowerCase(), radius: L.radius, intensity: k,
-      shadow: !!L.shadow, kind: 'point', id: rig.id + '.' + part.id,
-    });
+    const pz = W3[2];
+    toScreen(A3, W3[0], W3[1], W3[2]);
+    let k = L.k;
+    if (L.latch) k *= pose.params.latch ?? 0;
+    out.push({ x: A3[0], y: A3[1], z: S.view === 'side' ? 0 : pz, color: L.color, radius: L.radius, intensity: k, shadow: L.shadow, kind: 'point', id: L.id });
   }
+  S.rig = null; S.pose = null;
   return out;
 }
 
@@ -389,44 +490,47 @@ export function buildLights(rig, pose, origin, opts = {}) {
 // { kind, id, center:[x,y,z], m:[9] turn, size|r|h|R, ramp, emissive, outline }
 export function buildSolid(rig, pose, origin, opts = {}) {
   if (rig.view !== '3d') throw new Error('buildSolid needs a 3d rig');
+  const P = prepare(rig, opts.biome);
+  S.is3 = true; S.view = '3d';
   const out = [];
   const ox = origin.x || 0, oy = origin.y || 0, oz = origin.z || 0;
-  for (const part of rig.parts) {
-    if (!partActive(part, pose, opts)) continue;
-    const wb = pose.bones[part.bone];
-    const look = partLook(rig, part, opts);
-    const emis = emissiveOf(rig, part, pose, opts.biome);
-    const sc = part.paramScale ? (SCALE_OF[part.paramScale] || ((v) => v))(pose.params[part.paramScale] ?? 1) : 1;
-    const common = { id: part.id, ramp: look.ramp || [look.palette], mask: look.mask, bevel: part.bevel || { mode: 'sdf', px: 1 }, emissive: emis, m: wb.m };
-    const place = (p, extra) => {
-      const w = toWorld(rig, wb, p[0], p[1], p[2] || 0);
-      out.push({ ...common, ...extra, center: [ox + w[0], oy + w[1], oz + w[2]] });
-    };
-    const prim = part.prim;
-    const items = prim.t === 'sdfunion' ? prim.items.map((it) => ({ ...it, at: addAt(it.at || [0, 0, 0], part.at) })) : [{ ...prim, at: addAt([0, 0, 0], part.at) }];
-    const bonesList = prim.repeatBones || [part.bone];
-    for (const bid of bonesList) {
-      const wbb = pose.bones[bid];
-      for (const it of items) {
-        const copies = it.copies || [[0, 0, 0]];
-        for (const cp of copies) {
-          const at = [it.at[0] + cp[0], it.at[1] + cp[1], it.at[2] + (cp[2] || 0)];
-          const w = toWorld(rig, wbb, at[0], at[1], at[2]);
-          const rec2 = { ...common, m: wbb.m, id: part.id, kind: it.t, center: [ox + w[0], oy + w[1], oz + w[2]] };
-          if (it.t === 'box3') rec2.size = it.size.map((v) => v * sc);
-          else if (it.t === 'cyl') { rec2.r = it.r * sc; rec2.h = it.h; } else if (it.t === 'sphere') rec2.r = it.r * sc;
-          else if (it.t === 'torus') { rec2.R = it.R * sc; rec2.r = it.r; } else if (it.t === 'capsule3') {
-            const wa = toWorld(rig, wbb, ...addAt(it.a, part.at)), wb2 = toWorld(rig, wbb, ...addAt(it.b, part.at));
-            rec2.a = [ox + wa[0], oy + wa[1], oz + wa[2]]; rec2.b = [ox + wb2[0], oy + wb2[1], oz + wb2[2]]; rec2.r = it.r * sc;
-          } else rec2.kind = it.t;
-          out.push(rec2);
+  for (const pp of P.parts) {
+    if (pp.when && !partActive(pp.part, pose, opts)) continue;
+    const look = opts.flash ? pp.flash : pp.look;
+    const ramp = look.ramp || [look.palette];
+    const emis = emissiveNow(pp, pose);
+    const sc = pp.scaleOf ? pp.scaleOf(pose.params[pp.scaleParam] ?? 1) : 1;
+    const prim = pp.prim;
+    const pa = pp.at || ZERO;
+    const one = (wbb, it, ia) => {
+      const b0 = (ia ? ia[0] : 0) + pa[0], b1 = (ia ? ia[1] : 0) + pa[1], b2 = (ia ? (ia[2] || 0) : 0) + (pa[2] || 0);
+      const n = it.copies ? it.copies.length : 1;
+      for (let i = 0; i < n; i++) {
+        const cp = it.copies ? it.copies[i] : ZERO;
+        tw(W3, wbb, b0 + cp[0], b1 + cp[1], b2 + (cp[2] || 0));
+        const rec = { id: pp.id, ramp, mask: look.mask, bevel: pp.bevelSolid, emissive: emis, m: wbb.m, kind: it.t, center: [ox + W3[0], oy + W3[1], oz + W3[2]] };
+        if (it.t === 'box3') rec.size = [it.size[0] * sc, it.size[1] * sc, it.size[2] * sc];
+        else if (it.t === 'cyl') { rec.r = it.r * sc; rec.h = it.h; } else if (it.t === 'sphere') rec.r = it.r * sc;
+        else if (it.t === 'torus') { rec.R = it.R * sc; rec.r = it.r; } else if (it.t === 'capsule3') {
+          tw(W3, wbb, it.a[0] + pa[0], it.a[1] + pa[1], (it.a[2] || 0) + (pa[2] || 0));
+          rec.a = [ox + W3[0], oy + W3[1], oz + W3[2]];
+          tw(W3, wbb, it.b[0] + pa[0], it.b[1] + pa[1], (it.b[2] || 0) + (pa[2] || 0));
+          rec.b = [ox + W3[0], oy + W3[1], oz + W3[2]];
+          rec.r = it.r * sc;
         }
+        out.push(rec);
       }
+    };
+    const bonesList = prim.repeatBones || UPB;
+    for (let bi = 0; bi < bonesList.length; bi++) {
+      const wbb = pose.bones[prim.repeatBones ? bonesList[bi] : pp.bone];
+      if (prim.t === 'sdfunion') for (const it of prim.items) one(wbb, it, it.at || null);
+      else one(wbb, prim, null);
     }
-    void place;
   }
   return out;
 }
+const UPB = Object.freeze([null]);
 
 // Bounds of a record list on the screen: { x0, y0, x1, y1 } using each shape's turned box.
 export function recordBounds(list) {
@@ -434,7 +538,6 @@ export function recordBounds(list) {
   for (const r of list) {
     let ex, ey;
     if (r.type === 'poly') {
-      ex = 0; ey = 0;
       for (let i = 0; i < r.pts.length; i += 2) {
         x0 = Math.min(x0, r.x + r.pts[i]); x1 = Math.max(x1, r.x + r.pts[i]);
         y0 = Math.min(y0, r.y + r.pts[i + 1]); y1 = Math.max(y1, r.y + r.pts[i + 1]);
@@ -444,11 +547,9 @@ export function recordBounds(list) {
     const w = r.w, h = r.type === 'circle' ? r.w : r.h;
     const a = r.rot || 0;
     const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
-    if (r.type === 'ring') { ex = w / 2; ey = w / 2; } else if (r.type === 'circle') { ex = w / 2; ey = w / 2; } else { ex = (w * c + h * s) / 2; ey = (w * s + h * c) / 2; }
-    if (r.type === 'rbox' || r.type === 'capsule') {
-      // Rounded corners make the true bound smaller for a turned box. Keep the exact box for axis-aligned.
-      if (Math.abs(Math.sin(2 * a)) > 1e-6 && r.type === 'capsule') { const rr = h / 2, hl = w / 2 - rr; ex = hl * c + rr; ey = hl * s + rr; }
-    }
+    if (r.type === 'ring' || r.type === 'circle') { ex = w / 2; ey = w / 2; } else { ex = (w * c + h * s) / 2; ey = (w * s + h * c) / 2; }
+    // Round ends make the true bound of a turned capsule smaller than its box.
+    if (r.type === 'capsule' && Math.abs(Math.sin(2 * a)) > 1e-6) { const rr = h / 2, hl = w / 2 - rr; ex = hl * c + rr; ey = hl * s + rr; }
     x0 = Math.min(x0, r.x - ex); x1 = Math.max(x1, r.x + ex);
     y0 = Math.min(y0, r.y - ey); y1 = Math.max(y1, r.y + ey);
   }

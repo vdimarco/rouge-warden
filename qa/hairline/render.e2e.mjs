@@ -285,8 +285,12 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
         return r.readPixels(0, 0, 480, 270);
       };
       const a = draw('outline'), n = draw('none');
+      // Count changed pixels outside the box. (Inside it the mask also turns on the rim light.)
       let ring = 0, dark = 0;
-      for (let i = 0; i < a.length; i += 4) {
+      const hw = 10 * zoom, hh = 7 * zoom;
+      for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) {
+        if (x >= 240 - hw && x < 240 + hw && y >= 135 - hh && y < 135 + hh) continue;
+        const i = (y * 480 + x) * 4;
         if (a[i] !== n[i] || a[i + 1] !== n[i + 1] || a[i + 2] !== n[i + 2]) { ring++; if (a[i] === DARK[0] && a[i + 1] === DARK[1] && a[i + 2] === DARK[2]) dark++; }
       }
       out[view + ': ' + name] = [ring, dark];
@@ -407,6 +411,27 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   const page2 = await open('B1');
   const b = await page2.evaluate(() => { const s = window.__selftest; s.draw(0); return s.renderer.stats(); });
   assert.equal(b.drawCalls, 4); assert.equal(b.passes, 4); // shape batch, built-in light, resolve, blit
+  // Context loss with the lighting module: both rebuild, the occluder map is sent again, the frame is the same.
+  const page3 = await open('B1', '&lit');
+  const c = await page3.evaluate(async () => {
+    const s = window.__selftest, rr = s.renderer, out = {};
+    const draw = () => {
+      rr.begin({ camera: { x: 0, y: 0, zoom: 1, view: 'side' }, time: 0, ambient: [0.3, 0.32, 0.34], lights: [{ x: 150, y: 190, z: 20, color: '#3fe0ff', radius: 130, intensity: 1.1, shadow: true }], occluders: [{ type: 'rect', x: 120, y: 221, w: 12, h: 18 }] });
+      rr.drawShape(s.scene(0, {})); rr.end(); return rr.frameHash();
+    };
+    out.before = draw();
+    const ext = rr.gl.getExtension('WEBGL_lose_context');
+    ext.loseContext();
+    await new Promise((r) => setTimeout(r, 50));
+    ext.restoreContext();
+    for (let i = 0; i < 100 && rr.lost; i++) await new Promise((r) => setTimeout(r, 50));
+    out.lost = rr.lost; out.after = draw(); out.again = draw();
+    return out;
+  });
+  assert.equal(c.lost, false);
+  assert.equal(c.after, c.before, 'lit frame after a context restore');
+  assert.equal(c.again, c.before);
+  await page3.close();
   ok(`no ramp cache miss and no occluder upload on a repeated frame; draw calls ${r.lit.drawCalls} with the lighting module, ${b.drawCalls} without`);
   await page.close(); await page2.close();
 }
