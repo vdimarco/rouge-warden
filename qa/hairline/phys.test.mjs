@@ -280,7 +280,6 @@ t('side: same input script gives the same state hash', () => {
 });
 
 // ---------- plan
-const PLANROOM = (rows) => rig(rows, createPlanController, {});
 function planRoom(rows) { return parseRoom({ schema: 'hairline.room/1', id: 'p', view: 'plan', biome: 'B1', size: [rows[0].length, rows.length], tileSize: 8, tiles: rows, legend: LEG, doors: [] }); }
 function planRig(rows) {
   const world = createTileWorld(planRoom(rows));
