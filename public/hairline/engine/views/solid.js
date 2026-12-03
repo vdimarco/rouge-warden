@@ -61,7 +61,7 @@ export function createSolidView() {
   }
   function follow(snap) {
     const h = heroScreen(1);
-    const tx = Math.round(h.x - 150), ty = Math.round(h.y - 176);
+    const tx = Math.round(h.x - 160), ty = Math.round(h.y - 198);
     camera.target.x = tx; camera.target.y = ty;
     camera.x = snap ? tx : camera.x + (tx - camera.x) * 0.1;
     camera.y = snap ? ty : camera.y + (ty - camera.y) * 0.1;
