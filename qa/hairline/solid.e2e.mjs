@@ -106,8 +106,8 @@ async function clip(page, name, x, y, w, h, scale) {
   // The frame draws the ball where the hero was a tick ago (4.6 px at roll speed), so the window reaches further back.
   const rc = r.count(r.feet[0] - 20, r.feet[1] - 28, r.feet[0] + 14, r.feet[1] + 3);
   assert.ok((rc.get('#fff3c8') || 0) + (rc.get('#f2e6d0') || 0) >= 150 && (rc.get('#3a1d10') || 0) >= 50, 'roll: a box in the shell tones with an outline');
-  let above = 0; for (let y = r.feet[1] - 44; y < r.feet[1] - 28; y++) for (let x = r.feet[0] - 10; x <= r.feet[0] + 10; x++) if (r.at(x, y) === '#fff3c8' || r.at(x, y) === '#f2e6d0') above++;
-  assert.ok(above <= 12, `roll: the ball is low (${above} shell px above 28 px; the standing figure is 28 px to the top of its head and 37 with the antenna)`);
+  let above = 0; for (let y = r.feet[1] - 44; y < r.feet[1] - 28; y++) for (let x = r.feet[0] - 10; x <= r.feet[0] + 10; x++) if (r.at(x, y) === '#fff3c8') above++;      // the top-face tone only: the streak's core on the deck is the side-face tone
+  assert.ok(above === 0, `roll: the ball is low (${above} top-face px above 28 px; the standing figure is 28 px to the top of its head and 37 with the antenna)`);
   await clip(page, 'solid_roll_6x.png', r.feet[0] - 32, r.feet[1] - 50, 64, 64, 6);
   const j = await grab(page, [[5], [12, { jump: true }]], true);
   assert.ok(!j.hero.ground && j.hero.y < -20, 'in the air');
