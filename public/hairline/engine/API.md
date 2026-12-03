@@ -1019,7 +1019,7 @@ The real fault: two parasitic transistors (a PNPN thyristor) feed each other. On
 - At gain 1: a 40 frame tell, then `latched`. The current column grows (radius 30 to 70). It cannot be rolled or parried. The supply switch is live 30 ticks later.
 - Power cycle: hit the live switch, or press `interact` within 24 px. Gain 0, taps open, the boss is staggered for 240 ticks.
 - Each phase keeps its last hit points (70 percent, 35 percent, 1 hp) until its power cycle. At that floor the gain runs away fast. So the kill takes three power cycles or more.
-- Moves: phase 1 current rings (3 rings; roll through or parry). Phase 2 adds the sweep (no parry) and hot carrier adds (2 at most). Phase 3 adds the volley (parry it back).
+- Moves: phase 1 current rings (3 rings; roll through or parry; the round 6 numbers are in "Round 6: game events and HUD"). Phase 2 adds the sweep (no parry) and hot carrier adds (2 at most). Phase 3 adds the volley (parry it back).
 - Death: 10 KGD cells, 20 scrap, `run.reward = 'tunnel'`, `run.status = 'won'`.
 - Side view: 2 switches on the left and right walls, taps on the floor, rings and sweep as floor waves (jump or roll). Plan view: 1 switch at the far wall, taps in the corners.
 
@@ -1029,13 +1029,13 @@ The real fault: two parasitic transistors (a PNPN thyristor) feed each other. On
 
 ### Damage and drop tables (`damage.js`)
 
-`DAMAGE[id]` is `{ amount, stop, shake, knock, stagger, parry, roll }`. `stop` and `shake` are kinds of the fx module. Rows: `hero_light1 12`, `hero_light2 12`, `hero_heavy3 24`, `reflect`, `particle_dash 14`, `carrier_dart 15`, `seu_strike 16`, `void_bead 10`, `void_pit 12`, `boss_ring 10`, `boss_sweep 14`, `boss_volley 10`, `boss_column 20`. `DROPS[type]` is `{ scrap: [low, high], cell: chance, cells: count }`. `heroDamage(id, stats)` adds the stat bonus.
+`DAMAGE[id]` is `{ amount, stop, shake, knock, stagger, parry, roll }`. `stop` and `shake` are kinds of the fx module. Rows: `hero_light1 12`, `hero_light2 12`, `hero_heavy3 24`, `reflect`, `particle_dash 14`, `carrier_dart 15`, `seu_strike 16`, `void_bead 10`, `void_pit 12`, `boss_ring 8`, `boss_wave 21` (round 6: the ring as a floor wave in the side view), `boss_sweep 14`, `boss_volley 10`, `boss_column 20`. `DROPS[type]` is `{ scrap: [low, high], cell: chance, cells: count }`. `heroDamage(id, stats)` adds the stat bonus.
 
 ### Bot (`bot.js`)
 
 `createBot({ skill, seed })` gives `{ act(game) }`, which returns an input for `step`. `skill` 0 to 1 sets the reaction delay (18 to 4 ticks) and the chance to read a tell (50 to 98 percent). From 0.7 it parries. From 0.5 it uses the well taps. It is a test tool: it reads the game state, not the screen.
 
-Win rates, 20 seeds, `node qa/hairline/game.bot.test.mjs`: each enemy as a pack of three, 20/20 at skill 0.25 and at 0.9 in both views (the novice takes about 1.5 to 3 times the damage). Latch-up: side 2/20 and 20/20, plan 5/20 and 20/20.
+Win rates, 20 seeds, `node qa/hairline/game.bot.test.mjs`: each enemy as a pack of three, 20/20 at skill 0.25 and at 0.9 in both views (the novice takes about 1.5 to 3 times the damage). Latch-up after the round 6 retune: see "Round 6: game events and HUD".
 
 ### Not done
 
@@ -1068,7 +1068,7 @@ There is no overlay pass. The UI adds `rbox` records to a view's frame: flat ram
 
 ### HUD
 
-State: `{ hp, hpMax, flasks, flasksMax, cells, scrap, tier, boss: { name, hp, hpMax, pips } | null }`. `hudStateFrom(run, view, boss, out, bossName = 'LATCH-UP', pips = 3)` fills it from `game.run`. The tier comes from `TIER_OF_VIEW` (`side A, plan B, solid C, lattice D`) and the carrier size from `descent/scale.js` (`TIER_INFO`, `sizeLabel(nm)`). `createHud()` gives `step(state)` (damage trail), `draw(pen, state, sc)`, `reset()`. `hudLayout(sc, state, out)` gives the rectangles for tests.
+State: `{ hp, hpMax, flasks, flasksMax, cells, scrap, tier, stun, slow, boss: { name, hp, hpMax, pips, gain, latched } | null }` (round 6 added `stun`, `slow`, `gain`, `latched`; see "Round 6: game events and HUD"). `hudStateFrom(run, view, boss, out, bossName = 'LATCH-UP', pips = 3)` fills it from `game.run`. The tier comes from `TIER_OF_VIEW` (`side A, plan B, solid C, lattice D`) and the carrier size from `descent/scale.js` (`TIER_INFO`, `sizeLabel(nm)`). `createHud()` gives `step(state)` (damage trail), `draw(pen, state, sc)`, `reset()`. `hudLayout(sc, state, out)` gives the rectangles for tests.
 
 ### Input (`input.js`)
 
@@ -1314,3 +1314,143 @@ The JSON copies in `content/rigs/` are written by `node public/hairline/engine/c
 - `seu_strike` and `hot_carrier` use one drawing for all views.
 - The rig animators still allocate per frame (`toShapes` in `anim/shapes.js`). The new code in actors.js uses pooled records.
 - Compared by eye with `enemies_sheet.jpg` and `boss_latchup.jpg` at 4x in software WebGL. Not run on a real GPU or a phone.
+
+---
+
+## Round 6: game events and HUD (`game/`, `ui/`)
+
+This answers Play 1 to 5 of the round 5 critic review. The game now says where every danger is, and what every hit did. The views draw it. Nothing here draws.
+
+### Attack token (`game.token`, `TOKEN`)
+
+One enemy winds up at a time. `TOKEN = { max: 1, gap: 30, grace: 90 }`.
+
+- No wind-up starts in the first 90 ticks of a room (`grace`).
+- An enemy asks with `G.askWindup(e)` and stays in its idle state until it is granted.
+- A new wind-up starts 30 ticks or more after the last one started, and 30 ticks or more after the last holder let go (`gap`).
+- The enemy that has asked the longest goes first.
+- The holder lets go when its state is no longer `windup`. An SEU strike holds the token through its string of strikes.
+- The boss asks like the others. Its latch (gain 1) does not ask.
+- `createGame({ windups: 2, windupGap: 30, windupGrace: 90 })` changes the numbers. With `windups` above 1 the gap counts from the last start only.
+- `game.token` is `{ max, gap, grace, held, holders, lastStart, lastEnd, queueId }` for a debug view.
+
+### Tells (`game.tells`, `tells.js`)
+
+`game.tells` is the list of danger shapes of this tick. Every attack has one. The records are pooled and made again on each `step`: read them, do not keep them. A `telegraph` event has its record in `ev.tell` on the tick it is emitted. A tell is not an event type: `EVENT_TYPES` did not change.
+
+| Field | Meaning |
+|---|---|
+| `id` | The entity the record belongs to (an enemy, the boss or a zone). |
+| `src` | The type of that entity. |
+| `owner` | The id of the enemy that attacks. For a zone it is the enemy that made it. |
+| `move` | `dash dart pit strike rings sweep volley latch ring wave column`. |
+| `shape` | `disc`: `x, y, r`. `ring`: `x, y`, outer `r`, inner `r0`, band width `w`. `line`: `x, y` to `x2, y2`, half width `w`, angle `a`, `turn` +1 or -1 when it will turn. `box`: `x, y` top left, `w, h`. |
+| `left` | Ticks until the hit is live. 0 when it is live now. |
+| `total`, `age`, `k` | The wind-up length, the ticks since it started, and `age / total`. `age` 0 is the first tick: flash the enemy. |
+| `last` | True on the last 4 ticks (`TELL_LAST`) before the hit. Draw the shape white. |
+| `live` | True while the shape hurts. |
+| `locked` | A line only: the aim no longer follows the hero. |
+
+The records, by `src` and `move`:
+
+| src | move | shape, plan view | shape, side view | Notes |
+|---|---|---|---|---|
+| `killer_particle` | `dash` | line to the first wall | the same | Follows the hero until `locked`. Half width is the body radius + 1. |
+| `hot_carrier` | `dart` | line | the same | As the dash. |
+| `seu_mark` | `strike` | disc, r 26 | box, a column down to the mark | `live` on the strike ticks. `owner` is the SEU strike. |
+| `via_void` | `pit` | disc, r `pitHalf` | box on the floor | `live` while the pit is open. |
+| `latchup` | `rings` | disc, r 30 (`ringDisc`) | box at the boss foot | Between two rings of a string it counts down to the next one. |
+| `latchup` | `sweep` | line with `turn` | box | |
+| `latchup` | `volley` | line toward the hero | the same | |
+| `latchup` | `latch` | disc, r of the column | box, the column | 40 ticks. |
+| `ring` | `ring` | ring: `r`, `r0`, `w` on every tick | (the side view has `wave`) | Live. The safe places are inside `r0` and outside `r`. |
+| `wave` | `wave` | | box | Live. Jump it or roll it. |
+| `sweep` | `sweep` | line, `turn` | | Live. |
+| `column` | `column` | disc, r grows | box | Live. No roll, no parry. |
+
+Drawing rule the critic asked for: every tell is a 1 px outline in the biome's danger colour, filled with the same colour as a flat step that grows with `k`, and white while `last` is true. A view needs only `shape` to draw them all.
+
+### Events: new fields
+
+Every event record now has `cx, cy, dx, dy, strength, scrap, cells, tell`. They are 0 (or null) when an event does not use them.
+
+| Event | New data |
+|---|---|
+| `telegraph` | `tell`: the shape record of this wind-up (valid this tick). `amount` is still the frames, `kind` the move. |
+| `hit` | `cx, cy`: the contact point on the enemy's body, on the side the hit came from. `dx, dy`: the unit direction of the hit (from the hero to the enemy). `strength`: `tiny 0.2, light 0.4, heavy 0.7` from the damage row (`STRENGTH`), 0 for `immune`. |
+| `kill` | The same `cx, cy, dx, dy`, `strength` 1, and `scrap`, `cells`: what it drops. The `drop` events of the same tick carry the pieces. |
+| `hurt` | `target`: the id of the attacker (0 for none). `cx, cy`: the contact point on the hero. `dx, dy`: the direction of the hit. `strength`: 1 for the hit that kills, 0.2 when blocked, else by the row. |
+| `stun` | `amount`: the stun ticks. |
+| `lodge` | `amount`: the slow ticks. |
+
+An enemy also keeps its last hit: `e.hitX, e.hitY` (the contact point) and `e.hitT` (the tick). The hero has the same three fields.
+
+### Hero states
+
+`game.hero` and `game.run` both have these counts, in ticks, 0 when the state is off: `hurtLeft` (no control after a hit), `stunLeft`, `slowLeft` (a carrier is lodged in the hero), `invuln` (i-frames after a hit). The HUD reads the run.
+
+### Latch-up retune
+
+| Number | Round 5 | Round 6 |
+|---|---|---|
+| `ringTell` | 24 | 30 |
+| `rings` in a string | 3 | 3 |
+| `ringGap` | | 60 ticks between two rings |
+| `ringSpeed` | | 150 px/s |
+| `ringThick` | | 4 px band |
+| `ringDisc` | | 30: the ring starts as a full disc of this radius, so standing in the boss is not safe |
+| `DAMAGE.boss_ring` | 10 | 8 |
+| `DAMAGE.boss_wave` | (used `boss_ring`) | 21, the ring as a floor wave in the side view |
+
+The sweep picks its angle and turn at the start of the wind-up, so the tell shows the true line. A boss move is live on the tick of its `attack` event (it was one tick later).
+
+### Bot and win rates
+
+The bot now sees a ring 70 px ahead, rolls through the band on a chord, waits for the next ring of a string, and keeps off the boss centre. It jumps the floor wave from skill 0.5. It uses the well taps only from 0.7.
+
+`node qa/hairline/game.bot.test.mjs`, 40 seeds, Latch-up, runs that end in a win:
+
+| Room | skill 0.25 | skill 0.5 | skill 0.9 |
+|---|---|---|---|
+| The shipped solid room (`FOES.solid`, a plan game) | 1/40 | 18/40 (45 percent) | 39/40 |
+| Plan arena | 1/40 | 25/40 (63 percent) | 40/40 |
+| Side arena | 0/40 | 23/40 (58 percent) | 40/40 |
+
+The test fails when the moderate bot (0.5) wins less than 40 or more than 70 percent, when the order novice, moderate, expert breaks, or when the expert wins less than 90 percent. A run that does not end in 300 s counts as a loss.
+
+### HUD (`ui/hud.js`)
+
+State: `{ hp, hpMax, flasks, flasksMax, cells, scrap, tier, stun, slow, boss: null | { name, hp, hpMax, pips, gain, latched } }`. `hudStateFrom(run, view, boss)` fills `stun` and `slow` from `run.stunLeft` and `run.slowLeft`, and `gain` and `latched` from the boss entity (`boss.gain`, `boss.state === 'latched'`). A boss with no `gain` gets -1 and no meter. `views/game.js` already passes the boss entity, so it needs no change for this.
+
+- **Gain meter.** A 5 px track on the lower edge of the boss bar, 3 px fill. Amber below `GAIN_HOT` (0.8), red from there, with a mark at 0.8. The name row shows the boss name on the left and `GAIN 62%` on the right. Latched: the meter is full and blinks red and cream every 8 ticks, the name is red and the figure reads `LATCHED`.
+- **Stun and slow.** Two 9 px icons right of the Integrity box (`hudLayout().status`): an amber bolt for stun and a cyan hourglass for slow. The bottom row of each is a bar of the time left.
+- **Damage flash.** A drop of `state.hp` between two `hud.step` calls starts it: the four screen edges are red for `FLASH` (10) ticks, 2 px thick and then 1 px for the last `FLASH_THIN` (4) ticks. `hud.flash` is the ticks left. `hud.reset()` (a new run) does not flash. Scale 2 doubles the thickness.
+- **Banner.** `hud.banner(text, color, short, ticks = 150)` or `ui.banner(...)` shows one line in the HUD row, between the status icons and the cells (`hudLayout().banner`). It opens as a flat bar for 6 ticks. `short` is used when `text` does not fit (scale 2). A new banner replaces the old one. `ui.unlock(id)` raises `CODEX: NEW ENTRY` (short `NEW CODEX`) when the entry is new.
+- **Layout.** From the bottom: 2 px free for the flash, the gain meter, the boss bar, the name row. The HUD still keeps to the top 30 px and the bottom 24 px (times the scale). `hudLayout` has the new boxes `status`, `banner` and `gain`.
+- The demo page takes `&gain=0.9 &latched=1 &stun=40 &slow=90 &banner=1`.
+- Pictures: `games/hairline/refs/round6/hud_gain_mid.png`, `hud_gain_hot_flash.png`, `hud_latched.png`, `hud_scale2.png`, `hud_plain.png`.
+
+### Requests to the wiring and views owner
+
+- Draw `game.tells` in the side, plan and solid views with one routine (outline, flat fill that grows with `k`, white on `last`). The Latch-up ring is `shape: 'ring'` with `r`, `r0` and `w` on every tick.
+- Use `hit` and `kill` for feedback: a white flash and a 2 px recoil along `dx, dy`, a spark at `cx, cy` sized by `strength`, and `scrap` chips on a kill.
+- Use `hurt` (`cx, cy, dx, dy`) for the hero's knock direction and spark. The HUD flash comes by itself.
+- Remove `sayAt('CODEX: NEW ENTRY', ...)` in `views/game.js`: `ui.unlock` now shows the banner in the HUD row. `TUNNEL PATTERN LOADED` can use `ui.banner(text, '#7bff9a', 'PATTERN')`.
+- The solid room takes the default token (one wind-up). Pass `windups: 2` only if a later room has six or more enemies.
+
+### Check
+
+- `node qa/hairline/game.tells.test.mjs`: 33 tests (token, tells, event data, hero states, pooling).
+- `node qa/hairline/game.bot.test.mjs`: 37 tests, with the moderate-bot rule above.
+- `node qa/hairline/game.boss.test.mjs`: three old assertions now state the new rule (the ring tell is `BOSS.ringTell`, 30; the side wave does `DAMAGE.boss_wave`, two places).
+- `node qa/hairline/ui.test.mjs`: 47 tests. One old assertion changed: "no shape at the bottom with no boss" now first checks that the damage flash is on the bottom edge, waits `FLASH` ticks, and then asserts it.
+
+### Not done
+
+- No view draws the tells or uses the new hit data yet. Until the wiring is done the ring is still invisible in play.
+- The novice bot (0.25) wins 0 to 1 of 40 against Latch-up. A first-time player will lose the boss several times.
+- A boss fight takes the moderate bot about 85 s of game time. Two of its 40 runs in the shipped room did not end in 300 s.
+- The gain meter was checked on the demo page in software WebGL at scale 1 and 2, not in a real fight on a phone.
+- There is no setting to turn the damage flash off.
+- The banner shows one line at a time. Two unlocks on one tick show one banner.
+

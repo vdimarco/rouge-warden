@@ -11,7 +11,7 @@ const {
   createUI, MODES, createHud, hudLayout, hudStateFrom, sizeLabel, TIER_INFO, createPen, UI_COLORS, UI_Z, textWidth, intWidth, caps, wrapText, hasGlyph,
   CODEX, entryStatus, mergeCodex, checkCodex, layoutEntry, BIND_ACTIONS, ACTION_LABEL, defaultBindings, cleanBindings, rebindKey, rebindPad, keymapOf,
   keyLabel, padLabel, createGamepad, createInputFeed, readInput, touchLayout, isTouchDevice, MIN_TARGET, createSave, cleanSave, emptySave, recordRun,
-  SAVE_VERSION, SAVE_KEY, OLD_SAVE_KEY, FIXED_KEY,
+  SAVE_VERSION, SAVE_KEY, OLD_SAVE_KEY, FIXED_KEY, FLASH, FLASH_THIN, GAIN_HOT,
 } = UI;
 
 const root = new URL('../../', import.meta.url);
@@ -135,6 +135,10 @@ t('hud: bar widths follow the numbers; the boss bar shows only with a boss', () 
   const red = out.filter((r) => r.palette === UI_COLORS.red && r.h === 5 && r.y > 200);
   assert.equal(Math.round(red[0].w), Math.round(196 * 410 / 600));
   st.boss = null; assert.ok(draw().length < withBoss);
+  // Round 6: the drop to 0 above started the screen-edge flash. Its edges reach the bottom until it ends.
+  assert.ok(hud.flash > 0 && out.some((r) => r.y > 200), 'the damage flash is on the bottom edge');
+  for (let i = 0; i < FLASH; i++) draw();
+  assert.equal(hud.flash, 0);
   assert.ok(!out.some((r) => r.y > 200), 'no shape at the bottom with no boss');
   // Flasks: 2 slots, 1 full.
   st.flasks = 2; draw(); const full2 = out.filter((r) => r.palette === UI_COLORS.green && r.w === 5 && r.h === 5).length;
@@ -162,6 +166,121 @@ t('hud: state from the run object of engine/game', () => {
   assert.equal(s.tier, 'B'); assert.equal(s.hp, 70); assert.equal(s.boss.hp, 5); assert.equal(s.boss.pips, 3);
   const s2 = hudStateFrom({ hp: 70, hpMax: 100, flasks: 1, flasksMax: 2, cells: 3, scrap: 9 }, 'solid', null, s);
   assert.equal(s2, s); assert.equal(s.tier, 'C'); assert.equal(s.boss, null);
+});
+
+// ---- round 6: gain meter, stun and slow, the damage flash, the banner
+t('hud: the gain meter is under the boss bar, amber, and red from GAIN_HOT', () => {
+  const hud = createHud(), pen = createPen(), out = [], st = HUD_STATE();
+  const draw = (sc = 1) => { out.length = 0; pen.begin(out); hud.step(st); hud.draw(pen, st, sc); return out; };
+  for (const sc of [1, 2]) {
+    const L = hudLayout(sc, st);
+    assert.ok(L.gain.y >= L.boss.y + L.boss.h, 'under the bar'); assert.equal(L.gain.x, L.boss.x); assert.equal(L.gain.w, L.boss.w);
+    assert.ok(L.gain.y + L.gain.h <= 270 - 2 * sc, 'the flash edge stays free');
+    const fill = (c) => out.filter((r) => r.palette === c && r.h === 3 * sc && r.y - r.h / 2 === L.gain.y + sc && r.w > sc).reduce((m, r) => Math.max(m, r.w), 0);
+    const iw = L.gain.w - 2 * sc;
+    st.boss.gain = 0.5; st.boss.latched = false; draw(sc);
+    assert.equal(fill(UI_COLORS.amber), Math.round(iw * 0.5)); assert.equal(fill(UI_COLORS.red), 0);
+    st.boss.gain = 0.25; draw(sc); assert.equal(fill(UI_COLORS.amber), Math.round(iw * 0.25));
+    st.boss.gain = GAIN_HOT; draw(sc); assert.equal(fill(UI_COLORS.red), Math.round(iw * GAIN_HOT)); assert.equal(fill(UI_COLORS.amber), 0);
+    st.boss.gain = 0; draw(sc); assert.equal(fill(UI_COLORS.amber), 0);
+    st.boss.gain = 1; st.boss.latched = true;
+    let full = 0; for (let i = 0; i < 16; i++) { draw(sc); full = Math.max(full, fill(UI_COLORS.red)); }
+    assert.equal(full, iw, 'latched: the meter is full');
+    const b = bounds(out); assert.ok(b.x0 >= 0 && b.x1 <= 480 && b.y1 <= 270);
+    // A boss with no gain keeps the old look: no meter.
+    st.boss.gain = -1; st.boss.latched = false; draw(sc);
+    assert.ok(!out.some((r) => r.y - r.h / 2 >= L.gain.y), 'no meter without a gain');
+    delete st.boss.gain; draw(sc);
+    assert.ok(!out.some((r) => r.y - r.h / 2 >= L.gain.y));
+  }
+});
+t('hud: stun and slow icons sit right of the health box and drain', () => {
+  const hud = createHud(), pen = createPen(), out = [], st = HUD_STATE(); st.boss = null;
+  const draw = (sc = 1) => { out.length = 0; pen.begin(out); hud.step(st); hud.draw(pen, st, sc); return out; };
+  for (const sc of [1, 2]) {
+    const L = hudLayout(sc, st), S = L.status;
+    const inBox = (r) => r.x - r.w / 2 >= S.x && r.x + r.w / 2 <= S.x + S.w && r.y - r.h / 2 >= S.y && r.y + r.h / 2 <= S.y + S.h;
+    const base = draw(sc).length;
+    assert.ok(!out.some(inBox), 'no icon without a state');
+    assert.equal(S.x, L.hp.x + L.hp.w + 2 * sc); assert.equal(S.y, L.hp.y);
+    st.stun = 40; draw(sc);
+    const amber = out.filter((r) => inBox(r) && r.palette === UI_COLORS.amber);
+    assert.ok(amber.length >= 5, 'the stun icon is amber'); assert.ok(out.length > base);
+    const bar = () => out.filter((r) => inBox(r) && r.palette === UI_COLORS.text && r.h === sc).reduce((m, r) => Math.max(m, r.w), 0);
+    assert.equal(bar(), 7 * sc, 'the time bar starts full');
+    st.stun = 20; draw(sc); assert.equal(bar(), Math.round(3.5) * sc);
+    st.stun = 0; st.slow = 90; draw(sc);
+    assert.ok(out.some((r) => inBox(r) && r.palette === UI_COLORS.cyan), 'the slow icon is cyan');
+    assert.ok(!out.some((r) => inBox(r) && r.palette === UI_COLORS.amber));
+    st.stun = 30; draw(sc);
+    const cy = out.filter((r) => inBox(r) && r.palette === UI_COLORS.cyan), am = out.filter((r) => inBox(r) && r.palette === UI_COLORS.amber);
+    assert.ok(Math.min(...cy.map((r) => r.x - r.w / 2)) >= Math.max(...am.map((r) => r.x + r.w / 2)), 'two icons side by side');
+    st.stun = 0; st.slow = 0; draw(sc);
+  }
+});
+t('hud: a drop in health flashes the screen edge, 2 px and then 1 px', () => {
+  const hud = createHud(), pen = createPen(), out = [], st = HUD_STATE(); st.boss = null;
+  const draw = (sc = 1) => { out.length = 0; pen.begin(out); hud.step(st); hud.draw(pen, st, sc); return out; };
+  draw(); assert.equal(hud.flash, 0, 'the first state is not a hit');
+  const edges = () => out.filter((r) => r.palette === UI_COLORS.red && (r.w === 480 || r.h >= 266));
+  assert.equal(edges().length, 0);
+  st.hp -= 10; draw();
+  assert.equal(hud.flash, FLASH);
+  let e = edges(); assert.equal(e.length, 4);
+  assert.deepEqual(e.filter((r) => r.w === 480).map((r) => r.h), [2, 2]);
+  assert.ok(e.some((r) => r.y === 1) && e.some((r) => r.y === 269) && e.some((r) => r.x === 1) && e.some((r) => r.x === 479));
+  const thick = [];
+  for (let i = 0; i < FLASH; i++) { draw(); e = edges(); thick.push(e.length ? e[0].h : 0); }
+  assert.deepEqual(thick, [...Array(FLASH - FLASH_THIN - 1).fill(2), ...Array(FLASH_THIN).fill(1), 0]);
+  st.hp += 20; draw(); assert.equal(hud.flash, 0, 'healing does not flash');
+  st.hp -= 1; draw(2); e = edges(); assert.deepEqual(e.filter((r) => r.w === 480).map((r) => r.h), [4, 4], 'scale 2');
+  hud.reset(); st.hp = 5; draw(); assert.equal(hud.flash, 0, 'a new run does not flash');
+});
+t('hud: the banner is in the HUD row, between the boxes, and ends', () => {
+  const hud = createHud(), pen = createPen(), out = [], st = HUD_STATE(); st.cells = 9999; st.scrap = 99999; st.stun = 10; st.slow = 10;
+  const draw = (sc = 1) => { out.length = 0; pen.begin(out); hud.step(st); hud.draw(pen, st, sc); return out; };
+  for (const sc of [1, 2]) {
+    const L = hudLayout(sc, st), B = L.banner;
+    const base = draw(sc).length;
+    hud.banner('CODEX: NEW ENTRY', UI_COLORS.cyan, 'NEW CODEX', 60);
+    assert.equal(hud.bannerText, 'CODEX: NEW ENTRY');
+    for (let i = 0; i < 10; i++) draw(sc);
+    const extra = out.length - base; assert.ok(extra > 20, 'the text is drawn');
+    // Every banner shape is inside the banner box: compare with a frame that has no banner.
+    const mine = out.filter((r) => r.x - r.w / 2 >= B.x && r.x + r.w / 2 <= B.x + B.w && r.y - r.h / 2 >= B.y && r.y + r.h / 2 <= B.y + B.h);
+    assert.equal(mine.length, extra, 'scale ' + sc + ': the banner keeps to its box');
+    const want = textWidth('CODEX: NEW ENTRY', sc) + 8 * sc <= B.w ? 'CODEX: NEW ENTRY' : 'NEW CODEX';
+    assert.ok(textWidth(want, sc) + 8 * sc <= B.w, 'a text fits at scale ' + sc);
+    for (let i = 0; i < 60; i++) draw(sc);
+    assert.equal(hud.bannerText, ''); assert.equal(out.length, base, 'the banner is gone');
+  }
+});
+t('hud: the new parts make no record after the first frames', () => {
+  const hud = createHud(), pen = createPen(), out = [], st = HUD_STATE(); st.stun = 50; st.slow = 50; st.boss.gain = 0.9;
+  hud.banner('CODEX: NEW ENTRY', UI_COLORS.cyan, 'NEW CODEX', 1e6);
+  const draw = () => { out.length = 0; pen.begin(out); hud.step(st); hud.draw(pen, st, 1); };
+  for (let i = 0; i < 20; i++) draw();
+  st.hp -= 1; draw();
+  const size = pen.poolSize;
+  for (let i = 0; i < 200; i++) { if (i % 30 === 0) st.hp = Math.max(1, st.hp - 1); st.boss.gain = (i % 100) / 100; draw(); }
+  assert.ok(pen.poolSize <= size + 8, 'the pool does not grow: ' + size + ' -> ' + pen.poolSize);
+});
+t('hud: state from the run and the boss of engine/game carries stun, slow, gain and latched', () => {
+  const s = hudStateFrom({ hp: 70, hpMax: 100, flasks: 1, flasksMax: 2, cells: 3, scrap: 9, stunLeft: 12, slowLeft: 0 }, 'plan', { alive: true, hp: 5, hpMax: 10, gain: 0.4, state: 'idle' });
+  assert.equal(s.stun, 12); assert.equal(s.slow, 0); assert.equal(s.boss.gain, 0.4); assert.equal(s.boss.latched, false);
+  hudStateFrom({ hp: 70, hpMax: 100, slowLeft: 30 }, 'plan', { alive: true, hp: 5, hpMax: 10, gain: 1, state: 'latched' }, s);
+  assert.equal(s.stun, 0); assert.equal(s.slow, 30); assert.equal(s.boss.latched, true);
+  hudStateFrom({ hp: 70, hpMax: 100 }, 'plan', { alive: true, hp: 5, hpMax: 10 }, s);
+  assert.equal(s.boss.gain, -1, 'a boss with no gain has no meter');
+});
+t('ui: a new codex entry raises the banner; a known one does not', () => {
+  const { ui } = makeUI({ showAll: false }); ui.open('play');
+  const id = CODEX[0].id;
+  assert.equal(ui.hud.bannerText, '');
+  assert.equal(ui.unlock(id), true); assert.equal(ui.hud.bannerText, 'CODEX: NEW ENTRY');
+  ui.banner(''); assert.equal(ui.hud.bannerText, '');
+  assert.equal(ui.unlock(id), false); assert.equal(ui.hud.bannerText, '');
+  ui.banner('TUNNEL PATTERN LOADED', UI_COLORS.green, 'PATTERN'); assert.equal(ui.hud.bannerText, 'TUNNEL PATTERN LOADED');
 });
 
 // ---------------------------------------------------------------- codex

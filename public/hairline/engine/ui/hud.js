@@ -76,7 +76,7 @@ export function hudLayout(sc = 1, state = null, out = {}) {
   out.banner = set(out.banner, nx, y0, out.cells.x - 2 * u - nx, 9 * u);
   // The bottom edge, from below: 2 px free (the flash), the gain meter, the boss bar, the name row.
   const bw = 200 * u, bx = Math.round((SCREEN_W - bw) / 2);
-  out.gain = set(out.gain, bx, SCREEN_H - 6 * u, bw, 4 * u);
+  out.gain = set(out.gain, bx, SCREEN_H - 7 * u, bw, 5 * u);
   out.boss = set(out.boss, bx, SCREEN_H - 16 * u, bw, 9 * u);
   out.bossName = set(out.bossName, bx, SCREEN_H - 24 * u, bw, 7 * u);
   return out;
@@ -228,14 +228,14 @@ export function createHud() {
             pen.text('%', rx - 5 * u, bn.y + u, gc, u, 2);
             const pw = intWidth(Math.round(g * 100), u);
             pen.intRight(Math.round(g * 100), rx - 7 * u, bn.y + u, gc, u, 2);
-            pen.textRight('GAIN', rx - 9 * u - pw, bn.y + u, hot ? C.red : C.dim, u, 2);
+            pen.textRight('GAIN', rx - 10 * u - pw, bn.y + u, hot ? C.red : C.dim, u, 2);
           }
-          // The meter: a 2 px fill in a 4 px track, with a mark at GAIN_HOT.
+          // The meter: a 3 px fill in a 5 px track that sits on the boss bar, with a mark at GAIN_HOT.
           const gb = L.gain, gw = gb.w - 2 * u;
-          pen.frame(gb.x, gb.y, gb.w, gb.h, C.panel, hot ? C.red : C.mute, u, 0);
+          pen.frame(gb.x, gb.y, gb.w, gb.h, C.ink, C.mute, u, 0);
           const gf = latched ? gw : Math.round(gw * g);
-          if (gf > 0) pen.rect(gb.x + u, gb.y + u, gf, 2 * u, blink ? C.cream : gc, 1);
-          if (!latched) pen.rect(gb.x + u + Math.round(gw * GAIN_HOT), gb.y + u, u, 2 * u, g >= GAIN_HOT ? C.cream : C.red, 2);
+          if (gf > 0) pen.rect(gb.x + u, gb.y + u, gf, 3 * u, blink ? C.cream : gc, 1);
+          if (!latched) pen.rect(gb.x + u + Math.round(gw * GAIN_HOT), gb.y + u, u, 3 * u, g >= GAIN_HOT ? C.cream : C.text, 2);
         } else {
           const nw = textWidth(boss.name, u) + 6 * u;
           pen.rect(Math.round(bn.x + bn.w / 2 - nw / 2), bn.y - u, nw, 8 * u, C.panel, 0);
