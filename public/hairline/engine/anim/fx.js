@@ -27,7 +27,7 @@ export function createHitStop(ticks = HIT_STOP_TICKS) {
     get frozen() { return left > 0; },
     get remaining() { return left; },
     // Time scale for the owner: 0 while frozen, else 1.
-    get scale() { return left > 0 ? 1 : 0 + 1; },
+    get scale() { return left > 0 ? 0 : 1; },
     // A 1 px jitter on sprites while frozen. Returns [x, y] in whole px.
     jitter() { return left > 0 && total >= 3 ? [(tick & 1) ? 1 : -1, 0] : [0, 0]; },
     clear() { left = 0; total = 0; },

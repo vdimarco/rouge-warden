@@ -1,6 +1,6 @@
 // Static server for the tool pages. Pure Node, no libraries.
 // The tool pages live outside public/, so this server maps three roots:
-//   /engine/  -> public/hairline/engine/
+//   /engine/  -> public/hairline/engine/   (also /public/hairline/engine/, so one relative import works in node and in the browser)
 //   /tools/   -> games/hairline/tools/
 //   /refs/    -> games/hairline/refs/
 // Run: node games/hairline/tools/serve.mjs [port]   (default 8766)
@@ -13,6 +13,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 export const MOUNTS = {
   '/engine/': path.join(ROOT, 'public/hairline/engine/'),
+  '/public/hairline/engine/': path.join(ROOT, 'public/hairline/engine/'),
   '/tools/': path.join(ROOT, 'games/hairline/tools/'),
   '/refs/': path.join(ROOT, 'games/hairline/refs/'),
   '/qa/': path.join(ROOT, 'qa/hairline/'),

@@ -2,7 +2,7 @@
 //   node games/hairline/tools/clips/clip-check.mjs <rig.json> [more.json ...]
 // Exit code 1 when any clip fails.
 import fs from 'node:fs';
-import { clipReport } from '../lib/clipcheck-node.mjs';
+import { clipReport } from '../lib/clipcheck.js';
 
 let bad = 0;
 for (const f of process.argv.slice(2)) {

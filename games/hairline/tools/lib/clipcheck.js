@@ -2,9 +2,9 @@
 // RIG.md check 7: for a looping clip the last pose equals the first within 1 degree per joint.
 // The engine loader throws on the first bad loop. This module reports every clip with the numbers.
 
-import { loadRig } from '/engine/anim/rig.js';
-import { sampleClip } from '/engine/anim/clips.js';
-import { newLocal } from '/engine/anim/fk.js';
+import { loadRig } from '../../../../public/hairline/engine/anim/rig.js';
+import { sampleClip } from '../../../../public/hairline/engine/anim/clips.js';
+import { newLocal } from '../../../../public/hairline/engine/anim/fk.js';
 
 export const LOOP_DEG = 1;
 export const LOOP_PX = 0.25;
