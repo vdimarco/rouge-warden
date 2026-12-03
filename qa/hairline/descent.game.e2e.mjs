@@ -117,8 +117,6 @@ const page = await open();
   const card = await inPanel(170, 64, 140, 26), ruler = await inPanel(10, 230, 60, 24);
   assert.ok(card.panel > 2000 && card.text > 150, `tier card not found (${JSON.stringify(card)})`);
   assert.ok(ruler.panel > 700 && ruler.text > 40, `scale ruler not found (${JSON.stringify(ruler)})`);
-  const early = await page.evaluate(() => 0);
-  void early;
   s = await step(page, 64);                                   // k 179
   assert.equal(s.mode, 'descent'); assert.equal(s.descent.k, 179); assert.equal(s.view, 'side');
   s = await step(page, 1);                                    // k 180: done
