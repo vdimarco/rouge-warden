@@ -5,7 +5,7 @@
 //     abilities?:[ids held at the start, added to the base set], secrets?:[roomIds], rooms:[hairline.room/1] }
 // Nodes are "room:door" (a door id, or an entity id that a graph link names).
 // Edges:
-//   inside a room: each graph link [a, b, kind(s), opts?]. kind is a string or a list. 'a+b' also works.
+//   inside a room: each graph link [a, b, kind(s), opts?] goes both ways unless it is one way. kind is a string or a list. 'a+b' also works.
 //     Kinds in BASE_KINDS need no ability. Any other kind names an ability (for example 'cling').
 //     'drop' is one way (a, then b). opts may be { requires:'ability', oneway:true }.
 //   between rooms: door.to = "room:door". The door's `requires` (and the far door's) must be held.
@@ -48,6 +48,7 @@ export function buildGraph(level) {
       const req = [...kinds.filter((k) => !BASE_KINDS.has(k)), ...list(opts.requires)];
       const oneWay = !!opts.oneway || kinds.some((k) => ONE_WAY.has(k));
       edges.push({ from: nodeId(r.id, a), to: nodeId(r.id, b), req, oneWay, kind: kinds.join('+'), room: r.id, door: a });
+      if (!oneWay) edges.push({ from: nodeId(r.id, b), to: nodeId(r.id, a), req, oneWay, kind: kinds.join('+'), room: r.id, door: b, dup: true });
     }
     for (const e of r.entities || []) {
       if (e.type !== 'pickup') continue;

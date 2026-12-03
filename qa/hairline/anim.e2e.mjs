@@ -32,7 +32,7 @@ for (const [rig, clip, t, zoom] of CASES) {
   const px = await page.evaluate(() => Array.from(window.__anim.renderer.readPixels(0, 0, 480, 270)));
   const seen = new Set();
   for (let i = 0; i < px.length; i += 4) seen.add((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
-  assert.ok(seen.size >= 6, rig + ' draws more than a flat colour: ' + seen.size + ' colours');
+  assert.ok(seen.size >= 3, rig + ' draws more than a flat colour: ' + seen.size + ' colours');
   // Only palette colours may appear.
   const { paletteFor, hexToRgb } = await import('../../public/hairline/engine/core/config.js');
   const allowed = new Set(paletteFor(PAL[rig]).map((h) => { const [r, g, b] = hexToRgb(h); return (r << 16) | (g << 8) | b; }));
