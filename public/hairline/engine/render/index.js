@@ -379,10 +379,9 @@ export function createRenderer(canvas, opts = {}) {
   };
 
   // Feed the lighting module with this frame's lights, ambient, occluders and ramps.
-  let lgKey = '';
+  let lgKey = '', lgRows = -1;
   function syncLighting(lg, lights) {
-    const key = R.paletteId + ':' + ramps.count;
-    if (key !== lgKey && lg.setPalette) { lg.setPalette(R.paletteId, ramps.rowsHex()); lgKey = key; }
+    if ((lgKey !== R.paletteId || lgRows !== ramps.count) && lg.setPalette) { lg.setPalette(R.paletteId, ramps.rowsHex()); lgKey = R.paletteId; lgRows = ramps.count; }
     lg.setLights?.(lights);
     if (frame.occluders) lg.setOccluders?.(frame.occluders);
     if (frame.ambient) lg.setAmbient?.(frame.ambient[0], frame.ambient[1], frame.ambient[2], 0.12);

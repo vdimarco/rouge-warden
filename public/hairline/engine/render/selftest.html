@@ -13,14 +13,18 @@
 <canvas id="c" width="480" height="270"></canvas>
 <script type="module">
 // Self-test scene. Draws a few shapes and a robot-like group. Not game code.
-// URL options: ?test (stepped, no loop), ?palette=B1|B2|B3|HUB, ?quality=low|medium|high, ?view=side|plan|solid, ?fit (scale to the window)
+// URL options: ?test (stepped, no loop), ?palette=B1|B2|B3|HUB, ?quality=low|medium|high, ?view=side|plan|solid, ?fit (scale to the window),
+// ?lit (use the lighting module from ../light/ in place of the built-in light pass)
 import { createRenderer } from './index.js';
+import { createLighting } from '../light/index.js';
 
 const q = new URLSearchParams(location.search);
 const test = q.has('test');
 const canvas = document.getElementById('c');
 const palette = q.get('palette') || 'B1';
 const r = createRenderer(canvas, { test, palette, quality: q.get('quality') || 'high' });
+let lighting = null;
+if (q.has('lit')) { lighting = createLighting(r, { palette, quality: q.get('quality') || 'high', auto: false }); r.setLighting(lighting); }
 if (q.has('fit') || !test) r.resize(innerWidth, innerHeight);
 
 const ox = 0;
@@ -63,7 +67,7 @@ function draw(t = 0, cam = { x: 0, y: 0, zoom: 1, view: q.get('view') || 'side' 
   r.end();
 }
 
-window.__selftest = { renderer: r, draw, palette, scene, ready: null };
+window.__selftest = { renderer: r, lighting, draw, palette, scene, ready: null };
 window.__selftest.ready = r.ready.then(() => {
   draw(0);
   if (!test) {

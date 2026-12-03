@@ -1,45 +1,70 @@
 # Locked references
 
-Empty until Phase 2 locks them.
-- F2 NOT regenerated 2026-12-03: out of credits. probe_copper_wire.jpg must not be used for hero size or shape (2.6x too large, two vertical slits, painterly legs). No F2.jpg exists.
-- locked/F3 2026-12-03: not regenerated; probe is mood only; rules in docs/DECISIONS.md section F3. No anchor exists, so no image was made. F3.jpg and F3.old.jpg do not exist.
+Cleaned in the audit of 2026-12-03 (`docs/AUDIT.md` finding D2). The locked set is the ten fal images below. They are the look targets for the engine, the rigs and the critics. Request ids are in `refs/GENLOG.md`.
 
-## F1 (regenerated 2026-12-03, script mockups, no AI image job)
-Reason: Higgsfield credits are out ("Out of credits", see GENLOG.md). No anchor.jpg and no job id exist. F1 had no earlier file, so there is no F1.old.jpg.
-Status: STAND-IN. These are script-made targets for the engine builders. The probe `refs/generated/probe_copper_wire.jpg` is NOT locked.
-Source: `tools/mockups.mjs` (node, no libraries). Run `node games/hairline/tools/mockups.mjs`. It throws if a colour is outside the section 3 palettes in ART_DIRECTION.md.
-Native size 480x270, one pixel size, no blur, no grain. `.x4.png` is the nearest 4x view. `locked/F1.jpg` is a 2x contact sheet (JPEG, so view only; use the PNGs for pixel work).
-Chosen files in refs/generated/mockups/:
-- hero-side-sheet.png: hero 12x24, outline #1a1220, visor 6x2 #5ff3ff with core 2x1 #e8ffff, 1 px antenna, 2x2 amber tip, four pad feet. Five poses, a 16 px tile column, a 6x6 readability block.
-- hero-topdown-3d.png: hero 12x12 top down (4 facings) and 14 px wide 3D (2 facings).
-- b1-side-room.png: copper line in a trench, Ta/TaN barrier #2a3238, via, bond pad with wire-bond ball, cyan rim.
-- b2-plan-room.png: VDD gold and VSS teal rails, cells, traces, vias, via door.
-- b3-fin-canyon.png: fins with 1 px HfO2 mint skin, gate metal, epi source and drain, STI floor.
-- enemies-and-boss.png: E1 spiky ball 12 px, E2 ring hole 24 px, E3 ray ring from above, E4 orange ball with tail, boss slab tower 120 px.
-Limits: these fix size, palette, outline and layout only. They are not final art. No lighting or normals are shown. E3 and the top-down views are drawn flat. Replace with AI references when credits return, then lock those.
+All ten are paintings from an image model, not pixel art. They lock shape, proportion, colour, light and mood. They do not lock pixel size. The engine draws the same things as chunky lit pixels at 480x270.
 
-## Index of locked files (recorder, 2026-12-03; every file below exists)
-- refs/locked/F1.jpg (view-only contact sheet)
-- refs/generated/mockups/hero-side-sheet.png, hero-side-sheet.x4.png
-- refs/generated/mockups/hero-topdown-3d.png, hero-topdown-3d.x4.png
-- refs/generated/mockups/b1-side-room.png, b1-side-room.x4.png
-- refs/generated/mockups/b2-plan-room.png, b2-plan-room.x4.png
-- refs/generated/mockups/b3-fin-canyon.png, b3-fin-canyon.x4.png
-- refs/generated/mockups/enemies-and-boss.png, enemies-and-boss.x4.png
-Not locked: F2, F3, anchor, probe_copper_wire.jpg.
+Where a locked image and an older doc disagree, the locked image wins, except where a "Known flaw" line says what the engine changes.
 
-## anchor (locked by user, fal)
-- file: `locked/anchor.jpg`. Source: fal-ai/flux-pro/kontext edit (request 01a239c0-c439-7af3-b06c-859bb80f98df) of flux-pro/v1.1 candidate anchor3 (request 01a239b4-3e1b-7753-83a3-96df3886acc7).
-- Shows: side view, B1 package and metal. Cream boxy robot, cyan visor, amber antenna, lit copper platform, copper columns with cyan light windows, teal dielectric, cyan electron sparks, depth layers.
-- What the engine must copy: warm copper vs cool teal and cyan, rim light on the hero, glow from sparks and windows, layered depth, bevelled metal. What it changes: chip-accurate rectangular vias and layered metal, chunky pixels.
-- Known flaw: columns read as pipes (steampunk). The engine draws flat-sided copper blocks.
+## The locked set
 
-## Round 3 and 4 locks (user said "go for it" to the proposed picks)
-- `locked/topdown.jpg` (T1): top-down plan layout. Copper traces on slate, cyan wall lights, cast shadows. `locked/topdown_mood.jpg` (T2): mood and lighting for the top-down view (gold-lit floor grid, cyan accents). Flaw: pillars read as pipes.
-- `locked/transistor3d.jpg` (D2): 3D nanosheet stack, gold gate, teal sheets, cyan wires.
-- `locked/hero_sheet.jpg` (r4_H): hero side, front and back in cream. Use this over the gold H1.
-- Candidates, not yet locked: round4 E1 killer particle, E2 via void, E3 SEU ring, E4 hot carrier, B latch-up boss (`generated/round4/`).
+| File (in `refs/locked/`) | Size | What it locks | Source |
+|---|---|---|---|
+| `anchor.jpg` | 1392 x 752 | Side view, B1 (opened package and upper metal). The style anchor for everything else. | fal-ai/flux-pro/kontext edit r2_2 (request 01a239c0-c439-7af3-b06c-859bb80f98df) of flux-pro/v1.1 candidate anchor3 (request 01a239b4-3e1b-7753-83a3-96df3886acc7). Locked by the user. |
+| `hero_sheet.jpg` | 1392 x 752 | The hero: three-quarter side, front and back, in cream. | kontext, round 4 "H" (request 01a239ec-7b1b-7323-bef7-3f0dfdf7a1e8), source `anchor.jpg`. Use this over the gold round 3 sheet H1. |
+| `topdown.jpg` | 1392 x 752 | Top-down plan layout (T1): copper traces on slate, cyan wall lights, cast shadows. | kontext, round 3 "T1" (request 01a239ea-320c-7e30-beb5-9647cc639f11). |
+| `topdown_mood.jpg` | 1392 x 752 | Mood and lighting for the top-down view (T2): gold-lit floor grid, cyan accents. | kontext, round 3 "T2" (request 01a239ea-3103-7371-9dc6-8ae4c093234c). |
+| `transistor3d.jpg` | 1392 x 752 | 3D view (D2): nanosheet stack, gold gate, teal sheets, cyan wires. | kontext, round 3 "D2" (request 01a239ea-3106-7cf3-b5a5-556e7ebfe614). |
+| `enemy_killer_particle.jpg` | 1024 x 554 | E1: grey spiked ball with pink glints. | kontext, round 4 "E1". |
+| `enemy_via_void.jpg` | 1024 x 554 | E2: dark hole in a copper ring with tendrils. | kontext, round 4 "E2". |
+| `enemy_seu_strike.jpg` | 1024 x 554 | E3: magenta-white target ring with rays. | kontext, round 4 "E3". |
+| `enemy_hot_carrier.jpg` | 1024 x 554 | E4: orange-white comet. | kontext, round 4 "E4". |
+| `boss_latchup.jpg` | 1024 x 554 | Boss: stacked four-layer machine with a hot core. | kontext, round 4 "B". |
 
-## Round 4 locks (user: "lock them all")
-Locked: `enemy_killer_particle.jpg`, `enemy_via_void.jpg`, `enemy_seu_strike.jpg`, `enemy_hot_carrier.jpg`, `boss_latchup.jpg`.
-Note: the hot carrier reads as fire. The engine draws it as a hot orange-white ball with a short bright tail, not flames.
+Lock history: the user locked the anchor. The user said "go for it" to the round 3 picks and the hero sheet, and "lock them all" to the round 4 enemies and boss.
+
+The candidates that were not picked stay in `refs/generated/` (`anchor/`, `round3/`, `round4/`). They are not locked.
+
+## What the engine must copy
+
+- `anchor.jpg`: warm copper against cool teal and cyan. A bright pool of light on the stage the hero stands on. Rim light on the hero. Glow from sparks and light windows. Layered depth. Bevelled metal with rivets.
+- `hero_sheet.jpg`: a big rounded-box head, wider than the body. A wide cyan visor panel in a dark bezel, with a brighter core. A copper antenna pipe that rises and bends 90 degrees forward. A box torso with one chest slot. Two arms with a cuff band and gripper hands. Two short block legs. A small ear slot on each side of the head. Cream shell with warm brown shadows. Sizes are in `docs/ART_DIRECTION.md` section 2 (audit A2: 20 px wide, about 34 px tall in the side view).
+- `topdown.jpg`: a grey-violet floor that is lit, not black. Copper traces. Walls that cast shadows. A lit frame.
+- `topdown_mood.jpg`: the light and colour of the plan view.
+- `transistor3d.jpg`: stacked sheets, a gate that wraps them, glowing wires.
+- Enemy and boss sheets: silhouette and colour of each.
+
+## Known flaws (what the engine changes)
+
+- `anchor.jpg`, `topdown_mood.jpg`: columns read as pipes (steampunk). The engine draws flat-sided copper blocks: rectangular vias and layered metal. Real damascene copper is rectangular.
+- `hero_sheet.jpg`: the antenna tip is the same copper as the pipe. The game adds an amber glowing tip (audit A3), so the hero reads at small size.
+- `enemy_hot_carrier.jpg`: it reads as fire. The engine draws a hot orange-white ball with a short bright tail, not flames.
+- `enemy_seu_strike.jpg`: it is magenta-white. The B2 palette has no magenta. `docs/RIG.md` uses the B2 violet ramp. This is an open question for the lead (RIG.md section 8, item 3).
+- All ten: soft painted pixels. The engine uses one pixel size, flat ramp steps and dither only in step bands (audit A4).
+
+## Not locked
+
+- `refs/generated/probe_copper_wire.jpg`: mood only. Do not use it for hero size or shape. Rules are in `docs/DECISIONS.md` section F3.
+- Round 3 `H1`, `H2` (colour drifted to gold) and `D1` (hero reads wrong).
+- `refs/generated/zoom/Z1` to `Z5`: weak as sequence frames. The descent is built in the engine.
+- No animation clip video exists. Higgsfield has no credits. Clip timing comes from `docs/RIG.md`.
+
+## Superseded
+
+Nothing below is a target any more. It is kept as history.
+
+### F1 script stand-ins (round 1, 2026-12-03)
+
+- What it was: script-made mockups from `tools/mockups.mjs` (node, no libraries, no AI image job). They were made when Higgsfield ran out of credits and no AI reference existed. They fixed size, palette, outline and layout for the first engine round.
+- Files: `refs/locked/F1.jpg` (a 2x contact sheet, 1920 x 1620, view only) and, in `refs/generated/mockups/`, `hero-side-sheet.png`, `hero-topdown-3d.png`, `b1-side-room.png`, `b2-plan-room.png`, `b3-fin-canyon.png`, `enemies-and-boss.png`, each with a `.x4.png` view.
+- Why it is superseded: the fal images above replaced it, as its own note planned ("Replace with AI references when credits return, then lock those").
+- What is void because of it:
+  - The F1 hero: 12 x 24 px, a 6 x 2 visor slit, a backpack, four pad feet, 12 x 12 top down, 14 px wide in 3D. The hero is now `hero_sheet.jpg` at the audit A2 sizes.
+  - The F1 boss with six slabs. The boss has four.
+  - The F1 enemy sizes are still used by `docs/RIG.md` sections 5 and 6 (E1 12 px, E2 24 px, boss 120 px). Those numbers now live in RIG.md, not here.
+- `F1.jpg` still sits in `refs/locked/`. Moving it out is a file move for the lead (this cleanup changed only this text file).
+
+### Older notes
+
+- F2 (a regenerated probe hero) was never made: out of credits. No `F2.jpg` exists.
+- F3 (a regenerated probe world) was never made. It became the rules in `docs/DECISIONS.md` section F3.
