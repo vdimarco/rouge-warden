@@ -205,7 +205,7 @@ async function clip(page, name, x, y, w, h, scale) {
   // The slab's side (round 6): a navy face under the deck edge, 14 to 16 px tall, with a lit lower row, a foot rail,
   // panel seams (a dark line and a lit line) and a brass rivet.
   let sideFace = 0;
-  { const [sx, sy] = f.scr(48, 0, 124); const col = []; for (let i = 0; i < 26; i++) col.push(f.at(sx, sy + i));
+  { const [sx, sy] = f.scr(48, 0, 84); const col = []; for (let i = 0; i < 26; i++) col.push(f.at(sx, sy + i));
     const n0 = col.indexOf('#2b2536'), n1 = col.lastIndexOf('#2b2536');
     assert.ok(n0 >= 2 && n0 <= 5 && col.slice(n0, n1 + 1).every((k) => k === '#2b2536'), `navy under the lip: ${col.join(' ')}`);
     const face = n1 - n0 + 1 + (col[n0 - 1] === '#1a1220' ? 1 : 0) + (col[n1 + 1] === '#433c50' ? 1 : 0);
