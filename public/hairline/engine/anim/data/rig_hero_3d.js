@@ -934,6 +934,66 @@ export default {
    },
    "outline": "inherit",
    "when": "armed"
+  },
+  {
+   "id": "foreL",
+   "bone": "foreArmL",
+   "prim": {
+    "t": "capsule3",
+    "a": [
+     0,
+     0,
+     0
+    ],
+    "b": [
+     0,
+     -3,
+     0
+    ],
+    "r": 1
+   },
+   "mat": {
+    "ramp": [
+     "SHELL_M",
+     "SHELL_L"
+    ]
+   },
+   "bevel": {
+    "mode": "sdf",
+    "px": 1
+   },
+   "outline": "inherit",
+   "when": "armed"
+  },
+  {
+   "id": "foreR",
+   "bone": "foreArmR",
+   "prim": {
+    "t": "capsule3",
+    "a": [
+     0,
+     0,
+     0
+    ],
+    "b": [
+     0,
+     -3,
+     0
+    ],
+    "r": 1
+   },
+   "mat": {
+    "ramp": [
+     "SHELL_M",
+     "SHELL_L"
+    ]
+   },
+   "bevel": {
+    "mode": "sdf",
+    "px": 1
+   },
+   "outline": "inherit",
+   "when": "armed"
   }
  ],
  "chains": [
@@ -950,7 +1010,9 @@ export default {
     "antenna",
     "tip"
    ],
-   "stiff": 0.15, "zeta": 0.6, "inertia": 0.4
+   "stiff": 0.15,
+   "zeta": 0.6,
+   "inertia": 0.4
   },
   {
    "id": "packLag",

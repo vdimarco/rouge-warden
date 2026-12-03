@@ -324,7 +324,7 @@ export default {
      ]
     ]
    },
-   "z": 1,
+   "z": 2,
    "mat": {
     "ramp": [
      "SHELL_D"
@@ -350,7 +350,7 @@ export default {
     ],
     "r": 0.75
    },
-   "z": 2,
+   "z": 4,
    "mat": {
     "ramp": [
      "SHELL_D"
@@ -377,7 +377,7 @@ export default {
     ],
     "r": 1
    },
-   "z": 3,
+   "z": 6,
    "mat": {
     "ramp": [
      "SHELL_D"
@@ -404,7 +404,7 @@ export default {
     ],
     "r": 1
    },
-   "z": 4,
+   "z": 8,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -433,7 +433,7 @@ export default {
     0,
     4
    ],
-   "z": 5,
+   "z": 10,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -461,7 +461,7 @@ export default {
     0,
     3.5
    ],
-   "z": 6,
+   "z": 12,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -495,7 +495,7 @@ export default {
      ]
     ]
    },
-   "z": 7,
+   "z": 14,
    "mat": {
     "ramp": [
      "SHELL_D"
@@ -521,7 +521,7 @@ export default {
     ],
     "r": 0.75
    },
-   "z": 8,
+   "z": 16,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -549,7 +549,7 @@ export default {
     ],
     "r": 1
    },
-   "z": 9,
+   "z": 18,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -577,7 +577,7 @@ export default {
     0,
     4
    ],
-   "z": 10,
+   "z": 20,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -606,7 +606,7 @@ export default {
     0,
     0.5
    ],
-   "z": 11,
+   "z": 22,
    "mat": {
     "ramp": [
      "SHELL_D"
@@ -632,7 +632,7 @@ export default {
     2.5,
     4.5
    ],
-   "z": 12,
+   "z": 24,
    "mat": {
     "ramp": [
      "VISOR"
@@ -668,7 +668,7 @@ export default {
     4.5,
     4.5
    ],
-   "z": 13,
+   "z": 26,
    "mat": {
     "ramp": [
      "VISOR_C"
@@ -698,7 +698,7 @@ export default {
     ],
     "r": 0.5
    },
-   "z": 14,
+   "z": 28,
    "mat": {
     "ramp": [
      "SHELL_D"
@@ -723,7 +723,7 @@ export default {
     0,
     3
    ],
-   "z": 15,
+   "z": 30,
    "mat": {
     "ramp": [
      "ANT",
@@ -760,7 +760,66 @@ export default {
     ],
     "r": 1
    },
-   "z": 16,
+   "z": 32,
+   "mat": {
+    "ramp": [
+     "SHELL_D",
+     "SHELL_M",
+     "SHELL_L"
+    ]
+   },
+   "bevel": {
+    "mode": "sdf",
+    "px": 1
+   },
+   "outline": "inherit",
+   "when": "armed"
+  },
+  {
+   "id": "foreFar",
+   "bone": "foreArmR",
+   "prim": {
+    "t": "capsule",
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     -3
+    ],
+    "r": 1
+   },
+   "z": 9,
+   "mat": {
+    "ramp": [
+     "SHELL_D",
+     "SHELL_M"
+    ]
+   },
+   "bevel": {
+    "mode": "sdf",
+    "px": 1
+   },
+   "outline": "inherit",
+   "when": "armed"
+  },
+  {
+   "id": "foreNear",
+   "bone": "foreArmL",
+   "prim": {
+    "t": "capsule",
+    "a": [
+     0,
+     0
+    ],
+    "b": [
+     0,
+     -3
+    ],
+    "r": 1
+   },
+   "z": 33,
    "mat": {
     "ramp": [
      "SHELL_D",
@@ -790,7 +849,9 @@ export default {
     "antenna",
     "tip"
    ],
-   "stiff": 0.15, "zeta": 0.6, "inertia": 0.4
+   "stiff": 0.15,
+   "zeta": 0.6,
+   "inertia": 0.4
   },
   {
    "id": "packLag",
