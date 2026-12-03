@@ -174,15 +174,16 @@ export function createBot({ skill = 1, seed = 1 } = {}) {
         return out;
       }
       if (!evadeParry || !parries) {
-        if (evade <= (evRing ? 5 : 7)) {
-          // Roll through it, toward where it comes from. A ring is thin and fast: a later roll is enough.
+        if (evade <= (evRing ? 12 : 7)) {
+          // Roll through it, toward where it comes from. The roll's first 2 frames are open, and the roll closes
+          // on a ring fast, so the roll for a ring starts early.
           go(evX, evY, side);
           if (side && !out.left && !out.right) out.right = true;
           out.roll = !rollHeld; rollHeld = out.roll;
           return out;
         }
       }
-      if (evade <= 18 && skill >= 0.5) holdFire = true;          // wait for the moment, do not start a swing
+      if (evade <= (evRing ? 28 : 18) && skill >= 0.5) holdFire = true;          // wait for the moment, do not start a swing
     }
     rollHeld = false; parryHeld = false;
 

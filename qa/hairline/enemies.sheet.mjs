@@ -26,9 +26,9 @@ const errors = [];
 
 // Where the grid goes in each room (game px): the place of the first enemy, the step between columns and rows.
 const GRID = {
-  side: { x: 150, y: 150, dx: 46, dy: 34, hero: null },
-  plan: { x: 150, y: 96, dx: 50, dy: 44, hero: null },
-  solid: { x: 14, y: 250, dx: 24, dy: 40, hero: null },
+  side: { x: 150, y: 150, dx: 46, dy: 34, vx: 150, vdx: 44 },
+  plan: { x: 150, y: 96, dx: 50, dy: 44 },
+  solid: { x: 14, y: 250, dx: 24, dy: 40 },
 };
 export const BOSS_STATES = [
   ['rest', { pose: 'idle', gain: 0.2, bossPhase: 1 }],
@@ -58,6 +58,8 @@ for (const view of VIEWS) {
       made.push(e);
       e.pose = row === 1 ? 'windup' : 'patrol'; e.state = e.pose; e.tell = row === 1 ? (c & 1 ? 0.9 : 0.6) : 0; e.poseT = 12; e.size = 0.8;
       e.tx = 0.8; e.ty = c === 3 ? -0.6 : 0.6; e.vx = 60; e.vy = c === 3 && row === 0 ? 40 : -20; e.px = e.x - e.vx / 60; e.py = e.y - e.vy / 60;
+      // In the side room a via void sits on the floor under its spawn place: the three stand side by side there.
+      if (view === 'side' && c === 1) { e.x = g.vx + row * g.vdx; e.px = e.x; }
       if (row === 2) { e.flash = 5; e.hp = Math.floor(e.hpMax * 0.45); }
     }
     window.__sheet = made;

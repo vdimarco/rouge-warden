@@ -30,6 +30,7 @@ export const BOSS = Object.freeze({
   surge: 0.5,                     // a hit is this much harder at gain 1: more loop gain, more current
   cooldown: 90, cooldownGain: 45, recover: 30,
   ringTell: 30, rings: 3, ringGap: 60, ringSpeed: 150, ringThick: 4, waveSpeed: 130,
+  ringDisc: 30,                   // a ring starts as a full disc at the vent; past this radius it is a band
   sweepTell: 30, sweepTicks: 100, sweepWidth: 5, sweepWave: 190,
   volleyTell: 18, shots: 3, shotGap: 10, shotSpeed: 170, latchedVolley: 90,
   addEvery: 600, maxAdds: 2, switchReach: 24,
@@ -267,7 +268,7 @@ const boss = {
     else return;
     const r = tells.add(e, move);
     if (move === 'rings') {
-      if (G.side) tells.box(r, S.cx - 19, S.cy - 16, 38, 16); else tells.disc(r, S.cx, S.cy, BOSS.r + BOSS.ringThick);
+      if (G.side) tells.box(r, S.cx - 19, S.cy - 16, 38, 16); else tells.disc(r, S.cx, S.cy, BOSS.ringDisc);
     } else if (move === 'sweep') {
       if (G.side) tells.box(r, S.cx - 20, S.cy - 26, 40, 26);
       else { tells.line(r, S.cx, S.cy, S.cx + Math.cos(e.tx) * S.reach, S.cy + Math.sin(e.tx) * S.reach, BOSS.sweepWidth); r.turn = e.ty; r.locked = true; }
@@ -298,7 +299,7 @@ const column = {
 // Plan view: a current ring that grows from the boss.
 const ringZ = {
   update(G, z) {
-    z.r += BOSS.ringSpeed * DT; z.r0 = Math.max(0, z.r - BOSS.ringThick);
+    z.r += BOSS.ringSpeed * DT; z.r0 = z.r > BOSS.ringDisc ? z.r - BOSS.ringThick : 0;
     if (z.r0 > G.boss.reach) { z.alive = false; return; }
     setRing(G.hits.add(z, 1, z.def, z.amount, z.serial), z.x, z.y, z.r, z.r0);
   },
