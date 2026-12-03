@@ -11,3 +11,4 @@ research/physics-animation.md added by research agent: platformer physics and an
 research agent: added research/hardscifi-scale.md (hard sci-fi scale facts, EUV, physics, transcript fact-check)
 research/worldgen-structure.md added by research agent: roguelite/metroidvania structure research, room JSON schema, assembly algorithm, solvability validator, save format, pacing
 2026-12-03T01:43:56Z | research agent | research/topdown-view.md | top down view research (camera, feel numbers, lighting changes, chip floor plan as level) | partial: search snippets only
+research/view3d-and-transitions.md added by research agent: 3D pixel mode, transistor geometry numbers, view transitions, engine layering (core + 3 view modules)
