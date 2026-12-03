@@ -97,6 +97,10 @@ export function createAnimator(rig, opts = {}) {
         if (s.chain.drive === 'accel') {
           const ax = rig.view === 'side' ? accel.x * A.facing : accel.x;
           target += clamp(-ax * (s.chain.gain ?? 0.004), -(s.chain.range ?? 6), s.chain.range ?? 6);
+        } else if (s.chain.drive === 'vel') {
+          // Drag: the bone leans back in proportion to the forward speed (a stiff antenna).
+          const vx = rig.view === 'side' ? vel.x * A.facing : vel.x;
+          target += clamp(vx * (s.chain.gain ?? 0.1), -(s.chain.range ?? 16), s.chain.range ?? 16);
         }
         if (dt > 0) { s.sp.step(dt, target); } else s.sp.reset(target);
         l[s.ch] = s.sp.x;

@@ -23,16 +23,18 @@ function restRecords(rig, rest) {
 export function runChecks(rig, src, opts = {}) {
   const rest = rig.restPose();
 
-  // 2. Hero silhouette sizes.
+  // 2. Hero silhouette sizes (audit A2). Side: 20 x 34. Top: 20 across, with the lean at most 23, and
+  // 14 to 20 deep. 3d: 24 x 41.
   if (rig.role === 'hero') {
     const b = recordBounds(restRecords(rig, rest));
     const near = (a, v, tol = 0.51) => Math.abs(a - v) <= tol;
+    const is = b.w.toFixed(2) + ' x ' + b.h.toFixed(2);
     if (rig.id === 'hero_side') {
-      if (!near(b.w, 12) || !near(b.h, 24)) fail(2, 'hero_side silhouette is ' + b.w.toFixed(2) + ' x ' + b.h.toFixed(2) + ', must be 12 x 24');
+      if (!near(b.w, 20) || !near(b.h, 34)) fail(2, 'hero_side silhouette is ' + is + ', must be 20 x 34');
     } else if (rig.id === 'hero_top') {
-      if (!near(b.w, 12) || b.h > 14.01 || b.h < 11.49) fail(2, 'hero_top footprint is ' + b.w.toFixed(2) + ' x ' + b.h.toFixed(2) + ', must be 12 x 12 plus at most 2 lean');
+      if (b.w < 13.49 || b.w > 20.01 || b.h < 19.49 || b.h > 23.01) fail(2, 'hero_top footprint is ' + is + ', must be 14 to 20 deep and 20 across plus at most 3 lean');
     } else if (rig.id === 'hero_3d') {
-      if (b.w < 11.49 || b.w > 14.51 || !near(b.h, 24)) fail(2, 'hero_3d silhouette is ' + b.w.toFixed(2) + ' x ' + b.h.toFixed(2) + ', must be 12 to 14 wide and 24 tall');
+      if (!near(b.w, 24) || !near(b.h, 41)) fail(2, 'hero_3d silhouette is ' + is + ', must be 24 x 41');
     }
   }
 
@@ -92,12 +94,14 @@ export function runChecks(rig, src, opts = {}) {
     for (const id of Object.keys(ia)) for (let c = 0; c < 3; c++) if (Math.abs(ia[id][c] - ib[id][c]) > 0.25) fail(7, 'clip ' + clip.id + ' ik ' + id + ' differs');
   }
 
-  // 9. Draw order: z is unique per rig in the side and top views.
+  // 9. Draw order: z is unique per rig in the side and top views. Pieces that carry the same `join`
+  // tag may share a z: the renderer then draws no line between them, so they read as one block.
   if (rig.view !== '3d') {
     const seen = new Map();
     for (const p of rig.parts) {
-      if (seen.has(p.z)) fail(9, 'parts ' + seen.get(p.z) + ' and ' + p.id + ' share z ' + p.z);
-      seen.set(p.z, p.id);
+      const o = seen.get(p.z);
+      if (o && !(p.join && o.join === p.join)) fail(9, 'parts ' + o.id + ' and ' + p.id + ' share z ' + p.z);
+      if (!o) seen.set(p.z, p);
     }
   }
   void opts;

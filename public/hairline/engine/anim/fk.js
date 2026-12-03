@@ -31,8 +31,8 @@ export function prepareBones(json) {
       pi = index.get(b.parent);
     }
     const pos = [b.pos[0] || 0, b.pos[1] || 0, b.pos[2] || 0];
-    // Top view pads: `lim` is how far the pad can slide (px), not an angle.
-    const padSlide = json.view === 'top' && /^foot[FB][LR]$/.test(b.id) && b.lim;
+    // Top view feet: `lim` is how far the foot can slide (px), not an angle.
+    const padSlide = json.view === 'top' && b.id.startsWith('foot') && b.lim;
     const nb = { id: b.id, i, parent: b.parent ?? null, pi, pos, len: b.len || 0, dir: b.dir || null, limT: padSlide ? b.lim : null, lim: padSlide ? null : (b.lim || null), lim3: b.lim3 || null, ik: b.ik || 'none', bend: b.bend || 1, mount: b.mount || null, children: [] };
     index.set(b.id, i);
     bones.push(nb);
