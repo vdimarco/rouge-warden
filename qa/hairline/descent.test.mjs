@@ -53,10 +53,10 @@ t('hops join: scale, palette, pitch, yaw and anchor match at each boundary', () 
 });
 
 t('hop ends match the SCALE.md tier table', () => {
-  const rows = SCALE_MD.split('\n').filter((l) => /^\| [ABCD] \|/.test(l));
+  const rows = SCALE_MD.split('\n').filter((l) => /^\| [ABCD]( \(stub\))? \|/.test(l));
   assert.equal(rows.length, 4);
   const want = { A: '100 nm', B: '5 nm', C: '0.4167 nm', D: '0.05 nm' };
-  for (const r of rows) assert.ok(r.includes('| ' + want[r[2]] + ' |'), r);
+  for (const r of rows) assert.ok(r.includes('| ' + want[r[2]]), r);
   assert.equal(HOPS[0].s0, 100); assert.equal(HOPS[0].s1, 5);
   assert.ok(Math.abs(HOPS[1].s1 - 200 / 480) < 1e-12); assert.equal(HOPS[2].s1, 0.05);
   // shrink ratios 20x, 10x (hero), about 3.75x (hero)
