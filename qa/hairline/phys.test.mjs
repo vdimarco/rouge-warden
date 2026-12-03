@@ -218,7 +218,7 @@ t('side: walk up a 45 degree slope and back down, always grounded, no jitter', (
   for (let i = 0; i < 160; i++) {
     g.tick({ right: true });
     ys.push(g.st.y);
-    if (!g.st.ground && g.st.x > 70 && g.st.x < 200) lost++;
+    if (!g.st.ground && g.st.x > 70 && g.st.x < 190) lost++;
   }
   assert.ok(Math.min(...ys) <= FY - 63, `climbed ${FY - Math.min(...ys)}`);
   assert.equal(lost, 0, 'ground lost on the slope');

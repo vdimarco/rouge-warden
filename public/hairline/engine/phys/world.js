@@ -99,26 +99,11 @@ export function createTileWorld(room, opts = {}) {
   const solidAt = (tx, ty) => tileAt(tx, ty) === 1;
   const fl = (v) => Math.floor(v / T);
 
-  // Backing: solid tiles under a slope (and the solid tiles under those). A body walking on the
-  // slope sinks into them by a few px, so rect tests skip them. The slope itself holds the body up.
-  // solidAt still says solid, so particles and chains do not enter them.
-  const soft = new Uint8Array(w * h);
-  for (let x = 0; x < w; x++) {
-    for (let y = 1; y < h; y++) {
-      if (tiles[y * w + x] !== 1) continue;
-      const up = tiles[(y - 1) * w + x];
-      if (up === TILE.SLOPE_R || up === TILE.SLOPE_L || soft[(y - 1) * w + x]) soft[y * w + x] = 1;
-    }
-  }
-  const hard = (tx, ty) => {
-    const c = tileAt(tx, ty);
-    return c === 1 && !(tx >= 0 && tx < w && ty >= 0 && ty < h && soft[ty * w + tx]);
-  };
 
   // True if a pixel rectangle touches a full solid tile.
   function solidRect(x, y, rw, rh) {
     const tx0 = fl(x), tx1 = fl(x + rw - 1), ty0 = fl(y), ty1 = fl(y + rh - 1);
-    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (hard(tx, ty)) return true;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (tileAt(tx, ty) === 1) return true;
     return false;
   }
   function kindRect(x, y, rw, rh, kind) {
@@ -135,12 +120,18 @@ export function createTileWorld(room, opts = {}) {
     const lx = px - tx * T;
     return ty * T + (code === TILE.SLOPE_R ? T - 1 - lx : lx);
   }
-  // Feet row is the last pixel row of the body. Only the centre column of the feet counts.
-  function slopeHit(cx, feetRow) {
-    const tx = fl(cx), ty = fl(feetRow);
-    const c = tileAt(tx, ty);
-    if (c !== TILE.SLOPE_R && c !== TILE.SLOPE_L) return false;
-    return feetRow >= slopeSurface(c, tx, ty, cx);
+  // Feet row is the last pixel row of the body. A box rests on its highest foot column,
+  // so the body never sinks into the solid tiles under a slope. cx and cw: columns of the box.
+  function slopeHit(cx, cw, feetRow) {
+    const ty = fl(feetRow);
+    for (let tx = fl(cx); tx <= fl(cx + cw - 1); tx++) {
+      const c = tileAt(tx, ty);
+      if (c !== TILE.SLOPE_R && c !== TILE.SLOPE_L) continue;
+      const lo = Math.max(cx, tx * T), hi = Math.min(cx + cw - 1, tx * T + T - 1);
+      const best = slopeSurface(c, tx, ty, c === TILE.SLOPE_R ? hi : lo);
+      if (feetRow >= best) return true;
+    }
+    return false;
   }
   // A one way tile blocks a body that enters its top row from above.
   function oneWayHit(x, y, rw, rh) {
@@ -154,7 +145,7 @@ export function createTileWorld(room, opts = {}) {
   // Does the body at (x,y) overlap anything that blocks it? skipOneWay ignores one way tiles.
   function blocked(x, y, rw, rh, moveDown, skipOneWay) {
     if (solidRect(x, y, rw, rh)) return true;
-    if (slopeHit(x + (rw >> 1), y + rh - 1)) return true;
+    if (slopeHit(x, rw, y + rh - 1)) return true;
     if (moveDown && !skipOneWay && oneWayHit(x, y, rw, rh)) return true;
     return false;
   }
@@ -162,7 +153,7 @@ export function createTileWorld(room, opts = {}) {
   function onOneWayOnly(b) {
     // True if the only support under the box is a one way tile.
     if (solidRect(b.x, b.y + 1, b.w, b.h)) return false;
-    if (slopeHit(b.x + (b.w >> 1), b.y + b.h)) return false;
+    if (slopeHit(b.x, b.w, b.y + b.h)) return false;
     return oneWayHit(b.x, b.y + 1, b.w, b.h);
   }
   // Distance in px from the feet to the floor, 0 if standing. -1 if none within max.
@@ -199,7 +190,7 @@ export function createTileWorld(room, opts = {}) {
       if (!solidRect(tx, y, bw, bh)) {
         x = tx;
         // Slope up: raise the body if its feet are inside a slope.
-        if (slopeHit(x + (bw >> 1), y + bh - 1)) {
+        if (slopeHit(x, bw, y + bh - 1)) {
           for (let k = 1; k <= 2; k++) {
             if (!blocked(x, y - k, bw, bh, false, true)) { y -= k; break; }
           }
