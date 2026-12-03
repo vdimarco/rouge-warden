@@ -40,3 +40,17 @@ games/hairline/refs/generated/mockups/b3-fin-canyon.png added by F1 agent: scrip
 games/hairline/refs/generated/mockups/enemies-and-boss.png added by F1 agent: script mockup reference
 games/hairline/docs/RIG.md added by rig-spec agent: skeleton, part and clip spec with JSON for hero (side, top, 3D), E1 to E4 and the boss
 games/hairline/STATUS.md, docs/DECISIONS.md, refs/locked/LOCKED.md edited by recorder (no new files)
+- Round 2 (2026-12-03, recorded late in the audit; the round did not write its own entries). fal references made and locked in `refs/locked/` (anchor, topdown, topdown_mood, transistor3d, hero_sheet, four enemies, boss); `tools/fal_gen.py`, `tools/fal_edit.py` added. Engine workflow built `public/hairline/engine/` core, render, light, phys, anim, views, content and `public/hairline/index.html`; tools in `games/hairline/tools/` (viewer, compare, clips, rooms, level, hud, bot, serve.mjs); tests in `qa/hairline/`. Descent zoom built in `engine/descent/` and shown to the user. Result: 13 node suites and 6 browser checks pass in SwiftShader; critics scored style 5.5, perf 6, spec 5.5.
+- Round 3 (2026-12-03) lead: `docs/AUDIT.md` added, `STATUS.md` updated. Why: the user asked for a full audit. Result: findings D, P, E, L and decisions A1 to A6.
+- Round 3 (2026-12-03) docs truth-up agent. Why: AUDIT.md findings D2 to D6, P1 to P5 and decisions A1 to A6. No code changed. Files and results:
+  - `docs/BRIEF.md`: items in order; item 12 says the art route is fal and Higgsfield has no credits; a line points to AUDIT.md; premise lines follow A1.
+  - `docs/BIBLE.md`: FA lab premise through sections 2, 4, 7, 13, 14; section 6 hero rewritten to `hero_sheet.jpg` (20 x 34 px, visor panel, bent antenna, two arms, two legs); carriers 2.0 um, 100 nm, 10 nm; descent and print port gate in section 8; killer particle ratio is 70 um / 15 nm = about 4,700; codex entry on the alien claim names Corso 1997; new entries `c_fa_lab`, `c_fib`. The die is wire bonded, so the bump field is gold stud bumps.
+  - `docs/SCALE.md`: new tier table and fit checks with arithmetic; licenses L9, L10, L11; section 7 lists what was verified by search and what stays [U]. nm per px did not change, so `qa/hairline/descent.test.mjs` still passes.
+  - `docs/RIG.md`: section 4 hero rewritten to A2 and A3 (spec tables; the old JSON for the void hero removed; the built data is in `engine/anim/data/`); checks 2, 5, 8 updated, check 10 (dither) added.
+  - `docs/ART_DIRECTION.md`: section 2 hero size and design; dither rule A4; two never-do rules.
+  - `docs/DEADCELLS.md`: a note that px values are for the old hero and scale by about 1.4. `docs/DECISIONS.md`: audit decisions appended.
+  - `refs/locked/LOCKED.md`: the ten fal images are the locked set; F1 text moved under "Superseded".
+  - `openspec/changes/hairline/`: `tasks.md` ticked to what is built and tested, section 10 added for the audit fixes and A6; specs updated (hero size and parts, dither bands, descent as the shrink transition, print port gate, quality ladder input, FA lab setting, Corso 1997); `design.md` names a source or "none fit" for each technique and adds D19 to D21; `proposal.md` follows A1.
+  - `docs/REVIEWS.md`: round 2 scores and the round 3 audit added.
+  - Not done: the specs and RIG.md give "about" numbers for the retuned physics; the final values come from the physics retune. Open [U] items are in `SCALE.md` section 7.
+

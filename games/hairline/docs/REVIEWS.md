@@ -79,3 +79,49 @@ No hero sheet, no enemy sheet, no boss, no biome anchors, no props. The engine b
 - No locked images exist, so hero consistency across views, enemy distinctness, biome distinctness and boss design were not reviewed.
 - No animation clips exist.
 - Web search gave patent text and general physics pages only. No cross-section diagram was found. Barrier thickness figures are from one patent range, not a standard.
+
+## Round 2: engine critics (recorded late, in the audit of 2026-12-03)
+
+Three critics reviewed the round 2 engine build (core, render, light, phys, anim, tools, views) against the locked fal references and the specs. Only the scores were kept. The full reports were not saved in the repo, so the reasons below are from `docs/AUDIT.md`, not from the critics' own text.
+
+| Critic | Score (of 10) | Verdict |
+|---|---|---|
+| Style (look against the locked references) | 5.5 | FIX |
+| Performance | 6 | FIX |
+| Spec (against `openspec/changes/hairline/specs/`) | 5.5 | FIX |
+
+- No critic passed the build. The round ran on a weaker model, and the user asked for a full audit. Round 3 is that audit.
+- What the scores match in the audit: style 5.5 matches look findings L1 to L7 (hero blob, full-area dither, flat side view, grey bloom). Perf 6 matches E1, E5 and E6 (ladder input, occluder upload each frame, per-frame garbage). Spec 5.5 matches section 1 of the audit: the page is a tech demo and no slice content exists.
+- Not checked in round 2: a real GPU, a phone, frame time, sound.
+
+## Round 3: lead audit (2026-12-03)
+
+Reviewer: the lead, by hand. Full text: `docs/AUDIT.md`. Method: ran every test, ran the game in Chrome, looked at frames next to the locked references, read the docs and the round 2 scores.
+
+### Verdict: FIX. The engine is a base. It is not a game yet.
+
+### What passed
+- 13 node suites pass (173 checks). 6 browser checks pass in SwiftShader (render, light, anim, views, tools, descent).
+- The derived numbers in `SCALE.md` sections 2, 5 and 6 were re-computed and are correct.
+- The descent module works alone.
+
+### Findings (ids as in AUDIT.md)
+
+| Area | Ids | Short form |
+|---|---|---|
+| Docs | D1 to D6 | Status, LOCKED.md, the art tool, the task list, the hero spec and the round 2 record were stale. |
+| Premise and facts | P1 to P5 | Scribe lane and bond wires in one place. Open space in a solid chip. A powered 6 nm machine. The wrong source for the alien claim. A few numbers unverified. |
+| Engine bugs | E1 to E8 | The quality ladder is fed the frame interval. `__hl` in normal play. No pause on context loss. The game does not use the descent. Occluder upload every frame. Per-frame garbage. Two copies of hit stop and trauma. `setSeed` untested. |
+| Look | L1 to L7 | The hero is a 12 x 22 px blob (worst gap). Full-area checker dither. Flat side view. Grey bloom. Mixed outlines. Dark plan floor. Hero lost in the solid view. |
+
+### Decisions
+A1 FA lab premise. A2 hero 20 px wide (24 px in tier C). A3 hero follows `hero_sheet.jpg`. A4 dither only in step bands. A5 descent keeps the 20x and 10x hops. A6 tier change only at a print port. Recorded in `docs/DECISIONS.md`.
+
+### Follow-up in round 3
+- Docs truth-up (D2 to D6, P1 to P5, A1 to A6): done on 2026-12-03. See `CHANGELOG.md`. Checked by search in that pass: FOUP 25 wafers, scribe lane 60 to 80 um, JESD78 levels, C4 bump size, FA practice, FIB deposition size, Corso 1997. Still unverified: listed in `SCALE.md` section 7.
+- Engine and look fixes: `openspec/changes/hairline/tasks.md` section 10. Open when this entry was written.
+- Next critic round: after the fixes, against the locked fal set and the updated specs.
+
+### What could not be checked
+A real GPU, a phone, frame time on an integrated GPU, sound, touch, motion sensors.
+
