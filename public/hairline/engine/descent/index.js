@@ -11,7 +11,7 @@ import { hopsFor, hopState, split, HOPS } from './hops.js';
 import { makeCam, Painter } from './project.js';
 import { buildPackage, buildDie, buildLattice } from './world.js';
 import { heroShapes } from './hero.js';
-import { hudShapes, moteShapes, flashShapes } from './hud.js';
+import { hudShapes, moteShapes, flashShapes, cardShapes } from './hud.js';
 import { niceBar, fmtLength } from './scale.js';
 import { CLEAR, SH } from './colors.js';
 import { drawFrame } from './fallback2d.js';
@@ -52,8 +52,11 @@ export function createDescent(cfg = {}) {
     const hud = hudShapes(hop, hopIdx, st, { priorHops: local, skipHint: cfg.skipHint !== false });
     const motes = moteShapes(seed, st, st.pal);
     const flash = flashShapes(st);
-    // Draw order: motes, world, hero, HUD, flash. z is renumbered in that order.
-    const all = [...motes, ...scene, ...hero.shapes, ...hud, ...flash];
+    // Tier card: the tier you arrive in, shown for a short time after the flash (in play order, so also in reverse).
+    const cardOn = cfg.card !== false && st.flash <= 0 && (reverse ? (u < hop.flash && u > hop.flash - 0.3) : (u >= hop.flash && u < hop.flash + 0.3));
+    const card = cardOn ? cardShapes(hop, reverse) : [];
+    // Draw order: motes, world, hero, HUD, card, flash. z is renumbered in that order.
+    const all = [...motes, ...scene, ...hero.shapes, ...hud, ...card, ...flash];
     for (let i = 0; i < all.length; i++) all[i].z = i;
     const bar = niceBar(st.s);
     const view = st.palIdx ? hop.to : hop.from;
@@ -88,7 +91,8 @@ export function drawTo(target, fr, opts = {}) {
   if (isRenderer(target)) {
     if (opts.lighting) { opts.lighting.setLights(fr.lights); opts.lighting.setAmbient(...fr.ambient); }
     target.setPalette?.(fr.palette);
-    target.begin({ camera: fr.camera, time: fr.time, dt: 0, palette: fr.palette, ambient: fr.ambient, clear: fr.clear });
+    // The lights go in the frame too: the renderer sends frame.lights to the lighting module in end().
+    target.begin({ camera: fr.camera, time: fr.time, dt: 0, palette: fr.palette, ambient: fr.ambient, clear: fr.clear, lights: fr.lights });
     target.drawShape(fr.shapes);
     target.end();
     return;
@@ -103,9 +107,13 @@ export const descent = {
   info() { const { hops, reverse, duration, seed } = current; return { hops: hops.map((h) => h.id), reverse, duration, seed }; },
 
   // Play a descent. Returns a handle. Time is driven by update(dt) (sim step) or by the raf loop when opts.auto is true.
-  // opts: { seed, hopMs, duration(ms), onDone, input, skipActions, auto, lighting, now, raf, caf, skippable=true }
+  // opts: { seed, hopMs, duration(ms), onDone, input, skipActions, auto, lighting, now, raf, caf, skippable=true,
+  //         draw=true, skipHint=true, card=true }
+  // draw:false is for a host with its own loop (the game shell): update(), seek() and skip() only move time, and the
+  // host calls handle.draw() once per rendered frame. seek(t) sets the time exactly (sim ticks: t = k / total).
   run(target, fromView, toView, opts = {}) {
-    const d = createDescent({ seed: opts.seed ?? 1, from: fromView, to: toView, hopMs: opts.hopMs, duration: opts.duration });
+    const d = createDescent({ seed: opts.seed ?? 1, from: fromView, to: toView, hopMs: opts.hopMs, duration: opts.duration, skipHint: opts.skipHint, card: opts.card });
+    const autoDraw = opts.draw !== false;
     current = d;
     let t = 0, finished = false, rafId = 0, last = 0;
     let resolve; const promise = new Promise((r) => { resolve = r; });
@@ -119,18 +127,19 @@ export const descent = {
           for (const a of (opts.skipActions || ['interact', 'jump', 'attack', 'pause'])) if (opts.input.pressed?.(a)) return handle.skip();
         }
         t = Math.min(1, t + dt / d.duration);
-        handle.draw();
+        if (autoDraw) handle.draw();
         if (t >= 1) done();
         return t;
       },
-      skip() { if (finished) return t; t = 1; handle.draw(); done(); return t; },
+      seek(tt) { if (finished) return t; t = Math.max(0, Math.min(1, tt)); if (autoDraw) handle.draw(); if (t >= 1) done(); return t; },
+      skip() { if (finished) return t; t = 1; if (autoDraw) handle.draw(); done(); return t; },
     };
     function done() { finished = true; if (rafId && (opts.caf || globalThis.cancelAnimationFrame)) (opts.caf || globalThis.cancelAnimationFrame)(rafId); opts.onDone?.(handle); resolve(handle); }
     if (opts.auto) {
       const raf = opts.raf || globalThis.requestAnimationFrame, now = opts.now || (() => performance.now());
       const loop = () => { const n = now(); handle.update(Math.min(0.1, (n - last) / 1000)); last = n; if (!finished) rafId = raf(loop); };
       last = now(); rafId = raf(loop);
-    } else handle.draw(0);
+    } else if (autoDraw) handle.draw(0);
     return handle;
   },
 };

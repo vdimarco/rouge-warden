@@ -138,3 +138,20 @@ export function flashShapes(st) {
   const c = st.flash > 0.66 ? SH.flash : st.flash > 0.33 ? SH.antennaCore : SH.shellLight;
   return [rect(0, 0, SCREEN.w, SCREEN.h, c)];
 }
+
+// Tier card: the tier you arrive in and the size of the new carrier. A panel in the upper middle of the screen.
+// Going down it names the lower tier (hop.card). Going up (reverse) it names the upper tier.
+const VIEW_NAME = { side: 'SIDE VIEW', plan: 'PLAN VIEW', solid: 'TRANSISTOR', lattice: 'LATTICE' };
+export function cardText(hop, reverse = false) {
+  const title = reverse ? 'TIER ' + hop.tierFrom + ': ' + VIEW_NAME[hop.from] : hop.card.toUpperCase();
+  return { title, sub: 'CARRIER ' + fmtLength(hop.heroNm[reverse ? 0 : 1]) };
+}
+export function cardShapes(hop, reverse = false) {
+  const { title, sub } = cardText(hop, reverse);
+  const w = Math.max(textWidth(title, 2), textWidth(sub)) + 16, h = 30;
+  const x = Math.round((SCREEN.w - w) / 2), y = 62;
+  const out = [rect(x - 1, y - 1, w + 2, h + 2, SH.visor), panel(x, y, w, h)];
+  out.push(...textShapes(title, Math.round((SCREEN.w - textWidth(title, 2)) / 2), y + 6, SH.ui, 2));
+  out.push(...textShapes(sub, Math.round((SCREEN.w - textWidth(sub)) / 2), y + 20, SH.antenna, 1));
+  return out;
+}

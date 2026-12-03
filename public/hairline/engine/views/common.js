@@ -58,3 +58,104 @@ export function solidMask(room) {
 
 // Palette hex of a light colour name. Keeps lights in the biome.
 export const LIGHT = Object.freeze({ warm: '#ffd08a', amber: '#ffb23d', cyan: '#3fe0ff', teal: '#1596b8', pale: '#ffe0a0' });
+
+// ------------------------------------------------------------------ print ports and pattern caches
+// A print port is where the tier changes (AUDIT A6). The lab's ion beam tool prints the next carrier there.
+// Ports with the same id are the two ends of one link: side P1 <-> plan P1, plan P2 <-> solid P2.
+// x, y (and z in the solid view) are world px of the pad centre, at floor level.
+// needs: the ability that opens a port going down. A port going up needs nothing: you came through it.
+export const PORTS = Object.freeze({
+  side: [{ id: 'P1', x: 572, y: 224, to: 'plan', dir: 'down', needs: 'shrink_1' }],
+  plan: [
+    { id: 'P1', x: 96, y: 136, to: 'side', dir: 'up' },
+    { id: 'P2', x: 408, y: 212, to: 'solid', dir: 'down', needs: 'shrink_2' },
+  ],
+  solid: [{ id: 'P2', x: 14, y: 0, z: 150, to: 'plan', dir: 'up' }],
+});
+
+// A pattern cache holds the print pattern of the next carrier. Touch it to own the ability.
+// The design gives these as elite rewards (BIBLE section 8). Until elites exist, the demo rooms hold them.
+export const CACHES = Object.freeze({
+  side: [{ ability: 'shrink_1', x: 320, y: 112 }],
+  plan: [{ ability: 'shrink_2', x: 120, y: 220 }],
+  solid: [],
+});
+
+export const ABILITY_NAME = Object.freeze({ shrink_1: 'RETICLE STEP I', shrink_2: 'RETICLE STEP II' });
+
+// Is the hero in reach of a port or a cache? h is the controller state of that view. Pure.
+export function nearSpot(view, h, spot, reach = 14) {
+  if (view === 'side') return Math.abs(h.x - spot.x) <= reach && h.y <= spot.y + 2 && h.y >= spot.y - 30;
+  if (view === 'plan') return Math.hypot(h.x - spot.x, h.y - spot.y) <= reach;
+  return Math.hypot(h.x - spot.x, h.z - spot.z) <= reach + 2 && Math.abs(h.y - spot.y) <= 8;
+}
+
+// World to draw position. Side and plan draw world px as they are. Solid is 2:1 dimetric (as views/solid.js).
+export function spotScreen(view, s) {
+  if (view !== 'solid') return { x: s.x, y: s.y };
+  return { x: s.x - s.z, y: Math.round((s.x + s.z) / 2 + s.y) };
+}
+
+const PORT_LAMP = { open: '#3fe0ff', locked: '#ff5a2a' };
+const LOCKED_RAMP = ['#3a1d10', '#6b3216', '#ff5a2a', '#ffd36b'];
+
+// Shapes and one light for a port. state: 'open' | 'locked'. tick drives the scan line. Pure.
+// The form is a print stage: a pad, two beam posts with lamps, a scan line between them, and an arrow for the way.
+export function portShapes(view, port, state, tick, out, lights) {
+  const open = state === 'open';
+  const lamp = PORT_LAMP[state];
+  const ramp = open ? 'cool' : LOCKED_RAMP;
+  const em = { color: lamp, k: open ? 0.9 : 0.6 };
+  const p = spotScreen(view, port);
+  const scan = Math.abs(((tick >> 1) % 32) - 16);          // 0..16..0
+  const up = port.dir === 'up';
+  if (view === 'side') {
+    const { x, y } = p;
+    out.push({ type: 'rbox', x, y: y - 2, w: 38, h: 5, r: 2, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: 7 });
+    out.push({ type: 'rbox', x, y: y - 4, w: 26, h: 2, r: 1, ramp: RAMP.panel, normalMode: 'flat', z: 8 });
+    for (const sx of [-15, 15]) {
+      out.push({ type: 'rbox', x: x + sx, y: y - 15, w: 5, h: 22, r: 2, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: 7 });
+      out.push({ type: 'rbox', x: x + sx, y: y - 27, w: 7, h: 4, r: 2, ramp, normalMode: 'flat', mask: 'outline', material: 4, z: 9, emissive: em });
+    }
+    if (open) out.push({ type: 'rbox', x, y: y - 7 - scan, w: 24, h: 1, r: 0, ramp, normalMode: 'flat', z: 6, emissive: { color: lamp, k: 0.5 } });
+    const ay = y - 38;
+    out.push({ type: 'poly', x, y: ay, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 9, emissive: em });
+    lights.push({ x, y: y - 18, z: 0, color: lamp, radius: open ? 64 : 44, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
+  } else if (view === 'plan') {
+    const { x, y } = p;
+    out.push({ type: 'circle', x, y, w: 26, ramp: RAMP.panel, normalMode: 'flat', height: 1, z: -30 });
+    out.push({ type: 'ring', x, y, w: 30, h: 4, ramp: 'steel', bevel: 2, height: 6, mask: 'outline', material: 3, z: -29 });
+    for (const [dx, dy] of [[-13, -13], [13, -13], [-13, 13], [13, 13]]) {
+      out.push({ type: 'rbox', x: x + dx, y: y + dy, w: 5, h: 5, r: 2, ramp, normalMode: 'flat', height: 10, mask: 'outline', material: 4, z: -28, emissive: em });
+    }
+    if (open) out.push({ type: 'ring', x, y, w: 6 + scan, h: 1, ramp, normalMode: 'flat', height: 2, z: -28, emissive: { color: lamp, k: 0.5 } });
+    out.push({ type: 'poly', x, y: y - 24, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', height: 12, z: -27, emissive: em });
+    lights.push({ x, y, z: 10, color: lamp, radius: open ? 56 : 40, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
+  } else {
+    const { x, y } = p;
+    const Z = -1890;                                         // on the slab top, over its wires
+    out.push({ type: 'poly', x, y, pts: [-22, 0, 0, -11, 22, 0, 0, 11], ramp: 'steel', step: 170, normalMode: 'flat', mask: 'outline', material: 3, z: Z });
+    out.push({ type: 'poly', x, y, pts: [-16, 0, 0, -8, 16, 0, 0, 8], ramp: RAMP.panel, step: 120, normalMode: 'flat', z: Z + 1 });
+    const k = 4 + Math.round(scan * 0.6);
+    if (open) out.push({ type: 'poly', x, y, pts: [-k, 0, 0, -k / 2, k, 0, 0, k / 2], ramp, step: 220, normalMode: 'flat', z: Z + 2, emissive: { color: lamp, k: 0.5 } });
+    for (const [dx, dy] of [[-22, 0], [22, 0], [0, -11], [0, 11]]) {
+      out.push({ type: 'rbox', x: x + dx, y: y + dy - 3, w: 4, h: 7, r: 1, ramp, normalMode: 'flat', mask: 'outline', material: 4, z: Z + 3, emissive: em });
+    }
+    out.push({ type: 'poly', x, y: y - 30, pts: up ? [-4, 3, 0, -3, 4, 3] : [-4, -3, 4, -3, 0, 3], ramp, normalMode: 'flat', z: 3000, emissive: em });
+    lights.push({ x, y: y - 6, z: 14, color: lamp, radius: open ? 60 : 40, intensity: open ? 0.9 : 0.6, shadow: false, id: 'port' });
+  }
+}
+
+// Shapes and one light for a pattern cache: a small gold reticle plate with a cyan window. It bobs 2 px.
+export function cacheShapes(view, cache, tick, out, lights) {
+  const p = spotScreen(view, cache);
+  const bob = Math.round(Math.sin(tick / 20) * 2);
+  const x = p.x, y = p.y - (view === 'side' ? 14 : 0) + bob;
+  const h = view === 'plan' ? { height: 14 } : {};
+  const z = view === 'solid' ? 3000 : view === 'plan' ? -26 : 9;
+  out.push({ type: 'rbox', x, y, w: 13, h: 11, r: 2, ramp: RAMP.gold, bevel: 2, mask: 'outline', material: 5, z, ...h });
+  out.push({ type: 'rbox', x, y, w: 7, h: 5, r: 1, ramp: 'cool', normalMode: 'flat', z: z + 1, ...h, emissive: { color: '#3fe0ff', k: 0.9 } });
+  out.push({ type: 'rbox', x, y, w: 1, h: 5, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });
+  out.push({ type: 'rbox', x, y, w: 7, h: 1, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });
+  lights.push({ x, y, z: view === 'side' ? 0 : 12, color: '#ffd08a', radius: 46, intensity: 0.8, shadow: false, id: 'cache' });
+}

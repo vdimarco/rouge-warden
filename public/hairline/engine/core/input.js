@@ -27,8 +27,10 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
   const pendingDown = new Set();       // presses seen since last poll
   const pendingUp = new Set();
   let padFn = null;                    // stub: () => ({ action: bool, ... }) or null
+  let enabled = true;
 
   function setAction(a, down) {
+    if (!enabled && down) return;      // a paused input takes releases only
     if (down && !raw[a]) pendingDown.add(a);
     if (!down && raw[a]) pendingUp.add(a);
     raw[a] = down;
@@ -56,7 +58,7 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
 
   // Call once at the start of each sim tick.
   function poll() {
-    if (padFn) {
+    if (padFn && enabled) {
       const p = padFn();
       if (p) for (const a of ACTIONS) if (a in p) setAction(a, !!p[a]);
     }
@@ -69,8 +71,16 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
     pendingDown.clear();
     pendingUp.clear();
   }
+  // Pause or resume input. Pausing lets go of every action, and presses are ignored until it is on again.
+  function setEnabled(on) {
+    if (!on) for (const a of ACTIONS) setAction(a, false);
+    enabled = !!on;
+  }
   return {
-    attach, setKey, setAction, setPad, poll,
+    attach, setKey, setAction, setPad, poll, setEnabled,
+    get enabled() { return enabled; },
+    // True if any action went down this tick.
+    anyPressed: () => ACTIONS.some((a) => pressed[a]),
     down: (a) => state[a],
     pressed: (a) => pressed[a],
     released: (a) => released[a],

@@ -23,13 +23,17 @@ export function hashSeed(str) {
 }
 
 // Make a generator object. Use one per purpose (rooms, loot, fx).
+// reseed(seed) restarts the stream in place, so every holder of this object sees the new stream.
 export function createRng(seed) {
-  const s = typeof seed === 'string' ? hashSeed(seed) : seed >>> 0;
-  const next = mulberry32(s);
+  const toSeed = (v) => (typeof v === 'string' ? hashSeed(v) : v >>> 0);
+  let gen = mulberry32(toSeed(seed));
+  const next = () => gen();
   return {
-    seed: s,
+    seed: toSeed(seed),
     next,
     float: next,
+    // Same as a new createRng(seed), but keeps this object. Returns it.
+    reseed(v) { this.seed = toSeed(v); gen = mulberry32(this.seed); return this; },
     range(lo, hi) { return lo + (hi - lo) * next(); },
     int(lo, hi) { return lo + Math.floor((hi - lo + 1) * next()); }, // both ends included
     chance(p) { return next() < p; },
