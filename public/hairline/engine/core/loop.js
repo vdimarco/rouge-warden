@@ -1,0 +1,55 @@
+// Fixed-step loop. Sim runs at 60 Hz. Render gets alpha (0..1) to interpolate.
+// Source: Glenn Fiedler, "Fix Your Timestep!". The clock is injectable, so tests run with no browser.
+
+import { CONFIG } from './config.js';
+
+export function createLoop(opts) {
+  const hz = opts.hz || CONFIG.hz;
+  const stepMs = 1000 / hz;
+  const maxCatchUp = opts.maxCatchUp || CONFIG.maxCatchUp;
+  const now = opts.now || (() => performance.now());
+  const raf = opts.raf || ((fn) => requestAnimationFrame(fn));
+  const caf = opts.caf || ((id) => cancelAnimationFrame(id));
+  let acc = 0, last = 0, running = false, id = 0, ticks = 0;
+
+  // Run the sim for the time that passed. Returns steps done.
+  function tick(t) {
+    let frame = t - last;
+    last = t;
+    if (frame < 0) frame = 0;
+    if (frame > stepMs * maxCatchUp) frame = stepMs * maxCatchUp; // drop the backlog
+    acc += frame;
+    let n = 0;
+    while (acc >= stepMs) {
+      opts.step(1 / hz, ticks++);
+      acc -= stepMs;
+      n++;
+    }
+    opts.render(acc / stepMs, frame / 1000);
+    return n;
+  }
+  function frame(t) {
+    if (!running) return;
+    tick(t);
+    id = raf(frame);
+  }
+  return {
+    tick,
+    // Test mode: n sim steps, then one render at alpha 0. No clock.
+    stepFixed(n = 1) {
+      for (let i = 0; i < n; i++) opts.step(1 / hz, ticks++);
+      acc = 0;
+      opts.render(0, 0);
+    },
+    start() {
+      if (running) return;
+      running = true;
+      last = now();
+      id = raf(frame);
+    },
+    stop() { running = false; caf(id); },
+    get running() { return running; },
+    get ticks() { return ticks; },
+    get alpha() { return acc / stepMs; },
+  };
+}
