@@ -1,17 +1,19 @@
 # Hairline: rigs (skeleton and part spec)
 
-Read `BRIEF.md` first. Sizes come from `ART_DIRECTION.md` section 2. Looks come from `BIBLE.md` sections 6, 9 and 10 and the F1 stand-in sheets in `refs/generated/mockups/` (`hero-side-sheet.png`, `hero-topdown-3d.png`, `enemies-and-boss.png`). Motion rules come from `research/physics-animation.md`.
+Read `BRIEF.md` and `AUDIT.md` first. Sizes come from `ART_DIRECTION.md` section 2. Looks come from the locked references in `refs/locked/` (`hero_sheet.jpg`, the four enemy sheets, `boss_latchup.jpg`) and `BIBLE.md` sections 6, 9 and 10. Motion rules come from `research/physics-animation.md`.
+
+Audit note (2026-12-03): section 4 (hero) was rewritten to audit decisions A2 and A3. The old hero came from the F1 script stand-ins (12 x 24 px, a visor slit, a backpack, four pad feet). That hero is void. Sections 5 and 6 (enemies, boss) are unchanged. The F1 mockups are superseded and are no longer a compare target.
 
 Scope: hero (3 rigs), E1 to E4 (one rig each), boss Latch-Up (one rig). No bitmap sprites. Every body is drawn live from the parts below.
 
 ## 0. Honest status of the numbers
 
 - Bone lengths, box sizes, limits and frame counts are **design values for Hairline [L]**. No real machine has these. Do not show them in the codex as physics.
-- The hero sizes (12 px wide, 24 px tall with antenna, hitbox 12x18, top-down circle r 4) are fixed by `ART_DIRECTION.md`.
-- Physical meaning of parts (visor = sensor aperture, antenna = control link to the fab, pad feet = surface-force adhesion) is from `BIBLE.md` section 6 [B].
-- F1 is a script mockup, not AI art. It fixes size, palette and outline only. The rigs below must match it, and the reference-compare tool (IoU) will test that.
+- The hero sizes (20 px wide and about 34 px tall in the side view, 20 px wide top down, 24 px wide in 3D, side collider about 14 x 28) are fixed by audit A2 and `ART_DIRECTION.md` section 2.
+- Physical meaning of parts (visor panel = sensor window, antenna = control link to the lab tool, soles = surface-force adhesion) is from `BIBLE.md` section 6 [B].
+- The locked fal images are paintings, not pixel art. They fix shape, proportion, colour and light. The rigs must match their silhouettes, and the reference-compare tool (IoU) tests that. F1 (script mockups) is superseded.
 - Two mismatches found, left for the lead to decide:
-  1. `BIBLE.md` says the boss is a four-slab stack. The F1 mockup draws six slabs. This file follows the Bible (four slabs, P N P N).
+  1. `BIBLE.md` says the boss is a four-slab stack. The old F1 mockup drew six slabs. This file follows the Bible (four slabs, P N P N). The locked `boss_latchup.jpg` also shows a stacked four-layer machine.
   2. `BIBLE.md` says E3 is magenta-white. The B2 palette has no magenta. This file uses the B2 EUV violet ramp plus `#e0e8f6`. Magenta stays with the boss (B3 latch-up ramp).
 
 ## 1. Sources and how they were used
@@ -43,7 +45,7 @@ Unverified: Dead Cells frame counts, hit stop and i-frame data. Hairline numbers
 - Limits `lim` are `[min, max]` degrees of `rot`. A clip that leaves them is clamped and logged by the tool.
 - Params are extra scalar channels (scale, glow, growth) that clips can key.
 - Draw order: larger `z` draws later (on top). Side and top use `z`. 3D uses the depth buffer; `z` is ignored there.
-- Materials: `ramp` lists palette slots from dark to light. The shader picks a step from the lit normal. 3 steps for small parts, 4 for large ones (`ART_DIRECTION.md` 6).
+- Materials: `ramp` lists palette slots from dark to light. The shader picks a step from the lit normal. 3 steps for small parts, 4 for large ones (`ART_DIRECTION.md` 6). Steps are flat. Dither is allowed only in a narrow band between two steps, about a quarter of a step wide (audit A4). A part must never be a full-area checker.
 - Normals: `bevel.mode` is `sdf` (normal from the SDF gradient inside `px` of the edge, like a rounded pillow), `edge` (flat face, bevel strip on the edge only) or `flat`. For `edge`: lit strip on the top and left, dark strip on the bottom and right (`ART_DIRECTION.md` 6).
 - Emissive: the part writes colour to the emissive buffer. It feeds bloom. `light` makes it a point light too.
 - Outline: 1 px from depth jumps (4 neighbours). Hero: `#1a1220`. Others: darkest colour of the part's ramp. Emissive-only enemies (E4) use no outline and rely on glow.
@@ -121,370 +123,195 @@ Box shape objects: `{"id","shape":"rect|circle|capsule|sphere|cyl","bone","at":[
 
 ## 4. Hero FIDUCIAL (FID-01)
 
-Shared by all three hero rigs: the same bone names where a bone exists in the view, the same part names, and the same palette slots.
+Design source: `refs/locked/hero_sheet.jpg` (side, front, back). Decisions: audit A2 (size) and A3 (design). The same bone names, part names and palette slots are used in all three hero rigs where the bone exists in the view.
+
+The built rig data is in `public/hairline/engine/anim/data/rig_hero_side.js`, `rig_hero_top.js` and `rig_hero_3d.js` (exported to `engine/content/rigs/*.json`). That data is the final word on each number. This section is the spec it must meet. The old JSON blocks in this section described the void 12 x 24 hero and were removed. The schema in section 3 did not change.
 
 ### 4.1 Shared palette slots
 
 | Slot | Hex | Use |
 |---|---|---|
-| OUT | `#1a1220` | outline |
+| OUT | `#1a1220` | outline, visor bezel, ear slots, chest slot |
 | SHELL_L | `#f2e6d0` | shell light |
 | SHELL_M | `#c9b79a` | shell mid |
-| SHELL_D | `#6e5f52` | shell dark, seams, pads |
-| VISOR | `#5ff3ff` | visor slit |
-| VISOR_C | `#e8ffff` | visor hot core |
+| SHELL_D | `#6e5f52` | shell dark, soles, hands, antenna collar, seams |
+| VISOR | `#5ff3ff` | visor panel |
+| VISOR_C | `#e8ffff` | visor bright core |
+| COPPER | `#d9772c` | antenna pipe |
 | ANT | `#ffb23d` | antenna tip |
 | ANT_C | `#fff3c8` | antenna tip core |
 | FLASH | `#ffffff` | hit flash |
 
-All nine are in the shared 16 of `ART_DIRECTION.md`. The hero shell ramp is `[SHELL_D, SHELL_M, SHELL_L]`. The hero never gets biome colours.
+All ten are in the shared 16 of `ART_DIRECTION.md` (`#d9772c` is the Fabrication copper). The shell ramp is `[SHELL_D, SHELL_M, SHELL_L]`. The hero never gets biome colours. The cuff band on the forearm uses SHELL_D; the sheet shows a grey-blue band, and no shared colour matches it.
 
 ### 4.2 Shared bone names
 
-`root`, `hip`, `torso`, `head`, `antenna`, `pack`, `shoulderN`, `upperArmN`, `foreArmN`, `thighN`, `shinN`, `footN`. `N` is `L` or `R` (side view: `N` = `near` or `far`; top view: left and right of aim). `weaponMount` is a mount on `foreArmR`. Top view adds four pad bones.
+`root`, `hip`, `torso`, `head`, `antenna` (two segments: `antenna` up, `antennaTip` forward), `shoulderN`, `upperArmN`, `foreArmN`, `handN`, `thighN`, `shinN`, `footN`. `N` is `L` or `R` (side view: `near` or `far`; top view: left and right of aim). `weaponMount` is a mount on the hand of the weapon arm.
+
+Removed from the old rig: `pack` (the sheet has no backpack) and the four pad bones of the top view.
 
 ### 4.3 Side rig (`hero_side`)
 
-Silhouette: 12 wide, 20 body, 4 antenna = 24 tall. Pad feet are 1 px high at the bottom (the F1 sheet shows four dark pads under the shell).
+Silhouette at rest: **20 px wide, 34 px tall.** Vertical stack (y up, feet at 0): legs 0 to 6, torso 6 to 16, head 16 to 30, antenna 30 to 34. (6 + 10 + 14 + 4 = 34.)
 
-Vertical stack (y up, feet at 0): pads 0 to 1, shins 1 to 3, thighs 3 to 5, hip at 5, torso 5 to 12, head 12 to 20, antenna 20 to 24.
+Part sizes are targets within 1 px. The overall 20 x 34 is fixed.
 
-Bone lengths (px): torso 7, head 8, antenna 4 (4 verlet points of 1 px), thigh 2, shin 2, foot 3, upper arm 3, fore arm 3.
+| Part | Bone | Primitive | Size (px) | Ramp | Bevel | Notes |
+|---|---|---|---|---|---|---|
+| legFar | thighFar, shinFar | rbox r 1 | 5 x 5 | SHELL_D, SHELL_M | edge 1 | block leg, behind |
+| soleFar | footFar | rbox | 6 x 1 | SHELL_D | flat | dark sole, toe 1 px forward |
+| armFar | upperArmFar, foreArmFar | capsule r 1.5 | 4 + 4 | SHELL_D, SHELL_M | sdf 1 | behind the torso |
+| torso | torso | rbox r 1.5 | 14 x 10 | SHELL_D, SHELL_M, SHELL_L | edge 1 | box, narrower than the head |
+| chestSlot | torso | rbox | 4 x 1 | OUT | flat | on the front half, upper third |
+| legNear | thighNear, shinNear | rbox r 1 | 5 x 5 | SHELL_M, SHELL_L | edge 1 | block leg, in front |
+| soleNear | footNear | rbox | 6 x 1 | SHELL_D | flat | |
+| head | head | rbox r 3 | 20 x 14 | SHELL_D, SHELL_M, SHELL_L | edge 1 | the largest part |
+| bezel | head | rbox r 1.5 | about 12 x 8 | OUT | flat | on the front half of the head (three-quarter pose of the sheet) |
+| visor | head | rbox r 1 | about 9 x 4 | VISOR | flat | emissive panel inside the bezel |
+| visorCore | head | rbox | about 4 x 2 | VISOR_C | flat | emissive bright core |
+| ear | head | rbox r 0.5 | 1 x 3 | OUT | flat | on the rear half of the head side |
+| collar | antenna | rbox | 3 x 1 | SHELL_D | flat | at the head top, a little behind centre |
+| pipeUp | antenna | capsule r 1 | len 3 | COPPER | sdf 1 | rises from the collar |
+| pipeFwd | antennaTip | capsule r 1 | len 3 | COPPER | sdf 1 | bends 90 degrees to the front |
+| tip | antennaTip (end) | rbox r 0.5 | 2 x 2 | ANT, ANT_C | flat | emissive, small light |
+| armNear | upperArmNear, foreArmNear | capsule r 1.5 | 4 + 4 | SHELL_M, SHELL_L | sdf 1 | in front of the torso |
+| cuffNear | foreArmNear | rbox | 3 x 1 | SHELL_D | flat | band near the wrist |
+| handNear | handNear | rbox r 0.5 | 3 x 3 | SHELL_D | flat | gripper; holds the weapon |
+
+Draw order, back to front: legFar, soleFar, armFar, torso, chestSlot, legNear, soleNear, head, bezel, visor, visorCore, ear, collar, pipeUp, pipeFwd, tip, armNear, cuffNear, handNear. `z` values are unique.
+
+Arms are always drawn. The old "stowed arms" rule is void. Shoulders sit at the torso top, 1 px inside the torso edge.
+
+Bone lengths (px): torso 10, head 14, antenna 3 + 3, thigh 3, shin 3, foot 5, upper arm 4, fore arm 4, hand 2.
 
 Joint limits (degrees from rest):
 
 | Bone | Limit | Why |
 |---|---|---|
-| hip | none; translates in y by -2 to +1 for bob and crouch | carrier body |
+| hip | none; translates in y by -3 to +2 for bob and crouch | carrier body |
 | torso | -12 to 12 | lean |
 | head | -15 to 15 | look and lag |
 | thigh | -50 to 50 | stride (rest points down) |
 | shin | -80 to 0 with `bend` +1 (knee back) | two-bone IK |
-| foot | -35 to 35 | pad tilt on slopes |
-| shoulder / upperArm | -170 to 170 | swing |
+| foot | -35 to 35 | sole tilt on slopes |
+| upperArm | -170 to 170 | swing |
 | foreArm | 0 to 140 | elbow |
-| antenna | verlet, no limit | secondary |
+| antenna | -25 to 25 at the base; the bend keeps 90 degrees within 20 | it is a stiff pipe |
 
-Arms are stowed inside the shell in idle (`when:"armed"`). They slide out of shoulder slots for attacks and skills. This keeps the 12 px silhouette clean for the 6x6 readability rule.
+Feet: legs use two-bone IK from `hip` to a foot target (foot planting on slopes). The legs are 6 px long. At the retuned run speed (about 190 px/s, see below) a 6-frame cycle at 24 fps covers about 47 px, so each step is about 24 px. A 6 px leg cannot cover that without sliding. The run clip is a fast shuffle with a strong body bob and arm swing. Foot sliding in stance is accepted. Game license: the carrier glides on its soles. Say it in the codex.
 
-Feet: legs use two-bone IK from `hip` to a foot target (foot planting on slopes). Run speed is 135 px/s [PROPOSED, `physics-animation.md` 13]. A 4 px leg cannot cover 17 px per step without sliding. The run clip therefore lifts the pads and skitters (6-frame cycle at 24 fps, 33.75 px per cycle at 135 px/s). Foot sliding in stance is accepted. Game license: pad-grip carriers glide on the surface. Say it in the codex.
-
-Parts (sizes in px, `at` in the bone frame):
-
-| Part | Bone | Primitive | Size | Ramp | z | Bevel | Notes |
-|---|---|---|---|---|---|---|---|
-| padFar x2 | footFar | ellipse 2x1 each at toe and heel | 2x1 | SHELL_D | 1 | flat | 2 of the 4 pads |
-| shinFar | shinFar | capsule r 0.75 | len 2 | SHELL_D | 2 | sdf 1 | dark |
-| thighFar | thighFar | capsule r 1 | len 2 | SHELL_D | 3 | sdf 1 | |
-| armFar | upperArmR/foreArmR | capsule r 1 | 3 + 3 | SHELL_M | 4 | sdf 1 | `armed` only |
-| pack | pack | rbox | 4x8, r 1 | SHELL_D, SHELL_M | 5 | edge 1 | behind the torso, fab kit |
-| torso | torso | rbox | 11x7, r 1.5 | SHELL_D, SHELL_M, SHELL_L | 6 | edge 1 | |
-| padNear x2 | footNear | ellipse 2x1 | 2x1 | SHELL_D | 7 | flat | |
-| shinNear | shinNear | capsule r 0.75 | len 2 | SHELL_M | 8 | sdf 1 | |
-| thighNear | thighNear | capsule r 1 | len 2 | SHELL_M | 9 | sdf 1 | |
-| head | head | rbox | 12x8, r 2 | SHELL_D, SHELL_M, SHELL_L | 10 | edge 1 | rounded square block |
-| seam | head | rbox | 12x1 at y 0 | SHELL_D | 11 | flat | head to torso seam |
-| visor | head | rbox | 6x2, r 0.5 at (2.5, 3.5) | VISOR | 12 | flat | emissive |
-| visorCore | head | rbox | 2x1 at (4.5, 3.5) | VISOR_C | 13 | flat | emissive hot core |
-| antenna | antenna | capsule r 0.5 | 4 | SHELL_D | 14 | flat | verlet chain, 1 px wide |
-| tip | antenna (end point) | ellipse 2x2 | 2x2 | ANT, ANT_C | 15 | flat | emissive |
-| armNear | upperArmL/foreArmL | capsule r 1 | 3 + 3 | SHELL_M, SHELL_L | 16 | sdf 1 | `armed` only |
-
-Emissive: `visor` (k 1.0), `visorCore` (k 1.5), `tip` (k 1.0, point light colour ANT, radius 6 px, no shadow). The visor light is a faint cyan, radius 8, k 0.4.
+Emissive: `visor` (k 1.0, with a faint cyan light, radius about 14, k 0.4, no shadow), `visorCore` (k 1.5), `tip` (k 1.0, point light colour ANT, radius about 10, no shadow). The light radii are the old ones times 20 / 12.
 
 Secondary parts:
-- Antenna: verlet, 4 points, stick 1 px, K = 4, damping 0.985, gravity 0.4 of body gravity (`physics-animation.md` 5, 13). Root pinned to the `head` top. Tip lags during runs. A spring fallback (k 200, ratio 0.6) is used on the lowest quality step.
-- Pack: spring on its angle, k 200, ratio 0.6, range +-6 degrees, driven by body acceleration.
+- Antenna: a stiff pipe on a spring, not a rope. Base angle spring k 200, ratio 0.6, range 25 degrees, driven by body acceleration. The tip lags and settles with one small overshoot. Tier C uses ratio 1.0 or more.
 - Head: spring lag, k 200, ratio 0.6.
+- Hands: 1 px lag behind the forearm on fast swings.
 
 Hurt and hit boxes (side):
-- Hurt: rect 12x18, bottom at y 0, centred (matches the `ART_DIRECTION.md` hitbox). The antenna and the top 2 px of the head are outside it on purpose.
-- Hurt, roll and crouch: rect 12x10, bottom at y 0. During roll i-frames (ticks 3 to 15 of 24 [PROPOSED]) the hurt box is disabled.
+- Collider (physics): about 14 x 28, bottom at y 0, centred (audit A2). The physics owner sets the final value.
+- Hurt: the same rect as the collider. The antenna and the head corners are outside it on purpose.
+- Hurt, roll and crouch: about 14 x 16, bottom at y 0. During roll i-frames the hurt box is disabled.
 - Hit: none on the body. Weapon boxes anchor at `weaponMount`.
 
-```json
-{
-  "schema": "hairline.rig/1",
-  "id": "hero_side",
-  "view": "side",
-  "axes": "x forward, y up, origin at feet centre",
-  "size": [12, 24],
-  "palette": { "OUT": "#1a1220", "SHELL_L": "#f2e6d0", "SHELL_M": "#c9b79a", "SHELL_D": "#6e5f52", "VISOR": "#5ff3ff", "VISOR_C": "#e8ffff", "ANT": "#ffb23d", "ANT_C": "#fff3c8", "FLASH": "#ffffff" },
-  "params": [ { "id": "armed", "def": 0, "min": 0, "max": 1 }, { "id": "squashX", "def": 1, "min": 0.6, "max": 1.4 }, { "id": "squashY", "def": 1, "min": 0.6, "max": 1.4 } ],
-  "bones": [
-    { "id": "root", "parent": null, "pos": [0, 0], "len": 0 },
-    { "id": "hip", "parent": "root", "pos": [0, 5], "len": 0 },
-    { "id": "torso", "parent": "hip", "pos": [0, 0], "len": 7, "dir": [0, 1], "lim": [-12, 12] },
-    { "id": "head", "parent": "torso", "pos": [0, 7], "len": 8, "dir": [0, 1], "lim": [-15, 15] },
-    { "id": "antenna", "parent": "head", "pos": [0, 8], "len": 4, "dir": [0, 1], "lim": [-40, 40] },
-    { "id": "pack", "parent": "torso", "pos": [-5, 3], "len": 8, "dir": [0, 1], "lim": [-6, 6] },
-    { "id": "thighNear", "parent": "hip", "pos": [-2, 0], "len": 2, "dir": [0, -1], "lim": [-50, 50], "ik": "two-bone", "bend": 1 },
-    { "id": "shinNear", "parent": "thighNear", "pos": [0, -2], "len": 2, "dir": [0, -1], "lim": [-80, 0] },
-    { "id": "footNear", "parent": "shinNear", "pos": [0, -2], "len": 3, "dir": [1, 0], "lim": [-35, 35] },
-    { "id": "thighFar", "parent": "hip", "pos": [2, 0], "len": 2, "dir": [0, -1], "lim": [-50, 50], "ik": "two-bone", "bend": 1 },
-    { "id": "shinFar", "parent": "thighFar", "pos": [0, -2], "len": 2, "dir": [0, -1], "lim": [-80, 0] },
-    { "id": "footFar", "parent": "shinFar", "pos": [0, -2], "len": 3, "dir": [1, 0], "lim": [-35, 35] },
-    { "id": "upperArmL", "parent": "torso", "pos": [1, 6], "len": 3, "dir": [0, -1], "lim": [-170, 170] },
-    { "id": "foreArmL", "parent": "upperArmL", "pos": [0, -3], "len": 3, "dir": [0, -1], "lim": [0, 140] },
-    { "id": "upperArmR", "parent": "torso", "pos": [-1, 6], "len": 3, "dir": [0, -1], "lim": [-170, 170] },
-    { "id": "foreArmR", "parent": "upperArmR", "pos": [0, -3], "len": 3, "dir": [0, -1], "lim": [0, 140], "mount": "weaponMount" }
-  ],
-  "parts": [
-    { "id": "padFar", "bone": "footFar", "prim": { "t": "ellipse", "r": [1, 0.5], "copies": [[0.5, -0.5], [2.5, -0.5]] }, "z": 1, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "shinFar", "bone": "shinFar", "prim": { "t": "capsule", "a": [0, 0], "b": [0, -2], "r": 0.75 }, "z": 2, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "thighFar", "bone": "thighFar", "prim": { "t": "capsule", "a": [0, 0], "b": [0, -2], "r": 1 }, "z": 3, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "armFar", "bone": "upperArmR", "prim": { "t": "capsule", "a": [0, 0], "b": [0, -3], "r": 1 }, "z": 4, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit", "when": "armed" },
-    { "id": "pack", "bone": "pack", "prim": { "t": "rbox", "size": [4, 8], "r": 1 }, "at": [0, 4], "z": 5, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "edge", "px": 1 }, "outline": "inherit" },
-    { "id": "torso", "bone": "torso", "prim": { "t": "rbox", "size": [11, 7], "r": 1.5 }, "at": [0, 3.5], "z": 6, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "edge", "px": 1 }, "outline": "inherit" },
-    { "id": "padNear", "bone": "footNear", "prim": { "t": "ellipse", "r": [1, 0.5], "copies": [[0.5, -0.5], [2.5, -0.5]] }, "z": 7, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "shinNear", "bone": "shinNear", "prim": { "t": "capsule", "a": [0, 0], "b": [0, -2], "r": 0.75 }, "z": 8, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "thighNear", "bone": "thighNear", "prim": { "t": "capsule", "a": [0, 0], "b": [0, -2], "r": 1 }, "z": 9, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "head", "bone": "head", "prim": { "t": "rbox", "size": [12, 8], "r": 2 }, "at": [0, 4], "z": 10, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "edge", "px": 1 }, "outline": "inherit" },
-    { "id": "seam", "bone": "head", "prim": { "t": "rbox", "size": [11, 1], "r": 0 }, "at": [0, 0.5], "z": 11, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "none" },
-    { "id": "visor", "bone": "head", "prim": { "t": "rbox", "size": [6, 2], "r": 0.5 }, "at": [2.5, 4.5], "z": 12, "mat": { "ramp": ["VISOR"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR", "k": 1.0, "light": { "color": "VISOR", "radius": 8, "k": 0.4, "shadow": false } }, "outline": "none" },
-    { "id": "visorCore", "bone": "head", "prim": { "t": "rbox", "size": [2, 1], "r": 0 }, "at": [4.5, 4.5], "z": 13, "mat": { "ramp": ["VISOR_C"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR_C", "k": 1.5 }, "outline": "none" },
-    { "id": "antenna", "bone": "antenna", "prim": { "t": "capsule", "a": [0, 0], "b": [0, 2], "r": 0.5 }, "z": 14, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "tip", "bone": "antenna", "prim": { "t": "ellipse", "r": [1, 1] }, "at": [0, 3], "z": 15, "mat": { "ramp": ["ANT", "ANT_C"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "ANT", "k": 1.0, "light": { "color": "ANT", "radius": 6, "k": 0.5, "shadow": false } }, "outline": "none" },
-    { "id": "armNear", "bone": "upperArmL", "prim": { "t": "capsule", "a": [0, 0], "b": [0, -3], "r": 1 }, "z": 16, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit", "when": "armed" }
-  ],
-  "chains": [
-    { "id": "antennaChain", "kind": "verlet", "root": "antenna", "n": 4, "stick": 1, "iters": 4, "damp": 0.985, "gravity": 0.4, "parts": ["antenna", "tip"] },
-    { "id": "packLag", "kind": "spring", "root": "pack", "n": 1, "stick": 0, "k": 200, "zeta": 0.6 },
-    { "id": "headLag", "kind": "spring", "root": "head", "n": 1, "stick": 0, "k": 200, "zeta": 0.6 }
-  ],
-  "boxes": {
-    "hurt": [
-      { "id": "stand", "shape": "rect", "bone": "root", "at": [0, 9], "size": [12, 18], "state": "always" },
-      { "id": "low", "shape": "rect", "bone": "root", "at": [0, 5], "size": [12, 10], "state": "roll" }
-    ],
-    "hit": []
-  },
-  "clips": [
-    { "id": "idle", "frames": 8, "fps": 12, "loop": true },
-    { "id": "run", "frames": 6, "fps": 24, "loop": true, "events": [{ "f": 0, "e": "step" }, { "f": 3, "e": "step" }] },
-    { "id": "run_start", "frames": 3, "fps": 24, "loop": false },
-    { "id": "run_stop", "frames": 3, "fps": 24, "loop": false },
-    { "id": "jump_up", "frames": 3, "fps": 12, "loop": false },
-    { "id": "jump_apex", "frames": 2, "fps": 12, "loop": true },
-    { "id": "fall", "frames": 2, "fps": 12, "loop": true },
-    { "id": "land", "frames": 4, "fps": 30, "loop": false, "events": [{ "f": 0, "e": "dust" }] },
-    { "id": "air_hop", "frames": 6, "fps": 30, "loop": false },
-    { "id": "roll", "frames": 12, "fps": 30, "loop": false, "events": [{ "f": 2, "e": "iframes_on" }, { "f": 7, "e": "iframes_off" }] },
-    { "id": "attack1", "frames": 10, "fps": 30, "loop": false, "events": [{ "f": 3, "e": "hit_on" }, { "f": 6, "e": "hit_off" }, { "f": 7, "e": "cancel_window" }] },
-    { "id": "attack2", "frames": 10, "fps": 30, "loop": false, "events": [{ "f": 3, "e": "hit_on" }, { "f": 6, "e": "hit_off" }, { "f": 7, "e": "cancel_window" }] },
-    { "id": "attack3", "frames": 14, "fps": 30, "loop": false, "events": [{ "f": 5, "e": "hit_on" }, { "f": 9, "e": "hit_off" }] },
-    { "id": "parry", "frames": 8, "fps": 30, "loop": false, "events": [{ "f": 1, "e": "parry_on" }, { "f": 5, "e": "parry_off" }] },
-    { "id": "skill_cast", "frames": 12, "fps": 30, "loop": false },
-    { "id": "wall_cling", "frames": 2, "fps": 12, "loop": true, "note": "needs the wall-cling ability" },
-    { "id": "hurt", "frames": 6, "fps": 30, "loop": false },
-    { "id": "die", "frames": 14, "fps": 24, "loop": false, "note": "carrier is scrapped; parts scatter as debris" },
-    { "id": "print_in", "frames": 12, "fps": 24, "loop": false, "note": "carrier prints in at a port, built line by line" }
-  ]
-}
-```
+Movement numbers: the old hero was 24 px tall. The new one is 34 px, a factor of 1.42. Audit A2 scales jump, run and roll by about 1.4 so the feel per body height stays. Old run 135 px/s becomes about 190. Old held jump 48 px becomes about 67. The physics owner sets the final numbers and records them in `public/hairline/engine/API.md`.
+
+Clips (unchanged list and events; the poses are rebuilt for the new parts):
+
+| Clip | Frames | fps | Loop | Events |
+|---|---|---|---|---|
+| idle | 8 | 12 | yes | |
+| run | 6 | 24 | yes | step at 0 and 3 |
+| run_start, run_stop | 3 | 24 | no | |
+| jump_up | 3 | 12 | no | |
+| jump_apex, fall | 2 | 12 | yes | |
+| land | 4 | 30 | no | dust at 0 |
+| air_hop | 6 | 30 | no | |
+| roll | 12 | 30 | no | iframes_on at 2, iframes_off at 7 |
+| attack1, attack2 | 10 | 30 | no | hit_on 3, hit_off 6, cancel_window 7 |
+| attack3 | 14 | 30 | no | hit_on 5, hit_off 9 |
+| parry | 8 | 30 | no | parry_on 1, parry_off 5 |
+| skill_cast | 12 | 30 | no | |
+| wall_cling | 2 | 12 | yes | needs the cling ability |
+| hurt | 6 | 30 | no | |
+| die | 14 | 24 | no | carrier is scrapped; parts scatter |
+| print_in | 12 | 24 | no | carrier prints in at a port, line by line |
+
+Roll: the big head cannot tuck into a ball. The roll is a low forward tumble: the body pitches forward, the head leads, the arms fold in. The silhouette stays under 20 px tall for the i-frame ticks.
 
 ### 4.4 Top-down rig (`hero_top`)
 
-Footprint 12x12 plus a 2 px lean for height. Parts keep the side-rig names where they exist (`torso`, `head`, `pack`, `antenna`, `foot*`, arms).
+**20 px wide** (across the aim). Parts keep the side-rig names where they exist.
 
-Height rule: screen offset = `-z * 0.33` px on screen y (so z 6 gives about 2 px). This is the "2 px lean" of `ART_DIRECTION.md` section 2. Heights (z): pads 0, torso 3, pack 4, arms 4, head 6, antenna base 6, tip 8.
+Height rule: screen offset = `-z * 0.33` px on screen y. Heights (z): soles 0, torso 4, arms 5, head 9, antenna tip 11. So the head sits about 3 px up-screen of the feet. This is the lean.
 
-Facings: 8, set by aim. Index 0 is east, then clockwise on screen: E, SE, S, SW, W, NW, N, NE. The rig is built in the aim-local frame and rotated by 45 degrees times the index. Walk direction does not set the facing; aim does. Legs are four pads at the corners of the 12x12 footprint. They peek out from under the 10x10 shell. They shuffle (skitter in and out by 1 px) in the walk clip.
+Facings: 8, set by aim. Index 0 is east, then clockwise on screen: E, SE, S, SW, W, NW, N, NE. The rig is built in the aim-local frame (+x forward) and rotated by 45 degrees times the index. Walk direction does not set the facing; aim does.
 
 How parts read from above (it is a plan view):
-- `torso`: 10x10 rounded box, the top of the shell.
-- `head`: 8x8 rounded box on top, shifted 0.5 px forward. It carries the visor slit on its forward edge. The slit is 6x2 when it faces N or S, 2x6 when it faces E or W, and a 3-step staircase on diagonals (the SDF rotation handles it).
-- `pack`: 4x8 box on the rear half, z 4. It shows above the torso edge when the hero faces away from the camera (N, NE, NW), and hides under the head when it faces S.
-- `antenna`: a 2x2 amber dot with glow, drawn last, at the head centre, z 8. It moves on screen only by the lean and the verlet lag. The verlet chain here is a 2-point lag (the dot lags 0 to 1 px opposite to the motion).
 
-Palette: the same nine slots as 4.1.
+| Part | Size (px, along aim x across aim) | Colour | Notes |
+|---|---|---|---|
+| soles x2 | 5 x 4 each | SHELL_D | under the torso; they step out 2 px front and back in the walk clip |
+| torso | 10 x 14 | SHELL_D, SHELL_M | mostly hidden under the head |
+| arms x2 | 3 wide, at y -9 and +9 | SHELL_M, SHELL_L | at the sides; they swing forward in attacks |
+| hands x2 | 3 x 3 | SHELL_D | peek out in front of the head when the arms swing |
+| head | 14 x 20, r 3 | SHELL_D, SHELL_M, SHELL_L | the main shape; edge bevel 1 px |
+| visor strip | 2 x 12 on the forward edge | VISOR, core VISOR_C 1 x 6 | the panel seen from above; emissive |
+| ears | 3 x 1 on each side edge | OUT | |
+| antenna pipe | 4 x 2, from the head centre forward | COPPER | the bent pipe seen from above |
+| tip | 2 x 2 at the pipe end | ANT, ANT_C | emissive, drawn last |
 
-Joint limits: `torso` yaw -30 to 30 (twist toward the aim), `head` yaw -45 to 45, arms as in the side rig (swing in the ground plane, the `rot` unit is yaw), pads translate 0 to 1 px.
+Facing table (data the engine derives):
 
-Hurt: circle r 4 at the centre. Roll: same circle, disabled during i-frames. Hit: none on the body.
+| Index | Facing | Visor strip | Notes |
+|---|---|---|---|
+| 0 | E | right edge of the head | |
+| 1 | SE | lower right corner, stair-stepped | |
+| 2 | S | bottom edge | camera sees the face side |
+| 3 | SW | lower left corner | |
+| 4 | W | left edge | |
+| 5, 6, 7 | NW, N, NE | upper edge, drawn 1 px thinner | the lean hides part of it |
 
-```json
-{
-  "schema": "hairline.rig/1",
-  "id": "hero_top",
-  "view": "top",
-  "axes": "aim-local: +x forward, +y right, z up; rig turned to 8 facings",
-  "size": [12, 14],
-  "facings": 8,
-  "palette": { "OUT": "#1a1220", "SHELL_L": "#f2e6d0", "SHELL_M": "#c9b79a", "SHELL_D": "#6e5f52", "VISOR": "#5ff3ff", "VISOR_C": "#e8ffff", "ANT": "#ffb23d", "ANT_C": "#fff3c8", "FLASH": "#ffffff" },
-  "params": [ { "id": "armed", "def": 0, "min": 0, "max": 1 }, { "id": "leanPx", "def": 0.33, "min": 0, "max": 0.5 } ],
-  "bones": [
-    { "id": "root", "parent": null, "pos": [0, 0, 0], "len": 0 },
-    { "id": "hip", "parent": "root", "pos": [0, 0, 0], "len": 0 },
-    { "id": "torso", "parent": "hip", "pos": [0, 0, 3], "len": 0, "lim": [-30, 30] },
-    { "id": "head", "parent": "torso", "pos": [0.5, 0, 3], "len": 0, "lim": [-45, 45] },
-    { "id": "antenna", "parent": "head", "pos": [0, 0, 2], "len": 2, "dir": [0, 0, 1] },
-    { "id": "pack", "parent": "torso", "pos": [-3.5, 0, 1], "len": 0, "lim": [-6, 6] },
-    { "id": "footFL", "parent": "root", "pos": [5, -5, 0], "len": 0, "lim": [0, 1] },
-    { "id": "footFR", "parent": "root", "pos": [5, 5, 0], "len": 0, "lim": [0, 1] },
-    { "id": "footBL", "parent": "root", "pos": [-5, -5, 0], "len": 0, "lim": [0, 1] },
-    { "id": "footBR", "parent": "root", "pos": [-5, 5, 0], "len": 0, "lim": [0, 1] },
-    { "id": "upperArmL", "parent": "torso", "pos": [1, -5, 1], "len": 3, "dir": [1, 0, 0], "lim": [-170, 170] },
-    { "id": "foreArmL", "parent": "upperArmL", "pos": [3, 0, 0], "len": 3, "dir": [1, 0, 0], "lim": [0, 140] },
-    { "id": "upperArmR", "parent": "torso", "pos": [1, 5, 1], "len": 3, "dir": [1, 0, 0], "lim": [-170, 170] },
-    { "id": "foreArmR", "parent": "upperArmR", "pos": [3, 0, 0], "len": 3, "dir": [1, 0, 0], "lim": [0, 140], "mount": "weaponMount" }
-  ],
-  "parts": [
-    { "id": "padFL", "bone": "footFL", "prim": { "t": "rbox", "size": [2, 2], "r": 0.5 }, "z": 0, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "padFR", "bone": "footFR", "prim": { "t": "rbox", "size": [2, 2], "r": 0.5 }, "z": 0, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "padBL", "bone": "footBL", "prim": { "t": "rbox", "size": [2, 2], "r": 0.5 }, "z": 0, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "padBR", "bone": "footBR", "prim": { "t": "rbox", "size": [2, 2], "r": 0.5 }, "z": 0, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "torso", "bone": "torso", "prim": { "t": "rbox", "size": [10, 10], "r": 2 }, "z": 3, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "edge", "px": 1 }, "outline": "inherit" },
-    { "id": "pack", "bone": "pack", "prim": { "t": "rbox", "size": [4, 8], "r": 1 }, "z": 4, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "edge", "px": 1 }, "outline": "inherit" },
-    { "id": "armL", "bone": "upperArmL", "prim": { "t": "capsule", "a": [0, 0], "b": [6, 0], "r": 1 }, "z": 4, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit", "when": "armed" },
-    { "id": "armR", "bone": "upperArmR", "prim": { "t": "capsule", "a": [0, 0], "b": [6, 0], "r": 1 }, "z": 4, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit", "when": "armed" },
-    { "id": "head", "bone": "head", "prim": { "t": "rbox", "size": [8, 8], "r": 2 }, "z": 6, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "edge", "px": 1 }, "outline": "inherit" },
-    { "id": "visor", "bone": "head", "prim": { "t": "rbox", "size": [2, 6], "r": 0.5 }, "at": [3, 0], "z": 7, "mat": { "ramp": ["VISOR"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR", "k": 1.0, "light": { "color": "VISOR", "radius": 8, "k": 0.4, "shadow": false } }, "outline": "none" },
-    { "id": "visorCore", "bone": "head", "prim": { "t": "rbox", "size": [1, 2], "r": 0 }, "at": [3.5, 0], "z": 8, "mat": { "ramp": ["VISOR_C"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR_C", "k": 1.5 }, "outline": "none" },
-    { "id": "tip", "bone": "antenna", "prim": { "t": "ellipse", "r": [1, 1] }, "z": 9, "mat": { "ramp": ["ANT", "ANT_C"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "ANT", "k": 1.0, "light": { "color": "ANT", "radius": 6, "k": 0.5, "shadow": false } }, "outline": "none" }
-  ],
-  "chains": [
-    { "id": "tipLag", "kind": "spring", "root": "antenna", "n": 1, "stick": 0, "k": 200, "zeta": 0.6 },
-    { "id": "packLag", "kind": "spring", "root": "pack", "n": 1, "stick": 0, "k": 200, "zeta": 0.6 }
-  ],
-  "boxes": {
-    "hurt": [ { "id": "body", "shape": "circle", "bone": "root", "at": [0, 0], "r": 4, "state": "always" } ],
-    "hit": []
-  },
-  "clips": [
-    { "id": "idle", "frames": 6, "fps": 12, "loop": true },
-    { "id": "walk", "frames": 6, "fps": 24, "loop": true, "events": [{ "f": 0, "e": "step" }, { "f": 3, "e": "step" }] },
-    { "id": "roll", "frames": 12, "fps": 30, "loop": false, "events": [{ "f": 2, "e": "iframes_on" }, { "f": 7, "e": "iframes_off" }] },
-    { "id": "attack1", "frames": 10, "fps": 30, "loop": false, "events": [{ "f": 3, "e": "hit_on" }, { "f": 6, "e": "hit_off" }, { "f": 7, "e": "cancel_window" }] },
-    { "id": "attack2", "frames": 10, "fps": 30, "loop": false, "events": [{ "f": 3, "e": "hit_on" }, { "f": 6, "e": "hit_off" }, { "f": 7, "e": "cancel_window" }] },
-    { "id": "attack3", "frames": 14, "fps": 30, "loop": false, "events": [{ "f": 5, "e": "hit_on" }, { "f": 9, "e": "hit_off" }] },
-    { "id": "parry", "frames": 8, "fps": 30, "loop": false, "events": [{ "f": 1, "e": "parry_on" }, { "f": 5, "e": "parry_off" }] },
-    { "id": "skill_cast", "frames": 12, "fps": 30, "loop": false },
-    { "id": "hurt", "frames": 6, "fps": 30, "loop": false },
-    { "id": "die", "frames": 14, "fps": 24, "loop": false },
-    { "id": "print_in", "frames": 12, "fps": 24, "loop": false }
-  ]
-}
-```
+The visor light casts a small cyan pool forward on the floor, so the aim reads in every facing. The antenna pipe also points along the aim.
 
-Facing table (data the engine derives; shown for review):
+Hurt: circle about r 7 at the centre (the old r 4 times 20 / 12). Wall radius about 8. The physics owner sets the final values. Roll: same circle, disabled during i-frames.
 
-| Index | Facing | Visor slit | Pack | Notes |
-|---|---|---|---|---|
-| 0 | E | 2x6 at right edge of head | left of torso, shows | |
-| 1 | SE | 3-step diagonal, lower right | upper left | |
-| 2 | S | 6x2 at bottom edge | hidden under head | camera sees the face |
-| 3 | SW | diagonal, lower left | upper right | |
-| 4 | W | 2x6 at left edge | right of torso | |
-| 5 | NW | not visible (slit faces away) | lower right, shows | rim light only |
-| 6 | N | not visible | lower edge, shows | |
-| 7 | NE | not visible | lower left, shows | |
-
-For N, NW and NE the slit is on the far edge of the head and is hidden by the head's own top. The visor light still casts a small cyan pool forward on the floor, so the aim reads. This follows plan-view rules in `research/topdown-view.md` (not re-checked here).
+Clips: idle (6 at 12 fps, loop), walk (6 at 24, loop, step at 0 and 3), roll (12 at 30, iframes 2 to 7), attack1 and attack2 (10 at 30), attack3 (14 at 30), parry (8 at 30), skill_cast (12 at 30), hurt (6 at 30), die (14 at 24), print_in (12 at 24). Events as in the side rig.
 
 ### 4.5 3D rig (`hero_3d`)
 
-About 14 px wide with arm sleeves, 12 px with arms stowed. 24 px tall. The parts match the side rig, now as low-poly rounded boxes. Rendering uses the same low-res target, orthographic camera, no MSAA, outline from depth and normal jumps, world-space dither (`ART_DIRECTION.md` 4).
-
-Bones: as the side rig, plus `pelvis` (hip), `spine` is the `torso`. Each leg has `thigh`, `shin`, `foot`. Each arm has `shoulder`, `upperArm`, `foreArm`. 3D limits use three axes (`lim3`): hinge limits as in the side rig about x, plus a yaw (y) and roll (z) for the hips and shoulders.
+**24 px wide, about 41 px tall** (the side sizes times 1.2). The parts match the side rig as low-poly rounded boxes. Rendering uses the same low-res target, orthographic camera, no MSAA, outline from depth and normal jumps, world-space dither in the step bands only (A4).
 
 Parts and sizes (x by y by z, in px):
 
 | Part | Bone | Primitive | Size | Ramp |
 |---|---|---|---|---|
-| pads x4 | foot* | box3 r 0.4 | 2x1x2 | SHELL_D |
-| shin x2 | shin* | capsule3 r 0.75 | len 2 | SHELL_D, SHELL_M |
-| thigh x2 | thigh* | capsule3 r 1 | len 2 | SHELL_D, SHELL_M |
-| torso | torso | box3 r 1 | 10x7x8 | SHELL_D, SHELL_M, SHELL_L |
-| sleeves x2 | shoulder* | box3 r 0.5 | 1x4x4 at x +-6.5 | SHELL_M |
-| pack | pack | box3 r 1 | 6x8x3 at z +5.5 | SHELL_D, SHELL_M |
-| head | head | box3 r 2 | 10x8x8 | SHELL_D, SHELL_M, SHELL_L |
-| visor | head | box3 r 0.3 | 6x2x1 at z -4 (front face) | VISOR (emissive) |
-| visorCore | head | box3 | 2x1x1 at z -4.2 | VISOR_C (emissive) |
-| antenna | antenna | capsule3 r 0.5 | len 4 | SHELL_D |
-| tip | antenna end | sphere r 1 | | ANT, ANT_C (emissive + light) |
-| arms x2 | upperArm*, foreArm* | capsule3 r 1 | 3 + 3 | SHELL_M, SHELL_L (`armed` only) |
+| legs x2 | thigh*, shin* | box3 r 1 | 6 x 6 x 7 | SHELL_D, SHELL_M |
+| soles x2 | foot* | box3 | 6 x 1 x 8 | SHELL_D |
+| torso | torso | box3 r 1.5 | 17 x 12 x 12 | SHELL_D, SHELL_M, SHELL_L |
+| chestSlot | torso | box3 | 5 x 1 x 1 on the front face | OUT |
+| arms x2 | upperArm*, foreArm* | capsule3 r 2 | 5 + 5 | SHELL_M, SHELL_L |
+| cuffs x2 | foreArm* | box3 | 4 x 1 x 4 | SHELL_D |
+| hands x2 | hand* | box3 r 0.5 | 4 x 4 x 4 | SHELL_D |
+| head | head | box3 r 3 | 24 x 17 x 17 | SHELL_D, SHELL_M, SHELL_L |
+| bezel | head | box3 r 1.5 | 19 x 10 x 1 on the front face | OUT |
+| visor | head | box3 r 1 | 14 x 5 x 1 | VISOR (emissive) |
+| visorCore | head | box3 | 7 x 2 x 1 | VISOR_C (emissive) |
+| ears x2 | head | box3 | 1 x 4 x 2 on the side faces | OUT |
+| collar | antenna | box3 | 4 x 1 x 4 | SHELL_D |
+| pipeUp | antenna | capsule3 r 1.2 | len 4 | COPPER |
+| pipeFwd | antennaTip | capsule3 r 1.2 | len 4 toward -z | COPPER |
+| tip | antennaTip end | sphere r 1.5 | | ANT, ANT_C (emissive + light) |
+| backPort | torso | box3 | 4 x 3 x 1 on the back face | OUT |
 
-Normals come from the rounded-box SDF gradient (`bevel.mode: "sdf"`, `px` 1). The visor is a flat emissive face, not a hole. Hurt: capsule r 4, height 16 (from y 2 to y 18), centred on the root axis. Roll: capsule r 4, height 8; disabled during i-frames.
+Stack: legs 0 to 7, torso 7 to 19, head 19 to 36, antenna 36 to 41.
 
-Secondary: antenna verlet in 3D (4 points, stick 1, K 4, damping 0.985), pack and head springs as in the side rig.
+Bones: as the side rig, with `L` and `R` limbs and `shoulder*` bones. 3D limits use three axes (`lim3`): hinge limits as in the side rig about x, plus a yaw (y) and roll (z) for the hips and shoulders.
 
-```json
-{
-  "schema": "hairline.rig/1",
-  "id": "hero_3d",
-  "view": "3d",
-  "axes": "right-handed; x right, y up, z toward viewer; model faces -z; origin at feet centre",
-  "size": [14, 24, 8],
-  "palette": { "OUT": "#1a1220", "SHELL_L": "#f2e6d0", "SHELL_M": "#c9b79a", "SHELL_D": "#6e5f52", "VISOR": "#5ff3ff", "VISOR_C": "#e8ffff", "ANT": "#ffb23d", "ANT_C": "#fff3c8", "FLASH": "#ffffff" },
-  "params": [ { "id": "armed", "def": 0, "min": 0, "max": 1 } ],
-  "bones": [
-    { "id": "root", "parent": null, "pos": [0, 0, 0], "len": 0 },
-    { "id": "hip", "parent": "root", "pos": [0, 5, 0], "len": 0 },
-    { "id": "torso", "parent": "hip", "pos": [0, 0, 0], "len": 7, "dir": [0, 1, 0], "lim3": { "x": [-12, 12], "y": [-30, 30], "z": [-12, 12] } },
-    { "id": "head", "parent": "torso", "pos": [0, 7, 0], "len": 8, "dir": [0, 1, 0], "lim3": { "x": [-15, 15], "y": [-60, 60], "z": [-10, 10] } },
-    { "id": "antenna", "parent": "head", "pos": [0, 8, 0], "len": 4, "dir": [0, 1, 0], "lim3": { "x": [-40, 40], "z": [-40, 40] } },
-    { "id": "pack", "parent": "torso", "pos": [0, 3, 5.5], "len": 8, "dir": [0, 1, 0], "lim3": { "x": [-6, 6] } },
-    { "id": "thighL", "parent": "hip", "pos": [-2.5, 0, 0], "len": 2, "dir": [0, -1, 0], "lim3": { "x": [-50, 50], "y": [-20, 20], "z": [-15, 15] }, "ik": "two-bone", "bend": 1 },
-    { "id": "shinL", "parent": "thighL", "pos": [0, -2, 0], "len": 2, "dir": [0, -1, 0], "lim3": { "x": [-80, 0] } },
-    { "id": "footL", "parent": "shinL", "pos": [0, -2, 0], "len": 3, "dir": [0, 0, -1], "lim3": { "x": [-35, 35] } },
-    { "id": "thighR", "parent": "hip", "pos": [2.5, 0, 0], "len": 2, "dir": [0, -1, 0], "lim3": { "x": [-50, 50], "y": [-20, 20], "z": [-15, 15] }, "ik": "two-bone", "bend": 1 },
-    { "id": "shinR", "parent": "thighR", "pos": [0, -2, 0], "len": 2, "dir": [0, -1, 0], "lim3": { "x": [-80, 0] } },
-    { "id": "footR", "parent": "shinR", "pos": [0, -2, 0], "len": 3, "dir": [0, 0, -1], "lim3": { "x": [-35, 35] } },
-    { "id": "shoulderL", "parent": "torso", "pos": [-6, 6, 0], "len": 0 },
-    { "id": "upperArmL", "parent": "shoulderL", "pos": [0, 0, 0], "len": 3, "dir": [0, -1, 0], "lim3": { "x": [-170, 170], "z": [-90, 90] } },
-    { "id": "foreArmL", "parent": "upperArmL", "pos": [0, -3, 0], "len": 3, "dir": [0, -1, 0], "lim3": { "x": [0, 140] } },
-    { "id": "shoulderR", "parent": "torso", "pos": [6, 6, 0], "len": 0 },
-    { "id": "upperArmR", "parent": "shoulderR", "pos": [0, 0, 0], "len": 3, "dir": [0, -1, 0], "lim3": { "x": [-170, 170], "z": [-90, 90] } },
-    { "id": "foreArmR", "parent": "upperArmR", "pos": [0, -3, 0], "len": 3, "dir": [0, -1, 0], "lim3": { "x": [0, 140] }, "mount": "weaponMount" }
-  ],
-  "parts": [
-    { "id": "padsL", "bone": "footL", "prim": { "t": "box3", "size": [2, 1, 2], "r": 0.4, "copies": [[0, -0.5, -0.5], [0, -0.5, -2.5]] }, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "sdf", "px": 0.5 }, "outline": "inherit" },
-    { "id": "padsR", "bone": "footR", "prim": { "t": "box3", "size": [2, 1, 2], "r": 0.4, "copies": [[0, -0.5, -0.5], [0, -0.5, -2.5]] }, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "sdf", "px": 0.5 }, "outline": "inherit" },
-    { "id": "shinL", "bone": "shinL", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, -2, 0], "r": 0.75 }, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "shinR", "bone": "shinR", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, -2, 0], "r": 0.75 }, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "thighL", "bone": "thighL", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, -2, 0], "r": 1 }, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "thighR", "bone": "thighR", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, -2, 0], "r": 1 }, "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "torso", "bone": "torso", "prim": { "t": "box3", "size": [10, 7, 8], "r": 1 }, "at": [0, 3.5, 0], "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "sleeveL", "bone": "shoulderL", "prim": { "t": "box3", "size": [1, 4, 4], "r": 0.5 }, "at": [-0.5, -1, 0], "mat": { "ramp": ["SHELL_M"] }, "bevel": { "mode": "sdf", "px": 0.5 }, "outline": "inherit" },
-    { "id": "sleeveR", "bone": "shoulderR", "prim": { "t": "box3", "size": [1, 4, 4], "r": 0.5 }, "at": [0.5, -1, 0], "mat": { "ramp": ["SHELL_M"] }, "bevel": { "mode": "sdf", "px": 0.5 }, "outline": "inherit" },
-    { "id": "pack", "bone": "pack", "prim": { "t": "box3", "size": [6, 8, 3], "r": 1 }, "at": [0, 4, 0], "mat": { "ramp": ["SHELL_D", "SHELL_M"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "head", "bone": "head", "prim": { "t": "box3", "size": [10, 8, 8], "r": 2 }, "at": [0, 4, 0], "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit" },
-    { "id": "visor", "bone": "head", "prim": { "t": "box3", "size": [6, 2, 1], "r": 0.3 }, "at": [0, 4.5, -4], "mat": { "ramp": ["VISOR"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR", "k": 1.0, "light": { "color": "VISOR", "radius": 8, "k": 0.4, "shadow": false } }, "outline": "none" },
-    { "id": "visorCore", "bone": "head", "prim": { "t": "box3", "size": [2, 1, 1], "r": 0 }, "at": [1, 4.5, -4.2], "mat": { "ramp": ["VISOR_C"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR_C", "k": 1.5 }, "outline": "none" },
-    { "id": "antenna", "bone": "antenna", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, 2, 0], "r": 0.5 }, "mat": { "ramp": ["SHELL_D"] }, "bevel": { "mode": "flat" }, "outline": "inherit" },
-    { "id": "tip", "bone": "antenna", "prim": { "t": "sphere", "r": 1 }, "at": [0, 3, 0], "mat": { "ramp": ["ANT", "ANT_C"] }, "bevel": { "mode": "sdf", "px": 1 }, "emissive": { "slot": "ANT", "k": 1.0, "light": { "color": "ANT", "radius": 6, "k": 0.5, "shadow": false } }, "outline": "none" },
-    { "id": "armL", "bone": "upperArmL", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, -3, 0], "r": 1 }, "mat": { "ramp": ["SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit", "when": "armed" },
-    { "id": "armR", "bone": "upperArmR", "prim": { "t": "capsule3", "a": [0, 0, 0], "b": [0, -3, 0], "r": 1 }, "mat": { "ramp": ["SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 }, "outline": "inherit", "when": "armed" }
-  ],
-  "chains": [
-    { "id": "antennaChain", "kind": "verlet", "root": "antenna", "n": 4, "stick": 1, "iters": 4, "damp": 0.985, "gravity": 0.4, "parts": ["antenna", "tip"] },
-    { "id": "packLag", "kind": "spring", "root": "pack", "n": 1, "stick": 0, "k": 200, "zeta": 0.6 },
-    { "id": "headLag", "kind": "spring", "root": "head", "n": 1, "stick": 0, "k": 200, "zeta": 0.6 }
-  ],
-  "boxes": {
-    "hurt": [
-      { "id": "stand", "shape": "capsule", "bone": "root", "at": [0, 2, 0], "size": [16], "r": 4, "state": "always" },
-      { "id": "low", "shape": "capsule", "bone": "root", "at": [0, 2, 0], "size": [8], "r": 4, "state": "roll" }
-    ],
-    "hit": []
-  },
-  "clips": [
-    { "id": "idle", "frames": 8, "fps": 12, "loop": true },
-    { "id": "walk", "frames": 6, "fps": 24, "loop": true, "events": [{ "f": 0, "e": "step" }, { "f": 3, "e": "step" }] },
-    { "id": "hop", "frames": 8, "fps": 30, "loop": false, "events": [{ "f": 0, "e": "dust" }] },
-    { "id": "roll", "frames": 12, "fps": 30, "loop": false, "events": [{ "f": 2, "e": "iframes_on" }, { "f": 7, "e": "iframes_off" }] },
-    { "id": "attack1", "frames": 10, "fps": 30, "loop": false, "events": [{ "f": 3, "e": "hit_on" }, { "f": 6, "e": "hit_off" }, { "f": 7, "e": "cancel_window" }] },
-    { "id": "attack2", "frames": 10, "fps": 30, "loop": false, "events": [{ "f": 3, "e": "hit_on" }, { "f": 6, "e": "hit_off" }, { "f": 7, "e": "cancel_window" }] },
-    { "id": "attack3", "frames": 14, "fps": 30, "loop": false, "events": [{ "f": 5, "e": "hit_on" }, { "f": 9, "e": "hit_off" }] },
-    { "id": "parry", "frames": 8, "fps": 30, "loop": false, "events": [{ "f": 1, "e": "parry_on" }, { "f": 5, "e": "parry_off" }] },
-    { "id": "skill_cast", "frames": 12, "fps": 30, "loop": false },
-    { "id": "hurt", "frames": 6, "fps": 30, "loop": false },
-    { "id": "die", "frames": 14, "fps": 24, "loop": false },
-    { "id": "print_in", "frames": 12, "fps": 24, "loop": false }
-  ]
-}
-```
+Normals come from the rounded-box SDF gradient (`bevel.mode: "sdf"`, `px` 1). The visor is a flat emissive face, not a hole. Hurt: capsule r 8, from y 3 to y 33, centred on the root axis. Roll: capsule r 8, height 16; disabled during i-frames. The hero casts a shadow in the solid view (audit L7).
+
+Secondary: antenna spring in two axes, head spring, as in the side rig.
+
+Clips: as the top-down list, with `hop` (8 at 30, dust at 0) added and `idle` at 8 frames.
 
 ## 5. Enemy rigs
 
@@ -796,20 +623,22 @@ Hurt volumes: `core` capsule r 8, height 120. Damage taken only when param `expo
 
 Run by the rig loader and the rig viewer tool:
 1. Every `parent` exists and the bone list is in parent-first order.
-2. Hero side: the rest-pose silhouette is exactly 12 px wide and 24 px tall (20 body + 4 antenna). Hero top: footprint 12x12 at rest, plus lean at most 2 px. Hero 3D: width 12 with arms stowed, 14 with sleeves.
+2. Hero side: the rest-pose silhouette is 20 px wide and 34 px tall, each within 1 px (30 body + 4 antenna). Hero top: 20 px across the aim at rest, lean at most 3 px. Hero 3D: 24 px wide within 1 px. (Audit A2. The old 12 x 24 check is void.)
 3. Every colour is in the palette block, and each palette is a subset of the biome palette plus the shared 16 (`ART_DIRECTION.md` never-do 4). The E3 and boss colours come from the B2 and B3 lists above.
 4. No pose in a clip leaves `lim` or `lim3`.
-5. Hero silhouette test: at 6x6 px the hero reads as a cream square with one amber pixel on top. No enemy passes that test.
+5. Hero silhouette test: at a quarter of its size the hero reads as a cream block with a cyan bar and one amber pixel on top. No enemy passes that test. The hero has a visor panel at least 8 px wide, two arms and two legs, and no part named `pack` or `pad*` (audit A3).
 6. Enemy silhouette test: no enemy has a bounding-box fill above 85% with straight edges, and none has an antenna.
 7. Loop check: for each `loop: true` clip, the last pose matches the first within 1 degree per joint (`physics-animation.md` 11).
-8. Compare tool: draw each rig at rest beside the F1 mockup crop and report IoU. A target of 0.8 or more for the silhouette is a starting value [PROPOSED].
+8. Compare tool: draw each rig at rest beside the crop of its locked reference (`refs/locked/hero_sheet.jpg` left figure for the side rig, front figure for the 3D rig; the enemy and boss sheets for the others), scaled to the rig size, and report IoU. A target of 0.8 or more for the silhouette is a starting value [PROPOSED].
+10. Dither check (audit A4): in the rest pose under one light, no part has more than a quarter of its pixels alternating in a checker. Shading is flat steps.
 9. Draw-order check: `z` values unique per rig in side and top views.
 
 ## 8. Open questions for the lead
 
 1. Frames vs ticks for enemy wind-ups (section 5): read as 60 Hz ticks. Confirm.
-2. Boss is four slabs (Bible) while F1 shows six. Pick one before the first boss art.
+2. Closed: the boss is four slabs (Bible and the locked `boss_latchup.jpg`). F1 is superseded.
 3. E3 colour: magenta (Bible) or violet (B2 palette). This file uses violet.
-4. The hero's 5 px legs cannot keep up with 135 px/s without foot sliding. Keep the skitter, or lengthen the legs (breaks the 24 px height)?
+4. The hero's 6 px legs cannot keep up with the run speed without foot sliding. The run is a shuffle with body bob (section 4.3). Confirm after the hero rebuild.
+7. The amber antenna tip is not on the locked sheet (the sheet's pipe is copper to the end). It is audit decision A3. Confirm with the user if the look pass reads wrong.
 5. Top-down facing index set: 8 facings from aim. Walk direction does not affect it. Confirm.
 6. Weapon hit boxes are not defined here. They belong in the weapon spec.

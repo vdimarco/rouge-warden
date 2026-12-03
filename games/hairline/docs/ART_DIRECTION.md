@@ -143,10 +143,10 @@ Each light is data `{pos(x,y,z), color, radius, intensity, shadow}`. Max 8 shado
 10. Never use a node name ("3 nm") as a size.
 11. Never draw "hundreds of layers" for logic.
 12. Never use a placeholder box or flat grey. Every shape has a lit, shaded surface.
-18. Never cover a whole surface with a checker dither (A4).
-19. Never draw the hero with a visor slit, a backpack or four pad feet. The locked sheet has a visor panel, two arms and two legs (A3).
 13. Never use text under 7 px high.
 14. Never let a glow wash out the hero. Keep the hero the lightest warm shape in the frame.
 15. Never use camera shake without the option to turn it off.
 16. Never blend after palette quantize.
 17. Never mix 2D and 3D pixel sizes: one render pixel is one render pixel in all views.
+18. Never cover a whole surface with a checker dither (A4).
+19. Never draw the hero with a visor slit, a backpack or four pad feet. The locked sheet has a visor panel, two arms and two legs (A3).
