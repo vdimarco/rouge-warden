@@ -15,6 +15,7 @@
 <script type="module">
 // The UI on the game renderer, with a stand-in world behind the HUD (a wall, a floor and three coloured lamps).
 // URL: ?screen=title|play|pause|codex|controls|settings|death|recap  &ui=1|2  &touch=auto|on|off  &extra=1
+//      &gain=0.9 &latched=1 &stun=40 &slow=90 &banner=1 (HUD states)
 //      &scale=3 (canvas scale)  &test (no loop; window.__ui drives it)  &all=1 (every codex entry found)
 //      &store=1 (use localStorage, key hairline.ui.demo)  &light=0 (the renderer's built-in light pass)
 import { createRenderer } from '../render/index.js';
@@ -43,9 +44,11 @@ const feed = createInputFeed();
 let input = createInput(keymapOf(save.data.settings.bindings));
 const inp = { down: {}, pressed: {} };
 
-const hudState = { hp: 64, hpMax: 100, flasks: 1, flasksMax: 2, cells: 12, scrap: 340, tier: q.get('tier') || 'A', boss: q.get('boss') === '0' ? null : { name: 'LATCH-UP', hp: 410, hpMax: 600, pips: 3 } };
+const hudState = { hp: 64, hpMax: 100, flasks: 1, flasksMax: 2, cells: 12, scrap: 340, tier: q.get('tier') || 'A', stun: Number(q.get('stun')) || 0, slow: Number(q.get('slow')) || 0,
+  boss: q.get('boss') === '0' ? null : { name: 'LATCH-UP', hp: 410, hpMax: 600, pips: 3, gain: q.has('gain') ? Number(q.get('gain')) : 0.62, latched: q.get('latched') === '1' } };
 const run = { slot: 7, tick: 7300, kills: 9, killsBy: { killer_particle: 4, via_void: 3, seu_strike: 0, hot_carrier: 2, latchup: 0 }, cells: 12, scrap: 340, scrapLost: 340, damageDealt: 812, damageTaken: 136, parries: 5 };
 ui.setHud(hudState);
+if (q.get('banner')) ui.banner(q.get('banner') === '1' ? 'CODEX: NEW ENTRY' : q.get('banner'), undefined, 'NEW CODEX', 1e9);
 ui.setTouchHint(isTouchDevice(window));
 const autoScale = () => (save.data.settings.hudScale || (Math.min(innerWidth / 480, innerHeight / 270) < 1.4 ? 2 : 1));
 ui.setScale(Number(q.get('ui')) || autoScale());

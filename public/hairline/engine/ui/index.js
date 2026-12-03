@@ -1,7 +1,7 @@
 // UI entry: the HUD, the screens, touch controls, gamepad and bindings, the codex and the save.
 // See API.md, "Round 5: UI and input".
 export { createUI, MODES } from './screens.js';
-export { createHud, hudLayout, hudStateFrom, sizeLabel, TIER_INFO, TIER_OF_VIEW } from './hud.js';
+export { createHud, hudLayout, hudStateFrom, sizeLabel, TIER_INFO, TIER_OF_VIEW, FLASH, FLASH_THIN, GAIN_HOT, BANNER_TICKS } from './hud.js';
 export { createPen, C as UI_COLORS, UI_Z } from './draw.js';
 export { textWidth, intWidth, caps, wrapText, glyphOf, hasGlyph, GLYPH_H } from './font.js';
 export { CODEX, entryStatus, isUnverified, mergeCodex, checkCodex, layoutEntry, TAG_NAME } from './codex.js';

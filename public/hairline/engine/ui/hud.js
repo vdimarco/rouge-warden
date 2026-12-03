@@ -1,4 +1,5 @@
-// The play HUD: health, flasks, cells and scrap, the tier with the carrier size, and the boss bar.
+// The play HUD: health, flasks, cells and scrap, the tier with the carrier size, the stun and slow icons, the
+// banner, the damage flash on the screen edge, and the boss bar with its loop-gain meter.
 // It takes the state as plain data and draws with the UI pen. It reads no game object and no DOM.
 //
 //   const hud = createHud();
@@ -6,7 +7,12 @@
 //   hud.draw(pen, state, sc);     // once per frame, between pen.begin() and renderer.drawShape()
 //
 //   state = { hp, hpMax, flasks, flasksMax, cells, scrap, tier: 'A'|'B'|'C'|'D',
-//             boss: null | { name, hp, hpMax, pips } }       // pips: bar parts (the Latch-up has 3 power cycles)
+//             stun, slow,                                    // ticks left of the hero's stun and slow (0: none)
+//             boss: null | { name, hp, hpMax, pips,          // pips: bar parts (the Latch-up has 3 power cycles)
+//                            gain, latched } }               // gain: loop gain 0 to 1, or -1 for a boss with none
+//
+//   hud.banner(text, color, short, ticks)   a line in the HUD row, between the left and the right boxes
+//   hud.flash                               ticks left of the screen-edge flash (set by a drop of state.hp)
 //
 // sc is the UI scale: 1, or 2 for a small screen. Carrier sizes come from descent/scale.js (SCALE.md section 3).
 import { TIERS } from '../descent/scale.js';
@@ -34,9 +40,11 @@ export function hudStateFrom(run, view, boss, out = {}, bossName = 'LATCH-UP', p
   out.flasks = run ? run.flasks : 0; out.flasksMax = run ? run.flasksMax : 0;
   out.cells = run ? run.cells : 0; out.scrap = run ? run.scrap : 0;
   out.tier = TIER_OF_VIEW[view] || 'A';
+  out.stun = run && run.stunLeft > 0 ? run.stunLeft : 0; out.slow = run && run.slowLeft > 0 ? run.slowLeft : 0;
   if (boss && boss.alive !== false && boss.hpMax > 0) {
-    const b = out.bossBox || (out.bossBox = { name: '', hp: 0, hpMax: 1, pips: 1 });
+    const b = out.bossBox || (out.bossBox = { name: '', hp: 0, hpMax: 1, pips: 1, gain: -1, latched: false });
     b.name = bossName; b.hp = boss.hp; b.hpMax = boss.hpMax; b.pips = pips;
+    b.gain = typeof boss.gain === 'number' ? boss.gain : -1; b.latched = boss.state === 'latched';
     out.boss = b;
   } else out.boss = null;
   return out;
@@ -44,6 +52,11 @@ export function hudStateFrom(run, view, boss, out = {}, bossName = 'LATCH-UP', p
 
 const HP_W = 100, HOLD = 24;
 const FLASK_SHOWN = 6;
+// The screen-edge flash: FLASH ticks after a drop in health. 2 px thick, then 1 px for the last FLASH_THIN ticks.
+export const FLASH = 10, FLASH_THIN = 4;
+// The gain meter turns red at this loop gain: the structure is close to latching.
+export const GAIN_HOT = 0.8;
+export const BANNER_TICKS = 150;
 
 // The boxes of the HUD at scale sc, for layout tests and for a host that wants to keep clear of them.
 // The same numbers are used by draw().
@@ -57,9 +70,15 @@ export function hudLayout(sc = 1, state = null, out = {}) {
   const cw = nw + (2 + 5 + 3 + 2) * u;
   out.cells = set(out.cells, SCREEN_W - 4 * u - cw, y0, cw, 9 * u);
   out.scrap = set(out.scrap, SCREEN_W - 4 * u - cw, y0 + 10 * u, cw, 9 * u);
+  // Stun and slow: two icons right of the health box. The banner has the rest of the row.
+  out.status = set(out.status, x0 + w1 + 2 * u, y0, 19 * u, 9 * u);
+  const nx = out.status.x + out.status.w + 2 * u;
+  out.banner = set(out.banner, nx, y0, out.cells.x - 2 * u - nx, 9 * u);
+  // The bottom edge, from below: 2 px free (the flash), the gain meter, the boss bar, the name row.
   const bw = 200 * u, bx = Math.round((SCREEN_W - bw) / 2);
-  out.boss = set(out.boss, bx, SCREEN_H - 4 * u - 9 * u, bw, 9 * u);
-  out.bossName = set(out.bossName, bx, SCREEN_H - 4 * u - 9 * u - 8 * u, bw, 7 * u);
+  out.gain = set(out.gain, bx, SCREEN_H - 6 * u, bw, 4 * u);
+  out.boss = set(out.boss, bx, SCREEN_H - 16 * u, bw, 9 * u);
+  out.bossName = set(out.bossName, bx, SCREEN_H - 24 * u, bw, 7 * u);
   return out;
 }
 function set(b, x, y, w, h) { b = b || {}; b.x = x; b.y = y; b.w = w; b.h = h; return b; }
@@ -67,13 +86,36 @@ function set(b, x, y, w, h) { b = b || {}; b.x = x; b.y = y; b.w = w; b.h = h; r
 export function createHud() {
   let trail = -1, hold = 0, lastHp = -1;
   let bTrail = -1, bHold = 0, bLast = -1, bName = '';
+  let flash = 0, tick = 0, stunMax = 1, slowMax = 1;
+  let banText = '', banShort = '', banColor = C.cyan, banT = 0, banLen = BANNER_TICKS;
   const L = {};
+
+  // One status icon: a 9 px box, a 5 px sign, and a bar of the time left on the bottom row.
+  function icon(pen, x, y, u, color, k, slow) {
+    pen.frame(x, y, 9 * u, 9 * u, C.panel, color, u, 0);
+    if (slow) {                                   // an hourglass
+      pen.rect(x + 2 * u, y + u, 5 * u, u, color, 1); pen.rect(x + 3 * u, y + 2 * u, 3 * u, u, color, 1);
+      pen.rect(x + 4 * u, y + 3 * u, u, u, color, 1);
+      pen.rect(x + 3 * u, y + 4 * u, 3 * u, u, color, 1); pen.rect(x + 2 * u, y + 5 * u, 5 * u, u, color, 1);
+    } else {                                      // a bolt
+      pen.rect(x + 5 * u, y + u, 2 * u, u, color, 1); pen.rect(x + 4 * u, y + 2 * u, 2 * u, u, color, 1);
+      pen.rect(x + 2 * u, y + 3 * u, 5 * u, u, color, 1);
+      pen.rect(x + 3 * u, y + 4 * u, 2 * u, u, color, 1); pen.rect(x + 2 * u, y + 5 * u, 2 * u, u, color, 1);
+    }
+    pen.rect(x + u, y + 7 * u, Math.max(u, Math.round(7 * (k > 1 ? 1 : k)) * u), u, C.text, 1);
+  }
 
   const hud = {
     // One sim tick. The red part of a bar (health just lost) waits 24 ticks and then runs down.
     step(state) {
+      tick++;
+      if (flash > 0) flash--;
+      if (banT > 0) banT--;
+      const stun = state.stun || 0, slow = state.slow || 0;
+      if (stun <= 0) stunMax = 1; else if (stun > stunMax) stunMax = stun;
+      if (slow <= 0) slowMax = 1; else if (slow > slowMax) slowMax = slow;
       if (trail < 0 || state.hp > trail) trail = state.hp;
-      if (state.hp < lastHp) hold = HOLD;
+      if (lastHp >= 0 && state.hp < lastHp) { hold = HOLD; flash = FLASH; }
       lastHp = state.hp;
       if (hold > 0) hold--; else if (trail > state.hp) trail = Math.max(state.hp, trail - Math.max(0.5, (trail - state.hp) * 0.08));
       const b = state.boss;
@@ -84,9 +126,19 @@ export function createHud() {
       bLast = b.hp;
       if (bHold > 0) bHold--; else if (bTrail > b.hp) bTrail = Math.max(b.hp, bTrail - Math.max(0.5, (bTrail - b.hp) * 0.08));
     },
-    reset() { trail = -1; hold = 0; lastHp = -1; bTrail = -1; bLast = -1; bName = ''; },
+    reset() { trail = -1; hold = 0; lastHp = -1; bTrail = -1; bLast = -1; bName = ''; flash = 0; banT = 0; stunMax = 1; slowMax = 1; },
     get trail() { return trail; },
     get bossTrail() { return bTrail; },
+    // Ticks left of the screen-edge flash. A drop of state.hp between two steps starts it.
+    get flash() { return flash; },
+    get bannerText() { return banT > 0 ? banText : ''; },
+    get bannerLeft() { return banT; },
+    // Show a line in the HUD row for `ticks` sim ticks. `short` is drawn when `text` does not fit (scale 2).
+    // A new banner takes the place of the one on show. An empty text clears it.
+    banner(text, color = C.cyan, short = '', ticks = BANNER_TICKS) {
+      banText = text || ''; banShort = short || ''; banColor = color || C.cyan;
+      banLen = ticks > 0 ? ticks : BANNER_TICKS; banT = banText ? banLen : 0;
+    },
 
     draw(pen, state, sc = 1) {
       const u = sc;
@@ -130,14 +182,65 @@ export function createHud() {
       pen.rect(s.x + 2 * u, s.y + 2 * u, 5 * u, 5 * u, C.copper, 1); pen.rect(s.x + 4 * u, s.y + 2 * u, 3 * u, 2 * u, C.panel, 2);
       pen.rect(s.x + 2 * u, s.y + 6 * u, 5 * u, u, C.mute, 2);
       pen.intRight(state.scrap, s.x + s.w - 2 * u, s.y + 2 * u, C.dim, u, 2);
+      // ---- stun and slow, right of the health box. Stun is first; slow takes the first place when alone.
+      const stun = state.stun || 0, slow = state.slow || 0;
+      if (stun > 0 || slow > 0) {
+        const sb = L.status;
+        if (stun > 0) icon(pen, sb.x, sb.y, u, C.amber, stun / stunMax, false);
+        if (slow > 0) icon(pen, sb.x + (stun > 0 ? 10 * u : 0), sb.y, u, C.cyan, slow / slowMax, true);
+      }
+      // ---- the banner, in the same row. It opens as a flat bar for 6 ticks, then shows its text.
+      if (banT > 0) {
+        const nb = L.banner, age = banLen - banT;
+        let str = banText, tw = textWidth(str, u);
+        if (tw + 8 * u > nb.w && banShort) { str = banShort; tw = textWidth(str, u); }
+        const ts = tw + 8 * u > nb.w ? 1 : u;          // the last way out: 1 px text
+        if (ts !== u) tw = textWidth(str, ts);
+        const w = Math.min(nb.w, tw + 8 * u), x = nb.x + ((nb.w - w) >> 1);
+        if (age < 6) pen.rect(x, nb.y, w, nb.h, banColor, 0);
+        else {
+          pen.frame(x, nb.y, w, nb.h, C.panel, banColor, u, 0);
+          pen.text(str, x + ((w - tw) >> 1), nb.y + ((nb.h - 5 * ts) >> 1), banColor, ts, 2);
+        }
+      }
+      // ---- the damage flash: the four screen edges, 2 px and then 1 px
+      if (flash > 0) {
+        const t = (flash > FLASH_THIN ? 2 : 1) * u;
+        pen.rect(0, 0, SCREEN_W, t, C.red, 3); pen.rect(0, SCREEN_H - t, SCREEN_W, t, C.red, 3);
+        pen.rect(0, t, t, SCREEN_H - 2 * t, C.red, 3); pen.rect(SCREEN_W - t, t, t, SCREEN_H - 2 * t, C.red, 3);
+      }
       // ---- boss
       const boss = state.boss;
       if (boss) {
         const bb = L.boss, bn = L.bossName;
         const bMax = Math.max(1, boss.hpMax), bh = Math.max(0, Math.min(bMax, boss.hp));
-        const nw = textWidth(boss.name, u) + 6 * u;
-        pen.rect(Math.round(bn.x + bn.w / 2 - nw / 2), bn.y - u, nw, 8 * u, C.panel, 0);
-        pen.textCentre(boss.name, bn.x + bn.w / 2, bn.y, C.text, u, 2);
+        const hasGain = typeof boss.gain === 'number' && boss.gain >= 0;
+        const latched = !!boss.latched, g = hasGain ? Math.min(1, boss.gain) : 0;
+        const hot = latched || g >= GAIN_HOT, gc = hot ? C.red : C.amber;
+        const blink = latched && (tick & 8) !== 0;
+        if (hasGain) {
+          // The name row holds the name on the left and the gain figure on the right.
+          pen.rect(bn.x, bn.y - u, bn.w, 8 * u, C.panel, 0);
+          pen.text(boss.name, bn.x + 2 * u, bn.y + u, latched ? C.red : C.text, u, 2);
+          const rx = bn.x + bn.w - 2 * u;
+          if (latched) pen.textRight('LATCHED', rx, bn.y + u, blink ? C.cream : C.red, u, 2);
+          else {
+            pen.text('%', rx - 5 * u, bn.y + u, gc, u, 2);
+            const pw = intWidth(Math.round(g * 100), u);
+            pen.intRight(Math.round(g * 100), rx - 7 * u, bn.y + u, gc, u, 2);
+            pen.textRight('GAIN', rx - 9 * u - pw, bn.y + u, hot ? C.red : C.dim, u, 2);
+          }
+          // The meter: a 2 px fill in a 4 px track, with a mark at GAIN_HOT.
+          const gb = L.gain, gw = gb.w - 2 * u;
+          pen.frame(gb.x, gb.y, gb.w, gb.h, C.panel, hot ? C.red : C.mute, u, 0);
+          const gf = latched ? gw : Math.round(gw * g);
+          if (gf > 0) pen.rect(gb.x + u, gb.y + u, gf, 2 * u, blink ? C.cream : gc, 1);
+          if (!latched) pen.rect(gb.x + u + Math.round(gw * GAIN_HOT), gb.y + u, u, 2 * u, g >= GAIN_HOT ? C.cream : C.red, 2);
+        } else {
+          const nw = textWidth(boss.name, u) + 6 * u;
+          pen.rect(Math.round(bn.x + bn.w / 2 - nw / 2), bn.y - u, nw, 8 * u, C.panel, 0);
+          pen.textCentre(boss.name, bn.x + bn.w / 2, bn.y, C.text, u, 2);
+        }
         pen.frame(bb.x, bb.y, bb.w, bb.h, C.ink, C.mute, u, 0);
         const iw = bb.w - 4 * u, ix = bb.x + 2 * u, iy = bb.y + 2 * u;
         const bf = bh > 0 ? Math.max(u, Math.round(iw * bh / bMax)) : 0;

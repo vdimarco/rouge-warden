@@ -440,8 +440,12 @@ export function createUI(opts = {}) {
     // Mark a codex entry as found and save. Returns true if it is new.
     unlock(id) {
       if (data.codex[id] === true || !entries.some((e) => e.id === id)) return false;
-      data.codex[id] = true; save.write(); count(); return true;
+      data.codex[id] = true; save.write(); count();
+      hud.banner('CODEX: NEW ENTRY', C.cyan, 'NEW CODEX');
+      return true;
     },
+    // A line in the HUD row, between the health box and the cells. short: the text for a narrow row (scale 2).
+    banner(text, color, short, ticks) { hud.banner(text, color, short, ticks); },
     // Draw a frame that holds only the UI (title, menus, codex, lot report). The light is flat white.
     draw(renderer, time = 0) {
       shapes.length = 0;
