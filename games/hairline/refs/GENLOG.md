@@ -27,3 +27,12 @@ Append every Higgsfield job: id, model, prompt, cost, verdict.
 - fal test: fal-ai/flux/schnell, request 01a239b1, side view copper wire probe. fal works through queue.fal.run (key injected by proxy).
 - fal anchor round 1 (fal-ai/flux-pro/v1.1, 16:9, B1 side view): requests 01a239b4-3f09..., 3d99..., 3e1b..., 3e16.... Not locked yet. Pass: copper bus, robot reads. Fail: looks like a circuit board with neon traces, not a copper stack with depth, soft not chunky pixels.
 - fal anchor round 2: user picked candidate 3 ('but improve it'). fal-ai/flux-pro/kontext edits of anchor3: r2_1 01a239c0-c3ec..., r2_2 01a239c0-c439..., r2_3 01a239c0-c3d9.... r2_2 (3D copper columns, lit platform, depth) is best; r2_1 too soft; r2_3 barely changed. Not locked.
+
+## Round 3 (fal-ai/flux-pro/kontext, source = locked/anchor.jpg)
+- T1 top-down plan view of the die floor (request 01a239ea-320c-7e30-beb5-9647cc639f11). Clean plan, copper traces on slate, cyan wall lights. Robot is small.
+- T2 overhead 3/4 view (01a239ea-3103-7371-9dc6-8ae4c093234c). Strong mood. Columns read as pipes again.
+- D1 3D FinFET fin with wrapped gate (01a239ea-3217-7193-8683-e667abaa36be). Robot wrongly reads as a block head, cyan glow good.
+- D2 3D nanosheet stack (01a239ea-3106-7cf3-b5a5-556e7ebfe614). Best 3D result: stacked sheets, glowing wires, hero matches the anchor.
+- H1 hero side/front/back sheet (01a239ea-3104-7a01-b5e6-aafbfacb14da). Colour drifted from cream to gold.
+- H2 hero 10-view sheet (01a239ea-3102-7fc2-95a1-86f42e92153c). Not 8 top-down directions; colour drifted to gold.
+Status: candidates only. None locked yet.

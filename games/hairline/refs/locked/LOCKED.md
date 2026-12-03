@@ -27,3 +27,9 @@ Limits: these fix size, palette, outline and layout only. They are not final art
 - refs/generated/mockups/b3-fin-canyon.png, b3-fin-canyon.x4.png
 - refs/generated/mockups/enemies-and-boss.png, enemies-and-boss.x4.png
 Not locked: F2, F3, anchor, probe_copper_wire.jpg.
+
+## anchor (locked by user, fal)
+- file: `locked/anchor.jpg`. Source: fal-ai/flux-pro/kontext edit (request 01a239c0-c439-7af3-b06c-859bb80f98df) of flux-pro/v1.1 candidate anchor3 (request 01a239b4-3e1b-7753-83a3-96df3886acc7).
+- Shows: side view, B1 package and metal. Cream boxy robot, cyan visor, amber antenna, lit copper platform, copper columns with cyan light windows, teal dielectric, cyan electron sparks, depth layers.
+- What the engine must copy: warm copper vs cool teal and cyan, rim light on the hero, glow from sparks and windows, layered depth, bevelled metal. What it changes: chip-accurate rectangular vias and layered metal, chunky pixels.
+- Known flaw: columns read as pipes (steampunk). The engine draws flat-sided copper blocks.
