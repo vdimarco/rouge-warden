@@ -111,6 +111,43 @@ if (part('hud')) {
   }
 }
 
+// ---------------------------------------------------------------- round 6: gain meter, icons, flash, banner
+if (part('hud6')) {
+  const page = await demo('screen=play&test&scale=3&ui=1&gain=0.62');
+  const res = await page.evaluate(() => {
+    const u = window.__ui, px = (x, y) => Array.from(u.pixels(x, y, 1, 1));
+    const out = {};
+    u.step(2); u.frame();
+    out.amber = px(150, 265); out.track = px(300, 265); out.edge0 = px(0, 135); out.icon0 = px(127, 4);
+    u.hudState.boss.gain = 0.9; u.step(1); u.frame(); out.red = px(150, 265);
+    u.hudState.stun = 40; u.hudState.slow = 60; u.step(1); u.frame(); out.stun = px(127, 4); out.slow = px(137, 4);
+    u.hudState.hp -= 10; u.step(1); u.frame();
+    out.flash = [px(0, 135), px(479, 135), px(240, 0), px(240, 269), px(1, 135), px(2, 135)];
+    u.step(7); u.frame(); out.thin = [px(0, 135), px(1, 135)];
+    u.step(6); u.frame(); out.after = px(0, 135);
+    u.ui.banner('CODEX: NEW ENTRY', undefined, 'NEW CODEX', 60); u.step(10); u.frame();
+    const row = Array.from(u.pixels(148, 4, 280, 1)); let cyan = 0;
+    for (let i = 0; i < row.length; i += 4) if (row[i] === 0x3f && row[i + 1] === 0xe0 && row[i + 2] === 0xff) cyan++;
+    out.cyan = cyan;
+    u.step(60); u.frame();
+    const row2 = Array.from(u.pixels(148, 4, 280, 1)); let c2 = 0;
+    for (let i = 0; i < row2.length; i += 4) if (row2[i] === 0x3f && row2[i + 1] === 0xe0 && row2[i + 2] === 0xff) c2++;
+    out.cyanAfter = c2;
+    return out;
+  });
+  assert.equal(hexOf(res.amber, 0), '#ffb23d', 'gain 0.62 is amber'); assert.equal(hexOf(res.track, 0), '#1a1220');
+  assert.equal(hexOf(res.red, 0), '#ff4d4d', 'gain 0.9 is red');
+  assert.notEqual(hexOf(res.icon0, 0), '#ffb23d'); assert.equal(hexOf(res.stun, 0), '#ffb23d'); assert.equal(hexOf(res.slow, 0), '#3fe0ff');
+  assert.notEqual(hexOf(res.edge0, 0), '#ff4d4d');
+  for (let i = 0; i < 5; i++) assert.equal(hexOf(res.flash[i], 0), '#ff4d4d', 'flash px ' + i);
+  assert.notEqual(hexOf(res.flash[5], 0), '#ff4d4d', 'the flash is 2 px');
+  assert.equal(hexOf(res.thin[0], 0), '#ff4d4d'); assert.notEqual(hexOf(res.thin[1], 0), '#ff4d4d', 'then 1 px');
+  assert.notEqual(hexOf(res.after, 0), '#ff4d4d', 'then gone');
+  assert.ok(res.cyan >= 60, 'the banner frame is in the HUD row: ' + res.cyan); assert.equal(res.cyanAfter, 0);
+  ok('round 6 HUD: gain meter amber then red, stun and slow icons, 2 px damage flash, banner in the HUD row');
+  await page.context().close();
+}
+
 // ---------------------------------------------------------------- the HUD in the three real views
 if (part('game')) {
   for (const view of ['side', 'plan', 'solid']) {
