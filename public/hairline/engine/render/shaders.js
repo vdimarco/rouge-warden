@@ -35,7 +35,7 @@ void main() {
   float R = 0.5 * length(vec2(i0.z, i0.w)) * uZoom + 2.0;
   vec2 s = c + aCorner * R;
   float z = clamp(i1.w, -2000.0, 2000.0);
-  gl_Position = vec4(s.x / uSize.x * 2.0 - 1.0, 1.0 - s.y / uSize.y * 2.0, (0.5 - z / 4096.0) * 2.0 - 1.0, 1.0);
+  gl_Position = vec4(s.x / uSize.x * 2.0 - 1.0, s.y / uSize.y * 2.0 - 1.0, (0.5 - z / 4096.0) * 2.0 - 1.0, 1.0);
   fA = vec4(c, i0.zw * uZoom); fB = i1; fC = i2; fD = i3; fE = i4;
   fP0 = p0; fP1 = p1; fP2 = p2; fP3 = p3;
 }`;
@@ -81,7 +81,7 @@ float sdf(vec2 p, int type, vec2 wh, float r) {
   return sdPoly(p);
 }
 void main() {
-  vec2 P = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec2 P = gl_FragCoord.xy;
   int type = int(fC.x + 0.5);
   int flags = int(fC.w + 0.5);
   int nm = flags & 3;
@@ -145,7 +145,7 @@ void main() {
   vec4 A1 = texelFetch(tA1, t, 0);
   vec3 n; n.xy = A1.xy * 2.0 - 1.0; n.z = sqrt(max(1.0 - dot(n.xy, n.xy), 0.0));
   float ph = A1.z * 255.0 / 4.0;
-  vec2 P = vec2(float(t.x) + 0.5, uSize.y - float(t.y) - 0.5);
+  vec2 P = vec2(float(t.x) + 0.5, float(t.y) + 0.5);
   vec3 acc = uAmbient;
   for (int i = 0; i < 16; i++) {
     if (i >= uN) break;
@@ -187,6 +187,7 @@ uniform int uView;        // 0 side, 1 plan, 2 solid
 uniform ivec2 uCam;       // used by the world-space dither in solid view
 uniform vec3 uClear;
 uniform int uOutline;
+uniform int uLit;         // 1: tLight already holds final palette colours (lighting module)
 out vec4 o;
 const int B4[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 const float DEPS = 0.5 / 4096.0;
@@ -221,6 +222,7 @@ void main() {
     }
   }
   if (outRow >= 0) { o = vec4(texelFetch(tRamp, ivec2(0, outRow), 0).rgb, 1.0); return; }
+  if (uLit == 1) { o = vec4(texelFetch(tLight, t, 0).rgb, 1.0); return; }
   if (!cover) { o = vec4(uClear, 1.0); return; }
   vec4 A1 = texelFetch(tA1, t, 0);
   vec4 A2 = texelFetch(tA2, t, 0);
@@ -234,12 +236,12 @@ void main() {
       ivec2 q = clamp(t + offs[k], ivec2(0), mx);
       if (abs(texelFetch(tDepth, q, 0).r - dC) < DEPS && texelFetch(tA0, q, 0).a > 0.5) {
         vec2 nn = texelFetch(tA1, q, 0).xy * 2.0 - 1.0;
-        if (dot(n - nn, vec2(float(offs[k].x), -float(offs[k].y))) < -0.45 && dot(n, vec2(-0.7, -0.7)) > 0.2) lum += 0.25;
+        if (dot(n - nn, vec2(float(offs[k].x), float(offs[k].y))) < -0.45 && dot(n, vec2(-0.7, -0.7)) > 0.2) lum += 0.25;
       }
     }
   }
   float idxF = (lum + (A0.g - 0.502)) * 7.0;
-  ivec2 dp = (uView == 2) ? ivec2(t.x, int(uSize.y) - 1 - t.y) + uCam : t;
+  ivec2 dp = (uView == 2) ? t + uCam : t;
   float th = (float(B4[(dp.x & 3) + 4 * (dp.y & 3)]) + 0.5) / 16.0;
   int idx = int(clamp(floor(idxF + th), 0.0, 7.0));
   int row = int(A0.r * 255.0 + 0.5);
@@ -290,7 +292,7 @@ vec3 zoomFetch(sampler2D s, ivec2 t, float z) {
 }
 void main() {
   ivec2 t = ivec2(gl_FragCoord.xy);
-  int bx = t.x & 3, by = (int(uSize.y) - 1 - t.y) & 3;
+  int bx = t.x & 3, by = t.y & 3;
   float th = (float(B4[bx + 4 * by]) + 0.5) / 16.0;
   vec3 col = (uT > th) ? zoomFetch(tLive, t, uZoomLive) : zoomFetch(tSnap, t, uZoomSnap);
   if (uFlash > 0.001) col = snapPal(mix(col, uFlashCol, uFlash));
@@ -311,6 +313,6 @@ void main() {
   vec2 d = floor(gl_FragCoord.xy) - uView.xy;
   if (d.x < 0.0 || d.y < 0.0 || d.x >= uView.z || d.y >= uView.w) { o = vec4(uBar, 1.0); return; }
   vec2 s = floor((d - uShift) / uScale);
-  ivec2 q = clamp(ivec2(s), ivec2(0), ivec2(uSize) - 1);
+  ivec2 q = clamp(ivec2(s.x, uSize.y - 1.0 - s.y), ivec2(0), ivec2(uSize) - 1);
   o = vec4(texelFetch(tSrc, q, 0).rgb, 1.0);
 }`;
