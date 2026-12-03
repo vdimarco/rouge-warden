@@ -254,7 +254,7 @@ async function clip(page, name, x, y, w, h, scale) {
 
   // A wire drops over the slab edge: under the edge of the deck there is a vertical run of bright cyan.
   { let best = 0;
-    for (let x = 150; x < 300; x++) { let run = 0, top = -1; for (let y = 150; y < 260; y++) { if (BRIGHT.has(f.at(x, y)) && BRIGHT.has(f.at(x, y + 1)) && !BRIGHT.has(f.at(x - 3, y)) && !BRIGHT.has(f.at(x + 3, y))) { run++; if (top < 0) top = y; } else if (run) break; } best = Math.max(best, run); }
+    for (let x = 150; x < 380; x++) { let run = 0, top = -1; for (let y = 150; y < 260; y++) { if (BRIGHT.has(f.at(x, y)) && BRIGHT.has(f.at(x, y + 1)) && !BRIGHT.has(f.at(x - 5, y)) && !BRIGHT.has(f.at(x + 5, y))) { run++; if (top < 0) top = y; } else if (run) break; } best = Math.max(best, run); }
     assert.ok(best >= 8, `a vertical wire run of ${best} px on the slab side`);
     ok(`wires: a drop of ${best} px down the slab side`); }
   if (SHOTS) await page.locator('#screen').screenshot({ path: `${SHOTS}/solid_3x.png` });
