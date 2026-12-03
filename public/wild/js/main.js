@@ -850,6 +850,7 @@ G.die = async () => {
   // close any open talk or menu first, so the game over card can never be stuck behind it
   G.ui.closeAll();
   P.dead = true; G.save.deaths++;
+  window.reachy?.("death");
   A.sfx("die"); A.setMood("day");
   G.ui.boss(null); G.activeBoss = null;
   await wait(1.4);
