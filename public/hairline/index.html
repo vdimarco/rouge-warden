@@ -19,9 +19,9 @@
   #lost { top: 40%; display: none; }
   body.lost #lost { display: block; }
   body.test #hint, body.test #lost, body.lost #hint { display: none; }
-  /* The arcade's game list: a 44 px target with a smaller drawn chip. A script below keeps it clear of the picture where the
-     window has room above it, and otherwise between the Integrity bar and the top-centre notice. */
-  #games { position: fixed; z-index: 3; left: 20.5%; top: env(safe-area-inset-top, 0px); transform: translateX(-50%); display: grid; place-items: center;
+  /* The arcade's game list: a 44 px target with a smaller drawn chip, on the top edge of the window. A script below puts it
+     between the Integrity bar and the top-centre notice of the picture. */
+  #games { position: fixed; z-index: 3; left: 40%; top: env(safe-area-inset-top, 0px); transform: translateX(-50%); display: grid; place-items: center;
     min-width: 64px; height: 44px; margin: 0; padding: 0 2px; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   #games span { padding: 4px 7px; border: 1px solid #d9772c; background: rgba(4, 8, 12, 0.78); color: #f2a24a;
     font: 700 11px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em; }
@@ -47,16 +47,19 @@
     const button = document.getElementById('games'), screen = document.getElementById('screen');
     // The button never takes focus from a click, so the keys stay with the game.
     button.addEventListener('mousedown', (e) => e.preventDefault());
-    // Above the picture when the window has 44 px there. Otherwise on its top edge, right of the Integrity bar.
+    // The picture is 480 x 270 at a whole scale, centred across the canvas. The button sits on the top edge of the window,
+    // 40 percent across the picture: right of the Integrity bar and its number, left of the codex notice.
     const place = () => {
       const r = screen.getBoundingClientRect();
-      if (!r.width) return;
-      const half = button.offsetWidth / 2, x = r.left + r.width * 0.205;
+      if (!r.width || !screen.width) return;
+      const scale = Math.max(1, Math.floor(Math.min(screen.width / 480, screen.height / 270)));
+      const wide = Math.min(r.width, 480 * scale * r.width / screen.width);
+      const half = button.offsetWidth / 2, x = r.left + (r.width - wide) / 2 + wide * 0.4;
       button.style.left = Math.max(half, Math.min(innerWidth - half, x)) + 'px';
-      button.style.top = r.top >= 44 ? Math.max(0, r.top - 44) + 'px' : '';
     };
     addEventListener('resize', place);
     if (window.ResizeObserver) new ResizeObserver(place).observe(screen);
+    new MutationObserver(place).observe(screen, { attributes: true, attributeFilter: ['width', 'height'] });
     place();
   })();
 </script>

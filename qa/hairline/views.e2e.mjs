@@ -329,8 +329,13 @@ for (const view of ['side', 'plan', 'solid']) {
         bw: c.width, bh: c.height, x: r.x, y: r.y, w: r.width, h: r.height, iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio,
         hint: { shown: getComputedStyle(hint).display !== 'none', anim: getComputedStyle(hint).animationName, x: hr.x, r: hr.right, b: hr.bottom },
         scroll: document.documentElement.scrollWidth,
+        games: (() => { const g = document.getElementById('games'); if (!g) return null; const gr = g.getBoundingClientRect(); return { shown: getComputedStyle(g).display !== 'none', sw: g.hasAttribute('data-switch'), x: gr.x, y: gr.y, w: gr.width, h: gr.height }; })(),
       };
     });
+    // Round 6: the arcade's GAMES button (data-switch) is a page control on the top edge, at least 44 px on its shorter side.
+    assert.ok(info.games && info.games.shown && info.games.sw, `${tag}: the GAMES button shows and opens the game list`);
+    assert.ok(Math.min(info.games.w, info.games.h) >= 44, `${tag}: GAMES button ${info.games.w}x${info.games.h} is under 44 px`);
+    assert.ok(info.games.x >= 0 && info.games.y >= 0 && info.games.x + info.games.w <= info.iw + 0.5 && info.games.y + info.games.h <= info.ih + 0.5, `${tag}: the GAMES button is inside the window`);
     assert.equal(info.hl, 'undefined', `${tag}: window.__hl must not exist in normal play`);
     assert.equal(info.help, false, `${tag}: the debug help line is gone`);
     assert.ok(!/1 side|2 plan|3 3D/.test(info.text), `${tag}: no debug key list`);
@@ -345,7 +350,8 @@ for (const view of ['side', 'plan', 'solid']) {
       assert.ok(scale >= 1, `${tag}: scale ${scale}`);
       // Find the picture in the page: the letterbox bars are one flat colour, the picture is not.
       await page.screenshot({ path: `${SHOTS}/layout-${L.w}x${L.h}@${L.dpr}.png` });      // with the hint, for the report
-      await page.evaluate(() => { document.getElementById('hint').style.visibility = 'hidden'; });
+      // The hint and the GAMES button are page controls, not the picture: both are hidden for the measurement.
+      await page.evaluate(() => { document.getElementById('hint').style.visibility = 'hidden'; document.getElementById('games').style.visibility = 'hidden'; });
       const shot = await page.screenshot();
       const box = await page.evaluate(async (b64) => {
         const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();

@@ -76,7 +76,7 @@ Trued up in the audit of 2026-12-03 (`games/hairline/docs/AUDIT.md`, finding D4)
 - [ ] 8.6 State what could not run: audio, phone, motion sensors (in the final report)
 
 ## 9. Integration
-- [ ] 9.1 Arcade machine in every view (see `.agents/skills/arcade-machine/SKILL.md`)
+- [x] 9.1 Arcade machine in every view (see `.agents/skills/arcade-machine/SKILL.md`) Done: Corridor cabinet 22 of 50 with its screen art and dates, `game-dates.json`, the `GAMES` entry, the Action cabinet, the alley list (`lab/riftwalk/hall.js`), and a GAMES button on the page (`data-switch`). `node qa/arcade/machines.mjs`: every Hairline check passes; the dates are from a shallow clone and move with the next commit to `public/hairline/`
 - [ ] 9.2 Validate the spec structure; archive the change; review canonical specs
 
 ## 10. Audit fixes (`docs/AUDIT.md`, round 3)
@@ -115,7 +115,7 @@ Light:
 - [x] 11.2 No clipping: soft shoulder above 1, lit colour capped at the top ramp step Done: `light.e2e`, `side.e2e` (three tones on the hero under the lamp).
 - [x] 11.3 Key light with hard two-colour shadows (`frame.key`), used by the plan and solid views Done: `light.e2e`, `render.e2e`, `views.e2e`.
 - [x] 11.4 Cone light with a stepped beam and a pool, used by the side lamp Done: `light.e2e`, `side.e2e`.
-- [ ] 11.5 A shape with `noshadow` can still receive the key shadow (the hero under a wall); shadows of the reference length (20 to 30 px)
+- [ ] 11.5 A shape with `noshadow` can still receive the key shadow (the hero under a wall); shadows of the reference length (20 to 30 px) Round 6, partly: the `receive` mask flag and key shadows with 1 px samples up to 40 px are built and tested (`light.e2e`). No view puts `receive` on the hero.
 - [ ] 11.6 Frame cost measured on a real GPU; the round 4 rules in the built-in light pass of `render/`
 
 Views:
@@ -133,8 +133,8 @@ Descent:
 - [x] 11.16 No HUD label touches another at 480 x 270 Done: `descent.test` (2,527 frames).
 - [x] 11.17 Rig swap with no flash: a window to the next tier and a re-print from the feet up Done: `descent.test`, `descent.strip`.
 - [x] 11.18 The lighting module gets the new ramp rows after every `setPalette` Done: `render.e2e`.
-- [ ] 11.19 No per-frame garbage in the descent (pooled records)
-- [ ] 11.20 Hop 2 (solid to lattice) art
+- [ ] 11.19 No per-frame garbage in the descent (pooled records) Round 6, partly: the descent's records are pooled (`descent.test`: a second pass adds no record). A frame still costs 18 to 60 KB of boxed numbers.
+- [ ] 11.20 Hop 2 (solid to lattice) art Round 6, partly: hop 2 is a look ahead into the Si(100) lattice (`descent_strip_4_look_ahead.png`). It has no trigger in the game, and its surface numbers are [U].
 
 Review:
 - [ ] 11.21 Critic round for round 4 against the locked references
@@ -146,11 +146,11 @@ Review:
 - [x] 12.4 Wiring: `/hairline/` plays title, side room, P1, plan room, P2, solid room with Latch-up, death, report, restart (`views/game.js`, `views/actors.js`, `play.e2e` 59 checks)
 - [x] 12.5 `?test` keeps the round 4 page; `?test&play` runs the whole game with hooks
 - [x] 12.6 Ramp table 128 rows (a full room passed 64); `render.test` and `light.math.test` assert the new size
-- [ ] 12.7 Latch-up drawn with its own rig in the solid room (it is the stack of the room with light effects; `rig_latchup` is a flat front view)
+- [x] 12.7 Latch-up drawn with its own rig in the solid room (it is the stack of the room with light effects; `rig_latchup` is a flat front view) Done in round 6: `latchup_tq` in the solid room (`enemies.test`, `play.e2e` part `boss`). The room's stack still stands behind it.
 - [ ] 12.8 Enemy rigs checked part by part against `enemies_sheet.jpg` (only `killer_particle` was redrawn)
-- [ ] 12.9 No per-frame garbage in the rig animators (`toShapes` makes new records)
+- [ ] 12.9 No per-frame garbage in the rig animators (`toShapes` makes new records) Round 6, partly: `toShapes` and `toLights` fill kept lists (`anim.pool.test`, 30 checks) and the views use them. The hero rig still costs 24 to 41 KB a frame.
 - [ ] 12.10 Runs on a real phone, a real GPU and a real pad; a person listens to the mix
-- [ ] 12.11 Critic round for round 5 against the locked references
+- [x] 12.11 Critic round for round 5 against the locked references Done: `docs/REVIEWS.md` "Round 5, critic review".
 
 ## 13. Round 5: integration check
 - [x] 13.1 Every node suite and browser check run after the wiring: 24 node suites (571 checks), 13 browser scripts, `descent.strip`, `quiet.mjs --only=hairline` (35, with `QUIET_URL` on port 8765). All pass; no test was changed in this check
@@ -159,7 +159,7 @@ Review:
 - [x] 13.4 Final pictures in `refs/round5/`: `side_3x`, `plan_3x`, `solid_3x`, `hero_6x`, `enemies_6x`, six `descent_strip_*`, `hud_*`, `touch_*`
 - [x] 13.5 Specs for the round 5 gameplay, HUD, touch and sound (`specs/gameplay-core/spec.md`)
 - [ ] 13.6 The normal page at 60 fps on a real GPU (in SwiftShader at 1280 x 720 a frame takes about 117 ms)
-- [ ] 13.7 A scripted run through the page that beats Latch-up (the win path is covered by `game.boss.test` in node only)
+- [x] 13.7 A scripted run through the page that beats Latch-up (the win path is covered by `game.boss.test` in node only) Done in round 6: `play.e2e` part `boss` (bot at skill 0.9, seed 3, started in the solid room; the lot report opens and the save counts a cleared run). No single run goes through all three rooms and wins.
 
 ## 14. User direction of 2026-12-03 (audit A7 to A9)
 
@@ -173,3 +173,21 @@ Review:
 - [ ] 14.8 A8: a new run starts without the shrink; ports are locked and show the next scale
 - [ ] 14.9 A8: more side rooms with doors, 2 to 3 minutes of play, and a guardian that drops print key P1; the first descent plays after the pick-up
 - [ ] 14.10 A8: the second key is earned the same way in the plan area
+
+## 15. Round 6: the fight reads, the arcade machine, integration check
+- [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)
+- [x] 15.2 One tell language drawn in the side, plan and solid rooms from `game.tells` (`play.e2e` part `tells`, 108 checks in all)
+- [x] 15.3 Hit feedback: spark, enemy flash, chips on a kill, the hit sound on the same tick (`play.e2e`)
+- [x] 15.4 HUD: gain meter, stun and slow icons, the codex notice in the HUD row (`ui.test`, `ui.e2e`)
+- [x] 15.5 Enemy rigs per view and the Latch-up tower (`enemies.test`)
+- [x] 15.6 Look passes of the side, plan and solid rooms and the hero to the round 5 critic's list (`side`, `plan`, `solid`, `views` tests; pictures in `refs/round6/`)
+- [x] 15.7 Descent: grains, wire field, port ring zoom, one rail, panels on the first and last 40 ticks (`descent.test` 45)
+- [x] 15.8 Engine: `receive`, `glowover`, `tint`, 1 px key samples, pooled lists, `mark()` and `perf()` (`light.e2e` 131, `render.e2e` 30, `anim.pool.test`)
+- [x] 15.9 Integration check: 28 node suites (702 checks), 14 browser scripts, `quiet.mjs --only=hairline` 35 of 35; `views.e2e` and `render.e2e` fixed at the cause; 30 s of play per view with 8 draw calls a frame; every part compared with `refs/round5/`, nothing restored; final pictures in `refs/round6/`
+- [x] 15.10 `node qa/arcade/machines.mjs`: every Hairline check passes (1379 ok; the 8 failures are `/x/`, three 800x600 marquees of other games and the last tile at 360x740)
+- [ ] 15.11 `receive` on the hero in the plan and solid rooms
+- [ ] 15.12 A decision on the room's stack behind the Latch-up rig
+- [ ] 15.13 A trigger for the look ahead in the game; the descent's room details from the views' own data
+- [ ] 15.14 `play.e2e`: the boss volley, the side-view wave and the side-room dash tells; one run through three rooms that wins; more than one seed
+- [ ] 15.15 The Hairline `updated` date written again after the final commit; the GAMES button pauses a run
+- [ ] 15.16 Critic round for round 6 against the locked references

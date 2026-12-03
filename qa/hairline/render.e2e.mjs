@@ -444,6 +444,8 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
     const draw = (cam = { x: 0, y: 0, zoom: 1, view: 'side' }, o = occ()) => {
       rr.begin({ camera: cam, time: 0, dt: 1 / 60, ambient: [0.3, 0.32, 0.34], lights: [{ x: 150, y: 190, z: 20, color: '#3fe0ff', radius: 130, intensity: 1.1, shadow: true }], occluders: o });
       rr.drawShape(s.scene(0, cam)); rr.end();
+      const st = rr.stats(); out.cpuSum = (out.cpuSum || 0) + st.cpuMs; out.frames = (out.frames || 0) + 1;
+      if (st.cpuMs < st.endMs || st.endMs < 0 || Math.abs(st.cpuMs - st.buildMs - st.endMs) > 1e-6) out.cpuBad = (out.cpuBad || 0) + 1;
     };
     draw(); draw();
     const c0 = rr.ramps.cacheStats(), rows0 = rr.ramps.count, u0 = lg.stats().occUploads;
@@ -468,7 +470,12 @@ for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']
   assert.equal(r.lit.drawCalls, 8); assert.equal(r.lit.passes, 8);
   // Round 6: was `endMs > 0`. The page clock moves in 0.1 ms steps and end() can take less than one step, so the
   // old line failed about one run in three. The rule is that cpuMs covers begin to end and holds endMs.
-  assert.ok(r.lit.cpuMs >= r.lit.endMs && r.lit.cpuMs > 0 && r.lit.endMs >= 0, 'cpuMs covers begin to end');
+  // Integration, round 6: `cpuMs > 0` on the last frame alone failed too, for the same reason (a whole frame of this small
+  // scene can fit inside one 0.1 ms clock step). The rule is now held on every frame of this block: cpuMs is buildMs + endMs
+  // (no mark() here), never under endMs, and over the 9 frames the clock has moved.
+  assert.ok(r.lit.cpuMs >= r.lit.endMs && r.lit.endMs >= 0, 'cpuMs covers begin to end');
+  assert.equal(r.cpuBad || 0, 0, 'cpuMs is buildMs + endMs on every frame');
+  assert.ok(r.frames === 9 && r.cpuSum > 0, `no CPU time measured over ${r.frames} frames`);
   assert.ok(r.lit.passMs.bloom >= 0 && r.lit.passMs.light >= 0);
   const page2 = await open('B1');
   const b = await page2.evaluate(() => { const s = window.__selftest; s.draw(0); return s.renderer.stats(); });

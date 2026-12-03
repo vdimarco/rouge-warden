@@ -174,3 +174,68 @@ On a desktop, the left mouse button SHALL attack and the right mouse button SHAL
 #### Scenario: Click on a page control
 - **WHEN** the player clicks a button or a link on the page
 - **THEN** the control works and the hero does not attack
+
+### Requirement: Tells and hit feedback (round 6)
+Every enemy and boss attack SHALL show a danger shape on the floor or in the air before it can hurt: an outline in the danger colour, a flat fill of the same colour that grows through the wind-up, and a white outline on the last 4 ticks. The same drawing SHALL be used in the side, plan and solid rooms. A needle hit SHALL show a spark at the contact point and a flash on the enemy, and a kill SHALL throw scrap chips. An enemy that flies SHALL be drawn in front of the hero.
+
+#### Scenario: A wind-up in the plan room
+- **WHEN** a Killer Particle starts its dash wind-up in the plan room
+- **THEN** a red line with a red fill runs from it toward the hero before the dash can hurt, and the outline turns white on the last 4 ticks
+
+#### Scenario: The Latch-up ring
+- **WHEN** Latch-up sends a current ring across the deck of the solid room
+- **THEN** the wind-up shows as a red disc that grows at the vent, and the ring is a 3 px red band with a white core and a dark edge that follows the deck
+
+#### Scenario: A hit lands
+- **WHEN** the needle hits an enemy
+- **THEN** a white-cyan spark of 10 to 14 px shows at the contact point for 12 ticks, the enemy flashes white, and the hit sound plays on the same tick
+
+#### Scenario: A kill
+- **WHEN** the needle kills an enemy
+- **THEN** 4 to 12 scrap chips fly along the direction of the blow
+
+#### Scenario: Stun
+- **WHEN** an SEU strike stuns the hero
+- **THEN** the hero's visor goes dark with marks over the head, and a status icon shows next to the Integrity bar on the HUD
+
+### Requirement: Attack token (round 6)
+At most one enemy SHALL be in wind-up at a time in a room. A new wind-up SHALL start no sooner than 30 ticks after the last one started, and no wind-up SHALL start in the first 90 ticks after the hero enters a room. The boss SHALL ask for the token like the other enemies; its latch at loop gain 1 SHALL not need it.
+
+#### Scenario: Entering a room
+- **WHEN** the hero enters the plan room with three enemies in it
+- **THEN** no enemy starts a wind-up for 90 ticks (1.5 seconds)
+
+#### Scenario: Three enemies want to attack
+- **WHEN** three enemies are in range of the hero at the same time
+- **THEN** only one danger shape of a wind-up is on screen, and the next wind-up starts 30 ticks or more after it
+
+### Requirement: Boss win through the page (round 6)
+Latch-up SHALL be drawn in the solid room with its own figure: a tower of four layers on three legs with a core window. The HUD SHALL show the loop gain under the Latch-up bar, amber below 80 percent and red from there. A player who beats Latch-up on `/hairline/` SHALL get the lot report with the run counted as cleared.
+
+#### Scenario: Gain meter
+- **WHEN** the loop gain of Latch-up passes 80 percent
+- **THEN** the gain meter under the boss bar turns red, and when the gain reaches 100 percent the bar reads LATCHED and blinks
+
+#### Scenario: Win
+- **WHEN** the hero brings the Latch-up bar to 0 in the solid room
+- **THEN** the lot report opens, and the save counts one more cleared run
+
+### Requirement: Arcade machine (round 6)
+Hairline SHALL have its machine in every view of the Cottage Arcade: a cabinet in the Corridor, an entry in the game dates, an entry in All Games, and a cabinet at the end of the Action row on the homepage. The game page SHALL offer the arcade's game list through a GAMES button that is at least 44 px on its shorter side and does not cover the HUD or the touch controls.
+
+#### Scenario: Homepage
+- **WHEN** the player opens the Action row on the homepage at 390, 320 or 1280 px wide
+- **THEN** HAIRLINE is the last cabinet of the row with its whole title on the marquee, and a token and Start open `/hairline/`
+
+#### Scenario: All Games
+- **WHEN** the player searches All Games for "hairline"
+- **THEN** the Hairline tile shows with its art and opens `/hairline/`
+
+#### Scenario: Back to the arcade from the game
+- **WHEN** the player clicks or taps GAMES on the game page, on a desktop or on a phone in either direction
+- **THEN** the game list opens with Hairline marked as the current game, and the click does not make the hero attack
+
+#### Scenario: Test page
+- **WHEN** the page is opened with `?test`
+- **THEN** no GAMES button is shown
+
