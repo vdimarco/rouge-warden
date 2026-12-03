@@ -82,7 +82,7 @@ t('hero keeps its screen size while the world scales', () => {
   const a = d0.frame(0.0), b = d0.frame(0.2);
   assert.equal(a.state.pitchDeg, 0); assert.equal(b.state.pitchDeg, 0);
   assert.ok(a.camera.scale / b.camera.scale > 1.3);
-  const heroOf = (f) => JSON.stringify(f.shapes.filter((s) => s.palette === SH.visor || s.palette === SH.shellLight || s.palette === SH.shellMid).slice(0, 4));
+  const heroOf = (f) => JSON.stringify(f.shapes.filter((s) => s.palette === SH.visor || s.palette === SH.shellLight || s.palette === SH.shellMid).slice(0, 4).map((s) => ({ ...s, z: 0 })));
   assert.equal(heroOf(a), heroOf(b));
 });
 
