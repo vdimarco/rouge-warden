@@ -171,9 +171,9 @@ export function createPlanView() {
   const partRecs = [];
   let stFloor = [], stWalls = [], shadows = [];
   const dyn = [], lights = [];
-  // The hero's shadow caster: a low slab under its feet, as wide as the body. The key light sweeps it 10 px to
-  // the left and 10 px down, so the shadow is about the size of the body. The feet hide the slab itself.
-  const heroOcc = { type: 'rect', x: 0, y: 0, w: 14, h: 6, height: 15 };
+  // The hero's shadow caster: a low disc under its feet, 12 px across. The key light sweeps it 10 px to the left
+  // and 10 px down, so the shadow is a round-ended bar about the size of the body. The feet hide the disc itself.
+  const heroOcc = { type: 'circle', x: 0, y: 0, w: 12, h: 12, height: 15 };
   const occluders = [heroOcc];
   // The warm pool under the hero: one flat disc on the floor, over the wall shadows and under the traces. The
   // hero's key shadow falls on it in the dark floor step. Reused every frame.
@@ -492,7 +492,7 @@ export function createPlanView() {
     }
     // The shadow caster follows the feet. In the roll the body is off the floor for a moment: a smaller shadow.
     const sc = pose.params && pose.params.shadowScale ? pose.params.shadowScale : 1;
-    heroOcc.x = x; heroOcc.y = y - 1; heroOcc.w = Math.round(14 * sc);
+    heroOcc.x = x; heroOcc.y = y - 2; heroOcc.w = heroOcc.h = Math.round(12 * sc);
     parts.draw(partRecs);
     for (let i = 0; i < partRecs.length; i++) dyn.push(partRecs[i]);
     partRecs.length = 0;

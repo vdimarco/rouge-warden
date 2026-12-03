@@ -15,15 +15,18 @@ const arm = (side, y, extra) => [
 // z of the parts (round 5): feet 0 to 7, torso 20, arms 30 to 37, head 50 to 57, antenna 60, tip 61. tq.js adds
 // 4 to the near foot, 10 to the near arm and takes 20 from the far arm, so no two parts that overlap share a z.
 const armParts = (side) => { const z = side === 'L' ? 30 : 34; return [
-  piece('arm' + side, 'upperArm' + side, rbox(3, 4, 1), null, z, T_M, { join: 'arm' + side }),
-  piece('fore' + side, 'foreArm' + side, rbox(3, 3, 0), null, z, T_M, { join: 'arm' + side }),
-  piece('hand' + side, 'foreArm' + side, rbox(3, 2, 0), null, z, T_M, { join: 'arm' + side }),
+  piece('arm' + side, 'upperArm' + side, rbox(3, 4, 1), null, z, T_M, { join: 'arm' + side, ...LINE }),
+  piece('fore' + side, 'foreArm' + side, rbox(3, 3, 0), null, z, T_M, { join: 'arm' + side, ...LINE }),
+  piece('hand' + side, 'foreArm' + side, rbox(3, 2, 0), null, z, T_M, { join: 'arm' + side, ...LINE }),
   // Round 5 (critic, hero item 4): a dark gap between arm and torso, a cuff band, a gap between the gripper fingers.
   detail('gap' + side, 'upperArm' + side, rbox(1, 5, 0), null, z + 1, DARK),
   detail('cuff' + side, 'foreArm' + side, rbox(3, 2, 0), null, z + 2, ['SHELL_D']),
   detail('grip' + side, 'foreArm' + side, rbox(1, 1, 0), null, z + 3, DARK),
 ]; };
 const DARK = ['OUT'];
+// Round 6 (critic, hero item 2): the outline of this rig is the darkest brown of the cream ramp, not the
+// violet-black. Details that must stay dark (bezel, slots, gaps) keep OUT.
+const LINE = { outline: 'LINE' };
 // Round 5 (critic, hero item 2): the tip is amber-white and strong enough for the light pass to draw one amber
 // halo ring round it (the ring starts at about 0.45). The hero's own shapes have the noglow mask, so the ring
 // shows on the floor beside the antenna and does not cover the head.
@@ -37,7 +40,7 @@ export default {
   axes: 'bones in the floor plane: +x forward, +y right, z up; drawn as a three-quarter figure, one pose per facing',
   size: [20, 29],
   facings: 8,
-  palette: HERO_PALETTE,
+  palette: { ...HERO_PALETTE, LINE: '#6e5f52' },
   params: [
     { id: 'armed', def: 0, min: 0, max: 1 },
     { id: 'leanPx', def: 0.33, min: 0, max: 0.5 },
@@ -56,16 +59,17 @@ export default {
   ],
   parts: [
     // Round 5 (critic, hero item 3): cream legs on a brown sole.
-    piece('footL', 'footL', rbox(5, 4, 1), null, 0, T_M),
-    piece('footR', 'footR', rbox(5, 4, 1), null, 1, T_M),
+    piece('footL', 'footL', rbox(3, 4, 0), null, 0, T_M, LINE),
+    piece('footR', 'footR', rbox(3, 4, 0), null, 1, T_M, LINE),
     detail('soleL', 'footL', rbox(3, 1, 0), null, 2, ['SHELL_D']),
     detail('soleR', 'footR', rbox(3, 1, 0), null, 3, ['SHELL_D']),
-    piece('torso', 'torso', rbox(12, 7, 1), null, 20, T_M),
+    piece('torso', 'torso', rbox(12, 7, 1), null, 20, T_M, LINE),
     detail('slot', 'torso', rbox(4, 1, 0), null, 21, DARK),
     ...armParts('L'), ...armParts('R'),
     // Head: the box is the mid tone (the face we see). The top face is the light tone.
-    piece('head', 'head', rbox(20, 15, 3), null, 50, T_M),
+    piece('head', 'head', rbox(20, 15, 3), null, 50, T_M, LINE),
     detail('headTop', 'head', rbox(18, 5, 2), null, 51, O_L),
+    detail('rim', 'head', rbox(1, 6, 0), null, 58, ['SHELL_L']),
     // The visor panel on the front face: dark bezel, cyan panel, bright core. tq.js moves and narrows it as
     // the hero turns. From the back it is gone and two vent slots show.
     detail('bezel', 'head', rbox(16, 8, 1), null, 52, DARK),
@@ -75,10 +79,10 @@ export default {
     detail('ventL', 'head', rbox(2, 3, 0), null, 54, DARK),
     detail('ventR', 'head', rbox(2, 3, 0), null, 55, DARK),
     // Antenna: collar, copper pipe, the bend toward the facing, amber tip. Drawn last.
-    piece('collar', 'antenna', rbox(4, 3, 1), null, 60, T_D, { join: 'antenna' }),
-    piece('antenna', 'antenna', rbox(2, 4, 0), null, 60, T_PIPE, { join: 'antenna' }),
-    piece('antennaArm', 'antenna', rbox(5, 2, 0), null, 60, T_PIPE, { join: 'antenna' }),
-    piece('tip', 'antenna', rbox(2, 2, 0), null, 61, ['ANT', 'ANT_C', 'ANT_C', 'ANT_C'], { emissive: TIP }),
+    piece('collar', 'antenna', rbox(4, 3, 1), null, 60, T_D, { join: 'antenna', ...LINE }),
+    piece('antenna', 'antenna', rbox(2, 4, 0), null, 60, T_PIPE, { join: 'antenna', ...LINE }),
+    piece('antennaArm', 'antenna', rbox(6, 2, 0), null, 60, T_PIPE, { join: 'antenna', ...LINE }),
+    piece('tip', 'antenna', rbox(2, 2, 0), null, 61, ['ANT', 'ANT', 'ANT', 'ANT_C'], { emissive: TIP, ...LINE }),
   ],
   chains: [
     { id: 'tipLag', kind: 'spring', root: 'antenna', n: 1, stick: 0, k: 200, zeta: 0.6 },

@@ -25,12 +25,15 @@ const DEG = Math.PI / 180;
 // The visor on the front face of the head, by how far the hero is turned from the camera.
 // Index: 0 = faces the camera (S), 1 = diagonal toward the camera, 2 = side, 3 = diagonal away, 4 = back.
 // x values are for a turn to the right; a turn to the left mirrors them. [x0, x1] in px from the centre.
+// Round 6: the two rows that show the back. A vent is a thin tall slit near an edge of the head (two square dots
+// in the middle read as eyes). On a back diagonal the side face shows the ear slot, the back shows one vent,
+// and the visor is a 2 px cyan strip in a 3 px bezel at the edge.
 const VISOR = [
   { bezel: [-8, 8], cyan: [-6, 6], core: [-3, 3], ear: null, vents: null },
   { bezel: [-4, 9], cyan: [-2, 8], core: [1, 6], ear: [-8, -7], vents: null },
   { bezel: [-1, 9], cyan: [1, 8], core: [4, 8], ear: [-6, -4], vents: null },
-  { bezel: [7, 9], cyan: [8, 9], core: null, ear: null, vents: [[-6, -4]] },
-  { bezel: null, cyan: null, core: null, ear: null, vents: [[-7, -5], [5, 7]] },
+  { bezel: [7, 10], cyan: [8, 10], core: null, ear: [2, 4], vents: [[-7, -6]] },
+  { bezel: null, cyan: null, core: null, ear: null, vents: [[-8, -7], [7, 8]] },
 ];
 // Facing (0 = east, 2 = south, toward the camera) to the VISOR row and the mirror flag.
 const TURN = [2, 1, 0, 1, 2, 3, 4, 3];
@@ -112,7 +115,9 @@ function stand(q) {
   box('torso', -tw / 2, -11 + up, tw, 7 - q.crouch, 1);
   if (q.s > 0.5) box('slot', -2, -7 + up, 4, 1);                                          // chest slot, seen from the front
   else if (side) box('slot', q.c > 0 ? 2 : -4, -7 + up, 2, 1);
-  else if (q.s < -0.5) box('slot', -1, -6 + up, 2, 1);                                    // the port on the back
+  // Round 6: the port on the back is 4 x 2 px (hero_sheet.jpg, back view). On a back diagonal it sits toward
+  // the side we look past.
+  else if (q.s < -0.5) box('slot', -2 - Math.round(q.c * 2), -8 + up, 4, 2);
   arm('L', q, -7.5, q.aL, up);
   arm('R', q, 7.5, q.aR, up);
   // Head. The box is the same at every facing. A twist shifts it 1 px.
@@ -121,15 +126,19 @@ function stand(q) {
   antenna(q, hx, -25 + up);
 }
 
+// Round 6: a leg is a post 3 px wide and 4 px tall, and its bottom row is the brown sole (hero_sheet.jpg).
+// Seen from the front or the back the two posts stand 4 px apart. Seen from the side the far leg stands
+// LEG_SIDE px ahead of the near one, so both show.
+export const TQ_LEG = Object.freeze({ w: 3, h: 4, side: 2 });
 function foot(id, q, right, stride) {
   const depth = right * q.c + stride * q.s;
-  const x = -right * q.s + stride * q.c * 1.5;
+  const x = -right * q.s + stride * q.c * 1.5 - Math.sign(right) * q.c * Math.abs(q.c) * TQ_LEG.side;
   const lift = stride > 0.75 ? 1 : 0;                  // the foot that swings forward is off the floor
   const y = Math.round(depth * 0.3) - lift;
   const dz = depth > 0.01 ? 4 : 0;
-  box(id, Math.round(x - 2.5), -4 + y, 5, 4, 1, dz);
-  // Round 5: the leg is cream and stands on a brown sole (hero_sheet.jpg). The sole is the bottom row.
-  box(id === 'footL' ? 'soleL' : 'soleR', Math.round(x - 2.5) + 1, -1 + y, 3, 1, 0, dz);
+  const x0 = Math.round(x - 1.5);
+  box(id, x0, -4 + y, TQ_LEG.w, TQ_LEG.h, 0, dz);
+  box(id === 'footL' ? 'soleL' : 'soleR', x0, -1 + y, TQ_LEG.w, 1, 0, dz);
 }
 
 function arm(side, q, right, ang, up) {
@@ -160,6 +169,9 @@ function head(q, hx, up, turn, mir) {
   box('head', hx - 10, y, 20, 15, 3);
   box('headTop', hx - 9, y + 1, 18, 5, 2);            // the top face is the light tone, the front face the mid tone
   const v = VISOR[turn];
+  // Round 6: a 1 px light rim down the right edge of the face, toward the key light of the plan room. The
+  // visor bezel takes its place when it reaches that edge.
+  if (!v.bezel || (mir ? -v.bezel[0] : v.bezel[1]) < 9) box('rim', hx + 9, y + 6, 1, 6, 0);
   // A turn to the left mirrors the table about the head centre.
   const sp = (id, xs, y0, h, r) => {
     if (!xs) return;
@@ -170,14 +182,15 @@ function head(q, hx, up, turn, mir) {
   sp('visor', v.cyan, y + 8, 4, 0);
   sp('visorCore', v.core, y + 9, 2, 0);
   sp('ear', v.ear, y + 9, 3, 0);
-  if (v.vents) { sp('ventL', v.vents[0], y + 9, 3, 0); if (v.vents[1]) sp('ventR', v.vents[1], y + 9, 3, 0); }
+  if (v.vents) { sp('ventL', v.vents[0], y + 8, 5, 0); if (v.vents[1]) sp('ventR', v.vents[1], y + 8, 5, 0); }
 }
 
-// The antenna stands on the top face: a collar, a pipe that rises 4 px, then a bend toward the facing.
+// The antenna stands on the top face: a dark collar, a 2 px pipe that rises 4 px, then a bend of 4 px toward
+// the facing (round 6; 2 px on the screen toward the camera or away from it). The amber tip is its last 2 x 2 px.
 function antenna(q, hx, top) {
   box('collar', hx - 2, top - 1, 4, 3, 1);
   box('antenna', hx - 1, top - 4, 2, 4, 0);
-  const bx = Math.round(q.c * 3), by = Math.round(q.s * 2);
+  const bx = Math.round(q.c * 4), by = Math.round(q.s * 2);
   const px = hx - 1, py = top - 4;                     // the top of the pipe
   if (bx !== 0) box('antennaArm', bx > 0 ? px : px + bx, py + by, Math.abs(bx) + 2, 2, 0);
   else if (by < 0) box('antennaArm', px, py + by, 2, -by, 0);
