@@ -46,7 +46,7 @@ export function createDescent(cfg = {}) {
     const { hop, hopIdx, local, u, st } = locate(t);
     const cam = makeCam(st);
     const P = new Painter(cam);
-    paintWorld(P, cam, hopIdx, st, seed);
+    if (st.flash <= 0.66) paintWorld(P, cam, hopIdx, st, seed);      // a full flash hides the world
     const scene = P.flush(100);
     const hero = heroShapes(st);
     const hud = hudShapes(hop, hopIdx, st, { priorHops: local, skipHint: cfg.skipHint !== false });

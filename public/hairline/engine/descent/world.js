@@ -120,7 +120,7 @@ export function buildDie(P, cam, st, seed, lift, opts = {}) {
   for (let j = r0; j <= r1; j++) {
     const c = j * ROW;
     // power rails: wide M1 on the cell edges
-    for (const side of [-1, 1]) {
+    for (const side of (lift < 0.62 ? [-1, 1] : [])) {
       const y = c + side * 240;
       P.box({ x0: win.x0, x1: win.x1, y0: y - 30, y1: y + 30, z0: 40 + lift * L, z1: 54 + lift * L, mat: side < 0 ? 'metal' : 'accent', layer: 6, minOutline: 6 });
     }
@@ -144,7 +144,7 @@ export function buildDie(P, cam, st, seed, lift, opts = {}) {
           for (const fy of FIN_Y) {
             P.box({ x0: ex - 13, x1: ex + 13, y0: c + fy - 7, y1: c + fy + 7, z0: -32, z1: -12, mat: 'epi', layer: 3, minOutline: 4 });
             if (hash(seed, i, j * 3 + fy, 12) < 0.10 && gp / s >= 3) {
-              P.box({ x0: ex - 7, x1: ex + 7, y0: c + fy - 7, y1: c + fy + 7, z0: -12, z1: 40 + lift * L, mat: 'barrier', layer: 5, minOutline: 4 });
+              P.box({ x0: ex - 7, x1: ex + 7, y0: c + fy - 7, y1: c + fy + 7, z0: -12, z1: 40, mat: 'barrier', layer: 5, minOutline: 4 });
             }
           }
         }
