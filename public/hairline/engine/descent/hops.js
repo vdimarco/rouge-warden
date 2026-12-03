@@ -21,7 +21,7 @@ export const HOPS = Object.freeze([
     flash: 0.56, ay: [176, 140],
     counter: { unitNm: SCALE.pitchNm, noun: 'WIRE PITCHES ACROSS' },
     fact: { text: '2,300 WIRE PITCHES FIT ACROSS A HAIR', ratio: 'hairPerPitch' },
-    heroW: [12, 12],
+    heroW: [20, 20],
   },
   {
     id: 'plan-solid', from: 'plan', to: 'solid', tierFrom: 'B', tierTo: 'C',
@@ -34,7 +34,7 @@ export const HOPS = Object.freeze([
     flash: 0.66, ay: [140, 108],
     counter: { unitNm: SCALE.gatePitchNm, noun: 'GATE PITCHES ACROSS' },
     fact: { text: '129,000 SILICON CELLS FIT ACROSS A HAIR', ratio: 'hairPerCell' },
-    heroW: [12, 14],
+    heroW: [20, 24],
   },
   {
     id: 'solid-lattice', from: 'solid', to: 'lattice', tierFrom: 'C', tierTo: 'D',
@@ -47,7 +47,7 @@ export const HOPS = Object.freeze([
     flash: 0.78, ay: [108, 150],
     counter: { unitNm: SCALE.siCellNm, noun: 'SILICON CELLS ACROSS' },
     fact: { text: '28 CELLS SPAN A 15 nm GATE', ratio: 'gateInCells' },
-    heroW: [14, 14],
+    heroW: [24, 24],
   },
 ]);
 
@@ -91,6 +91,7 @@ export function hopState(hop, u) {
     flash, palIdx: u >= hop.flash ? 1 : 0,
     pal: hop.pal[u >= hop.flash ? 1 : 0],
     heroNm, heroW: lerp(hop.heroW[0], hop.heroW[1], p),
+    heroView: u >= hop.flash ? hop.to : hop.from,           // the hero rig changes under the flash
     lift: smooth(0.12, 0.55, u),
     post: u >= hop.flash,                                  // content after the flash
   };

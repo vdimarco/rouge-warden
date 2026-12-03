@@ -270,7 +270,7 @@ export async function boot() {
     core, renderer, lighting, views, perf, save: ctx.save,
   };
   if (test) window.__hl = hooks;                             // E2: no global in normal play
-  frame();
+  if (test) frame(); else onRender(0);                       // no pixel read back in normal play
   if (!test) core.loop.start();
   return hooks;
 }

@@ -53,4 +53,20 @@ games/hairline/STATUS.md, docs/DECISIONS.md, refs/locked/LOCKED.md edited by rec
   - `openspec/changes/hairline/`: `tasks.md` ticked to what is built and tested, section 10 added for the audit fixes and A6; specs updated (hero size and parts, dither bands, descent as the shrink transition, print port gate, quality ladder input, FA lab setting, Corso 1997); `design.md` names a source or "none fit" for each technique and adds D19 to D21; `proposal.md` follows A1.
   - `docs/REVIEWS.md`: round 2 scores and the round 3 audit added.
   - Not done: the specs and RIG.md give "about" numbers for the retuned physics; the final values come from the physics retune. Open [U] items are in `SCALE.md` section 7.
-
+- Round 3 (2026-12-03) fix agents, recorded by the integrator from their reports and from the code:
+  - render and light: dither only in a step band (`setDither`), palette bloom bands (`setGlow`, mask `noglow`), outline rule (z step 0.25, material id), occluder map uploaded only on change, ramp cache. Files: `engine/render/*`, `engine/light/*`, `render.test`, `render.e2e`, `light.math.test`, `light.e2e`.
+  - hero and anim: three hero rigs rebuilt to `hero_sheet.jpg` (20 x 34 side, 20 top, 24 x 41 3D); `anim/shapes.js` rewritten without per-frame regex or spread; three enemy rigs adjusted. Files: `engine/anim/*`, `engine/content/export-rigs.mjs`, `anim.test`, `anim.e2e`.
+  - phys: every length and speed times 1.4 (collider 14 x 28, run 189, jump 259); `phys/fx.js` passes on `anim/fx.js`; `particles.reseed`. Files: `engine/phys/*`, `phys.test`.
+  - shell: `frameEnd` work time, `__hl` only under `?test`, pause on context loss, `rng.reseed`, print ports and pattern caches, the descent as the tier change, `core/save.js`, page shell. Files: `engine/core/*`, `engine/views/game.js`, `common.js`, `transitions.js`, `descent/index.js`, `descent/hud.js`, `index.html`, `core.test`, `views.e2e`, `descent.game.e2e`.
+  - look: `content/rooms.js` `LOOK` ramps and lights; `views/side.js`, `plan.js`, `solid.js` rewritten with static art built once; six checks added to `views.test`.
+- Round 3 (2026-12-03) integrator. Why: cross-module breaks found while checking the audit findings. Files and results:
+  - `engine/descent/scale.js` (descent owner): carrier sizes 1200, 60, 6 nm became 2000, 100, 10 nm (A2). The tier card said "CARRIER 60 nm".
+  - `engine/descent/hero.js` (descent owner): rewritten. The descent drew the void 12 x 24 stand-in hero with pad feet. It now draws the real rigs: `hero_side` before the flash of the first hop, `hero_top` in the plan view, `hero_3d` in the solid view. The rig changes under the exposure flash.
+  - `engine/descent/hops.js` (descent owner): `heroW` 20, 20, 24; `hopState` gives `heroView`.
+  - `engine/descent/font.js` (descent owner): M, W and m are 5 px wide, N is 4 px wide, u has a flat foot. "VIEW" read as "VIEH" and "um" as "vm". `textWidth` adds up real glyph widths.
+  - `engine/views/game.js` (shell owner): normal play no longer reads the frame back at boot (`frameHash` is test only).
+  - `qa/hairline/descent.test.mjs`: new sizes; the hero check now finds rig parts by id (the old colour filter matched nothing in rig records); a font test. 20 tests.
+  - `engine/API.md`: section "Round 3: shell and integration".
+  - `refs/round3/`: `side_3x.png`, `plan_3x.png`, `solid_3x.png`, `descent_side_plan_k060.png`, `descent_side_plan_k129.png`, `hero_6x.png`.
+  - Tests: 13 node suites, 215 checks. Browser in SwiftShader: render 24, light 44, anim 10, views 19, descent.game 10, tools 6, descent 5 frames. A live 30 s session with keys and one port descent had no page error.
+  - Not done: A5 lead-in shot; look gaps L3, L5, L6 (see `STATUS.md`).

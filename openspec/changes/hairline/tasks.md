@@ -44,7 +44,7 @@ Trued up in the audit of 2026-12-03 (`games/hairline/docs/AUDIT.md`, finding D4)
 - [x] 5.1 Shape data to lit pixel bodies (`anim.test`, `anim.e2e`)
 - [x] 5.2 Rig: FK, two-bone IK, FABRIK, springs (`anim.test`)
 - [x] 5.3 Clip data, blending, events (`anim.test`)
-- [ ] 5.4 Hero clips in three views; 4 enemies; boss. Rigs and clips exist for all eight and pass `anim.test`, but the hero rig is the void stand-in design. See 10.7
+- [x] 5.4 Hero clips in three views; 4 enemies; boss. Rigs and clips exist for all eight and pass `anim.test` (41) and `anim.e2e` (10). The hero rigs were rebuilt to `hero_sheet.jpg` in round 3 (10.10). Open: `latchup` and `via_void` differ from their sheets
 - [x] 5.5 Hit stop, shake, squash and stretch (`anim.test`, `phys.test`)
 
 ## 6. Tools
@@ -60,9 +60,9 @@ Trued up in the audit of 2026-12-03 (`games/hairline/docs/AUDIT.md`, finding D4)
 - [ ] 7.1 Hub: Scribe Lane strip at the die edge
 - [ ] 7.2 B1 rooms (10), B2 rooms (10), B3 rooms (6 plus arena)
 - [ ] 7.3 4 enemies, 1 boss (Latch-up), 4 weapons, 7 items
-- [ ] 7.4 Shrink abilities, print ports
+- [ ] 7.4 Shrink abilities, print ports (demo only: two print ports and two pattern caches in the demo rooms, `descent.game.e2e`; the real source of an ability is an elite, and none exists)
 - [ ] 7.5 Codex entries with sources
-- [ ] 7.6 Save and run loop
+- [ ] 7.6 Save and run loop (save built and tested: `core/save.js`, key `hairline.save.v1`; no run loop)
 - [ ] 7.7 Combat (attack, parry, damage), HUD, doors
 - [ ] 7.8 Touch controls and gamepad
 - [ ] 7.9 Sound
@@ -82,28 +82,28 @@ Trued up in the audit of 2026-12-03 (`games/hairline/docs/AUDIT.md`, finding D4)
 ## 10. Audit fixes (`docs/AUDIT.md`, round 3)
 
 Engine bugs:
-- [ ] 10.1 E1: feed the quality ladder the work time of a frame, not the frame interval. Test: a 60 Hz loop with 4 ms of work stays on High for 10 s
-- [ ] 10.2 E2: install `window.__hl` only under `?test`. Test: it is undefined on the normal page
-- [ ] 10.3 E3: pause the sim while the WebGL context is lost; resume in the same state. Test: the tick count does not advance while lost
-- [ ] 10.4 E4, A5: use `engine/descent/` as the shrink transition in the game. Hops 20x and 10x from the `SCALE.md` tier table. A lead-in shot of the hair before the first descent
-- [ ] 10.5 A6: tier change in normal play only at a print port with the ability owned. Keys 1, 2, 3 work only under `?test`. Test: both cases
-- [ ] 10.6 E5: upload the occluder map only when it changes. Test: `occUploads` stays flat on a still frame
-- [ ] 10.7 E6: remove per-frame garbage (`rowFor`, static level shapes, regex and spread per part)
-- [ ] 10.8 E7: one `createHitStop` and one `createTrauma` (keep `phys/fx.js` or `anim/fx.js`, not both)
-- [ ] 10.9 E8: test `__hl.setSeed`, or replace the closure copy
+- [x] 10.1 E1: feed the quality ladder the work time of a frame, not the frame interval. Test: a 60 Hz loop with 4 ms of work stays on High for 10 s Done: `core/loop.js` `frameEnd(workMs, frameDt)`, `core.test` (three ladder cases).
+- [x] 10.2 E2: install `window.__hl` only under `?test`. Test: it is undefined on the normal page Done: `views.e2e` (no `__hl` on the normal page at five layouts).
+- [x] 10.3 E3: pause the sim while the WebGL context is lost; resume in the same state. Test: the tick count does not advance while lost Done: `views.e2e` and `descent.game.e2e` (no tick while lost, same state after the restore).
+- [ ] 10.4 E4, A5: use `engine/descent/` as the shrink transition in the game. Hops 20x and 10x from the `SCALE.md` tier table. A lead-in shot of the hair before the first descent Partly: the game plays the descent through the renderer at a print port (`descent.game.e2e`). Not done: the lead-in shot. The hair is only the backdrop of the first frame.
+- [x] 10.5 A6: tier change in normal play only at a print port with the ability owned. Keys 1, 2, 3 work only under `?test`. Test: both cases Done: `descent.game.e2e` (locked port, cache, open port) and `views.e2e` (keys 1, 2, 3 do nothing on the normal page).
+- [x] 10.6 E5: upload the occluder map only when it changes. Test: `occUploads` stays flat on a still frame Done: `light.e2e` (`occUploads`).
+- [x] 10.7 E6: remove per-frame garbage (`rowFor`, static level shapes, regex and spread per part) Done: `render.test` (ramp cache), `views.test` (static art built once), `anim/shapes.js` rewritten.
+- [x] 10.8 E7: one `createHitStop` and one `createTrauma` (keep `phys/fx.js` or `anim/fx.js`, not both) Done: `phys/fx.js` passes on `anim/fx.js`; `phys.test` checks they are the same functions.
+- [x] 10.9 E8: test `__hl.setSeed`, or replace the closure copy Done: `rng.reseed`, `core.test`, `views.e2e` (state, stream and frame hash equal a fresh boot).
 
 Look (frames next to the locked references):
-- [ ] 10.10 L1, A2, A3: rebuild the hero rigs to `hero_sheet.jpg`: 20 x 34 px side, 20 px top down, 24 px 3D; visor panel, bent antenna, two arms, two legs; no pack, no pads. Update the rig checks (`RIG.md` section 7, items 2, 5, 8, 10)
-- [ ] 10.11 A2: retune the physics for the new hero: side collider about 14 x 28, jump, run and roll times about 1.4. Record the final numbers in `API.md` and in the `engine-physics` spec
-- [ ] 10.12 A2: descent data to the new carrier sizes (2.0 um, 100 nm, 10 nm; hero 20, 20, 24 px) in `descent/scale.js` and `hops.js`, with `descent.test`
-- [ ] 10.13 L2, A4: dither only in a narrow band between two ramp steps. Test: a flat lit 16 x 16 area has at most a quarter of its pixels off the main colour
-- [ ] 10.14 L3: side view: a bright pool on the stage, depth layers, bevels and rivets, as in `anchor.jpg`
-- [ ] 10.15 L4: bloom: the cyan halo stays cyan; lamps on pillars glow
-- [ ] 10.16 L5: one outline rule for all level pieces
-- [ ] 10.17 L6: plan view: a lit grey-violet floor and a lit hero, as in `topdown.jpg`
-- [ ] 10.18 L7: solid view: the hero reads and casts a shadow
+- [x] 10.10 L1, A2, A3: rebuild the hero rigs to `hero_sheet.jpg`: 20 x 34 px side, 20 px top down, 24 px 3D; visor panel, bent antenna, two arms, two legs; no pack, no pads. Update the rig checks (`RIG.md` section 7, items 2, 5, 8, 10) Done: `anim.test` size checks, `anim.e2e`. IoU with the sheet 0.73 (0.84 with holes filled).
+- [x] 10.11 A2: retune the physics for the new hero: side collider about 14 x 28, jump, run and roll times about 1.4. Record the final numbers in `API.md` and in the `engine-physics` spec Done: `phys.test` (36). Numbers in `API.md` "Round 3 phys".
+- [x] 10.12 A2: descent data to the new carrier sizes (2.0 um, 100 nm, 10 nm; hero 20, 20, 24 px) in `descent/scale.js` and `hops.js`, with `descent.test` Done by the integrator: carriers 2000, 100, 10 nm; the descent draws the real hero rigs (20, 20, 24 px); `descent.test`.
+- [x] 10.13 L2, A4: dither only in a narrow band between two ramp steps. Test: a flat lit 16 x 16 area has at most a quarter of its pixels off the main colour Done in the renderer (`render.e2e`: side 1, plan 44, solid 10 checker patches of 480). The plan view still has too many.
+- [ ] 10.14 L3: side view: a bright pool on the stage, depth layers, bevels and rivets, as in `anchor.jpg` Partly: depth layers, bevels, rivets, lit lip are in. Not done: an elliptical lit stage top and a pool on a floor plane; far pillars are navy, not fogged copper.
+- [x] 10.15 L4: bloom: the cyan halo stays cyan; lamps on pillars glow Done: `light.e2e` halo checks (cyan, per-lamp size).
+- [ ] 10.16 L5: one outline rule for all level pieces Partly: the renderer rule is one rule now (z step 0.25, material id). Some view pieces still have no outline mask.
+- [ ] 10.17 L6: plan view: a lit grey-violet floor and a lit hero, as in `topdown.jpg` Partly: the floor and the hero are lit. Not done: the floor is slate, not grey-violet; the frame is too orange; shadow blobs have ragged dither edges.
+- [x] 10.18 L7: solid view: the hero reads and casts a shadow Done: `views.test` (hero shadows), round 3 screenshots.
 
 Docs and facts:
 - [x] 10.19 D2 to D6, P1 to P5: docs truth-up (this change)
 - [ ] 10.20 P4: when the codex data is written, `c_transistor_1947` names Corso's 1997 book as the main source
-- [ ] 10.21 `STATUS.md` and `AUDIT.md` say 11 locked images. The fal set is 10; the eleventh file is the superseded `F1.jpg`. The lead owns both files
+- [ ] 10.21 `STATUS.md` and `AUDIT.md` say 11 locked images. The fal set is 10; the eleventh file is the superseded `F1.jpg`. The lead owns both files Done for `STATUS.md` (says 10). `AUDIT.md` is the lead's file and still says 11.

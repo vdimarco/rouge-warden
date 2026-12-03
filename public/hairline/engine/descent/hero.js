@@ -1,45 +1,40 @@
-// The hero in screen space. It never scales with the zoom. Width is 12 px (14 px in tier C).
-// One body morphs from side (12 x 24) to plan (12 x 12): k = sin(pitch).
+// The hero in screen space. It never scales with the zoom. It is the same rig the views draw (AUDIT A2, A3):
+// hero_side (20 x 34) in the side view, hero_top (20 wide) in the plan view, hero_3d (24 wide) in the solid view.
+// The rig changes under the exposure flash, so the swap is not seen. Before the flash of the first hop the side
+// rig is pressed flat as the camera tilts toward the plan view.
 import { SH } from './colors.js';
+import { loadBuiltinRig, createAnimator, recordBounds, HERO_RIGS } from '../anim/index.js';
 
-const box = (x, y, w, h, c, r = 1, extra = {}) => ({ type: 'rbox', x, y, w, h, r, rot: 0, palette: c, ramp: [c, c, c], normalMode: extra.nm || 'sdf',
-  bevel: extra.bevel ?? 1, emissive: extra.em || null, z: 0, mask: extra.mask || 'outline' });
+const RIG_OF = { side: HERO_RIGS.side, plan: HERO_RIGS.top, solid: HERO_RIGS['3d'], lattice: HERO_RIGS['3d'] };
+const WIDTH_OF = { side: 20, plan: 20, solid: 24, lattice: 24 };
+const anims = new Map();
+function animOf(view) {
+  let a = anims.get(view);
+  if (!a) { a = createAnimator(loadBuiltinRig(RIG_OF[view])); a.setFacing(view === 'plan' ? 0 : 1); anims.set(view, a); }
+  return a;
+}
+const squash = { x: 1, y: 1 };
+const org = { x: 0, y: 0 };
 
-// Returns { shapes, bbox:{x,y,w,h} }. cx = hero centre x. fy = feet y (side) = anchor.
+// st.heroView is the view the hero is drawn for (hops.js). cx = hero centre x. st.ay = feet y in the side view.
+// Returns { shapes, bbox:{x,y,w,h}, width }.
 export function heroShapes(st) {
+  const view = RIG_OF[st.heroView] ? st.heroView : 'side';
   const k = Math.sin(st.pitch);                    // 0 side, 1 plan
-  const W = Math.round(st.heroW);
-  const cx = st.ax, fy = st.ay;
-  const bodyH = Math.round(14 - 2 * k);            // 14 -> 12
-  const headH = Math.round(10 * (1 - k));          // 10 -> 0
-  const total = bodyH + headH;
-  // feet sit on the anchor in side view; in plan view the body is centred on it.
-  const bottom = fy + Math.round(6 * k);
-  const bodyCy = bottom - bodyH / 2;
-  const headCy = bottom - bodyH - headH / 2;
-  const top = bottom - total;
+  const W = WIDTH_OF[view];
+  const cx = st.ax;
+  const a = animOf(view);
+  // Side and solid rigs stand on the anchor. The plan rig is centred a little below it, as the old body was.
+  org.x = cx; org.y = view === 'plan' ? st.ay + 2 : view === 'side' ? st.ay + Math.round(6 * k) : st.ay + 14;
+  squash.x = 1; squash.y = view === 'side' ? 1 - 0.5 * k : 1;
+  const recs = a.toShapes(a.pose(), org, { biome: 'B1', squash, zBase: 0 });
   const out = [];
-  // shadow under the hero (a dark ellipse), drawn first
-  out.push(box(cx, fy + 1, W + 2, 3, SH.outline, 1, { nm: 'flat', mask: 'none' }));
-  // two pad feet (side view)
-  if (k < 0.7) {
-    out.push(box(cx - 3, bottom - 1, 3, 2, SH.shellDark, 0, { nm: 'flat' }));
-    out.push(box(cx + 3, bottom - 1, 3, 2, SH.shellDark, 0, { nm: 'flat' }));
-  }
-  out.push(box(cx, bodyCy, W, bodyH, SH.shellMid, 2));
-  out.push(box(cx - W / 2 + 2, bodyCy, 2, bodyH - 2, SH.shellLight, 0, { nm: 'flat', mask: 'none' }));
-  if (headH >= 3) out.push(box(cx, headCy, W, headH, SH.shellLight, 2));
-  // visor: in the head (side) or a strip on the front of the body (plan)
-  const vy = headH >= 3 ? headCy + 0.5 : bodyCy - 1;
-  const vx = cx + Math.round(3 * k);
-  const vw = Math.round(8 - 2 * k);
-  out.push(box(vx, vy, vw, 3 - Math.round(k), SH.visor, 0, { nm: 'flat', em: { color: SH.visor, k: 0.9 }, mask: 'none' }));
-  out.push(box(vx + 1, vy, 2, 1, SH.visorCore, 0, { nm: 'flat', mask: 'none' }));
-  // antenna: a 1 px stem and a 2 x 2 amber tip
-  const stem = Math.round(5 * (1 - k));
-  const tipY = top - stem - 1;
-  if (stem > 0) out.push(box(cx + 2, top - stem / 2, 1, stem, SH.antenna, 0, { nm: 'flat', mask: 'none' }));
-  out.push(box(cx + 2, k > 0.5 ? bodyCy : tipY, 2, 2, SH.antennaCore, 0, { nm: 'flat', em: { color: SH.antenna, k: 0.8 }, mask: 'none' }));
-  const bb = { x: cx - W / 2, y: top - stem - 2, w: W, h: bottom - (top - stem - 2) };
-  return { shapes: out, bbox: bb, width: W };
+  // shadow under the hero (a dark slab), drawn first
+  if (view !== 'plan') out.push({ type: 'rbox', x: cx, y: org.y + 1, w: W + 2, h: 3, r: 1, rot: 0, palette: SH.outline, ramp: [SH.outline, SH.outline, SH.outline],
+    normalMode: 'flat', bevel: 0, emissive: null, z: 0, mask: 'none' });
+  // Copies: the caller renumbers z. palette names the flat colour of the part, as the other descent records do.
+  for (let i = 0; i < recs.length; i++) { const r = recs[i]; out.push({ ...r, palette: r.palette || r.ramp[Math.min(2, r.ramp.length - 1)] }); }
+  const b = recordBounds(recs);
+  const y0 = Math.floor(b.y0), y1 = Math.ceil(Math.max(b.y1, org.y));
+  return { shapes: out, bbox: { x: cx - W / 2, y: y0, w: W, h: y1 - y0 }, width: W };
 }

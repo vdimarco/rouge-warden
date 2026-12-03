@@ -125,3 +125,37 @@ A1 FA lab premise. A2 hero 20 px wide (24 px in tier C). A3 hero follows `hero_s
 ### What could not be checked
 A real GPU, a phone, frame time on an integrated GPU, sound, touch, motion sensors.
 
+## Round 3, integration check (2026-12-03)
+
+Reviewer: the integrator agent. This is a check of the fix workflow, not a critic round. Method: ran every node suite and every browser script, played the normal page for 30 s with keys and one port descent, read the code for E1 to E8, and looked at fresh 3x frames next to `anchor.jpg`, `topdown.jpg`, `transistor3d.jpg` and `hero_sheet.jpg`. Frames: `refs/round3/`.
+
+### Verdict: KEEP the round 3 changes. Look needs a second pass.
+
+### Tests
+- Node: 13 suites, 215 checks, all pass.
+- Browser (SwiftShader): render 24, light 44, anim 10, views 19, descent.game 10, tools 6, descent 5 frames. All pass.
+- Live page: no page error. The quality stayed at 9 draw calls a frame for 30 s (Low is 7).
+
+### Findings
+| Id | Status | Note |
+|---|---|---|
+| E1, E2, E3, E5, E6, E7, E8 | fixed | Each has a named test. See `STATUS.md`. |
+| E4 | fixed, one part open | No lead-in shot of the hair (A5). |
+| L1 | fixed, small gaps | The hero matches the sheet in the three views and in the descent. |
+| L2 | partly | Side 1, plan 44, solid 10 checker patches of 480. |
+| L3 | partly | No lit stage top, far pillars navy. |
+| L4 | fixed | Halos are cyan. |
+| L5 | partly | Some pieces have no outline mask. |
+| L6 | partly | Slate floor, orange frame, ragged shadow blobs. |
+| L7 | fixed, small gaps | Cold slab, square plates. |
+
+### Look scores (the look agent's own, strict)
+Side 6.5, plan 6.5, solid 6. The integrator agrees that none of the three matches its reference yet. Round 2 scored style 5.5.
+
+### Breaks found and fixed in this check
+- The descent still drew the void stand-in hero and said "CARRIER 60 nm". It now draws the real rigs and the A2 sizes.
+- The pixel font drew W as H and u as v.
+
+### What could not be checked
+A real GPU, a phone, frame time on an integrated GPU, sound, touch, gamepad, motion sensors. `openspec validate` (the CLI is not installed).
+

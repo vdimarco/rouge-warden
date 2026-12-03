@@ -20,11 +20,11 @@ export const SCALE = Object.freeze({
   stated: Object.freeze({ hairPerPitch: 2300, hairPerCell: 129000, gateInCells: 28 }),
 });
 
-// SCALE.md section 3. nm per game pixel for each tier, and the hero size.
+// SCALE.md section 3. nm per game pixel for each tier, and the carrier size (AUDIT A2: 2.0 um, 100 nm, 10 nm).
 export const TIERS = Object.freeze({
-  A: { view: 'side',    nmPerPx: 100,    heroNm: 1200 },
-  B: { view: 'plan',    nmPerPx: 5,      heroNm: 60 },
-  C: { view: 'solid',   nmPerPx: 200 / 480, heroNm: 6 },    // 200 nm across 480 px
+  A: { view: 'side',    nmPerPx: 100,    heroNm: 2000 },
+  B: { view: 'plan',    nmPerPx: 5,      heroNm: 100 },
+  C: { view: 'solid',   nmPerPx: 200 / 480, heroNm: 10 },    // 200 nm across 480 px
   D: { view: 'lattice', nmPerPx: 0.05,   heroNm: 1.6 },
 });
 

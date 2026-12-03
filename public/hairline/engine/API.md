@@ -501,3 +501,19 @@ Level rules: a corridor 1 tile wide (8 px) blocks the hero. A corridor 2 tiles w
 ### Seeds (E8, phys side)
 
 `createParticles(max, seed)` has `reseed(seed?)`. It empties the pool and restarts the stream. With no argument it uses the first seed. The owner of `setSeed` must call it on every particle pool, or particles differ after a new seed. Controllers, the tile world, springs and chains use no random numbers.
+
+## Round 3: shell and integration
+
+This section adds to sections 1 and 7. Where it differs from older text, it wins.
+
+1. `createCore({ frameEnd })`: `frameEnd(workMs, frameDtSec)` is called once per displayed frame. `workMs` is the CPU time of the steps plus the draw. Feed it to `lighting.frame(workMs, frameDt)`. `core.loop.workMs` holds the last value.
+2. `rng.reseed(seed)` restarts the stream in place and returns the rng. `__hl.setSeed(n)` reseeds, rebuilds the three views and sets tick 0. The save is kept.
+3. `input.setEnabled(false)` lets go of every action and ignores presses. `input.enabled` reads it. `input.anyPressed()` is true when any action went down this tick.
+4. `createSave({ storage })` (`core/save.js`): `store.data = { v, abilities: { shrink_1, shrink_2 }, hops, ports }`, `store.write()`, `store.reset()`. Key `hairline.save.v1`. Under `?test` the save is memory only unless `?save=1`. `?reset` empties it.
+5. `window.__hl` exists only under `?test`. `?view` and `?scale` and keys 1, 2, 3 are test only. Extra hooks: `goto(view, roomId, spawn)`, `grant(ability, on)`, `resetSave()`, `pixels(x, y, w, h)`, `perf`. `state()` adds `mode` (`play` or `descent`), `descent`, `port`, `message`, `paused`, `save`.
+6. Normal play never reads pixels back. `renderer.frameHash()` is for tests.
+7. Print ports and pattern caches are data in `views/common.js` (`PORTS`, `CACHES`). A view calls `view.extras(out, lights)` before `renderer.begin`, and may have `view.spawnAt(x, y, z)`.
+8. Descent lengths (`views/transitions.js` `DESCENT_TICKS`): first time 180 ticks, a seen hop 48, going up 36. Any key skips from tick 30. The room does not step during a descent.
+9. Descent hero (`descent/hero.js`): the real rigs. `hopState(hop, u).heroView` is the view whose rig is drawn; it changes at `hop.flash`. Carrier sizes in `descent/scale.js` `TIERS`: 2000, 100, 10, 1.6 nm.
+10. `descent/font.js`: glyphs are 5 px tall and 3, 4 or 5 px wide. Use `textWidth(str, scale)`; do not assume 4 px per character.
+

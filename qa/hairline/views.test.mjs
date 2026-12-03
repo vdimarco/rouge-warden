@@ -149,4 +149,125 @@ function run(kind, script, ticks) {
   }
   ok('port and cache shapes use B1 colours; open and locked differ');
 }
+
+// Round 3 look pass (AUDIT L3, L6, L7, E6 views part). Added by the views owner.
+// The three views are run here with a mock renderer that records what a frame submits.
+{
+  const { LOOK } = await import('../../public/hairline/engine/content/index.js');
+  const { createSideView } = await import('../../public/hairline/engine/views/side.js');
+  const { createPlanView } = await import('../../public/hairline/engine/views/plan.js');
+  const { createSolidView } = await import('../../public/hairline/engine/views/solid.js');
+  const { createRng } = await import('../../public/hairline/engine/core/index.js');
+
+  for (const [name, ramp] of Object.entries(LOOK)) {
+    assert.ok(ramp.length >= 3 && ramp.length <= 6, `LOOK.${name} has ${ramp.length} colours (the renderer takes 3 to 6)`);
+    for (const h of ramp) assert.ok(isInPalette('B1', h), `LOOK.${name}: ${h} is not in B1`);
+  }
+  ok('LOOK ramps have 3 to 6 colours, all in B1');
+
+  const NAMED = new Set(['shell', 'visor', 'antenna', 'bg', 'warm', 'cool', 'metal', 'copper', 'cyan', 'steel', 'teal']);
+  const MASKS = new Set(['none', 'outline', 'noshadow', 'occluder', 'noglow']);
+  function mount(make) {
+    const calls = [];
+    let frame = null, sdf = 'unset';
+    const renderer = { setRoomSDF: (s) => { sdf = s; }, begin: (f) => { frame = f; calls.length = 0; }, drawShape: (a) => calls.push(a), end: () => {} };
+    const input = createInput();
+    const view = make();
+    let extras = 0;
+    view.init({ core: { input, rng: createRng(3) }, renderer });
+    view.extras = (out, lights) => { extras++; assert.ok(Array.isArray(out) && Array.isArray(lights)); out.push({ type: 'circle', x: 0, y: 0, w: 2, palette: '#3fe0ff', z: 0 }); };
+    view.enter(null);
+    const draw = () => { view.draw(renderer, 1); return { batches: calls.slice(), frame, sdf, extras }; };
+    const step = (nTicks, held = {}) => { for (let t = 0; t < nTicks; t++) { for (const a of ['left', 'right', 'up', 'down', 'jump', 'roll']) input.setAction(a, !!held[a]); input.poll(); view.update(1 / 60); } };
+    return { view, draw, step };
+  }
+
+  for (const [id, make, minStatic] of [['side', createSideView, 300], ['plan', createPlanView, 250], ['solid', createSolidView, 150]]) {
+    const m = mount(make);
+    const a = m.draw();
+    m.step(40, { right: true });
+    const b = m.draw();
+    // Static art: the same arrays and the same record objects go to the renderer on every frame (AUDIT E6).
+    assert.ok(a.batches.length >= 3, `${id}: static and moving shapes go in separate batches`);
+    const dynIdx = a.batches.findIndex((batch) => batch.some((r) => r.palette === '#3fe0ff' && r.w === 2 && r.z === 0));
+    assert.ok(dynIdx >= 0, `${id}: the extras hook wrote into the frame`);
+    let staticN = 0;
+    for (let i = 0; i < a.batches.length; i++) {
+      if (i === dynIdx) continue;
+      assert.equal(a.batches[i], b.batches[i], `${id}: static batch ${i} is the same array on the next frame`);
+      staticN += a.batches[i].length;
+    }
+    assert.ok(staticN >= minStatic, `${id}: ${staticN} static shapes, expected ${minStatic} or more`);
+    assert.equal(staticN, m.view.staticCount(), `${id}: staticCount`);
+    assert.equal(a.batches[dynIdx], b.batches[dynIdx], `${id}: the moving list is reused, not rebuilt`);
+    assert.equal(a.frame, b.frame, `${id}: the frame object is reused`);
+    assert.equal(a.frame.lights, b.frame.lights, `${id}: the light list is reused`);
+    assert.ok(b.frame.lights.length <= 16, `${id}: ${b.frame.lights.length} lights (the limit is 16, the shell adds up to 2)`);
+    assert.ok(b.frame.lights.length <= 14, `${id}: leaves room for the port and cache lights`);
+    assert.equal(b.extras, 2, `${id}: view.extras runs once per frame`);
+    assert.equal(typeof m.view.spawnAt, 'function'); assert.equal(typeof m.view.hero, 'function');
+    // Every record is well formed and uses B1 colours only (the renderer throws on others in test mode).
+    let heroParts = 0, outlined = 0;
+    for (const batch of b.batches) for (const r of batch) {
+      assert.ok(Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z), `${id}: bad position in ${JSON.stringify(r).slice(0, 120)}`);
+      assert.ok(['capsule', 'rbox', 'ring', 'circle', 'poly'].includes(r.type));
+      if (r.type === 'poly') assert.ok(r.pts.length >= 6 && r.pts.length <= 16, `${id}: a poly has ${r.pts.length / 2} points (3 to 8)`);
+      if (Array.isArray(r.ramp)) { assert.ok(r.ramp.length >= 1 && r.ramp.length <= 6); for (const h of r.ramp) assert.ok(isInPalette('B1', h), `${id}: ${h}`); }
+      else if (r.ramp != null) assert.ok(NAMED.has(r.ramp), `${id}: ramp ${r.ramp}`);
+      else assert.ok(isInPalette('B1', r.palette), `${id}: palette ${r.palette}`);
+      if (r.emissive) assert.ok(isInPalette('B1', r.emissive.color), `${id}: emissive ${r.emissive.color}`);
+      if (r.step != null) assert.ok(r.step >= 0 && r.step <= 255, `${id}: step ${r.step}`);
+      for (const k of (Array.isArray(r.mask) ? r.mask : [r.mask || 'none'])) assert.ok(MASKS.has(k), `${id}: mask ${k}`);
+      const mk = Array.isArray(r.mask) ? r.mask : [r.mask];
+      if (mk.includes('outline')) outlined++;
+      // The hero: no lamp halo is drawn over it.
+      if (typeof r.id === 'string' && mk.includes('outline') && Array.isArray(r.ramp) && r.ramp[0] === '#1a1220' && r.ramp.includes('#c9b79a')) { heroParts++; assert.ok(mk.includes('noglow'), `${id}: hero part ${r.id} has no noglow mask`); }
+    }
+    assert.ok(heroParts >= 8, `${id}: found ${heroParts} hero parts`);
+    assert.ok(outlined >= 40, `${id}: ${outlined} outlined shapes`);
+    for (const l of b.frame.lights) assert.ok(isInPalette('B1', l.color), `${id}: light ${l.id} colour ${l.color}`);
+    ok(`${id}: static art is built once (${staticN} shapes), lists are reused, B1 colours only, hero has noglow, extras hook kept`);
+  }
+
+  // Side: three depth layers move by different amounts when the camera moves (parallax), in whole px.
+  {
+    const m = mount(createSideView);
+    const a = m.draw().batches[0].map((r) => r.x);
+    m.view.spawnAt(560, 224); m.step(120);
+    assert.ok(m.view.camera.x > 100, 'the camera followed the hero');
+    const recs = m.draw().batches[0];
+    const shifts = new Set();
+    recs.forEach((r, i) => { assert.ok(Number.isInteger(r.x - a[i]) || Math.abs((r.x - a[i]) % 1) < 1e-9, 'whole px'); shifts.add(Math.round(r.x - a[i])); });
+    assert.ok(shifts.has(0), 'the back wall and the light shaft stay with the world');
+    assert.ok(shifts.size >= 4, `far layers have their own parallax (${[...shifts].join(', ')})`);
+    ok(`side: ${shifts.size} parallax speeds in the back layers, whole px`);
+  }
+
+  // Contact and drop shadows follow the hero and sit on the surface under it.
+  {
+    const s = mount(createSideView);
+    s.step(20);
+    const find = (d) => d.batches.flat().find((r) => r.palette === '#3a1d10' && r.h === 2 && r.z === 99);
+    const g = find(s.draw());
+    assert.ok(g, 'side: contact shadow on the ground');
+    assert.equal(g.x, s.view.hero().x); assert.equal(g.y, s.view.hero().y + 1);
+    const groundW = g.w;                 // the record is reused, so keep the number
+    s.step(10, { jump: true });
+    const air = find(s.draw());
+    assert.ok(air && air.w < groundW, 'side: the shadow shrinks in a jump');
+    assert.ok(air.y > s.view.hero().y + 8, 'side: the shadow stays on the floor');
+    const p = mount(createPlanView); p.step(5);
+    const ps = p.draw().batches.flat().find((r) => r.type === 'circle' && r.palette === '#0c1c26');
+    assert.ok(ps && ps.x < p.view.hero().x && ps.y > p.view.hero().y, 'plan: the drop shadow is down and left of the hero (lamp at the upper right)');
+    const d = mount(createSolidView); d.step(5);
+    const ds = d.draw().batches.flat().find((r) => r.type === 'poly' && r.pts.length === 12);
+    const h = d.view.hero();
+    assert.ok(ds, 'solid: drop shadow');
+    assert.ok(Math.abs(ds.x - (h.x - h.z)) < 12 && ds.y >= Math.round((h.x + h.z) / 2), 'solid: the shadow is on the slab under the hero');
+    d.view.spawnAt(0, -100, -70); d.step(40);
+    const top = d.draw().batches.flat().find((r) => r.type === 'poly' && r.pts.length === 12);
+    assert.ok(top && top.y < -70, 'solid: on the stack the shadow is on the cap, not on the slab');
+    ok('hero shadows: side contact line, plan disc, solid diamond on the surface under the hero');
+  }
+}
 console.log(`views.test: ${n} passed`);

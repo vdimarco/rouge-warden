@@ -4,11 +4,11 @@ The user asked for a full audit because earlier rounds ran on a weaker model. Th
 
 ## 1. What is true now
 
-- Engine: `public/hairline/engine/` has core, render, light, phys, anim, descent, views, content. About 12,800 lines.
+- Engine: `public/hairline/engine/` has core, render, light, phys, anim, descent, views, content. About 7,400 lines in `engine/*/*.js` (round 3 count).
 - Tests: 13 node suites pass (173 checks). 6 browser checks pass in SwiftShader (render 15, light 26, anim 10, views 13, tools 6, descent 5 frames).
 - The page `/hairline/` is a tech demo: three demo rooms, a hero that moves, keys 1/2/3 switch views. It is not a game. No enemy, attack, HUD, door, save, codex, sound, touch control or arcade machine exists.
 - The descent (shrink zoom) module works alone. The game does not use it.
-- References: 11 images are locked in `refs/locked/` (fal). The F1 script mockups are superseded.
+- References: 10 images are locked in `refs/locked/` (fal). The F1 script mockups are superseded.
 - Not verified anywhere: a real GPU, a phone, frame time, sound.
 
 ## 2. Findings

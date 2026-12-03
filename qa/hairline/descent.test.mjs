@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createDescent, descent, HOPS, SCALE, TIERS, derived, niceBar, fmtLength, fmtCount } from '../../public/hairline/engine/descent/index.js';
 import { hopState, hopsFor, decadesOf } from '../../public/hairline/engine/descent/hops.js';
 import { LADDER, cardText, cardShapes } from '../../public/hairline/engine/descent/hud.js';
+import { textShapes, textWidth } from '../../public/hairline/engine/descent/font.js';
 import { DESCENT_TICKS, descentPlan, hopIdFor, createDescentPlayer } from '../../public/hairline/engine/views/transitions.js';
 import { PORTS, CACHES } from '../../public/hairline/engine/views/common.js';
 import { ROLES, rolesHexes, SH } from '../../public/hairline/engine/descent/colors.js';
@@ -61,7 +62,8 @@ t('hop ends match the SCALE.md tier table', () => {
   for (const r of rows) assert.ok(r.includes('| ' + want[r[2]]), r);
   assert.equal(HOPS[0].s0, 100); assert.equal(HOPS[0].s1, 5);
   assert.ok(Math.abs(HOPS[1].s1 - 200 / 480) < 1e-12); assert.equal(HOPS[2].s1, 0.05);
-  // shrink ratios 20x, 10x (hero), about 3.75x (hero)
+  // shrink ratios 20x, 10x (hero), 6.25x to the tier D stub. Carrier sizes are AUDIT A2: 2.0 um, 100 nm, 10 nm.
+  assert.deepEqual([TIERS.A.heroNm, TIERS.B.heroNm, TIERS.C.heroNm, TIERS.D.heroNm], [2000, 100, 10, 1.6]);
   assert.equal(TIERS.A.heroNm / TIERS.B.heroNm, 20);
   assert.equal(TIERS.B.heroNm / TIERS.C.heroNm, 10);
 });
@@ -71,21 +73,31 @@ t('hero keeps its screen size while the world scales', () => {
   for (let i = 0; i <= 100; i++) {
     const f = ALL.frame(i / 100);
     const w = f.state.hero.width;
-    assert.ok(w >= 12 && w <= 14, 'hero width ' + w);
+    // Round 3: the descent draws the real hero rigs (A2). 20 px in the side and plan views, 24 px in the solid view.
+    assert.ok(w === 20 || w === 24, 'hero width ' + w);
     const bb = f.state.hero.bbox;
     assert.equal(bb.x + bb.w / 2, 240, 'hero centred in x');
-    assert.ok(bb.h >= 12 && bb.h <= 32, 'hero height ' + bb.h);
+    assert.ok(bb.h >= 17 && bb.h <= 42, 'hero height ' + bb.h);
     widths.add(w);
   }
-  // inside hop 0 the hero is 12 px at every zoom level
+  assert.deepEqual([...widths].sort(), [20, 24]);
+  // inside hop 0 the hero is 20 px at every zoom level
   const d0 = createDescent({ from: 'side', to: 'plan' });
-  for (let i = 0; i <= 50; i++) assert.equal(d0.frame(i / 50).state.hero.width, 12);
+  for (let i = 0; i <= 50; i++) assert.equal(d0.frame(i / 50).state.hero.width, 20);
   // two zoom levels with the same pitch give the same hero shapes (zoom does not scale the hero)
   const a = d0.frame(0.0), b = d0.frame(0.2);
   assert.equal(a.state.pitchDeg, 0); assert.equal(b.state.pitchDeg, 0);
   assert.ok(a.camera.scale / b.camera.scale > 1.3);
-  const heroOf = (f) => JSON.stringify(f.shapes.filter((s) => s.palette === SH.visor || s.palette === SH.shellLight || s.palette === SH.shellMid).slice(0, 4).map((s) => ({ ...s, z: 0 })));
-  assert.equal(heroOf(a), heroOf(b));
+  // The hero records are the rig parts. They carry an id such as 'visor'. The old check filtered by colour and
+  // would have compared two empty lists with the rig records.
+  const heroOf = (f) => f.shapes.filter((s) => typeof s.id === 'string').map((s) => ({ ...s, z: 0 }));
+  assert.ok(heroOf(a).length >= 20, 'the side rig has ' + heroOf(a).length + ' parts');
+  assert.ok(heroOf(a).some((s) => s.id === 'visor' || /visor/.test(s.id)), 'the hero has a visor part');
+  assert.equal(JSON.stringify(heroOf(a)), JSON.stringify(heroOf(b)));
+  // the side rig is 20 x 34 at pitch 0 (A2)
+  assert.equal(a.state.hero.bbox.w, 20); assert.equal(a.state.hero.bbox.h, 34);
+  // after the flash of each hop the hero is the rig of the new view
+  assert.equal(createDescent({ from: 'plan', to: 'solid' }).frame(0.9).state.hero.width, 24);
 });
 
 t('ruler numbers come from SCALE.md', () => {
@@ -128,8 +140,8 @@ t('ruler bar and counter follow the zoom', () => {
   // bar length stays on screen and readable
   for (let i = 0; i <= 200; i++) { const b = ALL.frame(i / 200).hud.ruler; assert.ok(b.px >= 56 && b.px <= 160, 'bar px ' + b.px); }
   const nb = niceBar(0.05); assert.equal(nb.nm, 5);
-  // hero real size counts down: 1.2 um, 60 nm, 6 nm, 1.6 nm
-  assert.ok(Math.abs(ALL.frame(0).hud.heroNm - 1200) < 1e-6);
+  // hero real size counts down: 2.0 um, 100 nm, 10 nm, 1.6 nm
+  assert.ok(Math.abs(ALL.frame(0).hud.heroNm - 2000) < 1e-6);
   assert.ok(Math.abs(ALL.frame(1).hud.heroNm - 1.6) < 1e-6);
 });
 
@@ -346,6 +358,29 @@ t('ports: every port has its other end, and a going-down port names an ability o
   assert.deepEqual([...ids].sort(), ['P1', 'P2']);
   assert.equal(PORTS.side[0].needs, 'shrink_1'); assert.equal(PORTS.plan.find((p) => p.to === 'solid').needs, 'shrink_2');
   assert.deepEqual(CACHES.side.map((c) => c.ability), ['shrink_1']); assert.deepEqual(CACHES.plan.map((c) => c.ability), ['shrink_2']);
+});
+
+// Round 3 integration. With every glyph 3 px wide, W read as H ("VIEH") and N read as a small n.
+t('font: W, H, M and N are different glyphs, and the text width matches the shapes', () => {
+  const grid = (ch) => {
+    const w = textWidth(ch), g = Array.from({ length: 5 }, () => Array(w).fill('.'));
+    for (const s of textShapes(ch, 0, 0, '#ffffff')) for (let x = s.x - s.w / 2; x < s.x + s.w / 2; x++) g[s.y - 0.5][x] = '#';
+    return g.map((r) => r.join('')).join('/');
+  };
+  const seen = new Set(['W', 'H', 'M', 'N', 'U', 'V', 'n', 'm', 'u'].map(grid));
+  assert.equal(seen.size, 9, 'nine glyphs, nine pictures');
+  // W and H differ in more than one pixel row
+  const w = grid('W').split('/'), h = grid('H').split('/');
+  assert.ok(w[0].length > h[0].length, 'W is wider than H');
+  assert.equal(grid('W').split('/')[4], '.#.#.', 'W ends in two points, not two legs');
+  for (const str of ['TIER B: PLAN VIEW', 'LOCKED. NEEDS RETICLE STEP II', '2.4 um', '100 nm']) {
+    let right = 0;
+    for (const s of textShapes(str, 0, 0, '#ffffff')) right = Math.max(right, s.x + s.w / 2);
+    assert.equal(right, textWidth(str), str);
+    let right2 = 0;
+    for (const s of textShapes(str, 0, 0, '#ffffff', 2)) right2 = Math.max(right2, s.x + s.w / 2);
+    assert.equal(right2, textWidth(str, 2), str + ' at scale 2');
+  }
 });
 
 console.log(`\n${n} descent tests passed`);
