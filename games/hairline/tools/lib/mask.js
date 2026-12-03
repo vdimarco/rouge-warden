@@ -7,19 +7,20 @@ export function hexToRgb(h) {
 }
 const dist = (r, g, b, c) => Math.hypot(r - c[0], g - c[1], b - c[2]);
 
-// Most common border colour (levels cut to 4 bits). Used as the background when none is given.
+// Most common border colour (levels cut to 4 bits to group near colours), as the mean of the pixels in that group.
 export function estimateBg(rgba, w, h) {
-  const count = new Map();
+  const grp = new Map();
   const add = (x, y) => {
     const i = (y * w + x) * 4;
     const k = (rgba[i] >> 4) << 8 | (rgba[i + 1] >> 4) << 4 | (rgba[i + 2] >> 4);
-    count.set(k, (count.get(k) || 0) + 1);
+    const g = grp.get(k) || grp.set(k, { n: 0, r: 0, g: 0, b: 0 }).get(k);
+    g.n++; g.r += rgba[i]; g.g += rgba[i + 1]; g.b += rgba[i + 2];
   };
   for (let x = 0; x < w; x++) { add(x, 0); add(x, h - 1); }
   for (let y = 1; y < h - 1; y++) { add(0, y); add(w - 1, y); }
-  let best = 0, bk = 0;
-  for (const [k, n] of count) if (n > best) { best = n; bk = k; }
-  return [((bk >> 8) & 15) * 16 + 8, ((bk >> 4) & 15) * 16 + 8, (bk & 15) * 16 + 8];
+  let best = null;
+  for (const g of grp.values()) if (!best || g.n > best.n) best = g;
+  return [best.r / best.n, best.g / best.n, best.b / best.n];
 }
 
 // Mask of the foreground. Two modes:
