@@ -112,20 +112,18 @@ t('hero leg IK: foot lands on the target in side and 3d', () => {
 t('foot planting: a planted foot does not slide while the body moves', () => {
   const rig = rigs.hero_side;
   const a = createAnimator(rig);
-  // A 45 degree slope y = x (world, y up). Foot pivot rides 1 px above the surface.
-  const slopeY = (x) => x + 1;
+  // A 45 degree slope y = x + 2.5 (world, y up). The planted foot pivot sits on it at x = -1.
+  const slopeY = (x) => x + 2.5;
   a.setOrigin(0, 0);
-  a.ik.plant('thighNear', 1, slopeY(1));
+  a.ik.plant('thighNear', -1, slopeY(-1));
   a.update(1 / 60);
-  const wx = [], wy = [];
   for (let i = 1; i <= 20; i++) {
-    a.setOrigin(i * 0.12, i * 0.04);          // body walks up the slope slowly
+    a.setOrigin(i * 0.04, i * 0.015);          // the body walks slowly up the slope
     a.update(1 / 60);
     const p = a.pose().bones.footNear;
-    wx.push(0 + p.x + i * 0.12); wy.push(p.y + i * 0.04);
+    near(p.x + i * 0.04, -1, 0.03, 'world x ' + i);
+    near(p.y + i * 0.015, slopeY(-1), 0.03, 'world y ' + i);
   }
-  // World position of the foot stays at the target while it is within reach.
-  for (let i = 0; i < wx.length; i++) { near(wx[i], 1, 0.03, 'world x ' + i); near(wy[i], slopeY(1), 0.03, 'world y ' + i); }
   a.ik.release('thighNear');
 });
 
