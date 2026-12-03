@@ -43,14 +43,14 @@ function layer(k, d, dh, f, fh) {
   return [
     ...block(b + 'Drum', b, d, dh, 0, z, 'CU_4', 'CU_3', 'CU_2'),
     part(b + 'Rivets', b, { t: 'sdfunion', k: 0, items: [{ ...box(1, 1), at: [-d, dh - d / 2 - 2] }, { ...box(1, 1), at: [-2 * d + 3, dh - 3] }, { ...box(1, 1), at: [d, dh - d / 2 - 2] }] }, z + 3, ['CU_5']),
-    vent(b + 'Vent2', b, -d - 1, d, 4, z + 4, 'AMBER', { glow: 0.8, when: 'p2' }),
-    vent(b + 'Vent3', b, -d - 1, d, 4, z + 5, 'HOT', { glow: 0.9, when: 'p3' }),
-    vent(b + 'Vent3R', b, d + 1, d, 4, z + 6, 'HOT', { glow: 0.9, when: 'p3' }),
+    vent(b + 'Vent2', b, -d - 1, d, 4, z + 4, 'AMBER', { glow: 0.4, when: 'p2' }),
+    vent(b + 'Vent3', b, -d - 1, d, 4, z + 5, 'HOT', { glow: 0.4, when: 'p3' }),
+    vent(b + 'Vent3R', b, d + 1, d, 4, z + 6, 'HOT', { glow: 0.4, when: 'p3' }),
     ...block(b + 'Flange', b, f, fh, dh, z + 8, 'T_4', 'T_3', 'T_1'),
-    ...lines(b + 'Line', b, f, fy, z + 11, 'CY', { glow: 0.7 }),
-    ...lines(b + 'Line2', b, f, fy, z + 13, 'AMBER', { glow: 0.8, when: 'p2' }),
-    ...lines(b + 'Line3', b, f, fy, z + 15, 'HOT', { glow: 1, when: 'p3' }),
-    ...lines(b + 'LineC', b, f, fy, z + 17, 'WHITE', { glow: 1, when: 'charge' }),
+    ...lines(b + 'Line', b, f, fy, z + 11, 'CY', { glow: 0.4 }),
+    ...lines(b + 'Line2', b, f, fy, z + 13, 'AMBER', { glow: 0.4, when: 'p2' }),
+    ...lines(b + 'Line3', b, f, fy, z + 15, 'HOT', { glow: 0.4, when: 'p3' }),
+    ...lines(b + 'LineC', b, f, fy, z + 17, 'WHITE', { glow: 0.4, when: 'charge' }),
   ];
 }
 

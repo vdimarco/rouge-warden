@@ -25,7 +25,7 @@ const errors = [];
 
 // Where the grid goes in each room (game px): the place of the first enemy, the step between columns and rows.
 const GRID = {
-  side: { x: 150, y: 150, dx: 46, dy: 34, vx: 150, vdx: 44 },
+  side: { x: 150, y: 112, dx: 46, dy: 34, vx: 150, vdx: 46 },
   plan: { x: 150, y: 96, dx: 50, dy: 44 },
   solid: { x: 14, y: 330, dx: 24, dy: 30 },
 };

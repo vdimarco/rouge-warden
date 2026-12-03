@@ -19,12 +19,12 @@ export default {
   ],
   parts: [
     // The tail: three flat steps, each shorter and brighter. Straight edges, no flame shapes.
-    part('tail1', 'ball', poly(1, 4, -11, 1.5, -14, 0, -11, -1.5, 1, -4), 1, ['H_1'], { glow: 0.5, outline: 'OUT' }),
-    part('tail2', 'ball', poly(1, 3, -8, 1, -10, 0, -8, -1, 1, -3), 2, ['H_2'], { glow: 0.7 }),
-    part('tail3', 'ball', poly(1, 2, -5, 0.5, -6, 0, -5, -0.5, 1, -2), 3, ['H_3'], { glow: 0.8 }),
+    part('tail1', 'ball', poly(1, 4, -11, 1.5, -14, 0, -11, -1.5, 1, -4), 1, ['H_1'], { glow: 0.4, outline: 'OUT' }),
+    part('tail2', 'ball', poly(1, 3, -8, 1, -10, 0, -8, -1, 1, -3), 2, ['H_2'], { glow: 0.4 }),
+    part('tail3', 'ball', poly(1, 2, -5, 0.5, -6, 0, -5, -0.5, 1, -2), 3, ['H_3'], { glow: 0.4 }),
     // A spark at the end of the tail. It rides a short Verlet chain, so it lags when the carrier turns.
-    part('ember', 'tail', circle(0.5), 4, ['H_3'], { glow: 0.8 }),
-    part('flareRing', 'ball', ring(6.5, 1), 5, ['H_4'], { glow: 1, when: 'flare' }),
+    part('ember', 'tail', circle(0.5), 4, ['H_3'], { glow: 0.4 }),
+    part('flareRing', 'ball', ring(6.5, 1), 5, ['H_4'], { glow: 0.4, when: 'flare' }),
     part('ball', 'ball', circle(4), 6, ['H_2', 'H_3', 'H_4'], { bevel: 2, glow: 1, glowSlot: 'H_3', outline: 'OUT', light: { color: 'H_2', radius: 24, k: 0.8, shadow: true } }),
     part('core', 'core', circle(2), 7, ['H_4'], { glow: 1.4 }),
     part('spark', 'core', box(2, 2), 8, ['W'], { glow: 1.4 }),

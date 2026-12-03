@@ -27,8 +27,9 @@ const HOT = '#ff5a2a', AMBER = '#ffb23d', GOLD = '#ffd08a', PINK = '#ff8fb0', CY
 const VIOLET = '#7a52e0', WHITE = '#ffffff', SHADE = '#2b2536';
 const INK = '#0b0d14', RED = '#ff4d4d', GREEN = '#7bff9a', COPPER = '#d9772c', DARK = '#3a1d10', STEEL = '#4a555c', STEEL_D = '#2a3238', CREAM = '#f2e6d0';
 const FLAT_MASK = Object.freeze(['noglow', 'noshadow']);
-const BODY_MASK = Object.freeze(['outline', 'noshadow']);
-const BODY_FLAT = Object.freeze(['noshadow']);
+// A halo is never drawn over an enemy body (noglow), so its flat steps stay as they are next to its own lights.
+const BODY_MASK = Object.freeze(['outline', 'noshadow', 'noglow']);
+const BODY_FLAT = Object.freeze(['noshadow', 'noglow']);
 const SQ2 = Math.SQRT2;
 
 // A hit: entity.flash starts at 6. White and 2 px of recoil while it is above FLASH_TAIL (4 ticks), then 1 px.
@@ -310,12 +311,12 @@ export function createActors() {
       for (let i = 1; i <= 5; i++) {
         const bx = ax + (tx - ax) / (6 - i) + (i < 5 ? (arcRnd() - 0.2) * side * 14 : 0), by = ay + (ty - ay) / (6 - i);
         const len = Math.hypot(bx - ax, by - ay) + 1, rot = Math.atan2(by - ay, bx - ax);
-        rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, len, 2, CYAN, z + 200, 0.8).rot = rot;
-        rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, len, 1, WHITE, z + 201, 1).rot = rot;
+        rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, len, 2, CYAN, z + 200, 0.4).rot = rot;
+        rec(out, 'rbox', (ax + bx) / 2, (ay + by) / 2, len, 1, WHITE, z + 201, 0.4).rot = rot;
         ax = bx; ay = by;
       }
       // Where it lands: a small bright spot on the deck.
-      rec(out, 'rbox', Math.round(tx), Math.round(ty), 4, 2, ICE, z + 202, 0.9);
+      rec(out, 'rbox', Math.round(tx), Math.round(ty), 4, 2, ICE, z + 202, 0.8);
     }
   }
 
