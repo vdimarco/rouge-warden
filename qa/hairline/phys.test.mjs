@@ -403,7 +403,8 @@ t('plan: a 1 tile corridor blocks the hero, 2 and 3 tile corridors let it pass',
     for (let i = 0; i < 120; i++) g.tick({ right: true });
     return g.st.x;
   };
-  assert.ok(through(1) <= 20 * 8 - 8 + 0.01, `1 tile: x ${through(1)}`);
+  // The circle rests on the two corners of the 8 px mouth: its centre stops sqrt(64 - 16) = 6.93 px short of the wall face.
+  assert.ok(through(1) <= 20 * 8 - Math.sqrt(48) + 0.2, `1 tile: x ${through(1)}`);
   assert.ok(through(2) > 24 * 8 + 8, `2 tiles: x ${through(2)}`);
   assert.ok(through(3) > 24 * 8 + 8, `3 tiles: x ${through(3)}`);
 });
@@ -506,7 +507,7 @@ t('particles: pool holds 2048, drops the oldest, draws records, deterministic', 
 // Audit E8, phys side. A new seed must restart the particle stream, or a replay after setSeed differs.
 t('particles: reseed empties the pool and replays the same stream', () => {
   const p = createParticles(64, 5);
-  const shot = () => { p.emit({ n: 40, x: 0, y: 0, speed: [10, 80], life: [0.3, 1], color: 1 }); for (let i = 0; i < 10; i++) p.step(1 / 60); return hashState(p.draw([]).length ? p.draw([]) && Array.from(snap(p)) : []); };
+  const shot = () => { p.emit({ n: 40, x: 0, y: 0, speed: [10, 80], life: [0.3, 1], color: 1 }); for (let i = 0; i < 10; i++) p.step(1 / 60); const h = hashState(snap(p)); p.clear(); return h; };
   const first = shot();
   const drift = shot();            // the stream moved on, so the same call gives other particles
   assert.notEqual(first, drift);
