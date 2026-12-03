@@ -9,6 +9,7 @@ import { clamp, lerp, ease } from './math.js';
 import { newLocal, solveFK, clampLimits, applyTwoBone, toWorld, legOf } from './fk.js';
 import { sampleClip, eventsBetween } from './clips.js';
 import { createSpring, createChain } from './secondary.js';
+import { fabrik } from './ik.js';
 import { buildShapes, buildLights, buildSolid } from './shapes.js';
 
 const MAX_DT = 0.1;
@@ -31,6 +32,7 @@ export function createAnimator(rig, opts = {}) {
   let params = rig.paramDefaults();
   let clipIk = {};
   const ikOver = new Map();                // thigh id -> { x, y, z, w, plant }
+  const chainTarget = new Map();           // chain id -> { x, y } (FABRIK reach)
   let origin = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, lastVel = { x: 0, y: 0 }, originSet = false, lastOrigin = null;
   let accel = { x: 0, y: 0 };
   const squashParams = { x: 1, y: 1 };
@@ -65,7 +67,6 @@ export function createAnimator(rig, opts = {}) {
     const ikW = {};
     if (A.clip) sampleClip(A.clip, A.t, local, params, clipIk);
     for (const id of Object.keys(clipIk)) ikW[id] = 1;
-    for (const p of Object.keys(manual)) if (A.clip && A.clip.ptracks.has(p)) { /* clip wins */ }
     if (blend) {
       const w = ease('io', clamp(blend.t / blend.dur, 0, 1));
       for (let i = 0; i < nb; i++) {
@@ -147,6 +148,8 @@ export function createAnimator(rig, opts = {}) {
         const g = rig.view === 'top' ? 0 : -GRAVITY;
         v.ch.step(dt, rootP, move, g);
       }
+      const tgt = chainTarget.get(id);
+      if (tgt) fabrik(v.ch.pts, tgt.x, tgt.y, 0, { iters: 8, tol: 0.25 });
       out[id] = v.ch.pts.map((pt) => ({ x: pt.x, y: pt.y }));
     }
     return out;
@@ -155,13 +158,14 @@ export function createAnimator(rig, opts = {}) {
   let chainPts = {};
   function rebuild(dt, withSecondary) {
     sample.last = sample();
+    raw = { local: local.map((l) => ({ ...l })), params: { ...params }, ik: Object.fromEntries(Object.entries(clipIk).map(([k, v]) => [k, v.slice()])) };
     solveBody(dt, withSecondary);
     chainPts = chains(dt);
   }
 
-  function snapshot() {
-    return { local: local.map((l) => ({ ...l })), params: { ...params }, ik: Object.fromEntries(Object.entries(clipIk).map(([k, v]) => [k, v.slice()])) };
-  }
+  // The blend source is the sampled pose before springs and IK, so lag is not counted twice.
+  let raw = null;
+  function snapshot() { return raw; }
 
   A.play = (clipId, o = {}) => {
     const { speed = 1, blend: bt = 0.1, restart = false } = o;
@@ -203,7 +207,10 @@ export function createAnimator(rig, opts = {}) {
     // Foot fixed in the world (y up). The foot stays put while the body moves.
     plant(boneId, wx, wy, z = 0, w = 1) { ikOver.set(resolveThigh(boneId), { x: wx, y: wy, z, w, plant: true }); },
     release(boneId) { ikOver.delete(resolveThigh(boneId)); },
-    clear() { ikOver.clear(); },
+    clear() { ikOver.clear(); chainTarget.clear(); },
+    // FABRIK: pull the tip of a chain (Verlet chain id, for example 'tailChain') toward a rig-frame point.
+    chain(chainId, x, y) { if (!verlets.has(chainId)) throw new Error('rig ' + rig.id + ' has no chain ' + chainId); chainTarget.set(chainId, { x, y }); },
+    releaseChain(chainId) { chainTarget.delete(chainId); },
     // Reach in px of the leg (thigh + shin).
     reach(boneId) {
       const { shin, foot } = legOf(rig, resolveThigh(boneId));
@@ -268,7 +275,9 @@ export function createAnimator(rig, opts = {}) {
     rig.bones.forEach((b, i) => { const w = world[i]; bones[b.id] = { x: w.x, y: w.y, z: w.z, rot: w.rot, m: w.m }; });
     const pc = {};
     if (withChains) for (const id of Object.keys(chainPts)) pc[id] = chainPts[id].map((p) => ({ ...p }));
-    const p = { view: rig.view, bones, params: { ...params }, chains: pc, state: A.stateOverride || (A.clip ? A.clip.state : null), facing: A.facing, iframes: A.flags.iframes };
+    const pr = { ...params };
+    for (const d of rig.params) if (pr[d.id] !== undefined) pr[d.id] = clamp(pr[d.id], d.min, d.max);
+    const p = { view: rig.view, bones, params: pr, chains: pc, state: A.stateOverride || (A.clip ? A.clip.state : null), facing: A.facing, iframes: A.flags.iframes };
     return p;
   }
   A.pose = () => mkPose(true);
@@ -299,7 +308,7 @@ export function createAnimator(rig, opts = {}) {
 
   // Start state: first clip is 'idle' (or the first clip) so pose() is valid at once.
   const first = opts.clip || (rig.clips.has('idle') ? 'idle' : rig.clips.keys().next().value);
-  if (first) { startClip(first, 1); A.startPending = false; }
+  if (first) startClip(first, 1);
   rebuild(0, true);
   void squashParams;
   return A;

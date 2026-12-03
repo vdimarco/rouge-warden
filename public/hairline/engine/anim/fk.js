@@ -31,7 +31,9 @@ export function prepareBones(json) {
       pi = index.get(b.parent);
     }
     const pos = [b.pos[0] || 0, b.pos[1] || 0, b.pos[2] || 0];
-    const nb = { id: b.id, i, parent: b.parent ?? null, pi, pos, len: b.len || 0, dir: b.dir || null, lim: b.lim || null, lim3: b.lim3 || null, ik: b.ik || 'none', bend: b.bend || 1, mount: b.mount || null, children: [] };
+    // Top view pads: `lim` is how far the pad can slide (px), not an angle.
+    const padSlide = json.view === 'top' && /^foot[FB][LR]$/.test(b.id) && b.lim;
+    const nb = { id: b.id, i, parent: b.parent ?? null, pi, pos, len: b.len || 0, dir: b.dir || null, limT: padSlide ? b.lim : null, lim: padSlide ? null : (b.lim || null), lim3: b.lim3 || null, ik: b.ik || 'none', bend: b.bend || 1, mount: b.mount || null, children: [] };
     index.set(b.id, i);
     bones.push(nb);
     if (pi >= 0) bones[pi].children.push(i);
@@ -92,6 +94,12 @@ export function clampLimits(rig, local, report) {
         const k = 'r' + ax;
         const v = clamp(l[k], lim[0], lim[1]);
         if (v !== l[k]) { n++; if (report) report(b.id, k, l[k], lim); l[k] = v; }
+      }
+    } else if (b.limT) {
+      const d = Math.hypot(l.x, l.y);
+      if (d > b.limT[1] + 1e-9) {
+        n++; if (report) report(b.id, 'slide', d, b.limT);
+        const k = b.limT[1] / d; l.x *= k; l.y *= k;
       }
     } else if (b.lim) {
       const v = clamp(l.rz, b.lim[0], b.lim[1]);

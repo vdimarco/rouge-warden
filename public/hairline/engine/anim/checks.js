@@ -4,6 +4,7 @@
 
 import { isInPalette, PALETTES } from '../core/config.js';
 import { newLocal, clampLimits } from './fk.js';
+import { wrap180 } from './math.js';
 import { sampleClip } from './clips.js';
 import { buildShapes, recordBounds } from './shapes.js';
 import { rasterize, coverStats } from './raster.js';
@@ -79,7 +80,7 @@ export function runChecks(rig, src, opts = {}) {
     sampleClip(clip, 0, a, pa, ia);
     sampleClip(clip, clip.duration, b, pb, ib);
     for (let i = 0; i < a.length; i++) {
-      for (const ch of ['rx', 'ry', 'rz']) if (Math.abs(a[i][ch] - b[i][ch]) > 1) fail(7, 'clip ' + clip.id + ' bone ' + rig.bones[i].id + ' ' + ch + ' differs by ' + Math.abs(a[i][ch] - b[i][ch]).toFixed(2) + ' degrees');
+      for (const ch of ['rx', 'ry', 'rz']) if (Math.abs(wrap180(a[i][ch] - b[i][ch])) > 1) fail(7, 'clip ' + clip.id + ' bone ' + rig.bones[i].id + ' ' + ch + ' differs by ' + Math.abs(wrap180(a[i][ch] - b[i][ch])).toFixed(2) + ' degrees');
       for (const ch of ['x', 'y', 'z']) if (Math.abs(a[i][ch] - b[i][ch]) > 0.25) fail(7, 'clip ' + clip.id + ' bone ' + rig.bones[i].id + ' ' + ch + ' differs');
     }
     for (const id of Object.keys(pa)) if (Math.abs(pa[id] - pb[id]) > 0.05) fail(7, 'clip ' + clip.id + ' param ' + id + ' differs');
