@@ -1606,3 +1606,113 @@ Fixes for the round 5 critic: side items 1 to 5 and hero items 2, 4 and 5. The p
 - The dim step of the cone is the colour of the band's core: inside the core the cone has no edge in its last third.
 - An attack aimed up has no arc of its own in the view (the arc is always the forward sweep).
 - Not checked on a real GPU or a phone.
+
+## Round 6: render, light, shape pools, phys (`render/`, `light/`, `anim/shapes.js`, `anim/tq.js`, `anim/animator.js`, `anim/pool.js`, `phys/plan.js`)
+
+Every call of round 5 still works. A caller that changes nothing gets the same picture, with two changes: polys sit on the pixels their points say (below), and a key shadow longer than 16 px has finer edges.
+
+### Mask flags: `receive` and `glowover`
+
+`MASK_BITS = { none: 0, outline: 1, noshadow: 2, occluder: 4, noglow: 8, receive: 16, glowover: 32 }` (`render/shapes.js`, also exported by `render/index.js`).
+
+- `receive`: use it with `noshadow`. The shape still casts no key shadow, and it is darkened where a key shadow falls on it. `noshadow` alone is as before: the shape casts nothing and is never darkened. The shadow test starts at the shape's own `height`, so give the hero a `height` under the casters that should shade it (a hero of height 6 is shaded by a 24 px block and not by a 4 px kerb).
+- `glowover`: put it on the lamp shape (the emissive one). Its halo is then drawn on `noglow` shapes too, at full strength on any surface. A lamp without it stays hidden on `noglow` shapes, as before. The lamp may be `noglow` itself: `mask: ['noglow', 'glowover']`.
+- Example, the hero's antenna tip over a `noglow` hero: `{ type: 'circle', ..., emissive: { color: '#ffb23d', k: 0.9 }, mask: ['outline', 'noglow', 'glowover'] }`.
+- The mask is 6 bits in G-buffer attachment 1 alpha (bit 7 is still the sign of normal z). In the packed instance the two new bits are flag bits 13 and 14; bits 0 to 12 did not move.
+
+### Key light: 1 px samples
+
+- `QUALITY.low.keySteps = 24`, `medium = 32`, `high = 40` (were 8, 12, 16). A sample is 1 px along the longer axis of the direction. On High a `maxLength` up to 40 has 1 px edges. On Medium up to 32 and on Low up to 24. Past that the stride grows to the next whole pixel (Low at 40 px: 2 px), as before.
+- The shader skips open floor: it reads the largest caster height near a point from the halo field (reach 7 px on High and Medium, 3 px on Low) and only then walks single pixels. The result is the same as the plain walk. `keyShadowLevelFast(heightAt, maxAt, x, y, h, geom, reach = 7, run = 4, stats)` in `lightmath.js` is the same code on the CPU; `keyShadowLevel` is the plain walk. The tests hold the two equal.
+- `keyGeom(key, maxSamples = 40, out)` also fills `out.step` (px per sample). `lighting.stats()` has `keySteps` (samples of this frame) and `keyStride`.
+- Cost: no new draw call. A plan frame with a 40 px key costs the same as the round 5 frame did with 16 px (see the numbers at the end).
+- Views can now raise `maxLength` to 40 without the 3 px stair of round 5.
+
+### Light tint
+
+`tint` on a point light or a cone light, 0 to 1, default 1. `1` is the light's colour. `0` is a white light of the same brightness (luma weights 0.299, 0.587, 0.114). Between the two the colour moves in a straight line. A lower tint keeps the hue of the surface under a strong coloured light, so a floor ramp stays its own colour.
+
+- Point light: `{ x, y, z, color, radius, intensity, tint: 0.3 }`.
+- Cone light: `tint` changes the light on lit faces and the pool. The beam colours do not change.
+- `tintColor(col, tint, k, out, offset)` in `lightmath.js` does it. No shader cost.
+
+### Halo field (inside the module)
+
+- The field is RGBA8: R is the strength, G and B are the share of red and green in the lamp colour (G holds 7 bits; its low bit is the lamp's `glowover` flag), A is the largest caster height near the pixel (for the key march).
+- The hue is now held in 7 and 8 bits. In the side demo room 41 pixels of one cyan ring moved to the next step against round 5. No other halo pixel changed.
+- The module keeps the seed target and binds it as `uSeed` (unit 10) in the light pass. There are three halo targets (two before). Draw calls are the same: 5 on High and Medium, 4 on Low.
+
+### Polys: snap and size
+
+- A poly's centre snaps to the nearest half pixel. Before, it snapped by the parity of the poly's size, so two polys of different size on the same centre could sit half a pixel apart and leave a hole or a doubled row. A poly whose centre is a whole pixel and whose points are whole numbers now covers the pixels the points say: `{ type: 'poly', x: 100, y: 50, pts: [0, 0, 3, 0, 3, 2, 0, 2] }` covers x 100 to 102, y 50 to 51.
+- `polyCentre` in `anim/rig_hero_3d.js` (the round 5 fix in the solid view) still works and is no longer needed.
+- A pixel centre that lies exactly on an edge is outside the poly. Two polys that share such an edge leave that pixel open. Overlap them by a pixel, or keep points on whole pixels (a pixel centre is at a half).
+- The packed `w` and `h` of a poly are the box of its points about the centre: `w = 2 * max|x|`, `h = 2 * max|y|` (before: a square of twice the largest point distance). A poly has no `rot`.
+- Changed pictures against round 5: side demo 290 pixels on the slopes of triangles, solid demo 256 pixels (trace lines are continuous now, plus the finer key shadow). The plan demo is the same frame.
+
+### Shapes are drawn in tight boxes
+
+The vertex shader makes each quad as large as the shape, turned with it (before: a square of the longest side). The pixel shader works out the surface normal only near the edge, where it is used. 400 random boxes, capsules, circles and rings at zoom 1 and 2 give the same frames as round 5 with both light passes. This is where most of the saved frame time comes from.
+
+### Occluders: only changes are sent
+
+- `lighting.setOccluders(list)` stores the list. At the pass the module compares each occluder with the last frame (`occluderDiff(list, w, h, origin, state, box)`), draws the changed box again on the CPU (`rasterizeOccluders(list, w, h, origin, out, clip)`) and sends that box with `texSubImage2D`. A rect is compared by the pixels it covers, so a move under a pixel sends nothing.
+- A hero step in the plan mock sends 160 bytes. The first list sends the box of all occluders.
+- `lighting.occStats()` gives `{ uploads, bytes }` (one object, reused). `lighting.stats()` has `occUploads` and `occBytes`.
+- A camera move still changes every occluder (the map is in screen pixels).
+
+### Pooled shape lists
+
+- `animator.toShapes(pose, origin, opts, out)` and `animator.toLights(pose, origin, opts, out)`: with an array `out`, the call clears it, fills it and returns it. The records come from a pool on that array (`out.pool`, not enumerable) and are used again by the next call with the same array. After the pool has grown to the largest list, a call makes no garbage. Without `out` the calls are as before and return new records.
+- `buildShapes(rig, pose, origin, opts, out)`, `buildLights(rig, pose, origin, opts, out)`, and for the three-quarter rigs `buildTQ(P, rig, pose, origin, opts, out)` and `lightsTQ(P, rig, pose, origin, opts, out)` take the same last argument. `poolOf(out)` (`anim/shapes.js`, `anim/pool.js`) returns the pool.
+- Rules: use the records before the next call with the same array. Use one array per actor and per list. A field you add to a pooled record (such as `height`) is cleared by the next call. A pooled record has every field, so a field the old record left out is `undefined`.
+- Use: `this.shapes = this.shapes || []; anim.toShapes(pose, origin, opts, this.shapes); renderer.drawShape(this.shapes);`
+
+### `resolveCircle(world, x, y, r, out)`
+
+With an object `out`, the call fills `out.x`, `out.y`, `out.nx`, `out.ny` and returns `out`. Without it the call returns a new object, as before. The plan controller uses its own scratch object.
+
+### Perf numbers and the HUD
+
+- `renderer.stats()` adds `buildMs` (CPU time from `mark()`, or from `begin()`, to the start of `end()`), `rampRows` (rows of the ramp table in use) and `rampMax` (128).
+- `renderer.mark()`: call it at the start of the frame's own work, before the view builds its lists. `buildMs` then holds that work too.
+- `renderer.perf(out = {})` fills and returns `out`: `drawCalls, passes, shapes, buildMs, buildPeakMs, cpuMs, endMs, rampRows, rampMax, quality, scale, occUploads, occBytes`. `buildPeakMs` is the largest `buildMs` of the last 120 frames. It makes no garbage with a kept `out`.
+- HUD: a renderer made with `test: true` on a URL with `hud` (for example `/hairline/?test&hud&view=plan`) has `renderer.hud` and shows a text box in the top right corner: draw calls, CPU build ms, CPU frame ms, ramp rows used, shapes, occluder uploads. `createRenderer(canvas, { test: true, hud: true })` forces it, `hud: false` forbids it. Otherwise `renderer.hud` is `null`. `hud.toggle(on)`, `hud.lines()`, `hud.dispose()`. The box is a DOM element in two colours of the biome palette. It is not in `readPixels`, `frameHash` or a canvas screenshot. `createPerfHud(renderer, opts)` and `perfLines(perf, out)` are in `render/perfhud.js`.
+
+### Frame cost in SwiftShader
+
+Median ms for one `__hl.frame()` with its read-back, 3x scale, 3 rounds of 16 frames, this machine (software WebGL, no GPU). Read them as a ratio, not as device numbers.
+
+| view, quality | round 5 | round 6 |
+|---|---|---|
+| side, high | 132 | 60 |
+| side, medium | 134 | 59 |
+| side, low | 127 | 56 |
+| plan, high | 97 | 64 |
+| plan, medium | 87 | 58 |
+| plan, low | 85 | 57 |
+| solid, high | 239 | 117 |
+| solid, medium | 233 | 117 |
+| solid, low | 231 | 116 |
+
+Draw calls are 8 on High and Medium and 7 on Low, as in round 5.
+
+### Requests to other owners
+
+1. Views: give the hero `mask: [..., 'noshadow', 'receive']` where it should darken in a key shadow, and `glowover` on the antenna tip lamp.
+2. Views: pass kept arrays to `toShapes` and `toLights`, call `renderer.mark()` at the start of `onRender`, and raise the key `maxLength` where a longer shadow is wanted.
+3. Rooms: `tint` on the pool lights that wash the floor ramp.
+4. Shell: `__hl.perf = () => renderer.perf()`.
+
+### Check
+
+- `node qa/hairline/light.math.test.mjs`, `render.test.mjs`, `phys.test.mjs`, `anim.pool.test.mjs` (new).
+- With the server: `light.e2e.mjs` (sections 18 to 22) and `render.e2e.mjs` (poly snap, tight quads, perf, pooled lists).
+- Two old assertions changed. `render.test.mjs`: the poly size is the box of the points (was twice the largest distance). `render.e2e.mjs`: `endMs >= 0` (was `> 0`; `end()` can take less than one step of the page clock, which failed one run in three).
+
+### Not done
+
+- No view uses `receive`, `glowover`, `tint`, the pooled lists or `mark()` yet: those files have other owners.
+- `phys/solid.js` and `phys/side.js` still return new objects from some sweeps.
+- The solid view has no key march (it uses the shadow map), so items (a) and (b) apply to side and plan.
+- Not measured on a real GPU or a phone.
