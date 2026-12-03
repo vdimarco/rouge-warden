@@ -20,11 +20,12 @@ const browser = await chromium.launch({
 });
 const errors = [];
 
-async function open(palette) {
+// extra: more URL options, e.g. '&lit' to use the lighting module in place of the built-in light pass.
+async function open(palette, extra = '') {
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(`${SITE}/hairline/engine/render/selftest.html?test&palette=${palette}`);
+  await page.goto(`${SITE}/hairline/engine/render/selftest.html?test&palette=${palette}${extra}`);
   await page.evaluate(() => window.__selftest.ready);
   return page;
 }
@@ -209,6 +210,232 @@ for (const [cw, ch, scale] of [[1440, 810, 3], [1500, 900, 3], [960, 540, 2], [7
   assert.ok(r.st.shapes > 10 && r.st.drawCalls >= 4);
   assert.deepEqual(r.ev, ['low']); assert.equal(r.q, 'low');
   ok('stats and quality event');
+  await page.close();
+}
+
+// ---- Round 3 ----
+
+// Dither rule (AUDIT A4): flat ramp steps, Bayer only in a narrow band at a step boundary. Both light paths.
+for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']]) {
+  const page = await open('B1', extra);
+  const r = await page.evaluate(() => {
+    const s = window.__selftest, rr = s.renderer, out = {};
+    const wall = [{ type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'metal', normalMode: 'flat', z: -50 }];
+    const draw = (lights, ambient, view = 'side') => {
+      rr.begin({ camera: { x: 0, y: 0, zoom: 1, view }, ambient, lights, time: 0 });
+      rr.drawShape(wall); rr.end();
+      return rr.readPixels(0, 0, 480, 270);
+    };
+    const top = (px, x, y) => {
+      const m = new Map();
+      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const o = ((y + j) * 480 + x + i) * 4; const k = (px[o] << 16) | (px[o + 1] << 8) | px[o + 2]; m.set(k, (m.get(k) || 0) + 1); }
+      return Math.max(...m.values()) / 256;
+    };
+    const mixed = (px) => {
+      let mix = 0, n = 0;
+      for (let by = 0; by < 268; by += 4) for (let bx = 0; bx < 480; bx += 4) {
+        const o0 = (by * 480 + bx) * 4; let same = true;
+        for (let j = 0; j < 4 && same; j++) for (let i = 0; i < 4; i++) { const o = ((by + j) * 480 + bx + i) * 4; if (px[o] !== px[o0] || px[o + 1] !== px[o0 + 1] || px[o + 2] !== px[o0 + 2]) { same = false; break; } }
+        n++; if (!same) mix++;
+      }
+      return mix / n;
+    };
+    // Flat wall, far from a step boundary: three light levels, all three views.
+    // 1/7, 3/7 and 5/7 sit in the middle of a ramp step in both light paths (a step is 1/7 or 2/7 of light).
+    out.flat = 1;
+    for (const view of ['side', 'plan', 'solid']) for (const a of [1 / 7, 3 / 7, 5 / 7]) {
+      const px = draw([], [a, a, a], view);
+      for (const [x, y] of [[20, 20], [232, 127], [440, 240]]) out.flat = Math.min(out.flat, top(px, x, y));
+    }
+    // Coloured light on the flat wall: the palette snap must be flat too.
+    out.tint = top(draw([], [0.62, 0.45, 0.2]), 232, 127);
+    const lamp = [{ x: 240, y: 135, z: 30, color: '#ffffff', radius: 260, intensity: 1.2 }];
+    out.def = mixed(draw(lamp, [0.15, 0.15, 0.15]));
+    out.set1 = rr.setDither({ band: 1 });
+    out.old = mixed(draw(lamp, [0.15, 0.15, 0.15]));
+    rr.setDither({ band: 0 });
+    out.hard = mixed(draw(lamp, [0.15, 0.15, 0.15]));
+    out.back = rr.setDither({ band: 0.25 });
+    out.stat = rr.stats().dither;
+    return out;
+  });
+  assert.ok(r.flat >= 0.9, `${mode}: flat lit wall patch is ${(r.flat * 100).toFixed(0)} percent one colour, need 90`);
+  assert.ok(r.tint >= 0.9, `${mode}: coloured light patch is ${(r.tint * 100).toFixed(0)} percent one colour, need 90`);
+  assert.ok(r.def < 0.45, `${mode}: light falloff has ${(r.def * 100).toFixed(0)} percent mixed 4x4 blocks, need under 45`);
+  assert.ok(r.old > 0.8 && r.old > r.def * 1.8, `${mode}: band 1 is the old full-area dither (${(r.old * 100).toFixed(0)} percent)`);
+  assert.ok(r.hard < r.def, `${mode}: band 0 gives hard steps`);
+  assert.deepEqual(r.set1, { band: 1 }); assert.deepEqual(r.back, { band: 0.25 }); assert.deepEqual(r.stat, { band: 0.25 });
+  ok(`dither rule, ${mode}: flat patch ${(r.flat * 100).toFixed(0)}%, falloff mixed ${(r.def * 100).toFixed(0)}% (hard ${(r.hard * 100).toFixed(0)}%, old ${(r.old * 100).toFixed(0)}%)`);
+  await page.close();
+}
+
+// Outline rule (AUDIT L5), in all three views and both light paths.
+for (const [mode, extra] of [['built-in light', ''], ['lighting module', '&lit']]) {
+  const page = await open('B1', extra);
+  const res = await page.evaluate(() => {
+    const r = window.__selftest.renderer, out = {};
+    const DARK = [0x3a, 0x1d, 0x10]; // ramp[0] of 'warm' in B1
+    const run = (name, view, zoom, extra, sh = {}) => {
+      const draw = (mask) => {
+        r.begin({ camera: { x: 0, y: 0, zoom, view }, ambient: [0.5, 0.5, 0.5], lights: [{ x: 240, y: 135, z: 30, color: '#ffffff', radius: 300, intensity: 1 }], time: 0, clear: '#04080c' });
+        r.drawShape(extra);
+        r.drawShape([{ type: 'rbox', x: 240, y: 135, w: 20, h: 14, r: 0, ramp: 'warm', z: 5, mask, ...sh }]);
+        r.end();
+        return r.readPixels(0, 0, 480, 270);
+      };
+      const a = draw('outline'), n = draw('none');
+      let ring = 0, dark = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i] !== n[i] || a[i + 1] !== n[i + 1] || a[i + 2] !== n[i + 2]) { ring++; if (a[i] === DARK[0] && a[i + 1] === DARK[1] && a[i + 2] === DARK[2]) dark++; }
+      }
+      out[view + ': ' + name] = [ring, dark];
+    };
+    const bg = { type: 'rbox', x: 240, y: 135, w: 480, h: 270, ramp: 'bg', normalMode: 'flat', z: -50 };
+    const slab = (z, more = {}) => ({ type: 'rbox', x: 240, y: 135, w: 200, h: 100, ramp: 'metal', normalMode: 'flat', z, mask: 'outline', ...more });
+    for (const view of ['side', 'plan', 'solid']) {
+      run('on the empty background', view, 1, []);
+      run('on a plain farther shape', view, 1, [bg]);
+      run('on an outlined farther shape', view, 1, [bg, slab(0)]);
+      run('on an outlined shape 1 z behind', view, 1, [bg, slab(4)]);
+      run('on an outlined shape half a z behind', view, 1, [bg, slab(4.5)]);
+      run('on an emissive farther shape', view, 1, [bg, { ...slab(0), mask: 'none', ramp: 'cool', emissive: { color: '#3fe0ff', k: 0.9 } }]);
+      run('when the shape itself glows', view, 1, [bg], { emissive: { color: '#ffb23d', k: 0.9 } });
+      run('SAME z, same material', view, 1, [bg, slab(5)]);
+      run('same z, higher material id', view, 1, [bg, slab(5)], { material: 3 });
+      run('zoom 2', view, 2, [bg]);
+    }
+    return out;
+  });
+  for (const [name, [ring, dark]] of Object.entries(res)) {
+    // A 20 x 14 box has a 68 px ring just outside it (2 * 20 + 2 * 14). At zoom 2 it is 136.
+    const want = /SAME z/.test(name) ? 0 : (/zoom 2/.test(name) ? 136 : 68);
+    assert.equal(ring, want, `${mode}, ${name}: ${ring} outline px, want ${want}`);
+    assert.equal(dark, want, `${mode}, ${name}: ${dark} of ${ring} outline px have the ramp dark colour`);
+  }
+  ok(`outline rule, ${mode}: closed 1 px ring in ${Object.keys(res).length} cases (3 views; equal z merges unless the material id differs)`);
+  await page.close();
+}
+
+// Halo (AUDIT L4): a lamp's halo keeps the lamp's hue on a warm wall, small lamps glow, noglow shapes stay clean.
+{
+  const page = await open('B1', '&lit');
+  const r = await page.evaluate(() => {
+    const s = window.__selftest, rr = s.renderer, lg = s.lighting, out = {};
+    const scene = (lamp) => [
+      { type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'warm', normalMode: 'flat', z: -50 },
+      { type: 'rbox', x: 120, y: 135, w: lamp.w, h: lamp.h, r: 1, ramp: lamp.ramp, normalMode: 'flat', z: 4, emissive: { color: lamp.color, k: lamp.k } },
+      { type: 'rbox', x: 120 + lamp.w / 2 + 3, y: 135, w: 4, h: 8, r: 0, ramp: 'warm', normalMode: 'flat', z: 6, mask: lamp.guard || 'none' },
+    ];
+    const draw = (lamp, bloom) => {
+      lg.setBloom(bloom);
+      rr.begin({ camera: { x: 0, y: 0, zoom: 1, view: 'side' }, ambient: [0.45, 0.45, 0.45], lights: [], time: 0 });
+      rr.drawShape(scene(lamp)); rr.end();
+      return rr.readPixels(0, 0, 480, 270);
+    };
+    const halo = (lamp) => {
+      const on = draw(lamp, 1), off = draw(lamp, 0);
+      const o = { n: 0, cyan: 0, warm: 0, grey: 0, guard: 0, far: 0 };
+      for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) {
+        const i = (y * 480 + x) * 4;
+        if (on[i] === off[i] && on[i + 1] === off[i + 1] && on[i + 2] === off[i + 2]) continue;
+        if (Math.hypot(x - 120, y - 135) > 60) { o.far++; continue; }
+        const gx = 120 + lamp.w / 2 + 3;
+        if (Math.abs(x + 0.5 - gx) < 2 && Math.abs(y + 0.5 - 135) < 4) o.guard++;
+        o.n++;
+        const R = on[i], G = on[i + 1], B = on[i + 2];
+        if (B > R + 30 && G > R + 20) o.cyan++;
+        if (R > B + 30) o.warm++;
+        if (Math.max(R, G, B) - Math.min(R, G, B) < 28) o.grey++;
+      }
+      return o;
+    };
+    out.big = halo({ w: 10, h: 34, ramp: 'cool', color: '#3fe0ff', k: 0.9 });
+    out.small = halo({ w: 6, h: 14, ramp: 'cool', color: '#1596b8', k: 0.5 });
+    out.dot = halo({ w: 2, h: 2, ramp: 'cool', color: '#3fe0ff', k: 0.8 });
+    out.guard = halo({ w: 10, h: 34, ramp: 'cool', color: '#3fe0ff', k: 0.9, guard: 'noglow' });
+    lg.setBloom(1);
+    return out;
+  });
+  for (const k of ['big', 'small', 'dot']) {
+    const h = r[k];
+    assert.ok(h.n >= 8, `${k} lamp: only ${h.n} halo px`);
+    assert.equal(h.cyan, h.n, `${k} lamp: ${h.n - h.cyan} of ${h.n} halo px are not cyan`);
+    assert.equal(h.grey, 0, `${k} lamp: ${h.grey} grey halo px`);
+    assert.equal(h.far, 0, `${k} lamp: halo reaches beyond 60 px`);
+  }
+  assert.ok(r.big.n > r.small.n && r.small.n > r.dot.n, `halo size follows the lamp: ${r.big.n}, ${r.small.n}, ${r.dot.n}`);
+  assert.ok(r.big.guard > 0, 'a plain shape next to the lamp is covered by the halo');
+  assert.equal(r.guard.guard, 0, 'a noglow shape next to the lamp is not covered');
+  ok(`halo keeps the hue on a copper wall: big ${r.big.n} px, small ${r.small.n} px, 2 px dot ${r.dot.n} px, all cyan, none grey; noglow holds`);
+  await page.close();
+}
+
+// Per-frame work (AUDIT E5, E6) and stats.
+{
+  const page = await open('B1', '&lit');
+  const r = await page.evaluate(() => {
+    const s = window.__selftest, rr = s.renderer, lg = s.lighting, out = {};
+    const occ = () => [{ type: 'rect', x: 120, y: 221, w: 12, h: 18 }];
+    const draw = (cam = { x: 0, y: 0, zoom: 1, view: 'side' }, o = occ()) => {
+      rr.begin({ camera: cam, time: 0, dt: 1 / 60, ambient: [0.3, 0.32, 0.34], lights: [{ x: 150, y: 190, z: 20, color: '#3fe0ff', radius: 130, intensity: 1.1, shadow: true }], occluders: o });
+      rr.drawShape(s.scene(0, cam)); rr.end();
+    };
+    draw(); draw();
+    const c0 = rr.ramps.cacheStats(), rows0 = rr.ramps.count, u0 = lg.stats().occUploads;
+    for (let i = 0; i < 5; i++) draw();
+    const c1 = rr.ramps.cacheStats();
+    out.misses = c1.misses - c0.misses; out.hits = c1.hits - c0.hits; out.rows = rr.ramps.count - rows0;
+    out.sameUploads = lg.stats().occUploads - u0;
+    draw({ x: 1, y: 0, zoom: 1, view: 'side' });
+    out.camUploads = lg.stats().occUploads - u0;
+    draw({ x: 1, y: 0, zoom: 1, view: 'side' }, [{ type: 'rect', x: 121, y: 221, w: 12, h: 18 }]);
+    out.moveUploads = lg.stats().occUploads - u0;
+    out.lit = rr.stats();
+    return out;
+  });
+  assert.equal(r.misses, 0, 'ramp lookups miss the cache on a repeated frame');
+  assert.ok(r.hits >= 5 * 20, 'ramp lookups hit the cache');
+  assert.equal(r.rows, 0);
+  assert.equal(r.sameUploads, 0, 'occluder map sent again with no change');
+  assert.equal(r.camUploads, 1, 'a camera move of 1 px sends the occluder map once');
+  assert.equal(r.moveUploads, 2, 'a moved occluder sends the map once');
+  // 1 shape batch + 6 in the lighting module (extract, 2 down, 2 up, light) + resolve + blit.
+  assert.equal(r.lit.drawCalls, 9); assert.equal(r.lit.passes, 9);
+  assert.ok(r.lit.cpuMs >= r.lit.endMs && r.lit.endMs > 0, 'cpuMs covers begin to end');
+  assert.ok(r.lit.passMs.bloom >= 0 && r.lit.passMs.light >= 0);
+  const page2 = await open('B1');
+  const b = await page2.evaluate(() => { const s = window.__selftest; s.draw(0); return s.renderer.stats(); });
+  assert.equal(b.drawCalls, 4); assert.equal(b.passes, 4); // shape batch, built-in light, resolve, blit
+  ok(`no ramp cache miss and no occluder upload on a repeated frame; draw calls ${r.lit.drawCalls} with the lighting module, ${b.drawCalls} without`);
+  await page.close(); await page2.close();
+}
+
+// The game page itself: no view may be a full-area checker (AUDIT L2). Before round 3, 70 to 78 percent of the
+// 16x16 patches were checker patches. This reads other owners' scenes, so the limit is loose: 10 percent.
+for (const view of ['side', 'plan', 'solid']) {
+  const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${SITE}/hairline/?test&scale=1&view=${view}&quality=high`);
+  await page.waitForFunction(() => window.__hl && window.__hl.ready, null, { timeout: 60000 });
+  const r = await page.evaluate(async () => {
+    await window.__hl.ready;
+    window.__hl.step(30, {}); window.__hl.frame();
+    const px = window.__hl.pixels(0, 0, 480, 270);
+    let chk = 0, flat = 0, n = 0;
+    for (let by = 0; by + 16 <= 270; by += 16) for (let bx = 0; bx < 480; bx += 16) {
+      let alt = 0; const m = new Map();
+      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+        const o = ((by + j) * 480 + bx + i) * 4; const k = (px[o] << 16) | (px[o + 1] << 8) | px[o + 2];
+        m.set(k, (m.get(k) || 0) + 1);
+        if (i < 15 && (px[o] !== px[o + 4] || px[o + 1] !== px[o + 5] || px[o + 2] !== px[o + 6])) alt++;
+      }
+      n++; if (alt >= 120) chk++; if (Math.max(...m.values()) >= 0.9 * 256) flat++;
+    }
+    return { chk, flat, n, stats: window.__hl.renderer.stats() };
+  });
+  assert.ok(r.chk <= r.n * 0.1, `game ${view}: ${r.chk} of ${r.n} patches are checker patches`);
+  assert.equal(r.stats.drawCalls, 9, `game ${view}: draw calls`);
+  ok(`game ${view}: ${r.chk} of ${r.n} patches are checker (${r.flat} are 90% one colour); ${r.stats.shapes} shapes, ${r.stats.drawCalls} draw calls, ${r.stats.passes} passes`);
   await page.close();
 }
 
