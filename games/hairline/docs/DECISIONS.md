@@ -24,3 +24,15 @@ Source: `docs/REVIEWS.md` F3. No regeneration. Credits are out, and the fix is a
 - Phase 1 and 2 are marked partial, not done. Reason: no AI references and no animation clips exist.
 - Animation timing comes from `docs/RIG.md` and `research/physics-animation.md` until clips exist. Reason: no source image job ids.
 - No file above 1 MB is kept in `games/hairline`. Largest is `refs/locked/F1.jpg` (about 238 KB).
+
+## Descent (the shrink zoom) — design proposal, user flagged it as the key piece
+User: "I really want to make sure we get the transistor zoom piece right: getting smaller and smaller, not sure how to visualize that properly."
+Proposal (not yet built; engine round 1 only has a basic dissolve and integer zoom):
+1. One camera move, not a cut. Each shrink is a log-scale zoom of about 1000x, shown as 3 to 4 continuous decades (equal steps on a log scale).
+2. The thing you stand on becomes the next world. At each step the camera dives into one feature on screen (a bond wire, a bond pad, a via, a gate). It fills the screen, then its inside is the new level. The hero stays the same size on screen. The world gets bigger around it.
+3. Always show the scale. A ruler in the corner with the real number (70 um, 10 um, 1 um, 100 nm, 5 nm) and a count of hairs or pitches ("2,300 wire pitches fit across a hair"). The number counts down while the zoom runs.
+4. Leave a trail. The previous level stays visible as a tiny object in the new one (the old platform becomes a speck far below), so the player feels the drop.
+5. Change the view at the right moment: side (package) -> plan (die) mid-zoom by tilting the camera over the zoom; plan -> 3D (transistor) by lifting one feature into depth. Details per step go in research/view3d-and-transitions.md section 3 option B.
+6. Detail must be real at every scale: unique art for each decade, so the player sees new structure appear (strands, cuticle scales, wire grid, fin, lattice atoms).
+7. Hold it to about 3 seconds, skippable, and replayable from the codex.
+Generated keyframes (refs/generated/zoom/Z1..Z5) show the levels; they are weak as sequence frames because the platform stays the same size. Build the sequence in the engine, not from images.
