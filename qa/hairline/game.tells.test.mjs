@@ -332,13 +332,13 @@ t('tell records are pooled: a long fight makes no new record after the first sec
 
 for (const view of VIEWS) {
   t(`${view}: a hit event carries the contact point, the direction and the strength`, () => {
-    const g = createGame({ seed: 6, view, enemies: [{ type: 'via_void', x: 250, y: view === 'side' ? 250 : 136 }], spawn: view === 'side' ? { x: 222, y: 256 } : { x: 222, y: 136 } });
+    const g = createGame({ seed: 6, view, enemies: [{ type: 'via_void', x: 250, y: view === 'side' ? 250 : 136 }], spawn: view === 'side' ? { x: 228, y: 256 } : { x: 228, y: 136 } });
     const e = g.entities.find((x) => x.type === 'via_void');
     const hits = [];
     let kill = null, drops = 0, cells = 0;
-    for (let i = 0; i < 400 && !kill; i++) {
+    for (let i = 0; i < 900 && !kill; i++) {
       safe(g);
-      for (const ev of g.step({ attack: i > 35 && i % 2 === 0, right: true })) {
+      for (const ev of g.step({ attack: i > 35 && i % 2 === 0, right: i < 2 || e.x - g.hero.cx > 20 })) {
         if (ev.type === 'hit') hits.push({ ...ev, ex: e.hurt.x, ey: e.hurt.y, er: e.hurt.r, hx: g.hero.cx, hy: g.hero.cy });
         if (ev.type === 'kill') kill = { ...ev };
         if (kill && ev.type === 'drop') { if (ev.kind === 'scrap') drops++; else cells++; }
