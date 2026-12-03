@@ -33,13 +33,14 @@ const T = {
   COYOTE: 0, DROP: 1, ROLL: 2, ROLL_CD: 3, HURT: 4, IFRAME: 5, SHIELD_DELAY: 6, ENERGY: 7, RALLY_DELAY: 8,
   HEAT: 9, HEAT_IDLE: 10, LEDGE: 11, LEDGE_CD: 12, LADDER_CD: 13, PARRY: 14, USE: 15, SKILL_CD: 16,
   LX0: 17, LY0: 18, LX1: 19, LY1: 20, WALL_LOCK: 21, WALL_T: 22, WALL_COYOTE: 23, PREV_X: 24, PREV_Y: 25,
-  FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, COUNT: 32,
+  FALL_SPEED: 26, ATK_OPEN: 27, ATK_CLOSE: 28, ATK_END: 29, GLITCH: 30, DEAD_T: 31, SKILL2_CD: 32, COUNT: 33,
 };
 // Slag (round 6): 12 instead of 20, and a hit pops the hero up and out toward the nearer bank.
 // The old knock (120 px/s back, 140 up) peaked 12 px, under the 16 px pit, so the hero sat in
 // the pool until the next hit; facing away from the bank it also pushed him further in.
 const HAZARD_DAMAGE = 12, HAZARD_POP_X = 150, HAZARD_POP_Y = 300, HAZARD_POP_TIME = 0.3, HAZARD_SCAN = 8;
 const LADDER_EXIT_SAFE = 10 / TICK_RATE;   // s of protection after climbing off the top of a ladder
+const AIR_DASH_SCALE = 1.15;               // lane LOOT: an air roll with the air dash augment (a plain one is PLAYER.airRollScale)
 const ARC_SAMPLES = 9;
 const NULL_BUS = { emit() {} };
 
@@ -56,8 +57,11 @@ export function createPlayer(world, actors, animator, input, deps) {
   const d = deps || {};
   const pick = (k) => (d[k] !== undefined && d[k] !== null ? d[k] : (world && world[k] !== undefined ? world[k] : null));
   let tiles = pick('tiles');
+  // Shots and aim rays use the room's real collision: the hero's own grid lets him pass up through thin roofs (world/traversal.js).
+  let rayTiles = d.rayTiles || tiles;
   const solids = pick('solids'), bus = pick('bus') || NULL_BUS, combat = pick('combat'), feel = pick('feel');
   const vfx = pick('vfx'), particles = pick('particles'), camera = pick('camera'), grenades = pick('grenades');
+  const skills = pick('skills');                          // lane LOOT: game/skills.js, casts every skill but the grenade
   const EM = EMITTER;
   const sfxFn = d.sfx || (feel ? feel.sound : null);
   const materialAt = d.materialAt || null;
@@ -84,6 +88,8 @@ export function createPlayer(world, actors, animator, input, deps) {
   let combo = 0, atk = null, hitHandle = -1, atkPhase = 0;
   let airRolls = 0, airJumps = 0, rollAir = false, jumped = false, popT = 0, popDir = 0;
   let overheated = false, shotFired = false;
+  let ladderCol = -1;                                     // tile column of the ladder being climbed
+  let hover = false;                                      // this tick is an air dash: no gravity
   let weaponMelee = d.melee || null, weaponRanged = d.ranged || null, skill1 = d.skill1 || null, skill2 = d.skill2 || null, medkitDef = d.medkit || null;
 
   function sfx(name, gain) { if (sfxFn) sfxFn(name, a.x[actor] + a.w[actor] / 2, a.y[actor] + a.h[actor] - 14, gain === undefined ? 1 : gain); }
@@ -101,7 +107,8 @@ export function createPlayer(world, actors, animator, input, deps) {
       an.attachPos(attachChest, v2); const cx = v2[0], cy = v2[1];
       an.attachPos(attachBase, v2); const bx = v2[0], by = v2[1];
       an.attachPos(attachTip, v2);
-      vfx.slash(cx, cy, bx, by, v2[0], v2[1], p.facing, ev.to < ev.from, !!ev.heavy);
+      const tr = weaponMelee && weaponMelee.trail && vfx.ramps ? (vfx.ramps[weaponMelee.trail] || 0) : 0;   // lane LOOT: the blade's colour
+      vfx.slash(cx, cy, bx, by, v2[0], v2[1], p.facing, ev.to < ev.from, !!ev.heavy, tr);
     }
   }
 
@@ -165,24 +172,44 @@ export function createPlayer(world, actors, animator, input, deps) {
     shotFired = true;
     const x0 = a.x[actor] + a.w[actor] / 2 + p.facing * 8, y0 = a.y[actor] + a.h[actor] - 15;
     let x1 = x0 + p.facing * def.range, y1 = y0;
+    const ramp = vfx && vfx.ramps ? (vfx.ramps[def.beamRamp] || 0) : 0, bw = def.beamWidth || 2, bt = def.beamTicks || COMBAT.beamTicks;
+    let beamDone = false;
     if (combat) {
       combat.critHint[id] = t[T.HEAT] >= (def.critHeat || 2) ? 1 : 0;
       combat.facing[id] = p.facing;
       aimBlaster(def, x0, y0);
-      x1 = x0 + combat.aimDir[0] * def.range; y1 = y0 + combat.aimDir[1] * def.range;
-      combat.hitscan(id, x0, y0, combat.aimDir[0], combat.aimDir[1], def.range, def.attacks[0], tiles);
-      x1 = combat.rayEnd[0]; y1 = combat.rayEnd[1];
+      const ax = combat.aimDir[0], ay = combat.aimDir[1];
+      if (def.fire === 'spread') {
+        // Lane LOOT, Scatter Gun: one ray per pellet in a fan about the aim.
+        const n = def.pellets || 5, half = (def.spreadDeg || 24) * Math.PI / 360, base = Math.atan2(ay, ax);
+        for (let k = 0; k < n; k++) {
+          const ang = base + (n > 1 ? -half + (2 * half * k) / (n - 1) : 0);
+          const dx = Math.cos(ang), dy = Math.sin(ang);
+          combat.hitscan(id, x0, y0, dx, dy, def.range, def.attacks[0], rayTiles);
+          if (vfx && vfx.beam) vfx.beam(x0, y0, combat.rayEnd[0], combat.rayEnd[1], ramp, bw, bt);
+        }
+        beamDone = true;
+      } else if (def.fire === 'pierce') {
+        // Lane LOOT, Rail Driver: through every enemy on the line, stopped by a wall.
+        combat.hitscanPierce(id, x0, y0, ax, ay, def.range, def.attacks[0], rayTiles, def.pierce || 8);
+        x1 = combat.rayEnd[0]; y1 = combat.rayEnd[1];
+      } else {
+        combat.hitscan(id, x0, y0, ax, ay, def.range, def.attacks[0], rayTiles);
+        x1 = combat.rayEnd[0]; y1 = combat.rayEnd[1];
+      }
     }
-    if (vfx && vfx.beam) vfx.beam(x0, y0, x1, y1, vfx.ramps ? (vfx.ramps[def.beamRamp] || 0) : 0, 2, COMBAT.beamTicks);
-    a.vx[actor] -= p.facing * 40;                        // recoil
-    t[T.HEAT] += def.heatPerShot; t[T.HEAT_IDLE] = def.coolDelay;
+    if (!beamDone && vfx && vfx.beam) vfx.beam(x0, y0, x1, y1, ramp, bw, bt);
+    if (def.shotSound) sfx(def.shotSound, 1);
+    if (def.shake && camera) camera.shake(def.shake);
+    a.vx[actor] -= p.facing * (def.recoil || 40);         // recoil
+    t[T.HEAT] += def.heatPerShot * p.heatMul; t[T.HEAT_IDLE] = def.coolDelay;
     if (t[T.HEAT] >= 1) { t[T.HEAT] = 1; overheated = true; sfx('ui_move', 0.8); }
     p.shots++;
   }
 
   /** Round 4, finding 3: the blaster points at the nearest target in a forward cone, else level. */
   function aimBlaster(def, x0, y0) {
-    combat.aim(x0, y0, p.facing, def.range, (def.aimConeDeg || 0) * Math.PI / 180, TEAM.PLAYER, tiles);
+    combat.aim(x0, y0, p.facing, def.range, (def.aimConeDeg || 0) * Math.PI / 180, TEAM.PLAYER, rayTiles);
   }
 
   // ---- animation events of the hero's clips
@@ -194,7 +221,10 @@ export function createPlayer(world, actors, animator, input, deps) {
         atkPhase = 1;
         break;
       case CLIP_EVENT.HIT_CLOSE: closeHit(); atkPhase = 2; break;
-      case CLIP_EVENT.SFX: sfx(ev.sound, 1); break;
+      case CLIP_EVENT.SFX:
+        // Lane LOOT: a weapon with its own swing sound replaces the saber's.
+        sfx(mode === M.ATTACK && weaponMelee && weaponMelee.swingSound && typeof ev.sound === 'string' && ev.sound.startsWith('saber_swing') ? weaponMelee.swingSound : ev.sound, 1);
+        break;
       case CLIP_EVENT.FOOTSTEP:
         sfx('footstep', 0.7);
         if (particles && EM) particles.emit(EM.DUST, fx - p.facing * 3, fy - 1, -p.facing, -0.4, 2);
@@ -258,6 +288,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       if (combat.nearest(cx, a.y[actor] + a.h[actor] / 2, COMBAT.autoFaceTiles * TS, 24, TEAM.PLAYER) >= 0) p.facing = combat.lastX < cx ? -1 : 1;
     }
     combo = index; atk = next; atkPhase = 0;
+    if (next.lunge > 0) a.vx[actor] = p.facing * next.lunge;          // lane LOOT: the katana steps into its cut
     if (combat) { combat.facing[id] = p.facing; combat.critHint[id] = 0; }
     an.play(ANIM[next.anim], true);
     readAttackClip();
@@ -323,6 +354,41 @@ export function createPlayer(world, actors, animator, input, deps) {
     bus.emit(EVENT.JUMP, id, a.x[actor], a.y[actor], kind);
     p.jumps++;
     return true;
+  }
+
+  /** True when column tx holds a ladder cell in the body's rows (plus `reach` px under the feet). */
+  function ladderInColumn(tx, reach) {
+    const ty0 = Math.floor(a.y[actor] / TS), ty1 = Math.floor((a.y[actor] + a.h[actor] - 1 + reach) / TS);
+    for (let ty = ty0; ty <= ty1; ty++) if (tiles.at(tx, ty) === TILE.LADDER) return true;
+    return false;
+  }
+
+  /**
+   * Centre x of the nearest ladder the hero may grab: his centre column, or the column
+   * `catchPx` to either side (PLAYER.ladderCatch for Up). -1 when there is none.
+   */
+  function ladderNear(reach, catchPx) {
+    const cx = a.x[actor] + a.w[actor] / 2;
+    let best = -1, bd = 1e9;
+    for (let k = -1; k <= 1; k++) {
+      const tx = Math.floor((cx + k * catchPx) / TS);
+      if (!ladderInColumn(tx, reach)) continue;
+      const lx = tx * TS + TS / 2, dd = Math.abs(lx - cx);
+      if (dd < bd) { bd = dd; best = lx; }
+    }
+    return best;
+  }
+
+  /** Centre x of the grabbed ladder while the body (plus `reach`) still overlaps it, else -1. */
+  function ladderOn(reach) { return ladderCol >= 0 && ladderInColumn(ladderCol, reach) ? ladderCol * TS + TS / 2 : -1; }
+
+  /** World y of the top edge of the grabbed ladder column (the cell under its top is a one-way top), or -1. */
+  function ladderTopY() {
+    if (ladderCol < 0) return -1;
+    let ty = Math.floor((a.y[actor] + a.h[actor] + 2) / TS);
+    if (tiles.at(ladderCol, ty) !== TILE.LADDER) return -1;
+    while (ty > 0 && tiles.at(ladderCol, ty - 1) === TILE.LADDER) ty--;
+    return ty * TS;
   }
 
   /** Near the top of a ladder (feet within 20 px under it) letting go puts the hero on top of it. */
@@ -407,17 +473,24 @@ export function createPlayer(world, actors, animator, input, deps) {
     bus.emit(EVENT.PLAYER_DIE, a.x[actor] + a.w[actor] / 2, a.y[actor] + a.h[actor], sourceId, 0);
   }
 
-  function useSkill(def) {
-    if (!def || t[T.SKILL_CD] > 0) return false;
+  /**
+   * One of the two skill slots (lane LOOT: each slot has its own cooldown). The grenade is thrown
+   * here; every other skill type is cast by deps.skills (game/skills.js).
+   * @param {object} def @param {number} slot 1 or 2
+   */
+  function useSkill(def, slot) {
+    const cd = slot === 2 ? T.SKILL2_CD : T.SKILL_CD;
+    if (!def || t[cd] > 0) return false;
     const cost = def.energyCost || COMBAT.skillCostMin;
     if (p.energy < cost) { sfx('ui_move', 0.6); return false; }
     if (def.type === 'thrown') {
       if (!grenades) return false;
       const x = a.x[actor] + a.w[actor] / 2 + p.facing * 6, y = a.y[actor] + 8;
       if (grenades.throw(def, id, TEAM.PLAYER, x, y, p.facing, a.vx[actor]) < 0) return false;
-    } else return false;
-    gainEnergy(-cost);
-    t[T.SKILL_CD] = def.cooldown || 1;
+    } else if (!skills || !skills.cast(def, p)) return false;
+    if (!p.freeSkills) gainEnergy(-cost);
+    t[cd] = (def.cooldown || 1) * p.cooldownMul;
+    if (slot === 2) p.skill2CdMax = t[cd]; else p.skill1CdMax = t[cd];
     p.skillsUsed++;
     return true;
   }
@@ -444,6 +517,34 @@ export function createPlayer(world, actors, animator, input, deps) {
     /** @type {((name:string, ev:object) => void) | null} extra handler for clip VFX events */
     onVfx: null,
 
+    // ---- lane LOOT: what augments and OVERDRIVE change (game/augments.js, game/loadout.js set these)
+    /** Run speed multiplier. */
+    speedMul: 1,
+    /** Divides the time per energy pip (2 = twice as fast). */
+    energyRegenMul: 1,
+    /** Multiplies the heat a shot adds. */
+    heatMul: 1,
+    /** Multiplies the delay before the shield regenerates. */
+    shieldDelayMul: 1,
+    /** Multiplies skill cooldowns. */
+    cooldownMul: 1,
+    /** Multiplies the speed of melee attack clips (OVERDRIVE). */
+    attackSpeed: 1,
+    /** Air rolls per jump, and true for the air dash (no gravity while it lasts, a longer dash). */
+    airRollsMax: PLAYER.airRolls, airDash: false,
+    /** Saves left that stop a killing blow (Second Chance). */
+    secondChance: 0,
+    /** True while skills cost no energy (OVERDRIVE). */
+    freeSkills: false,
+    /** Full length of the last cooldown of each skill slot, s (HUD rings). */
+    skill1CdMax: 1, skill2CdMax: 1,
+    /** @type {(() => boolean) | null} ACTION.ULT was pressed: true when it was used (loadout). */
+    onUltimate: null,
+    /** @type {((amount:number, sourceId:number, flags:number) => void) | null} the hero took damage (thorns). */
+    onHurt: null,
+    /** @type {(() => void) | null} a Second Chance was spent. */
+    onSecondChance: null,
+
     /** Feet centre in world px. */
     get x() { return a.x[actor] + a.w[actor] / 2; },
     get y() { return a.y[actor] + a.h[actor]; },
@@ -463,8 +564,27 @@ export function createPlayer(world, actors, animator, input, deps) {
     get hitActive() { return hitHandle >= 0 || (mode === M.ATTACK && atkPhase === 1); },
     get invulnerable() { return t[T.IFRAME] > 0 || (mode === M.ROLL && t[T.ROLL] >= PLAYER.rollIFrameStart && t[T.ROLL] < PLAYER.rollIFrameEnd) || mode === M.LEDGE; },
     get weapons() { return { melee: weaponMelee, ranged: weaponRanged, skill1, skill2, medkit: medkitDef }; },
-    /** Cooldown left on skills, seconds. */
+    /** Cooldown left on skills, seconds (slot 1, slot 2). */
     get skillCooldown() { return t[T.SKILL_CD]; },
+    get skill2Cooldown() { return t[T.SKILL2_CD]; },
+    /** Seconds until the next energy pip, 0..COMBAT.energyRegenTime / energyRegenMul. */
+    get energyTimer() { return t[T.ENERGY]; },
+    /** Gives i-frames for `seconds` (Phase Blink, Second Chance). */
+    protect(seconds) { if (t[T.IFRAME] < seconds) t[T.IFRAME] = seconds; },
+    /** Clears both skill cooldowns (OVERDRIVE starts). */
+    resetCooldowns() { t[T.SKILL_CD] = 0; t[T.SKILL2_CD] = 0; },
+    /**
+     * Phase Blink: move the body `dx` px along x at once, stopped by walls of the hero's grid.
+     * Keeps the vertical speed at 0 for the tick. Returns the px moved (signed).
+     */
+    blinkBy(dx) {
+      const x0 = a.x[actor];
+      a.moveExactX(actor, Math.round(dx), tiles, solids);
+      const moved = a.x[actor] - x0;
+      a.vy[actor] = 0;
+      if (an.shift && moved !== 0) an.shift(moved, 0);
+      return moved;
+    },
 
     /** slot: 'melee' | 'ranged' | 'skill1' | 'skill2' | 'medkit'. */
     equip(slot, def) {
@@ -476,8 +596,8 @@ export function createPlayer(world, actors, animator, input, deps) {
     },
 
     /** Room swap or respawn: new collision grid, hero at (x, y) (feet centre). */
-    setRoom(newTiles, x, y) {
-      tiles = newTiles;
+    setRoom(newTiles, x, y, newRayTiles) {
+      tiles = newTiles; rayTiles = newRayTiles || newTiles;
       p.teleport(x, y);
     },
 
@@ -539,7 +659,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       }
       const rest = amount - absorbed;
       // Round 4, finding 2: being shot holds the shield down longer than a melee hit does.
-      t[T.SHIELD_DELAY] = Math.max(t[T.SHIELD_DELAY], (flags & DMG_FLAG.PROJECTILE) ? COMBAT.shieldDelayShot : COMBAT.shieldDelay);
+      t[T.SHIELD_DELAY] = Math.max(t[T.SHIELD_DELAY], ((flags & DMG_FLAG.PROJECTILE) ? COMBAT.shieldDelayShot : COMBAT.shieldDelay) * p.shieldDelayMul);
       p.damageTaken += amount;
       if (mode === M.USE) { setMode(M.FREE); t[T.USE] = 0; }
       if (rest <= 0) {                                   // the shield took all of it: no flinch
@@ -548,6 +668,15 @@ export function createPlayer(world, actors, animator, input, deps) {
         return amount;
       }
       p.hp -= rest;
+      if (p.onHurt) p.onHurt(rest, sourceId === undefined ? -1 : sourceId, flags);
+      if (p.hp <= 0 && p.secondChance > 0) {
+        // Lane LOOT, Second Chance: the killing blow leaves 40% health and two seconds of safety.
+        p.secondChance--;
+        p.hp = Math.ceil(p.maxHp * 0.4); p.recoverable = 0;
+        t[T.IFRAME] = Math.max(t[T.IFRAME], 2);
+        if (p.onSecondChance) p.onSecondChance();
+        return amount;
+      }
       if (p.hp <= 0) { die(dir, sourceId === undefined ? -1 : sourceId); return amount; }
       p.recoverable = Math.min(p.maxHp - p.hp, p.recoverable + rest * COMBAT.rallyFraction);
       t[T.RALLY_DELAY] = COMBAT.rallyDrainDelay;
@@ -585,6 +714,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     /** One fixed tick. dt = clock.dtFor(TIMEGROUP.PLAYER, player.id); 0 holds everything (hitstop). */
     update(dt) {
       if (dt <= 0) { animate(0, grounded); return; }
+      hover = false;
       t[T.PREV_X] = a.x[actor] + a.w[actor] / 2; t[T.PREV_Y] = a.y[actor] + a.h[actor];
 
       // ---- timers and resources
@@ -593,12 +723,13 @@ export function createPlayer(world, actors, animator, input, deps) {
       if (t[T.LEDGE_CD] > 0) t[T.LEDGE_CD] -= dt;
       if (t[T.LADDER_CD] > 0) t[T.LADDER_CD] -= dt;
       if (t[T.SKILL_CD] > 0) t[T.SKILL_CD] -= dt;
+      if (t[T.SKILL2_CD] > 0) t[T.SKILL2_CD] -= dt;
       if (t[T.WALL_LOCK] > 0) t[T.WALL_LOCK] -= dt;
       if (t[T.DROP] > 0) { t[T.DROP] -= dt; if (t[T.DROP] <= 0 && mode !== M.LADDER) a.flags[actor] &= ~ACTOR_FLAG.IGNORE_ONEWAY; }
       if (mode !== M.DEAD) {
         if (t[T.SHIELD_DELAY] > 0) t[T.SHIELD_DELAY] -= dt;
         else if (p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + COMBAT.shieldRegen * dt);
-        if (p.energy < p.maxEnergy) { t[T.ENERGY] += dt; if (t[T.ENERGY] >= COMBAT.energyRegenTime) { t[T.ENERGY] = 0; gainEnergy(1); } } else t[T.ENERGY] = 0;
+        if (p.energy < p.maxEnergy) { t[T.ENERGY] += dt; if (t[T.ENERGY] >= COMBAT.energyRegenTime / p.energyRegenMul) { t[T.ENERGY] = 0; gainEnergy(1); } } else t[T.ENERGY] = 0;
         if (p.recoverable > 0) {
           if (t[T.RALLY_DELAY] > 0) t[T.RALLY_DELAY] -= dt;
           else { p.recoverable -= COMBAT.rallyDrainRate * p.maxHp * dt; if (p.recoverable < 0) p.recoverable = 0; }
@@ -616,7 +747,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       const ax = mode === M.DEAD ? 0 : input.axisX();
       const axDir = ax > 0.01 ? 1 : ax < -0.01 ? -1 : 0;
       let vx = a.vx[actor], vy = a.vy[actor];
-      if (grounded) { airRolls = PLAYER.airRolls; airJumps = p.doubleJump ? 1 : 0; t[T.WALL_T] = 0; }
+      if (grounded) { airRolls = p.airRollsMax; airJumps = p.doubleJump ? 1 : 0; t[T.WALL_T] = 0; }
 
       // ---- ledge climb in progress: the body is moved along a fixed path, nothing else runs
       if (mode === M.LEDGE) {
@@ -658,19 +789,24 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (t[T.HURT] <= 0) setMode(M.FREE);
       }
 
-      // ---- ladder (G5): Up or Down on a ladder cell grabs it
+      // ---- ladder (G5, play-test 1): Up or Down near a ladder grabs it. The catch is wide
+      // (PLAYER.ladderCatch px each side of the centre line), so a thumb stick that drifts does not miss it.
       if (mode === M.FREE && t[T.LADDER_CD] <= 0) {
         const up = input.down(ACTION.UP), down = input.down(ACTION.DOWN) && !input.down(ACTION.JUMP);
-        const on = a.ladderX(actor, tiles, 0) >= 0;
-        if ((up && on) || (down && !grounded && on) || (down && grounded && !on && a.ladderX(actor, tiles, 2) >= 0)) {
+        // Up catches wide. Down catches only on the centre line, and not while dropping through a slab
+        // (Down + Jump next to a ladder must not end on the ladder).
+        let lx = up ? ladderNear(0, PLAYER.ladderCatch) : down && !grounded && t[T.DROP] <= 0 ? ladderNear(0, 0) : -1;
+        if (lx < 0 && down && grounded && ladderNear(0, 0) < 0) lx = ladderNear(2, 0);   // standing on its top: Down climbs in
+        if (lx >= 0) {
           setMode(M.LADDER);
+          ladderCol = Math.floor(lx / TS);
           a.flags[actor] |= ACTOR_FLAG.IGNORE_ONEWAY;
           t[T.DROP] = 0;
           grounded = false;
         }
       }
       if (mode === M.LADDER) {
-        const lx = a.ladderX(actor, tiles, 2);
+        const lx = ladderOn(2);
         const dirY = (input.down(ACTION.DOWN) ? 1 : 0) - (input.down(ACTION.UP) ? 1 : 0);
         let leave = lx < 0;
         // Round 4, finding 11: an attack, shot, parry or roll lets go of the ladder and starts at once.
@@ -682,14 +818,19 @@ export function createPlayer(world, actors, animator, input, deps) {
           setMode(M.FREE);
           a.vx[actor] = 0; a.vy[actor] = 0;
         } else if (!leave) {
-          const want = lx - a.w[actor] / 2;
+          const want = Math.round(lx - a.w[actor] / 2);
           a.moveX(actor, approach(a.x[actor], want, TS / PLAYER.ladderSnapTicks) - a.x[actor], tiles, solids);
           a.vx[actor] = 0; a.vy[actor] = 0;
           const blocked = a.moveY(actor, dirY * PLAYER.ladderSpeed * dt, tiles, solids);
           if (blocked && dirY > 0) leave = true;                          // reached the floor
-          if (a.ladderX(actor, tiles, 0) < 0) {                           // climbed off the top: it is a one-way
+          if (ladderOn(0) < 0) {                                          // climbed off the top: it is a one-way
             leave = true;
-            if (dirY < 0) t[T.IFRAME] = Math.max(t[T.IFRAME], LADDER_EXIT_SAFE);
+            if (dirY < 0) {
+              // Step off on top by itself: feet on the ladder's top edge, standing.
+              const top = ladderTopY();
+              if (top >= 0 && top <= a.y[actor] + a.h[actor] + 3 && !tiles.rectHitsSolid(a.x[actor], top - a.h[actor], a.w[actor], a.h[actor])) a.setPos(actor, a.x[actor], top - a.h[actor]);
+              t[T.IFRAME] = Math.max(t[T.IFRAME], LADDER_EXIT_SAFE);
+            }
           }
           face(axDir);
           if ((p.assists.buffer ? input.buffered(ACTION.JUMP, INPUT.jumpBuffer) : input.pressed(ACTION.JUMP))) {
@@ -701,7 +842,7 @@ export function createPlayer(world, actors, animator, input, deps) {
           } else if (!leave) {
             setAnim(ANIM.LADDER);
             a.vy[actor] = dirY * PLAYER.ladderSpeed;                      // for the animator and the camera only
-            animate(dirY !== 0 ? dt * 2 : 0, false);
+            animate(dirY !== 0 ? dt * 2 * PLAYER.ladderSpeed / 80 : 0, false);   // the clip was timed for 80 px/s
             a.vy[actor] = 0;
             finish();
             return;
@@ -754,10 +895,17 @@ export function createPlayer(world, actors, animator, input, deps) {
             }
           }
         }
+        // lane LOOT: OVERDRIVE, from any state the hero can act in
+        if (input.pressed(ACTION.ULT) && p.onUltimate && mode !== M.LADDER) { if (p.onUltimate()) input.consume(ACTION.ULT); }
         // skills and the medkit
+        // FIX7 (finding 6): skills are buffered like attacks and may start in an attack's cancel window, so a
+        // press during a swing, shot, parry or roll is not lost. One try per press: a refused cast uses it up.
+        const castOk = mode === M.FREE || ((mode === M.ATTACK || mode === M.SHOOT || mode === M.PARRY) && canAct(CANCEL.ATTACK));
+        if (castOk) {
+          if (input.buffered(ACTION.SKILL1, INPUT.skillBuffer) && skill1) { useSkill(skill1, 1); input.consume(ACTION.SKILL1); }
+          if (input.buffered(ACTION.SKILL2, INPUT.skillBuffer) && skill2 && !p.inInteractZone) { useSkill(skill2, 2); input.consume(ACTION.SKILL2); }
+        }
         if (mode === M.FREE) {
-          if (input.pressed(ACTION.SKILL1) && skill1) { if (useSkill(skill1)) input.consume(ACTION.SKILL1); }
-          if (input.pressed(ACTION.SKILL2) && skill2 && !p.inInteractZone) { if (useSkill(skill2)) input.consume(ACTION.SKILL2); }
           if (input.pressed(ACTION.MEDKIT) && medkitDef && p.medkits > 0 && p.hp < p.maxHp && grounded) {
             input.consume(ACTION.MEDKIT);
             setMode(M.USE);
@@ -773,10 +921,11 @@ export function createPlayer(world, actors, animator, input, deps) {
 
       // ---- horizontal velocity
       const water = a.touches(actor, TILE.WATER, tiles);
-      const runSpeed = PLAYER.runSpeed * (water ? PLAYER.waterRunScale : 1);
+      const runSpeed = PLAYER.runSpeed * p.speedMul * (water ? PLAYER.waterRunScale : 1);
       if (mode === M.ROLL) {
         t[T.ROLL] += dt;
-        const scale = rollAir ? PLAYER.airRollScale : 1;
+        const scale = rollAir ? (p.airDash ? AIR_DASH_SCALE : PLAYER.airRollScale) : 1;
+        if (rollAir && p.airDash && t[T.ROLL] <= PLAYER.rollBoostTime) { vy = 0; hover = true; }   // the air dash holds its height
         if (t[T.ROLL] <= PLAYER.rollBoostTime) vx = p.facing * PLAYER.rollSpeed * scale;
         else vx = approach(vx, p.facing * runSpeed * scale, PLAYER.groundDecel * dt);
         t[T.GLITCH] -= 1;
@@ -885,7 +1034,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (camera && camera.peek) camera.peek(nowGround && axDir === 0 && Math.abs(a.vx[actor]) < 1 ? (input.down(ACTION.UP) ? -1 : input.down(ACTION.DOWN) ? 1 : 0) : 0);
       } else if (mode === M.USE) setAnim(an.hasState(ANIM.INTERACT) ? ANIM.INTERACT : ANIM.IDLE);
       grounded = nowGround;
-      animate(mode === M.ATTACK ? dt * attackScale() : dt, nowGround);
+      animate(mode === M.ATTACK ? dt * attackScale() * p.attackSpeed : dt, nowGround);
       finish();
     },
   };
@@ -893,7 +1042,8 @@ export function createPlayer(world, actors, animator, input, deps) {
   /** Gravity and the X then Y move, with step-up, ledge snap and corner correction. */
   function move(vx, vy, dt, water, maxFall) {
     let vy1 = vy;
-    if (!grounded || vy < 0) {
+    if (hover) vy1 = 0;                                   // lane LOOT: an air dash does not fall
+    else if (!grounded || vy < 0) {
       let g = vy < 0 ? PLAYER.gravityRise : PLAYER.gravityFall;
       if (Math.abs(vy) < PLAYER.apexHangSpeed && input.down(ACTION.JUMP) && mode !== M.DEAD) g *= PLAYER.apexHangGravityScale;
       if (water) g *= PLAYER.waterGravityScale;

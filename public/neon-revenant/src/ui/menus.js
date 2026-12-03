@@ -27,6 +27,7 @@ import { BINDINGS, TICK_RATE } from '../config.js';
 import { ICON } from './icons.js';
 import { cue } from '../audio/cues.js';
 import { createTouch } from './touch.js';
+import { PAL, panel as stylePanel, button as styleButton, title as styleTitle, menuUnit } from './style.js';
 
 const COL = Object.freeze({
   void: 0x05070d, panel: 0x0a0e16, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff,
@@ -58,7 +59,7 @@ export function controlRows(bindings) {
     ['MOVE', [ACTION.LEFT, ACTION.RIGHT], 'STICK or D-PAD'],
     ['CLIMB / DROP', [ACTION.UP, ACTION.DOWN], 'STICK or D-PAD'],
     ['JUMP', [ACTION.JUMP]], ['ROLL', [ACTION.ROLL]], ['MELEE', [ACTION.MELEE]], ['RANGED', [ACTION.RANGED]],
-    ['PARRY', [ACTION.PARRY]], ['SKILL 1', [ACTION.SKILL1]], ['SKILL 2', [ACTION.SKILL2]], ['MEDKIT', [ACTION.MEDKIT]],
+    ['PARRY', [ACTION.PARRY]], ['SKILL 1', [ACTION.SKILL1]], ['SKILL 2', [ACTION.SKILL2]], ['OVERDRIVE', [ACTION.ULT]], ['MEDKIT', [ACTION.MEDKIT]],
     ['INTERACT', [ACTION.INTERACT]], ['MAP', [ACTION.MAP]], ['PAUSE', [ACTION.PAUSE]],
   ];
   const rows = [];
@@ -207,16 +208,13 @@ export function createMenus(font, input, save, ui, opts) {
   }
   /** A button in design units. `code` is the item it presses; `sel` highlights it. */
   function button(label, x, y, w, h, code, sel) {
-    ui.rect(ox + x * mu, oy + y * mu, w * mu, h * mu, 4 * mu, sel ? COL.orange : COL.panel, sel ? 0.28 : 0.94);
-    ui.frame(ox + x * mu, oy + y * mu, w * mu, h * mu, 4 * mu, mu, sel ? COL.orange : COL.line, 1);
+    styleButton(ui, ox + x * mu, oy + y * mu, w * mu, h * mu, mu, sel, COL.orange);
     cText(label, x + w / 2, y + (h - 9) / 2, sel ? COL.white : COL.text, 1, 1);
     addHit(x, y, w, h, code);
   }
   function cPanel(title, titleCol, x, y, w, h) {
-    ui.rect(ox + x * mu, oy + y * mu, w * mu, h * mu, 6 * mu, COL.panel, 0.94);
-    ui.frame(ox + x * mu, oy + y * mu, w * mu, h * mu, 6 * mu, mu, COL.line, 1);
-    ui.rect(ox + (x + 2) * mu, oy + (y + 1) * mu, (w - 4) * mu, 2 * mu, 0, titleCol, 1);
-    cText(title, CW / 2, y + 8, titleCol, 1, 2);
+    stylePanel(ui, ox + x * mu, oy + y * mu, w * mu, h * mu, mu, titleCol, 0.94);
+    styleTitle(ui, font, title, ox + (CW / 2) * mu, oy + (y + 8) * mu, 1, 2 * mu, mu, titleCol, 1);
   }
   function cStat(label, x, y, value, rgb, minDigits) {
     ui.text(label, ox + x * mu, oy + y * mu, COL.dim, 0, mu);
@@ -250,9 +248,9 @@ export function createMenus(font, input, save, ui, opts) {
     button(SCREENS.title[0], 86, 52, 148, 32, 0, cur === 0);
     button(SCREENS.title[1], 86, 90, 148, 32, 1, cur === 1);
     const help = isTouch() ? HELP_TOUCH : HELP_KEYS;
-    cText(help[0], CW / 2, 133, COL.text, 0, 1);
-    cText(help[1], CW / 2, 144, COL.text, 0, 1);
-    cText(isTouch() ? 'TAP START RUN' : '^ v select   SPACE / ENTER confirm', CW / 2, 159, COL.dim, 0, 1);
+    cText(help[0], CW / 2, 136, COL.dim, 0, 1);
+    cText(help[1], CW / 2, 147, COL.dim, 0, 1);
+    if (!isTouch()) cText('^ v select   SPACE / ENTER confirm', CW / 2, 160, PAL.faint, 0, 1);
   }
 
   function compactScreen(name) {
@@ -295,16 +293,14 @@ export function createMenus(font, input, save, ui, opts) {
     cText('THE FOREMAN IS DOWN.', CW / 2, 40, COL.dim, 0, 1);
     cStats(56);
     const ready = ticks > 45;
-    ui.rect(ox + 50 * mu, oy + 112 * mu, 220 * mu, 34 * mu, 4 * mu, COL.orange, ready ? 0.22 : 0.06);
-    ui.frame(ox + 50 * mu, oy + 112 * mu, 220 * mu, 34 * mu, 4 * mu, mu, COL.orange, ready ? 1 : 0.3);
+    styleButton(ui, ox + 50 * mu, oy + 112 * mu, 220 * mu, 34 * mu, mu, ready, COL.orange);
     cText(isTouch() ? 'TAP: BACK TO THE TITLE' : 'SPACE: BACK TO THE TITLE', CW / 2, 125, ready ? COL.white : COL.dim, 0, 1);
   }
 
   /** The map has a keyboard footer; on touch a plate at the top says how to leave it. */
   function mapCloseHint() {
-    const u = ui.u, cx = (ui.left + ui.right) >> 1, y = ui.top + 4 * u;
-    ui.rect(cx - 62 * u, y, 124 * u, 19 * u, 3 * u, COL.panel, 1);
-    ui.frame(cx - 62 * u, y, 124 * u, 19 * u, 3 * u, u, COL.orange, 1);
+    const u = ui.u, cx = ui.backW >> 1, y = 4 * u;
+    stylePanel(ui, cx - 62 * u, y, 124 * u, 19 * u, u, COL.orange, 0.95);
     center('TAP TO CLOSE', cx, y + 6 * u, COL.white, 0, u);
   }
 
@@ -317,8 +313,7 @@ export function createMenus(font, input, save, ui, opts) {
     for (let i = 0; i < items.length; i++) {
       const iy = y + i * lh, sel = i === cur;
       if (sel) {
-        ui.rect(x - 6 * s, iy - 3 * s, 150 * s, 15 * s, 2 * s, COL.orange, 0.16);
-        ui.rect(x - 6 * s, iy - 3 * s, 2 * s, 15 * s, 0, COL.orange, 1);
+        styleButton(ui, x - 8 * s, iy - 4 * s, 154 * s, 16 * s, Math.max(1, s >> 1), true, COL.orange);
         if ((frame >> 4) & 1) ui.text('>', x + 136 * s, iy, COL.orange, 1, s);
       }
       ui.text(items[i], x, iy, sel ? COL.white : COL.dim, 1, s);
@@ -333,8 +328,7 @@ export function createMenus(font, input, save, ui, opts) {
 
   function drawControls(x, y, w, u) {
     const lh = 11 * u, h = (rows.length + 3) * lh + 8 * u;
-    ui.rect(x, y, w, h, 5 * u, COL.panel, 0.88);
-    ui.frame(x, y, w, h, 5 * u, u, COL.line, 1);
+    stylePanel(ui, x, y, w, h, u, COL.cyan, 0.88);
     const c0 = x + 10 * u, c1 = c0 + 86 * u, c2 = c1 + Math.max(120 * u, Math.round((w - 96 * u) * 0.52));
     let ry = y + 8 * u;
     ui.text('CONTROLS', c0, ry, COL.cyan, 0, u);
@@ -348,7 +342,7 @@ export function createMenus(font, input, save, ui, opts) {
       ui.text(rows[i].pad, c2, ry, COL.yellow, 0, u, 0.8);
       ry += lh;
     }
-    ui.text('E: interact or skill 2.  ^ + JUMP climbs a ledge.  v + JUMP drops.', c0, ry + 3 * u, COL.dim, 0, u);
+    ui.text('E: use or skill 2.   v + JUMP: drop through.', c0, ry + 3 * u, COL.dim, 0, u);
     return h;
   }
 
@@ -376,7 +370,7 @@ export function createMenus(font, input, save, ui, opts) {
     const mx = L + Math.round(W * (narrow ? 0.06 : 0.1));
     ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), mx - 6 * u, top, 2 * u, 0xffffff, 1);
     ui.frame(mx - 8 * u, top - 2 * u, 56 * u, 56 * u, 4 * u, 2 * u, COL.line, 1);
-    drawItems('title', mx, top + 66 * u, u, 2 * u > 1 && !narrow ? 2 * u : u);
+    drawItems('title', mx, top + 66 * u, u, narrow ? u : Math.max(2, u));   // the items stay left of the controls panel at any unit
     const cx = narrow ? L + Math.round(W * 0.42) : L + Math.round(W * 0.42);
     drawControls(cx, top - 2 * u, R - Math.round(W * 0.05) - cx, u);
     footer(u);
@@ -384,10 +378,8 @@ export function createMenus(font, input, save, ui, opts) {
 
   function drawPanel(title, titleCol, w, h, u, titleScale) {
     const x = (ui.left + ui.right - w) >> 1, y = (ui.top + ui.bottom - h) >> 1;
-    ui.rect(x, y, w, h, 6 * u, COL.panel, 0.94);
-    ui.frame(x, y, w, h, 6 * u, 2 * u, COL.line, 1);
-    ui.rect(x + 2 * u, y + 2 * u, w - 4 * u, 3 * u, 0, titleCol, 1);
-    center(title, (ui.left + ui.right) / 2, y + 16 * u, titleCol, 1, (titleScale || 3) * u);
+    stylePanel(ui, x, y, w, h, u, titleCol, 0.94);
+    styleTitle(ui, font, title, (ui.left + ui.right) >> 1, y + 16 * u, 1, (titleScale || 3) * u, u, titleCol, 1);
     return y;
   }
 
@@ -415,8 +407,7 @@ export function createMenus(font, input, save, ui, opts) {
     center('THE FOREMAN IS DOWN.',(ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
     const ry = drawStats(x, y + 62 * u, cw, u);
     const ready = ticks > 45, by = ry + 24 * u, bw = 210 * u, bx = (ui.left + ui.right - bw) >> 1;
-    ui.rect(bx, by - 5 * u, bw, 19 * u, 3 * u, COL.orange, ready ? 0.2 : 0.06);
-    ui.frame(bx, by - 5 * u, bw, 19 * u, 3 * u, u, COL.orange, ready ? (((ticks >> 4) & 1) ? 1 : 0.65) : 0.3);
+    styleButton(ui, bx, by - 5 * u, bw, 19 * u, u, ready, COL.orange);
     center('SPACE: BACK TO THE TITLE', (ui.left + ui.right) / 2, by + u, ready ? COL.white : COL.dim, 0, u);
   }
 
@@ -468,7 +459,7 @@ export function createMenus(font, input, save, ui, opts) {
     drawWin(ticks) {
       if (!ui.layer) return;
       winDrawn = true;
-      if (isCompact()) compactWin(ticks); else drawWinScreen(ticks, ui.u);
+      if (isCompact()) compactWin(ticks); else drawWinScreen(ticks, menuUnit(ui));
     },
 
     /** Once per tick, after input.sample(). Returns true while a screen is open. */
@@ -504,7 +495,7 @@ export function createMenus(font, input, save, ui, opts) {
       if (touch) touch.frame(ui);
       hitCount = 0; hitScreen = '';
       if (depth === 0 || !ui.layer) return;
-      const u = ui.u, name = stack[depth - 1];
+      const u = menuUnit(ui), name = stack[depth - 1];
       if (name !== 'map' && isCompact()) { hitScreen = name; compactScreen(name); }
       else if (name === 'title') drawTitle(u);
       else if (name === 'death') drawDeath(u);

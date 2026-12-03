@@ -369,7 +369,8 @@ export function createVfx(opts) {
      *   heavy           true for the finisher: wider sweep, one more tick
      * The ribbon is orange with a narrow hot core; its tail end erodes first.
      */
-    slash(cx, cy, bx, by, tx, ty, facing, rising, heavy) {
+    slash(cx, cy, bx, by, tx, ty, facing, rising, heavy, ramp) {
+      const rp = ramp || R.flame;   // lane LOOT: the weapon's colour (katana cyan, baton green)
       const f = facing < 0 ? -1 : 1, n = SLASH.samples;
       const ox = cx + f * SLASH.forward, oy = cy;
       // Blade tip about (ox, oy), mirrored so +x is forward. The ellipse (A wide, B tall) goes through it.
@@ -404,11 +405,24 @@ export function createVfx(opts) {
       if (trails.count >= C.trails) return;
       const i = trails.count++, S4 = C.trailSamples * 4;
       for (let k = 0; k < n * 4; k++) trails.pts[i * S4 + k] = arc[k];
-      trails.n[i] = n; trails.ramp[i] = R.flame;
+      trails.n[i] = n; trails.ramp[i] = rp;
       trails.life[i] = trails.ticks[i] = heavy ? SLASH.ticksHeavy : SLASH.ticks;
-      addFlash(FLASH.GLOW, (tx + bx) * 0.5, (ty + by) * 0.5, heavy ? 11 : 8, R.flame, 2, 0);
-      light(tx, ty, 48, R.flame, heavy ? 1.2 : 0.9, 3);
-      vfx.wake(cx, cy, f, heavy);
+      addFlash(FLASH.GLOW, (tx + bx) * 0.5, (ty + by) * 0.5, heavy ? 11 : 8, rp, 2, 0);
+      light(tx, ty, 48, rp, heavy ? 1.2 : 0.9, 3);
+      vfx.wake(cx, cy, f, heavy, rp);
+    },
+
+    /**
+     * Lane LOOT: a pulse of colour at (x, y): glow, star, a ring of dashes at `radius`, glints and a
+     * room light. EMP, cryo blast, OVERDRIVE, augment pick.
+     */
+    burst(x, y, radius, ramp, ticks) {
+      const rp = ramp || R.neon_cyan, t = ticks > 0 ? ticks : 10;
+      addFlash(FLASH.GLOW, x, y, radius * 0.9, rp, t, 0);
+      addFlash(FLASH.STAR, x, y, radius * 0.45, rp, t - 2 > 2 ? t - 2 : 2, 8);
+      vfx.telegraphArc(x, y, radius, 0, Math.PI * 2 - 0.01, t);
+      if (particles) { particles.emit(EMITTER.CRYSTAL, x, y, 0, -1, 10 + (radius >> 3)); particles.emit(EMITTER.SPARK_BURST, x, y, 0, -1, 10); }
+      light(x, y, radius * 1.6, rp, 2.2, t);
     },
 
     /**
@@ -416,8 +430,9 @@ export function createVfx(opts) {
      * behind the attacker at hip height and thins to a point. It stays behind the body (the
      * crescent covers the front), so the hero is never painted over. (cx, cy) = chest.
      */
-    wake(cx, cy, facing, heavy) {
+    wake(cx, cy, facing, heavy, ramp) {
       if (trails.count >= C.trails) return;
+      const rp = ramp || R.flame;
       const f = facing < 0 ? -1 : 1, n = C.trailSamples;
       const len = heavy ? WAKE.lenHeavy : WAKE.len, w = heavy ? WAKE.widthHeavy : WAKE.width;
       const i = trails.count++, base = i * n * 4;
@@ -430,9 +445,9 @@ export function createVfx(opts) {
         trails.pts[base + k * 4] = x; trails.pts[base + k * 4 + 1] = y + half;
         trails.pts[base + k * 4 + 2] = x; trails.pts[base + k * 4 + 3] = y - half;
       }
-      trails.n[i] = n; trails.ramp[i] = R.flame;
+      trails.n[i] = n; trails.ramp[i] = rp;
       trails.life[i] = trails.ticks[i] = heavy ? WAKE.ticksHeavy : WAKE.ticks;
-      light(cx - f * (WAKE.gap + len * 0.35), cy + WAKE.drop, 44, R.flame, 0.7, 5);
+      light(cx - f * (WAKE.gap + len * 0.35), cy + WAKE.drop, 44, rp, 0.7, 5);
     },
     /** Ramp for flames; 0 means the palette's `flame`. Foundry Deck sets a blue-white ramp (G18). */
     flameRamp: 0,

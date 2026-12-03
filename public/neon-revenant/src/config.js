@@ -159,6 +159,7 @@ export const INPUT = F({
   jumpBuffer: 0.12,
   attackBuffer: 0.15,
   rollBuffer: 0.12,
+  skillBuffer: 0.45,    // FIX7: a skill pressed during a swing, shot, parry or roll fires when the hero can act
   coyote: 0.10,
   stickDeadzone: 0.25,
   digitalOn: 0.5,
@@ -198,6 +199,7 @@ export const BINDINGS = F({
     [ACTION.INTERACT]: ['KeyE'],
     [ACTION.MAP]: ['Tab'],
     [ACTION.PAUSE]: ['Escape'],
+    [ACTION.ULT]: ['KeyF'],
   }),
   pad: bind({
     [ACTION.LEFT]: [14],
@@ -215,6 +217,7 @@ export const BINDINGS = F({
     [ACTION.INTERACT]: [12, 3],
     [ACTION.MAP]: [8],
     [ACTION.PAUSE]: [9],
+    [ACTION.ULT]: [10, 11],          // either stick click
   }),
   padAxisX: 0,
   padAxisY: 1,
@@ -238,15 +241,17 @@ export const PLAYER = F({
   groundTurn: 3000,
   airAccel: 1200,
   airDecel: 600,
-  jumpHeight: 56,               // G1: 3.5 tiles
-  jumpApexTime: 0.38,           // G1
-  gravityRise: 780,             // G1
+  // Play-test 1 (traversal): one held jump clears one storey (64 px) with 13 px to spare, so the
+  // walkway above is reached from below without a ladder. Was 56 px (G1), which never reached it.
+  jumpHeight: 77,               // jumpSpeed^2 / (2 * gravityRise)
+  jumpApexTime: 0.41,           // jumpSpeed / gravityRise
+  gravityRise: 900,
   gravityFall: 1250,            // G1
-  jumpSpeed: 295,               // G1
+  jumpSpeed: 372,
   jumpCutSpeed: 90,             // G1: on release vy = max(vy, -90)
   apexHangGravityScale: 0.5,
   apexHangSpeed: 35,            // while |vy| < 35 and jump held
-  doubleJumpSpeed: 260,         // G1
+  doubleJumpSpeed: 300,         // about 50 px more (the Twin Thrusters augment)
   maxFall: 360,
   fastFall: 440,
   cornerCorrection: 4,
@@ -278,8 +283,9 @@ export const PLAYER = F({
   waterGravityScale: 0.35,
   waterMaxFall: 70,
   waterRunScale: 0.6,
-  ladderSpeed: 80,              // G5
+  ladderSpeed: 150,             // play-test 1: was 80 (G5); a storey takes 0.43 s
   ladderSnapTicks: 4,           // G5
+  ladderCatch: 8,               // play-test 1: px each side of the body's centre line that still grabs a ladder
   peekHold: 0.5,
 });
 

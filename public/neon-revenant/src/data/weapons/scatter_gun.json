@@ -1,0 +1,26 @@
+{
+  "id": "scatter_gun",
+  "name": "Scatter Gun",
+  "type": "hitscan",
+  "slot": "ranged",
+  "fire": "spread",
+  "note": "Lane LOOT. Five pellets in a fan, short range, a heavy shove. Every pellet is its own hitscan ray (combat.hitscan); a target hit by several takes each one. Crits within critRange px.",
+  "crit": { "rule": "close", "mul": 1.5 },
+  "critRange": 48,
+  "pellets": 5,
+  "spreadDeg": 26,
+  "range": 132,
+  "aimConeDeg": 30,
+  "beamRamp": "neon_magenta",
+  "beamTicks": 3,
+  "shotSound": "scatter_shot",
+  "recoil": 110,
+  "heatPerShot": 0.34,
+  "coolDelay": 0.4,
+  "coolRate": 0.55,
+  "overheatCoolRate": 0.7,
+  "critHeat": 2,
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 8, "kind": "projectile", "knockX": 230, "knockY": 70, "breach": 12, "flags": ["PROJECTILE"], "boxes": [] }
+  ]
+}

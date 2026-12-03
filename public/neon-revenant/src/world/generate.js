@@ -10,6 +10,7 @@
 // Room  = { id, type (ROOM_TYPE), typeName, tag ('entrance'|'combat'|'treasure'|'terminal'|'exit'),
 //           template, mirrored, depth, onMainPath, combatLength,
 //           w, h (tiles), pxW, pxH, collision, material, back (Uint8Array w*h, row major),
+//           walk (Uint8Array w*h: the hero's collision, thin roofs one-way; world/traversal.js),
 //           Every anchor below has x, y in tiles (the cell it stands in, as in the template) and
 //           px, py in pixels (bottom centre of that cell = where feet go; lanes J and L read these).
 //           portals: { x, y, px, py, side, role (PORTAL_ROLE), link: {room, portal} | null, to?, rune?, locked? }[],
@@ -34,6 +35,7 @@ import { expandGraph, runeRoomFor, RUN_PLAN, SECRET_COMBAT } from './graph.js';
 import { decorate } from './decorate.js';
 import { populate } from './spawn.js';
 import { validateLevel, openCells } from './validate.js';
+import { walkCollision } from './traversal.js';
 
 /** @param {object[]} templates Template JSON objects @returns {{byId:Map<string,object>, byBiome:Map<string,object[]>}} */
 export function createTemplateLibrary(templates) {
@@ -138,6 +140,7 @@ export function buildRoom(t, mirror, biome) {
     id: -1, type: ROOM_TYPE.COMBAT, typeName: t.type, tag: t.type, template: t.id, mirrored: !!mirror,
     depth: 0, onMainPath: true, combatLength: t.combatLength,
     w, h, pxW, pxH, collision, material, back,
+    walk: walkCollision(w, h, collision),          // the hero's grid: thin roofs are one-way (world/traversal.js)
     portals: allPortals, allPortals, spawnPoints, lootPoints, spawns: [], loot: [], interact, lights, decor: [], zones, water, rain,
     state: { visited: false, cleared: false, kills: 0, dead: [], used: [], looted: [], pickups: [], decals: [] },
   };
