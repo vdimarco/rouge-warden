@@ -1531,7 +1531,7 @@ Frame (`PLAN_TILES`)
 Hero rig (`anim/tq.js`, `rig_hero_top`)
 - The outline is the palette slot `LINE`: `#3a1d10` in B1 (rig `variants.B1`), `#6e5f52` otherwise. Outlined parts carry `outline: 'LINE'`. The bezel, the slots and the arm gap stay `#1a1220`.
 - `TQ_LEG = { w: 3, h: 4, side: 2 }`: legs are 3 px wide and 4 px tall on a full-width sole. In the side facings the leading leg is offset 2 px.
-- Facings 3 and 4 (back three-quarter and back) have their own visor rows: a 2 px cyan sliver and ear on 3, vents and a 4 by 2 px port on 4, so the 8 facings are 8 different pictures.
+- The two `VISOR` rows that show the back (turn 3, the diagonals away from the camera: facings 5 and 7; turn 4, the back: facing 6) were redrawn: a 2 px cyan sliver in a bezel at the edge, the ear slot and one vent on turn 3; two tall vents and a 4 by 2 px port on turn 4. The 8 facings are 8 different pictures (`plan.e2e.mjs` checks this).
 - A 1 by 6 px `rim` part (z 58) lights the head edge on the key side when the bezel does not reach that edge.
 
 Not done
