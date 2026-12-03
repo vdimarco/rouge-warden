@@ -165,6 +165,114 @@ const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: tru
   await page.evaluate(() => window.__lt.lighting.setAmbient(0.1, 0.12, 0.18));
 }
 
+// 10. Dither rule (AUDIT A4): flat steps, Bayer only in a narrow band at a step boundary.
+{
+  // Share of the most common colour in a patch, and the share of 4x4 blocks that hold more than one colour.
+  const patch = (x, y, w = 16, h = 16) => page.evaluate(([x, y, w, h]) => {
+    const b = window.__lt.read(x, y, w, h); const m = new Map();
+    for (let i = 0; i < b.length; i += 4) { const k = (b[i] << 16) | (b[i + 1] << 8) | b[i + 2]; m.set(k, (m.get(k) || 0) + 1); }
+    return Math.max(...m.values()) / (w * h);
+  }, [x, y, w, h]);
+  const mixed = (x, y, w, h) => page.evaluate(([x, y, w, h]) => {
+    const b = window.__lt.read(x, y, w, h); let mix = 0, n = 0;
+    for (let by = 0; by + 4 <= h; by += 4) for (let bx = 0; bx + 4 <= w; bx += 4) {
+      const o0 = (by * w + bx) * 4; let same = true;
+      for (let j = 0; j < 4 && same; j++) for (let i = 0; i < 4; i++) {
+        const o = ((by + j) * w + bx + i) * 4;
+        if (b[o] !== b[o0] || b[o + 1] !== b[o0 + 1] || b[o + 2] !== b[o0 + 2]) { same = false; break; }
+      }
+      n++; if (!same) mix++;
+    }
+    return mix / n;
+  }, [x, y, w, h]);
+  // A wall lit by ambient light only is far from a step boundary: one flat colour.
+  const flatCfg = { scene: 'side', quality: 'high', bloom: 0, lights: [], ambient: [0.5, 0.5, 0.5], opts: { ball: false, pillar: false, lamp: false } };
+  await R(flatCfg);
+  let worst = 1;
+  for (const [x, y] of [[40, 30], [200, 60], [300, 150], [420, 200]]) worst = Math.min(worst, await patch(x, y));
+  ok(worst >= 0.9, `flat lit wall: a 16x16 patch is at least 90 percent one colour (worst ${(worst * 100).toFixed(0)} percent)`);
+  // A wall with a light falloff: steps with thin dither bands, not a full-area checker.
+  const gradCfg = { scene: 'side', quality: 'high', bloom: 0, opts: { ball: false, pillar: false, lamp: false },
+    lights: [{ x: 60, y: 120, z: 0, color: '#ffffff', radius: 420, intensity: 2.2, shadow: false }] };
+  await R(gradCfg);
+  const mDef = await mixed(16, 16, 448, 224);
+  await R({ ...gradCfg, dither: { band: 1 } });
+  const mOld = await mixed(16, 16, 448, 224);
+  await R({ ...gradCfg, dither: { band: 0 } });
+  const mHard = await mixed(16, 16, 448, 224);
+  ok(await page.evaluate(() => window.__lt.offPalette()) === 0, 'palette only with hard steps');
+  ok(mDef < 0.45 && mDef > mHard, `light falloff: dither stays in bands (mixed 4x4 blocks: ${(mDef * 100).toFixed(0)} percent; hard steps ${(mHard * 100).toFixed(0)}, old full dither ${(mOld * 100).toFixed(0)})`);
+  ok(mOld > 0.8 && mOld > mDef * 1.8, 'band 1 brings the old full-area dither back, so the band width is a real control');
+  const st = await page.evaluate(() => window.__lt.lighting.state());
+  ok(st.dither && st.dither.band === 0 && st.dither.spread === 0, 'the band width is exposed in state()');
+  // Coloured light (second cause): an amber lamp on the teal wall still gives flat patches away from the bands.
+  await R({ ...gradCfg, lights: [], ambient: [0.62, 0.45, 0.2] });
+  const tinted = await patch(200, 60);
+  ok(tinted >= 0.9, `coloured ambient light: the palette snap is flat (${(tinted * 100).toFixed(0)} percent one colour)`);
+  await shot('dither-bands');
+}
+
+// 11. Halo keeps the hue of the lamp (AUDIT L4)
+{
+  const diffNear = async (cfg, cx, cy, rad) => {
+    await R({ ...cfg, bloom: 1 });
+    const on = await page.evaluate(() => Array.from(window.__lt.read(0, 0, 480, 270)));
+    const pal = await page.evaluate(() => window.__lt.offPalette());
+    await R({ ...cfg, bloom: 0 });
+    const off = await page.evaluate(() => Array.from(window.__lt.read(0, 0, 480, 270)));
+    let n = 0, cyan = 0, grey = 0;
+    for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) {
+      const i = (y * 480 + x) * 4;
+      if (on[i] === off[i] && on[i + 1] === off[i + 1] && on[i + 2] === off[i + 2]) continue;
+      if (Math.hypot(x - cx, y - cy) > rad) continue;
+      n++;
+      const r = on[i], g = on[i + 1], b = on[i + 2];
+      if (b > r + 30 && g > r + 20) cyan++;
+      if (Math.max(r, g, b) - Math.min(r, g, b) < 28) grey++;
+    }
+    return { n, cyan, grey, pal };
+  };
+  // The mock lamp is cyan (#3fe0ff), 6 px wide, on the teal wall.
+  const h1 = await diffNear({ scene: 'side', quality: 'high' }, 60, 120, 40);
+  ok(h1.n >= 12 && h1.cyan === h1.n && h1.grey === 0, `cyan lamp: every halo pixel is cyan, none is grey (${h1.cyan} of ${h1.n}, grey ${h1.grey})`);
+  ok(h1.pal === 0, 'halo is palette only');
+  // The same lamp in front of the copper ball (a warm surface): the halo must not turn grey.
+  const h2 = await diffNear({ scene: 'side', quality: 'high', opts: { lampPos: { x: 150, y: 226 } } }, 150, 226, 30);
+  ok(h2.n >= 12 && h2.cyan >= h2.n * 0.95 && h2.grey === 0, `cyan lamp on a copper surface: halo stays cyan (${h2.cyan} of ${h2.n}, grey ${h2.grey})`);
+  for (const q of ['low', 'medium']) {
+    const h = await diffNear({ scene: 'side', quality: q }, 60, 120, 40);
+    ok(h.n >= 8 && h.cyan === h.n, `halo on ${q}: ${h.n} pixels, all cyan`);
+  }
+  const big = await diffNear({ scene: 'side', quality: 'high', glow: { gain: 4 } }, 60, 120, 60);
+  ok(big.n > h1.n, `setGlow gain widens the halo (${h1.n} to ${big.n} pixels)`);
+  await R({ scene: 'side', quality: 'high' });
+  await shot('halo');
+}
+
+// 12. Occluder map: sent only when the list or the origin changes (AUDIT E5)
+{
+  const heroCfg = (x) => ({ scene: 'side', quality: 'high', opts: { ball: false, hero: true, pillar: false, lamp: false, heroX: x },
+    lights: [{ x: 40, y: 224, z: 0, color: '#ffd08a', radius: 400, intensity: 2.2, shadow: true }] });
+  const ups = () => page.evaluate(() => window.__lt.lighting.stats().occUploads);
+  const a = await R(heroCfg(120)); const u0 = await ups();
+  for (let i = 0; i < 5; i++) await R(heroCfg(120));
+  const u1 = await ups();
+  ok(u1 === u0, `same occluders and origin: no new upload in 5 frames (${u1 - u0})`);
+  const b = await R(heroCfg(200)); const u2 = await ups();
+  ok(u2 === u1 + 1 && b.hash !== a.hash, 'a moved occluder sends the map once and moves the shadow');
+  const a2 = await R(heroCfg(120)); const u3 = await ups();
+  ok(u3 === u2 + 1 && a2.hash === a.hash, 'moved back: same frame as before (the old box was cleared)');
+  // Same numbers in a new array and new objects: still no upload.
+  await R(heroCfg(120));
+  ok(await ups() === u3, 'a new list with the same numbers does not send the map');
+  const st = await page.evaluate(() => window.__lt.lighting.stats());
+  ok(st.drawCalls === 6 && st.passes === 6, `high quality: 6 draw calls in the module (extract, 2 down, 2 up, light), got ${st.drawCalls}`);
+  await R({ scene: 'side', quality: 'low' });
+  const stLow = await page.evaluate(() => window.__lt.lighting.stats());
+  ok(stLow.drawCalls === 4, `low quality: 4 draw calls (got ${stLow.drawCalls})`);
+  await R({ scene: 'side', quality: 'high' });
+}
+
 ok(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
 await browser.close();
 console.log(`${passes} passed, ${fails} failed`);

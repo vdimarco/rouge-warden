@@ -73,13 +73,15 @@ function read(x, y, w, h) {
   return b; // row 0 is image row y (top first)
 }
 
-// cfg: { scene, opts, quality, bloom, lights, occluders, ambient, time }
+// cfg: { scene, opts, quality, bloom, dither:{band,spread}, glow:{gain,band}, lights, occluders, ambient, time }
 function render(cfg = {}) {
   loadScene(cfg);
   const k = scene.kind;
   lighting.setView(k);
   if (cfg.quality) lighting.setQuality(cfg.quality);
   lighting.setBloom(cfg.bloom == null ? 1 : cfg.bloom);
+  lighting.setDither(cfg.dither || { band: 0.25, spread: 0 });
+  lighting.setGlow(cfg.glow || { gain: 2.2, band: 0.35 });
   const a = cfg.ambient || [0.1, 0.12, 0.18];
   lighting.setAmbient(a[0], a[1], a[2], cfg.floor == null ? 0.12 : cfg.floor);
   lighting.setRoomSDF(k === 'side' ? scene.sdf : (k === 'plan' ? { w: 1, h: 1, scale: 1, data: new Float32Array([4096]), wallHeight: 24 } : null));
