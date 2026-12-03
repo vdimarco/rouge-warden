@@ -1,15 +1,19 @@
 ## Context
 
-Hairline is a hard sci-fi pixel metroidvania in WebGL2, no libraries, no build step. Read `games/hairline/docs/BRIEF.md` (authoritative), `BIBLE.md`, `SCALE.md`, `DEADCELLS.md`, `ART_DIRECTION.md`. Research is in `games/hairline/research/`. Most web pages could not be opened in full (the network proxy blocked many hosts), so sources below were seen as search results or read from code. Each entry says so.
+Hairline is a hard sci-fi pixel metroidvania in WebGL2, no libraries, no build step. Read `games/hairline/docs/BRIEF.md` (authoritative), then `AUDIT.md` (2026-12-03; it overrides older docs), `BIBLE.md`, `SCALE.md`, `DEADCELLS.md`, `ART_DIRECTION.md`. Research is in `games/hairline/research/`. Most web pages could not be opened in full (the network proxy blocked many hosts), so sources below were seen as search results or read from code. Each entry says so.
 
 The game changes dimension as you shrink: side (tier A), top down (tier B), 3D (tier C). One core, three view modules.
+
+The setting is a failure analysis lab (audit A1). The die is a packaged sample that was opened and delayered. That is why bond wires, a strip of scribe lane and open space share one place. The art direction is the user's locked fal references in `games/hairline/refs/locked/`. The user's input preferences are in `BIBLE.md` section 17: keyboard, pad and touch share the same actions.
+
+State on 2026-12-03: the engine modules and tools are built and tested in software WebGL. The page is a tech demo. No slice content exists. See `tasks.md`.
 
 ## Goals / Non-Goals
 
 Goals:
 - One renderer, one lighting system, one palette quantizer, shared by three views.
 - 60 fps on a mid laptop, with a quality ladder.
-- Hero readable at small size and distinct from every enemy by silhouette.
+- Hero readable at small size and distinct from every enemy by silhouette. The hero follows `refs/locked/hero_sheet.jpg`: 20 px wide in tiers A and B, 24 px in tier C (audit A2, A3).
 - Every mechanic mapped to a real physical fact with a number.
 
 Non-Goals:
@@ -37,6 +41,7 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 ### D4. Palette by ramp LUT plus ordered dither
 - The G-buffer stores a palette row. The light level indexes a ramp LUT. A Bayer 4x4 pattern in low-res pixel coordinates dithers between steps. A final quantize guards stray colours.
 - Source: Bart Wronski, "Dithering part three" (bartwronski.com); Lucas Pope on Return of the Obra Dinn (PlayStation Blog 2019-10-17; Alan Zucconi "Shader Showcase Saturday #11"). Adapted: for the 3D view the dither coordinates are world-space or a sphere map, as Pope did, so the pattern holds still when the camera turns. No canonical talk exists for ramp-LUT pixel lighting (stated in research); this is a common practice.
+- Band rule (audit A4): the ramp steps are flat. The Bayer threshold is applied only when the light level is within a narrow band of a step boundary, about a quarter of a step wide. No surface is a full-area checker. Source: none fit for the band width. The idea is how pixel artists dither by hand: a short dithered edge between two flat colours, as the locked references show. The first build dithered across the whole step, which gave a 50% checker on whole surfaces (audit L2).
 
 ### D5. Outline from depth and normal jumps (4 neighbours)
 - Big depth jump gives the outline colour. Big normal jump with no depth jump gives a 1 px highlight.
@@ -45,6 +50,7 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 ### D6. Deferred lights with SDF soft shadows, SDF AO
 - One full-screen pass loops over up to 8 shadowed lights and 8 more unshadowed lights. Shadows by marching a distance field (16 to 24 steps). AO from 4 to 6 SDF taps.
 - Source: Inigo Quilez, "Soft shadows in raymarched SDFs" (iquilezles.org/articles/rmshadows); Ryan Kaplan, "Distance fields" (rykap.com/2020/09/23/distance-fields); RTSDF, arXiv 2210.04449. Room SDF built on the CPU by an exact distance transform; dynamic occluders by jump flooding: Rong and Tan, "Jump Flooding in GPU", ACM I3D 2006.
+- Built state: the room SDF is the CPU exact distance transform (source: Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled Functions", 2012, the standard two-pass method; named from memory, not re-read). Jump flooding for dynamic occluders is not built. The occluder map is rebuilt on the CPU and uploaded each frame (audit E5: upload only on change).
 - Alternatives named and not chosen: 1D polar shadow maps (Game Developer "Fast 2D shadows in Unity using 1D shadow mapping"; mattdesl "2D Pixel Perfect Shadows"). Radiance cascades (Sannikov; arXiv 2505.02041, 2408.14425) are the Ultra tier option, after the base ships.
 
 ### D7. Top down shadows and height lights
@@ -53,7 +59,8 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 
 ### D8. 3D tier: instanced low-poly boxes, one shadow map, contact shadows
 - A transistor is mostly boxes and prisms. One instanced mesh draws it. One 512x512 depth map for one light. Screen-space contact shadows of 12 to 16 steps. Baked AO.
-- Source: research/view3d-and-transitions.md section 1. Orthographic 2:1 dimetric (26.565 degrees), as pixel art 2:1 lines give clean stairs (computed). No external source for the exact angle choice.
+- Source: research/view3d-and-transitions.md section 1. Shadow map: Lance Williams, "Casting Curved Shadows on Curved Surfaces", SIGGRAPH 1978 (the standard method; named from memory). Contact shadows: none fit; a short screen-space depth march toward the light, as commonly done. Orthographic 2:1 dimetric (26.565 degrees), as pixel art 2:1 lines give clean stairs (computed). No external source for the exact angle choice.
+- Built state: the shadow map is tested. The contact shadow is built and not tested. Baked AO is not built.
 
 ### D9. Bloom in low-res space
 - Dual filter blur, 4 levels, at 480x270 so the glow stays chunky.
@@ -79,9 +86,12 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 - Light 3, heavy 6, kill 8 frames. Trauma-squared shake in whole pixels.
 - Source: Celeste `Freeze(0.05)` and `Freeze(0.1)` (read); Jonasson and Purho "Juice it or lose it" (2012); Nijman "The Art of Screenshake" (2013); Eiserloh "Juicing Your Cameras With Math", GDC 2016 (memory).
 
-### D15. View transitions
-- Dither dissolve plus integer zoom plus an exposure flash that hides the swap.
-- Source: Super Mario Odyssey 8-bit pipe (MarioWiki, GamesBeat); Fez (Wikipedia, Game Developer "The dimensions of Fez"); the infinite zoom in the user's video. Adapted: the carrier print is the cutscene.
+### D15. View transitions: the descent
+- The shrink is one continuous log-scale zoom (the descent, `engine/descent/`), not a cut and not a plain dissolve. Each hop dives into one feature on screen (bond pad, then gate). The hero keeps its size on screen and the world grows around it. A ruler shows the real scale and counts down. The camera pitch turns during the zoom: side to plan (0 to 90 degrees), then plan to the dimetric 3D view. An exposure flash hides the palette and view swap. About 3 seconds, skippable after the first time.
+- Hops (audit A5): the `SCALE.md` tier table. Carrier size 20x (2.0 um to 100 nm), then 10x (100 nm to 10 nm). Pixel scale 100 to 5 to 0.4167 nm per px. The user has not chosen a 1000x-per-step option. The first descent of a save starts with a lead-in shot of the hair.
+- Gate (audit A6): a tier change in normal play happens only at a print port with the ability owned. Keys 1, 2, 3 are test mode only.
+- Source: Charles and Ray Eames, "Powers of Ten" (1977): one continuous zoom with the scale shown at each power of ten. The infinite zoom in the user's video. Super Mario Odyssey 8-bit pipe (MarioWiki, GamesBeat) and Fez (Wikipedia, Game Developer "The dimensions of Fez") for a dimension change as a story beat. The log-scale timing, the ruler and the pitch turn are ours (`docs/DECISIONS.md`, "Descent"). The exposure flash as a swap cover: none fit; it is a common cut technique.
+- Built state: the descent module works alone and has tests (`descent.test`, `descent.e2e`). The game does not use it yet (audit E4). The 30 tick dither dissolve in `views/transitions.js` stays as a tool for test-mode view switches. Its mask is the Bayer pattern of D4.
 
 ### D16. Level assembly: hand-made rooms, concept graph, solvability by construction
 - Source: Sebastien Benard, "Building the level design of a procedurally generated metroidvania: a hybrid approach" (Game Developer 2017, summary only); Spelunky solution path (Darius Kazemi, tinysubversions.com); Joris Dormans, "Adventures in Level Design" (PCG Workshop 2010). Validator (fixed-point reachability) is ours.
@@ -91,29 +101,53 @@ Each rendering technique names its source. "Adapted" means we changed it. "None 
 - P(clean) = exp(-A x D0). Source: Poisson yield model (textbook, `SCALE.md` section 5).
 
 ### D18. Testing in software WebGL
-- A `?test` mode steps game time with a fixed dt, then reads pixels. Run Chromium with `--disable-gpu`.
+- A `?test` mode steps game time with a fixed dt, then reads pixels. Run Chromium with SwiftShader (`--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`). `window.__hl` exists only under `?test` (audit E2).
 - Source: the repo's own QA (Gloam Downs `?test`, First Breath `--disable-gpu`), Chromium SwiftShader docs.
+
+### D19. Rim light
+- A 1 px band on the edge that faces the back light: pow(1 - N.z, 3) x max(dot(N.xy, L.xy), 0) x the biome accent.
+- Source: none fit as a paper. It is the Fresnel-style rim term common in toon shading, adapted to the 2D normal buffer (`research/lighting-shadows.md`).
+
+### D20. Quality ladder
+- Three levels change shadow steps, AO taps, soft shadows and bloom levels. The pixel grid never changes. The ladder drops one level when the 30-frame average of the frame work time stays above 12 ms for 2 seconds.
+- Input (audit E1): the work time of a frame (update plus draw, measured on the CPU side, or a GPU timer query where the browser has `EXT_disjoint_timer_query_webgl2`). Not the interval between frames. The first build fed the interval, which is 16.7 ms on a 60 Hz display, so every machine fell to Low.
+- Source: none fit. Dynamic quality by frame time is common practice; the thresholds are ours.
+
+### D21. Techniques with no source yet
+- Palette fog for depth layers (far layers step toward the darkest biome colour): none fit; ours, after the F3 decision to replace blur.
+- Bevels and rivets on metal from SDF edge normals: Quilez distance functions (D2) for the shapes; the bevel strip is ours.
+- Halo colour in bloom (audit L4): the halo must keep the emitter's hue after palette quantize. None fit; to be solved in the look pass and written here.
 
 ## Engine layering
 
 ```
-core/    loop, input, state, scale, rng, audio, events
-render/  target, gbuffer, lights, post, transition
-views/   side, plan, solid   (enter, update, draw, exit)
+core/     config, loop, input, rng, events
+render/   target, G-buffer, shape batch, palette, resolve, blit
+light/    deferred lights, EDT room SDF, bloom, grade LUT, quality ladder
+phys/     tile world, side, plan and solid controllers, particles, springs
+anim/     rigs, clips, IK, secondary motion, feel
+descent/  the shrink zoom
+views/    side, plan, solid, transitions, game   (enter, update, draw, exit)
+content/  rooms, exported rig JSON
 ```
+This is the layout as built (`public/hairline/engine/`). Audio and save do not exist yet.
 Views only fill the G-buffer and the light list. Lights and post are shared. If the 3D view needs a change in `lights.js`, the light data format was wrong.
 
 ## Risks / Trade-offs
 
 - Three views triple the content cost. Mitigation: one AI brain with three bodies; the 3D tier stays small.
 - Software WebGL runs about 1 fps. Mitigation: `?test` stepping; the real iGPU timing is not measured here.
-- Many numbers are [U]. Mitigation: tags, and the codex hides [U] facts.
+- Some numbers are [U]. Mitigation: tags, the list in `SCALE.md` section 7, and the codex hides [U] facts.
+- The premise needs three licenses (L9 open space, L10 powered carrier, L11 fluid film). Mitigation: the codex says so.
+- Nothing is verified on a real GPU, a phone, or with sound.
 - Radiance cascades and Texel Splatting are not chosen yet. Revisit after the base ships.
 - Latch-up in FinFET nodes is [U] in detail; the mechanism is from bulk CMOS.
 
 ## Open Questions
 
-- Real fin and sheet spacing, HfO2 and spacer thickness (read Natarajan IEDM 2014, Loubet VLSI 2017).
-- Scribe lane width (find a source).
+- HfO2 and spacer thickness (read Natarajan IEDM 2014, Loubet VLSI 2017).
+- Scribe lane width: closed. 60 to 80 um from patent text (`SCALE.md`). Saw kerf width is still open.
+- Tin plasma temperature: the cited arXiv paper could not be opened.
+- E3 colour: magenta in the locked sheet, violet in the B2 palette (`RIG.md` section 8).
 - Which pixel normal method gives the best bevels for top down.
 - Touch aim for top down (twin stick or auto aim).

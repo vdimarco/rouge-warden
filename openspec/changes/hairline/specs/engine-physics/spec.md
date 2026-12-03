@@ -38,7 +38,7 @@ The game SHALL support solid tiles, one-way platforms and 45 degree slopes. Down
 - **THEN** the hero passes through and lands on top
 
 ### Requirement: Top down movement
-In tier B the hero is 20 px wide (audit A2). It SHALL move in 8 directions at about 7.5 body widths per second (about 150 px/s) with normalized diagonals, and slide along walls. Slip-roll SHALL cover about 4 body widths (about 80 px) in 18 frames. The exact numbers are set by the physics retune. Until it lands, the code has the old values for a 12 px hero (90 px/s, 48 px).
+In tier B the hero is 20 px wide (audit A2). It SHALL move in 8 directions with normalized diagonals, and slide along walls. Speed and roll distance scale up from the old 12 px hero's values (90 px/s, a 48 px roll in 18 frames) by 1.4 to 1.7, so about 126 to 150 px/s and a roll of about 67 to 80 px. The physics retune picks the numbers and writes them in `public/hairline/engine/API.md`. Until it lands, the code has the old values.
 
 #### Scenario: Diagonal
 - **WHEN** the player holds up and right

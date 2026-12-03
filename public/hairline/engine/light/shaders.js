@@ -324,9 +324,13 @@ void main() {
     vec3 hue = bloom / g;
     float lv = floor(min(g * uGlowGain, 1.0) * 3.0 + 0.5 + (b2 - 0.5) * uGlowBand);
     if (lv >= 1.0) {
-      vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
       const vec3 LG = vec3(0.299, 0.587, 0.114);
-      if (dot(gc, LG) > dot(q, LG)) q = gc;
+      float lq = dot(q, LG);
+      vec3 gc = lutQuant(hue * (lv < 1.5 ? 0.45 : (lv < 2.5 ? 0.72 : 1.0)));
+      // On a surface that is already as bright as this band, use the next band up (one step at most),
+      // so a lamp on a lit wall still has a halo.
+      if (dot(gc, LG) <= lq && lv < 2.5) gc = lutQuant(hue * (lv < 1.5 ? 0.72 : 1.0));
+      if (dot(gc, LG) > lq) q = gc;
     }
   }
   outColor = vec4(q, 1.0);
