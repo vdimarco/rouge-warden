@@ -197,6 +197,16 @@ export function generateLevel(biomeId, seed, runes, lib, opts = {}) {
   const graph = expandGraph(biome, stream, { combat, rune, runeStream });
 
   const rooms = [];
+  const made = [];                                          // per room: template, mirror, node (the door-side pass rebuilds)
+  const makeRoom = (node, t, mirror) => {
+    const room = buildRoom(t, mirror, biome);
+    room.id = node.id; room.type = node.type; room.tag = node.tag; room.depth = node.depth; room.onMainPath = node.onMainPath;
+    const left = { ...node.need };
+    if (node.id === graph.entrance) left.in = 1;
+    room.portals = room.allPortals.filter((p) => left[PORTAL_ROLE_NAMES[p.role]]-- > 0);
+    if (node.tag === 'rune') placeAltar(room, node.rune);
+    return room;
+  };
   let prevId = '';
   for (const node of graph.nodes) {
     const isRune = node.tag === 'rune', pick = isRune ? runeStream : stream;   // the rest of the level does not move
@@ -215,6 +225,7 @@ export function generateLevel(biomeId, seed, runes, lib, opts = {}) {
     room.portals = room.allPortals.filter((p) => left[PORTAL_ROLE_NAMES[p.role]]-- > 0);
     if (isRune) placeAltar(room, node.rune);
     rooms.push(room);
+    made.push({ t, mirror, node });
   }
 
   const links = [];
@@ -226,6 +237,26 @@ export function generateLevel(biomeId, seed, runes, lib, opts = {}) {
     a.portals[pa].link = { room: b.id, portal: pb };
     b.portals[pb].link = { room: a.id, portal: pa };
     links.push({ fromRoom: a.id, fromPortal: pa, toRoom: b.id, toPortal: pb });
+  }
+  // Play-test (2026-12-03): a door on the right leads to a door on the left, so the hero walks on the way he
+  // was going. Walk the links from the entrance; a room whose door faces the wrong way is mirrored. Portal
+  // order does not change with the mirror, so every link keeps its indices.
+  const flipped = new Set([graph.entrance]);
+  const queue = [graph.entrance];
+  while (queue.length) {
+    const from = queue.shift();
+    for (const l of links) {
+      if (l.fromRoom !== from || flipped.has(l.toRoom)) continue;
+      flipped.add(l.toRoom);
+      queue.push(l.toRoom);
+      const a = rooms[l.fromRoom].portals[l.fromPortal], b = rooms[l.toRoom].portals[l.toPortal];
+      if (!a.side || !b.side || a.side !== b.side) continue;
+      const m = made[l.toRoom], old = rooms[l.toRoom];
+      m.mirror = !m.mirror;
+      const room = makeRoom(m.node, m.t, m.mirror);
+      room.portals.forEach((p, i) => { p.link = old.portals[i] ? old.portals[i].link : null; });
+      rooms[l.toRoom] = room;
+    }
   }
   const exitRoom = rooms[graph.exit], exits = [];
   biome.exits.forEach((x) => {

@@ -35,18 +35,29 @@ export function mapLayout(level) {
   const rooms = level.rooms;
   const nodes = rooms.map(() => ({ x: 0, y: 0 }));
   const links = [];
-  const main = rooms.filter((r) => r.onMainPath).sort((a, b) => a.depth - b.depth);
-  main.forEach((r, i) => { nodes[r.id] = { x: i, y: 0 }; });
+  // Play-test (2026-12-03): the map follows the doors. A room left by its right door sits to the right, by
+  // its left door to the left; side rooms sit above (or, terminals, below) the room they hang off.
   const taken = new Set();
-  for (const r of rooms) {
-    if (r.onMainPath) continue;
-    const back = r.portals.find((p) => p.link);
-    const px = back ? nodes[back.link.room].x : 0;
-    let y = r.tag === 'terminal' ? 1 : -1;
-    while (taken.has(px + ',' + y)) y = y < 0 ? -y : -y - 1;
-    taken.add(px + ',' + y);
-    nodes[r.id] = { x: px, y };
+  const placed = new Set();
+  const put = (id, x, y, dy) => {
+    while (taken.has(x + ',' + y)) y = dy ? y + dy : (y <= 0 ? -y + 1 : -y);
+    taken.add(x + ',' + y); placed.add(id); nodes[id] = { x, y };
+  };
+  const start = (level.entrance && level.entrance.room) || 0;
+  put(start, 0, 0, 0);
+  const queue = [start];
+  while (queue.length) {
+    const from = queue.shift(), n = nodes[from];
+    for (const l of level.links) {
+      if (l.fromRoom !== from || placed.has(l.toRoom)) continue;
+      const to = rooms[l.toRoom], door = rooms[from].portals[l.fromPortal];
+      const dx = door && door.side === 'L' ? -1 : 1;
+      if (to.onMainPath) put(l.toRoom, n.x + dx, n.y, 0);
+      else put(l.toRoom, n.x, n.y + (to.tag === 'terminal' ? 1 : -1), to.tag === 'terminal' ? 1 : -1);
+      queue.push(l.toRoom);
+    }
   }
+  rooms.forEach((r, i) => { if (!placed.has(i)) put(i, 0, 2, 1); });
   for (const l of level.links) links.push({ a: l.fromRoom, b: l.toRoom, kind: rooms[l.toRoom].onMainPath ? 1 : 0 });
   return { nodes, links };
 }

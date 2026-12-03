@@ -5,7 +5,7 @@
 // Movement numbers: config.PLAYER (G1). Health, shield, energy: config.COMBAT (G2). Ladders: G5.
 // Assists (player.assists, each a boolean that can be switched at run time):
 //   coyote, buffer, corner, stepUp, ledgeClimb, ledgeSnap, autoFace, rollCancel
-// Jump priority: ledge climb > down slam (airborne, Down held) > ground jump > coyote jump > wall jump > double jump.
+// Jump priority: ledge climb > down slam (airborne: Down + Jump, or a fresh Down press) > ground jump > coyote jump > wall jump > double jump.
 // Down slam: a short hang, a straight dive the hero cannot be hit out of, and a shockwave where he lands.
 // Charged attacks (lane ARSENAL): a tap of MELEE or RANGED is the plain attack; holding it CHARGE.time s
 // (game/arsenal.js) fills a charge (glow, ready cue, slower walk); letting go when full starts the weapon's
@@ -59,6 +59,9 @@ const ARC_SAMPLES = 9;
 // Down slam. Times in s, speed in px/s, distances in px.
 const SLAM_HANG = 0.09, SLAM_SPEED = 620, SLAM_RECOVER = 0.2, SLAM_MAX_TIME = 2;
 const SLAM_MIN_HEIGHT = 20;                // no slam closer to the floor than this: the press stays a jump
+// A Down press alone slams only when Down was up at least this long first. A touch stick resting on its Down edge
+// (core/input has no hysteresis for touch) flickers off for a tick or two; that is not a press. 4 ticks at 60 Hz.
+const DOWN_TAP_REST = 0.06;
 const SLAM_BIG_FALL = 56;                  // a dive this long lands the big shockwave
 const SLAM_RADIUS = 44, SLAM_BIG_RADIUS = 60;
 const slamHit = { startup: 0, active: 0, recovery: 0, knockY: 200, flags: ['EXPLOSION', 'UNBLOCKABLE'] };
@@ -132,6 +135,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   // strike's wind-up re-queued it (it starts again in the air without counting twice). jumpWaitT: a jump pressed
   // while the strike's hit is open waits for it to close; noCut: that late jump is not cut short by a lifted thumb.
   let lungeStop = false, lungeX0 = 0, strikeRestart = false, jumpWaitT = 0, noCut = false;
+  let downUpT = DOWN_TAP_REST;                // s Down has been up (a Down press alone slams after DOWN_TAP_REST)
   const lungeBox = new Float32Array(4);
   let weaponMelee = d.melee || null, weaponRanged = d.ranged || null, skill1 = d.skill1 || null, skill2 = d.skill2 || null, medkitDef = d.medkit || null;
 
@@ -583,7 +587,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   }
 
   function startSlam() {
-    input.consume(ACTION.JUMP);
+    if (input.pressed(ACTION.JUMP) || input.buffered(ACTION.JUMP, INPUT.jumpBuffer)) input.consume(ACTION.JUMP);
     setMode(M.SLAM);
     t[T.SLAM] = 0; t[T.SLAM_REC] = 0; t[T.SLAM_Y] = a.y[actor]; t[T.COYOTE] = 0; t[T.GLITCH] = 0;
     a.vx[actor] = 0; a.vy[actor] = 0;
@@ -937,6 +941,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       t.fill(0);
       chargeLock[0] = chargeLock[1] = false; chargeReady[0] = chargeReady[1] = false; chargedShot = false;
       lungeStop = false; strikeRestart = false; jumpWaitT = 0; noCut = false;   // FIX8
+      downUpT = DOWN_TAP_REST;
       shieldHeld = false; shieldParry = false;
       a.w[actor] = PLAYER.colliderW; a.h[actor] = PLAYER.colliderH; a.flags[actor] = BODY;
       popT = 0;
@@ -1060,6 +1065,8 @@ export function createPlayer(world, actors, animator, input, deps) {
       if (t[T.SKILL2_CD] > 0) t[T.SKILL2_CD] -= dt;
       if (t[T.WALL_LOCK] > 0) t[T.WALL_LOCK] -= dt;
       if (t[T.DROP] > 0) { t[T.DROP] -= dt; if (t[T.DROP] <= 0 && mode !== M.LADDER) a.flags[actor] &= ~ACTOR_FLAG.IGNORE_ONEWAY; }
+      const downRest = downUpT;                  // how long Down was up before this tick (read by the slam below)
+      downUpT = input.down(ACTION.DOWN) ? 0 : downUpT + dt;
       if (mode !== M.DEAD) {
         if (t[T.SHIELD_DELAY] > 0) t[T.SHIELD_DELAY] -= dt;
         else if (p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + COMBAT.shieldRegen * dt);
@@ -1351,7 +1358,11 @@ export function createPlayer(world, actors, animator, input, deps) {
       const lateJump = jumpWaitT > 0 && inStrike && atkPhase === 2;
       const strikeJump = inStrike && hitHandle < 0 && atkPhase !== 1;
       const wantJump = (p.assists.buffer ? input.buffered(ACTION.JUMP, INPUT.jumpBuffer) : input.pressed(ACTION.JUMP)) || lateJump;
-      if (wantJump && !grounded && input.down(ACTION.DOWN) && mode !== M.HURT && mode !== M.USE && canAct(CANCEL.JUMP) && highEnoughToSlam()) {
+      // Play-test (2026-12-03): "jump, then press down" slams too. Only a fresh Down press counts, so Down held
+      // from a drop-through or a ladder never starts one, nor does Down flickering back on (DOWN_TAP_REST);
+      // Down + Jump in the air still does.
+      const downTap = input.pressed(ACTION.DOWN) && downRest >= DOWN_TAP_REST && t[T.DROP] <= 0 && t[T.LADDER_CD] <= 0;
+      if ((wantJump && input.down(ACTION.DOWN) || downTap) && !grounded && mode !== M.HURT && mode !== M.USE && mode !== M.LADDER && canAct(CANCEL.JUMP) && highEnoughToSlam()) {
         startSlam();
       } else if (wantJump && strikeJump && (grounded || t[T.COYOTE] > 0) && !canAct(CANCEL.JUMP)) {
         if (atkPhase === 0) { t[T.PEND_M] = CHARGE.buffer; strikeRestart = true; }   // the strike starts again in the air

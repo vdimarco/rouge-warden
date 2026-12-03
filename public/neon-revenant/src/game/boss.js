@@ -154,7 +154,10 @@ export function buildForemanLevel(template, seed) {
 export function spliceBossArena(level, content) {
   const exitId = level.graph ? level.graph.exit : level.exits[0].room;
   const old = level.rooms[exitId], t = content.template;
-  const room = buildRoom(t, false, level.biomeDef);
+  // Play-test (2026-12-03): the hero arrives on the side away from the door he left by. The arena's in door is
+  // on its left; when the room before it is left by its left door, the arena is mirrored.
+  const oldIn0 = old.portals.find((p) => p.role === PORTAL_ROLE.IN), from = oldIn0 && oldIn0.link && level.rooms[oldIn0.link.room].portals[oldIn0.link.portal];
+  const room = buildRoom(t, !!(from && from.side === 'L'), level.biomeDef);
   room.id = old.id; room.type = old.type; room.tag = old.tag; room.depth = old.depth; room.onMainPath = old.onMainPath;
   room.portals = room.allPortals.slice();
   const inP = room.portals.findIndex((p) => p.role === PORTAL_ROLE.IN);
