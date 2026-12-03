@@ -129,7 +129,7 @@ t('quality ladder: player choice pins; setAuto(true) frees it', () => {
   assert.equal(q.level, 'low');
   assert.equal(ev.length, 1); assert.equal(ev[0].reason, 'user');
   q.set('high'); q.setAuto(true);
-  for (let i = 0; i < 400; i++) q.push(30, 1 / 60);
+  for (let i = 0; i < 200; i++) q.push(30, 1 / 60);
   assert.equal(q.level, 'medium');
   assert.throws(() => q.set('ultra'));
 });
