@@ -85,9 +85,9 @@ function render(cfg = {}) {
   lighting.setRoomSDF(k === 'side' ? scene.sdf : (k === 'plan' ? { w: 1, h: 1, scale: 1, data: new Float32Array([4096]), wallHeight: 24 } : null));
   let lights = cfg.lights;
   if (!lights) {
-    if (k === 'side') lights = [{ x: scene.lampPos.x, y: scene.lampPos.y, z: 0, color: '#ffd08a', radius: 420, intensity: 1.3, shadow: true }];
-    else if (k === 'plan') lights = [{ x: 240, y: 135, z: 40, color: '#ffd08a', radius: 300, intensity: 1.4, shadow: true }];
-    else lights = [{ x: scene.light.x, y: scene.light.y, z: scene.light.z, color: '#ffd08a', radius: 500, intensity: 1.6, shadow: true }];
+    if (k === 'side') lights = [{ x: scene.lampPos.x, y: scene.lampPos.y, z: 0, color: '#ffd08a', radius: 420, intensity: 2.2, shadow: true }];
+    else if (k === 'plan') lights = [{ x: 240, y: 135, z: 40, color: '#ffd08a', radius: 300, intensity: 2.4, shadow: true }];
+    else lights = [{ x: scene.light.x, y: scene.light.y, z: scene.light.z, color: '#ffd08a', radius: 500, intensity: 2.2, shadow: true }];
   }
   lighting.setLights(lights);
   lighting.setOccluders(cfg.occluders || (k === 'plan' ? scene.occluders : (k === 'side' && cfg.opts && cfg.opts.hero ? [{ type: 'rect', x: scene.hero.x, y: scene.hero.y, w: scene.hero.w, h: scene.hero.h }] : [])));

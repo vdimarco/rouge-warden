@@ -10,9 +10,9 @@ export function mockRamps() {
   const rows = [];
   rows[1] = ['#2a3238', '#4a555c', '#7d8a90', '#b6c2c6'];
   rows[2] = ['#3a1d10', '#6b3216', '#a2501f', '#d9772c', '#f2a24a', '#ffd08a'];
-  rows[3] = ['#04080c', '#08121a', '#0c1c26', '#12303a', '#1a4350', '#1f5a66', '#2b7b86'];
+  rows[3] = ['#0c1c26', '#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#4a555c', '#7d8a90', '#b6c2c6'];
   rows[4] = ['#3a1d10', '#6e5f52', '#c9b79a', '#f2e6d0'];
-  rows[5] = ['#08121a', '#12303a', '#1f5a66', '#2b7b86', '#7d8a90'];
+  rows[5] = ['#08121a', '#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#4a555c', '#7d8a90', '#b6c2c6'];
   return rows;
 }
 
@@ -64,7 +64,7 @@ export function sideScene(o = {}) {
       const gl = Math.hypot(gx, gy) || 1;
       const s = Math.max(0, 1 - -d / 5) * 0.8;
       put(t, x, y, 1, 3, 0, (gx / gl) * s, (gy / gl) * s, true, 12);
-    } else put(t, x, y, 3, 2, 0, 0, 0, true, 0);
+    } else put(t, x, y, 3, 3, 0, 0, 0, true, 0);
   }
   return { kind: 'side', ...t, sdf, tiles: rows, ball, hero, lampPos };
 }
@@ -82,7 +82,7 @@ export function planScene(o = {}) {
     let hit = null;
     for (const b of blocks) if (Math.abs(wx - b.x) < b.w / 2 && Math.abs(wy - b.y) < b.h / 2) hit = b;
     if (hit) put(t, x, y, 2, 4, 1, 0, 0, true, hit.height);
-    else put(t, x, y, 5, 2, 0, 0, 0, true, 0);
+    else put(t, x, y, 5, 3, 0, 0, 0, true, 0);
   }
   const occluders = blocks.map((b) => ({ type: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, height: b.height }));
   return { kind: 'plan', ...t, blocks, occluders, sdf: null };
@@ -125,7 +125,7 @@ export function solidScene(o = {}) {
     const wx = x + 0.5, wz = y + 0.5;
     const onBox = wx >= box.x0 && wx < box.x1 && wz >= box.z0 && wz < box.z1;
     const wy = onBox ? box.h : 0;
-    put(t, x, y, onBox ? 2 : 5, onBox ? 4 : 2, onBox ? 1 : 0, 0, 1, true, 0);
+    put(t, x, y, onBox ? 2 : 5, onBox ? 4 : 3, onBox ? 1 : 0, 0, 1, true, 0);
     depth[y * W + x] = (0.8 - wy / 25) * 0.5 + 0.5;
   }
   // Light: position and direction. Ortho shadow map along f.

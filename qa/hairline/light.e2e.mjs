@@ -80,7 +80,7 @@ const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: tru
 // 3. Hero (dynamic occluder) shadow
 {
   const cfg = { scene: 'side', quality: 'high', opts: { ball: false, hero: true, pillar: false, lamp: false, heroX: 120 },
-    lights: [{ x: 40, y: 224, z: 0, color: '#ffd08a', radius: 400, intensity: 1.3, shadow: true }] };
+    lights: [{ x: 40, y: 224, z: 0, color: '#ffd08a', radius: 400, intensity: 2.2, shadow: true }] };
   await R(cfg);
   const behind = await luma(158, 222, 4, 4), beside = await luma(158, 200, 4, 4);
   ok(beside > behind + 6, `hero casts a shadow on the wall (clear ${beside.toFixed(1)} > shadow ${behind.toFixed(1)})`);
