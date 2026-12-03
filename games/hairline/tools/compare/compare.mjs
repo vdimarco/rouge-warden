@@ -19,7 +19,9 @@ function args(argv) {
 const mime = (f) => (/\.png$/i.test(f) ? 'image/png' : 'image/jpeg');
 const dataUrl = (f) => `data:${mime(f)};base64,${fs.readFileSync(f).toString('base64')}`;
 
-export const LAUNCH = { args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
+// CHROME sets a Chrome binary. Else /usr/bin/google-chrome if it exists, else the Playwright browser.
+const exe = process.env.CHROME || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+export const LAUNCH = { executablePath: exe, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
 
 // Run the compare. Returns { score, files }.
 export async function compare(opts) {
