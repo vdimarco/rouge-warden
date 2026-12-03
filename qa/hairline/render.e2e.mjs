@@ -574,9 +574,12 @@ const flat = { ramp: 'warm', normalMode: 'flat', z: 5 };
   r = await cover(page, [{ ...flat, type: 'ring', x: 360, y: 120, w: 36, h: 7 }]);
   const ringSize = size(r);
   assert.ok(Math.abs(ringSize[0] - ringSize[1]) <= 1 && Math.min(...ringSize) >= 35, `ring is whole (${ringSize})`);
-  // A turned poly: a 20 by 4 strip at 60 degrees.
-  r = await cover(page, [{ ...flat, type: 'poly', x: 120, y: 200, pts: [-10, -2, 10, -2, 10, 2, -10, 2], rot: 60 * D }]);
-  near(r.n, 80, 8, 'turned poly area'); near(size(r)[1], 20 * Math.sin(60 * D) + 4 * Math.cos(60 * D), 1.5, 'turned poly height');
+  // A thin slanted poly (a poly has no rot: its points are in screen axes). Its quad is the box of the points.
+  r = await cover(page, [{ ...flat, type: 'poly', x: 120, y: 200, pts: [-10, -9, -8, -10, 10, 9, 8, 10] }]);
+  near(size(r)[0], 20, 1, 'slanted poly width'); near(size(r)[1], 20, 1, 'slanted poly height'); near(r.n, 38, 8, 'slanted poly area');
+  // A poly whose points are all on one side of its centre (the quad still reaches them).
+  r = await cover(page, [{ ...flat, type: 'poly', x: 100, y: 230, pts: [20, 4, 30, 4, 30, 14, 20, 14] }]);
+  assert.deepEqual(r.box, [120, 234, 129, 243]); assert.equal(r.n, 100);
   // An outline around a turned shape is whole: the outlined shape covers a ring of pixels more than the plain one.
   const plain = await cover(page, [{ ...flat, type: 'rbox', x: 240, y: 200, w: 30, h: 9, r: 2, rot: 15 * D }]);
   const lined = await cover(page, [{ ...flat, type: 'rbox', x: 240, y: 200, w: 30, h: 9, r: 2, rot: 15 * D, mask: 'outline' }]);
