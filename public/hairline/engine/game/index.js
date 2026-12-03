@@ -141,10 +141,11 @@ export function createGame(opts = {}) {
   // The attack token. An enemy asks before each wind-up. It gets the token when no other wind-up runs,
   // token.gap ticks have passed since the last one started and since it ended, and the room is older than
   // token.grace ticks. The one that has asked for the longest goes first. A denied enemy asks again next tick.
+  // With max 2 or more (opts.windups) the gap counts from the last start only.
   G.askWindup = (e) => {
     if (tick - e.askAt > 10) e.ask = tick;                   // a new wait starts
     e.askAt = tick;
-    if (tick > token.grace && token.held < token.max && tick - token.lastEnd >= token.gap && tick - token.lastStart >= token.gap
+    if (tick > token.grace && token.held < token.max && (token.max > 1 || tick - token.lastEnd >= token.gap) && tick - token.lastStart >= token.gap
       && (token.queueId === 0 || token.queueId === e.id)) {
       for (let i = 0; i < token.max; i++) if (!token.holders[i]) { token.holders[i] = e; token.ids[i] = e.id; break; }
       token.held++; token.lastStart = tick; e.askAt = -99;
@@ -164,7 +165,7 @@ export function createGame(opts = {}) {
       token.holders[i] = null; token.ids[i] = 0; token.held--; token.lastEnd = tick;
     }
     token.queueId = token.nextId; token.nextId = 0;
-    token.nextAt = Math.max(token.grace + 1, token.lastEnd + token.gap, token.lastStart + token.gap);
+    token.nextAt = Math.max(token.grace + 1, token.max > 1 ? 0 : token.lastEnd + token.gap, token.lastStart + token.gap);
   }
 
   // Make an entity. kind: enemy, boss, projectile, zone, prop, drop.

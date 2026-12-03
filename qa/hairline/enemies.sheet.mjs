@@ -26,7 +26,7 @@ const errors = [];
 // Where the grid goes in each room (game px): the place of the first enemy, the step between columns and rows.
 const GRID = {
   side: { x: 150, y: 112, dx: 46, dy: 34, vx: 150, vdx: 46 },
-  plan: { x: 150, y: 96, dx: 50, dy: 44 },
+  plan: { x: 150, y: 84, dx: 50, dy: 40 },
   solid: { x: 10, y: 222, dx: 27, dy: 36, rows: [222, 258, 348, 384] },
 };
 export const BOSS_STATES = [
