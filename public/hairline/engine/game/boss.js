@@ -108,7 +108,7 @@ function ring(G, e) {
   if (G.side) {
     for (let d = -1; d <= 1; d += 2) {
       const w = G.spawn('zone', 'wave', S.cx + d * 14, S.cy - 8);
-      w.owner = e; w.facing = d; w.vx = d * BOSS.waveSpeed; w.w = 10; w.h = 16; w.def = DAMAGE.boss_ring; w.amount = surge(e, w.def); w.serial = G.nextSerial();
+      w.owner = e; w.facing = d; w.vx = d * BOSS.waveSpeed; w.w = 10; w.h = 16; w.def = DAMAGE.boss_wave; w.amount = surge(e, w.def); w.serial = G.nextSerial();
       w.c = Math.round(e.t / BOSS.ringGap);
       G.setState(w, 'on');
     }
@@ -318,7 +318,7 @@ const wave = {
     setBox(G.hits.add(z, 1, z.def, z.amount, z.serial), z.x - z.w / 2, z.y + 8 - z.h, z.w, z.h);
   },
   sync() {},
-  onHitHero(G, z) { if (z.def === DAMAGE.boss_ring) ringZ.onHitHero(G, z); },
+  onHitHero(G, z) { if (z.def === DAMAGE.boss_wave) ringZ.onHitHero(G, z); },
   onParried(G, z) { z.alive = false; parriedRing(G, z); },
   tell(G, z, tells) { tells.live(tells.box(tells.add(z, 'wave'), z.x - z.w / 2, z.y + 8 - z.h, z.w, z.h)); },
 };

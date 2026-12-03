@@ -9,7 +9,7 @@ import { DAMAGE } from './damage.js';
 
 // A ring or a wave is seen from this far (px). It is drawn on the floor for its whole run (game.tells).
 const RING_SIGHT = 70;
-const RING_DEF = DAMAGE.boss_ring;
+const RING_DEF = DAMAGE.boss_wave;
 const RING_PX = BOSS.ringSpeed / 60;      // px a ring grows per tick
 
 export function createBot({ skill = 1, seed = 1 } = {}) {
