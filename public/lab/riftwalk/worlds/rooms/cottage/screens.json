@@ -1,1 +1,12 @@
-{"note": "A scenery room from a Marble app export: metric, y up, floor at y = 0. The page hangs one floating portal frame for each game. turn is the heading in the file that the visitor faces on arrival.", "hall": {"scale": 1, "ground": 0, "eye": 1.45, "frames": true, "flip": false, "turn": 0.0}, "screens": []}
+{
+ "note": "A scenery room from a Marble app export: metric, y up, floor at y = 0. The meadow has no machines, so the page builds wooden arcade cabinets in the grass (hall.js cabinetArc), one for each game, each standing on the ground under it. turn is the heading in the file that the visitor faces on arrival.",
+ "hall": {
+  "scale": 1,
+  "ground": 0,
+  "eye": 1.45,
+  "flip": false,
+  "turn": 0,
+  "cabinets": true
+ },
+ "screens": []
+}

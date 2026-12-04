@@ -110,3 +110,10 @@ Exact screens and readable names (the user: "make the labels readable in the PS1
 - [x] Lab: 9 screens measured (2 found, 7 read by hand), checked by eye on each screen's picture.
 - [x] `qa/lab/riftwalk.test.mjs`: screens may tilt back (up to 30°) with a square frame.
 - [x] The Lab's other monitors (the user: "add games to the other lab screens too"): six more screens measured the same way (wall-left, desk-wide, panel-grey, panel-dark, panel-red, side-white), 15 in all. Three tiny ones (a 5 cm desk readout, a 4 cm blue strip, a 9 cm gadget screen) are left out: a game cannot be read on them. A machine's name is sized to its screen (1.4 times its width, at least 28 cm), so the small panel screens keep their names apart.
+
+Cottage cabinets (the user: "add games to the cottage screens too"; the meadow has no screens, and the user chose cabinets over signboards):
+- [x] `hall.js` `cabinetArc`: one wooden cabinet for each game in a curve before the visitor, apart from its neighbours, at the smallest radius (3.2 to 4.2 m) at which the row fits a wide screen. Each screen leans back 0.2 rad.
+- [x] The page builds each cabinet from boxes (body, leaning screen housing and bezel, control deck with a stick and a button, lit marquee in the game's colour, side trims, kick plate, coin door with two glowing slots), lit by two lights, and stands it on the meadow by a ray down into the splats.
+- [x] The first cabinet is named on arrival; ◀ ▶ pick along the row, and on a tall or 4:3 screen the view turns to the cabinet picked.
+- [x] `qa/lab/riftwalk.test.mjs` checks the cabinets at four screen shapes; `qa/lab/riftwalk.e2e.mjs` 15 pass. Seen in GPU Chrome at 1280×720 (PS1 and Normal) and 390×844.
+- [x] Strategy and GTA (the user: "add games to the strategy and gta worlds too"; neither has screens: the Great Wall walkway and a diner): built cabinets there too, three on the wall walkway before the gatehouse and one in the diner's aisle. The nearest radius is 3.2 m, so a short row sits in the scene and does not hide it.
