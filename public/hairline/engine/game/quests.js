@@ -39,6 +39,8 @@ export const ITEMS = Object.freeze({
 });
 // Round 14: the mark in progress.items that port P2 has power (the lens puzzle of the plan room is solved).
 export const WIRED = 'wired_p2';
+// Round 15: the mark of the solid room's core in progress.items: the core fits its socket and the stack is awake.
+export const SIZED = 'sized_core';
 
 // The Tender: an old repair drone of the fab. It stands in the first room. x, y: world px of its foot.
 export const TENDER = Object.freeze({ room: 'side_a', x: 112, y: 224, name: 'TENDER' });

@@ -1,0 +1,79 @@
+// Round 15: size by distance in the solid zone (engine/content/scale.js) and the core puzzle of the solid room.
+// Node only. Run: node qa/hairline/game.scale.test.mjs
+import assert from 'node:assert/strict';
+import { dirOf, sightDepth, canGrab, angleOf, heldBlock, fitOf, SCALE_MIN, SCALE_MAX, GRAB_REACH } from '../../public/hairline/engine/content/scale.js';
+import { ROOMS, SOLID_CORE } from '../../public/hairline/engine/content/rooms.js';
+import { PORTS } from '../../public/hairline/engine/views/common.js';
+import * as QUEST from '../../public/hairline/engine/game/quests.js';
+
+let n = 0;
+const ok = (m) => { n++; console.log('ok ' + m); };
+
+// The floor plane of the solid room, as views/game.js SOLID_PLANE and solidPlaneRoom: 100 x 440 px, the stack solid.
+const OX = 50, OZ = 220, PW = 100, PH = 440;
+const st = ROOMS.demo_solid.boxes.find((b) => b.id === 'stack');
+const stack = { x0: st.x + OX, x1: st.x + st.w + OX, y0: st.z + OZ, y1: st.z + st.d + OZ };
+const blocked = (x, y) => x < 0 || y < 0 || x >= PW || y >= PH || (x >= stack.x0 && x < stack.x1 && y >= stack.y0 && y < stack.y1);
+
+// ---- 1. The rules.
+{
+  assert.deepEqual(dirOf(0), { x: 1, y: 0 }); assert.deepEqual(dirOf(6), { x: 0, y: -1 });
+  const open = () => false, wall = (x) => x >= 100;
+  assert.equal(sightDepth(0, 0, 0, wall), 100);
+  assert.equal(sightDepth(0, 0, 4, open, 50), 50, 'nothing in the way: the sight stops at max');
+  // A held block keeps its angle: side over the distance from the eye to its middle.
+  const a = angleOf({ x: 20, y: 0, s: 10 }, 0, 0);
+  assert.equal(a, 0.5);
+  for (const far of [40, 80, 120]) {
+    const b = heldBlock(a, 0, 0, 0, (x) => x >= far);
+    assert.ok(Math.abs(b.s / Math.hypot(b.x, b.y) - a) < 1e-9, `the angle holds at ${far}`);
+    assert.ok(Math.abs(b.x + b.s / 2 - far) < 1e-9, `its far side touches the wall at ${far}`);
+  }
+  assert.ok(heldBlock(a, 0, 0, 0, (x) => x >= 80).s > heldBlock(a, 0, 0, 0, (x) => x >= 40).s, 'far away, it grows');
+  assert.equal(heldBlock(a, 0, 0, 0, (x) => x >= 2000).s, SCALE_MAX, 'the size has a top');
+  assert.equal(heldBlock(0.1, 0, 0, 0, (x) => x >= 10).s, SCALE_MIN, 'and a floor');
+  // Lift reach: from the near side of the block.
+  assert.ok(canGrab({ x: 0, y: 0, s: 8 }, 4 + GRAB_REACH, 0) && !canGrab({ x: 0, y: 0, s: 8 }, 5 + GRAB_REACH, 0));
+  // The fit on a socket.
+  const k = { x: 0, y: 0, min: 24, max: 32, tol: 6 };
+  assert.equal(fitOf({ x: 0, y: 0, s: 28 }, k), 'fits');
+  assert.equal(fitOf({ x: 0, y: 0, s: 20 }, k), 'small');
+  assert.equal(fitOf({ x: 0, y: 0, s: 40 }, k), 'big');
+  assert.equal(fitOf({ x: 10, y: 0, s: 28 }, k), 'aside');
+  assert.equal(fitOf({ x: 40, y: 0, s: 28 }, k), 'off');
+  ok('rules: a held block keeps its angle, its far side touches the end of the sight, it grows with distance, the size has a floor and a top; fit, small, big, aside, off');
+}
+
+// ---- 2. The room: the core lies loose on the deck, too small. Carried back from the stack, it fits the socket.
+{
+  const { block, socket } = SOLID_CORE;
+  assert.ok(!blocked(block.x, block.y) && block.x >= block.s / 2 && block.x <= PW - block.s / 2, 'the core lies on the deck');
+  const p2 = PORTS.solid.find((p) => p.id === 'P2');
+  assert.ok(Math.hypot(p2.x + OX - block.x, p2.z + OZ - block.y) < 48, 'the core lies near the arrival pad');
+  assert.ok(block.s < socket.min, 'the loose core is too small for the socket');
+  assert.ok(Math.abs(socket.y - socket.max / 2 - stack.y1) <= 2 || socket.y > stack.y1, 'the socket lies at the foot of the stack');
+  // Lift it from every spot in reach, then walk north along x = 50, facing the stack. Some band of spots fits.
+  const lifts = [];
+  for (let y = block.y - 20; y <= block.y + 20; y++) for (let x = block.x - 20; x <= block.x + 20; x++) if (!blocked(x, y) && canGrab(block, x, y)) lifts.push([x, y]);
+  assert.ok(lifts.length > 100, `${lifts.length} spots can lift the core`);
+  let worst = Infinity, best = 0;
+  for (const [x, y] of lifts) {
+    const a = angleOf(block, x, y), band = [];
+    for (let hy = stack.y1 + 4; hy < PH; hy++) if (fitOf(heldBlock(a, socket.x, hy, 6, blocked), socket) === 'fits') band.push(hy);
+    worst = Math.min(worst, band.length); best = Math.max(best, band.length);
+    // Let go where it was lifted: it keeps its size and does not fit.
+    assert.notEqual(fitOf(heldBlock(a, x, y, 6, blocked), socket), 'fits');
+  }
+  assert.ok(worst >= 8, `from any lift spot, a band of at least ${worst} px of the walk fits (best ${best})`);
+  ok(`room: the core lies near P2, too small; ${lifts.length} lift spots, and from each a band of ${worst} to ${best} px south of the stack fits the socket`);
+}
+
+// ---- 3. The mark of the woken stack is kept in the save.
+{
+  const p = QUEST.emptyProgress();
+  p.items[QUEST.SIZED] = true;
+  assert.equal(QUEST.cleanProgress(JSON.parse(JSON.stringify(p))).items[QUEST.SIZED], true);
+  ok('save: the mark of the woken stack survives the save');
+}
+
+console.log(`game.scale.test: ${n} checks passed`);

@@ -22,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,tells,boss,touch,audio').split(',');
 // Round 14: the lens puzzle of the plan room, as a player solves it: take the Keep Lens, stand below the sealed bay
 // facing north, keep the view; stand west of the gap facing east, lay it. Returns what the page saw.
 const solveLens = (page) => page.evaluate(() => {
@@ -35,6 +35,19 @@ const solveLens = (page) => page.evaluate(() => {
   put(348, 184, 0); out.gap = h.state().lens.frame;
   h.step(1, { turn: true }); h.step(2);
   out.contact = h.state().lens.contact;
+  return out;
+});
+// Round 15: the core of the solid room. Lift it beside the arrival pad, walk north to 240 px under the stack's face,
+// facing it, and let go: the core is 24 to 32 px there and fits the socket.
+const solveCore = (page) => page.evaluate(() => {
+  const h = window.__hl, g = () => h.game.hero.ctrl, out = {};
+  const put = (x, y, f) => { h.views.solid.spawnAt(x - 50, 0, y - 220); g().spawn(x, y); if (f !== undefined) g().state.facing8 = f; h.step(2); };
+  out.asleep = !h.state().core.awake && !h.state().foes.some((f) => f.type === 'latchup');
+  put(40, 410, 6); h.step(1, { turn: true }); h.step(2);
+  out.held = h.state().core.held;
+  put(50, 244, 6); out.fit = h.state().core.fit;
+  h.step(1, { turn: true }); h.step(3);
+  out.awake = h.state().core.awake;
   return out;
 });
 const SHOTS = process.env.SHOTS || '';
@@ -212,6 +225,8 @@ if (ONLY.includes('run')) {
   ok(lz.relic && lz.contact, 'run: the lens puzzle gives P2 power', JSON.stringify(lz));
   const pb = await port('plan', 'shrink_2', 392, 204, 0, 'solid');
   ok(pb.sawDescent && pb.view === 'solid', 'run: the print port P2 runs the descent to the solid room', JSON.stringify(pb));
+  const cz = await solveCore(page);
+  ok(cz.asleep && cz.held && cz.fit === 'fits' && cz.awake, 'run: the stack sleeps; the core, lifted and carried back from the stack, fits and wakes it', JSON.stringify(cz));
   s = await state(page);
   ok(s.foes.some((f) => f.type === 'latchup') && s.run.bossPhase === 1, 'run: Latch-up is in the solid room', JSON.stringify(s.foes));
   const bossHp = s.foes.find((f) => f.type === 'latchup').hp;
@@ -514,6 +529,57 @@ if (ONLY.includes('lens')) {
   ok(s.lens.contact && !s.lens.held, 'lens: a solved room keeps its power when the hero comes back', JSON.stringify(s.lens));
   await ctx.close();
 }
+if (ONLY.includes('core')) {
+  // Round 15 (user: "build the superliminal solid zone next"): size by distance in the solid room (content/scale.js).
+  const { ctx, page } = await open('test&play&start=1&view=solid&scale=2&quality=low');
+  await page.evaluate(() => { const h = window.__hl; window.__coreEv = []; for (const n of ['core:lift', 'core:drop', 'core:fit']) h.core.events.on(n, (e) => window.__coreEv.push(n + ':' + (e.fit || ''))); h.step(2); });
+  const C = () => page.evaluate(() => { const s = window.__hl.state(); return { core: s.core, msg: s.message, foes: s.foes.map((f) => f.type), p: s.save.progress, touch: s.touch, ev: window.__coreEv.slice() }; });
+  const put = (x, y, f) => page.evaluate(([px, py, pf]) => { const h = window.__hl, g = h.game.hero.ctrl; h.views.solid.spawnAt(px - 50, 0, py - 220); g.spawn(px, py); if (pf !== null) g.state.facing8 = pf; h.step(2); }, [x, y, f === undefined ? null : f]);
+  const press = async (k) => { await page.keyboard.press(k); await page.evaluate(() => window.__hl.step(2)); };
+  let s = await C();
+  ok(s.core && !s.core.awake && s.core.block && s.core.block.s === 8 && !s.foes.includes('latchup') && /SLEEPS/.test(s.msg || ''), 'core: on arrival the stack sleeps, Latch-up is not there, and a small loose core lies on the deck', JSON.stringify(s));
+  ok(s.touch.turn === true && s.touch.turnLabel === 'LIFT', 'core: the touch button shows as LIFT', JSON.stringify(s.touch));
+  await put(50, 300, 6); await press('KeyQ');
+  s = await C();
+  ok(!s.core.held && /NEAR THE CORE/.test(s.msg || ''), 'core: far from the core, Q lifts nothing', JSON.stringify(s.core));
+  await put(40, 410, 6);
+  s = await C();
+  ok(s.core.near, 'core: beside the core, the hero can lift it', JSON.stringify(s.core));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/core_rest.png` }); }
+  await press('KeyQ');
+  s = await C();
+  ok(s.core.held && s.touch.turnLabel === 'DROP' && s.ev.includes('core:lift:'), 'core: Q lifts it, and the button shows as DROP', JSON.stringify({ core: s.core, touch: s.touch, ev: s.ev }));
+  // Size by distance: the sight ends at the stack's face, and the core keeps its angle.
+  const sizes = {};
+  for (const y of [220, 244, 300]) { await put(50, y, 6); sizes[y] = (await C()).core; }
+  ok(sizes[220].block.s < sizes[244].block.s && sizes[244].block.s < sizes[300].block.s && sizes[220].fit === 'small' && sizes[244].fit === 'fits' && sizes[300].fit === 'big',
+    'core: held against the stack, the core is small near it, fits at 56 px, and is too big far back', JSON.stringify(Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, [Math.round(v.block.s), v.fit]]))));
+  const ratio = Object.entries(sizes).map(([y, c]) => c.block.s / Math.hypot(c.block.x - 50, c.block.y - Number(y)));
+  ok(ratio.every((r) => Math.abs(r - ratio[0]) < 0.01), 'core: the core keeps its angle in the hero\'s sight', JSON.stringify(ratio));
+  if (SHOTS) { await put(50, 300, 6); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/core_big.png` }); }
+  // Too big: let it go, it stays that size. Lift it again from beside it and carry it back in.
+  await put(50, 300, 6); await press('KeyR');
+  s = await C();
+  ok(!s.core.held && s.core.block.s > 32 && !s.core.awake && /TOO BIG/.test(s.msg || '') && s.ev.includes('core:drop:big'), 'core: let go too big, it stays big and the stack sleeps', JSON.stringify({ core: s.core, msg: s.msg }));
+  await put(50, 236, 6); await press('KeyQ');
+  s = await C();
+  ok(s.core.held, 'core: the big core can be lifted again', JSON.stringify(s.core));
+  // Its angle is new: from 236 px it is big in the sight. Walk in until it fits.
+  let fitAt = null;
+  for (let y = 186; y <= 300 && fitAt === null; y += 2) { await put(50, y, 6); if ((await C()).core.fit === 'fits') fitAt = y; }
+  ok(fitAt !== null, 'core: with its new angle there is a spot where it fits', String(fitAt));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/core_fits.png` }); }
+  await press('KeyQ');
+  await page.evaluate(() => window.__hl.step(20));
+  s = await C();
+  ok(s.core.awake && !s.core.block && s.foes.includes('latchup') && s.p.items.sized_core && s.ev.includes('core:fit:') && s.touch.turn === false, 'core: let go on the socket, it fits; the stack wakes, Latch-up comes out, and the mark is saved', JSON.stringify({ core: s.core, foes: s.foes, ev: s.ev }));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/core_awake.png` }); }
+  // A new arrival: the stack stays awake.
+  await page.evaluate(() => { const h = window.__hl; h.goto('solid'); h.step(5); });
+  s = await C();
+  ok(s.core.awake && s.foes.includes('latchup'), 'core: a woken stack stays awake when the hero comes back', JSON.stringify(s.core));
+  await ctx.close();
+}
 if (ONLY.includes('tells')) {
   const NEED = { side: ['seu_mark:strike'], plan: ['killer_particle:dash'] };
   const IDLE_NEED = { side: ['via_void:pit', 'hot_carrier:dart'], plan: ['seu_mark:strike', 'killer_particle:dash', 'hot_carrier:dart'] };
@@ -541,6 +607,8 @@ if (ONLY.includes('tells')) {
 // ------------------------------------------------------------------ the boss: a bot beats Latch-up, the win screen
 if (ONLY.includes('boss')) {
   const { ctx, page } = await open('test&play&start=1&view=solid&scale=2&quality=low&seed=' + (process.env.BOSS_SEED || 3));
+  // Round 15: the stack is awake (the core fits) in this save, so Latch-up is there.
+  await page.evaluate(() => { const h = window.__hl; h.setProgress({ items: { sized_core: true } }); h.goto('solid'); });
   await page.keyboard.press('KeyK');
   await page.evaluate(WATCH);
   let s = await state(page);

@@ -25,7 +25,8 @@ import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
 import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
-import { PLAN_LENS } from '../content/rooms.js';
+import { PLAN_LENS, SOLID_CORE } from '../content/rooms.js';
+import { canGrab, angleOf, heldBlock, fitOf } from '../content/scale.js';
 import { makeWires, frameAt, keepView, layView, powerOf, hasSide, LENS_N } from '../content/lens.js';
 import { turnHero, nextAngle, VIEW_NAMES, spinFaces, spinX, spinPhi, TURN_TICKS } from '../content/turn.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
@@ -112,6 +113,9 @@ export async function boot() {
   // Round 14: the lens of the plan room (content/lens.js). wires: the wiring of the room now; pic: the kept view or
   // null; contact: port P2 has power; flash: the shutter (1 to 0).
   const lens = { wires: null, live: null, contact: false, pic: null, flash: 0, shapes: [] };
+  // Round 15: the core of the solid room (content/scale.js). block: where it lies (game px of the floor plane),
+  // or null when the stack holds it. angle: kept while it is held. fit: how the held block sits on the socket.
+  const core3 = { block: null, held: false, angle: 0, fit: 'off', at: { x: 0, y: 0, s: 0, depth: 0 }, flash: 0 };
   // The room of each view. A new run (startRun) starts in the first room of the side area; the plain test page shows
   // the last one, demo_side, as before.
   const rooms = { side: ROOM_OF_VIEW.side, plan: 'demo_plan', solid: 'demo_solid' };
@@ -176,7 +180,7 @@ export async function boot() {
     const solid = id === 'solid', h = views[id].hero();
     const stats = QUEST.heroStats(ctx.save.progress);
     views[id].setDriver(null);
-    const foes = cleared[foeKey(id)] ? null : FOES[foeKey(id)];
+    const foes = foesOf(id);
     game = createGame({
       seed: (seed * 7919 + slot * 977 + VIEW_INDEX[id]) >>> 0,
       view: id === 'side' ? 'side' : 'plan',
@@ -211,13 +215,23 @@ export async function boot() {
     for (const k of Object.keys(r.killsBy)) carry.killsBy[k] = r.killsBy[k];
     if (r.cleared && r.status === 'playing') cleared[foeKey(cur)] = true;
   }
-  const foeKey = (id) => (id === 'side' ? rooms.side : id);
+  // Round 15: in full play the stack sleeps until its core fits (QUEST.SIZED). A sleeping stack has no boss, and its
+  // foes are kept under their own key, so a cleared room before the core does not clear the boss.
+  const awake = () => !full || !!ctx.save.progress.items[QUEST.SIZED];
+  const foeKey = (id) => (id === 'side' ? rooms.side : id === 'solid' && !awake() ? 'solid_sleep' : id);
+  function foesOf(id) {
+    if (cleared[foeKey(id)]) return null;
+    const f = FOES[id === 'side' ? rooms.side : id];
+    if (id !== 'solid' || !full) return f;
+    if (!awake()) return { enemies: f.enemies };
+    return cleared.solid_sleep ? { enemies: [], boss: f.boss } : f;
+  }
   // A new sample: every room as at the start, the hero at the side room's spawn point.
   function startRun() {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
     carry.on = false; for (const k of Object.keys(cleared)) delete cleared[k];
-    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null; key = null; keyT = 0; lens.pic = null;
+    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null; key = null; keyT = 0; lens.pic = null; core3.held = false;
     // AUDIT A8: a new run owns no print key. The hops seen stay, so a repeat descent is the short cut.
     for (const a of Object.keys(ABILITY_NAME)) ctx.save.abilities[a] = false;
     store.write();
@@ -349,6 +363,7 @@ export async function boot() {
     views[id].enter(from);
     if (full) makeGame(id);
     if (full && id === 'plan') resetLens();
+    if (full && id === 'solid') resetCore();
     setTouchTurn();
     core.events.emit('view:change', { from, to: id });
   }
@@ -427,6 +442,7 @@ export async function boot() {
     if (keyT > 0) return;
     if (stepTurn()) return;
     if (stepLens()) return;
+    if (stepCore()) return;
     // E (use), or up in the side view with the hero on the floor (user: "I should be able to press up or e to enter
     // a door"). On the floor only, so a jump with up held does not take the hero through.
     const enter = core.input.pressed('interact')
@@ -567,7 +583,60 @@ export async function boot() {
   function setTouchTurn() {
     if (!full || !touch.setTurn) return;
     if (cur === 'plan') touch.setTurn(lensOwned(), 'LENS');
+    else if (cur === 'solid') touch.setTurn(!!core3.block, core3.held ? 'DROP' : 'LIFT');
     else touch.setTurn(cur === 'side' && !!ROOMS[rooms.side].turn, 'TURN');
+  }
+
+  // ---------------------------------------------------------------- round 15: size by distance (content/scale.js)
+  function resetCore() {
+    core3.held = false; core3.fit = 'off'; core3.flash = 0;
+    core3.block = awake() ? null : { ...SOLID_CORE.block };
+    if (!awake()) say('THE STACK SLEEPS. ITS CORE IS GONE', '#ffb23d', views.solid.hero(), 60);
+  }
+  // The floor plane stops the line of sight at the stack and at the edges of the deck.
+  function coreBlocked() {
+    const r = game.room;
+    return (x, y) => { const tx = Math.floor(x / r.tileSize), ty = Math.floor(y / r.tileSize); return tx < 0 || ty < 0 || tx >= r.w || ty >= r.h || r.tiles[ty * r.w + tx] === 1; };
+  }
+  // The held block, where the hero's sight puts it this tick.
+  function heldNow() { const h = game.hero.ctrl.state; return heldBlock(core3.angle, h.x, h.y, h.facing8, coreBlocked(), core3.at); }
+  // The hero presses LIFT (the TURN key) in the solid room: lift the core when it is near, or let it go.
+  function stepCore() {
+    if (core3.flash > 0) core3.flash = Math.max(0, core3.flash - 0.1);
+    if (!full || cur !== 'solid' || !game || !core3.block || transitions.active) return false;
+    const h = game.hero.ctrl.state;
+    if (core3.held) core3.fit = fitOf(heldNow(), SOLID_CORE.socket);
+    core3.near = !core3.held && canGrab(core3.block, h.x, h.y);
+    if (!core.input.pressed('turn')) return false;
+    if (!core3.held) {
+      if (!canGrab(core3.block, h.x, h.y)) { say('GO NEAR THE CORE TO LIFT IT', '#ffb23d', views.solid.hero(), 60); return true; }
+      core3.angle = angleOf(core3.block, h.x, h.y); core3.held = true; core3.flash = 1;
+      core3.fit = fitOf(heldNow(), SOLID_CORE.socket);
+      core.events.emit('core:lift', { s: core3.block.s });
+      setTouchTurn();
+      return true;
+    }
+    const b = heldNow(), fit = fitOf(b, SOLID_CORE.socket);
+    core3.held = false; core3.flash = 1;
+    core3.block = { x: b.x, y: b.y, s: b.s };
+    core.events.emit('core:drop', { x: b.x, y: b.y, s: b.s, fit });
+    if (fit === 'fits') { wakeStack(); return true; }
+    const at = { x: b.x - SOLID_PLANE.ox, y: 0, z: b.y - SOLID_PLANE.oz };
+    say(fit === 'small' ? 'TOO SMALL FOR THE SOCKET' : fit === 'big' ? 'TOO BIG FOR THE SOCKET' : fit === 'aside' ? 'NOT ON THE SOCKET' : 'SIZE ' + Math.round(b.s), '#ffb23d', at, 30 + b.s);
+    setTouchTurn();
+    return true;
+  }
+  // The core fits: the stack takes it in and wakes. Latch-up comes out at the foot of the stack.
+  function wakeStack() {
+    const dead = game.run.cleared;
+    keepRun();
+    if (dead) cleared.solid_sleep = true;
+    ctx.save.progress.items[QUEST.SIZED] = true; store.write();
+    core3.block = null; core3.held = false; core3.fit = 'fits'; msg = null;
+    makeGame('solid');
+    setTouchTurn();
+    if (full) ui.banner('THE STACK WAKES', '#3fe0ff', 'CORE');
+    core.events.emit('core:fit', { boss: 'latchup' });
   }
 
   function startDescent(port) {
@@ -618,6 +687,7 @@ export async function boot() {
       for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.plan && !p.items[id]) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
       if (game && lens.wires && lensOwned()) { const f = lensFrame(); lensShapes(f.x, f.y, LENS_N, lens.pic, lens.flash, tick, out, hasSide); }
     }
+    if (full && cur === 'solid' && game) coreDraw(out);
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
     if (full && game) {
       actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick; actorOpts.lights = lights;
@@ -642,6 +712,26 @@ export async function boot() {
     if (full) {
       const v = views[cur], cam = v.camera;
       ui.build(out, cur === 'plan' ? v.shakeX : Math.floor(cam.x) + v.shakeX, cur === 'plan' ? 1 + v.shakeY : Math.floor(cam.y) + v.shakeY);
+    }
+  }
+
+  // The socket on the deck, and the core: where it lies, or where the hero's sight holds it, with the sight lines.
+  function coreDraw(out) {
+    const ox = SOLID_PLANE.ox, oz = SOLID_PLANE.oz, k = SOLID_CORE.socket;
+    const v = views.solid;
+    v.socketShapes(out, k.x - ox, k.y - oz, (k.min + k.max) / 2, awake() ? 'live' : core3.held && core3.fit === 'fits' ? 'ready' : 'dark', tick);
+    if (!core3.block) return;
+    if (core3.held) {
+      const b = heldNow(), h = v.hero();
+      v.cubeShapes(out, b.x - ox, b.y - oz, b.s, 'held', tick, core3.flash);
+      v.sightShapes(out, h.x, h.y - 16, h.z, b.x - ox, b.y - oz, b.s);
+      const tag = { fits: 'FITS', small: 'TOO SMALL', big: 'TOO BIG', aside: 'LINE IT UP', off: '' }[core3.fit];
+      const p = spotScreen('solid', { x: b.x - ox, y: -b.s, z: b.y - oz });
+      if (tag) label(out, tag, core3.fit === 'fits' ? '#3fe0ff' : '#ffb23d', p.x, p.y - 16);
+    } else {
+      const b = core3.block;
+      v.cubeShapes(out, b.x - ox, b.y - oz, b.s, 'rest', tick, core3.flash);
+      if (core3.near) { const p = spotScreen('solid', { x: b.x - ox, y: -b.s, z: b.y - oz }); label(out, 'Q/R  LIFT', '#e8e4dc', p.x, p.y - 18); }
     }
   }
 
@@ -858,7 +948,7 @@ export async function boot() {
     rooms.side = roomId && ROOMS[roomId] && ROOMS[roomId].view === 'side' ? roomId : ROOM_OF_VIEW.side;
     resetTurn(rooms.side);
     views.side.setRoom(rooms.side);
-    tick = 0; cooldown = 0; anyKey = false; lens.pic = null;
+    tick = 0; cooldown = 0; anyKey = false; lens.pic = null; core3.held = false;
     const id = view || cur || 'side';
     cur = null;
     if (full) { carry.on = false; for (const k of Object.keys(cleared)) delete cleared[k]; runTicks = 0; winT = 0; if (ui.mode !== 'play') ui.open('play'); }
@@ -880,6 +970,8 @@ export async function boot() {
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
       // Round 14: the lens of the plan room. frame: its top-left cell now; held: a view is kept.
+      core: full && cur === 'solid' ? { awake: awake(), held: core3.held, fit: core3.fit, near: !!core3.near, angle: core3.angle,
+        block: core3.block ? (core3.held ? (({ x, y, s, depth }) => ({ x, y, s, depth }))(heldNow()) : { ...core3.block }) : null } : null,
       lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length } : null,
       turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,
       tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,

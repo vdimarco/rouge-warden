@@ -246,3 +246,12 @@ export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, side_t: SIDE_T, demo_side
 export const ROOM_OF_VIEW = { side: 'demo_side', plan: 'demo_plan', solid: 'demo_solid' };
 // The side area in walking order (AUDIT A8). A new run starts in the first.
 export const SIDE_AREA = Object.freeze(['side_a', 'side_b', 'side_t', 'demo_side']);
+
+// Round 15: the core of the solid room (content/scale.js). Game px of the room's floor plane (views/game.js
+// SOLID_PLANE: game x = world x + 50, game y = world z + 220). The stack's near face is at game y 182.
+// The loose block lies near the arrival pad. The socket lies on the deck at the foot of the stack, where the
+// stack's face stops the line of sight, so a block that touches the face sits on it.
+export const SOLID_CORE = Object.freeze({
+  block: Object.freeze({ x: 34, y: 396, s: 8 }),
+  socket: Object.freeze({ x: 50, y: 196, min: 24, max: 32, tol: 6 }),
+});

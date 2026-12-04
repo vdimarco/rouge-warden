@@ -605,6 +605,54 @@ export function createSolidView() {
     r.end();
   };
 
+  // ------------------------------------------------------------------ round 15: the core (views/game.js, content/scale.js)
+  // A cube of side s px on the deck, its footprint centred on world (x, z): the top and the two faces we see.
+  // look 'rest' (where it lies) or 'held' (where the hero's sight holds it: one step brighter). flash > 0.5 lights the top.
+  const CORE_MASK = Object.freeze(['outline', 'noshadow']);
+  view.cubeShapes = (out, x, z, s, look, t, flash = 0) => {
+    const h = s / 2, x0 = x - h, x1 = x + h, z0 = z - h, z1 = z + h, y0 = -s;
+    const key = Math.round(4 * (x + z) + s) + 2;
+    const ex = { mask: CORE_MASK, material: 1, height: Math.min(63, Math.round(s)) };
+    const ramp = LOOK.tealSheet, up = look === 'held' ? 1 : 0;
+    // A core at rest pulses, so the eye finds it on the deck.
+    ground(out, x0, z0, x1, z1, y0, ramp, flash > 0.5 || (!up && ((t >> 4) & 1)) ? 7 : 5 + up, key, ex);
+    faceZ(out, x0, x1, y0, 0, z1, ramp, 3 + up, key, ex);
+    faceX(out, x1, z0, z1, y0, 0, ramp, 2 + up, key, ex);
+    // The core line: a bright band round the middle of the two faces, as the glass of the stack.
+    const ym = -s / 2, b = Math.max(1, s / 12);
+    faceZ(out, x0, x1, ym - b / 2, ym + b / 2, z1, ramp, 7, key + 1, ex);
+    faceX(out, x1, z0, z1, ym - b / 2, ym + b / 2, ramp, 6, key + 1, ex);
+  };
+  // The socket: a square ring on the deck, side s px, centred on world (x, z). state 'dark' | 'ready' | 'live'.
+  const SOCKET_RAMP = { dark: LOOK.steel, ready: LOOK.stackGold, live: LOOK.tealSheet };
+  view.socketShapes = (out, x, z, s, state, t) => {
+    const h = s / 2, w = 2, y = -0.5, key = Math.round(4 * (x + z)) - 60;
+    const ramp = SOCKET_RAMP[state], step = state === 'dark' ? 2 : state === 'ready' ? 5 + ((t >> 3) & 1) : 5;
+    const ex = { mask: LAMP_MASK, material: 1, height: 0 };
+    ground(out, x - h, z - h, x + h, z - h + w, y, ramp, step, key, ex);
+    ground(out, x - h, z + h - w, x + h, z + h, y, ramp, step, key, ex);
+    ground(out, x - h, z - h + w, x - h + w, z + h - w, y, ramp, step, key, ex);
+    ground(out, x + h - w, z - h + w, x + h, z + h - w, y, ramp, step, key, ex);
+    // The pins: a dark square inside the ring.
+    ground(out, x - h + 5, z - h + 5, x + h - 5, z + h - 5, y, state === 'live' ? LOOK.tealSheet : LOOK.steel, state === 'live' ? 4 : 1, key, ex);
+  };
+  // The two lines of sight from the eye (world ex, ey, ez) to the corners of a cube that make its edges on the screen.
+  // Dashed, so they read as sight and not as wire.
+  view.sightShapes = (out, ex, ey, ez, x, z, s) => {
+    const h = s / 2;
+    for (const [cx, cz] of [[x - h, z + h], [x + h, z - h]]) {
+      const [ax, ay] = P(ex, ey, ez), [bx, by] = P(cx, -s, cz);
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len < 4) continue;
+      const ux = (bx - ax) / len, uy = (by - ay) / len;
+      for (let d = 2; d < len - 1; d += 7) {
+        const e = Math.min(len, d + 4);
+        const p0 = [ax + ux * d, ay + uy * d], p1 = [ax + ux * e, ay + uy * e];
+        poly(out, [[p0[0] + uy, p0[1] - ux], [p1[0] + uy, p1[1] - ux], [p1[0] - uy, p1[1] + ux], [p0[0] - uy, p0[1] + ux]], CYAN, 0, 3500, { mask: LAMP_MASK, height: 40 });
+      }
+    }
+  };
+
   view.state = () => {
     const s = ctrl.state;
     return {

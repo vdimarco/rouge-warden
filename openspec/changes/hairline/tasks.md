@@ -187,7 +187,8 @@ Review:
 - [ ] 14.22 Round 13 next: a depth cue, a back wall that turns, the third and fourth views
 - [x] 14.23 Round 14: the plan zone keeps a view and lays it down: `content/lens.js`, the Keep Lens, the wiring and the sealed bay of the plan room, port P2 needs power (D34)
 - [ ] 14.26 Round 14 next: a second lens room with more pieces, and lays that change floor and wall
-- [ ] 14.24 The solid zone: size by distance (D33, after Superliminal's general trait)
+- [x] 14.24 Round 15: the solid zone sizes by distance: `content/scale.js`, the loose core and the socket of the solid room, the stack sleeps until the core fits, LIFT and DROP on the TURN control (D35)
+- [ ] 14.27 Round 15 next: a second size room where the core must also be made small, a dark look for the sleeping stack, and a person to play it through
 - [x] 14.20 Round 12: level 1 quests from the Tender, the Gecko Pads (wall cling), the shaft and the capacitor, the Arc Lens, Core Plating, XP levels, the HUD tracker, progress in the save (D32)
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check

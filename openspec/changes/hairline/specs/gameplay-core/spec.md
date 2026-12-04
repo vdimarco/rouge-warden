@@ -116,7 +116,7 @@ The page `/hairline/` SHALL play one run through three rooms: the side room at 2
 
 #### Scenario: A run
 - **WHEN** the player presses Enter on START, kills an enemy with J in the side room, and uses port P1 and port P2
-- **THEN** the plan room and the solid room open in turn with the Integrity, the flasks and the kill count carried over, and Latch-up stands in the solid room with its bar on the HUD
+- **THEN** the plan room and the solid room open in turn with the Integrity, the flasks and the kill count carried over, and Latch-up stands in the solid room with its bar on the HUD once the stack is awake (round 15: the core fits its socket)
 
 #### Scenario: Death and a new sample
 - **WHEN** Integrity reaches 0
@@ -319,3 +319,34 @@ The plan room SHALL have signal wiring on its floor, and port P2 SHALL need powe
 #### Scenario: Touch, keys and pad
 - **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
 - **THEN** the lens uses the same control as the turn (the TURN or LENS button of 44 px or more next to pause, Q or R, or the left trigger)
+
+### Requirement: Size by distance in the solid zone (round 15)
+In full play the stack of the solid room SHALL sleep until its core fits, and Latch-up SHALL not come out while it sleeps. A small loose core SHALL lie on the deck near the arrival pad. A held core SHALL keep the size it fills in the hero's sight: it moves along the hero's line of sight until it touches the stack or the edge of the deck, and it grows with the distance. A socket on the deck at the foot of the stack SHALL take a core of 24 to 32 px.
+
+#### Scenario: The stack sleeps
+- **WHEN** the hero arrives in the solid room through port P2 for the first time
+- **THEN** the game shows THE STACK SLEEPS. ITS CORE IS GONE, Latch-up is not there, a small pulsing cube lies on the deck near the pad, and a dark square socket lies at the foot of the stack
+
+#### Scenario: Lift the core
+- **WHEN** the hero stands beside the core and presses Q, R, the left trigger or LIFT
+- **THEN** the core leaves the deck and shows where the hero's sight holds it, with two dashed lines of sight to its edges; far from the core, the same press shows GO NEAR THE CORE TO LIFT IT
+
+#### Scenario: Size by distance
+- **WHEN** the hero holds the core and faces the stack, then walks back from it or toward it
+- **THEN** the core stays against the stack's face and keeps its size on the screen: it grows as the hero walks back and shrinks as the hero walks in; over the socket a tag reads TOO SMALL, FITS, TOO BIG or LINE IT UP
+
+#### Scenario: Let go
+- **WHEN** the hero presses the button again with the core held
+- **THEN** the core stays where it is, at the size it has there; if it does not fit, the game says why and the hero can lift it again, with a new size in the sight
+
+#### Scenario: The stack wakes
+- **WHEN** the hero lets go of the core on the socket at a size from 24 to 32 px
+- **THEN** the stack takes the core, the socket lights cyan, the game shows THE STACK WAKES, and Latch-up comes out with its bar on the HUD
+
+#### Scenario: The stack stays awake
+- **WHEN** the hero leaves the solid room and comes back, or dies and plays again
+- **THEN** the stack is awake and Latch-up is there
+
+#### Scenario: Touch, keys and pad
+- **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
+- **THEN** the core uses the same control as the turn (the button of 44 px or more next to pause reads LIFT, then DROP while the core is held; Q or R; the left trigger); the button hides once the stack is awake
