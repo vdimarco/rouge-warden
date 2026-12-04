@@ -81,6 +81,20 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 #tally{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(92%,300px);background:rgba(16,8,34,.92);
   border:2px solid var(--brass);border-radius:4px;padding:10px 12px;text-align:center;pointer-events:none}
 #tally h3{font-size:18px;letter-spacing:.06em}
+/* Fever badge and the big callouts (SPIN!, CHAIN 2!, JACKPOT!) over the well */
+#fever{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:2;pointer-events:none;
+  font:700 16px var(--display);letter-spacing:.2em;padding:4px 12px;border:2px solid #fff;border-radius:3px;
+  background:rgba(255,79,163,.88);color:#fff;animation:hue .6s linear infinite,feverPulse .5s ease-in-out infinite}
+@keyframes feverPulse{50%{transform:translateX(-50%) scale(1.12)}}
+#callout{position:absolute;left:50%;top:46%;z-index:3;pointer-events:none;white-space:nowrap;opacity:0;
+  font:700 clamp(24px,5vw,42px) var(--display);letter-spacing:.08em;color:#fff;
+  text-shadow:3px 3px 0 var(--mult),-3px -3px 0 var(--chip);transform:translate(-50%,-50%)}
+#callout.go{animation:callout 1.1s ease-out forwards}
+@keyframes callout{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-10deg)}
+  14%{opacity:1;transform:translate(-50%,-50%) scale(1.3) rotate(4deg)}28%{transform:translate(-50%,-50%) scale(1) rotate(0)}
+  80%{opacity:1}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+@keyframes calloutCalm{0%,85%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#fever{animation:none}#callout.go{animation:calloutCalm 1.1s forwards}}
 .calc{font:700 28px var(--display);font-variant-numeric:tabular-nums;margin:4px 0;animation:hue 1.2s linear infinite}
 #ttotal:not(:empty){animation:pop .35s ease-out,hue .9s linear infinite}
 .calc .c{color:var(--chip)} .calc .m{color:var(--mult)}
@@ -122,6 +136,11 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .offer.p{border-color:var(--chip)}
 .offer .tag{font:600 10px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--brass)}
 .offer.p .tag{color:var(--chip)}
+.offer.rare{border-color:#fff;background:linear-gradient(160deg,rgba(255,79,163,.35),rgba(61,242,255,.25) 50%,rgba(255,210,63,.3)),rgba(18,9,36,.94);
+  box-shadow:0 0 18px rgba(255,255,255,.35),4px 4px 0 rgba(0,0,0,.45)}
+.offer.rare .tag{color:#fff;text-shadow:1px 1px 0 var(--mult)}
+.offer.rare img{animation:hue 3s linear infinite}
+@media (prefers-reduced-motion:reduce){.offer.rare img{animation:none}}
 .offer img{height:100%;min-height:0;max-width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;border-radius:2px}
 .offer b{font:700 15px var(--display);line-height:1.1}
 .offer small{font-size:12px;line-height:1.3;color:var(--dim)}
@@ -224,6 +243,8 @@ kbd{font:600 11px var(--display);border:1px solid var(--line);border-radius:4px;
 
   <div id="wellbox">
     <canvas id="well" aria-label="The well"></canvas>
+    <div id="fever" hidden>FEVER ×2</div>
+    <div id="callout" aria-live="polite"></div>
     <div id="tally" hidden>
       <h3 id="tname"></h3>
       <div class="calc"><span class="c" id="tchips">0</span> × <span class="m" id="tmult">0</span></div>
@@ -302,7 +323,7 @@ const TYPES = [null,
   { name: 'Single', mult: 1 }, { name: 'Double', mult: 3 }, { name: 'Triple', mult: 6 }, { name: 'Quad', mult: 10 }, { name: 'Quint', mult: 15 },
 ];
 // Targets were set with the balance bot (SW.sim, bottom of this file): a focused build wins about 4 runs in 10.
-const ANTE_BASE = [300, 700, 1800, 4500, 9000, 16000, 26000, 38000];
+const ANTE_BASE = [300, 750, 2100, 5500, 11500, 21000, 34000, 50000];   // raised with Fever, Spins and All Clears
 const pickBoss = ante => pick(Object.keys(BOSSES).filter(b => ante > 2 || (b !== 'levy' && b !== 'drought')));   // the two harshest wait until ante 3
 const STAGE_MULT = [1, 1.5, 2];
 const STAGE_NAME = ['Footing', 'Framing'];
@@ -359,6 +380,10 @@ const ABIL = {
   crew:     { name: 'Extra Crew', cost: 5, desc: L => `+${5 * L} drops each round.` },
   chute:    { name: 'Spare Chute', cost: 3, desc: L => `+${2 * L} skips each round.` },
   squeeze:  { name: 'Squeeze', cost: 7, max: 1, desc: () => 'The well is 8 columns wide, so lines fill faster.' },
+  // Rare: each shop slot has an 8% chance to show one of these instead of a common ability (about 1 shop in 5).
+  landslide:{ name: 'Landslide', cost: 9, max: 1, rare: true, desc: () => 'After a clear, every block falls as far as it can. Lines it makes score again as a chain, and each link multiplies.' },
+  jackpot:  { name: 'Jackpot', cost: 8, max: 4, rare: true, desc: L => `A ${Math.round(100 * Math.min(.6, .15 * L))}% chance that a clear scores ×5 mult.`,
+    score: (ev, st, L) => Math.random() < Math.min(.6, .15 * L) ? (st.mult *= 5, ev.jackpot = true, 'JACKPOT ×5 mult') : null },
 };
 // Powers are abilities you fire yourself, with keys 1 and 2. Level = uses per round.
 const POW = {
@@ -418,7 +443,7 @@ function startRound() {
     const holes = new Set([rnd(W), rnd(W)]);
     for (let x = 0; x < W; x++) if (!holes.has(x)) R.grid[y][x] = { m: 'stone', e: null };
   }
-  held.left = held.right = held.down = 0;
+  held.left = held.right = held.down = 0; FX.shown = 0;
   $('#overlay').hidden = true; $('#tally').hidden = true;
   mode = 'play';
   setScene(G.ante === 1); setBackdrop('ante' + G.ante); setBoss(boss);
@@ -450,27 +475,37 @@ function touched() { if (R.resets < 15) { R.lockT = 0; R.resets++; } }
 function move(dx) {
   const p = R.cur;
   if (collides(p.cells, p.x + dx, p.y)) return false;
-  p.x += dx; p.c2 += 2 * dx; touched(); sfx('move'); return true;
+  p.x += dx; p.c2 += 2 * dx; touched(); sfx('move'); R.lastRot = false; return true;
 }
 function stepDown() {
   const p = R.cur;
   if (collides(p.cells, p.x, p.y + 1)) return false;
-  p.y++; R.lockT = 0; return true;
+  p.y++; R.lockT = 0; R.lastRot = false; return true;
 }
+// A spin: the last thing the piece did was turn, and now it cannot move left, right or up. Twisting into a slot pays.
+const isSpin = p => R.lastRot && p.cells.length >= 3 && collides(p.cells, p.x - 1, p.y) && collides(p.cells, p.x + 1, p.y) && collides(p.cells, p.x, p.y - 1);
+function callout(text) { const c = $('#callout'); c.textContent = text; c.classList.remove('go'); void c.offsetWidth; c.classList.add('go'); }
+// Landslide: every block drops as far as it can in its column.
+function slide(grid, W) {
+  const g = Array.from({ length: H }, () => Array(W).fill(null)); let moved = false;
+  for (let x = 0; x < W; x++) { let y2 = H - 1; for (let y = H - 1; y >= 0; y--) if (grid[y][x]) { g[y2][x] = grid[y][x]; if (y2 !== y) moved = true; y2--; } }
+  return { grid: g, moved };
+}
+const fullRows = g => g.map((r, i) => r.every(Boolean) ? i : -1).filter(i => i >= 0);
 function rotate(dir) {
   const p = R.cur, nc = rot(p.cells, dir);
   const [ow, oh] = dims(p.cells), [nw, nh] = dims(nc);
   const bx = Math.floor((p.c2 - nw) / 2), by = p.y + Math.floor((oh - nh) / 2);
   for (const [kx, ky] of [[0,0],[-1,0],[1,0],[0,1],[0,-1],[-2,0],[2,0],[0,2],[0,-2]]) {
     if (!collides(nc, bx + kx, by + ky)) {
-      p.cells = nc; p.x = bx + kx; p.y = by + ky; p.c2 += 2 * kx; touched(); sfx('rotate'); return true;
+      p.cells = nc; p.x = bx + kx; p.y = by + ky; p.c2 += 2 * kx; touched(); sfx('rotate'); R.lastRot = true; return true;
     }
   }
   return false;
 }
 function ghostY() { const p = R.cur; let y = p.y; while (!collides(p.cells, p.x, y + 1)) y++; return y; }
 function hardDrop() {
-  const p = R.cur, y0 = p.y; p.y = ghostY();
+  const p = R.cur, y0 = p.y; p.y = ghostY(); if (p.y > y0) R.lastRot = false;
   for (const [cx, cy] of p.cells) {                 // a streak of pixels down the fall, dust where it lands
     for (let y = y0 + cy; y < p.y + cy; y += 2) burst(...wellXY(p.x + cx + .5, y + .5), 1, MATS[p.card.mat].h, 40);
     burst(...wellXY(p.x + cx + .5, p.y + cy + 1), 3, MATS[p.card.mat].h, 160);
@@ -491,13 +526,17 @@ function doSkip() {
   sfx('skip'); R.skips--; R.cur = null; spawn(); say('Skipped a piece.');
 }
 function lockPiece() {
-  const p = R.cur, card = p.card;
+  const p = R.cur, card = p.card, spin = isSpin(p);
   for (const [cx, cy] of p.cells) R.grid[p.y + cy][p.x + cx] = { m: card.mat, e: null };
-  R.cur = null; R.canHold = true; R.drops--;
+  R.cur = null; R.canHold = true; R.drops--; R.lastRot = false;
   sfx(R.hard ? 'drop' : 'lock'); R.hard = false;
-  const rows = [];
-  for (let y = 0; y < H; y++) if (R.grid[y].every(Boolean)) rows.push(y);
-  if (rows.length) { R.combo++; tally(rows, card); }
+  if (spin) { sfx('spin'); callout('SPIN!'); const [w, h] = dims(p.cells); cast('collectBurst', ...wellXY(p.x + w / 2, p.y + h / 2), { palette: 'arcane' }); }
+  const rows = fullRows(R.grid);
+  if (rows.length) {
+    R.combo++;
+    if (R.combo === 3) { sfx('fever'); setTimeout(() => callout('FEVER!'), spin ? 500 : 0); }
+    tally(rows, card, { spin });
+  }
   else { R.combo = 0; afterLock(); }
 }
 function afterLock() {
@@ -518,11 +557,15 @@ function computeScore(ev) {
   if (R.boss === 'levy' && ev.n === 1) { st.chips = Math.round(st.chips / 2); push('The Levy takes half'); }
   {
     if (ev.combo > 1) { st.mult += ev.combo - 1; push(`Streak +${ev.combo - 1} mult`); }
+    if (ev.spin) { st.mult += 4 * ev.n; push(`Spin +${4 * ev.n} mult`); }
     for (const me of G.abil) {
       const def = ABIL[me.id];
       const label = def.score && def.score(ev, st, me.lv, me);
       if (label) push(label);
     }
+    if (ev.chain) { st.mult *= 1 + .5 * ev.chain; push(`Chain ${ev.chain} ×${1 + .5 * ev.chain} mult`); }
+    if (ev.empty) { st.mult *= 3; push('All Clear ×3 mult'); }
+    if (ev.combo >= 3) { st.mult *= 2; push('Fever ×2 mult'); }
     if (ev.over) { st.mult *= ev.over; push(`Overdrive ×${ev.over} mult`); }
   }
   return { steps, total: Math.round(st.chips * st.mult), money: st.money, name: t.name };
@@ -559,13 +602,16 @@ async function tally(rowIdx, card, opt = {}) {
   const rows = rowIdx.map(y => R.grid[y]);
   const after = R.grid.filter((_, y) => !rowIdx.includes(y));
   const over = R.over; R.over = 0;
-  const ev = { n: opt.n || Math.min(rows.length, 5), rows, cells: rows.flat().filter(Boolean), over,
+  const ev = { n: opt.n || Math.min(rows.length, 5), rows, cells: rows.flat().filter(Boolean), over, spin: !!opt.spin, chain: opt.chain || 0,
                size: card ? SHAPES[card.shape].cells.length : 99, shape: card && card.shape,
                combo: opt.keep ? 0 : R.combo, dropsLeft: R.drops, W: R.W,
                empty: after.every(r => r.every(c => !c)),
                height: after.filter(r => r.some(Boolean)).length };
   const res = computeScore(ev);
   R.flash = rowIdx; sfx('clear', ev.n); let rung = 0;
+  if (ev.jackpot) { setTimeout(() => { sfx('jackpot'); callout('JACKPOT!'); }, 250); cast('fireworkBurst', ...wellXY(R.W / 2, rowIdx[0]), { palette: 'gold' }); FX.flash = 1; }
+  if (ev.empty) { setTimeout(() => { sfx('allclear'); callout('ALL CLEAR!'); }, 300); cast('starFall', ...wellXY(R.W / 2, H - 3), { palette: 'holy' }); FX.flash = 1; }
+  if (ev.n >= 4) FX.flash = Math.max(FX.flash, .7);
   for (const y of rowIdx) for (let x = 0; x < R.W; x++) if (R.grid[y][x]) burst(...wellXY(x + .5, y + .5), 5, MATS[R.grid[y][x].m].h, 420);
   FX.shake = 4 + 3 * ev.n; FX.trip = Math.min(1, FX.trip + .2 * ev.n + .05 * R.combo);
   floatText('+' + fmt(res.total), ...wellXY(R.W / 2, rowIdx[0]));
@@ -584,6 +630,7 @@ async function tally(rowIdx, card, opt = {}) {
     await sleep(res.steps.length > 4 ? 170 : 240);
   }
   sfx('total');
+  $('#ttotal').style.fontSize = Math.round(Math.min(46, 16 + 6 * Math.log10(Math.max(10, res.total)))) + 'px';   // bigger numbers, bigger type
   $('#ttotal').textContent = '+' + fmt(res.total) + (res.money ? '  +$' + res.money : '');
   await sleep(420);
   if (mode !== 'tally') return;
@@ -593,6 +640,15 @@ async function tally(rowIdx, card, opt = {}) {
   $('#tally').hidden = true;
   say(`${res.name}: ${fmt(res.steps.at(-1).chips)} × ${+res.steps.at(-1).mult.toFixed(1)} = ${fmt(res.total)}`);
   if (opt.keep) { hud(); if (R.score >= R.target) return winRound(); mode = 'play'; last = 0; return; }   // a power fired mid-fall: the piece carries on
+  if (lvl('landslide')) {                                   // everything falls; new lines score as the next link of a chain
+    const s = slide(R.grid, R.W);
+    if (s.moved) {
+      R.grid = s.grid; sfx('chain'); FX.shake = Math.max(FX.shake, 7); hud(); await sleep(260);
+      if (mode !== 'tally') return;
+      const more = fullRows(R.grid);
+      if (more.length) { const k = (opt.chain || 0) + 1; callout(`CHAIN ${k}!`); return tally(more, null, { chain: k }); }
+    }
+  }
   afterLock();
 }
 
@@ -600,8 +656,10 @@ async function tally(rowIdx, card, opt = {}) {
 function winRound() {
   mode = 'menu';
   const base = [3, 4, 5][G.stage], spare = Math.min(4, Math.floor(R.drops / 3)), interest = Math.min(5, Math.floor(G.money / 5));
+  const ratio = R.score / R.target, overkill = Math.min(5, Math.max(0, Math.floor(ratio) - 1));   // $1 for every whole target past the first
   const wasBoss = G.stage === 2, name = roundName(G.stage, G.boss), ante = G.ante;
-  G.money += base + spare + interest;
+  G.money += base + spare + interest + overkill;
+  if (overkill) { callout('OVERKILL!'); FX.flash = 1; }
   for (let i = 0; i < 160; i++) burst(Math.random() * innerWidth, -10, 1, Math.random() * 360, 260, 1);
   FX.trip = 1; sfx('win');
   cast('confetti', innerWidth * .3, innerHeight * .95); cast('confetti', innerWidth * .7, innerHeight * .95);
@@ -618,6 +676,7 @@ function winRound() {
       <tr><th>Round pay</th><td>+$${base}</td></tr>
       <tr><th>Spare drops (${R.drops})</th><td>+$${spare}</td></tr>
       <tr><th>Interest, $1 per $5 held</th><td>+$${interest}</td></tr>
+      ${overkill ? `<tr><th>Overkill, ${ratio.toFixed(1)}× the target</th><td>+$${overkill}</td></tr>` : ''}
     </table>
     <div class="foot"><button class="primary" data-act="shop">Enter the Bazaar</button></div>`);
 }
@@ -639,6 +698,7 @@ function title() {
     <img class="hero" src="art/title.jpg" alt="" onerror="this.remove()">
     <h2 class="logo huge" aria-label="Stacko">${'Stacko'.split('').map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</h2>
     <p>A block-stacking trip where the bag is yours. Clear lines to score <b style="color:var(--chip)">chips</b> × <b style="color:var(--mult)">mult</b>, beat the target before your drops run out, then spend what you earn on abilities. Buy one twice and it levels up.</p>
+    <p>Clear on three drops in a row for <b style="color:var(--mult)">Fever</b>, ×2 until you miss. Twist a piece into a tight slot for a <b style="color:var(--chip)">Spin</b>. Empty the well for an All Clear. Beat a target twice over and the overkill pays.</p>
     <p>Three rounds per ante, eight antes. Every third round is a boss with its own rule.</p>
     ${keysHTML()}
     <div class="foot">${fxBtn()}<button class="primary" data-act="start">Start the run</button></div>`);
@@ -651,7 +711,8 @@ const priceOf = o => defOf(o).cost + 2 * (owned(o) ? owned(o).lv : 0);
 const sellOf = (o, me) => Math.floor(defOf(o).cost * me.lv / 2);
 function rollShop(keepReroll) {
   const ok = (kind, id) => { const o = { kind, id }, me = owned(o); return me ? me.lv < maxOf(o) : (kind === 'p' ? G.pow.length < 2 : G.abil.length < 5); };
-  const a = shuffle(Object.keys(ABIL).filter(id => ok('a', id))).slice(0, 3).map(id => ({ kind: 'a', id }));
+  const pool = shuffle(Object.keys(ABIL).filter(id => ok('a', id))), commons = pool.filter(id => !ABIL[id].rare), rares = pool.filter(id => ABIL[id].rare), a = [];
+  for (let i = 0; i < 3; i++) { const id = (rares.length && (Math.random() < .08 || !commons.length) ? rares : commons).shift(); if (id) a.push({ kind: 'a', id }); }
   const p = shuffle(Object.keys(POW).filter(id => ok('p', id))).slice(0, 4 - a.length || 1).map(id => ({ kind: 'p', id }));
   G.shop = { offers: [...a, ...p].slice(0, 4), reroll: keepReroll || 2, scrap: false, sel: null, msg: '' };
 }
@@ -692,8 +753,8 @@ function shop() {
     <section class="bz-offers">${S.offers.map((o, i) => {
       if (!o) return `<div class="offer sold"><b>Sold</b></div>`;
       const d = defOf(o), me = owned(o), L = me ? me.lv + 1 : 1, cost = priceOf(o);
-      return `<div class="offer ${o.kind}">
-        <span class="tag">${o.kind === 'p' ? 'Power' : 'Ability'}${me ? ' · level ' + L : ''}</span>
+      return `<div class="offer ${o.kind}${d.rare ? ' rare' : ''}">
+        <span class="tag">${o.kind === 'p' ? 'Power' : d.rare ? 'Rare ability' : 'Ability'}${me ? ' · level ' + L : ''}</span>
         <img src="${iconOf(o)}" alt="">
         <b>${d.name}</b><small>${d.desc(L)}</small>
         <button data-act="buy" data-i="${i}" ${G.money < cost ? 'disabled' : ''}>${me ? 'Level up' : 'Buy'} $${cost}</button></div>`; }).join('')}</section>
@@ -741,7 +802,7 @@ const ACTS = {
         <section><h3>Your abilities</h3><div class="ablist">${[...G.abil.map(a => ({ kind: 'a', ...a })), ...G.pow.map(a => ({ kind: 'p', ...a }))].map(o =>
           `<p><b>${defOf(o).name} L${o.lv}</b> ${defOf(o).desc(o.lv)}</p>`).join('') || '<p>None yet. The Bazaar opens after each round.</p>'}</div></section>
         <section><h3>Your bag <span>${G.bag.length} pieces</span></h3>${bagHTML(false)}</section>
-        <p class="keys">10 chips a cell. Mult: Single ×1, Double ×3, Triple ×6, Quad ×10, Quint ×15. Each clearing drop in a row adds +1 mult.</p>
+        <p class="keys">10 chips a cell. Mult: Single ×1, Double ×3, Triple ×6, Quad ×10, Quint ×15. Each clearing drop in a row adds +1 mult. Three in a row is Fever: ×2 until a drop clears nothing. A Spin (the last move was a turn and the piece is wedged) adds +4 mult a line. An All Clear is ×3. Every whole target past the first pays $1, up to $5.</p>
         <div class="foot">${fxBtn()}<button class="primary" data-act="pause">Back to the well</button></div>`); }
     else if (mode === 'paused') { $('#overlay').hidden = true; mode = 'play'; last = 0; }
   },
@@ -771,8 +832,8 @@ function hud() {
   document.querySelectorAll('[data-pw]').forEach(b => { const i = +b.dataset.pw, me = G.pow[i];
     b.innerHTML = pw(i); b.disabled = !me || !R || !(R.charge[me.id] > 0); b.classList.toggle('none', !me); });
   if (!R) return;
-  $('#score').textContent = fmt(R.score); $('#target').textContent = fmt(R.target);
-  $('#prog').style.width = Math.min(100, 100 * R.score / R.target) + '%';
+  $('#target').textContent = fmt(R.target);          // the score itself counts up in drawFx
+  $('#fever').hidden = !(R.combo >= 3 && (mode === 'play' || mode === 'tally'));
   $('#drops').textContent = R.drops; $('#skips').textContent = R.skips;
   const nx = R.pile[R.pile.length - 1];
   $('#next').innerHTML = R.boss === 'fog' ? '<span class="empty">Hidden</span>' : nx ? pieceSVG(nx, 12) : '';
@@ -828,7 +889,7 @@ function draw(now) {
 }
 
 /* ---------- psychedelia: plasma ground, pixel particles, shake ---------- */
-const FX = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, trip: 0, shake: 0, phase: 0, parts: [], texts: [] };
+const FX = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, trip: 0, shake: 0, phase: 0, parts: [], texts: [], flash: 0, shown: 0 };
 const pc = $('#plasma'), pctx = pc.getContext('2d'), PW = 112, PH = 72;
 pc.width = PW; pc.height = PH;
 const pimg = pctx.createImageData(PW, PH), PAL = new Uint8Array(768);
@@ -919,7 +980,7 @@ function fitPfx() {
   pframe = PFX.createFrame(pfc.width, pfc.height); pfImg = new ImageData(pfc.width, pfc.height);
 }
 function cast(name, x, y, opts) {
-  if (!pframe || (FX.calm && casts.length >= 2)) return;
+  if (!pframe || !PFX.fx[name] || (FX.calm && casts.length >= 2)) return;
   if (casts.length >= 10) casts.shift();
   const o = { ...opts }; if (typeof o.palette === 'string') o.palette = PFX.PAL[o.palette];
   casts.push(PFX.createFx(PFX.fx[name], { x: Math.round(x / PS), y: Math.round(y / PS), seed: 1 + rnd(9999), ...o }));
@@ -958,6 +1019,13 @@ function drawFx(dt) {
     fctx.fillStyle = '#12061f'; fctx.fillText(t.text, Math.round(t.x / FS) + 1, Math.round(t.y / FS) + 1);
     fctx.fillStyle = `hsl(${(NOW * .5) % 360} 100% 72%)`; fctx.fillText(t.text, Math.round(t.x / FS), Math.round(t.y / FS));
   }
+  if (FX.flash > 0 && !FX.calm) { fctx.fillStyle = `rgba(255,255,255,${(FX.flash * .4).toFixed(3)})`; fctx.fillRect(0, 0, fxc.width, fxc.height); }
+  FX.flash = Math.max(0, FX.flash - s * 3.5);
+  if (R && R.score !== undefined && $('#score')) {          // the score runs up to its new value instead of jumping
+    FX.shown += (R.score - FX.shown) * Math.min(1, dt / 140); if (Math.abs(R.score - FX.shown) < 1) FX.shown = R.score;
+    $('#score').textContent = fmt(FX.shown); $('#prog').style.width = Math.min(100, 100 * FX.shown / R.target) + '%';
+  }
+  if (R && R.combo >= 3 && mode === 'play') FX.trip = Math.max(FX.trip, .85);   // Fever keeps the whole screen hot
   FX.trip = Math.max(0, FX.trip - s * .1);
   FX.shake = Math.max(0, FX.shake - s * 26);
   const k = FX.calm ? 0 : FX.shake;
@@ -1023,6 +1091,12 @@ function sfx(name, a = 0) {
     case 'win':    run(60, [0, 4, 7, 12, 16, 19, 24], .08, .35, 'square', .2); break;
     case 'lose':   run(55, [12, 8, 5, 0, -4], .16, .4, 'sawtooth', .2); break;
     case 'boss':   tone(55, t, 1.2, 'sawtooth', .4, B, 41); break;
+    case 'spin':   tone(300, t, .25, 'square', .2, B, 1200); tone(600, t + .05, .2, 'square', .14, B, 2400); break;
+    case 'fever':  run(64, [0, 7, 12, 19, 24, 31], .05, .25, 'sawtooth', .16); hiss(t, .6, .25, B, 4000); break;
+    case 'chain':  tone(180, t, .35, 'triangle', .6, B, 90); run(67, [0, 5, 12], .06, .2, 'square', .14); break;
+    case 'jackpot': for (let i = 0; i < 8; i++) tone(hz(i % 2 ? 80 : 76), t + i * .06, .08, 'square', .18, B);
+                   run(72, [0, 4, 7, 12, 16, 19, 24], .07, .4, 'triangle', .22); break;
+    case 'allclear': run(60, [0, 4, 7, 11, 14, 19, 23, 26, 31, 36], .05, .5, 'triangle', .22); break;
   }
 }
 // Music is a 64-step loop written as rules, not notes. Each ante has its own scale and key, the tempo climbs
@@ -1157,8 +1231,8 @@ function simRun(o) {
     let drops = 24 + 5 * lvl('crew') - (boss === 'drought' ? 6 : 0), score = 0, combo = 0, pile = [], wonAt = -1, dead = false, over = 0, clears = [0, 0, 0, 0, 0, 0];
     const charge = Object.fromEntries(G.pow.map(p => [p.id, p.lv]));
     R = { boss, W, grid, drops, charge };
-    const award = (rows, n, card, after) => {
-      const ev = { n, rows, cells: rows.flat().filter(Boolean), over, size: card ? SHAPES[card.shape].cells.length : 99, shape: card && card.shape,
+    const award = (rows, n, card, after, chain = 0) => {
+      const ev = { n, rows, cells: rows.flat().filter(Boolean), over, chain, size: card ? SHAPES[card.shape].cells.length : 99, shape: card && card.shape,
         combo: card ? combo : 0, dropsLeft: drops, W, empty: after.every(r => r.every(c => !c)), height: after.filter(r => r.some(Boolean)).length };
       over = 0; const res = computeScore(ev); score += res.total; G.money += res.money; G.best = Math.max(G.best, res.total); clears[n]++;
     };
@@ -1168,14 +1242,23 @@ function simRun(o) {
       if (!best) { dead = true; break; }
       if (best.rows.length >= 2 && charge.overdrive > 0 && !over) { over = 3; charge.overdrive--; }
       grid = best.g; drops--;
-      if (best.rows.length) { combo++; award(best.rows, Math.min(5, best.rows.length), card, grid); } else combo = 0;
+      if (best.rows.length) {
+        combo++; award(best.rows, Math.min(5, best.rows.length), card, grid);
+        for (let k = 1; lvl('landslide'); k++) {                       // chain reactions, as in tally()
+          const s = slide(grid, W); if (!s.moved) break;
+          const more = fullRows(s.grid); grid = s.grid; if (!more.length) break;
+          const rows = more.map(i => grid[i]); grid = grid.filter((_, i) => !more.includes(i));
+          while (grid.length < H) grid.unshift(Array(W).fill(null));
+          award(rows, Math.min(5, rows.length), null, grid, k);
+        }
+      } else combo = 0;
       if (charge.detonate > 0 && grid[H - 2].some(Boolean)) { const rows = [grid[H - 2], grid[H - 1]]; grid = [Array(W).fill(null), Array(W).fill(null), ...grid.slice(0, H - 2)]; charge.detonate--; award(rows, 2, null, grid); }
       if (score >= target && wonAt < 0) { wonAt = drops; if (!o.carryOn) break; }
     }
     const won = wonAt >= 0;
     log.push({ ante: G.ante, stage: G.stage, target, score, won, dead, money: G.money, clears });
     if (!won && !o.carryOn) break;
-    G.money += [3, 4, 5][G.stage] + Math.min(4, Math.floor(Math.max(0, wonAt) / 3)) + Math.min(5, Math.floor(G.money / 5));
+    G.money += [3, 4, 5][G.stage] + Math.min(4, Math.floor(Math.max(0, wonAt) / 3)) + Math.min(5, Math.floor(G.money / 5)) + Math.min(5, Math.max(0, Math.floor(score / target) - 1));
     if (G.stage === 2 && G.ante === 8) break;
     if (G.stage === 2) { G.ante++; G.stage = 0; G.boss = pickBoss(G.ante); } else G.stage++;
     rollShop(); simBuy(o.buy || 'any');
