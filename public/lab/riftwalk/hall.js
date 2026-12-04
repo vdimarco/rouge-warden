@@ -134,7 +134,7 @@ export const frameRing = frameGrid;
 // size in metres and where its screen sits on it (the screen leans back by `lean` radians). The curve's radius is the
 // smallest from `radius` up to `most` at which the whole row fits the view across, so on a wide screen every cabinet
 // is in view at once; a tall screen gets the widest radius, and the arrows turn along the row.
-export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 2.4, most: 4.2 };
+export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 3.2, most: 4.2 };
 export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }) {
   const n = Math.max(0, count), out = []; if (!n) return out;
   const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect), w = CABINET.width;
