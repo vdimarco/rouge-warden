@@ -55,7 +55,7 @@ The game SHALL provide a side view (tier A), a top down view (tier B) and a 3D v
 - **THEN** the hero keeps its colours and shape, and the pixel size, outline and bloom style stay the same
 
 ### Requirement: The descent is the shrink transition
-When the player uses a print port, the game SHALL play the descent: one continuous log-scale zoom into a feature on screen, of about 3 seconds. The hero SHALL keep its size on screen while the world grows. A ruler SHALL show the real scale and count down. The view SHALL swap with no full-screen flash: the next tier SHALL show before the swap in a window on the surface under the hero, and the hero SHALL be printed again part by part from the feet up. A card SHALL show the new tier and its size. The zoom hops SHALL be 20x (tier A to B) and 10x (tier B to C) in carrier size, from `SCALE.md`. The 30 tick dither dissolve alone SHALL NOT be used for a tier change in normal play.
+When the player uses a print port, the game SHALL play the descent. The descent SHALL be one continuous log-scale zoom into a feature on screen, of about 3 seconds. The hero SHALL keep its size on screen while the world grows. A ruler SHALL show the real scale and count down. A card SHALL show the new tier and its size.
 
 #### Scenario: First shrink
 - **WHEN** the player uses port P1 with `shrink_1`
@@ -76,6 +76,33 @@ When the player uses a print port, the game SHALL play the descent: one continuo
 #### Scenario: Repeat shrink
 - **WHEN** the player has used a print port before and presses skip
 - **THEN** the scene ends within 0.5 seconds and the new view is ready
+
+### Requirement: The descent swaps the view with no flash
+During the descent, the view SHALL swap to the next tier with no full-screen flash. The next tier SHALL show in a window on the surface under the hero before the swap. The game SHALL print the hero again part by part from the feet up.
+
+#### Scenario: Window opens before the swap
+- **WHEN** the descent zooms in toward the next tier
+- **THEN** a window under the hero shows the next tier before the palette changes
+- **AND** the window grows to the whole screen, and no frame shows a full-screen flash
+
+#### Scenario: Hero is printed again
+- **WHEN** the view has swapped to the next tier
+- **THEN** the hero appears part by part from the feet up
+
+### Requirement: Descent zoom hops follow the carrier scale
+The descent SHALL zoom by the carrier size hops in `SCALE.md`: 20x from tier A to tier B and 10x from tier B to tier C. The game SHALL NOT use the 30 tick dither dissolve alone for a tier change in normal play.
+
+#### Scenario: Tier A to tier B
+- **WHEN** the player shrinks from tier A to tier B
+- **THEN** the carrier grows 20x on screen during the zoom
+
+#### Scenario: Tier B to tier C
+- **WHEN** the player shrinks from tier B to tier C
+- **THEN** the carrier grows 10x on screen during the zoom
+
+#### Scenario: No dissolve-only tier change
+- **WHEN** the player changes tier in normal play
+- **THEN** the game plays the descent zoom, and a dither dissolve alone does not replace it
 
 ### Requirement: Graphics recovery
 The game SHALL survive a lost WebGL context and a resize.

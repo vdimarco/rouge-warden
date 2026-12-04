@@ -8,7 +8,29 @@ The game SHALL simulate at 60 Hz and render interpolated. Input SHALL be read on
 - **THEN** the simulation speed is the same as at 60 Hz and motion looks smooth
 
 ### Requirement: Side controller feel
-The hero is about 34 px tall with a collider of about 14 x 28 px (audit A2). It SHALL run at about 5.6 body heights per second (about 190 px/s), jump about 2 body heights with a held jump (64 to 68 px), and cut the jump on release. It SHALL have 6 frames of coyote time, a 6 frame jump buffer, one air hop, and a slip-roll of 24 frames with i-frames on ticks 3 to 15. The exact numbers are set by the physics retune and written in `public/hairline/engine/API.md`. Until the retune lands, the code has the old values for a 24 px hero (135 px/s, 48 px).
+The side-view hero SHALL run, jump, hop once in the air and slip-roll with the feel that audit A2 sets. A held jump SHALL go higher than a tapped jump, and a release SHALL cut the jump. The game SHALL accept a jump a short time after a ledge and a press a short time before landing. The physics retune sets the exact numbers and writes them in `public/hairline/engine/API.md`.
+
+#### Scenario: Hero size and run speed
+- **WHEN** the player holds right on flat ground
+- **THEN** the hero, about 34 px tall with a collider of about 14 x 28 px, runs at about 5.6 body heights per second (about 190 px/s)
+
+#### Scenario: Held jump height
+- **WHEN** the player holds jump from the floor
+- **THEN** the hero rises about 2 body heights (64 to 68 px)
+- **AND** the jump stops rising when the player releases jump
+
+#### Scenario: Jump timing windows
+- **WHEN** the player presses jump up to 6 frames after the hero leaves a ledge, or up to 6 frames before the hero lands
+- **THEN** the hero jumps
+
+#### Scenario: Air hop and slip-roll
+- **WHEN** the hero is in the air after a jump and the player presses jump again
+- **THEN** the hero hops one time and cannot hop again before landing
+- **AND** a slip-roll lasts 24 frames, and the hero cannot take damage on ticks 3 to 15 of it
+
+#### Scenario: Values before the retune
+- **WHEN** the physics retune has not landed
+- **THEN** the code uses the old values for a 24 px hero (135 px/s run, 48 px jump)
 
 #### Scenario: Ledge jump
 - **WHEN** the hero steps off a ledge and presses jump 5 frames later
