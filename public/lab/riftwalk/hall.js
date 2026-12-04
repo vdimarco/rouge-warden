@@ -128,6 +128,29 @@ export function frameGrid(count, eye = 1.4, view = { aspect: 16 / 9, fov: 62 }) 
 }
 // The old name: a single row was the first layout.
 export const frameRing = frameGrid;
+
+// A world with no machines of its own can have cabinets built into it (the Cottage meadow): wooden arcade cabinets in
+// a curve in front of the visitor, each turned to face them, with a game on its screen. CABINET holds the cabinet's
+// size in metres and where its screen sits on it (the screen leans back by `lean` radians). The curve's radius is the
+// smallest from `radius` up to `most` at which the whole row fits the view across, so on a wide screen every cabinet
+// is in view at once; a tall screen gets the widest radius, and the arrows turn along the row.
+export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 2.4, most: 4.2 };
+export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }) {
+  const n = Math.max(0, count), out = []; if (!n) return out;
+  const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect), w = CABINET.width;
+  const span = R => (n - 1) * (w + CABINET.gap) / R / 2 + Math.atan(w / 2 / R);
+  let R = CABINET.radius; while (R < CABINET.most && span(R) > half) R += 0.05;
+  const step = (w + CABINET.gap) / R, s = CABINET.screen, cl = Math.cos(s.lean), sl = Math.sin(s.lean);
+  for (let k = 0; k < n; k++) {
+    const heading = wrap((k - (n - 1) / 2) * step), d = direction(heading), toward = [-d.x, 0, -d.z], right = [-d.z, 0, d.x];
+    const base = [d.x * R, 0, d.z * R], front = s.z;   // the screen sits `front` metres toward the visitor from the cabinet's middle
+    const centre = [base[0] + toward[0] * front, s.y, base[2] + toward[2] * front];
+    // Leaning back: the screen's normal tilts up, and its up tilts away from the visitor.
+    const normal = [toward[0] * cl, sl, toward[2] * cl], up = [-toward[0] * sl, cl, -toward[2] * sl];
+    out.push({ cabinet: { at: base, heading }, seat: k, heading, distance: R - front, centre, right, up, normal, width: s.width, height: s.height });
+  }
+  return out;
+}
 // The way out of a room: a rift ring at eye level, in a gap between the machines. The visitor arrives with the first
 // game in front, so the way back is behind them: the ring takes the gap with room for it that is nearest to straight
 // behind, and stands a little behind the machines beside it.
