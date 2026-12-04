@@ -27,6 +27,8 @@ import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
 import { PLAN_LENS, SOLID_CORES, SOLID_HATCHES } from '../content/rooms.js';
 import { canGrab, angleOf, heldBlock, fitOf } from '../content/scale.js';
+import { parseRoom } from '../phys/index.js';
+import { setSolidLook } from '../descent/world.js';
 import { makeWires, frameAt, keepView, layView, powerOf, hasSide, LENS_N } from '../content/lens.js';
 import { turnHero, nextAngle, VIEW_NAMES, spinFaces, spinX, spinPhi, TURN_TICKS } from '../content/turn.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
@@ -451,6 +453,9 @@ export async function boot() {
     // A hatch is 32 px wide: the hero is at it anywhere in its frame (DOOR_REACH), not only at its middle.
     for (const d of doorsHere()) if (nearSpot(cur, h, d, DOOR_REACH)) nearDoor = d;
     if (keyT > 0) { if (cooldown > 0) cooldown--; return; }
+    // A hero who is down (the death frames) or a run that has ended takes no puzzle key and no E: a drop or a hatch
+    // then would make the game again and bring the hero back with no Integrity.
+    if (game && (!game.hero.alive || game.run.status !== 'playing')) return;
     // The cooldown after an arrival holds back E (doors, hatches, ports) only. The puzzle key (turn, lens, lift) works
     // at once, so a lift pressed just after a hatch is not lost.
     if (stepTurn() || stepLens() || stepCore()) { if (cooldown > 0) cooldown--; return; }
@@ -665,11 +670,12 @@ export async function boot() {
 
   // Round 15 c: the small core fits the slot of the Gate Deck: the gate sinks into the deck.
   function openGate() {
-    keepRun();
     ctx.save.progress.items[CORE().mark] = true; store.write();
     core3.block = null; core3.held = false; core3.fit = 'fits'; msg = null;
     views.solid.setGate(true);
-    makeGame('solid');
+    // The gate's tiles go empty in place (the tile world reads them live). The game is not made again, so the foes
+    // keep their health and a dead foe stays dead.
+    if (game) game.room.tiles.set(parseRoom(solidPlaneRoom(rooms.solid, true)).tiles);
     setTouchTurn();
     if (full) ui.banner('THE GATE OPENS', '#3fe0ff', 'CORE');
     core.events.emit('core:fit', { gate: true });
@@ -696,6 +702,13 @@ export async function boot() {
     const hp = spotScreen(from, views[from].hero()), cam = views[from].camera;
     const start = [Math.round(hp.x - cam.x), Math.round(hp.y - cam.y)];
     // The room fades into the descent. The descent has no room, so it has no room shadows.
+    // The descent draws the solid deck the hero leaves or lands on, as it is now (descent/world.js setSolidLook).
+    if (from === 'solid' || to === 'solid') {
+      const arrive = to === 'solid' ? (PORTS.solid.find((p) => p.id === port.id) || {}) : {};
+      const room = to === 'solid' ? (full && arrive.room ? arrive.room : (full ? rooms.solid : 'demo_solid')) : rooms.solid;
+      const items = (ctx.save.progress && ctx.save.progress.items) || {};
+      setSolidLook({ room, awake: !full || !!items[SOLID_CORES.demo_solid.mark], gate: !!items[SOLID_CORES.solid_gate.mark] });
+    }
     transitions.start(() => {
       renderer.setRoomSDF(null);
       const plan = player.start(from, to, { seed: core.rng.seed, seen: ctx.save.hops, start, onDone: (info) => endDescent(port, info) });

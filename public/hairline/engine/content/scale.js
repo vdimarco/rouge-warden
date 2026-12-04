@@ -38,14 +38,35 @@ export function angleOf(block, hx, hy) {
   return block.s / Math.max(NEAR, Math.hypot(block.x - hx, block.y - hy));
 }
 
+// True when the square footprint of side s at (x, y) is clear of every blocked point. It samples a 2 px grid (the
+// tile size of the floor plane) inset by `TOUCH`, so a face may touch a wall by that much.
+const TOUCH = 1;
+export function footprintClear(x, y, s, blocked) {
+  const h = s / 2 - TOUCH;
+  if (h <= 0) return !blocked(x, y);
+  const n = Math.max(1, Math.ceil(h));          // samples every 2 px or closer
+  for (let j = 0; j <= n; j++) {
+    const py = y - h + (2 * h * j) / n;
+    for (let i = 0; i <= n; i++) if (blocked(x - h + (2 * h * i) / n, py)) return false;
+  }
+  return true;
+}
+
 // Where a held block of `angle` is: its far side touches the end of the line of sight, and its side is angle times
 // the distance from the eye to its middle. So c = depth - s / 2 and s = angle * c, which gives
 // c = depth / (1 + angle / 2). A clamped size moves the block so its far side still touches.
+// The ray finds the first wall on the line of sight only. On a diagonal facing, or beside a wall, the square can
+// still cut into a wall or hang off the deck, so the block comes back toward the eye (keeping its angle, and as close
+// as 2 px when the hero stands against a wall) until its whole footprint is clear.
 export function heldBlock(angle, hx, hy, facing8, blocked, out = { x: 0, y: 0, s: 0, depth: 0 }) {
   const depth = sightDepth(hx, hy, facing8, blocked), d = dirOf(facing8);
+  const sizeAt = (c) => Math.min(SCALE_MAX, Math.max(SCALE_MIN, angle * c));
   let c = Math.max(NEAR, depth / (1 + angle / 2));
   let s = angle * c;
-  if (s < SCALE_MIN || s > SCALE_MAX) { s = Math.min(SCALE_MAX, Math.max(SCALE_MIN, s)); c = Math.max(NEAR, depth - s / 2); }
+  if (s < SCALE_MIN || s > SCALE_MAX) { s = sizeAt(c); c = Math.max(NEAR, depth - s / 2); }
+  while (c > 2 && !footprintClear(hx + d.x * c, hy + d.y * c, s, blocked)) { c = Math.max(2, c - 1); s = sizeAt(c); }
+  // At the nearest point (the hero's face against a wall or a corner) the block shrinks until it fits.
+  while (s > SCALE_MIN && !footprintClear(hx + d.x * c, hy + d.y * c, s, blocked)) s = Math.max(SCALE_MIN, s - 1);
   out.x = hx + d.x * c; out.y = hy + d.y * c; out.s = s; out.depth = depth;
   return out;
 }

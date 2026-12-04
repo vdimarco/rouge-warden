@@ -472,13 +472,61 @@ export function createSolidView() {
 
   // The Gate Deck's fence: steel plates across the deck, and the gate in its middle. A shut gate is a dark teal plate
   // with a red lamp on its near face. An open gate has sunk: a dark slot in the deck with cyan edges.
+  // Round 15 c (review): a long, thin plate (the fence and the gate) is cut into x slices of at most SLICE px, each
+  // with its own depth key. One key for a 36 x 12 plate draws it over a hero who stands in front of its ends. A slice
+  // shorter than the plate's depth sorts right: over a hero behind it, under a hero in front of it. The shape is
+  // the same plate: its top is clipped, so no seam or notch shows between two slices.
+  const SLICE = 8;
+  // Clip a convex polygon of [x, z] points to a <= x <= b (two passes of Sutherland-Hodgman).
+  function clipX(pts, a, b) {
+    let p = pts;
+    for (const [lim, keep] of [[a, (x) => x >= a - 1e-6], [b, (x) => x <= b + 1e-6]]) {
+      const o = [];
+      for (let i = 0; i < p.length; i++) {
+        const u = p[i], v = p[(i + 1) % p.length];
+        if (keep(u[0])) o.push(u);
+        if (keep(u[0]) !== keep(v[0])) { const t = (lim - u[0]) / (v[0] - u[0]); o.push([lim, u[1] + t * (v[1] - u[1])]); }
+      }
+      p = o;
+    }
+    return p;
+  }
+  function stripPlate(out, b, o) {
+    const { x0, x1, y0, z0, z1 } = b, y1 = y0 + b.h, c = o.cut ?? CUT, rm = o.rim ?? 2;
+    const [ramp0, top, rim, left, right, corner] = LOOKS[o.look];
+    const ramp = o.dim ? dim(ramp0) : ramp0;
+    const ex = { mask: o.mask || PLATE_MASK, material: o.material ?? 1, height: Math.min(63, Math.max(0, -y0)) };
+    const oct = (g) => [[x0 + g + c, z0 + g], [x1 - g - c, z0 + g], [x1 - g, z0 + g + c], [x1 - g, z1 - g - c],
+      [x1 - g - c, z1 - g], [x0 + g + c, z1 - g], [x0 + g, z1 - g - c], [x0 + g, z0 + g + c]];
+    const n = Math.max(1, Math.ceil((x1 - x0) / SLICE)), L = (x1 - x0) / n, keys = [];
+    for (let i = 0; i < n; i++) {
+      const a = x0 + i * L, e = a + L, key = Math.round(4 * ((a + e) / 2 + (z0 + z1) / 2));
+      keys.push(key);
+      const cap = (g, step) => { const q = clipX(oct(g), a, e); if (q.length >= 3) convex(out, q.map(([x, z]) => P(x, y0, z)), ramp, step, key, ex); };
+      cap(0, rim);
+      if (x1 - x0 > rm * 2 + c * 2 + 2) cap(rm, top);
+      const fa = Math.max(a, x0 + c), fb = Math.min(e, x1 - c), last = i === n - 1;
+      const bands = [[y0, y1, [left, corner, right]], [y0, y0 + 1, [rim, rim, left + 1]]];
+      if (b.h >= 8) bands.push([y1 - 2, y1, [left - 1, left, right - 1]]);
+      for (const [ya, yb, st] of bands) {
+        if (fb > fa) faceZ(out, fa, fb, ya, yb, z1, ramp, st[0], key, ex);
+        if (last) {
+          poly(out, [P(x1 - c, ya, z1), P(x1, ya, z1 - c), P(x1, yb, z1 - c), P(x1 - c, yb, z1)], ramp, st[1], key, ex);
+          faceX(out, x1, z0 + c, z1 - c, ya, yb, ramp, st[2], key, ex);
+        }
+      }
+    }
+    return (x) => keys[Math.min(n - 1, Math.max(0, Math.floor((x - x0) / L)))];
+  }
+
   function buildFence(out) {
     for (const b of room.boxes) {
       const box = { x0: b.x, x1: b.x + b.w, z0: b.z, z1: b.z + b.d, y0: b.y, h: b.h };
-      if (b.id.startsWith('fence')) plate(out, box, { look: 'pad', material: 40, cut: 2 });
+      if (b.id.startsWith('fence')) stripPlate(out, box, { look: 'pad', material: 40, cut: 2 });
       else if (b.id === 'gate') {
         if (!gateOpen) {
-          const key = plate(out, box, { look: 'teal', material: 41, cut: 2, dim: true });
+          const keyAt = stripPlate(out, box, { look: 'teal', material: 41, cut: 2, dim: true });
+          const key = keyAt((box.x0 + box.x1) / 2);
           const [px, py] = P((box.x0 + box.x1) / 2, box.y0 + 7, box.z1);
           out.push({ type: 'rbox', x: Math.round(px), y: Math.round(py), w: 6, h: 3, r: 1, ramp: ['#3a1d10', '#6b3216', '#ff5a2a', '#ffd36b'], step: B(5), normalMode: 'flat', mask: 'noshadow', z: key + 2, emissive: { color: '#ff5a2a', k: 0.6 }, id: 'gateLamp' });
         } else {

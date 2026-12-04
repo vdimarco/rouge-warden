@@ -1,7 +1,7 @@
 // Round 15: size by distance in the solid zone (engine/content/scale.js) and the core puzzle of the solid room.
 // Node only. Run: node qa/hairline/game.scale.test.mjs
 import assert from 'node:assert/strict';
-import { dirOf, sightDepth, canGrab, angleOf, heldBlock, fitOf, SCALE_MIN, SCALE_MAX, GRAB_REACH } from '../../public/hairline/engine/content/scale.js';
+import { dirOf, sightDepth, canGrab, angleOf, heldBlock, fitOf, footprintClear, SCALE_MIN, SCALE_MAX, GRAB_REACH } from '../../public/hairline/engine/content/scale.js';
 import { ROOMS, SOLID_CORE, SOLID_CORES, SOLID_HATCHES } from '../../public/hairline/engine/content/rooms.js';
 import { parseRoom } from '../../public/hairline/engine/phys/index.js';
 import { PORTS } from '../../public/hairline/engine/views/common.js';
@@ -116,7 +116,35 @@ const blocked = (x, y) => x < 0 || y < 0 || x >= PW || y >= PH || (x >= stack.x0
   ok(`gate deck: P2 lands here; the core (${block.s} px) is far too big for the slot (${socket.min} to ${socket.max}); ${lifts} lift spots, each with a band of ${worst} to ${best} px close to the gate where it fits; the hatch is reached only through the open gate`);
 }
 
-// ---- 4. The mark of the woken stack is kept in the save.
+// ---- 4. The held square never cuts into a wall or hangs off the deck, on any facing (the review found the ray alone
+// let a diagonal or sideways sight bury the block in the stack, the fence or the edge).
+{
+  const R = ROOMS.solid_gate;
+  const gb = R.boxes.filter((b) => b.id !== 'slab').map((b) => ({ x0: b.x + OX, x1: b.x + b.w + OX, y0: b.z + OZ, y1: b.z + b.d + OZ }));
+  const gateBlocked = (x, y) => x < 0 || y < 0 || x >= PW || y >= PH || gb.some((b) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
+  // A strict check, with no touch allowance beyond the 1 px the rule allows: the square inset by 1 px is clear.
+  let n = 0;
+  for (const [name, bl] of [['stack', blocked], ['gate', gateBlocked]]) {
+    for (let hy = 4; hy < PH; hy += 6) for (let hx = 4; hx < PW; hx += 6) {
+      let body = true; for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (bl(hx + dx, hy + dy)) body = false;
+      if (!body) continue;  // the hero's body (16 px) does not fit here
+      for (let f = 0; f < 8; f++) for (const a of [0.2, 0.6, 1, 1.4, 3, 5]) {
+        const b = heldBlock(a, hx, hy, f, bl);
+        assert.ok(footprintClear(b.x, b.y, b.s, bl), `${name}: hero (${hx},${hy}) facing ${f} angle ${a}: block (${b.x.toFixed(1)},${b.y.toFixed(1)}) s ${b.s.toFixed(1)} cuts into a wall`);
+        n++;
+      }
+    }
+  }
+  // The review's cases: the Stack Deck, east under the stack, north-west toward it, and north-west at the top edge.
+  for (const [a, hx, hy, f] of [[1, 10, 196, 0], [1, 90, 260, 5], [5, 70, 60, 5]]) {
+    const b = heldBlock(a, hx, hy, f, blocked);
+    assert.ok(b.x - b.s / 2 >= -1 && b.x + b.s / 2 <= PW + 1 && b.y - b.s / 2 >= -1, 'on the deck');
+    assert.ok(!(b.x + b.s / 2 > stack.x0 + 1 && b.x - b.s / 2 < stack.x1 - 1 && b.y + b.s / 2 > stack.y0 + 1 && b.y - b.s / 2 < stack.y1 - 1), 'out of the stack');
+  }
+  ok(`footprint: ${n} held blocks over both decks, all eight facings and six angles; none cuts into the stack, the fence, the gate or the edge`);
+}
+
+// ---- 5. The mark of the woken stack is kept in the save.
 {
   const p = QUEST.emptyProgress();
   p.items[QUEST.SIZED] = true;

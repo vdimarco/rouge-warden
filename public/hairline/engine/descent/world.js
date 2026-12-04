@@ -21,6 +21,7 @@ import { SCALE, SCREEN, LEAD_IN, TIERS } from './scale.js';
 import { windowFor, NO } from './project.js';
 import { ramp } from './colors.js';
 import { PLAN, SOLID, solidArrival } from './target.js';
+import { ROOMS } from '../content/rooms.js';
 
 const DISC = Object.freeze({ flat: true });
 
@@ -584,6 +585,14 @@ const TEAL_AT = SOLID.layers.findIndex((l) => l[1] === 'teal');
 const STACK_MAT = { brass: 'brass', copper: 'plate', teal: 'fin', glow: 'accent', cap: 'stackGold', gold: 'stackGold' };
 // Round 6 (views/solid.js): the plates over the teal sheet and the cap are gold, the teal sheet is a bright teal.
 const GOLD_BOX = bo(-1, 2, 0, 5, 1, 0), TEAL_BOX = bo(-1, 2, 0, 5, 2, 1);
+// Round 15 c (review): the descent lands on the deck the hero arrives on, as it looks then. P2 lands on the Gate
+// Deck (a fence and a gate, no stack), and the Stack Deck sleeps (dark glass, no pool) until its core fits. The shell
+// sets this before a descent to the solid zone, so the last frame of the hop is the first frame of the room.
+const solidLook = { room: 'demo_solid', awake: true, gate: false };
+export function setSolidLook(o = {}) {
+  solidLook.room = o.room || 'demo_solid'; solidLook.awake = o.awake !== false; solidLook.gate = !!o.gate;
+}
+const hasStack = () => solidLook.room === 'demo_solid';
 export function buildSolid(P, cam, st, seed, lb = 0, print = 1) {
   const s = cam.s, px = KX / s;
   const X = SX, Y = SY, Z = SZ;
@@ -591,13 +600,21 @@ export function buildSolid(P, cam, st, seed, lb = 0, print = 1) {
   P.floorZ = 0;
   // The slab: the deck on top, the long side toward the camera.
   { P.k = P.boxBegin('brass', lb, bo(-1, 2, RECV, 6, 1, 1)); P.D[P.k] = X(sl.x0); P.D[P.k + 1] = X(sl.x1); P.D[P.k + 2] = Y(sl.z0); P.D[P.k + 3] = Y(sl.z1); P.D[P.k + 4] = Z(-sl.h); P.D[P.k + 5] = 0; P.boxEnd(); }
-  // The stack: plates from the deck up. Glow layers are set back and lit.
+  // The stack: plates from the deck up. Glow layers are set back and lit (dark while the stack sleeps).
   let h = 0;
-  for (let k = 0; k < SOLID.layers.length; k++) {
+  if (hasStack()) for (let k = 0; k < SOLID.layers.length; k++) {
     const L = SOLID.layers[k], g = L[2], h1 = h + L[0], kind = L[1] === 'copper' && k > TEAL_AT ? 'gold' : L[1];
-    const o = kind === 'glow' ? (print >= 1 ? bo(-1, 3, NOL, 0, 2, 2, 2, glowK(0.6, px)) : bo(-1, 0, NOL, 0, 0, 0)) : kind === 'teal' ? TEAL_BOX : kind === 'brass' ? bo(-1, 2, 0, 5, 1, 0) : kind === 'gold' || kind === 'cap' ? GOLD_BOX : bo(-1, 3, 0, 5, 2, 1);
+    const lit = print >= 1 && solidLook.awake;
+    const o = kind === 'glow' ? (lit ? bo(-1, 3, NOL, 0, 2, 2, 2, glowK(0.6, px)) : bo(-1, 0, NOL, 0, 0, 0)) : kind === 'teal' ? TEAL_BOX : kind === 'brass' ? bo(-1, 2, 0, 5, 1, 0) : kind === 'gold' || kind === 'cap' ? GOLD_BOX : bo(-1, 3, 0, 5, 2, 1);
     { P.k = P.boxBegin(STACK_MAT[kind], lb + 3 + k * 0.01, o); P.D[P.k] = X(sk.x0 - g); P.D[P.k + 1] = X(sk.x1 + g); P.D[P.k + 2] = Y(sk.z0 - g); P.D[P.k + 3] = Y(sk.z1 + g); P.D[P.k + 4] = Z(h); P.D[P.k + 5] = Z(h1); P.boxEnd(); }
     h = h1;
+  }
+  // The Gate Deck: the fence (dark steel) and the gate (dim teal while shut; gone, a dark slot, when open).
+  if (!hasStack()) for (const b of (ROOMS[solidLook.room] || { boxes: [] }).boxes) {
+    if (b.id === 'slab') continue;
+    const gate = b.id === 'gate';
+    if (gate && solidLook.gate) { flat(P, X(b.x), X(b.x + b.w), Y(b.z), Y(b.z + b.d), 0, 'barrier', lb + 0.7, 0, false); continue; }
+    { P.k = P.boxBegin(gate ? 'fin' : 'barrier', lb + 3, gate ? bo(-1, 2, 0, 5, 1, 0) : bo(-1, 2, 0, 5, 1, 0)); P.D[P.k] = X(b.x); P.D[P.k + 1] = X(b.x + b.w); P.D[P.k + 2] = Y(b.z); P.D[P.k + 3] = Y(b.z + b.d); P.D[P.k + 4] = Z(0); P.D[P.k + 5] = Z(-b.y); P.boxEnd(); }
   }
   solidStructure(P, X, Y, Z, lb, px);
   if (print > 0) {
@@ -625,7 +642,7 @@ function solidStructure(P, X, Y, Z, lb, px) {
     if (px >= 0.7) for (let a = 0; a < 4; a++) { const x = a & 1 ? sl.x1 - 6 : sl.x0 + 6, z = a & 2 ? z1 + 6 : z0 - 6; flat(P, X(x - 1), X(x + 1), Y(z - 1), Y(z + 1), 0, 'trace', lb + 0.35, 3, false); }
   }
   // The foot of the stack: a dark seat on the deck.
-  flat(P, X(sk.x0 - 10), X(sk.x1 + 10), Y(sk.z0 - 10), Y(sk.z1 + 10), 0, 'brass', lb + 0.25, 1, true);
+  if (hasStack()) flat(P, X(sk.x0 - 10), X(sk.x1 + 10), Y(sk.z0 - 10), Y(sk.z1 + 10), 0, 'brass', lb + 0.25, 1, true);
   // The wells in the long side of the slab (+x face) and in its near end (+z face): dark teal slots.
   for (let k = 0; k <= SOLID.seams.length; k++) {
     const z0 = (k ? SOLID.seams[k - 1] : sl.z0) + 8, z1 = (k < SOLID.seams.length ? SOLID.seams[k] : sl.z1) - 8, x = X(sl.x1) + 0.01;
@@ -640,7 +657,7 @@ function solidStructure(P, X, Y, Z, lb, px) {
   }
   // Bolts on the cap of the stack and posts on the side of the slab under each seam.
   const g = SOLID.layers[SOLID.layers.length - 1][2];
-  if (px >= 0.7) for (let q = 0; q < 8; q++) {
+  if (px >= 0.7 && hasStack()) for (let q = 0; q < 8; q++) {
     const a = q * Math.PI / 4, bx = (sk.x0 + sk.x1) / 2 + Math.round(Math.cos(a)) * (sk.x1 - sk.x0 + 2 * g - 10) / 2, bz = (sk.z0 + sk.z1) / 2 + Math.round(Math.sin(a)) * (sk.z1 - sk.z0 + 2 * g - 10) / 2;
     flat(P, X(bx - 1), X(bx + 1), Y(bz - 1), Y(bz + 1), Z(STACK_H) + 0.01, 'trace', lb + 4.1, 2, false);
   }
@@ -651,16 +668,18 @@ function solidDetail(P, cam, X, Y, Z, seed, lb, px, stackH) {
   const sl = SOLID.slab, sk = SOLID.stack;
   // The lit pool on the deck in front of the stack and the streak of light near the hero.
   const pl = SOLID.pool;
-  P.polyBegin('brass', lb + 0.2, 3, PZR);
-  for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4, r = Math.min(pl.r, sl.x1 - 3) ; P.v(X(pl.x + Math.cos(a) * r * 0.92), Y(pl.z + Math.sin(a) * pl.r), 0); }
-  P.polyEnd();
+  if (hasStack() && solidLook.awake) {
+    P.polyBegin('brass', lb + 0.2, 3, PZR);
+    for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4, r = Math.min(pl.r, sl.x1 - 3) ; P.v(X(pl.x + Math.cos(a) * r * 0.92), Y(pl.z + Math.sin(a) * pl.r), 0); }
+    P.polyEnd();
+  }
   const sr = SOLID.streak;
   for (let k = 0; k < sr.bands.length; k++) {
     const z0 = sr.z + sr.bands[k][0], z1 = z0 + sr.bands[k][1], a = sl.x0 + 3, b = sl.x1 - 3, sk2 = sr.skew / 2;
     { P.k = P.quadBegin('brass', lb + 0.2, 3, PZR); P.D[P.k] = X(a); P.D[P.k + 1] = Y(z0 - sk2); P.D[P.k + 2] = 0; P.D[P.k + 3] = X(b); P.D[P.k + 4] = Y(z0 + sk2); P.D[P.k + 5] = 0; P.D[P.k + 6] = X(b); P.D[P.k + 7] = Y(z1 + sk2); P.D[P.k + 8] = 0; P.D[P.k + 9] = X(a); P.D[P.k + 10] = Y(z1 - sk2); P.D[P.k + 11] = 0; P.quadEnd(); }
   }
   // Signal wires on the deck: cyan, lit.
-  for (let t = 0; t < SOLID.wires.length; t++) {
+  for (let t = 0; hasStack() && t < SOLID.wires.length; t++) {
     const w = SOLID.wires[t];
     for (let k = 0; k < w.length - 1; k++) {
       const ax = w[k][0], az = w[k][1], bx = w[k + 1][0], bz = w[k + 1][1], hx = ax === bx ? 1.5 : 0, hz = ax === bx ? 0 : 1.5;
@@ -678,7 +697,7 @@ function solidDetail(P, cam, X, Y, Z, seed, lb, px, stackH) {
   }
   // The cap of the stack: a lighter field inside its rim, and bolts.
   const g = SOLID.layers[SOLID.layers.length - 1][2];
-  { P.k = P.boxBegin('stackGold', lb + 4, bo(-1, 3, NOL | NOCAST)); P.D[P.k] = X(sk.x0 - g + 12); P.D[P.k + 1] = X(sk.x1 + g - 12); P.D[P.k + 2] = Y(sk.z0 - g + 12); P.D[P.k + 3] = Y(sk.z1 + g - 12); P.D[P.k + 4] = Z(stackH); P.D[P.k + 5] = Z(stackH + 0.5); P.boxEnd(); }
+  if (hasStack()) { P.k = P.boxBegin('stackGold', lb + 4, bo(-1, 3, NOL | NOCAST)); P.D[P.k] = X(sk.x0 - g + 12); P.D[P.k + 1] = X(sk.x1 + g - 12); P.D[P.k + 2] = Y(sk.z0 - g + 12); P.D[P.k + 3] = Y(sk.z1 + g - 12); P.D[P.k + 4] = Z(stackH); P.D[P.k + 5] = Z(stackH + 0.5); P.boxEnd(); }
   // Close up (hop 2): the brushed deck. Short dashes along the slab on an 8 px grid, near the hero.
   if (px >= 3) {
     const w = windowFor(cam, 0, 0, 1.05, W1);
