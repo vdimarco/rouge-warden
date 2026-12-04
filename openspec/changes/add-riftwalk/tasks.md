@@ -101,3 +101,12 @@ Games on the real screens, the Lab console, frames that fit one view, and the PS
 - [x] Visual QA in GPU Chrome on the real 150,000-splat worlds at 1280×720, 1280×800, 390×844 and 320×640: every world, the console stepping, Cottage paging, the arch exit.
 - [x] `qa/lab/riftwalk.test.mjs`: 7 pass (frame grid checked at four screen shapes). `qa/lab/riftwalk.e2e.mjs`: 14 pass (the console steps through all 22 Lab games; a phone shows 6 frames a page). The open house was not checked: RIFTWALK_PASSWORD was not set.
 - [ ] See the Lab console with the full-resolution Lab world. The sharp file did not swap in within three minutes in headless Chrome.
+
+Exact screens and readable names (the user: "make the labels readable in the PS1 look and also fix the placements, they need to be exact", "there's no titles"):
+- [x] Every machine screen shows its game's name, not only the one in view.
+- [x] Names draw in a pass of their own (camera layer 1) at full resolution over the retro look's small picture, so the PS1 and N64 looks never blur them.
+- [x] `qa/lab/riftwalk-measure.mjs`: finds each glass (flood fill and fitted edge lines, or corners read by hand from its face-on view for the Lab's busy monitors, `qa/lab/riftwalk-lab-corners.json`), takes the rectangle's directions from the picture's vanishing directions and only the depth from the splats, and writes centre, right, up (with the real tilt), normal, width and height.
+- [x] ASCII Scenes: 13 screens measured; the new portals' corners land within 1 to 6 px of the glass at 1600×900. The middle cabinet of the back wall was 10 cm off before.
+- [x] Lab: 9 screens measured (2 found, 7 read by hand), checked by eye on each screen's picture.
+- [x] `qa/lab/riftwalk.test.mjs`: screens may tilt back (up to 30°) with a square frame.
+- [x] The Lab's other monitors (the user: "add games to the other lab screens too"): six more screens measured the same way (wall-left, desk-wide, panel-grey, panel-dark, panel-red, side-white), 15 in all. Three tiny ones (a 5 cm desk readout, a 4 cm blue strip, a 9 cm gadget screen) are left out: a game cannot be read on them. A machine's name is sized to its screen (1.4 times its width, at least 28 cm), so the small panel screens keep their names apart.
