@@ -1,5 +1,5 @@
-// Touch controls: a left stick, four buttons (jump, attack, roll, use) and a pause button. Two more buttons
-// (flask, parry) are an option. The controls are DOM elements over the page, sized in CSS px, so a button is
+// Touch controls: a left stick, four buttons (jump, attack, roll, use) and a pause button. Three more buttons
+// (flask, parry, shoot) are an option. The controls are DOM elements over the page, sized in CSS px, so a button is
 // 44 CSS px or more on any canvas scale. They show on touch devices only.
 //
 // The game does not read the DOM: controls.state is plain data ({ left, right, up, down, jump, attack, roll,
@@ -11,14 +11,14 @@ import { glyphOf, textWidth } from './font.js';
 
 export const MIN_TARGET = 44;
 export const TOUCH_BUTTONS = Object.freeze(['jump', 'attack', 'roll', 'interact']);
-export const TOUCH_EXTRA = Object.freeze(['skill2', 'skill1']);
-const LABEL = { jump: 'JUMP', attack: 'HIT', roll: 'ROLL', interact: 'USE', skill1: 'PARRY', skill2: 'FLASK', pause: 'II' };
+export const TOUCH_EXTRA = Object.freeze(['skill2', 'skill1', 'shoot']);
+const LABEL = { jump: 'JUMP', attack: 'HIT', roll: 'ROLL', interact: 'USE', skill1: 'PARRY', skill2: 'FLASK', shoot: 'SHOOT', pause: 'II' };
 
 // Places in CSS px for a window of w x h (the safe area already taken off). Circles are { x, y, r } by centre,
 // the pause button is a square { x, y, w, h } by its top-left.
 //   portrait (h > w): the canvas is a band across the middle; the controls are in the free space under it.
 //   landscape: the controls lie over the lower corners of the picture.
-// opts.extra: also place the flask and parry buttons (48 px): a row over the four in landscape, a column between
+// opts.extra: also place the flask, parry and shoot buttons (48 px): a row over the four in landscape, a column between
 // the stick and the four in portrait.
 export function touchLayout(w, h, opts = {}) {
   const portrait = h > w, short = Math.min(w, h);
@@ -42,12 +42,14 @@ export function touchLayout(w, h, opts = {}) {
     if (portrait) {
       // Portrait has no room over the four buttons (the picture is there): the two go between the stick and the four.
       const ex = Math.round((m + 2 * sr + cx - s - r) / 2);
-      out.buttons.skill2 = { x: ex, y: cy - er - gap / 2, r: er };
-      out.buttons.skill1 = { x: ex, y: cy + er + gap / 2, r: er };
+      out.buttons.skill2 = { x: ex, y: cy - 2 * er - gap, r: er };
+      out.buttons.skill1 = { x: ex, y: cy, r: er };
+      out.buttons.shoot = { x: ex, y: cy + 2 * er + gap, r: er };
     } else {
       const ey = cy - s - r - gap - er;
       out.buttons.skill2 = { x: w - m - er, y: ey, r: er };
       out.buttons.skill1 = { x: w - m - er - 2 * er - gap, y: ey, r: er };
+      out.buttons.shoot = { x: w - m - er - 4 * er - 2 * gap, y: ey, r: er };
     }
   }
   return out;
@@ -97,7 +99,7 @@ const ON = ['#3fe0ff', 'rgba(63,224,255,0.28)'], OFF = ['#c9b79a', 'rgba(11,13,2
 //   controls.dispose()
 export function createTouchControls(opts = {}) {
   const win = opts.win || window, doc = win.document, root = opts.root || doc.body;
-  const state = { left: false, right: false, up: false, down: false, jump: false, attack: false, roll: false, interact: false, skill1: false, skill2: false, pause: false, ax: 0, ay: 0 };
+  const state = { left: false, right: false, up: false, down: false, jump: false, attack: false, roll: false, interact: false, skill1: false, skill2: false, shoot: false, pause: false, ax: 0, ay: 0 };
   let mode = opts.mode || 'auto', visible = false, lay = null, sawTouch = isTouchDevice(win);
   const names = opts.extra ? TOUCH_BUTTONS.concat(TOUCH_EXTRA) : TOUCH_BUTTONS;
 

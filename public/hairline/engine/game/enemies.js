@@ -32,6 +32,60 @@ export const ENEMIES = Object.freeze({
   }),
 });
 
+// Round 11 (user: "do all", the simple foes of a first cave): the first room's foes are simple kinds of two types.
+// They never wind up and never take the attack token. They hurt by touch (DAMAGE.stray_touch) and die in a few hits.
+//   killer_particle, simple: a stray particle. It bobs in a loop by its home and drifts at the hero it sees.
+//   hot_carrier, simple: a cold carrier. It sits on the floor and hops at the hero (side view; in the plan view it
+//   bobs as the particle does).
+export const STRAY = Object.freeze({
+  killer_particle: Object.freeze({ r: 6, hp: 20, sight: 140, lose: 240, drift: 42, bobX: 22, bobY: 9, back: 40, backSpeed: 70 }),
+  hot_carrier: Object.freeze({ r: 6, hp: 24, sight: 160, lose: 260, rest: 50, hopX: 85, hopY: 230, grav: 900, back: 30 }),
+});
+// Touch: a fresh blow every 40 ticks, so a hero who stays in contact is hurt again after the i-frames.
+function touch(G, e) {
+  if (e.t % 40 === 0 || !e.serial) e.serial = G.nextSerial();
+  setCircle(G.hits.add(e, 1, DAMAGE.stray_touch, DAMAGE.stray_touch.amount, e.serial), e.x, e.y, e.r + 1);
+}
+function strayFlier(G, e) {
+  const S = STRAY.killer_particle, hero = G.hero;
+  e.a += 1;
+  if (e.state === 'patrol') {
+    toward(G, e, e.hx + Math.sin(e.a * 0.03) * S.bobX, e.hy + Math.sin(e.a * 0.09) * S.bobY, 40);
+    if (G.seesHero(e, S.sight)) { G.setState(e, 'aggro'); G.emit('aggro', e.x, e.y, e); }
+  } else if (e.state === 'aggro') {
+    if (!hero.alive || G.heroDist(e) > S.lose) { e.hx = e.x; e.hy = e.y; G.setState(e, 'patrol'); return; }
+    toward(G, e, hero.cx, hero.cy + Math.sin(e.a * 0.09) * 14, S.drift);
+  } else if (e.state === 'recover') {
+    const dx = e.x - hero.cx, dy = e.y - hero.cy, l = Math.hypot(dx, dy) || 1;
+    toward(G, e, e.x + (dx / l) * 20, e.y + (dy / l) * 20 - 6, S.backSpeed);
+    if (e.t + 1 >= S.back) G.setState(e, 'aggro');
+  }
+  if (e.state !== 'recover') touch(G, e);
+}
+function strayHopper(G, e) {
+  const S = STRAY.hot_carrier, hero = G.hero;
+  if (!G.side) { strayFlier(G, e); return; }
+  e.vy += S.grav * DT;
+  const wall = moveCircle(G.world, e, e.vx * DT, e.vy * DT);
+  const ground = wall && MOVE.ny < -0.5;
+  if (wall && MOVE.ny > 0.5 && e.vy < 0) e.vy = 0;                     // a head bump
+  if (wall && Math.abs(MOVE.nx) > 0.5) e.vx = -e.vx * 0.3;
+  if (ground && e.vy > 0) { e.vy = 0; e.vx *= 0.5; e.c = 0; }
+  if (e.vx) e.facing = e.vx > 0 ? 1 : -1;
+  if (e.state === 'patrol') {
+    if (G.seesHero(e, S.sight)) { G.setState(e, 'aggro'); G.emit('aggro', e.x, e.y, e); }
+  } else if (e.state === 'aggro') {
+    if (!hero.alive || G.heroDist(e) > S.lose) { G.setState(e, 'patrol'); return; }
+    if (ground && e.t >= S.rest) {
+      const dir = hero.cx >= e.x ? 1 : -1;
+      e.vx = dir * S.hopX; e.vy = -S.hopY; e.c = 1; e.facing = dir; e.t = -1;
+    }
+  } else if (e.state === 'recover') {
+    if (e.t + 1 >= S.back) G.setState(e, 'aggro');
+  }
+  if (e.state !== 'recover') touch(G, e);
+}
+
 function aimAtHero(G, e) {
   const dx = G.hero.cx - e.x, dy = G.hero.cy - e.y, l = Math.hypot(dx, dy) || 1;
   e.tx = dx / l; e.ty = dy / l;
@@ -50,6 +104,7 @@ function base(G, e, K) { e.r = K.r; e.hp = K.hp; e.hpMax = K.hp; e.team = 1; G.s
 const particle = {
   init(G, e) { base(G, e, ENEMIES.killer_particle); e.c = 0; },
   update(G, e) {
+    if (e.simple) { strayFlier(G, e); return; }
     const K = ENEMIES.killer_particle, hero = G.hero;
     if (e.state === 'patrol') {
       if (e.c === 0) {
@@ -78,7 +133,7 @@ const particle = {
       if (e.t + 1 >= K.recover) G.setState(e, 'aggro');
     }
   },
-  onHitHero(G, e) { G.hero.lodge(); e.vx = 0; e.vy = 0; G.setState(e, 'recover'); },
+  onHitHero(G, e) { if (!e.simple) G.hero.lodge(); e.vx = 0; e.vy = 0; G.setState(e, 'recover'); },
   onParried(G, e) { G.damage(e, reflectDamage(DAMAGE.particle_dash.amount, G.run.stats), DAMAGE.reflect, G.hero.cx, G.hero.cy, G.hero); },
   tell(G, e, tells) { if (e.state === 'windup') dashTell(G, e, tells, ENEMIES.killer_particle, 'dash', ENEMIES.killer_particle.dash * ENEMIES.killer_particle.dashTicks * DT); },
 };
@@ -104,6 +159,7 @@ function launch(G, e, speed) {
 const carrier = {
   init(G, e) { base(G, e, ENEMIES.hot_carrier); e.b = 0; launch(G, e, ENEMIES.hot_carrier.speed); },
   update(G, e) {
+    if (e.simple) { strayHopper(G, e); return; }
     const K = ENEMIES.hot_carrier, hero = G.hero;
     if (e.state === 'patrol' || e.state === 'aggro') {
       if (moveCircle(G.world, e, e.vx * DT, e.vy * DT)) {
@@ -136,7 +192,7 @@ const carrier = {
     }
   },
   afterStagger: 'recover',
-  onHitHero(G, e) { e.vx = 0; e.vy = 0; G.setState(e, 'recover'); },
+  onHitHero(G, e) { if (!e.simple || !G.side) e.vx = 0; if (!e.simple) e.vy = 0; G.setState(e, 'recover'); },
   // The mirror sends back 70 percent of the hit.
   onParried(G, e) {
     G.emit('reflect', e.x, e.y, G.hero, e, reflectDamage(DAMAGE.carrier_dart.amount, G.run.stats), e.type);

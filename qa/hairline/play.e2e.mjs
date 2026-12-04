@@ -75,7 +75,7 @@ if (ONLY.includes('run')) {
   s = await state(page);
   ok(s.ui === 'play' && s.view === 'side', 'run: Enter on START enters the side room', s.ui + ' ' + s.view);
   ok(s.audio.context === 'running', 'run: the key started the sound', s.audio.context);
-  ok(s.room === 'side_a' && s.foes.length === 4 && s.run.hp === 100 && s.run.flasks === 2, 'run: the first side room, four foes, full Integrity, two flasks', JSON.stringify({ room: s.room, foes: s.foes.map((f) => f.type) }));
+  ok(s.room === 'side_a' && s.foes.length === 5 && s.run.hp === 100 && s.run.flasks === 2, 'run: the first side room, five simple foes, full Integrity, two flasks', JSON.stringify({ room: s.room, foes: s.foes.map((f) => f.type) }));
   ok(!s.save.abilities.shrink_1 && !s.save.abilities.shrink_2, 'run: a new run owns no print key (AUDIT A8)', JSON.stringify(s.save.abilities));
 
   // The hero's own moves through the real input: the needle, the roll.

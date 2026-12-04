@@ -284,7 +284,7 @@ t('side: a jump cancels the recovery, and an attack in the air keeps air control
   const x0 = h.x;
   hold(g, { attack: true, right: true }); hold(g, { right: true }, 6);
   assert.equal(h.act, 'attack'); assert.ok(!h.ground);
-  assert.ok(h.x > x0 + 8, 'moves in the air while it attacks');
+  assert.ok(h.x > x0 + 4, 'moves in the air while it attacks');   // round 11: the hero speeds up slower (HERO.move)
 });
 
 t('side: a lodged particle slows the run until a roll shakes it off', () => {

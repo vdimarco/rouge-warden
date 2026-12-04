@@ -33,6 +33,13 @@ export const HERO = Object.freeze({
   pickup: 12, magnet: 48,
   // Round 10 (Cave Story level 1 feel): a killed foe may drop a repair heart (DROPS.heart) that gives heart Integrity.
   heart: 10, heartLife: 480,
+  // Round 11 (user: "do all"): a ranged shot, the needle's charge sent as a bolt. It is free to use while the hero
+  // moves or jumps. cool: ticks between two shots. max: bolts in the air at once. life: ticks (speed * life = range).
+  shot: Object.freeze({ cool: 10, max: 3, speed: 330, life: 30, r: 3 }),
+  // Round 11: the side controller moves with more momentum and a floatier jump (Cave Story level 1 feel). The phys
+  // defaults (phys/side.js SIDE) stay; the hero passes these on. The jump keeps its height (about 70 px), the time up
+  // grows from 0.34 s to 0.37 s, and the fall is slower.
+  move: Object.freeze({ accel: 1200, stop: 1300, airMult: 0.65, gravUp: 1400, jump: 243, gravDownMul: 1.0, maxFall: 300 }),
 });
 
 // One row per damage source. Round 10 (user: "its too hard"): the enemy rows are about 30 percent lower. The boss rows stay: the boss is the skill check.
@@ -44,6 +51,8 @@ export const DAMAGE = Object.freeze({
   hero_light1:   row(12, 'light', 'light', 70, 14, false, false),
   hero_light2:   row(12, 'light', 'light', 70, 14, false, false),
   hero_heavy3:   row(24, 'heavy', 'heavy', 170, 26, false, false),
+  hero_shot:     row(5, 'light', 'light', 40, 0, false, false),      // round 11: the bolt; no stagger, so it is no melee
+  stray_touch:   row(5, 'light', 'light', 120, 0, false, true),      // round 11: the first room's simple foes touch for 5
   reflect:       row(0, 'heavy', 'light', 120, 50, false, false),   // amount comes from the parried hit times 0.7
   particle_dash: row(9, 'light', 'light', 150, 0, true, true),
   carrier_dart:  row(10, 'light', 'light', 170, 0, true, true),

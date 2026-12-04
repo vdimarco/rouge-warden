@@ -57,8 +57,11 @@ function solidPlaneRoom() {
 // Keyed by room id for the side area (AUDIT A8: three rooms) and by view for the plan and solid rooms.
 // guardian: this foe has GUARDIAN.hp times the health and drops the print key of the room (views/common.js KEYS).
 export const FOES = Object.freeze({
-  side_a: { enemies: [{ type: 'killer_particle', x: 260, y: 150 }, { type: 'hot_carrier', x: 380, y: 110 }, { type: 'killer_particle', x: 470, y: 190 },
-    { type: 'via_void', x: 560, y: 214 }] },
+  // Round 11 (the first room of a first cave): simple foes only (enemies.js STRAY): stray particles that bob and
+  // drift, and cold carriers that hop. They hurt by touch and die in two or three hits.
+  side_a: { enemies: [{ type: 'killer_particle', x: 250, y: 150, simple: true }, { type: 'hot_carrier', x: 340, y: 200, simple: true },
+    { type: 'killer_particle', x: 430, y: 130, simple: true }, { type: 'hot_carrier', x: 500, y: 200, simple: true },
+    { type: 'killer_particle', x: 570, y: 160, simple: true }] },
   side_b: { enemies: [{ type: 'via_void', x: 230, y: 214 }, { type: 'seu_strike', x: 330, y: 120 }, { type: 'hot_carrier', x: 450, y: 90 },
     { type: 'killer_particle', x: 520, y: 160 }] },
   demo_side: { enemies: [

@@ -208,6 +208,15 @@ The user asked for the feel of Cave Story's first level, not its look. We took g
 - Not done yet, for the user to choose: a ranged shot, momentum movement, simpler foes in the first room.
 - How it is checked: `game.hearts.test` (drop rate, heal, expiry, none in a boss fight), `game.bot.test` (all checks, with hearts), `game.tells.test` and `game.run.test` (a heart is neither scrap nor a cell), the browser suites.
 
+### D30. Round 11: a bolt, momentum and simple first foes (user: "do all")
+The user asked for all three steps offered after D29. Again we took only general traits of a first cave in an action platformer; no art, names or levels.
+- **The bolt.** The `shoot` action (X or O, the middle mouse button, pad RT, a SHOOT touch button in the extra row) sends a bolt from the needle (`HERO.shot`: speed 330 px/s, 30 ticks of life, so about 165 px; one every 10 ticks, at most 3 in the air). It does `DAMAGE.hero_shot` 5 with no stagger, so the needle stays the strong close blow. The hero keeps moving and jumping while it shoots. Side view: the facing, or up with up held, or down with down held in the air. Plan: the held keys, or the facing. The bolt is cyan, as the visor; foes' shots stay warm.
+- **Momentum.** The side hero passes `HERO.move` to its controller: acceleration 1200 (it was 2100), stop 1300 (2520), so a run slides about 14 px to a halt. The jump keeps its height (within 6 px) with less gravity (1400, it was 1890) and a lower speed (243, it was 259): it is up for 0.37 s (0.34 s), and it falls no faster than 300 px/s (336). The phys defaults (`SIDE`) stay, so the level tests keep their numbers.
+- **Simple first foes.** `side_a` has five simple foes (`STRAY`): three stray particles that bob in a loop and drift at the hero, and two cold carriers that sit on the floor and hop at the hero. They never wind up and never take the attack token; they hurt by touch (`DAMAGE.stray_touch` 5, a fresh blow every 40 ticks) and have 20 or 24 Integrity. A stray particle does not lodge.
+- **A fix found by the bot.** A foe killed earlier in a tick's hit list could still hurt the hero in the same tick, and its `onHitHero` set it back to life with 0 Integrity. `hitHero` now skips a foe in the death state.
+- Source: general traits of early action-platformer levels; none of their content is used.
+- How it is checked: `game.feel.test` (the button, one bolt per press, cooldown and cap, the damage, up and down, the momentum, the jump height and air time, the first room's foes, touch, the hop, the dead foe), `game.bot.test`, `ui.test` (the touch layout with seven buttons), `play.e2e` (five foes in the first room), and a bot run of `side_a`: every skill wins 12 of 12 in about 5 s and takes about 9 Integrity.
+
 ## Engine layering
 
 ```

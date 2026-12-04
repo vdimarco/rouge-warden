@@ -666,7 +666,7 @@ t('touch: every target is 44 px or more, inside the window, and apart', () => {
     const L = touchLayout(w, h, { extra });
     const boxes = [['stick', L.stick], ...Object.entries(L.buttons)].map(([k, c]) => [k, { x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r, c }]);
     boxes.push(['pause', L.pause]);
-    assert.equal(Object.keys(L.buttons).length, extra ? 6 : 4);
+    assert.equal(Object.keys(L.buttons).length, extra ? 7 : 4);   // round 11: the shoot button is an extra
     for (const k of ['jump', 'attack', 'roll', 'interact']) assert.ok(L.buttons[k], k);
     for (const [k, b] of boxes) {
       assert.ok(b.w >= MIN_TARGET && b.h >= MIN_TARGET, `${k} is ${b.w} px at ${w}x${h}`);

@@ -22,19 +22,19 @@ import {
   MOVE, pushOut, moveCircle, pointSolid, lineOfSight, floorBelow,
 } from './hit.js';
 import { createHero, MISS, HIT, PARRIED, BLOCKED, HERO_POSES, STRENGTH } from './hero.js';
-import { ENEMIES, ENEMY_TYPES } from './enemies.js';
+import { ENEMIES, ENEMY_TYPES, STRAY } from './enemies.js';
 import { BOSS, BOSS_TYPES, placeBoss } from './boss.js';
 import { makeArena } from './arena.js';
 import { createBot } from './bot.js';
 import { createTells, TELL_SHAPES, TELL_LAST } from './tells.js';
 
 export {
-  HERO, DAMAGE, DROPS, heroDamage, reflectDamage, ENEMIES, BOSS, makeArena, createBot, TELL_SHAPES, TELL_LAST,
+  HERO, DAMAGE, DROPS, heroDamage, reflectDamage, ENEMIES, STRAY, BOSS, makeArena, createBot, TELL_SHAPES, TELL_LAST,
   BOX, CIRCLE, RING, SEG, setBox, setCircle, setRing, setSeg, overlaps, createHitSystem, wasHit, markHit,
   MOVE, pushOut, moveCircle, pointSolid, lineOfSight, floorBelow, MISS, HIT, PARRIED, BLOCKED, HERO_POSES, STRENGTH,
 };
 
-export const BUTTONS = Object.freeze(['left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'parry', 'heal', 'interact']);
+export const BUTTONS = Object.freeze(['left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'parry', 'heal', 'interact', 'shoot']);
 export const EVENT_TYPES = Object.freeze([
   'spawn', 'aggro', 'telegraph', 'attack', 'swing', 'guard', 'hit', 'kill', 'hurt', 'parry', 'block', 'dodge', 'reflect',
   'hitstop', 'shake', 'roll', 'jump', 'land', 'flask', 'stun', 'lodge', 'shake_off', 'stick', 'defect', 'scar',
@@ -59,6 +59,7 @@ export function inputFromCore(core, out = {}) {
   const on = (a) => core.down(a) || (core.pressed ? core.pressed(a) : false);
   out.jump = on('jump'); out.attack = on('attack'); out.roll = on('roll');
   out.parry = on('skill1'); out.heal = on('skill2'); out.interact = on('interact');
+  out.shoot = on('shoot');   // round 11: the bolt
   return out;
 }
 
@@ -70,7 +71,7 @@ function blankEntity() {
     a: 0, b: 0, c: 0, d: 0, tx: 0, ty: 0, hx: 0, hy: 0, x2: 0, y2: 0, r0: 0, g: 0, life: 0,
     owner: null, def: null, amount: 0, serial: 0, stagT: 0, deathT: 18, reflected: false,
     ask: 0, askAt: -99, hitX: 0, hitY: 0, hitT: 0,
-    gain: 0, bossPhase: 0, cycles: 0, move: '', guardian: null, shed: false,
+    gain: 0, bossPhase: 0, cycles: 0, move: '', guardian: null, shed: false, simple: false,
     hurt: { shape: 1, x: 0, y: 0, w: 0, h: 0, r: 0, on: false },
     seen: new Int32Array(6), seenI: 0,
   };
@@ -103,7 +104,7 @@ export function createGame(opts = {}) {
     cells: opts.cells ?? 0, scrap: 0, scrapLost: 0,
     hurtLeft: 0, stunLeft: 0, slowLeft: 0, invuln: 0,   // ticks left of the hero's states, for the HUD (0: not in it)
     kills: 0, killsBy: { killer_particle: 0, via_void: 0, seu_strike: 0, hot_carrier: 0, latchup: 0 },
-    swings: 0, hitsLanded: 0, damageDealt: 0, damageTaken: 0, parries: 0, blocks: 0, dodges: 0, rolls: 0,
+    swings: 0, shots: 0, hitsLanded: 0, damageDealt: 0, damageTaken: 0, parries: 0, blocks: 0, dodges: 0, rolls: 0,
     stats: { fabrication: 0, signal: 0, tolerance: 0, ...(opts.stats || {}) },
     weapon: 'probe_needle', shield: 'mirror_shield',
     bossPhase: 0, bossCycles: 0, bossGain: 0, reward: '',
@@ -198,6 +199,11 @@ export function createGame(opts = {}) {
     if (type === 'latchup') return placeBoss(G, { x, y });
     if (!ENEMY_TYPES[type] || !ENEMIES[type]) throw new Error('game: unknown enemy ' + type);
     const e = G.spawn('enemy', type, x, y);
+    // Round 11: a simple foe of the first room (enemies.js STRAY): no wind-up, it only touches.
+    if (o && o.simple && STRAY[type]) {
+      const S = STRAY[type];
+      e.simple = true; e.hp = S.hp; e.hpMax = S.hp; e.r = S.r;
+    }
     if (o && o.guardian) {
       e.guardian = o.guardian; e.hpMax = Math.round(e.hpMax * GUARDIAN.hp); e.hp = e.hpMax; e.r *= GUARDIAN.scale;
       G.guardian = e;
@@ -325,6 +331,8 @@ export function createGame(opts = {}) {
 
   function hitHero(hb) {
     const hero = G.hero, o = hb.owner, T = TYPES[o.type];
+    // A foe killed earlier in this tick's list does not hurt (round 11: its onHitHero would bring it back to life).
+    if (o.state === 'death' && o.kind !== 'projectile') return;
     markHit(hero, hb.serial);
     const res = hero.takeHit(hb.def, hb.amount, o.x, o.y, o);
     if (res === MISS) return;

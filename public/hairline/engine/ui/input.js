@@ -4,15 +4,15 @@
 import { DEFAULT_KEYS } from '../core/input.js';
 
 // Actions a player can bind. `hud` (F3, the perf HUD) is a tool key and is not in the list.
-export const BIND_ACTIONS = Object.freeze(['left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'skill1', 'skill2', 'interact', 'pause']);
+export const BIND_ACTIONS = Object.freeze(['left', 'right', 'up', 'down', 'jump', 'attack', 'shoot', 'roll', 'skill1', 'skill2', 'interact', 'pause']);
 export const ACTION_LABEL = Object.freeze({
-  left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN', jump: 'JUMP', attack: 'ATTACK', roll: 'ROLL',
+  left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN', jump: 'JUMP', attack: 'ATTACK', shoot: 'SHOOT', roll: 'ROLL',
   skill1: 'PARRY', skill2: 'FLASK', interact: 'USE', pause: 'PAUSE',
 });
 // Standard gamepad mapping (W3C): 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 back, 9 start, 12..15 d-pad.
 export const DEFAULT_PAD = Object.freeze({
   left: [14], right: [15], up: [12], down: [13], jump: [0], roll: [1], attack: [2], interact: [3],
-  skill1: [4], skill2: [5], pause: [9],
+  skill1: [4], skill2: [5], pause: [9], shoot: [7],
 });
 const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'LS', 'RS', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT', 'HOME'];
 export const SLOTS = 2;                 // codes per action

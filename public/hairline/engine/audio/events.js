@@ -24,7 +24,7 @@ export const EVENT_SFX = Object.freeze({
   'game:parry': { sfx: 'parry' },
   'game:block': { sfx: 'block' },
   'game:strike': { sfx: 'zap' },
-  'game:shot': { by: 'kind', map: { carrier_shot: 'zap' }, else: null },
+  'game:shot': { by: 'kind', map: { carrier_shot: 'zap', bolt: 'swing1' }, else: null },   // round 11: the hero's bolt
   'game:hero:death': { sfx: 'death', intensity: 1 },
   // enemies and the boss: the tell of the one that winds up
   'game:telegraph': { by: 'src', map: {

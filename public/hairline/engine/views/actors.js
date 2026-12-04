@@ -404,12 +404,13 @@ export function createActors() {
   function shot(out, e) {
     const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y) - (view === 'solid' ? 10 : 0);
     const z = depth(e.x, e.y, 4);
-    const c = e.reflected ? CYAN : e.type === 'bead' ? COPPER : HOT;
+    const bolt = e.type === 'bolt';      // round 11: the hero's bolt is cyan, as its visor; foes' shots are warm
+    const c = e.reflected || bolt ? CYAN : e.type === 'bead' ? COPPER : HOT;
     const l = Math.hypot(e.vx, e.vy) || 1;
     const q = place(e.x - (e.vx / l) * 7, e.y - (e.vy / l) * 7);
     rec(out, 'rbox', Math.round((x + q.x) / 2), Math.round((y + q.y - (view === 'solid' ? 10 : 0)) / 2), 5, 3, e.reflected ? CYAN : DARK, z - 1);
     rec(out, 'circle', x, y, e.r * 2 + 2, 0, c, z, 0.7);
-    rec(out, 'circle', x, y, 2, 0, e.reflected ? ICE : GOLD, z + 1, 0.8);
+    rec(out, 'circle', x, y, 2, 0, e.reflected || bolt ? ICE : GOLD, z + 1, 0.8);
     if (view === 'solid') disc(out, e.x, e.y, 2.5, STEEL, floorZ(3));
   }
 

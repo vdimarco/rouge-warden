@@ -18,7 +18,8 @@ export const HERO_POSES = Object.freeze(['idle', 'run', 'jump', 'fall', 'roll', 
 export function createHero(G, opts = {}) {
   const side = G.view === 'side';
   const hpMax = opts.hp ?? HERO.hp;
-  const ctrl = side ? createSideController({ hp: hpMax, params: opts.params })
+  // Round 11: the side hero moves with HERO.move (momentum, a floatier jump). opts.params still wins.
+  const ctrl = side ? createSideController({ hp: hpMax, params: { ...HERO.move, ...(opts.params || {}) } })
     : createPlanController({ hp: hpMax, params: opts.params });
   const st = ctrl.state;
   const inp = G.input;
@@ -39,6 +40,7 @@ export function createHero(G, opts = {}) {
     seen: new Int32Array(6), seenI: 0, ctrl,
     gain: 0, bossPhase: 0, cycles: 0, move: '',
     riposteT: 0, crit: false,   // ticks left to start a riposte after a parry; this swing is a riposte
+    shotCool: 0, shotT: 99,     // round 11: ticks until the next bolt may fly; ticks since the last one (the muzzle flash)
   };
   let rel = false, rec = 0;
   let lockMove = false, lockJump = false, lockRoll = false;
@@ -123,6 +125,29 @@ export function createHero(G, opts = {}) {
     run.swings++;
     G.emit('attack', h.cx, h.cy, h, null, 0, HERO.attacks[idx].id);
   }
+  // Round 11: a bolt from the needle. Side: the way the hero faces, up with up held, down with down held in the air.
+  // Plan: the held keys, or the facing. The hero keeps moving; a bolt is no state of its own.
+  function shotsInAir() {
+    let n = 0;
+    for (const e of G.entities) if (e.alive && e.kind === 'projectile' && e.owner === h) n++;
+    return n;
+  }
+  function tryShoot() {
+    const S = HERO.shot;
+    if (h.shotCool > 0 || !(inp.age.shoot < 6) || shotsInAir() >= S.max) return;
+    inp.age.shoot = 1e9;
+    let dx, dy;
+    if (side) {
+      if (inp.held.up) { dx = 0; dy = -1; } else if (inp.held.down && !st.ground) { dx = 0; dy = 1; } else { dx = st.facing; dy = 0; }
+    } else {
+      const [kx, ky] = keyAxes();
+      if (kx || ky) { const l = Math.hypot(kx, ky); dx = kx / l; dy = ky / l; } else { const a = (st.facing8 * Math.PI) / 4; dx = Math.cos(a); dy = Math.sin(a); }
+    }
+    const x = st.x + dx * 10, y = (side ? st.y - 16 : st.y) + dy * 10;
+    G.shoot(h, 'bolt', DAMAGE.hero_shot, x, y, dx * S.speed, dy * S.speed, 0, S.life, S.r);
+    h.shotCool = S.cool; h.shotT = 0; run.shots++;
+  }
+
   function startParry() {
     h.act = 'parry'; h.t = 0; h.chain = 0; rel = false; rec = 0; h.parrying = true;
     inp.age.parry = 1e9;
@@ -200,7 +225,10 @@ export function createHero(G, opts = {}) {
     if (h.comboT < 99) h.comboT++;
     if (h.riposteT > 0) h.riposteT--;
     if (h.blinkLeft > 0) h.blinkLeft--;
+    if (h.shotCool > 0) h.shotCool--;
+    if (h.shotT < 99) h.shotT++;
 
+    if (h.act === 'free' && !st.rolling) tryShoot();
     if (h.act === 'free') tryActions();
     else if (h.act === 'attack') stepAttack();
     else if (h.act === 'parry') stepParry();

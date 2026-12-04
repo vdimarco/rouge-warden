@@ -71,7 +71,7 @@ for (const view of VIEWS) {
     assert.equal(g.run.status, 'playing'); assert.equal(g.run.hp, HERO.hp); assert.equal(g.run.flasks, HERO.flasks);
     assert.equal(g.run.seed, 1); assert.equal(g.run.view, view);
     assert.ok(HERO_POSES.includes(g.hero.pose));
-    assert.deepEqual([...BUTTONS], ['left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'parry', 'heal', 'interact']);
+    assert.deepEqual([...BUTTONS], ['left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'parry', 'heal', 'interact', 'shoot']);
     const ev = g.step({});
     assert.equal(ev, g.events); assert.equal(g.tick, 1); assert.equal(g.run.tick, 1);
     g.step(); g.step(null);                                    // no input is fine

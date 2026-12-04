@@ -5,7 +5,7 @@ import { CONFIG } from './config.js';
 
 export const ACTIONS = Object.freeze([
   'left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'skill1', 'skill2',
-  'interact', 'pause', 'hud',
+  'interact', 'pause', 'hud', 'shoot',
 ]);
 
 export const DEFAULT_KEYS = Object.freeze({
@@ -13,11 +13,13 @@ export const DEFAULT_KEYS = Object.freeze({
   up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   jump: ['Space', 'KeyK'], attack: ['KeyJ', 'KeyZ'], roll: ['ShiftLeft', 'KeyL'],
   skill1: ['KeyU'], skill2: ['KeyI'], interact: ['KeyE'], pause: ['Escape', 'KeyP'],
+  shoot: ['KeyX', 'KeyO'],
   hud: ['F3'],
 });
 
-// Mouse buttons: left click attacks, right click parries. Touch and pen go through the touch controls.
-export const DEFAULT_MOUSE = Object.freeze({ 0: 'attack', 2: 'skill1' });
+// Mouse buttons: left click attacks, right click parries, the middle button shoots. Touch and pen go through the
+// touch controls.
+export const DEFAULT_MOUSE = Object.freeze({ 0: 'attack', 1: 'shoot', 2: 'skill1' });
 
 export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBuffer) {
   const byCode = new Map();
@@ -60,7 +62,7 @@ export function createInput(keymap = DEFAULT_KEYS, bufferFrames = CONFIG.inputBu
       const a = DEFAULT_MOUSE[e.button];
       if (!a || onControl(e)) return;
       setAction(a, true);
-      if (e.button === 2) e.preventDefault();
+      if (e.button === 2 || e.button === 1) e.preventDefault();   // no browser menu, no middle-click scroll
     };
     const mu = (e) => {
       if (e.pointerType && e.pointerType !== 'mouse') return;
