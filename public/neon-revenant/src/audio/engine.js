@@ -105,6 +105,9 @@ export function createAudio(opts = {}) {
   const busGain = { sfx: 1, music: 0.7, amb: 1, ui: 0.8 };
   const bus = { sfx: null, music: null, amb: null, ui: null };
   let master = null, lp = null, limiter = null, post = null, duckNode = null, send = null;
+  const MASTER_BASE = 0.85;
+  let masterLevel = 1;               // the player's VOLUME setting, 0..1; kept before unlock and applied in build()
+  const masterGain = () => MASTER_BASE * masterLevel * masterLevel;   // squared: the 10 menu steps sound even
   const conv = [null, null], wet = [null, null];
   let convActive = 0, biomeDef = null, ambSrc = null, ambGain = null;
   let lx = 0, ly = 0, hasListener = false;
@@ -118,7 +121,7 @@ export function createAudio(opts = {}) {
 
   function build() {
     const c = ctx;
-    master = c.createGain(); master.gain.value = 0.85;
+    master = c.createGain(); master.gain.value = masterGain();
     lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = LP_OPEN; lp.Q.value = 0.5;
     limiter = c.createDynamicsCompressor();
     limiter.threshold.value = AUDIO.limiterThresholdDb; limiter.knee.value = 0; limiter.ratio.value = AUDIO.limiterRatio;
@@ -376,6 +379,17 @@ export function createAudio(opts = {}) {
       if (ready) applyBiome(def, false);
       else schedulePrerender(def);
     },
+
+    /** The player's VOLUME setting, 0..1 (0 is silent). Safe before unlock; applied when the graph is built. */
+    setMasterVolume(v) {
+      masterLevel = Math.max(0, Math.min(1, Number(v) || 0));
+      if (!master) return;
+      const t = ctx.currentTime;
+      master.gain.cancelScheduledValues(t);
+      if (ctx.state === 'running') master.gain.setTargetAtTime(masterGain(), t, 0.02);   // a short fade: no click
+      else master.gain.value = masterGain();
+    },
+    get masterVolume() { return masterLevel; },
 
     suspend() { userSuspended = true; if (ctx && !offline) ctx.suspend(); },
     resume() { userSuspended = false; if (ctx && !offline && !(typeof document !== 'undefined' && document.hidden)) ctx.resume(); },

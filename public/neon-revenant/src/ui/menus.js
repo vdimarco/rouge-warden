@@ -100,6 +100,8 @@ const MAX_STACK = 4;
 /** The compact layout: design size in units, and the view width (HUD units) under which it is used. */
 const CW = 320, CH = 170, NARROW_W = 470;
 const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
+/** A click on volume bar k (0..9) sets the volume to k + 1 (or 0, on the first bar when it is the only one lit). */
+const HIT_VOL_BAR = 40;
 const HELP_TOUCH = ['LEFT THUMB: move.  Up climbs, down + JUMP drops.', 'RIGHT THUMB: jump, roll, saber, shot, parry.'];
 const HELP_KEYS = ['A D move  SPACE jump  SHIFT roll  J saber', 'K shot  L parry  Q nade  R medkit  E use  ESC menu'];
 
@@ -140,7 +142,8 @@ export function createMenus(font, input, save, ui, opts) {
   // is also MELEE, which would otherwise confirm the keyboard cursor. Merge: the pause menu and the codex too,
   // so that CODEX, its ARMORY tab and LESSONS can be reached by mouse (a click used to confirm the cursor).
   let clicked = false;
-  const MOUSE_PAGES = { pause: true, codex: true, lessons: true };
+  // Play-test (2026-12-04): the settings, title and death screens take the mouse too.
+  const MOUSE_PAGES = { pause: true, codex: true, lessons: true, options: true, title: true, death: true };
   const onMouse = (e) => {
     if (e.button !== 0 || depth === 0 || !MOUSE_PAGES[stack[depth - 1]]) return;
     const c = typeof document !== 'undefined' ? document.getElementById('game') : null, r = c ? c.getBoundingClientRect() : null;
@@ -213,6 +216,10 @@ export function createMenus(font, input, save, ui, opts) {
       const code = hits[o5 + 4];
       if (name === 'lessons') lessonResult(o.lessons.press(code));
       else if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
+      else if (name === 'options' && code >= HIT_VOL_BAR && code < HIT_VOL_BAR + 10) {
+        const k = code - HIT_VOL_BAR, want = k === 0 && volume === 1 ? 0 : k + 1;
+        cursors[d] = 0; changeValue(0, want - volume);
+      }
       else if (name === 'codex' && code >= CODE_TAB) { if (o.codex) o.codex.tapCode(code); cue.move(); }
       else { cursors[d] = code; confirm(name, code); }
       return;
@@ -317,7 +324,10 @@ export function createMenus(font, input, save, ui, opts) {
       if (cur === 0) ui.rect(ox + 22 * mu, oy + 36 * mu, 276 * mu, 36 * mu, 4 * mu, COL.orange, 0.16);
       ui.text('VOLUME', ox + 30 * mu, oy + 50 * mu, COL.white, 1, mu);
       button('-', 94, 39, 38, 30, HIT_VOL_DOWN, false);
-      for (let k = 0; k < 10; k++) ui.rect(ox + (140 + k * 10) * mu, oy + 46 * mu, 7 * mu, 16 * mu, mu, k < volume ? COL.cyan : COL.line, 1);
+      for (let k = 0; k < 10; k++) {
+        ui.rect(ox + (140 + k * 10) * mu, oy + 46 * mu, 7 * mu, 16 * mu, mu, k < volume ? COL.cyan : COL.line, 1);
+        addHit(138 + k * 10, 39, 10, 30, HIT_VOL_BAR + k);
+      }
       button('+', 248, 39, 38, 30, HIT_VOL_UP, false);
       button('', 24, 80, 272, 30, 1, cur === 1);
       ui.text('QUALITY', ox + 38 * mu, oy + 91 * mu, cur === 1 ? COL.white : COL.text, 1, mu);
@@ -363,12 +373,15 @@ export function createMenus(font, input, save, ui, opts) {
         if ((frame >> 4) & 1) ui.text('>', x + 136 * s, iy, COL.orange, 1, s);
       }
       ui.text(items[i], x, iy, sel ? COL.white : COL.dim, 1, s);
-      if (name === 'pause') { hitScreen = name; addHitPx(x - 8 * s, iy - 4 * s, 154 * s, 16 * s, i); }   // merge: the mouse presses an item
       if (name === 'options' && i === 0) {
-        for (let k = 0; k < 10; k++) ui.rect(x + (64 + k * 7) * s, iy + s, 5 * s, 7 * s, s, k < volume ? COL.cyan : COL.line, 1);
+        for (let k = 0; k < 10; k++) {
+          ui.rect(x + (64 + k * 7) * s, iy + s, 5 * s, 7 * s, s, k < volume ? COL.cyan : COL.line, 1);
+          addHitPx(x + (63 + k * 7) * s, iy - 4 * s, 7 * s, 16 * s, HIT_VOL_BAR + k);   // before the row, so a bar wins
+        }
       } else if (name === 'options' && i === 1) {
         ui.text(QUALITY_NAMES[quality], x + 64 * s, iy, COL.cyan, 1, s);
       }
+      hitScreen = name; addHitPx(x - 8 * s, iy - 4 * s, 154 * s, 16 * s, i);   // the mouse presses an item (every list screen)
     }
     return y + items.length * lh;
   }
