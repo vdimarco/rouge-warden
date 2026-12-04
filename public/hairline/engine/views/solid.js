@@ -145,6 +145,10 @@ export function createSolidView() {
   // Round 15: the stack sleeps until its core fits (views/game.js). A sleeping stack has dark glass with no glow,
   // plates two steps darker, dark pad windows, and no pool of light at its foot. setAsleep rebuilds the static art.
   let asleep = false;
+  // Round 15 c: the room on the deck (content/rooms.js: demo_solid, the Stack Deck, or solid_gate, the Gate Deck)
+  // and whether the Gate Deck's gate is open. setRoom and setGate rebuild the static art.
+  let roomId = 'demo_solid', gateOpen = false;
+  const hasStack = () => room.boxes.some((b) => b.id === 'stack');
   const dimmed = new Map();
   // A ramp two steps darker: each colour moves down two places, and the darkest is kept.
   const dim = (r) => { if (!dimmed.has(r)) dimmed.set(r, Object.freeze([r[0], r[0], r[0], ...r.slice(1, -2)])); return dimmed.get(r); };
@@ -168,7 +172,7 @@ export function createSolidView() {
 
   function setup() {
     tick = 0; curClip = ''; facing = 0;
-    room = parseRoom(ROOMS.demo_solid);
+    room = parseRoom(ROOMS[roomId]);
     world = createSolidWorld(room);
     ctrl = createSolidController({});
     anim = createAnimator(loadBuiltinRig('hero_3d'));
@@ -205,6 +209,13 @@ export function createSolidView() {
   }
 
   view.init = (c) => { ctx = c; setup(); };
+  view.setRoom = (id) => {
+    if (!ROOMS[id] || ROOMS[id].view !== 'solid' || (id === roomId && room)) return;
+    roomId = id; gateOpen = false;
+    if (ctx) { room = parseRoom(ROOMS[id]); world = createSolidWorld(room); buildStatic(); }
+  };
+  view.roomId = () => roomId;
+  view.setGate = (open) => { open = !!open; if (open === gateOpen) return; gateOpen = open; if (room) buildStatic(); };
   view.setAsleep = (on) => { on = !!on; if (on === asleep) return; asleep = on; if (room) buildStatic(); };
   view.asleep = () => asleep;
   view.enter = () => { ctx.renderer.setRoomSDF(null); curClip = ''; chooseClip(); follow(true); };
@@ -405,7 +416,7 @@ export function createSolidView() {
     // one band with a lighter core that runs the length of the deck. They use the lit ramps, whose shadow
     // colours are the deck's, so a key shadow cuts through them as one shape.
     const lit = { height: 0, material: 2 };
-    if (!asleep) disc(out, SOLID_POOL.x, SOLID_POOL.z, SOLID_POOL.r, SOLID_POOL.sides, top, 0, LIT, 5, KEY + 1, { ...lit, id: 'stackPool' });
+    if (!asleep && hasStack()) disc(out, SOLID_POOL.x, SOLID_POOL.z, SOLID_POOL.r, SOLID_POOL.sides, top, 0, LIT, 5, KEY + 1, { ...lit, id: 'stackPool' });
     SOLID_STREAK.bands.forEach(([dz, wd], i) => {
       const a = SOLID_STREAK.z + dz, b = a + SOLID_STREAK.skew;
       const quad = clipBox([[top.x0, a], [top.x1, b], [top.x1, b + wd], [top.x0, a + wd]], top.x0, top.z0, top.x1, top.z1);
@@ -445,6 +456,9 @@ export function createSolidView() {
     if (prev < z1 - 8) { const [px, py] = P(x1, (y0 + y1) / 2, (prev + z1) / 2); sideRivet(Math.round(px), Math.round(py), 'sideRivet'); }
     { const [px, py] = P(-24, (y0 + y1) / 2, z1); sideRivet(Math.round(px), Math.round(py), 'sideRivet'); const [qx, qy] = P(24, (y0 + y1) / 2, z1); sideRivet(Math.round(qx), Math.round(qy), 'sideRivet'); }
     // Signal wires on the deck, as in the reference. The near one ends in a socket short of the boss's place.
+    // Rivets along both long edges.
+    for (let z = -200; z <= 200; z += 40) for (const x of [-44, 44]) rivet(out, x, 0, z, KEY + 8, 0);
+    if (!hasStack()) return;
     const wires = SOLID_WIRES;
     for (const w of wires) for (let i = 0; i < w.length - 1; i++) wire(out, w[i][0], w[i][1], w[i + 1][0], w[i + 1][1], 0, KEY + 2);
     { const e = wires[0][wires[0].length - 1], [px, py] = P(e[0], 0, e[1]);
@@ -454,8 +468,27 @@ export function createSolidView() {
     // one from each contact pad on the right face of the stack.
     for (const z of SOLID_LEADS) { wire(out, 20, z, x1 - 2, z, 0, KEY + 2); drop(out, x1, z, h - 5, KEY + 5); }
     for (const z of SOLID_PADS) { wire(out, 42, z, x1 - 2, z, 0, KEY + 2); drop(out, x1, z, h - 5, KEY + 5); }
-    // Rivets along both long edges.
-    for (let z = -200; z <= 200; z += 40) for (const x of [-44, 44]) rivet(out, x, 0, z, KEY + 8, 0);
+  }
+
+  // The Gate Deck's fence: steel plates across the deck, and the gate in its middle. A shut gate is a dark teal plate
+  // with a red lamp on its near face. An open gate has sunk: a dark slot in the deck with cyan edges.
+  function buildFence(out) {
+    for (const b of room.boxes) {
+      const box = { x0: b.x, x1: b.x + b.w, z0: b.z, z1: b.z + b.d, y0: b.y, h: b.h };
+      if (b.id.startsWith('fence')) plate(out, box, { look: 'pad', material: 40, cut: 2 });
+      else if (b.id === 'gate') {
+        if (!gateOpen) {
+          const key = plate(out, box, { look: 'teal', material: 41, cut: 2, dim: true });
+          const [px, py] = P((box.x0 + box.x1) / 2, box.y0 + 7, box.z1);
+          out.push({ type: 'rbox', x: Math.round(px), y: Math.round(py), w: 6, h: 3, r: 1, ramp: ['#3a1d10', '#6b3216', '#ff5a2a', '#ffd36b'], step: B(5), normalMode: 'flat', mask: 'noshadow', z: key + 2, emissive: { color: '#ff5a2a', k: 0.6 }, id: 'gateLamp' });
+        } else {
+          const key = Math.round(4 * ((box.x0 + box.x1) / 2 + (box.z0 + box.z1) / 2)) - 60, ex = { mask: LAMP_MASK, material: 41, height: 0 };
+          ground(out, box.x0, box.z0, box.x1, box.z1, -0.5, LOOK.steel, 1, key, ex);
+          ground(out, box.x0, box.z0, box.x1, box.z0 + 1.5, -0.5, LOOK.cyan, 6, key + 1, { ...ex, emissive: { color: CYAN, k: 0.6 } });
+          ground(out, box.x0, box.z1 - 1.5, box.x1, box.z1, -0.5, LOOK.cyan, 6, key + 1, { ...ex, emissive: { color: CYAN, k: 0.6 } });
+        }
+      }
+    }
   }
 
   function buildStack(out) {
@@ -552,7 +585,7 @@ export function createSolidView() {
     const tag = (r, f, fx = f) => { r._bx = r.x; r._by = r.y; r._f = f; r._fx = fx; moving.push(r); };
     buildBack(stBack, tag);
     buildSlab(stWorld);
-    buildStack(stWorld);
+    if (hasStack()) { stackOcc.height = 63; buildStack(stWorld); } else { stackOcc.height = 0; buildFence(stWorld); }
     buildMotes();
     // Room lights, moved to screen space once. The light pass works in plan mode here.
     roomLights = room.lights.map((l) => ({ ...l, x: sx(l.x, l.z), y: Math.round((l.x + l.z) / 2), z: Math.max(8, -l.y) }));

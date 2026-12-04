@@ -189,7 +189,8 @@ Review:
 - [ ] 14.26 Round 14 next: a second lens room with more pieces, and lays that change floor and wall
 - [x] 14.24 Round 15: the solid zone sizes by distance: `content/scale.js`, the loose core and the socket of the solid room, the stack sleeps until the core fits, LIFT and DROP on the TURN control (D35)
 - [x] 14.28 Round 15 b: the sleeping stack has a dark look (`view.setAsleep`) and lights up when the core fits (D35)
-- [ ] 14.27 Round 15 next: a second size room where the core must also be made small, and a person to play it through
+- [x] 14.27 Round 15 c: the Gate Deck, a second size room where the big core must be made small to sink the gate; hatches link it to the Stack Deck (D35)
+- [ ] 14.29 Round 15 next: a person plays the solid zone through
 - [x] 14.20 Round 12: level 1 quests from the Tender, the Gecko Pads (wall cling), the shaft and the capacitor, the Arc Lens, Core Plating, XP levels, the HUD tracker, progress in the save (D32)
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check

@@ -25,7 +25,7 @@ import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
 import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
-import { PLAN_LENS, SOLID_CORE } from '../content/rooms.js';
+import { PLAN_LENS, SOLID_CORES, SOLID_HATCHES } from '../content/rooms.js';
 import { canGrab, angleOf, heldBlock, fitOf } from '../content/scale.js';
 import { makeWires, frameAt, keepView, layView, powerOf, hasSide, LENS_N } from '../content/lens.js';
 import { turnHero, nextAngle, VIEW_NAMES, spinFaces, spinX, spinPhi, TURN_TICKS } from '../content/turn.js';
@@ -48,13 +48,15 @@ const CARD_TICKS = 120;         // the name of a side room shows this long after
 // Side and plan: world px of the room. Solid: the game runs on the deck as a plan room of 100 x 440 px
 // (game x = world x + SOLID_PLANE.ox, game y = world z + SOLID_PLANE.oz). The stack is solid in it.
 export const SOLID_PLANE = Object.freeze({ ox: 50, oz: 220, w: 100, h: 440, tile: 2 });
-function solidPlaneRoom() {
+// Round 15 c: every box of the room but the slab is solid in the plane (the stack, the fence), and the gate too
+// while it is shut.
+export function solidPlaneRoom(id = 'demo_solid', gateOpen = false) {
   const T = SOLID_PLANE.tile, w = SOLID_PLANE.w / T, h = SOLID_PLANE.h / T;
-  const st = ROOMS.demo_solid.boxes.find((b) => b.id === 'stack');
-  const x0 = (st.x + SOLID_PLANE.ox) / T, x1 = (st.x + st.w + SOLID_PLANE.ox) / T, y0 = (st.z + SOLID_PLANE.oz) / T, y1 = (st.z + st.d + SOLID_PLANE.oz) / T;
+  const boxes = ROOMS[id].boxes.filter((b) => b.id !== 'slab' && !(b.id === 'gate' && gateOpen)).map((b) => ({
+    x0: (b.x + SOLID_PLANE.ox) / T, x1: (b.x + b.w + SOLID_PLANE.ox) / T, y0: (b.z + SOLID_PLANE.oz) / T, y1: (b.z + b.d + SOLID_PLANE.oz) / T }));
   const rows = [];
-  for (let y = 0; y < h; y++) { let r = ''; for (let x = 0; x < w; x++) r += x >= x0 && x < x1 && y >= y0 && y < y1 ? '#' : '.'; rows.push(r); }
-  return { schema: 'hairline.room/1', id: 'demo_solid_plane', view: 'plan', biome: 'B1', size: [w, h], tileSize: T, tiles: rows,
+  for (let y = 0; y < h; y++) { let r = ''; for (let x = 0; x < w; x++) r += boxes.some((b) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) ? '#' : '.'; rows.push(r); }
+  return { schema: 'hairline.room/1', id: id + '_plane', view: 'plan', biome: 'B1', size: [w, h], tileSize: T, tiles: rows,
     legend: { '.': 'empty', '#': 'solid' }, entities: [], lights: [], doors: [], variants: [], graph: { enter: [], exit: [], links: [] } };
 }
 // The foes of each room (BIBLE sections 9 and 10). Latch-up is the stack itself: its vent and core window are at the
@@ -79,6 +81,8 @@ export const FOES = Object.freeze({
     enemies: [{ type: 'hot_carrier', x: 50, y: 300 }],
     boss: { x: 50, y: 194, taps: [{ x: 14, y: 262 }, { x: 86, y: 262 }, { x: 14, y: 414 }, { x: 86, y: 414 }], switches: [{ x: 50, y: 424 }] },
   },
+  // Round 15 c: the Gate Deck. A carrier on the near side and a stray particle past the gate.
+  solid_gate: { enemies: [{ type: 'hot_carrier', x: 76, y: 270 }, { type: 'killer_particle', x: 50, y: 120 }] },
 });
 const VIEW_INDEX = { side: 0, plan: 1, solid: 2 };
 // The codex entry a first kill opens.
@@ -102,6 +106,7 @@ export async function boot() {
   let near = null;               // the port the hero stands on, or null
   const DOOR_REACH = 18;          // px from a hatch's middle: its half width (16) and 2
   let nearDoor = null;           // the hatch the hero stands at, or null (side area, full play)
+  let nearHatch = null;          // round 15 c: the floor hatch the hero stands at in a solid room, or null
   // Round 12 (game/quests.js): the hero is at the Tender; the open talk ({ lines, i }) or null.
   let nearTender = false, talk = null;
   let key = null;                // the print key on the floor: { x, y, ability, port, name }, or null
@@ -184,7 +189,7 @@ export async function boot() {
     game = createGame({
       seed: (seed * 7919 + slot * 977 + VIEW_INDEX[id]) >>> 0,
       view: id === 'side' ? 'side' : 'plan',
-      room: solid ? solidPlaneRoom() : ROOMS[rooms[id]],
+      room: solid ? solidPlaneRoom(rooms.solid, rooms.solid === 'solid_gate' && gateSolved()) : ROOMS[rooms[id]],
       spawn: solid ? { x: h.x + SOLID_PLANE.ox, y: h.z + SOLID_PLANE.oz } : { x: h.x, y: h.y },
       enemies: foes ? foes.enemies : [], boss: foes && foes.boss ? foes.boss : null,
       slot, shake: store.data.settings.shake !== false, events: core.events,
@@ -218,9 +223,11 @@ export async function boot() {
   // Round 15: in full play the stack sleeps until its core fits (QUEST.SIZED). A sleeping stack has no boss, and its
   // foes are kept under their own key, so a cleared room before the core does not clear the boss.
   const awake = () => !full || !!ctx.save.progress.items[QUEST.SIZED];
-  const foeKey = (id) => (id === 'side' ? rooms.side : id === 'solid' && !awake() ? 'solid_sleep' : id);
+  const gateSolved = () => !!ctx.save.progress.items[SOLID_CORES.solid_gate.mark];
+  const foeKey = (id) => (id === 'side' ? rooms.side : id !== 'solid' ? id : rooms.solid === 'solid_gate' ? 'solid_gate' : !awake() ? 'solid_sleep' : id);
   function foesOf(id) {
     if (cleared[foeKey(id)]) return null;
+    if (id === 'solid' && rooms.solid === 'solid_gate') return FOES.solid_gate;
     const f = FOES[id === 'side' ? rooms.side : id];
     if (id !== 'solid' || !full) return f;
     if (!awake()) return { enemies: f.enemies };
@@ -236,6 +243,7 @@ export async function boot() {
     for (const a of Object.keys(ABILITY_NAME)) ctx.save.abilities[a] = false;
     store.write();
     rooms.side = SIDE_AREA[0]; resetTurn(rooms.side); views.side.setRoom(rooms.side);
+    rooms.solid = 'demo_solid'; views.solid.setRoom(rooms.solid);
     cur = null;
     enterView('side', null);
     if (ui.unlock('c_fiducial')) codexNew++;
@@ -355,7 +363,7 @@ export async function boot() {
     if (cur) views[cur].exit();
     cur = id;
     ctx.room = rooms[id] || ROOM_OF_VIEW[id];
-    near = null; nearDoor = null; msg = null; key = null; keyT = 0; nearTender = false; talk = null;
+    near = null; nearDoor = null; nearHatch = null; msg = null; key = null; keyT = 0; nearTender = false; talk = null;
     card = full && id === 'side' ? CARD_TICKS : 0;
     // Full play: a room starts with an empty ramp table (128 rows). The rooms, the rigs of the foes, the flat actor
     // records and the UI each add rows, and the rows of the last room or of a menu are not needed in this one.
@@ -381,7 +389,10 @@ export async function boot() {
   const portState = (port) => (port.needs && !ctx.save.abilities[port.needs] ? 'locked'
     : port.power && full && cur === 'plan' && !lens.contact ? 'dark' : 'open');
   // The side view's ports stand in the last room of the side area only.
-  const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE : PORTS[cur]);
+  const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE
+    : cur === 'solid' && full ? PORTS.solid.filter((p) => (p.room || 'demo_solid') === rooms.solid) : PORTS[cur]);
+  // Round 15 c: the floor hatches between the two solid rooms (full play).
+  const hatchesHere = () => (full && cur === 'solid' ? SOLID_HATCHES[rooms.solid] || NONE : NONE);
   const doorsHere = () => (full && cur === 'side' ? (DOORS[rooms.side] || NONE).filter(inView) : NONE);
   // A hatch or an item of a turn room shows in its own view only.
   const inView = (s) => s.angle === undefined || (!turn.spin && s.angle === turn.angle);   // hidden while the room turns
@@ -434,15 +445,16 @@ export async function boot() {
     const T0 = QUEST.TENDER;
     nearTender = full && cur === 'side' && rooms.side === T0.room && nearSpot(cur, h, T0, 20);
     if (talk && !nearTender) talk = null;                     // the hero walked away
-    near = null; nearDoor = null;
+    near = null; nearDoor = null; nearHatch = null;
+    if (game) { const gh = game.hero.ctrl.state; for (const d of hatchesHere()) if (Math.hypot(gh.x - d.x, gh.y - d.y) <= 14) nearHatch = d; }
     for (const p of portsHere()) if (nearSpot(cur, h, p)) near = p;
     // A hatch is 32 px wide: the hero is at it anywhere in its frame (DOOR_REACH), not only at its middle.
     for (const d of doorsHere()) if (nearSpot(cur, h, d, DOOR_REACH)) nearDoor = d;
+    if (keyT > 0) { if (cooldown > 0) cooldown--; return; }
+    // The cooldown after an arrival holds back E (doors, hatches, ports) only. The puzzle key (turn, lens, lift) works
+    // at once, so a lift pressed just after a hatch is not lost.
+    if (stepTurn() || stepLens() || stepCore()) { if (cooldown > 0) cooldown--; return; }
     if (cooldown > 0) { cooldown--; return; }
-    if (keyT > 0) return;
-    if (stepTurn()) return;
-    if (stepLens()) return;
-    if (stepCore()) return;
     // E (use), or up in the side view with the hero on the floor (user: "I should be able to press up or e to enter
     // a door"). On the floor only, so a jump with up held does not take the hero through.
     const enter = core.input.pressed('interact')
@@ -452,6 +464,7 @@ export async function boot() {
       return;
     }
     if (nearDoor && enter) { goThrough(nearDoor); return; }
+    if (nearHatch && enter) { goHatch(nearHatch); return; }
     if (!near || !enter) return;
     if (portState(near) === 'dark') {
       say('NO POWER. LAY A WIRE TO ' + near.id, '#ff4d4d', near, 44);
@@ -588,11 +601,20 @@ export async function boot() {
   }
 
   // ---------------------------------------------------------------- round 15: size by distance (content/scale.js)
+  // The size puzzle of the solid room the hero is in (content/rooms.js SOLID_CORES), and whether it is solved.
+  const CORE = () => SOLID_CORES[rooms.solid];
+  const coreSolved = () => !!ctx.save.progress.items[CORE().mark];
   function resetCore() {
+    const C = CORE(), done = coreSolved();
     core3.held = false; core3.fit = 'off'; core3.flash = 0;
-    core3.block = awake() ? null : { ...SOLID_CORE.block };
-    views.solid.setAsleep(!awake());
-    if (!awake()) say('THE STACK SLEEPS. ITS CORE IS GONE', '#ffb23d', views.solid.hero(), 60);
+    core3.block = done ? null : { ...C.block };
+    if (C.kind === 'stack') {
+      views.solid.setAsleep(!done);
+      if (!done) say('THE STACK SLEEPS. ITS CORE IS GONE', '#ffb23d', views.solid.hero(), 60);
+    } else {
+      views.solid.setAsleep(false); views.solid.setGate(done);
+      if (!done) say('THE GATE IS SHUT. ITS CORE IS TOO BIG', '#ffb23d', views.solid.hero(), 60);
+    }
   }
   // The floor plane stops the line of sight at the stack and at the edges of the deck.
   function coreBlocked() {
@@ -606,22 +628,22 @@ export async function boot() {
     if (core3.flash > 0) core3.flash = Math.max(0, core3.flash - 0.1);
     if (!full || cur !== 'solid' || !game || !core3.block || transitions.active) return false;
     const h = game.hero.ctrl.state;
-    if (core3.held) core3.fit = fitOf(heldNow(), SOLID_CORE.socket);
+    if (core3.held) core3.fit = fitOf(heldNow(), CORE().socket);
     core3.near = !core3.held && canGrab(core3.block, h.x, h.y);
     if (!core.input.pressed('turn')) return false;
     if (!core3.held) {
       if (!canGrab(core3.block, h.x, h.y)) { say('GO NEAR THE CORE TO LIFT IT', '#ffb23d', views.solid.hero(), 60); return true; }
       core3.angle = angleOf(core3.block, h.x, h.y); core3.held = true; core3.flash = 1;
-      core3.fit = fitOf(heldNow(), SOLID_CORE.socket);
+      core3.fit = fitOf(heldNow(), CORE().socket);
       core.events.emit('core:lift', { s: core3.block.s });
       setTouchTurn();
       return true;
     }
-    const b = heldNow(), fit = fitOf(b, SOLID_CORE.socket);
+    const b = heldNow(), fit = fitOf(b, CORE().socket);
     core3.held = false; core3.flash = 1;
     core3.block = { x: b.x, y: b.y, s: b.s };
     core.events.emit('core:drop', { x: b.x, y: b.y, s: b.s, fit });
-    if (fit === 'fits') { wakeStack(); return true; }
+    if (fit === 'fits') { if (CORE().kind === 'gate') openGate(); else wakeStack(); return true; }
     const at = { x: b.x - SOLID_PLANE.ox, y: 0, z: b.y - SOLID_PLANE.oz };
     say(fit === 'small' ? 'TOO SMALL FOR THE SOCKET' : fit === 'big' ? 'TOO BIG FOR THE SOCKET' : fit === 'aside' ? 'NOT ON THE SOCKET' : 'SIZE ' + Math.round(b.s), '#ffb23d', at, 30 + b.s);
     setTouchTurn();
@@ -639,6 +661,32 @@ export async function boot() {
     setTouchTurn();
     if (full) ui.banner('THE STACK WAKES', '#3fe0ff', 'CORE');
     core.events.emit('core:fit', { boss: 'latchup' });
+  }
+
+  // Round 15 c: the small core fits the slot of the Gate Deck: the gate sinks into the deck.
+  function openGate() {
+    keepRun();
+    ctx.save.progress.items[CORE().mark] = true; store.write();
+    core3.block = null; core3.held = false; core3.fit = 'fits'; msg = null;
+    views.solid.setGate(true);
+    makeGame('solid');
+    setTouchTurn();
+    if (full) ui.banner('THE GATE OPENS', '#3fe0ff', 'CORE');
+    core.events.emit('core:fit', { gate: true });
+  }
+  // A floor hatch: the run goes on, the room fades, the hero stands on the hatch with the same id in the other room.
+  function goHatch(d) {
+    keepRun();
+    cooldown = PORT_COOLDOWN;
+    transitions.start(() => {
+      rooms.solid = d.to;
+      views.solid.setRoom(d.to);
+      const back = (SOLID_HATCHES[d.to] || NONE).find((x) => x.id === d.id);
+      if (back) views.solid.spawnAt(back.x - SOLID_PLANE.ox, 0, back.y - SOLID_PLANE.oz);
+      enterView('solid', 'solid');
+      cooldown = PORT_COOLDOWN;
+    }, { ticks: 10, flash: 0 });
+    core.events.emit('door', { id: d.id, from: rooms.solid, to: d.to });
   }
 
   function startDescent(port) {
@@ -663,6 +711,8 @@ export async function boot() {
     // Arrive on the other end of the link: the port with the same id in the new view.
     const arrive = PORTS[info.to].find((p) => p.id === port.id);
     transitions.start(() => {
+      // Round 15 c: in full play P2 lands on the Gate Deck.
+      if (info.to === 'solid' && full && arrive && arrive.room) { rooms.solid = arrive.room; views.solid.setRoom(arrive.room); }
       if (arrive && views[info.to].spawnAt) views[info.to].spawnAt(arrive.x, arrive.y, arrive.z);
       enterView(info.to, info.from);
     }, { ticks: 12, flash: 0 });
@@ -719,9 +769,15 @@ export async function boot() {
 
   // The socket on the deck, and the core: where it lies, or where the hero's sight holds it, with the sight lines.
   function coreDraw(out) {
-    const ox = SOLID_PLANE.ox, oz = SOLID_PLANE.oz, k = SOLID_CORE.socket;
+    const ox = SOLID_PLANE.ox, oz = SOLID_PLANE.oz, C = CORE(), k = C.socket, done = coreSolved();
     const v = views.solid;
-    v.socketShapes(out, k.x - ox, k.y - oz, (k.min + k.max) / 2, awake() ? 'live' : core3.held && core3.fit === 'fits' ? 'ready' : 'dark', tick);
+    v.socketShapes(out, k.x - ox, k.y - oz, (k.min + k.max) / 2 + (C.kind === 'gate' ? 4 : 0), done ? 'live' : core3.held && core3.fit === 'fits' ? 'ready' : 'dark', tick);
+    // The Gate Deck's small core stays in its slot, lit.
+    if (done && C.kind === 'gate') v.cubeShapes(out, k.x - ox, k.y - oz, (k.min + k.max) / 2, 'held', tick, 0);
+    for (const d of hatchesHere()) {
+      v.socketShapes(out, d.x - ox, d.y - oz, 24, 'live', tick);
+      if (d === nearHatch) { const p = spotScreen('solid', { x: d.x - ox, y: 0, z: d.y - oz }); label(out, 'E  ' + ROOMS[d.to].name, '#e8e4dc', p.x, p.y - 44); }
+    }
     if (!core3.block) return;
     if (core3.held) {
       const b = heldNow(), h = v.hero();
@@ -948,6 +1004,8 @@ export async function boot() {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
     rooms.side = roomId && ROOMS[roomId] && ROOMS[roomId].view === 'side' ? roomId : ROOM_OF_VIEW.side;
+    rooms.solid = roomId && ROOMS[roomId] && ROOMS[roomId].view === 'solid' ? roomId : 'demo_solid';
+    views.solid.setRoom(rooms.solid);
     resetTurn(rooms.side);
     views.side.setRoom(rooms.side);
     tick = 0; cooldown = 0; anyKey = false; lens.pic = null; core3.held = false;
@@ -972,7 +1030,7 @@ export async function boot() {
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
       // Round 14: the lens of the plan room. frame: its top-left cell now; held: a view is kept.
-      core: full && cur === 'solid' ? { awake: awake(), dark: views.solid.asleep(), held: core3.held, fit: core3.fit, near: !!core3.near, angle: core3.angle,
+      core: full && cur === 'solid' ? { room: rooms.solid, kind: CORE().kind, solved: coreSolved(), gate: rooms.solid === 'solid_gate' ? gateSolved() : null, hatch: nearHatch ? nearHatch.to : null, awake: awake(), dark: views.solid.asleep(), held: core3.held, fit: core3.fit, near: !!core3.near, angle: core3.angle,
         block: core3.block ? (core3.held ? (({ x, y, s, depth }) => ({ x, y, s, depth }))(heldNow()) : { ...core3.block }) : null } : null,
       lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length } : null,
       turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,

@@ -71,7 +71,8 @@ export const PORTS = Object.freeze({
     // power (round 14): in full play the port needs power from the room's wiring (content/lens.js).
     { id: 'P2', x: 392, y: 204, to: 'solid', dir: 'down', needs: 'shrink_2', power: true },
   ],
-  solid: [{ id: 'P2', x: 14, y: 0, z: 150, to: 'plan', dir: 'up' }],
+  // Round 15 c: in full play P2 stands on the Gate Deck (room). The plain test page shows it in the Stack Deck.
+  solid: [{ id: 'P2', x: 14, y: 0, z: 150, to: 'plan', dir: 'up', room: 'solid_gate' }],
 });
 
 // A pattern cache holds the print pattern of the next carrier. Touch it to own the ability.

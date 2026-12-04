@@ -179,7 +179,7 @@ export const PLAN_ROOM = {
 
 // Solid room: world px, y down. The slab runs along z. The stack stands on it. Hero walks on the slab and the stack.
 export const SOLID_ROOM = {
-  schema: 'hairline.room/1', id: 'demo_solid', view: 'solid', biome: 'B1', size: [100, 20, 440], tileSize: 1,
+  schema: 'hairline.room/1', id: 'demo_solid', view: 'solid', biome: 'B1', size: [100, 20, 440], tileSize: 1, name: 'STACK DECK',
   boxes: [
     { id: 'slab', x: -50, y: 0, z: -220, w: 100, h: 20, d: 440, walk: true },
     { id: 'stack', x: -32, y: -78, z: -102, w: 64, h: 78, d: 64, walk: true },
@@ -242,7 +242,25 @@ export const LOOK = Object.freeze({
 // bus needs that piece. The solved room (a save that has `progress.wired`) has the bay's piece laid on the gap.
 export const PLAN_LENS = Object.freeze({ bay: Object.freeze({ x: 21, y: 7 }), gap: Object.freeze({ x: 46, y: 21 }) });
 
-export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, side_t: SIDE_T, demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
+// Round 15 c (user: "build a second size room where the core must shrink"): the Gate Deck. Port P2 lands here in
+// full play. A fence of steel plates runs across the deck, with a gate in its middle. A big loose core lies near the
+// pad, and the slot at the foot of the gate takes only a small one: the hero lifts the core and carries it in close
+// to the gate, so it shrinks. The fit opens the gate, and a hatch past it goes down to the Stack Deck (demo_solid).
+export const SOLID_GATE = {
+  schema: 'hairline.room/1', id: 'solid_gate', view: 'solid', biome: 'B1', size: [100, 20, 440], tileSize: 1, name: 'GATE DECK',
+  boxes: [
+    { id: 'slab', x: -50, y: 0, z: -220, w: 100, h: 20, d: 440, walk: true },
+    { id: 'fence_w', x: -50, y: -20, z: -20, w: 36, h: 20, d: 12, walk: true },
+    { id: 'fence_e', x: 14, y: -20, z: -20, w: 36, h: 20, d: 12, walk: true },
+    { id: 'gate', x: -14, y: -20, z: -20, w: 28, h: 20, d: 12, walk: true },
+  ],
+  entities: [{ type: 'spawn', id: 'start', x: 0, y: 0, args: { px: [14, -12, 150] } }],
+  lights: [],
+  doors: [],
+  graph: { enter: [], exit: [], links: [] },
+};
+
+export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, side_t: SIDE_T, demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM, solid_gate: SOLID_GATE };
 export const ROOM_OF_VIEW = { side: 'demo_side', plan: 'demo_plan', solid: 'demo_solid' };
 // The side area in walking order (AUDIT A8). A new run starts in the first.
 export const SIDE_AREA = Object.freeze(['side_a', 'side_b', 'side_t', 'demo_side']);
@@ -254,4 +272,20 @@ export const SIDE_AREA = Object.freeze(['side_a', 'side_b', 'side_t', 'demo_side
 export const SOLID_CORE = Object.freeze({
   block: Object.freeze({ x: 34, y: 396, s: 8 }),
   socket: Object.freeze({ x: 50, y: 196, min: 24, max: 32, tol: 6 }),
+});
+
+// The size puzzle of each solid room. kind 'stack': the fit wakes the stack (the core grows). kind 'gate': the fit
+// opens the gate (the core shrinks). mark: the item in progress.items that keeps the room solved.
+export const SOLID_CORES = Object.freeze({
+  demo_solid: Object.freeze({ kind: 'stack', mark: 'sized_core', block: SOLID_CORE.block, socket: SOLID_CORE.socket }),
+  // The gate's near face is at game y 212; the slot lies at its foot, in the middle of the gate.
+  solid_gate: Object.freeze({ kind: 'gate', mark: 'gate_core',
+    block: Object.freeze({ x: 30, y: 316, s: 40 }),
+    socket: Object.freeze({ x: 50, y: 217, min: 7, max: 14, tol: 4 }) }),
+});
+// Floor hatches between the two solid rooms (game px of the floor plane). A hatch leads to the hatch with the same
+// id in the other room. The Gate Deck's hatch lies past the gate.
+export const SOLID_HATCHES = Object.freeze({
+  solid_gate: Object.freeze([Object.freeze({ id: 'H1', x: 50, y: 60, to: 'demo_solid' })]),
+  demo_solid: Object.freeze([Object.freeze({ id: 'H1', x: 70, y: 410, to: 'solid_gate' })]),
 });

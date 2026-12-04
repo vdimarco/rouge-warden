@@ -2,7 +2,8 @@
 // Node only. Run: node qa/hairline/game.scale.test.mjs
 import assert from 'node:assert/strict';
 import { dirOf, sightDepth, canGrab, angleOf, heldBlock, fitOf, SCALE_MIN, SCALE_MAX, GRAB_REACH } from '../../public/hairline/engine/content/scale.js';
-import { ROOMS, SOLID_CORE } from '../../public/hairline/engine/content/rooms.js';
+import { ROOMS, SOLID_CORE, SOLID_CORES, SOLID_HATCHES } from '../../public/hairline/engine/content/rooms.js';
+import { parseRoom } from '../../public/hairline/engine/phys/index.js';
 import { PORTS } from '../../public/hairline/engine/views/common.js';
 import * as QUEST from '../../public/hairline/engine/game/quests.js';
 
@@ -68,7 +69,54 @@ const blocked = (x, y) => x < 0 || y < 0 || x >= PW || y >= PH || (x >= stack.x0
   ok(`room: the core lies near P2, too small; ${lifts.length} lift spots, and from each a band of ${worst} to ${best} px south of the stack fits the socket`);
 }
 
-// ---- 3. The mark of the woken stack is kept in the save.
+// ---- 3. The Gate Deck (round 15 c): the core lies big, the slot takes a small one, so the hero carries it in close.
+{
+  const R = ROOMS.solid_gate, C = SOLID_CORES.solid_gate;
+  parseRoom(R);
+  const boxes = (open) => R.boxes.filter((b) => b.id !== 'slab' && !(b.id === 'gate' && open)).map((b) => ({ x0: b.x + OX, x1: b.x + b.w + OX, y0: b.z + OZ, y1: b.z + b.d + OZ }));
+  const blockedG = (open) => { const bx = boxes(open); return (x, y) => x < 0 || y < 0 || x >= PW || y >= PH || bx.some((b) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1); };
+  const shut = blockedG(false);
+  const { block, socket } = C;
+  assert.equal(C.kind, 'gate'); assert.notEqual(C.mark, SOLID_CORES.demo_solid.mark);
+  assert.ok(block.s > socket.max * 2, 'the loose core is far too big for the slot');
+  const gate = boxes(false).find((b) => b.x0 === R.boxes.find((x) => x.id === 'gate').x + OX);
+  assert.ok(socket.y > gate.y1 && socket.y - gate.y1 <= socket.max, 'the slot lies at the foot of the gate');
+  assert.ok(socket.x - socket.tol >= gate.x0 && socket.x + socket.tol <= gate.x1, 'in the middle of the gate');
+  const p2 = PORTS.solid.find((p) => p.id === 'P2');
+  assert.equal(p2.room, 'solid_gate', 'P2 lands on the Gate Deck');
+  // Every lift spot has a band of the walk to the gate, facing it, where the core fits.
+  let lifts = 0, worst = Infinity, best = 0;
+  for (let y = block.y - 40; y <= block.y + 40; y++) for (let x = block.x - 40; x <= block.x + 40; x++) {
+    if (shut(x, y) || !canGrab(block, x, y) || Math.hypot(x - block.x, y - block.y) < block.s / 2 + 6) continue;
+    lifts++;
+    const a = angleOf(block, x, y);
+    let band = 0;
+    for (let hy = gate.y1 + 8; hy < PH; hy++) if (fitOf(heldBlock(a, socket.x, hy, 6, shut), socket) === 'fits') band++;
+    worst = Math.min(worst, band); best = Math.max(best, band);
+    assert.notEqual(fitOf(heldBlock(a, x, y, 6, shut), socket), 'fits');
+  }
+  assert.ok(lifts > 200 && worst >= 5, `${lifts} lift spots, each with a band of at least ${worst} px that fits (best ${best})`);
+  // The hatch past the gate: a flood fill on the floor (in hero-sized steps, r 8) from P2 reaches it only with the gate open.
+  const reach = (open) => {
+    const bl = blockedG(open), free = (x, y) => { for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (bl(x + dx, y + dy)) return false; return true; };
+    const seen = new Set(), todo = [[p2.x + OX, p2.z + OZ]];
+    while (todo.length) {
+      const [x, y] = todo.pop(), k = x + ',' + y;
+      if (seen.has(k) || !free(x, y)) continue;
+      seen.add(k);
+      for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) todo.push([x + dx, y + dy]);
+    }
+    const h = SOLID_HATCHES.solid_gate[0];
+    return [...seen].some((k) => { const [x, y] = k.split(',').map(Number); return Math.hypot(x - h.x, y - h.y) <= 14; });
+  };
+  assert.equal(reach(false), false, 'with the gate shut the hatch is out of reach');
+  assert.equal(reach(true), true, 'with the gate open the hero walks to the hatch');
+  // The hatches pair up by id.
+  for (const [room, list] of Object.entries(SOLID_HATCHES)) for (const h of list) assert.ok(SOLID_HATCHES[h.to].some((b) => b.id === h.id && b.to === room), `hatch ${h.id} of ${room}`);
+  ok(`gate deck: P2 lands here; the core (${block.s} px) is far too big for the slot (${socket.min} to ${socket.max}); ${lifts} lift spots, each with a band of ${worst} to ${best} px close to the gate where it fits; the hatch is reached only through the open gate`);
+}
+
+// ---- 4. The mark of the woken stack is kept in the save.
 {
   const p = QUEST.emptyProgress();
   p.items[QUEST.SIZED] = true;

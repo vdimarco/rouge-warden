@@ -116,7 +116,7 @@ The page `/hairline/` SHALL play one run through three rooms: the side room at 2
 
 #### Scenario: A run
 - **WHEN** the player presses Enter on START, kills an enemy with J in the side room, and uses port P1 and port P2
-- **THEN** the plan room and the solid room open in turn with the Integrity, the flasks and the kill count carried over, and Latch-up stands in the solid room with its bar on the HUD once the stack is awake (round 15: the core fits its socket)
+- **THEN** the plan room and the solid room open in turn with the Integrity, the flasks and the kill count carried over, and Latch-up stands in the solid room with its bar on the HUD once the stack is awake (round 15: P2 lands on the Gate Deck, a shrunk core sinks its gate, a hatch goes down to the Stack Deck, and the core fits its socket there)
 
 #### Scenario: Death and a new sample
 - **WHEN** Integrity reaches 0
@@ -321,7 +321,7 @@ The plan room SHALL have signal wiring on its floor, and port P2 SHALL need powe
 - **THEN** the lens uses the same control as the turn (the TURN or LENS button of 44 px or more next to pause, Q or R, or the left trigger)
 
 ### Requirement: Size by distance in the solid zone (round 15)
-In full play the stack of the solid room SHALL sleep until its core fits, and Latch-up SHALL not come out while it sleeps. A small loose core SHALL lie on the deck near the arrival pad. A held core SHALL keep the size it fills in the hero's sight: it moves along the hero's line of sight until it touches the stack or the edge of the deck, and it grows with the distance. A socket on the deck at the foot of the stack SHALL take a core of 24 to 32 px.
+In full play the stack of the solid room SHALL sleep until its core fits, and Latch-up SHALL not come out while it sleeps. A small loose core SHALL lie on the deck near the arrival pad. A held core SHALL keep the size it fills in the hero's sight: it moves along the hero's line of sight until it touches the stack or the edge of the deck, and it grows with the distance. A socket on the deck at the foot of the stack SHALL take a core of 24 to 32 px. Port P2 SHALL land on the Gate Deck, where a big core SHALL be made small (7 to 14 px) to sink a gate before the hero can reach the hatch down to the stack.
 
 #### Scenario: The stack sleeps
 - **WHEN** the hero arrives in the solid room through port P2 for the first time
@@ -347,6 +347,22 @@ In full play the stack of the solid room SHALL sleep until its core fits, and La
 #### Scenario: The stack stays awake
 - **WHEN** the hero leaves the solid room and comes back, or dies and plays again
 - **THEN** the stack is awake and Latch-up is there
+
+#### Scenario: The gate is shut
+- **WHEN** the hero arrives through port P2
+- **THEN** the hero stands on the Gate Deck: a fence with a dim shut gate and a red lamp runs across it, a big cube lies near the pad, the game shows THE GATE IS SHUT. ITS CORE IS TOO BIG, and the hatch past the gate cannot be reached
+
+#### Scenario: Shrink the core
+- **WHEN** the hero lifts the big core from beside it, faces the gate and walks in
+- **THEN** the core stays against the gate and shrinks as the hero nears it; over the slot the tag reads TOO BIG until the hero is close, then FITS; a drop too far back says TOO BIG FOR THE SOCKET
+
+#### Scenario: The gate opens
+- **WHEN** the hero lets go of the core on the slot at 7 to 14 px
+- **THEN** the gate sinks into a dark slot with cyan edges, a small lit cube sits in it, the game shows THE GATE OPENS, and the hero can walk through to the hatch; the gate stays open after a death or a return
+
+#### Scenario: The hatches
+- **WHEN** the hero stands on a hatch and presses E
+- **THEN** the room fades and the hero stands on the matching hatch of the other deck: down from the Gate Deck to the Stack Deck, and back up
 
 #### Scenario: Touch, keys and pad
 - **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad

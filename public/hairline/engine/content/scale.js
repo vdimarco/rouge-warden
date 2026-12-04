@@ -50,12 +50,13 @@ export function heldBlock(angle, hx, hy, facing8, blocked, out = { x: 0, y: 0, s
   return out;
 }
 
-// How a block sits on a socket { x, y, min, max, tol }. 'off': its middle is more than max / 2 px from the socket's
-// middle. 'small' or 'big': it is on the socket with the wrong size. 'aside': the right size, but its middle is more
-// than tol px off. 'fits': the right size, on the middle.
+// How a block sits on a socket { x, y, min, max, tol }. 'off': its footprint does not touch the socket's (a square of
+// side max). 'small' or 'big': it touches with the wrong size. 'aside': the right size, but its middle is more than
+// tol px off. 'fits': the right size, on the middle. A big block that touches the slot reads 'big', so the player
+// learns why it does not go in.
 export function fitOf(block, socket) {
-  const dx = Math.abs(block.x - socket.x), dy = Math.abs(block.y - socket.y);
-  if (dx > socket.max / 2 || dy > socket.max / 2) return 'off';
+  const dx = Math.abs(block.x - socket.x), dy = Math.abs(block.y - socket.y), r = (block.s + socket.max) / 2;
+  if (dx > r || dy > r) return 'off';
   if (block.s < socket.min) return 'small';
   if (block.s > socket.max) return 'big';
   return dx <= socket.tol && dy <= socket.tol ? 'fits' : 'aside';

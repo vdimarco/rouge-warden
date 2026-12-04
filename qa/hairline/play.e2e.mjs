@@ -22,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,tells,boss,touch,audio').split(',');
 // Round 14: the lens puzzle of the plan room, as a player solves it: take the Keep Lens, stand below the sealed bay
 // facing north, keep the view; stand west of the gap facing east, lay it. Returns what the page saw.
 const solveLens = (page) => page.evaluate(() => {
@@ -48,6 +48,20 @@ const solveCore = (page) => page.evaluate(() => {
   put(50, 244, 6); out.fit = h.state().core.fit;
   h.step(1, { turn: true }); h.step(3);
   out.awake = h.state().core.awake;
+  return out;
+});
+// Round 15 c: the Gate Deck. Lift the big core from beside it, carry it in to 225 px (13 px from the gate's face),
+// facing the gate, and let go: it is small enough for the slot, and the gate sinks. Then stand on the hatch past it.
+const solveGate = (page) => page.evaluate(() => {
+  const h = window.__hl, g = () => h.game.hero.ctrl, out = {};
+  const put = (x, y, f) => { h.views.solid.spawnAt(x - 50, 0, y - 220); g().spawn(x, y); if (f !== undefined) g().state.facing8 = f; h.step(2); };
+  const c0 = h.state().core; out.room = c0.room; out.shut = !c0.solved;
+  put(30, 346, 6); h.step(1, { turn: true }); h.step(2);
+  out.held = h.state().core.held;
+  put(50, 225, 6); out.fit = h.state().core.fit;
+  h.step(1, { turn: true }); h.step(3);
+  out.open = h.state().core.gate;
+  put(50, 60, 6); out.hatch = h.state().core.hatch;
   return out;
 });
 const SHOTS = process.env.SHOTS || '';
@@ -225,6 +239,11 @@ if (ONLY.includes('run')) {
   ok(lz.relic && lz.contact, 'run: the lens puzzle gives P2 power', JSON.stringify(lz));
   const pb = await port('plan', 'shrink_2', 392, 204, 0, 'solid');
   ok(pb.sawDescent && pb.view === 'solid', 'run: the print port P2 runs the descent to the solid room', JSON.stringify(pb));
+  const gz = await solveGate(page);
+  ok(gz.room === 'solid_gate' && gz.shut && gz.held && gz.fit === 'fits' && gz.open && gz.hatch === 'demo_solid', 'run: P2 lands on the Gate Deck; the big core, carried in close, shrinks to fit the slot, and the gate opens to the hatch', JSON.stringify(gz));
+  await page.keyboard.press('KeyE');
+  const down2 = await page.evaluate(() => { const h = window.__hl; for (let i = 0; i < 60; i++) { h.step(1); const c = h.state().core; if (c && c.room === 'demo_solid' && !h.state().transition) break; } return h.state().core.room; });
+  ok(down2 === 'demo_solid', 'run: E on the hatch goes down to the Stack Deck', down2);
   const cz = await solveCore(page);
   ok(cz.asleep && cz.held && cz.fit === 'fits' && cz.awake, 'run: the stack sleeps; the core, lifted and carried back from the stack, fits and wakes it', JSON.stringify(cz));
   s = await state(page);
@@ -585,6 +604,51 @@ if (ONLY.includes('core')) {
   await page.evaluate(() => { const h = window.__hl; h.goto('solid'); h.step(5); });
   s = await C();
   ok(s.core.awake && s.foes.includes('latchup'), 'core: a woken stack stays awake when the hero comes back', JSON.stringify(s.core));
+  await ctx.close();
+}
+if (ONLY.includes('gate')) {
+  // Round 15 c (user: "build a second size room where the core must shrink"): the Gate Deck.
+  const { ctx, page } = await open('test&play&start=1&scale=2&quality=low');
+  await page.evaluate(() => { const h = window.__hl; h.goto('solid', 'solid_gate', { x: 14, y: 0, z: 150 }); h.step(5); });
+  const C = () => page.evaluate(() => { const s = window.__hl.state(); return { core: s.core, msg: s.message, foes: s.foes.map((f) => f.type), p: s.save.progress, touch: s.touch, port: s.port }; });
+  const put = (x, y, f, n = 2) => page.evaluate(([px, py, pf, pn]) => { const h = window.__hl, g = h.game.hero.ctrl; h.views.solid.spawnAt(px - 50, 0, py - 220); g.spawn(px, py); if (pf !== null) g.state.facing8 = pf; h.step(pn); }, [x, y, f === undefined ? null : f, n]);
+  const press = async (k) => { await page.keyboard.press(k); await page.evaluate(() => window.__hl.step(2)); };
+  let s = await C();
+  ok(s.core.room === 'solid_gate' && s.core.kind === 'gate' && !s.core.solved && s.core.block.s === 40 && /GATE IS SHUT/.test(s.msg || '') && !s.foes.includes('latchup'), 'gate: the Gate Deck has a shut gate and a big loose core, and no Latch-up', JSON.stringify(s));
+  await put(64, 370, 6); s = await C();
+  ok(s.port && s.port.id === 'P2', 'gate: port P2 stands on the Gate Deck', JSON.stringify(s.port));
+  if (SHOTS) { await put(30, 362, 6, 20); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/gate_shut.png` }); }
+  await put(30, 346, 6); await press('KeyQ');
+  s = await C();
+  ok(s.core.held, 'gate: Q lifts the big core from beside it', JSON.stringify(s.core));
+  const sizes = {};
+  for (const y of [225, 260, 300]) { await put(50, y, 6); sizes[y] = (await C()).core; }
+  ok(sizes[225].block.s < sizes[260].block.s && sizes[260].block.s < sizes[300].block.s && sizes[225].fit === 'fits' && sizes[300].fit !== 'fits',
+    'gate: held against the gate, the core shrinks as the hero walks in, and fits only close to it', JSON.stringify(Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, [Math.round(v.block.s), v.fit]]))));
+  if (SHOTS) { await put(50, 300, 6); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/gate_held.png` }); }
+  // Too big first: let go at 260 px. It keeps that size, and the gate stays shut.
+  await put(50, 260, 6); await press('KeyR');
+  s = await C();
+  ok(!s.core.held && s.core.block.s > 14 && !s.core.solved && /TOO BIG/.test(s.msg || ''), 'gate: let go too far back, the core is too big and the gate stays shut', JSON.stringify({ core: s.core, msg: s.msg }));
+  // Lift it again (a new angle) and walk in until it fits.
+  const b = s.core.block;
+  await put(b.x, b.y + b.s / 2 + 10, 6); await press('KeyQ');
+  let fitAt = null;
+  for (let y = 220; y <= 300 && fitAt === null; y += 1) { await put(50, y, 6); if ((await C()).core.fit === 'fits') fitAt = y; }
+  ok((await C()).core.held && fitAt !== null, 'gate: lifted again, there is a spot close to the gate where it fits', String(fitAt));
+  await press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  s = await C();
+  ok(s.core.solved && s.core.gate && s.p.items.gate_core && !s.core.block && s.touch.turn === false, 'gate: let go on the slot, the core fits, the gate sinks, and the mark is saved', JSON.stringify({ core: s.core, items: s.p.items }));
+  if (SHOTS) { await put(50, 240, 6, 20); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/gate_open.png` }); }
+  await put(50, 60, 6, 5);
+  s = await C();
+  ok(s.core.hatch === 'demo_solid', 'gate: past the gate, the hatch to the Stack Deck', JSON.stringify(s.core));
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(40));
+  s = await C();
+  ok(s.core.room === 'demo_solid' && s.core.kind === 'stack' && s.core.dark && s.core.hatch === 'solid_gate', 'gate: E on the hatch goes down to the sleeping Stack Deck, onto its own hatch', JSON.stringify(s.core));
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(40));
+  s = await C();
+  ok(s.core.room === 'solid_gate' && s.core.solved && s.core.gate, 'gate: the way back up; the gate stays open', JSON.stringify(s.core));
   await ctx.close();
 }
 if (ONLY.includes('tells')) {
