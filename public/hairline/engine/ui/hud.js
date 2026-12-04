@@ -65,14 +65,16 @@ export function hudLayout(sc = 1, state = null, out = {}) {
   const w1 = (HP_W + 4 + 3 + 11 + 3) * u;
   out.hp = set(out.hp, x0, y0, w1, 9 * u);
   out.row2 = set(out.row2, x0, y0 + 10 * u, w1, 11 * u);
-  // Round 12: the level badge and the quest tracker, a row under the flasks. Its width follows the quest text.
-  const qt = state && state.quest ? textWidth(state.quest, u) + 6 * u : 0;
-  out.quest = set(out.quest, x0, y0 + 22 * u, 24 * u + qt, 9 * u);
   const cells = state ? state.cells : 999, scrap = state ? state.scrap : 999;
   const nw = Math.max(intWidth(cells, u), intWidth(scrap, u));
   const cw = nw + (2 + 5 + 3 + 2) * u;
   out.cells = set(out.cells, SCREEN_W - 4 * u - cw, y0, cw, 9 * u);
   out.scrap = set(out.scrap, SCREEN_W - 4 * u - cw, y0 + 10 * u, cw, 9 * u);
+  // Round 12: the level badge and the quest tracker, right of the flasks row, inside the top band. Its width
+  // follows the quest text, up to the scrap box. draw() uses 1 px text when the text does not fit at scale u.
+  const qx = x0 + w1 + 2 * u, qmax = Math.max(24 * u, SCREEN_W - 4 * u - cw - 2 * u - qx);
+  const qt = state && state.quest ? textWidth(state.quest, u) + 6 * u : 0;
+  out.quest = set(out.quest, qx, y0 + 10 * u, Math.min(qmax, 24 * u + qt), 9 * u);
   // Stun and slow: two icons right of the health box. The banner has the rest of the row.
   out.status = set(out.status, x0 + w1 + 2 * u, y0, 19 * u, 9 * u);
   const nx = out.status.x + out.status.w + 2 * u;
@@ -185,7 +187,8 @@ export function createHud() {
         if (xk > 0) pen.rect(qb.x + 2 * u, qb.y + 8 * u, Math.max(u, Math.round(20 * xk) * u), u, C.amber, 2);
         if (state.quest) {
           pen.rect(qb.x + 24 * u, qb.y + 2 * u, u, 5 * u, C.mute, 1);
-          pen.text(state.quest, qb.x + 27 * u, qb.y + 2 * u, C.cream, u, 2);
+          const ts = textWidth(state.quest, u) + 30 * u <= qb.w ? u : 1;
+          pen.text(state.quest, qb.x + 27 * u, qb.y + ((9 * u - 5 * ts) >> 1), C.cream, ts, 2);
         }
       }
       // ---- cells (kept) and scrap (lost with the carrier)

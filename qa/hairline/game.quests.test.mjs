@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { createGame, HERO, DAMAGE, QUEST } from '../../public/hairline/engine/game/index.js';
 import { ROOMS } from '../../public/hairline/engine/content/index.js';
 import { emptySave, cleanSave } from '../../public/hairline/engine/ui/save.js';
+import { hudLayout } from '../../public/hairline/engine/ui/hud.js';
+import { textWidth } from '../../public/hairline/engine/ui/draw.js';
 import { FOES } from '../../public/hairline/engine/views/game.js';
 import { DOORS } from '../../public/hairline/engine/views/common.js';
 
@@ -19,7 +21,7 @@ t('the Tender gives the quests in order; each relic comes when its goal is met',
   let r = QUEST.talk(p, { swept: false });
   assert.deepEqual(r.started, ['sweep']); assert.deepEqual(r.relics, []);
   assert.ok(r.lines.length >= 2);
-  assert.equal(QUEST.trackLine(p, { strays: 3 }), 'CLEAR THE STRAYS: 3 LEFT');
+  assert.equal(QUEST.trackLine(p, { strays: 3 }), 'CLEAR STRAYS: 3 LEFT');
   assert.ok(!QUEST.tenderNews(p, { swept: false }));
   r = QUEST.talk(p, { swept: false });
   assert.deepEqual(r.relics, [], 'no relic while the strays are there');
@@ -28,13 +30,13 @@ t('the Tender gives the quests in order; each relic comes when its goal is met',
   r = QUEST.talk(p, { swept: true });
   assert.deepEqual(r.relics, ['gecko_pads']); assert.deepEqual(r.started, ['capacitor']);
   assert.equal(p.quests.sweep, 'done');
-  assert.equal(QUEST.trackLine(p, {}), 'FIND THE CAPACITOR IN THE TEST KEYS');
+  assert.equal(QUEST.trackLine(p, {}), 'FIND THE CAPACITOR');
   assert.deepEqual(QUEST.talk(p, {}).relics, []);
   assert.ok(QUEST.take(p, 'capacitor')); assert.ok(!QUEST.take(p, 'capacitor'), 'once');
-  assert.equal(QUEST.trackLine(p, {}), 'BRING THE CAPACITOR TO THE TENDER');
+  assert.equal(QUEST.trackLine(p, {}), 'BRING IT TO THE TENDER');
   r = QUEST.talk(p, {});
   assert.deepEqual(r.relics, ['arc_lens']); assert.equal(p.quests.cluster, 'active');
-  assert.equal(QUEST.trackLine(p, {}), 'BREAK THE CLUSTER PAST THE TEST KEYS');
+  assert.equal(QUEST.trackLine(p, {}), 'BREAK THE CLUSTER');
   assert.equal(QUEST.guardianDown(p), 'core_plating');
   assert.equal(QUEST.guardianDown(p), '', 'once');
   assert.equal(QUEST.trackLine(p, {}), '');
@@ -156,4 +158,19 @@ t('the save keeps the progress through a load and drops what is broken', () => {
   assert.deepEqual(cleanSave({ progress: { xp: -5 } }).progress.xp, 0);
 });
 
+t('every tracker line fits beside the flasks: full size at HUD scale 1, 1 px text at scale 2', () => {
+  const p = P(), lines = new Set([QUEST.trackLine(p, {})]);
+  const worlds = [{ strays: 5 }, { swept: true }, {}];
+  QUEST.talk(p, { swept: false }); for (const w of worlds) lines.add(QUEST.trackLine(p, w));
+  QUEST.talk(p, { swept: true }); lines.add(QUEST.trackLine(p, {}));
+  QUEST.take(p, 'capacitor'); lines.add(QUEST.trackLine(p, {}));
+  QUEST.talk(p, {}); lines.add(QUEST.trackLine(p, {}));
+  for (const quest of lines) {
+    const st = { cells: 99, scrap: 999, quest };
+    const L1 = hudLayout(1, st), L2 = hudLayout(2, st);
+    assert.ok(textWidth(quest, 1) + 30 <= L1.quest.w, `scale 1: ${quest}`);
+    assert.ok(textWidth(quest, 1) + 54 <= L2.quest.w, `scale 2: ${quest}`);
+    assert.ok(L2.quest.x + L2.quest.w <= L2.scrap.x, 'clear of the scrap box');
+  }
+});
 console.log(`game.quests: ${n} tests passed`);

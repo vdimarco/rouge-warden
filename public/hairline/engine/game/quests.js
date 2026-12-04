@@ -182,15 +182,15 @@ export function tenderNews(p, world = {}) {
   return q.id !== 'cluster' && ready(p, q.id, world);
 }
 
-// The line of the HUD tracker. world: { swept, strays (foes left in the scribe line, -1 when not known) }.
+// The line of the HUD tracker: short, so it fits beside the flasks (the Tender says where). world: { swept, strays (foes left in the scribe line, -1 when not known) }.
 export function trackLine(p, world = {}) {
   const q = currentQuest(p);
   if (!q) return '';
   if (!p.quests[q.id]) return 'TALK TO THE TENDER';
   if (q.id === 'sweep') {
     if (world.swept) return 'RETURN TO THE TENDER';
-    return world.strays > 0 ? 'CLEAR THE STRAYS: ' + world.strays + ' LEFT' : 'CLEAR THE STRAYS';
+    return world.strays > 0 ? 'CLEAR STRAYS: ' + world.strays + ' LEFT' : 'CLEAR THE STRAYS';
   }
-  if (q.id === 'capacitor') return p.items.capacitor ? 'BRING THE CAPACITOR TO THE TENDER' : 'FIND THE CAPACITOR IN THE TEST KEYS';
-  return 'BREAK THE CLUSTER PAST THE TEST KEYS';
+  if (q.id === 'capacitor') return p.items.capacitor ? 'BRING IT TO THE TENDER' : 'FIND THE CAPACITOR';
+  return 'BREAK THE CLUSTER';
 }
