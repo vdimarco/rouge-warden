@@ -72,7 +72,8 @@ export function createHud(font, batcher, ui) {
   const known = new Uint8Array(MAX_NODES);
   let nodes = 0, links = 0, minX = 0, minY = 0, maxX = 0, maxY = 0;
   let frame = 0;
-  let lastRun = null;        // the run record of the last draw(), for the map overlay
+  let brkSeen = 0, brkFlash = 0;   // FIX11: the break bar's last fill, and frames left of its white flash after it grew
+  let lastRun = null;       // the run record of the last draw(), for the map overlay
   // What changed when: the frame of the last change of each block.
   let pRun = null, pHp = -1, pSh = -1, pEn = -1, pMax = -1, vitAt = -9999;
   let pGold = -1, pCells = -1, monAt = -9999, pRoom = -1, mapAt = -9999, slotAt = -9999, pUlt = -1;
@@ -101,6 +102,13 @@ export function createHud(font, batcher, ui) {
     promptKey: 'E', promptVerb: '', promptNoun: '', promptX: NaN, promptY: NaN,
     /** Boss bar. bossMax 0 hides it. */
     bossName: '', bossHp: 0, bossMax: 0,
+    /** Wave 1B: the thin break bar under it (bossBreakOn), filled 0..1; a break's time left 0..1 (0 = not broken);
+     *  armour plates left of bossPlatesMax (0 = no armour). */
+    bossBreakOn: false, bossBreak: 0, bossBroken: 0, bossPlates: 0, bossPlatesMax: 0,
+    /** FIX11: the mark on the break bar (0..1) that light hits and rolls stop at; past it a strong hit is needed. */
+    bossBreakCap: 1,
+    /** Wave 1B: the boss hint's time left 0..1 (game/tutor.js; 0 = not up): the melee slot, its ring filling over and over. */
+    bossHint: 0,
     /** Index of the room the player is in (minimap). */
     mapCurrent: 0,
     /** Hide the whole HUD (title screen). */
@@ -399,7 +407,44 @@ export function createHud(font, batcher, ui) {
         ui.rect(bbx, by + 10 * u, Math.round(bw * f), u, 0, COL.hpHi, 1);
         diamond(ui, bbx - 4 * u, by + 12 * u, 2 * u, u, COL.hp, 1);
         diamond(ui, bbx + bw + 4 * u, by + 12 * u, 2 * u, u, COL.hp, 1);
-        const bb = blocks.boss; bb[0] = bbx - 8 * u; bb[1] = by; bb[2] = bw + 16 * u; bb[3] = 16 * u;
+        let bh = 16 * u;
+        if (state.bossBreakOn) {
+          // Wave 1B: the break bar, thin, under the health bar. Broken: it blinks white and drains with the time
+          // left; nearly full: it pulses. Armour plates: small steel squares on its left, dark when cracked.
+          // FIX11 (round 11, finding 7): 4u tall with a BREAK label, a white flash each time it grows, and a tick at
+          // the mark light hits and rolls stop at (bossBreakCap); at the mark it pulses: a strong hit finishes it.
+          // Plates are bigger steel blocks, with a crack across a lost one.
+          const ky = by + 17 * u, kh = 4 * u, broken = state.bossBroken > 0;
+          const kf = broken ? state.bossBroken : Math.min(1, state.bossBreak), cap = state.bossBreakCap;
+          if (!broken && kf > brkSeen + 0.001) brkFlash = 8;
+          brkSeen = broken ? 0 : kf;
+          if (brkFlash > 0) brkFlash--;
+          const atCap = !broken && cap < 1 && kf >= cap - 0.001;
+          const kc = broken ? ((frame >> 2) & 1 ? COL.white : COL.key) : brkFlash > 0 ? COL.white : (kf > 0.8 || atCap) && ((frame >> 3) & 1) ? COL.white : COL.cyan;
+          ui.rect(bbx, ky, bw, kh, u, COL.shieldEmpty, 0.9);
+          if (kf > 0) ui.rect(bbx, ky, Math.max(u, Math.round(bw * kf)), kh, u, kc, 1);
+          if (!broken && cap < 1) ui.rect(bbx + Math.round(bw * cap) - (u >> 1), ky - u, u, kh + 2 * u, 0, COL.key, 0.9);
+          const lab = broken ? 'BROKEN' : 'BREAK';
+          ui.text(lab, bbx + bw - font.width(lab, 0, u), ky + kh + 2 * u, broken ? COL.key : COL.cyan, 0, u, 0.9);
+          for (let i = 0; i < state.bossPlatesMax; i++) {
+            const px = bbx + i * 8 * u, on = i < state.bossPlates;
+            ui.rect(px, ky + kh + 2 * u, 7 * u, 5 * u, u, on ? COL.frame : COL.panel, on ? 1 : 0.75);
+            if (on) ui.rect(px + u, ky + kh + 3 * u, 5 * u, u, 0, COL.white, 0.6);
+            else ui.rect(px + u, ky + kh + 4 * u, 5 * u, u, 0, COL.orange, 0.9);
+          }
+          bh = 31 * u;
+          if (state.bossHint > 0) {
+            // the hint: hold to charge. The melee slot under the bar, its ring filling as a charge does (0.6 s),
+            // a white flash when full, then again; it fades out over its last half second.
+            const d = 18 * u, hx = (L + R - d) >> 1, hy = by + bh + 3 * u, ha = Math.min(1, state.bossHint * 12);
+            const cf = (frame % 48) / 36, full = cf >= 1;
+            roundSlot(hx, hy, d, state.meleeIcon, u, ha, full ? 1 : cf, full ? COL.white : COL.cyan, 1, '');
+            keyCap(hx - 3 * u, hy + d - 7 * u, 'J', u, ha);
+            ui.text('HOLD', hx + d + 4 * u, hy + ((d - 7 * u) >> 1), full ? COL.white : COL.cyan, 0, u, ha);
+            bh += d + 5 * u;
+          }
+        }
+        const bb = blocks.boss; bb[0] = bbx - 8 * u; bb[1] = by; bb[2] = bw + 16 * u; bb[3] = bh;
       }
 
       // ---- the use mark over the thing: a key cap and the verb, or on touch the use glyph alone

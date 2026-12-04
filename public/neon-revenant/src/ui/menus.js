@@ -104,6 +104,8 @@ const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
 const HIT_VOL_BAR = 40;
 const HELP_TOUCH = ['LEFT THUMB: move.  Up climbs, down + JUMP drops.', 'RIGHT THUMB: jump, roll, saber, shot, parry.'];
 const HELP_KEYS = ['A D move  SPACE jump  SHIFT roll  J saber', 'K shot  L parry  Q nade  R medkit  E use  ESC menu'];
+// Wave 1C: the cold open's line, and the line under the logo (also the title's default sub line)
+const COLD_KEYS = 'PRESS ANY KEY', COLD_TOUCH = 'TAP TO PLAY', TAGLINE = 'A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.';
 
 /**
  * @param {object} font ui/font.js font
@@ -424,7 +426,7 @@ export function createMenus(font, input, save, ui, opts) {
     const ly = ty + 11 * ts + 2 * u;
     ui.rect(tx, ly, Math.round(tw * 0.36), 2 * u, 0, COL.cyan, 1);
     ui.rect(tx + Math.round(tw * 0.36), ly, tw - Math.round(tw * 0.36), 2 * u, 0, COL.orange, 1);
-    center(menus.subline || 'A CYBERPUNK ROGUELIKE.  THE CITY REMEMBERS YOU.', (L + R) / 2, ly + 8 * u, COL.dim, 0, u);
+    center(menus.subline || TAGLINE, (L + R) / 2, ly + 8 * u, COL.dim, 0, u);
     const top = ly + 30 * u;
     const narrow = W < 560 * u;
     const mx = L + Math.round(W * (narrow ? 0.06 : 0.1));
@@ -538,6 +540,35 @@ export function createMenus(font, input, save, ui, opts) {
     /** Close every screen. */
     close() { depth = 0; enterLatch = 0; tapOn = 0; },
 
+    /**
+     * Wave 1C, the cold open (no title on a first visit). Both are drawn in the 'hud' drawer before draw().
+     * drawColdPrompt(): while the run waits for the first key or tap, the logo and one pulsing line.
+     * drawLogo(alpha): NEON REVENANT over play after the first kill, alpha 0..1 (the caller fades it).
+     */
+    drawColdPrompt() {
+      if (!ui.layer) return;
+      const u = menuUnit(ui), cx = (ui.left + ui.right) / 2, H = ui.bottom - ui.top;
+      menus.drawLogo(1);
+      const a = 0.6 + 0.4 * Math.sin(frame * 0.12);
+      center(isTouch() ? COLD_TOUCH : COLD_KEYS, cx, ui.top + Math.round(H * 0.7), COL.yellow, 1, Math.max(1, u), a);
+    },
+    drawLogo(alpha) {
+      if (!ui.layer || !(alpha > 0)) return;
+      const u = menuUnit(ui), L = ui.left, R = ui.right, W = R - L, H = ui.bottom - ui.top;
+      let ts = Math.floor(W * 0.5 / 104);
+      if (ts > 5 * u) ts = 5 * u;
+      if (ts < 1) ts = 1;
+      const tw = 13 * 8 * ts, tx = Math.round((L + R - tw) / 2), ty = Math.max(ui.top + Math.round(H * 0.16), Math.round((menus.logoFloor || 0) + 4 * u)); // under the tutor card when it is up
+      ui.text('NEON', tx + ts, ty + ts, COL.magenta, 1, ts, 0.55 * alpha);
+      ui.text('REVENANT', tx + 5 * 8 * ts + ts, ty + ts, COL.magenta, 1, ts, 0.55 * alpha);
+      ui.text('NEON', tx, ty, COL.cyan, 1, ts, alpha);
+      ui.text('REVENANT', tx + 5 * 8 * ts, ty, COL.orange, 1, ts, alpha);
+      const ly = ty + 11 * ts + 2 * u, cut = Math.round(tw * 0.36);
+      ui.rect(tx, ly, cut, 2 * u, 0, COL.cyan, alpha);
+      ui.rect(tx + cut, ly, tw - cut, 2 * u, 0, COL.orange, alpha);
+      center(menus.subline || TAGLINE, (L + R) / 2, ly + 8 * u, COL.text, 0, u, alpha);
+    },
+
     /** The run-complete screen, `ticks` since the win (the exit hint lights after 45). Same call site as draw(). */
     drawWin(ticks) {
       if (!ui.layer) return;
@@ -564,7 +595,7 @@ export function createMenus(font, input, save, ui, opts) {
         enterLatch = 0;
         for (const a of [ACTION.JUMP, ACTION.MELEE, ACTION.INTERACT]) if (input.pressed(a)) { go = true; eat(a); }
         if (go) { eat(ACTION.SKILL2); lessonResult(o.lessons.confirm()); }
-        else if (input.pressed(ACTION.PAUSE)) { eat(ACTION.PAUSE); back(); }
+        else if (input.pressed(ACTION.PAUSE)) { eat(ACTION.PAUSE); if (o.lessons.escape && o.lessons.escape()) cue.back(); else back(); }   // wave 1C: CONTROLS goes back to the list first
         return depth > 0;
       }
       if (name !== 'codex' && input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }

@@ -34,6 +34,9 @@
   },
   "sweep": {
     "telegraph": 0.5, "active": 0.12, "recover": 0.55, "damage": 24, "knockX": 300, "knockY": 170, "range": 52,
-    "box": { "x": -62, "y": -40, "w": 124, "h": 40 }
-  }
+    "box": { "x": -62, "y": -40, "w": 124, "h": 40 },
+    "punish": { "after": 1.5, "telegraph": 0.4, "damageMul": 1.4 }
+  },
+  "break": { "max": 100, "light": 1.5, "charged": 24, "parry": 30, "slam": 20, "roll": 8, "plainCap": 80, "slamChain": 4, "decay": 6, "decayDelay": 3, "stun": 3.0, "critMul": 1.6 },
+  "armor": { "plates": 2, "lightMul": 0.3 }
 }

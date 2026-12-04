@@ -28,10 +28,27 @@
 // boss.assist (default 1, main sets 1.15 on a touch screen) stretches every wind-up and the close-sweep
 // patience: a phone thumb is slower than a key.
 //
+// Wave 1B (a mash bot beat both bosses in 35-42 s; charged hits, parries and slams were never used):
+// - Break bar (def.break): filled by what hit him (combat.hitDef): a charged strike or shot, a parry (her
+//   own glob turned back, a strike of hers parried, a shield's counter), a down slam, a roll through him
+//   while he winds up or swings fill it fast; any other hit barely. It drains after decayDelay s with no
+//   fill. Full: BROKEN for def.break.stun s (slumped, sparking, no attacks), every hit on him crits
+//   (combat.setExposed, at least critMul x). A phase change or his death ends it.
+//   FIX11 (round 11, findings 1 and 6): light hits and rolls fill only up to plainCap (the mark on the HUD
+//   bar); past it only a charged hit, a parry or a slam fills, so every break takes one of those. A slam
+//   within slamChain s of the last one fills 1 / (1 + n) as much (n: the slams before it in that chain).
+// - Armour (def.armor, The Foreman): `plates` plates on his chest, put back at each phase roar. Only a
+//   charged hit or a parried glob cracks one; while one is left, other hits but a slam do lightMul x.
+// - Punish sweep (def.sweep.punish): time spent beside him adds up through his wind-ups, swings and
+//   recoveries too (not only between attacks, as sweepAfter does). After `after` s (x assist) he answers
+//   out of a recovery or a walk with the sweep on a short wind-up, a thicker floor marker and a flash, for
+//   damageMul x. It reuses the sweep attack and its sweepAfter timer; nothing of them is rebuilt.
+// A boss without these keys plays as before.
+//
 // World y is down. update() and submit() allocate nothing.
 
 import { DT, TILE as TS, COMBAT } from '../config.js';
-import { ENTITY, TEAM, EVENT, ACTOR_FLAG, DMG_FLAG, HIT_KIND, LAYER, TIMEGROUP, ROOM_TYPE, PORTAL_ROLE, CLIP_EVENT } from '../contracts.js';
+import { ENTITY, TEAM, EVENT, ACTOR_FLAG, DMG_FLAG, HIT_KIND, LAYER, TIMEGROUP, ROOM_TYPE, PORTAL_ROLE, CLIP_EVENT, FLOAT_TEXT } from '../contracts.js';
 import { loadRig, rigAttachIndex } from '../art/rig.js';
 import { loadClip } from '../art/clip.js';
 import { createAnimator } from '../art/animator.js';
@@ -41,9 +58,13 @@ import { buildRoom } from '../world/generate.js';
 import { getBiome } from '../world/biomes.js';
 import { decorate, decorateRoom } from '../world/decorate.js';
 import { createStream, hashString } from '../core/rng.js';
+import { attackOrigin } from './items.js';
 
-export const BOSS_STATE = Object.freeze({ INTRO: 0, APPROACH: 1, TELEGRAPH: 2, ATTACK: 3, RECOVER: 4, STUN: 5, ROAR: 6, DEAD: 7, GONE: 8 });
-export const BOSS_STATE_NAMES = Object.freeze(['intro', 'approach', 'telegraph', 'attack', 'recover', 'stun', 'roar', 'dead', 'gone']);
+export const BOSS_STATE = Object.freeze({ INTRO: 0, APPROACH: 1, TELEGRAPH: 2, ATTACK: 3, RECOVER: 4, STUN: 5, ROAR: 6, DEAD: 7, GONE: 8, BROKEN: 9 });
+export const BOSS_STATE_NAMES = Object.freeze(['intro', 'approach', 'telegraph', 'attack', 'recover', 'stun', 'roar', 'dead', 'gone', 'broken']);
+/** Wave 1B: what a hit on the boss was, for the break bar (index into boss.breakHits). */
+export const BREAK_HIT = Object.freeze({ LIGHT: 0, CHARGED: 1, PARRY: 2, SLAM: 3, ROLL: 4 });
+export const BREAK_HIT_NAMES = Object.freeze(['light', 'charged', 'parry', 'slam', 'roll']);
 export const BOSS_ATTACK = Object.freeze({ SLAM: 0, CANNON: 1, CHARGE: 2, SWEEP: 3, THROW: 4 });
 export const BOSS_ATTACK_NAMES = Object.freeze(['slam', 'cannon', 'charge', 'sweep', 'throw']);
 /** The four attacks every boss defines (the engine uses them); `throw` is needed only by a boss whose phases list it. */
@@ -89,6 +110,13 @@ export function loadBossDef(json) {
   if (pd) need(pd.life > 0 && pd.w > 0 && pd.damage > 0, 'cannon.puddle needs life, w and damage');
   const fl = json.charge.flood;
   if (fl) need(fl.life > 0 && fl.damage > 0 && fl.fromPhase >= 0, 'charge.flood needs life, damage and fromPhase');
+  const br = json.break;
+  if (br) need(br.max > 0 && br.stun > 0 && br.critMul >= 1 && br.decay >= 0 && br.decayDelay >= 0 && BREAK_HIT_NAMES.every((k) => br[k] >= 0), 'break needs max, stun, critMul >= 1, decay, decayDelay and a fill for light, charged, parry, slam and roll');
+  if (br) need((br.plainCap === undefined || (br.plainCap > 0 && br.plainCap <= br.max)) && (br.slamChain === undefined || br.slamChain >= 0), 'break plainCap is in (0, max] and slamChain >= 0');
+  const ar = json.armor;
+  if (ar) need(ar.plates > 0 && ar.lightMul > 0 && ar.lightMul <= 1, 'armor needs plates and a lightMul in (0, 1]');
+  const pu = json.sweep.punish;
+  if (pu) need(pu.after > 0 && pu.telegraph >= 0.3 && pu.damageMul >= 1, 'sweep.punish needs after, telegraph >= 0.3 and damageMul >= 1');
   return json;
 }
 
@@ -248,6 +276,16 @@ const hookRig = (id) => ({ id: id + '_hook', boneCount: 1, bones: [{ name: 'b' }
   { bone: 'b', shape: 'TRI', a: [1.2, -6.8], b: [3.5, -4], r0: 1.8, r1: 0.3, layer: 2, ramp: 'steel', shade: 1, flags: 50 },
   { bone: 'b', shape: 'TRI', a: [1.2, 6.8], b: [3.5, 4], r0: 1.8, r1: 0.3, layer: 2, ramp: 'steel', shade: 1, flags: 50 },
 ] });
+/** Wave 1B: one armour plate of The Foreman (bolted on his chest, 12 x 10 px): steel, a hazard edge, four bolts. */
+const plateRig = (id) => ({ id: id + '_plate', boneCount: 1, bones: [{ name: 'b' }], parts: [
+  { bone: 'b', shape: 'RBOX', a: [0, 0], b: [6, 5], r0: 1, layer: 0, ramp: 'steel', shade: 1, flags: 50 },
+  { bone: 'b', shape: 'BOX', a: [0, -3.6], b: [5.6, 1], layer: 1, ramp: 'hazard', shade: 0, flags: 50, bevel: 0 },
+  { bone: 'b', shape: 'BOX', a: [0, 1.5], b: [4.5, 0.5], layer: 1, ramp: 'steel', shade: -2, flags: 50, bevel: 0 },
+  { bone: 'b', shape: 'CIRCLE', a: [-4, -0.5], r0: 0.8, layer: 2, ramp: 'steel', shade: 2, flags: 50 },
+  { bone: 'b', shape: 'CIRCLE', a: [4, -0.5], r0: 0.8, layer: 2, ramp: 'steel', shade: 2, flags: 50 },
+  { bone: 'b', shape: 'CIRCLE', a: [-4, 3.5], r0: 0.8, layer: 2, ramp: 'steel', shade: 2, flags: 50 },
+  { bone: 'b', shape: 'CIRCLE', a: [4, 3.5], r0: 0.8, layer: 2, ramp: 'steel', shade: 2, flags: 50 },
+] });
 const linkRig = (id) => ({ id: id + '_link', boneCount: 1, bones: [{ name: 'b' }], parts: [
   { bone: 'b', shape: 'ARC', a: [0, 0], b: [0, -1], r0: 1.6, r1: 0.6, extra: 3.1, layer: 0, ramp: 'steel', shade: 0, flags: 18 },
 ] });
@@ -300,13 +338,22 @@ export function createBoss(world, def, arena, opts) {
   // A puddle pops the hero up and out, like the Foundry's slag: one hit per puddle.
   const puddleHit = puddle ? hitRecord(6, { damage: puddle.damage, knockX: 60, knockY: 200 }, 0, 'heavy', wpn) : null;
   const floodHit = flood ? hitRecord(7, { damage: flood.damage, knockX: 60, knockY: 200 }, 0, 'heavy', wpn) : null;
+  // Wave 1B: break bar, armour plates, punish sweep (null when the def has none).
+  const brk = def.break || null, armor = def.armor || null, punishDef = def.sweep.punish || null;
+  const punishHit = punishDef ? hitRecord(8, { ...def.sweep, damage: Math.round(def.sweep.damage * punishDef.damageMul), knockX: def.sweep.knockX * 1.15 }, DMG_FLAG.HEAVY, 'heavy', wpn) : null;
+  const fillOf = new Float32Array(BREAK_HIT_NAMES.length);
+  if (brk) for (let i = 0; i < BREAK_HIT_NAMES.length; i++) fillOf[i] = brk[BREAK_HIT_NAMES[i]];
 
   // Doubles that change per tick live in typed arrays.
-  const S = new Float64Array(16);
+  const S = new Float64Array(20);
   const T = 0, DUR = 1, GAP = 2, SHOT_T = 3, PREVX = 4, PREVY = 5, AIMX = 6, AIMY = 7, CLOSE = 8, RELOC = 9, HOOKX = 10, HOOKT = 11, HOOK0 = 12, CHARGE0 = 13, GLOW = 14;
+  const BRK = 15, BRK_IDLE = 16, CROWD = 17;            // wave 1B: the break bar, s since it last filled, s spent beside him
+  const SLAM_T = 18;                                     // FIX11: s since the last slam filled the bar
+  const plainCap = brk ? (brk.plainCap !== undefined ? brk.plainCap : brk.max) : 0, slamChainS = brk && brk.slamChain !== undefined ? brk.slamChain : 0;
+  let slamChain = 0;                                     // FIX11: slams before this one in the chain now
   const weights = new Float32Array(BOSS_ATTACK_NAMES.length), since = new Uint8Array(BOSS_ATTACK_NAMES.length);
   const tgt = new Float32Array(4), v2 = new Float32Array(2), ray = new Float32Array(4);
-  const cueBone = new Float32Array(4), globBone = new Float32Array(4), hookBone = new Float32Array([0, 0, 1, 0]);
+  const cueBone = new Float32Array(4), globBone = new Float32Array(4), hookBone = new Float32Array([0, 0, 1, 0]), plateBone = new Float32Array([0, 0, 1, 0]);
   const gAlive = new Uint8Array(MAX_GLOBS), gx = new Float32Array(MAX_GLOBS), gy = new Float32Array(MAX_GLOBS), gvx = new Float32Array(MAX_GLOBS), gvy = new Float32Array(MAX_GLOBS), gLife = new Float32Array(MAX_GLOBS);
   const wAlive = new Uint8Array(MAX_WAVES), wx = new Float32Array(MAX_WAVES), wDir = new Int8Array(MAX_WAVES), wLife = new Float32Array(MAX_WAVES), wHit = new Uint8Array(MAX_WAVES);
   // Puddles: a floor strip [x0, x1] that pops the hero out once (pKind 0 sludge, 1 flood).
@@ -317,11 +364,14 @@ export function createBoss(world, def, arena, opts) {
   let attack = -1, attackCount = 0, lastPick = -1, prevPick = -1, relocDir = 0, slamsLeft = 0, shotsLeft = 0, shotN = 0, hitDone = 0, flash = 0, tick = 0, disposed = false, cueId = -1;
   /** The thrown hook: 0 in the hand, 1 going out, 2 caught at the end, 3 coming back. */
   let hookState = 0, hookDir = 1;
-  let handles = null, globHandle = -1, waveHandle = -1, cueHandle = -1, hookHandle = -1, linkHandle = -1;
+  // Wave 1B: armour plates left; the sweep now winding up is a punish sweep; the hero is rolling, the side of
+  // him the hero was last on, and this roll already counted.
+  let plates = armor ? armor.plates : 0, punish = false, tgtRolling = false, rollSide = 0, rollCounted = false;
+  let handles = null, globHandle = -1, waveHandle = -1, cueHandle = -1, hookHandle = -1, linkHandle = -1, plateHandle = -1;
   const rampFx = (n) => (o.rampId ? o.rampId(n) : 0);
   let hp = def.hp;
   const maxHp = def.hp;
-  S[T] = 0; S[DUR] = def.introTime; S[PREVX] = startX; S[PREVY] = startY;
+  S[T] = 0; S[DUR] = def.introTime; S[PREVX] = startX; S[PREVY] = startY; S[SLAM_T] = 1e9;
 
   const rnd = () => (o.stream ? o.stream.float() : 0.5);
   const left = () => actors.x[actor];
@@ -346,11 +396,23 @@ export function createBoss(world, def, arena, opts) {
   // ---- damage in --------------------------------------------------------------------------
   const handler = {
     hp,
-    takeDamage(amount) {
+    takeDamage(amount, dirX, knockX, knockY, flags, src) {
       handler.hp = hp;
       if (state === BOSS_STATE.DEAD || state === BOSS_STATE.GONE || state === BOSS_STATE.INTRO || state === BOSS_STATE.ROAR || pendingPhase > phase) return 0;
+      // Integration (1A x 1B): a story line holds her attacks, so it is a truce both ways: she takes no damage and
+      // her bar does not fill (her phase lines run ~6 s past the roar; without this they were free hits). A break
+      // the hero already earned still pays.
+      // FIX11 (round 11, finding 2): a hit in the truce says so: a clang spark and IMMUNE (one a 10-tick beat).
+      if (boss.hold && state !== BOSS_STATE.BROKEN) { boss.truceHits++; immune(src); return 0; }
       let dealt = amount;
       if (state === BOSS_STATE.STUN) dealt *= 1.25;
+      // Wave 1B: what hit him. A charged hit or a parried glob cracks a plate; with plates on, the rest glance off.
+      const cls = hitClass();
+      if (plates > 0) {
+        if (cls === BREAK_HIT.CHARGED || (cls === BREAK_HIT.PARRY && combat.hitDef === globHit)) crackPlate(cls);
+        else if (cls !== BREAK_HIT.SLAM) dealt *= armor.lightMul;
+      }
+      if (src === playerId && playerId >= 0) fillBreak(cls);
       const next = phase + 1;
       if (next < def.phases.length) {
         const floor = maxHp * def.phases[next].hpBelow;
@@ -368,7 +430,75 @@ export function createBoss(world, def, arena, opts) {
   world.x[id] = startX; world.y[id] = startY; world.w[id] = def.w; world.h[id] = def.h; world.hp[id] = hp; world.maxHp[id] = maxHp; world.flags[id] |= 1;
   if (bus) bus.emit(EVENT.SPAWN, id, ENTITY.BOSS, startX, startY);
 
+  // ---- wave 1B: the break bar and the armour ------------------------------------------------
+  /** What the hit now resolving is, for the bar (combat.hitDef: null for raw damage). */
+  function hitClass() {
+    const d = combat.hitDef;
+    if (!d) return BREAK_HIT.LIGHT;
+    if (d === globHit) return BREAK_HIT.PARRY;                 // his own glob, turned back by a parry
+    if (d.weapon === 'down_slam') return BREAK_HIT.SLAM;
+    const o = attackOrigin(d);
+    return o === 'charged' ? BREAK_HIT.CHARGED : o === 'counter' ? BREAK_HIT.PARRY : BREAK_HIT.LIGHT;
+  }
+  function fillBreak(cls) {
+    boss.breakHits[cls]++;
+    if (!brk || state === BOSS_STATE.BROKEN) return;
+    let v = fillOf[cls];
+    if (v <= 0) return;
+    if (cls === BREAK_HIT.SLAM) {                              // FIX11: slam after slam fills less and less
+      slamChain = S[SLAM_T] < slamChainS ? slamChain + 1 : 0; S[SLAM_T] = 0;
+      v /= 1 + slamChain;
+    }
+    if (cls === BREAK_HIT.LIGHT || cls === BREAK_HIT.ROLL) {   // FIX11: plain fills stop at the mark
+      if (S[BRK] >= plainCap) return;
+      S[BRK] += v; if (S[BRK] > plainCap) S[BRK] = plainCap;
+    } else { S[BRK] += v; if (S[BRK] > brk.max) S[BRK] = brk.max; }
+    S[BRK_IDLE] = 0;
+    if (cls !== BREAK_HIT.LIGHT && vfx) { anim.attachPos(atCore, v2); vfx.glint(v2[0], v2[1], 6 + v * 0.2, rampBreak, 6, 4); }
+  }
+  /** The bar is full: he slumps, sparking, and every hit crits until it drains (update keeps the time). */
+  function enterBreak() {
+    setState(BOSS_STATE.BROKEN, brk.stun, C.stun);
+    actors.vx[actor] = 0; slamsLeft = 0; shotsLeft = 0; hookState = 0; punish = false; S[CROWD] = 0; S[CLOSE] = 0;
+    combat.setExposed(id, brk.critMul);
+    boss.breaks++; flash = 10;
+    anim.attachPos(atCore, v2);
+    shake(0.75); sound('shield_break', 1); sound('maul_quake', 0.8);
+    if (clock && clock.freezeEntity && playerId >= 0) clock.freezeEntity(playerId, 7);   // a held beat on the hero: it landed
+    if (vfx) { vfx.glint(v2[0], v2[1], 26, rampBreak, 14, 8); vfx.hitSpark(v2[0], v2[1], -facing, -0.6, 3); vfx.hitSpark(v2[0], v2[1], facing, -0.6, 3); }
+    if (o.particles) { o.particles.emit(EMITTER.SPARK_BURST, v2[0], v2[1], 0, -1, 22); o.particles.emit(EMITTER.DEBRIS_ORANGE, v2[0], v2[1], -facing, -0.8, 8); }
+    if (bus) bus.emit(EVENT.BOSS_BREAK, id, 0, Math.round(v2[0]), Math.round(v2[1]));
+  }
+  function endBreak() {
+    combat.setExposed(id, 0);
+    S[BRK] = 0; S[BRK_IDLE] = 0;
+  }
+  /** A charged hit or a parried glob tore a plate off. */
+  function crackPlate(cls) {
+    plates--; boss.platesCracked++; boss.platesBy[cls]++; flash = 6;
+    anim.attachPos(atCore, v2);
+    shake(0.45); sound('shield_break', 0.85); sound('crate_break', 0.9);
+    if (vfx) { vfx.hitSpark(v2[0], v2[1], facing, -0.8, 3); vfx.glint(v2[0], v2[1], 12, rampPlate, 8, 4); }
+    if (o.particles) o.particles.emit(EMITTER.DEBRIS_ORANGE, v2[0], v2[1], facing, -0.9, 10);
+    if (bus) bus.emit(EVENT.BOSS_BREAK, id, 1, Math.round(v2[0]), Math.round(v2[1]));
+  }
+  /** FIX11: the hero's hit glanced off in the truce: a clang spark and an IMMUNE float, at most one a 10-tick beat. */
+  let immuneTick = -100;
+  function immune(src) {
+    if (src !== playerId || playerId < 0 || tick - immuneTick < 10) return;
+    immuneTick = tick; boss.immunes++;
+    const x = combat.lastX, y = combat.lastY;
+    sound('parry', 0.4);
+    if (vfx) vfx.hitSpark(x, y, x < cx() ? -1 : 1, -0.6, 1);
+    if (bus) bus.emit(EVENT.FLOAT_TEXT, FLOAT_TEXT.IMMUNE, 0, x, y - 8);
+  }
+  /** The hero is beside him and low enough for the sweep. */
+  function crowding() {
+    return tgtAlive && Math.abs(tgt[0] + tgt[2] * 0.5 - cx()) < def.sweep.range && tgt[1] + tgt[3] > floorY + def.sweep.box.y;
+  }
+
   function die() {
+    if (state === BOSS_STATE.BROKEN) endBreak();
     setState(BOSS_STATE.DEAD, def.deathTime, C.death);
     clearShots();
     actors.vx[actor] = 0;
@@ -389,8 +519,12 @@ export function createBoss(world, def, arena, opts) {
   // ---- damage out -------------------------------------------------------------------------
   function strike(rec, x, y, dirX) {
     if (!tgtAlive || playerId < 0) return;
+    if (boss.hold) { boss.hitsHeld++; return; }               // wave 1A: nothing lands while a story line is up
     boss.strikes++;
-    if (combat.projectileHit(id, playerId, rec, x, y, dirX) === 1) boss.hitsLanded++;
+    const r = combat.projectileHit(id, playerId, rec, x, y, dirX);
+    if (r === 1) boss.hitsLanded++;
+    // Wave 1B: a blow of his parried fills the bar (a glob turned back fills it as it hits him: hitClass).
+    else if (r === 2 && rec !== globHit) fillBreak(BREAK_HIT.PARRY);
   }
   /** A rect in front of the boss (def box, mirrored by facing) against the target box. */
   function boxHits(b) {
@@ -456,6 +590,7 @@ export function createBoss(world, def, arena, opts) {
   }
   const rampDanger = o.rampId ? o.rampId('danger_red') : 18, rampFlame = o.rampId ? o.rampId('flame') : 13;
   const rampTele = def.fx ? rampFx(fx.telegraph) : rampDanger, rampSplash = def.fx ? rampFx(fx.splash) : rampFlame;
+  const rampBreak = o.rampId ? o.rampId('neon_cyan') : 0, rampPlate = rampFlame;   // wave 1B
   const rampPuddle = def.fx ? rampFx(fx.puddle || fx.splash) : rampFlame, rampPuddleEdge = def.fx ? rampFx(fx.puddleEdge || fx.splash) : rampFlame;
 
   function stepShots(dt) {
@@ -528,15 +663,17 @@ export function createBoss(world, def, arena, opts) {
   }
 
   // ---- the state machine -------------------------------------------------------------------
-  function startAttack(kind, follow) {
+  function startAttack(kind, follow, isPunish) {
     const p = phaseDef();
-    attack = kind; hitDone = 0;
+    attack = kind; hitDone = 0; punish = !!isPunish;
     faceTarget();
     const a = def[BOSS_ATTACK_NAMES[kind]];
     // The close sweep is a short read already: later phases shave less off it.
     const mul = kind === BOSS_ATTACK.SWEEP ? Math.max(0.9, p.telegraphMul) : p.telegraphMul;
-    const dur = (follow ? a.followTelegraph : a.telegraph) * (follow ? 1 : mul) * assist.mul;
+    const dur = punish ? punishDef.telegraph * assist.mul : (follow ? a.followTelegraph : a.telegraph) * (follow ? 1 : mul) * assist.mul;
     S[CLOSE] = 0;
+    if (kind === BOSS_ATTACK.SWEEP) S[CROWD] = 0;            // wave 1B: any sweep answers the crowding so far
+    if (punish) { boss.punishes++; sound('enemy_alert', 1); flash = 4; }
     setState(BOSS_STATE.TELEGRAPH, dur, WINDUP_CLIP[kind]);
     actors.vx[actor] = 0;
     S[AIMX] = tcx(); S[AIMY] = tcy();
@@ -589,11 +726,13 @@ export function createBoss(world, def, arena, opts) {
       if (remain > 0.2 && tgtAlive) { faceTarget(); S[AIMX] = tcx(); S[AIMY] = tcy(); }
       if (vfx) vfx.beam(cx() + facing * def.cannon.muzzle.x, fy() + def.cannon.muzzle.y, S[AIMX], S[AIMY], rampTele, mw, 2);
     } else if (attack === BOSS_ATTACK.SWEEP) {
-      // Floor marker on both sides, ends blinking: the swing covers the floor around him.
+      // Floor marker on both sides, ends blinking: the swing covers the floor around him. Wave 1B: the punish
+      // sweep is shorter, so its marker is thicker, blinks twice as fast and his eye flares.
       if (vfx) {
-        const b = def.sweep.box, x0 = cx() + b.x, x1 = cx() + b.x + b.w, top = floorY + b.y;
-        vfx.beam(x0, floorY - 2, x1, floorY - 2, rampTele, mw, 2);
-        if ((tick & 4) === 0) { vfx.beam(x0, floorY - 2, x0, top, rampTele, mw, 2); vfx.beam(x1, floorY - 2, x1, top, rampTele, mw, 2); }
+        const b = def.sweep.box, x0 = cx() + b.x, x1 = cx() + b.x + b.w, top = floorY + b.y, w = punish ? mw + 1 : mw;
+        vfx.beam(x0, floorY - 2, x1, floorY - 2, rampTele, w, 2);
+        if ((tick & (punish ? 2 : 4)) === 0) { vfx.beam(x0, floorY - 2, x0, top, rampTele, w, 2); vfx.beam(x1, floorY - 2, x1, top, rampTele, w, 2); }
+        if (punish && (tick & 3) === 0 && atEye >= 0) { anim.attachPos(atEye, v2); vfx.glint(v2[0], v2[1], 7, rampTele, 3, 4); }
       }
     } else if (attack === BOSS_ATTACK.THROW) {
       // A dashed line along the floor to where the anchor will stop, the dashes crawling outward; the chain rattles.
@@ -668,7 +807,7 @@ export function createBoss(world, def, arena, opts) {
         if (vfx) { const b = def.sweep.box; vfx.hitSpark(cx() + b.x + 8, floorY - 4, -1, -0.4, 2); vfx.hitSpark(cx() + b.x + b.w - 8, floorY - 4, 1, -0.4, 2); }
       }
       if ((hitDone & 2) && !(hitDone & 1) && S[T] <= def.sweep.active && boxHits(def.sweep.box)) {
-        hitDone |= 1; strike(sweepHit, tcx(), tcy(), tcx() >= cx() ? 1 : -1);   // thrown away from him, either side
+        hitDone |= 1; strike(punish ? punishHit : sweepHit, tcx(), tcy(), tcx() >= cx() ? 1 : -1);   // thrown away from him, either side
       }
       if (S[T] >= S[DUR]) {
         // From phase 2 a hero who got out in front of him eats a quick follow-up slam.
@@ -709,7 +848,7 @@ export function createBoss(world, def, arena, opts) {
     const near = tgtAlive && adx < sw.range && tgt[1] + tgt[3] > floorY + sw.box.y;   // beside him, low enough to be swept
     S[CLOSE] = near ? S[CLOSE] + dt : Math.max(0, S[CLOSE] - dt * 0.5);
     S[GAP] -= dt;
-    if (near && S[CLOSE] >= p.sweepAfter * assist.mul) { slamsLeft = 0; startAttack(BOSS_ATTACK.SWEEP, false); return; }
+    if (near && S[CLOSE] >= p.sweepAfter * assist.mul && !boss.hold) { slamsLeft = 0; startAttack(BOSS_ATTACK.SWEEP, false); return; }
     let want = 0;
     if (S[RELOC] > 0) {
       S[RELOC] -= dt;
@@ -722,9 +861,10 @@ export function createBoss(world, def, arena, opts) {
       if (tgtAlive && adx > def.keepDistance) want = facing * p.walk;
       else if (tgtAlive && adx < def.keepDistance * 0.85 && roomOn(-facing) > 10) want = -facing * p.walk * def.backStep;
     }
+    if (boss.hold) want = 0;                                 // FIX11: she stands while she talks
     actors.vx[actor] = want;
     anim.play(want !== 0 ? C.walk : C.idle);
-    if (S[GAP] <= 0 && tgtAlive) {
+    if (S[GAP] <= 0 && tgtAlive && !boss.hold) {
       const k = chooseAttack();
       slamsLeft = k === BOSS_ATTACK.SLAM ? p.slams : 0;
       startAttack(k, false);
@@ -739,7 +879,9 @@ export function createBoss(world, def, arena, opts) {
   }
 
   function enterPhase() {
-    phase = pendingPhase; attackCount = 0; slamsLeft = 0; clearShots(); hookState = 0;
+    if (state === BOSS_STATE.BROKEN) endBreak();
+    phase = pendingPhase; attackCount = 0; slamsLeft = 0; clearShots(); hookState = 0; punish = false; S[CROWD] = 0;
+    if (armor && plates < armor.plates) { plates = armor.plates; boss.platesRegrown++; }   // wave 1B: he bolts his plates back on in the roar
     actors.vx[actor] = 0;
     setState(BOSS_STATE.ROAR, def.roarTime, C.roar);
     if (bus) bus.emit(EVENT.BOSS_PHASE, id, phase, 0, 0);
@@ -755,6 +897,38 @@ export function createBoss(world, def, arena, opts) {
     actors.vy[actor] = v;
     if (actors.moveX(actor, actors.vx[actor] * dt, tiles, null)) actors.vx[actor] = 0;
     if (actors.moveY(actor, actors.vy[actor] * dt, tiles, null)) actors.vy[actor] = 0;
+  }
+
+  /**
+   * Wave 1B, once per tick before the state machine: a roll through him while he winds up or swings fills
+   * the bar, the bar drains after a while with no fill, a full bar breaks him, and a hero who has crowded
+   * him long enough gets the punish sweep. True when it started a break or a punish sweep this tick.
+   */
+  function breakTick(dt) {
+    if (state === BOSS_STATE.INTRO || state === BOSS_STATE.ROAR || state === BOSS_STATE.DEAD || state === BOSS_STATE.BROKEN) { rollSide = 0; return false; }
+    const dx = tgt[0] + tgt[2] * 0.5 - cx(), side = dx > 4 ? 1 : dx < -4 ? -1 : 0;
+    if (!tgtRolling) rollCounted = false;
+    else if (side !== 0 && rollSide !== 0 && side !== rollSide && !rollCounted && tgtAlive &&
+      (state === BOSS_STATE.TELEGRAPH || state === BOSS_STATE.ATTACK) && tgt[1] + tgt[3] > fy() - def.h * 0.5) {
+      rollCounted = true; boss.rollThroughs++; fillBreak(BREAK_HIT.ROLL);
+    }
+    if (side !== 0) rollSide = side;
+    if (brk) {
+      S[SLAM_T] += dt;
+      if (S[BRK] >= brk.max && pendingPhase === phase) { enterBreak(); return true; }
+      S[BRK_IDLE] += dt;
+      if (S[BRK_IDLE] > brk.decayDelay && S[BRK] > 0) { S[BRK] -= brk.decay * dt; if (S[BRK] < 0) S[BRK] = 0; }
+    }
+    if (punishDef) {
+      const sweeping = attack === BOSS_ATTACK.SWEEP && (state === BOSS_STATE.TELEGRAPH || state === BOSS_STATE.ATTACK);
+      // Integration (1A x 1B): while a story line holds her, crowding does not add up and no punish sweep starts.
+      if (!sweeping && state !== BOSS_STATE.STUN && !boss.hold) S[CROWD] = crowding() ? S[CROWD] + dt : Math.max(0, S[CROWD] - dt * 0.5);
+      if (S[CROWD] >= punishDef.after * assist.mul && (state === BOSS_STATE.RECOVER || state === BOSS_STATE.APPROACH) && tgtAlive && !boss.hold) {
+        slamsLeft = 0; startAttack(BOSS_ATTACK.SWEEP, false, true);
+        return true;
+      }
+    }
+    return false;
   }
 
   const boss = {
@@ -774,6 +948,17 @@ export function createBoss(world, def, arena, opts) {
     globs: { alive: gAlive, x: gx, y: gy, vx: gvx, vy: gvy }, waves: { alive: wAlive, x: wx, dir: wDir },
     // counters for tests
     attacksStarted: [0, 0, 0, 0, 0], puddles: 0, strikes: 0, hitsLanded: 0, globsFired: 0, phaseChanges: 0, stuns: 0,
+    // wave 1B: breaks, plates cracked and bolted back, punish sweeps, rolls through him that counted,
+    // and the hero's hits on him by BREAK_HIT kind (light, charged, parry, slam, roll)
+    breaks: 0, platesCracked: 0, platesRegrown: 0, punishes: 0, rollThroughs: 0, breakHits: [0, 0, 0, 0, 0], platesBy: [0, 0, 0, 0, 0],
+    /** Wave 1B: the break bar 0..1 (0 for a boss without one), and while broken the time left 0..1 (else 0). */
+    get breakFill() { return brk ? S[BRK] / brk.max : 0; },
+    get brokenLeft() { return state === BOSS_STATE.BROKEN ? Math.max(0, 1 - S[T] / S[DUR]) : 0; },
+    get hasBreak() { return !!brk; },
+    /** Wave 1B: armour plates left, and how many he wears (0 without armour). */
+    get plates() { return plates; }, get platesMax() { return armor ? armor.plates : 0; },
+    /** Wave 1B: s the hero has spent beside him toward the punish sweep. */
+    get crowd() { return S[CROWD]; },
     /** Zoom-to-fit hint, written each update: the view centre that holds both fighters, and the zoom (<= 1) that would. */
     cameraHint: { x: startX, y: startY - 56, zoom: 1, active: true },
 
@@ -789,6 +974,12 @@ export function createBoss(world, def, arena, opts) {
     get lured() { return lure.on; },
     /** Lane ITEMS2: a stasis field slows the boss (1 = normal). */
     slow: 1,
+    /** Wave 1A: true while a story line is on screen (main.js sets it with ai.holdAttacks): no attack starts,
+     *  a wind-up is called off, and nothing lands. hitsHeld counts what it kept off the hero. Integration: it is a
+     *  truce both ways, she takes no damage either (unless broken); truceHits counts the hits that did nothing.
+     *  FIX11: main.js holds her only for her own lines, at most ~1.5 s past her intro and roar; she stands still
+     *  while held, and a truce hit shows a clang spark and IMMUNE (immunes counts those). */
+    hold: false, hitsHeld: 0, truceHits: 0, immunes: 0,
     /** Lane ITEMS2: destroy globs within r of (x, y); onCut(bossId) per glob. Returns the count. */
     cutShots(x, y, r, onCut) {
       let n = 0;
@@ -800,7 +991,8 @@ export function createBoss(world, def, arena, opts) {
       }
       return n;
     },
-    setTarget(x, y, w, h, isAlive) { tgt[0] = x; tgt[1] = y; tgt[2] = w; tgt[3] = h; tgtAlive = !!isAlive; },
+    /** rolling (wave 1B): the hero is in a dodge roll (a roll through him fills the break bar). */
+    setTarget(x, y, w, h, isAlive, rolling) { tgt[0] = x; tgt[1] = y; tgt[2] = w; tgt[3] = h; tgtAlive = !!isAlive; tgtRolling = !!rolling; },
     setTiles(t) { tiles = t; },
     setRigDraw(rd) { rigDraw = rd; handles = null; },
 
@@ -816,17 +1008,28 @@ export function createBoss(world, def, arena, opts) {
       if (edt <= 0) { animCtx.vx = 0; anim.update(0, animCtx); return; }
       S[T] += edt;
       if (pendingPhase > phase && state !== BOSS_STATE.DEAD) enterPhase();
-      switch (state) {
+      if (!breakTick(edt)) switch (state) {
         case BOSS_STATE.INTRO:
           if (tgtAlive) faceTarget();
           if (S[T] >= S[DUR]) toApproach();
           break;
         case BOSS_STATE.APPROACH: approachTick(edt); break;
-        case BOSS_STATE.TELEGRAPH: telegraphTick(); break;
+        case BOSS_STATE.TELEGRAPH: if (boss.hold) toApproach(); else telegraphTick(); break;   // wave 1A: a story line calls the wind-up off
         case BOSS_STATE.ATTACK: attackTick(edt); break;
         case BOSS_STATE.RECOVER: case BOSS_STATE.STUN: case BOSS_STATE.ROAR:
           actors.vx[actor] = 0;
           if (S[T] >= S[DUR]) toApproach();
+          break;
+        case BOSS_STATE.BROKEN:
+          // Slumped and sparking; the bar drains as the time runs out.
+          actors.vx[actor] = 0;
+          S[BRK] = brk.max * (1 - S[T] / S[DUR]);
+          if ((tick % 10) === 0) {
+            anim.attachPos(atCore, v2);
+            if (vfx) vfx.hitSpark(v2[0] + (rnd() - 0.5) * def.w * 0.6, v2[1] + (rnd() - 0.5) * 20, rnd() < 0.5 ? -1 : 1, -0.7, 1);
+            if (vfx && (tick % 20) === 0) vfx.glint(v2[0], v2[1], 10, rampBreak, 6, 4);
+          }
+          if (S[T] >= S[DUR]) { endBreak(); toApproach(); }
           break;
         case BOSS_STATE.DEAD:
           actors.vx[actor] = 0;
@@ -861,6 +1064,7 @@ export function createBoss(world, def, arena, opts) {
       if (!handles) {
         handles = rigDraw.registerRig(rig) + 1; globHandle = rigDraw.registerRig(globs); waveHandle = rigDraw.registerRig(waves); cueHandle = rigDraw.registerRig(cues);
         if (def.hook) { hookHandle = rigDraw.registerRig(hookRig(def.id)); linkHandle = rigDraw.registerRig(linkRig(def.id)); }
+        if (armor) plateHandle = rigDraw.registerRig(plateRig(def.id));
       }
       if (state === BOSS_STATE.GONE && def.corpse) {
         // She sat down where she fell and stays there, dim.
@@ -876,7 +1080,15 @@ export function createBoss(world, def, arena, opts) {
           if (flash > 0) { em = FLASH_EMISSIVE; lift = 2; }
           else if (state === BOSS_STATE.STUN && (tick & 8)) lift = 2;
           if (dead) lift = 0;
+          if (state === BOSS_STATE.BROKEN && (tick & 4)) { lift = 2; em = 2; }       // wave 1B: broken, he flickers
+          if (punish && state === BOSS_STATE.TELEGRAPH && (tick & 2)) lift = 2;      // the punish sweep's tell
           rigDraw.submit(handles - 1, anim.bones, x, y, facing, LAYER.ENEMY, id, 0, 0, lift, em);
+          if (plateHandle >= 0 && plates > 0 && !dead) {
+            // Wave 1B: the armour plates bolted over his chest, stacked down from the core.
+            anim.attachPos(atCore, v2);
+            const ox = x - cx(), oy = y - fy();
+            for (let i = 0; i < plates; i++) rigDraw.submit(plateHandle, plateBone, Math.round(v2[0] + ox + facing * 2), Math.round(v2[1] + oy - 6 + i * 11), facing, LAYER.PICKUP, GLOB_ENTITY, 0, 0, flash > 0 ? 2 : 0, 0);
+          }
           if (state === BOSS_STATE.TELEGRAPH && ((tick >> 2) & 1)) {
             anim.attachPos(attack === BOSS_ATTACK.SLAM ? atClaw : attack === BOSS_ATTACK.CANNON ? atCore : attack === BOSS_ATTACK.THROW ? atHand : atEye, v2);
             const k = tick * 0.12;
@@ -902,8 +1114,12 @@ export function createBoss(world, def, arena, opts) {
 
     /** The boss bar of ui/hud.js. */
     writeHud(h) {
-      if (disposed || state === BOSS_STATE.GONE) { h.bossMax = 0; return; }
+      if (disposed || state === BOSS_STATE.GONE) { h.bossMax = 0; h.bossBreakOn = false; return; }
       h.bossName = def.name; h.bossHp = Math.ceil(hp); h.bossMax = maxHp;
+      // wave 1B: the thin break bar under it, the time left of a break, the armour plates
+      h.bossBreakOn = !!brk; h.bossBreak = brk ? S[BRK] / brk.max : 0; h.bossBroken = boss.brokenLeft;
+      h.bossBreakCap = brk ? plainCap / brk.max : 1;         // FIX11: the mark light hits and rolls stop at
+      h.bossPlates = plates; h.bossPlatesMax = armor ? armor.plates : 0;
     },
 
     /** Pull the follow camera toward the middle of the fight. Call every tick, before camera.update. */

@@ -30,7 +30,7 @@
     { id: "frostwing", name: "Frostwing", sub: "Four-on-four dogfight over a frozen moon", url: "/frostwing/", art: "/arcade/key/frostwing.webp", color: "#ffb347" },
     { id: "ember-drift", name: "Ember Drift", sub: "Light stars to stay alive", url: "/ember-drift/", art: "/arcade/key/ember-drift.webp", color: "#ffae5c" },
     { id: "ember-tide", name: "Ember Tide", sub: "A fighter-jet campaign in three acts", url: "/ember-tide/", art: "/arcade/key/ember-tide.webp", color: "#ff6a2b" },
-    { id: "neon-revenant", name: "NEON REVENANT", sub: "A cyberpunk roguelike", url: "/neon-revenant/", art: "/arcade/key/neon-revenant.webp", color: "#35d6e8" },
+    { id: "neon-revenant", name: "NEON REVENANT", sub: "Neon roguelike · loot · boss fights", url: "/neon-revenant/", art: "/arcade/key/neon-revenant.webp", color: "#35d6e8" },
     { id: "hairline", name: "Hairline", sub: "Shrink into a chip", url: "/hairline/", art: "/arcade/key/hairline.webp", color: "#d9772c" },
     { id: "lake-brawl", name: "Lake Brawl", sub: "Whose lake is it anyway?", url: "/lake-brawl/", art: "/arcade/key/lake-brawl.webp", color: "#ffd23f" },
     // credits: false keeps a game off the end card of Crimson Rogue (the Lab tile covers the four toys)

@@ -9,7 +9,8 @@
 //
 // Anchors: 'world' over a speaker in the room (wx, wy in world px, or follow(out) each frame), 'top' (radio,
 // PA, recordings: under the HUD's top row, clear of the boss bar and the banner), 'bottom' (memories, notes),
-// 'center' (the opening's narration, inside the letterbox).
+// 'center' (the opening's narration, inside the letterbox). Wave 1A: a 'top' line of owner 'boss' sits in a fixed
+// band at the top (one row, three slots), clear of the boss and the hero (sp.keep).
 //
 // Text size follows the screen's density so a line is about 10 CSS px tall on a phone at devicePixelRatio 3
 // and never wider than the view. update() runs once per tick; it touches nothing of the simulation.
@@ -74,7 +75,7 @@ export function createSpeech(ui, font) {
   let avoidOf = null, avoidList = null;
   function avoid(b) { if (b !== avoidOf) { avoidOf = b; avoidList = [b.vitals, b.map, b.boss, b.banner, b.money]; } return avoidList; }
 
-  function item() { return { e: null, id: '', lines: null, speaker: 'none', anchor: 'top', wx: 0, wy: 0, follow: null, owner: '', t: 0, hold: 0, chars: 0, done: false, shown: false }; }
+  function item() { return { e: null, id: '', lines: null, speaker: 'none', anchor: 'top', wx: 0, wy: 0, follow: null, owner: '', t: 0, hold: 0, chars: 0, done: false, shown: false, slot: -1 }; }
   const pool = [];
   for (let i = 0; i < QUEUE + 2; i++) pool.push(item());
 
@@ -84,12 +85,17 @@ export function createSpeech(ui, font) {
   function typedOut(c) { return c.t >= Math.ceil(c.chars * TYPE_TICKS); }
   function shown(c) { if (c.shown || !c.e) return; c.shown = true; sp.heard.push(c.id); if (sp.heard.length > 300) sp.heard.shift(); if (sp.onShow) sp.onShow(c.e); }
   function lose(c) { if (c && c.e && !c.shown && sp.onLose) sp.onLose(c.e); if (c) c.e = null; }
-  /** Owners that may speak while the player fights (hold 1) or while a run screen is open (hold 2). */
-  function allowed(owner, hold) { return hold === 1 ? owner === 'boss' || owner === 'term' || owner === 'nona' : hold === 2 ? owner === 'safe' : true; }
+  /** Owners that may speak while the player fights (hold 1), while a run screen is open (hold 2), or in a boss
+   *  fight (hold 3, FIX11 round 11 finding 2: only the boss; anyone else waits for the fight to end). */
+  function allowed(owner, hold) { return hold === 1 ? owner === 'boss' || owner === 'term' || owner === 'nona' : hold === 2 ? owner === 'safe' : hold === 3 ? owner === 'boss' : true; }
   // A top bubble of w x h: under the HUD's top row, clear of the boss bar, the banner, the phone's top buttons and
   // (FIX8, finding 7) an open run screen's title. Writes place[0..1].
   const place = new Float32Array(2);
   function placeTop(w, h, m, blocks, title) { placeAt((ui.left + ui.right - w) >> 1, w, h, m, blocks, title); }
+  /** Wave 1A: the x of a boss band slot: 0 centre, 1 right, 2 left. */
+  function slotX(k, w, m) { return k === 0 ? (ui.left + ui.right - w) >> 1 : k === 1 ? ui.right - m - w : ui.left + m; }
+  /** Wave 1A: the boss or the hero (sp.keep) is in band slot k at row y. */
+  function slotTaken(k, y, w, h, m) { const kp = sp.keep, x = slotX(k, w, m); return !!kp && (hits(x, y, w, h, kp[0]) || hits(x, y, w, h, kp[1])); }
   function placeAt(x, w, h, m, blocks, title) {
     const T = ui.top, B = ui.bottom;
     let y = T + m + Math.round((B - T) * 0.12 * sp.cinema);
@@ -139,7 +145,7 @@ export function createSpeech(ui, font) {
       if (!it) return false;
       it.e = e; it.id = e.id; it.lines = e.lines; it.speaker = o.speaker || e.speaker || 'none';
       it.anchor = o.anchor || 'top'; it.wx = o.wx || 0; it.wy = o.wy || 0; it.follow = o.follow || null; it.owner = o.owner || '';
-      it.t = 0; it.chars = 0; it.done = false; it.shown = false;
+      it.t = 0; it.chars = 0; it.done = false; it.shown = false; it.slot = -1;
       for (let i = 0; i < e.lines.length; i++) it.chars += e.lines[i].length;
       it.hold = o.hold || holdTicks(e.lines);
       if (o.now || o.front || o.defer) {
@@ -255,7 +261,7 @@ export function createSpeech(ui, font) {
       const pad = 4 * s, lh = 9 * s, icon = spk.icon >= 0 ? 9 * s + 4 * s : 0;
       const tw = maxLen * 6 * s - s;
       const w = pad + icon + tw + pad, h = pad + c.lines.length * lh - 2 * s + pad;
-      let x = 0, y = 0, tail = 0;
+      let x = 0, y = 0, tail = 0, dim = 1;
       if (c.anchor === 'world') {
         let wx = c.wx, wy = c.wy;
         if (c.follow && c.follow(pos)) { wx = pos[0]; wy = pos[1]; }
@@ -272,23 +278,25 @@ export function createSpeech(ui, font) {
         x = (L + R - w) >> 1; y = ((T + B - h) >> 1);
       } else if (c.anchor === 'bottom') {
         x = (L + R - w) >> 1; y = B - h - Math.round((B - T) * (sp.cinema > 0 ? 0.14 : 0.2));
+      } else if (c.owner === 'boss') {
+        // Wave 1A (play-test 2: a boss line covered the boss): boss lines sit in one fixed band at the top, the
+        // lowest row any of the three slots (centre, right, left) needs, so a line never hops up and down. The slot
+        // changes only when the boss or the hero comes into it; with all three taken the line dims.
+        let bandY = 0;
+        for (let k = 0; k < 3; k++) { placeAt(slotX(k, w, m), w, h, m, blocks, title); if (place[1] > bandY) bandY = place[1]; }
+        y = bandY;
+        let k = c.slot >= 0 ? c.slot : 0;
+        if (slotTaken(k, y, w, h, m)) { let j = 0; while (j < 3 && slotTaken(j, y, w, h, m)) j++; if (j < 3) k = j; else dim = 0.4; }
+        c.slot = k; x = slotX(k, w, m);
       } else {
         placeTop(w, h, m, blocks, title); x = place[0]; y = place[1];
-        // Lane TUTOR (play-test 2): a boss's line sits at the top and slides aside when the boss or the hero is up there.
-        if (c.owner === 'boss' && sp.keep) {
-          for (let k = 0; k < 3; k++) {
-            const cx = k === 0 ? x : k === 1 ? R - m - w : L + m;
-            placeAt(cx, w, h, m, blocks, title);
-            if (!hits(cx, place[1], w, h, sp.keep[0]) && !hits(cx, place[1], w, h, sp.keep[1])) { x = cx; y = place[1]; break; }
-          }
-        }
       }
       if (x < L + m) x = L + m;
       if (x + w > R - m) x = R - m - w;
       if (y < T + m) y = T + m;
       if (y + h > B - m) y = B - m - h;
       const typed = Math.floor(c.t / TYPE_TICKS);
-      const fade = c.t < 6 ? c.t / 6 : 1;
+      const fade = (c.t < 6 ? c.t / 6 : 1) * dim;
       // FIX8: over a run screen the bubble is solid, so the screen's own text under it does not show through.
       ui.rect(x, y, w, h, 3 * u, PAL.glass, (title ? 1 : 0.84) * fade);
       if (title) ui.rect(x, y, w, h, 3 * u, 0x05070d, 0.7 * fade);

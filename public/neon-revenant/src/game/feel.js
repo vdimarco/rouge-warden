@@ -18,9 +18,12 @@ const K = {
   hurt:       [COMBAT.hitstopHurt,  COMBAT.traumaHurt,  4,   0,     2, COMBAT.flashTicks, 150],
   parry:      [COMBAT.hitstopParry, 0.3,                2,   0.04,  2, COMBAT.flashTicks, 100],
   projectile: [2,                   0.08,               1,   0,     1, COMBAT.flashTicks, 0],
+  // Wave 1A: the hero's shield breaks. A short freeze, a jolt, glass shards; the sound is audio/cues.js shieldBreak.
+  shieldBreak: [COMBAT.shieldBreakStop, 0.35,           3,   0.025, 2, COMBAT.flashTicks, 130],
 };
-const SOUND = { light: 'saber_hit', heavy: 'saber_hit', crit: 'saber_hit', kill: 'saber_hit', eliteKill: 'explosion', hurt: 'hurt', parry: 'parry', projectile: 'saber_hit' };
-const GAIN = { light: 0.8, heavy: 1, crit: 1, kill: 1, eliteKill: 1, hurt: 1, parry: 1, projectile: 0.6 };
+// '' = no sound from here (the caller plays its own).
+const SOUND = { light: 'saber_hit', heavy: 'saber_hit', crit: 'saber_hit', kill: 'saber_hit', eliteKill: 'explosion', hurt: 'hurt', parry: 'parry', projectile: 'saber_hit', shieldBreak: '' };
+const GAIN = { light: 0.8, heavy: 1, crit: 1, kill: 1, eliteKill: 1, hurt: 1, parry: 1, projectile: 0.6, shieldBreak: 0 };
 
 /**
  * @param {object|null} clock      core/time.js
@@ -61,7 +64,7 @@ export function createFeel(clock, camera, lights, particles, audio, input, opts)
     /**
      * A hit landed at (x, y). dirX: the way the blow travels. Freezes attacker and victim, shakes,
      * flashes the victim, kicks the camera, throws sparks, plays the sound.
-     * @param {'light'|'heavy'|'crit'|'kill'|'eliteKill'|'hurt'|'parry'|'projectile'} kind
+     * @param {'light'|'heavy'|'crit'|'kill'|'eliteKill'|'hurt'|'parry'|'projectile'|'shieldBreak'} kind
      */
     hit(kind, x, y, dirX, attackerId, victimId) {
       const k = K[kind] || K.light;
@@ -88,9 +91,11 @@ export function createFeel(clock, camera, lights, particles, audio, input, opts)
       if (particles && EM) {
         if (kind === 'kill' || kind === 'eliteKill') { particles.emit(EM.DEBRIS_GREEN, x, y, dirX, -0.8, kind === 'kill' ? 8 : 18); particles.emit(EM.DEBRIS_ORANGE, x, y, dirX, -0.6, 6); }
         else if (kind === 'hurt') particles.emit(EM.BLOOD_RED, x, y, dirX, -0.5, 6);
+        else if (kind === 'shieldBreak') { particles.emit(EM.CRYSTAL, x, y, 0, -1, 18); particles.emit(EM.SPARK_BURST, x, y, dirX, -0.4, 8); }
       }
       if (!vfx && lights) lights.flash(x, y, 40 + 10 * k[4], 1, 0.7, 0.3, 1.4, 4);
-      sound(SOUND[kind] || 'saber_hit', x, y, GAIN[kind] || 1);
+      const sn = SOUND[kind];
+      if (sn !== '') sound(sn || 'saber_hit', x, y, GAIN[kind] || 1);
       if (audio && audio.duck && (kind === 'eliteKill' || kind === 'hurt')) audio.duck(0.5, 0.2);
       if (input && input.rumble && k[6] > 0) input.rumble(k[6], kind === 'light' ? 0.2 : 0.5, kind === 'light' ? 0 : 0.6);
     },

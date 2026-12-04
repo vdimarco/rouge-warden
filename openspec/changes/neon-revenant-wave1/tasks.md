@@ -1,0 +1,5 @@
+- [x] Danger pass
+- [x] Boss break bars, punish sweep, Foreman plates
+- [x] Cold open, pop and mantle
+- [x] Arcade telemetry, link preview, caption
+- [ ] Tried on a real phone by a person

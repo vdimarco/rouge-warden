@@ -108,6 +108,13 @@ export function itemAttack(id, key) {
   const e = extraAttacks.get(id);
   return e && e[key] ? e[key] : null;
 }
+/** Wave 1B: extra attack records by what made them: a full charge, or a shield's counter after a parry. */
+const CHARGED_KEYS = Object.freeze(['charged', 'chargedBlast', 'chargedQuake']);
+const chargedRecs = new Set(), counterRecs = new Set();
+/** Wave 1B (boss break bar): 'charged' for a record a full charge made, 'counter' for a parry's counter, else ''. */
+export function attackOrigin(rec) {
+  return !rec ? '' : chargedRecs.has(rec) ? 'charged' : counterRecs.has(rec) ? 'counter' : '';
+}
 
 const defs = new Map();
 
@@ -123,6 +130,7 @@ export function loadItems(jsons) {
       if (!spec || typeof spec.damage !== 'number') continue;
       const a = Object.assign({ anim: 'SKILL', startup: 0, active: 0, recovery: 0 }, spec);
       extra[k] = loadWeapon({ id: j.id, name: j.name, crit: j.crit, critRange: j.critRange, attacks: [a] }).attacks[0];
+      if (CHARGED_KEYS.includes(k)) chargedRecs.add(extra[k]); else if (k === 'counter') counterRecs.add(extra[k]);
       any = true;
     }
     if (any) extraAttacks.set(j.id, Object.freeze(extra));

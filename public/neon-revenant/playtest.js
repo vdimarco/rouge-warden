@@ -15,6 +15,10 @@
 
   let buf, seq = 0, last = null, frames = 0, sent = 0, failed = 0;
   const fresh = () => ({ events: [], notes: [], speech: [], keys: {}, holds: [], samples: [] });
+  // The lowest health and shield in each room this run (key biome:room), and when the player first acted.
+  const lows = {};
+  let firstInput = null;
+  const acted = () => { if (firstInput === null) firstInput = Math.round(performance.now()); };
   buf = fresh();
   const event = (kind, data) => { if (buf.events.length < 120) buf.events.push({ t: now(), kind, ...(data || {}) }); };
 
@@ -45,6 +49,9 @@
     if (!g) return;
     const was = last;
     last = g;
+    const lk = g.run.biome + ':' + g.run.roomIndex, lo = lows[lk] || (lows[lk] = { hp: g.p.hp, shield: g.p.shield || 0 });
+    if (g.p.hp < lo.hp) lo.hp = g.p.hp;
+    if ((g.p.shield || 0) < lo.shield) lo.shield = g.p.shield || 0;
     if (!was) { event('begin', where(g)); return; }
     if (g.run.biome !== was.run.biome || g.run.roomIndex !== was.run.roomIndex || g.run.seed !== was.run.seed) { event('room', { ...where(g), carried: carried(), moves: safe(moves, null) }); return; }
     if (g.run.screen !== was.run.screen) event('screen', { screen: g.run.screen || 'play' });
@@ -68,7 +75,7 @@
   // Keys and mouse buttons: how often each is pressed, and which are held long enough to charge.
   const open = {};
   function press(name, down) {
-    if (down) { if (open[name] !== undefined) return; open[name] = now(); buf.keys[name] = (buf.keys[name] || 0) + 1; return; }
+    if (down) { acted(); if (open[name] !== undefined) return; open[name] = now(); buf.keys[name] = (buf.keys[name] || 0) + 1; return; }
     if (open[name] === undefined) return;
     const held = now() - open[name];
     if (held >= 0.6 && !/^(Key[ADWS]|Arrow)/.test(name) && buf.holds.length < 40) buf.holds.push([name, open[name], Math.round(held * 10) / 10]);
@@ -79,7 +86,7 @@
   addEventListener('keyup', (e) => { if (!typing(e)) press(e.code, false); }, true);
   addEventListener('mousedown', (e) => { if (e.target.id === 'game') press('Mouse' + e.button, true); }, true);
   addEventListener('mouseup', (e) => press('Mouse' + e.button, false), true);
-  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !e.target.closest?.('#npt')) buf.keys.Touch = (buf.keys.Touch || 0) + 1; }, true);
+  addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#npt')) acted(); if (e.pointerType === 'touch' && !e.target.closest?.('#npt')) buf.keys.Touch = (buf.keys.Touch || 0) + 1; }, true);
 
   function flush() {
     if (!last) return;
@@ -92,6 +99,7 @@
         app: 'cottage_arcade', environment: location.hostname === 'arcade.uptick.systems' ? 'production' : 'preview',
         game_id: 'neon-revenant', session_id: session, code, seq: seq++, t: now(), view: `${innerWidth}x${innerHeight}`,
         touch: matchMedia('(pointer: coarse)').matches, where: where(last), carried: carried(), moves: safe(moves, null),
+        first_input_ms: firstInput, lows: Object.fromEntries(Object.entries(lows).map(([k, v]) => [k, [Math.round(v.hp), Math.round(v.shield)]]).slice(-24)),
         data: JSON.stringify(out).slice(0, 48000), $process_person_profile: false,
       },
     });

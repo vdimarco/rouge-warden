@@ -54,18 +54,18 @@ import { createMusic } from './audio/music.js';
 import { createProfiler, runPerf } from './dev/profiler.js';
 import { buildP1Room } from './game/p1room.js';
 import { createWorld } from './game/world.js';
-import { createPlayer, PSTATE_NAMES } from './game/player.js';
+import { createPlayer, PSTATE, PSTATE_NAMES } from './game/player.js';
 import { createCombat } from './game/combat.js';
 import { createFeel } from './game/feel.js';
 import { createCamera } from './game/camera.js';
 import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES, LOOT_POOL } from './game/items.js';
 import { createAI, AI, AI_NAMES } from './game/ai.js';
-import { loadEnemyContent, createEnemyView, spawnFromRecord } from './game/enemies.js';
+import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy } from './game/enemies.js';
 import { createPickups } from './game/pickups.js';
 import { loadTemplateLibrary, generateLevel } from './world/generate.js';
 import { walkCollision } from './world/traversal.js';
 import { biomeFrameParams } from './world/biomes.js';
-import { createRun, usableSave } from './game/run.js';
+import { createRun, usableSave, RUN_PHASE } from './game/run.js';
 import { loadMeta } from './game/meta.js';
 import { createInteract, IKIND, RUNE_NAMES } from './game/interact.js';
 import { createMapScreen, mapLayout, syncVisited } from './ui/map.js';
@@ -84,11 +84,12 @@ import { ITEM_INFO } from './game/items.js';
 import { ICON } from './ui/icons.js';
 import { createGear } from './game/gear.js';                 // lane ITEMS2: new item types
 import { createGearView } from './ui/gearview.js';          // lane ITEMS2: their drawing, preview cards, armory
-import { createStory } from './game/story.js';
+import { createStory, talkHolds } from './game/story.js';
 import { createStoryWorld, BARK_KIND, barkRoll } from './game/storyworld.js';
 import { createSpeech } from './ui/speech.js';
+import { createDanger } from './ui/danger.js';
 import { createCodex } from './ui/codex.js';
-import { createTutor, TUTOR_REWARD } from './game/tutor.js';
+import { createTutor, TUTOR_REWARD, BOSS_HINT_TICKS } from './game/tutor.js';
 import { createTutorCard, createTutorAid } from './ui/tutorcard.js';
 import { createLessonsPage } from './ui/lessons.js';
 
@@ -103,6 +104,14 @@ const ENEMIES_DEFAULT = query.has('enemies') ? query.get('enemies') !== '0' : !H
 const HUD_ON = query.get('hud') !== '0';
 /** The run always has enemies unless the page says ?enemies=0 (or a load passes enemies: false). */
 const RUN_ENEMIES_DEFAULT = query.get('enemies') !== '0';
+/**
+ * Wave 1C cold open: a first visit (no save of any kind) does not boot to the title. The run waits in the
+ * Undercroft entrance next to two Wire Rats, and the first key, click or tap plays it. ?coldopen=1 forces the
+ * cold open, ?coldopen=0 boots to the title as a returning visit does. Never on harness pages or ?scene=room.
+ */
+const COLD_Q = query.get('coldopen');
+const COLD_RATS = [112, 140];             // px ahead of the hero where the two Wire Rats stand
+const LOGO_IN = 40, LOGO_HOLD = 150, LOGO_OUT = 60;   // ticks: the logo over play after the cold open's first kill
 
 /** Everything the lanes create, by name. Filled in by boot(); null until wired. */
 const sys = {
@@ -210,7 +219,18 @@ const game = {
   aggroHold: 0,       // ticks the combat layer stays on after the last enemy lost interest
   uses: 0,            // lane TUTOR: things used with the use button since the page loaded
   tutorReps: 0,       // lane TUTOR: repetitions already sounded
+  // wave 1C: the cold open
+  cold: 0,            // 1 while the cold-open run waits for the first key or tap (the sim is held)
+  coldRun: false,     // the run in play began as a cold open
+  logoT: 0,           // ticks the logo has been up over play (0: not up)
+  firstKillTicks: -1, // run ticks from the first key to the cold open's first kill (-1: none yet)
+  firstInputMs: -1,   // ms from page load to the first key or tap that played the cold open
+  coldCalm: false,    // FIX11: the cold open's rats hold their attacks until the ATTACK prompt or the hero's first swing
+  logoWait: false,    // FIX11: the first kill is in; the logo comes up once nothing is fighting the hero
 };
+/** Wave 1C: a key, click or tap arrived while the cold open waits (read and cleared by stepSim). */
+let coldKey = false;
+const ACTION_IDS = Object.values(ACTION);
 /** P1 run counters, in the shape the HUD and pickups read. The scene 'room' uses them; the run uses game/run.js. */
 const p1run = { gold: 0, cells: 0, flask: 0, flaskMax: 2, scrolls: [0, 0, 0], timeTicks: 0, kills: 0, meta: null };
 /** The active run record: p1run, or theRun (game/run.js) in mode 'run'. */
@@ -220,7 +240,8 @@ let theRun = null, runKill = null, templateLib = null;
 const songs = {};
 const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR' };
 /** Event counts since the last load or restart (play-tests assert on these). */
-const counters = { hits: 0, playerHits: 0, hurts: 0, playerHurts: 0, kills: 0, parries: 0, dodges: 0, telegraphs: 0, staggers: 0, floatTexts: 0, pickups: 0, bits: 0, deaths: 0, shots: 0 };
+const counters = { hits: 0, playerHits: 0, hurts: 0, playerHurts: 0, kills: 0, parries: 0, dodges: 0, telegraphs: 0, staggers: 0, floatTexts: 0, pickups: 0, bits: 0, deaths: 0, shots: 0,
+  shieldBreaks: 0, heartbeats: 0, edgeArrows: 0 };   // wave 1A
 
 /** P1 spawn list (feet centre, px). Lane K's templates and lane L's run.js replace it. */
 const P1_SPAWNS = [
@@ -248,7 +269,16 @@ const aiVfx = {
 // ---- bus listeners (module-level functions: nothing is created per tick)
 function onFloatText(id, amount, x, y) { counters.floatTexts++; sys.vfx.floatText(x, y, id, 0, amount); if (id === FLOAT_TEXT.DODGE) counters.dodges++; }
 function onHit(attackerId) { counters.hits++; if (attackerId === HERO_ENTITY) counters.playerHits++; }
-function onHurt(targetId) { counters.hurts++; if (targetId === HERO_ENTITY) counters.playerHurts++; }
+function onHurt(targetId, dmg, dirX, src) {
+  counters.hurts++;
+  if (targetId !== HERO_ENTITY) return;
+  counters.playerHurts++;
+  // Wave 1A: a hit from something off-screen puts an arrow on that edge.
+  if (src >= 0 && sys.danger && sys.camera) {
+    const b = sys.boss, isBoss = b && src === b.id, wx = isBoss ? b.x : sys.world.x[src], wy = (isBoss ? b.y : sys.world.y[src]) - 12;
+    if (sys.danger.hurt(wx, wy, sys.camera.x - INTERNAL_W / 2, sys.camera.y - INTERNAL_H / 2)) counters.edgeArrows++;
+  }
+}
 function onKillEvent() { counters.kills++; }
 function onParry() { counters.parries++; }
 function onTelegraph(id, attack, ticks) { if (!barked.has(id)) { barked.add(id); storyBark(id, 'see', 20); } counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
@@ -307,6 +337,15 @@ function skillReward(rm) {
 /** The next new run plays the opening (the title's START RUN on a save that has never seen it). */
 let storyOpening = false;
 const storyBoss = { id: '', dead: false };
+/** Wave 1A: ticks the fight stays held after a story line goes, so the one-tick gap before a queued
+ *  line cannot start a wind-up that is called off the next tick (and the reader gets a beat). */
+const TALK_GRACE = 15;
+let talkHeld = 0;
+/** FIX11 (round 11, finding 2): the line that holds the fight is the boss's own (owner 'boss'); ticks it has held
+ *  her past her intro or roar; the most it may (1.5 s). */
+let talkBoss = false, bossTalkT = 0;
+const BOSS_TALK_MAX = 90;
+const COLD_QUIET = 1200;   // FIX11: no ambient PA line over the first prompts until the first kill or 20 s (an idle player still hears it)
 const barked = new Set();
 const storyIn = { x: 0, y: 0, dead: false, aggro: 0, pressed: false, skip: false, slams: 0, charged: 0, holdPA: false };
 const TERM_LETTER = { undercroft: 'U', scaffold: 'S', bazaar: 'B', foundry: 'F', cathedral: 'C', spire: 'P' };
@@ -330,7 +369,6 @@ function titleSubline() {
   const w = sys.meta.wins | 0, e = sys.story.line(w >= 3 ? 'TITLE.W3' : w >= 1 ? 'TITLE.W1' : '');
   sys.menus.subline = e ? e.lines.join('  ') : '';
 }
-function bossFollow(out) { const b = sys.boss; if (!b) return false; out[0] = b.x; out[1] = b.y - ((b.def && b.def.h) || 70) - 14; return true; }
 /** A boss is in its intro: its line, by how often you have met it (bible 11.9). */
 function storyBossIntro(id) {
   const st = sys.story;
@@ -356,12 +394,12 @@ function storyBossDown() {
   storyBoss.dead = true;
   const kills = st.bossKilled(id);
   if (id === 'lockkeeper') {
-    storySay(st.line(kills === 1 ? 'LOCK.death.first' : 'LOCK.death.again'), { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+    storySay(st.line(kills === 1 ? 'LOCK.death.first' : 'LOCK.death.again'), { anchor: 'top', owner: 'boss', now: true, speaker: id });
     st.setContext(runNo(), 'undercroft', '', 0);
     const lat = st.pick('LAT.LOCK', { onceOnly: true });
     if (lat) storySay(lat, { anchor: 'top', owner: 'moru' });
     for (const k of ['MORU.1A', 'MORU.1B', 'MORU.1C']) { const e = st.line(k); if (e && !st.seen(k) && st.holds(e)) { storySay(e, { anchor: 'top', owner: 'moru' }); st.meet('moru'); } }
-  } else storySay(st.line(kills === 1 ? 'FORE.death.first' : 'FORE.death.again'), { anchor: 'world', follow: bossFollow, owner: 'boss', now: true, speaker: id });
+  } else storySay(st.line(kills === 1 ? 'FORE.death.first' : 'FORE.death.again'), { anchor: 'top', owner: 'boss', now: true, speaker: id });
 }
 /** A bark over an enemy (bible 11.8): 20% when it first attacks, 15% when it breaks. Never in a boss fight. */
 function storyBark(id, set, chance) {
@@ -404,7 +442,15 @@ function storySafehouse() {
   const p = st.pick('PIM.');
   if (p) { storySay(p, { anchor: 'top', owner: 'safe', front: true }); st.meet('pim'); }
 }
-function onShieldBreak(id, x, y) { sys.vfx.floatString(x, y, 'SHIELD', 0); cue.shieldBreak(); }
+function onShieldBreak(id, x, y, src) {
+  sys.vfx.floatString(x, y, 'SHIELD', 0); cue.shieldBreak();
+  // Wave 1A: a crack, shards and a short freeze of the hero and whoever broke it.
+  const pl = sys.player;
+  if (!pl || id !== pl.id) return;
+  counters.shieldBreaks++;
+  const sx = src >= 0 ? (sys.boss && src === sys.boss.id ? sys.boss.x : sys.world.x[src]) : pl.x - pl.facing;
+  sys.feel.hit('shieldBreak', pl.x, pl.y - 14, sx <= pl.x ? 1 : -1, src >= 0 ? src : -1, pl.id);
+}
 function onPortalEnter() { playSound('portal_enter', sys.player.x, sys.player.y, 1); }
 /** Lane L's world.onKill slot: an enemy died at (x, y) (feet). Drop Bits (and sometimes a Cell). */
 function onWorldKill(id, kind, elite, x, y, killer) {
@@ -446,11 +492,27 @@ function stepSim(tick) {
   // 1. input (scripted input from __pv.setInput overrides devices inside lane B)
   input.sample(tick);
   updateMusic();
+  // Wave 1C: the cold open holds the run until the first key, click or tap (a pad button counts too); that
+  // press only starts it. It is also the gesture that lets the audio play.
+  if (game.cold === 1) {
+    let go = coldKey;
+    // FIX11 (round 11, finding 8): keys, clicks and taps come through coldKey (filtered to the game); a pad press here.
+    if (input.lastDevice() === 'pad') for (let i = 0; i < ACTION_IDS.length && !go; i++) if (input.pressed(ACTION_IDS[i])) go = true;
+    coldKey = false;
+    if (!go) { bus.clear(); return; }
+    for (let i = 0; i < ACTION_IDS.length; i++) input.consume(ACTION_IDS[i]);
+    game.cold = 0;
+    if (game.firstInputMs < 0) game.firstInputMs = Math.round(performance.now());
+    sys.story.flag('coldOpen');                 // saved: the next visit gets the title, and START RUN plays the opening
+    cue.select();
+  }
   // lane STORY: lines type, wait and go (held while paused). FIX8 (round 8, findings 5 and 7): only boss, terminal
   // and Nona lines come up in a fight; only the safehouse's lines while a run screen is open.
   if (!sys.menus.active) {
-    const fight = game.mode === 'run' && sys.ai && (sys.ai.aggroCount > 0 || !!(sys.boss && sys.boss.alive));
-    sys.speech.hold = sys.screens.active ? 2 : fight ? 1 : 0;
+    const bossFight = game.mode === 'run' && !!(sys.boss && sys.boss.alive);
+    const fight = game.mode === 'run' && sys.ai && (sys.ai.aggroCount > 0 || bossFight);
+    // FIX11 (round 11, finding 2): in a boss fight only the boss speaks (Nona's run-start line waits it out).
+    sys.speech.hold = sys.screens.active ? 2 : bossFight ? 3 : fight ? 1 : 0;
     sys.speech.update();
   }
   // The run-complete screen (drawn in drawHud): a confirm key goes to the title.
@@ -467,6 +529,9 @@ function stepSim(tick) {
   // Menus: title, pause, death screen. While one is open the sim does not step. A restart happens in here.
   if (!sys.menus.active && sys.screens.update()) { bus.clear(); return; }
   if (sys.menus.update()) { bus.clear(); return; }
+  if (game.logoT > 0 && ++game.logoT > LOGO_IN + LOGO_HOLD + LOGO_OUT) game.logoT = 0;   // wave 1C: the logo over play
+  // FIX11 (round 11, finding 12): it waits for the other rat: up when nothing fights the hero (or 6 s after the kill).
+  if (game.logoWait && (sys.ai.aggroCount === 0 || theRun.timeTicks - game.firstKillTicks > 360)) { game.logoWait = false; game.logoT = 1; }
   const pl = sys.player, a = sys.actors, cam = sys.camera, world = sys.world;
   const inRun = game.mode === 'run';
   // Age transient lights first: a 1 tick flash asked for during this tick must still be alive at render.
@@ -507,7 +572,8 @@ function stepSim(tick) {
   // Lane STORY: Nona, the net, story objects, embers, the opening. INTERACT near Nona talks (and fires no skill).
   if (inRun) {
     const free = !pl.dead && sys.interact.focus < 0 && sys.loadout.state.focus < 0, si = storyIn;
-    si.x = pl.x; si.y = pl.y; si.dead = pl.dead; si.aggro = sys.ai.aggroCount + (sys.boss && sys.boss.alive ? 1 : 0);
+    // FIX11: in the cold open, until the first kill, the rats count as a fight here (no Lattice line over the first prompts)
+    si.x = pl.x; si.y = pl.y; si.dead = pl.dead; si.aggro = sys.ai.aggroCount + (sys.boss && sys.boss.alive ? 1 : 0) + (game.coldRun && game.firstKillTicks < 0 && theRun.timeTicks < COLD_QUIET ? 1 : 0);
     si.pressed = free && input.pressed(ACTION.INTERACT);
     // FIX8 (round 8, finding 4): a button skips the opening; the stick does not (a phone thumb rests on it).
     si.skip = input.pressed(ACTION.JUMP) || input.pressed(ACTION.MELEE) || input.pressed(ACTION.RANGED) || input.pressed(ACTION.ROLL) || input.pressed(ACTION.INTERACT);
@@ -524,12 +590,27 @@ function stepSim(tick) {
   world.x[pl.id] = px; world.y[pl.id] = py; world.hp[pl.id] = pl.hp;
   // 4. enemies
   const edt = clock.dt(TIMEGROUP.ENEMY);
-  sys.ai.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
+  // FIX11 (round 11, finding 3): the cold open's rats leave the hero be (they do not see him, and hold any attack)
+  // until the ATTACK prompt is up or he swings.
+  if (game.coldCalm && (sys.tutor.step !== 0 || pl.attacks > 0 || pl.dead || !game.coldRun)) game.coldCalm = false;
+  sys.ai.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead && !game.coldCalm);
   sys.ai.setView(cam.x - INTERNAL_W / 2, cam.y - INTERNAL_H / 2, INTERNAL_W, INTERNAL_H);
+  // Wave 1A: while a story line is on screen enemies and the boss hold their attacks (play-test 1).
+  const said = sys.speech.cur;
+  if (talkHolds(said)) { talkHeld = TALK_GRACE; talkBoss = said.owner === 'boss'; } else if (talkHeld > 0) talkHeld--;
+  const talk = talkHeld > 0;
+  sys.ai.holdAttacks = talk || game.coldCalm;
+  if (sys.boss) {
+    // FIX11 (round 11, finding 2): the truce is the boss's own lines only, and it lasts at most BOSS_TALK_MAX ticks
+    // past her intro and her roar (she is immune in those anyway); then the fight goes on under the line.
+    const b = sys.boss, st = b.stateName;
+    if (talk && talkBoss) bossTalkT = st === 'intro' || st === 'roar' ? 0 : bossTalkT + 1; else bossTalkT = 0;
+    b.hold = talk && talkBoss && bossTalkT <= BOSS_TALK_MAX;
+  }
   sys.ai.update(edt, pl.id);
   sys.enemyView.update(edt);
   if (sys.boss) {
-    sys.boss.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead);
+    sys.boss.setTarget(a.x[pa], a.y[pa], a.w[pa], a.h[pa], !pl.dead, pl.state === PSTATE.ROLL);   // wave 1B: a roll through her fills the break bar
     sys.gearView.bossFields(sys.boss);                // lane ITEMS2: stasis slows her, the decoy draws her aim
     sys.boss.update(edt, pl.id);
     if (sys.boss) sys.boss.writeHud(sys.hud.state);
@@ -581,6 +662,8 @@ function stepSim(tick) {
   sys.vfx.update(fdt);
   // 10. feel timers
   sys.feel.update();
+  // Wave 1A: the heartbeat under COMBAT.lowHpFraction of health (faster and louder the lower it is).
+  if (sys.danger.update(pl.hp, pl.maxHp, !pl.dead && !game.won)) { counters.heartbeats++; cue.heartbeat(1 + 0.2 * sys.danger.level, 0.55 + 0.45 * sys.danger.level); }
   // 11. camera
   pl.cameraFollow(cam);
   if (sys.boss) sys.boss.applyCamera(cam);
@@ -596,14 +679,18 @@ function stepSim(tick) {
 // ---------------------------------------------------------------------------
 // Lane TUTOR (game/tutor.js, ui/tutorcard.js): one lesson at a time, learned by doing the move.
 // ---------------------------------------------------------------------------
-const tutorIn = { player: null, loot: null, uses: 0, hostiles: 0, quiet: false, hold: false };
+const tutorIn = { player: null, loot: null, uses: 0, hostiles: 0, quiet: false, hold: false, bossBar: false };
 function stepTutor(pl) {
   const t = sys.tutor, h = tutorIn;
   h.player = pl; h.loot = sys.loadout.state; h.uses = game.uses; h.hostiles = sys.ai ? sys.ai.aliveCount : 0;
   h.hold = sys.storyWorld.phase !== '';        // the first lesson starts after the opening
   // the card waits and steps aside: story lines, a boss, death, the win, a compare card, a run screen
   h.quiet = !h.hold && !sys.speech.cur && !(sys.boss && sys.boss.alive) && !pl.dead && !game.won && sys.loadout.state.focus < 0 && !sys.screens.active;
+  // wave 1B: a boss with a break bar stands ready (past her intro): the hold-to-charge hint may show (the HUD keeps it in the boss block, clear of her lines)
+  const b = sys.boss;
+  h.bossBar = !!b && b.alive && b.hasBreak && b.stateName !== 'intro' && !b.hold && !pl.dead && !sys.screens.active;   // FIX11 (finding 5): not in the truce
   const learned = t.tick(h);
+  sys.hud.state.bossHint = t.bossHint > 0 ? t.bossHint / BOSS_HINT_TICKS : 0;
   if (learned) theRun.cells += TUTOR_REWARD;
   if (t.reps !== game.tutorReps) { game.tutorReps = t.reps; if (t.flash && !t.lesson) cue.lessonDone(); else cue.lessonRep(); }
 }
@@ -683,7 +770,7 @@ function drawTutorCard(v, show) {
   sys.gearView.eachRect(add);                                    // merge: the item card and the slot chips
   f.n = tutorObstacles;
   const up = card.frame(f);
-  if (touch) { const l = up && !t.flash ? t.lesson : null; touch.setHint(l ? l.btn : null, l ? l.stick : ''); }
+  if (touch) { const l = up && !t.flash ? t.lesson : null; touch.setHint(l ? l.btn : null, l ? l.stick : '', !!l && l.touch[0] === 'HOLD'); }
 }
 
 /** True when the thing in reach is a portal that leads nowhere (the biome's arrival portal): no prompt for it. */
@@ -880,6 +967,7 @@ function drawHud(v, fg) {
   }
   hud.state.touch = !!(sys.menus.touch && sys.menus.touch.active);      // round 6: no keyboard labels on a phone
   if (pl) lootHud(hud.state, pl);
+  if (pl && !sys.menus.active && !game.won) sys.danger.draw();          // wave 1A: the red edge and hit arrows, under the HUD
   if (!sys.menus.hidesHud) hud.draw(v, pl, run);
   if (!sys.menus.active && !game.won && !sys.screens.active) drawRunText();
   if (game.won && !sys.menus.active) sys.menus.drawWin(game.wonT);
@@ -889,6 +977,17 @@ function drawHud(v, fg) {
   drawTutorAid(v, lesson);
   bossLineKeep(v);
   if (!sys.menus.active && !game.won) sys.speech.draw(v, ui.hudBlocks, sys.screens.active ? sys.screens.titleBox : null);   // lane STORY: over the safehouse too
+  // wave 1C: the cold open's prompt while it waits, then the logo over play after the first kill
+  if ((game.cold === 1 || game.logoT > 0) && !sys.menus.active) {      // keep the logo under the tutor card (card rect is last frame's, CSS px)
+    const cr = sys.tutorCard.rect;
+    if (cr[2] > 0) { const r = sys.ctx.canvas.getBoundingClientRect(); sys.menus.logoFloor = (cr[1] + cr[3] - r.top) * ((ui.backW || r.width) / (r.width || 1)); }
+    else sys.menus.logoFloor = 0;
+  }
+  if (game.cold === 1 && !sys.menus.active) sys.menus.drawColdPrompt();
+  else if (game.logoT > 0 && !sys.menus.active) {
+    const t = game.logoT;
+    sys.menus.drawLogo(t < LOGO_IN ? t / LOGO_IN : t < LOGO_IN + LOGO_HOLD ? 1 : 1 - (t - LOGO_IN - LOGO_HOLD) / LOGO_OUT);
+  }
   sys.menus.draw(v);
   if (sys.menus.active === 'pause') { sys.screens.drawLoadout(sys.loadout); hud.drawRunInfo(run); }   // lane LOOT: what the run carries; UIBEAUTY: time and money
   ui.flush();
@@ -1122,6 +1221,9 @@ async function boot() {
   sys.enemyView = createEnemyView(sys.ai, { rigDraw: sys.rigDraw, rampId });
   for (const id in enemyContent) { const c = enemyContent[id]; sys.enemyView.addType(c.def, c.rig, c.clips); }
   sys.enemyView.onEvent = onEnemyClipEvent;
+  // Wave 1C: a first visit has no save of any kind. Read before anything of this page writes one.
+  const coldBoot = !HARNESS && query.get('scene') !== 'room' &&
+    (COLD_Q !== null ? COLD_Q !== '0' : !save.hasSave('meta') && !save.hasSave('run') && !save.hasSave('settings'));
   // Lanes K and L: meta (saved), interactables, the run. The run takes world.onKill; the scene 'room' takes it back.
   sys.meta = loadMeta();
   sys.story = createStory(sys.meta, storyScript);
@@ -1136,6 +1238,8 @@ async function boot() {
   // Lane LOOT: kills also charge OVERDRIVE, set off Volatile Core and give an elite's item and augment offer.
   runKill = (id, kind, elite, x, y, killer) => {
     baseRunKill(id, kind, elite, x, y, killer); sys.loadout.onKill(id, kind, elite, x, y, killer);
+    // Wave 1C: the cold open's first kill brings the logo up over play.
+    if (game.coldRun && game.firstKillTicks < 0) { game.firstKillTicks = theRun.timeTicks; game.logoWait = true; }   // FIX11 (finding 12): up once the fight is over
     // Lane STORY: a working dead may say something as it breaks; an elite leaves a memory ember.
     if (kind !== ENTITY.BOSS) { storyBark(id, 'die', 15); if (elite) sys.storyWorld.dropEmber(x, y); }
     // Lane BOSSES: the Lockkeeper's reward (an item at her feet now, an augment pick) waits for her to sit down and the gate to rise.
@@ -1230,6 +1334,7 @@ async function boot() {
   sys.lessonsLayout = () => sys.lessonsPage.layout;
   // Lane STORY: words on screen, and the story in the rooms (Nona, the net, objects, embers).
   sys.speech = createSpeech(sys.ui, sys.font);
+  sys.danger = createDanger(sys.ui);                 // wave 1A: low-health edge and heartbeat, off-screen hit arrows
   // FIX8 (round 8, findings 3 and 4): a story line is saved as seen only once it was on screen.
   sys.speech.onQueue = (e) => sys.story.queued(e); sys.speech.onShow = (e) => sys.story.mark(e); sys.speech.onLose = (e) => sys.story.unqueued(e);
   if (sys.menus.touch) sys.menus.touch.playTap = sys.speech;
@@ -1303,11 +1408,23 @@ async function boot() {
   // holds it under the title screen: START RUN (Space, Enter, J or E) begins it, and that key press
   // is also the gesture that unlocks the audio.
   // ?scene=room opens the hand-written room with no title (the smoke test and old captures).
+  // Wave 1C: a first visit gets the cold open instead: the run waits in the Undercroft entrance next to two Wire
+  // Rats, and the first key, click or tap plays it.
   if (HARNESS || query.get('scene') === 'room') await load('room', { view: query.get('view') || null });
   else {
     const qs = query.get('seed');
-    await load('level', { seed: qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, view: query.get('view') || null });
-    sys.menus.open('title');
+    await load('level', { seed: qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, view: query.get('view') || null, cold: coldBoot });
+    if (coldBoot) {
+      game.cold = 1;
+      const any = () => { if (game.cold === 1) coldKey = true; };
+      // FIX11 (round 11, findings 8 and 14): only a click or tap on the game (its canvas, the page around it or
+      // the touch controls) plays it; a page's own buttons (the play-test recorder's start) do not.
+      const onGame = (e) => { const t = e.target; return t === canvas || t === document.body || t === document.documentElement || !!(t && t.closest && t.closest('#pv-touch')); };
+      const tap = (e) => { if (game.cold === 1 && onGame(e)) coldKey = true; };
+      window.addEventListener('keydown', any, true);
+      window.addEventListener('pointerdown', tap, true);
+      window.addEventListener('touchstart', tap, { capture: true, passive: true });
+    } else sys.menus.open('title');
   }
   window.addEventListener('keydown', (e) => {
     const m = /^Digit(\d)$/.exec(e.code);
@@ -1648,8 +1765,10 @@ function dropBoss() {
 function spawnRunEnemy(spawn, index) {
   if (!game.enemies) return -1;
   sys.ai.spawnIndex = index;
+  const bd = theRun.level && theRun.level.biomeDef;
+  sys.ai.damageBoost = bd && bd.enemyDamage > 0 ? bd.enemyDamage : 1;   // wave 1A: Undercroft and Scaffold Row hit harder
   const id = spawnFromRecord(sys.ai, enemyContent, spawn, theRun.depth);
-  sys.ai.spawnIndex = -1;
+  sys.ai.spawnIndex = -1; sys.ai.damageBoost = 1;
   return id;
 }
 
@@ -1729,10 +1848,20 @@ function startRun(seed, prm) {
   if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
   if (!sys.walkTiles) sys.walkTiles = sys.tiles;
   newGame(0, 0);
-  sys.storyWorld.onRunStart(runNo(), true, storyOpening);         // lane STORY: the core drops into the net; the opening once
+  // wave 1C: a cold open plays at once: no opening, no drop down the chute, no line before the first move
+  const cold = !!(prm && prm.cold);
+  game.cold = 0; game.coldRun = cold; game.logoT = 0; game.firstKillTicks = -1; game.logoWait = false;
+  sys.storyWorld.onRunStart(runNo(), !cold, storyOpening && !cold);   // lane STORY: the core drops into the net; the opening once
   storyOpening = false;
   sys.tutor.newRun();                                              // lane TUTOR: a new run's rooms are all new
+  if (cold) sys.tutor.coldOpen();                                  // wave 1C: JUMP, ATTACK, then the held strike, in order
   theRun.restart(game.seed);                     // first biome, entrance room (hooks: onBiome, applyRoom, spawnRunEnemy)
+  if (cold) {
+    coldRats();
+    // FIX11 (round 11, finding 4): the room shows while the cold open waits; no iris wipe to open (the sim is held).
+    theRun.iris = 0; theRun.phase = RUN_PHASE.PLAY; theRun.busy = false;
+  }
+  game.coldCalm = cold;                          // FIX11 (round 11, finding 3): the rats wait for the ATTACK prompt
   if (prm && prm.biome && prm.biome !== theRun.biomeId) theRun.enterBiome(prm.biome);
   if (prm && prm.room > 0 && theRun.level.rooms[prm.room]) {
     const rm = theRun.level.rooms[prm.room];
@@ -1745,6 +1874,38 @@ function startRun(seed, prm) {
   game.swapped = false;
 }
 
+/**
+ * Wave 1C: the cold open's two Wire Rats, on the entrance floor a few steps ahead of the hero (behind him when
+ * the floor ahead is too short). They are not in the room's spawn list: once dead they stay dead.
+ */
+function coldRats() {
+  const pl = sys.player, rat = enemyContent && enemyContent.rat;
+  if (!game.enemies || !rat || !pl) return;
+  const tl = sys.tiles, y = Math.round(pl.y);
+  // Integration (1A x 1C): the rats hit with the biome's danger boost, as the room's own spawns do (spawnRunEnemy).
+  const bd = theRun.level && theRun.level.biomeDef;
+  sys.ai.damageBoost = bd && bd.enemyDamage > 0 ? bd.enemyDamage : 1;
+  try { coldRatsPlace(pl, rat, tl, y); } finally { sys.ai.damageBoost = 1; }
+}
+
+function coldRatsPlace(pl, rat, tl, y) {
+  const standAt = (x) => x > TILE_PX && x < roomW - TILE_PX && !tl.solidAt(x - 6, y - 6) && !tl.solidAt(x + 6, y - 6) && !tl.solidAt(x, y - 12) &&
+    (tl.solidAt(x - 5, y + 2) || tl.atPx(x - 5, y + 2) === contracts.TILE.ONEWAY) && (tl.solidAt(x + 5, y + 2) || tl.atPx(x + 5, y + 2) === contracts.TILE.ONEWAY);
+  for (const s of [pl.facing, -pl.facing]) {
+    let n = 0;
+    for (const d of COLD_RATS) {
+      const x = Math.round(pl.x + s * d);
+      // the floor all the way there, so the rats stand on the hero's floor
+      let ok = standAt(x);
+      for (let k = 16; ok && k < d; k += 8) if (!standAt(Math.round(pl.x + s * k))) ok = false;
+      if (!ok) continue;
+      const id = spawnEnemy(sys.ai, rat.def, x, y, theRun.depth, false);
+      if (id >= 0) { sys.ai.face(id, -s); n++; }
+    }
+    if (n) return;
+  }
+}
+
 /** The title's START RUN: offer the saved run when there is one. */
 function startFromTitle() {
   const rec = save.loadSave('run', {});
@@ -1755,7 +1916,8 @@ function startFromTitle() {
 /** A new run: a new seed each time, unless the page pins one with ?seed=. */
 function startNewRun() {
   save.clearSave('run');
-  storyOpening = (sys.meta.runs | 0) === 0 && !sys.story.shown('OPEN.1');
+  // wave 1C: a cold open skipped the opening; the next START RUN plays it (if it was never shown)
+  storyOpening = ((sys.meta.runs | 0) === 0 || !!sys.meta.story.flags.coldOpen) && !sys.story.shown('OPEN.1');
   const qs = query.get('seed');
   startRun(qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, null);
 }
@@ -1844,6 +2006,8 @@ function newGame(x, y) {
   world.x[pl.id] = pl.x; world.y[pl.id] = pl.y; world.w[pl.id] = a.w[pl.actor]; world.h[pl.id] = a.h[pl.actor];
   world.hp[pl.id] = pl.hp; world.maxHp[pl.id] = pl.maxHp;
   for (const k in counters) counters[k] = 0;
+  if (sys.danger) sys.danger.reset();
+  talkHeld = 0;
   game.deathT = 0;
 }
 
@@ -1996,6 +2160,16 @@ const pv = window.__pv = {
   startRun(opts) { return load('level', opts || {}); },
   /** Open the title screen over the loaded scene, as the game does at boot. tap('JUMP') picks START RUN. */
   title() { sys.menus.open('title'); },
+  /**
+   * Wave 1C, the cold open: waiting (held for the first key or tap), run (the run in play began as one), logo (ticks
+   * the logo has been up, 0: not up), firstKillTicks (run ticks to the first kill, -1: none), firstInputMs (ms from
+   * page load to the first key, -1: none), rats (Wire Rats alive in the room).
+   */
+  coldOpen() {
+    let rats = 0;
+    for (let i = 0; i < sys.ai.count; i++) if (sys.ai.alive[i] && sys.ai.defs[i].id === 'rat') rats++;
+    return { waiting: game.cold === 1, run: game.coldRun, logo: game.logoT, firstKillTicks: game.firstKillTicks, firstInputMs: game.firstInputMs, rats };
+  },
   /** As the death screen's NEW RUN: a new run (mode 'run') or the same room again (scene 'room'). */
   restart,
   /** The loaded room of the run: index, biome, portals (feet px, role, locked), enemies left. null in the scene 'room'. */
@@ -2066,6 +2240,9 @@ const pv = window.__pv = {
     if (!b) return null;
     return { id: b.id, boss: b.def.id, name: b.def.name, x: b.x, y: b.y, hp: b.hp, maxHp: b.maxHp, phase: b.phase, state: b.stateName, stateTime: b.stateTime, attack: b.attack, facing: b.facing, alive: b.alive, defeated: b.defeated,
       started: b.attacksStarted.slice(), strikes: b.strikes, landed: b.hitsLanded, globs: b.globsFired, stuns: b.stuns, puddles: b.puddles, assist: b.assist, hook: b.hook,
+      // wave 1B: the break bar (0..1), a break's time left (0..1), armour plates, the counters
+      breakFill: b.breakFill, brokenLeft: b.brokenLeft, plates: b.plates, platesMax: b.platesMax, crowd: b.crowd, breaks: b.breaks, platesCracked: b.platesCracked,
+      punishes: b.punishes, rollThroughs: b.rollThroughs, breakHits: b.breakHits.slice(), platesBy: b.platesBy.slice(), exposed: sys.combat.exposedMul[b.id],
       gate: { on: gate.on, open: gate.open, opening: gate.opening } };
   },
   /**
@@ -2104,6 +2281,12 @@ const pv = window.__pv = {
   },
   /** God mode: the hero takes no damage (hits are ignored before shield and health). */
   god(on) { game.god = on === undefined ? true : !!on; return game.god; },
+  /** Wave 1A: readable danger. level 0..1 under COMBAT.lowHpFraction, heartbeats and edge arrows so far, arrows up now;
+   *  hold: enemies hold their attacks (a story line is up); held: hits that were held back. */
+  danger() {
+    const d = sys.danger;
+    return { level: d.level, beats: d.beats, arrows: d.arrows, arrowsShown: d.arrowsShown, hold: sys.ai.holdAttacks, held: sys.ai.hitsHeld + (sys.boss ? sys.boss.hitsHeld : 0) };
+  },
   /** Set the hero's health (and optionally shield) directly. */
   setHp(hp, shield) { const pl = sys.player; pl.hp = Math.max(1, Math.min(pl.maxHp, hp)); if (shield !== undefined) pl.shield = Math.max(0, Math.min(pl.maxShield, shield)); },
   /** Spawn an enemy: kind 'brawler' | 'trooper' | 'drone' | 'gunner' | 'turret' | 'rat' | 'bruiser'; feet centre px. Returns its id. */

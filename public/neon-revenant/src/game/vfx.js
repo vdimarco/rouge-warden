@@ -49,7 +49,7 @@ const WAKE = Object.freeze({ gap: 5, len: 54, lenHeavy: 70, width: 6, widthHeavy
 const SLASH = Object.freeze({ samples: 12, flat: 0.45, forward: 3, sweep: 1.6, sweepHeavy: 1.9, width: 9, widthHeavy: 11, ticks: 4, ticksHeavy: 5 });
 /** Hero flame motion (round-2 motion 3 and 9): buoyancy in px/s that the head's own velocity leans against. */
 const FLAME_BUOY = 150, FLAME_WIND = 0.6, FLAME_SMOOTH = 0.35, FLAME_TELEPORT = 24;
-const WORDS = [null, 'CRIT ', 'PARRY!', 'DODGE', 'BLOCK', ''];   // by FLOAT_TEXT id
+const WORDS = [null, 'CRIT ', 'PARRY!', 'DODGE', 'BLOCK', '', 'IMMUNE'];   // by FLOAT_TEXT id
 
 /**
  * @param {{particles?: object, rampId?: (name:string) => number, seed?: number, stream?: {u32: () => number},
@@ -175,7 +175,7 @@ export function createVfx(opts) {
   }
   function floatRamp(textId) {
     return textId === FLOAT_TEXT.CRIT ? R.danger_red : textId === FLOAT_TEXT.PARRY ? R.neon_green
-      : textId === FLOAT_TEXT.DODGE ? R.neon_cyan : textId === FLOAT_TEXT.BLOCK ? R.hud_blue : R.flame;
+      : textId === FLOAT_TEXT.DODGE ? R.neon_cyan : textId === FLOAT_TEXT.BLOCK || textId === FLOAT_TEXT.IMMUNE ? R.hud_blue : R.flame;
   }
 
   function age(pool, dtTicks, onFree) {

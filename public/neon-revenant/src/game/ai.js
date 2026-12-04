@@ -39,6 +39,7 @@ const POISE_REGEN_DELAY = 1.0;
 const SEPARATE_REACH = 0.75;               // two enemies push apart while their centres are nearer than this x their mean width
 const SEPARATE_SPEED = 90;                 // px/s at full overlap, shared between the two
 const COUNTER_WINDOW = 0.7;              // s after a hit in which def.counterReach applies
+const HOLD_RECOVER = 0.4;                // wave 1A: s an enemy whose wind-up a story line called off waits
 const ELITE_ENRAGE_COOLDOWN = 0.6;        // cooldown multiplier below COMBAT.eliteBurstAt of max HP
 const MELEE_NEAR_X = 56, MELEE_NEAR_Y = 28; // px: a melee enemy this close has first claim on a free token
 const WADE_HOP = 250;                     // px/s: a ground enemy chasing through water jumps out of the pit
@@ -338,6 +339,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   // --- hits on the target ------------------------------------------------------------------
   /** An attack of `ownerEntity` touched the target at (x, y). Returns false when it was dodged or parried. */
   function hitTarget(ownerEntity, atk, mul, dirX, x, y) {
+    if (ai.holdAttacks) { ai.hitsHeld++; return false; }     // wave 1A: nothing lands while a story line is up (a bolt fizzles)
     if (luring) { ai.gear.decoyHit(x, y); return true; }     // lane ITEMS2: the holo decoy takes it
     const amount = atk.damage * mul;
     let landed = true;
@@ -417,7 +419,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   /** Every fairness gate for starting a wind-up. Takes the token on success. */
   function tryStartAttack(i, k) {
     if (k < 0 || !tgtAlive) return false;
-    if (cooldown[i] > 0) return false;
+    if (cooldown[i] > 0 || ai.holdAttacks) return false;     // wave 1A: no wind-up while a story line is up
     if (ai.roomT < ENEMY.noAttackAfterRoomLoad) return false;
     if (viewT[i] < ENEMY.noAttackAfterEnterView) return false;
     const d = defs[i], atk = d.attacks[k];
@@ -671,7 +673,10 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
         if (stateT[i] >= stateDur[i]) { loseT[i] = 0; setState(i, AI.CHASE, 0); }
         break;
       case AI.CHASE: chaseTick(i, dt); break;
-      case AI.TELEGRAPH: telegraphTick(i, dt); break;
+      case AI.TELEGRAPH:
+        // Wave 1A: a story line came up during the wind-up: the attack is called off, the token goes back.
+        if (ai.holdAttacks) { releaseToken(i); telegraph[i] = 0; setState(i, AI.RECOVER, HOLD_RECOVER); break; }
+        telegraphTick(i, dt); break;
       case AI.ATTACK: attackTick(i, dt); break;
       case AI.RECOVER:
         brake(i, dt);
@@ -814,6 +819,13 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     maxAttackers,
     // Counters for tests and the fairness tool.
     attacksStarted: 0, hitsLanded: 0, shotsFired: 0, beamsFired: 0,
+    /** Wave 1A: hits that a story line held back (a swing or a bolt that would have landed). */
+    hitsHeld: 0,
+    /** Wave 1A: true while a story line is on screen (main.js sets it each tick from game/story.js talkHolds):
+     *  no wind-up starts, a wind-up under way is called off, and nothing lands on the hero. */
+    holdAttacks: false,
+    /** Wave 1A: set before spawn() (like spawnIndex): the biome's enemyDamage, multiplied into the damage only. */
+    damageBoost: 1,
     /** Draw shot tracers through vfx.beam. Turn off when another lane draws ai.shots. */
     drawShots: true,
     /** Optional: (attackerEntityId, amount, dirX, knockX, knockY, flags, x, y) when an attack lands on the target. */
@@ -859,7 +871,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
       const scale = Math.pow(COMBAT.depthScale, tier || 0);
       alive[i] = 1; defs[i] = def; eid[i] = id; actorId[i] = a; gen[i]++;
       maxHp[i] = hp[i] = def.hp * scale * (isElite && !def.elite ? COMBAT.eliteHpMul : 1);
-      dmgMul[i] = scale; elite[i] = el; enraged[i] = 0;
+      dmgMul[i] = scale * ai.damageBoost; elite[i] = el; enraged[i] = 0;
       poise[i] = def.poise; sinceHit[i] = 0;
       facing[i] = rnd() < 0.5 ? -1 : 1; patrolDir[i] = facing[i];
       attackIdx[i] = 0; cooldown[i] = rrange(0, 0.4); token[i] = TOKEN.NONE; hitDone[i] = 0;
@@ -881,7 +893,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
         combat.register(id, TEAM.ENEMY, a, hp[i], def.kind, (el ? 1 : 0) | (def.superArmor ? 2 : 0));
         handlers[i].hp = hp[i];
         if (combat.setHandler) combat.setHandler(id, handlers[i]);
-        if (combat.damageMul) combat.damageMul[id] = scale;
+        if (combat.damageMul) combat.damageMul[id] = scale * ai.damageBoost;
       }
       if (bus) bus.emit(EVENT.SPAWN, id, def.kind, x, y);
       return id;

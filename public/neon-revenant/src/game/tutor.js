@@ -29,17 +29,24 @@
 //                                    backdrop run behind the title changes nothing)
 //   t.resumeRun()                    a saved run goes on: the rooms it entered stay entered
 //   t.enterRoom(key, info)           a room is up. info: { boss, ladder, walkway, wall, usable }
-//   t.tick(h) -> id | ''             once per sim tick. h: { player, loot (loadout.state), uses, hostiles, quiet, hold }
+//   t.tick(h) -> id | ''             once per sim tick. h: { player, loot (loadout.state), uses, hostiles, quiet, hold, bossBar }
 //                                    returns the id of a lesson learned by its card this tick (pay it)
 //   t.skip() / t.replay(id) / t.setOff(bool)
+//   t.coldOpen()                     wave 1C: this run starts with FIRST_STEPS, then HEAVY STRIKE (call after newRun)
 //
 // No allocation in tick() while nothing changes (a new room allocates its key).
+//
+// Wave 1B: the boss hint. The first time a boss with a break bar stands ready (h.bossBar: alive, past her
+// intro), t.bossHint counts down BOSS_HINT_TICKS; ui/hud.js draws the melee slot with a ring that
+// fills over and over under the break bar (hold to charge). A charged strike or her end stops it. It shows once
+// per save (rec.bossHint), not while the tutorial is off, and it is not a lesson: no pips, no reward.
 
 import { RUNE } from '../contracts.js';
 
 export const TUTOR_REWARD = 2;                  // Neural Cells (in hand) for a lesson learned the first time
 const QUIET_TICKS = 18;                         // the card waits this long after a line, a screen or a boss
 export const FLASH_TICKS = 100;                 // the success card
+export const BOSS_HINT_TICKS = 360;             // wave 1B: the boss hint (hold to charge), at most 6 s
 const CORE = Object.freeze(['roll', 'heavy', 'slam']);
 const CORE_OFFERS = 4;                          // an unlearned core move comes back early until it was offered this often
 // the practice shot of PARRY: it leaves at beat 0 and lands at PARRY_BEAT.hit; a press in [hit - early, hit + late] turns it
@@ -96,17 +103,28 @@ export const LESSONS = L([
     kb: ['SPACE', '>', 'SHIFT'], pad: ['A', '>', 'B'], touch: ['jump', '>', 'roll'], btn: ['jump', 'roll'], stick: '', missing: 'NEEDS THE AIR DASH' }),
 ]);
 
+/**
+ * Wave 1C, the cold open: a first visit's run starts with these steps, in order, before the curriculum, then the
+ * HEAVY STRIKE lesson (hold to charge). A step's card and pulsing button come up at once (no wait for a new room)
+ * and one press does it. They are not lessons: the lessons page does not list them, nothing of them is saved.
+ */
+export const FIRST_STEPS = L([
+  L({ id: 'jump', name: 'JUMP', text: 'PRESS TO JUMP', reps: 1, count: 'jumps', kb: ['SPACE'], pad: ['A'], touch: ['jump'], btn: ['jump'], stick: '' }),
+  L({ id: 'attack', name: 'ATTACK', text: 'HIT THE WIRE RATS', reps: 1, count: 'hits', kb: ['J', '/', 'LMB'], pad: ['X'], touch: ['melee'], btn: ['melee'], stick: '' }),
+]);
+
 const BY_ID = {};
 for (const l of LESSONS) BY_ID[l.id] = l;
 export const lessonById = (id) => BY_ID[id] || null;
 
-const COUNTERS = ['runJumps', 'drops', 'ladders', 'combos', 'rolls', 'shots', 'slams', 'heavy', 'charged', 'parries', 'parried', 'skill1', 'skill2', 'uses', 'heals', 'ults', 'airRolls', 'wallJumps', 'doubleJumps', 'airDashes'];
+const COUNTERS = ['jumps', 'attacks', 'hits', 'runJumps', 'drops', 'ladders', 'combos', 'rolls', 'shots', 'slams', 'heavy', 'charged', 'parries', 'parried', 'skill1', 'skill2', 'uses', 'heals', 'ults', 'airRolls', 'wallJumps', 'doubleJumps', 'airDashes'];
 
 /** The hero's counters, read into `out`. practised: practice shots turned back. */
 function snapshot(out, h, practised) {
   const p = h.player;
   out.runJumps = p.runJumps; out.drops = p.drops; out.ladders = p.ladders; out.combos = p.combos; out.rolls = p.rolls; out.shots = p.shots;
   out.slams = p.slams; out.heavy = p.chargedMelee; out.charged = p.chargedShots - p.shieldStrikes; out.parries = p.parries + p.shieldRaises; out.parried = p.parriesLanded + practised; out.skill1 = p.skill1Uses; out.skill2 = p.skill2Uses;
+  out.jumps = p.jumps; out.attacks = p.attacks; out.hits = p.hitsDealt | 0;   // FIX11: the ATTACK step counts hits, not swings
   out.uses = h.uses; out.heals = p.heals; out.ults = h.loot.ultUses; out.airRolls = p.rollsInAir; out.wallJumps = p.wallJumps; out.doubleJumps = p.doubleJumps; out.airDashes = p.airDashes;
 }
 
@@ -150,6 +168,7 @@ export function normalizeTutor(d) {
     replay: !!o.replay, off: !!o.off, cored: !!o.cored,
     want: typeof o.want === 'string' && BY_ID[o.want] ? o.want : '',
     rooms: Array.isArray(o.rooms) ? o.rooms.filter((s) => typeof s === 'string').slice(-80) : [],
+    bossHint: !!o.bossHint,                                   // wave 1B: the boss hint was shown
   };
 }
 
@@ -170,6 +189,8 @@ export function createTutor(meta, opts) {
   let quiet = 0, seen = false;
   let flashT = 0, flashId = '', flashFirst = false;
   let beat = 0, practised = 0;           // PARRY's practice shot: its clock, and the shots turned back
+  let hintT = 0;                         // wave 1B: the boss hint's ticks left
+  let step = -1;                         // wave 1C: the cold open's step that is up (FIRST_STEPS index), -1: none
 
   const save = () => { if (enabled) meta.save(); };
   const pipsOf = (id) => rec.pips[id] | 0;
@@ -224,15 +245,19 @@ export function createTutor(meta, opts) {
     get enabled() { return enabled; },
     rec, lessons: LESSONS,
     /** The active lesson, or null. */
-    get lesson() { return BY_ID[rec.active] || null; },
+    get lesson() { return step >= 0 ? FIRST_STEPS[step] : BY_ID[rec.active] || null; },
+    /** Wave 1C: the cold open's step that is up (FIRST_STEPS index), -1 when none. */
+    get step() { return step; },
     /** Pips of the active lesson. */
-    get pips() { return rec.active ? pipsOf(rec.active) : 0; },
+    get pips() { return step < 0 && rec.active ? pipsOf(rec.active) : 0; },
     /** The success card: the lesson it is for, or null; and the ticks it has left. */
     get flash() { return flashT > 0 ? BY_ID[flashId] : null; },
     get flashTicks() { return flashT; },
     /** True when the success card is for a lesson learned the first time (it paid cells). */
     get flashFirst() { return flashFirst; },
     get off() { return rec.off; },
+    /** Wave 1B: the boss hint (hold to charge): ticks left, 0 when it is not up. */
+    get bossHint() { return hintT; },
     /** PARRY's practice shot: ticks since it left (0: none up). */
     get beat() { return beat; },
     /** True while the very first lesson of all waits for its card or is up: ambient story lines wait for it. */
@@ -245,7 +270,9 @@ export function createTutor(meta, opts) {
     },
     /** True when a card should be up (the caller still checks menus and screens). */
     get visible() {
-      if (!enabled || !info || quiet < QUIET_TICKS) return false;
+      if (!enabled || !info) return false;
+      if (step >= 0) return true;                                     // wave 1C: the first steps stay up through the rat fight
+      if (quiet < QUIET_TICKS) return false;
       if (flashT > 0) return true;
       const l = BY_ID[rec.active];
       if (!l) return false;
@@ -279,8 +306,10 @@ export function createTutor(meta, opts) {
     /** Harness pages switch the tutorial on and off between loads. */
     enable(on) { enabled = !!on; },
 
-    newRun() { resetRooms = true; info = null; pending = false; quiet = 0; flashT = 0; seen = false; seenPlayer = null; },
-    resumeRun() { resetRooms = false; info = null; pending = false; quiet = 0; flashT = 0; seen = false; seenPlayer = null; },
+    newRun() { resetRooms = true; info = null; pending = false; quiet = 0; flashT = 0; seen = false; seenPlayer = null; hintT = 0; step = -1; },
+    resumeRun() { resetRooms = false; info = null; pending = false; quiet = 0; flashT = 0; seen = false; seenPlayer = null; hintT = 0; step = -1; },
+    /** Wave 1C: this run starts with the cold open's steps (after newRun). Not with the tutorial off. */
+    coldOpen() { if (enabled && !rec.off) step = 0; },
 
     /** A room is up. key names it within the run; roomInfo says what it holds. */
     enterRoom(key, roomInfo) { info = roomInfo; roomKey = key; keyNew = true; quiet = 0; pending = false; },
@@ -306,6 +335,14 @@ export function createTutor(meta, opts) {
         beat = (beat + 1) % PARRY_BEAT.period;
       } else beat = 0;
       snapshot(now, h, practised);
+      // wave 1C: the cold open's steps, in order; after the last, HEAVY STRIKE is up (unless it is learned already)
+      if (step >= 0 && now[FIRST_STEPS[step].count] > was[FIRST_STEPS[step].count]) {
+        t.reps++;
+        if (++step >= FIRST_STEPS.length) {
+          step = -1; pending = false;
+          if (open(BY_ID.heavy) && canDo(BY_ID.heavy, h)) { activate('heavy'); save(); } else pending = true;
+        }
+      }
       // moves gained in the run wait for the next slot
       for (let i = 0; i < LESSONS.length; i++) {
         const l = LESSONS[i];
@@ -315,7 +352,7 @@ export function createTutor(meta, opts) {
         save();
       }
       if (flashT > 0 && h.quiet) flashT--;                            // the success card waits out a line too
-      if (pending && !h.hold && flashT === 0) { pending = false; pick(h); }
+      if (pending && step < 0 && !h.hold && flashT === 0) { pending = false; pick(h); }
       let learned = '';
       const cur = BY_ID[rec.active];
       if (cur && !seen && t.visible) {                                // the card is up: this is an offer
@@ -344,12 +381,16 @@ export function createTutor(meta, opts) {
         }
         save();
       }
+      // wave 1B: the boss hint, once per save, while she stands ready; a charged strike ends it
+      if (hintT > 0) hintT = !h.bossBar || now.heavy > was.heavy ? 0 : hintT - 1;
+      else if (h.bossBar && !rec.bossHint && !rec.off) { hintT = BOSS_HINT_TICKS; rec.bossHint = true; save(); }
       for (let i = 0; i < COUNTERS.length; i++) was[COUNTERS[i]] = now[COUNTERS[i]];
       return learned;
     },
 
     /** The player does not want this one. It stays unlearned and can be replayed from the pause menu. */
     skip() {
+      if (step >= 0) { step = -1; pending = true; return true; }      // wave 1C: SKIP ends the cold open's steps
       const l = BY_ID[rec.active];
       if (!l) { if (flashT > 0) { flashT = 0; return true; } return false; }
       if (!rec.done[l.id]) rec.skip[l.id] = 1;
@@ -365,7 +406,7 @@ export function createTutor(meta, opts) {
     replay(id) {
       if (!enabled || !BY_ID[id]) return false;
       delete rec.pips[id]; delete rec.skip[id];
-      flashT = 0; pending = false; rec.want = '';
+      flashT = 0; pending = false; rec.want = ''; step = -1;
       activate(id, true);
       save();
       return true;
@@ -374,7 +415,7 @@ export function createTutor(meta, opts) {
     /** The whole tutorial off or on. Off drops the card; on, the next new room starts a lesson. */
     setOff(off) {
       rec.off = !!off;
-      if (rec.off) { flashT = 0; pending = false; rec.want = ''; activate(''); }
+      if (rec.off) { flashT = 0; pending = false; rec.want = ''; step = -1; activate(''); hintT = 0; }
       save();
     },
   };

@@ -108,6 +108,8 @@ const CSS_TEXT = `
 #pv-touch .pv-b.hint:not(.off) { opacity: 1 !important; border-color: #ffd75a; outline: 2.5px solid #ffd75a; outline-offset: 4px;
   animation: pv-hint 0.8s ease-in-out infinite; }
 @keyframes pv-hint { 0%, 100% { outline-offset: 3px; outline-color: rgba(255, 215, 90, 0.45); } 50% { outline-offset: 7px; outline-color: #ffd75a; } }
+#pv-touch .pv-b.hint.hold:not(.off) { animation: pv-hold 1.3s ease-in infinite; }
+@keyframes pv-hold { 0% { outline-offset: 2px; outline-color: rgba(255, 215, 90, 0.35); } 85% { outline-offset: 11px; outline-color: #ffffff; } 100% { outline-offset: 2px; outline-color: #ffd75a; } }
 #pv-touch .pv-stick[data-hint] { opacity: 1 !important; border-color: rgba(255, 215, 90, 0.85); }
 #pv-touch .pv-stick[data-hint="up"] i:nth-child(1), #pv-touch .pv-stick[data-hint="down"] i:nth-child(2),
 #pv-touch .pv-stick[data-hint="side"] i:nth-child(3), #pv-touch .pv-stick[data-hint="side"] i:nth-child(4) {
@@ -131,6 +133,7 @@ export function createTouch({ input, menus }) {
   let lastW = 0, lastH = 0, lastSig = '', lastTouch = 0, idle = false;
   let uiRef = null;
   let hintKey = '|';                                      // lane TUTOR: what pulses now
+  let hintIds = null, hintDir = '', hintHold = false, hintSet = false;   // FIX11: the last setHint args (no string per frame)
   const extra = [];                                       // screens outside menus.js: { active, tap(fx, fy) }
   const buttons = [];                                     // { id, el, ic, actions, x, y, r, held, off, glyph, v }
   const byId = {};
@@ -507,12 +510,18 @@ export function createTouch({ input, menus }) {
     /** What the buttons show; main.js writes it, then calls applyHud(). */
     hud,
     applyHud,
-    /** Lane TUTOR: pulse the buttons `ids` and the stick push `dir` ('up' | 'down' | 'side' | ''). null clears. */
-    setHint(ids, dir) {
-      const key = (ids ? ids.join(',') : '') + '|' + (dir || '');
+    /**
+     * Lane TUTOR: pulse the buttons `ids` and the stick push `dir` ('up' | 'down' | 'side' | ''). null clears.
+     * Wave 1C: hold true pulses them as a hold (a ring that grows slowly and snaps back: press and keep the thumb on).
+     */
+    setHint(ids, dir, hold) {
+      // FIX11 (round 11, finding 15): the same arrays and args as last time (every frame of a lesson): nothing to build.
+      if (root && hintSet && ids === hintIds && (dir || '') === hintDir && !!hold === hintHold) return;
+      hintSet = !!root; hintIds = ids; hintDir = dir || ''; hintHold = !!hold;
+      const key =(ids ? ids.join(',') : '') + '|' + (dir || '') + (hold ? '|H' : '');
       if (!root || key === hintKey) return;
       hintKey = key;
-      for (const b of buttons) b.el.classList.toggle('hint', !!ids && ids.indexOf(b.id) >= 0);
+      for (const b of buttons) { const on = !!ids && ids.indexOf(b.id) >= 0; b.el.classList.toggle('hint', on); b.el.classList.toggle('hold', on && !!hold); }
       if (dir) stickEl.setAttribute('data-hint', dir); else stickEl.removeAttribute('data-hint');
     },
     frame(ui) {
