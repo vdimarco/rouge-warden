@@ -373,6 +373,22 @@ Port P2 SHALL land on the Gate Deck. On the Gate Deck the hero SHALL make a big 
 - **WHEN** the hero lets go of the core on the slot at 7 to 14 px
 - **THEN** the gate sinks into a dark slot with cyan edges, a small lit cube sits in it, the game shows THE GATE OPENS, and the hero can walk through to the hatch; the gate stays open after a death or a return
 
+#### Scenario: The fight goes on when the gate opens
+- **WHEN** the hero kills a foe on the Gate Deck and then sinks the gate
+- **THEN** the dead foe stays dead and the other foes keep their health
+
+#### Scenario: The held core stays out of the walls
+- **WHEN** the hero holds the core next to a wall or a fence at any facing
+- **THEN** no part of the core goes into the wall; the core comes closer and, if it must, grows smaller
+
+#### Scenario: A dead hero cannot use the core or a hatch
+- **WHEN** the hero dies while holding the core, or while standing on a hatch
+- **THEN** pressing LIFT, DROP or E does nothing until the run starts again
+
+#### Scenario: The hero walks behind and in front of the fence
+- **WHEN** the hero walks along the fence on either side
+- **THEN** the fence hides the hero only where it is nearer, and the hero hides the fence only where the hero is nearer
+
 #### Scenario: The hatches
 - **WHEN** the hero stands on a hatch and presses E
 - **THEN** the room fades and the hero stands on the matching hatch of the other deck: down from the Gate Deck to the Stack Deck, and back up
