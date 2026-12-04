@@ -87,7 +87,7 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .mini{display:grid;place-items:center;min-height:64px}
 .charm{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--panel2);margin-top:6px}
 .charm b{font:600 13px var(--display);color:var(--brass);display:block}
-.charm span{font-size:11.5px;color:var(--dim);display:block}
+.charm span:not(.ico){font-size:11.5px;color:var(--dim);display:block}
 .empty{color:var(--dim);font-size:12px;margin-top:6px}
 
 #tally{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(92%,300px);background:rgba(16,8,34,.92);
@@ -171,9 +171,11 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .bagstrip button{display:grid;place-items:center;padding:3px;min-width:24px;height:26px;border-width:1px;background:rgba(48,28,86,.5)}
 .bagstrip button:disabled{opacity:1}
 .bagstrip.scrap button{border-color:var(--mult);background:rgba(255,79,163,.18)}
-.bz-status{margin:0;height:3.2em;overflow:hidden;font-size:13px;line-height:1.3;color:var(--fg);display:flex;align-items:center;gap:8px;max-width:none}
+.bz-status{margin:0;min-height:3.2em;max-height:4.6em;overflow:hidden;font-size:13px;line-height:1.3;color:var(--fg);display:flex;align-items:center;gap:8px;max-width:none}
 .bz-status b{color:var(--brass);font-family:var(--display);white-space:nowrap}
 .bz-status button{padding:4px 10px;flex:none;margin-left:auto}
+.bz-status button+button{margin-left:0}
+@media (max-width:560px){.bz-status .wide{display:none}.bz-status button{padding:4px 8px}.bz-status{gap:6px}}
 .bz-foot{display:flex;gap:8px}
 .bz-foot button{flex:1;padding:11px 6px}
 .bz-foot .primary{flex:1.5}
@@ -182,9 +184,52 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .charm b{flex:1;min-width:0}
 .pw{display:flex;align-items:center;gap:6px;width:100%;margin-top:6px;padding:4px 6px;border-color:var(--chip);text-align:left}
 .pw img{width:24px;height:24px;flex:none;image-rendering:pixelated;border-radius:2px}
-.pw span{flex:1;min-width:0;font-size:12px}
+.pw span:not(.ico){flex:1;min-width:0;font-size:12px}
 .pw i{font:700 13px var(--display);font-style:normal;color:var(--brass)}
 .pw.none{border-style:dashed}
+/* Animated abilities and powers. Idle: icons bob in fat-pixel steps and a shine sweeps across them; a higher level
+   glows brighter. Firing: the icon jolts and its bonus floats up off it. Powers pulse while charged and grey out
+   when spent. */
+.ico{position:relative;display:inline-grid;flex:none;overflow:hidden;border-radius:2px}
+.ico img{display:block;animation:icoBob 1.8s steps(3,end) infinite;animation-delay:calc(var(--d,0) * -.37s)}
+.ico::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.65) 48%,transparent 60%) no-repeat;background-size:250% 100%;
+  animation:icoShine 3.6s steps(9,end) infinite;animation-delay:calc(var(--d,0) * -.9s)}
+.charm .ico{box-shadow:0 0 calc(var(--lv,1) * 3px) rgba(255,210,63,.65)}
+@keyframes icoBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes icoShine{0%{background-position:150% 0}45%,100%{background-position:-50% 0}}
+.pw.ready{animation:pwCharge 1.4s ease-in-out infinite}
+@keyframes pwCharge{50%{box-shadow:0 0 12px rgba(61,242,255,.75),inset 0 0 6px rgba(61,242,255,.35)}}
+.pw:disabled .ico img{filter:grayscale(1) brightness(.6);animation:none}
+.pw:disabled .ico::after{display:none}
+.charm.fire,.pw.fire{animation:jolt .5s cubic-bezier(.3,1.6,.5,1)}
+.charm.fire .ico,.pw.fire .ico{outline:2px solid #fff;outline-offset:1px}
+@keyframes jolt{0%{transform:scale(1)}20%{transform:scale(1.18) rotate(-6deg)}45%{transform:scale(1.08) rotate(5deg)}70%{transform:scale(1.03) rotate(-2deg)}100%{transform:none}}
+.abpop{position:fixed;z-index:8;pointer-events:none;transform:translate(-50%,-100%);white-space:nowrap;
+  font:700 15px var(--display);text-shadow:2px 2px 0 #12061f,-1px -1px 0 #12061f;animation:abPop 1.1s ease-out forwards}
+@keyframes abPop{0%{opacity:0;transform:translate(-50%,-60%) scale(.5)}15%{opacity:1;transform:translate(-50%,-110%) scale(1.25)}
+  70%{opacity:1}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
+@keyframes abPopCalm{0%,75%{opacity:1}100%{opacity:0}}
+.pwghost{position:fixed;z-index:8;pointer-events:none;image-rendering:pixelated;border-radius:2px;box-shadow:0 0 18px rgba(61,242,255,.9)}
+.offer img{animation:offerFloat 2.6s ease-in-out infinite}
+@keyframes offerFloat{50%{transform:translateY(-4px) rotate(-2deg)}}
+.slot img{animation:icoBob 1.8s steps(3,end) infinite}
+.slot.new{animation:jolt .6s cubic-bezier(.3,1.6,.5,1)}
+.slot.new::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 20px rgba(255,255,255,.85);animation:slotFlash .8s ease-out forwards}
+@keyframes slotFlash{to{opacity:0;box-shadow:inset 0 0 0 0 rgba(255,255,255,0)}}
+/* Effects: calm switches the CSS motion off too, the same as the system's reduced-motion setting */
+.calm .ico img,.calm .ico::after,.calm .pw.ready,.calm .offer img,.calm .slot img,.calm .slot.new,.calm .charm.fire,.calm .pw.fire{animation:none!important}
+.calm .ico::after{display:none}
+.calm .abpop{animation:abPopCalm 1.1s forwards}
+/* reordering abilities by dragging */
+.slot.a:not(.empty),#charms .charm{touch-action:none;cursor:grab}
+.dragging{position:relative;z-index:9;cursor:grabbing;opacity:.92;box-shadow:0 8px 18px rgba(0,0,0,.5);transition:none!important}
+.dropgap{outline:2px dashed var(--brass);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  .ico img,.ico::after,.pw.ready,.offer img,.slot img,.slot.new,.charm.fire,.pw.fire{animation:none!important}
+  .ico::after{display:none}
+  .abpop{animation:abPopCalm 1.1s forwards}
+}
 .foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 table{align-self:flex-start;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
 td,th{padding:3px 12px 3px 0;text-align:left} th{color:var(--dim);font-weight:500}
@@ -203,15 +248,15 @@ kbd{font:600 11px var(--display);border:1px solid var(--line);border-radius:4px;
   .big{font-size:17px} #roundname{font-size:14px}
   .row2{flex:0 0 auto}
   .rack{gap:6px}.rack .box{padding:6px}
-  .charm{padding:4px 5px}.charm span{display:none}.charm b{font-size:11px}
+  .charm{padding:4px 5px}.charm span:not(.ico){display:none}.charm b{font-size:11px}
   .mini{min-height:48px}
   .pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
   .pad button{padding:13px 0;font-size:17px;touch-action:none;user-select:none;-webkit-user-select:none}
   .pad .txt{font-size:12px}
   .pad .pw{margin:0;justify-content:center;padding:6px 2px;gap:4px}
-  .pad .pw span{display:none}.pad .pw.none span{display:inline;flex:none;font-size:10px;color:var(--dim)}
+  .pad .pw span:not(.ico){display:none}.pad .pw.none span:not(.ico){display:inline;flex:none;font-size:10px;color:var(--dim)}
   .rack .powers{display:none}
-  .charm b{display:none}.charm span{display:block;font-size:11px}
+  .charm b{display:none}.charm span:not(.ico){display:block;font-size:11px}
   .bz{gap:6px}
   .bz-offers{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .offer{padding:6px;gap:3px}.offer b{font-size:14px}.offer small{font-size:11.5px}
@@ -564,7 +609,7 @@ function computeScore(ev) {
   const t = TYPES[ev.n];
   const st = { chips: ev.cells.length * 10, mult: t.mult, money: 0 };
   const steps = [];
-  const push = label => steps.push({ label, chips: st.chips, mult: st.mult });
+  const push = (label, src) => steps.push({ label, src, chips: st.chips, mult: st.mult });   // src: the ability or power that scored it
   push(t.name);
   if (R.boss === 'levy' && ev.n === 1) { st.chips = Math.round(st.chips / 2); push('The Levy takes half'); }
   {
@@ -573,15 +618,113 @@ function computeScore(ev) {
     for (const me of G.abil) {
       const def = ABIL[me.id];
       const label = def.score && def.score(ev, st, me.lv, me);
-      if (label) push(label);
+      if (label) push(label, 'a:' + me.id);
     }
     if (ev.chain) { st.mult *= 1 + .5 * ev.chain; push(`Chain ${ev.chain} ×${1 + .5 * ev.chain} mult`); }
     if (ev.empty) { st.mult *= 3; push('All Clear ×3 mult'); }
     if (ev.combo >= 3) { st.mult *= 2; push('Fever ×2 mult'); }
-    if (ev.over) { st.mult *= ev.over; push(`Overdrive ×${ev.over} mult`); }
+    if (ev.over) { st.mult *= ev.over; push(`Overdrive ×${ev.over} mult`, 'p:overdrive'); }
   }
   return { steps, total: Math.round(st.chips * st.mult), money: st.money, name: t.name };
 }
+/* ---------- animated abilities and powers ---------- */
+// An ability that scores jiggles in the rack and throws its bonus up off its icon. A power you use launches its icon
+// into the well. Calm effects (or reduced motion) keep only a flash, with no movement.
+function popAt(el, text, color) {
+  if (!el || !el.offsetParent) return;
+  const r = el.getBoundingClientRect(), s = document.createElement('span');
+  s.className = 'abpop'; s.textContent = text; s.style.color = color;
+  s.style.left = (r.left + r.width / 2) + 'px'; s.style.top = r.top + 'px';
+  document.body.appendChild(s); s.addEventListener('animationend', () => s.remove()); setTimeout(() => s.remove(), 1600);
+}
+function jolt(el) {                                   // one shake, then the class comes off so the ready pulse resumes
+  if (!el) return; el.classList.remove('fire'); void el.offsetWidth; el.classList.add('fire');
+  clearTimeout(el._joltT); el._joltT = setTimeout(() => el.classList.remove('fire'), 650);
+}
+function fireSource(src, label) {
+  const [kind, id] = src.split(':'), def = kind === 'a' ? ABIL[id] : POW[id];
+  const text = def ? label.replace(def.name, '').trim() : label;
+  const color = /chips/.test(text) ? 'var(--chip)' : /\$/.test(text) ? 'var(--brass)' : 'var(--mult)';
+  const els = kind === 'a' ? [...document.querySelectorAll(`#charms .charm[data-id="${id}"]`)] : [...document.querySelectorAll(`.pw[data-id="${id}"]`)];
+  for (const el of els) {
+    jolt(el); if (!el.offsetParent) continue;
+    popAt(el, text, color);
+    const r = el.getBoundingClientRect(); burst(r.left + 16, r.top + r.height / 2, 6, color === 'var(--chip)' ? 186 : color === 'var(--brass)' ? 48 : 325, 200);
+  }
+}
+function launchPower(i, id) {
+  for (const b of document.querySelectorAll(`.pw[data-pw="${i}"]`)) {
+    jolt(b); const img = b.querySelector('img'); if (!img || !b.offsetParent) continue;
+    if (FX.calm) continue;
+    const r = img.getBoundingClientRect(), w = cv.getBoundingClientRect(), ghost = img.cloneNode();
+    ghost.className = 'pwghost'; Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    document.body.appendChild(ghost);
+    const dx = w.left + w.width / 2 - (r.left + r.width / 2), dy = w.top + w.height * .45 - (r.top + r.height / 2);
+    const a = ghost.animate([
+      { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1 },
+      { transform: `translate(${dx * .5}px,${dy * .5 - 60}px) scale(3) rotate(-12deg)`, opacity: 1, offset: .55 },
+      { transform: `translate(${dx}px,${dy}px) scale(5) rotate(8deg)`, opacity: 0 },
+    ], { duration: 620, easing: 'cubic-bezier(.3,.7,.4,1)' });
+    a.onfinish = () => { ghost.remove(); burst(w.left + w.width / 2, w.top + w.height * .45, 24, 300, 360); };
+  }
+}
+
+/* ---------- reordering abilities: they fire in order, so order matters ---------- */
+function moveAbility(from, to) { const [a] = G.abil.splice(from, 1); G.abil.splice(to, 0, a); }
+// Drag an ability to a new place: the Bazaar's slot row, or the rack while a piece is falling. A press that does not
+// move is still a normal click (select in the Bazaar). The game keeps running during a rack drag, so hud() re-binds
+// the drag to the rebuilt rack, and a rack drag is dropped without moving anything if the round ends under it.
+let drag = null, dragEndAt = -1e9;
+document.addEventListener('click', e => { if (performance.now() - dragEndAt < 120) { e.stopPropagation(); e.preventDefault(); } }, true);
+function dragItems(where) {
+  return where === 'rack' ? [...document.querySelectorAll('#charms .charm')] : [...document.querySelectorAll('.bz-own .slot.a:not(.empty)')];
+}
+function rebindDrag() {                                // after hud() rebuilt #charms mid-drag
+  if (!drag || drag.where !== 'rack') return;
+  const items = dragItems('rack'), el = items[drag.from];
+  if (!el || items.length !== drag.items.length) return cancelDrag();
+  drag.items = items; drag.el = el;
+  if (drag.on) { el.classList.add('dragging'); el.style.transform = drag.tf || ''; if (drag.to >= 0 && drag.to !== drag.from) items[drag.to].classList.add('dropgap'); }
+}
+function cancelDrag() {
+  if (!drag) return; const d = drag; drag = null;
+  d.items.forEach(it => it.classList.remove('dropgap')); d.el.classList.remove('dragging'); d.el.style.transform = '';
+  if (d.on) dragEndAt = performance.now();
+}
+document.addEventListener('pointerdown', e => {
+  if (drag) return;                                    // one drag at a time: a second finger does nothing
+  const el = e.target.closest('#charms .charm, .bz-own .slot.a:not(.empty)'); if (!el || e.button > 0) return;
+  const where = el.closest('#charms') ? 'rack' : 'shop';
+  if (where === 'rack' ? mode !== 'play' : mode !== 'menu') return;
+  const items = dragItems(where); if (items.length < 2) return;
+  drag = { el, items, where, from: items.indexOf(el), x: e.clientX, y: e.clientY, on: false, to: -1, id: e.pointerId, tf: '' };
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.where === 'rack' && mode !== 'play' || !drag.el.isConnected) return cancelDrag();
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on && Math.hypot(dx, dy) < 8) return;
+  if (!drag.on) { drag.on = true; drag.el.classList.add('dragging'); try { drag.el.setPointerCapture(e.pointerId); } catch (_) {} }
+  drag.tf = drag.el.style.transform = `translate(${dx}px,${dy}px) scale(1.06)`;
+  let best = drag.from, bd = Infinity;                 // the slot whose centre is nearest the pointer
+  drag.items.forEach((it, i) => { if (it === drag.el) { const r = it.getBoundingClientRect(); const d = Math.hypot(r.left + r.width / 2 - dx - e.clientX, r.top + r.height / 2 - dy - e.clientY); if (d < bd) { bd = d; best = i; } return; }
+    const r = it.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY); if (d < bd) { bd = d; best = i; } });
+  drag.items.forEach((it, i) => it.classList.toggle('dropgap', i === best && i !== drag.from));
+  drag.to = best;
+});
+const endDrag = e => {
+  if (!drag || (e && e.pointerId !== drag.id)) return;
+  const d = drag; cancelDrag();                        // tidies up; a drag that moved also blocks the click that follows
+  if (!d.on || d.to < 0 || d.to === d.from) return;
+  if (d.where === 'rack' ? mode !== 'play' : mode !== 'menu' || !G.shop) return;   // the screen changed under the drag
+  const S = G.shop, selAb = d.where === 'shop' && S.sel && S.sel.kind === 'a' ? G.abil[S.sel.i] : null;
+  moveAbility(d.from, d.to); sfx('click');
+  const msg = `${ABIL[G.abil[d.to].id].name} now fires ${d.to + 1} of ${G.abil.length}.`;
+  if (d.where === 'shop') { if (selAb) S.sel.i = G.abil.indexOf(selAb); S.msg = msg; shop(); }
+  else { hud(); say(msg); }
+};
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+
 /* ---------- powers: abilities you fire yourself ---------- */
 function usePower(i) {
   if (mode !== 'play' || !R.cur) return;
@@ -593,7 +736,7 @@ function usePower(i) {
   if (me.id === 'detonate') {
     if (!R.grid[H - 1].some(Boolean)) return say('Nothing to blow up yet.');
     R.charge[me.id]--; cast('plasmaExplosion', ...wellXY(R.W / 2, H), { palette: 'fire' });
-    hud(); return tally([H - 2, H - 1], null, { n: 2, keep: true });
+    launchPower(i, me.id); hud(); return tally([H - 2, H - 1], null, { n: 2, keep: true });
   }
   if (me.id === 'overdrive') { R.over = 3; cast('manaBurst', px, py, { palette: 'neon' }); say('Overdrive armed: your next clear scores ×3.'); }
   if (me.id === 'transmute') {
@@ -607,7 +750,7 @@ function usePower(i) {
     for (const row of R.grid) for (const c of row) if (c) c.m = p.card.mat;
     cast('starFall', ...wellXY(R.W / 2, H - 2), { palette: 'candy' }); say('Prism: the well is all ' + MATS[p.card.mat].name + ' now.');
   }
-  R.charge[me.id]--; hud();
+  launchPower(i, me.id); R.charge[me.id]--; hud();
 }
 async function tally(rowIdx, card, opt = {}) {
   mode = 'tally';
@@ -639,6 +782,7 @@ async function tally(rowIdx, card, opt = {}) {
   for (const s of res.steps) {
     $('#tchips').textContent = fmt(s.chips); $('#tmult').textContent = +s.mult.toFixed(1);
     $('#tsteps').textContent = s.label; sfx('step', rung++);
+    if (s.src) fireSource(s.src, s.label);
     await sleep(res.steps.length > 4 ? 170 : 240);
   }
   sfx('total');
@@ -715,7 +859,7 @@ function title() {
     ${keysHTML()}
     <div class="foot">${fxBtn()}<button class="primary" data-act="start">Start the run</button></div>`);
 }
-const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> or <kbd>X</kbd> rotate · <kbd>Z</kbd> rotate back · <kbd>↓</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>S</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules · <kbd>M</kbd> mute</p>`;
+const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> move · <kbd>↑</kbd> <kbd>W</kbd> or <kbd>X</kbd> rotate · <kbd>Q</kbd> or <kbd>Z</kbd> rotate back · <kbd>↓</kbd> or <kbd>S</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>F</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules · <kbd>M</kbd> mute</p>`;
 
 /* ---------- the Bazaar: one screen, never scrolls ---------- */
 const owned = o => (o.kind === 'p' ? G.pow : G.abil).find(a => a.id === o.id);
@@ -745,8 +889,8 @@ const pips = (lv, max) => `<i class="pips">${'●'.repeat(lv)}${'○'.repeat(Mat
 function slotHTML(kind, i) {
   const me = (kind === 'p' ? G.pow : G.abil)[i], S = G.shop;
   if (!me) return `<div class="slot empty ${kind}" aria-label="Empty ${kind === 'p' ? 'power' : 'ability'} slot"></div>`;
-  const o = { kind, id: me.id }, on = S && S.sel && S.sel.kind === kind && S.sel.i === i;
-  return `<button class="slot ${kind}${on ? ' on' : ''}" data-act="pick" data-kind="${kind}" data-i="${i}" aria-label="${defOf(o).name} level ${me.lv}">
+  const o = { kind, id: me.id }, on = S && S.sel && S.sel.kind === kind && S.sel.i === i, fresh = S && S.fresh === kind + ':' + me.id;
+  return `<button class="slot ${kind}${on ? ' on' : ''}${fresh ? ' new' : ''}" data-act="pick" data-kind="${kind}" data-i="${i}" aria-label="${defOf(o).name} level ${me.lv}${kind === 'a' ? ', fires ' + (i + 1) + ' of ' + G.abil.length : ''}">
     <img src="${iconOf(o)}" alt="">${pips(me.lv, maxOf(o))}</button>`;
 }
 function shop() {
@@ -754,7 +898,9 @@ function shop() {
   const S = G.shop, t = BOSSES[G.boss];
   let status = S.msg || 'Buy an ability, or buy one you hold to level it up.';
   if (S.sel) { const me = (S.sel.kind === 'p' ? G.pow : G.abil)[S.sel.i], o = { kind: S.sel.kind, id: me.id };
-    status = `<b>${defOf(o).name} L${me.lv}</b> ${defOf(o).desc(me.lv)} <button data-act="sell">Sell $${sellOf(o, me)}</button>`; }
+    const order = S.sel.kind === 'a' && G.abil.length > 1
+      ? `<button data-act="move" data-by="-1" ${S.sel.i === 0 ? 'disabled' : ''} aria-label="Fire earlier" title="Fire earlier">◀<span class="wide"> Earlier</span></button><button data-act="move" data-by="1" ${S.sel.i === G.abil.length - 1 ? 'disabled' : ''} aria-label="Fire later" title="Fire later"><span class="wide">Later </span>▶</button>` : '';
+    status = `<b>${defOf(o).name} L${me.lv}</b> ${defOf(o).desc(me.lv)} ${order}<button data-act="sell">Sell $${sellOf(o, me)}</button>`; }
   panel(`<div class="bz">
     <header class="bz-head">
       <img class="bz-boss" src="art/boss-${G.boss}.jpg" alt="" onerror="this.remove()">
@@ -771,7 +917,7 @@ function shop() {
         <b>${d.name}</b><small>${d.desc(L)}</small>
         <button data-act="buy" data-i="${i}" ${G.money < cost ? 'disabled' : ''}>${me ? 'Level up' : 'Buy'} $${cost}</button></div>`; }).join('')}</section>
     <section class="bz-own">
-      <div class="lab">Abilities ${G.abil.length}/5 <span>fire in this order</span></div>
+      <div class="lab">Abilities ${G.abil.length}/5 <span>fire in this order${G.abil.length > 1 ? ', drag to reorder' : ''}</span></div>
       <div class="lab">Powers ${G.pow.length}/2 <span>keys 1 and 2</span></div>
       <div class="slots">${[0, 1, 2, 3, 4].map(i => slotHTML('a', i)).join('')}</div>
       <div class="slots">${[0, 1].map(i => slotHTML('p', i)).join('')}</div>
@@ -789,7 +935,7 @@ const fxBtn = () => `<button data-act="au" data-kind="sfx">Sound: ${AU.sfx ? 'on
 const ACTS = {
   mute() { setMute(!AU.muted); },
   au(d, b) { setAudio(d.kind, !AU[d.kind]); b.textContent = (d.kind === 'sfx' ? 'Sound: ' : 'Music: ') + (AU[d.kind] ? 'on' : 'off'); },
-  fx(d, b) { FX.calm = !FX.calm; b.textContent = 'Effects: ' + (FX.calm ? 'calm' : 'full'); },
+  fx(d, b) { FX.calm = !FX.calm; document.documentElement.classList.toggle('calm', FX.calm); b.textContent = 'Effects: ' + (FX.calm ? 'calm' : 'full'); },
   start() { newRun(); startRound(); },
   new() { newRun(); startRound(); },
   shop() { rollShop(); shop(); },
@@ -799,7 +945,13 @@ const ACTS = {
     G.money -= cost; S.sel = null;
     if (me) { me.lv++; S.msg = `${defOf(o).name} is now level ${me.lv}.`; }
     else { (o.kind === 'p' ? G.pow : G.abil).push({ id: o.id, lv: 1 }); S.msg = `Bought ${defOf(o).name}.`; }
-    S.offers[d.i] = null; shop(); },
+    S.offers[d.i] = null; S.fresh = o.kind + ':' + o.id; shop(); S.fresh = null; },
+  move(d) {                                  // fire the selected ability earlier or later
+    const S = G.shop; if (!S || !S.sel || S.sel.kind !== 'a') return;
+    const to = S.sel.i + +d.by; if (to < 0 || to >= G.abil.length) return;
+    moveAbility(S.sel.i, to); S.sel.i = to; S.msg = ''; sfx('click'); shop();
+    // the panel was rebuilt: keep keyboard focus on the button just pressed (or its twin at the end of the row)
+    (document.querySelector(`[data-act="move"][data-by="${d.by}"]:not(:disabled)`) || document.querySelector('[data-act="move"]:not(:disabled)'))?.focus(); },
   pick(d) { const S = G.shop; if (!S) return; const same = S.sel && S.sel.kind === d.kind && S.sel.i === +d.i;
     S.sel = same ? null : { kind: d.kind, i: +d.i }; shop(); },
   sell() { const S = G.shop, list = S.sel.kind === 'p' ? G.pow : G.abil, me = list.splice(S.sel.i, 1)[0], o = { kind: S.sel.kind, id: me.id };
@@ -839,11 +991,12 @@ function hud() {
   bl.textContent = G.stage === 2 ? b.desc : 'Boss ahead: ' + b.name;
   $('#money').textContent = '$' + G.money;
   $('#charmcount').textContent = G.abil.length + '/5';
-  $('#charms').innerHTML = G.abil.map(a => { const o = { kind: 'a', id: a.id }; return `<div class="charm" title="${ABIL[a.id].desc(a.lv)}"><img src="${iconOf(o)}" alt=""><b>${ABIL[a.id].name}</b><span>L${a.lv}${a.n ? ' · +' + a.n : ''}</span></div>`; }).join('') || '<div class="empty">Buy abilities in the Bazaar.</div>';
+  $('#charms').innerHTML = G.abil.map((a, i) => { const o = { kind: 'a', id: a.id }; return `<div class="charm" data-id="${a.id}" style="--d:${i};--lv:${a.lv}" title="${ABIL[a.id].desc(a.lv)}"><span class="ico"><img src="${iconOf(o)}" alt=""></span><b>${ABIL[a.id].name}</b><span>L${a.lv}${a.n ? ' · +' + a.n : ''}</span></div>`; }).join('') || '<div class="empty">Buy abilities in the Bazaar.</div>';
+  rebindDrag();
   const pw = i => { const me = G.pow[i], n = me && R ? R.charge[me.id] || 0 : 0;
-    return me ? `<img src="${iconOf({ kind: 'p', id: me.id })}" alt=""><span>${POW[me.id].name}</span><i>${n}</i>` : `<span>Power ${i + 1}</span>`; };
-  document.querySelectorAll('[data-pw]').forEach(b => { const i = +b.dataset.pw, me = G.pow[i];
-    b.innerHTML = pw(i); b.disabled = !me || !R || !(R.charge[me.id] > 0); b.classList.toggle('none', !me); });
+    return me ? `<span class="ico"><img src="${iconOf({ kind: 'p', id: me.id })}" alt=""></span><span>${POW[me.id].name}</span><i>${n}</i>` : `<span>Power ${i + 1}</span>`; };
+  document.querySelectorAll('[data-pw]').forEach(b => { const i = +b.dataset.pw, me = G.pow[i], ready = !!(me && R && R.charge[me.id] > 0);
+    b.innerHTML = pw(i); b.disabled = !ready; b.classList.toggle('none', !me); b.classList.toggle('ready', ready); b.dataset.id = me ? me.id : ''; b.style.setProperty('--d', i + 2); });
   if (!R) return;
   $('#target').textContent = fmt(R.target);          // the score itself counts up in drawFx
   $('#fever').hidden = !(R.combo >= 3 && (mode === 'play' || mode === 'tally'));
@@ -903,6 +1056,7 @@ function draw(now) {
 
 /* ---------- psychedelia: plasma ground, pixel particles, shake ---------- */
 const FX = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, trip: 0, shake: 0, phase: 0, parts: [], texts: [], flash: 0, shown: 0 };
+document.documentElement.classList.toggle('calm', FX.calm);   // CSS motion follows Effects: calm
 const pc = $('#plasma'), pctx = pc.getContext('2d'), PW = 112, PH = 72;
 pc.width = PW; pc.height = PH;
 const pimg = pctx.createImageData(PW, PH), PAL = new Uint8Array(768);
@@ -1159,7 +1313,10 @@ function press(a) {
   else if (a === 'hold') doHold();
   else if (a === 'skip') doSkip();
 }
-const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', x: 'rotate', X: 'rotate', z: 'rotateBack', Z: 'rotateBack', ' ': 'drop', c: 'hold', C: 'hold', s: 'skip', S: 'skip' };
+// Arrows or WASD (W rotate, A/D move, S soft drop), Q or Z rotate back, Space hard drop, C hold, F skip.
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', x: 'rotate', z: 'rotateBack',
+  a: 'left', d: 'right', s: 'down', w: 'rotate', q: 'rotateBack', ' ': 'drop', c: 'hold', f: 'skip' };
+for (const k of Object.keys(KEYS)) if (k.length === 1) KEYS[k.toUpperCase()] = KEYS[k];   // the same with Caps Lock or Shift
 addEventListener('keydown', e => {
   if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (mode === 'play' || mode === 'paused') ACTS.pause(); return; }
   if ((e.key === 'm' || e.key === 'M') && !e.repeat) { setMute(!AU.muted); return; }
