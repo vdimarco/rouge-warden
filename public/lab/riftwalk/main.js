@@ -297,6 +297,8 @@ function labelTexture(title, color, font = LOOKS.action.font) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const flat = { transparent: true, depthWrite: false, depthTest: false };
+const LABEL_LAYER = 1;   // the camera draws the world on layer 0, then the names on this layer
+let namesOn = true;      // the browser check turns the names off to read the world's own pixels
 function makePortal(place, index, zone) {
   const look = LOOKS[zone.id] || LOOKS.action;
   const group = new THREE.Group(), half = new THREE.Vector2(place.width / 2 * GROW, place.height / 2 * GROW), size = new THREE.Vector2(half.x + MARGIN * (place.ring ? 12 : 1), half.y + MARGIN * (place.ring ? 12 : 1));   // room for a door's mist outside its rim
@@ -306,8 +308,9 @@ function makePortal(place, index, zone) {
   const label = new THREE.Mesh(labelGeometry, new THREE.MeshBasicMaterial({ ...flat, opacity: 0 })); label.renderOrder = 20; label.frustumCulled = false; label.visible = false;
   // A storefront door carries a shop sign: a board 4 to 1, wider than the door, over the mist at the door's top.
   if (place.box) { const width = place.width * 1.3; label.scale.set(width, width / 4, 1); label.position.set(0, half.y + 0.2 + width / 8, 0.03); }
-  else { const width = Math.max(place.width * 1.5, 0.5); label.scale.set(width, width / 6, 1); label.position.set(0, half.y + MARGIN * 0.4 + width / 12, 0.01); }
-  group.add(label);
+  else { const width = Math.max(place.width * 1.5, 0.5), below = place.label === 'below'; label.scale.set(width, width / 6, 1); label.position.set(0, (below ? -1 : 1) * (half.y + MARGIN * 0.4 + width / 12), 0.01); }
+  // Names draw in a pass of their own, at the screen's full sharpness, over a retro look's small picture (LABEL_LAYER).
+  label.layers.set(LABEL_LAYER); group.add(label);
   // The quad's own axes are the screen's: x along its width, y up it, z out of the glass.
   const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...place.right), new THREE.Vector3(...place.up), new THREE.Vector3(...place.normal));
   group.quaternion.setFromRotationMatrix(m); group.position.set(...place.centre); scene.add(group);
@@ -732,9 +735,11 @@ function tick(now) {
   // A touch screen has no pointer to rest on a rim, so the door in the middle of the view opens by itself: the place
   // where the rift gives way goes slowly round its rim.
   if (touch) portals.forEach((p, i) => { if (!p.door) return; p.touch = !reduced && visit.phase === 'hall' && i === visit.aim ? 0.85 : 0; if (p.touch) { const h = p.uniforms.uHalf.value; p.uniforms.uPoint.value.set(Math.cos(time * 0.55) * h.x, Math.sin(time * 0.55) * h.y); } });
-  portals.forEach((p, i) => { p.uniforms.uTime.value = time; p.uniforms.uTouch.value += (p.touch - p.uniforms.uTouch.value) * Math.min(1, dt * 7); p.uniforms.uHot.value += ((i === visit.aim ? 1 : 0) - p.uniforms.uHot.value) * Math.min(1, dt * 10); p.uniforms.uFlow.value += ((!reduced && (i === hover || (touch && i === visit.aim)) ? 1 : 0) - p.uniforms.uFlow.value) * Math.min(1, dt * 5); p.label.material.opacity = p.lit * (p.place.box ? 0.9 + 0.1 * p.uniforms.uHot.value : p.door || p.frame ? 0.75 + 0.25 * p.uniforms.uHot.value : p.uniforms.uHot.value); if (p.frame && !reduced) p.group.position.y = p.base + 0.035 * Math.sin(time * 0.7 + p.uniforms.uSeed.value * 6.283); });
+  portals.forEach((p, i) => { p.uniforms.uTime.value = time; p.uniforms.uTouch.value += (p.touch - p.uniforms.uTouch.value) * Math.min(1, dt * 7); p.uniforms.uHot.value += ((i === visit.aim ? 1 : 0) - p.uniforms.uHot.value) * Math.min(1, dt * 10); p.uniforms.uFlow.value += ((!reduced && (i === hover || (touch && i === visit.aim)) ? 1 : 0) - p.uniforms.uFlow.value) * Math.min(1, dt * 5); p.label.material.opacity = p.lit * (p.place.box ? 0.9 + 0.1 * p.uniforms.uHot.value : 0.8 + 0.2 * p.uniforms.uHot.value); /* every game is named, the one in view brightest */ if (p.frame && !reduced) p.group.position.y = p.base + 0.035 * Math.sin(time * 0.7 + p.uniforms.uSeed.value * 6.283); });
   stepPreview(now); try { stepLive(); } catch (error) { console.error(error); LIVE.on = false; endLive(); }
-  retro.draw(scene, camera); frames++;
+  // The world (in the chosen look), then the names over it at full sharpness, so a retro look never blurs a title.
+  camera.layers.set(0); retro.draw(scene, camera);
+  if (namesOn) { camera.layers.set(LABEL_LAYER); renderer.setRenderTarget(null); renderer.autoClear = false; renderer.render(scene, camera); renderer.autoClear = true; camera.layers.set(0); } frames++;
   // Slow frames lower the pixel ratio: after a second and a half of frames over 34 ms, a quarter step down, to no
   // less than the display's own pixels. Frames while a world loads or the tab was hidden do not count.
   if (!PX.fixed && visit.phase === 'hall' && frameMs < 250) {
@@ -786,6 +791,10 @@ window.__riftwalk = {
   // Stand at once at (x, z): in a world with floors, on the floor box there; in the alley, in the zone of the nearest station.
   goto: (x, z) => { visit.walk = null; visit.glide = null; const b = room !== null && HALL.floors ? HALL.floors.find(f => x >= f.x[0] && x <= f.x[1] && z >= f.z[0] && z <= f.z[1]) : null; frame.position.set(x, b ? floorAt(b, { x, z }) : 0, z); if (room === null) enter(zoneAt(frame.position, STATIONS)); },
   look: (heading, pitch = 0) => { visit.turnTo = null; visit.sel = -1; visit.yaw = wrap(heading); visit.pitch = pitch; camera.rotation.set(visit.pitch, -visit.yaw, 0); camera.updateMatrixWorld(true); },
+  // The look ray through a spot on the page, as [origin, direction] (games/riftwalk/tools/measure-screens.mjs).
+  ray: (x, y) => lookRay(x, y),
+  // The names pass on or off (the check reads the retro look's own pixels with it off).
+  names: on => { namesOn = !!on; },
   // The point of the world under a spot on the page (for measuring screens in a world), or null.
   hit: (x, y) => { if (!hall) return null; const [o, d] = lookRay(x, y), ray = new THREE.Raycaster(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(d.x, d.y, d.z)); const h = ray.intersectObject(hall, false)[0]; return h ? [h.point.x, h.point.y, h.point.z].map(v => +v.toFixed(3)) : null; },
 };

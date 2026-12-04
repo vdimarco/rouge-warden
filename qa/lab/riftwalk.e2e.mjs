@@ -224,7 +224,10 @@ try {
         let off = 0, all = 0, changes = 0, inside = 0; for (let i = 0; i < d.length; i += 4) { for (let k = 0; k < 3; k++) { const v = d[i + k]; all++; if (Math.abs(v - Math.round(Math.round(v * 31 / 255) * 255 / 31)) > 1) off++; } const x = (i / 4) % o.width;
           if (x < o.width - 1 && (d[i] !== d[i + 4] || d[i + 1] !== d[i + 5] || d[i + 2] !== d[i + 6])) { changes++; if (block(x) === block(x + 1)) inside++; } }
         return { off: off / all, inside: inside / Math.max(1, changes), changes }; }); };
+    // The names draw over the look at full sharpness, so the world's own pixels are read with the names off.
+    const named = await picture(); await page.evaluate(() => window.__riftwalk.names(false));
     const ps1 = await picture(); assert(ps1.off < 0.01, 'every PS1 channel is one of 32 levels: ' + ps1.off); assert(ps1.inside < 0.02, 'the PS1 picture is in sharp blocks: ' + JSON.stringify(ps1));
+    assert(named.off > ps1.off + 0.002 && named.inside > ps1.inside, 'the names draw sharp, off the PS1 grid and inside its blocks: ' + JSON.stringify({ named, ps1 }));
     if (shots) await page.screenshot({ path: join(shots, 'riftwalk-ps1.png') });
     await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('l'); s = await t.state(); assert.equal(s.look, 'n64', 'L goes to N64'); assert.equal(await t.text('look'), 'N64');
     const n64 = await picture(); assert(n64.off > 0.2, 'the N64 picture is blurred past the 5-bit levels: ' + n64.off); assert(n64.inside > 0.2, 'and smooth inside the blocks: ' + JSON.stringify(n64));
