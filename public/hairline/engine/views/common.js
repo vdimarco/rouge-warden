@@ -68,7 +68,8 @@ export const PORTS = Object.freeze({
   side: [{ id: 'P1', x: 572, y: 224, to: 'plan', dir: 'down', needs: 'shrink_1' }],
   plan: [
     { id: 'P1', x: 96, y: 136, to: 'side', dir: 'up' },
-    { id: 'P2', x: 392, y: 204, to: 'solid', dir: 'down', needs: 'shrink_2' },
+    // power (round 14): in full play the port needs power from the room's wiring (content/lens.js).
+    { id: 'P2', x: 392, y: 204, to: 'solid', dir: 'down', needs: 'shrink_2', power: true },
   ],
   solid: [{ id: 'P2', x: 14, y: 0, z: 150, to: 'plan', dir: 'up' }],
 });

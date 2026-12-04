@@ -104,7 +104,7 @@ export function createTouchControls(opts = {}) {
   const win = opts.win || window, doc = win.document, root = opts.root || doc.body;
   const state = { left: false, right: false, up: false, down: false, jump: false, attack: false, roll: false, interact: false, skill1: false, skill2: false, shoot: false, pause: false, turn: false, ax: 0, ay: 0 };
   let mode = opts.mode || 'auto', visible = false, lay = null, sawTouch = isTouchDevice(win);
-  let turnOn = false;                                // round 13: the TURN button shows in a turn room only
+  let turnOn = false, turnLabel = 'TURN';                                // round 13: the TURN button shows in a turn room only
   const names = opts.extra ? TOUCH_BUTTONS.concat(TOUCH_EXTRA) : TOUCH_BUTTONS;
 
   const box = doc.createElement('div');
@@ -203,8 +203,14 @@ export function createTouchControls(opts = {}) {
   return {
     state, el: box,
     // Round 13: show or hide the TURN button (the shell calls it when the hero enters a room).
-    setTurn(on) { turnOn = !!on; els.turn.style.visibility = turnOn ? 'visible' : 'hidden'; if (!turnOn && state.turn) { state.turn = false; paint(els.turn, false); changed(); } },
+    // Round 14: label: 'TURN' in a turn room, 'LENS' in the plan room. The button sends the turn action either way.
+    setTurn(on, label) {
+      turnOn = !!on; els.turn.style.visibility = turnOn ? 'visible' : 'hidden';
+      if (label && label !== turnLabel) { turnLabel = label; els.turn.replaceChildren(pixelLabel(doc, label, 2)); els.turn.setAttribute('aria-label', label.toLowerCase()); }
+      if (!turnOn && state.turn) { state.turn = false; paint(els.turn, false); changed(); }
+    },
     get turnShown() { return turnOn; },
+    get turnLabel() { return turnLabel; },
     get visible() { return visible; },
     get mode() { return mode; },
     setMode(mo) { mode = mo === 'on' || mo === 'off' ? mo : 'auto'; layout(); },

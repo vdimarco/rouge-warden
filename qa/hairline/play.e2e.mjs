@@ -1,6 +1,6 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,doors,quests,turn,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
+//   ONLY=run,doors,quests,turn,lens,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -22,7 +22,21 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,tells,boss,touch,audio').split(',');
+// Round 14: the lens puzzle of the plan room, as a player solves it: take the Keep Lens, stand below the sealed bay
+// facing north, keep the view; stand west of the gap facing east, lay it. Returns what the page saw.
+const solveLens = (page) => page.evaluate(() => {
+  const h = window.__hl, g = () => h.game.hero.ctrl, out = {};
+  const put = (x, y, f) => { h.views.plan.spawnAt(x, y); g().spawn(x, y); if (f !== undefined) g().state.facing8 = f; h.step(2); };
+  put(120, 216); h.step(20);
+  out.relic = !!h.state().save.progress.relics.keep_lens;
+  put(184, 108, 6); out.bay = h.state().lens.frame;
+  h.step(1, { turn: true }); h.step(2); out.kept = h.state().lens.pic;
+  put(348, 184, 0); out.gap = h.state().lens.frame;
+  h.step(1, { turn: true }); h.step(2);
+  out.contact = h.state().lens.contact;
+  return out;
+});
 const SHOTS = process.env.SHOTS || '';
 const { heroStats: QUEST_STATS } = await import('../../public/hairline/engine/game/quests.js');
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -194,6 +208,8 @@ if (ONLY.includes('run')) {
 
   const b = await fight('plan', 3600);
   ok(b.kills >= 1, 'run: plan room, the bot kills an enemy', JSON.stringify({ kills: b.kills, ticks: b.ticks, hp: b.s.run.hp, ui: b.s.ui }));
+  const lz = await solveLens(page);
+  ok(lz.relic && lz.contact, 'run: the lens puzzle gives P2 power', JSON.stringify(lz));
   const pb = await port('plan', 'shrink_2', 392, 204, 0, 'solid');
   ok(pb.sawDescent && pb.view === 'solid', 'run: the print port P2 runs the descent to the solid room', JSON.stringify(pb));
   s = await state(page);
@@ -447,6 +463,55 @@ if (ONLY.includes('turn')) {
   ok(s.turn.angle === 1 && !s.door, 'turn: the hatch shows in the front view only', JSON.stringify({ turn: s.turn, door: s.door }));
   const tb = await page.evaluate(() => { const h = window.__hl, a = h.state().touch.turn; h.goto('side', 'side_a'); h.step(5); return [a, h.state().touch.turn]; });
   ok(tb[0] === true && tb[1] === false, 'turn: the TURN touch button shows in the hall and not in the scribe line', JSON.stringify(tb));
+  await ctx.close();
+}
+if (ONLY.includes('lens')) {
+  // Round 14 (user: "build the viewfinder plan zone next"): the Keep Lens of the plan room (content/lens.js).
+  const { ctx, page } = await open('test&play&start=1&scale=2&quality=low');
+  const L = () => page.evaluate(() => { const s = window.__hl.state(); return { lens: s.lens, msg: s.message, port: s.port, mode: s.mode, view: s.view, p: s.save.progress, touch: s.touch }; });
+  const put = (x, y, f) => page.evaluate(([px, py, pf]) => { const h = window.__hl, g = h.game.hero.ctrl; h.views.plan.spawnAt(px, py); g.spawn(px, py); if (pf !== null) g.state.facing8 = pf; h.step(20); }, [x, y, f === undefined ? null : f]);
+  await page.evaluate(() => { const h = window.__hl; h.goto('plan'); h.grant('shrink_2'); h.step(5); });
+  let s = await L();
+  ok(s.lens && !s.lens.own && !s.lens.contact && s.lens.wires > 50 && s.touch.turn === false, 'lens: the plan room has its wiring, P2 has no power, and no LENS button before the lens', JSON.stringify(s.lens));
+  await put(392, 204);
+  s = await L();
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(3));
+  const after = await L();
+  ok(s.port && s.port.state === 'dark' && after.mode === 'play' && /NO POWER/.test(after.msg || ''), 'lens: at P2 with the key, E says NO POWER and no descent starts', JSON.stringify({ port: s.port, after: after.msg, mode: after.mode }));
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(!s.lens.held, 'lens: without the lens, Q keeps nothing', JSON.stringify(s.lens));
+  if (SHOTS) { await put(160, 200); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_room.png` }); }
+  await put(120, 216);
+  s = await L();
+  ok(s.p.relics.keep_lens && s.lens.own && s.touch.turn === true && s.touch.turnLabel === 'LENS', 'lens: the Keep Lens on the floor gives the relic, and the touch button shows as LENS', JSON.stringify({ relics: s.p.relics, touch: s.touch }));
+  // A wrong lay first: the bay's piece one cell west of the gap does not reach the contact.
+  await put(184, 108, 6);
+  await page.keyboard.press('KeyR'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(s.lens.held && s.lens.pic === '---+...|...|...|' && s.lens.frame.x === 21 && s.lens.frame.y === 7 && /KEPT/.test(s.msg || ''), 'lens: from below the sealed bay, facing north, R keeps the turn in the bay', JSON.stringify(s.lens));
+  if (SHOTS) { await put(348, 184, 0); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_held.png` }); }
+  await put(340, 184, 0);
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(!s.lens.held && !s.lens.contact && s.lens.frame.x === 45 && !s.p.items.wired_p2, 'lens: laid one cell west of the gap, the turn misses the contact', JSON.stringify(s.lens));
+  // The bay is sealed, so its piece is still there: keep it again and lay it on the gap.
+  await put(184, 108, 6);
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  await put(348, 184, 0);
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(s.lens.contact && s.p.items.wired_p2 && s.lens.frame.x === 46 && s.lens.frame.y === 21, 'lens: kept again from the sealed bay and laid on the gap, the wire reaches P2', JSON.stringify(s.lens));
+  if (SHOTS) { await page.evaluate(() => window.__hl.step(10)); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_power.png` }); }
+  await put(392, 204);
+  s = await L();
+  await page.keyboard.press('KeyE');
+  const down = await page.evaluate(() => { const h = window.__hl; let n = 0, saw = false; while (n < 1200) { h.step(10); n += 10; const t = h.state(); if (t.mode === 'descent') saw = true; if (t.view === 'solid' && t.mode === 'play' && !t.transition) break; } return { saw, view: h.state().view }; });
+  ok(s.port.state === 'open' && down.saw && down.view === 'solid', 'lens: P2 is open, and E runs the descent to the solid room', JSON.stringify({ port: s.port, down }));
+  // Back in the plan room the wiring is new, and the solved mark lays the piece again.
+  await page.evaluate(() => { const h = window.__hl; h.goto('plan'); h.step(5); });
+  s = await L();
+  ok(s.lens.contact && !s.lens.held, 'lens: a solved room keeps its power when the hero comes back', JSON.stringify(s.lens));
   await ctx.close();
 }
 if (ONLY.includes('tells')) {

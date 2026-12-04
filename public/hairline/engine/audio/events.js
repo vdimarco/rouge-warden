@@ -42,6 +42,10 @@ export const EVENT_SFX = Object.freeze({
   'game:pickup': { by: 'kind', map: { scrap: 'pickup', cell: 'pickup_cell' }, else: 'pickup' },
   'ability': { sfx: 'ability' },
   'port:locked': { sfx: 'deny' },
+  // round 14: the lens of the plan room
+  'lens:keep': { sfx: 'pickup_cell' },
+  'lens:lay': { sfx: 'parry' },
+  'lens:power': { sfx: 'ability' },
   'descent:start': { sfx: 'port_charge', shrink: 'start' },
   'descent:end': { by: 'kind', map: {}, else: null, shrink: 'stop' },
   'view:change': { by: 'kind', map: {}, else: null, bed: 'to' },

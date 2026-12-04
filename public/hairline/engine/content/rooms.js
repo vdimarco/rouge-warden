@@ -152,6 +152,19 @@ export const PLAN_ROOM = {
     rect(set, 14, 3, 17, 5, '#'); rect(set, 30, 3, 33, 5, '#'); rect(set, 42, 3, 45, 5, '#');
     rect(set, 22, 28, 25, 30, '#'); rect(set, 38, 28, 41, 30, '#');
     rect(set, 44, 14, 47, 17, '#');
+    // Round 14: the sealed bay (PLAN_LENS). A ring of wall with floor inside. The hero cannot walk in, but the
+    // lens frame lies past the wall, so its wiring can be kept from outside.
+    rect(set, 20, 6, 25, 6, '#'); rect(set, 20, 11, 25, 11, '#'); rect(set, 20, 7, 20, 10, '#'); rect(set, 25, 7, 25, 10, '#');
+  }),
+  // Round 14 (content/lens.js): the signal wiring of the floor. A source on the left wall feeds a bus along row 21.
+  // The bus stops 4 cells short of the turn down to the contact of port P2, so P2 has no power. The only wire that
+  // turns lies in the sealed bay: every open wire runs east and west, so no picture of the open floor can make the
+  // turn. The plain run by the bottom wall is spare wire, to mend the bus if a picture is laid over it.
+  wires: paint(60, 34, (set) => {
+    set(3, 21, 'S'); rect(set, 4, 21, 45, 21, '-');
+    set(49, 25, 'P');
+    rect(set, 21, 7, 23, 7, '-'); set(24, 7, '+'); rect(set, 24, 8, 24, 10, '|');     // the sealed bay: east, then south
+    rect(set, 30, 25, 37, 25, '-');                                                   // a plain run
   }),
   legend: PLAN_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 30, y: 17, args: {} }],
@@ -224,6 +237,10 @@ export const LOOK = Object.freeze({
   // 5-6 #3fe0ff, 7 #bff8ff.
   tealSheet: ['#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#3fe0ff', '#bff8ff'],
 });
+
+// Round 14: the lens puzzle of the plan room. bay: the top-left cell of the sealed bay's wiring. gap: where the
+// bus needs that piece. The solved room (a save that has `progress.wired`) has the bay's piece laid on the gap.
+export const PLAN_LENS = Object.freeze({ bay: Object.freeze({ x: 21, y: 7 }), gap: Object.freeze({ x: 46, y: 21 }) });
 
 export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, side_t: SIDE_T, demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
 export const ROOM_OF_VIEW = { side: 'demo_side', plan: 'demo_plan', solid: 'demo_solid' };

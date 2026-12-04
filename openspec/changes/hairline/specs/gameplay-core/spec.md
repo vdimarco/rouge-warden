@@ -289,3 +289,33 @@ A turn room SHALL be a block seen from one of four sides, with collision from th
 - **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
 - **THEN** TURN is a 44 px or larger button next to pause, the Q and R keys, or the left trigger, and it can be rebound on the controls screen
 
+### Requirement: Keep a view in the plan zone (round 14)
+The plan room SHALL have signal wiring on its floor, and port P2 SHALL need power from it in full play. The hero SHALL find the Keep Lens in the plan room. With the lens, the hero SHALL keep the wiring under a frame ahead of it and lay it down in another place. The only piece that gives P2 power SHALL lie in a sealed bay that the hero sees but cannot enter.
+
+#### Scenario: No power at the port
+- **WHEN** the hero stands at port P2 with the print key and the wire does not reach the port
+- **THEN** the port reads NO POWER, E does not start the descent, and taking the guardian's key does not start it either
+
+#### Scenario: The lens
+- **WHEN** the hero walks over the Keep Lens on the plan floor
+- **THEN** the hero gets the relic, a frame of 4 x 4 cells shows on the floor ahead of the hero, and on a phone the TURN button shows and reads LENS
+
+#### Scenario: Keep a view over a wall
+- **WHEN** the hero stands below the sealed bay facing it and presses Q, R, the left trigger or LENS
+- **THEN** the game shows VIEW KEPT, and the kept wiring shows faint inside the frame as the hero walks
+
+#### Scenario: Lay it down
+- **WHEN** the hero presses the button again with a view kept
+- **THEN** the kept wiring takes the place of the wiring under the frame, with the same turn; a source, the contact, the walls and the sealed bay do not change
+
+#### Scenario: Power
+- **WHEN** the turn from the bay is laid exactly on the gap at the end of the bus
+- **THEN** the wire to P2 lights cyan, the game shows P2 HAS POWER, and E at P2 runs the descent to the solid room; one cell off, the wire does not reach and the hero can keep the bay's piece again
+
+#### Scenario: The room stays solved
+- **WHEN** the hero leaves the plan room and comes back, or dies and plays again
+- **THEN** P2 still has power
+
+#### Scenario: Touch, keys and pad
+- **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
+- **THEN** the lens uses the same control as the turn (the TURN or LENS button of 44 px or more next to pause, Q or R, or the left trigger)

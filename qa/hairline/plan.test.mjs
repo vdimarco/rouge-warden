@@ -8,7 +8,7 @@ import { rampTo8 } from '../../public/hairline/engine/render/palette.js';
 import { keyGeom } from '../../public/hairline/engine/light/lightmath.js';
 import { parseRoom } from '../../public/hairline/engine/phys/index.js';
 import { ROOMS, LOOK } from '../../public/hairline/engine/content/index.js';
-import { createPlanView, PLAN_KEY, PLAN_LOOK, PLAN_ZONES, PLAN_POOL, PLAN_SHADOW, PLAN_WEDGE, PLAN_LAMPS, PLAN_TILES, PLAN_GLOW, planZone, planShadows } from '../../public/hairline/engine/views/plan.js';
+import { createPlanView, PLAN_KEY, PLAN_LOOK, PLAN_ZONES, PLAN_POOL, PLAN_SHADOW, PLAN_WEDGE, PLAN_LAMPS, PLAN_TILES, PLAN_GLOW, PLAN_TRACES, planZone, planShadows } from '../../public/hairline/engine/views/plan.js';
 
 let n = 0;
 const ok = (m) => { n++; console.log('ok', m); };
@@ -265,7 +265,7 @@ ok('plan ramps: 3 to 6 colours, all in B1');
   }
   assert.ok(darkRuns >= 4, `${darkRuns} trace runs in shadow`);
   const pads = floor.filter((r) => r.type === 'rbox' && r.w === 4 && r.h === 4 && r.z === -40);
-  assert.equal(pads.length, 34, 'a 4 px pad at each end of the 17 traces');
+  assert.equal(pads.length, PLAN_TRACES.length * 2, `a 4 px pad at each end of the ${PLAN_TRACES.length} traces`);
   for (const p of pads) assert.equal(lit(p), m.view.inShadow(p.x, p.y) ? '#6b3216' : '#a2501f');
   const glints = floor.filter((r) => r.type === 'rbox' && r.z === -41);
   assert.ok(glints.every((g) => Math.min(g.w, g.h) === 1 && Math.max(g.w, g.h) <= 10 && lum(lit(g)) > lum('#6b3216') + 40), 'a glint is a 1 px lighter line');

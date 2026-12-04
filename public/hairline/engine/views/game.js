@@ -19,12 +19,14 @@ import { createLighting } from '../light/index.js';
 import { ROOM_OF_VIEW, SIDE_AREA } from '../content/index.js';
 import { textShapes, textWidth } from '../descent/font.js';
 import { createSideView } from './side.js';
-import { createPlanView } from './plan.js';
+import { createPlanView, wireShapes, lensShapes } from './plan.js';
 import { createSolidView } from './solid.js';
 import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
 import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
+import { PLAN_LENS } from '../content/rooms.js';
+import { makeWires, frameAt, keepView, layView, powerOf, hasSide, LENS_N } from '../content/lens.js';
 import { turnHero, nextAngle, VIEW_NAMES, spinFaces, spinX, spinPhi, TURN_TICKS } from '../content/turn.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
 import {
@@ -107,6 +109,9 @@ export async function boot() {
   // Round 13: the view of a turn room (content/turn.js). depth: the hero's depth in px along the line of sight.
   const turn = { angle: 0, depth: 240, said: 0, spin: null };   // spin: the turn that plays now, or null
   const spinBuf = [];
+  // Round 14: the lens of the plan room (content/lens.js). wires: the wiring of the room now; pic: the kept view or
+  // null; contact: port P2 has power; flash: the shutter (1 to 0).
+  const lens = { wires: null, live: null, contact: false, pic: null, flash: 0, shapes: [] };
   // The room of each view. A new run (startRun) starts in the first room of the side area; the plain test page shows
   // the last one, demo_side, as before.
   const rooms = { side: ROOM_OF_VIEW.side, plan: 'demo_plan', solid: 'demo_solid' };
@@ -212,7 +217,7 @@ export async function boot() {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
     carry.on = false; for (const k of Object.keys(cleared)) delete cleared[k];
-    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null; key = null; keyT = 0;
+    runTicks = 0; winT = 0; lastFoe = ''; codexNew = 0; cooldown = 0; game = null; key = null; keyT = 0; lens.pic = null;
     // AUDIT A8: a new run owns no print key. The hops seen stay, so a repeat descent is the short cut.
     for (const a of Object.keys(ABILITY_NAME)) ctx.save.abilities[a] = false;
     store.write();
@@ -343,7 +348,8 @@ export async function boot() {
     if (full) renderer.setPalette(renderer.paletteId);
     views[id].enter(from);
     if (full) makeGame(id);
-    if (full && touch.setTurn) touch.setTurn(id === 'side' && !!ROOMS[rooms.side].turn);
+    if (full && id === 'plan') resetLens();
+    setTouchTurn();
     core.events.emit('view:change', { from, to: id });
   }
 
@@ -356,7 +362,9 @@ export async function boot() {
   }
 
   // ---------------------------------------------------------------- ports, caches, messages
-  const portState = (port) => (!port.needs || ctx.save.abilities[port.needs] ? 'open' : 'locked');
+  // Round 14: a port with `power` needs power from the wiring of its room in full play (content/lens.js).
+  const portState = (port) => (port.needs && !ctx.save.abilities[port.needs] ? 'locked'
+    : port.power && full && cur === 'plan' && !lens.contact ? 'dark' : 'open');
   // The side view's ports stand in the last room of the side area only.
   const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE : PORTS[cur]);
   const doorsHere = () => (full && cur === 'side' ? (DOORS[rooms.side] || NONE).filter(inView) : NONE);
@@ -393,16 +401,17 @@ export async function boot() {
     if (keyT > 0 && --keyT === 0) {
       const port = portsHere().find((p) => p.id === key.port);
       key = null;
+      if (port && portState(port) === 'dark') { say('NO POWER AT ' + port.id + '. LAY A WIRE TO IT', '#ff4d4d', port, 44); return; }
       if (port) { startDescent(port); return; }
     }
     // Round 12: the items of the quests (the capacitor at the top of the shaft) and the Tender.
-    if (full && cur === 'side') {
+    if (full && (cur === 'side' || cur === 'plan')) {
       const p = ctx.save.progress;
       for (const id of Object.keys(QUEST.ITEMS)) {
         const it = QUEST.ITEMS[id];
-        if (it.room !== rooms.side || p.items[id] || !inView(it) || !nearSpot(cur, h, it, 12)) continue;
+        if (it.room !== rooms[cur] || p.items[id] || !inView(it) || !nearSpot(cur, h, it, 12)) continue;
         QUEST.take(p, id); store.write();
-        if (it.relic) { gainRelic(it.relic); applyStats(true); } else ui.banner('FOUND: ' + it.name, '#3fe0ff', 'FOUND');
+        if (it.relic) { gainRelic(it.relic); applyStats(true); setTouchTurn(); } else ui.banner('FOUND: ' + it.name, '#3fe0ff', 'FOUND');
         say(it.name, '#3fe0ff', it, 40);
         core.events.emit('item', { id });
       }
@@ -417,6 +426,7 @@ export async function boot() {
     if (cooldown > 0) { cooldown--; return; }
     if (keyT > 0) return;
     if (stepTurn()) return;
+    if (stepLens()) return;
     // E (use), or up in the side view with the hero on the floor (user: "I should be able to press up or e to enter
     // a door"). On the floor only, so a jump with up held does not take the hero through.
     const enter = core.input.pressed('interact')
@@ -427,6 +437,11 @@ export async function boot() {
     }
     if (nearDoor && enter) { goThrough(nearDoor); return; }
     if (!near || !enter) return;
+    if (portState(near) === 'dark') {
+      say('NO POWER. LAY A WIRE TO ' + near.id, '#ff4d4d', near, 44);
+      core.events.emit('port:locked', { id: near.id, needs: 'power' });
+      return;
+    }
     if (portState(near) === 'locked') {
       say('LOCKED. NEEDS ' + ABILITY_NAME[near.needs], '#ff4d4d', near, cur === 'plan' ? 44 : 72);
       core.events.emit('port:locked', { id: near.id, needs: near.needs });
@@ -502,6 +517,59 @@ export async function boot() {
     enterView('side', 'side');
   }
 
+  // ---------------------------------------------------------------- round 14: the lens (content/lens.js)
+  // The wiring of the plan room, new each time the hero enters it. A solved room (progress.items.wired_p2) has the
+  // bay's piece on the gap. Full play only.
+  function resetLens() {
+    const R = ROOMS[rooms.plan];
+    lens.flash = 0;
+    if (!R.wires) { lens.wires = null; lens.contact = false; views.plan.setWires(null); return; }
+    const { bay, gap } = PLAN_LENS;
+    lens.wires = makeWires(R.wires, [{ x: bay.x, y: bay.y, w: LENS_N, h: LENS_N }]);
+    if (ctx.save.progress.items[QUEST.WIRED]) layView(lens.wires, keepView(lens.wires, bay.x, bay.y), gap.x, gap.y, planSolid());
+    refreshWires();
+  }
+  function planSolid() { const r = views.plan.roomData(); return (x, y) => r.tiles[y * r.w + x] === 1; }
+  function refreshWires() {
+    const p = powerOf(lens.wires);
+    lens.live = p.live; lens.contact = p.contact;
+    lens.shapes.length = 0;
+    views.plan.setWires(wireShapes(lens.wires, p.live, lens.shapes, hasSide));
+  }
+  const lensOwned = () => QUEST.heroStats(ctx.save.progress).lens;
+  function lensFrame() { const h = views.plan.hero(); return frameAt(h.x, h.y, h.facing8); }
+  // The hero presses LENS (the TURN key) in the plan room: keep the view in the frame, or lay the kept one down.
+  function stepLens() {
+    if (lens.flash > 0) lens.flash = Math.max(0, lens.flash - 0.25);
+    if (!full || cur !== 'plan' || !game || !lens.wires || transitions.active || !core.input.pressed('turn')) return false;
+    if (!lensOwned()) return false;
+    const h = views.plan.hero(), f = lensFrame();
+    keepRun();
+    lens.flash = 1;
+    if (!lens.pic) {
+      lens.pic = keepView(lens.wires, f.x, f.y);
+      say('VIEW KEPT', '#3fe0ff', { x: h.x, y: h.y }, 44);
+      core.events.emit('lens:keep', { x: f.x, y: f.y });
+      return true;
+    }
+    const n = layView(lens.wires, lens.pic, f.x, f.y, planSolid()), was = lens.contact;
+    lens.pic = null;
+    refreshWires();
+    core.events.emit('lens:lay', { x: f.x, y: f.y, cells: n });
+    if (lens.contact && !was) {
+      ctx.save.progress.items[QUEST.WIRED] = true; store.write();
+      ui.banner('P2 HAS POWER', '#3fe0ff', 'POWER');
+      core.events.emit('lens:power', { port: 'P2' });
+    } else say(n ? 'VIEW LAID' : 'NOTHING CHANGED', '#3fe0ff', { x: h.x, y: h.y }, 44);
+    return true;
+  }
+  // The TURN button of the touch controls: TURN in a turn room, LENS in the plan room once the hero has the lens.
+  function setTouchTurn() {
+    if (!full || !touch.setTurn) return;
+    if (cur === 'plan') touch.setTurn(lensOwned(), 'LENS');
+    else touch.setTurn(cur === 'side' && !!ROOMS[rooms.side].turn, 'TURN');
+  }
+
   function startDescent(port) {
     const from = cur, to = port.to;
     if (full) keepRun();
@@ -536,7 +604,7 @@ export async function boot() {
     for (const d of doorsHere()) doorShapes(d, tick, out, lights);
     for (const p of portsHere()) {
       const st = portState(p);
-      portShapes(cur, p, st, tick, out, lights);
+      portShapes(cur, p, st === 'dark' ? 'locked' : st, tick, out, lights);
       if (st === 'locked') lookDownShapes(cur, p, tick, out);
     }
     if (key && !keyT) cacheShapes(cur, key, tick, out, lights);
@@ -544,6 +612,11 @@ export async function boot() {
       const p = ctx.save.progress;
       for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.side && !p.items[id] && inView(QUEST.ITEMS[id])) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
       if (rooms.side === QUEST.TENDER.room) tenderShapes(QUEST.TENDER, views.side.hero().x, tick, out, lights, QUEST.tenderNews(p, questWorld()));
+    }
+    if (full && cur === 'plan') {
+      const p = ctx.save.progress;
+      for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.plan && !p.items[id]) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
+      if (game && lens.wires && lensOwned()) { const f = lensFrame(); lensShapes(f.x, f.y, LENS_N, lens.pic, lens.flash, tick, out, hasSide); }
     }
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
     if (full && game) {
@@ -561,9 +634,9 @@ export async function boot() {
     else if (nearDoor) label(out, 'E/UP  ' + ROOMS[nearDoor.to].name, '#e8e4dc', nearDoor.x, nearDoor.y - 72);
     else if (near) {
       const p = spotScreen(cur, near);
-      const open = portState(near) === 'open';
+      const ps = portState(near), open = ps === 'open';
       const keys = cur === 'side' ? 'E/UP  ' : 'E  ';
-      label(out, open ? keys + (near.dir === 'up' ? 'PRINT UP' : 'PRINT DOWN') : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
+      label(out, open ? keys + (near.dir === 'up' ? 'PRINT UP' : 'PRINT DOWN') : ps === 'dark' ? 'NO POWER' : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
     }
     // The HUD and the panels that lie over the world (pause, the death band). The camera of this frame, shake included.
     if (full) {
@@ -785,7 +858,7 @@ export async function boot() {
     rooms.side = roomId && ROOMS[roomId] && ROOMS[roomId].view === 'side' ? roomId : ROOM_OF_VIEW.side;
     resetTurn(rooms.side);
     views.side.setRoom(rooms.side);
-    tick = 0; cooldown = 0; anyKey = false;
+    tick = 0; cooldown = 0; anyKey = false; lens.pic = null;
     const id = view || cur || 'side';
     cur = null;
     if (full) { carry.on = false; for (const k of Object.keys(cleared)) delete cleared[k]; runTicks = 0; winT = 0; if (ui.mode !== 'play') ui.open('play'); }
@@ -806,6 +879,8 @@ export async function boot() {
       key: key ? { x: key.x, y: key.y, ability: key.ability, taken: keyT > 0 } : null,
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
+      // Round 14: the lens of the plan room. frame: its top-left cell now; held: a view is kept.
+      lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length } : null,
       turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,
       tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
       ...(full ? {
@@ -814,7 +889,7 @@ export async function boot() {
         fighter: game ? { x: game.hero.x, y: game.hero.y, pose: game.hero.pose, act: game.hero.act, hp: game.hero.hp } : null,
         foes: game ? game.entities.filter((e) => e.kind === 'enemy' || e.kind === 'boss').map((e) => ({ id: e.id, kind: e.kind, type: e.type, x: Math.round(e.x), y: Math.round(e.y), hp: e.hp, pose: e.pose })) : [],
         audio: { context: audio.state().context, song: audio.state().song, bed: audio.state().bed },
-        touch: { visible: touch.visible, mode: touch.mode, turn: touch.turnShown },
+        touch: { visible: touch.visible, mode: touch.mode, turn: touch.turnShown, turnLabel: touch.turnLabel },
       } : {}),
     }),
     goto: (view, roomId, spawn) => { restart(view, roomId); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y, spawn.z); },

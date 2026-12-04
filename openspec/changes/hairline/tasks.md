@@ -185,7 +185,8 @@ Review:
 - [x] 14.21 Round 13: the turn view in the side zone: turn rooms (`content/turn.js`), the Parallax Hall, the Parallax Prism, the TURN action on keys, pad and touch, the Arc Lens on the gallery (D33)
 - [x] 14.25 Round 13 b: the turn is a rotation of half a second (`spinFaces`, `view.setSpin`), checked at each view angle against the flat views
 - [ ] 14.22 Round 13 next: a depth cue, a back wall that turns, the third and fourth views
-- [ ] 14.23 The plan zone: keep a view and lay it down (D33, after Viewfinder's general trait)
+- [x] 14.23 Round 14: the plan zone keeps a view and lays it down: `content/lens.js`, the Keep Lens, the wiring and the sealed bay of the plan room, port P2 needs power (D34)
+- [ ] 14.26 Round 14 next: a second lens room with more pieces, and lays that change floor and wall
 - [ ] 14.24 The solid zone: size by distance (D33, after Superliminal's general trait)
 - [x] 14.20 Round 12: level 1 quests from the Tender, the Gecko Pads (wall cling), the shaft and the capacitor, the Arc Lens, Core Plating, XP levels, the HUD tracker, progress in the save (D32)
 

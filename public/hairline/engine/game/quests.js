@@ -23,16 +23,22 @@ export const RELICS = Object.freeze({
   // Round 13: the second view of a turn room (content/turn.js). Each relic with `angles` adds one view.
   prism: Object.freeze({ name: 'PARALLAX PRISM', line: 'PRESS Q OR R TO TURN THE VIEW.', angles: 1 }),
   core_plating: Object.freeze({ name: 'CORE PLATING', line: 'MAX INTEGRITY +25.', hp: 25 }),
+  // Round 14: the way of seeing of the plan zone (content/lens.js). Keep the wiring under the frame, lay it down.
+  keep_lens: Object.freeze({ name: 'KEEP LENS', line: 'Q OR R KEEPS THE VIEW IN THE FRAME. PRESS AGAIN TO LAY IT DOWN.', lens: true }),
 });
 
-// The items that lie in the rooms. room: the side room. x, y: world px of the item's foot.
+// The items that lie in the rooms. room: the side room (or, since round 14, the plan room). x, y: world px of the item's foot.
 // The capacitor lies at the top of the shaft in the Test Keys, which only the Gecko Pads can climb.
 // angle: the view of a turn room in which the item shows (content/turn.js). relic: the relic the item gives.
 export const ITEMS = Object.freeze({
   capacitor: Object.freeze({ name: 'SPARE CAPACITOR', room: 'side_b', x: 592, y: 64 }),
   // Round 13: on the gallery of the Parallax Hall, which only a climb in both views reaches.
   arc_lens: Object.freeze({ name: 'ARC LENS', room: 'side_t', x: 250, y: 64, angle: 0, relic: 'arc_lens' }),
+  // Round 14: on the floor of the plan room, by the bottom-left corner. room: a plan room here.
+  keep_lens: Object.freeze({ name: 'KEEP LENS', room: 'demo_plan', x: 120, y: 216, relic: 'keep_lens' }),
 });
+// Round 14: the mark in progress.items that port P2 has power (the lens puzzle of the plan room is solved).
+export const WIRED = 'wired_p2';
 
 // The Tender: an old repair drone of the fab. It stands in the first room. x, y: world px of its foot.
 export const TENDER = Object.freeze({ room: 'side_a', x: 112, y: 224, name: 'TENDER' });
@@ -115,7 +121,7 @@ export function heroStats(p) {
   const shot = amount === base ? DAMAGE.hero_shot : Object.freeze({ ...DAMAGE.hero_shot, amount });
   let angles = 1;
   for (const id of Object.keys(RELICS)) if (RELICS[id].angles && p.relics[id]) angles += RELICS[id].angles;
-  return { level: lv, hpMax: hp, shot, cling: !!p.relics.gecko_pads, angles: Math.min(4, angles) };
+  return { level: lv, hpMax: hp, shot, cling: !!p.relics.gecko_pads, angles: Math.min(4, angles), lens: !!p.relics.keep_lens };
 }
 
 // The quest the Tender works on now: the first one that is not done. null when all are done.
