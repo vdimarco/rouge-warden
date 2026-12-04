@@ -22,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,tells,boss,touch,audio').split(',');
 const SHOTS = process.env.SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const exe = process.env.CHROME || process.env.CHROMIUM_PATH || process.env.CHROME_PATH || undefined;
@@ -315,6 +315,22 @@ function checkTells(tag, r, need) {
     }
     if (!WIND_OF[key] && t.windPx >= 0) ok(t.windPx >= 12, `${tag}: ${key} is on the screen in its wind-up (${t.windPx} danger px)`, JSON.stringify(t));
   }
+}
+// Round 11 (user: "I should be able to press up or e to enter a door"): real key presses at a hatch. Up (or W) on
+// the floor, or E, anywhere in the hatch's 32 px frame. Up in the air does not enter.
+if (ONLY.includes('doors')) {
+  const { ctx, page } = await open('test&play&start=1&scale=3&quality=low');
+  for (const [key, x, air, want] of [['ArrowUp', 584, false, 'side_b'], ['KeyW', 568, false, 'side_b'], ['KeyE', 600, false, 'side_b'],
+    ['ArrowUp', 584, true, 'side_a'], ['ArrowUp', 520, false, 'side_a']]) {
+    await page.evaluate((px) => { const h = window.__hl; h.goto('side', 'side_a'); h.views.side.spawnAt(px, 224); h.step(30); }, x);
+    if (air) await page.evaluate(() => window.__hl.step(6, { jump: true }));
+    const ground = await page.evaluate(() => window.__hl.state().hero.ground);
+    await page.keyboard.press(key);
+    await page.evaluate(() => window.__hl.step(30));
+    const room = await page.evaluate(() => window.__hl.state().room);
+    ok(room === want && ground === !air, `doors: ${key} at x ${x}${air ? ' in the air' : ''} ${want === 'side_b' ? 'enters' : 'does not enter'} the hatch`, JSON.stringify({ room, ground }));
+  }
+  await ctx.close();
 }
 if (ONLY.includes('tells')) {
   const NEED = { side: ['seu_mark:strike'], plan: ['killer_particle:dash'] };

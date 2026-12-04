@@ -95,6 +95,7 @@ export async function boot() {
   let anyKey = false;            // a key or a touch went down since the last sim tick
   let cooldown = 0;
   let near = null;               // the port the hero stands on, or null
+  const DOOR_REACH = 18;          // px from a hatch's middle: its half width (16) and 2
   let nearDoor = null;           // the hatch the hero stands at, or null (side area, full play)
   let key = null;                // the print key on the floor: { x, y, ability, port, name }, or null
   let keyT = 0;                  // ticks left before the taken key's descent starts
@@ -324,11 +325,16 @@ export async function boot() {
     }
     near = null; nearDoor = null;
     for (const p of portsHere()) if (nearSpot(cur, h, p)) near = p;
-    for (const d of doorsHere()) if (nearSpot(cur, h, d)) nearDoor = d;
+    // A hatch is 32 px wide: the hero is at it anywhere in its frame (DOOR_REACH), not only at its middle.
+    for (const d of doorsHere()) if (nearSpot(cur, h, d, DOOR_REACH)) nearDoor = d;
     if (cooldown > 0) { cooldown--; return; }
     if (keyT > 0) return;
-    if (nearDoor && core.input.pressed('interact')) { goThrough(nearDoor); return; }
-    if (!near || !core.input.pressed('interact')) return;
+    // E (use), or up in the side view with the hero on the floor (user: "I should be able to press up or e to enter
+    // a door"). On the floor only, so a jump with up held does not take the hero through.
+    const enter = core.input.pressed('interact')
+      || (cur === 'side' && core.input.pressed('up') && !!(game ? game.hero.ground : h.ground));
+    if (nearDoor && enter) { goThrough(nearDoor); return; }
+    if (!near || !enter) return;
     if (portState(near) === 'locked') {
       say('LOCKED. NEEDS ' + ABILITY_NAME[near.needs], '#ff4d4d', near, cur === 'plan' ? 44 : 72);
       core.events.emit('port:locked', { id: near.id, needs: near.needs });
@@ -401,11 +407,12 @@ export async function boot() {
       label(out, ROOMS[rooms.side].name, '#e8e4dc', Math.floor(cam.x) + W / 2, Math.floor(cam.y) + 30);
     }
     if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
-    else if (nearDoor) label(out, 'E  ' + ROOMS[nearDoor.to].name, '#e8e4dc', nearDoor.x, nearDoor.y - 72);
+    else if (nearDoor) label(out, 'E/UP  ' + ROOMS[nearDoor.to].name, '#e8e4dc', nearDoor.x, nearDoor.y - 72);
     else if (near) {
       const p = spotScreen(cur, near);
       const open = portState(near) === 'open';
-      label(out, open ? (near.dir === 'up' ? 'E  PRINT UP' : 'E  PRINT DOWN') : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
+      const keys = cur === 'side' ? 'E/UP  ' : 'E  ';
+      label(out, open ? keys + (near.dir === 'up' ? 'PRINT UP' : 'PRINT DOWN') : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
     }
     // The HUD and the panels that lie over the world (pause, the death band). The camera of this frame, shake included.
     if (full) {

@@ -181,6 +181,7 @@ Review:
 - [x] 14.16 Round 10: the parry: 16 tick window, 6 tick recovery, at least 14 damage to the foe, face the blow, a riposte with a glint (D28)
 - [x] 14.17 Round 10: the play feel of a first cave: damage numbers, repair hearts, hurt blink, a small knockback (D29)
 - [x] 14.18 Round 11: the bolt, momentum and a floatier jump, simple foes in the first room, the dead foe fix (D30)
+- [x] 14.19 Round 11: up (on the floor) or E enters a hatch or a port in the side view; the hatch reach covers its frame (D31)
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check
 - [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)

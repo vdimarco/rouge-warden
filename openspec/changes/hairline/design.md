@@ -217,6 +217,13 @@ The user asked for all three steps offered after D29. Again we took only general
 - Source: general traits of early action-platformer levels; none of their content is used.
 - How it is checked: `game.feel.test` (the button, one bolt per press, cooldown and cap, the damage, up and down, the momentum, the jump height and air time, the first room's foes, touch, the hop, the dead foe), `game.bot.test`, `ui.test` (the touch layout with seven buttons), `play.e2e` (five foes in the first room; the side tells are now watched in side_b and demo_side, as the first room has no wind-ups), `ui.e2e` (the SHOOT touch button), and a bot run of `side_a`: every skill wins 12 of 12 in about 5 s and takes about 9 Integrity.
 
+### D31. Round 11: enter a door with up (user: "I should be able to press up or e to enter a door")
+- In the side view, up (an arrow or W) enters a hatch or a print port, as E does. It counts only with the hero on the floor, so a jump with up held does not take the hero through. The plan and solid rooms keep E: up moves the hero there.
+- The hero is at a hatch anywhere in its 32 px frame (`DOOR_REACH` 18 px from its middle; it was 14). Before, a hero at the edge of the frame saw no prompt and E did nothing.
+- The prompt reads `E/UP` in the side view.
+- Source: the common convention of side-view action games (up at a door enters it); no content of any game is used.
+- How it is checked: `play.e2e` (doors): real key presses of Up, W and E at the middle and the edges of the hatch go through; up in the air and up away from the hatch do not.
+
 ## Engine layering
 
 ```
