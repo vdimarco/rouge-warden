@@ -418,8 +418,13 @@ export async function boot() {
       core.events.emit('ability', { id: c.ability });
     }
     if (card > 0) card--;
+    // A hero who is down (the death frames) or a run that has ended takes no key, no puzzle key and no E: a drop or a
+    // hatch then would make the game again and bring the hero back with no Integrity.
+    const down = !!game && (!game.hero.alive || game.run.status !== 'playing');
+    // A key taken just before the death: its ability is kept, but its descent does not start.
+    if (down && keyT > 0) { keyT = 0; key = null; }
     // A print key on the floor (AUDIT A8): take it, and its descent starts after a short hold.
-    if (key && !keyT && nearSpot(cur, h, key, 12)) {
+    if (key && !keyT && !down && nearSpot(cur, h, key, 12)) {
       ctx.save.abilities[key.ability] = true;
       store.write();
       if (full) ui.banner(key.name, '#7bff9a', 'KEY');
@@ -453,9 +458,7 @@ export async function boot() {
     // A hatch is 32 px wide: the hero is at it anywhere in its frame (DOOR_REACH), not only at its middle.
     for (const d of doorsHere()) if (nearSpot(cur, h, d, DOOR_REACH)) nearDoor = d;
     if (keyT > 0) { if (cooldown > 0) cooldown--; return; }
-    // A hero who is down (the death frames) or a run that has ended takes no puzzle key and no E: a drop or a hatch
-    // then would make the game again and bring the hero back with no Integrity.
-    if (game && (!game.hero.alive || game.run.status !== 'playing')) return;
+    if (down) return;
     // The cooldown after an arrival holds back E (doors, hatches, ports) only. The puzzle key (turn, lens, lift) works
     // at once, so a lift pressed just after a hatch is not lost.
     if (stepTurn() || stepLens() || stepCore()) { if (cooldown > 0) cooldown--; return; }

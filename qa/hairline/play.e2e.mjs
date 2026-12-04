@@ -1,6 +1,6 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,doors,quests,turn,lens,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
+//   ONLY=run,doors,keydeath,quests,turn,lens,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -22,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,keydeath,tells,boss,touch,audio').split(',');
 // Round 14: the lens puzzle of the plan room, as a player solves it: take the Keep Lens, stand below the sealed bay
 // facing north, keep the view; stand west of the gap facing east, lay it. Returns what the page saw.
 const solveLens = (page) => page.evaluate(() => {
@@ -649,6 +649,33 @@ if (ONLY.includes('gate')) {
   await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(40));
   s = await C();
   ok(s.core.room === 'solid_gate' && s.core.solved && s.core.gate, 'gate: the way back up; the gate stays open', JSON.stringify(s.core));
+  await ctx.close();
+}
+if (ONLY.includes('keydeath')) {
+  // Review of round 15 c: a hero who dies just after taking a print key does not drop through its port.
+  const { ctx, page } = await open('test&play&start=1&scale=2&quality=low');
+  const r = await page.evaluate(() => {
+    const h = window.__hl;
+    h.goto('side', 'demo_side'); h.step(30);
+    const g = h.game, e = g.guardian;
+    if (!e) return { err: 'no guardian' };
+    // A kill outside a tick loses its events (the tick clears them first), so the last blow lands inside one.
+    for (let i = 0; i < 20 && e.hp > 20; i++) g.damage(e, 'hero_light1', Math.min(40, e.hp - 10), e.x - 10, e.y);
+    const step0 = g.step;
+    g.step = (inp) => { const ev = step0(inp); if (e.hp > 0) g.damage(e, 'hero_light1', e.hp + 1, e.x - 10, e.y); g.step = step0; return ev; };
+    let n = 0;
+    while (n < 60 && !h.state().key) { h.step(1); n++; }
+    const k = h.state().key;
+    if (!k) return { err: 'no key', n, hp: e.hp, room: h.state().room, foes: h.state().foes.length };
+    h.views.side.spawnAt(k.x, k.y); h.step(2);
+    const taken = h.state().key && h.state().key.taken;
+    h.hurt(9999);
+    let descent = false;
+    for (let i = 0; i < 150; i++) { h.step(1); if (h.state().mode === 'descent') descent = true; }
+    const s2 = h.state();
+    return { taken, descent, view: s2.view, ui: s2.ui, alive: g.hero.alive, own: s2.save.abilities[k.ability] };
+  });
+  ok(r.taken && r.own && !r.descent && r.view === 'side', 'keydeath: a hero who dies after taking a print key keeps it and does not drop through the port', JSON.stringify(r));
   await ctx.close();
 }
 if (ONLY.includes('tells')) {

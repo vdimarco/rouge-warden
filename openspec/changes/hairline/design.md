@@ -286,7 +286,7 @@ The user asked for all three steps offered after D29. Again we took only general
 - Review fixes (round 15 c):
   - The gate opens in the same game. `openGate` writes the open plane into `game.room.tiles` in place, and the tile world reads that array live. A foe that died stays dead, and the other foes keep their health.
   - The held core never cuts into a wall. `heldBlock` tests the whole footprint (`footprintClear`, the same 1 px touch rule as `fitOf`). It brings the core closer first, then shrinks it.
-  - A hero that dies, or a run that ends, cannot lift or drop the core or take a hatch.
+  - A hero that dies, or a run that ends, cannot lift or drop the core or take a hatch. A print key taken just before the death stays owned, but its descent does not start (a second review found this path; `play.e2e` keydeath).
   - The fence and the shut gate are cut into slices 8 px wide (`stripPlate`), and each slice gets its own depth key, so the hero sorts in front of or behind each part. The outline now draws a thin seam at each slice edge. I kept the seams, as they read as fence panels. The other option was to bump only the hero's key. No source fit this sort problem; the slicing is our own.
   - The descent into or out of the solid zone draws the same deck as the room (`setSolidLook`): the stack, its glow and pool only on a deck with a stack and lit only when awake, and on the Gate Deck the fence, and the gate shut or open.
 - Not done yet: a person to play it through.

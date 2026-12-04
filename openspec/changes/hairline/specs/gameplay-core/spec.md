@@ -385,6 +385,10 @@ Port P2 SHALL land on the Gate Deck. On the Gate Deck the hero SHALL make a big 
 - **WHEN** the hero dies while holding the core, or while standing on a hatch
 - **THEN** pressing LIFT, DROP or E does nothing until the run starts again
 
+#### Scenario: A print key does not carry a dead hero down
+- **WHEN** the hero takes a print key and dies before its descent starts
+- **THEN** the hero keeps the key's ability, no descent starts, and the run ends as a death
+
 #### Scenario: The hero walks behind and in front of the fence
 - **WHEN** the hero walks along the fence on either side
 - **THEN** the fence hides the hero only where it is nearer, and the hero hides the fence only where the hero is nearer
