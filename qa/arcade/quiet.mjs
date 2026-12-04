@@ -390,6 +390,8 @@ const PAGES = [
   { id: "lab/gloam-downs-hall", path: "/lab/gloam-downs/?fresh&hall", backMs: 40000, boot: () => { try { return !!window.__gloam?.ready() && window.__gloam.state().place === "lamproom"; } catch (e) { return false; } }, start: (t) => t.key("w"), sound: "ctx", music: true, slow: true },
   // Neon Stack makes its rain, steps and alarm with Web Audio from the first press; Enter on the title card drops in.
   { id: "neon-stack", path: "/neon-stack/?seed=7", boot: () => { try { return !!window.__test?.hud && !document.querySelector("#title").hidden; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", slow: true },
+  // Stacko synthesises its effects and music with Web Audio; the first tap, on Start the run, makes the context.
+  { id: "stacko", path: "/stacko/", boot: () => { try { return !!window.SW && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
   { id: "arcade", path: "/?view=classic", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
   { id: "fall", path: "/fall/", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "wild", path: "/wild/", boot: () => document.querySelector("#title") && !document.querySelector("#title").hidden && !document.querySelector("#tpress").hidden, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
