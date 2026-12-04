@@ -7,7 +7,7 @@ import { createInput, createRng, isInPalette, PALETTES } from '../../public/hair
 import { ROOMS } from '../../public/hairline/engine/content/index.js';
 import { loadBuiltinRig, buildShapes, rasterize } from '../../public/hairline/engine/anim/index.js';
 import { coneGeom, beamLevel } from '../../public/hairline/engine/light/lightmath.js';
-import { createSideView, OUTLINE, LAMP, FAR_COLUMNS, WALL, FAR, MID, UNDER, SLAB, ORBS, MOTES, HERO_WARM, HERO_LINE, heroRamps, BAND, STAGE, SWING, SWING_COLORS, HURT, STUN, TOWER, DECK_BASE, PLATFORM_LIP, ORB_TONES, NEEDLE_LEN } from '../../public/hairline/engine/views/side.js';
+import { createSideView, PANEL, OUTLINE, LAMP, FAR_COLUMNS, WALL, FAR, MID, UNDER, SLAB, ORBS, MOTES, HERO_WARM, HERO_LINE, heroRamps, BAND, STAGE, SWING, SWING_COLORS, HURT, STUN, TOWER, DECK_BASE, PLATFORM_LIP, ORB_TONES, NEEDLE_LEN } from '../../public/hairline/engine/views/side.js';
 
 let n = 0;
 const ok = (m) => { n++; console.log('ok', m); };
@@ -388,42 +388,35 @@ const SY = 208, SX0 = 224, SX1 = 416;
 
 // ---------------------------------------------------------------------------------------------- round 5
 {
-  // Round 6 (was: four steps, radial round the beam, which read as discs). One vertical band of light stands
-  // under the lamp, so a row of the wall has three flat steps: wall, band, core. The ceiling band and the skirting
-  // are a fourth, darker step. Dither is only a checker 2 px wide at each step edge.
+  // Round 9 (the tile look; was round 6: one band with a 2 px dither edge): the wall is a grid of PANEL px panels.
+  // A panel is one flat step with a light top and left edge and a dark bottom and right seam. The light under the
+  // lamp is in whole panels: step 3 near the lamp, then 2, then 1. No dither, no disc, no round corner.
   assert.equal(WALL.length, 4);
   for (let i = 0; i < 4; i++) { assert.ok(isInPalette('B1', WALL[i])); if (i) assert.ok(lumOf(WALL[i]) > lumOf(WALL[i - 1]), 'wall steps go dark to light'); }
   const wallShapes = f.back.filter((r) => r.z < LAMP.beamZ);
   assert.ok(wallShapes.every((r) => WALL.includes(r.palette) && !r.ramp), 'the wall uses only its four flat steps');
-  assert.ok(!wallShapes.some((r) => r.type === 'circle' || (r.r || 0) > 0), 'no disc and no round corner on the wall');
-  const plain = wallShapes.filter((r) => !r.dither), dots = wallShapes.filter((r) => r.dither);
-  const wallAt = (x, y) => { let best = null; for (const r of plain) if (r.w > 1 && Math.abs(x - r.x) <= r.w / 2 && Math.abs(y - r.y) <= r.h / 2 && (!best || r.z > best.z)) best = r; return WALL.indexOf(best.palette); };
-  assert.ok(plain.filter((r) => r.w === 1).every((r) => r.palette === WALL[0] && Math.abs(r.x - LAMP.x) > BAND.w / 2 + 20), 'plate seams: 1 px, darkest step, none near the band');
-  assert.equal(BAND.x, LAMP.x, 'the band stands under the lamp');
-  assert.ok(BAND.core < BAND.w && BAND.w <= 240 && BAND.core >= 40);   // round 8: a wide glow, as anchor.jpg
-  for (let y = BAND.y0 + 2; y < BAND.y1 - 1; y += 5) {
-    const row = []; for (let x = 0; x < 640; x++) row.push(wallAt(x + 0.5, y + 0.5));
-    assert.deepEqual([...new Set(row)].sort(), [1, 2, 3], `row ${y}: three steps`);
-    let changes = 0; for (let x = 1; x < 640; x++) if (row[x] !== row[x - 1]) changes++;
-    assert.equal(changes, 4, `row ${y}: wall, band, core, band, wall`);
-    assert.equal(row[LAMP.x], 3); assert.equal(row[LAMP.x - BAND.core / 2 - 3], 2); assert.equal(row[LAMP.x + BAND.w / 2 + 3], 1);
-    for (let x = 0; x < 320; x++) assert.equal(row[x], row[639 - x], 'the band is the same on both sides of the lamp');
+  assert.ok(!wallShapes.some((r) => r.type === 'circle' || (r.r || 0) > 0 || r.dither), 'no disc, no round corner and no dither on the wall');
+  assert.equal(BAND.x, LAMP.x, 'the light stands under the lamp');
+  // One fill per run of panel columns with the same step; every column of a run has that step.
+  const runs = wallShapes.filter((r) => r.run);
+  assert.ok(runs.length >= 3 && runs.length <= 7, `${runs.length} runs of panels`);
+  for (const r of runs) for (let x = r.x - r.w / 2; x < r.x + r.w / 2; x += PANEL) {
+    const d = Math.abs(x + PANEL / 2 - LAMP.x), want = d < BAND.core / 2 ? 3 : d < BAND.w / 2 ? 2 : 1;
+    assert.equal(r.panel, want, `panel at ${x}: step ${r.panel}, want ${want}`);
+    assert.equal(r.palette, WALL[r.panel]);
+    // A dark seam on its right, and on a step under 3 a light edge on its left, the full height.
+    assert.ok(wallShapes.some((q) => q.seam === 'v' && q.x === x + PANEL - 0.5 && q.palette === WALL[r.panel - 1] && q.h === r.h), `seam right of the panel at ${x}`);
+    if (r.panel < 3) assert.ok(wallShapes.some((q) => q.edge === 'v' && q.x === x + 0.5 && q.palette === WALL[r.panel + 1]), `light edge left of the panel at ${x}`);
   }
-  // The band is vertical: a column has one step from the ceiling band to the skirting.
-  for (const x of [LAMP.x, LAMP.x + BAND.core / 2 + 10, 100]) assert.equal(new Set([20, 60, 100, 140, 180, 195].map((y) => wallAt(x, y))).size, 1, 'column ' + x + ' is one step');
-  assert.equal(wallAt(LAMP.x, 4), 0, 'dark ceiling band'); assert.equal(wallAt(LAMP.x, 215), 0, 'dark skirting'); assert.equal(wallAt(40, 4), 0);
-  // Dither (decision A4): only within 2 px outside each of the four step edges, in the lighter of the two steps.
-  assert.ok(dots.length >= 300, `${dots.length} dither pieces`);
-  const edges = [[BAND.w / 2, WALL[2]], [BAND.core / 2, WALL[3]]];
-  for (const r of dots) {
-    const e = edges.find(([half]) => Math.abs(Math.abs(r.x - LAMP.x) - half - 1) < 1e-9);
-    assert.ok(e && r.palette === e[1] && r.type === 'poly' && r.pts.length === 8 && r.pts.every((v) => Math.abs(v) <= 1.2) && r.y > BAND.y0 && r.y < BAND.y1, `dither piece at ${r.x},${r.y}`);
-  }
-  assert.equal(BAND.dither, 2, 'the dither band is 2 px wide');
+  // A dark seam under every row of panels, across each run.
+  const rowsN = Math.ceil((BAND.y1 - BAND.y0) / PANEL);
+  for (const r of runs) assert.equal(wallShapes.filter((q) => q.seam === 'h' && q.x === r.x && q.w === r.w).length, rowsN, 'a seam under each row');
+  assert.equal(new Set(runs.map((r) => r.panel)).size, 3, 'three steps of panel');
+  const body = runs;
   const cone = ROOMS.demo_side.lights.find((l) => l.kind === 'cone'), g = coneGeom(cone);
-  assert.ok((cone.length) * g.tan <= BAND.w / 2 + 4, 'the cone stays inside the band');
-  assert.equal(cone.ramp[0], WALL[3], 'the dim step of the cone is the core of the band: the cone fades into it at the stage');
-  ok(`back wall: one vertical band in three flat steps a row, ${dots.length} dither pieces at its four edges only`);
+  assert.ok((cone.length) * g.tan <= BAND.w / 2 + 4, 'the cone stays inside the lit panels');
+  assert.equal(cone.ramp[0], WALL[3], 'the dim step of the cone is the lit panel step: the cone fades into it at the stage');
+  ok(`back wall: ${body.length} runs of panels in three steps, a light edge and a dark seam each, no dither`);
 }
 
 {

@@ -104,7 +104,7 @@ const SY = 208, LX = 320, LY = 64;
   // The cone stands in the vertical band of the wall: the band's core shows on both sides of it at y 100, the
   // band outside the core, then the wall.
   assert.equal(f.main(LX + 25, 100), WALLS[3], 'the core of the band beside the cone');
-  assert.equal(f.main(LX - 60, 100), WALLS[2], 'the band beside its core');
+  assert.equal(f.main(LX - 80, 100), WALLS[2], 'the band beside its core');
   // Steps go up toward the axis: the level never drops on the way in.
   const level = (c) => BEAM.indexOf(c);
   let peak = -1;
@@ -200,38 +200,36 @@ const SY = 208, LX = 320, LY = 64;
   }
   ok(`depth: wall ${wallC}, far ${farC}, mid ${midC}, deck ${deckC}: four values in order`);
 
-  // Round 6 (changed): the wall has one vertical band of light under the lamp, in three flat steps a row (wall,
-  // band, core), and a darker ceiling band. Round 5 had a radial glow of four steps, which read as discs.
-  assert.equal(f.main(LX + 25, 100), WALLS[3], 'the core of the band');
-  assert.equal(f.main(LX - 60, 100), WALLS[2], 'the band');
+  // Round 9 (the tile look): the wall is a grid of 32 px panels. The panels near the lamp are lighter, in whole
+  // panels: core, band, wall. A panel has a light top and left edge and a dark bottom and right seam. No dither.
+  assert.equal(f.main(LX + 25, 100), WALLS[3], 'the core panels');
+  assert.equal(f.main(LX - 80, 100), WALLS[2], 'the band panels');
   assert.equal(f.main(80, 100), WALLS[1], 'the wall is a step darker at the side of the room');
   assert.equal(f.main(300, 6), WALLS[0], 'dark ceiling band');
   const wallSeen = new Set(); for (let i = 0; i < f.px.length; i += 4) { const h = '#' + [f.px[i], f.px[i + 1], f.px[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''); if (WALLS.includes(h)) wallSeen.add(h); }
   assert.equal(wallSeen.size, 4, 'all four wall steps are in the picture');
-  // The band is vertical: the same step down a column, at three places.
-  for (const [x, want] of [[LX - 60, WALLS[2]], [LX - 90, WALLS[2]], [LX - 40, WALLS[3]]]) for (const yy of [30, 60, 90]) assert.equal(f.main(x, yy), want, `column ${x} at y ${yy}`);
-  // Flat steps: a 16 x 16 block of wall has one main colour (no dither).
-  for (const [bx, by] of [[LX - 46, 96], [434, 96]]) {
+  // The light is vertical: the same step down a column of panels, at three places.
+  for (const [x, want] of [[LX - 80, WALLS[2]], [LX - 72, WALLS[2]], [LX - 40, WALLS[3]]]) for (const yy of [30, 60, 90]) assert.equal(f.main(x, yy), want, `column ${x} at y ${yy}`);
+  // Panels are flat: inside one, a 16 x 16 block is mostly one colour (a vent or a bolt may cross it).
+  for (const [bx, by] of [[LX - 60, 84], [436, 84]]) {
     const cnt = new Map();
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const c = f.at(bx + x, by + y); cnt.set(c, (cnt.get(c) || 0) + 1); }
-    assert.ok(Math.max(...cnt.values()) >= 224, `wall block at ${bx},${by}: ${[...cnt]}`);
+    assert.ok(Math.max(...cnt.values()) >= 200, `wall block at ${bx},${by}: ${[...cnt]}`);
   }
-  // Dither only in a narrow band (decision A4): the two columns outside the band edge are a checker of the wall
-  // and the band; the column inside is all band and the third column outside is all wall.
+  // The grid: at x 223 the dark seam of a wall panel, at 224 the light edge of a band panel, then flat band. Rows
+  // where a trace or a mote crosses are skipped. No checker: the edge is hard.
   {
-    const E = LX - 110;                    // the band starts at this column
-    let checker = 0, rows = 0;
-    for (let yy = 40; yy < 100; yy++) {
-      const a = f.at(E - 2, yy), b = f.at(E - 1, yy);
-      if (![WALLS[1], WALLS[2]].includes(a) || ![WALLS[1], WALLS[2]].includes(b)) continue;   // a trace or a mote crosses
+    let rows = 0;
+    for (let yy = 46; yy < 74; yy++) {
+      const a = f.at(221, yy), seam = f.at(223, yy), edge = f.at(224, yy), in2 = f.at(227, yy);
+      if (a !== WALLS[1] || in2 !== WALLS[2]) continue;
       rows++;
-      if (a !== b && f.at(E - 1, yy + 1) !== b) checker++;
-      assert.ok(f.at(E + 1, yy) !== WALLS[1], 'inside the band: no wall pixel');
-      assert.ok(f.at(E - 4, yy) !== WALLS[2], 'three px outside the band: no band pixel');
+      assert.equal(seam, WALLS[0], `the seam at row ${yy}`);
+      assert.equal(edge, WALLS[3], `the light edge at row ${yy}`);
     }
-    assert.ok(rows >= 40 && checker >= rows - 4, `checker rows at the band edge: ${checker} of ${rows}`);
+    assert.ok(rows >= 20, `${rows} rows across the panel edge`);
   }
-  ok('back wall: one vertical band, three flat steps a row, a 2 px checker at its edges');
+  ok('back wall: panels in three steps, with a light edge and a dark seam, no dither');
 
   // Glow clusters behind the deck edge on both sides of the stage, and motes in the air.
   const ORB = new Set(['#0b5a73', '#1596b8', '#1f5a66', '#2b7b86', '#3fe0ff']);   // round 6: three orb tones

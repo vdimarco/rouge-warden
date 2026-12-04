@@ -160,6 +160,14 @@ The user said the first per-room art was bad, and chose to redo all three side r
 - Source: `refs/locked/anchor.jpg` for the composition (a lit centre shaft, dark copper columns on a teal glow, orbs by the centre); the machines are from fab equipment (a dicing or scribe saw chuck, a wafer prober with a probe card). The method is the flat-colour layers of rounds 5 and 6; no outside rendering technique fit better.
 - How it is checked: `area.test` (each room has its own far layer, a lamp at x 320, its centre piece drawn, no platform in the beam, B1 and shared colours), `side.test` and `side.e2e` (the wall steps, the band, the value order far, wall, mid, level), and the pictures in `refs/round8/`.
 
+### D25. Round 9: the tile look (user: "make it more inspired by cavestort")
+The user asked for the side view to take more from Cave Story. We take its general traits and none of its art, names or levels: rooms that read as hand-built 16 px tiles, each block shaded by hand with a light top and left edge and a dark bottom and right edge, flat backgrounds of repeating dark panels, hard edges, no soft gradient.
+- **The back wall is a grid of 32 px panels** (`PANEL`). Each has a light top and left edge and a dark seam at the bottom and right, in the wall steps. Some carry two bolts or a vent, picked by a fixed hash. The light under the lamp is in whole panels: two steps lighter near the lamp, one step in the band. The 2 px dither edge of rounds 6 to 8 is gone. To stay in the shape budget, a run of same-step columns is one fill, and the seams are long lines.
+- **The level is tiled**: the deck face has a seam every 16 px (a dark line and a light line), the pillars have seams across them between the collars, and the platforms have a joint every 16 px.
+- Kept: the B1 palette, the teal wall, the copper far columns, the lamp over each centre piece, the orbs and the motes.
+- Source: the look of Cave Story (Pixel, 2004), studied as a game we know; a web search found no written breakdown of its tiles (community tile sheets and the cavestory.org resource reference are the nearest). The method is ours: flat shapes on the side view's layers.
+- How it is checked: `side.test` (runs of panels in three steps, a dark seam on the right of every panel and under every row, a light edge on panels under step 3, no dither, no round corner), `side.e2e` (the steps by pixel, the hard edge at x 223 to 224, the shape budget of 1400), and the pictures in `refs/round9/`.
+
 ## Engine layering
 
 ```

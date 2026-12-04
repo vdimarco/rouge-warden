@@ -49,7 +49,10 @@ export const LAMP = Object.freeze({ x: 320, y: 63, beamZ: -90 });
 export const WALL = Object.freeze(['#0c1c26', '#12303a', '#1a4350', '#1f5a66']);
 // The band of light on the back wall: one vertical band under the lamp, from the ceiling band to the skirting.
 // w: the band. core: its brighter middle. Each of the four step edges is a checker 2 px wide (DITHER).
-export const BAND = Object.freeze({ x: LAMP.x, w: 220, core: 100, y0: 12, y1: 197, dither: 2 });
+// Round 9: the light is in whole wall panels (PANEL px): panels whose middle is within core / 2 of the lamp are
+// step 3, within w / 2 step 2. y0 to y1 is the panelled part of the wall.
+export const BAND = Object.freeze({ x: LAMP.x, w: 220, core: 100, y0: 12, y1: 197, dither: 0 });
+export const PANEL = 32;
 // Far layer colours: copper seen through a lot of fluid, so it is close to the wall. Dark to light.
 // `band` is the one warm tone: a dark copper for the collars. All four are darker than the mid layer body.
 // Round 8 (anchor.jpg): the far machines are round copper columns in shade, darker and warmer than the teal wall.
@@ -451,37 +454,48 @@ export function createSideView() {
   }
 
   function buildBackdrop(out) {
-    // The back wall is as wide as the room: the wall step, with a darker ceiling band and skirting. One band of
-    // light stands under the lamp, from the ceiling band to the skirting: the band and its brighter core. So a
-    // row of the wall has three flat steps, and the picture has no disc. Each step edge is a checker 2 px wide
-    // (a narrow band of ordered dither, decision A4): one thin diagonal piece for every two rows.
-    // The lamp cone is drawn on the wall by the cone light, so every shape here has a z under LAMP.beamZ.
-    const RW = room.widthPx;
+    // Round 9 (inspired by the tile look of Cave Story, no art taken): the back wall is a grid of hand-shaded
+    // panels, PANEL px square. Each panel is one flat step with a 1 px light edge at the top and left and a 1 px dark
+    // seam at the bottom and right, so the grid reads like built tiles. Some panels carry a detail: two bolts, a
+    // vent or an inset plate, picked by a fixed hash so a room looks the same every time. The light under the lamp
+    // is in whole panels: the panels near the lamp are one or two steps lighter (BAND), with hard edges and no
+    // dither. The lamp cone is drawn on the wall by the cone light, so every shape here has a z under LAMP.beamZ.
+    const RW = room.widthPx, P = PANEL;
     flat(out, -8, -8, RW + 16, H + 16, WALL[1], -95);
-    const h = BAND.y1 - BAND.y0;
-    if (staged) {
-    flat(out, BAND.x - BAND.w / 2, BAND.y0, BAND.w, h, WALL[2], -94.8);
-    flat(out, BAND.x - BAND.core / 2, BAND.y0, BAND.core, h, WALL[3], -94.6);
-    for (const [half, hex] of [[BAND.w / 2, WALL[2]], [BAND.core / 2, WALL[3]]]) for (const d of [-1, 1]) {
-      // The two columns outside the edge are a checker: the lighter pixels are (near column, odd row) and (far
-      // column, even row). One thin piece covers such a pair of pixel centres and no other.
-      const near = d > 0 ? BAND.x + half : BAND.x - half - 1, far = near + d;      // the px columns
-      for (let y = BAND.y0; y < BAND.y1 - 1; y += 2) {
-        const ax = far + 0.5, ay = y + 0.5, bx = near + 0.5, by = y + 1.5, k = 0.3 * Math.SQRT1_2;
-        const ux = (bx - ax) * k, uy = (by - ay) * k;         // 0.3 px along the piece; (-uy, ux) is 0.3 px across
-        out.push({ type: 'poly', x: (ax + bx) / 2, y: y + 1, pts: [
-          ax - ux + uy - (ax + bx) / 2, -0.5 - uy - ux, bx + ux + uy - (ax + bx) / 2, 0.5 + uy - ux,
-          bx + ux - uy - (ax + bx) / 2, 0.5 + uy + ux, ax - ux - uy - (ax + bx) / 2, -0.5 - uy + ux,
-        ], palette: hex, normalMode: 'flat', z: -94.5, dither: true });
-      }
+    const hash = (x, y) => { let v = Math.imul(x * 374761393 + y * 668265263 + roomId.length * 2246822519, 1274126177); return ((v ^ (v >>> 13)) >>> 0) % 7; };
+    // One fill per run of panel columns with the same step, then the seams as long lines: few shapes.
+    const cols = [];
+    for (let tx = -1; tx * P < RW + 8; tx++) {
+      const d = Math.abs(tx * P + P / 2 - BAND.x);
+      cols.push({ x0: tx * P, step: !staged ? 1 : d < BAND.core / 2 ? 3 : d < BAND.w / 2 ? 2 : 1 });
     }
+    const rows = []; for (let y0 = BAND.y0; y0 < BAND.y1; y0 += P) rows.push({ y0, h: Math.min(P, BAND.y1 - y0) });
+    const H0 = BAND.y0, HH = BAND.y1 - BAND.y0;
+    for (let i = 0; i < cols.length;) {
+      let j = i; while (j + 1 < cols.length && cols[j + 1].step === cols[i].step) j++;
+      const st = cols[i].step, x0 = cols[i].x0, w = cols[j].x0 + P - x0, lo = WALL[st - 1], hi = WALL[Math.min(3, st + 1)];
+      flat(out, x0, H0, w, HH, WALL[st], -94.8, { panel: st, run: 1 });
+      for (const r of rows) {
+        flat(out, x0, r.y0 + r.h - 1, w, 1, lo, -94.7, { panel: st, seam: 'h' });
+        if (st < 3) flat(out, x0, r.y0, w, 1, hi, -94.7, { panel: st, edge: 'h' });
+      }
+      for (let k = i; k <= j; k++) {
+        flat(out, cols[k].x0 + P - 1, H0, 1, HH, lo, -94.7, { panel: st, seam: 'v' });
+        if (st < 3) flat(out, cols[k].x0, H0, 1, HH, hi, -94.65, { panel: st, edge: 'v' });
+      }
+      i = j + 1;
+    }
+    // Details on some panels: two bolts or a vent.
+    for (const c of cols) for (const r of rows) {
+      if (r.h < P) continue;
+      const k = hash(c.x0 / P, (r.y0 - H0) / P), lo = WALL[c.step - 1], x0 = c.x0, y0 = r.y0;
+      if (k === 0) { flat(out, x0 + 5, y0 + 5, 2, 2, lo, -94.6); flat(out, x0 + P - 7, y0 + P - 7, 2, 2, lo, -94.6); }
+      else if (k === 1) for (let i = 0; i < 3; i++) flat(out, x0 + 9, y0 + 11 + i * 4, P - 18, 1, lo, -94.6);
     }
     // The ceiling band and the skirting are the darkest step. A 1 px line of the wall step tops the skirting.
     flat(out, -8, -8, RW + 16, BAND.y0 + 8, WALL[0], -94.4);
     flat(out, -8, BAND.y1 + 1, RW + 16, 80, WALL[0], -94.2);
     flat(out, -8, BAND.y1, RW + 16, 1, WALL[1], -94.1);
-    // Wall plates: a 1 px seam in the darkest step, four in the room, none near the band.
-    for (const x of set.plates) flat(out, x, BAND.y0, 1, h, WALL[0], -94.2);
   }
 
   // Far layer piece: a flat-sided machine column with two collars and a dim lamp. One flat colour per face.
@@ -673,6 +687,12 @@ export function createSideView() {
           rivet(out, px + 6, cy + 6, LOOK.copper, tb - 1, 3); rivet(out, px + pw - 6, cy + 6, LOOK.copper, tb - 1, 3);
           rect(out, px, cy + 13, pw, 3, LOOK.copperLo, 5, 1, { mask: 'outline', material: 1 });   // the collar shades the pillar under it
         }
+        // Round 9: tile seams across the pillar between the collars, a dark line with a light line under it.
+        for (let y = 32; y < H; y += T) {
+          if ([18, 112, 198].some((cy) => y >= cy - 2 && y <= cy + 17) || (y > 50 && y < 96) || (y > 150 && y < 172)) continue;
+          rect(out, px + 1, y - 1, pw - 2, 1, LOOK.copperLo, 3, 0.5, { mask: 'outline', material: 1, seam: 1 });
+          rect(out, px + 1, y, pw - 2, 1, LOOK.copper, 6, 0.5, { mask: 'outline', material: 1, seam: 1 });
+        }
         lampWindow(out, px + pw / 2, 72, 10, 34, 4);
         lampWindow(out, px + pw / 2, 160, 4, 9, 4, 0.7);
         inset(out, px + 9, 134, 14, 10, 1);
@@ -691,6 +711,11 @@ export function createSideView() {
       rect(out, px, py + SLAB - 5, pw, 5, LOOK.copperLo, 5, 0, { mask: 'outline', material: 1 });
       rect(out, px, py + SLAB - 5, pw, 1, LOOK.copper, 3, 0, { mask: 'outline', material: 1 });
       for (let x = px + 12; x < px + pw - 4; x += 28) rivet(out, x, py + 8, LOOK.copper, 5, 0);
+      // Round 9: the deck is built of T px tiles. Each joint is a 1 px dark seam with a 1 px light edge after it.
+      for (let x = px + T; x < px + pw; x += T) {
+        rect(out, x - 1, py + 3, 1, SLAB - 8, LOOK.copperLo, 3, 0, { mask: 'outline', material: 1, seam: 1 });
+        rect(out, x, py + 3, 1, SLAB - 8, LOOK.copper, 6, 0, { mask: 'outline', material: 1, seam: 1 });
+      }
       buildUnder(out, px, px + pw, py + SLAB);
     }
     if (centre === 'chuck') centreChuck(out);
@@ -773,6 +798,7 @@ export function createSideView() {
       rect(out, px + 5, py + 7, pw - 10, 2, LOOK.cyan, 5, 7, { emissive: { color: CYAN, k: 0.8 } });
       for (const bx of [px + 2, px + pw - 5]) rect(out, bx, py + 7, 3, 4, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
       for (let x = px + 7; x < px + pw - 3; x += 12) rect(out, x, py + 3, 2, 1, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
+      for (let x = px + T; x < px + pw; x += T) rect(out, x - 1, py + 2, 1, 4, LOOK.copperLo, 4, 6, { mask: 'outline', material: 8, seam: 1 });
     }
     // The probe that hangs over the stage (the anchor has it at the top centre). It ends in a lamp shade.
     // The bulb is the mouth of the cone light in the room data (LAMP). All of it is in front of the beam.

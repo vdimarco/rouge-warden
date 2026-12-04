@@ -175,6 +175,7 @@ Review:
 - [x] 14.10 A8: the second key is earned the same way in the plan area
 - [x] 14.11 A8: SCRIBE LINE and TEST KEYS have their own background art
 - [x] 14.12 Round 8: the three side rooms redone against anchor.jpg: a teal wall glow, round copper far columns, a lamp over a centre piece in each room (stage drum, wafer chuck, probe station) (D24)
+- [x] 14.13 Round 9: the tile look, from the traits of Cave Story: a panelled back wall with hand-shaded edges, lit in whole panels, no dither; tile seams on the deck, pillars and platforms (D25)
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check
 - [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)
