@@ -176,8 +176,8 @@ The visitor moves to a zone at once. There are no motes or sparks, the edge hold
 - The 500,000 and 150,000-splat copies of the worlds are random picks, so they are softer than Marble's own small files.
 - The Atlas hall (5,000 credits) is no longer in the page. Its file is in the git history of this branch.
 
-## Screens measured from the splats, the console, the frame grid, and the PS1 look
+## Screens measured from the splats, the console, the frame grid
 - Screens: in a GPU Chrome, the page's test handle `hit(x, y)` raycasts a pixel into the world (Spark's `SplatMesh` takes a `Raycaster`). Four points inside each screen's corners give a plane: its centre, the screen's right along the top and bottom edges, the normal as right × up, and the plane offset as the median along the normal, which drops points that hit the wall behind. The glass size comes from the pixel box. Points agree within about 2 cm. The ASCII room has 14 cabinets on its walls (one was measured twice, so 13 are used); the Lab has 9 monitors, and two thin strips were left out.
 - The Lab console stands 1.4 m back from the desk. At 0.95 m the world smears: the capture has little of that corner, as the bare shots of four spots showed.
 - Frame grid: the frames sit on a cylinder 2.2 m round the visitor. They shrink in 2% steps until the grid, with its names, fits the part of the view between the top bar and the name card (in tangents of half the vertical field of view). No source fit this; it is plain projection.
-- PS1 look: adapted from the PS1 GPU's own output as psx-spx documents it ("GPU Dithering"): 15-bit colour, and the 4×4 offset table (-4 … +3) added to 8-bit colour before the low 3 bits are dropped. The scene draws into an sRGB render target about 360 lines high with nearest filtering; a full-screen pass encodes, dithers and quantizes. Motes are sized for the small target.
+- Look: the retro looks of `add-riftwalk-retro-look` (retro.js) draw every place, PS1 by default. A PS1 filter written in this change was dropped for them in the merge with main.

@@ -1,5 +1,5 @@
 // Gloam Downs: the gear, checked in node with no browser (public/lab/gloam-downs/gear.js, gear-play.js, run-save.js v4 and the hook
-// lines in run.js, moves.js and abilities.js; openspec/changes/gloam-downs-hub, Part C). Each block is a scenario of the change's spec:
+// lines in run.js, moves.js and abilities.js; openspec/changes/archive/2026-11-29-gloam-downs-hub, Part C). Each block is a scenario of the change's spec:
 //   Categories and slots: one item a slot, the old blade left on the ground;
 //   Gear grows with its colour: a Ward blade with Ward, the Lamp blade keeps its numbers;
 //   Blades: the Twin string, the Bell slam, a tap still cuts on a blade underfoot, the Hook blade's pull;

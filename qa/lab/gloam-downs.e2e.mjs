@@ -265,11 +265,12 @@ try {
     // a thumb on the left half drags up: the stick shows and the lamplighter walks away from the camera
     await touch('touchStart', [[100, 640]]);
     await touch('touchMove', [[100, 570]]);
-    assert(await p.isVisible('#stick'), 'the stick shows under the thumb');
+    assert(await p.evaluate(() => document.getElementById('stick').classList.contains('live')), 'the stick comes under the thumb');
     const b = await tick(p, 1, 'live');
     assert(Math.hypot(b.x - a.x, b.z - a.z) > 2, 'the stick moves the lamplighter');
     await touch('touchEnd');
-    assert(!(await p.isVisible('#stick')));
+    // the stick goes back to rest at the bottom left (openspec/changes/gloam-downs-touch)
+    assert(await p.isVisible('#stick') && !(await p.evaluate(() => document.getElementById('stick').classList.contains('live'))), 'the stick rests again');
     // the jump button
     const jb = await p.locator('#bJump').boundingBox();
     await touch('touchStart', [[jb.x + jb.width / 2, jb.y + jb.height / 2]]);

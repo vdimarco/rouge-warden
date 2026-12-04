@@ -139,7 +139,7 @@ export default {
 
 ## The Lamp-room: the hall between runs
 
-`lamproom` is the hall you walk through between runs (`HUB` in `bake.mjs` and in `public/lab/gloam-downs/save.js`; the change is `openspec/changes/gloam-downs-hub/`). It is not in the run's route, the Map or the explorer.
+`lamproom` is the hall you walk through between runs (`HUB` in `bake.mjs` and in `public/lab/gloam-downs/save.js`; the change is `openspec/changes/archive/2026-11-29-gloam-downs-hub/`). It is not in the run's route, the Map or the explorer.
 
 ```sh
 node games/gloam-downs/bake.mjs lamproom --check                            # bake the hall and check it
@@ -147,25 +147,37 @@ node games/gloam-downs/bake.mjs lamproom --check --preview --out /tmp/hall  # wi
 node games/gloam-downs/bake.mjs hub                                         # the same; `all` bakes the eight places and the hall
 ```
 
-- **The look.** A stone hall 14 m wide, lit by torches and the stations' own lamps, with no front wall, so the follow camera sees in (the cut-away room). A flagstone terrace with two braziers lies before the open front, so the foreground of that view is a lit floor and not the dark moor. The same stone, fire and painted look as the Sunken Gaol.
+- **The look.** A stone hall 14 m wide, lit by torches and the stations' own lamps (warm keys), with a cool fill from the moon over the open front. It has no front wall, so the follow camera sees in (the cut-away room). A flagstone terrace with two braziers lies before the open front. The same stone, fire and painted look as the Sunken Gaol.
+- **Its light** (`openspec/changes/archive/2026-11-30-gloam-downs-lamproom-alive/`, `...-gloam-downs-lamproom-fix/` and `openspec/changes/archive/2026-12-01-gloam-downs-lamproom-middle/`). A calm, dark floor of 1.5 m slabs with a worn strip from the mat to the run door. Warm pools under every lantern, sconce and fire (`poolAt` in the biome: a lamp baked into the floor's colours and a small emissive core), with dark floor between them. Walls are lit only by baked lamps, never by emissive discs, so the stone keeps its blocks. The run door is the landmark: a crown lamp over its arch, two cressets beside it, the widest pool before it, and a dark plank door whose planks and bands keep their own colour, with light in the gaps at its sides and under it. The Keeper's Lamp is a small cage lamp on the map table. No beam crosses over the hall: from the hall camera one drew as a flat band over the back stations. A lit way of four short dark wood posts, each with an amber lantern on its top and no arm over the path, lines the worn strip from the well to the map table, standing clear of the map table from the start view and on points of the walk map's grid (so each is a wall the lamplighter stops at), so the middle of the start view, the floor the camera frames past the lamplighter, has warm pools from lamps you can see and is no longer the darkest part of the view. A lamp road of four more posts leads out on the moor before the terrace. The lights' places are in `hub.js` (`LANTERNS`, `KEEPER`, `PATH_POSTS`, `ROAD`, `CRESSETS`), so the bake and `life.js` agree.
+- **Growth at room scale.** Six hall cressets (`hall:1` to `hall:6`) light as `hub.js` `kindledCount` reaches 1, 2, 3, 5, 7 and 10 (ware levels, kindled items past the start ones, patterns found, unlocks, keys and the Ember level; no new save field). The door's right jamb holds a tally, a group of five scratches for every five runs (`tally:1` to `tally:8`).
 - **The plan.** `public/lab/gloam-downs/hub.js` `STATIONS` holds each station's point, face and object. The biome reads it, so the bake and the page agree. Every station is within 6 m of the walk from the spawn to the run door, and any two are 3.2 m apart or more.
 - **Its marks.** `ctx.door(p)` marks the run door, and `ctx.mark('station', { id, at, face, obj })` marks each station. The hall has a spawn and a door, and no beacon or wisps. Its JSON keeps `beacon` as the door's point with no radius and no fire, so the page's beacon code passes it by.
 - **Growth objects.** `ctx.grow(id, fn)` draws one object into a range of splats of its own, after everything else glows. The JSON lists them in `grow: [{ id, first, n }]`. `hub.js` `growIds()` names every one (a ware's rings, a pattern's lamp, a pane's glass, an unlock's wick, a blade, an off-hand, a key, an elite's plaque, an Ember ring), and `shown(rs, id)` says when the save owns it. The page sets a range's density to 0 or back, as it does for a wisp.
-- **Its life and bed.** `life.js` `LIFE.lamproom` (dust at the lamps, embers, the well's water; no crows or gusts) and `beds.js` `BEDS.lamproom` (a room tone, a drip and the kiln's crackle).
+- **The blade rack** draws each blade from `public/lab/gloam-downs/blade-looks.js`, the shapes the lamplighter holds in a run and the ground shows, so the rack, the figure and a found blade agree. A change to a look there means baking the hall again.
+- **Its life and bed.** `life.js` `LIFE.lamproom`: dust at the lamps, embers, the well's water, a low warm haze, dust by the pane window, the lanterns, the Keeper's Lamp, the road's lamps as lamps of their own (halos and moths that brighten near; the hanging ones' cores sway on their chains), and glints at each station that wake while you stand at it; the lit way's lamps are `bare` (two small halo dabs close round the glass that stay amber and never grow, and no moths: their moths and pale halos drew as mint flecks in the middle of the view, and loose halo dabs as round amber discs near the camera); no crows or gusts. `beds.js` `BEDS.lamproom`: a room tone, the drip placed at the well and the crackle at the kiln, and the near voices of `NEAR.lamproom` (the bell's hum, the well's water, the kiln's roar, the fires at the front and over the door, the blade rack's chink), each heard only near it, placed by where you stand, and faded to silence over the last metre before its edge. `qa/arcade/quiet.mjs` has a `lab/gloam-downs-hall` entry for the hall.
 
 `--check` holds the hall to its own rules (`checkHub()` in `lib/check.mjs`), not to a place's:
 
 | Rule | Limit | Now |
 |---|---|---|
-| splats | 210,000 or fewer | 162,900 |
-| the hall's scenery | 160,000 or fewer | 151,482 |
-| growth objects | 46,000 or fewer | 4,334 (205 ranges) |
-| download (splats, walk map, JSON) | 0.40 MB or less | 0.397 MB |
-| walk file | 4 KB or less | 1.8 KB |
-| bake | 20 s or less | about 5 s |
-| start view | mean luminance 0.07 to 0.16, 0.3% bright or more | 0.114, 0.76% |
+| splats | 210,000 or fewer | 147,590 (147,179 before the lit way) |
+| the hall's scenery | 160,000 or fewer | 133,334 (132,927) |
+| growth objects | 46,000 or fewer | 7,017 (219 ranges) |
+| download (splats, walk map, JSON) | 0.42 MB or less | 0.416 MB (0.410; the lit way is paid for in part by coarser far moor the camera does not see; 4.3 KB left) |
+| walk file | 4 KB or less | 2.2 KB |
+| bake | 20 s or less | about 8 s |
+| start view | mean luminance 0.22 to 0.34 | 0.236 (0.223 before the lit way) |
+| bright pixels (over 0.55) | 0.3% to 8% | 1.43% (1.42%) |
+| near white (over 0.92) | 1% or fewer | 0.08% |
+| the flagstones in the start view | mean luminance 0.18 or more | 0.252 (0.202) |
+| the flagstones' warmth (red over blue) | 0.10 or more | 0.151 (0.128) |
+| the middle of the start view (`MID_BOX`: 0.25 to 0.75 wide, 0.4 to 0.6 high, less the lamplighter) | the frame's mean or more | 1.25 times (0.88 before the lit way) |
 
-It also checks that the start stands on the ground, that no reached cell is a trap, that the door and every station can be reached, that each station is within 6 m of the path, and that every growth id of `hub.js` is baked once and has splats. The five places of the downs and the Lattice still bake byte for byte as before.
+Why 0.42 MB: the light the player asked for costs splats (the cressets, the pools, the lamp road and the corner props), and the far moor was made coarser to pay part of it. The gzipped size jumps with small changes because of how the splat codec packs blocks of 2048 rows (`openspec/changes/archive/2026-11-30-gloam-downs-lamproom-fix/design.md` "The download"): measure with `--check` after every change, and prefer coarser thin props (fine iron bars cost about 5 bytes a splat). The hall is one fetch, cached after the first.
+
+`qa/lab/gloam-downs-hall-look.e2e.mjs` measures the start view from page shots: the door in frame at the six layouts with a bright crown over dark planks, the middle of the frame (the centre cell of a 5 by 5 grid) at least as bright as the frame and under 1.6 times it, the lit way's lanterns clear of the map table and with no mint flecks round them, the light toward the door, the warmth, a grown save's change, and reduced motion holding still.
+
+It also checks that the start stands on the ground, that no reached cell is a trap, that the door and every station can be reached, that each station is within 6 m of the path, and that every growth id of `hub.js` is baked once and has splats. The five places of the downs and the Lattice still bake byte for byte as before. The walk map changed a little on the floor in the light change (the coal, the wick bucket and the stools by the well), and again for the lit way's four posts, each a wall on its grid point (the walk file went from 2,217 to 2,262 bytes; the lamplighter stops 0.39 m from a post), with no path or station blocked.
 
 ## The combat run: zones, foes and the boss
 
@@ -199,6 +211,7 @@ These modules have no DOM unless the list says so, so the Node tests use them as
 - **`menu-scene.js`**: the title's slow drift over a place (`titleView(base, t, still)`); `play.js`'s camera does not change.
 - **`life.js`**: the places that live (`makeLife(world, meta, o)`): tufts, motes, fireflies, moths, crows and what falls, in a block of rows after the place's splats, at most 1,200 a place. Gusts, crows that lift, lamps that brighten, the hush near awake foes, and answers to the screens (`screen-hover`, `screen-pick`, `spark-take`, `pattern-kindled`, `beacon-lit`). No life dab uses the fire slots 34 to 37. With reduced motion it stands still. It emits `life-stir` on the bus. `?nolife` turns it off.
 - **`beds.js`** (Web Audio): a quiet bed per place under the music (`makeBeds(ctx, mix, o)`), with a swell on each gust and wings and caws at a flock. `run-sound.js` makes it with the run's sound; it ducks in a fight and stops in the boss fight and the Lamp-room.
+- **`blade-looks.js`**: each blade's own look (the Lamp blade's cleaver, the Hook blade, the Twin knives, the Bell maul) and each off-hand's on the ground, as shapes made into splats at load: on a `blade` bone that follows the right arm (the baked Lamp blade is moved onto it; the second knife rides the lantern arm), and in two slots a look stuck in the ground. The tier shows on the edge: amber on the tip, gold down the cutting edge, then the palest flame down both edges and the flats. On a cut's contact step `play.js` puts the tip on the cut's reach (`REACH`): the hand goes out, then the figure lunges, and only then does the `blade` bone stretch (at most 1.15 times on a plain string). Out of a swing a run's lamplighter carries the blade up over the right shoulder (`GUARD`). The explorer has no `blade` bone.
 - **`main.js`** wires them: `newRunner()` builds the fight with each place, `fightView()` hands the awake foes to the combat camera, and the `?test` hooks (`foes`, `wake`, `spawn`, `hold`, `out`, `notches`, `combat`, `draw({ time, pool })`, `layout`, `kill`, `toast`, `lamp`) let the checks set up each picture.
 
 ## Checks
@@ -215,6 +228,7 @@ These modules have no DOM unless the list says so, so the Node tests use them as
 - `node qa/lab/gloam-downs-zones.mjs`: the zones on the walk maps: the wake rule, the guard rule, the cap of 6, the pool slots, the routes, the Ironback walls and the beacon distances.
 - `node qa/lab/gloam-downs-bake-zones.mjs [place ...]`: each place baked with and without its zones into the system's temp folder, one bake at a time (about 1.5 minutes for all five).
 - `node qa/lab/gloam-downs-screens.test.mjs`: the title, the Lamp-room's shelves, the run recap and the grid move of the cards.
+- `node qa/lab/gloam-downs-blades.test.mjs`: each blade's tip against its reach on every cut, the two knives in two hands, the tier on the edge, the looks on the baked Gaol and on the ground, the pause card's Gear list and the hall's rack (`GLOAM_WORLDS=0` skips the baked place). With the site served, `node qa/lab/gloam-downs-blades.e2e.mjs` keeps the contact sheets under `SHOTS` and checks the Gear list at six layouts with keys and a pad.
 - `node qa/lab/gloam-downs-life.test.mjs`: each place's life, its count, its answers, the fire rule and reduced motion; it prints each place's count (`GLOAM_WORLDS=0` skips the baked places).
 - With the site served: `node qa/lab/gloam-downs-screens.e2e.mjs` (the title, the beacon card, the Lamp-room and the recap at six layouts with every input and reduced motion; `SHOTS=<dir>`, `ONLY=title,beacon,lamp,recap,layout,away,still`, `SIZES=844x390,...` for the layout part; it also checks the pause card, How to play, the map, the place's name and the lamplighter clear of the title, and the bed stopping under the game switcher; about 30 minutes), `node qa/lab/gloam-downs-screen-sound.e2e.mjs` (the screen cues rendered offline), `node qa/lab/gloam-downs-life.e2e.mjs` (life seen, crows, the hush, reduced motion, and life's own time with a gust in each timed block, with the frame time on and off as a gross check; `WARM`, `DRAWS` and `BLOCK` lower the counts, `SHOTS=<dir>` keeps a picture of each place), `node qa/lab/gloam-downs.e2e.mjs` (the explorer), `node qa/lab/gloam-downs-run.input.e2e.mjs` (the run's inputs and first cards), `node qa/lab/gloam-downs-run.lineup.e2e.mjs` (the pool and the figures), `node qa/lab/gloam-downs-run.fight.e2e.mjs` (a fight in four places and on a phone), `node qa/lab/gloam-downs-run.cards.e2e.mjs` (the HUD and every card at five layouts; `ONLY=keys|pad|layout`) `node qa/lab/gloam-downs-camera.e2e.mjs` (the cameras at five layouts) and `node qa/lab/gloam-downs-run.boss.e2e.mjs` (port 8831: the boss fight from the intro to the win card, reloads after the fall and on the win card, the boss bar at the five layouts, and boss files that fail; `ONLY=fight|layout|fail`). Each takes 1 to 7 minutes in software WebGL.
 

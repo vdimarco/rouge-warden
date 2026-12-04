@@ -1,0 +1,27 @@
+{
+  "name": "roll", "ticks": 24, "loop": false, "poseRate": 30, "angleUnit": "deg", "next": "IDLE",
+  "note": "refs/motion roll frames 1 (crouch lean), 3 (tuck), 4 and 5 (ball, inverted), 6 (unroll low), 8 (lunge out). 0.40 s total, i-frames 0.05 to 0.30 s (ticks 3 to 18). The ball turns about rig.pivot; its root offset puts the ball on the floor.",
+  "poses": {
+    "lean": { "root": [1, 4], "bones": { "pelvis": -52, "spine": 14, "head": -10, "armNear": 60, "foreNear": -60, "weapon": 150, "armFar": 30, "foreFar": -70 },
+      "ik": { "legNear": [6, 0], "legFar": [-5, 0] } },
+    "tuck": { "root": [-1.5, 7], "bones": { "pelvis": -125, "spine": 66, "head": 118, "thighNear": -60, "shinNear": 140, "footNear": 20, "thighFar": -50, "shinFar": 140, "footFar": 30,
+      "armNear": 120, "foreNear": -30, "weapon": -30, "armFar": 100, "foreFar": -90 } },
+    "low": { "root": [1, 5], "rootAngle": 360, "bones": { "pelvis": -58, "spine": 10, "head": -12, "armNear": 30, "foreNear": -20, "weapon": 6, "armFar": 110, "foreFar": -40 },
+      "ik": { "legNear": [7, 0], "legFar": [-5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "lean" },
+    { "t": 2, "pose": { "from": "tuck", "rootAngle": 20 }, "ease": "STEP" },
+    { "t": 18, "pose": { "from": "tuck", "rootAngle": 320 }, "ease": "LINEAR" },
+    { "t": 20, "pose": "low", "ease": "STEP" }
+  ],
+  "stance": [ { "chain": "legNear", "from": 20, "to": 24 } ],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "roll" },
+    { "t": 1, "type": "VFX", "vfx": "rollDust", "bone": "footFar" },
+    { "t": 3, "type": "IFRAME_ON" },
+    { "t": 17, "type": "CANCEL_OPEN", "mask": ["ATTACK", "JUMP"] },
+    { "t": 18, "type": "IFRAME_OFF" },
+    { "t": 20, "type": "CANCEL_OPEN", "mask": "ALL" }
+  ]
+}

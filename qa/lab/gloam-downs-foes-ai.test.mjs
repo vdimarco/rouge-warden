@@ -524,7 +524,7 @@ function pageFight(walk, { codes = 'SSSPMI', still = false, fx = {}, x = 0, z = 
     assert.equal(o.flashSteps, 3, `${o.hz} Hz: the flash lasts ${o.flashSteps} steps`);
     assert.equal(o.tintSteps, 3, `${o.hz} Hz: the tint lasts ${o.tintSteps} steps`);
     assert.equal(o.foeHp, 40);
-    assert.equal(o.hp, 84);
+    assert.equal(o.hp, 82); // the Gaol's hook ×1.15 (gloam-downs-walk-icons "Pacing with the walking blade")
   }
   pass('the hit flash and the hurt tint each last 3 steps (0.05 s) at 30 and at 144 frames a second', out);
 }

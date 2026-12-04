@@ -1,0 +1,17 @@
+{
+  "name": "walk",
+  "ticks": 24,
+  "loop": true,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "drive": "distance",
+  "stride": 14,
+  "blendIn": 2,
+  "note": "Scurry, distance-driven, 14 px per cycle. Diagonal leg pairs swing 35 degrees each way and the body bobs 1 px. No foot lock (legs are single bones).",
+  "poses": {
+    "a": { "root": [0,0], "bones": {"body": -3, "head": 12, "legBN": 125, "legFN": 50, "legBF": 60, "legFF": 112, "tail1": -170, "tail2": 30, "tail3": 40, "tail4": 50} },
+    "b": { "root": [0,-1], "bones": {"body": 3, "head": 16, "legBN": 60, "legFN": 112, "legBF": 125, "legFF": 50, "tail1": -156, "tail2": 40, "tail3": 50, "tail4": 60} }
+  },
+  "keys": [{"t": 0, "pose": "a", "ease": "LINEAR"},{"t": 12, "pose": "b", "ease": "LINEAR"}],
+  "events": [{"t": 0, "type": "FOOTSTEP", "foot": 1},{"t": 12, "type": "FOOTSTEP", "foot": 0}]
+}

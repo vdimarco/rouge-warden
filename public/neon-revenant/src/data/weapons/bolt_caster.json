@@ -1,0 +1,27 @@
+{
+  "id": "bolt_caster",
+  "name": "Bolt Caster",
+  "type": "shot",
+  "slot": "ranged",
+  "fire": "shot",
+  "note": "Lane ARSENAL. A crossbow that fires charge bolts (arsenal 'bolt'): the bolt sticks in the first enemy or wall it meets, blinks, and goes off after fuse s in a blast ('blast' attack, radius px). The impact itself is light. Charged: Cluster Volley, three bolts in a fan.",
+  "lore": "Foundry rivet guns, rebored. The charges were meant for welding shut the doors of people who could not pay rent.",
+  "crit": { "rule": "staggered", "mul": 1.5 },
+  "range": 300,
+  "aimConeDeg": 20,
+  "beamRamp": "flame",
+  "shotSound": "bolt_shot",
+  "recoil": 60,
+  "heatPerShot": 0.34,
+  "coolDelay": 0.5,
+  "coolRate": 0.5,
+  "overheatCoolRate": 0.6,
+  "critHeat": 2,
+  "shot": { "kind": "bolt", "speed": 560, "gravity": 90, "lift": 10, "life": 1.2, "size": 3, "fuse": 0.55, "radius": 38, "ramp": "flame" },
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 14, "damage": 8, "kind": "projectile", "knockX": 30, "knockY": 10, "breach": 8, "flags": ["PROJECTILE"], "boxes": [] }
+  ],
+  "blast": { "damage": 34, "kind": "heavy", "knockX": 200, "knockY": 150, "breach": 60, "flags": ["EXPLOSION"] },
+  "charged": { "anim": "SHOOT", "name": "Cluster Volley", "damage": 8, "kind": "projectile", "knockX": 30, "knockY": 10, "breach": 8, "flags": ["PROJECTILE"],
+    "shot": { "kind": "bolt", "speed": 600, "gravity": 90, "lift": 10, "life": 1.2, "size": 3, "fuse": 0.5, "radius": 38, "ramp": "flame", "count": 3, "spreadDeg": 18 }, "shake": 0.2 }
+}

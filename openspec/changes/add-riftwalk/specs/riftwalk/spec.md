@@ -67,13 +67,6 @@ The Lab world SHALL have a console: the computer on the desk to the left. The vi
 - **WHEN** the visitor is at the Lab console and presses ▶ three times
 - **THEN** the console shows the fourth Lab game, its name is on the card, and Play loads that game
 
-### Requirement: The PS1 look
-Riftwalk SHALL draw its worlds with a PlayStation look by default: the scene drawn small, about 360 lines high, and shown with hard square pixels, in 15-bit colour with the PS1's 4 by 4 ordered dither. A PS1 button in the top bar SHALL switch the look off and on, and the choice SHALL be kept for the next visit. `?look=clean` and `?look=ps1` SHALL set it for one visit. The page's buttons and cards SHALL stay sharp.
-
-#### Scenario: Switch the look
-- **WHEN** a first-time visitor opens Riftwalk, then presses the PS1 button
-- **THEN** the alley shows in chunky dithered pixels first, then in its full sharpness, and the next visit opens without the PS1 look
-
 ### Requirement: Controls for mouse, keys and touch
 The visitor SHALL look by dragging the view, and a drag SHALL NOT open a door or launch a game. The lit door or frame in the middle of the view SHALL be named in a card, and Enter, Space and the Go or Play button SHALL use it. The left and right arrow keys and the ◀ and ▶ buttons SHALL turn the view to the next door in the alley, or to the next frame or the way back in a world. A door that the visitor sees from behind SHALL NOT be a stop and SHALL NOT be named. A tap or a click on the ground SHALL walk the visitor to that spot, with a ring of light on the spot, and SHALL NOT open a door. W A S D SHALL walk the visitor along the two streets of the alley and SHALL NOT take them through a building. Every on-screen button SHALL be at least 44 px on its shorter side.
 

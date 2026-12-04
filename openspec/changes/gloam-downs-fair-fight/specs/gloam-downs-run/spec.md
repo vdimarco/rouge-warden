@@ -159,7 +159,7 @@ At load, each foe's health SHALL be ×(1 + 0.03 s) and its damage ×(1 + 0.015 s
 
 #### Scenario: Eight sparks
 - **WHEN** a run with 8 sparks loads The Fen at Ember 0, depth 2
-- **THEN** a Snuffer has 137 health (50 × 1.3 × 1.7 × 1.24, rounded) and its hook deals 39 (16 × 1.25 × 1.72 × 1.12, rounded). Check: Node test `gloam-downs-fair.test.mjs`.
+- **THEN** a Snuffer has 137 health (50 × 1.3 × 1.7 × 1.24, rounded) and its hook deals 41 (16 × 1.25 × 1.85 × 1.12, rounded). Check: Node test `gloam-downs-fair.test.mjs`.
 
 #### Scenario: A spark is worth it
 - **WHEN** the Node test compares a run before and after one Flame spark, and one Ward spark, at each depth
@@ -242,18 +242,18 @@ At Ember 0, foes SHALL deal 25% more damage than their base numbers and have 30%
 
 #### Scenario: A Snuffer's hook
 - **WHEN** at Ember 0 a Snuffer's hook lands on a lamplighter with no roll in the run's first place
-- **THEN** it deals 20 (16 × 1.25). Check: Node test `gloam-downs-foes.test.mjs`.
+- **THEN** it deals 23 (16 × 1.25 × 1.15, the first place's factor in "Harder later places"; 20 before that factor). Check: Node test `gloam-downs-foes.test.mjs`.
 
 ### Requirement: Harder later places
-At place depth d (the run's first place 0, Barrow Crown 4), foes SHALL deal ×1, ×1.45, ×1.72, ×2.3 and ×2.05 damage and have ×(1 + 0.35 d) health, on top of the Ember 0 factors and "Foe growth with sparks". Later places SHALL bring new foe kinds from their pools, more foes ("More foes before more damage") and a second melee token before more damage. The Reeve SHALL have 5% more health a spark.
+At place depth d (the run's first place 0, Barrow Crown 4), foes SHALL deal ×1.15, ×2, ×1.85, ×2.25 and ×2 damage (retuned by gloam-downs-walk-icons, as walking with the blade made the first places nearly free) and have ×(1 + 0.35 d) health, on top of the Ember 0 factors and "Foe growth with sparks". Later places SHALL bring new foe kinds from their pools, more foes ("More foes before more damage") and a second melee token before more damage. The Reeve SHALL have 5% more health a spark.
 
 #### Scenario: The Crow Wall
 - **WHEN** at Ember 0 with no spark, a Snuffer in The Crow Wall hooks a lamplighter with no roll
-- **THEN** it has 88 health and the hook deals 29 (16 × 1.25 × 1.45, rounded). Check: Node test `gloam-downs-foes.test.mjs`.
+- **THEN** it has 88 health and the hook deals 40 (16 × 1.25 × 2). Check: Node test `gloam-downs-foes.test.mjs`.
 
 #### Scenario: Barrow Crown
 - **WHEN** a run with no spark reaches Barrow Crown at Ember 0
-- **THEN** a hook deals 41 (16 × 1.25 × 2.05, rounded), so a lamplighter with 100 health takes 3 hooks or more to go down, and a Snuffer has 156 health (50 × 1.3 × 2.4). Check: Node test `gloam-downs-foes.test.mjs`.
+- **THEN** a hook deals 40 (16 × 1.25 × 2), so a lamplighter with 100 health takes 3 hooks or more to go down, and a Snuffer has 156 health (50 × 1.3 × 2.4). Check: Node test `gloam-downs-foes.test.mjs`.
 
 #### Scenario: The table
 - **WHEN** `node qa/lab/gloam-downs-bot.mjs` starts

@@ -1,0 +1,45 @@
+{
+  "id": "gravity_well",
+  "name": "Gravity Well",
+  "type": "well",
+  "slot": "skill",
+  "lore": "A lift counterweight core with the governor pulled. Everything wants to visit.",
+  "energyCost": 2,
+  "cooldown": 10,
+  "ramp": "neon_purple",
+  "sound": "well_throw",
+  "travel": 170,
+  "travelTime": 0.45,
+  "lifeTime": 2.4,
+  "radius": 78,
+  "pull": 130,
+  "tickEvery": 18,
+  "blastRadius": 46,
+  "attacks": [
+    {
+      "damage": 10,
+      "kind": "light",
+      "knockX": 0,
+      "knockY": 0,
+      "breach": 6,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "flags": [
+        "NO_KNOCKBACK"
+      ]
+    }
+  ],
+  "blast": {
+    "damage": 46,
+    "kind": "heavy",
+    "knockX": 60,
+    "knockY": 240,
+    "breach": 60,
+    "stun": 34,
+    "flags": [
+      "EXPLOSION"
+    ]
+  }
+}

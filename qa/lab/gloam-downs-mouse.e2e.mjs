@@ -1,13 +1,15 @@
 // Gloam Downs' mouse in a real browser (public/lab/gloam-downs/), on software WebGL 2. Headless Chromium grants the Pointer Lock API, so
 // the page takes the mouse for real and the moves come with movementX and movementY; the fallback is a page whose canvas has no
-// requestPointerLock (an init script takes it away).
+// requestPointerLock (an init script takes it away). Mouse lock is off by default (gloam-downs-calm-camera); every page here turns it on
+// first (localStorage), so the lock is what is tested. gloam-downs-camera-calm.e2e.mjs checks the default.
 //   In a run at 1280x720: the hint shows while the mouse is free, Begin the run takes it, a move turns the view with no button, a left
 //   click attacks and does not turn, a right click rolls, Escape frees it and opens the pause panel, Resume takes it again; when the
-//   browser refuses the mouse once, the hint says to drag with the right button, a click on the view still swings, and the page takes
-//   the mouse after the wait; the pause key and the Lamp-room free it, and in 5 s of running past a foe with the mouse taken the view does not turn by itself.
+//   browser refuses the mouse once, the hint says to drag with the right button, a click on the view still swings, the page never asks
+//   again by itself, and a click after the wait takes the mouse; the pause key and the Lamp-room free it, and in 5 s of running past a foe with the mouse taken the view does not turn by itself.
 //   In the explorer: Walk takes the mouse, Escape frees it and the hint shows, the click that takes it jumps as well, and so does the
 //   next left click. (gloam-downs-clicks.e2e.mjs clicks every button and the view with the lock granted, refused and missing.)
-//   The fallback: the controls say to drag with the right button, the right drag turns the view, and a left click attacks only.
+//   The fallback: the controls say to drag with the right button, the hint gives the drag, the right drag turns the view, and a left
+//   drag attacks and turns it too.
 //   The Gaol's torn cell at 1280x720 and 390x844: at 8 yaws of the mouse the picture turns with it and forward moves the figure up the screen.
 // The page runs with ?test: the game is stepped by __gloam.tick(), because software WebGL takes about a second a frame.
 // Needs the site served: python3 -m http.server 8765 --bind 0.0.0.0 --directory public
@@ -28,6 +30,7 @@ const browser = await chromium.launch({ executablePath, args: GL });
 async function open(ctxOpts, query, init) {
   const ctx = await browser.newContext(ctxOpts);
   await ctx.route('**/api/**', r => r.fulfill({ status: 204, body: '' }));
+  await ctx.addInitScript(() => { try { localStorage.setItem('gloam-downs-mouse-lock', '1'); } catch { /* no storage */ } });
   if (init) await ctx.addInitScript(init);
   if (process.env.DEBUG) await ctx.addInitScript(() => { document.addEventListener('pointerlockerror', () => console.log('LOCKERROR')); const o = Element.prototype.requestPointerLock; if (o) Element.prototype.requestPointerLock = function (x) { console.log('REQ', JSON.stringify(x), navigator.userActivation?.isActive); const r = o.call(this, x); r?.catch?.(e => console.log('REJECT', e.name, e.message)); return r; }; document.addEventListener('pointerlockchange', () => console.log('CHANGE', !!document.pointerLockElement)); });
   const page = await ctx.newPage();
@@ -137,10 +140,13 @@ try {
     await tick(page, 0.8, 'live');
     assert(await hits(page) > before, 'a click in the wait swings at the post');
     assert.notEqual((await run(page)).move, 'roll', 'and does not roll');
-    // when the wait is over the page asks again by itself, and takes the mouse
+    // when the wait is over the page does not ask by itself (gloam-downs-calm-camera); the next click on the view takes the mouse
     await page.waitForTimeout(1500);
     await settle(page);
-    assert(await locked(page), 'after the wait the page takes the mouse');
+    assert(!(await locked(page)), 'after the wait the page does not take the mouse by itself');
+    await page.mouse.click(640, 300);
+    await settle(page);
+    assert(await locked(page), 'a click on the view after the wait takes the mouse');
     await tick(page, 0.05, 'live');
     assert(!(await state(page)).mouse.hint, 'and the hint hides');
     // the pause key frees it so the card's buttons can be clicked; so does the Lamp-room
@@ -209,7 +215,7 @@ try {
     assert.equal((await state(page)).mode, 'play', 'in the explorer the walk goes on');
     await tick(page, 0.05, 'live');
     assert(await page.isVisible('#mouseHint'), 'the hint shows while the mouse is free');
-    assert.equal(await page.textContent('#mouseHint'), 'Click to look with the mouse');
+    assert.equal(await page.textContent('#mouseHint'), 'Click to look with the mouse, or hold the right button and drag');
     await G(page, () => window.__gloam.draw());
     await shot(page, 'hint-1280');
     const hb = await page.locator('#mouseHint').boundingBox();
@@ -243,7 +249,7 @@ try {
     await settle(page);
     assert(!(await locked(page)), 'with no pointer lock the mouse stays free');
     await tick(page, 0.05, 'live');
-    assert(!(await page.isVisible('#mouseHint')), 'and the hint does not show');
+    assert(await page.isVisible('#mouseHint') && (await page.textContent('#mouseHint')) === 'Hold the right button and drag to look', 'and the hint gives the drag');
     // a move with no button does not turn the view
     let yaw0 = (await state(page)).cam.yaw;
     await page.mouse.move(640, 300); await page.mouse.move(540, 300, { steps: 4 });
@@ -257,7 +263,9 @@ try {
     await page.mouse.up();
     await tick(page, 0.8, 'live');
     assert((await hits(page)) >= 1, 'a left click attacks');
-    assert.equal((await state(page)).cam.yaw, yaw0, 'a left drag does not turn the view');
+    const yawL = (await state(page)).cam.yaw;
+    assert(Math.abs(yawL - yaw0) > 0.1, `a left drag turns the view too (${yaw0} to ${yawL})`);
+    yaw0 = yawL;
     // a right drag turns the view and does not swing
     const h0 = await hits(page);
     await page.mouse.move(640, 300); await page.mouse.down({ button: 'right' }); await page.mouse.move(520, 300, { steps: 4 }); await page.mouse.up({ button: 'right' });
@@ -266,7 +274,7 @@ try {
     assert(yaw1 < yaw0 - 0.3 || yaw1 > yaw0 + 0.3, `a right drag turns the view (${yaw0} to ${yaw1})`);
     assert.equal(await hits(page), h0, 'and does not swing');
     assert.notEqual((await run(page)).move, 'roll', 'and does not roll');
-    pass('the fallback: a right drag turns the view, a left click attacks only, and a move with no button does nothing', { turn: +(yaw1 - yaw0).toFixed(3) });
+    pass('the fallback: a right drag turns the view, a left drag attacks and turns it, and a move with no button does nothing', { turn: +(yaw1 - yaw0).toFixed(3) });
     if (errors.length) throw new Error(errors.join('\n'));
     await ctx.close();
   }
@@ -278,7 +286,7 @@ try {
     assert(!(await page.isVisible('#mouseHint')), 'no mouse hint on a touch screen');
     await page.tap('#bMap');
     assert.equal((await run(page)).mode, 'pause');
-    assert.match(await page.textContent('#pauseControls'), /Drag on the left half to move/);
+    assert.match(await page.textContent('#pauseControls'), /Drag on the left half to move \(low on an upright phone\), and anywhere else to look/);
     await shot(page, 'pause-390');
     pass('a phone: no mouse hint, and the pause panel shows the touch controls');
     if (errors.length) throw new Error(errors.join('\n'));

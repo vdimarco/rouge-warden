@@ -1,4 +1,4 @@
-// Gloam Downs: the Lamp-room's cards at the six layouts (openspec/changes/gloam-downs-hub "Decision 6"), on software WebGL 2:
+// Gloam Downs: the Lamp-room's cards at the six layouts (openspec/changes/archive/2026-11-29-gloam-downs-hub "Decision 6"), on software WebGL 2:
 //   at 320x640, 390x844, 360x640, 844x390 (touch), 800x600 and 1280x720 (mouse): the use prompt, three station cards (the lamp shelf,
 //   the kiln, the map table) and the quick list: a bottom sheet of 55% of the height or less on an upright phone, a side sheet of 45%
 //   of the width or less on a landscape phone, beside the station elsewhere and never over it; inside the screen, under the Lab bar,

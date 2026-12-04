@@ -1,0 +1,15 @@
+{
+  "name": "walk",
+  "ticks": 64,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"a":{"root":[0,2],"bones":{"torso":12,"head":-8,"armFar":80,"foreFar":24,"armNear":98,"foreNear":-28,"boom":-27,"jib":90,"claw":90},"ik":{"legNear":[-24,-6],"legFar":[24,-6]}},"b":{"root":[0,-1],"bones":{"torso":9,"head":-8,"armFar":66,"foreFar":24,"armNear":112,"foreNear":-28,"boom":-30,"jib":90,"claw":90},"ik":{"legNear":[-2,-14],"legFar":[4,-6]}},"c":{"root":[0,2],"bones":{"torso":12,"head":-8,"armFar":52,"foreFar":24,"armNear":126,"foreNear":-28,"boom":-33,"jib":90,"claw":90},"ik":{"legNear":[14,-6],"legFar":[-12,-6]}},"d":{"root":[0,-1],"bones":{"torso":9,"head":-8,"armFar":66,"foreFar":24,"armNear":112,"foreNear":-28,"boom":-30,"jib":90,"claw":90},"ik":{"legNear":[-6,-6],"legFar":[4,-15]}}},
+  "keys": [
+    {"t":0,"pose":"a","hold":4},
+    {"t":16,"pose":"b"},
+    {"t":32,"pose":"c","hold":4},
+    {"t":48,"pose":"d"}
+  ],
+  "events": [{"t":0,"type":"FOOTSTEP","foot":"far"},{"t":32,"type":"FOOTSTEP","foot":"near"}]
+}

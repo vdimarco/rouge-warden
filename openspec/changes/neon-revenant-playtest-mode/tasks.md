@@ -1,0 +1,3 @@
+- [x] Recorder script, loaded by the game page, inert without `playtest`
+- [x] Headless check of both visits, desktop and phone sizes
+- [ ] Tried on a real phone, including voice

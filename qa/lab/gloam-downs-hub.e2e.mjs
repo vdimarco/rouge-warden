@@ -1,5 +1,5 @@
 // Gloam Downs: the Lamp-room as a place in a real browser (public/lab/gloam-downs/?run&test&hall), on software WebGL 2
-// (openspec/changes/gloam-downs-hub, the hub builder's part):
+// (openspec/changes/archive/2026-11-29-gloam-downs-hub, the hub builder's part):
 //   keys: walk to a station with W, its prompt "E Use" shows, E opens its card beside it, the arrows and Enter buy, the hall lights the
 //     ware's ring, Escape closes; held S walks away from a card; Tab opens the quick list with the nine headings; the run door begins the
 //     run when walked into;
@@ -9,13 +9,16 @@
 //   touch: the Use button opens the card as a bottom sheet; the close button shuts it; the List button opens the quick list;
 //   the ability post: two abilities tried, the post takes hits, the cooldowns run at a quarter;
 //   the shrine: at a beacon, "Go to the shrine" opens the tabs beside the beacon, and Back to the beacon goes back;
+//   the hall's light: the spawn view's luminance, bright and near white pixels, and the flagstones' luminance and warmth (bake.mjs
+//     --check's numbers, on the page's picture);
 //   the phone load: the hall loads cold within 4.0 s and warm within 1.5 s with the network at 1.6 Mbit/s, 150 ms, and the CPU 4x slow.
 // Needs this tree served:   python3 -m http.server 8951 --bind 127.0.0.1 --directory public
-// Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-hub.e2e.mjs   (SITE_URL, SHOTS=<dir>, ONLY=keys,pad,mouse,touch,post,shrine,load)
+// Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-hub.e2e.mjs   (SITE_URL, SHOTS=<dir>, ONLY=keys,pad,mouse,touch,post,shrine,light,load)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
+import { lumaStats, floorLuma } from '../../games/gloam-downs/lib/check.mjs';
 const { chromium } = createRequire(new URL('../browser/x.mjs', import.meta.url))('playwright');
 const SITE = (process.env.SITE_URL || 'http://127.0.0.1:8951').replace(/\/$/, '');
 const SHOTS = process.env.SHOTS, ONLY = process.env.ONLY;
@@ -190,14 +193,15 @@ try {
     // a click outside the card shuts it
     await page.mouse.click(60, 600);
     assert.equal(await mode(page), 'play');
-    // a click on a station within 3 m: the well, from 2 m
-    await before(page, 'well', 2);
+    // a click on a station within 3 m: the well, from 2.8 m (past USE.r; the card must stay open, so USE.shut is past USE.click)
+    await before(page, 'well', 2.8);
     const st = (await hall(page)).stations.find(s => s.id === 'well');
     const p = await G(page, s => window.__gloam.project([s.obj[0], s.y + 1.2, s.obj[1]]), st);
     await G(page, () => window.__gloam.release());
     await page.waitForFunction(() => !window.__gloam.state().mouse.locked);
     await G(page, () => window.__gloam.draw());
     await page.mouse.click(p[0], p[1]);
+    await page.waitForTimeout(400);
     assert.deepEqual([await mode(page), (await hall(page)).station], ['station', 'well']);
     assert.match(await page.textContent('#wellRecap'), /Banked: 0 glim/);
     await page.click('#bLampClose');
@@ -208,7 +212,7 @@ try {
     await page.click('#bList');
     assert((await hall(page)).quick);
     assert.deepEqual(errors, []);
-    pass('mouse: a click on the prompt opens the kiln, a click outside shuts it, a click on the well from 2 m opens it, the close button and the List button');
+    pass('mouse: a click on the prompt opens the kiln, a click outside shuts it, a click on the well from 2.8 m opens it and it stays open, the close button and the List button');
     await ctx.close();
   }
   if (part('touch')) {
@@ -304,6 +308,45 @@ try {
     assert.deepEqual(errs, []);
     pass('the shrine: "Go to the shrine" opens three tabs beside the beacon, a tap, Left and Right, LB and RB switch them, Back to the beacon goes back');
     await c2.close();
+  }
+  /* the hall's light in the page (design.md "Hall light"), the numbers bake.mjs --check holds on its own picture measured here on the
+     page's: the spawn view at a phone and a desktop size, the picture's mean luminance, its bright and near white pixels, and the
+     flagstones' luminance and warmth (red over blue) in the floor box. The page draws the HUD over the picture and frames the hall a
+     little differently, so the ranges are a little wider than the bake's */
+  if (part('light')) {
+    const got = {};
+    for (const [w, h] of [[390, 844], [1280, 720]]) {
+      const { ctx, page, errors } = await open(w < 700 ? { viewport: { width: w, height: h }, ...TOUCH } : { viewport: { width: w, height: h } });
+      await tick(page, 3.6, {});
+      await G(page, () => window.__gloam.draw());
+      const png = await page.screenshot();
+      if (SHOTS) fs.writeFileSync(`${SHOTS}/light-${w}x${h}.png`, png);
+      const b64 = await G(page, async src => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data, rgb = new Uint8Array((d.length / 4) * 3);
+        for (let i = 0, j = 0; i < d.length; i += 4) { rgb[j++] = d[i]; rgb[j++] = d[i + 1]; rgb[j++] = d[i + 2]; }
+        let bin = '';
+        for (let i = 0; i < rgb.length; i += 32768) bin += String.fromCharCode.apply(null, rgb.subarray(i, i + 32768));
+        return { w: c.width, h: c.height, data: btoa(bin) };
+      }, `data:image/png;base64,${png.toString('base64')}`);
+      const frame = { w: b64.w, h: b64.h, rgb: new Uint8Array(Buffer.from(b64.data, 'base64')) };
+      const L = lumaStats(frame), F = floorLuma(frame);
+      got[`${w}x${h}`] = { mean: +L.mean.toFixed(3), bright: +(L.bright * 100).toFixed(2), white: +(L.white * 100).toFixed(2), floor: +F.mean.toFixed(3), warm: +F.warm.toFixed(3) };
+      assert(L.mean >= 0.18 && L.mean <= 0.4, `${w}x${h}: a lit room, mean luminance ${L.mean.toFixed(3)} in 0.18..0.40`);
+      assert(L.bright >= 0.002 && L.bright <= 0.1, `${w}x${h}: bright accents ${(L.bright * 100).toFixed(2)}% in 0.2%..10%`);
+      assert(L.white <= 0.02, `${w}x${h}: nothing blown out, ${(L.white * 100).toFixed(2)}% near white`);
+      assert(F.mean >= 0.15, `${w}x${h}: the flagstones read, ${F.mean.toFixed(3)}`);
+      assert(F.warm >= 0.08, `${w}x${h}: the flagstones warm, red over blue ${F.warm.toFixed(3)} (>= 0.08)`);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    pass('the hall\'s light in the page: lit, bright accents, nothing blown out, the flagstones readable and warm, at 390x844 and 1280x720', got);
   }
   if (part('load')) {
     const times = {};

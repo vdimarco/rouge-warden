@@ -189,7 +189,10 @@ try {
           const r = R(b);
           if (Math.min(r.width, r.height) < 44) out.push(`${b.id} is ${r.width}`);
           if (!inside(r)) out.push(`${b.id} outside the screen`);
-          for (const o of [...others, ...abs.filter(x => x !== b)]) if (over(r, R(o))) out.push(`${b.id} over ${o.id}`);
+          // the touch buttons are round (gloam-downs-touch: on a thumb arc their boxes may meet across a diagonal): two buttons overlap
+          // when their circles do; the HUD and the tools are boxes
+          const disc = (p, q) => Math.hypot(p.left + p.width / 2 - q.left - q.width / 2, p.top + p.height / 2 - q.top - q.height / 2) < (p.width + q.width) / 2 - 0.5;
+          for (const o of [...others, ...abs.filter(x => x !== b)]) if (/^b[A-Z]/.test(o.id) ? disc(r, R(o)) : over(r, R(o))) out.push(`${b.id} over ${o.id}`);
         }
         // the gear row shows on touch too, with no keys on its tiles (the buttons carry the marks)
         if (document.querySelector('#gear kbd')) out.push('keys on the gear row on touch');

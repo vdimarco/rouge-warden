@@ -1,0 +1,23 @@
+{
+  "name": "windup",
+  "ticks": 30,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "ATTACK1",
+  "note": "Telegraph (light, 0.5 s): drops into a braced stance and levels the rifle. Reached in 6 ticks, held. TELEGRAPH_ON carries bone weapon and shape line: draw the laser sight from attach muzzle along the weapon bone for the whole wind-up.",
+  "poses": {
+    "ready": {
+      "root": [0,1],
+      "bones": { "pelvis": -86, "spine": 5, "head": -4, "armNear": 58, "foreNear": -84, "weapon": 0, "armFar": 22, "foreFar": -24 },
+      "ik": { "legNear": [5.5,-1.5], "legFar": [-4.5,-1.5] }
+    },
+    "aim": {
+      "root": [-0.5,2.6],
+      "bones": { "pelvis": -80, "spine": 8, "head": -6, "armNear": 52, "foreNear": -78, "weapon": 0, "armFar": 18, "foreFar": -18 },
+      "ik": { "legNear": [6.5,-1.5], "legFar": [-5.5,-1.5] }
+    }
+  },
+  "keys": [{"t": 0, "pose": "ready"},{"t": 6, "pose": "aim", "ease": "OUT", "hold": 24}],
+  "events": [{"t": 0, "type": "TELEGRAPH_ON", "bone": "weapon", "shape": "line"},{"t": 0, "type": "SFX", "sound": "enemy_alert"}]
+}

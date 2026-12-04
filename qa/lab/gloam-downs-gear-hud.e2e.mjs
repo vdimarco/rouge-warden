@@ -1,4 +1,4 @@
-// Gloam Downs' gear on the HUD in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/gloam-downs-hub,
+// Gloam Downs' gear on the HUD in a real browser (public/lab/gloam-downs/?run&test), on software WebGL 2 (openspec/changes/archive/2026-11-29-gloam-downs-hub,
 // Part C "The HUD by category"):
 //   the row by category: a bright Hook blade with Smouldering, the Buckler, Lantern bomb and nothing in slot 2 show a blade tile with a
 //     Flame edge and one pip, a shield tile with a Ward edge, a lamp tile and a dashed empty tile, and the label names each;
@@ -7,7 +7,7 @@
 //     ability (and Off-hand, once the hub builder's #bOff is there) buttons are 44 px or more with their marks;
 //   read on a grey screen: with the page in greyscale, each colour keeps its own corner shape and each tier its own pips;
 //   the compare toast: at 320x640 on a blazing Sling with two traits while holding a plain Buckler, two lines, "Off-hand: Buckler" over
-//     "Off-hand: Sling, blazing" with its two traits and "Hold Off-hand to swap", clear of the touch buttons.
+//     "Off-hand: Sling, blazing" with its two traits and "Hold PARRY to swap" (the held Buckler's button word on touch), clear of the touch buttons.
 // Screenshots go to SHOTS (a folder) when it is set.
 // Needs this tree served:   python3 -m http.server 8765 --bind 127.0.0.1 --directory public
 // Run: NODE_PATH=qa/browser/node_modules node qa/lab/gloam-downs-gear-hud.e2e.mjs   (SITE_URL to point elsewhere, SHOTS=<dir>)
@@ -142,7 +142,7 @@ try {
     const heights = await G(page, () => [...document.querySelectorAll('#compare p')].map(p => p.getBoundingClientRect().height));
     // two lines: the held one with how to swap, over the found one with its tier and two traits, and no numbers
     assert.equal(lines.length, 2);
-    assert.equal(lines[0], 'Off-hand: Buckler Hold Off-hand to swap');
+    assert.equal(lines[0], 'Off-hand: Buckler Hold PARRY to swap');
     assert.equal(lines[1], 'Off-hand: Sling, blazing, Charring, Dimming');
     assert(heights.every(h => h < 24), `each a single line: ${heights}`);
     assert(await G(page, () => { const t = document.getElementById('compare'), p = t.querySelector('p.found'); return p.scrollWidth <= t.clientWidth; }), 'the found line fits');

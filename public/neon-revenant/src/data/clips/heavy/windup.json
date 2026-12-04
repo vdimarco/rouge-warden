@@ -1,0 +1,23 @@
+{
+  "name": "windup",
+  "ticks": 48,
+  "loop": false,
+  "poseRate": 15,
+  "angleUnit": "deg",
+  "next": "ATTACK1",
+  "note": "Telegraph (heavy, 0.8 s): plants the feet wide, leans back and raises the barrels (spin-up). Reached in 10 ticks, held. TELEGRAPH_ON carries bone weapon and shape cone: draw the barrel glow at attach muzzle. Super armour for the whole wind-up and attack.",
+  "poses": {
+    "ready": {
+      "root": [0,1.2],
+      "bones": { "pelvis": -88, "spine": 5, "head": -4, "armNear": 96, "foreNear": -34, "weapon": 2, "armFar": 62, "foreFar": -24 },
+      "ik": { "legNear": [6.5,-2.6], "legFar": [-6,-2.6] }
+    },
+    "brace": {
+      "root": [-2.5,3.6],
+      "bones": { "pelvis": -104, "spine": 2, "head": 6, "armNear": 74, "foreNear": -56, "weapon": -26, "armFar": 40, "foreFar": -44 },
+      "ik": { "legNear": [8,-2.6], "legFar": [-7.5,-2.6] }
+    }
+  },
+  "keys": [{"t": 0, "pose": "ready"},{"t": 10, "pose": "brace", "ease": "OUT", "hold": 38}],
+  "events": [{"t": 0, "type": "TELEGRAPH_ON", "bone": "weapon", "shape": "cone"},{"t": 0, "type": "SUPER_ARMOR_ON"},{"t": 0, "type": "SFX", "sound": "drone_charge"}]
+}

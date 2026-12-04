@@ -385,6 +385,9 @@ const PAGES = [
   // presses Begin the run, which has the focus. A key, not a click: software WebGL draws a frame of the place in about a second, too slow for Playwright's click checks.
   // The explorer makes no sound.
   { id: "lab/gloam-downs", path: "/lab/gloam-downs/?fresh", backMs: 40000, boot: () => { try { return !!window.__gloam?.ready() && (!document.querySelector("#title").hidden || !document.querySelector("#runHelp").hidden); } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
+  // the Lamp-room (gloam-downs-lamproom-alive): the hall's bed, its near voices and the Lamp-room's theme, started as a player starts them
+  // there, with a step into the hall
+  { id: "lab/gloam-downs-hall", path: "/lab/gloam-downs/?fresh&hall", backMs: 40000, boot: () => { try { return !!window.__gloam?.ready() && window.__gloam.state().place === "lamproom"; } catch (e) { return false; } }, start: (t) => t.key("w"), sound: "ctx", music: true, slow: true },
   // Neon Stack makes its rain, steps and alarm with Web Audio from the first press; Enter on the title card drops in.
   { id: "neon-stack", path: "/neon-stack/?seed=7", boot: () => { try { return !!window.__test?.hud && !document.querySelector("#title").hidden; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", slow: true },
   { id: "arcade", path: "/?view=classic", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
@@ -434,6 +437,8 @@ const PAGES = [
   { id: "ember-drift", path: "/ember-drift/", boot: () => !!document.querySelector('#panel [data-go="start"]'), start: click('#panel [data-go="start"]'), sound: "ctx" },
   // Ember Tide makes its context on the first tap: Begin campaign sounds a blip, then its opening cutscene plays
   { id: "ember-tide", path: "/ember-tide/", boot: () => !!window.__emberTide && !!document.querySelector(".panel.title .btn.primary"), start: click(".panel.title .btn.primary"), sound: "ctx" },
+  // NEON REVENANT makes its context on the first key or click; Enter on the title starts a run. Its score is scheduled from a worker.
+  { id: "neon-revenant", path: "/neon-revenant/?seed=7", boot: () => { try { return window.__pv.run().screen === "title"; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
   { id: "lake-brawl", path: "/lake-brawl/", boot: () => !!window.dbg, start: (t) => t.key("Enter"), sound: "ctx" },
   // In Full Swing does not load quiet.js. Its own code stops the sound on visibilitychange when it is played flat on a phone (not on pagehide, not in a headset).
   { id: "vr", path: "/vr/", start: click("#playFlat"), sound: "ctx", slow: true, own: true, only: ["emulate", "real"] },

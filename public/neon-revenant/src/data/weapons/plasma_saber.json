@@ -1,0 +1,16 @@
+{
+  "id": "plasma_saber",
+  "name": "Plasma Saber",
+  "type": "melee",
+  "slot": "melee",
+  "note": "3-hit combo. Frame data (startup, active, recovery, ticks) is config.COMBAT.saber; boxes are px from the feet centre, x forward, y down.",
+  "crit": { "rule": "back", "mul": 1.6 },
+  "trail": "flame",
+  "attacks": [
+    { "anim": "ATTACK1", "startup": 5, "active": 4, "recovery": 9,  "damage": 20, "kind": "light", "knockX": 150, "knockY": 60,  "breach": 15, "boxes": [{ "x": 2, "y": -24, "w": 26, "h": 20 }] },
+    { "anim": "ATTACK2", "startup": 5, "active": 4, "recovery": 10, "damage": 22, "kind": "light", "knockX": 170, "knockY": 80,  "breach": 15, "boxes": [{ "x": 2, "y": -28, "w": 28, "h": 24 }] },
+    { "anim": "ATTACK3", "startup": 9, "active": 5, "recovery": 16, "damage": 38, "kind": "heavy", "knockX": 250, "knockY": 140, "breach": 40, "boxes": [{ "x": 0, "y": -34, "w": 32, "h": 34 }] }
+  ],
+  "charged": { "anim": "ATTACK3", "name": "Searing Arc", "startup": 7, "active": 6, "recovery": 18, "damage": 72, "kind": "heavy", "knockX": 360, "knockY": 170, "breach": 100, "stun": 70, "lunge": 300,
+    "flags": ["HEAVY", "GUARD_BREAK"], "boxes": [{ "x": -4, "y": -40, "w": 54, "h": 42 }] }
+}

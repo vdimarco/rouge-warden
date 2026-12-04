@@ -1,0 +1,4 @@
+- [x] Add the opt-in script and the two calls
+- [x] Check the three scenarios in headless Chromium on a local server, with the real sidekick handler and a recording robot
+- [ ] Check from the deployed HTTPS site, where the browser may ask for local network access
+- [ ] Check with the physical robot

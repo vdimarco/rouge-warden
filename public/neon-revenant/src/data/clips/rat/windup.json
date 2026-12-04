@@ -1,0 +1,15 @@
+{
+  "name": "windup",
+  "ticks": 18,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "ATTACK1",
+  "note": "Telegraph (0.3 s, the shortest in the roster: it does chip damage): squeak, haunches up, nose down, tail straight up. Reached in 4 ticks, held.",
+  "poses": {
+    "stand": { "root": [0,-1], "bones": {"body": 0, "head": 14, "legBN": 96, "legFN": 78, "legBF": 104, "legFF": 84, "tail1": -172, "tail2": 44, "tail3": 52, "tail4": 56} },
+    "crouch": { "root": [-1.5,-1], "bones": {"body": 9, "head": -6, "legBN": 60, "legFN": 50, "legBF": 66, "legFF": 56, "tail1": -130, "tail2": 30, "tail3": 30, "tail4": 30} }
+  },
+  "keys": [{"t": 0, "pose": "stand"},{"t": 4, "pose": "crouch", "ease": "OUT", "hold": 14}],
+  "events": [{"t": 0, "type": "TELEGRAPH_ON", "bone": "head", "shape": "eye"},{"t": 0, "type": "SFX", "sound": "enemy_alert"}]
+}

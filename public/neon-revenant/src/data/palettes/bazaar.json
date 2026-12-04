@@ -1,0 +1,532 @@
+{
+  "id": "bazaar",
+  "version": 1,
+  "biome": "bazaar",
+  "source": "refs/locked/biome-bazaar.png; derived from scaffold.json with lightness kept",
+  "generator": "tools/tests/R5biomes/gen-palettes.mjs",
+  "bands": 8,
+  "shadowHueDeg": 285,
+  "void": "#0b0720",
+  "seeds": {
+    "void": "#0b0720",
+    "steelDark": "#10151f",
+    "steelMid": "#1d2733",
+    "rustBrown": "#3a2a24",
+    "floorHighlight": "#5a4a3e",
+    "tealHaze": "#1f5e63",
+    "cyan": "#35d6e8",
+    "neonGreen": "#3dff8a",
+    "magenta": "#ff3fd0",
+    "purple": "#7a3cff",
+    "saberOrange": "#ff7a1a",
+    "sparkYellow": "#ffd75a",
+    "hotWhite": "#fff3d0",
+    "dangerRed": "#ff3340",
+    "hudBlue": "#2a8cff"
+  },
+  "ramps": [
+    {
+      "id": 0,
+      "name": "void",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#120f20"
+        }
+      ],
+      "colors": [
+        "#07060d",
+        "#0a0814",
+        "#0e0c1b",
+        "#120f20",
+        "#161324",
+        "#191727",
+        "#1d1b28",
+        "#222129"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 1,
+      "name": "steel",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#241740"
+        }
+      ],
+      "colors": [
+        "#06030f",
+        "#100822",
+        "#1b0f33",
+        "#241740",
+        "#2d214a",
+        "#4d436b",
+        "#70688b",
+        "#938ea5"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 2,
+      "name": "rust",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#562013"
+        }
+      ],
+      "colors": [
+        "#110200",
+        "#2a0601",
+        "#411106",
+        "#562013",
+        "#683022",
+        "#764234",
+        "#95685c",
+        "#ae9089"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 3,
+      "name": "concrete",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#391d4b"
+        }
+      ],
+      "colors": [
+        "#0a0310",
+        "#1a0825",
+        "#2a1239",
+        "#391d4b",
+        "#462a59",
+        "#614774",
+        "#7b668b",
+        "#93869e"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 4,
+      "name": "skin",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#946650"
+        }
+      ],
+      "colors": [
+        "#110d19",
+        "#2c2229",
+        "#4b3838",
+        "#6e4f45",
+        "#946650",
+        "#ad8471",
+        "#c7a493",
+        "#e0c4b6"
+      ],
+      "note": "derived: floor highlight hue, lighter"
+    },
+    {
+      "id": 5,
+      "name": "pale",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#8a909c"
+        }
+      ],
+      "colors": [
+        "#0e0e18",
+        "#292b34",
+        "#484a54",
+        "#686c77",
+        "#8a909c",
+        "#a4a9b4",
+        "#bfc3cc",
+        "#dadee5"
+      ],
+      "note": "derived: android and mutant skin, cool grey"
+    },
+    {
+      "id": 6,
+      "name": "bone",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#a39478"
+        }
+      ],
+      "colors": [
+        "#121117",
+        "#302e30",
+        "#534e48",
+        "#7a7061",
+        "#a39478",
+        "#bcaf97",
+        "#d6cbb6",
+        "#f0e7d6"
+      ],
+      "note": "derived: skull; top entry near hot white"
+    },
+    {
+      "id": 7,
+      "name": "armour_red",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#7c1e2b"
+        }
+      ],
+      "colors": [
+        "#090117",
+        "#1f0a1f",
+        "#391426",
+        "#591c2a",
+        "#7c1e2b",
+        "#973b43",
+        "#b3575d",
+        "#cf7378"
+      ],
+      "note": "derived: danger red, darkened (hero and Red Bruiser plates)"
+    },
+    {
+      "id": 8,
+      "name": "fatigues_green",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#3f5c3c"
+        }
+      ],
+      "colors": [
+        "#05070f",
+        "#12191c",
+        "#212e28",
+        "#304433",
+        "#3f5c3c",
+        "#5a7357",
+        "#768b73",
+        "#93a491"
+      ],
+      "note": "derived: neon green, desaturated (Corp Trooper)"
+    },
+    {
+      "id": 9,
+      "name": "drone_shell",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#3d3c59"
+        }
+      ],
+      "colors": [
+        "#060610",
+        "#171628",
+        "#292841",
+        "#3d3c59",
+        "#525270",
+        "#737390",
+        "#9797b0",
+        "#bbbccc"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 10,
+      "name": "cable",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#18142d"
+        }
+      ],
+      "colors": [
+        "#020207",
+        "#080515",
+        "#100b21",
+        "#18142d",
+        "#27233e",
+        "#36334c",
+        "#474459",
+        "#585664"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 11,
+      "name": "glass",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#06666a"
+        }
+      ],
+      "colors": [
+        "#000d0e",
+        "#00282a",
+        "#034649",
+        "#06666a",
+        "#2d898d",
+        "#5ca9ad",
+        "#8dc9cc",
+        "#c2e6e8"
+      ],
+      "note": "bazaar repaint"
+    },
+    {
+      "id": 12,
+      "name": "hazard",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#b8912e"
+        }
+      ],
+      "colors": [
+        "#0a0715",
+        "#241f24",
+        "#443930",
+        "#675637",
+        "#8e7338",
+        "#b8912e",
+        "#d1b36e",
+        "#ebd5a5"
+      ],
+      "note": "derived: spark yellow, dulled (crates, warning paint)"
+    },
+    {
+      "id": 13,
+      "name": "flame",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#ff7a1a"
+        },
+        {
+          "index": 5,
+          "hex": "#ffd75a"
+        },
+        {
+          "index": 7,
+          "hex": "#fff3d0"
+        }
+      ],
+      "colors": [
+        "#40242e",
+        "#774239",
+        "#b75f38",
+        "#ff7a1a",
+        "#ffac48",
+        "#ffd75a",
+        "#fee69f",
+        "#fff3d0"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "neon_cyan",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#35d6e8"
+        }
+      ],
+      "colors": [
+        "#111835",
+        "#233853",
+        "#335b74",
+        "#3e8298",
+        "#42abbf",
+        "#35d6e8",
+        "#91e9f5",
+        "#d5faff"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "neon_green",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#3dff8a"
+        }
+      ],
+      "colors": [
+        "#10153e",
+        "#233e56",
+        "#35696a",
+        "#43977a",
+        "#48ca85",
+        "#3dff8a",
+        "#a5ffbc",
+        "#e0ffe6"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "neon_magenta",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#ff3fd0"
+        }
+      ],
+      "colors": [
+        "#1d013f",
+        "#3f1060",
+        "#662579",
+        "#943494",
+        "#c73eb1",
+        "#ff3fd0",
+        "#fea3e0",
+        "#ffe6f5"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "neon_purple",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#7a3cff"
+        }
+      ],
+      "colors": [
+        "#12013b",
+        "#2a036d",
+        "#411e95",
+        "#5c30c5",
+        "#7a3cff",
+        "#9881fd",
+        "#bdb5ff",
+        "#e7e5fe"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "danger_red",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#ff3340"
+        }
+      ],
+      "colors": [
+        "#190133",
+        "#3a1541",
+        "#622749",
+        "#90334d",
+        "#c5394b",
+        "#ff3340",
+        "#ff9e97",
+        "#ffe4e2"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "hud_blue",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#2a8cff"
+        }
+      ],
+      "colors": [
+        "#0d033c",
+        "#1c2561",
+        "#29468d",
+        "#3068c2",
+        "#2a8cff",
+        "#74affd",
+        "#aed0fd",
+        "#e4f0ff"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "teal_haze",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#40366c"
+        }
+      ],
+      "colors": [
+        "#0e0a1d",
+        "#1e1739",
+        "#2f2553",
+        "#40366c",
+        "#534a81",
+        "#746da2",
+        "#9792be",
+        "#bdbad7"
+      ],
+      "note": "bazaar repaint"
+    }
+  ],
+  "emissive": {
+    "cyan": "#35d6e8",
+    "green": "#3dff8a",
+    "magenta": "#ff3fd0",
+    "purple": "#7a3cff",
+    "orange": "#ff7a1a",
+    "yellow": "#ffd75a",
+    "hotWhite": "#fff3d0",
+    "red": "#ff3340",
+    "blue": "#2a8cff",
+    "teal": "#1f5e63"
+  },
+  "lightZones": {
+    "left": "#ff3fd0",
+    "centre": "#7a3cff",
+    "right": "#35d6e8",
+    "accent": "#ffd75a"
+  },
+  "haze": {
+    "top": "#0b0720",
+    "bottom": "#3a1c5c"
+  },
+  "grade": {
+    "lift": [
+      0,
+      0,
+      0
+    ],
+    "gamma": [
+      1,
+      1,
+      1
+    ],
+    "gain": [
+      1,
+      1,
+      1
+    ],
+    "saturation": 1
+  }
+}

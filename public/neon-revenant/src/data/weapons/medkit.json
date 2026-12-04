@@ -1,0 +1,11 @@
+{
+  "id": "medkit",
+  "name": "Medkit",
+  "type": "consumable",
+  "slot": "medkit",
+  "note": "The flask. Heals a fraction of max HP after a short use time; taking a hit during the use cancels it without spending the charge.",
+  "charges": 2,
+  "heal": 0.6,
+  "useTicks": 30,
+  "attacks": []
+}

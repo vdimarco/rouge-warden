@@ -1,0 +1,12 @@
+{
+  "name": "cannon_windup",
+  "ticks": 54,
+  "loop": false,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"ready":{"root":[0,2],"bones":{"torso":8,"head":-8,"armFar":66,"foreFar":24,"armNear":112,"foreNear":-28,"boom":-30,"jib":90,"claw":90},"ik":{"legNear":[-19,-6],"legFar":[20,-6]}},"brace":{"root":[-3,6],"bones":{"torso":-14,"head":10,"armFar":20,"foreFar":-30,"armNear":160,"foreNear":-40,"boom":-62,"jib":96,"claw":90},"ik":{"legNear":[-23,-6],"legFar":[22,-6]}}},
+  "keys": [
+    {"t":0,"pose":"ready"},
+    {"t":24,"pose":"brace","ease":"OUT","hold":29}
+  ]
+}

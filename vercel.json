@@ -5,7 +5,18 @@
   "headers": [
     {
       "source": "/.well-known/assetlinks.json",
-      "headers": [{ "key": "Content-Type", "value": "application/json" }]
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/neon-revenant/run-log",
+      "destination": "https://us.i.posthog.com/i/v0/e/"
     }
   ]
 }

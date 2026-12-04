@@ -1,0 +1,6 @@
+- [x] Traversal: one-storey jump, jump-through walkways, ladders, walk-through doors
+- [x] Loot: weapons, skills, OVERDRIVE, augments, drops, vendor, save
+- [x] Interface: icon HUD and touch controls, portrait layout, GAMES button position on phones
+- [x] Arcade quiet check for neon-revenant
+- [x] Headless phone-size screenshots
+- [ ] Play-test on a real phone

@@ -158,7 +158,9 @@ function copyIn(data, s) {
     if (data[o + 14] > 0) data[o + 13] += s.base;
   }
 }
-export function makePool(world, meta, slots, { extra = 0 } = {}) {
+/* riders(): splat ranges [[first, end], ...] that ride the bones with the lamplighter (blade-looks.js: the held blade's look and the
+   gear lying in the place); pool.rebuild() puts a change on */
+export function makePool(world, meta, slots, { extra = 0, riders = () => [] } = {}) {
   const base0 = meta.bones.names.length, lampFirst = meta.bones.first, lampEnd = meta.bones.end, placeCount = world.count;
   let count = placeCount, nb = base0;
   const list = slots.map(({ code, type, src, reserve }, i) => {
@@ -187,10 +189,11 @@ export function makePool(world, meta, slots, { extra = 0 } = {}) {
   const touch = s => { for (let r = s.first >> 9; r <= (s.end - 1) >> 9; r++) rows.add(r); };
   // the lamplighter and the awake slots ride the bones; a parked slot is at density 0, so its order does not matter
   const rebuild = () => {
-    const on = list.filter(s => s.awake && s.nbones);
-    const out = new Int32Array(on.reduce((n, s) => n + s.end - s.first, lampEnd - lampFirst));
+    const on = list.filter(s => s.awake && s.nbones), ride = riders() || [];
+    const out = new Int32Array(on.reduce((n, s) => n + s.end - s.first, lampEnd - lampFirst + ride.reduce((n, [a, b]) => n + b - a, 0)));
     let k = 0;
     for (let i = lampFirst; i < lampEnd; i++) out[k++] = i;
+    for (const [a, b] of ride) for (let i = a; i < b; i++) out[k++] = i;
     for (const s of on) for (let i = s.first; i < s.end; i++) out[k++] = i;
     world.anim.boned = out;
   };
@@ -202,7 +205,7 @@ export function makePool(world, meta, slots, { extra = 0 } = {}) {
   };
   const slotOf = q => (typeof q === 'number' ? list[q] : q);
   const pool = {
-    slots: list, rows, bones, placeCount, extra: reserve,
+    slots: list, rows, bones, placeCount, extra: reserve, rebuild,
     // a free slot of this type (code 'S', 'P', 'M', 'I', 'B' or 'L') whose figure is in, or null
     free: code => list.find(s => s.code === code && !s.awake && s.type) || null,
     /* the figure file of a reserved slot has come in: copy its rows into each slot of that code that waits for it, parked. src is the

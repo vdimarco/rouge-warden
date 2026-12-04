@@ -23,11 +23,12 @@ export function snap(st, depth = 2) {
   return c;
 }
 
-// the string: two cuts, then a finisher (design.md "The lamplighter's moves")
+// the string: two cuts, then a finisher (design.md "The lamplighter's moves"). stride: the share of the free walk the stick keeps
+// after the wind-up's lunge, through the active time and the recovery (gloam-downs-walk-icons design.md "Walking with the blade")
 export const HITS = [
-  { id: 'cut1', wind: S(0.10), act: S(0.08), rec: S(0.24), dmg: 10, reach: 1.8, arc: 45 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3 },
-  { id: 'cut2', wind: S(0.10), act: S(0.08), rec: S(0.26), dmg: 11, reach: 1.8, arc: 50 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3 },
-  { id: 'fin', wind: S(0.20), act: S(0.10), rec: S(0.40), dmg: 22, reach: 2.1, arc: 70 * DEG, lunge: 0.8, push: 1.2, knock: S(0.6), stop: 5, stagger: true }
+  { id: 'cut1', wind: S(0.10), act: S(0.08), rec: S(0.24), dmg: 10, reach: 1.8, arc: 45 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3, stride: 0.9 },
+  { id: 'cut2', wind: S(0.10), act: S(0.08), rec: S(0.26), dmg: 11, reach: 1.8, arc: 50 * DEG, lunge: 0.45, push: 0.4, knock: 0, stop: 3, stride: 0.9 },
+  { id: 'fin', wind: S(0.20), act: S(0.10), rec: S(0.40), dmg: 22, reach: 2.1, arc: 70 * DEG, lunge: 0.8, push: 1.2, knock: S(0.6), stop: 5, stagger: true, stride: 0.8 }
 ];
 /* Rising cut (an unlock): Attack in the last 0.12 s of a roll or the 0.1 s after it. It plays as the second cut, with 14 damage, and it
    knocks a light foe down for 0.6 s. Its index is 3, after the string; the string goes on with the second cut */
@@ -137,6 +138,33 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
   function drive(v, ux, uz, gravity = KEEP.gravity) {
     P.run = P.walk = v; P.accel = P.airAccel = 400; P.turnRate = 0; P.gravity = gravity;
     body.step(STEP, { mz: v > 0 ? 1 : 0 }, yawFor(ux, uz));
+    Object.assign(P, KEEP);
+  }
+  /* walking with the blade: after the wind-up's lunge (or in a wind-up with no lunge and no target, as a cut begun in the air), the
+     stick or keys walk the body on at the cut's stride, a share of the free walk (play.js PARAMS), with the facing held so the cut
+     still points where it was aimed. In the air the same share steers at the air's own pull. With nothing held, a cut on the ground
+     stops dead and one in the air falls on as it was falling (glide), as before */
+  function stride(h, act, camYaw) {
+    const dir = heldDir(act, camYaw);
+    if (!dir) { if (s.ground) drive(0, ...f.dir); else glide(camYaw); return; }
+    const k = h.stride ?? 1;
+    let mx = act.mx, mz = act.mz, cap = Infinity;
+    /* closing on the aimed target: on the ground, while the soft aim's target lives within its range, only the part of the stick
+       along the facing walks, and the walk stops 0.25 m short of the target's edge, as the lunge does. A stick held off the line
+       (keys give up to 22.5° of error) so no longer carries the lamplighter past the foe and out of the string's reach. A stick
+       pointed away from the target stands the body, as before this change */
+    const t = f.target;
+    if (s.ground && t && t.alive && edge(t) <= MOVES.aim.range) {
+      const along = (dir[0] * f.dir[0] + dir[1] * f.dir[1]) * dir[2];
+      cap = Math.max(0, edge(t) - MOVES.aim.short) / STEP;
+      if (along < 0.2 || cap < 0.05) { drive(0, ...f.dir); return; }
+      const wx = f.dir[0] * along, wz = f.dir[1] * along, c = Math.cos(camYaw), sn = Math.sin(camYaw);
+      mx = c * wx - sn * wz; mz = -sn * wx - c * wz;
+    }
+    s.stride = true;
+    P.run = Math.min(KEEP.run * k, cap); P.walk = Math.min(KEEP.walk * k, cap); P.turnRate = 0;
+    if (Math.hypot(s.vx, s.vz) > cap) P.accel = 400;
+    body.step(STEP, { mx, mz, slow: act.slow }, camYaw);
     Object.assign(P, KEEP);
   }
   // in the air with no stick and no turn: the body falls on and its air braking holds
@@ -321,6 +349,7 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
     const st = stats();
     held = st.blade || null;
     f.clock++;
+    s.stride = false;
     // press edges, kept 0.15 s; a held Attack or Roll goes on as if pressed again. A press of Attack in a hit is kept until the next
     // hit can start (the string's own buffer), so presses as fast as the player likes give the string at its own pace
     if (act.attack && !f.was.attack && f.move === 'hit') f.queue = true;
@@ -377,9 +406,10 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
     switch (f.move) {
       case 'hit': {
         const h = hitAt(f.hit);
-        // the lunge runs over the wind-up, and stops dead at its end; a cut in the air falls on as it was falling
-        if (!s.ground) glide(camYaw);
-        else drive(f.t < h.wind ? f.lungeV : 0, ...f.dir);
+        // the lunge runs over the wind-up (a target too near for one holds the body there); after it, or in the air, the stick walks
+        // on at the cut's stride (stride above)
+        if (s.ground && f.t < h.wind && (f.lungeV > 0 || f.target)) drive(f.lungeV, ...f.dir);
+        else stride(h, act, camYaw);
         // the phases as cues: 'strike' as the blade leaves the wind-up's top, 'hit' on the step it meets a target, 'whiff' and
         // 'recover' as the active time ends (play.js SWINGS; design.md "The swings")
         // lead: the steps from the strike to the first active step, so the whoosh peaks on the hit's own step
@@ -469,7 +499,11 @@ export function makeFighter(body, walk, { stats = () => ({}) } = {}) {
       const h = hitAt(f.hit), t = f.t;
       const ph = t < h.wind ? 'wind' : t < h.wind + h.act ? 'act' : 'rec';
       const k = ph === 'wind' ? t / h.wind : ph === 'act' ? (t - h.wind) / h.act : (t - h.wind - h.act) / h.rec;
-      return { move: h.pose || h.id, ph, k: clamp(k, 0, 1), t, from: f.from };
+      /* a blade with its own speed (gear.js bladeHit keeps the cut's own steps as bw, ba, br) plays the cut's pose on that cut's
+         steps: pt is the pose's step, dp the pose's steps a play step; reach is the row's, so the pose meets it (play.js REACH) */
+      const pt = h.bw ? (ph === 'wind' ? t * h.bw / h.wind : ph === 'act' ? h.bw + (t - h.wind) * h.ba / h.act : h.bw + h.ba + (t - h.wind - h.act) * h.br / h.rec) : t;
+      const dp = h.bw ? (ph === 'wind' ? h.bw / h.wind : ph === 'act' ? h.ba / h.act : h.br / h.rec) : 1;
+      return { move: h.pose || h.id, ph, k: clamp(k, 0, 1), t, pt, dp, reach: h.reach, from: f.from };
     }
     // Gloam dash shows the roll's pose, played over its 0.15 s
     if (f.move === 'dash') return { move: 'roll', ph: 'roll', k: clamp(f.t / MOVES.dash.steps, 0, 1), t: f.t, from: f.from, back: false };

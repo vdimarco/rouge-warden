@@ -1,4 +1,4 @@
-// Gloam Downs: the Lamp-room as a place (openspec/changes/gloam-downs-hub, the hub builder's part), checked in Node from the baked
+// Gloam Downs: the Lamp-room as a place (openspec/changes/archive/2026-11-29-gloam-downs-hub, the hub builder's part), checked in Node from the baked
 // hall and the page's own modules (hub.js, screens.js, cards.js, places.js, save.js), with no browser:
 //   the stations: twelve, as baked (meta.stations equals hub.js STATIONS), each within 6 m of the walk from the spawn to the run door,
 //     any two 3.2 m apart or more, the prompt only within 1.6 m and facing the object within 70 degrees;
@@ -9,13 +9,15 @@
 //   the shrine: its three tabs, and a buy there spends the glim carried first, then the bank;
 //   the cards: the six layouts (sheet, side, beside), and a beside card inside the screen and never over its station;
 //   the places: "The Lamp-room" by name, never a row of the Map, never the explorer's place;
-//   the budget: the baked hall's splats, scenery, growth objects, download and walk file inside design.md's numbers.
+//   the budget: the baked hall's splats, scenery, growth objects, download and walk file inside design.md's numbers;
+//   the lit way's posts: each a wall in the baked walk map, 1 m or more from every station's standing point, the near pair 2.5 m apart.
 // Run: node qa/lab/gloam-downs-hub.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 globalThis.addEventListener ??= () => {}; // cards.js listens for keys at load; Node has none
 const H = await import('../../public/lab/gloam-downs/hub.js');
+const { HUB_BUDGET } = await import('../../games/gloam-downs/lib/check.mjs');
 const S = await import('../../public/lab/gloam-downs/screens.js');
 const C = await import('../../public/lab/gloam-downs/cards.js');
 const RS = await import('../../public/lab/gloam-downs/run-save.js');
@@ -82,7 +84,8 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   const plan = new Map(ids.map(id => [id, H.shown(rs, id)]));
   const change = (what, fn) => {
     fn();
-    const ch = H.growChanges(rs, meta.grow, plan).map(g => `${g.id}${g.on ? '+' : '-'}`);
+    // (the hall's cressets and the door's tally follow the whole save; their own check is below)
+    const ch = H.growChanges(rs, meta.grow, plan).filter(g => !/^(hall|tally):/.test(g.id)).map(g => `${g.id}${g.on ? '+' : '-'}`);
     for (const id of ids) plan.set(id, H.shown(rs, id));
     return ch;
   };
@@ -101,6 +104,23 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert.deepEqual(change('key', () => { rs.keys = ['leap']; }), ['key:leap+']);
   assert(!H.chooseBlade(rs, 'bell') && !H.chooseOffhand(rs, 'chain'), 'an item not kindled is not picked');
   pass('meta.grow holds each growth id once, in the place and off the bones; a fresh save shows only the starters; each buy, kindle, pane, unlock, pick, level and key changes its own ranges', { ranges: ids.length, splats: meta.grow.reduce((a, g) => a + g.n, 0) });
+}
+
+/* ---------------- the hall's cressets and the door's tally (gloam-downs-lamproom-alive) ---------------- */
+{
+  const ids = H.growIds(), lit = rs => ids.filter(id => id.startsWith('hall:') && H.shown(rs, id)).length, tally = rs => ids.filter(id => id.startsWith('tally:') && H.shown(rs, id)).length;
+  const fresh = RS.fresh();
+  assert.equal(H.kindledCount(fresh), 0, 'a new save counts 0');
+  assert.deepEqual([lit(fresh), tally(fresh)], [0, 0], 'a new save shows no cresset and no tally');
+  for (const old of [null, undefined, {}, { up: null, kindled: 'x', patterns: 7, keys: {} }]) { assert.equal(H.kindledCount(old), 0); assert.equal(lit(old), 0); }
+  // the survey's grown save: three patterns found (one kindled), seven kindled items, an unlock, Ember 2 and a key
+  const grown = { patterns: ['lash', 'cinder', 'hook'], kindled: ['bomb', 'step', 'thick', 'hot', 'lamp', 'buckler', 'hook'], unlocks: ['shelf'], emberTop: 2, keys: ['leap'], runs: 12 };
+  assert.equal(lit(grown), 5, 'the grown save lights five of the six cressets');
+  assert.equal(tally(grown), 2, 'twelve runs: two groups of five on the jamb');
+  assert.equal(lit({ ...grown, up: { mantle: 3, panes: 2 } }), 6);
+  assert.equal(tally({ runs: 99 }), H.TALLY_N);
+  for (let k = 1; k <= H.CRESSETS.length; k++) assert(meta.grow.some(g => g.id === `hall:${k}` && g.n > 0), `hall:${k} is baked`);
+  pass('the hall cressets light as the save grows (none in a new or old save, five in the grown save), and the tally counts runs by five', { grown: H.kindledCount(grown) });
 }
 
 /* ---------------- the station rows ---------------- */
@@ -158,6 +178,8 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert.deepEqual(H.quarterCool([480, 100, 0], [0, 101, 0]), [120, 100, 0]);
   assert.deepEqual(H.quarterCool([119], [120]), [119]);
   assert.equal(H.USE.quarter, 4);
+  // a card opened by a click from up to USE.click m must not shut on the next frame (gloam-downs-lamproom-fix)
+  assert(H.USE.shut > H.USE.click, `USE.shut ${H.USE.shut} > USE.click ${H.USE.click}`);
   pass('every row starts with its category word and colour edge; the blade rack and the stand pick the start items; the quick list\'s headings in order; the post\'s slots and quarter cooldowns', { rows: words.length });
 }
 
@@ -218,10 +240,25 @@ const pass = (name, data) => { n++; console.log('PASS ' + name + (data !== undef
   assert(meta.count <= 210000, `splats ${meta.count}`);
   assert(grow <= 46000, `growth ${grow}`);
   assert(meta.count - grow - (meta.bones.end - meta.bones.first) <= 160000, 'scenery');
-  assert(gz <= 0.4e6, `download ${gz}`);
+  assert(gz <= HUB_BUDGET.gzBytes, `download ${gz}`);
   assert(sz('lamproom.walk.bin.gz') <= 4096, 'walk file');
   assert(meta.pal.length <= 48);
   pass('the budget: splats, growth objects, scenery, download and walk file', { splats: meta.count, grow, gz, walk: sz('lamproom.walk.bin.gz') });
+}
+/* ---------------- the lit way's posts (gloam-downs-lamproom-middle) ---------------- */
+{
+  // each post is a wall in the baked walk map (the lamplighter cannot walk through it), clear of every station's standing point by
+  // 1 m or more, and the near pair leaves 2.5 m or more of walk between them
+  const zlib = await import('node:zlib');
+  const raw = zlib.gunzipSync(fs.readFileSync(W + 'lamproom.walk.bin.gz')), T = new Int16Array(raw.buffer, raw.byteOffset, raw.byteLength >> 1);
+  const { x0, z0, step, nx } = meta.walk;
+  const tops = H.PATH_POSTS.map(([x, z]) => { const i = Math.round((x - x0) / step), j = Math.round((z - z0) / step); assert(Math.abs(x0 + i * step - x) < 1e-6 && Math.abs(z0 + j * step - z) < 1e-6, `post ${x}, ${z} off the walk grid`); return T[j * nx + i] / 100; });
+  assert(tops.every(t => t >= 0.8), `a lit way post not a wall in the walk map: ${tops}`);
+  const near = Math.min(...H.PATH_POSTS.flatMap(([x, z]) => H.STATIONS.map(s => Math.hypot(s.at[0] - x, s.at[1] - z))));
+  assert(near >= 1, `a post ${near.toFixed(2)} m from a station's standing point`);
+  const [a, b] = H.PATH_POSTS.filter(p => p[1] > 0), gap = Math.hypot(a[0] - b[0], a[1] - b[1]) - 0.14;
+  assert(gap >= 2.5, `the near posts leave ${gap.toFixed(2)} m`);
+  pass('the lit way: each post a wall in the walk map, clear of the stations, with room to walk between', { tops, nearest: +near.toFixed(2), gap: +gap.toFixed(2) });
 }
 void PATTERNS; void PANES; void BLADES; void OFFHANDS;
 console.log(`PASS qa/lab/gloam-downs-hub.test.mjs: ${n} checks`);

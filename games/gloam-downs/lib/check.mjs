@@ -14,15 +14,37 @@ export const BUDGET = { splats: 250000, gzBytes: 1.5e6, colors: 48, meanLuma: 0.
 
 export function lumaStats(frame) {
   const { rgb } = frame, n = rgb.length / 3;
-  let sum = 0, bright = 0;
+  let sum = 0, bright = 0, white = 0;
   const lin = c => { c /= 255; return c; };
   for (let i = 0; i < n; i++) {
     const y = 0.2126 * lin(rgb[i * 3]) + 0.7152 * lin(rgb[i * 3 + 1]) + 0.0722 * lin(rgb[i * 3 + 2]);
     sum += y;
     if (y > BUDGET.brightLuma) bright++;
+    if (y > 0.92) white++;
   }
-  return { mean: sum / n, bright: bright / n };
+  return { mean: sum / n, bright: bright / n, white: white / n };
 }
+/* the hall's floor in the start view: the mean luminance of a box of the picture (fractions of its width and height) that holds the
+   flagstones between the lamplighter and the far stations, less the box of the lamplighter itself */
+export const FLOOR_BOX = { x0: 0.25, x1: 0.75, y0: 0.36, y1: 0.78, figure: { x0: 0.4, x1: 0.6, y0: 0.38, y1: 0.72 } };
+export function floorLuma(frame, box = FLOOR_BOX) {
+  const { rgb, w, h } = frame, f = box.figure;
+  let sum = 0, n = 0, max = 0, warm = 0;
+  for (let y = Math.floor(box.y0 * h); y < box.y1 * h; y++) for (let x = Math.floor(box.x0 * w); x < box.x1 * w; x++) {
+    if (x >= f.x0 * w && x < f.x1 * w && y >= f.y0 * h && y < f.y1 * h) continue;
+    const i = (y * w + x) * 3, v = (0.2126 * rgb[i] + 0.7152 * rgb[i + 1] + 0.0722 * rgb[i + 2]) / 255;
+    sum += v; n++; if (v > max) max = v;
+    warm += (rgb[i] - rgb[i + 2]) / 255;
+  }
+  // warm: the mean of red less blue (0 to 1 of full scale): a grey floor is 0, a warm lamp-lit one well over it
+  return { mean: sum / n, max, warm: warm / n };
+}
+
+/* the middle of the start view (gloam-downs-lamproom-middle): the band of the picture from 0.4 to 0.6 of its height, between 0.25 and 0.75
+   of its width, less the lamplighter's box (FLOOR_BOX.figure): the floor the camera frames past the figure. Before that change it was the
+   darkest part of the view (the CPU frame: 0.20 against a mean of 0.223) */
+export const MID_BOX = { x0: 0.25, x1: 0.75, y0: 0.4, y1: 0.6, figure: FLOOR_BOX.figure };
+export const midLuma = frame => floorLuma(frame, MID_BOX);
 
 // reach: the reach search of this walk map from the start, if the bake has it (closeTraps() ends with one)
 export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, worlds } = {}) {
@@ -54,9 +76,9 @@ export function checkPlace({ meta, walk, world, reach }, { gzBytes, frame, world
 }
 /* ---------------- the hall between runs (gloam-downs-hub design.md "Decision 2" and "Decision 3") ----------------
    No beacon, wisps or lattice colours. Its own budget, every station reached from the spawn, every station within 6 m of the walk from
-   the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room: mean luminance 0.07 to 0.16 with
-   at least 0.3% bright pixels */
-export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.4e6, walkBytes: 4096, path: 6, meanMin: 0.07, meanMax: 0.16, brightMin: 0.003, bakeMs: 20000 };
+   the spawn to the run door, every growth object of hub.js baked once, and a start view of a lit room (design.md "Hall light"): mean
+   luminance 0.22 to 0.34 (the download limit is 0.42 MB since gloam-downs-lamproom-alive: the hall's light, design.md "Budget"), 0.3% to 8% bright pixels, 1% or fewer near white, the flagstones' mean luminance 0.18 or more, and the flagstones warm: red over blue 0.1 or more */
+export const HUB_BUDGET = { splats: 210000, scenery: 160000, grow: 46000, gzBytes: 0.42e6, walkBytes: 4096, path: 6, meanMin: 0.22, meanMax: 0.34, brightMin: 0.003, brightMax: 0.08, whiteLuma: 0.92, whiteMax: 0.01, floorMin: 0.18, floorWarm: 0.1, midOver: 1.0, bakeMs: 20000 };
 export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, frame, ms, growIds = [], toPath } = {}) {
   const out = [], H = HUB_BUDGET;
   const ok = (cond, what) => out.push({ ok: !!cond, what });
@@ -65,7 +87,7 @@ export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, fra
     ok(stats.scenery <= H.scenery, `the hall's scenery ${stats.scenery} <= ${H.scenery} splats`);
     ok(stats.grow <= H.grow, `growth objects ${stats.grow} <= ${H.grow} splats`);
   }
-  if (gzBytes !== undefined) ok(gzBytes <= H.gzBytes, `download ${(gzBytes / 1e6).toFixed(3)} MB <= 0.40 MB (splats, walk map and JSON)`);
+  if (gzBytes !== undefined) ok(gzBytes <= H.gzBytes, `download ${(gzBytes / 1e6).toFixed(3)} MB <= ${(H.gzBytes / 1e6).toFixed(3)} MB (splats, walk map and JSON)`);
   if (walkBytes !== undefined) ok(walkBytes <= H.walkBytes, `walk file ${(walkBytes / 1024).toFixed(1)} KB <= 4 KB`);
   if (ms !== undefined) ok(ms <= H.bakeMs, `bake ${(ms / 1000).toFixed(1)} s <= 20 s`);
   ok(meta.pal.length <= BUDGET.colors, `palette ${meta.pal.length} <= 48`);
@@ -88,7 +110,13 @@ export function checkHub({ meta, walk, reach, stats }, { gzBytes, walkBytes, fra
   if (frame) {
     const L = lumaStats(frame);
     ok(L.mean >= H.meanMin && L.mean <= H.meanMax, `a lit room: mean luminance ${L.mean.toFixed(3)} in ${H.meanMin}..${H.meanMax}`);
-    ok(L.bright >= H.brightMin, `bright accents: ${(L.bright * 100).toFixed(2)}% of pixels over ${BUDGET.brightLuma} (>= 0.3%)`);
+    ok(L.bright >= H.brightMin && L.bright <= H.brightMax, `bright accents: ${(L.bright * 100).toFixed(2)}% of pixels over ${BUDGET.brightLuma} (${H.brightMin * 100}% to ${H.brightMax * 100}%)`);
+    ok(L.white <= H.whiteMax, `nothing blown out: ${(L.white * 100).toFixed(2)}% of pixels over ${H.whiteLuma} (<= ${H.whiteMax * 100}%)`);
+    const F = floorLuma(frame);
+    ok(F.mean >= H.floorMin, `a floor you can read: mean luminance ${F.mean.toFixed(3)} on the flagstones (>= ${H.floorMin})`);
+    ok(F.warm >= H.floorWarm, `a warm floor: red over blue ${F.warm.toFixed(3)} on the flagstones (>= ${H.floorWarm})`);
+    const M = midLuma(frame);
+    ok(M.mean >= H.midOver * L.mean, `no dark middle: the middle band ${M.mean.toFixed(3)} is at least ${H.midOver} times the frame's mean ${L.mean.toFixed(3)} (${(M.mean / L.mean).toFixed(2)})`);
   }
   return out;
 }

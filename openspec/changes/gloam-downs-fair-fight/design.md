@@ -261,7 +261,7 @@ What the bot's source lines showed: Snuffers deal most of the damage in every pl
 - **Every heavy wind-up is armored** and doubles its rim, so the bigger Snuffer (the Wardmother) reads as one that will not stop.
 - **The rules for the token, the blows and the feel** are fixed (below).
 
-**The curve** (the levers in `run.js` `PACE` and `foes.js` `FOE_HARD`): damage ×1.25 and health ×1.3 at Ember 0; damage by depth from a table, `dmgAt: [1, 1.45, 1.72, 2.3, 2.05]`, in place of the line; health ×(1 + 0.35 d). The table is the plain way to say "each place a step, none a wall": the steps are 1.45, 1.19, 1.34, and Barrow Crown steps back a little, as the Reeve is its test. The spark growth is unchanged. At Ember 0 with no spark (the bot's factor table):
+**The curve** (the levers in `run.js` `PACE` and `foes.js` `FOE_HARD`): damage ×1.25 and health ×1.3 at Ember 0; damage by depth from a table, `dmgAt: [1, 1.45, 1.72, 2.3, 2.05]`, in place of the line; health ×(1 + 0.35 d). The table is the plain way to say "each place a step, none a wall": the steps are 1.45, 1.19, 1.34, and Barrow Crown steps back a little, as the Reeve is its test. The spark growth is unchanged. Later, gloam-downs-walk-icons set the table to `[1.15, 2, 1.85, 2.25, 2]`: walking with the blade made the first two places nearly free and put the deaths in the later ones (its design.md "Pacing with the walking blade"). The numbers below are from before that. At Ember 0 with no spark (the bot's factor table):
 
 | Depth | Hook | Coal | Slam | Charge | Hooks to down 100 / 160 | Snuffer health (strings) | Ironback health |
 |---|---|---|---|---|---|---|---|

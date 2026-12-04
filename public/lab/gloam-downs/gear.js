@@ -10,10 +10,10 @@ import { mulberry, hash2 } from '../kit/rng.js';
 export const GEAR_SLOTS = ['blade', 'offhand', 'ability', 'ability'];
 // the blades: one held. start: there from the first run, else a pattern with its cost. bone: the blade bone's length (and width)
 export const BLADES = [
-  { id: 'lamp', name: 'Lamp blade', colour: 'flame', start: true, text: '2 cuts and a finisher', cuts: 3, speed: 1, reach: 0, dmg: 1, bone: 1 },
-  { id: 'hook', name: 'Hook blade', colour: 'flame', cost: 160, text: 'a long reach; the finisher sweeps and pulls', cuts: 3, speed: 0.85, reach: 0.6, dmg: 1.1, bone: 1.4, sweep: 180, pull: 1 },
-  { id: 'twin', name: 'Twin knives', colour: 'gloam', cost: 160, text: '4 quick cuts; the 4th adds 1 Char', cuts: 4, speed: 1.25, reach: 0, dmg: 0.9, bone: 0.7, char: 1 },
-  { id: 'bell', name: 'Bell maul', colour: 'ward', cost: 200, text: 'slow, heavy cuts; hold Attack to slam', cuts: 2, speed: 0.7, reach: 0, dmg: 1.5, bone: 1.2, width: 1.5, poise: 2, slam: { dmg: 30, r: 2.5, hold: 0.5 } }
+  { id: 'lamp', name: 'Lamp blade', colour: 'flame', start: true, text: '2 cuts and a finisher', cuts: 3, speed: 1, reach: 0, dmg: 1, bone: 1, stride: 1 },
+  { id: 'hook', name: 'Hook blade', colour: 'flame', cost: 160, text: 'a long reach; the finisher sweeps and pulls', cuts: 3, speed: 0.85, reach: 0.6, dmg: 1.1, bone: 1.4, stride: 1, sweep: 180, pull: 1 },
+  { id: 'twin', name: 'Twin knives', colour: 'gloam', cost: 160, text: '4 quick cuts; the 4th adds 1 Char', cuts: 4, speed: 1.25, reach: 0, dmg: 0.9, bone: 0.7, stride: 1, char: 1 },
+  { id: 'bell', name: 'Bell maul', colour: 'ward', cost: 200, text: 'slow, heavy cuts; hold Attack to slam', cuts: 2, speed: 0.7, reach: 0, dmg: 1.5, bone: 1.2, stride: 0.85, width: 1.5, poise: 2, slam: { dmg: 30, r: 2.5, hold: 0.5 } }
 ];
 export const BLADE_IDS = BLADES.map(b => b.id);
 // the off-hands: one held, with its own button. cool in s
@@ -214,7 +214,11 @@ export function bladeHit(blade, i, base) {
   const sp = B.speed * (quick ? 1 + traitOf('quick').speed : 1), pw = B.dmg * tierPower(blade);
   const row = {
     ...h, pose: h.pose || h.id, wind: atLeast1(h.wind / sp), act: atLeast1(h.act / sp), rec: atLeast1(h.rec / sp), dmg: h.dmg * pw,
-    reach: h.reach + B.reach + (wide ? traitOf('wide').reach : 0), blade: B.id, at: i
+    reach: h.reach + B.reach + (wide ? traitOf('wide').reach : 0), blade: B.id, at: i,
+    // the walk kept after the lunge (moves.js stride): the cut's share times the blade's, so the Bell maul slows a little more
+    stride: (h.stride ?? 1) * (B.stride ?? 1),
+    // the cut's own steps: the pose plays on them (moves.js pt), so the blade shows straight ahead on this row's contact step
+    bw: h.wind, ba: h.act, br: h.rec
   };
   // the Hook blade's finisher sweeps 180 degrees and pulls light foes 1 m in (gear-play.js pulls them)
   if (B.id === 'hook' && h.id === 'fin') { row.arc = (B.sweep / 2) * DEG; row.pull = B.pull; }

@@ -1,0 +1,31 @@
+{
+  "name": "attack2", "ticks": 19, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Sword 2: startup 5, active 4, recovery 10. A rising backhand cut: blade low behind, then up and forward. Zero in-betweens from wind-up to contact.",
+  "poses": {
+    "ready": { "root": [1.5, 1.6], "bones": { "pelvis": -80, "armNear": 52, "foreNear": -22, "weapon": 30, "armFar": 108, "foreFar": -24 },
+      "ik": { "legNear": [6, 0], "legFar": [-4, 0] } },
+    "windup": { "root": [0, 3], "bones": { "pelvis": -70, "spine": 10, "head": -16, "armNear": 138, "foreNear": -8, "weapon": 156, "armFar": 40, "foreFar": -80 },
+      "ik": { "legNear": [6, 0], "legFar": [-5, 0] } },
+    "contact": { "root": [4, 1.6], "bones": { "pelvis": -92, "spine": -8, "head": 6, "armNear": -42, "foreNear": -8, "weapon": -62, "armFar": 126, "foreFar": -20 },
+      "ik": { "legNear": [9.5, 0], "legFar": [-4.5, 0] } },
+    "recover": { "root": [2, 1.4], "bones": { "pelvis": -86, "armNear": 30, "foreNear": -40, "weapon": -24, "armFar": 106, "foreFar": -24 },
+      "ik": { "legNear": [7, 0], "legFar": [-3.5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "ready" },
+    { "t": 2, "pose": "windup", "ease": "OUT", "hold": 3 },
+    { "t": 5, "pose": "contact", "ease": "STEP", "hold": 4 },
+    { "t": 15, "pose": "recover", "ease": "IN_OUT" }
+  ],
+  "boxes": [ { "bone": "pelvis", "x": -2, "y": 0, "w": 22, "h": 26 } ],
+  "events": [
+    { "t": 1, "type": "SFX", "sound": "saber_swing_2" },
+    { "t": 5, "type": "HIT_OPEN", "box": 0 },
+    { "t": 5, "type": "VFX", "vfx": "slashArc", "bone": "weapon", "from": 156, "to": -62 },
+    { "t": 5, "type": "IMPULSE", "vx": 50, "vy": 0 },
+    { "t": 9, "type": "HIT_CLOSE" },
+    { "t": 9, "type": "CANCEL_OPEN", "mask": ["ROLL", "PARRY"] },
+    { "t": 12, "type": "CANCEL_OPEN", "mask": ["ATTACK", "JUMP", "SKILL"] },
+    { "t": 16, "type": "CANCEL_OPEN", "mask": "MOVE" }
+  ]
+}
