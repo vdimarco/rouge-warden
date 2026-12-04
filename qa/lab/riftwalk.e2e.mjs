@@ -60,7 +60,7 @@ async function open(options = {}, query = 'world=none&px=1') {
   const games = async () => { const all = new Map((await page.evaluate(() => window.GameSwitch.GAMES.map(g => ({ id: g.id, title: g.name, url: g.url })))).map(g => [g.id, g])); return Object.fromEntries(GROUPS.map(g => [g.id, g.games.filter(id => id !== SELF).map(id => { assert(all.has(id), id + ' is in the arcade list'); return all.get(id); })])); };
   return { page, errors, moves, state, until, text, hidden, settled, enterAlley, zone, world, front, at, face, key, launched, pressed, games };
 }
-const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 13, 2, 3, 1, 23];
+const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 13, 2, 3, 1, 24];
 const DOORS = IDS.concat(['home']), door = id => DOORS.indexOf(id);   // in the alley the seven doors are places 0 to 6: the zones in order, then Home
 const named = s => s.aim < s.machines.length ? s.machines[s.aim].title : s.rings[s.aim - s.machines.length].title;
 const station = id => ALLEY.zones[id].station, atStation = (s, id) => Math.hypot(s.place.x - station(id)[0], s.place.z - station(id)[1]) < 1e-6;

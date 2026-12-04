@@ -59,6 +59,7 @@
     { id: "gloam-downs", name: "Gloam Downs", sub: "Fight through five dark places on rolling hills and light their beacons", url: "/lab/gloam-downs/", art: "/arcade/gloam-downs.webp", color: "#ff9a32", labOnly: true },
     { id: "neon-stack", name: "Neon Stack", sub: "A rainy night block", url: "/neon-stack/", art: "/arcade/key/neon-stack.svg", color: "#FF3D8B" },
     { id: "stacko", name: "Stacko", sub: "Stack blocks, buy abilities, break the score", url: "/stacko/", art: "/arcade/key/stacko.webp", color: "#FF4FA3" },
+    { id: "misdeal", name: "Misdeal", sub: "Deal the worst pieces and bury the bot", url: "/misdeal/", art: "/arcade/key/misdeal.webp", color: "#3DF2FF" },
     { id: "last-light", name: "Last Light", sub: "An ASCII sailing adventure", url: "/last-light/", art: "/last-light/art/sunset.svg", color: "#ffcd62", labOnly: true },
   ];
   const home = location.pathname === "/" || location.pathname === "/index.html";
