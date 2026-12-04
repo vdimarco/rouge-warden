@@ -24,6 +24,7 @@ try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRe
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const ONLY = (process.env.ONLY || 'plain,run,doors,quests,tells,boss,touch,audio').split(',');
 const SHOTS = process.env.SHOTS || '';
+const { heroStats: QUEST_STATS } = await import('../../public/hairline/engine/game/quests.js');
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const exe = process.env.CHROME || process.env.CHROMIUM_PATH || process.env.CHROME_PATH || undefined;
 const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -235,9 +236,10 @@ if (ONLY.includes('run')) {
     const h = window.__hl;
     h.step(1, { jump: true }); h.step(30);
     const s2 = h.state();
-    return { ui: s2.ui, view: s2.view, room: s2.room, hp: s2.run.hp, kills: s2.run.kills, slot: s2.slot, foes: s2.foes.length, hero: s2.hero, scrap: s2.run.scrap, abilities: s2.save.abilities };
+    return { ui: s2.ui, view: s2.view, room: s2.room, hp: s2.run.hp, hpMax: s2.run.hpMax, progress: s2.save.progress, kills: s2.run.kills, slot: s2.slot, foes: s2.foes.length, hero: s2.hero, scrap: s2.run.scrap, abilities: s2.save.abilities };
   });
-  ok(again.ui === 'play' && again.view === 'side' && again.hp === 100 && again.kills === 0 && again.foes === 5 && again.slot === 2, 'run: a new sample starts in the first side room', JSON.stringify(again));
+  // Round 12: the levels and relics of the last run are kept (game/quests.js); the new run starts at their full health.
+  ok(again.ui === 'play' && again.view === 'side' && again.hp === again.hpMax && again.hpMax === QUEST_STATS(again.progress).hpMax && again.kills === 0 && again.foes === 5 && again.slot === 2, 'run: a new sample starts in the first side room', JSON.stringify(again));
   ok(again.abilities.shrink_1 === false && again.abilities.shrink_2 === false, 'run: a new sample owns no print key (AUDIT A8)', JSON.stringify(again.abilities));
 
   // Pause and the menu.
