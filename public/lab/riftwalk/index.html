@@ -13,7 +13,8 @@
 /* The top bar stays over the loading screen: a visitor can change the view, or open the list of games, while the alley loads. */
 .labbar { z-index: 45; }
 
-#sound[aria-pressed="false"] { text-decoration: line-through; opacity: 0.6; }
+#sound[aria-pressed="false"], #look[aria-pressed="false"] { text-decoration: line-through; opacity: 0.6; }
+#look[aria-pressed="true"] { border-color: color-mix(in srgb, var(--zone, var(--gold)) 70%, transparent); }
 
 /* The loading screen: a still of the alley, the title in neon, a line that says what loads, and a bar. It covers the
    view until the first, small file of the alley is drawn, and then fades. */
@@ -86,7 +87,10 @@
   .list.shown { position: fixed; inset: calc(var(--sat) + 56px) 0 0 0; width: auto; height: auto; overflow: auto; clip-path: none; white-space: normal; padding: 8px 20px 40px; z-index: 7; background: #0a0612; }
   .list h2 { font: 700 20px/1.2 var(--title); color: var(--gold); margin: 18px 0 6px; }
   .list ul { margin: 0; padding-left: 20px; } .list li { margin: 6px 0; } .list a { color: var(--ink); }
-  @media (max-width: 430px) { .target b { font-size: 18px; } .keys { gap: 7px; } .keys button { padding: 0 12px; } }
+  .keys button { white-space: nowrap; }
+  @media (max-width: 430px) { .target b { font-size: 18px; } .keys { gap: 6px; } .keys button { padding: 0 11px; min-width: 48px; font-size: 16px; } .keys button.go { min-width: 84px; } }
+  @media (max-width: 380px) { .labbar > * { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
+  @media (max-width: 360px) { .keys { gap: 4px; } .keys button { padding: 0 8px; min-width: 44px; } .keys button.go { min-width: 64px; } }
   /* A short window: the card is one compact block, so it stays under the portal in front. */
   @media (max-height: 640px) { .target { bottom: calc(var(--sab) + 76px); padding: 6px 14px 7px; } .target b { font-size: 17px; } .target span { font-size: 13px; } .target i { display: none; } }
   @media (prefers-reduced-motion: reduce) { .flash { transition: none; } }
@@ -101,7 +105,7 @@
 </head>
 <body class="toy">
 <canvas class="view" id="view" aria-label="Riftwalk: a neon alley at night. Each storefront is a portal to a world for one game category, and in that world each game floats in a portal frame that launches it."></canvas>
-<nav class="labbar"><a class="back" href="/lab/">◀ Lab</a><button type="button" id="views" aria-expanded="false" aria-controls="viewsMenu">Views</button><button type="button" id="sound" aria-pressed="true">Sound</button><button type="button" id="menu" data-switch>Games</button></nav>
+<nav class="labbar"><a class="back" href="/lab/">◀ Lab</a><button type="button" id="views" aria-expanded="false" aria-controls="viewsMenu">Views</button><button type="button" id="look" aria-pressed="true">PS1</button><button type="button" id="sound" aria-pressed="true">Sound</button><button type="button" id="menu" data-switch>Games</button></nav>
 <div class="views" id="viewsMenu" hidden role="group" aria-label="Views of the arcade">
   <a href="/?view=alley" aria-current="page"><b>Alley</b><span>A neon street of portals</span></a>
   <a href="/?view=corridor"><b>Corridor</b><span>A walk past every cabinet</span></a>

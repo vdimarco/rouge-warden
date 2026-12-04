@@ -1,1 +1,271 @@
-{"note": "A scenery room from a Marble app export: metric, y up, floor at y = 0. The page hangs one floating portal frame for each game. turn is the heading in the file that the visitor faces on arrival.", "hall": {"scale": 1, "ground": 0, "eye": 1.45, "frames": true, "flip": false, "turn": 0.0}, "screens": []}
+{
+ "note": "A scenery room from a Marble app export: metric, y up, floor at y = 0. Its screens are the monitors in the world, measured by raycasting the splats. The desk computer on the left is the console: the visitor arrives in front of it, and the arrows step every screen of the room through the Lab games, the console first. reach is how far the visitor may walk from the middle.",
+ "hall": {
+  "scale": 1,
+  "ground": 0,
+  "eye": 1.45,
+  "flip": false,
+  "turn": 0,
+  "reach": 1.2
+ },
+ "start": {
+  "x": -0.3,
+  "z": -0.75,
+  "facing": -0.844
+ },
+ "screens": [
+  {
+   "id": "desk",
+   "centre": [
+    -1.352,
+    1.468,
+    -1.681
+   ],
+   "right": [
+    0.208,
+    0,
+    -0.978
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.978,
+    0,
+    0.208
+   ],
+   "width": 0.44,
+   "height": 0.31,
+   "heading": -0.677,
+   "distance": 2.158,
+   "seat": 0,
+   "console": true
+  },
+  {
+   "id": "big",
+   "centre": [
+    -1.279,
+    1.5,
+    -0.664
+   ],
+   "right": [
+    -0.241,
+    0,
+    -0.97
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.97,
+    0,
+    -0.241
+   ],
+   "width": 0.52,
+   "height": 0.42,
+   "heading": -1.092,
+   "distance": 1.441,
+   "seat": 1
+  },
+  {
+   "id": "top-left",
+   "centre": [
+    -1.26,
+    2.22,
+    -0.957
+   ],
+   "right": [
+    -0.189,
+    0,
+    -0.982
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.982,
+    0,
+    -0.189
+   ],
+   "width": 0.46,
+   "height": 0.3,
+   "heading": -0.922,
+   "distance": 1.582,
+   "seat": 2
+  },
+  {
+   "id": "centre-left",
+   "centre": [
+    -0.544,
+    2.194,
+    -3.464
+   ],
+   "right": [
+    0.88,
+    0,
+    -0.476
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.476,
+    0,
+    0.88
+   ],
+   "width": 0.44,
+   "height": 0.4,
+   "heading": -0.156,
+   "distance": 3.506,
+   "seat": 3
+  },
+  {
+   "id": "green",
+   "centre": [
+    -0.587,
+    1.47,
+    -3.602
+   ],
+   "right": [
+    0.875,
+    0,
+    -0.484
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.484,
+    0,
+    0.875
+   ],
+   "width": 0.4,
+   "height": 0.32,
+   "heading": -0.162,
+   "distance": 3.649,
+   "seat": 4
+  },
+  {
+   "id": "hatch-top",
+   "centre": [
+    0.181,
+    2.201,
+    -3.726
+   ],
+   "right": [
+    0.993,
+    0,
+    -0.12
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.12,
+    0,
+    0.993
+   ],
+   "width": 0.46,
+   "height": 0.3,
+   "heading": 0.049,
+   "distance": 3.73,
+   "seat": 5
+  },
+  {
+   "id": "hatch",
+   "centre": [
+    0.234,
+    1.648,
+    -3.724
+   ],
+   "right": [
+    0.993,
+    0,
+    -0.12
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    0.12,
+    0,
+    0.993
+   ],
+   "width": 0.46,
+   "height": 0.42,
+   "heading": 0.063,
+   "distance": 3.731,
+   "seat": 6
+  },
+  {
+   "id": "right-top",
+   "centre": [
+    0.972,
+    2.343,
+    -3.228
+   ],
+   "right": [
+    0.796,
+    0,
+    0.605
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    -0.605,
+    0,
+    0.796
+   ],
+   "width": 0.46,
+   "height": 0.33,
+   "heading": 0.292,
+   "distance": 3.371,
+   "seat": 7
+  },
+  {
+   "id": "right-low",
+   "centre": [
+    1.075,
+    1.507,
+    -3.114
+   ],
+   "right": [
+    0.527,
+    0,
+    0.85
+   ],
+   "up": [
+    0,
+    1,
+    0
+   ],
+   "normal": [
+    -0.85,
+    0,
+    0.527
+   ],
+   "width": 0.38,
+   "height": 0.31,
+   "heading": 0.332,
+   "distance": 3.294,
+   "seat": 8
+  }
+ ]
+}

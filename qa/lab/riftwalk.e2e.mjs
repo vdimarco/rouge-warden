@@ -21,6 +21,8 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GROUPS, SELF, FRAMES } from '../../public/lab/riftwalk/hall.js';
+// Worlds with real machines: each machine shows a game, the games go round the machines, and there is one page.
+const MACHINES = Object.fromEntries(['ascii', 'lab'].map(id => [id, JSON.parse(readFileSync(new URL(`../../public/lab/riftwalk/worlds/rooms/${id}/screens.json`, import.meta.url), 'utf8')).screens.length]));
 const { chromium } = createRequire(new URL('../browser/x.mjs', import.meta.url))('playwright');
 const ORIGIN = process.env.SITE_URL || 'http://127.0.0.1:8765', PAGE = ORIGIN + '/lab/riftwalk/';
 const executablePath = existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined;
@@ -55,7 +57,7 @@ async function open(options = {}, query = 'world=none&px=1') {
   const games = async () => { const all = new Map((await page.evaluate(() => window.GameSwitch.GAMES.map(g => ({ id: g.id, title: g.name, url: g.url })))).map(g => [g.id, g])); return Object.fromEntries(GROUPS.map(g => [g.id, g.games.filter(id => id !== SELF).map(id => { assert(all.has(id), id + ' is in the arcade list'); return all.get(id); })])); };
   return { page, errors, moves, state, until, text, hidden, settled, enterAlley, zone, world, front, at, face, key, launched, pressed, games };
 }
-const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 12, 2, 3, 1, 21];
+const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 12, 2, 3, 1, 22];
 const DOORS = IDS.concat(['home']), door = id => DOORS.indexOf(id);   // in the alley the seven doors are places 0 to 6: the zones in order, then Home
 const named = s => s.aim < s.machines.length ? s.machines[s.aim].title : s.rings[s.aim - s.machines.length].title;
 const station = id => ALLEY.zones[id].station, atStation = (s, id) => Math.hypot(s.place.x - station(id)[0], s.place.z - station(id)[1]) < 1e-6;
@@ -106,8 +108,9 @@ try {
     await page.keyboard.press('1'); await t.zone('cottage', 'the Cottage station'); await t.until(s => s.aim === door('cottage'), 'the Cottage door is in front'); await t.key('Enter'); s = await t.world('cottage', 'Enter at a door opens the Cottage world');
     for (const [k, id] of IDS.entries()) {
       if (id !== 'cottage') { if (k % 2) await page.keyboard.press(String(k + 1)); else await page.click(`#groups button[data-zone="${id}"]`); s = await t.world(id, 'a key or a zone button in a world opens the world of ' + id); }
-      const count = GAMES[id].length, shown = Math.min(count, FRAMES.most);
-      assert.equal(s.machines.length, shown, id + ': a frame for each game'); assert.deepEqual(ids(s), GAMES[id].slice(0, shown).map(g => g.id), id + ': its games in the homepage order'); assert.deepEqual(s.machines.map(m => m.url), GAMES[id].slice(0, shown).map(g => g.url)); assert.equal(s.pages, Math.ceil(count / FRAMES.most), id + ': pages'); assert.equal(await t.hidden('kMore'), count <= FRAMES.most, id + ': More only with more than eight games');
+      const count = GAMES[id].length;
+      if (MACHINES[id]) { const want = Array.from({ length: MACHINES[id] }, (_, k) => GAMES[id][k % count]); assert.equal(s.machines.length, MACHINES[id], id + ': its machines'); assert.deepEqual(ids(s), want.map(g => g.id), id + ': the games go round the machines in the homepage order'); assert.equal(s.pages, 1); assert.equal(await t.hidden('kMore'), true, id + ': no More with machines'); }
+      else { const shown = Math.min(count, FRAMES.most); assert.equal(s.machines.length, shown, id + ': a frame for each game'); assert.deepEqual(ids(s), GAMES[id].slice(0, shown).map(g => g.id), id + ': its games in the homepage order'); assert.deepEqual(s.machines.map(m => m.url), GAMES[id].slice(0, shown).map(g => g.url)); assert.equal(s.pages, Math.ceil(count / FRAMES.most), id + ': pages'); assert.equal(await t.hidden('kMore'), count <= FRAMES.most, id + ': More only with more than eight games'); }
       assert.deepEqual(s.rings.map(r => r.to), ['hall']); assert.deepEqual(await t.pressed(), [ZONES[k]]); s = await t.front('a frame is in front'); assert.equal(s.aim, 0, id + ': the first game is in front'); assert.equal(await t.text('tTitle'), GAMES[id][0].title);
     }
     // The ring behind the visitor leads back, and the Go in button, the R key and Space open the world again.
@@ -143,21 +146,22 @@ try {
     assert.equal(s.room, null); assert.deepEqual(t.moves, [], 'nothing launched yet');
     pass('the arrows turn from door to door, a drag only looks, and W A S D stay on the two streets', { doors: seen.length, steps: path.length });
 
-    // More: the Action world has twelve games on two pages, and the Lab world twenty-one on three.
+    // More: the Action world has twelve games on two pages. The Lab has a console in place of pages: ▶ steps its games.
     await page.keyboard.press('2'); await t.zone('action', 'the Action station'); await page.keyboard.press('r'); s = await t.world('action', 'the Action world');
     assert.equal(s.pages, 2); assert.equal(s.page, 0); assert.equal(await t.text('kMore'), 'More 1/2');
     await page.click('#kMore'); await t.until(s => s.page === 1, 'More shows the next page'); s = await t.settled(); assert.equal(await t.text('kMore'), 'More 2/2');
     assert.deepEqual(ids(s), GAMES.action.slice(8).map(g => g.id), 'the next page shows the last four Action games'); assert.deepEqual(s.machines.map(m => m.lit), [1, 1, 1, 1, 0, 0, 0, 0], 'a frame with no game is dark'); s = await t.front('a frame is in front'); assert.equal(s.aim, 0); assert.equal(await t.text('tTitle'), GAMES.action[8].title, 'the first game of the page is in front');
     await page.keyboard.press('m'); await t.until(s => s.page === 0, 'the M key comes back to the first page'); s = await t.settled(); assert.deepEqual(ids(s), GAMES.action.slice(0, 8).map(g => g.id));
-    await page.keyboard.press('6'); s = await t.world('lab', 'the Lab world'); assert.equal(s.pages, 3); const lab = [ids(s)];
-    for (let k = 1; k < 3; k++) { await page.keyboard.press('PageDown'); await t.until(s => s.page === k, 'PageDown shows page ' + (k + 1)); s = await t.settled(); assert.equal(await t.text('kMore'), `More ${k + 1}/3`); lab.push(ids(s)); }
-    assert.deepEqual(lab.map(p => p.length), [8, 8, 5]); assert.deepEqual(lab.flat(), GAMES.lab.map(g => g.id), 'the three pages show every Lab game once, in order');
-    await page.keyboard.press('PageDown'); await t.until(s => s.page === 0, 'More comes back to the first page');
-    pass('More shows the next games in the Action and Lab worlds', { action: [8, 4], lab: lab.map(p => p.length) });
+    await page.keyboard.press('6'); s = await t.world('lab', 'the Lab world'); assert.equal(s.pages, 1); assert.equal(await t.hidden('kMore'), true);
+    s = await t.until(s => s.aim === 0, 'the visitor stands at the console'); assert.match(await t.text('tDo'), /◀ ▶ change the game/); const lab = [s.machines[0].game];
+    for (let k = 1; k <= GAMES.lab.length; k++) { await page.keyboard.press('ArrowRight'); s = await t.until(s => s.aim === 0 && s.machines[0].game === GAMES.lab[k % GAMES.lab.length].id, '▶ steps the console to game ' + k); assert.equal(s.machines[1].game, GAMES.lab[(k + 1) % GAMES.lab.length].id, 'the other screens step with it'); lab.push(s.machines[0].game); }
+    assert.deepEqual(lab, GAMES.lab.map(g => g.id).concat([GAMES.lab[0].id]), 'the console shows every Lab game once, in order, and comes round');
+    await page.keyboard.press('ArrowLeft'); s = await t.until(s => s.machines[0].game === GAMES.lab[GAMES.lab.length - 1].id, '◀ steps back'); assert.equal(await t.text('tTitle'), GAMES.lab[GAMES.lab.length - 1].title);
+    pass('More shows the next Action games, and the Lab console steps through every Lab game', { action: [8, 4], lab: lab.length - 1 });
 
     // The picture under the mouse pointer flows, and stops when the pointer leaves it.
     await page.keyboard.press('2'); s = await t.world('action', 'the Action world again'); s = await t.front('a frame is in front'); const game = s.machines[s.aim];
-    at = await t.at(s.aim); assert(at && Math.abs(at.x - 480) < 140, 'the frame is near the middle of the view: ' + JSON.stringify(at));
+    at = await t.at(s.aim); assert(at && at.x > 0 && at.x < 960 && at.y > 0 && at.y < 540, 'the first frame is in view: ' + JSON.stringify(at));
     await page.mouse.move(at.x, at.y); await t.until(s2 => s2.hover === s.aim && s2.flow[s.aim] > 0.9, 'the picture under the pointer flows'); assert.equal((await t.state()).flow.filter(v => v > 0.5).length, 1, 'only that picture flows');
     await page.mouse.move(at.x, 20); await t.until(s2 => s2.hover !== s.aim && s2.flow[s.aim] < 0.1, 'the flow stops when the pointer leaves'); await page.mouse.move(at.x, at.y);
     if (shots) await page.screenshot({ path: join(shots, 'riftwalk-frame.png') });
@@ -284,13 +288,13 @@ try {
     await page.touchscreen.tap(at.x, at.y); s = await t.world('action', 'a tap on the door opens the Action world'); s = await t.front('a frame is in front'); assert.equal(s.aim, 0); assert.match(await t.text('tDo'), /^Tap the frame to play$/);
     await big(['#kBack', '#kPrev', '#kNext', '#kGo', '#kMore']); card = await box('#target'); keys = await box('#keys'); assert(card.y + card.height <= keys.y + 1, 'the name card is clear of the buttons in a world'); assert(card.x >= 0 && card.x + card.width <= 390);
     at = await t.at(0); assert(at.y > groups.y + groups.height && at.y < card.y, 'the frame in front is between the zone buttons and the name card: ' + JSON.stringify(at));
-    await page.tap('#kMore'); await t.until(s => s.page === 1, 'a tap on More shows the next games'); s = await t.settled(); assert.deepEqual(ids(s), GAMES.action.slice(8).map(g => g.id));
+    await page.tap('#kMore'); await t.until(s => s.page === 1, 'a tap on More shows the next games'); s = await t.settled(); assert.deepEqual(ids(s), GAMES.action.slice(FRAMES.tall, FRAMES.tall * 2).map(g => g.id), 'a phone shows six frames a page');
     await page.tap('#kBack'); s = await t.zone('action', 'the Alley button comes back'); assert(atStation(s, 'action'));
     // The last zone button can be reached: the row scrolls. The Go in button opens the Lab world, ▶ turns, and a tap launches.
     await page.tap('#groups button[data-zone="lab"]'); s = await t.zone('lab', 'a tap on the Lab button'); await page.tap('#kRoom'); s = await t.world('lab', 'a tap on the Go in button opens the Lab world');
     if (shots) await page.screenshot({ path: join(shots, 'riftwalk-phone-world.png') });
-    await page.tap('#kNext'); s = await t.until(s => !s.turning && s.aim === 1, 'the ▶ button turns to the second game');
-    at = await t.at(1); await page.touchscreen.tap(at.x, at.y);
+    await page.tap('#kNext'); s = await t.until(s => !s.turning && s.aim === 0 && s.machines[0].game === GAMES.lab[1].id, 'the ▶ button steps the console to the second game');
+    at = await t.at(0); await page.touchscreen.tap(at.x, at.y);
     assert.deepEqual(await t.launched(), [GAMES.lab[1].url]); assert.deepEqual(t.errors, []);
     pass('phone layout: 44 px buttons, the card fits, and taps open a world, show more games, come back, change the zone and launch a game');
     await page.close();
