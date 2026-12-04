@@ -591,6 +591,7 @@ export async function boot() {
   function resetCore() {
     core3.held = false; core3.fit = 'off'; core3.flash = 0;
     core3.block = awake() ? null : { ...SOLID_CORE.block };
+    views.solid.setAsleep(!awake());
     if (!awake()) say('THE STACK SLEEPS. ITS CORE IS GONE', '#ffb23d', views.solid.hero(), 60);
   }
   // The floor plane stops the line of sight at the stack and at the edges of the deck.
@@ -633,6 +634,7 @@ export async function boot() {
     if (dead) cleared.solid_sleep = true;
     ctx.save.progress.items[QUEST.SIZED] = true; store.write();
     core3.block = null; core3.held = false; core3.fit = 'fits'; msg = null;
+    views.solid.setAsleep(false);
     makeGame('solid');
     setTouchTurn();
     if (full) ui.banner('THE STACK WAKES', '#3fe0ff', 'CORE');
@@ -970,7 +972,7 @@ export async function boot() {
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
       // Round 14: the lens of the plan room. frame: its top-left cell now; held: a view is kept.
-      core: full && cur === 'solid' ? { awake: awake(), held: core3.held, fit: core3.fit, near: !!core3.near, angle: core3.angle,
+      core: full && cur === 'solid' ? { awake: awake(), dark: views.solid.asleep(), held: core3.held, fit: core3.fit, near: !!core3.near, angle: core3.angle,
         block: core3.block ? (core3.held ? (({ x, y, s, depth }) => ({ x, y, s, depth }))(heldNow()) : { ...core3.block }) : null } : null,
       lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length } : null,
       turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,

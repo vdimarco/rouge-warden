@@ -142,6 +142,12 @@ export function createSolidView() {
   // The deck is drawn turned 45 degrees (sx = x - z). A yaw of -45 degrees makes up move up the screen and right move right.
   const yaw = -Math.PI / 4;
   let stBack = [], stWorld = [], moving = [], roomLights = [];
+  // Round 15: the stack sleeps until its core fits (views/game.js). A sleeping stack has dark glass with no glow,
+  // plates two steps darker, dark pad windows, and no pool of light at its foot. setAsleep rebuilds the static art.
+  let asleep = false;
+  const dimmed = new Map();
+  // A ramp two steps darker: each colour moves down two places, and the darkest is kept.
+  const dim = (r) => { if (!dimmed.has(r)) dimmed.set(r, Object.freeze([r[0], r[0], r[0], ...r.slice(1, -2)])); return dimmed.get(r); };
   const dyn = [], lights = [];
   // The contact shadow under the hero: a flat diamond as wide as the body, in the colour of the core of a key
   // shadow on the deck (#4a555c), so it joins the long shadow the key light throws from the hero's occluder.
@@ -199,6 +205,8 @@ export function createSolidView() {
   }
 
   view.init = (c) => { ctx = c; setup(); };
+  view.setAsleep = (on) => { on = !!on; if (on === asleep) return; asleep = on; if (room) buildStatic(); };
+  view.asleep = () => asleep;
   view.enter = () => { ctx.renderer.setRoomSDF(null); curClip = ''; chooseClip(); follow(true); };
   view.exit = () => {};
   view.world = null;
@@ -323,7 +331,8 @@ export function createSolidView() {
     const { x0, x1, y0, z0, z1 } = b, y1 = y0 + b.h, c = o.cut ?? CUT;
     const key = Math.round(4 * ((x0 + x1) / 2 + (z0 + z1) / 2) - 2 * (y0 + y1) / 2) + (o.zOff || 0);
     const hgt = Math.min(63, Math.max(0, -y0));
-    const [ramp, top, rim, left, right, corner] = LOOKS[o.look];
+    const [ramp0, top, rim, left, right, corner] = LOOKS[o.look];
+    const ramp = o.dim ? dim(ramp0) : ramp0;
     const ex = { mask: o.mask || PLATE_MASK, material: o.material ?? 1, height: hgt };
     const rm = o.rim ?? 2;
     poly(out, octagon(b, c, 0, y0), ramp, rim, key, ex);
@@ -396,7 +405,7 @@ export function createSolidView() {
     // one band with a lighter core that runs the length of the deck. They use the lit ramps, whose shadow
     // colours are the deck's, so a key shadow cuts through them as one shape.
     const lit = { height: 0, material: 2 };
-    disc(out, SOLID_POOL.x, SOLID_POOL.z, SOLID_POOL.r, SOLID_POOL.sides, top, 0, LIT, 5, KEY + 1, { ...lit, id: 'stackPool' });
+    if (!asleep) disc(out, SOLID_POOL.x, SOLID_POOL.z, SOLID_POOL.r, SOLID_POOL.sides, top, 0, LIT, 5, KEY + 1, { ...lit, id: 'stackPool' });
     SOLID_STREAK.bands.forEach(([dz, wd], i) => {
       const a = SOLID_STREAK.z + dz, b = a + SOLID_STREAK.skew;
       const quad = clipBox([[top.x0, a], [top.x1, b], [top.x1, b + wd], [top.x0, a + wd]], top.x0, top.z0, top.x1, top.z1);
@@ -460,16 +469,18 @@ export function createSolidView() {
         // Glowing glass between two plates. It is inset, so the plates overhang it: cyan, with a dark row under
         // the plate above it and a bright core line in the middle.
         const k = Math.round(4 * (-70) - 2 * (y0 + h / 2));
-        const ex = { emissive: { color: CYAN, k: 0.9 }, height: Math.min(63, -y0), mask: LAMP_MASK, id: 'glass' };
+        const ex = { emissive: asleep ? null : { color: CYAN, k: 0.9 }, height: Math.min(63, -y0), mask: LAMP_MASK, id: 'glass' };
         const mid = y0 + Math.floor(h / 2);
-        sides(out, b, CUT, y0, top, LOOK.cyan, [4, 5, 2], k, ex);
-        sides(out, b, CUT, y0, y0 + 1, LOOK.cyan, [2, 4, 0], k, { ...ex, emissive: null, id: 'glassShade' });
-        sides(out, b, CUT, mid - 1, mid + 1, LOOK.cyan, [7, 7, 5], k, { ...ex, id: 'glassCore' });
+        // Asleep: the glass is the dark teal of the sheet, with a dim core line and no glow.
+        const gr = asleep ? LOOK.tealSheet : LOOK.cyan;
+        sides(out, b, CUT, y0, top, gr, asleep ? [1, 2, 0] : [4, 5, 2], k, ex);
+        sides(out, b, CUT, y0, y0 + 1, gr, asleep ? [0, 1, 0] : [2, 4, 0], k, { ...ex, emissive: null, id: 'glassShade' });
+        sides(out, b, CUT, mid - 1, mid + 1, gr, asleep ? [3, 3, 2] : [7, 7, 5], k, { ...ex, id: 'glassCore' });
       } else {
         // The block under the teal sheet stays copper. The plates over it and the cap are gold.
-        const key = plate(out, b, { look: kind === 'copper' && i === 1 ? 'block' : kind, material: 10 + i, patch: kind === 'cap' ? 14 : 0 });
+        const key = plate(out, b, { look: kind === 'copper' && i === 1 ? 'block' : kind, material: 10 + i, patch: kind === 'cap' ? 14 : 0, dim: asleep });
         // The teal sheet: 6 px of bright teal between its lit top row and its 2 px foot, with a core line.
-        if (kind === 'teal') sides(out, b, CUT, y0 + 3, y0 + 4, LOOK.cyan, [7, 7, 5], key, { mask: LAMP_MASK, material: 10 + i, height: Math.min(63, -y0), emissive: { color: CYAN, k: 0.6 }, id: 'tealCore' });
+        if (kind === 'teal') sides(out, b, CUT, y0 + 3, y0 + 4, asleep ? LOOK.tealSheet : LOOK.cyan, asleep ? [3, 3, 2] : [7, 7, 5], key, { mask: LAMP_MASK, material: 10 + i, height: Math.min(63, -y0), emissive: asleep ? null : { color: CYAN, k: 0.6 }, id: 'tealCore' });
       }
       top = y0; i++;
     }
@@ -480,7 +491,7 @@ export function createSolidView() {
     for (const z of SOLID_PADS) {
       plate(out, { x0: x1, x1: x1 + 9, z0: z - 7, z1: z + 7, y0: -12, h: 8 }, { look: 'pad', material: 30, zOff: 8, rim: 2, cut: 1 });
       const [px, py] = P(x1 + 9, -8, z);
-      out.push({ type: 'rbox', x: px, y: Math.round(py), w: 6, h: 3, r: 1, ramp: LOOK.cyan, step: B(6), normalMode: 'flat', mask: 'noshadow', z: 4 * (x1 + 9 + z) + 40, emissive: { color: CYAN, k: 0.9 }, id: 'padWindow' });
+      out.push({ type: 'rbox', x: px, y: Math.round(py), w: 6, h: 3, r: 1, ramp: asleep ? LOOK.steel : LOOK.cyan, step: B(asleep ? 2 : 6), normalMode: 'flat', mask: 'noshadow', z: 4 * (x1 + 9 + z) + 40, emissive: asleep ? null : { color: CYAN, k: 0.9 }, id: 'padWindow' });
     }
     // The caster of the key light: the footprint of the stack body on the slab, in screen px.
     const g = 3, c = P((x0 + x1) / 2, 0, (z0 + z1) / 2);

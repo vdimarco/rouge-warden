@@ -326,6 +326,7 @@ In full play the stack of the solid room SHALL sleep until its core fits, and La
 #### Scenario: The stack sleeps
 - **WHEN** the hero arrives in the solid room through port P2 for the first time
 - **THEN** the game shows THE STACK SLEEPS. ITS CORE IS GONE, Latch-up is not there, a small pulsing cube lies on the deck near the pad, and a dark square socket lies at the foot of the stack
+- **AND** the stack looks dead: its glass and pad windows are dark with no glow, its plates are dull, and no light pools at its foot
 
 #### Scenario: Lift the core
 - **WHEN** the hero stands beside the core and presses Q, R, the left trigger or LIFT
@@ -341,7 +342,7 @@ In full play the stack of the solid room SHALL sleep until its core fits, and La
 
 #### Scenario: The stack wakes
 - **WHEN** the hero lets go of the core on the socket at a size from 24 to 32 px
-- **THEN** the stack takes the core, the socket lights cyan, the game shows THE STACK WAKES, and Latch-up comes out with its bar on the HUD
+- **THEN** the stack takes the core, its glass glows cyan again, its plates are gold again, the socket lights cyan, the game shows THE STACK WAKES, and Latch-up comes out with its bar on the HUD
 
 #### Scenario: The stack stays awake
 - **WHEN** the hero leaves the solid room and comes back, or dies and plays again

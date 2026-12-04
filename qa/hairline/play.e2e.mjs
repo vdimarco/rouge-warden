@@ -536,7 +536,12 @@ if (ONLY.includes('core')) {
   const C = () => page.evaluate(() => { const s = window.__hl.state(); return { core: s.core, msg: s.message, foes: s.foes.map((f) => f.type), p: s.save.progress, touch: s.touch, ev: window.__coreEv.slice() }; });
   const put = (x, y, f) => page.evaluate(([px, py, pf]) => { const h = window.__hl, g = h.game.hero.ctrl; h.views.solid.spawnAt(px - 50, 0, py - 220); g.spawn(px, py); if (pf !== null) g.state.facing8 = pf; h.step(2); }, [x, y, f === undefined ? null : f]);
   const press = async (k) => { await page.keyboard.press(k); await page.evaluate(() => window.__hl.step(2)); };
+  // Bright cyan pixels in the frame (the lit glass of the stack, the wires, the pads), with the hero at one place.
+  const cyan = async () => { await put(56, 300, 6); return page.evaluate(() => { const h = window.__hl; h.frame(); const p = h.pixels(0, 0, 480, 270); let n = 0; for (let i = 0; i < p.length; i += 4) if (p[i] < 150 && p[i + 1] > 180 && p[i + 2] > 200) n++; return n; }); };
   let s = await C();
+  const cyanAsleep = await cyan();
+  ok(s.core.dark, 'core: the sleeping stack has its dark look', JSON.stringify(s.core));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/core_dark.png` });
   ok(s.core && !s.core.awake && s.core.block && s.core.block.s === 8 && !s.foes.includes('latchup') && /SLEEPS/.test(s.msg || ''), 'core: on arrival the stack sleeps, Latch-up is not there, and a small loose core lies on the deck', JSON.stringify(s));
   ok(s.touch.turn === true && s.touch.turnLabel === 'LIFT', 'core: the touch button shows as LIFT', JSON.stringify(s.touch));
   await put(50, 300, 6); await press('KeyQ');
@@ -574,6 +579,8 @@ if (ONLY.includes('core')) {
   s = await C();
   ok(s.core.awake && !s.core.block && s.foes.includes('latchup') && s.p.items.sized_core && s.ev.includes('core:fit:') && s.touch.turn === false, 'core: let go on the socket, it fits; the stack wakes, Latch-up comes out, and the mark is saved', JSON.stringify({ core: s.core, foes: s.foes, ev: s.ev }));
   if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/core_awake.png` }); }
+  const cyanAwake = await cyan();
+  ok(!s.core.dark && cyanAwake > cyanAsleep * 1.3, 'core: the woken stack lights up: its glass glows cyan again', JSON.stringify({ asleep: cyanAsleep, awake: cyanAwake }));
   // A new arrival: the stack stays awake.
   await page.evaluate(() => { const h = window.__hl; h.goto('solid'); h.step(5); });
   s = await C();
