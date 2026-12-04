@@ -9,6 +9,7 @@ import { hudLayout } from '../../public/hairline/engine/ui/hud.js';
 import { textWidth } from '../../public/hairline/engine/ui/draw.js';
 import { FOES } from '../../public/hairline/engine/views/game.js';
 import { DOORS } from '../../public/hairline/engine/views/common.js';
+import * as TURN from '../../public/hairline/engine/content/turn.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -35,7 +36,8 @@ t('the Tender gives the quests in order; each relic comes when its goal is met',
   assert.ok(QUEST.take(p, 'capacitor')); assert.ok(!QUEST.take(p, 'capacitor'), 'once');
   assert.equal(QUEST.trackLine(p, {}), 'BRING IT TO THE TENDER');
   r = QUEST.talk(p, {});
-  assert.deepEqual(r.relics, ['arc_lens']); assert.equal(p.quests.cluster, 'active');
+  assert.deepEqual(r.relics, ['prism']); assert.equal(p.quests.cluster, 'active');
+  assert.equal(QUEST.heroStats(p).angles, 2, 'round 13: the prism gives the second view');
   assert.equal(QUEST.trackLine(p, {}), 'BREAK THE CLUSTER');
   assert.equal(QUEST.guardianDown(p), 'core_plating');
   assert.equal(QUEST.guardianDown(p), '', 'once');
@@ -63,7 +65,7 @@ t('levels: XP by foe kind, the level table, and the stats of each level and reli
   assert.equal(QUEST.levelOf(strays), 2);
   const p = P();
   let s = QUEST.heroStats(p);
-  assert.deepEqual([s.level, s.hpMax, s.cling], [1, HERO.hp, false]);
+  assert.deepEqual([s.level, s.hpMax, s.cling, s.angles], [1, HERO.hp, false, 1]);
   assert.equal(s.shot, DAMAGE.hero_shot, 'no change: the same row');
   p.xp = 50; s = QUEST.heroStats(p);
   assert.equal(s.hpMax, HERO.hp + 2 * QUEST.LEVEL_UP.hp); assert.equal(s.shot.amount, DAMAGE.hero_shot.amount + 2);
@@ -117,7 +119,7 @@ t('the capacitor lies on the ledge at the top of the shaft, in the Test Keys', (
   for (let row = 3; row <= 9; row++) assert.equal(R.tiles[row][35], '#', 'the shaft wall, row ' + row);
   assert.equal(R.tiles[2][35], '.', 'no way over the wall: row 2 is free, and 16 px is less than the hero');
   assert.equal(R.tiles[10][35], '.', 'the way in is from below');
-  assert.ok(DOORS.side_b.some((d) => d.to === 'demo_side'), 'the hatch to the guardian stays');
+  assert.ok(DOORS.side_b.some((d) => d.to === 'side_t'), 'the hatch on to the Parallax Hall stays');
 });
 
 t('with the Gecko Pads, a wall-to-wall climb reaches the ledge', () => {
@@ -172,5 +174,92 @@ t('every tracker line fits beside the flasks: full size at HUD scale 1, 1 px tex
     assert.ok(textWidth(quest, 1) + 54 <= L2.quest.w, `scale 2: ${quest}`);
     assert.ok(L2.quest.x + L2.quest.w <= L2.scrap.x, 'clear of the scrap box');
   }
+});
+// ---------------------------------------------------------------- round 13: the Parallax Hall (content/turn.js)
+t('turn: the collapse, the view maps and the turn of a standing hero', () => {
+  const v = TURN.makeVolume(4, 3, [{ x: [0, 3], y: [2, 2], z: [0, 3], c: '#' }, { x: [3, 3], y: [1, 1], z: [0, 0], c: '=' }]);
+  assert.deepEqual(TURN.collapse(v, 0), ['....', '...=', '####']);
+  assert.deepEqual(TURN.collapse(v, 1), ['....', '=...', '####'], 'the right view: the platform at the front right is at the left');
+  for (let a = 0; a < 4; a++) for (let x = 0; x < 4; x++) for (let z = 0; z < 4; z++) {
+    const [u, d] = TURN.toView(a, x, z, 4); assert.deepEqual(TURN.toWorld(a, u, d, 4), [x, z]);
+  }
+  assert.equal(TURN.nextAngle(0, 1), -1); assert.equal(TURN.nextAngle(0, 2), 1); assert.equal(TURN.nextAngle(1, 2), 0); assert.equal(TURN.nextAngle(3, 4), 0);
+  // A hero on the platform stays on it after a turn.
+  const r = TURN.turnHero(v, 0, 1, { x: 56, y: 16 }, true, 32);
+  assert.ok(r.ok); assert.equal(Math.floor(r.x / 16), 0); assert.equal(TURN.collapse(v, 1)[1][Math.floor(r.x / 16)], '=');
+  // Four turns bring the hero back to the same place.
+  let pos = { x: 40, y: 32 }, d = 24;
+  for (let a = 0; a < 4; a++) { const q = TURN.turnHero(v, a, (a + 1) & 3, pos, false, d); pos = { x: q.x, y: q.y }; d = q.depth; }
+  assert.deepEqual([pos.x, d], [40, 24]);
+});
+
+const HALL = ROOMS.side_t, HN = HALL.turn.n * 16;
+function hallGame(angle, x, y) {
+  HALL.angle = angle;
+  const g = createGame({ seed: 5, view: 'side', room: { ...HALL, tiles: HALL.tiles }, enemies: [], spawn: { x, y } });
+  for (let i = 0; i < 5; i++) g.step({});
+  return g;
+}
+const onGallery = (st) => st.ground && st.y === 64 && st.x >= 240 && st.x < 304;
+// Random play in one view from the floor and the step (no turn). Returns the highest feet y.
+function search(angle, starts, tries) {
+  let seed = 11, best = 999;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  for (let k = 0; k < tries; k++) {
+    const [x, y] = starts[k % starts.length], g = hallGame(angle, x, y), st = g.hero.ctrl.state;
+    let cur = {};
+    for (let i = 0; i < 220; i++) {
+      if (i % 5 === 0) cur = { left: rnd() < 0.45, right: rnd() < 0.5, jump: rnd() < 0.6 };
+      g.step(cur);
+      if (st.ground) best = Math.min(best, st.y);
+      if (angle === 0) assert.ok(!onGallery(st), `front view try ${k} reached the gallery`);
+    }
+  }
+  HALL.angle = 0;
+  return best;
+}
+
+t('the Parallax Hall: in the front view alone the gallery is out of reach (800 random tries)', () => {
+  assert.equal(HN, 480, 'the hall is one screen wide');
+  assert.ok(QUEST.ITEMS.arc_lens.room === 'side_t' && DOORS.side_t.some((d) => d.to === 'demo_side' && d.y === 64), 'the lens and the hatch on the gallery');
+  const best = search(0, [[40, 224], [200, 224], [440, 224], [64, 144]], 800);
+  assert.equal(best, 144, 'the step is the highest floor of the front view');
+});
+
+t('the Parallax Hall: climb in the right view, turn to the front, jump to the gallery', () => {
+  // Right view: from the floor to the step, then up through the shelf.
+  let g = hallGame(1, 200, 224), st = g.hero.ctrl.state;
+  // A jump: hold for 14 ticks, let go for 2, then the hop for 14 more.
+  let up = false, jt = -1;
+  for (let i = 0; i < 400 && !up; i++) {
+    const tx = 128, k = i - jt;
+    const inp = { left: st.x > tx + 4, right: st.x < tx - 4 };
+    if (jt < 0 && st.ground && Math.abs(st.x - tx) <= 6) { jt = i; inp.jump = true; }
+    else if (jt >= 0) { inp.jump = k < 14 || (k >= 16 && k < 30); if (k > 30 && st.ground) jt = -1; }
+    g.step(inp);
+    up = st.ground && st.y === 64;
+  }
+  assert.ok(up, 'on the shelf in the right view');
+  // Turn to the front: the hero stands on the shelf.
+  const r = TURN.turnHero(HALL.turn, 1, 0, { x: st.x, y: st.y }, true, 240);
+  assert.ok(r.ok && r.x >= 368 && r.x < 432, 'on the shelf in the front view ' + r.x);
+  g = hallGame(0, r.x, r.y); st = g.hero.ctrl.state;
+  assert.ok(st.ground && st.y === 64);
+  let got = false; jt = -1;
+  for (let i = 0; i < 200 && !got; i++) {
+    if (jt < 0 && st.x < 380) jt = i;
+    g.step({ left: st.x > 275, jump: jt >= 0 && i - jt < 14 });
+    got = onGallery(st);
+  }
+  HALL.angle = 0;
+  assert.ok(got, 'on the gallery');
+});
+
+t('the right view alone does not reach the gallery, and the prism item gives the Arc Lens', () => {
+  const best = search(1, [[100, 224], [300, 224]], 200);
+  assert.equal(best, 64, 'the shelf is the top of the right view');
+  const p = P();
+  assert.ok(QUEST.take(p, 'arc_lens')); assert.ok(p.relics.arc_lens);
+  assert.equal(QUEST.heroStats(p).shot.amount, DAMAGE.hero_shot.amount * 2);
 });
 console.log(`game.quests: ${n} tests passed`);

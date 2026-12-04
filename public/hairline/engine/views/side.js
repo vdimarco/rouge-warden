@@ -170,6 +170,25 @@ export const SETS = Object.freeze({
     plates: [72, 176, 464, 568],
     extra: [],
   }),
+  // Round 13: the Parallax Hall (content/turn.js), 480 px wide. No centre piece: the platforms are the picture, and
+  // the same back wall stands in every view. Only cool pipes and traces, so the turn reads as the platforms moving.
+  side_t: Object.freeze({
+    centre: '',
+    traces: [
+      [[30, 30], [30, 80], [70, 80]], [[150, 0], [150, 46], [176, 72], [176, 130]], [[330, 0], [330, 50], [356, 76], [356, 150]],
+      [[440, 30], [440, 120]], [[100, 150], [100, 196]], [[400, 150], [400, 196]],
+    ],
+    columns: [44, 196, 300, 436],
+    ducts: [],
+    pipes: [
+      [[[-20, 110], [24, 110], [24, 240]], 8], [[[456, 240], [456, 150], [500, 150]], 8],
+      [[[64, 240], [64, 190], [200, 190], [200, 240]], 4], [[[290, 240], [290, 190], [420, 190], [420, 240]], 4],
+    ],
+    joints: [], clamps: [[24, 170], [456, 200]], valves: [], tanks: [],
+    orbs: [[120, 218, 12, 1], [132, 216, 14, 0], [350, 218, 12, 2], [362, 216, 14, 1]],
+    plates: [72, 176, 304, 408],
+    extra: [],
+  }),
 });
 // Motes: this many are alive on average over the whole room. Round 6: a mote is a point or a plus with 1 px arms
 // (3 px or 5 px across). No mote has a halo: `k` is under the ring threshold of the lighting module (0.45).

@@ -261,3 +261,27 @@ The side area SHALL have a quest giver, the Tender, whose quests give relics tha
 #### Scenario: Kept through a death
 - **WHEN** the hero dies and a new run starts
 - **THEN** the quests done, the relics, the items and the XP are kept, and the rooms start again
+
+### Requirement: Turn the view in the side zone (round 13)
+A turn room SHALL be a block seen from one of four sides, with collision from the flat picture of the current view. The hero SHALL start with one view, and a relic SHALL add the second. The way to the guardian of the side zone SHALL need both views.
+
+#### Scenario: One view only
+- **WHEN** the hero is in the Parallax Hall without the Parallax Prism and the player presses Q, R, the left trigger or the TURN button
+- **THEN** the view does not turn and the game shows "THE VIEW WILL NOT TURN YET"
+
+#### Scenario: The prism gives the second view
+- **WHEN** the hero brings the capacitor to the Tender
+- **THEN** the hero gets the Parallax Prism, and in the Parallax Hall each press of TURN changes between the front view and the right view, with the room name and the view's name on screen
+
+#### Scenario: A gap that one view closes
+- **WHEN** the hero plays the Parallax Hall in the front view only, or in the right view only
+- **THEN** the gallery with the Arc Lens and the high hatch is out of reach; a climb in the right view to the shelf, a turn to the front view and a jump reach it
+
+#### Scenario: The floor stays under the hero
+- **WHEN** the hero stands on a platform or the floor and turns the view
+- **THEN** the hero stands on the same platform in the new view; a turn that would put the hero inside a wall does not happen and the game says so
+
+#### Scenario: Touch and keys
+- **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
+- **THEN** TURN is a 44 px or larger button next to pause, the Q and R keys, or the left trigger, and it can be rebound on the controls screen
+

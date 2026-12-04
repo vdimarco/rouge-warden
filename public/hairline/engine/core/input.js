@@ -5,7 +5,7 @@ import { CONFIG } from './config.js';
 
 export const ACTIONS = Object.freeze([
   'left', 'right', 'up', 'down', 'jump', 'attack', 'roll', 'skill1', 'skill2',
-  'interact', 'pause', 'hud', 'shoot',
+  'interact', 'pause', 'hud', 'shoot', 'turn',
 ]);
 
 export const DEFAULT_KEYS = Object.freeze({
@@ -14,6 +14,7 @@ export const DEFAULT_KEYS = Object.freeze({
   jump: ['Space', 'KeyK'], attack: ['KeyJ', 'KeyZ'], roll: ['ShiftLeft', 'KeyL'],
   skill1: ['KeyU'], skill2: ['KeyI'], interact: ['KeyE'], pause: ['Escape', 'KeyP'],
   shoot: ['KeyX', 'KeyO'],
+  turn: ['KeyQ', 'KeyR'],          // round 13: turn the view of a turn room (content/turn.js)
   hud: ['F3'],
 });
 

@@ -12,7 +12,7 @@ import { glyphOf, textWidth } from './font.js';
 export const MIN_TARGET = 44;
 export const TOUCH_BUTTONS = Object.freeze(['jump', 'attack', 'roll', 'interact']);
 export const TOUCH_EXTRA = Object.freeze(['skill2', 'skill1', 'shoot']);
-const LABEL = { jump: 'JUMP', attack: 'HIT', roll: 'ROLL', interact: 'USE', skill1: 'PARRY', skill2: 'FLASK', shoot: 'SHOOT', pause: 'II' };
+const LABEL = { jump: 'JUMP', attack: 'HIT', roll: 'ROLL', interact: 'USE', skill1: 'PARRY', skill2: 'FLASK', shoot: 'SHOOT', pause: 'II', turn: 'TURN' };
 
 // Places in CSS px for a window of w x h (the safe area already taken off). Circles are { x, y, r } by centre,
 // the pause button is a square { x, y, w, h } by its top-left.
@@ -36,6 +36,9 @@ export function touchLayout(w, h, opts = {}) {
       attack: { x: cx - s, y: cy, r }, roll: { x: cx + s, y: cy, r },
     },
     pause: { x: w - m - MIN_TARGET, y: m, w: MIN_TARGET, h: MIN_TARGET },
+    // Round 13: turn the view (content/turn.js), wide enough for its label. Portrait: beside the pause button, over
+    // the picture. Landscape: under the pause button, so it is clear of the HUD counters.
+    turn: portrait ? { x: w - m - MIN_TARGET - gap - 64, y: m, w: 64, h: MIN_TARGET } : { x: w - m - 64, y: m + MIN_TARGET + gap, w: 64, h: MIN_TARGET },
   };
   if (opts.extra) {
     const er = 24;
@@ -99,8 +102,9 @@ const ON = ['#3fe0ff', 'rgba(63,224,255,0.28)'], OFF = ['#c9b79a', 'rgba(11,13,2
 //   controls.dispose()
 export function createTouchControls(opts = {}) {
   const win = opts.win || window, doc = win.document, root = opts.root || doc.body;
-  const state = { left: false, right: false, up: false, down: false, jump: false, attack: false, roll: false, interact: false, skill1: false, skill2: false, shoot: false, pause: false, ax: 0, ay: 0 };
+  const state = { left: false, right: false, up: false, down: false, jump: false, attack: false, roll: false, interact: false, skill1: false, skill2: false, shoot: false, pause: false, turn: false, ax: 0, ay: 0 };
   let mode = opts.mode || 'auto', visible = false, lay = null, sawTouch = isTouchDevice(win);
+  let turnOn = false;                                // round 13: the TURN button shows in a turn room only
   const names = opts.extra ? TOUCH_BUTTONS.concat(TOUCH_EXTRA) : TOUCH_BUTTONS;
 
   const box = doc.createElement('div');
@@ -115,10 +119,10 @@ export function createTouchControls(opts = {}) {
   knob.style.cssText = 'position:absolute;box-sizing:border-box;border-radius:50%;background:#c9b79a;border:2px solid #0b0d14;pointer-events:none;';
   stick.appendChild(knob); box.appendChild(stick);
   const els = {};
-  for (const a of names.concat(['pause'])) {
+  for (const a of names.concat(['pause', 'turn'])) {
     const b = doc.createElement('div');
     b.dataset.control = a; b.setAttribute('role', 'button'); b.setAttribute('aria-label', a === 'pause' ? 'Pause' : LABEL[a].toLowerCase());
-    b.style.cssText = BASE + (a === 'pause' ? '' : 'border-radius:50%;');
+    b.style.cssText = BASE + (a === 'pause' || a === 'turn' ? '' : 'border-radius:50%;');
     b.appendChild(pixelLabel(doc, LABEL[a], 2));
     box.appendChild(b); els[a] = b;
   }
@@ -184,6 +188,8 @@ export function createTouchControls(opts = {}) {
     place(stick, lay.stick);
     for (const a of names) place(els[a], lay.buttons[a]);
     place(els.pause, lay.pause);
+    place(els.turn, lay.turn);
+    els.turn.style.visibility = turnOn ? 'visible' : 'hidden';
     setStick(state.ax, state.ay);
     return lay;
   }
@@ -196,6 +202,9 @@ export function createTouchControls(opts = {}) {
 
   return {
     state, el: box,
+    // Round 13: show or hide the TURN button (the shell calls it when the hero enters a room).
+    setTurn(on) { turnOn = !!on; els.turn.style.visibility = turnOn ? 'visible' : 'hidden'; if (!turnOn && state.turn) { state.turn = false; paint(els.turn, false); changed(); } },
+    get turnShown() { return turnOn; },
     get visible() { return visible; },
     get mode() { return mode; },
     setMode(mo) { mode = mo === 'on' || mo === 'off' ? mo : 'auto'; layout(); },

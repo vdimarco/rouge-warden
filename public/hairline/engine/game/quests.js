@@ -20,13 +20,18 @@ export const LEVEL_UP = Object.freeze({ hp: 10, shot: 1 });
 export const RELICS = Object.freeze({
   gecko_pads: Object.freeze({ name: 'GECKO PADS', line: 'PUSH INTO A WALL TO CLING. JUMP TO KICK OFF IT.' }),
   arc_lens: Object.freeze({ name: 'ARC LENS', line: 'YOUR BOLTS HIT TWICE AS HARD.', shotMul: 2 }),
+  // Round 13: the second view of a turn room (content/turn.js). Each relic with `angles` adds one view.
+  prism: Object.freeze({ name: 'PARALLAX PRISM', line: 'PRESS Q OR R TO TURN THE VIEW.', angles: 1 }),
   core_plating: Object.freeze({ name: 'CORE PLATING', line: 'MAX INTEGRITY +25.', hp: 25 }),
 });
 
 // The items that lie in the rooms. room: the side room. x, y: world px of the item's foot.
 // The capacitor lies at the top of the shaft in the Test Keys, which only the Gecko Pads can climb.
+// angle: the view of a turn room in which the item shows (content/turn.js). relic: the relic the item gives.
 export const ITEMS = Object.freeze({
   capacitor: Object.freeze({ name: 'SPARE CAPACITOR', room: 'side_b', x: 592, y: 64 }),
+  // Round 13: on the gallery of the Parallax Hall, which only a climb in both views reaches.
+  arc_lens: Object.freeze({ name: 'ARC LENS', room: 'side_t', x: 250, y: 64, angle: 0, relic: 'arc_lens' }),
 });
 
 // The Tender: an old repair drone of the fab. It stands in the first room. x, y: world px of its foot.
@@ -36,7 +41,7 @@ export const TENDER = Object.freeze({ room: 'side_a', x: 112, y: 224, name: 'TEN
 // track: the line of the HUD tracker, by the state of the world. reward: the relic.
 export const QUESTS = Object.freeze([
   Object.freeze({ id: 'sweep', name: 'CLEAR THE STRAYS', reward: 'gecko_pads' }),
-  Object.freeze({ id: 'capacitor', name: 'FIND THE CAPACITOR', reward: 'arc_lens' }),
+  Object.freeze({ id: 'capacitor', name: 'FIND THE CAPACITOR', reward: 'prism' }),
   Object.freeze({ id: 'cluster', name: 'BREAK THE CLUSTER', reward: 'core_plating' }),
 ]);
 
@@ -55,12 +60,12 @@ const LINES = Object.freeze({
   ],
   capWait: ['THE CAPACITOR IS AT THE TOP OF THE SHAFT IN THE TEST KEYS. KICK FROM WALL TO WALL.'],
   capDone: [
-    'MY CAPACITOR! I FIT IT TO YOUR LENS. NOW IT IS AN ARC LENS.',
-    'YOUR BOLTS HIT TWICE AS HARD.',
-    'A CLUSTER OF PARTICLES GUARDS THE PRINT PORT, PAST THE TEST KEYS.',
-    'BREAK IT. ITS CORE WILL HARDEN YOUR SHELL.',
+    'MY CAPACITOR! IT WAKES THIS OLD PRISM. TAKE IT.',
+    'PRESS Q OR R TO TURN THE VIEW. IN THE NEXT VIEW A FAR LEDGE CAN BE NEAR.',
+    'PAST THE TEST KEYS IS THE PARALLAX HALL. TURN, CLIMB, AND FIND THE HIGH HATCH.',
+    'A CLUSTER OF PARTICLES GUARDS THE PRINT PORT PAST IT. BREAK IT. ITS CORE WILL HARDEN YOUR SHELL.',
   ],
-  clusterWait: ['THE CLUSTER GUARDS THE PRINT PORT, PAST THE TEST KEYS. BREAK IT.'],
+  clusterWait: ['THE CLUSTER GUARDS THE PRINT PORT, PAST THE PARALLAX HALL. TURN THE VIEW TO CLIMB TO IT.'],
   end: ['YOU BROKE THE CLUSTER. GO DOWN, SMALL ONE. THE CHIP IS DEEP.'],
 });
 
@@ -100,6 +105,7 @@ export function xpOf(e) { return e.guardian ? XP.guardian : e.simple ? XP.stray 
 
 // The hero's numbers for a room's game, from the progress.
 // hpMax: Integrity. shot: the bolt's damage row. cling: the wall cling of the Gecko Pads.
+// angles: how many views of a turn room the hero can use (1 to 4).
 export function heroStats(p) {
   const lv = levelOf(p.xp);
   let hp = HERO.hp + (lv - 1) * LEVEL_UP.hp;
@@ -107,7 +113,9 @@ export function heroStats(p) {
   const base = DAMAGE.hero_shot.amount;
   const amount = base * (p.relics.arc_lens ? RELICS.arc_lens.shotMul : 1) + (lv - 1) * LEVEL_UP.shot;
   const shot = amount === base ? DAMAGE.hero_shot : Object.freeze({ ...DAMAGE.hero_shot, amount });
-  return { level: lv, hpMax: hp, shot, cling: !!p.relics.gecko_pads };
+  let angles = 1;
+  for (const id of Object.keys(RELICS)) if (RELICS[id].angles && p.relics[id]) angles += RELICS[id].angles;
+  return { level: lv, hpMax: hp, shot, cling: !!p.relics.gecko_pads, angles: Math.min(4, angles) };
 }
 
 // The quest the Tender works on now: the first one that is not done. null when all are done.
@@ -162,6 +170,7 @@ export function talk(p, world = {}) {
 export function take(p, id) {
   if (!ITEMS[id] || p.items[id]) return false;
   p.items[id] = true;
+  if (ITEMS[id].relic) p.relics[ITEMS[id].relic] = true;
   return true;
 }
 

@@ -1,6 +1,6 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,doors,quests,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
+//   ONLY=run,doors,quests,turn,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -22,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,tells,boss,touch,audio').split(',');
 const SHOTS = process.env.SHOTS || '';
 const { heroStats: QUEST_STATS } = await import('../../public/hairline/engine/game/quests.js');
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -126,15 +126,15 @@ if (ONLY.includes('run')) {
   const a = await fight('side', 3600);
   ok(a.kills >= 1, 'run: side room, the bot kills an enemy', JSON.stringify({ kills: a.kills, ticks: a.ticks, hp: a.s.run.hp, ui: a.s.ui }));
   // AUDIT A8: the hatches lead through the side area to the guardian's room. The run is carried.
-  async function hatch(x, to) {
-    return page.evaluate(([px, dest]) => {
+  async function hatch(x, to, y = 224) {
+    return page.evaluate(([px, dest, py]) => {
       const h = window.__hl;
-      h.views.side.spawnAt(px, 224); h.step(30);
+      h.views.side.spawnAt(px, py); h.step(30);
       const door = h.state().door;
       h.step(1, { interact: true }); h.step(30);
       const s2 = h.state();
       return { door, room: s2.room, kills: s2.run.kills, foes: s2.foes.length, guardian: s2.guardian, ok: s2.room === dest };
-    }, [x, to]);
+    }, [x, to, y]);
   }
   const ha = await hatch(584, 'side_b');
   // Round 10: side_b has four foes (it had five).
@@ -155,8 +155,11 @@ if (ONLY.includes('run')) {
     await page.evaluate(() => window.__hl.step(40));
   }
   await shot(page, 'play_side_b');
-  const hb = await hatch(584, 'demo_side');
-  ok(hb.ok && hb.guardian && hb.guardian.hpMax > 200, 'run: the second hatch leads to the guardian room', JSON.stringify(hb));
+  // Round 13: the second hatch leads to the Parallax Hall. Its high hatch, on the gallery, leads to the guardian room.
+  const ht = await hatch(584, 'side_t');
+  ok(ht.ok && ht.foes === 0, 'run: the second hatch leads to the Parallax Hall, a room with no foes', JSON.stringify(ht));
+  const hb = await hatch(288, 'demo_side', 64);
+  ok(hb.ok && hb.guardian && hb.guardian.hpMax > 200, 'run: the high hatch of the hall leads to the guardian room', JSON.stringify(hb));
   // The port is locked and shows the look down; E says so.
   const lk = await page.evaluate(() => {
     const h = window.__hl;
@@ -377,12 +380,67 @@ if (ONLY.includes('quests')) {
   ok(!without.got && without.top > 64, 'quests: the hero does not reach the capacitor without the Gecko Pads', JSON.stringify(without));
   ok(withPads.got, 'quests: the Gecko Pads climb the shaft to the capacitor', JSON.stringify(withPads));
   if (SHOTS) { await page.evaluate(() => { window.__hl.step(6); window.__hl.frame(); }); await page.screenshot({ path: `${SHOTS}/quest_capacitor.png` }); }
-  // Back to the Tender with the capacitor: the Arc Lens doubles the bolt.
+  // Back to the Tender with the capacitor: round 13, it gives the Parallax Prism (the second view).
   await page.evaluate(() => { const h = window.__hl; h.goto('side', 'side_a'); h.views.side.spawnAt(124, 224); h.step(10); });
   await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(2));
   s = await S();
   const shot = await page.evaluate(() => window.__hl.game.hero.shotDef.amount);
-  ok(s.p.quests.capacitor === 'done' && s.p.relics.arc_lens && shot === 11 && s.p.quests.cluster === 'active', 'quests: the capacitor buys the Arc Lens (bolt 5 x 2, +1 for level 2)', JSON.stringify({ q: s.p.quests, shot }));
+  ok(s.p.quests.capacitor === 'done' && s.p.relics.prism && !s.p.relics.arc_lens && shot === 6 && s.p.quests.cluster === 'active', 'quests: the capacitor buys the Parallax Prism', JSON.stringify({ q: s.p.quests, relics: s.p.relics, shot }));
+  await ctx.close();
+}
+if (ONLY.includes('turn')) {
+  // Round 13: the Parallax Hall (content/turn.js). Q and R turn the view. A climb needs the front and the right view.
+  const { ctx, page } = await open('test&play&start=1&scale=2&quality=low');
+  const T = () => page.evaluate(() => { const s = window.__hl.state(); return { room: s.room, turn: s.turn, msg: s.message, hero: s.hero, p: s.save.progress, door: s.door, shot: window.__hl.game.hero.shotDef.amount }; });
+  await page.evaluate(() => { const h = window.__hl; h.setProgress({ quests: { sweep: 'done', capacitor: 'active' }, relics: { gecko_pads: true }, xp: 20 }); h.goto('side', 'side_t'); h.step(20); });
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  let s = await T();
+  ok(s.room === 'side_t' && s.turn.angle === 0 && s.turn.count === 1 && /WILL NOT TURN/.test(s.msg || ''), 'turn: with one view, Q does not turn and says so', JSON.stringify(s));
+  await page.evaluate(() => { const h = window.__hl; h.setProgress({ quests: { sweep: 'done', capacitor: 'done', cluster: 'active' }, relics: { gecko_pads: true, prism: true }, items: { capacitor: true }, xp: 20 }); h.goto('side', 'side_t'); h.views.side.spawnAt(120, 224); h.step(20); });
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  s = await T();
+  ok(s.turn.angle === 1 && s.turn.count === 2 && s.hero.ground && s.hero.y === 224, 'turn: with the prism, Q turns to the right view and the hero stays on the floor', JSON.stringify(s.turn));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/turn_right.png` }); }
+  await page.keyboard.press('KeyR'); await page.evaluate(() => window.__hl.step(20));
+  s = await T();
+  ok(s.turn.angle === 0, 'turn: R turns again, back to the front view (two views)', JSON.stringify(s.turn));
+  // The climb: the right view, the step, the shelf. Then the front view, and the jump to the gallery.
+  const up = await page.evaluate(async () => {
+    const h = window.__hl, st = () => h.game.hero.ctrl.state;
+    h.step(1, { turn: true }); h.step(20);
+    let jt = -1, on = false;
+    for (let i = 0; i < 400 && !on; i++) {
+      const k = i - jt, inp = { left: st().x > 132, right: st().x < 124 };
+      if (jt < 0 && st().ground && Math.abs(st().x - 128) <= 6) { jt = i; inp.jump = true; }
+      else if (jt >= 0) { inp.jump = k < 14 || (k >= 16 && k < 30); if (k > 30 && st().ground) jt = -1; }
+      h.step(1, inp); on = st().ground && st().y === 64;
+    }
+    return { on, x: st().x, angle: h.state().turn.angle };
+  });
+  ok(up.on && up.angle === 1, 'turn: in the right view the step is under the shelf, and the hero climbs to it', JSON.stringify(up));
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  const across = await page.evaluate(() => {
+    const h = window.__hl, st = () => h.game.hero.ctrl.state;
+    const start = { x: st().x, y: st().y, angle: h.state().turn.angle };
+    let jt = -1;
+    for (let i = 0; i < 240 && !h.state().save.progress.relics.arc_lens; i++) {
+      if (jt < 0 && st().x < 380) jt = i;
+      h.step(1, { left: st().x > 250, jump: jt >= 0 && i - jt < 14 });
+    }
+    h.step(20);
+    return { start, x: st().x, y: st().y, lens: !!h.state().save.progress.relics.arc_lens, shot: h.game.hero.shotDef.amount };
+  });
+  ok(across.start.angle === 0 && across.start.y === 64 && across.start.x >= 368, 'turn: back in the front view the hero stands on the shelf, near the gallery', JSON.stringify(across.start));
+  ok(across.lens && across.y === 64 && across.shot === 11, 'turn: the jump to the gallery takes the Arc Lens (bolt 5 x 2, +1 for level 2)', JSON.stringify(across));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/turn_gallery.png` }); }
+  await page.evaluate(() => { const h = window.__hl; h.views.side.spawnAt(288, 64); h.game.hero.ctrl.spawn(288, 64); h.step(10); });
+  s = await T();
+  ok(s.door && s.door.to === 'demo_side', 'turn: the high hatch on the gallery leads on to the Bond Pad', JSON.stringify(s.door));
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  s = await T();
+  ok(s.turn.angle === 1 && !s.door, 'turn: the hatch shows in the front view only', JSON.stringify({ turn: s.turn, door: s.door }));
+  const tb = await page.evaluate(() => { const h = window.__hl, a = h.state().touch.turn; h.goto('side', 'side_a'); h.step(5); return [a, h.state().touch.turn]; });
+  ok(tb[0] === true && tb[1] === false, 'turn: the TURN touch button shows in the hall and not in the scribe line', JSON.stringify(tb));
   await ctx.close();
 }
 if (ONLY.includes('tells')) {
@@ -456,7 +514,7 @@ if (ONLY.includes('touch')) {
       return { shown: getComputedStyle(box).display !== 'none', list, cv: { x: cv.left, y: cv.top, w: cv.width, h: cv.height }, mode: window.__hl.touch.rects().mode };
     });
     const tag = `touch ${w}x${h}`;
-    ok(r.shown && r.list.length === 9, `${tag}: the stick, seven buttons and pause are shown`, r.list.map((c) => c.id).join(' '));
+    ok(r.shown && r.list.length === 10, `${tag}: the stick, seven buttons, turn (round 13) and pause are shown`, r.list.map((c) => c.id).join(' '));
     const small = r.list.filter((c) => c.w < 44 || c.h < 44);
     ok(small.length === 0, `${tag}: every control is at least 44 px`, JSON.stringify(small));
     const outside = r.list.filter((c) => c.x < 0 || c.y < 0 || c.x + c.w > w + 0.5 || c.y + c.h > h + 0.5);

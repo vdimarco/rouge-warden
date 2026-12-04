@@ -299,19 +299,23 @@ if (part('touch')) {
     assert.equal(r.shown, true, `${w}x${h}: the controls show on a touch device`);
     const ids = r.list.map((c) => c.id);
     for (const id of ['stick', 'jump', 'attack', 'roll', 'interact', 'pause']) assert.ok(ids.includes(id), `${w}x${h}: ${id}`);
-    assert.equal(r.list.length, extra === '1' ? 9 : 6);   // round 11: SHOOT is the third extra
+    assert.equal(r.list.length, extra === '1' ? 10 : 7);   // round 11: SHOOT is the third extra; round 13: TURN
     for (const c of r.list) {
       assert.ok(c.w >= 44 && c.h >= 44, `${w}x${h}: ${c.id} is ${c.w} x ${c.h} CSS px`);
       assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= r.vw + 0.5 && c.y + c.h <= r.vh + 0.5, `${w}x${h}: ${c.id} is outside the window`);
     }
     for (let i = 0; i < r.list.length; i++) for (let j = i + 1; j < r.list.length; j++) {
       const a = r.list[i], b = r.list[j];
-      const round = a.id !== 'pause' && b.id !== 'pause';
+      const round = !['pause', 'turn'].includes(a.id) && !['pause', 'turn'].includes(b.id);   // round 13: TURN is square
       if (round) assert.ok(Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) >= a.w / 2 + b.w / 2 + 3, `${w}x${h}: ${a.id} and ${b.id} are too close`);
       else assert.ok(!hit(a, b), `${w}x${h}: ${a.id} and ${b.id} overlap`);
     }
     if (h > w) {
-      for (const c of r.list) if (c.id !== 'pause') assert.ok(c.y >= r.canvas.y + r.canvas.h - 0.5, `${w}x${h}: ${c.id} covers the picture`);
+      for (const c of r.list) {
+        // Pause and TURN (round 13) sit over the picture, at the top of the window; they may not touch it.
+        if (c.id === 'pause' || c.id === 'turn') assert.ok(!hit(c, r.canvas), `${w}x${h}: ${c.id} covers the picture`);
+        else assert.ok(c.y >= r.canvas.y + r.canvas.h - 0.5, `${w}x${h}: ${c.id} covers the picture`);
+      }
       assert.ok(r.canvas.w >= 200 && r.canvas.w <= w + 1, `${w}x${h}: the picture is ${r.canvas.w} px wide`);
       assert.equal(r.scale, 2, 'a small window gets the 2 x HUD');
     }

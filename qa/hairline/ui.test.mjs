@@ -591,12 +591,12 @@ t('bindings: defaults are the core keys and work as a core keymap', () => {
   const b = defaultBindings();
   for (const a of BIND_ACTIONS) assert.deepEqual(b.keys[a], DEFAULT_KEYS[a].slice(0, 2));
   assert.deepEqual(cleanBindings(b), b); assert.deepEqual(cleanBindings(null), b); assert.deepEqual(cleanBindings({ keys: 3 }), b);
-  rebindKey(b, 'jump', 0, 'KeyQ');
+  rebindKey(b, 'jump', 0, 'KeyG');
   const input = createInput(keymapOf(b));
-  input.setKey('KeyQ', true); input.poll(); assert.ok(input.pressed('jump'));
+  input.setKey('KeyG', true); input.poll(); assert.ok(input.pressed('jump'));
   assert.equal(input.setKey('Space', true), false, 'Space is free now');
   assert.equal(input.setKey('F3', true), true, 'the tool key stays');
-  assert.equal(keyLabel('KeyQ'), 'Q'); assert.equal(keyLabel('ArrowLeft'), 'LEFT'); assert.equal(keyLabel('Digit4'), '4'); assert.equal(padLabel(0), 'A'); assert.equal(padLabel(20), 'B20');
+  assert.equal(keyLabel('KeyG'), 'G'); assert.equal(keyLabel('ArrowLeft'), 'LEFT'); assert.equal(keyLabel('Digit4'), '4'); assert.equal(padLabel(0), 'A'); assert.equal(padLabel(20), 'B20');
 });
 t('bindings: rebinding rules', () => {
   const b = defaultBindings();

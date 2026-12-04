@@ -18,7 +18,7 @@ const t = (name, fn) => { fn(); n++; console.log('ok', name); };
 const tile = (room, x, y) => room.tiles[Math.floor(y / room.tileSize)][Math.floor(x / room.tileSize)];
 
 t('the side area: three side rooms in walking order, the last is demo_side, each has a name', () => {
-  assert.deepEqual([...SIDE_AREA], ['side_a', 'side_b', 'demo_side']);
+  assert.deepEqual([...SIDE_AREA], ['side_a', 'side_b', 'side_t', 'demo_side']);
   assert.equal(SIDE_AREA[SIDE_AREA.length - 1], ROOM_OF_VIEW.side);
   for (const id of SIDE_AREA) { assert.equal(ROOMS[id].view, 'side'); assert.ok(ROOMS[id].name && ROOMS[id].name.length > 3, id); }
   assert.equal(new Set(SIDE_AREA.map((id) => ROOMS[id].name)).size, SIDE_AREA.length);
@@ -30,7 +30,8 @@ t('hatches: each link has one end in each of two rooms next to each other, on fr
     (ends[d.id] ||= []).push(room);
     assert.equal(ROOMS[d.to].view, 'side');
     assert.equal(tile(ROOMS[room], d.x, d.y - 1), '.', `${room} ${d.id}: free over the deck`);
-    assert.equal(tile(ROOMS[room], d.x, d.y + 1), '#', `${room} ${d.id}: on the deck`);
+    // Round 13: the high hatch of the Parallax Hall stands on a one-way gallery.
+    assert.ok(tile(ROOMS[room], d.x, d.y + 1) === '#' || (ROOMS[room].turn && tile(ROOMS[room], d.x, d.y + 1) === '='), `${room} ${d.id}: on the deck`);
   }
   for (const [id, rooms] of Object.entries(ends)) {
     assert.equal(rooms.length, 2, id);
@@ -44,6 +45,7 @@ t('hatches: each link has one end in each of two rooms next to each other, on fr
 
 t('foes: every side room has foes in free space; one guardian per key room; side ports only in the last room', () => {
   for (const id of SIDE_AREA) {
+    if (ROOMS[id].turn) { assert.ok(!FOES[id], id + ': a turn room is a puzzle, with no foes'); continue; }   // round 13
     assert.ok(FOES[id] && FOES[id].enemies.length >= 3, id);
     for (const e of FOES[id].enemies) assert.ok('.='.includes(tile(ROOMS[id], e.x, e.y)), `${id} ${e.type} at ${e.x},${e.y}`);
   }
@@ -131,16 +133,18 @@ t('each side room has its own background: its own set, its own pieces, B1 and sh
     const hexes = back.flatMap((r) => [r.palette, ...(Array.isArray(r.ramp) ? r.ramp : []), r.emissive && r.emissive.color]).filter(Boolean);
     for (const h of hexes) assert.ok(PALETTES.B1.includes(h) || PALETTES.SHARED.includes(h), `${id}: ${h}`);
     // The wall is the same step in every room, so the area reads as one place.
-    assert.ok(back.some((r) => r.palette === WALL[1] && r.w > 600), id + ': the wall');
+    assert.ok(back.some((r) => r.palette === WALL[1] && r.w > ROOMS[id].size[0] * 16 - 40), id + ': the wall');
     const far = back.filter((r) => r._f === 0.45), mid = back.filter((r) => r._f === 0.7), traces = back.filter((r) => r._f === 0.3);
     assert.ok(far.length >= 40 && mid.length >= 20 && traces.length >= 10, `${id}: ${traces.length} trace, ${far.length} far, ${mid.length} mid`);
     assert.ok(far.filter((r) => !r.emissive).every((r) => Object.values(FAR).includes(r.palette) || r.palette === '#1596b8'), id + ': far layer in the far colours');
     sign[id] = far.map((r) => `${r._bx | 0},${r.y | 0},${r.w | 0}`).sort().join(';');
   }
-  // Three different far layers. Each room has a lamp over a lit centre piece of its own (round 8, anchor.jpg).
+  // Different far layers. Each room has a lamp over a lit centre piece of its own (round 8, anchor.jpg).
   assert.equal(new Set(Object.values(sign)).size, SIDE_AREA.length, 'each room has its own far layer');
-  assert.deepEqual(SIDE_AREA.map((id) => SETS[id].centre), ['chuck', 'prober', 'stage']);
+  // Round 13: the Parallax Hall has no lamp and no centre piece. Its platforms are the picture.
+  assert.deepEqual(SIDE_AREA.map((id) => SETS[id].centre), ['chuck', 'prober', '', 'stage']);
   for (const id of SIDE_AREA) {
+    if (ROOMS[id].turn) continue;
     const cone = ROOMS[id].lights.find((l) => l.kind === 'cone');
     assert.ok(cone && cone.x === 320, id + ': a lamp over the centre piece');
     view.setRoom(id);

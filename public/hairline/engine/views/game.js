@@ -25,6 +25,7 @@ import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
 import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
+import { turnHero, nextAngle, VIEW_NAMES } from '../content/turn.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
 import {
   createUI, createSave as createSaveV2, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice,
@@ -103,6 +104,8 @@ export async function boot() {
   let key = null;                // the print key on the floor: { x, y, ability, port, name }, or null
   let keyT = 0;                  // ticks left before the taken key's descent starts
   let card = 0;                  // ticks left of the room name
+  // Round 13: the view of a turn room (content/turn.js). depth: the hero's depth in px along the line of sight.
+  const turn = { angle: 0, depth: 240, said: 0 };
   // The room of each view. A new run (startRun) starts in the first room of the side area; the plain test page shows
   // the last one, demo_side, as before.
   const rooms = { side: ROOM_OF_VIEW.side, plan: 'demo_plan', solid: 'demo_solid' };
@@ -212,7 +215,7 @@ export async function boot() {
     // AUDIT A8: a new run owns no print key. The hops seen stay, so a repeat descent is the short cut.
     for (const a of Object.keys(ABILITY_NAME)) ctx.save.abilities[a] = false;
     store.write();
-    rooms.side = SIDE_AREA[0]; views.side.setRoom(rooms.side);
+    rooms.side = SIDE_AREA[0]; resetTurn(rooms.side); views.side.setRoom(rooms.side);
     cur = null;
     enterView('side', null);
     if (ui.unlock('c_fiducial')) codexNew++;
@@ -339,6 +342,7 @@ export async function boot() {
     if (full) renderer.setPalette(renderer.paletteId);
     views[id].enter(from);
     if (full) makeGame(id);
+    if (full && touch.setTurn) touch.setTurn(id === 'side' && !!ROOMS[rooms.side].turn);
     core.events.emit('view:change', { from, to: id });
   }
 
@@ -354,7 +358,9 @@ export async function boot() {
   const portState = (port) => (!port.needs || ctx.save.abilities[port.needs] ? 'open' : 'locked');
   // The side view's ports stand in the last room of the side area only.
   const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE : PORTS[cur]);
-  const doorsHere = () => (full && cur === 'side' ? DOORS[rooms.side] || NONE : NONE);
+  const doorsHere = () => (full && cur === 'side' ? (DOORS[rooms.side] || NONE).filter(inView) : NONE);
+  // A hatch or an item of a turn room shows in its own view only.
+  const inView = (s) => s.angle === undefined || s.angle === turn.angle;
   const NONE = Object.freeze([]);
 
   function say(text, color, spot, up) {
@@ -393,9 +399,9 @@ export async function boot() {
       const p = ctx.save.progress;
       for (const id of Object.keys(QUEST.ITEMS)) {
         const it = QUEST.ITEMS[id];
-        if (it.room !== rooms.side || p.items[id] || !nearSpot(cur, h, it, 12)) continue;
+        if (it.room !== rooms.side || p.items[id] || !inView(it) || !nearSpot(cur, h, it, 12)) continue;
         QUEST.take(p, id); store.write();
-        ui.banner('FOUND: ' + it.name, '#3fe0ff', 'FOUND');
+        if (it.relic) { gainRelic(it.relic); applyStats(true); } else ui.banner('FOUND: ' + it.name, '#3fe0ff', 'FOUND');
         say(it.name, '#3fe0ff', it, 40);
         core.events.emit('item', { id });
       }
@@ -409,6 +415,7 @@ export async function boot() {
     for (const d of doorsHere()) if (nearSpot(cur, h, d, DOOR_REACH)) nearDoor = d;
     if (cooldown > 0) { cooldown--; return; }
     if (keyT > 0) return;
+    if (stepTurn()) return;
     // E (use), or up in the side view with the hero on the floor (user: "I should be able to press up or e to enter
     // a door"). On the floor only, so a jump with up held does not take the hero through.
     const enter = core.input.pressed('interact')
@@ -436,11 +443,47 @@ export async function boot() {
   }
   function enterRoom(id, doorId) {
     rooms.side = id;
+    resetTurn(id);
     views.side.setRoom(id);
     const d = (DOORS[id] || NONE).find((x) => x.id === doorId);
     if (d) views.side.spawnAt(d.x, d.y);
     enterView('side', 'side');
     cooldown = PORT_COOLDOWN;
+  }
+
+  // ---------------------------------------------------------------- round 13: turn the view (content/turn.js)
+  function resetTurn(id) {
+    const R = ROOMS[id];
+    turn.angle = 0; turn.depth = R && R.turn ? R.turn.n * 8 : 240;
+    if (R && R.turn) R.angle = 0;
+  }
+  // The hero presses TURN in a turn room: the view turns a quarter, through the views the relics give.
+  function stepTurn() {
+    const R = ROOMS[rooms.side];
+    if (!full || cur !== 'side' || !R.turn || !game || transitions.active || !core.input.pressed('turn')) return false;
+    const h = views.side.hero(), count = QUEST.heroStats(ctx.save.progress).angles;
+    const next = nextAngle(turn.angle, count);
+    if (next < 0) {
+      say('THE VIEW WILL NOT TURN YET', '#ff4d4d', { x: h.x, y: h.y }, 40);
+      core.events.emit('turn:locked', {});
+      return true;
+    }
+    const res = turnHero(R.turn, turn.angle, next, { x: h.x, y: h.y }, !!game.hero.ground, turn.depth);
+    if (!res.ok) {
+      say('NO ROOM TO TURN', '#ff4d4d', { x: h.x, y: h.y }, 40);
+      core.events.emit('turn:blocked', { angle: turn.angle });
+      return true;
+    }
+    keepRun();
+    const from = turn.angle;
+    transitions.start(() => {
+      R.angle = next; turn.angle = next; turn.depth = res.depth;
+      views.side.setRoom(rooms.side);
+      views.side.spawnAt(res.x, res.y);
+      enterView('side', 'side');
+    }, { ticks: 12, flash: 0 });
+    core.events.emit('turn', { from, to: next });
+    return true;
   }
 
   function startDescent(port) {
@@ -483,7 +526,7 @@ export async function boot() {
     if (key && !keyT) cacheShapes(cur, key, tick, out, lights);
     if (full && cur === 'side') {
       const p = ctx.save.progress;
-      for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.side && !p.items[id]) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
+      for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.side && !p.items[id] && inView(QUEST.ITEMS[id])) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
       if (rooms.side === QUEST.TENDER.room) tenderShapes(QUEST.TENDER, views.side.hero().x, tick, out, lights, QUEST.tenderNews(p, questWorld()));
     }
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
@@ -493,7 +536,8 @@ export async function boot() {
     }
     if (card > 0 && cur === 'side' && ROOMS[rooms.side].name) {
       const cam = views[cur].camera;
-      label(out, ROOMS[rooms.side].name, '#e8e4dc', Math.floor(cam.x) + W / 2, Math.floor(cam.y) + 30);
+      const R = ROOMS[rooms.side];
+      label(out, R.turn ? R.name + '   ' + VIEW_NAMES[turn.angle] + ' VIEW' : R.name, '#e8e4dc', Math.floor(cam.x) + W / 2, Math.floor(cam.y) + 30);
     }
     if (talk) talkBox(out, talk);
     if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
@@ -722,6 +766,7 @@ export async function boot() {
     player.cancel(); transitions.cancel();
     for (const v of Object.values(views)) v.init(ctx);
     rooms.side = roomId && ROOMS[roomId] && ROOMS[roomId].view === 'side' ? roomId : ROOM_OF_VIEW.side;
+    resetTurn(rooms.side);
     views.side.setRoom(rooms.side);
     tick = 0; cooldown = 0; anyKey = false;
     const id = view || cur || 'side';
@@ -744,6 +789,7 @@ export async function boot() {
       key: key ? { x: key.x, y: key.y, ability: key.ability, taken: keyT > 0 } : null,
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
+      turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles } : null,
       tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
       ...(full ? {
         ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
@@ -751,7 +797,7 @@ export async function boot() {
         fighter: game ? { x: game.hero.x, y: game.hero.y, pose: game.hero.pose, act: game.hero.act, hp: game.hero.hp } : null,
         foes: game ? game.entities.filter((e) => e.kind === 'enemy' || e.kind === 'boss').map((e) => ({ id: e.id, kind: e.kind, type: e.type, x: Math.round(e.x), y: Math.round(e.y), hp: e.hp, pose: e.pose })) : [],
         audio: { context: audio.state().context, song: audio.state().song, bed: audio.state().bed },
-        touch: { visible: touch.visible, mode: touch.mode },
+        touch: { visible: touch.visible, mode: touch.mode, turn: touch.turnShown },
       } : {}),
     }),
     goto: (view, roomId, spawn) => { restart(view, roomId); if (spawn && views[view].spawnAt) views[view].spawnAt(spawn.x, spawn.y, spawn.z); },

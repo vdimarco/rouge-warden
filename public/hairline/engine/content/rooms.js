@@ -1,4 +1,5 @@
 // Demo rooms for the three views. Plain data in hairline.room/1 form.
+import { makeVolume, collapse } from './turn.js';
 // Side: 40x17 tiles of 16 px. Plan: 60x34 tiles of 8 px. Solid: boxes in px, y down.
 
 // Make a grid of '.' and let a callback paint it. Returns rows as strings.
@@ -104,6 +105,36 @@ export const SIDE_B = {
   doors: [], graph: { enter: [], exit: [], links: [] },
 };
 
+// Round 13: the Parallax Hall (content/turn.js). A block of 30 x 30 tiles seen from the front or the side, with a
+// floor and three platforms. Each platform is out of reach from the floor. A climb needs both views:
+//   front: the floor to the step (S);
+//   right: the step lies under the high shelf (A), so the hero climbs it;
+//   front: the shelf is near the gallery (G), with the hatch to the Bond Pad and the Arc Lens.
+// The hero starts with the front view only. The Parallax Prism (game/quests.js) gives the right view.
+const TURN_N = 30;
+export const TURN_VOLUME = makeVolume(TURN_N, 17, [
+  { x: [0, TURN_N - 1], y: [14, 16], z: [0, TURN_N - 1], c: '#' },   // the floor
+  { x: [2, 5], y: [9, 9], z: [6, 9], c: '=' },                       // S: the step, 80 px over the floor
+  { x: [23, 26], y: [4, 4], z: [6, 9], c: '=' },                     // A: the shelf, over the step in the right view
+  { x: [15, 18], y: [4, 4], z: [22, 27], c: '=' },                   // G: the gallery, 4 tiles from the shelf in the front view
+]);
+export const SIDE_T = {
+  schema: 'hairline.room/1', id: 'side_t', view: 'side', biome: 'B1', size: [TURN_N, 17], tileSize: 16, name: 'PARALLAX HALL',
+  // The angle of the view now (0 to 3). The shell sets it before it builds the room (views/game.js turnView).
+  angle: 0,
+  turn: TURN_VOLUME,
+  get tiles() { return collapse(TURN_VOLUME, this.angle); },
+  legend: SIDE_LEGEND,
+  entities: [{ type: 'spawn', id: 'start', x: 2, y: 14, args: {} }],
+  lights: [
+    { x: 240, y: 40, z: 0, color: '#bff8ff', radius: 220, intensity: 0.9, shadow: false, id: 'well' },
+    { x: 40, y: 150, z: 0, color: '#ffd08a', radius: 120, intensity: 1, shadow: false, id: 'pilL' },
+    { x: 440, y: 150, z: 0, color: '#ffd08a', radius: 120, intensity: 1, shadow: false, id: 'pilR' },
+    { x: 240, y: 200, z: 0, color: '#ffb23d', radius: 160, intensity: 0.7, flicker: { amp: 0.06, hz: 2.2 }, shadow: false, id: 'ambA' },
+  ],
+  doors: [], graph: { enter: [], exit: [], links: [] },
+};
+
 const PLAN_LEGEND = { '.': 'empty', '#': 'solid' };
 export const PLAN_ROOM = {
   schema: 'hairline.room/1', id: 'demo_plan', view: 'plan', biome: 'B1', size: [60, 34], tileSize: 8,
@@ -194,7 +225,7 @@ export const LOOK = Object.freeze({
   tealSheet: ['#12303a', '#1a4350', '#1f5a66', '#2b7b86', '#3fe0ff', '#bff8ff'],
 });
 
-export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
+export const ROOMS = { side_a: SIDE_A, side_b: SIDE_B, side_t: SIDE_T, demo_side: SIDE_ROOM, demo_plan: PLAN_ROOM, demo_solid: SOLID_ROOM };
 export const ROOM_OF_VIEW = { side: 'demo_side', plan: 'demo_plan', solid: 'demo_solid' };
 // The side area in walking order (AUDIT A8). A new run starts in the first.
-export const SIDE_AREA = Object.freeze(['side_a', 'side_b', 'demo_side']);
+export const SIDE_AREA = Object.freeze(['side_a', 'side_b', 'side_t', 'demo_side']);

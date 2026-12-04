@@ -87,10 +87,13 @@ export const KEYS = Object.freeze({
 
 // AUDIT A8: back-wall hatches between the side rooms. Hatches with the same id in two rooms are the two ends of one
 // link. x, y: world px of the hatch foot, on the deck. dir: the arrow over it.
+// Round 13: the Parallax Hall (side_t) lies between the Test Keys and the Bond Pad. Its way on is the hatch on the
+// gallery, high in the front view. angle: the view of a turn room in which a hatch shows (content/turn.js).
 export const DOORS = Object.freeze({
   side_a: [{ id: 'ab', x: 584, y: 224, to: 'side_b', dir: 'right' }],
-  side_b: [{ id: 'ab', x: 56, y: 224, to: 'side_a', dir: 'left' }, { id: 'bc', x: 584, y: 224, to: 'demo_side', dir: 'right' }],
-  demo_side: [{ id: 'bc', x: 56, y: 224, to: 'side_b', dir: 'left' }],
+  side_b: [{ id: 'ab', x: 56, y: 224, to: 'side_a', dir: 'left' }, { id: 'bt', x: 584, y: 224, to: 'side_t', dir: 'right' }],
+  side_t: [{ id: 'bt', x: 40, y: 224, to: 'side_b', dir: 'left', angle: 0 }, { id: 'tc', x: 288, y: 64, to: 'demo_side', dir: 'right', angle: 0 }],
+  demo_side: [{ id: 'tc', x: 56, y: 224, to: 'side_t', dir: 'left' }],
 });
 
 // Shapes and one light for a hatch in the back wall (side view): a steel frame round a dark way, a cyan lamp strip

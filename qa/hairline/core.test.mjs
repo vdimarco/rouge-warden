@@ -71,7 +71,7 @@ t('input: consume, axis, release, blur-safe', () => {
   assert.ok(i.consume('jump')); assert.ok(!i.buffered('jump'));
   i.setKey('Space', false); i.poll();
   assert.ok(i.released('jump'));
-  assert.equal(i.setKey('KeyQ', true), false);
+  assert.equal(i.setKey('KeyG', true), false);
 });
 t('input: tap inside one tick still registers', () => {
   const i = createInput();
