@@ -86,32 +86,48 @@ export function ringPlace(ring) {
 // take games in order, clockwise: the first game is on the front machine, the next one is to its right, and so on round.
 export function roomSeats(screens) {
   if (!screens.length) return [];   // a world with no machines (a private world)
+  // Measured screens and frame grids carry their own order.
+  if (screens.every(s => Number.isInteger(s.seat))) return screens.map((s, i) => ({ i, seat: s.seat })).sort((a, b) => a.seat - b.seat).map(e => e.i);
   const turn = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   const front = screens.reduce((best, p) => Math.abs(wrap(p.heading)) < Math.abs(wrap(best.heading)) ? p : best, screens[0]).heading;
   return screens.map((p, i) => ({ i, at: turn(p.heading - front) })).sort((a, b) => a.at - b.at).map(e => e.i);
 }
 // A scenery room has no machines of its own, so its games hang in the air as portal frames: one frame for each game,
-// in a ring round the visitor at eye level, each turned to face them. The first frame is straight ahead and the others
-// follow to the right. A room with a few games has larger frames. No room shows more than FRAMES.most frames at once.
-export const FRAMES = { most: 8, radius: 2.5, step: 0.36, width: 0.62, height: 0.82 };
-// How far, in radians, the last frame's far edge may sit from the first. A portrait phone (78° vertical, 390 by 844)
-// sees about 0.36 rad to the right of straight ahead. The row has to fit there, because the camera looks at the first game.
-const ROW_EDGE = 0.32;
-export function frameRing(count, eye = 1.4) {
-  const n = Math.max(0, Math.min(FRAMES.most, count)), grow = n <= 1 ? 1.5 : n <= 3 ? 1.25 : 1, out = [];
-  const width = FRAMES.width * grow, height = FRAMES.height * grow;
-  // The first frame stays straight ahead. The ring moves out until the last frame's far edge is inside a phone's view,
-  // and neighbours stay a width apart so a click hits one.
-  let radius = FRAMES.radius;
-  const edge = (R) => (n - 1) * (width * GROW) / R + Math.atan((width * GROW) / (2 * R));
-  while (n > 1 && edge(radius) > ROW_EDGE && radius < 80) radius *= 1.08;
-  const step = n > 1 ? (width * GROW) / radius : 0;
+// close round the visitor on a curved wall in a grid, each column turned to face them. The whole grid fits in one
+// view: four columns on a wide screen, two on a tall one, and the frames shrink until it fits between the bars at the
+// top and the bottom of the page. A room with a few games has larger frames. No room shows more than FRAMES.most at once.
+// The grid reads like a page: left to right, then the next row down. seat holds that order.
+// A tall screen (a phone held upright) shows two columns of three: fewer, larger frames to a page.
+export const FRAMES = { most: 8, tall: 6, radius: 2.2, width: 0.62, height: 0.82, gap: 0.12 };
+// The part of the view the grid may use, in tangents of half the vertical field of view: the bars at the top and the
+// bottom of the page cover the rest (the named card and the keys are about a quarter of the height at the bottom).
+// On a tall screen the bars take a smaller share of the height.
+export const BAND = { top: 0.7, bottom: -0.5, side: 0.86 }, TALL_BAND = { top: 0.68, bottom: -0.54, side: 0.86 };
+export const framesPerPage = view => (view && view.aspect < 1 ? FRAMES.tall : FRAMES.most);
+export function frameGrid(count, eye = 1.4, view = { aspect: 16 / 9, fov: 62 }) {
+  const tall = view.aspect < 1, band = tall ? TALL_BAND : BAND, gap = tall ? 0.07 : FRAMES.gap;
+  const n = Math.max(0, Math.min(framesPerPage(view), count)), out = []; if (!n) return out;
+  const cols = Math.min(n, tall ? 2 : 4), rows = Math.ceil(n / cols), R = FRAMES.radius;
+  const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(band.side * T * view.aspect);
+  // The label over a frame is 1.5 frame widths wide and a sixth of that high.
+  const label = s => FRAMES.width * s * 1.5 / 6 + 0.03;
+  const fits = s => {
+    const w = FRAMES.width * s * GROW, h = FRAMES.height * s * GROW, step = (w + gap) / R, span = (cols - 1) * step / 2 + Math.atan(w / 2 / R);
+    const tallness = rows * (h + label(s)) + (rows - 1) * gap, depth = R * Math.cos(span);
+    return span <= half && tallness <= (band.top - band.bottom) * T * depth;
+  };
+  let s = n <= 1 ? 1.6 : n <= 3 ? 1.4 : 1.3; while (s > 0.2 && !fits(s)) s -= 0.02;
+  const width = FRAMES.width * s, height = FRAMES.height * s, w = width * GROW, h = height * GROW, step = (w + gap) / R;
+  const pitch = h + label(s) + gap, middle = eye + (band.top + band.bottom) / 2 * T * R - label(s) / 2;
   for (let k = 0; k < n; k++) {
-    const heading = wrap(k * step), d = direction(heading);
-    out.push({ frame: true, heading, distance: radius, centre: [d.x * radius, eye + 0.05, d.z * radius], right: [-d.z, 0, d.x], up: [0, 1, 0], normal: [-d.x, 0, -d.z], width, height });
+    const row = Math.floor(k / cols), inRow = Math.min(cols, n - row * cols), col = k - row * cols;
+    const heading = wrap((col - (inRow - 1) / 2) * step), d = direction(heading), y = middle + ((rows - 1) / 2 - row) * pitch;
+    out.push({ frame: true, seat: k, heading, distance: R, centre: [d.x * R, y, d.z * R], right: [-d.z, 0, d.x], up: [0, 1, 0], normal: [-d.x, 0, -d.z], width, height });
   }
   return out;
 }
+// The old name: a single row was the first layout.
+export const frameRing = frameGrid;
 // The way out of a room: a rift ring at eye level, in a gap between the machines. The visitor arrives with the first
 // game in front, so the way back is behind them: the ring takes the gap with room for it that is nearest to straight
 // behind, and stands a little behind the machines beside it.

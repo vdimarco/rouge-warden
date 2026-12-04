@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { SplatMesh, SparkRenderer } from '@sparkjsdev/spark';
 import * as sound from './sound.js';
+import { direction, GROUPS, ZONES as PUBLIC_ZONES, PRIVATE, walkFloors, floorAt, GROW, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameGrid, walkRoom, zoneAt, headingTo, pick, facing, neighbour, walk } from './hall.js';
 import { makeRetro, LOOKS as RETRO_LOOKS, NAMES, lowSize } from './retro.js';
-import { direction, GROUPS, ZONES as PUBLIC_ZONES, PRIVATE, walkFloors, floorAt, GROW, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameRing, walkRoom, zoneAt, headingTo, pick, facing, neighbour, walk } from './hall.js';
 
 // The zones: one for each collection of games, then the private worlds (a locked door, no games).
 const ZONES = PUBLIC_ZONES.concat(PRIVATE), isLocked = i => !!ZONES[i]?.locked;
@@ -90,7 +90,7 @@ function sharpenHall(file) {
 // The rooms: one small Marble world for each zone, loaded when the visitor first goes in. A Marble .spz has y down,
 // so the mesh turns half a turn about x; the room's screens.json gives its scale and the eye height.
 const backLink = document.querySelector('.labbar .back');   // the top-left link: Lab in the alley, Alley inside a world
-const ROOMS = {}; let hallMesh = null, HALLDATA = null, room = null, RINGS = [];   // RINGS: the zones that have a room, in the order of their rings   // room: the index of the zone whose room the visitor is in, or null in the hall
+const ROOMS = {}; let hallMesh = null, HALLDATA = null, room = null, RINGS = [], CONSOLE = -1;   // CONSOLE: the index of the room's console screen, or -1   // RINGS: the zones that have a room, in the order of their rings   // room: the index of the zone whose room the visitor is in, or null in the hall
 const roomDir = id => (PRIVATE.some(z => z.id === id) ? './worlds/private/' : './worlds/rooms/') + id + '/';
 const roomData = id => ROOMS[id] ? Promise.resolve(ROOMS[id]) : fetch(roomDir(id) + 'screens.json').then(r => { if (!r.ok) throw new Error('Room missing: ' + id); return r.json(); }).then(d => (ROOMS[id] = d));
 async function loadRoom(id, quality) {
@@ -255,7 +255,23 @@ const quad = new THREE.PlaneGeometry(2, 2), labelGeometry = new THREE.PlaneGeome
 const textures = new Map(), loader = new THREE.TextureLoader();
 function artTexture(url, done) {
   let entry = textures.get(url);
-  if (!entry) { entry = { texture: null, waiting: [] }; textures.set(url, entry); loader.load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); entry.texture = t; for (const f of entry.waiting) f(t); entry.waiting.length = 0; }, undefined, () => { /* a missing picture leaves the portal's own colour */ }); }
+  if (!entry) {
+    entry = { texture: null, waiting: [] }; textures.set(url, entry);
+    const done2 = t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); entry.texture = t; for (const f of entry.waiting) f(t); entry.waiting.length = 0; };
+    // An SVG with a viewBox and no width or height has no size as an image, and would upload as nothing (black): it
+    // is drawn on a canvas first, 768 pixels on its longer side, in the shape of its viewBox.
+    if (/\.svg($|\?)/i.test(url)) {
+      fetch(url).then(r => r.ok ? r.text() : Promise.reject()).then(text => {
+        const box = (text.match(/viewBox\s*=\s*["']([^"']+)["']/) || [])[1]?.trim().split(/[\s,]+/).map(Number), ratio = box && box[2] > 0 && box[3] > 0 ? box[2] / box[3] : 1;
+        const w = ratio >= 1 ? 768 : Math.round(768 * ratio), h = ratio >= 1 ? Math.round(768 / ratio) : 768, img = new Image();
+        img.onload = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(img.src); done2(new THREE.CanvasTexture(c)); };
+        img.onerror = () => loader.load(url, done2, undefined, () => {});
+        // The svg tag gets this width and height in place of any it has.
+        const sized = text.replace(/<svg\b[^>]*>/, tag => tag.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/g, '').replace(/^<svg\b/, `<svg width="${w}" height="${h}"`));
+        img.src = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml' }));
+      }).catch(() => { /* a missing picture leaves the portal's own colour */ });
+    } else loader.load(url, done2, undefined, () => { /* a missing picture leaves the portal's own colour */ });
+  }
   if (entry.texture) done(entry.texture); else entry.waiting.push(done);
 }
 // A storefront's name is its shop sign: a dark board over the door with a neon tube round it and the name in lit
@@ -275,6 +291,8 @@ function signTexture(title, color, font = LOOKS.action.font) {
 function labelTexture(title, color, font = LOOKS.action.font) {
   const c = document.createElement('canvas'); c.width = 768; c.height = 128; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
   let size = +font.match(/(\d+)px/)[1]; const sized = () => font.replace(/\d+px/, size + 'px'); g.font = sized(); while (size > 30 && g.measureText(title).width > 730) { size -= 4; g.font = sized(); }
+  // A dark rim round the letters keeps a name readable over a bright sky, and through the PS1 look's small picture.
+  g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(8, 6, 16, 0.78)'; g.strokeText(title, 384, 66);
   g.shadowColor = color; g.shadowBlur = 20; g.fillStyle = '#ffffff'; g.fillText(title, 384, 66); g.fillText(title, 384, 66);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -333,7 +351,7 @@ function endPreview() {
   v.portal = v.video = v.texture = v.still = null;
 }
 function stepPreview(now) {
-  const p = portals[visit.aim], clip = !reduced && visit.phase === 'hall' && p?.frame && p.game ? PREVIEWS[p.game.url] : null;
+  const p = portals[visit.aim], clip = !reduced && visit.phase === 'hall' && p && !p.door && p.game ? PREVIEWS[p.game.url] : null;
   if (preview.portal && (preview.portal !== p || !clip)) endPreview();
   if (!clip || preview.portal === p) { if (!clip) preview.since = 0; return; }
   if (!preview.since) { preview.since = now; return; } if (now - preview.since < 700) return;
@@ -350,6 +368,8 @@ function show(portal, game) {
   portal.game = game; portal.wantLit = game ? 1 : 0;
   if (portal.label.material.map) { portal.label.material.map.dispose(); portal.label.material.map = null; }
   portal.label.visible = !!game; portal.uniforms.uHasMap.value = 0;
+  // A frame with no game (the end of the last page) is not there at all: a machine keeps its dark glass.
+  if (portal.frame) portal.group.visible = !!game;
   if (!game) return;
   portal.uniforms.uColor.value.set(game.color); portal.label.material.map = (portal.place.box ? signTexture : labelTexture)(game.title, game.color, portal.look.font); portal.label.material.needsUpdate = true;
   if (game.art) artTexture(game.art, t => { if (portal.game !== game) return; portal.uniforms.uMap.value = t; portal.uniforms.uHasMap.value = 1; portal.uniforms.uAspect.value = (t.image.width || 1) / (t.image.height || 1); });
@@ -358,13 +378,18 @@ function show(portal, game) {
 /* ---------------- the visit ---------------- */
 // phase: title, hall, travel (a glide to another zone), launch. zone is the zone the visitor stands in: the one whose
 // station is nearest. Each zone keeps its own page of games.
-const visit = { phase: 'title', zone: 0, page: ZONES.map(() => 0), yaw: 0, pitch: 0, turnTo: null, pitchTo: 0, aim: -1, glide: null };
+// sel: a place picked with ◀ and ▶ in a world where they pick in place of turning (a grid of frames, or a console). It
+// stays named until the visitor looks or walks away. offset: how far the console has stepped through the zone's games.
+const visit = { phase: 'title', zone: 0, page: ZONES.map(() => 0), yaw: 0, pitch: 0, turnTo: null, pitchTo: 0, aim: -1, glide: null, sel: -1, offset: 0 };
 const REACH = 9;       // metres: a place farther than this is not named and the arrows pass it over
 // A frame row stands further out so the last frame fits on a phone. Those frames are still named.
 const reach = () => (room !== null && HALL.frames ? 40 : REACH);
 const lit = () => portals.map(p => !!p.game);
 const gamesIn = i => zoneGames(ZONES[i].id, GAMES), seatsIn = i => room !== null ? roomSeats(SCREENS) : seats(ZONES[i].id, SCREENS, STATIONS[i].station, STATIONS[i].facing);
-const pagesIn = i => pages(gamesIn(i).length, seatsIn(i).length);
+// In a world with a console, or with fewer games than machines, every machine shows a game: the games go round the
+// machines in seat order, from the console's place in the list. Those worlds have one page.
+const rolling = i => room !== null && room === i && (CONSOLE >= 0 || gamesIn(i).length < seatsIn(i).length);
+const pagesIn = i => rolling(i) ? 1 : pages(gamesIn(i).length, seatsIn(i).length);
 // The zone's name shows large for a moment on the way in, and the page's accent takes the zone's colour.
 const zoneName = $('zone');
 function banner(zone) {
@@ -373,7 +398,9 @@ function banner(zone) {
 }
 // Every machine shows a game of its zone, on that zone's page.
 function fill(index) {
-  const seatList = seatsIn(index), games = assign(seatList, gamesIn(index), visit.page[index]);
+  const seatList = seatsIn(index), all = gamesIn(index);
+  if (rolling(index) && all.length) { const n = all.length; seatList.forEach((seat, k) => { const game = all[(((visit.offset + k) % n) + n) % n]; if (portals[seat].game !== game) show(portals[seat], game); }); return; }
+  const games = assign(seatList, all, visit.page[index]);
   for (const seat of seatList) show(portals[seat], games.get(seat) || null);
 }
 function setPage(page) { const i = visit.zone, count = pagesIn(i); visit.page[i] = ((page % count) + count) % count; visit.aim = -1; fill(i); mark(); paint(); }
@@ -382,6 +409,9 @@ function mark() {
   const zone = ZONES[visit.zone], count = pagesIn(visit.zone);
   for (const b of groupsBar.children) { const on = b.dataset.zone === zone.id; b.setAttribute('aria-pressed', String(on)); if (on && visit.phase !== 'title') b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduced ? 'auto' : 'smooth' }); }
   $('kBack').hidden = room === null; $('kRoom').hidden = room !== null || !STATIONS[visit.zone]?.room; $('kRoom').textContent = 'Go in'; $('kRoom').setAttribute('aria-label', 'Go into ' + ZONES[visit.zone].label); $('kMore').hidden = count < 2; $('kMore').textContent = `More ${visit.page[visit.zone] + 1}/${count}`;
+  const picks = room !== null && (CONSOLE >= 0 || HALL.frames);
+  $('kPrev').setAttribute('aria-label', CONSOLE >= 0 && room !== null ? 'Previous game on the console' : picks ? 'Pick the game before' : 'Turn to the portal on the left');
+  $('kNext').setAttribute('aria-label', CONSOLE >= 0 && room !== null ? 'Next game on the console' : picks ? 'Pick the next game' : 'Turn to the portal on the right');
 }
 function enter(index) { if (room !== null || index === visit.zone) return; visit.zone = index; mark(); banner(ZONES[index]); }
 // Going to another zone: the visitor glides across the hall to that zone's station and turns to its machines.
@@ -389,7 +419,7 @@ function travel(index) {
   if (visit.phase !== 'hall' || visit.glide || !ZONES[index]) return;
   if (room !== null) { if (index === room) return; if (HALLDATA.zones[ZONES[index].id].room) goRoom(index); else goHall(index); return; }
   const to = STATIONS[index], from = { x: frame.position.x, z: frame.position.z }, far = Math.hypot(to.station[0] - from.x, to.station[1] - from.z);
-  target.hidden = true; canvas.classList.remove('aim'); visit.turnTo = null;
+  target.hidden = true; canvas.classList.remove('aim'); visit.turnTo = null; visit.sel = -1;
   if (reduced || far < 0.05) { frame.position.set(to.station[0], 0, to.station[1]); visit.yaw = to.facing; visit.pitch = 0; enter(index); visit.aim = -1; paint(); return; }
   visit.phase = 'travel'; visit.glide = { to: { x: to.station[0], z: to.station[1] }, from, yaw: to.facing, fromYaw: visit.yaw, fromPitch: visit.pitch, t: 0, time: clamp(far / 6, 0.7, 1.8), zone: index };
 }
@@ -400,7 +430,7 @@ function clearPlaces() {
   for (const m of air) { m.parent?.remove(m); m.geometry.dispose(); m.material.dispose(); } air = []; hover = -1; visit.aim = -1;
 }
 function buildHall() {
-  clearPlaces(); room = null; paintBack(); HALL = HALLDATA.hall; SCREENS = HALLDATA.screens; STATIONS = ZONES.map(z => HALLDATA.zones[z.id]);
+  clearPlaces(); room = null; CONSOLE = -1; visit.sel = -1; paintBack(); HALL = HALLDATA.hall; SCREENS = HALLDATA.screens; STATIONS = ZONES.map(z => HALLDATA.zones[z.id]);
   RINGS = ZONES.map((z, i) => i).filter(i => STATIONS[i].room); PLACES = SCREENS.concat(RINGS.map(i => ringPlace(STATIONS[i].ring))); camera.position.set(0, HALL.eye, 0);
   const zoneOf = id => ZONES.find(z => z.id === id);
   portals = PLACES.map((place, i) => makePortal(place, i, place.ring ? ZONES[RINGS[i - SCREENS.length]] : zoneOf(place.zone)));
@@ -409,11 +439,17 @@ function buildHall() {
   if (!reduced) ZONES.forEach((z, i) => { const at = new THREE.Group(); at.position.set(STATIONS[i].station[0], 0, STATIONS[i].station[1]); scene.add(at); air.push(motes(touch ? 26 : 44, z.color, false, null, at)); const k = RINGS.indexOf(i); if (k >= 0) { const p = portals[SCREENS.length + k]; air.push(motes(30, z.color, true, p.uniforms.uHalf.value, p.group)); } });
 }
 // The places of a room: its machines, with the zone's games from the front machine outward, and the ring back to the hall.
-function buildRoom(index) {
+// The view the frame grid has to fit: the page's shape and the camera's vertical field of view.
+const view = () => ({ aspect: innerWidth / innerHeight, fov: camera.fov });
+function buildRoom(index, keep = false) {
   clearPlaces(); room = index; paintBack(); const zone = ZONES[index], data = ROOMS[zone.id];
-  // A scenery room has no machines: its games hang as floating frames, one for each game.
-  HALL = { eye: data.hall.eye ?? data.hall.ground, reach: 1, frames: !!data.hall.frames, floors: data.floors || null }; SCREENS = (HALL.frames ? frameRing(gamesIn(index).length, HALL.eye) : data.screens).map(s => ({ ...s, zone: zone.id })); PLACES = SCREENS.concat([data.exit ? ringPlace(data.exit) : exitRing(SCREENS)]); camera.position.set(0, HALL.eye, 0);
-  portals = PLACES.map((place, i) => makePortal(place, i, zone)); visit.page[index] = 0; fill(index); applyLook();
+  // A scenery room has no machines: its games hang as floating frames, one for each game, in a grid that fits the view.
+  HALL = { eye: data.hall.eye ?? data.hall.ground, reach: data.hall.reach ?? 1, frames: !!data.hall.frames, floors: data.floors || null }; SCREENS = (HALL.frames ? frameGrid(gamesIn(index).length, HALL.eye, view()) : data.screens).map(s => ({ ...s, zone: zone.id }));
+  CONSOLE = SCREENS.findIndex(s => s.console);
+  const exit = data.exit ? (e => ({ ...e, heading: Math.atan2(e.centre[0], -e.centre[2]), distance: Math.hypot(e.centre[0], e.centre[2]) }))(ringPlace(data.exit)) : exitRing(SCREENS);
+  PLACES = SCREENS.concat([exit]); camera.position.set(0, HALL.eye, 0);
+  if (!keep) { visit.page[index] = 0; visit.offset = 0; visit.sel = -1; } else visit.page[index] = Math.min(visit.page[index], pagesIn(index) - 1);
+  portals = PLACES.map((place, i) => makePortal(place, i, zone)); fill(index); applyLook();
   show(portals[SCREENS.length], { exit: true, zone: index, id: 'ring-hall', title: 'The alley', sub: 'Back to the alley of all the games', url: null, art: null, color: '#ffffff' });
   // A world with floors is a house, not a ring round the visitor: only its way out has motes.
   if (!reduced) { if (!HALL.floors) air.push(motes(touch ? 50 : 90, zone.color, false)); const p = portals[SCREENS.length]; air.push(motes(30, '#ffffff', true, p.uniforms.uHalf.value, p.group)); }
@@ -426,7 +462,10 @@ function goRoom(index) {
   if (zone.locked && !KEYS[zone.id]) { askPassword(index); return; }
   visit.phase = 'travel'; target.hidden = keysBar.hidden = groupsBar.hidden = true; canvas.classList.remove('aim'); flash.style.setProperty('--tint', zone.color); flash.classList.add('on'); sound.whoosh(true); sound.hum(0);
   roomData(zone.id).then(() => Promise.all([noWorld ? null : loadRoom(zone.id, '150k'), pause(reduced ? 0 : 600)])).then(([mesh]) => {
-    showWorld(mesh); buildRoom(index); visit.zone = index; const s0 = ROOMS[zone.id].start; frame.position.set(s0?.x ?? 0, 0, s0?.z ?? 0); visit.yaw = s0 ? s0.facing : SCREENS.length ? SCREENS[roomSeats(SCREENS)[0]].heading : 0; visit.pitch = 0; visit.turnTo = null;
+    showWorld(mesh); buildRoom(index); visit.zone = index; const s0 = ROOMS[zone.id].start; frame.position.set(s0?.x ?? 0, 0, s0?.z ?? 0); visit.yaw = s0 ? s0.facing : HALL.frames ? 0 : SCREENS.length ? SCREENS[roomSeats(SCREENS)[0]].heading : 0; visit.pitch = 0; visit.turnTo = null;
+    // A console room starts at the console, looking at it. A frame grid starts with its first game named.
+    if (CONSOLE >= 0) { const c = seen()[CONSOLE]; visit.yaw = c.heading; visit.pitch = c.pitch; visit.sel = CONSOLE; }
+    else if (HALL.frames && SCREENS.length) visit.sel = roomSeats(SCREENS)[0];
     visit.phase = 'hall'; flash.classList.remove('on'); keysBar.hidden = groupsBar.hidden = false; mark(); banner(zone); paint(); sound.place(zone.id);
     // The room sharpens: a desktop takes the room's full-resolution file, and a phone the 500,000-splat file.
     if (!noWorld) loadRoom(zone.id, query.get('q') || (touch ? '500k' : 'full')).then(sharp => { if (room === index && visit.phase !== 'travel') showWorld(sharp); else sharp.dispose?.(); }).catch(() => { /* the small room stays */ });
@@ -466,7 +505,10 @@ function paint() {
   target.hidden = false; $('kGo').disabled = false; target.style.setProperty('--tint', p.game.color);
   $('tTitle').textContent = p.game.title; $('tSub').textContent = p.game.sub; $('tSub').hidden = !p.game.sub;
   $('kGo').textContent = p.door ? 'Go' : 'Play';
-  $('tDo').textContent = p.door ? (p.game.exit ? (touch ? 'Tap the portal to go back' : 'Click the portal or press Enter to go back') : touch ? 'Tap the door to go in' : 'Click the door or press Enter to go in') : touch ? 'Tap the frame to play' : 'Click the frame or press Enter to play';
+  const thing = p.frame ? 'frame' : 'screen';
+  $('tDo').textContent = p.door ? (p.game.exit ? (touch ? 'Tap the portal to go back' : 'Click the portal or press Enter to go back') : touch ? 'Tap the door to go in' : 'Click the door or press Enter to go in')
+    : visit.aim === CONSOLE && room !== null ? (touch ? '◀ ▶ change the game · tap the screen to play' : '◀ ▶ change the game · Enter to play')
+    : touch ? `Tap the ${thing} to play` : `Click the ${thing} or press Enter to play`;
 }
 
 /* ---------------- looking and walking ---------------- */
@@ -503,7 +545,7 @@ function walkTo(clientX, clientY) {
   const ground = frame.position.y, t = (ground - origin.y) / d.y, far = Math.hypot(d.x * t, d.z * t); if (far > 30 || far < 0.3) return false;
   const at = { x: origin.x + d.x * t, z: origin.z + d.z * t }, to = room !== null && HALL.floors ? walkFloors({ x: frame.position.x, z: frame.position.z, y: ground }, at, HALL.floors) : room !== null ? walkRoom(at, HALL.reach) : walk(at, HALL.bounds);
   if (Math.hypot(to.x - frame.position.x, to.z - frame.position.z) < 0.15) return false;
-  visit.walk = { to, stuck: 0 }; visit.turnTo = Math.atan2(to.x - frame.position.x, -(to.z - frame.position.z)); visit.pitchTo = 0; visit.aimTo = -1;
+  visit.walk = { to, stuck: 0 }; visit.sel = -1; visit.turnTo = Math.atan2(to.x - frame.position.x, -(to.z - frame.position.z)); visit.pitchTo = 0; visit.aimTo = -1;
   spot.position.set(to.x, (to.y ?? 0) + 0.02, to.z); spot.material.color.set(ZONES[visit.zone].color); spot.material.opacity = 0.9; spot.visible = true;
   if (reduced) { frame.position.x = to.x; frame.position.z = to.z; if (to.y !== undefined) frame.position.y = to.y; visit.walk = null; if (room === null) enter(zoneAt(frame.position, STATIONS)); }
   return true;
@@ -516,7 +558,23 @@ const seen = () => PLACES.map(p => { const dx = p.centre[0] - frame.position.x, 
   return { ...p, heading: Math.atan2(dx, -dz), distance, pitch: Math.atan2(p.centre[1] - HALL.eye - frame.position.y, distance), front: -(dx * p.normal[0] + dz * p.normal[2]) > 0.25 * distance }; });
 // The arrows start from the place in view, so one press moves on to the next place. In the hall they stop at machines
 // only: a ring hangs right over its machines, and the Room button and the R key open the room of the zone.
-function turn(step) { if (visit.phase !== 'hall' || visit.glide) return; const now = seen(), stops = lit().map((on, k) => on && now[k].front && !(room === null && SCREENS.length && portals[k].door)), i = neighbour(visit.turnTo ?? (visit.aim >= 0 ? now[visit.aim].heading : visit.yaw), now, stops, step, reach()); if (i >= 0) { visit.turnTo = now[i].heading; visit.pitchTo = now[i].pitch; visit.aimTo = i; } }
+function turn(step) {
+  if (visit.phase !== 'hall' || visit.glide) return;
+  // At a console, ◀ and ▶ step every screen of the room through the zone's games, and bring the view back to the console.
+  if (room !== null && CONSOLE >= 0) {
+    const n = gamesIn(room).length; if (!n) return; endPreview(); visit.offset = (((visit.offset + step) % n) + n) % n; fill(room);
+    const c = seen()[CONSOLE]; visit.turnTo = c.heading; visit.pitchTo = c.pitch; visit.sel = CONSOLE;
+    if (visit.aim === CONSOLE) { paint(); sound.tick(); } else visit.aim = -1;   // the card names the new game at once
+    return;
+  }
+  // In a grid of frames the whole grid is in view, so ◀ and ▶ pick the next frame in reading order without turning.
+  if (room !== null && HALL.frames) {
+    const order = seatsIn(room).filter(i => portals[i].game); if (!order.length) return;
+    const at = order.indexOf(visit.sel >= 0 ? visit.sel : visit.aim); visit.sel = order[at < 0 ? (step > 0 ? 0 : order.length - 1) : (at + step + order.length) % order.length]; return;
+  }
+  turnView(step);
+}
+function turnView(step) { const now = seen(), stops = lit().map((on, k) => on && now[k].front && !(room === null && SCREENS.length && portals[k].door)), i = neighbour(visit.turnTo ?? (visit.aim >= 0 ? now[visit.aim].heading : visit.yaw), now, stops, step, reach()); if (i >= 0) { visit.turnTo = now[i].heading; visit.pitchTo = now[i].pitch; visit.aimTo = i; } }
 // Walking through a portal. In the alley, a visitor who walks at a door, inside its width and within about two
 // metres of it (the wall of the shop stops them there), goes into its world. In a world, a visitor who walks to the
 // edge of the floor toward the portal behind them goes back to the alley. (x, z) is the way they walk, one metre long.
@@ -578,11 +636,11 @@ function step(dt) {
     w.stuck = moved < go * 0.3 ? w.stuck + dt : 0; if (left < 0.06 || w.stuck > 0.4) visit.walk = null; if (room === null) enter(zoneAt(frame.position, STATIONS)); if (left > 0.06) through(dx / left, dz / left);
   }
   if (!visit.walk && spot.visible) { spot.material.opacity -= dt * 2.5; if (spot.material.opacity <= 0) spot.visible = false; }
-  if (length > 0) { ahead /= length; side /= length; const a = visit.yaw, speed = (room !== null ? 1.3 : 2.2) * dt, step2 = { x: frame.position.x + (Math.sin(a) * ahead + Math.cos(a) * side) * speed, z: frame.position.z + (-Math.cos(a) * ahead + Math.sin(a) * side) * speed }; stepTo(step2); if (room === null) enter(zoneAt(frame.position, STATIONS)); through(Math.sin(a) * ahead + Math.cos(a) * side, -Math.cos(a) * ahead + Math.sin(a) * side); }
+  if (length > 0) { visit.sel = -1; ahead /= length; side /= length; const a = visit.yaw, speed = (room !== null ? 1.3 : 2.2) * dt, step2 = { x: frame.position.x + (Math.sin(a) * ahead + Math.cos(a) * side) * speed, z: frame.position.z + (-Math.cos(a) * ahead + Math.sin(a) * side) * speed }; stepTo(step2); if (room === null) enter(zoneAt(frame.position, STATIONS)); through(Math.sin(a) * ahead + Math.cos(a) * side, -Math.cos(a) * ahead + Math.sin(a) * side); }
   // The lit place in the middle of the view is named on screen. A ring is high on the wall, so it counts only when
   // the visitor looks up at it.
   const now = seen(), mask = lit().map((on, i) => on && now[i].front && Math.abs(now[i].pitch - visit.pitch) < 0.32);
-  const aim = facing(visit.yaw, now, mask, 0.3, reach()); if (aim !== visit.aim) { visit.aim = aim; paint(); if (aim >= 0) sound.tick(); }
+  const aim = visit.sel >= 0 && portals[visit.sel]?.game ? visit.sel : facing(visit.yaw, now, mask, 0.3, reach()); if (aim !== visit.aim) { visit.aim = aim; paint(); if (aim >= 0) sound.tick(); }
   // The door in view hums in its zone's pitch, louder the nearer the visitor stands.
   { const p = portals[visit.aim]; sound.hum(room === null && p?.door && !p.game?.exit ? clamp(1.4 - now[visit.aim].distance / 6, 0.25, 1) : 0, p?.game?.zone ?? 0); }
 }
@@ -596,7 +654,7 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
   if (visit.glide || drag.moved < 6) return;
   // The view follows the finger: a drag to the right turns the visitor to the left, and a drag down looks up.
-  const k = (camera.fov * Math.PI / 180) / innerHeight * 1.15; visit.turnTo = null; visit.yaw = wrap(visit.yaw - dx * k); visit.pitch = clamp(visit.pitch + dy * k, -1.1, 1.1);
+  const k = (camera.fov * Math.PI / 180) / innerHeight * 1.15; visit.turnTo = null; visit.sel = -1; visit.yaw = wrap(visit.yaw - dx * k); visit.pitch = clamp(visit.pitch + dy * k, -1.1, 1.1);
 });
 const lift = e => { if (!drag || e.pointerId !== drag.id) return; const tap = drag.moved < 10 && performance.now() - drag.at < 500, d = drag; drag = null; canvas.classList.remove('look'); if (tap && e.type === 'pointerup' && visit.phase === 'hall' && !visit.glide) { const i = portalAt(d.sx, d.sy); if (i >= 0) launch(i); else walkTo(d.sx, d.sy); } };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift); canvas.addEventListener('pointerleave', () => { hover = -1; noTouch(); });
@@ -623,6 +681,8 @@ if (EDIT) {
     buildHall(); visit.yaw = heading; visit.pitch = pitch; visit.turnTo = null; paint(); show();
   }, true);
 }
+// A grid of frames is laid out for the page's shape: a turned phone or a resized window lays it out again.
+addEventListener('resize', () => { if (room === null || !HALL.frames || visit.phase !== 'hall') return; const sel = visit.sel, seat = sel >= 0 ? seatsIn(room).indexOf(sel) : -1; buildRoom(room, true); if (seat >= 0) visit.sel = seatsIn(room)[seat] ?? -1; visit.aim = -1; paint(); });
 // The Sound button turns the page's sound off and on. The choice is kept for the next visit.
 // The Look button and the L key go round Normal, PS1 and N64. ?look= picks one for the visit. A choice is kept for
 // the next visit. Until the visitor chooses, every place opens in the PS1 look: the alley and every world.
@@ -706,6 +766,7 @@ requestAnimationFrame(tick);
 // A handle for the browser check (qa/lab/riftwalk.e2e.mjs). The page never reads it.
 window.__riftwalk = {
   live: () => ({ on: LIVE.on, zone: LIVE.portal ? ZONES[LIVE.zone].id : null }),
+  console: () => ({ index: CONSOLE, offset: visit.offset, sel: visit.sel }),
   sound: () => sound.state(), preview: () => ({ url: preview.portal?.game?.url ?? null, playing: !!preview.texture }),
   state: () => ({ phase: visit.phase, room: room === null ? null : ZONES[room].id, zone: ZONES[visit.zone].id, page: visit.page[visit.zone], pages: pagesIn(visit.zone), aim: visit.aim, yaw: visit.yaw, pitch: visit.pitch, turning: visit.turnTo !== null, gliding: !!visit.glide, walking: !!visit.walk, place: { x: frame.position.x, z: frame.position.z, y: frame.position.y }, lock: lockCard.hidden ? null : { title: $('lockTitle').textContent, note: lockNote.textContent }, unlocked: Object.keys(KEYS), look: retro.look, hall: !!hall, splats: hall?.packedSplats?.numSplats ?? 0,
     hover, flow: portals.map(p => +p.uniforms.uFlow.value.toFixed(2)), touch: portals.map(p => +p.uniforms.uTouch.value.toFixed(2)),
@@ -721,8 +782,10 @@ window.__riftwalk = {
   // Where a point on a place's plane is on the page: (x, y) in half widths and half heights from its centre, so (1, 0) is the right rim.
   rim: (i, x = 1, y = 0) => { const p = portals[i]; if (!p) return null; const h = p.uniforms.uHalf.value, c = p.place.centre, r = p.place.right, u = p.place.up; camera.updateMatrixWorld(true); ndc.set(c[0] + r[0] * x * h.x + u[0] * y * h.y, c[1] + r[1] * x * h.x + u[1] * y * h.y, c[2] + r[2] * x * h.x + u[2] * y * h.y).project(camera); return ndc.z > 1 ? null : { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight }; },
   // Turn at once to a place (a machine, or a ring after the machines), as the visitor sees it from where they stand.
-  face: i => { const p = seen()[i]; if (!p) return; visit.turnTo = null; visit.yaw = p.heading; visit.pitch = p.pitch; camera.rotation.set(visit.pitch, -visit.yaw, 0); camera.updateMatrixWorld(true); },
+  face: i => { const p = seen()[i]; if (!p) return; visit.turnTo = null; visit.sel = -1; visit.yaw = p.heading; visit.pitch = p.pitch; camera.rotation.set(visit.pitch, -visit.yaw, 0); camera.updateMatrixWorld(true); },
   // Stand at once at (x, z): in a world with floors, on the floor box there; in the alley, in the zone of the nearest station.
   goto: (x, z) => { visit.walk = null; visit.glide = null; const b = room !== null && HALL.floors ? HALL.floors.find(f => x >= f.x[0] && x <= f.x[1] && z >= f.z[0] && z <= f.z[1]) : null; frame.position.set(x, b ? floorAt(b, { x, z }) : 0, z); if (room === null) enter(zoneAt(frame.position, STATIONS)); },
-  look: heading => { visit.turnTo = null; visit.yaw = wrap(heading); visit.pitch = 0; camera.rotation.set(visit.pitch, -visit.yaw, 0); camera.updateMatrixWorld(true); },
+  look: (heading, pitch = 0) => { visit.turnTo = null; visit.sel = -1; visit.yaw = wrap(heading); visit.pitch = pitch; camera.rotation.set(visit.pitch, -visit.yaw, 0); camera.updateMatrixWorld(true); },
+  // The point of the world under a spot on the page (for measuring screens in a world), or null.
+  hit: (x, y) => { if (!hall) return null; const [o, d] = lookRay(x, y), ray = new THREE.Raycaster(new THREE.Vector3(o.x, o.y, o.z), new THREE.Vector3(d.x, d.y, d.z)); const h = ray.intersectObject(hall, false)[0]; return h ? [h.point.x, h.point.y, h.point.z].map(v => +v.toFixed(3)) : null; },
 };

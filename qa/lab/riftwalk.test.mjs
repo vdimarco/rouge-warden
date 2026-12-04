@@ -1,11 +1,11 @@
 // Riftwalk rules (public/lab/riftwalk/hall.js) and the alley's data (worlds/hall/screens.json): the collections match
 // the homepage, each collection is one zone with a storefront door on the alley, a ray picks a door, the arrows turn
-// from door to door, the nearest station names the zone, every game gets a floating frame in its zone's world, and the
+// from door to door, the nearest station names the zone, every game is on a machine or a floating frame in its zone's world, and the
 // visitor stays on the two streets. The machine rules (seats, roomSeats) are checked with made-up machines.
 // Run: node qa/lab/riftwalk.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROW, GROUPS, ZONES, SELF, direction, headingTo, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameRing, FRAMES, walkRoom, zoneAt, pick, facing, neighbour, walk, PRIVATE, walkFloors, floorAt, STEP_UP } from '../../public/lab/riftwalk/hall.js';
+import { GROW, GROUPS, ZONES, SELF, direction, headingTo, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameGrid, framesPerPage, BAND, TALL_BAND, FRAMES, walkRoom, zoneAt, pick, facing, neighbour, walk, PRIVATE, walkFloors, floorAt, STEP_UP } from '../../public/lab/riftwalk/hall.js';
 import { webcrypto } from 'node:crypto';
 import { LOOKS as RETRO, NAMES, SHORT, lowSize, PS1_DITHER, ps1Channel } from '../../public/lab/riftwalk/looks.js';
 const root = new URL('../../', import.meta.url), read = p => readFileSync(new URL(p, root), 'utf8');
@@ -84,25 +84,53 @@ assert(GAMES.length >= 40, 'switch.js lists the games: ' + GAMES.length);
   pass('a ray picks a door, and the arrows go round the doors in reach');
 }
 
-{ // The worlds behind the doors: each zone has a scenery world with its files, a door picture, and one floating frame
-  // for each game: the first one ahead, each facing the visitor, none overlapping, and the way back behind the visitor.
-  const rooms = {};
+{ // The worlds behind the doors: each zone has a world with its files and a door picture. A world with real machines
+  // (ASCII Scenes, the Lab) has measured screens that face the visitor; the rest hang one floating frame for each game
+  // in a grid that fits one view, close round the visitor. Every game is in its world, and the way back is clear.
+  const rooms = {}, aim = (from, to) => { const v = [to[0] - from.x, to[1] - from.y, to[2] - from.z], l = Math.hypot(...v); return { x: v[0] / l, y: v[1] / l, z: v[2] / l }; };
+  const VIEWS = { wide: { aspect: 16 / 9, fov: 62 }, square: { aspect: 4 / 3, fov: 62 }, phone: { aspect: 390 / 844, fov: 78 }, small: { aspect: 320 / 640, fov: 78 } };
   ZONES.forEach(zone => {
     const dir = `public/lab/riftwalk/worlds/rooms/${zone.id}/`, room = JSON.parse(read(dir + 'screens.json')), h = room.hall, eye = h.eye ?? h.ground;
     for (const f of ['150k.spz', '500k.spz']) assert(readFileSync(new URL(dir + f, root)).length > 1e6, dir + f); assert(readFileSync(new URL(dir + 'door.webp', root)).length > 2000, zone.id + ': the picture its door shows');
-    assert(h.scale > 0.2 && eye > 1.2 && eye < 1.8 && h.ground >= 0 && h.ground < 2.2, zone.id + ' world numbers'); assert.equal(h.frames, true); assert.deepEqual(room.screens, []);
+    assert(h.scale > 0.2 && eye > 1.2 && eye < 1.8 && h.ground >= 0 && h.ground < 2.2, zone.id + ' world numbers');
     if (h.flip === false) assert(Number.isFinite(h.turn) && h.ground === 0, zone.id + ': an app export stands on y = 0');
-    const games = zoneGames(zone.id, GAMES), F = frameRing(games.length, eye); rooms[zone.id] = `${F.length} of ${games.length}`; assert.equal(F.length, Math.min(FRAMES.most, games.length), zone.id + ': a frame for each game');
-    F.forEach((f, k) => { assert(near(len(f.normal), 1, 1e-9) && near(f.normal[0] * f.centre[0] + f.normal[2] * f.centre[2], -f.distance, 1e-9), 'a frame faces the visitor'); assert(f.distance > 1.5 && Math.abs(f.centre[1] - eye) < 0.2); if (k) assert(((f.heading - F[k - 1].heading + 2 * Math.PI) % (2 * Math.PI)) * f.distance > (f.width + F[k - 1].width) / 2, zone.id + ': frames do not overlap'); });
-    assert(near(F[0].heading, 0, 1e-9)); assert.deepEqual(roomSeats(F), F.map((f, k) => k), 'the frames take the games in order');
-    const count = pages(games.length, F.length), shown = []; for (let page = 0; page < count; page++) for (const [, g] of assign(roomSeats(F), games, page)) shown.push(g.id); assert.deepEqual(shown, games.map(g => g.id), zone.id + ': every game is in its world, in order');
-    const exit = exitRing(F), places = F.concat([exit]), all = places.map(() => true); for (const f of F) assert(Math.abs(Math.atan2(Math.sin(f.heading - exit.heading), Math.cos(f.heading - exit.heading))) > 0.4, zone.id + ': the way out is clear of the frames');
-    assert(Math.abs(Math.atan2(Math.sin(exit.heading), Math.cos(exit.heading))) > 1.7, zone.id + ': the way back is behind the visitor');
-    const v = [exit.centre[0], exit.centre[1] - eye, exit.centre[2]], l = Math.hypot(...v); assert.equal(pick({ x: 0, y: eye, z: 0 }, { x: v[0] / l, y: v[1] / l, z: v[2] / l }, places, all), F.length, 'a ray at the way out picks it');
+    const games = zoneGames(zone.id, GAMES);
+    if (!h.frames) {
+      // Measured machines: each screen faces the visitor's start, the seats are a full order, at most one console.
+      const S = room.screens, start = room.start ?? { x: 0, z: 0 }; assert(S.length >= 2, zone.id + ': machines');
+      assert.deepEqual(roomSeats(S).map(i => S[i].seat), S.map((s, k) => k), zone.id + ': the seats are 0, 1, 2…');
+      S.forEach(s => { assert(near(len(s.normal), 1, 0.01) && near(len(s.right), 1, 0.01) && Math.abs(s.normal[1]) < 1e-9, zone.id + ' ' + s.id + ': upright'); assert(s.width > 0.3 && s.width < 0.8 && s.height > 0.2 && s.height < 0.6, zone.id + ' ' + s.id + ': a screen size'); assert(-((s.centre[0] - start.x) * s.normal[0] + (s.centre[2] - start.z) * s.normal[2]) > 0, zone.id + ' ' + s.id + ': faces the visitor'); });
+      assert(S.filter(s => s.console).length <= 1, zone.id + ': one console at most');
+      // Every game is on a machine: with a console the screens step through all of them; with fewer games than machines they repeat.
+      const n = games.length, shown = new Set(); for (let off = 0; off < n; off++) roomSeats(S).forEach((seat, k) => { if (k === 0 || !S.some(s => s.console)) shown.add(games[(off + k) % n].id); });
+      assert.deepEqual([...shown].sort(), games.map(g => g.id).sort(), zone.id + ': every game is on a machine');
+      if (room.exit) { const e = ringPlace(room.exit); for (const s of S) assert(Math.hypot(s.centre[0] - e.centre[0], s.centre[2] - e.centre[2]) > 1, zone.id + ': the way out is clear of the machines'); }
+      rooms[zone.id] = `${S.length} machines${S.some(s => s.console) ? ', a console' : ''}, ${n} games`; return;
+    }
+    assert.deepEqual(room.screens, []);
+    for (const [name, view] of Object.entries(VIEWS)) {
+      const F = frameGrid(games.length, eye, view), most = framesPerPage(view), T = Math.tan(view.fov * Math.PI / 360), band = view.aspect < 1 ? TALL_BAND : BAND;
+      assert.equal(F.length, Math.min(most, games.length), zone.id + ' ' + name + ': a frame for each game');
+      F.forEach((f, k) => {
+        assert(near(len(f.normal), 1, 1e-9) && near(f.normal[0] * f.centre[0] + f.normal[2] * f.centre[2], -f.distance, 1e-9), 'a frame faces the visitor');
+        assert(f.distance >= 1.5 && f.distance <= 2.6, zone.id + ': close round the visitor');
+        // The whole frame, and its name above it, is inside the part of the view between the bars, looking straight ahead.
+        const wHalf = f.width * GROW / 2, top = f.centre[1] + f.height * GROW / 2 + f.width * 1.5 / 6, bottom = f.centre[1] - f.height * GROW / 2;
+        for (const side of [-1, 1]) { const x = f.centre[0] + f.right[0] * wHalf * side, z = f.centre[2] + f.right[2] * wHalf * side; assert(Math.abs(x / -z) <= band.side * T * view.aspect + 1e-9, zone.id + ' ' + name + ': in view across'); for (const y of [top, bottom]) { const t = (y - eye) / -z; assert(t <= band.top * T + 1e-9 && t >= band.bottom * T - 1e-9, zone.id + ' ' + name + ' frame ' + k + ': in view up and down'); } }
+        for (const g of F.slice(0, k)) assert(Math.abs(g.centre[1] - f.centre[1]) > f.height || Math.abs(Math.atan2(Math.sin(f.heading - g.heading), Math.cos(f.heading - g.heading))) * f.distance > f.width * GROW, zone.id + ': frames do not overlap');
+      });
+      assert.deepEqual(roomSeats(F), F.map((f, k) => k), 'the frames take the games in reading order');
+      const count = pages(games.length, F.length), shown = []; for (let page = 0; page < count; page++) for (const [, g] of assign(roomSeats(F), games, page)) shown.push(g.id); assert.deepEqual(shown, games.map(g => g.id), zone.id + ': every game is in its world, in order');
+      const exit = exitRing(F), places = F.concat([exit]), all = places.map(() => true); for (const f of F) assert(Math.abs(Math.atan2(Math.sin(f.heading - exit.heading), Math.cos(f.heading - exit.heading))) > 0.4, zone.id + ': the way out is clear of the frames');
+      assert(Math.abs(Math.atan2(Math.sin(exit.heading), Math.cos(exit.heading))) > 1.7, zone.id + ': the way back is behind the visitor');
+      assert.equal(pick({ x: 0, y: eye, z: 0 }, aim({ x: 0, y: eye, z: 0 }, exit.centre), places, all), F.length, 'a ray at the way out picks it');
+      F.forEach((f, k) => assert.equal(pick({ x: 0, y: eye, z: 0 }, aim({ x: 0, y: eye, z: 0 }, f.centre), places, all), k, zone.id + ': a ray at a frame picks it'));
+      if (name === 'wide') rooms[zone.id] = `${F.length} of ${games.length}`;
+    }
   });
-  assert.equal(frameRing(99).length, FRAMES.most); assert.equal(frameRing(0).length, 0);
+  assert.equal(frameGrid(99).length, FRAMES.most); assert.equal(frameGrid(0).length, 0); assert.equal(frameGrid(99, 1.45, VIEWS.phone).length, FRAMES.tall);
   assert.deepEqual(walkRoom({ x: 0.3, z: 0.4 }), { x: 0.3, z: 0.4 }); const out = walkRoom({ x: 3, z: 4 }); assert(near(Math.hypot(out.x, out.z), 1, 1e-9));
-  pass('each zone has a world of its own with a frame for each game and a way back', rooms);
+  pass('each zone has a world of its own with a machine or a frame for each game and a way back', rooms);
 }
 
 { // The walking floor: one box, or two streets that cross. A step off the streets ends on the nearest street.

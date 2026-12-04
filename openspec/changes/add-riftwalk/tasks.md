@@ -91,3 +91,13 @@ The loading screen and the seven improvements:
 - [ ] Measure the frame rate at the new pixel ratio on a real graphics card (not possible in this session).
 - [ ] See the alley at its full 2,000,000 splats. Software WebGL is too slow for it.
 - [ ] Play on a real phone and a real graphics card (not possible in this session).
+
+Games on the real screens, the Lab console, frames that fit one view, and the PS1 look (the user: "put the games on the screens", "go to the computer on the left and cycle through the games", the Cottage games "should be surrounding me … within a single screen", ASCII machines show nothing, "make PS1 the default filter"):
+- [x] Measure the screens of the ASCII and Lab worlds by raycasting the splats (`window.__riftwalk.hit`); write `worlds/rooms/ascii/screens.json` (13 cabinets, the arch way out) and `worlds/rooms/lab/screens.json` (9 screens, the desk console, the start spot).
+- [x] Rules: `roomSeats` honours `seat`; `frameGrid` lays frames in a grid that fits the view (8 wide, 6 tall). Page: rolling games on machines, the console, ◀ ▶ picking in a frame grid, empty frames hidden.
+- [x] The PS1 look: a duplicate of the retro looks that reached main first (`add-riftwalk-retro-look`, PS1 by default) was dropped in the merge; the machines, the console and the frame grid draw in those looks.
+- [x] SVG key art with no size (Battle Tanks, Table Tennis) drawn on a canvas, so it is not black.
+- [x] Neon Stack added to `hall.js` GROUPS (the node test was failing on this branch before this work).
+- [x] Visual QA in GPU Chrome on the real 150,000-splat worlds at 1280×720, 1280×800, 390×844 and 320×640: every world, the console stepping, Cottage paging, the arch exit.
+- [x] `qa/lab/riftwalk.test.mjs`: 7 pass (frame grid checked at four screen shapes). `qa/lab/riftwalk.e2e.mjs`: 14 pass (the console steps through all 22 Lab games; a phone shows 6 frames a page). The open house was not checked: RIFTWALK_PASSWORD was not set.
+- [ ] See the Lab console with the full-resolution Lab world. The sharp file did not swap in within three minutes in headless Chrome.
