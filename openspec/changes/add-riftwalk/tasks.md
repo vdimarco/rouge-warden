@@ -120,3 +120,15 @@ Cottage cabinets (the user: "add games to the cottage screens too"; the meadow h
 - [x] Action (the user: "add cabinets to the action world too", then "make maximal improvements"): built cabinets in the temple, eight to a page with More; a short last page uses the middle cabinets, and More picks the first game of the new page.
 - [x] Cabinets in each world's own style (meadow wood, temple bronze, Great Wall red lacquer and gold, a cream and chrome diner), with a stick and two buttons, side stripes and a pool of light on the floor in the game's colour; the colours follow the game when the page changes, and the picked cabinet's marquee and pool brighten. A cabinet with no game on the last page is gone.
 - [ ] On a phone the Action row's first cabinet stands partly behind a temple pillar: readable and clickable, not moved.
+
+Review pass (the user: "make maximal improvements"; five reviewers over the live site, each finding challenged by a skeptic, 16 confirmed, then every fix checked again by its own checker and two regression hunters):
+- [x] Keys: Enter or Space on a link reached by keyboard follows the link; a button keeps its own Enter; modifiers and text fields pass through. The list of links shows while it holds the focus.
+- [x] Phones: each top-bar control takes taps over a 44 px tall area.
+- [x] More: a short page is centred in view; on a tall screen the picked cabinet is brought into view. A resize lays frames and cabinets out again (after 150 ms) and re-aims a row only when the screen turns tall or wide. A page change ends a playing preview first.
+- [x] Ground: a room mesh has its world matrix before rays go into it, and a world's cabinets stand at one ground height (the median of the rays), found once, so a re-layout cannot lift them.
+- [x] Colour: the portal shader encodes sRGB art back to display colour (videos excluded: they are uploaded without the decode), so dark-looking Lab art shows its real colours.
+- [x] Small screens keep a clean rounded rim (corner and waver capped by size). Machine titles stand upright, and the title in view grows until its letters are 16 px high.
+- [x] Cabinets: per-world layout in screens.json (Action six a page, GTA centred in the aisle), the row fits 4:3 (up to 4.8 m) and stands close on a phone (2.5 m), titles on the marquee face, the picked cabinet lights up, GTA red and chrome.
+- [x] Lab: the missed rack CRT has a game (16 screens). The sharpen step falls back to 500k when a room has no full file (GTA). Alley mote anchors are removed on leaving. Stacko added to hall.js GROUPS.
+- [x] `riftwalk.test.mjs` 8 pass (cabinets fit 16:9 and 4:3, or stand close); `riftwalk.e2e.mjs` 15 pass.
+- [ ] GTA has no full.spz; it now uses its 500k file on desktop.
