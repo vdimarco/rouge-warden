@@ -639,7 +639,7 @@ function goRoom(index) {
   if (zone.locked && !KEYS[zone.id]) { askPassword(index); return; }
   visit.phase = 'travel'; target.hidden = keysBar.hidden = groupsBar.hidden = true; canvas.classList.remove('aim'); flash.style.setProperty('--tint', zone.color); flash.classList.add('on'); sound.whoosh(true); sound.hum(0);
   roomData(zone.id).then(() => Promise.all([noWorld ? null : loadRoom(zone.id, '150k'), pause(reduced ? 0 : 600)])).then(([mesh]) => {
-    showWorld(mesh); buildRoom(index); visit.zone = index; const s0 = ROOMS[zone.id].start || (HALL.cabinetOpts?.centre && HALL.cabinets ? { x: HALL.cabinetOpts.centre[0], z: HALL.cabinetOpts.centre[1], facing: 0 } : null); frame.position.set(s0?.x ?? 0, 0, s0?.z ?? 0); visit.yaw = s0 ? s0.facing : HALL.frames || HALL.cabinets ? 0 : SCREENS.length ? SCREENS[roomSeats(SCREENS)[0]].heading : 0; visit.pitch = 0; visit.turnTo = null;
+    showWorld(mesh); buildRoom(index); visit.zone = index; const s0 = ROOMS[zone.id].start || (HALL.cabinetOpts?.centre && HALL.cabinets ? { x: HALL.cabinetOpts.centre[0], z: HALL.cabinetOpts.centre[1], facing: HALL.cabinetOpts.turn || 0 } : null); frame.position.set(s0?.x ?? 0, 0, s0?.z ?? 0); visit.yaw = s0 ? s0.facing : HALL.frames || HALL.cabinets ? 0 : SCREENS.length ? SCREENS[roomSeats(SCREENS)[0]].heading : 0; visit.pitch = 0; visit.turnTo = null;
     // A console room starts at the console, looking at it. A frame grid starts with its first game named.
     if (CONSOLE >= 0) { const c = seen()[CONSOLE]; visit.yaw = c.heading; visit.pitch = c.pitch; visit.sel = CONSOLE; }
     else if ((HALL.frames || HALL.cabinets) && SCREENS.length) visit.sel = roomSeats(SCREENS)[0];

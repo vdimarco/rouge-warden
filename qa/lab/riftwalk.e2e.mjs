@@ -60,7 +60,7 @@ async function open(options = {}, query = 'world=none&px=1') {
   const games = async () => { const all = new Map((await page.evaluate(() => window.GameSwitch.GAMES.map(g => ({ id: g.id, title: g.name, url: g.url })))).map(g => [g.id, g])); return Object.fromEntries(GROUPS.map(g => [g.id, g.games.filter(id => id !== SELF).map(id => { assert(all.has(id), id + ' is in the arcade list'); return all.get(id); })])); };
   return { page, errors, moves, state, until, text, hidden, settled, enterAlley, zone, world, front, at, face, key, launched, pressed, games };
 }
-const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 13, 2, 3, 1, 24];
+const ZONES = ['Cottage', 'Action', 'ASCII Scenes', 'Strategy', 'GTA', 'Lab'], IDS = ['cottage', 'action', 'ascii', 'strategy', 'gta', 'lab'], COUNTS = [8, 14, 2, 3, 1, 24];
 const DOORS = IDS.concat(['home']), door = id => DOORS.indexOf(id);   // in the alley the seven doors are places 0 to 6: the zones in order, then Home
 const named = s => s.aim < s.machines.length ? s.machines[s.aim].title : s.rings[s.aim - s.machines.length].title;
 const station = id => ALLEY.zones[id].station, atStation = (s, id) => Math.hypot(s.place.x - station(id)[0], s.place.z - station(id)[1]) < 1e-6;
@@ -154,7 +154,7 @@ try {
     assert.equal(s.pages, 3); assert.equal(s.page, 0); assert.equal(await t.text('kMore'), 'More 1/3');
     await page.click('#kMore'); await t.until(s => s.page === 1, 'More shows the next page'); s = await t.settled(); assert.equal(await t.text('kMore'), 'More 2/3'); assert.deepEqual(ids(s), GAMES.action.slice(6, 12).map(g => g.id), 'the second page shows the next six');
     await page.click('#kMore'); await t.until(s => s.page === 2, 'More shows the last page'); s = await t.settled(); assert.equal(await t.text('kMore'), 'More 3/3');
-    assert.deepEqual(ids(s), GAMES.action.slice(12).map(g => g.id), 'the last page shows the last Action game'); assert.deepEqual(s.machines.map(m => m.lit), [0, 0, 1, 0, 0, 0], 'a short last page uses the middle cabinets; a cabinet with no game is gone'); s = await t.front('a cabinet is in front'); assert.equal(s.aim, 2); assert.equal(await t.text('tTitle'), GAMES.action[12].title, 'the first game of the page is in front');
+    assert.deepEqual(ids(s), GAMES.action.slice(12).map(g => g.id), 'the last page shows the last Action games'); assert.deepEqual(s.machines.map(m => m.lit), [0, 0, 1, 1, 0, 0], 'a short last page uses the middle cabinets; a cabinet with no game is gone'); s = await t.front('a cabinet is in front'); assert.equal(s.aim, 2); assert.equal(await t.text('tTitle'), GAMES.action[12].title, 'the first game of the page is in front');
     await page.keyboard.press('m'); await t.until(s => s.page === 0, 'the M key comes back to the first page'); s = await t.settled(); assert.deepEqual(ids(s), GAMES.action.slice(0, PER_PAGE.action).map(g => g.id));
     await page.keyboard.press('6'); s = await t.world('lab', 'the Lab world'); assert.equal(s.pages, 1); assert.equal(await t.hidden('kMore'), true);
     s = await t.until(s => s.aim === 0, 'the visitor stands at the console'); assert.match(await t.text('tDo'), /◀ ▶ change the game/); const lab = [s.machines[0].game];
