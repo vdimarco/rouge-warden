@@ -370,6 +370,15 @@ button { font: inherit; color: inherit; }
   .gsw.scoreboard .gsw-list, .gsw.scoreboard .board-empty { order: 1; }
   .gsw.scoreboard .board-definitions { margin: 0 4px 10px; }
 }
+/* The header's title column shrinks and wraps, so the menu row never pushes the header wider than the board. */
+@media (max-width: 900px) {
+  .gsw.scoreboard .board-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .gsw.scoreboard .board-head h2 { white-space: normal; min-width: 0; }
+}
+/* On a phone the sign right above already reads COTTAGE ARCADE, and the menu row leaves the title no room, so the title stays for screen readers only. */
+@media (max-width: 430px) {
+  .gsw.scoreboard .board-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 </style>
 </head>
 <body>
