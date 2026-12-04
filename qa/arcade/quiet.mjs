@@ -392,6 +392,8 @@ const PAGES = [
   { id: "neon-stack", path: "/neon-stack/?seed=7", boot: () => { try { return !!window.__test?.hud && !document.querySelector("#title").hidden; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", slow: true },
   // Stacko synthesises its effects and music with Web Audio; the first tap, on Start the run, makes the context.
   { id: "stacko", path: "/stacko/", boot: () => { try { return !!window.SW && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
+  // Misdeal synthesises its effects and music with Web Audio; the first tap, on Take the dealer's seat, makes the context.
+  { id: "misdeal", path: "/misdeal/", boot: () => { try { return !!window.MD && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
   { id: "arcade", path: "/?view=classic", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
   { id: "fall", path: "/fall/", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "wild", path: "/wild/", boot: () => document.querySelector("#title") && !document.querySelector("#title").hidden && !document.querySelector("#tpress").hidden, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
