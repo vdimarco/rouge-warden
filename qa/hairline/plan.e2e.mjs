@@ -54,7 +54,7 @@ for (let y = 1; y < 270; y += 3) for (let x = 0; x < 480; x += 3) assert.ok(allo
 // ---- 1. One floor tone and one lit zone a step lighter. Each 12 x 12 patch is one colour (a mote may drift through).
 {
   const patch = (x0, y0) => { const mm = new Map(); for (let y = y0; y < y0 + 12; y++) for (let x = x0; x < x0 + 12; x++) mm.set(at(x, y), (mm.get(at(x, y)) || 0) + 1); return [...mm].sort((a, b) => b[1] - a[1])[0]; };
-  const zones = [['floor', 44, 150, FLOOR], ['floor below the top wall shadow', 150, 48, FLOOR], ['lit zone', 140, 104, LIT]];
+  const zones = [['floor', 44, 150, FLOOR], ['floor below the top wall shadow', 144, 48, FLOOR], ['lit zone', 140, 104, LIT]];
   for (const [name, x, y, want] of zones) {
     const [hex, cnt] = patch(x, y);
     assert.equal(hex, want, `${name}: ${hex}`);
@@ -73,9 +73,9 @@ for (let y = 1; y < 270; y += 3) for (let x = 0; x < 480; x += 3) assert.ok(allo
 
 // ---- 2. Wall shadows: 24 px, one flat colour, to the lower left only, joined, 1 px diagonal steps.
 {
-  let depth = 0; while (depth < 60 && at(200, 24 + depth) === SHADOW) depth++;
+  let depth = 0; while (depth < 60 && at(280, 24 + depth) === SHADOW) depth++;
   assert.equal(depth, 24, `the top wall shades ${depth} px of floor`);
-  assert.equal(at(200, 24 + depth + 4), FLOOR, 'lit floor below the shadow');
+  assert.equal(at(280, 24 + depth + 4), FLOOR, 'lit floor below the shadow');
   let wide = 0; while (wide < 60 && at(455 - wide, 180) === SHADOW) wide++;
   assert.equal(wide, 24, `the right wall shades ${wide} px of floor`);
   // The bottom and left walls face the light: no shadow along them.
@@ -222,7 +222,7 @@ for (const q of ['medium', 'low']) {
   const p2 = await open(q);
   await p2.evaluate(() => window.__hl.step(8));
   const g = await grab(p2);
-  let depth = 0; while (depth < 60 && g.at(200, 24 + depth) === SHADOW) depth++;
+  let depth = 0; while (depth < 60 && g.at(280, 24 + depth) === SHADOW) depth++;
   assert.equal(depth, 24, `${q}: the top wall shades ${depth} px`);
   ok(`${q}: top wall shadow ${depth} px`);
   await p2.close();
