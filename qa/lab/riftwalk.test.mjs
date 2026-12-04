@@ -107,10 +107,10 @@ assert(GAMES.length >= 40, 'switch.js lists the games: ' + GAMES.length);
           assert(c.normal[0] * (c.centre[0] - c0[0]) + c.normal[2] * (c.centre[2] - c0[1]) < 0, zone.id + ': a cabinet faces the visitor');
           if (k) { const a = S[k - 1].cabinet.at, b = c.cabinet.at; assert(Math.hypot(a[0] - b[0], a[2] - b[2]) > CABINET.width + CABINET.gap * 0.5, zone.id + ': cabinets stand apart'); }
         });
-        const R = Math.hypot(S[0].cabinet.at[0] - c0[0], S[0].cabinet.at[2] - c0[1]), edge = Math.max(...S.map(c => Math.abs(c.heading))) + Math.atan(CABINET.width / 2 / R);
+        const R = Math.hypot(S[0].cabinet.at[0] - c0[0], S[0].cabinet.at[2] - c0[1]), edge = Math.max(...S.map(c => Math.abs(Math.atan2(Math.sin(c.heading - (o.turn || 0)), Math.cos(c.heading - (o.turn || 0)))))) +Math.atan(CABINET.width / 2 / R);
         if (view.aspect > 1) assert(edge <= half + 1e-6, zone.id + ' ' + name + ': the whole row is in view, at 16:9 and at 4:3');
         assert(edge <= half + 1e-6 || near(R, o.near, 1e-6), zone.id + ' ' + name + ': the row fits the view, or stands close and the arrows turn along it');
-        const exit = exitRing(S); assert(Math.abs(Math.atan2(Math.sin(exit.heading), Math.cos(exit.heading))) > 1.7, zone.id + ': the way back is behind the visitor');
+        const exit = exitRing(S), back = exit.heading - (o.turn || 0); assert(Math.abs(Math.atan2(Math.sin(back), Math.cos(back))) > 1.7, zone.id + ': the way back is behind the visitor');
         if (name === 'wide') rooms[zone.id] = `${S.length} cabinets at ${R.toFixed(1)} m`;
       }
       return;

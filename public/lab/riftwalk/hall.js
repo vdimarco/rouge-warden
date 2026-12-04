@@ -136,7 +136,8 @@ export const frameRing = frameGrid;
 // which the whole row, to its front corners, fits the view across; every cabinet is then in view at once. A row that
 // cannot fit at all (a phone held upright) stands close, at `near`, so each cabinet is as big as it can be, and the
 // arrows turn along it. A world can change these, and the number of cabinets a page and where the row is centred, in
-// its screens.json (hall.cabinets: { perPage, radius, most, wide, near, centre: [x, z] }).
+// its screens.json (hall.cabinets: { perPage, radius, most, wide, near, centre: [x, z], turn }). turn (radians) swings
+// the whole row round its centre, so a row can stand against a side wall; the visitor arrives facing it.
 export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, perPage: 8, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 3.2, most: 4.2, wide: 4.8, near: 2.5 };
 export const cabinetOptions = (o = {}) => ({ ...CABINET, ...(o && typeof o === 'object' ? o : {}) });
 export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }, options = {}) {
@@ -146,7 +147,7 @@ export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }, options = 
   let R = o.radius; if (span(most) > half) R = o.near; else while (span(R) > half) R += 0.05;
   const step = (w + o.gap) / R, s = o.screen, cl = Math.cos(s.lean), sl = Math.sin(s.lean), c = o.centre || [0, 0];
   for (let k = 0; k < n; k++) {
-    const heading = wrap((k - (n - 1) / 2) * step), d = direction(heading), toward = [-d.x, 0, -d.z], right = [-d.z, 0, d.x];
+    const heading = wrap((o.turn || 0) + (k - (n - 1) / 2) * step), d = direction(heading), toward = [-d.x, 0, -d.z], right = [-d.z, 0, d.x];
     const base = [c[0] + d.x * R, 0, c[1] + d.z * R], front = s.z;   // the screen sits `front` metres toward the visitor from the cabinet's middle
     const centre = [base[0] + toward[0] * front, s.y, base[2] + toward[2] * front];
     // Leaning back: the screen's normal tilts up, and its up tilts away from the visitor.
