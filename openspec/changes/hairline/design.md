@@ -189,6 +189,15 @@ The bot clears every side room, but the damage it takes adds up over the run: a 
 - Source: none fit; the numbers come from the bot runs. A person still has to time the side area (STATUS open item).
 - How it is checked: `game.hero.test` (the cursor turns the swing, up above the hero, keys win, a stale click is ignored, plan aim, the quick click), `game.bot.test` (all 37 checks), `play.e2e` (a real page click left of the hero turns the swing left), and a run of the three side rooms with the bot: a novice bot now takes about 80 Integrity over all three.
 
+### D28. Round 10: the parry (user: "parry feels off")
+A bot test of the parry (press it k ticks before a dash lands) showed a 12 tick window. A press 13 to 20 ticks early, which is when a person reacts to the tell, missed, and the hero stood locked for 10 more ticks and was hit. A good parry gave little: 70 percent of a hit that round 10 made smaller (about 6).
+- The window is `HERO.parryWindow` 16 ticks (about 0.27 s). A missed parry recovers in `parryRecover` 6 ticks (it was 10).
+- A parry hurts the foe for at least `parryMin` (20) times `reflect` (0.7), so 14, and staggers it as before.
+- The hero turns to face the blow, so the mirror shows on the side it came from.
+- A riposte: the first swing within `riposteTicks` (45) of a parry does `riposte` (2) times the damage with the heavy hit stop. A cyan glint blinks at the needle hand while it is open (`views/actors.js`).
+- Source: the deflect-then-punish loop of action games such as Sekiro and Dead Cells, as a general pattern; the numbers come from the timing test.
+- How it is checked: `game.hero.test` (a press 0 to 15 ticks before the blow parries, 18 ticks early misses, the turn, the minimum damage, the riposte damage and that it is used up), `game.enemies.test` (reflect amounts through `reflectDamage`), `game.bot.test`.
+
 ## Engine layering
 
 ```

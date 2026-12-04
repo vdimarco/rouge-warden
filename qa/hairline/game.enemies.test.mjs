@@ -1,7 +1,7 @@
 // Enemy tests. Run: node qa/hairline/game.enemies.test.mjs
 // Each of the four enemies, in side and plan coordinates: spawn, patrol, aggro, wind-up, attack, stagger, death.
 import assert from 'node:assert/strict';
-import { createGame, ENEMIES, DAMAGE, HERO, makeArena } from '../../public/hairline/engine/game/index.js';
+import { createGame, ENEMIES, DAMAGE, HERO, makeArena, reflectDamage } from '../../public/hairline/engine/game/index.js';
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -117,7 +117,7 @@ for (const view of VIEWS) {
     assert.ok(types(r.ev).includes('parry'));
     assert.equal(h.hp, HERO.hp);
     assert.equal(e.state, 'stagger');
-    assert.ok(Math.abs(e.hp - (e.hpMax - DAMAGE.particle_dash.amount * 0.7)) < 1e-9);
+    assert.ok(Math.abs(e.hp - (e.hpMax - reflectDamage(DAMAGE.particle_dash.amount))) < 1e-9);
   });
 
   // ---- hot carrier ----
@@ -146,10 +146,10 @@ for (const view of VIEWS) {
     const r = until(g, () => e.state !== 'attack', () => ({ parry: Math.hypot(e.x - h.cx, e.y - h.cy) < 60 }), 100);
     const ref = r.ev.find((x) => x.type === 'reflect');
     assert.ok(ref, types(r.ev).join(','));
-    assert.ok(Math.abs(ref.amount - DAMAGE.carrier_dart.amount * 0.7) < 1e-9);
+    assert.ok(Math.abs(ref.amount - reflectDamage(DAMAGE.carrier_dart.amount)) < 1e-9);
     assert.equal(HERO.reflect, 0.7);
     assert.equal(h.hp, HERO.hp);
-    assert.ok(Math.abs(e.hp - (e.hpMax - DAMAGE.carrier_dart.amount * 0.7)) < 1e-9);
+    assert.ok(Math.abs(e.hp - (e.hpMax - reflectDamage(DAMAGE.carrier_dart.amount))) < 1e-9);
     assert.equal(e.state, 'stagger');
   });
   t(`${view} hot_carrier: an unguarded dart hits for ${DAMAGE.carrier_dart.amount}`, () => {
@@ -276,7 +276,7 @@ for (const view of VIEWS) {
     let pressed = false;
     const r = until(g, () => e.hp < hp0 || e.state !== 'attack', () => { const p = !pressed && !!bead(); if (p) pressed = true; else if (h.act === 'free') pressed = false; return { parry: p }; }, 400);
     assert.ok(types(r.ev).includes('reflect'), types(r.ev).filter((x) => x !== 'shot').join(','));
-    assert.ok(Math.abs(hp0 - e.hp - DAMAGE.void_bead.amount * 0.7) < 1e-9, 'void lost ' + (hp0 - e.hp));
+    assert.ok(Math.abs(hp0 - e.hp - reflectDamage(DAMAGE.void_bead.amount)) < 1e-9, 'void lost ' + (hp0 - e.hp));
   });
 }
 

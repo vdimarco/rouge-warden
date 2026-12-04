@@ -635,6 +635,8 @@ export function createActors() {
       }
     }
     if (h.lodgeT > 0) { const p = place(cx, cy); rec(out, 'rbox', Math.round(p.x) + 3, Math.round(p.y) - (view === 'solid' ? 16 : 4), 3, 3, HOT, z + 1, 0.8); }
+    // Round 10: the riposte is open after a parry. A cyan glint blinks at the needle hand until the next swing.
+    if (h.riposteT > 0 && (h.riposteT & 4)) { const p = place(cx, cy); rec(out, 'rbox', Math.round(p.x + h.facing * 9), Math.round(p.y) - (view === 'solid' ? 14 : 2), 3, 3, CYAN, z + 1, 0.9); }
   }
 
   // Once per frame. Returns the count of flat records used.

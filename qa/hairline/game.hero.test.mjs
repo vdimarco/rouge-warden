@@ -335,4 +335,32 @@ t('plan: a left click aims the swing at the cursor', () => {
   assert.ok(Math.abs(h.aimX) < 1e-9 && Math.abs(h.aimY - 1) < 1e-9, `aim ${h.aimX}, ${h.aimY}`);
 });
 
+// Round 10 (user: "parry feels off"): a parry pressed up to parryWindow ticks before the blow lands works; it faces
+// the blow, hurts the foe for at least parryMin times reflect, and opens a riposte.
+t('side: the parry window, the turn to the blow and the riposte', () => {
+  const mk = () => createGame({ seed: 4, view: 'side', enemies: [{ type: 'killer_particle', x: 300, y: 242 }], spawn: { x: 220, y: 256 } });
+  let g = mk(), T0 = -1;
+  for (let t = 0; t < 1500 && T0 < 0; t++) if (g.step({}).some((e) => e.type === 'hurt')) T0 = t;
+  assert.ok(T0 > 0, 'the dash lands');
+  const run = (k, after) => {
+    const g2 = mk(); let parried = false, hurt = false;
+    for (let t = 0; t <= T0 + 2; t++) { const ev = g2.step({ parry: t === T0 - k }); parried ||= ev.some((e) => e.type === 'parry'); hurt ||= ev.some((e) => e.type === 'hurt'); }
+    if (after) after(g2);
+    return { parried, hurt, g: g2 };
+  };
+  for (let k = 0; k < HERO.parryWindow; k++) assert.ok(run(k).parried, 'parried when pressed ' + k + ' ticks before');
+  assert.ok(!run(HERO.parryWindow + 2).parried && run(HERO.parryWindow + 2).hurt, 'too early is a miss');
+  // Turned to face the blow: the hero is pushed to face left first.
+  const r = run(4); const e = r.g.entities.find((x) => x.type === 'killer_particle');
+  assert.equal(r.g.hero.facing, e.x > r.g.hero.x ? 1 : -1, 'faces the foe');
+  assert.ok(e.hpMax - e.hp >= HERO.parryMin * HERO.reflect - 1e-9, 'the parry hurts the foe for at least parryMin x reflect');
+  assert.equal(r.g.hero.riposteT > 0, true, 'a riposte is open');
+  // The riposte: the next swing does riposte times the damage with a heavy hit.
+  const hp0 = e.hp; const g3 = r.g; let hit = null;
+  for (let t = 0; t < 30 && !hit; t++) hit = g3.step({ attack: t === 0 }).find((x) => x.type === 'hit' || x.type === 'kill') || null;
+  assert.ok(hit, 'the riposte lands');
+  assert.ok(Math.abs(hp0 - Math.max(0, e.hp) - Math.min(hp0, DAMAGE.hero_light1.amount * HERO.riposte)) < 1e-9, `riposte damage ${hp0 - e.hp}`);
+  assert.equal(g3.hero.riposteT, 0, 'used up');
+});
+
 console.log(`game.hero: ${n} tests passed`);

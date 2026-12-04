@@ -37,6 +37,7 @@ export function createHero(G, opts = {}) {
     hurt: { shape: side ? 0 : 1, x: 0, y: 0, w: 14, h: 28, r: 8, on: true },
     seen: new Int32Array(6), seenI: 0, ctrl,
     gain: 0, bossPhase: 0, cycles: 0, move: '',
+    riposteT: 0, crit: false,   // ticks left to start a riposte after a parry; this swing is a riposte
   };
   let rel = false, rec = 0;
   let lockMove = false, lockJump = false, lockRoll = false;
@@ -89,6 +90,7 @@ export function createHero(G, opts = {}) {
 
   function startAttack(idx) {
     h.act = 'attack'; h.t = 0; h.combo = idx; h.swing = G.nextSerial();
+    h.crit = h.riposteT > 0; h.riposteT = 0;
     inp.age.attack = 1e9;
     let [ax, ay] = keyAxes();
     // A left click swings toward the cursor: in the side view left or right of the hero, or up when the cursor is
@@ -133,7 +135,7 @@ export function createHero(G, opts = {}) {
       // The lunge: a short step forward on the active frames. In the air the hero keeps its own speed.
       if (side) { if (st.ground && !h.aimUp) st.vx = h.aimX * A.lunge; }
       else { st.vx = h.aimX * A.lunge; st.vy = h.aimY * A.lunge; }
-      const hb = G.hits.add(h, 0, DAMAGE[A.id], heroDamage(A.id, run.stats), h.swing);
+      const hb = G.hits.add(h, 0, h.crit ? DAMAGE.hero_heavy3 : DAMAGE[A.id], heroDamage(A.id, run.stats) * (h.crit ? HERO.riposte : 1), h.swing);
       if (!side) setCircle(hb, st.x + h.aimX * A.off, st.y + h.aimY * A.off, A.r);
       else if (h.aimUp) setBox(hb, st.x - 13, st.y - 62, 26, 40);
       else setBox(hb, h.aimX > 0 ? st.x - 2 : st.x - A.reach, st.y - HERO.swingTop, A.reach + 2, HERO.swingTop + 2);
@@ -195,6 +197,7 @@ export function createHero(G, opts = {}) {
     if (h.lodgeT > 0 && --h.lodgeT === 0) G.emit('shake_off', h.cx, h.cy, h);
     ctrl.moveMul = h.lodgeT > 0 ? HERO.lodgeSlow : 1;
     if (h.comboT < 99) h.comboT++;
+    if (h.riposteT > 0) h.riposteT--;
 
     if (h.act === 'free') tryActions();
     else if (h.act === 'attack') stepAttack();
@@ -262,6 +265,9 @@ export function createHero(G, opts = {}) {
     if (h.parrying && def.parry) {
       run.parries++;
       free(); st.hurtT = HERO.parryIframes; st.iframes = true;
+      // Face the blow, so the mirror is drawn on the side it came from, and open the riposte.
+      if (side && Math.abs(fromX - st.x) > 1) st.facing = fromX > st.x ? 1 : -1;
+      h.riposteT = HERO.riposteTicks;
       G.emit('parry', h.cx, h.cy, h);
       pose();
       return PARRIED;

@@ -18,7 +18,11 @@ export const HERO = Object.freeze({
   chainFrom: 3,         // recovery tick from which the next hit can start
   rollCancelFrom: 2,    // recovery tick from which a roll or a parry can start
   jumpCancelFrom: 4,
-  parryWindow: 12, parryRecover: 10, parryIframes: 12,
+  // Round 10 (user: "parry feels off"): the window is 16 ticks (it was 12), a missed parry recovers in 6 (it was 10),
+  // a parry hurts the foe for at least parryMin times reflect, and the next swing within riposteTicks hits riposte
+  // times as hard.
+  parryWindow: 16, parryRecover: 6, parryIframes: 12,
+  parryMin: 20, riposteTicks: 45, riposte: 2,
   blockTake: 0.3,       // a block takes 30 percent
   reflect: 0.7,         // Mo/Si mirror reflectivity at 13.5 nm
   hurtStun: 12, stunFrames: 20, deathFrames: 60,
@@ -65,5 +69,5 @@ export function heroDamage(id, stats) {
 }
 // Damage that a parried hit sends back.
 export function reflectDamage(amount, stats) {
-  return amount * HERO.reflect * (1 + HERO.statBonus * ((stats && stats.tolerance) || 0));
+  return Math.max(amount, HERO.parryMin) * HERO.reflect * (1 + HERO.statBonus * ((stats && stats.tolerance) || 0));
 }
