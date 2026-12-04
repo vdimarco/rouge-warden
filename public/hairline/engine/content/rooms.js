@@ -92,7 +92,11 @@ export const SIDE_B = {
   tiles: paint(40, 17, (set) => {
     sideShell(set);
     rect(set, 4, 10, 7, 10, '='); rect(set, 10, 7, 14, 7, '='); rect(set, 14, 10, 16, 10, '=');
-    rect(set, 24, 10, 26, 10, '='); rect(set, 25, 7, 29, 7, '='); rect(set, 32, 10, 35, 10, '=');
+    rect(set, 24, 10, 26, 10, '='); rect(set, 25, 7, 29, 7, '='); rect(set, 30, 10, 33, 10, '=');
+    // Round 12: the shaft (game/quests.js ITEMS.capacitor). A wall hangs from row 3 to row 9 beside the right
+    // pillar. The way between them is 32 px wide and open below. A jump and a hop reach 126 px, and the ledge at
+    // its top is 160 px over the deck, so only the cling and the wall kick of the Gecko Pads climb it.
+    rect(set, 35, 3, 35, 9, '#'); rect(set, 36, 4, 37, 4, '=');
   }),
   legend: SIDE_LEGEND,
   entities: [{ type: 'spawn', id: 'start', x: 4, y: 14, args: {} }],

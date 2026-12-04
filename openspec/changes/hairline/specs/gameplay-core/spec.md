@@ -239,3 +239,25 @@ Hairline SHALL have its machine in every view of the Cottage Arcade: a cabinet i
 - **WHEN** the page is opened with `?test`
 - **THEN** no GAMES button is shown
 
+### Requirement: Level 1 quests, relics and levels (round 12)
+The side area SHALL have a quest giver, the Tender, whose quests give relics that change what the hero can do. Kills SHALL give XP, and levels SHALL raise Integrity and bolt damage. The progress SHALL stay through a death.
+
+#### Scenario: Talk to the Tender
+- **WHEN** the hero stands at the Tender in the Scribe Line and the player presses E, or up with the hero on the floor
+- **THEN** a panel shows the Tender's first line and the first quest starts; each further press of E or up shows the next line, and the panel closes after the last line or when the hero walks away
+
+#### Scenario: The first relic
+- **WHEN** the strays of the Scribe Line are gone and the player talks to the Tender
+- **THEN** the hero gets the Gecko Pads, the banner names the relic, the hero can cling to a wall and kick off it, and the next quest starts
+
+#### Scenario: A place that a relic opens
+- **WHEN** the hero stands under the shaft in the Test Keys without the Gecko Pads
+- **THEN** no jump, hop or run reaches the capacitor on the ledge; with the pads, a climb from wall to wall reaches it, and taking it shows its name
+
+#### Scenario: Stronger with each quest and level
+- **WHEN** the hero brings the capacitor to the Tender, breaks the guardian, or reaches a new level
+- **THEN** the bolt does twice the damage (Arc Lens), Integrity rises by 25 (Core Plating), or Integrity rises by 10 and the bolt by 1 with full health (level), and the HUD shows the level and the current quest
+
+#### Scenario: Kept through a death
+- **WHEN** the hero dies and a new run starts
+- **THEN** the quests done, the relics, the items and the XP are kept, and the rooms start again

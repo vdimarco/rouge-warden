@@ -22,7 +22,8 @@ import { createSideView } from './side.js';
 import { createPlanView } from './plan.js';
 import { createSolidView } from './solid.js';
 import { createTransitions, createDescentPlayer } from './transitions.js';
-import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes } from './common.js';
+import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
+import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
 import {
@@ -97,6 +98,8 @@ export async function boot() {
   let near = null;               // the port the hero stands on, or null
   const DOOR_REACH = 18;          // px from a hatch's middle: its half width (16) and 2
   let nearDoor = null;           // the hatch the hero stands at, or null (side area, full play)
+  // Round 12 (game/quests.js): the hero is at the Tender; the open talk ({ lines, i }) or null.
+  let nearTender = false, talk = null;
   let key = null;                // the print key on the floor: { x, y, ability, port, name }, or null
   let keyT = 0;                  // ticks left before the taken key's descent starts
   let card = 0;                  // ticks left of the room name
@@ -162,6 +165,7 @@ export async function boot() {
   // Start the game of the room the hero just entered. The view's own controller holds the arrival place.
   function makeGame(id) {
     const solid = id === 'solid', h = views[id].hero();
+    const stats = QUEST.heroStats(ctx.save.progress);
     views[id].setDriver(null);
     const foes = cleared[foeKey(id)] ? null : FOES[foeKey(id)];
     game = createGame({
@@ -172,10 +176,14 @@ export async function boot() {
       enemies: foes ? foes.enemies : [], boss: foes && foes.boss ? foes.boss : null,
       slot, shake: store.data.settings.shake !== false, events: core.events,
       cells: carry.on ? carry.cells : 0,
+      // Round 12: the relics and the level (game/quests.js heroStats): Integrity, the bolt, the wall cling.
+      hp: stats.hpMax, shotDef: stats.shot, abilities: { cling: stats.cling },
     });
+    xpSeen = 0;
     if (carry.on) {
       const r = game.run, st = game.hero.ctrl.state;
-      st.hp = carry.hp; game.hero.hp = carry.hp; r.hp = carry.hp; r.flasks = carry.flasks; r.scrap = carry.scrap;
+      const hp = Math.min(carry.hp, stats.hpMax);
+      st.hp = hp; game.hero.hp = hp; r.hp = hp; r.flasks = carry.flasks; r.scrap = carry.scrap;
       for (const k of CARRIED) r[k] = carry[k] || 0;
       for (const k of Object.keys(r.killsBy)) r.killsBy[k] = carry.killsBy[k] || 0;
     }
@@ -227,6 +235,57 @@ export async function boot() {
       guardBar.hp = gd.hp; guardBar.hpMax = gd.hpMax;
       hudStateFrom(game.run, cur, guardBar, hudState, gd.guardian.name, 1);
     } else hudStateFrom(game ? game.run : null, cur || 'side', game && game.boss && game.boss.e.alive && game.boss.e.pose !== 'death' ? game.boss.e : null, hudState);
+    const p = ctx.save.progress;
+    hudState.level = QUEST.levelOf(p.xp); hudState.xpPart = QUEST.levelPart(p.xp);
+    hudState.quest = QUEST.trackLine(p, questWorld());
+  }
+
+  // ---------------------------------------------------------------- round 12: quests, relics, levels
+  let xpSeen = 0;
+  const qWorld = { swept: false, strays: -1 };
+  // What the quests need to know of this run: is the scribe line clear, and how many strays are left in it.
+  function questWorld() {
+    const here = cur === 'side' && rooms.side === 'side_a' && game;
+    let n = -1;
+    if (here) { n = 0; for (const e of game.entities) if (e.alive && e.kind === 'enemy' && e.state !== 'death') n++; }
+    qWorld.swept = !!cleared.side_a || (here && (game.run.cleared || n === 0));
+    qWorld.strays = n;
+    return qWorld;
+  }
+  // The stats of the progress go into this room's hero at once: a level, a relic. full: health to the new most.
+  function applyStats(full) {
+    if (!game) return;
+    const s = QUEST.heroStats(ctx.save.progress), h = game.hero;
+    if (s.hpMax !== h.hpMax) h.setHpMax(s.hpMax, full);
+    else if (full) h.heal(s.hpMax);
+    h.shotDef = s.shot;
+    if (h.ctrl.abilities) h.ctrl.abilities.cling = s.cling;
+  }
+  function gainRelic(id) {
+    ui.banner('RELIC: ' + QUEST.RELICS[id].name, '#ffb23d', QUEST.RELICS[id].name);
+    core.events.emit('relic', { id });
+  }
+  // XP of this tick's kills into the progress. A new level: more Integrity, a stronger bolt, full health.
+  function stepXp() {
+    const r = game.run;
+    if (r.xp === xpSeen) return;
+    const p = ctx.save.progress, was = QUEST.levelOf(p.xp);
+    p.xp += r.xp - xpSeen; xpSeen = r.xp;
+    const lv = QUEST.levelOf(p.xp);
+    if (lv > was) {
+      applyStats(true);
+      ui.banner('LEVEL UP: LV' + lv, '#ffb23d', 'LV' + lv);
+      core.events.emit('levelup', { level: lv });
+    }
+    store.write();
+  }
+  function startTalk() {
+    const res = QUEST.talk(ctx.save.progress, questWorld());
+    talk = { lines: res.lines, i: 0 };
+    for (const id of res.relics) gainRelic(id);
+    if (res.relics.length) applyStats(true);
+    store.write();
+    core.events.emit('talk', { started: res.started, done: res.done, relics: res.relics });
   }
 
   // Read this tick's game events: the cause of a death, the codex, the end of the run.
@@ -242,7 +301,13 @@ export async function boot() {
       } else if (e.type === 'run:end') {
         if (e.kind === 'dead') { if (!lastFoe && game.boss) lastFoe = 'latchup'; endRun(false); } else winT = WIN_HOLD;
       } else if (e.type === 'reward') ui.banner('TUNNEL PATTERN LOADED', '#7bff9a', 'PATTERN');
-      else if (e.type === 'key' && KEYS[e.kind]) key = { x: Math.round(e.x), y: Math.round(e.y), ...KEYS[e.kind] };
+      else if (e.type === 'key' && KEYS[e.kind]) {
+        key = { x: Math.round(e.x), y: Math.round(e.y), ...KEYS[e.kind] };
+        if (e.kind === 'demo_side') {
+          const relic = QUEST.guardianDown(ctx.save.progress);
+          if (relic) { gainRelic(relic); applyStats(true); store.write(); core.events.emit('quest', { id: 'cluster', done: true }); }
+        }
+      }
     }
   }
   function command(c) {
@@ -267,7 +332,7 @@ export async function boot() {
     if (cur) views[cur].exit();
     cur = id;
     ctx.room = rooms[id] || ROOM_OF_VIEW[id];
-    near = null; nearDoor = null; msg = null; key = null; keyT = 0;
+    near = null; nearDoor = null; msg = null; key = null; keyT = 0; nearTender = false; talk = null;
     card = full && id === 'side' ? CARD_TICKS : 0;
     // Full play: a room starts with an empty ramp table (128 rows). The rooms, the rigs of the foes, the flat actor
     // records and the UI each add rows, and the rows of the last room or of a menu are not needed in this one.
@@ -323,6 +388,21 @@ export async function boot() {
       key = null;
       if (port) { startDescent(port); return; }
     }
+    // Round 12: the items of the quests (the capacitor at the top of the shaft) and the Tender.
+    if (full && cur === 'side') {
+      const p = ctx.save.progress;
+      for (const id of Object.keys(QUEST.ITEMS)) {
+        const it = QUEST.ITEMS[id];
+        if (it.room !== rooms.side || p.items[id] || !nearSpot(cur, h, it, 12)) continue;
+        QUEST.take(p, id); store.write();
+        ui.banner('FOUND: ' + it.name, '#3fe0ff', 'FOUND');
+        say(it.name, '#3fe0ff', it, 40);
+        core.events.emit('item', { id });
+      }
+    }
+    const T0 = QUEST.TENDER;
+    nearTender = full && cur === 'side' && rooms.side === T0.room && nearSpot(cur, h, T0, 20);
+    if (talk && !nearTender) talk = null;                     // the hero walked away
     near = null; nearDoor = null;
     for (const p of portsHere()) if (nearSpot(cur, h, p)) near = p;
     // A hatch is 32 px wide: the hero is at it anywhere in its frame (DOOR_REACH), not only at its middle.
@@ -333,6 +413,10 @@ export async function boot() {
     // a door"). On the floor only, so a jump with up held does not take the hero through.
     const enter = core.input.pressed('interact')
       || (cur === 'side' && core.input.pressed('up') && !!(game ? game.hero.ground : h.ground));
+    if (nearTender && enter) {
+      if (!talk) startTalk(); else if (++talk.i >= talk.lines.length) talk = null;
+      return;
+    }
     if (nearDoor && enter) { goThrough(nearDoor); return; }
     if (!near || !enter) return;
     if (portState(near) === 'locked') {
@@ -397,6 +481,11 @@ export async function boot() {
       if (st === 'locked') lookDownShapes(cur, p, tick, out);
     }
     if (key && !keyT) cacheShapes(cur, key, tick, out, lights);
+    if (full && cur === 'side') {
+      const p = ctx.save.progress;
+      for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.side && !p.items[id]) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
+      if (rooms.side === QUEST.TENDER.room) tenderShapes(QUEST.TENDER, views.side.hero().x, tick, out, lights, QUEST.tenderNews(p, questWorld()));
+    }
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
     if (full && game) {
       actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick; actorOpts.lights = lights;
@@ -406,7 +495,9 @@ export async function boot() {
       const cam = views[cur].camera;
       label(out, ROOMS[rooms.side].name, '#e8e4dc', Math.floor(cam.x) + W / 2, Math.floor(cam.y) + 30);
     }
+    if (talk) talkBox(out, talk);
     if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
+    else if (nearTender && !talk) label(out, 'E/UP  TALK', '#ffb23d', QUEST.TENDER.x, QUEST.TENDER.y - 66);
     else if (nearDoor) label(out, 'E/UP  ' + ROOMS[nearDoor.to].name, '#e8e4dc', nearDoor.x, nearDoor.y - 72);
     else if (near) {
       const p = spotScreen(cur, near);
@@ -431,6 +522,26 @@ export async function boot() {
     const z = 5000;
     out.push({ type: 'rbox', x: x0 + w / 2, y: y0 + 4.5, w, h: 11, r: 0, ramp: ['#0b0d14', '#0b0d14', '#0b0d14'], palette: '#0b0d14', normalMode: 'flat', z, mask: 'noglow', height: 60 });
     for (const s of textShapes(text, x0 + 4, y0 + 2, color, 1)) { s.z = z + 1; s.mask = 'noglow'; s.height = 60; out.push(s); }
+  }
+
+  // Round 12: the Tender's words. A panel at the foot of the screen: the name, up to three lines of text, and a
+  // mark that says E or up goes on. Wrapped by words to the width of the panel.
+  function talkBox(out, t) {
+    const cam = views[cur].camera, cx = Math.floor(cam.x), cy = Math.floor(cam.y);
+    const w = 300, x0 = cx + ((W - w) >> 1), z = 5000;
+    const words = t.lines[t.i].split(' '), rows = [];
+    let row = '';
+    for (const wd of words) { const next = row ? row + ' ' + wd : wd; if (textWidth(next) > w - 16 && row) { rows.push(row); row = wd; } else row = next; }
+    if (row) rows.push(row);
+    const h = 20 + rows.length * 8, y0 = cy + H - h - 30;
+    const box = (x, y, bw, bh, c, zz) => out.push({ type: 'rbox', x: x + bw / 2, y: y + bh / 2, w: bw, h: bh, r: 0, ramp: [c, c, c], palette: c, normalMode: 'flat', z: zz, mask: 'noglow', height: 60 });
+    box(x0 - 1, y0 - 1, w + 2, h + 2, '#ffb23d', z);
+    box(x0, y0, w, h, '#0b0d14', z + 1);
+    const put = (str, x, y, c) => { for (const sh of textShapes(str, x, y, c, 1)) { sh.z = z + 2; sh.mask = 'noglow'; sh.height = 60; out.push(sh); } };
+    put(QUEST.TENDER.name, x0 + 8, y0 + 5, '#ffb23d');
+    rows.forEach((r, i) => put(r, x0 + 8, y0 + 14 + i * 8, '#e8e4dc'));
+    const more = (t.i + 1) + '/' + t.lines.length + ((tick >> 4) & 1 ? ' >' : '  ');
+    put(more, x0 + w - 8 - textWidth(more), y0 + 5, '#7d8a90');
   }
 
   // ---------------------------------------------------------------- step and render
@@ -486,6 +597,7 @@ export async function boot() {
     game.step(keys);
     if (r.status === 'playing') runTicks++;
     gameEvents();
+    stepXp();
     const h = game.hero;
     v.clip = heroClip(h.pose);
     v.flash = h.flash > 0 && (h.flash & 1) === 1;
@@ -632,6 +744,7 @@ export async function boot() {
       key: key ? { x: key.x, y: key.y, ability: key.ability, taken: keyT > 0 } : null,
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
+      tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
       ...(full ? {
         ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
         run: game ? JSON.parse(JSON.stringify(game.run)) : null,
@@ -649,6 +762,8 @@ export async function boot() {
     setPalette: (id) => renderer.setPalette(id),
     grant: (id, on = true) => { ctx.save.abilities[id] = !!on; store.write(); },
     resetSave: () => store.reset(),
+    // Round 12: set the quest progress (game/quests.js) and give its stats to this room's hero.
+    setProgress: (p) => { ctx.save.progress = QUEST.cleanProgress(p); store.write(); if (full) applyStats(true); },
     core, renderer, lighting, views, perf, save: ctx.save,
     rampRows: () => renderer.rampCount(),
     perf: () => renderer.perf(perfOut),

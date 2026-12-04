@@ -17,9 +17,10 @@ export const HERO_POSES = Object.freeze(['idle', 'run', 'jump', 'fall', 'roll', 
 
 export function createHero(G, opts = {}) {
   const side = G.view === 'side';
-  const hpMax = opts.hp ?? HERO.hp;
+  let hpMax = opts.hp ?? HERO.hp;
   // Round 11: the side hero moves with HERO.move (momentum, a floatier jump). opts.params still wins.
-  const ctrl = side ? createSideController({ hp: hpMax, params: { ...HERO.move, ...(opts.params || {}) } })
+  // Round 12: opts.abilities ({ cling }) are the relics of the side controller (game/quests.js, the Gecko Pads).
+  const ctrl = side ? createSideController({ hp: hpMax, params: { ...HERO.move, ...(opts.params || {}) }, abilities: opts.abilities })
     : createPlanController({ hp: hpMax, params: opts.params });
   const st = ctrl.state;
   const inp = G.input;
@@ -40,6 +41,7 @@ export function createHero(G, opts = {}) {
     seen: new Int32Array(6), seenI: 0, ctrl,
     gain: 0, bossPhase: 0, cycles: 0, move: '',
     riposteT: 0, crit: false,   // ticks left to start a riposte after a parry; this swing is a riposte
+    shotDef: opts.shotDef || DAMAGE.hero_shot,   // round 12: the bolt's damage row (the Arc Lens and the levels raise it)
     shotCool: 0, shotT: 99,     // round 11: ticks until the next bolt may fly; ticks since the last one (the muzzle flash)
   };
   let rel = false, rec = 0;
@@ -144,7 +146,7 @@ export function createHero(G, opts = {}) {
       if (kx || ky) { const l = Math.hypot(kx, ky); dx = kx / l; dy = ky / l; } else { const a = (st.facing8 * Math.PI) / 4; dx = Math.cos(a); dy = Math.sin(a); }
     }
     const x = st.x + dx * 10, y = (side ? st.y - 16 : st.y) + dy * 10;
-    G.shoot(h, 'bolt', DAMAGE.hero_shot, x, y, dx * S.speed, dy * S.speed, 0, S.life, S.r);
+    G.shoot(h, 'bolt', h.shotDef, x, y, dx * S.speed, dy * S.speed, 0, S.life, S.r);
     h.shotCool = S.cool; h.shotT = 0; run.shots++;
   }
 
@@ -331,6 +333,8 @@ export function createHero(G, opts = {}) {
   };
   h.lodge = () => { h.lodgeT = HERO.lodgeFrames; h.slowLeft = h.lodgeT; run.slowLeft = h.lodgeT; G.emit('lodge', h.cx, h.cy, h, null, h.lodgeT); };
   h.heal = (n) => { st.hp = Math.min(hpMax, st.hp + n); sync(); };
+  // Round 12: a new most (a level up or a relic). full: health to the new most too.
+  h.setHpMax = (n, full = false) => { hpMax = n; h.hpMax = n; run.hpMax = n; if (full) st.hp = n; else st.hp = Math.min(st.hp, n); sync(); };
 
   return h;
 }

@@ -65,6 +65,9 @@ export function hudLayout(sc = 1, state = null, out = {}) {
   const w1 = (HP_W + 4 + 3 + 11 + 3) * u;
   out.hp = set(out.hp, x0, y0, w1, 9 * u);
   out.row2 = set(out.row2, x0, y0 + 10 * u, w1, 11 * u);
+  // Round 12: the level badge and the quest tracker, a row under the flasks. Its width follows the quest text.
+  const qt = state && state.quest ? textWidth(state.quest, u) + 6 * u : 0;
+  out.quest = set(out.quest, x0, y0 + 22 * u, 24 * u + qt, 9 * u);
   const cells = state ? state.cells : 999, scrap = state ? state.scrap : 999;
   const nw = Math.max(intWidth(cells, u), intWidth(scrap, u));
   const cw = nw + (2 + 5 + 3 + 2) * u;
@@ -172,6 +175,19 @@ export function createHud() {
       pen.text(info.size, sx, r2.y + 3 * u, C.text, u, 2);
       pen.rect(sx - 10 * u, r2.y + u, 7 * u, 9 * u, C.cyan, 1);
       pen.text(info.id, sx - 8 * u, r2.y + 3 * u, C.ink, u, 2);
+      // ---- round 12: the level (LV and a 1 px XP bar) and the quest tracker
+      if (state.level > 0) {
+        const qb = L.quest;
+        pen.rect(qb.x, qb.y, qb.w, qb.h, C.panel, 0);
+        pen.text('LV' + state.level, qb.x + 2 * u, qb.y + 2 * u, C.amber, u, 2);
+        pen.rect(qb.x + 2 * u, qb.y + 8 * u, 20 * u, u, C.mute, 1);
+        const xk = Math.max(0, Math.min(1, state.xpPart || 0));
+        if (xk > 0) pen.rect(qb.x + 2 * u, qb.y + 8 * u, Math.max(u, Math.round(20 * xk) * u), u, C.amber, 2);
+        if (state.quest) {
+          pen.rect(qb.x + 24 * u, qb.y + 2 * u, u, 5 * u, C.mute, 1);
+          pen.text(state.quest, qb.x + 27 * u, qb.y + 2 * u, C.cream, u, 2);
+        }
+      }
       // ---- cells (kept) and scrap (lost with the carrier)
       const c = L.cells, s = L.scrap;
       pen.rect(c.x, c.y, c.w, c.h, C.panel, 0);

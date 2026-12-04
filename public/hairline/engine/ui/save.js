@@ -6,7 +6,8 @@
 //            ports:     { portId: true },              print ports used once
 //            codex:     { entryId: true },             codex entries found
 //            settings:  { shake, quality, hudScale, touch, volume, bindings: { keys, pad } },
-//            stats:     { runs, deaths, clears, cells, bestTicks } }
+//            stats:     { runs, deaths, clears, cells, bestTicks },
+//            progress:  { quests, relics, items, xp } }        round 12: the quests of game/quests.js; kept on a death
 //
 // abilities, hops and ports have the shape of the version 1 save (core/save.js), so code that used that save
 // reads this one. A version 1 save under hairline.save.v1 is taken over once (it is not deleted).
@@ -18,6 +19,7 @@
 //                                             the newer save is not lost (status 'newer')
 //   a field of the wrong type                 that field takes its default
 import { cleanBindings, defaultBindings } from './input.js';
+import { emptyProgress, cleanProgress } from '../game/quests.js';
 
 export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'hairline.save.v2';
@@ -33,6 +35,7 @@ export function emptySave() {
   return {
     v: SAVE_VERSION, abilities: { shrink_1: false, shrink_2: false }, hops: {}, ports: {}, codex: {},
     settings: defaultSettings(), stats: { runs: 0, deaths: 0, clears: 0, cells: 0, bestTicks: 0 },
+    progress: emptyProgress(),
   };
 }
 
@@ -63,6 +66,7 @@ export function cleanSave(raw) {
   }
   out.settings = cleanSettings(raw.settings);
   if (raw.stats && typeof raw.stats === 'object') for (const k of Object.keys(out.stats)) out.stats[k] = count(raw.stats[k]);
+  out.progress = cleanProgress(raw.progress);
   return out;
 }
 

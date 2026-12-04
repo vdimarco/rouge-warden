@@ -695,6 +695,15 @@ export function createSideView() {
       } else if (r.y + r.h === room.h) {
         // A piece of the deck. The deck is drawn once, below, over the span of all its pieces.
         deckX0 = Math.min(deckX0, px); deckX1 = Math.max(deckX1, px + pw); deckY = Math.max(deckY, py);
+      } else {
+        // Round 12: a wall that hangs in the room (the shaft of the Test Keys, game/quests.js). A copper column in
+        // the tower's colour, with a dark cap, tile seams, rivets and a cyan strip on its foot to mark the way in.
+        const tb = TOWER.base;
+        block(out, px, py, pw, ph, { base: tb, lip: 0, under: 0, z: 0, mask: ['outline', 'occluder'] });
+        rect(out, px + 3, py, 2, ph, LOOK.copper, tb + 1, 0, { mask: 'outline', material: 1 });
+        for (let y = py + T; y < py + ph; y += T) rect(out, px + 1, y - 1, pw - 2, 1, LOOK.copperLo, 3, 0.5, { mask: 'outline', material: 1, seam: 1 });
+        for (let y = py + 8; y < py + ph; y += 2 * T) rivet(out, px + pw - 5, y, LOOK.copper, tb - 1, 0.6);
+        rect(out, px + 2, py + ph - 3, pw - 4, 2, LOOK.cyan, 5, 1, { emissive: { color: CYAN, k: 0.8 } });
       }
     }
     if (deckX1 > deckX0) {

@@ -1,6 +1,6 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
+//   ONLY=run,doors,quests,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -22,7 +22,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,tells,boss,touch,audio').split(',');
 const SHOTS = process.env.SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const exe = process.env.CHROME || process.env.CHROMIUM_PATH || process.env.CHROME_PATH || undefined;
@@ -330,6 +330,57 @@ if (ONLY.includes('doors')) {
     const room = await page.evaluate(() => window.__hl.state().room);
     ok(room === want && ground === !air, `doors: ${key} at x ${x}${air ? ' in the air' : ''} ${want === 'side_b' ? 'enters' : 'does not enter'} the hatch`, JSON.stringify({ room, ground }));
   }
+  await ctx.close();
+}
+// ------------------------------------------------------------------ round 12: the quests of level 1 (game/quests.js)
+if (ONLY.includes('quests')) {
+  const { ctx, page } = await open('test&play&start=1&scale=3&quality=low');
+  const S = () => page.evaluate(() => { const s = window.__hl.state(); return { room: s.room, tender: s.tender, talk: s.talk, p: s.save.progress, hpMax: s.run.hpMax, foes: s.foes.length }; });
+  // The Tender stands in the first room. E opens the talk; E and up go through its lines; then it closes.
+  await page.evaluate(() => { const h = window.__hl; h.views.side.spawnAt(124, 224); h.step(10); });
+  let s = await S();
+  ok(s.room === 'side_a' && s.tender && !s.talk, 'quests: the Tender stands in the scribe line, and the hero is at it', JSON.stringify(s));
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(2));
+  s = await S();
+  ok(s.talk && s.talk.i === 0 && s.p.quests.sweep === 'active', 'quests: E talks to the Tender and gives the first quest', JSON.stringify(s.talk));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/quest_talk.png` }); }
+  for (let i = 0; i < 3; i++) { await page.keyboard.press(i % 2 ? 'KeyE' : 'ArrowUp'); await page.evaluate(() => window.__hl.step(2)); }
+  s = await S();
+  ok(!s.talk, 'quests: up and E go through the lines, and the talk closes after the last', JSON.stringify(s.talk));
+  // The strays: the bot clears the room. Kills give XP, and 20 XP is level 2 (more Integrity).
+  await page.evaluate(() => window.__hl.bot(3000, 0.9));
+  s = await S();
+  ok(s.foes === 0 && s.p.xp >= 20 && s.hpMax === 110, 'quests: the kills give XP, and level 2 raises Integrity to 110', JSON.stringify({ foes: s.foes, xp: s.p.xp, hpMax: s.hpMax }));
+  await page.evaluate(() => { const h = window.__hl; h.views.side.spawnAt(124, 224); h.step(10); });
+  await page.keyboard.press('ArrowUp'); await page.evaluate(() => window.__hl.step(2));
+  s = await S();
+  const cling = await page.evaluate(() => window.__hl.game.hero.ctrl.abilities.cling);
+  ok(s.p.quests.sweep === 'done' && s.p.relics.gecko_pads && cling && s.p.quests.capacitor === 'active', 'quests: the Tender gives the Gecko Pads for the clear room, and the next quest', JSON.stringify(s.p));
+  // The shaft of the Test Keys: no way up without the cling; with it, kick from wall to wall to the capacitor.
+  const climb = (pads) => page.evaluate((pads) => {
+    const h = window.__hl;
+    h.setProgress({ quests: { sweep: 'done', capacitor: 'active' }, relics: pads ? { gecko_pads: true } : {}, xp: 20 });
+    h.goto('side', 'side_b'); h.views.side.spawnAt(592, 224); h.step(5);
+    const st = () => h.game.hero.ctrl.state;
+    let dir = 1, held = 0, top = 999;
+    for (let i = 0; i < 400 && !h.state().save.progress.items.capacitor; i++) {
+      const inp = { [dir > 0 ? 'right' : 'left']: true };
+      if (i < 24) inp.jump = true;
+      else if (st().cling) { inp.jump = true; dir = -dir; held = 14; } else if (held > 0) { inp.jump = true; held--; } else if (!pads && st().ground) inp.jump = true;
+      h.step(1, inp); top = Math.min(top, st().y);
+    }
+    return { got: !!h.state().save.progress.items.capacitor, top };
+  }, pads);
+  const without = await climb(false), withPads = await climb(true);
+  ok(!without.got && without.top > 64, 'quests: the hero does not reach the capacitor without the Gecko Pads', JSON.stringify(without));
+  ok(withPads.got, 'quests: the Gecko Pads climb the shaft to the capacitor', JSON.stringify(withPads));
+  if (SHOTS) { await page.evaluate(() => { window.__hl.step(6); window.__hl.frame(); }); await page.screenshot({ path: `${SHOTS}/quest_capacitor.png` }); }
+  // Back to the Tender with the capacitor: the Arc Lens doubles the bolt.
+  await page.evaluate(() => { const h = window.__hl; h.goto('side', 'side_a'); h.views.side.spawnAt(124, 224); h.step(10); });
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(2));
+  s = await S();
+  const shot = await page.evaluate(() => window.__hl.game.hero.shotDef.amount);
+  ok(s.p.quests.capacitor === 'done' && s.p.relics.arc_lens && shot === 11 && s.p.quests.cluster === 'active', 'quests: the capacitor buys the Arc Lens (bolt 5 x 2, +1 for level 2)', JSON.stringify({ q: s.p.quests, shot }));
   await ctx.close();
 }
 if (ONLY.includes('tells')) {

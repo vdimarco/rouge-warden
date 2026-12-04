@@ -224,6 +224,19 @@ The user asked for all three steps offered after D29. Again we took only general
 - Source: the common convention of side-view action games (up at a door enters it); no content of any game is used.
 - How it is checked: `play.e2e` (doors): real key presses of Up, W and E at the middle and the edges of the hatch go through; up in the air and up away from the hatch do not.
 
+### D32. Round 12: quests, relics and levels in level 1 (user: "add more story line so that in level 1 I can gains some abilities and items and get more powerful by completing some quests like a metrovania", "or catelvania")
+- The side area (Scribe Line, Test Keys, the guardian room) is level 1. The Tender, an old repair drone, stands near the start of the Scribe Line. E or up on the floor talks to it. A panel at the foot of the screen shows its lines one at a time; E or up goes on; walking away closes it. An amber mark over its head means it has something new to say.
+- Three quests, given in order (`game/quests.js` QUESTS):
+  1. Clear the strays of the Scribe Line. The Tender gives the Gecko Pads: the wall cling and the wall kick that `phys/side.js` already had, now turned on (`abilities.cling`).
+  2. Find the spare capacitor. It lies on a ledge at the top of a shaft in the Test Keys: a wall hangs from row 3 to row 9 beside the right pillar, 32 px from it. A jump and a hop reach 126 px and the ledge is 160 px over the deck, so only the cling climbs it. The Tender turns the capacitor into the Arc Lens: the bolt does twice the damage.
+  3. Break the cluster (the guardian of the side area). Its death gives Core Plating: +25 Integrity. The print key and the descent are as before.
+- Levels: each kill gives XP (a simple stray 4, a foe 8, a guardian 30). Level 2 starts at 20 XP (the five strays of the first room), then 50, 100, 170, 260. Each level above 1 gives +10 Integrity and +1 bolt damage, and fills the health.
+- The progress (quests, relics, items, XP) lives in the save (`progress`) and stays through a death, as a metroidvania keeps what was found. A new run still resets the rooms, the print keys and the carried health.
+- The HUD has a row under the flasks: the level, a 1 px XP bar, and the line of the current quest ("CLEAR THE STRAYS: 3 LEFT", "RETURN TO THE TENDER" and so on). Relics and level-ups show in the banner.
+- The default `createGame` is unchanged (no cling, the base bolt, 100 Integrity), so the bot tests and their balance are the same. The shell passes `hp`, `shotDef` and `abilities` from `heroStats`.
+- Source: the general traits of the genre only, which no one owns: a quest giver, a place that a movement relic opens (metroidvania), and levels from kills that raise the stats (the later Castlevania games). No name, line, art, room or number of any game is used. The Tender, the relics and every line are our own, in the fab story of Hairline.
+- How it is checked: `game.quests.test` (the quest order, the stats of each level and relic, XP on a kill, the save, a wall-to-wall climb that reaches the ledge, 1500 random tries without the cling that do not); `play.e2e` (quests): real E and up presses at the Tender, the bot clears the room to level 2, the pads, the shaft with and without the pads, the Arc Lens.
+
 ## Engine layering
 
 ```

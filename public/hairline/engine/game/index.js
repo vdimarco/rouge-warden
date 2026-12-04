@@ -27,6 +27,8 @@ import { BOSS, BOSS_TYPES, placeBoss } from './boss.js';
 import { makeArena } from './arena.js';
 import { createBot } from './bot.js';
 import { createTells, TELL_SHAPES, TELL_LAST } from './tells.js';
+import { xpOf } from './quests.js';
+export * as QUEST from './quests.js';
 
 export {
   HERO, DAMAGE, DROPS, heroDamage, reflectDamage, ENEMIES, STRAY, BOSS, makeArena, createBot, TELL_SHAPES, TELL_LAST,
@@ -101,7 +103,7 @@ export function createGame(opts = {}) {
   const run = {
     seed, slot: opts.slot ?? 1, view, tick: 0, status: 'playing', cleared: false,
     hp: HERO.hp, hpMax: opts.hp ?? HERO.hp, flasks: opts.flasks ?? HERO.flasks, flasksMax: opts.flasks ?? HERO.flasks,
-    cells: opts.cells ?? 0, scrap: 0, scrapLost: 0,
+    cells: opts.cells ?? 0, scrap: 0, scrapLost: 0, xp: 0,
     hurtLeft: 0, stunLeft: 0, slowLeft: 0, invuln: 0,   // ticks left of the hero's states, for the HUD (0: not in it)
     kills: 0, killsBy: { killer_particle: 0, via_void: 0, seu_strike: 0, hot_carrier: 0, latchup: 0 },
     swings: 0, shots: 0, hitsLanded: 0, damageDealt: 0, damageTaken: 0, parries: 0, blocks: 0, dodges: 0, rolls: 0,
@@ -279,6 +281,7 @@ export function createGame(opts = {}) {
       e.hp = 0; killed = true;
       G.setState(e, 'death'); e.hurt.on = false; e.deathT = T.deathT || 18; e.vx = 0; e.vy = 0;
       run.kills++; if (e.type in run.killsBy) run.killsBy[e.type]++;
+      run.xp += xpOf(e);                                    // round 12 (game/quests.js): the levels
       hostiles--;
       const D = DROPS[e.type];
       const scrap = D ? rng.int(D.scrap[0], D.scrap[1]) : 0;
@@ -493,7 +496,7 @@ export function createGame(opts = {}) {
 
   const tells = createTells(G, TYPES);
   G.tells = tells;
-  G.hero = createHero(G, { hp: run.hpMax, params: opts.heroParams });
+  G.hero = createHero(G, { hp: run.hpMax, params: opts.heroParams, abilities: opts.abilities, shotDef: opts.shotDef });
   entities.push(G.hero);
   const T0 = room.tileSize;
   const sp = opts.spawn || (side ? { x: 3 * T0, y: floorBelow(world, 3 * T0, room.heightPx / 2) } : { x: room.widthPx * 0.2, y: room.heightPx / 2 });

@@ -226,3 +226,40 @@ export function cacheShapes(view, cache, tick, out, lights) {
   out.push({ type: 'rbox', x, y, w: 7, h: 1, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });
   lights.push({ x, y, z: view === 'side' ? 0 : 12, color: '#ffd08a', radius: 46, intensity: 0.8, shadow: false, id: 'cache' });
 }
+
+// Round 12 (game/quests.js): the Tender, an old repair drone of the fab that gives the quests of the side area.
+// A round steel body with a dome, one amber eye that looks at the hero, two short arms and a cyan thruster under
+// it. It hovers 2 px up and down. news: an amber mark over its head when it has something new to say. Pure.
+export function tenderShapes(spot, heroX, tick, out, lights, news) {
+  const bob = Math.round(Math.sin(tick / 24) * 2);
+  const x = spot.x, y = spot.y - 26 + bob, Z = 7;
+  const look = heroX < x - 6 ? -1 : heroX > x + 6 ? 1 : 0;
+  out.push({ type: 'rbox', x, y: y + 15, w: 6, h: 3, r: 1, ramp: 'cool', normalMode: 'flat', z: Z, emissive: { color: '#3fe0ff', k: 0.5 + 0.3 * ((tick >> 3) & 1) } });
+  out.push({ type: 'rbox', x, y: y + 11, w: 10, h: 4, r: 1, ramp: RAMP.pillar, normalMode: 'flat', z: Z + 0.1 });
+  out.push({ type: 'rbox', x, y, w: 22, h: 18, r: 6, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: Z + 0.2 });
+  out.push({ type: 'rbox', x, y: y - 9, w: 12, h: 6, r: 3, ramp: RAMP.deepCopper, bevel: 1, mask: 'outline', material: 1, z: Z + 0.15 });
+  out.push({ type: 'rbox', x: x + look * 3, y: y - 1, w: 12, h: 7, r: 2, ramp: RAMP.panel, normalMode: 'flat', z: Z + 0.3 });
+  out.push({ type: 'rbox', x: x + look * 4, y: y - 1, w: 4, h: 3, r: 1, ramp: 'warm', normalMode: 'flat', z: Z + 0.4, emissive: { color: '#ffb23d', k: 1 } });
+  for (const d of [-1, 1]) {
+    out.push({ type: 'rbox', x: x + d * 13, y: y + 3, w: 4, h: 2, r: 0, ramp: 'steel', normalMode: 'flat', z: Z + 0.1 });
+    out.push({ type: 'rbox', x: x + d * 15, y: y + 5 + (d > 0 ? bob : -bob) * 0.5, w: 2, h: 4, r: 0, ramp: RAMP.deepCopper, normalMode: 'flat', z: Z + 0.1 });
+  }
+  if (news) {
+    const ny = y - 22 + ((tick >> 4) & 1);
+    out.push({ type: 'rbox', x, y: ny, w: 3, h: 7, r: 1, ramp: 'warm', normalMode: 'flat', z: Z + 1, emissive: { color: '#ffb23d', k: 1 } });
+    out.push({ type: 'rbox', x, y: ny + 7, w: 3, h: 2, r: 0, ramp: 'warm', normalMode: 'flat', z: Z + 1, emissive: { color: '#ffb23d', k: 1 } });
+  }
+  lights.push({ x, y, z: 0, color: '#ffb23d', radius: 40, intensity: 0.6, shadow: false, id: 'tender' });
+}
+
+// Round 12: the spare capacitor (game/quests.js ITEMS). A small can with two legs and a cyan band that pulses,
+// so the player sees it from the deck and wants it. Pure.
+export function capacitorShapes(spot, tick, out, lights) {
+  const bob = Math.round(Math.sin(tick / 18) * 1.5);
+  const x = spot.x, y = spot.y - 12 + bob, Z = 9;
+  for (const d of [-3, 3]) out.push({ type: 'rbox', x: x + d, y: y + 9, w: 1, h: 5, r: 0, ramp: RAMP.gold, normalMode: 'flat', z: Z });
+  out.push({ type: 'rbox', x, y, w: 11, h: 15, r: 3, ramp: CACHE_GOLD, bevel: 2, mask: 'outline', material: 5, z: Z + 0.1 });
+  out.push({ type: 'rbox', x, y: y - 1, w: 11, h: 3, r: 0, ramp: 'cool', normalMode: 'flat', z: Z + 0.2, emissive: { color: '#3fe0ff', k: 0.6 + 0.4 * Math.abs(Math.sin(tick / 15)) } });
+  out.push({ type: 'rbox', x, y: y - 8, w: 5, h: 2, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: Z + 0.2 });
+  lights.push({ x, y, z: 0, color: '#3fe0ff', radius: 50, intensity: 0.9, shadow: false, id: 'capacitor' });
+}
