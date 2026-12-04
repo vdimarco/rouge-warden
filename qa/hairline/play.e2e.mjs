@@ -237,7 +237,7 @@ if (ONLY.includes('run')) {
     const s2 = h.state();
     return { ui: s2.ui, view: s2.view, room: s2.room, hp: s2.run.hp, kills: s2.run.kills, slot: s2.slot, foes: s2.foes.length, hero: s2.hero, scrap: s2.run.scrap, abilities: s2.save.abilities };
   });
-  ok(again.ui === 'play' && again.view === 'side' && again.hp === 100 && again.kills === 0 && again.foes === 4 && again.slot === 2, 'run: a new sample starts in the first side room', JSON.stringify(again));
+  ok(again.ui === 'play' && again.view === 'side' && again.hp === 100 && again.kills === 0 && again.foes === 5 && again.slot === 2, 'run: a new sample starts in the first side room', JSON.stringify(again));
   ok(again.abilities.shrink_1 === false && again.abilities.shrink_2 === false, 'run: a new sample owns no print key (AUDIT A8)', JSON.stringify(again.abilities));
 
   // Pause and the menu.
@@ -317,11 +317,13 @@ function checkTells(tag, r, need) {
   }
 }
 if (ONLY.includes('tells')) {
-  const NEED = { side: ['via_void:pit'], plan: ['killer_particle:dash'] };
+  const NEED = { side: ['seu_mark:strike'], plan: ['killer_particle:dash'] };
   const IDLE_NEED = { side: ['via_void:pit', 'hot_carrier:dart'], plan: ['seu_mark:strike', 'killer_particle:dash', 'hot_carrier:dart'] };
   for (const view of ['side', 'plan']) {
     const { ctx, page } = await open(`test&play&start=1&view=${view}&scale=2&quality=low&seed=3`);
     await page.keyboard.press('KeyK');                         // a gesture: the sound may start
+    // Round 11: the first side room has simple foes with no wind-up, so the side tells are watched in side_b.
+    if (view === 'side') await page.evaluate(() => window.__hl.goto('side', 'side_b'));
     await page.evaluate(WATCH);
     const r = await page.evaluate(() => window.__watch(3000, Number(new URLSearchParams(location.search).get('skill') || 0.5), 0));
     checkTells('tells ' + view, r, NEED[view]);
@@ -330,7 +332,7 @@ if (ONLY.includes('tells')) {
     ok(r.counts.kill === 0 || r.chips >= 4, `tells ${view}: a kill throws chips`, String(r.chips));
     ok(Object.values(r.seen).some((t) => t.lastSeen), `tells ${view}: a wind-up reaches its white last ticks`);
     // The hero stands still (a new room): each enemy of the room gets its turn, so each kind of attack is seen.
-    await page.evaluate((v) => window.__hl.goto(v), view);
+    await page.evaluate((v) => window.__hl.goto(v, v === 'side' ? 'demo_side' : undefined), view);   // round 11: side_a has no wind-ups
     const idle = await page.evaluate(() => window.__watch(1500, -1, 0));
     checkTells('tells ' + view + ' (hero idle)', idle, IDLE_NEED[view]);
     ok(idle.counts.hurt >= 1 && idle.sparkMax >= 1, `tells ${view} (hero idle): a blow on the hero starts a spark`, JSON.stringify(idle.counts));
@@ -385,7 +387,7 @@ if (ONLY.includes('touch')) {
       return { shown: getComputedStyle(box).display !== 'none', list, cv: { x: cv.left, y: cv.top, w: cv.width, h: cv.height }, mode: window.__hl.touch.rects().mode };
     });
     const tag = `touch ${w}x${h}`;
-    ok(r.shown && r.list.length === 8, `${tag}: the stick, six buttons and pause are shown`, r.list.map((c) => c.id).join(' '));
+    ok(r.shown && r.list.length === 9, `${tag}: the stick, seven buttons and pause are shown`, r.list.map((c) => c.id).join(' '));
     const small = r.list.filter((c) => c.w < 44 || c.h < 44);
     ok(small.length === 0, `${tag}: every control is at least 44 px`, JSON.stringify(small));
     const outside = r.list.filter((c) => c.x < 0 || c.y < 0 || c.x + c.w > w + 0.5 || c.y + c.h > h + 0.5);

@@ -215,7 +215,7 @@ The user asked for all three steps offered after D29. Again we took only general
 - **Simple first foes.** `side_a` has five simple foes (`STRAY`): three stray particles that bob in a loop and drift at the hero, and two cold carriers that sit on the floor and hop at the hero. They never wind up and never take the attack token; they hurt by touch (`DAMAGE.stray_touch` 5, a fresh blow every 40 ticks) and have 20 or 24 Integrity. A stray particle does not lodge.
 - **A fix found by the bot.** A foe killed earlier in a tick's hit list could still hurt the hero in the same tick, and its `onHitHero` set it back to life with 0 Integrity. `hitHero` now skips a foe in the death state.
 - Source: general traits of early action-platformer levels; none of their content is used.
-- How it is checked: `game.feel.test` (the button, one bolt per press, cooldown and cap, the damage, up and down, the momentum, the jump height and air time, the first room's foes, touch, the hop, the dead foe), `game.bot.test`, `ui.test` (the touch layout with seven buttons), `play.e2e` (five foes in the first room), and a bot run of `side_a`: every skill wins 12 of 12 in about 5 s and takes about 9 Integrity.
+- How it is checked: `game.feel.test` (the button, one bolt per press, cooldown and cap, the damage, up and down, the momentum, the jump height and air time, the first room's foes, touch, the hop, the dead foe), `game.bot.test`, `ui.test` (the touch layout with seven buttons), `play.e2e` (five foes in the first room; the side tells are now watched in side_b and demo_side, as the first room has no wind-ups), `ui.e2e` (the SHOOT touch button), and a bot run of `side_a`: every skill wins 12 of 12 in about 5 s and takes about 9 Integrity.
 
 ## Engine layering
 

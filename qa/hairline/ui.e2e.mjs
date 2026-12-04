@@ -299,7 +299,7 @@ if (part('touch')) {
     assert.equal(r.shown, true, `${w}x${h}: the controls show on a touch device`);
     const ids = r.list.map((c) => c.id);
     for (const id of ['stick', 'jump', 'attack', 'roll', 'interact', 'pause']) assert.ok(ids.includes(id), `${w}x${h}: ${id}`);
-    assert.equal(r.list.length, extra === '1' ? 8 : 6);
+    assert.equal(r.list.length, extra === '1' ? 9 : 6);   // round 11: SHOOT is the third extra
     for (const c of r.list) {
       assert.ok(c.w >= 44 && c.h >= 44, `${w}x${h}: ${c.id} is ${c.w} x ${c.h} CSS px`);
       assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= r.vw + 0.5 && c.y + c.h <= r.vh + 0.5, `${w}x${h}: ${c.id} is outside the window`);
