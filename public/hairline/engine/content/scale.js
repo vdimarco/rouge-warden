@@ -44,10 +44,15 @@ const TOUCH = 1;
 export function footprintClear(x, y, s, blocked) {
   const h = s / 2 - TOUCH;
   if (h <= 0) return !blocked(x, y);
+  // A tile grid (tileBlocked) answers for the whole square at once. It gives the same answer as the samples below,
+  // because samples at most 2 px apart, ends included, fall in every 2 px tile the square touches.
+  // Both ways use the same end points, so they agree at a tile edge to the last bit.
+  const x0 = x - h, y0 = y - h, x1 = x0 + 2 * h, y1 = y0 + 2 * h;
+  if (blocked.rect) return !blocked.rect(x0, y0, x1, y1);
   const n = Math.max(1, Math.ceil(h));          // samples every 2 px or closer
   for (let j = 0; j <= n; j++) {
-    const py = y - h + (2 * h * j) / n;
-    for (let i = 0; i <= n; i++) if (blocked(x - h + (2 * h * i) / n, py)) return false;
+    const py = j === n ? y1 : y0 + (2 * h * j) / n;
+    for (let i = 0; i <= n; i++) if (blocked(i === n ? x1 : x0 + (2 * h * i) / n, py)) return false;
   }
   return true;
 }
@@ -81,4 +86,26 @@ export function fitOf(block, socket) {
   if (block.s < socket.min) return 'small';
   if (block.s > socket.max) return 'big';
   return dx <= socket.tol && dy <= socket.tol ? 'fits' : 'aside';
+}
+
+// A blocked(x, y) for a grid of tiles (1 is solid; off the grid is solid), with blocked.rect(x0, y0, x1, y1): true when
+// a solid tile touches the closed rectangle. A summed-area table makes each rect one lookup, so a held block costs
+// a few hundred calls a tick in place of tens of thousands. Rebuild it when the tiles change.
+// Source: the summed-area table (Crow, "Summed-area tables for texture mapping", SIGGRAPH 1984).
+export function tileBlocked(tiles, w, h, size) {
+  const W = w + 1, sat = new Int32Array(W * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) { row += tiles[y * w + x] === 1 ? 1 : 0; sat[(y + 1) * W + x + 1] = sat[y * W + x + 1] + row; }
+  }
+  const blocked = (x, y) => {
+    const tx = Math.floor(x / size), ty = Math.floor(y / size);
+    return tx < 0 || ty < 0 || tx >= w || ty >= h || tiles[ty * w + tx] === 1;
+  };
+  blocked.rect = (x0, y0, x1, y1) => {
+    const a = Math.floor(x0 / size), b = Math.floor(y0 / size), c = Math.floor(x1 / size), d = Math.floor(y1 / size);
+    if (a < 0 || b < 0 || c >= w || d >= h) return true;
+    return sat[(d + 1) * W + c + 1] - sat[b * W + c + 1] - sat[(d + 1) * W + a] + sat[b * W + a] > 0;
+  };
+  return blocked;
 }

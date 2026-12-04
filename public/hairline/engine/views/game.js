@@ -26,7 +26,7 @@ import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portSha
 import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
 import { PLAN_LENS, SOLID_CORES, SOLID_HATCHES } from '../content/rooms.js';
-import { canGrab, angleOf, heldBlock, fitOf } from '../content/scale.js';
+import { canGrab, angleOf, heldBlock, fitOf, tileBlocked } from '../content/scale.js';
 import { parseRoom } from '../phys/index.js';
 import { setSolidLook } from '../descent/world.js';
 import { makeWires, frameAt, keepView, layView, powerOf, hasSide, LENS_N } from '../content/lens.js';
@@ -625,12 +625,23 @@ export async function boot() {
     }
   }
   // The floor plane stops the line of sight at the stack and at the edges of the deck.
+  // The grid is kept per room and made again when the tiles change (openGate sets coreGrid.room to null).
+  const coreGrid = { room: null, fn: null };
   function coreBlocked() {
     const r = game.room;
-    return (x, y) => { const tx = Math.floor(x / r.tileSize), ty = Math.floor(y / r.tileSize); return tx < 0 || ty < 0 || tx >= r.w || ty >= r.h || r.tiles[ty * r.w + tx] === 1; };
+    if (coreGrid.room !== r) { coreGrid.room = r; coreGrid.fn = tileBlocked(r.tiles, r.w, r.h, r.tileSize); }
+    return coreGrid.fn;
   }
-  // The held block, where the hero's sight puts it this tick.
-  function heldNow() { const h = game.hero.ctrl.state; return heldBlock(core3.angle, h.x, h.y, h.facing8, coreBlocked(), core3.at); }
+  // The held block, where the hero's sight puts it this tick. stepCore and the draw both ask, so it is kept for the
+  // same hero, facing and angle.
+  const heldKey = { x: NaN, y: NaN, f: NaN, a: NaN, room: null };
+  function heldNow() {
+    const h = game.hero.ctrl.state, k = heldKey;
+    if (k.x === h.x && k.y === h.y && k.f === h.facing8 && k.a === core3.angle && k.room === coreGrid.room && coreGrid.room === game.room) return core3.at;
+    heldBlock(core3.angle, h.x, h.y, h.facing8, coreBlocked(), core3.at);
+    k.x = h.x; k.y = h.y; k.f = h.facing8; k.a = core3.angle; k.room = coreGrid.room;
+    return core3.at;
+  }
   // The hero presses LIFT (the TURN key) in the solid room: lift the core when it is near, or let it go.
   function stepCore() {
     if (core3.flash > 0) core3.flash = Math.max(0, core3.flash - 0.1);
@@ -679,6 +690,7 @@ export async function boot() {
     // The gate's tiles go empty in place (the tile world reads them live). The game is not made again, so the foes
     // keep their health and a dead foe stays dead.
     if (game) game.room.tiles.set(parseRoom(solidPlaneRoom(rooms.solid, true)).tiles);
+    coreGrid.room = null;                                    // the wall grid of the held core is made again
     setTouchTurn();
     if (full) ui.banner('THE GATE OPENS', '#3fe0ff', 'CORE');
     core.events.emit('core:fit', { gate: true });

@@ -1,7 +1,7 @@
 // Round 15: size by distance in the solid zone (engine/content/scale.js) and the core puzzle of the solid room.
 // Node only. Run: node qa/hairline/game.scale.test.mjs
 import assert from 'node:assert/strict';
-import { dirOf, sightDepth, canGrab, angleOf, heldBlock, fitOf, footprintClear, SCALE_MIN, SCALE_MAX, GRAB_REACH } from '../../public/hairline/engine/content/scale.js';
+import { dirOf, sightDepth, canGrab, angleOf, heldBlock, fitOf, footprintClear, tileBlocked, SCALE_MIN, SCALE_MAX, GRAB_REACH } from '../../public/hairline/engine/content/scale.js';
 import { ROOMS, SOLID_CORE, SOLID_CORES, SOLID_HATCHES } from '../../public/hairline/engine/content/rooms.js';
 import { parseRoom } from '../../public/hairline/engine/phys/index.js';
 import { PORTS } from '../../public/hairline/engine/views/common.js';
@@ -142,6 +142,37 @@ const blocked = (x, y) => x < 0 || y < 0 || x >= PW || y >= PH || (x >= stack.x0
     assert.ok(!(b.x + b.s / 2 > stack.x0 + 1 && b.x - b.s / 2 < stack.x1 - 1 && b.y + b.s / 2 > stack.y0 + 1 && b.y - b.s / 2 < stack.y1 - 1), 'out of the stack');
   }
   ok(`footprint: ${n} held blocks over both decks, all eight facings and six angles; none cuts into the stack, the fence, the gate or the edge`);
+}
+
+// ---- 4 b. The tile grid (tileBlocked) answers a footprint at once. It must place every held block exactly where the
+// samples do, on the real tiles of both decks (the room parsed as views/game.js parses it), with the gate shut and open.
+{
+  const plane = (id, open) => {
+    const R = ROOMS[id], T = 2, w = PW / T, h = PH / T, tiles = new Uint8Array(w * h);
+    for (const b of R.boxes) {
+      if (b.id === 'slab' || (open && b.id === 'gate')) continue;
+      const x0 = Math.floor((b.x + OX) / T), x1 = Math.ceil((b.x + b.w + OX) / T), y0 = Math.floor((b.z + OZ) / T), y1 = Math.ceil((b.z + b.d + OZ) / T);
+      for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) tiles[y * w + x] = 1;
+    }
+    return tileBlocked(tiles, w, h, T);
+  };
+  let cases = 0, tFast = 0, tSlow = 0;
+  for (const [id, open] of [['demo_solid', false], ['solid_gate', false], ['solid_gate', true]]) {
+    const fast = plane(id, open), slow = (x, y) => fast(x, y);   // the same tiles, with no rect
+    for (let hy = 3; hy < PH; hy += 5) for (let hx = 3; hx < PW; hx += 5) {
+      if (fast(hx, hy)) continue;
+      for (let f = 0; f < 8; f++) for (const a of [0.2, 0.6, 1, 1.4, 3, 5]) {
+        let t = performance.now(); const A = heldBlock(a, hx, hy, f, fast, {}); tFast += performance.now() - t;
+        t = performance.now(); const B = heldBlock(a, hx, hy, f, slow, {}); tSlow += performance.now() - t;
+        assert.ok(A.x === B.x && A.y === B.y && A.s === B.s, `${id}${open ? ' open' : ''}: hero (${hx},${hy}) facing ${f} angle ${a}: grid ${JSON.stringify(A)} samples ${JSON.stringify(B)}`);
+        cases++;
+      }
+    }
+  }
+  // A rect at the edge, or past it, is solid; a rect in the open is not.
+  const g = plane('demo_solid', false);
+  assert.ok(g.rect(-1, 10, 4, 14) && g.rect(96, 10, 100, 14) && !g.rect(10, 420, 20, 430));
+  ok(`grid: ${cases} held blocks on the real tiles of both decks are placed the same by the grid and by the samples (${tFast.toFixed(0)} ms against ${tSlow.toFixed(0)} ms)`);
 }
 
 // ---- 5. The mark of the woken stack is kept in the save.
