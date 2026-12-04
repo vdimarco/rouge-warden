@@ -715,7 +715,7 @@ function title() {
     ${keysHTML()}
     <div class="foot">${fxBtn()}<button class="primary" data-act="start">Start the run</button></div>`);
 }
-const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> or <kbd>X</kbd> rotate · <kbd>Z</kbd> rotate back · <kbd>↓</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>S</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules · <kbd>M</kbd> mute</p>`;
+const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> move · <kbd>↑</kbd> <kbd>W</kbd> or <kbd>X</kbd> rotate · <kbd>Q</kbd> or <kbd>Z</kbd> rotate back · <kbd>↓</kbd> or <kbd>S</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>F</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules · <kbd>M</kbd> mute</p>`;
 
 /* ---------- the Bazaar: one screen, never scrolls ---------- */
 const owned = o => (o.kind === 'p' ? G.pow : G.abil).find(a => a.id === o.id);
@@ -1159,7 +1159,10 @@ function press(a) {
   else if (a === 'hold') doHold();
   else if (a === 'skip') doSkip();
 }
-const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', x: 'rotate', X: 'rotate', z: 'rotateBack', Z: 'rotateBack', ' ': 'drop', c: 'hold', C: 'hold', s: 'skip', S: 'skip' };
+// Arrows or WASD (W rotate, A/D move, S soft drop), Q or Z rotate back, Space hard drop, C hold, F skip.
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', x: 'rotate', z: 'rotateBack',
+  a: 'left', d: 'right', s: 'down', w: 'rotate', q: 'rotateBack', ' ': 'drop', c: 'hold', f: 'skip' };
+for (const k of Object.keys(KEYS)) if (k.length === 1) KEYS[k.toUpperCase()] = KEYS[k];   // the same with Caps Lock or Shift
 addEventListener('keydown', e => {
   if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (mode === 'play' || mode === 'paused') ACTS.pause(); return; }
   if ((e.key === 'm' || e.key === 'M') && !e.repeat) { setMute(!AU.muted); return; }
