@@ -342,7 +342,7 @@ for (const view of VIEWS) {
       for (const ev of g.step({ attack: i > 35 && i % 2 === 0 })) {
         if (ev.type === 'hit') hits.push({ ...ev, ex: e.hurt.x, ey: e.hurt.y, er: e.hurt.r, hx: g.hero.cx, hy: g.hero.cy });
         if (ev.type === 'kill') kill = { ...ev };
-        if (kill && ev.type === 'drop') { if (ev.kind === 'scrap') drops++; else cells++; }
+        if (kill && ev.type === 'drop') { if (ev.kind === 'scrap') drops++; else if (ev.kind === 'cell') cells++; }   // a heart is neither
       }
     }
     assert.ok(hits.length >= 2 && kill, 'hits ' + hits.length);

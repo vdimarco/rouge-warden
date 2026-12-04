@@ -34,6 +34,7 @@ export function createHero(G, opts = {}) {
     // For the HUD and the views. Ticks left in the state, 0 when not in it. hitX, hitY: the unit direction of the
     // last blow that hurt (from the attacker to the hero). hitT: its tick.
     hurtLeft: 0, stunLeft: 0, slowLeft: 0, invuln: 0, hitX: 0, hitY: 0, hitT: 0,
+    blinkLeft: 0,     // round 10: ticks of the blink after a hit (the safe time; not after a parry or a roll)
     hurt: { shape: side ? 0 : 1, x: 0, y: 0, w: 14, h: 28, r: 8, on: true },
     seen: new Int32Array(6), seenI: 0, ctrl,
     gain: 0, bossPhase: 0, cycles: 0, move: '',
@@ -198,6 +199,7 @@ export function createHero(G, opts = {}) {
     ctrl.moveMul = h.lodgeT > 0 ? HERO.lodgeSlow : 1;
     if (h.comboT < 99) h.comboT++;
     if (h.riposteT > 0) h.riposteT--;
+    if (h.blinkLeft > 0) h.blinkLeft--;
 
     if (h.act === 'free') tryActions();
     else if (h.act === 'attack') stepAttack();
@@ -237,7 +239,7 @@ export function createHero(G, opts = {}) {
 
   // Take Integrity off and start the hurt state. fromX, fromY: where the hit came from.
   h.applyDamage = (amount, fromX, fromY, blocked) => {
-    st.hp -= amount; st.hurtT = HERO.hurtIframes; st.iframes = true;
+    st.hp -= amount; st.hurtT = HERO.hurtIframes; st.iframes = true; h.blinkLeft = HERO.hurtIframes;
     h.invuln = st.hurtT; run.invuln = st.hurtT;
     h.flash = 8; run.damageTaken += amount;
     h.hp = st.hp; run.hp = st.hp;
@@ -252,7 +254,7 @@ export function createHero(G, opts = {}) {
     if (blocked) { sync(); return; }
     h.act = 'hurt'; h.t = 0; h.chain = 0; h.parrying = false; h.blocking = false;
     const dx = h.cx - fromX, dy = h.cy - fromY, l = Math.hypot(dx, dy) || 1;
-    if (side) { st.vx = (dx >= 0 ? 1 : -1) * 160; st.vy = -140; }
+    if (side) { st.vx = (dx >= 0 ? 1 : -1) * HERO.knockX; st.vy = HERO.knockY; }
     else { st.vx = (dx / l) * 180; st.vy = (dy / l) * 180; }
     h.hurtLeft = HERO.hurtStun; run.hurtLeft = HERO.hurtStun;
     pose();                 // the pose changes on the hit tick, also in hit stop

@@ -479,6 +479,7 @@ export async function boot() {
     const h = game.hero;
     v.clip = heroClip(h.pose);
     v.flash = h.flash > 0 && (h.flash & 1) === 1;
+    v.blink = h.act === 'dead' ? 0 : h.blinkLeft;
     // The stun and the push of the last blow, for the view's own hurt and stun pictures (side: ticks and a sign;
     // solid: a flag). hitX points from the attacker to the hero.
     if (cur === 'side') { v.stun = h.stunLeft; v.hitDir = Math.sign(h.hitX); } else if (cur === 'solid') v.stun = h.stunLeft > 0;

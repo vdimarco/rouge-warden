@@ -142,7 +142,7 @@ for (const view of VIEWS) {
           const d = g.entities.find((x) => x.kind === 'drop'), h = g.hero;
           g.hero.ctrl.state.hp = HERO.hp;
           for (const ev of g.step({ right: d.x > h.cx + 3, left: d.x < h.cx - 3, down: view === 'plan' && d.y > h.cy + 3, up: view === 'plan' && d.y < h.cy - 3, jump: view === 'side' && d.y < h.y - 40 && i % 30 === 0 })) {
-            if (ev.type === 'pickup') { if (ev.kind === 'cell') gotCells += ev.amount; else got += ev.amount; }
+            if (ev.type === 'pickup') { if (ev.kind === 'cell') gotCells += ev.amount; else if (ev.kind !== 'heart') got += ev.amount; }
           }
         }
         assert.ok(!g.entities.some((x) => x.kind === 'drop'), type + ' seed ' + seed + ': all drops picked up');

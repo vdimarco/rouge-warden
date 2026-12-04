@@ -312,7 +312,7 @@ export function createSideView() {
   function setup() {
     tick = 0; curClip = ''; landT = 0; hopT = 0; lookAhead = 0;
     swing = null; whiteT = 0; flashQuiet = 99; hurtT = 0; hurtDir = 0; stunned = false; stunT = 0;
-    view.clip = ''; view.flash = false; view.stun = 0; view.hitDir = 0;
+    view.clip = ''; view.flash = false; view.stun = 0; view.hitDir = 0; view.blink = 0;
     room = parseRoom(ROOMS[roomId]);
     staged = room.lights.some((l) => l.kind === 'cone');
     set = SETS[roomId] || SETS.demo_side;
@@ -348,7 +348,7 @@ export function createSideView() {
   view.clip = '';
   // The shell sets view.flash while the hero's hit flash runs (it may blink). The view makes its own picture of a
   // hit from the first tick it is true: the whole rig white for HURT.white ticks, then the knock-back lean.
-  view.flash = false;
+  view.flash = false; view.blink = 0;   // blink: ticks of the hero's safe time after a hit (round 10)
   // Stun: the shell sets view.stun to the ticks left (game.hero.stunLeft), 0 when the hero is not stunned.
   // view.clip 'stun' means the same. view.hitDir: -1 or 1, the way the last blow pushes the hero in x; 0 = from the front.
   view.stun = 0; view.hitDir = 0;
@@ -1015,6 +1015,8 @@ export function createSideView() {
     if (stunned) { const q = (stunT >> 3) & 3; lean += q === 1 ? 1 : q === 3 ? -1 : 0; dropHead = STUN.drop; dropTorso = STUN.drop >> 1; }
     const leanTorso = Math.trunc(lean / 2);
     const dark = stunned && !white && (stunT % STUN.period) < STUN.period - STUN.on;
+    // Round 10 (Cave Story level 1 feel): while the hero is safe after a hit, it blinks: hidden 4 ticks in 8.
+    const hidden = view.blink > 0 && !white && ((tick >> 2) & 1) === 1;
     let headRec = null, topRec = null, handRec = null, foreRec = null;
     for (let i = 0; i < hero.length; i++) {
       const h = hero[i];
@@ -1032,7 +1034,7 @@ export function createSideView() {
       if (dark && (h.id === 'visor' || h.id === 'visorLow' || h.id === 'visorCore')) { h.palette = h.id === 'visorCore' ? STUN_BAR : STUN_DARK; h.emissive = null; }
       // The warm trim of this view. A flashing part (no ramp) keeps its flash colour.
       if (h.ramp) { const w = warmRamps.get(h.id); if (w) h.ramp = w; }
-      dyn.push(h);
+      if (!hidden) dyn.push(h);
     }
     // The needle and its arc. The tip is `r` px from the shoulder. Each of the three arc frames adds one piece
     // of the sweep; the newest piece is white and the widest, the older ones are cyan and thinner.

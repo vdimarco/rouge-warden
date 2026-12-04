@@ -30,6 +30,7 @@
 //   - Animator shape lists are pooled (animator.toShapes(..., out)); the flat records were pooled before.
 
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
+import { glyphOf } from '../ui/font.js';
 import { VIEW_RIGS } from '../anim/data/index.js';
 
 const HOT = '#ff5a2a', AMBER = '#ffb23d', GOLD = '#ffd08a', PINK = '#ff8fb0', CYAN = '#3fe0ff', ICE = '#bff8ff';
@@ -44,6 +45,9 @@ const SQ2 = Math.SQRT2;
 export const DANGER = RED;
 // A spark: frames of TICKS ticks each. size = base + span * strength px (10 to 14). Chips of a kill: count, life.
 export const SPARK = Object.freeze({ frames: 6, ticks: 2, base: 10, span: 4, chips: 4, chipsMax: 12, chipLife: 26, max: 96 });
+// Round 10: damage numbers (Cave Story level 1 feel). life: ticks, rise: px over the first 16 ticks, max: numbers at once.
+export const NUM = Object.freeze({ life: 42, rise: 12, max: 24 });
+const HEART_BLINK = 360;    // ticks: a heart blinks after this (game/index.js removes it at HERO.heartLife)
 const SPARK_LIFE = SPARK.frames * SPARK.ticks;
 const CHIP_COLORS = Object.freeze({
   killer_particle: [STEEL, PINK], via_void: [COPPER, DARK], seu_strike: [VIOLET, PINK], hot_carrier: [HOT, GOLD], latchup: [COPPER, CYAN],
@@ -113,6 +117,35 @@ export function createActors() {
   // Sparks and chips (pooled): kind 0 spark, 1 chip. x, y: game px. lift: px over the floor (solid and plan chips).
   const fx = [];
   let fxN = 0, chipSeed = 1;
+  // Round 10 (user: the way Cave Story's first level plays): damage numbers. A number rises off each foe the hero
+  // hurts (cream), and off the hero when it is hurt (red, with a minus). NUM: ticks of life and px of rise.
+  const nums = []; let numN = 0;
+  function addNum(x, y, v, color, minus) {
+    let q = nums[numN];
+    if (!q) { if (nums.length >= NUM.max) return; nums.push(q = { x: 0, y: 0, s: '', c: WHITE, t: 0 }); }
+    numN++;
+    q.x = x; q.y = y; q.s = (minus ? '-' : '') + Math.max(1, Math.round(v)); q.c = color; q.t = 0;
+  }
+  function drawNums(out) {
+    for (let i = 0; i < numN; i++) {
+      const q = nums[i];
+      if (++q.t >= NUM.life) { numN--; nums[i] = nums[numN]; nums[numN] = q; i--; continue; }
+      if (NUM.life - q.t < 8 && (q.t & 2)) continue;          // it blinks out
+      const p = place(q.x, q.y), rise = Math.min(NUM.rise, q.t * NUM.rise / 16);
+      let w = -1; for (let k = 0; k < q.s.length; k++) w += glyphOf(q.s.charCodeAt(k)).w + 1;
+      let gx = Math.round(p.x - w / 2);
+      const gy = Math.round(p.y - (view === 'solid' ? 16 : 0) - rise), z = topZ(q.x, q.y) + 6;
+      for (let k = 0; k < q.s.length; k++) {
+        const g = glyphOf(q.s.charCodeAt(k)), r = g.runs;
+        for (let j = 0; j < g.n; j++) {
+          const row = r[j * 3], col = r[j * 3 + 1], len = r[j * 3 + 2];
+          rec(out, 'rbox', gx + col + len / 2 + 1, gy + row + 1.5, len, 1, INK, z);
+          rec(out, 'rbox', gx + col + len / 2, gy + row + 0.5, len, 1, q.c, z + 1);
+        }
+        gx += g.w + 1;
+      }
+    }
+  }
   // The tells drawn by the last build: { key: 'src:move', live, last, x, y, w, h } in draw px (a box round the shape).
   const tellBoxes = [];
   let tellN = 0;
@@ -198,7 +231,7 @@ export function createActors() {
   function reset() {
     for (const s of slots.values()) free[s.rid].push(s.anim);
     slots.clear();
-    fxN = 0; tellN = 0; tellBoxes.length = 0;
+    fxN = 0; numN = 0; tellN = 0; tellBoxes.length = 0;
   }
 
   // Once per sim tick.
@@ -492,6 +525,8 @@ export function createActors() {
     const ev = game.events, side = game.view === 'side';
     for (let i = 0; i < ev.length; i++) {
       const e = ev[i];
+      if ((e.type === 'hit' || e.type === 'kill') && e.amount > 0) addNum(e.x, e.y - 12, e.amount, CREAM, false);
+      else if (e.type === 'hurt' && e.amount > 0) addNum(e.x, e.y - 20, e.amount, RED, true);
       if (e.type === 'hit' || e.type === 'kill') {
         if (e.type === 'hit' && e.strength <= 0) { addFx(0, e.cx, e.cy, e.dx, e.dy, SPARK.base, liftOf(game, e.target), STEEL, STEEL, SPARK_LIFE); continue; }
         const lift = liftOf(game, e.target), kill = e.type === 'kill';
@@ -603,6 +638,14 @@ export function createActors() {
 
   function drop(out, e, tick) {
     const p = place(e.x, e.y), x = Math.round(p.x), y = Math.round(p.y) - (view === 'solid' ? 3 : 0), z = depth(e.x, e.y, 2);
+    if (e.type === 'heart') {
+      // Round 10: a repair heart (Cave Story level 1 feel). It blinks in its last two seconds.
+      if (e.t > HEART_BLINK && (tick & 4)) return;
+      rec(out, 'rbox', x, y, 7, 6, INK, z);
+      rec(out, 'rbox', x - 1.5, y - 1, 2, 2, RED, z + 1, 0.6); rec(out, 'rbox', x + 1.5, y - 1, 2, 2, RED, z + 1, 0.6);
+      rec(out, 'rbox', x, y + 0.5, 5, 2, RED, z + 1, 0.6); rec(out, 'rbox', x, y + 2, 1, 1, RED, z + 1, 0.6);
+      return;
+    }
     if (e.type === 'cell') { rec(out, 'rbox', x, y, 5, 5, INK, z); rec(out, 'rbox', x, y, 3, 3, (tick & 8) ? ICE : CYAN, z + 1, 0.8); }
     else { rec(out, 'rbox', x, y, 4, 4, DARK, z); rec(out, 'rbox', x, y, 2, 2, COPPER, z + 1); }
   }
@@ -658,6 +701,7 @@ export function createActors() {
     }
     heroFx(out, game.hero, game.view === 'side');
     drawFx(out, o && o.lights);
+    drawNums(out);
     return n;
   }
 

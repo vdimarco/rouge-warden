@@ -242,6 +242,14 @@ export function createGame(opts = {}) {
     }
   }
 
+  function dropHeart(e) {
+    const d = G.spawn('drop', 'heart', e.x, e.y);
+    d.vx = rng.range(-40, 40); d.vy = side ? -120 : rng.range(-40, 40);
+    d.amount = HERO.heart; d.r = 3; d.team = 2;
+    G.setState(d, 'fly');
+    G.emit('drop', d.x, d.y, d, null, d.amount, d.type);
+  }
+
   // Hurt an enemy, the boss or a prop. Returns false (no hit), 1 (hit) or 2 (kill). by: the entity that hit.
   G.damage = (e, amount, def, fromX, fromY, by) => {
     if (!e.hurt.on || e.state === 'death') return false;
@@ -271,6 +279,8 @@ export function createGame(opts = {}) {
       const cells = D ? D.cells + (D.cell > 0 && rng.chance(D.cell) ? 1 : 0) : 0;
       G.emit('kill', e.x, e.y, by, e, amount, e.type, cx, cy, ux, uy, STRENGTH.kill, scrap, cells);
       dropLoot(e, scrap, cells);
+      // No heart in a boss fight: the boss's adds stay a cost (the boss is the skill check).
+      if (D && D.heart > 0 && !G.boss && rng.chance(D.heart)) dropHeart(e);
       if (T.onDeath) T.onDeath(G, e);
       if (e.guardian) {
         const ky = side ? floorBelow(world, e.x, e.y) : e.y;
@@ -373,13 +383,16 @@ export function createGame(opts = {}) {
   function stepDrop(d) {
     const hero = G.hero;
     d.t++;
+    if (d.type === 'heart' && d.t >= HERO.heartLife) { d.alive = false; return; }
     const dx = hero.cx - d.x, dy = hero.cy - d.y, dist = Math.hypot(dx, dy);
     if (d.t > 20 && hero.alive && dist < HERO.magnet) {
       const k = 260 / (dist || 1);
       d.vx = dx * k; d.vy = dy * k;
       if (dist < HERO.pickup) {
         d.alive = false;
-        if (d.type === 'cell') run.cells += d.amount; else run.scrap += d.amount;
+        if (d.type === 'cell') run.cells += d.amount;
+        else if (d.type === 'heart') hero.heal(d.amount);
+        else run.scrap += d.amount;
         G.emit('pickup', d.x, d.y, hero, d, d.amount, d.type);
         return;
       }

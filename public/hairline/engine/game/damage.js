@@ -25,11 +25,14 @@ export const HERO = Object.freeze({
   parryMin: 20, riposteTicks: 45, riposte: 2,
   blockTake: 0.3,       // a block takes 30 percent
   reflect: 0.7,         // Mo/Si mirror reflectivity at 13.5 nm
-  hurtStun: 12, stunFrames: 20, deathFrames: 60,
+  // Round 10 (Cave Story level 1 feel): a hit is a short hop back and control returns soon (it was 12 ticks, 160 px/s).
+  hurtStun: 8, stunFrames: 20, deathFrames: 60, knockX: 110, knockY: -110,
   hurtIframes: 40,      // ticks the hero cannot be hurt again after a hit (it was 30)
   lodgeSlow: 0.7, lodgeFrames: 90,
   statBonus: 0.15,      // per stat point
   pickup: 12, magnet: 48,
+  // Round 10 (Cave Story level 1 feel): a killed foe may drop a repair heart (DROPS.heart) that gives heart Integrity.
+  heart: 10, heartLife: 480,
 });
 
 // One row per damage source. Round 10 (user: "its too hard"): the enemy rows are about 30 percent lower. The boss rows stay: the boss is the skill check.
@@ -56,11 +59,11 @@ export const DAMAGE = Object.freeze({
 
 // Drops on death. scrap: [lowest, highest] pieces, each worth 1. cell: chance of one KGD cell. cells: fixed count.
 export const DROPS = Object.freeze({
-  killer_particle: Object.freeze({ scrap: [2, 4], cell: 0.25, cells: 0 }),
-  via_void:        Object.freeze({ scrap: [3, 5], cell: 0.35, cells: 0 }),
-  seu_strike:      Object.freeze({ scrap: [3, 6], cell: 0.4, cells: 0 }),
-  hot_carrier:     Object.freeze({ scrap: [2, 3], cell: 0.25, cells: 0 }),
-  latchup:         Object.freeze({ scrap: [20, 20], cell: 0, cells: 10 }),
+  killer_particle: Object.freeze({ scrap: [2, 4], cell: 0.25, cells: 0, heart: 0.5 }),
+  via_void:        Object.freeze({ scrap: [3, 5], cell: 0.35, cells: 0, heart: 0.6 }),
+  seu_strike:      Object.freeze({ scrap: [3, 6], cell: 0.4, cells: 0, heart: 0.6 }),
+  hot_carrier:     Object.freeze({ scrap: [2, 3], cell: 0.25, cells: 0, heart: 0.5 }),
+  latchup:         Object.freeze({ scrap: [20, 20], cell: 0, cells: 10, heart: 0 }),
 });
 
 // Damage of a hero hit with the stat bonus.

@@ -198,6 +198,16 @@ A bot test of the parry (press it k ticks before a dash lands) showed a 12 tick 
 - Source: the deflect-then-punish loop of action games such as Sekiro and Dead Cells, as a general pattern; the numbers come from the timing test.
 - How it is checked: `game.hero.test` (a press 0 to 15 ticks before the blow parries, 18 ticks early misses, the turn, the minimum damage, the riposte damage and that it is used up), `game.enemies.test` (reflect amounts through `reflectDamage`), `game.bot.test`.
 
+### D29. Round 10: the play feel of a first cave (user: "no i meant feeling wise the way it plays")
+The user asked for the feel of Cave Story's first level, not its look. We took general traits of that kind of opening area, not its art, names or levels: you see each hit as a number, small foes give back health, and a hit pushes you only a little.
+- **Damage numbers.** A hit or kill on a foe shows the damage in cream over it. A hit on the hero shows a red minus number. Each number rises 12 px, holds, then blinks out (`NUM`, `views/actors.js`). At most 24 show at once.
+- **Repair hearts.** A killed foe may drop a heart (`DROPS[type].heart`: 0.5 or 0.6). The hero picks it up like scrap and heals `HERO.heart` (10). An untaken heart goes after `HERO.heartLife` (480) ticks, and blinks before it goes. A boss fight drops no hearts, so the boss stays the skill check.
+- **The hero blinks** while hurt i-frames run (side view), so you see when you are safe.
+- **A small knockback.** A hit is a short hop back: `knockX` 110 and `knockY` -110 px/s (they were 160 and -140), and control returns after `hurtStun` 8 ticks (it was 12).
+- Source: the general traits of early action-platformer levels (Cave Story's first cave as the user's reference); none of its art or content is used.
+- Not done yet, for the user to choose: a ranged shot, momentum movement, simpler foes in the first room.
+- How it is checked: `game.hearts.test` (drop rate, heal, expiry, none in a boss fight), `game.bot.test` (all checks, with hearts), `game.tells.test` and `game.run.test` (a heart is neither scrap nor a cell), the browser suites.
+
 ## Engine layering
 
 ```
