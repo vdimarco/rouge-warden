@@ -168,7 +168,7 @@ for (const view of VIEWS) {
     assert.equal(h.act, 'free');
   });
 
-  t(`${view}: hurt stuns for ${HERO.hurtStun} frames and gives 30 i-frames`, () => {
+  t(`${view}: hurt stuns for ${HERO.hurtStun} frames and gives ${HERO.hurtIframes} i-frames`, () => {
     const g = start(view), h = g.hero;
     assert.equal(h.takeHit(DAMAGE.particle_dash, 14, h.cx + 10, h.cy), HIT);
     assert.equal(h.act, 'hurt'); assert.equal(h.hp, 86); assert.equal(g.run.hp, 86); assert.equal(g.run.damageTaken, 14);
@@ -180,7 +180,7 @@ for (const view of VIEWS) {
     assert.ok(h.x < x0, 'knocked away from the hit');
     let inv = stun;
     while (h.iframes && inv < 90) { g.step({}); inv++; }
-    assert.ok(inv >= 28 && inv <= 31, 'i-frames ' + inv);
+    assert.ok(inv >= HERO.hurtIframes - 2 && inv <= HERO.hurtIframes + 1, 'i-frames ' + inv);
   });
 
   t(`${view}: death, then the run ends and the scrap is lost`, () => {
@@ -304,6 +304,35 @@ t('inputFromCore maps the core actions: parry is skill1, the flask is skill2', (
   core.setAction('skill1', true); core.setAction('left', true); core.poll();
   const out = inputFromCore(core, {});
   assert.equal(out.parry, true); assert.equal(out.left, true); assert.equal(out.heal, false); assert.equal(out.attack, false);
+});
+t('inputFromCore: a quick click (down and up between two ticks) attacks for one tick', () => {
+  const core = createInput();
+  core.setAction('attack', true); core.setAction('attack', false); core.poll();
+  assert.equal(inputFromCore(core, {}).attack, true, 'the tick of the click');
+  core.poll();
+  assert.equal(inputFromCore(core, {}).attack, false, 'the next tick');
+});
+
+// Round 10 (user: "combat is weird"): a left click swings toward the cursor. The shell sets the aim point with
+// aimAge -1 on the click tick (views/game.js).
+t('side: a left click swings toward the cursor, and up when the cursor is well above', () => {
+  const click = (g, dx, dy) => { const h = g.hero; g.input.aimX = h.x + dx; g.input.aimY = h.cy + dy; g.input.aimAge = -1; g.step({ attack: true }); };
+  let g = start('side'); assert.equal(g.hero.facing, 1);
+  click(g, -60, 0); assert.equal(g.hero.act, 'attack'); assert.equal(g.hero.facing, -1); assert.equal(g.hero.aimX, -1); assert.equal(g.hero.aimUp, false);
+  g = start('side'); click(g, 10, -80); assert.equal(g.hero.aimUp, true, 'up');
+  g = start('side'); click(g, 60, -20); assert.equal(g.hero.aimUp, false, 'a little above and to the side is a forward swing');
+  // Held keys win over the cursor.
+  g = start('side'); g.input.aimX = g.hero.x - 60; g.input.aimY = g.hero.cy; g.input.aimAge = -1; g.step({ attack: true, right: true });
+  assert.equal(g.hero.facing, 1);
+  // A keyboard attack long after a click does not use the old point.
+  g = start('side'); g.input.aimX = g.hero.x - 60; g.input.aimY = g.hero.cy; g.input.aimAge = -1;
+  for (let i = 0; i < HERO.aimTicks + 4; i++) g.step({});
+  g.step({ attack: true }); assert.equal(g.hero.facing, 1, 'a stale click is ignored');
+});
+t('plan: a left click aims the swing at the cursor', () => {
+  const g = start('plan'), h = g.hero;
+  g.input.aimX = h.x; g.input.aimY = h.y + 50; g.input.aimAge = -1; g.step({ attack: true });
+  assert.ok(Math.abs(h.aimX) < 1e-9 && Math.abs(h.aimY - 1) < 1e-9, `aim ${h.aimX}, ${h.aimY}`);
 });
 
 console.log(`game.hero: ${n} tests passed`);

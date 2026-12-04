@@ -1000,7 +1000,8 @@ A record is `{ type, tick, x, y, id, src, target, amount, kind }`. `id` and `src
 - Needle combo: three hits. Wind-up, active, recover frames: 4/3/8, 4/3/8, 6/4/14. Damage 12, 12, 24. A press in the last 10 frames of a hit (from frame 3) chains to the next. A roll cancels a hit from frame 2 and a jump from frame 4. After the third hit, or when the window passes, the combo starts again.
 - Roll: the phys roll. 24 frames, i-frames on frames 3 to 15. It avoids every hit whose `DAMAGE` row has `roll: true`.
 - Mirror: the first 12 frames of a press are the parry. A parried hit does no damage and goes back at 70 percent (`reflect`). A projectile flies back. The enemy is staggered. Held longer, the mirror blocks: the hero takes 30 percent. Rows with `parry: false` go through both.
-- Hurt: 12 frames with no control, a knock back, then the phys hurt i-frames. Stun (from an SEU strike) is 20 frames.
+- Hurt: 12 frames with no control, a knock back, then the phys hurt i-frames. Stun (from an SEU strike) is 20 frames. Round 10: the hero's i-frames after a hit are `HERO.hurtIframes` (40).
+- Mouse aim (round 10): `game.input.aimX`, `aimY` (room px) and `aimAge` (ticks; the shell sets -1 on a left click). An attack that starts within `HERO.aimTicks` swings toward the point: side left or right, or up when it is more than `HERO.aimUpPx` above the hero's middle; plan toward it. Held keys win. `inputFromCore` counts a button that went down and up between two ticks for that tick. The side swing box reaches `HERO.swingTop` px above the feet.
 - Death: at 0 Integrity. The run ends with `dead` and the scrap is lost. The cells stay.
 - Flask: 2 per run. 36 frames; the heal of 40 comes on frame 24. A hit before that loses the drink, not the flask.
 - Hit stop: `tiny 1, light 3, heavy 6, kill 8` ticks, on the attacker and the victim only. Screen shake: trauma `light 0.3, heavy 0.5, kill 0.8`.

@@ -149,7 +149,7 @@ for (const view of VIEWS) {
     assert.ok(Math.abs(ref.amount - DAMAGE.carrier_dart.amount * 0.7) < 1e-9);
     assert.equal(HERO.reflect, 0.7);
     assert.equal(h.hp, HERO.hp);
-    assert.ok(Math.abs(e.hp - (e.hpMax - 10.5)) < 1e-9);
+    assert.ok(Math.abs(e.hp - (e.hpMax - DAMAGE.carrier_dart.amount * 0.7)) < 1e-9);
     assert.equal(e.state, 'stagger');
   });
   t(`${view} hot_carrier: an unguarded dart hits for ${DAMAGE.carrier_dart.amount}`, () => {

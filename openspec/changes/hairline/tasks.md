@@ -177,6 +177,7 @@ Review:
 - [x] 14.12 Round 8: the three side rooms redone against anchor.jpg: a teal wall glow, round copper far columns, a lamp over a centre piece in each room (stage drum, wafer chuck, probe station) (D24)
 - [x] 14.13 Round 9: the tile look, from the traits of Cave Story: a panelled back wall with hand-shaded edges, lit in whole panels, no dither; tile seams on the deck, pillars and platforms (D25)
 - [x] 14.14 Round 10: closed rooms of tiles, from the traits of Cave Story: a tile ceiling in rows 0 and 1, solid tile ground under the deck, 12 px platforms of blocks (D26)
+- [x] 14.15 Round 10: easier fights and mouse aim: a left click swings toward the cursor, quick clicks count, enemy damage about 30 percent lower, 40 i-frames after a hit, shorter lodge, taller side swing, guardian 5 times health, four foes in TEST KEYS (D27)
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check
 - [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)

@@ -11,6 +11,9 @@ export const HERO = Object.freeze({
     Object.freeze({ id: 'hero_light2', windup: 4, active: 3, recover: 8, lunge: 160, reach: 28, off: 15, r: 15 }),
     Object.freeze({ id: 'hero_heavy3', windup: 6, active: 4, recover: 14, lunge: 240, reach: 34, off: 18, r: 18 }),
   ]),
+  swingTop: 50,         // the side swing box reaches this far above the feet (it was 40), so low fliers are hit
+  aimTicks: 8,          // a left click aims the attack that starts within this many ticks of it
+  aimUpPx: 24,          // the cursor this far above the hero's middle (and more above than beside) swings up
   comboWindow: 10,      // ticks after the active frames in which the next press continues the combo
   chainFrom: 3,         // recovery tick from which the next hit can start
   rollCancelFrom: 2,    // recovery tick from which a roll or a parry can start
@@ -19,12 +22,13 @@ export const HERO = Object.freeze({
   blockTake: 0.3,       // a block takes 30 percent
   reflect: 0.7,         // Mo/Si mirror reflectivity at 13.5 nm
   hurtStun: 12, stunFrames: 20, deathFrames: 60,
-  lodgeSlow: 0.6, lodgeFrames: 150,
+  hurtIframes: 40,      // ticks the hero cannot be hurt again after a hit (it was 30)
+  lodgeSlow: 0.7, lodgeFrames: 90,
   statBonus: 0.15,      // per stat point
   pickup: 12, magnet: 48,
 });
 
-// One row per damage source.
+// One row per damage source. Round 10 (user: "its too hard"): the enemy rows are about 30 percent lower. The boss rows stay: the boss is the skill check.
 // amount: Integrity. stop and shake: kinds of the fx module. knock: px/s. stagger: ticks.
 // parry: the mirror can parry or block it. roll: roll i-frames avoid it.
 const row = (amount, stop, shake, knock, stagger, parry, roll) =>
@@ -34,11 +38,11 @@ export const DAMAGE = Object.freeze({
   hero_light2:   row(12, 'light', 'light', 70, 14, false, false),
   hero_heavy3:   row(24, 'heavy', 'heavy', 170, 26, false, false),
   reflect:       row(0, 'heavy', 'light', 120, 50, false, false),   // amount comes from the parried hit times 0.7
-  particle_dash: row(14, 'light', 'light', 150, 0, true, true),
-  carrier_dart:  row(15, 'light', 'light', 170, 0, true, true),
-  seu_strike:    row(16, 'heavy', 'heavy', 0, 30, false, true),
-  void_bead:     row(10, 'light', 'light', 110, 10, true, true),
-  void_pit:      row(12, 'light', 'light', 0, 0, false, false),
+  particle_dash: row(9, 'light', 'light', 150, 0, true, true),
+  carrier_dart:  row(10, 'light', 'light', 170, 0, true, true),
+  seu_strike:    row(11, 'heavy', 'heavy', 0, 30, false, true),
+  void_bead:     row(7, 'light', 'light', 110, 10, true, true),
+  void_pit:      row(8, 'light', 'light', 0, 0, false, false),
   boss_ring:     row(8, 'light', 'light', 160, 0, true, true),
   boss_wave:     row(21, 'light', 'light', 160, 0, true, true),   // side view: a ring is a wave on the floor
   boss_sweep:    row(14, 'heavy', 'heavy', 200, 0, false, true),

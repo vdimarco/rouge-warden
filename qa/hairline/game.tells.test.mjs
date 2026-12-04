@@ -419,7 +419,7 @@ for (const view of VIEWS) {
   });
 
   t(`${view}: the blow that kills the hero has strength 1`, () => {
-    const g = createGame({ seed: 3, view, hp: 10, enemies: [{ type: 'killer_particle', x: 290, y: view === 'side' ? 242 : 136 }], spawn: view === 'side' ? { x: 220, y: 256 } : { x: 220, y: 136 } });
+    const g = createGame({ seed: 3, view, hp: DAMAGE.particle_dash.amount, enemies: [{ type: 'killer_particle', x: 290, y: view === 'side' ? 242 : 136 }], spawn: view === 'side' ? { x: 220, y: 256 } : { x: 220, y: 136 } });
     let ev = null;
     for (let i = 0; i < 600 && !ev; i++) ev = g.step({}).find((x) => x.type === 'hurt') || null;
     assert.ok(ev); assert.equal(g.hero.act, 'dead'); assert.equal(ev.strength, STRENGTH.kill);

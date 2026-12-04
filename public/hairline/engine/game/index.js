@@ -48,15 +48,17 @@ const HEAVY_STAGGER = 20;
 export const TOKEN = Object.freeze({ max: 1, gap: 30, grace: 90 });
 // A guardian (AUDIT A8) is one of the four enemies with this many times the health. It fights as its type does.
 // When its health first falls to `shed` of the most, it sheds guardian.adds (a type) `n` times, beside it.
-export const GUARDIAN = Object.freeze({ hp: 8, scale: 1.8, shed: 0.5, n: 2, spread: 40 });
+export const GUARDIAN = Object.freeze({ hp: 5, scale: 1.8, shed: 0.5, n: 2, spread: 40 });
 // scale: the body radius (hit and hurt circle) is that many times its type's; views/actors.js draws the rig as large.
 const TYPES = { ...ENEMY_TYPES, ...BOSS_TYPES };
 
 // Fill a game input from the core input object. Parry is skill1 and the flask is skill2.
 export function inputFromCore(core, out = {}) {
   out.left = core.down('left'); out.right = core.down('right'); out.up = core.down('up'); out.down = core.down('down');
-  out.jump = core.down('jump'); out.attack = core.down('attack'); out.roll = core.down('roll');
-  out.parry = core.down('skill1'); out.heal = core.down('skill2'); out.interact = core.down('interact');
+  // Round 10: a button that went down and up between two ticks (a quick click or tap) counts for its one tick.
+  const on = (a) => core.down(a) || (core.pressed ? core.pressed(a) : false);
+  out.jump = on('jump'); out.attack = on('attack'); out.roll = on('roll');
+  out.parry = on('skill1'); out.heal = on('skill2'); out.interact = on('interact');
   return out;
 }
 
@@ -91,6 +93,9 @@ export function createGame(opts = {}) {
     pressed: Object.fromEntries(BUTTONS.map((b) => [b, false])),
     age: Object.fromEntries(BUTTONS.map((b) => [b, 1e9])),
     turn: false,              // the shell sets this for a player in the solid room (game/hero.js keyAxes)
+    // Mouse aim: the world point of the last left click, and its age in ticks. The shell sets it with aimAge -1 on
+    // the click; the next attack that starts within HERO.aimTicks swings toward it (game/hero.js startAttack).
+    aimX: 0, aimY: 0, aimAge: 1e9,
   };
   const run = {
     seed, slot: opts.slot ?? 1, view, tick: 0, status: 'playing', cleared: false,
@@ -429,6 +434,7 @@ export function createGame(opts = {}) {
       input.held[b] = dn;
       if (input.pressed[b]) input.age[b] = 0; else if (!frozen && input.age[b] < 1e9) input.age[b]++;
     }
+    if (input.aimAge < 1e9) input.aimAge++;
     hitStop.step();
     if (trauma.trauma > 0) {
       const s = trauma.shake;

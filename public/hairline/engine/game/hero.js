@@ -90,10 +90,21 @@ export function createHero(G, opts = {}) {
   function startAttack(idx) {
     h.act = 'attack'; h.t = 0; h.combo = idx; h.swing = G.nextSerial();
     inp.age.attack = 1e9;
-    const [ax, ay] = keyAxes();
+    let [ax, ay] = keyAxes();
+    // A left click swings toward the cursor: in the side view left or right of the hero, or up when the cursor is
+    // well above the hero. Held keys win over the cursor.
+    let up = side && !!inp.held.up;
+    if (inp.aimAge <= HERO.aimTicks) {
+      inp.aimAge = 1e9;
+      const dx = inp.aimX - st.x, dy = inp.aimY - (side ? st.y - 14 : st.y);
+      if (side) {
+        if (!ax && Math.abs(dx) > 2) ax = Math.sign(dx);
+        if (!up && dy < -HERO.aimUpPx && -dy > Math.abs(dx)) up = true;
+      } else if (!ax && !ay && Math.hypot(dx, dy) > 2) { ax = dx; ay = dy; }
+    }
     if (side) {
-      if (ax) st.facing = ax;
-      h.aimX = st.facing; h.aimY = 0; h.aimUp = !!inp.held.up;
+      if (ax) st.facing = Math.sign(ax);
+      h.aimX = st.facing; h.aimY = 0; h.aimUp = up;
     } else {
       if (ax || ay) {
         const l = Math.hypot(ax, ay);
@@ -125,7 +136,7 @@ export function createHero(G, opts = {}) {
       const hb = G.hits.add(h, 0, DAMAGE[A.id], heroDamage(A.id, run.stats), h.swing);
       if (!side) setCircle(hb, st.x + h.aimX * A.off, st.y + h.aimY * A.off, A.r);
       else if (h.aimUp) setBox(hb, st.x - 13, st.y - 62, 26, 40);
-      else setBox(hb, h.aimX > 0 ? st.x - 2 : st.x - A.reach, st.y - 40, A.reach + 2, 42);
+      else setBox(hb, h.aimX > 0 ? st.x - 2 : st.x - A.reach, st.y - HERO.swingTop, A.reach + 2, HERO.swingTop + 2);
     }
     const rt = t - A.windup - A.active;
     if (rt >= 0) {
@@ -223,7 +234,7 @@ export function createHero(G, opts = {}) {
 
   // Take Integrity off and start the hurt state. fromX, fromY: where the hit came from.
   h.applyDamage = (amount, fromX, fromY, blocked) => {
-    st.hp -= amount; st.hurtT = 30; st.iframes = true;
+    st.hp -= amount; st.hurtT = HERO.hurtIframes; st.iframes = true;
     h.invuln = st.hurtT; run.invuln = st.hurtT;
     h.flash = 8; run.damageTaken += amount;
     h.hp = st.hp; run.hp = st.hp;

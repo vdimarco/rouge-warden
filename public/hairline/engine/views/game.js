@@ -60,7 +60,7 @@ export const FOES = Object.freeze({
   side_a: { enemies: [{ type: 'killer_particle', x: 260, y: 150 }, { type: 'hot_carrier', x: 380, y: 110 }, { type: 'killer_particle', x: 470, y: 190 },
     { type: 'via_void', x: 560, y: 214 }] },
   side_b: { enemies: [{ type: 'via_void', x: 230, y: 214 }, { type: 'seu_strike', x: 330, y: 120 }, { type: 'hot_carrier', x: 450, y: 90 },
-    { type: 'killer_particle', x: 520, y: 160 }, { type: 'seu_strike', x: 560, y: 100 }] },
+    { type: 'killer_particle', x: 520, y: 160 }] },
   demo_side: { enemies: [
     { type: 'killer_particle', x: 318, y: 150, guardian: { key: 'demo_side', name: 'PARTICLE CLUSTER', adds: 'killer_particle' } },
     { type: 'via_void', x: 468, y: 214 }, { type: 'hot_carrier', x: 540, y: 120 }] },
@@ -457,12 +457,21 @@ export async function boot() {
     return !ui.blocking && cur !== null;
   }
 
+  const aimAt = { on: false, x: 0, y: 0 };
   // One tick of the room's game, then the view's hero follows it.
   function stepGame() {
     const v = views[cur], r = game.run;
     if (bot) { const b = bot.act(game); for (const k in b) keys[k] = b[k]; } else inputFromCore(core.input, keys);
     // A player's keys follow the screen in the solid room (game/hero.js keyAxes). The bot steers in floor axes.
     game.input.turn = !bot && cur === 'solid';
+    // A left click this tick: its point in room px. The solid room turns the floor, so it keeps the keys.
+    if (aimAt.on) {
+      aimAt.on = false;
+      if (!bot && cur !== 'solid') {
+        const v = views[cur], cx = cur === 'plan' ? 0 : Math.floor(v.camera.x), cy = cur === 'plan' ? 1 : Math.floor(v.camera.y);
+        game.input.aimX = aimAt.x + cx; game.input.aimY = aimAt.y + cy; game.input.aimAge = -1;
+      }
+    }
     // A print port takes the interact press when the hero stands on one. The supply switch needs it elsewhere.
     game.step(keys);
     if (r.status === 'playing') runTicks++;
@@ -520,6 +529,14 @@ export async function boot() {
   }, true);
   addEventListener('keyup', (e) => { if (e.code === 'Enter' && enterHeld) { enterHeld = false; core.input.setAction('jump', false); } });
   addEventListener('pointerdown', () => { if (!paused) anyKey = true; });
+  // Mouse aim: a left click on the picture is a point in the room. The next tick's attack swings toward it
+  // (game/hero.js startAttack). Frame px come from the canvas box, which CSS may scale.
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || (e.pointerType && e.pointerType !== 'mouse')) return;
+    const b = canvas.getBoundingClientRect();
+    if (!b.width || !b.height) return;
+    aimAt.x = (e.clientX - b.left) / b.width * W; aimAt.y = (e.clientY - b.top) / b.height * H; aimAt.on = true;
+  });
   addEventListener('blur', () => { if (full) { feed.release(core.input); touch.release(); } });
   let enterHeld = false;
 

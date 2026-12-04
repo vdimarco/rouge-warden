@@ -176,6 +176,19 @@ After round 9 the user said "cave story" again: the rooms did not yet read as Ca
 - Source: the look of Cave Story (Pixel, 2004), as for D25. The method is ours.
 - How it is checked: `side.test` (the ground and the ceiling: one outlined fill pillar to pillar, a seam every 16 px, lit lines, pits; rows 0 and 1 solid in each side room), `side.e2e` (the ground colours and seams by pixel, the ceiling at the top, the shape budget: 1397 of 1400), and the pictures in `refs/round10/`.
 
+### D27. Round 10: easier fights and mouse aim (user: "its too hard, combat is weird")
+The bot clears every side room, but the damage it takes adds up over the run: a novice bot took about 180 Integrity over the three side rooms, more than the hero's 100 and two 40 point flasks. A person plays worse than the bot. One cause of "weird" was found in the code: a left click swung the way the hero faced, not toward the cursor.
+- **Mouse aim.** A left click on the picture is a point in the room (`views/game.js` sets `game.input.aimX`, `aimY` and `aimAge`). An attack that starts within `HERO.aimTicks` (8) of the click swings toward it: left or right of the hero in the side view, up when the cursor is more than `HERO.aimUpPx` (24) above the hero's middle and more above than beside it. In the plan view the swing goes at the cursor. Held direction keys win over the cursor. The solid room keeps the keys (its floor is turned).
+- **A quick click counts.** `inputFromCore` counts a button that went down and up between two ticks for that one tick. Before, a click shorter than a frame did nothing.
+- **Enemy damage is about 30 percent lower** (`DAMAGE`): particle dash 9, carrier dart 10, SEU strike 11, void bead 7, void pit 8. The boss rows stay: the boss is the skill check (`game.bot.test`: the novice wins under half, the moderate bot 40 to 70 percent in the shipped room).
+- **Longer safety after a hit**: `HERO.hurtIframes` 40 (it was 30), so one burst cannot hit twice.
+- **Shorter lodge**: a lodged particle slows the hero to 0.7 for 90 ticks (it was 0.6 for 150).
+- **A taller side swing**: the box reaches `HERO.swingTop` (50) px above the feet (it was 40), so a low flier is hit.
+- **The guardian** has `GUARDIAN.hp` 5 times the health of its type (it was 8). TEST KEYS has four foes (one SEU strike less).
+- Kept: two flasks of 40. A third flask made the boss too easy for the novice and moderate bots.
+- Source: none fit; the numbers come from the bot runs. A person still has to time the side area (STATUS open item).
+- How it is checked: `game.hero.test` (the cursor turns the swing, up above the hero, keys win, a stale click is ignored, plan aim, the quick click), `game.bot.test` (all 37 checks), `play.e2e` (a real page click left of the hero turns the swing left), and a run of the three side rooms with the bot: a novice bot now takes about 80 Integrity over all three.
+
 ## Engine layering
 
 ```

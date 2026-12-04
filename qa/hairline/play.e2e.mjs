@@ -136,7 +136,23 @@ if (ONLY.includes('run')) {
     }, [x, to]);
   }
   const ha = await hatch(584, 'side_b');
-  ok(ha.door && ha.door.to === 'side_b' && ha.ok && ha.kills >= 1 && ha.foes === 5, 'run: the hatch leads to the second side room; the kills are kept', JSON.stringify(ha));
+  // Round 10: side_b has four foes (it had five).
+  ok(ha.door && ha.door.to === 'side_b' && ha.ok && ha.kills >= 1 && ha.foes === 4, 'run: the hatch leads to the second side room; the kills are kept', JSON.stringify(ha));
+  // Round 10 (user: "combat is weird"): a left click on the picture swings toward the cursor. Click left of the hero
+  // while it faces right, through the page's own mouse.
+  {
+    const at = await page.evaluate(() => {
+      const h = window.__hl, g = h.game, c = document.getElementById('screen').getBoundingClientRect();
+      h.views.side.spawnAt(330, 224); h.step(40); g.hero.ctrl.state.facing = 1; h.step(2);
+      const cam = h.views.side.camera, k = c.width / 480;
+      return { x: c.left + (g.hero.x - 70 - Math.floor(cam.x)) * k, y: c.top + (g.hero.cy - Math.floor(cam.y)) * k, facing: g.hero.facing };
+    });
+    // A quick click: down and up before the next tick. It still counts for that tick (core/input.js down).
+    await page.mouse.click(at.x, at.y);
+    const aim = await page.evaluate(() => { const h = window.__hl; h.step(1); return { facing: h.game.hero.facing, act: h.game.hero.act }; });
+    ok(at.facing === 1 && aim.facing === -1 && aim.act === 'attack', 'combat: a left click left of the hero turns the swing to the left', JSON.stringify({ at, aim }));
+    await page.evaluate(() => window.__hl.step(40));
+  }
   await shot(page, 'play_side_b');
   const hb = await hatch(584, 'demo_side');
   ok(hb.ok && hb.guardian && hb.guardian.hpMax > 200, 'run: the second hatch leads to the guardian room', JSON.stringify(hb));
