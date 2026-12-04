@@ -95,6 +95,8 @@ button { font: inherit; color: inherit; }
 .section-nav button.on { color: #07050f; background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 12px rgba(63,240,255,.42); }
 .section-nav a { color: var(--gold); border-color: rgba(255,207,74,.42); }
 .section-nav .all-games { color: var(--pink); border-color: rgba(255,63,164,.5); }
+/* Seven buttons need 783px at 12px side padding: in a window 900px wide or less, 8px keeps them on one row down to about 750px, so the sign stays short and the machine keeps its height. */
+@media (max-width: 900px) { .section-nav button, .section-nav a { padding-inline: 8px; } }
 .section-nav button:hover, .section-nav a:hover { color: #fff; border-color: rgba(255,255,255,.4); }
 
 @keyframes flick { 0%, 100% { opacity: 1; } 71% { opacity: 0.25; text-shadow: none; } 72% { opacity: 1; } 74% { opacity: 0.3; text-shadow: none; } 75% { opacity: 1; } }
@@ -359,9 +361,23 @@ button { font: inherit; color: inherit; }
 .gsw.scoreboard .board-when { font-size: 12px; }
 @media (max-width: 700px) {
   .gsw.scoreboard .board-controls { flex-wrap: wrap; row-gap: 6px; }
-  .gsw.scoreboard .board-sort { flex-wrap: wrap; max-width: 100%; }
+  /* The rank buttons and the search box share rows, so the search box fills the room after the last button and the sticky header stays one row shorter. */
+  .gsw.scoreboard .board-sort { display: contents; }
   .gsw.scoreboard .board-sort button { flex: 0 0 auto; }
-  .gsw.scoreboard .board-controls input { flex: 1 1 100%; width: auto; max-width: 100%; }
+  .gsw.scoreboard .board-controls input { flex: 1 1 120px; width: auto; min-width: 120px; max-width: 100%; }
+  /* On a phone the activity panel sits above the list, beside the status line, so the last row of tiles can scroll fully clear of the sticky header. */
+  .gsw.scoreboard .gsw-card { display: flex; flex-direction: column; }
+  .gsw.scoreboard .gsw-list, .gsw.scoreboard .board-empty { order: 1; }
+  .gsw.scoreboard .board-definitions { margin: 0 4px 10px; }
+}
+/* The header's title column shrinks and wraps, so the menu row never pushes the header wider than the board. */
+@media (max-width: 900px) {
+  .gsw.scoreboard .board-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .gsw.scoreboard .board-head h2 { white-space: normal; min-width: 0; }
+}
+/* On a phone the sign right above already reads COTTAGE ARCADE, and the menu row leaves the title no room, so the title stays for screen readers only. */
+@media (max-width: 430px) {
+  .gsw.scoreboard .board-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 </style>
 </head>
