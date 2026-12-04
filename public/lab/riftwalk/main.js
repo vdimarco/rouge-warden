@@ -308,7 +308,9 @@ function makePortal(place, index, zone) {
   const label = new THREE.Mesh(labelGeometry, new THREE.MeshBasicMaterial({ ...flat, opacity: 0 })); label.renderOrder = 20; label.frustumCulled = false; label.visible = false;
   // A storefront door carries a shop sign: a board 4 to 1, wider than the door, over the mist at the door's top.
   if (place.box) { const width = place.width * 1.3; label.scale.set(width, width / 4, 1); label.position.set(0, half.y + 0.2 + width / 8, 0.03); }
-  else { const width = Math.max(place.width * 1.5, 0.5), below = place.label === 'below'; label.scale.set(width, width / 6, 1); label.position.set(0, (below ? -1 : 1) * (half.y + MARGIN * 0.4 + width / 12), 0.01); }
+  // A frame's name is at least half a metre wide. A machine's is sized to its screen, so the small screens of a
+  // crowded wall (the Lab's panels) keep their names apart.
+  else { const width = place.frame || place.ring ? Math.max(place.width * 1.5, 0.5) : Math.max(place.width * 1.4, 0.28), below = place.label === 'below'; label.scale.set(width, width / 6, 1); label.position.set(0, (below ? -1 : 1) * (half.y + MARGIN * 0.4 + width / 12), 0.01); }
   // Names draw in a pass of their own, at the screen's full sharpness, over a retro look's small picture (LABEL_LAYER).
   label.layers.set(LABEL_LAYER); group.add(label);
   // The quad's own axes are the screen's: x along its width, y up it, z out of the glass.

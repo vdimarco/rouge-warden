@@ -109,3 +109,4 @@ Exact screens and readable names (the user: "make the labels readable in the PS1
 - [x] ASCII Scenes: 13 screens measured; the new portals' corners land within 1 to 6 px of the glass at 1600×900. The middle cabinet of the back wall was 10 cm off before.
 - [x] Lab: 9 screens measured (2 found, 7 read by hand), checked by eye on each screen's picture.
 - [x] `qa/lab/riftwalk.test.mjs`: screens may tilt back (up to 30°) with a square frame.
+- [x] The Lab's other monitors (the user: "add games to the other lab screens too"): six more screens measured the same way (wall-left, desk-wide, panel-grey, panel-dark, panel-red, side-white), 15 in all. Three tiny ones (a 5 cm desk readout, a 4 cm blue strip, a 9 cm gadget screen) are left out: a game cannot be read on them. A machine's name is sized to its screen (1.4 times its width, at least 28 cm), so the small panel screens keep their names apart.
