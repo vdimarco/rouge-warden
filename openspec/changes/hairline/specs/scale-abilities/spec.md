@@ -86,7 +86,22 @@ A new run SHALL start without the shrink skill. A print port SHALL be visible an
 - **THEN** it sheds two more foes once, and when it falls its print key lies on the floor where it fell
 
 ### Requirement: The staged descent (user direction, 2026-12-03)
-The first descent SHALL start at the hair (70 um) and dive without a cut to the 100 nm carrier, about 700 times on screen. The hero SHALL shrink to one pixel before the camera follows. Each hop SHALL pass five or more layers of real structure. The first viewing of a hop SHALL take 9 to 12 seconds in four phases: buildup (about 2.5 s), held beat (about 0.3 s), dive (about 5 s, speed on an exponential curve), arrival (about 2.5 s, a still wide view, a name card with the place and the scale, one chord, no attacks). The carrier sizes in `SCALE.md` SHALL stay.
+The first descent SHALL dive without a cut from the hair to the carrier. The hero SHALL shrink to one pixel before the camera follows. Each hop SHALL pass five or more layers of real structure. The first viewing of a hop SHALL play four phases in order: buildup, held beat, dive and arrival. The carrier sizes in `SCALE.md` SHALL stay.
+
+#### Scenario: Dive from the hair to the carrier
+- **WHEN** the player takes the first descent
+- **THEN** the view starts at the hair (70 um) and dives without a cut to the 100 nm carrier
+- **AND** the on-screen magnification is about 700 times
+- **AND** the hero shrinks to one pixel before the camera follows
+- **AND** the player sees five or more layers of real structure in each hop
+
+#### Scenario: Phase lengths
+- **WHEN** the player sees a hop for the first time
+- **THEN** the hop takes 9 to 12 seconds
+- **AND** the buildup takes about 2.5 seconds and the held beat about 0.3 seconds
+- **AND** the dive takes about 5 seconds, and its speed follows an exponential curve
+- **AND** the arrival takes about 2.5 seconds and shows a still wide view, a name card with the place and the scale, and one chord
+- **AND** no foe attacks during the arrival
 
 #### Scenario: First viewing
 - **WHEN** the player sees a hop for the first time

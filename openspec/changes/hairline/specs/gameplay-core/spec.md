@@ -321,12 +321,19 @@ The plan room SHALL have signal wiring on its floor, and port P2 SHALL need powe
 - **THEN** the lens uses the same control as the turn (the TURN or LENS button of 44 px or more next to pause, Q or R, or the left trigger)
 
 ### Requirement: Size by distance in the solid zone (round 15)
-In full play the stack of the solid room SHALL sleep until its core fits, and Latch-up SHALL not come out while it sleeps. A small loose core SHALL lie on the deck near the arrival pad. A held core SHALL keep the size it fills in the hero's sight: it moves along the hero's line of sight until it touches the stack or the edge of the deck, and it grows with the distance. A socket on the deck at the foot of the stack SHALL take a core of 24 to 32 px. Port P2 SHALL land on the Gate Deck, where a big core SHALL be made small (7 to 14 px) to sink a gate before the hero can reach the hatch down to the stack.
+In full play the stack of the solid room SHALL sleep until its core fits. Latch-up SHALL not come out while the stack sleeps. A small loose core SHALL lie on the deck near the arrival pad.
 
 #### Scenario: The stack sleeps
 - **WHEN** the hero arrives in the solid room through port P2 for the first time
 - **THEN** the game shows THE STACK SLEEPS. ITS CORE IS GONE, Latch-up is not there, a small pulsing cube lies on the deck near the pad, and a dark square socket lies at the foot of the stack
 - **AND** the stack looks dead: its glass and pad windows are dark with no glow, its plates are dull, and no light pools at its foot
+
+#### Scenario: The stack stays awake
+- **WHEN** the hero leaves the solid room and comes back, or dies and plays again
+- **THEN** the stack is awake and Latch-up is there
+
+### Requirement: Held core keeps its size in the sight (round 15)
+A held core SHALL keep the size it fills in the hero's sight. The core SHALL move along the hero's line of sight until it touches the stack or the edge of the deck. The core SHALL grow with the distance.
 
 #### Scenario: Lift the core
 - **WHEN** the hero stands beside the core and presses Q, R, the left trigger or LIFT
@@ -340,13 +347,19 @@ In full play the stack of the solid room SHALL sleep until its core fits, and La
 - **WHEN** the hero presses the button again with the core held
 - **THEN** the core stays where it is, at the size it has there; if it does not fit, the game says why and the hero can lift it again, with a new size in the sight
 
+#### Scenario: Touch, keys and pad
+- **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
+- **THEN** the core uses the same control as the turn (the button of 44 px or more next to pause reads LIFT, then DROP while the core is held; Q or R; the left trigger); the button hides once the stack is awake
+
+### Requirement: Stack socket takes a fitting core (round 15)
+A socket on the deck at the foot of the stack SHALL take a core of 24 to 32 px.
+
 #### Scenario: The stack wakes
 - **WHEN** the hero lets go of the core on the socket at a size from 24 to 32 px
 - **THEN** the stack takes the core, its glass glows cyan again, its plates are gold again, the socket lights cyan, the game shows THE STACK WAKES, and Latch-up comes out with its bar on the HUD
 
-#### Scenario: The stack stays awake
-- **WHEN** the hero leaves the solid room and comes back, or dies and plays again
-- **THEN** the stack is awake and Latch-up is there
+### Requirement: Gate Deck shrinks the core (round 15 c)
+Port P2 SHALL land on the Gate Deck. On the Gate Deck the hero SHALL make a big core small (7 to 14 px) to sink a gate. The hero SHALL not reach the hatch down to the stack before the gate sinks.
 
 #### Scenario: The gate is shut
 - **WHEN** the hero arrives through port P2
@@ -363,7 +376,3 @@ In full play the stack of the solid room SHALL sleep until its core fits, and La
 #### Scenario: The hatches
 - **WHEN** the hero stands on a hatch and presses E
 - **THEN** the room fades and the hero stands on the matching hatch of the other deck: down from the Gate Deck to the Stack Deck, and back up
-
-#### Scenario: Touch, keys and pad
-- **WHEN** the game runs on a phone in portrait or landscape, or with a keyboard or a pad
-- **THEN** the core uses the same control as the turn (the button of 44 px or more next to pause reads LIFT, then DROP while the core is held; Q or R; the left trigger); the button hides once the stack is awake
