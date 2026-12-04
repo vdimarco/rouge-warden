@@ -374,7 +374,8 @@ function show(portal, game) {
   if (portal.label.material.map) { portal.label.material.map.dispose(); portal.label.material.map = null; }
   portal.label.visible = !!game; portal.uniforms.uHasMap.value = 0;
   // A frame with no game (the end of the last page) is not there at all: a machine keeps its dark glass.
-  if (portal.frame) portal.group.visible = !!game;
+  if (portal.frame || portal.place.cabinet) portal.group.visible = !!game;
+  if (portal.cabinet) { portal.cabinet.visible = !!game; if (game) portal.cabinet.userData.paint(game.color); }   // a built cabinet follows its game
   if (!game) return;
   portal.uniforms.uColor.value.set(game.color); portal.label.material.map = (portal.place.box ? signTexture : labelTexture)(game.title, game.color, portal.look.font); portal.label.material.needsUpdate = true;
   if (game.art) artTexture(game.art, t => { if (portal.game !== game) return; portal.uniforms.uMap.value = t; portal.uniforms.uHasMap.value = 1; portal.uniforms.uAspect.value = (t.image.width || 1) / (t.image.height || 1); });
@@ -405,10 +406,14 @@ function banner(zone) {
 function fill(index) {
   const seatList = seatsIn(index), all = gamesIn(index);
   if (rolling(index) && all.length) { const n = all.length; seatList.forEach((seat, k) => { const game = all[(((visit.offset + k) % n) + n) % n]; if (portals[seat].game !== game) show(portals[seat], game); }); return; }
-  const games = assign(seatList, all, visit.page[index]);
+  // A short last page of built cabinets uses the middle cabinets, so the row stays centred before the visitor.
+  const per = seatList.length, left = all.length - visit.page[index] * per, off = room !== null && HALL.cabinets && left < per ? Math.floor((per - left) / 2) : 0;
+  const games = assign(seatList.slice(off), all.slice(visit.page[index] * per), 0);
   for (const seat of seatList) show(portals[seat], games.get(seat) || null);
 }
-function setPage(page) { const i = visit.zone, count = pagesIn(i); visit.page[i] = ((page % count) + count) % count; visit.aim = -1; fill(i); mark(); paint(); }
+function setPage(page) { const i = visit.zone, count = pagesIn(i); visit.page[i] = ((page % count) + count) % count; visit.aim = -1; fill(i);
+  if (room !== null && (HALL.frames || HALL.cabinets)) visit.sel = seatsIn(i).find(k => portals[k].game) ?? -1;   // the first game of the new page is picked
+  mark(); paint(); }
 // The buttons follow the zone the visitor stands in.
 function mark() {
   const zone = ZONES[visit.zone], count = pagesIn(visit.zone);
@@ -441,37 +446,64 @@ function clearPlaces() {
 // trims, a kick plate and a coin door with two glowing slots. Two lights light them; the splats keep their own light.
 let props = [];
 const box3 = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const WOOD = '#8b5a33', TRIM = '#5a3720', DARK = '#16100c';
 // The ground under a point: a ray down into the world, or the floor at y = 0 with no world (and kept near it).
 function groundAt(x, z) {
   if (!hall) return 0; const ray = new THREE.Raycaster(new THREE.Vector3(x, HALL.eye + 2, z), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObject(hall, false)[0];
   return h ? clamp(h.point.y, -0.6, 0.6) : 0;
 }
-function cabinetMesh(color) {
-  const C = CABINET, w = C.width, d = C.depth, s = C.screen, g = new THREE.Group(), lit = new THREE.Color(color);
+// Each world builds its cabinets in its own style: meadow wood, temple bronze, Great Wall lacquer, a chrome diner.
+const CABINET_STYLES = {
+  cottage: { body: '#8b5a33', trim: '#5a3720', dark: '#16100c', light: '#fff1dc' },
+  action: { body: '#3b2a1b', trim: '#c08a3e', dark: '#120c08', light: '#ffe7c2' },
+  strategy: { body: '#8e211b', trim: '#c9a14a', dark: '#1a0d0a', light: '#ffe2c4' },
+  gta: { body: '#ece5d8', trim: '#aab4bc', dark: '#1b1d22', light: '#fff6ea' },
+};
+// A soft round pool of light, for the glow a cabinet's screen throws on the floor in front of it.
+let poolTexture = null;
+function pool() {
+  if (poolTexture) return poolTexture; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return (poolTexture = new THREE.CanvasTexture(c));
+}
+// A cabinet: a body, a leaning screen housing with a dark bezel, a control deck with a stick and two buttons, a lit
+// marquee, side panels with a stripe, a kick plate, a coin door with two glowing slots, and a pool of light on the
+// floor. The parts lit in the game's colour change with the game (userData.paint), and the marquee brightens on the
+// cabinet the visitor picks (userData.hot).
+function cabinetMesh(style) {
+  const C = CABINET, w = C.width, d = C.depth, s = C.screen, g = new THREE.Group();
   const mat = c => new THREE.MeshLambertMaterial({ color: c }), part = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
-  const wood = mat(WOOD), trim = mat(TRIM), dark = mat(DARK);
-  part(box3(w, 0.92, d - 0.05), wood, 0, 0.46, -0.025);                                   // the body
-  part(box3(w, 0.08, d), dark, 0, 0.04, 0);                                                // the kick plate
+  const body = mat(style.body), trim = mat(style.trim), dark = mat(style.dark);
+  const lit = new THREE.MeshBasicMaterial({ color: '#ffffff' }), face = new THREE.MeshBasicMaterial({ color: '#ffffff' }), stripe = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const glow = new THREE.MeshBasicMaterial({ map: pool(), color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+  part(box3(w, 0.92, d - 0.05), body, 0, 0.46, -0.025);                                    // the body
+  part(box3(w + 0.01, 0.08, d), dark, 0, 0.04, 0);                                         // the kick plate
   part(box3(w - 0.02, 0.07, 0.3), dark, 0, 0.97, 0.16, -0.32);                             // the control deck
-  part(box3(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: lit }), -0.1, 1.02, 0.17);   // a joystick ball and a button
-  part(box3(0.05, 0.02, 0.05), new THREE.MeshBasicMaterial({ color: '#f4e9d0' }), 0.09, 1.0, 0.18);
-  part(box3(w, 0.64, 0.36), wood, 0, 1.34, -0.08);                                         // the screen housing
+  part(new THREE.SphereGeometry(0.03, 10, 8), lit, -0.11, 1.04, 0.17);                     // the stick's ball, its shaft, two buttons
+  part(box3(0.012, 0.05, 0.012), dark, -0.11, 1.0, 0.17);
+  for (const x of [0.05, 0.12]) part(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 12), x > 0.1 ? lit : mat('#f4e9d0'), x, 1.0, 0.18, -0.32);
+  part(box3(w, 0.64, 0.36), body, 0, 1.34, -0.08);                                         // the screen housing
   part(box3(s.width + 0.06, s.height + 0.06, 0.03), dark, 0, s.y, s.z - 0.025, -s.lean);    // the bezel behind the glass
-  part(box3(w, 0.2, 0.44), trim, 0, C.height - 0.1, -0.03);                                 // the marquee box
-  const glow = lit.clone().lerp(new THREE.Color('#fff4d6'), 0.25);
-  part(box3(w - 0.06, 0.13, 0.01), new THREE.MeshBasicMaterial({ color: glow }), 0, C.height - 0.1, 0.195);   // its lit face
-  for (const x of [-1, 1]) part(box3(0.03, C.height, d + 0.02), trim, x * (w / 2 + 0.012), C.height / 2, 0);   // side trims
+  part(box3(w + 0.02, 0.22, 0.46), trim, 0, C.height - 0.11, -0.03);                        // the marquee box and its lit face
+  part(box3(w - 0.06, 0.14, 0.01), face, 0, C.height - 0.11, 0.2);
+  for (const x of [-1, 1]) {
+    part(box3(0.03, C.height, d + 0.02), trim, x * (w / 2 + 0.012), C.height / 2, 0);       // side panels, with a stripe of the game's colour
+    part(box3(0.006, 0.9, 0.05), stripe, x * (w / 2 + 0.03), 0.95, 0.12);
+  }
   part(box3(0.18, 0.22, 0.012), dark, 0, 0.52, 0.226);                                     // the coin door
   for (const x of [-0.04, 0.04]) part(box3(0.025, 0.05, 0.012), new THREE.MeshBasicMaterial({ color: '#ffb347' }), x, 0.56, 0.234);
+  const floor = part(new THREE.PlaneGeometry(1.3, 1.0), glow, 0, 0.012, 0.55, -Math.PI / 2); floor.renderOrder = 2;
+  const base = new THREE.Color(), warm = new THREE.Color('#fff4d6');
+  g.userData.paint = color => { base.set(color); lit.color.copy(base); stripe.color.copy(base); glow.color.copy(base); face.color.copy(base).lerp(warm, 0.25); };
+  g.userData.hot = k => { face.color.copy(base).lerp(warm, 0.25).multiplyScalar(0.8 + 0.45 * k); glow.opacity = 0.45 + 0.35 * k; };
   return g;
 }
 function buildCabinets() {
-  if (!HALL.cabinets) return; const zone = ZONES[room];
-  const amb = new THREE.AmbientLight('#fff1dc', 1.5), sun = new THREE.DirectionalLight('#ffe2b5', 1.8); sun.position.set(2, 6, 4); scene.add(amb, sun); props.push(amb, sun);
+  if (!HALL.cabinets) return; const zone = ZONES[room], style = CABINET_STYLES[zone.id] || CABINET_STYLES.cottage;
+  const amb = new THREE.AmbientLight(style.light, 1.5), sun = new THREE.DirectionalLight('#ffe2b5', 1.8); sun.position.set(2, 6, 4); scene.add(amb, sun); props.push(amb, sun);
   SCREENS.forEach((s, i) => {
-    const c = s.cabinet, m = cabinetMesh(portals[i]?.game?.color || zone.color), toward = [-Math.sin(c.heading), Math.cos(c.heading)];
+    const c = s.cabinet, m = cabinetMesh(style), toward = [-Math.sin(c.heading), Math.cos(c.heading)], p = portals[i];
     m.position.set(c.at[0], c.ground, c.at[2]); m.rotation.y = Math.atan2(toward[0], toward[1]); scene.add(m); props.push(m);
+    p.cabinet = m; m.visible = !!p.game; if (p.game) m.userData.paint(p.game.color);
   });
 }
 function buildHall() {
@@ -491,7 +523,7 @@ function buildRoom(index, keep = false) {
   // A scenery room has no machines: its games hang as floating frames, one for each game, in a grid that fits the view,
   // or (hall.cabinets) stand on wooden cabinets built into the world, each on the ground under it.
   HALL = { eye: data.hall.eye ?? data.hall.ground, reach: data.hall.reach ?? 1, frames: !!data.hall.frames, cabinets: !!data.hall.cabinets, floors: data.floors || null };
-  SCREENS = (HALL.frames ? frameGrid(gamesIn(index).length, HALL.eye, view()) : HALL.cabinets ? cabinetArc(Math.min(10, gamesIn(index).length), view()).map(s => { const y = groundAt(s.cabinet.at[0], s.cabinet.at[2]); return { ...s, centre: [s.centre[0], s.centre[1] + y, s.centre[2]], cabinet: { ...s.cabinet, ground: y } }; }) : data.screens).map(s => ({ ...s, zone: zone.id }));
+  SCREENS = (HALL.frames ? frameGrid(gamesIn(index).length, HALL.eye, view()) : HALL.cabinets ? cabinetArc(Math.min(8, gamesIn(index).length), view()).map(s => { const y = groundAt(s.cabinet.at[0], s.cabinet.at[2]); return { ...s, centre: [s.centre[0], s.centre[1] + y, s.centre[2]], cabinet: { ...s.cabinet, ground: y } }; }) : data.screens).map(s => ({ ...s, zone: zone.id }));
   CONSOLE = SCREENS.findIndex(s => s.console);
   const exit = data.exit ? (e => ({ ...e, heading: Math.atan2(e.centre[0], -e.centre[2]), distance: Math.hypot(e.centre[0], e.centre[2]) }))(ringPlace(data.exit)) : exitRing(SCREENS);
   PLACES = SCREENS.concat([exit]); camera.position.set(0, HALL.eye, 0);
@@ -784,7 +816,7 @@ function tick(now) {
   // A touch screen has no pointer to rest on a rim, so the door in the middle of the view opens by itself: the place
   // where the rift gives way goes slowly round its rim.
   if (touch) portals.forEach((p, i) => { if (!p.door) return; p.touch = !reduced && visit.phase === 'hall' && i === visit.aim ? 0.85 : 0; if (p.touch) { const h = p.uniforms.uHalf.value; p.uniforms.uPoint.value.set(Math.cos(time * 0.55) * h.x, Math.sin(time * 0.55) * h.y); } });
-  portals.forEach((p, i) => { p.uniforms.uTime.value = time; p.uniforms.uTouch.value += (p.touch - p.uniforms.uTouch.value) * Math.min(1, dt * 7); p.uniforms.uHot.value += ((i === visit.aim ? 1 : 0) - p.uniforms.uHot.value) * Math.min(1, dt * 10); p.uniforms.uFlow.value += ((!reduced && (i === hover || (touch && i === visit.aim)) ? 1 : 0) - p.uniforms.uFlow.value) * Math.min(1, dt * 5); p.label.material.opacity = p.lit * (p.place.box ? 0.9 + 0.1 * p.uniforms.uHot.value : 0.8 + 0.2 * p.uniforms.uHot.value); /* every game is named, the one in view brightest */ if (p.frame && !reduced) p.group.position.y = p.base + 0.035 * Math.sin(time * 0.7 + p.uniforms.uSeed.value * 6.283); });
+  portals.forEach((p, i) => { p.uniforms.uTime.value = time; p.uniforms.uTouch.value += (p.touch - p.uniforms.uTouch.value) * Math.min(1, dt * 7); p.uniforms.uHot.value += ((i === visit.aim ? 1 : 0) - p.uniforms.uHot.value) * Math.min(1, dt * 10); p.uniforms.uFlow.value += ((!reduced && (i === hover || (touch && i === visit.aim)) ? 1 : 0) - p.uniforms.uFlow.value) * Math.min(1, dt * 5); p.label.material.opacity = p.lit * (p.place.box ? 0.9 + 0.1 * p.uniforms.uHot.value : 0.8 + 0.2 * p.uniforms.uHot.value); /* every game is named, the one in view brightest */ if (p.cabinet) p.cabinet.userData.hot(p.uniforms.uHot.value); if (p.frame && !reduced) p.group.position.y = p.base + 0.035 * Math.sin(time * 0.7 + p.uniforms.uSeed.value * 6.283); });
   stepPreview(now); try { stepLive(); } catch (error) { console.error(error); LIVE.on = false; endLive(); }
   // The world (in the chosen look), then the names over it at full sharpness, so a retro look never blurs a title.
   camera.layers.set(0); retro.draw(scene, camera);

@@ -100,8 +100,9 @@ assert(GAMES.length >= 40, 'switch.js lists the games: ' + GAMES.length);
       // a wide screen, every game on one, and the way out behind the visitor.
       assert.deepEqual(room.screens, []);
       for (const [name, view] of Object.entries(VIEWS)) {
-        const S = cabinetArc(games.length, view), T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect);
-        assert.equal(S.length, games.length, zone.id + ' ' + name + ': a cabinet for each game'); assert.deepEqual(roomSeats(S), S.map((c, k) => k));
+        const S = cabinetArc(Math.min(8, games.length), view), T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect);
+        assert.equal(S.length, Math.min(8, games.length), zone.id + ' ' + name + ': a cabinet for each game, eight to a page');
+        { const count = pages(games.length, S.length), shown = []; for (let page = 0; page < count; page++) for (const [, g] of assign(roomSeats(S), games, page)) shown.push(g.id); assert.deepEqual(shown, games.map(g => g.id), zone.id + ': every game is on a cabinet, page by page'); } assert.deepEqual(roomSeats(S), S.map((c, k) => k));
         S.forEach((c, k) => {
           assert(c.normal[0] * c.centre[0] + c.normal[2] * c.centre[2] < 0, zone.id + ': a cabinet faces the visitor');
           if (k) { const a = S[k - 1].cabinet.at, b = c.cabinet.at; assert(Math.hypot(a[0] - b[0], a[2] - b[2]) > CABINET.width + CABINET.gap * 0.5, zone.id + ': cabinets stand apart'); }
