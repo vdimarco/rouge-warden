@@ -1,1 +1,391 @@
-{"note":"A scenery room: a world with no arcade machines of its own. The page hangs one floating portal frame for each game in a ring around the visitor. hall holds Marble's metric_scale_factor (scale) and ground_plane_offset (ground).","hall":{"scale":2.2473989,"ground":1.349822,"frames":true},"screens":[]}
+{
+ "note": "An arcade room from the Marble API (y down, so the mesh turns half a turn about x; hall holds Marble metric_scale_factor as scale and ground_plane_offset as ground). Its cabinets are real: screens are the upper screen of each cabinet, measured by raycasting the splats (?probe, see design.md of the riftwalk-screens change). seat is the order the zone games take, from the middle of the back wall clockwise. With fewer games than cabinets the games repeat. The visitor arrives facing the back wall; the way out is a portal in the left arch behind them.",
+ "hall": {
+  "scale": 2.2473989,
+  "ground": 1.349822
+ },
+ "start": {
+  "x": 0,
+  "z": 0.6,
+  "facing": 3.1416
+ },
+ "exit": {
+  "centre": [
+   -1.1,
+   1.3,
+   -5.3
+  ],
+  "normal": [
+   0,
+   0,
+   1
+  ],
+  "radius": 0.45
+ },
+ "screens": [
+  {
+   "id": "back-2",
+   "centre": [
+    0.0141,
+    1.7504,
+    4.3096
+   ],
+   "right": [
+    -0.996,
+    -0.002,
+    -0.0898
+   ],
+   "up": [
+    0.0028,
+    0.9986,
+    -0.0532
+   ],
+   "normal": [
+    0.0898,
+    -0.0532,
+    -0.9945
+   ],
+   "width": 0.528,
+   "height": 0.4231,
+   "heading": 3.1383,
+   "distance": 4.3097,
+   "seat": 0
+  },
+  {
+   "id": "back-3",
+   "centre": [
+    -1.052,
+    1.757,
+    4.3232
+   ],
+   "right": [
+    -0.9995,
+    0.028,
+    -0.0137
+   ],
+   "up": [
+    0.0309,
+    0.9449,
+    -0.3258
+   ],
+   "normal": [
+    0.0039,
+    -0.326,
+    -0.9453
+   ],
+   "width": 0.5194,
+   "height": 0.4324,
+   "heading": -2.9029,
+   "distance": 4.4494,
+   "seat": 1
+  },
+  {
+   "id": "left-1",
+   "centre": [
+    -2.7628,
+    1.7171,
+    2.23
+   ],
+   "right": [
+    -0.085,
+    -0.0316,
+    -0.9959
+   ],
+   "up": [
+    0.3314,
+    0.9417,
+    -0.0581
+   ],
+   "normal": [
+    0.9396,
+    -0.335,
+    -0.0696
+   ],
+   "width": 0.4854,
+   "height": 0.4287,
+   "heading": -2.2499,
+   "distance": 3.5505,
+   "seat": 2
+  },
+  {
+   "id": "left-2",
+   "centre": [
+    -2.8308,
+    1.7257,
+    1.1632
+   ],
+   "right": [
+    -0.0253,
+    0.0069,
+    -0.9997
+   ],
+   "up": [
+    0.2135,
+    0.9769,
+    0.0014
+   ],
+   "normal": [
+    0.9766,
+    -0.2134,
+    -0.0262
+   ],
+   "width": 0.5284,
+   "height": 0.4243,
+   "heading": -1.9607,
+   "distance": 3.0605,
+   "seat": 3
+  },
+  {
+   "id": "left-4",
+   "centre": [
+    -2.8732,
+    1.735,
+    0.1002
+   ],
+   "right": [
+    -0.1394,
+    0.0278,
+    -0.9898
+   ],
+   "up": [
+    0.1981,
+    0.9802,
+    -0.0003
+   ],
+   "normal": [
+    0.9702,
+    -0.1961,
+    -0.1422
+   ],
+   "width": 0.5457,
+   "height": 0.4299,
+   "heading": -1.6057,
+   "distance": 2.8749,
+   "seat": 4
+  },
+  {
+   "id": "left-5",
+   "centre": [
+    -2.9048,
+    1.739,
+    -0.9685
+   ],
+   "right": [
+    0.0359,
+    0.042,
+    -0.9985
+   ],
+   "up": [
+    0.2431,
+    0.9687,
+    0.0495
+   ],
+   "normal": [
+    0.9693,
+    -0.2445,
+    0.0245
+   ],
+   "width": 0.5207,
+   "height": 0.439,
+   "heading": -1.249,
+   "distance": 3.062,
+   "seat": 5
+  },
+  {
+   "id": "left-6",
+   "centre": [
+    -2.891,
+    1.7456,
+    -2.0181
+   ],
+   "right": [
+    -0.0274,
+    0.0046,
+    -0.9996
+   ],
+   "up": [
+    0.0703,
+    0.9975,
+    0.0027
+   ],
+   "normal": [
+    0.9972,
+    -0.0702,
+    -0.0277
+   ],
+   "width": 0.5146,
+   "height": 0.4303,
+   "heading": -0.9614,
+   "distance": 3.5256,
+   "seat": 6
+  },
+  {
+   "id": "left-7",
+   "centre": [
+    -2.8066,
+    1.7389,
+    -3.0516
+   ],
+   "right": [
+    0.1463,
+    -0.0273,
+    -0.9889
+   ],
+   "up": [
+    0.0542,
+    0.9983,
+    -0.0196
+   ],
+   "normal": [
+    0.9878,
+    -0.0507,
+    0.1475
+   ],
+   "width": 0.4351,
+   "height": 0.428,
+   "heading": -0.7436,
+   "distance": 4.146,
+   "seat": 7
+  },
+  {
+   "id": "right-1",
+   "centre": [
+    2.8971,
+    1.7354,
+    -2.7392
+   ],
+   "right": [
+    0.0538,
+    -0.0589,
+    0.9968
+   ],
+   "up": [
+    -0.1965,
+    0.9781,
+    0.0684
+   ],
+   "normal": [
+    -0.979,
+    -0.1996,
+    0.041
+   ],
+   "width": 0.4963,
+   "height": 0.4271,
+   "heading": 0.8134,
+   "distance": 3.9871,
+   "seat": 8
+  },
+  {
+   "id": "right-2",
+   "centre": [
+    2.9549,
+    1.7315,
+    -1.6627
+   ],
+   "right": [
+    0.0257,
+    -0.0747,
+    0.9969
+   ],
+   "up": [
+    -0.3002,
+    0.9506,
+    0.079
+   ],
+   "normal": [
+    -0.9535,
+    -0.3013,
+    0.002
+   ],
+   "width": 0.5065,
+   "height": 0.4361,
+   "heading": 1.0583,
+   "distance": 3.3906,
+   "seat": 9
+  },
+  {
+   "id": "right-3",
+   "centre": [
+    2.8989,
+    1.7263,
+    0.1536
+   ],
+   "right": [
+    -0.1104,
+    -0.0308,
+    0.9934
+   ],
+   "up": [
+    -0.2437,
+    0.9698,
+    0.003
+   ],
+   "normal": [
+    -0.9635,
+    -0.2418,
+    -0.1146
+   ],
+   "width": 0.5323,
+   "height": 0.4201,
+   "heading": 1.6237,
+   "distance": 2.9029,
+   "seat": 10
+  },
+  {
+   "id": "right-4",
+   "centre": [
+    2.8434,
+    1.7211,
+    2.8799
+   ],
+   "right": [
+    -0.3543,
+    0.0194,
+    0.9349
+   ],
+   "up": [
+    -0.3828,
+    0.9091,
+    -0.164
+   ],
+   "normal": [
+    -0.8532,
+    -0.416,
+    -0.3146
+   ],
+   "width": 0.4412,
+   "height": 0.4369,
+   "heading": 2.3626,
+   "distance": 4.047,
+   "seat": 11
+  },
+  {
+   "id": "back-1",
+   "centre": [
+    1.0732,
+    1.7506,
+    4.2742
+   ],
+   "right": [
+    -0.9988,
+    0.0017,
+    0.0497
+   ],
+   "up": [
+    -0.0117,
+    0.9636,
+    -0.2671
+   ],
+   "normal": [
+    -0.0483,
+    -0.2674,
+    -0.9624
+   ],
+   "width": 0.5164,
+   "height": 0.4257,
+   "heading": 2.8956,
+   "distance": 4.4069,
+   "seat": 12
+  }
+ ]
+}

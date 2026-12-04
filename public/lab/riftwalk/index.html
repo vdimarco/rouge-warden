@@ -16,6 +16,9 @@
   @media (max-width: 359px) { .labbar > * { padding-left: 8px; padding-right: 8px; } }
 
 #sound[aria-pressed="false"] { text-decoration: line-through; opacity: 0.6; }
+/* On a touch screen each top-bar control takes taps over a 44 px tall area, though it draws 30 px tall. */
+@media (pointer: coarse) { .labbar > * { position: relative; } .labbar > *::after { content: ""; position: absolute; inset: -7px -2px; } }
+@media (pointer: coarse) and (max-width: 380px) { .labbar > *::after { inset: -8px -2px; } }
 
 /* The loading screen: a still of the alley, the title in neon, a line that says what loads, and a bar. It covers the
    view until the first, small file of the alley is drawn, and then fades. */
@@ -85,10 +88,14 @@
   .card button:disabled { opacity: 0.5; cursor: default; }
   /* Every game as a plain link: read by screen readers always, and shown to everyone when 3D graphics are missing. */
   .list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .list.shown { position: fixed; inset: calc(var(--sat) + 56px) 0 0 0; width: auto; height: auto; overflow: auto; clip-path: none; white-space: normal; padding: 8px 20px 40px; z-index: 7; background: #0a0612; }
+  /* A keyboard visitor who tabs into the list sees it: it opens over the view while it holds the focus. */
+  .list.shown, .list:focus-within { position: fixed; inset: calc(var(--sat) + 56px) 0 0 0; width: auto; height: auto; overflow: auto; clip-path: none; white-space: normal; padding: 8px 20px 40px; z-index: 7; background: #0a0612; }
   .list h2 { font: 700 20px/1.2 var(--title); color: var(--gold); margin: 18px 0 6px; }
-  .list ul { margin: 0; padding-left: 20px; } .list li { margin: 6px 0; } .list a { color: var(--ink); }
-  @media (max-width: 430px) { .target b { font-size: 18px; } .keys { gap: 7px; } .keys button { padding: 0 12px; } }
+  .list ul { margin: 0; padding-left: 20px; } .list li { margin: 6px 0; } .list a { color: var(--ink); } .list a:focus-visible { outline: 2px solid var(--zone, var(--gold)); outline-offset: 3px; border-radius: 3px; }
+  .keys button { white-space: nowrap; }
+  @media (max-width: 430px) { .target b { font-size: 18px; } .keys { gap: 6px; } .keys button { padding: 0 11px; min-width: 48px; font-size: 16px; } .keys button.go { min-width: 84px; } }
+  @media (max-width: 380px) { .labbar > * { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
+  @media (max-width: 360px) { .keys { gap: 4px; } .keys button { padding: 0 8px; min-width: 44px; } .keys button.go { min-width: 64px; } }
   /* A short window: the card is one compact block, so it stays under the portal in front. */
   @media (max-height: 640px) { .target { bottom: calc(var(--sab) + 76px); padding: 6px 14px 7px; } .target b { font-size: 17px; } .target span { font-size: 13px; } .target i { display: none; } }
   @media (prefers-reduced-motion: reduce) { .flash { transition: none; } }

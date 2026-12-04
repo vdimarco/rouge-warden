@@ -36,7 +36,9 @@ const SHOT_RADIUS = 2;
 const SHOT_LIFE = 4;         // s
 const POISE_REGEN = COMBAT.breachDecay;   // per s, after POISE_REGEN_DELAY without a hit
 const POISE_REGEN_DELAY = 1.0;
-const COUNTER_WINDOW = 0.7;               // s after a hit in which def.counterReach applies
+const SEPARATE_REACH = 0.75;               // two enemies push apart while their centres are nearer than this x their mean width
+const SEPARATE_SPEED = 90;                 // px/s at full overlap, shared between the two
+const COUNTER_WINDOW = 0.7;              // s after a hit in which def.counterReach applies
 const ELITE_ENRAGE_COOLDOWN = 0.6;        // cooldown multiplier below COMBAT.eliteBurstAt of max HP
 const MELEE_NEAR_X = 56, MELEE_NEAR_Y = 28; // px: a melee enemy this close has first claim on a free token
 const WADE_HOP = 250;                     // px/s: a ground enemy chasing through water jumps out of the pit
@@ -238,6 +240,41 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     return room.solidCell(tx, ty) || room.onewayCell(tx, ty);
   }
   function wallAhead(i, dir) { return actors.onWall(actorId[i], dir, room, solids); }
+
+  /** Can i be pushed sideways? Not dead, fixed, frozen or hit back; a walker never off a ledge. */
+  function pushable(i, dir) {
+    if (!alive[i] || frozen[i] || state[i] === AI.DEAD || state[i] === AI.HURT || state[i] === AI.STAGGER || defs[i].fixed) return false;
+    return defs[i].flying || !grounded[i] || groundAhead(i, dir);
+  }
+
+  /**
+   * Gamedev cheatsheet (steering, separation): two enemies whose bodies overlap by more than a
+   * quarter of their width push apart, harder the deeper, so a crowd reads as several bodies and
+   * never stacks on one spot. Moves go through moveX, so walls still stop them.
+   */
+  function separate(dt) {
+    const n = ai.count;
+    for (let i = 0; i < n; i++) {
+      if (!alive[i] || state[i] === AI.DEAD) continue;
+      const ai_ = actorId[i];
+      for (let j = i + 1; j < n; j++) {
+        if (!alive[j] || state[j] === AI.DEAD) continue;
+        const aj = actorId[j];
+        const dy = cy(i) - cy(j), hh = (actors.h[ai_] + actors.h[aj]) * 0.5;
+        if (dy > hh || dy < -hh) continue;
+        const reach = (actors.w[ai_] + actors.w[aj]) * 0.5 * SEPARATE_REACH;
+        let dx = cx(i) - cx(j);
+        if (dx >= reach || dx <= -reach) continue;
+        if (dx === 0) dx = (i & 1) ? 0.01 : -0.01;                       // same spot: split by slot
+        const dir = dx > 0 ? 1 : -1;
+        const push = SEPARATE_SPEED * (1 - Math.abs(dx) / reach) * dt;
+        const pi = pushable(i, dir), pj = pushable(j, -dir);
+        const share = pi && pj ? 0.5 : 1;
+        if (pi) { actors.moveX(ai_, dir * push * share, room, solids); bx[i] = actors.x[ai_]; }
+        if (pj) { actors.moveX(aj, -dir * push * share, room, solids); bx[j] = actors.x[aj]; }
+      }
+    }
+  }
   /** Water at the feet row or one tile below, under the leading foot: a pit a ground enemy may wade. */
   function waterAhead(i, dir) {
     const a = actorId[i];
@@ -301,6 +338,7 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   // --- hits on the target ------------------------------------------------------------------
   /** An attack of `ownerEntity` touched the target at (x, y). Returns false when it was dodged or parried. */
   function hitTarget(ownerEntity, atk, mul, dirX, x, y) {
+    if (luring) { ai.gear.decoyHit(x, y); return true; }     // lane ITEMS2: the holo decoy takes it
     const amount = atk.damage * mul;
     let landed = true;
     if (combat && combat.projectileHit && playerId >= 0) landed = combat.projectileHit(ownerEntity, playerId, atk.hit, x, y, dirX) === 1;
@@ -323,10 +361,11 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
   }
   function killShot(s) { sAlive[s] = 0; sAtk[s] = null; ai.shots.active--; }
 
-  function stepShots(dt) {
+  function stepShots(tickDt) {
     const n = ai.shots.count;
     for (let s = 0; s < n; s++) {
       if (!sAlive[s]) continue;
+      const dt = ai.gear ? tickDt * ai.gear.timeScale(sx[s], sy[s], 1, -1) : tickDt;   // lane ITEMS2: the stasis field
       sLife[s] -= dt;
       if (sLife[s] <= 0) { killShot(s); continue; }
       const x0 = sx[s], y0 = sy[s], x1 = x0 + svx[s] * dt, y1 = y0 + svy[s] * dt;
@@ -334,6 +373,11 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
       const wallT = wall ? room.hitT : 2;
       const wx = ray[0], wy = ray[1];
       let t = -1;
+      if (ai.gear && ai.gear.lureAt(x0, y0)) {                 // lane ITEMS2: a bolt that meets the decoy ends there
+        const L = ai.gear.lureRect;
+        const u = segmentRect(x0, y0, x1, y1, L[0] - SHOT_RADIUS, L[1] - SHOT_RADIUS, L[2] + 2 * SHOT_RADIUS, L[3] + 2 * SHOT_RADIUS);
+        if (u >= 0 && u <= wallT) { ai.gear.decoyHit(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u); killShot(s); continue; }
+      }
       if (tgtAlive) t = segmentRect(x0, y0, x1, y1, tgt[0] - SHOT_RADIUS, tgt[1] - SHOT_RADIUS, tgt[2] + 2 * SHOT_RADIUS, tgt[3] + 2 * SHOT_RADIUS);
       if (t >= 0 && t <= wallT) {
         const hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t;
@@ -737,8 +781,27 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
     return -1;
   }
 
+  // lane ITEMS2: the real target kept while an enemy is updated against the decoy.
+  const keep = new tgt.constructor(4);
+  let luring = false;
+
   const ai = {
     capacity: cap,
+    /** Lane ITEMS2: game/gear.js (time scale and the decoy), or null. */
+    gear: null,
+    /** Lane ITEMS2: destroy enemy bullets within r of (x, y); onCut(ownerEntity) per bullet. Returns the count. */
+    cutShots(x, y, r, onCut) {
+      let n = 0;
+      for (let s = 0; s < ai.shots.count; s++) {
+        if (!sAlive[s] || (sx[s] - x) * (sx[s] - x) + (sy[s] - y) * (sy[s] - y) > r * r) continue;
+        if (onCut) onCut(sOwner[s]);
+        if (vfx) vfx.hitSpark(sx[s], sy[s], -svx[s], -svy[s], 1);
+        killShot(s); n++;
+      }
+      return n;
+    },
+    /** Lane ITEMS2, tests and the card demos: fire one bullet of attack `atk` from (x, y). */
+    shootAt(owner, x, y, vx, vy, atk) { return spawnShot(owner, x, y, vx, vy, atk, 1); },
     /** High-water mark: slots 0..count-1 may be alive. */
     count: 0,
     aliveCount: 0,
@@ -882,13 +945,24 @@ export function createAI(world, tiles, spatial, combat, bus, opts) {
         const i = start + k < n ? start + k : start + k - n;
         if (!alive[i]) continue;
         if (flash[i] > 0) flash[i]--;           // the flash is real time: it ends during a hitstop too
-        const edt = clock ? clock.dtFor(TIMEGROUP.ENEMY, eid[i]) : dt;
-        if (edt > 0) { frozen[i] = 0; updateOne(i, edt); }
+        let edt = clock ? clock.dtFor(TIMEGROUP.ENEMY, eid[i]) : dt;
+        const g = ai.gear;
+        if (g && edt > 0) edt *= g.timeScale(cx(i), cy(i), 0, eid[i]);   // lane ITEMS2: stasis, tether
+        if (edt > 0) {
+          frozen[i] = 0;
+          if (g && state[i] !== AI.DEAD && g.lureAt(cx(i), cy(i))) {     // lane ITEMS2: this one sees the decoy instead
+            keep.set(tgt); const was = tgtAlive;
+            tgt.set(g.lureRect); tgtAlive = true; luring = true;
+            updateOne(i, edt);
+            luring = false; tgt.set(keep); tgtAlive = was;
+          } else updateOne(i, edt);
+        }
         else { frozen[i] = 1; prevX[i] = bx[i]; prevY[i] = by[i]; }
         const s = state[i];
         if (alive[i] && s !== AI.IDLE && s !== AI.PATROL && s !== AI.DEAD) aggro++;
       }
       ai.aggroCount = aggro;
+      separate(dt);
       stepShots(dt);
     },
 

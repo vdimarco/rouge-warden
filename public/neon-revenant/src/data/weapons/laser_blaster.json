@@ -15,5 +15,7 @@
   "critHeat": 0.7,
   "attacks": [
     { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 16, "kind": "projectile", "knockX": 90, "knockY": 30, "breach": 8, "flags": ["PROJECTILE"], "boxes": [] }
-  ]
+  ],
+  "charged": { "anim": "SHOOT", "name": "Lance", "mode": "lance", "damage": 46, "kind": "projectile", "knockX": 220, "knockY": 50, "breach": 60, "stun": 30, "flags": ["PROJECTILE", "HEAVY"],
+    "range": 380, "pierce": 8, "beamWidth": 5, "beamTicks": 9, "heat": 0.5, "shake": 0.35, "recoil": 160 }
 }

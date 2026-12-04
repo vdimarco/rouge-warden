@@ -1,0 +1,147 @@
+{
+  "id": "twin_fangs",
+  "name": "Twin Fangs",
+  "type": "melee",
+  "slot": "melee",
+  "lore": "Two surgical hooks, one for each hand. Neither was ever returned to the ward.",
+  "crit": {
+    "rule": "back",
+    "mul": 1.6
+  },
+  "trail": "neon_magenta",
+  "swingSound": "fang_swing",
+  "bleedEvery": 3,
+  "attacks": [
+    {
+      "anim": "ATTACK1",
+      "startup": 2,
+      "active": 2,
+      "recovery": 5,
+      "damage": 9,
+      "kind": "light",
+      "knockX": 45,
+      "knockY": 10,
+      "breach": 5,
+      "boxes": [
+        {
+          "x": 2,
+          "y": -24,
+          "w": 30,
+          "h": 20
+        }
+      ],
+      "lunge": 55
+    },
+    {
+      "anim": "ATTACK2",
+      "startup": 2,
+      "active": 2,
+      "recovery": 5,
+      "damage": 9,
+      "kind": "light",
+      "knockX": 45,
+      "knockY": 10,
+      "breach": 5,
+      "boxes": [
+        {
+          "x": 2,
+          "y": -28,
+          "w": 30,
+          "h": 24
+        }
+      ],
+      "lunge": 55
+    },
+    {
+      "anim": "ATTACK1",
+      "startup": 2,
+      "active": 2,
+      "recovery": 5,
+      "damage": 9,
+      "kind": "light",
+      "knockX": 45,
+      "knockY": 10,
+      "breach": 5,
+      "boxes": [
+        {
+          "x": 2,
+          "y": -24,
+          "w": 30,
+          "h": 20
+        }
+      ],
+      "lunge": 55
+    },
+    {
+      "anim": "ATTACK2",
+      "startup": 2,
+      "active": 2,
+      "recovery": 5,
+      "damage": 9,
+      "kind": "light",
+      "knockX": 45,
+      "knockY": 10,
+      "breach": 5,
+      "boxes": [
+        {
+          "x": 2,
+          "y": -28,
+          "w": 30,
+          "h": 24
+        }
+      ],
+      "lunge": 55
+    },
+    {
+      "anim": "ATTACK3",
+      "startup": 4,
+      "active": 3,
+      "recovery": 11,
+      "damage": 19,
+      "kind": "heavy",
+      "knockX": 170,
+      "knockY": 110,
+      "breach": 22,
+      "boxes": [
+        {
+          "x": -2,
+          "y": -30,
+          "w": 36,
+          "h": 28
+        }
+      ],
+      "lunge": 140
+    }
+  ],
+  "charged": {
+    "anim": "ATTACK2",
+    "startup": 3,
+    "active": 4,
+    "recovery": 26,
+    "damage": 12,
+    "kind": "light",
+    "knockX": 40,
+    "knockY": 20,
+    "breach": 20,
+    "boxes": [
+      {
+        "x": -4,
+        "y": -30,
+        "w": 40,
+        "h": 28
+      }
+    ],
+    "name": "Frenzy",
+    "lunge": 300
+  },
+  "flurry": {
+    "damage": 9,
+    "kind": "light",
+    "knockX": 30,
+    "knockY": 12,
+    "breach": 9,
+    "stun": 8
+  },
+  "flurryCount": 8,
+  "flurryEvery": 3
+}

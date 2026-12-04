@@ -13,6 +13,8 @@
 import { WORLD_GRAPH_DEF, BIOME_IDS, RUNE } from '../contracts.js';
 import { BIOMES } from '../world/biomes.js';
 import { RUNE_NAMES } from '../game/interact.js';
+import { ICON } from './icons.js';
+import { panel } from './style.js';
 
 const COL = Object.freeze({
   void: 0x05070d, panel: 0x0a0e16, ink: 0x10151f, line: 0x4a5868, text: 0xcfd8e3, dim: 0x8a97a8, white: 0xffffff,
@@ -33,18 +35,29 @@ export function mapLayout(level) {
   const rooms = level.rooms;
   const nodes = rooms.map(() => ({ x: 0, y: 0 }));
   const links = [];
-  const main = rooms.filter((r) => r.onMainPath).sort((a, b) => a.depth - b.depth);
-  main.forEach((r, i) => { nodes[r.id] = { x: i, y: 0 }; });
+  // Play-test (2026-12-03): the map follows the doors. A room left by its right door sits to the right, by
+  // its left door to the left; side rooms sit above (or, terminals, below) the room they hang off.
   const taken = new Set();
-  for (const r of rooms) {
-    if (r.onMainPath) continue;
-    const back = r.portals.find((p) => p.link);
-    const px = back ? nodes[back.link.room].x : 0;
-    let y = r.tag === 'terminal' ? 1 : -1;
-    while (taken.has(px + ',' + y)) y = y < 0 ? -y : -y - 1;
-    taken.add(px + ',' + y);
-    nodes[r.id] = { x: px, y };
+  const placed = new Set();
+  const put = (id, x, y, dy) => {
+    while (taken.has(x + ',' + y)) y = dy ? y + dy : (y <= 0 ? -y + 1 : -y);
+    taken.add(x + ',' + y); placed.add(id); nodes[id] = { x, y };
+  };
+  const start = (level.entrance && level.entrance.room) || 0;
+  put(start, 0, 0, 0);
+  const queue = [start];
+  while (queue.length) {
+    const from = queue.shift(), n = nodes[from];
+    for (const l of level.links) {
+      if (l.fromRoom !== from || placed.has(l.toRoom)) continue;
+      const to = rooms[l.toRoom], door = rooms[from].portals[l.fromPortal];
+      const dx = door && door.side === 'L' ? -1 : 1;
+      if (to.onMainPath) put(l.toRoom, n.x + dx, n.y, 0);
+      else put(l.toRoom, n.x, n.y + (to.tag === 'terminal' ? 1 : -1), to.tag === 'terminal' ? 1 : -1);
+      queue.push(l.toRoom);
+    }
   }
+  rooms.forEach((r, i) => { if (!placed.has(i)) put(i, 0, 2, 1); });
   for (const l of level.links) links.push({ a: l.fromRoom, b: l.toRoom, kind: rooms[l.toRoom].onMainPath ? 1 : 0 });
   return { nodes, links };
 }
@@ -150,15 +163,16 @@ export function createMapScreen(ui, font, hud, run) {
     if (!ui.layer || !run.level) return;
     if (run.level !== level || (run.meta.runes | 0) !== runes) rebuild();
     frame++;
-    const L = ui.left, T = ui.top, R = ui.right, B = ui.bottom;
+    // The whole page (a portrait phone gives the map all of it); on touch the top band holds TAP TO CLOSE (menus.js).
+    const touchOn = !!(hud && hud.state && hud.state.touch);
+    const L = 0, T = touchOn ? 26 * ui.u : 0, R = ui.backW, B = ui.backH;
     const u = (R - L) >= 900 * ui.u ? 2 * ui.u : ui.u;
     const w = Math.min(440 * u, R - L - 8 * u), h = Math.min(246 * u, B - T - 8 * u);
     const x = (L + R - w) >> 1, y = (T + B - h) >> 1;
     ui.rect(0, 0, ui.backW, ui.backH, 0, COL.void, 0.78);
-    ui.rect(x, y, w, h, 6 * u, COL.panel, 0.97);
-    ui.frame(x, y, w, h, 6 * u, 2 * u, COL.line, 1);
-    ui.rect(x + 2 * u, y + 2 * u, w - 4 * u, 3 * u, 0, COL.cyan, 1);
-    ui.text('MAP', x + 12 * u, y + 11 * u, COL.cyan, 1, u);
+    panel(ui, x, y, w, h, u, COL.cyan, 0.97);
+    ui.icon(ICON.MAP, x + 10 * u, y + 9 * u, u, 0xffffff, 1);
+    ui.text('MAP', x + 26 * u, y + 11 * u, COL.cyan, 1, u);
     ui.text(TITLES[run.biomeId] || '', x + w - 12 * u - font.width(TITLES[run.biomeId] || '', 1, u), y + 11 * u, COL.white, 1, u);
     drawRooms(x + 6 * u, y + 26 * u, w - 12 * u, 112 * u, u);
     let ey = y + 140 * u;
@@ -169,7 +183,7 @@ export function createMapScreen(ui, font, hud, run) {
     const tx = ui.text('RUNES: ', x + 12 * u, y + h - 12 * u, COL.dim, 0, u);
     ui.text(runeText, tx, y + h - 12 * u, runes ? COL.green : COL.dim, 0, u);
     // On touch menus.js puts a TAP TO CLOSE plate at the top instead of the keyboard footer.
-    if (!(hud && hud.state && hud.state.touch)) ui.text('TAB / ESC CLOSE', x + w - 12 * u - font.width('TAB / ESC CLOSE', 0, u), y + h - 12 * u, COL.orange, 0, u);
+    if (!touchOn) ui.text('TAB / ESC CLOSE', x + w - 12 * u - font.width('TAB / ESC CLOSE', 0, u), y + h - 12 * u, COL.orange, 0, u);
   }
 
   const screen = { draw, hud };

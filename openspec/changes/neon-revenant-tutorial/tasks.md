@@ -1,0 +1,3 @@
+- [x] Lessons, lessons page, skip and off
+- [x] Headless suites on desktop, phone landscape and portrait
+- [ ] Tried on a real phone and a gamepad

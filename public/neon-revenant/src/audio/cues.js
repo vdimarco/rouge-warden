@@ -34,6 +34,9 @@ export const cue = Object.freeze({
     note('ui_select', 0.75, 1.5, 0); note('ui_select', 0.945, 1.5, 0.15); note('ui_select', 1.125, 1.5, 0.3);
     note('ui_select', 1.5, 1.7, 0.5); note('pickup_cell', 1, 1.2, 0.5); note('portal_enter', 1.3, 0.7, 0.5);
   },
+  /** Lane TUTOR: a repetition counted, and a lesson learned (a short rising pair). */
+  lessonRep() { note('ui_select', 1.5, 0.8, 0); },
+  lessonDone() { note('ui_select', 1.125, 1.2, 0); note('ui_select', 1.5, 1.3, 0.09); note('pickup_cell', 1.5, 0.8, 0.18); },
   /** A chest or crate opened. */
   chest() { note('crate_break', 1, 1, 0); note('pickup_cell', 1.25, 0.7, 0.12); },
 });

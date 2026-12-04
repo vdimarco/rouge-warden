@@ -1,0 +1,40 @@
+{
+  "id": "shock_tether",
+  "name": "Shock Tether",
+  "type": "tether",
+  "slot": "skill",
+  "lore": "Jumper cable, one clip. The other end is you.",
+  "energyCost": 1,
+  "cooldown": 9,
+  "ramp": "hud_blue",
+  "sound": "tether_cast",
+  "lifeTime": 4,
+  "range": 150,
+  "breakRange": 215,
+  "tickEvery": 12,
+  "slow": 0.55,
+  "attacks": [
+    {
+      "damage": 6,
+      "kind": "light",
+      "knockX": 0,
+      "knockY": 0,
+      "breach": 5,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "flags": [
+        "NO_KNOCKBACK"
+      ]
+    }
+  ],
+  "arc": {
+    "damage": 11,
+    "kind": "light",
+    "knockX": 40,
+    "knockY": 30,
+    "breach": 14,
+    "stun": 18
+  }
+}

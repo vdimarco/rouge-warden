@@ -1,0 +1,1289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stacko · Cottage Arcade</title>
+<meta name="description" content="A psychedelic block-stacking roguelike. Clear lines, buy abilities, beat eight antes.">
+<link rel="icon" href="/favicon.ico">
+<script src="/arcade/quiet.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600;700&family=DM+Sans:wght@400;500;700&display=swap">
+<style>
+/* Layout: one screen. Ledger on the left, the well in the centre, the rack (next, hold, charms)
+   on the right, all floating on a live pixel plasma that speeds up as you clear lines. On a phone
+   the ledger folds into a strip above the well and the controls sit under it.
+   Single dark look by choice: a blacklight poster drawn in fat pixels. */
+:root{
+  color-scheme:dark;
+  --ink:#0d0717; --panel:rgba(22,12,42,.8); --panel2:rgba(48,28,86,.88); --line:#56379a;
+  --fg:#f6f0ff; --dim:#b9a9dc;
+  --brass:#ffd23f; --chip:#3df2ff; --mult:#ff4fa3;
+  --display:'Pixelify Sans','Courier New',monospace;
+  --body:'DM Sans',system-ui,sans-serif;
+}
+#plasma{position:fixed;inset:0;width:100%;height:100%;z-index:0;image-rendering:pixelated}
+#backdrop{position:fixed;inset:0;width:100%;height:100%;z-index:0;image-rendering:pixelated;mix-blend-mode:screen;opacity:.7;transition:opacity .6s}
+#bossimg{width:72px;height:72px;image-rendering:pixelated;border:2px solid var(--mult);border-radius:2px;float:right;margin-left:8px;object-fit:cover}
+.hero{width:100%;height:min(30vh,240px);object-fit:cover;object-position:50% 30%;border:2px solid var(--mult);border-radius:2px;margin-bottom:-34px}
+#pcview{position:fixed;z-index:0;image-rendering:pixelated}
+#pfx{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;image-rendering:pixelated}
+#fx{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;image-rendering:pixelated}
+body::after{content:"";position:fixed;inset:0;z-index:4;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+.logo{font:700 22px var(--display);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.logo span{display:inline-block;color:hsl(calc(var(--i)*58 + 300) 100% 66%);
+  text-shadow:2px 2px 0 #ff4fa3,-2px -2px 0 #3df2ff;animation:wob 1.7s ease-in-out infinite;animation-delay:calc(var(--i)*-.22s)}
+.logo.huge{font-size:clamp(44px,13vw,84px)}
+.logo.huge span{text-shadow:4px 4px 0 #ff4fa3,-4px -4px 0 #3df2ff}
+@keyframes wob{50%{transform:translateY(-14%) rotate(-5deg);filter:hue-rotate(140deg)}}
+@keyframes hue{to{filter:hue-rotate(360deg)}}
+@keyframes pop{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.logo span,.calc,#ttotal{animation:none!important}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+[hidden]{display:none!important}
+body{background:var(--ink);color:var(--fg);font:14px/1.45 var(--body);overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+button{font:600 13px var(--display);color:var(--fg);background:var(--panel2);border:1px solid var(--line);
+  border-radius:6px;padding:8px 12px;cursor:pointer;letter-spacing:.02em}
+button:hover{border-color:var(--brass)}
+button:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+button.primary{background:var(--brass);color:#1b1505;border-color:var(--brass)}
+button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+
+.app{position:relative;z-index:1;height:100%;max-width:960px;margin:0 auto;display:grid;gap:14px;
+  grid-template:"ledger well rack" minmax(0,1fr) / 220px minmax(0,1fr) 220px}
+.ledger{grid-area:ledger;display:flex;flex-direction:column;gap:12px;min-width:0}
+.rack{grid-area:rack;display:flex;flex-direction:column;gap:12px;min-width:0;overflow:hidden}
+#wellbox{grid-area:well;position:relative;display:grid;place-items:center;min-width:0;min-height:0;overflow:hidden}
+#well{display:block;border:2px solid var(--line);border-radius:2px;image-rendering:pixelated}
+.pad{grid-area:pad;display:none}
+
+.box{background:var(--panel);border:2px solid var(--line);border-radius:4px;padding:10px 12px;min-width:0}
+.lab{font:600 11px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.big{font:700 22px var(--display);font-variant-numeric:tabular-nums}
+#roundname{font:700 16px var(--display)}
+#bossline{color:var(--dim);font-size:12px;margin-top:2px}
+#bossline.on{color:var(--mult)}
+.bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--brass);transition:width .25s}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats .box{padding:8px;text-align:center}
+#money{color:var(--brass)}
+#log{font-size:12px;color:var(--dim);min-height:2.9em}
+.mini{display:grid;place-items:center;min-height:64px}
+.charm{border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--panel2);margin-top:6px}
+.charm b{font:600 13px var(--display);color:var(--brass);display:block}
+.charm span{font-size:11.5px;color:var(--dim);display:block}
+.empty{color:var(--dim);font-size:12px;margin-top:6px}
+
+#tally{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(92%,300px);background:rgba(16,8,34,.92);
+  border:2px solid var(--brass);border-radius:4px;padding:10px 12px;text-align:center;pointer-events:none}
+#tally h3{font-size:18px;letter-spacing:.06em}
+/* Fever badge and the big callouts (SPIN!, CHAIN 2!, JACKPOT!) over the well */
+#fever{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:2;pointer-events:none;
+  font:700 16px var(--display);letter-spacing:.2em;padding:4px 12px;border:2px solid #fff;border-radius:3px;
+  background:rgba(255,79,163,.88);color:#fff;animation:hue .6s linear infinite,feverPulse .5s ease-in-out infinite}
+@keyframes feverPulse{50%{transform:translateX(-50%) scale(1.12)}}
+#callout{position:absolute;left:50%;top:46%;z-index:3;pointer-events:none;white-space:nowrap;opacity:0;
+  font:700 clamp(24px,5vw,42px) var(--display);letter-spacing:.08em;color:#fff;
+  text-shadow:3px 3px 0 var(--mult),-3px -3px 0 var(--chip);transform:translate(-50%,-50%)}
+#callout.go{animation:callout 1.1s ease-out forwards}
+@keyframes callout{0%{opacity:0;transform:translate(-50%,-50%) scale(.3) rotate(-10deg)}
+  14%{opacity:1;transform:translate(-50%,-50%) scale(1.3) rotate(4deg)}28%{transform:translate(-50%,-50%) scale(1) rotate(0)}
+  80%{opacity:1}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+@keyframes calloutCalm{0%,85%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#fever{animation:none}#callout.go{animation:calloutCalm 1.1s forwards}}
+.calc{font:700 28px var(--display);font-variant-numeric:tabular-nums;margin:4px 0;animation:hue 1.2s linear infinite}
+#ttotal:not(:empty){animation:pop .35s ease-out,hue .9s linear infinite}
+.calc .c{color:var(--chip)} .calc .m{color:var(--mult)}
+#tsteps{font-size:12px;color:var(--dim);min-height:1.4em}
+#ttotal{font:700 20px var(--display);color:var(--brass);min-height:1.3em}
+
+#overlay{position:absolute;inset:0;z-index:5;background:rgba(13,7,23,.8);overflow:auto;display:grid;place-items:start center;padding:8px 0}
+.sheet{width:min(100%,720px);display:flex;flex-direction:column;gap:14px;margin:auto 0}
+.sheet h2{font-size:28px;letter-spacing:.04em}
+.sheet h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
+.sheet p{margin:0;max-width:62ch}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.purse{font:700 24px var(--display);color:var(--brass)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}
+.card{background:rgba(22,12,42,.94);border:2px solid var(--line);border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.card b{font:600 14px var(--display)}
+.card small{color:var(--dim);font-size:12px;flex:1}
+.card .mini{min-height:54px}
+.card.sold{opacity:.35}
+.bag{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px;margin-top:8px}
+.bag button{padding:6px 2px;display:grid;place-items:center;gap:2px;min-height:58px;font-size:10px;color:var(--dim)}
+.bag.scrap button{border-color:var(--mult)}
+.msg{color:var(--brass);min-height:1.45em}
+/* The Bazaar: a fixed grid that fills the screen. The offers row takes whatever height is left, so it never scrolls. */
+#overlay{overflow:hidden}
+.sheet{max-height:100%}
+.ablist p{margin:0 0 2px;font-size:12.5px;max-width:none}.ablist b{color:var(--brass);font-family:var(--display)}
+.bz{width:min(100%,900px);height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto auto;gap:8px}
+.bz-head,.bz-own,.bz-bag{background:var(--panel);border:2px solid var(--line);border-radius:4px;padding:6px 10px;min-width:0}
+.bz-head{display:flex;align-items:center;gap:10px}
+.bz-boss{width:48px;height:48px;flex:none;object-fit:cover;image-rendering:pixelated;border:2px solid var(--mult);border-radius:2px}
+.bz-title{flex:1;min-width:0}
+.bz-title h2{font-size:24px;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);text-shadow:2px 2px 0 var(--mult),-2px -2px 0 var(--chip)}
+.bz-title p{margin:2px 0 0;font-size:12.5px;line-height:1.3;color:var(--dim);max-width:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bz-title p b{color:var(--fg)}
+.bz-offers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:8px;min-height:0}
+.offer{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:4px;justify-items:center;text-align:center;min-width:0;min-height:0;
+  background:rgba(18,9,36,.94);border:2px solid var(--brass);border-radius:4px;padding:8px;box-shadow:4px 4px 0 rgba(0,0,0,.45)}
+.offer.p{border-color:var(--chip)}
+.offer .tag{font:600 10px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--brass)}
+.offer.p .tag{color:var(--chip)}
+.offer.rare{border-color:#fff;background:linear-gradient(160deg,rgba(255,79,163,.35),rgba(61,242,255,.25) 50%,rgba(255,210,63,.3)),rgba(18,9,36,.94);
+  box-shadow:0 0 18px rgba(255,255,255,.35),4px 4px 0 rgba(0,0,0,.45)}
+.offer.rare .tag{color:#fff;text-shadow:1px 1px 0 var(--mult)}
+.offer.rare img{animation:hue 3s linear infinite}
+@media (prefers-reduced-motion:reduce){.offer.rare img{animation:none}}
+.offer img{height:100%;min-height:0;max-width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;border-radius:2px}
+.offer b{font:700 15px var(--display);line-height:1.1}
+.offer small{font-size:12px;line-height:1.3;color:var(--dim)}
+.offer button{width:100%}
+.offer.sold{opacity:.3;place-content:center}
+.bz-own{display:grid;grid-template-columns:5fr 2fr;gap:4px 14px}
+.lab span{letter-spacing:.04em;text-transform:none;opacity:.8;margin-left:4px}
+.slots{display:flex;gap:6px;min-width:0}
+.slot{position:relative;flex:1 1 0;max-width:60px;aspect-ratio:1;padding:0;border:2px solid var(--brass);border-radius:4px;background:#12081f;overflow:hidden}
+.slot.p{border-color:var(--chip)}
+.slot.empty{border-style:dashed;opacity:.4}
+.slot.on{outline:2px solid #fff;outline-offset:1px}
+.slot img{display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+.pips{position:absolute;left:0;right:0;bottom:0;font:8px/1.5 var(--body);font-style:normal;letter-spacing:1px;text-align:center;color:var(--brass);background:rgba(10,4,20,.82)}
+.bagstrip{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-height:60px;overflow:hidden}
+.bagstrip button{display:grid;place-items:center;padding:3px;min-width:24px;height:26px;border-width:1px;background:rgba(48,28,86,.5)}
+.bagstrip button:disabled{opacity:1}
+.bagstrip.scrap button{border-color:var(--mult);background:rgba(255,79,163,.18)}
+.bz-status{margin:0;height:3.2em;overflow:hidden;font-size:13px;line-height:1.3;color:var(--fg);display:flex;align-items:center;gap:8px;max-width:none}
+.bz-status b{color:var(--brass);font-family:var(--display);white-space:nowrap}
+.bz-status button{padding:4px 10px;flex:none;margin-left:auto}
+.bz-foot{display:flex;gap:8px}
+.bz-foot button{flex:1;padding:11px 6px}
+.bz-foot .primary{flex:1.5}
+.charm{display:flex;align-items:center;gap:6px}
+.charm img{width:26px;height:26px;flex:none;image-rendering:pixelated;border-radius:2px}
+.charm b{flex:1;min-width:0}
+.pw{display:flex;align-items:center;gap:6px;width:100%;margin-top:6px;padding:4px 6px;border-color:var(--chip);text-align:left}
+.pw img{width:24px;height:24px;flex:none;image-rendering:pixelated;border-radius:2px}
+.pw span{flex:1;min-width:0;font-size:12px}
+.pw i{font:700 13px var(--display);font-style:normal;color:var(--brass)}
+.pw.none{border-style:dashed}
+.foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+table{align-self:flex-start;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+td,th{padding:3px 12px 3px 0;text-align:left} th{color:var(--dim);font-weight:500}
+.keys{color:var(--dim);font-size:13px}
+kbd{font:600 11px var(--display);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--fg);background:var(--panel2)}
+.tag{font:600 10px var(--display);letter-spacing:.1em;text-transform:uppercase}
+
+@media (max-width:760px),(hover:none) and (max-width:900px){
+  body{padding-block:8px}
+  .app{gap:8px;grid-template:"ledger ledger" auto "well rack" minmax(0,1fr) "pad pad" auto / minmax(0,1fr) 92px}
+  .ledger>.logo,#log{display:none}
+  .ledger{flex-direction:row;flex-wrap:wrap;gap:6px;align-items:stretch}
+  .ledger .box{padding:6px 8px;flex:1 1 150px}
+  .ledger .stats{flex:1 1 170px;gap:6px}
+  .ledger .stats .box{padding:4px}
+  .big{font-size:17px} #roundname{font-size:14px}
+  #pausebtn{flex:0 0 auto}
+  .rack{gap:6px}.rack .box{padding:6px}
+  .charm{padding:4px 5px}.charm span{display:none}.charm b{font-size:11px}
+  .mini{min-height:48px}
+  .pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .pad button{padding:13px 0;font-size:17px;touch-action:none;user-select:none;-webkit-user-select:none}
+  .pad .txt{font-size:12px}
+  .pad .pw{margin:0;justify-content:center;padding:6px 2px;gap:4px}
+  .pad .pw span{display:none}.pad .pw.none span{display:inline;flex:none;font-size:10px;color:var(--dim)}
+  .rack .powers{display:none}
+  .charm b{display:none}.charm span{display:block;font-size:11px}
+  .bz{gap:6px}
+  .bz-offers{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .offer{padding:6px;gap:3px}.offer b{font-size:14px}.offer small{font-size:11.5px}
+  .bz-title h2{font-size:20px}.bz-boss{width:40px;height:40px}
+  .hero{height:min(26vh,220px)}
+}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+
+
+<canvas id="plasma" aria-hidden="true"></canvas>
+<canvas id="backdrop" aria-hidden="true" hidden></canvas>
+<canvas id="pcview" aria-hidden="true" hidden></canvas>
+<canvas id="pfx" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="app">
+  <aside class="ledger">
+    <div class="logo" aria-label="Stacko"><span style="--i:0">S</span><span style="--i:1">t</span><span style="--i:2">a</span><span style="--i:3">c</span><span style="--i:4">k</span><span style="--i:5">o</span></div>
+    <div class="box">
+      <img id="bossimg" alt="" hidden>
+      <div class="lab" id="antelab">Ante 1</div>
+      <div id="roundname">Footing</div>
+      <div id="bossline"></div>
+    </div>
+    <div class="box">
+      <div class="lab">Score / target</div>
+      <div class="big"><span id="score">0</span> <span style="color:var(--dim);font-size:.7em">/ <span id="target">0</span></span></div>
+      <div class="bar"><i id="prog"></i></div>
+    </div>
+    <div class="stats">
+      <div class="box"><div class="lab">Drops</div><div class="big" id="drops">0</div></div>
+      <div class="box"><div class="lab">Skips</div><div class="big" id="skips">0</div></div>
+      <div class="box"><div class="lab">Purse</div><div class="big" id="money">$0</div></div>
+    </div>
+    <div class="box" id="log">Clear lines to score chips × mult.</div>
+    <button id="pausebtn" data-act="pause">Bag and rules</button>
+    <button id="gamesbtn" type="button" data-switch>Games</button>
+  </aside>
+
+  <div id="wellbox">
+    <canvas id="well" aria-label="The well"></canvas>
+    <div id="fever" hidden>FEVER ×2</div>
+    <div id="callout" aria-live="polite"></div>
+    <div id="tally" hidden>
+      <h3 id="tname"></h3>
+      <div class="calc"><span class="c" id="tchips">0</span> × <span class="m" id="tmult">0</span></div>
+      <div id="tsteps"></div>
+      <div id="ttotal"></div>
+    </div>
+  </div>
+
+  <aside class="rack">
+    <div class="box"><div class="lab">Next</div><div class="mini" id="next"></div></div>
+    <div class="box"><div class="lab">Hold</div><div class="mini" id="hold"></div></div>
+    <div class="box powers"><div class="lab">Powers</div>
+      <button class="pw" data-act="power" data-i="0" data-pw="0"></button>
+      <button class="pw" data-act="power" data-i="1" data-pw="1"></button></div>
+    <div class="box" style="flex:1;overflow:hidden"><div class="lab">Abilities <span id="charmcount"></span></div><div id="charms"></div></div>
+  </aside>
+
+  <div class="pad" id="pad">
+    <button data-hold="left" aria-label="Move left">◀</button>
+    <button data-hold="right" aria-label="Move right">▶</button>
+    <button data-tap="rotate" aria-label="Rotate">⟳</button>
+    <button data-hold="down" aria-label="Soft drop">▼</button>
+    <button data-tap="drop" aria-label="Hard drop">⤓</button>
+    <button class="txt" data-tap="hold">Hold</button>
+    <button class="txt" data-tap="skip">Skip</button>
+    <button class="pw" data-act="power" data-i="0" data-pw="0"></button>
+    <button class="pw" data-act="power" data-i="1" data-pw="1"></button>
+    <button data-act="pause" aria-label="Bag and rules">☰</button>
+  </div>
+
+  <div id="overlay"></div>
+</div>
+
+<script src="pixelfx.js"></script>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+const H = 20;
+const MATS = {
+  stone: { name: 'Stone', c: '#b9a8e6', d: '#6f58b0', h: 262, s: 55, l: 74 },
+  ember: { name: 'Ember', c: '#ff5a4d', d: '#b3243a', h: 6,   s: 100, l: 64 },
+  moss:  { name: 'Moss',  c: '#9be83c', d: '#4f9a1e', h: 96,  s: 82, l: 56 },
+  tide:  { name: 'Tide',  c: '#2fe6f0', d: '#1590a8', h: 186, s: 90, l: 55 },
+};
+const MAT_IDS = Object.keys(MATS);
+const SHAPES = {
+  pip:   { name: 'Pip',        cells: [[0,0]] },
+  twin:  { name: 'Twin',       cells: [[0,0],[1,0]] },
+  short: { name: 'Short Rail', cells: [[0,0],[1,0],[2,0]] },
+  elbow: { name: 'Elbow',      cells: [[0,0],[0,1],[1,1]] },
+  rail:  { name: 'Rail',       cells: [[0,0],[1,0],[2,0],[3,0]] },
+  slab:  { name: 'Slab',       cells: [[0,0],[1,0],[0,1],[1,1]] },
+  fork:  { name: 'Fork',       cells: [[0,0],[1,0],[2,0],[1,1]] },
+  hookL: { name: 'Left Hook',  cells: [[0,0],[0,1],[1,1],[2,1]] },
+  hookR: { name: 'Right Hook', cells: [[2,0],[0,1],[1,1],[2,1]] },
+  stepL: { name: 'Left Step',  cells: [[0,0],[1,0],[1,1],[2,1]] },
+  stepR: { name: 'Right Step', cells: [[1,0],[2,0],[0,1],[1,1]] },
+  long:  { name: 'Long Rail',  cells: [[0,0],[1,0],[2,0],[3,0],[4,0]] },
+  cup:   { name: 'Cup',        cells: [[0,0],[2,0],[0,1],[1,1],[2,1]] },
+  thumb: { name: 'Thumb',      cells: [[0,0],[1,0],[0,1],[1,1],[0,2]] },
+  cross: { name: 'Cross',      cells: [[1,0],[0,1],[1,1],[2,1],[1,2]] },
+};
+const SHAPE_IDS = Object.keys(SHAPES);
+const ENH = {
+  dense:   { name: 'Dense',   desc: '+20 chips for each of its cells cleared' },
+  charged: { name: 'Charged', desc: '+2 mult for each line it clears in' },
+  gilded:  { name: 'Gilded',  desc: '+$1 for each line it clears in' },
+};
+const TYPES = [null,
+  { name: 'Single', mult: 1 }, { name: 'Double', mult: 3 }, { name: 'Triple', mult: 6 }, { name: 'Quad', mult: 10 }, { name: 'Quint', mult: 15 },
+];
+// Targets were set with the balance bot (SW.sim, bottom of this file): a focused build wins about 4 runs in 10.
+const ANTE_BASE = [300, 750, 2100, 5500, 11500, 21000, 34000, 50000];   // raised with Fever, Spins and All Clears
+const pickBoss = ante => pick(Object.keys(BOSSES).filter(b => ante > 2 || (b !== 'levy' && b !== 'drought')));   // the two harshest wait until ante 3
+const STAGE_MULT = [1, 1.5, 2];
+const STAGE_NAME = ['Footing', 'Framing'];
+const BOSSES = {
+  squall: { name: 'The Squall', desc: 'Pieces fall much faster.' },
+  fog:    { name: 'The Fog',    desc: 'The next piece is hidden.' },
+  rubble: { name: 'The Rubble', desc: 'The well starts with four broken rows.' },
+  miser:  { name: 'The Miser',  desc: 'No skips this round.' },
+  clamp:  { name: 'The Clamp',  desc: 'Hold is locked.' },
+  levy:   { name: 'The Levy',   desc: 'Singles score half their chips.' },
+  drought:{ name: 'The Drought',desc: 'Six fewer drops.' },
+};
+const countMat = (row, m) => row.filter(c => c && c.m === m).length;
+const linesOf = (ev, m, k) => ev.rows.filter(r => countMat(r, m) >= k).length;
+const x = n => '×' + +n.toFixed(1);
+// Abilities are the whole game of scoring. Each has a level L (1 to MAXLV); desc(L) and score() read the same L,
+// so levelling up is the same card with bigger numbers. They fire in the order you bought them.
+const MAXLV = 5;
+const ABIL = {
+  mason:    { name: 'Mason', cost: 4, desc: L => `+${40 * L} chips for each line cleared.`,
+    score: (ev, st, L) => { st.chips += 40 * L * ev.n; return `Mason +${40 * L * ev.n} chips`; } },
+  tall:     { name: 'Tall Order', cost: 5, desc: L => `+${6 * L} mult when you clear 3 or more lines at once.`,
+    score: (ev, st, L) => ev.n >= 3 ? (st.mult += 6 * L, `Tall Order +${6 * L} mult`) : null },
+  streak:   { name: 'Hot Streak', cost: 5, desc: L => `+${2 * L} mult for each drop in a row that cleared a line.`,
+    score: (ev, st, L) => ev.combo > 1 ? (st.mult += 2 * L * (ev.combo - 1), `Hot Streak +${2 * L * (ev.combo - 1)} mult`) : null },
+  ember:    { name: 'Ember Heart', cost: 5, desc: L => `+${3 * L} mult for each cleared line with 4 or more Ember cells.`,
+    score: (ev, st, L) => { const k = linesOf(ev, 'ember', 4); return k ? (st.mult += 3 * L * k, `Ember Heart +${3 * L * k} mult`) : null; } },
+  tide:     { name: 'Tide Pool', cost: 4, desc: L => `+${100 * L} chips for each cleared line with 4 or more Tide cells.`,
+    score: (ev, st, L) => { const k = linesOf(ev, 'tide', 4); return k ? (st.chips += 100 * L * k, `Tide Pool +${100 * L * k} chips`) : null; } },
+  moss:     { name: 'Mossback', cost: 4, desc: L => `+$${L} for each cleared line with 4 or more Moss cells.`,
+    score: (ev, st, L) => { const k = linesOf(ev, 'moss', 4); return k ? (st.money += L * k, `Mossback +$${L * k}`) : null; } },
+  keystone: { name: 'Keystone', cost: 6, desc: L => `${x(1 + .5 * L)} mult if a cleared line has 4 or more Stone cells.`,
+    score: (ev, st, L) => linesOf(ev, 'stone', 4) ? (st.mult *= 1 + .5 * L, `Keystone ${x(1 + .5 * L)} mult`) : null },
+  mosaic:   { name: 'Mosaic', cost: 5, desc: L => `${x(1 + .5 * L)} mult if the cleared lines hold all four materials.`,
+    score: (ev, st, L) => MAT_IDS.every(m => ev.rows.some(r => countMat(r, m) > 0)) ? (st.mult *= 1 + .5 * L, `Mosaic ${x(1 + .5 * L)} mult`) : null },
+  clean:    { name: 'Clean Slate', cost: 6, desc: L => `${x(1 + 2 * L)} mult if the well is empty after the clear.`,
+    score: (ev, st, L) => ev.empty ? (st.mult *= 1 + 2 * L, `Clean Slate ${x(1 + 2 * L)} mult`) : null },
+  last:     { name: 'Last Call', cost: 6, desc: L => `${x(1 + L)} mult on your last 5 drops of a round.`,
+    score: (ev, st, L) => ev.dropsLeft <= 4 ? (st.mult *= 1 + L, `Last Call ${x(1 + L)} mult`) : null },
+  feather:  { name: 'Featherweight', cost: 5, desc: L => `+${5 * L} mult if the piece that made the clear has 3 cells or fewer.`,
+    score: (ev, st, L) => ev.size <= 3 ? (st.mult += 5 * L, `Featherweight +${5 * L} mult`) : null },
+  heavy:    { name: 'Heavy Hand', cost: 5, desc: L => `${x(1 + L)} mult when a Rail makes the clear.`,
+    score: (ev, st, L) => ev.shape === 'rail' ? (st.mult *= 1 + L, `Heavy Hand ${x(1 + L)} mult`) : null },
+  strong:   { name: 'Strongbox', cost: 6, desc: L => `+${L} mult for every $5 in your purse, counting up to $40.`,
+    score: (ev, st, L) => { const k = L * Math.floor(Math.min(40, G.money) / 5); return k ? (st.mult += k, `Strongbox +${k} mult`) : null; } },
+  plumb:    { name: 'Plumb Bob', cost: 5, desc: L => `${x(1 + L)} mult on Singles.`,
+    score: (ev, st, L) => ev.n === 1 ? (st.mult *= 1 + L, `Plumb Bob ${x(1 + L)} mult`) : null },
+  low:      { name: 'Low Ceiling', cost: 5, desc: L => `${x(1 + .5 * L)} mult if the stack is 5 rows or lower after the clear.`,
+    score: (ev, st, L) => ev.height <= 5 ? (st.mult *= 1 + .5 * L, `Low Ceiling ${x(1 + .5 * L)} mult`) : null },
+  echo:     { name: 'Echo', cost: 5, desc: L => `The lowest cleared line scores its chips ${L === 1 ? 'twice' : (L + 1) + ' times'}.`,
+    score: (ev, st, L) => { st.chips += ev.W * 10 * L; return `Echo +${ev.W * 10 * L} chips`; } },
+  prentice: { name: 'Apprentice', cost: 6, desc: L => `Gains +${L} mult for good each time you clear a Double.`,
+    score: (ev, st, L, me) => { if (ev.n === 2) me.n = (me.n || 0) + L; return me.n ? (st.mult += me.n, `Apprentice +${me.n} mult`) : null; } },
+  crew:     { name: 'Extra Crew', cost: 5, desc: L => `+${5 * L} drops each round.` },
+  chute:    { name: 'Spare Chute', cost: 3, desc: L => `+${2 * L} skips each round.` },
+  squeeze:  { name: 'Squeeze', cost: 7, max: 1, desc: () => 'The well is 8 columns wide, so lines fill faster.' },
+  // Rare: each shop slot has an 8% chance to show one of these instead of a common ability (about 1 shop in 5).
+  landslide:{ name: 'Landslide', cost: 9, max: 1, rare: true, desc: () => 'After a clear, every block falls as far as it can. Lines it makes score again as a chain, and each link multiplies.' },
+  jackpot:  { name: 'Jackpot', cost: 8, max: 4, rare: true, desc: L => `A ${Math.round(100 * Math.min(.6, .15 * L))}% chance that a clear scores ×5 mult.`,
+    score: (ev, st, L) => Math.random() < Math.min(.6, .15 * L) ? (st.mult *= 5, ev.jackpot = true, 'JACKPOT ×5 mult') : null },
+};
+// Powers are abilities you fire yourself, with keys 1 and 2. Level = uses per round.
+const POW = {
+  detonate:  { name: 'Detonate',  cost: 6, desc: L => `Blow up the bottom two rows and score them as a Double. ${uses(L)}` },
+  overdrive: { name: 'Overdrive', cost: 6, desc: L => `Your next clear scores ×3 mult. ${uses(L)}` },
+  transmute: { name: 'Transmute', cost: 4, desc: L => `Turn the falling piece into a Rail. ${uses(L)}` },
+  stasis:    { name: 'Stasis',    cost: 4, desc: L => `Pieces stop falling for 12 seconds. ${uses(L)}` },
+  prism:     { name: 'Prism',     cost: 5, desc: L => `Recolour the whole well to match the falling piece. ${uses(L)}` },
+};
+const uses = L => L === 1 ? 'Once a round.' : L + ' times a round.';
+const defOf = o => o.kind === 'p' ? POW[o.id] : ABIL[o.id];
+const iconOf = o => `art/${o.kind === 'p' ? 'pow' : 'charm'}-${o.id}.jpg`;
+const maxOf = o => defOf(o).max || MAXLV;
+
+let G = null;   // the run
+let R = null;   // the round
+let mode = 'title';
+let uid = 1;
+const lvl = id => (G.abil.find(a => a.id === id) || { lv: 0 }).lv;
+const mkCard = (shape, mat, enh) => ({ id: uid++, shape, mat, enh: enh || null });
+
+function newRun() {
+  const starter = ['rail','rail','slab','slab','fork','fork','hookL','hookL','hookR','hookR','stepL','stepR','short','short','elbow','twin'];
+  G = { ante: 1, stage: 0, money: 5, bag: starter.map((s, i) => mkCard(s, MAT_IDS[i % 4])), abil: [], pow: [],
+        boss: pickBoss(1), best: 0, shop: null };
+}
+const targetFor = (ante, stage) => Math.round(ANTE_BASE[ante - 1] * STAGE_MULT[stage]);
+const roundName = (stage, boss) => stage < 2 ? STAGE_NAME[stage] : BOSSES[boss].name;
+
+/* ---------- geometry ---------- */
+const dims = cells => [Math.max(...cells.map(c => c[0])) + 1, Math.max(...cells.map(c => c[1])) + 1];
+function rot(cells, dir) {
+  const [w, h] = dims(cells);
+  return cells.map(([x, y]) => dir > 0 ? [h - 1 - y, x] : [y, w - 1 - x]);
+}
+function collides(cells, x, y) {
+  for (const [cx, cy] of cells) {
+    const gx = x + cx, gy = y + cy;
+    if (gx < 0 || gx >= R.W || gy < 0 || gy >= H || R.grid[gy][gx]) return true;
+  }
+  return false;
+}
+
+/* ---------- round ---------- */
+function startRound() {
+  const boss = G.stage === 2 ? G.boss : null;
+  const W = lvl('squeeze') ? 8 : 10;
+  R = { W, grid: Array.from({ length: H }, () => Array(W).fill(null)), score: 0,
+        target: targetFor(G.ante, G.stage), boss,
+        drops: 24 + 5 * lvl('crew') - (boss === 'drought' ? 6 : 0),
+        skips: boss === 'miser' ? 0 : 3 + 2 * lvl('chute'),
+        charge: Object.fromEntries(G.pow.map(p => [p.id, p.lv])), over: 0, stasis: 0,
+        pile: [], cur: null, hold: null, canHold: true, combo: 0, flash: null,
+        gT: 0, lockT: 0, resets: 0, cs: 20,
+        gravity: Math.max(260, 800 - (G.ante - 1) * 70) * (boss === 'squall' ? 0.35 : 1) };
+  if (boss === 'rubble') for (let y = H - 4; y < H; y++) {
+    const holes = new Set([rnd(W), rnd(W)]);
+    for (let x = 0; x < W; x++) if (!holes.has(x)) R.grid[y][x] = { m: 'stone', e: null };
+  }
+  held.left = held.right = held.down = 0; FX.shown = 0;
+  $('#overlay').hidden = true; $('#tally').hidden = true;
+  mode = 'play';
+  setScene(G.ante === 1); setBackdrop('ante' + G.ante); setBoss(boss);
+  fit(); spawn(); hud();
+  if (boss) sfx('boss');
+  if (boss) cast('lightningStrike', ...wellXY(W / 2, H), { palette: 'neon' });
+  say(boss ? BOSSES[boss].name + ': ' + BOSSES[boss].desc : 'Clear lines to score chips × mult.');
+}
+function refill() {
+  if (R.pile.length) return;
+  const out = new Set([R.cur && R.cur.card.id, R.hold && R.hold.id]);
+  R.pile = shuffle(G.bag.filter(c => !out.has(c.id)));
+}
+function mkPiece(card) {
+  const cells = SHAPES[card.shape].cells.map(c => c.slice());
+  const [w] = dims(cells);
+  const x = Math.floor((R.W - w) / 2);
+  return { card, cells, x, y: 0, c2: 2 * x + w };
+}
+function spawn(card) {
+  if (!card) { refill(); card = R.pile.pop(); }
+  R.cur = mkPiece(card);
+  R.gT = 0; R.lockT = 0; R.resets = 0;
+  refill();
+  if (collides(R.cur.cells, R.cur.x, R.cur.y)) return lose('The stack reached the top of the well.');
+  hud();
+}
+function touched() { if (R.resets < 15) { R.lockT = 0; R.resets++; } }
+function move(dx) {
+  const p = R.cur;
+  if (collides(p.cells, p.x + dx, p.y)) return false;
+  p.x += dx; p.c2 += 2 * dx; touched(); sfx('move'); R.lastRot = false; return true;
+}
+function stepDown() {
+  const p = R.cur;
+  if (collides(p.cells, p.x, p.y + 1)) return false;
+  p.y++; R.lockT = 0; R.lastRot = false; return true;
+}
+// A spin: the last thing the piece did was turn, and now it cannot move left, right or up. Twisting into a slot pays.
+const isSpin = p => R.lastRot && p.cells.length >= 3 && collides(p.cells, p.x - 1, p.y) && collides(p.cells, p.x + 1, p.y) && collides(p.cells, p.x, p.y - 1);
+function callout(text) { const c = $('#callout'); c.textContent = text; c.classList.remove('go'); void c.offsetWidth; c.classList.add('go'); }
+// Landslide: every block drops as far as it can in its column.
+function slide(grid, W) {
+  const g = Array.from({ length: H }, () => Array(W).fill(null)); let moved = false;
+  for (let x = 0; x < W; x++) { let y2 = H - 1; for (let y = H - 1; y >= 0; y--) if (grid[y][x]) { g[y2][x] = grid[y][x]; if (y2 !== y) moved = true; y2--; } }
+  return { grid: g, moved };
+}
+const fullRows = g => g.map((r, i) => r.every(Boolean) ? i : -1).filter(i => i >= 0);
+function rotate(dir) {
+  const p = R.cur, nc = rot(p.cells, dir);
+  const [ow, oh] = dims(p.cells), [nw, nh] = dims(nc);
+  const bx = Math.floor((p.c2 - nw) / 2), by = p.y + Math.floor((oh - nh) / 2);
+  for (const [kx, ky] of [[0,0],[-1,0],[1,0],[0,1],[0,-1],[-2,0],[2,0],[0,2],[0,-2]]) {
+    if (!collides(nc, bx + kx, by + ky)) {
+      p.cells = nc; p.x = bx + kx; p.y = by + ky; p.c2 += 2 * kx; touched(); sfx('rotate'); R.lastRot = true; return true;
+    }
+  }
+  return false;
+}
+function ghostY() { const p = R.cur; let y = p.y; while (!collides(p.cells, p.x, y + 1)) y++; return y; }
+function hardDrop() {
+  const p = R.cur, y0 = p.y; p.y = ghostY(); if (p.y > y0) R.lastRot = false;
+  for (const [cx, cy] of p.cells) {                 // a streak of pixels down the fall, dust where it lands
+    for (let y = y0 + cy; y < p.y + cy; y += 2) burst(...wellXY(p.x + cx + .5, y + .5), 1, MATS[p.card.mat].h, 40);
+    burst(...wellXY(p.x + cx + .5, p.y + cy + 1), 3, MATS[p.card.mat].h, 160);
+  }
+  FX.shake = Math.max(FX.shake, 2.5); R.hard = true;
+  { const [w, h] = dims(p.cells); cast('hitSpark', ...wellXY(p.x + w / 2, p.y + h), { palette: MATPAL[p.card.mat], aim: -Math.PI / 2 }); }
+  lockPiece();
+}
+function doHold() {
+  if (R.boss === 'clamp') return say('The Clamp: hold is locked.');
+  if (!R.canHold) return;
+  const card = R.cur.card, back = R.hold;
+  R.hold = card; R.canHold = false; R.cur = null; sfx('hold');
+  spawn(back || undefined);
+}
+function doSkip() {
+  if (R.skips <= 0) { sfx('deny'); return say('No skips left.'); }
+  sfx('skip'); R.skips--; R.cur = null; spawn(); say('Skipped a piece.');
+}
+function lockPiece() {
+  const p = R.cur, card = p.card, spin = isSpin(p);
+  for (const [cx, cy] of p.cells) R.grid[p.y + cy][p.x + cx] = { m: card.mat, e: null };
+  R.cur = null; R.canHold = true; R.drops--; R.lastRot = false;
+  sfx(R.hard ? 'drop' : 'lock'); R.hard = false;
+  if (spin) { sfx('spin'); callout('SPIN!'); const [w, h] = dims(p.cells); cast('collectBurst', ...wellXY(p.x + w / 2, p.y + h / 2), { palette: 'arcane' }); }
+  const rows = fullRows(R.grid);
+  if (rows.length) {
+    R.combo++;
+    if (R.combo === 3) { sfx('fever'); setTimeout(() => callout('FEVER!'), spin ? 500 : 0); }
+    tally(rows, card, { spin });
+  }
+  else { R.combo = 0; afterLock(); }
+}
+function afterLock() {
+  hud();
+  if (R.score >= R.target) return winRound();
+  if (R.drops <= 0) return lose('Out of drops with ' + fmt(R.score) + ' of ' + fmt(R.target) + '.');
+  mode = 'play'; spawn();
+}
+
+/* ---------- scoring ---------- */
+function computeScore(ev) {
+  // 10 chips a cell, a mult for the size of the clear, +1 mult per step of a streak, then every ability in order.
+  const t = TYPES[ev.n];
+  const st = { chips: ev.cells.length * 10, mult: t.mult, money: 0 };
+  const steps = [];
+  const push = label => steps.push({ label, chips: st.chips, mult: st.mult });
+  push(t.name);
+  if (R.boss === 'levy' && ev.n === 1) { st.chips = Math.round(st.chips / 2); push('The Levy takes half'); }
+  {
+    if (ev.combo > 1) { st.mult += ev.combo - 1; push(`Streak +${ev.combo - 1} mult`); }
+    if (ev.spin) { st.mult += 4 * ev.n; push(`Spin +${4 * ev.n} mult`); }
+    for (const me of G.abil) {
+      const def = ABIL[me.id];
+      const label = def.score && def.score(ev, st, me.lv, me);
+      if (label) push(label);
+    }
+    if (ev.chain) { st.mult *= 1 + .5 * ev.chain; push(`Chain ${ev.chain} ×${1 + .5 * ev.chain} mult`); }
+    if (ev.empty) { st.mult *= 3; push('All Clear ×3 mult'); }
+    if (ev.combo >= 3) { st.mult *= 2; push('Fever ×2 mult'); }
+    if (ev.over) { st.mult *= ev.over; push(`Overdrive ×${ev.over} mult`); }
+  }
+  return { steps, total: Math.round(st.chips * st.mult), money: st.money, name: t.name };
+}
+/* ---------- powers: abilities you fire yourself ---------- */
+function usePower(i) {
+  if (mode !== 'play' || !R.cur) return;
+  const me = G.pow[i]; if (!me) return;
+  const name = POW[me.id].name, p = R.cur;
+  if (!(R.charge[me.id] > 0)) { sfx('deny'); return say(name + ' is spent for this round.'); }
+  sfx(me.id === 'detonate' ? 'boom' : 'power');
+  const [px, py] = wellXY(p.x + 1, p.y + 1);
+  if (me.id === 'detonate') {
+    if (!R.grid[H - 1].some(Boolean)) return say('Nothing to blow up yet.');
+    R.charge[me.id]--; cast('plasmaExplosion', ...wellXY(R.W / 2, H), { palette: 'fire' });
+    hud(); return tally([H - 2, H - 1], null, { n: 2, keep: true });
+  }
+  if (me.id === 'overdrive') { R.over = 3; cast('manaBurst', px, py, { palette: 'neon' }); say('Overdrive armed: your next clear scores ×3.'); }
+  if (me.id === 'transmute') {
+    const cells = SHAPES.rail.cells.map(c => c.slice()), x0 = Math.max(0, Math.min(R.W - 4, p.x));
+    if (collides(cells, x0, p.y)) return say('No room to transmute here.');
+    p.cells = cells; p.x = x0; p.c2 = 2 * x0 + 4; p.card = { ...p.card, shape: 'rail' };
+    cast('collectBurst', px, py, { palette: 'arcane' }); say('Transmuted into a Rail.');
+  }
+  if (me.id === 'stasis') { R.stasis = 12000; cast('collectBurst', px, py, { palette: 'ice' }); say('Stasis: nothing falls for 12 seconds.'); }
+  if (me.id === 'prism') {
+    for (const row of R.grid) for (const c of row) if (c) c.m = p.card.mat;
+    cast('starFall', ...wellXY(R.W / 2, H - 2), { palette: 'candy' }); say('Prism: the well is all ' + MATS[p.card.mat].name + ' now.');
+  }
+  R.charge[me.id]--; hud();
+}
+async function tally(rowIdx, card, opt = {}) {
+  mode = 'tally';
+  const rows = rowIdx.map(y => R.grid[y]);
+  const after = R.grid.filter((_, y) => !rowIdx.includes(y));
+  const over = R.over; R.over = 0;
+  const ev = { n: opt.n || Math.min(rows.length, 5), rows, cells: rows.flat().filter(Boolean), over, spin: !!opt.spin, chain: opt.chain || 0,
+               size: card ? SHAPES[card.shape].cells.length : 99, shape: card && card.shape,
+               combo: opt.keep ? 0 : R.combo, dropsLeft: R.drops, W: R.W,
+               empty: after.every(r => r.every(c => !c)),
+               height: after.filter(r => r.some(Boolean)).length };
+  const res = computeScore(ev);
+  R.flash = rowIdx; sfx('clear', ev.n); let rung = 0;
+  if (ev.jackpot) { setTimeout(() => { sfx('jackpot'); callout('JACKPOT!'); }, 250); cast('fireworkBurst', ...wellXY(R.W / 2, rowIdx[0]), { palette: 'gold' }); FX.flash = 1; }
+  if (ev.empty) { setTimeout(() => { sfx('allclear'); callout('ALL CLEAR!'); }, 300); cast('starFall', ...wellXY(R.W / 2, H - 3), { palette: 'holy' }); FX.flash = 1; }
+  if (ev.n >= 4) FX.flash = Math.max(FX.flash, .7);
+  for (const y of rowIdx) for (let x = 0; x < R.W; x++) if (R.grid[y][x]) burst(...wellXY(x + .5, y + .5), 5, MATS[R.grid[y][x].m].h, 420);
+  FX.shake = 4 + 3 * ev.n; FX.trip = Math.min(1, FX.trip + .2 * ev.n + .05 * R.combo);
+  floatText('+' + fmt(res.total), ...wellXY(R.W / 2, rowIdx[0]));
+  { const [cx, cy] = wellXY(R.W / 2, rowIdx[rowIdx.length - 1] + 1), [, ty] = wellXY(0, 11);
+    if (ev.n === 1) cast('collectBurst', cx, cy, { palette: 'candy' });
+    if (ev.n === 2) cast('manaBurst', cx, cy, { palette: 'neon' });
+    if (ev.n >= 3) { cast('fireworkBurst', cx, cy - 20, { palette: 'candy' }); cast('cartoonPow', cx, ty, { palette: 'neon', text: res.name.toUpperCase() + '!' }); }
+    if (ev.n >= 4) { cast('plasmaExplosion', cx, cy, { palette: 'cyber' }); cast('confetti', cx, innerHeight * .92); }
+    if (ev.n >= 5) cast('starFall', cx, cy, { palette: 'holy' });
+    if (R.combo >= 2 && ev.n < 3) cast('comboCounter', cx, ty, { count: R.combo }); }
+  $('#tname').textContent = res.name; $('#tsteps').textContent = ''; $('#ttotal').textContent = '';
+  $('#tally').hidden = false;
+  for (const s of res.steps) {
+    $('#tchips').textContent = fmt(s.chips); $('#tmult').textContent = +s.mult.toFixed(1);
+    $('#tsteps').textContent = s.label; sfx('step', rung++);
+    await sleep(res.steps.length > 4 ? 170 : 240);
+  }
+  sfx('total');
+  $('#ttotal').style.fontSize = Math.round(Math.min(46, 16 + 6 * Math.log10(Math.max(10, res.total)))) + 'px';   // bigger numbers, bigger type
+  $('#ttotal').textContent = '+' + fmt(res.total) + (res.money ? '  +$' + res.money : '');
+  await sleep(420);
+  if (mode !== 'tally') return;
+  while (after.length < H) after.unshift(Array(R.W).fill(null));
+  R.grid = after; R.flash = null;
+  R.score += res.total; G.money += res.money; G.best = Math.max(G.best, res.total);
+  $('#tally').hidden = true;
+  say(`${res.name}: ${fmt(res.steps.at(-1).chips)} × ${+res.steps.at(-1).mult.toFixed(1)} = ${fmt(res.total)}`);
+  if (opt.keep) { hud(); if (R.score >= R.target) return winRound(); mode = 'play'; last = 0; return; }   // a power fired mid-fall: the piece carries on
+  if (lvl('landslide')) {                                   // everything falls; new lines score as the next link of a chain
+    const s = slide(R.grid, R.W);
+    if (s.moved) {
+      R.grid = s.grid; sfx('chain'); FX.shake = Math.max(FX.shake, 7); hud(); await sleep(260);
+      if (mode !== 'tally') return;
+      const more = fullRows(R.grid);
+      if (more.length) { const k = (opt.chain || 0) + 1; callout(`CHAIN ${k}!`); return tally(more, null, { chain: k }); }
+    }
+  }
+  afterLock();
+}
+
+/* ---------- run flow ---------- */
+function winRound() {
+  mode = 'menu';
+  const base = [3, 4, 5][G.stage], spare = Math.min(4, Math.floor(R.drops / 3)), interest = Math.min(5, Math.floor(G.money / 5));
+  const ratio = R.score / R.target, overkill = Math.min(5, Math.max(0, Math.floor(ratio) - 1));   // $1 for every whole target past the first
+  const wasBoss = G.stage === 2, name = roundName(G.stage, G.boss), ante = G.ante;
+  G.money += base + spare + interest + overkill;
+  if (overkill) { callout('OVERKILL!'); FX.flash = 1; }
+  for (let i = 0; i < 160; i++) burst(Math.random() * innerWidth, -10, 1, Math.random() * 360, 260, 1);
+  FX.trip = 1; sfx('win');
+  cast('confetti', innerWidth * .3, innerHeight * .95); cast('confetti', innerWidth * .7, innerHeight * .95);
+  cast('fireworkBurst', innerWidth * .5, innerHeight * .3, { palette: 'candy' });
+  if (wasBoss && G.ante === 8) return sheet(`
+    <h2>The tower stands</h2>
+    <p>You cleared all eight antes. Best single clear: ${fmt(G.best)}.</p>
+    <div class="foot"><button class="primary" data-act="new">Start a new run</button></div>`);
+  if (wasBoss) { G.ante++; G.stage = 0; G.boss = pickBoss(G.ante); } else G.stage++;
+  sheet(`
+    <div class="head"><h2>${name} cleared</h2><div class="purse">$${G.money}</div></div>
+    <p>Ante ${ante}. You scored ${fmt(R.score)} against a target of ${fmt(R.target)}.</p>
+    <table>
+      <tr><th>Round pay</th><td>+$${base}</td></tr>
+      <tr><th>Spare drops (${R.drops})</th><td>+$${spare}</td></tr>
+      <tr><th>Interest, $1 per $5 held</th><td>+$${interest}</td></tr>
+      ${overkill ? `<tr><th>Overkill, ${ratio.toFixed(1)}× the target</th><td>+$${overkill}</td></tr>` : ''}
+    </table>
+    <div class="foot"><button class="primary" data-act="shop">Enter the Bazaar</button></div>`);
+}
+function lose(why) {
+  mode = 'menu';
+  cast('darkExplosion', ...wellXY(R.W / 2, H)); sfx('lose');
+  sheet(`
+    <h2>Run over</h2>
+    <p>${why}</p>
+    <p>You reached ante ${G.ante}, ${roundName(G.stage, G.boss)}. Best single clear: ${fmt(G.best)}.</p>
+    <div class="foot"><button class="primary" data-act="new">Start a new run</button></div>`);
+}
+function panel(html) { const o = $('#overlay'); o.innerHTML = html; o.hidden = false; }
+function sheet(html) { const o = $('#overlay'); o.innerHTML = `<div class="sheet">${html}</div>`; o.hidden = false; o.scrollTop = 0; const b = o.querySelector('.primary'); if (b) b.focus(); }
+
+function title() {
+  mode = 'menu'; setScene(false); setBackdrop('title');
+  sheet(`
+    <img class="hero" src="art/title.jpg" alt="" onerror="this.remove()">
+    <h2 class="logo huge" aria-label="Stacko">${'Stacko'.split('').map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</h2>
+    <p>A block-stacking trip where the bag is yours. Clear lines to score <b style="color:var(--chip)">chips</b> × <b style="color:var(--mult)">mult</b>, beat the target before your drops run out, then spend what you earn on abilities. Buy one twice and it levels up.</p>
+    <p>Clear on three drops in a row for <b style="color:var(--mult)">Fever</b>, ×2 until you miss. Twist a piece into a tight slot for a <b style="color:var(--chip)">Spin</b>. Empty the well for an All Clear. Beat a target twice over and the overkill pays.</p>
+    <p>Three rounds per ante, eight antes. Every third round is a boss with its own rule.</p>
+    ${keysHTML()}
+    <div class="foot">${fxBtn()}<button class="primary" data-act="start">Start the run</button></div>`);
+}
+const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> or <kbd>X</kbd> rotate · <kbd>Z</kbd> rotate back · <kbd>↓</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>S</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules</p>`;
+
+/* ---------- the Bazaar: one screen, never scrolls ---------- */
+const owned = o => (o.kind === 'p' ? G.pow : G.abil).find(a => a.id === o.id);
+const priceOf = o => defOf(o).cost + 2 * (owned(o) ? owned(o).lv : 0);
+const sellOf = (o, me) => Math.floor(defOf(o).cost * me.lv / 2);
+function rollShop(keepReroll) {
+  const ok = (kind, id) => { const o = { kind, id }, me = owned(o); return me ? me.lv < maxOf(o) : (kind === 'p' ? G.pow.length < 2 : G.abil.length < 5); };
+  const pool = shuffle(Object.keys(ABIL).filter(id => ok('a', id))), commons = pool.filter(id => !ABIL[id].rare), rares = pool.filter(id => ABIL[id].rare), a = [];
+  for (let i = 0; i < 3; i++) { const id = (rares.length && (Math.random() < .08 || !commons.length) ? rares : commons).shift(); if (id) a.push({ kind: 'a', id }); }
+  const p = shuffle(Object.keys(POW).filter(id => ok('p', id))).slice(0, 4 - a.length || 1).map(id => ({ kind: 'p', id }));
+  G.shop = { offers: [...a, ...p].slice(0, 4), reroll: keepReroll || 2, scrap: false, sel: null, msg: '' };
+}
+function pieceSVG(card, u) {
+  u = u || 11;
+  const cells = SHAPES[card.shape].cells, [w, h] = dims(cells), m = MATS[card.mat];
+  let s = `<svg width="${w * u}" height="${h * u}" viewBox="0 0 ${w * u} ${h * u}" aria-hidden="true">`;
+  for (const [cx, cy] of cells) s += `<rect x="${cx * u + .5}" y="${cy * u + .5}" width="${u - 1}" height="${u - 1}" rx="1" fill="${m.c}" stroke="${m.d}"/>`;
+  return s + '</svg>';
+}
+const pieceLabel = c => `${MATS[c.mat].name} ${SHAPES[c.shape].name}`;
+function bagHTML(scrap) {
+  const u = G.bag.length > 22 ? 5 : 6;
+  return `<div class="bagstrip${scrap ? ' scrap' : ''}">` + G.bag.map(c =>
+    `<button ${scrap ? `data-act="scrapit" data-id="${c.id}"` : 'disabled'} title="${pieceLabel(c)}" aria-label="${pieceLabel(c)}">${pieceSVG(c, u)}</button>`).join('') + `</div>`;
+}
+const pips = (lv, max) => `<i class="pips">${'●'.repeat(lv)}${'○'.repeat(Math.max(0, max - lv))}</i>`;
+function slotHTML(kind, i) {
+  const me = (kind === 'p' ? G.pow : G.abil)[i], S = G.shop;
+  if (!me) return `<div class="slot empty ${kind}" aria-label="Empty ${kind === 'p' ? 'power' : 'ability'} slot"></div>`;
+  const o = { kind, id: me.id }, on = S && S.sel && S.sel.kind === kind && S.sel.i === i;
+  return `<button class="slot ${kind}${on ? ' on' : ''}" data-act="pick" data-kind="${kind}" data-i="${i}" aria-label="${defOf(o).name} level ${me.lv}">
+    <img src="${iconOf(o)}" alt="">${pips(me.lv, maxOf(o))}</button>`;
+}
+function shop() {
+  mode = 'menu';
+  const S = G.shop, t = BOSSES[G.boss];
+  let status = S.msg || 'Buy an ability, or buy one you hold to level it up.';
+  if (S.sel) { const me = (S.sel.kind === 'p' ? G.pow : G.abil)[S.sel.i], o = { kind: S.sel.kind, id: me.id };
+    status = `<b>${defOf(o).name} L${me.lv}</b> ${defOf(o).desc(me.lv)} <button data-act="sell">Sell $${sellOf(o, me)}</button>`; }
+  panel(`<div class="bz">
+    <header class="bz-head">
+      <img class="bz-boss" src="art/boss-${G.boss}.jpg" alt="" onerror="this.remove()">
+      <div class="bz-title"><h2>The Bazaar</h2>
+        <p>Next: ante ${G.ante}, ${roundName(G.stage, G.boss)}, target <b>${fmt(targetFor(G.ante, G.stage))}</b>. ${G.stage === 2 ? t.desc : 'Boss ahead: ' + t.name + '.'}</p></div>
+      <div class="purse">$${G.money}</div>
+    </header>
+    <section class="bz-offers">${S.offers.map((o, i) => {
+      if (!o) return `<div class="offer sold"><b>Sold</b></div>`;
+      const d = defOf(o), me = owned(o), L = me ? me.lv + 1 : 1, cost = priceOf(o);
+      return `<div class="offer ${o.kind}${d.rare ? ' rare' : ''}">
+        <span class="tag">${o.kind === 'p' ? 'Power' : d.rare ? 'Rare ability' : 'Ability'}${me ? ' · level ' + L : ''}</span>
+        <img src="${iconOf(o)}" alt="">
+        <b>${d.name}</b><small>${d.desc(L)}</small>
+        <button data-act="buy" data-i="${i}" ${G.money < cost ? 'disabled' : ''}>${me ? 'Level up' : 'Buy'} $${cost}</button></div>`; }).join('')}</section>
+    <section class="bz-own">
+      <div class="lab">Abilities ${G.abil.length}/5 <span>fire in this order</span></div>
+      <div class="lab">Powers ${G.pow.length}/2 <span>keys 1 and 2</span></div>
+      <div class="slots">${[0, 1, 2, 3, 4].map(i => slotHTML('a', i)).join('')}</div>
+      <div class="slots">${[0, 1].map(i => slotHTML('p', i)).join('')}</div>
+    </section>
+    <section class="bz-bag"><div class="lab">Your bag <span>${G.bag.length} pieces</span></div>${bagHTML(S.scrap)}</section>
+    <p class="bz-status">${status}</p>
+    <footer class="bz-foot">
+      <button data-act="scrap" ${G.money < 3 || G.bag.length <= 6 ? 'disabled' : ''}>${S.scrap ? 'Cancel' : 'Scrap a piece $3'}</button>
+      <button data-act="reroll" ${G.money < S.reroll ? 'disabled' : ''}>Reroll $${S.reroll}</button>
+      <button class="primary" data-act="next">Start the round</button>
+    </footer></div>`);
+  hud();
+}
+const fxBtn = () => `<button data-act="au" data-kind="sfx">Sound: ${AU.sfx ? 'on' : 'off'}</button><button data-act="au" data-kind="music">Music: ${AU.music ? 'on' : 'off'}</button><button data-act="fx">Effects: ${FX.calm ? 'calm' : 'full'}</button>`;
+const ACTS = {
+  au(d, b) { setAudio(d.kind, !AU[d.kind]); b.textContent = (d.kind === 'sfx' ? 'Sound: ' : 'Music: ') + (AU[d.kind] ? 'on' : 'off'); },
+  fx(d, b) { FX.calm = !FX.calm; b.textContent = 'Effects: ' + (FX.calm ? 'calm' : 'full'); },
+  start() { newRun(); startRound(); },
+  new() { newRun(); startRound(); },
+  shop() { rollShop(); shop(); },
+  next() { startRound(); },
+  reroll() { const S = G.shop; if (G.money < S.reroll) return; G.money -= S.reroll; rollShop(S.reroll + 1); shop(); },
+  buy(d) { const S = G.shop, o = S.offers[d.i], cost = priceOf(o), me = owned(o); if (G.money < cost) return;
+    G.money -= cost; S.sel = null;
+    if (me) { me.lv++; S.msg = `${defOf(o).name} is now level ${me.lv}.`; }
+    else { (o.kind === 'p' ? G.pow : G.abil).push({ id: o.id, lv: 1 }); S.msg = `Bought ${defOf(o).name}.`; }
+    S.offers[d.i] = null; shop(); },
+  pick(d) { const S = G.shop; if (!S) return; const same = S.sel && S.sel.kind === d.kind && S.sel.i === +d.i;
+    S.sel = same ? null : { kind: d.kind, i: +d.i }; shop(); },
+  sell() { const S = G.shop, list = S.sel.kind === 'p' ? G.pow : G.abil, me = list.splice(S.sel.i, 1)[0], o = { kind: S.sel.kind, id: me.id };
+    G.money += sellOf(o, me); S.msg = `Sold ${defOf(o).name}.`; S.sel = null; shop(); },
+  scrap() { const S = G.shop; S.scrap = !S.scrap; S.sel = null; S.msg = S.scrap ? 'Tap a piece in your bag to remove it for good.' : ''; shop(); },
+  scrapit(d) { const S = G.shop, i = G.bag.findIndex(c => c.id === +d.id); if (i < 0 || G.money < 3) return;
+    const c = G.bag.splice(i, 1)[0]; G.money -= 3; S.scrap = false; S.msg = 'Scrapped ' + pieceLabel(c) + '.'; shop(); },
+  power(d) { usePower(+d.i); },
+  pause() {
+    if (mode === 'play') { mode = 'paused';
+      sheet(`<div class="head"><h2>Paused</h2><div class="purse">$${G.money}</div></div>
+        ${keysHTML()}
+        <section><h3>Your abilities</h3><div class="ablist">${[...G.abil.map(a => ({ kind: 'a', ...a })), ...G.pow.map(a => ({ kind: 'p', ...a }))].map(o =>
+          `<p><b>${defOf(o).name} L${o.lv}</b> ${defOf(o).desc(o.lv)}</p>`).join('') || '<p>None yet. The Bazaar opens after each round.</p>'}</div></section>
+        <section><h3>Your bag <span>${G.bag.length} pieces</span></h3>${bagHTML(false)}</section>
+        <p class="keys">10 chips a cell. Mult: Single ×1, Double ×3, Triple ×6, Quad ×10, Quint ×15. Each clearing drop in a row adds +1 mult. Three in a row is Fever: ×2 until a drop clears nothing. A Spin (the last move was a turn and the piece is wedged) adds +4 mult a line. An All Clear is ×3. Every whole target past the first pays $1, up to $5.</p>
+        <div class="foot">${fxBtn()}<button class="primary" data-act="pause">Back to the well</button></div>`); }
+    else if (mode === 'paused') { $('#overlay').hidden = true; mode = 'play'; last = 0; }
+  },
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled || !ACTS[b.dataset.act]) return;
+  if (/^(buy|sell|scrapit)/.test(b.dataset.act)) castAt('collectBurst', b, { palette: 'gold' });
+  audioOn(); sfx(b.dataset.act === 'buy' ? 'buy' : /^(sell|scrapit)/.test(b.dataset.act) ? 'sell' : b.dataset.act === 'power' ? '' : 'click');
+  ACTS[b.dataset.act](b.dataset, b);
+});
+
+/* ---------- HUD and drawing ---------- */
+function say(t) { $('#log').textContent = t; }
+function hud() {
+  if (!G) return;
+  $('#antelab').textContent = `Ante ${G.ante} of 8 · round ${G.stage + 1} of 3`;
+  $('#roundname').textContent = roundName(G.stage, G.boss);
+  const bl = $('#bossline'), b = BOSSES[G.boss];
+  bl.className = G.stage === 2 ? 'on' : '';
+  bl.textContent = G.stage === 2 ? b.desc : 'Boss ahead: ' + b.name;
+  $('#money').textContent = '$' + G.money;
+  $('#charmcount').textContent = G.abil.length + '/5';
+  $('#charms').innerHTML = G.abil.map(a => { const o = { kind: 'a', id: a.id }; return `<div class="charm" title="${ABIL[a.id].desc(a.lv)}"><img src="${iconOf(o)}" alt=""><b>${ABIL[a.id].name}</b><span>L${a.lv}${a.n ? ' · +' + a.n : ''}</span></div>`; }).join('') || '<div class="empty">Buy abilities in the Bazaar.</div>';
+  const pw = i => { const me = G.pow[i], n = me && R ? R.charge[me.id] || 0 : 0;
+    return me ? `<img src="${iconOf({ kind: 'p', id: me.id })}" alt=""><span>${POW[me.id].name}</span><i>${n}</i>` : `<span>Power ${i + 1}</span>`; };
+  document.querySelectorAll('[data-pw]').forEach(b => { const i = +b.dataset.pw, me = G.pow[i];
+    b.innerHTML = pw(i); b.disabled = !me || !R || !(R.charge[me.id] > 0); b.classList.toggle('none', !me); });
+  if (!R) return;
+  $('#target').textContent = fmt(R.target);          // the score itself counts up in drawFx
+  $('#fever').hidden = !(R.combo >= 3 && (mode === 'play' || mode === 'tally'));
+  $('#drops').textContent = R.drops; $('#skips').textContent = R.skips;
+  const nx = R.pile[R.pile.length - 1];
+  $('#next').innerHTML = R.boss === 'fog' ? '<span class="empty">Hidden</span>' : nx ? pieceSVG(nx, 12) : '';
+  $('#hold').innerHTML = R.boss === 'clamp' ? '<span class="empty">Locked</span>' : R.hold ? pieceSVG(R.hold, 12) : '<span class="empty">Empty</span>';
+}
+const cv = $('#well'), ctx = cv.getContext('2d');
+function fit() {
+  const box = $('#wellbox'), W = R ? R.W : 10;
+  const cs = Math.max(8, Math.floor(Math.min((box.clientWidth - 2) / W, (box.clientHeight - 2) / H)));
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = cs * W + 'px'; cv.style.height = cs * H + 'px';
+  cv.width = cs * W * dpr; cv.height = cs * H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (R) R.cs = cs; else cv.dataset.cs = cs;
+}
+let NOW = 0;
+function cell(x, y, m, e, cs) {
+  // a fat-pixel tile: its hue drifts in a wave across the stack, and a white sparkle crawls over it
+  const M = MATS[m], px = x * cs + 1, py = y * cs + 1, s = cs - 2, u = Math.max(2, Math.round(cs / 8));
+  const hue = M.h + 16 * Math.sin(NOW * .003 + x * .7 + y * .5) + FX.trip * 50 * Math.sin(NOW * .004 + y * .9 + x * .3);
+  ctx.fillStyle = `hsl(${hue} ${M.s}% ${M.l - 26}%)`; ctx.fillRect(px, py, s, s);
+  ctx.fillStyle = `hsl(${hue} ${M.s}% ${M.l}%)`; ctx.fillRect(px, py, s - u, s - u);
+  ctx.fillStyle = `hsl(${hue + 35} ${M.s}% ${Math.min(94, M.l + 22)}%)`; ctx.fillRect(px, py, s - u, u); ctx.fillRect(px, py, u, s - u);
+  const k = (Math.floor(NOW / 90) + x * 5 + y * 3) % 23;
+  if (k < 3) { ctx.fillStyle = '#fff'; ctx.fillRect(px + u * (1 + k), py + u * (1 + k), u, u); }
+  if (e === 'dense') { ctx.fillStyle = `hsl(${hue} ${M.s}% ${M.l - 30}%)`; ctx.fillRect(px + u * 2, py + u * 2, s - u * 5, s - u * 5); }
+  if (e === 'charged') { ctx.fillStyle = '#fff'; for (let i = 1; i < 5; i++) ctx.fillRect(px + u * i, py + s - u * (i + 2), u, u); }
+  if (e === 'gilded') { ctx.fillStyle = '#ffd23f'; ctx.fillRect(px + u * 2, py + u * 2, u * 2, u * 2); ctx.fillStyle = '#7a4b00'; ctx.fillRect(px + u * 3, py + u * 3, u, u); }
+}
+function draw(now) {
+  NOW = now;
+  const cs = R ? R.cs : +cv.dataset.cs || 20, W = R ? R.W : 10;
+  ctx.clearRect(0, 0, cs * W, cs * H);
+  ctx.fillStyle = 'rgba(8,3,20,.82)'; ctx.fillRect(0, 0, cs * W, cs * H);
+  ctx.strokeStyle = 'rgba(200,160,255,.07)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 1; x < W; x++) { ctx.moveTo(x * cs + .5, 0); ctx.lineTo(x * cs + .5, cs * H); }
+  for (let y = 1; y < H; y++) { ctx.moveTo(0, y * cs + .5); ctx.lineTo(cs * W, y * cs + .5); }
+  ctx.stroke();
+  if (!R) return;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = R.grid[y][x]; if (c) cell(x, y, c.m, c.e, cs); }
+  if (R.flash) for (const y of R.flash) for (let x = 0; x < W; x++) {   // cleared rows melt into a rainbow sweep
+    ctx.fillStyle = `hsl(${(now * .6 + x * 36 + y * 50) % 360} 100% 70% / .8)`; ctx.fillRect(x * cs, y * cs, cs, cs);
+  }
+  const p = R.cur;
+  if (p) {
+    const gy = ghostY();
+    ctx.strokeStyle = `hsl(${(now * .2) % 360} 100% 75%)`; ctx.lineWidth = 2; ctx.globalAlpha = .6;
+    ctx.setLineDash([4, 4]); ctx.lineDashOffset = -now / 60;
+    for (const [cx, cy] of p.cells) ctx.strokeRect((p.x + cx) * cs + 3, (gy + cy) * cs + 3, cs - 6, cs - 6);
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    for (const [cx, cy] of p.cells) cell(p.x + cx, p.y + cy, p.card.mat, null, cs);
+  }
+}
+
+/* ---------- psychedelia: plasma ground, pixel particles, shake ---------- */
+const FX = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, trip: 0, shake: 0, phase: 0, parts: [], texts: [], flash: 0, shown: 0 };
+const pc = $('#plasma'), pctx = pc.getContext('2d'), PW = 112, PH = 72;
+pc.width = PW; pc.height = PH;
+const pimg = pctx.createImageData(PW, PH), PAL = new Uint8Array(768);
+const PR = new Float32Array(PW * PH), PA = new Float32Array(PW * PH);
+for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+  const dx = x - PW / 2, dy = (y - PH / 2) * 1.25;
+  PR[y * PW + x] = Math.sqrt(dx * dx + dy * dy); PA[y * PW + x] = Math.atan2(dy, dx);
+}
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function hsl2rgb(h, s, l) {
+  h = ((h % 360) + 360) % 360 / 60; const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(h % 2 - 1)), m = l - c / 2;
+  const [r, g, b] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+function plasma(dt) {
+  const trip = FX.trip;
+  FX.phase += dt * .001 * (FX.calm ? .12 : .45 + trip * 1.6);
+  const ph = FX.phase, petals = 6;
+  for (let i = 0; i < 256; i++) {          // the palette itself rotates, so the bands crawl even where the field is still
+    const [r, g, b] = hsl2rgb(i * 2.8 + ph * 50, .78 + trip * .22, .09 + .13 * (.5 + .5 * Math.sin(i * .15)) + trip * .13);
+    PAL[i * 3] = r; PAL[i * 3 + 1] = g; PAL[i * 3 + 2] = b;
+  }
+  const d = pimg.data;
+  for (let y = 0, i = 0; y < PH; y++) for (let x = 0; x < PW; x++, i++) {
+    const r = PR[i], a = PA[i];
+    const v = Math.sin(r * .2 - ph * 2.2) + Math.sin(a * petals + r * .09 + ph) + .6 * Math.sin(x * .09 + ph * .7) + .6 * Math.sin(y * .12 - ph * .5);
+    const idx = ((Math.floor((v * 38 + 128 + BAYER[(x & 3) + (y & 3) * 4]) / 10) * 10) & 255) * 3;   // banded and dithered, so it reads as pixel art
+    d[i * 4] = PAL[idx]; d[i * 4 + 1] = PAL[idx + 1]; d[i * 4 + 2] = PAL[idx + 2]; d[i * 4 + 3] = 255;
+  }
+  pctx.putImageData(pimg, 0, 0);
+}
+// Generated art is optional. Each picture is redrawn at 192x120 so it lands on the same fat-pixel grid
+// as the plasma, then screened over it. A missing file just leaves the plasma on its own.
+const bd = $('#backdrop'), bctx = bd.getContext('2d'); bd.width = 192; bd.height = 120;
+let bdName = '';
+function setBackdrop(name) {
+  if (name === bdName) return; bdName = name;
+  const im = new Image();
+  im.onload = () => { if (bdName !== name) return;
+    const k = Math.max(bd.width / im.width, bd.height / im.height), w = im.width * k, h = im.height * k;
+    bctx.drawImage(im, (bd.width - w) / 2, (bd.height - h) / 2, w, h); bd.hidden = pcOn; };
+  im.onerror = () => { if (bdName === name) bd.hidden = true; };
+  im.src = 'art/' + name + '.jpg';
+}
+// Pixelcore trial, switched off: fal backdrops were chosen for every ante. The scene lives in pc/ante1 and still
+// works if its bundle is loaded again (add <script src="ante1.js"> after pixelfx.js and list it in tools/build.mjs).
+const pcv = $('#pcview'); let pcOn = false, pcBoot = null;
+// The engine shows its frame at a whole-number scale, so the canvas is sized to the next whole scale that covers
+// the screen and centred; the overhang is cropped.
+const SC = { k: 1, ox: 0, oy: 0 };
+function fitScene() {
+  if (!window.StackoScene) return;
+  const { W, H } = StackoScene; SC.k = Math.max(1, Math.ceil(Math.max(innerWidth / W, innerHeight / H)));
+  SC.ox = Math.round((innerWidth - W * SC.k) / 2); SC.oy = Math.round((innerHeight - H * SC.k) / 2);
+  Object.assign(pcv.style, { left: SC.ox + 'px', top: SC.oy + 'px', width: W * SC.k + 'px', height: H * SC.k + 'px' });
+}
+function setScene(on) {
+  if (!window.StackoScene || /[?&]noscene\b/.test(location.search)) on = false;   // ?noscene: compare against the fal backdrop
+  if (on) fitScene();
+  if (on && !pcBoot) pcBoot = StackoScene.boot(pcv, false).catch(e => { console.warn('scene failed', e); pcOn = false; pcv.hidden = true; $('#plasma').hidden = false; });
+  if (on === pcOn) return;
+  pcOn = on; pcv.hidden = !on; $('#plasma').hidden = on; if (on) bd.hidden = true;
+  if (pcBoot) pcBoot.then(() => pcOn ? StackoScene.start() : StackoScene.stop());
+}
+function sceneLights() {
+  if (!pcOn) return;
+  const at = (x, y) => ({ x: (x - SC.ox) / SC.k, y: (y - SC.oy) / SC.k }), L = [];
+  if (R && R.cur && (mode === 'play' || mode === 'tally')) { const p = R.cur, [w, h] = dims(p.cells);
+    L.push({ ...at(...wellXY(p.x + w / 2, p.y + h / 2)), radius: 80, color: parseInt(MATS[p.card.mat].c.slice(1), 16) }); }
+  if (R && R.flash) L.push({ ...at(...wellXY(R.W / 2, R.flash[0])), radius: 200, color: 0xffffff });
+  StackoScene.setLights(L);
+}
+function setBoss(id) {
+  const im = $('#bossimg');
+  if (!id) { im.hidden = true; return; }
+  im.onload = () => { im.hidden = false; }; im.onerror = () => { im.hidden = true; };
+  im.src = 'art/boss-' + id + '.jpg';
+}
+// pixelfx (github.com/patch-gg/pixelfx, MIT): hand-made pixel effects cast onto their own fat-pixel layer.
+// The game still runs if the bundle is missing; cast() then does nothing.
+const pfc = $('#pfx'), pfctx = pfc.getContext('2d'), casts = [];
+let PS = 2, pframe = null, pfImg = null, pfLive = false;
+const MATPAL = { stone: 'arcane', ember: 'neon', moss: 'poison', tide: 'cyber' };
+function fitPfx() {
+  if (!window.PFX) return;
+  PS = innerWidth < 700 ? 1.5 : Math.max(2, Math.round(innerWidth / 480));
+  pfc.width = Math.ceil(innerWidth / PS); pfc.height = Math.ceil(innerHeight / PS);
+  pframe = PFX.createFrame(pfc.width, pfc.height); pfImg = new ImageData(pfc.width, pfc.height);
+}
+function cast(name, x, y, opts) {
+  if (!pframe || !PFX.fx[name] || (FX.calm && casts.length >= 2)) return;
+  if (casts.length >= 10) casts.shift();
+  const o = { ...opts }; if (typeof o.palette === 'string') o.palette = PFX.PAL[o.palette];
+  casts.push(PFX.createFx(PFX.fx[name], { x: Math.round(x / PS), y: Math.round(y / PS), seed: 1 + rnd(9999), ...o }));
+}
+function drawPfx(dt) {
+  if (!pframe) return;
+  if (!casts.length) { if (pfLive) { pfctx.clearRect(0, 0, pfc.width, pfc.height); pfLive = false; } return; }
+  PFX.clearFrame(pframe);
+  for (let i = casts.length - 1; i >= 0; i--) { const c = casts[i]; c.update(dt / 1000); if (c.done()) casts.splice(i, 1); else c.draw(pframe); }
+  PFX.composite(pframe, pfImg.data, null); pfctx.putImageData(pfImg, 0, 0); pfLive = true;
+}
+const castAt = (name, el, opts) => { const r = el.getBoundingClientRect(); cast(name, r.left + r.width / 2, r.top + r.height / 2, opts); };
+const fxc = $('#fx'), fctx = fxc.getContext('2d'), FS = 3;      // drawn at a third of screen size, so every particle is a fat pixel
+function fitFx() { fxc.width = Math.ceil(innerWidth / FS); fxc.height = Math.ceil(innerHeight / FS); }
+function wellXY(cx, cy) { const r = cv.getBoundingClientRect(); return [r.left + cx * R.cs, r.top + cy * R.cs]; }
+function burst(x, y, n, hue, power, fall) {
+  if (FX.calm) n = Math.random() < n * .3 ? 1 : 0;
+  for (let i = 0; i < n && FX.parts.length < 900; i++) FX.parts.push({
+    x, y, vx: (Math.random() - .5) * power, vy: fall ? Math.random() * power : -Math.random() * power * .9,
+    life: 1, decay: fall ? .25 + Math.random() * .3 : .7 + Math.random() * .9, hue: hue + (Math.random() - .5) * 50, s: 1 + rnd(2) });
+}
+function floatText(text, x, y) { FX.texts.push({ text, x, y, life: 1 }); }
+function drawFx(dt) {
+  const s = dt / 1000;
+  fctx.clearRect(0, 0, fxc.width, fxc.height);
+  FX.parts = FX.parts.filter(p => p.life > 0);
+  for (const p of FX.parts) {
+    p.vy += 620 * s; p.x += p.vx * s; p.y += p.vy * s; p.life -= p.decay * s;
+    fctx.fillStyle = `hsl(${p.hue + (1 - p.life) * 160} 100% ${50 + p.life * 25}%)`;
+    fctx.fillRect(Math.round(p.x / FS), Math.round(p.y / FS), p.s, p.s);
+  }
+  FX.texts = FX.texts.filter(t => t.life > 0);
+  fctx.font = '700 14px "Pixelify Sans", monospace'; fctx.textAlign = 'center';
+  for (const t of FX.texts) {
+    t.y -= 46 * s; t.life -= .7 * s;
+    fctx.fillStyle = '#12061f'; fctx.fillText(t.text, Math.round(t.x / FS) + 1, Math.round(t.y / FS) + 1);
+    fctx.fillStyle = `hsl(${(NOW * .5) % 360} 100% 72%)`; fctx.fillText(t.text, Math.round(t.x / FS), Math.round(t.y / FS));
+  }
+  if (FX.flash > 0 && !FX.calm) { fctx.fillStyle = `rgba(255,255,255,${(FX.flash * .4).toFixed(3)})`; fctx.fillRect(0, 0, fxc.width, fxc.height); }
+  FX.flash = Math.max(0, FX.flash - s * 3.5);
+  if (R && R.score !== undefined && $('#score')) {          // the score runs up to its new value instead of jumping
+    FX.shown += (R.score - FX.shown) * Math.min(1, dt / 140); if (Math.abs(R.score - FX.shown) < 1) FX.shown = R.score;
+    $('#score').textContent = fmt(FX.shown); $('#prog').style.width = Math.min(100, 100 * FX.shown / R.target) + '%';
+  }
+  if (R && R.combo >= 3 && mode === 'play') FX.trip = Math.max(FX.trip, .85);   // Fever keeps the whole screen hot
+  FX.trip = Math.max(0, FX.trip - s * .1);
+  FX.shake = Math.max(0, FX.shake - s * 26);
+  const k = FX.calm ? 0 : FX.shake;
+  cv.style.transform = k ? `translate(${Math.round((Math.random() - .5) * k * 2)}px,${Math.round((Math.random() - .5) * k * 2)}px)` : '';
+  const hue = (NOW * .05) % 360;
+  cv.style.borderColor = `hsl(${hue} 90% ${55 + FX.trip * 15}%)`;
+  cv.style.boxShadow = `0 0 ${10 + FX.trip * 34}px hsl(${hue} 100% 60% / ${.35 + FX.trip * .5})`;
+}
+
+/* ---------- sound and music: all synthesised in the browser, no audio files ---------- */
+const AU = { ctx: null, sfx: true, music: true, step: 0, next: 0 };
+try { AU.sfx = localStorage.getItem('stacko-sfx') !== '0'; AU.music = localStorage.getItem('stacko-music') !== '0'; } catch (e) {}
+function audioOn() {                                   // browsers only allow sound after a tap or a key
+  if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  const c = AU.ctx = new C();
+  AU.master = c.createGain(); AU.master.gain.value = .8;
+  const comp = c.createDynamicsCompressor(); AU.master.connect(comp); comp.connect(c.destination);
+  AU.sfxBus = c.createGain(); AU.sfxBus.gain.value = AU.sfx ? .5 : 0; AU.sfxBus.connect(AU.master);
+  AU.musBus = c.createGain(); AU.musBus.gain.value = AU.music ? .3 : 0; AU.musBus.connect(AU.master);
+  AU.delay = c.createDelay(1); AU.delay.delayTime.value = .33;        // the lead's echo
+  const fb = c.createGain(); fb.gain.value = .4; AU.delay.connect(fb); fb.connect(AU.delay); AU.delay.connect(AU.musBus);
+  AU.filt = c.createBiquadFilter(); AU.filt.type = 'lowpass'; AU.filt.frequency.value = 1200; AU.filt.Q.value = 7;
+  AU.filt.connect(AU.musBus); AU.filt.connect(AU.delay);
+  const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  AU.noise = n; AU.next = c.currentTime + .1; setInterval(sched, 25);
+}
+addEventListener('pointerdown', audioOn); addEventListener('keydown', audioOn);
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+function tone(f, t, dur, type, vol, bus, slideTo) {
+  const c = AU.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .005); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + .02);
+}
+function hiss(t, dur, vol, bus, hp) {
+  const c = AU.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter();
+  s.buffer = AU.noise; f.type = 'highpass'; f.frequency.value = hp;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(bus); s.start(t, Math.random() * .5, dur + .02);
+}
+function sfx(name, a = 0) {
+  if (!AU.ctx || !AU.sfx || AU.ctx.state !== 'running') return;
+  const t = AU.ctx.currentTime, B = AU.sfxBus, run = (base, steps, gap, len, type, vol) => steps.forEach((s, i) => tone(hz(base + s), t + i * gap, len, type, vol, B));
+  switch (name) {
+    case 'move':   tone(520, t, .03, 'square', .1, B); break;
+    case 'rotate': tone(660, t, .06, 'square', .13, B, 990); break;
+    case 'lock':   tone(140, t, .1, 'triangle', .5, B, 60); break;
+    case 'drop':   tone(220, t, .16, 'triangle', .7, B, 45); hiss(t, .09, .3, B, 1800); break;
+    case 'hold':   tone(400, t, .1, 'sine', .3, B, 800); break;
+    case 'skip':   tone(700, t, .14, 'sine', .3, B, 250); break;
+    case 'step':   tone(hz(64 + Math.min(30, a * 2)), t, .09, 'square', .2, B); break;      // each scoring step climbs a rung
+    case 'total':  run(72, [0, 4, 7, 12], .045, .3, 'triangle', .3); break;
+    case 'clear':  run(60, [0, 4, 7, 11, 12, 16, 19, 23, 24, 28, 31].slice(0, 3 + a * 2), .04, .22, 'square', .18);
+                   if (a >= 3) hiss(t, .5, .3, B, 3000); if (a >= 4) tone(80, t, .6, 'sine', .8, B, 30); break;
+    case 'buy':    tone(988, t, .07, 'square', .2, B); tone(1319, t + .07, .25, 'square', .2, B); break;
+    case 'sell':   tone(1319, t, .07, 'square', .2, B); tone(784, t + .07, .2, 'square', .2, B); break;
+    case 'click':  tone(440, t, .05, 'square', .12, B, 660); break;
+    case 'deny':   tone(110, t, .16, 'sawtooth', .25, B, 90); break;
+    case 'power':  tone(200, t, .5, 'sawtooth', .28, B, 1600); hiss(t, .4, .2, B, 2500); break;
+    case 'boom':   tone(120, t, .7, 'sine', .9, B, 28); hiss(t, .6, .6, B, 400); break;
+    case 'win':    run(60, [0, 4, 7, 12, 16, 19, 24], .08, .35, 'square', .2); break;
+    case 'lose':   run(55, [12, 8, 5, 0, -4], .16, .4, 'sawtooth', .2); break;
+    case 'boss':   tone(55, t, 1.2, 'sawtooth', .4, B, 41); break;
+    case 'spin':   tone(300, t, .25, 'square', .2, B, 1200); tone(600, t + .05, .2, 'square', .14, B, 2400); break;
+    case 'fever':  run(64, [0, 7, 12, 19, 24, 31], .05, .25, 'sawtooth', .16); hiss(t, .6, .25, B, 4000); break;
+    case 'chain':  tone(180, t, .35, 'triangle', .6, B, 90); run(67, [0, 5, 12], .06, .2, 'square', .14); break;
+    case 'jackpot': for (let i = 0; i < 8; i++) tone(hz(i % 2 ? 80 : 76), t + i * .06, .08, 'square', .18, B);
+                   run(72, [0, 4, 7, 12, 16, 19, 24], .07, .4, 'triangle', .22); break;
+    case 'allclear': run(60, [0, 4, 7, 11, 14, 19, 23, 26, 31, 36], .05, .5, 'triangle', .22); break;
+  }
+}
+// Music is a 64-step loop written as rules, not notes. Each ante has its own scale and key, the tempo climbs
+// with the ante, the filter opens as your streak builds, and menus play a slower take with no drums.
+const SCALES = [[0, 2, 4, 7, 9], [0, 3, 5, 7, 10], [0, 2, 3, 7, 8], [0, 1, 4, 5, 7, 8, 10], [0, 2, 4, 6, 7, 9, 11], [0, 3, 5, 6, 7, 10], [0, 2, 3, 5, 7, 9, 10], [0, 1, 4, 5, 7, 8, 11]];
+const ROOTS = [45, 43, 40, 42, 41, 38, 45, 39], ARP = [0, 2, 4, 2, 5, 4, 2, 7, 0, 2, 4, 7, 5, 4, 2, 4];
+function sched() {
+  const c = AU.ctx; if (!c || c.state !== 'running') return;
+  const ante = G ? G.ante - 1 : 0, calm = mode === 'menu' || mode === 'paused', dt = 60 / (calm ? 84 : 100 + ante * 5) / 4;
+  if (AU.next < c.currentTime) AU.next = c.currentTime + .05;
+  while (AU.next < c.currentTime + .12) { if (AU.music) note(AU.step, AU.next, ante, calm, dt); AU.next += dt; AU.step = (AU.step + 1) % 64; }
+  AU.filt.frequency.setTargetAtTime(700 + 2600 * FX.trip + 400 * Math.sin(c.currentTime * .23), c.currentTime, .2);
+}
+function note(s, t, ante, calm, dt) {
+  const sc = SCALES[ante % 8], root = ROOTS[ante % 8], bar = s >> 4, k = s % 16, deg = [0, 0, 3, 2][bar], M = AU.musBus;
+  const p = (i, oct) => root + sc[((i % sc.length) + sc.length) % sc.length] + 12 * (Math.floor(i / sc.length) + oct);
+  if (k % 8 === 0 || k === 6 || (k === 14 && !calm)) tone(hz(p(deg, 0)), t, dt * 3.2, 'triangle', .5, M);                 // bass
+  if (!calm || k % 2 === 0) tone(hz(p(deg + ARP[(k + bar * 3) % 16], 2)), t, dt * 1.8, 'square', .15, AU.filt);              // arp, through filter and echo
+  if (k === 0) [0, 2, 4].forEach(i => tone(hz(p(deg + i, 1)), t, dt * 14, 'sawtooth', .045, AU.filt));                      // a chord under each bar
+  if (calm) return;
+  if (k % 4 === 0) tone(150, t, .14, 'sine', .85, M, 40);                                                                  // kick
+  if (k % 8 === 4) hiss(t, .12, .26, M, 1500);                                                                             // snare
+  if (k % 2 === 1 || FX.trip > .4) hiss(t, .03, .08 + .1 * FX.trip, M, 7000);                                              // hats, busier on a streak
+}
+function setAudio(kind, on) {
+  AU[kind] = on; try { localStorage.setItem('stacko-' + kind, on ? '1' : '0'); } catch (e) {}
+  if (AU.ctx) (kind === 'sfx' ? AU.sfxBus : AU.musBus).gain.setTargetAtTime(on ? (kind === 'sfx' ? .5 : .3) : 0, AU.ctx.currentTime, .05);
+}
+
+/* ---------- input and loop ---------- */
+const held = { left: 0, right: 0, down: 0 };
+function press(a) {
+  if (mode !== 'play' || !R.cur) return;
+  if (a === 'left') { move(-1); held.left = 1; held.right = 0; held.t = -170; }
+  else if (a === 'right') { move(1); held.right = 1; held.left = 0; held.t = -170; }
+  else if (a === 'down') { held.down = 1; }
+  else if (a === 'rotate') rotate(1);
+  else if (a === 'rotateBack') rotate(-1);
+  else if (a === 'drop') hardDrop();
+  else if (a === 'hold') doHold();
+  else if (a === 'skip') doSkip();
+}
+const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', x: 'rotate', X: 'rotate', z: 'rotateBack', Z: 'rotateBack', ' ': 'drop', c: 'hold', C: 'hold', s: 'skip', S: 'skip' };
+addEventListener('keydown', e => {
+  if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (mode === 'play' || mode === 'paused') ACTS.pause(); return; }
+  if (e.key === '1' || e.key === '2') { if (!e.repeat) usePower(+e.key - 1); return; }
+  const a = KEYS[e.key]; if (!a) return;
+  if (mode === 'play' || mode === 'tally') e.preventDefault();
+  if (e.repeat) return;
+  press(a);
+});
+addEventListener('keyup', e => { const a = KEYS[e.key]; if (a in held) held[a] = 0; });
+for (const b of document.querySelectorAll('#pad [data-hold], #pad [data-tap]')) {
+  const a = b.dataset.hold || b.dataset.tap;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); press(a); });
+  const up = () => { if (a in held) held[a] = 0; };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+addEventListener('blur', () => { held.left = held.right = held.down = 0; });
+addEventListener('resize', () => { fit(); fitFx(); fitPfx(); fitScene(); });
+
+let last = 0;
+function frame(now) {
+  const dt = last ? Math.min(50, now - last) : 0; last = now;
+  if (mode === 'play' && R && R.cur) {
+    if (held.left || held.right) { held.t += dt; while (held.t >= 45) { held.t -= 45; move(held.left ? -1 : 1); } }
+    const iv = held.down ? Math.min(45, R.gravity) : R.gravity;
+    if (R.stasis > 0) R.stasis -= dt;
+    if (!(R.stasis > 0) || held.down) R.gT += dt;
+    while (R.cur && R.gT >= iv) { R.gT -= iv; if (!stepDown()) { R.gT = 0; break; } }
+    if (R.cur && collides(R.cur.cells, R.cur.x, R.cur.y + 1)) { R.lockT += dt; if (R.lockT >= 500) lockPiece(); }
+  }
+  draw(now); if (pcOn) sceneLights(); else plasma(dt); drawPfx(dt); drawFx(dt);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- balance bot (dev only): SW.sim(opts, runs) plays whole runs with the real rules and no drawing ---------- */
+// bot: 'casual' clears lines as soon as it can; 'stacker' keeps the last column open and waits for big clears.
+// buy: 'any', or a list of ability and power ids it prefers. carryOn: keep playing after a lost round, to measure potential.
+function simPlace(grid, card, W, bot, drops) {
+  // a stacker cashes in like a casual player when the stack is high or the round is nearly over
+  const panic = bot === 'stacker' && (drops <= 7 || grid.findIndex(r => r.some(Boolean)) < H - 12 && grid.some(r => r.some(Boolean)));
+  if (panic) bot = 'casual';
+  const hs = g => { let agg = 0, holes = 0, bump = 0, max = 0, prev = -1; const n = bot === 'stacker' ? W - 1 : W;
+    for (let x = 0; x < W; x++) { let top = H; for (let y = 0; y < H; y++) if (g[y][x]) { top = y; break; }
+      const h = H - top; if (h > max) max = h; if (x >= n) continue; agg += h;
+      for (let y = top + 1; y < H; y++) if (!g[y][x]) holes++;
+      if (prev >= 0) bump += Math.abs(h - prev); prev = h; }
+    return { agg, holes, bump, max }; };
+  let best = null, c = SHAPES[card.shape].cells; const seen = new Set();
+  for (let r = 0; r < 4; r++, c = rot(c, 1)) {
+    const key = c.map(p => p.join()).sort().join('|'); if (seen.has(key)) continue; seen.add(key);
+    const [w] = dims(c), hit = (x, y) => c.some(([cx, cy]) => y + cy >= H || grid[y + cy][x + cx]);
+    for (let x = 0; x <= W - w; x++) {
+      if (hit(x, 0)) continue;
+      let y = 0; while (!hit(x, y + 1)) y++;
+      const g = grid.map(row => row.slice());
+      for (const [cx, cy] of c) g[y + cy][x + cx] = { m: card.mat, e: null };
+      const full = []; g.forEach((row, i) => { if (row.every(Boolean)) full.push(i); });
+      const rows = full.map(i => g[i]); let g2 = g;
+      if (full.length) { g2 = g.filter((_, i) => !full.includes(i)); while (g2.length < H) g2.unshift(Array(W).fill(null)); }
+      const m = hs(g2); let v = -0.51 * m.agg - 0.36 * m.holes - 0.18 * m.bump;
+      if (bot === 'stacker') {
+        const usesLast = c.some(([cx]) => x + cx === W - 1);
+        if (usesLast && full.length < 3) v -= 60;                      // do not plug the open column for a small clear
+        v += full.length >= 3 ? 30 * full.length : -4 * full.length;  // and do not nibble singles off the stack
+      } else v += 0.76 * full.length;
+      if (!best || v > best.v) best = { v, g: g2, rows };
+    }
+  }
+  return best;
+}
+function simBuy(want) {
+  const S = G.shop; let rerolled = false;
+  for (let guard = 0; guard < 12; guard++) {
+    const can = S.offers.filter(Boolean).filter(o => priceOf(o) <= G.money && (o.kind === 'a' || o.id === 'detonate' || o.id === 'overdrive'));
+    const pref = want === 'any' ? can : can.filter(o => want.includes(o.id));
+    const o = pref.sort((a, b) => priceOf(a) - priceOf(b))[0];
+    if (!o) { if (want !== 'any' && !rerolled && G.money >= S.reroll + 6) { G.money -= S.reroll; rollShop(S.reroll + 1); rerolled = true; continue; } return; }
+    const me = owned(o); G.money -= priceOf(o);
+    if (me) me.lv++; else (o.kind === 'p' ? G.pow : G.abil).push({ id: o.id, lv: 1 });
+    S.offers[S.offers.indexOf(o)] = null;
+  }
+}
+function simRun(o) {
+  newRun(); const log = [];
+  for (;;) {
+    const boss = G.stage === 2 ? G.boss : null, W = lvl('squeeze') ? 8 : 10, target = targetFor(G.ante, G.stage);
+    let grid = Array.from({ length: H }, () => Array(W).fill(null));
+    if (boss === 'rubble') for (let y = H - 4; y < H; y++) { const holes = new Set([rnd(W), rnd(W)]); for (let x = 0; x < W; x++) if (!holes.has(x)) grid[y][x] = { m: 'stone', e: null }; }
+    let drops = 24 + 5 * lvl('crew') - (boss === 'drought' ? 6 : 0), score = 0, combo = 0, pile = [], wonAt = -1, dead = false, over = 0, clears = [0, 0, 0, 0, 0, 0];
+    const charge = Object.fromEntries(G.pow.map(p => [p.id, p.lv]));
+    R = { boss, W, grid, drops, charge };
+    const award = (rows, n, card, after, chain = 0) => {
+      const ev = { n, rows, cells: rows.flat().filter(Boolean), over, chain, size: card ? SHAPES[card.shape].cells.length : 99, shape: card && card.shape,
+        combo: card ? combo : 0, dropsLeft: drops, W, empty: after.every(r => r.every(c => !c)), height: after.filter(r => r.some(Boolean)).length };
+      over = 0; const res = computeScore(ev); score += res.total; G.money += res.money; G.best = Math.max(G.best, res.total); clears[n]++;
+    };
+    while (drops > 0) {
+      if (!pile.length) pile = shuffle(G.bag);
+      const card = pile.pop(), best = simPlace(grid, card, W, o.bot, drops);
+      if (!best) { dead = true; break; }
+      if (best.rows.length >= 2 && charge.overdrive > 0 && !over) { over = 3; charge.overdrive--; }
+      grid = best.g; drops--;
+      if (best.rows.length) {
+        combo++; award(best.rows, Math.min(5, best.rows.length), card, grid);
+        for (let k = 1; lvl('landslide'); k++) {                       // chain reactions, as in tally()
+          const s = slide(grid, W); if (!s.moved) break;
+          const more = fullRows(s.grid); grid = s.grid; if (!more.length) break;
+          const rows = more.map(i => grid[i]); grid = grid.filter((_, i) => !more.includes(i));
+          while (grid.length < H) grid.unshift(Array(W).fill(null));
+          award(rows, Math.min(5, rows.length), null, grid, k);
+        }
+      } else combo = 0;
+      if (charge.detonate > 0 && grid[H - 2].some(Boolean)) { const rows = [grid[H - 2], grid[H - 1]]; grid = [Array(W).fill(null), Array(W).fill(null), ...grid.slice(0, H - 2)]; charge.detonate--; award(rows, 2, null, grid); }
+      if (score >= target && wonAt < 0) { wonAt = drops; if (!o.carryOn) break; }
+    }
+    const won = wonAt >= 0;
+    log.push({ ante: G.ante, stage: G.stage, target, score, won, dead, money: G.money, clears });
+    if (!won && !o.carryOn) break;
+    G.money += [3, 4, 5][G.stage] + Math.min(4, Math.floor(Math.max(0, wonAt) / 3)) + Math.min(5, Math.floor(G.money / 5)) + Math.min(5, Math.max(0, Math.floor(score / target) - 1));
+    if (G.stage === 2 && G.ante === 8) break;
+    if (G.stage === 2) { G.ante++; G.stage = 0; G.boss = pickBoss(G.ante); } else G.stage++;
+    rollShop(); simBuy(o.buy || 'any');
+  }
+  return log;
+}
+function sim(o, runs) {
+  const per = Array.from({ length: 24 }, () => []), reach = Array(25).fill(0); let wins = 0, money = 0, nMoney = 0;
+  for (let i = 0; i < runs; i++) {
+    const log = simRun(o); let wonRounds = 0;
+    log.forEach((r, k) => { per[k].push(r.score); if (r.won) wonRounds++; money += r.money; nMoney++; });
+    if (!o.carryOn) { reach[wonRounds]++; if (wonRounds === 24) wins++; }
+  }
+  const q = (a, p) => a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(p * a.length))] : null;
+  const out = { winRate: wins / runs, reach, avgMoney: Math.round(money / nMoney), rounds: per.map((a, k) => ({ r: `${1 + (k / 3 | 0)}.${1 + k % 3}`, n: a.length, target: targetFor(1 + (k / 3 | 0), k % 3), p20: q(a, .2), p50: q(a, .5), p80: q(a, .8) })) };
+  newRun(); R = null; title();
+  return out;
+}
+
+newRun(); fit(); fitFx(); fitPfx(); hud(); title();
+requestAnimationFrame(frame);
+if (/[?&]demo\b/.test(location.search)) { ACTS.start(); for (let i = 0; i < 4; i++) { press(i % 2 ? 'left' : 'right'); press('left'); press('drop'); } }   // for headless screenshots
+window.SW = { AU, sfx, sim, simRun, ANTE_BASE, STAGE_MULT, ABIL, POW, get G() { return G; }, get R() { return R; }, get mode() { return mode; }, press, computeScore, ACTS };
+})();
+</script>
+<script src="/arcade/switch.js"></script>
+</body>
+</html>

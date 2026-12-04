@@ -153,6 +153,16 @@ export function createFont(ctx, registry) {
       return x;
     },
 
+    /** Lane STORY: draw only the first `count` characters of `text` (a line typing out). Returns the x after. */
+    drawCount(batcher, text, count, x, y, color, size, scale, alpha) {
+      const s = scale > 1 ? scale | 0 : 1, sz = size === 1 ? 1 : 0;
+      const rgb = color < 256 ? rampRgb[color] : color;
+      const a = alpha === undefined ? 1 : alpha;
+      const adv = ADVANCE[sz] * s, n = count < text.length ? count : text.length;
+      for (let i = 0; i < n; i++) { glyph(batcher, text.charCodeAt(i), x, y, rgb, sz, s, a); x += adv; }
+      return x;
+    },
+
     /** Draw a non-negative whole number without building a string. Returns the x after it. */
     drawNumber(batcher, value, x, y, color, size, scale, minDigits, alpha) {
       const s = scale > 1 ? scale | 0 : 1, sz = size === 1 ? 1 : 0;

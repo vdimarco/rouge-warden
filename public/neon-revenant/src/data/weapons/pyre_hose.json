@@ -1,0 +1,28 @@
+{
+  "id": "pyre_hose",
+  "name": "Pyre Hose",
+  "type": "shot",
+  "slot": "ranged",
+  "fire": "shot",
+  "note": "Lane ARSENAL. A flamethrower: one pull sprays count puffs of burning gel (arsenal 'puff'), one every `every` ticks from the nozzle as the hero moves. Puffs slow down, swell and die; each puff hits an enemy once and sets it burning. Short reach, no aim assist past the cone. Charged: the Napalm Glob, lobbed in an arc; where it lands it leaves a burning pool for poolTime s.",
+  "lore": "Bazaar cooks swear by them. So do the street sweepers, for different reasons.",
+  "crit": { "rule": "close", "mul": 1.4 },
+  "critRange": 40,
+  "range": 96,
+  "aimConeDeg": 18,
+  "beamRamp": "flame",
+  "shotSound": "hose_burst",
+  "recoil": 10,
+  "heatPerShot": 0.22,
+  "coolDelay": 0.35,
+  "coolRate": 0.6,
+  "overheatCoolRate": 0.75,
+  "critHeat": 2,
+  "shot": { "kind": "puff", "speed": 250, "drag": 0.93, "life": 0.4, "size": 4, "grow": 9, "count": 7, "every": 2, "ramp": "flame", "status": "burn" },
+  "attacks": [
+    { "anim": "SHOOT", "startup": 6, "active": 0, "recovery": 12, "damage": 5, "kind": "projectile", "knockX": 30, "knockY": 10, "breach": 6, "flags": ["PROJECTILE", "BURN"], "boxes": [] }
+  ],
+  "charged": { "anim": "SHOOT", "name": "Napalm Glob", "damage": 18, "kind": "heavy", "knockX": 80, "knockY": 60, "breach": 30, "flags": ["BURN"],
+    "shot": { "kind": "glob", "speed": 250, "gravity": 650, "lift": 170, "life": 2, "size": 4, "poolTime": 3, "poolWidth": 56, "ramp": "flame", "status": "burn" }, "shake": 0.2 },
+  "pool": { "damage": 6, "kind": "light", "knockX": 0, "knockY": 30, "breach": 4, "flags": ["BURN", "NO_KNOCKBACK"] }
+}

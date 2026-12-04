@@ -1,0 +1,29 @@
+{
+  "id": "stasis_field",
+  "name": "Stasis Field",
+  "type": "stasis",
+  "slot": "skill",
+  "lore": "A clinic cooling dome. Inside it the world takes its time.",
+  "energyCost": 2,
+  "cooldown": 14,
+  "ramp": "hud_blue",
+  "sound": "stasis_cast",
+  "lifeTime": 4.5,
+  "radius": 88,
+  "slow": 0.3,
+  "shotSlow": 0.22,
+  "bossSlow": 0.6,
+  "attacks": [
+    {
+      "damage": 0,
+      "kind": "light",
+      "knockX": 0,
+      "knockY": 0,
+      "breach": 0,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0
+    }
+  ]
+}
