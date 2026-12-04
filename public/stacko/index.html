@@ -61,6 +61,18 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .pad{grid-area:pad;display:none}
 
 .box{background:var(--panel);border:2px solid var(--line);border-radius:4px;padding:10px 12px;min-width:0}
+/* the mute button: a pixel speaker drawn in CSS, crossed out when muted */
+.row2{display:flex;gap:8px}
+.row2 #pausebtn{flex:1}
+#mutebtn{flex:0 0 auto;width:44px;min-height:40px;padding:0;display:grid;place-items:center;position:relative}
+#mutebtn::before{content:"";width:18px;height:16px;background:var(--fg);
+  clip-path:polygon(0 30%,30% 30%,70% 0,70% 100%,30% 70%,0 70%)}
+#mutebtn::after{content:"";position:absolute;width:14px;height:14px;right:7px;top:50%;transform:translateY(-50%);
+  border:3px double var(--chip);border-left:0;border-top-color:transparent;border-bottom-color:transparent;border-radius:0 50% 50% 0}
+#mutebtn[aria-pressed="true"]{border-color:var(--mult)}
+#mutebtn[aria-pressed="true"]::before{background:var(--dim)}
+#mutebtn[aria-pressed="true"]::after{border:0;border-radius:0;width:3px;height:24px;right:auto;left:50%;top:50%;background:var(--mult);
+  transform:translate(-50%,-50%) rotate(45deg);box-shadow:0 0 0 1px var(--ink)}
 .lab{font:600 11px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 .big{font:700 22px var(--display);font-variant-numeric:tabular-nums}
 #roundname{font:700 16px var(--display)}
@@ -189,7 +201,7 @@ kbd{font:600 11px var(--display);border:1px solid var(--line);border-radius:4px;
   .ledger .stats{flex:1 1 170px;gap:6px}
   .ledger .stats .box{padding:4px}
   .big{font-size:17px} #roundname{font-size:14px}
-  #pausebtn{flex:0 0 auto}
+  .row2{flex:0 0 auto}
   .rack{gap:6px}.rack .box{padding:6px}
   .charm{padding:4px 5px}.charm span{display:none}.charm b{font-size:11px}
   .mini{min-height:48px}
@@ -237,8 +249,8 @@ kbd{font:600 11px var(--display);border:1px solid var(--line);border-radius:4px;
       <div class="box"><div class="lab">Purse</div><div class="big" id="money">$0</div></div>
     </div>
     <div class="box" id="log">Clear lines to score chips × mult.</div>
-    <button id="pausebtn" data-act="pause">Bag and rules</button>
-    <button id="gamesbtn" type="button" data-switch>Games</button>
+    <div class="row2"><button id="pausebtn" data-act="pause">Bag and rules</button>
+    <button id="gamesbtn" type="button" data-switch>Games</button><button id="mutebtn" data-act="mute" aria-label="Mute" aria-pressed="false" title="Mute (M)"></button></div>
   </aside>
 
   <div id="wellbox">
@@ -703,7 +715,7 @@ function title() {
     ${keysHTML()}
     <div class="foot">${fxBtn()}<button class="primary" data-act="start">Start the run</button></div>`);
 }
-const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> or <kbd>X</kbd> rotate · <kbd>Z</kbd> rotate back · <kbd>↓</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>S</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules</p>`;
+const keysHTML = () => `<p class="keys"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>↑</kbd> or <kbd>X</kbd> rotate · <kbd>Z</kbd> rotate back · <kbd>↓</kbd> soft drop · <kbd>Space</kbd> hard drop · <kbd>C</kbd> hold · <kbd>S</kbd> skip · <kbd>1</kbd> <kbd>2</kbd> powers · <kbd>P</kbd> bag and rules · <kbd>M</kbd> mute</p>`;
 
 /* ---------- the Bazaar: one screen, never scrolls ---------- */
 const owned = o => (o.kind === 'p' ? G.pow : G.abil).find(a => a.id === o.id);
@@ -775,6 +787,7 @@ function shop() {
 }
 const fxBtn = () => `<button data-act="au" data-kind="sfx">Sound: ${AU.sfx ? 'on' : 'off'}</button><button data-act="au" data-kind="music">Music: ${AU.music ? 'on' : 'off'}</button><button data-act="fx">Effects: ${FX.calm ? 'calm' : 'full'}</button>`;
 const ACTS = {
+  mute() { setMute(!AU.muted); },
   au(d, b) { setAudio(d.kind, !AU[d.kind]); b.textContent = (d.kind === 'sfx' ? 'Sound: ' : 'Music: ') + (AU[d.kind] ? 'on' : 'off'); },
   fx(d, b) { FX.calm = !FX.calm; b.textContent = 'Effects: ' + (FX.calm ? 'calm' : 'full'); },
   start() { newRun(); startRound(); },
@@ -1036,13 +1049,20 @@ function drawFx(dt) {
 }
 
 /* ---------- sound and music: all synthesised in the browser, no audio files ---------- */
-const AU = { ctx: null, sfx: true, music: true, step: 0, next: 0 };
-try { AU.sfx = localStorage.getItem('stacko-sfx') !== '0'; AU.music = localStorage.getItem('stacko-music') !== '0'; } catch (e) {}
+const AU = { ctx: null, sfx: true, music: true, muted: false, step: 0, next: 0 };
+try { AU.sfx = localStorage.getItem('stacko-sfx') !== '0'; AU.music = localStorage.getItem('stacko-music') !== '0'; AU.muted = localStorage.getItem('stacko-muted') === '1'; } catch (e) {}
+// Mute silences everything at the master and leaves the Sound and Music settings as they were.
+function setMute(on) {
+  AU.muted = on; try { localStorage.setItem('stacko-muted', on ? '1' : '0'); } catch (e) {}
+  if (AU.ctx) AU.master.gain.setTargetAtTime(on ? 0 : .8, AU.ctx.currentTime, .03);
+  const b = document.querySelector('#mutebtn');
+  if (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? 'Unmute' : 'Mute'); b.title = (on ? 'Unmute' : 'Mute') + ' (M)'; }
+}
 function audioOn() {                                   // browsers only allow sound after a tap or a key
   if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
   const c = AU.ctx = new C();
-  AU.master = c.createGain(); AU.master.gain.value = .8;
+  AU.master = c.createGain(); AU.master.gain.value = AU.muted ? 0 : .8;
   const comp = c.createDynamicsCompressor(); AU.master.connect(comp); comp.connect(c.destination);
   AU.sfxBus = c.createGain(); AU.sfxBus.gain.value = AU.sfx ? .5 : 0; AU.sfxBus.connect(AU.master);
   AU.musBus = c.createGain(); AU.musBus.gain.value = AU.music ? .3 : 0; AU.musBus.connect(AU.master);
@@ -1142,6 +1162,7 @@ function press(a) {
 const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down', ArrowUp: 'rotate', x: 'rotate', X: 'rotate', z: 'rotateBack', Z: 'rotateBack', ' ': 'drop', c: 'hold', C: 'hold', s: 'skip', S: 'skip' };
 addEventListener('keydown', e => {
   if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { if (mode === 'play' || mode === 'paused') ACTS.pause(); return; }
+  if ((e.key === 'm' || e.key === 'M') && !e.repeat) { setMute(!AU.muted); return; }
   if (e.key === '1' || e.key === '2') { if (!e.repeat) usePower(+e.key - 1); return; }
   const a = KEYS[e.key]; if (!a) return;
   if (mode === 'play' || mode === 'tally') e.preventDefault();
@@ -1278,7 +1299,7 @@ function sim(o, runs) {
   return out;
 }
 
-newRun(); fit(); fitFx(); fitPfx(); hud(); title();
+newRun(); fit(); fitFx(); fitPfx(); hud(); title(); setMute(AU.muted);
 requestAnimationFrame(frame);
 if (/[?&]demo\b/.test(location.search)) { ACTS.start(); for (let i = 0; i < 4; i++) { press(i % 2 ? 'left' : 'right'); press('left'); press('drop'); } }   // for headless screenshots
 window.SW = { AU, sfx, sim, simRun, ANTE_BASE, STAGE_MULT, ABIL, POW, get G() { return G; }, get R() { return R; }, get mode() { return mode; }, press, computeScore, ACTS };
