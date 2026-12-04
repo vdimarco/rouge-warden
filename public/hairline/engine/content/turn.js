@@ -47,7 +47,7 @@ export function makeVolume(n, h, boxes) {
       if (x >= 0 && x < n && z >= 0 && z < n && y >= 0 && y < h) v[(y * n + z) * n + x] = b.c;
     }
   }
-  return { n, h, v, at: (x, y, z) => v[(y * n + z) * n + x] };
+  return { n, h, v, boxes, at: (x, y, z) => v[(y * n + z) * n + x] };
 }
 
 // The flat view of a volume: rows of strings, as a side room's tiles. A solid voxel anywhere on the line of sight
@@ -117,8 +117,58 @@ export function turnHero(vol, from, to, pos, ground, depth) {
   for (let r = Math.max(0, r0); r <= Math.min(vol.h - 1, r1); r++) {
     for (let c = Math.max(0, c0); c <= Math.min(vol.n - 1, c1); c++) if (tiles[r][c] === '#') return { ok: false, why: 'blocked' };
   }
-  return { ok: true, x: nx, y: pos.y, depth: nd };
+  return { ok: true, x: nx, y: pos.y, depth: nd, X, Z };
 }
+
+// ---------------------------------------------------------------- the turn itself (round 13 b: "make the turn
+// actually rotate like fez"). While a turn plays, the camera swings round the room's vertical axis, in an
+// orthographic view with a level camera: each box shows as its two near sides, each a flat rectangle on the screen.
+// phi: the camera angle in radians (angle a is a * PI / 2). All results in px.
+
+// The screen x of a point (X, Z) of the room, and its depth from the camera.
+export function spinX(vol, X, Z, phi) {
+  const c = vol.n * TURN_TILE / 2;
+  return c + (X - c) * Math.cos(phi) + (Z - c) * Math.sin(phi);
+}
+export function spinDepth(vol, X, Z, phi) {
+  const c = vol.n * TURN_TILE / 2;
+  return -(X - c) * Math.sin(phi) + (Z - c) * Math.cos(phi);
+}
+
+// The faces of the volume's boxes that face the camera, far ones first.
+// Each face: { x0, x1, y0, y1, depth, facing (0 edge-on .. 1 square to the camera), c, side, tiles (its length) }.
+const SIDES = [
+  { n: [-1, 0], a: (b) => [b.X0, b.Z1], e: (b) => [b.X0, b.Z0] },
+  { n: [1, 0], a: (b) => [b.X1, b.Z0], e: (b) => [b.X1, b.Z1] },
+  { n: [0, -1], a: (b) => [b.X0, b.Z0], e: (b) => [b.X1, b.Z0] },
+  { n: [0, 1], a: (b) => [b.X1, b.Z1], e: (b) => [b.X0, b.Z1] },
+];
+export function spinFaces(vol, phi, out = []) {
+  out.length = 0;
+  const T = TURN_TILE, fx = -Math.sin(phi), fz = Math.cos(phi);       // the camera's forward direction in the room
+  for (const b of vol.boxes) {
+    const bb = { X0: b.x[0] * T, X1: (b.x[1] + 1) * T, Z0: b.z[0] * T, Z1: (b.z[1] + 1) * T };
+    for (let i = 0; i < 4; i++) {
+      const s = SIDES[i], dot = s.n[0] * fx + s.n[1] * fz;
+      if (dot > -1e-6) continue;                                     // the side looks away from the camera
+      const [ax, az] = s.a(bb), [ex, ez] = s.e(bb);
+      const xa = spinX(vol, ax, az, phi), xe = spinX(vol, ex, ez, phi);
+      const x0 = Math.min(xa, xe), x1 = Math.max(xa, xe);
+      if (x1 - x0 < 0.5) continue;
+      out.push({ x0, x1, y0: b.y[0] * T, y1: (b.y[1] + 1) * T, depth: spinDepth(vol, (ax + ex) / 2, (az + ez) / 2, phi), facing: -dot, c: b.c, side: i,
+        tiles: Math.round(Math.hypot(ex - ax, ez - az) / T) });
+    }
+  }
+  out.sort((p, q) => q.depth - p.depth);
+  return out;
+}
+
+// The camera angle of a turn from angle a to angle b at time k (0 to 1): a quarter turn the short way, eased in and out.
+export function spinPhi(a, b, k) {
+  const d = ((b - a + 4) & 3) === 3 ? -1 : 1, e = k * k * (3 - 2 * k);
+  return (a + d * e) * Math.PI / 2;
+}
+export const TURN_TICKS = 30;   // half a second
 
 // The names of the four views, for the label after a turn.
 export const VIEW_NAMES = Object.freeze(['FRONT', 'RIGHT', 'BACK', 'LEFT']);

@@ -677,6 +677,26 @@ export function createSideView() {
     }
   }
 
+  // The deck: a slab with a lit lip, rivets, tile seams and the ground under it. Also drawn while a turn room turns.
+  function deck(out, px, py, pw) {
+    // The deck: a slab with a lit lip, a row of rivets and a shaded underside. Under the slab the camera
+    // sees the under-deck layer: a dark void with pipes and brackets (round 5; it was a row of windows).
+
+    block(out, px, py, pw, SLAB, { base: DECK_BASE, lip: 2, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
+    rect(out, px, py + 2, pw, 1, LOOK.copper, 6, 0, { mask: 'outline', material: 1 });
+    rect(out, px, py + SLAB - 5, pw, 5, LOOK.copperLo, 5, 0, { mask: 'outline', material: 1 });
+    rect(out, px, py + SLAB - 5, pw, 1, LOOK.copper, 3, 0, { mask: 'outline', material: 1 });
+    for (let x = px + 12; x < px + pw - 4; x += 28) rivet(out, x, py + 8, LOOK.copper, 5, 0);
+    // Round 9: the deck is built of T px tiles. Each joint is a 1 px dark seam with a 1 px light edge after it.
+    for (let x = px + T; x < px + pw; x += T) {
+      rect(out, x - 1, py + 3, 1, SLAB - 8, LOOK.copperLo, 3, 0, { mask: 'outline', material: 1, seam: 1 });
+      rect(out, x, py + 3, 1, SLAB - 8, LOOK.copper, 6, 0, { mask: 'outline', material: 1, seam: 1 });
+    }
+    // Round 10: under the slab is solid ground, a mass of tiles (it was a void with pipes).
+    mass(out, px, py + SLAB, pw, H - py - SLAB + 8, 0.2, 'ground');
+  
+  }
+
   function buildLevel(out) {
     const rects = mergeRects(room.w, room.h, (x, y) => room.tiles[y * room.w + x] === TILE.SOLID);
     const oneways = rowRuns(room.w, room.h, (x, y) => room.tiles[y * room.w + x] === TILE.ONEWAY);
@@ -725,24 +745,7 @@ export function createSideView() {
         rect(out, px + 2, py + ph - 3, pw - 4, 2, LOOK.cyan, 5, 1, { emissive: { color: CYAN, k: 0.8 } });
       }
     }
-    if (deckX1 > deckX0) {
-      // The deck: a slab with a lit lip, a row of rivets and a shaded underside. Under the slab the camera
-      // sees the under-deck layer: a dark void with pipes and brackets (round 5; it was a row of windows).
-      const px = deckX0, py = deckY, pw = deckX1 - deckX0;
-
-      block(out, px, py, pw, SLAB, { base: DECK_BASE, lip: 2, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
-      rect(out, px, py + 2, pw, 1, LOOK.copper, 6, 0, { mask: 'outline', material: 1 });
-      rect(out, px, py + SLAB - 5, pw, 5, LOOK.copperLo, 5, 0, { mask: 'outline', material: 1 });
-      rect(out, px, py + SLAB - 5, pw, 1, LOOK.copper, 3, 0, { mask: 'outline', material: 1 });
-      for (let x = px + 12; x < px + pw - 4; x += 28) rivet(out, x, py + 8, LOOK.copper, 5, 0);
-      // Round 9: the deck is built of T px tiles. Each joint is a 1 px dark seam with a 1 px light edge after it.
-      for (let x = px + T; x < px + pw; x += T) {
-        rect(out, x - 1, py + 3, 1, SLAB - 8, LOOK.copperLo, 3, 0, { mask: 'outline', material: 1, seam: 1 });
-        rect(out, x, py + 3, 1, SLAB - 8, LOOK.copper, 6, 0, { mask: 'outline', material: 1, seam: 1 });
-      }
-      // Round 10: under the slab is solid ground, a mass of tiles (it was a void with pipes).
-      mass(out, px, py + SLAB, pw, H - py - SLAB + 8, 0.2, 'ground');
-    }
+    if (deckX1 > deckX0) deck(out, deckX0, deckY, deckX1 - deckX0);
     if (centre === 'chuck') centreChuck(out);
     if (centre === 'prober') centreProber(out);
     if (centre === 'stage') {
@@ -1147,10 +1150,41 @@ export function createSideView() {
     frame.camera.x = camera.x + view.shakeX; frame.camera.y = camera.y + view.shakeY; frame.time = tick / 60;
     r.begin(frame);
     r.drawShape(stBack);
-    r.drawShape(stLevel);
+    r.drawShape(spinShapes || stLevel);
     r.drawShape(dyn);
     r.drawShape(stNear);
     r.end();
+  };
+
+  // Round 13 b: the turn of a turn room (content/turn.js spinFaces). faces: the near sides of the room's boxes at
+  // this tick's camera angle, far ones first; null to draw the room's own level again. A platform side is a copper
+  // plate with a cyan strip under it; the floor is the deck with the ground under it. The light step of a side
+  // follows how square it is to the camera, so the turn reads as a solid thing that turns.
+  let spinShapes = null;
+  view.setSpin = (faces) => {
+    if (!faces) { spinShapes = null; return; }
+    const out = spinShapes || (spinShapes = []);
+    out.length = 0;
+    let deckDone = false;
+    for (let i = 0; i < faces.length; i++) {
+      const f = faces[i], w = Math.max(1, Math.round(f.x1) - Math.round(f.x0)), x0 = Math.round(f.x0);
+      const lit = f.facing > 0.75 ? 2 : f.facing > 0.4 ? 1 : 0, z = 6 + i * 0.002;
+      if (f.c === '#') {
+        // The floor is the same in every view: the deck once, across the screen.
+        if (!deckDone) { deck(out, 0, f.y0, room.widthPx); deckDone = true; }
+      } else {
+        rect(out, x0, f.y0, w, PLATE, LOOK.copper, 3 + lit, z, { mask: ['outline', 'occluder'], material: 8 });
+        rect(out, x0, f.y0, w, 2, LOOK.copper, 5 + lit, z + 0.001, { mask: 'outline', material: 8 });
+        if (w > 6) rect(out, x0 + 2, f.y0 + PLATE, w - 4, 2, LOOK.cyan, 5, z + 0.001, { emissive: { color: CYAN, k: 0.8 } });
+        // The tile seams, closer together as the side turns away (f.tiles: its length in tiles).
+        const step = (f.x1 - f.x0) / f.tiles;
+        if (step >= 3) for (let k = 1; k < f.tiles; k++) {
+          const sx = Math.round(f.x0 + k * step);
+          rect(out, sx - 1, f.y0 + 2, 1, PLATE - 4, LOOK.copperLo, 3, z + 0.001, { mask: 'outline', material: 8, seam: 1 });
+          rect(out, sx, f.y0 + 2, 1, PLATE - 4, LOOK.copper, 7, z + 0.001, { mask: 'outline', material: 8, seam: 1 });
+        }
+      }
+    }
   };
 
   view.state = () => {

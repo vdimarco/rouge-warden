@@ -273,6 +273,10 @@ A turn room SHALL be a block seen from one of four sides, with collision from th
 - **WHEN** the hero brings the capacitor to the Tender
 - **THEN** the hero gets the Parallax Prism, and in the Parallax Hall each press of TURN changes between the front view and the right view, with the room name and the view's name on screen
 
+#### Scenario: The room turns
+- **WHEN** the hero has two views and the player presses TURN
+- **THEN** for half a second the room turns a quarter round its vertical axis: the platforms swing round, their sides shade as they turn, the deck holds still and the hero moves round with the room; then the new view starts with the hero on the same floor
+
 #### Scenario: A gap that one view closes
 - **WHEN** the hero plays the Parallax Hall in the front view only, or in the right view only
 - **THEN** the gallery with the Arc Lens and the high hatch is out of reach; a climb in the right view to the shelf, a turn to the front view and a jump reach it

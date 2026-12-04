@@ -397,17 +397,23 @@ if (ONLY.includes('turn')) {
   let s = await T();
   ok(s.room === 'side_t' && s.turn.angle === 0 && s.turn.count === 1 && /WILL NOT TURN/.test(s.msg || ''), 'turn: with one view, Q does not turn and says so', JSON.stringify(s));
   await page.evaluate(() => { const h = window.__hl; h.setProgress({ quests: { sweep: 'done', capacitor: 'done', cluster: 'active' }, relics: { gecko_pads: true, prism: true }, items: { capacitor: true }, xp: 20 }); h.goto('side', 'side_t'); h.views.side.spawnAt(120, 224); h.step(20); });
-  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  // Round 13 b: the turn is a rotation of half a second. Half way, the room is between the views and the hero moves
+  // with it; then the right view.
+  await page.keyboard.press('KeyQ');
+  const mid = await page.evaluate(() => { const h = window.__hl, xs = []; for (let i = 0; i < 15; i++) { h.step(1); xs.push(h.state().hero.x); } return { spin: h.state().turn.spin, angle: h.state().turn.angle, xs }; });
+  ok(mid.spin && mid.spin.to === 1 && mid.angle === 0 && new Set(mid.xs).size > 5, 'turn: Q starts a rotation; half way the hero moves round with the room', JSON.stringify(mid));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/turn_mid.png` }); }
+  await page.evaluate(() => window.__hl.step(25));
   s = await T();
-  ok(s.turn.angle === 1 && s.turn.count === 2 && s.hero.ground && s.hero.y === 224, 'turn: with the prism, Q turns to the right view and the hero stays on the floor', JSON.stringify(s.turn));
+  ok(s.turn.angle === 1 && !s.turn.spin && s.turn.count === 2 && s.hero.ground && s.hero.y === 224, 'turn: with the prism, Q turns to the right view and the hero stays on the floor', JSON.stringify(s.turn));
   if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/turn_right.png` }); }
-  await page.keyboard.press('KeyR'); await page.evaluate(() => window.__hl.step(20));
+  await page.keyboard.press('KeyR'); await page.evaluate(() => window.__hl.step(40));
   s = await T();
   ok(s.turn.angle === 0, 'turn: R turns again, back to the front view (two views)', JSON.stringify(s.turn));
   // The climb: the right view, the step, the shelf. Then the front view, and the jump to the gallery.
   const up = await page.evaluate(async () => {
     const h = window.__hl, st = () => h.game.hero.ctrl.state;
-    h.step(1, { turn: true }); h.step(20);
+    h.step(1, { turn: true }); h.step(40);
     let jt = -1, on = false;
     for (let i = 0; i < 400 && !on; i++) {
       const k = i - jt, inp = { left: st().x > 132, right: st().x < 124 };
@@ -418,7 +424,7 @@ if (ONLY.includes('turn')) {
     return { on, x: st().x, angle: h.state().turn.angle };
   });
   ok(up.on && up.angle === 1, 'turn: in the right view the step is under the shelf, and the hero climbs to it', JSON.stringify(up));
-  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(40));
   const across = await page.evaluate(() => {
     const h = window.__hl, st = () => h.game.hero.ctrl.state;
     const start = { x: st().x, y: st().y, angle: h.state().turn.angle };
@@ -436,7 +442,7 @@ if (ONLY.includes('turn')) {
   await page.evaluate(() => { const h = window.__hl; h.views.side.spawnAt(288, 64); h.game.hero.ctrl.spawn(288, 64); h.step(10); });
   s = await T();
   ok(s.door && s.door.to === 'demo_side', 'turn: the high hatch on the gallery leads on to the Bond Pad', JSON.stringify(s.door));
-  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(20));
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(40));
   s = await T();
   ok(s.turn.angle === 1 && !s.door, 'turn: the hatch shows in the front view only', JSON.stringify({ turn: s.turn, door: s.door }));
   const tb = await page.evaluate(() => { const h = window.__hl, a = h.state().touch.turn; h.goto('side', 'side_a'); h.step(5); return [a, h.state().touch.turn]; });

@@ -183,7 +183,8 @@ Review:
 - [x] 14.18 Round 11: the bolt, momentum and a floatier jump, simple foes in the first room, the dead foe fix (D30)
 - [x] 14.19 Round 11: up (on the floor) or E enters a hatch or a port in the side view; the hatch reach covers its frame (D31)
 - [x] 14.21 Round 13: the turn view in the side zone: turn rooms (`content/turn.js`), the Parallax Hall, the Parallax Prism, the TURN action on keys, pad and touch, the Arc Lens on the gallery (D33)
-- [ ] 14.22 Round 13 next: a turn animation, a depth cue, a back wall per view, the third and fourth views
+- [x] 14.25 Round 13 b: the turn is a rotation of half a second (`spinFaces`, `view.setSpin`), checked at each view angle against the flat views
+- [ ] 14.22 Round 13 next: a depth cue, a back wall that turns, the third and fourth views
 - [ ] 14.23 The plan zone: keep a view and lay it down (D33, after Viewfinder's general trait)
 - [ ] 14.24 The solid zone: size by distance (D33, after Superliminal's general trait)
 - [x] 14.20 Round 12: level 1 quests from the Tender, the Gecko Pads (wall cling), the shaft and the capacitor, the Arc Lens, Core Plating, XP levels, the HUD tracker, progress in the save (D32)

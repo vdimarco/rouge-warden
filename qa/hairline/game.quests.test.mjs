@@ -193,6 +193,33 @@ t('turn: the collapse, the view maps and the turn of a standing hero', () => {
   assert.deepEqual([pos.x, d], [40, 24]);
 });
 
+t('turn: the rotation starts on one flat view and ends on the next (spinFaces, spinX, spinPhi)', () => {
+  const vol = ROOMS.side_t.turn;
+  // At each view's angle the near sides of the platforms are the platforms of that view's flat tiles.
+  for (const a of [0, 1, 2, 3]) {
+    const tiles = TURN.collapse(vol, a), want = new Set(), got = new Set();
+    for (let y = 0; y < 14; y++) for (let u = 0; u < vol.n; u++) if (tiles[y][u] === '=') want.add(y + ':' + u);
+    for (const f of TURN.spinFaces(vol, a * Math.PI / 2)) {
+      if (f.c !== '=') continue;
+      assert.ok(f.facing > 0.99, 'only the square sides show at a view angle');
+      for (let u = Math.round(f.x0 / 16); u < Math.round(f.x1 / 16); u++) got.add(f.y0 / 16 + ':' + u);
+    }
+    assert.deepEqual([...got].sort(), [...want].sort(), 'angle ' + a);
+  }
+  // Half way the platforms show two sides, and the far faces come first.
+  const mid = TURN.spinFaces(vol, Math.PI / 4).filter((f) => f.c === '=');
+  assert.equal(mid.length, 6);
+  for (let i = 1; i < mid.length; i++) assert.ok(mid[i - 1].depth >= mid[i].depth);
+  // spinPhi: the short way round, eased, from one angle to the next.
+  assert.equal(TURN.spinPhi(0, 1, 0), 0); assert.equal(TURN.spinPhi(0, 1, 1), Math.PI / 2);
+  assert.equal(TURN.spinPhi(1, 0, 1), 0); assert.equal(TURN.spinPhi(0, 3, 1), -Math.PI / 2);
+  assert.ok(TURN.spinPhi(0, 1, 0.1) < Math.PI / 20, 'eased in');
+  // A hero's place turns with the room: its screen x at the end is its x in the new view.
+  const r = TURN.turnHero(vol, 0, 1, { x: 64, y: 144 }, true, 240);
+  assert.equal(Math.round(TURN.spinX(vol, r.X, r.Z, 0)), 64);
+  assert.equal(Math.round(TURN.spinX(vol, r.X, r.Z, Math.PI / 2)), r.x);
+});
+
 const HALL = ROOMS.side_t, HN = HALL.turn.n * 16;
 function hallGame(angle, x, y) {
   HALL.angle = angle;

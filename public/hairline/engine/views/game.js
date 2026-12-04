@@ -25,7 +25,7 @@ import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
 import * as QUEST from '../game/quests.js';
 import { ROOMS } from '../content/index.js';
-import { turnHero, nextAngle, VIEW_NAMES } from '../content/turn.js';
+import { turnHero, nextAngle, VIEW_NAMES, spinFaces, spinX, spinPhi, TURN_TICKS } from '../content/turn.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
 import {
   createUI, createSave as createSaveV2, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice,
@@ -105,7 +105,8 @@ export async function boot() {
   let keyT = 0;                  // ticks left before the taken key's descent starts
   let card = 0;                  // ticks left of the room name
   // Round 13: the view of a turn room (content/turn.js). depth: the hero's depth in px along the line of sight.
-  const turn = { angle: 0, depth: 240, said: 0 };
+  const turn = { angle: 0, depth: 240, said: 0, spin: null };   // spin: the turn that plays now, or null
+  const spinBuf = [];
   // The room of each view. A new run (startRun) starts in the first room of the side area; the plain test page shows
   // the last one, demo_side, as before.
   const rooms = { side: ROOM_OF_VIEW.side, plan: 'demo_plan', solid: 'demo_solid' };
@@ -360,7 +361,7 @@ export async function boot() {
   const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE : PORTS[cur]);
   const doorsHere = () => (full && cur === 'side' ? (DOORS[rooms.side] || NONE).filter(inView) : NONE);
   // A hatch or an item of a turn room shows in its own view only.
-  const inView = (s) => s.angle === undefined || s.angle === turn.angle;
+  const inView = (s) => s.angle === undefined || (!turn.spin && s.angle === turn.angle);   // hidden while the room turns
   const NONE = Object.freeze([]);
 
   function say(text, color, spot, up) {
@@ -455,6 +456,7 @@ export async function boot() {
   function resetTurn(id) {
     const R = ROOMS[id];
     turn.angle = 0; turn.depth = R && R.turn ? R.turn.n * 8 : 240;
+    if (turn.spin) { turn.spin = null; views.side.setSpin(null); }
     if (R && R.turn) R.angle = 0;
   }
   // The hero presses TURN in a turn room: the view turns a quarter, through the views the relics give.
@@ -474,16 +476,30 @@ export async function boot() {
       core.events.emit('turn:blocked', { angle: turn.angle });
       return true;
     }
+    // Round 13 b (user: "make the turn actually rotate like fez"): the room turns round its vertical axis for
+    // TURN_TICKS. The game waits, and the hero turns with the room at its place in the block.
     keepRun();
-    const from = turn.angle;
-    transitions.start(() => {
-      R.angle = next; turn.angle = next; turn.depth = res.depth;
-      views.side.setRoom(rooms.side);
-      views.side.spawnAt(res.x, res.y);
-      enterView('side', 'side');
-    }, { ticks: 12, flash: 0 });
-    core.events.emit('turn', { from, to: next });
+    turn.spin = { from: turn.angle, to: next, t: 0, res, R, y: h.y };
+    stepSpin();
+    core.events.emit('turn', { from: turn.angle, to: next });
     return true;
+  }
+  // One tick of a turn. At the end, the room is built again for the new view.
+  function stepSpin() {
+    const sp = turn.spin;
+    if (!sp) return;
+    sp.t++;
+    const k = Math.min(1, sp.t / TURN_TICKS), phi = spinPhi(sp.from, sp.to, k);
+    views.side.setSpin(spinFaces(sp.R.turn, phi, spinBuf));
+    const st = game.hero.ctrl.state, x = spinX(sp.R.turn, sp.res.X, sp.res.Z, phi);
+    st.x = st.px = Math.round(x); st.y = st.py = sp.y; st.vx = 0; st.vy = 0;
+    if (k < 1) return;
+    turn.spin = null;
+    views.side.setSpin(null);
+    sp.R.angle = sp.to; turn.angle = sp.to; turn.depth = sp.res.depth;
+    views.side.setRoom(rooms.side);
+    views.side.spawnAt(sp.res.x, sp.res.y);
+    enterView('side', 'side');
   }
 
   function startDescent(port) {
@@ -596,9 +612,10 @@ export async function boot() {
     if (full) { if (!stepUI()) { transitions.tick(); return; } }
     if (player.active) player.tick(skip);
     else {
-      if (full && game) stepGame(dt);
+      if (turn.spin) stepSpin();
+      else if (full && game) stepGame(dt);
       views[cur].update(dt);
-      playSpots();
+      if (!turn.spin) playSpots();
       if (msg && --msg.left <= 0) msg = null;
     }
     transitions.tick();
@@ -789,7 +806,7 @@ export async function boot() {
       key: key ? { x: key.x, y: key.y, ability: key.ability, taken: keyT > 0 } : null,
       guardian: full && game && game.guardian ? { hp: game.guardian.hp, hpMax: game.guardian.hpMax, type: game.guardian.type } : null,
       save: JSON.parse(JSON.stringify(ctx.save)),
-      turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles } : null,
+      turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,
       tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
       ...(full ? {
         ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
