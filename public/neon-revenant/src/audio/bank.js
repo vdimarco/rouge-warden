@@ -21,6 +21,8 @@ export const REQUIRED_SOUNDS = Object.freeze([
   'explosion', 'crate_break',
   'pickup_bit', 'pickup_cell', 'portal_enter',
   'ui_move', 'ui_select', 'medkit',
+  // wave 1A (src/data/sfx/player.json): the hero's shield breaking, the low-health heartbeat
+  'hero_shield_crack', 'heartbeat',
   // lane LOOT (src/data/sfx/loot.json)
   'katana_swing', 'baton_swing', 'baton_zap', 'scatter_shot', 'rail_shot', 'emp_pulse', 'sentry_fire', 'blink',
   'mine_arm', 'cryo_blast', 'flame_wave', 'overdrive', 'augment_pick', 'item_take', 'chain_zap',

@@ -224,6 +224,16 @@ export function createTutorCard(opts) {
         else { man(19, F, 1, 'crouch'); const r = (p - 0.6) / 0.4 * 16; box(19 - r, F - 3, 2, 3, C.orange); box(19 + r, F - 3, 2, 3, C.orange); box(19 - r * 0.6, F - 1, r * 1.2, 1, C.yellow); }
         break;
       }
+      case 'jump': {                                         // wave 1C: the cold open's first step
+        man(19, F - arc(Math.min(1, p / 0.7)) * 15, 1, p < 0.7 ? 'jump' : 'stand');
+        if (p < 0.25) arrow(31, 14, 'up', C.yellow);
+        break;
+      }
+      case 'attack': {                                       // wave 1C: the cold open's second step
+        dummy(28, F); man(15, F, 1, 'stand');
+        if (p > 0.3 && p < 0.65) slash(15, F - 8, 1, 10, C.yellow);
+        break;
+      }
       case 'move': {
         if (p < 0.45) man(lerp(4, 17, p / 0.45), F, 1, 'run'); else { const q = (p - 0.45) / 0.55; man(lerp(17, 34, q), F - arc(q) * 15, 1, q < 0.95 ? 'jump' : 'stand'); }
         break;

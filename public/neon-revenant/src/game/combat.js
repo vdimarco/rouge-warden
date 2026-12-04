@@ -6,6 +6,9 @@
 // and unregisters it when it is destroyed. Enemy hp lives here (combat.hp[id]). An entity with
 // its own health model (the player: shield, rally) installs a handler:
 //   combat.setHandler(id, { takeDamage(amount, dirX, knockX, knockY, flags, sourceId) -> dealt, hp })
+// While a hit resolves, combat.hitDef is its attack record (null for a raw combat.damage()): a handler reads it
+// to tell a charged strike or a slam from a light hit (wave 1B, the boss break bar).
+// combat.setExposed(id, mul) (wave 1B): every hit on that target crits, for at least `mul` x (0 ends it).
 //
 // Attack boxes are rects in px from the owner's feet centre, x forward (mirrored by
 // combat.facing[owner]), y down. openHit() makes a window; resolve() tests it every tick against
@@ -89,6 +92,8 @@ export function createCombat(world, spatial, bus, opts) {
   // crits, a multiplier on top of damageMul, and one more on a staggered target.
   const critChance = new Float32Array(cap), bonusMul = new Float32Array(cap).fill(1), staggerMul = new Float32Array(cap).fill(1);
   let critSeq = 0;
+  // Wave 1B: an exposed target (a broken boss) takes a crit on every hit, at least this multiplier (0 = not exposed).
+  const exposedMul = new Float32Array(cap);
   const rx = new Float32Array(cap), ry = new Float32Array(cap), rw = new Float32Array(cap), rh = new Float32Array(cap);
   const handlers = new Array(cap).fill(null);
   const list = new Int32Array(cap);            // dense list of registered ids
@@ -155,6 +160,14 @@ export function createCombat(world, spatial, bus, opts) {
    * 2 parried.
    */
   function applyHit(owner, target, def, x, y, dirX) {
+    // Wave 1B: the record of the hit now resolving, for a handler (restored after: a reflect can nest a hit).
+    const prevDef = c.hitDef;
+    c.hitDef = def;
+    const r = resolveHit(owner, target, def, x, y, dirX);
+    c.hitDef = prevDef;
+    return r;
+  }
+  function resolveHit(owner, target, def, x, y, dirX) {
     if (!alive[target] || (tflags[target] & TARGET_FLAG.INVULNERABLE)) return 0;
     if (iframe[target] > 0) {
       bus.emit(EVENT.DODGE, target, owner, x, y);
@@ -179,8 +192,10 @@ export function createCombat(world, spatial, bus, opts) {
       if (c.onParry) c.onParry(target, owner, x, y, projectile);
       return 2;
     }
-    const crit = isCrit(def, owner, target, dirX);
-    let amount = def.damage * (crit ? def.critMul : 1) * (owner >= 0 ? damageMul[owner] * bonusMul[owner] : 1);
+    const exposed = exposedMul[target];
+    const crit = exposed > 0 || isCrit(def, owner, target, dirX);
+    const cm = exposed > def.critMul ? exposed : def.critMul;
+    let amount = def.damage * (crit ? cm : 1) * (owner >= 0 ? damageMul[owner] * bonusMul[owner] : 1);
     if (owner >= 0 && stagger[target] > 0) amount *= staggerMul[owner];
     const before = alive[target];
     c.lastX = x; c.lastY = y;
@@ -209,7 +224,9 @@ export function createCombat(world, spatial, bus, opts) {
   const c = {
     capacity: cap,
     alive, team, kind, flags: tflags, actorOf, hp, maxHp, iframe, parry, stagger, breach, facing, critHint, damageMul,
-    critChance, bonusMul, staggerMul,
+    critChance, bonusMul, staggerMul, exposedMul,
+    /** Wave 1B: the attack record of the hit now resolving (in a handler's takeDamage), else null. */
+    hitDef: null,
     /** Dense list of registered ids, `count` long. */
     list,
     get count() { return listN; },
@@ -236,7 +253,7 @@ export function createCombat(world, spatial, bus, opts) {
       alive[id] = 1; team[id] = teamId; actorOf[id] = actorId; hp[id] = hitPoints; maxHp[id] = hitPoints;
       kind[id] = entityKind | 0; tflags[id] = flags | 0;
       iframe[id] = 0; parry[id] = 0; stagger[id] = 0; breach[id] = 0; facing[id] = 1; critHint[id] = 0; damageMul[id] = 1;
-      critChance[id] = 0; bonusMul[id] = 1; staggerMul[id] = 1;
+      critChance[id] = 0; bonusMul[id] = 1; staggerMul[id] = 1; exposedMul[id] = 0;
       handlers[id] = null;
     },
 
@@ -256,6 +273,9 @@ export function createCombat(world, spatial, bus, opts) {
 
     /** Hurtbox for a target with no actor (turret, prop). */
     setRect(id, x, y, w, h) { rx[id] = x; ry[id] = y; rw[id] = w; rh[id] = h; },
+
+    /** Wave 1B: every hit on `id` crits, for at least `mul` x the damage; 0 ends it. */
+    setExposed(id, mul) { exposedMul[id] = mul > 0 ? mul : 0; },
 
     /** Custom health model. handler.takeDamage returns the damage dealt (0 = ignored); handler.hp is read after. */
     setHandler(id, handler) { handlers[id] = handler; },

@@ -46,7 +46,9 @@
     }, enabled,
   };
   if (!game) return;
-  capture('arcade_game_view', game);
+  // Which kind of device, so phone and desktop plays can be told apart (no other device detail is sent).
+  const pointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine';
+  capture('arcade_game_view', game, { pointer, screen: `${globalThis.innerWidth || 0}x${globalThis.innerHeight || 0}` });
   let played = false, lastInput = -Infinity, lastTick = performance.now(), pending = 0;
   const eligible = () => document.visibilityState === 'visible' && document.hasFocus() && !window.GameSwitch?.isOpen;
   function tick() {
@@ -63,7 +65,7 @@
     if (!e.isTrusted || !eligible() || e.target?.closest?.('[data-switch],.gsw,button[data-arcade-like],input,textarea,select,a')) return;
     if (e.type === 'keydown' && (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ['Tab','Escape','Shift','Control','Alt','Meta'].includes(e.key))) return;
     tick(); lastInput = performance.now();
-    if (!played) { played = true; capture('arcade_game_play', game); }
+    if (!played) { played = true; capture('arcade_game_play', game, { pointer, first_input_ms: Math.round(performance.now()) }); }
   }
   for (const name of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(name, e => {
     // Hovering alone cannot start or extend a play.

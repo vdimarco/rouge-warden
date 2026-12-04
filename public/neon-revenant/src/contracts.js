@@ -284,7 +284,7 @@ export const EVENT = Object.freeze({
   DESPAWN: 18,       // entityId, ENTITY kind, x, y
   PROJECTILE_HIT: 19,// projectileId, hit entity id or -1, x, y
   EXPLOSION: 20,     // x, y, radius px, team
-  SHIELD_BREAK: 21,  // entityId, x, y, 0
+  SHIELD_BREAK: 21,  // entityId, x, y, sourceId (wave 1A; -1 = none)
   ENERGY: 22,        // entityId, delta pips, new value, 0
   TILE_BREAK: 23,    // tx, ty, MATERIAL, 0
   BOSS_PHASE: 24,    // bossId, phase index, 0, 0
@@ -296,8 +296,9 @@ export const EVENT = Object.freeze({
   LIGHT_FLASH: 30,   // x, y, radius, ramp id of the colour
   QUALITY: 31,       // new quality index, reason (0 user, 1 auto step-down), 0, 0
   RUNE: 32,          // RUNE bit, 0, 0, 0
+  BOSS_BREAK: 33,    // bossId, kind (0 the break bar filled: broken, 1 an armour plate cracked), x, y (wave 1B)
 });
-export const EVENT_COUNT = 33;
+export const EVENT_COUNT = 34;
 
 /** Clip event track types: the `type` in clip.events[] and animator.onEvent(type, ev). */
 export const CLIP_EVENT = Object.freeze({
@@ -331,7 +332,7 @@ export const HIT_KIND_NAMES = Object.freeze(['light', 'heavy', 'crit', 'kill', '
 export const DMG_FLAG = Object.freeze({ CRIT: 1, HEAVY: 2, UNBLOCKABLE: 4, PROJECTILE: 8, EXPLOSION: 16, BURN: 32, NO_KNOCKBACK: 64, GUARD_BREAK: 128 });
 
 /** Floating combat words (G5). DAMAGE and CRIT carry a number. */
-export const FLOAT_TEXT = Object.freeze({ DAMAGE: 0, CRIT: 1, PARRY: 2, DODGE: 3, BLOCK: 4, BARK: 5 });
+export const FLOAT_TEXT = Object.freeze({ DAMAGE: 0, CRIT: 1, PARRY: 2, DODGE: 3, BLOCK: 4, BARK: 5, IMMUNE: 6 });   // IMMUNE: FIX11, a hit in a boss's truce
 
 // ---------------------------------------------------------------------------
 // Entities, actors, runes, items

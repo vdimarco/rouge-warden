@@ -260,6 +260,12 @@ export const PLAYER = F({
   ledgeClimbBelow: 6,
   ledgeClimbTime: 0.18,
   ledgeSnap: 6,                 // feet within 6 px below a lip, moving toward it
+  // Wave 1C (cold open): floor to floor in the first rooms without a perfect jump.
+  mantleAbove: 14,              // a lip this much higher than the climb window still catches while the jump tops out
+  mantleVy: 140,                // "tops out": rising slower than this (px/s), or falling
+  mantleTime: 0.26,             // a mantle is a slower climb
+  popReach: 96,                 // Up + Jump under a one-way floor whose top is at most this far over the feet: a pop
+  popClear: 10,                 // the pop lifts the feet this far over that floor's top, and a lifted thumb does not cut it
   wallSlideMin: 60,             // Rune A, Mag Grips (G2)
   wallSlideMax: 120,
   wallSlideRamp: 1.0,           // s from min to max
@@ -298,10 +304,14 @@ export const ASSISTS = F({ coyote: true, buffer: true, corner: true, stepUp: tru
 
 export const COMBAT = F({
   playerHp: 150,                // G2
-  shieldMax: 50,                // G2: absorbs damage first; replaces one-hit protection
-  shieldRegen: 25,              // per s
-  shieldDelay: 4.0,             // s without being hit, after a melee hit or a hazard
+  // Wave 1A (danger pass): the shield took every hit of the only real run (253 of 253 damage), so it is
+  // smaller, refills slower and waits a little longer after a melee hit. Was 50, 25/s, 4 s, 8 s.
+  shieldMax: 35,                // G2: absorbs damage first; replaces one-hit protection
+  shieldRegen: 12,              // per s
+  shieldDelay: 5.0,             // s without being hit, after a melee hit or a hazard
   shieldDelayShot: 8.0,         // s without being hit, after a bolt or a laser (round 4, finding 2)
+  shieldBreakStop: 5,           // wave 1A: hitstop ticks on the hero (and the attacker) when the shield breaks
+  lowHpFraction: 0.3,           // wave 1A: under this share of max health the heartbeat and the red edge come on
   energyPips: 4,                // G2
   energyRegenTime: 6.0,         // s per pip
   energyPerParry: 1,

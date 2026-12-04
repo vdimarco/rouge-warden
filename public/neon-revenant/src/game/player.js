@@ -136,6 +136,7 @@ export function createPlayer(world, actors, animator, input, deps) {
   // strike's wind-up re-queued it (it starts again in the air without counting twice). jumpWaitT: a jump pressed
   // while the strike's hit is open waits for it to close; noCut: that late jump is not cut short by a lifted thumb.
   let lungeStop = false, lungeX0 = 0, strikeRestart = false, jumpWaitT = 0, noCut = false;
+  let ledgeTime = PLAYER.ledgeClimbTime;   // wave 1C: the climb in progress takes this long (a mantle is slower)
   let downUpT = DOWN_TAP_REST;                // s Down has been up (a Down press alone slams after DOWN_TAP_REST)
   const lungeBox = new Float32Array(4);
   let weaponMelee = d.melee || null, weaponRanged = d.ranged || null, skill1 = d.skill1 || null, skill2 = d.skill2 || null, medkitDef = d.medkit || null;
@@ -676,18 +677,21 @@ export function createPlayer(world, actors, animator, input, deps) {
    * Ledge auto-climb. Looks for a lip (the top of a solid or one-way cell with nothing solid
    * above it) whose top is within +10 / -6 px of the hand: in the column the hero is pressing
    * into, or, for a one-way slab, in the hero's own column while rising with Up held.
+   * Wave 1C: while the jump tops out (vy > -mantleVy) the window reaches PLAYER.mantleAbove px higher;
+   * a lip caught up there is a mantle (a slower climb, counted in p.mantles).
    * On success the climb starts and true is returned.
    */
   function tryLedge(ax, vy) {
     const x = a.x[actor], y = a.y[actor], w = a.w[actor], h = a.h[actor];
     const handY = y + 4;
-    const ty0 = Math.floor((handY - PLAYER.ledgeClimbAbove) / TS), ty1 = Math.floor((handY + PLAYER.ledgeClimbBelow) / TS);
+    const above = PLAYER.ledgeClimbAbove + (vy > -PLAYER.mantleVy ? PLAYER.mantleAbove : 0);
+    const ty0 = Math.floor((handY - above) / TS), ty1 = Math.floor((handY + PLAYER.ledgeClimbBelow) / TS);
     const dir = ax > 0 ? 1 : ax < 0 ? -1 : 0;
     if (dir !== 0) {
       const tx = Math.floor((dir > 0 ? x + w + 1 : x - 2) / TS);
       for (let ty = ty0; ty <= ty1; ty++) {
         const lipY = ty * TS;
-        if (lipY < handY - PLAYER.ledgeClimbAbove || lipY > handY + PLAYER.ledgeClimbBelow) continue;
+        if (lipY < handY - above || lipY > handY + PLAYER.ledgeClimbBelow) continue;
         const solid = tiles.solidCell(tx, ty);
         if (!solid && !tiles.onewayCell(tx, ty)) continue;
         if (tiles.solidCell(tx, ty - 1)) continue;
@@ -696,7 +700,7 @@ export function createPlayer(world, actors, animator, input, deps) {
         if (!solid && y + h > lipY && !input.down(ACTION.UP) && tiles.onewayCell(Math.floor((x + w / 2) / TS), ty)) continue;
         const ex = dir > 0 ? tx * TS + 2 : (tx + 1) * TS - 2 - w, ey = lipY - h;
         if (tiles.rectHitsSolid(ex, ey, w, h) || tiles.rectHitsSolid(x, ey, w, h)) continue;
-        return beginLedge(ex, ey, dir);
+        return beginLedge(ex, ey, dir, lipY < handY - PLAYER.ledgeClimbAbove);
       }
     }
     // from beneath a one-way slab
@@ -704,18 +708,44 @@ export function createPlayer(world, actors, animator, input, deps) {
       const tx = Math.floor((x + w / 2) / TS);
       for (let ty = ty0; ty <= ty1; ty++) {
         const lipY = ty * TS;
-        if (lipY < handY - PLAYER.ledgeClimbAbove || lipY > handY + PLAYER.ledgeClimbBelow) continue;
+        if (lipY < handY - above || lipY > handY + PLAYER.ledgeClimbBelow) continue;
         if (!tiles.onewayCell(tx, ty) || y + h <= lipY) continue;
         const ey = lipY - h;
         if (tiles.rectHitsSolid(x, ey, w, h)) continue;
-        return beginLedge(x, ey, p.facing);
+        return beginLedge(x, ey, p.facing, lipY < handY - PLAYER.ledgeClimbAbove);
       }
     }
     return false;
   }
 
-  function beginLedge(ex, ey, dir) {
+  /**
+   * Wave 1C: Up + Jump on the floor under a one-way floor whose top is at most PLAYER.popReach over the feet
+   * (nothing solid between): a full jump that lifts the feet PLAYER.popClear over it and is not cut short by
+   * a lifted thumb, so a tapped jump still gets there. The slab is one-way, so he rises through it and lands.
+   * Returns true when the pop was made.
+   */
+  function tryPop() {
+    const x = a.x[actor], y = a.y[actor], w = a.w[actor], h = a.h[actor], feet = y + h;
+    const tx = Math.floor((x + w / 2) / TS);
+    for (let ty = Math.floor((y - 1) / TS); ty * TS >= feet - PLAYER.popReach; ty--) {
+      if (tiles.solidCell(tx, ty)) return false;
+      if (!tiles.onewayCell(tx, ty)) continue;
+      const lipY = ty * TS;
+      if (tiles.rectHitsSolid(x, lipY - h, w, h)) return false;       // no room to stand on it
+      const rise = feet - lipY + PLAYER.popClear;
+      if (!doJump(0)) return false;
+      a.vy[actor] = Math.min(a.vy[actor], -Math.sqrt(2 * PLAYER.gravityRise * rise));
+      noCut = true;
+      p.pops++;
+      return true;
+    }
+    return false;
+  }
+
+  function beginLedge(ex, ey, dir, mantle) {
     setMode(M.LEDGE);
+    ledgeTime = mantle ? PLAYER.mantleTime : PLAYER.ledgeClimbTime;
+    if (mantle) p.mantles++;
     p.facing = dir;
     t[T.LEDGE] = 0; t[T.LX0] = a.x[actor]; t[T.LY0] = a.y[actor]; t[T.LX1] = ex; t[T.LY1] = ey;
     a.vx[actor] = 0; a.vy[actor] = 0;
@@ -804,6 +834,10 @@ export function createPlayer(world, actors, animator, input, deps) {
     inInteractZone: false,
     /** Counters for tests, stats screens and the HUD. */
     jumps: 0, slams: 0, rolls: 0, attacks: 0, shots: 0, ledgeClimbs: 0, skillsUsed: 0, damageTaken: 0,
+    // wave 1C: ledge climbs that were mantles (a lip caught above the normal window); Up + Jump pops through a one-way floor
+    mantles: 0, pops: 0,
+    // FIX11 (round 11, finding 11): hits the hero landed on an enemy (combat.onHit), for the cold open's ATTACK step
+    hitsDealt: 0,
     // lane TUTOR: moves the tutorial counts (game/tutor.js)
     runJumps: 0, wallJumps: 0, doubleJumps: 0, rollsInAir: 0, airDashes: 0, drops: 0, ladders: 0, combos: 0, parries: 0, parriesLanded: 0, skill1Uses: 0, skill2Uses: 0, heals: 0,
     // merge: the shield's own counts (RANGED raised it; its charged move was paid for, which is not a charged shot)
@@ -996,7 +1030,8 @@ export function createPlayer(world, actors, animator, input, deps) {
       const absorbed = Math.min(p.shield, amount);
       if (absorbed > 0) {
         p.shield -= absorbed;
-        if (p.shield <= 0) { p.shield = 0; bus.emit(EVENT.SHIELD_BREAK, id, p.x, p.y - 56, 0); }   // the word floats over the damage number
+        // The word floats over the damage number. Wave 1A: the last argument is who broke it (-1 none), for the freeze.
+        if (p.shield <= 0) { p.shield = 0; bus.emit(EVENT.SHIELD_BREAK, id, p.x, p.y - 56, sourceId === undefined ? -1 : sourceId); }
       }
       const rest = amount - absorbed;
       // Round 4, finding 2: being shot holds the shield down longer than a melee hit does.
@@ -1032,6 +1067,7 @@ export function createPlayer(world, actors, animator, input, deps) {
     /** Wire these to combat.onHit / combat.onParry (createPlayer chains them itself when deps.combat is given). */
     onCombatHit(attackerId, targetId, def, isCrit, killed) {
       if (attackerId !== id) return;
+      if (!combat || combat.team[targetId] === TEAM.ENEMY) p.hitsDealt++;
       // rally: dealing damage wins back recoverable health
       if (p.recoverable > 0 && combat) {
         const back = Math.min(p.recoverable, combat.lastDealt * COMBAT.rallyRegain);
@@ -1098,7 +1134,7 @@ export function createPlayer(world, actors, animator, input, deps) {
       // ---- ledge climb in progress: the body is moved along a fixed path, nothing else runs
       if (mode === M.LEDGE) {
         t[T.LEDGE] += dt;
-        const u = Math.min(1, t[T.LEDGE] / PLAYER.ledgeClimbTime);
+        const u = Math.min(1, t[T.LEDGE] / ledgeTime);
         const uy = Math.min(1, u / 0.6), ux = u <= 0.6 ? 0 : (u - 0.6) / 0.4;
         a.setPos(actor, t[T.LX0] + (t[T.LX1] - t[T.LX0]) * ux, t[T.LY0] + (t[T.LY1] - t[T.LY0]) * uy);
         a.vx[actor] = 0; a.vy[actor] = 0;
@@ -1387,6 +1423,8 @@ export function createPlayer(world, actors, animator, input, deps) {
             grounded = false;
             p.drops++;
           } else doJump(0);
+        } else if (onFloor && grounded && free && input.down(ACTION.UP) && tryPop()) {
+          // wave 1C: Up + Jump under a one-way floor pops up onto it
         } else if (onFloor) {
           doJump(grounded ? 0 : 1);
         } else if ((p.abilities & RUNE.MAG_GRIPS) && free && (t[T.WALL_COYOTE] > 0)) {

@@ -52,6 +52,14 @@ export function speakerOf(id, chalk) {
   }
 }
 
+/**
+ * Wave 1A: does the line on screen hold the fight? `cur` is ui/speech.js speech.cur (null when no line is up).
+ * Every story line does while it is on screen (play-test 1: three brawler hits landed while the player stood
+ * still to read). Barks are not speech.cur, so they never hold. main.js copies this into ai.holdAttacks and
+ * boss.hold each tick; the story still touches no simulation state itself.
+ */
+export function talkHolds(cur) { return !!cur && !!cur.lines && cur.speaker !== 'bark'; }
+
 export function storyDefaults() {
   return { v: 1, seen: {}, frags: 0, flags: {}, boss: {}, last: { biome: '', by: '' }, met: {}, pimSpent: 0 };
 }

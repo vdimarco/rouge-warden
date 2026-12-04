@@ -41,7 +41,7 @@ export const INTERACT_TUNE = Object.freeze({
   useReachX: 18, useReachY: 22,
   crateDamage: 40,
   crateW: 16, crateH: 16,
-  boxBits: 4, boxBitsSpread: 5, boxCellChance: 0.12, boxFoodChance: 0.08, boxFood: 12,
+  boxBits: 4, boxBitsSpread: 5, boxCellChance: 0.12, boxFoodChance: 0.05, boxFood: 10,   // wave 1A: were 0.08 and 12
   chestBits: 30, chestCells: 2,
 });
 

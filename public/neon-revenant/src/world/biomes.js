@@ -55,6 +55,7 @@ const DEFAULTS = {
   // point class it needs ('ground' | 'air'), minTier the first biome depth it appears at.
   enemyPool: [],
   elite: null,                // { id, chance, minCombatLength }
+  enemyDamage: 1,             // wave 1A: the biome's enemies hit this much harder (on top of COMBAT.depthScale)
   scrolls: 0,
   // Decoration rule weights (decorate.js). 0 turns a rule off.
   // drape: hanging cable loops; pipes: wall and ceiling mains; lamps: hanging lamps instead of strip lights.
@@ -113,6 +114,7 @@ const RAW = [
       { id: 'gunner', cost: 3, cap: 1, cls: 'ground', minTier: 1, weight: 1 },
     ],
     elite: { id: 'bruiser', chance: 0.25, minCombatLength: 40 },
+    enemyDamage: 1.15,        // wave 1A (danger pass)
     decor: { railing: 1, cable: 0.9, drape: 0.8, crate: 0.7, barrel: 0.35, sign: 3, silhouette: true, truss: true, terminalGlow: 3 },
   },
   {
@@ -137,6 +139,7 @@ const RAW = [
       { id: 'drone', cost: 2, cap: 2, cls: 'air', minTier: 0, weight: 1 },
     ],
     elite: null,
+    enemyDamage: 1.15,        // wave 1A (danger pass): the first biome hit for almost nothing
     decor: { railing: 0.9, cable: 0.7, drape: 0.35, crate: 0.35, barrel: 0.45, sign: 0, silhouette: true, truss: false, terminalGlow: 1, pipes: true, lamps: true },
   },
   {

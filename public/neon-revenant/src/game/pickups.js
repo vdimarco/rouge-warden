@@ -4,7 +4,7 @@
 //   BITS    run.gold += amount                      magnet
 //   CELL    run.cells += amount (Neural Cells)      magnet
 //   ENERGY  player.energy += amount, capped         magnet
-//   MEDKIT  run.flask += amount, capped; when the medkit is full it heals 30% instead
+//   MEDKIT  run.flask += amount, capped; when the medkit is full it heals 20% instead
 //   FOOD    player.hp += amount, capped
 //   CHIP    stat chip; amount = SCROLL colour       run.scrolls[colour]++, then deps.applyScroll
 //   RUNE    amount = RUNE bit                       meta.grantRune, player.abilities |= bit
@@ -35,7 +35,10 @@ export const PICKUP_TUNE = Object.freeze({
   collectRadius: 9,       // px, magnet kinds
   touchPad: 3,            // px added around the player box for touch kinds
   popSpeedX: 70, popSpeedY: 150,
-  medkitHealFraction: 0.3,
+  medkitHealFraction: 0.2,       // wave 1A: was 0.3
+  // Wave 1A (danger pass): enemy food drops are rarer and smaller (were 5% for 15% of max health).
+  foodChance: 0.03,
+  foodFraction: 0.1,
 });
 
 const MAGNET = new Uint8Array(16);
@@ -138,7 +141,7 @@ export function createPickups(world, deps) {
 
     /**
      * Standard enemy drop. depth = biome depth (0..3).
-     * Bits always; a Neural Cell 35% of the time (elites: 3 to 5); energy 8%; food 5%.
+     * Bits always; a Neural Cell 35% of the time (elites: 3 to 5); energy 8%; food 3% (PICKUP_TUNE).
      */
     dropFromEnemy(x, y, elite, depth) {
       const bits = (elite ? 30 : 6) + depth * 3 + Math.floor(rnd() * 5);
@@ -147,7 +150,7 @@ export function createPickups(world, deps) {
       else if (rnd() < 0.35) pickups.spawn(PICKUP.CELL, x, y, 1);
       const r = rnd();
       if (r < 0.08) pickups.spawn(PICKUP.ENERGY, x, y, 1);
-      else if (r < 0.13) pickups.spawn(PICKUP.FOOD, x, y, Math.round(COMBAT.playerHp * 0.15));
+      else if (r < 0.08 + T.foodChance) pickups.spawn(PICKUP.FOOD, x, y, Math.round(COMBAT.playerHp * T.foodFraction));
     },
 
     /**
