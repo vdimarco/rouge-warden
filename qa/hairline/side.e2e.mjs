@@ -205,11 +205,12 @@ const SY = 208, LX = 320, LY = 64;
   assert.equal(f.main(LX + 25, 100), WALLS[3], 'the core panels');
   assert.equal(f.main(LX - 80, 100), WALLS[2], 'the band panels');
   assert.equal(f.main(80, 100), WALLS[1], 'the wall is a step darker at the side of the room');
-  assert.equal(f.main(300, 6), WALLS[0], 'dark ceiling band');
+  // Round 10: the tile ceiling covers the top 32 px, so the dark band of the wall shows only behind it.
+  assert.ok(['#3a1d10', '#6b3216', '#04080c'].includes(f.main(300, 6)), 'the tile ceiling at the top: ' + f.main(300, 6));
   const wallSeen = new Set(); for (let i = 0; i < f.px.length; i += 4) { const h = '#' + [f.px[i], f.px[i + 1], f.px[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''); if (WALLS.includes(h)) wallSeen.add(h); }
   assert.equal(wallSeen.size, 4, 'all four wall steps are in the picture');
   // The light is vertical: the same step down a column of panels, at three places.
-  for (const [x, want] of [[LX - 80, WALLS[2]], [LX - 72, WALLS[2]], [LX - 40, WALLS[3]]]) for (const yy of [30, 60, 90]) assert.equal(f.main(x, yy), want, `column ${x} at y ${yy}`);
+  for (const [x, want] of [[LX - 80, WALLS[2]], [LX - 72, WALLS[2]], [LX - 40, WALLS[3]]]) for (const yy of [40, 60, 90]) assert.equal(f.main(x, yy), want, `column ${x} at y ${yy}`);
   // Panels are flat: inside one, a 16 x 16 block is mostly one colour (a vent or a bolt may cross it).
   for (const [bx, by] of [[LX - 60, 84], [436, 84]]) {
     const cnt = new Map();
@@ -252,12 +253,16 @@ const SY = 208, LX = 320, LY = 64;
   assert.ok(plus3 >= 4 && plus5 >= 1, `plus-shaped motes in the picture: ${plus3} of 3 px, ${plus5} of 5 px`);
   ok(`glow: ${orbL} + ${orbR} orb pixels along the deck line, ${motes} motes in the picture`);
 
-  // Under the deck: a dark void with pipes in the two darkest copper steps. No teal window panel.
+  // Under the deck: the ground, tiles in the two darkest copper steps and the void. No teal window panel.
   const underSeen = new Map();
   for (let yy = 224 + 18 + 1; yy < H; yy++) for (let x = 40; x < 216; x++) { const c = f.at(x, yy); underSeen.set(c, (underSeen.get(c) || 0) + 1); }
   for (const c of underSeen.keys()) assert.ok(['#04080c', '#3a1d10', '#6b3216', OUT].includes(c), `under the deck: colour ${c}`);
   const uAll = [...underSeen.values()].reduce((a, b) => a + b, 0);
-  assert.ok(underSeen.get('#04080c') > uAll * 0.4 && underSeen.get('#3a1d10') > uAll * 0.12 && underSeen.get('#6b3216') > uAll * 0.03, `under the deck: ${[...underSeen]}`);
+  // Round 10: the ground is a mass of tiles. Most of it is the dark step; seams and pits are the void, edges the lit step.
+  assert.ok(underSeen.get('#3a1d10') > uAll * 0.6 && underSeen.get('#04080c') > uAll * 0.05 && underSeen.get('#6b3216') > uAll * 0.05, `under the deck: ${[...underSeen]}`);
+  // A seam every 16 px along the ground (x 48, 64, ...), and the dark step inside the tiles.
+  for (const x of [48, 64, 96, 128]) assert.equal(f.at(x - 1, 250), '#04080c', 'a ground seam at ' + x);
+  assert.equal(f.at(56, 252), '#3a1d10', 'the dark step inside a ground tile');
   // The slab over it is lit copper down to its shaded underside.
   assert.ok(lum(f.main(150, 232)) > 90 && lum(f.at(150, 240)) < 60, 'the slab: a lit face and a shaded underside');
   ok(`under the deck: void ${underSeen.get('#04080c')}, dark copper ${underSeen.get('#3a1d10')}, lit ${underSeen.get('#6b3216')} px`);
@@ -268,7 +273,8 @@ const SY = 208, LX = 320, LY = 64;
   for (let i = 1; i < band.length; i++) assert.ok(lum(band[i]) < lum(band[i - 1]), `drum side bands get darker toward the end: ${band}`);
   assert.deepEqual([10, 50, 75, 90].map((dx) => f.at(LX - dx - 1, yb)), band, 'the same bands on the left half');
   const topOf = (x) => { let yy = SY + 4; while (COPPER.has(f.at(x, yy - 1))) yy--; return yy; };
-  const botOf = (x) => { let yy = SY + 12; while (f.at(x, yy + 1) !== '#04080c' && yy < H - 1) yy++; return yy; };
+  // Round 10: the drum stands on the tile ground, so its bottom is its outline (it was the void).
+  const botOf = (x) => { let yy = 238; while (![OUT, '#04080c'].includes(f.at(x, yy + 1)) && yy < H - 1) yy++; return yy; };
   assert.ok(topOf(LX - 90) - topOf(LX - 30) >= 2, `the top face curves down at its end: ${topOf(LX - 30)} in the middle, ${topOf(LX - 90)} at the end`);
   assert.ok(botOf(LX - 60) - botOf(LX - 92) >= 3, `the bottom of the drum curves up at its end: ${botOf(LX - 60)} and ${botOf(LX - 92)}`);
   assert.equal(f.at(LX - 20, SY + 24), '#0c1c26', 'a dark panel in the side');

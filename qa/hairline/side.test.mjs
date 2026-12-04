@@ -559,28 +559,35 @@ const SY = 208, SX0 = 224, SX1 = 416;
 }
 
 {
-  // Under the deck: the slab is thin, and below it is a dark layer of pipes and brackets in the two darkest
-  // copper steps. No row of windows below the deck line (round 4 had one).
-  const DECK = 224, under = f.level.filter((r) => !r.ramp && [UNDER.dark, UNDER.lit, UNDER.void].includes(r.palette) && r.y > DECK + SLAB - 1);
+  // Round 10 (after the traits of Cave Story): under the slab is solid ground, a mass of T px tiles in the two
+  // darkest copper steps and the void. It was a void with pipes. A ceiling of the same tiles closes the top.
+  const DECK = 224;
   assert.ok(SLAB >= 12 && SLAB <= 22, 'slab ' + SLAB);
-  assert.ok(under.length >= 60, `${under.length} under-deck shapes`);
   assert.deepEqual([UNDER.dark, UNDER.lit], ['#3a1d10', '#6b3216'], 'the two darkest copper steps');
-  const cnt = (h) => under.filter((r) => r.palette === h).length;
-  assert.ok(cnt(UNDER.dark) >= 20 && cnt(UNDER.lit) >= 20, `dark ${cnt(UNDER.dark)}, lit ${cnt(UNDER.lit)}`);
-  for (const r of under) { assert.ok(!r.emissive && !masks(r).includes('outline'), 'flat, no outline, no glow'); assert.ok(r.y - (r.h || 0) / 2 >= DECK + SLAB - 1e-9 || r.type !== 'rbox', 'below the slab'); }
-  assert.ok(under.some((r) => r.type === 'rbox' && r.w >= 150 && r.h >= 4), 'a long pipe');
-  assert.ok(under.filter((r) => r.type === 'rbox' && r.h >= 30 && r.w >= 6 && r.w <= 8).length >= 4, 'brackets');
-  assert.ok(under.filter((r) => r.type === 'poly').length >= 8, 'gussets and braces');
-  assert.ok(under.some((r) => r.type === 'ring'), 'a valve wheel');
-  assert.ok(under.some((r) => r.x < SX0) && under.some((r) => r.x > SX1), 'on both sides of the stage');
-  // The void behind them: an outlined dark piece from the slab down, as wide as the room.
-  const voidRec = f.level.find((r) => r.ramp && r.ramp[1] === UNDER.void && r.w >= 560);   // from pillar to pillar
-  assert.ok(voidRec && Math.abs(voidRec.y - voidRec.h / 2 - (DECK + SLAB)) < 1e-9 && voidRec.ramp.slice(1).every((h) => h === UNDER.void), 'a dark void under the slab');
+  for (const where of ['ground', 'ceiling']) {
+    const ts = f.level.filter((r) => r.tiles === where);
+    const base = ts.find((r) => r.ramp);
+    assert.ok(base && base.ramp.slice(1).every((h) => h === UNDER.dark) && base.w >= 560, where + ': one fill in the dark step, pillar to pillar');
+    assert.ok(masks(base).includes('outline'), where + ': outlined');
+    for (const r of ts) if (r !== base) { assert.ok([UNDER.lit, UNDER.void].includes(r.palette) && !r.emissive, where + ': flat lines in the lit step and the void'); assert.ok(!masks(r).includes('outline')); }
+    const seams = ts.filter((r) => r.palette === UNDER.void && r.w === 1 && r.h >= 16);
+    const xs = seams.map((r) => r.x - 0.5 + 1);
+    assert.ok(xs.length >= 30 && xs.every((x) => x % 16 === 0), `${where}: a seam every 16 px (${xs.length})`);
+    assert.ok(ts.some((r) => r.palette === UNDER.lit && r.h === 1 && r.w >= 560), where + ': a lit top line on each row of tiles');
+    assert.ok(ts.filter((r) => r.palette === UNDER.void && r.w <= 3 && r.h <= 3).length >= 8, where + ': pits in some tiles');
+    if (where === 'ground') assert.ok(Math.abs(base.y - base.h / 2 - (DECK + SLAB)) < 1e-9, 'the ground starts under the slab');
+    else assert.ok(Math.abs(base.y + base.h / 2 - 32) < 1e-9 && ts.some((r) => r.palette === UNDER.void && r.h === 2 && r.y === 33), 'the ceiling ends at y 32 with a shade line under it');
+  }
+  for (const id of ['demo_side', 'side_a', 'side_b']) {
+    const rm = ROOMS[id];
+    for (const y of [0, 1]) assert.equal(rm.tiles[y].slice(2, 38), '#'.repeat(36), `${id}: the ceiling is solid in row ${y}`);
+    assert.equal(rm.tiles[2].slice(2, 38), '.'.repeat(36), `${id}: open under the ceiling`);
+  }
   // No window (a dark inset panel) in the deck outside the stage.
   // Round 6: the drum panels are flat #0c1c26 pieces (they were lit ramps).
   const panels = f.level.filter((r) => r.type === 'rbox' && (r.palette === '#0c1c26' || (r.ramp && r.ramp[0] === '#04080c' && r.ramp.includes('#12303a'))) && r.y > DECK && r.h >= 8);
   assert.ok(panels.length >= 3 && panels.every((r) => r.x > SX0 && r.x < SX1 && r.stage === 'panel'), 'the only dark panels below the deck line are on the stage drum');
-  ok(`under the deck: a ${SLAB} px slab over ${under.length} flat pipe, bracket and bolt shapes in ${UNDER.dark} and ${UNDER.lit}`);
+  ok(`ground and ceiling: tiles of 16 px in ${UNDER.dark}, ${UNDER.lit} and ${UNDER.void}; the side rooms are closed at the top`);
 }
 
 {

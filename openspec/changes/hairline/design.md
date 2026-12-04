@@ -168,6 +168,14 @@ The user asked for the side view to take more from Cave Story. We take its gener
 - Source: the look of Cave Story (Pixel, 2004), studied as a game we know; a web search found no written breakdown of its tiles (community tile sheets and the cavestory.org resource reference are the nearest). The method is ours: flat shapes on the side view's layers.
 - How it is checked: `side.test` (runs of panels in three steps, a dark seam on the right of every panel and under every row, a light edge on panels under step 3, no dither, no round corner), `side.e2e` (the steps by pixel, the hard edge at x 223 to 224, the shape budget of 1400), and the pictures in `refs/round9/`.
 
+### D26. Round 10: closed rooms of tiles (user: "cave story")
+After round 9 the user said "cave story" again: the rooms did not yet read as Cave Story. Its rooms are boxes of solid 16 px terrain: a ceiling and a floor of tiles frame the play space, and the platforms are chunky blocks. We take those traits and none of its art.
+- **A ceiling of tiles.** Rows 0 and 1 of the three side rooms are solid between the pillars (`content/rooms.js`), so the hero can bump the ceiling. `views/side.js` draws it with `mass`: one dark fill, a lit line on top of each row, a dark seam and a lit edge every 16 px, and a dark pit in some tiles by a fixed hash. A 2 px shade line is under it. The collars of the pillars are in front of it. The slack cables of the near layer are gone.
+- **Solid ground.** Under the deck slab is the same tile mass (it was a void with pipes and brackets, `buildUnder`, now removed). The colours stay `UNDER` (dark, lit, void).
+- **Chunky platforms.** A platform is 12 px thick (`PLATE`, it was 7) with a dark seam and a lit edge every 16 px, so it reads as a row of blocks. The cyan strip under it stays, so it still reads as a platform the hero can jump up through.
+- Source: the look of Cave Story (Pixel, 2004), as for D25. The method is ours.
+- How it is checked: `side.test` (the ground and the ceiling: one outlined fill pillar to pillar, a seam every 16 px, lit lines, pits; rows 0 and 1 solid in each side room), `side.e2e` (the ground colours and seams by pixel, the ceiling at the top, the shape budget: 1397 of 1400), and the pictures in `refs/round10/`.
+
 ## Engine layering
 
 ```

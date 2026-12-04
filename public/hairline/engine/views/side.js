@@ -65,13 +65,13 @@ export const FAR_COLUMNS = Object.freeze([40, 148, 404, 540]);
 export const MID = Object.freeze(['#04080c', '#2b2536', '#3a1d10', '#6b3216', '#6b3216', '#a2501f']);
 // Under the deck: the two darkest copper steps on a dark void. Flat colours, so no lamp changes them.
 export const UNDER = Object.freeze({ void: '#04080c', dark: '#3a1d10', lit: '#6b3216' });
-const VOID = Object.freeze([OUTLINE, UNDER.void, UNDER.void, UNDER.void, UNDER.void, UNDER.void]);
 // The deck slab is this thick. Under it the camera sees the under-deck layer.
 export const SLAB = 18;
 // Ramp steps (0..7 of LOOK.copper). The deck face is step 5. Round 6: the towers at the frame edge are one step
 // darker, and the top highlight of a platform is one step lower than the lip of the deck (7).
 export const TOWER = Object.freeze({ base: 4 });
 export const DECK_BASE = 5, PLATFORM_LIP = 6;
+export const PLATE = 12;   // round 10: platform thickness in px (it was 7)
 // Glow clusters (round 6): round lights piled behind the deck edge, a pile of four on each side of the stage
 // and a pile of three farther out (anchor.jpg). [x, y, diameter, tone]. An orb is two flat discs (a rim and a
 // lighter body set up and to the left) and a lighter pixel pair at its top left. Three tones, so a pile is
@@ -637,33 +637,24 @@ export function createSideView() {
     }
   }
 
-  // Under the deck (anchor.jpg): pipes, brackets and bolts in the two darkest copper steps on a dark void.
-  // x0..x1 is the open span. The stage pedestal stands in the middle of the room.
-  function buildUnder(out, x0, x1, top) {
-    const z = 0.2, D = UNDER.dark, L = UNDER.lit;
-    const u = (x, y, w, h, c, dz = 0) => flat(out, x, y, w, h, c, z + dz);
-    const mid = (x0 + x1) / 2, gap = 104;        // the stage pedestal and its braces fill the middle
-    // Brackets that carry the slab: a post with a lit edge, a gusset on each side and two bolts.
-    for (const dx of [130, 192, 262]) for (const x of [mid - dx - 3, mid + dx - 4]) {
-      u(x, top, 7, 40, D); u(x, top, 1, 40, L);
-      out.push({ type: 'poly', x: x + 3.5, y: top, pts: [-12, 0, -3, 0, -3, 9], palette: D, normalMode: 'flat', z });
-      out.push({ type: 'poly', x: x + 3.5, y: top, pts: [4, 0, 13, 0, 4, 9], palette: D, normalMode: 'flat', z });
-      u(x + 3, top + 4, 2, 2, L); u(x + 3, top + 16, 2, 2, L);
+  // Round 10: a mass of T px tiles in the under-deck colours, after the traits of Cave Story's terrain. One flat
+  // fill, then for each row a lit top line and for each column a dark seam with a lit edge after it. A hash puts a
+  // dark pit in some tiles. Long lines keep the shape count low. `tiles` names the pieces for the tests.
+  function mass(out, x0, y0, w, h, z, where) {
+    const D = UNDER.dark, L = UNDER.lit, V = UNDER.void, tag = { tiles: where };
+    out.push({ type: 'rbox', x: x0 + w / 2, y: y0 + h / 2, w, h, r: 0, ramp: fixed(D), step: B(4), normalMode: 'flat', z, mask: ['outline', 'occluder'], ...tag });
+    for (let y = y0; y < Math.min(y0 + h, H); y += T) {
+      if (y < 0) continue;                     // off the top of the screen
+      flat(out, x0, y, w, 1, L, z + 0.01, tag);
+      if (y + T - 1 < y0 + h) flat(out, x0, y + T - 1, w, 1, V, z + 0.01, tag);
     }
-    for (const [a, b] of [[x0, mid - gap], [mid + gap, x1]]) {
-      // A main pipe along the room with a lit top line and a few flanges, and a thin line under it.
-      u(a, top + 9, b - a, 5, D, 0.1); u(a, top + 9, b - a, 1, L, 0.1);
-      for (let x = a + 22; x < b - 8; x += 54) { u(x, top + 7, 4, 9, L, 0.15); u(x + 3, top + 7, 1, 9, D, 0.15); }
-      u(a, top + 22, b - a, 2, D, 0.1);
+    for (let x = x0 + T; x < x0 + w; x += T) {
+      flat(out, x - 1, y0, 1, h, V, z + 0.02, tag);
+      flat(out, x, y0, 1, h, L, z + 0.02, tag);
     }
-    // Drops that leave the main pipe, each with a collar, and a valve wheel on each side.
-    for (const dx of [156, 228]) for (const x of [mid - dx, mid + dx - 4]) {
-      u(x, top + 14, 4, 40, D, 0.05); u(x, top + 14, 1, 40, L, 0.05);
-      u(x - 1, top + 17, 6, 3, L, 0.12);
-    }
-    for (const x of [mid - 174, mid + 174]) {
-      out.push({ type: 'ring', x, y: top + 11.5, w: 11, h: 2, palette: L, normalMode: 'flat', z: z + 0.2 });
-      u(x - 1, top + 10, 2, 3, L, 0.2);
+    for (let y = y0, j = 0; y + T <= y0 + h + 4; y += T, j++) for (let x = x0, i = 0; x + T <= x0 + w; x += T, i++) {
+      const k = (i * 7 + j * 13 + (x0 >> 4)) % 5;
+      if (k === 0) flat(out, (i + j) % 2 ? x + 9 : x + 4, (i + j) % 2 ? y + 9 : y + 5, 3, 2, V, z + 0.03, tag);
     }
   }
 
@@ -696,6 +687,11 @@ export function createSideView() {
         lampWindow(out, px + pw / 2, 72, 10, 34, 4);
         lampWindow(out, px + pw / 2, 160, 4, 9, 4, 0.7);
         inset(out, px + 9, 134, 14, 10, 1);
+      } else if (r.y === 0) {
+        // Round 10: the ceiling, a band of tiles between the pillars. It is behind the collars.
+        const x0 = Math.max(px, 32), x1 = Math.min(px + pw, RW - 32);
+        mass(out, x0, -16, x1 - x0, ph + 16, -0.5, 'ceiling');
+        flat(out, x0, ph, x1 - x0, 2, UNDER.void, -0.45, { tiles: 'ceiling' });
       } else if (r.y + r.h === room.h) {
         // A piece of the deck. The deck is drawn once, below, over the span of all its pieces.
         deckX0 = Math.min(deckX0, px); deckX1 = Math.max(deckX1, px + pw); deckY = Math.max(deckY, py);
@@ -705,7 +701,7 @@ export function createSideView() {
       // The deck: a slab with a lit lip, a row of rivets and a shaded underside. Under the slab the camera
       // sees the under-deck layer: a dark void with pipes and brackets (round 5; it was a row of windows).
       const px = deckX0, py = deckY, pw = deckX1 - deckX0;
-      block(out, px, py + SLAB, pw, H - py - SLAB + 8, { ramp: VOID, base: 7, lip: 0, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
+
       block(out, px, py, pw, SLAB, { base: DECK_BASE, lip: 2, under: 0, z: 0, mask: ['outline', 'occluder'], side: false, r: 0 });
       rect(out, px, py + 2, pw, 1, LOOK.copper, 6, 0, { mask: 'outline', material: 1 });
       rect(out, px, py + SLAB - 5, pw, 5, LOOK.copperLo, 5, 0, { mask: 'outline', material: 1 });
@@ -716,7 +712,8 @@ export function createSideView() {
         rect(out, x - 1, py + 3, 1, SLAB - 8, LOOK.copperLo, 3, 0, { mask: 'outline', material: 1, seam: 1 });
         rect(out, x, py + 3, 1, SLAB - 8, LOOK.copper, 6, 0, { mask: 'outline', material: 1, seam: 1 });
       }
-      buildUnder(out, px, px + pw, py + SLAB);
+      // Round 10: under the slab is solid ground, a mass of tiles (it was a void with pipes).
+      mass(out, px, py + SLAB, pw, H - py - SLAB + 8, 0.2, 'ground');
     }
     if (centre === 'chuck') centreChuck(out);
     if (centre === 'prober') centreProber(out);
@@ -794,11 +791,13 @@ export function createSideView() {
     // One way platforms: a flat copper plate on two brackets, with a cyan strip in its underside.
     for (const o of oneways) {
       const pw = o.w * T, px = o.x * T, py = o.y * T;
-      block(out, px, py, pw, 7, { base: 5, z: 6, lip: 2, under: 2, lipBase: PLATFORM_LIP, mask: ['outline', 'occluder'], material: 8 });
-      rect(out, px + 5, py + 7, pw - 10, 2, LOOK.cyan, 5, 7, { emissive: { color: CYAN, k: 0.8 } });
-      for (const bx of [px + 2, px + pw - 5]) rect(out, bx, py + 7, 3, 4, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
-      for (let x = px + 7; x < px + pw - 3; x += 12) rect(out, x, py + 3, 2, 1, LOOK.copperLo, 5, 6, { mask: 'outline', material: 8 });
-      for (let x = px + T; x < px + pw; x += T) rect(out, x - 1, py + 2, 1, 4, LOOK.copperLo, 4, 6, { mask: 'outline', material: 8, seam: 1 });
+      // Round 10: a row of chunky T px blocks, each with a lit top-left and a dark seam on its right.
+      block(out, px, py, pw, PLATE, { base: 5, z: 6, lip: 2, under: 2, lipBase: PLATFORM_LIP, mask: ['outline', 'occluder'], material: 8 });
+      rect(out, px + 5, py + PLATE, pw - 10, 2, LOOK.cyan, 5, 7, { emissive: { color: CYAN, k: 0.8 } });
+      for (let x = px + T; x < px + pw; x += T) {
+        rect(out, x - 1, py + 2, 1, PLATE - 4, LOOK.copperLo, 3, 6, { mask: 'outline', material: 8, seam: 1 });
+        rect(out, x, py + 2, 1, PLATE - 4, LOOK.copper, 7, 6, { mask: 'outline', material: 8, seam: 1 });
+      }
     }
     // The probe that hangs over the stage (the anchor has it at the top centre). It ends in a lamp shade.
     // The bulb is the mouth of the cone light in the room data (LAMP). All of it is in front of the beam.
@@ -883,12 +882,8 @@ export function createSideView() {
   function buildNear(out, tag) {
     const dark = '#04080c';
     const n = (r) => { out.push(r); tag(r, 1.25); };
-    // Slack cables across the top edge.
-    for (const bx of [70, 430, 760]) {
-      n({ type: 'capsule', x: bx - 52, y: 3, w: 112, h: 5, rot: Math.PI / 12, palette: dark, normalMode: 'flat', z: 300 });
-      n({ type: 'capsule', x: bx + 52, y: 3, w: 112, h: 5, rot: -Math.PI / 12, palette: dark, normalMode: 'flat', z: 300 });
-      n({ type: 'rbox', x: bx, y: 18, w: 9, h: 7, r: 2, palette: dark, normalMode: 'flat', z: 300 });
-    }
+    // Round 10: the slack cables across the top edge are gone; the tile ceiling is the top of the frame now.
+    void dark; void n;
   }
 
   function buildStatic() {

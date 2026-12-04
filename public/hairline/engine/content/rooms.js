@@ -17,6 +17,7 @@ export const SIDE_ROOM = {
     rect(set, 0, 0, 1, 16, '#');            // left pillar
     rect(set, 38, 0, 39, 16, '#');          // right pillar
     rect(set, 0, 14, 39, 16, '#');          // floor
+    rect(set, 2, 0, 37, 1, '#');            // round 10: the ceiling
     rect(set, 14, 13, 25, 13, '#');         // the round dais
     set(13, 13, '/'); set(26, 13, '\\');    // 45 degree ramps up to the dais
     rect(set, 5, 10, 9, 10, '=');           // copper platforms
@@ -69,6 +70,7 @@ const pillarLights = (amberA, amberB) => [
 ];
 const sideShell = (set) => {
   rect(set, 0, 0, 1, 16, '#'); rect(set, 38, 0, 39, 16, '#'); rect(set, 0, 14, 39, 16, '#');
+  rect(set, 2, 0, 37, 1, '#');            // round 10: a ceiling of tiles, after the traits of Cave Story
 };
 
 // The scribe line: the cut between two dies. Low and high platforms in a zigzag.
