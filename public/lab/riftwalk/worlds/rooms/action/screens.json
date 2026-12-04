@@ -6,7 +6,9 @@
   "eye": 1.45,
   "flip": false,
   "turn": 0,
-  "cabinets": true
+  "cabinets": {
+   "perPage": 6
+  }
  },
  "screens": []
 }

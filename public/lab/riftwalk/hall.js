@@ -15,7 +15,7 @@ export const GROUPS = [
   { id: 'ascii', label: 'ASCII Scenes', color: '#d2f584', games: ['ascii-front', 'battle-tanks'] },
   { id: 'strategy', label: 'Strategy', color: '#f0c56a', games: ['breakthrough', 'follow-suit', 'silent-depth'] },
   { id: 'gta', label: 'GTA', color: '#f2c14e', games: ['gta'] },
-  { id: 'lab', label: 'Lab', color: '#f0b848', games: ['lab', 'worlds', 'neon', 'echo', 'tellme', 'plunge', 'creek', 'tilt', 'rules', 'afterlight', 'last-light', 'lighthouse-keeper', 'echoes-under-ice', 'last-train-home', 'firefly-courier', 'mirage-runner', 'orbital-gardener', 'eleven-wells', 'ledger', 'riftwalk', 'splat-isle', 'gloam-downs', 'neon-stack'] },
+  { id: 'lab', label: 'Lab', color: '#f0b848', games: ['lab', 'worlds', 'neon', 'echo', 'tellme', 'plunge', 'creek', 'tilt', 'rules', 'afterlight', 'last-light', 'lighthouse-keeper', 'echoes-under-ice', 'last-train-home', 'firefly-courier', 'mirage-runner', 'orbital-gardener', 'eleven-wells', 'ledger', 'riftwalk', 'splat-isle', 'gloam-downs', 'neon-stack', 'stacko'] },
 ];
 // The hall does not offer a portal to itself.
 export const SELF = 'riftwalk';
@@ -129,21 +129,25 @@ export function frameGrid(count, eye = 1.4, view = { aspect: 16 / 9, fov: 62 }) 
 // The old name: a single row was the first layout.
 export const frameRing = frameGrid;
 
-// A world with no machines of its own can have cabinets built into it (the Cottage meadow): wooden arcade cabinets in
-// a curve in front of the visitor, each turned to face them, with a game on its screen. CABINET holds the cabinet's
-// size in metres and where its screen sits on it (the screen leans back by `lean` radians). The curve's radius is the
-// smallest from `radius` up to `most` at which the whole row fits the view across, so on a wide screen every cabinet
-// is in view at once; a tall screen gets the widest radius, and the arrows turn along the row.
-export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 3.2, most: 4.2 };
-export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }) {
-  const n = Math.max(0, count), out = []; if (!n) return out;
-  const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect), w = CABINET.width;
-  const span = R => (n - 1) * (w + CABINET.gap) / R / 2 + Math.atan(w / 2 / R);
-  let R = CABINET.radius; while (R < CABINET.most && span(R) > half) R += 0.05;
-  const step = (w + CABINET.gap) / R, s = CABINET.screen, cl = Math.cos(s.lean), sl = Math.sin(s.lean);
+// A world with no machines of its own can have cabinets built into it (the Cottage meadow, the Action temple, the
+// Great Wall, the diner): arcade cabinets in a curve before the visitor, each turned to face them, with a game on its
+// screen. CABINET holds the cabinet's size in metres and where its screen sits on it (the screen leans back by `lean`
+// radians). The curve's radius is the smallest from `radius` up to `most` (or `wide` on a screen wider than tall) at
+// which the whole row, to its front corners, fits the view across; every cabinet is then in view at once. A row that
+// cannot fit at all (a phone held upright) stands close, at `near`, so each cabinet is as big as it can be, and the
+// arrows turn along it. A world can change these, and the number of cabinets a page and where the row is centred, in
+// its screens.json (hall.cabinets: { perPage, radius, most, wide, near, centre: [x, z] }).
+export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, perPage: 8, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 3.2, most: 4.2, wide: 4.8, near: 2.5 };
+export const cabinetOptions = (o = {}) => ({ ...CABINET, ...(o && typeof o === 'object' ? o : {}) });
+export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }, options = {}) {
+  const o = cabinetOptions(options), n = Math.max(0, count), out = []; if (!n) return out;
+  const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect), w = o.width, most = view.aspect < 1 ? o.most : o.wide;
+  const span = R => (n - 1) * (w + o.gap) / R / 2 + Math.atan(w / 2 / (R - o.depth / 2));
+  let R = o.radius; if (span(most) > half) R = o.near; else while (span(R) > half) R += 0.05;
+  const step = (w + o.gap) / R, s = o.screen, cl = Math.cos(s.lean), sl = Math.sin(s.lean), c = o.centre || [0, 0];
   for (let k = 0; k < n; k++) {
     const heading = wrap((k - (n - 1) / 2) * step), d = direction(heading), toward = [-d.x, 0, -d.z], right = [-d.z, 0, d.x];
-    const base = [d.x * R, 0, d.z * R], front = s.z;   // the screen sits `front` metres toward the visitor from the cabinet's middle
+    const base = [c[0] + d.x * R, 0, c[1] + d.z * R], front = s.z;   // the screen sits `front` metres toward the visitor from the cabinet's middle
     const centre = [base[0] + toward[0] * front, s.y, base[2] + toward[2] * front];
     // Leaning back: the screen's normal tilts up, and its up tilts away from the visitor.
     const normal = [toward[0] * cl, sl, toward[2] * cl], up = [-toward[0] * sl, cl, -toward[2] * sl];

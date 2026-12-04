@@ -5,7 +5,7 @@
 // Run: node qa/lab/riftwalk.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROW, GROUPS, ZONES, SELF, direction, headingTo, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameGrid, cabinetArc, CABINET, framesPerPage, BAND, TALL_BAND, FRAMES, walkRoom, zoneAt, pick, facing, neighbour, walk, PRIVATE, walkFloors, floorAt, STEP_UP } from '../../public/lab/riftwalk/hall.js';
+import { GROW, GROUPS, ZONES, SELF, direction, headingTo, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameGrid, cabinetArc, cabinetOptions, CABINET, framesPerPage, BAND, TALL_BAND, FRAMES, walkRoom, zoneAt, pick, facing, neighbour, walk, PRIVATE, walkFloors, floorAt, STEP_UP } from '../../public/lab/riftwalk/hall.js';
 import { webcrypto } from 'node:crypto';
 import { LOOKS as RETRO, NAMES, SHORT, lowSize, PS1_DITHER, ps1Channel } from '../../public/lab/riftwalk/looks.js';
 const root = new URL('../../', import.meta.url), read = p => readFileSync(new URL(p, root), 'utf8');
@@ -100,15 +100,16 @@ assert(GAMES.length >= 40, 'switch.js lists the games: ' + GAMES.length);
       // a wide screen, every game on one, and the way out behind the visitor.
       assert.deepEqual(room.screens, []);
       for (const [name, view] of Object.entries(VIEWS)) {
-        const S = cabinetArc(Math.min(8, games.length), view), T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect);
-        assert.equal(S.length, Math.min(8, games.length), zone.id + ' ' + name + ': a cabinet for each game, eight to a page');
+        const o = cabinetOptions(h.cabinets), c0 = o.centre || [0, 0], S = cabinetArc(Math.min(o.perPage, games.length), view, o), T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect);
+        assert.equal(S.length, Math.min(o.perPage, games.length), zone.id + ' ' + name + ': a cabinet for each game, a page at a time');
         { const count = pages(games.length, S.length), shown = []; for (let page = 0; page < count; page++) for (const [, g] of assign(roomSeats(S), games, page)) shown.push(g.id); assert.deepEqual(shown, games.map(g => g.id), zone.id + ': every game is on a cabinet, page by page'); } assert.deepEqual(roomSeats(S), S.map((c, k) => k));
         S.forEach((c, k) => {
-          assert(c.normal[0] * c.centre[0] + c.normal[2] * c.centre[2] < 0, zone.id + ': a cabinet faces the visitor');
+          assert(c.normal[0] * (c.centre[0] - c0[0]) + c.normal[2] * (c.centre[2] - c0[1]) < 0, zone.id + ': a cabinet faces the visitor');
           if (k) { const a = S[k - 1].cabinet.at, b = c.cabinet.at; assert(Math.hypot(a[0] - b[0], a[2] - b[2]) > CABINET.width + CABINET.gap * 0.5, zone.id + ': cabinets stand apart'); }
         });
-        const R = Math.hypot(S[0].cabinet.at[0], S[0].cabinet.at[2]), edge = Math.max(...S.map(c => Math.abs(c.heading))) + Math.atan(CABINET.width / 2 / R);
-        if (view.aspect >= 1.6) assert(edge <= half + 1e-6, zone.id + ' ' + name + ': the whole row is in view');
+        const R = Math.hypot(S[0].cabinet.at[0] - c0[0], S[0].cabinet.at[2] - c0[1]), edge = Math.max(...S.map(c => Math.abs(c.heading))) + Math.atan(CABINET.width / 2 / R);
+        if (view.aspect > 1) assert(edge <= half + 1e-6, zone.id + ' ' + name + ': the whole row is in view, at 16:9 and at 4:3');
+        assert(edge <= half + 1e-6 || near(R, o.near, 1e-6), zone.id + ' ' + name + ': the row fits the view, or stands close and the arrows turn along it');
         const exit = exitRing(S); assert(Math.abs(Math.atan2(Math.sin(exit.heading), Math.cos(exit.heading))) > 1.7, zone.id + ': the way back is behind the visitor');
         if (name === 'wide') rooms[zone.id] = `${S.length} cabinets at ${R.toFixed(1)} m`;
       }

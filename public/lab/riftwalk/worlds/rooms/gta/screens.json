@@ -6,7 +6,12 @@
   "eye": 1.45,
   "flip": false,
   "turn": 0,
-  "cabinets": true
+  "cabinets": {
+   "centre": [
+    0,
+    -1
+   ]
+  }
  },
  "screens": []
 }
