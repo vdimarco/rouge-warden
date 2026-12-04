@@ -463,9 +463,9 @@ function clearPlaces() {
   for (const o of props) { scene.remove(o); o.traverse(c => { c.geometry?.dispose(); c.material?.dispose?.(); }); } props = [];
 }
 /* ---------------- cabinets built into a world ---------------- */
-// The Cottage meadow has no machines, so wooden arcade cabinets stand in the grass (hall.js cabinetArc). Each is a few
-// boxes: a body, a leaning screen housing with a dark bezel, a control deck, a lit marquee in its game's colour, side
-// trims, a kick plate and a coin door with two glowing slots. Two lights light them; the splats keep their own light.
+// Worlds with no machines of their own get arcade cabinets built into them (hall.js cabinetArc), each made the way
+// a real upright is: shaped sides, a jutting control deck, a recessed leaning screen and a lit marquee, in the
+// world's own materials and light. Lights added here light only the cabinets; the splats keep their own light.
 let props = [];
 const box3 = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // The ground under a point: a ray down into the world, or the floor at y = 0 with no world (and kept near it).
@@ -474,60 +474,133 @@ function groundAt(x, z) {
   if (!hall) return 0; const ray = new THREE.Raycaster(new THREE.Vector3(x, HALL.eye + 2, z), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObject(hall, false)[0];
   return h ? clamp(h.point.y, -0.6, 0.6) : 0;
 }
-// Each world builds its cabinets in its own style: meadow wood, temple bronze, Great Wall lacquer, a chrome diner.
+// Each world builds its cabinets from its own materials, under its own light: honey-pine planks in the meadow, walnut
+// and gilt in the temple, red lacquer and gold on the Great Wall, candy red and chrome in the diner. `finish` picks the
+// surface pattern; the lights stand in for the light the world's splats were captured under, so the cabinets sit in it.
 const CABINET_STYLES = {
-  cottage: { body: '#8b5a33', trim: '#5a3720', dark: '#16100c', light: '#fff1dc' },
-  action: { body: '#3b2a1b', trim: '#c08a3e', dark: '#120c08', light: '#ffe7c2' },
-  strategy: { body: '#8e211b', trim: '#c9a14a', dark: '#1a0d0a', light: '#ffe2c4' },
-  gta: { body: '#b3122e', trim: '#d9dde2', dark: '#1b1d22', light: '#fff6ea' },
+  cottage: { finish: 'planks', body: '#a8743f', grain: '#5e3a1c', trim: '#3b2716', dark: '#17110c', metal: '#8d8574', door: '#2c2925', inlay: 'rgba(40,22,8,0.55)', shine: 0.85,
+    sky: '#dbe9ff', ground: '#6f7f3c', hemi: 1.7, sun: '#ffe6c0', sunI: 2.4, sunAt: [-3, 6, 5] },
+  action: { finish: 'walnut', body: '#53331d', grain: '#20120a', trim: '#a37a34', dark: '#110b07', metal: '#b88d45', door: '#2a2420', inlay: '#d9a94e', shine: 0.55,
+    sky: '#ffd9a6', ground: '#3a281a', hemi: 1.1, sun: '#ffc47a', sunI: 1.7, sunAt: [1.5, 5, 5] },
+  strategy: { finish: 'lacquer', body: '#a3241a', grain: '#5e100b', trim: '#d6aa4c', dark: '#1b0c09', metal: '#d6aa4c', door: '#2a1c16', inlay: '#e0b65a', shine: 0.35,
+    sky: '#a8c4ff', ground: '#6e4630', hemi: 1.3, sun: '#ffa868', sunI: 2.4, sunAt: [0, 4, -6], fill: '#ffd2a0', fillI: 1.0 },
+  gta: { finish: 'diner', body: '#c8162f', grain: '#930c20', trim: '#e6eaef', dark: '#1b1d22', metal: '#dfe3e8', door: '#3a3d42', inlay: '#fff4e6', shine: 0.4,
+    sky: '#fff7ea', ground: '#e0c497', hemi: 1.9, sun: '#ffffff', sunI: 1.4, sunAt: [0, 8, 3] },
 };
-// A soft round pool of light, for the glow a cabinet's screen throws on the floor in front of it.
-let poolTexture = null;
-function pool() {
-  if (poolTexture) return poolTexture; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
-  return (poolTexture = new THREE.CanvasTexture(c));
-}
-// A cabinet: a body, a leaning screen housing with a dark bezel, a control deck with a stick and two buttons, a lit
-// marquee, side panels with a stripe, a kick plate, a coin door with two glowing slots, and a pool of light on the
-// floor. The parts lit in the game's colour change with the game (userData.paint), and the marquee brightens on the
-// cabinet the visitor picks (userData.hot).
-function cabinetMesh(style) {
-  const C = CABINET, w = C.width, d = C.depth, s = C.screen, g = new THREE.Group();
-  const mat = c => new THREE.MeshLambertMaterial({ color: c }), part = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
-  const body = mat(style.body), trim = mat(style.trim), dark = mat(style.dark);
-  const lit = new THREE.MeshBasicMaterial({ color: '#ffffff' }), face = new THREE.MeshBasicMaterial({ color: '#ffffff' }), stripe = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  const glow = new THREE.MeshBasicMaterial({ map: pool(), color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
-  part(box3(w, 0.92, d - 0.05), body, 0, 0.46, -0.025);                                    // the body
-  part(box3(w + 0.01, 0.08, d), dark, 0, 0.04, 0);                                         // the kick plate
-  part(box3(w - 0.02, 0.07, 0.3), dark, 0, 0.97, 0.16, -0.32);                             // the control deck
-  part(new THREE.SphereGeometry(0.03, 10, 8), lit, -0.11, 1.04, 0.17);                     // the stick's ball, its shaft, two buttons
-  part(box3(0.012, 0.05, 0.012), dark, -0.11, 1.0, 0.17);
-  for (const x of [0.05, 0.12]) part(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 12), x > 0.1 ? lit : mat('#f4e9d0'), x, 1.0, 0.18, -0.32);
-  part(box3(w, 0.64, 0.36), body, 0, 1.34, -0.08);                                         // the screen housing
-  part(box3(s.width + 0.06, s.height + 0.06, 0.03), dark, 0, s.y, s.z - 0.025, -s.lean);    // the bezel behind the glass
-  part(box3(w + 0.02, 0.22, 0.46), trim, 0, C.height - 0.11, -0.03);                        // the marquee box and its lit face
-  part(box3(w - 0.06, 0.14, 0.01), face, 0, C.height - 0.11, 0.2);
-  for (const x of [-1, 1]) {
-    part(box3(0.03, C.height, d + 0.02), trim, x * (w / 2 + 0.012), C.height / 2, 0);       // side panels, with a stripe of the game's colour
-    part(box3(0.006, 0.9, 0.05), stripe, x * (w / 2 + 0.03), 0.95, 0.12);
+// A cabinet's side, front to back in metres (z toward the visitor, y up): the kick, the lower front, the control deck
+// jutting out and sloping back up, the edge that frames the leaning screen, the marquee hood, the top and the back.
+const PROFILE = [[-0.27, 0], [0.22, 0], [0.22, 0.83], [0.31, 0.875], [0.31, 0.93], [0.205, 1.015], [0.135, 1.585], [0.25, 1.605], [0.25, 1.78], [-0.27, 1.78]];
+const SIDE = { z0: -0.28, len: 0.6, high: 1.8, k: 256 / 0.6 };   // the side art's canvas: 0.6 m by 1.8 m at k pixels a metre
+const rng = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+// A style's surface, painted on a canvas k pixels a metre: wood planks, walnut grain, lacquer or diner laminate.
+function paintFinish(st, W, H, k) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), r = rng(11);
+  g.fillStyle = st.body; g.fillRect(0, 0, W, H);
+  const wavy = (x0, y0, x1, y1, amp, phase) => { g.beginPath(); const n = 24; for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, s = Math.sin(t * 9 + phase) * amp; i ? g.lineTo(x + (y1 !== y0 ? s : 0), y + (x1 !== x0 ? s : 0)) : g.moveTo(x, y); } g.stroke(); };
+  if (st.finish === 'planks') {
+    const pw = 0.1 * k;
+    for (let x = 0; x < W; x += pw) {
+      g.fillStyle = r() < 0.5 ? `rgba(255,236,200,${0.06 + 0.12 * r()})` : `rgba(70,35,10,${0.08 + 0.14 * r()})`; g.fillRect(x, 0, pw, H);
+      g.strokeStyle = st.grain; for (let i = 0; i < 14; i++) { g.globalAlpha = 0.12 + 0.25 * r(); g.lineWidth = 0.6 + 1.2 * r(); const x0 = x + 3 + r() * (pw - 6); wavy(x0, 0, x0, H, 1 + 2.5 * r(), r() * 6); }
+      g.globalAlpha = 1; g.fillStyle = st.trim; g.fillRect(x, 0, 2, H); g.fillStyle = 'rgba(255,230,190,0.25)'; g.fillRect(x + 2, 0, 1, H);
+      if (r() < 0.7) { const kx = x + pw * (0.3 + 0.4 * r()), ky = H * r(); g.fillStyle = st.grain; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(kx, ky, 3 + 2 * r(), 6 + 4 * r(), 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+    }
+  } else if (st.finish === 'walnut') {
+    g.strokeStyle = st.grain; for (let i = 0; i < 90; i++) { g.globalAlpha = 0.1 + 0.3 * r(); g.lineWidth = 0.5 + 1.8 * r(); const y0 = H * r(); wavy(0, y0, W, y0 + (r() - 0.5) * 20, 2 + 5 * r(), r() * 6); }
+    g.globalAlpha = 1; const sh = g.createLinearGradient(0, 0, W, H); sh.addColorStop(0, 'rgba(255,220,170,0.12)'); sh.addColorStop(1, 'rgba(0,0,0,0.15)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
+  } else if (st.finish === 'lacquer') {
+    g.strokeStyle = st.grain; for (let i = 0; i < 30; i++) { g.globalAlpha = 0.05 + 0.08 * r(); g.lineWidth = 1 + 2 * r(); const x0 = W * r(); wavy(x0, 0, x0, H, 3 * r(), r() * 6); }
+    g.globalAlpha = 1; const sh = g.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(255,200,170,0.18)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.22)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
+  } else {
+    for (let i = 0; i < W * H / 90; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.16)' : 'rgba(60,0,10,0.18)'; g.fillRect(W * r(), H * r(), 1 + r() * 2, 1 + r() * 2); }
+    const sh = g.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(255,255,255,0.14)'); sh.addColorStop(1, 'rgba(0,0,0,0.12)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
   }
-  part(box3(0.18, 0.22, 0.012), dark, 0, 0.52, 0.226);                                     // the coin door
-  for (const x of [-0.04, 0.04]) part(box3(0.025, 0.05, 0.012), new THREE.MeshBasicMaterial({ color: '#ffb347' }), x, 0.56, 0.234);
-  const floor = part(new THREE.PlaneGeometry(1.3, 1.0), glow, 0, 0.012, 0.55, -Math.PI / 2); floor.renderOrder = 2;
-  const base = new THREE.Color(), warm = new THREE.Color('#fff4d6');
+  return c;
+}
+// A style's side art: its finish cut to the cabinet's profile, an inlaid line set in from the edge, the style's emblem,
+// and the T-molding round the edge.
+function paintSide(st) {
+  const { k } = SIDE, W = Math.round(SIDE.len * k), H = Math.round(SIDE.high * k), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const at = (z, y) => [(z - SIDE.z0) * k, (SIDE.high - y) * k], path = new Path2D(); PROFILE.forEach(([z, y], i) => i ? path.lineTo(...at(z, y)) : path.moveTo(...at(z, y))); path.closePath();
+  const finish = g.createPattern(paintFinish(st, W, H, k), 'no-repeat'); g.fillStyle = st.dark; g.fillRect(0, 0, W, H);
+  g.save(); g.clip(path); g.fillStyle = finish; g.fill(path); g.lineJoin = 'round';
+  g.strokeStyle = st.inlay; g.lineWidth = 2 * 0.045 * k + 3; g.stroke(path); g.strokeStyle = finish; g.lineWidth = 2 * 0.045 * k; g.stroke(path);
+  if (st.finish === 'walnut') { g.strokeStyle = st.inlay; g.lineWidth = 2 * 0.06 * k + 1.5; g.stroke(path); g.strokeStyle = finish; g.lineWidth = 2 * 0.06 * k; g.stroke(path);
+    g.fillStyle = st.inlay; const [x, y] = at(-0.02, 0.5); g.beginPath(); g.moveTo(x, y - 26); g.lineTo(x + 16, y); g.lineTo(x, y + 26); g.lineTo(x - 16, y); g.closePath(); g.fill(); }
+  if (st.finish === 'lacquer') { const [x, y] = at(-0.02, 0.48); g.strokeStyle = st.inlay; for (const [rad, lw] of [[0.1, 4], [0.072, 2]]) { g.lineWidth = lw; g.beginPath(); g.arc(x, y, rad * k, 0, 7); g.stroke(); }
+    g.lineWidth = 2.5; g.beginPath(); for (let a = 0; a < 12; a += 0.2) { const rr = 2 + a * 2.2; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.stroke(); }
+  if (st.finish === 'diner') { g.lineCap = 'round'; const sw = (col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(...at(-0.3, 0.18)); g.bezierCurveTo(...at(-0.05, 0.2), ...at(0.1, 0.4), ...at(0.3, 0.78)); g.stroke(); };
+    sw(st.trim, 0.06 * k); sw(st.inlay, 0.045 * k); sw(st.body, 0.012 * k); }
+  g.strokeStyle = st.trim; g.lineWidth = 2 * 0.014 * k; g.stroke(path); g.restore();
+  return c;
+}
+// The textures and materials a style's cabinets share, built once.
+const cabinetKits = {};
+function cabinetKit(id, st) {
+  if (cabinetKits[id]) return cabinetKits[id];
+  const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; };
+  const side = tex(paintSide(st)); side.repeat.set(1 / SIDE.len, 1 / SIDE.high); side.offset.set(-SIDE.z0 / SIDE.len, 0);
+  const face = tex(paintFinish(st, 256, 256, 256 / 0.5)), metal = st.finish !== 'planks';
+  const std = o => new THREE.MeshStandardMaterial({ roughness: st.shine, metalness: 0, ...o });
+  const profile = new THREE.Shape(PROFILE.map(([z, y]) => new THREE.Vector2(z, y)));
+  return (cabinetKits[id] = {
+    side: std({ map: side }), face: std({ map: face }), trim: std({ color: st.trim, roughness: metal ? 0.3 : 0.8, metalness: metal ? 0.25 : 0 }),
+    dark: std({ color: st.dark, roughness: 0.75 }), door: std({ color: st.door, roughness: 0.45, metalness: 0.3 }), metal: std({ color: st.metal, roughness: 0.3, metalness: 0.35 }), cap: std({ color: '#f1e8d6', roughness: 0.4 }),
+    sideGeo: new THREE.ExtrudeGeometry(profile, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 1 }),
+  });
+}
+// Soft round textures: a pool of light (white) and a contact shadow (black), each fading to nothing at its edge.
+const blobs = {};
+function blob(color, mid) {
+  if (blobs[color]) return blobs[color]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, `rgba(${color},1)`); r.addColorStop(0.5, `rgba(${color},${mid})`); r.addColorStop(1, `rgba(${color},0)`); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return (blobs[color] = new THREE.CanvasTexture(c));
+}
+// A cabinet: two shaped side panels with side art and T-molding, a kick plate, a lower front with a metal coin door
+// whose slots glow, a control deck that juts out with a stick and buttons, a dark bezel round the leaning screen, a
+// marquee hood with a backlit face under the game's name, a top and a back. A contact shadow grounds it and a pool of
+// the game's colour lies on the floor in front. The parts lit in the game's colour change with the game
+// (userData.paint), and the marquee and pool brighten on the cabinet the visitor picks (userData.hot).
+function cabinetMesh(id, st) {
+  const C = CABINET, w = C.width, s = C.screen, t = 0.022, iw = w - 2 * t, K = cabinetKit(id, st), g = new THREE.Group();
+  const part = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
+  const lit = new THREE.MeshBasicMaterial({ color: '#ffffff' }), face = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  for (const x of [w / 2, -w / 2 + t]) { const o = new THREE.Mesh(K.sideGeo, [K.side, K.trim]); o.rotation.y = -Math.PI / 2; o.position.x = x; g.add(o); }
+  part(box3(iw, 0.08, 0.02), K.dark, 0, 0.04, 0.205);                                       // the kick plate
+  part(box3(iw, 0.75, 0.02), K.face, 0, 0.455, 0.21);                                       // the lower front
+  part(box3(0.16, 0.24, 0.012), K.door, 0, 0.5, 0.224);                                    // the coin door: one coin mechanism, its lit slit, the return
+  part(box3(0.056, 0.085, 0.006), K.metal, 0, 0.555, 0.232); part(box3(0.007, 0.04, 0.004), lit, 0, 0.56, 0.236);
+  part(box3(0.056, 0.03, 0.006), K.dark, 0, 0.445, 0.232);
+  part(box3(iw, 0.02, 0.1), K.dark, 0, 0.8525, 0.265, -0.4636);                             // the deck's underside, front lip and sloping top
+  part(box3(iw, 0.055, 0.02), K.trim, 0, 0.9025, 0.30);
+  const slope = 0.68, nz = Math.sin(slope), ny = Math.cos(slope), on = (u, x, lift = 0) => [x, 0.9725 + 0.085 * u + ny * lift, 0.2575 - 0.105 * u + nz * lift];
+  part(box3(iw, 0.024, 0.14), K.dark, 0, 0.9725 - ny * 0.012, 0.2575 - nz * 0.012, slope);
+  { const [x, y, z] = on(0, -0.13); part(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 8), K.metal, x, y + 0.035, z); part(new THREE.SphereGeometry(0.022, 12, 10), lit, x, y + 0.075, z); }
+  [[-0.2, 0.0, lit], [0.15, 0.05, K.cap], [-0.2, 0.1, K.cap], [0.15, 0.15, lit]].forEach(([u, x, m]) => part(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 14), m, ...on(u, x, 0.004), slope));
+  part(box3(iw, 0.582, 0.012), K.dark, 0, 1.30, 0.12, -s.lean);                              // the bezel round the screen
+  part(box3(iw, 1.52, 0.3), K.dark, 0, 0.84, -0.10);                                        // the inside, the hood, the marquee frame and its lit face
+  part(box3(iw, 0.02, 0.122), K.face, 0, 1.595, 0.19, -0.172);
+  part(box3(iw, 0.175, 0.03), K.dark, 0, 1.6925, 0.235);
+  part(new THREE.PlaneGeometry(iw - 0.02, 0.15), face, 0, 1.6925, 0.251);
+  part(box3(iw, 0.02, 0.52), K.face, 0, 1.77, -0.01);                                      // the top and the back
+  part(box3(iw, 1.78, 0.02), K.face, 0, 0.89, -0.26);
+  const shadow = part(new THREE.PlaneGeometry(0.95, 0.9), new THREE.MeshBasicMaterial({ map: blob('0,0,0', 0.55), transparent: true, opacity: 0.7, depthWrite: false }), 0, 0.006, 0.02, -Math.PI / 2); shadow.renderOrder = 1;
+  const glow = new THREE.MeshBasicMaterial({ map: blob('255,255,255', 0.4), color: '#ffffff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const floor = part(new THREE.PlaneGeometry(1.1, 0.8), glow, 0, 0.012, 0.62, -Math.PI / 2); floor.renderOrder = 2;
+  const base = new THREE.Color();
   g.userData.paint = color => { base.set(color); glow.color.copy(base); g.userData.hot(g.userData.k ?? 0); };
-  g.userData.hot = k => { g.userData.k = k; face.color.copy(base).multiplyScalar(0.5 + 0.45 * k); stripe.color.copy(base).multiplyScalar(0.45 + 0.75 * k); lit.color.copy(base).multiplyScalar(0.6 + 0.6 * k); glow.opacity = 0.25 + 0.65 * k; };
+  g.userData.hot = k => { g.userData.k = k; face.color.copy(base).lerp(new THREE.Color('#ffffff'), 0.35).multiplyScalar(0.55 + 0.45 * k); lit.color.copy(base).multiplyScalar(0.7 + 0.5 * k); glow.opacity = 0.15 + 0.45 * k; };
   return g;
 }
 function buildCabinets() {
-  if (!HALL.cabinets) return; const zone = ZONES[room], style = CABINET_STYLES[zone.id] || CABINET_STYLES.cottage;
-  const amb = new THREE.AmbientLight(style.light, 1.5), sun = new THREE.DirectionalLight('#ffe2b5', 1.8); sun.position.set(2, 6, 4); scene.add(amb, sun); props.push(amb, sun);
+  if (!HALL.cabinets) return; const zone = ZONES[room], id = CABINET_STYLES[zone.id] ? zone.id : 'cottage', st = CABINET_STYLES[id];
+  const sky = new THREE.HemisphereLight(st.sky, st.ground, st.hemi), sun = new THREE.DirectionalLight(st.sun, st.sunI); sun.position.set(...st.sunAt); scene.add(sky, sun); props.push(sky, sun);
+  if (st.fill) { const fill = new THREE.DirectionalLight(st.fill, st.fillI); fill.position.set(0, 3, 6); scene.add(fill); props.push(fill); }
   SCREENS.forEach((s, i) => {
-    const c = s.cabinet, m = cabinetMesh(style), toward = [-Math.sin(c.heading), Math.cos(c.heading)], p = portals[i];
+    const c = s.cabinet, m = cabinetMesh(id, st), toward = [-Math.sin(c.heading), Math.cos(c.heading)], p = portals[i];
     m.position.set(c.at[0], c.ground, c.at[2]); m.rotation.y = Math.atan2(toward[0], toward[1]); scene.add(m); props.push(m);
     p.cabinet = m; m.visible = !!p.game; if (p.game) m.userData.paint(p.game.color);
-    m.add(p.label); p.label.position.set(0, CABINET.height - 0.11, 0.21); p.label.quaternion.identity();
+    m.add(p.label); p.label.position.set(0, 1.6925, 0.256); p.label.quaternion.identity();
   });
 }
 function buildHall() {
