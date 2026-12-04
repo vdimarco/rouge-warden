@@ -1,0 +1,113 @@
+[0:00] Bro, this can't be right. How the hell did humans ever make this? That right there was a human hair,
+[0:06] as we zoom into reality-shattering depths of an iPhone CPU, using an electron microscope,
+[0:11] and it just doesn't stop. We're talking final measurements just a couple of atoms wide. The
+[0:16] amount of detail and precision in a computer chip is so insane it's often being cited as
+[0:21] fallen angel technology, because there's just no other way to explain it. And when you think
+[0:26] we've hit the bottom, it just keeps on going. A virtually infinite zoom into a nanoscopic city
+[0:32] with many skyscrapers hundreds of layers tall. Really think about this for a second, like how
+[0:37] did we actually build this? What's even more insane is that there's only one company in the
+[0:41] world that actually knows how to do this. And just wait until you hear how they explain it.
+[0:45] A single chip is like an inch by an inch by the way, and it contains over a hundred kilometers
+[0:50] of wires inside of it, if they were to be fully stretched out, connecting it all together.
+[0:54] Like bro, I don't even think lasers can achieve this level of precision. Yet every single one of
+[0:59] us is carrying one of these in our pockets, and they're pretty much inside of everything at this
+[1:03] point. You're watching this video right now because of this. At the deepest possible zoom level of
+[1:08] all this, we have transistors, the fundamental building block of this technology. The ones and
+[1:13] zeros of computing that make up everything you see and do on your phones, laptops, TVs, and
+[1:18] pretty much every device there is. There are billions of these transistors on every chip,
+[1:23] and the way they're made will make you believe this can't possibly be from our planet. In fact,
+[1:28] a former employee of Bell Labs, where this technology was first created, went on to become
+[1:32] chairman of the American computer company, actually admitted it. So let's start with the
+[1:35] basics. All electronic devices work by running electricity through these tiny little components
+[1:40] called transistors. When electricity, electrons run through it, it's a one. No electrons means
+[1:45] zero. String together billions of these and you create binary code, ones and zeros, which are
+[1:49] read by the CPU as instructions to perform everything you see on your screen. Now, the
+[1:53] smaller and closer together you make those transistors, the less the signal has to travel.
+[1:58] Meaning the more ones and zeros you can stuff into a chip and the more powerful it is. Now,
+[2:02] I'm going to ask you to pause and just think about that again. A tiny little one by one
+[2:05] inch chip has literal billions with a B of tiny little electrical switches on it. Intel's newest
+[2:11] i9 chip has something like an estimated 25 billion transistors on it, which is honestly
+[2:16] so mind baffling that Intel even stopped officially disclosing exact transistor counts
+[2:20] in recent years. Probably because we wouldn't even believe them anyway. Apple's M3 Ultra,
+[2:24] a system on a chip, has a whopping 184 billion transistors. The current world record is the
+[2:30] Cerebrous WSE-3. That contains 4 trillion transistors, which is just an inconceivable amount.
+[2:37] And that's probably already been overthrown by the time you watch this video. Now,
+[2:40] this is all possible because of something called Moore's Law. Since invention, transistors got
+[2:44] smaller and smaller. The general law being the number of transistors on a chip doubles every
+[2:49] two years, which has generally been the case. The process used to achieve this is called
+[2:53] photolithography, where they project a special light through a circuit pattern stencil that
+[2:58] then prints the transistors on a silicon wafer beneath. Because if that wasn't sketch enough,
+[3:02] there's only one company in the whole world that provides the machines to make these at the
+[3:07] highest level. No one else knows how, so they have to use their machines. Their behemoth of
+[3:11] a unit runs about 400 million dollars. And what actually happens under the hood? Just
+[3:16] listen to this. So inside, it shoots tiny droplets of molten tin about the size of
+[3:21] white blood cells at 250 kilometers an hour. Lasers then shoot each of these nano droplets
+[3:26] three times in a row all within 20 microseconds. With perfect precision. Not a single laser
+[3:32] misses. Vaporizing each tin droplet into plasma over 200,000 degrees Celsius. 40 times hotter
+[3:38] than the sun. Oh, and it shoots 50,000 of these tin droplets per second without ever missing a shot.
+[3:43] This plasma emits extreme UV light that gets passed through a series of mirrors. That beams
+[3:48] it through that stencil that prints the circuit pattern onto the silicon wafer where the chip
+[3:52] is made. Yeah, I know. I had to listen to that like three times before I understood it. The
+[3:56] accuracy of these machines are the equivalent of shooting a laser from the moon and hitting a
+[4:01] penny on earth. And the mirrors it contains are probably the smoothest objects in the universe.
+[4:06] So smooth that if you scaled one up to the size of the earth, the biggest bump on it would be no
+[4:11] thicker than a playing card. These measurements are so unfathomable that we truly can't wrap our
+[4:16] brains around how insane this whole process is. In fact, it's so unpredictable that we don't even
+[4:21] know how many transistors will be printed onto the silicon until after it's done. A literal roll
+[4:25] of the dice every run. And oh, I guess that's how many transistors it gave us this time. Some
+[4:30] areas of the final wafer have more transistors than others, which become more or less powerful
+[4:34] CPUs like i5, i7, i9, etc. If that doesn't sound like using technology that we didn't create
+[4:40] ourselves, I don't know what does. Cutting-edge science and technology is what they'll tell
+[4:44] you it is, while rustling your hair letting you know that you're not smart enough to understand
+[4:48] it. But all of this came about during a very interesting period of time that saw unexplainable
+[4:53] improvements in all areas of technology. Human ingenuity as we claim it is just boomed almost
+[4:59] out of nowhere around the late 40s to the 1950s. And we've gone parabolic ever since.
+[5:03] The transistor, the integrated circuit, fiber optics, solar cells, hard drives, and lasers
+[5:08] all came out within 10 or so years of that era. All starting in 1947. And do you know what else
+[5:15] happened in that exact year? Tinfoil hats, let me hear you say it. The UFO crash of Roswell,
+[5:21] New Mexico. The first widely reported UFO crash that gained mainstream popularity in July
+[5:26] 1947, where they lied about it for decades, covering it up as a weather balloon accident
+[5:31] and mocking anyone that suggested it wasn't. But we now know it was the real retrieval of a downed
+[5:36] non-human UAP craft. Crazy how that's just common knowledge at this point, which was said to have
+[5:41] been extracted and reverse engineered in places like Area 51 and Wright-Patterson Air Force Base,
+[5:46] through deniable black projects that yielded in these quantum leaps in everyday technology.
+[5:50] And do you know by who and when the first CPU transistor was invented? It was actually by three
+[5:56] engineers from Bell Labs in December 1947, five months after the Roswell crash. An engineer named
+[6:03] Jack Shulman interned at Bell Labs in the 60s, and later grew up to be chairman of the American
+[6:08] Computer Company, who even publicly admitted this himself on the Art Bell radio show. Transistors,
+[6:12] and therefore every electronic device on Earth, are back-engineered UFO technology. He claims the
+[6:19] army delivered alien switching devices made of silicon and arsenic to Bell Labs in September 1947,
+[6:25] just two months after the crash. They were tested in late 1947 and nicknamed the transfer resistor,
+[6:30] which is where the word transistor comes from, before being publicly announced at the end of
+[6:34] that year. And US President Truman at the time ordered a cover story, with those three scientists
+[6:39] as the public face for this discovery, Nobel prizes and all. Now the director of the
+[6:44] original transistor project at Bell Labs was Jack Morton, who later became vice president of
+[6:48] Bell Labs, and apparently claimed the researchers of the transistor were three idiots, saying it's
+[6:53] a shame they got credited for the invention of the transistor. And in December 1971, while Morton
+[6:58] was still serving as VP of Bell, he was found burnt to a crisp in the backseat of his burning
+[7:03] car in New Jersey by two men who later served 18 years in prison. How unfortunate. Rest in peace.
+[7:09] Army Lieutenant Colonel Philip Corso, who served on Eisenhower's National Security Council staff
+[7:13] during the time of Roswell, wrote a book called The Day After Roswell in 1997, where he also
+[7:19] claims he quietly ceded the Roswell UFO debris to contractors, to make it look like normal work,
+[7:24] which eventually created the integrated circuit. And he died of a heart attack just one year after
+[7:30] publishing his book in 1998. Rest in peace. And today, just one company in the whole world,
+[7:36] ASML, knows how to make the highly complicated nanotransistors of modern chips, which not to
+[7:41] mention their machine was initially developed in a split venture by Intel and the Department of
+[7:45] Energy in a U.S. nuclear weapons lab. Now, to be clear, there are dozens of chip manufacturers
+[7:51] around the world that actually produce computer chips. That's not what we're talking about here.
+[7:55] ASML is the only company capable of extreme ultraviolet lithography, EUV. Their machines
+[8:00] use a special super tiny 13.5-nanometer wavelength light to project the circuit
+[8:06] patterns onto silicon wafers, and are the only ones in the world that know how with
+[8:10] this level of precision, which is that 50,000 tin droplet process I spoke about earlier.
+[8:14] ASML doesn't necessarily make the chips, but rather the irreplaceable machines that
+[8:18] print the circuit patterns from which the chips are made, and supplies this machine to chip
+[8:22] manufacturers worldwide. Virtually every chip in the world, from your phone to your computer,
+[8:26] started at ASML, who according to a Bloomberg report from 2024, ASML also has the ability
+[8:31] to switch off its machines remotely whenever they want, you know, for security purposes.
+[8:37] I'm sure so would you if you were the sole bearer of alien technology distributed to every
+[8:41] human on earth, now wouldn't you? Technology that exists today, only because a UFO had a crash
+[8:46] landing in the desert over 80 years ago. Now was that crash actually an accident? Or was it some
+[8:52] type of being? You know, the fallen angels as people are calling them, casually ceding this
+[8:57] technology to the human race. You ever notice that Tesla engraves the words made on earth by
+[9:02] humans on the chips they produce? Maybe that's just us repeating the cycle, returning the favor
+[9:07] of this same technology to whoever finds it next. And if that's the case, then who made it first?
