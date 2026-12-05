@@ -76,9 +76,9 @@ The entry SHALL have one command, `npm run check` in `pop/`, that needs no key a
 
 #### Scenario: A reviewer runs the check
 - **WHEN** a reviewer runs `npm ci` and `npm run check` in `pop/` with network access
-- **THEN** the unit tests pass, the script reports that the account has no full-access key, that the spend is inside the cap, that no failed delivery was paid, that the contract's check accepts each paid delivery and refuses each recorded failed delivery, and the last line is `ALL CHECKS PASSED`
+- **THEN** the unit tests pass, the script reports that the account has no full-access key, that the spend is inside the cap, that no failed delivery was paid, that the contract's check accepts each paid delivery and refuses each recorded failed delivery, each line starts with `ok`, and the last line is `all 14 checks passed`
 
 #### Scenario: A fact differs
 - **WHEN** the contract state does not match one of those facts
-- **THEN** the script prints `FAILED` on that line and exits with an error
+- **THEN** the script prints `FAIL` at the start of that line and exits with an error
 
