@@ -281,6 +281,7 @@ Each entry: id, title, fact, source. Entries unlock by scan (hold interact near 
 | `c_blech` | Short wires survive | Below a critical J x L, a line does not void. | ISPD slides | [S] |
 | `c_lowk` | Low-k dielectric | k 2.5 to 3.0 against 3.9 for SiO2. | textbook | [B] |
 | `c_cell_rows` | Cell rows and rails | Rows flip so neighbours share a power rail. | Southampton notes; US 8513978 | [S] |
+| `c_keep_lens` | The Keep Lens | A play guide, not a fact: keep the wiring in the frame, lay it down elsewhere, hold the key to put the wiring back. | game rule (round 16) | [L] |
 | `c_manhattan` | Preferred direction | Layers alternate direction (Manhattan routing). | US 6900540; Smith | [S] |
 | `c_node_names` | Node names lie | "3 nm" is not a length. | Wikipedia 2 nm process; WikiChip | [S] |
 | `c_soft_error` | Soft errors | Neutrons and alphas flip bits; FIT per Mbit; JESD89; ECC fixes one bit. | AMD UG116; Infineon AN54908 | [S] |

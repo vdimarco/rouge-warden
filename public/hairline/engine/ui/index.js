@@ -7,6 +7,7 @@ export { textWidth, intWidth, caps, wrapText, glyphOf, hasGlyph, GLYPH_H } from 
 export { CODEX, entryStatus, isUnverified, mergeCodex, checkCodex, layoutEntry, TAG_NAME } from './codex.js';
 export {
   BIND_ACTIONS, ACTION_LABEL, DEFAULT_PAD, SLOTS, FIXED_KEY, defaultBindings, cleanBindings, rebindKey, rebindPad, keymapOf, keyLabel, padLabel,
+  bindLabel, withKey, INPUT_DEVICES,
   createGamepad, createInputFeed, readInput,
 } from './input.js';
 export { createTouchControls, touchLayout, isTouchDevice, MIN_TARGET, TOUCH_BUTTONS, TOUCH_EXTRA } from './touch.js';

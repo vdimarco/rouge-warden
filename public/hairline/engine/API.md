@@ -1797,3 +1797,14 @@ Old assertions changed to the new rule:
 - Shell (`views/game.js`): `FOES` is keyed by side room id, and by `plan` and `solid`. A new run (`startRun`) clears the abilities and starts in `SIDE_AREA[0]`. `__hl.goto(view, roomId, spawn)` takes a side room id (default `demo_side`). `state()` adds `room`, `door` (`{ id, to }` when the hero stands at a hatch), `key` (`{ x, y, ability, taken }`) and `guardian` (`{ hp, hpMax, type }`).
 - `views/side.js` (round 8): `SETS[roomId]` is the set of a side room: `centre` (`stage`, `chuck` or `prober`: the lit piece under the lamp), `traces`, `columns`, `ducts`, `pipes`, `joints`, `clamps`, `valves`, `tanks`, `orbs`, `plates` and `extra` (`cassette`). `demo_side` holds the anchor numbers (`FAR_COLUMNS`, `ORBS`). Every side room has a cone light at x 320 (`content/rooms.js` `centreLamp`). `WALL`, `BAND` and `FAR` changed in round 8 (teal wall glow, copper far columns). Round 9: `PANEL` (32) is the wall panel size; the light is in whole panels and `BAND.dither` is 0. Wall records carry `panel` (the step), `run`, `seam` ('h' or 'v') or `edge`; level seams carry `seam: 1`. Round 10: the side rooms have solid rows 0 and 1 (a ceiling). The ground under the deck and the ceiling are tile masses whose records carry `tiles` ('ground' or 'ceiling'). `PLATE` (12) is the platform thickness. `buildUnder` is gone.
 - Check: `node qa/hairline/area.test.mjs`; `play.e2e` part `run`.
+
+## Round 16: menus by mouse, the lens hints, the goal marker
+
+- `ui/pointer.js`: `framePoint(canvas, clientX, clientY)` gives frame pixels through the letterbox (`fitScale`), or null when the canvas has no size; `framePointIn(box, cw, ch, clientX, clientY)` does the same from a box. `attachMenuPointer(...)` sends mouse moves, presses and the wheel to `ui.pointer` while `ui.blocking`, and stops those presses before `core/input.js` sees them. The aim point of a click in play uses `framePoint` too.
+- `ui/screens.js`: `ui.pointer(type, x, y, button)` (`'move'`, `'down'`, `'wheel'`), `ui.clickable(x, y)` and `ui.hits()` (the row boxes of the last draw, in UI px).
+- `ui/input.js`: `bindLabel(bindings, action, device, touchWord)` is the label of the key bound now for `device` (`'keys'`, `'pad'` or `'touch'`). Text with a `{KEY}` token is filled in by `withKey` (from `ui/index.js`).
+- `game/quests.js` `RELICS[id]`: `use` (the action), `touch` (the touch button word), `view` (where the card shows) and `codex` (the entry it opens). `game/goal.js` `pickGoal(state)` returns the current goal (its kind, name and spot) or null; `markerLift` and `markerPlace` place the arrow over it or at the screen edge.
+- Events: `lens:reset` (the wiring put back; sound `port_charge`).
+- `__hl.state()` adds `input`, `card`, `lines`, `goal` and `xray`; `__hl.setInput(device)` sets the input used last, for the checks.
+- Check: `ui.mouse.test`, `game.lens.test`, `game.goal.test`; `ui.e2e` part mouse, `play.e2e` parts mouse and lens, `see.e2e`.
+

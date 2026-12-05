@@ -396,3 +396,65 @@ Port P2 SHALL land on the Gate Deck. On the Gate Deck the hero SHALL make a big 
 #### Scenario: The hatches
 - **WHEN** the hero stands on a hatch and presses E
 - **THEN** the room fades and the hero stands on the matching hatch of the other deck: down from the Gate Deck to the Stack Deck, and back up
+
+### Requirement: Menus answer the mouse (round 16)
+Every menu SHALL work with a mouse as well as with keys, a pad and touch.
+
+#### Scenario: Esc menu by mouse
+- **WHEN** the player presses Esc in play and moves the mouse over CODEX
+- **THEN** CODEX is highlighted and the cursor is a hand; a click opens the codex, and the hero does not swing
+
+#### Scenario: Leaving the pause menu by mouse
+- **WHEN** the pause menu is open and the player clicks RESUME, clicks outside the panel, or right clicks
+- **THEN** play resumes, and the click does not reach the hero
+
+#### Scenario: Settings by mouse
+- **WHEN** the player clicks the value of a setting
+- **THEN** the setting changes; on VOLUME the left half steps down and the right half steps up; ERASE SAVE still needs two clicks
+
+#### Scenario: A window that is not 16:9
+- **WHEN** the window is 1280x800 or 390x844 and the player points at a menu row
+- **THEN** the row under the pointer is the one that highlights
+
+### Requirement: The Keep Lens tells how it works (round 16)
+The plan room SHALL tell a first-time player how to keep and lay wire, with the key bound now for the input they use.
+
+#### Scenario: Taking the lens
+- **WHEN** the hero takes the Keep Lens
+- **THEN** a card shows what the lens does and the bound key (Q/R on keys, LT on a pad, LENS on touch), and it stays until the first lay; the codex gains The Keep Lens
+
+#### Scenario: The frame prompt
+- **WHEN** the hero owns the lens in the plan room
+- **THEN** the frame ahead shows the bound key and KEEP, or LAY while a view is held, and the HUD shows the held view
+
+#### Scenario: P2 with no power
+- **WHEN** the hero uses P2 before the wire reaches it
+- **THEN** the message says NO POWER and what to do next: find the Keep Lens, or keep a turn of wire and lay it in the gap; the P2 contact and the open end of the bus are drawn
+
+#### Scenario: A lay that does not give power
+- **WHEN** the player lays a view that does not join the bus to P2, or cuts the bus
+- **THEN** the message says there is still no power, or that the bus is cut and how to put it back
+
+#### Scenario: Putting the wiring back
+- **WHEN** the player holds the lens key for one second
+- **THEN** the room's wiring is as it was on entry, a held view is dropped, and WIRING PUT BACK shows
+
+### Requirement: The player can see what to find (round 16)
+The current goal and every thing the player must find or use SHALL stand out from the background art.
+
+#### Scenario: The first goal
+- **WHEN** full play starts in the Scribe Line
+- **THEN** an arrow bobs over the Tender, the Tender has an amber rim, and a TENDER tag shows
+
+#### Scenario: A goal off screen
+- **WHEN** the current goal is in the room but off screen
+- **THEN** an arrow at the screen edge points toward it
+
+#### Scenario: No marker where it gets in the way
+- **WHEN** a menu, a talk, a turn, the death frames or the descent is on screen
+- **THEN** no goal marker shows; with reduced motion the marker does not bob
+
+#### Scenario: The core and the socket
+- **WHEN** the hero is in a solid room with a loose core
+- **THEN** the core and the waiting socket are marked, CORE and SOCKET tags show near them, and a hero behind the core is drawn through it
+

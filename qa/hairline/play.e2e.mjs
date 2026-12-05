@@ -1,6 +1,9 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,doors,keydeath,quests,turn,lens,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
+//   ONLY=run,doors,keydeath,quests,turn,lens,tells,boss,touch,audio,plain,mouse   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png, lens_*.png)
+//   lens   (round 14, 16) the Keep Lens puzzle: P2's messages, the relic card and codex entry, the prompt by the frame
+//          for keys, pad and touch, the HUD's kept view, a wrong lay, a cut, the hold that puts the wiring back, the
+//          right lay and the descent.
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -12,6 +15,8 @@
 //          wind-up, before the attack is live; a hit starts a spark and its sound on the same tick; a kill throws chips.
 //   boss   (round 6) a bot at skill 0.9 beats Latch-up in the solid room through the page (BOSS_SEED, default 3), with
 //          the same tell checks for the rings, the ring band and the latch, and the win screen (the lot report) opens.
+//   mouse  the Esc menu by mouse in full play at 1280x800 and 390x844: hover, a click on CODEX, on RESUME, outside the
+//          panel; no menu click swings; a left click in play aims through the letterbox.
 //   plain  the plain test page (?test, no play) has no UI, no enemies and no sound, as the view tests expect.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -22,7 +27,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,keydeath,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,keydeath,tells,boss,touch,audio,mouse').split(',');
 // Round 14: the lens puzzle of the plan room, as a player solves it: take the Keep Lens, stand below the sealed bay
 // facing north, keep the view; stand west of the gap facing east, lay it. Returns what the page saw.
 const solveLens = (page) => page.evaluate(() => {
@@ -66,6 +71,7 @@ const solveGate = (page) => page.evaluate(() => {
 });
 const SHOTS = process.env.SHOTS || '';
 const { heroStats: QUEST_STATS } = await import('../../public/hairline/engine/game/quests.js');
+const { hudLayout } = await import('../../public/hairline/engine/ui/hud.js');
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const exe = process.env.CHROME || process.env.CHROMIUM_PATH || process.env.CHROME_PATH || undefined;
 const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -502,16 +508,26 @@ if (ONLY.includes('turn')) {
 if (ONLY.includes('lens')) {
   // Round 14 (user: "build the viewfinder plan zone next"): the Keep Lens of the plan room (content/lens.js).
   const { ctx, page } = await open('test&play&start=1&scale=2&quality=low');
-  const L = () => page.evaluate(() => { const s = window.__hl.state(); return { lens: s.lens, msg: s.message, port: s.port, mode: s.mode, view: s.view, p: s.save.progress, touch: s.touch }; });
+  const L = () => page.evaluate(() => { const s = window.__hl.state(); return { lens: s.lens, msg: s.message, lines: s.lines, port: s.port, mode: s.mode, view: s.view, p: s.save.progress, touch: s.touch, card: s.card, codex: s.save.codex, input: s.input }; });
   const put = (x, y, f) => page.evaluate(([px, py, pf]) => { const h = window.__hl, g = h.game.hero.ctrl; h.views.plan.spawnAt(px, py); g.spawn(px, py); if (pf !== null) g.state.facing8 = pf; h.step(20); }, [x, y, f === undefined ? null : f]);
-  await page.evaluate(() => { const h = window.__hl; h.goto('plan'); h.grant('shrink_2'); h.step(5); });
+  // Round 16: cyan pixels of the HUD's kept-view picture (ui/hud.js), in the frame.
+  const keptPixels = () => page.evaluate(() => { const h = window.__hl; h.frame(); return { px: Array.from(h.pixels(0, 0, 480, 40)), sc: h.ui.scale }; })
+    .then(({ px, sc }) => { const k = hudLayout(sc, { cells: 0, scrap: 0, kept: 'x' }).kept; let n = 0; for (let y = k.y; y < k.y + k.h; y++) for (let x = k.x + 2 * sc; x < k.x + 10 * sc; x++) { const i = (y * 480 + x) * 4; if (px[i] === 63 && px[i + 1] === 224 && px[i + 2] === 255) n++; } return n; });
+  // Round 16 (user: "How do I lay wire? It's not clear"): before the lens and the key, P2 says both facts.
+  await page.evaluate(() => { const h = window.__hl; h.goto('plan'); h.grant('shrink_2', false); h.step(5); });
+  await put(392, 204);
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(3));
   let s = await L();
-  ok(s.lens && !s.lens.own && !s.lens.contact && s.lens.wires > 50 && s.touch.turn === false, 'lens: the plan room has its wiring, P2 has no power, and no LENS button before the lens', JSON.stringify(s.lens));
+  ok(s.port && s.port.state === 'locked' && JSON.stringify(s.lines) === JSON.stringify(['NO POWER AT P2', 'FIND THE KEEP LENS', 'LOCKED. NEEDS RETICLE STEP II']), 'lens: P2 locked and with no power says both, and to find the Keep Lens', JSON.stringify({ port: s.port, lines: s.lines }));
+  await page.evaluate(() => { const h = window.__hl; h.goto('plan'); h.grant('shrink_2'); h.step(5); });
+  s = await L();
+  ok(s.lens && !s.lens.own && !s.lens.contact && s.lens.wires > 50 && s.touch.turn === false && s.lens.prompt === null, 'lens: the plan room has its wiring, P2 has no power, and no LENS button or prompt before the lens', JSON.stringify(s.lens));
+  const startCells = s.lens.cells;
   await put(392, 204);
   s = await L();
   await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(3));
   const after = await L();
-  ok(s.port && s.port.state === 'dark' && after.mode === 'play' && /NO POWER/.test(after.msg || ''), 'lens: at P2 with the key, E says NO POWER and no descent starts', JSON.stringify({ port: s.port, after: after.msg, mode: after.mode }));
+  ok(s.port && s.port.state === 'dark' && after.mode === 'play' && /NO POWER/.test(after.msg || '') && after.lines[1] === 'FIND THE KEEP LENS', 'lens: at P2 with the key, E says NO POWER, find the Keep Lens, and no descent starts', JSON.stringify({ port: s.port, after: after.lines, mode: after.mode }));
   await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
   s = await L();
   ok(!s.lens.held, 'lens: without the lens, Q keeps nothing', JSON.stringify(s.lens));
@@ -519,23 +535,57 @@ if (ONLY.includes('lens')) {
   await put(120, 216);
   s = await L();
   ok(s.p.relics.keep_lens && s.lens.own && s.touch.turn === true && s.touch.turnLabel === 'LENS', 'lens: the Keep Lens on the floor gives the relic, and the touch button shows as LENS', JSON.stringify({ relics: s.p.relics, touch: s.touch }));
+  // Round 16: the relic's card with the bound key, a new codex entry, and the prompt by the frame, for each input.
+  ok(s.card && s.card.id === 'keep_lens' && s.card.shown && s.card.text.startsWith('Q/R KEEPS THE WIRING') && /HOLD Q\/R TO PUT THE WIRING BACK/.test(s.card.text) && s.codex.c_keep_lens === true,
+    'lens: taking it shows its card with the bound key (Q/R) and the reset, and opens the codex entry', JSON.stringify({ card: s.card, codex: s.codex.c_keep_lens }));
+  ok(s.input === 'keys' && s.lens.prompt === 'Q/R  KEEP', 'lens: by the frame, the prompt says Q/R  KEEP', JSON.stringify({ input: s.input, prompt: s.lens.prompt }));
+  const other = await page.evaluate(() => { const h = window.__hl, out = {}; for (const d of ['pad', 'touch']) { h.setInput(d); h.step(1); const t = h.state(); out[d] = { prompt: t.lens.prompt, card: t.card.text.split(' ')[0] }; } h.setInput('keys'); return out; });
+  ok(other.pad.prompt === 'LT  KEEP' && other.pad.card === 'LT' && other.touch.prompt === 'LENS  KEEP' && other.touch.card === 'LENS', 'lens: with a pad the prompt names LT, with touch the LENS button', JSON.stringify(other));
+  await put(392, 204);
+  await page.keyboard.press('KeyE'); await page.evaluate(() => window.__hl.step(3));
+  s = await L();
+  ok(JSON.stringify(s.lines) === JSON.stringify(['NO POWER AT P2', 'KEEP A TURN OF WIRE WITH Q/R. LAY IT IN THE GAP']), 'lens: with the lens, P2 says to keep a turn of wire with Q/R and lay it in the gap', JSON.stringify(s.lines));
+  if (SHOTS) { await put(330, 176, 0); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_prompt.png` }); }
   // A wrong lay first: the bay's piece one cell west of the gap does not reach the contact.
   await put(184, 108, 6);
   await page.keyboard.press('KeyR'); await page.evaluate(() => window.__hl.step(2));
   s = await L();
   ok(s.lens.held && s.lens.pic === '---+...|...|...|' && s.lens.frame.x === 21 && s.lens.frame.y === 7 && /KEPT/.test(s.msg || ''), 'lens: from below the sealed bay, facing north, R keeps the turn in the bay', JSON.stringify(s.lens));
+  const keptPx = await keptPixels();
+  ok(s.lens.prompt === 'Q/R  LAY' && s.lens.kept === s.lens.pic && keptPx >= 8 && s.card && s.card.shown, 'lens: with a view held, the prompt says Q/R  LAY, the HUD shows the view, and the card stays until the first lay', JSON.stringify({ prompt: s.lens.prompt, kept: s.lens.kept, keptPx, card: !!s.card }));
   if (SHOTS) { await put(348, 184, 0); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_held.png` }); }
   await put(340, 184, 0);
   await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
   s = await L();
   ok(!s.lens.held && !s.lens.contact && s.lens.frame.x === 45 && !s.p.items.wired_p2, 'lens: laid one cell west of the gap, the turn misses the contact', JSON.stringify(s.lens));
+  ok(s.msg === 'LAID. STILL NO POWER' && s.card === null && s.lens.kept === '' && s.lens.prompt === 'Q/R  KEEP', 'lens: a wrong lay says LAID. STILL NO POWER; the card goes; the HUD view goes', JSON.stringify({ msg: s.msg, card: s.card, kept: s.lens.kept }));
+  // Round 16: hold the lens key about a second: the wiring goes back to its start (the press keeps a view first; the
+  // reset drops it).
+  await page.keyboard.down('KeyQ'); await page.evaluate(() => window.__hl.step(30));
+  const holding = await L();
+  await page.evaluate(() => window.__hl.step(40)); await page.keyboard.up('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(holding.lens.prompt === 'PUT BACK' && holding.lens.hold > 20 && s.lens.cells === startCells && !s.lens.held && s.msg === 'WIRING PUT BACK' && s.lens.hold === 0,
+    'lens: holding the lens key fills PUT BACK, then the wiring is as it started and the kept view is dropped', JSON.stringify({ prompt: holding.lens.prompt, hold: holding.lens.hold, same: s.lens.cells === startCells, held: s.lens.held, msg: s.msg }));
+  // A lay of empty floor over the bus cuts it, and says so; the hold mends it.
+  await put(200, 150, 0);
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  const emptyPic = (await L()).lens.pic;
+  await put(200, 150, 2);
+  await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(emptyPic === '................' && s.lens.frame.y === 21 && s.lens.cells !== startCells && JSON.stringify(s.lines) === JSON.stringify(['LAID. THE BUS IS CUT', 'HOLD Q/R TO PUT IT BACK']), 'lens: empty floor laid on the bus says the bus is cut and how to put it back', JSON.stringify({ emptyPic, frame: s.lens.frame, lines: s.lines }));
+  if (SHOTS) { await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_cut.png` }); }
+  await page.keyboard.down('KeyQ'); await page.evaluate(() => window.__hl.step(70)); await page.keyboard.up('KeyQ'); await page.evaluate(() => window.__hl.step(2));
+  s = await L();
+  ok(s.lens.cells === startCells && !s.lens.held && !s.lens.contact, 'lens: the hold puts the cut bus back', JSON.stringify({ same: s.lens.cells === startCells, held: s.lens.held }));
   // The bay is sealed, so its piece is still there: keep it again and lay it on the gap.
   await put(184, 108, 6);
   await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
   await put(348, 184, 0);
   await page.keyboard.press('KeyQ'); await page.evaluate(() => window.__hl.step(2));
   s = await L();
-  ok(s.lens.contact && s.p.items.wired_p2 && s.lens.frame.x === 46 && s.lens.frame.y === 21, 'lens: kept again from the sealed bay and laid on the gap, the wire reaches P2', JSON.stringify(s.lens));
+  ok(s.lens.contact && s.p.items.wired_p2 && s.lens.frame.x === 46 && s.lens.frame.y === 21 && s.msg === 'LAID. P2 HAS POWER', 'lens: kept again from the sealed bay and laid on the gap, the wire reaches P2', JSON.stringify({ lens: s.lens, msg: s.msg }));
   if (SHOTS) { await page.evaluate(() => window.__hl.step(10)); await page.evaluate(() => window.__hl.frame()); await page.screenshot({ path: `${SHOTS}/lens_power.png` }); }
   await put(392, 204);
   s = await L();
@@ -800,6 +850,69 @@ if (ONLY.includes('touch')) {
 }
 
 // ------------------------------------------------------------------ sound starts on a gesture
+// ------------------------------------------------------------------ the mouse on the Esc menu (full play)
+// The player: "I should also be able to use the mouse on the esc menu". In full play with the real fit (?fit) in
+// windows that are not 16:9: Esc, a click on CODEX opens the codex (it used to resume, the click being the attack);
+// Esc back, a click on RESUME resumes; no menu click swings the needle. A left click in play still aims through the
+// letterbox. A page point comes from the UI's click boxes and the renderer's own fit (the largest whole scale of the
+// canvas's device px, centred).
+if (ONLY.includes('mouse')) {
+  for (const [w, hh, dpr] of [[1280, 800, 1], [390, 844, 2]]) {
+    const { ctx, page } = await open('test&play&fit&quality=low&seed=3&start=1', { viewport: { width: w, height: hh }, dpr });
+    const tag = `mouse ${w}x${hh}`;
+    const toPage = (fx, fy) => page.evaluate(([x, y]) => {
+      const el = document.getElementById('screen'), r = el.getBoundingClientRect();
+      const s = Math.max(1, Math.floor(Math.min(el.width / 480, el.height / 270))), ox = Math.floor((el.width - 480 * s) / 2), oy = Math.floor((el.height - 270 * s) / 2);
+      return { x: r.left + (ox + x * s) * r.width / el.width, y: r.top + (oy + y * s) * r.height / el.height };
+    }, [fx, fy]);
+    const rowAt = async (i) => { const b = await page.evaluate((k) => window.__hl.ui.hits().find((h) => h.kind === 'item' && h.i === k), i); return toPage(b.x + b.w / 2, b.y + b.h / 2); };
+    const look = () => page.evaluate(() => { const h = window.__hl, s = h.state(); return { ui: s.ui, swings: s.run.swings, act: h.game.hero.act, attack: h.core.input.down('attack'), cursor: document.getElementById('screen').style.cursor }; });
+    await page.evaluate(() => window.__hl.step(20));
+    const s0 = await look();
+    ok(s0.ui === 'play', `${tag}: the run is on`, JSON.stringify(s0));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hl.step(3));
+    const codex = await rowAt(1);
+    await page.mouse.move(codex.x, codex.y);
+    const hov = await page.evaluate(() => ({ ui: window.__hl.ui.mode, sel: window.__hl.ui.selected, cursor: document.getElementById('screen').style.cursor }));
+    ok(hov.ui === 'pause' && hov.sel === 'codex' && hov.cursor === 'pointer', `${tag}: Esc pauses; the mouse over CODEX highlights it and shows the hand`, JSON.stringify(hov));
+    await page.mouse.click(codex.x, codex.y);
+    await page.evaluate(() => window.__hl.step(3));
+    const s1 = await look();
+    ok(s1.ui === 'codex' && s1.swings === s0.swings && !s1.attack, `${tag}: a click on CODEX opens the codex, and no swing`, JSON.stringify({ s0, s1 }));
+    await shot(page, `mouse_codex_${w}`);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hl.step(3));
+    const back = await page.evaluate(() => ({ ui: window.__hl.ui.mode, sel: window.__hl.ui.selected }));
+    ok(back.ui === 'pause' && back.sel === 'codex', `${tag}: Esc goes back to the pause menu on CODEX`, JSON.stringify(back));
+    const resume = await rowAt(0);
+    await page.mouse.click(resume.x, resume.y);
+    await page.evaluate(() => window.__hl.step(4));
+    const s2 = await look();
+    ok(s2.ui === 'play' && s2.swings === s0.swings && s2.act !== 'attack' && !s2.attack && s2.cursor === '', `${tag}: a click on RESUME resumes; no swing; the normal cursor`, JSON.stringify(s2));
+    // Esc, then a click in the bar outside the panel resumes as well.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hl.step(3));
+    const bar = await toPage(240, 6);
+    await page.mouse.click(bar.x, bar.y);
+    await page.evaluate(() => window.__hl.step(3));
+    const s3 = await look();
+    ok(s3.ui === 'play' && s3.swings === s0.swings, `${tag}: a click outside the pause panel resumes`, JSON.stringify(s3));
+    // A left click in play aims the swing through the letterbox: left of a hero that faces right.
+    const aim = await page.evaluate(() => {
+      const h = window.__hl, g = h.game;
+      h.views.side.spawnAt(330, 224); h.step(40); g.hero.ctrl.state.facing = 1; h.step(2);
+      const cam = h.views.side.camera;
+      return { fx: g.hero.x - 70 - Math.floor(cam.x), fy: g.hero.cy - Math.floor(cam.y), facing: g.hero.facing };
+    });
+    const ap = await toPage(aim.fx, aim.fy);
+    await page.mouse.click(ap.x, ap.y);
+    const aimed = await page.evaluate(() => { const h = window.__hl; h.step(1); return { facing: h.game.hero.facing, act: h.game.hero.act }; });
+    ok(aim.facing === 1 && aimed.facing === -1 && aimed.act === 'attack', `${tag}: in play a left click left of the hero swings left (the aim maps through the letterbox)`, JSON.stringify({ aim, aimed }));
+    await ctx.close();
+  }
+}
+
 if (ONLY.includes('audio')) {
   {
     const { ctx, page } = await open('test&play&scale=2&quality=low');

@@ -16,6 +16,12 @@
 //       bindings  a key or a button was bound                erase    the save was erased
 //   ui.open(mode, data)              'title' | 'play' | 'pause' | 'codex' | 'controls' | 'settings' | 'death' | 'recap'
 //   ui.captureKey(code), ui.capturePad(button)   feed the next raw key or button while ui.capturing is set
+//   ui.pointer(type, x, y, button)   the mouse, in frame px (ui/pointer.js maps a page point). type 'move': hover
+//                                    selects the row under it. 'down': button 0 chooses the row (as confirm), 2 goes
+//                                    back. 'wheel': button is the direction (1 down, -1 up); it scrolls the codex and
+//                                    the controls list. Returns 'move', 'ok', 'back' or '' (nothing happened).
+//   ui.clickable(x, y)               true over a row, a key cell or a value that a click acts on
+//   ui.hits()                        the click boxes of the screen now: [{ kind, i, c, x, y, w, h }] in frame px
 //
 // Confirm is jump, attack or interact. Back is roll or pause. So keys, a pad and the touch buttons all work.
 import { C, createPen, textWidth } from './draw.js';
@@ -37,6 +43,7 @@ const CONTROL_ROWS = BIND_ACTIONS.length + 2;          // the actions, RESET, BA
 const NUM = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 const ENEMY_NAME = Object.freeze({ killer_particle: 'KILLER PARTICLE', via_void: 'VIA VOID', seu_strike: 'SEU STRIKE', hot_carrier: 'HOT CARRIER', latchup: 'LATCH-UP' });
 const REPEAT_WAIT = 22, REPEAT_EVERY = 6;
+const VALUE_W = 40;                                    // the click box of a setting's value, in UI px at scale 1
 const FRAME = { camera: { x: 0, y: 0, zoom: 1, view: 'side' }, time: 0, dt: 0, ambient: [1, 1, 1], clear: C.panel, lights: [], occluders: [], key: null };
 const LADDER = Object.freeze(['70 um', '2.0 um', '100 nm', '10 nm', '0.543 nm']);     // hair, carriers A, B, C, the silicon cell
 
@@ -47,7 +54,17 @@ export function createUI(opts = {}) {
   const data = save.data;
   const entries = opts.entries || CODEX;
   const lot = opts.lot || 'HL-0925';
-  const pen = createPen(), hud = createHud(), shapes = [];
+  const drawPen = createPen(), hitPen = createPen(), hud = createHud(), shapes = [], scratch = [];
+  let pen = drawPen;                    // hitPen: a build that only lays out the click boxes (refreshHits)
+  // The click boxes of the last build, in frame px, from a pool. Later boxes lie over earlier ones.
+  const hitPool = [];
+  let hitN = 0, hitOnly = false;
+  function hit(kind, i, x, y, w, h, c = 0) {
+    let b = hitPool[hitN];
+    if (!b) { b = { kind: '', i: 0, c: 0, x: 0, y: 0, w: 0, h: 0 }; hitPool.push(b); }
+    hitN++;
+    b.kind = kind; b.i = i; b.c = c; b.x = x; b.y = y; b.w = w; b.h = h;
+  }
   const cmdPool = [];
   for (let i = 0; i < 16; i++) cmdPool.push({ type: '', id: '', value: 0 });
   let cmdN = 0, cmdR = 0;
@@ -193,6 +210,8 @@ export function createUI(opts = {}) {
       }
     }
   }
+  const ctlRows = () => Math.floor((H - 26 * sc) / (9 * sc));
+  const cdRows = () => Math.floor((H - 26 * sc) / (8 * sc));
   const detailRows = () => Math.floor((H - (sc === 1 ? 44 : 60)) / (7 * sc));
 
   function step(inp) {
@@ -270,7 +289,7 @@ export function createUI(opts = {}) {
     }
     pen.textCentre(labLine, W / 2, ry + 18, C.mute, 1, 2);
     const mw = 120 * s, mx = Math.round((W - mw) / 2), my = ry + 32;
-    for (let i = 0; i < TITLE_ITEMS.length; i++) row(mx, my + i * 11 * s, mw, ITEM_LABEL[TITLE_ITEMS[i]], '', i === sel);
+    for (let i = 0; i < TITLE_ITEMS.length; i++) { row(mx, my + i * 11 * s, mw, ITEM_LABEL[TITLE_ITEMS[i]], '', i === sel); hit('item', i, mx, my + i * 11 * s, mw, 9 * s); }
     footer();
     const st = save.status === 'memory' ? 'SAVE: MEMORY ONLY' : save.status === 'recovered' ? 'SAVE WAS BROKEN. A NEW ONE WAS MADE' : save.status === 'newer' ? 'SAVE IS FROM A NEWER VERSION. NOT WRITTEN' : '';
     if (st) pen.textRight(st, W - 6 * s, H - 8 * s, C.amber, s, 2);
@@ -280,6 +299,7 @@ export function createUI(opts = {}) {
     const s = sc, n = PAUSE_ITEMS.length;
     const pw = 150 * s, ph = (30 + n * 11) * s, px = Math.round((W - pw) / 2), py = Math.round((H - ph) / 2);
     pen.frame(px, py, pw, ph, C.panel, C.mute, s, 3);
+    hit('panel', -1, px, py, pw, ph);
     pen.text('PAUSED', px + 6 * s, py + 5 * s, C.cream, s, 5);
     const t = TIER_INFO[(hudState && hudState.tier) || 'A'];
     pen.textRight(tierLine[t.id], px + pw - 6 * s, py + 5 * s, C.cyan, s, 5);
@@ -287,6 +307,7 @@ export function createUI(opts = {}) {
     // row() draws on layers 1 and 2; the pause panel is above the HUD, so its rows are drawn here.
     for (let i = 0; i < n; i++) {
       const y = py + (17 + i * 11) * s, on = i === sel, x = px + 6 * s, w = pw - 12 * s;
+      hit('item', i, x, y, w, 9 * s);
       if (on) pen.rect(x, y, w, 9 * s, C.cyan, 4);
       pen.text(ITEM_LABEL[PAUSE_ITEMS[i]], x + 4 * s, y + 2 * s, on ? C.ink : C.text, s, 5);
     }
@@ -308,6 +329,9 @@ export function createUI(opts = {}) {
     for (let i = 0; i < SETTING_ITEMS.length; i++) {
       const id = SETTING_ITEMS[i];
       row(x, y0 + i * 11 * s, w, ITEM_LABEL[id], settingValue(id), i === sel, id === 'erase' ? C.red : C.text);
+      hit('item', i, x, y0 + i * 11 * s, w, 9 * s);
+      // The value end of the row. VOLUME: its left half steps down, its right half steps up.
+      if (i < 5) hit('value', i, x + w - VALUE_W * s, y0 + i * 11 * s, VALUE_W * s, 9 * s);
     }
     footer();
   }
@@ -315,18 +339,20 @@ export function createUI(opts = {}) {
   function drawControls() {
     const s = sc, b = data.settings.bindings;
     header('CONTROLS', '');
-    const rows = Math.floor((H - 26 * s) / (9 * s));
+    const rows = ctlRows();
     top = windowTop(top, sel, rows, CONTROL_ROWS);
     const x = 6 * s, w = W - 12 * s, cw = (s === 1 ? 62 : 50) * s, c0 = W - 6 * s - 3 * cw;
     pen.text('KEY 1', c0 + 3 * s, 3 * s, C.dim, s, 2); pen.text('KEY 2', c0 + cw + 3 * s, 3 * s, C.dim, s, 2); pen.text('PAD', c0 + 2 * cw + 3 * s, 3 * s, C.dim, s, 2);
     for (let i = top; i < Math.min(CONTROL_ROWS, top + rows); i++) {
       const y = 15 * s + (i - top) * 9 * s;
+      hit('item', i, x, y, w, 9 * s);
       if (i >= BIND_ACTIONS.length) { row(x, y, w, i === BIND_ACTIONS.length ? 'RESET TO DEFAULTS' : 'BACK', '', i === sel); continue; }
       const a = BIND_ACTIONS[i];
       pen.text(ACTION_LABEL[a], x + 4 * s, y + 2 * s, i === sel ? C.cream : C.text, s, 2);
       for (let c = 0; c < 3; c++) {
         const on = i === sel && c === ctlCol, cx = c0 + c * cw;
         const lab = c < 2 ? (b.keys[a][c] !== undefined ? keyLabel(b.keys[a][c]) : '-') : (b.pad[a][0] !== undefined ? padLabel(b.pad[a][0]) : '-');
+        hit('cell', i, cx, y, cw - 2 * s, 9 * s, c);
         if (on) pen.rect(cx, y, cw - 2 * s, 9 * s, capture ? C.amber : C.cyan, 1);
         pen.text(on && capture ? '...' : lab, cx + 3 * s, y + 2 * s, on ? C.ink : C.cyan, s, 2);
       }
@@ -363,11 +389,12 @@ export function createUI(opts = {}) {
   function drawCodex() {
     const s = sc;
     header('CODEX', codexCount);
-    if (s !== 1 && cdDetail) { drawDetail(8 * s, 18 * s, detailRows()); footer(); return; }
-    const lw = s === 1 ? 156 : W - 16, rows = Math.floor((H - 26 * s) / (8 * s));
+    if (s !== 1 && cdDetail) { hit('detail', -1, 0, 13 * s, W, H - 23 * s); drawDetail(8 * s, 18 * s, detailRows()); footer(); return; }
+    const lw = s === 1 ? 156 : W - 16, rows = cdRows();
     cdTop = windowTop(cdTop, cdSel, rows, entries.length);
     for (let i = cdTop; i < Math.min(entries.length, cdTop + rows); i++) {
       const e = entries[i], y = 15 * s + (i - cdTop) * 8 * s, on = i === cdSel, f = found(e);
+      hit('item', i, 6, y, lw, 8 * s);
       if (on) pen.rect(6, y, lw, 8 * s, C.cyan, 1);
       pen.text(f ? layoutOf(i).title : '- - -', 6 + 3 * s, y + 2 * s, on ? C.ink : f ? C.text : C.mute, s, 2);
       if (f) mark(layoutOf(i).status, 6 + lw - 7 * s, y + (s === 1 ? 1 : 0));
@@ -375,7 +402,7 @@ export function createUI(opts = {}) {
     // Scroll bar: where the shown rows are in the list.
     const trackH = rows * 8 * s, th = Math.max(4, Math.round(trackH * rows / entries.length));
     pen.rect(6 + lw + 1, 15 * s + Math.round((trackH - th) * cdTop / Math.max(1, entries.length - rows)), 2, th, C.dim, 1);
-    if (s === 1) { pen.rect(6 + lw + 5, 15, 1, H - 28, C.ink, 1); drawDetail(6 + lw + 10, 18, detailRows()); }
+    if (s === 1) { hit('detail', -1, 6 + lw + 5, 13, W - lw - 11, H - 23); pen.rect(6 + lw + 5, 15, 1, H - 28, C.ink, 1); drawDetail(6 + lw + 10, 18, detailRows()); }
     footer();
   }
 
@@ -405,20 +432,97 @@ export function createUI(opts = {}) {
 
   function build(out, camX = 0, camY = 0) {
     pen.begin(out, camX, camY);
+    hitN = 0;
     if (mode === 'title') drawTitle();
     else if (mode === 'settings') drawSettings();
     else if (mode === 'controls') drawControls();
     else if (mode === 'codex') drawCodex();
-    else if (mode === 'recap') drawRecap();
+    else if (mode === 'recap') { hit('any', -1, 0, 0, W, H); drawRecap(); }
     else {
-      if (hudState) hud.draw(pen, hudState, sc);
-      if (mode === 'pause') drawPause(); else if (mode === 'death') drawDeath();
+      if (hudState && !hitOnly) hud.draw(pen, hudState, sc);
+      if (mode === 'pause') drawPause(); else if (mode === 'death') { hit('any', -1, 0, 0, W, H); drawDeath(); }
     }
     return out;
   }
 
+  // ---------------------------------------------------------------- the mouse
+  // Lay out the screen as it is now, with a pen of its own, so the boxes match the state even between frames.
+  function refreshHits() {
+    pen = hitPen; hitOnly = true;
+    build(scratch, 0, 0);
+    pen = drawPen; hitOnly = false; scratch.length = 0;
+  }
+  function hitAt(x, y) {
+    if (mode === 'play') return null;
+    refreshHits();
+    for (let k = hitN - 1; k >= 0; k--) { const b = hitPool[k]; if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b; }
+    return null;
+  }
+  // Point at a box: select its row. True if the selection moved.
+  function hover(b) {
+    if (b.kind === 'item' || b.kind === 'value') {
+      if (mode === 'codex') { if (cdSel === b.i) return false; cdSel = b.i; cdLine = 0; return true; }
+      if (sel === b.i) return false;
+      sel = b.i; eraseArmed = false; return true;
+    }
+    if (b.kind === 'cell') { if (sel === b.i && ctlCol === b.c) return false; sel = b.i; ctlCol = b.c; return true; }
+    return false;
+  }
+  // The wheel: the list moves one row under a still selection, which is pulled along when it would leave the view.
+  // A list that fits moves its selection instead.
+  function wheel(dir, b) {
+    if (mode === 'controls') {
+      const rows = ctlRows(), max = Math.max(0, CONTROL_ROWS - rows), t = Math.max(0, Math.min(max, top + dir));
+      if (t !== top) { top = t; sel = Math.max(top, Math.min(top + rows - 1, sel)); return true; }
+      const s0 = sel; sel = Math.max(0, Math.min(CONTROL_ROWS - 1, sel + dir)); return sel !== s0;
+    }
+    if (mode !== 'codex') return false;
+    if ((sc !== 1 && cdDetail) || (b && b.kind === 'detail')) {
+      const l0 = cdLine; nav(sc !== 1 ? dir : 0, sc !== 1 ? 0 : dir); return cdLine !== l0;
+    }
+    const rows = cdRows(), n = entries.length, max = Math.max(0, n - rows), t = Math.max(0, Math.min(max, cdTop + dir));
+    const s0 = cdSel, t0 = cdTop;
+    if (t !== cdTop) { cdTop = t; cdSel = Math.max(cdTop, Math.min(cdTop + rows - 1, cdSel)); }
+    else cdSel = Math.max(0, Math.min(n - 1, cdSel + dir));
+    if (cdSel !== s0) cdLine = 0;
+    return cdSel !== s0 || cdTop !== t0;
+  }
+  // A row whose click only selects it: a codex entry at scale 1 (its page is beside the list already) and the name of
+  // an action on the controls screen (its key cells are the click boxes that bind).
+  const selectOnly = (b) => b.kind === 'item' && ((mode === 'codex' && sc === 1) || (mode === 'controls' && b.i < BIND_ACTIONS.length));
+  const chooses = (b) => b.kind !== 'panel' && b.kind !== 'detail' && !selectOnly(b);
+  function pointer(type, x, y, button = 0) {
+    if (mode === 'play') return '';
+    const b = hitAt(x, y);
+    if (type === 'move') return !capture && b && hover(b) ? 'move' : '';
+    if (type === 'wheel') return !capture && wheel(button > 0 ? 1 : -1, b) ? 'move' : '';
+    if (type !== 'down') return '';
+    if (capture) { if (button === 2) { capture = null; say('NO CHANGE'); return 'back'; } return ''; }
+    if (mute > 0 && mode === 'death') return '';            // a player still clicking at the death does not skip the band
+    if (button === 2) {
+      if (mode === 'title' || mode === 'recap' || mode === 'death') return '';
+      back(); return 'back';
+    }
+    if (button !== 0) return '';
+    if (!b) { if (mode === 'pause') { back(); return 'back'; } return ''; }   // outside the pause panel: resume
+    if (b.kind === 'any') { confirm(); return 'ok'; }
+    if (b.kind === 'item') {
+      const moved = hover(b);
+      if (!chooses(b)) return moved ? 'move' : '';
+      confirm(); return 'ok';
+    }
+    if (b.kind === 'cell') { hover(b); confirm(); return 'ok'; }
+    if (b.kind === 'value') {
+      hover(b);
+      const id = SETTING_ITEMS[b.i];
+      changeSetting(id, id === 'volume' && x < b.x + b.w / 2 ? -1 : 1);
+      return 'ok';
+    }
+    return '';
+  }
+
   const ui = {
-    hud, pen, entries,
+    hud, pen: drawPen, entries,
     get mode() { return mode; },
     get blocking() { return mode !== 'play'; },
     get fullscreen() { return mode === 'title' || mode === 'settings' || mode === 'controls' || mode === 'codex' || mode === 'recap'; },
@@ -432,7 +536,9 @@ export function createUI(opts = {}) {
     setTouchHint(on) { touchHint = !!on; makeHint(); },
     setShowAll(on) { showAll = !!on; },
     get hint() { return hint; },
-    open, step, build,
+    open, step, build, pointer,
+    clickable(x, y) { const b = hitAt(x, y); return !!b && b.kind !== 'panel' && b.kind !== 'detail'; },
+    hits() { if (mode === 'play') return []; refreshHits(); return hitPool.slice(0, hitN).map((b) => ({ ...b })); },
     captureKey: (code) => captured('keys', code),
     capturePad: (button) => captured('pad', button),
     cancelCapture() { if (capture) { capture = null; say('NO CHANGE'); } },

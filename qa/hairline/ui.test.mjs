@@ -291,7 +291,11 @@ t('codex: the list is BIBLE.md section 18, and the data is well formed', () => {
   assert.ok(ids.length >= 30);
   const mine = new Set(CODEX.map((e) => e.id));
   for (const id of ids) assert.ok(mine.has(id), `BIBLE entry ${id} is missing from the codex`);
-  for (const id of mine) assert.ok(ids.includes(id) || id === 'c_killer_particle', `${id} is not in BIBLE.md section 18`);
+  // A play guide (round 16: c_keep_lens) tells how a game rule works, not a fact of chips. It is not in the fact list
+  // until the docs add it, so it must be marked: `guide`, the game license tag L, no numbers.
+  const guides = CODEX.filter((e) => e.guide);
+  for (const e of guides) assert.ok(e.tag === 'L' && e.numbers.length === 0, `${e.id}: a guide is tag L with no numbers`);
+  for (const id of mine) assert.ok(ids.includes(id) || id === 'c_killer_particle' || guides.some((e) => e.id === id), `${id} is not in BIBLE.md section 18`);
 });
 t('codex: every number is in SCALE.md, with the same tag', () => {
   const lines = SCALE_MD.split('\n');

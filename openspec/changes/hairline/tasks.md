@@ -192,6 +192,10 @@ Review:
 - [x] 14.27 Round 15 c: the Gate Deck, a second size room where the big core must be made small to sink the gate; hatches link it to the Stack Deck (D35)
 - [ ] 14.29 Round 15 next: a person plays the solid zone through
 - [x] 14.20 Round 12: level 1 quests from the Tender, the Gecko Pads (wall cling), the shaft and the capacitor, the Arc Lens, Core Plating, XP levels, the HUD tracker, progress in the save (D32)
+- [x] 14.30 Round 16: every menu works with the mouse: hover selects, a click chooses, the wheel scrolls, a right click or a click outside the pause panel goes back, and a menu click never swings (`ui/pointer.js`, `ui.mouse.test`, `ui.e2e` and `play.e2e` part mouse) (D36)
+- [x] 14.31 Round 16: the Keep Lens teaches itself: the relic card with the bound key, KEEP and LAY by the frame, the kept view on the HUD, the P2 contact and the open bus ends drawn, plain lay results, hold to put the wiring back, the `c_keep_lens` codex guide (`game.lens.test`, `play.e2e` part lens) (D36)
+- [x] 14.32 Round 16: the player sees what to find: the goal marker and its edge arrow (`game/goal.js`), the Tender's rim and tag, item glints and tags, the socket lamps, CORE and SOCKET tags, the hero drawn through the core (`game.goal.test`, `see.e2e`) (D36)
+- [ ] 14.33 Round 16 next: the fixed key names in E/UP TALK, E PRINT and Q/R LIFT use the bound keys; a person plays the plan zone through with the new hints
 
 ## 15. Round 6: the fight reads, the arcade machine, integration check
 - [x] 15.1 Attack token: one wind-up at a time, 30 ticks apart, none in the first 90 ticks of a room (`game.tells.test`)

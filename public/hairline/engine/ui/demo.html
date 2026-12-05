@@ -19,7 +19,8 @@
 //      &scale=3 (canvas scale)  &test (no loop; window.__ui drives it)  &all=1 (every codex entry found)
 //      &store=1 (use localStorage, key hairline.ui.demo)  &light=0 (the renderer's built-in light pass)
 import { createRenderer } from '../render/index.js';
-import { createInput } from '../core/input.js';
+import { createInput, DEFAULT_MOUSE } from '../core/input.js';
+import { attachMenuPointer } from './pointer.js';
 import { createUI, createSave, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice, CODEX } from './index.js';
 
 const q = new URLSearchParams(location.search);
@@ -91,6 +92,7 @@ function step() {
   readInput(input, inp);
   ui.step(inp);
   for (let c = ui.take(); c; c = ui.take()) command(c);
+  mouse.sync();
 }
 function command(c) {
   log.push(c.type + (c.id ? ':' + c.id : ''));
@@ -108,6 +110,13 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { input.setKey(e.code, false); });
 addEventListener('blur', () => { feed.release(input); touch.release(); });
+// The mouse buttons as the game has them (core/input.js attach: a left click attacks), so a menu click can be
+// checked not to reach the input. The menus take the mouse first (ui/pointer.js).
+const mouse = attachMenuPointer({ canvas, ui, onMove: () => log.push('mouse:move'), onOk: (r) => log.push('mouse:' + r) });
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && DEFAULT_MOUSE[e.button]) { input.setAction(DEFAULT_MOUSE[e.button], true); mouseDowns++; } });
+addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && DEFAULT_MOUSE[e.button]) input.setAction(DEFAULT_MOUSE[e.button], false); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+let mouseDowns = 0;
 
 function fit() {
   if (q.has('scale')) { renderer.resize(480 * Number(q.get('scale')), 270 * Number(q.get('scale')), 1); return; }
@@ -122,6 +131,7 @@ addEventListener('resize', () => { fit(); if (!q.get('ui')) ui.setScale(autoScal
 
 window.__ui = {
   ui, save, touch, pad, feed, renderer, hudState, run, log, CODEX,
+  get mouseDowns() { return mouseDowns; },          // mouse presses that reached the input (the game's attack)
   get input() { return input; },
   // n ticks with the named actions pressed on the first tick and let go on the next.
   press(actions, n = 2) {
