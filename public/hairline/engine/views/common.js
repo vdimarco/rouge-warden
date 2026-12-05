@@ -229,7 +229,22 @@ export function cacheShapes(view, cache, tick, out, lights) {
   out.push({ type: 'rbox', x, y, w: 7, h: 5, r: 1, ramp: 'cool', normalMode: 'flat', z: z + 1, ...h, emissive: { color: '#3fe0ff', k: 0.9 } });
   out.push({ type: 'rbox', x, y, w: 1, h: 5, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });
   out.push({ type: 'rbox', x, y, w: 7, h: 1, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: z + 2, ...h });
+  glintShapes(x - 4, y - 3, tick, z + 3, out, h);
   lights.push({ x, y, z: view === 'side' ? 0 : 12, color: '#ffd08a', radius: 46, intensity: 0.8, shadow: false, id: 'cache' });
+}
+
+const TENDER_RIM = Object.freeze(['#a2501f', '#ffb23d', '#ffb23d', '#ffd36b']);
+const TENDER_RIM_EM = Object.freeze({ color: '#ffb23d', k: 0.35 });
+// A glint that runs over a thing to take (an item, a print key), so it does not read as floor detail: a small white
+// cross that shows for 12 ticks of every 90 at the thing's upper left. Pure.
+export const GLINT = Object.freeze({ every: 90, ticks: 12 });
+const GLINT_EM = Object.freeze({ color: '#e8ffff', k: 0.9 });
+export function glintShapes(x, y, tick, z, out, extra) {
+  const t = tick % GLINT.every;
+  if (t >= GLINT.ticks) return;
+  const big = t >= 3 && t < GLINT.ticks - 3;
+  out.push({ type: 'rbox', x, y, w: 1, h: big ? 5 : 3, r: 0, palette: '#e8ffff', normalMode: 'flat', z, emissive: GLINT_EM, ...extra });
+  out.push({ type: 'rbox', x, y, w: big ? 5 : 3, h: 1, r: 0, palette: '#e8ffff', normalMode: 'flat', z, emissive: GLINT_EM, ...extra });
 }
 
 // Round 12 (game/quests.js): the Tender, an old repair drone of the fab that gives the quests of the side area.
@@ -241,6 +256,11 @@ export function tenderShapes(spot, heroX, tick, out, lights, news) {
   const look = heroX < x - 6 ? -1 : heroX > x + 6 ? 1 : 0;
   out.push({ type: 'rbox', x, y: y + 15, w: 6, h: 3, r: 1, ramp: 'cool', normalMode: 'flat', z: Z, emissive: { color: '#3fe0ff', k: 0.5 + 0.3 * ((tick >> 3) & 1) } });
   out.push({ type: 'rbox', x, y: y + 11, w: 10, h: 4, r: 1, ramp: RAMP.pillar, normalMode: 'flat', z: Z + 0.1 });
+  // The rim (user: "I don't see the machine"): an amber ring round the body and the dome, a colour the far machines
+  // do not use, so the drone reads apart from the grey-teal columns and the hanging cabinet behind it. The body's own
+  // dark outline lies inside it.
+  out.push({ type: 'rbox', x, y: y - 1, w: 28, h: 24, r: 8, ramp: TENDER_RIM, normalMode: 'flat', step: 255, z: Z + 0.05, emissive: TENDER_RIM_EM });
+  out.push({ type: 'rbox', x, y: y - 9, w: 16, h: 10, r: 4, ramp: TENDER_RIM, normalMode: 'flat', step: 255, z: Z + 0.05, emissive: TENDER_RIM_EM });
   out.push({ type: 'rbox', x, y, w: 22, h: 18, r: 6, ramp: 'steel', bevel: 2, mask: 'outline', material: 3, z: Z + 0.2 });
   out.push({ type: 'rbox', x, y: y - 9, w: 12, h: 6, r: 3, ramp: RAMP.deepCopper, bevel: 1, mask: 'outline', material: 1, z: Z + 0.15 });
   out.push({ type: 'rbox', x: x + look * 3, y: y - 1, w: 12, h: 7, r: 2, ramp: RAMP.panel, normalMode: 'flat', z: Z + 0.3 });
@@ -266,5 +286,6 @@ export function capacitorShapes(spot, tick, out, lights) {
   out.push({ type: 'rbox', x, y, w: 11, h: 15, r: 3, ramp: CACHE_GOLD, bevel: 2, mask: 'outline', material: 5, z: Z + 0.1 });
   out.push({ type: 'rbox', x, y: y - 1, w: 11, h: 3, r: 0, ramp: 'cool', normalMode: 'flat', z: Z + 0.2, emissive: { color: '#3fe0ff', k: 0.6 + 0.4 * Math.abs(Math.sin(tick / 15)) } });
   out.push({ type: 'rbox', x, y: y - 8, w: 5, h: 2, r: 0, ramp: RAMP.panel, normalMode: 'flat', z: Z + 0.2 });
+  glintShapes(x - 4, y - 5, tick, Z + 0.3, out);
   lights.push({ x, y, z: 0, color: '#3fe0ff', radius: 50, intensity: 0.9, shadow: false, id: 'capacitor' });
 }

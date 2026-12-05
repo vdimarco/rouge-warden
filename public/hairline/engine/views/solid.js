@@ -656,6 +656,8 @@ export function createSolidView() {
   }
 
   const org = { x: 0, y: 0 };
+  // The hero of the last frame: its shapes (valid until the next build) and its depth key, for the x-ray below.
+  let lastHero = [], lastKey = 0;
   const heroOpts = { zBase: 0, facing: 0, squash: null, flash: false, stun: false, time: 0 };
   view.draw = (r, alpha) => {
     placeLayers();
@@ -669,6 +671,7 @@ export function createSolidView() {
     heroOpts.flash = !!view.flash; heroOpts.stun = !!view.stun; heroOpts.time = tick;
     const hero = hero3d.build(pose, org, heroOpts);
     for (let i = 0; i < hero.length; i++) dyn.push(hero[i]);
+    lastHero = hero; lastKey = key;
     // The surface under the hero takes its shadows.
     const gy = surfaceUnder(h.wx, h.wz, h.wy);
     const onGround = gy !== null && gy - h.wy < 90;
@@ -727,6 +730,34 @@ export function createSolidView() {
     ground(out, x + h - w, z - h + w, x + h, z + h - w, y, ramp, step, key, ex);
     // The pins: a dark square inside the ring.
     ground(out, x - h + 5, z - h + 5, x + h - 5, z + h - 5, y, state === 'live' ? LOOK.tealSheet : LOOK.steel, state === 'live' ? 4 : 1, key, ex);
+  };
+  // Lamps at the four corners of a socket that waits for its core: they blink amber, so the eye finds the slot on the
+  // deck (user: "I don't see the machine"). Not on a live socket.
+  view.socketLamps = (out, x, z, s, t) => {
+    const h = s / 2 + 2, on = ((t >> 4) & 1) === 0, key = Math.round(4 * (x + z)) - 59;
+    for (const [dx, dz] of [[-h, -h], [h, -h], [h, h], [-h, h]]) {
+      const [px, py] = P(x + dx, -0.5, z + dz);
+      out.push({ type: 'rbox', x: Math.round(px), y: Math.round(py), w: 3, h: 2, r: 0, ramp: LOOK.stackGold, step: B(on ? 7 : 5), normalMode: 'flat', z: key, mask: LAMP_MASK, emissive: { color: '#ffb23d', k: on ? 0.9 : 0.5 }, id: 'socketLamp' });
+    }
+  };
+  // Screen box of a cube of side s on the deck at world (x, z): { x0, y0, x1, y1 } in draw px, and its depth key.
+  view.cubeBox = (x, z, s) => {
+    const h = s / 2, sx0 = x - z - s, sx1 = x - z + s;
+    return { x0: sx0, x1: sx1, y0: Math.round((x + z) / 2 - h - s), y1: Math.round((x + z) / 2 + h), key: Math.round(4 * (x + z) + s) + 2 };
+  };
+  view.heroKey = () => lastKey;
+  view.heroOrigin = () => org;
+  // The hero behind a big block (the Gate Deck's core): its last frame again over the block, as a dark teal
+  // silhouette with a cyan outline, so the player never loses the hero. z: over the block's depth key.
+  const XRAY = Object.freeze([CYAN, '#12303a', '#12303a', '#12303a']);
+  const XRAY_MASK = Object.freeze(['outline', 'noglow', 'noshadow']);
+  view.xrayShapes = (out, z) => {
+    for (let i = 0; i < lastHero.length; i++) {
+      const c = Object.assign({}, lastHero[i]);
+      delete c.palette;
+      c.ramp = XRAY; c.step = 128; c.emissive = null; c.normalMode = 'flat'; c.mask = XRAY_MASK; c.material = 9; c.z = z; c.id = 'xray';
+      out.push(c);
+    }
   };
   // The two lines of sight from the eye (world ex, ey, ez) to the corners of a cube that make its edges on the screen.
   // Dashed, so they read as sight and not as wire.
