@@ -6,6 +6,7 @@
 // hall.js holds the rules, and worlds/hall/screens.json says where the screens, the stations and the rings are.
 import * as THREE from 'three';
 import { SplatMesh, SparkRenderer } from '@sparkjsdev/spark';
+import { cleanMesh } from './clean.js';
 import * as sound from './sound.js';
 import { direction, GROUPS, ZONES as PUBLIC_ZONES, PRIVATE, walkFloors, floorAt, GROW, gamesOf, zoneGames, seats, pages, assign, ringPlace, roomSeats, exitRing, frameGrid, cabinetArc, cabinetOptions, CABINET, walkRoom, zoneAt, headingTo, pick, facing, neighbour, walk } from './hall.js';
 import { makeRetro, LOOKS as RETRO_LOOKS, NAMES, lowSize } from './retro.js';
@@ -90,13 +91,17 @@ function sharpenHall(file) {
 // The rooms: one small Marble world for each zone, loaded when the visitor first goes in. A Marble .spz has y down,
 // so the mesh turns half a turn about x; the room's screens.json gives its scale and the eye height.
 const backLink = document.querySelector('.labbar .back');   // the top-left link: Lab in the alley, Alley inside a world
-const ROOMS = {}; let hallMesh = null, HALLDATA = null, room = null, RINGS = [], CONSOLE = -1;   // CONSOLE: the index of the room's console screen, or -1   // RINGS: the zones that have a room, in the order of their rings   // room: the index of the zone whose room the visitor is in, or null in the hall
+const ROOMS = {}, CLEANED = {}; let hallMesh = null, HALLDATA = null, room = null, RINGS = [], CONSOLE = -1;   // CONSOLE: the index of the room's console screen, or -1   // RINGS: the zones that have a room, in the order of their rings   // room: the index of the zone whose room the visitor is in, or null in the hall
 const roomDir = id => (PRIVATE.some(z => z.id === id) ? './worlds/private/' : './worlds/rooms/') + id + '/';
 const roomData = id => ROOMS[id] ? Promise.resolve(ROOMS[id]) : fetch(roomDir(id) + 'screens.json').then(r => { if (!r.ok) throw new Error('Room missing: ' + id); return r.json(); }).then(d => (ROOMS[id] = d));
 async function loadRoom(id, quality) {
   const lock = ROOMS[id].lock, response = await fetch(roomDir(id) + quality + (lock ? '.bin' : '.spz')); if (!response.ok) throw new Error('Room file missing: ' + id);
   let bytes = new Uint8Array(await response.arrayBuffer()); if (lock) bytes = await unseal(KEYS[id], bytes);
   const mesh = new SplatMesh({ fileBytes: bytes }); await mesh.initialized;
+  // A room with "clean" in its screens.json loses its haze, floaters, streaks and dark specks (clean.js).
+  // ?clean=speck:0.2,cell:0.1 tries other numbers.
+  const clean = ROOMS[id].clean, asked = query.get('clean');
+  if (clean && asked !== '0') CLEANED[id + ':' + quality] = cleanMesh(mesh, { ...(typeof clean === 'object' ? clean : {}), ...Object.fromEntries((asked || '').split(',').filter(t => t.includes(':')).map(t => t.split(':')).map(([k, v]) => [k, +v])) });
   // An API world has y down and turns half a turn about x. An app export has y up, and turns about y so the visitor faces its best view.
   const h = ROOMS[id].hall; if (h.flip === false) mesh.rotation.y = h.turn || 0; else mesh.quaternion.set(1, 0, 0, 0); mesh.scale.setScalar(h.scale); mesh.position.set(0, h.ground, 0); mesh.updateMatrixWorld(true); return mesh;
 }
@@ -973,6 +978,8 @@ window.__riftwalk = {
     machines: portals.slice(0, SCREENS.length).map(p => ({ zone: p.zone.id, game: p.game?.id ?? null, title: p.game?.title ?? null, url: p.game?.url ?? null, lit: p.lit, art: p.uniforms.uHasMap.value === 1 })),
     rings: portals.slice(SCREENS.length).map(p => ({ to: p.game.exit ? 'hall' : ZONES[p.game.zone].id, title: p.game.title, lit: p.lit, art: p.uniforms.uHasMap.value === 1 })) }),
   // The pixel ratio in use, and a bare view (no portals, no motes) for the door pictures (games/riftwalk/tools/door-shots.mjs).
+  // What the clean pass changed in each room file it ran on ('gta:150k': { splats, faint, lonely, streak, speck }).
+  cleaned: () => CLEANED,
   frames: () => frames, px: () => PX.now, bare: on => { for (const p of portals) p.group.visible = !on; for (const m of air) m.visible = !on; },
   // The splat worlds in the scene now: 'hall' or 'room' with the count of splats.
   worlds: () => scene.children.filter(c => c.packedSplats || c.isSplatMesh).map(c => (c === hallMesh ? 'hall' : 'room') + ':' + (c.packedSplats?.numSplats ?? 0)),

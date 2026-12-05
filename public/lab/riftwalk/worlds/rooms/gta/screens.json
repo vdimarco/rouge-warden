@@ -1,5 +1,6 @@
 {
  "note": "A scenery room from a Marble app export: metric, y up, floor at y = 0. The world has no machines, so the page builds wooden arcade cabinets in it (hall.js cabinetArc), one for each game, each standing on the ground under it. turn is the heading in the file that the visitor faces on arrival.",
+ "clean": true,
  "hall": {
   "scale": 1,
   "ground": 0,
