@@ -111,9 +111,19 @@ The server has these tools: `list_jobs`, `get_job`, `job_rules`, `preview_check`
 
 ## Run it
 
+To check the entry with no key and no account, you need Rust, Node.js 22 and network access:
+
 ```sh
 cd pop && npm ci
-node scripts/verify.mjs mainnet            # 14 read-only checks of the live contract, no key
+npm run check
+```
+
+`npm run check` runs the 10 contract unit tests. Then `npm run verify` runs `node scripts/verify.mjs mainnet`, which reads the live mainnet contract through public RPC. It checks the keys, the deployed methods, the cap and the books, every paid and every failed delivery, and the NEAR Intents payouts. Each line starts with `ok` or `FAIL`. Expected last line: `all 14 checks passed`. It exits with an error if a fact differs.
+
+The other commands:
+
+```sh
+node scripts/verify.mjs mainnet            # 14 read-only checks of the live contract, no key (npm run verify)
 npm test                                   # 10 contract unit tests
 npm run build                              # contract wasm (needs Rust, the wasm32 target, wasm-opt)
 node scripts/setup.mjs testnet             # faucet accounts, deploy, Warden key, lock
@@ -194,6 +204,9 @@ The organizers list hints for each track. This table says which ones this projec
 ## What was built, when
 
 - This repository was created on 22 September 2026 for the Cottage Arcade, a set of browser games. That is earlier work, and it is not part of this entry.
-- Pay on Proof (`pop/`) and Warden's Ledger (`public/ledger/`) were added in the hackathon window, in [pull request #803](https://github.com/vdimarco/rouge-warden/pull/803) on 11 November 2026, with ledger fixes in #810 and #815. Everything under `pop/` was written in the window.
-- Libraries: `near-sdk` 5.30 and `serde_json` in the contract; `near-api-js`, `@modelcontextprotocol/sdk` and `zod` in the agents and the MCP server.
+- Pay on Proof (`pop/`) and Warden's Ledger (`public/ledger/`) were added in the hackathon window, in [pull request #803](https://github.com/vdimarco/rouge-warden/pull/803) on 11 November 2026, with ledger fixes in #810 and #815. They were written on 10 and 11 November 2026. Everything under `pop/` was written in the window.
+- The entry is the folders `pop/`, `public/ledger/` and `qa/ledger/`, and the specs `openspec/specs/pay-on-proof/` and `openspec/specs/wardens-ledger/`. The branch `pre-hackathon` marks `main` before the entry, and the branch `hackathon-submission` marks the entry. [The diff between the two branches](https://github.com/vdimarco/rouge-warden/compare/pre-hackathon...hackathon-submission) is the hackathon work. The other games are not part of the entry.
+- Libraries: `near-sdk` 5.30 and `serde_json` in the contract; `near-api-js`, `@modelcontextprotocol/sdk` and `zod` in the agents and the MCP server. Build: `wasm-opt` from Binaryen. The Warden's Ledger game calls the NEAR Intents 1Click API for dry quotes.
+- **AI-generated code.** AI coding agents wrote most of the code and the text of this entry, under the direction of the author.
 - **Second entry by the same author (rule Q-015).** [Lock Before You Talk](https://github.com/vdimarco/near-hackathon-market) is in the AI Swarms and AI Security & Defense tracks. It is a jury of six AI jurors who lock their first opinions on NEAR before they talk. The two projects are independent: they share no code and no contract.
+- **License.** The code in `pop/` is under the MIT license. See [LICENSE](LICENSE).

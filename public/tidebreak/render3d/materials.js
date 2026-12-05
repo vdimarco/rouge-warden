@@ -39,8 +39,8 @@ export function worldMapped(texture, { color = '#ffffff', roughness = .92, scale
   const m = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, map: texture });
   m.onBeforeCompile = shader => {
     withWorld(shader); fowAtEnd(shader);
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldN;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-      { vec3 wn = objectNormal;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorldN;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec3 wn = normal; // the raw attribute: MeshBasicMaterial (software path) has no beginnormal_vertex
         #ifdef USE_INSTANCING
           wn = mat3( instanceMatrix ) * wn;
         #endif
