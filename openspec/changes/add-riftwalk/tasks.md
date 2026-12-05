@@ -91,3 +91,44 @@ The loading screen and the seven improvements:
 - [ ] Measure the frame rate at the new pixel ratio on a real graphics card (not possible in this session).
 - [ ] See the alley at its full 2,000,000 splats. Software WebGL is too slow for it.
 - [ ] Play on a real phone and a real graphics card (not possible in this session).
+
+Games on the real screens, the Lab console, frames that fit one view, and the PS1 look (the user: "put the games on the screens", "go to the computer on the left and cycle through the games", the Cottage games "should be surrounding me … within a single screen", ASCII machines show nothing, "make PS1 the default filter"):
+- [x] Measure the screens of the ASCII and Lab worlds by raycasting the splats (`window.__riftwalk.hit`); write `worlds/rooms/ascii/screens.json` (13 cabinets, the arch way out) and `worlds/rooms/lab/screens.json` (9 screens, the desk console, the start spot).
+- [x] Rules: `roomSeats` honours `seat`; `frameGrid` lays frames in a grid that fits the view (8 wide, 6 tall). Page: rolling games on machines, the console, ◀ ▶ picking in a frame grid, empty frames hidden.
+- [x] The PS1 look: a duplicate of the retro looks that reached main first (`add-riftwalk-retro-look`, PS1 by default) was dropped in the merge; the machines, the console and the frame grid draw in those looks.
+- [x] SVG key art with no size (Battle Tanks, Table Tennis) drawn on a canvas, so it is not black.
+- [x] Neon Stack added to `hall.js` GROUPS (the node test was failing on this branch before this work).
+- [x] Visual QA in GPU Chrome on the real 150,000-splat worlds at 1280×720, 1280×800, 390×844 and 320×640: every world, the console stepping, Cottage paging, the arch exit.
+- [x] `qa/lab/riftwalk.test.mjs`: 7 pass (frame grid checked at four screen shapes). `qa/lab/riftwalk.e2e.mjs`: 14 pass (the console steps through all 22 Lab games; a phone shows 6 frames a page). The open house was not checked: RIFTWALK_PASSWORD was not set.
+- [ ] See the Lab console with the full-resolution Lab world. The sharp file did not swap in within three minutes in headless Chrome.
+
+Exact screens and readable names (the user: "make the labels readable in the PS1 look and also fix the placements, they need to be exact", "there's no titles"):
+- [x] Every machine screen shows its game's name, not only the one in view.
+- [x] Names draw in a pass of their own (camera layer 1) at full resolution over the retro look's small picture, so the PS1 and N64 looks never blur them.
+- [x] `qa/lab/riftwalk-measure.mjs`: finds each glass (flood fill and fitted edge lines, or corners read by hand from its face-on view for the Lab's busy monitors, `qa/lab/riftwalk-lab-corners.json`), takes the rectangle's directions from the picture's vanishing directions and only the depth from the splats, and writes centre, right, up (with the real tilt), normal, width and height.
+- [x] ASCII Scenes: 13 screens measured; the new portals' corners land within 1 to 6 px of the glass at 1600×900. The middle cabinet of the back wall was 10 cm off before.
+- [x] Lab: 9 screens measured (2 found, 7 read by hand), checked by eye on each screen's picture.
+- [x] `qa/lab/riftwalk.test.mjs`: screens may tilt back (up to 30°) with a square frame.
+- [x] The Lab's other monitors (the user: "add games to the other lab screens too"): six more screens measured the same way (wall-left, desk-wide, panel-grey, panel-dark, panel-red, side-white), 15 in all. Three tiny ones (a 5 cm desk readout, a 4 cm blue strip, a 9 cm gadget screen) are left out: a game cannot be read on them. A machine's name is sized to its screen (1.4 times its width, at least 28 cm), so the small panel screens keep their names apart.
+
+Cottage cabinets (the user: "add games to the cottage screens too"; the meadow has no screens, and the user chose cabinets over signboards):
+- [x] `hall.js` `cabinetArc`: one wooden cabinet for each game in a curve before the visitor, apart from its neighbours, at the smallest radius (3.2 to 4.2 m) at which the row fits a wide screen. Each screen leans back 0.2 rad.
+- [x] The page builds each cabinet from boxes (body, leaning screen housing and bezel, control deck with a stick and a button, lit marquee in the game's colour, side trims, kick plate, coin door with two glowing slots), lit by two lights, and stands it on the meadow by a ray down into the splats.
+- [x] The first cabinet is named on arrival; ◀ ▶ pick along the row, and on a tall or 4:3 screen the view turns to the cabinet picked.
+- [x] `qa/lab/riftwalk.test.mjs` checks the cabinets at four screen shapes; `qa/lab/riftwalk.e2e.mjs` 15 pass. Seen in GPU Chrome at 1280×720 (PS1 and Normal) and 390×844.
+- [x] Strategy and GTA (the user: "add games to the strategy and gta worlds too"; neither has screens: the Great Wall walkway and a diner): built cabinets there too, three on the wall walkway before the gatehouse and one in the diner's aisle. The nearest radius is 3.2 m, so a short row sits in the scene and does not hide it.
+- [x] Action (the user: "add cabinets to the action world too", then "make maximal improvements"): built cabinets in the temple, eight to a page with More; a short last page uses the middle cabinets, and More picks the first game of the new page.
+- [x] Cabinets in each world's own style (meadow wood, temple bronze, Great Wall red lacquer and gold, a cream and chrome diner), with a stick and two buttons, side stripes and a pool of light on the floor in the game's colour; the colours follow the game when the page changes, and the picked cabinet's marquee and pool brighten. A cabinet with no game on the last page is gone.
+- [ ] On a phone the Action row's first cabinet stands partly behind a temple pillar: readable and clickable, not moved.
+
+Review pass (the user: "make maximal improvements"; five reviewers over the live site, each finding challenged by a skeptic, 16 confirmed, then every fix checked again by its own checker and two regression hunters):
+- [x] Keys: Enter or Space on a link reached by keyboard follows the link; a button keeps its own Enter; modifiers and text fields pass through. The list of links shows while it holds the focus.
+- [x] Phones: each top-bar control takes taps over a 44 px tall area.
+- [x] More: a short page is centred in view; on a tall screen the picked cabinet is brought into view. A resize lays frames and cabinets out again (after 150 ms) and re-aims a row only when the screen turns tall or wide. A page change ends a playing preview first.
+- [x] Ground: a room mesh has its world matrix before rays go into it, and a world's cabinets stand at one ground height (the median of the rays), found once, so a re-layout cannot lift them.
+- [x] Colour: the portal shader encodes sRGB art back to display colour (videos excluded: they are uploaded without the decode), so dark-looking Lab art shows its real colours.
+- [x] Small screens keep a clean rounded rim (corner and waver capped by size). Machine titles stand upright, and the title in view grows until its letters are 16 px high.
+- [x] Cabinets: per-world layout in screens.json (Action six a page, GTA centred in the aisle), the row fits 4:3 (up to 4.8 m) and stands close on a phone (2.5 m), titles on the marquee face, the picked cabinet lights up, GTA red and chrome.
+- [x] Lab: the missed rack CRT has a game (16 screens). The sharpen step falls back to 500k when a room has no full file (GTA). Alley mote anchors are removed on leaving. Stacko added to hall.js GROUPS.
+- [x] `riftwalk.test.mjs` 8 pass (cabinets fit 16:9 and 4:3, or stand close); `riftwalk.e2e.mjs` 15 pass.
+- [ ] GTA has no full.spz; it now uses its 500k file on desktop.

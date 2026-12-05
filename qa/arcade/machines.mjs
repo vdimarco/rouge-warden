@@ -147,12 +147,18 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   // the next cabinet, if there is one, starts another group
   const ADDED = [
     { id: "lake-brawl", title: "Lake Brawl", kind: "Cottage", art: "lake_brawl", after: "Table Tennis", last: true },
-    { id: "ember-tide", title: "Ember Tide", kind: "Action", art: "ember_tide", after: "Ember Drift", last: true },
+    { id: "ember-tide", title: "Ember Tide", kind: "Action", art: "ember_tide", after: "Ember Drift" },
+    { id: "neon-revenant", title: "NEON REVENANT", kind: "Action", art: "neon_revenant", after: "Ember Tide" },
+    { id: "hairline", title: "Hairline", kind: "Action", art: "hairline", after: "NEON REVENANT", last: true },
     { id: "eleven-wells", title: "Eleven Wells", kind: "THE LAB", art: "eleven_wells", after: "Orbital Gardener" },
     { id: "ledger", title: "Warden's Ledger", kind: "THE LAB", art: "ledger", after: "Eleven Wells" },
     // a Lab toy lives under /lab/, so it names its route and its folder
     { id: "riftwalk", title: "Riftwalk", kind: "THE LAB", art: "riftwalk", after: "Warden's Ledger", url: "/lab/riftwalk/", path: "public/lab/riftwalk" },
-    { id: "splat-isle", title: "Splat Isle", kind: "THE LAB", art: "splat_isle", after: "Riftwalk", last: true, url: "/lab/splat-isle/", path: "public/lab/splat-isle" },
+    { id: "splat-isle", title: "Splat Isle", kind: "THE LAB", art: "splat_isle", after: "Riftwalk", url: "/lab/splat-isle/", path: "public/lab/splat-isle" },
+    { id: "gloam-downs", title: "Gloam Downs", kind: "THE LAB", art: "gloam_downs", after: "Splat Isle", url: "/lab/gloam-downs/", path: "public/lab/gloam-downs" },
+    { id: "neon-stack", title: "Neon Stack", kind: "THE LAB", art: "neon_stack", after: "Gloam Downs" },
+    { id: "stacko", title: "Stacko", kind: "THE LAB", art: "stacko", after: "Neon Stack" },
+    { id: "misdeal", title: "Misdeal", kind: "THE LAB", art: "misdeal", after: "Stacko", last: true },
   ];
   for (const g of ADDED) {
     const url = g.url || `/${g.id}/`, at = pieces.findIndex((p) => p.url === url), p = pieces[at], prev = pieces[at - 1], next = pieces[at + 1];
@@ -171,7 +177,7 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   }
   const n = pieces.length;
   check(n >= 40 && pieces.every((p, i) => Number(p.n) === i + 1), `the Corridor's ${n} cabinets are numbered 01 to ${String(n).padStart(2, "0")} with no gap`);
-  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six" };
+  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six", 47: "forty-seven", 48: "forty-eight", 49: "forty-nine", 50: "fifty", 51: "fifty-one", 52: "fifty-two" };
   const written = {
     "--n": walk.includes(`style="--n: ${n}"`),
     "the aria label": walk.includes(`An arcade hall of ${n} games.`),
@@ -223,7 +229,7 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   const order = [...html.matchAll(/<article class="cab[^"]*"[^>]*data-game="([^"]+)"/g)].map((m) => m[1]);
   check(order.indexOf("first-breath") === order.indexOf("light-years-home") + 1, "the First Breath article stands right after the Light Years Home article in #row");
   check(html.includes(".cab.ahead-of-the-light { --c1: #0b0b14; --c2: #f08a2c; --glow: rgba(240, 138, 44, 0.45); }\n.cab.first-breath { --c1: #5e1c34; --c2: #ffc53d; --glow: rgba(255, 197, 61, 0.45); }"), ".cab.first-breath sets the wine board and the marigold accent (--c1 #5e1c34, --c2 #ffc53d, --glow rgba(255, 197, 61, 0.45)) next to the Ahead of the Light rule");
-  check(/\{ id: "action", label: "Action", games: \["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide"\]/.test(html), 'the Action group lists "first-breath", "frostwing" (openspec/changes/add-frostwing), "ember-drift" (openspec/changes/archive/2026-11-11-add-ember-drift) and then "ember-tide" (openspec/changes/archive/2026-11-17-add-ember-tide) at the end of its twelve games');
+  check(/\{ id: "action", label: "Action", games: \["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"\]/.test(html), 'the Action group lists "first-breath", "frostwing" (openspec/changes/add-frostwing), "ember-drift" (openspec/changes/archive/2026-11-11-add-ember-drift), "ember-tide" (openspec/changes/archive/2026-11-17-add-ember-tide), "neon-revenant" (openspec/changes/add-neon-revenant) and then "hairline" (openspec/changes/hairline) at the end of its fourteen games');
   check(html.includes('localStorage.getItem("ember-tide-save-v1")'), "the arcade page reads Ember Tide's campaign save ember-tide-save-v1 for the cabinet line");
   check(html.includes('localStorage.getItem("ember-best")'), "the arcade page reads Ember Drift's best endless score ember-best for the cabinet line");
   check(html.includes('localStorage.getItem("first-breath.save.v1")'), "the arcade page reads First Breath's save first-breath.save.v1 for the cabinet line");
@@ -272,8 +278,8 @@ async function open(browser, { width, height, store = {}, mobile = width < 800, 
   });
   await page.addInitScript((store) => { try { localStorage.clear(); for (const [k, v] of Object.entries(store)) localStorage.setItem(k, v); } catch (e) { /* storage off */ } }, { "arcade.tokens": "99", "arcade.sound": "false", ...store });
   if (init) await page.addInitScript(init);
-  // ?machines is Old arcade: the machines, without All Games over them; machines: false opens the default All Games scoreboard
-  await page.goto(machines ? BASE + "?machines" : BASE);
+  // ?machines is Old arcade: the machines, without All Games over them. The list is ?view=classic; a bare / opens the corridor.
+  await page.goto(machines ? BASE + "?machines" : BASE + "?view=classic");
   await page.waitForSelector(machines ? ".cab.on" : ".scoreboard .board-launch");
   await page.waitForTimeout(600);
   return { ctx, page, errors, moves };
@@ -314,7 +320,7 @@ if (chromium) {
   for (const vp of PARTS.includes("gta") ? [{ width: 390, height: 844 }, { width: 1280, height: 720 }] : []) {
     const tag = `${vp.width}x${vp.height}`;
     const { ctx, page, errors, moves } = await open(browser, { ...vp, machines: false });
-    check(page.url() === BASE && await page.title() === "Cottage Arcade" && await page.locator(".sign h1").innerText() === "COTTAGE ARCADE", `${tag}: the arcade identity and heading render before choosing GTA`);
+    check(page.url() === BASE + "?view=classic" && await page.title() === "Cottage Arcade" && await page.locator(".sign h1").innerText() === "COTTAGE ARCADE", `${tag}: the arcade identity and heading render before choosing GTA`);
     const defaultTile = page.locator(`.scoreboard .board-launch[href="${GTA_URL}"]`);
     check(await page.locator(".scoreboard").isVisible() && await defaultTile.locator("b").textContent() === "GTA Montréal", `${tag}: the default scoreboard contains the GTA Montréal launch link`);
     await defaultTile.click();
@@ -526,7 +532,7 @@ if (chromium) {
     const tag = `${width}x${height}`;
     const { ctx, page, errors } = await open(browser, { width, height });
     await page.evaluate(() => document.fonts.ready);
-    for (const id of ["light-years-home", "ahead-of-the-light", "first-breath", "frostwing", "ember-drift", "ember-tide"]) {
+    for (const id of ["light-years-home", "ahead-of-the-light", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"]) {
       await page.selectOption("#machinePicker", id);
       await page.waitForFunction((id) => document.querySelector(".cab.on")?.dataset.game === id, id);
       await settle(page);
@@ -720,15 +726,15 @@ if (chromium) {
 
   await relaunch();
   /* ----- First Breath (openspec/changes/archive/2026-10-19-add-first-breath, task 4.4b): the last machine of Action at the sizes AGENTS.md names ----- */
-  // Frostwing (openspec/changes/add-frostwing) joined after First Breath, Ember Drift (openspec/changes/archive/2026-11-11-add-ember-drift) after Frostwing, and Ember Tide (openspec/changes/archive/2026-11-17-add-ember-tide) after Ember Drift, so it is now the last machine of the row
-  const ACTION = ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide"];
+  // Frostwing (openspec/changes/add-frostwing) joined after First Breath, Ember Drift (openspec/changes/archive/2026-11-11-add-ember-drift) after Frostwing, and Ember Tide (openspec/changes/archive/2026-11-17-add-ember-tide) after Ember Drift, NEON REVENANT (openspec/changes/add-neon-revenant) after Ember Tide, and Hairline (openspec/changes/hairline) after NEON REVENANT, so it is now the last machine of the row
+  const ACTION = ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"];
   // the other groups as they stood before First Breath was added: adding it leaves them alone
   const OTHERS = {
     cottage: ["plungerd", "drain", "brawl", "wild", "fish", "vr", "pingpong", "lake-brawl"],
     ascii: ["ascii-front", "battle-tanks"],
     strategy: ["breakthrough", "follow-suit", "silent-depth"],
     gta: ["gta"],
-    lab: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "last-light", "ledger", "riftwalk"],
+    lab: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "last-light", "ledger", "riftwalk", "splat-isle", "gloam-downs", "neon-stack", "stacko", "misdeal"],
   };
   // 320 x 700 as the small-phone checks above: at 320 x 568 every machine's screen is about 52 x 43 px, too small for any attract line
   for (const [width, height] of PARTS.includes("firstbreath") ? [[390, 844], [320, 700], [1280, 720]] : []) {
@@ -739,9 +745,9 @@ if (chromium) {
     check(hall.join() === "cottage,action,ascii,strategy,gta,lab", `${tag}: the hall still shows the six groups in order (${hall.join(", ")})`);
     await enter(page, "action");
     const members = await page.$$eval(SHOWN, (cs) => cs.map((c) => c.dataset.game));
-    check(members.join() === ACTION.join(), `${tag}: Action shows its twelve machines, First Breath, Frostwing, Ember Drift, then Ember Tide last (${members.join(", ")})`);
-    // the left key from the first machine wraps to the last (Ember Tide); three more select First Breath
-    for (let k = 0; k < 4; k++) { await page.keyboard.press("ArrowLeft"); await settle(page); }
+    check(members.join() === ACTION.join(), `${tag}: Action shows its fourteen machines, First Breath, Frostwing, Ember Drift, Ember Tide, NEON REVENANT, then Hairline last (${members.join(", ")})`);
+    // the left key from the first machine wraps to the last (Hairline); five more select First Breath
+    for (let k = 0; k < 6; k++) { await page.keyboard.press("ArrowLeft"); await settle(page); }
     await page.waitForFunction(() => { const i = document.querySelector(".cab.on .screen img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 5000 }).catch(() => {});
     const m = await page.evaluate(() => {
       const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
@@ -752,7 +758,7 @@ if (chromium) {
       return { last: shown[shown.length - 1].dataset.game, on: cab.dataset.game, cab: r(cab), sign: r(document.querySelector(".sign")), tray: r(document.querySelector(".tray")), vw: innerWidth, vh: innerHeight,
         screen: r(cab.querySelector(".screen")), hi: r(hi), hiText: hi.textContent, controls, img: img.getAttribute("src"), loaded: img.complete && img.naturalWidth > 0 };
     });
-    check(m.last === "ember-tide" && m.on === "first-breath", `${tag}: the last visible cabinet is Ember Tide, and the left key four times from the first machine selects First Breath (last ${m.last}, selected ${m.on})`);
+    check(m.last === "hairline" && m.on === "first-breath", `${tag}: the last visible cabinet is Hairline, and the left key six times from the first machine selects First Breath (last ${m.last}, selected ${m.on})`);
     check(m.cab.l >= -1 && m.cab.r <= m.vw + 1 && m.cab.t >= -1 && m.cab.b <= m.vh + 1, `${tag}: the machine sits inside the window (${Math.round(m.cab.l)} to ${Math.round(m.cab.r)} of ${m.vw}, ${Math.round(m.cab.t)} to ${Math.round(m.cab.b)} of ${m.vh})`);
     check(m.cab.t >= m.sign.b - 2 && m.cab.b <= m.tray.t + 2, `${tag}: the machine is not under the sign or the token tray (machine ${Math.round(m.cab.t)} to ${Math.round(m.cab.b)}, sign ends ${Math.round(m.sign.b)}, tray starts ${Math.round(m.tray.t)})`);
     check(m.img === "arcade/key/first-breath.svg" && m.loaded, `${tag}: the cut-paper screen ${m.img} loads`);

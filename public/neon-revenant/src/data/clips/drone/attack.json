@@ -1,0 +1,21 @@
+{
+  "name": "attack",
+  "ticks": 24,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Laser. Starts in the charge pose (held 2); on tick 2 the body kicks back 3 px and the claws snap shut with zero in-betweens (STEP, held 4, the beam lasts those 4 ticks); settles by tick 20. PROJECTILE kind laser is hitscan from bone eye (speed 0).",
+  "poses": {
+    "charge": { "root": [0,-1.5], "bones": {"body": 12, "clawB": 160, "clawB2": -40, "clawM": 100, "clawM2": -10, "clawF": 20, "clawF2": 40} },
+    "fire": { "root": [-3,-2.5], "bones": {"body": -10, "clawB": 100, "clawB2": -96, "clawM": 92, "clawM2": -60, "clawF": 80, "clawF2": 96} },
+    "settle": { "root": [0,0], "bones": {"body": 0, "clawB": 124, "clawB2": -74, "clawM": 96, "clawM2": -30, "clawF": 56, "clawF2": 74} }
+  },
+  "keys": [{"t": 0, "pose": "charge", "hold": 2},{"t": 2, "pose": "fire", "ease": "STEP", "hold": 4},{"t": 20, "pose": "settle", "ease": "IN_OUT"}],
+  "events": [
+    { "t": 2, "type": "PROJECTILE", "kind": "laser", "bone": "eye", "speed": 0, "ticks": 4 },
+    { "t": 2, "type": "SFX", "sound": "drone_fire" },
+    { "t": 2, "type": "VFX", "vfx": "muzzleFlash", "bone": "eye" },
+    { "t": 6, "type": "TELEGRAPH_OFF" }
+  ]
+}

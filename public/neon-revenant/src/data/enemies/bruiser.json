@@ -1,0 +1,62 @@
+{
+  "id": "bruiser",
+  "name": "Red Bruiser",
+  "note": "Elite. Overhead slam up close, a charge from mid range. Super armour; enrages at half HP (cooldowns x0.6, speed x1.2).",
+  "behaviour": "melee",
+  "elite": true,
+  "rig": "bruiser",
+  "clips": ["idle", "walk", "windup", "attack", "hurt", "death"],
+  "look": {
+    "shape": "biped",
+    "body": "armour_red",
+    "trim": "steel",
+    "glow": "flame"
+  },
+  "w": 18,
+  "h": 33,
+  "hp": 320,
+  "poise": 150,
+  "staggerTime": 1.2,
+  "hurtTime": 0.15,
+  "deathTime": 1.3,
+  "superArmor": true,
+  "windupArmour": true,
+  "armourAfter": 0.08,
+  "knockScale": 0.4,
+  "patrolSpeed": 35,
+  "chaseSpeed": 80,
+  "accel": 700,
+  "cost": 8,
+  "cap": 1,
+  "attacks": [
+    {
+      "name": "slam",
+      "kind": "melee",
+      "heavy": true,
+      "telegraph": [0.7, 0.85],
+      "active": 0.16,
+      "recover": [0.6, 0.9],
+      "cooldown": 1.4,
+      "damage": 34,
+      "range": 30,
+      "rangeY": 26,
+      "box": { "x": 0, "y": -30, "w": 32, "h": 30 },
+      "lunge": 120
+    },
+    {
+      "name": "charge",
+      "kind": "melee",
+      "heavy": true,
+      "telegraph": [0.8, 0.9],
+      "active": 0.45,
+      "recover": [0.7, 0.9],
+      "cooldown": 2,
+      "damage": 26,
+      "range": 110,
+      "rangeMin": 40,
+      "rangeY": 20,
+      "box": { "x": 0, "y": -26, "w": 18, "h": 24 },
+      "lunge": 260
+    }
+  ]
+}

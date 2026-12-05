@@ -1,0 +1,20 @@
+{
+  "name": "death",
+  "ticks": 40,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "note": "Tipped back, then tumbles one and a half turns down onto the floor point and lies upside down, claws up. The clip only covers the 3 px between the claws and the rig origin: a drone killed in the air should also fall (gravity on the entity) and this clip plays while it does.",
+  "poses": {
+    "recoil": { "root": [-2,-2], "bones": {"body": -30, "clawB": 170, "clawB2": -20, "clawM": 130, "clawM2": 10, "clawF": 30, "clawF2": 20} },
+    "wreck": { "root": [-3,8], "rootAngle": -152, "bones": {"body": 0, "clawB": 170, "clawB2": -20, "clawM": 140, "clawM2": -40, "clawF": 80, "clawF2": 100} }
+  },
+  "keys": [{"t": 0, "pose": "recoil", "hold": 5},{"t": 26, "pose": "wreck", "ease": "IN", "spin": -1}],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "death" },
+    { "t": 0, "type": "VFX", "vfx": "sparks", "bone": "body" },
+    { "t": 26, "type": "SFX", "sound": "explosion" },
+    { "t": 26, "type": "VFX", "vfx": "explosion", "bone": "body" },
+    { "t": 26, "type": "SHAKE", "trauma": 0.2 }
+  ]
+}

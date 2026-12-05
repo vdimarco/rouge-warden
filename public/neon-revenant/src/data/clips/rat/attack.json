@@ -1,0 +1,30 @@
+{
+  "name": "attack",
+  "ticks": 26,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Hop and bite. Starts crouched (held 2), stretched leap on tick 2 with zero in-betweens (STEP, held 6), lands by tick 12, recovery to 22. The IMPULSE event carries the hop; the pose root offset only lifts the body 3.5 px.",
+  "poses": {
+    "crouch": { "root": [-1.5,-1], "bones": {"body": 9, "head": -6, "legBN": 60, "legFN": 50, "legBF": 66, "legFF": 56, "tail1": -130, "tail2": 30, "tail3": 30, "tail4": 30} },
+    "leap": { "root": [3,-3.5], "bones": {"body": -16, "head": 4, "legBN": 150, "legFN": 20, "legBF": 156, "legFF": 26, "tail1": -168, "tail2": 6, "tail3": 6, "tail4": 6} },
+    "land": { "root": [1,-1], "bones": {"body": 6, "head": 20, "legBN": 70, "legFN": 60, "legBF": 76, "legFF": 66, "tail1": -150, "tail2": 40, "tail3": 40, "tail4": 40} },
+    "stand": { "root": [0,-1], "bones": {"body": 0, "head": 14, "legBN": 96, "legFN": 78, "legBF": 104, "legFF": 84, "tail1": -172, "tail2": 44, "tail3": 52, "tail4": 56} }
+  },
+  "keys": [
+    { "t": 0, "pose": "crouch", "hold": 2 },
+    { "t": 2, "pose": "leap", "ease": "STEP", "hold": 6 },
+    { "t": 12, "pose": "land", "ease": "IN", "hold": 3 },
+    { "t": 22, "pose": "stand", "ease": "IN_OUT" }
+  ],
+  "boxes": [{"bone": "body", "x": 2, "y": -4, "w": 11, "h": 8}],
+  "events": [
+    { "t": 0, "type": "TELEGRAPH_OFF" },
+    { "t": 2, "type": "IMPULSE", "vx": 150, "vy": -110 },
+    { "t": 2, "type": "HIT_OPEN", "box": 0 },
+    { "t": 2, "type": "SFX", "sound": "jump" },
+    { "t": 8, "type": "HIT_CLOSE" },
+    { "t": 12, "type": "VFX", "vfx": "landDust", "bone": "body" }
+  ]
+}

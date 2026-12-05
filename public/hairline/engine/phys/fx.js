@@ -1,0 +1,92 @@
+// Springs, Verlet chains, hit stop, shake. Fixed tick only (dt = 1/60).
+
+// Damped spring. k = stiffness, zeta = damping ratio. Sub steps keep it stable.
+export function createSpring({ k = 200, zeta = 0.6, x = 0, v = 0 } = {}) {
+  const c = 2 * zeta * Math.sqrt(k);
+  const s = { x, v, k, zeta };
+  s.step = (target, dt = 1 / 60) => {
+    const n = Math.max(1, Math.ceil((Math.sqrt(k) * dt) / 0.5));
+    const h = dt / n;
+    for (let i = 0; i < n; i++) {
+      s.v += (k * (target - s.x) - c * s.v) * h;
+      s.x += s.v * h;
+    }
+    return s.x;
+  };
+  s.set = (nx) => { s.x = nx; s.v = 0; };
+  return s;
+}
+
+// Verlet chain (Jakobsen 2001). Point 0 is the root and follows setRoot().
+// The tail defaults follow research/physics-animation.md: stick 3, 6 iterations, damp 0.985.
+// The order of work is fixed, so the result is the same on every run.
+export function createVerletChain({ n = 10, stick = 3, iters = 6, damp = 0.985, gravity = 540, pinEnd = false } = {}) {
+  const x = new Float64Array(n), y = new Float64Array(n);
+  const px = new Float64Array(n), py = new Float64Array(n);
+  const sx_ = new Float64Array(n), sy_ = new Float64Array(n);   // last position outside solid tiles
+  let rootX = 0, rootY = 0, endX = 0, endY = 0, hasEnd = pinEnd;
+  const chain = { n, stick, x, y };
+
+  chain.reset = (rx, ry, dx = 0, dy = 1) => {
+    rootX = rx; rootY = ry;
+    for (let i = 0; i < n; i++) {
+      x[i] = px[i] = sx_[i] = rx + dx * stick * i; y[i] = py[i] = sy_[i] = ry + dy * stick * i;
+    }
+  };
+  chain.setRoot = (rx, ry) => { rootX = rx; rootY = ry; };
+  chain.setEnd = (ex, ey) => { endX = ex; endY = ey; hasEnd = ex !== null; };
+
+  function pushOut(world, i) {
+    const T = world.tileSize;
+    const tx = Math.floor(x[i] / T), ty = Math.floor(y[i] / T);
+    if (!world.solidAt(tx, ty)) { sx_[i] = x[i]; sy_[i] = y[i]; return; }
+    const l = tx * T, t = ty * T;
+    // Leave by the free side nearest to the last safe position, so a thin floor is not crossed.
+    let best = Infinity, bx = x[i], by = y[i];
+    const tryD = (nx, ny, free) => {
+      if (!free) return;
+      const d = (nx - sx_[i]) ** 2 + (ny - sy_[i]) ** 2;
+      if (d < best) { best = d; bx = nx; by = ny; }
+    };
+    tryD(l - 0.01, y[i], !world.solidAt(tx - 1, ty));
+    tryD(l + T + 0.01, y[i], !world.solidAt(tx + 1, ty));
+    tryD(x[i], t - 0.01, !world.solidAt(tx, ty - 1));
+    tryD(x[i], t + T + 0.01, !world.solidAt(tx, ty + 1));
+    x[i] = bx; y[i] = by;
+  }
+
+  // wind: px/s^2 along x. world is optional.
+  chain.step = (dt = 1 / 60, world = null, wind = 0) => {
+    x[0] = rootX; y[0] = rootY; px[0] = rootX; py[0] = rootY;
+    const last = n - 1;
+    if (hasEnd) { x[last] = endX; y[last] = endY; px[last] = endX; py[last] = endY; }
+    for (let i = 1; i < n; i++) {
+      if (hasEnd && i === last) continue;
+      const tx = x[i], ty = y[i];
+      x[i] += (x[i] - px[i]) * damp + wind * dt * dt;
+      y[i] += (y[i] - py[i]) * damp + gravity * dt * dt;
+      px[i] = tx; py[i] = ty;
+    }
+    for (let k = 0; k < iters; k++) {
+      for (let i = 0; i < n - 1; i++) {
+        const dx = x[i + 1] - x[i], dy = y[i + 1] - y[i];
+        const d = Math.hypot(dx, dy) || 1e-9;
+        const diff = (d - stick) / d;
+        const aFixed = i === 0, bFixed = hasEnd && i + 1 === last;
+        const wa = aFixed ? 0 : bFixed ? 1 : 0.5, wb = bFixed ? 0 : aFixed ? 1 : 0.5;
+        x[i] += dx * diff * wa; y[i] += dy * diff * wa;
+        x[i + 1] -= dx * diff * wb; y[i + 1] -= dy * diff * wb;
+      }
+      if (world) for (let i = 1; i < n; i++) pushOut(world, i);
+      x[0] = rootX; y[0] = rootY;
+      if (hasEnd) { x[last] = endX; y[last] = endY; }
+    }
+  };
+  return chain;
+}
+
+// Hit stop and shake live in anim/fx.js (audit E7). There is one behaviour, and this file passes it on.
+// createHitStop(): trigger(kind or ticks), step() once per tick (true while frozen), frozen, remaining, scale, jitter(), clear().
+// createTrauma({ decay, max, enabled, seed }): add(kind or amount, direction?), step(dt), trauma, shake (whole px, one read per tick).
+// HITSTOP is the tick table: tiny 1, light 3, heavy 6, kill 8. An unknown kind throws.
+export { createHitStop, createTrauma, TRAUMA, HIT_STOP_TICKS as HITSTOP } from '../anim/fx.js';

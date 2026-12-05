@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hairline audio bench</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/arcade/quiet.js"></script>
+<style>
+  html, body { margin: 0; background: #0b0d14; color: #e8e4dc; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 940px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 15px; margin: 0 0 4px; color: #3fe0ff; font-weight: 600; }
+  h2 { font-size: 12px; margin: 14px 0 6px; color: #c9b79a; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  p { margin: 0 0 8px; color: #c9b79a; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { min-height: 44px; min-width: 44px; padding: 0 10px; font: inherit; color: #e8e4dc; background: #1a1220; border: 1px solid #6e5f52; cursor: pointer; }
+  button:hover, button:focus-visible { border-color: #3fe0ff; outline: none; }
+  button.on { background: #6e5f52; border-color: #ffb23d; color: #fff3c8; }
+  button[data-group=hero] { border-left: 3px solid #f2e6d0; }
+  button[data-group=combat] { border-left: 3px solid #ff4d4d; }
+  button[data-group=world] { border-left: 3px solid #7bff9a; }
+  button[data-group=enemy] { border-left: 3px solid #d9772c; }
+  button[data-group=boss] { border-left: 3px solid #7a52e0; }
+  canvas { display: block; width: 100%; height: 120px; image-rendering: pixelated; background: #1a1220; border: 1px solid #6e5f52; }
+  label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  input[type=range] { width: 120px; }
+  #stat { white-space: pre-wrap; color: #c9b79a; min-height: 4.5em; }
+  #stat b { color: #3fe0ff; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hairline audio bench</h1>
+  <p>Every sound is made here from oscillators and noise. The first key, tap or click starts the sound.</p>
+  <canvas id="scope" width="470" height="60" aria-label="Output wave and level"></canvas>
+  <div id="stat" role="status">No sound yet. Press a button.</div>
+  <h2>Mix</h2>
+  <div class="row">
+    <button id="mute" aria-pressed="false">Mute</button>
+    <label>Master <input id="v-master" type="range" min="0" max="1" step="0.05"></label>
+    <label>Music <input id="v-music" type="range" min="0" max="1" step="0.05"></label>
+    <label>Effects <input id="v-sfx" type="range" min="0" max="1" step="0.05"></label>
+  </div>
+  <h2>Music (D dorian)</h2>
+  <div class="row" id="songs"></div>
+  <div class="row" style="margin-top:6px">
+    <button data-int="1">Boss phase 1</button><button data-int="2">Boss phase 2</button><button data-int="3">Boss phase 3</button>
+  </div>
+  <h2>Shrink zoom</h2>
+  <div class="row">
+    <button id="descend">Descend: hair to tier B (4.4 s)</button>
+    <button id="descend-all">Descend: hair to the lattice (12 s)</button>
+    <button id="ascend">Ascend: tier B to the hair</button>
+  </div>
+  <h2>Effects</h2>
+  <div class="row" id="sfx"></div>
+</main>
+<script type="module">
+  import { createAudio, SFX_LIST, SONGS, DEFAULT_VOLUME } from './index.js';
+  const audio = createAudio({ strict: true }).attach(window);
+  const $ = (s) => document.querySelector(s);
+  const sfxBox = $('#sfx'), songBox = $('#songs');
+  for (const e of SFX_LIST) {
+    const b = document.createElement('button');
+    b.textContent = e.name; b.dataset.sfx = e.name; b.dataset.group = e.group;
+    b.addEventListener('click', () => audio.play(e.name));
+    sfxBox.appendChild(b);
+  }
+  const songButtons = [];
+  for (const id of [...Object.keys(SONGS), null]) {
+    const b = document.createElement('button');
+    b.textContent = id ? SONGS[id].title : 'No music'; b.dataset.song = id || 'none';
+    b.addEventListener('click', () => audio.music(id));
+    songBox.appendChild(b); songButtons.push([id, b]);
+  }
+  for (const b of document.querySelectorAll('[data-int]')) b.addEventListener('click', () => audio.setIntensity(+b.dataset.int));
+  for (const k of ['master', 'music', 'sfx']) {
+    const el = $('#v-' + k); el.value = DEFAULT_VOLUME[k];
+    el.addEventListener('input', () => audio.set({ [k]: +el.value }));
+  }
+  $('#mute').addEventListener('click', () => { audio.set({ muted: !audio.muted }); $('#mute').setAttribute('aria-pressed', String(audio.muted)); });
+
+  // A descent with no picture: the scale goes down on the log curve, as descent/hops.js does it.
+  let run = null, raf = 0;
+  function descend(from, to, ms) {
+    return new Promise((done) => {
+      audio.play('port_charge');
+      audio.shrink.start(from);
+      const t0 = performance.now();
+      run = { from, to, ms, t0, now: from, done };
+      const stepFn = () => {
+        const u = Math.min(1, (performance.now() - t0) / ms);
+        run.now = from * Math.pow(to / from, u);
+        audio.shrink.update(run.now);
+        if (u < 1) setTimeout(stepFn, 1000 / 60); else { audio.shrink.stop(); const r = run; run = null; r.done(audio.shrink.ticks); }
+      };
+      stepFn();
+    });
+  }
+  $('#descend').addEventListener('click', () => { if (!run) descend(400, 5, 4400); });
+  $('#descend-all').addEventListener('click', () => { if (!run) descend(400, 0.05, 12000); });
+  $('#ascend').addEventListener('click', () => { if (!run) descend(5, 400, 4400); });
+
+  // The scope: the output wave (cyan) and the mix before the limiter (amber), in whole pixels.
+  const cv = $('#scope'), g = cv.getContext('2d'), buf = new Float32Array(2048), m = {}, mp = {};
+  let holdPeak = 0, holdPre = 0;
+  function draw() {
+    raf = requestAnimationFrame(draw);
+    const st = audio.state();
+    g.fillStyle = '#1a1220'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#6e5f52'; g.fillRect(0, 30, cv.width, 1);
+    if (audio.context) {
+      const taps = audio.taps;
+      taps.pre.getFloatTimeDomainData(buf);
+      g.fillStyle = '#ffb23d';
+      for (let x = 0; x < cv.width; x++) g.fillRect(x, 30 - Math.round(Math.max(-1.1, Math.min(1.1, buf[x * 4])) * 27), 1, 1);
+      taps.out.getFloatTimeDomainData(buf);
+      g.fillStyle = '#3fe0ff';
+      for (let x = 0; x < cv.width; x++) g.fillRect(x, 30 - Math.round(buf[x * 4] * 27), 1, 1);
+      audio.meter('out', m); audio.meter('pre', mp);
+      holdPeak = Math.max(holdPeak * 0.97, m.peak); holdPre = Math.max(holdPre * 0.97, mp.peak);
+      g.fillStyle = '#7bff9a'; g.fillRect(0, 57, Math.round(holdPeak * cv.width), 3);
+      g.fillStyle = '#ff4d4d'; g.fillRect(Math.round(0.98 * cv.width), 54, 1, 6);
+    }
+    for (const [id, b] of songButtons) b.classList.toggle('on', st.wanted === id);
+    $('#stat').innerHTML = `context <b>${st.context}</b>  hidden ${st.hidden}  muted ${st.muted}\n` +
+      `song <b>${st.song || 'none'}</b>  step ${st.step}  intensity ${st.intensity}  voices live <b>${st.live}</b> of ${st.voices}\n` +
+      `out peak <b>${holdPeak.toFixed(3)}</b>  mix peak ${holdPre.toFixed(3)}  nodes ${st.counts.nodes}  played ${st.counts.played}  dropped ${st.pool.dropped}  stolen ${st.pool.stolen}\n` +
+      `shrink ${st.shrink.active ? 'on' : 'off'}  octaves ${st.shrink.octaves.toFixed(2)}  ticks ${st.shrink.ticks}${run ? '  scale ' + run.now.toFixed(2) + ' nm/px' : ''}`;
+  }
+  draw();
+  window.__hlAudio = { audio, descend, get run() { return run; } };
+  document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

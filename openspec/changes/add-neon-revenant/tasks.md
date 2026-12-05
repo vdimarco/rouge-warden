@@ -1,0 +1,12 @@
+- [x] Game page at `public/neon-revenant/`: runtime files, quiet.js, switch.js with a `GAMES` button, analytics, an address with or without the trailing slash
+- [x] Action cabinet with screen art and palette, last in the Action group
+- [x] Switcher entry, game-dates entry, Riftwalk hall list, quiet.mjs `PAGES` entry
+- [x] Corridor piece 21 with its screen art, renumbered pieces, written counts and 98 light slots
+- [x] Update `qa/arcade/machines.mjs` for the new last machine of the Action row
+- [x] Load the page in headless Chromium: a run starts, the hero moves, no console errors
+- [x] Run `node qa/arcade/machines.mjs`, the quiet check for this page and `node qa/lab/riftwalk.test.mjs` against the served site
+- [x] Screenshots of the hall at 390, 320 and 1280 wide and of the game in `shots/`
+- [x] Check the spec structure by hand (the OpenSpec CLI was not run)
+- [ ] Add the boss
+- [ ] Touch controls and a portrait layout for phones
+- [ ] A person plays a full run and judges the feel and the sound

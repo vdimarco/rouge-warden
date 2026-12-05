@@ -1,0 +1,36 @@
+{
+  "name": "attack3", "ticks": 30, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Sword 3, the finisher: startup 9, active 5, recovery 16. Two-handed overhead smash: rises tall with the blade hanging down the back, then slams it to the floor in a deep lunge. Zero in-betweens from wind-up to contact.",
+  "poses": {
+    "ready": { "root": [2, 1.4], "bones": { "pelvis": -86, "armNear": 30, "foreNear": -40, "weapon": -24, "armFar": 106, "foreFar": -24 },
+      "ik": { "legNear": [7, 0], "legFar": [-3.5, 0] } },
+    "windup": { "root": [-2, 0.2], "bones": { "pelvis": -104, "spine": -8, "head": 14, "armNear": -100, "foreNear": -100, "weapon": 106, "armFar": -110, "foreFar": -80 },
+      "ik": { "legNear": [3.5, 0], "legFar": [-5, 0] } },
+    "contact": { "root": [5, 4.6], "bones": { "pelvis": -50, "spine": 10, "head": -30, "armNear": 34, "foreNear": -6, "weapon": 30, "armFar": 46, "foreFar": -20 },
+      "ik": { "legNear": [11, 0], "legFar": [-6, 0] } },
+    "heave": { "root": [3.5, 3.4], "bones": { "pelvis": -64, "spine": 6, "head": -18, "armNear": 44, "foreNear": -16, "weapon": 22, "armFar": 70, "foreFar": -24 },
+      "ik": { "legNear": [9, 0], "legFar": [-6, 0] } },
+    "recover": { "root": [1, 1.2], "bones": { "pelvis": -86, "armNear": 76, "foreNear": -22, "weapon": 34, "armFar": 104, "foreFar": -22 },
+      "ik": { "legNear": [5, 0], "legFar": [-3.5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "ready" },
+    { "t": 4, "pose": "windup", "ease": "OUT", "hold": 5 },
+    { "t": 9, "pose": "contact", "ease": "STEP", "hold": 5 },
+    { "t": 20, "pose": "heave", "ease": "IN", "hold": 2 },
+    { "t": 28, "pose": "recover", "ease": "IN_OUT" }
+  ],
+  "boxes": [ { "bone": "pelvis", "x": -6, "y": 0, "w": 30, "h": 26 } ],
+  "events": [
+    { "t": 3, "type": "SFX", "sound": "saber_swing_3" },
+    { "t": 9, "type": "HIT_OPEN", "box": 0 },
+    { "t": 9, "type": "VFX", "vfx": "slashArc", "bone": "weapon", "from": -120, "to": 30, "heavy": true },
+    { "t": 9, "type": "IMPULSE", "vx": 90, "vy": 0 },
+    { "t": 10, "type": "VFX", "vfx": "groundSpark", "bone": "weapon" },
+    { "t": 10, "type": "SHAKE", "trauma": 0.15 },
+    { "t": 14, "type": "HIT_CLOSE" },
+    { "t": 14, "type": "CANCEL_OPEN", "mask": ["ROLL", "PARRY"] },
+    { "t": 22, "type": "CANCEL_OPEN", "mask": ["ATTACK", "JUMP", "SKILL"] },
+    { "t": 26, "type": "CANCEL_OPEN", "mask": "MOVE" }
+  ]
+}

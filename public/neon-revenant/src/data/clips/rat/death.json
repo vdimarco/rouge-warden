@@ -1,0 +1,22 @@
+{
+  "name": "death",
+  "ticks": 30,
+  "loop": false,
+  "poseRate": 15,
+  "angleUnit": "deg",
+  "note": "Popped into the air, lands on its back with the legs up and the tail slack. Stays.",
+  "poses": {
+    "pop": {
+      "root": [-2,-4],
+      "rootAngle": -60,
+      "bones": { "body": -10, "head": -10, "legBN": 140, "legFN": 30, "legBF": 150, "legFF": 40, "tail1": -150, "tail2": 12, "tail3": 12, "tail4": 12 }
+    },
+    "back": {
+      "root": [-3,0],
+      "rootAngle": -180,
+      "bones": { "body": 0, "head": 24, "legBN": 70, "legFN": 110, "legBF": 60, "legFF": 100, "tail1": -176, "tail2": -8, "tail3": -10, "tail4": -12 }
+    }
+  },
+  "keys": [{"t": 0, "pose": "pop", "hold": 4},{"t": 16, "pose": "back", "ease": "IN"}],
+  "events": [{"t": 0, "type": "SFX", "sound": "death"},{"t": 0, "type": "VFX", "vfx": "sparks", "bone": "body"},{"t": 16, "type": "VFX", "vfx": "landDust", "bone": "body"}]
+}

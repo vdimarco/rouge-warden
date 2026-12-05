@@ -1,0 +1,3 @@
+- [x] Hero blinks during after-hit safety
+- [x] Enemies push apart
+- [ ] Tried on a real phone

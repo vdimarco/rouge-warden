@@ -1,0 +1,28 @@
+{
+  "id": "tumbler",
+  "name": "Tumbler Launcher",
+  "type": "shot",
+  "slot": "ranged",
+  "fire": "shot",
+  "note": "Lane ARSENAL. A grenade launcher (arsenal 'shell'): a lobbed shell that bounces off floors and walls up to `bounces` times and goes off on the next touch, on touching an enemy, or after fuse s. Heavy heat. Charged: the Mag Shell, whose blast throws four bomblets that go off in turn.",
+  "lore": "Riot gear, decommissioned and sold by the kilo. The Undercroft kids paint faces on the shells.",
+  "crit": { "rule": "staggered", "mul": 1.5 },
+  "range": 240,
+  "aimConeDeg": 0,
+  "beamRamp": "hud_blue",
+  "shotSound": "launcher_thump",
+  "recoil": 90,
+  "heatPerShot": 0.45,
+  "coolDelay": 0.6,
+  "coolRate": 0.45,
+  "overheatCoolRate": 0.55,
+  "critHeat": 2,
+  "shot": { "kind": "shell", "speed": 280, "gravity": 640, "lift": 150, "bounce": 0.55, "bounces": 2, "life": 1.6, "size": 4, "radius": 46, "ramp": "hud_blue" },
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 16, "damage": 6, "kind": "projectile", "knockX": 40, "knockY": 20, "breach": 10, "flags": ["PROJECTILE"], "boxes": [] }
+  ],
+  "blast": { "damage": 42, "kind": "heavy", "knockX": 240, "knockY": 170, "breach": 80, "flags": ["EXPLOSION", "HEAVY"] },
+  "charged": { "anim": "SHOOT", "name": "Mag Shell", "damage": 6, "kind": "projectile", "knockX": 40, "knockY": 20, "breach": 10, "flags": ["PROJECTILE"],
+    "shot": { "kind": "shell", "speed": 280, "gravity": 640, "lift": 160, "bounce": 0.4, "bounces": 1, "life": 1.6, "size": 5, "radius": 50, "ramp": "hud_blue", "bomblets": 4 }, "shake": 0.35 },
+  "chargedBlast": { "damage": 22, "kind": "heavy", "knockX": 160, "knockY": 140, "breach": 40, "flags": ["EXPLOSION"] }
+}

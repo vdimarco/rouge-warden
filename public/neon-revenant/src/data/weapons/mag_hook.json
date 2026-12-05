@@ -1,0 +1,69 @@
+{
+  "id": "mag_hook",
+  "name": "Magnet Hook",
+  "type": "hook",
+  "slot": "ranged",
+  "fire": "gear",
+  "lore": "A salvage magnet on a winch. It does not care whether the salvage agrees.",
+  "crit": {
+    "rule": "none",
+    "mul": 1
+  },
+  "critHeat": 2,
+  "range": 160,
+  "aimConeDeg": 28,
+  "beamRamp": "hud_blue",
+  "shotSound": "hook_fire",
+  "recoil": 20,
+  "heatPerShot": 0.3,
+  "coolDelay": 0.45,
+  "coolRate": 0.55,
+  "overheatCoolRate": 0.7,
+  "shot": {
+    "kind": "hook",
+    "speed": 620,
+    "range": 160,
+    "reel": 520,
+    "zip": 460
+  },
+  "attacks": [
+    {
+      "anim": "SHOOT",
+      "startup": 6,
+      "active": 0,
+      "recovery": 10,
+      "damage": 21,
+      "kind": "light",
+      "knockX": 0,
+      "knockY": 0,
+      "breach": 20,
+      "boxes": [],
+      "stun": 45,
+      "flags": [
+        "PROJECTILE",
+        "NO_KNOCKBACK"
+      ]
+    }
+  ],
+  "charged": {
+    "anim": "SHOOT",
+    "name": "Reel Storm",
+    "mode": "hook",
+    "damage": 40,
+    "kind": "heavy",
+    "knockX": 0,
+    "knockY": 0,
+    "breach": 60,
+    "stun": 80,
+    "flags": [
+      "PROJECTILE",
+      "HEAVY",
+      "NO_KNOCKBACK"
+    ],
+    "pierce": 5,
+    "range": 230,
+    "heat": 0.6,
+    "recoil": 60,
+    "shake": 0.2
+  }
+}
