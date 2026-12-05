@@ -24,6 +24,7 @@ import { createSolidView } from './solid.js';
 import { createTransitions, createDescentPlayer } from './transitions.js';
 import { PORTS, CACHES, KEYS, DOORS, ABILITY_NAME, nearSpot, spotScreen, portShapes, cacheShapes, doorShapes, lookDownShapes, tenderShapes, capacitorShapes } from './common.js';
 import * as QUEST from '../game/quests.js';
+import { pickGoal, markerLift, markerPlace } from '../game/goal.js';
 import { ROOMS } from '../content/index.js';
 import { PLAN_LENS, SOLID_CORES, SOLID_HATCHES } from '../content/rooms.js';
 import { canGrab, angleOf, heldBlock, fitOf, tileBlocked } from '../content/scale.js';
@@ -769,6 +770,7 @@ export async function boot() {
     }
     if (full && cur === 'solid' && game) coreDraw(out);
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
+    if (full && game) goalDraw(out);
     if (full && game) {
       actorOpts.ox = cur === 'solid' ? SOLID_PLANE.ox : 0; actorOpts.oz = cur === 'solid' ? SOLID_PLANE.oz : 0; actorOpts.tick = tick; actorOpts.lights = lights;
       actors.build(game, cur, out, actorOpts);
@@ -802,6 +804,18 @@ export async function boot() {
     v.socketShapes(out, k.x - ox, k.y - oz, (k.min + k.max) / 2 + (C.kind === 'gate' ? 4 : 0), done ? 'live' : core3.held && core3.fit === 'fits' ? 'ready' : 'dark', tick);
     // The Gate Deck's small core stays in its slot, lit.
     if (done && C.kind === 'gate') v.cubeShapes(out, k.x - ox, k.y - oz, (k.min + k.max) / 2, 'held', tick, 0);
+    // A socket that waits for its core has blinking corner lamps, and its name shows when the hero is near.
+    const gh = game.hero.ctrl.state, tags = !goalHidden() && !msg;
+    if (!done) {
+      v.socketLamps(out, k.x - ox, k.y - oz, (k.min + k.max) / 2 + (C.kind === 'gate' ? 4 : 0), tick);
+      if (tags && Math.hypot(gh.x - k.x, gh.y - k.y) <= TAG_REACH) { const p = spotScreen('solid', { x: k.x - ox, y: 0, z: k.y - oz }); label(out, 'SOCKET', '#ffb23d', p.x, p.y - 26); }
+    }
+    // The hero behind the core: drawn again over it as an outlined silhouette (views/solid.js xrayShapes).
+    xray = false;
+    const xr = (bx, bz, s) => {
+      const box = v.cubeBox(bx, bz, s), o = v.heroOrigin(), my = o.y - 12;
+      if (v.heroKey() < box.key && o.x > box.x0 + 3 && o.x < box.x1 - 3 && my > box.y0 && my < box.y1) { v.xrayShapes(out, box.key + 8); xray = true; }
+    };
     for (const d of hatchesHere()) {
       v.socketShapes(out, d.x - ox, d.y - oz, 24, 'live', tick);
       if (d === nearHatch) { const p = spotScreen('solid', { x: d.x - ox, y: 0, z: d.y - oz }); label(out, 'E  ' + ROOMS[d.to].name, '#e8e4dc', p.x, p.y - 44); }
@@ -810,6 +824,7 @@ export async function boot() {
     if (core3.held) {
       const b = heldNow(), h = v.hero();
       v.cubeShapes(out, b.x - ox, b.y - oz, b.s, 'held', tick, core3.flash);
+      xr(b.x - ox, b.y - oz, b.s);
       v.sightShapes(out, h.x, h.y - 16, h.z, b.x - ox, b.y - oz, b.s);
       const tag = { fits: 'FITS', small: 'TOO SMALL', big: 'TOO BIG', aside: 'LINE IT UP', off: '' }[core3.fit];
       const p = spotScreen('solid', { x: b.x - ox, y: -b.s, z: b.y - oz });
@@ -817,10 +832,101 @@ export async function boot() {
     } else {
       const b = core3.block;
       v.cubeShapes(out, b.x - ox, b.y - oz, b.s, 'rest', tick, core3.flash);
-      if (core3.near) { const p = spotScreen('solid', { x: b.x - ox, y: -b.s, z: b.y - oz }); label(out, 'Q/R  LIFT', '#e8e4dc', p.x, p.y - 18); }
+      xr(b.x - ox, b.y - oz, b.s);
+      const p = spotScreen('solid', { x: b.x - ox, y: -b.s, z: b.y - oz });
+      if (core3.near) label(out, 'Q/R  LIFT', '#e8e4dc', p.x, p.y - 18);
+      else if (tags && Math.hypot(gh.x - b.x, gh.y - b.y) <= TAG_REACH + b.s / 2) label(out, 'CORE', '#3fe0ff', p.x, p.y - 30);
     }
   }
 
+  // ---------------------------------------------------------------- the objective marker and the name tags
+  // User: "I don't see the machine" ... "all". The thing the player must find or use next (game/goal.js) gets a
+  // small bobbing arrow over it, or an arrow at the screen edge when it is off screen. The things to take and the
+  // Tender get a name tag when the hero is near. None of it shows in a menu, a talk, the death frames or a turn;
+  // the descent draws no room at all. Reduced motion (the system setting, or ?motion=reduce): the arrow keeps still.
+  const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const still = () => q.get('motion') === 'reduce' || !!(motionQuery && motionQuery.matches);
+  const TAG_REACH = 64;              // px from the hero: a thing's name tag shows
+  const TENDER_TAG_REACH = 220;      // px: the Tender's tag, while talking to it is the goal
+  let xray = false;                  // this frame drew the hero over the core (views/solid.js xrayShapes)
+  const goalSeen = { kind: '', name: '', on: false, x: 0, y: 0, dir: 0, drawn: false };
+  const goalHidden = () => !full || !game || !cur || ui.blocking || !!talk || player.active || !!turn.spin
+    || !game.hero.alive || game.run.status !== 'playing';
+  // What is in the room now, in the spot coordinates of the view, for game/goal.js pickGoal.
+  function goalNow() {
+    if (!full || !game || !cur) return null;
+    const solid = cur === 'solid', ox = SOLID_PLANE.ox, oz = SOLID_PLANE.oz;
+    const spot = (x, y) => (solid ? { x: x - ox, y: 0, z: y - oz } : { x, y });
+    const foes = [];
+    for (const e of game.entities) if (e.alive && e.kind === 'enemy' && e.state !== 'death' && !e.guardian) foes.push(spot(e.x, e.y));
+    const gd = game.guardian, b = game.boss && game.boss.e, C = solid ? CORE() : null;
+    const cell = (c) => ({ x: (c.x + LENS_N / 2) * 8, y: (c.y + LENS_N / 2) * 8 });
+    return pickGoal({
+      view: cur, room: rooms[cur], progress: ctx.save.progress, abilities: ctx.save.abilities, swept: questWorld().swept,
+      foes, guardian: gd && gd.alive && gd.state !== 'death' ? spot(gd.x, gd.y) : null,
+      boss: b && b.alive && b.pose !== 'death' ? { x: b.x - ox, y: -24, z: b.y - oz } : null,
+      key: key && !keyT ? { x: key.x, y: key.y } : null,
+      doors: cur === 'side' ? DOORS[rooms.side] || NONE : NONE, angle: turn.angle,
+      ports: portsHere(), hero: views[cur].hero(),
+      lens: cur === 'plan' && lens.wires ? { pic: !!lens.pic, bay: cell(PLAN_LENS.bay), gap: cell(PLAN_LENS.gap) } : null,
+      core: solid ? {
+        kind: C.kind, done: coreSolved(), held: core3.held,
+        block: core3.block ? (core3.held ? null : { x: core3.block.x - ox, y: -core3.block.s, z: core3.block.y - oz }) : null,
+        socket: { x: C.socket.x - ox, y: 0, z: C.socket.y - oz },
+      } : null,
+      hatches: solid ? hatchesHere().map((d) => ({ ...spot(d.x, d.y), to: d.to })) : NONE,
+    });
+  }
+  // The arrow: a head and a stem, warm yellow with a dark line. dir 0..7 is the way it points (0 east, 2 south).
+  const ARROW = [[0, 0, -6, -5, -6, 5], [-11, -2, -5, -2, -5, 2, -11, 2]];
+  const MARK_RAMP = Object.freeze(['#0b0d14', '#ffd36b', '#ffd36b', '#ffd36b']);
+  const MARK_EM = Object.freeze({ color: '#ffd36b', k: 0.6 });
+  const MARK_MASK = Object.freeze(['outline', 'noglow']);
+  function arrowShapes(out, x, y, dir) {
+    const a = dir * Math.PI / 4, c = Math.round(Math.cos(a) * 1000) / 1000, s = Math.round(Math.sin(a) * 1000) / 1000;
+    for (const base of ARROW) {
+      const pts = [];
+      for (let i = 0; i < base.length; i += 2) pts.push(Math.round(base[i] * c - base[i + 1] * s), Math.round(base[i] * s + base[i + 1] * c));
+      out.push({ type: 'poly', x, y, pts, ramp: MARK_RAMP, step: 255, normalMode: 'flat', mask: MARK_MASK, material: 8, z: 4990, height: 60, emissive: MARK_EM, id: 'goalMark' });
+    }
+  }
+  function goalDraw(out) {
+    goalSeen.drawn = false;
+    const g = goalNow();
+    goalSeen.kind = g ? g.kind : ''; goalSeen.name = g ? g.name : '';
+    if (goalHidden()) return;
+    tagsDraw(out, g);
+    // At the goal the prompt takes the arrow's place (talk, lift).
+    if (!g || (g.kind === 'tender' && nearTender) || (g.kind === 'core' && core3.near)) return;
+    const cam = views[cur].camera, cx = Math.floor(cam.x), cy = Math.floor(cam.y);
+    const p = spotScreen(cur, g), tip = { x: p.x, y: p.y - markerLift(cur, g.kind) };
+    const m = markerPlace(tip, { x: cx, y: cy, w: W, h: H });
+    const bob = m.on && !still() ? Math.round(1.5 + 1.5 * Math.sin(tick / 9)) : 0;
+    arrowShapes(out, m.x, m.y - bob, m.dir);
+    goalSeen.on = m.on; goalSeen.x = m.x - cx; goalSeen.y = m.y - bob - cy; goalSeen.dir = m.dir; goalSeen.drawn = true;
+  }
+  // Name tags: an item or a print key near the hero, and the Tender from farther away while it is the goal.
+  function tagsDraw(out, g) {
+    const h = views[cur].hero(), p = ctx.save.progress;
+    const near = (s, r) => Math.hypot(h.x - s.x, h.y - s.y) <= r;
+    if (cur === 'side' || cur === 'plan') {
+      for (const id of Object.keys(QUEST.ITEMS)) {
+        const it = QUEST.ITEMS[id];
+        if (it.room === rooms[cur] && !p.items[id] && inView(it) && near(it, TAG_REACH)) tag(out, it.name, '#3fe0ff', it.x, it.y - 54, it.y + 4);
+      }
+      if (key && !keyT && near(key, TAG_REACH)) tag(out, key.name, '#7bff9a', key.x, key.y - (cur === 'side' ? 54 : 38), key.y + 6);
+    }
+    const T0 = QUEST.TENDER;
+    if (cur === 'side' && rooms.side === T0.room && g && g.kind === 'tender' && !nearTender && Math.abs(h.x - T0.x) <= TENDER_TAG_REACH) {
+      label(out, T0.name, '#ffb23d', T0.x, T0.y - 64);
+    }
+  }
+
+  // A name tag over a thing, or under it when over it would run into the HUD rows at the top of the screen.
+  const HUD_ROWS = 22;
+  function tag(out, text, color, x, above, below) {
+    label(out, text, color, x, above - Math.floor(views[cur].camera.y) < HUD_ROWS ? below : above);
+  }
   // A line of pixel text on a dark panel, centred on x. Kept inside the screen of the current camera.
   function label(out, text, color, x, y) {
     const cam = views[cur].camera;
@@ -927,6 +1033,7 @@ export async function boot() {
   function onRender(alpha) {
     if (paused) return;
     renderer.mark();                                           // buildMs counts the view's list building too
+    goalSeen.drawn = false; xray = false;
     if (full && (ui.fullscreen || cur === null)) { ui.draw(renderer, tick / 60); return; }
     if (player.active) player.draw(); else views[cur].draw(renderer, alpha);
   }
@@ -1062,7 +1169,9 @@ export async function boot() {
         block: core3.block ? (core3.held ? (({ x, y, s, depth }) => ({ x, y, s, depth }))(heldNow()) : { ...core3.block }) : null } : null,
       lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length } : null,
       turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,
-      tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
+      // The objective marker of the last frame: the goal (game/goal.js) and where the arrow was drawn, in frame px.
+      goal: full ? { ...goalSeen, now: goalNow() } : null, xray: full && cur === 'solid' ? xray : false,
+      tender: nearTender, talk: talk ?{ i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
       ...(full ? {
         ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
         run: game ? JSON.parse(JSON.stringify(game.run)) : null,
