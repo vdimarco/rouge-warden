@@ -142,7 +142,7 @@ The user's words: "games and portals, as well as higher quality backgrounds marb
 ## Floating portal frames in scenery worlds
 The user's words: "floating portal frames, you choose the categories".
 
-- A borrowed or older world can have no arcade machines, so it has no screens to carry games. Such a room is marked `"frames": true` in its `screens.json`, with an empty screen list. `frameRing(count, eye)` then makes one upright frame for each game, 2.5 m from the visitor, at eye height, with the first game straight ahead and the others 0.36 rad apart to the right. A room with few games has larger frames. A page holds 12 frames.
+- A borrowed or older world can have no arcade machines, so it has no screens to carry games. Such a room is marked `"frames": true` in its `screens.json`, with an empty screen list. `frameRing(count, eye)` then makes one upright frame for each game at eye height, the first straight ahead and the others to the right. The ring moves out from 2.5 m until the last frame's far edge is inside a portrait phone's view, and neighbours stay a width apart. A room with few games has larger frames. A page holds 8 frames.
 - A frame is the same portal quad as a machine screen: key art, live edge, hover flow, launch. Its name stays over it, because a frame has no cabinet to say what it is. It bobs a few centimetres. Reduced motion stops the bob.
 - No source was adapted for the frame layout. It is a plain arc of quads, drawn after the splats like the machine portals.
 - GTA is the first scenery room. Its world is the first brick hall from Marble, which the project already had. Its machines are at the walls and their screens were never measured, so the frame carries the game. A frame with the real 500,000-splat world is in `shots/frame-room.jpg`.
@@ -175,3 +175,9 @@ The visitor moves to a zone at once. There are no motes or sparks, the edge hold
 - The storefront doors were placed from point drawings and checked in one drawn frame of a 600,000-splat copy (`shots/alley.jpg`). A door can be a little off its shop front.
 - The 500,000 and 150,000-splat copies of the worlds are random picks, so they are softer than Marble's own small files.
 - The Atlas hall (5,000 credits) is no longer in the page. Its file is in the git history of this branch.
+
+## Screens measured from the splats, the console, the frame grid
+- Screens: in a GPU Chrome, the page's test handle `hit(x, y)` raycasts a pixel into the world (Spark's `SplatMesh` takes a `Raycaster`). Four points inside each screen's corners give a plane: its centre, the screen's right along the top and bottom edges, the normal as right × up, and the plane offset as the median along the normal, which drops points that hit the wall behind. The glass size comes from the pixel box. Points agree within about 2 cm. The ASCII room has 14 cabinets on its walls (one was measured twice, so 13 are used); the Lab has 9 monitors, and two thin strips were left out.
+- The Lab console stands 1.4 m back from the desk. At 0.95 m the world smears: the capture has little of that corner, as the bare shots of four spots showed.
+- Frame grid: the frames sit on a cylinder 2.2 m round the visitor. They shrink in 2% steps until the grid, with its names, fits the part of the view between the top bar and the name card (in tangents of half the vertical field of view). No source fit this; it is plain projection.
+- Look: the retro looks of `add-riftwalk-retro-look` (retro.js) draw every place, PS1 by default. A PS1 filter written in this change was dropped for them in the merge with main.

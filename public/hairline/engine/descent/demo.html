@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hairline descent demo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; background: #0b0d14; color: #e8e4dc; font: 12px monospace; }
+  #wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; }
+  canvas { width: 960px; height: 540px; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
+  #bar { display: flex; gap: 8px; align-items: center; width: 960px; }
+  #bar input[type=range] { flex: 1; }
+  select, button { font: inherit; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="480" height="270"></canvas>
+  <div id="bar">
+    <select id="route">
+      <option value="side,solid">side to solid (2 hops)</option>
+      <option value="side,plan">side to plan</option>
+      <option value="plan,solid">plan to solid</option>
+      <option value="solid,lattice">solid to lattice (look ahead with look=1)</option>
+      <option value="side,lattice">side to lattice (all)</option>
+      <option value="solid,side">solid to side (reverse)</option>
+    </select>
+    <button id="play">play</button>
+    <input id="t" type="range" min="0" max="1000" value="0">
+    <span id="info"></span>
+  </div>
+  <div id="note">Preview: canvas 2D fallback (not the game renderer). URL: ?t=0.5&amp;route=side,plan&amp;seed=1&amp;lead=1&amp;look=1&amp;gl=1 (lead=1 adds the hair lead-in; look=1 makes a route into the lattice a look ahead; gl=1 uses the game renderer and the lighting module).</div>
+</div>
+<script type="module">
+import { descent, createDescent } from './index.js';
+const q = new URLSearchParams(location.search);
+const cv = document.getElementById('c');
+const routeSel = document.getElementById('route');
+const slider = document.getElementById('t');
+const info = document.getElementById('info');
+let target = cv.getContext('2d');
+let usedGL = false, lighting = null;
+if (q.get('gl')) {
+  try {
+    const mod = await import('../render/index.js');
+    const gl = document.createElement('canvas'); gl.width = 480; gl.height = 270; gl.id = 'c';
+    cv.replaceWith(gl);
+    target = mod.createRenderer(gl, { test: true, palette: 'B1', quality: q.get('quality') || 'high' });
+    // The game draws the descent through the lighting module, so the preview does too (gl=1&light=0 turns it off).
+    if (q.get('light') !== '0') {
+      const lm = await import('../light/index.js');
+      lighting = lm.createLighting(target, { palette: 'B1', quality: q.get('quality') || 'high', auto: false });
+      target.setLighting(lighting);
+    }
+    await target.ready; window.__target = target;
+    usedGL = true;
+  } catch (e) { console.warn('render/ not ready, using 2D fallback', e); }
+}
+let route = (q.get('route') || 'side,solid');
+routeSel.value = route;
+let d, seed = Number(q.get('seed') || 1);
+// lead=1: the hair lead-in before the first hop (only on a route that goes down from the side view). lead=0: none.
+let lead = q.get('lead') === '1';
+// look=1: a route that ends in the lattice holds the vista and comes back (the look ahead).
+let look = q.get('look') === '1';
+let runH = null;
+function setup() { const [a, b] = routeSel.value.split(','); d = createDescent({ seed, from: a, to: b, leadIn: lead, lookAhead: look }); descent.configure({ seed, from: a, to: b, leadIn: lead, lookAhead: look }); runH = null; }
+function show(t) {
+  const fr = d.frame(t);
+  // One run for each route: a run empties the renderer's ramp table on its first frame only.
+  if (!runH) runH = descent.run(target, ...routeSel.value.split(','), { seed, leadIn: lead, lookAhead: look, lighting, draw: false, skippable: false });
+  runH.draw(t);
+  slider.value = Math.round(t * 1000);
+  info.textContent = 't=' + t.toFixed(3) + ' ' + fr.state.hop + ' ' + fr.state.nmPerPx.toFixed(3) + ' nm/px shapes=' + fr.shapes.length + (usedGL ? ' GL' : ' 2D');
+  return fr;
+}
+routeSel.onchange = () => { setup(); show(0); };
+slider.oninput = () => show(Number(slider.value) / 1000);
+let playing = false, t0 = 0;
+document.getElementById('play').onclick = () => { playing = !playing; t0 = performance.now() - Number(slider.value) / 1000 * d.duration * 1000; if (playing) tick(); };
+function tick() { if (!playing) return; const t = (performance.now() - t0) / 1000 / d.duration; if (t >= 1) { show(1); playing = false; return; } show(t); requestAnimationFrame(tick); }
+setup();
+show(Number(q.get('t') || 0));
+// Test hooks: step to any t without wall time.
+window.__descent = { show, frame: (t) => d.frame(t), setRoute(r) { routeSel.value = r; setup(); }, setSeed(s) { seed = s; setup(); }, setLead(on) { lead = !!on; setup(); }, setLook(on) { look = !!on; setup(); }, timeOfLook: (ph, x) => d.timeOfLook(ph, x),
+  timeOf: (i, u) => d.timeOf(i, u), canvas: () => document.getElementById('c'), usedGL: () => usedGL,
+  info: () => ({ duration: d.duration, hops: d.hops.map((h) => h.id), segments: d.segments, leadIn: d.leadIn, leadShare: d.leadShare }) };
+document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

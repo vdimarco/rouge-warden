@@ -1,0 +1,46 @@
+{
+  "name": "walk",
+  "ticks": 24,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "drive": "distance",
+  "stride": 22,
+  "blendIn": 4,
+  "note": "Distance-driven, 22 px per cycle. Each foot is planted for 12 of the 24 phase ticks (11 px of ground), so there is always a stance foot.",
+  "poses": {
+    "contactNear": {
+      "root": [0,2.4],
+      "bones": { "pelvis": -86, "spine": 5, "head": -4, "armNear": 96, "foreNear": -34, "weapon": -1, "armFar": 62, "foreFar": -24 },
+      "ik": { "legNear": [5.5,-2.6], "legFar": [-5.5,-2.6] }
+    },
+    "passNear": {
+      "root": [0,1.2],
+      "bones": { "pelvis": -86, "spine": 5, "head": -4, "armNear": 96, "foreNear": -34, "weapon": 2, "armFar": 62, "foreFar": -24 },
+      "ik": { "legNear": [0,-2.6], "legFar": [0.5,-5.6] }
+    },
+    "contactFar": {
+      "root": [0,2.4],
+      "bones": { "pelvis": -86, "spine": 5, "head": -4, "armNear": 96, "foreNear": -34, "weapon": 5, "armFar": 62, "foreFar": -24 },
+      "ik": { "legNear": [-5.5,-2.6], "legFar": [5.5,-2.6] }
+    },
+    "passFar": {
+      "root": [0,1.2],
+      "bones": { "pelvis": -86, "spine": 5, "head": -4, "armNear": 96, "foreNear": -34, "weapon": 2, "armFar": 62, "foreFar": -24 },
+      "ik": { "legNear": [0.5,-5.6], "legFar": [0,-2.6] }
+    }
+  },
+  "keys": [
+    { "t": 0, "pose": "contactNear" },
+    { "t": 6, "pose": "passNear", "ease": "LINEAR" },
+    { "t": 12, "pose": "contactFar", "ease": "LINEAR" },
+    { "t": 18, "pose": "passFar", "ease": "LINEAR" }
+  ],
+  "stance": [{"chain": "legNear", "from": 0, "to": 12},{"chain": "legFar", "from": 12, "to": 24}],
+  "events": [
+    { "t": 0, "type": "FOOTSTEP", "foot": 1, "heavy": true },
+    { "t": 12, "type": "FOOTSTEP", "foot": 0, "heavy": true },
+    { "t": 0, "type": "SHAKE", "trauma": 0.04 },
+    { "t": 12, "type": "SHAKE", "trauma": 0.04 }
+  ]
+}

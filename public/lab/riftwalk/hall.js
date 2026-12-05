@@ -11,11 +11,11 @@ export const GROW = 1.08;      // a portal covers a little more than the measure
 // array in public/index.html, so a game added to a row there cannot be missed here.
 export const GROUPS = [
   { id: 'cottage', label: 'Cottage', color: '#ffcf4a', games: ['plungerd', 'drain', 'brawl', 'wild', 'fish', 'vr', 'pingpong', 'lake-brawl'] },
-  { id: 'action', label: 'Action', color: '#ff2a2a', games: ['olympus', 'crimson', 'tidebreak', 'moonwell', 'primordia', 'river-rush', 'ahead-of-the-light', 'light-years-home', 'first-breath', 'frostwing', 'ember-drift', 'ember-tide'] },
+  { id: 'action', label: 'Action', color: '#ff2a2a', games: ['olympus', 'crimson', 'tidebreak', 'moonwell', 'primordia', 'river-rush', 'ahead-of-the-light', 'light-years-home', 'first-breath', 'frostwing', 'ember-drift', 'ember-tide', 'neon-revenant', 'hairline'] },
   { id: 'ascii', label: 'ASCII Scenes', color: '#d2f584', games: ['ascii-front', 'battle-tanks'] },
   { id: 'strategy', label: 'Strategy', color: '#f0c56a', games: ['breakthrough', 'follow-suit', 'silent-depth'] },
   { id: 'gta', label: 'GTA', color: '#f2c14e', games: ['gta'] },
-  { id: 'lab', label: 'Lab', color: '#f0b848', games: ['lab', 'worlds', 'neon', 'echo', 'tellme', 'plunge', 'creek', 'tilt', 'rules', 'afterlight', 'last-light', 'lighthouse-keeper', 'echoes-under-ice', 'last-train-home', 'firefly-courier', 'mirage-runner', 'orbital-gardener', 'eleven-wells', 'ledger', 'riftwalk', 'splat-isle'] },
+  { id: 'lab', label: 'Lab', color: '#f0b848', games: ['lab', 'worlds', 'neon', 'echo', 'tellme', 'plunge', 'creek', 'tilt', 'rules', 'afterlight', 'last-light', 'lighthouse-keeper', 'echoes-under-ice', 'last-train-home', 'firefly-courier', 'mirage-runner', 'orbital-gardener', 'eleven-wells', 'ledger', 'riftwalk', 'splat-isle', 'gloam-downs', 'neon-stack', 'stacko', 'misdeal'] },
 ];
 // The hall does not offer a portal to itself.
 export const SELF = 'riftwalk';
@@ -29,6 +29,13 @@ export const ZONES = [
   { id: 'strategy', label: 'Strategy', color: '#35c8ff', groups: ['strategy'] },
   { id: 'gta', label: 'GTA', color: '#c06bff', groups: ['gta'] },
   { id: 'lab', label: 'Lab', color: '#4f8dff', groups: ['lab'] },
+];
+
+// Private worlds: a door on the alley that is not a collection of games. Its world's files are sealed with a password
+// (qa/lab/riftwalk-seal.mjs), and its door asks for the password before it opens. They are not on the zone buttons
+// and not in the list of links. The page adds them after the zones, so a private world's index is ZONES.length + k.
+export const PRIVATE = [
+  { id: 'home', label: 'Home', color: '#ffd9a0', groups: [], locked: true },
 ];
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -78,19 +85,74 @@ export function ringPlace(ring) {
 // A room is a small world of its own for one zone, with machines around the point the visitor stands on. Its machines
 // take games in order, clockwise: the first game is on the front machine, the next one is to its right, and so on round.
 export function roomSeats(screens) {
+  if (!screens.length) return [];   // a world with no machines (a private world)
+  // Measured screens and frame grids carry their own order.
+  if (screens.every(s => Number.isInteger(s.seat))) return screens.map((s, i) => ({ i, seat: s.seat })).sort((a, b) => a.seat - b.seat).map(e => e.i);
   const turn = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   const front = screens.reduce((best, p) => Math.abs(wrap(p.heading)) < Math.abs(wrap(best.heading)) ? p : best, screens[0]).heading;
   return screens.map((p, i) => ({ i, at: turn(p.heading - front) })).sort((a, b) => a.at - b.at).map(e => e.i);
 }
 // A scenery room has no machines of its own, so its games hang in the air as portal frames: one frame for each game,
-// in a ring round the visitor at eye level, each turned to face them. The first frame is straight ahead and the others
-// follow to the right. A room with a few games has larger frames. No room shows more than FRAMES.most frames at once.
-export const FRAMES = { most: 8, radius: 2.5, step: 0.36, width: 0.62, height: 0.82 };
-export function frameRing(count, eye = 1.4) {
-  const n = Math.max(0, Math.min(FRAMES.most, count)), grow = n <= 1 ? 1.5 : n <= 3 ? 1.25 : 1, out = [];
+// close round the visitor on a curved wall in a grid, each column turned to face them. The whole grid fits in one
+// view: four columns on a wide screen, two on a tall one, and the frames shrink until it fits between the bars at the
+// top and the bottom of the page. A room with a few games has larger frames. No room shows more than FRAMES.most at once.
+// The grid reads like a page: left to right, then the next row down. seat holds that order.
+// A tall screen (a phone held upright) shows two columns of three: fewer, larger frames to a page.
+export const FRAMES = { most: 8, tall: 6, radius: 2.2, width: 0.62, height: 0.82, gap: 0.12 };
+// The part of the view the grid may use, in tangents of half the vertical field of view: the bars at the top and the
+// bottom of the page cover the rest (the named card and the keys are about a quarter of the height at the bottom).
+// On a tall screen the bars take a smaller share of the height.
+export const BAND = { top: 0.7, bottom: -0.5, side: 0.86 }, TALL_BAND = { top: 0.68, bottom: -0.54, side: 0.86 };
+export const framesPerPage = view => (view && view.aspect < 1 ? FRAMES.tall : FRAMES.most);
+export function frameGrid(count, eye = 1.4, view = { aspect: 16 / 9, fov: 62 }) {
+  const tall = view.aspect < 1, band = tall ? TALL_BAND : BAND, gap = tall ? 0.07 : FRAMES.gap;
+  const n = Math.max(0, Math.min(framesPerPage(view), count)), out = []; if (!n) return out;
+  const cols = Math.min(n, tall ? 2 : 4), rows = Math.ceil(n / cols), R = FRAMES.radius;
+  const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(band.side * T * view.aspect);
+  // The label over a frame is 1.5 frame widths wide and a sixth of that high.
+  const label = s => FRAMES.width * s * 1.5 / 6 + 0.03;
+  const fits = s => {
+    const w = FRAMES.width * s * GROW, h = FRAMES.height * s * GROW, step = (w + gap) / R, span = (cols - 1) * step / 2 + Math.atan(w / 2 / R);
+    const tallness = rows * (h + label(s)) + (rows - 1) * gap, depth = R * Math.cos(span);
+    return span <= half && tallness <= (band.top - band.bottom) * T * depth;
+  };
+  let s = n <= 1 ? 1.6 : n <= 3 ? 1.4 : 1.3; while (s > 0.2 && !fits(s)) s -= 0.02;
+  const width = FRAMES.width * s, height = FRAMES.height * s, w = width * GROW, h = height * GROW, step = (w + gap) / R;
+  const pitch = h + label(s) + gap, middle = eye + (band.top + band.bottom) / 2 * T * R - label(s) / 2;
   for (let k = 0; k < n; k++) {
-    const heading = wrap(k * FRAMES.step * (n <= 3 ? 1.35 : 1)), d = direction(heading);
-    out.push({ frame: true, heading, distance: FRAMES.radius, centre: [d.x * FRAMES.radius, eye + 0.05, d.z * FRAMES.radius], right: [-d.z, 0, d.x], up: [0, 1, 0], normal: [-d.x, 0, -d.z], width: FRAMES.width * grow, height: FRAMES.height * grow });
+    const row = Math.floor(k / cols), inRow = Math.min(cols, n - row * cols), col = k - row * cols;
+    const heading = wrap((col - (inRow - 1) / 2) * step), d = direction(heading), y = middle + ((rows - 1) / 2 - row) * pitch;
+    out.push({ frame: true, seat: k, heading, distance: R, centre: [d.x * R, y, d.z * R], right: [-d.z, 0, d.x], up: [0, 1, 0], normal: [-d.x, 0, -d.z], width, height });
+  }
+  return out;
+}
+// The old name: a single row was the first layout.
+export const frameRing = frameGrid;
+
+// A world with no machines of its own can have cabinets built into it (the Cottage meadow, the Action temple, the
+// Great Wall, the diner): arcade cabinets in a curve before the visitor, each turned to face them, with a game on its
+// screen. CABINET holds the cabinet's size in metres and where its screen sits on it (the screen leans back by `lean`
+// radians). The curve's radius is the smallest from `radius` up to `most` (or `wide` on a screen wider than tall) at
+// which the whole row, to its front corners, fits the view across; every cabinet is then in view at once. A row that
+// cannot fit at all (a phone held upright) stands close, at `near`, so each cabinet is as big as it can be, and the
+// arrows turn along it. A world can change these, and the number of cabinets a page and where the row is centred, in
+// its screens.json (hall.cabinets: { perPage, radius, most, wide, near, centre: [x, z], turn }). turn (radians) swings
+// the whole row round its centre, so a row can stand against a side wall; the visitor arrives facing it.
+export const CABINET = { width: 0.56, depth: 0.55, height: 1.78, gap: 0.16, perPage: 8, screen: { y: 1.36, z: 0.12, width: 0.44, height: 0.34, lean: 0.2 }, radius: 3.2, most: 4.2, wide: 4.8, near: 2.5 };
+export const cabinetOptions = (o = {}) => ({ ...CABINET, ...(o && typeof o === 'object' ? o : {}) });
+export function cabinetArc(count, view = { aspect: 16 / 9, fov: 62 }, options = {}) {
+  const o = cabinetOptions(options), n = Math.max(0, count), out = []; if (!n) return out;
+  const T = Math.tan(view.fov * Math.PI / 360), half = Math.atan(BAND.side * T * view.aspect), w = o.width, most = view.aspect < 1 ? o.most : o.wide;
+  const span = R => (n - 1) * (w + o.gap) / R / 2 + Math.atan(w / 2 / (R - o.depth / 2));
+  let R = o.radius; if (span(most) > half) R = o.near; else while (span(R) > half) R += 0.05;
+  const step = (w + o.gap) / R, s = o.screen, cl = Math.cos(s.lean), sl = Math.sin(s.lean), c = o.centre || [0, 0];
+  for (let k = 0; k < n; k++) {
+    const heading = wrap((o.turn || 0) + (k - (n - 1) / 2) * step), d = direction(heading), toward = [-d.x, 0, -d.z], right = [-d.z, 0, d.x];
+    const base = [c[0] + d.x * R, 0, c[1] + d.z * R], front = s.z;   // the screen sits `front` metres toward the visitor from the cabinet's middle
+    const centre = [base[0] + toward[0] * front, s.y, base[2] + toward[2] * front];
+    // Leaning back: the screen's normal tilts up, and its up tilts away from the visitor.
+    const normal = [toward[0] * cl, sl, toward[2] * cl], up = [-toward[0] * sl, cl, -toward[2] * sl];
+    out.push({ cabinet: { at: base, heading }, seat: k, heading, distance: R - front, centre, right, up, normal, width: s.width, height: s.height });
   }
   return out;
 }
@@ -109,6 +171,29 @@ export function exitRing(screens, radius = 0.55) {
   });
   const d = direction(heading);
   return { ring: true, heading, distance, centre: [d.x * distance, 1.45, d.z * distance], right: [-d.z, 0, d.x], up: [0, 1, 0], normal: [-d.x, 0, -d.z], width: radius * 2, height: radius * 2 };
+}
+// A world with floors (a house) is walked on boxes in place of a disc. Each box is { x: [a, b], z: [a, b], y } with
+// one floor height, or with y: [at z a, at z b] for a slope along z (stairs). The floor height of a box at a point:
+export function floorAt(box, at) {
+  if (!Array.isArray(box.y)) return box.y;
+  const t = Math.max(0, Math.min(1, (at.z - box.z[0]) / (box.z[1] - box.z[0]))); return box.y[0] + (box.y[1] - box.y[0]) * t;
+}
+// One walk step on the floors: the step ends in the nearest box whose floor at that point is within STEP_UP of the
+// floor the visitor stands on, so a visitor goes down the stairs but never drops through a floor to the room below.
+// Only the boxes the visitor stands in, and the boxes that overlap them, count: two rooms connect only through a box
+// that overlaps both (a doorway), so even a long step cannot pass through a wall. The answer has the floor height as y.
+export const STEP_UP = 0.45;
+const inBox = (p, b, e = 1e-6) => p.x >= b.x[0] - e && p.x <= b.x[1] + e && p.z >= b.z[0] - e && p.z <= b.z[1] + e;
+const overlap = (a, b) => a.x[0] < b.x[1] && b.x[0] < a.x[1] && a.z[0] < b.z[1] && b.z[0] < a.z[1];
+export function walkFloors(from, to, floors) {
+  const here = floors.filter(b => inBox(from, b) && Math.abs(floorAt(b, from) - from.y) <= STEP_UP);
+  const near = here.length ? floors.filter(b => here.includes(b) || here.some(h => overlap(h, b))) : floors;
+  let best = null, least = Infinity;
+  for (const b of near) {
+    const p = clampBox(to, b), y = floorAt(b, p); if (Math.abs(y - from.y) > STEP_UP) continue;
+    const d = Math.hypot(p.x - to.x, p.z - to.z); if (d < least - 1e-9) { least = d; best = { x: p.x, z: p.z, y }; }
+  }
+  return best || { x: from.x, z: from.z, y: from.y };
 }
 // One walk step inside a room: the visitor stays within `reach` metres of the room's middle.
 export function walkRoom(to, reach = 1) { const r = Math.hypot(to.x, to.z); return r <= reach ? to : { x: to.x / r * reach, z: to.z / r * reach }; }

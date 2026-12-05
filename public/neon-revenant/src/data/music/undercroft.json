@@ -1,0 +1,31 @@
+{
+  "id": "undercroft",
+  "version": 1,
+  "title": "Undercroft",
+  "bpm": 100,
+  "root": 36,
+  "scale": [0, 1, 3, 5, 7, 8, 10],
+  "steps": 16,
+  "barsPerPhrase": 4,
+  "progression": [0, 0, 1, 6],
+  "phrases": 2,
+  "order": [0, 1, 0, 1],
+  "generator": { "arpRest": 0.3 },
+  "rhythms": {
+    "bass": ["x.....x...x.....", "x..x......x...x.", "x.......x..x...."],
+    "sparse": ["x...........x...", "....x.........x.", "x.......x......."]
+  },
+  "patches": {
+    "bass": { "wave": "sawtooth", "octave": 0, "cutoffLo": 140, "cutoffHi": 900, "envAmount": 2.2, "q": 9, "decay": 0.22, "gain": 0.44 },
+    "arp": { "wave": "square", "octave": 2, "cutoff": 1900, "decay": 0.12, "detune": 9, "gain": 0.11 },
+    "pad": { "octave": 1, "ratio": 1.5, "index": 1.8, "cutoff": 1400, "gain": 0.095 }
+  },
+  "layers": {
+    "explore": { "pad": 1, "bass": 0.7, "arp": 0.35, "kick": 0, "snare": 0, "hat": 0.2, "sweep": 0.3 }
+  },
+  "boss": {
+    "progression": [0, 1, 0, 6],
+    "bass": [0, null, null, 0, null, null, 0, null, 0, null, null, 0, null, 1, null, -1],
+    "arp": [7, null, 8, 7, null, 11, null, 7, 7, null, 8, 7, null, 12, 11, 8]
+  }
+}

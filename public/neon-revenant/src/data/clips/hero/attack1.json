@@ -1,0 +1,31 @@
+{
+  "name": "attack1", "ticks": 18, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Sword 1: startup 5, active 4, recovery 9 (SYNTHESIS 4). refs/motion slash frames 1 (ready), 3 (wind-up, blade over the shoulder, weight back), 4 and 5 (deep lunge, blade level), 7 (recover). Zero in-betweens from wind-up to contact (STEP).",
+  "poses": {
+    "ready": { "root": [0, 1], "bones": { "armNear": 70, "foreNear": -40, "weapon": 10, "armFar": 100, "foreFar": -30 },
+      "ik": { "legNear": [4, 0], "legFar": [-3.5, 0] } },
+    "windup": { "root": [-3, 3.5], "bones": { "pelvis": -104, "spine": -6, "head": 10, "armNear": -100, "foreNear": -20, "weapon": -150, "armFar": -112, "foreFar": -40 },
+      "ik": { "legNear": [6, 0], "legFar": [-7, 0] } },
+    "contact": { "root": [5, 5.5], "bones": { "pelvis": -56, "spine": 4, "head": -22, "armNear": 6, "foreNear": -4, "weapon": 6, "armFar": 132, "foreFar": -24 },
+      "ik": { "legNear": [12, 0], "legFar": [-8, 0] } },
+    "recover": { "root": [1.5, 1.6], "bones": { "pelvis": -80, "head": -6, "armNear": 52, "foreNear": -22, "weapon": 30, "armFar": 108, "foreFar": -24 },
+      "ik": { "legNear": [6, 0], "legFar": [-4, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "ready" },
+    { "t": 2, "pose": "windup", "ease": "OUT", "hold": 3 },
+    { "t": 5, "pose": "contact", "ease": "STEP", "hold": 4 },
+    { "t": 14, "pose": "recover", "ease": "IN_OUT" }
+  ],
+  "boxes": [ { "bone": "pelvis", "x": -4, "y": 0, "w": 16, "h": 28 } ],
+  "events": [
+    { "t": 1, "type": "SFX", "sound": "saber_swing_1" },
+    { "t": 5, "type": "HIT_OPEN", "box": 0 },
+    { "t": 5, "type": "VFX", "vfx": "slashArc", "bone": "weapon", "from": -150, "to": 6 },
+    { "t": 5, "type": "IMPULSE", "vx": 60, "vy": 0 },
+    { "t": 9, "type": "HIT_CLOSE" },
+    { "t": 9, "type": "CANCEL_OPEN", "mask": ["ROLL", "PARRY"] },
+    { "t": 11, "type": "CANCEL_OPEN", "mask": ["ATTACK", "JUMP", "SKILL"] },
+    { "t": 15, "type": "CANCEL_OPEN", "mask": "MOVE" }
+  ]
+}

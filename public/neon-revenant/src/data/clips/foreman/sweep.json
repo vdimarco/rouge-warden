@@ -1,0 +1,13 @@
+{
+  "name": "sweep",
+  "ticks": 36,
+  "loop": false,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"coil":{"root":[-5,9],"bones":{"torso":-14,"head":10,"armFar":150,"foreFar":-30,"armNear":160,"foreNear":-40,"boom":184,"jib":40,"claw":60},"ik":{"legNear":[-24,-6],"legFar":[22,-6]}},"through":{"root":[6,10],"bones":{"torso":34,"head":-24,"armFar":40,"foreFar":-10,"armNear":60,"foreNear":-20,"boom":52,"jib":40,"claw":50},"ik":{"legNear":[-26,-6],"legFar":[26,-6]},"length":{"boom":1.2}},"rest":{"root":[2,4],"bones":{"torso":16,"head":-8,"armFar":74,"foreFar":24,"armNear":112,"foreNear":-28,"boom":10,"jib":90,"claw":90},"ik":{"legNear":[-19,-6],"legFar":[20,-6]}}},
+  "keys": [
+    {"t":0,"pose":"coil","hold":1},
+    {"t":4,"pose":"through","ease":"OUT","hold":14},
+    {"t":35,"pose":"rest","ease":"IN_OUT"}
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "sentry_drone",
+  "name": "Sentry Drone",
+  "type": "drone",
+  "slot": "skill",
+  "note": "Lane LOOT. A small ally drone hovers at the hero's shoulder for lifeTime s and shoots the nearest enemy in sight within range every fireEvery s (hitscan, the real collision stops it). One at a time: a second cast refreshes it.",
+  "energyCost": 2,
+  "cooldown": 14,
+  "lifeTime": 11,
+  "fireEvery": 0.5,
+  "range": 170,
+  "ramp": "neon_green",
+  "sound": "sentry_fire",
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 9, "kind": "projectile", "knockX": 70, "knockY": 20, "breach": 12, "flags": ["PROJECTILE"], "boxes": [] }
+  ]
+}

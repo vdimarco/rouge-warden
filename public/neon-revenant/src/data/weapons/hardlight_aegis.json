@@ -1,0 +1,17 @@
+{
+  "id": "hardlight_aegis",
+  "name": "Hardlight Aegis",
+  "type": "aegis",
+  "slot": "skill",
+  "note": "Lane ARSENAL. Raises a pane of hard light in front of the hero for time s and bashes what is right in front ('bash' attack). While it is up, every hit from the front is blocked (not unblockables), and a melee attacker that hits it is staggered for counterStun ticks. Turning round turns the pane round.",
+  "lore": "Projected from a riot visor. The light is solid for exactly as long as the battery believes it is.",
+  "energyCost": 1,
+  "cooldown": 8,
+  "time": 2.5,
+  "counterStun": 45,
+  "ramp": "hud_blue",
+  "sound": "aegis_up",
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 12, "kind": "heavy", "knockX": 240, "knockY": 90, "breach": 50, "stun": 40, "flags": ["GUARD_BREAK"], "boxes": [] }
+  ]
+}

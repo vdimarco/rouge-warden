@@ -1,0 +1,30 @@
+{
+  "schema": "hairline.rig/1",
+  "id": "probe_side",
+  "role": "hero",
+  "view": "side",
+  "axes": "y up",
+  "palette": { "OUT": "#1a1220", "SHELL_L": "#f2e6d0", "SHELL_M": "#c9b79a", "SHELL_D": "#6e5f52", "VISOR": "#5ff3ff" },
+  "bones": [
+    { "id": "root", "parent": null, "pos": [0, 0], "len": 0 },
+    { "id": "torso", "parent": "root", "pos": [0, 4], "len": 7 },
+    { "id": "head", "parent": "torso", "pos": [0, 7], "len": 8 },
+    { "id": "armL", "parent": "torso", "pos": [3, 5], "len": 3, "lim": [-170, 170] }
+  ],
+  "parts": [
+    { "id": "torso", "bone": "torso", "prim": { "t": "rbox", "size": [11, 7], "r": 1.5 }, "at": [0, 3], "z": 6, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "edge", "px": 1 } },
+    { "id": "head", "bone": "head", "prim": { "t": "rbox", "size": [12, 8], "r": 2 }, "at": [0, 4], "z": 10, "mat": { "ramp": ["SHELL_D", "SHELL_M", "SHELL_L"] }, "bevel": { "mode": "edge", "px": 1 } },
+    { "id": "visor", "bone": "head", "prim": { "t": "rbox", "size": [6, 2], "r": 0.5 }, "at": [2.5, 4], "z": 12, "mat": { "ramp": ["VISOR"] }, "bevel": { "mode": "flat" }, "emissive": { "slot": "VISOR", "k": 1 } },
+    { "id": "arm", "bone": "armL", "prim": { "t": "capsule", "a": [0, 0], "b": [3, 0], "r": 1 }, "z": 16, "mat": { "ramp": ["SHELL_M", "SHELL_L"] }, "bevel": { "mode": "sdf", "px": 1 } }
+  ],
+  "chains": [],
+  "boxes": { "hurt": [], "hit": [] },
+  "clips": [
+    { "id": "idle", "frames": 12, "fps": 12, "loop": true, "events": [{ "f": 6, "e": "mid" }],
+      "keys": [ { "f": 0, "b": { "armL": 0, "torso": 0 } }, { "f": 6, "b": { "armL": 20, "torso": 4 } }, { "f": 12, "b": { "armL": 0, "torso": 0 } } ] },
+    { "id": "bad_loop", "frames": 12, "fps": 12, "loop": true,
+      "keys": [ { "f": 0, "b": { "armL": 0 } }, { "f": 6, "b": { "armL": 10 } }, { "f": 12, "b": { "armL": 3 } } ] },
+    { "id": "swing", "frames": 8, "fps": 30, "loop": false,
+      "keys": [ { "f": 0, "b": { "armL": 0 } }, { "f": 8, "b": { "armL": 90 } } ] }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+ "id": "bz_entrance_01",
+ "biome": "bazaar",
+ "type": "entrance",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "#............................#",
+  "#BBBBBBB...............BBBBBB#",
+  "#BBBLBBB...............BBBBBB#",
+  "#cBBBBBB...............BBBBBB#",
+  "###H##BB...............BBBBBB#",
+  "#BBHBBBB........L......BBLBBB#",
+  "#BBHBBBB...............BBBBBB#",
+  "#BBHBBBB...............BBBBBP#",
+  "#BBHBB======.......###H#######",
+  "#BBHBBBB..L...........HBBBBBB#",
+  "#BBHBBBB..............HBBBBBB#",
+  "#BBHBBBB..............HBBBBBB#",
+  "#BBHBLBB.........L....HBBBLBB#",
+  "#BBHBBBB######........HBBBBBB#",
+  "#PBHBBBB######........HBBBBBB#",
+  "##############################",
+  "##############################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 28, "y": 7, "side": "R", "role": "forward" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 1, "y": 3, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 5, "y": 12, "colour": "neon_magenta", "radius": 96 },
+  { "x": 10, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 4, "y": 2, "colour": "neon_magenta", "radius": 96 },
+  { "x": 17, "y": 12, "colour": "neon_purple", "radius": 96 },
+  { "x": 16, "y": 5, "colour": "neon_purple", "radius": 96 },
+  { "x": 26, "y": 12, "colour": "neon_cyan", "radius": 96 },
+  { "x": 25, "y": 5, "colour": "neon_cyan", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 12, "y": 1, "w": 10, "h": 7, "tag": "view" }
+ ]
+}

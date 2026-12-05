@@ -1,0 +1,18 @@
+{
+  "name": "ladder", "ticks": 24, "loop": true, "poseRate": 12, "angleUnit": "deg", "blendIn": 3,
+  "note": "Ladder climb, side view, the ladder at the entity x. Hands and feet alternate on rungs 8 px apart (IK). One cycle = 16 px of climb at PLAYER.ladderSpeed 80 px/s is 12 ticks, so the game should scale the clip's time by 2, or scrub stateTime by distance; when the hero stops on the ladder, hold the current tick.",
+  "poses": {
+    "a": { "root": [-2.5, 0.8], "bones": { "pelvis": -84, "head": -18, "weapon": -96 },
+      "ik": { "armNear": [3.5, -26], "armFar": [3.5, -18], "legNear": [1.5, -8], "legFar": [1.5, 0] } },
+    "b": { "root": [-2.5, 0.8], "bones": { "pelvis": -84, "head": -18, "weapon": -92 },
+      "ik": { "armNear": [3.5, -18], "armFar": [3.5, -26], "legNear": [1.5, 0], "legFar": [1.5, -8] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "a", "hold": 5, "ease": "IN_OUT" },
+    { "t": 12, "pose": "b", "hold": 5, "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 0, "type": "FOOTSTEP", "foot": 1 },
+    { "t": 12, "type": "FOOTSTEP", "foot": 0 }
+  ]
+}
