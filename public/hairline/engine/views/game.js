@@ -29,12 +29,12 @@ import { PLAN_LENS, SOLID_CORES, SOLID_HATCHES } from '../content/rooms.js';
 import { canGrab, angleOf, heldBlock, fitOf, tileBlocked } from '../content/scale.js';
 import { parseRoom } from '../phys/index.js';
 import { setSolidLook } from '../descent/world.js';
-import { makeWires, frameAt, keepView, layView, powerOf, hasSide, LENS_N } from '../content/lens.js';
+import { makeWires, frameAt, keepView, layView, powerOf, hasSide, layResult, LENS_N } from '../content/lens.js';
 import { turnHero, nextAngle, VIEW_NAMES, spinFaces, spinX, spinPhi, TURN_TICKS } from '../content/turn.js';
 import { createGame, inputFromCore, createBot } from '../game/index.js';
 import {
   createUI, createSave as createSaveV2, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice,
-  hudStateFrom, recordRun, CODEX, isUnverified, TIER_OF_VIEW,
+  hudStateFrom, recordRun, CODEX, isUnverified, TIER_OF_VIEW, bindLabel, withKey,
 } from '../ui/index.js';
 import { attachMenuPointer, framePoint } from '../ui/pointer.js';
 import { createAudio } from '../audio/index.js';
@@ -46,6 +46,8 @@ const MSG_TICKS = 150;          // how long a message stays (2.5 s)
 const PORT_COOLDOWN = 20;       // ticks after an arrival before a port takes a press again
 const KEY_HOLD = 50;            // ticks between taking a print key and the start of its descent (AUDIT A8)
 const CARD_TICKS = 120;         // the name of a side room shows this long after entering it
+const RESET_HOLD = 60;          // round 16: ticks the lens key is held for the wiring to go back to its start (1 s)
+const HOLD_SHOWN = 12;          // ticks of a hold before the prompt shows the reset filling
 
 // ---------------------------------------------------------------- the slice: who stands where
 // Side and plan: world px of the room. Solid: the game runs on the deck as a plan room of 100 x 440 px
@@ -120,7 +122,13 @@ export async function boot() {
   const spinBuf = [];
   // Round 14: the lens of the plan room (content/lens.js). wires: the wiring of the room now; pic: the kept view or
   // null; contact: port P2 has power; flash: the shutter (1 to 0).
-  const lens = { wires: null, live: null, contact: false, pic: null, flash: 0, shapes: [] };
+  // Round 16: hold: ticks the lens key is held (-1: the reset is done, wait for the key to go up); used: the hero
+  // has laid a view (the relic card goes).
+  const lens = { wires: null, live: null, contact: false, pic: null, flash: 0, shapes: [], hold: 0 };
+  // Round 16 (user: "How do I lay wire? It's not clear"): the input the player used last ('keys', 'pad' or 'touch'),
+  // for the names of the controls on screen (ui/input.js bindLabel). And the card of a relic just taken: its line
+  // stays until the hero first uses the relic (game/quests.js RELICS: use, view).
+  let device = 'keys', relicCard = null;
   // Round 15: the core of the solid room (content/scale.js). block: where it lies (game px of the floor plane),
   // or null when the stack holds it. angle: kept while it is held. fit: how the held block sits on the socket.
   const core3 = { block: null, held: false, angle: 0, fit: 'off', at: { x: 0, y: 0, s: 0, depth: 0 }, flash: 0 };
@@ -170,7 +178,10 @@ export async function boot() {
   const actors = full ? createActors() : null;
   // BIBLE section 18: an entry with an unverified fact stays hidden until it is verified.
   const ui = full ? createUI({ save: store, entries: CODEX.filter((e) => !isUnverified(e)) }) : null;
-  const touch = full ? createTouchControls({ mode: q.get('touch') || store.data.settings.touch, extra: true }) : null;
+  const touch = full ? createTouchControls({ mode: q.get('touch') || store.data.settings.touch, extra: true, onChange: (st) => {
+    for (const k in st) if (st[k] === true || (typeof st[k] === 'number' && st[k] !== 0)) { device = 'touch'; return; }
+  } }) : null;
+  if (full && touch.visible) device = 'touch';
   const pad = full ? createGamepad({ bindings: store.data.settings.bindings }) : null;
   const feed = full ? createInputFeed() : null;
   const audio = full ? createAudio({ strict: test, volume: { master: store.data.settings.volume / 10 } }).attach(window) : null;
@@ -272,6 +283,8 @@ export async function boot() {
     const p = ctx.save.progress;
     hudState.level = QUEST.levelOf(p.xp); hudState.xpPart = QUEST.levelPart(p.xp);
     hudState.quest = QUEST.trackLine(p, questWorld());
+    // Round 16: the view the lens holds, as a small picture on the HUD (ui/hud.js).
+    hudState.kept = cur === 'plan' && lens.pic ? lens.pic.join('') : '';
   }
 
   // ---------------------------------------------------------------- round 12: quests, relics, levels
@@ -297,8 +310,21 @@ export async function boot() {
   }
   function gainRelic(id) {
     ui.banner('RELIC: ' + QUEST.RELICS[id].name, '#ffb23d', QUEST.RELICS[id].name);
+    // Round 16: a relic with a control shows its line on a card until its first use.
+    if (QUEST.RELICS[id].use) relicCard = { id };
+    if (QUEST.RELICS[id].codex && ui.unlock(QUEST.RELICS[id].codex)) codexNew++;
     core.events.emit('relic', { id });
   }
+  // Round 16: the name of the control of an action, for the input the player used last (never a fixed key name).
+  // touchWord: the word on the touch button. The plan room's TURN button says LENS.
+  const keyOf = (action, touchWord) => (full ? bindLabel(store.data.settings.bindings, action, device, touchWord) : '');
+  const lensKey = () => keyOf('turn', 'LENS');
+  // The card's text now: the line with the control's name in it.
+  const cardText = (c) => { const R = QUEST.RELICS[c.id]; return withKey(R.line, keyOf(R.use, R.touch)); };
+  // The card shows where its control works: the relic's view (a side room only when it turns).
+  const cardHere = (c) => QUEST.RELICS[c.id].view === cur && (cur !== 'side' || !!(ROOMS[rooms.side] && ROOMS[rooms.side].turn));
+  // The hero used a relic's control where it works: its card goes.
+  function relicUsed(id) { if (relicCard && relicCard.id === id) relicCard = null; }
   // XP of this tick's kills into the progress. A new level: more Integrity, a stronger bolt, full health.
   function stepXp() {
     const r = game.run;
@@ -390,7 +416,7 @@ export async function boot() {
   // ---------------------------------------------------------------- ports, caches, messages
   // Round 14: a port with `power` needs power from the wiring of its room in full play (content/lens.js).
   const portState = (port) => (port.needs && !ctx.save.abilities[port.needs] ? 'locked'
-    : port.power && full && cur === 'plan' && !lens.contact ? 'dark' : 'open');
+    : noPower(port) ? 'dark' : 'open');
   // The side view's ports stand in the last room of the side area only.
   const portsHere = () => (cur === 'side' && rooms.side !== ROOM_OF_VIEW.side ? NONE
     : cur === 'solid' && full ? PORTS.solid.filter((p) => (p.room || 'demo_solid') === rooms.solid) : PORTS[cur]);
@@ -401,10 +427,19 @@ export async function boot() {
   const inView = (s) => s.angle === undefined || (!turn.spin && s.angle === turn.angle);   // hidden while the room turns
   const NONE = Object.freeze([]);
 
-  function say(text, color, spot, up) {
-    const p = spotScreen(cur, spot);
-    msg = { text, color, x: p.x, y: p.y - up, left: MSG_TICKS };
+  // text: one line, or a list of lines (round 16: the last line is drawn at the place, the others over it).
+  // msg.text joins them.
+  function say(text, color, spot, up, ticks = MSG_TICKS) {
+    const p = spotScreen(cur, spot), lines = Array.isArray(text) ? text : [text];
+    msg = { text: lines.join(' '), lines, color, x: p.x, y: p.y - up, left: ticks };
   }
+  // Round 16: a port of the plan room with no power (content/lens.js), whether or not it is locked as well.
+  const noPower = (port) => !!port.power && full && cur === 'plan' && !lens.contact;
+  // What a port with no power says: find the lens first; then how to use it, with the lens's control.
+  const NO_POWER_TICKS = 300;
+  const noPowerLines = (port) => (lensOwned()
+    ? ['NO POWER AT ' + port.id, 'KEEP A TURN OF WIRE WITH ' + lensKey() + '. LAY IT IN THE GAP']
+    : ['NO POWER AT ' + port.id, 'FIND THE KEEP LENS']);
 
   // A pattern cache is an elite reward (BIBLE section 8): in full play it shows when the room's foes are gone.
   const cachesShown = () => !full || !game || game.run.cleared;
@@ -435,7 +470,7 @@ export async function boot() {
     if (keyT > 0 && --keyT === 0) {
       const port = portsHere().find((p) => p.id === key.port);
       key = null;
-      if (port && portState(port) === 'dark') { say('NO POWER AT ' + port.id + '. LAY A WIRE TO IT', '#ff4d4d', port, 44); return; }
+      if (port && portState(port) === 'dark') { say(noPowerLines(port), '#ff4d4d', port, 50, NO_POWER_TICKS); return; }
       if (port) { startDescent(port); return; }
     }
     // Round 12: the items of the quests (the capacitor at the top of the shaft) and the Tender.
@@ -476,12 +511,15 @@ export async function boot() {
     if (nearHatch && enter) { goHatch(nearHatch); return; }
     if (!near || !enter) return;
     if (portState(near) === 'dark') {
-      say('NO POWER. LAY A WIRE TO ' + near.id, '#ff4d4d', near, 44);
+      say(noPowerLines(near), '#ff4d4d', near, 50, NO_POWER_TICKS);
       core.events.emit('port:locked', { id: near.id, needs: 'power' });
       return;
     }
     if (portState(near) === 'locked') {
-      say('LOCKED. NEEDS ' + ABILITY_NAME[near.needs], '#ff4d4d', near, cur === 'plan' ? 44 : 72);
+      // Round 16: a locked port with no power says both.
+      const lockLine = 'LOCKED. NEEDS ' + ABILITY_NAME[near.needs];
+      if (noPower(near)) say([...noPowerLines(near), lockLine], '#ff4d4d', near, 50, NO_POWER_TICKS);
+      else say(lockLine, '#ff4d4d', near, cur === 'plan' ? 44 : 72);
       core.events.emit('port:locked', { id: near.id, needs: near.needs });
       return;
     }
@@ -524,6 +562,7 @@ export async function boot() {
       return true;
     }
     const res = turnHero(R.turn, turn.angle, next, { x: h.x, y: h.y }, !!game.hero.ground, turn.depth);
+    relicUsed('prism');
     if (!res.ok) {
       say('NO ROOM TO TURN', '#ff4d4d', { x: h.x, y: h.y }, 40);
       core.events.emit('turn:blocked', { angle: turn.angle });
@@ -577,29 +616,48 @@ export async function boot() {
   const lensOwned = () => QUEST.heroStats(ctx.save.progress).lens;
   function lensFrame() { const h = views.plan.hero(); return frameAt(h.x, h.y, h.facing8); }
   // The hero presses LENS (the TURN key) in the plan room: keep the view in the frame, or lay the kept one down.
+  // Round 16: held for RESET_HOLD ticks, the key puts the room's wiring back as it was on entering (resetLens) and
+  // drops a kept view. The press itself still keeps or lays, as a tap does.
   function stepLens() {
     if (lens.flash > 0) lens.flash = Math.max(0, lens.flash - 0.25);
-    if (!full || cur !== 'plan' || !game || !lens.wires || transitions.active || !core.input.pressed('turn')) return false;
-    if (!lensOwned()) return false;
-    const h = views.plan.hero(), f = lensFrame();
+    if (!full || cur !== 'plan' || !game || !lens.wires || transitions.active || !lensOwned()) { lens.hold = 0; return false; }
+    const pressed = core.input.pressed('turn');
+    if (!core.input.down('turn')) lens.hold = 0;
+    else if (!pressed && lens.hold >= 0 && ++lens.hold >= RESET_HOLD) { lens.hold = -1; resetWiring(); return true; }
+    if (!pressed) return false;
+    lens.hold = 0;
+    const h = views.plan.hero(), f = lensFrame(), at = { x: h.x, y: h.y };
     keepRun();
     lens.flash = 1;
     if (!lens.pic) {
       lens.pic = keepView(lens.wires, f.x, f.y);
-      say('VIEW KEPT', '#3fe0ff', { x: h.x, y: h.y }, 44);
+      say('VIEW KEPT', '#3fe0ff', at, 44);
       core.events.emit('lens:keep', { x: f.x, y: f.y });
       return true;
     }
-    const n = layView(lens.wires, lens.pic, f.x, f.y, planSolid()), was = lens.contact;
+    const before = { contact: lens.contact, live: lens.live.slice() };
+    const n = layView(lens.wires, lens.pic, f.x, f.y, planSolid());
     lens.pic = null;
     refreshWires();
-    core.events.emit('lens:lay', { x: f.x, y: f.y, cells: n });
-    if (lens.contact && !was) {
+    const res = layResult(before, lens, n);
+    relicUsed('keep_lens');
+    core.events.emit('lens:lay', { x: f.x, y: f.y, cells: n, result: res });
+    if (res === 'power') {
       ctx.save.progress.items[QUEST.WIRED] = true; store.write();
       ui.banner('P2 HAS POWER', '#3fe0ff', 'POWER');
+      say('LAID. P2 HAS POWER', '#3fe0ff', at, 44);
       core.events.emit('lens:power', { port: 'P2' });
-    } else say(n ? 'VIEW LAID' : 'NOTHING CHANGED', '#3fe0ff', { x: h.x, y: h.y }, 44);
+    } else if (res === 'cut') say(['LAID. THE BUS IS CUT', 'HOLD ' + lensKey() + ' TO PUT IT BACK'], '#ff4d4d', at, 44, NO_POWER_TICKS);
+    else if (res === 'dark') say('LAID. STILL NO POWER', '#ffb23d', at, 44);
+    else say(res === 'none' ? 'NOTHING CHANGED' : 'VIEW LAID', '#3fe0ff', at, 44);
     return true;
+  }
+  function resetWiring() {
+    const h = views.plan.hero();
+    resetLens();
+    lens.pic = null; lens.flash = 1;
+    say('WIRING PUT BACK', '#3fe0ff', { x: h.x, y: h.y }, 44);
+    core.events.emit('lens:reset', {});
   }
   // The TURN button of the touch controls: TURN in a turn room, LENS in the plan room once the hero has the lens.
   function setTouchTurn() {
@@ -766,7 +824,7 @@ export async function boot() {
     if (full && cur === 'plan') {
       const p = ctx.save.progress;
       for (const id of Object.keys(QUEST.ITEMS)) if (QUEST.ITEMS[id].room === rooms.plan && !p.items[id]) capacitorShapes(QUEST.ITEMS[id], tick, out, lights);
-      if (game && lens.wires && lensOwned()) { const f = lensFrame(); lensShapes(f.x, f.y, LENS_N, lens.pic, lens.flash, tick, out, hasSide); }
+      if (game && lens.wires && lensOwned()) { const f = lensFrame(); lensShapes(f.x, f.y, LENS_N, lens.pic, lens.flash, tick, out, hasSide); lensPrompt(out, f); }
     }
     if (full && cur === 'solid' && game) coreDraw(out);
     if (cachesShown()) for (const c of CACHES[cur]) if (!ctx.save.abilities[c.ability]) cacheShapes(cur, c, tick, out, lights);
@@ -780,14 +838,18 @@ export async function boot() {
       label(out, R.turn ? R.name + '   ' + VIEW_NAMES[turn.angle] + ' VIEW' : R.name, '#e8e4dc', Math.floor(cam.x) + W / 2, Math.floor(cam.y) + 30);
     }
     if (talk) talkBox(out, talk);
-    if (msg) label(out, msg.text, msg.color, msg.x, msg.y);
+    else if (relicCard && full && cardHere(relicCard)) cardBox(out, relicCard);
+    // A message of more lines grows up from its place, so it keeps clear of what lies under it (the bus by P2).
+    if (msg) for (let i = 0, n = msg.lines.length; i < n; i++) label(out, msg.lines[i], msg.color, msg.x, msg.y - (n - 1 - i) * 11);
     else if (nearTender && !talk) label(out, 'E/UP  TALK', '#ffb23d', QUEST.TENDER.x, QUEST.TENDER.y - 66);
     else if (nearDoor) label(out, 'E/UP  ' + ROOMS[nearDoor.to].name, '#e8e4dc', nearDoor.x, nearDoor.y - 72);
     else if (near) {
       const p = spotScreen(cur, near);
       const ps = portState(near), open = ps === 'open';
       const keys = cur === 'side' ? 'E/UP  ' : 'E  ';
-      label(out, open ? keys + (near.dir === 'up' ? 'PRINT UP' : 'PRINT DOWN') : ps === 'dark' ? 'NO POWER' : 'LOCKED', open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 44 : 72));
+      // Round 16: a locked port with no power says both.
+      const shut = ps === 'dark' ? 'NO POWER' : noPower(near) ? 'LOCKED. NO POWER' : 'LOCKED';
+      label(out, open ? keys + (near.dir === 'up' ? 'PRINT UP' : 'PRINT DOWN') : shut, open ? '#e8e4dc' : '#ff4d4d', p.x, p.y - (cur === 'plan' ? 50 : 72));
     }
     // The HUD and the panels that lie over the world (pause, the death band). The camera of this frame, shake included.
     if (full) {
@@ -839,7 +901,7 @@ export async function boot() {
   function talkBox(out, t) {
     const cam = views[cur].camera, cx = Math.floor(cam.x), cy = Math.floor(cam.y);
     const w = 300, x0 = cx + ((W - w) >> 1), z = 5000;
-    const words = t.lines[t.i].split(' '), rows = [];
+    const words = talkLine(t).split(' '), rows = [];
     let row = '';
     for (const wd of words) { const next = row ? row + ' ' + wd : wd; if (textWidth(next) > w - 16 && row) { rows.push(row); row = wd; } else row = next; }
     if (row) rows.push(row);
@@ -852,6 +914,49 @@ export async function boot() {
     rows.forEach((r, i) => put(r, x0 + 8, y0 + 14 + i * 8, '#e8e4dc'));
     const more = (t.i + 1) + '/' + t.lines.length + ((tick >> 4) & 1 ? ' >' : '  ');
     put(more, x0 + w - 8 - textWidth(more), y0 + 5, '#7d8a90');
+  }
+
+  // A line of the Tender, with the name of the turn control in it (game/quests.js LINES: '{KEY}').
+  const talkLine = (t) => withKey(t.lines[t.i], keyOf('turn', 'TURN'));
+
+  // Round 16: the words of the lens prompt by the frame: the control and what it does now. Held: the reset fills.
+  function lensPromptText() {
+    if (lens.hold > HOLD_SHOWN) return 'PUT BACK';
+    return lensKey() + (lens.pic ? '  LAY' : '  KEEP');
+  }
+  // The prompt sits on the side of the frame away from the hero (below the frame when the hero faces south), so the
+  // hero does not hide it. A bar under it fills while the key is held for the reset.
+  function lensPrompt(out, f) {
+    const h = views.plan.hero(), S = LENS_N * 8, cx = f.x * 8 + S / 2;
+    const below = f.y * 8 + S / 2 > h.y + 8;
+    const y = below ? f.y * 8 + S + 3 : f.y * 8 - 14;
+    label(out, lensPromptText(), lens.pic ? '#3fe0ff' : '#e8e4dc', cx, y);
+    if (lens.hold > HOLD_SHOWN) {
+      const k = Math.min(1, lens.hold / RESET_HOLD), w = Math.max(1, Math.round(30 * k));
+      const bar = (x, bw, c, z) => out.push({ type: 'rbox', x: x + bw / 2, y: y + 12, w: bw, h: 2, r: 0, ramp: [c, c, c], palette: c, normalMode: 'flat', z, mask: 'noglow', height: 60 });
+      bar(Math.round(cx - 15), 30, '#0b0d14', 5000); bar(Math.round(cx - 15), w, '#3fe0ff', 5001);
+    }
+  }
+  // Round 16: the card of a relic just taken, at the top of the screen under the HUD: its name, and its line with
+  // the control's name, wrapped to the panel. It stays until the relic is first used.
+  function cardBox(out, c) {
+    const cam = views[cur].camera, cx = Math.floor(cam.x), cy = Math.floor(cam.y);
+    const w = 300, x0 = cx + ((W - w) >> 1), z = 5000;
+    const rows = wrapWords(cardText(c), w - 16);
+    const h = 20 + rows.length * 8, y0 = cy + (ui.scale === 2 ? 56 : 30);
+    const box = (x, y, bw, bh, col, zz) => out.push({ type: 'rbox', x: x + bw / 2, y: y + bh / 2, w: bw, h: bh, r: 0, ramp: [col, col, col], palette: col, normalMode: 'flat', z: zz, mask: 'noglow', height: 60 });
+    box(x0 - 1, y0 - 1, w + 2, h + 2, '#3fe0ff', z);
+    box(x0, y0, w, h, '#0b0d14', z + 1);
+    const put = (str, x, y, col) => { for (const sh of textShapes(str, x, y, col, 1)) { sh.z = z + 2; sh.mask = 'noglow'; sh.height = 60; out.push(sh); } };
+    put('RELIC: ' + QUEST.RELICS[c.id].name, x0 + 8, y0 + 5, '#ffb23d');
+    rows.forEach((r, i) => put(r, x0 + 8, y0 + 14 + i * 8, '#e8e4dc'));
+  }
+  function wrapWords(text, width) {
+    const rows = [];
+    let row = '';
+    for (const wd of text.split(' ')) { const next = row ? row + ' ' + wd : wd; if (textWidth(next) > width && row) { rows.push(row); row = wd; } else row = next; }
+    if (row) rows.push(row);
+    return rows;
   }
 
   // ---------------------------------------------------------------- step and render
@@ -874,6 +979,7 @@ export async function boot() {
   // The pad, touch and the menus. Returns true when the world may step.
   function stepUI() {
     pad.poll();
+    if (pad.state.last >= 0 || pad.state.ax !== 0 || pad.state.ay !== 0) device = 'pad';
     if (ui.capturing === 'pad' && pad.state.last >= 0) ui.capturePad(pad.state.last);
     readInput(core.input, uiIn);
     const was = ui.mode, menu = ui.blocking;
@@ -954,6 +1060,7 @@ export async function boot() {
 
   addEventListener('keydown', (e) => {
     if (e.repeat || paused) return;
+    device = 'keys';
     // The controls screen takes the next key. In a menu, Enter is the accept key as well.
     if (full && ui.capturing === 'keys') { ui.captureKey(e.code); e.preventDefault(); return; }
     if (full && ui.capturing === 'pad' && e.code === 'Escape') { ui.cancelCapture(); return; }
@@ -963,7 +1070,7 @@ export async function boot() {
     if (id) setView(id, false);
   }, true);
   addEventListener('keyup', (e) => { if (e.code === 'Enter' && enterHeld) { enterHeld = false; core.input.setAction('jump', false); } });
-  addEventListener('pointerdown', () => { if (!paused) anyKey = true; });
+  addEventListener('pointerdown', (e) => { if (!paused) anyKey = true; if (e.pointerType === 'touch') device = 'touch'; });
   // Mouse aim: a left click on the picture is a point in the room. The next tick's attack swings toward it
   // (game/hero.js startAttack). Frame px come through the canvas box (CSS may scale it) and the letterbox.
   canvas.addEventListener('pointerdown', (e) => {
@@ -1067,9 +1174,13 @@ export async function boot() {
       // Round 14: the lens of the plan room. frame: its top-left cell now; held: a view is kept.
       core: full && cur === 'solid' ? { room: rooms.solid, kind: CORE().kind, solved: coreSolved(), gate: rooms.solid === 'solid_gate' ? gateSolved() : null, hatch: nearHatch ? nearHatch.to : null, awake: awake(), dark: views.solid.asleep(), held: core3.held, fit: core3.fit, near: !!core3.near, angle: core3.angle,
         block: core3.block ? (core3.held ? (({ x, y, s, depth }) => ({ x, y, s, depth }))(heldNow()) : { ...core3.block }) : null } : null,
-      lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length } : null,
+      lens: lens.wires && cur === 'plan' ? { own: lensOwned(), held: !!lens.pic, pic: lens.pic ? lens.pic.join('') : null, frame: lensFrame(), contact: lens.contact, wires: lens.shapes.length,
+        hold: lens.hold, prompt: full && lensOwned() ? lensPromptText() : null, kept: hudState.kept || '', cells: lens.wires.c.join('') } : null,
       turn: ROOMS[rooms.side] && ROOMS[rooms.side].turn ? { angle: turn.angle, depth: turn.depth, count: QUEST.heroStats(ctx.save.progress).angles, spin: turn.spin ? { from: turn.spin.from, to: turn.spin.to, t: turn.spin.t } : null } : null,
-      tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talk.lines[talk.i] } : null,
+      tender: nearTender, talk: talk ? { i: talk.i, n: talk.lines.length, line: talkLine(talk) } : null,
+      // Round 16: the input the player used last, the relic card on show, the HUD's kept view, the message's lines.
+      input: device, card: relicCard && full ? { id: relicCard.id, text: cardText(relicCard), shown: !talk && cardHere(relicCard) } : null,
+      lines: msg ? msg.lines.slice() : null,
       ...(full ? {
         ui: ui.mode, slot, runTicks, cleared: { ...cleared }, cachesShown: cachesShown(),
         run: game ? JSON.parse(JSON.stringify(game.run)) : null,
@@ -1086,6 +1197,8 @@ export async function boot() {
     setQuality: (qq) => { renderer.setQuality(qq); lighting.setQuality(qq); },
     setPalette: (id) => renderer.setPalette(id),
     grant: (id, on = true) => { ctx.save.abilities[id] = !!on; store.write(); },
+    // Round 16: the input the prompts name ('keys', 'pad', 'touch'), as if the player had just used it.
+    setInput: (d) => { if (d === 'keys' || d === 'pad' || d === 'touch') device = d; return device; },
     resetSave: () => store.reset(),
     // Round 12: set the quest progress (game/quests.js) and give its stats to this room's hero.
     setProgress: (p) => { ctx.save.progress = QUEST.cleanProgress(p); store.write(); if (full) applyStats(true); },

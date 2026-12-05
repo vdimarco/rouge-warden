@@ -106,6 +106,11 @@ export const CODEX = Object.freeze([
       { label: 'Min metal pitch, Intel 4', value: '30 nm', tag: 'S', src: 'Intel 4: 30 nm' },
       { label: 'Min metal pitch, TSMC N5', value: '28 nm', tag: 'S', src: 'TSMC N5: 28 nm' },
     ], source: 'US 6900540; Smith, ASIC ch. 17' },
+  // Round 16 (user: "How do I lay wire? It's not clear"): how the Keep Lens works. A play guide, not a fact of chips:
+  // `guide` marks it, it is a game license (L) with no numbers, and it opens when the lens is taken (game/quests.js).
+  { id: 'c_keep_lens', group: 'TIER B', title: 'The Keep Lens', tag: 'L', guide: true,
+    text: 'The four corners on the floor ahead of you are the frame. Press the lens key to keep a picture of the wiring in the frame. Walk, turn, and press it again: the picture is laid in the frame and takes the place of the wiring there, turns and empty cells too. The frame reaches over walls. Power runs from the source along wires that join. Lay a turn in the gap at the bright end of the live wire to bring power to a port. Hold the lens key for a second to put the wiring of the room back.',
+    numbers: [], source: 'Game rules of the plan room' },
   { id: 'c_node_names', group: 'TIER B', title: 'Node names lie', tag: 'S',
     text: '"3 nm" is not a length. Node names are marketing. Read the pitch, not the name.',
     numbers: [{ label: 'Min metal pitch, TSMC N7', value: '40 nm', tag: 'S', src: 'TSMC N7: 40 nm' }], source: 'Wikipedia, 2 nm process; WikiChip' },

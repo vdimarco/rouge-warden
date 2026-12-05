@@ -25,6 +25,7 @@ import { parseRoom, createTileWorld, createPlanController, createParticles, TILE
 import { loadBuiltinRig, createAnimator } from '../anim/index.js';
 import { ROOMS, LOOK } from '../content/index.js';
 import { mergeRects } from './common.js';
+import { shownSides, liveEnds } from '../content/lens.js';
 
 const T = 8;
 const W = 480;
@@ -165,26 +166,45 @@ export const PLAN_GLOW = Object.freeze(GLOW_AT.map(([cx, cy], f) => {
 }));
 
 // ---------------------------------------------------------------- round 14: the lens (content/lens.js)
-// The signal wiring on the floor: a 2 px line from the middle of a cell to each side it has. A dead wire is dark
-// steel. A live one is cyan and glows. A source is a steel block with a cyan core. A port contact has no art of its
-// own: the port pad stands on it. Pure: pushes shapes to out.
+// The signal wiring on the floor: a 2 px line from the middle of a cell to each side it shows (content/lens.js
+// shownSides: a cross shows its joined sides, so a turn reads as a turn). A dead wire is dark steel. A live one is
+// cyan and glows. A source is a steel block with a cyan core.
+// Round 16 (user: "How do I lay wire? It's not clear"): a port contact is a steel socket on the port pad, with a
+// short lead on each side: dark while it has no power, cyan when it has. Each open end of the live wiring has a
+// bright cap and a small arrow that points on, into the gap. Pure: pushes shapes to out.
 const WIRE_DEAD = ['#1a1220', '#4a555c', '#7d8a90', '#b6c2c6'];
 const WIRE_LIVE = ['#0b5a73', '#1596b8', '#3fe0ff', '#bff8ff'];
+const WIRE_CAP = ['#1596b8', '#3fe0ff', '#bff8ff', '#bff8ff'];
 const WIRE_SIDE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+// An arrow of 3 px that points along side d, as poly points round its middle.
+const ARROW = [[-1, -2, 1, 0, -1, 2], [-2, -1, 0, 1, 2, -1], [1, -2, -1, 0, 1, 2], [-2, 1, 0, -1, 2, 1]];
 export function wireShapes(wires, live, out, hasSide) {
   const FL = { height: 1, normalMode: 'flat', mask: 'noshadow' };
   for (let y = 0; y < wires.h; y++) for (let x = 0; x < wires.w; x++) {
     const i = y * wires.w + x, c = wires.c[i];
-    if (c === '.' || c === 'P') continue;
+    if (c === '.') continue;
     const on = !!live[i], cx = x * T + 4, cy = y * T + 4;
     if (c === 'S') {
       out.push({ type: 'rbox', x: cx, y: cy, w: 8, h: 8, r: 1, ramp: LOOK.steel, step: B(3), z: -38, ...FL });
       out.push({ type: 'rbox', x: cx, y: cy, w: 4, h: 4, r: 0, ramp: WIRE_LIVE, step: B(6), z: -37, ...FL, emissive: { color: CYAN, k: 0.9 } });
       continue;
     }
-    const ramp = on ? WIRE_LIVE : WIRE_DEAD, step = B(5);
+    if (c === 'P') {
+      // On the port pad (z -30 to -27), so it shows: leads, a steel socket, a core.
+      const P = { height: 3, normalMode: 'flat', mask: 'noshadow' }, ramp = on ? WIRE_LIVE : WIRE_DEAD;
+      for (let d = 0; d < 4; d++) {
+        const [dx, dy] = WIRE_SIDE[d];
+        const r = { type: 'rbox', x: cx + dx * 6, y: cy + dy * 6, w: dx ? 5 : 2, h: dy ? 5 : 2, r: 0, ramp, step: B(5), z: -26, ...P };
+        if (on) r.emissive = { color: CYAN, k: 0.55 };
+        out.push(r);
+      }
+      out.push({ type: 'rbox', x: cx, y: cy, w: 10, h: 10, r: 1, ramp: LOOK.steel, step: B(3), z: -26, ...P });
+      out.push({ type: 'rbox', x: cx, y: cy, w: 4, h: 4, r: 0, ramp, step: B(on ? 6 : 2), z: -25, ...P, ...(on ? { emissive: { color: CYAN, k: 0.9 } } : {}) });
+      continue;
+    }
+    const ramp = on ? WIRE_LIVE : WIRE_DEAD, step = B(5), m = shownSides(wires, x, y);
     for (let d = 0; d < 4; d++) {
-      if (!hasSide(c, d)) continue;
+      if (!((m >> d) & 1)) continue;
       const [dx, dy] = WIRE_SIDE[d];
       const r = { type: 'rbox', x: cx + dx * 2, y: cy + dy * 2, w: dx ? 6 : 2, h: dy ? 6 : 2, r: 0, ramp, step, z: -38, ...FL };
       if (on) r.emissive = { color: CYAN, k: 0.55 };
@@ -192,21 +212,33 @@ export function wireShapes(wires, live, out, hasSide) {
     }
     if (c === '+') out.push({ type: 'rbox', x: cx, y: cy, w: 4, h: 4, r: 0, ramp, step: B(6), z: -37, ...FL });
   }
+  // The open ends of the live wiring: a cap on the end, an arrow one cell on.
+  for (const e of liveEnds(wires, live)) {
+    const [dx, dy] = WIRE_SIDE[e.d], cx = e.x * T + 4, cy = e.y * T + 4;
+    out.push({ type: 'rbox', x: cx + dx * 4, y: cy + dy * 4, w: dx ? 2 : 4, h: dy ? 2 : 4, r: 0, ramp: WIRE_CAP, step: B(7), z: -36, ...FL, emissive: { color: CYAN, k: 1 } });
+    out.push({ type: 'poly', x: cx + dx * 9, y: cy + dy * 9, pts: ARROW[e.d], ramp: WIRE_CAP, step: B(6), z: -36, ...FL, emissive: { color: CYAN, k: 0.8 } });
+  }
   return out;
 }
 
-// The lens frame on the floor: four cyan corner brackets round the frame (fx, fy in cells). With a picture held,
-// its wiring shows inside the frame in faint cyan, where it would be laid. flash (0 to 1): the shutter, a pale
-// fill for the first two ticks. Pure: pushes shapes to out.
+// The lens frame on the floor: four corner brackets round the frame (fx, fy in cells), 2 px cyan with a dark edge,
+// drawn over the hero so its sprite never hides them (round 16: 8 px arms; round 14 had 6 px arms of 1 px under the
+// hero). With a picture held, its wiring shows inside the frame in faint cyan, where it would be laid. flash (0 to
+// 1): the shutter, a pale fill for the first two ticks. Pure: pushes shapes to out.
 const LENS_GHOST = ['#0b5a73', '#0b5a73', '#1596b8', '#1596b8'];
+const LENS_EDGE = ['#0b0d14', '#0b0d14', '#0b0d14'];
+export const LENS_Z = 1500;
 export function lensShapes(fx, fy, n, pic, flash, tick, out, hasSide) {
-  const x0 = fx * T, y0 = fy * T, S = n * T, L = 6;
-  const F = { normalMode: 'flat', mask: 'noshadow', height: 2, z: 40 };
+  const x0 = fx * T, y0 = fy * T, S = n * T, L = 8, W = 2;
+  const F = { normalMode: 'flat', mask: 'noshadow', height: 2, z: LENS_Z };
   const k = 0.6 + 0.3 * (((tick >> 3) & 1) ? 1 : 0);
-  const bar = (x, y, w, h) => out.push({ type: 'rbox', x: x + w / 2, y: y + h / 2, w, h, r: 0, ramp: WIRE_LIVE, step: B(6), ...F, emissive: { color: CYAN, k } });
+  const bar = (x, y, w, h) => {
+    out.push({ type: 'rbox', x: x + w / 2, y: y + h / 2, w: w + 2, h: h + 2, r: 0, ramp: LENS_EDGE, palette: '#0b0d14', ...F, z: LENS_Z - 1, mask: 'noglow' });
+    out.push({ type: 'rbox', x: x + w / 2, y: y + h / 2, w, h, r: 0, ramp: WIRE_LIVE, step: B(6), ...F, emissive: { color: CYAN, k } });
+  };
   for (const [cx, sx] of [[x0, 1], [x0 + S, -1]]) for (const [cy, sy] of [[y0, 1], [y0 + S, -1]]) {
-    bar(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - 1, L, 1);
-    bar(sx > 0 ? cx : cx - 1, sy > 0 ? cy : cy - L, 1, L);
+    bar(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - W, L, W);
+    bar(sx > 0 ? cx : cx - W, sy > 0 ? cy + W : cy - L, W, L - W);
   }
   if (pic) {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

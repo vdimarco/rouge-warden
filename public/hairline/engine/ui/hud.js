@@ -9,7 +9,8 @@
 //   state = { hp, hpMax, flasks, flasksMax, cells, scrap, tier: 'A'|'B'|'C'|'D',
 //             stun, slow,                                    // ticks left of the hero's stun and slow (0: none)
 //             boss: null | { name, hp, hpMax, pips,          // pips: bar parts (the Latch-up has 3 power cycles)
-//                            gain, latched } }               // gain: loop gain 0 to 1, or -1 for a boss with none
+//                            gain, latched },                // gain: loop gain 0 to 1, or -1 for a boss with none
+//             kept: '' | 16 wiring cells }                   // round 16: the view the Keep Lens holds (content/lens.js)
 //
 //   hud.banner(text, color, short, ticks)   a line in the HUD row, between the left and the right boxes
 //   hud.flash                               ticks left of the screen-edge flash (set by a drop of state.hp)
@@ -57,6 +58,9 @@ export const FLASH = 10, FLASH_THIN = 4;
 // The gain meter turns red at this loop gain: the structure is close to latching.
 export const GAIN_HOT = 0.8;
 export const BANNER_TICKS = 150;
+const KEPT_WORD = 'VIEW';
+// The sides of a wiring cell (content/lens.js): east, south, west, north.
+const KEPT_SIDES = { '-': [1, 0, 1, 0], '|': [0, 1, 0, 1], '+': [1, 1, 1, 1] };
 
 // The boxes of the HUD at scale sc, for layout tests and for a host that wants to keep clear of them.
 // The same numbers are used by draw().
@@ -78,7 +82,12 @@ export function hudLayout(sc = 1, state = null, out = {}) {
   // Stun and slow: two icons right of the health box. The banner has the rest of the row.
   out.status = set(out.status, x0 + w1 + 2 * u, y0, 19 * u, 9 * u);
   const nx = out.status.x + out.status.w + 2 * u;
-  out.banner = set(out.banner, nx, y0, out.cells.x - 2 * u - nx, 9 * u);
+  // Round 16: the view the Keep Lens holds, in the same row before the banner: a 4 x 4 picture of 2 px cells and the
+  // word VIEW. With no view held it has no width, and the banner has the row.
+  const kw = state && state.kept ? (10 + 2) * u + textWidth(KEPT_WORD, u) + 2 * u : 0;
+  out.kept = set(out.kept, nx, y0, kw, 9 * u);
+  const nb = kw ? nx + kw + 2 * u : nx;
+  out.banner = set(out.banner, nb, y0, out.cells.x - 2 * u - nb, 9 * u);
   // The bottom edge, from below: 2 px free (the flash), the gain meter, the boss bar, the name row.
   const bw = 200 * u, bx = Math.round((SCREEN_W - bw) / 2);
   out.gain = set(out.gain, bx, SCREEN_H - 7 * u, bw, 5 * u);
@@ -207,6 +216,21 @@ export function createHud() {
         const sb = L.status;
         if (stun > 0) icon(pen, sb.x, sb.y, u, C.amber, stun / stunMax, false);
         if (slow > 0) icon(pen, sb.x + (stun > 0 ? 10 * u : 0), sb.y, u, C.cyan, slow / slowMax, true);
+      }
+      // ---- round 16: the view the Keep Lens holds. A cell is 2 px: an east-west wire is its top row, a north-south
+      // wire its left column, so a run and its turn join up. A cyan edge on the left marks the picture.
+      if (state.kept && L.kept.w > 0) {
+        const kb = L.kept;
+        pen.rect(kb.x, kb.y, kb.w, kb.h, C.panel, 0);
+        pen.rect(kb.x, kb.y, u, kb.h, C.cyan, 1);
+        for (let i = 0; i < 16 && i < state.kept.length; i++) {
+          const sd = KEPT_SIDES[state.kept[i]];
+          if (!sd) continue;
+          const px = kb.x + 2 * u + (i & 3) * 2 * u, py = kb.y + u + (i >> 2) * 2 * u;
+          if (sd[0] || sd[2]) pen.rect(px, py, 2 * u, u, C.cyan, 2);
+          if (sd[1] || sd[3]) pen.rect(px, py, u, 2 * u, C.cyan, 2);
+        }
+        pen.text(KEPT_WORD, kb.x + 12 * u, kb.y + 2 * u, C.cyan, u, 2);
       }
       // ---- the banner, in the same row. It opens as a flat bar for 6 ticks, then shows its text.
       if (banT > 0) {

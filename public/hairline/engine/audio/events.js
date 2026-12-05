@@ -46,6 +46,7 @@ export const EVENT_SFX = Object.freeze({
   'lens:keep': { sfx: 'pickup_cell' },
   'lens:lay': { sfx: 'parry' },
   'lens:power': { sfx: 'ability' },
+  'lens:reset': { sfx: 'port_charge' },   // round 16: the lens key held, the wiring goes back
   // Round 15: the core of the solid room. Lift, let go, and the fit that wakes the stack.
   'core:lift': { sfx: 'pickup_cell' },
   'core:drop': { sfx: 'parry' },

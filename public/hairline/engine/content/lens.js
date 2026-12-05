@@ -89,3 +89,44 @@ export function powerOf(wires) {
   }
   return { live, contact };
 }
+
+// Round 16 (user: "How do I lay wire? It's not clear"): what a lay did, so the message can say it.
+// before: { contact, live } of powerOf() before the lay (live copied); after: the same after it; changed: layView's count.
+//   'none'   no cell changed
+//   'power'  the contact has power now, and had none before
+//   'cut'    a cell that was live is not live now (the lay broke the bus)
+//   'dark'   the contact still has no power
+//   'laid'   any other lay (the contact had power and still has)
+export function layResult(before, after, changed) {
+  if (!changed) return 'none';
+  if (after.contact && !before.contact) return 'power';
+  for (let i = 0; i < before.live.length; i++) if (before.live[i] && !after.live[i]) return 'cut';
+  return after.contact ? 'laid' : 'dark';
+}
+
+// The sides of a cell that the floor shows. A cross ('+') shows only the sides joined to a neighbour, so the turn in
+// the sealed bay reads as a turn (west and south), not a cross. A cross with fewer than two joined sides shows all
+// four. Other cells show all their sides. Returns a 4-bit mask (bit d: side d).
+export function shownSides(wires, x, y) {
+  const c = wires.at(x, y);
+  let all = 0, joined = 0, n = 0;
+  for (let d = 0; d < 4; d++) {
+    if (!hasSide(c, d)) continue;
+    all |= 1 << d;
+    if (hasSide(wires.at(x + DX[d], y + DY[d]), (d + 2) & 3)) { joined |= 1 << d; n++; }
+  }
+  return c === '+' && n >= 2 ? joined : all;
+}
+
+// The open ends of the live wiring: a live wire cell with a shown side that no neighbour joins. A wire can go on
+// from there. Returns [{ x, y, d }] (the cell and the side).
+export function liveEnds(wires, live) {
+  const out = [];
+  for (let y = 0; y < wires.h; y++) for (let x = 0; x < wires.w; x++) {
+    const i = y * wires.w + x, c = wires.c[i];
+    if (!live[i] || c === 'S' || c === 'P' || c === '.') continue;
+    const m = shownSides(wires, x, y);
+    for (let d = 0; d < 4; d++) if (((m >> d) & 1) && !hasSide(wires.at(x + DX[d], y + DY[d]), (d + 2) & 3)) out.push({ x, y, d });
+  }
+  return out;
+}
