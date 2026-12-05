@@ -1,13 +1,16 @@
-// Checks which view the arcade home opens against openspec/changes/arcade-corridor-default.
+// Checks which view the arcade home opens, and the controls that change the view, against
+// openspec/changes/arcade-corridor-default and openspec/changes/arcade-alley-default.
 // Serve public/ first: python3 -m http.server 8765 --directory public
 // Run: NODE_PATH=qa/browser/node_modules node qa/arcade/default-view.e2e.mjs   (SHOTS=/tmp/dir saves screenshots; CHROME or CHROMIUM_PATH picks the browser)
 import { createRequire } from "module";
 import path from "path";
+import { readFileSync } from "fs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const BASE = (process.env.ARCADE_URL || "http://localhost:8765/").replace(/\/?$/, "/");
 const SHOTS = process.env.SHOTS || "";
-const WALK = BASE + "corridor/";
+const WALK = BASE + "corridor/", ALLEY = BASE + "lab/riftwalk/";
+const SMALL = readFileSync(new URL("../../public/lab/riftwalk/worlds/rooms/gta/150k.spz", import.meta.url));
 const SIZES = [
   { name: "1280", width: 1280, height: 800, touch: false },
   { name: "390", width: 390, height: 844, touch: true },
@@ -29,14 +32,35 @@ for (const size of SIZES) {
     return ctx;
   };
   let ctx = await visitor();
+  // The Alley's world file is 29 MB and 2,000,000 splats. A small world stands in for it here: this check is about the views.
+  await ctx.route("**/worlds/hall/*.spz", (r) => r.fulfill({ contentType: "application/octet-stream", body: SMALL }));
   let page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto(BASE);
+  await page.waitForURL(ALLEY);
+  await page.waitForFunction(() => !!window.__riftwalk, null, { timeout: 30000 });
+  check(page.url() === ALLEY, "the home opens the Alley");
+  // the Views menu of the Alley: a button of 44 px or more, three views, the Alley marked as the current one
+  const menu = await page.evaluate(() => {
+    const b = document.getElementById("views"), r = b.getBoundingClientRect(); b.click();
+    const links = [...document.querySelectorAll("#viewsMenu a")], box = document.getElementById("viewsMenu").getBoundingClientRect();
+    return { w: r.width, h: r.height, inView: r.left >= 0 && r.right <= innerWidth, open: !document.getElementById("viewsMenu").hidden && b.getAttribute("aria-expanded") === "true",
+      names: links.map((a) => a.querySelector("b").textContent), hrefs: links.map((a) => a.getAttribute("href")), current: links.filter((a) => a.hasAttribute("aria-current")).map((a) => a.querySelector("b").textContent),
+      tall: Math.min(...links.map((a) => a.getBoundingClientRect().height)), fits: box.left >= 0 && box.right <= innerWidth, wide: document.documentElement.scrollWidth > innerWidth };
+  });
+  check(menu.inView && menu.w >= 44 && menu.h >= 28, `Views button is on screen and ${Math.round(menu.w)}x${Math.round(menu.h)}`);
+  check(menu.open && menu.names.join() === "Alley,Corridor,All games" && menu.current.join() === "Alley", "Views lists the Alley, the Corridor and All games, with the Alley current");
+  check(menu.tall >= 44 && menu.fits && !menu.wide, "the menu's links are 44 px tall and the menu fits the screen");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, size.name + "-alley-views.png") });
+  await page.keyboard.press("Escape");
+  check(await page.evaluate(() => document.getElementById("viewsMenu").hidden), "Esc closes the menu");
+  // force: software WebGL draws the Alley at a frame in seconds, so the page never looks "stable" to the click
+  await page.click("#views", { force: true }); await page.click('#viewsMenu a[href="/?view=corridor"]', { force: true });
   await page.waitForURL(WALK);
   await page.waitForSelector(".cr.is-ready", { timeout: 20000 });
-  check(page.url() === WALK, "the home opens the corridor");
+  check(page.url() === WALK, "Views opens the Corridor");
   const walk = await page.evaluate(() => {
     const a = document.querySelector(innerWidth <= 760 ? "#classic-pill" : "#classic-link"), b = a.getBoundingClientRect();
     const play = [...document.querySelectorAll("a[href]")].map((x) => x.getAttribute("href")).filter((h) => /^https?:\/\/arcade\./.test(h));
@@ -44,6 +68,8 @@ for (const size of SIZES) {
   });
   check(walk.canvas, "the corridor draws on a canvas");
   check(walk.inView && walk.h >= 30 && walk.w >= 44, `All games control is on screen and ${Math.round(walk.w)}x${Math.round(walk.h)}`);
+  const alley = await page.evaluate(() => { const a = document.querySelector(innerWidth <= 760 ? "#alley-pill" : "#alley-link"), b = a.getBoundingClientRect(); return { w: b.width, h: b.height, inView: b.left >= 0 && b.right <= innerWidth && b.top >= 0, href: a.getAttribute("href") }; });
+  check(alley.inView && alley.h >= 30 && alley.w >= 44 && alley.href === "/?view=alley", `Alley control is on screen and ${Math.round(alley.w)}x${Math.round(alley.h)}`);
   check(!walk.wide, "the corridor has no sideways scroll");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, size.name + "-corridor.png") });
 
@@ -73,7 +99,13 @@ for (const size of SIZES) {
   await page.waitForURL(WALK);
   await page.goto(BASE);
   await page.waitForURL(WALK);
-  check(page.url() === WALK, "Corridor returns to the corridor and forgets the choice");
+  check(page.url() === WALK, "Corridor returns to the corridor, and the corridor is remembered");
+  await page.waitForSelector(".cr.is-ready", { timeout: 20000 });
+  await page.click(size.width <= 760 ? "#alley-pill" : "#alley-link");
+  await page.waitForURL(ALLEY);
+  await page.goto(BASE);
+  await page.waitForURL(ALLEY);
+  check(page.url() === ALLEY, "Alley returns to the Alley and forgets the choice");
   await ctx.close();
 
   ctx = await visitor();
@@ -96,14 +128,53 @@ for (const size of SIZES) {
   check(!hrefs.some((h) => /^https?:\/\/arcade\.uptick\.systems/.test(h)), "no link leaves for the production address");
   await ctx.close();
 
-  // automated checks of the hall keep the hall
-  ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch });
-  page = await ctx.newPage();
-  await page.goto(BASE);
-  await settle(page);
-  check(page.url() === BASE && await isHall(page), "an automated browser stays in the hall");
-  await ctx.close();
   check(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
+
+  // a clean browser leaves webdriver on and has no stored choice. / is the Alley when WebGL2 is there.
+  ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch });
+  await ctx.route("**/worlds/hall/*.spz", (r) => r.fulfill({ contentType: "application/octet-stream", body: SMALL }));
+  page = await ctx.newPage();
+  const cleanErrors = [];
+  page.on("pageerror", (e) => cleanErrors.push(e.message));
+  await page.goto(BASE);
+  await page.waitForURL(ALLEY);
+  check(page.url() === ALLEY, "a clean / opens the Alley");
+  const hit = (sel) => page.evaluate((sel) => {
+    const el = document.querySelector(sel), b = el.getBoundingClientRect();
+    const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { self: top === el, id: top && top.id, cls: top && String(top.className || "") };
+  }, sel);
+  const boardUp = () => page.locator(".gsw.scoreboard").isVisible();
+  if (size.width === 390 || size.width === 1280) {
+    await page.goto(BASE + "?view=board");
+    await page.waitForSelector(".gsw.scoreboard:not([hidden]) .board-launch");
+    check(new URL(page.url()).searchParams.get("view") === "board" && await boardUp(), "?view=board opens the leaderboard");
+    const over = await hit(".all-games");
+    check(over.self, `${size.name}: with the board open, All Games is the element at its centre (hit ${over.id || over.cls})`);
+    if (SHOTS && size.width === 390) await page.screenshot({ path: path.join(SHOTS, "clean-390-board.png") });
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    check(!(await boardUp()), "X closes the board");
+    await page.locator("#scores-btn").click();
+    await page.waitForSelector(".gsw.scoreboard:not([hidden])");
+    check(await boardUp(), "Scores opens the board");
+    await page.keyboard.press("Escape");
+    check(!(await boardUp()), "Esc closes the board");
+    await page.locator("#scores-btn").click();
+    await page.waitForSelector(".gsw.scoreboard:not([hidden])");
+    await page.locator(".sign h1").click();
+    check(!(await boardUp()), "a tap outside closes the board");
+    await page.locator("#scores-btn").click();
+    await page.waitForSelector(".gsw.scoreboard:not([hidden]) .board-launch");
+    const still = await hit(".all-games");
+    check(still.self, `${size.name}: All Games stays on top after Scores reopens the board`);
+    const t1 = Date.now();
+    await page.locator(".all-games").click({ timeout: 1000 });
+    await page.waitForSelector(".gsw.scoreboard .board-launch", { timeout: 1000 });
+    check(Date.now() - t1 <= 1000 && await boardUp(), `${size.name}: All Games still opens the list while the board is up (${Date.now() - t1} ms)`);
+  }
+  check(cleanErrors.length === 0, "no page errors on a clean visit" + (cleanErrors.length ? ": " + cleanErrors.join(" | ") : ""));
+  await ctx.close();
 }
 await browser.close();
 console.log(failures ? failures + " failed" : "all passed");

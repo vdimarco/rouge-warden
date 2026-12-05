@@ -18,24 +18,30 @@
 <meta name="twitter:image" content="https://arcade.uptick.systems/og.jpg">
 <script src="/arcade/quiet.js"></script>
 <script>
-// The walk-through corridor at /corridor/ is the default view. This hall stays for ?view=classic (remembered),
-// a group link such as #cottage, automated browsers, and browsers without WebGL. ?view=walk forgets the choice.
+// The home has three views. The Alley (/lab/riftwalk/) is the default. The Corridor and this hall are the other two.
+// ?view=classic keeps this hall (remembered). ?view=corridor and ?view=walk keep the Corridor (remembered).
+// ?view=alley forgets the choice. ?view=board and ?machines stay here. A group link such as #cottage stays here.
+// The Alley needs WebGL2: a browser with only the older WebGL gets the Corridor. A browser with no WebGL stays here.
 (() => {
-  const want = new URLSearchParams(location.search).get("view");
+  const params = new URLSearchParams(location.search);
+  const want = params.get("view");
   let kept = null;
   try {
     if (want === "classic") localStorage.setItem("arcade.view", "classic");
-    else if (want === "walk") localStorage.removeItem("arcade.view");
+    else if (want === "corridor" || want === "walk") localStorage.setItem("arcade.view", "corridor");
+    else if (want === "alley") localStorage.removeItem("arcade.view");
     kept = localStorage.getItem("arcade.view");
   } catch (e) { /* storage off */ }
-  if (want !== "walk") {
-    if (want === "classic" || kept === "classic" || location.hash.length > 1 || navigator.webdriver) return;
-    try {
-      const c = document.createElement("canvas");
-      if (!(c.getContext("webgl") || c.getContext("experimental-webgl"))) return;
-    } catch (e) { return; }
-  }
-  location.replace("/corridor/");
+  const asked = want === "corridor" || want === "walk" || want === "alley";
+  if (!asked && (want === "classic" || want === "board" || kept === "classic" || location.hash.length > 1 || params.has("machines"))) return;
+  let gl = 0;
+  try {
+    const c = document.createElement("canvas");
+    gl = c.getContext("webgl2") ? 2 : (c.getContext("webgl") || c.getContext("experimental-webgl")) ? 1 : 0;
+  } catch (e) { /* no graphics */ }
+  if (!gl && !asked) return;
+  const corridor = want === "corridor" || want === "walk" || (want !== "alley" && kept === "corridor") || gl < 2;
+  location.replace(corridor ? "/corridor/" : "/lab/riftwalk/");
 })();
 </script>
 <style data-arcade-fonts>
@@ -78,7 +84,7 @@ button { font: inherit; color: inherit; }
 .floor::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#07050f 0%, rgba(7, 5, 15, 0.15) 40%, rgba(7, 5, 15, 0.7) 100%); }
 
 /* the neon sign */
-.sign { position: relative; z-index: 2; text-align: center; padding: calc(var(--sat) + 1.2vh) 12px 0; }
+.sign { position: relative; z-index: 2147483001; text-align: center; padding: calc(var(--sat) + 1.2vh) 12px 0; }
 .sign h1 { margin: 0; font-family: var(--neon); font-weight: 400; font-size: clamp(26px, 6.2vw, 64px); letter-spacing: 0.06em; line-height: 1.1; color: #ffe6f4;
   text-shadow: 0 0 4px #fff, 0 0 12px var(--pink), 0 0 26px var(--pink), 0 0 52px var(--pink); }
 .sign h1 .dead { animation: flick 7s infinite steps(1); }
@@ -89,6 +95,8 @@ button { font: inherit; color: inherit; }
 .section-nav button.on { color: #07050f; background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 12px rgba(63,240,255,.42); }
 .section-nav a { color: var(--gold); border-color: rgba(255,207,74,.42); }
 .section-nav .all-games { color: var(--pink); border-color: rgba(255,63,164,.5); }
+/* Seven buttons need 783px at 12px side padding: in a window 900px wide or less, 8px keeps them on one row down to about 750px, so the sign stays short and the machine keeps its height. */
+@media (max-width: 900px) { .section-nav button, .section-nav a { padding-inline: 8px; } }
 .section-nav button:hover, .section-nav a:hover { color: #fff; border-color: rgba(255,255,255,.4); }
 
 @keyframes flick { 0%, 100% { opacity: 1; } 71% { opacity: 0.25; text-shadow: none; } 72% { opacity: 1; } 74% { opacity: 0.3; text-shadow: none; } 75% { opacity: 1; } }
@@ -154,6 +162,17 @@ button { font: inherit; color: inherit; }
 .cab.orbital-gardener { --c1: #262f4a; --c2: #a8d3f6; --glow: #a8d3f666; }
 .cab.eleven-wells { --c1: #1b1f45; --c2: #ffb547; --glow: #ffb54766; }
 .cab.ledger { --c1: #13261f; --c2: #f3cf7a; --glow: #d9a84a66; }
+.cab.riftwalk { --c1: #231a3a; --c2: #ffb45e; --glow: #ffb45e66; }
+.cab.splat-isle { --c1: #2f2340; --c2: #f09a68; --glow: #f09a6866; }
+.cab.gloam-downs { --c1: #1a1020; --c2: #ff9a32; --glow: #ff9a3266; }
+.cab.neon-stack { --c1: #1A1A22; --c2: #FF3D8B; --glow: #FF3D8B66; }
+.cab.neon-stack .marquee { container-type: inline-size; }
+.cab.neon-stack .marquee b { display: block; font-size: max(12px, calc(var(--h) * 0.03)); line-height: max(10.8px, calc(var(--h) * 0.03)); }
+.cab.neon-stack .marquee small { margin-top: clamp(0px, calc(var(--h) * 0.03 - 9px), 3px); }
+@container (width < 120px) { .cab.neon-stack .marquee small { display: none; } }
+@media (max-height: 660px) { .cab.neon-stack .marquee small { display: none; } }
+.cab.stacko { --c1: #1A0B2E; --c2: #FF4FA3; --glow: #FF4FA366; }
+.cab.misdeal { --c1: #1E0B3A; --c2: #3DF2FF; --glow: #3DF2FF66; }
 .cab.afterlight { --c1: #234c56; --c2: #b6e5ce; --glow: #b6e5ce66; }
 .cab.ascii-front { --c1: #263d2c; --c2: #d2f584; --glow: #d2f58466; }
 .cab.last-light { --c1: #552a74; --c2: #ffcd62; --glow: rgba(255, 205, 98, 0.45); }
@@ -162,15 +181,21 @@ button { font: inherit; color: inherit; }
 .cab.ahead-of-the-light { --c1: #0b0b14; --c2: #f08a2c; --glow: rgba(240, 138, 44, 0.45); }
 .cab.first-breath { --c1: #5e1c34; --c2: #ffc53d; --glow: rgba(255, 197, 61, 0.45); }
 .cab.frostwing { --c1: #12304f; --c2: #ffb347; --glow: rgba(70, 184, 255, 0.45); }
+.cab.ember-drift { --c1: #120f2c; --c2: #ffae5c; --glow: rgba(255, 174, 92, 0.45); }
+.cab.ember-tide { --c1: #0b1a33; --c2: #ff6a2b; --glow: rgba(255, 106, 43, 0.45); }
+.cab.neon-revenant { --c1: #0a1c26; --c2: #35d6e8; --glow: rgba(255, 122, 26, 0.45); }
+.cab.hairline { --c1: #0c1c26; --c2: #d9772c; --glow: rgba(63, 224, 255, 0.45); }
 /* The newest marquees: the title takes one line where it can. At the 12px floor it takes two close lines over a
    one-line sub of 8 characters, with no gap between them, which needs a box 100px wide inside (a machine 259px tall).
    In a narrower box the sub line goes, so it is never cut in half, and the title shows whole on a machine down to about
    230px tall. On a landscape phone every marquee is cut. The box is an inline-size container: its width is a fixed
    share of the machine's height, and the 100cqh in --h still means the stage. */
-.cab.light-years-home .marquee, .cab.ahead-of-the-light .marquee, .cab.first-breath .marquee, .cab.frostwing .marquee, .cab.ledger .marquee { container-type: inline-size; }
-.cab.light-years-home .marquee b, .cab.ahead-of-the-light .marquee b, .cab.first-breath .marquee b, .cab.frostwing .marquee b, .cab.ledger .marquee b { display: block; font-size: max(12px, calc(var(--h) * 0.03)); line-height: max(10.8px, calc(var(--h) * 0.03)); }
-.cab.light-years-home .marquee small, .cab.ahead-of-the-light .marquee small, .cab.first-breath .marquee small, .cab.frostwing .marquee small, .cab.ledger .marquee small { margin-top: clamp(0px, calc(var(--h) * 0.03 - 9px), 3px); }
-@container (width < 100px) { .cab.light-years-home .marquee small, .cab.ahead-of-the-light .marquee small, .cab.first-breath .marquee small, .cab.frostwing .marquee small, .cab.ledger .marquee small { display: none; } }
+.cab.light-years-home .marquee, .cab.ahead-of-the-light .marquee, .cab.first-breath .marquee, .cab.frostwing .marquee, .cab.ledger .marquee, .cab.riftwalk .marquee, .cab.splat-isle .marquee, .cab.gloam-downs .marquee, .cab.ember-drift .marquee, .cab.ember-tide .marquee, .cab.neon-revenant .marquee, .cab.hairline .marquee { container-type: inline-size; }
+.cab.light-years-home .marquee b, .cab.ahead-of-the-light .marquee b, .cab.first-breath .marquee b, .cab.frostwing .marquee b, .cab.ledger .marquee b, .cab.riftwalk .marquee b, .cab.splat-isle .marquee b, .cab.gloam-downs .marquee b, .cab.ember-drift .marquee b, .cab.ember-tide .marquee b, .cab.neon-revenant .marquee b, .cab.hairline .marquee b { display: block; font-size: max(12px, calc(var(--h) * 0.03)); line-height: max(10.8px, calc(var(--h) * 0.03)); }
+.cab.light-years-home .marquee small, .cab.ahead-of-the-light .marquee small, .cab.first-breath .marquee small, .cab.frostwing .marquee small, .cab.ledger .marquee small, .cab.riftwalk .marquee small, .cab.splat-isle .marquee small, .cab.gloam-downs .marquee small, .cab.ember-drift .marquee small, .cab.ember-tide .marquee small, .cab.neon-revenant .marquee small, .cab.hairline .marquee small { margin-top: clamp(0px, calc(var(--h) * 0.03 - 9px), 3px); }
+@container (width < 100px) { .cab.light-years-home .marquee small, .cab.ahead-of-the-light .marquee small, .cab.first-breath .marquee small, .cab.frostwing .marquee small, .cab.ledger .marquee small, .cab.riftwalk .marquee small, .cab.splat-isle .marquee small, .cab.gloam-downs .marquee small, .cab.ember-drift .marquee small, .cab.ember-tide .marquee small, .cab.neon-revenant .marquee small, .cab.hairline .marquee small { display: none; } }
+/* Riftwalk's subtitle is 21 characters: a marquee narrower than 120px shows the title alone. */
+@container (width < 120px) { .cab.riftwalk .marquee small, .cab.splat-isle .marquee small, .cab.gloam-downs .marquee small { display: none; } }
 /* Ahead of the Light's last log unlock (84 pages): a gold frame round the screen, drawn as a shadow so no size changes */
 .cab.ahead-of-the-light.gold .bezel { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(255, 207, 74, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.06), 0 2px 0 rgba(0, 0, 0, 0.6); }
 .cab.gta { --c1: #174b4a; --c2: #ffc65b; --glow: rgba(255, 198, 91, 0.45); }
@@ -292,7 +317,9 @@ button { font: inherit; color: inherit; }
 .cab.live .screen canvas.lenia-screen { opacity: 1; }
 .machine-picker { display: flex; align-items: center; gap: 8px; font-family: var(--pixel); font-size: 12px; color: var(--muted); }
 .machine-picker select { min-height: 44px; max-width: 190px; padding: 8px; border: 1px solid #5b4e78; border-radius: 8px; color: var(--ink); background: #140c24; font: 13px system-ui, sans-serif; }
-@media (max-width: 760px) { .tray { gap: 8px; } .help { display: none; } .where { flex-basis: 100%; justify-content: center; } .where:has(.back:not([hidden])) .word { display: none; } }
+@media (max-width: 760px) { .tray { gap: 8px; } .help { display: none; } .where { flex-basis: 100%; justify-content: center; } .where:has(.back:not([hidden])) .word { display: none; }
+  /* in a group, Back, the machine list and the count are wider than a phone: the list gives up the space, so Back stays in the window */
+  .where, .machine-picker, .machine-picker select { min-width: 0; } }
 @media (max-height: 520px) { .where { flex-basis: auto; } .where:has(.back:not([hidden])) .word { display: none; } .where:has(.back:not([hidden])) select { max-width: 150px; } }
 /* groups: the hall shows one cabinet per group; playing one opens a row of its games */
 .cab[hidden] { display: none; }
@@ -335,9 +362,23 @@ button { font: inherit; color: inherit; }
 .gsw.scoreboard .board-when { font-size: 12px; }
 @media (max-width: 700px) {
   .gsw.scoreboard .board-controls { flex-wrap: wrap; row-gap: 6px; }
-  .gsw.scoreboard .board-sort { flex-wrap: wrap; max-width: 100%; }
+  /* The rank buttons and the search box share rows, so the search box fills the room after the last button and the sticky header stays one row shorter. */
+  .gsw.scoreboard .board-sort { display: contents; }
   .gsw.scoreboard .board-sort button { flex: 0 0 auto; }
-  .gsw.scoreboard .board-controls input { flex: 1 1 100%; width: auto; max-width: 100%; }
+  .gsw.scoreboard .board-controls input { flex: 1 1 120px; width: auto; min-width: 120px; max-width: 100%; }
+  /* On a phone the activity panel sits above the list, beside the status line, so the last row of tiles can scroll fully clear of the sticky header. */
+  .gsw.scoreboard .gsw-card { display: flex; flex-direction: column; }
+  .gsw.scoreboard .gsw-list, .gsw.scoreboard .board-empty { order: 1; }
+  .gsw.scoreboard .board-definitions { margin: 0 4px 10px; }
+}
+/* The header's title column shrinks and wraps, so the menu row never pushes the header wider than the board. */
+@media (max-width: 900px) {
+  .gsw.scoreboard .board-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .gsw.scoreboard .board-head h2 { white-space: normal; min-width: 0; }
+}
+/* On a phone the sign right above already reads COTTAGE ARCADE, and the menu row leaves the title no room, so the title stays for screen readers only. */
+@media (max-width: 430px) {
+  .gsw.scoreboard .board-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 </style>
 </head>
@@ -354,6 +395,7 @@ button { font: inherit; color: inherit; }
       <button type="button" data-section="gta">GTA</button>
       <a href="/lab/">LAB ↗</a>
       <button type="button" class="all-games" data-switch>ALL GAMES ▦</button>
+      <button type="button" id="scores-btn">SCORES</button>
     </nav>
   </header>
 
@@ -744,6 +786,66 @@ button { font: inherit; color: inherit; }
       <div class="door"><button class="slot" type="button" aria-label="Drop a token into Warden's Ledger"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Warden's Ledger"><i></i><span>25¢</span></button></div>
       <div class="kick"></div>
       </article>
+      <article class="cab riftwalk" data-game="riftwalk" data-url="/lab/riftwalk/" aria-label="Riftwalk: a neon alley where each storefront is a portal">
+      <div class="marquee"><div><b>RIFTWALK</b><small>PORTALS TO EVERY GAME</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/riftwalk.webp" alt="A neon alley at night where each storefront door is a glowing portal to a world of games" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">LOOK · OPEN · PLAY</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Riftwalk"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Riftwalk"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab splat-isle" data-game="splat-isle" data-url="/lab/splat-isle/" aria-label="Splat Isle: sail tiny islands painted in splats and relight the lighthouse">
+      <div class="marquee"><div><b>SPLAT ISLE</b><small>RELIGHT THE LIGHTHOUSE</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/splat-isle.webp" alt="A small pixel-art island at sunset with a lighthouse, round trees, rocks and a white goat on a dirt path" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">BREAK · MELT · RIDE</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Splat Isle"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Splat Isle"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab gloam-downs" data-game="gloam-downs" data-url="/lab/gloam-downs/" aria-label="Gloam Downs: fight through five dark places on rolling hills and light their beacons">
+      <div class="marquee"><div><b>GLOAM DOWNS</b><small>LIGHT THE BEACONS</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/gloam-downs.webp" alt="A pixel-art night on rolling moor hills: a hooded lamplighter on a path between torch-lit stone pillars, a ruined keep against the moon" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">BLADE · BEACONS · HILLS</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Gloam Downs"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Gloam Downs"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab neon-stack" data-game="neon-stack" data-url="/neon-stack/" aria-label="Neon Stack: a rainy night block of stacked slices">
+      <div class="marquee"><div><b>NEON STACK</b><small>WET RAIN</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/neon-stack.svg" alt="A rainy concrete block with magenta, cyan and amber neon and a burning barrel" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">WALK THE ALLEY</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Neon Stack"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Neon Stack"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab stacko" data-game="stacko" data-url="/stacko/" aria-label="Stacko: a psychedelic block-stacking roguelike">
+      <div class="marquee"><div><b>STACKO</b><small>LEVEL UP</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/stacko.webp" alt="Glowing blocks stacked in a well over a pink and violet pixel meadow" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">BREAK THE SCORE</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Stacko"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Stacko"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab misdeal" data-game="misdeal" data-url="/misdeal/" aria-label="Misdeal: deal a stacking robot the worst pieces and bury it">
+      <div class="marquee"><div><b>MISDEAL</b><small>DEAL DIRTY</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/misdeal.webp" alt="A grinning neon robot stacks orange blocks beside a glowing glass tube as cards fly from the dealer" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">BURY THE BOT</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Misdeal"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Misdeal"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
       <article class="cab ahead-of-the-light" data-game="ahead-of-the-light" data-url="/ahead-of-the-light/" aria-label="Ahead of the Light: run home before a gamma-ray burst">
       <div class="marquee"><div><b>AHEAD OF THE LIGHT</b><small>RUN HOME</small></div></div>
       <div class="bezel"><div class="screen">
@@ -782,6 +884,46 @@ button { font: inherit; color: inherit; }
       </div></div>
       <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
       <div class="door"><button class="slot" type="button" aria-label="Drop a token into Frostwing"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Frostwing"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab ember-drift" data-game="ember-drift" data-url="/ember-drift/" aria-label="Ember Drift: steer a dying ember and light stars to stay alive">
+      <div class="marquee"><div><b>EMBER DRIFT</b><small>STAY LIT</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/ember-drift.webp" alt="A glowing ember trails a chain of lit stars across a dark violet sky" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">ENDLESS · 16 STAGES</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Ember Drift"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Ember Drift"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab ember-tide" data-game="ember-tide" data-url="/ember-tide/" aria-label="Ember Tide: a fighter-jet campaign in three acts over thirty islands">
+      <div class="marquee"><div><b>EMBER TIDE</b><small>CAMPAIGN</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/ember-tide.webp" alt="Three grey and orange pixel jets bank over green islands under a red dawn sky" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">12 SORTIES · 3 ACTS</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Ember Tide"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Ember Tide"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab neon-revenant" data-game="neon-revenant" data-url="/neon-revenant/" aria-label="NEON REVENANT: a cyberpunk action roguelike with loot and boss fights">
+      <div class="marquee"><div><b>NEON REVENANT</b><small>CITY RUN</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/neon-revenant.webp" alt="A pixel hero with a burning head swings an orange saber at a brawler on a catwalk over a cyan night city" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">LOOT · BOSSES</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into NEON REVENANT"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into NEON REVENANT"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
+      <article class="cab hairline" data-game="hairline" data-url="/hairline/" aria-label="Hairline: shrink into a chip">
+      <div class="marquee"><div><b>HAIRLINE</b><small>SHRINK</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/hairline.webp" alt="A small pixel robot with a cyan screen for a face stands on a copper platform inside a chip, under a lamp, as a spiked particle aims a red strike at it" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">NEEDLE · ROLL</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Hairline"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Hairline"><i></i><span>25¢</span></button></div>
       <div class="kick"></div>
       </article>
     </div>
@@ -884,11 +1026,11 @@ $("#changeBtn").onclick = () => {
 // Every game cabinet stays in the page (hidden while its group is closed), so its attract screen and high score keep working.
 const GROUPS = [
   { id: "cottage", label: "Cottage", games: ["plungerd", "drain", "brawl", "wild", "fish", "vr", "pingpong", "lake-brawl"], c1: "#d2332a", c2: "#ffcf4a", glow: "rgba(255, 90, 60, 0.55)", art: "arcade/plungerd.webp", art2: "arcade/plungerd-bosses.webp" },
-  { id: "action", label: "Action", games: ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing"], c1: "#7a0a10", c2: "#ff2a2a", glow: "rgba(255, 30, 30, 0.45)", art: "crimson/art/keyart2.webp", art2: "olympus/art/asphodel.webp" },
+  { id: "action", label: "Action", games: ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"], c1: "#7a0a10", c2: "#ff2a2a", glow: "rgba(255, 30, 30, 0.45)", art: "crimson/art/keyart2.webp", art2: "olympus/art/asphodel.webp" },
   { id: "ascii", label: "ASCII Scenes", games: ["ascii-front", "battle-tanks"], c1: "#344238", c2: "#d2f584", glow: "rgba(210, 245, 132, 0.45)", art: "ascii-front/key.svg", art2: "battle-tanks/key.svg" },
   { id: "strategy", label: "Strategy", games: ["breakthrough", "follow-suit", "silent-depth"], c1: "#3e5c44", c2: "#f0c56a", glow: "rgba(232, 176, 84, 0.62)", art: "arcade/follow-suit.webp", art2: "arcade/breakthrough.webp" },
   { id: "gta", label: "GTA", games: ["gta"], c1: "#5a3410", c2: "#f2c14e", glow: "rgba(242, 193, 78, 0.5)", art: "arcade/gta.webp" },
-  { id: "lab", label: "Lab", games: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "last-light", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "ledger"], c1: "#17414c", c2: "#f0b848", glow: "rgba(240, 184, 72, 0.5)", art: "arcade/lab.webp", art2: "arcade/worlds.webp" },
+  { id: "lab", label: "Lab", games: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "last-light", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "ledger", "riftwalk", "splat-isle", "gloam-downs", "neon-stack", "stacko", "misdeal"], c1: "#17414c", c2: "#f0b848", glow: "rgba(240, 184, 72, 0.5)", art: "arcade/lab.webp", art2: "arcade/worlds.webp" },
 ];
 const games = $$(".cab");
 // a machine that no group names still gets a group, so none is ever out of reach
@@ -1039,6 +1181,8 @@ function pick(i, quiet) {
   stage.addEventListener("pointercancel", end);
   // a swipe is not a tap: keep it from pressing the button under your finger
   stage.addEventListener("click", (e) => { if (stage.dataset.swiped) { e.stopPropagation(); e.preventDefault(); delete stage.dataset.swiped; } }, true);
+  // a mouse swipe that starts on a screen picture or a link would drag a copy of it and cancel the swipe
+  stage.addEventListener("dragstart", (e) => e.preventDefault());
 }
 // tabbing to a machine brings it to the middle (a mouse click on a side machine is left alone)
 for (const c of [...groupCabs, ...games]) {
@@ -1593,6 +1737,17 @@ try {
 try {
   const s = JSON.parse(localStorage.getItem("frostwing.save.v1"));
   if (s && Number.isInteger(s.best) && s.best > 0) $(".hi", $('.cab[data-game="frostwing"]')).textContent = "BEST " + s.best + (Number.isInteger(s.wins) && s.wins > 0 ? " · WINS " + s.wins : "");
+} catch (e) { /* no save leaves the plain line */ }
+// Ember Drift keeps its best endless score as a plain number (openspec/changes/archive/2026-11-11-add-ember-drift)
+try {
+  const b = Number(localStorage.getItem("ember-best"));
+  if (Number.isInteger(b) && b > 0) $(".hi", $('.cab[data-game="ember-drift"]')).textContent = "BEST " + b.toLocaleString("en-US");
+} catch (e) { /* no save leaves the plain line */ }
+// Ember Tide keeps its campaign in ember-tide-save-v1: the stars of each sortie (openspec/changes/archive/2026-11-17-add-ember-tide)
+try {
+  const s = JSON.parse(localStorage.getItem("ember-tide-save-v1"));
+  const n = s && s.stars && typeof s.stars === "object" ? Object.values(s.stars).reduce((a, v) => a + (Number.isInteger(v) && v > 0 && v <= 3 ? v : 0), 0) : 0;
+  if (n > 0) $(".hi", $('.cab[data-game="ember-tide"]')).textContent = "STARS " + Math.min(n, 36) + " / 36";
 } catch (e) { /* no save leaves the plain line */ }
 drawTokens();
 games.forEach(showCredit);

@@ -1,0 +1,13 @@
+{
+  "name": "death",
+  "ticks": 150,
+  "loop": false,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"a":{"root":[-3,2],"bones":{"torso":-18,"head":-30,"armFar":10,"foreFar":24,"armNear":160,"foreNear":-28,"boom":-60,"jib":90,"claw":90},"ik":{"legNear":[-20,-6],"legFar":[20,-6]}},"b":{"root":[-2,12],"bones":{"torso":38,"head":22,"armFar":92,"foreFar":-6,"armNear":100,"foreNear":-4,"boom":34,"jib":90,"claw":90},"ik":{"legNear":[-22,-6],"legFar":[22,-6]}},"c":{"root":[0,24],"bones":{"torso":62,"head":36,"armFar":52,"foreFar":-30,"armNear":128,"foreNear":34,"boom":62,"jib":96,"claw":100},"ik":{"legNear":[-25,-6],"legFar":[26,-6]}}},
+  "keys": [
+    {"t":0,"pose":"a","hold":14},
+    {"t":44,"pose":"b","ease":"IN","hold":36},
+    {"t":108,"pose":"c","ease":"IN","hold":40}
+  ]
+}

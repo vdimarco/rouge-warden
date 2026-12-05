@@ -1,0 +1,23 @@
+{
+  "name": "parry", "ticks": 36, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Guard snaps up on tick 0 (no startup: the parry window is the first 0.20 s = 12 ticks, COMBAT.parryWindow). The whole clip is the 0.6 s whiff lock. The blade stands upright in front, off hand braced behind it.",
+  "poses": {
+    "guard": { "root": [-1, 2.2], "bones": { "pelvis": -96, "spine": 4, "head": -4, "armNear": 30, "foreNear": -62, "weapon": -84, "armFar": 20, "foreFar": -70 },
+      "ik": { "legNear": [5, 0], "legFar": [-5, 0] } },
+    "brace": { "from": "guard", "root": [-1.6, 2.8], "bones": { "pelvis": -98, "spine": 6, "head": -4, "armNear": 36, "foreNear": -70, "weapon": -80, "armFar": 26, "foreFar": -76 } },
+    "lower": { "root": [0, 1.2], "bones": { "pelvis": -88, "armNear": 72, "foreNear": -30, "weapon": 10, "armFar": 100, "foreFar": -26 },
+      "ik": { "legNear": [4, 0], "legFar": [-3.5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "guard", "hold": 2 },
+    { "t": 5, "pose": "brace", "ease": "OUT", "hold": 9 },
+    { "t": 26, "pose": "lower", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "saber_swing_1" },
+    { "t": 0, "type": "VFX", "vfx": "parryGlint", "bone": "weapon" },
+    { "t": 12, "type": "VFX", "vfx": "parryEnd", "bone": "weapon" },
+    { "t": 20, "type": "CANCEL_OPEN", "mask": ["ROLL"] },
+    { "t": 30, "type": "CANCEL_OPEN", "mask": "ALL" }
+  ]
+}

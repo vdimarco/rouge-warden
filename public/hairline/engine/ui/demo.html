@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hairline UI demo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+  html, body { margin: 0; height: 100%; background: #04080c; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; flex: none; image-rendering: pixelated; touch-action: none; outline: none; }
+</style>
+</head>
+<body>
+<canvas id="screen" width="480" height="270" tabindex="0" aria-label="Hairline UI demo"></canvas>
+<script type="module">
+// The UI on the game renderer, with a stand-in world behind the HUD (a wall, a floor and three coloured lamps).
+// URL: ?screen=title|play|pause|codex|controls|settings|death|recap  &ui=1|2  &touch=auto|on|off  &extra=1
+//      &gain=0.9 &latched=1 &stun=40 &slow=90 &banner=1 (HUD states)
+//      &scale=3 (canvas scale)  &test (no loop; window.__ui drives it)  &all=1 (every codex entry found)
+//      &store=1 (use localStorage, key hairline.ui.demo)  &light=0 (the renderer's built-in light pass)
+import { createRenderer } from '../render/index.js';
+import { createInput, DEFAULT_MOUSE } from '../core/input.js';
+import { attachMenuPointer } from './pointer.js';
+import { createUI, createSave, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice, CODEX } from './index.js';
+
+const q = new URLSearchParams(location.search);
+const test = q.has('test');
+const canvas = document.getElementById('screen');
+const renderer = createRenderer(canvas, { test: true, palette: q.get('palette') || 'B1', quality: 'high' });
+let lighting = null;
+if (q.get('light') !== '0') {
+  const lm = await import('../light/index.js');
+  lighting = lm.createLighting(renderer, { palette: renderer.paletteId, quality: 'high', auto: false });
+  renderer.setLighting(lighting);
+}
+await renderer.ready;
+
+const mem = new Map();
+const storage = q.get('store') === '1' ? localStorage : { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+const save = createSave({ storage, key: 'hairline.ui.demo', oldKey: null });
+const ui = createUI({ save, showAll: q.get('all') === '1' });
+const touch = createTouchControls({ mode: q.get('touch') || save.data.settings.touch, extra: q.get('extra') === '1' });
+const pad = createGamepad({ bindings: save.data.settings.bindings });
+const feed = createInputFeed();
+let input = createInput(keymapOf(save.data.settings.bindings));
+const inp = { down: {}, pressed: {} };
+
+const hudState = { hp: 64, hpMax: 100, flasks: 1, flasksMax: 2, cells: 12, scrap: 340, tier: q.get('tier') || 'A', stun: Number(q.get('stun')) || 0, slow: Number(q.get('slow')) || 0,
+  boss: q.get('boss') === '0' ? null : { name: 'LATCH-UP', hp: 410, hpMax: 600, pips: 3, gain: q.has('gain') ? Number(q.get('gain')) : 0.62, latched: q.get('latched') === '1' } };
+const run = { slot: 7, tick: 7300, kills: 9, killsBy: { killer_particle: 4, via_void: 3, seu_strike: 0, hot_carrier: 2, latchup: 0 }, cells: 12, scrap: 340, scrapLost: 340, damageDealt: 812, damageTaken: 136, parries: 5 };
+ui.setHud(hudState);
+if (q.get('banner')) ui.banner(q.get('banner') === '1' ? 'CODEX: NEW ENTRY' : q.get('banner'), undefined, 'NEW CODEX', 1e9);
+ui.setTouchHint(isTouchDevice(window));
+const autoScale = () => (save.data.settings.hudScale || (Math.min(innerWidth / 480, innerHeight / 270) < 1.4 ? 2 : 1));
+ui.setScale(Number(q.get('ui')) || autoScale());
+if (q.get('screen')) ui.open(q.get('screen'), { run, cause: 'hot_carrier', tier: hudState.tier });
+
+// A stand-in world: flat B1 pieces under a cyan, a copper and a pink lamp. The HUD must keep its colours over it.
+const WORLD = [
+  { type: 'rbox', x: 240, y: 135, w: 480, h: 270, r: 0, ramp: 'bg', normalMode: 'flat', z: -10, mask: 'none' },
+  { type: 'rbox', x: 240, y: 230, w: 480, h: 80, r: 0, ramp: 'copper', normalMode: 'edge', z: 0, mask: 'none' },
+  { type: 'rbox', x: 120, y: 150, w: 60, h: 90, r: 4, ramp: 'steel', normalMode: 'sdf', bevel: 3, z: 1, mask: 'outline' },
+  { type: 'rbox', x: 360, y: 160, w: 90, h: 60, r: 4, ramp: 'teal', normalMode: 'sdf', bevel: 3, z: 1, mask: 'outline' },
+  { type: 'circle', x: 60, y: 20, w: 10, ramp: 'cyan', normalMode: 'flat', emissive: { color: '#3fe0ff', k: 1 }, z: 2, mask: 'none' },
+];
+const LIGHTS = [
+  { x: 60, y: 20, z: 20, color: '#3fe0ff', radius: 170, intensity: 1.4, shadow: false, kind: 'point' },
+  { x: 430, y: 24, z: 20, color: '#ff5a2a', radius: 170, intensity: 1.4, shadow: false, kind: 'point' },
+  { x: 240, y: 250, z: 20, color: '#ff8fb0', radius: 200, intensity: 1.2, shadow: false, kind: 'point' },
+];
+const FRAME = { camera: { x: 0, y: 0, zoom: 1, view: 'side' }, time: 0, dt: 0, ambient: [0.45, 0.45, 0.5], lights: LIGHTS, occluders: [], key: null };
+const shapes = [];
+let tick = 0;
+
+function draw() {
+  if (ui.fullscreen) return ui.draw(renderer, tick / 60);
+  shapes.length = 0;
+  ui.build(shapes, FRAME.camera.x, FRAME.camera.y);
+  FRAME.time = tick / 60;
+  renderer.begin(FRAME);
+  renderer.drawShape(WORLD);
+  renderer.drawShape(shapes);
+  renderer.end();
+  return shapes.length;
+}
+function step() {
+  tick++;
+  pad.poll();
+  if (ui.capturing === 'pad' && pad.state.last >= 0) ui.capturePad(pad.state.last);
+  feed.apply(input, pad.state.actions, touch.state);
+  input.poll();
+  readInput(input, inp);
+  ui.step(inp);
+  for (let c = ui.take(); c; c = ui.take()) command(c);
+  mouse.sync();
+}
+function command(c) {
+  log.push(c.type + (c.id ? ':' + c.id : ''));
+  if (c.type === 'bindings') { const held = input; input = createInput(keymapOf(save.data.settings.bindings)); pad.setBindings(save.data.settings.bindings); void held; }
+  if (c.type === 'setting' && c.id === 'touch') touch.setMode(save.data.settings.touch);
+  if (c.type === 'setting' && c.id === 'hudScale') ui.setScale(autoScale());
+}
+const log = [];
+
+// Raw keys: the rebinding screen takes the next key; all other keys go to the input.
+addEventListener('keydown', (e) => {
+  if (ui.capturing === 'keys') { ui.captureKey(e.code); e.preventDefault(); return; }
+  if (ui.capturing === 'pad' && e.code === 'Escape') { ui.cancelCapture(); return; }
+  if (input.setKey(e.code, true)) e.preventDefault();
+});
+addEventListener('keyup', (e) => { input.setKey(e.code, false); });
+addEventListener('blur', () => { feed.release(input); touch.release(); });
+// The mouse buttons as the game has them (core/input.js attach: a left click attacks), so a menu click can be
+// checked not to reach the input. The menus take the mouse first (ui/pointer.js).
+const mouse = attachMenuPointer({ canvas, ui, onMove: () => log.push('mouse:move'), onOk: (r) => log.push('mouse:' + r) });
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && DEFAULT_MOUSE[e.button]) { input.setAction(DEFAULT_MOUSE[e.button], true); mouseDowns++; } });
+addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && DEFAULT_MOUSE[e.button]) input.setAction(DEFAULT_MOUSE[e.button], false); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+let mouseDowns = 0;
+
+function fit() {
+  if (q.has('scale')) { renderer.resize(480 * Number(q.get('scale')), 270 * Number(q.get('scale')), 1); return; }
+  const d = devicePixelRatio || 1;
+  if (innerWidth * d >= 480 && innerHeight * d >= 270) { renderer.resize(innerWidth, innerHeight); return; }
+  renderer.resize(480, 270, 1);
+  const k = Math.min(innerWidth / 480, innerHeight / 270);
+  canvas.style.width = Math.floor(480 * k) + 'px'; canvas.style.height = Math.floor(270 * k) + 'px';
+}
+fit();
+addEventListener('resize', () => { fit(); if (!q.get('ui')) ui.setScale(autoScale()); draw(); });
+
+window.__ui = {
+  ui, save, touch, pad, feed, renderer, hudState, run, log, CODEX,
+  get mouseDowns() { return mouseDowns; },          // mouse presses that reached the input (the game's attack)
+  get input() { return input; },
+  // n ticks with the named actions pressed on the first tick and let go on the next.
+  press(actions, n = 2) {
+    for (const a of actions) input.setAction(a, true);
+    step();
+    for (const a of actions) input.setAction(a, false);
+    for (let i = 1; i < n; i++) step();
+    return ui.mode;
+  },
+  step(n = 1) { for (let i = 0; i < n; i++) step(); return ui.mode; },
+  frame() { const n = draw(); return { shapes: n, hash: renderer.frameHash(), stats: renderer.stats() }; },
+  pixels: (x, y, w, h) => renderer.readPixels(x, y, w, h),
+  show(mode, info = {}) { ui.open(mode, { run, cause: 'hot_carrier', tier: hudState.tier, ...info }); return ui.mode; },
+};
+draw();
+if (!test) {
+  let last = performance.now(), acc = 0;
+  const loop = (now) => {
+    acc += Math.min(100, now - last); last = now;
+    while (acc >= 1000 / 60) { step(); acc -= 1000 / 60; }
+    draw();
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

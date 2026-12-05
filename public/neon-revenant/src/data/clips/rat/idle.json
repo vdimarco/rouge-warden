@@ -1,0 +1,13 @@
+{
+  "name": "idle",
+  "ticks": 48,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "note": "Sniffing: the head lifts and the tail tip flicks.",
+  "poses": {
+    "stand": { "root": [0,-1], "bones": {"body": 0, "head": 14, "legBN": 96, "legFN": 78, "legBF": 104, "legFF": 84, "tail1": -172, "tail2": 44, "tail3": 52, "tail4": 56} },
+    "sniff": { "root": [0,-1], "bones": {"body": -3, "head": -4, "legBN": 96, "legFN": 80, "legBF": 104, "legFF": 86, "tail1": -164, "tail2": 40, "tail3": 50, "tail4": 76} }
+  },
+  "keys": [{"t": 0, "pose": "stand", "hold": 14, "ease": "IN_OUT"},{"t": 24, "pose": "sniff", "hold": 10, "ease": "IN_OUT"}]
+}

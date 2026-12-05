@@ -1,0 +1,4 @@
+- [x] Room orientation follows the doors, boss arena included
+- [x] Minimap follows the doors
+- [x] Down press slams in the air
+- [ ] Tried on a real phone

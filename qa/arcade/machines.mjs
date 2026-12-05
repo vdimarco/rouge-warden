@@ -1,6 +1,8 @@
 // Checks that every game has a machine in the arcade: node qa/arcade/machines.mjs
 // Serve public/ first (for example: cd public && python3 -m http.server 8765), or set ARCADE_URL to the address of the same tree.
 // Needs Playwright (NODE_PATH=$(npm root -g)). The games are never loaded: the test stops each page change and reads where it was going.
+// To use a Chromium other than Playwright's own (for example a preinstalled one), set CHROMIUM_PATH to its executable.
+// To run only some of the browser parts, list them in PARTS, for example PARTS=focus,layout (the names are in PARTS below).
 // Exit code 1 on failure.
 import fs from "fs";
 import path from "path";
@@ -16,7 +18,17 @@ const PARTS = (process.env.PARTS || "gta,walk,layout,marquee,switcher,saves,firs
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const fails = [];
 setTimeout(() => { console.log("  FAIL the run did not finish in 30 minutes"); process.exit(1); }, 30 * 60 * 1000).unref();
-const check = (ok, msg) => { console.log((ok ? "  ok   " : "  FAIL ") + msg); if (!ok) fails.push(msg); return ok; };
+const check = (ok, msg) => { console.log((ok ? "  ok   " : "  FAIL ") + msg); if (!ok) fails.push(msg); lastCheck = Date.now(); lastMsg = msg; doing = ""; return ok; };
+// The watchdog: when no check ends for STALL_MS (3 minutes), the run stops with the step it was in and prints its summary. A step
+// with no time limit of its own (a page script, a browser that does not close) cannot hang the run in silence. step() names that step.
+const STALL_MS = Number(process.env.STALL_MS) || 3 * 60 * 1000;
+let lastCheck = Date.now(), lastMsg = "", doing = "";
+const step = (what) => { doing = what; lastCheck = Date.now(); };
+setInterval(() => {
+  if (Date.now() - lastCheck < STALL_MS) return;
+  check(false, `no check ended for ${Math.round(STALL_MS / 1000)} s. Stuck${doing ? " at: " + doing + "," : ""} after the check "${lastMsg || "(none yet)"}"`);
+  finish();
+}, 5000).unref();
 
 /* ---------------- what is a game ---------------- */
 // Folders of public/ that are not games, each with the reason.
@@ -126,16 +138,32 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   const b = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0);
   check(b.length > 0 && b.length < 100 * 1024 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP", `arcade/key/${id}.webp is a WebP under 100 KB (${(b.length / 1024).toFixed(1)} KB)`);
 }
-/* ---------------- Lake Brawl and Eleven Wells in the Corridor (openspec/changes/arcade-corridor-default) ---------------- */
+/* ---------------- Lake Brawl, Eleven Wells and Warden's Ledger in the Corridor (openspec/changes/arcade-corridor-default) ---------------- */
 {
   const walk = read("public/corridor/index.html");
   const pieces = [...walk.slice(walk.indexOf("const PIECES = ["), walk.indexOf("const COUNT = PIECES.length;")).matchAll(/\{ n: '(\d\d)', title: "([^"]+)"[^\n]*kind: "([^"]+)"[^\n]*url: "([^"]+)"/g)].map((m) => ({ n: m[1], title: m[2], kind: m[3], url: m[4] }));
   const dates = JSON.parse(read("public/arcade/game-dates.json")).games;
-  // each cabinet stands at the end of its group: the next cabinet, if there is one, starts another group
-  for (const g of [{ id: "lake-brawl", title: "Lake Brawl", kind: "Cottage", art: "lake_brawl" }, { id: "eleven-wells", title: "Eleven Wells", kind: "THE LAB", art: "eleven_wells" }]) {
-    const url = `/${g.id}/`, at = pieces.findIndex((p) => p.url === url), p = pieces[at], prev = pieces[at - 1], next = pieces[at + 1];
-    check(at > 0 && p.title === g.title && p.kind === g.kind && prev.kind === g.kind && (!next || next.kind !== g.kind),
-      `the Corridor's ${g.title} cabinet opens ${url} and is the last of ${g.kind} (${at >= 0 ? "number " + p.n + ", after " + prev.title : "missing"})`);
+  // each cabinet stands in its group, right after the cabinet named here. The newest of a group is its last:
+  // the next cabinet, if there is one, starts another group
+  const ADDED = [
+    { id: "lake-brawl", title: "Lake Brawl", kind: "Cottage", art: "lake_brawl", after: "Table Tennis", last: true },
+    { id: "ember-tide", title: "Ember Tide", kind: "Action", art: "ember_tide", after: "Ember Drift" },
+    { id: "neon-revenant", title: "NEON REVENANT", kind: "Action", art: "neon_revenant", after: "Ember Tide" },
+    { id: "hairline", title: "Hairline", kind: "Action", art: "hairline", after: "NEON REVENANT", last: true },
+    { id: "eleven-wells", title: "Eleven Wells", kind: "THE LAB", art: "eleven_wells", after: "Orbital Gardener" },
+    { id: "ledger", title: "Warden's Ledger", kind: "THE LAB", art: "ledger", after: "Eleven Wells" },
+    // a Lab toy lives under /lab/, so it names its route and its folder
+    { id: "riftwalk", title: "Riftwalk", kind: "THE LAB", art: "riftwalk", after: "Warden's Ledger", url: "/lab/riftwalk/", path: "public/lab/riftwalk" },
+    { id: "splat-isle", title: "Splat Isle", kind: "THE LAB", art: "splat_isle", after: "Riftwalk", url: "/lab/splat-isle/", path: "public/lab/splat-isle" },
+    { id: "gloam-downs", title: "Gloam Downs", kind: "THE LAB", art: "gloam_downs", after: "Splat Isle", url: "/lab/gloam-downs/", path: "public/lab/gloam-downs" },
+    { id: "neon-stack", title: "Neon Stack", kind: "THE LAB", art: "neon_stack", after: "Gloam Downs" },
+    { id: "stacko", title: "Stacko", kind: "THE LAB", art: "stacko", after: "Neon Stack" },
+    { id: "misdeal", title: "Misdeal", kind: "THE LAB", art: "misdeal", after: "Stacko", last: true },
+  ];
+  for (const g of ADDED) {
+    const url = g.url || `/${g.id}/`, at = pieces.findIndex((p) => p.url === url), p = pieces[at], prev = pieces[at - 1], next = pieces[at + 1];
+    check(at > 0 && p.title === g.title && p.kind === g.kind && prev.kind === g.kind && prev.title === g.after && (!g.last || !next || next.kind !== g.kind),
+      `the Corridor's ${g.title} cabinet opens ${url} and stands in ${g.kind} after ${g.after}${g.last ? ", the last of its group" : ""} (${at >= 0 ? "number " + p.n + ", after " + prev.title : "missing"})`);
     check(new RegExp(`\\{ id: "${g.id}", name: "${g.title}", [^\\n]*url: "${url}"`).test(sw), `${g.title}'s Corridor cabinet has the title and route of its switcher entry`);
     // the screen: an inline WebP, 448 by 370
     const b = Buffer.from((walk.match(new RegExp(`^ +${g.art}: 'data:image/webp;base64,([^']+)',$`, "m")) || ["", ""])[1], "base64");
@@ -144,12 +172,12 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
     check(w === 448 && h === 370 && b.length < 60 * 1024, `the Corridor carries ${g.title}'s screen art, a 448 by 370 WebP under 60 KB (${w} by ${h}, ${(b.length / 1024).toFixed(1)} KB)`);
     check(walk.includes(`img: ART.${g.art}, url: "${url}"`), `${g.title}'s cabinet shows that art`);
     const d = dates[g.id];
-    check(!!d && d.path === `public/${g.id}` && Number.isFinite(Date.parse(d.added)) && Number.isFinite(Date.parse(d.updated)), `game-dates.json has ${g.title}'s added and updated dates, for the Newest and Updated orders`);
+    check(!!d && d.path === (g.path || `public/${g.id}`) && Number.isFinite(Date.parse(d.added)) && Number.isFinite(Date.parse(d.updated)), `game-dates.json has ${g.title}'s added and updated dates, for the Newest and Updated orders`);
     check(walk.includes(`"${url}":["${d ? d.added : ""}","${d ? d.updated : ""}"]`), `the Corridor's baked dates include ${url}`);
   }
   const n = pieces.length;
   check(n >= 40 && pieces.every((p, i) => Number(p.n) === i + 1), `the Corridor's ${n} cabinets are numbered 01 to ${String(n).padStart(2, "0")} with no gap`);
-  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five" };
+  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six", 47: "forty-seven", 48: "forty-eight", 49: "forty-nine", 50: "fifty", 51: "fifty-one", 52: "fifty-two" };
   const written = {
     "--n": walk.includes(`style="--n: ${n}"`),
     "the aria label": walk.includes(`An arcade hall of ${n} games.`),
@@ -157,12 +185,14 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
     "the index": walk.includes(`Index <sup>${n}</sup>`),
     "the counter": walk.includes(`/ ${n}</span>`),
     "the count in words": !WORDS[n] || walk.split(`${WORDS[n]} games, free entry`).length === 3,
-    "uPP and uPC": walk.includes(`uniform vec3 uPP[${n * 3}];`) && walk.includes(`uniform vec3 uPC[${n * 3}];`) && walk.includes(`for (int i = 0; i < ${n * 3}; i++) {`),
-    "lightPP and lightPC": walk.includes(`this.lightPP = new Float32Array(${n * 3} * 3)`) && walk.includes(`this.lightPC = new Float32Array(${n * 3} * 3)`),
-    "the two light offsets": walk.split(`(${n} + i) * 3`).length === 5 && walk.split(`(${2 * n} + i) * 3`).length === 5,
+    // two light slots for each cabinet: the marquee glow at i and the screen light at n + i. No slot is left dark.
+    "uPP and uPC": walk.includes(`uniform vec3 uPP[${n * 2}];`) && walk.includes(`uniform vec3 uPC[${n * 2}];`) && walk.includes(`for (int i = 0; i < ${n * 2}; i++) {`),
+    "lightPP and lightPC": walk.includes(`this.lightPP = new Float32Array(${n * 2} * 3)`) && walk.includes(`this.lightPC = new Float32Array(${n * 2} * 3)`),
+    "the screen light offset": walk.split(`(${n} + i) * 3`).length === 5 && !walk.includes(`(${2 * n} + i) * 3`),
+    "no dark slots": !/light(PP|PC)\.fill\(0/.test(walk),
   };
   const off = Object.keys(written).filter((k) => !written[k]);
-  check(off.length === 0, `the Corridor's written counts and its ${n * 3} light slots match its ${n} cabinets${off.length ? " (wrong: " + off.join(", ") + ")" : ""}`);
+  check(off.length === 0, `the Corridor's written counts and its ${n * 2} light slots match its ${n} cabinets${off.length ? " (wrong: " + off.join(", ") + ")" : ""}`);
 }
 
 /* ---------------- Frostwing in the Corridor and in the All Games dates (openspec/changes/add-frostwing) ---------------- */
@@ -173,8 +203,8 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   check(at >= 0 && pieces[at].title === "Frostwing" && pieces[at - 1].url === "/first-breath/", `the Corridor has a Frostwing cabinet that opens /frostwing/, right after First Breath (${at >= 0 ? "number " + pieces[at].n : "missing"})`);
   check(pieces.every((p, i) => Number(p.n) === i + 1), `the Corridor's ${pieces.length} cabinets are numbered 01 to ${String(pieces.length).padStart(2, "0")} with no gap`);
   const n = pieces.length;
-  check(walk.includes(`style="--n: ${n}"`) && walk.includes(`Index <sup>${n}</sup>`) && walk.includes(`/ ${n}</span>`) && walk.includes(`An arcade hall of ${n} games.`) && walk.includes(`uniform vec3 uPP[${n * 3}];`) && walk.includes(`new Float32Array(${n * 3} * 3)`),
-    `the Corridor's written counts and its ${n * 3} light slots match its ${n} cabinets`);
+  check(walk.includes(`style="--n: ${n}"`) && walk.includes(`Index <sup>${n}</sup>`) && walk.includes(`/ ${n}</span>`) && walk.includes(`An arcade hall of ${n} games.`) && walk.includes(`uniform vec3 uPP[${n * 2}];`) && walk.includes(`new Float32Array(${n * 2} * 3)`),
+    `the Corridor's written counts and its ${n * 2} light slots match its ${n} cabinets`);
   check(/frostwing: 'data:image\/webp;base64,/.test(walk), "the Corridor carries Frostwing's screen art");
   const dates = JSON.parse(read("public/arcade/game-dates.json")).games.frostwing;
   check(!!dates && dates.path === "public/frostwing" && Number.isFinite(Date.parse(dates.added)) && Number.isFinite(Date.parse(dates.updated)), "game-dates.json has Frostwing's added and updated dates, so All Games can rank it under New and Updated");
@@ -199,7 +229,9 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   const order = [...html.matchAll(/<article class="cab[^"]*"[^>]*data-game="([^"]+)"/g)].map((m) => m[1]);
   check(order.indexOf("first-breath") === order.indexOf("light-years-home") + 1, "the First Breath article stands right after the Light Years Home article in #row");
   check(html.includes(".cab.ahead-of-the-light { --c1: #0b0b14; --c2: #f08a2c; --glow: rgba(240, 138, 44, 0.45); }\n.cab.first-breath { --c1: #5e1c34; --c2: #ffc53d; --glow: rgba(255, 197, 61, 0.45); }"), ".cab.first-breath sets the wine board and the marigold accent (--c1 #5e1c34, --c2 #ffc53d, --glow rgba(255, 197, 61, 0.45)) next to the Ahead of the Light rule");
-  check(/\{ id: "action", label: "Action", games: \["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing"\]/.test(html), 'the Action group lists "first-breath" and then "frostwing" (openspec/changes/add-frostwing) at the end of its ten games');
+  check(/\{ id: "action", label: "Action", games: \["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"\]/.test(html), 'the Action group lists "first-breath", "frostwing" (openspec/changes/add-frostwing), "ember-drift" (openspec/changes/archive/2026-11-11-add-ember-drift), "ember-tide" (openspec/changes/archive/2026-11-17-add-ember-tide), "neon-revenant" (openspec/changes/add-neon-revenant) and then "hairline" (openspec/changes/hairline) at the end of its fourteen games');
+  check(html.includes('localStorage.getItem("ember-tide-save-v1")'), "the arcade page reads Ember Tide's campaign save ember-tide-save-v1 for the cabinet line");
+  check(html.includes('localStorage.getItem("ember-best")'), "the arcade page reads Ember Drift's best endless score ember-best for the cabinet line");
   check(html.includes('localStorage.getItem("first-breath.save.v1")'), "the arcade page reads First Breath's save first-breath.save.v1 for the cabinet line");
   const entry = '{ id: "first-breath", name: "First Breath", sub: "A baby\'s journey to birth", url: "/first-breath/", art: "/arcade/key/first-breath.svg", color: "#ffc53d" },';
   const gamesText = sw.slice(sw.indexOf("const GAMES")).split("];")[0], lines = gamesText.split("\n").map((l) => l.trim());
@@ -246,8 +278,8 @@ async function open(browser, { width, height, store = {}, mobile = width < 800, 
   });
   await page.addInitScript((store) => { try { localStorage.clear(); for (const [k, v] of Object.entries(store)) localStorage.setItem(k, v); } catch (e) { /* storage off */ } }, { "arcade.tokens": "99", "arcade.sound": "false", ...store });
   if (init) await page.addInitScript(init);
-  // ?machines is Old arcade: the machines, without All Games over them; machines: false opens the default All Games scoreboard
-  await page.goto(machines ? BASE + "?machines" : BASE);
+  // ?machines is Old arcade: the machines, without All Games over them. The list is ?view=classic; a bare / opens the corridor.
+  await page.goto(machines ? BASE + "?machines" : BASE + "?view=classic");
   await page.waitForSelector(machines ? ".cab.on" : ".scoreboard .board-launch");
   await page.waitForTimeout(600);
   return { ctx, page, errors, moves };
@@ -255,10 +287,21 @@ async function open(browser, { width, height, store = {}, mobile = width < 800, 
 // the row slides for about half a second after a pick: wait until every move on the page has ended and two frames have been drawn
 // (a slow computer draws few frames, so a position read in between would be old)
 async function settle(page) {
-  await page.evaluate(async () => {
+  await within(page.evaluate(async () => {
     await Promise.all(document.getAnimations().filter((a) => isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {})));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }), 15000, "the page did not settle: an animation did not end, or no frame was drawn").catch(async (e) => {
+    // name what is still moving, so the message says where to look
+    const left = await within(page.evaluate(() => document.getAnimations().filter((a) => a.playState !== "finished" && isFinite(a.effect.getComputedTiming().endTime))
+      .map((a) => `${a.animationName || a.transitionProperty || "script"} on ${a.effect.target?.id ? "#" + a.effect.target.id : a.effect.target?.className || a.effect.target?.tagName} (${a.playState})`).join(", ") || "none"), 5000, "").catch(() => "the page does not answer");
+    throw new Error(`${e.message}; unfinished animations: ${left}`);
   });
+}
+// a step that can wait forever (a mouse move, a page script) fails with this message instead. Mouse moves and page scripts have no
+// Playwright time limit of their own.
+function within(step, ms, what) {
+  let timer;
+  return Promise.race([step, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`${what} (stuck for ${ms / 1000} s)`)), ms); })]).finally(() => clearTimeout(timer));
 }
 // the row shows the hall (one cabinet per group) or one group's machines; a selection is counted among the cabinets on show
 const SHOWN = ".cab:not([hidden])";
@@ -269,13 +312,15 @@ async function enter(page, id) { await page.evaluate((id) => { location.hash = i
 if (chromium) {
   let browser = await chromium.launch({ args: ARGS, executablePath: process.env.CHROMIUM_PATH || undefined });
   // a fresh browser for each part: a headless browser with a software GPU slows down over a long run and can stop answering mouse moves
-  const relaunch = async () => { await browser.close().catch(() => {}); browser = await chromium.launch({ args: ARGS, executablePath: process.env.CHROMIUM_PATH || undefined }); };
+  const relaunch = async () => { step("closing the browser"); await within(browser.close(), 15000, "").catch(() => {}); step("starting a browser"); browser = await chromium.launch({ args: ARGS, executablePath: process.env.CHROMIUM_PATH || undefined }); };
+  // a stuck step outside the layout part (see within) ends the browser checks with its message, and the summary still prints
+  try {
 
   /* ----- the Montréal cabinet: collection, artwork, pointer and keyboard launch ----- */
   for (const vp of PARTS.includes("gta") ? [{ width: 390, height: 844 }, { width: 1280, height: 720 }] : []) {
     const tag = `${vp.width}x${vp.height}`;
     const { ctx, page, errors, moves } = await open(browser, { ...vp, machines: false });
-    check(page.url() === BASE && await page.title() === "Cottage Arcade" && await page.locator(".sign h1").innerText() === "COTTAGE ARCADE", `${tag}: the arcade identity and heading render before choosing GTA`);
+    check(page.url() === BASE + "?view=classic" && await page.title() === "Cottage Arcade" && await page.locator(".sign h1").innerText() === "COTTAGE ARCADE", `${tag}: the arcade identity and heading render before choosing GTA`);
     const defaultTile = page.locator(`.scoreboard .board-launch[href="${GTA_URL}"]`);
     check(await page.locator(".scoreboard").isVisible() && await defaultTile.locator("b").textContent() === "GTA Montréal", `${tag}: the default scoreboard contains the GTA Montréal launch link`);
     await defaultTile.click();
@@ -398,11 +443,14 @@ if (chromium) {
     // Each swipe-heavy size gets a fresh software GPU, as do the larger test parts.
     await relaunch();
     const { ctx, page, errors } = await open(browser, { width, height });
+    // a step that is stuck fails this size with a message, and the next size still runs
+    let tag = `${width}x${height}`;
+    try {
     // the hall first, then the group with the most machines
     const biggest = await page.$$eval(".cab[data-opens]", (cs) => cs.map((c) => [c.dataset.opens, Number(c.querySelector(".marquee small").textContent.match(/\d+/)[0])]).sort((a, b) => b[1] - a[1])[0][0]);
     for (const where of ["hall", biggest]) {
     if (where !== "hall") await enter(page, where);
-    const tag = `${width}x${height} ${where}`;
+    tag = `${width}x${height} ${where}`;
     const n = await page.$$eval(SHOWN, (cs) => cs.length);
     // the hall and each group open on their first cabinet
     check(await sel(page) === 0, `${tag}: opens on the first cabinet`);
@@ -430,14 +478,23 @@ if (chromium) {
       await page.keyboard.press("ArrowRight"); await settle(page);
       check(await sel(page) === 0, `${tag}: the right key goes back to the first machine`);
       const y = Math.round(box.stage.t + (box.stage.b - box.stage.t) * 0.25);
+      // A swipe may start on a machine's screen picture. The browser's own drag of that picture would cancel the swipe, and it
+      // left Playwright's mouse move waiting forever: count each drag the page lets start.
+      step(`${tag}: counting picture drags in the page`);
+      await within(page.evaluate(() => { window.__drags = 0; document.addEventListener("dragstart", (e) => { if (!e.defaultPrevented) window.__drags++; }); }), 15000, `${tag}: the page did not answer`);
       for (let k = 0; k < n + 1; k++) {
-        await page.mouse.move(width * 0.85, y);
-        await page.mouse.down();
-        await page.mouse.move(width * 0.15, y, { steps: 6 });
-        await page.mouse.up();
+        step(`${tag}: swipe ${k + 1} of ${n + 1}`);
+        await within((async () => {
+          await page.mouse.move(width * 0.85, y);
+          await page.mouse.down();
+          await page.mouse.move(width * 0.15, y, { steps: 6 });
+          await page.mouse.up();
+        })(), 15000, `swipe ${k + 1} of ${n + 1} did not end`);
         await page.waitForTimeout(60);
       }
       check(await sel(page) === n - 1, `${tag}: ${n + 1} swipes left end on the last machine, and do not go past it (${await sel(page)})`);
+      const drags = await page.evaluate(() => window.__drags);
+      check(drags === 0, `${tag}: a swipe does not drag a machine's picture (${drags} drags started)`);
     }
     // the machine list under the machines (inside a group), and the scroll wheel
     if (where !== "hall") {
@@ -446,16 +503,20 @@ if (chromium) {
       const first = await sel(page);
       await page.selectOption("#machinePicker", ids[n - 1]); await settle(page);
       check(first === 0 && await sel(page) === n - 1, `${tag}: the machine list goes to the first machine and to the last`);
+      // the way back, the machine list and the count under the machines stay whole inside the window
+      const out = await page.evaluate(() => ["#backBtn", "#machinePicker", "#machineCount"].map((q) => [q, document.querySelector(q).getBoundingClientRect()]).filter(([, b]) => b.left < -1 || b.right > innerWidth + 1).map(([q, b]) => `${q} ${Math.round(b.left)} to ${Math.round(b.right)}`));
+      check(out.length === 0, `${tag}: the back button, the machine list and the count are inside the window${out.length ? " (" + out.join(", ") + " of " + width + ")" : ""}`);
     }
     await page.keyboard.press("ArrowRight"); await settle(page);
-    await page.mouse.move(width / 2, box.stage.t + 40); await settle(page);
+    await within(page.mouse.move(width / 2, box.stage.t + 40), 15000, "the mouse move over the row did not end"); await settle(page);
     // pointing at a machine may choose it (where the row does not slide): count the flick from there
     const before = await sel(page);
-    await page.mouse.wheel(0, 120); await page.waitForTimeout(400); await settle(page);
+    await within(page.mouse.wheel(0, 120), 15000, "the scroll wheel flick did not end"); await page.waitForTimeout(400); await settle(page);
     check(await sel(page) === (before + 1) % n, `${tag}: one flick of the scroll wheel moves one machine`);
     }
     check(errors.length === 0, `${width}x${height}: no page errors${errors.length ? ":\n    " + errors.join("\n    ") : ""}`);
-    await ctx.close();
+    } catch (e) { check(false, `${tag}: ${e.message}`); }
+    await within(ctx.close(), 15000, "the page did not close").catch(() => {});
   }
 
   await relaunch();
@@ -471,7 +532,7 @@ if (chromium) {
     const tag = `${width}x${height}`;
     const { ctx, page, errors } = await open(browser, { width, height });
     await page.evaluate(() => document.fonts.ready);
-    for (const id of ["light-years-home", "ahead-of-the-light", "first-breath", "frostwing"]) {
+    for (const id of ["light-years-home", "ahead-of-the-light", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"]) {
       await page.selectOption("#machinePicker", id);
       await page.waitForFunction((id) => document.querySelector(".cab.on")?.dataset.game === id, id);
       await settle(page);
@@ -665,31 +726,28 @@ if (chromium) {
 
   await relaunch();
   /* ----- First Breath (openspec/changes/archive/2026-10-19-add-first-breath, task 4.4b): the last machine of Action at the sizes AGENTS.md names ----- */
-  // Frostwing (openspec/changes/add-frostwing) joined after First Breath, so it is now the last machine of the row
-  const ACTION = ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing"];
+  // Frostwing (openspec/changes/add-frostwing) joined after First Breath, Ember Drift (openspec/changes/archive/2026-11-11-add-ember-drift) after Frostwing, and Ember Tide (openspec/changes/archive/2026-11-17-add-ember-tide) after Ember Drift, NEON REVENANT (openspec/changes/add-neon-revenant) after Ember Tide, and Hairline (openspec/changes/hairline) after NEON REVENANT, so it is now the last machine of the row
+  const ACTION = ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"];
   // the other groups as they stood before First Breath was added: adding it leaves them alone
   const OTHERS = {
     cottage: ["plungerd", "drain", "brawl", "wild", "fish", "vr", "pingpong", "lake-brawl"],
     ascii: ["ascii-front", "battle-tanks"],
     strategy: ["breakthrough", "follow-suit", "silent-depth"],
     gta: ["gta"],
-    lab: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "last-light"],
+    lab: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "last-light", "ledger", "riftwalk", "splat-isle", "gloam-downs", "neon-stack", "stacko", "misdeal"],
   };
   // 320 x 700 as the small-phone checks above: at 320 x 568 every machine's screen is about 52 x 43 px, too small for any attract line
   for (const [width, height] of PARTS.includes("firstbreath") ? [[390, 844], [320, 700], [1280, 720]] : []) {
     await relaunch();
     const tag = `${width}x${height} First Breath`;
-    const { ctx, page, errors, moves } = await open(browser, { width, height });
+    let { ctx, page, errors, moves } = await open(browser, { width, height });
     const hall = await page.$$eval(SHOWN, (cs) => cs.map((c) => c.dataset.opens || c.dataset.game));
     check(hall.join() === "cottage,action,ascii,strategy,gta,lab", `${tag}: the hall still shows the six groups in order (${hall.join(", ")})`);
     await enter(page, "action");
     const members = await page.$$eval(SHOWN, (cs) => cs.map((c) => c.dataset.game));
-    check(members.join() === ACTION.join(), `${tag}: Action shows its ten machines, First Breath then Frostwing last (${members.join(", ")})`);
-    // the left key from the first machine wraps to the last (Frostwing); once more selects First Breath
-    await page.keyboard.press("ArrowLeft");
-    await settle(page);
-    await page.keyboard.press("ArrowLeft");
-    await settle(page);
+    check(members.join() === ACTION.join(), `${tag}: Action shows its fourteen machines, First Breath, Frostwing, Ember Drift, Ember Tide, NEON REVENANT, then Hairline last (${members.join(", ")})`);
+    // the left key from the first machine wraps to the last (Hairline); five more select First Breath
+    for (let k = 0; k < 6; k++) { await page.keyboard.press("ArrowLeft"); await settle(page); }
     await page.waitForFunction(() => { const i = document.querySelector(".cab.on .screen img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 5000 }).catch(() => {});
     const m = await page.evaluate(() => {
       const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
@@ -700,7 +758,7 @@ if (chromium) {
       return { last: shown[shown.length - 1].dataset.game, on: cab.dataset.game, cab: r(cab), sign: r(document.querySelector(".sign")), tray: r(document.querySelector(".tray")), vw: innerWidth, vh: innerHeight,
         screen: r(cab.querySelector(".screen")), hi: r(hi), hiText: hi.textContent, controls, img: img.getAttribute("src"), loaded: img.complete && img.naturalWidth > 0 };
     });
-    check(m.last === "frostwing" && m.on === "first-breath", `${tag}: the last visible cabinet is Frostwing, and the left key twice from the first machine selects First Breath (last ${m.last}, selected ${m.on})`);
+    check(m.last === "hairline" && m.on === "first-breath", `${tag}: the last visible cabinet is Hairline, and the left key six times from the first machine selects First Breath (last ${m.last}, selected ${m.on})`);
     check(m.cab.l >= -1 && m.cab.r <= m.vw + 1 && m.cab.t >= -1 && m.cab.b <= m.vh + 1, `${tag}: the machine sits inside the window (${Math.round(m.cab.l)} to ${Math.round(m.cab.r)} of ${m.vw}, ${Math.round(m.cab.t)} to ${Math.round(m.cab.b)} of ${m.vh})`);
     check(m.cab.t >= m.sign.b - 2 && m.cab.b <= m.tray.t + 2, `${tag}: the machine is not under the sign or the token tray (machine ${Math.round(m.cab.t)} to ${Math.round(m.cab.b)}, sign ends ${Math.round(m.sign.b)}, tray starts ${Math.round(m.tray.t)})`);
     check(m.img === "arcade/key/first-breath.svg" && m.loaded, `${tag}: the cut-paper screen ${m.img} loads`);
@@ -720,7 +778,13 @@ if (chromium) {
     const t0 = Date.now();
     while (!moves.length && Date.now() - t0 < 6000) await page.waitForTimeout(50);
     check(started && moves.length === 1 && moves[0].replace(/#.*$/, "") === "/first-breath/", `${tag}: START goes to /first-breath/ (went to ${moves.join(",") || "nowhere"}${started ? "" : "; START could not be clicked"})`);
-    await page.evaluate(() => document.querySelectorAll(".boot").forEach((b) => b.remove()));
+    // START began a page change that the test stopped. A player never has a page change stopped, and after one the software GPU
+    // sometimes drew no more frames for that tab, even for a new page loaded in it, so settle() waited for ever (3 of 15 runs).
+    // Go on in a fresh browser, and keep the page errors seen so far.
+    const seen = errors;
+    await relaunch();
+    ({ ctx, page, errors, moves } = await open(browser, { width, height }));
+    errors.unshift(...seen);
     // the other groups keep their machines and their order
     for (const [g, want] of Object.entries(OTHERS)) {
       await enter(page, g);
@@ -764,18 +828,24 @@ if (chromium) {
       const f = path.join(PUB, "crimson/lib/addons", r.request().url().split("/examples/jsm/")[1].split("?")[0]);
       if (fs.existsSync(f)) r.fulfill({ contentType: "application/javascript", body: fs.readFileSync(f) }); else r.continue();
     });
-    await page.goto(BASE + "crimson/", { waitUntil: "domcontentloaded" });
+    // ?nomusic leaves out the SoundCloud player of the background song (the credits music is a file of the game's own).
+    // That player is a page from w.soundcloud.com, and its scripts can throw errors (an aborted request, createPattern on a
+    // canvas of size 0) that this check would count as errors of the game, as in qa/crimson/playthrough.mjs
+    await page.goto(BASE + "crimson/?nomusic", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2500);
-    const res = await page.evaluate(async () => {
+    const res = await within(page.evaluate(async () => {
       const m = await import("/crimson/js/credits.js");
       let clk = 1000;
       m.rollCredits({ crew: [{ name: "Ann", perk: "" }, { name: "Bo", perk: "" }], pick: 0, stats: { time: 120, parries: 3, deaths: 0 }, touch: innerWidth < 800, now: () => clk, onAgain() {} });
       await new Promise((r) => setTimeout(r, 300));
       clk = 1000 + 1500 + 200000; // the roll has run to its end
-      await new Promise((r) => setTimeout(r, 2500));
+      // the roll moves on the next frame drawn. With a software GPU the 3D game behind it can take seconds a frame, so wait for
+      // frames, not for a fixed time
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise((r) => setTimeout(r, 300));
       const box = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
       return { tiles: document.querySelectorAll("#roll .game").length, again: box(document.querySelector("#creditsAgain")), arcade: box(document.querySelector("#roll .again a")), vh: innerHeight };
-    });
+    }), 60000, `${width}x${height}: the Crimson Rogue credits drew no frame`);
     const tag = `${width}x${height}`;
     check(res.tiles >= 8, `${tag}: the end card of Crimson Rogue lists the other games (${res.tiles} tiles)`);
     check(res.again.top >= 0 && res.again.bottom <= res.vh, `${tag}: at the end of the credits the play-again button is in the window (${Math.round(res.again.top)} to ${Math.round(res.again.bottom)} of ${res.vh})`);
@@ -793,13 +863,9 @@ if (chromium) {
     let outside = 0, stops = 0, seen = new Set();
     for (let i = 0; i < 70; i++) {
       await page.keyboard.press("Tab");
-      // the row slides to the new machine: wait until the focused control stops moving
-      for (let k = 0, prev = null; k < 30; k++) {
-        const x = await page.evaluate(() => Math.round(document.activeElement.getBoundingClientRect().left * 10));
-        if (x === prev) break;
-        prev = x;
-        await page.waitForTimeout(100);
-      }
+      // the row slides to the new machine: wait until the slide ends. Two equal reads 100 ms apart do not prove that:
+      // on a slow computer no frame is drawn in that time, the transition has not started, and the control is still outside.
+      await settle(page);
       const r = await page.evaluate(() => { const a = document.activeElement, b = a.getBoundingClientRect(); const cab = a.closest(".cab"); return { left: b.left, right: b.right, vw: innerWidth, game: cab ? cab.dataset.game || cab.dataset.opens : "", on: cab ? cab.classList.contains("on") : true, scroll: document.querySelector(".room").scrollLeft }; });
       stops++;
       if (r.game) seen.add(r.game);
@@ -855,7 +921,8 @@ if (chromium) {
       await ctx.close();
     }
   }
-  await browser.close();
+  } catch (e) { check(false, `the browser checks stopped: ${e.message}`); }
+  await within(browser.close(), 15000, "the browser did not close").catch(() => {});
 }
 
 function finish() {

@@ -1,0 +1,537 @@
+{
+  "id": "scaffold",
+  "version": 1,
+  "biome": "scaffold",
+  "source": "docs/REFERENCE_ANALYSIS.md key palette (15 hex colours); provisional until main-ref/PIXELGAME.jpg is on disk",
+  "generator": "tools/tests/TD/gen-scaffold-palette.mjs",
+  "bands": 8,
+  "shadowHueDeg": 285,
+  "void": "#05070d",
+  "seeds": {
+    "void": "#05070d",
+    "steelDark": "#10151f",
+    "steelMid": "#1d2733",
+    "rustBrown": "#3a2a24",
+    "floorHighlight": "#5a4a3e",
+    "tealHaze": "#1f5e63",
+    "cyan": "#35d6e8",
+    "neonGreen": "#3dff8a",
+    "magenta": "#ff3fd0",
+    "purple": "#7a3cff",
+    "saberOrange": "#ff7a1a",
+    "sparkYellow": "#ffd75a",
+    "hotWhite": "#fff3d0",
+    "dangerRed": "#ff3340",
+    "hudBlue": "#2a8cff"
+  },
+  "ramps": [
+    {
+      "id": 0,
+      "name": "void",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 0,
+          "hex": "#05070d"
+        }
+      ],
+      "colors": [
+        "#05070d",
+        "#080a11",
+        "#0b0e15",
+        "#0f1219",
+        "#12161d",
+        "#161921",
+        "#1a1d25",
+        "#1e2229"
+      ],
+      "note": "ramp 0: foreground silhouettes, outline base"
+    },
+    {
+      "id": 1,
+      "name": "steel",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 2,
+          "hex": "#10151f"
+        },
+        {
+          "index": 4,
+          "hex": "#1d2733"
+        }
+      ],
+      "colors": [
+        "#04040d",
+        "#090c15",
+        "#10151f",
+        "#161e29",
+        "#1d2733",
+        "#3e4855",
+        "#636d79",
+        "#89939f"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "rust",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#3a2a24"
+        },
+        {
+          "index": 5,
+          "hex": "#5a4a3e"
+        }
+      ],
+      "colors": [
+        "#06050b",
+        "#151014",
+        "#261d1c",
+        "#3a2a24",
+        "#4a3a31",
+        "#5a4a3e",
+        "#7e6e63",
+        "#a4958a"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "concrete",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#2f343b"
+        }
+      ],
+      "colors": [
+        "#05050d",
+        "#0e0f17",
+        "#181b22",
+        "#24272e",
+        "#2f343b",
+        "#4b5056",
+        "#696d73",
+        "#898c91"
+      ],
+      "note": "derived: steel mid, desaturated"
+    },
+    {
+      "id": 4,
+      "name": "skin",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#946650"
+        }
+      ],
+      "colors": [
+        "#110d19",
+        "#2c2229",
+        "#4b3838",
+        "#6e4f45",
+        "#946650",
+        "#ad8471",
+        "#c7a493",
+        "#e0c4b6"
+      ],
+      "note": "derived: floor highlight hue, lighter"
+    },
+    {
+      "id": 5,
+      "name": "pale",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#8a909c"
+        }
+      ],
+      "colors": [
+        "#0e0e18",
+        "#292b34",
+        "#484a54",
+        "#686c77",
+        "#8a909c",
+        "#a4a9b4",
+        "#bfc3cc",
+        "#dadee5"
+      ],
+      "note": "derived: android and mutant skin, cool grey"
+    },
+    {
+      "id": 6,
+      "name": "bone",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#a39478"
+        }
+      ],
+      "colors": [
+        "#121117",
+        "#302e30",
+        "#534e48",
+        "#7a7061",
+        "#a39478",
+        "#bcaf97",
+        "#d6cbb6",
+        "#f0e7d6"
+      ],
+      "note": "derived: skull; top entry near hot white"
+    },
+    {
+      "id": 7,
+      "name": "armour_red",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#7c1e2b"
+        }
+      ],
+      "colors": [
+        "#090117",
+        "#1f0a1f",
+        "#391426",
+        "#591c2a",
+        "#7c1e2b",
+        "#973b43",
+        "#b3575d",
+        "#cf7378"
+      ],
+      "note": "derived: danger red, darkened (hero and Red Bruiser plates)"
+    },
+    {
+      "id": 8,
+      "name": "fatigues_green",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#3f5c3c"
+        }
+      ],
+      "colors": [
+        "#05070f",
+        "#12191c",
+        "#212e28",
+        "#304433",
+        "#3f5c3c",
+        "#5a7357",
+        "#768b73",
+        "#93a491"
+      ],
+      "note": "derived: neon green, desaturated (Corp Trooper)"
+    },
+    {
+      "id": 9,
+      "name": "drone_shell",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#4a566a"
+        }
+      ],
+      "colors": [
+        "#060610",
+        "#151823",
+        "#262b38",
+        "#384050",
+        "#4a566a",
+        "#6c7789",
+        "#919aaa",
+        "#b6becb"
+      ],
+      "note": "derived: steel mid, lighter and bluer"
+    },
+    {
+      "id": 10,
+      "name": "cable",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#16181f"
+        }
+      ],
+      "colors": [
+        "#020207",
+        "#06070e",
+        "#0e0f16",
+        "#16181f",
+        "#25272d",
+        "#35363d",
+        "#45474c",
+        "#56585d"
+      ],
+      "note": "derived: steel dark, rubber black"
+    },
+    {
+      "id": 11,
+      "name": "glass",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#1f5e63"
+        }
+      ],
+      "colors": [
+        "#050815",
+        "#12212c",
+        "#1d3e46",
+        "#1f5e63",
+        "#4b7e82",
+        "#739fa3",
+        "#9dc1c4",
+        "#c7e5e7"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "hazard",
+      "kind": "material",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#b8912e"
+        }
+      ],
+      "colors": [
+        "#0a0715",
+        "#241f24",
+        "#443930",
+        "#675637",
+        "#8e7338",
+        "#b8912e",
+        "#d1b36e",
+        "#ebd5a5"
+      ],
+      "note": "derived: spark yellow, dulled (crates, warning paint)"
+    },
+    {
+      "id": 13,
+      "name": "flame",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 3,
+          "hex": "#ff7a1a"
+        },
+        {
+          "index": 5,
+          "hex": "#ffd75a"
+        },
+        {
+          "index": 7,
+          "hex": "#fff3d0"
+        }
+      ],
+      "colors": [
+        "#40242e",
+        "#774239",
+        "#b75f38",
+        "#ff7a1a",
+        "#ffac48",
+        "#ffd75a",
+        "#fee69f",
+        "#fff3d0"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "neon_cyan",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#35d6e8"
+        }
+      ],
+      "colors": [
+        "#111835",
+        "#233853",
+        "#335b74",
+        "#3e8298",
+        "#42abbf",
+        "#35d6e8",
+        "#91e9f5",
+        "#d5faff"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "neon_green",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#3dff8a"
+        }
+      ],
+      "colors": [
+        "#10153e",
+        "#233e56",
+        "#35696a",
+        "#43977a",
+        "#48ca85",
+        "#3dff8a",
+        "#a5ffbc",
+        "#e0ffe6"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "neon_magenta",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#ff3fd0"
+        }
+      ],
+      "colors": [
+        "#1d013f",
+        "#3f1060",
+        "#662579",
+        "#943494",
+        "#c73eb1",
+        "#ff3fd0",
+        "#fea3e0",
+        "#ffe6f5"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "neon_purple",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#7a3cff"
+        }
+      ],
+      "colors": [
+        "#12013b",
+        "#2a036d",
+        "#411e95",
+        "#5c30c5",
+        "#7a3cff",
+        "#9881fd",
+        "#bdb5ff",
+        "#e7e5fe"
+      ]
+    },
+    {
+      "id": 18,
+      "name": "danger_red",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 5,
+          "hex": "#ff3340"
+        }
+      ],
+      "colors": [
+        "#190133",
+        "#3a1541",
+        "#622749",
+        "#90334d",
+        "#c5394b",
+        "#ff3340",
+        "#ff9e97",
+        "#ffe4e2"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "hud_blue",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#2a8cff"
+        }
+      ],
+      "colors": [
+        "#0d033c",
+        "#1c2561",
+        "#29468d",
+        "#3068c2",
+        "#2a8cff",
+        "#74affd",
+        "#aed0fd",
+        "#e4f0ff"
+      ]
+    },
+    {
+      "id": 20,
+      "name": "teal_haze",
+      "kind": "emissive",
+      "anchors": [
+        {
+          "index": 4,
+          "hex": "#1f5e63"
+        }
+      ],
+      "colors": [
+        "#080d1a",
+        "#121f2a",
+        "#1a323b",
+        "#1f474e",
+        "#1f5e63",
+        "#4b7f84",
+        "#74a2a6",
+        "#9dc7ca"
+      ],
+      "note": "haze, far skyline, fog tint"
+    }
+  ],
+  "emissive": {
+    "cyan": "#35d6e8",
+    "green": "#3dff8a",
+    "magenta": "#ff3fd0",
+    "purple": "#7a3cff",
+    "orange": "#ff7a1a",
+    "yellow": "#ffd75a",
+    "hotWhite": "#fff3d0",
+    "red": "#ff3340",
+    "blue": "#2a8cff",
+    "teal": "#1f5e63"
+  },
+  "lightZones": {
+    "left": "#ff3fd0",
+    "centre": "#35d6e8",
+    "right": "#3dff8a",
+    "accent": "#7a3cff"
+  },
+  "haze": {
+    "top": "#05070d",
+    "bottom": "#1f5e63"
+  },
+  "grade": {
+    "lift": [
+      0,
+      0,
+      0
+    ],
+    "gamma": [
+      1,
+      1,
+      1
+    ],
+    "gain": [
+      1,
+      1,
+      1
+    ],
+    "saturation": 1
+  }
+}

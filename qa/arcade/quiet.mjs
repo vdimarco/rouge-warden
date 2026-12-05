@@ -370,10 +370,31 @@ class CdpTab {
 /* ------------------------------------------------------------------ 3. the game pages */
 // start(t) does what a player does. sound is what to wait for: "ctx" (a context runs), "song" (also a SoundCloud song plays).
 // music is for pages with a song of their own made with chip.js or a scheduler: nothing new is scheduled while hidden.
+// resume(t), for a game that pauses itself when the page is hidden (its sound stays off on its pause screen), does what a
+// player does after the page shows again; the sound must then come back. backMs is how long to wait for the sound to come back
+// after a show (8 s by default): Gloam Downs in software WebGL holds its main thread 12 to 25 s for one frame, and its context's
+// resume() settles only after that frame (quiet.js calls it at once on the show).
 const click = (sel) => (t) => t.tapEl(sel);
 const PAGES = [
   { id: "silent-depth", path: "/silent-depth/", boot: () => document.querySelector("#modal")?.open, start: async (t) => { await t.tapEl("#modal-action"); await t.tapEl("#sound"); }, sound: "ctx" },
-  { id: "arcade", path: "/", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
+  // the hall, which has the sound: without ?view=classic a browser with WebGL and no navigator.webdriver (the plain Chromium
+  // of the "real" and "freeze" runs) goes on to the walk-through at /corridor/, which makes no sound
+  // Riftwalk makes its sound with Web Audio from the press on Enter the alley. ?world=none skips the 3 MB world file.
+  { id: "riftwalk", path: "/lab/riftwalk/?world=none", boot: () => { const b = document.querySelector("#go"); return !!b && !b.disabled; }, start: click("#go"), sound: "ctx", music: true },
+  // Gloam Downs makes its context on the first press in a run, the page's default (?run still means the run): Enter on the help card
+  // presses Begin the run, which has the focus. A key, not a click: software WebGL draws a frame of the place in about a second, too slow for Playwright's click checks.
+  // The explorer makes no sound.
+  { id: "lab/gloam-downs", path: "/lab/gloam-downs/?fresh", backMs: 40000, boot: () => { try { return !!window.__gloam?.ready() && (!document.querySelector("#title").hidden || !document.querySelector("#runHelp").hidden); } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
+  // the Lamp-room (gloam-downs-lamproom-alive): the hall's bed, its near voices and the Lamp-room's theme, started as a player starts them
+  // there, with a step into the hall
+  { id: "lab/gloam-downs-hall", path: "/lab/gloam-downs/?fresh&hall", backMs: 40000, boot: () => { try { return !!window.__gloam?.ready() && window.__gloam.state().place === "lamproom"; } catch (e) { return false; } }, start: (t) => t.key("w"), sound: "ctx", music: true, slow: true },
+  // Neon Stack makes its rain, steps and alarm with Web Audio from the first press; Enter on the title card drops in.
+  { id: "neon-stack", path: "/neon-stack/?seed=7", boot: () => { try { return !!window.__test?.hud && !document.querySelector("#title").hidden; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", slow: true },
+  // Stacko synthesises its effects and music with Web Audio; the first tap, on Start the run, makes the context.
+  { id: "stacko", path: "/stacko/", boot: () => { try { return !!window.SW && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
+  // Misdeal synthesises its effects and music with Web Audio; the first tap, on Take the dealer's seat, makes the context.
+  { id: "misdeal", path: "/misdeal/", boot: () => { try { return !!window.MD && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
+  { id: "arcade", path: "/?view=classic", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
   { id: "fall", path: "/fall/", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "wild", path: "/wild/", boot: () => document.querySelector("#title") && !document.querySelector("#title").hidden && !document.querySelector("#tpress").hidden, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
   // Game is a top-level const, and asking for it too soon is an error
@@ -388,10 +409,18 @@ const PAGES = [
   { id: "lab/plunge", path: "/lab/plunge/", start: click(".card.start .go"), sound: "ctx" },
   { id: "lab/creek", path: "/lab/creek/", start: click(".card.start .go"), sound: "ctx" },
   { id: "lab/tilt", path: "/lab/tilt/", start: click("#play-button"), sound: "ctx" },
+  // Splat Isle paints its island in the page first (q=low keeps that short); a fresh game opens on the first words, and a
+  // tap on them is the first press, which starts the sound.
+  { id: "lab/splat-isle", path: "/lab/splat-isle/?q=low&fresh", boot: () => !!window.__splatIsle?.state().ready, start: click("#talk"), sound: "ctx", slow: true },
   { id: "lab/rules", path: "/lab/rules/", start: click(".card.start .go"), sound: "ctx" },
   { id: "lab/worlds", path: "/lab/worlds/", start: click("#start-button"), sound: "ctx" },
   { id: "moonwell", path: "/moonwell/", start: click("#launch"), sound: "ctx" },
-  { id: "river-rush", path: "/river-rush/", boot: () => !!document.querySelector('button[aria-label="Enable sound"]'), start: click('button[aria-label="Enable sound"]'), sound: "ctx" },
+  // River Rush's sound is on unless the player turned it off, and its sound button shows only during a run, so a player
+  // starts the sound with Start run (enabled once the river and its graphics have loaded)
+  // A hidden page pauses the run (openspec/specs/river-rush: the simulation stops on page hide), and its music waits for
+  // Resume run.
+  { id: "river-rush", path: "/river-rush/", boot: () => { const b = document.querySelector('button[aria-label="Start run"]'); return !!b && !b.disabled; }, start: click('button[aria-label="Start run"]'), sound: "ctx",
+    resume: async (t) => { try { await t.until(() => !!document.querySelector('dialog[aria-label="Game paused"][open] button.primary'), null, 8000); } catch (e) { return; } await t.tapEl('dialog[aria-label="Game paused"] button.primary'); } },
   // Light Years Home makes its context on PLAY; its music is a few long-running oscillators, and a hidden page pauses the drive
   { id: "light-years-home", path: "/light-years-home/", boot: () => !!window.__lyh && !!document.querySelector(".m-title:not([hidden]) [data-act=play]"), start: click(".m-title [data-act=play]"), sound: "ctx", music: true },
   // Ahead of the Light makes its context on the first tap (TAP TO FLY); a hidden page pauses the race, and the pause card
@@ -400,6 +429,8 @@ const PAGES = [
   // First Breath builds its sound graph on the Play tap (#play) and schedules her heart ahead on a timer (design.md 11);
   // a hidden page pauses the run, and quiet.js suspends the context
   { id: "first-breath", path: "/first-breath/", boot: () => { const b = document.querySelector("#play"); return !!window.__fb && !!b && !b.disabled && b.getClientRects().length > 0; }, start: click("#play"), sound: "ctx", music: true },
+  // Hairline makes its context on the first key or tap (the title screen); Enter on START enters the side room, whose bed and music play
+  { id: "hairline", path: "/hairline/", boot: () => document.documentElement.dataset.ready === "1", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "neon", path: "/neon/", boot: () => !!document.querySelector("#start"), start: click("#start"), sound: "ctx" },
   { id: "primordia", path: "/primordia/", start: click("#playBtn"), sound: "ctx" },
   { id: "olympus", path: "/olympus/", start: click('button[aria-label="Enable audio"]'), sound: "ctx" },
@@ -409,6 +440,11 @@ const PAGES = [
   // Frostwing makes its context on the first tap (here QUICK MATCH, enabled once the models load) and starts its title theme, an <audio> element
   // routed through that context; a hidden page pauses the match, and the game pauses its music and suspends its own context
   { id: "frostwing", path: "/frostwing/", boot: () => !!window.__fw && !document.querySelector("#title").classList.contains("hidden") && !document.querySelector("#playBtn").disabled, start: click("#playBtn"), sound: "ctx", music: true },
+  { id: "ember-drift", path: "/ember-drift/", boot: () => !!document.querySelector('#panel [data-go="start"]'), start: click('#panel [data-go="start"]'), sound: "ctx" },
+  // Ember Tide makes its context on the first tap: Begin campaign sounds a blip, then its opening cutscene plays
+  { id: "ember-tide", path: "/ember-tide/", boot: () => !!window.__emberTide && !!document.querySelector(".panel.title .btn.primary"), start: click(".panel.title .btn.primary"), sound: "ctx" },
+  // NEON REVENANT makes its context on the first key or click; Enter on the title starts a run. Its score is scheduled from a worker.
+  { id: "neon-revenant", path: "/neon-revenant/?seed=7", boot: () => { try { return window.__pv.run().screen === "title"; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
   { id: "lake-brawl", path: "/lake-brawl/", boot: () => !!window.dbg, start: (t) => t.key("Enter"), sound: "ctx" },
   // In Full Swing does not load quiet.js. Its own code stops the sound on visibilitychange when it is played flat on a phone (not on pagehide, not in a headset).
   { id: "vr", path: "/vr/", start: click("#playFlat"), sound: "ctx", slow: true, own: true, only: ["emulate", "real"] },
@@ -462,7 +498,8 @@ async function cycle(P, driver, { policy, modes }) {
         // a frozen page cannot be asked anything: look after it wakes
         await sleep(800);
         await t.show(mode);
-        const [ok, s] = await waitFor(t, back, 8000);
+        if (P.resume) await P.resume(t);
+        const [ok, s] = await waitFor(t, back, P.backMs || 8000);
         c("sound is back after the page wakes" + tag, ok, brief(s));
         continue;
       }
@@ -480,20 +517,23 @@ async function cycle(P, driver, { policy, modes }) {
         c("no notes are scheduled while hidden" + tag, b.nodes === a.nodes, `${b.nodes - a.nodes} new nodes in 2 s, clock ${b.times.map((x) => x.toFixed(2))}`);
       }
       await t.show(mode);
-      const [ok1, s3] = await waitFor(t, back, 8000);
+      if (P.resume) await P.resume(t);
+      const [ok1, s3] = await waitFor(t, back, P.backMs || 8000);
       c("sound is back when visible" + tag, ok1, brief(s3));
       // hide and show in one tick must leave the sound running; show and hide in one tick must leave it silent
       if (mode === "emulate" || mode === "pagehide") {
         const flip = (seq) => t.eval(([m, seq]) => { for (const hide of seq) m === "pagehide" ? window.__qaPage(true, hide) : window.__qaHide(hide); }, [mode, seq]);
         await flip([true, false]);
         await sleep(1200);
-        const [ok2, s4] = await waitFor(t, back, 8000);
+        if (P.resume) await P.resume(t);
+        const [ok2, s4] = await waitFor(t, back, P.backMs || 8000);
         c("hide then show in one tick: running" + tag, ok2, brief(s4));
         await flip([true, false, true]);
         const [ok3, s5] = await waitFor(t, quiet, 5000);
         c("hide, show, hide in one tick: silent" + tag, ok3, brief(s5));
         await t.show(mode);
-        const [ok4, s6] = await waitFor(t, back, 8000);
+        if (P.resume) await P.resume(t);
+        const [ok4, s6] = await waitFor(t, back, P.backMs || 8000);
         c("and running when shown again" + tag, ok4, brief(s6));
       }
       first = false;

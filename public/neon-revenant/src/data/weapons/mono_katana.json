@@ -1,0 +1,17 @@
+{
+  "id": "mono_katana",
+  "name": "Mono Katana",
+  "type": "melee",
+  "slot": "melee",
+  "note": "Lane LOOT. Fast and long: two quick draw-cuts with the longest reach of any blade, then a lunging third. Weak against armour. Crits from behind for double.",
+  "crit": { "rule": "back", "mul": 2.0 },
+  "trail": "neon_cyan",
+  "swingSound": "katana_swing",
+  "attacks": [
+    { "anim": "ATTACK1", "startup": 3, "active": 3, "recovery": 7,  "damage": 14, "kind": "light", "knockX": 110, "knockY": 40,  "breach": 10, "lunge": 60,  "boxes": [{ "x": 4, "y": -23, "w": 44, "h": 19 }] },
+    { "anim": "ATTACK2", "startup": 3, "active": 3, "recovery": 8,  "damage": 15, "kind": "light", "knockX": 120, "knockY": 50,  "breach": 10, "lunge": 60,  "boxes": [{ "x": 4, "y": -27, "w": 46, "h": 23 }] },
+    { "anim": "ATTACK3", "startup": 6, "active": 4, "recovery": 13, "damage": 30, "kind": "heavy", "knockX": 220, "knockY": 120, "breach": 30, "lunge": 180, "boxes": [{ "x": 0, "y": -30, "w": 52, "h": 22 }] }
+  ],
+  "charged": { "anim": "ATTACK2", "name": "Iaido Dash", "startup": 4, "active": 6, "recovery": 16, "damage": 66, "kind": "heavy", "knockX": 300, "knockY": 120, "breach": 80, "stun": 55, "lunge": 560, "through": true,
+    "flags": ["HEAVY"], "boxes": [{ "x": -28, "y": -32, "w": 86, "h": 24 }] }
+}

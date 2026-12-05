@@ -1,0 +1,23 @@
+{
+  "name": "hurt",
+  "ticks": 15,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Recoil appears on tick 0 with no blend and holds; then a stagger back to the guard.",
+  "poses": {
+    "recoil": {
+      "root": [-2.5,1.5],
+      "bones": { "pelvis": -106, "spine": -5, "head": -26, "armNear": 20, "foreNear": -60, "weapon": -50, "armFar": -20, "foreFar": -60 },
+      "ik": { "legNear": [5,-1.5], "legFar": [-5,-1.5] }
+    },
+    "stagger": {
+      "root": [-1.2,2.2],
+      "bones": { "pelvis": -92, "spine": 5, "head": -10, "armNear": 58, "foreNear": -84, "weapon": 0, "armFar": 22, "foreFar": -24 },
+      "ik": { "legNear": [5,-1.5], "legFar": [-5,-1.5] }
+    }
+  },
+  "keys": [{"t": 0, "pose": "recoil", "hold": 5},{"t": 12, "pose": "stagger", "ease": "IN_OUT"}],
+  "events": [{"t": 0, "type": "SFX", "sound": "saber_hit"},{"t": 0, "type": "VFX", "vfx": "hurtFlash", "bone": "spine"}]
+}

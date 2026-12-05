@@ -17,7 +17,9 @@ const server = http.createServer((req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: process.env.SHORE_CHROMIUM, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// channel 'chromium': the full browser in new headless mode. Chrome 156's headless shell took about 90 s for the first
+// screenshot of this 3D page at desktop size (34 s in the full browser, 33 s in Chrome 134's shell), and CI runners passed the timeout.
+const browser = await chromium.launch({ executablePath: process.env.SHORE_CHROMIUM, channel: 'chromium', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {
   for (const [name, width, height, touch] of [['desktop', 1440, 900, false], ['portrait', 390, 844, true]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), errors = [];
@@ -46,7 +48,9 @@ try {
     });
     assert.equal((await page.evaluate(async () => (await import('/tidebreak/main.js')).snapshot())).graphics.renderer, 'Mythic 3D');
     assert.equal(await page.locator('#graphics-error').evaluate(el => el.open), false, '3D starts without a graphics failure');
-    await page.click('#play');
+    // The click waits for two steady frames. When all sixteen hero models parse in idle time before it settles, it takes
+    // 22 to 25 s on two cores (3 s otherwise), on main as on any branch, and a slower CI runner passed the default 30 s.
+    await page.click('#play', { timeout: 120000 });
     for (let i = 0; i < 120 && await page.locator('#hud').isHidden(); i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(150); }
     await page.waitForFunction(async () => (await import('/tidebreak/main.js')).snapshot().running);
     if (await page.locator('#sheet').isVisible()) await page.keyboard.press('Escape');

@@ -207,10 +207,65 @@
       "added": "2026-11-10T09:35:20-05:00",
       "updated": "2026-11-10T09:35:20-05:00"
     },
+    "ledger": {
+      "path": "public/ledger",
+      "added": "2026-11-11T10:21:35-05:00",
+      "updated": "2026-11-11T10:21:35-05:00"
+    },
+    "riftwalk": {
+      "path": "public/lab/riftwalk",
+      "added": "2026-11-15T17:30:00-05:00",
+      "updated": "2026-11-16T08:10:00-05:00"
+    },
     "last-light": {
       "path": "public/last-light",
       "added": "2026-10-08T19:24:54-04:00",
       "updated": "2026-10-11T15:13:47Z"
+    },
+    "ember-drift": {
+      "path": "public/ember-drift",
+      "added": "2026-11-11T16:08:03+00:00",
+      "updated": "2026-11-11T16:08:03+00:00"
+    },
+    "splat-isle": {
+      "path": "public/lab/splat-isle",
+      "added": "2026-11-17T09:30:00-05:00",
+      "updated": "2026-11-17T17:24:40+00:00"
+    },
+    "gloam-downs": {
+      "path": "public/lab/gloam-downs",
+      "added": "2026-11-19T22:05:51+00:00",
+      "updated": "2026-11-30T14:15:14+00:00"
+    },
+    "stacko": {
+      "path": "public/stacko",
+      "added": "2026-12-04T09:39:40-05:00",
+      "updated": "2026-12-04T09:39:40-05:00"
+    },
+    "misdeal": {
+      "path": "public/misdeal",
+      "added": "2026-12-04T16:26:39-05:00",
+      "updated": "2026-12-04T16:26:39-05:00"
+    },
+    "neon-stack": {
+      "path": "public/neon-stack",
+      "added": "2026-11-22T02:09:54+00:00",
+      "updated": "2026-11-29T16:38:37-05:00"
+    },
+    "ember-tide": {
+      "path": "public/ember-tide",
+      "added": "2026-11-17T12:39:58+00:00",
+      "updated": "2026-11-17T12:39:58+00:00"
+    },
+    "neon-revenant": {
+      "path": "public/neon-revenant",
+      "added": "2026-12-02T11:50:04-05:00",
+      "updated": "2026-12-04T14:00:00-05:00"
+    },
+    "hairline": {
+      "path": "public/hairline",
+      "added": "2026-12-03T03:29:13+00:00",
+      "updated": "2026-12-05T17:24:22+00:00"
     }
   }
 }

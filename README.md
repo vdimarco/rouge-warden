@@ -548,6 +548,19 @@ First Breath (`/first-breath/`) is a baby's journey to birth, seen from the baby
 
 The game is pure code in `core/` that node tests and bots play headless. A Canvas 2D renderer in `render/` draws it as paper, and its low tier keeps the paper look on a slow phone. The sound is made in code in `ui/sound.js`. The plan, the facts table and the sources are in `openspec/changes/archive/2026-10-19-add-first-breath/`.
 
+
+## Ember Drift
+
+Ember Drift (`/ember-drift/`) is an Action game. You steer an ember that always loses fuel. Fly close to a star to light it for fuel and points. Stars lit one after another make a chain that scores more for each link and doubles at 8. Fly back to a star in the chain to close a shape; a shape of 5 or more stars fills the fuel. Hold the mouse button, Space or Boost to go faster at the cost of fuel.
+
+Endless flight makes the sky as you fly. Fuel burns faster with time and depth, dark clouds burn it fast and follow you, comets cross your path, gold flares drift away, and blue beacons give a timed bonus. Puzzle stages are 16 hand-made skies with one goal each; clearing a stage opens the next, and par time gives 3 sparks. The game is one `index.html` with no build step. See [`openspec/specs/ember-drift/spec.md`](openspec/specs/ember-drift/spec.md).
+
+## Ember Tide
+
+Ember Tide (`/ember-tide/`) is an Action game: a fighter-jet campaign of twelve sorties in three acts. You fly marker gates, skim the sea, shoot down raiders, roll missiles off and counter-attack, hold a picket line, and twice fight an ace with a health bar. Each sortie gives up to three stars, which buy five hangar upgrades and open four paint schemes. Seven cutscenes tell the story between sorties and can be watched again from the flight line.
+
+The scene comes from a Forge fragment, kept in `games/ember-tide/forge-src/` and patched by `games/ember-tide/tools/build_engine.py`; its licence has not been checked. Sorties and balance are in `public/ember-tide/missions.js`, cutscenes in `public/ember-tide/cutscenes.js`. See [`openspec/specs/ember-tide/spec.md`](openspec/specs/ember-tide/spec.md) and `games/ember-tide/README.md`.
+
 ## The lab
 
 The lab at `/lab/` holds toys. A toy is a small build that tests the core move of a new game idea before anyone builds the game. The arcade shows the lab: The Lab machine opens `/lab/`, the **LAB ↗** link under the sign does too, and each toy has a machine of its own. The game switcher lists the lab and its toys. Each lab page asks search engines not to index it. The ideas, and the bar a new game must pass, are in `docs/game-ideas.md`.
@@ -556,6 +569,9 @@ Each toy starts with a card that says what to try. The lab page shows how long y
 
 - **Small Worlds** (`/lab/worlds/`). Six small canvas games on one page, each on today's seed. Swing and let go in Threadwake, throw a spark from body to body in Borrowed Bodies, lead a river home in Foldwild, bend the seasons in Season Thief, guide a flock past the storms in Storm Choir, and keep a living ship on the beat in Heartship. When a world ends, the scene keeps moving for a moment, and then the card says how close you came to your best.
 - **Neon Ronin** (`/neon/`). A sword duel in the Portal Badlands, with touch, gyro or a mouse. A ronin attacks only when you can see it, every windup warns with a tone, a red edge and a buzz, and a parry opens the guard at once. Every day brings a new duel.
+- **Neon Stack** (`/neon-stack/`). A lab toy: one rainy concrete block drawn as stacks of flat slices. Walk the alley, orbit the camera, and watch the neon and the barrel light the walls. `?seed=` fixes the layout. See `public/neon-stack/README.md`.
+- **Stacko** (`/stacko/`). A block-stacking roguelike on a moving pixel plasma. Clear lines for chips times mult, beat the target before the drops run out, and buy abilities in the Bazaar; buying one twice levels it up. Eight antes, a boss rule every third round, five powers on keys 1 and 2. Built in `~/Projects/stacko`; `public/stacko/` is the built copy.
+- **Misdeal** (`/misdeal/`). Be the crooked dealer. Hand a stacking robot the worst pieces you can and bury it before your deck runs out; every card you never needed is score. Read its tells, peek where a card will land, burn the duds, and call the killing card. Three rooms of three tables, a Pit Boss at the end of each, and a Back Room for nasty pieces, marked cards and dealer tricks. Built in `~/Projects/misdeal`; `public/misdeal/` is the built copy.
 - **Loon Echo** (`/echo/`). Lead a line of chicks home past an eel and boats. Each full nest hatches a harder clutch, and a big bank gets slow motion. Every day brings a new lake.
 - **Take the Plunge** (`/lab/plunge/`). A loon dives into lakes for speed, ahead of winter. Hold to tuck and dive. Let go to glide. A green cue says when a hold will rip, and the first burst of each run is a slow-motion peak. The lakes change each day at midnight at the cottage, so the whole crew flies the same lakes. A ghost link lets a friend race your run.
 - **Up the Creek** (`/lab/creek/`). The phone is a canoe paddle: rock the top edge to stroke, twist for a J-stroke, and tilt and hold to brace. Thumbs and keys turn the way you press. Catch the eddies behind the rocks, heed the warning before a capsize, and boof the ledge at the bottom of today's river.

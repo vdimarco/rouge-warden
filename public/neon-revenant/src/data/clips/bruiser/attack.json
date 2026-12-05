@@ -1,0 +1,49 @@
+{
+  "name": "attack",
+  "ticks": 44,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Overhead slam. Starts in the raised pose (held 3), both fists hit the floor on tick 3 with zero in-betweens (STEP, held 7), heave, recovery to tick 38. Hit window 3 to 8, shake and ground spark on contact.",
+  "poses": {
+    "raise": {
+      "root": [-2,1.8],
+      "bones": { "pelvis": -100, "spine": -4, "head": 8, "armNear": -106, "foreNear": -22, "armFar": -84, "foreFar": -24 },
+      "ik": { "legNear": [6,-3], "legFar": [-7,-3] }
+    },
+    "slam": {
+      "root": [3.5,6.6],
+      "bones": { "pelvis": -48, "spine": 20, "head": -34, "armNear": 48, "foreNear": -4, "armFar": 34, "foreFar": -4 },
+      "ik": { "legNear": [10,-3], "legFar": [-7,-3] }
+    },
+    "heave": {
+      "root": [2.5,5],
+      "bones": { "pelvis": -62, "spine": 14, "head": -22, "armNear": 80, "foreNear": -16, "armFar": 60, "foreFar": -16 },
+      "ik": { "legNear": [9,-3], "legFar": [-6.5,-3] }
+    },
+    "recover": {
+      "root": [1,2.2],
+      "bones": { "pelvis": -84, "spine": 6, "head": -6, "armNear": 104, "foreNear": -30, "armFar": 72, "foreFar": -34 },
+      "ik": { "legNear": [7,-3], "legFar": [-6,-3] }
+    }
+  },
+  "keys": [
+    { "t": 0, "pose": "raise", "hold": 3 },
+    { "t": 3, "pose": "slam", "ease": "STEP", "hold": 7 },
+    { "t": 22, "pose": "heave", "ease": "IN_OUT", "hold": 2 },
+    { "t": 38, "pose": "recover", "ease": "IN_OUT" }
+  ],
+  "boxes": [{"bone": "pelvis", "x": -14, "y": 2, "w": 26, "h": 22}],
+  "events": [
+    { "t": 0, "type": "TELEGRAPH_OFF" },
+    { "t": 2, "type": "SFX", "sound": "saber_swing_3" },
+    { "t": 3, "type": "HIT_OPEN", "box": 0 },
+    { "t": 3, "type": "IMPULSE", "vx": 50, "vy": 0 },
+    { "t": 3, "type": "SHAKE", "trauma": 0.35 },
+    { "t": 3, "type": "VFX", "vfx": "groundSpark", "bone": "foreNear" },
+    { "t": 3, "type": "SFX", "sound": "explosion" },
+    { "t": 8, "type": "HIT_CLOSE" },
+    { "t": 24, "type": "SUPER_ARMOR_OFF" }
+  ]
+}
