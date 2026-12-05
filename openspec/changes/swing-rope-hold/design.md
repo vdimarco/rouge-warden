@@ -2,7 +2,7 @@
 
 The sky point is computed in `easyAnchor` and, only when the result is sky, scaled toward the chest so it never sits past 16 body-heights. The building search still looks in the wider balls after the 6h ball, so a real tower beats sky. Sky is what remains when those miss.
 
-The gold ring is resolved by a short ray from just outside the published face, so the collider is the tower the ring sits on. A building between the head and the ring does not replace it while the ring is in reach.
+The gold ring is resolved by a short ray from just outside the published face, so the collider is the tower the ring sits on. A building between the head and the ring does not replace it while the ring is in reach. When a mouse or pad rope fires, that tower is used only within 16 body-heights of the hand. From the start roof the ring is about 63 m away, so the first shots take a nearer building or the capped sky point.
 
 A finger that is still down returns from the phone release before the roof, stall, and arc timers. A wall the chest touches does not grab while a hand is holding an attached rope.
 

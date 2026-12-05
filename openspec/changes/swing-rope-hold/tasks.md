@@ -1,6 +1,6 @@
 # Tasks
 
-The OpenSpec CLI is not installed here, so `openspec validate` has not run.
+`openspec validate swing-rope-hold --strict` passes.
 
 - [x] Sky point 10h ahead and 12h up, clamped to 16h from the chest. Building search stays at 6h.
 - [x] Gold-ring face ray, so the lesson attaches to collider 952.
