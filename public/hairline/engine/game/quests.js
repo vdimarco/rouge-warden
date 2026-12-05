@@ -21,10 +21,15 @@ export const RELICS = Object.freeze({
   gecko_pads: Object.freeze({ name: 'GECKO PADS', line: 'PUSH INTO A WALL TO CLING. JUMP TO KICK OFF IT.' }),
   arc_lens: Object.freeze({ name: 'ARC LENS', line: 'YOUR BOLTS HIT TWICE AS HARD.', shotMul: 2 }),
   // Round 13: the second view of a turn room (content/turn.js). Each relic with `angles` adds one view.
-  prism: Object.freeze({ name: 'PARALLAX PRISM', line: 'PRESS Q OR R TO TURN THE VIEW.', angles: 1 }),
+  prism: Object.freeze({ name: 'PARALLAX PRISM', line: 'PRESS {KEY} TO TURN THE VIEW.', angles: 1, use: 'turn', touch: 'TURN', view: 'side' }),
   core_plating: Object.freeze({ name: 'CORE PLATING', line: 'MAX INTEGRITY +25.', hp: 25 }),
   // Round 14: the way of seeing of the plan zone (content/lens.js). Keep the wiring under the frame, lay it down.
-  keep_lens: Object.freeze({ name: 'KEEP LENS', line: 'Q OR R KEEPS THE VIEW IN THE FRAME. PRESS AGAIN TO LAY IT DOWN.', lens: true }),
+  // line: the card that shows when the relic is taken. '{KEY}' is the control of `use` for the input the player used
+  // last (ui/input.js bindLabel; `touch` is the word on the touch button). The card stays until the first use, in
+  // `view`. codex: the entry that opens with it (round 16, user: "How do I lay wire? It's not clear").
+  keep_lens: Object.freeze({ name: 'KEEP LENS',
+    line: '{KEY} KEEPS THE WIRING IN THE FRAME AHEAD OF YOU. {KEY} AGAIN LAYS IT DOWN THERE, TURNS AND ALL. HOLD {KEY} TO PUT THE WIRING BACK.',
+    lens: true, use: 'turn', touch: 'LENS', view: 'plan', codex: 'c_keep_lens' }),
 });
 
 // The items that lie in the rooms. room: the side room (or, since round 14, the plan room). x, y: world px of the item's foot.
@@ -69,7 +74,7 @@ const LINES = Object.freeze({
   capWait: ['THE CAPACITOR IS AT THE TOP OF THE SHAFT IN THE TEST KEYS. KICK FROM WALL TO WALL.'],
   capDone: [
     'MY CAPACITOR! IT WAKES THIS OLD PRISM. TAKE IT.',
-    'PRESS Q OR R TO TURN THE VIEW. IN THE NEXT VIEW A FAR LEDGE CAN BE NEAR.',
+    'PRESS {KEY} TO TURN THE VIEW. IN THE NEXT VIEW A FAR LEDGE CAN BE NEAR.',
     'PAST THE TEST KEYS IS THE PARALLAX HALL. TURN, CLIMB, AND FIND THE HIGH HATCH.',
     'A CLUSTER OF PARTICLES GUARDS THE PRINT PORT PAST IT. BREAK IT. ITS CORE WILL HARDEN YOUR SHELL.',
   ],

@@ -103,6 +103,20 @@ export function keyLabel(code) {
 }
 export const padLabel = (i) => PAD_NAMES[i] || 'B' + i;
 
+// The name of the control for an action, for a prompt on screen, by the input the player used last.
+// device: 'keys' (every key bound to the action, as 'Q/R'), 'pad' (its first pad button, as 'LT') or 'touch' (the
+// word on the touch button: touchWord, or the action's name). The same labels as the controls screen.
+export const INPUT_DEVICES = Object.freeze(['keys', 'pad', 'touch']);
+export function bindLabel(bindings, action, device = 'keys', touchWord = '') {
+  if (device === 'touch') return touchWord || ACTION_LABEL[action] || String(action).toUpperCase();
+  const b = bindings || defaultBindings();
+  if (device === 'pad' && b.pad && b.pad[action] && b.pad[action].length) return padLabel(b.pad[action][0]);
+  const keys = (b.keys && b.keys[action]) || [];
+  return keys.length ? keys.map(keyLabel).join('/') : ACTION_LABEL[action] || String(action).toUpperCase();
+}
+// Put the control's name in a line of text: every '{KEY}' becomes the label.
+export const withKey = (text, label) => String(text).split('{KEY}').join(label);
+
 // ---------------------------------------------------------------- gamepad
 // createGamepad({ getPads, bindings, deadzone }) -> { state, poll(), setBindings(b) }
 // getPads: () => the list from navigator.getGamepads() (given by the host, so tests run in node).
