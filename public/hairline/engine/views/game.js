@@ -1034,9 +1034,22 @@ export async function boot() {
   // hero does not hide it. A bar under it fills while the key is held for the reset.
   function lensPrompt(out, f) {
     const h = views.plan.hero(), S = LENS_N * 8, cx = f.x * 8 + S / 2;
-    const below = f.y * 8 + S / 2 > h.y + 8;
-    const y = below ? f.y * 8 + S + 3 : f.y * 8 - 14;
-    label(out, lensPromptText(), lens.pic ? '#3fe0ff' : '#e8e4dc', cx, y);
+    const below = f.y * 8 + S / 2 > h.y + 8, text = lensPromptText(), tw = textWidth(text) + 8;
+    // A message on screen (P2's lines, a lay's result) wins the place: the prompt moves to the other side of the
+    // frame, and waits if both sides are covered.
+    const hitsMsg = (py) => {
+      if (!msg) return false;
+      const n = msg.lines.length;
+      for (let i = 0; i < n; i++) {
+        const ly = msg.y - (n - 1 - i) * 11, lw = textWidth(msg.lines[i]) + 8;
+        if (Math.abs(ly - py) < 11 && Math.abs(msg.x - cx) < (lw + tw) / 2) return true;
+      }
+      return false;
+    };
+    const ys = below ? [f.y * 8 + S + 3, f.y * 8 - 14] : [f.y * 8 - 14, f.y * 8 + S + 3];
+    const y = ys.find((py) => !hitsMsg(py));
+    if (y === undefined) return;
+    label(out, text, lens.pic ? '#3fe0ff' : '#e8e4dc', cx, y);
     if (lens.hold > HOLD_SHOWN) {
       const k = Math.min(1, lens.hold / RESET_HOLD), w = Math.max(1, Math.round(30 * k));
       const bar = (x, bw, c, z) => out.push({ type: 'rbox', x: x + bw / 2, y: y + 12, w: bw, h: 2, r: 0, ramp: [c, c, c], palette: c, normalMode: 'flat', z, mask: 'noglow', height: 60 });
