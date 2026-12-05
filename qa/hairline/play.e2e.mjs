@@ -1,6 +1,6 @@
 // Hairline, the playable slice in the browser (round 5 wiring). Needs the site at SITE_URL (default 127.0.0.1:8765).
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/play.e2e.mjs
-//   ONLY=run,doors,keydeath,quests,turn,lens,tells,boss,touch,audio,plain   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
+//   ONLY=run,doors,keydeath,quests,turn,lens,tells,boss,touch,audio,plain,mouse   SHOTS=<dir> keeps the pictures (play_*.png, boss_*.png, touch_*.png)
 // Checks:
 //   run    a scripted run on /hairline/?test&play: the title, a real key starts it, a bot (engine/game/bot.js, through
 //          the game's own input) kills an enemy in the side room, the plan room and the solid room, the print ports
@@ -12,6 +12,8 @@
 //          wind-up, before the attack is live; a hit starts a spark and its sound on the same tick; a kill throws chips.
 //   boss   (round 6) a bot at skill 0.9 beats Latch-up in the solid room through the page (BOSS_SEED, default 3), with
 //          the same tell checks for the rings, the ring band and the latch, and the win screen (the lot report) opens.
+//   mouse  the Esc menu by mouse in full play at 1280x800 and 390x844: hover, a click on CODEX, on RESUME, outside the
+//          panel; no menu click swings; a left click in play aims through the letterbox.
 //   plain  the plain test page (?test, no play) has no UI, no enemies and no sound, as the view tests expect.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -22,7 +24,7 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = createRequire(new URL('../browser/', import.meta.url))('playwright')); }
 
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,keydeath,tells,boss,touch,audio').split(',');
+const ONLY = (process.env.ONLY || 'plain,run,doors,quests,turn,lens,core,gate,keydeath,tells,boss,touch,audio,mouse').split(',');
 // Round 14: the lens puzzle of the plan room, as a player solves it: take the Keep Lens, stand below the sealed bay
 // facing north, keep the view; stand west of the gap facing east, lay it. Returns what the page saw.
 const solveLens = (page) => page.evaluate(() => {
@@ -800,6 +802,69 @@ if (ONLY.includes('touch')) {
 }
 
 // ------------------------------------------------------------------ sound starts on a gesture
+// ------------------------------------------------------------------ the mouse on the Esc menu (full play)
+// The player: "I should also be able to use the mouse on the esc menu". In full play with the real fit (?fit) in
+// windows that are not 16:9: Esc, a click on CODEX opens the codex (it used to resume, the click being the attack);
+// Esc back, a click on RESUME resumes; no menu click swings the needle. A left click in play still aims through the
+// letterbox. A page point comes from the UI's click boxes and the renderer's own fit (the largest whole scale of the
+// canvas's device px, centred).
+if (ONLY.includes('mouse')) {
+  for (const [w, hh, dpr] of [[1280, 800, 1], [390, 844, 2]]) {
+    const { ctx, page } = await open('test&play&fit&quality=low&seed=3&start=1', { viewport: { width: w, height: hh }, dpr });
+    const tag = `mouse ${w}x${hh}`;
+    const toPage = (fx, fy) => page.evaluate(([x, y]) => {
+      const el = document.getElementById('screen'), r = el.getBoundingClientRect();
+      const s = Math.max(1, Math.floor(Math.min(el.width / 480, el.height / 270))), ox = Math.floor((el.width - 480 * s) / 2), oy = Math.floor((el.height - 270 * s) / 2);
+      return { x: r.left + (ox + x * s) * r.width / el.width, y: r.top + (oy + y * s) * r.height / el.height };
+    }, [fx, fy]);
+    const rowAt = async (i) => { const b = await page.evaluate((k) => window.__hl.ui.hits().find((h) => h.kind === 'item' && h.i === k), i); return toPage(b.x + b.w / 2, b.y + b.h / 2); };
+    const look = () => page.evaluate(() => { const h = window.__hl, s = h.state(); return { ui: s.ui, swings: s.run.swings, act: h.game.hero.act, attack: h.core.input.down('attack'), cursor: document.getElementById('screen').style.cursor }; });
+    await page.evaluate(() => window.__hl.step(20));
+    const s0 = await look();
+    ok(s0.ui === 'play', `${tag}: the run is on`, JSON.stringify(s0));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hl.step(3));
+    const codex = await rowAt(1);
+    await page.mouse.move(codex.x, codex.y);
+    const hov = await page.evaluate(() => ({ ui: window.__hl.ui.mode, sel: window.__hl.ui.selected, cursor: document.getElementById('screen').style.cursor }));
+    ok(hov.ui === 'pause' && hov.sel === 'codex' && hov.cursor === 'pointer', `${tag}: Esc pauses; the mouse over CODEX highlights it and shows the hand`, JSON.stringify(hov));
+    await page.mouse.click(codex.x, codex.y);
+    await page.evaluate(() => window.__hl.step(3));
+    const s1 = await look();
+    ok(s1.ui === 'codex' && s1.swings === s0.swings && !s1.attack, `${tag}: a click on CODEX opens the codex, and no swing`, JSON.stringify({ s0, s1 }));
+    await shot(page, `mouse_codex_${w}`);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hl.step(3));
+    const back = await page.evaluate(() => ({ ui: window.__hl.ui.mode, sel: window.__hl.ui.selected }));
+    ok(back.ui === 'pause' && back.sel === 'codex', `${tag}: Esc goes back to the pause menu on CODEX`, JSON.stringify(back));
+    const resume = await rowAt(0);
+    await page.mouse.click(resume.x, resume.y);
+    await page.evaluate(() => window.__hl.step(4));
+    const s2 = await look();
+    ok(s2.ui === 'play' && s2.swings === s0.swings && s2.act !== 'attack' && !s2.attack && s2.cursor === '', `${tag}: a click on RESUME resumes; no swing; the normal cursor`, JSON.stringify(s2));
+    // Esc, then a click in the bar outside the panel resumes as well.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__hl.step(3));
+    const bar = await toPage(240, 6);
+    await page.mouse.click(bar.x, bar.y);
+    await page.evaluate(() => window.__hl.step(3));
+    const s3 = await look();
+    ok(s3.ui === 'play' && s3.swings === s0.swings, `${tag}: a click outside the pause panel resumes`, JSON.stringify(s3));
+    // A left click in play aims the swing through the letterbox: left of a hero that faces right.
+    const aim = await page.evaluate(() => {
+      const h = window.__hl, g = h.game;
+      h.views.side.spawnAt(330, 224); h.step(40); g.hero.ctrl.state.facing = 1; h.step(2);
+      const cam = h.views.side.camera;
+      return { fx: g.hero.x - 70 - Math.floor(cam.x), fy: g.hero.cy - Math.floor(cam.y), facing: g.hero.facing };
+    });
+    const ap = await toPage(aim.fx, aim.fy);
+    await page.mouse.click(ap.x, ap.y);
+    const aimed = await page.evaluate(() => { const h = window.__hl; h.step(1); return { facing: h.game.hero.facing, act: h.game.hero.act }; });
+    ok(aim.facing === 1 && aimed.facing === -1 && aimed.act === 'attack', `${tag}: in play a left click left of the hero swings left (the aim maps through the letterbox)`, JSON.stringify({ aim, aimed }));
+    await ctx.close();
+  }
+}
+
 if (ONLY.includes('audio')) {
   {
     const { ctx, page } = await open('test&play&scale=2&quality=low');

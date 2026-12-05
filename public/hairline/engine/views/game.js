@@ -36,6 +36,7 @@ import {
   createUI, createSave as createSaveV2, createTouchControls, createGamepad, createInputFeed, readInput, keymapOf, isTouchDevice,
   hudStateFrom, recordRun, CODEX, isUnverified, TIER_OF_VIEW,
 } from '../ui/index.js';
+import { attachMenuPointer, framePoint } from '../ui/pointer.js';
 import { createAudio } from '../audio/index.js';
 import { createActors, heroClip } from './actors.js';
 
@@ -883,6 +884,7 @@ export async function boot() {
       if (ui.mode !== was || p.jump || p.attack || p.interact) { uiRec.id = 'ok'; core.events.emit('ui:ok', uiRec); }
     }
     for (let c = ui.take(); c; c = ui.take()) command(c);
+    mouse.sync();
     // Pad and touch go into the core input for the next tick's poll.
     feed.apply(core.input, pad.state.actions, touch.state);
     return !ui.blocking && cur !== null;
@@ -963,13 +965,18 @@ export async function boot() {
   addEventListener('keyup', (e) => { if (e.code === 'Enter' && enterHeld) { enterHeld = false; core.input.setAction('jump', false); } });
   addEventListener('pointerdown', () => { if (!paused) anyKey = true; });
   // Mouse aim: a left click on the picture is a point in the room. The next tick's attack swings toward it
-  // (game/hero.js startAttack). Frame px come from the canvas box, which CSS may scale.
+  // (game/hero.js startAttack). Frame px come through the canvas box (CSS may scale it) and the letterbox.
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || (e.pointerType && e.pointerType !== 'mouse')) return;
-    const b = canvas.getBoundingClientRect();
-    if (!b.width || !b.height) return;
-    aimAt.x = (e.clientX - b.left) / b.width * W; aimAt.y = (e.clientY - b.top) / b.height * H; aimAt.on = true;
+    if (framePoint(canvas, e.clientX, e.clientY, aimAt)) aimAt.on = true;
   });
+  // The mouse on the menus: hover selects a row, a click chooses it, a right click goes back, the wheel scrolls. A
+  // press that a menu takes never reaches the game as an attack (ui/pointer.js).
+  const mouse = full ? attachMenuPointer({
+    canvas, ui, enabled: () => !paused,
+    onMove: () => { uiRec.id = 'move'; core.events.emit('ui:move', uiRec); },
+    onOk: () => { uiRec.id = 'ok'; core.events.emit('ui:ok', uiRec); },
+  }) : null;
   addEventListener('blur', () => { if (full) { feed.release(core.input); touch.release(); } });
   let enterHeld = false;
 

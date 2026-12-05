@@ -1,7 +1,7 @@
 // Browser checks for engine/ui. Needs the site on 8765.
 //   NODE_PATH=qa/browser/node_modules node qa/hairline/ui.e2e.mjs
 // Env: SITE_URL, CHROME, SHOTS (folder for the pictures; games/hairline/refs/round5 keeps them), ONLY (a list of
-// parts: screens,hud,game,keys,save,pad,touch).
+// parts: screens,hud,game,keys,save,pad,touch,mouse).
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -382,6 +382,104 @@ if (part('touch')) {
     ok('touch: real touch events hold buttons, move the stick in 8 directions, and drive the menus');
     await page.context().close();
   }
+}
+
+// ---------------------------------------------------------------- the mouse on the menus, the loop running
+// Real mouse moves, clicks, right clicks and the wheel through Playwright, in windows that are not 16:9 (so the
+// picture has bars). A page point is found from the UI's click boxes (ui.hits, frame px) with the renderer's own fit:
+// the largest whole scale of the canvas's device px, centred.
+if (part('mouse')) {
+  const pageOf = (page, kind, i, c = 0, fx = 0.5) => page.evaluate(([k, ii, cc, f]) => {
+    const u = window.__ui.ui, b = u.hits().find((h) => h.kind === k && h.i === ii && h.c === cc);
+    if (!b) return null;
+    const el = document.querySelector('canvas'), r = el.getBoundingClientRect();
+    const s = Math.max(1, Math.floor(Math.min(el.width / 480, el.height / 270))), ox = Math.floor((el.width - 480 * s) / 2), oy = Math.floor((el.height - 270 * s) / 2);
+    return { x: r.left + (ox + (b.x + b.w * f) * s) * r.width / el.width, y: r.top + (oy + (b.y + b.h / 2) * s) * r.height / el.height };
+  }, [kind, i, c, fx]);
+  const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 20000 }).catch(async () => {
+    throw new Error(`${what}: ${JSON.stringify(await page.evaluate(() => ({ mode: window.__ui.ui.mode, sel: window.__ui.ui.selected, log: window.__ui.log.slice(-6) })))}`);
+  });
+  const modeIs = (page, m) => until(page, (w) => window.__ui.ui.mode === w, m, `mode ${m}`);
+  const selIs = (page, m) => until(page, (w) => window.__ui.ui.selected === w, m, `selected ${m}`);
+  const at = async (page, kind, i, c, fx) => { const p = await pageOf(page, kind, i, c, fx); assert.ok(p, `${kind} ${i} is on screen`); return p; };
+  const click = async (page, p, button = 'left') => { await page.mouse.move(p.x, p.y); await page.mouse.click(p.x, p.y, { button }); };
+  const noAttack = (page, what) => page.evaluate(() => ({ downs: window.__ui.mouseDowns, attack: window.__ui.input.down('attack') })).then((r) => assert.deepEqual(r, { downs: 0, attack: false }, `${what}: a menu click reached the game`));
+
+  for (const [w, h, dpr] of [[1280, 800, 1], [390, 844, 2]]) {
+    const page = await demo('', { viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+    const tag = `${w}x${h}`;
+    await modeIs(page, 'title');
+    // Title: hover highlights, the hand shows; a click on CODEX opens the codex, not the highlighted START.
+    const codex = await at(page, 'item', 1);
+    await page.mouse.move(codex.x, codex.y);
+    await selIs(page, 'codex');
+    assert.equal(await page.evaluate(() => document.querySelector('canvas').style.cursor), 'pointer', `${tag}: the hand over a row`);
+    await page.mouse.move(4, 4);
+    assert.equal(await page.evaluate(() => document.querySelector('canvas').style.cursor), '', `${tag}: no hand off the rows`);
+    await page.keyboard.press('ArrowUp');
+    await selIs(page, 'start');
+    await click(page, codex);
+    await modeIs(page, 'codex');
+    await noAttack(page, tag);
+    // The codex: the wheel moves the list a row a notch (it does not fit at either scale), a right click goes back.
+    const firstRow = () => page.evaluate(() => Math.min(...window.__ui.ui.hits().filter((b) => b.kind === 'item').map((b) => b.i)));
+    const row2 = await at(page, 'item', 2);
+    await page.mouse.move(row2.x, row2.y);
+    await selIs(page, (await page.evaluate(() => window.__ui.ui.entries[2].id)));
+    await page.mouse.wheel(0, 100);
+    await until(page, () => Math.min(...window.__ui.ui.hits().filter((b) => b.kind === 'item').map((b) => b.i)) >= 1, null, 'the wheel scrolls the codex');
+    assert.ok((await firstRow()) >= 1);
+    await click(page, codex, 'right');
+    await modeIs(page, 'title');
+    assert.equal(await page.evaluate(() => window.__ui.ui.selected), 'codex', `${tag}: back keeps the row`);
+    // START, then Esc: the pause menu. CODEX by mouse, back with a right click, then a click outside the panel resumes.
+    await click(page, await at(page, 'item', 0));
+    await modeIs(page, 'play');
+    await page.keyboard.press('Escape');
+    await modeIs(page, 'pause');
+    await click(page, await at(page, 'item', 1));
+    await modeIs(page, 'codex');
+    await click(page, { x: w / 2, y: h / 2 }, 'right');
+    await modeIs(page, 'pause');
+    await click(page, { x: 3, y: 3 });
+    await modeIs(page, 'play');
+    assert.ok((await page.evaluate(() => window.__ui.log.slice(-3))).includes('resume'), `${tag}: the click outside the panel resumed`);
+    await noAttack(page, tag);
+    // Settings from the pause menu: VOLUME's value steps down on its left half and up on its right half.
+    await page.keyboard.press('Escape');
+    await modeIs(page, 'pause');
+    await click(page, await at(page, 'item', 3));
+    await modeIs(page, 'settings');
+    const v0 = await page.evaluate(() => window.__ui.save.data.settings.volume);
+    await click(page, await at(page, 'value', 4, 0, 0.15));
+    await until(page, (v) => window.__ui.save.data.settings.volume === v - 1, v0, 'volume down');
+    await click(page, await at(page, 'value', 4, 0, 0.85));
+    await until(page, (v) => window.__ui.save.data.settings.volume === v, v0, 'volume up');
+    assert.equal(await page.evaluate(() => window.__ui.ui.selected), 'volume');
+    const shake = await page.evaluate(() => window.__ui.save.data.settings.shake);
+    await click(page, await at(page, 'item', 0, 0, 0.2));
+    await until(page, (s) => window.__ui.save.data.settings.shake === !s, shake, 'screen shake by a click');
+    // ERASE SAVE needs two clicks.
+    await page.evaluate(() => window.__ui.ui.unlock('c_fin'));
+    const erase = await at(page, 'item', 5);
+    await click(page, erase);
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => window.__ui.save.data.codex.c_fin), true, `${tag}: one click does not erase`);
+    await click(page, erase);
+    await until(page, () => window.__ui.save.data.codex.c_fin !== true, null, 'the second click erases');
+    await click(page, await at(page, 'item', 6));
+    await modeIs(page, 'pause');
+    await noAttack(page, tag);
+    // In play the mouse is the game's again: a left click is the attack.
+    await click(page, await at(page, 'item', 0));
+    await modeIs(page, 'play');
+    assert.equal(await page.evaluate(() => document.querySelector('canvas').style.cursor), '', `${tag}: the normal cursor in play`);
+    await page.mouse.click(w / 2, h / 2);
+    await until(page, () => window.__ui.mouseDowns === 1, null, 'a click in play reaches the input');
+    await page.screenshot({ path: join(SHOTS, `ui_mouse_${w}.png`) });
+    await page.context().close();
+  }
+  ok('mouse: hover and click rows on the title, pause, codex and settings; wheel, right click and a click outside the panel; no menu click reaches the game (1280x800 and 390x844)');
 }
 
 await browser.close();
