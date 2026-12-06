@@ -372,7 +372,7 @@ export function createBots(ctx, content, opts = {}) {
       const hpMin = alive.reduce((a, b) => Math.min(a, f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)]), 1);
       // and live through it: the health we have above 40% must outlast the boss's damage until the kill
       const spare = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] - f.hpMax[w.idx(b.id)] * 0.4, 0);
-      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.7 && hpMin > 0.5 && ttk < BOSS_TTK && (!XP.surv || spare > ttk * BOSS_DPS) && safe;
+      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.7 && hpMin > 0.5 && ttk < BOSS_TTK && (!XP.surv || spare > ttk * BOSS_DPS) && (safe || XP.unsafe);
       if (ready || T.goal === 'boss') {
         const stage = T.stage || (T.stage = bossStage(B, homeOf(team)));
         const gathered = alive.filter((b) => Math.hypot(f.x[w.idx(b.id)] - stage[0], f.z[w.idx(b.id)] - stage[1]) < 9 || Math.hypot(f.x[w.idx(b.id)] - B.x, f.z[w.idx(b.id)] - B.z) < 8).length;
