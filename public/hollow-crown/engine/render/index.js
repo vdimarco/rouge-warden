@@ -285,13 +285,8 @@ export function createRenderer(canvas, opts = {}) {
     gl.depthMask(true);
   }
 
-  // World point -> low-res pixel, written into out (no allocation).
-  const projectLow = (x, y, z, out) => {
-    const m = camInfo.viewProj;
-    const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-    out[0] = Math.floor((cx / cw * 0.5 + 0.5) * size.low[0]); out[1] = Math.floor((cy / cw * 0.5 + 0.5) * size.low[1]);
-    return out;
-  };
+  // The world UI's camera: worldui.js projects bars and numbers with it (world point -> low-res pixel).
+  const uiCam = { m: null, w: 0, h: 0 };
 
   function effects() {
     const f = fx || {};
@@ -314,7 +309,8 @@ export function createRenderer(canvas, opts = {}) {
       fxFlat.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-      worldui.draw(f.bars, f.numbers, projectLow, stats);
+      uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1];
+      worldui.draw(f.bars, f.numbers, uiCam, stats); // projected inside worldui, no allocation
       gl.disable(gl.BLEND);
     }
   }
