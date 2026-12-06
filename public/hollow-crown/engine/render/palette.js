@@ -217,10 +217,15 @@ function fillCells(N, n, labF, home, members, grid) {
     // Ramp tables: the 2 nearest members, flagged when the bound lets in more than one.
     for (let f = 0; f < F; f++) {
       const set = members[f];
-      const tn = top4(dist, set, set.length, topD, topI);
+      // The 2 nearest (ties keep member order); flagged when the second is within the bound too.
+      let i1 = set[0], d1 = dist[i1], i2 = -1, d2 = Infinity;
+      for (let k = 1; k < set.length; k++) {
+        const i = set[k], d = dist[i];
+        if (d < d1) { i2 = i1; d2 = d1; i1 = i; d1 = d; } else if (d < d2) { i2 = i; d2 = d; }
+      }
       const o = (f * cellCount + c) * 2;
-      famCells[o] = topI[0] | (inBound(topD, tn, rad) > 1 ? 128 : 0);
-      famCells[o + 1] = topI[Math.min(1, tn - 1)];
+      famCells[o] = i1 | (i2 >= 0 && d2 <= d1 + 2 * rad + 1e-9 ? 128 : 0);
+      famCells[o + 1] = i2 >= 0 ? i2 : i1;
     }
   }
   return { cells, homeCells, famCells, overflow };
