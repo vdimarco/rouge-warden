@@ -106,7 +106,7 @@ vec3 pick(vec3 c, int place, int ramp, bool wantT) {
   i1 &= 127;
   int i2 = int(v.y);
   if (many == 0 && !wantT) return vec3(float(i1), float(i2), 0.0);
-  if (ramp >= 0) {
+  if (ramp >= 0 && false) {
     // Inside one ramp the 2 colors differ mainly in lightness, so the dither weight comes from luma
     // (no OKLab here: CR-perf R0b 2, the pow calls were most of the pick in software GL).
     float l = luma(c);
