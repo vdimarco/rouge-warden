@@ -2175,3 +2175,10 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
   - E4 (or GI if E4 is closed): do steps 1 to 6 of `research/G2c-unblock.md`: `heroes`, `units` and `structures` groups in `compare.mjs` from each `index.js`; one view reader for bare rects and `{ rect, ignore, keep, yaw, pitch, bg, tol }`; `keep` masks in `tools/model.js`; `ref.locked: false` from `/_refs/` with IoU reported only; `ref.stageViews`; and `recipe.screenHeight` over `SCREEN_HEIGHT[kind]` (null = no target). Check: `compare.mjs structures` matches the e2e IoU within 0.005 per view.
   - Lead: until then, accept `structures-models.e2e.mjs` as the measure for the G2c IoU and height done-when, or rename that done-when.
   - The GI, G6 and style-critic requests of the entry above still stand.
+
+## 2026-12-06 lead: Crown ring turned 90 degrees (user request)
+- The user asked to turn the Crown ring 90 degrees. Its plane now runs along the river, as in A-01, and the lane passes its foot.
+- Testbed (game/view/scenes.js): yaw -45 deg (was +45), centre moved up the river from 3.2 to 5.4 tiles so the foot stands at the bridge edge, not on it. The prop-free strip turned with it.
+- Real map (tools/map/layout.mjs, build-map.mjs): yaw 90 deg (was 0), legs at (64, 57) and (64, 71), brush pockets at (71.5, 64) and (56.5, 64). ardenmere.json rebuilt, validate ok.
+- Checks: `node qa/hollow-crown/map.test.mjs` 8/8, `node qa/hollow-crown/boot.e2e.mjs` 11/11.
+- Open for GI: the lane-dusk camera cuts off the top of the ring. Frame it as A-01 does.

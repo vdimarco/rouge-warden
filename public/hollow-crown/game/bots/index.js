@@ -402,7 +402,7 @@ export function createBots(ctx, content, opts = {}) {
     if (lanes && !boss) {
       const late = knobs.group && !XP.noLate && t >= (XP.pushT || 360);
       // an edge: two more of us standing, or two of them dead
-      const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2;
+      const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= (XP.edge1 ? 1 : 2);
       if (late || edge || (knobs.group && t >= 300 && avgLvl >= 8)) {
         let best = -1, bp = -Infinity;
         for (let k = 0; k < lanes.count; k++) {
@@ -411,7 +411,7 @@ export function createBots(ctx, content, opts = {}) {
           // at the spires before 12:00 only with an edge: five at home with the fountain win
           if (!edge && t < 720 && nx.type === 'spire') continue;
           // base buildings sit off some lanes: push the lane whose waves walk past it
-          const score = T.front[k] - nx.p * 0.5 + (nx.tower ? 0 : 20) + (k === T.pushLane ? 30 : 0) - Math.max(0, nx.off - 4) * 4;
+          const score = T.front[k] + nx.p * (XP.deep !== undefined ? XP.deep : -0.5) + (nx.tower ? 0 : 20) + (k === T.pushLane ? 30 : 0) - Math.max(0, nx.off - 4) * 4;
           if (score > bp) { bp = score; best = k; }
         }
         push = best;
@@ -425,7 +425,7 @@ export function createBots(ctx, content, opts = {}) {
     // assign tasks
     const dist = (b, x, z) => Math.hypot(f.x[w.idx(b.id)] - x, f.z[w.idx(b.id)] - z);
     if (defend) {
-      const n = knobs.group ? Math.min(alive.length, defend.heroes + 1 + (defend.s.lane < 0 ? 2 : 0)) : 1;
+      const n = knobs.group ? Math.min(alive.length, defend.heroes + (XP.defN ? 0 : 1) + (defend.s.lane < 0 && !XP.defN ? 2 : 0)) : 1;
       const byDist = alive.slice().sort((a, b) => dist(a, defend.x, defend.z) - dist(b, defend.x, defend.z));
       const lane = defend.s.lane;
       for (let k = 0; k < byDist.length; k++) {

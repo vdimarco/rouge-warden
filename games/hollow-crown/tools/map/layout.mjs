@@ -44,10 +44,10 @@ export const RIVER = { points: [[-2, -2], [20, 22], [36, 36], [50, 48], [64, 64]
 
 // Lair and ford: open floor to FLOOR, a blocked rim to RIM (the river and the secret paths pass it).
 export const BOWL = { floor: 5, rim: 7 };
-// Crownfall: open plaza to PLAZA, region to REGION. The ring stands in the east-west plane with its
+// Crownfall: open plaza to PLAZA, region to REGION. The ring stands in the north-south plane with its
 // two legs on the ground (blocked), each in rubble brush.
-export const CROWN = { plaza: 9, region: 11, ringRadius: 7, legs: [[57, 64], [71, 64]], legBlock: 0.9, legBrush: 2.2,
-  pockets: [[64, 71.5], [64, 56.5]], pocketR: 1.8 };
+export const CROWN = { plaza: 9, region: 11, ringRadius: 7, legs: [[64, 57], [64, 71]], legBlock: 0.9, legBrush: 2.2,
+  pockets: [[71.5, 64], [56.5, 64]], pocketR: 1.8 };
 
 // Jungle paths (BIBLE 8.4): 4 tiles wide (half 2), Emberhold jungles; Veilwood ones are the mirror.
 // Ashfern Wood (west, between the Old Causeway west leg, the Crownscar and the river).

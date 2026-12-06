@@ -72,9 +72,9 @@ function laneDusk(o = {}) {
   // Bridge deck where the lane crosses the river.
   statics.push({ mesh: 'bridge', make: () => S.paving(10, 5, { dark: '#352f41', mid: '#48464c', light: '#5d605c', joint: '#1d1b2a' }), xform: S.mat(64, -0.1, 64, { yaw: D45 }), opts: { id: 2 } });
   // The Crown ring stands across the river beside the bridge (upstream, behind the road on screen), a
-  // leg on each bank (A-01; R0b CR-style 4). Its plane runs along the lane.
-  const RING = [64 - 3.2 * RS2, 64 - 3.2 * RS2];
-  statics.push({ mesh: 'crown-ring', make: S.crownRing, xform: S.mat(RING[0], 0, RING[1], { yaw: D45 }), opts: { id: 3 } });
+  // leg on each bank (A-01; R0b CR-style 4). Turned 90 deg by the user's request: its plane runs along the river.
+  const RING = [64 - 5.4 * RS2, 64 - 5.4 * RS2];
+  statics.push({ mesh: 'crown-ring', make: S.crownRing, xform: S.mat(RING[0], 0, RING[1], { yaw: -D45 }), opts: { id: 3 } });
   // A violet pool inside the ring, 3 steps; it reaches the banks under the legs and the bridge edge.
   lights.push({ x: RING[0], y: 1.6, z: RING[1], color: '#b07aff', intensity: 1.3, radius: 4.6, steps: 3, pulse: 0.2 });
   // The Watch beside the lane, between lane and river (A-01 left). Its lamp sits in the lantern room,
@@ -98,7 +98,7 @@ function laneDusk(o = {}) {
     if (i % 4 === 0) emitters.push({ spec: EMBERS, rate: 1.2, at: [x, 1.6, z], torch: true });
   });
   // Pines, ruins, rocks and bushes off the lane, the river and the ring.
-  const ringDist = (x, z) => S.segDist(x, z, { a: [RING[0] - 4.8 * RS2, RING[1] + 4.8 * RS2], b: [RING[0] + 4.8 * RS2, RING[1] - 4.8 * RS2] });
+  const ringDist = (x, z) => S.segDist(x, z, { a: [RING[0] - 4.8 * RS2, RING[1] - 4.8 * RS2], b: [RING[0] + 4.8 * RS2, RING[1] + 4.8 * RS2] });
   const free = (x, z, pad) => S.segDist(x, z, lane) > lane.w / 2 + pad && S.segDist(x, z, river) > river.w / 2 + pad && Math.hypot(x - 52.5, z - 69.5) > 2.5 && Math.hypot(x - 64, z - 64) > 5 && ringDist(x, z) > 1.6;
   for (let n = 0; n < 90; n++) {
     const x = 40 + r() * 48, z = 40 + r() * 48;
