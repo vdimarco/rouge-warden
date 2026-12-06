@@ -2,25 +2,41 @@
 
 ## Look
 
-The target is a painted storybook forest seen from above, in daylight. Shapes are flat, with a 2 px ink outline (`#2b1d14`) and a soft shadow under each unit. The Ember Grove side has autumn maples in rust and amber. The Tide Grove side has teal birches and blue-green pines. Grass is moss green. Lanes are warm dirt. The river is light teal. Night is not used.
+The target is pixel art of a storybook forest seen from above, in daylight. The player asked for pixel art after the first vector sprites. Every sprite and the ground use one pixel grid: one art pixel is 2 world units. All colors come from the Endesga 32 palette (lospec.com). Each sprite has a 1 px outline in the palette's darkest color (`#181425`). The Ember Grove side has autumn maples in orange and amber. The Tide Grove side has blue birches and dark green pines. Night is not used.
 
-The reference frames are in `concept/`. They were made with fal: `battlefield.jpg`, `heartwood.jpg` and `heroes.jpg` with FLUX dev, and one picture for each hero in `concept/heroes/` with nano-banana. The prompts are in `concept/prompts.json` and `concept/heroes/prompts.json`. The pictures are a guide only. Every sprite is drawn in code in `js/art.js`, and the ground is painted in `js/render.js`.
+The reference frames are in `concept/`. They were made with fal: `battlefield.jpg`, `heartwood.jpg` and `heroes.jpg` with FLUX dev, and one picture for each hero in `concept/heroes/` with nano-banana. The prompts are in `concept/prompts.json` and `concept/heroes/prompts.json`. The pictures are a guide only.
 
 What the build takes from the frames:
 
 - Heroes: the traits in each hero picture (Bramble's round plank shield and green cape, Wren's green tunic and quiver, Cinder's glass globe head and amber stone, Moss's face in the moss, Grist's apron and millstone, Vesper's banded wings and blue cape).
-- Heartwood: a broad flared trunk, spread roots, bare branches into a lumpy canopy, a glowing heart-shaped hollow and a flagstone ring.
+- Heartwood: a broad flared trunk, spread roots, a lumpy canopy, a glowing heart-shaped hollow and a flagstone ring.
 - Towers: a pillar of stacked stone blocks on a square plinth, with a glowing orb on top.
-- Ground: deep green grass, sandy lanes with a ragged grass edge, a turquoise river between clay banks, and small orange flowers.
+- Ground: green grass, sandy lanes with a ragged grass edge, a turquoise river between clay banks, and small orange flowers.
 
-The leaf clusters draw every bump's outline first and then every fill, so only the outer edge keeps an ink line. This is the usual way to outline a union of shapes on a 2D canvas; no outside source was used.
+## Pixel art pipeline
+
+Three pixel art skills were found and each is used where it is strong. A fourth could not run here.
+
+- pixel-art-studio (AnastasiyaW): the rules and the checks. Heroes are hand-placed grids in `js/pixels.js`, about 24 by 30 cells, with letters for Endesga 32 colors. Its rules are followed: no orphan pixels, no doubled lines, light from the top left, no pillow shading, an outline darker than any inside color. Its `quality_check.py` scores the heroes at 90 to 100. Its image-to-pixel steps (hard alpha cut, palette snap, outline) are the model for the prop bake below.
+- pixel-art-sprites (omer-metin): the display rules. Sprites are drawn only at whole-number scales with `imageSmoothingEnabled = false`. The camera zoom snaps so one art pixel covers a whole number of device pixels, and the world origin lands on a whole device pixel.
+- creating-sprites (riccardogrin): sprite size and the foot anchor. A hero is about 24 by 30 cells and stands on its foot point. Its generation step needs an OpenAI key, so it was not used.
+- SpriteCook needs its plugin and an account, which this session does not have.
+
+How each kind of art is made:
+
+- Heroes: hand grids. Frames are whole-pixel row moves: idle 2 frames (breath), walk 4 (body bob and leg lift), attack 2 (lean). `compose()` adds the outline.
+- Creeps, beasts, towers, Heartwoods, the fountain, wards and trees: the vector drawings in `js/art.js` are baked to pixels once and cached (`bake()`). The drawing is rendered at 0.5 scale, alpha is cut at 150, each color snaps to the nearest Endesga 32 color in Oklab (Björn Ottosson, "A perceptual color space for image processing", 2020) with chroma weighted double, and each flat region gets a light rim toward the top left and a 2-cell shadow away from it. Lone pixels take their neighbors' color, and an outline goes on every edge that is not already dark. Tree colors are set to palette values in the drawing, so the snap keeps them exactly. Trees bake at three sizes.
+- Ground: painted once at 0.5 scale, then every pixel snaps to the palette with a soft 4 by 4 Bayer dither, and it is drawn without smoothing.
+- Light stays smooth: tower orbs, the Heartwood glow, the fountain, moths, spells and particles are additive gradients drawn on top of the pixels. This is light on the scene, not a shape.
+
+How to check it: `quality_check.py` on the exported sprites (heroes 90 to 100; trees, Heartwood, tower and troll 90 to 100; the smallest props score lower because the checker counts single detail pixels on 10-pixel sprites as orphans, and their outline as pillow shading). Screenshots at 1280x720 and on phones must show no blurred sprite edges.
 
 ## Techniques and sources
 
 - Fog of war: a low-resolution canvas filled with a pale veil, with radial gradients cut out of it by `globalCompositeOperation = "destination-out"`, then scaled up with smoothing. Source: the MDN page on `globalCompositeOperation`, and the "fog of war with a low-resolution mask" approach that Red Blob Games describes in "2D Visibility". Line of sight is not used: vision is a radius, so the cut-out is a circle.
 - Pathfinding: A* on a 40-unit grid with octile distance, then string pulling with grid ray casts to remove zigzags. Source: Amit Patel, "Introduction to A*" (Red Blob Games).
 - Spell light: an additive radial gradient (`"lighter"`) on the ground under each spell and projectile, so the light slides across the floor. Source: studio rule 5 in `make-games-with-ai`.
-- Ground: painted once into an offscreen canvas at half scale, then drawn as one image. Trees are y-sorted sprites, pre-rendered in variants.
+- Ground: painted once into an offscreen canvas at half scale, snapped to the palette, then drawn as one image. Trees are y-sorted pixel sprites.
 - Armor: damage multiplier `1 - 0.06a / (1 + 0.06|a|)`. This is the common diminishing-returns form in the genre. No game's numbers were copied.
 - Music and sound: synthesized with Web Audio. The melodies are original.
 

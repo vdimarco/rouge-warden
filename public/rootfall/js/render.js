@@ -2,7 +2,8 @@
 import { MAP, TEAMS, HERO_BY_ID } from "./data.js";
 import { LANES, TRAILS, RIVER, RIVER_HALF, FOUNTAIN, HEARTWOOD, CAMPS, STAG_PIT } from "./map.js";
 import { rng } from "./rng.js";
-import { drawHero, drawCreep, drawBeast, drawTower, drawHeart, drawFountain, drawWard, makeTreeSprite, INK } from "./art.js";
+import { drawHero, drawCreep, drawBeast, drawTower, drawHeart, drawFountain, drawWard, makeTreeSprite, drawTree, nearest, INK } from "./art.js";
+import { PAL } from "./pixels.js";
 
 const TAU = Math.PI * 2;
 let CACHE = null;
@@ -96,6 +97,9 @@ export class Renderer {
       if (r() < 0.6) { x.strokeStyle = ember ? "rgba(70, 110, 30, 0.6)" : "rgba(40, 110, 70, 0.6)"; x.lineWidth = 4; x.beginPath(); x.moveTo(px, py); x.lineTo(px - 6, py - 14); x.moveTo(px, py); x.lineTo(px + 6, py - 14); x.stroke(); }
       else { x.fillStyle = ember ? ["#ffb03a", "#f07a2a", "#fff0c0"][i % 3] : ["#ff9a3a", "#bfe8ff", "#fff0c0"][i % 3]; x.beginPath(); x.arc(px, py, 6, 0, TAU); x.fill(); x.fillStyle = "rgba(43, 29, 20, 0.5)"; x.beginPath(); x.arc(px, py, 2, 0, TAU); x.fill(); }
     }
+    // pixel art: every ground pixel snaps to the Endesga 32 palette, with a small ordered (Bayer 4x4) dither so the
+    // painted blends turn into pixel texture instead of bands
+    pixelPalette(x, size);
     // a small copy for the minimap
     const m = document.createElement("canvas"); m.width = 256; m.height = 256; m.getContext("2d").drawImage(c, 0, 0, 256, 256); this.mini = m;
   }
@@ -173,7 +177,9 @@ export class Renderer {
   draw(alpha, dt, ui = {}) {
     const ctx = this.ctx, g = this.g, cam = this.cam;
     this.time += dt;
-    cam.z = this.baseZ * this.zoomMul;
+    // one art pixel is 2 world units: snap the zoom so it covers a whole number of device pixels
+    const n = Math.max(1, Math.round(this.baseZ * this.zoomMul * 2 * this.dpr));
+    cam.z = n / (2 * this.dpr);
     const halfW = this.w / 2 / cam.z, halfH = this.h / 2 / cam.z;
     cam.x = halfW * 2 >= MAP ? MAP / 2 : Math.max(halfW, Math.min(MAP - halfW, cam.x));
     cam.y = halfH * 2 >= MAP ? MAP / 2 : Math.max(halfH - 60, Math.min(MAP - halfH + 140, cam.y));
@@ -182,11 +188,13 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = "#6f9a54"; ctx.fillRect(0, 0, this.w, this.h);
     ctx.save();
-    ctx.translate(this.w / 2 + sx, this.h / 2 + sy); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
+    const Z = cam.z * this.dpr;
+    ctx.setTransform(Z, 0, 0, Z, Math.round((this.w / 2 + sx) * this.dpr - cam.x * Z), Math.round((this.h / 2 + sy) * this.dpr - cam.y * Z));
     const vx0 = cam.x - halfW - 160, vx1 = cam.x + halfW + 160, vy0 = cam.y - halfH - 160, vy1 = cam.y + halfH + 260;
     // ground
     const gs = this.gs;
     const gx0 = Math.max(0, vx0), gy0 = Math.max(0, vy0), gx1 = Math.min(MAP, vx1), gy1 = Math.min(MAP, vy1);
+    ctx.imageSmoothingEnabled = gs < 0.5;
     if (gx1 > gx0 && gy1 > gy0) ctx.drawImage(this.ground, gx0 * gs, gy0 * gs, (gx1 - gx0) * gs, (gy1 - gy0) * gs, gx0, gy0, gx1 - gx0, gy1 - gy0);
     // river shimmer
     ctx.save(); ctx.globalAlpha = 0.25; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4; ctx.setLineDash([40, 90]); ctx.lineDashOffset = -this.time * 60;
@@ -234,12 +242,11 @@ export class Renderer {
     const ph = g.playerHero;
     for (const it of list) {
       if (it.tree) {
-        const t = it.tree, spr = this.treeSprites[t.side][t.v], s = t.r / 34;
-        const w = 150 * s, hgt = 195 * s;
+        const t = it.tree;
         // see-through when a hero walks behind it
         let fade = false; if (ph && ph.alive && Math.abs(ph.x - t.x) < 60 && ph.y < t.y && t.y - ph.y < 150) fade = true;
         if (fade) ctx.globalAlpha = 0.45;
-        ctx.drawImage(spr, t.x - w / 2, t.y - hgt + 18 * s, w, hgt);
+        drawTree(ctx, t.side, t.v, t.r, t.x, t.y);
         if (fade) ctx.globalAlpha = 1;
         continue;
       }
@@ -305,7 +312,7 @@ export class Renderer {
     const bob = walk ? Math.abs(Math.sin(time * 11 + u.id)) * 4 : Math.sin(time * 2 + u.id) * 0.8;
     const hit = g.t - u.hitT < 0.09 && u.alive;
     const castK = u.cast && u.cast.t > 0 ? 1 : 0;
-    const pose = { bob, lunge, flip, time: time + u.id, cast: castK };
+    const pose = { bob, lunge, flip, walk, time: time + u.id * 0.37, cast: castK };
     const sz = u.kind === "hero" ? 1.15 : 1;
     if (hit && !this.low) ctx.filter = "brightness(1.9)";
     const invis = u.alive && g.has(u, "invis");
@@ -416,3 +423,16 @@ export class Renderer {
     m.strokeStyle = "#fffbe8"; m.lineWidth = 1.5; m.strokeRect(this.cam.x * k - hw, this.cam.y * k - hh, hw * 2, hh * 2);
   }
 }
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const PAL_RGB = Object.values(PAL).map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+function pixelPalette(x, size) {
+  const im = x.getImageData(0, 0, size, size), d = im.data;
+  for (let y = 0; y < size; y++) for (let xx = 0; xx < size; xx++) {
+    const i = (y * size + xx) * 4, o = (BAYER[(y & 3) * 4 + (xx & 3)] - 7.5) * 0.9;
+    const c = PAL_RGB[nearest(clamp8(d[i] + o), clamp8(d[i + 1] + o), clamp8(d[i + 2] + o))];
+    d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+}
+function clamp8(v) { return v < 0 ? 0 : v > 255 ? 255 : v | 0; }

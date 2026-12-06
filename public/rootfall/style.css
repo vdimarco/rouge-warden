@@ -63,7 +63,8 @@ kbd { display: inline-block; min-width: 22px; padding: 0 5px; border: 2px solid 
 
 /* HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-#hud button, #hud canvas#mini, #stickZone, #cluster { pointer-events: auto; }
+#hud button, #hud canvas#mini, #stickZone { pointer-events: auto; }
+#cluster { pointer-events: none; }
 #top { position: absolute; top: calc(6px + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; }
 #score { display: flex; align-items: center; gap: 0; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; box-shadow: 0 3px 0 var(--ink); font: 800 18px/1 system-ui, sans-serif; }
 #score span { padding: 8px 12px; min-width: 46px; text-align: center; }
@@ -166,20 +167,31 @@ body.touch #feed { top: calc(56px + var(--safe-t)); }
 }
 /* phone, portrait */
 @media (max-width: 600px) and (orientation: portrait) {
-  body.touch #bar { left: calc(6px + var(--safe-l)); right: calc(6px + var(--safe-r)); bottom: calc(250px + var(--safe-b)); display: grid; grid-template-columns: 44px 1fr; gap: 4px 8px; padding: 5px 7px; align-items: center; }
+  /* the bar sits at the top right, beside the minimap, so the middle of the screen stays open for the hero */
+  body.touch #bar { left: calc(136px + var(--safe-l)); right: calc(6px + var(--safe-r)); top: calc(56px + var(--safe-t)); bottom: auto; display: grid; grid-template-columns: 36px 1fr; gap: 4px 6px; padding: 5px 6px; align-items: center; }
   body.touch #mid { width: auto; }
   body.touch #abs { display: none; }
-  body.touch #me #portrait { width: 44px; height: 44px; }
+  body.touch #me #portrait { width: 36px; height: 36px; }
   body.touch #side { grid-column: 1 / 3; flex-direction: row; align-items: center; gap: 6px; }
-  body.touch #items { grid-template-columns: repeat(6, 34px); gap: 3px; }
-  body.touch .it { width: 34px; height: 34px; min-width: 34px; min-height: 34px; }
-  body.touch #purse { margin-left: auto; }
-  body.touch #gold { min-width: 0; font-size: 14px; padding: 3px 6px; }
-  body.touch .chip.wide { min-height: 34px; padding: 2px 6px; font-size: 12px; }
+  body.touch #items { grid-template-columns: repeat(3, 44px); gap: 4px; }
+  body.touch .it { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  body.touch #purse { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+  body.touch #gold { min-width: 0; font-size: 14px; padding: 2px 6px; text-align: center; }
+  body.touch .chip.wide { min-height: 42px; padding: 2px 6px; font-size: 13px; }
+  body.touch #feed { top: auto; bottom: calc(250px + var(--safe-b)); }
+  #toast { top: calc(240px + var(--safe-t)); white-space: normal; width: 92vw; font-size: 18px; }
   body.touch #stickZone { height: 40%; width: 50%; }
   body.touch #mini { width: 120px; height: 120px; }
   #score span { padding: 6px 8px; min-width: 36px; font-size: 15px; }
   #clock { min-width: 56px; }
+}
+/* the smallest phones: a smaller minimap and item slots, so the bar still fits beside it */
+@media (max-width: 360px) and (orientation: portrait) {
+  body.touch #mini { width: 100px; height: 100px; }
+  body.touch #bar { left: calc(114px + var(--safe-l)); }
+  body.touch #items { grid-template-columns: repeat(3, 40px); gap: 3px; }
+  body.touch .it { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  body.touch .chip.wide { font-size: 12px; padding: 2px 4px; }
 }
 /* touch: a short feed in small type, clear of the skill buttons */
 body.touch #feed { max-width: 52vw; }
@@ -189,13 +201,13 @@ body.touch #feed div:nth-last-child(n+4) { display: none; }
 @media (max-height: 500px) {
   body.touch #bar { right: calc(250px + var(--safe-r)); left: auto; bottom: calc(6px + var(--safe-b)); padding: 5px 7px; gap: 6px; align-items: center; }
   body.touch #me { display: none; }
-  body.touch #mid { width: 130px; }
+  body.touch #mid { width: 110px; }
   body.touch #side { flex-direction: row; align-items: center; }
-  body.touch #items { grid-template-columns: repeat(3, 30px); gap: 3px; }
-  body.touch .it { width: 30px; height: 30px; min-width: 30px; min-height: 30px; }
+  body.touch #items { grid-template-columns: repeat(3, 40px); gap: 3px; }
+  body.touch .it { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
   body.touch #purse { flex-direction: column; align-items: stretch; gap: 3px; }
   body.touch #gold { font-size: 13px; padding: 2px 6px; text-align: center; }
-  body.touch .chip.wide { min-height: 30px; padding: 2px 6px; font-size: 12px; }
+  body.touch .chip.wide { min-height: 40px; padding: 2px 6px; font-size: 12px; }
   body.touch #mini { width: 110px; height: 110px; }
   body.touch #feed { max-width: 34vw; }
   body.touch #feed div:nth-last-child(n+3) { display: none; }

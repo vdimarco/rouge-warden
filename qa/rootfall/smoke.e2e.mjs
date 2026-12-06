@@ -70,15 +70,15 @@ const fellHeart = (page, rival = true) => page.evaluate((rival) => {
   const after = await page.evaluate(() => { const h = window.__rootfall.game.playerHero; return [h.x, h.y]; });
   check(Math.hypot(after[0] - before[0], after[1] - before[1]) > 60, `desktop: right-click moves the hero (${Math.round(Math.hypot(after[0] - before[0], after[1] - before[1]))} units)`);
 
-  // Ctrl+Q learns the first skill, then Q aims and its release casts toward the pointer
-  await page.keyboard.down("Control"); await page.keyboard.press("q"); await page.keyboard.up("Control");
-  check(await page.evaluate(() => window.__rootfall.game.playerHero.skills[0] === 1), "desktop: Ctrl+Q learns the first skill");
+  // Ctrl+W learns Ash Field, then W aims and its release casts at the pointer (Q needs an enemy in range)
+  await page.keyboard.down("Control"); await page.keyboard.press("w"); await page.keyboard.up("Control");
+  check(await page.evaluate(() => window.__rootfall.game.playerHero.ranks[1] === 1), "desktop: Ctrl+W learns the skill");
   await page.mouse.move(640 + 200, 360);
-  await page.keyboard.down("q");
-  check(await page.evaluate(() => !!window.__rootfall.aim), "desktop: holding Q shows the aim");
-  await page.keyboard.up("q");
-  await page.waitForTimeout(200);
-  check(await page.evaluate(() => window.__rootfall.game.playerHero.cd[0] > 0), "desktop: releasing Q casts the skill");
+  await page.keyboard.down("w");
+  check(await page.evaluate(() => !!window.__rootfall.aim), "desktop: holding W shows the aim");
+  await page.keyboard.up("w");
+  const cast = await page.waitForFunction(() => { const h = window.__rootfall.game.playerHero; return h.cds[1] > 0 || !!h.cast; }, null, { timeout: 2000 }).then(() => true, () => false);
+  check(cast, "desktop: releasing W casts the skill");
 
   // the shop opens at the fountain and buys
   await page.keyboard.press("b");

@@ -94,6 +94,16 @@ Rootfall SHALL be drawn in daylight colors, and fog SHALL be a pale veil that le
 - **WHEN** the page is hidden
 - **THEN** the audio context is suspended and no new notes are scheduled until the page shows again
 
+### Requirement: The world is pixel art on one grid
+
+Heroes, creeps, beasts, buildings, trees and the ground SHALL be pixel art in the Endesga 32 palette, with one art pixel equal to 2 world units. Sprites SHALL be drawn at a whole number of device pixels per art pixel, without smoothing.
+
+#### Scenario: The player zooms
+
+- **GIVEN** a match on any screen
+- **WHEN** the player zooms the camera
+- **THEN** every sprite edge stays sharp, and every art pixel covers the same whole number of device pixels
+
 ### Requirement: Rootfall has a machine in every view of the arcade
 
 Rootfall SHALL stand in the Corridor, in the New and Updated orders, in All Games and at the end of the homepage Strategy row, with the same id, title and route in each.
