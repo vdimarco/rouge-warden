@@ -313,8 +313,8 @@ void main() {
 }`;
 
 // Unit cleanup (CR-style R0a 7, R0b 13; CR-perf R0b 1). Runs after the composite on its colors
-// and the unit kinds it wrote, and writes the final color and edges (a copy of the composite's), changing only unit
-// interior and rim pixels:
+// and the unit kinds it wrote, and writes the final color and edges (a copy of the composite's),
+// changing only unit interior and rim pixels:
 // - a lone pixel, whose color differs from all 4 neighbours (small faceted parts banded by the
 //   light), takes a neighbour's color: the one two neighbours share, else the darkest inner
 //   neighbour whose color is shared with one of its own neighbours, else the darkest of its own and
