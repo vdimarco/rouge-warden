@@ -19,5 +19,8 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 | 4 Game build rounds | not started |
 | 5 Arcade machine, QA, PR | not started |
 
+## Design
+- Design bible: `design/BIBLE.md` (2026-12-06). Numbers there win over research working numbers.
+
 ## Open issues
 (none yet)
