@@ -27,3 +27,11 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - 9 passed as made. 8 failed (soft halos, smooth-gradient pools, hollow or dashed ring pools, stray ring marks). Regenerated each with nano-banana/edit, up to 3 tries (A-01, `emb-heart`, a crisp crystal sheet and the failing image as inputs). 3 passed: `emb-shop`, `props-rocks`, `vei-fountain`. 5 still fail: `vei-towers`, `vei-gate`, `vei-heart`, `vei-heart-stages`, `props-lights` (use for design only).
 - Locked 12 files in `refs/locked/structures/`. Added the "structures" section to `refs/LOCKED.md` and a critic note to `refs/structures/NOTES.md`.
 - Raw files and `gen.py`, `pair.py`: `refs/_raw/structures-critic/` (ignored). 13 fal calls, 26 images.
+
+## 2026-12-06 strict consistency critic (places)
+- Checked all 21 images in `refs/places/` against `refs/locked/style/`, LOCKED.md and BIBLE. 11 passed as made, 10 failed.
+- One nano-banana/edit round for the 10 failing images (A-01 + failing image + `river-bridge-causeway` + C-01 or B-05). Then fal refused all calls: "Exhausted balance". Tries 2 and 3 could not run.
+- Fixed 3 colour or light faults in PIL: Glowcap pools to violet and pink, Silverrun lantern pool to 4 flat steps, Cinder Hollow steam to muted banded grey.
+- Locked 18 files in `refs/locked/places/` (11 original, 4 regenerated, 3 PIL-fixed). Not locked: `river-wellstone-ford-dawn`, `secret-moth-run`, `secret-reed-tunnel`.
+- Files: `refs/locked/places/*.webp`, `refs/LOCKED.md` (section "places"), raw and scripts in `refs/_raw/places-critic/` (ignored).
+- Open issue: the fal account needs a top-up before more image or video generation.

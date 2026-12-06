@@ -192,3 +192,29 @@ Not locked (failed after 3 tries; builders use BIBLE 7.1 and these notes):
 - `vei-heart-stages`: haze in every try; retries also lost the stage order or the dead root cradle. Use the original for the order of damage (cracks, fallen piece, torn root cradle only).
 - `props-lights`: every try draws the pools as hollow rings. Use the original for the six prop designs only (stone lamp post, tripod brazier, two banners, violet pod lantern on a root post, torch). The banners cast no light.
 Rule for all structures: the model cannot draw a hard-edged filled pool or a halo-free crystal on a dark Veilwood scene. The engine's light rules above win over every picture here.
+
+## places
+
+Role: strict consistency critic (places). Date: 2026-12-06. Checked all 21 files in `refs/places/` against `refs/locked/style/`, the rules above and BIBLE 7 to 9. 11 passed as made. 10 failed. Each failing image got one nano-banana/edit round (inputs: A-01, the failing image, the group's best image `river-bridge-causeway`, plus C-01 for day or B-05 for night). Then the fal account ran out of balance ("Exhausted balance"), so tries 2 and 3 were not possible. For three images the fault was a colour or light-step fault, so I fixed it in PIL instead (hue shift or flat 4-step posterize inside the light area only). Raw files and scripts (`run.mjs`, `pil.py`, `pil2.py`) are in `refs/_raw/places-critic/` (ignored).
+
+| File (`refs/locked/places/`) | Source | What it locks |
+| --- | --- | --- |
+| `lane-crownscar-dusk.webp` | `refs/places/` | Middle lane at dusk: cracked black glass road, violet cracks, shards, river crossing. Caveat: shard glows have small soft halos; the engine draws 1 to 2 px stepped halos. |
+| `lane-reedmarch-night.webp` | `refs/places/` | Plank road on posts over bog, reeds, flat banded mist, fireflies, lanterns. |
+| `river-bridge-causeway.webp` | `refs/places/` | Best place image (closest to A-01): bridge with collapsed span, stepping-stone ford, lamp posts. |
+| `jungle-kilnmoor-day.webp` | `refs/places/` | Ivy brick bottle kilns, broken walls, dry well, day light. Caveat: paths too tight (engine uses 3 to 5 tiles). |
+| `base-mossvault-night.webp` | `refs/places/` | Veilwood base: trunk ring, sunken moss floor, violet lantern pods, teal fungus, Bloomstone in roots. |
+| `secret-hollow-stair.webp` | `refs/places/` | Hidden path to a cut stair into the lava crater. Camera a bit closer than A-01. |
+| `mood-1-dawn.webp` `mood-2-day.webp` `mood-3-dusk.webp` `mood-4-night.webp` `mood-sheet.webp` | `refs/places/` | The A-01 shot in four moods, same layout for pixel-to-pixel checks. Caveat for night: the ring's inner face stays bright; in the engine it is dark with thin cracks. |
+| `lane-causeway-day.webp` | raw `c1/lane-causeway-day-0` | Old Causeway by day: paved road on a cliff step, wind-bent trees, banner poles, hard sun shadows, no sun-shaft haze. Caveat: trees about 1.3 times A-01 size. |
+| `jungle-ashfern-day.webp` | raw `c1/jungle-ashfern-day-0` | Ashfern Wood: grey ash trees, orange ferns, charcoal pit, burner's hut, dirt paths (no paved road). Caveat: trees too evenly spaced and a bit large. |
+| `jungle-shardfen-night.webp` | raw `c1/jungle-shardfen-night-0` | Shardfen: irregular bog pools, moss islands, teal crystal clusters in the water with small stepped pools. Caveat: crystal light is weaker than BIBLE asks. |
+| `base-kilnreach-night.webp` | raw `c1/base-kilnreach-night-0` | Kilnreach plaza with the Hearthstone as a raw amber shard in an open brass cage on a clay plinth (the old image showed a lantern dome). Caveat: smoke puffs are light grey; engine draws them as square banded pixels. |
+| `jungle-glowcap-night.webp` | `refs/places/` + PIL hue shift | Glowcap Hollow with its ground pools turned violet and pink. Caveat: caps are still near neon; use `#6a4a9a` to `#b07aff`. |
+| `river-silverrun-moonlit.webp` | `refs/places/` + PIL 4-step posterize | Silverrun: banded depth, foam line, moon glints as dashes, and the lantern pool now in flat hard steps. |
+| `lair-cinder-hollow.webp` | `refs/places/` + PIL recolour | Cinder Hollow: black glass plates, lava rivulets, stairs, river at both ends; steam recoloured to muted banded grey. Caveat: steam puffs are still large and round. |
+
+Not locked (failed; no fal balance for tries 2 and 3; builders use BIBLE 7 to 9 and these notes):
+- `river-wellstone-ford-dawn`: bloom haze over the whole frame and light shore rims. The layout (round stone well-house in the ford, lantern post) is right; use it for layout only. Retry was refused by fal (no balance).
+- `secret-moth-run`: lava drawn as a round cauldron or pit, neon or striped mushrooms, soft pools, no clear vine tunnel (original and both c1 candidates). Use BIBLE 8.5.
+- `secret-reed-tunnel`: the lantern pool is a big flat orange disc (original and both c1 candidates) and the well-house is a small wishing well. Follow `river-wellstone-ford-dawn` for the well-house shape.

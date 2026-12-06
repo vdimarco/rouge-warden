@@ -23,10 +23,10 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 - Design bible: `design/BIBLE.md` (2026-12-06). Numbers there win over research working numbers.
 - Locked style: `refs/LOCKED.md` and `refs/locked/style/` (2026-12-06). Direction A (warm dusk) is the master look, with B's light pools and C's Day colors. Anchor: `refs/locked/style/A-01-battlefield.webp`.
 
-- Place and lighting references: `refs/places/` (3 lanes, river, bridge, Ford, 4 jungles, boss lair, 2 bases, 3 secret paths, 4 moods of the A-01 shot, special lights), notes in `refs/places/NOTES.md` (2026-12-06).
+- Place and lighting references: `refs/places/` (3 lanes, river, bridge, Ford, 4 jungles, boss lair, 2 bases, 3 secret paths, 4 moods of the A-01 shot, special lights), notes in `refs/places/NOTES.md` (2026-12-06). Locked set: `refs/locked/places/` (18 files, LOCKED.md section "places"); Wellstone Ford, Moth Run and Reed Tunnel not locked.
 - Unit references: `refs/units/` (creeps, camp monsters, Cindermaw, Mirefin; sheets and game scale), notes in `refs/units/NOTES.md` (2026-12-06).
 - Locked structures: `refs/locked/structures/` (12 files), list and failures in `refs/LOCKED.md` section "structures" (2026-12-06).
 - UI and FX references: `refs/ui-fx/` (HUD, title, hero select, victory, 8 spell flipbook strips), notes in `refs/ui-fx/NOTES.md` (2026-12-06).
 
 ## Open issues
-(none yet)
+- fal balance exhausted (2026-12-06, places critic): all fal calls fail with "Exhausted balance" until the account is topped up.
