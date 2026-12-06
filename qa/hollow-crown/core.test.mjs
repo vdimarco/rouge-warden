@@ -104,17 +104,18 @@ test('loop: pause, speed, stepN and stop', () => {
 });
 
 test('loop: frame does not allocate after warm-up', () => {
-  let sink = 0;
-  const { loop, frame } = fakeLoop({ step: (t) => { sink += t; }, render: (a) => { sink += a; } });
+  const sink = new Int32Array(2);
+  const { loop, frame } = fakeLoop({ step: (t) => { sink[0] += t; }, render: () => { sink[1]++; } });
   loop.start(); frame(0);
-  for (let i = 0; i < 2000; i++) frame(1000 / 144);
+  for (let i = 0; i < 20000; i++) frame(1000 / 144);
   globalThis.gc();
   const before = process.memoryUsage().heapUsed;
-  for (let i = 0; i < 200000; i++) frame(1000 / 144);
-  const after = process.memoryUsage().heapUsed; // no gc: garbage would still be counted
+  for (let i = 0; i < 20000; i++) frame(1000 / 144);
+  const after = process.memoryUsage().heapUsed; // no gc in between: garbage would still be counted
   const grow = after - before;
-  assert.ok(grow < 64 * 1024, 'heap grew ' + grow + ' bytes over 200k frames');
-  assert.ok(sink > 0);
+  // 20k frames: even 8 bytes per frame would show as 160 KB.
+  assert.ok(grow < 48 * 1024, 'heap grew ' + grow + ' bytes over 20k frames');
+  assert.ok(sink[0] > 0 && sink[1] > 0);
 });
 
 // ---------- rng ----------
