@@ -7,6 +7,12 @@
 // unit-flag objects have a dark border on 100% of silhouette pixels; with the palette on, 100% of
 // low-res pixels are palette colors (and at most 48 colors); glow halo at most 2 px; water shows at
 // least 3 depth bands and a foam line; debug toggles and pass views work; context loss and restore.
+// Game scenes (R0b, /hollow-crown/?test at High 1280x720): lane-dusk pools at least 30% amber;
+// clash-night pools on the Veilwood half at least 20% teal; unlit ground has no hue plaid (at most
+// 10 jumps over 90 degrees per 1000 ground pixel pairs); foam is not drawn along the bridge or the
+// ring, and stays at night; unit interiors are never outline ink, unit outlines are darker than
+// the inside, unit speckle under 3% (pixels under effects left out); the world UI build allocates
+// nothing per frame (CDP heap sampling).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -393,8 +399,156 @@ async function main() {
 
   await check('no page errors', async () => { assert.deepEqual(errors, []); });
   await browser.close();
+  await sceneChecks(check);
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed) process.exitCode = 1;
+}
+
+// Light-ramp colors of the default palettes (amber, teal) for the pool checks.
+const AMBER = ['#ffb347', '#ffd27a', '#fff1c9', '#e8a15a', '#c8703f', '#9c4a2f', '#5a2e22', '#ff6a1f', '#ffb02e', '#fff0c0'];
+const TEAL = ['#5ff2e0', '#c8fff4', '#3d818c', '#5fa8c0', '#a8e0e8', '#2f6a8a'];
+const VIOLET = ['#b07aff', '#6a4a9a', '#3c2a5a'];
+
+// R0b checks on the game's own scenes (CR-style R0b 1, 5, 11, 13; CR-perf R0b 9).
+async function sceneChecks(check) {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch({ args: BROWSER_ARGS });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(SITE + '/hollow-crown/?test');
+  await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+  await page.evaluate(async () => { await window.__hc.ready; });
+  // One scene -> metrics, computed in the page (rows top to bottom as on screen).
+  const measure = (scene, mood) => page.evaluate(({ scene, mood, AMBER, TEAL, VIOLET }) => {
+    const hc = window.__hc;
+    hc.debug({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null });
+    hc.scene(scene); hc.setQuality('high'); if (mood) hc.setMood(mood); hc.step(45);
+    const cam = hc.cameraInfo();
+    const flip = (r) => { const { w, h, data } = r, o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) o.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return o; };
+    const lo = hc.readLowRes(), W = lo.w, H = lo.h;
+    const f = flip(lo), nr = flip(hc.readPass('normal')), ed = flip(hc.readPass('edges')), wa = flip(hc.readPass('water'));
+    hc.debug({ lights: false }); hc.render();
+    const nl = flip(hc.readLowRes());
+    hc.debug({ lights: true }); hc.render();
+    const hex = (a, i) => '#' + [a[i * 4], a[i * 4 + 1], a[i * 4 + 2]].map((v) => v.toString(16).padStart(2, '0')).join('');
+    const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const lab = (a, i) => {
+      const r = lin(a[i * 4]), g = lin(a[i * 4 + 1]), b = lin(a[i * 4 + 2]);
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+      return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+    };
+    const amber = new Set(AMBER), teal = new Set(TEAL), lightRamp = new Set([...AMBER, ...TEAL, ...VIOLET]);
+    const id = (i) => nr[i * 4 + 3], unit = (i) => (nr[i * 4 + 2] & 128) !== 0, edge = (i) => ed[i * 4] > 0, fx = (i) => wa[i * 4 + 2] > 76;
+    const same = (i, j) => f[i * 4] === f[j * 4] && f[i * 4 + 1] === f[j * 4 + 1] && f[i * 4 + 2] === f[j * 4 + 2];
+    // Pools: lit pixels on the ground (ids 1, 2) that differ from the same frame without lights.
+    const ps = Math.sin(50 * Math.PI / 180), t = cam.texelWorld, cx = cam.target[0], cy = -cam.target[1] * ps;
+    let pool = 0, poolAmber = 0, veil = 0, veilTeal = 0;
+    // Units: interior pixels (no edge), ink inside, lone pixels, and outline steps.
+    let ui = 0, uiInk = 0, uiLone = 0, olTot = 0, olOk = 0;
+    // Foam (#e8fbff, #a8e0e8 and the night foam blues on water) next to the bridge or ring (ids 2, 3).
+    let foamBR = 0, foam = 0;
+    // Hue jumps on unlit ground: neighbour pairs (x, x + 1) both ground, no edge, not light colors.
+    let gPairs = 0, jumps = 0;
+    const L = new Float64Array(W * H), A = new Float64Array(W * H), B = new Float64Array(W * H);
+    for (let i = 0; i < W * H; i++) { const q = lab(f, i); L[i] = q[0]; A[i] = q[1]; B[i] = q[2]; }
+    const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x, hx = hex(f, i);
+      if (id(i) <= 2 && !edge(i) && (f[i * 4] !== nl[i * 4] || f[i * 4 + 1] !== nl[i * 4 + 1] || f[i * 4 + 2] !== nl[i * 4 + 2])) {
+        pool++; if (amber.has(hx)) poolAmber++;
+        const wx = cx + (x - 1 - (W - 2) / 2) * t, wz = -(cy - (y - 1 - (H - 2) / 2) * t) / ps;
+        if (Math.hypot(wx - 69, wz - 59.5) < Math.hypot(wx - 58.5, wz - 67)) { veil++; if (teal.has(hx)) veilTeal++; }
+      }
+      if (unit(i) && !edge(i) && !fx(i)) {
+        ui++; if (hx === '#0b0e24') uiInk++;
+        let lone = true;
+        for (const [dx, dy] of N4) if (same(i, i + dy * W + dx)) lone = false;
+        if (lone) uiLone++;
+      }
+      if (unit(i) && !fx(i)) for (const [dx, dy] of N4) {
+        const o = i + dy * W + dx, inn = i - dy * W - dx;
+        if (id(o) === id(i)) continue;
+        if (id(inn) !== id(i) || edge(inn) || fx(o) || fx(inn)) break;
+        olTot++;
+        if (L[i] < L[inn] - 0.005 && L[i] <= L[o] + 0.02) olOk++;
+        break;
+      }
+      if (wa[i * 4 + 3] > 128 && wa[i * 4 + 1] > 100 && !fx(i)) {
+        foam++;
+        for (const [dx, dy] of N4) { const o = i + dy * W + dx; if (id(o) === 2 || id(o) === 3) { foamBR++; break; } }
+      }
+      const j = i + 1;
+      if (id(i) === 1 && id(j) === 1 && !edge(i) && !edge(j) && !lightRamp.has(hx) && !lightRamp.has(hex(f, j))) {
+        gPairs++;
+        if (!same(i, j) && Math.hypot(A[i], B[i]) > 0.03 && Math.hypot(A[j], B[j]) > 0.03) {
+          let dh = Math.abs(Math.atan2(B[i], A[i]) - Math.atan2(B[j], A[j])) * 180 / Math.PI;
+          if (dh > 180) dh = 360 - dh;
+          if (dh > 90) jumps++;
+        }
+      }
+    }
+    // Foam must read at night: lighter than the water around it.
+    let foamL = 0, waterL = 0, fn = 0, wn = 0;
+    for (let i = 0; i < W * H; i++) if (wa[i * 4 + 3] > 128 && !fx(i)) { if (wa[i * 4 + 1] > 100) { foamL += L[i]; fn++; } else { waterL += L[i]; wn++; } }
+    return { pool, poolAmber, veil, veilTeal, ui, uiInk, uiLone, olTot, olOk, foam, foamBR, gPairs, jumps, foamL: fn ? foamL / fn : 0, waterL: wn ? waterL / wn : 0 };
+  }, { scene, mood, AMBER, TEAL, VIOLET });
+
+  const dusk = await measure('lane-dusk', null);
+  const clash = await measure('clash-night', null);
+  const night = await measure('lane-dusk', 'night');
+  const pc = (a, b) => (100 * a / Math.max(b, 1)).toFixed(1) + '%';
+  await check('lane-dusk pools keep the light color (at least 30% amber)', async () => {
+    assert.ok(dusk.pool > 200, `only ${dusk.pool} pool pixels`);
+    assert.ok(dusk.poolAmber / dusk.pool >= 0.3, `amber ${pc(dusk.poolAmber, dusk.pool)} of ${dusk.pool}`);
+    return `amber ${pc(dusk.poolAmber, dusk.pool)} of ${dusk.pool} pool pixels`;
+  });
+  await check('clash-night pools on the Veilwood half are at least 20% teal', async () => {
+    assert.ok(clash.veil > 100, `only ${clash.veil} Veilwood pool pixels`);
+    assert.ok(clash.veilTeal / clash.veil >= 0.2, `teal ${pc(clash.veilTeal, clash.veil)} of ${clash.veil}`);
+    return `teal ${pc(clash.veilTeal, clash.veil)} of ${clash.veil} pool pixels`;
+  });
+  await check('unlit ground has no hue plaid (at most 10 jumps over 90 deg per 1000 pairs)', async () => {
+    const r = [dusk, clash, night].map((m) => 1000 * m.jumps / Math.max(m.gPairs, 1));
+    assert.ok(r.every((v) => v <= 10), r.map((v) => v.toFixed(1)).join(', '));
+    return `per 1000 pairs: lane-dusk ${r[0].toFixed(1)}, clash-night ${r[1].toFixed(1)}, night ${r[2].toFixed(1)}`;
+  });
+  await check('foam only along the banks (not the bridge or the ring) and it stays at night', async () => {
+    for (const [n, m] of [['lane-dusk', dusk], ['night', night]]) {
+      assert.ok(m.foam > 100, `${n}: foam ${m.foam} px`);
+      assert.ok(m.foamBR <= 5, `${n}: ${m.foamBR} foam pixels next to the bridge or ring`);
+    }
+    assert.ok(night.foamL > night.waterL + 0.15, `night foam L ${night.foamL.toFixed(2)} vs water ${night.waterL.toFixed(2)}`);
+    return `foam lane-dusk ${dusk.foam} px (${dusk.foamBR} by bridge/ring), night ${night.foam} px (${night.foamBR}); night foam L ${night.foamL.toFixed(2)} over water ${night.waterL.toFixed(2)}`;
+  });
+  await check('unit interiors stay above ink, outlines darker than the inside, speckle under 3%', async () => {
+    const notes = [];
+    for (const [n, m] of [['lane-dusk', dusk], ['clash-night', clash], ['night', night]]) {
+      assert.equal(m.uiInk, 0, `${n}: ${m.uiInk} ink pixels inside units`);
+      assert.ok(m.olOk / Math.max(m.olTot, 1) >= 0.98, `${n}: outline darker on ${pc(m.olOk, m.olTot)}`);
+      assert.ok(m.uiLone / Math.max(m.ui, 1) < 0.03, `${n}: lone unit pixels ${pc(m.uiLone, m.ui)}`);
+      notes.push(`${n} outline ${pc(m.olOk, m.olTot)}, lone ${pc(m.uiLone, m.ui)}`);
+    }
+    return notes.join('; ');
+  });
+  await check('world UI build allocates nothing per frame (CDP heap sampling, fight scene)', async () => {
+    await page.evaluate(() => { const hc = window.__hc; hc.scene('fight'); hc.setQuality('low'); for (let i = 0; i < 30; i++) hc.step(1); });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('HeapProfiler.enable');
+    await cdp.send('HeapProfiler.startSampling', { samplingInterval: 256, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true });
+    const N = 60;
+    await page.evaluate((N) => { for (let i = 0; i < N; i++) window.__hc.step(1); }, N);
+    const { profile } = await cdp.send('HeapProfiler.stopSampling');
+    let bytes = 0;
+    const walk = (n) => { if (n.callFrame.url.includes('/engine/render/worldui.js')) bytes += n.selfSize; for (const c of n.children) walk(c); };
+    walk(profile.head);
+    const kb = bytes / N / 1024;
+    assert.ok(kb < 0.5, `worldui.js ${kb.toFixed(2)} KB a frame`);
+    return `worldui.js ${kb.toFixed(2)} KB a frame (sampled)`;
+  });
+  await check('no page errors in the game scenes', async () => { assert.deepEqual(errors, []); });
+  await browser.close();
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) await main();

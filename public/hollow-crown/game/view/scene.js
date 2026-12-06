@@ -139,19 +139,25 @@ export function createStandinWorld(cap = 1024) {
 
 // Kinds: static stand-in mesh, display height (tiles), pose table per team, light, bar width, vision.
 // Display heights follow ARCHITECTURE 0.2, lowered so the stand-ins land at 12 to 15 px (creeps) and
-// 20 to 24 px (heroes) with their poses (R0a CR-style 15). Every lane unit carries a small faction
-// light, so it stays apart from the ground at night (LOCKED "Light", R0a CR-style 13); a spawn with
-// light: false has none (the perf scene).
-const FACTION_LIGHT = { y: 0.9, color: null, radius: 1.4, intensity: 0.6, steps: 3 };
+// 20 to 24 px (heroes) with their poses (R0a CR-style 15, R0b CR-style 16: HERO_H per hero). Every lane
+// unit carries a small faction light, so it stays apart from the ground at night (LOCKED "Light",
+// R0a CR-style 13); a spawn with light: false has none (the perf scene).
+const FACTION_LIGHT = { y: 0.9, color: null, radius: 1.6, intensity: 0.8, steps: 3 };
 export const KINDS = {
   creep: { mesh: 'creep', height: 1.2, anim: ['barkling', 'barkling'], bar: 10, vision: 6, light: FACTION_LIGHT },
   caster: { mesh: 'caster', height: 1.2, anim: ['sparkslinger', 'sparkslinger'], bar: 10, vision: 6, light: FACTION_LIGHT },
-  siege: { mesh: 'siege', height: 2.0, anim: ['bellows-ram', 'bellows-ram'], bar: 14, vision: 6, light: { y: 1.4, color: '#ffb347', radius: 2.2, intensity: 0.8, steps: 3 } },
-  hero: { mesh: 'hero', height: 1.9, anim: ['brannoc', 'gorrum'], bar: 16, vision: 9, light: { y: 1.6, color: null, radius: 3, intensity: 1, steps: 4 } },
+  siege: { mesh: 'siege', height: 1.8, anim: ['bellows-ram', 'bellows-ram'], bar: 14, vision: 6, light: { y: 1.4, color: '#ffb347', radius: 2.2, intensity: 0.8, steps: 3 } },
+  hero: { mesh: 'hero', height: 1.65, anim: ['brannoc', 'gorrum'], bar: 16, vision: 9, light: { y: 1.6, color: null, radius: 3, intensity: 1, steps: 4 } },
 };
+// Display height per hero pose table (tiles): the poses differ (Wren's halo, Mirrow's wings), so each
+// hero is sized to land at 22 to 24 px (LOCKED scale table) at the default zoom.
+export const HERO_H = { brannoc: 1.75, sela: 1.6, oriel: 1.6, mirrow: 1.6, gorrum: 1.6, wren: 1.45 };
 // Static stand-in heights (model units) for the instanced path, so both paths share display heights.
 const STATIC_H = { creep: 1.17, caster: 1.15, siege: 1.85, hero: 2.11 };
 const TEAM_LIGHT = [hex('#ff8a2a'), hex('#5ff2e0')];
+// Object ids (8 bits): statics use 1 to 139 (scenes.js), units UNIT_ID0 and up (R0b CR-style 3).
+export const UNIT_ID0 = 140;
+const UNIT_IDS = 256 - UNIT_ID0;
 
 // Stand-in looks per pose-table unit and team (palette colors).
 const LOOKS = {
@@ -173,10 +179,19 @@ const LOOKS = {
 };
 const lookFor = (id, team) => { const l = LOOKS[id] || LOOKS.barkling; return l[Math.min(team, l.length - 1)]; };
 
-// Loose parts: a spring per joint (swing on acceleration, kick on a hit) and a chain per two-joint strip.
+// Loose parts: a spring per joint and a chain per two-joint strip (scarves, tails).
+// The springs are a zero-mean layer on top of the keyed pose: they swing on forward acceleration and
+// turn rate only (no steady lean from speed) and never move a joint more than SPRING_CAP from its key
+// (R0b CR-motion 3). Springs, chains and the head turn change the pose only on the animator's pose-step
+// frames and hold in between, so loose parts step at poseHz like the rest of the body (R0b CR-motion 4).
 const SPRING_JOINTS = /^(wing|antenna|robe|coat|moss|apron|hat|mane|quills|halo|lantern|slingCord|smoke|tail$)/;
 const CHAINS = [['scarf1', 'scarf2'], ['tail1', 'tail2']];
 const SEC_K = 160, SEC_D = 20; // settles in about 0.4 s (critic bar: 0.5 s)
+const SPRING_CAP = (4.5 * Math.PI) / 180;
+const LOOK_MAX = (20 * Math.PI) / 180; // head yaw left after the body faces the target
+const PLAY_LOCO = { fade: 0.12, loop: true }, PLAY_IDLE = { fade: 0.15, loop: true }, PLAY_START = { fade: 0, loop: true };
+const EV_N = 32; // per-unit event ring (tick, name pairs) for animOf
+const clampAbs = (v, m) => (v > m ? m : v < -m ? -m : v);
 
 export function createSceneView(renderer, opts = {}) {
   const meshes = new Map(); // name -> meshId
@@ -185,7 +200,8 @@ export function createSceneView(renderer, opts = {}) {
   let statics = [], waters = [], staticLights = [], torchCopies = [], emitters = [], visionStatic = [], sceneNumbers = null;
   let world = null, tables = null;
   const lightsOut = [], discs = [], bars = [], decals = [], picks = [];
-  const inst = new Map(); // meshId -> { data, count }
+  // Instance batches per static unit mesh, in parallel arrays (no Map iterators per frame).
+  const instIndex = new Map(), instIds = [], instB = [];
   let emitAcc = [];
   const stats = { units: 0, lights: 0, particles: 0, statics: 0, rigs: 0, animMs: 0 };
   const torch = { on: true, flare: 0, scale: 1 };
@@ -204,8 +220,8 @@ export function createSceneView(renderer, opts = {}) {
     return meshes.get(name);
   }
   function batch(meshId) {
-    let b = inst.get(meshId);
-    if (!b) { b = { data: new Float32Array(INSTANCE_FLOATS * 64), count: 0 }; inst.set(meshId, b); }
+    let b = instIndex.get(meshId);
+    if (!b) { b = { data: new Float32Array(INSTANCE_FLOATS * 64), count: 0 }; instIndex.set(meshId, b); instIds.push(meshId); instB.push(b); }
     if ((b.count + 1) * INSTANCE_FLOATS > b.data.length) { const d = new Float32Array(b.data.length * 2); d.set(b.data); b.data = d; }
     return b;
   }
@@ -214,7 +230,7 @@ export function createSceneView(renderer, opts = {}) {
   const slots = []; // per world index
   const animLog = new Array(512).fill(null).map(() => ({ tick: -1, id: -1, name: '', clip: '', t: 0 }));
   let animHead = 0, animN = 0, worldTick = 0;
-  const P3 = new Float32Array(3), W2 = new Float32Array(2), A3 = new Float32Array(3), B3 = new Float32Array(3), T3 = new Float32Array(3);
+  const P3 = new Float32Array(3), W2 = new Float32Array(2), A3 = new Float32Array(3), B3 = new Float32Array(3), T3 = new Float32Array(3), F3 = new Float32Array(3);
   const rigMeshes = new Map(); // anim id + team -> meshId
 
   function animIdFor(i) {
@@ -230,98 +246,77 @@ export function createSceneView(renderer, opts = {}) {
     const c = def.clips;
     const key = id + team;
     if (!rigMeshes.has(key)) rigMeshes.set(key, renderer.uploadMesh(rigStandin(rig, lookFor(id, team))));
+    const height = f.kind[i] === 'hero' && HERO_H[id] ? HERO_H[id] : KINDS[f.kind[i]].height;
     const s = {
       i, gen: f.gen ? f.gen[i] : 0, id, def, rig, anim, meshId: rigMeshes.get(key),
       loco: c.run ? 'run' : c.walk ? 'walk' : null, idle: c.idle ? 'idle' : null, attack: c.attack ? 'attack' : c.attackA ? 'attackA' : null,
-      scale: KINDS[f.kind[i]].height / def.height, place: { x: f.x[i], z: f.z[i], yaw: f.yaw[i], scale: 1 },
-      mode: '', seq: f.atkSeq ? f.atkSeq[i] : 0, target: -1, t: 0, vx: 0, vz: 0, phase: (i * 0.618) % 1,
-      springs: [], chains: [], events: [], head: def.index.head ?? -1, xf: new Float32Array(16),
+      scale: height / def.height, place: { x: f.x[i], z: f.z[i], yaw: f.yaw[i], scale: 1 },
+      mode: '', seq: f.atkSeq ? f.atkSeq[i] : 0, target: -1, t: 0, vx: 0, vz: 0, yaw0: f.yaw[i], phase: (i * 0.618) % 1,
+      springs: [], chains: [], ev: new Array(EV_N * 2).fill(0), evHead: 0, evN: 0, head: def.index.head ?? -1, xf: new Float32Array(16),
+      sec: null, hold: null, atkOpts: null,
     };
     s.place.scale = s.scale;
     const atk = s.attack && c[s.attack];
     s.hitName = atk ? (atk.events.some((e) => e.name === 'hit') ? 'hit' : atk.events.some((e) => e.name === 'release') ? 'release' : null) : null;
+    // play() options for the attack, made once (the warp time is set per attack)
+    s.atkOpts = { fade: 0.06, loop: false, warpEventTo: s.hitName ? { event: s.hitName, at: 0.4 } : undefined };
+    const sec = [];
     rig.names.forEach((n, j) => {
       if (!SPRING_JOINTS.test(n)) return;
       const side = /L$/.test(n) ? 1 : /R$/.test(n) ? -1 : 0;
-      s.springs.push({ j, sp: spring(SEC_K, SEC_D), side, wing: /^wing/.test(n), name: n });
+      s.springs.push({ j, sp: spring(SEC_K, SEC_D), side, wing: /^wing/.test(n), name: n, ang: 0 });
+      sec.push(j);
     });
     for (const [a, b] of CHAINS) {
       const ja = def.index[a], jb = def.index[b];
       if (ja == null || jb == null) continue;
       const seg = Math.hypot(rig.tip[ja * 3], rig.tip[ja * 3 + 1], rig.tip[ja * 3 + 2]) * s.scale || 0.1;
-      s.chains.push({ joints: [ja, jb], chain: createChain(3, seg, { stiffness: 0.25 }) });
+      s.chains.push({ ja, jb, chain: createChain(3, seg, { stiffness: 0.25 }), last: null, warm: false });
+      sec.push(ja, jb);
     }
-    if (s.idle) anim.play(s.idle, { fade: 0, loop: true });
+    if (s.head >= 0) sec.push(s.head);
+    s.sec = Int16Array.from(sec);
+    s.hold = new Float32Array(rig.count * 4);
+    if (s.idle) anim.play(s.idle, PLAY_START);
     return s;
   }
   function note(s, name, clip, t) {
     const e = animLog[animHead]; e.tick = worldTick; e.id = s.i; e.name = name; e.clip = clip; e.t = t;
     animHead = (animHead + 1) % animLog.length; if (animN < animLog.length) animN++;
-    s.events.push(e.tick, name);
-    if (s.events.length > 32) s.events.splice(0, s.events.length - 32);
+    s.ev[s.evHead * 2] = e.tick; s.ev[s.evHead * 2 + 1] = name;
+    s.evHead = (s.evHead + 1) % EV_N; if (s.evN < EV_N) s.evN++;
   }
-  function nearestEnemy(i) {
-    const f = world.f; let best = -1, bd = 1e9;
-    world.each((k) => { if (f.team[k] !== f.team[i]) { const d = (f.x[k] - f.x[i]) ** 2 + (f.z[k] - f.z[i]) ** 2; if (d < bd) { bd = d; best = k; } } });
+  function targetOf(i) {
+    const f = world.f;
+    if (f.tgt) return f.tgt[i];
+    let best = -1, bd = 1e9;
+    for (let k = 0; k < world.count; k++) {
+      if (!f.alive[k] || f.team[k] === f.team[i]) continue;
+      const d = (f.x[k] - f.x[i]) ** 2 + (f.z[k] - f.z[i]) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    }
     return best;
   }
 
-  // Drive one unit's animator from the world state; writes bone rows and returns the row (-1 when full).
-  function driveUnit(s, x, z, yaw, dt) {
-    const f = world.f, i = s.i, a = s.anim, rig = s.rig;
-    const vx = (f.x[i] - f.px[i]) / CONFIG.dt, vz = (f.z[i] - f.pz[i]) / CONFIG.dt, speed = Math.sqrt(vx * vx + vz * vz);
-    const seq = f.atkSeq ? f.atkSeq[i] : 0;
-    let udt = dt;
-    if (seq !== s.seq && s.attack) {
-      // An attack started in the sim: warp the clip so its hit (or release) lands on the sim's attack
-      // point, and catch the clip up to the time the sim has already spent in the attack.
-      s.seq = seq; s.mode = 'attack'; s.target = nearestEnemy(i);
-      const at = f.atkPoint ? f.atkPoint[i] : 0.4;
-      a.play(s.attack, { fade: 0.06, loop: false, warpEventTo: s.hitName ? { event: s.hitName, at } : undefined });
-      udt = f.atkT ? f.atkT[i] : dt;
-      for (const sp of s.springs) sp.sp.kick(sp.wing ? 6 : 3);
-    }
-    if (s.mode === 'attack' && a.done) s.mode = '';
-    if (s.mode !== 'attack') {
-      if (speed > 0.1 && s.loco) {
-        if (a.current !== s.loco) a.play(s.loco, { fade: 0.12, loop: true });
-        a.setGroundSpeed(speed);
-      } else if (s.idle && a.current !== s.idle) a.play(s.idle, { fade: 0.15, loop: true });
-    }
-    s.place.x = x; s.place.z = z; s.place.yaw = yaw;
-    a.update(udt, { place: s.place });
-    const evs = a.events();
-    for (let k = 0; k < evs.length; k++) note(s, evs[k].name, evs[k].clip, evs[k].t);
-    s.t += dt;
-    // Loose parts. Acceleration in model space (forward = +z after yaw).
-    const ax = dt > 0 ? (vx - s.vx) / dt : 0, az = dt > 0 ? (vz - s.vz) / dt : 0;
-    s.vx = vx; s.vz = vz;
-    const c = Math.cos(yaw), sn = Math.sin(yaw);
-    const fwdAcc = ax * sn + az * c, fwdSpeed = vx * sn + vz * c;
-    for (const sp of s.springs) {
-      let target = -0.06 * fwdAcc - 0.25 * Math.min(2, fwdSpeed);
-      if (sp.wing) target = 0.25 * Math.sin((s.t + s.phase) * 14) + 0.1;
-      sp.sp.target = Math.max(-0.7, Math.min(0.7, target));
-      const ang = sp.sp.update(dt);
-      // swing about the joint's local x (pitch); wings flap about z, mirrored left and right
-      const h = ang / 2, sh = Math.sin(h), ch = Math.cos(h), q = rig.local, o = sp.j * 4;
+  // Loose parts on a pose-step frame: springs, chains, head turn; then keep the result in s.hold.
+  function poseLoose(s, x, z, yaw, c, sn) {
+    const f = world.f, rig = s.rig, q = rig.local;
+    for (let k = 0; k < s.springs.length; k++) {
+      const sp = s.springs[k];
+      // swing about the joint's local x (pitch); wings about z, mirrored left and right
+      const h = sp.ang / 2, sh = Math.sin(h), ch = Math.cos(h), o = sp.j * 4;
       const bx = sp.wing ? 0 : sh, bz = sp.wing ? sh * (sp.side || 1) : 0;
       const qx = q[o], qy = q[o + 1], qz = q[o + 2], qw = q[o + 3];
       q[o] = qw * bx + qx * ch + qy * bz; q[o + 1] = qy * ch - qx * bz + qz * bx;
       q[o + 2] = qw * bz + qz * ch - qy * bx; q[o + 3] = qw * ch - qx * bx - qz * bz;
     }
-    if (s.chains.length || (s.mode === 'attack' && s.target >= 0 && s.head >= 0)) rig.fk();
-    for (const ch of s.chains) {
-      const [ja, jb] = ch.joints;
-      rig.jointPos(ja, P3);
-      toWorld(s.place, P3[0], P3[2], W2);
-      A3[0] = W2[0]; A3[1] = P3[1] * s.scale; A3[2] = W2[1];
-      // rest: hang down and back from the body
-      B3[0] = -sn * 0.6; B3[1] = -0.8; B3[2] = -c * 0.6;
-      // A frame with no time (a redraw) keeps the last chain, so the same state draws the same picture.
-      const p = dt > 0 || !ch.last ? (ch.last = ch.chain.update(dt, A3, B3)) : ch.last;
+    const look = s.mode === 'attack' && s.target >= 0 && s.head >= 0 && f.alive[s.target];
+    if (s.chains.length || look) rig.fk();
+    for (let n = 0; n < s.chains.length; n++) {
+      const chn = s.chains[n], p = chn.last;
+      if (!p) continue;
       for (let k = 0; k < 2; k++) {
-        const j = ch.joints[k];
+        const j = k === 0 ? chn.ja : chn.jb;
         // wanted direction (world -> model: inverse yaw), current tip direction (model)
         const dx = p[(k + 1) * 3] - p[k * 3], dy = p[(k + 1) * 3 + 1] - p[k * 3 + 1], dz = p[(k + 1) * 3 + 2] - p[k * 3 + 2];
         T3[0] = c * dx - sn * dz; T3[1] = dy; T3[2] = sn * dx + c * dz;
@@ -331,11 +326,86 @@ export function createSceneView(renderer, opts = {}) {
         rig.fk();
       }
     }
-    if (s.mode === 'attack' && s.target >= 0 && s.head >= 0 && f.alive[s.target]) {
-      // Head turns to the target (model space), at most 40 degrees.
-      const tx = f.x[s.target] - x, tz = f.z[s.target] - z;
-      T3[0] = (c * tx - sn * tz) / s.scale; T3[1] = s.def.height * 0.9; T3[2] = (sn * tx + c * tz) / s.scale;
-      lookAt(rig, s.head, T3, 40);
+    if (look) {
+      // The body already faces the target (the world turns it); the head takes only the yaw that is
+      // left, at most LOOK_MAX, and keeps its keyed pitch and roll (R0b CR-motion 2).
+      const d = clampAbs(wrapAngle(Math.atan2(f.x[s.target] - x, f.z[s.target] - z) - yaw), LOOK_MAX);
+      if (d > 1e-3 || d < -1e-3) {
+        const m = rig.world, o = s.head * 12;
+        F3[0] = m[o + 2]; F3[1] = m[o + 6]; F3[2] = m[o + 10];
+        const cd = Math.cos(d), sd = Math.sin(d);
+        T3[0] = cd * F3[0] + sd * F3[2]; T3[1] = F3[1]; T3[2] = -sd * F3[0] + cd * F3[2];
+        turnJoint(rig, s.head, F3, T3, LOOK_MAX);
+      }
+    }
+    const sec = s.sec, hold = s.hold;
+    for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; hold[o] = q[o]; hold[o + 1] = q[o + 1]; hold[o + 2] = q[o + 2]; hold[o + 3] = q[o + 3]; }
+  }
+
+  // Drive one unit's animator from the world state; writes bone rows and returns the row (-1 when full).
+  // alpha: how far the drawn frame is from the last tick to the current one.
+  function driveUnit(s, x, z, yaw, dt, alpha) {
+    const f = world.f, i = s.i, a = s.anim, rig = s.rig;
+    const vx = (f.x[i] - f.px[i]) / CONFIG.dt, vz = (f.z[i] - f.pz[i]) / CONFIG.dt, speed = Math.sqrt(vx * vx + vz * vz);
+    const seq = f.atkSeq ? f.atkSeq[i] : 0;
+    let udt = dt;
+    if (seq !== s.seq && s.attack) {
+      // An attack started in the sim: warp the clip so its hit (or release) lands on the sim's attack
+      // point, and catch the clip up to the drawn time: the units are drawn (1 - alpha) ticks behind
+      // the sim, so the clip is too (R0b CR-motion 13).
+      s.seq = seq; s.mode = 'attack'; s.target = targetOf(i);
+      if (s.atkOpts.warpEventTo) s.atkOpts.warpEventTo.at = f.atkPoint ? f.atkPoint[i] : 0.4;
+      a.play(s.attack, s.atkOpts);
+      const t = (f.atkT ? f.atkT[i] : dt) - (1 - alpha) * CONFIG.dt;
+      udt = t > 0 ? t : 0;
+      for (let k = 0; k < s.springs.length; k++) s.springs[k].sp.kick(1);
+    }
+    if (s.mode === 'attack' && a.done) s.mode = '';
+    if (s.mode !== 'attack') {
+      if (speed > 0.1 && s.loco) {
+        if (a.current !== s.loco) a.play(s.loco, PLAY_LOCO);
+        a.setGroundSpeed(speed);
+      } else if (s.idle && a.current !== s.idle) a.play(s.idle, PLAY_IDLE);
+    }
+    s.place.x = x; s.place.z = z; s.place.yaw = yaw;
+    a.update(udt, s.place);
+    const evs = a.events();
+    for (let k = 0; k < evs.length; k++) note(s, evs[k].name, evs[k].clip, evs[k].t);
+    s.t += dt;
+    // Spring and chain physics run every frame; their pose is taken on step frames only.
+    const ax = dt > 0 ? (vx - s.vx) / dt : 0, az = dt > 0 ? (vz - s.vz) / dt : 0;
+    const turn = dt > 0 ? wrapAngle(yaw - s.yaw0) / dt : 0;
+    s.vx = vx; s.vz = vz; s.yaw0 = yaw;
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
+    const fwdAcc = ax * sn + az * c;
+    for (let k = 0; k < s.springs.length; k++) {
+      const sp = s.springs[k];
+      sp.sp.target = clampAbs(sp.wing ? 0.04 * turn * (sp.side || 1) : -0.01 * fwdAcc - 0.03 * turn * sp.side, SPRING_CAP);
+      sp.ang = clampAbs(sp.sp.update(dt), SPRING_CAP);
+    }
+    for (let n = 0; n < s.chains.length; n++) {
+      const chn = s.chains[n];
+      rig.jointPos(chn.ja, P3);
+      toWorld(s.place, P3[0], P3[2], W2);
+      A3[0] = W2[0]; A3[1] = P3[1] * s.scale; A3[2] = W2[1];
+      // rest: hang down and back from the body
+      B3[0] = -sn * 0.6; B3[1] = -0.8; B3[2] = -c * 0.6;
+      if (!chn.warm) {
+        // Start at the hanging rest for the unit's own motion: one second of the chain with the anchor
+        // moving at the unit's velocity, so it does not swing in after spawn (R0b CR-motion 12).
+        for (let k = 60; k >= 1; k--) {
+          T3[0] = A3[0] - (vx * k) / 60; T3[1] = A3[1]; T3[2] = A3[2] - (vz * k) / 60;
+          chn.chain.update(1 / 60, T3, B3);
+        }
+        chn.warm = true;
+      }
+      // A frame with no time (a redraw) keeps the last chain, so the same state draws the same picture.
+      if (dt > 0 || !chn.last) chn.last = chn.chain.update(dt, A3, B3);
+    }
+    if (a.stepped) poseLoose(s, x, z, yaw, c, sn);
+    else {
+      const sec = s.sec, hold = s.hold, q = rig.local;
+      for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; q[o] = hold[o]; q[o + 1] = hold[o + 1]; q[o + 2] = hold[o + 2]; q[o + 3] = hold[o + 3]; }
     }
     const skin = rig.solve();
     const row = renderer.boneRow();
@@ -355,8 +425,9 @@ export function createSceneView(renderer, opts = {}) {
     const f = world.f, kind = f.kind[i], k = KINDS[kind];
     const alpha = drawAlpha;
     const x = f.px[i] + (f.x[i] - f.px[i]) * alpha, z = f.pz[i] + (f.z[i] - f.pz[i]) * alpha;
-    const yaw = f.yaw[i];
-    unitOpts.id = 40 + (i % 200);
+    // yaw interpolated on the short way round (the world turns at a set rate; R0b CR-motion 1)
+    const yaw = f.pyaw[i] + wrapAngle(f.yaw[i] - f.pyaw[i]) * alpha;
+    unitOpts.id = UNIT_ID0 + (i % UNIT_IDS);
     // animated or static
     let s = slots[i];
     const id = animIdFor(i);
@@ -364,7 +435,7 @@ export function createSceneView(renderer, opts = {}) {
     if (!id && s) s = slots[i] = null;
     let drawn = false;
     if (s) {
-      const row = driveUnit(s, x, z, yaw, drawDt);
+      const row = driveUnit(s, x, z, yaw, drawDt, alpha);
       if (row >= 0) {
         place(x, z, yaw, s.scale, s.xf);
         dl.skinned(s.meshId, row, s.xf, unitOpts);
@@ -385,7 +456,7 @@ export function createSceneView(renderer, opts = {}) {
     }
     if (k.bar) {
       const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10 });
-      B.x = x; B.y = k.height + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
+      B.x = x; B.y = (s ? s.scale * s.def.height : k.height) + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
       bars.push(B);
     }
     units++;
