@@ -6,6 +6,13 @@
       "skillPath": "skills/pixelcore/SKILL.md",
       "source": "xikhar/pixelcore",
       "sourceType": "github"
+    },
+    "pixelfx": {
+      "commit": "5294518ce7c72e48b6100a744596e0acf57f2826",
+      "computedHash": "3d3f0c4ffdfda8e0cf20b132a33f46544eb904e760158b213c2b780de1c36b14",
+      "skillPath": "skills/pixelfx/SKILL.md",
+      "source": "patch-gg/pixelfx",
+      "sourceType": "github"
     }
   },
   "version": 2
