@@ -72,8 +72,8 @@ function laneDusk(o = {}) {
   // Bridge deck where the lane crosses the river.
   statics.push({ mesh: 'bridge', make: () => S.paving(10, 5, { dark: '#352f41', mid: '#48464c', light: '#5d605c', joint: '#1d1b2a' }), xform: S.mat(64, -0.1, 64, { yaw: D45 }), opts: { id: 2 } });
   // The Crown ring stands across the river beside the bridge (upstream, behind the road on screen), a
-  // leg on each bank (A-01; R0b CR-style 4). Turned 90 deg by the user's request: its plane runs along the river.
-  const RING = [64 - 5.4 * RS2, 64 - 5.4 * RS2];
+  // leg on each bank (A-01; R0b CR-style 4). User request: the ring arches over the road. It stands at the crossing, its plane runs along the river, and the lane and bridge pass through it; the legs stand in the water.
+  const RING = [64, 64];
   statics.push({ mesh: 'crown-ring', make: S.crownRing, xform: S.mat(RING[0], 0, RING[1], { yaw: -D45 }), opts: { id: 3 } });
   // A violet pool inside the ring, 3 steps; it reaches the banks under the legs and the bridge edge.
   lights.push({ x: RING[0], y: 1.6, z: RING[1], color: '#b07aff', intensity: 1.3, radius: 4.6, steps: 3, pulse: 0.2 });

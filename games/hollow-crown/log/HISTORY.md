@@ -2182,3 +2182,8 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Real map (tools/map/layout.mjs, build-map.mjs): yaw 90 deg (was 0), legs at (64, 57) and (64, 71), brush pockets at (71.5, 64) and (56.5, 64). ardenmere.json rebuilt, validate ok.
 - Checks: `node qa/hollow-crown/map.test.mjs` 8/8, `node qa/hollow-crown/boot.e2e.mjs` 11/11.
 - Open for GI: the lane-dusk camera cuts off the top of the ring. Frame it as A-01 does.
+
+## 2026-12-06 lead: Crown ring over the road (user request)
+- The user said the ring must stand over the road. It now stands at the lane and river crossing. Its plane runs along the river, the lane and the bridge pass through it, and its legs stand in the water.
+- Testbed: ring centre (64, 64), yaw -45 deg. Real map: yaw -45 deg, legs at (59.05, 59.05) and (68.95, 68.95), brush pockets back at (64, 71.5) and (64, 56.5). ardenmere.json rebuilt, validate ok, `map.test.mjs` 8/8.
+- The user installed the pixelcore skill (`.agents/skills/pixelcore`, from xikhar/pixelcore) to level up the graphics. One gallery GIF over 1.5 MB is left out of git.

@@ -329,7 +329,7 @@ function props(level) {
     return true;
   };
   // Fixed props.
-  add('crown-ring', 64, 64, Math.PI / 2, 1); // turned 90 deg by the user's request (2026-12-06)
+  add('crown-ring', 64, 64, -Math.PI / 4, 1); // arches over the middle lane, plane along the river (user request 2026-12-06)
   add('stone-bridge', 15.5, 15.5, -Math.PI / 4, 1);
   add('plank-bridge', 112.5, 112.5, -Math.PI / 4, 1);
   add('well-house', 93.5, 90.5, 0.3, 1);
