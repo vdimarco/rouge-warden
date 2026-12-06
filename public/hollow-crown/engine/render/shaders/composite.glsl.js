@@ -112,8 +112,11 @@ vec3 pick(vec3 c, int place, int ramp, bool wantT) {
     // One pow instead of a full OKLab conversion (CR-perf R0b 2: the pow calls were most of the pick
     // in software GL).
     float lc = pow(max(dot(toLin(c), vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 3.0);
-    float d1 = abs(lc - texelFetch(uPalLab, ivec2(i1, place), 0).x);
-    float d2 = abs(lc - texelFetch(uPalLab, ivec2(i2, place), 0).x);
+    float L1 = texelFetch(uPalLab, ivec2(i1, place), 0).x, L2 = texelFetch(uPalLab, ivec2(i2, place), 0).x;
+    // Two colors of about the same lightness (a hue step): lightness cannot weigh them, so keep the
+    // LUT's nearest and do not dither (no speckle between them, e.g. deep water and ink).
+    if (abs(L1 - L2) < 0.04) return vec3(float(i1), float(i2), 0.0);
+    float d1 = abs(lc - L1), d2 = abs(lc - L2);
     if (many == 1 && d2 < d1) return vec3(float(i2), float(i1), d2 / max(d1 + d2, 1e-6)); // a LUT border cell
     return vec3(float(i1), float(i2), d1 / max(d1 + d2, 1e-6));
   }

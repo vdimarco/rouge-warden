@@ -414,7 +414,7 @@ export function createRenderer(canvas, opts = {}) {
           frame.bind(FRAME_BINDING);
         } else basicLight();
       });
-      timed('water', () => water.draw(gb, dl, litA, litB, gbuf.depth, camInfo.viewProj, bones.tex.tex, q.water === 'full', stats));
+      timed('water', () => water.draw(gb, dl, litA, litB, gbuf.depth, camInfo.viewProj, bones.tex.tex, q.water === 'full', stats, gbuf.color[1]));
       timed('effects', effects);
       const glowLevels = debug.glow ? q.glow : 0;
       timed('glow', () => glow.draw(litA.color[1].tex, glowLevels, camInfo.texel, stats));
