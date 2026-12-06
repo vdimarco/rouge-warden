@@ -39,3 +39,6 @@ FX prompts also asked for 6 frames in one row on pure black, no boxes, no text, 
 - Relighting a dusk image to full day did not work by prompt. Starting from the day image (`C-01`) works but brings C's smooth style.
 - For FX sheets, giving a kept border-free sheet as the layout input removes the frame boxes; text alone does not.
 - Use these as flipbook guides for timing, shape and color. The engine draws the effects as particles, decals and lights, not as these bitmaps.
+
+## Critic pass (2026-12-06)
+Strict consistency critic. Passed and locked in `refs/locked/ui-fx/`: title, all FX strips (Wren's with a one-pulse caveat), the contact sheet. `fx-mirrow-lampsnuffer-v2.webp` is a PIL fix of the original (dive streak instead of an arrow sign, teal-white target light, violet and teal end motes). `fx-all-v2.webp` is the contact sheet rebuilt with it. Failed and not locked: `hud`, `hero-select`, `victory-dusk`, `victory-day` (reasons in `refs/LOCKED.md`, section "ui-fx"). Regeneration was blocked: the fal account balance is exhausted (403). The prepared regeneration jobs are in `refs/_raw/ui-fx-critic/r1.json` for a later run (`python3 gen.py r1 r1.json` in that folder).

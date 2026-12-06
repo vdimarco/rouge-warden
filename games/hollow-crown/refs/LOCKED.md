@@ -218,3 +218,27 @@ Not locked (failed; no fal balance for tries 2 and 3; builders use BIBLE 7 to 9 
 - `river-wellstone-ford-dawn`: bloom haze over the whole frame and light shore rims. The layout (round stone well-house in the ford, lantern post) is right; use it for layout only. Retry was refused by fal (no balance).
 - `secret-moth-run`: lava drawn as a round cauldron or pit, neon or striped mushrooms, soft pools, no clear vine tunnel (original and both c1 candidates). Use BIBLE 8.5.
 - `secret-reed-tunnel`: the lantern pool is a big flat orange disc (original and both c1 candidates) and the well-house is a small wishing well. Follow `river-wellstone-ford-dawn` for the well-house shape.
+
+## ui-fx
+
+Role: strict consistency critic (ui-fx). Date: 2026-12-06. Checked all 14 images in `refs/ui-fx/` against `refs/locked/style/`, the rules above and BIBLE 4 and 13. 8 passed as made. 6 failed. The fal account ran out of balance on the first regeneration call (403 "Exhausted balance"), so no image could be regenerated. One failure (`fx-mirrow-lampsnuffer`) was fixed by hand with PIL; the other 5 stay unlocked. Script and job file: `refs/_raw/ui-fx-critic/` (ignored).
+
+| File (`refs/locked/ui-fx/`) | Source | What it locks |
+| --- | --- | --- |
+| `title.webp` | `refs/ui-fx/` | Title screen: the A-01 world untouched, "HOLLOW CROWN" in blocky cream pixel letters with a dark outline, broken brass ring sigil between the words, small riveted menu panel (PLAY, HOW TO PLAY, SETTINGS), "PRESS ANY KEY". Best image of the group. |
+| `fx-brannoc-furnace-drop.webp` | `refs/ui-fx/` | Falling ember, hit spark, ring of burning ground, square smoke puffs. Engine adds a 1-frame ring flash. |
+| `fx-sela-wickstorm.webp` | `refs/ui-fx/` | Bolts fan out into a 60 degree cone, short flame trails, hit spark. Engine shifts the bolts to candle gold `#ffd36b`. |
+| `fx-oriel-prism-dome.webp` | `refs/ui-fx/` | Bead, ring, glass panes rise, faceted amber dome with dark leading, dome breaks into shards. Engine draws the panes see-through. |
+| `fx-mirrow-lampsnuffer.webp` | `refs/ui-fx/fx-mirrow-lampsnuffer-v2.webp` (critic PIL fix) | Violet dive streak with a teal trail (replaces a drawn arrow sign), moth wings with teal eye spots, violet ring closing on the target's own pale teal light (was orange), violet and teal motes at the end (was grey smoke; motes taken from raw `a/fx-mirrow-r-1`). The moth frames repeat; the engine opens the wings over frames 2 to 4. |
+| `fx-gorrum-elder-rising.webp` | `refs/ui-fx/` | Root ring round an empty centre, teal cracks, rising leaf column, motes. Engine grows the roots from frame 1. |
+| `fx-wren-grand-chord.webp` | `refs/ui-fx/` | Flat ground ring in 50 degree perspective, orbiting cyan shards, violet band, shards fly out. Caveat: it shows one pulse. The engine plays it three times, 0.66 s apart, and adds a hard cream flash ring on the third (stun) pulse (BIBLE 4.6). |
+| `fx-ember-bolt.webp` | `refs/ui-fx/` | Emberhold basic projectile: spark, coal with 3 stepped bands, ember trail, impact ring, smoke. |
+| `fx-veil-bolt.webp` | `refs/ui-fx/` | Veilwood basic projectile: teal orb with stepped core and dark rim, mote trail, teal and violet impact ring, motes. |
+| `fx-all.webp` | `refs/ui-fx/fx-all-v2.webp` | Contact sheet of the 8 FX strips above, rebuilt with the fixed Mirrow strip. |
+
+Not locked (failed; no regeneration possible because the fal balance is exhausted):
+- `hud`: layout is right (BIBLE 13), but the hero's light is a huge round orange gradient that spills over the river, the enemy pools are bright teal ring outlines, the numbers use a smooth font, and the ally and enemy portrait rows and rank pips are missing (raw `a/hud-0` has the portrait rows but a smooth disc pool). Use for layout only.
+- `hero-select`: light sticker outlines on the kiln hero and Wren, pools drawn as bright ring outlines, Wren's staff is a trident. Use for screen layout only; heroes follow `refs/locked/heroes-1` and `heroes-2`.
+- `victory-dusk`: right pixel treatment and layout, but the light column ends in a soft bloom blob (banned haze), and the stats text is garbled. A PIL posterize of the column turned the nearby stones orange and was dropped. Use for layout; the engine draws a stepped column.
+- `victory-day`: C's smooth vector rendering (not locked) and flame banners. Use for the day colors only. Next try: edit `refs/places/mood-2-day.webp` (A-01 in day, pixel style kept) with `victory-dusk` for the overlay; the job is in `refs/_raw/ui-fx-critic/r1.json`.
+- Unlocked `fx-mirrow-lampsnuffer.webp` and `fx-all.webp` (originals) are replaced by their v2 files above.

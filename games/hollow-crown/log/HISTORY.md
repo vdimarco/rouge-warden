@@ -35,3 +35,11 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Locked 18 files in `refs/locked/places/` (11 original, 4 regenerated, 3 PIL-fixed). Not locked: `river-wellstone-ford-dawn`, `secret-moth-run`, `secret-reed-tunnel`.
 - Files: `refs/locked/places/*.webp`, `refs/LOCKED.md` (section "places"), raw and scripts in `refs/_raw/places-critic/` (ignored).
 - Open issue: the fal account needs a top-up before more image or video generation.
+
+## 2026-12-06 - consistency critic (ui-fx)
+- Checked all 14 images in `refs/ui-fx/` against `refs/locked/style/`, LOCKED.md rules and BIBLE 4 and 13. 8 passed as made: title and the FX strips for Furnace Drop, Wickstorm, Prism Dome, Elder Rising, Grand Chord (one-pulse caveat), ember bolt and veil bolt.
+- Failed: `hud`, `hero-select`, `victory-dusk`, `victory-day`, `fx-mirrow-lampsnuffer` (and so the old `fx-all`). Regeneration was blocked: every fal call returned 403 "Exhausted balance" (6 jobs plus one probe, no images made). Jobs saved in `refs/_raw/ui-fx-critic/r1.json`.
+- Fixed `fx-mirrow-lampsnuffer` by hand with PIL (dive streak instead of an arrow sign, teal-white target light, violet and teal end motes from raw `a/fx-mirrow-r-1`) and rebuilt the contact sheet. A PIL posterize of the victory light column was tried and dropped (it turned the stones orange).
+- Locked 10 files in `refs/locked/ui-fx/`. Added the "ui-fx" section to `refs/LOCKED.md` and a critic note to `refs/ui-fx/NOTES.md`.
+- Files: refs/locked/ui-fx/*.webp (10), refs/ui-fx/{fx-mirrow-lampsnuffer-v2,fx-all-v2}.webp, refs/LOCKED.md, refs/ui-fx/NOTES.md; raw, `gen.py`, `r1.json`, `pil/mirrow_fix.py` in `refs/_raw/ui-fx-critic/` (ignored).
+- Open issue: fal balance exhausted; later generation work is blocked until it is topped up.
