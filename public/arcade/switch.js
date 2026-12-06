@@ -60,6 +60,7 @@
     { id: "neon-stack", name: "Neon Stack", sub: "A rainy night block", url: "/neon-stack/", art: "/arcade/key/neon-stack.svg", color: "#FF3D8B" },
     { id: "stacko", name: "Stacko", sub: "Stack blocks, buy abilities, break the score", url: "/stacko/", art: "/arcade/key/stacko.webp", color: "#FF4FA3" },
     { id: "misdeal", name: "Misdeal", sub: "Deal the worst pieces and bury the bot", url: "/misdeal/", art: "/arcade/key/misdeal.webp", color: "#3DF2FF" },
+    { id: "flipside-duel", name: "Flipside Duel", sub: "Squeeze your rival out of the gap", url: "/flipside-duel/", art: "/arcade/key/flipside-duel.webp", color: "#ff7a3d" },
     { id: "last-light", name: "Last Light", sub: "An ASCII sailing adventure", url: "/last-light/", art: "/last-light/art/sunset.svg", color: "#ffcd62", labOnly: true },
   ];
   const home = location.pathname === "/" || location.pathname === "/index.html";

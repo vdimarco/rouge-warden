@@ -1,0 +1,11 @@
+# Design
+
+- **The game.** `~/Projects/opengame-jam/devvit/flipside-duel/DUEL_SPEC.md` holds the full design: the daily 50 pieces, the turn order, hanging blocks and SPILL chains, the squeeze, the House Bot, the board and the server's replay check.
+- **The arcade build.** `tools/preview/build.ts --arcade` bundles the client with a stand-in for `@devvit/web/client` and a fetch shim that answers `/api/*` with the real handlers over FakeRedis. Its banner shows only on the intro, pause and result cards, so it never covers the score strip or the SPILL button; the cards start below it however many lines it wraps to. Without `--arcade` the plain preview is unchanged.
+- **Saves.** The arcade copy keeps its store under `arcade.flipside-duel.save-v1` and its player under `arcade.flipside-duel.user`, so it cannot collide with the plain preview or with another arcade game.
+- **Colour.** The machines use the game's own split: the warm floor's orange, `#ff7a3d`, on the body and tile, and the cool ceiling's blue, `#35d9ff`, in the glow, over `#12102a`. Both come from `src/client/game.css`.
+- **Key art.** `public/arcade/key/flipside-duel.webp` and the Corridor screen are the same 448 by 370 WebP at quality 90 (about 15 KB), scaled from a screenshot of the running arcade build at 896 by 740, thirteen pieces into a duel against the House Bot.
+- **Marquee.** The title takes two close lines at the 12px floor, like Neon Stack's. The 16-character sub, SQUEEZE THEM OUT, goes in a marquee narrower than 120px and in a window under 660px tall, so it is never cut. The switcher's longer line, "Squeeze your rival out of the gap", is what All Games search reads.
+- **Sound.** One Web Audio context, made on Tap to duel. `/arcade/quiet.js` loads first, so a hidden page goes silent.
+- **Riftwalk.** Flipside Duel is in the Lab list of `hall.js`, so the Lab monitors page through it with the other Lab games.
+- **Corridor light slots.** Fifty-three cabinets take 212 `vec3` uniforms for the lights, plus four `vec3`, one `vec4` and nine `float` uniforms. Under the GLSL ES packing rules the floats fill the spare fourth column of the `vec3` rows, so the hall shader needs 217 of the 224 fragment uniform vectors OpenGL ES 3.0 hardware guarantees. One more cabinet fits (221 vectors) before those arrays need another home.
