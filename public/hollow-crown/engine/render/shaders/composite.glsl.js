@@ -310,11 +310,12 @@ void main() {
 
 // Unit cleanup (CR-style R0a 7, R0b 13; CR-perf R0b 1). Runs after the composite on the palette
 // indices it wrote and writes the final color and edges (a copy of the composite's), changing only unit
-// interior pixels:
+// interior and rim pixels:
 // - a lone pixel, whose color differs from all 4 neighbours (small faceted parts banded by the
 //   light), takes a neighbour's color: the one two neighbours share, else the darkest inner
 //   neighbour whose color is shared with one of its own neighbours, else the darkest of its own and
-//   its inner neighbours' colors, so two lone pixels side by side never swap;
+//   its inner neighbours' colors, so two lone pixels side by side never swap. A lone rim pixel (a
+//   rim on a 1 px wide top) is treated the same way;
 // - a one-pixel dot with outline on all four sides would read as a speck: it joins the outline
 //   (the darkest outline color around it).
 // Outline neighbours (kind 2) are no match. The usual pixel-art cleanup of orphan pixels.
@@ -350,7 +351,8 @@ void main() {
   oEdge = texelFetch(uSrcEdge, p, 0);
   if (uOn == 0) return;
   vec4 v = texelFetch(uIdx, p, 0);
-  if (ik(v.b) != 1) return;                     // not a unit interior pixel (most pixels)
+  int myk = ik(v.b);
+  if (myk != 1 && myk != 3) return;             // not a unit interior or rim pixel (most pixels)
   sz = textureSize(uIdx, 0) - 1;
   vec4 a = at(p + ivec2(1, 0)), b = at(p + ivec2(-1, 0)), c = at(p + ivec2(0, 1)), d = at(p + ivec2(0, -1));
   ivec4 nx = ivec4(ik(a.r), ik(b.r), ik(c.r), ik(d.r));
@@ -390,6 +392,7 @@ void main() {
       for (int k = 0; k < 4; k++) if (inner[k]) { float l = labL(nx[k], place); if (l < bl) { bl = l; m = nx[k]; } }
     }
     sel = m;
+    if (myk == 3) oEdge.g = 0.0;                 // a lone rim dot is no rim line
   }
   oCol = vec4(texelFetch(uPalCol, ivec2(sel, place), 0).rgb, 1.0);
 }`;
