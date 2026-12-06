@@ -307,7 +307,7 @@ void main() {
 }`;
 
 // Unit cleanup (CR-style R0a 7, R0b 13; CR-perf R0b 1). Runs after the composite on the palette
-// indices it wrote and writes the final color (a copy of the composite's color), changing only unit
+// indices it wrote and writes the final color and edges (a copy of the composite's), changing only unit
 // interior pixels:
 // - a lone pixel, whose color differs from all 4 neighbours (small faceted parts banded by the
 //   light), takes a neighbour's color: the one two neighbours share, else the darkest inner
@@ -319,11 +319,13 @@ void main() {
 export const UNIT_CLEAN_FS = `
 in vec2 vUv;
 uniform sampler2D uSrc;
+uniform sampler2D uSrcEdge;
 uniform sampler2D uIdx;
 uniform sampler2D uPalCol;
 uniform highp sampler2D uPalLab;
 uniform int uOn;
 layout(location = 0) out vec4 oCol;
+layout(location = 1) out vec4 oEdge;
 ivec2 sz;
 vec4 at(ivec2 q) { return texelFetch(uIdx, clamp(q, ivec2(0), sz), 0); }
 int ik(float v) { return int(v * 255.0 + 0.5); }
@@ -343,6 +345,7 @@ bool stable(ivec2 q, ivec2 back, int i) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   oCol = vec4(texelFetch(uSrc, p, 0).rgb, 1.0);
+  oEdge = texelFetch(uSrcEdge, p, 0);
   if (uOn == 0) return;
   vec4 v = texelFetch(uIdx, p, 0);
   if (ik(v.b) != 1) return;                     // not a unit interior pixel (most pixels)
@@ -360,6 +363,7 @@ void main() {
     // A one-pixel dot inside the outline joins it (the darkest outline color around it).
     float dl = 9.0;
     for (int k = 0; k < 4; k++) { float l = labL(nx[k], place); if (l < dl) { dl = l; sel = nx[k]; } }
+    oEdge.r = 0.5;
   } else {
     int m = -1;
     // The color two inner neighbours share.

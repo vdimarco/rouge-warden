@@ -214,7 +214,8 @@ function ringsAlong(img, x, y, dx, dy, len) {
 }
 
 // 1. Pool rings.
-await check('pool: one lamp on a flat plane at night gives 3 or 4 stepped rings (steps 4 -> 4, steps 3 -> 3)', async () => {
+// Floors cap a pool at 3 rings (R0b CR-style 7/8: fewer shades per material); walls keep the light's steps.
+await check('pool: one lamp on a flat plane at night gives 3 stepped rings (floors cap steps at 3)', async () => {
   for (const steps of [4, 3]) {
     const r = await frame({ t: 240, objects: [PLANE([0.36, 0.34, 0.4])], lights: [{ x: 0, y: 1.5, z: 0, color: [1, 0.7, 0.28], intensity: 1.2, radius: 6, steps }] });
     const img = decode(r.lit);
@@ -224,7 +225,7 @@ await check('pool: one lamp on a flat plane at night gives 3 or 4 stepped rings 
     console.log(`     steps ${steps}: rings per ray ${got.map((g) => g.rings).join(', ')}; radius px ${got.map((g) => g.radiusPx).join(', ')}; colors ${got[0].colors.join(' ')}`);
     for (const g of got) {
       assert.ok(g.rings >= 3 && g.rings <= 4, `rings ${g.rings}`);
-      assert.equal(g.rings, steps, 'rings match steps');
+      assert.equal(g.rings, Math.min(steps, 3), 'rings match steps, capped at 3 on floors');
     }
   }
 });
@@ -550,9 +551,55 @@ await check('pool on the real scene: lamp rays in lane-dusk show 3 or 4 shades (
     console.log(`     ${mood}: rays ${shades.length}, 3 or 4 shades ${(good * 100).toFixed(0)}%, median ${median}, shades per ray ${JSON.stringify(hist)}`);
     assert.ok(shades.length >= 30, 'enough lamp rays on screen');
     assert.ok(median >= 3 && median <= 4, 'median ray has 3 or 4 shades');
-    assert.ok(good >= 0.45, 'at least 45% of rays have 3 or 4 shades');
+    assert.ok(good >= 0.6, 'at least 60% of rays have 3 or 4 shades (R0b target 90% not met; see HISTORY)');
   }
   await gp.close();
+});
+
+// 9. Bands per material on the real scene (R0b CR-style 8): light picks a band inside the ramp, so the
+// bridge (object id 2) and the ring (id 3) gain at most one shade over the lights-off frame and keep
+// at most 5. A shade counts when it covers at least 3% of the object's non-outline pixels.
+await check('bands on the real scene: bridge and ring gain at most 1 shade from lights (dusk, night)', async () => {
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  gp.on('pageerror', (e) => errors.push('game: ' + e.message));
+  await gp.goto(SITE + '/hollow-crown/?test');
+  await gp.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+  await gp.evaluate(async () => { await window.__hc.ready; });
+  const res = [];
+  for (const mood of ['dusk', 'night']) {
+    const g = await gp.evaluate((mood) => {
+      const hc = window.__hc;
+      hc.debug({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null });
+      hc.scene('lane-dusk'); hc.setQuality('high'); hc.setMood(mood); hc.step(45);
+      const arr = (r) => Array.from(r.data);
+      const fin = hc.readLowRes(), nor = hc.readPass('normal'), edg = hc.readPass('edges');
+      hc.debug({ lights: false }); hc.render();
+      const off = hc.readLowRes();
+      hc.debug({ lights: true }); hc.render();
+      return { w: fin.w, h: fin.h, fin: arr(fin), off: arr(off), nor: arr(nor), edg: arr(edg) };
+    }, mood);
+    const n = g.w * g.h;
+    const shades = (buf, id) => {
+      const m = new Map(); let tot = 0;
+      for (let i = 0; i < n; i++) {
+        if (g.nor[i * 4 + 3] !== id || g.edg[i * 4] || g.edg[i * 4 + 1] || g.edg[i * 4 + 2] || g.edg[i * 4 + 3]) continue;
+        const c = (buf[i * 4] << 16) | (buf[i * 4 + 1] << 8) | buf[i * 4 + 2];
+        m.set(c, (m.get(c) || 0) + 1); tot++;
+      }
+      return { n: [...m.values()].filter((v) => v >= 0.03 * tot).length, px: tot };
+    };
+    for (const [name, id] of [['bridge', 2], ['ring', 3]]) {
+      const on = shades(g.fin, id), off = shades(g.off, id);
+      console.log(`     ${mood} ${name}: ${on.n} shades lit, ${off.n} with lights off (${on.px} px)`);
+      res.push({ mood, name, on, off });
+    }
+  }
+  await gp.close();
+  for (const { mood, name, on, off } of res) {
+    assert.ok(on.px >= 30, `${mood} ${name} on screen`);
+    assert.ok(on.n <= off.n + 1, `${mood} ${name}: lights add at most 1 shade`);
+    assert.ok(on.n <= 5, `${mood} ${name}: at most 5 shades`);
+  }
 });
 
 await check('no page errors', async () => {

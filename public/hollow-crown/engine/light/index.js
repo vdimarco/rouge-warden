@@ -69,7 +69,7 @@ export function createLighting(gl, renderer, opts = {}) {
   const evals = [], active = [];
   let time = 0;
   let fogRef = null;
-  const st = { lights: 0, maxPerTile: 0, shadowMs: null, lightMs: null, shadowCpuMs: 0, lightCpuMs: 0, culled: 0 };
+  const st = { lights: 0, maxPerTile: 0, shadowMs: null, lightMs: null, shadowCpuMs: 0, lightCpuMs: 0, fogMs: null, fogCpuMs: 0, culled: 0 };
   const inv = m4.create();
   const u = {
     invViewProj: inv, shadowMat: null, sunDir: new Float32Array(3), keyColor: new Float32Array(3), keyIntensity: 1,
@@ -160,7 +160,7 @@ export function createLighting(gl, renderer, opts = {}) {
     },
     setLights(list) { lights = list || []; },
     setTime(t) { time = t; },
-    setFog(f) { fogRef = f; },
+    setFog(f) { fogRef = f; if (f && timer && !f.timer) f.timer = timer; },
     setQuality(name) {
       const q = QUALITY[name] || quality;
       if (q === quality) return;
@@ -217,7 +217,8 @@ export function createLighting(gl, renderer, opts = {}) {
       u.shadowTexel = shadow.texelWorld; u.shadowSize = shadow.size;
       u.lightsOn = debug.lights ? 1 : 0;
       u.fogOn = f && debug.fog ? 1 : 0;
-      if (f) { u.fogScale[0] = 1 / f.mapSize[0]; u.fogScale[1] = 1 / f.mapSize[1]; }
+      if (f && timer && !f.timer) f.timer = timer;
+      if (f) { st.fogCpuMs = f.cpuMs || 0; u.fogScale[0] = 1 / f.mapSize[0]; u.fogScale[1] = 1 / f.mapSize[1]; }
       u.lowW = w; u.lowH = h; u.tilesX = tiles.tilesX;
       u.clouds = clouds.uniforms(time);
       u.cloudDim = debug.clouds && quality.clouds ? clouds.dim(sun.clouds) : 0;
@@ -239,6 +240,7 @@ export function createLighting(gl, renderer, opts = {}) {
         const r = timer.results();
         if (r.shadow !== undefined) st.shadowMs = r.shadow;
         if (r.light !== undefined) st.lightMs = r.light;
+        if (r.fog !== undefined) st.fogMs = r.fog;
       }
       return st;
     },

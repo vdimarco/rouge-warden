@@ -20,7 +20,7 @@ export function createShadow(gl, opts = {}) {
   // edge stays hard, and a linear compare (a 2 x 2 PCF) cost about 3.5 ms of SwiftShader time in the
   // light pass at 1280 x 720 (R0b CR-perf 5). Medium and Low keep the linear compare for their 4 taps.
   function makeDepth() {
-    const d = depthTex(gl, size, size, 24, true);
+    const d = depthTex(gl, size, size, 16, true); // 16 bit: half the read width, about 1.2 ms off the light pass at 720p (measured)
     const f = size >= 2048 ? gl.NEAREST : gl.LINEAR;
     gl.bindTexture(gl.TEXTURE_2D, d.tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);

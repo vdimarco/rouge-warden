@@ -1,8 +1,8 @@
 // Composite pass on the low-res target: outlines, creases and rim, glow halo, light-colored ramps,
 // world-anchored Bayer dither and the palette LUT with ramps. Writes the final low-res color, an edge
 // mask (for the 'edges' pass view and tests) and the picked palette index. Then the unit cleanup
-// pass writes the final color: a copy that fixes lone unit pixels from those indices. It writes every
-// pixel of one target (no discard): a discarding pass over the 2 final attachments cost about 6 ms a
+// pass writes the final color and edges: a copy that fixes lone unit pixels from those indices. It writes every
+// pixel (no discard): a discarding pass over the 2 final attachments cost about 6 ms a
 // frame in SwiftShader (perf.e2e). Shaders and rules: shaders/composite.glsl.js.
 import { program, drawFullscreen, FULLSCREEN_VS } from '../gl/index.js';
 import { COMPOSITE_FS, UNIT_CLEAN_FS } from './shaders/composite.glsl.js';
@@ -27,7 +27,7 @@ export function createCompositePass(gl) {
       clean = program(gl, FULLSCREEN_VS, UNIT_CLEAN_FS, { name: 'unit-clean' });
     },
     // dst: framebuffer with 3 color attachments (color before cleanup, edges, palette index);
-    // cleanDst: framebuffer over the final color. t.pre and t.idx: dst's color and index textures.
+    // cleanDst: framebuffer over the final color and edges. t.pre, t.preEdge, t.idx: dst's textures.
     // t: { lit, albedo, normal, depth, seed, haloMask, glowH, glowQ, atlas, palCol, palLab, place, info, pool, pre, idx } textures;
     // o: { outlines, glow (levels), palette, dither, placeW, placeH, placeCell, pool (map on) }
     draw(dst, cleanDst, t, o, stats) {
@@ -48,7 +48,7 @@ export function createCompositePass(gl) {
       cleanDst.bind();
       gl.useProgram(clean.prog);
       bindTex(clean, 0, 'uIdx', t.idx); bindTex(clean, 1, 'uPalCol', t.palCol); bindTex(clean, 2, 'uPalLab', t.palLab);
-      bindTex(clean, 3, 'uSrc', t.pre);
+      bindTex(clean, 3, 'uSrc', t.pre); bindTex(clean, 4, 'uSrcEdge', t.preEdge);
       gl.uniform1i(clean.u.uOn, o.palette && o.outlines ? 1 : 0);
       drawFullscreen(gl);
       if (stats) stats.draws++;

@@ -78,9 +78,14 @@ export function createFogTextures(gl, opts = {}) {
   const fog = {
     mapSize: [mapW, mapH],
     size,
+    // GPU timer (the light module hands its own over) and the CPU time of the last update.
+    timer: opts.timer || null,
+    cpuMs: 0,
     get textures() { return { fog: state[cur].color[0], now: now.color[0] }; },
     // Draw this update's vision, then ease the state toward it.
     update(discs, blockers, dt = 0.1) {
+      const t0 = performance.now(), tm = fog.timer;
+      if (tm) tm.begin('fog');
       const blend = gl.isEnabled(gl.BLEND), depth = gl.isEnabled(gl.DEPTH_TEST), cull = gl.isEnabled(gl.CULL_FACE);
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       now.bind();
@@ -101,6 +106,8 @@ export function createFogTextures(gl, opts = {}) {
       cur = next;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       if (blend) gl.enable(gl.BLEND); if (depth) gl.enable(gl.DEPTH_TEST); if (cull) gl.enable(gl.CULL_FACE);
+      if (tm) tm.end('fog');
+      fog.cpuMs = performance.now() - t0;
     },
     // Back to unknown everywhere.
     reset() {
