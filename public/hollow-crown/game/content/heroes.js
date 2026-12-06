@@ -1,0 +1,100 @@
+// The six heroes (BIBLE 4) as data. Package G3.
+// HEROES[id] = { id, name, title, faction, role, kind: <sim kind def>, growth (per level after 1),
+//   slots: { Q, W, E, R } (ability ids), trait (ability id), traitStatus, light, model, rig, pitch, difficulty }.
+// Regen is not in the BIBLE: research/gameplay.md 5 gives HP 1.5 to 3 and mana 1 to 2 per s by role.
+// turnRate 4 pi rad/s is 720 deg/s (EI's turn speed).
+export const HERO_IDS = Object.freeze(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren']);
+
+const TURN = 4 * Math.PI;
+function kind(id, s, ranged) {
+  return {
+    mask: ['UNIT', 'HERO', 'MOVER', 'VISION'], radius: 0.5, mass: 4, aggro: 8,
+    projectile: ranged ? { speed: 18 } : undefined,
+    abilities: [`${id}.q`, `${id}.w`, `${id}.e`, `${id}.r`],
+    stats: { hpMax: s.hp, manaMax: s.mana, armor: s.armor, damage: s.dmg, atkInterval: s.interval, range: s.range, speed: s.move,
+      vision: 13, turnRate: TURN, hpRegen: s.hpRegen, manaRegen: s.manaRegen },
+  };
+}
+function hero(id, o) {
+  return {
+    id, name: o.name, title: o.title, faction: o.faction, role: o.role, pitch: o.pitch, difficulty: o.difficulty,
+    kind: kind(id, o.stats, o.stats.range > 2),
+    growth: o.growth,
+    slots: { Q: `${id}.q`, W: `${id}.w`, E: `${id}.e`, R: `${id}.r` },
+    trait: `${id}.trait`, traitStatus: o.traitStatus,
+    light: o.light, colors: o.colors, model: id, rig: o.rig,
+  };
+}
+
+export const HEROES = {
+  brannoc: hero('brannoc', {
+    name: 'Brannoc', title: 'the Kilnwarden', faction: 'emberhold', role: 'tank', difficulty: 'easy',
+    pitch: 'A kiln on legs. Leap in, stun, and soak the hits.',
+    stats: { hp: 650, mana: 220, armor: 4, dmg: 48, interval: 1.6, range: 1.6, move: 5.2, hpRegen: 3, manaRegen: 1.0 },
+    growth: { hpMax: 95, manaMax: 25, armor: 0.6, damage: 3.0 },
+    traitStatus: 'heavy-frame',
+    light: { color: '#ff8a2a', radius: 3.5, flicker: true, pulse: 0 },
+    colors: ['#9c4a2f', '#2b1d1a', '#b8862f', '#ff8a2a'], rig: 'heroes-1#brannoc',
+  }),
+  sela: hero('sela', {
+    name: 'Sela Quickwick', title: 'the Lamplighter', faction: 'emberhold', role: 'carry', difficulty: 'normal',
+    pitch: 'Fuse bolts and a flare: light the dark, then shoot what is in it.',
+    stats: { hp: 500, mana: 240, armor: 2, dmg: 52, interval: 1.4, range: 6.5, move: 5.6, hpRegen: 1.5, manaRegen: 1.2 },
+    growth: { hpMax: 75, manaMax: 28, armor: 0.4, damage: 4.2 },
+    traitStatus: 'candlehat',
+    light: { color: '#ffd36b', radius: 3, flicker: false, pulse: 0 },
+    colors: ['#a3242e', '#f3dfb0', '#b8862f', '#ffd36b'], rig: 'heroes-1#sela',
+  }),
+  oriel: hero('oriel', {
+    name: 'Oriel', title: 'the Glasswright', faction: 'emberhold', role: 'support', difficulty: 'normal',
+    pitch: 'Beams that heal friends, glass that shields them, a dome that stops shots.',
+    stats: { hp: 480, mana: 320, armor: 1, dmg: 42, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 70, manaMax: 35, armor: 0.3, damage: 2.5 },
+    traitStatus: 'warm-breath',
+    light: { color: '#fff4d6', radius: 3, flicker: false, pulse: 0 },
+    colors: ['#6b4a32', '#4a3a30', '#f2b45a', '#fff4d6', '#b8862f'], rig: 'heroes-1#oriel',
+  }),
+  mirrow: hero('mirrow', {
+    name: 'Mirrow', title: 'the Duskmoth', faction: 'veilwood', role: 'assassin', difficulty: 'hard',
+    pitch: 'A night hunter. Vanish in dust, flit in, snuff a hero\'s light.',
+    stats: { hp: 520, mana: 230, armor: 3, dmg: 54, interval: 1.35, range: 1.6, move: 5.8, hpRegen: 1.8, manaRegen: 1.2 },
+    growth: { hpMax: 80, manaMax: 26, armor: 0.4, damage: 4.0 },
+    traitStatus: 'night-born',
+    light: { color: '#4fe0d0', radius: 2, flicker: false, pulse: 0 },
+    colors: ['#3c2a5a', '#8d74b8', '#4fe0d0', '#e8e0d0'], rig: 'heroes-2#mirrow',
+  }),
+  gorrum: hero('gorrum', {
+    name: 'Gorrum', title: 'the Rootfist', faction: 'veilwood', role: 'bruiser', difficulty: 'easy',
+    pitch: 'Snare a hero, drag him in, and grow into an elder tree.',
+    stats: { hp: 620, mana: 200, armor: 3, dmg: 56, interval: 1.5, range: 1.6, move: 5.4, hpRegen: 2.5, manaRegen: 1.0 },
+    growth: { hpMax: 92, manaMax: 24, armor: 0.5, damage: 3.8 },
+    traitStatus: 'deep-roots',
+    light: { color: '#5ff2e0', radius: 3, flicker: false, pulse: 0.25 },
+    colors: ['#5a4433', '#4f8a48', '#8a8f96', '#5ff2e0'], rig: 'heroes-2#gorrum',
+  }),
+  wren: hero('wren', {
+    name: 'Wren', title: 'Choir of Shards', faction: 'veilwood', role: 'mage', difficulty: 'normal',
+    pitch: 'Mark foes with a shard, then ring the note that stuns them.',
+    stats: { hp: 470, mana: 320, armor: 1, dmg: 44, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 68, manaMax: 34, armor: 0.3, damage: 2.8 },
+    traitStatus: 'resonance',
+    light: { color: '#6fe6ff', radius: 1.5, flicker: false, pulse: 0, count: 3 },
+    colors: ['#1f2a4a', '#e6f4ff', '#6fe6ff', '#b07aff'], rig: 'heroes-2#wren',
+  }),
+};
+
+// Bot team picks for 5v5 (BIBLE 4.7): three own heroes plus two of the other faction, no repeats,
+// the player's hero taken from the player's team pool first. Returns [team0 ids, team1 ids].
+export function pickTeams({ playerHero = null, playerTeam = 0, size = 5, rng = Math.random } = {}) {
+  const own = (team) => HERO_IDS.filter((id) => HEROES[id].faction === (team === 0 ? 'emberhold' : 'veilwood'));
+  const other = (team) => HERO_IDS.filter((id) => HEROES[id].faction !== (team === 0 ? 'emberhold' : 'veilwood'));
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  return [0, 1].map((team) => {
+    const picks = [];
+    if (playerHero && team === playerTeam) picks.push(playerHero);
+    for (const id of shuffle(own(team))) if (picks.length < Math.min(3, size) && !picks.includes(id)) picks.push(id);
+    for (const id of shuffle(other(team))) if (picks.length < size && !picks.includes(id)) picks.push(id);
+    for (const id of shuffle(own(team))) if (picks.length < size && !picks.includes(id)) picks.push(id);
+    return picks;
+  });
+}

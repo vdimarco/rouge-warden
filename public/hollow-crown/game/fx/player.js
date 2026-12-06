@@ -1,0 +1,295 @@
+// Effect player (ARCHITECTURE 4.6, 8.1), package G6. Plays effect data on the view's particle store
+// plus a held store (shapes redrawn each frame, see pen.js), and hands lights and decals to the sink.
+//
+// Effect data: { id, life, channel, projectile, impact, land, arc, speed, parts: [...] }.
+// A part starts at `t` seconds. With `dur` it runs for that long, else it fires once:
+//   { t, emit, n, at, y, dir, ring, spread, cone }   burst of `n` particles of spec `emit`
+//   { t, dur, emit, rate, at, y, dir, ring, spread } stream, `rate` particles a second
+//   { t, dur, at, y, draw(pen, x, y, z, u, inst) }   held shape; u runs 0..1 over the part
+//   { t, dur, at, y, light: { color, radius, intensity, steps, flicker, pulse }, fade }  stepped light pool
+//   { t, dur, at, decal: { shape, r, color, alpha, dotted, spread, width } }             ground decal
+//   { t, shake: [px, seconds] }  { t, play: 'other-id', at }  { t, every, count, parts }  (repeats)
+// Anchors (`at`): 'origin' (source at play time), 'source' (follows the source unit), 'point' (cast point),
+// 'target' (follows the target, else the point), 'proj' (the shot in flight).
+// Values may be R(a, b, c): one per ability rank.
+
+import { createParticles } from '../../engine/render/index.js';
+import { hex } from '../../engine/core/index.js';
+import { specOf } from './specs.js';
+import { createPen } from './pen.js';
+
+export const R = (...v) => ({ rank: v });
+const rv = (v, rank) => (v && v.rank ? v.rank[Math.min(v.rank.length, Math.max(1, rank)) - 1] : v);
+
+export const MAX_PARTICLES = 4000;
+export const MAX_FX_LIGHTS = 160;
+
+// Expand repeats and sort parts; resolve spec names. -> normalized copy.
+export function normalize(def) {
+  const parts = [];
+  const add = (p, t0) => {
+    if (p.every) { for (let k = 0; k < (p.count || 1); k++) for (const q of p.parts) add(q, t0 + (p.t || 0) + k * p.every); return; }
+    parts.push({ ...p, t: (p.t || 0) + t0, spec: p.emit ? specOf(p.emit) : null });
+  };
+  for (const p of def.parts || []) add(p, 0);
+  parts.sort((a, b) => a.t - b.t);
+  let end = 0;
+  for (const p of parts) end = Math.max(end, p.t + (typeof p.dur === 'number' ? p.dur : p.dur && p.dur.rank ? Math.max(...p.dur.rank) : 0) + (p.spec && !p.dur ? p.spec.life : 0));
+  return { ...def, parts, life: def.life ?? end };
+}
+
+// Every part that glows must bring a stepped light pool: true when an effect has one.
+export function hasPool(def) {
+  return (def.parts || []).some((p) => (p.light && (p.light.steps === 3 || p.light.steps === 4)) || (p.parts && hasPool(p)));
+}
+
+export function createPlayer(FX, opts = {}) {
+  const rng = opts.rng && opts.rng.float ? opts.rng : null;
+  const rnd = rng ? () => rng.float() : (() => { let s = (opts.seed ?? 99) >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); })();
+  const flying = opts.particles || createParticles({ rng: rng || undefined, seed: 11 });
+  const held = opts.held || createParticles({ seed: 13 });
+  const maxParticles = opts.maxParticles ?? MAX_PARTICLES;
+  const maxLights = opts.maxLights ?? MAX_FX_LIGHTS;
+  const extra = opts.stores || []; // other stores that count against the cap (weather, life)
+  const total = () => { let n = flying.count + held.count; for (let k = 0; k < extra.length; k++) n += extra[k].count; return n; };
+  const left = () => maxParticles - total();
+  const pen = createPen(held, { budget: left, limit: opts.heldLimit ?? 2400 });
+  const reduced = !!opts.reducedMotion;
+  const posFn = opts.pos || null;          // (id, out[3]) -> true when the unit or shot exists
+  const heightAt = opts.heightAt || (() => 0);
+  const defs = new Map();
+  const def = (id) => {
+    let d = defs.get(id);
+    if (d === undefined) { d = FX[id] ? normalize(FX[id]) : null; defs.set(id, d); }
+    return d;
+  };
+
+  // ---- instances (pooled) ----
+  const insts = [], free = [];
+  let nextHandle = 1;
+  const newInst = () => free.pop() || { h: 0, def: null, t: 0, rank: 1, team: 0, src: -1, tgt: -1, proj: -1,
+    ox: 0, oy: 0, oz: 0, px: 0, pz: 0, dx: 0, dz: 1, fired: [], acc: [], stopAt: Infinity, scale: 1,
+    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null };
+  const tmp = [0, 0, 0], tmpDir = [0, 0, 0], tmpAt = [0, 0, 0];
+  const where = (id, out) => (id >= 0 && posFn ? posFn(id, out) : false);
+
+  function play(id, at = {}) {
+    const d = def(id);
+    if (!d) return -1;
+    const I = newInst();
+    I.h = nextHandle++; I.def = d; I.t = 0; I.done = false; I.stopAt = Infinity;
+    I.rank = at.rank || 1; I.team = at.team ?? 0; I.scale = at.scale || 1; I.param = at.param || null;
+    I.src = at.source ?? -1; I.tgt = at.target ?? -1; I.proj = at.proj ?? -1;
+    I.px = at.x ?? 0; I.pz = at.z ?? 0;
+    if (where(I.src, tmp)) { I.ox = tmp[0]; I.oy = tmp[1]; I.oz = tmp[2]; }
+    else { I.ox = at.fromX ?? I.px; I.oz = at.fromZ ?? I.pz; I.oy = heightAt(I.ox, I.oz); }
+    if (at.fromX !== undefined) { I.ox = at.fromX; I.oz = at.fromZ; I.oy = heightAt(I.ox, I.oz); }
+    let dx = at.dx, dz = at.dz;
+    if (dx === undefined) { dx = I.px - I.ox; dz = I.pz - I.oz; if (I.tgt >= 0 && where(I.tgt, tmp)) { dx = tmp[0] - I.ox; dz = tmp[2] - I.oz; } }
+    const l = Math.hypot(dx, dz);
+    I.dx = l > 1e-6 ? dx / l : 0; I.dz = l > 1e-6 ? dz / l : 1;
+    I.fired.length = d.parts.length; I.acc.length = d.parts.length;
+    for (let k = 0; k < d.parts.length; k++) { I.fired[k] = false; I.acc[k] = 0; }
+    // A shot: follows the sim shot `proj`, or flies on its own from origin to the target or point.
+    if (d.projectile) {
+      I.fx = I.ox; I.fz = I.oz; I.fy = d.y ?? 1.1;
+      I.tx = I.px; I.tz = I.pz;
+      if (I.tgt >= 0 && where(I.tgt, tmp)) { I.tx = tmp[0]; I.tz = tmp[2]; }
+      if (at.tx !== undefined) { I.tx = at.tx; I.tz = at.tz; }
+      I.speed = at.speed || d.speed || 18; I.arc = d.arc || 0; I.flown = 0;
+      I.dist = Math.hypot(I.tx - I.fx, I.tz - I.fz);
+      I.cx = I.fx; I.cz = I.fz; I.cy = heightAt(I.fx, I.fz) + I.fy;
+    }
+    insts.push(I);
+    return I.h;
+  }
+  function find(h) { for (let k = 0; k < insts.length; k++) if (insts[k].h === h) return insts[k]; return null; }
+
+  // Anchor position into tmpAt. -> true when found.
+  function anchor(I, a, y) {
+    let x, z, base;
+    switch (a) {
+      case 'source':
+        if (where(I.src, tmpAt)) { x = tmpAt[0]; z = tmpAt[2]; base = tmpAt[1]; break; }
+        x = I.ox; z = I.oz; base = I.oy; break;
+      case 'target':
+        if (where(I.tgt, tmpAt)) { x = tmpAt[0]; z = tmpAt[2]; base = tmpAt[1]; break; }
+        x = I.px; z = I.pz; base = heightAt(x, z); break;
+      case 'proj': x = I.cx; z = I.cz; base = I.cy; y = (y || 0); break;
+      case 'origin': x = I.ox; z = I.oz; base = I.oy; break;
+      default: x = I.px; z = I.pz; base = heightAt(x, z);
+    }
+    tmpAt[0] = x; tmpAt[1] = base + (y || 0) * (a === 'proj' ? 1 : I.scale); tmpAt[2] = z;
+    return true;
+  }
+
+  // Direction: 'up', 'down', 'fwd', 'back' (against the shot or cast), [x,y,z] or null (any).
+  function direction(I, dir) {
+    if (!dir) return null;
+    if (dir === 'up') { tmpDir[0] = 0; tmpDir[1] = 1; tmpDir[2] = 0; return tmpDir; }
+    if (dir === 'down') { tmpDir[0] = 0; tmpDir[1] = -1; tmpDir[2] = 0; return tmpDir; }
+    if (dir === 'fwd' || dir === 'back') {
+      const s = dir === 'fwd' ? 1 : -1;
+      const vx = I.def.projectile ? I.vx : I.dx, vz = I.def.projectile ? I.vz : I.dz;
+      tmpDir[0] = vx * s; tmpDir[1] = 0.1; tmpDir[2] = vz * s; return tmpDir;
+    }
+    return dir;
+  }
+
+  const ringAt = [0, 0, 0], ringDir = [0, 0, 0];
+  function emitPart(I, p, n) {
+    const spec = p.spec;
+    if (!spec || n <= 0) return;
+    n = Math.min(n, left());
+    if (n <= 0) return;
+    anchor(I, p.at, p.y);
+    const x = tmpAt[0], y = tmpAt[1], z = tmpAt[2];
+    if (p.ring || p.spread || p.cone) {
+      const r = (rv(p.ring, I.rank) || 0) * I.scale;
+      for (let k = 0; k < n; k++) {
+        let a = rnd() * Math.PI * 2, d = r;
+        if (p.cone) { // a fan along the cast direction
+          const half = (p.cone.angle || 60) * Math.PI / 360, base = Math.atan2(I.dz, I.dx);
+          a = base + (rnd() * 2 - 1) * half; d = rnd() * (p.cone.length || 3);
+        } else if (p.spread) d = r + rnd() * rv(p.spread, I.rank) * I.scale;
+        const cx = Math.cos(a), cz = Math.sin(a);
+        ringAt[0] = x + cx * d; ringAt[1] = y; ringAt[2] = z + cz * d;
+        let dv = direction(I, p.dir);
+        if (p.dir === 'out') { ringDir[0] = cx; ringDir[1] = p.lift ?? 0.15; ringDir[2] = cz; dv = ringDir; }
+        flying.emit(spec, 1, ringAt, dv);
+      }
+      return;
+    }
+    tmp[0] = x; tmp[1] = y; tmp[2] = z;
+    flying.emit(spec, n, tmp, direction(I, p.dir));
+  }
+
+  // ---- lights and decals (pooled records handed to the sink) ----
+  const lightPool = [], decalPool = [];
+  let lightN = 0, decalN = 0;
+  const colorCache = new Map();
+  const rgb = (c) => { let v = colorCache.get(c); if (!v) { v = hex(c); colorCache.set(c, v); } return v; };
+  function pushLight(sink, x, y, z, L, scale, I) {
+    if (!sink || !sink.lights || lightN >= maxLights) return;
+    const o = lightPool[lightN] || (lightPool[lightN] = { x: 0, y: 0, z: 0, color: null, intensity: 1, radius: 1, steps: 3, flicker: 0, pulse: 0, seed: 0, castsPool: true, fx: true });
+    lightN++;
+    o.x = x; o.y = y; o.z = z; o.color = rgb(L.color); o.intensity = (L.intensity ?? 1) * scale;
+    o.radius = rv(L.radius, I.rank) * I.scale; o.steps = L.steps || 3; o.flicker = L.flicker || 0; o.pulse = L.pulse || 0; o.seed = I.h & 255;
+    sink.lights.push(o);
+  }
+  function pushDecal(sink, x, y, z, D, u, I) {
+    if (!sink || !sink.decals) return;
+    const o = decalPool[decalN] || (decalPool[decalN] = { shape: 'ring', x: 0, y: 0, z: 0, r: 1, dir: [0, 1], spread: 0.5, width: 1, color: '#ffffff', alpha: 1, dotted: false, inner: 0 });
+    decalN++;
+    o.shape = D.shape; o.x = x; o.y = y; o.z = z;
+    const r = rv(D.r, I.rank) * I.scale;
+    o.r = D.grow ? r * Math.min(1, D.grow[0] + (D.grow[1] - D.grow[0]) * u) : r;
+    o.dir[0] = I.dx; o.dir[1] = I.dz; o.spread = D.spread || 0.5; o.width = D.width || 1;
+    o.color = D.color; o.alpha = (D.alpha ?? 0.6) * (D.fade ? 1 - u * 0.7 : 1); o.dotted = !!D.dotted; o.inner = D.inner || 0;
+    sink.decals.push(o);
+  }
+
+  let shakeFn = null;
+  function runPart(I, k, p, dt, sink) {
+    const dur = p.dur !== undefined ? rv(p.dur, I.rank) : undefined;
+    const t0 = p.t;
+    if (dur === undefined) { // one shot
+      if (I.fired[k] || I.t < t0 || t0 > I.stopAt) return;
+      I.fired[k] = true;
+      if (p.emit) emitPart(I, p, Math.round(rv(p.n, I.rank) * Math.sqrt(I.scale)) || 1);
+      if (p.shake && !reduced && sink && sink.shake) sink.shake(p.shake[0], p.shake[1]);
+      if (p.play) {
+        anchor(I, p.at, 0);
+        play(p.play, { x: tmpAt[0], z: tmpAt[2], team: I.team, rank: I.rank, scale: I.scale, source: I.src, target: p.at === 'target' ? I.tgt : -1 });
+      }
+      return;
+    }
+    const end = Math.min(t0 + dur, I.stopAt);
+    if (I.t < t0 || I.t - dt >= end) return;
+    const u = Math.min(1, Math.max(0, (I.t - t0) / Math.max(1e-6, dur)));
+    if (p.emit) {
+      I.acc[k] += rv(p.rate, I.rank) * Math.min(dt, I.t - t0 + 1e-9) * Math.sqrt(I.scale);
+      const n = Math.floor(I.acc[k]);
+      if (n > 0) { I.acc[k] -= n; emitPart(I, p, n); }
+    }
+    if (I.t >= end) return;
+    anchor(I, p.at, p.y);
+    if (p.draw) p.draw(pen, tmpAt[0], tmpAt[1], tmpAt[2], u, I);
+    if (p.light) {
+      const fi = p.fadeIn || 0, fo = p.fade ?? 0.3;
+      let s = 1;
+      if (fi > 0 && u < fi) s = u / fi;
+      if (fo > 0 && u > 1 - fo) s = Math.min(s, (1 - u) / fo);
+      if (s > 0.02) pushLight(sink, tmpAt[0], tmpAt[1] + (p.light.y ?? 0.6), tmpAt[2], p.light, s, I);
+    }
+    if (p.decal) pushDecal(sink, tmpAt[0], tmpAt[1], tmpAt[2], p.decal, u, I);
+  }
+
+  function flyStep(I, dt) {
+    const d = I.def;
+    if (I.proj >= 0) { // follow the sim shot
+      if (where(I.proj, tmp)) {
+        const vx = tmp[0] - I.cx, vz = tmp[2] - I.cz, l = Math.hypot(vx, vz);
+        if (l > 1e-5) { I.vx = vx / l; I.vz = vz / l; }
+        I.cx = tmp[0]; I.cz = tmp[2]; I.cy = (tmp[1] || heightAt(tmp[0], tmp[2])) + (d.arc && tmp[1] ? 0 : I.fy);
+        return false;
+      }
+      return true; // the shot is gone; projectileHit plays the impact
+    }
+    // a free flight toward the target (tracking) or the point
+    if (I.tgt >= 0 && where(I.tgt, tmp)) { I.tx = tmp[0]; I.tz = tmp[2]; }
+    const vx = I.tx - I.cx, vz = I.tz - I.cz, l = Math.hypot(vx, vz), stepL = I.speed * dt;
+    if (l > 1e-5) { I.vx = vx / l; I.vz = vz / l; }
+    if (l <= stepL) { I.cx = I.tx; I.cz = I.tz; I.flown = I.dist; return true; }
+    I.cx += I.vx * stepL; I.cz += I.vz * stepL; I.flown += stepL;
+    const u = I.dist > 0 ? Math.min(1, I.flown / I.dist) : 1;
+    I.cy = heightAt(I.cx, I.cz) + I.fy + I.arc * 4 * u * (1 - u);
+    return false;
+  }
+
+  function update(dt, sink) {
+    pen.begin();
+    lightN = 0; decalN = 0;
+    shakeFn = sink && sink.shake;
+    for (let k = 0; k < insts.length; k++) {
+      const I = insts[k];
+      I.t += dt;
+      if (I.def.projectile && !I.done) {
+        if (flyStep(I, dt)) {
+          I.done = true;
+          if (I.proj < 0 && I.def.impact) play(I.def.impact, { x: I.cx, z: I.cz, team: I.team, rank: I.rank, target: I.tgt, source: I.src });
+          I.stopAt = I.t; // trails stop; held parts end
+        }
+      }
+      const parts = I.def.parts;
+      for (let j = 0; j < parts.length; j++) runPart(I, j, parts[j], dt, sink);
+    }
+    // retire finished instances
+    let w = 0;
+    for (let k = 0; k < insts.length; k++) {
+      const I = insts[k];
+      const life = I.def.projectile ? (I.done ? I.stopAt + 0.05 : Infinity) : Math.min(I.def.life, I.stopAt + (I.def.tail ?? 0.3));
+      if (I.t > life) { free.push(I); continue; }
+      insts[w++] = I;
+    }
+    insts.length = w;
+    void shakeFn;
+  }
+
+  return {
+    flying, held, pen, defs: def, play, find,
+    // End a playing effect early (channels, recall). Held parts and streams stop; bursts after it skip.
+    stop(h) { const I = find(h); if (I) I.stopAt = Math.min(I.stopAt, I.t); return !!I; },
+    stopWhere(fn) { for (const I of insts) if (fn(I)) I.stopAt = Math.min(I.stopAt, I.t); },
+    // End a shot instance that follows sim shot `projId`; -> the instance (for its impact) or null.
+    endShot(projId) { for (const I of insts) if (I.proj === projId && !I.done) { I.done = true; I.stopAt = I.t; return I; } return null; },
+    update,
+    clear() { for (const I of insts) free.push(I); insts.length = 0; flying.update(1e9); held.clear(); },
+    get active() { return insts.length; },
+    get particles() { return total(); },
+    get lights() { return lightN; },
+    get decals() { return decalN; },
+    setTexel(tw) { pen.setTexel(tw); },
+    left,
+  };
+}

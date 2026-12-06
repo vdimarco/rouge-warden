@@ -539,6 +539,34 @@ Left stick moves. Right stick aims the held ability. A attacks (auto-target), X,
 | `fx/index.js`, `fx/abilities/*.js`, `fx/common.js`, `fx/weather.js`, `fx/life.js`, `fx/deaths.js` | G6 | Effect data and players: ability FX from the locked strips, projectiles, hit sparks, deaths into shards, embers or spores, building collapse, weather, ambient life. |
 | `audio/index.js`, `audio/sfx.js`, `audio/songs.js`, `audio/beds.js`, `audio/events.js` | G7 | Patches, songs, beds and the map from sim and anim events to sounds. |
 
+### 8.1 R1 interfaces (GI, 2026-12-06)
+
+The contract between the game packages. GI made every file below as a stub before R1, so imports never fail. Owners replace the stubs and keep the exports. `qa/hollow-crown/contracts.mjs` lists each file's required exports; `node qa/hollow-crown/contracts.test.mjs` (node) and `node qa/hollow-crown/contracts.e2e.mjs` (browser) check them. Owners may add exports.
+
+**Ids** (kebab-case, used by every package): heroes `brannoc sela oriel mirrow gorrum wren`; abilities `<hero>.q|w|e|r`, traits `<hero>.trait`, item actives `<item>.use`; units `kilnguard sparkslinger bellows-ram barkling sporecaster geode-beetle thornback lampmoth cairnback pebbling mirefin cindermaw`; structures are the level prefab names `watch keep gate spire crownstone fountain shop`; items `mending-draught watcher-seed copper-knife quilted-vest wick-charm bramble-band roadwalker-boots cinderedge briarcoat moonlit-lens gale-striders heartwood-totem`; places `kilnreach mossvault old-causeway crownscar reedmarch silverrun crownfall ashfern-wood kilnmoor-ruins glowcap-hollow shardfen cinder-hollow wellstone-ford`. Teams: 0 Emberhold (south-west), 1 Veilwood (north-east); level team -1 (neutral) is sim team 2.
+
+**Content (G3, G1, G2a)**, all pure data, node-safe:
+- `content/index.js` re-exports every content file and adds `simContent() -> { abilities, statuses, kinds }` for `createSimContext`. `kinds` is built from the `kind` field of `HEROES`, `UNITS` and `STRUCTURES` (the `addKind` def: `{ mask, radius, mass, stats, abilities, projectile, aggro }`).
+- `heroes.js`: `HERO_IDS`, `HEROES[id] = { id, name, title, faction, role, kind, slots: { Q, W, E, R }, trait, light: { color, radius, flicker, pulse }, model, rig }`.
+- `abilities.js`: `ABILITIES`, `STATUSES` (engine/sim `loadAbilities` defs), `abilityInfo(id) -> { target, shape: 'line'|'cone'|'circle'|null, range, radius, width, angle }` for input, touch aim and cast previews.
+- `items.js`: `ITEM_IDS`, `ITEMS[id] = { id, name, kind, cost, from, stats, active, stack }`, `BUILDS[heroId]`, `START_ITEMS`. `units.js`: `UNIT_IDS`, `UNITS[id] = { id, faction, role, kind, empowered, model, rig }`. `structures.js`: `STRUCTURE_IDS`, `STRUCTURES[id] = { id, kind, tier, backdoor, models: { emberhold, veilwood } }`. `economy.js`: `ECONOMY` (gold, bounties, XP table, respawn, wave plan).
+- `scale.js` (G2a): `DISPLAY_HEIGHT[recipeId]` in tiles, `displayHeight(id)`.
+- `places.js` (G1): `PLACE_IDS`, `PLACES = [{ id, name, region, faction, signatureMood, lights }]`; `moods.js`: `MOODS[placeId][mood]` partial moods over `MOOD_TABLE`; `weather.js`: `WEATHER`, `LIFE`, `pickWeather(cycleIndex, rng)`; `palettes.js`: `PALETTES[placeId] = { colors, merged }`; `map/ardenmere.json`: the level (the stub is the engine sample level with a `stub` field).
+
+**Model recipes (G1, G2a, G2b, G2c).** `content/models/<group>/index.js` for `heroes`, `units`, `structures`, `props` exports `IDS` (ids GI expects) and `RECIPES[id]` (the recipe objects of section 4.1, one file each, imported by the index). GI builds each recipe with `buildRecipe` at load and draws a primitive stand-in for any id not in `RECIPES`. Model id for a unit: `HEROES[id].model`, `UNITS[id].model`, or `STRUCTURES[id].models[faction]`; team colors come from the recipe's `variants.team`.
+
+**Rules (G3).** `rules/index.js`: `createRules(ctx, content, { size, seed }) -> { setup(), spawnHero(heroId, team) -> id, step(), onBuy(id, itemId), onSell(id, slot), holdFast(team) -> { ok, reason }, winner() -> -1|0|1, state() -> { time, cycle, score, gold, boss, banners } }`. GI calls `setup()` after `createSimContext`, `step()` after each `stepSim`. Rules emit match events on `ctx.events`. `rules/hooks.js`: `installHooks(ctx)`, `HOOK_NAMES`.
+
+**Bots (G4).** `bots/index.js`: `DIFFICULTIES`, `createBots(ctx, content, { difficulty, skip }) -> { think(tick) -> commands[] }`. `skip` lists ids the bots leave alone (the player). Commands are the engine/sim command objects; GI queues them with `queueCommand`.
+
+**Match view model (GI).** Each frame GI builds one plain object `m` for the HUD: `{ time, cycle, mood, nextMoodIn, score, player: { id, hero, team, level, xp, xpNext, hp, hpMax, mana, manaMax, gold, alive, respawnIn, abilities: [{ id, key, rank, maxRank, cd, cdMax, mana, ready, canLevel }], items: [{ id, charges, cd, cdMax }], trait }, allies: [...], enemies: [...] (same hero fields plus seen), minimap: { units, structures, pings, boss, explored }, shop: { open, near, items }, scoreboard }`.
+
+**UI (G5).** `ui/index.js` re-exports: `drawHud(ui, layout, m)`, `drawMinimap(ui, rect, m) -> { look: [x, z] } | null`, `drawShop(ui, layout, m) -> { buy } | { sell } | { close } | null`, `drawScoreboard(ui, layout, m)`, `createBanners()` and `createFeed()` (each `{ push, draw(ui, layout, dt) }`), `touchLayoutFor(layout)` (for `createTouchControls`), and `SCREENS[id]` for `title side pick loading pause settings howto result`. A screen is `{ id, draw(ui, layout, s) -> action | null }` with `s = { app, params, t }`. Actions: `{ go, params }`, `{ back: true }`, `{ start: { side, hero, difficulty, size } }`, `{ resume: true }`, `{ quit: true }`, `{ setting: { key, value } }`. GI runs the state machine and does what the action says.
+
+**Effects (G6).** `fx/index.js`: `FX` (all effect data, section 4.6), `createFx({ rng, particles, reducedMotion }) -> { play(id, at) -> handle, onSimEvent(e), onAnimEvent(e), update(dt, sink), weather(id), clear() }`, `createWeather`, `createLife`. `particles` is the view's `createParticles`; `sink = { lights: [], decals: [], shake(px, s) }`, which GI passes to the renderer. Sim events are the `engine/sim/evpool.js` records (`cast`, `castStart`, `projectile`, `projectileHit`, `damaged`, `killed`, `zone`, `light`, ...) plus rule events; anim events are the view's `animEvents` records `{ tick, id, name, clip, t }`. Payloads are valid during the call only.
+
+**Audio (G7).** `audio/index.js`: `PATCHES`, `SONGS` (`{ instruments, songs, stings }` for `createMusic`), `BEDS` (for `createAmbience`), `createGameAudio(audio) -> { load(), onSimEvent(e), onAnimEvent(e), ui(id), setMood(name), setPlace(placeId), setFight(on), setScreen(id), stop() }`. `audio/events.js`: `SIM_SOUNDS`, `ANIM_SOUNDS`, `soundFor(event)`. Sound starts on the first gesture (engine/audio).
+
 ---
 
 ## 9. Dev server and paths

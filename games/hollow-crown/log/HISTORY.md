@@ -1682,3 +1682,374 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Workflow wf_4474b43c-fb1 finished: 36 agents, 0 errors. Engine packages E1 to E9 and EI are built, with two critic and fix rounds.
 - R0b critic scores: CR-code 6, CR-motion 5 (R0a 4), CR-perf 5. Style scores are in log/critic/R0b-CR-style.md.
 - Carried into R1: perf.e2e median 36 to 39 ms in SwiftShader (limit 33 ms). The composite is 30.6% of the summed passes (target 9.6%). The light pass is 20.1% (target 19.3%). Animators allocate 26 KB a frame (target 1 KB). GPU timers and real devices were not checked.
+
+## 2026-12-06 - GI game integrator, round R1 start: stubs and interfaces (game integrator)
+- Package: GI. Role: game integrator (owns everything EI owned).
+- Made:
+  - Stubs for every game module named in BUILD_PLAN G1 to G7 that did not exist (47 modules and the map), each with a header naming its owner and the agreed exports, so imports never fail. Owners replace them and keep the exports.
+    - Content (G3): `content/index.js` (re-exports all content, `simContent()` for `createSimContext`), `heroes.js`, `abilities.js` (`abilityInfo(id)`, the E9 request), `items.js`, `units.js`, `structures.js`, `economy.js`. The id lists (heroes, items, units, structures, places) are filled from the BIBLE; the data is empty.
+    - G2a `content/scale.js`. G1 `places.js`, `moods.js`, `weather.js`, `palettes.js`, `map/ardenmere.json` (the engine sample level, `id: 'ardenmere'`, with a `stub` field; it validates).
+    - Model indexes: `content/models/{heroes,units,structures,props}/index.js` with `IDS` and `RECIPES` (empty). GI draws stand-ins for ids missing from `RECIPES`.
+    - G3 `rules/index.js` (`createRules`, inert), `rules/hooks.js`. G4 `bots/index.js` (`createBots`, `think` returns no commands).
+    - G5 `ui/index.js`, `hud.js`, `minimap.js`, `shop.js`, `scoreboard.js`, `banners.js`, `feed.js`, `touch-layout.js` (uses the engine `touchLayout`), `ui/screens/{title,side,pick,loading,pause,settings,howto,result,index}.js`.
+    - G6 `fx/index.js`, `fx/abilities/index.js`, `common.js`, `deaths.js`, `weather.js`, `life.js`. G7 `audio/index.js`, `sfx.js`, `songs.js`, `beds.js`, `events.js`.
+  - ARCHITECTURE 8.1 "R1 interfaces": ids, teams, content shapes, how GI loads recipes, rules, bots, the match view model for the HUD, screens and their actions, fx, audio.
+  - Contract checks: `qa/hollow-crown/contracts.mjs` (required exports per file), `contracts.test.mjs` (node) and `contracts.e2e.mjs` (browser).
+  - API.md: the anim exports E5 added in R0b (`twoBoneQ`, `turnQ`, `MISS`, `TURN`, `clipSkate`); boot.e2e failed on them before.
+- Not stubbed (not imported by the game, or the owner's generator makes them): `tools/map.html`, `tools/map.js`, `games/hollow-crown/tools/map/*`, `design/anim/units-2.json`, the single recipe files and the per-hero `fx/abilities/*.js` (the indexes stand in). main.js does not import the stubs yet; the current title and testbed scenes are unchanged.
+- Files: public/hollow-crown/game/content/{index,heroes,abilities,items,units,structures,economy,scale,places,moods,weather,palettes}.js; public/hollow-crown/game/content/map/ardenmere.json; public/hollow-crown/game/content/models/{heroes,units,structures,props}/index.js; public/hollow-crown/game/rules/{index,hooks}.js; public/hollow-crown/game/bots/index.js; public/hollow-crown/game/ui/{index,hud,minimap,shop,scoreboard,banners,feed,touch-layout}.js; public/hollow-crown/game/ui/screens/{index,title,side,pick,loading,pause,settings,howto,result}.js; public/hollow-crown/game/fx/{index,common,deaths,weather,life}.js; public/hollow-crown/game/fx/abilities/index.js; public/hollow-crown/game/audio/{index,sfx,songs,beds,events}.js; public/hollow-crown/engine/API.md; games/hollow-crown/design/ARCHITECTURE.md (section 8.1); qa/hollow-crown/{contracts.mjs,contracts.test.mjs,contracts.e2e.mjs}.
+- Checks (server on 8765, headless Chromium with SwiftShader):
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed. 47 modules load in node with their exports; ids match the BIBLE roster; `simContent()` builds a sim context that steps 5 ticks; rules, bots, fx, audio and screens answer in the agreed shapes; the map parses and validates.
+  - `node qa/hollow-crown/contracts.e2e.mjs`: 3 passed, 0 failed. All 47 modules import in the page; the map is served and validates; the title still renders; no console errors.
+  - `node qa/hollow-crown/boot.e2e.mjs`: 11 passed, 0 failed (first run 10 of 11: API.md lacked the new anim exports; fixed).
+  - `node qa/hollow-crown/layout.e2e.mjs`: 13 passed, 0 failed.
+  - Not run: perf.e2e (nothing on the render path changed), match, style and input e2e (not written yet; later R1 work).
+- Open issues:
+  - The stubs are inert: no match runs yet. GI still has to wire `createSimContext`, rules, bots, recipes, fx, audio and the G5 screens into main.js (rest of R1).
+  - The palette tool names places by display name ("Kilnreach"); `PALETTES` is keyed by place id, so G1 maps the names when it writes `palettes.js`.
+- Requests:
+  - All G packages: keep the exports in `qa/hollow-crown/contracts.mjs` (ARCHITECTURE 8.1) and run `node qa/hollow-crown/contracts.test.mjs` before you finish. Ask GI for a contract change in your HISTORY entry.
+  - G1: replace `map/ardenmere.json` (keep `id: 'ardenmere'`, drop the `stub` field) and give structure entities the prefab names in `STRUCTURE_IDS`.
+  - G2a, G2b, G2c, G1: add each recipe to `RECIPES` in your group's `models/<group>/index.js`; `IDS` lists the ids GI looks up.
+  - G3: `abilityInfo(id)` feeds touch aim and cast previews (E9 request).
+
+## 2026-12-06 - G3 rules and content data, round R1 (rules and content data designer)
+- Package: G3. Role: rules and content data designer.
+- Made:
+  - Content data from BIBLE 4 to 7, 14 and 16: six heroes (stats, growth, slots, traits, lights, colors), the 24 abilities and 6 traits as engine ability data, 47 statuses, the 12 items (recipes, stacks, actives), creeps, camp monsters, Mirefin, Cindermaw (spit, quake, maul), the structures and the BIBLE 8.2 layout, and the economy (gold, XP table, bounties, respawn, waves, timers, vision). `abilityInfo(id)` gives shape facts for touch aim and cast previews.
+  - `rules/hooks.js`: kit code that data cannot say (Banked Heat, Wickstorm bolts, Lens Beam heal, Overgrowth regen, Elder Rising size and cleave, Quick Step bonus, Heavy Frame, Warm Breath, Night-born, Deep Roots, Resonance, Candlehat and Lampsnuffer vision, Moth Flit night numbers).
+  - `rules/index.js`: `createRules(ctx, content)` with `setup`, `spawnHero`, `step`, `onBuy`, `onSell`, `holdFast`, `winner`, `state`, plus `learn`, `autoLearn`, `itemCommand`, `heroInfo`, `surrender`, `setTime`. It runs waves and scaling, empowered creeps, tower order, backdoor guard, tower ramp, Hold Fast, camps (spawn, respawn, leash, Thornback charge, Cairnback slam, Lampmoth drift), Mirefin and Swiftwater, Cindermaw (lair leash, heal, spit, quake, enrage, Regent's Ember, Second Wick), bounties, assists, denies, XP and levels, respawn, fountains, the shop, day and night with vision, the finishing rule, the hard stop and surrender. Structures come from the level; any missing (spires, fountains, shops, ford) come from the BIBLE 8.2 layout.
+  - Checks: `qa/hollow-crown/kits.test.mjs` (31 checks: the BIBLE rows as a table compared with the data, then a scenario per ability at ranks 1 to 3 and one per trait) and `qa/hollow-crown/rules.test.mjs` (18 checks on the Ardenmere level).
+- Files: public/hollow-crown/game/content/{index,heroes,abilities,items,units,structures,economy}.js; public/hollow-crown/game/rules/{index,hooks}.js; qa/hollow-crown/{kits,rules}.test.mjs.
+- Checks:
+  - `node qa/hollow-crown/kits.test.mjs`: 31/31 passed.
+  - `node qa/hollow-crown/rules.test.mjs`: 18/18 passed.
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - `node qa/hollow-crown/ability.test.mjs`: 8/8 passed (regression).
+  - `node qa/hollow-crown/sim.test.mjs`: 27/27 passed (regression).
+  - Not run: browser checks (G3 has no page code; the game page does not run the rules yet).
+- Open issues:
+  - Readings where the BIBLE is open: no wave lands exactly on 3:00, so the first siege comes with the 9th wave (3:35), then every 3rd; night is 2:30 to 5:00 of each cycle with vision blended over dawn (0:00 to 0:30) and dusk (2:30 to 3:00), so a match starts at dawn with night vision rising to 13; Furnace Drop stuns 1.0 s; Cindermaw's Maul cone runs 4.5 from its centre (2.5 past its 2 tile body); Spire gold pays like a Gate (150 each); creep regen and hero regen come from research/gameplay.md 5.
+  - Zone effects (Flare, burning ground, Prism Dome) first pulse one `every` after the cast (Flare marks after 0.5 s); the engine has no "pulse at once" option.
+  - Rule events emitted in `step()` arrive with the next `stepSim` flush (one tick later).
+  - No balance pass yet: numbers are the BIBLE's; bot matches (G4) will show if waves, towers and camps feel right.
+- Requests:
+  - GI: after `createSimContext({ level, content: simContent() })`, call `rules.setup()`, `rules.spawnHero(heroId, team)` for each player, and `rules.step()` after every `stepSim`. Lane creeps take a `lane` order on flow field `team * 4 + lane` (lane = index in `level.lanes`) when `ctx.flow` is set; please build those fields (team 0 walks the lane points forward, team 1 backward). Without `ctx.flow` they walk the lane points with attack-move. Item use: queue `rules.itemCommand(id, invSlot, aim)`; skill points: `rules.learn(id, slot)`.
+  - G1: add structure entities for `spire`, `fountain` and `shop` and a `mirefin` (or `ford`) entity at Wellstone Ford; until then the rules use the BIBLE 8.2 layout. Keep `camp_small`, `camp_medium`, `camp_large` and `boss_lair`.
+  - G4: bots can use `rules.learn`/`autoLearn`, `rules.onBuy` with `BUILDS`, `rules.holdFast(team)`, `rules.heroInfo(id)` and `rules.state()`.
+  - G5: `rules.state()` gives time, cycle, score, structures (with `protected` and `backdoor`), camps, boss, guardian, Hold Fast cooldowns, banners, fountains, shops and per-hero info (items with cooldowns, K/D/A, last hits, denies, damage, healing).
+  - E7: an option for a zone to pulse at once when it spawns; a `dot` flag on the damage op (Banked Heat counts damage over time once a tick by a tick check).
+
+## 2026-12-06 - G1 map and places, round R1 (map and places builder)
+- Package: G1. Role: map and places builder.
+- Made:
+  - The Ardenmere map from BIBLE 8 as data (`tools/map/layout.mjs`) and a generator (`tools/map/build-map.mjs`, `--check` only validates). It paints the north half and copies it through the point mirror: three lanes (`old-causeway` width 7, `crownscar` width 8, `reedmarch` width 7), base plateaus with rims and ramps, the Silverrun, the Cinder Hollow and Wellstone Ford bowls, Crownfall with the ring and its two legs, the four jungles with their paths and camps, brush, and the four secret paths (`secrets` list). It writes height, material, walk, region and brush layers, 90 lights, 2086 props, structure entities (prefab names from `STRUCTURE_IDS`), camps (`camp-small`, `camp-medium`, `camp-large`), `cindermaw` and `mirefin`, and `zones` (lair, ford, crownfall). It runs `validate` and exits 1 on errors. `ardenmere.json` is 212 KB.
+  - The 13 places (`places.js`), their moods (`moods.js`), weather and ambient life (`weather.js`).
+  - Place palettes (`tools/map/palettes.mjs` writes `palettes.js`): at most 48 colors and 12 ramps per place, built with E4's `palette/build.mjs` (parseBible, trim). Glow colors of lamps and fire are kept, and the 4 UI colors get one `ui` ramp, so halos and pools stay in warm ramps.
+  - 34 prop recipes in `content/models/props/` (trees, rocks, ruins, bridges, the crown ring, lamps, braziers, crystals and more) with `index.js` (`RECIPES`, `IDS`). All pass `validateRecipe`.
+  - `content/map/scene.js`: `buildMapScene(level, {recipes, buildRecipe})` makes terrain chunks, the river, prop instance groups, renderer lights, a 128x128 place map and `heightAt`; `toSceneView(scene)` feeds `createSceneView.load`.
+  - The map viewer `tools/map.html` and `tools/map.js` (culls chunks, props and lights to the camera; `?test` gives `window.__map`).
+  - Checks: `qa/hollow-crown/map.test.mjs` (node) and `qa/hollow-crown/places.e2e.mjs` (browser). Shots in `games/hollow-crown/log/shots/g1/` (13 place shots, 4 mood shots of A-01).
+- Files: public/hollow-crown/game/content/{places,moods,weather,palettes}.js; public/hollow-crown/game/content/map/{ardenmere.json,scene.js}; public/hollow-crown/game/content/models/props/{index,_palette}.js and 34 recipe files; public/hollow-crown/tools/{map.html,map.js}; games/hollow-crown/tools/map/{layout,build-map,palettes}.mjs; qa/hollow-crown/{map.test.mjs,places.e2e.mjs}; games/hollow-crown/log/shots/g1/*.png.
+- Checks (server on 8765, headless Chromium with SwiftShader):
+  - `node games/hollow-crown/tools/map/build-map.mjs --check`: level validates, 0 errors.
+  - `node qa/hollow-crown/map.test.mjs`: 8/8 passed. Mirror symmetry, bases reachable, lane lengths (old-causeway 183.6, crownscar 130.1, reedmarch 183.6), jungle openings (2 per neighbor lane, 1 to the river), secrets, places and regions, palettes (48 colors, 11 or 12 ramps), props validate.
+  - `node qa/hollow-crown/places.e2e.mjs`: 6 passed, 0 failed. 13 place shots and 4 mood shots; colors with the place palette 16 to 39 per place, all in palette; light pools 358 rays, median 3, 60% with 3 or 4 shades; fly-over 100 spots, worst 88 draws, at most 229k triangles; no page errors.
+  - Regression: `contracts.test.mjs` 6/6, `contracts.e2e.mjs` 3/3, `level.test.mjs` 8/8, `mesh.test.mjs` 22/22, `light.test.mjs` 11/11, `rules.test.mjs` 18/18.
+- Open issues:
+  - The color check uses one palette over the whole frame. Shots with the real place map mix the palettes of the places in view: Crownfall 51 colors, Cinder Hollow 49, the mood shots up to 63.
+  - `palettes.js` is not exactly E4's tool output: lamp and fire glow colors are added and the UI colors kept.
+  - The shots look rough; night places are very dark between lights. Silverrun (13 rays, median 2) and Glowcap Hollow (median 2) have weak pools; Crownscar shows only 3 rays.
+- Requests:
+  - G3: the level uses lane ids `old-causeway`, `crownscar`, `reedmarch` (G3 LAYOUT says `causeway`); camp prefabs `camp-small`, `camp-medium`, `camp-large` (G3 keeps `camp_small` and so on), boss prefabs `cindermaw` and `mirefin`; read `zones` (ford radius 4 matches G3) and `secrets`. Please match the names or tell G1 which to use.
+  - GI: draw the map with `content/map/scene.js` (`buildMapScene`, `toSceneView`) and set `renderer.setPalette({ places: paletteSet(), placeMap: scene.placeMap })`.
+  - E4: the palette tool should keep light glow colors and UI colors when it trims a place palette (G1 adds them in `tools/map/palettes.mjs` for now).
+  - G6: weather and life are data in `content/weather.js` (`WEATHER`, `LIFE`, `pickWeather`).
+
+## 2026-12-06 - G2a hero models, round R1 (hero modeler)
+- Package: G2a. Role: hero modeler.
+- Made:
+  - Six hero recipes, one file each, in `content/models/heroes/` (`index.js` gives `IDS` and `RECIPES`). Each one rides its pose-table rig, carries its personal light from BIBLE 4 as a stepped pool (3 or 4 steps), has sockets for fx (kiln mouth, candle, bead, eye-spots, fists, shards, tips) and team ring variants.
+    - Brannoc: kiln on the back with a chimney glow, shovel on the weapon bone (from the E4 proof, legs split per bone).
+    - Sela: stovepipe hat with a lit candle (hat bone), crimson coat with a flaring back skirt and front flaps, scarf, lantern crossbow (stock, brass bow, string, bolt) with the lantern on its own pendulum bone.
+    - Oriel: bald head, white beard, brass goggles up on the forehead, leather jerkin, apron on its bone, bracers, blowpipe with a glowing amber bead.
+    - Mirrow: hood with teal eyes, fur collar, folded wings like a cloak with an eye-spot on the back of each, feathery antennae, dark arms and hooked pale claws (right claw on the weapon bone).
+    - Gorrum: knuckle stance, huge arms set wide on grey stone fists, short legs, a mounded moss mantle, small head held high with a moss cap and antler twigs, teal cracks.
+    - Wren: bell robe to the ground with no feet, open coat over the white robe, capelet and hood, a staff with a two-prong crystal fork and bead, three cyan shards on the halo bone (each with its own light).
+  - `content/scale.js`: `DISPLAY_HEIGHT` per hero (fitted so each hero stands 20 to 24 low-res px in the idle pose) and `displayHeight(id)`.
+  - Shapes were fitted on silhouette IoU against the locked sheets with a scratch coordinate search (camera yaw and pitch of each sheet view are fitted too and kept in `ref.yaw` / `ref.pitch`). Wren's closeup stands on busy paving, so its outline is a hand-traced polygon (`ref.shapes`, sheet px).
+  - `qa/hollow-crown/heroes-models.e2e.mjs`: recipes, pivots, lights, scale (node); joint gaps over every pose step of every clip (node); IoU, palette fit, outline and game-camera height and signature with the model viewer's own code from `tools/model.js` (browser). It writes the view and game shots and `metrics.json` to `games/hollow-crown/log/shots/g2a/`.
+- Files: public/hollow-crown/game/content/models/heroes/{index,brannoc,sela,oriel,mirrow,gorrum,wren}.js; public/hollow-crown/game/content/scale.js; qa/hollow-crown/heroes-models.e2e.mjs; games/hollow-crown/log/shots/g2a/*.png and metrics.json.
+- Checks (server on 8765; headless Chromium with SwiftShader):
+  - `node qa/hollow-crown/heroes-models.e2e.mjs` (full run, all six): 5 failed, the rest passed.
+    - Passed: six recipes in `RECIPES`; all six pass `validateRecipe`; every pose-table joint has parts or is a listed pivot; every personal light matches BIBLE 4 (color, radius, Wren x3) with 3 or 4 steps; `scale.js` matches each recipe.
+    - Joint gaps over every pose step of every clip (limit 1 low-res px): Brannoc 0.00, Sela 0.78, Oriel 0.61, Mirrow 0.88, Gorrum 0.86. FAIL Wren 4.75 (staff vs right hand, castQ; idle 2.43).
+    - IoU on locked sheets: Brannoc 0.804 / 0.852 / 0.804 / 0.845 (front, 3/4, side, back), pass. Gorrum 0.821 / 0.803 / 0.831, pass. Wren closeup front 0.838 (pass 0.75). FAIL Mirrow 3/4 0.719 and side 0.683 (front 0.809, back 0.838 pass).
+    - Unlocked sheets, reported only: Sela 0.574 / 0.496 / 0.427 / 0.564, Oriel 0.519 / 0.485 / 0.546 / 0.542. Palette fit 96.5% to 100% in every view of every hero; outline 100%.
+    - Game camera height (idle pose): Brannoc 22, Sela 22, Oriel 21, Mirrow 24, Gorrum 20, Wren 22 px, all inside 20 to 24.
+    - Game camera signature (largest non-outline cluster): Brannoc 0.012, Sela 0.024 (vs BIBLE coat), Mirrow 0.070, Wren 0.005, pass. FAIL Oriel 0.082 (vs BIBLE leather), FAIL Gorrum 0.385.
+    - No page errors. Triangles 1456 (Wren) to 3908 (Gorrum), under the 6000 hero budget.
+  - `node games/hollow-crown/tools/model/compare.mjs heroes`: not run as the done-when names it. It stops with "no recipe \"heroes\"" (compare.mjs takes `proof`, `all` or one id and reads a `models/index.json` that does not exist). The same measures (viewer code from `tools/model.js`) run inside `heroes-models.e2e.mjs`.
+  - Anim viewer: not checked by eye (the anim viewer shows the stick rig, not a recipe). Every clip was stepped on the real model in node by the joint-gap check above.
+  - Critic signature shapes: not run (critic review). Built: Brannoc kiln and shovel; Sela candle hat and lantern crossbow; Oriel goggles up and blowpipe bead; Mirrow wing eye-spots and claws; Gorrum knuckle stance and stone fists; Wren bell robe with no feet, two-prong staff, three shards.
+  - Regression: `node qa/hollow-crown/contracts.test.mjs` 6/6, `node qa/hollow-crown/contracts.e2e.mjs` 3/3.
+- Open issues:
+  - Mirrow misses IoU 0.80 on two views: three-quarter 0.72 and side 0.68 (front 0.81, back 0.84). The sheet's side view is turned toward the viewer (fitted yaw 57); a rigid lathe wing cannot match both the cloak front and the leaf-shaped side. A wing made from a swept or extruded leaf (one per side) is the next try.
+  - Gorrum's game-camera signature fails (0.39): from the 50 degree camera the moss mantle is the largest color, while the sheet's largest non-outline color is the dark bark. Per-view signatures are also off (our bark renders lighter than the painted sheet). Oriel's game signature is 0.082 against the BIBLE leather (the dark apron cluster wins by a little).
+  - Wren's staff leaves the right hand in clips (largest gap 4.75 px, castQ). The rig has no `grips` for Wren, so no IK holds the hand on the staff, and the rig's grip line (x -0.17) is inside the body edge while the closeup holds the staff at x -0.35. The model follows the closeup.
+  - Per-view signature colors are reported, not enforced: studio light differs per view and the painted sheets carry their own shading. The check enforces the game-camera signature (BUILD_PLAN wording).
+  - Sela's and Oriel's sheets are not locked: their IoU (0.43 to 0.57) is reported only; their crops include the ground shadow and glow halos. The critic reviews both against BIBLE 4.2 and 4.3.
+  - Personal-light pools are checked as data (color, radius, steps 3 or 4); the stepped pool on the ground is not measured in a frame here.
+  - Gorrum's head, arms and Wren's staff sit further out than their rig joints (where the sheets draw them), so big rotations swing them a little wider than the rig planned.
+- Requests:
+  - E4: `compare.mjs heroes` cannot run: compare.mjs takes only `proof`, `all` or one recipe id and reads `game/content/models/index.json`, which does not exist. Please add groups (`heroes`) that read `models/heroes/index.js`, and support `ref.hide` (parts hidden in the reference views), `ref.clip` (measure in a clip pose), `ref.shapes` (traced reference outline) and `ref.locked: false` in the model viewer and compare. Also: the ARCHITECTURE 4.5 signature says "non-outline"; `signatureColor` counts the outline ring (the G2a check erodes it first).
+  - E5: show the built recipe model in the anim viewer (the clips were checked on the real model in node, not seen in the viewer).
+  - Animator (heroes-2 pose table): give Wren `grips` (handR at the staff origin, handL 0.25 above) and move the weapon origin out to about x -0.35 so the hand holds the staff where the closeup draws it.
+  - GI: use `RECIPES` from `content/models/heroes/index.js` and `DISPLAY_HEIGHT` from `content/scale.js` (scale = DISPLAY_HEIGHT[id] / recipe.height) in place of the stub heights.
+
+## 2026-12-06 G2b creep, monster and boss models (round R1)
+- Package: G2b. Role: model builder for creeps, camp monsters and the boss.
+- What I made:
+  - Twelve unit recipes in `content/models/units/` (shared helpers in `parts.js`, list in `index.js` as `RECIPES`): Kilnguard, Sparkslinger, Bellows Ram, Barkling, Sporecaster, Geode Beetle, Thornback, Lampmoth, Cairnback, Pebbling, Mirefin, Cindermaw.
+  - An empowered variant for each creep:
+    - Kilnguard: brass shield and flame crest.
+    - Sparkslinger: two slings.
+    - Bellows Ram: twin chimneys.
+    - Barkling: crystal-tipped arm.
+    - Sporecaster: double cap and brighter spores.
+    - Geode Beetle: two geodes.
+  - Critic notes built and checked in the e2e:
+    - The Kilnguard emblem is one broken ring.
+    - Sporecaster has lilac `#c8b0ff` spots, a `#b07aff` spore light, no halo parts and a shadowed face.
+    - Cindermaw has a single curved crescent crown shard (one sweep).
+  - `design/anim/units-2.json`: the pose table for the neutrals and Mirefin (7 units, 29 clips), written by `tools/anim/units2_poses.py`. sync.mjs copies it to `game/content/anim/`.
+  - `qa/hollow-crown/units-models.e2e.mjs` covers:
+    - recipes, rig match, pivots, stepped lights and empowered variants;
+    - joint gaps over every pose step of every clip;
+    - IoU, palette fit, signature and outline against the sheets, measured with the viewer code;
+    - game-camera size.
+    - It writes shots and `metrics.json` to `log/shots/g2b/`.
+  - Shapes, yaw, pitch and the ref poses were fitted per view with scratch sweeps. The ref-mask flood tolerance is per recipe (`ref.tol`): 45 for grey bodies, which a higher tolerance floods away.
+  - Lighting choices:
+    - Lampmoth's light sits on a belly socket with intensity 0.5.
+    - Mirefin's light sits in front of the lantern (socket `glow`) with intensity 0.3, so it lights the ground more than the eel.
+    - Lit tones were added to palettes where the light tints the body (Kilnguard, Sporecaster, Cindermaw, Mirefin).
+- Files:
+  - public/hollow-crown/game/content/models/units/{index,parts,kilnguard,sparkslinger,bellows-ram,barkling,sporecaster,geode-beetle,thornback,lampmoth,cairnback,pebbling,mirefin,cindermaw}.js
+  - games/hollow-crown/tools/anim/units2_poses.py
+  - games/hollow-crown/design/anim/units-2.json, and its synced copy public/hollow-crown/game/content/anim/units-2.json (index.json updated by sync)
+  - qa/hollow-crown/units-models.e2e.mjs
+  - games/hollow-crown/log/shots/g2b/*.png and metrics.json (3.4 MB in total, no file over 1.5 MB)
+- Checks (server on 8765; headless Chromium with SwiftShader):
+  - `node qa/hollow-crown/units-models.e2e.mjs` (full run): 160 ok, 4 failed. All four failures are Mirefin IoU.
+    - IoU on locked sheets passes 0.80 for 8 of 9 units. Front / three-quarter / side / back:
+      - Sparkslinger 0.803 / 0.805 / 0.812 / 0.811
+      - Bellows Ram 0.833 / 0.836 / 0.832 / 0.859
+      - Barkling 0.845 / 0.855 / 0.814 / 0.823
+      - Geode Beetle 0.804 / 0.801 / 0.807 / 0.805
+      - Thornback 0.802 / 0.810 / 0.809 / 0.824
+      - Lampmoth 0.825 / 0.834 / 0.808 / 0.806
+      - Cairnback 0.836 / 0.868 / 0.823 / 0.829
+      - Pebbling 0.809 / 0.844 / 0.832 / 0.844
+      - FAIL Mirefin 0.771 / 0.661 / 0.662 / 0.640
+    - Unlocked sheets, reported only (fit and height checked): Kilnguard 0.73 to 0.79, Sporecaster 0.63 to 0.75, Cindermaw 0.50 to 0.64.
+    - Palette fit is 93% to 100% in every view of every unit. Mirefin was 87% on the front in the full run and is 92% after its last palette change; that was checked with `ONLY=mirefin`.
+    - Game-camera size:
+      - Creeps are 12 to 13 px: Kilnguard 13, Sparkslinger 13, Barkling 13, Sporecaster 13, Pebbling 12.
+      - Siege units and camp monsters are 20 to 25 px: Bellows Ram 22, Geode Beetle 22, Thornback 24, Lampmoth 20, Cairnback 20, Mirefin 25.
+      - Cindermaw is 60 px long from the side.
+      - Empowered variants keep the same heights.
+    - Largest joint gap over every pose step is 0.87 px (Barkling), under the 1 px limit.
+    - Triangles run from 1102 (Mirefin) to 2408 (Cindermaw).
+  - `ONLY=mirefin node qa/hollow-crown/units-models.e2e.mjs` after the final palette change: 4 failed (Mirefin IoU, as above), everything else ok.
+  - `python3 -B games/hollow-crown/tools/anim/check_anim.py games/hollow-crown/design/anim/units-2.json`: 7 units, 29 clips, OK.
+  - `node games/hollow-crown/tools/anim/sync.mjs`: synced 4 tables including units-2.json.
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - `node qa/hollow-crown/mesh.test.mjs`: 22 passed, 0 failed.
+  - `node qa/hollow-crown/anim.test.mjs`: 36/37. FAIL "unwarped hit or release at 35% of the BIBLE interval": the attack intervals for the units-2 neutrals are not in the test's INTERVAL table (owned by E5; see Requests).
+  - `node games/hollow-crown/tools/model/compare.mjs units`: not run as named. It stops with `no recipe "units"`: compare.mjs takes one id, `proof` or `all`, and reads a `models/index.json` that does not exist. The same measures run inside `units-models.e2e.mjs`, with the viewer's code.
+- Open issues:
+  - Mirefin misses IoU 0.80 on all four views (0.64 to 0.77), and its back signature is 0.115 (`#9faaae` vs `#8c939c`).
+    - The sheet's eel is a thin S curve with a flat coil. Round sweep tubes cannot match its outline in every view at once. Sweeps of body thickness and head size did not get above 0.78 on any view.
+    - The next try is a flattened, ribbon-like body cross-section and a per-view pose for the coil.
+  - The anim.test INTERVAL failure above (data request to E5).
+  - The Kilnguard, Sporecaster and Cindermaw sheets are not locked, so their IoU is reported only. The critic should review them by eye.
+- Requests:
+  - E5: add INTERVAL entries to `qa/hollow-crown/anim.test.mjs` for the units-2 clips: kilnguard 1.0, sporecaster 1.2, geode-beetle 2.5, lampmoth 1.4, cairnback 1.8, pebbling 1.0, mirefin 1.5 (seconds).
+  - E4, in compare.mjs and the model viewer:
+    - add groups (`units` reads `models/units/index.js`) or a `models/index.json`;
+    - support `ref.tol`, `ref.mirror` (true or a list of views), `ref.pose`, `ref.poses` (per view) and `ref.locked: false`.
+  - G2a: add the units' display heights to `content/scale.js` (each recipe carries `displayHeight`).
+  - G3: the neutral rigs and attack intervals in units-2 should match the BIBLE camp data (kilnguard to mirefin as listed above).
+  - GI:
+    - read `RECIPES` from `content/models/units/index.js`;
+    - scale empowered lights with the variant;
+    - recipes with no sockets need `createRig` to accept an empty socket list.
+
+## 2026-12-06 G2c structure models (round R1)
+- Date: 2026-12-06. Package: G2c. Role: structure model builder.
+- What was made:
+  - 14 structure recipes in `public/hollow-crown/game/content/models/structures/`, one per file. Their ids are G3's model names (`STRUCTURES[id].models[faction]`, for example `watch-emberhold`), so GI finds them from `content/structures.js`.
+    - Emberhold: Watch, Keep, Spire (brick towers with a brazier lantern), Gate (a kiln-house whose arch runs through the building along the lane), Hearthstone (amber shard in a brass cage), Hearth Pool fountain, Tinker's Wagon shop.
+    - Veilwood: Watch and Keep (living trees with 1 and 2 pulsing teal pods), Spire (teal crystal obelisk wound with roots), Gate (root arch over a paved road with 3 violet pod lanterns and a banner), Bloomstone (leaning shard lifted about one tile by a root cradle), Dew Basin fountain, Seedtrader's Stump shop with the beetle keeper.
+  - Every recipe has `stages` 66, 33 and 0 (each changes the mesh; the two Crownstones have four distinct looks fitted to the stage sheets), a `variants.holdFast` shell (glass ribs for Emberhold, bark ribs for Veilwood), and stepped lights (3 or 4 steps).
+  - `index.js` exports `IDS`, `RECIPES`, `STAGES`, `STAGE_LIGHT`, `stageFor(hp, hpMax)` and `structureLights(recipe, built, { stage, t, nightness }, out)`:
+    - it dims the recipe lights per stage (100%, 75%, 50%, out at 0);
+    - it adds the Emberhold towers' brazier beam (`recipe.beam`): 3 ground pools on a line that turns once every 12 to 14 s, shown only when nightness is over 0.5;
+    - it reuses its output objects, so there is no garbage per frame.
+  - New recipe fields: `beam` (towers), `passage { w, h }` (Gates: the lane opening, kept clear of triangles) and the sockets `arch`, `archBack`, `spawn` (Gates), `pod*` (Veilwood pods), `core` (Crownstones), `shot` (towers).
+  - `_common.js` holds the palettes, materials, `shellParts`, `widen` and the arch shapes. `_veil.js` holds the Veilwood tree parts (roots, branches, leaf clumps, pods, veins). `VEIL_PALETTE` adds the shared ramps of BIBLE 10.1.
+  - The fountain and shop recipes of Veilwood (and the fountain of Emberhold) are built by a `make(o)` factory with fitted defaults, so a fit can vary their shape numbers.
+  - `qa/hollow-crown/structures-models.e2e.mjs`:
+    - node part: the recipe set, validation and the 12k budget, stages, Hold Fast, stepped and dimming lights, the Crownstone main lights, beam at night only, pods and pulses, the Bloomstone lift, and the Gate passage;
+    - browser part: silhouette IoU, palette fit and outline against each sheet view (keep and ignore areas leave out ground light pools, paving and soldiers), height in the game camera, and the Hearthstone pool rings.
+    - It writes the pictures and `metrics.json` to `log/shots/g2c/`.
+- Files:
+  - `public/hollow-crown/game/content/models/structures/` (`_common.js`, `_veil.js`, `index.js`, and the 14 recipe files `watch-`, `keep-`, `gate-`, `spire-`, `crownstone-`, `fountain-`, `shop-` with `emberhold` or `veilwood`)
+  - `qa/hollow-crown/structures-models.e2e.mjs`
+  - `games/hollow-crown/log/shots/g2c/` (check output, 2.0 MB in all, no file over 1.5 MB)
+- Checks:
+  - `node qa/hollow-crown/structures-models.e2e.mjs`: 116 ok, 0 failed ("all passed").
+    - Locked sheets, IoU (pass 0.85):
+      - Watch 0.873, Keep 0.878, Gate 0.853, Spire 0.894
+      - Hearthstone 0.881 (stage 66 0.879, stage 33 0.868, dead 0.873)
+      - Hearth Pool 0.862, Tinker's Wagon 0.866
+      - Dew Basin 0.856, Seedtrader's Stump 0.852 (the beetle stands apart and is left out of the mask on both sides)
+    - Unlocked Veilwood sheets, IoU reported only: Watch 0.66, Keep 0.54, Gate 0.50, Spire 0.76, Bloomstone 0.62 (stages 0.55, 0.65 and 0.13 for the dead stage, where the sheet's glow pool fills the mask).
+    - Palette fit is 90.6% to 100%. Outline is 100% in every view.
+    - Game camera: Watches 66 and 68 px, Keeps 67 and 69 px, Spires 66 and 66 px, Crownstones 90 and 90 px.
+    - Hearthstone pool: 4 steps in the data, and 4 rings on every ray in our render. The painted bands of emb-heart count 3 to 7 (median 6); the soft edges add bands, so this count is reported only.
+    - Beam: 0 pools by day and at dusk, 3 at night, and a 90 degree turn in a quarter period. Veilwood pods pulse: the Watch has 1, the Keep 2. The Bloomstone shard is lifted 1.34 tiles. Both Gate passages are clear (0 triangles).
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - `node qa/hollow-crown/contracts.e2e.mjs`: 3 passed, 0 failed.
+  - `node qa/hollow-crown/mesh.test.mjs`: 22 passed, 0 failed.
+  - `node games/hollow-crown/tools/model/compare.mjs structures`: not run as named. It stops with `no recipe "structures"`, because compare.mjs takes one id, `proof` or `all` and reads a `models/index.json` that does not exist (a single id such as `watch-emberhold` stops the same way). The same measures (`objectMask`, `silhouetteIoU`, `paletteFit`, `outlineShare` from `tools/model.js`) run inside `structures-models.e2e.mjs`.
+  - The beam and the pod pulse were checked as data from `structureLights` and the recipes. They were not seen in a running match, because GI has not drawn the structures yet.
+- Open issues:
+  - The compare.mjs check could not run (see Requests to E4).
+  - The Veilwood towers, Gate and Bloomstone sheets are not locked. Their low IoU comes from the airy tree crowns and the large glow pools in the sheets. The critic should judge them by eye. The Bloomstone dead-stage mask (0.13) is not a useful measure.
+  - Five locked views pass with a thin margin (0.85 to 0.86): Emberhold Gate, Dew Basin, Seedtrader's Stump, Hearth Pool and Tinker's Wagon.
+  - The NOTES gaps are followed:
+    - the Emberhold Gate is built with the arch through the building along the lane;
+    - the Bloomstone is lifted;
+    - the fountains use BIBLE sizes (radius 3 tiles).
+- Requests:
+  - GI:
+    - use `IDS` and `RECIPES` from `content/models/structures/index.js`. The ids are G3's model names; the earlier stub used `emberhold-watch`.
+    - draw each building with `structureLights(recipe, built, { stage: stageFor(hp, hpMax), t, nightness })`.
+    - build the stage meshes with `buildRecipe(recipe, { stage })`, and show `variants.holdFast` while Hold Fast is on.
+    - spawn units at the Gate `spawn` socket and walk them through `passage`; fire tower shots from the `shot` socket.
+  - E4:
+    - add a `structures` group to compare.mjs (read `models/structures/index.js`), or a `models/index.json`;
+    - support `ref.locked: false`, per-view `keep` / `ignore` / `yaw` / `pitch` / `bg`, and `ref.stageViews`;
+    - document the new recipe fields `beam` and `passage` in ARCHITECTURE 4.1.
+  - G6: the emitters use the fx names `emberSpark`, `smokeSquare` and `sporeSquare`.
+  - Lead / style critic: `VEIL_PALETTE` now adds the BIBLE 10.1 shared ramps. The Seedtrader's Stump is drawn in the bark ramp (`#3a2a20`, `#2a1d1c`), darker than the sheet's red-brown, because the Veilwood key has no brighter brown.
+
+## 2026-12-06 G4 bots (round R1, bot designer)
+- Made: bots for lanes, the jungle, the boss and fights at Easy, Normal and Hard, and a headless match runner.
+  - `bots/index.js` has `createBots(ctx, content, { difficulty, skip, rules, team })` and exports `DIFFICULTIES`, `KNOBS`, `SKILLS` and `KITS`. A team layer runs once a second. It picks lane roles, finds the creep front per lane and the next enemy building, and sets the team goal: defend, Hold Fast, boss, push or gank. It also pays the passive gold bonus (-20%, 0, +15%).
+  - `bots/brain.js` is one IAUS brain per hero (engine/ai `scoreOptions`) with four options: retreat, home, fight and objective. A bot sees enemy heroes only after a reaction delay. It predicts last hits and denies, harasses, keeps out of tower range unless its creeps tank, and follows the dive rule. It uses items. It does not re-order during a cast point or a channel. A chase that stalls against a wall becomes a pathed move.
+  - `bots/kits.js` has a cast rule per ability for each of the six heroes, by mode (fight, retreat, farm, jungle). Brannoc swings when Banked Heat is full.
+  - `bots/shop.js` buys BUILDS in order: whole items when the gold covers the rest, otherwise the next part. It sells the draught for room. It spends skill points R first, then one point in each basic, then the main order.
+  - `bots/knobs.js` holds the knobs per difficulty (research/gameplay.md 4.12): think rate, reaction, last-hit success, aim, gank, group, boss, gold, fight ratio, retreat health, Hold Fast and cast chance.
+  - `bots/map.js` holds lane geometry: projection, points along a lane and progress from each base.
+  - `bots/headless.js` has `createHeadlessMatch` for node runs.
+    - It builds the nav grid and moves fountains that sit on blocked cells.
+    - It builds the lane flow fields on a grid eroded to the creep radius. Building footprints get walk cost 60. Each field runs on to the enemy Crownstone.
+    - It then sets up the rules, spawns the picks and makes one `createBots` per team, so the two teams can have different difficulties.
+  - `qa/hollow-crown/bot.mjs` runs matches in worker threads and prints the G4 checks. With `series` it plays Easy vs Normal and Hard vs Normal with sides swapped.
+  - `qa/hollow-crown/bots.test.mjs` covers the contract, the knobs, lane geometry, skill points, shop order, the ability rules, a headless match (moves, buys, skip), determinism, mixed difficulty and think time.
+- Files: `public/hollow-crown/game/bots/{index,brain,kits,shop,knobs,map,headless}.js`, `qa/hollow-crown/bot.mjs`, `qa/hollow-crown/bots.test.mjs`.
+- Checks:
+  - BUILD_PLAN names `node qa/hc/bot.mjs 10 normal 1`. `qa/hc/` does not exist, so the run used `node qa/hollow-crown/bot.mjs 10 normal 1`, which exited 1.
+    - FAIL, match length: 1 of 10 matches ended between 11:00 and 16:00 (8 needed). Lengths: 18:10 17:58 20:00(time) 17:22 16:36 19:51 14:24 16:18 18:06 20:00(time); the mean is 17:52. The bases stall at the spires: they regain 30 HP a second without enemy creeps (backdoor), and five defenders with the fountain hold them.
+    - FAIL, stuck units: no hero is stuck over 6 s, but neutral monsters and creeps are. The worst was a Thornback for 102 s (seed 9); others were Cairnback, Lampmoth, Barkling and Kilnguard. The sim chases in a straight line (no path). A camp monster's leash checks only its own distance from home, so a monster held by a wall near home keeps chasing a hero far away. Both are outside G4 (see Requests).
+    - PASS, casts: every hero casts every ability at least once a match on average. The lowest is Brannoc E (Banked Heat burst) at 1.2; R ranges from 3.1 to 5.4.
+    - PASS, buy order: no item was bought out of BUILDS order; bots finished 3.5 of 5 build items on average.
+    - PASS, Cindermaw: fought in 6 of 10 matches, with 0 kills. A team quits after 60 s and tries again 4 minutes later.
+    - PASS, think time: 0.048 ms per tick (sim and rules 0.43 ms).
+  - `node qa/hollow-crown/bot.mjs 10 series 1`: PASS. Easy beat Normal 2 of 10 times and Hard beat Normal 6 of 10; think time was 0.052 ms. In an earlier run with closer knobs it failed 5 to 4. These are 10-match samples, so they are noisy.
+  - `node qa/hollow-crown/bots.test.mjs`: 9/9 passed.
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - `node qa/hollow-crown/rules.test.mjs`: 18/18 passed (regression check; G4 does not change the rules).
+  - Not run: browser checks. G4 has no page, and GI has not wired the bots into the match.
+  - After the 10-match run, `bot.mjs` was changed to also print the worst hero stuck time. The check logic did not change.
+- Open issues:
+  - The match-length and stuck checks fail (above).
+  - No team has killed Cindermaw yet. At 7 to 11 minutes (hero level 6 to 7) the boss outlasts five heroes. It resets when it leaves its 6-tile leash, and it heals.
+  - Mean hero level at the end is 7.8, with about 17 last hits per hero.
+- Requests:
+  - E7 (sim):
+    - chase (`MOVE.chase`) should use a path when there is no line of sight to the target. Today a chase into a wall stalls; the bots work around it for heroes only.
+    - flow and point moves need a wall slide when a step goes straight into a wall.
+  - G3 (rules):
+    - a camp monster, the Mirefin and Cindermaw should drop a target that is beyond the leash range from home, not only when they are far themselves;
+    - spawn and respawn heroes on open ground near the fountain;
+    - review the boss strength at 7 to 11 minutes, and the spire backdoor regen (30 HP a second), which keep matches past 16:00.
+  - G1 (map): the fountains at (4,124) and (124,4) sit on cells with clearance 1. `headless.js` moves them in its copy of the level (`openFountains`).
+  - GI (integrator):
+    - build the lane flow fields as `headless.js` does: an eroded grid, building footprint cost 60, fields that run on to the enemy Crownstone;
+    - pass `rules` to `createBots`;
+    - use one `createBots` per team when the two teams have different difficulties;
+    - pass the player's hero id in `skip`.
+
+## 2026-12-06 G5 HUD and menus (round R1, HUD and menu builder)
+- Role: HUD and menu builder (package G5).
+- Made:
+  - Pixel UI art drawn from code: ability, trait and item icons, hero heads, and the two faction sigils. Every color is a palette or reserved UI color.
+  - Eight menu screens: title, side, pick, loading, pause, settings, how to play and result.
+  - The screen runner `createFlow`. It keeps a back stack, saves settings, and hands match actions to the caller.
+  - Settings saved in localStorage under `hollow-crown:settings`.
+  - The match HUD for BIBLE 13: score, clock and sun-moon dial; allied and enemy heads; the minimap (one atlas quad, mouse look); the hero panel; items and gold; the kill feed; event banners; the shop; the scoreboard.
+  - Touch HUD for portrait and landscape phones. One layout function places the HUD blocks and the touch controls, so they never overlap.
+  - A preview page that runs the same code before GI wires it: `game/ui/preview.html` with `fake-match.js` and its own `window.__hc`.
+- Files:
+  - `public/hollow-crown/game/ui/`: index.js, text.js, art.js, widgets.js, settings.js, hud-layout.js, hud.js, minimap.js, shop.js, scoreboard.js, banners.js, feed.js, touch-layout.js, fake-match.js, preview.html, preview.js.
+  - `public/hollow-crown/game/ui/screens/`: common.js, flow.js, index.js, title.js, side.js, pick.js, loading.js, pause.js, settings.js, howto.js, result.js.
+  - `qa/hollow-crown/`: screens.e2e.mjs, hud.e2e.mjs, touch.e2e.mjs.
+  - Shots in `games/hollow-crown/log/shots/g5/`. These include `title-vs-ref.png` (the locked title.webp beside our title over lane-dusk) and the HUD, shop and scoreboard at the three sizes.
+- Checks:
+  - `node qa/hollow-crown/screens.e2e.mjs`: 9 passed, 0 failed.
+    - One route through every screen, done four ways: keyboard only, mouse, touch at 390x844 and a fake gamepad at 844x390. The route: title, how to play, settings, side, pick, loading, match, pause, settings from pause, how to play from pause, resume, surrender, result, change hero, play again, quit, and result back to title.
+    - A settings change made with each input was still there after a reload.
+    - The title screenshot was saved next to title.webp.
+    - On desktop, pause opens with Escape, because the desktop HUD has no pause button.
+  - `node qa/hollow-crown/hud.e2e.mjs`: 26 passed, 0 failed. It ran at 1280x720, 390x844 and 844x390, with and without notch insets.
+    - All 40 HUD elements are present.
+    - Every widget is inside the safe area and inside its own block.
+    - No block or touch control overlaps another.
+    - The shop and scoreboard open inside the safe area.
+    - fillText is never called, and the page has no text outside the canvas.
+    - Every canvas pixel is a palette or UI color.
+  - `node qa/hollow-crown/touch.e2e.mjs`: 18 passed, 0 failed. Touches were sent through the DevTools protocol at 390x844 and 844x390.
+    - These work: the move stick and stop, attack, drag to aim with a cast in the aimed direction, a tap for an auto cast, cancel by dragging onto the cancel zone, two thumbs at once, and the shop and pause buttons.
+    - Every touch control is at least 44 css px. The smallest are 44 px.
+    - All 43 menu buttons and rows are at least 44 css px.
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - Regression checks:
+    - `node qa/hollow-crown/contracts.e2e.mjs`: 3 passed, 0 failed.
+    - `boot.e2e.mjs`: 11 passed, 0 failed.
+    - `layout.e2e.mjs`: 13 passed, 0 failed.
+    - The EI shots that layout.e2e rewrites were restored with git.
+- Open issues:
+  - main.js does not run the G5 screens or HUD yet (GI). All checks run on the G5 preview page, not in the live match.
+  - Portraits are 8x8 pixel heads, not a live lit render of the hero's head (BIBLE 13).
+  - Item icons are code-drawn until 3D item models exist.
+  - Over-unit bars, damage numbers and ground markers are world drawing and are not G5's.
+  - No real phone, real gamepad or GPU was tried; only SwiftShader, fake pads and synthetic touches.
+  - The pick screen has no hero voice and no model turntable.
+  - Two `__pycache__` folders exist that G5 did not make: `refs/_raw/structures/` and `tools/motion/`.
+- Requests:
+  - GI:
+    - In main.js, run the screens with `createFlow({ settings, onAction })` from `game/ui/index.js`, and call `setupUi(ui, gl)` once after `createUI`.
+    - Handle `{ go: 'match' }` from loading (start the match), `{ surrender: true }` from pause (end the match lost), `{ resume }` and `{ quit }`.
+    - Open pause with `flow.open('pause', { time })`, and open result with `flow.open('result', { won, side, hero, difficulty, size, time, mvp, rows })`.
+    - Build the view model each frame in the shape of `fake-match.js`, including the extras `moodLength`, `faction` and `touch`.
+    - Pass `{ input, touch }` to `drawHud`. Create the touch controls from `touchLayoutFor(L)`, or from `hudLayout(L, { touch: true }).tl`.
+    - Act on drawHud's results: `look` (minimap), `level` (the "+" buttons), `autoLevel` (tapping the touch hero strip: use rules auto-learn), `item` and `ability`.
+    - Send `drawShop`'s buy, sell and close actions to the rules.
+    - Hold Tab or the pad's Back for `drawScoreboard`.
+    - Feed `createBanners().push(kind, text, team)` and `createFeed().push({ killer, victim, killerTeam, victimTeam })` from rules events.
+    - Apply the settings (volumes to audio, graphics to `setQuality`, reducedMotion to the camera).
+  - E9: the 3x5 number font has no letters (K, D and A draw as spaces). G5 uses the word font for those labels.

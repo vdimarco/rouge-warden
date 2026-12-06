@@ -1,0 +1,9202 @@
+{
+ "version": 1,
+ "fps": 12,
+ "status": "provisional: authored from the unit sheets (rest pose, joint offsets and proportions) and BIBLE timing. No motion clip exists yet (fal balance exhausted), so every \"frame\" is null and every clip has measured=false.",
+ "conventions": {
+  "angles": "degrees [pitch, yaw, roll], local to the parent joint, q = Ry(sy*yaw) * Rx(sp*pitch) * Rz(sr*roll). Rest pose = the sheet pose, all zeros.",
+  "axes": "unit faces +Z, +Y up, +X is the unit's own left.",
+  "units": "model units: rest height = proportions.height (1.0). The recipe displayHeight scales the model in the game.",
+  "offset": "joint offset [x,y,z] in the parent frame at rest; the root offset is its rest position above the ground.",
+  "tip": "bone vector [x,y,z] in the joint frame at rest.",
+  "signs": "as units.json: center joints [1,1,-1]; limbs [-1,s,s] (+ swings forward); shin, foot and quadruped front knee and foot [1,s,s]; wings, antennae and middle legs [-1,s,s] (roll + raises the tip). s = +1 left, -1 right.",
+  "plannedFrame": "round(t x 12): the 12 fps frame to compare with when the clip exists.",
+  "root": "root.y, root.z: fractions of the rest height; pitch, yaw, roll in degrees.",
+  "ease": "linear, in, out, inOut, step (as units.json).",
+  "events": "hit, release, foot*, sfx (data = sound id), telegraph, shake, visual cues (data says what)."
+ },
+ "units": {
+  "kilnguard": {
+   "role": "Emberhold melee creep",
+   "sheet": "refs/units/kilnguard-sheet.webp",
+   "sheetNote": "not locked (the shield emblem reads as a face); body, lantern helmet and fists are right. Emblem: a plain broken ring.",
+   "restFrom": "sheet view 1 (front): box lantern helmet, round clay body, fists out to the sides, shield on the left arm",
+   "proportions": {
+    "height": 1.0,
+    "legs": 0.16,
+    "torso": 0.36,
+    "helmet": 0.48,
+    "armReach": 0.3,
+    "note": "sheet view 1 in pixels: total 250, helmet 120 (160 wide), body 92 (120 wide), legs 38"
+   },
+   "poseHz": 10,
+   "moveSpeed": 4.5,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.16,
+       0
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "pelvis"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.17,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.17,
+       0
+      ],
+      "tip": [
+       0,
+       0.2,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "round clay body"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.2,
+       0
+      ],
+      "tip": [
+       0,
+       0.02,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0.02,
+       0
+      ],
+      "tip": [
+       0,
+       0.44,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "lantern helmet: the whole box head with its lit windows"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.27,
+       0.12,
+       0
+      ],
+      "tip": [
+       0.02,
+       -0.11,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "short thick arm"
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.27,
+       0.12,
+       0
+      ],
+      "tip": [
+       -0.02,
+       -0.11,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "short thick arm"
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.02,
+       -0.11,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.04,
+       0.1
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.02,
+       -0.11,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.04,
+       0.1
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       0,
+       -0.04,
+       0.1
+      ],
+      "tip": [
+       0,
+       0,
+       0.06
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "round fist"
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       0,
+       -0.04,
+       0.1
+      ],
+      "tip": [
+       0,
+       0,
+       0.06
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "round fist"
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.1,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.07,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.1,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.07,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0,
+       -0.07,
+       0
+      ],
+      "tip": [
+       0,
+       -0.06,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       0,
+       -0.07,
+       0
+      ],
+      "tip": [
+       0,
+       -0.06,
+       0
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0,
+       -0.06,
+       0
+      ],
+      "tip": [
+       0,
+       -0.03,
+       0.07
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       0,
+       -0.06,
+       0
+      ],
+      "tip": [
+       0,
+       -0.03,
+       0.07
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "weapon",
+      "parent": "foreArmL",
+      "offset": [
+       0.06,
+       -0.02,
+       0.06
+      ],
+      "tip": [
+       0,
+       0,
+       0.08
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "round shield strapped to the left forearm; the bash lands at its face"
+     }
+    ],
+    "notes": "Short clay soldier. The helmet is the head (fixed on a stiff neck). The right fist is the second hit point."
+   },
+   "clips": {
+    "idle": {
+     "length": 2.0,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.008,
+        "roll": 1
+       },
+       "pose": {
+        "chest": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -1.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.015
+       },
+       "pose": {
+        "chest": [
+         2.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -2.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         4.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         3.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.5,
+       "frame": null,
+       "plannedFrame": 18,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.008,
+        "roll": -1
+       },
+       "pose": {
+        "chest": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -1.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.0,
+       "frame": null,
+       "plannedFrame": 24,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 1.0,
+       "name": "glowUp",
+       "data": "helmet windows flicker"
+      }
+     ]
+    },
+    "walk": {
+     "length": 0.5,
+     "loop": true,
+     "measured": false,
+     "stride": 2.25,
+     "strideNote": "tiles per cycle at moveSpeed; playback rate = groundSpeed / (stride / length)",
+     "baseRoot": {
+      "pitch": 4
+     },
+     "keys": [
+      {
+       "t": 0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.04,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         24.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -18.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         14.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         -3.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.125,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": -2
+       },
+       "pose": {
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.25,
+       "frame": null,
+       "plannedFrame": 3,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.04,
+        "roll": 5,
+        "yaw": -5
+       },
+       "pose": {
+        "thighR": [
+         24.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -18.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         14.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         4.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         3.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": 2
+       },
+       "pose": {
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "loop: same as t=0",
+       "ease": "linear",
+       "root": {
+        "y": -0.04,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         24.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -18.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         14.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         -3.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "footL"
+      },
+      {
+       "t": 0.25,
+       "name": "footR"
+      }
+     ]
+    },
+    "attack": {
+     "length": 1.0,
+     "loop": false,
+     "measured": false,
+     "hitAt": 0.35,
+     "timingNote": "melee interval 1.0 s, windup 35% (BIBLE 5).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.2,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -8,
+        "z": -0.04
+       },
+       "pose": {
+        "chest": [
+         -4.0,
+         20.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         15.0,
+         15.0
+        ],
+        "foreArmL": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.35,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "impact: shield bash; hold 2 frames",
+       "ease": "out",
+       "root": {
+        "pitch": 12,
+        "z": 0.08
+       },
+       "pose": {
+        "chest": [
+         6.0,
+         -18.0,
+         0.0
+        ],
+        "upperArmL": [
+         70.0,
+         0.0,
+         5.0
+        ],
+        "foreArmL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "handL": [
+         0.0,
+         -10.0,
+         0.0
+        ],
+        "thighL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -25.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.45,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "pitch": 12,
+        "z": 0.08
+       },
+       "pose": {
+        "chest": [
+         6.0,
+         -18.0,
+         0.0
+        ],
+        "upperArmL": [
+         70.0,
+         0.0,
+         5.0
+        ],
+        "foreArmL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "handL": [
+         0.0,
+         -10.0,
+         0.0
+        ],
+        "thighL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -25.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "pitch": -3,
+        "z": 0.03
+       },
+       "pose": {
+        "chest": [
+         -2.0,
+         5.0,
+         0.0
+        ],
+        "upperArmL": [
+         25.0,
+         10.0,
+         10.0
+        ],
+        "foreArmL": [
+         30.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.2,
+       "name": "sfx",
+       "data": "whoosh"
+      },
+      {
+       "t": 0.35,
+       "name": "hit"
+      },
+      {
+       "t": 0.35,
+       "name": "sfx",
+       "data": "shield-bash"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.2,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit recoil",
+       "ease": "out",
+       "root": {
+        "pitch": -12,
+        "z": -0.04
+       },
+       "pose": {
+        "head": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -18,
+        "z": -0.1,
+        "roll": 6
+       },
+       "pose": {
+        "thighL": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         25.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         25.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -30,
+        "z": -0.14,
+        "roll": 10,
+        "y": -0.03
+       },
+       "pose": {
+        "thighL": [
+         -25.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         40.0
+        ],
+        "upperArmR": [
+         -10.0,
+         0.0,
+         30.0
+        ]
+       }
+      },
+      {
+       "t": 0.9,
+       "frame": null,
+       "plannedFrame": 11,
+       "ref": "authored",
+       "ease": "in",
+       "root": {
+        "pitch": -82,
+        "z": -0.25,
+        "roll": 10,
+        "y": -0.22
+       },
+       "pose": {
+        "thighL": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -20.0,
+         0.0,
+         60.0
+        ],
+        "upperArmR": [
+         -20.0,
+         0.0,
+         60.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "rest on the ground",
+       "ease": "out",
+       "root": {
+        "pitch": -86,
+        "z": -0.27,
+        "roll": 10,
+        "y": -0.24
+       },
+       "pose": {
+        "thighL": [
+         35.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -25.0,
+         0.0,
+         65.0
+        ],
+        "upperArmR": [
+         -25.0,
+         0.0,
+         65.0
+        ],
+        "head": [
+         8.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "crack-small"
+      },
+      {
+       "t": 0.9,
+       "name": "thud"
+      },
+      {
+       "t": 1.2,
+       "name": "dissolve",
+       "data": "shards"
+      },
+      {
+       "t": 0.3,
+       "name": "emberOut",
+       "data": "helmet windows go dark"
+      }
+     ]
+    }
+   }
+  },
+  "sporecaster": {
+   "role": "Veilwood ranged creep",
+   "sheet": "refs/units/sporecaster-sheet.webp",
+   "sheetNote": "not locked: use lilac #c8b0ff spots, #b07aff spores, a shadowed face, no halos (LOCKED.md units).",
+   "restFrom": "sheet view 1 (front): wide mushroom cap, small cloaked body, both hands hold a spore puff in front",
+   "proportions": {
+    "height": 1.0,
+    "legs": 0.2,
+    "torso": 0.22,
+    "cap": 0.55,
+    "capWidth": 0.78,
+    "armReach": 0.2,
+    "note": "sheet view 1 in pixels: total 268, cap 148 (210 wide), face under the rim 40, cloak 100, feet 20; the hips sit under the cloak, so the legs are longer than they show"
+   },
+   "poseHz": 10,
+   "moveSpeed": 4.5,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.2,
+       0
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "pelvis"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.1,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.1,
+       0
+      ],
+      "tip": [
+       0,
+       0.12,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "cloaked body"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.12,
+       0
+      ],
+      "tip": [
+       0,
+       0.02,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0.02,
+       0
+      ],
+      "tip": [
+       0,
+       0.14,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "shadowed face under the cap rim"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.1,
+       0.08,
+       0.01
+      ],
+      "tip": [
+       0.02,
+       -0.07,
+       0.03
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.1,
+       0.08,
+       0.01
+      ],
+      "tip": [
+       -0.02,
+       -0.07,
+       0.03
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.02,
+       -0.07,
+       0.03
+      ],
+      "tip": [
+       -0.02,
+       -0.02,
+       0.07
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.02,
+       -0.07,
+       0.03
+      ],
+      "tip": [
+       0.02,
+       -0.02,
+       0.07
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       -0.02,
+       -0.02,
+       0.07
+      ],
+      "tip": [
+       0,
+       0,
+       0.04
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "thin grey hands"
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       0.02,
+       -0.02,
+       0.07
+      ],
+      "tip": [
+       0,
+       0,
+       0.04
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "thin grey hands"
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.05,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.09,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.05,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.09,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0,
+       -0.09,
+       0
+      ],
+      "tip": [
+       0,
+       -0.085,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       0,
+       -0.09,
+       0
+      ],
+      "tip": [
+       0,
+       -0.085,
+       0
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0,
+       -0.085,
+       0
+      ],
+      "tip": [
+       0,
+       -0.015,
+       0.05
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       0,
+       -0.085,
+       0
+      ],
+      "tip": [
+       0,
+       -0.015,
+       0.05
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "cap",
+      "parent": "head",
+      "offset": [
+       0,
+       0.06,
+       0
+      ],
+      "tip": [
+       0,
+       0.42,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "mushroom-cap hood; spring wobble"
+     },
+     {
+      "name": "cloak",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.08,
+       -0.06
+      ],
+      "tip": [
+       0,
+       -0.26,
+       -0.02
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "cloak back, hangs; verlet layer"
+     },
+     {
+      "name": "weapon",
+      "parent": "chest",
+      "offset": [
+       0,
+       -0.02,
+       0.15
+      ],
+      "tip": [
+       0,
+       0,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "spore puff held in both hands; release point"
+     }
+    ],
+    "notes": "Small figure under a big cap. Both hands hold the spore puff in front of the chest."
+   },
+   "clips": {
+    "idle": {
+     "length": 2.0,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.006
+       },
+       "pose": {
+        "cap": [
+         2.0,
+         0.0,
+         1.0
+        ],
+        "head": [
+         2.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.012
+       },
+       "pose": {
+        "cap": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         2.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.5,
+       "frame": null,
+       "plannedFrame": 18,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.006
+       },
+       "pose": {
+        "cap": [
+         2.0,
+         0.0,
+         -1.0
+        ],
+        "head": [
+         2.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.0,
+       "frame": null,
+       "plannedFrame": 24,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 1.0,
+       "name": "glowUp",
+       "data": "spore puff pulses"
+      }
+     ]
+    },
+    "walk": {
+     "length": 0.6,
+     "loop": true,
+     "measured": false,
+     "stride": 2.7,
+     "strideNote": "tiles per cycle at moveSpeed; playback rate = groundSpeed / (stride / length)",
+     "baseRoot": {
+      "pitch": 4
+     },
+     "keys": [
+      {
+       "t": 0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.03,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         22.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -16.5,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "cap": [
+         2.0,
+         0.0,
+         -3.0
+        ]
+       }
+      },
+      {
+       "t": 0.15,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": -2
+       },
+       "pose": {
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         -2.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.03,
+        "roll": 5,
+        "yaw": -5
+       },
+       "pose": {
+        "thighR": [
+         22.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -16.5,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         4.0,
+         0.0
+        ],
+        "cap": [
+         2.0,
+         0.0,
+         3.0
+        ]
+       }
+      },
+      {
+       "t": 0.45,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": 2
+       },
+       "pose": {
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         -2.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "loop: same as t=0",
+       "ease": "linear",
+       "root": {
+        "y": -0.03,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         22.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -16.5,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "cap": [
+         2.0,
+         0.0,
+         -3.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "footL"
+      },
+      {
+       "t": 0.3,
+       "name": "footR"
+      }
+     ]
+    },
+    "attack": {
+     "length": 1.2,
+     "loop": false,
+     "measured": false,
+     "releaseAt": 0.42,
+     "timingNote": "ranged interval 1.2 s, windup 35% (BIBLE 5).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.2,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "z": -0.03,
+        "pitch": -6
+       },
+       "pose": {
+        "chest": [
+         -6.0,
+         10.0,
+         0.0
+        ],
+        "upperArmL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         -5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.32,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "windup end: puff drawn to the chest",
+       "ease": "inOut",
+       "root": {
+        "z": -0.04,
+        "pitch": -8
+       },
+       "pose": {
+        "chest": [
+         -8.0,
+         12.0,
+         0.0
+        ],
+        "upperArmL": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         -7.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.42,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "release: flick, the spore puff leaves",
+       "ease": "out",
+       "root": {
+        "z": 0.04,
+        "pitch": 8
+       },
+       "pose": {
+        "chest": [
+         8.0,
+         -10.0,
+         0.0
+        ],
+        "upperArmL": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -15.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "z": 0.04,
+        "pitch": 8
+       },
+       "pose": {
+        "chest": [
+         8.0,
+         -10.0,
+         0.0
+        ],
+        "upperArmL": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -15.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "z": 0.01,
+        "pitch": 2
+       },
+       "pose": {
+        "upperArmL": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         2.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.2,
+       "name": "sfx",
+       "data": "spore-gather"
+      },
+      {
+       "t": 0.42,
+       "name": "release"
+      },
+      {
+       "t": 0.42,
+       "name": "sfx",
+       "data": "spore-flick"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.2,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit recoil",
+       "ease": "out",
+       "root": {
+        "pitch": -12,
+        "z": -0.04
+       },
+       "pose": {
+        "head": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -18,
+        "z": -0.1,
+        "roll": 6
+       },
+       "pose": {
+        "thighL": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         25.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         25.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -30,
+        "z": -0.14,
+        "roll": 10,
+        "y": -0.03
+       },
+       "pose": {
+        "thighL": [
+         -25.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         40.0
+        ],
+        "upperArmR": [
+         -10.0,
+         0.0,
+         30.0
+        ]
+       }
+      },
+      {
+       "t": 0.9,
+       "frame": null,
+       "plannedFrame": 11,
+       "ref": "authored",
+       "ease": "in",
+       "root": {
+        "pitch": -82,
+        "z": -0.25,
+        "roll": 10,
+        "y": -0.22
+       },
+       "pose": {
+        "thighL": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -20.0,
+         0.0,
+         60.0
+        ],
+        "upperArmR": [
+         -20.0,
+         0.0,
+         60.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "rest on the ground",
+       "ease": "out",
+       "root": {
+        "pitch": -86,
+        "z": -0.27,
+        "roll": 10,
+        "y": -0.24
+       },
+       "pose": {
+        "thighL": [
+         35.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -25.0,
+         0.0,
+         65.0
+        ],
+        "upperArmR": [
+         -25.0,
+         0.0,
+         65.0
+        ],
+        "head": [
+         8.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "crack-small"
+      },
+      {
+       "t": 0.9,
+       "name": "thud"
+      },
+      {
+       "t": 1.2,
+       "name": "dissolve",
+       "data": "shards"
+      },
+      {
+       "t": 0.4,
+       "name": "puff",
+       "data": "spore cloud from the cap"
+      }
+     ]
+    }
+   }
+  },
+  "geode-beetle": {
+   "role": "Veilwood siege creep",
+   "sheet": "refs/locked/units/geode-beetle-sheet.webp",
+   "restFrom": "sheet view 2 (three-quarter): dark beetle, low shell, teal geode mound on the back, six legs",
+   "proportions": {
+    "height": 1.0,
+    "length": 1.2,
+    "legs": 0.22,
+    "shell": 0.45,
+    "geode": 0.55,
+    "note": "sheet view 1 in pixels: total 215, geode 120 (204 wide), shell 60, legs 40; view 2 length 252"
+   },
+   "poseHz": 10,
+   "moveSpeed": 4.0,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.2,
+       -0.22
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "hind hips (rear of the shell)"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.02,
+       0.4
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "shell rear to front"
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.02,
+       0.4
+      ],
+      "tip": [
+       0,
+       0,
+       0.1
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "front of the shell and the front legs"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0,
+       0.1
+      ],
+      "tip": [
+       0,
+       0,
+       0.02
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.14
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "flat head with two amber eyes"
+     },
+     {
+      "name": "jaw",
+      "parent": "head",
+      "offset": [
+       0,
+       -0.04,
+       0.1
+      ],
+      "tip": [
+       0,
+       0,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "mandibles; pitch + opens"
+     },
+     {
+      "name": "geode",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.26,
+       0.18
+      ],
+      "tip": [
+       0,
+       0.45,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "crystal geode on the back; recoil on the shot"
+     },
+     {
+      "name": "weapon",
+      "parent": "geode",
+      "offset": [
+       0,
+       0.42,
+       0.02
+      ],
+      "tip": [
+       0,
+       0.08,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "launch point: crystal chunks leave the geode top"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.22,
+       -0.04,
+       0
+      ],
+      "tip": [
+       0.08,
+       -0.07,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "front leg hip"
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.22,
+       -0.04,
+       0
+      ],
+      "tip": [
+       -0.08,
+       -0.07,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "front leg hip"
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.08,
+       -0.07,
+       0.02
+      ],
+      "tip": [
+       0.02,
+       -0.09,
+       0.02
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ],
+      "note": "front leg knee"
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.08,
+       -0.07,
+       0.02
+      ],
+      "tip": [
+       -0.02,
+       -0.09,
+       0.02
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ],
+      "note": "front leg knee"
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       0.02,
+       -0.09,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.05
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ],
+      "note": "front foot"
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       -0.02,
+       -0.09,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.05
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ],
+      "note": "front foot"
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.22,
+       -0.02,
+       0
+      ],
+      "tip": [
+       0.08,
+       -0.07,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "hind leg hip"
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.22,
+       -0.02,
+       0
+      ],
+      "tip": [
+       -0.08,
+       -0.07,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "hind leg hip"
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0.08,
+       -0.07,
+       -0.02
+      ],
+      "tip": [
+       0.02,
+       -0.09,
+       -0.02
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ],
+      "note": "hind leg knee"
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       -0.08,
+       -0.07,
+       -0.02
+      ],
+      "tip": [
+       -0.02,
+       -0.09,
+       -0.02
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ],
+      "note": "hind leg knee"
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0.02,
+       -0.09,
+       -0.02
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.05
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ],
+      "note": "hind foot"
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       -0.02,
+       -0.09,
+       -0.02
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.05
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ],
+      "note": "hind foot"
+     },
+     {
+      "name": "midL",
+      "parent": "spine",
+      "offset": [
+       0.25,
+       -0.03,
+       0.2
+      ],
+      "tip": [
+       0.12,
+       -0.17,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "middle leg, one bone (keyed with the front leg of the other side)"
+     },
+     {
+      "name": "midR",
+      "parent": "spine",
+      "offset": [
+       -0.25,
+       -0.03,
+       0.2
+      ],
+      "tip": [
+       -0.12,
+       -0.17,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "middle leg, one bone (keyed with the front leg of the other side)"
+     }
+    ],
+    "notes": "Quadruped mapping: upperArm/foreArm/hand = front legs, thigh/shin/foot = hind legs; midL/midR are the middle pair. spine = shell, chest = shell front. Low and heavy: small root moves."
+   },
+   "clips": {
+    "idle": {
+     "length": 2.4,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "inOut",
+       "pose": {
+        "geode": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.008
+       },
+       "pose": {
+        "geode": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -3.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.012
+       },
+       "pose": {
+        "geode": [
+         2.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         6.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.8,
+       "frame": null,
+       "plannedFrame": 22,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.006
+       },
+       "pose": {
+        "geode": [
+         1.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "midL": [
+         4.0,
+         0.0,
+         0.0
+        ],
+        "midR": [
+         -4.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.4,
+       "frame": null,
+       "plannedFrame": 29,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "pose": {
+        "geode": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 1.2,
+       "name": "glowUp",
+       "data": "geode pulses"
+      }
+     ]
+    },
+    "walk": {
+     "length": 0.6,
+     "loop": true,
+     "measured": false,
+     "stride": 2.4,
+     "strideNote": "trot: diagonal pairs (middle legs with the front leg of the other side); tiles per cycle at moveSpeed",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "LF+RH back, RF+LH reach",
+       "ease": "linear",
+       "root": {
+        "y": -0.015,
+        "roll": -2
+       },
+       "pose": {
+        "upperArmL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "midL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "midR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.15,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.015,
+        "roll": 0
+       },
+       "pose": {
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "midL": [
+         0.0,
+         0.0,
+         10.0
+        ],
+        "midR": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "RF+LH back, LF+RH reach",
+       "ease": "linear",
+       "root": {
+        "y": -0.015,
+        "roll": 2
+       },
+       "pose": {
+        "upperArmR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "midR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "midL": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.45,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.015,
+        "roll": 0
+       },
+       "pose": {
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "midR": [
+         0.0,
+         0.0,
+         10.0
+        ],
+        "midL": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "loop: same as t=0",
+       "ease": "linear",
+       "root": {
+        "y": -0.015,
+        "roll": -2
+       },
+       "pose": {
+        "upperArmL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "midL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "midR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "footPairA"
+      },
+      {
+       "t": 0.3,
+       "name": "footPairB"
+      }
+     ]
+    },
+    "attack": {
+     "length": 2.5,
+     "loop": false,
+     "measured": false,
+     "releaseAt": 0.875,
+     "timingNote": "siege interval 2.5 s, windup 35% (BIBLE 5).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "z": -0.03,
+        "pitch": -4
+       },
+       "pose": {
+        "geode": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.7,
+       "frame": null,
+       "plannedFrame": 8,
+       "ref": "windup end: geode cocked back",
+       "ease": "inOut",
+       "root": {
+        "z": -0.04,
+        "pitch": -6,
+        "y": -0.02
+       },
+       "pose": {
+        "geode": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         14.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         14.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.875,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "release: the crystal chunk leaves",
+       "ease": "out",
+       "root": {
+        "z": 0.03,
+        "pitch": 6
+       },
+       "pose": {
+        "geode": [
+         18.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -8.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.1,
+       "frame": null,
+       "plannedFrame": 13,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "z": 0.03,
+        "pitch": 6
+       },
+       "pose": {
+        "geode": [
+         18.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -8.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.5,
+       "frame": null,
+       "plannedFrame": 18,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "z": 0.0,
+        "pitch": 0
+       },
+       "pose": {
+        "geode": [
+         -4.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.5,
+       "frame": null,
+       "plannedFrame": 30,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.4,
+       "name": "sfx",
+       "data": "crystal-grind"
+      },
+      {
+       "t": 0.875,
+       "name": "release"
+      },
+      {
+       "t": 0.875,
+       "name": "sfx",
+       "data": "geode-lob"
+      },
+      {
+       "t": 0.875,
+       "name": "shardFlare",
+       "data": "geode top flashes"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.6,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit, screech",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -4
+       },
+       "pose": {
+        "head": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "geode": [
+         -6.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.04,
+        "roll": 10
+       },
+       "pose": {
+        "upperArmL": [
+         0.0,
+         0.0,
+         25.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         25.0
+        ],
+        "midL": [
+         0.0,
+         0.0,
+         25.0
+        ],
+        "geode": [
+         -3.0,
+         0.0,
+         6.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "legs splay, belly down",
+       "ease": "in",
+       "root": {
+        "y": -0.16,
+        "roll": 4
+       },
+       "pose": {
+        "upperArmL": [
+         0.0,
+         0.0,
+         50.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         50.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         50.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         50.0
+        ],
+        "midL": [
+         0.0,
+         0.0,
+         45.0
+        ],
+        "midR": [
+         0.0,
+         0.0,
+         45.0
+        ],
+        "head": [
+         15.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "settle",
+       "ease": "out",
+       "root": {
+        "y": -0.15,
+        "roll": 4
+       },
+       "pose": {
+        "upperArmL": [
+         0.0,
+         0.0,
+         48.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         48.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         48.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         48.0
+        ],
+        "midL": [
+         0.0,
+         0.0,
+         42.0
+        ],
+        "midR": [
+         0.0,
+         0.0,
+         42.0
+        ],
+        "head": [
+         18.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.6,
+       "frame": null,
+       "plannedFrame": 19,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.16,
+        "roll": 4
+       },
+       "pose": {
+        "upperArmL": [
+         0.0,
+         0.0,
+         52.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         52.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         52.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         52.0
+        ],
+        "midL": [
+         0.0,
+         0.0,
+         46.0
+        ],
+        "midR": [
+         0.0,
+         0.0,
+         46.0
+        ],
+        "head": [
+         20.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "chitin-crack"
+      },
+      {
+       "t": 0.8,
+       "name": "thud"
+      },
+      {
+       "t": 1.0,
+       "name": "breakApart",
+       "data": "geode cracks into teal shards"
+      },
+      {
+       "t": 1.6,
+       "name": "dissolve",
+       "data": "shards"
+      }
+     ]
+    }
+   }
+  },
+  "lampmoth": {
+   "role": "medium camp monster (2 per camp), flier",
+   "sheet": "refs/locked/units/lampmoth-sheet.webp",
+   "restFrom": "sheet view 1 (front): hovering fuzzy moth, wings spread, banded glowing belly, legs tucked",
+   "proportions": {
+    "height": 1.0,
+    "hover": 0.1,
+    "wingSpan": 1.14,
+    "belly": 0.36,
+    "note": "sheet view 1 in pixels: antenna tip to shadow 238, wings 272 wide, belly 80 tall and 95 wide, hover gap 30"
+   },
+   "poseHz": 12,
+   "moveSpeed": 4.5,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.6,
+       0
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "thorax, hovering 0.6 above the ground"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.34,
+       0.02
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "abdomen: the banded glowing belly hangs below"
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.1,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "thorax top; wings sit here"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.1,
+       0.02
+      ],
+      "tip": [
+       0,
+       0.02,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0.02,
+       0
+      ],
+      "tip": [
+       0,
+       0.14,
+       0.02
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "fuzzy head, two black eyes"
+     },
+     {
+      "name": "antennaL",
+      "parent": "head",
+      "offset": [
+       0.05,
+       0.12,
+       0
+      ],
+      "tip": [
+       0.05,
+       0.16,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "feathery antenna; spring"
+     },
+     {
+      "name": "antennaR",
+      "parent": "head",
+      "offset": [
+       -0.05,
+       0.12,
+       0
+      ],
+      "tip": [
+       -0.05,
+       0.16,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "feathery antenna; spring"
+     },
+     {
+      "name": "wingL",
+      "parent": "chest",
+      "offset": [
+       0.1,
+       0.04,
+       -0.04
+      ],
+      "tip": [
+       0.45,
+       0.14,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "fore wing; roll + flaps up"
+     },
+     {
+      "name": "wingR",
+      "parent": "chest",
+      "offset": [
+       -0.1,
+       0.04,
+       -0.04
+      ],
+      "tip": [
+       -0.45,
+       0.14,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "fore wing; roll + flaps up"
+     },
+     {
+      "name": "wing2L",
+      "parent": "chest",
+      "offset": [
+       0.08,
+       -0.1,
+       -0.04
+      ],
+      "tip": [
+       0.26,
+       -0.1,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "hind wing; roll + flaps up"
+     },
+     {
+      "name": "wing2R",
+      "parent": "chest",
+      "offset": [
+       -0.08,
+       -0.1,
+       -0.04
+      ],
+      "tip": [
+       -0.26,
+       -0.1,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "hind wing; roll + flaps up"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.08,
+       -0.04,
+       0.1
+      ],
+      "tip": [
+       0.02,
+       -0.08,
+       0.03
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "front leg, folded on the belly"
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.08,
+       -0.04,
+       0.1
+      ],
+      "tip": [
+       -0.02,
+       -0.08,
+       0.03
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "front leg, folded on the belly"
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.02,
+       -0.08,
+       0.03
+      ],
+      "tip": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.02,
+       -0.08,
+       0.03
+      ],
+      "tip": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.03,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.03,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.06,
+       -0.38,
+       0
+      ],
+      "tip": [
+       0,
+       -0.05,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "hind leg dangling under the belly"
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.06,
+       -0.38,
+       0
+      ],
+      "tip": [
+       0,
+       -0.05,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "hind leg dangling under the belly"
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0,
+       -0.05,
+       0
+      ],
+      "tip": [
+       0,
+       -0.05,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       0,
+       -0.05,
+       0
+      ],
+      "tip": [
+       0,
+       -0.05,
+       0
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0,
+       -0.05,
+       0
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.03
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       0,
+       -0.05,
+       0
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.03
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "weapon",
+      "parent": "head",
+      "offset": [
+       0,
+       0.04,
+       0.1
+      ],
+      "tip": [
+       0,
+       0,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "dust shot origin at the face"
+     }
+    ],
+    "notes": "Flier, no foot planting: the legs dangle. The wings flap on keys at 12 Hz (pose step). The moth drifts toward strong lights (BIBLE 6)."
+   },
+   "clips": {
+    "idle": {
+     "length": 0.5,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "wings down, body lifts",
+       "ease": "inOut",
+       "root": {
+        "y": 0.02
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -15.0
+        ]
+       }
+      },
+      {
+       "t": 0.125,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.03
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         3.0
+        ]
+       }
+      },
+      {
+       "t": 0.25,
+       "frame": null,
+       "plannedFrame": 3,
+       "ref": "wings up, body sinks",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         35.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         35.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         20.0
+        ]
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.005
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "antennaL": [
+         -5.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "y": 0.02
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -15.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "wing-flutter"
+      }
+     ]
+    },
+    "walk": {
+     "length": 0.5,
+     "loop": true,
+     "measured": false,
+     "stride": 2.25,
+     "strideNote": "flight, no feet; rate = groundSpeed / (stride / length)",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "flying forward, wings down",
+       "ease": "inOut",
+       "root": {
+        "y": 0.02,
+        "pitch": 12
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "antennaL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.125,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.03,
+        "pitch": 12
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "antennaL": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -22.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -22.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.25,
+       "frame": null,
+       "plannedFrame": 3,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0,
+        "pitch": 12
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         35.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         35.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "antennaL": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0,
+        "pitch": 12
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         3.0
+        ],
+        "antennaL": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -22.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -22.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "y": 0.02,
+        "pitch": 12
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "antennaL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "wing-flutter"
+      }
+     ]
+    },
+    "attack": {
+     "length": 1.4,
+     "loop": false,
+     "measured": false,
+     "releaseAt": 0.49,
+     "timingNote": "interval 1.4 s, windup 35% (BIBLE 6).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut",
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -15.0
+        ]
+       }
+      },
+      {
+       "t": 0.15,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.04,
+        "pitch": -10
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         35.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         35.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "antennaL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "windup: rears back, wings high",
+       "ease": "inOut",
+       "root": {
+        "y": 0.06,
+        "pitch": -14,
+        "z": -0.03
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         55.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         55.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         30.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         30.0
+        ],
+        "antennaL": [
+         12.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -8.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.49,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "release: wing beat throws the dust",
+       "ease": "out",
+       "root": {
+        "y": 0.0,
+        "pitch": 14,
+        "z": 0.04
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -40.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -40.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "antennaL": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "y": 0.0,
+        "pitch": 14,
+        "z": 0.04
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -40.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -40.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "antennaL": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.9,
+       "frame": null,
+       "plannedFrame": 11,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.02,
+        "pitch": 4
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         10.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         10.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         5.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         5.0
+        ]
+       }
+      },
+      {
+       "t": 1.4,
+       "frame": null,
+       "plannedFrame": 17,
+       "ref": "ready",
+       "ease": "inOut",
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -15.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -15.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.3,
+       "name": "sfx",
+       "data": "wing-flutter"
+      },
+      {
+       "t": 0.49,
+       "name": "release"
+      },
+      {
+       "t": 0.49,
+       "name": "sfx",
+       "data": "dust-shot"
+      },
+      {
+       "t": 0.49,
+       "name": "puff",
+       "data": "amber dust from the wings"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.4,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit, wings jerk up",
+       "ease": "out",
+       "root": {
+        "y": 0.02,
+        "pitch": -10
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         50.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         50.0
+        ],
+        "head": [
+         -10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "in",
+       "root": {
+        "y": -0.1,
+        "pitch": 10,
+        "roll": 20
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         20.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         10.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         10.0
+        ]
+       }
+      },
+      {
+       "t": 0.7,
+       "frame": null,
+       "plannedFrame": 8,
+       "ref": "falls",
+       "ease": "in",
+       "root": {
+        "y": -0.4,
+        "pitch": 30,
+        "roll": 50
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -20.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -20.0
+        ],
+        "antennaL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.9,
+       "frame": null,
+       "plannedFrame": 11,
+       "ref": "lands on its side",
+       "ease": "out",
+       "root": {
+        "y": -0.42,
+        "pitch": 40,
+        "roll": 80
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -40.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -40.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -20.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -20.0
+        ]
+       }
+      },
+      {
+       "t": 1.4,
+       "frame": null,
+       "plannedFrame": 17,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.44,
+        "pitch": 40,
+        "roll": 85
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -45.0
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -45.0
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -25.0
+        ],
+        "antennaL": [
+         -30.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         -30.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "moth-shriek"
+      },
+      {
+       "t": 0.9,
+       "name": "thud"
+      },
+      {
+       "t": 1.0,
+       "name": "fireOut",
+       "data": "belly glow fades"
+      },
+      {
+       "t": 1.4,
+       "name": "dissolve",
+       "data": "dust"
+      }
+     ]
+    }
+   }
+  },
+  "cairnback": {
+   "role": "large camp monster (with 2 Pebblings)",
+   "sheet": "refs/locked/units/cairnback-sheet.webp",
+   "restFrom": "sheet view 1 (front): mossy stone troll, head low at the front, long arms, stacked cairn on the back",
+   "proportions": {
+    "height": 1.0,
+    "legs": 0.27,
+    "cairn": 0.42,
+    "armReach": 0.37,
+    "note": "sheet view 1 in pixels: total 293, cairn 123 (100 wide), shoulders at 170 from the ground, head 60, legs 80; 210 wide with the arms"
+   },
+   "poseHz": 10,
+   "moveSpeed": 4.0,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.28,
+       0
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "pelvis"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.15,
+       0.02
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.15,
+       0.02
+      ],
+      "tip": [
+       0,
+       0.14,
+       0.04
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "broad stone chest"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.14,
+       0.04
+      ],
+      "tip": [
+       0,
+       0.02,
+       0.08
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0.02,
+       0.08
+      ],
+      "tip": [
+       0,
+       0.12,
+       0.05
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "heavy head low at the front, teal eyes"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.27,
+       0.11,
+       0.02
+      ],
+      "tip": [
+       0.04,
+       -0.15,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "long stone arm"
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.27,
+       0.11,
+       0.02
+      ],
+      "tip": [
+       -0.04,
+       -0.15,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "long stone arm"
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.04,
+       -0.15,
+       0
+      ],
+      "tip": [
+       0,
+       -0.14,
+       0.03
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.04,
+       -0.15,
+       0
+      ],
+      "tip": [
+       0,
+       -0.14,
+       0.03
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       0,
+       -0.14,
+       0.03
+      ],
+      "tip": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "big fist"
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       0,
+       -0.14,
+       0.03
+      ],
+      "tip": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "big fist"
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.11,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.13,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.11,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.13,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0,
+       -0.13,
+       0
+      ],
+      "tip": [
+       0,
+       -0.12,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       0,
+       -0.13,
+       0
+      ],
+      "tip": [
+       0,
+       -0.12,
+       0
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0,
+       -0.12,
+       0
+      ],
+      "tip": [
+       0,
+       -0.03,
+       0.08
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       0,
+       -0.12,
+       0
+      ],
+      "tip": [
+       0,
+       -0.03,
+       0.08
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "cairn",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.12,
+       -0.08
+      ],
+      "tip": [
+       0,
+       0.42,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "stacked cairn of stones on the back; sways on the slam"
+     },
+     {
+      "name": "weapon",
+      "parent": "handR",
+      "offset": [
+       0,
+       -0.06,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.04,
+       0.02
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "right fist: the hit point"
+     }
+    ],
+    "notes": "Hunched stone troll. The Slam raises both arms (0.6 s telegraph) and hits the ground in front (BIBLE 6)."
+   },
+   "clips": {
+    "idle": {
+     "length": 2.4,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.01
+       },
+       "pose": {
+        "chest": [
+         2.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -3.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         -1.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.015
+       },
+       "pose": {
+        "chest": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -2.0,
+         8.0,
+         0.0
+        ],
+        "cairn": [
+         -2.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         3.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.8,
+       "frame": null,
+       "plannedFrame": 22,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.01
+       },
+       "pose": {
+        "chest": [
+         2.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -1.0,
+         -6.0,
+         0.0
+        ],
+        "cairn": [
+         -1.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.4,
+       "frame": null,
+       "plannedFrame": 29,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 1.2,
+       "name": "sfx",
+       "data": "stone-grumble"
+      }
+     ]
+    },
+    "walk": {
+     "length": 0.8,
+     "loop": true,
+     "measured": false,
+     "stride": 3.2,
+     "strideNote": "tiles per cycle at moveSpeed; playback rate = groundSpeed / (stride / length)",
+     "baseRoot": {
+      "pitch": 4
+     },
+     "keys": [
+      {
+       "t": 0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.04,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         24.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -18.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         16.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -16.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "cairn": [
+         0.0,
+         0.0,
+         3.0
+        ]
+       }
+      },
+      {
+       "t": 0.2,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": -2
+       },
+       "pose": {
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.04,
+        "roll": 5,
+        "yaw": -5
+       },
+       "pose": {
+        "thighR": [
+         24.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -18.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -16.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         16.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         4.0,
+         0.0
+        ],
+        "cairn": [
+         0.0,
+         0.0,
+         -3.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": 2
+       },
+       "pose": {
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "loop: same as t=0",
+       "ease": "linear",
+       "root": {
+        "y": -0.04,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         24.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -18.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         16.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -16.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "cairn": [
+         0.0,
+         0.0,
+         3.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "footL"
+      },
+      {
+       "t": 0.4,
+       "name": "footR"
+      }
+     ]
+    },
+    "attack": {
+     "length": 1.8,
+     "loop": false,
+     "measured": false,
+     "hitAt": 0.63,
+     "timingNote": "interval 1.8 s, windup 35% (BIBLE 6).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "z": -0.03,
+        "pitch": -6
+       },
+       "pose": {
+        "chest": [
+         -8.0,
+         25.0,
+         0.0
+        ],
+        "upperArmR": [
+         -30.0,
+         0.0,
+         20.0
+        ],
+        "foreArmR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "windup end",
+       "ease": "inOut",
+       "root": {
+        "z": -0.04,
+        "pitch": -8
+       },
+       "pose": {
+        "chest": [
+         -10.0,
+         30.0,
+         0.0
+        ],
+        "upperArmR": [
+         -45.0,
+         0.0,
+         25.0
+        ],
+        "foreArmR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         12.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.63,
+       "frame": null,
+       "plannedFrame": 8,
+       "ref": "impact: right fist swings through",
+       "ease": "out",
+       "root": {
+        "z": 0.06,
+        "pitch": 12
+       },
+       "pose": {
+        "chest": [
+         12.0,
+         -25.0,
+         0.0
+        ],
+        "upperArmR": [
+         80.0,
+         0.0,
+         5.0
+        ],
+        "foreArmR": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "z": 0.06,
+        "pitch": 12
+       },
+       "pose": {
+        "chest": [
+         12.0,
+         -25.0,
+         0.0
+        ],
+        "upperArmR": [
+         80.0,
+         0.0,
+         5.0
+        ],
+        "foreArmR": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.1,
+       "frame": null,
+       "plannedFrame": 13,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "z": 0.02,
+        "pitch": 3
+       },
+       "pose": {
+        "chest": [
+         3.0,
+         -5.0,
+         0.0
+        ],
+        "upperArmR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.8,
+       "frame": null,
+       "plannedFrame": 22,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.3,
+       "name": "sfx",
+       "data": "grunt"
+      },
+      {
+       "t": 0.63,
+       "name": "hit"
+      },
+      {
+       "t": 0.63,
+       "name": "sfx",
+       "data": "stone-thump"
+      }
+     ]
+    },
+    "cast_slam": {
+     "length": 1.2,
+     "loop": false,
+     "measured": false,
+     "hitAt": 0.6,
+     "note": "Slam every 6 s: 0.6 s telegraph, radius 2 (BIBLE 6).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "telegraph: arms raised",
+       "ease": "inOut",
+       "root": {
+        "y": 0.02,
+        "pitch": -10
+       },
+       "pose": {
+        "upperArmL": [
+         150.0,
+         0.0,
+         15.0
+        ],
+        "upperArmR": [
+         150.0,
+         0.0,
+         15.0
+        ],
+        "foreArmL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         -6.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "telegraph top",
+       "ease": "inOut",
+       "root": {
+        "y": 0.03,
+        "pitch": -14
+       },
+       "pose": {
+        "upperArmL": [
+         165.0,
+         0.0,
+         10.0
+        ],
+        "upperArmR": [
+         165.0,
+         0.0,
+         10.0
+        ],
+        "foreArmL": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         -8.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "impact: both fists hit the ground",
+       "ease": "in",
+       "root": {
+        "y": -0.06,
+        "pitch": 22
+       },
+       "pose": {
+        "upperArmL": [
+         70.0,
+         0.0,
+         5.0
+        ],
+        "upperArmR": [
+         70.0,
+         0.0,
+         5.0
+        ],
+        "foreArmL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         18.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "y": -0.06,
+        "pitch": 22
+       },
+       "pose": {
+        "upperArmL": [
+         70.0,
+         0.0,
+         5.0
+        ],
+        "upperArmR": [
+         70.0,
+         0.0,
+         5.0
+        ],
+        "foreArmL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         18.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "telegraph",
+       "data": "slam ring radius 2"
+      },
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "stone-groan"
+      },
+      {
+       "t": 0.6,
+       "name": "hit"
+      },
+      {
+       "t": 0.6,
+       "name": "shake",
+       "data": "medium"
+      },
+      {
+       "t": 0.6,
+       "name": "sfx",
+       "data": "ground-slam"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.6,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit recoil",
+       "ease": "out",
+       "root": {
+        "pitch": -12,
+        "z": -0.04
+       },
+       "pose": {
+        "head": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -18,
+        "z": -0.1,
+        "roll": 6
+       },
+       "pose": {
+        "thighL": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         25.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         25.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": -30,
+        "z": -0.14,
+        "roll": 10,
+        "y": -0.03
+       },
+       "pose": {
+        "thighL": [
+         -25.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         40.0
+        ],
+        "upperArmR": [
+         -10.0,
+         0.0,
+         30.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "authored",
+       "ease": "in",
+       "root": {
+        "pitch": -82,
+        "z": -0.25,
+        "roll": 10,
+        "y": -0.22
+       },
+       "pose": {
+        "thighL": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         55.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -20.0,
+         0.0,
+         60.0
+        ],
+        "upperArmR": [
+         -20.0,
+         0.0,
+         60.0
+        ],
+        "head": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.6,
+       "frame": null,
+       "plannedFrame": 19,
+       "ref": "rest on the ground",
+       "ease": "out",
+       "root": {
+        "pitch": -86,
+        "z": -0.27,
+        "roll": 10,
+        "y": -0.24
+       },
+       "pose": {
+        "thighL": [
+         35.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -25.0,
+         0.0,
+         65.0
+        ],
+        "upperArmR": [
+         -25.0,
+         0.0,
+         65.0
+        ],
+        "head": [
+         8.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "crack-small"
+      },
+      {
+       "t": 1.2,
+       "name": "thud"
+      },
+      {
+       "t": 1.6,
+       "name": "dissolve",
+       "data": "shards"
+      },
+      {
+       "t": 0.8,
+       "name": "breakApart",
+       "data": "the cairn topples"
+      }
+     ]
+    }
+   }
+  },
+  "pebbling": {
+   "role": "small stone minion of the Cairnback",
+   "sheet": "refs/locked/units/cairnback-sheet.webp",
+   "restFrom": "the small figure beside each sheet view: round stone body, two teal eyes, stub legs and arms",
+   "proportions": {
+    "height": 1.0,
+    "legs": 0.18,
+    "body": 0.82,
+    "armReach": 0.2,
+    "note": "sheet view 1 (left of the troll) in pixels: total 55, ball 45 wide, legs 10"
+   },
+   "poseHz": 10,
+   "moveSpeed": 4.5,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.18,
+       0
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "pelvis"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.3,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "lower half of the stone ball"
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.3,
+       0
+      ],
+      "tip": [
+       0,
+       0.2,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "middle of the ball"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.2,
+       0
+      ],
+      "tip": [
+       0,
+       0.02,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0.02,
+       0
+      ],
+      "tip": [
+       0,
+       0.26,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "top of the ball with the eyes"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.38,
+       0.0,
+       0.02
+      ],
+      "tip": [
+       0.04,
+       -0.1,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.38,
+       0.0,
+       0.02
+      ],
+      "tip": [
+       -0.04,
+       -0.1,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.04,
+       -0.1,
+       0
+      ],
+      "tip": [
+       0,
+       -0.08,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.04,
+       -0.1,
+       0
+      ],
+      "tip": [
+       0,
+       -0.08,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       0,
+       -0.08,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.04,
+       0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       0,
+       -0.08,
+       0.02
+      ],
+      "tip": [
+       0,
+       -0.04,
+       0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.14,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.08,
+       0
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.14,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       -0.08,
+       0
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0,
+       -0.08,
+       0
+      ],
+      "tip": [
+       0,
+       -0.07,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       0,
+       -0.08,
+       0
+      ],
+      "tip": [
+       0,
+       -0.07,
+       0
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0,
+       -0.07,
+       0
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       0,
+       -0.07,
+       0
+      ],
+      "tip": [
+       0,
+       -0.02,
+       0.06
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ]
+     },
+     {
+      "name": "weapon",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.0,
+       0.36
+      ],
+      "tip": [
+       0,
+       0,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "head butt: the hit point at the front of the ball"
+     }
+    ],
+    "notes": "A round stone with stub limbs. The ball is spine, chest and head stacked; keep their bends small."
+   },
+   "clips": {
+    "idle": {
+     "length": 1.6,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.015
+       },
+       "pose": {
+        "head": [
+         -3.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0,
+        "roll": 3
+       },
+       "pose": {
+        "head": [
+         0.0,
+         6.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "y": -0.015,
+        "roll": -3
+       },
+       "pose": {
+        "head": [
+         0.0,
+         -6.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.6,
+       "frame": null,
+       "plannedFrame": 19,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "y": 0.0
+       }
+      }
+     ],
+     "events": []
+    },
+    "walk": {
+     "length": 0.4,
+     "loop": true,
+     "measured": false,
+     "stride": 1.8,
+     "strideNote": "tiles per cycle at moveSpeed; playback rate = groundSpeed / (stride / length)",
+     "baseRoot": {
+      "pitch": 4
+     },
+     "keys": [
+      {
+       "t": 0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.03,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         28.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -21.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         4.0
+        ]
+       }
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "plannedFrame": 1,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": -2
+       },
+       "pose": {
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.2,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": -0.03,
+        "roll": 5,
+        "yaw": -5
+       },
+       "pose": {
+        "thighR": [
+         28.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -21.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         4.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         -4.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "linear",
+       "root": {
+        "y": 0.03,
+        "roll": 2
+       },
+       "pose": {
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "loop: same as t=0",
+       "ease": "linear",
+       "root": {
+        "y": -0.03,
+        "roll": -5,
+        "yaw": 5
+       },
+       "pose": {
+        "thighL": [
+         28.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "footL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -21.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "footR": [
+         15.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -4.0,
+         0.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         4.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "footL"
+      },
+      {
+       "t": 0.2,
+       "name": "footR"
+      }
+     ]
+    },
+    "attack": {
+     "length": 1.0,
+     "loop": false,
+     "measured": false,
+     "hitAt": 0.35,
+     "timingNote": "interval 1.0 s, windup 35% (G3 content).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.2,
+       "frame": null,
+       "plannedFrame": 2,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "z": -0.05,
+        "pitch": -12
+       },
+       "pose": {
+        "thighL": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.35,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "impact: head butt",
+       "ease": "out",
+       "root": {
+        "z": 0.1,
+        "pitch": 18,
+        "y": 0.04
+       },
+       "pose": {
+        "thighL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         30.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.45,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "step",
+       "root": {
+        "z": 0.1,
+        "pitch": 18,
+        "y": 0.04
+       },
+       "pose": {
+        "thighL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         30.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.65,
+       "frame": null,
+       "plannedFrame": 8,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "z": 0.03,
+        "pitch": 4
+       },
+       "pose": {
+        "thighL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.35,
+       "name": "hit"
+      },
+      {
+       "t": 0.35,
+       "name": "sfx",
+       "data": "pebble-knock"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.0,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit",
+       "ease": "out",
+       "root": {
+        "z": -0.05,
+        "pitch": -15
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "z": -0.1,
+        "pitch": -40,
+        "y": -0.05,
+        "roll": 20
+       },
+       "pose": {
+        "thighL": [
+         30.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         30.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.6,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "rolls over",
+       "ease": "in",
+       "root": {
+        "z": -0.15,
+        "pitch": -80,
+        "y": -0.12,
+        "roll": 30
+       },
+       "pose": {
+        "thighL": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         40.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         40.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "z": -0.16,
+        "pitch": -90,
+        "y": -0.14,
+        "roll": 30
+       },
+       "pose": {
+        "thighL": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         50.0,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         0.0,
+         0.0,
+         45.0
+        ],
+        "upperArmR": [
+         0.0,
+         0.0,
+         45.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "pebble-crack"
+      },
+      {
+       "t": 0.6,
+       "name": "thud"
+      },
+      {
+       "t": 1.0,
+       "name": "dissolve",
+       "data": "grit"
+      }
+     ]
+    }
+   }
+  },
+  "mirefin": {
+   "role": "river guardian monster, Wellstone Ford",
+   "sheet": "refs/locked/units/mirefin-sheet.webp",
+   "restFrom": "sheet view 2 (three-quarter): silver eel rising from a coiled tail, head forward, lantern hanging from the mouth",
+   "proportions": {
+    "height": 1.0,
+    "coil": 0.3,
+    "head": 0.24,
+    "width": 0.56,
+    "note": "sheet view 1 in pixels: total 245, head 60, coil 75; view 2 230 wide with the lantern"
+   },
+   "poseHz": 10,
+   "moveSpeed": 4.5,
+   "rig": {
+    "joints": [
+     {
+      "name": "root",
+      "parent": null,
+      "offset": [
+       0,
+       0.13,
+       -0.05
+      ],
+      "tip": [
+       0,
+       0,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "base of the coil on the river bed"
+     },
+     {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+       0,
+       0,
+       0
+      ],
+      "tip": [
+       0,
+       0.24,
+       0.04
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "lower body rising from the coil"
+     },
+     {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+       0,
+       0.24,
+       0.04
+      ],
+      "tip": [
+       0,
+       0.24,
+       -0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "upper body, leans back a little"
+     },
+     {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+       0,
+       0.24,
+       -0.06
+      ],
+      "tip": [
+       0,
+       0.1,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ]
+     },
+     {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+       0,
+       0.1,
+       0.06
+      ],
+      "tip": [
+       0,
+       0.02,
+       0.22
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "long eel head facing forward; dorsal crest on top"
+     },
+     {
+      "name": "jaw",
+      "parent": "head",
+      "offset": [
+       0,
+       -0.05,
+       0.08
+      ],
+      "tip": [
+       0,
+       -0.01,
+       0.14
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "lower jaw; pitch + opens"
+     },
+     {
+      "name": "weapon",
+      "parent": "jaw",
+      "offset": [
+       0,
+       -0.01,
+       0.14
+      ],
+      "tip": [
+       0,
+       -0.14,
+       0
+      ],
+      "signs": [
+       1,
+       1,
+       -1
+      ],
+      "note": "lantern cord hanging from the mouth; the spit leaves here"
+     },
+     {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+       0.1,
+       0.06,
+       0.06
+      ],
+      "tip": [
+       0.08,
+       -0.04,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "pectoral fin root"
+     },
+     {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+       -0.1,
+       0.06,
+       0.06
+      ],
+      "tip": [
+       -0.08,
+       -0.04,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "pectoral fin root"
+     },
+     {
+      "name": "foreArmL",
+      "parent": "upperArmL",
+      "offset": [
+       0.08,
+       -0.04,
+       -0.02
+      ],
+      "tip": [
+       0.05,
+       -0.03,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "fin middle"
+     },
+     {
+      "name": "foreArmR",
+      "parent": "upperArmR",
+      "offset": [
+       -0.08,
+       -0.04,
+       -0.02
+      ],
+      "tip": [
+       -0.05,
+       -0.03,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "fin middle"
+     },
+     {
+      "name": "handL",
+      "parent": "foreArmL",
+      "offset": [
+       0.05,
+       -0.03,
+       -0.02
+      ],
+      "tip": [
+       0.03,
+       -0.02,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "fin tip"
+     },
+     {
+      "name": "handR",
+      "parent": "foreArmR",
+      "offset": [
+       -0.05,
+       -0.03,
+       -0.02
+      ],
+      "tip": [
+       -0.03,
+       -0.02,
+       -0.02
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "fin tip"
+     },
+     {
+      "name": "thighL",
+      "parent": "root",
+      "offset": [
+       0.08,
+       -0.02,
+       0.05
+      ],
+      "tip": [
+       0.12,
+       -0.03,
+       0.06
+      ],
+      "signs": [
+       -1,
+       1,
+       1
+      ],
+      "note": "coil, left loop"
+     },
+     {
+      "name": "thighR",
+      "parent": "root",
+      "offset": [
+       -0.08,
+       -0.02,
+       0.05
+      ],
+      "tip": [
+       -0.12,
+       -0.03,
+       0.06
+      ],
+      "signs": [
+       -1,
+       -1,
+       -1
+      ],
+      "note": "coil, left loop"
+     },
+     {
+      "name": "shinL",
+      "parent": "thighL",
+      "offset": [
+       0.12,
+       -0.03,
+       0.06
+      ],
+      "tip": [
+       0.04,
+       -0.02,
+       0.1
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ],
+      "note": "coil, left loop end"
+     },
+     {
+      "name": "shinR",
+      "parent": "thighR",
+      "offset": [
+       -0.12,
+       -0.03,
+       0.06
+      ],
+      "tip": [
+       -0.04,
+       -0.02,
+       0.1
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ],
+      "note": "coil, left loop end"
+     },
+     {
+      "name": "footL",
+      "parent": "shinL",
+      "offset": [
+       0.04,
+       -0.02,
+       0.1
+      ],
+      "tip": [
+       -0.04,
+       0,
+       0.06
+      ],
+      "signs": [
+       1,
+       1,
+       1
+      ],
+      "note": "tail tip (left), on the river bed"
+     },
+     {
+      "name": "footR",
+      "parent": "shinR",
+      "offset": [
+       -0.04,
+       -0.02,
+       0.1
+      ],
+      "tip": [
+       0.04,
+       0,
+       0.06
+      ],
+      "signs": [
+       1,
+       -1,
+       -1
+      ],
+      "note": "tail tip (left), on the river bed"
+     }
+    ],
+    "notes": "Eel. No foot planting: thigh/shin/foot are the two halves of the coiled tail on the river bed, upperArm/foreArm/hand the pectoral fins. Spits water at range 4 (BIBLE 6.1)."
+   },
+   "clips": {
+    "idle": {
+     "length": 2.0,
+     "loop": true,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "authored",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "authored",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         0.0,
+         0.0,
+         4.0
+        ],
+        "chest": [
+         0.0,
+         0.0,
+         -6.0
+        ],
+        "neck": [
+         0.0,
+         0.0,
+         4.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         -2.0
+        ],
+        "upperArmL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "authored",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         2.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -3.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         8.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.5,
+       "frame": null,
+       "plannedFrame": 18,
+       "ref": "authored",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         0.0,
+         0.0,
+         -4.0
+        ],
+        "chest": [
+         0.0,
+         0.0,
+         6.0
+        ],
+        "neck": [
+         0.0,
+         0.0,
+         -4.0
+        ],
+        "head": [
+         0.0,
+         0.0,
+         2.0
+        ],
+        "upperArmL": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.0,
+       "frame": null,
+       "plannedFrame": 24,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 1.0,
+       "name": "glowUp",
+       "data": "lantern sways"
+      }
+     ]
+    },
+    "walk": {
+     "length": 1.0,
+     "loop": true,
+     "measured": false,
+     "stride": 4.5,
+     "strideNote": "swim, no feet; rate = groundSpeed / (stride / length)",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "swim: body waves side to side",
+       "ease": "inOut",
+       "root": {
+        "pitch": 6
+       },
+       "pose": {
+        "spine": [
+         0.0,
+         10.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -14.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         6.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         10.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         10.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.25,
+       "frame": null,
+       "plannedFrame": 3,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": 6
+       },
+       "pose": {
+        "spine": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.5,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": 6
+       },
+       "pose": {
+        "spine": [
+         0.0,
+         -10.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         14.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         -6.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         -10.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         -10.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.75,
+       "frame": null,
+       "plannedFrame": 9,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "pitch": 6
+       },
+       "pose": {
+        "spine": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "loop: same as t=0",
+       "ease": "inOut",
+       "root": {
+        "pitch": 6
+       },
+       "pose": {
+        "spine": [
+         0.0,
+         10.0,
+         0.0
+        ],
+        "chest": [
+         0.0,
+         -14.0,
+         0.0
+        ],
+        "neck": [
+         0.0,
+         6.0,
+         0.0
+        ],
+        "thighL": [
+         0.0,
+         10.0,
+         0.0
+        ],
+        "thighR": [
+         0.0,
+         10.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "water-swish"
+      }
+     ]
+    },
+    "attack": {
+     "length": 1.5,
+     "loop": false,
+     "measured": false,
+     "releaseAt": 0.525,
+     "timingNote": "interval 1.5 s (G3 content), windup 35%.",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "ready = idle t0",
+       "ease": "inOut"
+      },
+      {
+       "t": 0.25,
+       "frame": null,
+       "plannedFrame": 3,
+       "ref": "authored",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "windup end: reared back, mouth open",
+       "ease": "inOut",
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -14.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.525,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "release: water spit leaves the mouth",
+       "ease": "out",
+       "pose": {
+        "spine": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         8.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         35.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.7,
+       "frame": null,
+       "plannedFrame": 8,
+       "ref": "authored",
+       "ease": "step",
+       "pose": {
+        "spine": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         12.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         8.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         35.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "authored",
+       "ease": "out",
+       "pose": {
+        "spine": [
+         2.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         3.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         8.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.5,
+       "frame": null,
+       "plannedFrame": 18,
+       "ref": "ready",
+       "ease": "inOut"
+      }
+     ],
+     "events": [
+      {
+       "t": 0.25,
+       "name": "sfx",
+       "data": "gurgle"
+      },
+      {
+       "t": 0.525,
+       "name": "release"
+      },
+      {
+       "t": 0.525,
+       "name": "sfx",
+       "data": "water-spit"
+      }
+     ]
+    },
+    "death": {
+     "length": 1.6,
+     "loop": false,
+     "measured": false,
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "plannedFrame": 0,
+       "ref": "hit, rears",
+       "ease": "out",
+       "pose": {
+        "chest": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -15.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         30.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "roll": 10
+       },
+       "pose": {
+        "spine": [
+         -10.0,
+         0.0,
+         10.0
+        ],
+        "chest": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         20.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.9,
+       "frame": null,
+       "plannedFrame": 11,
+       "ref": "collapses forward",
+       "ease": "in",
+       "root": {
+        "roll": 20,
+        "y": -0.05
+       },
+       "pose": {
+        "spine": [
+         40.0,
+         0.0,
+         20.0
+        ],
+        "chest": [
+         40.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         20.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.2,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "authored",
+       "ease": "out",
+       "root": {
+        "roll": 22,
+        "y": -0.06
+       },
+       "pose": {
+        "spine": [
+         55.0,
+         0.0,
+         20.0
+        ],
+        "chest": [
+         45.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         5.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 1.6,
+       "frame": null,
+       "plannedFrame": 19,
+       "ref": "authored",
+       "ease": "inOut",
+       "root": {
+        "roll": 22,
+        "y": -0.06
+       },
+       "pose": {
+        "spine": [
+         58.0,
+         0.0,
+         20.0
+        ],
+        "chest": [
+         48.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         25.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         5.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "events": [
+      {
+       "t": 0.0,
+       "name": "sfx",
+       "data": "eel-shriek"
+      },
+      {
+       "t": 1.0,
+       "name": "fireOut",
+       "data": "lantern goes dark"
+      },
+      {
+       "t": 1.2,
+       "name": "sink",
+       "data": "sinks into the ford"
+      },
+      {
+       "t": 1.6,
+       "name": "dissolve",
+       "data": "water"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

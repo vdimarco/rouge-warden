@@ -55,9 +55,10 @@ Exports: `box`, `roundBox`, `cylinder`, `cone`, `sphere`, `capsule`, `torus`, `w
 
 ## engine/anim/index.js
 
-Exports: `loadPoseTables`, `mergeTables`, `EASE`, `ROOT_FIELDS`, `createRig`, `standInLayout`, `quatTo34`, `mul34`, `sampleClip`, `createSample`, `clipTime`, `ease`, `anglesToQuats`, `rootQuat`, `createAnimator`, `autoLegs`, `footStudy`, `twoBone`, `lookAt`, `fabrik`, `turnJoint`, `spring`, `createFootPlanter`, `createChain`, `createRagdoll`, `toWorld`, `toModel`, `footSlide`, `strideClips`, `displayScaleFor`
+Exports: `loadPoseTables`, `mergeTables`, `EASE`, `ROOT_FIELDS`, `createRig`, `standInLayout`, `quatTo34`, `mul34`, `sampleClip`, `createSample`, `clipTime`, `ease`, `anglesToQuats`, `rootQuat`, `createAnimator`, `autoLegs`, `footStudy`, `twoBone`, `twoBoneQ`, `lookAt`, `fabrik`, `turnJoint`, `turnQ`, `MISS`, `TURN`, `spring`, `createFootPlanter`, `createChain`, `createRagdoll`, `toWorld`, `toModel`, `footSlide`, `strideClips`, `displayScaleFor`, `clipSkate`
 
 - `loadPoseTables(json)` handles both rest modes (`sheet`, `bind`). `createRig(unitDef, sockets)`; `createAnimator(rig, clips, { poseHz })` -> `{ play(name, { fade, speed, loop, warpEventTo }), layer, setGroundSpeed, update(dt, world), events(), pose, current, time }`.
+- `twoBoneQ` and `turnQ` are `twoBone` and `turnJoint` with no return value: the miss distance goes to `MISS[0]`, the angle turned to `TURN[0]` (no boxed numbers). `clipSkate(def, clipName, opts)` -> `{ skatePx, foot, at }`, the worst planted-foot skate of a clip.
 - The animator has a per-leg gait (`gait`) and a per-clip rate cap (`rateCapFor`); the foot planter has a driven mode. The anim viewer (`tools/anim.html`) has `window.__anim`.
 
 ## engine/nav/index.js

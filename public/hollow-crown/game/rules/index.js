@@ -1,0 +1,901 @@
+// Match rules (ARCHITECTURE 8, 8.1; BIBLE 5 to 7, 9, 14, 16). Package G3.
+// createRules(ctx, content, { size, seed }) -> {
+//   setup(), spawnHero(heroId, team) -> id, step(), onBuy(id, itemId), onSell(id, slot), holdFast(team), winner(), state(),
+//   learn(id, slot), autoLearn(id), itemCommand(id, invSlot, aim), heroInfo(id), surrender(team), setTime(seconds), lanes, laneField(team, lane) }
+// GI calls setup() after createSimContext and step() after each stepSim. Time 0:00 is the tick setup() ran.
+// Lane creeps take a 'lane' order on flow field team * 4 + lane (lane = index in level.lanes) when ctx.flow
+// is set; without it they walk the lane points with attack-move orders.
+// Rule events on ctx.events (plain objects, see RULE_EVENTS) feed the HUD, fx and audio.
+// Events emitted in step() are delivered by the next stepSim flush (one tick later); kill events come from
+// inside stepSim and arrive the same tick.
+import {
+  spawnUnit, issue, setRank, setAbility, applyStatus, dispel, statusCount, setBase, recompute, revive, queueDamage,
+  runEffects, scopeFor, rankAt, canCast, cooldownLeft, MASK, FLAG, DMG, ORDER,
+} from '../../engine/sim/index.js';
+import { useLaneRules } from '../../engine/ai/index.js';
+import * as CONTENT from '../content/index.js';
+import {
+  installHooks, markHero, resetUnit, setNight, setDaylight, stepTraits, kitDamage, kitAttackDamage, KIT,
+} from './hooks.js';
+
+export { HOOK_NAMES, installHooks, markHero, setNight, setDaylight, stepTraits, KIT } from './hooks.js';
+
+export const RULE_EVENTS = Object.freeze(['wave', 'heroKilled', 'structureDestroyed', 'campSpawned', 'guardianSpawned', 'guardianKilled',
+  'bossSpawned', 'bossKilled', 'telegraph', 'levelUp', 'respawned', 'holdFast', 'empowered', 'banner', 'itemBought', 'itemSold',
+  'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance']);
+
+const ROLE = Object.freeze({ none: 0, creep: 1, camp: 2, river: 3, boss: 4, structure: 5, hero: 6, ward: 7 });
+const TIER_OF = { watch: 1, keep: 2, gate: 3 };
+const TPS = 30;
+const ticks = (s) => Math.round(s * TPS);
+
+export function createRules(ctx, content, opts = {}) {
+  const C = content && content.HEROES && content.ECONOMY ? content : CONTENT;
+  const E = C.ECONOMY;
+  const w = ctx.world, f = w.f, cap = w.cap;
+  const rng = ctx.rngSim;
+
+  // per entity (by index)
+  const role = new Uint8Array(cap), lane = new Int8Array(cap).fill(-1), wp = new Uint8Array(cap);
+  const group = new Int16Array(cap).fill(-1); // camp index, or structure index
+  const homeX = new Float64Array(cap), homeZ = new Float64Array(cap), returning = new Uint8Array(cap);
+  const goldOf = new Float64Array(cap), xpOf = new Float64Array(cap), empowered = new Uint8Array(cap), charged = new Uint8Array(cap);
+  const heroOf = new Int16Array(cap).fill(-1);
+  const protectedB = new Uint8Array(cap), backdoor = new Uint8Array(cap), noRegen = new Uint8Array(cap);
+  const rampTarget = new Int32Array(cap).fill(-1), rampCount = new Uint8Array(cap), buildingMult = new Float64Array(cap).fill(1);
+  const out = new Int32Array(cap);
+
+  let startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
+  const heroes = [];   // hero records
+  const structures = []; // { id, idx, type, team, lane, tier, x, z, alive }
+  const camps = [];    // { type, x, z, members: [ids], clearedAt, spawned }
+  const teams = [0, 1].map((t) => ({ team: t, kills: 0, holdReadyAt: 0, emberUntil: -1, fountain: [0, 0], fountainId: -1, shop: [0, 0] }));
+  const banners = [];
+  const guardian = { id: -1, x: 0, z: 0, r: 4, respawnAt: -1, deaths: 0 };
+  const boss = { id: -1, x: 0, z: 0, r: 5, respawnAt: -1, deaths: 0, fight: 0, nextSpit: 0, nextQuake: -1, quaked: false, enraged: false };
+  let lanes = [];
+  const hit = new Int32Array(16 * 16).fill(-100000); // [victim hero][attacker hero] -> tick of the last hit
+  const kindIndex = (name) => (ctx.kinds.has(name) ? ctx.kinds.get(name).index : -1);
+  const CINDER = kindIndex('cindermaw');
+  const sid = (id) => ctx.statusDefs.byId.get(id);
+
+  const time = () => (ctx.tick - startTick) / TPS;
+  const mtick = () => ctx.tick - startTick;
+  const alive = (id) => id >= 0 && w.alive(id) && !f.dead[w.idx(id)];
+  const dist2 = (i, x, z) => { const dx = f.x[i] - x, dz = f.z[i] - z; return dx * dx + dz * dz; };
+  function emit(type, data) { ctx.events.emit(type, { type, tick: ctx.tick, time: time(), ...data }); }
+  function banner(text, team, kind) { const b = { text, team, kind, tick: ctx.tick }; banners.push(b); if (banners.length > 8) banners.shift(); emit('banner', b); }
+
+  // ---------- layout ----------
+  function polyDist(points, x, z) {
+    let best = Infinity;
+    for (let k = 0; k + 1 < points.length; k++) {
+      const [ax, az] = points[k], [bx, bz] = points[k + 1];
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+      let t = L > 0 ? ((x - ax) * dx + (z - az) * dz) / L : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = ax + dx * t - x, ez = az + dz * t - z;
+      best = Math.min(best, ex * ex + ez * ez);
+    }
+    return Math.sqrt(best);
+  }
+  function nearestLane(x, z) {
+    let best = 0, bd = Infinity;
+    lanes.forEach((l, k) => { const d = polyDist(l.points, x, z); if (d < bd) { bd = d; best = k; } });
+    return best;
+  }
+  const mirrorP = (p, team) => (team === 0 ? [p[0], p[1]] : C.mirror(p));
+  const teamOf = (t) => (t === 0 || t === 1 ? t : 2);
+
+  function readLayout() {
+    const L = C.LAYOUT, level = ctx.level;
+    lanes = (level && level.lanes && level.lanes.length ? level.lanes : L.lanes).map((l) => ({ id: l.id, points: l.points.map((p) => [p[0], p[1]]) }));
+    const ents = (level && level.entities) || [];
+    const zones = (level && level.zones) || [];
+    const builds = [];
+    for (const e of ents) if (C.STRUCTURE_IDS.includes(e.prefab) && (e.team === 0 || e.team === 1)) builds.push({ type: e.prefab, team: e.team, x: e.at[0], z: e.at[1] });
+    for (const team of [0, 1]) {
+      const have = (type) => builds.filter((b) => b.type === type && b.team === team);
+      const add = (type, p) => builds.push({ type, team, x: p[0], z: p[1] });
+      if (!have('crownstone').length) add('crownstone', mirrorP(L.crownstone, team));
+      const sp = have('spire').length;
+      for (let k = sp; k < 2; k++) add('spire', mirrorP(L.spires[k], team));
+      const fz = zones.find((z) => z.kind === 'fountain' && (z.id === `fountain-${team}` || z.team === team));
+      if (!have('fountain').length) add('fountain', fz && fz.at ? fz.at : mirrorP(L.fountain, team));
+      if (!have('shop').length) add('shop', mirrorP(L.shop, team));
+      // lane towers the level lacks, by lane index
+      lanes.forEach((ln, k) => {
+        const layoutLane = L.towers[ln.id] || L.towers[L.lanes[k] ? L.lanes[k].id : ''];
+        if (!layoutLane) return;
+        for (const type of ['watch', 'keep', 'gate']) {
+          const there = builds.some((b) => b.type === type && b.team === team && nearestLane(b.x, b.z) === k);
+          if (!there) add(type, mirrorP(layoutLane[type], team));
+        }
+      });
+    }
+    const campList = [];
+    const campType = (p) => { const m = /^camp[_-]?(small|medium|large)$/.exec(p); return m ? m[1] : null; };
+    for (const e of ents) { const t = campType(e.prefab); if (t) campList.push({ type: t, x: e.at[0], z: e.at[1] }); }
+    if (!campList.length) {
+      for (const t of ['small', 'medium', 'large']) for (const p of L.camps[t]) for (const team of [0, 1]) { const q = mirrorP(p, team); campList.push({ type: t, x: q[0], z: q[1] }); }
+    }
+    const find = (names, kinds) => ents.find((e) => names.includes(e.prefab)) || zones.find((z) => kinds.includes(z.kind) || kinds.includes(z.id));
+    const lair = find(['boss_lair', 'boss-lair', 'cindermaw', 'lair'], ['lair', 'boss', 'cinder-hollow']);
+    const ford = find(['mirefin', 'ford', 'river_guardian', 'river-guardian', 'wellstone-ford'], ['ford', 'wellstone-ford', 'guardian']);
+    boss.x = lair ? lair.at[0] : L.lair.at[0]; boss.z = lair ? lair.at[1] : L.lair.at[1]; boss.r = (lair && lair.radius) || L.lair.radius;
+    guardian.x = ford ? ford.at[0] : L.ford.at[0]; guardian.z = ford ? ford.at[1] : L.ford.at[1]; guardian.r = (ford && ford.radius) || L.ford.radius;
+    return { builds, campList };
+  }
+
+  // ---------- setup ----------
+  function setup() {
+    if (ready) return;
+    ready = true;
+    startTick = ctx.tick;
+    installHooks(ctx);
+    useLaneRules(ctx);
+    const h = ctx.hooks;
+    h.onDamage = ruleDamage;
+    h.attackDamage = ruleAttackDamage;
+    h.onDeath = onDeath;
+    const { builds, campList } = readLayout();
+    for (const b of builds) {
+      const id = spawnUnit(ctx, b.type, b.team, b.x, b.z);
+      if (id < 0) continue;
+      const i = w.idx(id);
+      const s = { id, idx: i, type: b.type, team: b.team, lane: TIER_OF[b.type] ? nearestLane(b.x, b.z) : -1, tier: C.STRUCTURES[b.type].tier, x: b.x, z: b.z, alive: true };
+      group[i] = structures.length;
+      structures.push(s);
+      role[i] = ROLE.structure;
+      if (C.STRUCTURES[b.type].attacks) issue(ctx, id, { type: 'hold' });
+      if (b.type === 'fountain') { teams[b.team].fountain = [b.x, b.z]; teams[b.team].fountainId = id; }
+      if (b.type === 'shop') teams[b.team].shop = [b.x, b.z];
+    }
+    for (const c of campList) camps.push({ ...c, members: [], clearedAt: -1, spawned: false });
+    updateProtection();
+    ctx.events.on('damaged', onDamaged);
+    ctx.events.on('healed', onHealed);
+    ctx.events.on('spawned', onSpawned);
+    ctx.events.on('cast', onCast);
+    ctx.events.on('killed', () => {}); // kills are handled in onDeath (synchronous)
+    stepDay(true);
+  }
+
+  // ---------- heroes ----------
+  function spawnHero(heroId, team) {
+    if (!ready) setup();
+    const T = teams[team];
+    const n = heroes.filter((r) => r.team === team).length;
+    const a = n * 1.2566, x = T.fountain[0] + Math.cos(a) * 1.5, z = T.fountain[1] + Math.sin(a) * 1.5;
+    const id = spawnUnit(ctx, heroId, team, x, z);
+    if (id < 0) return -1;
+    const i = w.idx(id);
+    const rec = {
+      id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0,
+      items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0,
+      dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
+    };
+    heroes.push(rec);
+    heroOf[i] = rec.slot;
+    role[i] = ROLE.hero;
+    markHero(ctx, id, heroId);
+    for (const it of C.START_ITEMS) addItem(rec, it, 1);
+    refreshItems(rec);
+    return id;
+  }
+  const recOf = (id) => (w.alive(id) && heroOf[w.idx(id)] >= 0 ? heroes[heroOf[w.idx(id)]] : null);
+
+  function applyLevelStats(rec) {
+    const hero = C.HEROES[rec.heroId], g = hero.growth, s = hero.kind.stats, L = rec.level - 1;
+    for (const k of ['hpMax', 'manaMax', 'armor', 'damage']) setBase(ctx, rec.id, k, s[k] + g[k] * L);
+    recompute(ctx, rec.idx);
+  }
+  function addXp(rec, amount) {
+    if (!(amount > 0) || rec.level >= E.levelCap) return;
+    rec.xp += amount;
+    let up = false;
+    while (rec.level < E.levelCap && rec.xp >= C.XP_TOTAL[rec.level]) { rec.level++; up = true; }
+    if (up) {
+      f.level[rec.idx] = rec.level;
+      applyLevelStats(rec);
+      emit('levelUp', { unit: rec.id, level: rec.level });
+    }
+  }
+  function learn(id, slot) {
+    const rec = recOf(id);
+    if (!rec) return { ok: false, reason: 'not a hero' };
+    const s = typeof slot === 'number' ? slot : 'QWER'.indexOf(slot);
+    if (s < 0 || s > 3) return { ok: false, reason: 'slot' };
+    if (rec.spent >= rec.level) return { ok: false, reason: 'no points' };
+    const r = rankAt(ctx, id, s);
+    if (r >= C.maxRank(s, rec.level)) return { ok: false, reason: 'level' };
+    setRank(ctx, id, s, r + 1);
+    rec.spent++;
+    return { ok: true, rank: r + 1 };
+  }
+  function autoLearn(id) {
+    for (const s of [3, 0, 1, 2]) if (learn(id, s).ok) return true;
+    return false;
+  }
+
+  // ---------- items ----------
+  const itemCost = (it) => C.ITEMS[it].cost;
+  function addItem(rec, itemId, charges) {
+    const it = C.ITEMS[itemId];
+    if (it.stack > 1) {
+      const k = rec.items.findIndex((x) => x && x.id === itemId && x.charges < it.stack);
+      if (k >= 0) { rec.items[k].charges += charges; return k; }
+    }
+    const k = rec.items.indexOf(null);
+    if (k < 0) return -1;
+    rec.items[k] = { id: itemId, charges, at: ctx.tick, paid: 0, slot: -1 };
+    return k;
+  }
+  function refreshItems(rec) {
+    // statuses: drop every item status, then add one per item held
+    for (const id of C.ITEM_IDS) { const st = C.ITEMS[id].status; if (st && statusCount(ctx, rec.id, st)) dispel(ctx, rec.id, 'strong', { id: st }); }
+    for (const x of rec.items) if (x && C.ITEMS[x.id].status) applyStatus(ctx, rec.id, C.ITEMS[x.id].status, rec.id, { ticks: -1 });
+    // actives in sim slots 4..7, one slot per item kind; cooldowns kept
+    const cds = new Map();
+    for (let s = 4; s < 8; s++) { const d = ctx.ab.def[rec.idx * 8 + s]; if (d >= 0) cds.set(ctx.abilities.list[d].id, ctx.ab.cd[rec.idx * 8 + s]); setAbility(ctx, rec.id, s, null); }
+    let s = 4;
+    const placed = new Map();
+    for (const x of rec.items) {
+      if (!x) continue;
+      const act = C.ITEMS[x.id].active;
+      x.slot = -1;
+      if (!act) continue;
+      if (placed.has(act)) { x.slot = placed.get(act); continue; }
+      if (s > 7) continue;
+      setAbility(ctx, rec.id, s, act);
+      setRank(ctx, rec.id, s, 1);
+      if (cds.has(act)) ctx.ab.cd[rec.idx * 8 + s] = cds.get(act);
+      placed.set(act, s); x.slot = s; s++;
+    }
+    recompute(ctx, rec.idx);
+  }
+  function nearShop(rec) {
+    const T = teams[rec.team], dx = f.x[rec.idx] - T.fountain[0], dz = f.z[rec.idx] - T.fountain[1];
+    return f.dead[rec.idx] || dx * dx + dz * dz <= E.shop.range * E.shop.range;
+  }
+  function onBuy(id, itemId) {
+    const rec = recOf(id), it = C.ITEMS[itemId];
+    if (!rec) return { ok: false, reason: 'not a hero' };
+    if (!it) return { ok: false, reason: 'unknown item' };
+    if (!nearShop(rec)) return { ok: false, reason: 'far' };
+    // components already held count toward a finished item
+    const use = [];
+    for (const part of it.from) {
+      const k = rec.items.findIndex((x, j) => x && x.id === part && !use.includes(j));
+      if (k >= 0) use.push(k);
+    }
+    const price = it.cost - use.reduce((a, k) => a + itemCost(rec.items[k].id), 0);
+    if (rec.gold < price) return { ok: false, reason: 'gold', price };
+    const stackRoom = it.stack > 1 && rec.items.some((x) => x && x.id === itemId && x.charges < it.stack);
+    const free = rec.items.filter((x) => x === null).length + use.length;
+    if (!stackRoom && free < 1) return { ok: false, reason: 'full' };
+    for (const k of use) rec.items[k] = null;
+    rec.gold -= price;
+    const k = addItem(rec, itemId, 1);
+    rec.items[k].paid += price;
+    rec.items[k].at = ctx.tick;
+    refreshItems(rec);
+    emit('itemBought', { unit: id, item: itemId, price });
+    return { ok: true, price, slot: k };
+  }
+  function onSell(id, slot) {
+    const rec = recOf(id);
+    if (!rec) return { ok: false, reason: 'not a hero' };
+    const x = rec.items[slot];
+    if (!x) return { ok: false, reason: 'empty' };
+    if (!nearShop(rec)) return { ok: false, reason: 'far' };
+    const it = C.ITEMS[x.id];
+    const value = it.cost * (it.stack > 1 ? x.charges : 1);
+    const share = ctx.tick - x.at <= ticks(E.shop.fullRefund) ? 1 : E.shop.sellShare;
+    const gold = value * share;
+    rec.gold += gold;
+    rec.items[slot] = null;
+    refreshItems(rec);
+    emit('itemSold', { unit: id, item: x.id, gold });
+    return { ok: true, gold };
+  }
+  // The command that uses the item in inventory slot invSlot (GI and bots queue it).
+  function itemCommand(id, invSlot, aim = {}) {
+    const rec = recOf(id), x = rec && rec.items[invSlot];
+    if (!x || x.slot < 0) return null;
+    return { unit: id, type: 'cast', slot: x.slot, x: aim.x, z: aim.z, target: aim.target };
+  }
+  function onCast(ev) {
+    if (ev.slot < 4) return;
+    const rec = recOf(ev.unit);
+    if (!rec) return;
+    const k = rec.items.findIndex((x) => x && x.slot === ev.slot && C.ITEMS[x.id].kind === 'consumable');
+    if (k < 0) return;
+    if (--rec.items[k].charges <= 0) { rec.items[k] = null; refreshItems(rec); }
+  }
+  // Watcher Seed: at most 2 planted per hero; the oldest goes.
+  function onSpawned(ev) {
+    if (ev.kind !== 'watcher-sprout' || !w.alive(ev.id)) return;
+    const i = w.idx(ev.id);
+    role[i] = ROLE.ward;
+    const rec = recOf(f.owner[i]);
+    if (!rec) return;
+    rec.seeds = rec.seeds.filter((s) => w.alive(s));
+    rec.seeds.push(ev.id);
+    while (rec.seeds.length > C.ITEMS['watcher-seed'].maxPlanted) w.despawn(rec.seeds.shift());
+  }
+
+  // ---------- damage rules ----------
+  function ruleDamage(c, src, tgt, amount, type, flags, ab) {
+    const t = w.idx(tgt), s = w.alive(src) ? w.idx(src) : -1;
+    if (role[t] === ROLE.structure) {
+      if (protectedB[t]) return 0;
+      if (s >= 0 && (f.mask[s] & MASK.CREEP)) {
+        if (flags & DMG.ATTACK) amount *= buildingMult[s];
+        if (time() >= E.finish.from) amount *= 1 + E.finish.creepBuildingPct / 100;
+      }
+      if (backdoor[t]) amount *= 1 - E.structures.backdoorCut;
+    }
+    if (s >= 0 && heroOf[s] >= 0 && f.team[s] === f.team[t]) {
+      // deny: a hero may hit an allied creep below half HP, nothing else on his side
+      if (!(f.mask[t] & MASK.CREEP) || f.hp[t] >= f.hpMax[t] * E.deny.hpBelow) return 0;
+    }
+    if (s >= 0 && heroOf[s] >= 0 && heroOf[t] >= 0 && f.team[s] !== f.team[t]) hit[heroOf[t] * 16 + heroOf[s]] = ctx.tick;
+    return kitDamage(c, src, tgt, amount, type, flags, ab);
+  }
+  // Tower shots on the same hero ramp +20% per hit in a row, up to +60% (BIBLE 7).
+  function ruleAttackDamage(c, src, tgt, amount) {
+    const s = w.idx(src);
+    if (role[s] === ROLE.structure) {
+      if (rampTarget[s] === tgt) { if (rampCount[s] < 3) rampCount[s]++; } else { rampTarget[s] = tgt; rampCount[s] = 0; }
+      if (heroOf[w.idx(tgt)] >= 0) amount *= 1 + E.structures.rampPer * rampCount[s];
+      return amount;
+    }
+    return kitAttackDamage(c, src, tgt, amount);
+  }
+
+  // ---------- deaths and bounties ----------
+  function heroesNear(team, x, z, r, list) {
+    list.length = 0;
+    for (const rec of heroes) if (rec.team === team && !f.dead[rec.idx] && w.alive(rec.id) && dist2(rec.idx, x, z) <= r * r) list.push(rec);
+    return list;
+  }
+  const near = [], near2 = [];
+  function giveGold(rec, g) { if (rec && g > 0) rec.gold += g; }
+  function onDeath(c, tgt, src) {
+    const t = w.idx(tgt), s = w.alive(src) ? w.idx(src) : -1;
+    const killer = s >= 0 && heroOf[s] >= 0 ? heroes[heroOf[s]] : null;
+    const x = f.x[t], z = f.z[t], vteam = f.team[t], kteam = s >= 0 ? f.team[s] : -1;
+    switch (role[t]) {
+      case ROLE.hero: return heroDeath(heroes[heroOf[t]], killer, s);
+      case ROLE.creep: {
+        const enemy = 1 - vteam;
+        if (killer && killer.team === vteam) { // deny
+          killer.denies++;
+          for (const r of heroesNear(enemy, x, z, E.creepXpRange, near)) addXp(r, xpOf[t] * E.deny.xpShare / near.length);
+          break;
+        }
+        if (killer) { giveGold(killer, goldOf[t]); killer.lastHits++; }
+        heroesNear(enemy, x, z, E.creepXpRange, near);
+        for (const r of near) addXp(r, xpOf[t] / near.length);
+        break;
+      }
+      case ROLE.camp: {
+        const team = kteam === 0 || kteam === 1 ? kteam : -1;
+        if (killer) { giveGold(killer, goldOf[t]); killer.lastHits++; }
+        if (team >= 0) { heroesNear(team, x, z, E.creepXpRange, near); for (const r of near) addXp(r, xpOf[t] / near.length); }
+        break;
+      }
+      case ROLE.river: {
+        guardian.id = -1; guardian.deaths++;
+        guardian.respawnAt = ctx.tick + ticks(E.mirefin.respawn);
+        if (kteam === 0 || kteam === 1) {
+          for (const r of heroes) if (r.team === kteam && !f.dead[r.idx]) applyStatus(ctx, r.id, E.mirefin.buff, r.id);
+          banner('Swiftwater', kteam, 'guardian');
+        }
+        emit('guardianKilled', { unit: tgt, team: kteam, killer: src });
+        break;
+      }
+      case ROLE.boss: {
+        boss.id = -1; boss.deaths++;
+        boss.respawnAt = ctx.tick + ticks(E.boss.respawn);
+        if (kteam === 0 || kteam === 1) {
+          teams[kteam].emberUntil = ctx.tick + ticks(120);
+          for (const r of heroes) if (r.team === kteam && !f.dead[r.idx]) applyStatus(ctx, r.id, E.boss.buff, r.id);
+          if (killer) { killer.wickUntil = ctx.tick + ticks(240); applyStatus(ctx, killer.id, E.boss.charm, killer.id); }
+          banner('Cindermaw falls', kteam, 'boss');
+        }
+        emit('bossKilled', { unit: tgt, team: kteam, killer: src });
+        break;
+      }
+      case ROLE.structure: structureDeath(structures[group[t]], killer, kteam); break;
+    }
+    return false;
+  }
+  function heroDeath(rec, killer, s) {
+    const streak = rec.streak; // the victim's kill streak raises his bounty
+    rec.deaths++; rec.streak = 0;
+    const lvl = rec.level, enemy = 1 - rec.team, x = f.x[rec.idx], z = f.z[rec.idx];
+    // assists: enemy heroes who hit the victim in the last 10 s and stand within 12 tiles
+    const assists = near2; assists.length = 0;
+    for (const r of heroes) {
+      if (r.team !== enemy || r === killer || hit[rec.slot * 16 + r.slot] < ctx.tick - ticks(10)) continue;
+      if (!f.dead[r.idx] && dist2(r.idx, x, z) <= E.heroKill.assistRange * E.heroKill.assistRange) assists.push(r);
+    }
+    const base = E.heroKill.base + E.heroKill.perLevel * lvl;
+    if (killer && killer.team === enemy) {
+      killer.kills++; killer.streak++;
+      giveGold(killer, C.heroKillGold(lvl, streak));
+      teams[enemy].kills++;
+    } else if (s >= 0 && f.team[s] === enemy) teams[enemy].kills++;
+    for (const r of assists) { r.assists++; giveGold(r, base * E.heroKill.assistShare / assists.length); }
+    heroesNear(enemy, x, z, E.heroXp.range, near);
+    for (const r of near) addXp(r, C.heroKillXp(lvl) / near.length);
+    for (let k = 0; k < 16; k++) hit[rec.slot * 16 + k] = -100000;
+    // Second Wick: revive in place after 2 s with 40% HP
+    if (rec.wickUntil > ctx.tick) { rec.wickUntil = -1; rec.wickAt = ctx.tick + ticks(E.boss.wickRevive); rec.respawnAt = -1; }
+    else rec.respawnAt = ctx.tick + ticks(C.respawnSeconds(lvl, time()));
+    emit('heroKilled', { unit: rec.id, hero: rec.heroId, team: rec.team, killer: killer ? killer.id : -1, assists: assists.map((r) => r.id), respawnIn: (rec.respawnAt - ctx.tick) / TPS });
+    return true;
+  }
+  function structureDeath(S, killer, kteam) {
+    S.alive = false;
+    const g = C.STRUCTURES[S.type].gold, enemy = 1 - S.team;
+    if (g) {
+      for (const r of heroes) if (r.team === enemy) giveGold(r, g.team);
+      if (killer && killer.team === enemy) giveGold(killer, g.last);
+    }
+    if (S.type === 'gate' && S.lane >= 0) { banner('Creeps empowered', enemy, 'empowered'); emit('empowered', { team: enemy, lane: S.lane }); }
+    if (S.type === 'crownstone' && winnerTeam < 0) finish(enemy, 'crownstone');
+    updateProtection();
+    emit('structureDestroyed', { unit: S.id, structure: S.type, team: S.team, lane: S.lane, killer: killer ? killer.id : -1, by: kteam });
+  }
+  function finish(team, reason) {
+    if (winnerTeam >= 0) return;
+    winnerTeam = team; endReason = reason;
+    emit('winner', { team, reason });
+  }
+
+  // ---------- structures ----------
+  // A building cannot be hurt until the one before it falls (BIBLE 7).
+  function updateProtection() {
+    const down = (team, pred) => structures.filter((s) => s.team === team && pred(s)).every((s) => !s.alive);
+    for (const S of structures) {
+      let prot = 0;
+      if (S.tier >= 1 && S.tier <= 3) prot = down(S.team, (o) => o.lane === S.lane && o.tier >= 1 && o.tier < S.tier) ? 0 : 1;
+      else if (S.type === 'spire') prot = structures.some((o) => o.team === S.team && o.type === 'gate' && !o.alive) ? 0 : 1;
+      else if (S.type === 'crownstone') prot = down(S.team, (o) => o.type === 'spire') ? 0 : 1;
+      protectedB[S.idx] = prot;
+      if (S.type === 'crownstone') noRegen[S.idx] = down(S.team, (o) => o.type === 'spire') ? 1 : 0;
+    }
+  }
+  function isEmpowered(team, ln) { return structures.some((s) => s.team === 1 - team && s.type === 'gate' && s.lane === ln && !s.alive); }
+  function stepStructures(mt) {
+    if (mt % 6 === 0) {
+      const hash = ctx.ensureHash(), r = E.structures.backdoorRange;
+      for (const S of structures) {
+        if (!S.alive || !C.STRUCTURES[S.type].backdoor) { backdoor[S.idx] = 0; continue; }
+        const n = hash.queryCircle(S.x, S.z, r, MASK.CREEP, out);
+        let enemy = 0;
+        for (let k = 0; k < n; k++) if (f.team[out[k]] === 1 - S.team && !f.dead[out[k]]) { enemy = 1; break; }
+        backdoor[S.idx] = enemy ? 0 : 1;
+      }
+    }
+    const regen = E.structures.backdoorRegen / TPS;
+    for (const S of structures) {
+      const i = S.idx;
+      if (S.alive && backdoor[i] && !noRegen[i] && f.hp[i] < f.hpMax[i]) f.hp[i] = Math.min(f.hpMax[i], f.hp[i] + regen);
+    }
+  }
+  function holdFast(team) {
+    if (team !== 0 && team !== 1) return { ok: false, reason: 'team' };
+    const T = teams[team];
+    if (ctx.tick < T.holdReadyAt) return { ok: false, reason: 'cooldown', readyIn: (T.holdReadyAt - ctx.tick) / TPS };
+    T.holdReadyAt = ctx.tick + ticks(E.holdFast.cooldown);
+    for (const S of structures) if (S.team === team && S.alive && S.tier > 0) applyStatus(ctx, S.id, 'hold-fast', S.id, { duration: E.holdFast.seconds });
+    emit('holdFast', { team });
+    return { ok: true };
+  }
+
+  // ---------- waves ----------
+  function spawnWave(plan) {
+    const growth = 1 + plan.growth * E.waves.growthPct / 100;
+    for (const team of [0, 1]) {
+      const kinds = C.CREEPS_BY_TEAM[team];
+      lanes.forEach((ln, li) => {
+        const P = ln.points, a = team === 0 ? P[0] : P[P.length - 1], b = team === 0 ? P[1] : P[P.length - 2];
+        const gate = structures.find((s) => s.team === team && s.type === 'gate' && s.lane === li);
+        const o = gate ? [gate.x, gate.z] : a;
+        let dx = b[0] - o[0], dz = b[1] - o[1];
+        const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+        const emp = isEmpowered(team, li);
+        const list = [];
+        for (let k = 0; k < plan.melee; k++) list.push('melee');
+        for (let k = 0; k < plan.ranged; k++) list.push('ranged');
+        for (let k = 0; k < plan.siege; k++) list.push('siege');
+        const sp = E.waves.spacing;
+        list.forEach((r, k) => {
+          const row = Math.floor(k / 3), col = (k % 3) - 1;
+          const x = o[0] + dx * (2.5 - row * sp) - dz * col * sp, z = o[1] + dz * (2.5 - row * sp) + dx * col * sp;
+          spawnCreep(kinds[r], team, li, x, z, growth, emp);
+        });
+      });
+    }
+    emit('wave', { index: plan.index, melee: plan.melee, ranged: plan.ranged, siege: plan.siege, growth: plan.growth });
+  }
+  function spawnCreep(kindId, team, li, x, z, growth, emp) {
+    const id = spawnUnit(ctx, kindId, team, x, z);
+    if (id < 0) return -1;
+    const i = w.idx(id), U = C.UNITS[kindId], s = U.kind.stats;
+    const hpM = growth * (emp ? 1 + E.empowered.hpPct / 100 : 1), dmM = growth * (emp ? 1 + E.empowered.dmgPct / 100 : 1);
+    setBase(ctx, id, 'hpMax', s.hpMax * hpM);
+    setBase(ctx, id, 'damage', s.damage * dmM);
+    recompute(ctx, i);
+    f.hp[i] = f.hpMax[i];
+    role[i] = ROLE.creep; lane[i] = li; wp[i] = team === 0 ? 1 : lanes[li].points.length - 2;
+    goldOf[i] = U.bounty.gold + (emp ? E.empowered.gold : 0); xpOf[i] = U.bounty.xp;
+    empowered[i] = emp ? 1 : 0; buildingMult[i] = U.buildingMult || 1;
+    if (ctx.flow) issue(ctx, id, { type: 'lane', field: team * 4 + li });
+    else walkLane(i, id);
+    return id;
+  }
+  // Without flow fields: attack-move from lane point to lane point.
+  function walkLane(i, id) {
+    const P = lanes[lane[i]].points, k = wp[i];
+    issue(ctx, id, { type: 'attackMove', x: P[k][0], z: P[k][1] });
+  }
+  function stepCreeps(mt) {
+    if (ctx.flow) return;
+    const live = w.live, n = w.count;
+    for (let k = 0; k < n; k++) {
+      const i = live[k];
+      if (role[i] !== ROLE.creep || f.dead[i] || (i + mt) % 10 !== 0) continue;
+      const P = lanes[lane[i]].points, team = f.team[i];
+      const last = team === 0 ? P.length - 1 : 0;
+      const q = P[wp[i]];
+      if (wp[i] !== last && dist2(i, q[0], q[1]) < 9) { wp[i] += team === 0 ? 1 : -1; walkLane(i, w.id(i)); }
+      else if (f.order[i] === ORDER.none) walkLane(i, w.id(i));
+    }
+  }
+
+  // ---------- camps, river guardian, boss ----------
+  function spawnNeutral(kindId, x, z, r, g) {
+    const id = spawnUnit(ctx, kindId, 2, x, z);
+    if (id < 0) return -1;
+    const i = w.idx(id), U = C.UNITS[kindId];
+    role[i] = r; group[i] = g; homeX[i] = x; homeZ[i] = z; returning[i] = 0; charged[i] = 0;
+    goldOf[i] = U.bounty.gold; xpOf[i] = U.bounty.xp;
+    if (kindId === 'cairnback') setRank(ctx, id, 0, 1);
+    if (kindId === 'lampmoth') applyStatus(ctx, id, 'lampmoth.dust', id, { ticks: -1 });
+    return id;
+  }
+  function spawnCamp(c, k) {
+    c.members = C.CAMPS[c.type].units.map(([u, ox, oz]) => spawnNeutral(u, c.x + ox, c.z + oz, ROLE.camp, k)).filter((id) => id >= 0);
+    c.spawned = true; c.clearedAt = -1;
+    emit('campSpawned', { camp: k, size: c.type, x: c.x, z: c.z });
+  }
+  function onDamaged(ev) {
+    // results for the score screen
+    const s = w.alive(ev.source) ? w.idx(ev.source) : -1;
+    if (s >= 0 && heroOf[s] >= 0 && w.alive(ev.target)) {
+      const t = w.idx(ev.target), rec = heroes[heroOf[s]];
+      if (heroOf[t] >= 0 && f.team[t] !== rec.team) rec.dmgHeroes += ev.amount;
+      else if (role[t] === ROLE.structure) rec.dmgBuildings += ev.amount;
+    }
+    // neutrals fight back: the whole camp turns on the attacker
+    if (!w.alive(ev.target) || s < 0 || f.team[s] > 1) return;
+    const t = w.idx(ev.target), r = role[t];
+    if (r !== ROLE.camp && r !== ROLE.river) return;
+    if (returning[t]) return;
+    const members = r === ROLE.camp ? camps[group[t]].members : [ev.target];
+    for (const m of members) {
+      if (!alive(m)) continue;
+      const j = w.idx(m);
+      if (returning[j]) continue;
+      if (f.order[j] === ORDER.none || f.ordTarget[j] < 0 || !alive(f.ordTarget[j])) issue(ctx, m, { type: 'attack', target: ev.source });
+      if (f.kind[j] === kindIndex('thornback') && !charged[j]) {
+        charged[j] = 1;
+        const def = ctx.abilities.list[ctx.abilities.byId.get('thornback.charge')];
+        runEffects(ctx, def.effects, scopeFor(ctx, m, { x: f.x[s], z: f.z[s] }));
+        issue(ctx, m, { type: 'attack', target: ev.source });
+      }
+    }
+  }
+  function onHealed(ev) {
+    const s = w.alive(ev.source) ? w.idx(ev.source) : -1;
+    if (s >= 0 && heroOf[s] >= 0) heroes[heroOf[s]].healing += ev.amount;
+  }
+  function leash(i, id, r) {
+    const range = r === ROLE.boss ? E.boss.leash : r === ROLE.river ? E.mirefin.leash : E.camps.leash;
+    const far = dist2(i, homeX[i], homeZ[i]) > range * range;
+    if (!returning[i]) {
+      const tgt = f.ordTarget[i];
+      const lost = f.order[i] === ORDER.attack && !alive(tgt);
+      const idleAway = f.order[i] === ORDER.none && dist2(i, homeX[i], homeZ[i]) > 1;
+      if (far || lost || idleAway) { returning[i] = 1; issue(ctx, id, { type: 'move', x: homeX[i], z: homeZ[i] }); }
+    } else if (dist2(i, homeX[i], homeZ[i]) < 1.2 || f.order[i] === ORDER.none) {
+      returning[i] = 0; charged[i] = 0; f.hp[i] = f.hpMax[i];
+      issue(ctx, id, { type: 'stop' });
+    }
+  }
+  function stepCamps(mt, t) {
+    if (t >= E.camps.first && mt % 6 === 0) {
+      camps.forEach((c, k) => {
+        if (!c.spawned) { spawnCamp(c, k); return; }
+        if (c.clearedAt < 0) {
+          let any = false;
+          for (const m of c.members) if (alive(m)) { any = true; leash(w.idx(m), m, ROLE.camp); }
+          if (!any) c.clearedAt = ctx.tick;
+        } else if (ctx.tick - c.clearedAt >= ticks(E.camps.respawn) && mt % 30 === 0 && !occupied(c.x, c.z)) spawnCamp(c, k);
+      });
+    }
+    // Cairnback slams every 6 s in a fight; Lampmoths drift to strong light
+    if (mt % 15 === 0) {
+      for (const c of camps) for (const m of c.members) {
+        if (!alive(m)) continue;
+        const i = w.idx(m);
+        if (c.type === 'large' && f.kind[i] === kindIndex('cairnback') && f.order[i] === ORDER.attack && !returning[i]) {
+          const tg = f.ordTarget[i];
+          if (alive(tg) && canCast(ctx, m, 0) === true && dist2(i, f.x[w.idx(tg)], f.z[w.idx(tg)]) < 9) {
+            issue(ctx, m, { type: 'cast', slot: 0 });
+            issue(ctx, m, { type: 'attack', target: tg, queue: true });
+            emit('telegraph', { unit: m, ability: 'cairnback.slam', x: f.x[i], z: f.z[i], radius: 2, seconds: 0.6 });
+          }
+        }
+        if (c.type === 'medium' && f.order[i] === ORDER.none && !returning[i] && mt % 30 === 0) drift(i, m);
+      }
+    }
+  }
+  function occupied(x, z) {
+    const n = ctx.ensureHash().queryCircle(x, z, E.camps.clearRadius, MASK.UNIT, out);
+    for (let k = 0; k < n; k++) if (f.team[out[k]] < 2 && !(f.mask[out[k]] & MASK.STRUCTURE)) return true;
+    return false;
+  }
+  function drift(i, id) {
+    let bx = 0, bz = 0, bd = 36;
+    const live = w.live, n = w.count;
+    for (let k = 0; k < n; k++) {
+      const j = live[k];
+      const strong = (f.mask[j] & MASK.LIGHT) || (ctx.hc.kit[j] === KIT.brannoc && !f.dead[j]);
+      if (!strong) continue;
+      const d = dist2(i, f.x[j], f.z[j]);
+      if (d < bd && dist2(j, homeX[i], homeZ[i]) < E.camps.leash * E.camps.leash) { bd = d; bx = f.x[j]; bz = f.z[j]; }
+    }
+    if (bd < 36 && bd > 2.25) issue(ctx, id, { type: 'move', x: bx + (f.x[i] - bx) * 0.3, z: bz + (f.z[i] - bz) * 0.3 });
+  }
+  function stepGuardian(mt, t) {
+    if (guardian.id < 0) {
+      const due = guardian.deaths === 0 ? t >= E.mirefin.first && guardian.respawnAt < 0 : ctx.tick >= guardian.respawnAt;
+      if (due) {
+        guardian.id = spawnNeutral('mirefin', guardian.x, guardian.z, ROLE.river, -1);
+        guardian.respawnAt = -1;
+        emit('guardianSpawned', { unit: guardian.id, x: guardian.x, z: guardian.z });
+      }
+      return;
+    }
+    if (mt % 6 === 0 && alive(guardian.id)) leash(w.idx(guardian.id), guardian.id, ROLE.river);
+  }
+  function stepBoss(mt, t) {
+    const B = E.boss;
+    if (boss.id < 0) {
+      const due = boss.deaths === 0 ? t >= B.first && boss.respawnAt < 0 : ctx.tick >= boss.respawnAt;
+      if (!due) return;
+      boss.id = spawnNeutral('cindermaw', boss.x, boss.z, ROLE.boss, -1);
+      const i = w.idx(boss.id);
+      setBase(ctx, boss.id, 'hpMax', C.UNITS.cindermaw.kind.stats.hpMax * Math.pow(1 + B.growPct / 100, boss.deaths));
+      recompute(ctx, i); f.hp[i] = f.hpMax[i];
+      applyStatus(ctx, boss.id, 'cindermaw.maul', boss.id, { ticks: -1 });
+      ctx.hc.attackZero[i] = 1;
+      boss.respawnAt = -1; boss.fight = 0; boss.quaked = false; boss.nextQuake = -1; boss.enraged = false;
+      banner('Cindermaw wakes', -1, 'boss');
+      emit('bossSpawned', { unit: boss.id, x: boss.x, z: boss.z, hpMax: f.hpMax[i] });
+      return;
+    }
+    if (mt % 3 !== 0 || !alive(boss.id)) return;
+    const id = boss.id, i = w.idx(id), R = boss.r + 1;
+    // heroes inside the crater
+    const inside = near; inside.length = 0;
+    for (const r of heroes) if (!f.dead[r.idx] && dist2(r.idx, boss.x, boss.z) <= R * R) inside.push(r);
+    if (!inside.length) {
+      f.hp[i] = Math.min(f.hpMax[i], f.hp[i] + f.hpMax[i] * B.healPct / 100 * 0.1);
+      boss.fight = 0;
+      if (boss.enraged) { dispel(ctx, id, 'strong', { id: 'enrage' }); boss.enraged = false; }
+      if (f.order[i] !== ORDER.move && dist2(i, boss.x, boss.z) > 0.5) issue(ctx, id, { type: 'move', x: boss.x, z: boss.z });
+      return;
+    }
+    boss.fight += 3;
+    if (!boss.enraged && boss.fight >= ticks(B.enrageAfter)) { applyStatus(ctx, id, 'enrage', id, { ticks: -1 }); boss.enraged = true; banner('Cindermaw rages', -1, 'boss'); }
+    // target: keep one inside the crater, else the nearest enemy unit inside
+    const tg = f.order[i] === ORDER.attack ? f.ordTarget[i] : -1;
+    const keep = alive(tg) && dist2(w.idx(tg), boss.x, boss.z) <= R * R;
+    if (!keep && f.castPhase[i] === 0) {
+      const n = ctx.ensureHash().queryCircle(boss.x, boss.z, R, MASK.UNIT, out);
+      let best = -1, bd = Infinity;
+      for (let k = 0; k < n; k++) { const j = out[k]; if (f.team[j] > 1 || f.dead[j] || (f.mask[j] & MASK.STRUCTURE)) continue; const d = dist2(j, f.x[i], f.z[i]); if (d < bd) { bd = d; best = j; } }
+      if (best >= 0) issue(ctx, id, { type: 'attack', target: w.id(best) });
+    }
+    if (dist2(i, boss.x, boss.z) > B.leash * B.leash) issue(ctx, id, { type: 'move', x: boss.x, z: boss.z });
+    // Magma Spit every 8 s under up to 3 heroes in the lair
+    if (boss.fight >= ticks(B.spitEvery) && boss.fight % ticks(B.spitEvery) < 3) {
+      const def = ctx.abilities.list[ctx.abilities.byId.get('cindermaw.spit')];
+      for (let k = 0; k < B.spitCount; k++) {
+        const r = inside[rng.int(0, inside.length - 1)];
+        const x = f.x[r.idx], z = f.z[r.idx];
+        runEffects(ctx, def.effects, scopeFor(ctx, id, { x, z }));
+        emit('telegraph', { unit: id, ability: 'cindermaw.spit', x, z, radius: 1.8, seconds: 0.8 });
+      }
+    }
+    // Shell Quake once at 50% HP, then every 20 s
+    const quakeNow = (!boss.quaked && f.hp[i] <= f.hpMax[i] * B.quakeAt) || (boss.quaked && ctx.tick >= boss.nextQuake);
+    if (quakeNow) {
+      boss.quaked = true; boss.nextQuake = ctx.tick + ticks(B.quakeEvery);
+      const def = ctx.abilities.list[ctx.abilities.byId.get('cindermaw.quake')];
+      runEffects(ctx, def.effects, scopeFor(ctx, id, {}));
+      emit('telegraph', { unit: id, ability: 'cindermaw.quake', x: f.x[i], z: f.z[i], radius: 6, seconds: 1.0 });
+    }
+  }
+
+  // ---------- fountains, respawns, buffs, day and night ----------
+  const FOUNT = { source: -1, target: -1, amount: 0, type: 'true', flags: 0, ability: -1 };
+  function stepFountains(mt) {
+    if (mt % 3 !== 0) return;
+    const F = E.fountain, hash = ctx.ensureHash();
+    for (const T of teams) {
+      const [x, z] = T.fountain;
+      let n = hash.queryCircle(x, z, F.healRadius, MASK.UNIT, out);
+      for (let k = 0; k < n; k++) {
+        const j = out[k];
+        if (f.team[j] !== T.team || f.dead[j] || (f.mask[j] & MASK.STRUCTURE)) continue;
+        f.hp[j] = Math.min(f.hpMax[j], f.hp[j] + f.hpMax[j] * F.healPct / 100 * 0.1);
+        f.mana[j] = Math.min(f.manaMax[j], f.mana[j] + f.manaMax[j] * F.healPct / 100 * 0.1);
+      }
+      n = hash.queryCircle(x, z, F.attackRadius, MASK.HERO, out);
+      for (let k = 0; k < n; k++) {
+        const j = out[k];
+        if (f.team[j] === T.team || f.team[j] > 1 || f.dead[j]) continue;
+        FOUNT.source = T.fountainId; FOUNT.target = w.id(j); FOUNT.amount = F.damage * 0.1;
+        queueDamage(ctx, FOUNT);
+      }
+    }
+  }
+  function stepRespawns() {
+    for (const r of heroes) {
+      if (r.wickAt >= 0 && ctx.tick >= r.wickAt) {
+        r.wickAt = -1;
+        const x = f.x[r.idx], z = f.z[r.idx];
+        revive(ctx, r.id, x, z); resetUnit(ctx, r.id); recompute(ctx, r.idx);
+        f.hp[r.idx] = f.hpMax[r.idx] * E.boss.wickHp;
+        emit('respawned', { unit: r.id, x, z, wick: true });
+      }
+      if (r.respawnAt >= 0 && ctx.tick >= r.respawnAt) {
+        r.respawnAt = -1;
+        const [x, z] = teams[r.team].fountain;
+        revive(ctx, r.id, x, z); resetUnit(ctx, r.id); recompute(ctx, r.idx);
+        f.hp[r.idx] = f.hpMax[r.idx]; f.mana[r.idx] = f.manaMax[r.idx];
+        if (teams[r.team].emberUntil > ctx.tick) applyStatus(ctx, r.id, E.boss.buff, r.id, { ticks: teams[r.team].emberUntil - ctx.tick });
+        emit('respawned', { unit: r.id, x, z });
+      }
+    }
+  }
+  // Regent's Ember: own creeps near a hero of the team get +30% damage and HP.
+  function stepEmber(mt) {
+    if (mt % 15 !== 0) return;
+    const hash = ctx.ensureHash();
+    for (const T of teams) {
+      if (T.emberUntil <= ctx.tick) continue;
+      for (const r of heroes) {
+        if (r.team !== T.team || f.dead[r.idx]) continue;
+        const n = hash.queryCircle(f.x[r.idx], f.z[r.idx], E.boss.emberRange, MASK.CREEP, out);
+        for (let k = 0; k < n; k++) if (f.team[out[k]] === T.team && !f.dead[out[k]]) applyStatus(ctx, w.id(out[k]), 'ember-creep', r.id);
+      }
+    }
+  }
+  function cycleInfo(t) {
+    const Y = E.cycle, pos = t % Y.length;
+    let day;
+    if (pos < Y.blend) day = pos / Y.blend;
+    else if (pos < Y.nightFrom) day = 1;
+    else if (pos < Y.nightFrom + Y.blend) day = 1 - (pos - Y.nightFrom) / Y.blend;
+    else day = 0;
+    return { index: Math.floor(t / Y.length), pos, night: pos >= Y.nightFrom, daylight: day };
+  }
+  function stepDay(force) {
+    const c = cycleInfo(time());
+    setDaylight(ctx, c.daylight);
+    if (force || c.night !== lastNight) {
+      setNight(ctx, c.night);
+      if (lastNight !== null) emit(c.night ? 'nightFall' : 'dayBreak', { cycle: c.index });
+      lastNight = c.night;
+    }
+  }
+  // From 13:00 the Crownstones lose 5 armor at once and each minute after (floor 0).
+  function stepFinish(t) {
+    if (t < E.finish.from) return;
+    const k = Math.floor((t - E.finish.from) / 60) + 1;
+    if (k === finishStep) return;
+    if (finishStep < 0) banner('The Crowns weaken', -1, 'finishing');
+    finishStep = k;
+    for (const S of structures) if (S.type === 'crownstone') { setBase(ctx, S.id, 'armor', Math.max(0, C.STRUCTURES.crownstone.kind.stats.armor - E.finish.crownArmorPerMin * k)); recompute(ctx, S.idx); }
+    emit('finishing', { step: k });
+  }
+  // Hard stop at 20:00: more buildings standing wins, then more building HP, then more kills.
+  function hardStop() {
+    const score = [0, 1].map((team) => {
+      const list = structures.filter((s) => s.team === team && s.tier > 0);
+      const up = list.filter((s) => s.alive);
+      return [up.length, up.reduce((a, s) => a + f.hp[s.idx] / f.hpMax[s.idx], 0), teams[team].kills];
+    });
+    let win = 0;
+    for (let k = 0; k < 3; k++) { if (score[0][k] !== score[1][k]) { win = score[0][k] > score[1][k] ? 0 : 1; break; } }
+    finish(win, 'time');
+  }
+
+  // ---------- the tick ----------
+  function step() {
+    if (!ready) setup();
+    const mt = mtick(), t = time();
+    if (winnerTeam >= 0) return;
+    stepDay(false);
+    if (t >= E.gold.from) for (const r of heroes) r.gold += E.gold.perSecond / TPS;
+    const W = E.waves;
+    if (mt >= ticks(W.first) && (mt - ticks(W.first)) % ticks(W.every) === 0) spawnWave(C.wavePlan((mt - ticks(W.first)) / ticks(W.every)));
+    stepCreeps(mt);
+    stepCamps(mt, t);
+    stepGuardian(mt, t);
+    stepBoss(mt, t);
+    stepStructures(mt);
+    stepFountains(mt);
+    stepRespawns();
+    stepEmber(mt);
+    stepFinish(t);
+    stepTraits(ctx);
+    if (t >= E.hardStop) hardStop();
+  }
+
+  // ---------- read-outs ----------
+  function heroInfo(id) {
+    const r = recOf(id);
+    if (!r) return null;
+    const i = r.idx;
+    return {
+      id: r.id, hero: r.heroId, team: r.team, level: r.level, xp: r.xp, xpNext: r.level >= E.levelCap ? null : C.XP_TOTAL[r.level],
+      points: r.level - r.spent, gold: r.gold, alive: !f.dead[i], respawnIn: r.respawnAt >= 0 ? (r.respawnAt - ctx.tick) / TPS : 0,
+      items: r.items.map((x) => (x ? { id: x.id, charges: x.charges, slot: x.slot, cd: x.slot >= 0 ? cooldownLeft(ctx, id, x.slot) / TPS : 0 } : null)),
+      kills: r.kills, deaths: r.deaths, assists: r.assists, lastHits: r.lastHits, denies: r.denies,
+      dmgHeroes: r.dmgHeroes, dmgBuildings: r.dmgBuildings, healing: r.healing, heat: ctx.hc.heat[i], nearShop: nearShop(r), wick: r.wickUntil > ctx.tick,
+    };
+  }
+  function state() {
+    const t = time(), c = cycleInfo(t);
+    const gold = new Map();
+    for (const r of heroes) gold.set(r.id, r.gold);
+    return {
+      time: t, cycle: c, score: [teams[0].kills, teams[1].kills], gold, winner: winnerTeam, endReason,
+      fountains: teams.map((T) => [T.fountain[0], T.fountain[1]]), shops: teams.map((T) => [T.shop[0], T.shop[1]]),
+      boss: { alive: alive(boss.id), id: boss.id, x: boss.x, z: boss.z, respawnIn: boss.respawnAt >= 0 ? (boss.respawnAt - ctx.tick) / TPS : null, deaths: boss.deaths },
+      guardian: { alive: alive(guardian.id), id: guardian.id, x: guardian.x, z: guardian.z },
+      holdFast: teams.map((T) => Math.max(0, (T.holdReadyAt - ctx.tick) / TPS)),
+      structures: structures.map((s) => ({ id: s.id, type: s.type, team: s.team, lane: s.lane, x: s.x, z: s.z, alive: s.alive, protected: !!protectedB[s.idx], backdoor: !!backdoor[s.idx] })),
+      camps: camps.map((cp) => ({ size: cp.type, x: cp.x, z: cp.z, alive: cp.members.filter(alive).length })),
+      banners: banners.slice(),
+      heroes: heroes.map((r) => heroInfo(r.id)),
+    };
+  }
+  function surrender(team) {
+    if (time() < E.surrenderFrom) return { ok: false, reason: 'too early' };
+    finish(1 - team, 'surrender');
+    return { ok: true };
+  }
+  // Move the match clock (checks and __hc.setTime): time() reads seconds from here on.
+  function setTime(seconds) { startTick = ctx.tick - ticks(seconds); stepDay(true); }
+
+  return {
+    setup, spawnHero, step, onBuy, onSell, holdFast, winner: () => winnerTeam, state,
+    learn, autoLearn, itemCommand, heroInfo, surrender, setTime, time, cycleInfo,
+    get lanes() { return lanes; }, laneField: (team, ln) => team * 4 + ln,
+    isEmpowered: (id) => w.alive(id) && empowered[w.idx(id)] === 1,
+    isProtected: (id) => w.alive(id) && protectedB[w.idx(id)] === 1,
+    roleOf: (id) => (w.alive(id) ? role[w.idx(id)] : 0), ROLE,
+    structures, camps, heroes, boss, guardian,
+  };
+}

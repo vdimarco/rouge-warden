@@ -1,0 +1,254 @@
+// Abilities and statuses as data for engine/sim loadAbilities (ARCHITECTURE 2.8). Package G3.
+// Numbers come from BIBLE 4 (heroes), 5 and 6 (creeps, camps, boss) and 14 (items).
+// Ids: '<hero>.q|w|e|r', traits '<hero>.trait', item actives '<item>.use', monsters '<unit>.<move>'.
+// Conventions:
+// - Ability damage is 'arcane' (cut by the 15% base magic resist); attacks are 'steel' (cut by armor).
+// - castPoint and backswing are not in the BIBLE; they are short (0.2 to 0.3 s) so casts feel quick.
+// - The few kits that need code call game hooks ('hook' op); they live in game/rules/hooks.js.
+// - Stun lengths the BIBLE leaves open: Furnace Drop 1.0 s (BIBLE 4 range of 0.8 to 2.0 s).
+
+// ---------- statuses ----------
+const debuff = { dispel: 'basic', debuff: true };
+const buff = { dispel: 'basic' };
+const perm = { dispel: 'none' }; // traits and items: permanent, never dispelled
+
+const ITEM_STATUSES = [
+  { id: 'item.copper-knife', ...perm, stack: 'independent', mods: [{ stat: 'damage', flat: 12 }] },
+  { id: 'item.quilted-vest', ...perm, stack: 'independent', mods: [{ stat: 'armor', flat: 4 }] },
+  { id: 'item.wick-charm', ...perm, stack: 'independent', mods: [{ stat: 'manaMax', flat: 150 }, { stat: 'manaRegen', flat: 1 }] },
+  { id: 'item.bramble-band', ...perm, stack: 'independent', mods: [{ stat: 'hpMax', flat: 200 }] },
+  { id: 'item.roadwalker-boots', ...perm, stack: 'independent', mods: [{ stat: 'speed', flat: 0.6 }] },
+  { id: 'item.cinderedge', ...perm, stack: 'independent', mods: [{ stat: 'damage', flat: 30 }],
+    onAttack: [{ op: 'status', id: 'cinderedge-burn', duration: 2, value: 10 }] },
+  { id: 'item.briarcoat', ...perm, stack: 'independent', mods: [{ stat: 'armor', flat: 6 }, { stat: 'hpMax', flat: 300 }, { stat: 'reflect', flat: 20 }] },
+  { id: 'item.moonlit-lens', ...perm, stack: 'independent', mods: [{ stat: 'manaMax', flat: 300 }, { stat: 'spellAmp', flat: 15 }] },
+  { id: 'item.gale-striders', ...perm, stack: 'independent', mods: [{ stat: 'speed', flat: 1.2 }, { stat: 'atkSpeed', flat: 25 }] },
+  { id: 'item.heartwood-totem', ...perm, stack: 'independent', mods: [{ stat: 'hpMax', flat: 250 }, { stat: 'manaMax', flat: 150 }] },
+];
+
+export const STATUSES = [
+  // shared control and damage over time
+  { id: 'stun', ...debuff, dispel: 'strong', stack: 'strongest', duration: 1, flags: ['STUN'] },
+  { id: 'root', ...debuff, stack: 'strongest', duration: 1, flags: ['ROOT'] },
+  { id: 'slow', ...debuff, stack: 'strongest', duration: 1, mods: [{ stat: 'speed', pct: '-value' }] },
+  { id: 'brannoc.burn', ...debuff, stack: 'refresh', duration: 3, tickEvery: 1, onTick: [{ op: 'damage', type: 'arcane', amount: 'value' }] },
+  { id: 'cinderedge-burn', ...debuff, stack: 'refresh', duration: 2, tickEvery: 1, onTick: [{ op: 'damage', type: 'arcane', amount: 'value' }] },
+  { id: 'mirrow.bleed', ...debuff, stack: 'refresh', duration: 4, tickEvery: 1, onTick: [{ op: 'damage', type: 'arcane', amount: 'value' }] },
+
+  // Brannoc
+  { id: 'heavy-frame', ...perm, flags: ['KNOCK_IMMUNE'] },
+  { id: 'banked-heat', ...perm, onAttack: [{ op: 'hook', name: 'bankedHeatBurst' }] },
+  { id: 'heat-ready', ...perm }, // marker for the HUD and fx: the next attack bursts
+
+  // Sela
+  { id: 'candlehat', ...perm },
+  // Fuse Bolt: the bolt sticks, then pops after 0.8 s for 50% more than the hit (1.5 x) in radius 1.5.
+  { id: 'sela.fuse', debuff: true, dispel: 'none', stack: 'independent', duration: 0.8,
+    onExpire: [{ op: 'area', at: 'target', radius: 1.5, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 'value', scale: 1.5 }] }] },
+  // Flare: enemies inside take value % more damage from the flare's owner (amplify keys on the source).
+  { id: 'sela.flared', ...debuff, stack: 'refresh', duration: 0.6, amplify: true },
+  { id: 'sela.quick-step', ...buff, stack: 'refresh', duration: 3 }, // value = bonus damage; read by the attack hook
+
+  // Oriel
+  { id: 'warm-breath', ...perm },
+  { id: 'warm-breath-speed', ...buff, stack: 'refresh', duration: 1.5, mods: [{ stat: 'speed', pct: 10 }] },
+  { id: 'oriel.bulwark', ...buff, stack: 'refresh', duration: 4, shield: true,
+    onBreak: [{ op: 'area', at: 'target', radius: 2, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: [40, 70, 100] }] }] },
+
+  // Mirrow
+  { id: 'night-born', ...perm },
+  { id: 'night-born-on', ...perm, mods: [{ stat: 'speed', pct: 10 }, { stat: 'damage', pct: 8 }] },
+  { id: 'mirrow.blind', ...debuff, stack: 'refresh', duration: 2, mods: [{ stat: 'miss', flat: 50 }] },
+  { id: 'mirrow.veiled', ...buff, stack: 'refresh', duration: 2, flags: ['HIDDEN'], endOn: ['attack', 'cast'] },
+  // Lampsnuffer: silenced, and vision drops to 2 tiles (hooks.updateVision reads this status).
+  { id: 'mirrow.snuffed', ...debuff, stack: 'strongest', duration: 2, flags: ['SILENCE'] },
+
+  // Gorrum
+  { id: 'deep-roots', ...perm },
+  { id: 'deep-roots-on', ...perm, mods: [{ stat: 'hpRegen', flat: 2 }] },
+  { id: 'gorrum.overgrowth', dispel: 'none', upkeep: 8, tickEvery: 1, mods: [{ stat: 'speed', pct: -15 }],
+    onTick: [{ op: 'hook', name: 'healPctMax', pct: [2, 4, 6] }] },
+  { id: 'gorrum.elder', ...buff, dispel: 'none', stack: 'refresh', duration: 8, flags: ['SLOW_IMMUNE'],
+    mods: [{ stat: 'damage', pct: 30 }, { stat: 'hpMax', flat: [300, 450, 600] }],
+    onApply: [{ op: 'hook', name: 'elderGrow' }], onExpire: [{ op: 'hook', name: 'elderShrink' }],
+    onAttack: [{ op: 'hook', name: 'cleave' }] },
+
+  // Wren
+  { id: 'resonance', ...perm },
+  { id: 'wren.resonating', ...debuff, stack: 'refresh', duration: 3 },
+  { id: 'wren.shatterward', ...buff, stack: 'refresh', duration: 2.5, shield: true,
+    onExpire: [{ op: 'area', at: 'target', radius: 2, mask: 'enemy', effects: [{ op: 'status', id: 'slow', duration: 1.5, value: 40 }] }] },
+
+  // items and match rules
+  ...ITEM_STATUSES,
+  { id: 'mending', ...buff, stack: 'refresh', duration: 10, tickEvery: 1, onTick: [{ op: 'heal', amount: 30 }] },
+  { id: 'swiftwater', ...buff, dispel: 'none', stack: 'refresh', duration: 60, mods: [{ stat: 'speed', pct: 15 }, { stat: 'vision', flat: 2 }] },
+  { id: 'regents-ember', ...buff, dispel: 'none', stack: 'refresh', duration: 120, mods: [{ stat: 'hpRegen', pct: 20 }, { stat: 'manaRegen', pct: 20 }] },
+  { id: 'ember-creep', ...buff, dispel: 'none', stack: 'refresh', duration: 1.2, mods: [{ stat: 'damage', pct: 30 }, { stat: 'hpMax', pct: 30 }] },
+  { id: 'second-wick', ...perm, duration: 240 },
+  { id: 'hold-fast', dispel: 'none', stack: 'refresh', duration: 5, flags: ['INVULN'] },
+  { id: 'enrage', ...perm, mods: [{ stat: 'atkSpeed', flat: 50 }] },
+  { id: 'lampmoth.dust', ...perm, onAttack: [{ op: 'status', id: 'slow', duration: 1, value: 15 }] },
+];
+
+// ---------- abilities ----------
+const A = (o) => ({ levels: 3, castPoint: 0.25, backswing: 0.25, ...o });
+const dmg = (amount) => ({ op: 'damage', type: 'arcane', amount });
+
+const HERO_ABILITIES = [
+  // ----- Brannoc, the Kilnwarden (BIBLE 4.1)
+  { id: 'brannoc.trait', target: 'passive', passive: 'heavy-frame', levels: 1 },
+  A({ id: 'brannoc.q', slot: 'Q', target: 'point', range: 7, cooldown: 9, cost: { mana: 80 }, anim: 'castQ',
+    telegraph: 0.4, radius: 2.5,
+    effects: [{ op: 'delay', seconds: 0.4, effects: [{ op: 'area', radius: 2.5, mask: 'enemy', effects: [
+      dmg([70, 120, 170]),
+      { op: 'status', id: 'brannoc.burn', duration: 3, value: [15, 20, 25] },
+      { op: 'status', id: 'slow', duration: 2, value: 20 },
+    ] }] }] }),
+  A({ id: 'brannoc.w', slot: 'W', target: 'direction', range: 4, cooldown: 12, cost: { mana: 90 }, anim: 'castW', angle: 90,
+    effects: [{ op: 'cone', length: 4, angle: 90, mask: 'enemy', effects: [dmg([50, 90, 130]), { op: 'knock', distance: 2.5, seconds: 0.3 }] }] }),
+  { id: 'brannoc.e', slot: 'E', target: 'passive', passive: 'banked-heat', levels: 3, range: 2, radius: 2 },
+  A({ id: 'brannoc.r', slot: 'R', target: 'point', range: 8, cooldown: [80, 70, 60], cost: { mana: [150, 175, 200] }, anim: 'castR', radius: 3.5,
+    effects: [{ op: 'leap', seconds: 0.6, onLand: [
+      { op: 'area', radius: 3.5, mask: 'enemy', effects: [dmg([150, 250, 350]), { op: 'status', id: 'stun', duration: 1.0 }] },
+      { op: 'spawnZone', radius: 3.5, duration: 3, every: 1, mask: 'enemy', effects: [dmg(30)] },
+      { op: 'light', radius: 3.5, color: '#ff8a2a', duration: 3 },
+    ] }] }),
+
+  // ----- Sela Quickwick, the Lamplighter (BIBLE 4.2)
+  { id: 'sela.trait', target: 'passive', passive: 'candlehat', levels: 1 },
+  A({ id: 'sela.q', slot: 'Q', target: 'direction', range: 10, cooldown: 8, cost: { mana: 70 }, anim: 'castQ', width: 0.8,
+    effects: [{ op: 'projectile', kind: 'free', speed: 18, radius: 0.4, range: 10, pierce: 0, mask: 'enemy', onHit: [
+      dmg([80, 130, 180]), { op: 'status', id: 'sela.fuse', value: [80, 130, 180] },
+    ] }] }),
+  A({ id: 'sela.w', slot: 'W', target: 'point', range: 12, cooldown: 20, cost: { mana: 60 }, anim: 'castW', radius: 6,
+    effects: [
+      { op: 'spawnZone', radius: 6, duration: 6, every: 0.5, mask: 'enemy', effects: [{ op: 'status', id: 'sela.flared', duration: 0.6, value: [10, 15, 20] }] },
+      { op: 'light', radius: 6, color: '#ffd36b', duration: 6 },
+      { op: 'reveal', radius: 6, duration: 6, trueSight: true },
+    ] }),
+  A({ id: 'sela.e', slot: 'E', target: 'direction', range: 3.5, castPoint: 0.1, backswing: 0.1, cooldown: [11, 9, 7], cost: { mana: 50 }, anim: 'castE',
+    effects: [{ op: 'dash', distance: 3.5, seconds: 0.2 }, { op: 'status', id: 'sela.quick-step', to: 'self', duration: 3, value: [40, 70, 100] }] }),
+  // Wickstorm: 10 bolts over 2.5 s (a pulse every 7 ticks), fanned evenly across a 60 deg cone.
+  A({ id: 'sela.r', slot: 'R', target: 'direction', range: 8, cooldown: [75, 65, 55], cost: { mana: [120, 150, 180] }, anim: 'castR', angle: 60,
+    channel: { seconds: 2.5, every: 0.23, effects: [{ op: 'hook', name: 'wickBolt' }] } }),
+
+  // ----- Oriel, the Glasswright (BIBLE 4.3)
+  { id: 'oriel.trait', target: 'passive', passive: 'warm-breath', levels: 1 },
+  // Lens Beam: the 0.5 s focus is the cast point.
+  A({ id: 'oriel.q', slot: 'Q', target: 'direction', range: 9, castPoint: 0.5, cooldown: 10, cost: { mana: 90 }, anim: 'castQ', width: 1,
+    effects: [
+      { op: 'line', length: 9, width: 1, mask: 'enemy', effects: [dmg([90, 150, 210])] },
+      { op: 'line', length: 9, width: 1, mask: 'ally', effects: [{ op: 'hook', name: 'notCaster', fx: [{ op: 'heal', amount: [60, 100, 140] }] }] },
+    ] }),
+  A({ id: 'oriel.w', slot: 'W', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: 14, cost: { mana: 80 }, anim: 'castW',
+    effects: [{ op: 'shield', id: 'oriel.bulwark', amount: [100, 160, 220], duration: 4 }, { op: 'status', id: 'warm-breath-speed' }] }),
+  A({ id: 'oriel.e', slot: 'E', target: 'point', range: 8, cooldown: 13, cost: { mana: 85 }, anim: 'castE', radius: 1.5,
+    effects: [{ op: 'projectile', kind: 'arc', speed: 16, onHit: [{ op: 'area', radius: 1.5, mask: 'enemy', effects: [
+      dmg([40, 70, 100]), { op: 'status', id: 'root', duration: [1.0, 1.3, 1.6] },
+    ] }] }] }),
+  A({ id: 'oriel.r', slot: 'R', target: 'point', range: 6, cooldown: [90, 80, 70], cost: { mana: [150, 175, 200] }, anim: 'castR', radius: 4,
+    effects: [
+      { op: 'spawnZone', radius: 4, duration: [4, 5, 6], every: 1, mask: 'ally', blocksProjectiles: true, effects: [{ op: 'heal', amount: [50, 75, 100] }] },
+      { op: 'light', radius: 4, color: '#fff4d6', duration: 4 },
+    ] }),
+
+  // ----- Mirrow, the Duskmoth (BIBLE 4.4)
+  { id: 'mirrow.trait', target: 'passive', passive: 'night-born', levels: 1 },
+  A({ id: 'mirrow.q', slot: 'Q', target: 'none', range: 3, castPoint: 0.15, cooldown: 14, cost: { mana: 75 }, anim: 'castQ', radius: 3,
+    effects: [
+      { op: 'area', at: 'self', radius: 3, mask: 'enemy', effects: [{ op: 'status', id: 'mirrow.blind', duration: 2 }] },
+      { op: 'status', id: 'mirrow.veiled', to: 'self', duration: [1.5, 2, 2.5] },
+    ] }),
+  A({ id: 'mirrow.w', slot: 'W', target: 'unit', targetMask: 'enemy', range: 1.8, castPoint: 0.15, cooldown: 6, cost: { mana: 50 }, anim: 'castW',
+    effects: [dmg([50, 85, 120]), { op: 'delay', seconds: 0.25, effects: [
+      dmg([50, 85, 120]), { op: 'status', id: 'mirrow.bleed', duration: 4, value: [10, 15, 20] },
+    ] }] }),
+  // Moth Flit: night gives +2 range and half cooldown (hooks.setNight swaps the cast range and cooldown).
+  A({ id: 'mirrow.e', slot: 'E', target: 'point', range: [6, 7, 8], castPoint: 0.1, backswing: 0.1, cooldown: [12, 10, 8], cost: { mana: 60 }, anim: 'castE',
+    nightRange: [8, 9, 10], nightCooldown: [6, 5, 4],
+    effects: [{ op: 'if', test: 'isNight', then: [{ op: 'blink', range: [8, 9, 10] }], else: [{ op: 'blink', range: [6, 7, 8] }] }] }),
+  A({ id: 'mirrow.r', slot: 'R', target: 'unit', targetMask: 'enemy hero', range: 5, cooldown: [70, 60, 50], cost: { mana: [120, 140, 160] }, anim: 'castR',
+    effects: [
+      { op: 'blink', range: 6 },
+      { op: 'damage', type: 'arcane', amount: [120, 200, 280], bonusMissingHp: 10 },
+      { op: 'status', id: 'mirrow.snuffed', duration: [1.5, 2, 2.5] },
+    ] }),
+
+  // ----- Gorrum, the Rootfist (BIBLE 4.5)
+  { id: 'gorrum.trait', target: 'passive', passive: 'deep-roots', levels: 1 },
+  A({ id: 'gorrum.q', slot: 'Q', target: 'direction', range: 8, castPoint: 0.3, cooldown: 11, cost: { mana: 80 }, anim: 'castQ', width: 1.2,
+    effects: [{ op: 'projectile', kind: 'free', speed: 16, radius: 0.6, range: 8, pierce: 0, mask: 'enemy hero', onHit: [
+      dmg([60, 100, 140]), { op: 'status', id: 'root', duration: [1.0, 1.3, 1.6] }, { op: 'pull', distance: 2, seconds: 0.25 },
+    ] }] }),
+  A({ id: 'gorrum.w', slot: 'W', target: 'none', range: 2.8, cooldown: 7, cost: { mana: 60 }, anim: 'castW', radius: 2.8,
+    effects: [{ op: 'area', at: 'self', radius: 2.8, mask: 'enemy', effects: [dmg([70, 120, 170]), { op: 'status', id: 'slow', duration: 1.5, value: 35 }] }] }),
+  { id: 'gorrum.e', slot: 'E', target: 'toggle', toggle: 'gorrum.overgrowth', levels: 3, cooldown: 2, castPoint: 0, anim: 'castE', upkeep: 8 },
+  A({ id: 'gorrum.r', slot: 'R', target: 'none', castPoint: 0.3, cooldown: [85, 75, 65], cost: { mana: [100, 125, 150] }, anim: 'castR',
+    effects: [{ op: 'status', id: 'gorrum.elder', to: 'self', duration: [8, 10, 12] }] }),
+
+  // ----- Wren, Choir of Shards (BIBLE 4.6)
+  { id: 'wren.trait', target: 'passive', passive: 'resonance', levels: 1 },
+  A({ id: 'wren.q', slot: 'Q', target: 'direction', range: 11, cooldown: 7, cost: { mana: 70 }, anim: 'castQ', width: 0.8,
+    effects: [{ op: 'projectile', kind: 'free', speed: 18, radius: 0.4, range: 11, pierce: 99, mask: 'enemy', onHit: [
+      dmg([80, 130, 180]), { op: 'status', id: 'wren.resonating', duration: 3 },
+    ] }] }),
+  A({ id: 'wren.w', slot: 'W', target: 'point', range: 9, cooldown: 11, cost: { mana: 95 }, anim: 'castW', telegraph: 0.6, radius: 2.2,
+    effects: [{ op: 'delay', seconds: 0.6, effects: [{ op: 'area', radius: 2.2, mask: 'enemy', effects: [
+      dmg([90, 150, 210]),
+      { op: 'if', test: 'hasStatus', id: 'wren.resonating', then: [{ op: 'status', id: 'stun', duration: 1.0 }, { op: 'dispel', id: 'wren.resonating' }] },
+    ] }] }] }),
+  A({ id: 'wren.e', slot: 'E', target: 'none', castPoint: 0.1, cooldown: 16, cost: { mana: 60 }, anim: 'castE', radius: 2,
+    effects: [{ op: 'hook', name: 'selfTarget', fx: [{ op: 'shield', id: 'wren.shatterward', amount: [80, 130, 180], duration: 2.5 }] }] }),
+  A({ id: 'wren.r', slot: 'R', target: 'point', range: 10, cooldown: [90, 80, 70], cost: { mana: [160, 190, 220] }, anim: 'castR', radius: 5,
+    channel: { seconds: 2, every: 0.66, effects: [{ op: 'area', radius: 5, mask: 'enemy', effects: [
+      dmg([110, 170, 230]),
+      { op: 'if', test: 'pulseIs', value: 3, then: [{ op: 'status', id: 'stun', duration: 1.0 }] },
+    ] }] } }),
+];
+
+// Item actives (BIBLE 14). Consumables have a 1 s cooldown so a double press uses one charge.
+const ITEM_ABILITIES = [
+  { id: 'mending-draught.use', target: 'none', levels: 1, cooldown: 1, effects: [{ op: 'hook', name: 'selfTarget', fx: [{ op: 'status', id: 'mending' }] }] },
+  { id: 'watcher-seed.use', target: 'point', levels: 1, range: 5, cooldown: 1, effects: [{ op: 'summon', kind: 'watcher-sprout', duration: 180 }] },
+  { id: 'moonlit-lens.use', target: 'point', levels: 1, range: 12, cooldown: 40, radius: 8, effects: [{ op: 'reveal', radius: 8, duration: 4, trueSight: true }] },
+  { id: 'heartwood-totem.use', target: 'none', levels: 1, cooldown: 45, radius: 7,
+    effects: [{ op: 'area', at: 'self', radius: 7, mask: 'ally hero', effects: [{ op: 'heal', amount: 150 }] }] },
+];
+
+// Monster moves cast by game/rules (BIBLE 6).
+const MONSTER_ABILITIES = [
+  { id: 'thornback.charge', target: 'point', levels: 1, effects: [{ op: 'dash', distance: 3, seconds: 0.3 }] },
+  { id: 'cairnback.slam', target: 'none', levels: 1, castPoint: 0.6, backswing: 0.3, cooldown: 6, radius: 2,
+    effects: [{ op: 'area', at: 'self', radius: 2, mask: 'enemy', effects: [{ op: 'damage', type: 'steel', amount: 120 }] }] },
+  // Maul: Cindermaw's attack hits a 120 deg cone 2.5 tiles past its own radius (2), for 120.
+  { id: 'cindermaw.maul', target: 'passive', passive: 'cindermaw.maul', levels: 1 },
+  { id: 'cindermaw.spit', target: 'point', levels: 1, telegraph: 0.8, radius: 1.8,
+    effects: [{ op: 'delay', seconds: 0.8, effects: [
+      { op: 'area', radius: 1.8, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 150 }] },
+      { op: 'spawnZone', radius: 1.8, duration: 3, every: 1, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 40 }] },
+      { op: 'light', radius: 1.8, color: '#ff6a1a', duration: 3 },
+    ] }] },
+  { id: 'cindermaw.quake', target: 'none', levels: 1, telegraph: 1.0, radius: 6,
+    effects: [{ op: 'delay', seconds: 1.0, effects: [{ op: 'area', at: 'self', radius: 6, mask: 'enemy', effects: [
+      { op: 'damage', type: 'arcane', amount: 100 }, { op: 'knock', distance: 3, seconds: 0.35 },
+    ] }] }] },
+];
+STATUSES.push({ id: 'cindermaw.maul', ...perm, onAttack: [{ op: 'cone', length: 4.5, angle: 120, mask: 'enemy', effects: [{ op: 'damage', type: 'steel', amount: 120, attack: true }] }] });
+
+export const ABILITIES = [...HERO_ABILITIES, ...ITEM_ABILITIES, ...MONSTER_ABILITIES];
+export const ABILITY_BY_ID = Object.freeze(Object.fromEntries(ABILITIES.map((a) => [a.id, a])));
+
+// Shape facts for input, touch aim and cast previews (E9 request): what the player aims and how big.
+// target: 'point'|'unit'|'none'|'direction'|'toggle'|'passive'; shape: 'line'|'cone'|'circle'|null.
+// range, radius, width and angle are for rank 1 (tiles, degrees); rank arrays give their first value.
+const first = (v) => (Array.isArray(v) ? v[0] : v || 0);
+export function abilityInfo(id) {
+  const a = ABILITY_BY_ID[id];
+  if (!a) return { id, target: 'none', shape: null, range: 0, radius: 0, width: 0, angle: 0, telegraph: 0 };
+  const shape = a.angle ? 'cone' : a.width ? 'line' : a.radius ? 'circle' : null;
+  return {
+    id, target: a.target, shape, range: first(a.range), radius: first(a.radius), width: first(a.width), angle: first(a.angle),
+    telegraph: first(a.telegraph), channel: a.channel ? first(a.channel.seconds) : 0, cooldown: a.cooldown || 0, mana: a.cost ? a.cost.mana : 0,
+  };
+}
