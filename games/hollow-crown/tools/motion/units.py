@@ -65,7 +65,7 @@ def base():
         im = Image.open(f'{HC}/{d["sheet"]}').convert('RGB')
         crop = im.crop(d['box']); w, h = crop.size
         side = int(max(w, h) * 1.45)
-        can = Image.new('RGB', (side, side), BG)
+        can = Image.new("RGB", (side, side), tuple(np.median(np.asarray(crop)[:6, :6].reshape(-1, 3), 0).astype(int)))
         can.paste(crop, ((side - w) // 2, int(side * 0.86) - h))
         can.resize((768, 768), Image.NEAREST).save(f'{RAW}/base/{u}.png')
         print('base', u)
