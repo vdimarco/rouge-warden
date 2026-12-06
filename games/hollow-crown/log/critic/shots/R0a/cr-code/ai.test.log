@@ -1,0 +1,9 @@
+ok   curves are deterministic, clamped to 0..1 and shaped as named
+ok   scoring is deterministic and multiplies considerations
+ok   hysteresis prevents flip-flop between two close options
+ok   behavior tree runtime returns correct states
+ok   influence map threat peaks at enemy positions
+ok   lane units take the nearest enemy, then switch to a hero who hits an allied hero
+ok   towers take lane units first, then heroes who hit an allied hero under them
+ok   index re-exports the contract names
+8/8 ai checks passed

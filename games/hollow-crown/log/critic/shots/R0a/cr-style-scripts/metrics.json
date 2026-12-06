@@ -1,0 +1,652 @@
+{
+ "lane-dusk": {
+  "colors_final": 43,
+  "colors_final_ge0.1pct": 30,
+  "share_palette_px": 1.0,
+  "offpal_colors": [],
+  "colors_palette_off": 1641,
+  "palette_used": 43,
+  "outline_px": 6587,
+  "unit_border_px": 276,
+  "unit_outline_ok": 0.7427536231884058,
+  "unit_outline_bad_examples": [
+   [
+    329,
+    27,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     90,
+     46,
+     34
+    ]
+   ],
+   [
+    325,
+    28,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     90,
+     46,
+     34
+    ]
+   ],
+   [
+    330,
+    29,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     106,
+     74,
+     48
+    ]
+   ],
+   [
+    330,
+    30,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     106,
+     74,
+     48
+    ]
+   ],
+   [
+    325,
+    31,
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     106,
+     74,
+     48
+    ]
+   ]
+  ],
+  "outline_px_lighter_than_unoutlined": 2072,
+  "light_outline_colors": [
+   "#9c4a2f x561",
+   "#c8703f x554",
+   "#6a4a30 x543",
+   "#e8a15a x162",
+   "#979779 x59"
+  ],
+  "glow_changed_px": 1033,
+  "emissive_px": 330,
+  "glow_dist_hist": {
+   "0": 279,
+   "1": 312,
+   "2": 442
+  },
+  "glow_px_beyond_2": 0,
+  "glow_max_dist": 2,
+  "pool_px": 42164,
+  "checker_px_share": 0.009318891491022639
+ },
+ "clash-night": {
+  "colors_final": 44,
+  "colors_final_ge0.1pct": 26,
+  "share_palette_px": 1.0,
+  "offpal_colors": [],
+  "colors_palette_off": 1124,
+  "palette_used": 44,
+  "outline_px": 5760,
+  "unit_border_px": 882,
+  "unit_outline_ok": 0.6043083900226758,
+  "unit_outline_bad_examples": [
+   [
+    300,
+    38,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ]
+   ],
+   [
+    301,
+    39,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ]
+   ],
+   [
+    295,
+    40,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ]
+   ],
+   [
+    301,
+    40,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ]
+   ],
+   [
+    300,
+    41,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ]
+   ]
+  ],
+  "outline_px_lighter_than_unoutlined": 3465,
+  "light_outline_colors": [
+   "#232e43 x1552",
+   "#352f41 x408",
+   "#48464c x353",
+   "#284157 x230",
+   "#5d605c x228"
+  ],
+  "glow_changed_px": 304,
+  "emissive_px": 262,
+  "glow_dist_hist": {
+   "0": 87,
+   "1": 105,
+   "2": 110,
+   "3": 2
+  },
+  "glow_px_beyond_2": 2,
+  "glow_max_dist": 3,
+  "pool_px": 14199,
+  "checker_px_share": 0.011865729898516784
+ },
+ "day": {
+  "colors_final": 43,
+  "colors_final_ge0.1pct": 35,
+  "share_palette_px": 1.0,
+  "offpal_colors": [],
+  "colors_palette_off": 1477,
+  "palette_used": 43,
+  "outline_px": 7168,
+  "unit_border_px": 276,
+  "unit_outline_ok": 0.7536231884057971,
+  "unit_outline_bad_examples": [
+   [
+    329,
+    27,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     93,
+     96,
+     92
+    ]
+   ],
+   [
+    325,
+    28,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     93,
+     96,
+     92
+    ]
+   ],
+   [
+    330,
+    29,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     93,
+     96,
+     92
+    ]
+   ],
+   [
+    330,
+    30,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     61,
+     129,
+     140
+    ]
+   ],
+   [
+    325,
+    31,
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     93,
+     96,
+     92
+    ]
+   ]
+  ],
+  "outline_px_lighter_than_unoutlined": 2406,
+  "light_outline_colors": [
+   "#bdb6a8 x720",
+   "#fff1c9 x582",
+   "#fff0c0 x319",
+   "#e8fbff x314",
+   "#979779 x165"
+  ],
+  "glow_changed_px": 953,
+  "emissive_px": 330,
+  "glow_dist_hist": {
+   "0": 233,
+   "1": 293,
+   "2": 395,
+   "3": 8,
+   "4": 7,
+   "5": 7,
+   "6": 5,
+   "7": 5
+  },
+  "glow_px_beyond_2": 32,
+  "glow_max_dist": 7,
+  "pool_px": 40614,
+  "checker_px_share": 0.005581576893052303
+ },
+ "dusk": {
+  "colors_final": 43,
+  "colors_final_ge0.1pct": 31,
+  "share_palette_px": 1.0,
+  "offpal_colors": [],
+  "colors_palette_off": 1710,
+  "palette_used": 43,
+  "outline_px": 6611,
+  "unit_border_px": 276,
+  "unit_outline_ok": 0.7427536231884058,
+  "unit_outline_bad_examples": [
+   [
+    329,
+    27,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     58,
+     42,
+     32
+    ]
+   ],
+   [
+    325,
+    28,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     58,
+     42,
+     32
+    ]
+   ],
+   [
+    330,
+    29,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     90,
+     46,
+     34
+    ]
+   ],
+   [
+    330,
+    30,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     106,
+     74,
+     48
+    ]
+   ],
+   [
+    325,
+    31,
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     90,
+     46,
+     34
+    ]
+   ]
+  ],
+  "outline_px_lighter_than_unoutlined": 2071,
+  "light_outline_colors": [
+   "#c8703f x573",
+   "#9c4a2f x543",
+   "#6a4a30 x541",
+   "#e8a15a x160",
+   "#ffb347 x56"
+  ],
+  "glow_changed_px": 1055,
+  "emissive_px": 330,
+  "glow_dist_hist": {
+   "0": 279,
+   "1": 312,
+   "2": 453,
+   "3": 2,
+   "4": 3,
+   "5": 2,
+   "6": 4
+  },
+  "glow_px_beyond_2": 11,
+  "glow_max_dist": 6,
+  "pool_px": 41920,
+  "checker_px_share": 0.009670179547228727
+ },
+ "night": {
+  "colors_final": 46,
+  "colors_final_ge0.1pct": 27,
+  "share_palette_px": 1.0,
+  "offpal_colors": [],
+  "colors_palette_off": 1351,
+  "palette_used": 46,
+  "outline_px": 5754,
+  "unit_border_px": 276,
+  "unit_outline_ok": 0.7246376811594203,
+  "unit_outline_bad_examples": [
+   [
+    329,
+    27,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     58,
+     42,
+     32
+    ]
+   ],
+   [
+    325,
+    28,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     58,
+     42,
+     32
+    ]
+   ],
+   [
+    330,
+    29,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     58,
+     42,
+     32
+    ]
+   ],
+   [
+    330,
+    30,
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     11,
+     14,
+     36
+    ],
+    [
+     72,
+     70,
+     76
+    ]
+   ],
+   [
+    325,
+    31,
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     17,
+     25,
+     48
+    ],
+    [
+     58,
+     42,
+     32
+    ]
+   ]
+  ],
+  "outline_px_lighter_than_unoutlined": 1960,
+  "light_outline_colors": [
+   "#284157 x406",
+   "#48464c x388",
+   "#232e43 x367",
+   "#5d605c x298",
+   "#352f41 x214"
+  ],
+  "glow_changed_px": 1058,
+  "emissive_px": 330,
+  "glow_dist_hist": {
+   "0": 278,
+   "1": 312,
+   "2": 423,
+   "3": 7,
+   "4": 10,
+   "5": 8,
+   "6": 10,
+   "7": 10
+  },
+  "glow_px_beyond_2": 45,
+  "glow_max_dist": 7,
+  "pool_px": 41434,
+  "checker_px_share": 0.007669789227166276
+ }
+}

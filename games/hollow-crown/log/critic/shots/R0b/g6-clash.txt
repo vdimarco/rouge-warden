@@ -1,0 +1,16 @@
+clash-night @60 fps: joints (outside IK chains) more than 5 deg from every table pose within +- one pose period, on pose-step frames
+  sparkslinger scarf2        worst 57.3 deg at attack@0.44 attack; 1094/2156 step frames over 5 deg
+  sparkslinger scarf1        worst 57.3 deg at attack@0.48 attack; 2122/2156 step frames over 5 deg
+  sela head                  worst 53.9 deg at attackA@0.00 attack; 232/284 step frames over 5 deg
+  sparkslinger head          worst 41.7 deg at attack@0.00 attack; 1731/2156 step frames over 5 deg
+  wren head                  worst 41.4 deg at attackA@0.01 attack; 226/245 step frames over 5 deg
+  barkling head              worst 40.1 deg at attack@0.00 attack; 670/5670 step frames over 5 deg
+  bellows-ram head           worst 40.1 deg at attack@0.01 attack; 179/233 step frames over 5 deg
+  mirrow wingL               worst 13.9 deg at run@0.03 move; 285/539 step frames over 5 deg
+  mirrow wingR               worst 13.9 deg at run@0.03 move; 285/539 step frames over 5 deg
+  sparkslinger slingCord     worst 12.2 deg at attack@0.21 attack; 215/2156 step frames over 5 deg
+  wren halo                  worst 8.1 deg at attackA@0.08 attack; 28/245 step frames over 5 deg
+  wren robeF                 worst 6.4 deg at attackA@0.08 attack; 20/245 step frames over 5 deg
+  mirrow antennaL            worst 6.0 deg at run@0.06 move; 20/539 step frames over 5 deg
+  mirrow antennaR            worst 6.0 deg at run@0.06 move; 20/539 step frames over 5 deg
+  joints checked: 52, within 5 deg on every step frame: 38

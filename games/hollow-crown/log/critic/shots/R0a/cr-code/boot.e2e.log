@@ -1,0 +1,16 @@
+ok   engine/API.md names match the exports of the built code
+     21 modules, 388 names, all 14 engine folders covered
+ok   /hollow-crown/?test reaches __hc.ready with no console errors
+     ready in 1173 ms on the title screen (mood dusk)
+ok   __hc.limits() lists the WebGL caps
+     38 MAX_ values; MAX_TEXTURE_SIZE 8192, MAX_DRAW_BUFFERS 8; 30 extensions; below spec: none
+ok   window.__hc keys match the `__hc keys:` line of API.md
+     32 keys
+ok   scene lane-dusk: stand-ins with lights, shadows, fog, water, particles and debug overlays
+     7 units, 113 statics, lights 18, particles 7, draws 42, tris 22502; pixels changed by off: shadows 13483, fog 20689, lights 42301, outlines 6633; overlays 5128; water 22590 px; 10 pass views
+ok   scene clash-night: stand-ins with lights, shadows, fog, water, particles and debug overlays
+     23 units, 30 statics, lights 8, particles 9, draws 31, tris 21014; pixels changed by off: shadows 694, fog 11741, lights 14237, outlines 5781; overlays 4044; water 5409 px; 10 pass views
+ok   no console errors after the scenes
+
+screenshots in games/hollow-crown/log/critic/shots/R0a/cr-code/boot
+7 passed, 0 failed

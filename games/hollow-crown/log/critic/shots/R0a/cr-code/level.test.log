@@ -1,0 +1,10 @@
+ok - RLE round-trips
+ok - parse and encode round-trip the sample level
+ok - validate: the sample level is clean
+ok - validate reports a disconnected lane
+ok - validate reports an unreachable cell
+ok - validate reports a prefab on a blocked cell
+ok - validate reports too many lights on a tile and missing bases
+    instantiate (grid, clearance, 6 lane fields): 112.7 ms; 29 entities, 45 props, 24 lights
+ok - a sample level instantiates
+8/8 passed

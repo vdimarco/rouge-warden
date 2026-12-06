@@ -1,0 +1,18 @@
+ok   raw input: keys by code, edges, pointers in css px, wheel, blur releases keys
+ok   desktop key map: every default binding gives its command, stamped with the tick
+ok   holds: Tab scoreboard, Space center, Alt ranges give on and off
+ok   mouse: right click moves, attacks a unit, follows an ally hero; A + left click attack-moves; Esc cancels then pauses
+ok   cast modes: quick, click to confirm, quick cast on release; unit targets
+ok   camera: arrows and edge pan at 28 tiles/s, middle drag pan, wheel zoom; edge pan off when unfocused
+ok   remap saves and loads; a taken key swaps; bad data falls back to defaults
+ok   picker: ground point through the camera, forgiving unit radius, id buffer fallback
+ok   touch: drag to aim gives a direction, release casts, drag onto the cancel zone cancels, tap auto-casts
+ok   touch: move stick, attack button, items, top buttons, minimap look; two thumbs at once
+ok   touch layouts: every control at least 44 css px, inside the safe area, no overlaps
+ok   touch: screen directions are corrected for the camera pitch
+ok   gamepad: sticks, abilities aimed with the right stick, attack, menus, item wheel, scoreboard
+ok   gamepad: raw input polls the Gamepad API and keeps a copy
+ok   icon atlas: add pixels or a painter, uv and has, recipes through the given renderer, full atlas
+ok   UI colors come from the shared palette (reserved bar slots listed)
+
+16/16 passed

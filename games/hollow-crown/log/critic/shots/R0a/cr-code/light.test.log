@@ -1,0 +1,12 @@
+ok   moods: BIBLE 9.1 values at 0:15, 1:00, 2:45, 4:00
+ok   moods: sun direction points up toward the sun (+X east, +Z south)
+ok   moods: each boundary blends over 20 s (pure at +-10 s, half at the boundary)
+ok   moods: sample(t, out) reuses the object
+ok   tiles: each light lands in exactly the tiles its radius touches
+ok   tiles: cap 32 per tile keeps the brightest
+ok   tiles: off-screen lights are dropped, maxLights keeps the brightest, builder does not allocate
+ok   tiles: light data packs position, radius, color x intensity and steps
+ok   flicker: deterministic per seed, within its amount, different seeds differ
+ok   ramps: 256 x 32, 3 bands per material, 4 on metal, glass, crystal, water
+
+10 passed, 0 failed
