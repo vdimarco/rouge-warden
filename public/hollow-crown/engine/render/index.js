@@ -425,7 +425,7 @@ export function createRenderer(canvas, opts = {}) {
           palLab: atlas.labTex.tex, place: placeTex.tex,
         }, {
           outlines: debug.outlines, glow: glowLevels, palette: debug.palette, dither: debug.dither,
-          placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,
+          noClean: qualityName === 'low', placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,
         }, stats);
         if (debug.pass && debug.pass !== 'final') passView(debug.pass);
       });

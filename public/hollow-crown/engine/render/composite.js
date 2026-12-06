@@ -43,7 +43,7 @@ export function createCompositePass(gl) {
       gl.uniform4f(prog.u.uPoolInfo, POOL_K, LIGHT_SHARE, UNIT_FLOOR, o.pool ? 1 : 0);
       drawFullscreen(gl);
       if (stats) stats.draws++;
-      if (!o.palette || !o.outlines) return;
+      if (!o.palette || !o.outlines || o.noClean) return;
       cleanDst.bind();
       gl.useProgram(clean.prog);
       bindTex(clean, 0, 'uIdx', dst.color[2].tex); bindTex(clean, 1, 'uPalCol', t.palCol); bindTex(clean, 2, 'uPalLab', t.palLab);
