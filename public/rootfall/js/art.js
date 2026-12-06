@@ -10,6 +10,17 @@ function fillOl(ctx, color, w) { ctx.fillStyle = color; ctx.fill(); ol(ctx, w); 
 function circle(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); }
 function ellipse(ctx, x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); }
 export function shadow(ctx, x, y, rx, ry = rx * 0.42) { ctx.fillStyle = "rgba(40, 52, 30, 0.28)"; ellipse(ctx, x, y, rx, ry); ctx.fill(); }
+// a lumpy leaf cluster: every bump is outlined first, then all are filled, so only the outer edge keeps an ink line
+function leafCluster(ctx, cx, cy, r, base, hi, seed = 0) {
+  const bumps = [[0, 0, r * 0.72]];
+  for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + seed; const q = 0.62 + 0.14 * Math.sin(i * 2.3 + seed * 5); bumps.push([Math.cos(a) * r * q, Math.sin(a) * r * q * 0.82, r * (0.34 + 0.06 * Math.cos(i * 1.7 + seed))]); }
+  ctx.lineWidth = 6; ctx.strokeStyle = INK;
+  for (const [bx, by, br] of bumps) { circle(ctx, cx + bx, cy + by, br); ctx.stroke(); }
+  ctx.fillStyle = base;
+  for (const [bx, by, br] of bumps) { circle(ctx, cx + bx, cy + by, br); ctx.fill(); }
+  ctx.fillStyle = hi;
+  for (const [bx, by, br] of bumps.slice(1, 6)) { circle(ctx, cx + bx * 0.8 - br * 0.2, cy + by * 0.8 - br * 0.25, br * 0.55); ctx.fill(); }
+}
 
 // a hero, centered on its feet, about 64 units tall at scale 1. pose: { bob, lunge, flip, cast }
 export function drawHero(ctx, id, team, x, y, s, pose = {}) {
@@ -25,110 +36,146 @@ export function drawHero(ctx, id, team, x, y, s, pose = {}) {
   const cast = pose.cast || 0;
   switch (id) {
     case "bramble": {
-      // legs like roots
-      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-8, -14); ctx.lineTo(-2, -14); ctx.lineTo(-3, 0); ctx.closePath(); fillOl(ctx, "#6b4a2b", lw);
-      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(8, -14); ctx.lineTo(2, -14); ctx.lineTo(3, 0); ctx.closePath(); fillOl(ctx, "#6b4a2b", lw);
-      // trunk body
-      ctx.beginPath(); ctx.moveTo(-18, -12); ctx.quadraticCurveTo(-22, -40, -10, -50); ctx.lineTo(10, -50); ctx.quadraticCurveTo(22, -40, 18, -12); ctx.closePath(); fillOl(ctx, "#7a5634", lw);
-      ctx.beginPath(); ctx.moveTo(-8, -18); ctx.quadraticCurveTo(-4, -32, -9, -44); ctx.moveTo(6, -16); ctx.quadraticCurveTo(10, -30, 5, -46); ctx.lineWidth = 1.5; ctx.strokeStyle = "#4e3520"; ctx.stroke();
-      // moss mantle
-      ctx.beginPath(); ctx.moveTo(-20, -40); ctx.quadraticCurveTo(0, -30, 20, -40); ctx.quadraticCurveTo(14, -56, 0, -56); ctx.quadraticCurveTo(-14, -56, -20, -40); fillOl(ctx, "#7a9a3a", lw);
-      // head
-      circle(ctx, 0, -60, 9); fillOl(ctx, "#9b7348", lw);
-      ctx.fillStyle = "#f6e27a"; circle(ctx, 3, -61, 2); ctx.fill(); circle(ctx, -3, -61, 2); ctx.fill();
+      // green cape behind the trunk
+      ctx.beginPath(); ctx.moveTo(-20, -50); ctx.quadraticCurveTo(-30, -26, -24, -8); ctx.lineTo(-14, -14); ctx.lineTo(-8, -6); ctx.lineTo(8, -6); ctx.lineTo(14, -14); ctx.lineTo(24, -8); ctx.quadraticCurveTo(30, -26, 20, -50); ctx.closePath(); fillOl(ctx, "#5f9a34", lw);
+      // root feet
+      for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * 3, -16); ctx.lineTo(sd * 4, -4); ctx.lineTo(sd * 1, 0); ctx.lineTo(sd * 9, -2); ctx.lineTo(sd * 14, 1); ctx.lineTo(sd * 12, -6); ctx.lineTo(sd * 11, -16); ctx.closePath(); fillOl(ctx, "#7a4f2c", lw); }
+      // trunk body and head in one piece
+      ctx.beginPath(); ctx.moveTo(-15, -14); ctx.quadraticCurveTo(-19, -40, -11, -52); ctx.quadraticCurveTo(-12, -66, -5, -70); ctx.lineTo(6, -70); ctx.quadraticCurveTo(12, -66, 11, -52); ctx.quadraticCurveTo(19, -40, 15, -14); ctx.closePath(); fillOl(ctx, "#8a5a32", lw);
+      ctx.beginPath(); ctx.moveTo(-7, -18); ctx.quadraticCurveTo(-3, -32, -8, -46); ctx.moveTo(5, -16); ctx.quadraticCurveTo(9, -30, 4, -44); ctx.moveTo(-1, -50); ctx.lineTo(1, -58); ctx.lineWidth = 1.5; ctx.strokeStyle = "#5a3a1e"; ctx.stroke();
+      // mossy mantle with a clasp
+      ctx.beginPath(); ctx.moveTo(-20, -50); ctx.quadraticCurveTo(0, -40, 20, -50); ctx.quadraticCurveTo(12, -58, 0, -56); ctx.quadraticCurveTo(-12, -58, -20, -50); fillOl(ctx, "#7cb342", lw);
+      circle(ctx, 0, -48, 2.6); fillOl(ctx, "#a8763a", 1.2);
+      // glowing eyes under a heavy brow
+      ctx.beginPath(); ctx.moveTo(-7, -64); ctx.lineTo(7, -64); ctx.lineWidth = 2.5; ctx.strokeStyle = "#5a3a1e"; ctx.stroke();
+      ctx.fillStyle = "#ffe95a"; circle(ctx, -3.5, -61, 1.9 + cast); ctx.fill(); circle(ctx, 3.5, -61, 1.9 + cast); ctx.fill();
       // antler branches with leaves
-      ctx.beginPath(); ctx.moveTo(-5, -67); ctx.lineTo(-12, -80); ctx.lineTo(-18, -84); ctx.moveTo(-12, -80); ctx.lineTo(-11, -88); ctx.moveTo(5, -67); ctx.lineTo(12, -80); ctx.lineTo(18, -84); ctx.moveTo(12, -80); ctx.lineTo(11, -88); ol(ctx, 3); ctx.strokeStyle = "#8b6a42"; ctx.lineWidth = 1.5; ctx.stroke();
-      for (const [lx, ly] of [[-18, -84], [-11, -88], [18, -84], [11, -88]]) { ellipse(ctx, lx, ly, 4, 2.6); fillOl(ctx, "#a9c24a", 1.2); }
-      // bark shield arm
-      ctx.beginPath(); ctx.ellipse(16 + cast * 4, -30, 9, 14, 0.2, 0, TAU); fillOl(ctx, "#5e7a2c", lw);
+      ctx.beginPath(); ctx.moveTo(-4, -70); ctx.lineTo(-10, -80); ctx.lineTo(-17, -84); ctx.moveTo(-10, -80); ctx.lineTo(-9, -89); ctx.moveTo(4, -70); ctx.lineTo(10, -80); ctx.lineTo(17, -84); ctx.moveTo(10, -80); ctx.lineTo(9, -89); ol(ctx, 3.5); ctx.strokeStyle = "#8a5a32"; ctx.lineWidth = 2; ctx.stroke();
+      for (const [lx, ly] of [[-17, -84], [-9, -89], [17, -84], [9, -89]]) { ellipse(ctx, lx, ly, 3.6, 2.4); fillOl(ctx, "#8cc84b", 1.2); }
+      // round shield of bark planks
+      const shx = 15 + cast * 4;
+      circle(ctx, shx, -32, 13); fillOl(ctx, "#9a6436", lw);
+      ctx.save(); circle(ctx, shx, -32, 13); ctx.clip();
+      ctx.beginPath(); for (const dx of [-5, 0, 5]) { ctx.moveTo(shx + dx, -46); ctx.lineTo(shx + dx, -18); } ctx.lineWidth = 1.3; ctx.strokeStyle = "#5a3a1e"; ctx.stroke(); ctx.restore();
+      circle(ctx, shx, -32, 13); ctx.lineWidth = 2.5; ctx.strokeStyle = "#6b4222"; ctx.stroke(); ol(ctx, 1.2);
       break;
     }
     case "wren": {
-      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(-5, -14); ctx.moveTo(6, 0); ctx.lineTo(5, -14); ol(ctx, 4); ctx.strokeStyle = "#5a4630"; ctx.lineWidth = 2.5; ctx.stroke();
-      // cloak
-      ctx.beginPath(); ctx.moveTo(-14, -12); ctx.quadraticCurveTo(-16, -38, -6, -48); ctx.lineTo(6, -48); ctx.quadraticCurveTo(16, -38, 14, -12); ctx.quadraticCurveTo(0, -6, -14, -12); fillOl(ctx, "#c8a25a", lw);
-      ctx.beginPath(); ctx.moveTo(-10, -22); ctx.lineTo(10, -22); ctx.lineWidth = 3; ctx.strokeStyle = "#7c5a30"; ctx.stroke();
-      // feathered hood with a beak point
-      ctx.beginPath(); ctx.moveTo(-11, -46); ctx.quadraticCurveTo(-12, -66, 0, -68); ctx.quadraticCurveTo(10, -66, 14, -56); ctx.lineTo(20, -54); ctx.lineTo(12, -50); ctx.quadraticCurveTo(4, -44, -11, -46); fillOl(ctx, "#8d6a3c", lw);
-      circle(ctx, 4, -54, 6); fillOl(ctx, "#f2d2ac", 1.5);
-      ctx.fillStyle = INK; circle(ctx, 6, -55, 1.4); ctx.fill();
-      for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(-10 + k * 2, -60 + k * 4); ctx.lineTo(-18 + k * 2, -62 + k * 5); ctx.lineWidth = 2; ctx.strokeStyle = "#f3dfa2"; ctx.stroke(); }
-      // bow
+      // quiver on the back
+      ctx.beginPath(); ctx.moveTo(-14, -60); ctx.lineTo(-6, -62); ctx.lineTo(-2, -36); ctx.lineTo(-8, -34); ctx.closePath(); fillOl(ctx, "#7a4f2a", lw);
+      ctx.beginPath(); for (const k of [0, 1, 2]) { ctx.moveTo(-12 + k * 2.5, -61); ctx.lineTo(-15 + k * 3, -68); } ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke();
+      // legs and boots
+      ctx.beginPath(); ctx.moveTo(-5, -16); ctx.lineTo(-6, -6); ctx.moveTo(5, -16); ctx.lineTo(6, -6); ol(ctx, 5); ctx.strokeStyle = "#3a3330"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.rect(-9, -8, 6, 8); fillOl(ctx, "#6e4b2a", 1.5); ctx.beginPath(); ctx.rect(3, -8, 6, 8); fillOl(ctx, "#6e4b2a", 1.5);
+      // tan cloak
+      ctx.beginPath(); ctx.moveTo(-10, -50); ctx.quadraticCurveTo(-20, -30, -18, -8); ctx.lineTo(-8, -14); ctx.lineTo(-8, -46); ctx.closePath(); fillOl(ctx, "#cfae62", lw);
+      ctx.beginPath(); ctx.moveTo(10, -50); ctx.quadraticCurveTo(20, -30, 18, -8); ctx.lineTo(8, -14); ctx.lineTo(8, -46); ctx.closePath(); fillOl(ctx, "#cfae62", lw);
+      // green tunic and a belt
+      ctx.beginPath(); ctx.moveTo(-8, -46); ctx.lineTo(8, -46); ctx.lineTo(9, -16); ctx.lineTo(-9, -16); ctx.closePath(); fillOl(ctx, "#5f9a44", lw);
+      ctx.beginPath(); ctx.moveTo(-9, -26); ctx.lineTo(9, -26); ctx.lineWidth = 3; ctx.strokeStyle = "#6e4b2a"; ctx.stroke();
+      // feathered hood with a beak point over a face
+      ctx.beginPath(); ctx.moveTo(-11, -46); ctx.quadraticCurveTo(-13, -66, 0, -69); ctx.quadraticCurveTo(10, -68, 13, -60); ctx.lineTo(19, -58); ctx.lineTo(11, -54); ctx.quadraticCurveTo(6, -44, -11, -46); fillOl(ctx, "#c8a25a", lw);
+      circle(ctx, 3, -53, 6); fillOl(ctx, "#f2d2ac", 1.5);
+      ctx.fillStyle = INK; circle(ctx, 5, -54, 1.3); ctx.fill();
+      ctx.fillStyle = INK; circle(ctx, 9, -62, 1.2); ctx.fill();
+      for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(-6 + k * 2, -66); ctx.lineTo(-12 + k * 3, -76 - k); ctx.lineWidth = 2.4; ctx.strokeStyle = "#f6ecd2"; ctx.stroke(); }
+      // longbow
       const pull = cast ? 6 : 0;
-      ctx.beginPath(); ctx.arc(14, -32, 18, -1.2, 1.2); ol(ctx, 3.5); ctx.strokeStyle = "#6e4b26"; ctx.lineWidth = 2; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(14 + 18 * Math.cos(-1.2), -32 + 18 * Math.sin(-1.2)); ctx.lineTo(10 - pull, -32); ctx.lineTo(14 + 18 * Math.cos(1.2), -32 + 18 * Math.sin(1.2)); ctx.lineWidth = 1; ctx.strokeStyle = "#f8f0dc"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(12, -30, 22, -1.25, 1.25); ol(ctx, 3.5); ctx.strokeStyle = "#7a4f2a"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(12 + 22 * Math.cos(-1.25), -30 + 22 * Math.sin(-1.25)); ctx.lineTo(8 - pull, -30); ctx.lineTo(12 + 22 * Math.cos(1.25), -30 + 22 * Math.sin(1.25)); ctx.lineWidth = 1; ctx.strokeStyle = "#f8f0dc"; ctx.stroke();
       break;
     }
     case "cinder": {
-      // robe
-      ctx.beginPath(); ctx.moveTo(-16, 0); ctx.quadraticCurveTo(-14, -30, -8, -42); ctx.lineTo(8, -42); ctx.quadraticCurveTo(14, -30, 16, 0); ctx.quadraticCurveTo(0, 4, -16, 0); fillOl(ctx, "#d9562b", lw);
-      ctx.beginPath(); ctx.moveTo(-14, -6); ctx.quadraticCurveTo(0, -2, 14, -6); ctx.lineWidth = 3; ctx.strokeStyle = "#ffcf6a"; ctx.stroke();
-      // shoulders
-      ctx.beginPath(); ctx.ellipse(0, -42, 13, 6, 0, 0, TAU); fillOl(ctx, "#a8391c", lw);
-      // lantern head: a glass box with a flame inside
-      ctx.beginPath(); ctx.rect(-8, -64, 16, 18); fillOl(ctx, "rgba(255, 236, 180, 0.85)", lw);
-      ctx.beginPath(); ctx.moveTo(-10, -64); ctx.lineTo(10, -64); ctx.lineTo(6, -70); ctx.lineTo(-6, -70); ctx.closePath(); fillOl(ctx, "#5b3b22", lw);
+      // robe with a gold hem and a belt
+      ctx.beginPath(); ctx.moveTo(-17, 0); ctx.quadraticCurveTo(-15, -30, -9, -44); ctx.lineTo(9, -44); ctx.quadraticCurveTo(15, -30, 17, 0); ctx.quadraticCurveTo(0, 4, -17, 0); fillOl(ctx, "#d9562b", lw);
+      ctx.beginPath(); ctx.moveTo(-16, -4); ctx.quadraticCurveTo(0, 0, 16, -4); ctx.moveTo(0, -22); ctx.lineTo(0, 1); ctx.lineWidth = 2.5; ctx.strokeStyle = "#f2b84a"; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-12, -24); ctx.lineTo(12, -24); ctx.lineWidth = 3.2; ctx.strokeStyle = "#5b3b22"; ctx.stroke();
+      // hood folds on the shoulders
+      ctx.beginPath(); ctx.ellipse(0, -44, 14, 6.5, 0, 0, TAU); fillOl(ctx, "#b8401e", lw);
+      // lantern head: a glass globe with a cap and a flame inside
+      circle(ctx, 0, -57, 10); fillOl(ctx, "rgba(255, 228, 160, 0.9)", lw);
       const fl = 1 + Math.sin((pose.time || 0) * 12) * 0.15 + cast * 0.4;
-      ctx.beginPath(); ctx.moveTo(0, -48); ctx.quadraticCurveTo(-5 * fl, -54, 0, -62 * (0.9 + 0.1 * fl)); ctx.quadraticCurveTo(5 * fl, -54, 0, -48); ctx.fillStyle = "#ff8a2a"; ctx.fill();
-      ctx.beginPath(); ctx.moveTo(0, -49); ctx.quadraticCurveTo(-2.5, -53, 0, -57); ctx.quadraticCurveTo(2.5, -53, 0, -49); ctx.fillStyle = "#fff2a8"; ctx.fill();
-      // staff
-      ctx.beginPath(); ctx.moveTo(17, 2); ctx.lineTo(19, -58); ol(ctx, 4); ctx.strokeStyle = "#7a4f2a"; ctx.lineWidth = 2; ctx.stroke();
-      circle(ctx, 19, -61, 4 + cast * 2); fillOl(ctx, "#ffb347", 1.5);
+      ctx.beginPath(); ctx.moveTo(0, -50); ctx.quadraticCurveTo(-6 * fl, -56, 0, -65 * (0.92 + 0.08 * fl)); ctx.quadraticCurveTo(6 * fl, -56, 0, -50); ctx.fillStyle = "#ff8a2a"; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, -51); ctx.quadraticCurveTo(-2.6, -55, 0, -60); ctx.quadraticCurveTo(2.6, -55, 0, -51); ctx.fillStyle = "#fff2a8"; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-8, -64); ctx.lineTo(8, -64); ctx.lineTo(5, -70); ctx.lineTo(-5, -70); ctx.closePath(); fillOl(ctx, "#4a3428", 1.5);
+      circle(ctx, 0, -72, 2.4); fillOl(ctx, "#4a3428", 1.2);
+      // crooked staff topped with an amber stone
+      ctx.beginPath(); ctx.moveTo(18, 2); ctx.lineTo(20, -30); ctx.lineTo(17, -44); ctx.lineTo(21, -58); ol(ctx, 4); ctx.strokeStyle = "#7a4f2a"; ctx.lineWidth = 2; ctx.stroke();
+      const g = 4 + cast * 2;
+      ctx.beginPath(); ctx.moveTo(21, -58 - g * 2.4); ctx.lineTo(21 + g, -60 - g); ctx.lineTo(21, -58); ctx.lineTo(21 - g, -60 - g); ctx.closePath(); fillOl(ctx, "#ffb347", 1.5);
       break;
     }
     case "moss": {
-      // a wide mossy mound with flowers
-      ctx.beginPath(); ctx.moveTo(-24, 0); ctx.quadraticCurveTo(-26, -40, 0, -44); ctx.quadraticCurveTo(26, -40, 24, 0); ctx.quadraticCurveTo(0, 5, -24, 0); fillOl(ctx, "#5e9f74", lw);
-      ctx.fillStyle = "#7dbb84"; for (const [bx, by, br] of [[-12, -26, 7], [8, -32, 6], [14, -14, 6], [-4, -12, 5]]) { circle(ctx, bx, by, br); ctx.fill(); }
-      for (const [fx, fy, c] of [[-14, -30, "#ffd1e0"], [10, -36, "#fff4b0"], [16, -16, "#ffd1e0"], [-6, -10, "#d8f0a0"]]) { ctx.fillStyle = c; circle(ctx, fx, fy, 2.5); ctx.fill(); }
-      // face
-      ctx.beginPath(); ctx.ellipse(0, -40, 9, 8, 0, 0, TAU); fillOl(ctx, "#e8d2b0", 1.5);
-      ctx.fillStyle = INK; circle(ctx, -3, -41, 1.3); ctx.fill(); circle(ctx, 3, -41, 1.3); ctx.fill();
-      // hat of moss
-      ctx.beginPath(); ctx.ellipse(0, -48, 16, 6, 0, 0, TAU); fillOl(ctx, "#3f7a52", lw);
-      ctx.beginPath(); ctx.moveTo(-8, -50); ctx.quadraticCurveTo(0, -64, 8, -50); fillOl(ctx, "#4f8d60", lw);
-      // lantern staff
-      ctx.beginPath(); ctx.moveTo(-20, 2); ctx.lineTo(-22, -54); ol(ctx, 4); ctx.strokeStyle = "#7a5a34"; ctx.lineWidth = 2; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-22, -54); ctx.quadraticCurveTo(-30, -58, -30, -50); ol(ctx, 3); ctx.strokeStyle = "#7a5a34"; ctx.lineWidth = 1.5; ctx.stroke();
-      circle(ctx, -30, -45, 5 + cast * 2); fillOl(ctx, "#e9ffb0", 1.5);
+      // crooked staff with a green lantern hanging from it, behind the body
+      ctx.beginPath(); ctx.moveTo(20, 2); ctx.lineTo(22, -24); ctx.lineTo(19, -40); ctx.lineTo(23, -58); ctx.lineTo(29, -60); ol(ctx, 4); ctx.strokeStyle = "#7a5a34"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(29, -60); ctx.lineTo(29, -54); ol(ctx, 1.5);
+      ctx.beginPath(); ctx.rect(25, -54, 8, 11); fillOl(ctx, cast ? "#f4ffc8" : "#c8f08a", 1.5);
+      ctx.beginPath(); ctx.moveTo(24, -54); ctx.lineTo(34, -54); ctx.moveTo(24, -43); ctx.lineTo(34, -43); ol(ctx, 2);
+      // a wide round mossy mound
+      ctx.beginPath(); ctx.moveTo(-23, 0); ctx.quadraticCurveTo(-28, -42, 0, -46); ctx.quadraticCurveTo(26, -42, 23, 0); ctx.quadraticCurveTo(0, 5, -23, 0); fillOl(ctx, "#6fae4a", lw);
+      ctx.fillStyle = "#86c25a"; for (const [bx, by, br] of [[-12, -30, 7], [9, -34, 6], [14, -14, 6], [-14, -10, 5]]) { circle(ctx, bx, by, br); ctx.fill(); }
+      // flowers
+      for (const [fx, fy, c] of [[-15, -32, "#f6a8c0"], [12, -38, "#f6a8c0"], [16, -18, "#f8e27a"], [-17, -14, "#f6a8c0"], [-6, -8, "#f8e27a"], [8, -6, "#f6a8c0"], [-2, -40, "#f8e27a"]]) {
+        ctx.fillStyle = c; for (let p = 0; p < 5; p++) { circle(ctx, fx + Math.cos(p * 1.26) * 1.7, fy + Math.sin(p * 1.26) * 1.7, 1.4); ctx.fill(); }
+        ctx.fillStyle = "#c8762a"; circle(ctx, fx, fy, 0.8); ctx.fill();
+      }
+      // a kind face set in the moss
+      ctx.fillStyle = INK; circle(ctx, -4, -28, 1.6); ctx.fill(); circle(ctx, 4, -28, 1.6); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-3, -23); ctx.quadraticCurveTo(0, -20.5, 3, -23); ctx.lineWidth = 1.4; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.fillStyle = "rgba(240, 140, 150, 0.6)"; circle(ctx, -8, -24, 2.2); ctx.fill(); circle(ctx, 8, -24, 2.2); ctx.fill();
+      // flat hat of dark moss
+      ctx.beginPath(); ctx.ellipse(0, -47, 14, 4.5, -0.08, 0, TAU); fillOl(ctx, "#3f7a32", lw);
+      ctx.beginPath(); ctx.moveTo(-7, -49); ctx.quadraticCurveTo(0, -56, 7, -50); fillOl(ctx, "#4f8d3c", 1.5);
+      // a stubby arm on the staff
+      circle(ctx, 19, -26, 4.5); fillOl(ctx, "#6fae4a", 1.5);
       break;
     }
     case "grist": {
       // millstone on the back
-      circle(ctx, -6, -40, 17); fillOl(ctx, "#a59a8a", lw); circle(ctx, -6, -40, 5); fillOl(ctx, "#6b6258", 1.5);
-      ctx.beginPath(); ctx.moveTo(-17, -46); ctx.lineTo(-10, -40); ctx.moveTo(4, -50); ctx.lineTo(-2, -44); ctx.lineWidth = 1.5; ctx.strokeStyle = "#7d7366"; ctx.stroke();
-      // legs
-      ctx.beginPath(); ctx.rect(-11, -14, 8, 14); fillOl(ctx, "#5c4a38", lw); ctx.beginPath(); ctx.rect(3, -14, 8, 14); fillOl(ctx, "#5c4a38", lw);
-      // broad body with an apron
-      ctx.beginPath(); ctx.moveTo(-18, -14); ctx.lineTo(-20, -44); ctx.quadraticCurveTo(0, -52, 20, -44); ctx.lineTo(18, -14); ctx.closePath(); fillOl(ctx, "#9a7f63", lw);
-      ctx.beginPath(); ctx.moveTo(-10, -14); ctx.lineTo(-8, -36); ctx.lineTo(8, -36); ctx.lineTo(10, -14); ctx.closePath(); fillOl(ctx, "#e8d8b8", 1.5);
+      circle(ctx, -4, -44, 20); fillOl(ctx, "#a8a49a", lw); circle(ctx, -4, -44, 5); fillOl(ctx, "#6b6258", 1.5);
+      ctx.beginPath(); ctx.moveTo(-18, -52); ctx.lineTo(-10, -46); ctx.moveTo(8, -58); ctx.lineTo(2, -50); ctx.moveTo(-14, -30); ctx.lineTo(-8, -36); ctx.lineWidth = 1.5; ctx.strokeStyle = "#7d7366"; ctx.stroke();
+      // trousers and boots
+      ctx.beginPath(); ctx.rect(-11, -16, 8, 12); fillOl(ctx, "#5c4232", lw); ctx.beginPath(); ctx.rect(3, -16, 8, 12); fillOl(ctx, "#5c4232", lw);
+      ctx.beginPath(); ctx.rect(-12, -5, 10, 5); fillOl(ctx, "#4a3022", 1.5); ctx.beginPath(); ctx.rect(2, -5, 10, 5); fillOl(ctx, "#4a3022", 1.5);
+      // broad brown shirt
+      ctx.beginPath(); ctx.moveTo(-17, -14); ctx.lineTo(-20, -44); ctx.quadraticCurveTo(0, -52, 20, -44); ctx.lineTo(17, -14); ctx.closePath(); fillOl(ctx, "#7a5236", lw);
+      // straps and a cream apron
+      ctx.beginPath(); ctx.moveTo(-12, -46); ctx.lineTo(-9, -32); ctx.moveTo(12, -46); ctx.lineTo(9, -32); ctx.lineWidth = 3; ctx.strokeStyle = "#5a3a22"; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(-9, -36); ctx.lineTo(9, -36); ctx.lineTo(10, -10); ctx.closePath(); fillOl(ctx, "#f2ead8", 1.5);
       // head with a flour cap
       circle(ctx, 0, -56, 9); fillOl(ctx, "#e1b98e", lw);
-      ctx.beginPath(); ctx.ellipse(0, -63, 11, 5, 0, Math.PI, TAU); fillOl(ctx, "#f4efe4", 1.5);
-      ctx.fillStyle = INK; circle(ctx, 3, -56, 1.4); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-4, -51); ctx.quadraticCurveTo(0, -48, 5, -51); ctx.lineWidth = 2; ctx.strokeStyle = "#8a5a3a"; ctx.stroke();
-      // fists
-      circle(ctx, 22 + cast * 6, -28, 6); fillOl(ctx, "#e1b98e", lw); circle(ctx, -22, -28, 6); fillOl(ctx, "#e1b98e", lw);
+      ctx.beginPath(); ctx.ellipse(0, -63, 10.5, 5, 0, Math.PI, TAU); ctx.closePath(); fillOl(ctx, "#f6f2ea", 1.5);
+      ctx.fillStyle = INK; circle(ctx, -3, -56, 1.3); ctx.fill(); circle(ctx, 3.5, -56, 1.3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-4, -51); ctx.quadraticCurveTo(0, -48, 5, -51); ctx.lineWidth = 1.8; ctx.strokeStyle = "#8a5a3a"; ctx.stroke();
+      // strong arms and fists
+      for (const sd of [-1, 1]) { const px = sd * (22 + (sd > 0 ? cast * 6 : 0)); ctx.beginPath(); ctx.moveTo(sd * 17, -42); ctx.quadraticCurveTo(sd * 25, -38, px, -28); ol(ctx, 9); ctx.strokeStyle = "#e1b98e"; ctx.lineWidth = 6; ctx.stroke(); circle(ctx, px, -26, 5.5); fillOl(ctx, "#e1b98e", lw); }
       break;
     }
     case "vesper": {
-      // wings behind
+      // dusky moth wings with pale bands and eye spots
       const flap = Math.sin((pose.time || 0) * 9) * 0.12;
       for (const sd of [-1, 1]) {
         ctx.save(); ctx.rotate(sd * flap);
-        ctx.beginPath(); ctx.moveTo(0, -40); ctx.quadraticCurveTo(sd * 34, -68, sd * 30, -36); ctx.quadraticCurveTo(sd * 28, -18, 0, -28); fillOl(ctx, "#7a6aa8", lw);
-        circle(ctx, sd * 20, -44, 5); fillOl(ctx, "#e6d6ff", 1.2); ctx.fillStyle = "#3c2f5c"; circle(ctx, sd * 20, -44, 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, -42); ctx.quadraticCurveTo(sd * 26, -74, sd * 38, -60); ctx.quadraticCurveTo(sd * 40, -40, sd * 24, -36); ctx.quadraticCurveTo(sd * 30, -20, sd * 14, -14); ctx.quadraticCurveTo(sd * 6, -22, 0, -30); ctx.closePath(); fillOl(ctx, "#6f5a96", lw);
+        ctx.beginPath(); ctx.moveTo(sd * 10, -38); ctx.quadraticCurveTo(sd * 26, -44, sd * 34, -52); ctx.moveTo(sd * 8, -26); ctx.quadraticCurveTo(sd * 18, -28, sd * 22, -22); ctx.lineWidth = 2.2; ctx.strokeStyle = "#e8d8b0"; ctx.stroke();
+        circle(ctx, sd * 24, -56, 4.2); fillOl(ctx, "#e8d8b0", 1.2); ctx.fillStyle = "#3a2c52"; circle(ctx, sd * 24, -56, 1.7); ctx.fill();
         ctx.restore();
       }
-      // slim body
-      ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(-8, -36); ctx.quadraticCurveTo(0, -42, 8, -36); ctx.lineTo(6, 0); ctx.closePath(); fillOl(ctx, "#3c2f5c", lw);
-      ctx.beginPath(); ctx.moveTo(-6, -20); ctx.lineTo(6, -20); ctx.moveTo(-6, -28); ctx.lineTo(6, -28); ctx.lineWidth = 1.5; ctx.strokeStyle = "#9d8cd0"; ctx.stroke();
-      // head and antennae
-      circle(ctx, 0, -46, 8); fillOl(ctx, "#cdbfe8", lw);
-      ctx.fillStyle = "#3c2f5c"; circle(ctx, 3, -46, 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-3, -53); ctx.quadraticCurveTo(-8, -64, -14, -62); ctx.moveTo(3, -53); ctx.quadraticCurveTo(8, -64, 14, -62); ol(ctx, 2.5); ctx.strokeStyle = "#cdbfe8"; ctx.lineWidth = 1; ctx.stroke();
-      // dusk blade
-      ctx.beginPath(); ctx.moveTo(8, -24); ctx.lineTo(24 + cast * 6, -34); ctx.lineTo(10, -20); ctx.closePath(); fillOl(ctx, "#e6d6ff", 1.5);
+      // blue cape
+      ctx.beginPath(); ctx.moveTo(-8, -38); ctx.quadraticCurveTo(-16, -18, -12, 0); ctx.lineTo(12, 0); ctx.quadraticCurveTo(16, -18, 8, -38); ctx.closePath(); fillOl(ctx, "#33507e", lw);
+      // slim segmented armor
+      ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(-7, -38); ctx.quadraticCurveTo(0, -44, 7, -38); ctx.lineTo(5, 0); ctx.closePath(); fillOl(ctx, "#3c2f5c", lw);
+      ctx.beginPath(); ctx.moveTo(-6, -14); ctx.lineTo(6, -14); ctx.moveTo(-6, -22); ctx.lineTo(6, -22); ctx.moveTo(-6, -30); ctx.lineTo(6, -30); ctx.lineWidth = 1.4; ctx.strokeStyle = "#8a78c0"; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, -40, 10, 4.5, 0, 0, TAU); fillOl(ctx, "#4c3c74", 1.5);
+      // pale lilac head and feathery antennae
+      ctx.beginPath(); ctx.ellipse(0, -48, 6.5, 8, 0, 0, TAU); fillOl(ctx, "#cdbfe8", lw);
+      ctx.fillStyle = "#3c2f5c"; ctx.beginPath(); ctx.ellipse(2.5, -48, 2.6, 1.4, -0.3, 0, TAU); ctx.fill();
+      for (const sd of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(sd * 2, -55); ctx.quadraticCurveTo(sd * 6, -66, sd * 10, -72); ol(ctx, 2); ctx.strokeStyle = "#cdbfe8"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.beginPath(); for (let i = 0; i < 4; i++) { const ax = sd * (4 + i * 1.6), ay = -60 - i * 3; ctx.moveTo(ax, ay); ctx.lineTo(ax - sd * 3, ay - 1.5); ctx.moveTo(ax, ay); ctx.lineTo(ax + sd * 2, ay + 2); } ctx.lineWidth = 1.2; ctx.strokeStyle = "#cdbfe8"; ctx.stroke();
+      }
+      // curved pale blade
+      ctx.beginPath(); ctx.moveTo(6, -22); ctx.quadraticCurveTo(20 + cast * 6, -24, 28 + cast * 6, -36); ctx.quadraticCurveTo(22 + cast * 4, -18, 8, -18); ctx.closePath(); fillOl(ctx, "#e6e2f2", 1.5);
       break;
     }
   }
@@ -202,49 +249,84 @@ export function drawBeast(ctx, sub, x, y, s, pose = {}) {
 
 export function drawTower(ctx, team, x, y, s, o = {}) {
   const t = TEAMS[team];
-  ctx.save(); ctx.translate(x, y); shadow(ctx, 0, 0, 40 * s);
-  ctx.scale(s, s);
+  ctx.save(); ctx.translate(x, y); shadow(ctx, 0, 0, 40 * s); ctx.scale(s, s);
   if (!o.alive) {
-    ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(-22, -20); ctx.lineTo(-6, -26); ctx.lineTo(8, -18); ctx.lineTo(20, -24); ctx.lineTo(26, 0); ctx.closePath(); fillOl(ctx, "#a39a8c", 2);
+    ctx.beginPath(); ctx.rect(-30, -14, 60, 14); fillOl(ctx, "#8f8676", 2);
+    ctx.beginPath(); ctx.moveTo(-20, -14); ctx.lineTo(-18, -34); ctx.lineTo(-6, -40); ctx.lineTo(2, -28); ctx.lineTo(14, -36); ctx.lineTo(20, -14); ctx.closePath(); fillOl(ctx, "#a39a8c", 2);
+    for (const [bx, by, r] of [[-38, -4, 6], [34, -2, 5], [26, 6, 4]]) { ctx.beginPath(); ctx.ellipse(bx, by, r * 1.4, r, 0.3, 0, TAU); fillOl(ctx, "#b8ae9c", 1.5); }
     ctx.restore(); return;
   }
-  // a standing stone on a base
-  ctx.beginPath(); ctx.ellipse(0, -4, 34, 13, 0, 0, TAU); fillOl(ctx, "#8f8676", 2);
-  ctx.beginPath(); ctx.moveTo(-20, -6); ctx.quadraticCurveTo(-26, -70, -12, -104); ctx.quadraticCurveTo(0, -114, 12, -104); ctx.quadraticCurveTo(26, -70, 20, -6); ctx.closePath(); fillOl(ctx, o.tier === 3 ? "#d6ccb8" : "#c9bfaa", 2.4);
-  ctx.beginPath(); ctx.moveTo(-14, -14); ctx.quadraticCurveTo(-18, -60, -8, -96); ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255, 255, 255, 0.35)"; ctx.stroke();
-  // carved glyph
-  ctx.beginPath(); ctx.moveTo(0, -36); ctx.lineTo(0, -76); ctx.moveTo(-8, -66); ctx.lineTo(0, -58); ctx.lineTo(8, -66); ctx.moveTo(-8, -48); ctx.lineTo(0, -40); ctx.lineTo(8, -48);
+  const stone = o.tier === 3 ? "#d2c8b4" : "#bdb3a0";
+  // square plinth
+  ctx.beginPath(); ctx.moveTo(-32, -2); ctx.lineTo(-30, -18); ctx.lineTo(30, -18); ctx.lineTo(32, -2); ctx.quadraticCurveTo(0, 6, -32, -2); fillOl(ctx, "#8f8676", 2.2);
+  ctx.beginPath(); ctx.moveTo(-30, -18); ctx.lineTo(30, -18); ctx.lineWidth = 3; ctx.strokeStyle = "#a59c8a"; ctx.stroke();
+  // tapered pillar of stacked blocks
+  ctx.beginPath(); ctx.moveTo(-21, -18); ctx.lineTo(-15, -104); ctx.lineTo(15, -104); ctx.lineTo(21, -18); ctx.closePath(); fillOl(ctx, stone, 2.4);
+  ctx.save(); ctx.beginPath(); ctx.moveTo(-21, -18); ctx.lineTo(-15, -104); ctx.lineTo(15, -104); ctx.lineTo(21, -18); ctx.closePath(); ctx.clip();
+  ctx.fillStyle = "rgba(60, 50, 40, 0.16)"; ctx.fillRect(4, -110, 20, 96);
+  ctx.beginPath();
+  for (let r = 0; r < 6; r++) { const yy = -18 - (r + 1) * 14.3; ctx.moveTo(-24, yy); ctx.lineTo(24, yy); const off = r % 2 ? -6 : 5; ctx.moveTo(off, yy); ctx.lineTo(off, yy + 14.3); }
+  ctx.lineWidth = 1.6; ctx.strokeStyle = "#7d7464"; ctx.stroke(); ctx.restore();
+  // carved glyph in team color
+  ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(0, -80); ctx.moveTo(-7, -70); ctx.lineTo(0, -62); ctx.lineTo(7, -70); ctx.moveTo(-7, -52); ctx.lineTo(0, -44); ctx.lineTo(7, -52);
   ctx.lineWidth = 3; ctx.strokeStyle = t.dark; ctx.stroke();
-  // glowing orb on top
+  // cap and orb
+  ctx.beginPath(); ctx.rect(-18, -112, 36, 8); fillOl(ctx, "#a59c8a", 2);
+  ctx.beginPath(); ctx.ellipse(0, -114, 9, 3.5, 0, 0, TAU); fillOl(ctx, "#8a5a2a", 1.5);
   const glow = 0.5 + 0.5 * Math.sin((o.time || 0) * 2 + x);
   ctx.globalCompositeOperation = "lighter";
-  const g = ctx.createRadialGradient(0, -122, 0, 0, -122, 30); g.addColorStop(0, t.light); g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g; ctx.globalAlpha = 0.6 + 0.3 * glow; circle(ctx, 0, -122, 30); ctx.fill();
+  const g = ctx.createRadialGradient(0, -124, 0, 0, -124, 32); g.addColorStop(0, t.light); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.globalAlpha = 0.6 + 0.3 * glow; circle(ctx, 0, -124, 32); ctx.fill();
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
-  circle(ctx, 0, -122, 10); fillOl(ctx, t.color, 2);
-  circle(ctx, -3, -125, 3); ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.fill();
-  if (o.shielded) { ctx.beginPath(); ctx.ellipse(0, -60, 42, 70, 0, 0, TAU); ctx.fillStyle = "rgba(220, 240, 255, 0.22)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255, 255, 255, 0.7)"; ctx.stroke(); }
+  circle(ctx, 0, -124, 10); fillOl(ctx, t.color, 2);
+  circle(ctx, -3, -127, 3); ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.fill();
+  if (o.shielded) { ctx.beginPath(); ctx.ellipse(0, -62, 42, 72, 0, 0, TAU); ctx.fillStyle = "rgba(220, 240, 255, 0.22)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255, 255, 255, 0.7)"; ctx.stroke(); }
   ctx.restore();
 }
 
 export function drawHeart(ctx, team, x, y, s, o = {}) {
   const t = TEAMS[team];
   ctx.save(); ctx.translate(x, y); shadow(ctx, 0, 0, 110 * s, 40 * s); ctx.scale(s, s);
-  if (!o.alive) { ctx.beginPath(); ctx.ellipse(0, -10, 70, 26, 0, 0, TAU); fillOl(ctx, "#6b4a2b", 3); circle(ctx, 0, -14, 40); ctx.fillStyle = "#8a6a44"; ctx.fill(); ctx.restore(); return; }
-  // roots
-  ctx.strokeStyle = "#5a3d22"; ctx.lineWidth = 10;
-  for (const a of [-2.6, -2.0, -1.1, -0.5, 0.3]) { ctx.beginPath(); ctx.moveTo(0, -20); ctx.quadraticCurveTo(Math.cos(a) * 50, 10, Math.cos(a) * 95, 8 + Math.sin(a) * 8); ctx.stroke(); }
-  // trunk
-  ctx.beginPath(); ctx.moveTo(-40, 0); ctx.quadraticCurveTo(-30, -80, -26, -150); ctx.lineTo(26, -150); ctx.quadraticCurveTo(30, -80, 40, 0); ctx.closePath(); fillOl(ctx, "#7a5634", 3);
-  // glowing heart in the trunk
-  const pulse = 0.7 + 0.3 * Math.sin((o.time || 0) * 2.2);
-  ctx.globalCompositeOperation = "lighter";
-  const g = ctx.createRadialGradient(0, -70, 0, 0, -70, 70); g.addColorStop(0, t.light); g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g; ctx.globalAlpha = pulse; circle(ctx, 0, -70, 70); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
-  ctx.beginPath(); ctx.ellipse(0, -70, 14, 22, 0, 0, TAU); fillOl(ctx, t.color, 3);
-  // canopy
+  // flagstone ring
+  ctx.beginPath(); ctx.ellipse(0, 0, 118, 44, 0, 0, TAU); fillOl(ctx, "#d8c9a4", 2.5);
+  ctx.beginPath();
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU + 0.1; ctx.moveTo(Math.cos(a) * 80, Math.sin(a) * 30); ctx.lineTo(Math.cos(a) * 116, Math.sin(a) * 43); }
+  ctx.ellipse(0, 0, 98, 36, 0, 0, TAU); ctx.lineWidth = 1.4; ctx.strokeStyle = "#a8956c"; ctx.stroke();
+  if (!o.alive) {
+    ctx.beginPath(); ctx.moveTo(-46, 0); ctx.lineTo(-40, -40); ctx.lineTo(-22, -30); ctx.lineTo(-8, -52); ctx.lineTo(6, -34); ctx.lineTo(24, -46); ctx.lineTo(42, 0); ctx.closePath(); fillOl(ctx, "#5a3d22", 3);
+    ctx.beginPath(); ctx.ellipse(0, -18, 14, 10, 0, 0, TAU); ctx.fillStyle = "#2e2016"; ctx.fill();
+    ctx.restore(); return;
+  }
   const leaf = team === 0 ? ["#e8742c", "#f5a640", "#c9531e", "#ffcf6a"] : ["#2f9fae", "#5cc2b8", "#1f7a8c", "#a8e6d8"];
-  for (const [cx, cy, cr, k] of [[-70, -170, 60, 0], [70, -170, 60, 2], [0, -220, 75, 1], [-40, -240, 50, 3], [45, -235, 52, 0], [0, -160, 60, 2]]) { circle(ctx, cx, cy, cr); fillOl(ctx, leaf[k], 3); }
+  // back canopy
+  leafCluster(ctx, -92, -196, 62, leaf[2], leaf[0], 0.4);
+  leafCluster(ctx, 92, -196, 62, leaf[2], leaf[0], 1.3);
+  leafCluster(ctx, 0, -250, 74, leaf[0], leaf[1], 2.1);
+  // spreading roots
+  for (const sd of [-1, 1]) for (const [ex, ey] of [[104, 8], [78, 26], [36, 36]]) {
+    ctx.beginPath(); ctx.moveTo(sd * 30, -46); ctx.quadraticCurveTo(sd * (ex * 0.55), ey - 22, sd * ex, ey); ctx.quadraticCurveTo(sd * (ex * 0.6), ey - 4, sd * 14, -4); ctx.closePath(); fillOl(ctx, "#6b4a2b", 2.5);
+  }
+  // a broad flared trunk
+  ctx.beginPath(); ctx.moveTo(-66, 2); ctx.quadraticCurveTo(-40, -26, -42, -86); ctx.quadraticCurveTo(-44, -136, -36, -166); ctx.lineTo(36, -166); ctx.quadraticCurveTo(44, -136, 42, -86); ctx.quadraticCurveTo(40, -26, 66, 2); ctx.quadraticCurveTo(0, 14, -66, 2); fillOl(ctx, "#7a5634", 3);
+  ctx.beginPath(); ctx.moveTo(-30, -8); ctx.quadraticCurveTo(-24, -60, -32, -150); ctx.moveTo(28, -4); ctx.quadraticCurveTo(34, -70, 26, -150); ctx.moveTo(-6, -120); ctx.quadraticCurveTo(-2, -140, -8, -160); ctx.lineWidth = 2; ctx.strokeStyle = "#5a3d22"; ctx.stroke();
+  ctx.fillStyle = "rgba(40, 24, 10, 0.18)"; ctx.beginPath(); ctx.moveTo(14, -166); ctx.lineTo(36, -166); ctx.quadraticCurveTo(44, -136, 42, -86); ctx.quadraticCurveTo(40, -26, 66, 2); ctx.lineTo(26, 6); ctx.closePath(); ctx.fill();
+  // bare branches reaching into the canopy
+  ctx.beginPath(); ctx.moveTo(-26, -158); ctx.quadraticCurveTo(-60, -186, -112, -186); ctx.moveTo(-70, -180); ctx.lineTo(-84, -214); ctx.moveTo(26, -158); ctx.quadraticCurveTo(60, -186, 112, -186); ctx.moveTo(70, -180); ctx.lineTo(86, -214); ctx.moveTo(-8, -164); ctx.lineTo(-16, -226); ctx.moveTo(10, -164); ctx.lineTo(24, -222);
+  ctx.lineWidth = 13; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 8; ctx.strokeStyle = "#6b4a2b"; ctx.stroke();
+  // front canopy, clear of the trunk top so the branches show
+  leafCluster(ctx, -128, -204, 40, leaf[0], leaf[3], 3.0);
+  leafCluster(ctx, 128, -204, 40, leaf[0], leaf[3], 0.9);
+  leafCluster(ctx, -56, -268, 46, leaf[1], leaf[3], 1.7);
+  leafCluster(ctx, 60, -266, 46, leaf[1], leaf[3], 2.6);
+  // a heart-shaped hollow with glowing rings
+  const pulse = 0.7 + 0.3 * Math.sin((o.time || 0) * 2.2);
+  const heart = (sc) => { const k = 26 * sc, cy = -74; ctx.beginPath(); ctx.moveTo(0, cy + k); ctx.bezierCurveTo(-1.5 * k, cy, -1.1 * k, cy - 1.2 * k, 0, cy - 0.5 * k); ctx.bezierCurveTo(1.1 * k, cy - 1.2 * k, 1.5 * k, cy, 0, cy + k); };
+  heart(1); fillOl(ctx, "#3e2614", 3);
+  ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(0, -76, 0, 0, -76, 80); g.addColorStop(0, t.light); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.globalAlpha = pulse; circle(ctx, 0, -76, 80); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  heart(0.78); ctx.fillStyle = t.color; ctx.fill();
+  heart(0.55); ctx.fillStyle = t.light; ctx.fill();
   ctx.restore();
 }
 

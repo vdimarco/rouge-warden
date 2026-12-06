@@ -45,7 +45,7 @@ export class Renderer {
     x.scale(GS, GS);
     // grass, warmer on the Ember side and cooler on the Tide side
     const base = x.createLinearGradient(0, MAP, MAP, 0);
-    base.addColorStop(0, "#9cbc5a"); base.addColorStop(0.5, "#8ec06a"); base.addColorStop(1, "#7cbf8a");
+    base.addColorStop(0, "#86b444"); base.addColorStop(0.5, "#78b04a"); base.addColorStop(1, "#62a862");
     x.fillStyle = base; x.fillRect(0, 0, MAP, MAP);
     for (let i = 0; i < 900; i++) {
       const px = r() * MAP, py = r() * MAP, rad = 40 + r() * 160, ember = py > px;
@@ -56,15 +56,21 @@ export class Renderer {
     // jungle trails
     for (const t of TRAILS) { stroke(t, 150, "rgba(170, 150, 90, 0.35)"); stroke(t, 110, "rgba(196, 176, 112, 0.45)"); }
     // river with banks
-    stroke(RIVER, RIVER_HALF * 2 + 40, "#6fae7c");
-    stroke(RIVER, RIVER_HALF * 2 + 16, "#d8c890");
-    stroke(RIVER, RIVER_HALF * 2, "#7fcfd0");
-    stroke(RIVER, RIVER_HALF * 1.1, "#a5e2dc");
-    x.strokeStyle = "rgba(255, 255, 255, 0.45)"; x.lineWidth = 6;
+    // cut earth banks: a dark grass lip, a clay face, then the water
+    stroke(RIVER, RIVER_HALF * 2 + 60, "#4f8a30");
+    stroke(RIVER, RIVER_HALF * 2 + 44, "#b8743e");
+    stroke(RIVER, RIVER_HALF * 2 + 24, "#8a4e28");
+    stroke(RIVER, RIVER_HALF * 2, "#3fb8cc");
+    stroke(RIVER, RIVER_HALF * 1.3, "#5ccad8");
+    stroke(RIVER, RIVER_HALF * 0.6, "#82dde4");
+    x.strokeStyle = "rgba(255, 255, 255, 0.6)"; x.lineWidth = 6;
     for (let i = 0; i < 160; i++) { const t = r(), px = RIVER[0][0] + (RIVER[1][0] - RIVER[0][0]) * t, off = (r() - 0.5) * RIVER_HALF * 1.4; x.beginPath(); x.moveTo(px + off * 0.7 - 20, px - off * 0.7 + 20); x.quadraticCurveTo(px + off * 0.7, px - off * 0.7 - 6, px + off * 0.7 + 20, px - off * 0.7 - 20); x.stroke(); }
     // lanes: warm dirt with a darker edge
-    for (const k in LANES) { stroke(LANES[k], 300, "rgba(120, 100, 50, 0.35)"); stroke(LANES[k], 270, "#c9a46a"); stroke(LANES[k], 200, "#d6b47c"); }
-    x.fillStyle = "rgba(140, 110, 70, 0.4)";
+    for (const k in LANES) { stroke(LANES[k], 310, "#5a9234"); stroke(LANES[k], 276, "#d4b06e"); stroke(LANES[k], 230, "#e2c48a"); stroke(LANES[k], 120, "#e8cf9a"); }
+    // ragged grass bites along the lane edges
+    x.fillStyle = "#6aa23c";
+    for (const k in LANES) for (let i = 0; i < 520; i++) { const p = LANES[k], seg = Math.floor(r() * (p.length - 1)), t = r(); const sx = p[seg + 1][0] - p[seg][0], sy = p[seg + 1][1] - p[seg][1], L = Math.hypot(sx, sy) || 1, side = r() < 0.5 ? -1 : 1; const px = p[seg][0] + sx * t - sy / L * side * 140, py = p[seg][1] + sy * t + sx / L * side * 140; x.beginPath(); x.ellipse(px, py, 10 + r() * 22, 6 + r() * 10, Math.atan2(sy, sx), 0, TAU); x.fill(); }
+    x.fillStyle = "rgba(150, 110, 60, 0.35)";
     for (const k in LANES) for (let i = 0; i < 260; i++) { const p = LANES[k], seg = Math.floor(r() * (p.length - 1)), t = r(); const px = p[seg][0] + (p[seg + 1][0] - p[seg][0]) * t + (r() - 0.5) * 220, py = p[seg][1] + (p[seg + 1][1] - p[seg][1]) * t + (r() - 0.5) * 220; x.beginPath(); x.ellipse(px, py, 6 + r() * 8, 4 + r() * 4, r() * 3, 0, TAU); x.fill(); }
     // bases: stone plazas
     for (let t = 0; t < 2; t++) {
@@ -87,8 +93,8 @@ export class Renderer {
     // flowers and tufts
     for (let i = 0; i < 3500; i++) {
       const px = r() * MAP, py = r() * MAP, ember = py > px;
-      if (r() < 0.6) { x.strokeStyle = ember ? "rgba(90, 120, 40, 0.5)" : "rgba(50, 120, 90, 0.5)"; x.lineWidth = 4; x.beginPath(); x.moveTo(px, py); x.lineTo(px - 6, py - 14); x.moveTo(px, py); x.lineTo(px + 6, py - 14); x.stroke(); }
-      else { x.fillStyle = ember ? ["#ffd36a", "#ff9a5a", "#fff4d0"][i % 3] : ["#bfe8ff", "#e6d6ff", "#fff4d0"][i % 3]; x.beginPath(); x.arc(px, py, 6, 0, TAU); x.fill(); }
+      if (r() < 0.6) { x.strokeStyle = ember ? "rgba(70, 110, 30, 0.6)" : "rgba(40, 110, 70, 0.6)"; x.lineWidth = 4; x.beginPath(); x.moveTo(px, py); x.lineTo(px - 6, py - 14); x.moveTo(px, py); x.lineTo(px + 6, py - 14); x.stroke(); }
+      else { x.fillStyle = ember ? ["#ffb03a", "#f07a2a", "#fff0c0"][i % 3] : ["#ff9a3a", "#bfe8ff", "#fff0c0"][i % 3]; x.beginPath(); x.arc(px, py, 6, 0, TAU); x.fill(); x.fillStyle = "rgba(43, 29, 20, 0.5)"; x.beginPath(); x.arc(px, py, 2, 0, TAU); x.fill(); }
     }
     // a small copy for the minimap
     const m = document.createElement("canvas"); m.width = 256; m.height = 256; m.getContext("2d").drawImage(c, 0, 0, 256, 256); this.mini = m;
