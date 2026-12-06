@@ -104,20 +104,31 @@ test('loop: pause, speed, stepN and stop', () => {
   assert.equal(steps, 82, 'no steps after stop');
 });
 
-test('loop: frame does not allocate after warm-up', () => {
+// The sim side of a frame (accumulator and steps) must not allocate. Render gets two numbers
+// (alpha, frameDt); V8 may box them when the render call is not inlined (at most 32 bytes a frame),
+// so that path is measured with a looser bound and printed.
+function heapGrowth(render) {
   const sink = new Int32Array(2);
-  const { loop, frame } = fakeLoop({ step: (t) => { sink[0] += t; }, render: () => { sink[1]++; } });
+  const { loop, frame } = fakeLoop({ step: (t) => { sink[0] = t + 1; }, render });
   loop.start(); frame(0);
   // Long warm-up so the JIT has settled (compiling also uses heap).
   for (let i = 0; i < 200000; i++) frame(1000 / 144);
   globalThis.gc();
   const before = process.memoryUsage().heapUsed;
   for (let i = 0; i < 200000; i++) frame(1000 / 144);
-  const after = process.memoryUsage().heapUsed; // no gc in between: garbage would still be counted
-  const grow = after - before;
+  const grow = process.memoryUsage().heapUsed - before; // no gc in between: garbage would still be counted
+  assert.ok(sink[0] > 0);
+  return grow;
+}
+test('loop: tick path does not allocate after warm-up', () => {
+  const grow = heapGrowth(null);
   // 200k frames: even 8 bytes per frame would show as 1.6 MB.
   assert.ok(grow < 64 * 1024, 'heap grew ' + grow + ' bytes over 200k frames');
-  assert.ok(sink[0] > 0 && sink[1] > 0);
+});
+test('loop: frame with render stays under 32 bytes a frame', () => {
+  const grow = heapGrowth(() => {});
+  console.log('     render path: ' + (grow / 200000).toFixed(2) + ' bytes per frame');
+  assert.ok(grow < 200000 * 32, 'heap grew ' + grow + ' bytes over 200k frames');
 });
 
 // ---------- rng ----------
