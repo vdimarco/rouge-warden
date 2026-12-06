@@ -34,6 +34,9 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 
 - Hero pose tables (heroes-1): `design/anim/heroes-1.json`, 41 clips for Brannoc, Sela, Oriel; provisional (no motion clips), format in `design/anim/README.md` (2026-12-06).
 
+## Engine packages (round R0)
+- E1 core and GL: done 2026-12-06. `engine/core/*` and `engine/gl/*` built; `node qa/hollow-crown/core.test.mjs` 27/27, `node qa/hollow-crown/gl.e2e.mjs` 10/10 (SwiftShader).
+
 ## Open issues
 - 2026-12-06 animator (heroes-2): pose tables provisional (no clips). After the heroes-2 motion clips exist, set each key's `frame` (start at `plannedFrame`) and correct angles in `tools/anim/heroes_2_poses.py`. Note: heroes-1.json uses a bind rest pose; units.json and heroes-2.json use the sheet pose as rest. The engine loader must handle both or one file must be converted.
 - fal balance exhausted (2026-12-06, places critic): all fal calls fail with "Exhausted balance" until the account is topped up.
