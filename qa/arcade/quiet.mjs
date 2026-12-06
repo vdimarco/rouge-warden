@@ -394,6 +394,9 @@ const PAGES = [
   { id: "stacko", path: "/stacko/", boot: () => { try { return !!window.SW && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
   // Misdeal synthesises its effects and music with Web Audio; the first tap, on Take the dealer's seat, makes the context.
   { id: "misdeal", path: "/misdeal/", boot: () => { try { return !!window.MD && !!document.querySelector("[data-act=start]"); } catch (e) { return false; } }, start: click("[data-act=start]"), sound: "ctx", music: true },
+  // Flipside Duel synthesises its effects and music with Web Audio; the first key or tap that starts the duel makes the context.
+  // Enter on the intro card starts it, as Tap to duel does: that button breathes, so a click waits for it to hold still and never lands.
+  { id: "flipside-duel", path: "/flipside-duel/", boot: () => { try { const b = document.querySelector("#duelBtn"); return !!window.__flipsideBooted && !!b && !b.disabled; } catch (e) { return false; } }, start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "arcade", path: "/?view=classic", start: (t) => t.tap(5, 5), sound: "ctx", music: true },
   { id: "fall", path: "/fall/", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "wild", path: "/wild/", boot: () => document.querySelector("#title") && !document.querySelector("#title").hidden && !document.querySelector("#tpress").hidden, start: (t) => t.key("Enter"), sound: "ctx", music: true, slow: true },
