@@ -119,3 +119,23 @@ Not locked (failed after 3 tries; builders use BIBLE 4.2 and 4.3 and the notes i
 - `oriel-sheet`: goggles stay on the eyes in full turnarounds. `oriel-sheet-c3-1` (raw) has the right goggles, stoop and hard-pixel bead, but shows one pose four times, with no back view. Use it as a design note only.
 - `sela-ingame`: she always holds two lanterns. `sela-ingame-c2-0` (raw) has the best light pool of the set (lit stones, ragged edge); use it as a pool example only.
 - `oriel-ingame`: the pool came back as a selection ring, a target of rings or a flat cream disc.
+
+## heroes-2
+
+Critic: strict consistency critic for heroes-2, 2026-12-06. Checked against `refs/locked/style/` and BIBLE 4.4 to 4.6. Files in `refs/locked/heroes-2/`.
+
+| File | What it locks | Note |
+| --- | --- | --- |
+| `mirrow-turnaround.webp` | Mirrow design: hood, folded moth-wing cloak, eye-spots, sickle claws | Antennae to 3 to 4 px in game. |
+| `mirrow-poses.webp` | Mirrow key poses, open wings with both eye-spots, dust ring | |
+| `mirrow-ingame.webp` | Mirrow at lane scale | |
+| `mirrow-closeup.webp` | Mirrow at the B-05 zoom, teal against amber pools | |
+| `gorrum-turnaround.webp` | Gorrum knuckle-walk: front, three-quarter, side. One head, one moss cap that runs down the back as one mantle, bare bark shoulders | Regenerated (3 tries). No back view; take back detail from the upright sheet. |
+| `gorrum-turnaround-upright.webp` | Gorrum back view and the Elder Rising stance | Its shoulder moss clumps are not part of the design: use the moss of `gorrum-turnaround`. |
+| `gorrum-ingame.webp` | Gorrum at lane scale, side view on all fours, stepped teal pool | Regenerated (try 1). |
+| `gorrum-closeup.webp` | Gorrum at the B-05 zoom | |
+| `wren-ingame.webp` | Wren at lane scale (about 1.7 creeps tall) | Regenerated (try 1); the old one was about 3 creeps tall. |
+| `wren-closeup.webp` | Wren at the B-05 zoom, robe, staff, three shards | Best Wren reference. |
+
+Not locked (failed after 3 tries): `heroes-2/gorrum-poses.webp` (three moss bushes read as three heads, boxes in the background), `heroes-2/wren-turnaround.webp` (feet show, five shard dots, straight robe instead of a bell), `heroes-2/wren-poses.webp` (feet show). Builders may use them for motion and timing only. For Wren's look follow BIBLE 4.6 and `wren-closeup`: bell robe to the floor, no feet, three shards, two-prong staff with an empty gap.
+Rule kept for all in-game views: the light pool must be a filled stepped pool; the engine draws it, not the ring outlines in these pictures.

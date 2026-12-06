@@ -50,3 +50,10 @@ In-game: "Edit the first image only slightly. Keep everything exactly ... Add ON
 - In-game views: the light pools still look partly like ring outlines. The engine draws a real stepped, filled pool and a separate thin team ring (same note as heroes-1).
 - In-game and close-up frames are slightly softer than `A-01` because the edit model re-encodes the frame.
 - Gorrum's poses sheet shows faint boxes around each pose (background tiles of a slightly different navy).
+
+## Critic pass (2026-12-06)
+Strict critic re-checked all 13 files. Regenerated with nano-banana/edit (locked style images plus the best passing image as inputs); jobs in `refs/_raw/critic-heroes-2/r1.json` to `r3.json`.
+- `gorrum-turnaround.webp` replaced by `r3-gorrum-turn-0` (one head, one moss cap and back mantle, bare shoulders), background flattened with a PIL pass to remove the panel boxes.
+- `gorrum-ingame.webp` replaced by `r1-gorrum-view-1` (side view on all fours, one head, stepped pool).
+- `wren-ingame.webp` replaced by `r1-wren-view-0` (smaller, correct lane scale).
+- Failed after 3 tries, not locked: `gorrum-poses`, `wren-turnaround`, `wren-poses`. See `refs/LOCKED.md` heroes-2.
