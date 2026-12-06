@@ -152,8 +152,10 @@ export function createBots(ctx, content, opts = {}) {
 
   // ---------- lane state (team layer) ----------
   // front[lane]: furthest own creep progress (or -1); next[lane]: the next enemy structure on the lane.
+  // The front is the second furthest creep: one straggler stuck deep in a lane (the sim leaves some
+  // against walls for a minute) would otherwise pull the whole team's stand spot toward it.
   function laneState() {
-    for (const T of TS) { T.front = new Array(lanes.count).fill(-1); T.ownTowers = []; }
+    for (const T of TS) { T.front = new Array(lanes.count).fill(-1); T.front1 = new Array(lanes.count).fill(-1); T.ownTowers = []; }
     w.each(MASK.CREEP, (i) => {
       if (f.dead[i]) return;
       const t = f.team[i];
@@ -161,7 +163,8 @@ export function createBots(ctx, content, opts = {}) {
       const k = lanes.nearestLane(f.x[i], f.z[i]);
       if (lanes.last[1] > 10) return;
       const p = lanes.progress(k, t, lanes.project(k, f.x[i], f.z[i])[0]);
-      if (p > TS[t].front[k]) TS[t].front[k] = p;
+      const T = TS[t];
+      if (p > T.front1[k]) { T.front[k] = T.front1[k]; T.front1[k] = p; } else if (p > T.front[k]) T.front[k] = p;
     });
     for (const T of TS) T.next = new Array(lanes.count).fill(null);
     if (!rules || !rules.structures) return;
@@ -197,8 +200,8 @@ export function createBots(ctx, content, opts = {}) {
     else if (own >= 0) clash = own;
     else if (enemyF >= 0) clash = enemyF - 4;
     else clash = Math.min(L * 0.4, outerTower(team, k) + 6);
-    // farming: just behind the clash for last hits; pushing: into the enemy wave to clear it
-    let p = push ? clash + 2 : clash - (range > 2 ? range * 0.75 : 1);
+    // farming: just behind the clash for last hits; pushing: with our front wave, clearing what meets it
+    let p = push ? Math.max(clash, own) + 2 : clash - (range > 2 ? range * 0.75 : 1);
     const nx = T.next[k];
     // Backdoor rule (BIBLE 7): without our creeps near it a building takes 30% damage and heals 30 HP
     // a second, so heroes alone cannot take it. Siege only with our wave at it, as Dota bots push with
