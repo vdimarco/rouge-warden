@@ -1,0 +1,257 @@
+# Hollow Crown
+
+## ADDED Requirements
+
+### Requirement: The game starts from the title screen
+
+The page at `/hollow-crown/` SHALL show the title screen: the Crownfall at dusk with a slow camera orbit, "HOLLOW CROWN" in pixel letters with the broken ring sigil, and a menu with Play, How to play and Settings. Music SHALL start only after the first key press, click or tap.
+
+#### Scenario: Opening the page
+
+- GIVEN a browser with WebGL2
+- WHEN the player opens `/hollow-crown/`
+- THEN the title screen shows within 3 seconds on a desktop, with the menu and "PRESS ANY KEY", and no sound plays
+
+#### Scenario: First input starts the music
+
+- GIVEN the title screen
+- WHEN the player presses any key or taps
+- THEN the title music starts and the menu takes keyboard focus on Play
+
+#### Scenario: No WebGL2
+
+- GIVEN a browser without WebGL2
+- WHEN the player opens the page
+- THEN a plain message says the game needs WebGL2 and links back to the arcade
+
+### Requirement: The player chooses a side, a hero and the match settings
+
+From Play the player SHALL choose Emberhold or Veilwood, then one of six heroes shown as lit models with role, a one-line pitch, four abilities and a difficulty tag, then bot difficulty (Easy, Normal, Hard) and team size (5v5 or 3v3). Defaults are Emberhold, 5v5 and Normal. Menus SHALL work with mouse, keyboard, touch and gamepad.
+
+#### Scenario: Picking a hero with the keyboard
+
+- GIVEN the hero screen
+- WHEN the player moves focus with the arrow keys and presses Enter on Mirrow
+- THEN Mirrow's model turns on its plinth, her abilities are listed, and Start begins a match where the player is Mirrow
+
+#### Scenario: Default match
+
+- GIVEN the side screen
+- WHEN the player presses Enter three times
+- THEN a 5v5 Normal match starts with the player on the Emberhold at the Hearth Pool
+
+### Requirement: A match is five heroes against five on a three-lane map
+
+A match SHALL put the player and four bot allies against five bots (two and three with 3v3) on Ardenmere, a 128 x 128 tile map with three lanes, a river, four jungles, the Cinder Hollow and the Crownfall. Each lane has a Watch, a Keep and a Gate per side. Each base has two Spires and a Crownstone. A structure cannot be damaged until the one before it falls. Breaking the enemy Crownstone wins.
+
+#### Scenario: Creeps march
+
+- GIVEN a match has started
+- WHEN the clock reaches 0:15
+- THEN each Gate sends three melee creeps and one ranged creep down its lane, and the waves meet near the middle of each lane
+
+#### Scenario: A protected tower
+
+- GIVEN the enemy Watch in the middle lane still stands
+- WHEN the player attacks the enemy Keep behind it
+- THEN the Keep takes no damage
+
+#### Scenario: Winning
+
+- GIVEN both enemy Spires have fallen
+- WHEN the player's team breaks the enemy Crownstone
+- THEN the Crownstone cracks and bursts into a stepped column of light, play slows for 1 second, and the victory screen shows the shard carried into the ring with each player's kills, deaths, assists, last hits, gold, damage and healing
+
+#### Scenario: Losing
+
+- GIVEN the enemy team breaks the player's Crownstone
+- WHEN the match ends
+- THEN the defeat screen shows the same stats with Play again, Change hero and Title buttons
+
+### Requirement: The hero moves, attacks, casts and levels up
+
+The player's hero SHALL move to a right-clicked point along a path around walls and units, attack the unit right-clicked, and cast Q, W, E and R with their targeting (point, unit, direction, no target). Abilities SHALL show cooldown and mana cost. The hero earns experience from nearby enemy deaths, levels to 12, and spends one skill point per level. R opens at levels 5, 9 and 12.
+
+#### Scenario: Last hit
+
+- GIVEN an enemy creep has less health than the player's attack damage
+- WHEN the player's attack lands on it
+- THEN the creep breaks into pixel shards, a coin sound plays, the bounty shows in gold numbers over the creep, and the player's gold rises by that amount
+
+#### Scenario: Skill shot
+
+- GIVEN the player is Sela with Fuse Bolt ready
+- WHEN the player presses Q with the cursor east of the hero
+- THEN a bolt flies east, sticks in the first enemy hit, and pops 0.8 seconds later with a stepped amber flash and its light pool on the ground
+
+#### Scenario: Not enough mana
+
+- GIVEN the hero has less mana than an ability's cost
+- WHEN the player presses that ability's key
+- THEN nothing is cast, the button flashes, and a short error sound plays
+
+#### Scenario: Level up
+
+- GIVEN the hero gains enough experience to reach level 2
+- WHEN the level changes
+- THEN a "+" appears over the abilities and Ctrl + an ability key (or tapping the "+") spends the point
+
+### Requirement: Items are bought at the fountain
+
+The shop SHALL sell the 12 bible items, opening with B or the shop button when the hero is within 14 tiles of its fountain. Recommended items for the hero SHALL be shown first. Gold starts at 450 and rises by 1.5 per second from 0:15.
+
+#### Scenario: Buying boots
+
+- GIVEN the hero stands at the fountain with 450 gold
+- WHEN the player opens the shop and buys Roadwalker Boots
+- THEN gold drops by 400, the boots appear in an item slot, and the hero moves faster
+
+#### Scenario: Shop out of reach
+
+- GIVEN the hero is in a lane far from base
+- WHEN the player presses B
+- THEN the shop opens in view-only mode with a note that items can be bought at the fountain
+
+### Requirement: Jungle camps, the river guardian and the boss
+
+Each side SHALL have four camps (two small, one medium, one large) that spawn at 0:45 and respawn 60 seconds after they are cleared. Mirefin SHALL spawn at Wellstone Ford at 3:00. Cindermaw SHALL spawn in the Cinder Hollow at 6:00, telegraph its Magma Spit and Shell Quake with stepped ground markers, and give Regent's Ember and Second Wick to the team that kills it.
+
+#### Scenario: Pulling a camp too far
+
+- GIVEN the player has attacked a Thornback pack
+- WHEN the player walks more than 8 tiles from the camp
+- THEN the Thornbacks walk back and heal fully
+
+#### Scenario: Killing Cindermaw
+
+- GIVEN a team brings Cindermaw to zero health
+- WHEN it dies
+- THEN both teams see a banner and hear a horn, and the killing team's heroes show the Regent's Ember mark
+
+### Requirement: Day, night, fog of war and brush
+
+The match SHALL run a 5-minute day-night cycle (dawn, day, dusk, night) that changes the light and the vision radius (13 tiles by day, 7 by night). Areas no ally can see SHALL be dark under fog of war; explored areas SHALL show darker and desaturated; enemies in fog SHALL not be drawn. Units in brush SHALL be hidden from units outside until they attack.
+
+#### Scenario: Night falls
+
+- GIVEN the match clock reaches 2:30
+- WHEN dusk turns to night over 20 seconds
+- THEN the "Night falls" banner shows, torches and braziers light with a small flare, point lights carry the scene, and the visible area around the hero shrinks
+
+#### Scenario: An enemy in brush
+
+- GIVEN an enemy hero stands in brush and the player's hero stands outside it
+- WHEN the player looks at the brush
+- THEN the enemy is not drawn and cannot be clicked, until it attacks
+
+### Requirement: The world is drawn as lit pixel art
+
+Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280 x 720) and scaled up by a whole number with no blur. Units SHALL have a dark 1-pixel outline, never a light one. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+
+#### Scenario: Hero size on screen
+
+- GIVEN a 1280 x 720 window at default zoom
+- WHEN the player's hero stands on a lane
+- THEN the hero is 20 to 24 low-res pixels tall and a melee creep 12 to 15
+
+#### Scenario: Light pool
+
+- GIVEN night on the Crownscar
+- WHEN a lamp post stands on the lane
+- THEN the paving around it shows at least 3 hard-edged rings of light that get darker outward, with no smooth gradient
+
+#### Scenario: Smooth pan, still pixels
+
+- GIVEN the camera pans slowly across the map
+- WHEN two frames are compared after undoing the whole-texel shift
+- THEN every static pixel is the same color, while the view on screen moves smoothly
+
+### Requirement: Controls on desktop, touch and gamepad
+
+The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, B shop, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.
+
+#### Scenario: Touch aim
+
+- GIVEN a phone in portrait and a match in progress
+- WHEN the player drags from the W button toward an enemy and lifts the finger
+- THEN a preview of the ability's area follows the finger while dragging, and the ability casts where the finger lifted
+
+#### Scenario: Touch cancel
+
+- GIVEN the player is dragging from an ability button
+- WHEN the finger moves onto the cancel zone and lifts
+- THEN nothing is cast and no mana is spent
+
+#### Scenario: Gamepad
+
+- GIVEN a connected gamepad
+- WHEN the player moves the left stick and presses X
+- THEN the hero walks in the stick's direction and casts Q at the auto-target
+
+#### Scenario: Pause
+
+- GIVEN a match in progress
+- WHEN the player presses Esc with no targeting active, or the pause button
+- THEN the simulation stops, sound lowers, and the pause menu offers Resume, Settings, Surrender (after 8:00) and Quit to title
+
+### Requirement: The layout fits desktop and phone screens
+
+The HUD SHALL fit 1280 x 720 desktop, 390 x 844 portrait and 844 x 390 landscape. Nothing SHALL be cut off or overlap the minimap, hero bars, ability buttons, item slots, score and clock. Touch controls SHALL be at least 44 px on their shorter side.
+
+#### Scenario: Portrait phone
+
+- GIVEN a 390 x 844 screen
+- WHEN a match is in progress
+- THEN the score and clock are at the top, the minimap is at the top-left, the move stick is at the bottom-left, the ability buttons are at the bottom-right, and the hero is visible in the middle of the play area
+
+#### Scenario: Landscape phone
+
+- GIVEN an 844 x 390 screen
+- WHEN a match is in progress
+- THEN the minimap is at the top-right, the controls sit in the side margins, and the hero bars do not cover the hero
+
+#### Scenario: Rotating the phone
+
+- GIVEN a match in progress on a phone
+- WHEN the phone turns from portrait to landscape
+- THEN the game keeps running, the layout changes to landscape, and the pixel size stays a whole-number scale
+
+### Requirement: Bots play a full match
+
+Bots SHALL lane, last-hit, use abilities, retreat when low, buy items in the bible order, take camps, fight Cindermaw and push. On Normal, bot-only test matches SHALL end between 11:00 and 16:00 in at least 8 of 10 seeds, with no unit stuck for more than 5 seconds.
+
+#### Scenario: Bot-only matches
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
+- WHEN the ten matches run
+- THEN at least 8 end between 11:00 and 16:00, each with a winner, and the report lists no stuck units
+
+### Requirement: Sound is synthesized and stops when hidden
+
+Music, ambience and effects SHALL be synthesized with WebAudio, with no audio files. Music SHALL change with the day-night mood and add a fight layer during hero fights. The page SHALL go silent when hidden.
+
+#### Scenario: Hidden tab
+
+- GIVEN a match with music playing
+- WHEN the tab is hidden
+- THEN the sound stops and the simulation pauses, and both resume when the tab is shown again
+
+### Requirement: Settings
+
+Settings SHALL offer master, music and effects volume, edge pan, quick cast, damage numbers, pixel size, graphics level (High, Medium, Low), shadows, reduced motion and key remapping, saved between visits.
+
+#### Scenario: Reduced motion
+
+- GIVEN reduced motion is on
+- WHEN a heavy hit or Furnace Drop lands
+- THEN the screen does not shake and flashes are slower
+
+### Requirement: The arcade machine stands in every view
+
+Hollow Crown SHALL have a cabinet at the end of the Strategy row on the homepage, a Corridor cabinet, dates in the game-updates orders, and an All Games entry, and opening any of them SHALL load `/hollow-crown/`.
+
+#### Scenario: Opening the cabinet
+
+- GIVEN the arcade homepage at 1280, 390 and 320 px wide
+- WHEN the player opens the Strategy row and starts the Hollow Crown cabinet
+- THEN the marquee shows the whole title and subtitle, and the game's title screen loads

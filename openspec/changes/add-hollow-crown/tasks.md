@@ -1,0 +1,50 @@
+# Tasks
+
+Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A task is checked only when its "done when" checks pass and are logged in `games/hollow-crown/log/HISTORY.md`.
+
+## Planning
+- [x] Research: rendering, engine systems, genre gameplay (`games/hollow-crown/research/`)
+- [x] Design bible, locked references, provisional pose tables
+- [x] Architecture, build plan and this OpenSpec change
+
+## R0 Engine
+- [ ] E1 Core and GL: loop, RNG, math tables, events, pools, quality ladder, context with loss handling, shaders, buffers, textures, targets, UBO, timers
+- [ ] E2 Renderer: low-res sizing, pixel-snapped camera, G-buffer, foliage, water, particles, decals, world UI, stepped glow, composite (outlines, rim, dither, palette LUT), upscale with sub-texel shift
+- [ ] E3 Lighting: moods, toon ramps, sun shadow map, tiled point lights in stepped rings, light pass, fog-of-war textures, cloud shadows
+- [ ] E4 Model builder: primitives, lathe, extrude, sweep, SDF surface nets, greedy voxels, terrain, recipes; model viewer with reference compare; dev server; compare and palette tools
+- [ ] E5 Animation: pose-table loader (both rest modes), rig, animator, crossfade, additive, pose step, IK, springs and chains, ragdoll; anim viewer; table sync
+- [ ] E6 Navigation and level: grid, clearance, A*, smoothing, flow fields, line of sight, level parse and validate
+- [ ] E7 Simulation and AI runtime: entity store, hash, movement and avoidance, orders, stats, statuses, ability interpreter, projectiles, combat, vision, replay hash; utility, behavior trees, influence map, lane rules
+- [ ] E8 Audio engine: buses, voices, synth bake, music scheduler, ambience, hidden-page suspend
+- [ ] E9 Input and UI: raw input, desktop action map with remap, picking, touch controls, gamepad; pixel fonts, immediate-mode widgets, layouts, frames, icon atlas
+- [ ] EI Engine integration: page shell, `__hc` test API, testbed scenes, debug overlay, boot and perf checks
+- [ ] R0 critic reports (style, perf, code) and fixes
+
+## R1 to R3 Game
+- [ ] G1 Ardenmere map, 13 places, secret paths, props, moods, weather, palettes, map viewer
+- [ ] G2a Six hero models with personal lights
+- [ ] G2b Creep, monster, Mirefin and Cindermaw models; pose tables for the units without one
+- [ ] G2c Structures with damage stages, fountains, shops
+- [ ] G3 Rules and content: 24 abilities, 6 traits, 12 items, waves, towers, camps, boss, economy, win and finishing rules
+- [ ] G4 Bots with three difficulties
+- [ ] G5 HUD, minimap, shop, scoreboard, banners, all screens, touch layouts
+- [ ] G6 Effects for abilities, hits, deaths, buildings, weather and ambient life
+- [ ] G7 Sound effects, music states, ambience beds
+- [ ] GI Match integration and full-match, style and input checks
+- [ ] R1 critic reports and fixes
+- [ ] R2 critic reports and fixes
+- [ ] R3 critic reports and fixes
+
+## Checks
+- [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
+- [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (8 of 10 end between 11:00 and 16:00)
+- [ ] Browser checks with the server: `NODE_PATH=qa/browser/node_modules node qa/hollow-crown/<name>.e2e.mjs` for boot, shimmer, perf, layout, input, style, match, hud, screens, touch, fx, sound
+- [ ] Model compares: `node games/hollow-crown/tools/model/compare.mjs all`
+- [ ] OpenSpec structure validated (the `openspec` CLI is not installed in this environment; validate when it is)
+
+## R4 Ship
+- [ ] G8 Arcade machine: Strategy row cabinet after Silent Depth, Corridor cabinet, game dates, All Games entry, `quiet.mjs` entry, `node qa/arcade/machines.mjs`
+- [ ] Homepage screenshots at 390, 320 and 1280 for the pull request
+- [ ] Frame rate on a real laptop GPU and a real phone (by hand; state when not done)
+- [ ] Sound heard on a device (headless runs cannot listen)
+- [ ] Archive the change and review `openspec/specs/hollow-crown/spec.md`
