@@ -115,6 +115,47 @@ export function autoRamps(lab) {
 // colors: hex strings or [r,g,b] 0..1. opts.ramps: [{ name, colors: [hex], water }] or [[hex]];
 // default: DEFAULT_RAMPS for the default palette, autoRamps otherwise.
 // -> { colors, lab, n, cells (base, N^3 * 4), ramps: [{ name, members, water }], home, famCells, water, distTo }
+// Palette-free grid data for buildPaletteLUT, built once per N (CR-perf R0b 4). Same math as
+// core/color.js toOklab, with the sRGB to linear step taken from a table of the G grid values.
+const gridCache = new Map();
+function gridData(N) {
+  if (gridCache.has(N)) return gridCache.get(N);
+  const G = 2 * N + 1;
+  const lin = new Float64Array(G);
+  for (let i = 0; i < G; i++) {
+    const v = Math.min(1, Math.max(0, (i / 2 - 0.5) / (N - 1)));
+    lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+  const lab3 = (r, g, b, out, o) => {
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    out[o] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    out[o + 1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    out[o + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  };
+  const gridLab = new Float64Array(G * G * G * 3);
+  for (let b = 0; b < G; b++) for (let g = 0; g < G; g++) for (let r = 0; r < G; r++) lab3(lin[r], lin[g], lin[b], gridLab, ((b * G + g) * G + r) * 3);
+  const cellCount = N * N * N;
+  const centre = new Float64Array(cellCount * 3), radius = new Float64Array(cellCount);
+  const cl = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const v = i / (N - 1); cl[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+    const c = (b * N + g) * N + r;
+    lab3(cl[r], cl[g], cl[b], centre, c * 3);
+    const L0 = centre[c * 3], L1 = centre[c * 3 + 1], L2 = centre[c * 3 + 2];
+    let rad = 0;
+    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+      const o = (((2 * b + dz) * G + 2 * g + dy) * G + 2 * r + dx) * 3;
+      rad = Math.max(rad, Math.hypot(gridLab[o] - L0, gridLab[o + 1] - L1, gridLab[o + 2] - L2));
+    }
+    radius[c] = rad;
+  }
+  const d = { G, gridLab, centre, radius };
+  gridCache.set(N, d);
+  return d;
+}
+
 export function buildPaletteLUT(colors, opts = {}) {
   if (colors.length < 1 || colors.length > MAX_COLORS - 1) throw new Error(`palette needs 1 to ${MAX_COLORS - 1} colors, got ${colors.length}`);
   const rgb = colors.map(toRgb);
@@ -166,96 +207,110 @@ export function buildPaletteLUT(colors, opts = {}) {
 
   const labF = new Float64Array(n * 3);
   for (let i = 0; i < n; i++) { labF[i * 3] = lab[i][0]; labF[i * 3 + 1] = lab[i][1]; labF[i * 3 + 2] = lab[i][2]; }
-  const d2 = (L, i) => { const dl = L[0] - labF[i * 3], da = L[1] - labF[i * 3 + 1], db = L[2] - labF[i * 3 + 2]; return dl * dl + da * da + db * db; };
 
-  // OKLab of the 27 half-step points of every cell, and each cell's radius in OKLab (largest
-  // distance from the centre to one of its points). A color j can only be nearest somewhere in the
-  // cell if dist(centre, j) - dist(centre, nearest) <= 2 * radius (triangle inequality).
-  const G = 2 * N + 1;
-  const gv = (i) => Math.min(1, Math.max(0, (i / 2 - 0.5) / (N - 1)));
-  const gridLab = new Float64Array(G * G * G * 3);
-  for (let b = 0; b < G; b++) for (let g = 0; g < G; g++) for (let r = 0; r < G; r++) {
-    const L = toOklab([gv(r), gv(g), gv(b)]), o = ((b * G + g) * G + r) * 3;
-    gridLab[o] = L[0]; gridLab[o + 1] = L[1]; gridLab[o + 2] = L[2];
-  }
+  // Palette-free grid data (cached): OKLab of the 27 half-step points of every cell, each cell's
+  // centre and radius in OKLab (largest distance from the centre to one of its points). A color j
+  // can only be nearest somewhere in the cell if dist(centre, j) - dist(centre, nearest) <= 2 * radius
+  // (triangle inequality).
+  const { G, gridLab, centre, radius } = gridData(N);
   const cellCount = N * N * N;
-  const centre = new Float64Array(cellCount * 3), radius = new Float64Array(cellCount);
-  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
-    const c = (b * N + g) * N + r;
-    const L = toOklab([r / (N - 1), g / (N - 1), b / (N - 1)]);
-    centre[c * 3] = L[0]; centre[c * 3 + 1] = L[1]; centre[c * 3 + 2] = L[2];
-    let rad = 0;
-    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
-      const o = (((2 * b + dz) * G + 2 * g + dy) * G + 2 * r + dx) * 3;
-      rad = Math.max(rad, Math.hypot(gridLab[o] - L[0], gridLab[o + 1] - L[1], gridLab[o + 2] - L[2]));
-    }
-    radius[c] = rad;
-  }
 
-  // Candidates of one cell among `set`: sorted by distance to the centre; flag if more than one
-  // can be nearest somewhere in the cell.
-  const L = [0, 0, 0];
-  function cellPick(c, set, k) {
-    L[0] = centre[c * 3]; L[1] = centre[c * 3 + 1]; L[2] = centre[c * 3 + 2];
-    const best = [];
-    for (const i of set) {
-      const d = Math.sqrt(d2(L, i));
-      let q = best.length;
-      while (q > 0 && best[q - 1][0] > d) q--;
-      if (q < Math.max(k, 4)) { best.splice(q, 0, [d, i]); if (best.length > Math.max(k, 4)) best.pop(); }
+  // Per cell: distances from the centre to every color (dist), then the picks read from it.
+  // CR-perf R0b 4: typed arrays and no allocation per cell; the 27 points test only the colors the
+  // bound lets in (cand), not all colors.
+  const dist = new Float64Array(n), cand = new Uint8Array(n);
+  const topD = new Float64Array(4), topI = new Int32Array(4);
+  let topN = 0;
+  // The 4 colors of `set` (indices into dist) nearest to the centre, in order; ties keep set order.
+  function top4(set, len) {
+    topN = 0;
+    for (let k = 0; k < len; k++) {
+      const i = set[k], d = dist[i];
+      let q = topN;
+      while (q > 0 && topD[q - 1] > d) q--;
+      if (q >= 4) continue;
+      for (let m = Math.min(topN, 3); m > q; m--) { topD[m] = topD[m - 1]; topI[m] = topI[m - 1]; }
+      topD[q] = d; topI[q] = i;
+      if (topN < 4) topN++;
     }
-    const lim = best[0][0] + 2 * radius[c] + 1e-9;
-    let m = 0;
-    while (m < best.length && best[m][0] <= lim) m++;
-    return { list: best.map((x) => x[1]), many: m > 1, count: m };
   }
+  // How many of the top colors the bound lets in (at least 1).
+  const inBound = (rad) => { const lim = topD[0] + 2 * rad + 1e-9; let m = 0; while (m < topN && topD[m] <= lim) m++; return m; };
 
-  // Base table: nearest of all colors at the 27 points of each cell; the colors that win at the
-  // most points come first, then the others the bound lets in (closest to the centre first).
-  const all = Array.from({ length: n }, (_, i) => i);
-  const gridNear = new Uint8Array(G * G * G);
-  const P = [0, 0, 0];
-  for (let q = 0; q < G * G * G; q++) {
-    P[0] = gridLab[q * 3]; P[1] = gridLab[q * 3 + 1]; P[2] = gridLab[q * 3 + 2];
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < n; i++) { const d = d2(P, i); if (d < bd) { bd = d; best = i; } }
-    gridNear[q] = best;
-  }
+  const all = new Uint8Array(n);
+  for (let i = 0; i < n; i++) all[i] = i;
+  const members = ramps.map((r) => Uint8Array.from(r.members));
   const cells = new Uint8Array(cellCount * 4), homeCells = new Uint8Array(cellCount);
-  const hits = new Int32Array(n);
-  let overflow = 0;
-  for (let c = 0; c < cellCount; c++) {
-    const r0 = c % N, g0 = Math.floor(c / N) % N, b0 = Math.floor(c / (N * N));
-    const p = cellPick(c, all, 4);
-    const won = [];
-    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
-      const i = gridNear[((2 * b0 + dz) * G + 2 * g0 + dy) * G + 2 * r0 + dx];
-      if (!hits[i]) won.push(i);
-      hits[i]++;
-    }
-    const rank = (i) => p.list.indexOf(i) < 0 ? 99 : p.list.indexOf(i);
-    won.sort((x, y) => hits[y] - hits[x] || rank(x) - rank(y));
-    for (const i of won) hits[i] = 0;
-    const l = won.slice();
-    for (const i of p.list) if (l.length < 4 && !l.includes(i)) l.push(i);
-    if (Math.max(p.count, won.length) > 4) overflow++;
-    p.many = p.many || won.length > 1;
-    cells[c * 4] = l[0] | (p.many ? 128 : 0);
-    cells[c * 4 + 1] = l[Math.min(1, l.length - 1)];
-    cells[c * 4 + 2] = l[Math.min(2, l.length - 1)];
-    cells[c * 4 + 3] = l[Math.min(3, l.length - 1)];
-    homeCells[c] = home[l[0]];
-  }
   const F = ramps.length;
   const famCells = new Uint8Array(F * cellCount * 2);
-  ramps.forEach((r, f) => {
-    for (let c = 0; c < cellCount; c++) {
-      const p = cellPick(c, r.members, 2);
-      const l = p.list, o = (f * cellCount + c) * 2;
-      famCells[o] = l[0] | (p.many ? 128 : 0);
-      famCells[o + 1] = l[Math.min(1, l.length - 1)];
+  const hits = new Int32Array(n), won = new Int32Array(27), wrank = new Int32Array(27), l = new Int32Array(4), base = new Int32Array(4);
+  let overflow = 0;
+  for (let c = 0; c < cellCount; c++) {
+    const r0 = c % N, g0 = ((c / N) | 0) % N, b0 = (c / (N * N)) | 0;
+    const c0 = centre[c * 3], c1 = centre[c * 3 + 1], c2 = centre[c * 3 + 2], rad = radius[c];
+    let dmin = Infinity;
+    for (let i = 0; i < n; i++) {
+      const dl = c0 - labF[i * 3], da = c1 - labF[i * 3 + 1], db = c2 - labF[i * 3 + 2];
+      const d = Math.sqrt(dl * dl + da * da + db * db);
+      dist[i] = d;
+      if (d < dmin) dmin = d;
     }
-  });
+    // Base table: the colors that win at the most of the 27 points come first, then the others the
+    // bound lets in (closest to the centre first).
+    top4(all, n);
+    const count = inBound(rad), baseN = topN;
+    for (let k = 0; k < baseN; k++) base[k] = topI[k];
+    let nc = 0;
+    const lim = dmin + 2 * rad + 1e-9;
+    for (let i = 0; i < n; i++) if (dist[i] <= lim) cand[nc++] = i;
+    let wn = 0;
+    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+      const o = (((2 * b0 + dz) * G + 2 * g0 + dy) * G + 2 * r0 + dx) * 3;
+      const P0 = gridLab[o], P1 = gridLab[o + 1], P2 = gridLab[o + 2];
+      let best = 0, bd = Infinity;
+      for (let k = 0; k < nc; k++) {
+        const i = cand[k], dl = P0 - labF[i * 3], da = P1 - labF[i * 3 + 1], db = P2 - labF[i * 3 + 2];
+        const d = dl * dl + da * da + db * db;
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (!hits[best]) won[wn++] = best;
+      hits[best]++;
+    }
+    // Sort the winners: most hits first, then their rank in the base list (insertion sort, stable).
+    if (wn > 1) {
+      for (let k = 0; k < wn; k++) { let rk = 99; for (let m = 0; m < baseN; m++) if (base[m] === won[k]) { rk = m; break; } wrank[k] = rk; }
+      for (let a = 1; a < wn; a++) {
+        const v = won[a], hv = hits[v], rv = wrank[a];
+        let b = a - 1;
+        while (b >= 0 && (hits[won[b]] < hv || (hits[won[b]] === hv && wrank[b] > rv))) { won[b + 1] = won[b]; wrank[b + 1] = wrank[b]; b--; }
+        won[b + 1] = v; wrank[b + 1] = rv;
+      }
+    }
+    let ln = 0;
+    for (let k = 0; k < wn && ln < 4; k++) l[ln++] = won[k];
+    for (let k = 0; k < baseN && ln < 4; k++) {
+      const i = base[k];
+      let has = false;
+      for (let m = 0; m < ln; m++) if (l[m] === i) has = true;
+      if (!has) l[ln++] = i;
+    }
+    for (let k = 0; k < wn; k++) hits[won[k]] = 0;
+    if (Math.max(count, wn) > 4) overflow++;
+    const many = count > 1 || wn > 1;
+    cells[c * 4] = l[0] | (many ? 128 : 0);
+    cells[c * 4 + 1] = l[Math.min(1, ln - 1)];
+    cells[c * 4 + 2] = l[Math.min(2, ln - 1)];
+    cells[c * 4 + 3] = l[Math.min(3, ln - 1)];
+    homeCells[c] = home[l[0]];
+    // Ramp tables: the 2 nearest members, flagged when the bound lets in more than one.
+    for (let f = 0; f < F; f++) {
+      const set = members[f];
+      top4(set, set.length);
+      const o = (f * cellCount + c) * 2;
+      famCells[o] = topI[0] | (inBound(rad) > 1 ? 128 : 0);
+      famCells[o + 1] = topI[Math.min(1, topN - 1)];
+    }
+  }
   return {
     colors: rgb, lab, cells, homeCells, n, ramps, home, famCells, water, ink, overflow,
     distTo(c, i) { const Q = toOklab(c); return Math.hypot(Q[0] - lab[i][0], Q[1] - lab[i][1], Q[2] - lab[i][2]); },
