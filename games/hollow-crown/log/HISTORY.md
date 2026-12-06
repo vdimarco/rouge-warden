@@ -43,3 +43,9 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Locked 10 files in `refs/locked/ui-fx/`. Added the "ui-fx" section to `refs/LOCKED.md` and a critic note to `refs/ui-fx/NOTES.md`.
 - Files: refs/locked/ui-fx/*.webp (10), refs/ui-fx/{fx-mirrow-lampsnuffer-v2,fx-all-v2}.webp, refs/LOCKED.md, refs/ui-fx/NOTES.md; raw, `gen.py`, `r1.json`, `pil/mirrow_fix.py` in `refs/_raw/ui-fx-critic/` (ignored).
 - Open issue: fal balance exhausted; later generation work is blocked until it is topped up.
+
+## 2026-12-06 - motion reference maker (heroes-1)
+- Task: single-character images of Brannoc, Sela and Oriel, then Kling image-to-video clips per action (idle, run, attack, cast, hit plus death), frames at 12 fps, contact sheets and 360px webm in `refs/motion/heroes-1/`.
+- Blocked: the first fal call (nano-banana/edit, Brannoc single figure from `refs/locked/heroes-1/brannoc-sheet.webp`) returned 403 "Exhausted balance". The Higgsfield account also has only 0.32 credits. No images or videos made, no files kept.
+- Also noted: only Brannoc is locked in `refs/locked/heroes-1/`; Sela and Oriel have no locked sheet, so their single-figure images would start from `refs/heroes-1/{sela,oriel}-sheet.webp` (failed critic) or raw `oriel-sheet-c3-1`.
+- Files: none (empty folder `refs/_raw/motion/single/`, ignored).

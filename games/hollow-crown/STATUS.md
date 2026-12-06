@@ -31,3 +31,4 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 
 ## Open issues
 - fal balance exhausted (2026-12-06, places critic): all fal calls fail with "Exhausted balance" until the account is topped up.
+- 2026-12-06 motion reference maker (heroes-1): motion refs blocked by the same fal 403; Higgsfield has 0.32 credits. Rerun the heroes-1 motion task after a top-up.
