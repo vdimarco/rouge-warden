@@ -53,8 +53,7 @@ void main() {
   vec3 col = band == 0 ? B0 : band == 1 ? B1 : band == 2 ? B2 : B3;
   // Light the water like a surface facing up: ambient plus key, banded.
   vec3 key = uKey.rgb * uSunDir.w;
-  // At night the light is low; a floor keeps the bands apart (3 or more read at night too).
-  col *= max(uSky.rgb * 0.35 + key * (uSunDir.y > 0.3 ? 0.85 : 0.6) + 0.12, vec3(0.42));
+  col *= uSky.rgb * 0.35 + key * (uSunDir.y > 0.3 ? 0.85 : 0.6) + 0.12;
 
   ivec2 a = anchored(p);
   float t = uTime.y;

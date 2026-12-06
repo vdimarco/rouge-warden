@@ -189,9 +189,10 @@ void main() {
       vec4 r0 = texelFetch(uRamp, ivec2(int(u0 * 255.0 + 0.5), mat), 0);
       int b0 = int(r0.g * 255.0 / 64.0 + 0.5);
       vec3 a0 = (b0 == 0 ? mix(uGround, uSky, 0.35) : b0 == 1 ? mix(uGround, uSky, 0.65) : uSky) * uAmbK + uKeyColor * uKeyI * r0.r;
-      // A cast sun shadow drops the pool by one ring, so shadows still read inside pools with the
-      // ring shades already there; under the outer ring the shadowed sun value shows.
-      float lvf = sh * cl < 0.5 && nl > 0.0 ? lv - 1.0 / st : lv;
+      // A cast sun shadow shows through the outer ring only (the shadowed sun value there); inner rings
+      // cover it. Dropping every ring by one in shadow kept more shadow but cut the lamp rays with 3 or
+      // 4 shades from 65% to 40% (R0b, measured), and no shadow at all hid every night sun shadow.
+      float lvf = sh * cl < 0.5 && nl > 0.0 && lv < 1.5 / st ? 0.0 : lv;
       float la = mix(luma(alb.rgb), POOL_ALB, POOL_FLAT);       // the pattern's lightness, half flattened
       float lt = la * luma(a0) + (la * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * lvf) * uPoolK;
       vec3 h = (alb.rgb / max(luma(alb.rgb), 0.02)) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), POOL_TINT);

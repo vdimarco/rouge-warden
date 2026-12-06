@@ -92,8 +92,9 @@ ivec2 lutAt(vec3 c, int place, int tile) {
 int homeRamp(vec3 c, int place) { return int(texelFetch(uAtlas, lutAt(c, place, HOME_TILE), 0).r * 255.0 + 0.5); }
 
 // Palette pick. ramp < 0: all colors (base tile, 4 candidates); else that ramp (2 candidates).
+// exact: rank in OKLab even inside a ramp (water: its blues differ in hue as much as in lightness).
 // Returns (best index, second index, t), t in 0..0.5 = how far toward the second (0 at a color).
-vec3 pick(vec3 c, int place, int ramp, bool wantT) {
+vec3 pick(vec3 c, int place, int ramp, bool wantT, bool exact) {
   vec4 v;
   int n;
   if (ramp < 0) { v = texelFetch(uAtlas, lutAt(c, place, 0), 0) * 255.0 + 0.5; n = 4; }
@@ -106,7 +107,7 @@ vec3 pick(vec3 c, int place, int ramp, bool wantT) {
   i1 &= 127;
   int i2 = int(v.y);
   if (many == 0 && !wantT) return vec3(float(i1), float(i2), 0.0);
-  if (ramp >= 0) {
+  if (ramp >= 0 && !exact) {
     // Inside one ramp the 2 colors differ mainly in lightness, so the pick and the dither weight use
     // lightness only: the cube root of linear luminance, about OKLab L, against the palette's L.
     // One pow instead of a full OKLab conversion (CR-perf R0b 2: the pow calls were most of the pick
@@ -293,10 +294,10 @@ void main() {
         if (max(dl.r, max(dl.g, dl.b)) > 1.5 / 255.0) grad = true;
       }
     }
-    vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad);
+    vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);
     // A light never darkens: when the light ramp's pick is clearly darker than the lit color, the
     // pixel keeps its material ramp (CR-style R0b 10).
-    if (lit && luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) < luma(c) - 0.05) r = pick(clamp(c, 0.0, 1.0), place, homeRamp(alb, place), grad);
+    if (lit && luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) < luma(c) - 0.05) r = pick(clamp(c, 0.0, 1.0), place, homeRamp(alb, place), grad, false);
     int sel = int(r.x);
     if (grad && r.z > 0.4 && b < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
