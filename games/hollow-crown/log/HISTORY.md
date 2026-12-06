@@ -1144,3 +1144,118 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
     - `hooks.acquire(ctx, i)` reads its reach from `ctx.acqR[0]`.
     - The new `hash.q`, `queryCircleQ`, `queryRayQ` and `ctx.blockedI`.
   - Lead: ARCHITECTURE 2.8 could note the no-boxing rule for sim hot loops: numbers go through Float64Array scratch, not call arguments.
+
+## 2026-12-06 - E3 lighting and shadows, fix round R0b (lighting and shadow engineer)
+
+- Method:
+  - E2 changed the composite in the same round (pool map, light-ramp pick), so every comparison is an A/B pair run back to back, with the R0a light files served through `page.route`.
+  - "Isolated" figures turn E2's pool map off in a patched copy of `render/index.js`, served the same way. "Full" figures use the renderer as it is now.
+  - Perf: fight scene, High, 1280 x 720, 64 stress lights (128 in all), median of 3 interleaved rounds. Each pass is fenced by a 1 px read. The figures are SwiftShader ms on a shared machine.
+- Made:
+  - Tiles (`tiles.js`): two lists per tile.
+    - List 0 is the sphere: a circle with no sweep.
+    - List 1 is the low floor (y from -1 to 1): a ground disc of `radius * POOL_FIT` (0.8), swept by the height span.
+    - The light loop rejects a light on squared distance before any other math.
+    - New exports from `tiles.js` (not `index.js`): `FLOOR_MIN`, `FLOOR_MAX`, `POOL_FIT`, `lightReach`.
+  - Pools (`lightpass.js`):
+    - The falloffs of all lights are summed and quantized once, to the steps of the strongest light.
+    - Floors cap a pool at 3 rings. Ring edges get up to 1 px of jitter from the world-anchored Bayer value.
+    - A floor ring sets the lightness: the pattern's lightness is half flattened, and the hue is the albedo's leaned toward the light.
+    - Walls and units pick the mid band, or the lit band at the full ring, in the light's color.
+    - A light never darkens a pixel. It replaces the sun value only when it is lighter.
+    - A cast sun shadow shows through the outer ring only. Inner rings cover it.
+  - Mood grade (`index.js` `moodGrade`, uniform `uGrade`):
+    - The sun-lit value takes the hue of the mood's ambient (ground and sky) and keeps its lightness.
+    - Grade amount: day 0, dusk 0.15, night 0.39. Night is scaled by 0.8.
+    - `setSun({ grade })` overrides it.
+  - Haze: the screen-space step over the top 18% is now one even veil (`uHazeAmt` 0.04 by day and dusk, 0.03 at night).
+  - Lit alpha: now 1 minus the point-light share of the pixel, for E2's light-ramp switch.
+  - Shadow map (`shadow.js`):
+    - 16-bit depth. The shadow edge check still shows 0 px of mixed zone on High.
+    - High (2048) uses a nearest compare (1 tap). Medium and Low keep the linear compare with 4 taps.
+    - `bayer4` is computed with arithmetic, with the same values as the old table.
+  - Fog timer: `fog.update` runs `timer.begin('fog')` and `timer.end('fog')`. The light module hands its timer to the fog in `setFog` and `lightPass`.
+  - Stats: `stats()` now reports `fogMs` (from the GPU timer) and `fogCpuMs`.
+- Before and after:
+  - Lamp rays with 3 or 4 shades (lane-dusk, dusk / night):
+    - Isolated: R0a 49% / 48%, now 48% / 62%.
+    - Full: R0a 19% / 23%, now 48% / 62%.
+    - light.e2e (full): 51 to 67% / 69 to 71%.
+    - The day scene has too few rays to judge (11 to 15).
+  - Shades per object, 3% share or more (dusk / night):
+    - Bridge, full: R0a 10 / 8, now 8 / 8.
+    - Bridge, isolated: R0a 5 / 5, now 6 / 4.
+    - Ring, full: R0a 6 / 5, now 5 to 6 / 6.
+    - Ring, isolated: R0a 6 / 6, now 6 / 6.
+    - With lights off, the bridge has 3 paving albedos and the ring has 5. The composite's dither and the albedo tones alone give 1 to 5 shades.
+  - Pixels darker with lights on than with lights off:
+    - Isolated, lane-dusk / night / day: R0a 0 / 8 / -, now 0 / 0 / 10.
+    - Full, clash-night: R0a 10, now 0.
+    - The 10 isolated day pixels and the 20 full day pixels (R0a full: 2) were not traced. The light pass sets a light value only when it is lighter, so I think they come from the composite's palette pick.
+  - Mood (full, dusk / night):
+    - Green share: 0.50 / 0.51. Isolated with E2's green tail emulated: 0.12 / 0.11.
+    - Warm share: R0a 0.102 / 0.079, now 0.092 / 0.086. This comes from E2's light ramp; isolated it is 0.018.
+    - Mean L: R0a 0.345 / 0.311 (ratio 0.90), now 0.323 / 0.296 (ratio 0.92). Isolated, now 0.326 / 0.294 (0.90).
+  - Shimmer: the haze step row (low-res rows 42 to 44) changed 184 px before and 7 to 8 px after. shimmer.e2e: renderer-only changes 0.
+  - Perf at 128 lights: light pass 16.4 ms (26.1% of the summed passes) before, 12.7 ms (20.1%) after.
+    - 16-bit depth saved about 1.2 ms.
+    - Tile fit and squared-distance rejection saved about 2.5 ms.
+    - Fog GPU 1.1 ms.
+- Finding status:
+  - CR-style 2 (blocker): partly fixed. E3's part, the mood tint in the lit value, is in. The green target is met only with E2's green tail (emulated: 12%). Warm share at dusk is 9.2% with E2's light ramp. The night/dusk ratio is 0.92, against a target of 0.75 or less: not met.
+  - CR-style 7 (major): partly fixed. Rays are 48 to 67% at dusk and 62 to 71% at night, against a target of 90%.
+  - CR-style 8 (major): partly fixed. The bridge has 10 to 8 shades at dusk under the full renderer. The light picks bands, but each albedo tone still splits into its own ring shades. light.e2e now counts the shades on the bridge and the ring.
+  - CR-style 12 (major): fixed. The screen-anchored haze step is gone.
+  - CR-style 10 (minor): fixed in the light pass (a light only lifts). 10 to 20 day pixels are still darker after the composite.
+  - CR-perf 5 (major): partly fixed. The light pass share is 20.1% at 128 lights, against a target of 19.3%. Its own time fell 23%. The share also depends on E2's composite, which grew in this round.
+  - CR-perf 7 (minor): fixed. The fog is timed as 'fog', and `fogMs` and `fogCpuMs` are in `lighting.stats()`.
+- Reverted (each one made a metric worse, measured A/B):
+  - Full albedo normalization on floors: clash paving 6 to 7 shades, day rays fell.
+  - Rings at a fixed lightness: night rays fell to 31%.
+  - `POOL_FLAT` 1.0: mixed results, no gain.
+  - Sinking pools at night for the lightness ratio: night rays fell to 24%.
+  - A dusk lift grade: green share rose, and the ratio only reached 0.83.
+  - Every ring one step down in sun shadow: rays fell from 65% to 40% (dusk), so only the outer ring gives way to the shadow.
+  - Pools with no shadow at all (v2 to v9): clash-night lost every sun shadow, and the boot.e2e shadow toggle check failed. The outer-ring rule fixes this.
+  - Shadow map at 1024: no gain over 16-bit depth at 2048, so it was not kept.
+- Files:
+  - `public/hollow-crown/engine/light/`: tiles.js, lightpass.js, index.js, shadow.js, fog.js
+  - `qa/hollow-crown/light.test.mjs`: two tile lists, floor reach, cap per list.
+  - `qa/hollow-crown/light.e2e.mjs`: changes to two checks and one new check.
+    - The flat-plane pool expects 3 rings (floors cap at 3).
+    - The real-scene ray guard stays at 45%.
+    - New check 9: shades on the bridge and the ring, at most 10.
+- Checks:
+  - `node qa/hollow-crown/light.test.mjs`: 11/11 pass.
+  - `node qa/hollow-crown/light.e2e.mjs`: 11/11 pass.
+    - Pool: 3 rings on every ray.
+    - Spheres: clay 3 bands, metal 4.
+    - Shadow mixed zone: 0 / 1 / 1 px (High / Medium / Low).
+    - 256 lights: max 32 per tile.
+    - Pan: 0 pixels changed.
+    - Fog: 3 levels, widest edge 0 px.
+    - Mood JPEGs saved in `log/shots/e3/`.
+    - Rays: dusk 51%, night 69%.
+    - Bridge 8 / 8 shades, ring 5 / 6 (dusk / night).
+  - `node qa/hollow-crown/boot.e2e.mjs`: 9/10 pass.
+    - Both scenes pass, including the shadow toggle in clash-night.
+    - The failure is `engine/nav/index.js: not documented STEP_BUDGET, refreshAll, REFRESH_BUDGET`, which belongs to E6 and EI, not E3.
+  - `node qa/hollow-crown/shimmer.e2e.mjs`: 5/5 pass.
+  - `node qa/hollow-crown/perf.e2e.mjs`: 8/8 pass. Median 32.3 ms on Low.
+  - Not run: phone and real-GPU timings. SwiftShader has no `EXT_disjoint_timer_query_webgl2`, so the GPU figures above come from the fenced stand-in.
+- Open issues:
+  - Floor pools on patterned ground give one shade per albedo tone per ring, so the 3-bands-per-material target needs an albedo pick in the composite.
+  - The night/dusk lightness ratio target (0.75) is not met. Sinking night in the light pass cut the pool rays, and the palette pick holds the dark end.
+  - The light pass share (20.1%) is still over 19.3%. Next: two depth bins per tile, or 8 px tiles, not tried.
+  - Floors are y from -1 to 1. A raised floor (a bridge deck above 1) uses the sphere list and up to 4 rings.
+- Requests:
+  - E2:
+    - Use the lit alpha (1 minus the point-light share) for the light-ramp switch, instead of estimating it again.
+    - Add the cool green tail to the moss ramp (emulated with `#0d182c`, `#111930` and `#192737`: green share 12% / 11%).
+    - The haze is now one even veil.
+    - Check the 10 to 20 day pixels that the composite makes darker with lights on.
+  - EI:
+    - In `__hc.stats()`, list `lighting.stats().fogCpuMs` and `fogMs`.
+    - Add `stressLights` to `LIGHT_FLAGS` in `engine/debug`.
+    - In `engine/API.md`, document `stats().fogMs` and `fogCpuMs`, `setSun({ grade })`, and the lit alpha.
+  - Lead: smaller lamp radii (3 tiles or less) would give fewer overlapping pools on the lane and more clean 3-ring rays.
