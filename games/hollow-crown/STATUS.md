@@ -25,6 +25,7 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 
 - Place and lighting references: `refs/places/` (3 lanes, river, bridge, Ford, 4 jungles, boss lair, 2 bases, 3 secret paths, 4 moods of the A-01 shot, special lights), notes in `refs/places/NOTES.md` (2026-12-06).
 - Unit references: `refs/units/` (creeps, camp monsters, Cindermaw, Mirefin; sheets and game scale), notes in `refs/units/NOTES.md` (2026-12-06).
+- Locked structures: `refs/locked/structures/` (12 files), list and failures in `refs/LOCKED.md` section "structures" (2026-12-06).
 - UI and FX references: `refs/ui-fx/` (HUD, title, hero select, victory, 8 spell flipbook strips), notes in `refs/ui-fx/NOTES.md` (2026-12-06).
 
 ## Open issues

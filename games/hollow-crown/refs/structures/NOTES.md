@@ -57,3 +57,6 @@ Round b added: "Show ONLY this one object ... no text" for single buildings (rou
 - The Bloomstone is not lifted clear of the ground; BIBLE says the roots lift it. Raise it about one tile.
 - Relative scale between sheets is not fixed. Use LOCKED.md sizes: Watch 55 to 70 low-res px tall, Crownstone about 90, hero 20 to 24.
 - The fountain sheet shows the Hearth Pool small; use BIBLE size, not the frame size.
+
+## Critic pass (2026-12-06)
+A strict critic checked all 17 files. 12 are locked in `refs/locked/structures/` (3 of them regenerated: `emb-shop`, `props-rocks`, `vei-fountain`). Not locked: `vei-towers`, `vei-gate`, `vei-heart`, `vei-heart-stages`, `props-lights`. Reasons and notes: `refs/LOCKED.md`, section "structures".

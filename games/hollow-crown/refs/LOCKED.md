@@ -165,3 +165,30 @@ Not locked (failed after 3 tries; builders use BIBLE 5 and 6.2 and these notes):
 - `sporecaster-sheet`: the original uses neon magenta spots and soft glowing orbs. Retries fixed the colour (muted lilac, `c2-0`/`c3-0` raw) but added yellow bracket halos around the spore and a cute cream face. Use lilac `#c8b0ff` spots, `#b07aff` spores, a shadowed face.
 - `cindermaw-sheet`: the shard stays in two pieces (or becomes a full loop) in the side views. The single crescent shard in `refs/units/cindermaw-ingame.webp` is the right design.
 - `cindermaw-ingame`: the boss is about 4 hero-heights long, larger than the BIBLE (about 60 px long against a 22 px hero). Retries would not shrink it; enlarged heroes came out with light outlines or duplicated. Use it for the boss design and lair mood only, not scale.
+
+## structures
+
+Role: strict consistency critic (structures). Date: 2026-12-06. Checked all 17 images in `refs/structures/` against `refs/locked/style/`, the rules above and BIBLE 3 and 7. 9 passed as made. 8 failed; each was regenerated with nano-banana/edit (A-01, the group's best image `emb-heart` for its stepped pool, a crisp crystal sheet and the failing image as inputs), up to 3 tries. 3 then passed. Raw files and the script (`gen.py`) are in `refs/_raw/structures-critic/` (ignored).
+
+| File (`refs/locked/structures/`) | Source | What it locks |
+| --- | --- | --- |
+| `emb-towers.webp` | `refs/structures/` | Emberhold Watch (slate cone roof, as A-01), Keep (two brass bands, brass dome), Spire (pale brick, brass dome, window strips). Banner arm with the broken-ring sigil. |
+| `emb-gate.webp` | `refs/structures/` | Kiln-house Gate: brick arch with kiln glow, round chimney, square smoke, bellows wheel. The props to its left are spare base props. Caveat: it faces the camera; build the arch through the building along the lane (BIBLE 7.1). |
+| `emb-heart.webp` | `refs/structures/` | Hearthstone: amber shard in an open brass cage on a brick plinth, three fire bowls, 4-step filled amber pool. **Best pool in the set.** |
+| `emb-heart-stages.webp` | `refs/structures/` | Hearthstone at 100%, 66%, 33%, dead. The engine dims the pool per stage. |
+| `emb-fountain.webp` | `refs/structures/` | Hearth Pool: round basin, teal water, four brass fire bowls, square steam. Caveat: small in frame and the bowls cast no pools; the engine adds them. |
+| `emb-shop.webp` | raw `emb-shop-t1-0` | Tinker's Wagon with the goggled tinker and counter; the dashed target rings are gone, filled stepped lantern pools. |
+| `vei-shop.webp` | `refs/structures/` | Seedtrader's Stump with jar shelves and teal fungus, beetle shopkeeper in a violet scarf. |
+| `vei-fountain.webp` | raw `vei-fountain-t1-0` | Dew Basin: leaf-shaped pool with a stone vein line, three dark roots, teal lilies, filled stepped teal pool. Caveats: the drips are drawn as dashed lines (engine: square drops); the pool has more than 4 steps (engine: 3 to 4). |
+| `props-trees.webp` | `refs/structures/` | Pine, wind-bent tree, grey ash with orange ferns, dead tree, violet mushroom tree, twisted Veilwood tree with a teal pod. |
+| `props-rocks.webp` | raw `props-rocks-t1-0` | Boulder, mossy cluster, black glass rock, teal, violet and sky-glass crystals with small filled pools; no stray ring marks. |
+| `props-ruins.webp` | `refs/structures/` | Broken arch, ivy wall, milestone, ruined kiln, collapsed stone bridge, plank bridge. |
+| `props-bridges.webp` | `refs/structures/` | Old Causeway, Reedmarch plank road, Mossvault living root bridge. |
+
+Not locked (failed after 3 tries; builders use BIBLE 7.1 and these notes):
+- `vei-towers`: the original has soft halos round the pods and dark ring pools. Retries made the pods crisp but the pool always came back as a bright ring round a stone plinth, not a filled pool; one retry gave the Watch two pods. Use raw `vei-towers-t3-0` for the design only (Watch one pod, Keep two pods with teal veins, Spire a root-wrapped crystal obelisk).
+- `vei-gate`: design is right (root arch, paved road through it, three violet seed pods, violet banner with a teal crescent), but the violet pool is a smooth gradient in every try. Use the original for the design; the engine draws a stepped pool.
+- `vei-heart`: a soft teal haze round the crystal in every try, and the roots never lift it clear of the ground. Use the original for the shard, roots and mushrooms; raise the shard about one tile and draw only hard stepped halos.
+- `vei-heart-stages`: haze in every try; retries also lost the stage order or the dead root cradle. Use the original for the order of damage (cracks, fallen piece, torn root cradle only).
+- `props-lights`: every try draws the pools as hollow rings. Use the original for the six prop designs only (stone lamp post, tripod brazier, two banners, violet pod lantern on a root post, torch). The banners cast no light.
+Rule for all structures: the model cannot draw a hard-edged filled pool or a halo-free crystal on a dark Veilwood scene. The engine's light rules above win over every picture here.
