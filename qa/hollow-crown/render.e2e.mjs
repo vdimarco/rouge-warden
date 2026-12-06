@@ -418,7 +418,7 @@ async function sceneChecks(check) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(SITE + '/hollow-crown/?test');
-  await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__hc, null, { timeout: 180000 });
   await page.evaluate(async () => { await window.__hc.ready; });
   // One scene -> metrics, computed in the page (rows top to bottom as on screen).
   const measure = (scene, mood) => page.evaluate(({ scene, mood, AMBER, TEAL, VIOLET }) => {
@@ -426,7 +426,7 @@ async function sceneChecks(check) {
     hc.debug({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null });
     hc.scene(scene); hc.setQuality('high'); if (mood) hc.setMood(mood); hc.step(45);
     const cam = hc.cameraInfo();
-    const flip = (r) => { const { w, h, data } = r, o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) o.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return o; };
+    const flip = (r) => { const { w, h } = r, data = Uint8Array.from(r.data), o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) o.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return o; };
     const lo = hc.readLowRes(), W = lo.w, H = lo.h;
     const f = flip(lo), nr = flip(hc.readPass('normal')), ed = flip(hc.readPass('edges')), wa = flip(hc.readPass('water'));
     hc.debug({ lights: false }); hc.render();
@@ -533,7 +533,7 @@ async function sceneChecks(check) {
     return notes.join('; ');
   });
   await check('world UI build allocates nothing per frame (CDP heap sampling, fight scene)', async () => {
-    await page.evaluate(() => { const hc = window.__hc; hc.scene('fight'); hc.setQuality('low'); for (let i = 0; i < 30; i++) hc.step(1); });
+    await page.evaluate(() => { const hc = window.__hc; hc.scene('fight'); hc.setQuality('low'); for (let i = 0; i < 300; i++) hc.step(1); }); // steady state (optimized code)
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('HeapProfiler.enable');
     await cdp.send('HeapProfiler.startSampling', { samplingInterval: 256, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true });

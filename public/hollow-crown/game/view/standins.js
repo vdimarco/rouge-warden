@@ -49,11 +49,26 @@ const hash = (x, z) => {
 };
 
 // Bed height at distance d from the river line: 0 on the bank, a smooth slope to -depth at the middle.
-export function riverBed(d, river, depth) {
-  const edge = river.w * 0.5 + (river.bank ?? 1.2);
+// bankJit: extra bank width at this spot (tiles), so the shore line is not straight.
+export function riverBed(d, river, depth, bankJit = 0) {
+  const edge = river.w * 0.5 + (river.bank ?? 1.2) + bankJit;
   if (d >= edge) return 0;
   const t = 1 - d / edge; // 0 at the bank top, 1 in the middle
   return -depth * Math.min(1, t * (2 - t) * 1.15);
+}
+
+// Smooth 1D value noise in -1..1 (cubic between hashed integer points).
+function noise1(t, seed) {
+  const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f);
+  const a = hash(i, seed) * 2 - 1, b = hash(i + 1, seed) * 2 - 1;
+  return a + (b - a) * u;
+}
+// Extra bank width along the river: two octaves, about +-0.75 tiles (R0b CR-style 6).
+export function bankJitter(px, pz, river, side) {
+  const dx = river.b[0] - river.a[0], dz = river.b[1] - river.a[1], len = Math.hypot(dx, dz);
+  const t = ((px - river.a[0]) * dx + (pz - river.a[1]) * dz) / len;
+  const seed = side > 0 ? 17 : 29;
+  return 0.5 * noise1(t * 0.55, seed) + 0.25 * noise1(t * 1.7, seed + 5);
 }
 
 export function ground(o) {
@@ -61,9 +76,16 @@ export function ground(o) {
   const g = plane(n, n, div);
   const P = g.positions;
   const bed = o.riverDepth ?? 2;
+  // Jitter the grid points (a third of a cell) so the banks do not follow the mesh grid as a regular
+  // sawtooth (R0b CR-style 6); flat grass stays flat, so it does not change its shade.
+  const cell = n / div, jit = o.river ? cell * 0.35 : 0;
   for (let i = 0; i < P.length; i += 3) {
     P[i] += cx; P[i + 2] += cz;
-    if (o.river) P[i + 1] = riverBed(segDist(P[i], P[i + 2], o.river), o.river, bed);
+    if (!o.river) continue;
+    const kx = Math.round(P[i] * 8), kz = Math.round(P[i + 2] * 8);
+    P[i] += (hash(kx, kz + 11) - 0.5) * 2 * jit; P[i + 2] += (hash(kx + 7, kz) - 0.5) * 2 * jit;
+    const r = o.river, side = (P[i] - r.a[0]) * (r.b[1] - r.a[1]) - (P[i + 2] - r.a[1]) * (r.b[0] - r.a[0]);
+    P[i + 1] = riverBed(segDist(P[i], P[i + 2], r), r, bed, bankJitter(P[i], P[i + 2], r, side));
   }
   const flat = flatNormals(g);
   const colors = o.colors;
@@ -124,13 +146,16 @@ export function waterPlane(w, d) {
 }
 
 // ---------- props ----------
+// Pines on the dark blue-green ink ramp (#192737 / #232e43 / #284157), not the grass ramp, so they
+// keep their own colors against the ground at dusk and night (A-01 pines are dark blue-green on olive;
+// R0b CR-style 3). The top tier is the lightest, so the key light picks it out.
 export function pine(seed = 0) {
   const h = 0.85 + hash(seed, 7) * 0.4;
   return merge(
     part(cylinder(0.14, 0.7, 6), '#3a2a20', M.wood, mat(0, up(0.7), 0)),
-    part(cone(0.95, 1.4, 7), '#1e3b2e', M.foliage, mat(0, 0.5 + 0.7, 0, { s: h })),
-    part(cone(0.75, 1.2, 7), '#2a4d38', M.foliage, mat(0, (1.25 + 0.6) * h, 0, { s: h })),
-    part(cone(0.5, 1.0, 7), '#3b6a47', M.foliage, mat(0, (1.95 + 0.5) * h, 0, { s: h })),
+    part(cone(0.95, 1.4, 7), '#192737', M.foliage, mat(0, 0.5 + 0.7, 0, { s: h })),
+    part(cone(0.75, 1.2, 7), '#232e43', M.foliage, mat(0, (1.25 + 0.6) * h, 0, { s: h })),
+    part(cone(0.5, 1.0, 7), '#284157', M.foliage, mat(0, (1.95 + 0.5) * h, 0, { s: h })),
   );
 }
 
@@ -140,42 +165,52 @@ export function lampPost() {
     part(box(0.3, 0.08, 0.3), '#352f41', M.metal, mat(0, 1.24, 0)),
   );
 }
-export function lampHead() { return part(box(0.24, 0.26, 0.24), '#ffd27a', M.glass, mat(0, up(0.26), 0), 0.9); }
+// The lamp head has no baked glow: the scene gives it `torch: 0.9`, so it glows only with the torches
+// (R0b CR-style 9).
+export function lampHead() { return part(box(0.24, 0.26, 0.24), '#ffd27a', M.glass, mat(0, up(0.26), 0)); }
 
-// The Emberhold Watch stand-in: brick shaft, lantern room with glowing windows, red cone roof.
+// The Emberhold Watch stand-in: brick shaft, lantern room, red cone roof. The glowing windows are a
+// separate mesh (watchWindows) that the scene lights with the torches.
 export function watch() {
   return merge(
     part(lathe([[1.0, 0], [0.95, 0.4], [0.8, 3.8], [0.95, 4.0]], 10, { offset: 0.5 }), '#9c4a2f', M.brick, mat()),
     part(cylinder(0.78, 0.9, 10), '#5a2e22', M.brick, mat(0, 4.0 + 0.45, 0)),
     part(cone(1.1, 1.5, 10), '#8a2f2a', M.clay, mat(0, 4.9 + 0.75, 0)),
-    part(box(0.5, 0.5, 0.1), '#ffb347', M.glass, mat(0, 4.45, 0.78), 0.95),
-    part(box(0.1, 0.5, 0.5), '#ffb347', M.glass, mat(0.78, 4.45, 0), 0.95),
-    part(box(0.1, 0.5, 0.5), '#ffb347', M.glass, mat(-0.78, 4.45, 0), 0.95),
     part(box(0.5, 0.9, 0.08), '#2b1d1a', M.wood, mat(0, 0.45, 0.93)),
   );
 }
+export function watchWindows() {
+  return merge(
+    part(box(0.5, 0.5, 0.1), '#ffb347', M.glass, mat(0, 4.45, 0.78)),
+    part(box(0.1, 0.5, 0.5), '#ffb347', M.glass, mat(0.78, 4.45, 0)),
+    part(box(0.1, 0.5, 0.5), '#ffb347', M.glass, mat(-0.78, 4.45, 0)),
+  );
+}
 
-// The Crown ring stand-in: an upright broken arch of dark stone blocks (LOCKED: hollow broken ring of
-// stone, thin cracks with a cream core and violet edges). Blocks on the #352f41 / #48464c / #5d605c
-// ramp, two gaps, the foot below the ground. The yaw is the caller's (R0a CR-style 11).
+// The Crown ring stand-in: a large upright broken ring of lit stone blocks (LOCKED: hollow broken ring
+// of stone, thin cracks with a cream core and violet edges; A-01 shows it about half the frame high,
+// the brightest form). Radius 4.5 tiles, so it stands with a leg on each bank of the river; blocks on
+// the light end of the stone ramp (#5d605c, #979779, #bdb6a8); 8 crack strips, 3 px violet edge and a
+// 2 px cream core on both faces; two gaps; the legs go below the ground (R0b CR-style 4).
+// The ring lies in its model x-y plane; the caller's yaw turns it.
 export function crownRing() {
-  const R = 3.0, cy = 2.3, n = 18, depth = 0.7, parts = [];
-  const ramp = ['#48464c', '#5d605c', '#352f41'];
-  const gaps = new Set([4, 12]);
-  const cracks = new Set([1, 3, 7, 9, 14, 16]);
+  const R = 4.5, cy = 3.7, n = 26, depth = 1.0, parts = [];
+  const ramp = ['#979779', '#5d605c', '#bdb6a8', '#979779', '#5d605c'];
+  const gaps = new Set([5, 18]);
+  const cracks = new Set([1, 3, 8, 10, 12, 15, 21, 23]);
   for (let k = 0; k < n; k++) {
     if (gaps.has(k)) continue;
     const a = (k / n) * Math.PI * 2;
     const x = Math.sin(a) * R, y = cy + Math.cos(a) * R;
-    if (y < -0.2) continue;
+    if (y < -0.5) continue;
     const arc = (Math.PI * 2 * R) / n, h = hash(k, 31);
-    const rad = 0.55 + h * 0.15;
-    parts.push(part(box(arc * 0.92, rad, depth), ramp[k % 3], M.stone, mat(x, y, 0, { roll: -a })));
+    const rad = 1.0 + h * 0.3;
+    parts.push(part(box(arc * 0.94, rad, depth), ramp[k % ramp.length], M.stone, mat(x, y, 0, { roll: -a })));
     if (cracks.has(k)) {
-      // violet edge (3 px wide) with a cream core (1 px) running across the block, both faces
+      // violet edge with a cream core running across the block, on both faces
       const off = (h - 0.5) * arc * 0.4, cx = x + Math.cos(a) * off, cyy = y - Math.sin(a) * off;
-      parts.push(part(box(0.22, rad * 0.9, depth + 0.02), '#b07aff', M.crystal, mat(cx, cyy, 0, { roll: -a }), 0.85));
-      parts.push(part(box(0.07, rad * 0.95, depth + 0.05), '#fff0c0', M.crystal, mat(cx, cyy, 0, { roll: -a }), 0.95));
+      parts.push(part(box(0.32, rad * 0.92, depth + 0.04), '#b07aff', M.crystal, mat(cx, cyy, 0, { roll: -a }), 0.85));
+      parts.push(part(box(0.14, rad * 0.96, depth + 0.08), '#fff0c0', M.crystal, mat(cx, cyy, 0, { roll: -a }), 0.95));
     }
   }
   return merge(parts);
@@ -257,7 +292,7 @@ export function hero(team) {
 }
 
 export function bush(seed = 0) {
-  return part(sphere(0.55 + hash(seed, 4) * 0.2, 1), '#2a4d38', M.foliage, mat(0, 0.35, 0, { sy: 0.7 }));
+  return part(sphere(0.55 + hash(seed, 4) * 0.2, 1), '#232e43', M.foliage, mat(0, 0.35, 0, { sy: 0.7 }));
 }
 
 // ---------- rigged units (animated stand-ins; G2a and G2b replace them with recipes) ----------
@@ -329,5 +364,5 @@ export function rigStandin(rig, look) {
   return merge(parts);
 }
 
-export const BUILDERS = { pine, lampPost, lampHead, watch, crownRing, ruin, rock, crystal, brazier, creep, caster, siege, hero, bush, orb };
+export const BUILDERS = { pine, lampPost, lampHead, watch, watchWindows, crownRing, ruin, rock, crystal, brazier, creep, caster, siege, hero, bush, orb };
 export { hash as standHash, segDist, alongMat };
