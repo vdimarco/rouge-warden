@@ -1172,7 +1172,7 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
   - Lit alpha: now 1 minus the point-light share of the pixel, for E2's light-ramp switch.
   - Shadow map (`shadow.js`):
     - 16-bit depth. The shadow edge check still shows 0 px of mixed zone on High.
-    - High (2048) uses a nearest compare (1 tap). Medium and Low keep the linear compare with 4 taps.
+    - High (2048) uses a nearest compare (1 tap). This made no measured difference in SwiftShader. Medium and Low keep the linear compare with 4 taps.
     - `bayer4` is computed with arithmetic, with the same values as the old table.
   - Fog timer: `fog.update` runs `timer.begin('fog')` and `timer.end('fog')`. The light module hands its timer to the fog in `setFog` and `lightPass`.
   - Stats: `stats()` now reports `fogMs` (from the GPU timer) and `fogCpuMs`.
@@ -1204,7 +1204,7 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Finding status:
   - CR-style 2 (blocker): partly fixed. E3's part, the mood tint in the lit value, is in. The green target is met only with E2's green tail (emulated: 12%). Warm share at dusk is 9.2% with E2's light ramp. The night/dusk ratio is 0.92, against a target of 0.75 or less: not met.
   - CR-style 7 (major): partly fixed. Rays are 48 to 67% at dusk and 62 to 71% at night, against a target of 90%.
-  - CR-style 8 (major): partly fixed. The bridge has 10 to 8 shades at dusk under the full renderer. The light picks bands, but each albedo tone still splits into its own ring shades. light.e2e now counts the shades on the bridge and the ring.
+  - CR-style 8 (major): partly fixed. The bridge has 8 to 9 shades at dusk under the full renderer (R0a: 10). The light picks bands, but each albedo tone still splits into its own ring shades. light.e2e now counts the shades on the bridge and the ring.
   - CR-style 12 (major): fixed. The screen-anchored haze step is gone.
   - CR-style 10 (minor): fixed in the light pass (a light only lifts). 10 to 20 day pixels are still darker after the composite.
   - CR-perf 5 (major): partly fixed. The light pass share is 20.1% at 128 lights, against a target of 19.3%. Its own time fell 23%. The share also depends on E2's composite, which grew in this round.

@@ -17,8 +17,8 @@ export function createShadow(gl, opts = {}) {
   const casterHeight = opts.casterHeight || 12;   // Crownstone is 10 tiles tall
   const margin = opts.margin === undefined ? 3 : opts.margin;
   // High (2048) reads one tap with a nearest compare: a 2048 map is finer than the low-res pixel, so the
-  // edge stays hard, and a linear compare (a 2 x 2 PCF) cost about 3.5 ms of SwiftShader time in the
-  // light pass at 1280 x 720 (R0b CR-perf 5). Medium and Low keep the linear compare for their 4 taps.
+  // edge stays hard. Nearest against linear measured no time difference in SwiftShader (R0b); it is kept
+  // because real GPUs skip the 2 x 2 filter. Medium and Low keep the linear compare for their 4 taps.
   function makeDepth() {
     const d = depthTex(gl, size, size, 16, true); // 16 bit: half the read width, about 1.2 ms off the light pass at 720p (measured)
     const f = size >= 2048 ? gl.NEAREST : gl.LINEAR;
