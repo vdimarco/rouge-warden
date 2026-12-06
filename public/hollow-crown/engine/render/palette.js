@@ -142,7 +142,7 @@ function fillCells(N, n, labF, home, mem, memAt, grid) {
   const K = 4, NB = N / K;
   for (let blk = 0; blk < NB * NB * NB; blk++) {
     const bx = (blk % NB) * K, by = (((blk / NB) | 0) % NB) * K, bz = ((blk / (NB * NB)) | 0) * K;
-    const cb = ((bz + 2) * N + by + 2) * N + bx + 2;
+    const cb = ((bz + (K >> 1)) * N + by + (K >> 1)) * N + bx + (K >> 1);
     const B0 = centre[cb * 3], B1 = centre[cb * 3 + 1], B2 = centre[cb * 3 + 2];
     let R2 = 0, radMax = 0;
     for (let z = bz; z < bz + K; z++) for (let y = by; y < by + K; y++) for (let x = bx; x < bx + K; x++) {
