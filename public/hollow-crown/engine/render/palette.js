@@ -251,12 +251,13 @@ function gridData(N) {
     const c = (b * N + g) * N + r;
     lab3(cl[r], cl[g], cl[b], centre, c * 3);
     const L0 = centre[c * 3], L1 = centre[c * 3 + 1], L2 = centre[c * 3 + 2];
-    let rad = 0;
+    let r2 = 0;
     for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
       const o = (((2 * b + dz) * G + 2 * g + dy) * G + 2 * r + dx) * 3;
-      rad = Math.max(rad, Math.sqrt((gridLab[o] - L0) ** 2 + (gridLab[o + 1] - L1) ** 2 + (gridLab[o + 2] - L2) ** 2));
+      const x = gridLab[o] - L0, y = gridLab[o + 1] - L1, z = gridLab[o + 2] - L2, q = x * x + y * y + z * z;
+      if (q > r2) r2 = q;
     }
-    radius[c] = rad;
+    radius[c] = Math.sqrt(r2);
   }
   const d = { G, gridLab, centre, radius };
   gridCache.set(N, d);
