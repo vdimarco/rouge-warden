@@ -1,3 +1,11 @@
-// STUB made by GI at the start of round R1 so imports never fail.
-// Owner: G6. ABILITY_FX[abilityId] = effect data, one file per hero in this folder, merged here.
-export const ABILITY_FX = {};
+// Ability effects, package G6. ABILITY_FX[id] = effect data (ARCHITECTURE 4.6), one file per hero.
+// Ids: `<hero>.q|w|e|r` (the sim `cast` ability id), plus helper effects named `<id>:<part>`
+// (shots, hits, landings, windups).
+import { BRANNOC_FX } from './brannoc.js';
+import { SELA_FX } from './sela.js';
+import { ORIEL_FX } from './oriel.js';
+import { MIRROW_FX } from './mirrow.js';
+import { GORRUM_FX } from './gorrum.js';
+import { WREN_FX } from './wren.js';
+
+export const ABILITY_FX = { ...BRANNOC_FX, ...SELA_FX, ...ORIEL_FX, ...MIRROW_FX, ...GORRUM_FX, ...WREN_FX };

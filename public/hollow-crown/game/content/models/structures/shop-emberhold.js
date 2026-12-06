@@ -40,6 +40,7 @@ export default {
     views: { threeQuarter: { rect: [325, 95, 395, 370], ignore: [[318, 390, 58, 34], [436, 446, 60, 30], [645, 320, 18, 32]] } },
   },
   kind: 'structure', displayHeight: 2.8,
+  screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
   materials: MATS,
   palette: EMBER_PALETTE,
   parts: [

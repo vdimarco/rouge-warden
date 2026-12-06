@@ -7,6 +7,7 @@
 // no chase into fog for more than 3 s; a new enemy hero is acted on only after the reaction delay.
 import { MASK, FLAG, ORDER, canCast, canSee, statusCount, rankAt } from '../../engine/sim/index.js';
 import { createBrain, scoreOptions, curve } from '../../engine/ai/index.js';
+import { losXZ } from '../../engine/nav/index.js';
 import { KITS } from './kits.js';
 
 const N = 48; // units a bot looks at
@@ -41,7 +42,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const bb = { danger: 0, needHome: 0, fightValue: 0, target: -1, objective: 0.4 };
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
-    nextThink: slotIndex % knobs.think, unstick: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
+    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
     shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
@@ -66,6 +67,64 @@ export function createHeroBot(env, rec, slotIndex) {
     lead, cluster, hurtAlly, toward,
   };
   const P = [0, 0];
+  // Slots whose ability leaps. The sim lands a leap on its point, and when that point is in a wall it
+  // keeps the last spot in the air, which can be inside the wall too. So leaps aim at open ground only.
+  const LEAPS = [0, 1, 2, 3].map((s) => {
+    const A = ctx.abilities, k = A && A.byId ? A.byId.get(`${heroId}.${'qwer'[s]}`) : undefined;
+    const def = k === undefined ? null : A.list[k];
+    return !!(def && def.effects && def.effects.some((e) => e.op === 'leap'));
+  });
+  // Clearance of the nav cell under (x, z) minus what this hero's body needs (negative: no room).
+  function room(x, z) {
+    const g = ctx.nav;
+    if (!g || !g.clearance) return 9;
+    const cx = Math.floor(x / g.navCell), cz = Math.floor(z / g.navCell);
+    if (cx < 0 || cz < 0 || cx >= g.w || cz >= g.h) return -1;
+    return g.clearance[cz * g.w + cx] - g.need(f.radius[w.idx(id)]);
+  }
+  // The nearest open spot to (x, z) within 2.5 tiles with a cell to spare, or null.
+  function openNear(x, z) {
+    if (room(x, z) >= 1) { P[0] = x; P[1] = z; return P; }
+    for (let r = 0.5; r <= 2.5; r += 0.5) {
+      let best = -1, bd = Infinity;
+      for (let a = 0; a < 16; a++) {
+        const px = x + Math.cos(a * Math.PI / 8) * r, pz = z + Math.sin(a * Math.PI / 8) * r;
+        if (room(px, pz) < 1) continue;
+        const d = Math.hypot(px - v.x, pz - v.z);
+        if (d < bd) { bd = d; best = a; }
+      }
+      if (best >= 0) { P[0] = x + Math.cos(best * Math.PI / 8) * r; P[1] = z + Math.sin(best * Math.PI / 8) * r; return P; }
+    }
+    return null;
+  }
+  // A spot to step to when the hero stands still while ordered to move: open ground in a straight
+  // line from here, as far toward the move goal as it goes. A path can cut a corner the body does not
+  // fit through, and the sim's wall slide tries only the two axes, so the hero waits there for good.
+  function escapeSpot(i) {
+    const g = ctx.nav;
+    if (!g || !g.clearance) return null;
+    const x = f.x[i], z = f.z[i], r = f.radius[i], here = room(x, z), inWall = here < 0;
+    const gx = f.gx[i] - x, gz = f.gz[i] - z, gl = Math.hypot(gx, gz) || 1;
+    let best = -1, bs = -Infinity, br = 0;
+    // pass 0: open ground in a clear line. Pass 1: a pocket the path search cannot leave (its corner
+    // rule is stricter than the sim's steps): the nearest roomier cell close by, line or not.
+    for (let pass = 0; pass < 2 && best < 0; pass++) {
+      for (let d = 0.5; d <= (pass ? 1.5 : 3); d += 0.5) {
+        for (let a = 0; a < 16; a++) {
+          const c = Math.cos(a * Math.PI / 8), s = Math.sin(a * Math.PI / 8);
+          const px = x + c * d, pz = z + s * d, rm = room(px, pz);
+          if (rm < (pass ? Math.max(0, here) + 1 : 1)) continue;
+          // from inside a wall cell no line is clear: take the nearest open cell
+          if (!pass && !inWall && !losXZ(g, x, z, px, pz, r)) continue;
+          const score = (c * gx + s * gz) / gl * 0.6 + Math.min(rm, 4) * 0.25 - d * (inWall || pass ? 1 : 0.15);
+          if (score > bs) { bs = score; best = a; br = d; }
+        }
+      }
+    }
+    if (best < 0) return null;
+    P[0] = x + Math.cos(best * Math.PI / 8) * br; P[1] = z + Math.sin(best * Math.PI / 8) * br;
+    return P;
+  }
   function countIn(list, x, z, r) {
     let n = 0;
     for (let k = 0; k < list.length; k++) { const j = list[k], dx = f.x[j] - x, dz = f.z[j] - z; if (dx * dx + dz * dz <= r * r) n++; }
@@ -168,6 +227,25 @@ export function createHeroBot(env, rec, slotIndex) {
     if (f.castPhase[i] === 1 || f.castPhase[i] === 3 || (f.order[i] === CAST_ORDER && tick - bot.last.tick < 45)) return;
     // the sim chases in a straight line, so a chase into a wall stalls: walk there on a path instead
     if (tick < bot.unstick && f.order[i] === MOVE_ORDER) return;
+    // standing still for a second while ordered to move: step to open ground first
+    if (f.moveMode[i] !== 0 && f.mvKind[i] === 0 && f.castPhase[i] === 0) {
+      if (tick - bot.watchT >= 30) {
+        const moved = Math.hypot(f.x[i] - bot.watchX, f.z[i] - bot.watchZ);
+        bot.stall = moved < 0.3 ? bot.stall + 1 : 0;
+        bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
+      }
+    } else { bot.stall = 0; bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i]; }
+    if (bot.stall >= 1) {
+      v.x = f.x[i]; v.z = f.z[i];
+      const s = escapeSpot(i);
+      bot.stall = 0; bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
+      if (s) {
+        bot.unstick = tick + 24; bot.escapes++;
+        const L = bot.last; L.type = 'move'; L.target = -1; L.x = s[0]; L.z = s[1]; L.tick = tick;
+        out.push({ unit: id, type: 'move', x: s[0], z: s[1] });
+        return;
+      }
+    }
     if (f.stuck[i] >= 30 && f.moveMode[i] === 2) {
       bot.unstick = tick + 60;
       const gx = f.gx[i], gz = f.gz[i];
@@ -203,7 +281,10 @@ export function createHeroBot(env, rec, slotIndex) {
     const dHome = Math.hypot(home[0] - x, home[1] - z);
     // at the boss the team stays in until a quarter health
     const atBoss = bot.task && bot.task.kind === 'boss' && bot.task.go;
-    if (hp < (atBoss ? 0.25 : 0.3) && closest > 8) needHome = 0.85;
+    // with the boss nearly down, stay a little longer: leaving then throws the whole try away
+    const B = atBoss ? env.boss() : null;
+    const bossLow = B && B.alive && f.hp[w.idx(B.id)] < f.hpMax[w.idx(B.id)] * 0.35;
+    if (hp < (atBoss ? (bossLow ? 0.1 : 0.25) : 0.3) && closest > 8) needHome = 0.85;
     else if (!atBoss && hp < 0.45 && mana < 0.2 && closest > 8) needHome = 0.7;
     if (bot.action === 'home' && dHome < 12 && (hp < 0.92 || mana < 0.75)) needHome = 0.95;
     if (needHome === 0 && !atBoss && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25)) needHome = 0.5;
@@ -230,6 +311,11 @@ export function createHeroBot(env, rec, slotIndex) {
       case 'home': cmd = goHome(i, dHome); break;
       case 'fight': cmd = fight(i, tgt); break;
       default: cmd = objective(i); break;
+    }
+    // a leap lands on open ground or not at all
+    if (cmd && cmd.type === 'cast' && cmd.x !== undefined && LEAPS[cmd.slot]) {
+      const p = openNear(cmd.x, cmd.z);
+      cmd = p ? { unit: id, type: 'cast', slot: cmd.slot, x: p[0], z: p[1] } : null;
     }
     const itemCmd = useItems(i, info);
     if (itemCmd) out.push(itemCmd);
@@ -323,7 +409,9 @@ export function createHeroBot(env, rec, slotIndex) {
     const spot = env.stand(team, lane, f.range[i], push);
     if (push && spot.attack >= 0 && w.alive(spot.attack)) {
       const j = w.idx(spot.attack);
-      if (!(env.rules && env.rules.isProtected(spot.attack)) && towerThreat(f.x[j], f.z[j], 1) < 0) return { unit: id, type: 'attack', target: spot.attack };
+      // attack orders chase in a straight line, so walk (on a path) until the building is close
+      const near = v.dist(j) < f.range[i] + f.radius[j] + 6;
+      if (near && !(env.rules && env.rules.isProtected(spot.attack)) && towerThreat(f.x[j], f.z[j], 1) < 0) return { unit: id, type: 'attack', target: spot.attack };
     }
     if (push && ec.length && towerThreat(f.x[i], f.z[i], 0.5) < 0) return { unit: id, type: 'attackMove', x: spot.x, z: spot.z };
     // wait for a last hit near the front
@@ -398,6 +486,10 @@ export function createHeroBot(env, rec, slotIndex) {
     v.near = bi;
     v.t = bi;
     if (d < 10) { const c = maybeCast(); if (c) return c; }
+    // The boss heals 2% a second while no hero stands in its crater (rules: lair radius + 1), and a
+    // ranged hero would stop at its range, outside. So everyone steps inside first.
+    const inR = Math.max(2.5, (B.r || 5) - 0.5);
+    if (d > inR) { const p = toward(B.x, B.z, d - inR + 0.5); return { unit: id, type: 'move', x: p[0], z: p[1] }; }
     return { unit: id, type: 'attack', target: B.id };
   }
 

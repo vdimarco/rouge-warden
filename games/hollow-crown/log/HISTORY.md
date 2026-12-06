@@ -2053,3 +2053,125 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
     - Feed `createBanners().push(kind, text, team)` and `createFeed().push({ killer, victim, killerTeam, victimTeam })` from rules events.
     - Apply the settings (volumes to audio, graphics to `setQuality`, reducedMotion to the camera).
   - E9: the 3x5 number font has no letters (K, D and A draw as spaces). G5 uses the word font for those labels.
+
+## 2026-12-06 - G7 audio and music content, round R1 (audio content builder)
+- Made `game/audio/` (replaces the GI stubs and keeps their exports). Everything is synthesized with engine/audio; no audio files, no libraries.
+  - `sfx.js`: `PATCHES`, 152 one-shot patches in the synth.js format, each with `max` and `bus`.
+    - All 52 `sfx` ids in the pose tables (heroes-2, units, units-2), plus the heroes-1 named cues (whoosh, twang, grunt, gasp, groan, kiln flare, fuse, match strike, staff tap, cough, bead crack and more).
+    - One sound per ability: 24 hero abilities, 4 item actives, the monster and boss abilities, `brannoc.e` (heat burst hook) and `wren.trait` (resonance hook). The BIBLE 15 palette is used: coal hiss, bellows whoosh, crossbow twang, glass ring, wing flutter, stone slam, crystal chime.
+    - Hits (`hit-steel`, `hit-arcane`, `hit-true`, `hit-stone`, `hit-crit`), tower shots (`tower-ember` warm thump, `tower-veil` crystal zing), `building-fall` (crumble and a low boom), `coin` and `coin-buy`, 11 UI sounds on the `ui` bus, footsteps, deaths, and six hero barks (a hum, a chirp, a grunt; no speech).
+  - `songs.js`: `SONGS` with 13 instruments and 8 songs: `menu`, `day-ember` (pluck tune in D major, hand drum, brass drone), `day-veil` (flute in D Dorian, chimes, pad), `night` (glass pad, slow harp), `boss` (low horn, heavy drum), `victory-ember` and `victory-veil` (full theme and a bright final chord), `defeat` (the Emberhold tune in minor, slow, pluck only). The day, night and boss songs each have three fight layers (kick pulse, shaker, bass ostinato) with `group: 'fight', off: true`. There are 6 stings: kill, fallen, nightfall, daybreak, tower and boss-down. A small note notation (`mel`, `chords`, `arp`, `ostinato`) is used. All tunes are original.
+  - `beds.js`: `BEDS`, one bed per place id (13) plus `night` (crickets and a far owl). Kilnreach is fire crackle, Mossvault leaves and chimes, the Causeway wind, Reedmarch and Silverrun frogs and water, and the Cinder Hollow a low rumble with bubbles; the rest mix these. A per-bed trim in dB comes from the loudness table.
+  - `events.js`: `SIM_SOUNDS` (sim events and rule events to sound ids or functions), `ANIM_SOUNDS` (anim cue names; `sfx` reads `data`), `FOOTSTEPS`, `soundFor(e, type, look)`.
+  - `index.js`: `createGameAudio(audio, { lookup, player, now, music, ambience })`.
+    - It answers `load`, `onSimEvent(e, type)`, `onAnimEvent(e)`, `ui`, `setMood`, `setPlace`, `setFight`, `setScreen(id, params)`, `stop`, and the new `update()` and `info()`.
+    - Music: `songFor(state)` picks menu, boss (in the Cinder Hollow), night, or the day theme of the place's side (neutral places use the player's side). Result gives victory of the player's side or defeat. Pause ducks the music and sfx buses.
+    - The fight layer turns on by itself on hero-on-hero damage that involves the player's team, and turns off after 5 s without one (`FIGHT_HOLD`). `setFight(true)` forces it on.
+    - Mix rule: the player's own sounds play at gain 1, other heroes at 0.7, the crowd at 0.42, and hero footsteps at 0.6 of that. Creep footsteps are silent. Far sounds go through the engine spatial (pan, gain, low-pass).
+    - A last hit by the player gives `coin`, a deny gives `deny`. An ultimate's cast start and a hero death play the hero's bark.
+    - Rule events: nightFall and dayBreak set the mood and play a sting; levelUp, itemBought and respawned play for the player only; heroKilled, structureDestroyed and the boss kills play stings.
+    - `simLookup(ctx)` answers the unit questions from an engine/sim context. `bakeEverything()` bakes all patches, instruments and grains.
+  - `measure.js` (browser only): renders each song, sting and bed through the real `createMusic` and `createAmbience` into an OfflineAudioContext. It drives their timers by suspending the render every 50 ms. Loudness follows ITU-R BS.1770-4: K-weighting as two biquads, 400 ms gated blocks, and absolute and relative gates. The sample peak is measured on the plain signal.
+  - `preview.html`: a listening page with a button for every song, sting, bed and sound, and a fight layer toggle.
+- How a player starts sound (for G8's `quiet.mjs` entry): the engine makes its AudioContext on the first `pointerdown`, `keydown` or `touchend` anywhere on the page. Any click or key on the title starts the menu song. The page goes silent when hidden, because engine/audio suspends the context.
+- Files:
+  - `public/hollow-crown/game/audio/`: index.js, sfx.js, songs.js, beds.js, events.js, measure.js, preview.html
+  - `qa/hollow-crown/`: sound.test.mjs, sound.e2e.mjs
+- Checks:
+  - `node qa/hollow-crown/sound.test.mjs`: 13 passed, 0 failed.
+    - The 152 patches are valid, each with max and bus. Every `sfx` id in the pose tables has a patch, and so do the named cues.
+    - Every non-passive ability and both hook events have a patch. Hits, tower shots, building fall, UI click and coin have patches.
+    - The 8 songs, their fight layers (off at start) and the 6 stings are valid. The 14 beds are valid.
+    - `songFor` gives the right song for each screen, mood, place and side.
+    - With fake music and ambience: the music state and beds follow the state, the fight layer turns on for hero fights and off after a quiet spell, own sounds are loudest, last hits give a coin, footsteps play for heroes only, and the contract holds on an empty audio object.
+  - `node qa/hollow-crown/sound.e2e.mjs` (headless Chromium, `--autoplay-policy=user-gesture-required`, server on 8765): 8/8 passed, 3 runs.
+    - No sound before a gesture: no AudioContext is made, even after `load()`, events and 30 sim ticks. `play` returns null and nothing plays. One click makes one context, and the menu song plays.
+    - The music state follows screen, mood and place: day-ember, day-ember (dusk), night, day-ember (dayBreak event), day-veil, night (nightFall event), boss, day-ember. The engine plays the same song, and the music bus and the kilnreach bed are not silent.
+    - Scripted hero fight in the real sim (Brannoc against Mirrow, with the player as Brannoc): a creep fight first does not turn the layer on. The hero fight turns it on (music RMS 0.124 to 0.125, against 0.096 after). When the heroes part, it turns off after the quiet spell.
+    - A 200-event burst of hits, casts and anim cues peaks at 29 voices (limit 32).
+    - A hidden page is suspended, its clock is frozen and nothing plays. A shown page resumes and the music comes back. The hidden page is simulated, as in audio.e2e.
+    - Loudness, offline: every song and sting peaks under -1 dBFS. The worst is day-ember with the fight layer, at -1.9 dBFS. The game songs measure -20.5 to -22.0 LUFS, and the fight layers add 1.2 to 3.4 LU. Every bed sits 11.5 to 12.0 LU under the song of its place (target 10 to 14). Rendering 18 songs and stings and 14 beds takes 4.2 to 4.9 s.
+    - Baking all 152 patches, 13 instruments and the bed grains takes 327 to 348 ms (limit 1.5 s). The first `load()` takes 298 to 349 ms.
+    - No console errors.
+  - Regression checks: `contracts.test.mjs` 6 passed; `contracts.e2e.mjs` 3 passed; `audio.test.mjs` 8 passed.
+  - The preview page was checked headless: it has 182 buttons, a click starts sound, and there are no errors.
+- Open issues:
+  - No person has listened. Taste, the tunes and the mix by ear are unchecked; use `game/audio/preview.html`.
+  - main.js does not wire game audio yet (GI); every check runs on a test page, not in the live match.
+  - The view's `animEvents` log drops the event `data`, so the `sfx` cue ids cannot reach `onAnimEvent` from it (see Requests).
+  - The beds are tuned against one seeded render. Live grains are random, so a live bed can drift by about 1 LU.
+  - Stings play over the song at full music bus level; there is no ducking under a sting.
+  - Real phone speakers and a real GPU or audio device were not tried.
+- Requests:
+  - GI:
+    - In main.js, make `const sound = createGameAudio(audio, { lookup: simLookup(ctx), player: () => playerId, now: () => ctx.tick / 30 })` and call `sound.load()` at boot.
+    - Feed it with `ctx.events.on('*', (e, t) => sound.onSimEvent(e, t))`. That listener gets the rule events too.
+    - Call `sound.update()` each frame.
+    - Call `sound.setScreen(id, { side })` on every flow change. Use `'match'` while playing, `pause` and `result` with `{ won, side }`.
+    - Call `sound.setMood(name)` from the mood state, and `sound.setPlace(placeId)` for the place under the camera.
+    - Map G5's settings volumes to `audio.setBus`. The base bus gains are music 0.7 and ambience 0.6, in `GAIN`.
+    - Wire `__hc.audio()` to also return `sound.info()`.
+    - Send anim events to `sound.onAnimEvent({ id, name, data, x, z })`. The view's animEvents log has no `data` today; please keep it, or call `onAnimEvent` where `scene.js` calls `note()` with the animator event (it has `data`). This is the only way the 52 `sfx` ids are heard.
+  - G5: call `sound.ui('click' | 'hover' | 'back' | 'confirm' | 'error' | 'open' | 'close' | 'pick' | 'skill' | 'ping')` from the screens and the HUD, or tell GI where the hooks are.
+  - G8: the `quiet.mjs` entry for `hollow-crown` can start sound with one click on the page (any pointerdown or keydown).
+
+## 2026-12-06 - G6 effects, round R1 (effects builder)
+- Made the effects package in `public/hollow-crown/game/fx/` (no libraries; data as in ARCHITECTURE 4.6):
+  - `player.js`: pooled effect player. It handles bursts, streams, held shapes, stepped lights, decals, shake, child effects, repeats, shots with `fan` and `length`, team-only parts and `solo` parts. In sim mode, shots come from sim `projectile` events. Particles are capped at 4000 (the view's own store counts) and fx lights at 160.
+  - `held.js`: a second particle store for shapes the pen redraws each frame (rings, domes, wings, rain). It writes the renderer's instance layout directly, with no age, speed or random numbers.
+  - `pen.js`, `draw.js`, `specs.js`: texel-snapped drawing (pixel, disc, ring, line, orb, diamond, sprite) and the shapes (flame ring, shell, panes, moth wings, root ring, sound ring, orbit shards, lava pool, slash, beam, streak).
+  - `abilities/`: all 24 abilities (Brannoc, Sela, Oriel, Mirrow, Gorrum, Wren), with windups, shots, hits, landings, toggles and traits.
+  - `common.js`: hero bolts (ember, veil), creep, camp and tower shots, each with a `:hit` effect; hits (warm, cool, stone, claw, building); level up, recall (4 s channel and arrival), respawn, Hold Fast shells, building stages; Cindermaw maul, spit and quake telegraphs, Cairnback slam; step dust and anim cues.
+  - `deaths.js`: deaths by kind (embers, spores, shards, hero, beast, moth, Mirefin, Cindermaw) and the collapse of buildings and Crownstones.
+  - `weather.js`: rain (3-pixel streaks, ripples on water; look after Pedro Medeiros, saint11.org pixel tutorials), mist, ash, night spores, wind. It sets `sink.weather = { id, wind, wet, fireScale }`.
+  - `life.js`: crows, fireflies, frogs, fish, moths, rabbits, glow beetles and chimney smoke. Critters flee from units; crows lift off when a tower is hit.
+  - `index.js`: `createFx(opts)` maps sim, rule and anim events to effects (`onSimEvent(data, type)`, `onAnimEvent`), and exposes `stores`, `update`, `weather`, `stats`.
+  - `viewer.html` and `viewer.js`: an effect viewer that boots the game page and wires fx in the way GI should (renderer and view hooks).
+- Files: `public/hollow-crown/game/fx/` (index.js, player.js, held.js, pen.js, draw.js, specs.js, common.js, deaths.js, weather.js, life.js, viewer.html, viewer.js, abilities/index.js, brannoc.js, sela.js, oriel.js, mirrow.js, gorrum.js, wren.js), `qa/hollow-crown/fx.e2e.mjs`, `games/hollow-crown/log/shots/g6/` (8 strips, ours and next to the reference, plus `strips.txt`).
+- Checks:
+  - `node qa/hollow-crown/fx.e2e.mjs` (server on 8765, headless Chromium in SwiftShader): 10 passed, 0 failed.
+    - 93 effects. Each spec is valid, each ends, and each glowing effect has a stepped light (3 or 4 steps); no unstepped lights.
+    - Sim and rule events map to effects; weather and all 8 kinds of life run.
+    - Eight locked strips recorded (Brannoc, Sela, Oriel, Mirrow, Gorrum, Wren, ember and veil bolts). Frames with light pools: 5/5, 7/7, 5/6, 6/7, 5/5, 5/5, 6/7, 6/7.
+    - No blended particle: 145 exact 1 px and 577 exact 2 px blocks, 0 blended.
+    - Fight scene: at most 4000 particles (fx and view together) and 64 lights. fx update CPU mean 1.84 ms, max 3.1 ms in SwiftShader. GPU time of the effects pass not measured (no timer query).
+    - No page errors.
+  - `ONLY=node node qa/hollow-crown/fx.e2e.mjs`: 6 passed, 0 failed.
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+- Open issues:
+  - fx CPU is about 1.8 ms per frame in SwiftShader under heavy spam; the budget is 0.4 ms CPU on a laptop. Not measured on real hardware.
+  - Effects pass GPU time not measured.
+  - The strips do not match the references closely yet; the critic should judge them. Seen by eye: the Brannoc furnace ring fills the cell and its flame tongues are small; the Oriel dome panes are faint; the ember bolt is smaller than the reference and has no trail ring on impact. The viewer's effect list also shows in test shots.
+  - The wet-ground band in rain and light in mist are not done.
+  - Stun, root and slow have no status events, so they have no effects.
+  - Rain streaks are drawn in world space, not screen space.
+- Requests:
+  - GI: make `createFx` in main.js with `others: [view.particles]`, `pos`, `heightAt`, `info(id)` (kind, team, faction, hero, ranged, structure, ability, target, hp, hpMax) and `structures(team)`. Add `fx.stores` to the particles of `drawEffects`. Call `fx.setCamera(frameInfo)` after `beginFrame`, and `fx.update(dt, sink, view)` each frame with the view data (rect, mood, placeAt, water, heightAt, perches, warm, smokers, units). Merge `sink.lights` and `sink.decals` into the view draw, and pass `sink.weather` to the renderer, foliage and fire lights. Feed `ctx.events.on('*', (e, t) => fx.onSimEvent(e, t))` and send anim events to `fx.onAnimEvent`. Call `fx.weather(id)` from pickWeather. `fx/viewer.js` shows all of this working.
+  - G3 and GI: emit `recall`, `recallEnd` and `recalled` events with x and z; nothing emits them yet. Status events (stun, root, slow) would let fx show them.
+  - E2: let the view accept extra particle stores, so the hooks in `viewer.js` are not needed.
+
+## 2026-12-06 G2c structure models, continued (round R1)
+- Date: 2026-12-06. Package: G2c. Role: structure model builder. Continues the G2c entry above after the researcher note `research/G2c-unblock.md`.
+- What was made:
+  - Height targets in the recipes, as step 6 of the note asks. The two Crownstones have `screenHeight: [85, 95]`. The Gates, fountains and shops have `screenHeight: null` (no target). The towers keep the kind band (55 to 70 px).
+  - `structures-models.e2e.mjs` reads a recipe's `screenHeight` before the kind band, and prints "no target" for null.
+  - No other model changed. The compare.mjs gap is in E4 files (`tools/model/compare.mjs`, `tools/model.js`), which G2c does not own.
+- Files:
+  - `public/hollow-crown/game/content/models/structures/` (`crownstone-*`, `gate-*`, `fountain-*`, `shop-*`: one field each)
+  - `qa/hollow-crown/structures-models.e2e.mjs`
+  - `games/hollow-crown/log/shots/g2c/` (rewritten by the check, 2.0 MB in all, no file over 1.5 MB)
+- Checks:
+  - `node qa/hollow-crown/structures-models.e2e.mjs`: 116 ok, 0 failed ("all passed"). Locked IoU 0.852 to 0.894 (the same numbers as before). Watches 66 and 68 px. Crownstones 90 and 90 px (target 85 to 95).
+  - `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - `node qa/hollow-crown/contracts.e2e.mjs`: 3 passed, 0 failed.
+  - `node qa/hollow-crown/mesh.test.mjs`: 22 passed, 0 failed.
+  - `node games/hollow-crown/tools/model/compare.mjs structures`: not run (E4 tool gap). It stops with `no recipe "structures"`. `compare.mjs watch-emberhold` stops the same way, because `game/content/models/index.json` does not exist. `compare.mjs proof` still passes, so the tool itself works. The same measures run in `structures-models.e2e.mjs` (numbers above).
+- Open issues:
+  - The named done-when `compare.mjs structures` cannot pass until E4 (or GI) does steps 1 to 5 of `research/G2c-unblock.md`.
+  - The Veilwood Watch, Keep, Gate, Spire and Bloomstone sheets are unlocked. Their IoU (0.50 to 0.76, and 0.13 for the dead Bloomstone stage) is reported only. The critic should judge them by eye.
+  - Five locked views pass with a thin margin (0.852 to 0.866): Emberhold Gate, Dew Basin, Seedtrader's Stump, Hearth Pool and Tinker's Wagon.
+  - The beam and the pod pulse are checked as data only, until GI draws the structures.
+- Requests:
+  - E4 (or GI if E4 is closed): do steps 1 to 6 of `research/G2c-unblock.md`: `heroes`, `units` and `structures` groups in `compare.mjs` from each `index.js`; one view reader for bare rects and `{ rect, ignore, keep, yaw, pitch, bg, tol }`; `keep` masks in `tools/model.js`; `ref.locked: false` from `/_refs/` with IoU reported only; `ref.stageViews`; and `recipe.screenHeight` over `SCREEN_HEIGHT[kind]` (null = no target). Check: `compare.mjs structures` matches the e2e IoU within 0.005 per view.
+  - Lead: until then, accept `structures-models.e2e.mjs` as the measure for the G2c IoU and height done-when, or rename that done-when.
+  - The GI, G6 and style-critic requests of the entry above still stand.

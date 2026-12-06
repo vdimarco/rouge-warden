@@ -53,6 +53,7 @@ export function make(o = {}) {
         { p: [[385, 190], [390, 150], [420, 135], [470, 130], [520, 128], [565, 138], [600, 160], [630, 175], [665, 205], [670, 290], [620, 290], [600, 240], [560, 230], [530, 290], [470, 290], [450, 270], [420, 270], [395, 200]] }] } },
   },
   kind: 'structure', displayHeight: 4.0,
+  screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
   materials: MATS,
   palette: VEIL_PALETTE,
   parts: [

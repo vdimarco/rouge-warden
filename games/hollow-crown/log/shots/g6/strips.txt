@@ -1,0 +1,9 @@
+Strips recorded by qa/hollow-crown/fx.e2e.mjs on clash-night at night. Top: locked reference. Bottom: ours, one reference-sized cell per frame, low-res pixels scaled by k.
+brannoc-furnace-drop: 5 frames, crop 102x121 low-res px x2, 5/5 frames with fx pools, unstepped 0
+sela-wickstorm: 7 frames, crop 146x157 low-res px x1, 7/7 frames with fx pools, unstepped 0
+oriel-prism-dome: 6 frames, crop 170x299 low-res px x1, 5/6 frames with fx pools, unstepped 0
+mirrow-lampsnuffer: 7 frames, crop 48x67 low-res px x3, 6/7 frames with fx pools, unstepped 0
+gorrum-elder-rising: 5 frames, crop 102x168 low-res px x2, 5/5 frames with fx pools, unstepped 0
+wren-grand-chord: 5 frames, crop 204x168 low-res px x1, 5/5 frames with fx pools, unstepped 0
+ember-bolt: 7 frames, crop 29x40 low-res px x5, 6/7 frames with fx pools, unstepped 0
+veil-bolt: 7 frames, crop 29x38 low-res px x5, 6/7 frames with fx pools, unstepped 0

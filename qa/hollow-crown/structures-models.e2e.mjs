@@ -21,7 +21,8 @@
 //      and `keep` (rects [x, y, w, h], ellipses { e: [cx, cy, rx, ry] } and polygons { p: [[x, y], ...] }, sheet
 //      px) limits it to the building where a light pool, paving or figures on the ground touch it.
 //   6. Game camera (50 deg, 14 px a tile, recipe display height): Watches, Keeps and Spires 55 to 70 px
-//      tall; Crownstones about 90 (81 to 99).
+//      tall; Crownstones about 90 (their recipe screenHeight, 85 to 95). A recipe screenHeight wins over the
+//      kind band; null means no target.
 //   7. Hearthstone pool: stepped rings counted along rays out from the plinth on a flat ground in our render
 //      of the Hearthstone light (game camera, raw bands): 4 steps, as the 4-step pool of emb-heart
 //      (LOCKED.md). The painted bands of emb-heart are counted the same way and reported (the image model
@@ -284,9 +285,11 @@ if (!process.env.NOBROWSER) {
         save(`${id}-game.png`, res.game);
         Object.assign(rows[id], { height: res.height, tris: res.tris });
         const k = kindOf(id);
-        if (TOWERS.includes(k)) check(res.height >= TOWER_BAND[0] && res.height <= TOWER_BAND[1], `${id}: game camera ${res.height} px tall (target ${TOWER_BAND.join(' to ')}), ${res.tris} triangles`);
-        else if (k === 'crownstone') check(res.height >= CROWN_BAND[0] && res.height <= CROWN_BAND[1], `${id}: game camera ${res.height} px tall (target about 90, ${CROWN_BAND.join(' to ')}), ${res.tris} triangles`);
-        else note(`${id}: game camera ${res.height} px tall, ${res.tris} triangles`);
+        // a recipe's own screenHeight [min, max] wins; null means no target (Gates, fountains, shops)
+        const own = RECIPES[id].screenHeight;
+        const band = Array.isArray(own) ? own : own === null ? null : TOWERS.includes(k) ? TOWER_BAND : k === 'crownstone' ? CROWN_BAND : null;
+        if (band) check(res.height >= band[0] && res.height <= band[1], `${id}: game camera ${res.height} px tall (target ${band.join(' to ')}${k === 'crownstone' ? ', about 90' : ''}), ${res.tris} triangles`);
+        else note(`${id}: game camera ${res.height} px tall (no target), ${res.tris} triangles`);
         if (ringRef) {
           save(`${id}-pool.png`, res.pool);
           const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];

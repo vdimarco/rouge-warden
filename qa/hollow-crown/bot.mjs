@@ -44,9 +44,32 @@ async function playMatch({ seed, difficulty, size }) {
   ctx.events.on('damaged', (e) => {
     if (!bossFought && rules.boss.id === e.target && heroOf.has(e.source)) bossFought = true;
   });
+  // A second stuck measure that new orders do not reset. The sim's own counter (the 'stuck' event)
+  // starts again on every order, and bots order every 2 s, so a hero could stand still for minutes
+  // and never pass 2 s. Here: every second, a unit that wants to move (move mode set, no cast, no
+  // scripted motion) and covered under 0.3 tiles adds a second; any real step clears it.
+  const KINDS = ['hero', 'creep', 'neutral'];
+  const still = { hero: { s: 0, at: '' }, creep: { s: 0, at: '' }, neutral: { s: 0, at: '' } };
+  const cap = f.x.length, acc = new Int32Array(cap), seen = new Int32Array(cap).fill(-1);
+  const px = new Float32Array(cap), pz = new Float32Array(cap);
+  const kindOf = (i) => (f.mask[i] & 4 ? 0 : f.mask[i] & 8 ? 1 : f.mask[i] & 16 ? 2 : -1);
+  function sampleStill() {
+    for (let k = 0; k < w.count; k++) {
+      const i = w.live[k], kd = kindOf(i);
+      if (kd < 0 || !(f.mask[i] & 1) || (f.mask[i] & 32)) continue;
+      const id = w.id(i);
+      const dx = f.x[i] - px[i], dz = f.z[i] - pz[i];
+      const wants = !f.dead[i] && f.moveMode[i] !== 0 && f.castPhase[i] === 0 && f.mvKind[i] === 0;
+      if (seen[i] !== id || !wants || dx * dx + dz * dz >= 0.09) acc[i] = 0;
+      else acc[i] += 30;
+      seen[i] = id; px[i] = f.x[i]; pz[i] = f.z[i];
+      const S = still[KINDS[kd]];
+      if (acc[i] > S.s) { S.s = acc[i]; S.at = `${ctx.kindList[f.kind[i]].name}@${f.x[i].toFixed(1)},${f.z[i].toFixed(1)} ${Math.floor(rules.time() / 60)}:${String(Math.floor(rules.time() % 60)).padStart(2, '0')}`; }
+    }
+  }
   const t0 = performance.now();
   const LIMIT = (C.ECONOMY.hardStop + 5) * 30;
-  while (rules.winner() < 0 && m.ticks < LIMIT) m.step();
+  while (rules.winner() < 0 && m.ticks < LIMIT) { m.step(); if (m.ticks % 30 === 0) sampleStill(); }
   const ms = performance.now() - t0;
   // buy order: every purchase is the next BUILDS entry or one of its parts (or a draught)
   const order = [];
@@ -64,7 +87,7 @@ async function playMatch({ seed, difficulty, size }) {
   const st = rules.state();
   return {
     seed, difficulty, picks: m.picks, winner: rules.winner(), reason: st.endReason, length: rules.time(),
-    kills, lost, tickMs: ms / m.ticks, thinkMs: m.thinkMs / m.ticks, ticks: m.ticks, stuckWorst, stuckUnit, stuckHero,
+    kills, lost, tickMs: ms / m.ticks, thinkMs: m.thinkMs / m.ticks, ticks: m.ticks, stuckWorst, stuckUnit, stuckHero, still,
     casts, order, bossFought, bossKills, firstTower,
     levels: st.heroes.map((h) => h.level), lastHits: st.heroes.map((h) => h.lastHits),
     goals: [m.bots[0].stats().goals, m.bots[1].stats().goals],
@@ -95,7 +118,8 @@ function line(r) {
   const d = Array.isArray(r.difficulty) ? r.difficulty.join('/') : r.difficulty;
   console.log(`  seed ${r.seed} [${d}] winner ${r.winner} (${r.reason}) at ${mmss(r.length)}; kills ${r.kills.join('-')}; structures lost ${r.lost.join('-')}; ` +
     `first tower ${r.firstTower < 0 ? '-' : mmss(r.firstTower)}; boss fought ${r.bossFought ? 'yes' : 'no'} (${r.bossKills} kills); ` +
-    `tick ${r.tickMs.toFixed(2)} ms, think ${r.thinkMs.toFixed(3)} ms; worst stuck ${(r.stuckWorst / 30).toFixed(1)} s ${r.stuckUnit}`);
+    `tick ${r.tickMs.toFixed(2)} ms, think ${r.thinkMs.toFixed(3)} ms; worst stuck event ${(r.stuckWorst / 30).toFixed(1)} s ${r.stuckUnit}; ` +
+    `standing still: ${['hero', 'creep', 'neutral'].map((k) => `${k} ${(r.still[k].s / 30).toFixed(0)} s ${r.still[k].at}`).join(', ')}`);
 }
 
 async function main() {
@@ -134,8 +158,16 @@ async function main() {
   const inWindow = res.filter((r) => r.reason === 'crownstone' && r.length >= 660 && r.length <= 960).length;
   const need = Math.ceil(matches * 0.8);
   check('matches end between 11:00 and 16:00', inWindow >= need, `${inWindow} of ${matches} (need ${need}); lengths ${res.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : '*')).join(' ')}`);
+  // Both measures must stay under 5 s: the sim's stuck event and standing still while ordered to move.
   const worst = res.reduce((a, r) => (r.stuckWorst > a.stuckWorst ? r : a), res[0]);
-  check('no unit stuck over 5 s', worst.stuckWorst <= STUCK_LIMIT, `worst ${(worst.stuckWorst / 30).toFixed(1)} s ${worst.stuckUnit} (seed ${worst.seed}); worst hero ${(Math.max(...res.map((r) => r.stuckHero)) / 30).toFixed(1)} s`);
+  const byKind = ['hero', 'creep', 'neutral'].map((k) => {
+    const r = res.reduce((a, b) => (b.still[k].s > a.still[k].s ? b : a), res[0]);
+    return { k, s: r.still[k].s, at: r.still[k].at, seed: r.seed };
+  });
+  const stillWorst = Math.max(...byKind.map((b) => b.s));
+  check('no unit stuck over 5 s', worst.stuckWorst <= STUCK_LIMIT && stillWorst <= STUCK_LIMIT,
+    `stuck event worst ${(worst.stuckWorst / 30).toFixed(1)} s ${worst.stuckUnit} (seed ${worst.seed}), hero ${(Math.max(...res.map((r) => r.stuckHero)) / 30).toFixed(1)} s; ` +
+    `standing still while moving: ${byKind.map((b) => `${b.k} ${(b.s / 30).toFixed(0)} s ${b.at} (seed ${b.seed})`).join('; ')}`);
   // casts per ability per hero appearance
   const appear = {}, total = {};
   for (const r of res) {

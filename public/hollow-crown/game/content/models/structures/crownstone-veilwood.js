@@ -48,6 +48,8 @@ export default {
     },
   },
   kind: 'structure', displayHeight: 6.7,
+  // game camera height target in px (about 90, BUILD_PLAN G2c); compare.mjs reads it once E4 adds recipe targets
+  screenHeight: [85, 95],
   materials: MATS,
   palette: VEIL_PALETTE,
   parts: [

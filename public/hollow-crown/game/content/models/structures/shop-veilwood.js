@@ -45,6 +45,7 @@ export function make(o = {}) {
       views: { threeQuarter: { rect: [25, 115, 460, 450] } },
     },
     kind: 'structure', displayHeight: 2.8,
+    screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
     materials: MATS,
     palette: VEIL_PALETTE,
     parts: [

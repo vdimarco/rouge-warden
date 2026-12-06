@@ -9,6 +9,9 @@
 //   { t, dur, at, y, light: { color, radius, intensity, steps, flicker, pulse }, fade }  stepped light pool
 //   { t, dur, at, decal: { shape, r, color, alpha, dotted, spread, width } }             ground decal
 //   { t, shake: [px, seconds] }  { t, play: 'other-id', at }  { t, every, count, parts }  (repeats)
+//   { t, shot: 'shot-id', fan: deg, length }  a free shot along the cast direction (fan: spread over repeats)
+// Parts with `solo: true` and `shot` parts run only without the sim (fx viewer, strips): in a match the
+// sim's own projectile and land events play those (createFx sets `sim: true`).
 // Anchors (`at`): 'origin' (source at play time), 'source' (follows the source unit), 'point' (cast point),
 // 'target' (follows the target, else the point), 'proj' (the shot in flight).
 // Values may be R(a, b, c): one per ability rank.
@@ -17,6 +20,7 @@ import { createParticles } from '../../engine/render/index.js';
 import { hex } from '../../engine/core/index.js';
 import { specOf } from './specs.js';
 import { createPen } from './pen.js';
+import { createHeld } from './held.js';
 
 export const R = (...v) => ({ rank: v });
 const rv = (v, rank) => (v && v.rank ? v.rank[Math.min(v.rank.length, Math.max(1, rank)) - 1] : v);
@@ -27,9 +31,9 @@ export const MAX_FX_LIGHTS = 160;
 // Expand repeats and sort parts; resolve spec names. -> normalized copy.
 export function normalize(def) {
   const parts = [];
-  const add = (p, t0) => {
-    if (p.every) { for (let k = 0; k < (p.count || 1); k++) for (const q of p.parts) add(q, t0 + (p.t || 0) + k * p.every); return; }
-    parts.push({ ...p, t: (p.t || 0) + t0, spec: p.emit ? specOf(p.emit) : null });
+  const add = (p, t0, k = 0, of = 1) => {
+    if (p.every) { const c = p.count || 1; for (let j = 0; j < c; j++) for (const q of p.parts) add(q, t0 + (p.t || 0) + j * p.every, j, c); return; }
+    parts.push({ ...p, t: (p.t || 0) + t0, spec: p.emit ? specOf(p.emit) : null, k, of });
   };
   for (const p of def.parts || []) add(p, 0);
   parts.sort((a, b) => a.t - b.t);
@@ -47,14 +51,15 @@ export function createPlayer(FX, opts = {}) {
   const rng = opts.rng && opts.rng.float ? opts.rng : null;
   const rnd = rng ? () => rng.float() : (() => { let s = (opts.seed ?? 99) >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); })();
   const flying = opts.particles || createParticles({ rng: rng || undefined, seed: 11 });
-  const held = opts.held || createParticles({ seed: 13 });
+  const held = opts.held || createHeld();
   const maxParticles = opts.maxParticles ?? MAX_PARTICLES;
   const maxLights = opts.maxLights ?? MAX_FX_LIGHTS;
-  const extra = opts.stores || []; // other stores that count against the cap (weather, life)
+  const extra = opts.others || []; // other stores that count against the cap (the view's own)
   const total = () => { let n = flying.count + held.count; for (let k = 0; k < extra.length; k++) n += extra[k].count; return n; };
   const left = () => maxParticles - total();
   const pen = createPen(held, { budget: left, limit: opts.heldLimit ?? 2400 });
   const reduced = !!opts.reducedMotion;
+  const simMode = !!opts.sim;             // true in a match: shots and landings come from sim events
   const posFn = opts.pos || null;          // (id, out[3]) -> true when the unit or shot exists
   const heightAt = opts.heightAt || (() => 0);
   const defs = new Map();
@@ -191,11 +196,14 @@ export function createPlayer(FX, opts = {}) {
 
   let shakeFn = null;
   function runPart(I, k, p, dt, sink) {
+    if (p.team !== undefined && p.team !== I.team) return; // a part for one team's colors only
     const dur = p.dur !== undefined ? rv(p.dur, I.rank) : undefined;
     const t0 = p.t;
     if (dur === undefined) { // one shot
       if (I.fired[k] || I.t < t0 || t0 > I.stopAt) return;
       I.fired[k] = true;
+      if ((p.solo || p.shot) && simMode) return;
+      if (p.shot) { fireShot(I, p); return; }
       if (p.emit) emitPart(I, p, Math.round(rv(p.n, I.rank) * Math.sqrt(I.scale)) || 1);
       if (p.shake && !reduced && sink && sink.shake) sink.shake(p.shake[0], p.shake[1]);
       if (p.play) {
@@ -225,6 +233,17 @@ export function createPlayer(FX, opts = {}) {
     if (p.decal) pushDecal(sink, tmpAt[0], tmpAt[1], tmpAt[2], p.decal, u, I);
   }
 
+  // A free shot from the source along the cast direction, turned by its place in a fan.
+  function fireShot(I, p) {
+    anchor(I, 'source', 0);
+    const fan = (p.fan || 0) * Math.PI / 180;
+    const a = Math.atan2(I.dz, I.dx) + (p.of > 1 ? -fan / 2 + fan * (p.k / (p.of - 1)) : 0) + (fan ? (rnd() - 0.5) * fan / (p.of * 2 + 2) : 0);
+    const len = p.length || Math.hypot(I.px - I.ox, I.pz - I.oz) || 8;
+    const x = tmpAt[0], z = tmpAt[2];
+    play(p.shot, { fromX: x, fromZ: z, x: x + Math.cos(a) * len, z: z + Math.sin(a) * len, tx: x + Math.cos(a) * len, tz: z + Math.sin(a) * len,
+      team: I.team, rank: I.rank, source: I.src });
+  }
+
   function flyStep(I, dt) {
     const d = I.def;
     if (I.proj >= 0) { // follow the sim shot
@@ -247,8 +266,9 @@ export function createPlayer(FX, opts = {}) {
     return false;
   }
 
-  function update(dt, sink) {
-    pen.begin();
+  // keepPen: the caller already cleared the held store this frame (createFx shares the pen).
+  function update(dt, sink, keepPen = false) {
+    if (!keepPen) pen.begin();
     lightN = 0; decalN = 0;
     shakeFn = sink && sink.shake;
     for (let k = 0; k < insts.length; k++) {
@@ -282,6 +302,7 @@ export function createPlayer(FX, opts = {}) {
     stop(h) { const I = find(h); if (I) I.stopAt = Math.min(I.stopAt, I.t); return !!I; },
     stopWhere(fn) { for (const I of insts) if (fn(I)) I.stopAt = Math.min(I.stopAt, I.t); },
     // End a shot instance that follows sim shot `projId`; -> the instance (for its impact) or null.
+    findShot(projId) { for (const I of insts) if (I.proj === projId && !I.done) return I; return null; },
     endShot(projId) { for (const I of insts) if (I.proj === projId && !I.done) { I.done = true; I.stopAt = I.t; return I; } return null; },
     update,
     clear() { for (const I of insts) free.push(I); insts.length = 0; flying.update(1e9); held.clear(); },

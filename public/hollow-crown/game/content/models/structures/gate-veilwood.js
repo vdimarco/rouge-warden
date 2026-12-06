@@ -43,6 +43,7 @@ export default {
     views: { threeQuarter: { rect: [370, 65, 320, 375], keep: [[370, 65, 320, 225], { p: [[372, 290], [480, 290], [600, 345], [690, 365], [690, 432], [600, 436], [530, 402], [430, 368], [372, 335]] }] } },
   },
   kind: 'structure', displayHeight: 5.2,
+  screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
   // the lane opening, centred on x = 0, through the whole depth (checked by the test)
   passage: { w: 3.1, h: 2.6 },
   materials: MATS,

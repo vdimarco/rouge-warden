@@ -51,6 +51,8 @@ export default {
     pool: { file: 'structures/emb-heart.webp', c: [513, 383], bg: [35, 36, 61], rays: [[1, 0, 165], [-1, 0, 165], [1, 0.3, 165], [-1, 0.3, 165], [1, -0.25, 165], [-1, -0.25, 165], [0, 1, 80]], ours: 3.7 },
   },
   kind: 'structure', displayHeight: 6.2,
+  // game camera height target in px (about 90, BUILD_PLAN G2c); compare.mjs reads it once E4 adds recipe targets
+  screenHeight: [85, 95],
   materials: MATS,
   palette: EMBER_PALETTE,
   parts: [

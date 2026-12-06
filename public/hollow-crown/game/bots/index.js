@@ -21,6 +21,10 @@ export { KITS } from './kits.js';
 
 const TEAM_EVERY = 30; // ticks: team layer at 1 Hz
 const TPS = 30;
+const BOSS_TTK = 45; // seconds: go for the boss only when the estimated kill is faster (enrage at 60)
+const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
+const BOSS_DPS = 120; // damage a second the boss does to a team in its crater (bite 60, spit about 60)
+const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
 
 // Lane roles in pick order: hero ids by fit.
 const FIT = {
@@ -47,8 +51,8 @@ export function createBots(ctx, content, opts = {}) {
   const known = new Set();
   const infoCache = new Map();
   let infoTick = -1, lastTeam = -1;
-  const TS = [0, 1].map((t) => ({ team: t, goal: 'farm', pushLane: -1, bossAbort: -1, bossFrom: 0, stage: null, front: [], next: [], ownTowers: [], holdAt: -1 }));
-  const stats = { thinkTicks: 0, commands: 0, goals: { farm: 0, push: 0, defend: 0, boss: 0, gank: 0 } };
+  const TS = [0, 1].map((t) => ({ team: t, goal: 'farm', pushLane: -1, bossAbort: -1, bossFrom: 0, bossHit: -1, bossDmg: 0, bossGo: false, defendId: -1, defendUntil: 0, stage: null, front: [], next: [], ownTowers: [], holdAt: -1 }));
+  const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, gank: 0 } };
 
   // ---------- env for the hero brains ----------
   const env = {
@@ -78,7 +82,7 @@ export function createBots(ctx, content, opts = {}) {
     },
     home: (team) => homeOf(team),
     night: () => (rules && rules.cycleInfo ? rules.cycleInfo(rules.time()).night : false),
-    stand, campOf, boss: () => (rules ? rules.boss && { alive: w.alive(rules.boss.id) && !f.dead[w.idx(rules.boss.id)], id: rules.boss.id, x: rules.boss.x, z: rules.boss.z } : null),
+    stand, campOf, boss: () => (rules ? rules.boss && { alive: w.alive(rules.boss.id) && !f.dead[w.idx(rules.boss.id)], id: rules.boss.id, x: rules.boss.x, z: rules.boss.z, r: rules.boss.r } : null),
     ownTowers: (team) => TS[team].ownTowers,
   };
   const homes = [[8, 120], [120, 8]];
@@ -91,6 +95,20 @@ export function createBots(ctx, content, opts = {}) {
   }
   if (rules) { homeOf(0); homeOf(1); }
 
+  // Our heroes' damage to the boss, for the boss clock and the kill projection.
+  if (ctx.events && ctx.events.on) {
+    ctx.events.on('damaged', (e) => {
+      if (!rules || !rules.boss || e.target !== rules.boss.id) return;
+      const b = botById.get(e.source);
+      if (!b) return;
+      const T = TS[b.team];
+      if (T.goal !== 'boss') return;
+      if (T.bossHit < 0) T.bossHit = ctx.tick;
+      T.bossDmg += e.amount;
+    });
+  }
+  const botById = new Map();
+
   // ---------- heroes ----------
   function refreshHeroes() {
     const list = rules && rules.heroes ? rules.heroes : scanHeroes();
@@ -99,7 +117,8 @@ export function createBots(ctx, content, opts = {}) {
       if (known.has(rec.id)) continue;
       known.add(rec.id);
       if (skip.has(rec.id) || (onlyTeam >= 0 && rec.team !== onlyTeam)) continue;
-      bots.push(createHeroBot(env, rec, bots.length));
+      const b = createHeroBot(env, rec, bots.length);
+      bots.push(b); botById.set(rec.id, b);
       added = true;
     }
     if (added) assignLanes();
@@ -181,19 +200,48 @@ export function createBots(ctx, content, opts = {}) {
     // farming: just behind the clash for last hits; pushing: into the enemy wave to clear it
     let p = push ? clash + 2 : clash - (range > 2 ? range * 0.75 : 1);
     const nx = T.next[k];
+    // Backdoor rule (BIBLE 7): without our creeps near it a building takes 30% damage and heals 30 HP
+    // a second, so heroes alone cannot take it. Siege only with our wave at it, as Dota bots push with
+    // the creep wave (research/G4-unblock.md 2). The Crownstone stops healing once the spires fall.
+    const guarded = nx && C.STRUCTURES[nx.type] && C.STRUCTURES[nx.type].backdoor;
+    const wave = nx ? waveAt(nx, team) : 0;
     if (nx && nx.tower) {
       const safe = nx.p - (f.range[nx.idx] + 2.5);
-      const creepsOn = own >= nx.p - 8;
+      const creepsOn = guarded ? wave >= 2 : own >= nx.p - 8;
       if (p > safe && !creepsOn) p = safe;
       if (push && creepsOn && !nx.prot) SPOT.attack = nx.id;
-    } else if (nx && push && !nx.prot && (own >= nx.p - 9 || nx.type === 'crownstone')) SPOT.attack = nx.id;
-    // without our creeps at it a building takes 30% damage and heals (backdoor rule): wait for the wave.
-    // The Crownstone stops healing once the spires fall, so hit it anyway.
+    } else if (nx && push && !nx.prot && (guarded ? wave >= 1 || nx.type === 'crownstone' : own >= nx.p - 9)) SPOT.attack = nx.id;
     else if (nx && push && !nx.tower && p > nx.p - 10) p = nx.p - 10;
     const pt = lanes.pointAt(k, lanes.fromProgress(k, team, Math.max(4, p)));
     SPOT.x = pt[0]; SPOT.z = pt[1];
+    clearOfBuildings(SPOT);
     return SPOT;
   }
+  // Lane points run through the buildings. A hero sent to a spot inside a building's body walks into
+  // it and is pushed back every tick, so move the spot just outside the body.
+  function clearOfBuildings(P) {
+    if (!rules || !rules.structures) return;
+    for (const s of rules.structures) {
+      if (!s.alive) continue;
+      const R = f.radius[w.idx(s.id)] + 1.2, dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz);
+      if (d >= R) continue;
+      const k = d > 1e-3 ? R / d : 0;
+      P.x = k ? s.x + dx * k : s.x + R; P.z = k ? s.z + dz * k : s.z;
+    }
+  }
+  // Our live creeps within the backdoor range of building s (cached per team layer pass).
+  const waveQ = new Int32Array(64);
+  function waveAt(s, team) {
+    const key = s.id * 2 + team;
+    if (waveCache.has(key)) return waveCache.get(key);
+    const r = (C.ECONOMY && C.ECONOMY.structures ? C.ECONOMY.structures.backdoorRange : 10) - 0.5;
+    const n = ctx.ensureHash().queryCircle(s.x, s.z, r, MASK.CREEP, waveQ);
+    let c = 0;
+    for (let q = 0; q < n; q++) if (f.team[waveQ[q]] === team && !f.dead[waveQ[q]]) c++;
+    waveCache.set(key, c);
+    return c;
+  }
+  const waveCache = new Map();
   function outerTower(team, k) {
     let best = 8;
     if (!rules || !rules.structures) return best;
@@ -216,6 +264,15 @@ export function createBots(ctx, content, opts = {}) {
       if (d < bd) { bd = d; best = [x, z]; }
     }
     return best || [B.x, B.z];
+  }
+
+  // Seconds the heroes in list need to kill the boss: attack damage after its armor, plus a share
+  // for abilities, against its health now. Heroes measured 95 to 110 damage a second at levels 6 and 7
+  // in bot runs (4 to 5 heroes on the boss); BOSS_SPELLS is set so the estimate matches that.
+  function bossTimeToKill(list, bi) {
+    let dps = 0;
+    for (const b of list) { const i = w.idx(b.id); dps += f.damage[i] / (f.atkInterval[i] || 1) * f.armorMul[bi] * BOSS_SPELLS; }
+    return dps > 0 ? f.hp[bi] / dps : Infinity;
   }
 
   // ---------- camps and the boss ----------
@@ -266,7 +323,9 @@ export function createBots(ctx, content, opts = {}) {
         const i = w.idx(s.id);
         const base = s.lane < 0 ? 2 : 1;
         const threat = (heroes * 2 + creeps * 0.5) * base * (rules.isProtected(s.id) ? 0.3 : 1);
-        if (heroes > 0 && threat >= 3 && threat > threatBest) { threatBest = threat; defend = { s, heroes, x: s.x, z: s.z, i }; }
+        // keep a defence going for a while once called, so the team does not flip every second
+        const held = T.defendId === s.id && ctx.tick < T.defendUntil && threat >= 1.5;
+        if (heroes > 0 && (threat >= 3 || held) && threat + (held ? 2 : 0) > threatBest) { threatBest = threat + (held ? 2 : 0); defend = { s, heroes, x: s.x, z: s.z, i }; }
         // Hold Fast: a hurt building under heroes
         if (knobs.holdFast && heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35 && !rules.isProtected(s.id) && rules.holdFast) {
           if (rules.holdFast(team).ok) T.holdAt = ctx.tick;
@@ -274,21 +333,66 @@ export function createBots(ctx, content, opts = {}) {
       }
     }
 
-    // the boss: a grouped team, ahead or even, no enemy seen at the lair
+    if (defend && defend.s.id !== T.defendId) { T.defendId = defend.s.id; T.defendUntil = ctx.tick + 8 * TPS; }
+    if (!defend) T.defendId = -1;
+
+    // the boss: a grouped team that can kill it before it enrages (BIBLE 6: enrage after 60 s).
+    // Desire from a time-to-kill estimate, as Dota bots weigh Roshan by team power (Valve Developer
+    // Community, "Dota Bot Scripting"; research/G4-unblock.md 3).
+    // a building we are about to take: finish it before anything else (it heals 30 HP a second)
+    let finishLane = -1;
+    if (lanes) {
+      for (let k = 0; k < lanes.count; k++) {
+        const nx = T.next[k];
+        if (!nx || nx.prot) continue;
+        const i = nx.idx;
+        if (f.hp[i] > f.hpMax[i] * 0.55) continue;
+        let near = 0;
+        for (const b of alive) if (Math.hypot(f.x[w.idx(b.id)] - nx.x, f.z[w.idx(b.id)] - nx.z) < 15) near++;
+        if (near >= 2) { finishLane = k; break; }
+      }
+    }
     let boss = null;
     const B = env.boss();
-    if (knobs.boss && B && B.alive && t >= 420 && (t < 660 || T.goal === 'boss') && !defend && ctx.tick > T.bossAbort) {
-      const hpNow = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)], 0) / Math.max(1, alive.length);
-      const ready = alive.length >= Math.min(4, mine.length) && (avgLvl >= 5 || t >= 540) && hpNow > 0.6;
+    if (knobs.boss && B && B.alive && t >= 420 && !defend && finishLane < 0 && ctx.tick > T.bossAbort) {
+      const bi = w.idx(B.id);
+      const hpAvg = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)], 0) / Math.max(1, alive.length);
+      const ttk = bossTimeToKill(alive, bi);
+      // Safe to start: the other team cannot contest it. Two of them dead, one dead with four of us
+      // up, or three of them seen far from the lair. Both teams run this code, and without it they
+      // met at the lair at the same moment and fought there instead.
+      let seenFar = 0, seenNear = 0;
+      for (const r of enemyRecs) {
+        const j = w.idx(r.id);
+        if (f.dead[j] || !canSeeTeam(team, r.id)) continue;
+        const d = Math.hypot(f.x[j] - B.x, f.z[j] - B.z);
+        if (d > 35) seenFar++; else if (d < 16) seenNear++;
+      }
+      const safe = seenNear === 0 && (enemyDead >= 2 || (enemyDead >= 1 && alive.length >= 4) || seenFar + enemyDead >= 3);
+      const hpMin = alive.reduce((a, b) => Math.min(a, f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)]), 1);
+      // and live through it: the health we have above 40% must outlast the boss's damage until the kill
+      const spare = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] - f.hpMax[w.idx(b.id)] * 0.4, 0);
+      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.7 && hpMin > 0.5 && ttk < BOSS_TTK && (!XP.surv || spare > ttk * BOSS_DPS) && safe;
       if (ready || T.goal === 'boss') {
         const stage = T.stage || (T.stage = bossStage(B, homeOf(team)));
         const gathered = alive.filter((b) => Math.hypot(f.x[w.idx(b.id)] - stage[0], f.z[w.idx(b.id)] - stage[1]) < 9 || Math.hypot(f.x[w.idx(b.id)] - B.x, f.z[w.idx(b.id)] - B.z) < 8).length;
-        const hpAvg = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)], 0) / Math.max(1, alive.length);
-        if (T.goal !== 'boss') T.bossFrom = ctx.tick;
-        // give up when hurt, too few, or after 60 s without the kill (try again in 4 minutes)
-        const long = ctx.tick - T.bossFrom > 60 * TPS;
-        if (T.goal === 'boss' && (alive.length < 3 || hpAvg < 0.35 || long)) { T.bossAbort = ctx.tick + (long ? 240 : 45) * TPS; T.goal = 'farm'; }
-        else boss = { kind: 'boss', stage, go: gathered >= Math.min(4, alive.length) || (T.goal === 'boss' && T.bossGo) };
+        if (T.goal !== 'boss') { T.bossFrom = ctx.tick; T.bossGo = false; T.bossHit = -1; T.bossDmg = 0; }
+        // the fight clock starts at our first hit (onDamaged): walking and gathering do not count
+        const fightS = T.bossHit < 0 ? 0 : (ctx.tick - T.bossHit) / TPS;
+        // after 10 s of hitting, project the kill from the damage we actually did
+        let hopeless = false;
+        if (fightS >= 10) {
+          const rate = T.bossDmg / fightS;
+          hopeless = rate <= 0 || fightS + f.hp[bi] / rate > 58;
+        }
+        const slow = T.bossHit < 0 && ctx.tick - T.bossFrom > 40 * TPS; // never got going
+        const contested = T.bossHit < 0 && seenNear >= 2; // they came: fight them, not the boss
+        if (T.goal === 'boss' && (alive.length < 3 || (hpAvg < 0.35 && f.hp[bi] > f.hpMax[bi] * 0.35) || hopeless || slow || contested || fightS > 70)) {
+          T.bossAbort = ctx.tick + (hopeless || fightS > 70 ? 150 : contested ? 20 : 45) * TPS; T.goal = 'farm';
+          stats.bossQuit++;
+          const why = alive.length < 3 ? 'few' : hpAvg < 0.35 ? 'hurt' : hopeless ? 'slow kill' : contested ? 'contested' : slow ? 'no start' : 'long';
+          if (stats.bossTries.length < 40) stats.bossTries.push({ team, from: T.bossFrom / TPS, hit: T.bossHit < 0 ? -1 : T.bossHit / TPS, hpLeft: f.hp[bi] / f.hpMax[bi], why });
+        } else boss = { kind: 'boss', stage, go: gathered >= Math.min(4, alive.length) || (T.goal === 'boss' && T.bossGo) };
         if (boss) T.bossGo = boss.go;
       }
     }
@@ -296,7 +400,7 @@ export function createBots(ctx, content, opts = {}) {
     // push: late game, or two enemy heroes down, or the Ember
     let push = -1;
     if (lanes && !boss) {
-      const late = knobs.group && t >= 360;
+      const late = knobs.group && !XP.noLate && t >= (XP.pushT || 360);
       // an edge: two more of us standing, or two of them dead
       const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2;
       if (late || edge || (knobs.group && t >= 300 && avgLvl >= 8)) {
@@ -313,6 +417,7 @@ export function createBots(ctx, content, opts = {}) {
         push = best;
       }
     }
+    if (finishLane >= 0 && !boss) push = finishLane;
     T.pushLane = push;
     T.goal = defend ? 'defend' : boss ? 'boss' : push >= 0 ? 'push' : 'farm';
     stats.goals[T.goal]++;
@@ -331,7 +436,7 @@ export function createBots(ctx, content, opts = {}) {
     for (const b of alive) {
       if (b.task) continue;
       if (boss) { b.task = boss; continue; }
-      if (push >= 0 && (b.role === 'lane' || t >= 600)) { b.task = { kind: 'push', lane: push }; continue; }
+      if (push >= 0 && (b.role === 'lane' || t >= 420)) { b.task = { kind: 'push', lane: push }; continue; }
       if (b.role === 'jungle' && t < 600) {
         const k = pickCamp(b, team);
         if (k >= 0) { b.task = { kind: 'jungle', camp: k }; continue; }
@@ -363,6 +468,7 @@ export function createBots(ctx, content, opts = {}) {
   // ---------- the tick ----------
   function think(tick) {
     out.length = 0;
+    waveCache.clear();
     refreshHeroes();
     if (!bots.length) return out;
     stats.thinkTicks++;

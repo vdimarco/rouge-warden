@@ -14,6 +14,7 @@ export const SELA_FX = {
     shot: 'sela.q:bolt',
     parts: [
       { t: 0, emit: 'spark', n: 6, at: 'origin', y: 1.0, dir: 'fwd' },
+      { t: 0, dur: 0.15, at: 'origin', light: { color: GOLD, radius: 1.4, intensity: 1, steps: 3, y: 1 }, fade: 0.8 },
       { t: 0, shot: 'sela.q:bolt', length: 10 },
     ],
   },

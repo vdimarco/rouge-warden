@@ -21,6 +21,7 @@ export default {
       [632, 328], [618, 300], [618, 245], [635, 205], [655, 197], [682, 190], [700, 166], [714, 176], [722, 185], [760, 152]] }] } },
     bg: '#25293c', px: 3, pitch: 28, yaw: -46 },
   kind: 'structure', displayHeight: 5.2,
+  screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
   materials: MATS,
   palette: EMBER_PALETTE,
   // the lane opening (model units), checked to be clear front to back

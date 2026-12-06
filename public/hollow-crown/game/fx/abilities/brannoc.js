@@ -64,6 +64,7 @@ export const BRANNOC_FX = {
       { t: 0, dur: 0.6, at: 'point', decal: { shape: 'circle', r: 3.5, color: '#9c4a2f', alpha: 0.25, grow: [0.2, 1] } },
       { t: 0, dur: 0.6, emit: 'trailEmber', rate: 60, at: 'source', y: 1.2, dir: 'up' },
       { t: 0, dur: 0.6, at: 'source', light: { color: KILN, radius: 2.4, intensity: 1.2, steps: 3, y: 1.2 }, fade: 0 },
+      { t: 0.6, play: 'brannoc.r:land', at: 'point', solo: true }, // in a match the sim `land` event plays it
       // the falling ember seen in the strip's first frame
       { t: 0.3, dur: 0.3, at: 'point', draw: (pen, x, y, z, u, I) => {
         const k = 1 - u, hx = x + 2.4 * k, hy = y + 0.4 + 4.2 * k;

@@ -10,7 +10,7 @@ const DOME_T = R(4, 5, 6);
 export const ORIEL_FX = {
   // Q Lens Beam: 0.5 s focus on the bead (windup, from castStart), then a beam 9 long.
   'oriel.q:windup': {
-    id: 'oriel.q:windup',
+    id: 'oriel.q:windup', windup: true,
     parts: [
       { t: 0, dur: 0.5, emit: 'gold', rate: 30, at: 'source', y: 1.6, ring: 0.8, dir: 'up' },
       { t: 0, dur: 0.5, at: 'source', y: 1.5, draw: (pen, x, y, z, u) => pen.orb(x + 0.3, y, z, u < 0.5 ? 1 : 2, [WHITE, AMBER, '#e8a15a'], null) },
@@ -41,7 +41,8 @@ export const ORIEL_FX = {
   // E Molten Bead: an arcing glob of hot glass; roots enemies in radius 1.5.
   'oriel.e': {
     id: 'oriel.e', shot: 'oriel.e:bolt',
-    parts: [{ t: 0, emit: 'gold', n: 6, at: 'origin', y: 1.4 }, { t: 0, shot: 'oriel.e:bolt' }],
+    parts: [{ t: 0, emit: 'gold', n: 6, at: 'origin', y: 1.4 }, { t: 0, shot: 'oriel.e:bolt' },
+      { t: 0, dur: 0.15, at: 'origin', light: { color: AMBER, radius: 1.4, intensity: 1, steps: 3, y: 1.4 }, fade: 0.8 }],
   },
   'oriel.e:bolt': {
     id: 'oriel.e:bolt', projectile: true, speed: 16, arc: 2.2, y: 1.2, impact: 'oriel.e:hit',

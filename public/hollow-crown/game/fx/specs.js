@@ -52,11 +52,15 @@ export const SPECS = {
   ash: S([1, 1], 3.2, 0.25, 0.12, 0.3, ['#979779', '#5d605c', '#48464c'], 'cut'),
   ashEmber: S([1, 1], 2.6, 0.25, -0.1, 0.3, ['#ffb02e', '#ff6a1f', '#a8301a'], 'add'),
   sporeDrift: S([1, 1], 4, 0.18, -0.04, 0.2, ['#b07aff', '#5ff2e0', '#3d818c'], 'add'),
-  windDust: S([1, 1], 1.2, 0.2, 0, 0, ['#bdb6a8', '#8e8a86'], 'cut'),
+  windDust: S([1, 1], 1.0, 3.2, 0, 0, ['#bdb6a8', '#8e8a86'], 'cut'),
   splash: S([1, 1], 0.35, 1.6, 7, 0.5, ['#e8fbff', '#a8e0e8', '#5fa8c0'], 'cut'),
   lava: S([1, 2], 0.6, 1.8, 5, 0.6, ['#fff1c9', '#ffb02e', '#ff6a1f', '#a8301a'], 'add'),
   water: S([1, 1], 0.4, 1.2, 6, 0.6, ['#e8fbff', '#a8e0e8', '#5fa8c0'], 'cut'),
   gold: S([1, 1], 0.9, 2.4, -1.8, 1.4, ['#fff1c9', '#ffd27a', '#e8a15a'], 'add'),
+  bleed: S([1, 1], 0.5, 0.6, 5, 1, ['#a3242e', '#7a1f24'], 'cut'),
+  scale: S([1, 1], 0.8, 2.6, 8, 0.5, ['#e8fbff', '#bdb6a8', '#8a8f96'], 'cut'),
+  dustLilac: S([1, 2], 1.2, 1.0, -0.2, 1.6, ['#e8e0d0', '#8d74b8', '#6a4a9a'], 'cut'),
+  steam: S([1, 2], 1.6, 0.35, -0.6, 0.8, ['#e8e0d0', '#bdb6a8', '#8e8a86'], 'cut'),
 };
 
 // Spec by name or the spec itself.

@@ -14,9 +14,8 @@ export function hash2(a, b) {
   return (h >>> 0) / 4294967296;
 }
 
+// store: a held store (held.js) with put(x, y, z, color, glow, size) and clear().
 export function createPen(store, opts = {}) {
-  const cache = new Map();
-  const at = [0, 0, 0];
   const pen = {
     store,
     tw: 1 / 14,
@@ -25,38 +24,44 @@ export function createPen(store, opts = {}) {
     count: 0,
     skipped: 0,
     budget: opts.budget || null, // () -> how many more particles may be made in all stores
-    begin() { store.clear(); pen.count = 0; pen.skipped = 0; },
+    room: 0, // pixels left this frame: the held limit, or less when the particle cap is near
+    begin() { store.clear(); pen.count = 0; pen.skipped = 0; pen.room = pen.limit; if (pen.budget) pen.room = Math.min(pen.room, pen.budget()); },
     setTexel(tw) { if (tw > 0) { pen.tw = tw; pen.tv = tw / Math.cos(50 * Math.PI / 180); } },
-    spec(color, add, size) {
-      let a = cache.get(color);
-      if (!a) { a = new Array(8).fill(null); cache.set(color, a); }
-      const k = (add ? 4 : 0) + Math.min(3, Math.max(0, (size | 0) - 1));
-      return a[k] || (a[k] = { size: [k % 4 + 1, k % 4 + 1], life: 1e9, speed: 0, gravity: 0, drag: 0, colors: [color], blend: add ? 'add' : 'cut' });
-    },
     // One pixel (or a size x size block) at a world point.
     px(x, y, z, color, add = false, size = 1) {
-      if (pen.count >= pen.limit || (pen.budget && pen.budget() <= 0)) { pen.skipped++; return; }
-      at[0] = x; at[1] = y; at[2] = z;
-      store.emit(pen.spec(color, add, size), 1, at, null);
+      if (pen.count >= pen.room) { pen.skipped++; return; }
+      store.put(x, y, z, color, add, size);
       pen.count++;
     },
     // Billboard pixel: dx texels right, dy texels up from a world point.
     bb(x, y, z, dx, dy, color, add = false, size = 1) { pen.px(x + dx * pen.tw, y + dy * pen.tv, z, color, add, size); },
     // Ground ring (an ellipse on screen). colors: one hex or a function(angle, k) -> hex or null.
     // o: { from, to (angle span), dotted (gap every n samples), jag (radial noise in texels), seed, y(angle) }.
+    // Samples step under one texel; the angle steps by rotation (no sin and cos per sample), and a
+    // sample on the same screen texel as the one before is skipped (keyed x / tw and the screen row
+    // z sin 50 - y cos 50 over tw).
     ring(cx, cy, cz, r, color, add = false, o = null) {
       if (r <= 0) return;
-      const step = pen.tw * 0.8, n = Math.max(8, Math.ceil(TAU * r / step));
+      const n = Math.max(8, Math.ceil(TAU * r / (pen.tw * 0.8)));
       const a0 = o && o.from !== undefined ? o.from : 0, a1 = o && o.to !== undefined ? o.to : TAU;
       const m = Math.max(1, Math.ceil(n * (a1 - a0) / TAU));
+      const dotted = o && o.dotted ? o.dotted : 0, half = Math.max(1, dotted >> 1), jag = o && o.jag ? o.jag : 0;
+      const yf = o && o.y ? o.y : null, fn = typeof color === 'function', seed = o ? o.seed | 0 : 0;
+      const da = (a1 - a0) / m, cd = Math.cos(da), sd = Math.sin(da), itw = 1 / pen.tw;
+      let ca = Math.cos(a0), sa = Math.sin(a0), last = NaN;
       for (let k = 0; k < m; k++) {
-        if (o && o.dotted && (k % o.dotted) >= Math.max(1, o.dotted >> 1)) continue;
-        const a = a0 + (a1 - a0) * (k / m);
-        const c = typeof color === 'function' ? color(a, k) : color;
+        const c0 = ca, s0 = sa; ca = c0 * cd - s0 * sd; sa = s0 * cd + c0 * sd;
+        if (dotted && (k % dotted) >= half) continue;
+        const a = a0 + da * k;
+        const c = fn ? color(a, k) : color;
         if (!c) continue;
-        const rr = o && o.jag ? r + (hash2(k, o.seed | 0) - 0.5) * o.jag * pen.tw : r;
-        const y = o && o.y ? cy + o.y(a, k) : cy;
-        pen.px(cx + Math.cos(a) * rr, y, cz + Math.sin(a) * rr, c, add);
+        const rr = jag ? r + (hash2(k, seed) - 0.5) * jag * pen.tw : r;
+        const y = yf ? cy + yf(a, k) : cy;
+        const x = cx + c0 * rr, z = cz + s0 * rr;
+        const key = Math.round(x * itw) * 65536 + Math.round((z * 0.766 - y * 0.643) * itw);
+        if (key === last) continue;
+        last = key;
+        pen.px(x, y, z, c, add);
       }
     },
     // Filled ground disc, sparse by `density` (0..1), fixed per sample so it does not shimmer.
