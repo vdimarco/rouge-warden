@@ -128,6 +128,7 @@ function fillCells(N, n, labF, home, members, grid) {
   const F = members.length;
   const famCells = new Uint8Array(F * cellCount * 2);
   const hits = new Int32Array(n), won = new Int32Array(27), wrank = new Int32Array(27), l = new Int32Array(4), base = new Int32Array(4);
+  const near = new Int8Array(G * G * G).fill(-1);
   let overflow = 0;
   for (let c = 0; c < cellCount; c++) {
     const r0 = c % N, g0 = ((c / N) | 0) % N, b0 = (c / (N * N)) | 0;
@@ -157,13 +158,20 @@ function fillCells(N, n, labF, home, members, grid) {
     let wn = 0;
     if (nc === 1) { won[wn++] = cand[0]; hits[cand[0]] = 27; } // one candidate: it wins at all 27 points
     else for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
-      const o = (((2 * b0 + dz) * G + 2 * g0 + dy) * G + 2 * r0 + dx) * 3;
-      const P0 = gridLab[o], P1 = gridLab[o + 1], P2 = gridLab[o + 2];
-      let best = 0, bd = Infinity;
-      for (let k = 0; k < nc; k++) {
-        const i = cand[k], dl = P0 - labF[i * 3], da = P1 - labF[i * 3 + 1], db = P2 - labF[i * 3 + 2];
-        const d = dl * dl + da * da + db * db;
-        if (d < bd) { bd = d; best = i; }
+      // Nearest color at a grid point: the same over any candidate set that holds the global nearest
+      // (every cell's set does, by the bound), so a point shared by up to 8 cells is done once.
+      const q = ((2 * b0 + dz) * G + 2 * g0 + dy) * G + 2 * r0 + dx;
+      let best = near[q];
+      if (best < 0) {
+        const o = q * 3, P0 = gridLab[o], P1 = gridLab[o + 1], P2 = gridLab[o + 2];
+        let bd = Infinity;
+        best = 0;
+        for (let k = 0; k < nc; k++) {
+          const i = cand[k], dl = P0 - labF[i * 3], da = P1 - labF[i * 3 + 1], db = P2 - labF[i * 3 + 2];
+          const d = dl * dl + da * da + db * db;
+          if (d < bd) { bd = d; best = i; }
+        }
+        near[q] = best;
       }
       if (!hits[best]) won[wn++] = best;
       hits[best]++;
