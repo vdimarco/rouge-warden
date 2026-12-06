@@ -49,14 +49,26 @@ function rect(x, y, w, h, c, a = 1) {
 }
 
 // Pure: build rects. project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
-// (A project that ignores out and returns a new array also works.)
+// (A project that ignores out and returns a new array also works.) project may also be a camera
+// { m: view-projection (16 numbers, column-major), w, h: low-res size }: then the point is projected
+// here, which allocates nothing (CR-perf R0b 9: passing a unit's x, y, z to a function boxed the
+// three doubles, about 7 KB a frame for 200 bars).
 // -> { data: Float32Array, count } (one reused object). data is the module's buffer; `out` is accepted for
 // the old signature and ignored.
+// Projection by a camera object into P, the same math as index.js projectLow.
+function projectCam(cam, x, y, z) {
+  const m = cam.m;
+  const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+  P[0] = Math.floor((cx / cw * 0.5 + 0.5) * cam.w); P[1] = Math.floor((cy / cw * 0.5 + 0.5) * cam.h);
+  return P;
+}
+
 export function buildWorldUI(bars, numbers, project, out) {
   W.n = 0;
+  const cam = typeof project === 'function' ? null : project;
   if (bars) for (let k = 0; k < bars.length; k++) {
     const b = bars[k];
-    const p = project(b.x, b.y, b.z, P);
+    const p = cam ? projectCam(cam, b.x, b.y, b.z) : project(b.x, b.y, b.z, P);
     const w = (b.w || 14) | 0, h = 2;
     const x = Math.round(p[0] - w / 2) | 0, y = Math.round(p[1]) | 0;
     const col = colorOf(b.team, C.ally);
@@ -75,7 +87,7 @@ export function buildWorldUI(bars, numbers, project, out) {
   }
   if (numbers) for (let k = 0; k < numbers.length; k++) {
     const n = numbers[k];
-    const p = project(n.x, n.y, n.z, P);
+    const p = cam ? projectCam(cam, n.x, n.y, n.z) : project(n.x, n.y, n.z, P);
     const c = colorOf(n.color, C.text);
     const len = textLength(n.text);
     const x = Math.round(p[0] - (len * 4 - 1) / 2) | 0, y = Math.round(p[1]) | 0;
