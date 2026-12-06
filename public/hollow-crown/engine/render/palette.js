@@ -138,106 +138,10 @@ function inBound(topD, topN, rad) {
   return m;
 }
 
-// Palette-free grid data for buildPaletteLUT, built once per N (CR-perf R0b 4). Same math as
-// core/color.js toOklab, with the sRGB to linear step taken from a table of the G grid values.
-const gridCache = new Map();
-function gridData(N) {
-  if (gridCache.has(N)) return gridCache.get(N);
-  const G = 2 * N + 1;
-  const lin = new Float64Array(G);
-  for (let i = 0; i < G; i++) {
-    const v = Math.min(1, Math.max(0, (i / 2 - 0.5) / (N - 1)));
-    lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  }
-  const lab3 = (r, g, b, out, o) => {
-    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-    out[o] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-    out[o + 1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-    out[o + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  };
-  const gridLab = new Float64Array(G * G * G * 3);
-  for (let b = 0; b < G; b++) for (let g = 0; g < G; g++) for (let r = 0; r < G; r++) lab3(lin[r], lin[g], lin[b], gridLab, ((b * G + g) * G + r) * 3);
+// The cell tables of buildPaletteLUT (a function of its own, so the engine optimizes the loop).
+function fillCells(N, n, labF, home, members, grid) {
+  const { G, gridLab, centre, radius } = grid;
   const cellCount = N * N * N;
-  const centre = new Float64Array(cellCount * 3), radius = new Float64Array(cellCount);
-  const cl = new Float64Array(N);
-  for (let i = 0; i < N; i++) { const v = i / (N - 1); cl[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
-  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
-    const c = (b * N + g) * N + r;
-    lab3(cl[r], cl[g], cl[b], centre, c * 3);
-    const L0 = centre[c * 3], L1 = centre[c * 3 + 1], L2 = centre[c * 3 + 2];
-    let rad = 0;
-    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
-      const o = (((2 * b + dz) * G + 2 * g + dy) * G + 2 * r + dx) * 3;
-      rad = Math.max(rad, Math.hypot(gridLab[o] - L0, gridLab[o + 1] - L1, gridLab[o + 2] - L2));
-    }
-    radius[c] = rad;
-  }
-  const d = { G, gridLab, centre, radius };
-  gridCache.set(N, d);
-  return d;
-}
-
-export function buildPaletteLUT(colors, opts = {}) {
-  if (colors.length < 1 || colors.length > MAX_COLORS - 1) throw new Error(`palette needs 1 to ${MAX_COLORS - 1} colors, got ${colors.length}`);
-  const rgb = colors.map(toRgb);
-  const lab = rgb.map(toOklab);
-  const n = colors.length, N = LUT_N;
-  const index = new Map(colors.map((c, i) => [keyOf(c), i]));
-  let ink = 0;
-  for (let i = 1; i < n; i++) if (lab[i][0] < lab[ink][0]) ink = i;
-
-  // Ramps as index lists, each with the ink tail, sorted dark to light.
-  let rampDefs = opts.ramps;
-  if (!rampDefs && colors.length === DEFAULT_PALETTE.length && colors.every((c, i) => keyOf(c) === DEFAULT_PALETTE[i])) rampDefs = DEFAULT_RAMPS;
-  let ramps;
-  if (rampDefs) {
-    ramps = rampDefs.map((r) => {
-      const list = Array.isArray(r) ? r : r.colors;
-      const members = [...new Set(list.map((c) => index.get(keyOf(c))).filter((i) => i !== undefined))];
-      return { name: r.name || '', members, water: !!r.water, tail: r.tail !== false };
-    }).filter((r) => r.members.length);
-    const used = new Set(ramps.flatMap((r) => r.members));
-    const rest = [];
-    for (let i = 0; i < n; i++) if (!used.has(i) && i !== ink) rest.push(i);
-    if (rest.length) for (const g of autoRamps(rest.map((i) => lab[i]))) ramps.push({ name: 'rest', members: g.map((k) => rest[k]), water: false });
-  } else {
-    ramps = autoRamps(lab).map((g) => ({ name: '', members: g, water: false }));
-  }
-  if (ramps.length > MAX_RAMPS) throw new Error(`at most ${MAX_RAMPS} ramps, got ${ramps.length}`);
-  const home = new Uint8Array(n).fill(255);
-  ramps.forEach((r, f) => { for (const i of r.members) if (home[i] === 255) home[i] = f; });
-  for (const r of ramps) {
-    if (r.tail && !r.members.includes(ink)) r.members.push(ink);
-    r.members.sort((a, b) => lab[a][0] - lab[b][0]);
-  }
-  for (let i = 0; i < n; i++) if (home[i] === 255) home[i] = Math.max(0, ramps.findIndex((r) => r.members.includes(i)));
-  // Water ramp: a ramp marked water, else the chromatic ramp nearest a river blue (hue about 220 deg).
-  let water = ramps.findIndex((r) => r.water);
-  if (water < 0) {
-    let best = Infinity;
-    ramps.forEach((r, f) => {
-      let a = 0, b = 0;
-      for (const i of r.members) { a += lab[i][1]; b += lab[i][2]; }
-      if (Math.hypot(a, b) < 1e-3) return;
-      let d = Math.abs(Math.atan2(b, a) - (-140 * Math.PI) / 180);
-      if (d > Math.PI) d = Math.PI * 2 - d;
-      if (d < best) { best = d; water = f; }
-    });
-    if (water < 0) water = 0;
-  }
-
-  const labF = new Float64Array(n * 3);
-  for (let i = 0; i < n; i++) { labF[i * 3] = lab[i][0]; labF[i * 3 + 1] = lab[i][1]; labF[i * 3 + 2] = lab[i][2]; }
-
-  // Palette-free grid data (cached): OKLab of the 27 half-step points of every cell, each cell's
-  // centre and radius in OKLab (largest distance from the centre to one of its points). A color j
-  // can only be nearest somewhere in the cell if dist(centre, j) - dist(centre, nearest) <= 2 * radius
-  // (triangle inequality).
-  const { G, gridLab, centre, radius } = gridData(N);
-  const cellCount = N * N * N;
-
   // Per cell: distances from the centre to every color (dist), then the picks read from it.
   // CR-perf R0b 4: typed arrays and no allocation per cell; the 27 points test only the colors the
   // bound lets in (cand), not all colors.
@@ -246,9 +150,8 @@ export function buildPaletteLUT(colors, opts = {}) {
 
   const all = new Uint8Array(n);
   for (let i = 0; i < n; i++) all[i] = i;
-  const members = ramps.map((r) => Uint8Array.from(r.members));
   const cells = new Uint8Array(cellCount * 4), homeCells = new Uint8Array(cellCount);
-  const F = ramps.length;
+  const F = members.length;
   const famCells = new Uint8Array(F * cellCount * 2);
   const hits = new Int32Array(n), won = new Int32Array(27), wrank = new Int32Array(27), l = new Int32Array(4), base = new Int32Array(4);
   let overflow = 0;
@@ -318,6 +221,108 @@ export function buildPaletteLUT(colors, opts = {}) {
       famCells[o + 1] = topI[Math.min(1, tn - 1)];
     }
   }
+  return { cells, homeCells, famCells, overflow };
+}
+
+// Palette-free grid data for buildPaletteLUT, built once per N (CR-perf R0b 4). Same math as
+// core/color.js toOklab, with the sRGB to linear step taken from a table of the G grid values.
+const gridCache = new Map();
+function gridData(N) {
+  if (gridCache.has(N)) return gridCache.get(N);
+  const G = 2 * N + 1;
+  const lin = new Float64Array(G);
+  for (let i = 0; i < G; i++) {
+    const v = Math.min(1, Math.max(0, (i / 2 - 0.5) / (N - 1)));
+    lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+  const lab3 = (r, g, b, out, o) => {
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    out[o] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    out[o + 1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    out[o + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  };
+  const gridLab = new Float64Array(G * G * G * 3);
+  for (let b = 0; b < G; b++) for (let g = 0; g < G; g++) for (let r = 0; r < G; r++) lab3(lin[r], lin[g], lin[b], gridLab, ((b * G + g) * G + r) * 3);
+  const cellCount = N * N * N;
+  const centre = new Float64Array(cellCount * 3), radius = new Float64Array(cellCount);
+  const cl = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const v = i / (N - 1); cl[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+    const c = (b * N + g) * N + r;
+    lab3(cl[r], cl[g], cl[b], centre, c * 3);
+    const L0 = centre[c * 3], L1 = centre[c * 3 + 1], L2 = centre[c * 3 + 2];
+    let rad = 0;
+    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+      const o = (((2 * b + dz) * G + 2 * g + dy) * G + 2 * r + dx) * 3;
+      rad = Math.max(rad, Math.sqrt((gridLab[o] - L0) ** 2 + (gridLab[o + 1] - L1) ** 2 + (gridLab[o + 2] - L2) ** 2));
+    }
+    radius[c] = rad;
+  }
+  const d = { G, gridLab, centre, radius };
+  gridCache.set(N, d);
+  return d;
+}
+
+export function buildPaletteLUT(colors, opts = {}) {
+  if (colors.length < 1 || colors.length > MAX_COLORS - 1) throw new Error(`palette needs 1 to ${MAX_COLORS - 1} colors, got ${colors.length}`);
+  const rgb = colors.map(toRgb);
+  const lab = rgb.map(toOklab);
+  const n = colors.length, N = LUT_N;
+  const index = new Map(colors.map((c, i) => [keyOf(c), i]));
+  let ink = 0;
+  for (let i = 1; i < n; i++) if (lab[i][0] < lab[ink][0]) ink = i;
+
+  // Ramps as index lists, each with the ink tail, sorted dark to light.
+  let rampDefs = opts.ramps;
+  if (!rampDefs && colors.length === DEFAULT_PALETTE.length && colors.every((c, i) => keyOf(c) === DEFAULT_PALETTE[i])) rampDefs = DEFAULT_RAMPS;
+  let ramps;
+  if (rampDefs) {
+    ramps = rampDefs.map((r) => {
+      const list = Array.isArray(r) ? r : r.colors;
+      const members = [...new Set(list.map((c) => index.get(keyOf(c))).filter((i) => i !== undefined))];
+      return { name: r.name || '', members, water: !!r.water, tail: r.tail !== false };
+    }).filter((r) => r.members.length);
+    const used = new Set(ramps.flatMap((r) => r.members));
+    const rest = [];
+    for (let i = 0; i < n; i++) if (!used.has(i) && i !== ink) rest.push(i);
+    if (rest.length) for (const g of autoRamps(rest.map((i) => lab[i]))) ramps.push({ name: 'rest', members: g.map((k) => rest[k]), water: false });
+  } else {
+    ramps = autoRamps(lab).map((g) => ({ name: '', members: g, water: false }));
+  }
+  if (ramps.length > MAX_RAMPS) throw new Error(`at most ${MAX_RAMPS} ramps, got ${ramps.length}`);
+  const home = new Uint8Array(n).fill(255);
+  ramps.forEach((r, f) => { for (const i of r.members) if (home[i] === 255) home[i] = f; });
+  for (const r of ramps) {
+    if (r.tail && !r.members.includes(ink)) r.members.push(ink);
+    r.members.sort((a, b) => lab[a][0] - lab[b][0]);
+  }
+  for (let i = 0; i < n; i++) if (home[i] === 255) home[i] = Math.max(0, ramps.findIndex((r) => r.members.includes(i)));
+  // Water ramp: a ramp marked water, else the chromatic ramp nearest a river blue (hue about 220 deg).
+  let water = ramps.findIndex((r) => r.water);
+  if (water < 0) {
+    let best = Infinity;
+    ramps.forEach((r, f) => {
+      let a = 0, b = 0;
+      for (const i of r.members) { a += lab[i][1]; b += lab[i][2]; }
+      if (Math.hypot(a, b) < 1e-3) return;
+      let d = Math.abs(Math.atan2(b, a) - (-140 * Math.PI) / 180);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      if (d < best) { best = d; water = f; }
+    });
+    if (water < 0) water = 0;
+  }
+
+  const labF = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) { labF[i * 3] = lab[i][0]; labF[i * 3 + 1] = lab[i][1]; labF[i * 3 + 2] = lab[i][2]; }
+
+  // Palette-free grid data (cached): OKLab of the 27 half-step points of every cell, each cell's
+  // centre and radius in OKLab (largest distance from the centre to one of its points). A color j
+  // can only be nearest somewhere in the cell if dist(centre, j) - dist(centre, nearest) <= 2 * radius
+  // (triangle inequality).
+  const members = ramps.map((r) => Uint8Array.from(r.members));
+  const { cells, homeCells, famCells, overflow } = fillCells(N, n, labF, home, members, gridData(N));
   return {
     colors: rgb, lab, cells, homeCells, n, ramps, home, famCells, water, ink, overflow,
     distTo(c, i) { const Q = toOklab(c); return Math.hypot(Q[0] - lab[i][0], Q[1] - lab[i][1], Q[2] - lab[i][2]); },
