@@ -19,10 +19,11 @@ export { DIFFICULTIES, KNOBS } from './knobs.js';
 export { SKILLS } from './shop.js';
 export { KITS } from './kits.js';
 
+const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 const TEAM_EVERY = 30; // ticks: team layer at 1 Hz
 const TPS = 30;
+const FRONT_SKIP = XP.skip !== undefined ? XP.skip : 1; // the front skips this many lead creeps
 const BOSS_TTK = 45; // seconds: go for the boss only when the estimated kill is faster (enrage at 60)
-const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 const BOSS_DPS = 120; // damage a second the boss does to a team in its crater (bite 60, spit about 60)
 const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
 
@@ -154,18 +155,26 @@ export function createBots(ctx, content, opts = {}) {
   // front[lane]: furthest own creep progress (or -1); next[lane]: the next enemy structure on the lane.
   // The front is the second furthest creep: one straggler stuck deep in a lane (the sim leaves some
   // against walls for a minute) would otherwise pull the whole team's stand spot toward it.
+  const prog = [[], [], [], [], [], [], [], []]; // team * 4 + lane: creep progress values
   function laneState() {
-    for (const T of TS) { T.front = new Array(lanes.count).fill(-1); T.front1 = new Array(lanes.count).fill(-1); T.ownTowers = []; }
+    for (const T of TS) { T.front = new Array(lanes.count).fill(-1); T.ownTowers = []; }
+    for (const a of prog) a.length = 0;
     w.each(MASK.CREEP, (i) => {
       if (f.dead[i]) return;
       const t = f.team[i];
       if (t > 1) return;
       const k = lanes.nearestLane(f.x[i], f.z[i]);
-      if (lanes.last[1] > 10) return;
-      const p = lanes.progress(k, t, lanes.project(k, f.x[i], f.z[i])[0]);
-      const T = TS[t];
-      if (p > T.front1[k]) { T.front[k] = T.front1[k]; T.front1[k] = p; } else if (p > T.front[k]) T.front[k] = p;
+      if (lanes.last[1] > 10 || k > 3) return;
+      prog[t * 4 + k].push(lanes.progress(k, t, lanes.project(k, f.x[i], f.z[i])[0]));
     });
+    for (const T of TS) {
+      for (let k = 0; k < lanes.count && k < 4; k++) {
+        const a = prog[T.team * 4 + k];
+        if (!a.length) continue;
+        a.sort((x, y) => y - x);
+        T.front[k] = a[Math.min(a.length - 1, FRONT_SKIP)];
+      }
+    }
     for (const T of TS) T.next = new Array(lanes.count).fill(null);
     if (!rules || !rules.structures) return;
     for (const s of rules.structures) {
