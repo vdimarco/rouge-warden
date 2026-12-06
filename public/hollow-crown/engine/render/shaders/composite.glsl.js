@@ -19,7 +19,7 @@
 // - Light color (CR-style R0b 1): where a point light gives over about 40% of a pixel's lit value,
 //   the pixel is matched in the ramp of that light (amber, teal, violet) instead of its material
 //   ramp, so pools keep the light's color. Unlit and ambient pixels keep the material ramp lock
-//   (no plaid). The light term comes from the pool map (poolmap.js), a quarter-res world-anchored
+//   (no plaid). The light term comes from the pool map (poolmap.js), a 1/8-res world-anchored
 //   map of the strongest light's ramp and the summed falloff.
 // - Units (CR-style R0b 11): an interior unit pixel is lifted above ink before the pick, so the
 //   outline stays the darkest pixel. No dither on units.
@@ -31,6 +31,7 @@
 //   was 50 fetches and 4 picks per unit pixel here; it is now 5 fetches in its own pass.
 import { COMMON_GLSL } from './common.glsl.js';
 import { INFO_COL, HOME_TILE } from '../palette.js';
+import { POOL_CELL } from '../poolmap.js';
 
 // Pools take the light's ramp from this falloff sum inward (about the inner half of the rings, so the
 // outer rings stay on the ground's ramp and the pool still reads as rings, not a painted disc).
@@ -68,7 +69,7 @@ uniform sampler2D uPalCol;
 uniform highp sampler2D uPalLab;
 uniform sampler2D uPlace;
 uniform sampler2D uInfo;   // water and effects info: r band, g foam, b effects cover, a water
-uniform sampler2D uPool;   // quarter res, world-anchored: r light ramp (255 none), g falloff sum, b light luma / 2
+uniform sampler2D uPool;   // 1/POOL_CELL res, world-anchored: r light ramp (255 none), g falloff sum, b light luma / 2
 uniform ivec4 uOpt;        // outlines, glow levels 0..2, palette, dither
 uniform vec4 uPlaceInfo;   // place map w, h (texels), world units per texel
 uniform vec4 uPoolInfo;    // pool strength k, light share for the light ramp, unit floor luma, pool map on
@@ -78,6 +79,7 @@ layout(location = 2) out vec4 oIdx;  // r palette index, g place, b unit kind (1
 
 const int TERRAIN = 1;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
+const int PC = ${POOL_CELL};          // pool map cell (poolmap.js)
 const int HOME_TILE = ${HOME_TILE};
 
 float D(ivec2 q) { return texelFetch(uDepthTex, clampPix(q), 0).r; }
@@ -264,9 +266,9 @@ void main() {
         // Light color: the strongest light's ramp where its pool gives over uPoolInfo.y of the lit value.
         ivec2 cam = ivec2(uCam.xy);
         ivec2 sz = textureSize(uPool, 0);
-        int lr = int(texelFetch(uPool, clamp(fdiv(A, 4) - fdiv(cam, 4) + 1, ivec2(0), sz - 1), 0).r * 255.0 + 0.5);
+        int lr = int(texelFetch(uPool, clamp(fdiv(A, PC) - fdiv(cam, PC) + 1, ivec2(0), sz - 1), 0).r * 255.0 + 0.5);
         if (lr < 255) {
-          vec2 t = (vec2(A) + 0.5) / 4.0 - vec2(fdiv(cam, 4)) + 1.0;   // world-anchored, so static pixels keep their weights
+          vec2 t = (vec2(A) + 0.5) / float(PC) - vec2(fdiv(cam, PC)) + 1.0;   // world-anchored, so static pixels keep their weights
           vec4 pm = texture(uPool, t / vec2(sz));
           float poolL = luma(alb * 0.8 + 0.2) * pm.b * 2.0 * (0.15 + 0.85 * pm.g) * uPoolInfo.x;
           // Inner rings only (falloff sum over POOL_INNER), where the light gives over uPoolInfo.y of

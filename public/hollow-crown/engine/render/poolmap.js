@@ -1,6 +1,6 @@
 // Pool map (CR-style R0b 1): which light colors a pixel, and how strongly, for the composite's
-// light-ramp pick. A quarter-res target on a world-anchored grid (like the glow levels, so it does
-// not shimmer while panning). Each texel takes the ground point under its 4x4 block (the y = 0
+// light-ramp pick. A 1/POOL_CELL-res target on a world-anchored grid (like the glow levels, so it does
+// not shimmer while panning). Each texel takes the ground point under its POOL_CELL square block (the y = 0
 // plane, so moving units never change it) and sums the falloff of every point light the way
 // engine/light makes floor pools (1 - d / radius, with the first POOL_DROP tiles of height skipped).
 //   r = palette ramp of the strongest light at that point (255 = none)
@@ -9,11 +9,14 @@
 // The ramp of each light (its color's home ramp in the place palette) is found on the CPU.
 // Sources: tiled light lists in screen space are the usual way (Olsson and Assarsson, "Tiled
 // Shading", 2011); here the map only needs the dominant light per texel, so a plain loop over at
-// most MAX_POOL_LIGHTS lights at quarter res is cheap enough.
+// most MAX_POOL_LIGHTS lights at 1/8 res is cheap enough.
 import { program, ubo, target, drawFullscreen, FULLSCREEN_VS } from '../gl/index.js';
 import { COMMON_GLSL, FRAME_BINDING } from './shaders/common.glsl.js';
 
 export const MAX_POOL_LIGHTS = 256;
+// Low-res pixels per map texel. 8, not 4: the map pass was about 1 ms a frame at 4 in SwiftShader
+// (perf.e2e); the falloff is read bilinear, so the ring edges stay smooth.
+export const POOL_CELL = 8;
 export const POOL_DROP = 1.6; // as engine/light tiles.js: floors skip this much light height
 export const POOL_BINDING = 3; // uniform block binding (Frame is 0)
 
@@ -28,8 +31,8 @@ void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
   ivec2 cam = ivec2(uCam.xy);
   // Anchored block of this texel: low pixels A0 .. A0 + 3 (anchored); its centre in low-res pixels.
-  ivec2 A0 = (q - 1 + fdiv(cam, 4)) * 4;
-  vec2 pix = vec2(A0 - cam) + 2.0;
+  ivec2 A0 = (q - 1 + fdiv(cam, ${POOL_CELL})) * ${POOL_CELL};
+  vec2 pix = vec2(A0 - cam) + ${POOL_CELL / 2}.0;
   vec3 w0 = worldAt(pix, 0.0), w1 = worldAt(pix, 1.0);
   vec3 wp = mix(w0, w1, w0.y / (w0.y - w1.y));
   float sum = 0.0, lum = 0.0, best = 0.0, ramp = 255.0;
@@ -51,7 +54,7 @@ void main() {
 
 export function createPoolMap(gl) {
   let prog, block = null, i32 = null, map = null, count = 0;
-  const mapSize = (w, h) => [(w >> 2) + 3, (h >> 2) + 3];
+  const mapSize = (w, h) => [Math.ceil(w / POOL_CELL) + 3, Math.ceil(h / POOL_CELL) + 3];
   return {
     build() {
       prog = program(gl, FULLSCREEN_VS, POOL_FS, { name: 'pool-map' });
