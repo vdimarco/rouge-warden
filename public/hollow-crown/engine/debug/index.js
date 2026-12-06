@@ -1,6 +1,7 @@
 // engine/debug (package EI): perf HUD, pass and overlay toggles, limits log.
 // createDebug({ renderer, lighting }) -> { frames, flags, set(flags), toggleKey(code), hud(ui, layout, stats), decals(src), limits() }
-// Flags: palette, outlines, glow, shadows, lights, fog, dither, pass (renderer and lighting), hud,
+// Flags: palette, outlines, glow, shadows, lights, fog, dither, pass (renderer and lighting), stressLights
+// (lighting: n extra test lights), hud,
 // lightRadii, units, hash (overlays), nav, flow, ai (kept for game packages; drawn when they give data).
 import { createFrameStats } from './perf.js';
 import { limitsOf, limitLines } from './limits.js';
@@ -13,14 +14,15 @@ export { overlayDecals } from './overlays.js';
 export { drawPerfHud } from './hud.js';
 
 const RENDER_FLAGS = ['palette', 'outlines', 'glow', 'shadows', 'lights', 'fog', 'dither', 'pass', 'wind'];
-const LIGHT_FLAGS = ['shadows', 'lights', 'fog', 'clouds'];
+// stressLights: n extra test lights over the view (perf checks at 128 lights; R0b CR-perf 6).
+const LIGHT_FLAGS = ['shadows', 'lights', 'fog', 'clouds', 'stressLights'];
 // F-keys while `?debug` or `?test` is on (code -> flag).
 export const DEBUG_KEYS = { F1: 'hud', F2: 'palette', F3: 'outlines', F4: 'glow', F6: 'shadows', F7: 'fog', F8: 'lightRadii', F9: 'units' };
 const PASS_CYCLE = [null, 'albedo', 'normal', 'id', 'depth', 'lit', 'glow', 'edges', 'water'];
 
 export function createDebug({ renderer, lighting } = {}) {
   const frames = createFrameStats(300);
-  const flags = { hud: false, lightRadii: false, units: false, hash: false, nav: false, flow: false, ai: false, ...(renderer ? renderer.setDebug({}) : {}) };
+  const flags = { hud: false, stressLights: 0, lightRadii: false, units: false, hash: false, nav: false, flow: false, ai: false, ...(renderer ? renderer.setDebug({}) : {}) };
   const scratch = [];
   const dbg = {
     frames, flags,

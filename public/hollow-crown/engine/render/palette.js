@@ -119,26 +119,69 @@ export function autoRamps(lab) {
 function fillCells(N, n, labF, home, members, grid) {
   const { G, gridLab, centre, radius } = grid;
   const cellCount = N * N * N;
-  // Per cell: distances from the centre to every color (dist), then the picks read from it.
-  // CR-perf R0b 4: typed arrays and no allocation per cell; the 27 points test only the colors the
-  // bound lets in (cand), not all colors.
-  const dist = new Float64Array(n), cand = new Uint8Array(n);
+  // Per cell: squared distances from the centre to the colors that can matter (dist), then the
+  // picks read from it. CR-perf R0b 4: typed arrays, no allocation per cell, and the cells go by
+  // blocks of 4 x 4 x 4. For a block with centre B and reach R (largest distance from B to a cell
+  // centre in it), a color can only be among a cell's 4 nearest, or inside its bound, or a ramp's 2
+  // nearest, if its distance to B is at most the same figure at B plus 2 R (triangle inequality).
+  // So each cell tests a short list (S0 for the base table, Sf per ramp) instead of all colors, in
+  // the same order as before, which keeps ties and the result exactly the same.
+  const dist = new Float64Array(n), cand = new Uint8Array(n), dB = new Float64Array(n);
+  const F0 = members.length;
+  const S0 = new Uint8Array(n), Sf = members.map((m) => new Uint8Array(m.length)), SfN = new Int32Array(F0), U = new Uint8Array(n), inU = new Uint8Array(n);
+  let s0n = 0, un = 0;
 
   const cells = new Uint8Array(cellCount * 4), homeCells = new Uint8Array(cellCount);
   const F = members.length;
   const famCells = new Uint8Array(F * cellCount * 2);
   const hits = new Int32Array(n), won = new Int32Array(27), wrank = new Int32Array(27), l = new Int32Array(4), base = new Int32Array(4);
-  const near = new Int8Array(G * G * G).fill(-1);
+  const near = grid.near.fill(-1);               // nearest color per grid point, reused between places
   let overflow = 0;
-  for (let c = 0; c < cellCount; c++) {
-    const r0 = c % N, g0 = ((c / N) | 0) % N, b0 = (c / (N * N)) | 0;
-    const c0 = centre[c * 3], c1 = centre[c * 3 + 1], c2 = centre[c * 3 + 2], rad = radius[c];
-    // Distances to all colors and the 4 nearest in order (ties keep color order), in locals.
-    let d0 = Infinity, d1 = Infinity, d2 = Infinity, d3 = Infinity, i0 = 0, i1 = 0, i2 = 0, i3 = 0;
+  const K = 4, NB = N / K;
+  for (let blk = 0; blk < NB * NB * NB; blk++) {
+    const bx = (blk % NB) * K, by = (((blk / NB) | 0) % NB) * K, bz = ((blk / (NB * NB)) | 0) * K;
+    const cb = ((bz + 2) * N + by + 2) * N + bx + 2;
+    const B0 = centre[cb * 3], B1 = centre[cb * 3 + 1], B2 = centre[cb * 3 + 2];
+    let R2 = 0, radMax = 0;
+    for (let z = bz; z < bz + K; z++) for (let y = by; y < by + K; y++) for (let x = bx; x < bx + K; x++) {
+      const c = (z * N + y) * N + x, a = centre[c * 3] - B0, b = centre[c * 3 + 1] - B1, e = centre[c * 3 + 2] - B2;
+      const q = a * a + b * b + e * e;
+      if (q > R2) R2 = q;
+      if (radius[c] > radMax) radMax = radius[c];
+    }
+    const R = Math.sqrt(R2) + 1e-9;
+    let e0 = Infinity, e1 = Infinity, e2 = Infinity, e3 = Infinity;
     for (let i = 0; i < n; i++) {
-      const dl = c0 - labF[i * 3], da = c1 - labF[i * 3 + 1], db = c2 - labF[i * 3 + 2];
-      const d = dl * dl + da * da + db * db;   // squared here; sqrt only for the few kept
-      dist[i] = d;
+      const a = B0 - labF[i * 3], b = B1 - labF[i * 3 + 1], e = B2 - labF[i * 3 + 2];
+      const d = Math.sqrt(a * a + b * b + e * e);
+      dB[i] = d;
+      if (d < e0) { e3 = e2; e2 = e1; e1 = e0; e0 = d; } else if (d < e1) { e3 = e2; e2 = e1; e1 = d; } else if (d < e2) { e3 = e2; e2 = d; } else if (d < e3) e3 = d;
+    }
+    const t0 = Math.max(e3, e0 + 2 * radMax) + 2 * R + 1e-9;
+    s0n = 0; un = 0; inU.fill(0);
+    for (let i = 0; i < n; i++) if (dB[i] <= t0) { S0[s0n++] = i; inU[i] = 1; }
+    for (let f = 0; f < F0; f++) {
+      const m = members[f];
+      let a1 = Infinity, a2 = Infinity;
+      for (let k = 0; k < m.length; k++) { const d = dB[m[k]]; if (d < a1) { a2 = a1; a1 = d; } else if (d < a2) a2 = d; }
+      const tf = (a2 === Infinity ? a1 : a2) + 2 * R + 1e-9;
+      let sn = 0;
+      for (let k = 0; k < m.length; k++) if (dB[m[k]] <= tf) { Sf[f][sn++] = m[k]; inU[m[k]] = 1; }
+      SfN[f] = sn;
+    }
+    for (let i = 0; i < n; i++) if (inU[i]) U[un++] = i;
+  for (let z = bz; z < bz + K; z++) for (let y = by; y < by + K; y++) for (let x = bx; x < bx + K; x++) {
+    const c = (z * N + y) * N + x;
+    const r0 = x, g0 = y, b0 = z;
+    const c0 = centre[c * 3], c1 = centre[c * 3 + 1], c2 = centre[c * 3 + 2], rad = radius[c];
+    for (let k = 0; k < un; k++) {
+      const i = U[k], dl = c0 - labF[i * 3], da = c1 - labF[i * 3 + 1], db = c2 - labF[i * 3 + 2];
+      dist[i] = dl * dl + da * da + db * db;   // squared here; sqrt only for the few kept
+    }
+    // The 4 nearest in order (ties keep color order), in locals.
+    let d0 = Infinity, d1 = Infinity, d2 = Infinity, d3 = Infinity, i0 = 0, i1 = 0, i2 = 0, i3 = 0;
+    for (let k = 0; k < s0n; k++) {
+      const i = S0[k], d = dist[i];
       if (d >= d3) continue;
       if (d < d1) {
         d3 = d2; i3 = i2; d2 = d1; i2 = i1;
@@ -157,7 +200,7 @@ function fillCells(N, n, labF, home, members, grid) {
     const lim = dmin + 2 * rad + 1e-9;
     const lim2 = lim * lim * (1 + 1e-9);
     if (baseN < 2 || d1 > lim) cand[nc++] = i0;   // the usual case: only the nearest is in the bound
-    else for (let i = 0; i < n; i++) if (dist[i] <= lim2 && Math.sqrt(dist[i]) <= lim) cand[nc++] = i;
+    else for (let k = 0; k < s0n; k++) { const i = S0[k]; if (dist[i] <= lim2 && Math.sqrt(dist[i]) <= lim) cand[nc++] = i; }
     let wn = 0;
     if (nc === 1) { won[wn++] = cand[0]; hits[cand[0]] = 27; } // one candidate: it wins at all 27 points
     else for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
@@ -207,10 +250,10 @@ function fillCells(N, n, labF, home, members, grid) {
     homeCells[c] = home[l[0]];
     // Ramp tables: the 2 nearest members, flagged when the bound lets in more than one.
     for (let f = 0; f < F; f++) {
-      const set = members[f];
+      const set = Sf[f], sl = SfN[f];
       // The 2 nearest (ties keep member order); flagged when the second is within the bound too.
       let i1 = set[0], d1 = dist[i1], i2 = -1, d2 = Infinity;
-      for (let k = 1; k < set.length; k++) {
+      for (let k = 1; k < sl; k++) {
         const i = set[k], d = dist[i];
         if (d < d1) { i2 = i1; d2 = d1; i1 = i; d1 = d; } else if (d < d2) { i2 = i; d2 = d; }
       }
@@ -218,6 +261,7 @@ function fillCells(N, n, labF, home, members, grid) {
       famCells[o] = i1 | (i2 >= 0 && Math.sqrt(d2) <= Math.sqrt(d1) + 2 * rad + 1e-9 ? 128 : 0); // dist is squared
       famCells[o + 1] = i2 >= 0 ? i2 : i1;
     }
+  }
   }
   return { cells, homeCells, famCells, overflow };
 }
@@ -259,7 +303,7 @@ function gridData(N) {
     }
     radius[c] = Math.sqrt(r2);
   }
-  const d = { G, gridLab, centre, radius };
+  const d = { G, gridLab, centre, radius, near: new Int8Array(G * G * G) };
   gridCache.set(N, d);
   return d;
 }

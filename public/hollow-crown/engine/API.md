@@ -62,9 +62,9 @@ Exports: `loadPoseTables`, `mergeTables`, `EASE`, `ROOT_FIELDS`, `createRig`, `s
 
 ## engine/nav/index.js
 
-Exports: `createNavGrid`, `nearestCell`, `needCells`, `CLEAR_CAP`, `DX`, `DY`, `createPathfinder`, `findPath`, `lineOfSight`, `losXZ`, `pull`, `skipAhead`, `buildLaneField`, `sample`, `refresh`, `polylineDistance`, `laneDistanceField`, `NONE`, `TILE`, `visibleCells`
+Exports: `createNavGrid`, `nearestCell`, `needCells`, `CLEAR_CAP`, `DX`, `DY`, `createPathfinder`, `findPath`, `STEP_BUDGET`, `lineOfSight`, `losXZ`, `pull`, `skipAhead`, `buildLaneField`, `sample`, `refresh`, `refreshAll`, `REFRESH_BUDGET`, `polylineDistance`, `laneDistanceField`, `NONE`, `TILE`, `visibleCells`
 
-- `createPathfinder(grid)` -> `{ request(from, to, radius), step(budget), result(h), release(h) }`; after `grid.block`, pass each rect of `grid.takeDirty()` to `refresh(field, rect, budget)`.
+- `createPathfinder(grid)` -> `{ request(from, to, radius), step(budget), result(h), release(h) }`; after `grid.block`, pass each rect of `grid.takeDirty()` to `refresh(field, rect, budget)`. `refreshAll(fields, rect, budget)` repairs several fields; `STEP_BUDGET` (A* expansions a step) and `REFRESH_BUDGET` (flow cells a call) are the defaults.
 
 ## engine/level/index.js
 
