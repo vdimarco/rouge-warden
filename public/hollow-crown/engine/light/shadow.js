@@ -4,7 +4,8 @@
 //   when the camera pans (LearnOpenGL "Cascaded Shadow Mapping", texel snapping; also MJP,
 //   "A Sampling of Shadow Techniques", 2013). The extent is rounded up so the texel size stays fixed.
 // - Depth only, front-face culling for casters, polygon offset for slope bias.
-// - Sampled with sampler2DShadow (hardware compare, 4 taps) and then thresholded in the light pass.
+// - Sampled with sampler2DShadow (hardware compare: 1 nearest tap on High, 4 linear taps below) and then
+//   thresholded in the light pass.
 import { m4 } from '../core/index.js';
 import { depthTex, target } from '../gl/index.js';
 
@@ -15,7 +16,19 @@ export function createShadow(gl, opts = {}) {
   let size = opts.size || 2048;
   const casterHeight = opts.casterHeight || 12;   // Crownstone is 10 tiles tall
   const margin = opts.margin === undefined ? 3 : opts.margin;
-  let depth = depthTex(gl, size, size, 24, true);
+  // High (2048) reads one tap with a nearest compare: a 2048 map is finer than the low-res pixel, so the
+  // edge stays hard, and a linear compare (a 2 x 2 PCF) cost about 3.5 ms of SwiftShader time in the
+  // light pass at 1280 x 720 (R0b CR-perf 5). Medium and Low keep the linear compare for their 4 taps.
+  function makeDepth() {
+    const d = depthTex(gl, size, size, 24, true);
+    const f = size >= 2048 ? gl.NEAREST : gl.LINEAR;
+    gl.bindTexture(gl.TEXTURE_2D, d.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return d;
+  }
+  let depth = makeDepth();
   let fb = target(gl, { w: size, h: size, color: [], depth });
 
   const view = m4.create(), proj = m4.create(), inv = m4.create();
@@ -108,7 +121,7 @@ export function createShadow(gl, opts = {}) {
     size = s.size = n;
     gl.deleteTexture(depth.tex);
     gl.deleteFramebuffer(fb.fb);
-    depth = depthTex(gl, size, size, 24, true);
+    depth = makeDepth();
     fb = target(gl, { w: size, h: size, color: [], depth });
   };
   Object.defineProperty(s, 'texture', { get: () => depth });

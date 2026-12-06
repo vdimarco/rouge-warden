@@ -88,8 +88,8 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
   if (sp.x <= 0.0 || sp.y <= 0.0 || sp.x >= 1.0 || sp.y >= 1.0 || sp.z >= 1.0) return 1.0;
   float s;
   if (uShadowSize >= 2048.0) {
-    // High: one tap. The compare sampler filters linearly (a 2 x 2 PCF), and a 2048 map is fine enough
-    // for a hard edge (0 px mixed zone in light.e2e). Smaller maps need the 4 taps to stay within 1 px.
+    // High: one nearest compare tap (shadow.js); a 2048 map is finer than the low-res pixel, so the
+    // edge is hard (0 px mixed zone in light.e2e). Smaller maps need the 4 linear taps to stay within 1 px.
     s = texture(uShadow, sp);
   } else {
     float o = 0.5 / uShadowSize;
