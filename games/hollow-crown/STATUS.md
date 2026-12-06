@@ -23,5 +23,7 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 - Design bible: `design/BIBLE.md` (2026-12-06). Numbers there win over research working numbers.
 - Locked style: `refs/LOCKED.md` and `refs/locked/style/` (2026-12-06). Direction A (warm dusk) is the master look, with B's light pools and C's Day colors. Anchor: `refs/locked/style/A-01-battlefield.webp`.
 
+- Unit references: `refs/units/` (creeps, camp monsters, Cindermaw, Mirefin; sheets and game scale), notes in `refs/units/NOTES.md` (2026-12-06).
+
 ## Open issues
 (none yet)
