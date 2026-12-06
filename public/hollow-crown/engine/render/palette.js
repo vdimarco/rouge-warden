@@ -174,7 +174,8 @@ function fillCells(N, n, labF, home, members, grid) {
     const lim = dmin + 2 * rad + 1e-9;
     for (let i = 0; i < n; i++) if (dist[i] <= lim) cand[nc++] = i;
     let wn = 0;
-    for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
+    if (nc === 1) { won[wn++] = cand[0]; hits[cand[0]] = 27; } // one candidate: it wins at all 27 points
+    else for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
       const o = (((2 * b0 + dz) * G + 2 * g0 + dy) * G + 2 * r0 + dx) * 3;
       const P0 = gridLab[o], P1 = gridLab[o + 1], P2 = gridLab[o + 2];
       let best = 0, bd = Infinity;
