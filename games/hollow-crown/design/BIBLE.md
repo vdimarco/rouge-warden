@@ -453,6 +453,17 @@ Each place has a working palette. The renderer's palette LUT for a scene is the 
 
 UI colors: panel dark `#141018`, panel mid `#2a2230`, panel edge `#4a3e52`, text `#f2ead8`, text dim `#9a90a0`, gold `#ffd27a`, mana `#4a8aff`, ally bar `#5fd85f`, enemy bar `#ff4b4b`, self bar `#ffe066`, XP `#b07aff`, cooldown shade `#000000` at 60%.
 
+### 10.1 Shared ramps (from the locked style, 2026-12-06)
+Measured from `refs/locked/style/` (see `refs/LOCKED.md`). Every scene palette adds these shared ramps. Outlines use each material's darkest color pushed toward ink, never pure black.
+- Ink and night ground: `#0b0e24` `#0d182c` `#111930` `#192737` `#232e43` `#284157`
+- Stone and ruins: `#352f41` `#48464c` `#5d605c` `#979779` `#bdb6a8`
+- Lane paving at night: `#151c33` `#241c34` `#352f41`
+- Moss and pine: `#20342a` `#2d5837` `#406d48` `#4f8a48`
+- Day grass: `#2d5837` `#406d48` `#86b641` `#9cca43` `#d4e17d`
+- River: `#1f3a5a` `#2f6a8a` `#3d818c` `#5fa8c0` `#a8e0e8`, foam `#e8fbff`
+- Veilwood bark: `#3a2a20` `#6a4a30`
+- Crown ring light: core `#fff0c0`, edge `#b07aff`
+
 ---
 
 ## 11. Weather and ambient life

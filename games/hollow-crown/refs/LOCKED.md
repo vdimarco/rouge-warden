@@ -1,0 +1,106 @@
+# Locked style
+
+Role: art director and critic. Date: 2026-12-06.
+These references stand in for the user's missing concept video and `PIXELGAME.jpg`. Builders match them. Critics score against them. A new reference is made with nano-banana/edit using a locked file as an input image.
+
+## Decision
+
+**Winner: direction A (warm dusk fantasy), merged with two parts from B and one from C.**
+
+- **A is the master look**: camera, pixel size, outline weight, ground and stone materials, warm amber lamps against cool teal-blue shadow. `A-01-battlefield` is the style anchor for all later work.
+- **From B, the light pools**: at unit scale, each faction carries its own colored light. Amber pools on the Emberhold side meet teal pools on the Veilwood side, and both colors mix on the stone where they overlap (`B-05-creep-clash`). B also gives the Crown ring its faint inner glow and violet crack light.
+- **From C, the Day mood only**: C's palette is the bright midday of the same world: saturated grass, warm cream stone, hard dark sun shadows, and units that read clearly in the lane (`C-01-battlefield`). C's smooth, vector-like rendering is not locked. Day uses A's pixel treatment with C's colors and shadows.
+
+## Scores (1 to 10)
+
+| Metric | A warm dusk | B moonlit | C storybook |
+| --- | --- | --- | --- |
+| Pixel-art fidelity (crisp clusters, no blur) | 8 | 7 (glow halos, white sticker outlines in 04) | 6 (smooth and vector-like in 02 and 05) |
+| Readability of units and lanes | 7 (lane is dark, but lamps frame it) | 6 (everything navy, lane has low contrast) | 9 |
+| Lighting richness | 8 | 9 | 5 (flat sun, few pools) |
+| Real-time reproducibility (low-res 3D, toon, outlines) | 9 | 7 (needs bloom, mist and halo passes) | 8 |
+| Consistency across the set | 7 (crown icons, floating dioramas in 04 and 06) | 8 | 6 (03 is a different world, 06 is a diorama) |
+| Fit to the bible | 8 | 7 (night only; bible has a day cycle and a warm tone) | 7 |
+| Originality | 7 (stamped crown icons) | 8 | 7 (generic fantasy RTS look) |
+| **Total / 70** | **54** | **52** | **48** |
+
+## Locked files (`refs/locked/style/`)
+
+| File | From | What it locks |
+| --- | --- | --- |
+| `A-01-battlefield.webp` | concept A 01 | **Anchor.** Camera, pixel size, outlines, materials, the dusk-to-night palette, lamp pools on the lane, the brick lighthouse Watch and the tree Watch with its teal pod. |
+| `lock-A01-lane-units.webp` | nano-banana/edit of A 01 (raw `refs/_raw/lock/lockA01b-0.png`) | Unit scale on the lane (creep squad against lamp posts and the tower), small dark contact shadows under units, a faint violet pool under the Crown ring. The ring stays hollow. |
+| `B-05-creep-clash.webp` | concept B 05 | Faction light pools at unit scale: amber meets teal on stone, projectile light, creep silhouettes. |
+| `C-01-battlefield.webp` | concept C 01 | Day mood: colors, hard sun shadows, lane readability. Use for colors and shadows only, not for rendering style. |
+
+Rejected merge attempts (raw only, not kept): `lockA01-0/1` (the ring became a filled soft disk of bloom), `lockA01b-1` (a flat pasted violet ellipse).
+
+Not locked but good inputs for later edits (fix the noted errors first): `A/02-base` (Kilnreach), `B/02-base` (Mossvault), `B/03-jungle-camp` (Cairnback), `B/04-hero-lineup` (best hero designs; remove the white sticker outlines), `B/06-boss-lair` (Cindermaw, correct ring shard).
+
+## Style rules
+
+### Camera
+- Orthographic. Pitch **50 degrees** down from horizontal. Fixed yaw **0** (camera looks north). The middle lane runs from bottom-left (Emberhold) to top-right (Veilwood), as in the anchor.
+- The camera never rotates in play. Position snaps to whole low-res pixels, with a sub-pixel shift for smooth panning (research/rendering.md).
+- Default view about 30 tiles wide. Cinematic orbit only on title and victory screens.
+
+### Pixel size
+- Low-res buffer about 427 x 240 at 1280 x 720 (integer scale 3). One tile (1 m) is about **14 low-res pixels** wide on the ground.
+- **Hero: 20 to 24 low-res pixels tall and 12 to 14 wide**, about 1.3 times true scale, for readability. A hero is about 1/10 of the screen height.
+- Creeps: 12 to 15 pixels tall. Siege creeps and camp monsters: 18 to 26. Watches (towers): 55 to 70. Crownstone building: about 90. Cindermaw: about 60 long.
+- A lamp post is about as tall as a creep (see `lock-A01-lane-units`).
+- No sub-pixel detail. A face is 2 to 4 pixels. Identify a unit by silhouette, its one signature color and its own light, not by small details.
+
+### Outlines
+- **Outer outline: 1 low-res pixel**, on the near side of a silhouette only (depth, normal and object-id edges).
+- Color: the material's darkest ramp color, multiplied toward ink `#0b0e24`. Never pure black. Never white or a light color (B's white sticker outline is banned).
+- Units (heroes, creeps, monsters) get a full dark outline on every edge, so they read against any ground. Terrain gets outlines only at height steps and object edges. Grass and ground texture get none.
+- Inner lines: 1 pixel, only at creases with a normal change above about 40 degrees.
+- **Rim light**: a 1-pixel light edge on convex top and side edges facing the key light or a nearby point light, in that light's color. Never a fresnel glow.
+
+### Shading
+- **3 bands** for the key light (shadow, mid, lit), plus a **4th highlight band** only on metal, glass, crystal and water.
+- Shadow bands shift cool (toward `#34406e` by day, `#0b0e24` at night). Lit bands shift warm. Hue moves between bands; it is never just darker or lighter.
+- Cast shadows land on a band edge, hard, with at most a 1-pixel dither. Units get a small dark oval contact shadow under the feet.
+- Ambient: sky above, ground bounce below, also banded.
+
+### Light
+- Point lights fall off in **3 to 4 stepped rings** of pixels (the pools in `A-01` and `B-05`). No smooth gradient, no bloom haze.
+- Glow: an emissive pixel may add at most a 1 to 2 pixel stepped halo in its own color. Hard-edged steps, never a blur.
+- Every glowing thing casts a pool on the ground: lamps, braziers, crystals, fungus, Crownstones, the Crown ring, lava, spells and projectiles.
+- Faction rule: the Emberhold is amber light (`#ffb347`, `#ffd27a`), the Veilwood is teal and violet light (`#5ff2e0`, `#b07aff`). Where they meet, the pools overlap and mix.
+- The Crown ring stays hollow. Its glow is thin cracks (cream `#fff0c0` core, violet `#b07aff` edge) and a faint violet pool beneath. It is never a filled disk of light.
+- Night carries most of the mood: low moon (`#9fb8ff`, 0.35), and point lights do the work. Day: warm sun, hard dark sun shadows, C's colors. Dawn and dusk follow BIBLE section 9.
+- Water: banded depth colors, a 1 to 2 pixel foam line at the shore, specular glints that move in steps.
+
+### Palette
+Use BIBLE section 10, including the shared ramps added there from the locked images. The core hex list:
+- Ink and night ground: `#0b0e24` `#0d182c` `#111930` `#192737` `#232e43` `#284157`
+- Stone and ruins: `#352f41` `#48464c` `#5d605c` `#979779` `#bdb6a8`
+- Lane paving at night: `#151c33` `#241c34` `#352f41`
+- Moss and pine: `#20342a` `#2d5837` `#406d48` `#4f8a48`
+- Day grass (from C): `#2d5837` `#406d48` `#86b641` `#9cca43` `#d4e17d`
+- River: `#1f3a5a` `#2f6a8a` `#3d818c` `#5fa8c0` `#a8e0e8` foam `#e8fbff`
+- Emberhold: brick `#5a2e22` `#9c4a2f` `#c8703f`, terracotta `#e8a15a`, banner red `#7a1f24`, light `#ffb347` `#ffd27a` `#fff1c9`
+- Veilwood: bark `#3a2a20` `#6a4a30`, violet `#3c2a5a` `#6a4a9a` `#b07aff`, teal `#5ff2e0` `#c8fff4`
+- Lava: `#a8301a` `#ff6a1f` `#ffb02e` `#fff1c9`
+- Crown ring light: `#fff0c0` `#b07aff`, moon `#9fb8ff`
+
+### Avoid
+- Blur, bloom haze, depth of field, soft painterly brush strokes, smooth gradients on surfaces.
+- White or light sticker outlines around units (B-04).
+- Smooth vector-like shading with no visible pixel clusters (C-02, C-05).
+- Floating island dioramas with cut edges. The world is continuous terrain. A cut edge is allowed only at the map border, hidden under fog.
+- Stamped crown icons on banners, tiles and shields. Use the brass ring sigil (a broken circle) instead.
+- An intact royal crown anywhere. The Crown is a broken glass-and-stone ring, and Cindermaw carries a curved shard of it.
+- Flat painted color puddles on the ground pretending to be light. Light pools must follow the light's falloff steps and the ground's shading.
+- Any name, symbol, building or hero shape from an existing game.
+- More than 48 colors in one scene's palette (BIBLE section 10).
+
+## How to check a frame against this file
+1. Take a screenshot of the game at 1280 x 720, default zoom, and look at it next to `A-01-battlefield` at the same size.
+2. Check that the hero is 20 to 24 low-res pixels tall (screen height divided by 3).
+3. Check that every unit has a dark 1-pixel outline and no light halo.
+4. Count the shading bands on a lit rock or wall: 3 (4 on metal, glass, crystal and water).
+5. Check that every light makes a stepped pool of at least 3 rings on the ground.
+6. With the palette debug view on, check that the color count is 48 or fewer.
