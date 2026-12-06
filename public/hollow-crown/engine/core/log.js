@@ -22,6 +22,7 @@ export function createLog(tag, opts = {}) {
   return {
     debug: write('debug'), info: write('info'), warn: write('warn'), error: write('error'),
     setLevel(name) { level = LEVELS[name]; },
+    history: () => ring.slice(),
   };
 }
 createLog.history = () => ring.slice();

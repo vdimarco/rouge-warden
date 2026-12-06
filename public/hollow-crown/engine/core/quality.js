@@ -16,7 +16,8 @@ export function pickQuality(gl, caps, opts = {}) {
   if (mobile === undefined && typeof matchMedia === 'function') {
     mobile = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
   }
-  if (gl && caps && caps.MAX_TEXTURE_SIZE && caps.MAX_TEXTURE_SIZE < 4096) mobile = true;
+  // A GPU with small textures is treated as a phone unless the caller said otherwise.
+  if (opts.mobile === undefined && caps && caps.MAX_TEXTURE_SIZE && caps.MAX_TEXTURE_SIZE < 4096) mobile = true;
   return mobile ? 'medium' : 'high';
 }
 
