@@ -137,7 +137,7 @@ function fillCells(N, n, labF, home, members, grid) {
     let d0 = Infinity, d1 = Infinity, d2 = Infinity, d3 = Infinity, i0 = 0, i1 = 0, i2 = 0, i3 = 0;
     for (let i = 0; i < n; i++) {
       const dl = c0 - labF[i * 3], da = c1 - labF[i * 3 + 1], db = c2 - labF[i * 3 + 2];
-      const d = Math.sqrt(dl * dl + da * da + db * db);
+      const d = dl * dl + da * da + db * db;   // squared here; sqrt only for the few kept
       dist[i] = d;
       if (d >= d3) continue;
       if (d < d1) {
@@ -145,6 +145,7 @@ function fillCells(N, n, labF, home, members, grid) {
         if (d < d0) { d1 = d0; i1 = i0; d0 = d; i0 = i; } else { d1 = d; i1 = i; }
       } else if (d < d2) { d3 = d2; i3 = i2; d2 = d; i2 = i; } else { d3 = d; i3 = i; }
     }
+    d0 = Math.sqrt(d0); d1 = Math.sqrt(d1); d2 = Math.sqrt(d2); d3 = Math.sqrt(d3);
     const dmin = d0;
     // Base table: the colors that win at the most of the 27 points come first, then the others the
     // bound lets in (closest to the centre first).
@@ -154,7 +155,9 @@ function fillCells(N, n, labF, home, members, grid) {
     const count = 1 + (baseN > 1 && d1 <= blim ? 1 : 0) + (baseN > 2 && d2 <= blim ? 1 : 0) + (baseN > 3 && d3 <= blim ? 1 : 0);
     let nc = 0;
     const lim = dmin + 2 * rad + 1e-9;
-    for (let i = 0; i < n; i++) if (dist[i] <= lim) cand[nc++] = i;
+    const lim2 = lim * lim * (1 + 1e-9);
+    if (baseN < 2 || d1 > lim) cand[nc++] = i0;   // the usual case: only the nearest is in the bound
+    else for (let i = 0; i < n; i++) if (dist[i] <= lim2 && Math.sqrt(dist[i]) <= lim) cand[nc++] = i;
     let wn = 0;
     if (nc === 1) { won[wn++] = cand[0]; hits[cand[0]] = 27; } // one candidate: it wins at all 27 points
     else for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
@@ -212,7 +215,7 @@ function fillCells(N, n, labF, home, members, grid) {
         if (d < d1) { i2 = i1; d2 = d1; i1 = i; d1 = d; } else if (d < d2) { i2 = i; d2 = d; }
       }
       const o = (f * cellCount + c) * 2;
-      famCells[o] = i1 | (i2 >= 0 && d2 <= d1 + 2 * rad + 1e-9 ? 128 : 0);
+      famCells[o] = i1 | (i2 >= 0 && Math.sqrt(d2) <= Math.sqrt(d1) + 2 * rad + 1e-9 ? 128 : 0); // dist is squared
       famCells[o + 1] = i2 >= 0 ? i2 : i1;
     }
   }
