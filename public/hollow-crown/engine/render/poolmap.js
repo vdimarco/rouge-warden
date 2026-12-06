@@ -10,16 +10,18 @@
 // Sources: tiled light lists in screen space are the usual way (Olsson and Assarsson, "Tiled
 // Shading", 2011); here the map only needs the dominant light per texel, so a plain loop over at
 // most MAX_POOL_LIGHTS lights at quarter res is cheap enough.
-import { program, dataTexture, target, drawFullscreen, FULLSCREEN_VS } from '../gl/index.js';
+import { program, ubo, target, drawFullscreen, FULLSCREEN_VS } from '../gl/index.js';
 import { COMMON_GLSL, FRAME_BINDING } from './shaders/common.glsl.js';
 
 export const MAX_POOL_LIGHTS = 256;
 export const POOL_DROP = 1.6; // as engine/light tiles.js: floors skip this much light height
+export const POOL_BINDING = 3; // uniform block binding (Frame is 0)
 
 const POOL_FS = COMMON_GLSL + `
 in vec2 vUv;
-uniform sampler2D uLights;  // 2 texels per light: (x, y, z, radius), (luma * intensity, ramp, 0, 0)
-uniform int uCount;
+// 2 vectors per light: (x, y, z, radius), (luma * intensity, ramp, 0, 0). A uniform block, not a
+// data texture: a texelFetch per light per texel was most of this pass in software GL.
+layout(std140) uniform Pools { vec4 uPL[${MAX_POOL_LIGHTS * 2}]; ivec4 uPCount; };
 out vec4 oCol;
 ivec2 fdiv(ivec2 a, int b) { return ivec2(floor(vec2(a) / float(b))); }
 void main() {
@@ -32,13 +34,13 @@ void main() {
   vec3 wp = mix(w0, w1, w0.y / (w0.y - w1.y));
   float sum = 0.0, lum = 0.0, best = 0.0, ramp = 255.0;
   for (int i = 0; i < ${MAX_POOL_LIGHTS}; i++) {
-    if (i >= uCount) break;
-    vec4 a = texelFetch(uLights, ivec2(i * 2, 0), 0);
+    if (i >= uPCount.x) break;
+    vec4 a = uPL[i * 2];
     vec3 L = a.xyz - wp;
     L.y = max(abs(L.y) - ${POOL_DROP.toFixed(2)}, 0.0);
     float d2 = dot(L, L);
     if (d2 >= a.w * a.w) continue;
-    vec4 b = texelFetch(uLights, ivec2(i * 2 + 1, 0), 0);
+    vec4 b = uPL[i * 2 + 1];
     float x = 1.0 - sqrt(d2) / a.w;
     sum += x;
     lum += b.x * x;
@@ -48,13 +50,15 @@ void main() {
 }`;
 
 export function createPoolMap(gl) {
-  let prog, tex, data = new Float32Array(MAX_POOL_LIGHTS * 8), map = null, count = 0;
+  let prog, block = null, i32 = null, map = null, count = 0;
   const mapSize = (w, h) => [(w >> 2) + 3, (h >> 2) + 3];
   return {
     build() {
       prog = program(gl, FULLSCREEN_VS, POOL_FS, { name: 'pool-map' });
       prog.block('Frame', FRAME_BINDING);
-      tex = dataTexture(gl, MAX_POOL_LIGHTS * 2, 1, 'rgba32f', data);
+      prog.block('Pools', POOL_BINDING);
+      block = ubo(gl, [['uPL', `vec4[${MAX_POOL_LIGHTS * 2}]`], ['uPCount', 'ivec4']]);
+      i32 = new Int32Array(block.data.buffer);
       map = null;
     },
     get tex() { return map ? map.color[0].tex : null; },
@@ -67,21 +71,23 @@ export function createPoolMap(gl) {
     // lights: [{ x, y, z, radius, intensity, color: [r, g, b] }]; rampOf(light) -> ramp index or -1.
     draw(lights, rampOf, stats) {
       count = 0;
+      const data = block.data;
       for (let i = 0; i < lights.length && count < MAX_POOL_LIGHTS; i++) {
         const l = lights[i], r = rampOf(l);
-        if (r < 0) continue;
+        const rad = l.radius || 4;
+        if (r < 0 || Math.abs(l.y || 0) - POOL_DROP >= rad) continue; // no pool on the ground
         const c = l.color, I = l.intensity ?? 1, o = count * 8;
-        data[o] = l.x; data[o + 1] = l.y || 0; data[o + 2] = l.z; data[o + 3] = l.radius || 4;
+        data[o] = l.x; data[o + 1] = l.y || 0; data[o + 2] = l.z; data[o + 3] = rad;
         data[o + 4] = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) * I; data[o + 5] = r; data[o + 6] = 0; data[o + 7] = 0;
         count++;
       }
       map.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
-      if (count) tex.upload(data.subarray(0, count * 8), 0, 0, count * 2, 1);
+      i32[block.fields.uPCount.offset >> 2] = count;
+      block.upload();
+      block.bind(POOL_BINDING);
       gl.useProgram(prog.prog);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex.tex); gl.uniform1i(prog.u.uLights, 0);
-      gl.uniform1i(prog.u.uCount, count);
       drawFullscreen(gl);
       if (stats) stats.draws++;
     },
