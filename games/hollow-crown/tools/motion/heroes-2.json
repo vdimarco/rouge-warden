@@ -6,7 +6,7 @@
   "units": {
     "mirrow": {
       "sheet": "refs/locked/heroes-2/mirrow-turnaround.webp",
-      "fallbackBase": "refs/_raw/motion/heroes-2/base/mirrow.png",
+      "fallbackBase": "refs/motion/heroes-2/base/mirrow.webp",
       "basePrompt": "Show only the single hooded moth-winged assassin from this sheet, full body, three-quarter view facing right, standing, wings folded around her like a cloak, two hooked bone sickle claws, feathery antennae above the hood, teal eye-spots. Plain flat dark slate background #1e2132, no ground, no light ring, no other figures, no text. Same pixel art style and colours.",
       "actions": {
         "idle":   { "kind": "loop", "prompt": "The moth-winged assassin breathes slowly in place, hunched, the folded wing cloak rises and falls a little, antennae sway gently, claws twitch. She does not walk." },
@@ -18,7 +18,7 @@
     },
     "gorrum": {
       "sheet": "refs/locked/heroes-2/gorrum-turnaround.webp",
-      "fallbackBase": "refs/_raw/motion/heroes-2/base/gorrum.png",
+      "fallbackBase": "refs/motion/heroes-2/base/gorrum.webp",
       "basePrompt": "Show only the single tree-ape from this sheet in pure side view facing right, on all fours, knuckle-walking on two huge arms with grey stone fists, one small head with a moss cap and two short antler branches, one moss mantle down the back, teal cracks in the bark. Plain flat dark slate background #1e2132, no ground, no light pool, no other figures, no text. Same pixel art style and colours.",
       "actions": {
         "idle":   { "kind": "loop", "prompt": "The huge tree-ape stands on all fours on his stone fists and breathes slowly, his back and moss mantle rise and fall, his head turns slightly. He does not walk." },
@@ -30,7 +30,7 @@
     },
     "wren": {
       "sheet": "refs/locked/heroes-2/wren-closeup.webp",
-      "fallbackBase": "refs/_raw/motion/heroes-2/base/wren.png",
+      "fallbackBase": "refs/motion/heroes-2/base/wren.webp",
       "basePrompt": "Show only the single robed mage from the picture, full body, three-quarter view facing right, a long bell-shaped layered midnight-blue and ice-white robe that reaches the floor and hides the feet, a deep hood, holding a tall crystal two-prong tuning-fork staff with an empty gap between the prongs, exactly three small cyan crystal shards floating around her head. Plain flat dark slate background #1e2132, no ground, no light ring, no other figures, no text. Same pixel art style and colours.",
       "actions": {
         "idle":   { "kind": "loop", "prompt": "The robed mage breathes slowly in place, her bell robe sways a little, the three small crystal shards circle slowly around her head, the staff stays upright. She does not walk." },

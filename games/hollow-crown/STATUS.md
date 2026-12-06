@@ -31,4 +31,6 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 
 ## Open issues
 - fal balance exhausted (2026-12-06, places critic): all fal calls fail with "Exhausted balance" until the account is topped up.
+- Motion references heroes-2 (2026-12-06): blocked by the same fal balance. Pipeline ready in `tools/motion/` (run.mjs, process.py, base.py, heroes-2.json); one command makes all 15 clips, sheets and webm once fal works. See `refs/motion/heroes-2/NOTES.md`.
 - 2026-12-06 motion reference maker (heroes-1): motion refs blocked by the same fal 403; Higgsfield has 0.32 credits. Rerun the heroes-1 motion task after a top-up.
+- 2026-12-06 motion reference maker (units): blocked by the same fal 403. Pipeline ready: after a top-up run `python3 -I tools/motion/units.py single`, then `video`, then `cut` (base crops already made).
