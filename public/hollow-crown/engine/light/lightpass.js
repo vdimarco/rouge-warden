@@ -14,7 +14,7 @@
 import { program, dataTexture, tex2D, FULLSCREEN_VS, drawFullscreen } from '../gl/index.js';
 import { CLOUDS_GLSL } from './clouds.js';
 import { buildRamps, RAMP_W, RAMP_H, MATERIALS } from './ramps.js';
-import { TILE_CAP, TILE_ROW, POOL_DROP, FLOOR_MIN, FLOOR_MAX } from './tiles.js';
+import { TILE_CAP, TILE_ROW, POOL_DROP, POOL_FIT, FLOOR_MIN, FLOOR_MAX } from './tiles.js';
 
 // Octahedral normal encoding (Cigolle et al., "A Survey of Efficient Representations for Independent
 // Unit Vectors", JCGT 2014). E2 writes with octEncode; the light pass reads with octDecode.
@@ -68,6 +68,7 @@ uniform int uTilesX;
 uniform int uShinyMask;
 
 const float POOL_ALB = 0.25, POOL_FLAT = 0.5, POOL_HUE_L = 0.8, POOL_TINT = 0.5;
+const float RING_JIT = 0.3;
 const float FLOOR_RINGS = ${FLOOR_RINGS.toFixed(1)};
 ${OCT_GLSL}
 ${BAYER_GLSL}
@@ -147,6 +148,7 @@ void main() {
   if (uLightsOn > 0.5) {
     int row = ((p.y >> 4) * uTilesX + (p.x >> 4)) * 2 + (floorLow ? 1 : 0);
     float drop = floorLow ? ${POOL_DROP.toFixed(3)} : 0.0;
+    float fit = floorLow ? ${POOL_FIT.toFixed(3)} : 1.0;   // floor pools end at POOL_FIT of the radius
     uvec4 tq = texelFetch(uTiles, ivec2(0, row), 0);    // count + first 3 slots
     int cnt = min(int(tq.r), ${TILE_CAP});
     for (int i = 0; i < cnt; i++) {                    // ends at the list's real count
@@ -157,10 +159,11 @@ void main() {
       vec3 L = a.xyz - wp;
       float dy = max(abs(L.y) - drop, 0.0);
       float d2 = L.x * L.x + L.z * L.z + dy * dy;
-      if (d2 >= a.w * a.w) continue;                 // rejected on squared distance, before any other math
+      float rr = a.w * fit;
+      if (d2 >= rr * rr) continue;                   // rejected on squared distance, before any other math
       vec4 b = texelFetch(uLights, ivec2(li * 2 + 1, 0), 0);
       float nlp = dot(n, L) * inversesqrt(max(dot(L, L), 1e-8));
-      float x = (1.0 - sqrt(d2) / a.w) * clamp(0.8 + 0.2 * nlp, 0.0, 1.0);
+      float x = (1.0 - sqrt(d2) / rr) * (floorLow ? 1.0 : clamp(0.8 + 0.2 * nlp, 0.0, 1.0));
       pe += b.rgb * x;
       pw += x;
       if (x > best) { best = x; pst = b.w; }
@@ -170,7 +173,10 @@ void main() {
     // Floors keep at most FLOOR_RINGS rings: a pool there often crosses two materials (grass and road),
     // and each material shows its own color of the ring it splits, so 3 rings read as 3 or 4 shades.
     float st = floorLow ? min(pst, FLOOR_RINGS) : pst;
-    float lv = ceil(min(pw, 1.0) * st - 0.001) / st;     // one quantize for the summed light
+    // Ring edges on floors are broken by up to 1 px with the world-anchored Bayer value, so the pools
+    // are not perfect target discs (they follow the ground, LOCKED "Light").
+    float jit = floorLow ? (bayer4(q) - 0.5) * RING_JIT : 0.0;
+    float lv = clamp(ceil(min(pw, 1.0) * st + jit - 0.001), 1.0, st) / st;   // one quantize for the summed light
     vec3 hue = pe / pw;                                  // light color, mixed where pools meet
     vec3 lc;
     if (floorLow || n.y > 0.7) {

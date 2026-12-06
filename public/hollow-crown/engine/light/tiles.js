@@ -20,6 +20,9 @@ export const TILE_PX = 16;
 export const POOL_DROP = 1.6;
 // Floors with FLOOR_MIN <= y <= FLOOR_MAX use the low-floor list (lane, grass, paving, banks, low decks).
 export const FLOOR_MIN = -1.0, FLOOR_MAX = 1.0;
+// Floor pools end at POOL_FIT of a light's radius: the stepped rings take the inner part, so pools
+// cover less ground (R0b CR-style 7: they covered 27% of the frame) and floor lists get shorter.
+export const POOL_FIT = 0.8;
 export const TILE_CAP = 32;
 // One list row: count, then up to 32 slots, padded to 36 so it uploads as 9 RGBA16UI texels
 // (the light pass reads 4 slots per fetch).
@@ -40,14 +43,15 @@ export function lightReach(m, l, lowW, lowH, list, out) {
     return true;
   }
   // Floor heights the light reaches: |ly - h| < drop + radius, within FLOOR_MIN..FLOOR_MAX.
-  const h0 = Math.max(FLOOR_MIN, l.y - POOL_DROP - l.radius), h1 = Math.min(FLOOR_MAX, l.y + POOL_DROP + l.radius);
+  const rf = l.radius * POOL_FIT;
+  const h0 = Math.max(FLOOR_MIN, l.y - POOL_DROP - rf), h1 = Math.min(FLOOR_MAX, l.y + POOL_DROP + rf);
   if (h0 > h1) return false;
   const hm = (h0 + h1) * 0.5, hh = (h1 - h0) * 0.5;
   out.cx = ((m[0] * l.x + m[4] * hm + m[8] * l.z + m[12]) * 0.5 + 0.5) * lowW;
   out.cy = ((m[1] * l.x + m[5] * hm + m[9] * l.z + m[13]) * 0.5 + 0.5) * lowH;
   // A disc in the xz plane: exact ellipse when screen x takes only world x and screen y only world z
   // (camera without yaw). Otherwise its bounding box (still safe).
-  const ex = l.radius * Math.hypot(m[0], m[8]) * W2, ey = l.radius * Math.hypot(m[1], m[9]) * H2;
+  const ex = rf * Math.hypot(m[0], m[8]) * W2, ey = rf * Math.hypot(m[1], m[9]) * H2;
   const aligned = Math.abs(m[8]) < 1e-6 * Math.abs(m[0]) && Math.abs(m[1]) < 1e-6 * Math.abs(m[9]);
   out.rx = ex; out.ry = ey;
   out.hx = Math.abs(m[4]) * hh * W2; out.hy = Math.abs(m[5]) * hh * H2;

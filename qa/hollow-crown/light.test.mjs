@@ -4,7 +4,7 @@
 // brightest), flicker and pulse (deterministic per seed), toon ramps (3 bands, 4 on shiny materials).
 import assert from 'node:assert/strict';
 import { createMoods, MOOD_TABLE, sunDirection } from '../../public/hollow-crown/engine/light/moods.js';
-import { buildTiles, createTileBuilder, TILE_PX, TILE_CAP, TILE_ROW, POOL_DROP, FLOOR_MIN, FLOOR_MAX } from '../../public/hollow-crown/engine/light/tiles.js';
+import { buildTiles, createTileBuilder, TILE_PX, TILE_CAP, TILE_ROW, POOL_DROP, POOL_FIT, FLOOR_MIN, FLOOR_MAX } from '../../public/hollow-crown/engine/light/tiles.js';
 import { flicker, pulse, lightLevel } from '../../public/hollow-crown/engine/light/flicker.js';
 import { buildRamps, MATERIALS, RAMP_W, RAMP_H, SHINY } from '../../public/hollow-crown/engine/light/ramps.js';
 import { hex, m4 } from '../../public/hollow-crown/engine/core/index.js';
@@ -111,11 +111,12 @@ function screenOf(cam, l, W, H, list) {
   if (list === 0) {
     return { cx: px(l.x, l.y, l.z), cy: py(l.x, l.y, l.z), rx: l.radius * Math.hypot(m[0], m[4], m[8]) * W / 2, ry: l.radius * Math.hypot(m[1], m[5], m[9]) * H / 2, hx: 0, hy: 0 };
   }
-  const h0 = Math.max(FLOOR_MIN, l.y - POOL_DROP - l.radius), h1 = Math.min(FLOOR_MAX, l.y + POOL_DROP + l.radius);
+  const rf = l.radius * POOL_FIT;   // floor pools end at POOL_FIT of the radius
+  const h0 = Math.max(FLOOR_MIN, l.y - POOL_DROP - rf), h1 = Math.min(FLOOR_MAX, l.y + POOL_DROP + rf);
   if (h0 > h1) return null;
   const hm = (h0 + h1) / 2;
   return {
-    cx: px(l.x, hm, l.z), cy: py(l.x, hm, l.z), rx: l.radius * Math.hypot(m[0], m[8]) * W / 2, ry: l.radius * Math.hypot(m[1], m[9]) * H / 2,
+    cx: px(l.x, hm, l.z), cy: py(l.x, hm, l.z), rx: rf * Math.hypot(m[0], m[8]) * W / 2, ry: rf * Math.hypot(m[1], m[9]) * H / 2,
     hx: Math.abs(m[4]) * (h1 - h0) / 2 * W / 2, hy: Math.abs(m[5]) * (h1 - h0) / 2 * H / 2,
   };
 }
@@ -202,11 +203,12 @@ check('tiles: the screen reach holds every point the light reaches (sphere; floo
       let a = r() * 2 - 1, b = r() * 2 - 1, c = r() * 2 - 1;
       const len = Math.hypot(a, b, c) || 1; a /= len; b /= len; c /= len;
       worst[0] = Math.max(worst[0], gap(s0, scr([l.x + a * l.radius, l.y + b * l.radius, l.z + c * l.radius])));
-      // Low floor at height h: |(dx, max(|ly - h| - drop, 0), dz)| < radius.
+      // Low floor at height h: |(dx, max(|ly - h| - drop, 0), dz)| < radius * POOL_FIT.
+      const rf = l.radius * POOL_FIT;
       const h = FLOOR_MIN + r() * (FLOOR_MAX - FLOOR_MIN), dy = Math.max(Math.abs(l.y - h) - POOL_DROP, 0);
-      if (dy >= l.radius) continue;
+      if (dy >= rf) continue;
       assert.ok(s1, 'a light that reaches a floor has a floor reach');
-      const rho = Math.sqrt(l.radius * l.radius - dy * dy) * 0.9999, t = r() * Math.PI * 2;
+      const rho = Math.sqrt(rf * rf - dy * dy) * 0.9999, t = r() * Math.PI * 2;
       worst[1] = Math.max(worst[1], gap(s1, scr([l.x + Math.cos(t) * rho, h, l.z + Math.sin(t) * rho])));
     }
   }

@@ -417,7 +417,7 @@ export function createRenderer(canvas, opts = {}) {
       const glowLevels = debug.glow ? q.glow : 0;
       timed('glow', () => glow.draw(litA.color[1].tex, glowLevels, camInfo.texel, stats));
       timed('composite', () => {
-        const poolOn = debug.palette && debug.lights && lights.length > 0;
+        const poolOn = qualityName !== 'low' && debug.palette && debug.lights && lights.length > 0;
         if (poolOn) pools.draw(lightsRGB(), lightRamp, stats);
         comp.draw(fin, finClean, {
           lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
