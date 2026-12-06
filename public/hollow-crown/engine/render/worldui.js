@@ -23,9 +23,10 @@ export const FONT3X5 = {
 
 // Rect writer state, kept at module level so a frame allocates nothing (CR-perf R0a 3): rects go
 // straight into a Float32Array that grows by doubling; digits are drawn from numbers without
-// String(); projection writes into a reused pair.
+// String(); projection writes into a reused pair. CR-perf R0b 9: the pair is a Float64Array (a plain
+// array boxed each double it was given, about 7 KB a frame) and rect positions are whole numbers.
 const W = { data: new Float32Array(256 * RECT_FLOATS), n: 0 };
-const P = [0, 0];
+const P = new Float64Array(2);
 const DIG = new Int8Array(12);
 const RES = { data: W.data, count: 0 };
 const hexCache = new Map();
@@ -56,18 +57,18 @@ export function buildWorldUI(bars, numbers, project, out) {
   if (bars) for (let k = 0; k < bars.length; k++) {
     const b = bars[k];
     const p = project(b.x, b.y, b.z, P);
-    const w = b.w || 14, h = 2;
-    const x = Math.round(p[0] - w / 2), y = Math.round(p[1]);
+    const w = (b.w || 14) | 0, h = 2;
+    const x = Math.round(p[0] - w / 2) | 0, y = Math.round(p[1]) | 0;
     const col = colorOf(b.team, C.ally);
     const hasMana = b.mana !== undefined;
     const fh = h + (hasMana ? 1 : 0);
     rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
     rect(x, y, w, h, C.empty);
-    const fill = Math.max(0, Math.min(w, Math.round((b.hp ?? 1) * w)));
+    const fill = Math.max(0, Math.min(w, Math.round((b.hp ?? 1) * w))) | 0;
     if (fill) rect(x, y, fill, h, col);
     if (hasMana) {
       rect(x, y - 1, w, 1, C.empty);
-      const m = Math.max(0, Math.min(w, Math.round(b.mana * w)));
+      const m = Math.max(0, Math.min(w, Math.round(b.mana * w))) | 0;
       if (m) rect(x, y - 1, m, 1, C.mana);
     }
     if (b.level !== undefined) glyphs(b.level, x - 5, y - 1 - (hasMana ? 1 : 0), C.text);
@@ -77,7 +78,7 @@ export function buildWorldUI(bars, numbers, project, out) {
     const p = project(n.x, n.y, n.z, P);
     const c = colorOf(n.color, C.text);
     const len = textLength(n.text);
-    const x = Math.round(p[0] - (len * 4 - 1) / 2), y = Math.round(p[1]);
+    const x = Math.round(p[0] - (len * 4 - 1) / 2) | 0, y = Math.round(p[1]) | 0;
     glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
     glyphs(n.text, x, y, c);
   }
