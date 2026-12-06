@@ -39,3 +39,9 @@ In-game: "Edit the first image only slightly. Keep everything ... Add ONE hero, 
 - Brannoc: the kiln mouth faces backward in the sheet; the BIBLE says it is visible from afar as a glowing dot. Keep it on the back, facing the camera when he walks south; add a small glow on the chimney top so it reads from the front too.
 - In-game views: the light under each hero reads as a ring outline (like a selection ring), not a filled stepped light pool. The engine should draw a real stepped pool (3 to 4 filled rings) and a separate thin team ring.
 - In-game views are slightly softer than A-01 (the edit model re-encodes the frame).
+
+## Critic pass (2026-12-06)
+Strict consistency check against `refs/locked/style/` and LOCKED.md. All six originals failed: orange or light outlines (Brannoc, Oriel), soft glow halos (Sela, Oriel), a bow instead of a crossbow and two lanterns (Sela), goggles on the eyes (Oriel), ring-outline pools in every in-game view.
+Regenerated with nano-banana/edit, 3 tries each (raw in `refs/_raw/heroes-1-critic/`, script `gen.py`, round prompts `r2.py`, `r3.py`).
+- Passed and locked: `brannoc-sheet-v2.webp` and `brannoc-ingame-v2.webp` (copies in `refs/locked/heroes-1/`).
+- Still failing: Sela sheet, Oriel sheet, Sela in-game, Oriel in-game. See LOCKED.md "heroes-1" for what each still gets wrong.

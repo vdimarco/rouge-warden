@@ -104,3 +104,18 @@ Use BIBLE section 10, including the shared ramps added there from the locked ima
 4. Count the shading bands on a lit rock or wall: 3 (4 on metal, glass, crystal and water).
 5. Check that every light makes a stepped pool of at least 3 rings on the ground.
 6. With the palette debug view on, check that the color count is 48 or fewer.
+
+## heroes-1
+
+Role: consistency critic (heroes-1). Date: 2026-12-06. Checked against `refs/locked/style/`, the rules above and BIBLE 4.1 to 4.3. Only Brannoc passed. Regenerated with nano-banana/edit (locked style images plus the group's best image as inputs), 3 tries per failing image. Raw files and the script are in `refs/_raw/heroes-1-critic/` (ignored).
+
+| File (`refs/locked/heroes-1/`) | Raw | What it locks |
+| --- | --- | --- |
+| `brannoc-sheet.webp` | `brannoc-sheet-c2-0` | Brannoc turnaround (front, three-quarter, side, back): dark navy 1-pixel outline, iron coal shovel in every view, banded terracotta kiln with a glowing mouth on the back, a glow dot on the chimney and square pixel smoke. Crisp clusters, 3 bands. |
+| `brannoc-ingame.webp` | `brannoc-ingame-c3-1` | Brannoc at game scale on the locked lane (about 1/10 of frame height), dark outline, no selection ring. The kiln pool is lit paving, not a ring. Caveat: the pool is too saturated, has no visible steps and hides the violet Crown-ring pool. Builders follow the light rules above for the pool, not this image. |
+
+Not locked (failed after 3 tries; builders use BIBLE 4.2 and 4.3 and the notes in `refs/heroes-1/NOTES.md`):
+- `sela-sheet`: the weapon still reads as a bow (or a rifle in some views), and the candle and lantern keep soft glow halos.
+- `oriel-sheet`: goggles stay on the eyes in full turnarounds. `oriel-sheet-c3-1` (raw) has the right goggles, stoop and hard-pixel bead, but shows one pose four times, with no back view. Use it as a design note only.
+- `sela-ingame`: she always holds two lanterns. `sela-ingame-c2-0` (raw) has the best light pool of the set (lit stones, ragged edge); use it as a pool example only.
+- `oriel-ingame`: the pool came back as a selection ring, a target of rings or a flat cream disc.
