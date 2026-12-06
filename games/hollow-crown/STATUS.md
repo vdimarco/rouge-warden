@@ -15,7 +15,7 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 | --- | --- |
 | 1 Research | done (2026-12-06) |
 | 2 Bible, locked references, architecture and build plan | done (2026-12-06) |
-| 3 Engine (round R0, packages E1 to E9 and EI) | ready to start |
+| 3 Engine (round R0, packages E1 to E9 and EI) | in progress (workflow wf_4474b43c-fb1: build, critics, 2 fix rounds) |
 | 4 Game build rounds | not started |
 | 5 Arcade machine, QA, PR | not started |
 
