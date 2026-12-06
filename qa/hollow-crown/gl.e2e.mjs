@@ -37,6 +37,8 @@ const res = await page.evaluate(async () => {
   out.webgl2 = gl instanceof WebGL2RenderingContext;
   out.caps = caps;
   out.ext = Object.keys(ext);
+  const core = await import('/hollow-crown/engine/core/index.js');
+  out.quality = core.pickQuality(gl, caps, {});
 
   // 1. A broken shader names its source line.
   const badFs = 'in vec2 vUv;\nout vec4 o;\nvoid main() {\n  o = vec4(vUv, 0.0, 1.0);\n  o.x = undefinedThing * 2.0;\n}\n';
@@ -135,6 +137,7 @@ await check('creates a WebGL2 context with caps', () => {
   assert.ok(Array.isArray(res.caps.extensions));
   for (const e of ['EXT_disjoint_timer_query_webgl2', 'EXT_color_buffer_float', 'OES_texture_float_linear']) assert.equal(typeof res.caps.has[e], 'boolean', e);
   console.log('     renderer: ' + res.caps.renderer);
+  assert.equal(res.quality, 'low', 'SwiftShader picks Low quality');
 });
 
 await check('compile error shows the source line', () => {
@@ -177,11 +180,11 @@ await check('resize uses device pixels, capped DPR 2', () => assert.deepEqual(re
 await check('caps logs every MAX_* value from the rendering research table', () => {
   const capLog = logs.filter((l) => l.includes('[gl]'));
   for (const n of RULE_NAMES) assert.ok(capLog.some((l) => l.includes(n)), 'log line for ' + n);
+  console.log('     ' + capLog.filter((l) => l.includes('MAX_')).slice(0, 3).join('\n     '));
 });
 
 await check('no page errors', () => {
-  const real = errors.filter((e) => !/undefinedThing|bad/.test(e));
-  assert.deepEqual(real, []);
+  assert.deepEqual(errors, []);
 });
 
 await browser.close();
