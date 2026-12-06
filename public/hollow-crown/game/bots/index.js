@@ -170,7 +170,7 @@ export function createBots(ctx, content, opts = {}) {
     for (const T of TS) {
       for (let k = 0; k < lanes.count && k < 4; k++) {
         const a = prog[T.team * 4 + k];
-        if (!a.length) continue;
+        if (a.length <= FRONT_SKIP) continue; // a lone creep is no front
         a.sort((x, y) => y - x);
         T.front[k] = a[Math.min(a.length - 1, FRONT_SKIP)];
       }
