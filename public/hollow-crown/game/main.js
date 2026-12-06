@@ -63,6 +63,8 @@ export function boot(canvas, opts = {}) {
   const lighting = createLighting(gl, renderer, { quality: renderer.quality });
   renderer.setLighting(lighting);
   let fog = createFogTextures(gl, { mapW: CONFIG.map.w, mapH: CONFIG.map.h });
+  const FOG_HIST = 256, FOG_DISCS = 64; // 25.6 s of 10 Hz fog updates, kept for a context restore
+  const fogHist = { xyz: new Float32Array(FOG_HIST * FOG_DISCS * 3), count: new Uint8Array(FOG_HIST), dt: new Float32Array(FOG_HIST), head: 0, n: 0 };
   renderer.setFog(fog);
 
   const view = createSceneView(renderer, { seed: o.seed });
@@ -106,9 +108,31 @@ export function boot(canvas, opts = {}) {
     // Explored once, then the units' vision each 10 Hz update.
     st.explored = s.explored;
     fog.update(s.explored, null, 1);
-    fog.update(view.fogDiscs(), null, 1);
+    fogHist.n = 0;
+    fogUpdate(1);
     events.push({ tick: st.tick, type: 'scene', name });
     return { name, units: world.count, statics: view.stats.statics };
+  }
+
+  // The fog state eases on the GPU (engine/light/fog.js) and has no CPU copy, so after a context loss
+  // it cannot be rebuilt from the vision of this moment alone (R0b: clash-night came back 1902 lit
+  // pixels off). Each update's discs go into a fixed ring (FOG_HIST updates, FOG_DISCS discs each, no
+  // allocation per update) and the restore replays the ring. Older updates drop out of the ring; any
+  // fog pixel whose vision held still for two updates no longer depends on them (ease 0.5 per update).
+  function fogUpdate(dt) {
+    const discs = view.fogDiscs(), h = fogHist, slot = (h.head + h.n) % FOG_HIST, base = slot * FOG_DISCS * 3;
+    const n = Math.min(discs.length, FOG_DISCS);
+    for (let k = 0; k < n; k++) { const d = discs[k]; h.xyz[base + k * 3] = d.x; h.xyz[base + k * 3 + 1] = d.z; h.xyz[base + k * 3 + 2] = d.r; }
+    h.count[slot] = n; h.dt[slot] = dt;
+    if (h.n < FOG_HIST) h.n++; else h.head = (h.head + 1) % FOG_HIST;
+    fog.update(n === discs.length ? discs : h.xyz.subarray(base, base + n * 3), null, dt);
+  }
+  function fogReplay() {
+    const h = fogHist;
+    for (let k = 0; k < h.n; k++) {
+      const slot = (h.head + k) % FOG_HIST, base = slot * FOG_DISCS * 3;
+      fog.update(h.xyz.subarray(base, base + h.count[slot] * 3), null, k === 0 ? 1 : h.dt[slot]);
+    }
   }
 
   function setScreen(name, sceneName) {
@@ -124,7 +148,7 @@ export function boot(canvas, opts = {}) {
     world.step(CONFIG.dt);
     st.tick++;
     st.simTime += CONFIG.dt;
-    if (st.tick % 3 === 0) fog.update(view.fogDiscs(), null, 0.1); // 10 Hz
+    if (st.tick % 3 === 0) fogUpdate(0.1); // 10 Hz
     st.simMs = performance.now() - t0;
   }
 
@@ -245,9 +269,9 @@ export function boot(canvas, opts = {}) {
     fog = createFogTextures(gl, { mapW: CONFIG.map.w, mapH: CONFIG.map.h });
     renderer.setFog(fog);
     // The world, the animators and the scene's meshes stay as they were (no reload, R0a CR-code 1):
-    // only the fog textures are new, so mark the explored ground and the vision again.
+    // only the fog textures are new, so mark the explored ground and replay the vision updates.
     if (st.explored) fog.update(st.explored, null, 1);
-    fog.update(view.fogDiscs(), null, 1);
+    fogReplay();
     log.info('view rebuilt after context restore');
   });
   // The page goes silent and still when hidden (repo rule; engine/audio suspends itself).

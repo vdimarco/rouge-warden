@@ -1,5 +1,5 @@
 {
- "date": "2026-12-06T09:13:45.662Z",
+ "date": "2026-12-06T12:03:31.910Z",
  "results": [
   {
    "id": "proof-emb-watch",
@@ -17,7 +17,7 @@
    "views": {
     "threeQuarter": {
      "iou": 0.8727,
-     "paletteFit": 0.9653,
+     "paletteFit": 0.9748,
      "signature": 0.03,
      "signatureKey": "#5a2e22",
      "refSignatureKey": "#5a2e22",
@@ -84,7 +84,7 @@
     "threeQuarter": {
      "iou": 0.8519,
      "paletteFit": 0.9546,
-     "signature": 0.0081,
+     "signature": 0.0073,
      "signatureKey": "#5a2e22",
      "refSignatureKey": "#5a2e22",
      "outline": 1,
@@ -99,7 +99,7 @@
     "side": {
      "iou": 0.8093,
      "paletteFit": 0.9825,
-     "signature": 0.0143,
+     "signature": 0.0133,
      "signatureKey": "#5a2e22",
      "refSignatureKey": "#5a2e22",
      "outline": 1,
@@ -114,8 +114,8 @@
     "back": {
      "iou": 0.8451,
      "paletteFit": 0.9773,
-     "signature": 0.0905,
-     "signatureKey": "#6a4a30",
+     "signature": 0.0188,
+     "signatureKey": "#5a2e22",
      "refSignatureKey": "#5a2e22",
      "outline": 1,
      "bands": {}

@@ -66,11 +66,46 @@ function rect(x, y, w, h, c) {
 // -> { data: Float32Array, count } (one reused object). data is the module's buffer; `out` is accepted for
 // the old signature and ignored.
 // Projection by a camera object into P, the same math as index.js projectLow.
-function projectCam(cam, x, y, z) {
-  const m = cam.m;
+// It takes the bar or number object, not its x, y, z: doubles passed to a call that is not inlined are
+// boxed (heap numbers), loaded here they stay unboxed.
+function projectCam(cam, o) {
+  const m = cam.m, x = o.x, y = o.y, z = o.z;
   const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
   P[0] = Math.floor((cx / cw * 0.5 + 0.5) * cam.w); P[1] = Math.floor((cy / cw * 0.5 + 0.5) * cam.h);
   return P;
+}
+
+// Projection by a function: its result is copied into P, so the rect code below reads P only (one
+// array type at every load; with mixed types V8 boxed the positions again, about 6 KB a frame).
+function projectFn(project, x, y, z) {
+  const r = project(x, y, z, P);
+  if (r !== P) { P[0] = r[0]; P[1] = r[1]; }
+}
+
+// One bar (or one number) at the point in P.
+function barAt(b) {
+  const w = (b.w || 14) | 0, h = 2;
+  const x = Math.round(P[0] - w / 2) | 0, y = Math.round(P[1]) | 0;
+  const col = colorOf(b.team, C.ally);
+  const hasMana = b.mana !== undefined;
+  const fh = h + (hasMana ? 1 : 0);
+  rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
+  rect(x, y, w, h, C.empty);
+  const fill = Math.max(0, Math.min(w, Math.round((b.hp ?? 1) * w))) | 0;
+  if (fill) rect(x, y, fill, h, col);
+  if (hasMana) {
+    rect(x, y - 1, w, 1, C.empty);
+    const m = Math.max(0, Math.min(w, Math.round(b.mana * w))) | 0;
+    if (m) rect(x, y - 1, m, 1, C.mana);
+  }
+  if (b.level !== undefined) glyphs(b.level, x - 5, y - 1 - (hasMana ? 1 : 0), C.text);
+}
+function numberAt(n) {
+  const c = colorOf(n.color, C.text);
+  const len = textLength(n.text);
+  const x = Math.round(P[0] - (len * 4 - 1) / 2) | 0, y = Math.round(P[1]) | 0;
+  glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
+  glyphs(n.text, x, y, c);
 }
 
 export function buildWorldUI(bars, numbers, project, out) {
@@ -78,31 +113,13 @@ export function buildWorldUI(bars, numbers, project, out) {
   const cam = typeof project === 'function' ? null : project;
   if (bars) for (let k = 0; k < bars.length; k++) {
     const b = bars[k];
-    const p = cam ? projectCam(cam, b.x, b.y, b.z) : project(b.x, b.y, b.z, P);
-    const w = (b.w || 14) | 0, h = 2;
-    const x = Math.round(p[0] - w / 2) | 0, y = Math.round(p[1]) | 0;
-    const col = colorOf(b.team, C.ally);
-    const hasMana = b.mana !== undefined;
-    const fh = h + (hasMana ? 1 : 0);
-    rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
-    rect(x, y, w, h, C.empty);
-    const fill = Math.max(0, Math.min(w, Math.round((b.hp ?? 1) * w))) | 0;
-    if (fill) rect(x, y, fill, h, col);
-    if (hasMana) {
-      rect(x, y - 1, w, 1, C.empty);
-      const m = Math.max(0, Math.min(w, Math.round(b.mana * w))) | 0;
-      if (m) rect(x, y - 1, m, 1, C.mana);
-    }
-    if (b.level !== undefined) glyphs(b.level, x - 5, y - 1 - (hasMana ? 1 : 0), C.text);
+    if (cam) projectCam(cam, b); else projectFn(project, b.x, b.y, b.z);
+    barAt(b);
   }
   if (numbers) for (let k = 0; k < numbers.length; k++) {
     const n = numbers[k];
-    const p = cam ? projectCam(cam, n.x, n.y, n.z) : project(n.x, n.y, n.z, P);
-    const c = colorOf(n.color, C.text);
-    const len = textLength(n.text);
-    const x = Math.round(p[0] - (len * 4 - 1) / 2) | 0, y = Math.round(p[1]) | 0;
-    glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
-    glyphs(n.text, x, y, c);
+    if (cam) projectCam(cam, n); else projectFn(project, n.x, n.y, n.z);
+    numberAt(n);
   }
   RES.data = wData; RES.count = wN;
   return RES;

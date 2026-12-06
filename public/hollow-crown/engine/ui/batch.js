@@ -3,7 +3,7 @@
 // pixels, origin top-left, y down; one UI pixel is k device pixels. Shaders read textures with
 // texelFetch at the UI pixel, so glyphs and icons land pixel-exact at any whole scale.
 // Quad modes: 0 flat or mask (atlas R8 x color), 1 icon (RGBA x tint), 2 cooldown sweep.
-import { program, tex2D, track } from '../gl/index.js';
+import { program, tex2D, track, generation } from '../gl/index.js';
 
 export const QUAD_BYTES = 4 * 24; // 4 vertices x (x, y, u, v floats; rgba8; mode, steps, w, h bytes)
 const MODE_MASK = 0, MODE_ICON = 1, MODE_SWEEP = 2;
@@ -92,6 +92,7 @@ export function createBatch(gl, opts = {}) {
   const atlas = createMaskAtlas(opts.atlasW || 512, opts.atlasH || 512);
   let prog, vao, vbuf, ibuf, atlasTex, dummy, icons = null;
   let n = 0, devW = 1, devH = 1, k = 1, draws = 0, quads = 0;
+  let builtGen = -1; // context generation the GL objects belong to
 
   function build() {
     prog = program(gl, VS, FS, { name: 'ui' });
@@ -113,6 +114,7 @@ export function createBatch(gl, opts = {}) {
     atlasTex = tex2D(gl, { w: atlas.w, h: atlas.h, format: 'r8', data: atlas.data });
     dummy = tex2D(gl, { w: 1, h: 1, format: 'rgba8', data: new Uint8Array(4) });
     atlas.dirty = false;
+    builtGen = generation(gl);
   }
 
   // One vertex: position, uv, color, mode bytes.
@@ -135,6 +137,7 @@ export function createBatch(gl, opts = {}) {
   }
   function flush() {
     if (!n) return;
+    if (gl.isContextLost()) { n = 0; return; } // nothing can draw; build after the restore
     if (!prog) build();
     if (atlas.dirty) { atlasTex.upload(atlas.data); atlas.dirty = false; }
     gl.useProgram(prog.prog);
@@ -161,6 +164,9 @@ export function createBatch(gl, opts = {}) {
     begin(w, h, scale) {
       devW = w; devH = h; k = Math.max(1, scale | 0);
       n = 0; draws = 0; quads = 0;
+      // A lost and restored context bumps the generation (gl/registry.js): the old handles are
+      // dead, so build again from the CPU copies on the next flush. Same check as render/particles.js.
+      if (prog && builtGen !== generation(gl)) { prog = null; atlas.dirty = true; if (icons && icons.rebuild) icons.rebuild(); }
       gl.viewport(0, 0, w, h);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

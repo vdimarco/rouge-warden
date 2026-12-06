@@ -37,7 +37,6 @@ const NT = NAMES.length;
 
 // Event type ids, by name: EV.damaged and so on.
 export const EV = Object.freeze(Object.fromEntries(NAMES.map((n, k) => [n, k])));
-export const EV_NAMES = Object.freeze(NAMES.slice());
 
 export function createEventPool() {
   const lists = [];

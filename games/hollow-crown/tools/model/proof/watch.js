@@ -16,7 +16,10 @@ export default {
     { name: 'plinth', op: 'lathe', ...oct, profile: [[r(1.7), 0], [r(1.7), 0.5], [r(1.54), 0.56]], material: 'stone', color: '#5d605c',
       bands: [{ y: [0.5, 0.6], color: '#979779' }] },
     { name: 'shaft', op: 'lathe', ...oct, profile: [[r(1.52), 0.56], [r(1.2), 3.7]], material: 'brick', color: '#5a2e22',
-      paint: { pattern: 'bricks', colors: ['#5a2e22', '#9c4a2f'], scale: 0.4, rowHeight: 0.2, round: true, radius: 1.2, odd: 0.22 } },
+      // odd bricks darker red, not lighter: lit, a light odd brick snapped to orange and read as patches.
+      // Flat facets: the reference shaft is an octagon with one tone per face, and smooth bands cut
+      // across the brick rows (R0b, CR-style 17).
+      paint: { pattern: 'bricks', colors: ['#5a2e22', '#7a1f24'], scale: 0.4, rowHeight: 0.2, round: true, radius: 1.2, odd: 0.22 }, smooth: false },
     { name: 'corbel', op: 'lathe', ...oct, profile: [[r(1.2), 3.7], [r(1.5), 3.95]], material: 'brick', color: '#5a2e22' },
     { name: 'gallery', op: 'lathe', ...oct, profile: [[r(1.54), 3.95], [r(1.54), 4.4], [0, 4.42]], material: 'clay', color: '#c8703f',
       bands: [{ y: [3.9, 4.05], color: '#9c4a2f' }] },

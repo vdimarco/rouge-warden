@@ -107,7 +107,7 @@ Exports: `createFont`, `fontWords`, `fontNumbers`, `fontTitle`, `titleGlyph`, `G
 Exports: `createFrameStats`, `limitsOf`, `limitLines`, `overlayDecals`, `drawPerfHud`, `DEBUG_KEYS`, `createDebug`
 
 - `createDebug({ renderer, lighting })` -> `{ frames, flags, set(flags), toggleKey(code), hud(ui, layout, stats), decals(src), limits(), limitLines() }`.
-- Flags: the renderer's (`palette`, `outlines`, `glow`, `shadows`, `lights`, `fog`, `dither`, `pass`, `wind`), lighting's (`clouds`), overlays (`lightRadii`, `units`, `hash`), `hud`, and `nav`, `flow`, `ai` for later packages.
+- Flags: the renderer's (`palette`, `outlines`, `glow`, `shadows`, `lights`, `fog`, `dither`, `pass`, `wind`), lighting's (`clouds`, and `stressLights: n`, n extra test lights over the view, counted in `stats().lights`), overlays (`lightRadii`, `units`, `hash`), `hud`, and `nav`, `flow`, `ai` for later packages.
 - Keys with `?debug` or `?test`: F1 HUD, F2 palette, F3 outlines, F4 glow, F5 next pass view, F6 shadows, F7 fog, F8 light radii, F9 unit rings.
 - `createFrameStats(n)` -> `{ add(ms), median, p95, mean, fps, count, reset }`.
 
@@ -137,12 +137,17 @@ __hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, 
 
 ## game/view/scene.js
 
-Exports: `createStandinWorld`, `KINDS`, `createSceneView`
+Exports: `createStandinWorld`, `KINDS`, `createSceneView`, `TURN_RATE`, `wrapAngle`, `HERO_H`, `UNIT_ID0`
 
 - `createSceneView(renderer)` -> `{ load(scene), setWorld(world), setAnimTables(units), setMood(mood), draw(alpha, { decals, lights, dt, tick }), updateFx(dt), fogDiscs(), pickList(), animOf(id), animEvents(since), mesh(name, make), clear(), lights, particles, numbers, stats }`. The world uses sim field names (`f.x`, `f.z`, `f.px`, `f.pz`, `f.yaw`, `f.team`, `f.kind`), so GI can pass the sim world.
 - Each unit with a pose table gets its own animator (`engine/anim` `createAnimator`): idle, a move clip with ground speed, and the attack clip timed so its `hit` or `release` event lands on the sim hit (`warpEventTo`). Springs (`spring`) sway wings, ears and packs and kick on hits; tails and scarves follow `createChain`; the head turns to its target with `lookAt`. The rig is skinned with `renderer.boneRow()` and drawn with `drawList.skinned`.
+- `TURN_RATE` is 720 deg/s in radians: stand-in units turn their facing and their velocity at this rate, so a turn-around is a short arc. `wrapAngle(a)` wraps to -pi..pi. Units are drawn with yaw interpolated by alpha along the short way.
+- The stand-in world: `spawn(kind, team, x, z, { vx, vz, range, home, attack, atkPoint })` (movers face their velocity; `atkPoint` defaults to 0.35 x `attack`), `settle()` (attackers take the nearest enemy as `f.tgt` and face it; `step` runs it once if needed), `step(dt)`, `log(since)`. Attackers face their target while attacking.
+- Object ids: units use `UNIT_ID0` (140) and up, wrapping after 116; props use 11 to 139 (`scenes.js`). `HERO_H` is each hero's stand-in height in tiles (about 24 px at zoom 1).
+- Springs and chains are a zero-mean layer clamped to 4.5 deg on the keyed pose. Springs, chains and the head look are posed only on pose-step frames (`anim.stepped`) and held in between. Chains start at their hanging rest. The attack clip runs on the drawn time (`atkT - (1 - alpha) * dt`), so its hit draws on the sim hit tick.
+- `animOf(id)` -> `{ unit, clip, time, rate, mode, scale, x, z, yaw, target, stepped, springs: [{ joint, angle, v }], chains, events }`.
 - Optional world fields the view reads: `f.atkSeq` (count of attacks started), `f.atkT` (seconds since that start), `f.atkPoint` (hit time in seconds), `f.gen` (slot generation). The stand-in world fills them and logs `attack` and `hit` (`world.log(since)`).
-- Lights in a scene with `torch: true` burn only when the mood has `torchesOn`. `setMood` passes the mood in.
+- Lights in a scene with `torch: true` burn only when the mood has `torchesOn`. `setMood` passes the mood in. Statics with `torch: n` (lamp heads, the Watch windows) glow with emissive n x the mood's `torch.scale` and are skipped when torches are off.
 - `stats` -> `{ units, lights, particles, statics, rigs, animMs }`. `numbers` is the count of damage numbers drawn.
 
 ## game/view/camera.js
@@ -157,13 +162,15 @@ Exports: `createSelection`
 
 ## game/view/scenes.js
 
-Exports: `SCENES`, `SCENE_NAMES`, `LATER_SCENES`
+Exports: `SCENES`, `SCENE_NAMES`, `LATER_SCENES`, `WINDUP`
+
+- `WINDUP` is 0.35: the hit comes 0.35 x the attack interval after the attack start (BIBLE). Testbed units use BIBLE intervals and speeds. Object ids: ground and lane 1, bridge or paving 2, Crown ring 3, Watch 4, bolts 5 to 7, water 8, crystals 9 and 10, every other prop its own id from 11 to 139.
 
 ## game/view/standins.js
 
-Exports: `standHash`, `segDist`, `alongMat`, `mat`, `ground`, `riverBed`, `laneStrip`, `paving`, `waterPlane`, `pine`, `lampPost`, `lampHead`, `watch`, `crownRing`, `ruin`, `rock`, `crystal`, `orb`, `brazier`, `creep`, `caster`, `siege`, `hero`, `bush`, `rigStandin`, `BUILDERS`
+Exports: `standHash`, `bankJitter`, `segDist`, `alongMat`, `mat`, `ground`, `riverBed`, `laneStrip`, `paving`, `waterPlane`, `pine`, `lampPost`, `lampHead`, `watch`, `watchWindows`, `crownRing`, `ruin`, `rock`, `crystal`, `orb`, `brazier`, `creep`, `caster`, `siege`, `hero`, `bush`, `rigStandin`, `BUILDERS`
 
-- `ground(o)` paints grass (no lane, no tile checks); the river bed comes from `riverBed(d, river, depth)`, a smooth bank. `laneStrip(lane, colors, cut)` lays the lane as flat stones with edge stones on both sides. `crownRing()` is the broken upright arch with violet cracks. `rigStandin(rig, look)` builds one box per bone, skinned to that bone; `alongMat` places a box along a bone.
+- `ground(o)` paints grass (no lane, no tile checks); the river bed comes from `riverBed(d, river, depth, bankJit)`; `bankJitter(x, z)` moves the bank line up to about 0.75 tiles so the shore is not the mesh grid. `watchWindows()` is the Watch's lit windows, drawn as a torch static. `laneStrip(lane, colors, cut)` lays the lane as flat stones with edge stones on both sides. `crownRing()` is a broken stone ring (radius 4.5 tiles, 26 blocks, two gaps) with 8 emissive cracks, set across the river with legs on both banks. `rigStandin(rig, look)` builds one box per bone, skinned to that bone; `alongMat` places a box along a bone.
 
 ## game/view/index.js
 

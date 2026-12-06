@@ -2,7 +2,7 @@
 // (ARCHITECTURE 2.10, 3.1, 7.2). One UI pixel is k device pixels. k starts at the world scale S
 // (so UI and world pixels match) and grows on small phones until 7 px tall words are at least
 // 12 css px.
-import { lowResSize } from '../render/index.js';
+import { lowResSize } from '../render/size.js'; // pure size math, no GPU modules (CR-code 4)
 
 export const LAYOUTS = ['desktop', 'landscape-phone', 'portrait-phone'];
 export const MIN_TEXT_CSS = 12;

@@ -15,6 +15,9 @@ DEFAULT[STAT.mres] = 0.15;
 DEFAULT[STAT.atkInterval] = 1;
 DEFAULT[STAT.dmgTaken] = 1;
 DEFAULT[STAT.dmgDealt] = 1;
+// Bits of world field hitMods: which damage modifiers of a unit are not neutral. combat.js reads
+// these bits (whole numbers) instead of the float stats on every hit.
+export const HIT = Object.freeze({ DEALT: 1, TAKEN: 2, LEECH: 4, REFLECT: 8, ARMOR: 16 });
 const S_ATKSPEED = STAT.atkSpeed, S_INTERVAL = STAT.atkInterval, S_SPEED = STAT.speed;
 
 export function armorMult(a) {
@@ -64,6 +67,15 @@ export function recompute(ctx, i) {
   }
   // attack speed shortens the interval
   f.atkInterval[i] = (base[o + S_INTERVAL] + flat[S_INTERVAL]) * mult[S_INTERVAL] / (1 + (base[o + S_ATKSPEED] + flat[S_ATKSPEED]) * (1 + pct[S_ATKSPEED] / 100) / 100);
+  // Cached here so the attack and damage code reads few floats (code that V8 has not optimized yet
+  // makes a heap number for each float it reads): an attack every round(interval * 30) ticks, the hit
+  // at 35% of it (BIBLE 4), the armor factor, and the hitMods bits. These fields are written by this
+  // function only, like the final stats.
+  f.atkTicks[i] = Math.round(f.atkInterval[i] * 30);
+  f.windTicks[i] = Math.ceil(f.atkInterval[i] * 30 * 0.35 - 1e-9);
+  f.armorMul[i] = armorMult(f.armor[i]);
+  f.hitMods[i] = (f.dmgDealt[i] !== 1 ? HIT.DEALT : 0) | (f.dmgTaken[i] !== 1 ? HIT.TAKEN : 0) |
+    (f.lifesteal[i] > 0 ? HIT.LEECH : 0) | (f.reflect[i] > 0 ? HIT.REFLECT : 0) | (f.armorMul[i] !== 1 ? HIT.ARMOR : 0);
   // keep current HP and mana; a higher max adds the difference
   if (f.hpMax[i] > oldMax && oldMax > 0) f.hp[i] += f.hpMax[i] - oldMax;
   if (f.manaMax[i] > oldMana && oldMana > 0) f.mana[i] += f.manaMax[i] - oldMana;

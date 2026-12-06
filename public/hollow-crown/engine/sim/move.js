@@ -284,6 +284,11 @@ function scripted(ctx, i) {
 
 // Every second a moving unit must cover 10% of its expected distance, or it counts as stuck.
 // A stuck unit near its point goal settles there; others ask for a new path.
+// The check runs for every unit every tick, so V8 optimizes it early. The stuck branch runs late in
+// a match, and a branch that has never run when the code is optimized throws the optimized code away
+// when it first runs (then the unit loop boxes numbers until V8 optimizes it again). So all float
+// math runs at every progress check, and the branch is a call that takes whole numbers only, made at
+// every check, so the call site always has feedback and the call itself reads no float.
 function trackStuck(ctx, i, moving) {
   const f = ctx.world.f;
   if (!moving) { f.stuck[i] = 0; f.progT[i] = 0; f.progX[i] = f.x[i]; f.progZ[i] = f.z[i]; return; }
@@ -291,13 +296,19 @@ function trackStuck(ctx, i, moving) {
   const dx = f.x[i] - f.progX[i], dz = f.z[i] - f.progZ[i];
   const moved = Math.sqrt(dx * dx + dz * dz);
   f.progT[i] = 0; f.progX[i] = f.x[i]; f.progZ[i] = f.z[i];
-  if (moved >= f.speed[i] * 0.1) { f.stuck[i] = 0; return; }
+  const gx = f.gx[i] - f.x[i], gz = f.gz[i] - f.z[i];
+  const g2 = gx * gx + gz * gz;
+  progress(ctx, i, moved >= f.speed[i] * 0.1 ? 1 : 0, g2 < 4 ? 2 : g2 < 25 ? 1 : 0);
+}
+
+// ok: the unit covered its distance. near: 2 within 2 tiles of its point goal, 1 within 5, else 0.
+function progress(ctx, i, ok, near) {
+  const f = ctx.world.f;
+  if (ok) { f.stuck[i] = 0; return; }
   f.stuck[i] += 30;
   if (f.moveMode[i] === MOVE.point) {
-    const gx = f.gx[i] - f.x[i], gz = f.gz[i] - f.z[i];
-    const g2 = gx * gx + gz * gz;
     // near the goal, or blocked for two seconds close to it: settle where it is
-    if (g2 < 4 || (f.stuck[i] >= 60 && g2 < 25)) { arrive(ctx, i); return; }
+    if (near === 2 || (f.stuck[i] >= 60 && near === 1)) { arrive(ctx, i); return; }
     if (ctx.requestPath) ctx.requestPath(i, f.gx[i], f.gz[i]);
   }
   const ev = takeEvent(ctx.evp, EV.stuck);

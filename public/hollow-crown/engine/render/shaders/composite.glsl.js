@@ -301,8 +301,8 @@ void main() {
     int sel = int(r.x);
     if (grad && r.z > 0.4 && b < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
-    // Unit kind for the cleanup pass: 1 interior (may change), 2 edge (outline, no match), 3 rim or
-    // dot (matches, never changes). Effects on a unit are no unit pixel.
+    // Unit kind for the cleanup pass: 1 interior, 2 outline (no match), 3 rim (a match; a lone rim
+    // pixel changes like an interior one). Effects on a unit are no unit pixel.
     if (unit && !fx) kind = outline > 0 ? 2.0 : rim ? 3.0 : uOpt.x != 0 ? 1.0 : 0.0;
     oIdx = vec4(float(sel) / 255.0, float(place) / 255.0, kind / 255.0, 1.0);
   } else {

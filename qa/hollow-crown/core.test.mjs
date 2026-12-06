@@ -72,6 +72,24 @@ test('loop: a long frame is clamped to 0.25 s and capped at 4 steps', () => {
   assert.ok(steps <= 8);
 });
 
+test('loop: speed 2 and 3 still cap at 4 steps per frame', () => {
+  for (const k of [2, 3]) {
+    let steps = 0;
+    const { loop, frame } = fakeLoop({ step: () => steps++, render: () => {} });
+    loop.setSpeed(k); loop.start(); frame(0);
+    frame(250); // one long frame: 15 steps wanted at speed 2, 22 at speed 3
+    assert.equal(steps, 4, `speed ${k}: one 250 ms frame runs ${steps} steps`);
+    // At 60 Hz frames speed 2 still gets its full rate: 60 steps a second, 2 a frame.
+    steps = 0;
+    let perFrame = 0, maxPerFrame = 0;
+    const counted = fakeLoop({ step: () => { steps++; perFrame++; }, render: () => {} });
+    counted.loop.setSpeed(k); counted.loop.start(); counted.frame(0);
+    for (let i = 0; i < 60; i++) { perFrame = 0; counted.frame(1000 / 60); if (perFrame > maxPerFrame) maxPerFrame = perFrame; }
+    assert.equal(steps, 30 * k, `speed ${k} runs ${30 * k} steps per second at 60 Hz`);
+    assert.ok(maxPerFrame <= 4, 'max steps per frame ' + maxPerFrame);
+  }
+});
+
 test('loop: step gets the tick number, alpha is acc / dt', () => {
   const seen = [];
   const { loop, frame } = fakeLoop({ step: (t) => seen.push(t), render: () => {} });

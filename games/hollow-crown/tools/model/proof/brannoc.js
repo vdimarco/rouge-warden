@@ -16,7 +16,8 @@ export default {
   kind: 'hero', height: 1.35, displayHeight: 1.45, // 2.4 (ARCHITECTURE 0.2) gives 36 px: the 50 deg camera adds the kiln's depth; 1.45 gives the 20 to 24 px band
   materials: { clay: 'clay', brass: 'metal', glow: 'lava', skin: 'skin', hair: 'fur', cloth: 'cloth', leather: 'cloth', boot: 'cloth' },
   palette: ['#0b0e24', '#2b1d1a', '#5a2e22', '#9c4a2f', '#c8703f', '#e8a15a', '#ffd27a', '#ff8a2a', '#b8862f', '#4a4f57',
-    '#8a5a3a', '#3a2a20', '#6a4a30', '#2f5a5a', '#3d818c', '#d39a72', '#a8644a', '#431d1e'],
+    '#8a5a3a', '#3a2a20', '#764634', // #764634 (was #6a4a30): the lit kiln snapped to that olive brown in the back view (R0b, CR-style 17)
+    '#2f5a5a', '#3d818c', '#d39a72', '#a8644a', '#431d1e'],
   parts: [
     // legs and boots: short and wide apart
     { name: 'legL', op: 'cylinder', r: 0.11, h: 0.24, seg: 7, at: [0.12, 0.3, 0], bone: 'thighL', mirror: 'legR:thighR', material: 'cloth', color: '#2b1d1a' },
@@ -29,7 +30,7 @@ export default {
     { name: 'buckle', op: 'box', size: [0.12, 0.08, 0.04], at: [0, 0.46, 0.4], bone: 'chest', material: 'brass', color: '#b8862f' },
     // arms hanging: teal sleeve, leather bracer, big fist
     { name: 'upperArmL', op: 'capsule', r: 0.12, h: 0.16, seg: 8, at: [0.4, 0.76, 0], bone: 'upperArmL', mirror: 'upperArmR:upperArmR', material: 'cloth', color: '#2f5a5a' },
-    { name: 'foreArmL', op: 'cylinder', r: 0.11, r2: 0.12, h: 0.2, seg: 7, at: [0.44, 0.56, 0.02], bone: 'foreArmL', mirror: 'foreArmR:foreArmR', material: 'leather', color: '#6a4a30' },
+    { name: 'foreArmL', op: 'cylinder', r: 0.11, r2: 0.12, h: 0.2, seg: 7, at: [0.44, 0.56, 0.02], bone: 'foreArmL', mirror: 'foreArmR:foreArmR', material: 'leather', color: '#764634' },
     { name: 'fistL', op: 'sphere', r: 0.11, level: 1, at: [0.44, 0.41, 0.03], bone: 'handL', mirror: 'fistR:handR', material: 'skin', color: '#d39a72' },
     // head: big (chibi), sunk into the shoulders, with a big dark beard down to the belly
     { name: 'head', op: 'sphere', r: 0.194, level: 1, at: [0, 1.088, 0.149], bone: 'head', material: 'skin', color: '#d39a72' },

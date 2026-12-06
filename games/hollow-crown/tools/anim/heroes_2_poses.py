@@ -119,7 +119,7 @@ def clip(length, loop, keys, events=(), base=None, base_root=None, **extra):
 def additive_hurt(pose, root=None, note=''):
     return clip(0.3, False, [
         key(0.0, 'out', ref='additive: zero'),
-        F(1, 'out', root=root, pose=pose, ref='authored: flinch away from the hit (engine spring adds direction)'),
+        key(0.1, 'out', root=root, pose=pose, ref='authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz'),
         key(0.3, 'inOut', ref='additive: zero'),
     ], additive=True, note='Flinch added on top of any clip. ' + note)
 
@@ -152,7 +152,7 @@ MB['weapon'] = ('handR', [0, -0.05, 0], [0, -0.30, 0.25], 'right sickle claw (ma
 MB.pop('clawR')
 CROUCH = M(**both('thigh', P(40, 0, 8)), **both('shin', P(70)), **both('foot', P(-30)),
            **both('upperArm', P(35, 0, 10)), **both('foreArm', P(40)),
-           spine=P(20), chest=P(12), neck=P(-8), head=P(-12), wingL=P(0, 0, 6), wingR=P(0, 0, 6),
+           spine=P(11), chest=P(12), neck=P(-8), head=P(-12), wingL=P(0, 0, 6), wingR=P(0, 0, 6),
            antennaL=P(-10), antennaR=P(-10))
 CROUCH_ROOT = dict(y=-0.07)
 REST_KEY = 'combat crouch = mirrow-poses panel 1 (torso 32 deg forward, hip 45 px above sole = 0.55 tiles)'
@@ -184,7 +184,7 @@ units['mirrow'] = dict(
             F(4, 'linear', root=dict(y=0.02), pose=M(thighR=P(30), shinR=P(10), footR=P(0), thighL=P(40), shinL=P(100), footL=P(20)), ref='authored: passing'),
             F(5, 'linear', root=dict(y=0.05), pose=M(thighR=P(-10), shinR=P(40), footR=P(30), thighL=P(75), shinL=P(30), footL=P(-10)), ref='authored: flight'),
         ], events=[(0.0, 'footL'), (0.25, 'footR')],
-            base=M(spine=P(30), chest=P(15), neck=P(-20), head=P(-25), **both('foreArm', P(20)), wingL=P(-10, 0, 8), wingR=P(-10, 0, 8),
+            base=M(spine=P(22), chest=P(15), neck=P(-20), head=P(-25), **both('foreArm', P(20)), wingL=P(-10, 0, 8), wingR=P(-10, 0, 8),
                    antennaL=P(-35), antennaR=P(-35)),
             base_root=dict(pitch=25), stride=2.9,
             strideNote='tiles per cycle at moveSpeed 5.8 (panel 2: feet 140 px = 1.15 tiles apart at full reach; step 1.45). Playback rate = ground speed / (stride / length).'),
@@ -192,11 +192,11 @@ units['mirrow'] = dict(
             key(0.0, root=CROUCH_ROOT, ref=REST_KEY),
             F(3, 'inOut', root=dict(y=-0.08, z=-0.03), pose=M(spine=P(15), chest=P(8, 35), upperArmR=P(-20, 0, 40), foreArmR=P(90), handR=P(-20), weapon=P(-30),
                                                                  thighR=P(50), shinR=P(80)), ref='authored windup: right claw cocked back and out'),
-            key(0.4725, 'out', root=dict(y=-0.1, z=0.12, pitch=8), pose=M(spine=P(35), chest=P(20, -30), upperArmR=P(95, 0, 15), foreArmR=P(10), handR=P(20), weapon=P(40),
+            key(0.4725, 'out', root=dict(y=-0.1, z=0.12, pitch=8), pose=M(spine=P(24), chest=P(20, -30), upperArmR=P(95, 0, 15), foreArmR=P(10), handR=P(20), weapon=P(40),
                                                                              upperArmL=P(-10, 0, 25), foreArmL=P(60),
                                                                              thighL=P(60), shinL=P(50), footL=P(-10), thighR=P(-15), shinR=P(40)),
                 ref='impact = mirrow-poses panel 3: lunge, torso 55 deg forward, right claw at full reach (hand 940,150), left claw back. Hold 2 frames.'),
-            key(0.6, 'step', root=dict(y=-0.1, z=0.12, pitch=8), pose=M(spine=P(35), chest=P(20, -30), upperArmR=P(95, 0, 15), foreArmR=P(10), handR=P(20), weapon=P(40),
+            key(0.6, 'step', root=dict(y=-0.1, z=0.12, pitch=8), pose=M(spine=P(24), chest=P(20, -30), upperArmR=P(95, 0, 15), foreArmR=P(10), handR=P(20), weapon=P(40),
                                                                            upperArmL=P(-10, 0, 25), foreArmL=P(60),
                                                                            thighL=P(60), shinL=P(50), footL=P(-10), thighR=P(-15), shinR=P(40)), ref='impact hold'),
             F(10, 'out', root=dict(y=-0.08, z=0.05), pose=M(chest=P(14, -10), upperArmR=P(60, 0, 12), foreArmR=P(30)), ref='authored: recover'),
@@ -301,7 +301,7 @@ units['mirrow'] = dict(
         ], events=[(0.0, 'sfx', 'moth-death'), (1.0, 'shake', 'tiny'), (1.4, 'dissolve', 'body breaks into violet moth motes that fly up'), (1.4, 'sink', None)],
             base=CROUCH),
         victory=clip(2.0, False, [
-            key(0.0, root=CROUCH_ROOT, ref=REST_KEY),
+            key(0.0, root=CROUCH_ROOT, ref='authored: the upright victory base (the play fade brings her up from the crouch)'),
             F(6, 'out', root=dict(y=0.0), pose=M(spine=P(0), chest=P(-8), head=P(-10), **both('thigh', P(5, 0, 8)), **both('shin', P(10)), **both('foot', P(0)),
                                                     **both('wing', P(0, 20, 130)), **both('upperArm', P(140, 0, 40)), **both('foreArm', P(20))),
               ref='mirrow-poses panel 5: wings full open, claws raised'),
@@ -360,18 +360,19 @@ units['gorrum'] = dict(
             F(0, 'linear', root=dict(pitch=4, y=-0.02), pose=M(upperArmL=P(35), foreArmL=P(0), upperArmR=P(15), foreArmR=P(10), chest=P(6),
                                                                   thighL=P(-20), thighR=P(-35), shinR=P(30), mossCap=P(4)),
               ref='gorrum-poses panel 2: left fist lands far ahead'),
-            F(1, 'linear', root=dict(pitch=6, y=-0.03), pose=M(upperArmL=P(15), upperArmR=P(35), foreArmR=P(0), chest=P(6), thighL=P(-30), shinL=P(20), thighR=P(-40), shinR=P(40)),
+            key(0.1, 'linear', root=dict(pitch=6, y=-0.03), pose=M(upperArmL=P(15), upperArmR=P(35), foreArmR=P(0), chest=P(6), thighL=P(-30), shinL=P(20), thighR=P(-40), shinR=P(40)),
               ref='authored: right fist lands'),
-            F(2, 'linear', root=dict(pitch=0, y=0.02), pose=M(upperArmL=P(-25), upperArmR=P(-15), foreArmL=P(10), thighL=P(20), shinL=P(60), thighR=P(10), shinR=P(70)),
+            key(0.2, 'linear', root=dict(pitch=0, y=0.02), pose=M(upperArmL=P(-25), upperArmR=P(-15), foreArmL=P(10), thighL=P(20), shinL=P(60), thighR=P(10), shinR=P(70)),
               ref='authored: vault over the arms, legs swing forward'),
             F(4, 'linear', root=dict(pitch=-6, y=0.04), pose=M(thighL=P(45), shinL=P(20), footL=P(-10), thighR=P(30), shinR=P(50),
                                                                    upperArmL=P(10), foreArmL=P(50), upperArmR=P(0), foreArmR=P(60), mossCap=P(-4)),
               ref='authored: left foot lands, front end up, fists lifted'),
-            F(5, 'linear', root=dict(pitch=-4, y=0.03), pose=M(thighR=P(45), shinR=P(20), footR=P(-10), thighL=P(25), shinL=P(10),
+            key(0.4333, 'linear', root=dict(pitch=-4, y=0.03), pose=M(thighR=P(45), shinR=P(20), footR=P(-10), thighL=P(25), shinL=P(10),
                                                                    upperArmL=P(25), foreArmL=P(40), upperArmR=P(15), foreArmR=P(50)), ref='authored: right foot lands'),
-            F(6, 'linear', root=dict(pitch=0, y=0.03), pose=M(thighL=P(-10), thighR=P(0), shinR=P(10), upperArmL=P(40), foreArmL=P(30), upperArmR=P(30), foreArmR=P(40)),
+            key(0.5333, 'linear', root=dict(pitch=0, y=0.03), pose=M(thighL=P(-10), thighR=P(0), shinR=P(10), upperArmL=P(40), foreArmL=P(30), upperArmR=P(30), foreArmR=P(40)),
               ref='authored: hind push, arms reach'),
-        ], events=[(0.0, 'footFL'), (0.0833, 'footFR'), (0.0833, 'sfx', 'stone-thud'), (0.3333, 'footHL'), (0.4167, 'footHR')],
+        ], events=[(0.0, 'footFL'), (0.1, 'footFR'), (0.1, 'sfx', 'stone-thud'), (0.3333, 'footHL'), (0.4333, 'footHR')],
+            keyNote='keys at least 0.1 s apart (one pose period at 10 Hz), so each is shown (critic R0b motion 10)',
             stride=3.6, strideNote='gallop, tiles per cycle at moveSpeed 5.4; fists then feet (FL, FR, HL, HR).'),
         attackA=clip(1.5, False, [
             key(0.0, ref='knuckle stance'),

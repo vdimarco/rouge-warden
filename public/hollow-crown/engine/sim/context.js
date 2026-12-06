@@ -30,7 +30,8 @@ export function createSimContext(opts = {}) {
     nav: opts.nav || null, path: opts.path || null, flow: opts.flow || null,
     hooks: opts.hooks || {}, events: createEvents(), evp: createEventPool(),
     tick: 0, dt: CONFIG.dt, map, teams: 3,
-    abilities: table, statusDefs: table.statuses,
+    // statuses: the status table, as ARCHITECTURE 2.8 names it; statusDefs is the same object.
+    abilities: table, statuses: table.statuses, statusDefs: table.statuses,
     hash: createHash(map.w, map.h, CONFIG.hashCell, cap), hashTick: -1, hashVersion: -1,
     stats: createStatStore(cap), status: createStatusStore(cap), dq: createDamageQueue(),
     proj: createProjectileStore(cap), fx: createEffectState(cap), ab: createAbilityStore(cap),

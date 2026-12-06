@@ -2,6 +2,8 @@
 // The sim steps at hz; render runs once per frame with alpha = acc / dt.
 // Frame dt is clamped to 0.25 s and at most maxSteps steps run per frame; the rest is dropped.
 // Speed scales the time fed in (so the number of steps), never dt.
+// The cap stays maxSteps at every speed (contract: at most 4 steps per frame).
+// At a high speed on a slow frame rate the extra time drops, so the game runs slower than asked.
 import { CONFIG } from './config.js';
 
 const EPS = 1e-7; // seconds; absorbs float error so 60 frames of 1/60 s give 30 steps
@@ -20,7 +22,7 @@ export function createLoop(opts) {
   const f = new Float64Array(5);
   f[1] = -1; f[2] = 1;
   const s = new Int32Array(4); // 0 tick, 1 running, 2 paused, 3 raf handle
-  let maxSteps = baseMax;
+  const maxSteps = baseMax;
 
   function frame(t) {
     if (s[1] === 0) return;
@@ -65,7 +67,6 @@ export function createLoop(opts) {
     },
     setSpeed(k) {
       f[2] = k > 0 ? k : 0;
-      maxSteps = baseMax * Math.max(1, Math.ceil(f[2]));
     },
     pause(on) { s[2] = on ? 1 : 0; f[0] = 0; },
     frame, // drive the loop by hand (the frame callback itself)

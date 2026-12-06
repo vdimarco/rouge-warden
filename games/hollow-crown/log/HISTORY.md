@@ -1259,3 +1259,426 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
     - Add `stressLights` to `LIGHT_FLAGS` in `engine/debug`.
     - In `engine/API.md`, document `stats().fogMs` and `fogCpuMs`, `setSun({ grade })`, and the lit alpha.
   - Lead: smaller lamp radii (3 tiles or less) would give fewer overlapping pools on the lane and more clean 3-ring rays.
+
+## 2026-12-06 E2 renderer: fix round R0b
+- Package: E2. Role: renderer engineer.
+- Made:
+  - Light pools (CR-style 1). A new pool map pass (`poolmap.js`, 1/8 res on a world-anchored grid) records, for each ground point, the strongest point light's ramp, its falloff and its luma. Lights come in a uniform block (binding 3, up to 256). The composite switches a ground pixel to that light's ramp when the light share is over 40%. The palette pick on a ramp uses lightness only. It does not dither between two colors of the same lightness. Water keeps the exact OKLab pick.
+  - Foam (CR-style 5). The water pass reads the G-buffer normal target and draws foam only where the water meets terrain (id 1) above the water plane, so there is none along the bridge or the ring. The foam color follows the light (`FOAM * clamp(light + 0.25, 0.55, 1)`), so the line stays at night.
+  - Units (CR-style 11, 13). A unit interior pixel is lifted to at least luma 0.16 before the pick, above the outline inks. A lit pixel that the pick made darker is picked again on its home ramp. The lone-pixel cleanup is now its own pass after the composite (CR-perf 1). The composite writes to a `pre` target (color, edges, index). The cleanup copies every pixel into the final target and changes only lone unit interior and rim pixels, with no discard. A discarding pass cost about 6 ms a frame in SwiftShader. Units get no dither.
+  - Glow (CR-perf 3). One half-res halo mask pass replaces the two full-res halo passes.
+  - Palette LUT build (CR-perf 4). The build now works on 4x4x4 blocks with candidate lists, a cached grid and nearest-color table. It gives the same output on 3.8M entries. All 13 places take 219 to 296 ms in total. Before, they took 3505 ms.
+  - World UI (CR-perf 9, CR-code 7). `buildWorldUI` takes a camera object `{ m, w, h }` and projects inside the module into a Float64Array. It reads each bar's x, y and z inside the projection, uses typed colors and keeps its writer state at module level. A function projection still works. Bars should have one object shape. `game/view/scene.js` already pools them that way.
+  - Upscale with `blitFramebuffer` (CR-perf 10). This was measured and not kept. The blit took 7.1 ms against 4.5 ms for the shader at DPR 2.
+  - Imports go through `../gl/index.js` (CR-code 5). Creases are skipped on terrain.
+- Files:
+  - public/hollow-crown/engine/render/index.js
+  - public/hollow-crown/engine/render/composite.js
+  - public/hollow-crown/engine/render/poolmap.js (new)
+  - public/hollow-crown/engine/render/palette.js
+  - public/hollow-crown/engine/render/worldui.js
+  - public/hollow-crown/engine/render/water.js
+  - public/hollow-crown/engine/render/glow.js
+  - public/hollow-crown/engine/render/particles.js
+  - public/hollow-crown/engine/render/meshes.js
+  - public/hollow-crown/engine/render/shaders/composite.glsl.js
+  - public/hollow-crown/engine/render/shaders/water.glsl.js
+  - public/hollow-crown/engine/render/shaders/glow.glsl.js
+  - qa/hollow-crown/render.test.mjs: two new checks.
+    - World UI with the real camera projection, 200 bars and 20 numbers. It runs in a fresh node process and expects 0 garbage collections in 20000 frames.
+    - The LUT build for all places must take under 300 ms in total.
+  - qa/hollow-crown/render.e2e.mjs: seven scene checks on the game itself (`/hollow-crown/?test`).
+    - lane-dusk amber
+    - Veilwood teal
+    - hue plaid
+    - foam on the banks only and at night
+    - unit interiors, outlines and speckle
+    - world UI allocation, sampled with CDP
+    - page errors
+- Checks:
+  - `node qa/hollow-crown/render.test.mjs`: 21/21 pass.
+    - World UI: 0 garbage collections in 20000 frames, 1749 rects a frame.
+    - LUT build for 13 places: 219 ms in total.
+  - `node qa/hollow-crown/render.e2e.mjs`: 15/15 pass.
+    - Amber is 49.9% of the lane-dusk pool pixels. Teal is 50.8% of the Veilwood pool pixels.
+    - Hue jumps per 1000 ground pairs: 6.9 / 1.1 / 7.2 (lane-dusk / clash-night / night).
+    - Foam: 701 px, with 5 px by the bridge or the ring (before: 187). Night foam has L 0.60 against water at 0.20.
+    - Units: 0 interior ink pixels. Outlines are 99.6 to 100% correct. Lone pixels are 2.6% / 1.4% / 2.6%.
+    - World UI: 0.00 KB a frame (before: 7.33 KB).
+  - `node qa/hollow-crown/shimmer.e2e.mjs`: 5/5 pass. The lane-dusk pan has 0 renderer-only changes, so the row 65 pixel is gone.
+  - `node qa/hollow-crown/perf.e2e.mjs`: fails. The median frame time is over 33 ms.
+    - Earlier in this round the check passed: three sets of 3 runs at 31.7 to 33.0 ms, against 36.3 ms before.
+    - Later the same machine got slower. The whole tree as of 11:16, which had passed, measured 36 ms.
+    - In an A/B run, both renderers on the same tree, run one after the other: the R0a renderer took 42.3 and 42.6 ms, and this renderer 35.2 and 38.7 ms.
+    - The final 3 invocations gave worst medians of 43.4, 44.0 and 36.1 ms, with a load average of about 2.
+  - Pass shares (the `passes2` stand-in timers, SwiftShader):
+    - fight High: composite 30.6%, glow 5.0%.
+    - fight Low: composite 10.2 ms (before: 13.5).
+    - clash-night medium: composite 36.4%, glow 5.6% (glow before: 7.4 ms).
+  - Not run: real GPU and phone timings. SwiftShader has no `EXT_disjoint_timer_query_webgl2`. `boot.e2e.mjs` belongs to EI and was not run in this round.
+- Finding status:
+  - CR-style 1 (blocker): fixed. Amber is 49.9% (target 30%) and Veilwood teal is 50.8% (target 20%).
+  - CR-style 5 (major): fixed. Foam forms only where water meets terrain id 1. Its color follows the light, so night keeps the line.
+  - CR-style 11 (major): fixed. 0 unit interior pixels are at ink level.
+  - CR-style 13 (minor): fixed. Speckle is 1.4 to 2.6% in render.e2e, and units have no dither.
+    - The capture harness gives 1.4 to 3.5% for day, a frame that render.e2e does not check.
+    - A version that compared colors by RGB instead of palette index was tried and reverted: speckle rose to 4.0 to 5.3%.
+  - CR-perf 1 (blocker): partly fixed.
+    - The cleanup is out of the composite, in a pass that writes every pixel with no discard. The median passed (31.7 to 33.0 ms) on the machine as it was earlier.
+    - Now it fails on the slower machine, though it is still about 15% faster than R0a in a same-run A/B.
+  - CR-perf 2 (major): partly fixed. The composite fell from 13.5 to 10.2 ms at Low, but its share at fight High is 30.6% (target 9.6%). In SwiftShader the composite is fill-bound, so its share cannot reach 9.6% without real GPU timers to aim at.
+  - CR-perf 3 (major): fixed. Glow is 5.0% of the summed passes at fight High (target 5.8%).
+  - CR-perf 4 (major): fixed. The LUT build for 13 places takes 219 to 296 ms (target 300 ms). It has a node check.
+  - CR-perf 9 and CR-code 7 (minor): fixed. The node check counts 0 garbage collections, and CDP sampling in the browser gives 0.00 KB a frame.
+  - CR-perf 10 (minor): fixed (measured). The blit is slower in SwiftShader, so the shader upscale stays.
+  - CR-code 2 (major): fixed. shimmer.e2e passes 5/5.
+  - CR-code 5 (minor): fixed.
+- Reverted (each one made a metric or check worse):
+  - Subpixel bias.
+  - Pool map and cleanup turned off at Low.
+  - A night lightness floor for water.
+  - LUT blocks of 2 and a per-block closure: both slower.
+  - OKLab for border cells in the ramp pick: perf rose to 33.2 ms and amber fell to 29%.
+  - The RGB-compare unit cleanup: speckle rose to 4.0 to 5.3%.
+- Open issues:
+  - perf.e2e is over 33 ms on the current, slower machine.
+  - Composite share at High is 30.6% in SwiftShader.
+  - The pool map ignores light height above the ground plane, apart from the `POOL_DROP` skip.
+- Requests:
+  - EI:
+    - Lane-edge z-fighting is visible in lane-dusk.
+    - World UI bars overlap the units' heads. Raise the bar y in `game/view/scene.js`.
+    - Keep bar objects in one shape (as now), because the zero-allocation contract depends on it.
+  - E3: write the light share into the lit alpha, so the composite stops estimating it.
+  - Lead: add to ARCHITECTURE:
+    - the `pre` target (3 attachments) and `finBoth`
+    - the cleanup pass
+    - the pool map uniform block at binding 3
+    - the half-res halo mask
+
+## 2026-12-06 E4 mesh, recipes and model tools: fix round R0b
+- Package: E4. Role: model builder and tools engineer.
+- Made (proof recipes only; no engine or viewer code changed):
+  - Brannoc: the leather color `#6a4a30` is now `#764634` (palette and bracers). The cause of the back signature: in the back view the kiln's own glow light and the key light lift the dark red clay to about `#6e3c36`, and that snapped to the olive `#6a4a30`. With `#764634` in its place, the lit kiln snaps to the terracotta `#5a2e22`, like the sheet's back view. The bracers are a little warmer, nearer the sheet's.
+  - Watch shaft: odd bricks are now darker red `#7a1f24` (were the lighter `#9c4a2f`), and the shaft has flat facets (`smooth: false`). Lit, a light odd brick snapped to orange `#c8703f` and the smooth light bands cut across the brick rows; together they made the blotches. The reference shaft is an octagon with one tone per face and dark brick marks in courses.
+- Findings (measured before, then after):
+  - CR-style 17 (minor): fixed.
+    - `compare.mjs proof`, Brannoc signature: back 0.090 -> 0.019 (key `#6a4a30` -> `#5a2e22`, same as the sheet), front 0.023 -> 0.023, threeQuarter 0.008 -> 0.007, side 0.014 -> 0.013. IoU and palette fit unchanged (0.805/0.852/0.809/0.845; 94.6/95.5/98.3/97.7%). Height 22 px.
+    - Watch: palette fit 96.5% -> 97.5%, IoU 0.873 and signature 0.030 unchanged, height 66 px.
+    - Watch brick paint per row, scratch script on the shaft crop (ours against the reference, both snapped to the Watch palette): colors not on the reference shaft (`#8a5a3a` and `#c8703f`, the orange patches) 20.5% -> 13.4%; palette histogram distance to the reference 0.409 -> 0.337; colors with 15% share or more in each pixel row of the lit half 1.93 -> 1.75 (reference 1.89). By eye: brown brick with dark red bricks in rows, no orange patches. The lit upper left is still lighter where the lantern's stepped light pool reaches the shaft.
+- Tried and reverted (worse on a metric):
+  - Brannoc: kiln colors `#5a2e22`, `#9c4a2f` or a new `#602424` (side or threeQuarter signature up to 0.12 to 0.21; a new palette color also moves the sheet's own clusters). Moving the kiln light out to z -1.1 or -1.3 fixed the back but threeQuarter went to 0.123 and front fit under 90%. Leather `#7a4a36` worked but moved threeQuarter and side signature up by 0.001.
+  - Watch: base `#7a1f24` (signature 0.030 -> 0.070 or 0.116), odd 0.4 (more colors per row, 2.18), lighter bricks with fewer odd ones.
+- Files:
+  - games/hollow-crown/tools/model/proof/brannoc.js
+  - games/hollow-crown/tools/model/proof/watch.js
+  - Output: games/hollow-crown/log/shots/e4/ (proof PNGs and metrics.json)
+- Checks:
+  - `node qa/hollow-crown/mesh.test.mjs`: 22 passed, 0 failed.
+  - `node games/hollow-crown/tools/model/compare.mjs proof`: exit 0, all three pass. Watch IoU 0.873, fit 97.5%, signature 0.030, 66 px. Pine IoU 0.854, fit 97.3%, signature 0.060. Brannoc IoU 0.805/0.852/0.809/0.845, fit 94.6 to 98.3%, signature 0.023/0.007/0.013/0.019 (all under 0.08), 22 px.
+  - `node qa/hollow-crown/model-tool.e2e.mjs` (SwiftShader): all passed. Edit rebuild median 96 ms (limit 200).
+  - `node games/hollow-crown/tools/palette/build.mjs`: all 13 places at 48 colors or fewer, exit 0.
+  - Not run: real GPU and phones (no device). The proofs are judged in the viewer's preview pass, not in the E2 renderer.
+- Open issues:
+  - The viewer's stepped light pools also light model surfaces by distance only (no normal), so the Watch lantern pool brightens the upper shaft and the kiln glow lights Brannoc's front. The proof colors are fitted with that on.
+  - Earlier open issues stand: Brannoc display height 1.45 (request to the lead and G2a), shovel not in the proof.
+- Requests: none new.
+
+## 2026-12-06 EI engine integrator: fix round R0b
+- Package: EI. Role: engine integrator.
+- Made:
+  - Stand-in world (`game/view/scene.js`): units turn at `TURN_RATE` (720 deg/s). The velocity turns too, so a turn-around is a short run-around arc, not a backward step. Movers spawn facing their velocity. Attackers take their nearest enemy as `tgt` (`world.settle()`) and face it. The hit comes at `atkPoint` = 0.35 x the interval (`WINDUP` in `scenes.js`). Drawn yaw is interpolated the short way.
+  - Animation layer: springs, chains and the head look are a zero-mean layer capped at 4.5 deg. Chains rest along the keyed bone. They are posed only on pose-step frames (`anim.stepped`) and held in between. Secondary joints reset to rest before each animator update, so a spring cannot add onto itself. Chains start at their hanging rest (60 warm-up substeps). The attack clip runs on the drawn time (`atkT - (1 - alpha) * dt`), with a held lag when that is below zero. The timer wing flap is gone.
+  - Testbeds (`scenes.js`): BIBLE intervals, reaches and speeds. Mover ranges give 2 or more stride cycles between turns. clash-night is rebuilt in lane coordinates: two fronts, idle rows, movers, casters, the siege, and four heroes.
+  - Look (`standins.js`, `scenes.js`):
+    - Pines are on the ink ramp with a lit top tier.
+    - Every static has its own id (props 11 to 139, units 140 and up).
+    - The Crown ring: radius 4.5, 26 blocks with 2 gaps, legs on both banks, 8 violet and cream cracks, and a violet light.
+    - River banks are jittered (`bankJitter`), with 26 shore rocks in lane-dusk and 12 in clash-night.
+    - Lamp heads and the Watch windows are torch statics: emissive x `torch.scale`, skipped when torches are off.
+    - Hero stand-ins are scaled with `HERO_H`.
+  - Title (`main.js`): one `ui.menu` panel with one tan-brass border, and the `bevel` title. G5 adds the sigil.
+  - Debug: `stressLights` is in `LIGHT_FLAGS` and counted in `stats().lights`.
+  - Context restore: the fog state eases on the GPU and has no CPU copy. `main.js` now keeps a fixed ring of the last 256 fog updates (no allocation) and replays it on restore. Before this, clash-night came back with 1902 lit pixels changed, because units now move.
+  - Allocation: no `Math.hypot` in the per-tick path. The drawn x, z, yaw and scale go through one `Float64Array`, so `place`, `driveUnit` and `poseLoose` take no number arguments.
+  - Checks:
+    - boot.e2e has a new check: the target is within 30 deg of the facing at attack start, and the hit tick is the attack tick + 0.35 x interval, within one tick.
+    - perf.e2e runs 3 times and reports the worst median. It warns over 31 ms, and adds a 128-light run at fight High (`stressLights: 64`).
+    - layout.e2e reads the menu rows.
+  - API.md: the nav exports (`STEP_BUDGET`, `refreshAll`, `REFRESH_BUDGET`), the new view exports, the id ranges, the `animOf` fields, torch statics and `stressLights`.
+- Findings (before -> after; style figures from a 1280x720 High capture, low-res buffer):
+  - CR-style 3 (major): fixed. Prop pixels equal to the ground color: lane-dusk 0.804 -> 0.0, night 0.871 -> 0.0, day 0.069 -> 0.0, clash-night 0.806 -> 0.02.
+  - CR-style 4 (major): partly fixed. Ring 1.7% -> 5.2% of the frame. Ring L minus ground: dusk 0.037 -> 0.132, day -0.06 -> 0.145, night 0.003 -> 0.015 (target 0.1). Violet crack pixels at dusk 65 -> 525. At night the ring is lit only by the moon and its own violet light, so it stays near the ground's L.
+  - CR-style 6 (major): partly fixed. The bank is no longer the mesh sawtooth: bank vertices are jittered by up to about 0.75 tiles, with shore rocks. Foam shows in every mood (lane-dusk 741, night 484, day 747, clash-night 136 px). Water depth bands at 2% or more are unchanged (3, 3, 4, 5): the band count comes from the river ramp pick (E2).
+  - CR-style 15 (major): fixed. The title is one `ui.menu` with one border and a `bevel` title. Rows are 44 css px at 390x844 and 844x390.
+  - CR-style 9 (minor): fixed. Lamp-head pixels by day 120 -> 0.
+  - CR-style 14 (minor): not fixed. clash-night units under dL 0.08 from the paving: 20 of 24 -> 20 of 25. The median dL went from 0.038 to 0.049. The faction light (radius 1.6, intensity 0.8) did not help. This needs a moon rim or light color in the pick (request E2).
+  - CR-style 16 (minor): fixed. clash-night heroes: Brannoc 23, Sela 20, Mirrow 18, Wren 14 px (were 25 to 31). The 32 px unit is the siege ram, not a hero.
+  - CR-motion-R0b-1: fixed. At most 24 deg of turn a frame at 30 fps. g8 shows every attacker 0 deg off. g2's "yaw flips" count yaw steps over 0.5 rad without wrapping, so the remaining counts are the wrap at +-180 deg, not flips.
+  - CR-motion-R0b-2: fixed. Attackers were 161 to 180 deg off; now 0 deg (g8, also without `settle`). boot.e2e: 55 of 55 attack starts within 30 deg, worst 0.0 deg.
+  - CR-motion-R0b-3: partly fixed. g6_keys: fight 39 of 39 joints within 5 deg; clash-night 49 of 52 (scarf1 and scarf2 were 57.3 deg, now within 5). Left: sparkslinger slingCord 12.1 deg at attack 0.19, sela head 8.8 deg at attackA 0.00, bellows-ram bellows 8.7 deg at attack 0.00. With every EI layer set to 0 (springs, chains, look), these 3 are the same, so they come from the clips or the animator (request E5).
+  - CR-motion-R0b-4: partly fixed. Springs, chains and the look change only on step frames. g9 at 60 and 144 fps: all secondary joints at or under their poseHz except sela.hat, 12.6/s against poseHz 12 at 60 fps (12.0 at 144).
+  - CR-motion-R0b-7: fixed. Hits were at 27 to 31% of the interval. boot.e2e: 51 of 51 hits at attack + 0.35 x interval, worst 0.5 tick.
+  - CR-motion-R0b-8: fixed. Units move at BIBLE speeds (were 4 to 31%). Planted-foot skate while walking: 0.43 to 0.56 px at 30 and 60 fps. At 144 fps it is 1.08 to 1.24 px, just over the 1 px bar (open).
+  - CR-motion-R0b-12: fixed. Scarf settle from spawn: 0.57 s (60 fps) and 0.95 s (144 fps) -> 0.00 s at 30, 60 and 144 fps. After later turns, 0.00 to 0.12 s with a peak of 0.6 px.
+  - CR-motion-R0b-13: fixed. boot.e2e: 38 of 38 sim hits have a clip hit within 0 ticks. g2 (12 s, 30/60/144 fps): 127 of 128 within 1 tick; one sim hit has no clip hit near it (open).
+  - CR-perf 6 (minor): fixed. `stressLights` reaches lighting and counts in `stats().lights`. The perf.e2e 128-light run at fight High: 128 lights, median 53 to 58 ms, 47 draws.
+  - CR-code 1 (major): not fixed.
+    - perf.e2e fails: worst medians 37.5 ms (35.0, 36.7, 37.5) and 39.0 ms (33.3, 34.4, 39.0) over two sessions. The baseline before my changes was 32.9 ms.
+    - The fake-timer pass split (critic `passes2.mjs`, fight Low 640x360) is about 15% higher in every pass, including passes these changes do not touch: upscale 1.5 -> 1.7 ms, fog 1.1 -> 1.4 ms, composite 10.2 -> 11.3 ms. Other agents ran browser checks on the same 4 cores (load about 1.9).
+    - A reload test shows no growth across 5 reloads: draws 40, triangles 59680, statics 112, heap 24.5 MB, all flat. Medians still wander from 33 to 45 ms in one session.
+    - I could not get a fair reading, and I could not reach 31 ms from EI content alone. The big passes are composite (about 10 ms), G-buffer (about 8 ms), light (about 7 ms) and shadow (about 4.6 ms).
+  - CR-code 3 (major): fixed. API.md lists the nav exports and every new export. The boot check passes (22 modules, 412 names).
+  - CR-code 9 (minor): partly fixed. Sampled allocation (critic `frameprof-warm.mjs`, fight, 200 units): scene.js about 9.8 KB a frame -> 3.4 KB (step 4.9 KB -> 0; drawUnit 2.1 KB, draw 1.2 KB). The whole page went from 71.0 KB to 58.5 KB a frame. In clash-night, scene.js is no longer in the top list. Most of what is left is in engine/anim, engine/light and engine/render.
+- Reverted: none kept worse. Two first tries were replaced before they landed:
+  - The first drawn-time catch-up clamped the clip time at 0, so hits drew early (at 144 fps, -1 tick on 124 of 128). Replaced by the held lag.
+  - An instant velocity reversal made feet skate 2.1 to 2.9 px. Replaced by the run-around arc.
+- Files:
+  - public/hollow-crown/engine/API.md
+  - public/hollow-crown/engine/debug/index.js
+  - public/hollow-crown/game/main.js
+  - public/hollow-crown/game/test.js (`state()` units carry `yaw`, `target`, `attack`)
+  - public/hollow-crown/game/view/scene.js
+  - public/hollow-crown/game/view/scenes.js
+  - public/hollow-crown/game/view/standins.js
+  - qa/hollow-crown/boot.e2e.mjs
+  - qa/hollow-crown/perf.e2e.mjs
+  - qa/hollow-crown/layout.e2e.mjs
+  - Output: games/hollow-crown/log/shots/ei/
+- Checks:
+  - `node qa/hollow-crown/boot.e2e.mjs`: 11 passed, 0 failed. Before: 9 of 10 (API.md nav names). Covers lane-dusk and clash-night with lights, shadows, fog, water, particles and overlays. Context loss leaves 0 pixels changed on the title and clash-night.
+  - `node qa/hollow-crown/perf.e2e.mjs`: 8 passed, 1 failed. Worst median of 3 runs 39.0 ms (budget 33, target 31), p95 50.6 ms, draws 40 (under 150), triangles 59680. The 128-light High run: 128 lights, median 53.3 ms.
+  - `node qa/hollow-crown/layout.e2e.mjs`: 13 passed, 0 failed (before: 7 of 13 with the new menu).
+  - `node games/hollow-crown/tools/shots.mjs`: ran, shots and reference compares in log/shots/ei.
+  - Not run: a real GPU, phones, and GPU pass timers (SwiftShader has none; the split above uses the critic's CPU stand-in timer).
+- Open issues:
+  - perf.e2e median over 33 ms on this shared machine; needs a quiet run, and cuts in the composite, G-buffer and light passes.
+  - Walk skate at 144 fps is 1.08 to 1.24 px.
+  - One sim hit in 128 (g2, 12 s) has no clip hit near it.
+  - Three keyed joints over 5 deg at clip starts (E5).
+  - The ring at night is near the ground's L (+0.015).
+  - clash-night unit contrast (dL) is unchanged.
+  - Water depth bands are unchanged.
+  - The fog restore replays at most 25.6 s of updates; older explored ground comes only from `st.explored`.
+- Requests:
+  - E2:
+    - Light color in the ramp pick, or a moon rim, for unit contrast at night (CR-style 14), the ring at night, and the violet and teal pools.
+    - More river depth bands from the river ramp (CR-style 6).
+    - Composite (about 10 ms) and G-buffer (about 8 ms) cost on SwiftShader Low (CR-code 1).
+  - E3: the light pass (about 7 ms) and shadow pass (about 4.6 ms) on fight Low.
+  - E5:
+    - Keyed joints off their table poses at clip starts, with the EI layers off: sparkslinger slingCord 12.1 deg at attack 0.19, sela head 8.8 deg at attackA 0.00, bellows-ram bellows 8.7 deg at attack 0.00.
+    - Attack-clip foot drag of 1.0 to 2.25 px (CR-motion 6).
+    - The hip drop that moves the chest up to 2.8 px between steps (CR-motion 5).
+    - Stride below the rate floor.
+  - Critics: in `an4.py`, prop ids are now 10 to 139 and unit ids 140 and up.
+
+## 2026-12-06 E5 animation engineer: fix round R0b
+
+- Package: E5, animation engineer (pose tables, rigs, events, IK, anim viewer).
+- Made:
+  - The hip drop is set only on pose steps. On a step it covers the coming hold: planted legs at the start and the end of their remaining stance, and swing legs that land inside the hold.
+  - Keyed foot planting blends out by foot height. It also keeps the planted point across a short lift.
+  - The weapon IK weight eases to 0 over 2 pose steps at a release.
+  - Lower allocation in the animator, the foot planter and IK:
+    - scratch moved into typed arrays;
+    - the `crossesImpact` and `latest` closures were hoisted;
+    - a precomputed grip-hand list replaces for-in;
+    - in-place layer compaction replaces `filter`;
+    - `twoBoneQ` and `turnQ` do not return numbers;
+    - `sqrt` replaces `Math.hypot`;
+    - `events()` returns a shared frozen empty array when nothing fired.
+  - `clipSkate()` in measure.js measures in-place skate on any clip.
+  - Data changes:
+    - Mirrow's rest lean was taken out of the crouch, run and attackA spine keys.
+    - gorrum.run and thornback.charge were re-timed onto the pose period.
+    - cindermaw's hit key and the additive hurt key were moved.
+  - check_anim.py gets a key-spacing lint: keys closer than one pose period fail, except impact and release keys.
+- Findings:
+  - CR-motion-R0b-5: fixed.
+    - The chest now moves 0.00 px between pose steps (frames where `anim.stepped` is false) on all 12 stride clips at 30, 60 and 144 fps. It was up to 3.5 px.
+    - Slide is at most 0.58 px.
+    - The critic's g3b and g3_iso still print 1 to 2.9 px for brannoc, mirrow and sela. Their "between steps" means frames where the chest rotation did not change. That includes step frames where the root bob is keyed but the chest rotation is the same, so those are step frames, not frames between steps.
+    - The new anim.test check uses `anim.stepped`.
+  - CR-motion-R0b-6: fixed in the engine; the data is unchanged.
+    - With foot planting on, the attack skate (g3_iso) is 0.00 px for barkling, sparkslinger and bellows-ram. It was 2.24, 2.23 and 0.70.
+    - I tried lifting the barkling attack foot in units_poses.py and reverted it. The lift reached only 0.57 px, and the root lunge still moved the feet.
+    - anim.test now measures skate on all 108 clips: at most 1 px, except two exempt clips that are logged. sela.castE is 3.67 px (a deliberate dash slide) and thornback.death is 2.87 px (a fall).
+    - thornback.charge skate rose from 0.39 to 0.98 px, still under the bar. The cause is a swing foot out of reach at the drop cap. Including swing legs in the drop made skate worse, and I reverted it twice.
+  - CR-motion-R0b-9: fixed.
+    - Every Mirrow panel key is within 0.3 deg of its ref.
+    - The torso test fails above 5 deg.
+    - The two "wrong refs" were the test sampling across an impact in one big update. It now samples the pose directly. victory@0 got an authored ref.
+  - CR-motion-R0b-10: fixed.
+    - gorrum.run keys are now at 0, 0.1, 0.2, 0.3333, 0.4333 and 0.5333. thornback.charge keys are at 0.1, 0.2 and 0.3, with length 0.4 and stride 3.11.
+    - check_anim.py fails keys closer than one pose period. Against the old tables it flags the gorrum, thornback, cindermaw and hurt keys.
+    - m1 at 60 fps: keys never shown went from 2 to 0, and keys off at their own time from 12 to 9. The 9 that remain are mirrow castE wings, gorrum castE arms, wren robes and a thornback walk arm.
+  - CR-motion-R0b-11: partly fixed.
+    - The release now eases over 2 pose steps. Release jumps were about halved: Brannoc death 12.26 -> 6.52 px, Sela 16.52 -> 10.04, Oriel 19.10 -> 16.85.
+    - Not done: the heroes-1 grips inside 0.98 of arm reach (233 of 359 hand grips are still out as keyed), and Wren `rig.grips.handL` with left-hand IK. Hands still hold within 0.5 px because the engine moves the weapon.
+  - CR-motion-R0b-14: not fixed. It waits on the lead's choice of creep cadence.
+  - CR-perf 8 and CR-code 8: partly fixed.
+    - 130 animators over 1,000 updates after warm-up, measured with --trace-gc-nvp: about 26 KB a frame. The R0a engine measured 89.5 to 102 KB the same way.
+    - The 1 KB target is not met. The sampling profiler puts most of what is left in `turnQ` (ik.js). It is optimized once and never deopts. Changing `atan2` to `acos` did not change the figure.
+    - The anim.test check logs the figure and fails above 40 KB a frame.
+- Not addressed: the EI request about keyed joints off at clip starts (slingCord, sela head, bellows).
+- Reverted:
+  - Swing legs in the hold need, at tau = span and at tau = 0: skate went up.
+  - The barkling attack lift in units_poses.py.
+  - `acos` in `turnQ`: no change.
+- Files:
+  - public/hollow-crown/engine/anim/animator.js
+  - public/hollow-crown/engine/anim/procedural.js
+  - public/hollow-crown/engine/anim/ik.js
+  - public/hollow-crown/engine/anim/tables.js
+  - public/hollow-crown/engine/anim/measure.js
+  - public/hollow-crown/engine/anim/index.js
+  - qa/hollow-crown/anim.test.mjs
+  - games/hollow-crown/tools/anim/heroes_2_poses.py
+  - games/hollow-crown/tools/anim/units_poses.py
+  - games/hollow-crown/tools/anim/check_anim.py
+  - games/hollow-crown/design/anim/heroes-2.json
+  - games/hollow-crown/design/anim/units.json
+  - public/hollow-crown/game/content/anim/ (synced)
+  - games/hollow-crown/log/shots/e5/
+- Checks:
+  - `node qa/hollow-crown/anim.test.mjs`: 37/37 passed. New:
+    - chest between steps 0.00 px;
+    - skate on 108 clips;
+    - allocation 26.4 KB a frame, logged as not meeting 1 KB.
+    - The cost median is 0.83 ms.
+  - `NODE_PATH=/opt/node-tools/node_modules node qa/hollow-crown/anim-tool.e2e.mjs`: 6/6 passed, 108 clips, no console errors.
+  - `node games/hollow-crown/tools/anim/sync.mjs`: OK, 3 tables synced.
+  - `python3 games/hollow-crown/tools/anim/check_anim.py` on units.json, heroes-1.json and heroes-2.json: all OK.
+  - Critic scripts g3_iso, g3b and m1_keys: re-run, with results as above.
+- Open issues:
+  - Allocation is about 26 KB a frame against the 1 KB target.
+  - heroes-1 grip data and Wren's left hand.
+  - Walk duty factor (R0b-14).
+  - The g3b proxy counts step frames.
+- Requests:
+  - Lead: the creep cadence for R0b-14.
+  - E4 (heroes-1 table owner): bring the heroes-1 grips inside 0.98 of arm reach (233 of 359 hand grips are out as keyed).
+  - Critics: in g3b and g3_iso, use `anim.stepped` for "between pose steps".
+  - EI: API.md could note that `events()` returns a shared frozen empty array when nothing fired. Callers must not modify it.
+
+## 2026-12-06 - E9 input and UI: fix round R0b (input and pixel UI engineer)
+- Package: E9. Role: input and pixel UI engineer.
+- Made:
+  - `ui/layout.js` takes `lowResSize` from `render/size.js` (pure size math) in place of `render/index.js`. `engine/input` and `ui/layout.js` no longer load the renderer.
+  - `ui/batch.js` keeps the context generation its GL objects were built in. `begin()` compares it with `generation(gl)` (gl/registry.js) and, when they differ, drops the program and marks the glyph atlas and icon atlas for a rebuild. The next flush builds them again from the CPU copies, the same check as `render/particles.js`. A flush while the context is lost draws nothing. `rebuild()` still works.
+  - `ui/icons.js` makes a new texture when the generation has changed.
+  - `qa/hc/ui.e2e.mjs`: new check 3b. It draws a frame (panel, button, bar, icon, sweep, label), forces a `WEBGL_lose_context` lose and restore, and draws it again. It never calls `batch.rebuild()` (calls are counted). The test page bumps the generation on lose and restore, as `gl/context.js` does in the game. `wait` now times out after 10 s with the steps it saw. New `ONLY=<part of a name>` env runs a subset; skipped checks are counted apart.
+- Findings (before -> after):
+  - CR-code 4 (minor), input loads the GPU modules: fixed. Measured with a scratch script that follows static imports from each entry:
+    - `engine/input/index.js`: 48 modules, 36 in render/light/gl -> 9 modules, 1 in render/ (`render/size.js`, which has no GL calls). The critic counted 47 and 35.
+    - `engine/ui/layout.js`: 42 -> 3. `engine/ui/index.js`: 48 -> 21 (the batch needs `engine/gl`).
+    - `import('engine/input/index.js')` now loads in plain node.
+  - CR-code 13 (minor), engine/ui has no generation check: fixed. Before: `engine/ui` had 0 `generation(gl)` checks. With the R0a `batch.js` and `icons.js` and no manual rebuild, the new lose and restore check FAILS with GL error 1282 (INVALID_OPERATION). After: 2 checks (batch, icon atlas). Same frame hash before and after the restore (3661292472, 15840 ink px), GL error 0, rebuild calls 0.
+- Reverted: none. No metric got worse.
+- Files:
+  - public/hollow-crown/engine/ui/layout.js
+  - public/hollow-crown/engine/ui/batch.js
+  - public/hollow-crown/engine/ui/icons.js
+  - qa/hollow-crown/ui.e2e.mjs
+  - Shot: games/hollow-crown/log/shots/e9/lose-restore.png
+- Checks:
+  - `node qa/hollow-crown/input.test.mjs`: 16/16 pass.
+  - `node qa/hollow-crown/ui.e2e.mjs` (SwiftShader, site on 8765): 9/9 pass (8 before, plus the lose and restore check). Fonts 0 wrong pixels at every size, widgets 1 draw call, title style 19 colors with 0 outside the palette and the reserved slots, focus, the three layouts (touch controls at least 44 css px, inside the safe area), no console errors.
+  - `ONLY=context node qa/hollow-crown/ui.e2e.mjs` with the R0a batch.js and icons.js put back for a moment: 0/1 (GL error 1282). Then the new files were put back.
+  - EI check run because the game uses engine/ui: `node qa/hollow-crown/boot.e2e.mjs` 10/11. Both context loss checks (title, clash-night) pass. The one failure is "API.md names match": `engine/anim/index.js` exports twoBoneQ, turnQ, MISS, TURN, clipSkate that API.md does not list. That is E5's and EI's, not from this change.
+  - Not run: a real phone, a real gamepad, a real GPU, a real context loss on a device.
+- Open issues:
+  - The cooldown shade and panel alpha still blend with the world (see R0a).
+  - Bar colors still need palette slots (`UI_RESERVED`).
+- Requests:
+  - EI (`game/main.js`): `ui.batch.rebuild()` in `onRestored` is no longer needed. It is harmless; drop it when convenient. If the game makes an icon atlas, it rebuilds itself too.
+  - EI or E5: list the new `engine/anim` exports in `engine/API.md` (boot.e2e fails on it).
+
+## 2026-12-06 - E1 core and GL: fix round R0b (core and GL engineer)
+- Package: E1. Role: core and GL engineer.
+- Made:
+  - `engine/core/loop.js`: `setSpeed(k)` no longer raises the step cap. The cap is `maxSteps` (4) at every speed, as ARCHITECTURE 2.1 says. At a high speed on a slow frame rate the extra time drops, so the game runs slower than asked. At 60 Hz frames, speed 2 and 3 still get their full rate (2 and 3 steps a frame).
+  - `qa/hc/core.test.mjs`: new check "speed 2 and 3 still cap at 4 steps per frame". One 250 ms frame gives 4 steps; 60 frames at 60 Hz give 30 x speed steps with at most 4 a frame.
+- Findings (before -> after):
+  - CR-code 12 (minor), loop runs more than 4 steps a frame above speed 1: fixed. Measured with a scratch script (one 250 ms frame after `setSpeed(k)`): speed 1, 2, 3 gave 4, 8, 12 steps -> 4, 4, 4.
+- Reverted: none. No metric got worse. Nothing in `public/hollow-crown` or `qa/hollow-crown` calls `setSpeed` besides core.test.
+- Files:
+  - public/hollow-crown/engine/core/loop.js
+  - qa/hollow-crown/core.test.mjs
+- Checks:
+  - `node qa/hollow-crown/core.test.mjs`: 28/28 pass (27 before, plus the speed check). Loop gives 30 steps per simulated second at 30, 60, 144, 20, 75, 240 Hz frames, at most 4 per frame; long frame clamped and capped; RNG streams reproducible and independent; `sinT/cosT/atan2T` within 1e-4 and bit-identical across two runs; events flush once per tick; loop tick does not allocate.
+  - `node qa/hollow-crown/gl.e2e.mjs` (SwiftShader, site on 8765): 10/10 pass. Context and caps, compile error shows the source line, MRT render and read back, lose and restore with the texture rebuilt, caps logs every MAX_* value.
+  - Not run: a real GPU or a real phone.
+- Open issues: none.
+- Requests: none. (The fix keeps the contract as written, so ARCHITECTURE 2.1 needs no change.)
+
+## 2026-12-06 - E7 simulation framework and AI runtime, fix round R0b (simulation and AI runtime engineer)
+- Findings: CR-code 6, 10 and 11 (all minor). Every number below is from node 22 (Maglev off) on this machine.
+- Cause of CR-code 6, measured with `%GetOptimizationStatus` and `--trace-opt --trace-deopt`:
+  - Code that runs once per hit (about 1.9 hits a tick in the critic's fight) stays in Sparkplug until about 5,800 runs, so about tick 1,200 for `resolveDamage` and later for `startAttack`.
+  - In that tier every float read from a typed array, even a whole number, and every float result is a new 16 B heap number.
+  - `trackStuck` was optimized early, but its stuck branch first ran after that. The optimized code was then thrown away ("insufficient type feedback") just before tick 1,500, which is what `prof-warm.mjs` saw.
+- Changes (same math in the same order: `stateHash` is still 8cbeb4d0 after 9000 ticks, and the old and new code give the same hash 35d05119 on the critic's fight):
+  - `sim/stats.js` `recompute` caches `atkTicks`, `windTicks`, `armorMul` and a `hitMods` bit field (`HIT`: DEALT, TAKEN, LEECH, REFLECT, ARMOR) in new world fields. Like the final stats, these are written by `recompute` only.
+  - `sim/combat.js`:
+    - `startAttack` uses whole numbers only.
+    - In `resolveDamage`, the common hit reads at most 2 floats plus HP. A multiplier that is exactly 1 is skipped (x * 1 is x bit for bit). The new HP stays in a local.
+    - Heals, the damage hook, hero aggro, lifesteal and reflect are calls that take indices only. Amounts go through the `q.a` scratch, and `absorb` and `amplifyFrom` use it too.
+  - `sim/move.js`: `trackStuck` does all its float math at each 30-tick check. The stuck branch is `progress(ctx, i, ok, near)`, which takes whole numbers and is called at every check, so its call site always has feedback.
+  - `sim/projectile.js`: `spawnAttackShot` writes the tracking shot straight from the unit arrays, with the same fields as before and no spec object. `hitUnit` reads `pDamage` once.
+  - `sim/world.js`: `spawn` without props does not copy x, z and yaw into px, pz and pyaw, because they are already 0.
+- Measurements, before -> after:
+  - Critic `prof.mjs` (300 warm ticks, 600 sampled; the inspector's own 18 B a tick is included): 749 to 785 -> 211 to 239 B a tick. Top sites before: resolveDamage 370 to 406, startAttack 185 to 196, armorMult 62. After: resolveDamage 129 to 167, spawnAttackShot 20 to 29, startAttack 0, armorMult 0.
+  - Critic `prof-warm.mjs` (1,500 warm ticks): 136 to 155 -> 20 to 22 B a tick. All of that is the inspector; trackStuck is 0.
+  - Critic `alloc.mjs` (heapUsed, spawns every tick): 12,511 -> 9,061 to 10,539 B with projectiles, and 7,016 -> 4,175 to 7,201 without. Mostly spawn and order objects from the script.
+  - New sim.test check: 210 to 235 B a tick over 14 runs (limit 256).
+  - Heap rise over 1,000 ticks: 26.5 -> 10.0 KB.
+  - Tick time: an A/B in one process, 12 interleaved runs of 1,500 ticks, gave medians of 522 and 490 ms for the old code and 478 and 505 ms for the new. That is no change.
+- Finding status:
+  - CR-code 6: fixed for the metric (under 256 B a tick from tick 300 to 900). Not 0: in the unoptimized tier, the remaining hit math (amount, armor factor, product, HP read, new HP) makes 5 heap numbers a hit. Only optimized code avoids that.
+    - The functions were not made small enough for TurboFan to inline them into `stepSim`, because `resolveDamage` would have to be under 460 bytecode bytes. A warm-up at load was rejected, because it would depend on the object shapes matching later.
+    - Chrome has Maglev on, so its tiers come sooner. This was not measured.
+  - CR-code 10: fixed.
+    - `ctx.statuses` is the status table (the same object as `ctx.statusDefs`).
+    - `createReplay(seed, log)` has `record` and `play(tick, fn)`. `playReplay(log).each` stays.
+    - The 9000-tick replay test now plays through `play`. `api.mjs` no longer reports createSimContext.
+    - Not in the critic's list: `api.mjs` also prints `MAX_E undefined`; see Requests.
+  - CR-code 11: E7 part fixed.
+    - New node tests cover `getBase`, `abilityAt`, `rankAt`, `visionDiscs` (against what `stepVision` painted: each disc, the team count, and stopping when `out` is full) and `seenCell` (every map cell against the discs, plus clamping).
+    - `EV_NAMES` is removed. It was exported from `evpool.js`, not the index, so `API.md` needs no change.
+    - `dead.mjs` now lists 3 unused exports (was 9), all from other packages: `skipAhead` (E6), `QUAD_BYTES` and `LAYOUTS` (E9).
+- Reverted:
+  - A cached `armorMul` read without a recompute broke the armor test, which wrote `f.armor` directly. The test now goes through `setBase` and `recompute`, and checks the cache.
+  - The first `progress` version read floats in its stuck branch. That raised the sim.test 3,000-tick sample from 0 to 18 B a tick, a worse metric, so I changed it to take whole numbers only. That sample is 0 B again.
+  - An attempt to make `resolveDamage` inlinable (836, then 645 bytecode bytes, still over 460) was dropped. Nothing else was reverted.
+- Files:
+  - `public/hollow-crown/engine/sim/`: combat.js, stats.js, world.js, move.js, projectile.js, context.js, replay.js, evpool.js
+  - `qa/hollow-crown/sim.test.mjs`: 23 to 27 tests. New tests: early-fight allocation in a fresh child process (`--early-alloc`), the contract names, getBase/abilityAt/rankAt, and visionDiscs/seenCell. The sampling code is shared in `sampleStep`. The armor test uses the stat API.
+- Checks:
+  - `node qa/hollow-crown/sim.test.mjs`: 27/27 pass.
+    - Hash 8cbeb4d0 in two runs and a replay played with `play`.
+    - Mean tick 0.70 to 0.82 ms (limit 3).
+    - Heap growth after warm-up 24 KB (limit 1 MB).
+    - Sampled after 3,000 ticks: 0 B a tick (limit 1 KB).
+    - Ticks 300 to 900: 213 to 229 B a tick (limit 256).
+    - Heap rise 10.0 KB per 1,000 ticks (limit 64 KB).
+    - Crossing overlap 0.13%, 0 stuck.
+  - `node qa/hollow-crown/ability.test.mjs`: 8/8 pass.
+  - `node qa/hollow-crown/ai.test.mjs`: 9/9 pass.
+  - Extra, not an E7 check: `node qa/hollow-crown/boot.e2e.mjs` gave 10/11. All sim-driven checks pass: 38 of 38 sim hits have a clip hit within 0 ticks, and 55/55 attackers face their target. The one failure is `API.md` vs `engine/anim/index.js` (twoBoneQ, turnQ, MISS, TURN, clipSkate are not documented), which is E5 and EI, not sim.
+    - The run rewrote EI's screenshots in `log/shots/ei/`, which this test writes on every run.
+- Open issues:
+  - Early-match allocation is 5 heap numbers a hit until V8 optimizes `resolveDamage`. Not checked in Chrome.
+  - The new world fields `atkTicks`, `windTicks`, `armorMul` and `hitMods` assume that final stats change only through `recompute`. A direct write to `f.armor`, `f.atkInterval`, `f.dmgTaken`, `f.dmgDealt`, `f.lifesteal` or `f.reflect` without a recompute is now ignored by combat.
+- Requests:
+  - Lead: ARCHITECTURE 2.8 could name `createReplay(seed, log)` with `record` and `play(tick, fn)`. It could also note that final stat fields are written only through `setBase`, statuses and `recompute`, so G3 never writes `f.armor` and the like directly.
+  - Lead: ARCHITECTURE 2.8 names a `MAX_E` export. The sim uses `CONFIG.maxEntities` (2048) and the world `cap` instead. Either drop the name from the contract, or let EI add `MAX_E` to `API.md` and E7 will export it.
+  - E6: add a node test for `skipAhead` (CR-code 11).
+  - E9: add a test for, or drop from the index, `QUAD_BYTES` and `LAYOUTS` (CR-code 11).
+  - E5 and EI: `API.md` misses five anim exports, so `boot.e2e` check 1 fails.
+
+## 2026-12-06 lead: round R0 closed
+- Workflow wf_4474b43c-fb1 finished: 36 agents, 0 errors. Engine packages E1 to E9 and EI are built, with two critic and fix rounds.
+- R0b critic scores: CR-code 6, CR-motion 5 (R0a 4), CR-perf 5. Style scores are in log/critic/R0b-CR-style.md.
+- Carried into R1: perf.e2e median 36 to 39 ms in SwiftShader (limit 33 ms). The composite is 30.6% of the summed passes (target 9.6%). The light pass is 20.1% (target 19.3%). Animators allocate 26 KB a frame (target 1 KB). GPU timers and real devices were not checked.

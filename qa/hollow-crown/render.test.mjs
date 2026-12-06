@@ -1,7 +1,8 @@
 // Node checks for the Hollow Crown renderer (package E2): low-res size, pixel camera snap, palette LUT
-// with ramps, world UI rects without per-frame allocation.
+// with ramps and its build time for all places, world UI rects without per-frame allocation.
 // Run: node qa/hollow-crown/render.test.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { lowResSize } from '../../public/hollow-crown/engine/render/size.js';
 import { createPixelCamera } from '../../public/hollow-crown/engine/render/camera.js';
 import { buildPaletteLUT, lookupPalette, nearestPalette, DEFAULT_PALETTE, packAtlasTile, rampOf, autoRamps } from '../../public/hollow-crown/engine/render/palette.js';
@@ -241,6 +242,74 @@ check('world UI: bars and numbers as rects, digits without strings, no allocatio
   console.log(`     ${first} rects; 2000 frames of 400 bars: heap +${(grew / 1024).toFixed(1)} KB (${(grew / 2000).toFixed(0)} B a frame)`);
   assert.ok(grew / 2000 < 32, 'heap grew ' + grew);
 });
+
+// CR-perf R0b 9 / CR-code R0b 7: the frame path as the renderer runs it (index.js): a camera object
+// with the pixel camera's real view-projection, 200 bars in the shape game/view/scene.js pools them
+// ({ x, y, z, hp, team, w }) and 20 numbers. Garbage collections are counted with a
+// PerformanceObserver on 'gc' entries; none may come from 20000 frames. It runs in a fresh node process:
+// the check above feeds buildWorldUI other object shapes, and polymorphic loads of double fields
+// allocate (one bar shape per frame is the contract; scene.js keeps it).
+const WORLDUI_CHILD = `
+import { PerformanceObserver } from 'node:perf_hooks';
+import { buildWorldUI } from ${JSON.stringify(new URL('../../public/hollow-crown/engine/render/worldui.js', import.meta.url).href)};
+import { createPixelCamera } from ${JSON.stringify(new URL('../../public/hollow-crown/engine/render/camera.js', import.meta.url).href)};
+const pc = createPixelCamera();
+pc.setTarget(12, 7);
+const info = pc.update(429, 242);
+const uiCam = { m: info.viewProj, w: 429, h: 242 };
+const bars = Array.from({ length: 200 }, (_, i) => ({ x: (i % 20) * 1.2 + 0.37, y: 0.2, z: ((i / 20) | 0) * 1.5 + 0.61, hp: (i % 7) / 7, team: i & 1 ? 'enemy' : 'ally', w: 10 }));
+const nums = Array.from({ length: 20 }, (_, i) => ({ x: i * 1.1 + 0.5, y: 1.2, z: 6.3, text: 10 + i * 37, color: i & 1 ? '#ff4b4b' : '#ffd24a' }));
+const r = buildWorldUI(bars, nums, uiCam);
+let bad = 0, inView = 0;
+for (let i = 0; i < r.count; i++) {
+  for (let k = 0; k < 8; k++) if (!Number.isFinite(r.data[i * 8 + k])) bad++;
+  if (r.data[i * 8] >= 0 && r.data[i * 8] < 429 && r.data[i * 8 + 1] >= 0 && r.data[i * 8 + 1] < 242) inView++;
+}
+for (let k = 0; k < 3000; k++) buildWorldUI(bars, nums, uiCam); // warm up (JIT)
+let gcs = 0;
+const obs = new PerformanceObserver((list) => { gcs += list.getEntries().length; });
+obs.observe({ entryTypes: ['gc'] });
+const before = process.memoryUsage().heapUsed;
+for (let k = 0; k < 20000; k++) buildWorldUI(bars, nums, uiCam);
+const grew = process.memoryUsage().heapUsed - before;
+await new Promise((res) => setTimeout(res, 50)); // gc entries arrive async
+obs.disconnect();
+console.log(JSON.stringify({ count: r.count, bad, inView, gcs, grew }));
+`;
+check('world UI: real projection, 200 bars and 20 numbers, no garbage collection in 20000 frames', () => {
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', WORLDUI_CHILD], { encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const r = JSON.parse(out.stdout.trim().split('\n').pop());
+  console.log(`     ${r.count} rects a frame (${r.inView} start inside the 429x242 target); 20000 frames: ${r.gcs} garbage collections, heap +${(r.grew / 1024).toFixed(1)} KB`);
+  assert.ok(r.count > 200 * 3 && r.bad === 0, `rects ${r.count}, non-finite values ${r.bad}`);
+  assert.ok(r.inView > r.count / 2, `rects in view ${r.inView} of ${r.count}`);
+  assert.equal(r.gcs, 0, r.gcs + ' garbage collections');
+});
+
+// CR-perf R0b 4: the palette LUTs of all places (games/hollow-crown/tools/palette/build.mjs reads
+// design/BIBLE.md) build in under 300 ms in total.
+await (async () => {
+  const name = 'palette LUT build for every place takes under 300 ms in total';
+  try {
+    const B = await import('../../games/hollow-crown/tools/palette/build.mjs');
+    const pals = B.buildPalettes().palettes;
+    const names = Object.keys(pals);
+    assert.ok(names.length >= 13, names.length + ' places');
+    buildPaletteLUT(DEFAULT_PALETTE, {}); // warm up (JIT)
+    const per = [];
+    let total = 0;
+    for (const n of names) {
+      const cols = pals[n].colors || pals[n];
+      const t = performance.now();
+      buildPaletteLUT(cols, {});
+      const d = performance.now() - t;
+      per.push(d.toFixed(0)); total += d;
+    }
+    console.log(`     ${names.length} places, ms each: ${per.join(' ')}; total ${total.toFixed(0)} ms`);
+    assert.ok(total < 300, 'total ' + total.toFixed(0) + ' ms');
+    passed++; console.log('ok   ' + name);
+  } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e && e.message)); }
+})();
 
 function project(vp, p, w, h) {
   const x = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12];

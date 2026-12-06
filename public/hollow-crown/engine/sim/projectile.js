@@ -19,7 +19,6 @@ export function createProjectileStore(cap) {
     onEnd: new Array(cap).fill(null),
     out: new Int32Array(cap),
     seg: new Float64Array(4), // x0, z0, x1, z1 of this tick's step, read by blockedSeg
-    shotSpec: null, // reused spec for attack shots
   };
 }
 
@@ -77,17 +76,39 @@ export function spawnProjectile(ctx, spec) {
   return id;
 }
 
-// Attack shot from unit i at unit j.
-// One spec object per sim, refilled for each shot.
+// Attack shot from unit i at unit j: a tracking shot, as spawnProjectile makes from the spec
+// { kind: tracking, owner: i, target: j, speed: projSpeed, damage: amount, dtype: steel,
+//   flags: ATTACK, radius: 0.15 }, with the fields written straight from the unit arrays.
+// Every attack of a ranged unit comes here, a few times a tick: V8 optimizes it late in a match,
+// and until then each float read from a spec object or an array is a new heap number.
 export function spawnAttackShot(ctx, i, j, amount) {
-  const f = ctx.world.f, P = ctx.proj;
-  let sp = P.shotSpec;
-  if (!sp) {
-    // speed and damage start as fractions so the fields hold doubles in place
-    sp = P.shotSpec = { kind: PKIND.tracking, owner: -1, target: -1, speed: 0.5, damage: 0.5, dtype: DTYPE.steel, flags: DMG.ATTACK, radius: 0.15 };
-  }
-  sp.owner = ctx.world.id(i); sp.target = ctx.world.id(j); sp.speed = f.projSpeed[i]; sp.damage = amount;
-  return spawnProjectile(ctx, sp);
+  const w = ctx.world, f = w.f, P = ctx.proj;
+  const id = w.spawn(0, null);
+  if (id < 0) return -1;
+  const s = w.idx(id), owner = w.id(i), x = f.x[i], z = f.z[i];
+  f.x[s] = x; f.z[s] = z; f.px[s] = x; f.pz[s] = z;
+  f.team[s] = f.team[i]; f.mask[s] = MASK.PROJECTILE; f.radius[s] = 0.15;
+  f.owner[s] = owner;
+  f.pKind[s] = PKIND.tracking;
+  f.pSpeed[s] = f.projSpeed[i] || 18;
+  f.pLeft[s] = 30;
+  f.pPierce[s] = 0;
+  f.pHitN[s] = 0;
+  f.pDamage[s] = amount || 0;
+  f.pDtype[s] = DTYPE.steel;
+  f.pRel[s] = REL.enemy;
+  f.pMask[s] = MASK.UNIT;
+  f.pAb[s] = -1;
+  f.pRank[s] = 1;
+  f.ordSlot[s] = DMG.ATTACK;
+  f.hpMax[s] = 0;
+  P.onHit[s] = null; P.onEnd[s] = null;
+  f.target[s] = w.id(j);
+  f.pTx[s] = f.x[j]; f.pTz[s] = f.z[j];
+  const ev = takeEvent(ctx.evp, EV.projectile);
+  ev.id = id; ev.kind = PKIND.tracking; ev.owner = owner; ev.x = x; ev.z = z;
+  ctx.events.emit('projectile', ev);
+  return id;
 }
 
 function relOk(f, rel, team, j) {
@@ -101,7 +122,8 @@ function relOk(f, rel, team, j) {
 function hitUnit(ctx, i, j) {
   const w = ctx.world, f = w.f;
   const tgt = w.id(j), x = f.x[j], z = f.z[j];
-  if (f.pDamage[i] > 0) pushDamage(ctx, f.owner[i], tgt, f.pDamage[i], f.pDtype[i], f.ordSlot[i], f.pAb[i]);
+  const dmg = f.pDamage[i]; // read once: each float read is a heap number until V8 optimizes this
+  if (dmg > 0) pushDamage(ctx, f.owner[i], tgt, dmg, f.pDtype[i], f.ordSlot[i], f.pAb[i]);
   const fx = ctx.proj.onHit[i];
   if (fx) ctx.runAt(fx, f.owner[i], tgt, f.pRank[i], f.hpMax[i], x, z, f.vx[i], f.vz[i], f.team[i], f.pAb[i]);
   const ev = takeEvent(ctx.evp, EV.projectileHit);

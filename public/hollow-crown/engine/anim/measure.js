@@ -84,3 +84,42 @@ export function footSlide(def, clipName, opts = {}) {
 
 // Locomotion clips of a unit: the ones with a stride.
 export function strideClips(def) { return Object.values(def.clips).filter((c) => c.stride).map((c) => c.name); }
+
+// Skate of a clip played in place (critic R0b motion 6): the largest distance a foot travels in the
+// world while it is within 0.5 px of its lowest height and not held by foot planting. A foot that
+// steps must lift, or stay where it is. opts: fps, plant (default true), loops (for a looping clip),
+// displayScale, pxPerTile. Returns { skatePx, foot, at } (at = clip time where the worst run ends).
+export function clipSkate(def, clipName, opts = {}) {
+  const clip = def.clips[clipName], legs = autoLegs(def);
+  if (!legs.length) return { skatePx: 0, foot: null, at: 0 };
+  const scale = opts.displayScale ?? displayScaleFor(def), px = opts.pxPerTile ?? CONFIG.pxPerTile;
+  const fps = opts.fps ?? 60, dt = 1 / fps, plant = opts.plant ?? true;
+  const rig = createRig(def), anim = createAnimator(rig, def.clips, { feet: plant ? legs : false, poseHz: opts.poseHz });
+  const place = { x: 0, z: 0, yaw: 0, scale };
+  const P = new Float32Array(3), W = new Float32Array(2);
+  const len = clip.length * (clip.loop ? (opts.loops ?? 2) : 1);
+  const track = legs.map(() => []);
+  anim.play(clipName, { fade: 0 });
+  for (let t = 0; t <= len + 1e-9; t += dt) {
+    anim.update(dt, { place });
+    rig.fk();
+    legs.forEach((l, i) => {
+      rig.jointPos(l.end, P); toWorld(place, P[0], P[2], W);
+      track[i].push([W[0], P[1], W[1], plant && anim.planter.legs[i].planted, anim.time]);
+    });
+  }
+  let skate = 0, foot = null, at = 0;
+  track.forEach((h, i) => {
+    let lo = Infinity;
+    for (const p of h) if (p[1] < lo) lo = p[1];
+    let st = null;
+    for (const p of h) {
+      if ((p[1] - lo) * scale * px <= 0.5) {
+        if (!st) st = p;
+        const d = Math.hypot(p[0] - st[0], p[2] - st[2]) * px;
+        if (d > skate) { skate = d; foot = legs[i].name; at = p[4]; }
+      } else st = null;
+    }
+  });
+  return { skatePx: skate, foot, at };
+}

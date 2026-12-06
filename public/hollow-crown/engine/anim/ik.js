@@ -15,43 +15,57 @@ const EPS = 1e-6;
 // fresh = true: the caller's FK is current, so skip the full FK at the start. Inside, only the three
 // chain joints are updated; joints below `end` (toes, fingers) are stale until the next rig.fk().
 export function twoBone(rig, upper, lower, end, target, pole = null, fresh = false) {
+  twoBoneQ(rig, upper, lower, end, target, pole, fresh);
+  return MISS[0];
+}
+
+// twoBoneQ: the same solve with no return value; the distance left goes to MISS[0]. The engine calls this
+// one, so no number is boxed on return (critic R0b perf 8, code 8).
+export const MISS = new Float64Array(1);
+export function twoBoneQ(rig, upper, lower, end, target, pole = null, fresh = false) {
   if (!fresh) rig.fk();
   rig.jointPos(upper, A); rig.jointPos(lower, B);
   if (end >= 0) rig.jointPos(end, C); else rig.tipPos(lower, C);
-  const lab = dist(A, B), lbc = dist(B, C);
-  if (lab < EPS || lbc < EPS) return dist(C, target);
+  // lengths written out (no helper calls that return numbers in the hot path)
+  let qx = B[0] - A[0], qy = B[1] - A[1], qz = B[2] - A[2];
+  const lab = Math.sqrt(qx * qx + qy * qy + qz * qz);
+  qx = C[0] - B[0]; qy = C[1] - B[1]; qz = C[2] - B[2];
+  const lbc = Math.sqrt(qx * qx + qy * qy + qz * qz);
+  if (lab < EPS || lbc < EPS) { qx = C[0] - target[0]; qy = C[1] - target[1]; qz = C[2] - target[2]; MISS[0] = Math.sqrt(qx * qx + qy * qy + qz * qz); return; }
   sub(U, target, A);
-  let lat = len(U);
+  let lat = Math.sqrt(U[0] * U[0] + U[1] * U[1] + U[2] * U[2]);
   if (lat < EPS) { U[0] = 0; U[1] = -1; U[2] = 0; lat = EPS; }
   scale(U, U, 1 / lat);
   const minR = Math.abs(lab - lbc) + 1e-5, maxR = lab + lbc - 1e-5;
   const r = lat < minR ? minR : lat > maxR ? maxR : lat;
   // Bend side: the pole (or the current middle joint) minus its part along the reach line.
   if (pole) sub(V, pole, A); else sub(V, B, A);
-  let d = dot(V, U);
+  let d = V[0] * U[0] + V[1] * U[1] + V[2] * U[2];
   V[0] -= U[0] * d; V[1] -= U[1] * d; V[2] -= U[2] * d;
-  if (len(V) < 1e-5) { // straight chain and no pole: bend toward +Z (knees forward), else +Y
-    V[0] = 0; V[1] = 0; V[2] = 1; d = dot(V, U);
-    V[0] -= U[0] * d; V[1] -= U[1] * d; V[2] -= U[2] * d;
-    if (len(V) < 1e-5) { V[0] = 0; V[1] = 1; V[2] = 0; d = dot(V, U); V[0] -= U[0] * d; V[1] -= U[1] * d; V[2] -= U[2] * d; }
+  let lv = Math.sqrt(V[0] * V[0] + V[1] * V[1] + V[2] * V[2]);
+  if (lv < 1e-5) { // straight chain and no pole: bend toward +Z (knees forward), else +Y
+    d = U[2]; V[0] = -U[0] * d; V[1] = -U[1] * d; V[2] = 1 - U[2] * d;
+    lv = Math.sqrt(V[0] * V[0] + V[1] * V[1] + V[2] * V[2]);
+    if (lv < 1e-5) { d = U[1]; V[0] = -U[0] * d; V[1] = 1 - U[1] * d; V[2] = -U[2] * d; lv = Math.sqrt(V[0] * V[0] + V[1] * V[1] + V[2] * V[2]); }
   }
-  scale(V, V, 1 / len(V));
+  scale(V, V, 1 / lv);
   const x = (lab * lab - lbc * lbc + r * r) / (2 * r);
   const h = Math.sqrt(Math.max(0, lab * lab - x * x));
   for (let k = 0; k < 3; k++) K[k] = A[k] + U[k] * x + V[k] * h;
   // Upper bone: (B - A) onto (K - A).
   sub(T, B, A); sub(C, K, A);
-  turnJoint(rig, upper, T, C);
+  turnQ(rig, upper, T, C, Math.PI);
   chainFK(rig, upper, lower, end);
   rig.jointPos(lower, B);
   if (end >= 0) rig.jointPos(end, C); else rig.tipPos(lower, C);
   // Lower bone: (C - B) onto (reach point - B).
   sub(T, C, B);
   for (let k = 0; k < 3; k++) K[k] = A[k] + U[k] * r - B[k];
-  turnJoint(rig, lower, T, K);
+  turnQ(rig, lower, T, K, Math.PI);
   chainFK(rig, upper, lower, end);
   if (end >= 0) rig.jointPos(end, C); else rig.tipPos(lower, C);
-  return dist(C, target);
+  const ex = C[0] - target[0], ey = C[1] - target[1], ez = C[2] - target[2];
+  MISS[0] = Math.sqrt(ex * ex + ey * ey + ez * ez);
 }
 
 function chainFK(rig, a, b, c) { rig.fkJoint(a); rig.fkJoint(b); if (c >= 0) rig.fkJoint(c); }
@@ -72,39 +86,44 @@ export function lookAt(rig, j, target, limitDeg = 60, fwd = [0, 0, 1]) {
 }
 
 // Rotate joint j (in world terms) by the shortest arc from vector `from` to vector `to`, angle capped.
-const AX = new Float32Array(3), LX = new Float32Array(3);
 export function turnJoint(rig, j, from, to, maxAngle = Math.PI) {
-  const lf = len(from), lt = len(to);
-  if (lf < EPS || lt < EPS) return 0;
-  cross(AX, from, to);
-  const s = len(AX), c = dot(from, to) / (lf * lt);
+  turnQ(rig, j, from, to, maxAngle);
+  return TURN[0];
+}
+// turnQ: the same turn with no return value; the angle turned goes to TURN[0] (no boxed number).
+export const TURN = new Float64Array(1);
+export function turnQ(rig, j, from, to, maxAngle) {
+  TURN[0] = 0;
+  // written out, no helper calls that return numbers (they box a number each when not inlined)
+  const fx = from[0], fy = from[1], fz = from[2], tx = to[0], ty = to[1], tz = to[2];
+  const lf = Math.sqrt(fx * fx + fy * fy + fz * fz), lt = Math.sqrt(tx * tx + ty * ty + tz * tz);
+  if (lf < EPS || lt < EPS) return;
+  let ax = fy * tz - fz * ty, ay = fz * tx - fx * tz, az = fx * ty - fy * tx;
+  const s = Math.sqrt(ax * ax + ay * ay + az * az), c = (fx * tx + fy * ty + fz * tz) / (lf * lt);
   let ang = Math.atan2(s / (lf * lt), c);
-  if (ang < 1e-7) return 0;
-  if (s < 1e-9) { // opposite: any perpendicular axis
-    AX[0] = Math.abs(from[0]) < 0.9 ? 1 : 0; AX[1] = AX[0] ? 0 : 1; AX[2] = 0;
-    cross(AX, from, AX);
+  if (ang < 1e-7) return;
+  if (s < 1e-9) { // opposite: any perpendicular axis (from x (1,0,0) or from x (0,1,0))
+    if (Math.abs(fx) < 0.9) { ax = 0; ay = fz; az = -fy; } else { ax = -fz; ay = 0; az = fx; }
   }
-  scale(AX, AX, 1 / len(AX));
+  const la = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
+  ax *= la; ay *= la; az *= la;
   if (ang > maxAngle) ang = maxAngle;
   // World axis into the joint's frame: R^T * axis (R = world rotation of j).
   const m = rig.world, o = j * 12;
-  LX[0] = m[o] * AX[0] + m[o + 4] * AX[1] + m[o + 8] * AX[2];
-  LX[1] = m[o + 1] * AX[0] + m[o + 5] * AX[1] + m[o + 9] * AX[2];
-  LX[2] = m[o + 2] * AX[0] + m[o + 6] * AX[1] + m[o + 10] * AX[2];
+  const lx = m[o] * ax + m[o + 4] * ay + m[o + 8] * az;
+  const ly = m[o + 1] * ax + m[o + 5] * ay + m[o + 9] * az;
+  const lz = m[o + 2] * ax + m[o + 6] * ay + m[o + 10] * az;
   const h = ang / 2, sh = Math.sin(h);
-  postRotate(rig.local, j, LX[0] * sh, LX[1] * sh, LX[2] * sh, Math.cos(h));
-  return ang;
-}
-
-// local[j] = local[j] * q
-function postRotate(q, j, bx, by, bz, bw) {
-  const o = j * 4, ax = q[o], ay = q[o + 1], az = q[o + 2], aw = q[o + 3];
-  const x = aw * bx + ax * bw + ay * bz - az * by;
-  const y = aw * by - ax * bz + ay * bw + az * bx;
-  const z = aw * bz + ax * by - ay * bx + az * bw;
-  const w = aw * bw - ax * bx - ay * by - az * bz;
+  // local[j] = local[j] * q, q = (l * sin h, cos h)
+  const q = rig.local, bx = lx * sh, by = ly * sh, bz = lz * sh, bw = Math.cos(h);
+  const qo = j * 4, qx = q[qo], qy = q[qo + 1], qz = q[qo + 2], qw = q[qo + 3];
+  const x = qw * bx + qx * bw + qy * bz - qz * by;
+  const y = qw * by - qx * bz + qy * bw + qz * bx;
+  const z = qw * bz + qx * by - qy * bx + qz * bw;
+  const w = qw * bw - qx * bx - qy * by - qz * bz;
   const l = 1 / Math.sqrt(x * x + y * y + z * z + w * w);
-  q[o] = x * l; q[o + 1] = y * l; q[o + 2] = z * l; q[o + 3] = w * l;
+  q[qo] = x * l; q[qo + 1] = y * l; q[qo + 2] = z * l; q[qo + 3] = w * l;
+  TURN[0] = ang;
 }
 
 // FABRIK on a free point chain: points Float32Array(n*3), lengths (n-1); the first point stays fixed.

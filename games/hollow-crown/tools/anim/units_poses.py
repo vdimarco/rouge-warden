@@ -312,12 +312,13 @@ units['thornback'] = dict(
             key(0.3375, 'linear', root=dict(y=0.02, pitch=1),
                 pose=dict(upperArmR=P(0), thighL=P(0), upperArmL=P(0), thighR=P(0), foreArmL=P(55), shinR=P(55), neck=P(-2), quills=P(-2))),
         ], events=[(0.0, 'footPairA'), (0.225, 'footPairB')], stride=1.9, strideNote='trot: diagonal pairs; tiles per cycle at moveSpeed'),
-        charge=clip(0.36, True, [
+        charge=clip(0.4, True, [
             key(0.0, 'linear', root=dict(y=0.0, pitch=-5), pose=dict(spine=P(-8), upperArmL=P(40), upperArmR=P(30), thighL=P(-35), thighR=P(-25), shinL=P(10), neck=P(15), quills=P(22)), ref='extended'),
-            key(0.09, 'linear', root=dict(y=0.04, pitch=0), pose=dict(spine=P(0), upperArmL=P(10), upperArmR=P(0), thighL=P(0), thighR=P(-10), foreArmL=P(40), foreArmR=P(50), neck=P(12), quills=P(24)), ref='front strike'),
-            key(0.18, 'linear', root=dict(y=0.0, pitch=5), pose=dict(spine=P(10), upperArmL=P(-30), upperArmR=P(-40), thighL=P(35), thighR=P(25), shinR=P(10), neck=P(18), quills=P(22)), ref='gathered'),
-            key(0.27, 'linear', root=dict(y=0.03, pitch=0), pose=dict(spine=P(0), upperArmL=P(-10), upperArmR=P(0), thighL=P(10), thighR=P(0), shinL=P(45), shinR=P(40), neck=P(14), quills=P(24)), ref='hind push'),
-        ], events=[(0.09, 'footFront'), (0.27, 'footHind')], stride=2.8,
+            key(0.1, 'linear', root=dict(y=0.04, pitch=0), pose=dict(spine=P(0), upperArmL=P(10), upperArmR=P(0), thighL=P(0), thighR=P(-10), foreArmL=P(40), foreArmR=P(50), neck=P(12), quills=P(24)), ref='front strike'),
+            key(0.2, 'linear', root=dict(y=0.0, pitch=5), pose=dict(spine=P(10), upperArmL=P(-30), upperArmR=P(-40), thighL=P(35), thighR=P(25), shinR=P(10), neck=P(18), quills=P(22)), ref='gathered'),
+            key(0.3, 'linear', root=dict(y=0.03, pitch=0), pose=dict(spine=P(0), upperArmL=P(-10), upperArmR=P(0), thighL=P(10), thighR=P(0), shinL=P(45), shinR=P(40), neck=P(14), quills=P(24)), ref='hind push'),
+        ], events=[(0.1, 'footFront'), (0.3, 'footHind')], stride=3.11,
+            keyNote='keys 0.1 s apart (one pose period at 10 Hz; was 0.09, critic R0b motion 10). Length 0.36 -> 0.4 and stride 2.8 -> 3.11 keep the natural speed (7.78 tiles/s).',
             note='Charge from BIBLE 6 (first hit: charges 3 tiles at the attacker). Rotary gallop, authored, no clip asked for yet.'),
         attack=clip(1.1, False, [
             key(0.0, ref='ready = idle t0'),
@@ -411,7 +412,7 @@ units['cindermaw'] = dict(
             releaseAt=0.8, timingNote='Magma Spit telegraph 0.8 s (BIBLE 6.2). Authored, no motion job.'),
         hit=clip(0.35, False, [
             key(0.0, 'out', ref='additive: zero'),
-            key(0.08, 'out', root=dict(z=-0.01), pose=dict(chest=P(-6), neck=P(-6), head=P(-10), jaw=P(10), mane=P(10))),
+            key(0.125, 'out', root=dict(z=-0.01), pose=dict(chest=P(-6), neck=P(-6), head=P(-10), jaw=P(10), mane=P(10)), ref='authored; one pose period (8 Hz) after the start'),
             key(0.35, 'inOut', ref='additive: zero'),
         ], additive=True, note='Flinch layered on top of any clip; from the first part of the hit_death motion job.'),
         death=clip(2.4, False, [

@@ -3,7 +3,7 @@
 // (steel by armor, arcane by mres, true none), taken multiplier, game hook, shields, HP, triggers, death.
 // Source: research/engine.md 8.2; Robert Nystrom, "Game Programming Patterns" (Event Queue).
 import { MASK, FLAG, DMG } from './world.js';
-import { armorMult } from './stats.js';
+import { HIT } from './stats.js';
 import { SLOTS, fireTrigger, TRIG, removeSlot, clearStatuses } from './status.js';
 import { EV, takeEvent } from './evpool.js';
 
@@ -15,6 +15,7 @@ export function createDamageQueue() {
     n: 0,
     src: new Int32Array(QCAP), tgt: new Int32Array(QCAP), amt: new Float64Array(QCAP),
     type: new Uint8Array(QCAP), flags: new Uint16Array(QCAP), ab: new Int16Array(QCAP),
+    a: new Float64Array(2), // amount scratch for calls (see resolveDamage)
   };
 }
 
@@ -31,79 +32,96 @@ export function pushDamage(ctx, src, tgt, amount, type, flags, ability) {
   q.src[k] = src; q.tgt[k] = tgt; q.amt[k] = amount; q.type[k] = type; q.flags[k] = flags; q.ab[k] = ability;
 }
 
+// This loop runs about once per hit, a few times a tick: V8 optimizes it only after some thousands of
+// runs (about 3,000 ticks of a small fight), and until then it makes a heap number for each float it
+// reads from a typed array or computes. So the common hit reads few floats: the armor factor and the
+// hitMods bits are cached by stats.recompute, a multiplier that is exactly 1 is skipped (x * 1 is x,
+// bit for bit), the new HP is kept in a local, and rare steps (heals, shields, statuses, hooks, hero
+// rules) are calls that take indices only, with amounts in the q.a scratch (as in trig.js).
 export function resolveDamage(ctx) {
-  const q = ctx.dq, w = ctx.world, f = w.f;
+  const q = ctx.dq, w = ctx.world, f = w.f, A = q.a;
   for (let k = 0; k < q.n; k++) {
     const tgt = q.tgt[k];
     if (!w.alive(tgt)) continue;
     const t = w.idx(tgt);
     if (f.dead[t]) continue;
+    const type = q.type[k], flags = q.flags[k];
+    if (type === DTYPE.heal) { applyHeal(ctx, k, t); continue; }
+    if (f.flags[t] & FLAG.INVULN) continue;
     const src = q.src[k];
     const s = w.alive(src) ? w.idx(src) : -1;
     let amount = q.amt[k];
-    const type = q.type[k], flags = q.flags[k];
-    if (type === DTYPE.heal) {
-      const before = f.hp[t];
-      f.hp[t] += amount;
-      if (f.hp[t] > f.hpMax[t]) f.hp[t] = f.hpMax[t];
-      const e = takeEvent(ctx.evp, EV.healed);
-      e.source = src; e.target = tgt; e.amount = f.hp[t] - before; e.ability = q.ab[k];
-      ctx.events.emit('healed', e);
-      if (ctx.hooks.onHeal) ctx.hooks.onHeal(ctx, src, tgt, f.hp[t] - before);
-      continue;
-    }
-    if (f.flags[t] & FLAG.INVULN) continue;
     if (s >= 0) {
-      amount *= f.dmgDealt[s];
+      if (f.hitMods[s] & HIT.DEALT) amount *= f.dmgDealt[s];
       if (flags & DMG.ABILITY) amount *= 1 + f.spellAmp[s] / 100;
-      amount *= amplifyFrom(ctx, t, src);
+      if (ctx.status.count[t]) { amplifyFrom(ctx, t, src); if (A[1] !== 1) amount *= A[1]; }
     }
-    if (type === DTYPE.steel) amount *= armorMult(f.armor[t]);
+    if (type === DTYPE.steel) { if (f.hitMods[t] & HIT.ARMOR) amount *= f.armorMul[t]; }
     else if (type === DTYPE.arcane) amount *= 1 - f.mres[t];
-    amount *= f.dmgTaken[t];
-    if (ctx.hooks.onDamage) amount = ctx.hooks.onDamage(ctx, src, tgt, amount, type, flags, q.ab[k]);
+    if (f.hitMods[t] & HIT.TAKEN) amount *= f.dmgTaken[t];
+    if (ctx.hooks.onDamage) { A[0] = amount; hookDamage(ctx, k); amount = A[0]; }
     if (!(amount > 0)) continue;
-    if (!(flags & DMG.NOSHIELD)) amount = absorb(ctx, t, amount);
-    if (amount > 0) {
-      f.hp[t] -= amount;
-      f.lastAttacker[t] = src;
-    }
+    if (!(flags & DMG.NOSHIELD) && ctx.status.count[t]) { A[0] = amount; absorb(ctx, t); amount = A[0]; }
+    let hp = f.hp[t];
+    if (amount > 0) { hp -= amount; f.hp[t] = hp; f.lastAttacker[t] = src; }
     const e = takeEvent(ctx.evp, EV.damaged);
     e.source = src; e.target = tgt; e.amount = amount; e.type = type; e.flags = flags; e.ability = q.ab[k];
     ctx.events.emit('damaged', e);
-    if (s >= 0) {
-      // hero hits hero: remembered for lane and tower aggro rules
-      if ((f.mask[s] & MASK.HERO) && (f.mask[t] & MASK.HERO) && f.team[s] !== f.team[t]) { f.aggrTick[s] = ctx.tick; f.aggrVictim[s] = tgt; }
-      if ((flags & DMG.ATTACK) && f.lifesteal[s] > 0 && amount > 0) pushDamage(ctx, src, src, amount * f.lifesteal[s] / 100, DTYPE.heal, 0, -1);
-      if ((flags & DMG.ATTACK) && (flags & DMG.MELEE) && !(flags & DMG.REFLECT) && f.reflect[t] > 0) {
-        pushDamage(ctx, tgt, src, q.amt[k] * f.reflect[t] / 100, DTYPE.steel, DMG.REFLECT, -1);
-      }
-    }
+    if (s >= 0 && ((f.mask[s] & MASK.HERO) || (f.hitMods[s] & HIT.LEECH) || (f.hitMods[t] & HIT.REFLECT))) { A[0] = amount; afterHit(ctx, k, t, s); hp = f.hp[t]; }
     if (ctx.status.count[t]) {
       fireTrigger(ctx, t, TRIG.onDamaged, src);
       if (flags & DMG.ATTACK) fireTrigger(ctx, t, TRIG.onAttacked, src);
+      hp = f.hp[t];
     }
-    if (f.hp[t] <= 0 && !f.dead[t]) kill(ctx, t, src);
+    if (hp <= 0 && !f.dead[t]) kill(ctx, t, src);
   }
   q.n = 0;
 }
 
+function applyHeal(ctx, k, t) {
+  const q = ctx.dq, f = ctx.world.f, src = q.src[k], tgt = q.tgt[k];
+  const before = f.hp[t];
+  f.hp[t] += q.amt[k];
+  if (f.hp[t] > f.hpMax[t]) f.hp[t] = f.hpMax[t];
+  const e = takeEvent(ctx.evp, EV.healed);
+  e.source = src; e.target = tgt; e.amount = f.hp[t] - before; e.ability = q.ab[k];
+  ctx.events.emit('healed', e);
+  if (ctx.hooks.onHeal) ctx.hooks.onHeal(ctx, src, tgt, f.hp[t] - before);
+}
+
+// The game's damage hook (game/rules): amount in and out through q.a[0].
+function hookDamage(ctx, k) {
+  const q = ctx.dq;
+  q.a[0] = ctx.hooks.onDamage(ctx, q.src[k], q.tgt[k], q.a[0], q.type[k], q.flags[k], q.ab[k]);
+}
+
+// Hero aggro memory, lifesteal and melee reflect. The dealt amount is in q.a[0].
+function afterHit(ctx, k, t, s) {
+  const q = ctx.dq, f = ctx.world.f, src = q.src[k], tgt = q.tgt[k], flags = q.flags[k];
+  // hero hits hero: remembered for lane and tower aggro rules
+  if ((f.mask[s] & MASK.HERO) && (f.mask[t] & MASK.HERO) && f.team[s] !== f.team[t]) { f.aggrTick[s] = ctx.tick; f.aggrVictim[s] = tgt; }
+  if ((flags & DMG.ATTACK) && f.lifesteal[s] > 0 && q.a[0] > 0) pushDamage(ctx, src, src, q.a[0] * f.lifesteal[s] / 100, DTYPE.heal, 0, -1);
+  if ((flags & DMG.ATTACK) && (flags & DMG.MELEE) && !(flags & DMG.REFLECT) && f.reflect[t] > 0) {
+    pushDamage(ctx, tgt, src, q.amt[k] * f.reflect[t] / 100, DTYPE.steel, DMG.REFLECT, -1);
+  }
+}
+
 // Damage multiplier from statuses on the target that amplify one source (for example a flare).
+// The result goes to ctx.dq.a[1].
 function amplifyFrom(ctx, t, src) {
-  const st = ctx.status;
-  if (st.count[t] === 0) return 1;
+  const st = ctx.status, A = ctx.dq.a;
+  A[1] = 1;
   const list = ctx.statusDefs.list, base = t * SLOTS;
-  let m = 1;
   for (let k = 0; k < SLOTS; k++) {
     const d = st.def[base + k];
-    if (d >= 0 && list[d].amplify && st.src[base + k] === src) m *= 1 + st.value[base + k] / 100;
+    if (d >= 0 && list[d].amplify && st.src[base + k] === src) A[1] *= 1 + st.value[base + k] / 100;
   }
-  return m;
 }
 
 // Shields absorb oldest first. A shield that reaches 0 breaks (onBreak, then onExpire).
-function absorb(ctx, t, amount) {
-  const st = ctx.status, list = ctx.statusDefs.list, base = t * SLOTS;
+function absorb(ctx, t) {
+  const st = ctx.status, list = ctx.statusDefs.list, base = t * SLOTS, A = ctx.dq.a;
+  let amount = A[0];
   while (amount > 0) {
     let best = -1;
     for (let k = 0; k < SLOTS; k++) {
@@ -116,7 +134,7 @@ function absorb(ctx, t, amount) {
     amount -= take;
     if (st.shield[best] <= 0) removeSlot(ctx, t, best, 1);
   }
-  return amount;
+  A[0] = amount;
 }
 
 export function kill(ctx, t, src) {
@@ -160,9 +178,10 @@ export function startAttack(ctx, i, j) {
   const f = ctx.world.f;
   if (f.atkWind[i] >= 0 || f.atkCd[i] > 0) return false;
   if (f.flags[i] & (FLAG.STUN | FLAG.DISARM)) return false;
-  const ticks = Math.round(f.atkInterval[i] * 30);
+  // tick counts come from stats.recompute, so this path uses whole numbers only
+  const ticks = f.atkTicks[i];
   f.atkCd[i] = ticks < 1 ? 1 : ticks;
-  f.atkWind[i] = Math.ceil(f.atkInterval[i] * 30 * 0.35 - 1e-9);
+  f.atkWind[i] = f.windTicks[i];
   f.atkTarget[i] = ctx.world.id(j);
   const e = takeEvent(ctx.evp, EV.attack);
   e.unit = ctx.world.id(i); e.target = f.atkTarget[i];

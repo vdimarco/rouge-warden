@@ -1,6 +1,6 @@
 // UI checks for Hollow Crown (package E9) in headless Chromium with SwiftShader.
 // Run (site served on 8765): node qa/hollow-crown/ui.e2e.mjs
-// Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/e9).
+// Env: SITE_URL (default http://127.0.0.1:8765), ONLY=<part of a check name>, SHOTS=<dir> (default games/hollow-crown/log/shots/e9).
 // Checks:
 //  1. The 5x7, 3x5 and 7x11 fonts render pixel-exact against their glyph bitmaps (every glyph, at
 //     UI scales 2 and 3, plain and outlined), with only the text and outline colors (no smoothing).
@@ -15,6 +15,9 @@
 //     within OKLab 0.06 of title.webp; title stem / cap height is at least 0.27.
 //  3. Keyboard focus moves with the arrow keys (real key presses) and Enter / Space activate;
 //     a mouse click focuses and clicks.
+//  3b. Context loss (R0b CR-code 13): after a forced WEBGL_lose_context lose and restore, the same
+//     frame (panel, button, bar, sweep, label, icon) draws the same pixels with no GL error, and
+//     the page never calls batch.rebuild(): the batch and icon atlas see the new generation.
 //  4. At 1280x720, 390x844 and 844x390 (with notch insets) the test widgets and touch controls
 //     sit inside the safe area, touch controls leave the top-centre score clear, and every touch
 //     button is at least 44 css px on its shorter side.
@@ -37,6 +40,7 @@ const HTML = `<!doctype html><meta charset="utf-8">
 <script type="module">
 import * as U from '/hollow-crown/engine/ui/index.js';
 import * as IN from '/hollow-crown/engine/input/index.js';
+import { resetContext } from '/hollow-crown/engine/gl/registry.js';
 const canvas = document.getElementById('c');
 const dpr = Math.min(2, devicePixelRatio || 1);
 canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
@@ -46,6 +50,9 @@ const de = gl.drawElements.bind(gl), da = gl.drawArrays.bind(gl);
 gl.drawElements = (...a) => { draws++; return de(...a); };
 gl.drawArrays = (...a) => { draws++; return da(...a); };
 const ui = U.createUI(gl);
+// What gl/context.js does in the game: bump the generation on lose and restore.
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); resetContext(gl); });
+canvas.addEventListener('webglcontextrestored', () => resetContext(gl));
 const input = IN.createInput(canvas);
 const clear = (r = 0, g = 0, b = 0) => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(r, g, b, 1); gl.clear(gl.COLOR_BUFFER_BIT); };
 function read() {
@@ -242,13 +249,55 @@ window.layoutCheck = (safe) => {
     scoreHits: L.name === 'desktop' ? [] : touchRects.filter((r) => r.id !== 'cancel').filter((r) => { const c = L.cssRect(sc); return r.x < c.x + c.w && c.x < r.x + r.w && r.y < c.y + c.h && c.y < r.y + r.h; }).map((r) => r.id),
   };
 };
+// 3b. Lose and restore the context, then draw the same frame. batch.rebuild() is never called.
+window.loseCheck = async () => {
+  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 3 });
+  const icons = U.createIconAtlas(gl, { cols: 2, rows: 2 });
+  icons.add('dot', (set) => { for (let y = 4; y < 20; y++) for (let x = 4; x < 20; x++) set(x, y, (x + y) & 1 ? '#c8703f' : '#fff1c9'); });
+  ui.setIcons(icons);
+  let calls = 0;
+  const realRebuild = ui.batch.rebuild;
+  ui.batch.rebuild = () => { calls++; realRebuild(); };
+  const frame = () => {
+    clear(0.04, 0.05, 0.12);
+    ui.begin({ layout: L });
+    ui.panel(10, 10, 140, 70);
+    ui.button('lb', 20, 30, 60, 15, 'PLAY');
+    ui.bar(20, 52, 80, 6, 0.6, 'ally', {});
+    ui.icon('dot', 110, 30);
+    ui.cooldown(110, 30, 24, 24, 0.25, { alpha: 1, color: '#000000' });
+    ui.label('READY 42', 20, 64, { outline: true });
+    ui.end();
+    const img = read(); let h = 0, ink = 0;
+    for (let y = 0; y < 90 * 3; y++) for (let x = 0; x < 160 * 3; x++) { const c = img.at(x, y); h = (h * 31 + c[0] * 7 + c[1] * 3 + c[2]) >>> 0; if (c[0] + c[1] + c[2] > 120) ink++; }
+    return { h, ink };
+  };
+  const before = frame();
+  const ext = gl.getExtension('WEBGL_lose_context');
+  const steps = [];
+  const wait = (ev) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('no ' + ev + ' event in 10 s; steps: ' + steps.join(', '))), 10000);
+    canvas.addEventListener(ev, () => { clearTimeout(t); steps.push(ev); res(); }, { once: true });
+  });
+  let w = wait('webglcontextlost'); ext.loseContext(); await w;
+  steps.push('lost frame'); frame(); steps.push('lost frame done'); // drawing while lost must not throw
+  await new Promise((r) => setTimeout(r, 50));
+  w = wait('webglcontextrestored'); ext.restoreContext(); await w;
+  const after = frame();
+  const err = gl.getError();
+  ui.batch.rebuild = realRebuild;
+  ui.setIcons(null);
+  return { before, after, err, calls, lost: gl.isContextLost() };
+};
 window.ready = true;
 </script>`;
 
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ args: ARGS });
 let passed = 0, failed = 0;
-const ok = (name, fn) => fn().then(() => { passed++; console.log('ok   ' + name); }, (e) => { failed++; console.log('FAIL ' + name + '\n     ' + String(e.stack || e).split('\n').slice(0, 5).join('\n     ')); });
+// ONLY=<text> runs only the checks whose name contains it (for example ONLY=context).
+let skipped = 0;
+const ok = (name, fn) => process.env.ONLY && !name.includes(process.env.ONLY) ? Promise.resolve(skipped++) : fn().then(() => { passed++; console.log('ok   ' + name); }, (e) => { failed++; console.log('FAIL ' + name + '\n     ' + String(e.stack || e).split('\n').slice(0, 5).join('\n     ')); });
 const errors = [];
 
 async function open(viewport, dpr = 1) {
@@ -363,6 +412,16 @@ await ok('keyboard focus moves with arrows; Enter and Space activate; mouse clic
   assert.deepEqual([r.clicked, r.focus], [['D'], 'D'], 'mouse click clicks and focuses');
   await page.screenshot({ path: path.join(SHOTS, 'focus.png') });
 });
+await ok('context lose and restore: the UI draws the same frame without a manual rebuild', async () => {
+  const r = await page.evaluate(() => window.loseCheck());
+  console.log(`     before ink ${r.before.ink} hash ${r.before.h}; after ink ${r.after.ink} hash ${r.after.h}; gl error ${r.err}; rebuild calls ${r.calls}`);
+  assert.equal(r.lost, false);
+  assert.equal(r.calls, 0, 'batch.rebuild() was called');
+  assert.ok(r.before.ink > 500, 'frame has UI ink');
+  assert.equal(r.err, 0, 'GL error after restore');
+  assert.equal(r.after.h, r.before.h, 'same pixels after restore');
+  await page.screenshot({ path: path.join(SHOTS, 'lose-restore.png') });
+});
 await ctx.close();
 
 const SIZES = [
@@ -395,5 +454,5 @@ for (const sz of SIZES) {
 
 await ok('no console errors', async () => { assert.deepEqual(errors, []); });
 await browser.close();
-console.log(`\n${passed}/${passed + failed} passed`);
+console.log(`\n${passed}/${passed + failed} passed` + (skipped ? ` (${skipped} skipped by ONLY)` : ''));
 process.exit(failed ? 1 : 0);

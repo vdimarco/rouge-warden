@@ -2,7 +2,7 @@
 // Ability and item icons are rendered once at load: the integrator passes `render(recipe, size)`
 // (the full pixel renderer drawing a small recipe) and calls addRecipe. Until then, or without a
 // renderer, an icon can be painted from code with add(id, painter).
-import { tex2D } from '../gl/index.js';
+import { tex2D, generation } from '../gl/index.js';
 
 export const ICON_SIZE = 24;
 
@@ -12,10 +12,13 @@ export function createIconAtlas(gl, opts = {}) {
   const W = cols * size, H = rows * size;
   const data = new Uint8Array(W * H * 4);
   const slots = new Map();
-  let tex = null, dirty = true;
+  let tex = null, dirty = true, texGen = -1;
   const atlas = {
     size, w: W, h: H, data,
-    get tex() { if (!tex) tex = tex2D(gl, { w: W, h: H, format: 'rgba8', data }); if (dirty) { tex.upload(data); dirty = false; } return tex.tex; },
+    get tex() {
+      // New texture after a context restore (generation changed), as in render/particles.js.
+      if (!tex || texGen !== generation(gl)) { tex = tex2D(gl, { w: W, h: H, format: 'rgba8', data }); texGen = generation(gl); dirty = false; } // tex2D uploads data
+      if (dirty) { tex.upload(data); dirty = false; } return tex.tex; },
     has: (id) => slots.has(id),
     uv: (id) => slots.get(id),
     // pixels: Uint8Array size*size*4, or painter(set(x, y, '#rrggbb' | [r,g,b,a])) -> [u, v, size]

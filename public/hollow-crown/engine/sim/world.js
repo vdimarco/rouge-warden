@@ -46,6 +46,9 @@ const FIELDS = {
   mvT: 'i32', mvVx: 'f', mvVz: 'f', mvKind: 'u8', mvLand: 'i32', mvTx: 'f', mvTz: 'f', pathN: 'u8', pathI: 'u8', pathH: 'i32',
   // attacks (combat.js)
   atkCd: 'i32', atkWind: 'i32', atkTarget: 'i32', missCount: 'u16', projSpeed: 'f',
+  // cached by stats.recompute (see HIT there): attack interval and windup in ticks, armor damage
+  // factor, and bits for the damage modifiers that are not neutral
+  atkTicks: 'i32', windTicks: 'i32', armorMul: 'f', hitMods: 'u8',
   aggrTick: 'i32', aggrVictim: 'i32', lastAttacker: 'i32',
   // casts (orders.js, ability.js)
   castT: 'i32', castPhase: 'u8', castSlot: 'i8', castX: 'f', castZ: 'f', castTarget: 'i32', chanPulse: 'i16',
@@ -82,8 +85,11 @@ export function createWorld(cap = 2048) {
       f.gen[i] = g;
       resetSlot(i);
       f.kind[i] = kind | 0;
-      if (props) for (const k in props) if (f[k] !== undefined) f[k][i] = props[k];
-      f.px[i] = f.x[i]; f.pz[i] = f.z[i]; f.pyaw[i] = f.yaw[i];
+      // Without props, x, z and yaw are 0 from resetSlot, and so are px, pz and pyaw (no float reads).
+      if (props) {
+        for (const k in props) if (f[k] !== undefined) f[k][i] = props[k];
+        f.px[i] = f.x[i]; f.pz[i] = f.z[i]; f.pyaw[i] = f.yaw[i];
+      }
       used[i] = 1;
       spawnQ[spawnN++] = i;
       return i | (g << ID_BITS);
@@ -139,7 +145,7 @@ export function createWorld(cap = 2048) {
     f.owner[i] = -1; f.target[i] = -1; f.ordTarget[i] = -1; f.atkTarget[i] = -1; f.castTarget[i] = -1;
     f.life[i] = -1; f.atkWind[i] = -1; f.ordSlot[i] = -1; f.castSlot[i] = -1; f.pathH[i] = -1;
     f.lastAttacker[i] = -1; f.aggrVictim[i] = -1; f.aggrTick[i] = -1000000; f.mvLand[i] = -1; f.pAb[i] = -1;
-    f.dmgTaken[i] = 1; f.dmgDealt[i] = 1; f.ordField[i] = -1;
+    f.dmgTaken[i] = 1; f.dmgDealt[i] = 1; f.ordField[i] = -1; f.armorMul[i] = 1;
   }
 
   return world;

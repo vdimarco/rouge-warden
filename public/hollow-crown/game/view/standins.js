@@ -194,7 +194,7 @@ export function watchWindows() {
 // 2 px cream core on both faces; two gaps; the legs go below the ground (R0b CR-style 4).
 // The ring lies in its model x-y plane; the caller's yaw turns it.
 export function crownRing() {
-  const R = 4.5, cy = 3.7, n = 26, depth = 1.0, parts = [];
+  const R = 4.5, cy = 3.7, n = 26, depth = 1.2, parts = [];
   const ramp = ['#979779', '#5d605c', '#bdb6a8', '#979779', '#5d605c'];
   const gaps = new Set([5, 18]);
   const cracks = new Set([1, 3, 8, 10, 12, 15, 21, 23]);
@@ -204,7 +204,7 @@ export function crownRing() {
     const x = Math.sin(a) * R, y = cy + Math.cos(a) * R;
     if (y < -0.5) continue;
     const arc = (Math.PI * 2 * R) / n, h = hash(k, 31);
-    const rad = 1.0 + h * 0.3;
+    const rad = 1.15 + h * 0.3; // thick enough to hold 5% of the lane-dusk frame (R0b CR-style 4)
     parts.push(part(box(arc * 0.94, rad, depth), ramp[k % ramp.length], M.stone, mat(x, y, 0, { roll: -a })));
     if (cracks.has(k)) {
       // violet edge with a cream core running across the block, on both faces

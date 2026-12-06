@@ -13,7 +13,9 @@ import { BUILDERS, rigStandin } from './standins.js';
 
 // Column-major placement on the ground: uniform scale s, turn yaw about y, move to (x, 0, z).
 // Same convention as standins.mat and engine/anim toWorld (model +z forward).
-function place(x, z, yaw, s, out) {
+// p: [x, z, yaw, scale] in a Float64Array, so no number is boxed on the call (R0b CR-code 9).
+function place(p, out) {
+  const x = p[0], z = p[1], yaw = p[2], s = p[3];
   const c = Math.cos(yaw) * s, n = Math.sin(yaw) * s;
   out[0] = c; out[1] = 0; out[2] = -n; out[3] = 0;
   out[4] = 0; out[5] = s; out[6] = 0; out[7] = 0;
@@ -117,7 +119,7 @@ export function createStandinWorld(cap = 1024) {
           // The velocity turns toward the wanted one at TURN_RATE with its speed kept, so a turn-around
           // is a tight run-around arc (radius speed / TURN_RATE, about 0.4 tiles) and the body faces
           // where it runs, never a backward step (R0b CR-motion 1).
-          const sp = Math.hypot(f.dvx[i], f.dvz[i]), h = Math.atan2(f.vx[i], f.vz[i]);
+          const sp = Math.sqrt(f.dvx[i] * f.dvx[i] + f.dvz[i] * f.dvz[i]), h = Math.atan2(f.vx[i], f.vz[i]);
           const dh = wrapAngle(Math.atan2(f.dvx[i], f.dvz[i]) - h), nh = h + (dh > maxTurn ? maxTurn : dh < -maxTurn ? -maxTurn : dh);
           f.vx[i] = Math.sin(nh) * sp; f.vz[i] = Math.cos(nh) * sp;
           f.x[i] += f.vx[i] * dt; f.z[i] += f.vz[i] * dt;
@@ -194,7 +196,7 @@ const SPRING_JOINTS = /^(wing|antenna|robe|coat|moss|apron|hat|mane|quills|halo|
 const CHAINS = [['scarf1', 'scarf2'], ['tail1', 'tail2']];
 const SEC_K = 160, SEC_D = 20; // settles in about 0.4 s (critic bar: 0.5 s)
 const SPRING_CAP = (4.5 * Math.PI) / 180;
-const LOOK_MAX = (20 * Math.PI) / 180; // head yaw left after the body faces the target
+const LOOK_MAX = (4.5 * Math.PI) / 180; // head yaw left after the body faces the target (keys within 5 deg)
 const PLAY_LOCO = { fade: 0.12, loop: true }, PLAY_IDLE = { fade: 0.15, loop: true }, PLAY_START = { fade: 0, loop: true };
 const EV_N = 32; // per-unit event ring (tick, name pairs) for animOf
 const clampAbs = (v, m) => (v > m ? m : v < -m ? -m : v);
@@ -306,7 +308,8 @@ export function createSceneView(renderer, opts = {}) {
   }
 
   // Loose parts on a pose-step frame: springs, chains, head turn; then keep the result in s.hold.
-  function poseLoose(s, x, z, yaw, c, sn) {
+  function poseLoose(s) {
+    const x = DP[0], z = DP[1], yaw = DP[2], c = Math.cos(yaw), sn = Math.sin(yaw);
     const f = world.f, rig = s.rig, q = rig.local;
     for (let k = 0; k < s.springs.length; k++) {
       const sp = s.springs[k];
@@ -329,7 +332,7 @@ export function createSceneView(renderer, opts = {}) {
         T3[0] = c * dx - sn * dz; T3[1] = dy; T3[2] = sn * dx + c * dz;
         rig.tipPos(j, B3); rig.jointPos(j, A3);
         B3[0] -= A3[0]; B3[1] -= A3[1]; B3[2] -= A3[2];
-        turnJoint(rig, j, B3, T3, 1.0);
+        turnJoint(rig, j, B3, T3, SPRING_CAP); // at most 4.5 deg off the key, like the springs
         rig.fk();
       }
     }
@@ -351,8 +354,9 @@ export function createSceneView(renderer, opts = {}) {
 
   // Drive one unit's animator from the world state; writes bone rows and returns the row (-1 when full).
   // alpha: how far the drawn frame is from the last tick to the current one.
-  function driveUnit(s, x, z, yaw, dt, alpha) {
+  function driveUnit(s) {
     const f = world.f, i = s.i, a = s.anim, rig = s.rig;
+    const x = DP[0], z = DP[1], yaw = DP[2], dt = drawDt, alpha = drawAlpha;
     const vx = (f.x[i] - f.px[i]) / CONFIG.dt, vz = (f.z[i] - f.pz[i]) / CONFIG.dt, speed = Math.sqrt(vx * vx + vz * vz);
     const seq = f.atkSeq ? f.atkSeq[i] : 0;
     let udt = dt;
@@ -379,6 +383,9 @@ export function createSceneView(renderer, opts = {}) {
       } else if (s.idle && a.current !== s.idle) a.play(s.idle, PLAY_IDLE);
     }
     s.place.x = x; s.place.z = z; s.place.yaw = yaw;
+    // Secondary joints back to rest (identity) first: a clip that does not key one leaves it alone, and
+    // the spring would then add onto last step's spring (sparkslinger slingCord went 12 deg off).
+    { const sec = s.sec, q = s.rig.local; for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; q[o] = 0; q[o + 1] = 0; q[o + 2] = 0; q[o + 3] = 1; } }
     a.update(udt, s.upd);
     const evs = a.events();
     for (let k = 0; k < evs.length; k++) note(s, evs[k].name, evs[k].clip, evs[k].t);
@@ -399,8 +406,11 @@ export function createSceneView(renderer, opts = {}) {
       rig.jointPos(chn.ja, P3);
       toWorld(s.place, P3[0], P3[2], W2);
       A3[0] = W2[0]; A3[1] = P3[1] * s.scale; A3[2] = W2[1];
-      // rest: hang down and back from the body
-      B3[0] = -sn * 0.6; B3[1] = -0.8; B3[2] = -c * 0.6;
+      // Rest: the keyed direction of the chain's first bone (model -> world by yaw), so the chain is a
+      // zero-mean layer on the clip and only lags behind it (R0b CR-motion 3).
+      rig.tipPos(chn.ja, B3);
+      { const mx = B3[0] - P3[0], my = B3[1] - P3[1], mz = B3[2] - P3[2], l = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
+        B3[0] = (c * mx + sn * mz) / l; B3[1] = my / l; B3[2] = (-sn * mx + c * mz) / l; }
       if (!chn.warm) {
         // Start at the hanging rest for the unit's own motion: one second of the chain with the anchor
         // moving at the unit's velocity, so it does not swing in after spawn (R0b CR-motion 12).
@@ -413,7 +423,7 @@ export function createSceneView(renderer, opts = {}) {
       // A frame with no time (a redraw) keeps the last chain, so the same state draws the same picture.
       if (dt > 0 || !chn.last) chn.last = chn.chain.update(dt, A3, B3);
     }
-    if (a.stepped) poseLoose(s, x, z, yaw, c, sn);
+    if (a.stepped) poseLoose(s);
     else {
       const sec = s.sec, hold = s.hold, q = rig.local;
       for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; q[o] = hold[o]; q[o + 1] = hold[o + 1]; q[o + 2] = hold[o + 2]; q[o + 3] = hold[o + 3]; }
@@ -429,6 +439,7 @@ export function createSceneView(renderer, opts = {}) {
   const barPool = [];
   const discPool = [];
   const pickPool = [];
+  const DP = new Float64Array(4); // drawn x, z, yaw, scale of the unit being drawn
   const unitOpts = { id: 0, outline: 'unit', tint: null, flash: 0, emissive: 0 };
   let drawAlpha = 1, drawDt = 0, units = 0, ul = 0, rigs = 0;
 
@@ -438,6 +449,7 @@ export function createSceneView(renderer, opts = {}) {
     const x = f.px[i] + (f.x[i] - f.px[i]) * alpha, z = f.pz[i] + (f.z[i] - f.pz[i]) * alpha;
     // yaw interpolated on the short way round (the world turns at a set rate; R0b CR-motion 1)
     const yaw = f.pyaw[i] + wrapAngle(f.yaw[i] - f.pyaw[i]) * alpha;
+    DP[0] = x; DP[1] = z; DP[2] = yaw;
     unitOpts.id = UNIT_ID0 + (i % UNIT_IDS);
     // animated or static
     let s = slots[i];
@@ -446,15 +458,15 @@ export function createSceneView(renderer, opts = {}) {
     if (!id && s) s = slots[i] = null;
     let drawn = false;
     if (s) {
-      const row = driveUnit(s, x, z, yaw, drawDt, alpha);
+      const row = driveUnit(s);
       if (row >= 0) {
-        place(x, z, yaw, s.scale, s.xf);
+        DP[3] = s.scale; place(DP, s.xf);
         dl.skinned(s.meshId, row, s.xf, unitOpts);
         rigs++; drawn = true;
       }
     }
     if (!drawn) {
-      place(x, z, yaw, k.height / STATIC_H[kind], xf);
+      DP[3] = k.height / STATIC_H[kind]; place(DP, xf);
       const b = batch(kindMesh(kind, f.team[i]));
       writeInstance(b.data, b.count++, xf, unitOpts, -1);
     }

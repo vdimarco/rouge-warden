@@ -30,6 +30,15 @@ for path in sys.argv[1:] or [f'{HC}/design/anim/units.json']:
                     if j not in names: err(uid, cid, k['t'], 'joint', j)
                     if len(v) != 3 or any(abs(a) > 720 for a in v): err(uid, cid, k['t'], j, v)
             if ks[0]['t'] != 0: err(uid, cid, 'first key not at 0')
+            # keys closer than one pose period are skipped by pose stepping (critic R0b motion 10), unless the
+            # later key is an impact or release (the engine samples those on the frame that crosses them)
+            hz = u.get('poseHz') or d.get('poseHz') or d.get('fps') or 12
+            hits = {round(c[t], 3) for t in ('hitAt', 'releaseAt') if t in c} | {round(t, 3) for t in c.get('hits', [])}
+            hits |= {round(e['t'], 3) for e in c['events'] if e['name'] in ('hit', 'release')}
+            for a, b in zip(ks, ks[1:]):
+                impact = round(b['t'], 3) in hits or str(b.get('ref', '')).lower().startswith(('impact', 'release'))
+                if b['t'] - a['t'] < 1 / hz - 0.002 and not impact:
+                    err(uid, cid, 'keys', a['t'], b['t'], f'closer than one pose period ({1 / hz:.3f} s at {hz} Hz)')
             if c['loop']:
                 a, b = ks[0], ks[-1]
                 if abs(b['t'] - L) > 1e-9 or a.get('pose') != b.get('pose') or a.get('root') != b.get('root'): err(uid, cid, 'loop not closed')

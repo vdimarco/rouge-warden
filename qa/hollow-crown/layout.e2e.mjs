@@ -66,11 +66,12 @@ async function main() {
       const inside = (x) => x.x >= L.safe.x && x.y >= L.safe.y && x.x + x.w <= L.safe.x + L.safe.w && x.y + x.h <= L.safe.y + L.safe.h;
       const outside = w.filter((x) => !inside(x));
       assert(!outside.length, 'outside the safe area: ' + outside.map((x) => `${x.kind} ${x.id} ${JSON.stringify(x)}`).join('; '));
-      const buttons = w.filter((x) => x.kind === 'button');
+      // The title menu is one ui.menu panel with a row per scene (R0b CR-style 15); rows count as buttons.
+      const buttons = w.filter((x) => x.kind === 'button' || x.kind === 'row');
       assert(buttons.length >= 4, 'buttons ' + buttons.length);
       const small = buttons.filter((b) => Math.min(b.css.w, b.css.h) < 44);
       assert(!small.length, 'small buttons: ' + small.map((b) => `${b.id} ${b.css.w.toFixed(1)}x${b.css.h.toFixed(1)}`).join(', '));
-      const solid = w.filter((x) => x.kind === 'button' || x.kind === 'label');
+      const solid = w.filter((x) => x.kind === 'button' || x.kind === 'row' || x.kind === 'label');
       for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
         assert(!overlap(solid[i], solid[j]), `overlap: ${solid[i].kind} ${solid[i].id} and ${solid[j].kind} ${solid[j].id}`);
       }
@@ -90,7 +91,7 @@ async function main() {
         // One frame reads the press and changes the screen, the next draws the new screen.
         await page.evaluate(() => { window.__hc.step(1); window.__hc.step(1); });
       };
-      await press('menu-clash-night');
+      await press('menu:1'); // CLASH AT NIGHT
       let st = await page.evaluate(() => window.__hc.state());
       assert(st.screen === 'scene' && st.scene === 'clash-night', `after the press: ${st.screen} ${st.scene}`);
       const back = await page.evaluate(() => window.__hc.ui().find((x) => x.id === 'back'));

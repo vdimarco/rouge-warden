@@ -56,6 +56,49 @@ const CONTENT = { abilities: ABILITIES, statuses: STATUSES, kinds: KINDS };
 const mk = (o = {}) => createSimContext({ seed: 1, content: CONTENT, ...o });
 const step = (ctx, n = 1) => { for (let i = 0; i < n; i++) stepSim(ctx); };
 
+// Heap bytes allocated under stepSim per tick, sampled by the V8 heap profiler (64 B interval, short-lived
+// objects included). Returns { perTick, top } where top lists the three largest sites.
+async function sampleStep(ctx, n, before) {
+  const { Session } = await import('node:inspector/promises');
+  const ses = new Session(); ses.connect();
+  await ses.post('HeapProfiler.enable');
+  await ses.post('HeapProfiler.startSampling', { samplingInterval: 64, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true });
+  for (let k = 0; k < n; k++) { if (before) before(); stepSim(ctx); }
+  const { profile } = await ses.post('HeapProfiler.stopSampling');
+  await ses.post('HeapProfiler.disable'); ses.disconnect();
+  let bytes = 0;
+  const sites = new Map();
+  (function walk(node, inStep) {
+    const fr = node.callFrame, s = inStep || fr.functionName === 'stepSim';
+    if (s && node.selfSize) {
+      bytes += node.selfSize;
+      const key = `${fr.functionName || '(anon)'} ${fr.url.split('/engine/')[1] || fr.url}:${fr.lineNumber + 1}`;
+      sites.set(key, (sites.get(key) || 0) + node.selfSize);
+    }
+    for (const c of node.children) walk(c, s);
+  })(profile.head, false);
+  const top = [...sites].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP || 3)).map(([k, v]) => `${k} ${Math.round(v / n)}`).join(', ');
+  return { perTick: bytes / n, top };
+}
+
+// Child mode for the early-match allocation check: a fresh process, so no earlier test has warmed the
+// JIT. The fight of CR-code R0a and R0b (120 creeps with archers, 10 heroes with ranks, attack-move, no
+// spawns), 300 ticks, then ticks 300 to 900 sampled.
+if (process.argv.includes('--early-alloc')) {
+  const ctx = mk();
+  const rng = createRng(5).stream('t');
+  const ids = [];
+  for (let k = 0; k < 120; k++) { const team = k & 1; ids.push(spawnUnit(ctx, k % 4 === 3 ? 'archer' : 'grunt', team, 50 + rng.range(-12, 12) + (team ? 6 : -6), 64 + rng.range(-12, 12))); }
+  for (let k = 0; k < 10; k++) ids.push(spawnUnit(ctx, 'hero', k & 1, 50 + (k & 1 ? 8 : -8), 56 + k * 1.6));
+  ctx.world.commit();
+  for (let k = 120; k < 130; k++) { S.setRank(ctx, ids[k], 0, 1); S.setRank(ctx, ids[k], 1, 1); }
+  for (const id of ids) issue(ctx, id, { type: 'attackMove', x: ctx.world.f.team[ctx.world.idx(id)] ? 30 : 70, z: 64 });
+  step(ctx, 300);
+  const r = await sampleStep(ctx, 600);
+  console.log(JSON.stringify(r));
+  process.exit(0);
+}
+
 // ---------- ids ----------
 test('generational ids reject stale ids', () => {
   const w = createWorld(8);
@@ -357,7 +400,10 @@ test('armor uses 15 / (15 + armor); arcane uses resist; true ignores both', () =
   ctx.world.commit();
   const ti = ctx.world.idx(t);
   const f = ctx.world.f;
-  f.armor[ti] = 5;
+  // armor goes through the stat API: recompute caches the armor factor used by resolveDamage
+  S.setBase(ctx, t, 'armor', 5); S.recompute(ctx, ti);
+  assert.equal(f.armor[ti], 5);
+  assert.equal(f.armorMul[ti], armorMult(5), 'recompute caches the armor factor');
   const hp = () => f.hp[ti];
   let h0 = hp();
   queueDamage(ctx, { source: s, target: t, amount: 100, type: 'steel' }); resolveDamage(ctx);
@@ -510,7 +556,7 @@ function makeMatch(seed, log = null) {
     }
   };
   const replay = createReplay();
-  const player = log ? S.playReplay(log) : null;
+  const player = log ? createReplay(seed, log) : null; // the contract name: record, then play
   const crng = createRng(seed ^ 0x5eed).stream('cmd');
   return {
     ctx, heroes, replay,
@@ -521,7 +567,7 @@ function makeMatch(seed, log = null) {
         if (at === tk) { const team = ctx.world.f.team[ctx.world.idx(h)]; revive(ctx, h, team ? 110 : 18, 64); respawn.delete(h); }
       }
       if (player) {
-        player.each(tk, (order) => S.command(ctx, order));
+        player.play(tk, (order) => S.command(ctx, order));
       } else if (tk % 20 === 0) {
         const h = heroes[crng.int(0, heroes.length - 1)];
         const r = crng.float();
@@ -708,29 +754,20 @@ function perfCrowd() {
 test('a tick allocates under 1 KB (sampled under stepSim, crowd with spawns and 200 projectiles)', async () => {
   const { ctx, keepUp } = perfCrowd();
   for (let k = 0; k < 3000; k++) { keepUp(); stepSim(ctx); }
-  const { Session } = await import('node:inspector/promises');
-  const ses = new Session(); ses.connect();
-  await ses.post('HeapProfiler.enable');
-  // includeObjectsCollectedByMinorGC: count short-lived garbage too, not only what is kept
-  await ses.post('HeapProfiler.startSampling', { samplingInterval: 64, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true });
   const N = 1000;
-  for (let k = 0; k < N; k++) { keepUp(); stepSim(ctx); }
-  const { profile } = await ses.post('HeapProfiler.stopSampling');
-  await ses.post('HeapProfiler.disable'); ses.disconnect();
-  let bytes = 0;
-  const sites = new Map();
-  (function walk(node, inStep) {
-    const fr = node.callFrame, s = inStep || fr.functionName === 'stepSim';
-    if (s && node.selfSize) {
-      bytes += node.selfSize;
-      const key = `${fr.functionName || '(anon)'} ${fr.url.split('/engine/')[1] || fr.url}:${fr.lineNumber + 1}`;
-      sites.set(key, (sites.get(key) || 0) + node.selfSize);
-    }
-    for (const c of node.children) walk(c, s);
-  })(profile.head, false);
-  const top = [...sites].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / N)}`).join(', ');
-  console.log(`     sampled under stepSim: ${Math.round(bytes / N)} B per tick over ${N} ticks${top ? ' (' + top + ')' : ''}`);
-  assert.ok(bytes / N < 1024, 'allocated ' + Math.round(bytes / N) + ' B per tick');
+  const { perTick, top } = await sampleStep(ctx, N, keepUp);
+  console.log(`     sampled under stepSim: ${Math.round(perTick)} B per tick over ${N} ticks${top ? ' (' + top + ')' : ''}`);
+  assert.ok(perTick < 1024, 'allocated ' + Math.round(perTick) + ' B per tick');
+});
+
+test('early in a fight a tick allocates under 256 B (fresh process, ticks 300 to 900 sampled under stepSim)', () => {
+  // Code that V8 has not optimized yet makes a heap number for each float it reads or computes, and
+  // code that runs once per hit is optimized only after thousands of hits. This covers that window.
+  const r = spawnSync(process.execPath, ['--expose-gc', fileURLToPath(import.meta.url), '--early-alloc'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const { perTick, top } = JSON.parse(r.stdout.trim().split('\n').pop());
+  console.log(`     ticks 300 to 900: ${Math.round(perTick)} B per tick${top ? ' (' + top + ')' : ''}`);
+  assert.ok(perTick < 256, 'allocated ' + Math.round(perTick) + ' B per tick');
 });
 
 test('heap use rises under 64 KB over 1,000 ticks with no gc between readings (endless fight)', async () => {
@@ -775,6 +812,73 @@ test('heap use rises under 64 KB over 1,000 ticks with no gc between readings (e
   console.log(`     heap rise over 1000 ticks: ${(grow / 1024).toFixed(1)} KB (windows tried ${tries}, ${attacks} units attacking at the end)`);
   assert.ok(attacks > 40, 'the fight goes on');
   assert.ok(grow < 64 * 1024, 'heap rose ' + grow + ' bytes');
+});
+
+test('contract names: ctx.statuses, replay record and play (R0b CR-code 10)', () => {
+  const ctx = mk();
+  assert.equal(ctx.statuses, ctx.statusDefs, 'ctx.statuses is the status table');
+  assert.ok(ctx.statuses.byId.has('slow') && ctx.statuses.list.length === STATUSES.length);
+  for (const n of ['world', 'hash', 'nav', 'path', 'flow', 'rng', 'events', 'tick', 'teams', 'abilities', 'statuses', 'hooks']) assert.ok(n in ctx, 'ctx.' + n);
+  const r = createReplay(4);
+  r.record(1, 0, { unit: 5, type: 'stop' }); r.record(1, 1, { unit: 6, type: 'hold' }); r.record(3, 0, { unit: 5, type: 'move', x: 2, z: 3 });
+  const p = createReplay(4, r.log), got = [];
+  for (let t = 0; t <= 4; t++) p.play(t, (o, player) => got.push([t, player, o.type]));
+  assert.deepEqual(got, [[1, 0, 'stop'], [1, 1, 'hold'], [3, 0, 'move']]);
+  assert.ok(p.done);
+});
+
+test('getBase, abilityAt and rankAt read what setBase, setAbility and setRank wrote (R0b CR-code 11)', () => {
+  const ctx = mk();
+  const h = spawnUnit(ctx, 'hero', 0, 20, 20), g = spawnUnit(ctx, 'grunt', 1, 30, 20);
+  ctx.world.commit();
+  assert.equal(S.getBase(ctx, h, 'armor'), 3, 'kind base armor');
+  assert.equal(S.getBase(ctx, g, 'mres'), 0.15, 'default magic resist');
+  S.setBase(ctx, h, 'armor', 7.5);
+  assert.equal(S.getBase(ctx, h, 'armor'), 7.5);
+  assert.equal(ctx.world.f.dirty[ctx.world.idx(h)], 1, 'setBase marks the unit dirty');
+  step(ctx);
+  assert.equal(ctx.world.f.armor[ctx.world.idx(h)], 7.5, 'the final stat follows after a tick');
+  assert.equal(S.abilityAt(ctx, h, 0).id, 'bolt');
+  assert.equal(S.abilityAt(ctx, h, 'W').id, 'nova', 'slot by key');
+  assert.equal(S.abilityAt(ctx, h, 2), null, 'empty slot');
+  assert.equal(S.abilityAt(ctx, g, 0), null, 'a creep has none');
+  assert.equal(S.rankAt(ctx, h, 0), 0, 'unlearned');
+  S.setRank(ctx, h, 0, 2); S.setRank(ctx, h, 'W', 1);
+  assert.equal(S.rankAt(ctx, h, 'Q'), 2);
+  assert.equal(S.rankAt(ctx, h, 1), 1);
+});
+
+test('visionDiscs and seenCell match what stepVision painted (R0b CR-code 11)', () => {
+  const ctx = mk();
+  const a = spawnUnit(ctx, 'grunt', 0, 20.5, 30.5), b = spawnUnit(ctx, 'hero', 0, 60.25, 40.75);
+  const e = spawnUnit(ctx, 'grunt', 1, 100.5, 100.5), d = spawnUnit(ctx, 'dummy', 0, 40, 40); // dummy: no VISION mask
+  ctx.world.commit();
+  S.stepVision(ctx, true);
+  const out = new Float32Array(30);
+  const n0 = S.visionDiscs(ctx, 0, out);
+  assert.equal(n0, 2, 'two seeing units on team 0');
+  const discs = [];
+  for (let k = 0; k < n0; k++) discs.push([out[k * 3], out[k * 3 + 1], out[k * 3 + 2]]);
+  const f = ctx.world.f;
+  for (const id of [a, b]) {
+    const i = ctx.world.idx(id);
+    assert.ok(discs.some(([x, z, r]) => x === Math.fround(f.x[i]) && z === Math.fround(f.z[i]) && r === Math.fround(f.vision[i])), 'disc of unit ' + id);
+  }
+  assert.equal(S.visionDiscs(ctx, 1, out), 1, 'one disc on team 1');
+  assert.equal(S.visionDiscs(ctx, 0, new Float32Array(3)), 1, 'stops when out is full');
+  // every cell centre inside a team-0 disc is seen by team 0, and no cell outside all discs
+  let inside = 0, outside = 0;
+  for (let z = 0; z < ctx.map.h; z++) for (let x = 0; x < ctx.map.w; x++) {
+    const cx = x + 0.5, cz = z + 0.5;
+    const inDisc = discs.some(([dx, dz, r]) => (cx - dx) ** 2 + (cz - dz) ** 2 <= r * r);
+    assert.equal(S.seenCell(ctx, 0, cx, cz), inDisc, `cell ${x},${z}`);
+    if (inDisc) inside++; else outside++;
+  }
+  assert.ok(inside > 300 && outside > 1000);
+  assert.equal(S.seenCell(ctx, 1, 100.5, 100.5), true);
+  assert.equal(S.seenCell(ctx, 1, 20.5, 30.5), false, 'team 1 does not see team 0 ground');
+  assert.equal(S.seenCell(ctx, 0, -5, -5), S.seenCell(ctx, 0, 0, 0), 'points off the map clamp to the edge');
+  void d; void e;
 });
 
 test('index re-exports the contract names', () => {

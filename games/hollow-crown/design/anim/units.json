@@ -4594,10 +4594,11 @@
      ]
     },
     "charge": {
-     "length": 0.36,
+     "length": 0.4,
      "loop": true,
      "measured": false,
-     "stride": 2.8,
+     "stride": 3.11,
+     "keyNote": "keys 0.1 s apart (one pose period at 10 Hz; was 0.09, critic R0b motion 10). Length 0.36 -> 0.4 and stride 2.8 -> 3.11 keep the natural speed (7.78 tiles/s).",
      "note": "Charge from BIBLE 6 (first hit: charges 3 tiles at the attacker). Rotary gallop, authored, no clip asked for yet.",
      "keys": [
       {
@@ -4653,7 +4654,7 @@
        }
       },
       {
-       "t": 0.09,
+       "t": 0.1,
        "frame": null,
        "ref": "front strike",
        "ease": "linear",
@@ -4710,7 +4711,7 @@
        }
       },
       {
-       "t": 0.18,
+       "t": 0.2,
        "frame": null,
        "ref": "gathered",
        "ease": "linear",
@@ -4762,7 +4763,7 @@
        }
       },
       {
-       "t": 0.27,
+       "t": 0.3,
        "frame": null,
        "ref": "hind push",
        "ease": "linear",
@@ -4819,7 +4820,7 @@
        }
       },
       {
-       "t": 0.36,
+       "t": 0.4,
        "frame": null,
        "ref": "loop: same as t=0",
        "ease": "linear",
@@ -4873,11 +4874,11 @@
      ],
      "events": [
       {
-       "t": 0.09,
+       "t": 0.1,
        "name": "footFront"
       },
       {
-       "t": 0.27,
+       "t": 0.3,
        "name": "footHind"
       }
      ]
@@ -7038,9 +7039,9 @@
        "ease": "out"
       },
       {
-       "t": 0.08,
+       "t": 0.125,
        "frame": null,
-       "ref": "authored",
+       "ref": "authored; one pose period (8 Hz) after the start",
        "ease": "out",
        "root": {
         "z": -0.01

@@ -162,6 +162,7 @@ function loadClip(def, name, c, err, warn) {
     impactTimes: [...new Set(hitTimes.map((h) => +(+h).toFixed(6)))].sort((a, b) => a - b) };
   for (const f of CLIP_FIELDS) if (c[f] !== undefined) clip[f] = c[f];
   clip.additive = !!c.additive;
+  clip.death = /^death/.test(name); // death clips drop the weapon rules (no ground clamp, no auto grip)
   return clip;
 }
 

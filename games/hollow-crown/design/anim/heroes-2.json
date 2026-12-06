@@ -558,7 +558,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -731,7 +731,7 @@
      "strideNote": "tiles per cycle at moveSpeed 5.8 (panel 2: feet 140 px = 1.15 tiles apart at full reach; step 1.45). Playback rate = ground speed / (stride / length).",
      "base": {
       "spine": [
-       30.0,
+       22.0,
        0.0,
        0.0
       ],
@@ -1179,7 +1179,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -1299,7 +1299,7 @@
        },
        "pose": {
         "spine": [
-         35.0,
+         24.0,
          0.0,
          0.0
         ],
@@ -1378,7 +1378,7 @@
        },
        "pose": {
         "spine": [
-         35.0,
+         24.0,
          0.0,
          0.0
         ],
@@ -1558,7 +1558,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -1914,7 +1914,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -2299,7 +2299,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -2748,7 +2748,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -3035,7 +3035,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -3273,7 +3273,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -3809,10 +3809,10 @@
        "ease": "out"
       },
       {
-       "t": 0.0833,
+       "t": 0.1,
        "frame": null,
        "plannedFrame": 1,
-       "ref": "authored: flinch away from the hit (engine spring adds direction)",
+       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz",
        "ease": "out",
        "root": {
         "z": -0.03
@@ -4076,7 +4076,7 @@
        0.0
       ],
       "spine": [
-       20.0,
+       11.0,
        0.0,
        0.0
       ],
@@ -4490,7 +4490,7 @@
        "t": 0.0,
        "frame": null,
        "plannedFrame": 0,
-       "ref": "combat crouch = mirrow-poses panel 1 (torso 32 deg forward, hip 45 px above sole = 0.55 tiles)",
+       "ref": "authored: the upright victory base (the play fade brings her up from the crouch)",
        "ease": "inOut",
        "root": {
         "y": -0.07
@@ -5314,6 +5314,7 @@
      "length": 0.6667,
      "loop": true,
      "measured": false,
+     "keyNote": "keys at least 0.1 s apart (one pose period at 10 Hz), so each is shown (critic R0b motion 10)",
      "stride": 3.6,
      "strideNote": "gallop, tiles per cycle at moveSpeed 5.4; fists then feet (FL, FR, HL, HR).",
      "keys": [
@@ -5376,7 +5377,7 @@
        }
       },
       {
-       "t": 0.0833,
+       "t": 0.1,
        "frame": null,
        "plannedFrame": 1,
        "ref": "authored: right fist lands",
@@ -5429,7 +5430,7 @@
        }
       },
       {
-       "t": 0.1667,
+       "t": 0.2,
        "frame": null,
        "plannedFrame": 2,
        "ref": "authored: vault over the arms, legs swing forward",
@@ -5540,7 +5541,7 @@
        }
       },
       {
-       "t": 0.4167,
+       "t": 0.4333,
        "frame": null,
        "plannedFrame": 5,
        "ref": "authored: right foot lands",
@@ -5598,7 +5599,7 @@
        }
       },
       {
-       "t": 0.5,
+       "t": 0.5333,
        "frame": null,
        "plannedFrame": 6,
        "ref": "authored: hind push, arms reach",
@@ -5710,11 +5711,11 @@
        "name": "footFL"
       },
       {
-       "t": 0.0833,
+       "t": 0.1,
        "name": "footFR"
       },
       {
-       "t": 0.0833,
+       "t": 0.1,
        "name": "sfx",
        "data": "stone-thud"
       },
@@ -5723,7 +5724,7 @@
        "name": "footHL"
       },
       {
-       "t": 0.4167,
+       "t": 0.4333,
        "name": "footHR"
       }
      ]
@@ -6909,10 +6910,10 @@
        "ease": "out"
       },
       {
-       "t": 0.0833,
+       "t": 0.1,
        "frame": null,
        "plannedFrame": 1,
-       "ref": "authored: flinch away from the hit (engine spring adds direction)",
+       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz",
        "ease": "out",
        "root": {
         "z": -0.02
@@ -9798,10 +9799,10 @@
        "ease": "out"
       },
       {
-       "t": 0.0833,
+       "t": 0.1,
        "frame": null,
        "plannedFrame": 1,
-       "ref": "authored: flinch away from the hit (engine spring adds direction)",
+       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz",
        "ease": "out",
        "root": {
         "z": -0.02

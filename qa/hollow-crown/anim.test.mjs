@@ -700,19 +700,35 @@ test('loader repairs: dips filled (Mirrow run arms), Wren holds the staff, chain
   console.log('  table tips moved onto the child joint (over 0.5 px): ' + (fixed.join(', ') || 'none'));
 });
 
-test('critic metric logged: Mirrow torso lean (spine to neck, from vertical) against the panel angles in the refs', () => {
-  const P = new Float32Array(3), Q = new Float32Array(3), u = units.mirrow, rows = [];
+// Pose of a clip at time t straight from the table (no animator: one big update would cross an impact and
+// show the impact pose instead, which made two refs look wrong in R0b).
+function poseAt(u, rig, clip, t) {
+  const S = A.createSample(rig.count), rq = new Float32Array(4);
+  A.sampleClip(clip, t, S);
+  A.anglesToQuats(u, S.angles, rig.local); A.rootQuat(u, S.root, rq);
+  const q = rig.local, ax = q[0], ay = q[1], az = q[2], aw = q[3], [bx, by, bz, bw] = rq;
+  q[0] = aw * bx + ax * bw + ay * bz - az * by; q[1] = aw * by - ax * bz + ay * bw + az * bx;
+  q[2] = aw * bz + ax * by - ay * bx + az * bw; q[3] = aw * bw - ax * bx - ay * by - az * bz;
+  rig.rootPos[0] = 0; rig.rootPos[1] = S.root[0] * u.height; rig.rootPos[2] = S.root[1] * u.height;
+  rig.weaponPosOn = S.hasWeaponPos; if (S.hasWeaponPos) rig.weaponPos.set(S.weaponPos);
+  rig.fk();
+}
+
+test('critic metric: Mirrow torso lean (spine to neck, from vertical) within 5 deg of the panel angles in the refs', () => {
+  const P = new Float32Array(3), Q = new Float32Array(3), u = units.mirrow, rows = [], bad = [];
+  const rig = A.createRig(u);
   for (const c of Object.values(u.clips)) for (const k of c.keys) {
     const m = /panel (\d)[^0-9]*\(torso (\d+) deg/.exec(k.ref) || /panel (\d).*?(\d+) deg/.exec(k.ref);
     if (!m || /authored/.test(k.ref.slice(0, 9))) continue;
-    const rig = A.createRig(u), anim = A.createAnimator(rig, u.clips, { feet: false, poseHz: 0 });
-    anim.play(c.name, { fade: 0 }); anim.update(k.t); rig.fk();
+    poseAt(u, rig, c, k.t);
     rig.jointPos(rig.index('spine'), P); rig.jointPos(rig.index('neck'), Q);
-    const lean = Math.atan2(Q[2] - P[2], Q[1] - P[1]) * 180 / Math.PI;
-    rows.push(`${c.name}@${k.t} panel ${m[1]}: ref ${m[2]}, FK ${lean.toFixed(1)} (${(lean - m[2]).toFixed(1)})`);
+    const lean = Math.atan2(Q[2] - P[2], Q[1] - P[1]) * 180 / Math.PI, off = lean - m[2];
+    rows.push(`${c.name}@${k.t} panel ${m[1]}: ref ${m[2]}, FK ${lean.toFixed(1)} (${off.toFixed(1)})`);
+    if (Math.abs(off) > 5) bad.push(rows[rows.length - 1]);
   }
-  // not asserted: the angles are table data (heroes_2_poses.py); see the HISTORY request to the animators
   console.log('  ' + (rows.join('\n  ') || 'no panel angles in refs'));
+  assert.ok(rows.length >= 3, 'panel keys found');
+  assert.deepEqual(bad, [], 'torso lean more than 5 deg off its panel');
 });
 
 test('foot slide and skate at 30, 60 and 144 fps and at 0.6x and 1.4x speed: at most 1 px', () => {
@@ -769,6 +785,94 @@ test('verlet chain settles within 0.5 s at 30, 60 and 144 fps (0.5 px), and trai
     assert.ok(settle <= 0.5, `${fps} fps settle ${settle}`);
   }
   console.log('  settle: ' + rows.join(', '));
+});
+
+// Fix round R0b (critic CR-motion R0b-5): the hips drop only on pose steps, so the chest holds between
+// steps. Measured in low-res pixels at default zoom, frames where anim.stepped is false.
+test('critic metric: the chest moves at most 0.5 px between pose steps on stride clips at 30, 60 and 144 fps', () => {
+  const P = new Float32Array(3), over = [], rows = [];
+  for (const u of Object.values(units)) for (const c of A.strideClips(u)) {
+    const clip = u.clips[c], v = clip.stride / clip.length, scale = A.displayScaleFor(u), j = u.index.chest ?? u.index.spine;
+    if (j == null) continue;
+    const cols = [];
+    for (const fps of [30, 60, 144]) {
+      const rig = A.createRig(u), an = A.createAnimator(rig, u.clips, {}), place = { x: 0, z: 0, yaw: 0, scale };
+      an.play(c, { fade: 0, loop: true }); an.setGroundSpeed(v);
+      let px = NaN, py = 0, pz = 0, mx = 0;
+      for (let n = 0; n < 4 * fps; n++) {
+        place.z += v / fps; an.update(1 / fps, { place }); rig.fk(); rig.jointPos(j, P);
+        // the chest in display space: the body moves with place, so add the travel back in
+        const x = P[0] * scale, y = P[1] * scale, z = P[2] * scale + place.z;
+        if (n > fps && !an.stepped && px === px) mx = Math.max(mx, Math.sqrt((x - px) ** 2 + (y - py) ** 2 + (z - pz - v / fps) ** 2) * CONFIG.pxPerTile);
+        px = x; py = y; pz = z;
+      }
+      cols.push(`${fps} ${mx.toFixed(2)}`);
+      if (mx > 0.5) over.push(`${u.id}.${c} @${fps}: ${mx.toFixed(2)} px`);
+    }
+    rows.push(`${(u.id + '.' + c).padEnd(18)} chest px between steps: ${cols.join(' | ')}`);
+  }
+  console.log('  ' + rows.join('\n  '));
+  assert.deepEqual(over, []);
+});
+
+// Fix round R0b (critic CR-motion R0b-6): the in-place skate measure on every clip, with foot planting.
+// Death clips (the body falls and the feet go with it) and Sela's castE dash (a deliberate slide on the
+// ground, sheet 4) are logged, not held to the bar.
+const SKATE_EXEMPT = (u, c) => /^death/.test(c) || (u.id === 'sela' && c === 'castE');
+test('critic metric: skate on every clip with foot planting at most 1 px (death clips and the Sela dash logged)', () => {
+  const over = [], logged = [];
+  let n = 0;
+  for (const u of Object.values(units)) for (const c of Object.keys(u.clips)) {
+    const r = A.clipSkate(u, c, { plant: true });
+    n++;
+    const line = `${u.id}.${c} ${r.skatePx.toFixed(2)} px (${r.foot} at ${r.at.toFixed(2)} s)`;
+    if (r.skatePx > 1) (SKATE_EXEMPT(u, c) ? logged : over).push(line);
+  }
+  console.log(`  ${n} clips measured; over 1 px and exempt: ${logged.join(', ') || 'none'}`);
+  assert.deepEqual(over, []);
+});
+
+// Fix round R0b (critic CR-perf 8, CR-code 8): allocation of 130 animators per frame after warm-up.
+// Measured in a child node with --trace-gc-nvp: the sum of each young-generation collection's
+// "allocated" bytes over 1,000 updates, divided by the frames. The 1 KB target is not met yet; this check
+// logs the figure and fails above 40 KB per frame (the R0a engine measured 90 to 100 KB the same way),
+// so the allocation cannot grow back unnoticed.
+test('allocation: 130 animators over 1,000 updates after warm-up (logged; the 1 KB target is open)', () => {
+  const script = `
+    const A = await import(${JSON.stringify(path.join(ROOT, 'public/hollow-crown/engine/anim/index.js'))});
+    const fs = await import('node:fs');
+    const D = ${JSON.stringify(DESIGN + '/')};
+    const U = A.mergeTables(fs.readdirSync(D).filter((f) => f.endsWith('.json')).map((f) => A.loadPoseTables(JSON.parse(fs.readFileSync(D + f, 'utf8'))))).units;
+    const heroes = ['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren'];
+    const creeps = Object.keys(U).filter((k) => !heroes.includes(k)), list = [];
+    for (let i = 0; i < 130; i++) {
+      const u = U[i < 10 ? heroes[i % 6] : creeps[i % creeps.length]], an = A.createAnimator(A.createRig(u), u.clips, {});
+      an.play(Object.keys(u.clips).find((c) => /run|walk/.test(c)), { fade: 0, loop: true });
+      list.push({ an, place: { x: i, z: 0, yaw: 0, scale: 1 } });
+    }
+    const frame = () => { for (let k = 0; k < list.length; k++) { const o = list[k]; o.place.x += 0.08; o.an.update(1 / 60, { place: o.place }); o.an.events(); } };
+    for (let i = 0; i < 2000; i++) frame();
+    console.log('MARK');
+    for (let i = 0; i < 1000; i++) frame();
+    console.log('END');`;
+  const f = path.join(ROOT, 'qa/hollow-crown/.alloc-probe.mjs');
+  fs.writeFileSync(f, script);
+  let r;
+  try { r = spawnSync(process.execPath, ['--trace-gc-nvp', '--max-semi-space-size=2', f], { encoding: 'utf8' }); } finally { fs.unlinkSync(f); }
+  // the gc trace and the marks both go to stdout, in order
+  const out = (r.stdout || '') + (r.stderr || '');
+  const lines = out.split('\n');
+  let on = false, bytes = 0, gcs = 0;
+  for (const l of lines) {
+    if (l.includes('MARK')) { on = true; continue; }
+    if (l.includes('END')) break;
+    const m = on && /allocated=(\d+)/.exec(l);
+    if (m) { bytes += +m[1]; gcs++; }
+  }
+  const per = bytes / 1000;
+  console.log(`  ${Math.round(per)} B per frame for 130 animators (${gcs} young collections in 1,000 frames); target 1024 B: ${per < 1024 ? 'met' : 'NOT met'}`);
+  assert.equal(r.status, 0, out.slice(-500));
+  assert.ok(per < 40 * 1024, `${Math.round(per)} B per frame`);
 });
 
 test('cost: 10 heroes and 120 creeps on their locomotion loops with foot planting, median at most 1.0 ms per frame (node)', () => {

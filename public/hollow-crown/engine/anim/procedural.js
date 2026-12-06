@@ -6,7 +6,7 @@
 // createChain: verlet strip (wings, antennae, coats, robe, moss, tails, banners), T. Jakobsen,
 //   "Advanced Character Physics" (GDC 2001).
 // createRagdoll: 6 verlet points with stiff links for the last fall of a death.
-import { twoBone } from './ik.js';
+import { twoBoneQ } from './ik.js';
 
 export function spring(k = 120, d = 14) {
   const s = {
@@ -40,34 +40,45 @@ export function spring(k = 120, d = 14) {
 // handover(time): on a clip change each foot blends from where it is (in the world) to the new clip's
 //   target over `time`, instead of jumping.
 export function createFootPlanter(rig, legs, opts = {}) {
-  const eps = opts.eps ?? 0.03 * rig.height, blend = opts.blend ?? 0.1, maxDrop = opts.maxDrop ?? 0.15;
+  const eps = opts.eps ?? 0.03 * rig.height, maxDrop = opts.maxDrop ?? 0.15;
   const pxPerTile = opts.pxPerTile ?? 14, lowPx = opts.lowPx ?? 0.6;
   const P = new Float32Array(3), Q = new Float32Array(3), M = new Float32Array(3), Hp = new Float32Array(3);
   const state = legs.map((l) => {
     const r = rig.rest, u = l.upper * 12, m = l.lower * 12, e = l.end * 12;
     const reach = Math.hypot(r[m + 3] - r[u + 3], r[m + 7] - r[u + 7], r[m + 11] - r[u + 11]) +
       Math.hypot(r[e + 3] - r[m + 3], r[e + 7] - r[m + 7], r[e + 11] - r[m + 11]);
-    return { ...l, ground: r[e + 7], reach, planted: false, wx: 0, wz: 0, offX: 0, offZ: 0, fade: 0, keyX: 0, keyY: 0, keyZ: 0,
+    return { ...l, ground: r[e + 7], reach, contact: r[e + 7] + eps, lo: r[e + 7], planted: false, wx: 0, wz: 0, offX: 0, offZ: 0, fade: 0, keyX: 0, keyY: 0, keyZ: 0,
       tx: 0, ty: 0, tz: 0, started: false, swing: 0, hx: 0, hy: 0, hz: 0,
       hoX: 0, hoY: 0, hoZ: 0, lastX: 0, lastY: 0, lastZ: 0 };
   });
-  let drop = 0, riseDt = 0, ho = 0, hoT = 0, hoW = 0, seen = false;
+  let seen = false;
+  // fractional state in a typed array (no heap number per write): [0] hip drop, [1] time since the drop
+  // last changed, [2] handover time, [3] handover clock, [4] handover weight
+  const PN = new Float64Array(5);
   const last = { x: 0, z: 0, yaw: 0, scale: 1 };
   const planter = {
     legs: state, enabled: true, maxDrop,
-    get drop() { return drop; },
+    get drop() { return PN[0]; },
+    // hold span for update() when its hold argument is left out (written by the animator: no boxed argument)
+    hold: new Float64Array(1),
     // Contact heights per leg for the playing clip (animator footStudy); else the rest height + eps.
-    setContact(info) { for (let i = 0; i < state.length; i++) { const s = state[i]; s.contact = info && info[i] ? info[i].contact : s.ground + eps; } },
-    reset() { for (const s of state) { s.planted = false; s.fade = 0; s.started = false; s.swing = 0; } drop = 0; ho = 0; seen = false; },
+    setContact(info) {
+      for (let i = 0; i < state.length; i++) {
+        const s = state[i];
+        s.contact = info && info[i] ? info[i].contact : s.ground + eps;
+        s.lo = info && info[i] ? info[i].min : s.ground;
+      }
+    },
+    reset() { for (const s of state) { s.planted = false; s.fade = 0; s.started = false; s.swing = 0; } PN[0] = 0; PN[2] = 0; seen = false; },
     handover(time) {
       if (!seen) { planter.reset(); return; }
       for (const s of state) {
         toWorld(last, s.lastX, s.lastZ, Q); s.hoX = Q[0]; s.hoZ = Q[1]; s.hoY = s.lastY;
         s.planted = false; s.fade = 0; s.started = false; s.swing = 0;
       }
-      ho = time; hoT = 0; hoW = 0;
+      PN[2] = time; PN[3] = 0; PN[4] = 0;
     },
-    update(dt, place, drive = null, step = true) {
+    update(dt, place, drive = null, step = true, hold = -1) {
       if (!planter.enabled) return;
       rig.fk();
       for (const s of state) {
@@ -76,68 +87,101 @@ export function createFootPlanter(rig, legs, opts = {}) {
       }
       if (drive) stepDriven(place, drive, step);
       else stepKeyed(dt, place);
-      if (ho > 0) { // blend from the old feet (fixed in the world) to the new targets
-        hoT += dt;
-        const u = Math.min(1, hoT / ho);
-        if (step || u >= 1) hoW = u * u * (3 - 2 * u); // the blend moves on pose steps too
-        const w = hoW;
+      if (PN[2] > 0) { // blend from the old feet (fixed in the world) to the new targets
+        PN[3] += dt;
+        const u = Math.min(1, PN[3] / PN[2]);
+        if (step || u >= 1) PN[4] = u * u * (3 - 2 * u); // the blend moves on pose steps too
+        const w = PN[4];
         for (const s of state) {
           toModel(place, s.hoX, s.hoZ, Q);
           s.tx = Q[0] + (s.tx - Q[0]) * w; s.tz = Q[1] + (s.tz - Q[1]) * w; s.ty = s.hoY + (s.ty - s.hoY) * w;
           if (u < 1) { s.planted = false; s.started = false; s.swing = 0; }
         }
-        if (u >= 1) ho = 0;
+        if (u >= 1) PN[2] = 0;
       }
-      // lower the hips when a planted leg cannot reach (smoothed, capped)
-      let need = 0;
-      for (const s of state) {
-        if (!s.planted) continue;
-        rig.jointPos(s.upper, Hp);
-        const ex = s.tx - Hp[0], ey = s.ty - Hp[1], ez = s.tz - Hp[2], d = Math.sqrt(ex * ex + ey * ey + ez * ez) - 0.98 * s.reach;
-        if (d > need) need = d;
+      // lower the hips when a planted leg cannot reach (capped). The drop changes only on pose-step frames,
+      // like the rest of the held pose, so the body does not bob under a held pose (critic R0b motion 5).
+      // On a step it covers the whole coming hold: a planted foot moves back in model space at the body's
+      // speed, and its distance to the hip is largest at one end of the hold (distance to a point moving on
+      // a line is convex), so the need is taken at both ends.
+      PN[1] += dt;
+      if (step || !drive) {
+        let need = 0;
+        const span = !drive ? 0 : hold >= 0 ? hold : planter.hold[0];
+        for (let i = 0; i < state.length; i++) {
+          const s = state[i];
+          rig.jointPos(s.upper, Hp);
+          if (s.planted) {
+            // only while the leg stays down: it lifts off after the rest of its stance
+            const d = drive && drive[i], left = d ? (1 - d.u) * d.beta / Math.max(1e-3, d.f) : 0;
+            need = needAt(s, Hp, s.tx, s.ty, s.tz, need);
+            if (span > 0) { const tau = Math.min(span, left); need = needAt(s, Hp, s.tx - d.vx * tau, s.ty, s.tz - d.vz * tau, need); }
+          } else if (span > 0) {
+            // a swing foot that lands inside the hold: at its footfall (half the stance ahead of the hip), then
+            // moving back until the hold ends
+            const d = drive[i], land = (1 - d.u) * (1 - d.beta) / Math.max(1e-3, d.f);
+            if (land >= span) continue;
+            const fx = Hp[0] + d.side + d.dirX * d.half, fz = Hp[2] + d.dirZ * d.half, back = span - land;
+            need = needAt(s, Hp, fx, d.ground, fz, need);
+            need = needAt(s, Hp, fx - d.vx * back, d.ground, fz - d.vz * back, need);
+          }
+        }
+        need = Math.min(need, maxDrop * rig.height);
+        // drop at once when a leg needs it (a lag is slide), rise back smoothly; frame-rate independent
+        // (critic R0a motion 10: the old dt * 60 blend lagged at 144 fps)
+        if (need >= PN[0]) PN[0] = need;
+        else PN[0] += (need - PN[0]) * (1 - Math.exp(-30 * PN[1]));
+        PN[1] = 0;
       }
-      need = Math.min(need, maxDrop * rig.height);
-      // drop at once when a leg needs it (a lag is slide), rise back smoothly; frame-rate independent
-      // (critic R0a motion 10: the old dt * 60 blend lagged at 144 fps)
-      // a held swing foot waits for the pose step before the hips rise, so it does not bob (critic R0a motion 8)
-      let held = false;
-      if (drive && !step) for (const s of state) if (!s.planted && s.swing === 2) held = true;
-      riseDt += dt;
-      if (need >= drop) { drop = need; riseDt = 0; }
-      else if (!held) { drop += (need - drop) * (1 - Math.exp(-30 * riseDt)); riseDt = 0; }
-      if (drop > 1e-5) { // every joint hangs from the root: move the fresh matrices down instead of a new FK
-        rig.rootPos[1] -= drop;
+      if (PN[0] > 1e-5) { // every joint hangs from the root: move the fresh matrices down instead of a new FK
+        rig.rootPos[1] -= PN[0];
         const W = rig.world;
-        for (let j = 0; j < rig.count; j++) W[j * 12 + 7] -= drop;
+        for (let j = 0; j < rig.count; j++) W[j * 12 + 7] -= PN[0];
       }
       for (const s of state) {
-        if (!drive && !s.planted && s.fade <= 0 && drop <= 1e-5 && ho <= 0) continue;
+        if (!drive && !s.planted && s.fade <= 0 && PN[0] <= 1e-5 && PN[2] <= 0) continue;
         M[0] = s.tx; M[1] = s.ty; M[2] = s.tz;
         rig.jointPos(s.lower, Q); // keep the keyed knee side as the pole
         Q[2] += 0.05 * rig.height;
-        twoBone(rig, s.upper, s.lower, s.end, M, Q, true);
+        twoBoneQ(rig, s.upper, s.lower, s.end, M, Q, true);
       }
       for (const s of state) { rig.jointPos(s.end, P); s.lastX = P[0]; s.lastY = P[1]; s.lastZ = P[2]; }
       last.x = place.x; last.z = place.z; last.yaw = place.yaw || 0; last.scale = place.scale || 1; seen = true;
     },
   };
 
-  // touch down and lift off on the keyed height
+  // how far the hips must drop for leg s to reach (x, y, z) from the hip Hp (model space); max with need
+  function needAt(s, hp, x, y, z, need) {
+    const ex = x - hp[0], ey = y - hp[1], ez = z - hp[2], d = Math.sqrt(ex * ex + ey * ey + ez * ez) - 0.98 * s.reach;
+    return d > need ? d : need;
+  }
+
+  // touch down and lift off on the keyed height. A foot counts as down while it is within 0.5 low-res px
+  // of its lowest keyed height (or under the study's contact height, if lower). After lift-off the world
+  // lock blends out by height, not by time: the foot reaches its keyed place only once it is 1 px up, so
+  // a foot that shuffles along the ground stays where it stood (critic R0b motion 6).
   function stepKeyed(dt, place) {
+    const k = place.scale || 1, px = 1 / (pxPerTile * k);
     for (const s of state) {
       s.started = false;
-      const down = s.keyY <= (s.contact ?? s.ground + eps);
-      if (down && !s.planted) { toWorld(place, s.keyX, s.keyZ, Q); s.wx = Q[0]; s.wz = Q[1]; s.planted = true; }
-      else if (!down && s.planted) {
+      const lo = s.lo ?? s.ground, contact = s.lo != null ? lo + 0.5 * px : s.contact ?? s.ground + eps;
+      const down = s.keyY <= contact;
+      if (down && !s.planted) {
+        if (s.fade > 0) { // came back down before it was clear of the ground: keep the old world point
+          toWorld(place, s.keyX + s.offX * s.fade, s.keyZ + s.offZ * s.fade, Q);
+        } else toWorld(place, s.keyX, s.keyZ, Q);
+        s.wx = Q[0]; s.wz = Q[1]; s.planted = true;
+      } else if (!down && s.planted) {
         toModel(place, s.wx, s.wz, Q);
-        s.offX = Q[0] - s.keyX; s.offZ = Q[1] - s.keyZ; s.fade = blend; s.planted = false;
+        s.offX = Q[0] - s.keyX; s.offZ = Q[1] - s.keyZ; s.fade = 1; s.planted = false;
       }
       s.ty = s.keyY;
       if (s.planted) { toModel(place, s.wx, s.wz, Q); s.tx = Q[0]; s.tz = Q[1]; }
       else {
-        s.fade = Math.max(0, s.fade - dt);
-        const k = blend > 0 ? s.fade / blend : 0;
-        s.tx = s.keyX + s.offX * k; s.tz = s.keyZ + s.offZ * k;
+        // offset weight: 1 at the contact height, 0 once 1 px above it; it never grows back during a swing
+        const w = Math.max(0, Math.min(1, 1 - (s.keyY - contact) / px));
+        if (w < s.fade) s.fade = w;
+        s.tx = s.keyX + s.offX * s.fade; s.tz = s.keyZ + s.offZ * s.fade;
       }
     }
   }
@@ -224,7 +268,7 @@ export function createChain(n, segLen, opts = {}) {
       for (let i = 1; i < n; i++) {
         const a3 = (i - 1) * 3, b = i * 3;
         const dx = p[b] - p[a3], dy = p[b + 1] - p[a3 + 1], dz = p[b + 2] - p[a3 + 2];
-        const d = Math.hypot(dx, dy, dz) || 1e-9, k = (d - segLen) / d;
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9, k = (d - segLen) / d;
         const wa = i === 1 ? 0 : 0.5, wb = i === 1 ? 1 : 0.5;
         p[a3] += dx * k * wa; p[a3 + 1] += dy * k * wa; p[a3 + 2] += dz * k * wa;
         p[b] -= dx * k * wb; p[b + 1] -= dy * k * wb; p[b + 2] -= dz * k * wb;
@@ -279,7 +323,7 @@ export function createRagdoll(rig, jointIdx, opts = {}) {
       for (let it = 0; it < 4; it++) {
         for (const [a, b, l] of links) {
           const dx = p[b * 3] - p[a * 3], dy = p[b * 3 + 1] - p[a * 3 + 1], dz = p[b * 3 + 2] - p[a * 3 + 2];
-          const d = Math.hypot(dx, dy, dz) || 1e-9, k = (d - l) / d * 0.5;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9, k = (d - l) / d * 0.5;
           p[a * 3] += dx * k; p[a * 3 + 1] += dy * k; p[a * 3 + 2] += dz * k;
           p[b * 3] -= dx * k; p[b * 3 + 1] -= dy * k; p[b * 3 + 2] -= dz * k;
         }
