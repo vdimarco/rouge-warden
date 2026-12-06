@@ -121,6 +121,7 @@ function top4(dist, set, len, topD, topI) {
   let topN = 0;
   for (let k = 0; k < len; k++) {
     const i = set[k], d = dist[i];
+    if (topN === 4 && d >= topD[3]) continue;    // the usual case: not among the 4
     let q = topN;
     while (q > 0 && topD[q - 1] > d) q--;
     if (q >= 4) continue;
