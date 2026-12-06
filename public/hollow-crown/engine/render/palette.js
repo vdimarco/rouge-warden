@@ -140,7 +140,9 @@ function fillCells(N, n, labF, home, mem, memAt, grid) {
   const near = grid.near.fill(-1);               // nearest color per grid point, reused between places
   let overflow = 0;
   const K = 4, NB = N / K;
-  for (let blk = 0; blk < NB * NB * NB; blk++) {
+  // One block per call: a short function the engine optimizes after a few calls (a long loop in
+  // one call waits for on-stack replacement, about 50 ms more on the first place).
+  const doBlock = (blk) => {
     const bx = (blk % NB) * K, by = (((blk / NB) | 0) % NB) * K, bz = ((blk / (NB * NB)) | 0) * K;
     const cb = ((bz + 2) * N + by + 2) * N + bx + 2;
     const B0 = centre[cb * 3], B1 = centre[cb * 3 + 1], B2 = centre[cb * 3 + 2];
@@ -264,7 +266,8 @@ function fillCells(N, n, labF, home, mem, memAt, grid) {
       famCells[o + 1] = i2 >= 0 ? i2 : i1;
     }
   }
-  }
+  };
+  for (let blk = 0; blk < NB * NB * NB; blk++) doBlock(blk);
   return { cells, homeCells, famCells, overflow };
 }
 
