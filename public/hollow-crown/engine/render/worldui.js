@@ -10,9 +10,12 @@ import { FRAME_BINDING } from './shaders/common.glsl.js';
 
 export const RECT_FLOATS = 8;
 // BIBLE 10 UI colors.
+// Colors are Float32Arrays: reading a plain array of doubles from more than one place boxed each
+// value (CR-perf R0b 9).
+const rgb = (h) => Float32Array.from(hex(h));
 const C = {
-  ink: hex('#0b0e24'), empty: hex('#2a2230'), ally: hex('#5fd85f'), enemy: hex('#ff4b4b'), self: hex('#ffe066'),
-  mana: hex('#4a8aff'), text: hex('#f2ead8'),
+  ink: rgb('#0b0e24'), empty: rgb('#2a2230'), ally: rgb('#5fd85f'), enemy: rgb('#ff4b4b'), self: rgb('#ffe066'),
+  mana: rgb('#4a8aff'), text: rgb('#f2ead8'),
 };
 // 3x5 glyphs, rows top to bottom, 3 bits each (4 = left).
 export const FONT3X5 = {
@@ -25,27 +28,34 @@ export const FONT3X5 = {
 // straight into a Float32Array that grows by doubling; digits are drawn from numbers without
 // String(); projection writes into a reused pair. CR-perf R0b 9: the pair is a Float64Array (a plain
 // array boxed each double it was given, about 7 KB a frame) and rect positions are whole numbers.
-const W = { data: new Float32Array(256 * RECT_FLOATS), n: 0 };
+let wData = new Float32Array(256 * RECT_FLOATS), wN = 0;
 const P = new Float64Array(2);
 const DIG = new Int8Array(12);
-const RES = { data: W.data, count: 0 };
+const RES = { data: wData, count: 0 };
 const hexCache = new Map();
 const colorOf = (c, fallback) => {
   if (!c) return fallback;
-  if (typeof c !== 'string') return c;
+  if (typeof c !== 'string') {
+    if (c instanceof Float32Array) return c;
+    let v = hexCache.get(c);                        // a caller's [r, g, b]: one typed copy per array
+    if (!v) { v = Float32Array.from(c); hexCache.set(c, v); }
+    return v;
+  }
   if (C[c]) return C[c];
   let v = hexCache.get(c);
-  if (!v) { v = hex(c); hexCache.set(c, v); }
+  if (!v) { v = rgb(c); hexCache.set(c, v); }
   return v;
 };
-function rect(x, y, w, h, c, a = 1) {
-  if ((W.n + 1) * RECT_FLOATS > W.data.length) {
-    const d = new Float32Array(W.data.length * 2);
-    d.set(W.data);
-    W.data = d;
-  }
-  const o = W.n++ * RECT_FLOATS, D = W.data;
-  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = a;
+function grow() {
+  const d = new Float32Array(wData.length * 2);
+  d.set(wData);
+  wData = d;
+}
+function rect(x, y, w, h, c) {
+  if ((wN + 1) * RECT_FLOATS > wData.length) grow();
+  const o = wN * RECT_FLOATS, D = wData;
+  wN++;
+  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = 1;
 }
 
 // Pure: build rects. project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
@@ -64,7 +74,7 @@ function projectCam(cam, x, y, z) {
 }
 
 export function buildWorldUI(bars, numbers, project, out) {
-  W.n = 0;
+  wN = 0;
   const cam = typeof project === 'function' ? null : project;
   if (bars) for (let k = 0; k < bars.length; k++) {
     const b = bars[k];
@@ -94,7 +104,7 @@ export function buildWorldUI(bars, numbers, project, out) {
     glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
     glyphs(n.text, x, y, c);
   }
-  RES.data = W.data; RES.count = W.n;
+  RES.data = wData; RES.count = wN;
   return RES;
 }
 
