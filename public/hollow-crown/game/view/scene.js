@@ -40,7 +40,7 @@ export function createStandinWorld(cap = 1024) {
     kind: new Array(cap).fill(null), home: new Float32Array(cap * 2), range: new Float32Array(cap),
     gen: new Uint32Array(cap), anim: new Array(cap).fill(null), rig: new Uint8Array(cap), light: new Uint8Array(cap),
     atkEvery: new Float32Array(cap), atkPoint: new Float32Array(cap), atkT: new Float32Array(cap), atkSeq: new Uint32Array(cap),
-    atkHit: new Uint8Array(cap), tgt: new Int32Array(cap).fill(-1),
+    atkHit: new Uint8Array(cap), tgt: new Int32Array(cap).fill(-1), dvx: new Float32Array(cap), dvz: new Float32Array(cap),
   };
   let count = 0, tick = 0, gen = 0, settled = true;
   const LOG = 1024;
@@ -74,7 +74,7 @@ export function createStandinWorld(cap = 1024) {
       if (i === count) count++;
       f.alive[i] = 1; f.kind[i] = kind; f.team[i] = team; f.gen[i] = ++gen;
       f.x[i] = f.px[i] = x; f.z[i] = f.pz[i] = z;
-      f.vx[i] = o.vx || 0; f.vz[i] = o.vz || 0;
+      f.vx[i] = f.dvx[i] = o.vx || 0; f.vz[i] = f.dvz[i] = o.vz || 0;
       // Movers spawn facing their velocity, others the team's default (R0b CR-motion 1).
       f.yaw[i] = f.pyaw[i] = o.yaw ?? (f.vx[i] || f.vz[i] ? Math.atan2(f.vx[i], f.vz[i]) : team === 0 ? -Math.PI / 4 : (3 * Math.PI) / 4);
       f.hpMax[i] = o.hpMax || 100; f.hp[i] = o.hp ?? f.hpMax[i];
@@ -113,13 +113,19 @@ export function createStandinWorld(cap = 1024) {
           if (f.atkT[i] >= f.atkEvery[i]) { f.atkT[i] -= f.atkEvery[i]; f.atkSeq[i]++; f.atkHit[i] = 0; note('attack', i); }
           if (!f.atkHit[i] && f.atkT[i] >= f.atkPoint[i] - 1e-6) { f.atkHit[i] = 1; note('hit', i); }
         }
-        if (f.vx[i] || f.vz[i]) {
+        if (f.dvx[i] || f.dvz[i]) {
+          // The velocity turns toward the wanted one at TURN_RATE with its speed kept, so a turn-around
+          // is a tight run-around arc (radius speed / TURN_RATE, about 0.4 tiles) and the body faces
+          // where it runs, never a backward step (R0b CR-motion 1).
+          const sp = Math.hypot(f.dvx[i], f.dvz[i]), h = Math.atan2(f.vx[i], f.vz[i]);
+          const dh = wrapAngle(Math.atan2(f.dvx[i], f.dvz[i]) - h), nh = h + (dh > maxTurn ? maxTurn : dh < -maxTurn ? -maxTurn : dh);
+          f.vx[i] = Math.sin(nh) * sp; f.vz[i] = Math.cos(nh) * sp;
           f.x[i] += f.vx[i] * dt; f.z[i] += f.vz[i] * dt;
           const r = f.range[i];
           if (r > 0) {
             const dx = f.x[i] - f.home[i * 2], dz = f.z[i] - f.home[i * 2 + 1];
-            // turn back only when moving away from home, so a unit outside its range walks back in
-            if (dx * dx + dz * dz > r * r && dx * f.vx[i] + dz * f.vz[i] > 0) { f.vx[i] = -f.vx[i]; f.vz[i] = -f.vz[i]; }
+            // turn back only when heading away from home, so a unit outside its range walks back in
+            if (dx * dx + dz * dz > r * r && dx * f.dvx[i] + dz * f.dvz[i] > 0) { f.dvx[i] = -f.dvx[i]; f.dvz[i] = -f.dvz[i]; }
           }
         }
         const d = wrapAngle(wantYaw(i) - f.yaw[i]);
@@ -253,7 +259,7 @@ export function createSceneView(renderer, opts = {}) {
       scale: height / def.height, place: { x: f.x[i], z: f.z[i], yaw: f.yaw[i], scale: 1 },
       mode: '', seq: f.atkSeq ? f.atkSeq[i] : 0, target: -1, t: 0, vx: 0, vz: 0, yaw0: f.yaw[i], phase: (i * 0.618) % 1,
       springs: [], chains: [], ev: new Array(EV_N * 2).fill(0), evHead: 0, evN: 0, head: def.index.head ?? -1, xf: new Float32Array(16),
-      sec: null, hold: null, atkOpts: null, upd: null,
+      sec: null, hold: null, atkOpts: null, upd: null, lag: 0,
     };
     s.place.scale = s.scale;
     s.upd = { place: s.place };
@@ -357,8 +363,12 @@ export function createSceneView(renderer, opts = {}) {
       s.seq = seq; s.mode = 'attack'; s.target = targetOf(i);
       if (s.atkOpts.warpEventTo) s.atkOpts.warpEventTo.at = f.atkPoint ? f.atkPoint[i] : 0.4;
       a.play(s.attack, s.atkOpts);
+      // t < 0: the drawn frame is still before the sim's attack start, so the clip waits (lag).
       const t = (f.atkT ? f.atkT[i] : dt) - (1 - alpha) * CONFIG.dt;
-      udt = t > 0 ? t : 0;
+      udt = t > 0 ? t : 0; s.lag = t > 0 ? 0 : -t;
+    } else if (s.lag > 0) {
+      const take = s.lag < dt ? s.lag : dt;
+      s.lag -= take; udt = dt - take;
       for (let k = 0; k < s.springs.length; k++) s.springs[k].sp.kick(1);
     }
     if (s.mode === 'attack' && a.done) s.mode = '';
