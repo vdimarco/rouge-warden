@@ -2,7 +2,7 @@
 
 Role: reference artist (heroes-2). Date: 2026-12-06.
 Heroes: Mirrow the Duskmoth, Gorrum the Rootfist, Wren Choir of Shards (BIBLE 4.4 to 4.6).
-Model: `fal-ai/nano-banana/edit`, `aspect_ratio` 16:9, 2 images per call. 44 images made, 13 kept (plus one composite).
+Model: `fal-ai/nano-banana/edit`, `aspect_ratio` 16:9, 2 images per call. 40 images made (2 calls refused), 13 kept, one of them a composite.
 Job files with the full prompts and inputs: `refs/_raw/heroes-2/*.json` (turn, turn2 to turn5, g7, poses1, ingame, view), run by `refs/_raw/heroes-2/gen.mjs`. Raw PNGs are in `refs/_raw/heroes-2/` (git-ignored).
 
 ## Kept files
