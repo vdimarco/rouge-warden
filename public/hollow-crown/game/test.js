@@ -15,7 +15,7 @@ export function installTestHooks(app) {
     ready: app.ready || Promise.resolve(true),
     state() {
       const f = world.f, units = [];
-      world.each((i) => units.push({ id: i, kind: f.kind[i], team: f.team[i], x: f.x[i], z: f.z[i], hp: f.hp[i] }));
+      world.each((i) => units.push({ id: i, kind: f.kind[i], team: f.team[i], x: f.x[i], z: f.z[i], hp: f.hp[i], yaw: f.yaw[i], target: f.tgt ? f.tgt[i] : -1, attack: f.atkEvery ? f.atkEvery[i] : 0 }));
       const m = app.st.mood || {};
       return {
         screen: app.st.screen, scene: app.st.scene, tick: app.st.tick, time: app.st.simTime,

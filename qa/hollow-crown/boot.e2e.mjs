@@ -190,6 +190,39 @@ async function main() {
     return `${r.rigs} rigs; ${r.matched} of ${r.hits} sim hits have a clip hit within ${r.worst} tick`;
   });
 
+  // R0b CR-motion 2 and 7: at each attack start the target is within 30 deg of the facing, and the
+  // hit lands 0.35 x the interval later (BIBLE windup), within one tick. Yaw 0 faces +z.
+  await check('clash-night: attackers face their target at attack start, hit at 0.35 x interval', async () => {
+    const r = await page.evaluate(() => {
+      const hc = window.__hc; hc.scene('clash-night');
+      const dt = 1 / 30, starts = new Map(), out = { attacks: 0, worstDeg: 0, faced: 0, hits: 0, onTime: 0, worstTick: 0 };
+      for (let k = 0; k < 150; k++) {
+        hc.step(1);
+        const st = hc.state(), byId = new Map(st.units.map((u) => [u.id, u]));
+        for (const e of hc.events(st.tick)) {
+          const u = byId.get(e.id); if (!u) continue;
+          if (e.type === 'attack') {
+            const t = byId.get(u.target); if (!t) continue;
+            const want = Math.atan2(t.x - u.x, t.z - u.z);
+            let d = Math.abs(want - u.yaw) % (2 * Math.PI); if (d > Math.PI) d = 2 * Math.PI - d;
+            const deg = d * 180 / Math.PI;
+            out.attacks++; if (deg <= 30) out.faced++; out.worstDeg = Math.max(out.worstDeg, deg);
+            starts.set(e.id, { tick: e.tick, every: u.attack });
+          } else if (e.type === 'hit' && starts.has(e.id)) {
+            const s = starts.get(e.id), off = Math.abs(e.tick - s.tick - 0.35 * s.every / dt);
+            out.hits++; if (off <= 1) out.onTime++; out.worstTick = Math.max(out.worstTick, off);
+            starts.delete(e.id);
+          }
+        }
+      }
+      return out;
+    });
+    assert(r.attacks >= 10, 'attack starts ' + r.attacks);
+    assert(r.faced === r.attacks, `${r.faced} of ${r.attacks} attack starts face the target within 30 deg (worst ${r.worstDeg.toFixed(1)})`);
+    assert(r.hits >= 10 && r.onTime === r.hits, `${r.onTime} of ${r.hits} hits at attack + 0.35 x interval (worst ${r.worstTick.toFixed(2)} ticks)`);
+    return `${r.faced}/${r.attacks} faced (worst ${r.worstDeg.toFixed(1)} deg); ${r.onTime}/${r.hits} hits on time (worst ${r.worstTick.toFixed(2)} ticks)`;
+  });
+
   // Lose the WebGL context and get it back: the frame (scene and UI) must come back the same.
   // No sim steps in between, so any changed pixel is a lost resource.
   const canvasDiff = (a, b) => page.evaluate(async ([a, b]) => {

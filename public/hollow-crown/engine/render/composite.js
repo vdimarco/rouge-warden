@@ -47,7 +47,7 @@ export function createCompositePass(gl) {
       if (stats) stats.draws++;
       cleanDst.bind();
       gl.useProgram(clean.prog);
-      bindTex(clean, 0, 'uIdx', t.idx);
+      bindTex(clean, 0, 'uIdx', t.idx); bindTex(clean, 1, 'uPalCol', t.palCol); bindTex(clean, 2, 'uPalLab', t.palLab);
       bindTex(clean, 3, 'uSrc', t.pre); bindTex(clean, 4, 'uSrcEdge', t.preEdge);
       gl.uniform1i(clean.u.uOn, o.palette && o.outlines ? 1 : 0);
       drawFullscreen(gl);

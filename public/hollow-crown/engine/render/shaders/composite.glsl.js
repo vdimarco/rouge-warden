@@ -328,78 +328,75 @@ in vec2 vUv;
 uniform sampler2D uSrc;
 uniform sampler2D uSrcEdge;
 uniform sampler2D uIdx;
+uniform sampler2D uPalCol;
+uniform highp sampler2D uPalLab;
 uniform int uOn;
 layout(location = 0) out vec4 oCol;
 layout(location = 1) out vec4 oEdge;
 ivec2 sz;
-// Colors are compared as colors, not palette indices: two neighbours may sit in different places
-// (the place map border is jittered), where the same color has another index.
-ivec2 cl(ivec2 q) { return clamp(q, ivec2(0), sz); }
-vec3 colAt(ivec2 q) { return texelFetch(uSrc, cl(q), 0).rgb; }
-int kindAt(ivec2 q) { return int(texelFetch(uIdx, cl(q), 0).b * 255.0 + 0.5); }
+vec4 at(ivec2 q) { return texelFetch(uIdx, clamp(q, ivec2(0), sz), 0); }
+int ik(float v) { return int(v * 255.0 + 0.5); }
 bool innerK(int k) { return k == 1 || k == 3; }
-bool sameC(vec3 a, vec3 b) { vec3 d = abs(a - b); return max(d.r, max(d.g, d.b)) < 0.5 / 255.0; }
-float lumC(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-// The neighbour at q (color c) keeps its color: one of its other neighbours (not back toward p)
+float labL(int i, int place) { return texelFetch(uPalLab, ivec2(i, place), 0).x; }
+// The neighbour at q (color i) keeps its color: one of its other neighbours (not back toward p)
 // is an inner unit pixel of the same color.
-bool stable(ivec2 q, ivec2 back, vec3 c) {
+bool stable(ivec2 q, ivec2 back, int i) {
   for (int j = 0; j < 4; j++) {
     ivec2 o = j == 0 ? ivec2(1, 0) : j == 1 ? ivec2(-1, 0) : j == 2 ? ivec2(0, 1) : ivec2(0, -1);
     if (o == back) continue;
-    if (innerK(kindAt(q + o)) && sameC(colAt(q + o), c)) return true;
+    vec4 n2 = at(q + o);
+    if (innerK(ik(n2.b)) && ik(n2.r) == i) return true;
   }
   return false;
 }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  vec3 me = texelFetch(uSrc, p, 0).rgb;
-  oCol = vec4(me, 1.0);
+  oCol = vec4(texelFetch(uSrc, p, 0).rgb, 1.0);
   oEdge = texelFetch(uSrcEdge, p, 0);
   if (uOn == 0) return;
-  int myk = int(texelFetch(uIdx, p, 0).b * 255.0 + 0.5);
+  vec4 v = texelFetch(uIdx, p, 0);
+  int myk = ik(v.b);
   if (myk != 1 && myk != 3) return;             // not a unit interior or rim pixel (most pixels)
-  sz = textureSize(uSrc, 0) - 1;
-  ivec2 P0 = p + ivec2(1, 0), P1 = p + ivec2(-1, 0), P2 = p + ivec2(0, 1), P3 = p + ivec2(0, -1);
-  vec3 a = colAt(P0), b = colAt(P1), c = colAt(P2), d = colAt(P3);
-  ivec4 nk = ivec4(kindAt(P0), kindAt(P1), kindAt(P2), kindAt(P3));
+  sz = textureSize(uIdx, 0) - 1;
+  vec4 a = at(p + ivec2(1, 0)), b = at(p + ivec2(-1, 0)), c = at(p + ivec2(0, 1)), d = at(p + ivec2(0, -1));
+  ivec4 nx = ivec4(ik(a.r), ik(b.r), ik(c.r), ik(d.r));
+  ivec4 nk = ivec4(ik(a.b), ik(b.b), ik(c.b), ik(d.b));
+  int me = ik(v.r);
   bvec4 inner = bvec4(innerK(nk.x), innerK(nk.y), innerK(nk.z), innerK(nk.w));
-  if ((inner.x && sameC(a, me)) || (inner.y && sameC(b, me)) || (inner.z && sameC(c, me)) || (inner.w && sameC(d, me))) return;
-  vec3 sel = me;
+  bvec4 same = equal(nx, ivec4(me));
+  if ((inner.x && same.x) || (inner.y && same.y) || (inner.z && same.z) || (inner.w && same.w)) return;
+  int place = ik(v.g);
+  int sel = me;
   if (all(equal(nk, ivec4(2)))) {
     // A one-pixel dot inside the outline joins it (the darkest outline color around it).
-    sel = a;
-    if (lumC(b) < lumC(sel)) sel = b;
-    if (lumC(c) < lumC(sel)) sel = c;
-    if (lumC(d) < lumC(sel)) sel = d;
+    float dl = 9.0;
+    for (int k = 0; k < 4; k++) { float l = labL(nx[k], place); if (l < dl) { dl = l; sel = nx[k]; } }
     oEdge.r = 0.5;
   } else {
-    bool found = false;
+    int m = -1;
     // The color two inner neighbours share.
-    if (inner.x && inner.y && sameC(a, b)) { sel = a; found = true; }
-    else if (inner.x && inner.z && sameC(a, c)) { sel = a; found = true; }
-    else if (inner.x && inner.w && sameC(a, d)) { sel = a; found = true; }
-    else if (inner.y && inner.z && sameC(b, c)) { sel = b; found = true; }
-    else if (inner.y && inner.w && sameC(b, d)) { sel = b; found = true; }
-    else if (inner.z && inner.w && sameC(c, d)) { sel = c; found = true; }
-    if (!found) {
-      // An inner neighbour whose color is shared with one of its own neighbours keeps it; join the
-      // darkest such one.
+    if (inner.x && inner.y && nx.x == nx.y) m = nx.x;
+    else if (inner.x && inner.z && nx.x == nx.z) m = nx.x;
+    else if (inner.x && inner.w && nx.x == nx.w) m = nx.x;
+    else if (inner.y && inner.z && nx.y == nx.z) m = nx.y;
+    else if (inner.y && inner.w && nx.y == nx.w) m = nx.y;
+    else if (inner.z && inner.w && nx.z == nx.w) m = nx.z;
+    if (m < 0) {
       float sl = 9.0;
-      if (inner.x && stable(P0, ivec2(-1, 0), a) && lumC(a) < sl) { sl = lumC(a); sel = a; found = true; }
-      if (inner.y && stable(P1, ivec2(1, 0), b) && lumC(b) < sl) { sl = lumC(b); sel = b; found = true; }
-      if (inner.z && stable(P2, ivec2(0, -1), c) && lumC(c) < sl) { sl = lumC(c); sel = c; found = true; }
-      if (inner.w && stable(P3, ivec2(0, 1), d) && lumC(d) < sl) { sl = lumC(d); sel = d; found = true; }
+      if (inner.x && stable(p + ivec2(1, 0), ivec2(-1, 0), nx.x)) { float l = labL(nx.x, place); if (l < sl) { sl = l; m = nx.x; } }
+      if (inner.y && stable(p + ivec2(-1, 0), ivec2(1, 0), nx.y)) { float l = labL(nx.y, place); if (l < sl) { sl = l; m = nx.y; } }
+      if (inner.z && stable(p + ivec2(0, 1), ivec2(0, -1), nx.z)) { float l = labL(nx.z, place); if (l < sl) { sl = l; m = nx.z; } }
+      if (inner.w && stable(p + ivec2(0, -1), ivec2(0, 1), nx.w)) { float l = labL(nx.w, place); if (l < sl) { sl = l; m = nx.w; } }
     }
-    if (!found) {
+    if (m < 0) {
       // All lone: the darkest of this pixel and its inner neighbours (the same rule on both sides of
       // a pair of lone pixels gives them one color, no swap).
-      float bl = lumC(me);
-      if (inner.x && lumC(a) < bl) { bl = lumC(a); sel = a; }
-      if (inner.y && lumC(b) < bl) { bl = lumC(b); sel = b; }
-      if (inner.z && lumC(c) < bl) { bl = lumC(c); sel = c; }
-      if (inner.w && lumC(d) < bl) { bl = lumC(d); sel = d; }
+      float bl = labL(sel, place);
+      m = sel;
+      for (int k = 0; k < 4; k++) if (inner[k]) { float l = labL(nx[k], place); if (l < bl) { bl = l; m = nx[k]; } }
     }
+    sel = m;
     if (myk == 3) oEdge.g = 0.0;                 // a lone rim dot is no rim line
   }
-  oCol = vec4(sel, 1.0);
+  oCol = vec4(texelFetch(uPalCol, ivec2(sel, place), 0).rgb, 1.0);
 }`;
