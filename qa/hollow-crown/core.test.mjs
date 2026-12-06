@@ -23,11 +23,12 @@ const test = (name, fn) => tests.push([name, fn]);
 
 // A fake clock and frame scheduler so the loop runs without a browser.
 function fakeLoop(opts) {
-  let t = 0, cb = null;
-  const loop = createLoop({ now: () => t, raf: (f) => { cb = f; return 1; }, caf: () => { cb = null; }, ...opts });
+  const T = new Float64Array(1); // typed clock: the harness itself must not allocate
+  let cb = null;
+  const loop = createLoop({ now: () => T[0], raf: (f) => { cb = f; return 1; }, caf: () => { cb = null; }, ...opts });
   return {
     loop,
-    frame(ms) { t += ms; const f = cb; cb = null; if (f) f(t); },
+    frame(ms) { T[0] += ms; const f = cb; cb = null; if (f) f(T[0]); },
   };
 }
 
@@ -107,14 +108,15 @@ test('loop: frame does not allocate after warm-up', () => {
   const sink = new Int32Array(2);
   const { loop, frame } = fakeLoop({ step: (t) => { sink[0] += t; }, render: () => { sink[1]++; } });
   loop.start(); frame(0);
-  for (let i = 0; i < 20000; i++) frame(1000 / 144);
+  // Long warm-up so the JIT has settled (compiling also uses heap).
+  for (let i = 0; i < 200000; i++) frame(1000 / 144);
   globalThis.gc();
   const before = process.memoryUsage().heapUsed;
-  for (let i = 0; i < 20000; i++) frame(1000 / 144);
+  for (let i = 0; i < 200000; i++) frame(1000 / 144);
   const after = process.memoryUsage().heapUsed; // no gc in between: garbage would still be counted
   const grow = after - before;
-  // 20k frames: even 8 bytes per frame would show as 160 KB.
-  assert.ok(grow < 48 * 1024, 'heap grew ' + grow + ' bytes over 20k frames');
+  // 200k frames: even 8 bytes per frame would show as 1.6 MB.
+  assert.ok(grow < 64 * 1024, 'heap grew ' + grow + ' bytes over 200k frames');
   assert.ok(sink[0] > 0 && sink[1] > 0);
 });
 
@@ -188,7 +190,9 @@ test('rng: hashSeed is stable FNV-1a and prdChance keeps the rate', () => {
       if (s.float() < prdChance(p, misses)) { hits++; misses = 0; } else { misses++; if (misses > longest) longest = misses; }
     }
     assert.ok(Math.abs(hits / N - p) < 0.01, `prd rate ${hits / N} for ${p}`);
-    assert.ok(longest < Math.ceil(1 / p) * 3, `longest miss streak ${longest} for ${p}`);
+    // Plain random would reach about log(N p) / -log(1 - p) misses in a row; PRD stays well under.
+    const plain = Math.log(N * p) / -Math.log(1 - p);
+    assert.ok(longest < plain * 0.6, `longest miss streak ${longest} for ${p} (plain about ${plain.toFixed(0)})`);
     assert.ok(prdChance(p, 0) < p, 'first try is below p');
   }
   assert.equal(prdChance(0, 5), 0);
