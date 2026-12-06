@@ -116,7 +116,7 @@ export function autoRamps(lab) {
 // default: DEFAULT_RAMPS for the default palette, autoRamps otherwise.
 // -> { colors, lab, n, cells (base, N^3 * 4), ramps: [{ name, members, water }], home, famCells, water, distTo }
 // The cell tables of buildPaletteLUT (a function of its own, so the engine optimizes the loop).
-function fillCells(N, n, labF, home, members, grid) {
+function fillCells(N, n, labF, home, mem, memAt, grid) {
   const { G, gridLab, centre, radius } = grid;
   const cellCount = N * N * N;
   // Per cell: squared distances from the centre to the colors that can matter (dist), then the
@@ -127,12 +127,14 @@ function fillCells(N, n, labF, home, members, grid) {
   // So each cell tests a short list (S0 for the base table, Sf per ramp) instead of all colors, in
   // the same order as before, which keeps ties and the result exactly the same.
   const dist = new Float64Array(n), cand = new Uint8Array(n), dB = new Float64Array(n);
-  const F0 = members.length;
-  const S0 = new Uint8Array(n), Sf = members.map((m) => new Uint8Array(m.length)), SfN = new Int32Array(F0), U = new Uint8Array(n), inU = new Uint8Array(n);
+  // Ramp members flat: ramp f is mem[memAt[f] .. memAt[f + 1]); its short list goes to the same
+  // place in Sf, with SfN[f] entries (flat typed arrays keep the loops monomorphic).
+  const F0 = memAt.length - 1;
+  const S0 = new Uint8Array(n), Sf = new Uint8Array(mem.length), SfN = new Int32Array(F0), U = new Uint8Array(n), inU = new Uint8Array(n);
   let s0n = 0, un = 0;
 
   const cells = new Uint8Array(cellCount * 4), homeCells = new Uint8Array(cellCount);
-  const F = members.length;
+  const F = F0;
   const famCells = new Uint8Array(F * cellCount * 2);
   const hits = new Int32Array(n), won = new Int32Array(27), wrank = new Int32Array(27), l = new Int32Array(4), base = new Int32Array(4);
   const near = grid.near.fill(-1);               // nearest color per grid point, reused between places
@@ -161,13 +163,13 @@ function fillCells(N, n, labF, home, members, grid) {
     s0n = 0; un = 0; inU.fill(0);
     for (let i = 0; i < n; i++) if (dB[i] <= t0) { S0[s0n++] = i; inU[i] = 1; }
     for (let f = 0; f < F0; f++) {
-      const m = members[f];
+      const m0 = memAt[f], m1 = memAt[f + 1];
       let a1 = Infinity, a2 = Infinity;
-      for (let k = 0; k < m.length; k++) { const d = dB[m[k]]; if (d < a1) { a2 = a1; a1 = d; } else if (d < a2) a2 = d; }
+      for (let k = m0; k < m1; k++) { const d = dB[mem[k]]; if (d < a1) { a2 = a1; a1 = d; } else if (d < a2) a2 = d; }
       const tf = (a2 === Infinity ? a1 : a2) + 2 * R + 1e-9;
-      let sn = 0;
-      for (let k = 0; k < m.length; k++) if (dB[m[k]] <= tf) { Sf[f][sn++] = m[k]; inU[m[k]] = 1; }
-      SfN[f] = sn;
+      let sn = m0;
+      for (let k = m0; k < m1; k++) { const i = mem[k]; if (dB[i] <= tf) { Sf[sn++] = i; inU[i] = 1; } }
+      SfN[f] = sn - m0;
     }
     for (let i = 0; i < n; i++) if (inU[i]) U[un++] = i;
   for (let z = bz; z < bz + K; z++) for (let y = by; y < by + K; y++) for (let x = bx; x < bx + K; x++) {
@@ -250,11 +252,11 @@ function fillCells(N, n, labF, home, members, grid) {
     homeCells[c] = home[l[0]];
     // Ramp tables: the 2 nearest members, flagged when the bound lets in more than one.
     for (let f = 0; f < F; f++) {
-      const set = Sf[f], sl = SfN[f];
+      const s0 = memAt[f], s1 = s0 + SfN[f];
       // The 2 nearest (ties keep member order); flagged when the second is within the bound too.
-      let i1 = set[0], d1 = dist[i1], i2 = -1, d2 = Infinity;
-      for (let k = 1; k < sl; k++) {
-        const i = set[k], d = dist[i];
+      let i1 = Sf[s0], d1 = dist[i1], i2 = -1, d2 = Infinity;
+      for (let k = s0 + 1; k < s1; k++) {
+        const i = Sf[k], d = dist[i];
         if (d < d1) { i2 = i1; d2 = d1; i1 = i; d1 = d; } else if (d < d2) { i2 = i; d2 = d; }
       }
       const o = (f * cellCount + c) * 2;
@@ -277,23 +279,24 @@ function gridData(N) {
     const v = Math.min(1, Math.max(0, (i / 2 - 0.5) / (N - 1)));
     lin[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   }
-  const lab3 = (r, g, b, out, o) => {
+  const gridLab = new Float64Array(G * G * G * 3);
+  let o = 0;
+  for (let bi = 0; bi < G; bi++) for (let gi = 0; gi < G; gi++) for (let ri = 0; ri < G; ri++, o += 3) {
+    const r = lin[ri], g = lin[gi], b = lin[bi];
     const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
     const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
     const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-    out[o] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
-    out[o + 1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
-    out[o + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  };
-  const gridLab = new Float64Array(G * G * G * 3);
-  for (let b = 0; b < G; b++) for (let g = 0; g < G; g++) for (let r = 0; r < G; r++) lab3(lin[r], lin[g], lin[b], gridLab, ((b * G + g) * G + r) * 3);
+    gridLab[o] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    gridLab[o + 1] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    gridLab[o + 2] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  }
   const cellCount = N * N * N;
   const centre = new Float64Array(cellCount * 3), radius = new Float64Array(cellCount);
-  const cl = new Float64Array(N);
-  for (let i = 0; i < N; i++) { const v = i / (N - 1); cl[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
   for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
     const c = (b * N + g) * N + r;
-    lab3(cl[r], cl[g], cl[b], centre, c * 3);
+    // A cell's centre is the grid point (2r + 1, 2g + 1, 2b + 1): gv(2i + 1) = i / (N - 1).
+    const oc = (((2 * b + 1) * G + 2 * g + 1) * G + 2 * r + 1) * 3;
+    centre[c * 3] = gridLab[oc]; centre[c * 3 + 1] = gridLab[oc + 1]; centre[c * 3 + 2] = gridLab[oc + 2];
     const L0 = centre[c * 3], L1 = centre[c * 3 + 1], L2 = centre[c * 3 + 2];
     let r2 = 0;
     for (let dz = 0; dz < 3; dz++) for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) {
@@ -364,8 +367,11 @@ export function buildPaletteLUT(colors, opts = {}) {
   // centre and radius in OKLab (largest distance from the centre to one of its points). A color j
   // can only be nearest somewhere in the cell if dist(centre, j) - dist(centre, nearest) <= 2 * radius
   // (triangle inequality).
-  const members = ramps.map((r) => Uint8Array.from(r.members));
-  const { cells, homeCells, famCells, overflow } = fillCells(N, n, labF, home, members, gridData(N));
+  const memAt = new Int32Array(ramps.length + 1);
+  ramps.forEach((r, f) => { memAt[f + 1] = memAt[f] + r.members.length; });
+  const mem = new Uint8Array(memAt[ramps.length]);
+  ramps.forEach((r, f) => mem.set(r.members, memAt[f]));
+  const { cells, homeCells, famCells, overflow } = fillCells(N, n, labF, home, mem, memAt, gridData(N));
   return {
     colors: rgb, lab, cells, homeCells, n, ramps, home, famCells, water, ink, overflow,
     distTo(c, i) { const Q = toOklab(c); return Math.hypot(Q[0] - lab[i][0], Q[1] - lab[i][1], Q[2] - lab[i][2]); },
