@@ -81,7 +81,7 @@ export function createRenderer(canvas, opts = {}) {
   const decals = createDecalPass(gl), worldui = createWorldUIPass(gl), glow = createGlowPass(gl);
   const comp = createCompositePass(gl), up = createUpscalePass(gl), pools = createPoolMap(gl);
   const bones = createBones(gl);
-  let frame, gbuf, litA, litB, fin, viewT, fxDepth, fxFlat, finView, finClean, lightProg, partProg, partVao = new Map();
+  let frame, gbuf, litA, litB, fin, pre, viewT, fxDepth, fxFlat, finView, compFb, lightProg, partProg, partVao = new Map();
   let lightTex, lightData = new Float32Array(MAX_FALLBACK_LIGHTS * 8);
   let glowBuilt = false;
   let palettes = { places: [DEFAULT_PALETTE] }, atlas = null;
@@ -141,12 +141,12 @@ export function createRenderer(canvas, opts = {}) {
   // Free the old targets before a resize (textures and framebuffers).
   function freeTargets() {
     if (!gbuf || gl.isContextLost()) return;
-    for (const t of [gbuf, litA, litB, fin, viewT]) {
+    for (const t of [gbuf, litA, litB, fin, pre, viewT]) {
       for (const c of t.color) gl.deleteTexture(c.tex);
       if (t.depth) gl.deleteTexture(t.depth.tex);
       gl.deleteFramebuffer(t.fb);
     }
-    for (const f of [fxDepth, fxFlat, finView, finClean]) gl.deleteFramebuffer(f.fb);
+    for (const f of [fxDepth, fxFlat, finView, compFb]) gl.deleteFramebuffer(f.fb);
   }
 
   function makeTargets() {
@@ -154,14 +154,16 @@ export function createRenderer(canvas, opts = {}) {
     gbuf = target(gl, { w, h, color: ['rgba8', 'rgba8'], depth: 24 });
     litA = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
     litB = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
-    // Final: color, edges, palette index (for the unit cleanup pass, which draws through finClean).
-    fin = target(gl, { w, h, color: ['rgba8', 'rgba8', 'rgba8'] });
+    // Final: color (written by the unit cleanup pass), edges. pre: the composite's color and palette
+    // index (read by the cleanup). The composite draws through compFb (pre color, edges, index).
+    fin = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
+    pre = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
     viewT = target(gl, { w, h, color: ['rgba8'] });
     // Effects also write their cover into litB attachment 1 (water and effects info, b channel).
     fxDepth = fbo([litB.color[0], litA.color[1], litB.color[1]], gbuf.depth);
     fxFlat = fbo([litB.color[0], litB.color[1]], null);
     finView = fbo([fin.color[0]], null);
-    finClean = fbo([fin.color[0], fin.color[1]], null);
+    compFb = fbo([pre.color[0], fin.color[1], pre.color[1]], null);
     pools.resize(w, h);
     if (!glowBuilt) { glow.build(w, h); glowBuilt = true; } else glow.resize(w, h);
   }
@@ -417,12 +419,12 @@ export function createRenderer(canvas, opts = {}) {
       const glowLevels = debug.glow ? q.glow : 0;
       timed('glow', () => glow.draw(litA.color[1].tex, glowLevels, camInfo.texel, stats));
       timed('composite', () => {
-        const poolOn = qualityName !== 'low' && debug.palette && debug.lights && lights.length > 0;
+        const poolOn = debug.palette && debug.lights && lights.length > 0;
         if (poolOn) pools.draw(lightsRGB(), lightRamp, stats);
-        comp.draw(fin, finClean, {
+        comp.draw(compFb, finView, {
           lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
           haloMask: glow.mask.color[0].tex, pool: pools.tex, info: litB.color[1].tex, glowH: glow.half.color[0].tex, glowQ: glow.quarter.color[0].tex, atlas: atlas.atlas.tex, palCol: atlas.colorTex.tex,
-          palLab: atlas.labTex.tex, place: placeTex.tex,
+          palLab: atlas.labTex.tex, place: placeTex.tex, pre: pre.color[0].tex, idx: pre.color[1].tex,
         }, {
           outlines: debug.outlines, glow: glowLevels, palette: debug.palette, dither: debug.dither,
           placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,

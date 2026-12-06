@@ -305,80 +305,83 @@ void main() {
 }`;
 
 // Unit cleanup (CR-style R0a 7, R0b 13; CR-perf R0b 1). Runs after the composite on the palette
-// indices it wrote, and only changes unit interior pixels:
+// indices it wrote and writes the final color (a copy of the composite's color), changing only unit
+// interior pixels:
 // - a lone pixel, whose color differs from all 4 neighbours (small faceted parts banded by the
-//   light), takes a neighbour's color: the one two neighbours share, or else the darkest of its own
-//   and its inner neighbours' colors, so two lone pixels side by side never swap;
+//   light), takes a neighbour's color: the one two neighbours share, else the darkest inner
+//   neighbour whose color is shared with one of its own neighbours, else the darkest of its own and
+//   its inner neighbours' colors, so two lone pixels side by side never swap;
 // - a one-pixel dot with outline on all four sides would read as a speck: it joins the outline
 //   (the darkest outline color around it).
 // Outline neighbours (kind 2) are no match. The usual pixel-art cleanup of orphan pixels.
 export const UNIT_CLEAN_FS = `
 in vec2 vUv;
+uniform sampler2D uSrc;
 uniform sampler2D uIdx;
 uniform sampler2D uPalCol;
 uniform highp sampler2D uPalLab;
+uniform int uOn;
 layout(location = 0) out vec4 oCol;
-layout(location = 1) out vec4 oEdge;
-const ivec2 O[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
 ivec2 sz;
 vec4 at(ivec2 q) { return texelFetch(uIdx, clamp(q, ivec2(0), sz), 0); }
+int ik(float v) { return int(v * 255.0 + 0.5); }
+bool innerK(int k) { return k == 1 || k == 3; }
+float labL(int i, int place) { return texelFetch(uPalLab, ivec2(i, place), 0).x; }
+// The neighbour at q (color i) keeps its color: one of its other neighbours (not back toward p)
+// is an inner unit pixel of the same color.
+bool stable(ivec2 q, ivec2 back, int i) {
+  for (int j = 0; j < 4; j++) {
+    ivec2 o = j == 0 ? ivec2(1, 0) : j == 1 ? ivec2(-1, 0) : j == 2 ? ivec2(0, 1) : ivec2(0, -1);
+    if (o == back) continue;
+    vec4 n2 = at(q + o);
+    if (innerK(ik(n2.b)) && ik(n2.r) == i) return true;
+  }
+  return false;
+}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  sz = textureSize(uIdx, 0) - 1;
+  oCol = vec4(texelFetch(uSrc, p, 0).rgb, 1.0);
+  if (uOn == 0) return;
   vec4 v = texelFetch(uIdx, p, 0);
-  // Cheap exit first (most pixels): not a unit interior pixel, or a neighbour has the same color.
-  if (abs(v.b * 255.0 - 1.0) > 0.5) discard;
-  vec4 a = at(p + O[0]), b = at(p + O[1]), c = at(p + O[2]), d = at(p + O[3]);
-  ivec4 nx = ivec4(vec4(a.r, b.r, c.r, d.r) * 255.0 + 0.5);
-  ivec4 nk = ivec4(vec4(a.b, b.b, c.b, d.b) * 255.0 + 0.5);
-  int me = int(v.r * 255.0 + 0.5);
-  bvec4 inner = bvec4(nk.x == 1 || nk.x == 3, nk.y == 1 || nk.y == 3, nk.z == 1 || nk.z == 3, nk.w == 1 || nk.w == 3);
+  if (ik(v.b) != 1) return;                     // not a unit interior pixel (most pixels)
+  sz = textureSize(uIdx, 0) - 1;
+  vec4 a = at(p + ivec2(1, 0)), b = at(p + ivec2(-1, 0)), c = at(p + ivec2(0, 1)), d = at(p + ivec2(0, -1));
+  ivec4 nx = ivec4(ik(a.r), ik(b.r), ik(c.r), ik(d.r));
+  ivec4 nk = ivec4(ik(a.b), ik(b.b), ik(c.b), ik(d.b));
+  int me = ik(v.r);
+  bvec4 inner = bvec4(innerK(nk.x), innerK(nk.y), innerK(nk.z), innerK(nk.w));
   bvec4 same = equal(nx, ivec4(me));
-  if (any(bvec4(inner.x && same.x, inner.y && same.y, inner.z && same.z, inner.w && same.w))) discard;
-  int place = int(v.g * 255.0 + 0.5);
+  if ((inner.x && same.x) || (inner.y && same.y) || (inner.z && same.z) || (inner.w && same.w)) return;
+  int place = ik(v.g);
   int sel = me;
-  vec4 edge = vec4(0.0);
-  bvec4 outl = equal(nk, ivec4(2));
-  if (all(outl)) {
+  if (all(equal(nk, ivec4(2)))) {
     // A one-pixel dot inside the outline joins it (the darkest outline color around it).
     float dl = 9.0;
-    for (int k = 0; k < 4; k++) {
-      float l = texelFetch(uPalLab, ivec2(nx[k], place), 0).x;
-      if (l < dl) { dl = l; sel = nx[k]; }
-    }
-    edge.r = 0.5;
+    for (int k = 0; k < 4; k++) { float l = labL(nx[k], place); if (l < dl) { dl = l; sel = nx[k]; } }
   } else {
-    // The color two inner neighbours share.
     int m = -1;
-    for (int k = 0; k < 4 && m < 0; k++) for (int j = k + 1; j < 4; j++) if (inner[k] && inner[j] && nx[k] == nx[j]) { m = nx[k]; break; }
+    // The color two inner neighbours share.
+    if (inner.x && inner.y && nx.x == nx.y) m = nx.x;
+    else if (inner.x && inner.z && nx.x == nx.z) m = nx.x;
+    else if (inner.x && inner.w && nx.x == nx.w) m = nx.x;
+    else if (inner.y && inner.z && nx.y == nx.z) m = nx.y;
+    else if (inner.y && inner.w && nx.y == nx.w) m = nx.y;
+    else if (inner.z && inner.w && nx.z == nx.w) m = nx.z;
     if (m < 0) {
-      // An inner neighbour that shares its color with one of its own neighbours keeps it, so this
-      // pixel joins it (the darkest such one).
       float sl = 9.0;
-      for (int k = 0; k < 4; k++) if (inner[k]) {
-        bool stable = false;
-        for (int j = 0; j < 4; j++) {
-          if (O[j] == -O[k]) continue;
-          vec4 n2 = at(p + O[k] + O[j]);
-          int k2 = int(n2.b * 255.0 + 0.5);
-          if ((k2 == 1 || k2 == 3) && int(n2.r * 255.0 + 0.5) == nx[k]) stable = true;
-        }
-        float lk = texelFetch(uPalLab, ivec2(nx[k], place), 0).x;
-        if (stable && lk < sl) { sl = lk; m = nx[k]; }
-      }
+      if (inner.x && stable(p + ivec2(1, 0), ivec2(-1, 0), nx.x)) { float l = labL(nx.x, place); if (l < sl) { sl = l; m = nx.x; } }
+      if (inner.y && stable(p + ivec2(-1, 0), ivec2(1, 0), nx.y)) { float l = labL(nx.y, place); if (l < sl) { sl = l; m = nx.y; } }
+      if (inner.z && stable(p + ivec2(0, 1), ivec2(0, -1), nx.z)) { float l = labL(nx.z, place); if (l < sl) { sl = l; m = nx.z; } }
+      if (inner.w && stable(p + ivec2(0, -1), ivec2(0, 1), nx.w)) { float l = labL(nx.w, place); if (l < sl) { sl = l; m = nx.w; } }
     }
     if (m < 0) {
-      // All lone: the darkest of this pixel and its inner neighbours. The same rule on both sides of
-      // a pair of lone pixels gives them one color (no swap).
-      float bl = texelFetch(uPalLab, ivec2(sel, place), 0).x;
+      // All lone: the darkest of this pixel and its inner neighbours (the same rule on both sides of
+      // a pair of lone pixels gives them one color, no swap).
+      float bl = labL(sel, place);
       m = sel;
-      for (int k = 0; k < 4; k++) if (inner[k]) {
-        float lk = texelFetch(uPalLab, ivec2(nx[k], place), 0).x;
-        if (lk < bl) { bl = lk; m = nx[k]; }
-      }
+      for (int k = 0; k < 4; k++) if (inner[k]) { float l = labL(nx[k], place); if (l < bl) { bl = l; m = nx[k]; } }
     }
     sel = m;
   }
   oCol = vec4(texelFetch(uPalCol, ivec2(sel, place), 0).rgb, 1.0);
-  oEdge = edge;
 }`;
