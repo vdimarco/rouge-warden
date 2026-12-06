@@ -27,5 +27,5 @@
 - [x] `node qa/rootfall/rules.test.mjs` and `sim.test.mjs`
 - [x] `qa/rootfall/smoke.e2e.mjs` on desktop and three phone layouts
 - [x] Touch buttons at least 40 px; the portrait HUD keeps the middle of the screen open
-- [ ] Homepage screenshots at 390, 320 and 1280 in the pull request
-- [ ] Archive the change after merge
+- [x] Homepage screenshots at 390, 320 and 1280 in the pull request
+- [x] Archive the change into `openspec/specs/rootfall/`

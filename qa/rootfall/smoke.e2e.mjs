@@ -1,7 +1,7 @@
 // Rootfall in a browser: serve public/ at http://127.0.0.1:8765/ first, then
 //   NODE_PATH=qa/browser/node_modules node qa/rootfall/smoke.e2e.mjs
 // SHOTS=<folder> saves a screenshot of each layout. Covers the title, hero setup, mouse and keyboard play, pause,
-// the shop, touch play at phone sizes, and the end screen (openspec/changes/add-rootfall/specs/rootfall/spec.md).
+// the shop, touch play at phone sizes, and the end screen (openspec/specs/rootfall/spec.md).
 import { createRequire } from "module";
 import path from "path";
 const require = createRequire(import.meta.url);
