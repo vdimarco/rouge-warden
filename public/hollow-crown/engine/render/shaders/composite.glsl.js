@@ -106,13 +106,15 @@ vec3 pick(vec3 c, int place, int ramp, bool wantT) {
   i1 &= 127;
   int i2 = int(v.y);
   if (many == 0 && !wantT) return vec3(float(i1), float(i2), 0.0);
-  if (ramp >= 0 && false) {
-    // Inside one ramp the 2 colors differ mainly in lightness, so the dither weight comes from luma
-    // (no OKLab here: CR-perf R0b 2, the pow calls were most of the pick in software GL).
-    float l = luma(c);
-    float d1 = abs(l - luma(texelFetch(uPalCol, ivec2(i1, place), 0).rgb));
-    float d2 = abs(l - luma(texelFetch(uPalCol, ivec2(i2, place), 0).rgb));
-    if (many == 1 && d2 < d1) return vec3(float(i2), float(i1), d2 / max(d1 + d2, 1e-6)); // a LUT cell on a border
+  if (ramp >= 0) {
+    // Inside one ramp the 2 colors differ mainly in lightness, so the pick and the dither weight use
+    // lightness only: the cube root of linear luminance, about OKLab L, against the palette's L.
+    // One pow instead of a full OKLab conversion (CR-perf R0b 2: the pow calls were most of the pick
+    // in software GL).
+    float lc = pow(max(dot(toLin(c), vec3(0.2126, 0.7152, 0.0722)), 0.0), 1.0 / 3.0);
+    float d1 = abs(lc - texelFetch(uPalLab, ivec2(i1, place), 0).x);
+    float d2 = abs(lc - texelFetch(uPalLab, ivec2(i2, place), 0).x);
+    if (many == 1 && d2 < d1) return vec3(float(i2), float(i1), d2 / max(d1 + d2, 1e-6)); // a LUT border cell
     return vec3(float(i1), float(i2), d1 / max(d1 + d2, 1e-6));
   }
   vec3 L = oklab(c);
