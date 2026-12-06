@@ -22,23 +22,22 @@ def diff(a, b):
     return ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
 
 def find_loop(sm):
-    # Best (i, j) with 8 <= j - i <= 36 frames; skip the first 3 frames (models often start stiff).
-    # Score: closing difference, lightly favouring longer cycles; ignore near-still spans.
-    best = None
+    # Period by autocorrelation: for each lag L (6..36 frames), the mean difference between
+    # frame k and frame k+L over the clip. Take the shortest lag within 15% of the best, so a
+    # double cycle is not picked. Then start where frame i and i+L match best (skip 3 stiff frames).
     n = len(sm)
-    for i in range(min(3, n - 1), n):
-        for j in range(i + 8, min(n, i + 37)):
-            close = diff(sm[i], sm[j])
-            span = max(diff(sm[i], sm[k]) for k in range(i, j, 2))
-            if span < 1.0:
-                continue
-            score = close / span - 0.004 * (j - i)
-            if best is None or score < best[0]:
-                best = (score, i, j)
-    if best is None:
+    lags = {}
+    for L in range(6, min(37, n - 4)):
+        ks = range(min(3, n - L - 1), n - L)
+        lags[L] = sum(diff(sm[k], sm[k + L]) for k in ks) / len(ks)
+    if not lags:
         return 0, n - 1, 0.0
-    # The cycle is i .. j-1 (frame j repeats frame i).
-    return best[1], best[2] - 1, round(best[0], 3)
+    lo = min(lags.values())
+    L = min(l for l, v in lags.items() if v <= lo * 1.15 + 0.05)
+    starts = range(min(3, n - L - 1), n - L)
+    i = min(starts, key=lambda k: diff(sm[k], sm[k + L]))
+    motion = sum(diff(sm[k], sm[k + 1]) for k in range(n - 1)) / max(1, n - 1)
+    return i, i + L - 1, round(lags[L] / max(motion, 1e-6), 3)
 
 def find_once(sm):
     n = len(sm)
