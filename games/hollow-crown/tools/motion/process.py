@@ -53,8 +53,22 @@ def find_once(sm):
 
 def sheet(frames, first, last, out, title):
     sel = frames[first:last + 1]
-    w0, h0 = Image.open(sel[0]).size
-    tw = 180
+    # Crop every tile to the union box of the moving character (background = corner colour).
+    box = None
+    for p in sel:
+        im = Image.open(p).convert('RGB')
+        bg = Image.new('RGB', im.size, im.getpixel((2, 2)))
+        m = ImageChops.difference(im, bg).convert('L').point(lambda v: 255 if v > 28 else 0)
+        bb = m.getbbox()
+        if bb:
+            box = bb if box is None else (min(box[0], bb[0]), min(box[1], bb[1]), max(box[2], bb[2]), max(box[3], bb[3]))
+    W, H = Image.open(sel[0]).size
+    if box is None:
+        box = (0, 0, W, H)
+    pad = 12
+    box = (max(0, box[0] - pad), max(0, box[1] - pad), min(W, box[2] + pad), min(H, box[3] + pad))
+    w0, h0 = box[2] - box[0], box[3] - box[1]
+    tw = 180 if w0 <= h0 else 240
     th = round(h0 * tw / w0)
     cols = min(8, len(sel))
     rows = (len(sel) + cols - 1) // cols
@@ -63,7 +77,7 @@ def sheet(frames, first, last, out, title):
     d = ImageDraw.Draw(can)
     d.text((6, 5), title, fill=(230, 230, 230))
     for k, p in enumerate(sel):
-        im = Image.open(p).convert('RGB').resize((tw, th), Image.LANCZOS)
+        im = Image.open(p).convert('RGB').crop(box).resize((tw, th), Image.LANCZOS)
         x, y = (k % cols) * tw, head + (k // cols) * (th + 16)
         can.paste(im, (x, y))
         d.text((x + 4, y + th + 2), f'#{first + k + 1}', fill=(255, 220, 120))
