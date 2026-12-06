@@ -443,6 +443,8 @@ const PAGES = [
   // Frostwing makes its context on the first tap (here QUICK MATCH, enabled once the models load) and starts its title theme, an <audio> element
   // routed through that context; a hidden page pauses the match, and the game pauses its music and suspends its own context
   { id: "frostwing", path: "/frostwing/", boot: () => !!window.__fw && !document.querySelector("#title").classList.contains("hidden") && !document.querySelector("#playBtn").disabled, start: click("#playBtn"), sound: "ctx", music: true },
+  // Rootfall starts its Web Audio context and the title song on Play
+  { id: "rootfall", path: "/rootfall/", boot: () => { const t = document.querySelector("#title"); return !!t && !t.hidden; }, start: click("#playBtn"), sound: "ctx", music: true },
   { id: "ember-drift", path: "/ember-drift/", boot: () => !!document.querySelector('#panel [data-go="start"]'), start: click('#panel [data-go="start"]'), sound: "ctx" },
   // Ember Tide makes its context on the first tap: Begin campaign sounds a blip, then its opening cutscene plays
   { id: "ember-tide", path: "/ember-tide/", boot: () => !!window.__emberTide && !!document.querySelector(".panel.title .btn.primary"), start: click(".panel.title .btn.primary"), sound: "ctx" },

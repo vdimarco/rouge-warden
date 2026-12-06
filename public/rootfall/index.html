@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="/arcade/quiet.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#2d4a2a">
+  <meta name="description" content="Rootfall: an original 5v5 lane battle. Lead a hero of the Ember Grove or the Tide Grove down three lanes and fell the rival Heartwood. Play with mouse and keyboard, touch or a gamepad.">
+  <title>Rootfall — 5v5 Grove Lane Battle</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232d4a2a'/%3E%3Cpath d='M32 54V30' stroke='%23f4e7c6' stroke-width='6'/%3E%3Ccircle cx='22' cy='24' r='12' fill='%23e8742c'/%3E%3Ccircle cx='42' cy='24' r='12' fill='%232f9fae'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <canvas id="world" aria-label="The battlefield"></canvas>
+
+  <!-- the match HUD -->
+  <div id="hud" hidden>
+    <div id="top">
+      <div id="score"><span class="ember" id="sE">0</span><span id="clock">0:00</span><span class="tide" id="sT">0</span></div>
+    </div>
+    <div id="topBtns">
+        <button id="boardBtn" class="chip" aria-label="Scoreboard" title="Scoreboard (Tab)"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <button id="pauseBtn" class="chip" aria-label="Pause" title="Pause (Esc)"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></svg></button>
+    </div>
+    <div id="feed" aria-live="polite"></div>
+    <div id="toast" aria-live="assertive"></div>
+    <canvas id="mini" aria-label="Minimap"></canvas>
+    <div id="bar">
+      <div id="me">
+        <canvas id="portrait" width="96" height="96"></canvas>
+        <div id="lvl">1</div>
+        <div id="xpRing"></div>
+      </div>
+      <div id="mid">
+        <div id="abs"></div>
+        <div class="meter" id="hpM"><i></i><b>0 / 0</b></div>
+        <div class="meter mana" id="mpM"><i></i><b>0 / 0</b></div>
+      </div>
+      <div id="side">
+        <div id="items"></div>
+        <div id="purse"><span id="gold">0</span>
+          <button id="shopBtn" class="chip wide" title="Shop (B)">Shop</button>
+          <button id="recallBtn" class="chip wide" title="Recall to the fountain (T)">Recall</button>
+        </div>
+      </div>
+    </div>
+    <!-- touch controls -->
+    <div id="stickZone"><div id="stick"><i></i></div></div>
+    <div id="cluster">
+      <button id="atkBtn" aria-label="Attack the nearest enemy">Attack</button>
+    </div>
+    <div id="dead" hidden><b>Fallen</b><span>Back in <em id="respawn">0</em> s</span><small>The shop is open while you wait.</small></div>
+  </div>
+
+  <!-- shop -->
+  <div id="shop" class="panel" hidden role="dialog" aria-label="Shop">
+    <header><h2>Grove Shop</h2><span id="shopGold"></span><button class="chip close" data-close aria-label="Close shop">✕</button></header>
+    <p id="shopNote"></p>
+    <div id="shopGrid" data-cols="4"></div>
+    <h3>Your satchel <small>(pick an item to sell it for half)</small></h3>
+    <div id="shopBag"></div>
+  </div>
+
+  <!-- scoreboard -->
+  <div id="board" class="panel" hidden role="dialog" aria-label="Scoreboard">
+    <header><h2>Scoreboard</h2><button class="chip close" data-close aria-label="Close scoreboard">✕</button></header>
+    <div id="boardBody"></div>
+  </div>
+
+  <!-- screens -->
+  <section id="loading" class="screen">
+    <div class="logo small">Rootfall</div>
+    <div id="loadBar"><i></i></div>
+    <p id="loadText">Planting the groves…</p>
+  </section>
+
+  <section id="title" class="screen" hidden>
+    <div class="logo">Rootfall</div>
+    <p class="tag">Two groves. Three lanes. One Heartwood falls.</p>
+    <div class="menu" data-cols="1">
+      <button id="playBtn" class="big">Play</button>
+      <button id="howBtn">How to play</button>
+      <button data-switch>Other games</button>
+    </div>
+    <p class="hint" id="titleHint">Press Enter, tap, or press A</p>
+  </section>
+
+  <section id="setup" class="screen" hidden>
+    <h2>Choose your hero</h2>
+    <div id="heroes" class="menu grid" data-cols="3"></div>
+    <div id="heroInfo"></div>
+    <div class="row">
+      <div class="seg" role="radiogroup" aria-label="Side"><span>Side</span>
+        <button data-side="0" class="on ember">Ember Grove</button><button data-side="1" class="tide">Tide Grove</button></div>
+      <div class="seg" role="radiogroup" aria-label="Bot difficulty"><span>Bots</span>
+        <button data-diff="easy">Easy</button><button data-diff="normal" class="on">Normal</button><button data-diff="hard">Hard</button></div>
+    </div>
+    <div class="row">
+      <button id="backBtn">Back</button>
+      <button id="startBtn" class="big">Start the match</button>
+    </div>
+  </section>
+
+  <section id="how" class="screen" hidden>
+    <h2>How to play</h2>
+    <div class="howText">
+      <p>Two groves fight across three lanes. Each side has five heroes, creeps that march every 30 seconds, towers on each lane and a <b>Heartwood</b> at home. Fell the other Heartwood to win.</p>
+      <p>Last-hit creeps for gold. Buy items at your fountain. Level your four skills. Towers fall in order: outer, inner, then the two guards, then the Heartwood. The <b>Old Stag</b> in the river gives your side gold and the Stag's Blessing.</p>
+    </div>
+    <div id="controlsHelp" class="controls"></div>
+    <div class="row"><button id="howBack" class="big">Back</button></div>
+  </section>
+
+  <section id="pause" class="screen dim" hidden>
+    <h2>Paused</h2>
+    <div class="menu" data-cols="1">
+      <button id="resumeBtn" class="big">Resume</button>
+      <button id="lockBtn">Camera: locked</button>
+      <button id="controlsBtn">Controls</button>
+      <button data-switch>Other games</button>
+      <button id="quitBtn">Leave the match</button>
+    </div>
+    <div class="sliders">
+      <label>Master <input type="range" min="0" max="1" step="0.05" data-vol="master"></label>
+      <label>Music <input type="range" min="0" max="1" step="0.05" data-vol="music"></label>
+      <label>Effects <input type="range" min="0" max="1" step="0.05" data-vol="sfx"></label>
+    </div>
+    <div id="pauseControls" class="controls" hidden></div>
+  </section>
+
+  <section id="end" class="screen dim" hidden>
+    <div class="logo" id="endTitle">Victory</div>
+    <p class="tag" id="endSub"></p>
+    <div id="endBody"></div>
+    <div class="menu row" data-cols="3">
+      <button id="againBtn" class="big">Play again</button>
+      <button id="heroAgainBtn">Change hero</button>
+      <button id="titleBtn">Title</button>
+    </div>
+  </section>
+
+  <script src="/arcade/switch.js"></script>
+</body>
+</html>
