@@ -115,30 +115,6 @@ export function autoRamps(lab) {
 // colors: hex strings or [r,g,b] 0..1. opts.ramps: [{ name, colors: [hex], water }] or [[hex]];
 // default: DEFAULT_RAMPS for the default palette, autoRamps otherwise.
 // -> { colors, lab, n, cells (base, N^3 * 4), ramps: [{ name, members, water }], home, famCells, water, distTo }
-// The 4 colors of `set` (indices into dist) nearest, in order, into topD and topI; ties keep set
-// order. Returns how many (at most 4).
-function top4(dist, set, len, topD, topI) {
-  let topN = 0;
-  for (let k = 0; k < len; k++) {
-    const i = set[k], d = dist[i];
-    if (topN === 4 && d >= topD[3]) continue;    // the usual case: not among the 4
-    let q = topN;
-    while (q > 0 && topD[q - 1] > d) q--;
-    if (q >= 4) continue;
-    for (let m = topN < 4 ? topN : 3; m > q; m--) { topD[m] = topD[m - 1]; topI[m] = topI[m - 1]; }
-    topD[q] = d; topI[q] = i;
-    if (topN < 4) topN++;
-  }
-  return topN;
-}
-// How many of the top colors the bound lets in (the nearest plus those within 2 * radius of it).
-function inBound(topD, topN, rad) {
-  const lim = topD[0] + 2 * rad + 1e-9;
-  let m = 0;
-  while (m < topN && topD[m] <= lim) m++;
-  return m;
-}
-
 // The cell tables of buildPaletteLUT (a function of its own, so the engine optimizes the loop).
 function fillCells(N, n, labF, home, members, grid) {
   const { G, gridLab, centre, radius } = grid;
@@ -147,10 +123,7 @@ function fillCells(N, n, labF, home, members, grid) {
   // CR-perf R0b 4: typed arrays and no allocation per cell; the 27 points test only the colors the
   // bound lets in (cand), not all colors.
   const dist = new Float64Array(n), cand = new Uint8Array(n);
-  const topD = new Float64Array(4), topI = new Int32Array(4);
 
-  const all = new Uint8Array(n);
-  for (let i = 0; i < n; i++) all[i] = i;
   const cells = new Uint8Array(cellCount * 4), homeCells = new Uint8Array(cellCount);
   const F = members.length;
   const famCells = new Uint8Array(F * cellCount * 2);
@@ -159,18 +132,25 @@ function fillCells(N, n, labF, home, members, grid) {
   for (let c = 0; c < cellCount; c++) {
     const r0 = c % N, g0 = ((c / N) | 0) % N, b0 = (c / (N * N)) | 0;
     const c0 = centre[c * 3], c1 = centre[c * 3 + 1], c2 = centre[c * 3 + 2], rad = radius[c];
-    let dmin = Infinity;
+    // Distances to all colors and the 4 nearest in order (ties keep color order), in locals.
+    let d0 = Infinity, d1 = Infinity, d2 = Infinity, d3 = Infinity, i0 = 0, i1 = 0, i2 = 0, i3 = 0;
     for (let i = 0; i < n; i++) {
       const dl = c0 - labF[i * 3], da = c1 - labF[i * 3 + 1], db = c2 - labF[i * 3 + 2];
       const d = Math.sqrt(dl * dl + da * da + db * db);
       dist[i] = d;
-      if (d < dmin) dmin = d;
+      if (d >= d3) continue;
+      if (d < d1) {
+        d3 = d2; i3 = i2; d2 = d1; i2 = i1;
+        if (d < d0) { d1 = d0; i1 = i0; d0 = d; i0 = i; } else { d1 = d; i1 = i; }
+      } else if (d < d2) { d3 = d2; i3 = i2; d2 = d; i2 = i; } else { d3 = d; i3 = i; }
     }
+    const dmin = d0;
     // Base table: the colors that win at the most of the 27 points come first, then the others the
     // bound lets in (closest to the centre first).
-    const baseN = top4(dist, all, n, topD, topI);
-    const count = inBound(topD, baseN, rad);
-    for (let k = 0; k < baseN; k++) base[k] = topI[k];
+    const baseN = n < 4 ? n : 4;
+    base[0] = i0; base[1] = i1; base[2] = i2; base[3] = i3;
+    const blim = d0 + 2 * rad + 1e-9;
+    const count = 1 + (baseN > 1 && d1 <= blim ? 1 : 0) + (baseN > 2 && d2 <= blim ? 1 : 0) + (baseN > 3 && d3 <= blim ? 1 : 0);
     let nc = 0;
     const lim = dmin + 2 * rad + 1e-9;
     for (let i = 0; i < n; i++) if (dist[i] <= lim) cand[nc++] = i;
