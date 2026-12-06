@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hollow Crown</title>
+<meta name="description" content="Hollow Crown: a pixel-style lane battle for the browser.">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e24; overflow: hidden; overscroll-behavior: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none;
+           image-rendering: pixelated; }
+  .note { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+          color: #f2ead8; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+  .note[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="Hollow Crown game view"></canvas>
+<noscript><div class="note">Hollow Crown needs JavaScript and WebGL2.</div></noscript>
+<div class="note" id="fail" hidden></div>
+<script type="module">
+  const fail = (msg) => { const el = document.getElementById('fail'); el.textContent = msg; el.hidden = false; };
+  const canvas = document.getElementById('game');
+  if (!document.createElement('canvas').getContext('webgl2')) fail('Hollow Crown needs WebGL2, which this browser does not offer.');
+  else import('./game/main.js').then((m) => { m.boot(canvas); canvas.focus(); })
+    .catch((e) => { console.error(e); fail('Hollow Crown could not start: ' + e.message); });
+</script>
+</body>
+</html>

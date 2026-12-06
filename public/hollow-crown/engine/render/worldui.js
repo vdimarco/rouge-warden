@@ -1,0 +1,147 @@
+// World UI drawn at low res so it shares the pixel grid: health bars, mana strips, level numbers
+// and damage numbers in a 3x5 font. Positions are projected on the CPU with the snapped
+// view-projection and rounded to whole texels, so bars move with their units in the low-res image.
+// Bar: { x, y, z, hp 0..1, mana 0..1 (optional), team:'ally'|'enemy'|'self' or color, w (px, default 14), level }
+// Number: { x, y, z, text (string or number), color }
+import { program, track } from '../gl/index.js';
+import { hex } from '../core/color.js';
+import { RECT_VS, RECT_FS } from './shaders/effects.glsl.js';
+import { FRAME_BINDING } from './shaders/common.glsl.js';
+
+export const RECT_FLOATS = 8;
+// BIBLE 10 UI colors.
+const C = {
+  ink: hex('#0b0e24'), empty: hex('#2a2230'), ally: hex('#5fd85f'), enemy: hex('#ff4b4b'), self: hex('#ffe066'),
+  mana: hex('#4a8aff'), text: hex('#f2ead8'),
+};
+// 3x5 glyphs, rows top to bottom, 3 bits each (4 = left).
+export const FONT3X5 = {
+  0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1],
+  5: [7, 4, 7, 1, 7], 6: [7, 4, 7, 5, 7], 7: [7, 1, 2, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7],
+  '+': [0, 2, 7, 2, 0], '-': [0, 0, 7, 0, 0], '!': [2, 2, 2, 0, 2],
+};
+
+// Rect writer state, kept at module level so a frame allocates nothing (CR-perf R0a 3): rects go
+// straight into a Float32Array that grows by doubling; digits are drawn from numbers without
+// String(); projection writes into a reused pair.
+const W = { data: new Float32Array(256 * RECT_FLOATS), n: 0 };
+const P = [0, 0];
+const DIG = new Int8Array(12);
+const RES = { data: W.data, count: 0 };
+const hexCache = new Map();
+const colorOf = (c, fallback) => {
+  if (!c) return fallback;
+  if (typeof c !== 'string') return c;
+  if (C[c]) return C[c];
+  let v = hexCache.get(c);
+  if (!v) { v = hex(c); hexCache.set(c, v); }
+  return v;
+};
+function rect(x, y, w, h, c, a = 1) {
+  if ((W.n + 1) * RECT_FLOATS > W.data.length) {
+    const d = new Float32Array(W.data.length * 2);
+    d.set(W.data);
+    W.data = d;
+  }
+  const o = W.n++ * RECT_FLOATS, D = W.data;
+  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = a;
+}
+
+// Pure: build rects. project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
+// (A project that ignores out and returns a new array also works.)
+// -> { data: Float32Array, count } (one reused object). data is the module's buffer; `out` is accepted for
+// the old signature and ignored.
+export function buildWorldUI(bars, numbers, project, out) {
+  W.n = 0;
+  if (bars) for (let k = 0; k < bars.length; k++) {
+    const b = bars[k];
+    const p = project(b.x, b.y, b.z, P);
+    const w = b.w || 14, h = 2;
+    const x = Math.round(p[0] - w / 2), y = Math.round(p[1]);
+    const col = colorOf(b.team, C.ally);
+    const hasMana = b.mana !== undefined;
+    const fh = h + (hasMana ? 1 : 0);
+    rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
+    rect(x, y, w, h, C.empty);
+    const fill = Math.max(0, Math.min(w, Math.round((b.hp ?? 1) * w)));
+    if (fill) rect(x, y, fill, h, col);
+    if (hasMana) {
+      rect(x, y - 1, w, 1, C.empty);
+      const m = Math.max(0, Math.min(w, Math.round(b.mana * w)));
+      if (m) rect(x, y - 1, m, 1, C.mana);
+    }
+    if (b.level !== undefined) glyphs(b.level, x - 5, y - 1 - (hasMana ? 1 : 0), C.text);
+  }
+  if (numbers) for (let k = 0; k < numbers.length; k++) {
+    const n = numbers[k];
+    const p = project(n.x, n.y, n.z, P);
+    const c = colorOf(n.color, C.text);
+    const len = textLength(n.text);
+    const x = Math.round(p[0] - (len * 4 - 1) / 2), y = Math.round(p[1]);
+    glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
+    glyphs(n.text, x, y, c);
+  }
+  RES.data = W.data; RES.count = W.n;
+  return RES;
+}
+
+// Glyph rows of one character (number 0..9 or a font key).
+function glyph(ch) { return FONT3X5[ch]; }
+function drawGlyph(g, x, y, c) {
+  if (g) for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) {
+    if (g[row] & (4 >> col)) rect(x + col, y + 4 - row, 1, 1, c);
+  }
+}
+// Digits of a whole number into DIG (most significant first), with a leading '-' marker (-1).
+function digits(v) {
+  let n = 0;
+  let a = Math.round(v);
+  const neg = a < 0;
+  if (neg) a = -a;
+  do { DIG[n++] = a % 10; a = Math.floor(a / 10); } while (a > 0 && n < 11);
+  if (neg) DIG[n++] = -1;
+  // reverse
+  for (let i = 0, j = n - 1; i < j; i++, j--) { const t = DIG[i]; DIG[i] = DIG[j]; DIG[j] = t; }
+  return n;
+}
+function textLength(t) { return typeof t === 'number' ? digits(t) : String(t).length; }
+// Draw a string or number; (x, y) is the bottom-left of the glyph box.
+function glyphs(t, x, y, c) {
+  if (typeof t === 'number') {
+    const n = digits(t);
+    for (let i = 0; i < n; i++) drawGlyph(glyph(DIG[i] < 0 ? '-' : DIG[i]), x + i * 4, y, c);
+    return;
+  }
+  const s = typeof t === 'string' ? t : String(t);
+  for (let i = 0; i < s.length; i++) drawGlyph(glyph(s[i]), x + i * 4, y, c);
+}
+
+export function createWorldUIPass(gl) {
+  let prog, vao, buf, cap = 0;
+  return {
+    build() {
+      prog = program(gl, RECT_VS, RECT_FS, { name: 'worldui' });
+      prog.block('Frame', FRAME_BINDING);
+      buf = track(gl, 'buffer', gl.createBuffer());
+      cap = 0;
+      vao = track(gl, 'vao', gl.createVertexArray());
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      for (let k = 0; k < 2; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 4, gl.FLOAT, false, RECT_FLOATS * 4, k * 16); gl.vertexAttribDivisor(k, 1); }
+      gl.bindVertexArray(null);
+    },
+    draw(bars, numbers, project, stats) {
+      if ((!bars || !bars.length) && (!numbers || !numbers.length)) return;
+      const r = buildWorldUI(bars, numbers, project);
+      if (!r.count) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      if (r.data.byteLength > cap) { cap = r.data.byteLength; gl.bufferData(gl.ARRAY_BUFFER, cap, gl.DYNAMIC_DRAW); }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, r.data, 0, r.count * RECT_FLOATS);
+      gl.useProgram(prog.prog);
+      gl.bindVertexArray(vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, r.count);
+      gl.bindVertexArray(null);
+      if (stats) stats.draws++;
+    },
+  };
+}

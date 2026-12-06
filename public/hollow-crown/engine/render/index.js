@@ -1,0 +1,483 @@
+// Hollow Crown renderer (ARCHITECTURE 2.3 and 3). Owns the frame graph:
+//   0 prep (camera snap, instance + bone upload)   2 sun shadow (engine/light, when attached)
+//   3 G-buffer (+ grass)   4 light (engine/light, or the stand-in below)   5 water
+//   6 effects (decals, particles, world UI)   7 glow   8 composite   9 upscale   10 UI (engine/ui)
+// Everything draws into a low-res target (about 240 rows, 1-texel margin) and is upscaled by a
+// whole number with the camera's sub-texel shift (research/rendering.md 2.1, 2.2).
+//
+// engine/light hook (E3): renderer.setLighting(lighting). Per frame the renderer calls
+//   lighting.shadowPass(draw, camera)              before the G-buffer (when shadows are on);
+//                                                  draw(lightViewProj) draws the list depth-only
+//   lighting.lightPass(gbuffer, camera, fog, litA) instead of the stand-in light pass; it writes
+//                                                  lit color and glow seed into litA
+// with gbuffer = { target, albedo, normal, depth, low, frame, frameBinding }: `target` is the lit
+// target (attachment 0 lit RGBA8, attachment 1 glow seed RGBA8); albedo/normal/depth are texture
+// objects ({ tex }); `frame` is the per-frame UBO (bound at frameBinding, layout FRAME_LAYOUT).
+// The shadow pass can draw the scene depth-only with renderer.drawDepth(drawList, viewProj).
+import { createLog } from '../core/log.js';
+import { QUALITY, pickQuality } from '../core/quality.js';
+import { hex } from '../core/color.js';
+import { createGL, program, target, tex2D, dataTexture, ubo, createGpuTimer, drawFullscreen, FULLSCREEN_VS, track } from '../gl/index.js';
+import { lowResSize } from './size.js';
+import { createPixelCamera } from './camera.js';
+import { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
+import { BASICLIGHT_FS } from './shaders/basiclight.glsl.js';
+import { PARTICLE_VS, PARTICLE_FS } from './shaders/effects.glsl.js';
+import { createDrawList } from './draw.js';
+import { uploadMesh, freeMesh, restoreMeshes } from './meshes.js';
+import { createBones } from './bones.js';
+import { createGBufferPass } from './gbuffer.js';
+import { createWaterPass } from './water.js';
+import { createFoliage } from './foliage.js';
+import { createParticles, PARTICLE_FLOATS } from './particles.js';
+import { createDecalPass } from './decals.js';
+import { createWorldUIPass } from './worldui.js';
+import { createGlowPass } from './glow.js';
+import { createCompositePass } from './composite.js';
+import { createUpscalePass, VIEW_MODES } from './upscale.js';
+import { buildPaletteAtlas, DEFAULT_PALETTE, LUT_N } from './palette.js';
+import { createPoolMap } from './poolmap.js';
+
+export { lowResSize } from './size.js';
+export { createPixelCamera } from './camera.js';
+export { createDrawList, writeInstance, INSTANCE_FLOATS, FLAG_UNIT, FLAG_NO_OUTLINE, TERRAIN_ID } from './draw.js';
+export { uploadMesh, freeMesh, packVertices, VERTEX_BYTES } from './meshes.js';
+export { createParticles, PARTICLE_FLOATS } from './particles.js';
+export { buildPaletteLUT, lookupPalette, nearestPalette, buildPaletteAtlas, DEFAULT_PALETTE } from './palette.js';
+export { BONES_PER_ROW } from './bones.js';
+export { GRASS_FLOATS } from './foliage.js';
+export { packDecals } from './decals.js';
+export { buildWorldUI, FONT3X5 } from './worldui.js';
+export { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
+
+const log = createLog('render');
+const MAX_FALLBACK_LIGHTS = 64;
+const PASSES = ['albedo', 'normal', 'id', 'material', 'depth', 'lit', 'glow', 'edges', 'water', 'final'];
+
+// Default mood until setMood (BIBLE 9.1 dusk). sunDir points toward the light.
+const DUSK = {
+  sunDir: [-0.82, 0.26, 0.34], keyColor: '#ff9a5a', keyIntensity: 0.75, sky: '#7b5fa8', ground: '#4a3040',
+  shadowTint: '#2b1f4a', haze: '#c07a8a', isNight: false,
+};
+const rgb = (c) => (typeof c === 'string' ? hex(c) : c || [0, 0, 0]);
+
+export function createRenderer(canvas, opts = {}) {
+  const listeners = [];
+  let lost = false;
+  const glc = createGL(canvas, {
+    attrs: opts.test ? { preserveDrawingBuffer: true } : undefined,
+    onLost: () => { lost = true; },
+    onRestored: () => { lost = false; restoreMeshes(gl); build(); for (const fn of listeners) fn(gl); log.info('rebuilt after context restore'); },
+  });
+  const gl = glc.gl;
+  let qualityName = typeof opts.quality === 'string' && QUALITY[opts.quality] ? opts.quality : pickQuality(gl, glc.caps, opts.quality ? { user: opts.quality } : {});
+  let pixelSize = opts.pixelSize || 'medium';
+
+  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1 };
+  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1 };
+  const stats = { cpuMs: 0, gpuMs: {}, draws: 0, tris: 0, lights: 0, particles: 0 };
+  const timer = createGpuTimer(gl, glc.ext.timer);
+  const gb = createGBufferPass(gl), water = createWaterPass(gl), foliage = createFoliage(gl);
+  const decals = createDecalPass(gl), worldui = createWorldUIPass(gl), glow = createGlowPass(gl);
+  const comp = createCompositePass(gl), up = createUpscalePass(gl), pools = createPoolMap(gl);
+  const bones = createBones(gl);
+  let frame, gbuf, litA, litB, fin, viewT, fxDepth, fxFlat, finView, finClean, lightProg, partProg, partVao = new Map();
+  let lightTex, lightData = new Float32Array(MAX_FALLBACK_LIGHTS * 8);
+  let glowBuilt = false;
+  let palettes = { places: [DEFAULT_PALETTE] }, atlas = null;
+  let placeMap = { w: 128, h: 128, cell: 1, data: new Uint8Array(128 * 128) }, placeTex = null;
+
+  // Frame state.
+  let cam = null, camInfo = null, time = 0, dt = 0, frameStart = 0, drawList = null;
+  let lights = [], fx = null, ui = null, lighting = null, fog = null, mood = DUSK;
+  // engine/light reads light colors as [r, g, b] in 0..1; lights may give '#rrggbb'. The output
+  // objects and their color arrays are reused by slot, so this allocates nothing per frame
+  // (CR-perf R0a 9). Parsed hex colors are cached.
+  const lightOut = [], hexCache = new Map();
+  function lightsRGB() {
+    lightOut.length = lights.length;
+    for (let i = 0; i < lights.length; i++) {
+      const l = lights[i];
+      if (typeof l.color !== 'string') { lightOut[i] = l; continue; }
+      let o = lightOut[i];
+      if (!o || !o._own) o = lightOut[i] = { _own: true, color: [0, 0, 0] };
+      const col = o.color;
+      for (const k in l) if (k !== 'color') o[k] = l[k];
+      let c = hexCache.get(l.color);
+      if (!c) { c = rgb(l.color); hexCache.set(l.color, c); }
+      col[0] = c[0]; col[1] = c[1]; col[2] = c[2];
+    }
+    return lightOut;
+  }
+  // Palette ramp of a light for the pool map: the home ramp of its color (brightest channel at 1) in
+  // the palette of the place under it; -1 for a torch while torches are out (as engine/light).
+  const nc = [0, 0, 0];
+  function lightRamp(l) {
+    if (l.torch && mood.torchesOn === false) return -1;
+    const c = l.color, m = Math.max(c[0], c[1], c[2], 1e-4);
+    const cell = placeMap.cell || 1;
+    const px = Math.min(placeMap.w - 1, Math.max(0, Math.floor(l.x / cell))), pz = Math.min(placeMap.h - 1, Math.max(0, Math.floor(l.z / cell)));
+    const lut = atlas.luts[placeMap.data[pz * placeMap.w + px]] || atlas.luts[0];
+    const N = LUT_N;
+    for (let k = 0; k < 3; k++) nc[k] = Math.min(N - 1, Math.max(0, Math.floor((c[k] / m) * (N - 1) + 0.5)));
+    return lut.homeCells[(nc[2] * N + nc[1]) * N + nc[0]];
+  }
+  // engine/light's shadow pass calls this with its light matrix; it draws the current list depth-only.
+  const drawShadow = (lightViewProj) => gb.drawDepth(drawList || EMPTY, lightViewProj, bones.tex.tex, stats);
+
+  // A framebuffer over existing textures. colors: texture objects; depth: texture object or null.
+  function fbo(colors, depth) {
+    const fb = track(gl, 'framebuffer', gl.createFramebuffer());
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    colors.forEach((c, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, c.tex, 0));
+    if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth.tex, 0);
+    const bufs = colors.map((_, i) => gl.COLOR_ATTACHMENT0 + i);
+    gl.drawBuffers(bufs);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const w = colors[0].w, h = colors[0].h;
+    return { fb, w, h, bufs, bind() { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); } };
+  }
+
+  // Free the old targets before a resize (textures and framebuffers).
+  function freeTargets() {
+    if (!gbuf || gl.isContextLost()) return;
+    for (const t of [gbuf, litA, litB, fin, viewT]) {
+      for (const c of t.color) gl.deleteTexture(c.tex);
+      if (t.depth) gl.deleteTexture(t.depth.tex);
+      gl.deleteFramebuffer(t.fb);
+    }
+    for (const f of [fxDepth, fxFlat, finView, finClean]) gl.deleteFramebuffer(f.fb);
+  }
+
+  function makeTargets() {
+    const [w, h] = size.low;
+    gbuf = target(gl, { w, h, color: ['rgba8', 'rgba8'], depth: 24 });
+    litA = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
+    litB = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
+    // Final: color, edges, palette index (for the unit cleanup pass, which draws through finClean).
+    fin = target(gl, { w, h, color: ['rgba8', 'rgba8', 'rgba8'] });
+    viewT = target(gl, { w, h, color: ['rgba8'] });
+    // Effects also write their cover into litB attachment 1 (water and effects info, b channel).
+    fxDepth = fbo([litB.color[0], litA.color[1], litB.color[1]], gbuf.depth);
+    fxFlat = fbo([litB.color[0], litB.color[1]], null);
+    finView = fbo([fin.color[0]], null);
+    finClean = fbo([fin.color[0], fin.color[1]], null);
+    pools.resize(w, h);
+    if (!glowBuilt) { glow.build(w, h); glowBuilt = true; } else glow.resize(w, h);
+  }
+
+  function makePalette() {
+    atlas = buildPaletteAtlas(gl, palettes.places, { tex2D, dataTexture });
+    placeTex = tex2D(gl, { w: placeMap.w, h: placeMap.h, format: 'r8', data: placeMap.data, filter: 'nearest', wrap: 'clamp' });
+  }
+
+  function build() {
+    glowBuilt = false;
+    gbuf = null;
+    frame = ubo(gl, FRAME_LAYOUT);
+    gb.build(); water.build(); foliage.build(); decals.build(); worldui.build(); comp.build(); up.build(); pools.build();
+    bones.build();
+    lightProg = program(gl, FULLSCREEN_VS, BASICLIGHT_FS, { name: 'basic-light' });
+    lightProg.block('Frame', FRAME_BINDING);
+    partProg = program(gl, PARTICLE_VS, PARTICLE_FS, { name: 'particles' });
+    partProg.block('Frame', FRAME_BINDING);
+    partVao = new Map();
+    lightTex = dataTexture(gl, MAX_FALLBACK_LIGHTS * 2, 1, 'rgba32f', lightData);
+    makePalette();
+    if (size.low[0]) makeTargets();
+  }
+
+  function resize() {
+    const cssW = canvas.clientWidth || canvas.width, cssH = canvas.clientHeight || canvas.height;
+    const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+    const d = glc.resize(cssW, cssH, dpr);
+    const s = lowResSize(d.w, d.h, { pixelSize });
+    size.css[0] = cssW; size.css[1] = cssH; size.device[0] = d.w; size.device[1] = d.h; size.scale = s.scale;
+    size.view[0] = s.view[0]; size.view[1] = s.view[1];
+    if (s.low[0] !== size.low[0] || s.low[1] !== size.low[1] || !gbuf) {
+      size.low[0] = s.low[0]; size.low[1] = s.low[1];
+      freeTargets();
+      makeTargets();
+    }
+    return size;
+  }
+
+  function fillFrame() {
+    const c = camInfo, m = mood;
+    frame.set('uViewProj', c.viewProj);
+    frame.set('uInvViewProj', c.invViewProj);
+    frame.set('uTexelView', c.texelView);
+    frame.set('uLow', [size.low[0], size.low[1], 1 / size.low[0], 1 / size.low[1]]);
+    frame.set('uCam', [c.texel[0], c.texel[1], c.frac[0], c.frac[1]]);
+    frame.set('uCamFwd', [c.forward[0], c.forward[1], c.forward[2], c.texelWorld]);
+    const sd = m.sunDir || DUSK.sunDir, l = Math.hypot(sd[0], sd[1], sd[2]) || 1;
+    frame.set('uSunDir', [sd[0] / l, sd[1] / l, sd[2] / l, m.keyIntensity ?? 1]);
+    const k = rgb(m.keyColor);
+    frame.set('uKey', [k[0], k[1], k[2], m.isNight ? 1 : 0]);
+    for (const [f, n] of [['uSky', 'sky'], ['uGround', 'ground'], ['uShadowTint', 'shadowTint'], ['uHaze', 'haze']]) {
+      const v = rgb(m[n]); frame.set(f, [v[0], v[1], v[2], 1]);
+    }
+    frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, 0]);
+    frame.set('uDepth', [c.near, c.far, Math.sin(c.pitch), Math.cos(c.pitch)]);
+    frame.upload();
+    frame.bind(FRAME_BINDING);
+  }
+
+  function basicLight() {
+    litA.bind();
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    let n = 0;
+    if (debug.lights) {
+      for (const L of lights) {
+        if (n >= MAX_FALLBACK_LIGHTS) break;
+        const o = n * 8, c = rgb(L.color), I = L.intensity ?? 1;
+        lightData[o] = L.x; lightData[o + 1] = L.y; lightData[o + 2] = L.z; lightData[o + 3] = L.radius || 4;
+        lightData[o + 4] = c[0] * I; lightData[o + 5] = c[1] * I; lightData[o + 6] = c[2] * I; lightData[o + 7] = L.steps || 4;
+        n++;
+      }
+      if (n) lightTex.upload(lightData.subarray(0, n * 8), 0, 0, n * 2, 1);
+    }
+    gl.useProgram(lightProg.prog);
+    const u = lightProg.u;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gbuf.color[0].tex); gl.uniform1i(u.uAlb, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gbuf.color[1].tex); gl.uniform1i(u.uNrm, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, gbuf.depth.tex); gl.uniform1i(u.uDepthTex, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, lightTex.tex); gl.uniform1i(u.uLights, 3);
+    gl.uniform1i(u.uLightCount, n);
+    gl.uniform1i(u.uLightsOn, debug.lights ? 1 : 0);
+    drawFullscreen(gl);
+    stats.draws++;
+    stats.lights = n;
+  }
+
+  function drawParticles(list) {
+    gl.useProgram(partProg.prog);
+    for (const ps of list) {
+      const r = ps.upload(gl);
+      if (!r.cut && !r.add) continue;
+      let vao = partVao.get(r.buf);
+      if (!vao) {
+        vao = track(gl, 'vao', gl.createVertexArray());
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, r.buf);
+        for (let k = 0; k < 2; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 4, gl.FLOAT, false, PARTICLE_FLOATS * 4, k * 16); gl.vertexAttribDivisor(k, 1); }
+        gl.bindVertexArray(null);
+        partVao.set(r.buf, vao);
+      }
+      gl.bindVertexArray(vao);
+      if (r.cut) { gl.disable(gl.BLEND); gl.depthMask(true); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, r.cut); stats.draws++; }
+      if (r.add) {
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+        // Skip the cut particles: re-point the attributes past them.
+        gl.bindBuffer(gl.ARRAY_BUFFER, r.buf);
+        for (let k = 0; k < 2; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, PARTICLE_FLOATS * 4, r.cut * PARTICLE_FLOATS * 4 + k * 16);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, r.add);
+        for (let k = 0; k < 2; k++) gl.vertexAttribPointer(k, 4, gl.FLOAT, false, PARTICLE_FLOATS * 4, k * 16);
+        stats.draws++;
+      }
+      stats.particles += r.cut + r.add;
+      gl.bindVertexArray(null);
+    }
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  // World point -> low-res pixel, written into out (no allocation).
+  const projectLow = (x, y, z, out) => {
+    const m = camInfo.viewProj;
+    const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+    out[0] = Math.floor((cx / cw * 0.5 + 0.5) * size.low[0]); out[1] = Math.floor((cy / cw * 0.5 + 0.5) * size.low[1]);
+    return out;
+  };
+
+  function effects() {
+    const f = fx || {};
+    // Decals and world UI blend over the lit image; particles test the scene depth.
+    if (f.decals && f.decals.length) {
+      fxFlat.bind();
+      gl.disable(gl.DEPTH_TEST);
+      // Alpha keeps the destination alpha (the water flag of the info target).
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      decals.draw(f.decals, gbuf.depth, stats);
+      gl.disable(gl.BLEND);
+    }
+    if (f.particles && f.particles.length) {
+      fxDepth.bind();
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+      drawParticles(f.particles);
+      gl.disable(gl.DEPTH_TEST);
+    }
+    if ((f.bars && f.bars.length) || (f.numbers && f.numbers.length)) {
+      fxFlat.bind();
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      worldui.draw(f.bars, f.numbers, projectLow, stats);
+      gl.disable(gl.BLEND);
+    }
+  }
+
+  function passView(name) {
+    const V = VIEW_MODES;
+    const src = {
+      albedo: [gbuf.color[0], V.copy], normal: [gbuf.color[1], V.normal], id: [gbuf.color[1], V.id], material: [gbuf.color[1], V.material],
+      depth: [gbuf.color[0], V.depthGray], lit: [litB.color[0], V.copy], glow: [litA.color[1], V.copy], edges: [fin.color[1], V.copy],
+      water: [litB.color[1], V.copy],
+    }[name];
+    if (!src) return;
+    finView.bind();
+    up.view(src[0].tex, gbuf.depth.tex, src[1]);
+  }
+
+  function readTex(t, att) {
+    const out = new Uint8Array(t.w * t.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0 + att);
+    gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return out;
+  }
+
+  const timed = (name, fn) => { timer.begin(name); fn(); timer.end(name); };
+  const drawUiNow = () => { if (typeof ui === 'function') ui(gl, size); else if (ui.draw) ui.draw(gl, size); };
+
+  const R = {
+    gl, caps: glc.caps, ext: glc.ext, size, debug, timer,
+    get quality() { return qualityName; },
+    get camera() { return camInfo; },
+    get targets() { return { gbuf, litA, litB, final: fin, glowHalf: glow.half, glowQuarter: glow.quarter }; },
+    get frame() { return frame; },
+    get palette() { return atlas; },
+    createCamera: (o) => createPixelCamera(o),
+    createDrawList,
+    createParticles,
+    uploadMesh: (meshData) => uploadMesh(gl, meshData),
+    freeMesh: (id) => freeMesh(gl, id),
+    boneRow: () => bones.boneRow(),
+    writeBones: (row, m) => bones.writeBones(row, m),
+    setGrass: (chunkId, data) => foliage.setGrass(chunkId, data),
+    setTrample: (units) => foliage.setTrample(units),
+    onRestored(fn) { listeners.push(fn); },
+    setLighting(l) { lighting = l; },
+    setFog(f) { fog = f; },
+    setQuality(name) { if (QUALITY[name]) qualityName = name; },
+    setPixelSize(p) { pixelSize = p; resize(); },
+
+    // paletteSet: array of place palettes, or { places: [...], placeMap: { w, h, cell, data } }.
+    setPalette(set) {
+      palettes = Array.isArray(set) ? { places: set } : { places: set.places || [DEFAULT_PALETTE] };
+      if (set.placeMap) placeMap = set.placeMap;
+      if (!lost) makePalette();
+    },
+    setPlaceMap(data, w, h, cell = 1) { placeMap = { data, w, h, cell }; if (!lost) placeTex = tex2D(gl, { w, h, format: 'r8', data, filter: 'nearest', wrap: 'clamp' }); },
+    setMood(m) { mood = { ...DUSK, ...m }; },
+
+    beginFrame(camera, alpha, t) {
+      frameStart = performance.now();
+      if (!size.low[0]) resize();
+      cam = camera;
+      dt = Math.max(0, (t ?? time) - time);
+      time = t ?? time;
+      camInfo = cam.update(size.low[0], size.low[1]);
+      stats.draws = 0; stats.tris = 0; stats.lights = 0; stats.particles = 0;
+      bones.beginFrame();
+      drawList = null; lights = []; fx = null; ui = null;
+      return camInfo;
+    },
+    submit(dl) { drawList = dl; },
+    addLights(list) { lights = lights.length ? lights.concat(list) : list; },
+    drawEffects(fxList) { fx = fxList; },
+    drawUI(batch) { ui = batch; },
+
+    endFrame() {
+      if (lost || gl.isContextLost()) return stats;
+      const q = QUALITY[qualityName];
+      const dl = drawList || EMPTY;
+      fillFrame();
+      bones.upload();
+      gb.upload(dl);
+      if (lighting) {
+        lighting.setLights && lighting.setLights(debug.lights ? lightsRGB() : []);
+        if (debug.shadows && lighting.shadowPass) timed('shadow', () => lighting.shadowPass(drawShadow, camInfo));
+      }
+      timed('gbuffer', () => {
+        gb.draw(gbuf, dl, camInfo.viewProj, bones.tex.tex, stats);
+        foliage.draw(dl.grassChunks, q.grass, debug.wind, stats);
+      });
+      gl.disable(gl.DEPTH_TEST);
+      timed('light', () => {
+        if (lighting && lighting.lightPass) {
+          lighting.lightPass({ albedo: gbuf.color[0], normal: gbuf.color[1], depth: gbuf.depth, w: size.low[0], h: size.low[1] }, camInfo, debug.fog ? fog : null, litA);
+          frame.bind(FRAME_BINDING);
+        } else basicLight();
+      });
+      timed('water', () => water.draw(gb, dl, litA, litB, gbuf.depth, camInfo.viewProj, bones.tex.tex, q.water === 'full', stats));
+      timed('effects', effects);
+      const glowLevels = debug.glow ? q.glow : 0;
+      timed('glow', () => glow.draw(litA.color[1].tex, glowLevels, camInfo.texel, stats));
+      timed('composite', () => {
+        const poolOn = debug.palette && debug.lights && lights.length > 0;
+        if (poolOn) pools.draw(lightsRGB(), lightRamp, stats);
+        comp.draw(fin, finClean, {
+          lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
+          haloMask: glow.mask.color[0].tex, pool: pools.tex, info: litB.color[1].tex, glowH: glow.half.color[0].tex, glowQ: glow.quarter.color[0].tex, atlas: atlas.atlas.tex, palCol: atlas.colorTex.tex,
+          palLab: atlas.labTex.tex, place: placeTex.tex,
+        }, {
+          outlines: debug.outlines, glow: glowLevels, palette: debug.palette, dither: debug.dither,
+          placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,
+        }, stats);
+        if (debug.pass && debug.pass !== 'final') passView(debug.pass);
+      });
+      timed('upscale', () => up.draw(fin.color[0].tex, size.device, size.scale, camInfo.frac, stats));
+      if (ui) timed('ui', drawUiNow);
+      if (lighting && lighting.stats) stats.lights = lighting.stats().lights;
+      if (!opts.test) gbuf.invalidateDepth(); // tests read depth after the frame
+      stats.gpuMs = timer.results();
+      stats.cpuMs = performance.now() - frameStart;
+      return stats;
+    },
+
+    // Depth-only draw of a draw list's solid meshes with another view-projection (shadow maps).
+    // The caller binds its target.
+    drawDepth(dl, viewProj) { gb.drawDepth(dl, viewProj, bones.tex.tex, stats); },
+
+    readLowRes() { return readTex(fin, 0); },
+    readPass(name) {
+      if (name === 'final') return readTex(fin, 0);
+      if (name === 'albedo') return readTex(gbuf, 0);
+      if (name === 'normal' || name === 'id' || name === 'material') return readTex(gbuf, 1);
+      if (name === 'lit') return readTex(litB, 0);
+      if (name === 'glow') return readTex(litA, 1);
+      if (name === 'edges') return readTex(fin, 1);
+      if (name === 'water') return readTex(litB, 1);
+      if (name === 'depth') {
+        // Depth cannot be read directly: pack 24 bits into RGB (r high byte).
+        viewT.bind();
+        up.view(gbuf.color[0].tex, gbuf.depth.tex, VIEW_MODES.depthPacked);
+        return readTex(viewT, 0);
+      }
+      throw new Error('readPass: unknown pass ' + name + ' (' + PASSES.join(', ') + ')');
+    },
+    // flags: { palette, outlines, glow, shadows, lights, fog, dither, pass, wind }
+    setDebug(flags) {
+      for (const k of Object.keys(flags)) if (k in debug) debug[k] = flags[k];
+      if (debug.pass && !PASSES.includes(debug.pass)) { log.warn('unknown pass view ' + debug.pass); debug.pass = null; }
+      return { ...debug };
+    },
+    // Canvas CSS pixel -> low-res view pixel (the space of camera.screenToWorld).
+    screenToLow(cssX, cssY) {
+      const k = size.device[0] / Math.max(1, size.css[0]);
+      const dx = cssX * k, dy = cssY * k;
+      return [dx / size.scale, dy / size.scale + (size.view[1] - size.device[1] / size.scale)];
+    },
+    resize,
+    destroy() { glc.destroyAll(); },
+  };
+  build();
+  resize();
+  log.info(`renderer ${size.device[0]}x${size.device[1]} -> low ${size.low[0]}x${size.low[1]} x${size.scale}, quality ${qualityName}`);
+  return R;
+}
+
+const EMPTY = createDrawList();

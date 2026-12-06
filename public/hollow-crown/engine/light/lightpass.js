@@ -1,0 +1,277 @@
+// Light pass: one full-screen pass on the low-res target. Reads the G-buffer, writes lit color and a glow seed.
+// Model (research/rendering.md 2.4 to 2.6, LOCKED.md "Shading" and "Light"):
+// - Sun: n.l x hard shadow x cloud, mixed with the hemisphere term (n.y), looked up in the material's ramp
+//   row -> 3 bands (4 on shiny materials). Each band has its own ambient (ground, mix, sky), the shadow band
+//   pulls toward the mood's shadow tint and the lit band warms toward the key color (hue moves between bands).
+// - Shiny materials (metal, glass, crystal, water): one hard specular step lifts a pixel into the 4th band.
+// - Point lights from the tile lists: attenuation x a soft n.l, summed, quantized once to the strongest
+//   light's 3 or 4 steps -> stepped pools. A light only ever lifts a pixel.
+// - Mood grade: the unlit value takes the mood ambient's hue (dusk violet, night navy) and night sinks.
+// - Haze as one even veil (no screen-space edge); fog of war in 3 levels with a world-anchored
+//   4 x 4 Bayer dither at the edges (Lucas Pope, Obra Dinn devlog: dither stuck to the world).
+// G-buffer contract (written by engine/render, E2): RT0 RGBA8 = albedo rgb + emissive a;
+// RT1 RGBA8 = octahedral world normal rg + material id b (byte, MATERIALS) + object id a; depth texture.
+import { program, dataTexture, tex2D, FULLSCREEN_VS, drawFullscreen } from '../gl/index.js';
+import { CLOUDS_GLSL } from './clouds.js';
+import { buildRamps, RAMP_W, RAMP_H, MATERIALS } from './ramps.js';
+import { TILE_CAP, TILE_ROW, POOL_DROP, FLOOR_MIN, FLOOR_MAX } from './tiles.js';
+
+// Octahedral normal encoding (Cigolle et al., "A Survey of Efficient Representations for Independent
+// Unit Vectors", JCGT 2014). E2 writes with octEncode; the light pass reads with octDecode.
+export const OCT_GLSL = `
+vec2 octWrap(vec2 v) { return (1.0 - abs(v.yx)) * vec2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0); }
+vec2 octEncode(vec3 n) {
+  n /= (abs(n.x) + abs(n.y) + abs(n.z));
+  vec2 e = n.z >= 0.0 ? n.xy : octWrap(n.xy);
+  return e * 0.5 + 0.5;
+}
+vec3 octDecode(vec2 f) {
+  f = f * 2.0 - 1.0;
+  vec3 n = vec3(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
+  float t = clamp(-n.z, 0.0, 1.0);
+  n.x += n.x >= 0.0 ? -t : t;
+  n.y += n.y >= 0.0 ? -t : t;
+  return normalize(n);
+}`;
+
+// 4 x 4 Bayer threshold, built from bits instead of a 16-entry table (same values as the table
+// 0 8 2 10 / 12 4 14 6 / 3 11 1 9 / 15 7 13 5; a local array was slow in SwiftShader).
+export const BAYER_GLSL = `
+float bayer4(ivec2 q) {
+  int x = q.x & 3, y = q.y & 3, e = x ^ y;
+  int m = ((e & 1) << 3) | ((y & 1) << 2) | (e & 2) | ((y >> 1) & 1);
+  return (float(m) + 0.5) / 16.0;
+}`;
+
+// Floor pools: a ring at level lv adds POOL_BASE + (1 - POOL_BASE) * lv of the light.
+const POOL_BASE = 0.15;
+// Rings on low floors (see the light pass).
+const FLOOR_RINGS = 3;
+
+const FS = `
+uniform sampler2D uAlbedo;
+uniform sampler2D uNormal;
+uniform sampler2D uDepth;
+uniform sampler2D uRamp;
+uniform sampler2D uLights;
+uniform highp usampler2D uTiles;
+uniform sampler2D uFog;
+uniform highp sampler2DShadow uShadow;
+uniform mat4 uInvViewProj;
+uniform mat4 uShadowMat;
+uniform vec3 uSunDir, uKeyColor, uSky, uGround, uShadowTint, uHaze, uViewDir, uInk;
+uniform vec2 uGrade;
+uniform float uKeyI, uAmbK, uPoolK, uHazeAmt, uShadowOn, uShadowTexel, uShadowSize, uShadowDither, uFogOn, uLightsOn;
+uniform vec2 uLow, uFogScale;
+uniform ivec2 uOrigin;
+uniform int uTilesX;
+uniform int uShinyMask;
+
+const float POOL_ALB = 0.25, POOL_FLAT = 0.5, POOL_HUE_L = 0.8, POOL_TINT = 0.5;
+const float FLOOR_RINGS = ${FLOOR_RINGS.toFixed(1)};
+${OCT_GLSL}
+${BAYER_GLSL}
+${CLOUDS_GLSL}
+layout(location = 0) out vec4 oLit;
+layout(location = 1) out vec4 oGlow;
+
+vec3 worldPos(ivec2 p, float d) {
+  vec4 ndc = vec4((vec2(p) + 0.5) / uLow * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+  vec4 w = uInvViewProj * ndc;
+  return w.xyz / w.w;
+}
+
+// Hard sun shadow: 1 compare tap on High, 4 below, then a threshold with at most 1 px of world-anchored dither.
+float sunShadow(vec3 wp, vec3 n, ivec2 q) {
+  vec3 sp = (uShadowMat * vec4(wp + n * uShadowTexel * 1.5, 1.0)).xyz;
+  if (sp.x <= 0.0 || sp.y <= 0.0 || sp.x >= 1.0 || sp.y >= 1.0 || sp.z >= 1.0) return 1.0;
+  float s;
+  if (uShadowSize >= 2048.0) {
+    // High: one tap. The compare sampler filters linearly (a 2 x 2 PCF), and a 2048 map is fine enough
+    // for a hard edge (0 px mixed zone in light.e2e). Smaller maps need the 4 taps to stay within 1 px.
+    s = texture(uShadow, sp);
+  } else {
+    float o = 0.5 / uShadowSize;
+    s = 0.25 * (texture(uShadow, vec3(sp.xy + vec2(-o, -o), sp.z)) + texture(uShadow, vec3(sp.xy + vec2(o, -o), sp.z))
+              + texture(uShadow, vec3(sp.xy + vec2(-o, o), sp.z)) + texture(uShadow, vec3(sp.xy + vec2(o, o), sp.z)));
+  }
+  return s > 0.5 + (bayer4(q) - 0.5) * uShadowDither ? 1.0 : 0.0;
+}
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 alb = texelFetch(uAlbedo, p, 0);
+  float d = texelFetch(uDepth, p, 0).r;
+  if (d >= 1.0) { oLit = vec4(alb.rgb, 1.0); oGlow = vec4(0.0); return; }
+  vec4 nm = texelFetch(uNormal, p, 0);
+  vec3 wp = worldPos(p, d);
+  vec3 n = octDecode(nm.rg);
+  int mat = int(nm.b * 255.0 + 0.5) & 31;
+  ivec2 q = p - uOrigin;
+
+  // Sun through the ramp.
+  float nl = max(dot(n, uSunDir), 0.0);
+  float sh = uShadowOn > 0.5 && nl > 0.0 ? sunShadow(wp, n, q) : 1.0;
+  float cl = cloudMask(wp.xz);
+  float u = clamp(nl * sh * cl * 0.78 + (n.y * 0.5 + 0.5) * 0.22, 0.0, 1.0);
+  vec4 rp = texelFetch(uRamp, ivec2(int(u * 255.0 + 0.5), mat), 0);
+  int band = int(rp.g * 255.0 / 64.0 + 0.5);
+  float level = rp.r;
+  if (((uShinyMask >> mat) & 1) == 1 && sh * cl > 0.5 && nl > 0.0) {
+    vec3 hv = normalize(uSunDir + uViewDir);
+    if (pow(max(dot(n, hv), 0.0), 48.0) > 0.5) { band = 3; level = 1.0; }
+  }
+  vec3 amb = band == 0 ? mix(uGround, uSky, 0.35) : band == 1 ? mix(uGround, uSky, 0.65) : uSky;
+  vec3 c = alb.rgb * (amb * uAmbK + uKeyColor * uKeyI * level);
+  c = mix(c, uShadowTint, rp.b);                                   // shadow bands go cool
+  c = mix(c, c * uKeyColor * 1.15, rp.a);                          // lit bands go warm
+  if (band == 3) c = mix(c, uKeyColor * (0.55 + 0.45 * uKeyI), 0.45); // highlight
+
+  // Mood grade (R0b CR-style 2): the unlit value takes the hue of the mood's ambient (ground bounce
+  // and sky), with its lightness kept, so dusk leans violet and night navy before the palette pick.
+  // Night also sinks a little. Point-lit pixels are set below and keep their light's color.
+  vec3 tint = mix(uGround, uSky, 0.5);
+  c = mix(c, tint * (luma(c) / max(luma(tint), 1e-3)), uGrade.x) * uGrade.y;
+  float sunL = luma(c);
+
+  // Point lights: stepped pools. Two lists per tile (tiles.js): low floors read the floor list and
+  // skip the first POOL_DROP tiles of height (a lamp 1.5 tiles up still puts its brightest ring on the
+  // ground under it); everything else reads the sphere list with a plain 3D distance.
+  // The falloff of every light is summed first and quantized once, to the steps of the strongest
+  // light, so overlapping pools still give 3 or 4 rings (R0b CR-style 7).
+  vec3 pe = vec3(0.0);
+  float pw = 0.0, best = 0.0, pst = 3.0, share = 0.0;
+  bool floorLow = n.y > 0.7 && wp.y >= ${FLOOR_MIN.toFixed(3)} && wp.y <= ${FLOOR_MAX.toFixed(3)};
+  if (uLightsOn > 0.5) {
+    int row = ((p.y >> 4) * uTilesX + (p.x >> 4)) * 2 + (floorLow ? 1 : 0);
+    float drop = floorLow ? ${POOL_DROP.toFixed(3)} : 0.0;
+    uvec4 tq = texelFetch(uTiles, ivec2(0, row), 0);    // count + first 3 slots
+    int cnt = min(int(tq.r), ${TILE_CAP});
+    for (int i = 0; i < cnt; i++) {                    // ends at the list's real count
+      int k = i + 1;
+      if ((k & 3) == 0) tq = texelFetch(uTiles, ivec2(k >> 2, row), 0);
+      int li = int(tq[k & 3]);
+      vec4 a = texelFetch(uLights, ivec2(li * 2, 0), 0);
+      vec3 L = a.xyz - wp;
+      float dy = max(abs(L.y) - drop, 0.0);
+      float d2 = L.x * L.x + L.z * L.z + dy * dy;
+      if (d2 >= a.w * a.w) continue;                 // rejected on squared distance, before any other math
+      vec4 b = texelFetch(uLights, ivec2(li * 2 + 1, 0), 0);
+      float nlp = dot(n, L) * inversesqrt(max(dot(L, L), 1e-8));
+      float x = (1.0 - sqrt(d2) / a.w) * clamp(0.8 + 0.2 * nlp, 0.0, 1.0);
+      pe += b.rgb * x;
+      pw += x;
+      if (x > best) { best = x; pst = b.w; }
+    }
+  }
+  if (pw > 0.0) {
+    // Floors keep at most FLOOR_RINGS rings: a pool there often crosses two materials (grass and road),
+    // and each material shows its own color of the ring it splits, so 3 rings read as 3 or 4 shades.
+    float st = floorLow ? min(pst, FLOOR_RINGS) : pst;
+    float lv = ceil(min(pw, 1.0) * st - 0.001) / st;     // one quantize for the summed light
+    vec3 hue = pe / pw;                                  // light color, mixed where pools meet
+    vec3 lc;
+    if (floorLow || n.y > 0.7) {
+      // Floors: a ring sets the lightness: the unshadowed floor plus a step per ring (as R0a: ring 1
+      // jumps a full ramp step, each next ring about one more), from the albedo's lightness pulled
+      // half way to POOL_ALB and the light's hue at a fixed lightness. The hue is the albedo's leaned
+      // toward the light. So a ring stays one shade with or without a cast shadow under it, where
+      // amber and teal pools mix, and mostly on a patterned floor (R0b CR-style 7, 8).
+      float u0 = clamp(nl * cl * 0.78 + (n.y * 0.5 + 0.5) * 0.22, 0.0, 1.0);
+      vec4 r0 = texelFetch(uRamp, ivec2(int(u0 * 255.0 + 0.5), mat), 0);
+      int b0 = int(r0.g * 255.0 / 64.0 + 0.5);
+      vec3 a0 = (b0 == 0 ? mix(uGround, uSky, 0.35) : b0 == 1 ? mix(uGround, uSky, 0.65) : uSky) * uAmbK + uKeyColor * uKeyI * r0.r;
+      float la = mix(luma(alb.rgb), POOL_ALB, POOL_FLAT);       // the pattern's lightness, half flattened
+      float lt = la * luma(a0) + (la * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * lv) * uPoolK;
+      vec3 h = (alb.rgb / max(luma(alb.rgb), 0.02)) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), POOL_TINT);
+      lc = h * (lt / max(luma(h), 1e-3));
+    } else {
+      // Walls and units: the light picks the mid band, or the lit band at the full ring, of the
+      // material in the light's color, instead of adding a new shade.
+      float plev = lv > 0.99 ? 1.0 : 0.5;
+      vec3 pamb = lv > 0.99 ? uSky : mix(uGround, uSky, 0.65);
+      lc = alb.rgb * (pamb * uAmbK + hue * plev * 0.9);
+    }
+    // A light never darkens: it can only lift the pixel (R0b CR-style 10).
+    float ll = luma(lc);
+    if (ll > sunL) { share = 1.0 - sunL / ll; c = lc; }
+  }
+
+  // Emissive pixels light themselves and seed the glow.
+  float e = alb.a;
+  c = mix(c, alb.rgb, e);
+  oGlow = vec4(alb.rgb * e, 1.0);
+
+  // Haze: one even veil of the mood's haze color over the whole view. The old step over the top 18%
+  // was a screen-space edge and shimmered on its row when the camera moved (R0b CR-style 12).
+  c = mix(c, uHaze, uHazeAmt);
+
+  // Fog of war: visible, explored (darker, desaturated), unknown (near ink).
+  if (uFogOn > 0.5) {
+    vec2 f = texture(uFog, wp.xz * uFogScale).rg;
+    float t = 0.5 + (bayer4(q) - 0.5) * 0.12;
+    if (f.r < t) {
+      float l = dot(c, vec3(0.3, 0.59, 0.11));
+      if (f.g >= t) c = mix(vec3(l), c, 0.35) * 0.5 + uShadowTint * 0.12;
+      else c = uInk + c * 0.06;
+      oGlow = vec4(0.0);
+      share = 0.0;
+    }
+  }
+  // Alpha: 1 - the point-light share of the lit value (1 = no point light). Free for the composite
+  // to pick a light-tinted ramp where a light dominates (CR-style R0b 1, E2).
+  oLit = vec4(clamp(c, 0.0, 1.0), 1.0 - share);
+}`;
+
+const SHINY_MASK = (1 << MATERIALS.metal) | (1 << MATERIALS.glass) | (1 << MATERIALS.crystal) | (1 << MATERIALS.water);
+
+// GPU side of the light pass: program, ramp texture, light and tile data textures.
+export function createLightPass(gl, opts = {}) {
+  const maxLights = opts.maxLights || 256;
+  const prog = program(gl, FULLSCREEN_VS, FS, { name: 'light' });
+  const ramp = tex2D(gl, { w: RAMP_W, h: RAMP_H, format: 'rgba8', data: buildRamps(opts.materials), filter: 'nearest' });
+  const lightTex = dataTexture(gl, maxLights * 2, 1, 'rgba32f');
+  let tileTex = dataTexture(gl, TILE_ROW / 4, 1, 'rgba16ui');
+  const blankFog = tex2D(gl, { w: 1, h: 1, format: 'rg8', data: new Uint8Array([255, 255]) });
+
+  return {
+    prog, ramp, lightTex,
+    get tileTex() { return tileTex; },
+    rebuildRamps(materials) { ramp.upload(buildRamps(materials)); },
+    // tiles: result of the tile builder.
+    uploadLights(tiles) {
+      if (tiles.count) lightTex.upload(tiles.lightData.subarray(0, tiles.count * 8), 0, 0, tiles.count * 2, 1);
+      const rows = tiles.tilesX * tiles.tilesY * 2;   // two lists per tile
+      if (tileTex.h !== rows) tileTex.resize(TILE_ROW / 4, rows);
+      tileTex.upload(tiles.tileData, 0, 0, TILE_ROW / 4, rows);
+    },
+    // u: per-frame values from lighting/index.js. tex: { albedo, normal, depth, shadow, fog }.
+    draw(u, tex) {
+      const U = prog.u;
+      gl.useProgram(prog.prog);
+      tex.albedo.bind(0); tex.normal.bind(1); tex.depth.bind(2); ramp.bind(3); lightTex.bind(4); tileTex.bind(5);
+      (tex.fog || blankFog).bind(6); tex.shadow.bind(7);
+      gl.uniform1i(U.uAlbedo, 0); gl.uniform1i(U.uNormal, 1); gl.uniform1i(U.uDepth, 2); gl.uniform1i(U.uRamp, 3);
+      gl.uniform1i(U.uLights, 4); gl.uniform1i(U.uTiles, 5); gl.uniform1i(U.uFog, 6); gl.uniform1i(U.uShadow, 7);
+      gl.uniformMatrix4fv(U.uInvViewProj, false, u.invViewProj);
+      gl.uniformMatrix4fv(U.uShadowMat, false, u.shadowMat);
+      gl.uniform3fv(U.uSunDir, u.sunDir); gl.uniform3fv(U.uKeyColor, u.keyColor); gl.uniform1f(U.uKeyI, u.keyIntensity);
+      gl.uniform3fv(U.uSky, u.sky); gl.uniform3fv(U.uGround, u.ground); gl.uniform3fv(U.uShadowTint, u.shadowTint);
+      gl.uniform3fv(U.uHaze, u.haze); gl.uniform3fv(U.uViewDir, u.viewDir); gl.uniform3fv(U.uInk, u.ink);
+      gl.uniform2f(U.uGrade, u.grade[0], u.grade[1]);
+      gl.uniform1f(U.uAmbK, u.ambient); gl.uniform1f(U.uPoolK, u.pool); gl.uniform1f(U.uHazeAmt, u.hazeAmount);
+      gl.uniform1f(U.uShadowOn, u.shadowOn); gl.uniform1f(U.uShadowTexel, u.shadowTexel); gl.uniform1f(U.uShadowSize, u.shadowSize);
+      gl.uniform1f(U.uShadowDither, u.shadowDither); gl.uniform1f(U.uFogOn, u.fogOn); gl.uniform1f(U.uLightsOn, u.lightsOn);
+      gl.uniform2f(U.uLow, u.lowW, u.lowH); gl.uniform2f(U.uFogScale, u.fogScale[0], u.fogScale[1]);
+      gl.uniform2i(U.uOrigin, u.origin[0], u.origin[1]);
+      gl.uniform1i(U.uTilesX, u.tilesX); gl.uniform1i(U.uShinyMask, SHINY_MASK);
+      gl.uniform4fv(U.uClouds, u.clouds); gl.uniform1f(U.uCloudDim, u.cloudDim);
+      drawFullscreen(gl);
+    },
+    destroy() {
+      for (const t of [ramp, lightTex, tileTex, blankFog]) gl.deleteTexture(t.tex);
+    },
+  };
+}

@@ -1,0 +1,172 @@
+# Hollow Crown engine API (short form)
+
+The contract is `games/hollow-crown/design/ARCHITECTURE.md`. This file lists what the built code exports, module by module, with the main calls and the extras each package added. `qa/hollow-crown/boot.e2e.mjs` checks it: every `Exports:` line must name exactly the exports of its file, and the `__hc keys:` line must name exactly the keys of `window.__hc`.
+
+Imports are relative (`../engine/core/index.js`). Pure modules (core, mesh, anim CPU parts, nav, level, sim, ai) run in node.
+
+## engine/core/index.js
+
+Exports: `CONFIG`, `QUALITY`, `pickQuality`, `createAutoQuality`, `createLoop`, `createRng`, `prdChance`, `hashSeed`, `v2`, `v3`, `q4`, `m4`, `sinT`, `cosT`, `atan2T`, `clamp`, `lerp`, `smoothstep`, `angleDiff`, `wrapAngle`, `quantize`, `PI`, `TAU`, `createEvents`, `createPool`, `growTyped`, `hex`, `toOklab`, `oklabDist`, `mix`, `createLog`
+
+- `createLoop({ hz, step(tick), render(alpha, frameDt), now, raf, maxSteps })` -> `{ start, stop, stepN(n), setSpeed(k), pause(on), tick, alpha, running, frame, paused, speed, dt }`. Fixed 30 Hz step, frame dt clamped to 0.25 s, at most 4 steps a frame.
+- `createRng(seed).stream(name)` -> `{ next, float, int, range, pick, chance, state, restore }`. Streams `sim`, `ai`, `fx` are independent.
+- `m4` also has `fromRT`, `mulPoint`, `perspective`; `v3.transformQuat`.
+- `pickQuality(gl, caps, { user })`: user > SwiftShader `low` > phone `medium` > `high`.
+- `createLog(tag)` -> `{ debug, info, warn, error, history() }`; `createLog.history()` is the shared ring.
+
+## engine/gl/index.js
+
+Exports: `createGL`, `logCaps`, `LIMIT_RULES`, `program`, `vbo`, `ibo`, `dynamicBuffer`, `vao`, `tex2D`, `tex3D`, `depthTex`, `dataTexture`, `FORMATS`, `target`, `ubo`, `std140`, `createGpuTimer`, `drawFullscreen`, `FULLSCREEN_VS`, `track`, `generation`
+
+- `createGL(canvas, { attrs, onLost, onRestored })` -> `{ gl, caps, ext, resize(cssW, cssH, dpr), destroyAll }`. `caps` holds every `MAX_*`, `renderer`, `vendor`, `version`, `precision`, `extensions` and `has`. DPR is capped at 2.
+- `program(gl, vs, fs, { defines, name })` -> `{ prog, u, block(name, binding) }`. Errors quote the source line.
+- `target(gl, { w, h, color: [formats], depth })` -> `{ fb, color, depth, bind, clear, invalidateDepth, resize }`.
+- `track(gl, kind, obj)` registers GPU objects; `generation(gl)` changes after a context restore.
+
+## engine/render/index.js
+
+Exports: `lowResSize`, `createPixelCamera`, `createDrawList`, `writeInstance`, `INSTANCE_FLOATS`, `FLAG_UNIT`, `FLAG_NO_OUTLINE`, `TERRAIN_ID`, `uploadMesh`, `freeMesh`, `packVertices`, `VERTEX_BYTES`, `createParticles`, `PARTICLE_FLOATS`, `buildPaletteLUT`, `lookupPalette`, `nearestPalette`, `buildPaletteAtlas`, `DEFAULT_PALETTE`, `BONES_PER_ROW`, `GRASS_FLOATS`, `packDecals`, `buildWorldUI`, `FONT3X5`, `FRAME_LAYOUT`, `FRAME_BINDING`, `createRenderer`
+
+- `createRenderer(canvas, { quality, pixelSize, test })` -> renderer with `gl`, `caps`, `size { css, device, low, view, scale }`, `debug`, `quality`, `camera`, `targets`, `palette`.
+- Per frame: `beginFrame(pixelCamera, alpha, time)` -> camera info, `submit(drawList)`, `addLights(list)`, `drawEffects({ particles, decals, bars, numbers })`, `drawUI(fn(gl, size) | { draw })`, `endFrame()` -> `{ cpuMs, gpuMs, draws, tris, lights, particles }`.
+- Setup: `setLighting(lighting)`, `setFog(fog)`, `setMood(moodState)`, `setPalette({ places, placeMap })`, `setPlaceMap`, `setQuality`, `setPixelSize`, `uploadMesh`, `freeMesh`, `boneRow`, `writeBones`, `setGrass`, `setTrample`, `onRestored(fn)`, `resize`, `destroy`.
+- Checks: `readLowRes()`, `readPass(name)` with `albedo`, `normal`, `id`, `material`, `depth`, `lit`, `glow`, `edges`, `water`, `final`; `setDebug({ palette, outlines, glow, shadows, lights, fog, dither, pass, wind })`; `screenToLow(cssX, cssY)`; `drawDepth(drawList, viewProj)`.
+- Draw list: `mesh(id, xform, opts)`, `instanced(id, data, count)`, `skinned(id, boneRow, xform, opts)`, `terrain(chunkId)`, `grass(chunkId)`, `water(id, xform, opts)`, `clear()`. `opts = { id, tint, flash, outline: 'unit'|'none', emissive }`.
+- Pixel camera: `setTarget(x, z, y)`, `setZoom(i)`, `update(lowW, lowH)` -> `{ view, proj, viewProj, invViewProj, texelView, snapped, texel, frac, texelWorld, rect, view2 }`, `screenToWorld(px, py, heightAt)`, `worldToScreen(x, y, z)`.
+- Mesh vertex: 24 bytes; color alpha below 255 is emissive (strength `1 - a / 255`).
+
+## engine/light/index.js
+
+Exports: `createMoods`, `MOOD_TABLE`, `sunDirection`, `buildRamps`, `MATERIALS`, `SHINY`, `RAMP_W`, `RAMP_H`, `createShadow`, `buildTiles`, `createTileBuilder`, `TILE_PX`, `TILE_CAP`, `createLightPass`, `OCT_GLSL`, `BAYER_GLSL`, `flicker`, `pulse`, `lightLevel`, `seedOf`, `createFogTextures`, `createClouds`, `CLOUDS_GLSL`, `CLOUD_DEFAULTS`, `createLighting`
+
+- `createLighting(gl, renderer, { quality })` -> `{ moods, setMood(moodState), setSun, setLights, setTime(s), shadowPass, lightPass, setFog, setQuality, setDebug({ shadows, lights, fog, clouds }), stats(), restore(), destroy(), output }`. Call `restore()` after a context restore.
+- `createMoods().sample(cycleSeconds)` -> `{ name, sunDir, keyColor, keyIntensity, sky, ground, shadowTint, haze, weights, isNight, torchesOn, cloudShadow, nightness }`. Cycle 300 s: dawn 0:15, day 1:00, dusk 2:45, night 4:00.
+- Lights: `{ x, y, z, color, intensity, radius, steps: 3|4, flicker, pulse, seed }`.
+- `createFogTextures(gl, { size, mapW, mapH })` -> `{ update(discs, blockers, dt), textures, mapSize, reset() }`. Discs `{ x, z, r }` in tiles; update at 10 Hz.
+- `MATERIALS`: stone 0, brick 1, clay 2, wood 3, cloth 4, moss 5, foliage 6, metal 7, glass 8, crystal 9, water 10, skin 11, fur 12, lava 13, ground 14.
+
+## engine/mesh/index.js
+
+Exports: `box`, `roundBox`, `cylinder`, `cone`, `sphere`, `capsule`, `torus`, `wedge`, `plane`, `merge`, `transform`, `mirror`, `flatNormals`, `smoothNormals`, `paint`, `setColor`, `setMaterial`, `setBone`, `jitter`, `decimate`, `bounds`, `clone`, `compact`, `weld`, `createBuilder`, `makeMesh`, `toRGBA`, `hash3`, `lathe`, `extrude`, `sweep`, `triangulate`, `inset`, `sdf`, `compileSdf`, `sdfBounds`, `meshSdf`, `createVoxels`, `greedyMesh`, `createNoise`, `buildTerrain`, `heightAt`, `normalAt`, `buildRecipe`, `validateRecipe`, `rigJoints`, `OPS`, `TRI_BUDGET`
+
+- Mesh = `{ positions, normals, colors (RGBA bytes), attrs (material, bone0, bone1, weight1), indices }`. Primitives are centred on the origin.
+- `buildRecipe(recipe, { seed, lod })` -> `{ mesh, parts, sockets, lights, bounds, displayHeight }`; `validateRecipe(recipe)` -> errors.
+- The model viewer (`tools/model.html`) has `window.__model` for its checks.
+
+## engine/anim/index.js
+
+Exports: `loadPoseTables`, `mergeTables`, `EASE`, `ROOT_FIELDS`, `createRig`, `standInLayout`, `quatTo34`, `mul34`, `sampleClip`, `createSample`, `clipTime`, `ease`, `anglesToQuats`, `rootQuat`, `createAnimator`, `autoLegs`, `footStudy`, `twoBone`, `lookAt`, `fabrik`, `turnJoint`, `spring`, `createFootPlanter`, `createChain`, `createRagdoll`, `toWorld`, `toModel`, `footSlide`, `strideClips`, `displayScaleFor`
+
+- `loadPoseTables(json)` handles both rest modes (`sheet`, `bind`). `createRig(unitDef, sockets)`; `createAnimator(rig, clips, { poseHz })` -> `{ play(name, { fade, speed, loop, warpEventTo }), layer, setGroundSpeed, update(dt, world), events(), pose, current, time }`.
+- The animator has a per-leg gait (`gait`) and a per-clip rate cap (`rateCapFor`); the foot planter has a driven mode. The anim viewer (`tools/anim.html`) has `window.__anim`.
+
+## engine/nav/index.js
+
+Exports: `createNavGrid`, `nearestCell`, `needCells`, `CLEAR_CAP`, `DX`, `DY`, `createPathfinder`, `findPath`, `lineOfSight`, `losXZ`, `pull`, `skipAhead`, `buildLaneField`, `sample`, `refresh`, `polylineDistance`, `laneDistanceField`, `NONE`, `TILE`, `visibleCells`
+
+- `createPathfinder(grid)` -> `{ request(from, to, radius), step(budget), result(h), release(h) }`; after `grid.block`, pass each rect of `grid.takeDirty()` to `refresh(field, rect, budget)`.
+
+## engine/level/index.js
+
+Exports: `parseLevel`, `validate`, `instantiate`, `FORMAT`, `VERSION`, `LAYERS`, `rle`, `unrle`, `encodeLevel`, `makeSampleLevel`
+
+- `makeSampleLevel()` gives a small valid level for testbeds.
+
+## engine/sim/index.js
+
+Exports: `createSimContext`, `stepSim`, `spawnUnit`, `addKind`, `queueCommand`, `createWorld`, `MASK`, `FLAG`, `DMG`, `kindOk`, `createHash`, `stepMovement`, `MOVE`, `issue`, `stepOrders`, `command`, `ORDER`, `orderName`, `targetable`, `acquireNearest`, `STATS`, `STAT`, `armorMult`, `setBase`, `getBase`, `recompute`, `stepStats`, `applyStatus`, `dispel`, `stepStatuses`, `hasFlag`, `statusCount`, `statusInfo`, `loadAbilities`, `canCast`, `cast`, `runEffects`, `registerHook`, `scopeFor`, `setAbility`, `setRank`, `cooldownLeft`, `abilityAt`, `rankAt`, `OPS`, `spawnProjectile`, `stepProjectiles`, `PKIND`, `REL`, `queueDamage`, `resolveDamage`, `stepAttacks`, `revive`, `kill`, `DTYPE`, `stepVision`, `canSee`, `visionDiscs`, `seenCell`, `stateHash`, `createReplay`, `playReplay`
+
+- `createSimContext({ level, content, seed, nav, path, flow })`; call `stepSim(ctx)` at 30 Hz. `visionDiscs` feeds `createFogTextures().update`.
+
+## engine/ai/index.js
+
+Exports: `curve`, `createBrain`, `scoreOptions`, `seq`, `sel`, `cond`, `act`, `timer`, `invert`, `tick`, `createInfluence`, `laneAcquire`, `towerAcquire`, `useLaneRules`
+
+## engine/audio/index.js
+
+Exports: `createAudio`, `createVoices`, `spatial`, `MAX_VOICES`, `REPEAT_GUARD`, `bake`, `bakeAll`, `validatePatch`, `patchLength`, `schedulePatch`, `WAVES`, `BUSES`, `SAMPLE_RATE`, `createMusic`, `createSequencer`, `LOOKAHEAD`, `TIMER_MS`, `createAmbience`, `validateBed`
+
+- `createAudio({ seed })` -> `{ unlock, add, load, play(id, { x, z, gain, pitch }), loop, setBus, setListener(x, z, { w, h }), suspend, resume, info(), voices, state, unlocked }`. It unlocks on the first gesture and suspends when the page is hidden.
+
+## engine/input/index.js
+
+Exports: `createInput`, `createActions`, `DEFAULT_KEYMAP`, `KEYS_STORAGE`, `SLOTS`, `CAST_MODES`, `PAN_SPEED`, `EDGE_PX`, `createPicker`, `createTouchControls`, `touchLayout`, `screenDirToWorld`, `createPadControls`, `PAD`, `PAD_DEAD`, `deadzone`
+
+- Per frame: `input.poll()`, then `actions.update({ tick, dt })` (or touch or pad `update`) -> command objects, then `input.consume()`. Commands: `move`, `attack`, `attackMove`, `follow`, `stop`, `hold`, `holdFast`, `cast`, `levelUp`, `item`, and client commands `pan`, `zoom`, `center`, `cameraLock`, `ranges`, `scoreboard`, `shop`, `cancel`, `pause`, `select`.
+- `createPicker(pixelCamera, heightAt, units, { cssPerLow })` -> `{ ground(px, py), unit(px, py) }`.
+
+## engine/ui/index.js
+
+Exports: `createFont`, `fontWords`, `fontNumbers`, `fontTitle`, `titleGlyph`, `GLYPHS_5X7`, `GLYPHS_3X5`, `GLYPHS_7X11`, `createBatch`, `createMaskAtlas`, `rgba`, `SWEEP_STEPS`, `QUAD_BYTES`, `createUI`, `computeLayout`, `readSafeArea`, `LAYOUTS`, `MIN_TOUCH_CSS`, `MIN_TEXT_CSS`, `MAX_DPR`, `drawFrame`, `UI_COLORS`, `createIconAtlas`, `ICON_SIZE`
+
+- `createUI(gl)` -> `{ begin({ layout, input, nav }), panel, label, button, bar, icon, cooldown, tooltip, list, grid, slider, toggle, keyHint, end(), widgets, focus, setFocus, back }`.
+- `computeLayout({ w, h, dpr, safe, scale })` -> `{ name, k, uiW, uiH, safe, anchor(where, w, h, opts), uiLen(css), toUi, toCss, cssRect, inside }`.
+
+## engine/debug/index.js
+
+Exports: `createFrameStats`, `limitsOf`, `limitLines`, `overlayDecals`, `drawPerfHud`, `DEBUG_KEYS`, `createDebug`
+
+- `createDebug({ renderer, lighting })` -> `{ frames, flags, set(flags), toggleKey(code), hud(ui, layout, stats), decals(src), limits(), limitLines() }`.
+- Flags: the renderer's (`palette`, `outlines`, `glow`, `shadows`, `lights`, `fog`, `dither`, `pass`, `wind`), lighting's (`clouds`), overlays (`lightRadii`, `units`, `hash`), `hud`, and `nav`, `flow`, `ai` for later packages.
+- Keys with `?debug` or `?test`: F1 HUD, F2 palette, F3 outlines, F4 glow, F5 next pass view, F6 shadows, F7 fog, F8 light radii, F9 unit rings.
+- `createFrameStats(n)` -> `{ add(ms), median, p95, mean, fps, count, reset }`.
+
+## game/main.js
+
+Exports: `MOOD_TIMES`, `loadAnimTables`, `createEventLog`, `parseOptions`, `boot`
+
+- `boot(canvas, opts)` -> app. URL: `?test`, `?scene=<name>`, `?seed=<n>`, `?quality=high|medium|low`, `?debug`. Screens now: `title` (testbed menu) and `scene`. `opts.animTables` skips the fetch of the pose tables.
+- `app.ready` is a promise: it resolves once the pose tables of the stand-in units are loaded into the view.
+- `loadAnimTables(fetchFn)` -> the merged pose tables (`{ units }`) of the testbed units.
+- `createEventLog(cap)` -> a ring of at most `cap` records: `{ push(e), since(tick), length }`. The app keeps 4096 events, and 4096 commands under `?test` (1 otherwise).
+- After a lost WebGL context comes back, the app rebuilds the UI batch (`ui.batch.rebuild()`) before the next frame.
+
+## game/test.js
+
+Exports: `installTestHooks`
+
+__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`
+
+- `step(n)` advances n ticks and draws one frame. `scene(name)` loads `lane-dusk`, `clash-night`, `day` or `fight`. `start`, `give` and `level` answer `{ ok: false, reason }` until G3, G4 and GI land.
+- `stats()` -> `{ fps, frameMs, median, p95, cpuMs, rendererCpuMs, animMs, rigs, gpuMs, gpuTotal, simMs, draws, tris, lights, particles, units, quality, low, scale }`. `cpuMs` is the CPU time of one render call. Under `?test` the frame clock is driven by checks, so `fps`, `frameMs`, `median` and `p95` are `null`; time frames with `performance.now()` around `step` instead.
+- `project(x, y, z)` -> `[x, y]` pixel of a world point in the low-res buffer (y from the top; `readLowRes` rows are bottom-up).
+- `events(since)` merges the app events with the stand-in world log (`attack` and `hit`, by tick).
+- `anim(id)` -> `{ unit, clip, time, rate, mode, scale, springs, chains, events }` for a world unit, or `null` when it has no rig. `animEvents(since)` -> `[{ tick, id, name, clip, t }]` (clip events such as `hit` or `release`).
+- `commands()` returns the logged commands (at most 4096).
+- `ui()` lists the widgets drawn last frame with css rects; `layout()` gives the UI layout; `report()` sums up the current scene.
+
+## game/view/scene.js
+
+Exports: `createStandinWorld`, `KINDS`, `createSceneView`
+
+- `createSceneView(renderer)` -> `{ load(scene), setWorld(world), setAnimTables(units), setMood(mood), draw(alpha, { decals, lights, dt, tick }), updateFx(dt), fogDiscs(), pickList(), animOf(id), animEvents(since), mesh(name, make), clear(), lights, particles, numbers, stats }`. The world uses sim field names (`f.x`, `f.z`, `f.px`, `f.pz`, `f.yaw`, `f.team`, `f.kind`), so GI can pass the sim world.
+- Each unit with a pose table gets its own animator (`engine/anim` `createAnimator`): idle, a move clip with ground speed, and the attack clip timed so its `hit` or `release` event lands on the sim hit (`warpEventTo`). Springs (`spring`) sway wings, ears and packs and kick on hits; tails and scarves follow `createChain`; the head turns to its target with `lookAt`. The rig is skinned with `renderer.boneRow()` and drawn with `drawList.skinned`.
+- Optional world fields the view reads: `f.atkSeq` (count of attacks started), `f.atkT` (seconds since that start), `f.atkPoint` (hit time in seconds), `f.gen` (slot generation). The stand-in world fills them and logs `attack` and `hit` (`world.log(since)`).
+- Lights in a scene with `torch: true` burn only when the mood has `torchesOn`. `setMood` passes the mood in.
+- `stats` -> `{ units, lights, particles, statics, rigs, animMs }`. `numbers` is the count of damage numbers drawn.
+
+## game/view/camera.js
+
+Exports: `createGameCamera`
+
+- `createGameCamera(pixelCamera, { map, reducedMotion })` -> `{ set, pan, zoomBy, setZoom, follow(fn), setLock, toggleLock, setFollowing, shake(px, seconds), update(dt, rng), info() }`.
+
+## game/view/select.js
+
+Exports: `createSelection`
+
+## game/view/scenes.js
+
+Exports: `SCENES`, `SCENE_NAMES`, `LATER_SCENES`
+
+## game/view/standins.js
+
+Exports: `standHash`, `segDist`, `alongMat`, `mat`, `ground`, `riverBed`, `laneStrip`, `paving`, `waterPlane`, `pine`, `lampPost`, `lampHead`, `watch`, `crownRing`, `ruin`, `rock`, `crystal`, `orb`, `brazier`, `creep`, `caster`, `siege`, `hero`, `bush`, `rigStandin`, `BUILDERS`
+
+- `ground(o)` paints grass (no lane, no tile checks); the river bed comes from `riverBed(d, river, depth)`, a smooth bank. `laneStrip(lane, colors, cut)` lays the lane as flat stones with edge stones on both sides. `crownRing()` is the broken upright arch with violet cracks. `rigStandin(rig, look)` builds one box per bone, skinned to that bone; `alongMat` places a box along a bone.
+
+## game/view/index.js
+
+Exports: `createSceneView`, `createStandinWorld`, `KINDS`, `createGameCamera`, `createSelection`, `SCENES`, `SCENE_NAMES`, `LATER_SCENES`
+
+- The one door into the view for `main.js`, `test.js` and later packages.
