@@ -60,3 +60,6 @@ Game scale: "Edit the first image only slightly. Keep everything else exactly: c
 - Thornback in-game added a small campfire to the camp; it is optional decor.
 - Mirefin: the sheet repeats one pose. Mirefin has no in-game picture yet.
 - In-game pictures are slightly softer than A-01 (the edit model re-encodes the frame).
+
+## Critic pass (2026-12-06)
+Consistency critic (units) checked every file. Passing files are copied to `refs/locked/units/`; see `refs/LOCKED.md` (units). Regenerated passes are saved here as `*-v2.webp` (lampmoth-sheet, mirefin-sheet, veilwood-wave-ingame, lampmoth-ingame, cairnback-ingame). Still failing: kilnguard-sheet, sporecaster-sheet, cindermaw-sheet, cindermaw-ingame.

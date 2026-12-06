@@ -139,3 +139,29 @@ Critic: strict consistency critic for heroes-2, 2026-12-06. Checked against `ref
 
 Not locked (failed after 3 tries): `heroes-2/gorrum-poses.webp` (three moss bushes read as three heads, boxes in the background), `heroes-2/wren-turnaround.webp` (feet show, five shard dots, straight robe instead of a bell), `heroes-2/wren-poses.webp` (feet show). Builders may use them for motion and timing only. For Wren's look follow BIBLE 4.6 and `wren-closeup`: bell robe to the floor, no feet, three shards, two-prong staff with an empty gap.
 Rule kept for all in-game views: the light pool must be a filled stepped pool; the engine draws it, not the ring outlines in these pictures.
+
+## units
+
+Role: consistency critic (units). Date: 2026-12-06. Checked all 17 images in `refs/units/` against `refs/locked/style/`, the rules above and BIBLE 5 and 6. 8 passed as made. 9 failed; each was regenerated with nano-banana/edit (the failing image, locked style images and the group's best passing image as inputs), up to 3 tries. 5 of those then passed. Raw files and scripts (`gen.py`, `r2.py`, `r3.py`, `r3b.py`) are in `refs/_raw/units-critic/` (ignored).
+
+| File (`refs/locked/units/`) | Source | What it locks |
+| --- | --- | --- |
+| `sparkslinger-sheet.webp` | `refs/units/` | Emberhold ranged creep: scarf, cord sling, ember pouch, small hard ember. |
+| `bellows-ram-sheet.webp` | `refs/units/` | Emberhold siege: round clay kiln on four legs, fire mouth, square pixel smoke, hooded stoker behind. View 2 shows the coal shot. |
+| `barkling-sheet.webp` | `refs/units/` | Veilwood melee: mossy stump, bark shield, teal sap cracks. Best sheet for crispness and outline. |
+| `geode-beetle-sheet.webp` | `refs/units/` | Veilwood siege: dark beetle with a teal crystal geode, 4 bands on the crystal. |
+| `thornback-sheet.webp` | `refs/units/` | Small camp: spiny boar, amber quill tips. |
+| `cairnback-sheet.webp` | `refs/units/` | Large camp: mossy stone troll with a stacked cairn, two Pebblings with teal eyes. |
+| `lampmoth-sheet.webp` | raw `lampmoth-sheet-c2-1` | Medium camp: fuzzy grey moth, cream wing spots, banded amber belly, dark outline, no glow haze. |
+| `mirefin-sheet.webp` | raw `mirefin-sheet-c1-0` | River guardian: true front, three-quarter, side and back views; silver eel, hard lantern with a stepped halo. The lantern hangs from the mouth; the BIBLE lure from the head is also fine. |
+| `emberhold-wave-ingame.webp` | `refs/units/` | Emberhold wave at game scale on the locked lane. |
+| `veilwood-wave-ingame.webp` | raw `veilwood-wave-ingame-c1-0` | Veilwood wave at game scale by the Crown ring, with the soft teal haze removed; only a small pool under the beetle. |
+| `thornback-ingame.webp` | `refs/units/` | Thornback pack at game scale (the campfire is optional decor). |
+| `lampmoth-ingame.webp` | raw `lampmoth-ingame-c2-1` | Lampmoth pair at game scale with small dim pools, no painted discs. |
+| `cairnback-ingame.webp` | raw `cairnback-ingame-c3-1` | Cairnback camp at the right scale (about 2 creeps tall). Caveat: the troll is lit too pale for night; the engine lights it with the scene lights. |
+
+Not locked (failed after 3 tries; builders use BIBLE 5 and 6.2 and these notes):
+- `kilnguard-sheet`: the shield emblem keeps reading as a face (two dots over a ring). Body, lantern helmet and fists are right. Draw the emblem as a plain broken ring.
+- `sporecaster-sheet`: the original uses neon magenta spots and soft glowing orbs. Retries fixed the colour (muted lilac, `c2-0`/`c3-0` raw) but added yellow bracket halos around the spore and a cute cream face. Use lilac `#c8b0ff` spots, `#b07aff` spores, a shadowed face.
+- `cindermaw-sheet`: the shard stays in two pieces (or becomes a full loop) in the side views. The single crescent shard in `refs/units/cindermaw-ingame.webp` is the right design.
+- `cindermaw-ingame`: the boss is about 4 hero-heights long, larger than the BIBLE (about 60 px long against a 22 px hero). Retries would not shrink it; enlarged heroes came out with light outlines or duplicated. Use it for the boss design and lair mood only, not scale.
