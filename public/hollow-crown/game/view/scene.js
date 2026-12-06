@@ -24,8 +24,14 @@ function place(x, z, yaw, s, out) {
 
 // ---------- stand-in world (SoA, the field names of engine/sim world) ----------
 // kind: name in KINDS. team 0 Emberhold, 1 Veilwood. Moves by its own velocity (vx, vz tiles/s).
-// Attackers (o.attack = seconds between attacks) start an attack (atkSeq + 1) and land it after
-// o.atkPoint seconds: the world logs { type: 'attack' } and { type: 'hit' } with the tick.
+// Attackers (o.attack = seconds between attacks) face their target (the nearest enemy, `tgt`), start an
+// attack (atkSeq + 1) and land it after o.atkPoint seconds: the world logs { type: 'attack' } and
+// { type: 'hit' } with the tick. Units turn at TURN_RATE toward their velocity or their target, so a
+// turn-around takes a quarter second instead of one tick (R0b CR-motion 1); the view draws yaw
+// interpolated from pyaw. o.home: [x, z] the point a mover bounces around (default the spawn point).
+export const TURN_RATE = (720 * Math.PI) / 180; // rad/s until GI wires the sim's turn rate
+const TAU = Math.PI * 2;
+export const wrapAngle = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
 export function createStandinWorld(cap = 1024) {
   const f = {
     x: new Float32Array(cap), z: new Float32Array(cap), px: new Float32Array(cap), pz: new Float32Array(cap),
@@ -34,13 +40,29 @@ export function createStandinWorld(cap = 1024) {
     kind: new Array(cap).fill(null), home: new Float32Array(cap * 2), range: new Float32Array(cap),
     gen: new Uint32Array(cap), anim: new Array(cap).fill(null), rig: new Uint8Array(cap), light: new Uint8Array(cap),
     atkEvery: new Float32Array(cap), atkPoint: new Float32Array(cap), atkT: new Float32Array(cap), atkSeq: new Uint32Array(cap),
-    atkHit: new Uint8Array(cap),
+    atkHit: new Uint8Array(cap), tgt: new Int32Array(cap).fill(-1),
   };
-  let count = 0, tick = 0, gen = 0;
+  let count = 0, tick = 0, gen = 0, settled = true;
   const LOG = 1024;
   const log = new Array(LOG).fill(null).map(() => ({ tick: -1, type: '', id: -1 }));
   let logHead = 0, logN = 0;
   const note = (type, id) => { const e = log[logHead]; e.tick = tick; e.type = type; e.id = id; logHead = (logHead + 1) % LOG; if (logN < LOG) logN++; };
+  function nearestEnemy(i) {
+    let best = -1, bd = 1e9;
+    for (let k = 0; k < count; k++) {
+      if (!f.alive[k] || f.team[k] === f.team[i]) continue;
+      const dx = f.x[k] - f.x[i], dz = f.z[k] - f.z[i], d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }
+  // Yaw the unit wants: toward its target while attacking, else along its velocity.
+  function wantYaw(i) {
+    const t = f.tgt[i];
+    if (f.atkEvery[i] > 0 && t >= 0 && f.alive[t]) return Math.atan2(f.x[t] - f.x[i], f.z[t] - f.z[i]);
+    if (f.vx[i] || f.vz[i]) return Math.atan2(f.vx[i], f.vz[i]);
+    return f.yaw[i];
+  }
   const w = {
     f, cap,
     get count() { return count; },
@@ -52,36 +74,56 @@ export function createStandinWorld(cap = 1024) {
       if (i === count) count++;
       f.alive[i] = 1; f.kind[i] = kind; f.team[i] = team; f.gen[i] = ++gen;
       f.x[i] = f.px[i] = x; f.z[i] = f.pz[i] = z;
-      f.yaw[i] = f.pyaw[i] = o.yaw ?? (team === 0 ? -Math.PI / 4 : (3 * Math.PI) / 4);
       f.vx[i] = o.vx || 0; f.vz[i] = o.vz || 0;
+      // Movers spawn facing their velocity, others the team's default (R0b CR-motion 1).
+      f.yaw[i] = f.pyaw[i] = o.yaw ?? (f.vx[i] || f.vz[i] ? Math.atan2(f.vx[i], f.vz[i]) : team === 0 ? -Math.PI / 4 : (3 * Math.PI) / 4);
       f.hpMax[i] = o.hpMax || 100; f.hp[i] = o.hp ?? f.hpMax[i];
-      f.home[i * 2] = x; f.home[i * 2 + 1] = z; f.range[i] = o.range || 0;
+      f.home[i * 2] = o.home ? o.home[0] : x; f.home[i * 2 + 1] = o.home ? o.home[1] : z; f.range[i] = o.range || 0;
       f.anim[i] = o.anim || null; f.rig[i] = o.rig === false ? 0 : 1; f.light[i] = o.light === false ? 0 : 1;
-      f.atkEvery[i] = o.attack || 0; f.atkPoint[i] = o.atkPoint || 0.4; f.atkSeq[i] = 0; f.atkHit[i] = 1;
+      f.atkEvery[i] = o.attack || 0; f.atkPoint[i] = o.atkPoint ?? 0.35 * (o.attack || 0); f.atkSeq[i] = 0; f.atkHit[i] = 1;
       f.atkT[i] = o.attackPhase != null ? o.attackPhase : 0;
+      f.tgt[i] = -1;
+      if (f.atkEvery[i] > 0) settled = false;
       return i;
     },
+    // Attackers take their nearest enemy as target and face it (call after the spawns; step calls it
+    // too). No pop: yaw and pyaw are both set.
+    settle() {
+      for (let i = 0; i < count; i++) {
+        if (!f.alive[i] || !(f.atkEvery[i] > 0)) continue;
+        f.tgt[i] = nearestEnemy(i);
+        f.yaw[i] = f.pyaw[i] = wantYaw(i);
+      }
+      settled = true;
+    },
     kill(i) { if (i >= 0 && i < count) f.alive[i] = 0; },
-    clear() { f.alive.fill(0); count = 0; },
-    // One sim tick: move, bounce inside `range` of home (stand-in for lane walking), attack on a timer.
+    clear() { f.alive.fill(0); f.tgt.fill(-1); count = 0; settled = true; },
+    // One sim tick: move, bounce inside `range` of home (stand-in for lane walking), turn at TURN_RATE,
+    // attack on a timer.
     step(dt) {
+      if (!settled) w.settle();
       tick++;
+      const maxTurn = TURN_RATE * dt;
       for (let i = 0; i < count; i++) {
         if (!f.alive[i]) continue;
         f.px[i] = f.x[i]; f.pz[i] = f.z[i]; f.pyaw[i] = f.yaw[i];
         if (f.atkEvery[i] > 0) {
+          if (f.tgt[i] < 0 || !f.alive[f.tgt[i]]) f.tgt[i] = nearestEnemy(i);
           f.atkT[i] += dt;
           if (f.atkT[i] >= f.atkEvery[i]) { f.atkT[i] -= f.atkEvery[i]; f.atkSeq[i]++; f.atkHit[i] = 0; note('attack', i); }
           if (!f.atkHit[i] && f.atkT[i] >= f.atkPoint[i] - 1e-6) { f.atkHit[i] = 1; note('hit', i); }
         }
-        if (!f.vx[i] && !f.vz[i]) continue;
-        f.x[i] += f.vx[i] * dt; f.z[i] += f.vz[i] * dt;
-        const r = f.range[i];
-        if (r > 0) {
-          const dx = f.x[i] - f.home[i * 2], dz = f.z[i] - f.home[i * 2 + 1];
-          if (dx * dx + dz * dz > r * r) { f.vx[i] = -f.vx[i]; f.vz[i] = -f.vz[i]; }
+        if (f.vx[i] || f.vz[i]) {
+          f.x[i] += f.vx[i] * dt; f.z[i] += f.vz[i] * dt;
+          const r = f.range[i];
+          if (r > 0) {
+            const dx = f.x[i] - f.home[i * 2], dz = f.z[i] - f.home[i * 2 + 1];
+            // turn back only when moving away from home, so a unit outside its range walks back in
+            if (dx * dx + dz * dz > r * r && dx * f.vx[i] + dz * f.vz[i] > 0) { f.vx[i] = -f.vx[i]; f.vz[i] = -f.vz[i]; }
+          }
         }
-        f.yaw[i] = Math.atan2(f.vx[i], f.vz[i]);
+        const d = wrapAngle(wantYaw(i) - f.yaw[i]);
+        f.yaw[i] = wrapAngle(f.yaw[i] + (d > maxTurn ? maxTurn : d < -maxTurn ? -maxTurn : d));
       }
     },
     each(fn) { for (let i = 0; i < count; i++) if (f.alive[i]) fn(i); },
