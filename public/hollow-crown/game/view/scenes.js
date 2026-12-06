@@ -36,9 +36,12 @@ const COLORS_DUSK = {
   grass: '#2d5837', lane: '#241c34', laneDark: '#151c33', laneEdge: '#48464c',
   bank: '#48464c', bed: '#352f41',
 };
-// Static ids: ground 1, lane strip 1 (no seam lines), bridge 2, ring 3, Watch 4, props 10 to 39;
-// units use 40 and up.
-const propId = (n) => 10 + (n % 30);
+// Object ids (8 bits): ground 1, lane strip 1 (no seam lines), bridge 2, ring 3, Watch 4, bolts 5 to 7,
+// water 8, crystals 9 and 10; every other static gets its own id from 11 to 139 (R0b CR-style 3: lamps
+// and pines shared ids before, so no edge was drawn between them); units use 140 and up (scene.js).
+// ids() -> a counter that hands out the prop ids in order.
+const PROP_ID0 = 11, PROP_IDS = 129;
+function ids() { let n = 0; return () => PROP_ID0 + (n++ % PROP_IDS); }
 
 // Lamps on both sides of a lane segment every `step` tiles, skipping `skip(x, z)` spots.
 function lampsAlong(lane, step, side, skip, out) {
@@ -53,23 +56,32 @@ function lampsAlong(lane, step, side, skip, out) {
   return out;
 }
 
+// Lane speeds and ranges (BIBLE 5: creeps walk 4.5 tiles/s; heroes 5.2 to 5.8): a mover bounces
+// inside `range` of its home, a walk of 2 x range between turns, which is at least 2 stride cycles of
+// its clip (R0b CR-motion 8).
+const CREEP_SPEED = 4.5, RS2 = Math.SQRT1_2;
+
 function laneDusk(o = {}) {
   const lane = { a: [40, 88], b: [88, 40], w: 3.6 };
   const river = { a: [40, 40], b: [88, 88], w: 4.2 };
-  const r = rng(11);
+  const r = rng(11), pid = ids();
   const statics = [], lights = [], emitters = [];
   statics.push({ mesh: 'ground-a01', make: () => S.ground({ size: 52, div: 104, center: C, river, riverDepth: 2, colors: COLORS_DUSK }), opts: { id: 1 } });
   // The road, cut where the bridge crosses the river (lane length 67.9, bridge 10 long at the middle).
   statics.push({ mesh: 'lane-a01', make: () => S.laneStrip(lane, COLORS_DUSK, [[28.9, 39]]), opts: { id: 1 } });
   // Bridge deck where the lane crosses the river.
   statics.push({ mesh: 'bridge', make: () => S.paving(10, 5, { dark: '#352f41', mid: '#48464c', light: '#5d605c', joint: '#1d1b2a' }), xform: S.mat(64, -0.1, 64, { yaw: D45 }), opts: { id: 2 } });
-  // The Crown ring over the crossing; the lane runs through it.
-  statics.push({ mesh: 'crown-ring', make: S.crownRing, xform: S.mat(64, 0, 64, { yaw: 3 * D45 }), opts: { id: 3 } });
-  // A faint violet pool under the ring, 3 steps (R0a CR-style 11).
-  lights.push({ x: 64, y: 0.8, z: 64, color: '#b07aff', intensity: 1.2, radius: 3.4, steps: 3, pulse: 0.2 });
+  // The Crown ring stands across the river beside the bridge (upstream, behind the road on screen), a
+  // leg on each bank (A-01; R0b CR-style 4). Its plane runs along the lane.
+  const RING = [64 - 3.2 * RS2, 64 - 3.2 * RS2];
+  statics.push({ mesh: 'crown-ring', make: S.crownRing, xform: S.mat(RING[0], 0, RING[1], { yaw: D45 }), opts: { id: 3 } });
+  // A violet pool inside the ring, 3 steps; it reaches the banks under the legs and the bridge edge.
+  lights.push({ x: RING[0], y: 1.6, z: RING[1], color: '#b07aff', intensity: 1.3, radius: 4.6, steps: 3, pulse: 0.2 });
   // The Watch beside the lane, between lane and river (A-01 left). Its lamp sits in the lantern room,
-  // so it lights the ground around the tower, not its own wall (R0a CR-style 8).
+  // so it lights the ground around the tower, not its own wall (R0a CR-style 8). Its windows glow with
+  // the torches only.
   statics.push({ mesh: 'watch', make: S.watch, xform: S.mat(52.5, 0, 69.5), opts: { id: 4 } });
+  statics.push({ mesh: 'watch-windows', make: S.watchWindows, xform: S.mat(52.5, 0, 69.5), opts: { id: 4, outline: 'none' }, torch: 0.95 });
   lights.push({ x: 52.5, y: 4.45, z: 69.5, color: '#ffb347', intensity: 1.4, radius: 4.5, steps: 4, flicker: 0.07, torch: true });
   emitters.push({ spec: SMOKE, rate: 1.5, at: [52.5, 6.6, 69.5], dir: [0, 1, 0] });
   // A Watch beacon above the roof (lit with the torches).
@@ -79,40 +91,56 @@ function laneDusk(o = {}) {
   // Lamps stand just off the road edge, so their pools fall on the road.
   const lamps = lampsAlong(lane, 6, lane.w / 2 + 0.35, onRiver, []);
   lamps.forEach(([x, z], i) => {
-    statics.push({ mesh: 'lamp-post', make: S.lampPost, xform: S.mat(x, 0, z), opts: { id: propId(i) } });
-    statics.push({ mesh: 'lamp-head', make: S.lampHead, xform: S.mat(x, 1.28, z), opts: { id: propId(i), outline: 'none' } });
+    const id = pid();
+    statics.push({ mesh: 'lamp-post', make: S.lampPost, xform: S.mat(x, 0, z), opts: { id } });
+    statics.push({ mesh: 'lamp-head', make: S.lampHead, xform: S.mat(x, 1.28, z), opts: { id, outline: 'none' }, torch: 0.9 });
     lights.push({ x, y: 1.5, z, ...LAMP_LIGHT, seed: i });
     if (i % 4 === 0) emitters.push({ spec: EMBERS, rate: 1.2, at: [x, 1.6, z], torch: true });
   });
-  // Pines, ruins, rocks and bushes off the lane and river.
-  const free = (x, z, pad) => S.segDist(x, z, lane) > lane.w / 2 + pad && S.segDist(x, z, river) > river.w / 2 + pad && Math.hypot(x - 52.5, z - 69.5) > 2.5 && Math.hypot(x - 64, z - 64) > 5;
-  let id = 10;
+  // Pines, ruins, rocks and bushes off the lane, the river and the ring.
+  const ringDist = (x, z) => S.segDist(x, z, { a: [RING[0] - 4.8 * RS2, RING[1] + 4.8 * RS2], b: [RING[0] + 4.8 * RS2, RING[1] - 4.8 * RS2] });
+  const free = (x, z, pad) => S.segDist(x, z, lane) > lane.w / 2 + pad && S.segDist(x, z, river) > river.w / 2 + pad && Math.hypot(x - 52.5, z - 69.5) > 2.5 && Math.hypot(x - 64, z - 64) > 5 && ringDist(x, z) > 1.6;
   for (let n = 0; n < 90; n++) {
     const x = 40 + r() * 48, z = 40 + r() * 48;
     if (!free(x, z, 2.2)) continue;
-    statics.push({ mesh: 'pine' + (n % 3), make: () => S.pine(n % 3), xform: S.mat(x, 0, z, { yaw: r() * 6.28 }), opts: { id: propId(id++) } });
+    statics.push({ mesh: 'pine' + (n % 3), make: () => S.pine(n % 3), xform: S.mat(x, 0, z, { yaw: r() * 6.28 }), opts: { id: pid() } });
   }
   for (let n = 0; n < 14; n++) {
     const x = 42 + r() * 44, z = 42 + r() * 44;
     if (!free(x, z, 1.2)) continue;
     const kind = n % 3 === 0 ? 'ruin' : n % 3 === 1 ? 'rock' : 'bush';
-    statics.push({ mesh: kind + (n % 2), make: () => S[kind](n % 2), xform: S.mat(x, 0, z, { yaw: r() * 6.28 }), opts: { id: propId(id++) } });
+    statics.push({ mesh: kind + (n % 2), make: () => S[kind](n % 2), xform: S.mat(x, 0, z, { yaw: r() * 6.28 }), opts: { id: pid() } });
   }
+  shoreRocks(statics, river, 26, r, pid, (x, z) => Math.hypot(x - 64, z - 64) > 6 && ringDist(x, z) > 1.2);
   // A hanging crystal by a tree on the right (A-01 teal crystal) and fireflies.
   statics.push({ mesh: 'crystal', make: S.crystal, xform: S.mat(73.5, 1.6, 59.5), opts: { id: 9, outline: 'none' } });
   lights.push({ x: 73.5, y: 1.4, z: 59.5, color: '#5ff2e0', intensity: 1.1, radius: 3.4, steps: 3, pulse: 0.1 });
   emitters.push({ spec: MOTES, rate: 2, at: [73.5, 1.2, 59.5] });
   // The water plane covers the whole trough, so the shore is where the sloped bank meets it (foam).
-  const waters = [{ mesh: 'river-a01', make: () => S.waterPlane(Math.hypot(48, 48) + 4, river.w + 3), xform: S.mat(64, -0.25, 64, { yaw: -D45 }), opts: { id: 30 } }];
-  // Animated stand-in creeps walking the lane both ways.
-  const units = [];
-  for (let k = 0; k < 4; k++) units.push(['creep', 0, 55 + k * 0.9 - (k % 2) * 0.6, 73 - k * 0.9 - (k % 2) * 0.6, { vx: 0.7, vz: -0.7, range: 3 }]);
-  for (let k = 0; k < 3; k++) units.push(['caster', 1, 72 - k * 0.9, 56 + k * 0.9 + (k % 2) * 0.6, { vx: -0.6, vz: 0.6, range: 3 }]);
+  const waters = [{ mesh: 'river-a01', make: () => S.waterPlane(Math.hypot(48, 48) + 4, river.w + 4.5), xform: S.mat(64, -0.25, 64, { yaw: -D45 }), opts: { id: 8 } }];
+  // Animated stand-in creeps walking the lane both ways at the creep speed, 3 tiles each way of home.
+  const units = [], v = CREEP_SPEED * RS2;
+  for (let k = 0; k < 4; k++) units.push(['creep', 0, 55 + k * 0.9 - (k % 2) * 0.6, 73 - k * 0.9 - (k % 2) * 0.6, { vx: v, vz: -v, range: 3 }]);
+  for (let k = 0; k < 3; k++) units.push(['caster', 1, 72 - k * 0.9, 56 + k * 0.9 + (k % 2) * 0.6, { vx: -v, vz: v, range: 3 }]);
   return {
     time: o.time ?? 165, camera: [63, 64.5],
     scene: { statics, waters, lights, emitters, vision: [{ x: 52.5, z: 69.5, r: 9 }, { x: 64, z: 64, r: 11 }] },
     units, explored: [{ x: 64, z: 64, r: 18 }],
   };
+}
+
+// Small rocks along both shores at the waterline, so the bank edge is broken like A-01's rock edges
+// (R0b CR-style 6). ok(x, z) skips spots (bridge, ring legs).
+function shoreRocks(statics, river, n, r, pid, ok) {
+  const dx = river.b[0] - river.a[0], dz = river.b[1] - river.a[1], len = Math.hypot(dx, dz);
+  const ux = dx / len, uz = dz / len, px = -uz, pz = ux;
+  for (let k = 0; k < n; k++) {
+    const t = r() * len, side = k % 2 ? 1 : -1, d = river.w * 0.5 + 0.5 + r() * 0.7;
+    const x = river.a[0] + ux * t + px * d * side, z = river.a[1] + uz * t + pz * d * side;
+    if (!ok(x, z)) continue;
+    const s = 0.45 + r() * 0.4;
+    statics.push({ mesh: 'rock' + (k % 2), make: () => S.rock(k % 2), xform: S.mat(x, -0.15, z, { yaw: r() * 6.28, s }), opts: { id: pid() } });
+  }
 }
 
 const COLORS_NIGHT = {
