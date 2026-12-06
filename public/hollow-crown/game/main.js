@@ -18,6 +18,7 @@ import { installTestHooks } from './test.js';
 const log = createLog('main');
 export const MOOD_TIMES = { dawn: 15, day: 60, dusk: 165, night: 240 };
 const MENU = [['lane-dusk', 'LANE AT DUSK'], ['clash-night', 'CLASH AT NIGHT'], ['day', 'LANE BY DAY'], ['fight', 'FIGHT TEST']];
+const MENU_TEXT = MENU.map((m) => m[1]);
 const ANIM_DIR = new URL('./content/anim/', import.meta.url);
 
 // Pose tables for the animated units (engine/anim). Resolves to the merged units, or null on failure
@@ -96,6 +97,7 @@ export function boot(canvas, opts = {}) {
     world.clear();
     view.load(s.scene);
     for (const [kind, team, x, z, u] of s.units) world.spawn(kind, team, x, z, u || {});
+    world.settle(); // attackers face their targets before the first frame
     camera.set(s.camera[0], s.camera[1]);
     st.moodBase = s.time; st.moodFrozen = true;
     st.scene = name;
@@ -150,15 +152,18 @@ export function boot(canvas, opts = {}) {
     const L = st.layout;
     ui.begin({ layout: L, input: frameInput });
     if (st.screen === 'title') {
+      // Title (locked ui-fx/title.webp): the name in the title font with the bevel outline, then one
+      // menu panel with a tan-brass frame and an arrow cursor (R0b CR-style 15). The sigil is G5's.
+      const big = L.uiW >= 200;
       const t = L.anchor('top', 10, 11, { margin: Math.max(4, L.uiLen(24)) });
-      ui.label('HOLLOW CROWN', t.x + 5, t.y, { font: 'title', align: 'center', outline: true, scale: L.uiW >= 200 ? 2 : 1, id: 'title' });
-      ui.label('ENGINE TESTBED', t.x + 5, t.y + (L.uiW >= 200 ? 26 : 14), { align: 'center', color: 'dim', outline: true, id: 'subtitle' });
-      const bh = L.uiLen(44), bw = Math.min(L.safe.w - 8, 96), gap = 2;
-      const box = L.anchor('center', bw, MENU.length * (bh + gap), { dy: L.uiLen(20) });
-      MENU.forEach(([name, text], i) => {
-        if (ui.button('menu-' + name, box.x, box.y + i * (bh + gap), bw, bh, text, { style: i % 2 ? 'veil' : 'ember' })) st.uiClick = name;
-      });
-      if (!ui.focus && !o.test) ui.setFocus('menu-lane-dusk');
+      ui.label('HOLLOW CROWN', t.x + 5, t.y, { font: 'title', align: 'center', bevel: true, scale: big ? 2 : 1, id: 'title' });
+      ui.label('ENGINE TESTBED', t.x + 5, t.y + (big ? 30 : 17), { align: 'center', color: 'dim', outline: true, id: 'subtitle' });
+      const rowH = Math.max(11, L.uiLen(44));
+      const m = ui.menuSize(MENU_TEXT, { rowH });
+      const box = L.anchor('center', m.w, m.h, { dy: L.uiLen(20) });
+      const hit = ui.menu('menu', box.x, box.y, MENU_TEXT, { rowH });
+      if (hit >= 0) st.uiClick = MENU[hit][0];
+      if (!ui.focus && !o.test) ui.setFocus('menu:0');
       const f = L.anchor('bottom', 10, 7, { margin: L.uiLen(10) });
       ui.label('THE MATCH COMES IN A LATER ROUND', f.x + 5, f.y, { align: 'center', color: 'dim', outline: true, id: 'footer' });
     } else {

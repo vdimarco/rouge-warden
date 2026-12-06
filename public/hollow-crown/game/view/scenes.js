@@ -251,6 +251,7 @@ function fight() {
     const kind = hero ? 'hero' : kinds[i % 3];
     const x = 54 + r() * 20, z = 56 + r() * 16;
     // BIBLE speeds; the heroes' range covers 2 strides of their run (Wren's is 5.3 tiles).
+    r(); // (the old speed draw; keeps the scatter of the rest as it was)
     const anim = hero ? HEROES[i % 6] : null, sp = hero ? BIBLE[anim].speed : BIBLE.melee.speed, a = r() * Math.PI * 2;
     units.push([kind, team, x, z, { vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, range: (anim === 'wren' ? 5.4 : 3.8) + r() * 2, rig: hero, light: hero, anim }]);
   }
