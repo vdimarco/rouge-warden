@@ -273,7 +273,7 @@ export function makeTreeSprite(side, v, px) {
 }
 
 // item icons, drawn into a square of size px
-export function drawItemIcon(ctx, id, px) {
+function vecItemIcon(ctx, id, px) {
   ctx.save(); ctx.clearRect(0, 0, px, px); ctx.scale(px / 48, px / 48);
   ctx.fillStyle = "#f4e7c6"; ctx.beginPath(); ctx.roundRect(1, 1, 46, 46, 8); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
   ctx.translate(24, 26);
@@ -296,7 +296,7 @@ export function drawItemIcon(ctx, id, px) {
 }
 
 // ability icons: one glyph per ability, on its hero's color
-export function drawAbilityIcon(ctx, hero, slot, px) {
+function vecAbilityIcon(ctx, hero, slot, px) {
   const ab = hero.abilities[slot];
   ctx.save(); ctx.clearRect(0, 0, px, px); ctx.scale(px / 48, px / 48);
   const bg = ctx.createLinearGradient(0, 0, 0, 48); bg.addColorStop(0, hero.accent); bg.addColorStop(1, hero.color);
@@ -352,53 +352,73 @@ function step(j, dir) {
 const LIGHT = PAL_LAB.map((_, j) => step(j, 1)), SHADE = PAL_LAB.map((_, j) => step(j, -1));
 function dark([r, g, b]) { return 0.3 * r + 0.59 * g + 0.11 * b < 64; }
 // box: wU by hU world units; the foot point (fx, fy) in that box is where the sprite stands
+function cellsFrom(x, w, h, shade = true) {
+  const d = x.getImageData(0, 0, w, h).data, idx = new Int16Array(w * h).fill(-1), cells = new Array(w * h).fill(null), isDark = new Array(w * h).fill(false);
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] >= 150) idx[i] = nearest(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+  // each flat colour region is lit on its own: walk from a cell toward the light (up-left) and away from it
+  // (down-right) while the colour holds; a short walk toward the light gives a light rim, a short walk away
+  // gives a 2-cell form shadow. Regions too thin for both keep their flat colour.
+  const lit = Int16Array.from(idx);
+  const run = (xx, y, dx, dy, j) => { let n = 0; while (n < 4) { xx += dx; y += dy; if (xx < 0 || y < 0 || xx >= w || y >= h || idx[y * w + xx] !== j) break; n++; } return n; };
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const i = y * w + xx, j = idx[i]; if (j < 0 || dark(PAL_RGB[j])) continue;
+    const up = Math.min(run(xx, y, -1, -1, j), Math.max(run(xx, y, -1, 0, j), run(xx, y, 0, -1, j)));
+    const dn = Math.min(run(xx, y, 1, 1, j), Math.max(run(xx, y, 1, 0, j), run(xx, y, 0, 1, j)));
+    if (!shade || up + dn < 3) continue;
+    if (dn <= 1) lit[i] = SHADE[j]; else if (up === 0) lit[i] = LIGHT[j];
+  }
+  // no orphans (pixel-art-studio's rule): a lone pixel with no same-colour neighbour takes its neighbours' colour
+  for (let pass = 0; pass < 2; pass++) for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const i = y * w + xx, j = lit[i]; if (j < 0) continue;
+    const nb = [xx > 0 ? lit[i - 1] : -1, xx < w - 1 ? lit[i + 1] : -1, y > 0 ? lit[i - w] : -1, y < h - 1 ? lit[i + w] : -1];
+    if (nb.includes(j)) continue;
+    const count = new Map(); for (const n of nb) if (n >= 0) count.set(n, (count.get(n) || 0) + 1);
+    let best = -1, bc = 0; for (const [n, c] of count) if (c > bc) { best = n; bc = c; }
+    if (best >= 0 && bc >= 2) lit[i] = best;
+  }
+  for (let i = 0; i < w * h; i++) if (lit[i] >= 0) { cells[i] = PAL_HEX[lit[i]]; isDark[i] = dark(PAL_RGB[lit[i]]); }
+  // the outline: an empty cell next to a filled cell that is not already dark ink
+  const out = cells.slice();
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const i = y * w + xx; if (cells[i]) continue;
+    const nb = [xx > 0 && i - 1, xx < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w];
+    if (nb.some((n) => n !== false && cells[n] && !isDark[n])) out[i] = OUTLINE;
+  }
+  return { w, h, cells: out };
+}
 export function bake(key, wU, hU, fx, fy, draw) {
   return spriteCanvas(key, () => {
     const w = Math.ceil(wU / 2), h = Math.ceil(hU / 2);
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const x = c.getContext("2d"); x.scale(0.5, 0.5);
     BAKING = true; try { draw(x, fx, fy); } finally { BAKING = false; }
-    const d = x.getImageData(0, 0, w, h).data, idx = new Int16Array(w * h).fill(-1), cells = new Array(w * h).fill(null), isDark = new Array(w * h).fill(false);
-    for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] >= 150) idx[i] = nearest(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
-    // each flat colour region is lit on its own: walk from a cell toward the light (up-left) and away from it
-    // (down-right) while the colour holds; a short walk toward the light gives a light rim, a short walk away
-    // gives a 2-cell form shadow. Regions too thin for both keep their flat colour.
-    const lit = Int16Array.from(idx);
-    const run = (xx, y, dx, dy, j) => { let n = 0; while (n < 4) { xx += dx; y += dy; if (xx < 0 || y < 0 || xx >= w || y >= h || idx[y * w + xx] !== j) break; n++; } return n; };
-    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
-      const i = y * w + xx, j = idx[i]; if (j < 0 || dark(PAL_RGB[j])) continue;
-      const up = Math.min(run(xx, y, -1, -1, j), Math.max(run(xx, y, -1, 0, j), run(xx, y, 0, -1, j)));
-      const dn = Math.min(run(xx, y, 1, 1, j), Math.max(run(xx, y, 1, 0, j), run(xx, y, 0, 1, j)));
-      if (up + dn < 3) continue;
-      if (dn <= 1) lit[i] = SHADE[j]; else if (up === 0) lit[i] = LIGHT[j];
-    }
-    // no orphans (pixel-art-studio's rule): a lone pixel with no same-colour neighbour takes its neighbours' colour
-    for (let pass = 0; pass < 2; pass++) for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
-      const i = y * w + xx, j = lit[i]; if (j < 0) continue;
-      const nb = [xx > 0 ? lit[i - 1] : -1, xx < w - 1 ? lit[i + 1] : -1, y > 0 ? lit[i - w] : -1, y < h - 1 ? lit[i + w] : -1];
-      if (nb.includes(j)) continue;
-      const count = new Map(); for (const n of nb) if (n >= 0) count.set(n, (count.get(n) || 0) + 1);
-      let best = -1, bc = 0; for (const [n, c] of count) if (c > bc) { best = n; bc = c; }
-      if (best >= 0 && bc >= 2) lit[i] = best;
-    }
-    for (let i = 0; i < w * h; i++) if (lit[i] >= 0) { cells[i] = PAL_HEX[lit[i]]; isDark[i] = dark(PAL_RGB[lit[i]]); }
-    // the outline: an empty cell next to a filled cell that is not already dark ink
-    const out = cells.slice();
-    for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
-      const i = y * w + xx; if (cells[i]) continue;
-      const nb = [xx > 0 && i - 1, xx < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w];
-      if (nb.some((n) => n !== false && cells[n] && !isDark[n])) out[i] = OUTLINE;
-    }
-    return { w, h, cells: out, footX: fx / 2 };
+    const r = cellsFrom(x, w, h); r.footX = fx / 2; return r;
   });
 }
+// icons: the 48-unit vector icon baked to a g by g grid (no extra light pass: icons are flat badges), drawn at a
+// whole multiple of g so every icon pixel is the same size
+function iconSprite(key, g, draw) {
+  return spriteCanvas(key, () => {
+    const c = document.createElement("canvas"); c.width = g; c.height = g;
+    const x = c.getContext("2d"); x.scale(g / 48, g / 48);
+    BAKING = true; try { draw(x); } finally { BAKING = false; }
+    return cellsFrom(x, g, g, false);
+  });
+}
+function blitIcon(ctx, img, px) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, px, px); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0, px, px); ctx.restore(); }
+const iconGrid = (px) => (px % 4 === 0 && px / 4 <= 28 ? px / 4 : 24);
+export function drawItemIcon(ctx, id, px) { const g = iconGrid(px); blitIcon(ctx, iconSprite(`item|${id}|${g}`, g, (x) => vecItemIcon(x, id, 48)), px); }
+export function drawAbilityIcon(ctx, hero, slot, px) { const g = iconGrid(px); blitIcon(ctx, iconSprite(`ab|${hero.id}|${slot}|${g}`, g, (x) => vecAbilityIcon(x, hero, slot, 48)), px); }
 function blitBaked(ctx, img, x, y, fyU, flip, key) {
   const im = flip ? mirrored(key + "|flip", img) : img;
   blitPixels(ctx, im, x, y, 2, fyU / 2);
 }
 function pixelShadow(ctx, x, y, rw) { const r = ringSprite("rgba(24, 20, 37, 0.28)", rw, Math.max(2, Math.round(rw * 0.4))); blitPixels(ctx, r, x, y, 2, r.height / 2); }
 // soft light stays smooth: it is light on the pixels, not a pixel shape
+let FX = null; // { light, top }: pixel layers from the renderer, each with a context x and mark(x, y, r)
+export function setFxLayers(o) { FX = o; }
 export function glow(ctx, x, y, r, color, alpha) {
+  if (FX) { FX.light.mark(x, y, r); ctx = FX.light.x; }
   ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = alpha;
   const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.restore();
@@ -430,7 +450,7 @@ export function drawTower(ctx, team, x, y, s, o = {}) {
   if (!o.alive) return;
   const t = TEAMS[team], pulse = 0.5 + 0.5 * Math.sin((o.time || 0) * 2 + x);
   glow(ctx, x, y - 124 * s, 34 * s, t.light, 0.55 + 0.3 * pulse);
-  if (o.shielded) { ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 62 * s, 42 * s, 72 * s, 0, 0, TAU); ctx.fillStyle = "rgba(220, 240, 255, 0.22)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255, 255, 255, 0.7)"; ctx.stroke(); ctx.restore(); }
+  if (o.shielded) { if (FX) { FX.top.mark(x, y - 62 * s, 80 * s); ctx = FX.top.x; } ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 62 * s, 42 * s, 72 * s, 0, 0, TAU); ctx.fillStyle = "rgba(220, 240, 255, 0.22)"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "rgba(255, 255, 255, 0.7)"; ctx.stroke(); ctx.restore(); }
 }
 export function drawHeart(ctx, team, x, y, s, o = {}) {
   const key = `heart|${team}|${o.alive ? 1 : 0}|${s}`;

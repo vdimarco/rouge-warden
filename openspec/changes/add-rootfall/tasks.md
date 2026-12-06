@@ -13,6 +13,7 @@
 - [x] Hero pixel sprites by hand in Endesga 32, with idle, walk and attack frames
 - [x] Pixel bake for creeps, beasts, towers, Heartwoods, the fountain, wards and trees
 - [x] Ground snapped to the palette; camera zoom and position snapped to whole device pixels
+- [x] Effects, light, fog, icons, health bars and the river shimmer on the same pixel grid
 - [x] quality_check.py on heroes and props (see design.md for the scores)
 
 ## Arcade

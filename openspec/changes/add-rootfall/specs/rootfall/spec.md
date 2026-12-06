@@ -96,7 +96,7 @@ Rootfall SHALL be drawn in daylight colors, and fog SHALL be a pale veil that le
 
 ### Requirement: The world is pixel art on one grid
 
-Heroes, creeps, beasts, buildings, trees and the ground SHALL be pixel art in the Endesga 32 palette, with one art pixel equal to 2 world units. Sprites SHALL be drawn at a whole number of device pixels per art pixel, without smoothing.
+Heroes, creeps, beasts, buildings, trees, the ground, spell effects, light, fog and icons SHALL be pixel art in the Endesga 32 palette, with one art pixel equal to 2 world units. Sprites SHALL be drawn at a whole number of device pixels per art pixel, without smoothing.
 
 #### Scenario: The player zooms
 
