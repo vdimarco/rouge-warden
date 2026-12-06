@@ -22,3 +22,4 @@ voice/worker/.wrangler/
 # Published trailer media is uploaded to the arcade deployment separately.
 public/gta/*.mp4
 public/gta/*poster*.webp
+games/hollow-crown/refs/_raw/

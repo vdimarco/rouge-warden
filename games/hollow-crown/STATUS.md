@@ -1,0 +1,23 @@
+# Hollow Crown: global status
+
+An original pixel-style lane battle (MOBA) for the browser. WebGL2, no external libraries.
+Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `games/hollow-crown/`.
+
+## Rules for every agent
+- Read this file and `log/HISTORY.md` before you start. Append to both when you finish.
+- The game is original. No names, heroes, items, maps or art from any existing game.
+- The user's two references (a concept video and `PIXELGAME.jpg`) were not attached to the session. Locked references in `refs/LOCKED.md` stand in for them.
+- Everything is drawn as pixels by the engine (low-res render, lit, outlined). No fixed sprite sheets.
+- Revert a change that makes the game worse. Record the revert in the history.
+
+## Phases
+| Phase | State |
+| --- | --- |
+| 1 Research | running (workflow wf_1e48be54-6d6) |
+| 2 Bible and locked references | running (same workflow) |
+| 3 Engine | not started |
+| 4 Game build rounds | not started |
+| 5 Arcade machine, QA, PR | not started |
+
+## Open issues
+(none yet)
