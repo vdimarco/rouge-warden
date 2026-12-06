@@ -115,6 +115,29 @@ export function autoRamps(lab) {
 // colors: hex strings or [r,g,b] 0..1. opts.ramps: [{ name, colors: [hex], water }] or [[hex]];
 // default: DEFAULT_RAMPS for the default palette, autoRamps otherwise.
 // -> { colors, lab, n, cells (base, N^3 * 4), ramps: [{ name, members, water }], home, famCells, water, distTo }
+// The 4 colors of `set` (indices into dist) nearest, in order, into topD and topI; ties keep set
+// order. Returns how many (at most 4).
+function top4(dist, set, len, topD, topI) {
+  let topN = 0;
+  for (let k = 0; k < len; k++) {
+    const i = set[k], d = dist[i];
+    let q = topN;
+    while (q > 0 && topD[q - 1] > d) q--;
+    if (q >= 4) continue;
+    for (let m = topN < 4 ? topN : 3; m > q; m--) { topD[m] = topD[m - 1]; topI[m] = topI[m - 1]; }
+    topD[q] = d; topI[q] = i;
+    if (topN < 4) topN++;
+  }
+  return topN;
+}
+// How many of the top colors the bound lets in (the nearest plus those within 2 * radius of it).
+function inBound(topD, topN, rad) {
+  const lim = topD[0] + 2 * rad + 1e-9;
+  let m = 0;
+  while (m < topN && topD[m] <= lim) m++;
+  return m;
+}
+
 // Palette-free grid data for buildPaletteLUT, built once per N (CR-perf R0b 4). Same math as
 // core/color.js toOklab, with the sRGB to linear step taken from a table of the G grid values.
 const gridCache = new Map();
@@ -220,22 +243,6 @@ export function buildPaletteLUT(colors, opts = {}) {
   // bound lets in (cand), not all colors.
   const dist = new Float64Array(n), cand = new Uint8Array(n);
   const topD = new Float64Array(4), topI = new Int32Array(4);
-  let topN = 0;
-  // The 4 colors of `set` (indices into dist) nearest to the centre, in order; ties keep set order.
-  function top4(set, len) {
-    topN = 0;
-    for (let k = 0; k < len; k++) {
-      const i = set[k], d = dist[i];
-      let q = topN;
-      while (q > 0 && topD[q - 1] > d) q--;
-      if (q >= 4) continue;
-      for (let m = Math.min(topN, 3); m > q; m--) { topD[m] = topD[m - 1]; topI[m] = topI[m - 1]; }
-      topD[q] = d; topI[q] = i;
-      if (topN < 4) topN++;
-    }
-  }
-  // How many of the top colors the bound lets in (at least 1).
-  const inBound = (rad) => { const lim = topD[0] + 2 * rad + 1e-9; let m = 0; while (m < topN && topD[m] <= lim) m++; return m; };
 
   const all = new Uint8Array(n);
   for (let i = 0; i < n; i++) all[i] = i;
@@ -257,8 +264,8 @@ export function buildPaletteLUT(colors, opts = {}) {
     }
     // Base table: the colors that win at the most of the 27 points come first, then the others the
     // bound lets in (closest to the centre first).
-    top4(all, n);
-    const count = inBound(rad), baseN = topN;
+    const baseN = top4(dist, all, n, topD, topI);
+    const count = inBound(topD, baseN, rad);
     for (let k = 0; k < baseN; k++) base[k] = topI[k];
     let nc = 0;
     const lim = dmin + 2 * rad + 1e-9;
@@ -305,10 +312,10 @@ export function buildPaletteLUT(colors, opts = {}) {
     // Ramp tables: the 2 nearest members, flagged when the bound lets in more than one.
     for (let f = 0; f < F; f++) {
       const set = members[f];
-      top4(set, set.length);
+      const tn = top4(dist, set, set.length, topD, topI);
       const o = (f * cellCount + c) * 2;
-      famCells[o] = topI[0] | (inBound(rad) > 1 ? 128 : 0);
-      famCells[o + 1] = topI[Math.min(1, topN - 1)];
+      famCells[o] = topI[0] | (inBound(topD, tn, rad) > 1 ? 128 : 0);
+      famCells[o + 1] = topI[Math.min(1, tn - 1)];
     }
   }
   return {
