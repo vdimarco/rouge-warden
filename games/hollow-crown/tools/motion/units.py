@@ -109,12 +109,12 @@ def pick(files, act):
     # One-shots: from the first frame that moves to the frame after which nothing moves.
     f = [small(p) for p in files]; n = len(f)
     if act in LOOPS:
-        best = None
-        for i in range(0, max(1, n - 8)):
-            for j in range(i + 8, min(n, i + 25)):
-                s = float(np.abs(f[i] - f[j]).mean()) + 0.02 * (24 - (j - i))
-                if best is None or s < best[0]: best = (s, i, j)
-        return best[1], best[2] - 1
+        # Every span's end-to-start error; keep the shortest span whose error is near the best one.
+        sp = [(float(np.abs(f[i] - f[j]).mean()), j - i, i, j) for i in range(0, max(1, n - 8)) for j in range(i + 8, min(n, i + 25))]
+        lo = min(s[0] for s in sp)
+        ok = [s for s in sp if s[0] <= lo * 1.25 + 0.3]
+        _, _, i, j = min(ok, key=lambda s: (s[1], s[0]))
+        return i, j - 1
     d = [float(np.abs(f[k + 1] - f[k]).mean()) for k in range(n - 1)]
     thr = max(0.6, 0.15 * max(d))
     mv = [k for k, v in enumerate(d) if v > thr]
