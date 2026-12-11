@@ -4,9 +4,12 @@
 // Heroes reach the ultimate (level 5) by about 2:30, a full core build and level 12 by about 8:00. The Spire
 // stage end starts at 6:00 and the hard stop is 10:00. Measured with qa/hollow-crown/bot.mjs (see HISTORY).
 export const ECONOMY = Object.freeze({
-  gold: Object.freeze({ start: 600, perSecond: 3, from: 10 }),
+  // P3F fix (critic R3): 3 -> 10 a second, so the 5-item core build is done by 8:00 (bot.mjs 40 normal 1:
+  // 4.9 of 5 at 8:00, 90% of heroes done; it was 2.5 of 5). Last hits are few in bot play, so passive gold carries it.
+  gold: Object.freeze({ start: 600, perSecond: 10, from: 10 }),
   // Passive XP for every living hero (P3F): supports and junglers keep up, so the team reaches the ultimate early.
-  xp: Object.freeze({ perSecond: 2, from: 10 }),
+  // P3F fix: 2 -> 3 a second, so the mean level is 11.8 at 8:00 (it was 10.6) and level 12 comes by about 8:00.
+  xp: Object.freeze({ perSecond: 3, from: 10 }),
   heroKill: Object.freeze({ base: 120, perLevel: 12, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
   heroXp: Object.freeze({ base: 40, perLevel: 30, range: 10 }),
   creepXpRange: 10,
@@ -52,7 +55,9 @@ export const ECONOMY = Object.freeze({
   finish: Object.freeze({ from: 360, creepBuildingPct: 50, crownArmorPerMin: 5, spireArmorPerMin: 5, crownAfterSpires: 1, suddenFrom: 480, suddenPct: 50 }),
   // Hard stop at 10:00 (D3): more buildings standing wins, then building HP, then kills; an exact tie is a draw.
   hardStop: 600,
-  surrenderFrom: 300,
+  // Surrender opens at 8:00, the time the pause screen shows (ui/screens/pause.js SURRENDER_FROM). P3F had
+  // 5:00 here, so the rules and the menu disagreed; 5:00 waits for the pause screen to read this value.
+  surrenderFrom: 480,
   // Recall (P3F, M-RECALL): a 4 s channel home. slack: tiles the hero may be pushed before it breaks.
   recall: Object.freeze({ seconds: 4, slack: 0.3 }),
 });

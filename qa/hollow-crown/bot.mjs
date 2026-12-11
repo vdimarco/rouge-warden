@@ -31,6 +31,8 @@ const ABILITIES = ['q', 'w', 'e', 'r'];
 // Level samples (P3F, D3): the mean hero level at these match times; a match that ended earlier counts
 // its final levels.
 const LEVEL_AT = [150, 360, 480, 600];
+// Core build (P3F, D3): the BUILDS entries done by 8:00 (a match that ended earlier counts its end).
+const BUILD_AT = 480;
 async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
   const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
   const C0 = await import(new URL('game/content/index.js', R));
@@ -55,7 +57,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
   let guardianKills = 0, guardianHits = 0, bossTries = 0, bossInFight = false, lh10 = null;
   const lost = [0, 0];
   const lvlAt = [], recalls = { start: 0, cancel: 0, done: 0, why: {} }, bossKillSecs = [];
-  let bossHitAt = -1;
+  let bossHitAt = -1, gold8 = -1;
   // Telegraph dodges (threat.js): a hero inside a circle when it is shown, and outside when it lands.
   const tele = { inside: [0, 0], out: [0, 0], list: [] };
   ctx.events.on('recallStart', () => { recalls.start++; });
@@ -95,7 +97,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
     if (heroOf.has(e.unit) && e.ticks > stuckHero) stuckHero = e.ticks;
     if (e.ticks > stuckWorst && w.alive(e.unit)) { stuckWorst = e.ticks; const i = w.idx(e.unit); stuckUnit = `${ctx.kindList[f.kind[i]].name}@${f.x[i].toFixed(1)},${f.z[i].toFixed(1)}`; }
   });
-  ctx.events.on('itemBought', (e) => { if (bought.has(e.unit)) bought.get(e.unit).push(e.item); });
+  ctx.events.on('itemBought', (e) => { if (bought.has(e.unit)) bought.get(e.unit).push({ item: e.item, tick: ctx.tick }); });
   ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
   ctx.events.on('structureDestroyed', (e) => { lost[e.team]++; if (firstTower < 0 && (e.structure === 'watch' || e.structure === 'keep')) firstTower = rules.time(); });
   ctx.events.on('bossKilled', () => { bossKills++; if (bossHitAt >= 0) bossKillSecs.push((ctx.tick - bossHitAt) / 30); bossHitAt = -1; });
@@ -146,6 +148,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
     sampleTele();
     if (m.ticks === 600 * 30) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
     for (let k = 0; k < LEVEL_AT.length; k++) if (m.ticks === LEVEL_AT[k] * 30) lvlAt[k] = meanLevel();
+    if (m.ticks === BUILD_AT * 30) { const hs = rules.state().heroes; gold8 = hs.reduce((a, h) => a + h.gold, 0) / hs.length; }
   }
   for (let k = 0; k < LEVEL_AT.length; k++) if (lvlAt[k] === undefined) lvlAt[k] = meanLevel();
   if (!lh10) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
@@ -154,14 +157,15 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
   const order = [];
   for (const h of m.heroes) {
     const build = C.BUILDS[h.heroId];
-    let k = 0, bad = null;
-    for (const it of bought.get(h.id)) {
-      if (k < build.length && it === build[k]) { k++; continue; }
+    let k = 0, k8 = 0, bad = null;
+    for (const b of bought.get(h.id)) {
+      const it = b.item;
+      if (k < build.length && it === build[k]) { k++; if (b.tick <= BUILD_AT * 30) k8 = k; continue; }
       if (it === 'mending-draught') continue;
       if (k < build.length && C.ITEMS[build[k]].from.includes(it)) continue;
       bad = bad || `${it} while on ${build[k] || 'done'}`;
     }
-    order.push({ hero: h.heroId, team: h.team, done: k, bad });
+    order.push({ hero: h.heroId, team: h.team, done: k, done8: k8, bad });
   }
   const st = rules.state();
   return {
@@ -170,7 +174,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
     casts, order, bossFought, bossKills, firstTower, guardianKills, guardianHits, bossTries, lh10,
     levels: st.heroes.map((h) => h.level), lastHits: st.heroes.map((h) => h.lastHits),
     goals: [m.bots[0].stats().goals, m.bots[1].stats().goals],
-    lvlAt, recalls, heroCount: m.heroes.length, bossKillSecs, tele: { inside: tele.inside, out: tele.out }, swap: !!swap,
+    lvlAt, gold8, recalls, heroCount: m.heroes.length, bossKillSecs, tele: { inside: tele.inside, out: tele.out }, swap: !!swap,
     knobs: m.bots.map((b) => b.knobs.name),
   };
 }
@@ -299,7 +303,11 @@ async function main() {
   const bad = [];
   for (const r of res) for (const o of r.order) if (o.bad) bad.push(`seed ${r.seed} ${o.hero}: ${o.bad}`);
   const done = mean(res.flatMap((r) => r.order.map((o) => o.done)));
-  check('bots buy in BIBLE order', bad.length === 0, bad.length ? bad.slice(0, 5).join('; ') : `no item out of order; ${done.toFixed(1)} of 5 build items done on average`);
+  check('bots buy in BIBLE order', bad.length === 0, bad.length ? bad.slice(0, 5).join('; ') : `no item out of order; ${done.toFixed(1)} of 5 build items done on average at the end`);
+  // D3 (P3F fix): a full core build by about 8:00. Mean at least 4.5 of 5, and at least 70% of heroes done.
+  const d8 = res.flatMap((r) => r.order.map((o) => o.done8)), full8 = d8.filter((n) => n >= 5).length;
+  check('core build by 8:00: at least 4.5 of 5 items on average and 70% of heroes done', mean(d8) >= 4.5 && full8 >= d8.length * 0.7,
+    `${mean(d8).toFixed(2)} of 5; full build ${full8} of ${d8.length} heroes; gold in hand at 8:00 ${mean(res.filter((r) => r.gold8 >= 0).map((r) => r.gold8)).toFixed(0)}`);
   // M-BOSS (P3F): the check is "killed", not "fought".
   const boss = res.filter((r) => r.bossKills > 0).length, ttk = res.flatMap((r) => r.bossKillSecs);
   check('Cindermaw is killed in at least 4 of 10 matches', boss * 10 >= matches * 4,

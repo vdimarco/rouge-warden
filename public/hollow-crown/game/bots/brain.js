@@ -54,7 +54,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const bb = { danger: 0, needHome: 0, fightValue: 0, target: -1, objective: 0.4 };
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
-    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
+    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
     lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
@@ -136,6 +136,19 @@ export function createHeroBot(env, rec, slotIndex) {
     if (best < 0) return null;
     P[0] = x + Math.cos(best * Math.PI / 8) * br; P[1] = z + Math.sin(best * Math.PI / 8) * br;
     return P;
+  }
+  // The nearest living camp monster or enemy creep touching hero i (within the two radii + 0.8), or -1.
+  const BLK = [];
+  function blocker(i) {
+    const n = ctx.ensureHash().queryCircle(f.x[i], f.z[i], 4, MASK.UNIT, BLK);
+    let best = -1, bd = Infinity;
+    for (let k = 0; k < n; k++) {
+      const j = BLK[k];
+      if (j === i || f.dead[j] || f.team[j] === team || !(f.mask[j] & (MASK.NEUTRAL | MASK.CREEP))) continue;
+      const d = len(f.x[j] - f.x[i], f.z[j] - f.z[i]) - f.radius[i] - f.radius[j];
+      if (d < 0.8 && d < bd) { bd = d; best = j; }
+    }
+    return best;
   }
   function countIn(list, x, z, r) {
     let n = 0;
@@ -261,8 +274,27 @@ export function createHeroBot(env, rec, slotIndex) {
         bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
       }
     } else { bot.stall = 0; bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i]; }
+    // P3F fix: a hero held in place by a camp monster or an enemy creep pressed against it (sim body
+    // blocking; bot.mjs hard 15 had Sela pinned 31 s at a Thornback camp) hits that unit until it is
+    // gone, for up to 2.5 s, before it walks on. Terrain escapes below cannot see units.
+    if (bot.clearId >= 0) {
+      const cj = w.alive(bot.clearId) ? w.idx(bot.clearId) : -1;
+      if (tick < bot.clearUntil && cj >= 0 && !f.dead[cj] && f.hp[i] > f.hpMax[i] * 0.25) {
+        if (f.order[i] !== 3 || f.ordTarget[i] !== bot.clearId) out.push({ unit: id, type: 'attack', target: bot.clearId });
+        return;
+      }
+      bot.clearId = -1;
+    }
     if (bot.stall >= 1) {
       v.x = f.x[i]; v.z = f.z[i];
+      const bj = blocker(i);
+      if (bj >= 0) {
+        bot.stall = 0; bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
+        bot.clearId = w.id(bj); bot.clearUntil = tick + 75;
+        const L = bot.last; L.type = 'attack'; L.target = bot.clearId; L.x = 0; L.z = 0; L.tick = tick;
+        out.push({ unit: id, type: 'attack', target: bot.clearId });
+        return;
+      }
       const s = escapeSpot(i);
       bot.stall = 0; bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
       if (s) {
@@ -307,7 +339,8 @@ export function createHeroBot(env, rec, slotIndex) {
     if (bot.action === 'retreat' && closest < 11 && hp < lowHp + 0.15) danger = Math.max(danger, 0.6);
     // a retreat holds for RETREAT_HOLD ticks: flipping retreat and push every think left a hero turning on the
     // spot for 6 s (P3F, bot.mjs seed 7; the P3D note on brain.js)
-    if (bot.action === 'retreat' && tick - bot.retreatTick < RETREAT_HOLD && closest < 14) danger = Math.max(danger, 0.6);
+    // P3F fix: the hold also covers a retreat from a tower (hard 33: Mirrow flipped 17 s under a tower)
+    if (bot.action === 'retreat' && tick - bot.retreatTick < RETREAT_HOLD && (closest < 14 || tw >= 0)) danger = Math.max(danger, 0.6);
     // home: hurt or dry with no fight near, or rich enough to shop
     let needHome = 0;
     const dHome = len(home[0] - x, home[1] - z);
