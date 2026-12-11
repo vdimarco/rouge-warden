@@ -31,6 +31,7 @@ const FORCE_TICKS = 20; // after a flip the unit walks round the body on the new
 // Pathed chase (P3D): a chaser with no clear line to its target walks a path. The line is checked
 // every LOS_EVERY ticks; a new path is asked for when the target moved REPATH tiles from the path end.
 const LOS_EVERY = 6, REPATH2 = 4, PATH_WAIT = 15;
+const YIELD = 0.2; // a walker's share of an overlap with a standing ally (P3D)
 
 // Why the scratch arrays: V8 passes call arguments and return values as tagged values, so a fractional
 // number that crosses a call it did not inline becomes a new heap number. The hot paths here pass
@@ -46,6 +47,7 @@ export function createMoveState(cap) {
     im: new Float64Array(cap), // inverse mass for the overlap fix, set once per tick
     s: new Float64Array(10), // scratch: see S_ names
     a: new Float64Array(2), // angle scratch for trig.js
+    mb: new Float64Array(2), // moveBy: the step
     lq: new Float64Array(5), // pathed chase: line test input for losQ
     side: new Int8Array(cap), // contact slide: the side a unit goes round a body (1 or -1, 0 none yet)
     touch: new Uint8Array(cap), // contact slide: the unit is at a body this tick
@@ -127,7 +129,7 @@ function moveUnit(ctx, hash, i) {
       while (p < f.pathN[i]) {
         const wx = M.paths[i * 64 + p * 2], wz = M.paths[i * 64 + p * 2 + 1];
         const ex = wx - x, ez = wz - z;
-        if (ex * ex + ez * ez < 0.36 && p < f.pathN[i] - 1) { p++; continue; }
+        if (ex * ex + ez * ez < 0.36 && p < f.pathN[i] - 1 && (ex * ex + ez * ez < 0.04 || openToward(ctx, i, p + 1))) { p++; continue; }
         tx = wx; tz = wz; final = p === f.pathN[i] - 1;
         break;
       }
@@ -207,7 +209,7 @@ function slideContacts(ctx, i, m, out) {
   const f = ctx.world.f, M = ctx.move, S = M.s;
   let vx = S[S_VX], vz = S[S_VZ];
   const speed = S[S_R], x = f.x[i], z = f.z[i], ri = f.radius[i];
-  let hit = 0;
+  let hit = 0, orbit = 0;
   const forced = ctx.tick < M.force[i];
   const goal = f.moveMode[i] === MOVE.point || f.moveMode[i] === MOVE.chase;
   const gx = f.gx[i], gz = f.gz[i], g2 = (gx - x) * (gx - x) + (gz - z) * (gz - z);
@@ -221,12 +223,16 @@ function slideContacts(ctx, i, m, out) {
     if (goal) {
       // the goal is at the body (a creep walking to the tower it attacks) or before it: go straight
       const bx = gx - f.x[j], bz = gz - f.z[j], br = f.radius[j] + ri + 1;
+      orbit = 0;
       if (bx * bx + bz * bz < br * br) {
         // a point goal in or at the body: touching it is as close as the unit can get
-        if (f.moveMode[i] === MOVE.point && d <= R + 0.1) return 2;
-        continue;
-      }
-      if (g2 < (d - f.radius[j]) * (d - f.radius[j])) continue;
+        if (f.moveMode[i] === MOVE.point) { if (d <= R + 0.1) return 2; continue; }
+        // a chased unit at the body: go straight when on its side of the body, else walk round
+        // toward it (a creep behind a gate chases a monster on the gate's far side)
+        const bl = Math.sqrt(bx * bx + bz * bz);
+        if (bl < 1e-6 || -(nx * bx + nz * bz) / bl > 0.5) continue;
+        orbit = (-nx * bz + nz * bx) > 0 ? -1 : 1;
+      } else if (g2 < (d - f.radius[j]) * (d - f.radius[j])) continue;
     }
     const vl = Math.sqrt(vx * vx + vz * vz);
     if (vl < 1e-9) continue;
@@ -239,8 +245,8 @@ function slideContacts(ctx, i, m, out) {
     const cr = nx * uz - nz * ux; // > 0: the wanted direction is counter-clockwise of the body
     // a new side when none is kept, or when the wanted direction is clearly on the other side;
     // near head-on (|cr| small) the kept side holds, so the unit does not dither
-    if (M.side[i] === 0 || ctx.tick > M.sideT[i] || (!forced && (cr > SIDE_CLEAR || cr < -SIDE_CLEAR))) {
-      const geo = cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
+    if (M.side[i] === 0 || ctx.tick > M.sideT[i] || (!forced && (orbit !== 0 || cr > SIDE_CLEAR || cr < -SIDE_CLEAR))) {
+      const geo = orbit !== 0 ? orbit : cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
       // a side that a wall closes (a gate in a narrow lane): take the other one
       M.side[i] = !sideOpen(ctx, i, j, d, geo) && sideOpen(ctx, i, j, d, -geo) ? -geo : geo;
     }
@@ -314,13 +320,26 @@ function nextWaypoint(ctx, i) {
   while (p < f.pathN[i]) {
     const wx = M.paths[i * 64 + p * 2], wz = M.paths[i * 64 + p * 2 + 1];
     const dx = wx - x, dz = wz - z;
-    if (dx * dx + dz * dz < 0.36) { p++; continue; }
+    if (dx * dx + dz * dz < 0.36 && (dx * dx + dz * dz < 0.04 || p === f.pathN[i] - 1 || openToward(ctx, i, p + 1))) { p++; continue; }
     S[S_CX] = wx; S[S_CZ] = wz;
     f.pathI[i] = p;
     return 1;
   }
   f.pathI[i] = p;
   return 0;
+}
+
+// Is the first half tile from unit i toward waypoint p of its path clear for its radius? A waypoint
+// near a wall corner is only passed early when the next leg does not cut the corner (P3D).
+function openToward(ctx, i, p) {
+  const f = ctx.world.f, M = ctx.move, xz = ctx.xz;
+  const x = f.x[i], z = f.z[i];
+  const dx = M.paths[i * 64 + p * 2] - x, dz = M.paths[i * 64 + p * 2 + 1] - z;
+  const l = Math.sqrt(dx * dx + dz * dz);
+  if (l < 1e-6) return true;
+  const k = Math.min(0.5, l) / l;
+  xz[0] = x + dx * k; xz[1] = z + dz * k;
+  return !ctx.blockedI(i);
 }
 
 // At a body: a unit that covers under a quarter of its expected distance in HEADWAY_T ticks (the
@@ -425,28 +444,48 @@ function sampleHeading(ctx, i, m, out) {
 
 // Move unit i by (ctx.xz[0], ctx.xz[1]), sliding along walls.
 function moveBy(ctx, i) {
-  const f = ctx.world.f, xz = ctx.xz;
-  const ox = f.x[i], oz = f.z[i];
-  const nx = ox + xz[0], nz = oz + xz[1];
-  xz[0] = nx; xz[1] = nz;
-  if (!ctx.blockedI(i)) { f.x[i] = nx; f.z[i] = nz; return true; }
+  const f = ctx.world.f, xz = ctx.xz, B = ctx.move.mb;
+  B[0] = xz[0]; B[1] = xz[1];
+  xz[0] = f.x[i] + B[0]; xz[1] = f.z[i] + B[1];
+  if (!ctx.blockedI(i)) { f.x[i] = xz[0]; f.z[i] = xz[1]; return true; }
   // a unit that stands in a wall (spawned there, or put there) may walk out, but not deeper in (P3D)
-  xz[0] = ox; xz[1] = oz;
-  if (ctx.blockedI(i) && !deeper(ctx, ox, oz, nx, nz)) { f.x[i] = nx; f.z[i] = nz; return true; }
-  // slide along the wall: try each axis alone
-  xz[0] = nx; xz[1] = oz;
-  if (!ctx.blockedI(i)) { f.x[i] = nx; return false; }
-  xz[0] = ox; xz[1] = nz;
-  if (!ctx.blockedI(i)) { f.z[i] = nz; return false; }
+  xz[0] = f.x[i]; xz[1] = f.z[i];
+  if (ctx.blockedI(i) && !deeper(ctx, i)) { f.x[i] += B[0]; f.z[i] += B[1]; return true; }
+  // slide along the wall: each axis alone, the longer one first as it is, the shorter one at least
+  // half the step long, so a unit that walks nearly straight at a wall corner still gets round it
+  // (a vanishing slide froze units, P3D)
+  const onX = Math.abs(B[0]) >= Math.abs(B[1]);
+  if (slideAxis(ctx, i, onX, false) || slideAxis(ctx, i, !onX, true)) return false;
+  // a diagonal way one cell wide (a stair of open cells): the step would clip a closed corner,
+  // so hop over it with a longer step (two or three steps, about 0.3 tiles, once)
+  for (let k = 2; k <= 3; k++) {
+    xz[0] = f.x[i] + B[0] * k; xz[1] = f.z[i] + B[1] * k;
+    if (!ctx.blockedI(i)) { f.x[i] = xz[0]; f.z[i] = xz[1]; return false; }
+  }
   return false;
 }
 
-// Is cell (bx, bz) closer to a wall than cell (ax, az)? Reads the grid's clearance layer.
-function deeper(ctx, ax, az, bx, bz) {
-  const nav = ctx.nav;
+function slideAxis(ctx, i, onX, widen) {
+  const f = ctx.world.f, xz = ctx.xz, B = ctx.move.mb;
+  let c = onX ? B[0] : B[1];
+  if (c === 0) return false;
+  if (widen) {
+    const h = 0.5 * Math.sqrt(B[0] * B[0] + B[1] * B[1]);
+    c = c > 0 ? Math.max(c, h) : Math.min(c, -h);
+  }
+  xz[0] = onX ? f.x[i] + c : f.x[i]; xz[1] = onX ? f.z[i] : f.z[i] + c;
+  if (ctx.blockedI(i)) return false;
+  f.x[i] = xz[0]; f.z[i] = xz[1];
+  return true;
+}
+
+// Would unit i's step (ctx.move.mb) take it closer to a wall? Reads the grid's clearance layer.
+function deeper(ctx, i) {
+  const nav = ctx.nav, f = ctx.world.f, B = ctx.move.mb;
   if (!nav || nav.clearance === undefined) return false;
   const s = nav.navCell, w = nav.w, h = nav.h;
-  const acx = Math.floor(ax / s), acz = Math.floor(az / s), bcx = Math.floor(bx / s), bcz = Math.floor(bz / s);
+  const acx = Math.floor(f.x[i] / s), acz = Math.floor(f.z[i] / s);
+  const bcx = Math.floor((f.x[i] + B[0]) / s), bcz = Math.floor((f.z[i] + B[1]) / s);
   if (bcx < 0 || bcz < 0 || bcx >= w || bcz >= h) return true;
   if (acx < 0 || acz < 0 || acx >= w || acz >= h) return false;
   return nav.clearance[bcz * w + bcx] < nav.clearance[acz * w + acx];
@@ -512,6 +551,15 @@ function progress(ctx, i, ok, near) {
   ctx.events.emit('stuck', ev);
 }
 
+// Between two lane creeps of a team: 1: walker i gives way less (j stands); 2: walker j does; 0: neither.
+function yieldOf(f, i, j) {
+  if (!(f.mask[i] & f.mask[j] & MASK.CREEP)) return 0; // lane creeps only
+  const wi = f.moveMode[i] !== MOVE.none, wj = f.moveMode[j] !== MOVE.none;
+  if (wi && !wj && !f.arrived[j] && f.mass[j] > 0) return 1;
+  if (wj && !wi && !f.arrived[i] && f.mass[i] > 0) return 2;
+  return 0;
+}
+
 function invMass(f, i) {
   const m = f.mass[i];
   if (!(m > 0)) return 0;
@@ -543,7 +591,11 @@ function resolveUnit(ctx, hash, out, i) {
     const R = ri + f.radius[j];
     const d2 = dx * dx + dz * dz;
     if (d2 >= R * R) continue;
-    const a = im[i], b = im[j], s = a + b;
+    // an ally that stands gives way to one that walks (a creep through its own ranged line); one
+    // that arrived at its own goal holds its place
+    const y = f.team[i] === f.team[j] ? yieldOf(f, i, j) : 0;
+    const a = y === 1 ? im[i] * YIELD : im[i], b = y === 2 ? im[j] * YIELD : im[j];
+    const s = a + b;
     if (s <= 0) continue;
     let d = Math.sqrt(d2), nx, nz;
     if (d < 1e-9) {
