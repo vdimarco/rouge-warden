@@ -35,7 +35,7 @@ export const ORIEL_FX = {
     id: 'oriel.q',
     parts: [
       { t: 0, dur: 0.3, at: 'origin', y: 1.1, draw: (pen, x, y, z, u, I) => beam(pen, x, y, z, 9, I, u, { core: WHITE, edge: AMBER, dark: '#9c4a2f' }) },
-      { t: 0, dur: 0.3, at: 'origin', decal: { shape: 'line', r: 9, width: 1, color: AMBER, alpha: 0.35 } },
+      { t: 0, dur: 0.3, at: 'origin', decal: { shape: 'line', r: 9, width: 1, color: 'side', alpha: 0.5, rim: true } },
       { t: 0, emit: 'gold', n: 20, at: 'origin', y: 1.1, cone: { angle: 8, length: 9 }, dir: 'up' },
       { t: 0, dur: 0.3, at: 'origin', light: { color: WHITE, radius: 2.4, intensity: 1.6, steps: 4, y: 1.1 }, fade: 0.6 },
       { t: 0, dur: 0.3, at: 'point', light: { color: AMBER, radius: 2.4, intensity: 1.2, steps: 3, y: 1.1 }, fade: 0.6 },
@@ -72,7 +72,7 @@ export const ORIEL_FX = {
       { t: 0, emit: 'shardAmber', n: 18, at: 'point', y: 0.3, ring: 0.3, dir: 'out' },
       { t: 0, dur: 0.06, at: 'point', draw: (pen, x, y, z) => pen.ring(x, y + 0.02, z, 1.5, WHITE, true) },
       { t: 0, dur: 1.3, at: 'point', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 1.1, I, O5) },
-      { t: 0, dur: 1.3, at: 'point', decal: { shape: 'circle', r: 1.5, color: AMBER, alpha: 0.3 } },
+      { t: 0, dur: 1.3, at: 'point', decal: { shape: 'circle', r: 1.5, color: 'side', alpha: 0.5, rim: true } },
       { t: 0, dur: 1.3, at: 'point', light: { color: AMBER, radius: 2, intensity: 1.1, steps: 3 }, fade: 0.3 },
     ],
   },
@@ -86,11 +86,12 @@ export const ORIEL_FX = {
       { t: 0.2, dur: 0.35, at: 'point', draw: (pen, x, y, z, u, I) => panes(pen, x, y, z, 4, 4.6 * Math.min(1, u * 1.4), I, O2) },
       { t: 0.55, dur: 0.25, at: 'point', draw: (pen, x, y, z, u, I) => panes(pen, x, y, z, 4 - u * 0.6, 4.6 - u * 0.8, I, O3) },
       { t: 0.55, emit: 'gold', n: 20, at: 'point', y: 2.4, ring: 3.2, dir: 'up' },
+      { t: 0.8, shake: [1, 0.12] }, // the dome closes (P4B: every ultimate shakes)
       { t: 0.8, dur: R(3.2, 4.2, 5.2), at: 'point', draw: (pen, x, y, z, u, I) => shell(pen, x, y, z, 4, 4.4, I, O4) },
       { t: 0.8, dur: R(3.2, 4.2, 5.2), emit: 'gold', rate: 10, at: 'point', y: 2.6, spread: 2.5, dir: 'up' },
       { t: 1, every: 1, count: 6, parts: [{ t: 0, dur: 0.12, at: 'point', draw: (pen, x, y, z, u, I) => { if (I.t < I.def.domeEnd(I)) pen.ring(x, y + 0.03, z, 3.6, WHITE, true, { dotted: 4 }); } }] },
       { t: 0, dur: DOME_T, at: 'point', light: { color: WHITE, radius: 4.2, intensity: 1.2, steps: 4, y: 1.2 }, fadeIn: 0.05, fade: 0.05 },
-      { t: 0, dur: DOME_T, at: 'point', decal: { shape: 'circle', r: 4, color: AMBER, alpha: 0.18 } },
+      { t: 0, dur: DOME_T, at: 'point', decal: { shape: 'circle', r: 4, color: 'side', alpha: 0.45, rim: true } },
       // the break: shards fly from the dome and settle in the ring
       { t: 4, emit: 'shardAmber', n: R(60, 0, 0), at: 'point', y: 2, ring: 3, dir: 'out', lift: 0.8 },
       { t: 5, emit: 'shardAmber', n: R(0, 60, 0), at: 'point', y: 2, ring: 3, dir: 'out', lift: 0.8 },

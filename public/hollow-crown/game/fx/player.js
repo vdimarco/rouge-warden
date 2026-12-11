@@ -7,8 +7,14 @@
 //   { t, dur, emit, rate, at, y, dir, ring, spread } stream, `rate` particles a second
 //   { t, dur, at, y, draw(pen, x, y, z, u, inst) }   held shape; u runs 0..1 over the part
 //   { t, dur, at, y, light: { color, radius, intensity, steps, flicker, pulse }, fade }  stepped light pool
-//   { t, dur, at, decal: { shape, r, color, alpha, dotted, spread, width } }             ground decal
-//   { t, shake: [px, seconds] }  { t, play: 'other-id', at }  { t, every, count, parts }  (repeats)
+//   { t, dur, at, decal: { shape, r, color, alpha, dotted, spread, width, grow, fade, rim } }  ground decal
+//     color 'side': viewer-relative (SIDE.ally teal for the viewer's team, SIDE.enemy red-orange for the
+//     other, SIDE.neutral for team 2), so a fight reads by side whatever faction you play (P4B,
+//     M-SPELLREAD). r 'reach': the distance from the origin to the target or point at play time.
+//     rim: a dotted rim at the full size (a dotted ring decal for circles; dashes of thin line decals
+//     along the edges of cones and lines, which the decal shader cannot dot). Side decals anchored on the caster
+//     stay hidden while the caster is unseen (setViewer's seen(id)), so fog does not leak a windup.
+//   { t, shake: [px, seconds] }  { t, play: 'other-id', at, keepOrigin }  { t, every, count, parts }  (repeats)
 //   { t, shot: 'shot-id', fan: deg, length }  a free shot along the cast direction (fan: spread over repeats)
 // Parts with `solo: true` and `shot` parts run only without the sim (fx viewer, strips): in a match the
 // sim's own projectile and land events play those (createFx sets `sim: true`).
@@ -26,6 +32,8 @@ export const R = (...v) => ({ rank: v });
 const rv = (v, rank) => (v && v.rank ? v.rank[Math.min(v.rank.length, Math.max(1, rank)) - 1] : v);
 
 export const MAX_PARTICLES = 4000;
+// Viewer-relative spell colours (P4B): ally teal, enemy red-orange, monsters amber.
+export const SIDE = Object.freeze({ ally: '#3fe0c8', enemy: '#ff3d2a', neutral: '#ffb02e' });
 export const MAX_FX_LIGHTS = 160;
 
 // Expand repeats and sort parts; resolve spec names. -> normalized copy.
@@ -64,6 +72,10 @@ export function createPlayer(FX, opts = {}) {
   const simMode = !!opts.sim;             // true in a match: shots and landings come from sim events
   const posFn = opts.pos || null;          // (id, out[3]) -> true when the unit or shot exists
   const heightAt = opts.heightAt || (() => 0);
+  // The viewer's team and what it sees (setViewer; main.js calls it when a match starts).
+  let viewerTeam = opts.viewerTeam ?? 0, seenFn = opts.seen || null;
+  const sideColor = (I) => (I.team === 2 ? SIDE.neutral : I.team === viewerTeam ? SIDE.ally : SIDE.enemy);
+  const hiddenSrc = (I) => !!seenFn && I.team !== viewerTeam && I.src >= 0 && !seenFn(I.src);
   const defs = new Map();
   const def = (id) => {
     let d = defs.get(id);
@@ -76,7 +88,7 @@ export function createPlayer(FX, opts = {}) {
   let nextHandle = 1;
   const newInst = () => free.pop() || { h: 0, def: null, t: 0, rank: 1, team: 0, src: -1, tgt: -1, proj: -1,
     ox: 0, oy: 0, oz: 0, px: 0, pz: 0, dx: 0, dz: 1, fired: [], acc: [], stopAt: Infinity, scale: 1,
-    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null };
+    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null, reach: 0 };
   const tmp = [0, 0, 0], tmpDir = [0, 0, 0], tmpAt = [0, 0, 0];
   const where = (id, out) => (id >= 0 && posFn ? posFn(id, out) : false);
 
@@ -94,7 +106,7 @@ export function createPlayer(FX, opts = {}) {
     let dx = at.dx, dz = at.dz;
     if (dx === undefined) { dx = I.px - I.ox; dz = I.pz - I.oz; if (I.tgt >= 0 && where(I.tgt, tmp)) { dx = tmp[0] - I.ox; dz = tmp[2] - I.oz; } }
     const l = Math.hypot(dx, dz);
-    I.dx = l > 1e-6 ? dx / l : 0; I.dz = l > 1e-6 ? dz / l : 1;
+    I.dx = l > 1e-6 ? dx / l : 0; I.dz = l > 1e-6 ? dz / l : 1; I.reach = l;
     I.fired.length = d.parts.length; I.acc.length = d.parts.length;
     for (let k = 0; k < d.parts.length; k++) { I.fired[k] = false; I.acc[k] = 0; }
     // A shot: follows the sim shot `proj`, or flies on its own from origin to the target or point.
@@ -183,16 +195,66 @@ export function createPlayer(FX, opts = {}) {
     o.radius = rv(L.radius, I.rank) * I.scale; o.steps = L.steps || 3; o.flicker = L.flicker || 0; o.pulse = L.pulse || 0; o.seed = I.h & 255;
     sink.lights.push(o);
   }
+  const decalRec = () => decalPool[decalN] || (decalPool[decalN] = { shape: 'ring', x: 0, y: 0, z: 0, r: 1, dir: [0, 1], spread: 0.5, width: 1, color: '#ffffff', alpha: 1, dotted: false, inner: 0 });
+  const decalR = (D, I) => (D.r === 'reach' ? Math.max(0.6, I.reach) : rv(D.r, I.rank) * I.scale);
   function pushDecal(sink, x, y, z, D, u, I) {
     if (!sink || !sink.decals) return;
-    const o = decalPool[decalN] || (decalPool[decalN] = { shape: 'ring', x: 0, y: 0, z: 0, r: 1, dir: [0, 1], spread: 0.5, width: 1, color: '#ffffff', alpha: 1, dotted: false, inner: 0 });
+    const o = decalRec();
     decalN++;
     o.shape = D.shape; o.x = x; o.y = y; o.z = z;
-    const r = rv(D.r, I.rank) * I.scale;
+    const r = decalR(D, I);
     o.r = D.grow ? r * Math.min(1, D.grow[0] + (D.grow[1] - D.grow[0]) * u) : r;
     o.dir[0] = I.dx; o.dir[1] = I.dz; o.spread = D.spread || 0.5; o.width = D.width || 1;
-    o.color = D.color; o.alpha = (D.alpha ?? 0.6) * (D.fade ? 1 - u * 0.7 : 1); o.dotted = !!D.dotted; o.inner = D.inner || 0;
+    const color = D.color === 'side' ? sideColor(I) : D.color;
+    o.color = color; o.alpha = (D.alpha ?? 0.6) * (D.fade ? 1 - u * 0.7 : 1); o.dotted = !!D.dotted; o.inner = D.inner || 0;
     sink.decals.push(o);
+    // the rim of a circle: a dotted ring decal at the full radius, stronger than the fill
+    if (D.rim && (D.shape === 'circle' || D.shape === 'scorch')) {
+      const q = decalRec();
+      decalN++;
+      q.shape = 'ring'; q.x = x; q.y = y; q.z = z; q.r = r; q.dir[0] = I.dx; q.dir[1] = I.dz; q.spread = 0.5; q.width = 1;
+      q.color = color; q.alpha = Math.min(1, Math.max(0.9, o.alpha * 1.6)); q.dotted = true; q.inner = 0;
+      sink.decals.push(q);
+    }
+  }
+  // The dotted rim of a cone or a line: short thin line decals (dashes) along its edges, at the full
+  // size. Decals test the scene under each pixel, so the rim lies on hills and bridge decks alike.
+  const DASH = 0.22, DASH_W = 0.1, MAX_DASH = 72;
+  let dashes = 0;
+  function dashSeg(sink, ax, ay, az, bx, bz, color, alpha) {
+    const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+    if (len < 1e-4) return;
+    const ux = dx / len, uz = dz / len;
+    for (let d = 0; d < len - DASH * 0.5 && dashes < MAX_DASH; d += DASH * 2) {
+      const q = decalRec();
+      decalN++; dashes++;
+      q.shape = 'line'; q.x = ax + ux * d; q.y = ay; q.z = az + uz * d; q.r = Math.min(DASH, len - d);
+      q.dir[0] = ux; q.dir[1] = uz; q.spread = 0.5; q.width = DASH_W; q.color = color; q.alpha = alpha; q.dotted = false; q.inner = 0;
+      sink.decals.push(q);
+    }
+  }
+  function drawRim(sink, x, y, z, D, I) {
+    if (!sink || !sink.decals) return;
+    const color = D.color === 'side' ? sideColor(I) : D.color, alpha = Math.min(1, Math.max(0.9, (D.alpha ?? 0.6) * 1.6));
+    const r = decalR(D, I), dx = I.dx, dz = I.dz;
+    dashes = 0;
+    if (D.shape === 'cone') {
+      const s = D.spread || 0.5, a = Math.atan2(dz, dx);
+      const lx = x + Math.cos(a - s) * r, lz = z + Math.sin(a - s) * r, rx = x + Math.cos(a + s) * r, rz = z + Math.sin(a + s) * r;
+      dashSeg(sink, x, y, z, lx, lz, color, alpha);
+      dashSeg(sink, x, y, z, rx, rz, color, alpha);
+      // the arc as chords of about one dash period
+      const n = Math.max(2, Math.ceil((2 * s * r) / (DASH * 2)));
+      for (let k = 0; k < n; k++) {
+        const a0 = a - s + (2 * s * k) / n, a1 = a0 + (2 * s) / n * 0.5;
+        dashSeg(sink, x + Math.cos(a0) * r, y, z + Math.sin(a0) * r, x + Math.cos(a1) * r, z + Math.sin(a1) * r, color, alpha);
+      }
+    } else if (D.shape === 'line') {
+      const hw = (D.width || 1) * 0.5, px = -dz * hw, pz = dx * hw, ex = x + dx * r, ez = z + dz * r;
+      dashSeg(sink, x + px, y, z + pz, ex + px, ez + pz, color, alpha);
+      dashSeg(sink, x - px, y, z - pz, ex - px, ez - pz, color, alpha);
+      dashSeg(sink, ex + px, y, ez + pz, ex - px, ez - pz, color, alpha);
+    }
   }
 
   let shakeFn = null;
@@ -216,7 +278,9 @@ export function createPlayer(FX, opts = {}) {
       if (p.shake && !reduced && sink && sink.shake) sink.shake(p.shake[0], p.shake[1]);
       if (p.play) {
         anchor(I, p.at, 0);
-        play(p.play, subAt(tmpAt[0], tmpAt[2], I.team, I.rank, I.scale, I.src, p.at === 'target' ? I.tgt : -1));
+        const S = subAt(tmpAt[0], tmpAt[2], I.team, I.rank, I.scale, I.src, p.at === 'target' ? I.tgt : -1);
+        if (p.keepOrigin) { S.fromX = I.ox; S.fromZ = I.oz; } // the child aims from the parent's origin
+        play(p.play, S);
       }
       return;
     }
@@ -239,7 +303,13 @@ export function createPlayer(FX, opts = {}) {
       if (fo > 0 && u > 1 - fo) s = Math.min(s, (1 - u) / fo);
       if (s > 0.02) pushLight(sink, tmpAt[0], tmpAt[1] + (p.light.y ?? 0.6), tmpAt[2], p.light, s, I);
     }
-    if (p.decal) pushDecal(sink, tmpAt[0], tmpAt[1], tmpAt[2], p.decal, u, I);
+    if (p.decal) {
+      const D = p.decal;
+      // a side decal on an unseen caster is not drawn (point decals show: the ground there may be seen)
+      if (D.color === 'side' && (p.at === 'origin' || p.at === 'source') && hiddenSrc(I)) return;
+      pushDecal(sink, tmpAt[0], tmpAt[1], tmpAt[2], D, u, I);
+      if (D.rim && (D.shape === 'cone' || D.shape === 'line')) drawRim(sink, tmpAt[0], tmpAt[1], tmpAt[2], D, I);
+    }
   }
 
   // A free shot from the source along the cast direction, turned by its place in a fan.
@@ -321,6 +391,11 @@ export function createPlayer(FX, opts = {}) {
     get lights() { return lightN; },
     get decals() { return decalN; },
     setTexel(tw) { pen.setTexel(tw); },
+    // The viewer for side colours (P4B): team (0 or 1) and seen(simId) -> bool (null: all seen).
+    setViewer(team, seen) { viewerTeam = team | 0; if (seen !== undefined) seenFn = seen || null; },
+    setViewerTeam(team) { viewerTeam = team | 0; },
+    get viewerTeam() { return viewerTeam; },
+    sideColor: (team) => (team === 2 ? SIDE.neutral : team === viewerTeam ? SIDE.ally : SIDE.enemy),
     left,
   };
 }

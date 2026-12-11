@@ -56,7 +56,7 @@ export const SELA_FX = {
       { t: 0.3, dur: 5.7, emit: 'flame', rate: 10, at: 'point', y: 0.25, dir: 'up' },
       { t: 0.3, dur: 5.7, emit: 'smallSmoke', rate: 2, at: 'point', y: 0.6, dir: 'up' },
       { t: 0.3, dur: 5.7, at: 'point', light: { color: GOLD, radius: 6, intensity: 1.3, steps: 4, flicker: 0.06 }, fadeIn: 0.05, fade: 0.08 },
-      { t: 0.3, dur: 5.7, at: 'point', decal: { shape: 'ring', r: 6, color: GOLD, alpha: 0.35, dotted: true } },
+      { t: 0.3, dur: 5.7, at: 'point', decal: { shape: 'ring', r: 6, color: 'side', alpha: 0.6, dotted: true } },
     ],
   },
   // E Quick Step: a 3.5 tile dash with a spark trail; the next attack's hand glows.
@@ -74,10 +74,11 @@ export const SELA_FX = {
   'sela.r': {
     id: 'sela.r', channel: true, shot: 'sela.r:bolt',
     parts: [
-      { t: 0, dur: 0.3, at: 'origin', decal: { shape: 'cone', r: 8, spread: Math.PI / 6, color: GOLD, alpha: 0.22 } },
+      { t: 0, dur: 0.3, at: 'origin', decal: { shape: 'cone', r: 8, spread: Math.PI / 6, color: 'side', alpha: 0.5, rim: true } },
       { t: 0, dur: 2.5, emit: 'emberSpark', rate: 14, at: 'source', y: 1.0, dir: 'fwd' },
       { t: 0, dur: 2.5, at: 'source', light: { color: GOLD, radius: 2.2, intensity: 1.2, steps: 4, y: 1, flicker: 0.12 }, fade: 0.1 },
       { t: 0.01, every: 0.23, count: 10, parts: [{ t: 0, shot: 'sela.r:bolt', fan: 60, length: 8 }] },
+      { t: 0, shake: [1, 0.1] }, // the first volley (P4B: every ultimate shakes)
     ],
   },
   'sela.r:bolt': {

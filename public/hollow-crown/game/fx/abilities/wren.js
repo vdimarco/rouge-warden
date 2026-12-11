@@ -67,7 +67,7 @@ export const WREN_FX = {
         pen.ring(x, y + 0.02, z, 2.2, CYAN, true, { dotted: 3 });
         pen.diamond(x, y + 0.6 + Math.round(Math.sin(I.t * 8)) * pen.tv, z, 5, CYAN, DEEP);
       } },
-      { t: 0, dur: 0.6, at: 'point', decal: { shape: 'circle', r: 2.2, color: VIOLET, alpha: 0.25, grow: [0.2, 1] } },
+      { t: 0, dur: 0.6, at: 'point', decal: { shape: 'circle', r: 2.2, color: 'side', alpha: 0.5, grow: [0.2, 1], rim: true } },
       { t: 0, dur: 0.6, at: 'point', light: { color: CYAN, radius: 1.2, intensity: 0.6, steps: 3 }, fade: 0 },
       { t: 0.6, dur: 0.35, at: 'point', draw: (pen, x, y, z, u, I) => soundRing(pen, x, y, z, 2.2, 0.8 * Math.min(1, u * 3), I) },
       { t: 0.6, emit: 'sparkViolet', n: 14, at: 'point', y: 0.3, ring: 2, dir: 'out', lift: 0.5 },
@@ -93,7 +93,7 @@ export const WREN_FX = {
     id: 'wren.r', channel: true,
     parts: [
       { t: 0, dur: 2.1, at: 'point', draw: (pen, x, y, z, u, I) => { pen.ring(x, y + 0.02, z, 5 + pen.tw * 2, CYAN, true, THICK); orbitShards(pen, x, y, z, 4.4, I, 3, 1.3); } },
-      { t: 0, dur: 2.1, at: 'point', decal: { shape: 'circle', r: 5, color: VIOLET, alpha: 0.12 } },
+      { t: 0, dur: 2.1, at: 'point', decal: { shape: 'circle', r: 5, color: 'side', alpha: 0.45, rim: true } },
       { t: 0, dur: 2.1, emit: 'mote', rate: 10, at: 'source', y: 1.6, spread: 0.5, dir: 'up' },
       { t: 0, dur: 2.1, at: 'source', light: { color: CYAN, radius: 1.6, intensity: 0.8, steps: 3, y: 1.6 }, fade: 0.1 },
       ...pulse(0.66, false), ...pulse(1.32, false), ...pulse(1.98, true),

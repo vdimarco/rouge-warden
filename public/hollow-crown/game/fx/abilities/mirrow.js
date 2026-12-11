@@ -45,7 +45,7 @@ export const MIRROW_FX = {
       { t: 0, emit: 'dustViolet', n: 40, at: 'origin', y: 0.8, ring: 0.4, spread: 2.4, dir: 'out', lift: 0.3 },
       { t: 0, emit: 'moteViolet', n: 14, at: 'origin', y: 1.0, spread: 2.5, dir: 'up' },
       { t: 0, dur: 0.3, at: 'origin', draw: (pen, x, y, z, u) => pen.ring(x, y + 0.02, z, 1 + 2 * u, u < 0.5 ? VIOLET : '#6a4a9a', true, { dotted: u < 0.5 ? 0 : 3 }) },
-      { t: 0, dur: 2, at: 'origin', decal: { shape: 'circle', r: 3, color: DUSK, alpha: 0.3, fade: true } },
+      { t: 0, dur: 2, at: 'origin', decal: { shape: 'circle', r: 3, color: 'side', alpha: 0.45, fade: true, rim: true } },
       { t: 0, dur: 0.5, at: 'origin', light: { color: VIOLET, radius: 2.4, intensity: 0.8, steps: 3 }, fade: 0.6 },
       // hidden: a few dim motes trail her while she is veiled
       { t: 0.2, dur: R(1.5, 2, 2.5), emit: 'moteViolet', rate: 5, at: 'source', y: 1.0, spread: 0.4, dir: 'up' },

@@ -14,7 +14,7 @@ export const BRANNOC_FX = {
     id: 'brannoc.q',
     parts: [
       { t: 0, emit: 'coalBit', n: 6, at: 'origin', y: 1.0, dir: 'fwd' },
-      { t: 0, dur: 0.4, at: 'point', decal: { shape: 'circle', r: 2.5, color: '#e8a15a', alpha: 0.35, grow: [0.4, 1] } },
+      { t: 0, dur: 0.4, at: 'point', decal: { shape: 'circle', r: 2.5, color: 'side', alpha: 0.5, grow: [0.4, 1], rim: true } },
       { t: 0, dur: 0.4, at: 'point', draw: (pen, x, y, z, u, I) => { // three coals in flight
         for (let k = 0; k < 3; k++) {
           const ox = I.ox + (x - I.ox) * u + (k - 1) * 0.5, oz = I.oz + (z - I.oz) * u + ((k * 7) % 3 - 1) * 0.4;
@@ -36,7 +36,7 @@ export const BRANNOC_FX = {
   'brannoc.w': {
     id: 'brannoc.w',
     parts: [
-      { t: 0, dur: 0.25, at: 'origin', decal: { shape: 'cone', r: 4, spread: Math.PI / 4, color: '#e8a15a', alpha: 0.3, grow: [0.3, 1] } },
+      { t: 0, dur: 0.25, at: 'origin', decal: { shape: 'cone', r: 4, spread: Math.PI / 4, color: 'side', alpha: 0.5, grow: [0.3, 1], rim: true } },
       { t: 0, emit: 'smokeSquare', n: 14, at: 'origin', y: 0.6, cone: { angle: 90, length: 1.5 }, dir: 'fwd' },
       { t: 0, emit: 'spark', n: 22, at: 'origin', y: 0.7, cone: { angle: 90, length: 1.2 }, dir: 'fwd' },
       { t: 0, dur: 0.35, emit: 'ember', rate: 70, at: 'origin', y: 0.6, cone: { angle: 90, length: 3.8 }, dir: 'fwd' },
@@ -62,8 +62,8 @@ export const BRANNOC_FX = {
     land: 'brannoc.r:land',
     parts: [
       { t: 0, emit: 'dust', n: 12, at: 'origin', y: 0.1, ring: 0.5, dir: 'out' },
-      { t: 0, dur: 0.6, at: 'point', decal: { shape: 'ring', r: 3.5, color: '#ff8a2a', alpha: 0.8, dotted: true } },
-      { t: 0, dur: 0.6, at: 'point', decal: { shape: 'circle', r: 3.5, color: '#9c4a2f', alpha: 0.25, grow: [0.2, 1] } },
+      { t: 0, dur: 0.6, at: 'point', decal: { shape: 'ring', r: 3.5, color: 'side', alpha: 0.9, dotted: true } },
+      { t: 0, dur: 0.6, at: 'point', decal: { shape: 'circle', r: 3.5, color: 'side', alpha: 0.5, grow: [0.2, 1] } },
       { t: 0, dur: 0.6, emit: 'trailEmber', rate: 60, at: 'source', y: 1.2, dir: 'up' },
       { t: 0, dur: 0.6, at: 'source', light: { color: KILN, radius: 2.4, intensity: 1.2, steps: 3, y: 1.2 }, fade: 0 },
       { t: 0.6, play: 'brannoc.r:land', at: 'point', solo: true }, // in a match the sim `land` event plays it

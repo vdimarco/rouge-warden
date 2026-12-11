@@ -71,7 +71,7 @@ export const GORRUM_FX = {
       { t: 0, emit: 'dust', n: 36, at: 'origin', y: 0.1, ring: 0.6, spread: 2, dir: 'out' },
       { t: 0, emit: 'sparkStone', n: 20, at: 'origin', y: 0.2, ring: 0.6, dir: 'up' },
       { t: 0, emit: 'shardStone', n: 12, at: 'origin', y: 0.2, ring: 1.2, spread: 1.4, dir: 'up' },
-      { t: 0, dur: 1.5, at: 'origin', decal: { shape: 'circle', r: 2.8, color: '#5d605c', alpha: 0.3, fade: true } },
+      { t: 0, dur: 1.5, at: 'origin', decal: { shape: 'circle', r: 2.8, color: 'side', alpha: 0.5, fade: true, rim: true } },
       { t: 0, dur: 0.6, at: 'origin', light: { color: TEAL, radius: 2.8, intensity: 1, steps: 3 }, fade: 0.7 },
       { t: 0, shake: [2, 0.15] },
     ],
