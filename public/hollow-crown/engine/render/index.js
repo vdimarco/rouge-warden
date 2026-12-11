@@ -35,14 +35,16 @@ import { createWorldUIPass } from './worldui.js';
 import { createGlowPass } from './glow.js';
 import { createCompositePass } from './composite.js';
 import { MAX_CLEAN_RECTS } from './shaders/composite.glsl.js';
-import { INSTANCE_FLOATS, FLAG_UNIT } from './draw.js';
+import { INSTANCE_FLOATS, FLAG_UNIT, FLAG_ALLY, FLAG_ENEMY, FLAG_SELF, FLAG_HERO, FLAG_SCALED } from './draw.js';
+import { CONFIG } from '../core/config.js';
 import { createUpscalePass, VIEW_MODES } from './upscale.js';
 import { buildPaletteAtlas, DEFAULT_PALETTE, LUT_N } from './palette.js';
 import { createPoolMap } from './poolmap.js';
+import { createUnitMarks } from './unitmarks.js';
 
 export { lowResSize } from './size.js';
 export { createPixelCamera } from './camera.js';
-export { createDrawList, writeInstance, INSTANCE_FLOATS, FLAG_UNIT, FLAG_NO_OUTLINE, TERRAIN_ID } from './draw.js';
+export { createDrawList, writeInstance, INSTANCE_FLOATS, FLAG_UNIT, FLAG_NO_OUTLINE, FLAG_ALLY, FLAG_ENEMY, FLAG_SELF, FLAG_HERO, FLAG_SCALED, TERRAIN_ID } from './draw.js';
 export { uploadMesh, freeMesh, packVertices, VERTEX_BYTES } from './meshes.js';
 export { createParticles, PARTICLE_FLOATS } from './particles.js';
 export { buildPaletteLUT, lookupPalette, nearestPalette, buildPaletteAtlas, DEFAULT_PALETTE } from './palette.js';
@@ -51,6 +53,7 @@ export { GRASS_FLOATS } from './foliage.js';
 export { packDecals } from './decals.js';
 export { buildWorldUI, FONT3X5 } from './worldui.js';
 export { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
+export { TEAM_RIM, HIDDEN_LINE } from './unitmarks.js';
 
 const log = createLog('render');
 const MAX_FALLBACK_LIGHTS = 64;
@@ -60,6 +63,20 @@ const UNIT_GROW = 1.3, UNIT_PAD = 0.3, DEFAULT_EXT = [1.6, -0.5, 4.0], FULL_SHAR
 const RECT_ID = 4096;
 const boxes = new Float32Array(MAX_CLEAN_RECTS * 4), cleanRects = new Float32Array(MAX_CLEAN_RECTS * 4);
 const PASSES = ['albedo', 'normal', 'id', 'material', 'depth', 'lit', 'glow', 'edges', 'water', 'final'];
+
+// Character scale (R4 P4A, M-SIZE, user decision D4). The scale at a tile size: config.charScale, and more
+// below charRefPpt px a tile (phones and the far zoom step).
+export function charScaleAt(ppt, cfg = CONFIG) {
+  const boost = ppt > 0 && ppt < cfg.charRefPpt ? Math.min(cfg.charPptMax, Math.pow(cfg.charRefPpt / ppt, cfg.charPptExp)) : 1;
+  return cfg.charScale * boost;
+}
+// Bars and hit numbers over scaled units (R4 P4A): a bar sits BAR_GAP low-res px over the unit's model top
+// (the higher of the scaled display height the view gave and the scaled bind-pose top), and is at most
+// BAR_FIT of the unit's drawn width (its bind-pose width, 2 x the mesh's xz radius, where the radius is
+// capped at BAR_R x its height: a weapon or tail held out does not widen the bar). The 50 deg camera shows the
+// back of the unit's top higher than its centre: the bar goes BAR_BACK x half width x tan(pitch) higher.
+const BAR_GAP = 2, BAR_FIT = 0.6, BAR_R = 0.3, BAR_MIN = 6, BAR_BACK = 0.5;
+const MAX_UNITS = 1024;
 
 // Default mood until setMood (BIBLE 9.1 dusk). sunDir points toward the light.
 const DUSK = {
@@ -84,13 +101,14 @@ export function createRenderer(canvas, opts = {}) {
   // viewCull and shadowCache (R2 GFX-perf, default on): the G-buffer view cull and the Low shadow map
   // cache, off for before and after reads. passTimes (R2 GFX-perf): each timed pass waits for the GPU (gl.finish) before and after, and its wall
   // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
-  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1, bars: true, passTimes: false, viewCull: true, shadowCache: true };
+  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1, bars: true, passTimes: false, viewCull: true, shadowCache: true, teamRims: true, hiddenHeroes: true };
   const stats = { cpuMs: 0, gpuMs: {}, passMs: {}, draws: 0, tris: 0, lights: 0, particles: 0 };
   const timer = createGpuTimer(gl, glc.ext.timer);
   const gb = createGBufferPass(gl), water = createWaterPass(gl), foliage = createFoliage(gl);
   const decals = createDecalPass(gl), worldui = createWorldUIPass(gl), glow = createGlowPass(gl);
   const comp = createCompositePass(gl), up = createUpscalePass(gl), pools = createPoolMap(gl);
   const bones = createBones(gl);
+  const marks = createUnitMarks(gl);
   let frame, gbuf, litA, litB, fin, idxT, viewT, fxDepth, fxFlat, finView, finBoth, compFb, lightProg, partProg, partVao = new Map();
   let lightTex, lightData = new Float32Array(MAX_FALLBACK_LIGHTS * 8);
   let glowBuilt = false;
@@ -238,6 +256,96 @@ export function createRenderer(canvas, opts = {}) {
     }
   }
 
+  // Units this frame (R4 P4A): feet point, scaled model top and half width (tiles), object id and flags.
+  // Filled by scaleUnits; fitBars and unitmarks read it. Typed arrays, so a frame allocates nothing.
+  const U = { n: 0, k: 1, x: new Float32Array(MAX_UNITS), y: new Float32Array(MAX_UNITS), z: new Float32Array(MAX_UNITS),
+    top: new Float32Array(MAX_UNITS), half: new Float32Array(MAX_UNITS), id: new Uint8Array(MAX_UNITS), flags: new Uint8Array(MAX_UNITS),
+    team: new Uint8Array(MAX_UNITS) };
+  let charScaleOverride = null;
+  // Scale every unit instance (flag FLAG_UNIT) about its feet by the character scale, once (FLAG_SCALED),
+  // and fill U. The G-buffer, the shadow map, the view cull and the unit boxes then all see the scaled unit.
+  function scaleUnits(dl) {
+    const k = charScaleOverride ?? charScaleAt(camInfo.pxPerTile || CONFIG.zoomPxPerTile[1]);
+    U.k = k; U.n = 0;
+    for (const id of dl.order) {
+      const g = dl.groups.get(id), d = g.data;
+      let ext;
+      for (let i = 0; i < g.count; i++) {
+        const o = i * INSTANCE_FLOATS, f = d[o + 17];
+        if ((f & FLAG_UNIT) === 0) continue;
+        if ((f & FLAG_SCALED) === 0) {
+          if (k !== 1) for (let c = 0; c < 11; c++) if ((c & 3) !== 3) d[o + c] *= k;
+          d[o + 17] = f | FLAG_SCALED;
+        }
+        if (U.n >= MAX_UNITS) continue;
+        if (ext === undefined) { const rec = getMesh(gl, id); ext = (rec && rec.ext) || DEFAULT_EXT; }
+        const sc = Math.hypot(d[o + 4], d[o + 5], d[o + 6]) || 1, j = U.n++;
+        const h = (ext[2] - Math.min(0, ext[1])) * sc;
+        U.x[j] = d[o + 12]; U.y[j] = d[o + 13]; U.z[j] = d[o + 14];
+        U.top[j] = ext[2] * sc; U.half[j] = Math.min(ext[0] * sc, BAR_R * h);
+        U.id[j] = d[o + 16] & 255; U.flags[j] = f & 255;
+        U.team[j] = f & FLAG_SELF ? 3 : f & FLAG_ENEMY ? 2 : f & FLAG_ALLY ? 1 : 0;
+      }
+    }
+  }
+  // The unit under a bar or number: the same feet point (bars), or the nearest within r tiles (numbers).
+  function unitAt(x, z, r) {
+    let best = -1, bd = r * r;
+    for (let j = 0; j < U.n; j++) {
+      const dx = U.x[j] - x, dz = U.z[j] - z, d2 = dx * dx + dz * dz;
+      if (d2 < bd) { bd = d2; best = j; }
+    }
+    return best;
+  }
+  // Bars (fx.bars) over the scaled units. The view rewrites its bar records every frame; a record this
+  // frame already moved (its y and w are still the ones written here) is fitted again from its first values.
+  // A bar also gives its unit's team and hero mark when the draw did not (unitmarks.js).
+  const TEAM_CODE = { ally: 1, enemy: 2, self: 3 };
+  function fitBars(bars, numbers) {
+    const k = U.k, ppt = camInfo.pxPerTile || CONFIG.zoomPxPerTile[1], pitchC = Math.cos(camInfo.pitch || 0.87);
+    const gap = BAR_GAP / (ppt * pitchC), back = BAR_BACK * Math.tan(camInfo.pitch || 0.87); // BAR_GAP low-res px as world height
+    if (bars) for (let b = 0; b < bars.length; b++) {
+      const B = bars[b];
+      if (B._fy === B.y && B._fw === B.w && B._fx === B.x) { B.y = B._y0; B.w = B._w0; }
+      B._y0 = B.y; B._w0 = B.w; B._fx = B.x;
+      const j = unitAt(B.x, B.z, 0.02);
+      if (j >= 0) {
+        const gy = U.y[j], shown = (B.y - 0.25 - gy) * k;
+        B.y = gy + Math.max(shown, U.top[j]) + gap + back * U.half[j];
+        const fit = Math.max(BAR_MIN, Math.floor(2 * U.half[j] * ppt * BAR_FIT));
+        if (B.w > fit) B.w = fit;
+        const t = TEAM_CODE[B.team] || 0;
+        if (!U.team[j] && t) U.team[j] = t;
+        // the view's hero bars are 16 px (20 for the player's own); creeps 10, siege and camps 14, the boss 28
+        if ((U.flags[j] & FLAG_HERO) === 0 && B._w0 >= 15 && B._w0 <= 22) U.flags[j] |= FLAG_HERO;
+      }
+      B._fy = B.y; B._fw = B.w;
+    }
+    // Hit numbers sit over their unit's bar: lifted with it.
+    if (numbers) for (let q = 0; q < numbers.length; q++) {
+      const N = numbers[q];
+      if (N._fy === N.y && N._fx === N.x) N.y = N._y0;
+      N._y0 = N.y; N._fx = N.x;
+      const j = unitAt(N.x, N.z, 0.6);
+      if (j >= 0) { const gy = U.y[j], shown = (N.y - 0.25 - gy) * k; N.y = gy + Math.max(shown, U.top[j]) + gap + back * U.half[j]; }
+      N._fy = N.y;
+    }
+  }
+
+  // Groups (in the drawn list) that hold a hero (R4 P4A, unitmarks.js). Reused array.
+  const heroIds = [], marksT = { normal: null, depth: null, edges: null }, marksO = { rims: true, hidden: true };
+  function heroGroups(dl) {
+    heroIds.length = 0;
+    for (const id of dl.order) {
+      const g = dl.groups.get(id), d = g.data;
+      for (let i = 0; i < g.count; i++) {
+        const o = i * INSTANCE_FLOATS;
+        if ((d[o + 17] & FLAG_UNIT) !== 0 && marks.isHero(d[o + 16] & 255)) { heroIds.push(id); break; }
+      }
+    }
+    return heroIds;
+  }
+
   // A framebuffer over existing textures. colors: texture objects; depth: texture object or null.
   function fbo(colors, depth) {
     const fb = track(gl, 'framebuffer', gl.createFramebuffer());
@@ -324,6 +432,7 @@ export function createRenderer(canvas, opts = {}) {
     finBoth = fbo([fin.color[0], fin.color[1]], null);
     compFb = fbo([fin.color[0], fin.color[1], idxT.color[0]], null);
     pools.resize(w, h);
+    marks.resize(w, h);
     if (!glowBuilt) { glow.build(w, h); glowBuilt = true; } else glow.resize(w, h);
   }
 
@@ -336,7 +445,7 @@ export function createRenderer(canvas, opts = {}) {
     glowBuilt = false;
     gbuf = null;
     frame = ubo(gl, FRAME_LAYOUT);
-    gb.build(); water.build(); foliage.build(); decals.build(); worldui.build(); comp.build(); up.build(); pools.build();
+    gb.build(); water.build(); foliage.build(); decals.build(); worldui.build(); comp.build(); up.build(); pools.build(); marks.build();
     bones.build();
     lightProg = program(gl, FULLSCREEN_VS, BASICLIGHT_FS, { name: 'basic-light' });
     lightProg.block('Frame', FRAME_BINDING);
@@ -534,6 +643,10 @@ export function createRenderer(canvas, opts = {}) {
     setFog(f) { fog = f; },
     setQuality(name) { if (QUALITY[name]) qualityName = name; },
     setPixelSize(p) { pixelSize = p; resize(); },
+    // R4 P4A: the character scale. k: a number (fixed, for checks and tools) or null (config.charScale with
+    // the small-tile boost). -> the scale of the last frame.
+    setCharScale(k) { charScaleOverride = k == null ? null : +k; return U.k; },
+    get charScale() { return U.k; },
     // o: { meshes: Map or object meshId -> LOD meshId, qualities: ['low'] } or null (off). -> the active map size.
     setUnitLod(o) {
       if (!o || !o.meshes) { lod.map = null; return 0; }
@@ -572,6 +685,8 @@ export function createRenderer(canvas, opts = {}) {
       if (lost || gl.isContextLost()) return stats;
       const q = QUALITY[qualityName];
       const dl = drawList || EMPTY;
+      scaleUnits(dl);
+      if (fx) fitBars(fx.bars, fx.numbers);
       // The caster key reads the list before the view cull reorders it (the same casters give the same key).
       const ckey = lighting && debug.shadows ? casterKey(dl) : null;
       timed('prep', () => { fillFrame(); bones.upload(); viewCull(dl); gb.upload(dl); lodDl = lodList(dl); });
@@ -581,6 +696,8 @@ export function createRenderer(canvas, opts = {}) {
         stats.shadowCached = !!(lighting.shadow && lighting.shadow.cached);
       }
       timed('gbuffer', () => gb.draw(gbuf, lodDl, camInfo.viewProj, bones.tex.tex, stats));
+      const marksOn = debug.outlines && (debug.teamRims || debug.hiddenHeroes);
+      if (marksOn) timed('heroes', () => { marks.setTeams(U, FLAG_HERO); marks.drawHeroes(gb, lodDl.groups, debug.hiddenHeroes ? heroGroups(lodDl) : EMPTY_IDS, camInfo.viewProj, bones.tex.tex, stats); });
       timed('grass', () => foliage.draw(dl.grassChunks, q.grass, debug.wind, stats));
       gl.disable(gl.DEPTH_TEST);
       timed('light', () => {
@@ -606,7 +723,13 @@ export function createRenderer(canvas, opts = {}) {
         dusk: mood.weights ? mood.weights.dusk || 0 : mood.name === 'dusk' ? 1 : 0,
       };
       timed('composite', () => comp.draw(compFb, compT, compO, stats));
-      timed('unitClean', () => comp.clean(finBoth, compT, compO, stats, cleanRects, unitRects(dl)));
+      const nRects = unitRects(dl);
+      timed('unitClean', () => comp.clean(finBoth, compT, compO, stats, cleanRects, nRects));
+      if (marksOn) {
+        marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex;
+        marksO.rims = debug.teamRims; marksO.hidden = debug.hiddenHeroes;
+        timed('marks', () => marks.draw(finView, marksT, cleanRects, nRects, marksO, stats));
+      }
       if (debug.pass && debug.pass !== 'final') passView(debug.pass);
       timed('upscale', () => up.draw(fin.color[0].tex, size.device, size.scale, camInfo.frac, stats));
       if (ui) timed('ui', drawUiNow);
@@ -661,3 +784,4 @@ export function createRenderer(canvas, opts = {}) {
 }
 
 const EMPTY = createDrawList();
+const EMPTY_IDS = [];

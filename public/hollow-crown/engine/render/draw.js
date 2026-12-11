@@ -3,11 +3,17 @@
 //   0-15 model matrix (column-major), 16 id (0-255, wraps), 17 flags, 18 flash 0..1, 19 bone row (-1 none),
 //   20-22 tint rgb (multiply), 23 emissive add.
 // Flags: 1 unit outline (full dark outline), 2 no outline. Team tints are the caller's tint.
-// opts (ARCHITECTURE 2.3): { id, tint, flash, emissive, outline: 'world' (default) | 'unit' | 'none' }.
-// `team` and `alphaCut` from the contract are not used yet: team colors come in through `tint`,
-// and no draw needs a cutout until foliage cards exist (request in HISTORY, R0a).
+// opts (ARCHITECTURE 2.3): { id, tint, flash, emissive, outline: 'world' (default) | 'unit' | 'none',
+//   team: 'ally' | 'enemy' | 'self' (R4 P4A, viewer-relative), hero: true (R4 P4A) }.
+// R4 P4A: team and hero go into flag bits 4 to 32 (the G-buffer reads bits 1 and 2 only). The renderer
+// reads them for the team outline and the hidden-hero outline (unitmarks.js); with no team given it takes
+// the team from the unit's health bar. Bit 64 (FLAG_SCALED) is the renderer's own: the instance already
+// has the character scale (config.charScale), so a list drawn twice is scaled once.
+// `alphaCut` from the contract is not used yet: no draw needs a cutout until foliage cards exist.
 export const INSTANCE_FLOATS = 24;
 export const FLAG_UNIT = 1, FLAG_NO_OUTLINE = 2;
+export const FLAG_ALLY = 4, FLAG_ENEMY = 8, FLAG_SELF = 16, FLAG_HERO = 32, FLAG_SCALED = 64;
+const TEAM_FLAG = { ally: FLAG_ALLY, enemy: FLAG_ENEMY, self: FLAG_SELF };
 export const TERRAIN_ID = 1;
 
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -21,6 +27,8 @@ export function writeInstance(arr, i, xform, opts = {}, boneRow = -1) {
   let flags = 0;
   if (opts.outline === 'unit') flags |= FLAG_UNIT;
   else if (opts.outline === 'none') flags |= FLAG_NO_OUTLINE;
+  if (opts.team) flags |= TEAM_FLAG[opts.team] || 0;
+  if (opts.hero) flags |= FLAG_HERO;
   arr[o + 17] = flags;
   arr[o + 18] = opts.flash || 0;
   arr[o + 19] = boneRow;

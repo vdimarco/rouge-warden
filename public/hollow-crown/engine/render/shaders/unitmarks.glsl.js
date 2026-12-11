@@ -1,0 +1,73 @@
+// Unit marks (R4 P4A, M-SIZE): team outlines and the hidden-hero outline, drawn after the unit cleanup over
+// the units' screen boxes. See engine/render/unitmarks.js for the rules and the sources.
+import { MESH_VS } from './gbuffer.glsl.js';
+import { COMMON_GLSL } from './common.glsl.js';
+import { MAX_CLEAN_RECTS } from './composite.glsl.js';
+
+// Team codes in the team table (r): 1 ally, 2 enemy, 3 the player's own hero. g: 1 for a hero.
+// Hero pass: the hero meshes again, into their own id and depth target (MESH_VS, read only; the G-buffer
+// shader is not changed). r = the object id, as the G-buffer's normal alpha.
+export const HERO_VS = MESH_VS;
+export const HERO_FS = `
+flat in uvec2 vInfo;
+out vec4 oId;
+void main() { oId = vec4(float(vInfo.y) / 255.0, 0.0, 0.0, 1.0); }`;
+
+// Quads from a uniform array of boxes (x0, y0, x1, y1 low-res px; x0 may carry an id in steps of 4096, as
+// the unit cleanup's boxes do).
+export const MARKS_VS = `
+uniform vec4 uRects[${MAX_CLEAN_RECTS}];
+uniform vec2 uSize;
+void main() {
+  int q = gl_VertexID / 6, k = gl_VertexID - q * 6;
+  vec4 r = uRects[q];
+  r.x -= floor(r.x / 4096.0) * 4096.0;
+  vec2 c = vec2(k == 1 || k == 2 || k == 4 ? r.z : r.x, k == 2 || k == 4 || k == 5 ? r.w : r.y);
+  gl_Position = vec4(c / uSize * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+export const MARKS_FS = COMMON_GLSL + `
+uniform sampler2D uNrm;               // G-buffer normal: b material byte (128 unit), a object id
+uniform highp sampler2D uDepthTex;    // scene depth
+uniform sampler2D uEdge;              // final edges: r 0.5 on a unit outline pixel
+uniform sampler2D uTeam;              // 256 x 1: r team code * (1/255), g hero
+uniform sampler2D uHeroId;            // hero pass id
+uniform highp sampler2D uHeroDepth;   // hero pass depth
+uniform vec3 uRim[3];                 // team outline colors: ally, enemy, self
+uniform vec3 uHid[4];                 // hidden outline colors: no team, ally, enemy, self
+uniform ivec2 uOn;                    // team outline on, hidden outline on
+out vec4 oCol;
+ivec2 sz;
+int heroAt(ivec2 q) { return int(texelFetch(uHeroId, clamp(q, ivec2(0), sz), 0).r * 255.0 + 0.5); }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  sz = textureSize(uNrm, 0) - 1;
+  vec4 nm = texelFetch(uNrm, p, 0);
+  int id = int(nm.a * 255.0 + 0.5);
+  bool unit = (uint(nm.b * 255.0 + 0.5) & 128u) != 0u;
+  // Hidden hero: the hero pass has a hero here, the scene has something else in front that is not a unit,
+  // and a 4-neighbour is not this hero (the inner edge of the hidden part of its silhouette).
+  if (uOn.y != 0) {
+    int h = heroAt(p);
+    if (h > 0 && h != id && !unit) {
+      float dh = texelFetch(uHeroDepth, p, 0).r, ds = texelFetch(uDepthTex, p, 0).r;
+      if (ds < dh && (heroAt(p + ivec2(1, 0)) != h || heroAt(p + ivec2(-1, 0)) != h || heroAt(p + ivec2(0, 1)) != h || heroAt(p + ivec2(0, -1)) != h)) {
+        // Dashed: every other pixel (world-anchored, so it does not crawl while the camera pans) is ink, so
+        // the line reads on a lit wall of its own color as well as on a dark one.
+        ivec2 A = anchored(p);
+        int t = int(texelFetch(uTeam, ivec2(h, 0), 0).r * 255.0 + 0.5);
+        oCol = vec4(((A.x + A.y) & 1) == 0 ? uHid[clamp(t, 0, 3)] : INK, 1.0);
+        return;
+      }
+    }
+  }
+  // Team outline: a unit's own outline pixel (edges r 0.5) in its team color.
+  if (uOn.x != 0 && unit) {
+    float e = texelFetch(uEdge, p, 0).r;
+    if (e > 0.25 && e < 0.75) {
+      int t = int(texelFetch(uTeam, ivec2(id, 0), 0).r * 255.0 + 0.5);
+      if (t == 1 || t == 2) { oCol = vec4(uRim[t - 1], 1.0); return; }
+    }
+  }
+  discard;
+}`;

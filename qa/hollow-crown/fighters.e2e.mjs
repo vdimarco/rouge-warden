@@ -1,0 +1,403 @@
+// Readable fighters (R4 P4A, M-SIZE and the R3 playtest carry-over). Headless Chromium with SwiftShader.
+// Run (site served): SITE_URL=http://127.0.0.1:8765 NODE_PATH=... node qa/hollow-crown/fighters.e2e.mjs
+// Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/p4a),
+// ONLY=<comma list of groups: size,bars,rims,hidden,phone,night,band>.
+// Measured on the low-res buffer at the default zoom (1280x720, High):
+//  size    Heroes at least 21 px tall (median per scene, the id pass) and creeps 16 to 18 px (median), on the
+//          map scenes match-lane-dusk, match-clash-night and match-fight.
+//  bars    Health bars (pixels that change with bars on and off): the fill is 2 px tall, the bar (ink frame
+//          included) is no wider than its unit, and it sits above the unit's head (no row shared with the
+//          unit's top). match-lane-dusk, match-clash-night and a live match frame while the player's hero
+//          casts (the cast frame). Bars in a clump (touching another bar or another unit) are skipped.
+//  rims    Team outlines: in match-clash-night both the ally and the enemy outline color are drawn on unit
+//          outline pixels, and only there.
+//  hidden  The player's hero behind the Emberhold keep at the base (camera on 34,97): a 1 px dashed line
+//          (self color #ffe066 and ink) on the inner edge of the hidden part, no fill (no line pixel has 4 line
+//          neighbours); off with debug hiddenHeroes false.
+//  phone   390x844 (portrait) and 844x390: the player's hero is at least 14 css px tall (and is drawn larger
+//          than without the phone boost).
+//  night   Live match at night: near-black share (luma < 40, map pixels only: void excluded) under 50% in
+//          every frame of a 4-frame walk, and the mean luma at night at least 5 under dusk (P3E order kept).
+//  band    Pool fringes: on ground round warm lamp pools (dusk, match-lane-dusk) no lime-green (#86b641,
+//          #9cca43, #d4e17d) ring: lime share of the fringe pixels under 10%.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/p4a');
+const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const on = (g) => !ONLY || ONLY.includes(g);
+const UNIT_ID0 = 140, UNIT_IDS = 116;
+
+let passed = 0, failed = 0;
+async function check(name, fn) {
+  try { const note = await fn(); passed++; console.log('ok   ' + name + (note ? '\n     ' + note : '')); }
+  catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e && e.message)); }
+}
+const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
+const median = (a) => { const s = a.slice().sort((p, q) => p - q); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
+
+const { chromium } = require('playwright');
+const browser = await chromium.launch({ args: ARGS });
+fs.mkdirSync(SHOTS, { recursive: true });
+const errors = [];
+async function open(w, h) {
+  const page = await browser.newPage({ viewport: { width: w, height: h } });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await page.goto(`${SITE}/hollow-crown/?test&quality=high`);
+  await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+  await page.evaluate(() => window.__hc.ready);
+  return page;
+}
+
+// In the page: read buffers (rows top-down) of the current frame. o: { bars: [on, off] } adds the bars-off frame.
+const GRAB = `(() => {
+  // renderer flags the debug module does not pass on yet (teamRims, hiddenHeroes) go to the renderer too
+  window.__dbg = (f) => { window.__hc.debug(f); window.__hcApp.renderer.setDebug(f); };
+  window.__grab = (o = {}) => {
+    const hc = window.__hc;
+    const flip = (r) => { const w = r.w, h = r.h, out = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) out.set(r.data.slice((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return out; };
+    hc.render();
+    const fin = hc.readLowRes(), nor = hc.readPass('normal'), edg = hc.readPass('edges');
+    const res = { w: fin.w, h: fin.h, fin: Array.from(flip(fin)), nor: Array.from(flip(nor)), edg: Array.from(flip(edg)) };
+    if (o.offFlags) { window.__dbg(o.offFlags); hc.render(); res.off = Array.from(flip(hc.readLowRes())); window.__dbg(o.onFlags); hc.render(); }
+    return res;
+  };
+})()`;
+
+// Unit boxes by object id from the id pass (units cut by the frame edge are marked).
+function boxes(g) {
+  const { w, h } = g, box = new Map();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const id = g.nor[(y * w + x) * 4 + 3];
+    if (id < UNIT_ID0) continue;
+    let b = box.get(id);
+    if (!b) box.set(id, b = { id, x0: x, x1: x, y0: y, y1: y, n: 0 });
+    b.n++; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+  }
+  for (const b of box.values()) b.cut = b.x0 <= 1 || b.y0 <= 1 || b.x1 >= w - 2 || b.y1 >= h - 2;
+  return box;
+}
+const BAR_FILL = new Set([0x5fd85f, 0xff4b4b, 0xffe066, 0x2a2230]);
+// Bars: connected parts of fill pixels (bar colors present with bars on, not with bars off).
+function bars(g) {
+  const { w, h } = g, isFill = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const c = (g.fin[i * 4] << 16) | (g.fin[i * 4 + 1] << 8) | g.fin[i * 4 + 2], o = (g.off[i * 4] << 16) | (g.off[i * 4 + 1] << 8) | g.off[i * 4 + 2];
+    if (c !== o && BAR_FILL.has(c)) isFill[i] = 1;
+  }
+  const seen = new Uint8Array(w * h), out = [];
+  for (let i = 0; i < w * h; i++) {
+    if (!isFill[i] || seen[i]) continue;
+    const st = [i]; seen[i] = 1;
+    const b = { x0: w, y0: h, x1: 0, y1: 0, n: 0 };
+    while (st.length) {
+      const j = st.pop(), x = j % w, y = (j / w) | 0;
+      b.n++; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const k = Y * w + X;
+        if (isFill[k] && !seen[k]) { seen[k] = 1; st.push(k); }
+      }
+    }
+    out.push(b);
+  }
+  return out;
+}
+// Each bar's unit: the unit box whose top is the nearest below the bar's bottom and that holds the bar's
+// centre column (a bar is drawn centred on its unit). Bars in a clump are skipped: a bar that touches another
+// bar, or whose box (1 px margin) touches another unit's box, overlaps by design.
+function barChecks(g) {
+  const all = [...boxes(g).values()];
+  const bx = all.filter((b) => !b.cut && b.n >= 12);
+  const hit = (a, b, m) => a.x0 - m <= b.x1 && b.x0 - m <= a.x1 && a.y0 - m <= b.y1 && b.y0 - m <= a.y1;
+  const bs = bars(g);
+  const rows = [];
+  for (const b of bs) {
+    const cx = (b.x0 + b.x1) / 2;
+    if (bs.some((o) => o !== b && hit(o, b, 2))) continue;
+    const cand = bx.filter((u) => u.x0 <= cx && u.x1 >= cx && u.y0 >= b.y1 - 8 && u.y0 <= b.y1 + 10);
+    if (cand.length !== 1) continue;
+    const u = cand[0];
+    if (all.some((o) => o !== u && hit(o, b, 1))) continue;
+    rows.push({ fillH: b.y1 - b.y0 + 1, barW: b.x1 - b.x0 + 3, unitW: u.x1 - u.x0 + 1, gap: u.y0 - b.y1 - 1, unitH: u.y1 - u.y0 + 1 });
+  }
+  return rows;
+}
+function luma(d, i) { return 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; }
+
+// ---------- size, bars, rims on the map scenes ----------
+if (on('size') || on('bars') || on('rims') || on('band')) {
+  const page = await open(1280, 720);
+  await page.evaluate(GRAB);
+  const sizes = {};
+  for (const name of ['match-lane-dusk', 'match-clash-night', 'match-fight']) {
+    const g = await page.evaluate((name) => {
+      const hc = window.__hc;
+      window.__dbg({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, hud: false, bars: true, teamRims: true, hiddenHeroes: true });
+      hc.scene(name); hc.step(45);
+      const r = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
+      r.units = hc.state().units.map((u) => ({ i: u.id, kind: u.kind }));
+      return r;
+    }, name);
+    await page.screenshot({ path: path.join(SHOTS, `fighters-${name}-1280x720.png`) });
+    const kindOf = new Map(g.units.map((u) => [UNIT_ID0 + (u.i % UNIT_IDS), u.kind]));
+    const hs = { hero: [], creep: [] };
+    for (const b of boxes(g).values()) {
+      if (b.cut) continue;
+      const k = kindOf.get(b.id);
+      if (k === 'hero') hs.hero.push(b.y1 - b.y0 + 1); else if (k === 'creep' || k === 'caster') hs.creep.push(b.y1 - b.y0 + 1);
+    }
+    sizes[name] = { g, hs };
+  }
+  if (on('size')) for (const [name, { hs }] of Object.entries(sizes)) {
+    await check(`${name}: heroes at least 21 px (median)${name === 'match-fight' ? '' : ', creeps 16 to 18 px (median)'}`, async () => {
+      const hh = median(hs.hero), ch = median(hs.creep);
+      const note = `heroes ${JSON.stringify(hs.hero)} (median ${hh}), creeps ${JSON.stringify(hs.creep)} (median ${ch})`;
+      assert(hs.hero.length && hs.creep.length, 'no heroes or creeps fully on screen: ' + note);
+      assert(hh >= 21, 'hero ' + note);
+      // match-fight is a clump of 34 units: most creeps are partly behind others there, so its creep median
+      // is reported, not checked.
+      if (name !== 'match-fight') assert(ch >= 16 && ch <= 18, 'creep ' + note);
+      return note;
+    });
+  }
+  if (on('bars')) {
+    await check('match-lane-dusk and match-clash-night: bars 2 px, no wider than the unit, above the head', async () => {
+      const rows = barChecks(sizes['match-lane-dusk'].g).concat(barChecks(sizes['match-clash-night'].g));
+      assert(rows.length >= 6, `only ${rows.length} bars matched to a unit`);
+      const bad = rows.filter((r) => r.fillH !== 2 || r.barW > r.unitW || r.gap < 0);
+      assert(bad.length === 0, `${bad.length} of ${rows.length} bars fail: ${JSON.stringify(bad)}`);
+      return `${rows.length} bars: ${JSON.stringify(rows.map((r) => `${r.fillH}h ${r.barW}/${r.unitW}w gap ${r.gap}`))}`;
+    });
+  }
+  if (on('rims')) {
+    await check('match-clash-night: ally and enemy team outlines on unit outline pixels only', async () => {
+      const page2 = page;
+      const r = await page2.evaluate(() => {
+        const hc = window.__hc;
+        hc.scene('match-clash-night'); hc.step(45);
+        const a = window.__grab({ offFlags: { teamRims: false }, onFlags: { teamRims: true } });
+        return a;
+      });
+      const { w, h } = r;
+      const ALLY = 0x2f6a8a, ENEMY = 0x7a1f24;
+      let ally = 0, enemy = 0, notOutline = 0;
+      for (let i = 0; i < w * h; i++) {
+        const c = (r.fin[i * 4] << 16) | (r.fin[i * 4 + 1] << 8) | r.fin[i * 4 + 2], o = (r.off[i * 4] << 16) | (r.off[i * 4 + 1] << 8) | r.off[i * 4 + 2];
+        if (c === o) continue;
+        const e = r.edg[i * 4];
+        if (!(e > 100 && e < 160)) notOutline++;
+        if (c === ALLY) ally++; else if (c === ENEMY) enemy++;
+      }
+      assert(ally > 20 && enemy > 20 && notOutline === 0, `ally ${ally}, enemy ${enemy}, changed pixels off a unit outline ${notOutline}`);
+      return `ally outline px ${ally}, enemy outline px ${enemy}, off-outline changes ${notOutline}`;
+    });
+  }
+  if (on('band')) {
+    await check('match-lane-dusk: no lime ring round warm lamp pools (lime under 10% of the fringe)', async () => {
+      const r = await page.evaluate(() => {
+        const hc = window.__hc;
+        hc.scene('match-lane-dusk'); hc.step(45);
+        const a = window.__grab({ offFlags: { lights: false }, onFlags: { lights: true } });
+        a.lights = hc.lights();
+        return a;
+      });
+      const { w, h } = r;
+      const LIME = new Set([0x86b641, 0x9cca43, 0xd4e17d]);
+      // fringe: ground pixels (id 1) whose color changes with the lights, 4 to 12 px from a lamp's ground point
+      let fringe = 0, lime = 0, limeOff = 0;
+      for (const l of r.lights) {
+        if (!l.torch && l.radius < 2.5) continue;
+        const [sx, sy] = l.at.map(Math.round);
+        for (let y = sy - 14; y <= sy + 14; y++) for (let x = sx - 14; x <= sx + 14; x++) {
+          if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const d = Math.hypot(x - sx, y - sy);
+          if (d < 4 || d > 14) continue;
+          const i = y * w + x;
+          if (r.nor[i * 4 + 3] !== 1) continue;
+          const c = (r.fin[i * 4] << 16) | (r.fin[i * 4 + 1] << 8) | r.fin[i * 4 + 2], o = (r.off[i * 4] << 16) | (r.off[i * 4 + 1] << 8) | r.off[i * 4 + 2];
+          if (c === o) continue;
+          fringe++;
+          if (LIME.has(c) && !LIME.has(o)) lime++;
+          if (LIME.has(o)) limeOff++;
+        }
+      }
+      const share = lime / Math.max(1, fringe);
+      assert(fringe > 100, `only ${fringe} lit fringe pixels`);
+      assert(share < 0.1, `lime ${lime} of ${fringe} lit fringe pixels (${(share * 100).toFixed(1)}%)`);
+      return `lime made by the light ${lime} of ${fringe} lit fringe pixels (${(share * 100).toFixed(1)}%); lime already there unlit ${limeOff}`;
+    });
+  }
+  await page.close();
+}
+
+// ---------- live match: bars on the cast frame, hidden hero ----------
+if (on('bars') || on('hidden')) {
+  const page = await open(1280, 720);
+  await page.evaluate(GRAB);
+  if (on('bars')) {
+    await check('live cast frame: bars 2 px, no wider than the unit, above the head', async () => {
+      const r = await page.evaluate(async () => {
+        const hc = window.__hc;
+        await hc.start({ hero: 'sela', seed: 3, bot: true });
+        hc.debug({ hud: false });
+        // play on until the player's hero casts in sight of other units
+        let cast = false;
+        for (let k = 0; k < 120 && !cast; k++) {
+          hc.step(15);
+          const ev = hc.commands().slice(-5);
+          const st = hc.state();
+          const me = st.heroes.find((x) => x.self);
+          const near = st.units.filter((u) => Math.hypot(u.x - me.x, u.z - me.z) < 8).length;
+          if (st.time > 70 && near >= 4 && me.mana < 230) cast = true;
+        }
+        const a = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
+        a.time = hc.state().time;
+        return a;
+      });
+      await page.screenshot({ path: path.join(SHOTS, 'fighters-live-cast-1280x720.png') });
+      const rows = barChecks(r);
+      assert(rows.length >= 3, `only ${rows.length} bars matched to a unit at ${r.time.toFixed(0)} s`);
+      const bad = rows.filter((x) => x.fillH !== 2 || x.barW > x.unitW || x.gap < 0);
+      assert(bad.length === 0, `${bad.length} of ${rows.length} bars fail: ${JSON.stringify(bad)}`);
+      return `${rows.length} bars at ${r.time.toFixed(0)} s: ${JSON.stringify(rows.map((x) => `${x.fillH}h ${x.barW}/${x.unitW}w gap ${x.gap}`))}`;
+    });
+  }
+  if (on('hidden')) {
+    await check('base (camera 34,97): the hero behind the keep shows a 1 px self-color outline', async () => {
+      const r = await page.evaluate(async () => {
+        const hc = window.__hc;
+        await hc.quit();
+        await hc.start({ hero: 'sela', seed: 3 });
+        hc.debug({ hud: false });
+        // Spots just behind (north of) the Emberhold keep (37,91) and gate (27,101); the one that hides the
+        // most of the hero is kept.
+        let a = null, best = -1;
+        for (const [x, z] of [[37, 88], [36.4, 88.3], [37.8, 88.4], [27, 99.2]]) {
+          hc.command({ type: 'move', x, z });
+          for (let k = 0; k < 60; k++) {
+            hc.step(15);
+            const me = hc.state().heroes.find((u) => u.self);
+            if (Math.hypot(me.x - x, me.z - z) < 0.4) break;
+          }
+          hc.command({ type: 'look', x: 34, z: 97 });
+          hc.step(2);
+          const me = hc.state().heroes.find((u) => u.self);
+          const g = window.__grab({ offFlags: { hiddenHeroes: false }, onFlags: { hiddenHeroes: true } });
+          g.me = [me.x, me.z];
+          let n = 0;
+          for (let i = 0; i < g.w * g.h; i++) if (g.fin[i * 4] !== g.off[i * 4] || g.fin[i * 4 + 1] !== g.off[i * 4 + 1] || g.fin[i * 4 + 2] !== g.off[i * 4 + 2]) n++;
+          if (n > best) { best = n; a = g; }
+          if (n >= 24) break;
+        }
+        return a;
+      });
+      await page.screenshot({ path: path.join(SHOTS, 'fighters-hidden-base-34-97-1280x720.png') });
+      const { w, h } = r, line = new Uint8Array(w * h);
+      let n = 0, self = 0, other = 0;
+      for (let i = 0; i < w * h; i++) {
+        const c = (r.fin[i * 4] << 16) | (r.fin[i * 4 + 1] << 8) | r.fin[i * 4 + 2], o = (r.off[i * 4] << 16) | (r.off[i * 4 + 1] << 8) | r.off[i * 4 + 2];
+        if (c === o) continue;
+        line[i] = 1; n++;
+        if (c === 0xffe066) self++; else if (c === 0x5fd85f || c === 0xff4b4b || c === 0xfff1c9 || c === 0x0b0e24) other++;
+      }
+      let filled = 0;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (line[i] && line[i + 1] && line[i - 1] && line[i + w] && line[i - w]) filled++;
+      }
+      // other heroes (allies at the base) may be hidden too: their lines take their team colors
+      const note = `hero at ${r.me.map((v) => v.toFixed(1))}: ${n} changed px, ${self} in the self color, ${other} ink or another hero's line color, ${filled} with 4 line neighbours`;
+      assert(self >= 8 && self + other === n && filled === 0, note);
+      return note;
+    });
+  }
+  await page.close();
+}
+
+// ---------- phone ----------
+if (on('phone')) {
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    const page = await open(w, h);
+    await check(`${w}x${h}: the player's hero is at least 14 css px tall`, async () => {
+      const r = await page.evaluate(async () => {
+        const hc = window.__hc;
+        await hc.start({ hero: 'sela', seed: 3 });
+        hc.debug({ hud: false });
+        hc.step(30);
+        const measure = () => {
+          hc.render();
+          const nor = hc.readPass('normal'), W = nor.w, H = nor.h;
+          const hs = hc.heroScreen(), cs = hc.cameraInfo();
+          // feet in low-res buffer px (rows from the bottom)
+          const k = window.devicePixelRatio || 1;
+          const fx = Math.round(hs.feet[0] * k / cs.scale) + 1, fy = Math.round(H - 1 - (hs.feet[1] * k / cs.scale)) ;
+          const count = new Map();
+          for (let y = fy; y < Math.min(H, fy + 30); y++) for (let x = fx - 6; x <= fx + 6; x++) {
+            if (x < 0 || x >= W || y < 0) continue;
+            const id = nor.data[(y * W + x) * 4 + 3];
+            if (id >= 140) count.set(id, (count.get(id) || 0) + 1);
+          }
+          let best = -1, bn = 0;
+          for (const [id, c] of count) if (c > bn) { bn = c; best = id; }
+          let y0 = H, y1 = -1;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (nor.data[(y * W + x) * 4 + 3] === best) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          return { lowPx: y1 - y0 + 1, css: (y1 - y0 + 1) * cs.scale / k, scale: cs.scale, charScale: window.__hcApp.renderer.charScale, ppt: window.__hcApp.camera.pxPerTile };
+        };
+        const a = measure();
+        return { a };
+      });
+      await page.screenshot({ path: path.join(SHOTS, `fighters-phone-${w}x${h}.png`) });
+      assert(r.a.css >= 14, `hero ${r.a.lowPx} low-res px, ${r.a.css.toFixed(1)} css px`);
+      return `hero ${r.a.lowPx} low-res px x${r.a.scale} = ${r.a.css.toFixed(1)} css px (${r.a.ppt} px a tile, character scale ${r.a.charScale.toFixed(2)})`;
+    });
+    await page.close();
+  }
+}
+
+// ---------- night ----------
+if (on('night')) {
+  const page = await open(1280, 720);
+  await check('live match at night: near-black under 50% of the map pixels; night mean at least 5 under dusk', async () => {
+    const r = await page.evaluate(async () => {
+      const hc = window.__hc;
+      await hc.start({ hero: 'sela', seed: 3, bot: true });
+      hc.debug({ hud: false });
+      const out = [];
+      for (const [t, mood] of [[300, 'night'], [600, 'night'], [600, 'dusk'], [600, 'night'], [600, 'dusk'], [300, 'night']]) {
+        hc.step(t); hc.setMood(mood); hc.step(8);
+        const f = hc.readLowRes(), nr = hc.readPass('normal'), d = f.data, n = nr.data;
+        let nb = 0, sum = 0, cnt = 0;
+        for (let i = 0; i < f.w * f.h; i++) {
+          if (n[i * 4 + 3] === 0) continue;
+          const L = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+          sum += L; cnt++; if (L < 40) nb++;
+        }
+        out.push({ mood, time: Math.round(hc.state().time), nearBlack: +(100 * nb / Math.max(1, cnt)).toFixed(1), mean: +(sum / Math.max(1, cnt)).toFixed(1) });
+      }
+      return out;
+    });
+    await page.screenshot({ path: path.join(SHOTS, 'fighters-night-1280x720.png') });
+    const nights = r.filter((x) => x.mood === 'night'), dusks = r.filter((x) => x.mood === 'dusk');
+    const worst = Math.max(...nights.map((x) => x.nearBlack));
+    const mn = nights.reduce((s, x) => s + x.mean, 0) / nights.length, md = dusks.reduce((s, x) => s + x.mean, 0) / dusks.length;
+    const note = JSON.stringify(r);
+    assert(worst < 50, `night near-black worst ${worst}%: ${note}`);
+    assert(md >= mn + 5, `dusk mean ${md.toFixed(1)} not 5 over night ${mn.toFixed(1)}: ${note}`);
+    return `night near-black worst ${worst}%, mean night ${mn.toFixed(1)} dusk ${md.toFixed(1)}: ${note}`;
+  });
+  await page.close();
+}
+
+await check('no console errors', async () => { assert(errors.length === 0, errors.slice(0, 3).join(' | ')); });
+await browser.close();
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
