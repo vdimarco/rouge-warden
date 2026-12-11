@@ -1,0 +1,16 @@
+{"round":0,"variant":{},"median":44.7,"p95":57.8,"n":169,"tris":67014}
+{"round":0,"variant":{"shadowCache":false},"median":48.2,"p95":69.7,"n":149,"tris":112768}
+{"round":0,"variant":{"viewCull":false},"median":45.5,"p95":64.9,"n":159,"tris":107622}
+{"round":0,"variant":{"shadowCache":false,"viewCull":false},"median":68.7,"p95":77.3,"n":126,"tris":153376}
+{"round":1,"variant":{},"median":53.4,"p95":67.9,"n":159,"tris":67014}
+{"round":1,"variant":{"shadowCache":false},"median":57,"p95":68.4,"n":141,"tris":112768}
+{"round":1,"variant":{"viewCull":false},"median":50.5,"p95":77,"n":148,"tris":107622}
+{"round":1,"variant":{"shadowCache":false,"viewCull":false},"median":69.6,"p95":76.4,"n":125,"tris":153376}
+{"round":2,"variant":{},"median":41.2,"p95":58,"n":176,"tris":67014}
+{"round":2,"variant":{"shadowCache":false},"median":52.4,"p95":67.5,"n":148,"tris":112768}
+{"round":2,"variant":{"viewCull":false},"median":52.5,"p95":64.4,"n":153,"tris":107622}
+{"round":2,"variant":{"shadowCache":false,"viewCull":false},"median":53.3,"p95":75,"n":136,"tris":153376}
+SUMMARY {} medians 41.2, 44.7, 53.4 mid 44.7
+SUMMARY {"shadowCache":false} medians 48.2, 52.4, 57 mid 52.4
+SUMMARY {"viewCull":false} medians 45.5, 50.5, 52.5 mid 50.5
+SUMMARY {"shadowCache":false,"viewCull":false} medians 53.3, 68.7, 69.6 mid 68.7

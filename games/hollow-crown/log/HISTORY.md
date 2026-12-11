@@ -3065,3 +3065,385 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
   - R2-CR-game-7 bridge magenta edges and flat water blobs: not started.
   - places.e2e rewrites tracked PNGs under `log/shots/g1/`. Do not commit them by accident.
 - Shots: `log/shots/R2/GFX-ground/before/` and `after/` (5 PNG each, about 100 KB).
+
+## 2026-12-11 GFX-research, round R2
+- Date: 2026-12-11. Package: GFX-research. I changed no game or engine file.
+- Read: pixelcore `SKILL.md`, `references/light.md`, `surfaces.md`, `style.md`, `checks.md`, `primitives.md`, `scenes.md`, `scripts/look.mjs`; pixelfx `SKILL.md` (skimmed). R1-CR-style, R1-CR-perf, R2-CR-game, R2-CR-code. A-01 and LOCKED. Our render, light, map and view code. The R2 entries of GFX-light, GFX-ground and G5 (the plan keeps all of them).
+- New files:
+  - `qa/hollow-crown/look.mjs`: a frame grader. It drives a live bot match through the ?test hooks (or reads PNG files) and prints JSON. It reads the passes final, normal, edges, depth and water. Rows: colors, flat row runs (all and terrain only), luma steps over 25, isolated px, near black (Rec.601 and Rec.709), OKLab mean L and green, warm and violet shares, pool shades per ray, unit interior px that share a color with ground within 4 px, unit lone px, unit box heights, unit to ground L contrast, outline flag and outline rule, water tones, flat water and straight foam. It has no pass or fail gate. Options: `--quality`, `--seed`, `--moods`, `--spots`, `--fog on|off`, `--warm`, `--shots`.
+  - `research/R2-graphics.md`: baseline numbers and 12 ranked changes. Each change names the pixelcore method (file and section), the pass and file in our engine, the finding ids, the metric that proves it, and the cost in ms. Groups: GFX-light 6, GFX-ground 4, GFX-units 2.
+- Checks:
+  - `look.mjs` live, Low, fog on, 4 moods x 7 spots plus the title: exit 0, 0 page errors, 16 s.
+  - `look.mjs` live, Low, fog off, 4 moods x 7 spots: exit 0, 0 page errors.
+  - `look.mjs` live, High, fog on, 3 moods x 7 spots plus the title: exit 0, 0 page errors.
+  - `look.mjs` file mode on a 1280x720 screenshot: it finds scale 3 (94.6% uniform blocks) and grades 426 x 240 native px.
+  - The same seed gives the same numbers: the `hero` frames of the fog-on and fog-off runs are equal.
+  - Cross-checks: day `steps25` on the 5 ground.e2e spots is 16.3 to 23.7% (ground.e2e: 15.7 to 24.2%). pixelcore `look.mjs` on the day crossing frame: isolated 3.41% FAIL, largest flat region 4.49% FAIL (the river); on the night crossing frame with `--dark`: 9 of 9 pass.
+- Baseline (Low, fog on, mean of 7 spots; dawn / day / dusk / night):
+  - Colors 36.0 / 36.6 / 34.1 / 31.9 (limit 48).
+  - Terrain mean run 3.6 / 3.1 / 4.1 / 4.2 px (limit 3); terrain px in runs of 8 or more 38.1 / 29.6 / 47.3 / 47.2% (limit 30).
+  - Steps over 25: 12.5 / 20.1 / 8.5 / 7.5% (day target 12). Isolated px 4.2 / 4.8 / 3.2 / 2.6% (band 2.5).
+  - Near black (luma under 40): 52.3 / 28.3 / 71.7 / 71.7% (night target 55). With fog of war off: night 69.6%.
+  - Pool rays with 3 or 4 shades: 30.4 / 43.8 / 45.5 / 43.8% (target 80).
+  - Unit interior px that share a color with nearby ground: 10.3 / 9.7 / 20.4 / 27.4% (target under 20). Outline rule 78.6 / 63.9 / 79.6 / 62.8% (target 100). Unit lone px 3.8 / 7.7 / 2.6 / 2.1% (limit 3).
+  - Water: 8 to 11 tones, 83 to 94% of water px in flat runs of 8 or more, foam straight runs 4.0 to 4.8%.
+  - Title (High): 40 colors, near black 60.8%, violet 24.1%.
+- Shots: `log/shots/R2/baseline/` (92 PNG, 3.1 MB, none over 1.5 MB, and the 3 raw JSON files).
+- Reverts: none (no game change).
+- Open issues:
+  - Lead decisions: the palette budget for lamp-mixed ramps (48 a frame or 48 a place palette; changes 3 and 5), and the night look (change 5, carried from GFX-light).
+  - The rows that changes 6, 7, 9 and 11 need are not in `look.mjs` yet: the ring of dark under units, magenta px on stone, the bank stair, and the diagonal seam run. Each package adds its row first.
+  - Not checked: a real GPU, a phone, and pass timings (the costs in the research file are estimates from R1-CR-perf shares).
+
+## 2026-12-11 GFX-light, round R2 (build: changes 1, 7, 11)
+- Date: 2026-12-11. Package: GFX-light, build round. Items of `research/R2-graphics.md` in rank order: 1 composite cost cut, 3 lamp ramps and pool edges, 5 night look, 6 contact occlusion, 7 glow on the material, 11 diagonal seam. This builds on the GFX-light, GFX-ground and G5 fix entries of 2026-12-11. It does not undo them.
+- What changed:
+  - Change 11, diagonal seam. Cause: the moon shadows of the lamp posts along the lane. Each post cast a straight 1 px shadow line through its own pool and the next pools. Fix: a thin pole that carries its own light casts no sun shadow. `engine/render/draw.js`: new mesh option `shadow: false` (no sun shadow at any quality). `engine/render/gbuffer.js`: the depth pass skips those groups. `game/main.js`: the `lamp-post` and `torch` props use it (`LIT_POLES`).
+  - Change 7, glow lands on the material (pixelcore light.md 7). `shaders/composite.glsl.js`: the glow halo is multiplied by the albedo of the pixel it falls on (`GLOW_LAND` 1.6, plus `GLOW_FLOOR` 0.08). A halo pixel is matched in its own material ramp, not in the ramp of the emitter. The halo reach stays at 2 px. Glow is on Medium and High only, so Low does not change.
+  - Change 1, composite cost cut. `engine/render/composite.js`, `index.js`, `meshes.js`, `composite.glsl.js`: the composite writes the final color, the edges and the index target in one pass (no `pre` copy). The unit cleanup reads only the index target and runs only on screen boxes around units. A box is the projected mesh extent of each unit instance (`uploadMesh` keeps the extent). It falls back to one full-frame box when there are over 128 boxes or when the boxes cover over 70% of the frame. The result is equal to the old path: 0 of 1,661,088 px differ on 8 frames (title, day and night match spots, the 36-unit fight) at Low and at High.
+  - `qa/hollow-crown/look.mjs`: new `title.seam` row. It renders the title with shadows off and on and counts ground px that change in a 1 px wide line. `longest` is the longest straight line of such px (36 angles, gaps up to 2 px). I fixed an operator order fault in the ground mask of this row before the final numbers.
+- Measurements, before -> after:
+  - Seam row (title): 1 px shadow lines 0.81 -> 0.57% of the frame, longest straight line 30 -> 17 px. The 17 px line is a pine shadow edge in dark ground, not in a pool.
+  - Unit cleanup in a live match (1280x720, Low): 2.3 -> 0.7 ms a frame. In the perf fight the boxes cover over 70%, so it uses the full frame (cost as before).
+  - `perf.e2e`, same machine state: original build worst median 45.6 ms (43.9, 45.6, 44.3), High 117 lights 78.2 ms. This build 45.3 ms (44.2, 44.6, 45.3), High 76.0 ms. Earlier baseline of the day: 44.4 ms. The spread is machine noise. No real change in the fight.
+  - `look.mjs` Low, fog on, mean of 7 spots (dawn / day / dusk / night), before -> after:
+    - Colors 36.0 / 36.6 / 34.1 / 31.9 -> 36.0 / 36.6 / 34.3 / 31.9.
+    - Isolated px 4.17 / 4.80 / 3.16 / 2.58 -> 4.07 / 4.75 / 3.10 / 2.57.
+    - Pool rays with 3 or 4 shades 30.4 / 43.8 / 45.5 / 43.8 -> 30.6 / 44.1 / 45.5 / 43.8 (target 80, not met).
+    - Terrain mean run 3.58 / 3.12 / 4.13 / 4.18 -> 3.60 / 3.14 / 4.15 / 4.17.
+    - Near black 52.3 / 28.3 / 71.7 / 71.7 -> 52.0 / 28.1 / 71.5 / 71.6.
+    - Unit px that share a ground color 10.3 / 9.7 / 20.4 / 27.4 -> 10.3 / 9.7 / 20.4 / 27.4. Outline rule and unit lone px: no change.
+    - Title: 40 colors, isolated 2.93 -> 2.76%, near black 60.3 -> 59.9%.
+  - `look.mjs` High (day / dusk / night), glow on the material: colors 38.4 / 36.9 / 34.9 -> 37.3 / 36.7 / 36.0; isolated 4.29 / 2.82 / 2.41 -> 4.25 / 2.84 / 2.43; pool rays 3 or 4 shades 41.3 / 43.4 / 44.9 -> 41.6 / 43.9 / 44.8; unit px that share a ground color 23.0 / 17.9 / 20.8 -> 21.9 / 16.8 / 21.3; title colors 40 -> 42. Spark halos are smaller and take the color of the ground under them.
+- Checks (after):
+  - Node: `render.test` 21/21, `light.test` 11/11, `map.test` 8/8, `mesh.test` 22/22.
+  - `render.e2e` 14/15. The fail is the known unit speckle (lane-dusk lone unit px 5.3%), as in the CR-code baseline.
+  - `shimmer.e2e` 5/5. `light.e2e` 12/12 (with the R2 night check). `style.e2e` 16/16. `ground.e2e` 2/2. `mark.e2e` 5/5.
+  - `boot.e2e` 9/12. The original build gives the same 3 fails: `FOG_SEEN` and `mark` are not in `engine/API.md`, and clash-night "shadows off changes nothing". They are not from this package.
+  - `places.e2e` 9/10, the known palette fit fail. Ground grain dusk mean run 2.99 px (limit 3).
+  - `match.e2e` 4/5, the known GI cast fail (`0/1 casts drawn; missed 32@3925`).
+  - `perf.e2e` 8/9, the known 33 ms gate fail.
+  - I restored the tracked PNGs that `places.e2e` and `match.e2e` rewrite (`log/shots/g1/`, `e3/`, `ei/`, `gi/`) with git checkout.
+- Reverts (each measured, each worse):
+  - Lamp ring jitter on a world grain grid (hash on 1/8 tile in `lightpass.js`, in place of the screen Bayer jitter): isolated px went down (dusk 3.16 -> 2.75), but the `places.e2e` dusk ground grain went 2.99 -> 3.02 px (limit 3) and the check failed. Reverted. `lightpass.js` is as before.
+  - Mixed ramp pick for pools (the union of the home ramp and the light ramp, in OKLab): pools turned lime and grey, and pool rays with 3 or 4 shades went down at dusk and night. Reverted.
+  - Clustered blend of the pool core edge (`POOL_BLEND` 0.3): pool rays 3 or 4 shades dusk 44.2 -> 41.6, night 43.1 -> 39.2. Reverted.
+  - `POOL_FLAT` 0.7 in place of 0.5: day pool rays 43.6 -> 37.6, dusk unit px that share a ground color 20 -> 32. Reverted.
+  - Merged unit boxes for the cleanup: the boxes chained into one large box (24% of a match frame, 70 to 84% of the fight). Replaced by unmerged boxes with the full-frame fallback.
+- Shots: `log/shots/R2/GFX-light/build/before/` and `after/`: the same live-match night frame (seed 3, 1051 ticks, camera on the mid-lane lamps) at 1280x720 and 390x844. 4 PNG, under 70 KB each.
+- Open issues:
+  - Change 3 (lamp ramps and pool edges): no form that improved the pool rows passed the checks. Pool rays with 3 or 4 shades stay at 31 to 46% (target 80). It needs the lead decision on the palette budget for mixed ramps.
+  - Change 5 (night look): not changed. Lead decision needed, as in the fix entry.
+  - Change 6 (contact shadow under units): not started.
+  - Seam target under 6 px not met (17 px, a pine shadow edge).
+  - The magenta and pink lines on the Crown ring at High are emissive crack px of the ring material (GFX-ground), not glow halos.
+  - Perf gate 33 ms still fails (45 ms worst median in SwiftShader). The cleanup cut helps live matches, not the dense fight.
+  - Not checked: a real GPU, a phone.
+
+## 2026-12-11 GFX-ground, round R2 (build: changes 2, 9, 10, 12)
+
+- Method sources (pixelcore, ported into our own passes, no engine swap): surfaces.md 6 (patternOf, material marks), light.md 13 and 19 (reflections, foam in the scene light), style.md 9 (palette fit), scenes.md 8.15 (river banks).
+- Change 2, ground material pattern (`engine/render/shaders/gbuffer.glsl.js`, `engine/render/gbuffer.js`, `game/content/map/scene.js`):
+  - The grain strips are removed. Each terrain cell is one quad again.
+  - The G-buffer pass now draws the ground marks. Marks are 1/8 tile wide and 8 texels high, staggered per column. Two value-noise clumps (0.5 and 3 tiles) set patches and the base step.
+  - The ramp of each cell (dark, mid, light index in a uniform color table) goes in the free terrain vertex bytes. The vertex shader packs it in one flat uint.
+  - More light blades show in dim light, so the dusk and night runs stay short.
+- Change 9, river bank (`scene.js`):
+  - A smoothed water share field (Gaussian, sigma 1.1 cells) sets the bank height. The half-tile staircase is gone.
+  - Bank cells are split 4 x 4 with a 0.12 jitter on a 1/8-tile grid. Edges next to cells that are not split stay straight, so there are no cracks.
+  - Foam takes the mood light: full foam color in day, the shallow water tone in dim light.
+- Change 10, water reflections (`engine/render/shaders/water.glsl.js`):
+  - A 14-tap column march reflects lit pixels above the water (lamps, banks, props). It runs on Medium and High only.
+  - Short ripple dashes on the deep band break the flat water.
+- Change 12 (`game/content/models/props/crown-ring.js`):
+  - The Crown ring crack rim is dark violet stone (#3c2a5a), not emissive glass (#b07aff). This removes most magenta rim px at day.
+  - Block emissive 0.22 -> 0.26, so the ring stays 0.1 lighter than the ground (places rule).
+- Measurements, `look.mjs` Low, fog on (dawn / day / dusk / night), before -> after:
+  - Colors 36.0 / 36.6 / 34.3 / 31.9 -> 36.1 / 36.7 / 34.4 / 31.6.
+  - Ground mean run 3.60 / 3.14 / 4.15 / 4.17 -> 3.62 / 3.09 / 4.05 / 3.93.
+  - Ground share in runs of 8+ 38.1 / 29.7 / 47.3 / 47.1 -> 39.6 / 30.1 / 46.4 / 43.9.
+  - Steps over 25 12.4 / 20.0 / 8.5 / 7.5 -> 12.3 / 19.8 / 8.4 / 7.8.
+  - Isolated 4.07 / 4.75 / 3.10 / 2.57 -> 4.04 / 4.83 / 3.10 / 2.54.
+  - Near black 52.0 / 28.1 / 71.5 / 71.6 -> 52.8 / 28.4 / 71.4 / 71.7.
+  - Pool rays with 3 or 4 shades 30.6 / 44.1 / 45.5 / 43.8 -> 32.3 / 33.6 / 46.2 / 41.1 (day worse, see open issues).
+  - Water tones 11 / 10.5 / 8.5 / 8 -> 10.5 / 10 / 9.5 / 7. Water flat8 88.2 / 85.6 / 93.7 / 83.3 -> 79.6 / 74.5 / 91.8 / 73.1.
+  - Foam in straight runs 4.8 / 3.95 / 4.5 / 4.5 -> 2.05 / 2.35 / 1.95 / 1.85.
+  - Unit px that share a ground color 10.3 / 9.7 / 20.4 / 27.4 -> 9.1 / 9.6 / 22.4 / 26.4.
+  - Title: colors 40 -> 36, isolated 2.76 -> 2.83, violet 24.6 -> 25.0.
+- Checks (after):
+  - Node: `map.test` 8/8, `mesh.test` 22/22, `render.test` 21/21, `light.test` 11/11, `level.test` 8/8.
+  - `ground.e2e` 2/2. Mean steps over 25: 21.2 -> 20.8% (target 12%, not met).
+  - `places.e2e` 9/10, the known palette fit fail. Grain mean run day A-01 2.85 -> 2.90 px, dusk 2.99 -> 2.93 px (limit 3). Foam straight A-01 3.9 -> 2.8%, Silverrun 8.0 -> 5.4%. Ring L 0.431 against ground 0.307, 152 cream px. Most triangles 397190 -> 299312.
+  - Palette fit (locked places, before -> after): old-causeway 77.8 -> 78.6, ashfern 79.9 -> 80.0, kilnmoor 69.5 -> 69.4, crownfall 88.1 -> 88.1, dawn 84.9 -> 86.5, day 82.3 -> 84.9, dusk 87.8 -> 87.9. Other places are at 90% or more.
+  - `shimmer.e2e` 5/5. `style.e2e` 16/16. `light.e2e` 12/12. `mark.e2e` 5/5.
+  - `render.e2e` 14/15, the known unit speckle fail (5.3%).
+  - `boot.e2e` 9/12, the same 3 known fails (`FOG_SEEN` and `mark` not in `engine/API.md`, clash-night shadows off).
+  - `match.e2e` 4/5, the known GI cast fail.
+  - `perf.e2e` 8/9, the known 33 ms gate fail. Worst median about 44.5 ms before, 48.9 and 49.1 ms after (two runs). SwiftShader timing is noisy (the old build also gave 53 ms once).
+  - I restored the tracked PNGs that the checks rewrite (`log/shots/g1/`, `ei/`, `gi/`, `R2/G5/`) with git checkout.
+- Reverts (each measured, each worse):
+  - Calm 2 x 2 clumped marks: ground runs got longer (dim moods light dark and mid steps to one color).
+  - 2-texel marks: mean run floor near 3 px. 4- and 6-texel blades: longer dusk runs. Replaced by 8-texel staggered blades.
+  - Bank from the river line distance: wrong at the crossing, where the level has land on the line. Replaced by the water share field.
+  - Dusk violet and dawn warmth in `moods.js`: dusk grain 3.38 px (limit 3) and palette fit went down. `moods.js` is as before.
+  - Ring brick paint and block tilt: perf cost. Reverted.
+  - Reflections on Low: 3 to 5 ms in SwiftShader. Now Medium and High only.
+  - Ripples on all bands: more steps. Now the deep band only.
+  - Foam 0.3 color mix: night steps up. Reverted.
+  - Ground color table as a const array: SwiftShader fills it on each call. Now a uniform array.
+  - BANK_N 2 for perf: foam straight was 6.5% at dusk and night and pool rays lower. BANK_N 4 gives the same perf within noise, so 4 stays.
+- Shots: `log/shots/R2/GFX-ground/build/before/` and `after/`: the same live-match frames (day at 64,66 and 30,96, dusk at 64,66) at 1280x720 and 390x844. 12 PNG, under 100 KB each.
+- Open issues:
+  - Perf: about +2 to 4 ms worst median (ground pattern in the vertex and fragment shaders). The 33 ms gate failed before this package too.
+  - Pool rays with 3 or 4 shades at day 44.1 -> 33.6%: the grader counts ground pattern shades under the pools.
+  - Dusk violet and dawn warmth (change 12) are not done: they conflict with the dusk grain rule. Lead decision needed.
+  - Palette fit is still under 90% in 7 frames.
+  - Water flat8 is still over 50%. No `water.stair` row in `look.mjs` yet.
+  - Pink px near the ring at dusk come from the generated violet ramp (G1) and the composite outline (GFX-light).
+  - A square deep patch stays in the pool near the ring.
+  - Steps over 25 target 12% not met.
+  - High has no before run for reflections. Not checked: a real GPU, a phone.
+
+## 2026-12-11 GFX-units, round R2 build (research changes 4 and 8)
+- Scope: unit colors against the ground, unit outlines, lamp rim light, a night actor fill, less speckle, the G5 mark kept. Methods from pixelcore, ported into our own passes (no pixelcore engine code): actor light (light.md 10), rim as a lit plane (SKILL.md lever 5), a thing keeps its own ramp (surfaces.md 7), lone pixel rules (style.md 3 and 16).
+- What changed:
+  - Ground colors off units (`render/shaders/composite.glsl.js`, unit cleanup pass). The composite marks ground pixels in bit 5 of the index target. Each unit box now carries its object id (`render/index.js`, `RECT_ID`). The cleanup vertex shader reads the ground colors round and under the box once per box (28 border taps, a 7 x 7 grid) into a 64-bit mask, and finds if the unit is lighter or darker than its ground. A unit pixel with a color in the mask takes the nearest palette color that is not in the mask, not ink, and not toward the ground's L (`SHARE_LIFT`, `SHARE_AB`, `SHARE_MAX`, `SHARE_FLOOR`). The whole unit uses one mask, so a patch of one color moves as one. Only that unit's pixels in its box change. The full-frame box (a dense fight) skips this step for perf.
+  - Lone pixels: the pair rule now needs two stable neighbours (each keeps its color), not two inner ones. Before, two lone neighbours could both change in the same pass.
+  - Lamp rim (`light/lightpass.js`): a unit pixel whose normal faces a lamp (n.l x falloff over 0.08) and grazes the view (n.v under 0.7) takes the lamp hue at 1.1 over its albedo, when that is brighter.
+  - Actor fill (`light/index.js`, `light/lightpass.js`): unit pixels get albedo x 0.12 at dusk and x 0.3 at night, by the mood weights.
+  - Decals skip unit pixels (`render/decals.js`, `shaders/effects.glsl.js`): the G5 mark's ink ring painted the hero's feet. The outline then met ink inside the unit.
+  - `setDebug({ bars: false })` hides world bars and numbers, for frame graders (`engine/API.md`, `debug/index.js`). Health bars over units counted as unit pixels in `look.mjs`.
+  - `look.mjs`: new `--bars on|off` and a new row `outline.ruleInside` (the outline rule against the same unit's inner pixels only).
+- Before -> after, `look.mjs --moods dawn,day,dusk,night`, Low, fog on, means over 7 spots (dawn / day / dusk / night). Before is the same code with the four changes off; it gives the research baseline numbers exactly.
+  - Bars on (as the research baseline):
+    - Unit px that share a ground color 9.1 / 9.6 / 22.2 / 26.1 -> 6.6 / 8.35 / 10.1 / 12.8.
+    - Lone unit px 3.8 / 7.7 / 2.66 / 2.13 -> 2.4 / 5.98 / 1.56 / 2.17.
+    - Unit to ground contrast L 0.112 / 0.075 / 0.111 / 0.102 -> 0.122 / 0.074 / 0.161 / 0.182.
+    - Outline rule inside 98.55 / 92.57 / 98.52 / 92.93 -> 98.9 / 92.82 / 98.52 / 92.93 (bars cause most fails).
+    - Colors 36.1 / 36.7 / 34.4 / 31.6 -> 36.4 / 37.1 / 34.9 / 32.3. Near black and isolated px: no change (within 0.01).
+  - Bars off:
+    - Shared ground 10.55 / 4.28 / 23.48 / 23.2 -> 8.1 / 2.8 / 9.86 / 6.9.
+    - Lone 3.8 / 5.22 / 2.44 / 1.93 -> 2.4 / 3.45 / 1.32 / 1.97.
+    - Contrast L 0.098 / 0.136 / 0.127 / 0.117 -> 0.111 / 0.133 / 0.161 / 0.209.
+    - Outline rule inside 99.05 / 99.65 / 99.8 / 99.87 -> 99.75 / 99.92 / 99.8 / 99.87.
+  - `render.e2e` speckle: lane-dusk 0.8%, clash-night 0.7%, night 0.4% (limit 3%; was 5.3%, a fail).
+- Checks (after):
+  - Node: `render.test` 21/21, `light.test` 11/11.
+  - `render.e2e` 15/15 (was 14/15: the speckle check passes now).
+  - `shimmer.e2e` 5/5. `style.e2e` 16/16 (heroes median 21 lane-dusk, 22 clash-night). `light.e2e` 12/12 (night near black 71.3 -> 71.0%). `ground.e2e` 2/2. `mark.e2e` 5/5. `fx.e2e` 11/11. `hud.e2e` 32/32.
+  - `places.e2e` 9/10, the known palette fit fail. Fit numbers are the same as after GFX-ground build.
+  - `boot.e2e` 9/12, the same 3 known fails (`FOG_SEEN` and `mark` not in `engine/API.md`, clash-night shadows off).
+  - `match.e2e` 4/5, the known cast fail.
+  - `perf.e2e` 8/9, the known 33 ms gate fail. SwiftShader is slower on this machine today: worst medians 52.1 ms (final), 56.2 ms (cleanup off), 62.1 ms (rim and fill off), so the noise is about +-6 ms. The per-pixel ground taps in the full-frame box cost about 4 to 5 ms; that step is now off in the full-frame box, and the box taps run in the vertex shader.
+  - I restored the tracked PNGs that the checks rewrite (`log/shots/g1/`, `g5/`, `g6/`, `ei/`, `gi/`, `R2/G5/`) with git checkout.
+- Reverts (each measured, each worse):
+  - Lamp rim in screen space in the composite: it changed few px and made lone px. Replaced by the rim in the light pass.
+  - Actor fill as a luma floor (0.2 and 0.26): no gain in night contrast. Replaced by the added fill.
+  - Ground color test per pixel (16 taps): it cut color patches and made lone px (dusk lone 2.6 -> 8.3). Replaced by one mask per unit box.
+  - A 5 x 5 grid in the box: swaps still landed on ground colors (dawn shared worse). Now 28 border taps and a 7 x 7 grid.
+  - `SHARE_LIFT` 0.08: no gain. Back to 0.04.
+  - Swaps at day only: day contrast with bars went down to 0.069. Removed.
+  - Ring mask per pixel: perf. Moved to the vertex shader (same numbers).
+- Shots: `log/shots/R2/GFX-units/build/before/` and `after/`: the same live-match frames (seed 3, Low; day, dusk and night on the player's hero and at the A-01 crossing 64,66) at 1280x720 and 390x844. 24 PNG, under 100 KB each.
+- Open issues:
+  - Heroes 20 to 24 px: `style.e2e` passes at High, but in the live Low match the median is 20 and the range is 13 to 25 (Gorrum about 13 to 23, Mirrow 16 to 19). I did not scale the heroes. G2a owns the models; lead decision.
+  - Small losses: day contrast 0.075 -> 0.074 (bars on), 0.136 -> 0.133 (bars off); night lone 2.13 -> 2.17 (bars on), 1.93 -> 1.97 (bars off); 0.3 to 1.1 more colors a frame.
+  - Dense fights (the full-frame box) get no ground color swap.
+  - Outline rule inside: 1 to 3 px a frame where a #0d182c outline is lighter than a #0b0e24 ground next to it.
+  - World bars over units count as unit px in `look.mjs` with bars on.
+  - Not checked: a real GPU, a phone.
+
+## 2026-12-11 CR-style style critic, round R2
+- Date: 2026-12-11. Package: CR-style (critic). I changed no game, engine or test file.
+- Build under test: the working tree after the R2 fix entries (GFX-light, GFX-ground, G5) and the R2 build entries (GFX-light, GFX-ground, GFX-units). Other R2 agents can have changed files while I measured.
+- Report: `log/critic/R2-CR-style.md`. Shots, scripts and data: `log/critic/shots/R2/style/` (6.0 MB, no file over 1.5 MB).
+- Score: 3 of 10 (R1: 2). No frame reaches the A-01 bar of 7. Best frame: the day crossing (4).
+- Checks:
+  - `look.mjs` live, Low fog on, 4 moods x 7 spots and the title: exit 0, 0 page errors. Also High fog on and Low bars off: exit 0.
+  - My capture `scripts/cap.cjs` at Low and High: the A-01 framing at 4 moods, both Crownstones at 4 moods, a live fight at 8:35 (16 units). 0 page errors.
+  - pixelcore `look.mjs` on the crossing frames against A-01, the 4 locked moods and C-01; the fight against B-05; the base against base-kilnreach-night. Every frame fails 7 to 11 of 15 rows.
+- Before -> after (baseline `log/shots/R2/baseline/` -> now; Low, dawn / day / dusk / night):
+  - Unit px sharing a ground color 10.3 / 9.7 / 20.4 / 27.4 -> 6.6 / 8.4 / 10.1 / 12.8%.
+  - Foam in straight runs 4.8 / 4.0 / 4.5 / 4.5 -> 2.1 / 2.4 / 2.0 / 1.9%. Water flat8 88.3 / 85.5 / 93.7 / 83.4 -> 79.6 / 74.5 / 91.8 / 73.1%.
+  - Pool rays with 3 or 4 shades 30.4 / 43.8 / 45.5 / 43.8 -> 32.3 / 33.6 / 46.2 / 41.1% (day worse; target 80).
+  - Night/dusk mean L 0.278/0.289 -> 0.279/0.289 (0.97; target at most 0.75). Dusk violet 15.9% -> 15.9% (mood-3-dusk 53.8%).
+  - pixelcore largest one-color region at the crossing (water) dawn 6.87 -> 9.18%, day 4.14 -> 5.37%, dusk 6.91 -> 10.60% (band 2.5). Flat share dawn 16.8 -> 8.5%, day 9.8 -> 6.7%.
+  - Title: colors 40 -> 36, isolated 2.93 -> 2.83%. Seam longest line 23 px (GFX-light reported 17 px).
+- New measures (no baseline): ground anisotropy 1.27 to 1.90 (A-01 0.98, vertical streaks); pine top color 70.6% at dusk and 83.1% at night (2 colors); Crown ring px in flat 3 x 3 blocks 45 to 55%, magenta px up to 132; Emberhold base ground warm 81 to 93% at every mood, Hearthstone 45.6% of px at L over 0.85 by day; lamp pool px in flat 3 x 3 blocks 5 to 17% on the lane (R1 43 to 49%).
+- Findings (owner, severity): 1 Crown ring reads as a flat bridge (GFX-ground, blocker); 2 dusk and night one look (GFX-light, lead decision, blocker); 3 disc pools with green and grey rims (GFX-light, major); 4 Emberhold base one orange field (G1, G2c, GFX-light, major); 5 vertical ground streaks (GFX-ground, major); 6 flat pines at dusk and night (GFX-ground, GFX-light, major); 7 flat water and square deep patches (GFX-ground, major); 8 small creeps with few colors in the fight (G2b, GFX-units, major); 9 player mark is a selection ring against LOCKED (G5, lead decision, minor); 10 dark fog and bars in fog (GI, minor); 11 title shadow seam 23 px (GFX-light, minor).
+- Reverts: none (no change made).
+- Open issues: no real GPU, no phone, no motion check. The Veilwood base was under fog in this match. FX strips and models in the viewer were not re-measured.
+
+## 2026-12-11 CR-perf perf critic, round R2
+- Date: 2026-12-11. Package: CR-perf (critic). I changed no game, engine or test file. Report: `log/critic/R2-CR-perf.md`. Scripts, raw output and shots: `log/critic/shots/R2/perf/`.
+- Build: the working tree on commit 1ec4ab8c (GFX-light, GFX-ground, GFX-units builds and the GFX-perf changes). Same-machine A/B against `git archive` copies of abfc1833 (r1) and 1ec4ab8c (head) on my own ports 8771 and 8772. I stopped those servers at the end.
+- Score: 5 of 10 (R1: 4).
+- Checks:
+  - `perf.e2e` three times alone: 8/9 each. Worst medians 41.6, 54.0, 41.6 ms (limit 33). Draws 35, triangles 67,014. High 117 lights 71.5 ms.
+  - A/B `perf.e2e`, middle run median: r1 53.6, head 49.3, R2 40.6 ms.
+  - Ablation (match-fight Low, middle median): all on 44.7, shadow cache off 52.4, view cull off 50.5, both off 68.7 ms.
+  - Pass shares (stand-in timer): G-buffer Low fight 44.0% (1.79x of its share); composite group 14.2 to 21.6% (1.85 to 2.8x); water High 8.7 to 11.4% (1.40 to 1.84x); live High shadow 34.3% (1.85x).
+  - Live match frames, Low, R2 against head: 40.4/35.7/35.7/38.8 against 41.9/43.0/42.8/47.7 ms at 1:00, 4:00, 8:00, 12:00. Shadow cache hit rate in play: Low 0 to 86%, High 0 to 2%.
+  - Garbage per frame (live 7:10, sampled): r1 60.7, head 62.4, R2 43.6 KB.
+  - Cold start 1280x720: R2 2703 to 3242 ms (3 of 6 over 3 s), head 2577 to 3027 ms. `buildMapScene` 416 ms (R1 155 ms). Longest task before the title 982 to 1241 ms.
+  - Main-thread CPU 2.3 ms (Low) and 2.7 ms (High) a frame (budget 3.7).
+  - View cull and shadow cache: 0 px change in every stable live frame (Low and High).
+- Findings (owner, severity): 1 perf gate 41.6 ms (GFX-perf, blocker); 2 gate has a still camera, shadow cache hit 100% there and 0 to 86% in play (GFX-perf, major); 3 G-buffer fragment cost on Low 1.79x (GFX-ground, GFX-perf, major); 4 composite group 2.1 to 2.8x, no absolute cut (GFX-light, GFX-units, major); 5 water reflections at High +3.5 to 4 ms, 1.84x (GFX-ground, major); 6 High two shadow maps, no gain in play (GFX-perf, major); 7 cold start over 3 s in 4 of 12 runs, bank build 416 ms (GFX-ground, GI, major); 8 garbage 43.6 KB a frame (GFX-perf, GI, G5, G6, minor); 9 upscale and UI near the line at High (GI, G5, minor); 10 no GFX-perf HISTORY entry (GFX-perf, minor).
+- Reverts: none (no change made).
+- Open issues: no real GPU, no phone, no Medium timing, no sim or heap re-run in node. Tracked PNGs under `log/shots/ei/`, `g5/`, `gi/` were already modified when I started; my scripts write none, so I left them.
+
+## 2026-12-11 GFX-light, fix round R2b (R2-STYLE-2, R2-STYLE-3, R2-CR-perf-4)
+- Date: 2026-12-11. Package: GFX-light, fix round R2b. Findings: R2-STYLE-2 (blocker: dusk and night are one look, dusk is not violet), R2-STYLE-3 (major: disc pools with a green or grey rim), R2-CR-perf-4 (major: composite group cost). This builds on the R2 fix and build entries of GFX-light, GFX-ground and G5. It does not undo them. The night lift stays.
+- Method: pixelcore `references/light.md` 10 ("dim darks snap to a cool hue") and 4 (mood recipes as operator settings). The dark steps of the ground take a cool ramp at dusk. No other source fit the palette pick in our composite.
+- Changed files:
+  - `engine/render/shaders/composite.glsl.js`: new dusk shadow ramp. At dusk, a ground pixel (terrain id, not a unit, not lit by a lamp pool, not an effect or an outline) whose picked color has OKLab L in 0.24 to 0.52 is matched again in the place's violet ramp, from its lit value x 1.4 (water x 1.0, lower limit 0.2). The new color is kept only when its L is in 0.24 to 0.4, so the result is `#241c34` or `#3c2a5a`. These two colors are in the locked mood-3-dusk image (OKLab distance 0.024 and 0.035 after the 48-color cut). Ink, `#151c33`, lamp pools, pines, props and units keep their ramps. The swap is per picked color, so a run stays one run. In the 20 s mood blend, the world-anchored Bayer value lets the dusk weight in a little at a time.
+  - `engine/render/palette.js`: the info column of the float palette texture holds the violet ramp index of each place (255 when there is none).
+  - `engine/render/composite.js`, `engine/render/index.js`: the composite gets the dusk weight of the mood (`uPlaceInfo.w`).
+  - `engine/render/index.js` (R2-CR-perf-4): when the unit boxes are too many or cover over 70% of the frame, the unit cleanup draws one box that is the union of the unit boxes, not the full frame. The pixels do not change: the box holds every unit box.
+- Before -> after. `look.mjs` live, Low, fog on, mean of 7 spots. Both runs on the same tree, one after the other (other R2b agents changed files during this package, so older numbers do not compare):
+  - Dusk violet 22.1 -> 29.5% (critic target 30, mood-3-dusk 53.8). High: 22.7 -> 30.6%.
+  - Dusk near black 66.9 -> 63.2%. Dusk mean L 0.30 -> 0.30. Dusk green 9.7 -> 8.6%.
+  - Dusk ground mean run 4.04 -> 3.69 px. Dusk colors 34.9 -> 36.3.
+  - Worse: dusk isolated px 3.63 -> 3.88% (High 3.79 -> 4.04). Dusk pool rays with 3 or 4 shades 44.3 -> 41.3% (High 42.6 -> 39.9): the rays now cross violet ground steps. Title (a dusk scene) isolated 3.89 -> 4.30%, seam longest 16 -> 17 px, seam thin 0.76 -> 0.60%.
+  - Dawn, day and night: no change (equal to the digit).
+  - Night/dusk mean L: 0.967 -> 0.967. Not fixed (see open issues).
+- `places.e2e`, with the change off and on: mood-dusk-A-01 palette fit to mood-3-dusk 84.2 -> 86.7%, crownfall dusk 84.4 -> 86.8%, crownscar dusk 91.8 -> 91.6%. Dusk ground grain mean run (A-01 framing) 2.99 -> 2.84 px (limit 3), crownscar dusk 3.95 -> 3.48 px. Night, day and dawn fit: no change.
+- Checks (final tree): `places.e2e` 9/10 (the known palette fit fail; the failing set is the same 9 frames, none worse). `light.e2e` 12/12. `render.e2e` 15/15. `shimmer.e2e` 5/5 (renderer-only changes 0). `mark.e2e` 5/5. `style.e2e` 15/16 and `ground.e2e` 1/2: the same fails with my change off (match-day pool rings 43%; reedmarch-west day steps 25.6%), from other R2b work on the tree. `boot.e2e` 9/12, the 3 known fails. `light.test` 11/11, `render.test` 21/21 (20/21 once on the known timing check), `map.test` 8/8, `mesh.test` 22/22. `perf.e2e` 8/9, worst median 45.3 and 50.7 ms in two runs (the machine was loaded by other agents; known 33 ms gate fail).
+- Unit cleanup A/B (critic `passes.mjs`, match-fight Low, 3 interleaved runs each): union box 1.2 / 1.5 / 1.6 ms, full frame 1.6 / 1.4 / 1.7 ms. The gain is in the noise. The composite pass itself (7 to 9 ms) is not cut.
+- Reverts (each measured):
+  - Swap up to L 0.62 and no upper limit: the outer pool rings became lilac `#7a7090` rims (a "violet ring round a lamp", pixelcore light.md 10). Reverted.
+  - The ink tail in the swap: unknown fog of war turned violet, and dusk isolated px 3.46 -> 3.98%. Reverted (ink and `#151c33` keep their ramp).
+  - A 5-tap mean before the violet pick: dusk isolated px up to 4.14%. Reverted.
+  - Swap on stone props too: violet +0.4 points, isolated px +0.15. Reverted.
+  - Water to `#6a4a9a` (lift 1.6 on water): mood-dusk fit 84.2 -> 71.0% (the color is 0.13 from the locked dusk image). Water now keeps its lightness and takes `#3c2a5a`.
+  - Lift 1.6, 1.75, 1.9: dusk grain 3.03 to 3.06 px (limit 3) at the lower limit 0.2, or more isolated px. Kept 1.4.
+  - Dusk key x1.3 and x1.6 with a lighter dusk sky and ground in `moods.js`: dusk mean L 0.30 -> 0.31 only, isolated px up. Reverted; `moods.js` is as before.
+  - Pool light ramp from falloff 0.12 or 0.25 (`POOL_INNER`, was 0.4): night pool rays with 3 or 4 shades 43.8 -> 55.7%, no green rim, but `shimmer.e2e` failed (323 px changed in the testbed pan) and the lane-dusk hue plaid went to 15.1 per 1000 (limit 10). At 0.33 the checks pass, but the gain was 2 points at night and 2.6 points less at dusk. Reverted to 0.4.
+- Shots: `log/shots/R2/GFX-light/R2b/before/` and `after/`: dusk hero frame (1280x720), dusk hero and crossing low-res frames, title. 8 PNG, under 100 KB each.
+- Open issues:
+  - R2-STYLE-2 is half fixed. Dusk is violet (29.5% Low, 30.6% High). Night/dusk L stays 0.97 (target 0.75). The locked images give 0.61 (night 0.182, dusk 0.296), and our dusk L (0.30) already matches mood-3-dusk. So the ratio needs a darker night. That undoes the R2 night lift that R2-CR-game-3 asked for, and the `light.e2e` night gate (75% near black, now about 68 to 71%) would fail. Lead decision needed on the night look (open since the GFX-light fix round).
+  - R2-STYLE-3 not fixed: pools are still discs with a green rim at day and night (violet ground at dusk). The pool rays target (80%) needs the palette budget decision for lamp-mixed ramps (G1). G1 owns the lamp spacing.
+  - R2-CR-perf-4 not fixed: the composite is still 7 to 9 ms in the fight.
+  - Dusk isolated px +0.25 points and title +0.4 points from the violet ground marks (the violet steps are farther apart in L than the dark green steps).
+  - A dark rectangle (a shadow slab) on the dusk hero frame at 109, 119 is in the before shot too. Not from this package.
+  - Not checked: a real GPU, a phone, the 20 s mood blend in motion.
+
+## 2026-12-11 GFX-ground fix round R2b
+- Date: 2026-12-11. Package: GFX-ground. Findings: R2-STYLE-1, 5, 6, 7 and R2-CR-perf-3, 5, 7. I built on the R2 fix entries of 2026-12-11 (GFX-light, GFX-ground, G5) and did not undo them. Own WebGL2 engine only; I ported pixelcore methods (surfaces.md 6 and 7, scenes.md 8.15, checks), not its engine.
+- What changed:
+  - `game/content/models/props/crown-ring.js` (R2-STYLE-1, blocker): new ring. 44 cells on the circle, 17 of them above the ground. Each cell has a dark core, 2 top half-blocks a course (staggered on odd courses) and 2 front layers, with 0.12 gaps that show the core as mortar. Stone colors come from the stone ramp by a hash. Cracks of light (3 above the ground): a dark rim and a cream core (`#fff1c9`, the top of the lava ramp) at a joint. 3 rubble blocks at the break. The old cream glass cracks (`#fff0c0`) sat in the violet ramp and turned to `#ff7ad8` (magenta) at night; the new crack color cannot.
+  - `engine/render/shaders/gbuffer.glsl.js` (R2-STYLE-5): ground marks lean. The mark column moves by `MARK_SLOPE` -0.15 marks a texel row (8 marks a tile, 8 texels tall, as before).
+  - `engine/light/lightpass.js` (R2-STYLE-6): foliage moon rim. In dim key light (key under 1), foliage px on the light band get up to x2.2, mid band half that, and sky-facing dark px a quarter.
+  - `engine/render/shaders/water.glsl.js` (R2-STYLE-7, R2-CR-perf-5): band edges jitter by 0.4 tile on 1/4-tile world cells. Flow lines on bands 2 and 3, one river-ramp step lighter, from a world ramp bent by value noise. The line test compares whole flow steps with the pixel one texel up and one texel left (world texel size, not `fwidth`). Reflection march steps by 2 px; rows with no mirror 0.18 -> 0.3.
+  - `game/content/map/scene.js` (R2-CR-perf-7): `waterField` uses flat arrays and a wet mask; `polyDist` uses squared distances and one square root. Terrain output is identical (0 diffs).
+- Checks on the real tree (SwiftShader):
+  - `places.e2e` 9/10 (palette fit, as before; A-01 layout now passes with ring L 0.461 against ground 0.322 and 68 cream px). `shimmer.e2e` 5/5. `ground.e2e` 2/2 (worst frame 24.8%). `style.e2e` 16/16. `render.e2e` 15/15. `light.e2e` 12/12. `mark.e2e` 5/5.
+  - `boot.e2e` 9/12 and `perf.e2e` 8/9, as before. The boot fails are `FOG_SEEN`, the `mark` key in API.md and the clash-night shadow toggle (not this package). Perf worst median 46.7 ms (41.3 to 46.7; machine shared with other agents).
+  - Node: `map.test` 8/8, `mesh.test` 22/22, `render.test` 21/21, `light.test` 11/11, `level.test` 8/8.
+- Before -> after (Low, dawn / day / dusk / night; critic scripts on the crossing frames):
+  - Ring px in flat 3 x 3 blocks 46.7 / 44.9 / 46.4 / 54.4 -> 9.3 / 8.6 / 9.9 / 13.9% (limit 15). Magenta ring px Low 37 / 86 / 14 / 132 -> 0 / 0 / 0 / 0, High 97 / 30 / 68 / 132 -> 0 at every mood. Block faces in the recipe: 68 top and 34 front (102; check 40 or more).
+  - Ground anisotropy 1.34 / 1.73 / 1.40 / 1.56 -> 1.08 / 1.28 / 1.11 / 1.24. Emberhold base day / night 1.40 / 1.63 -> 1.27 / 1.38. Target 0.85 to 1.15 met at dawn and dusk only.
+  - Pine top color 32.0 / 35.0 / 69.7 / 83.1% -> 32.0 / 35.0 / 49.4 / 42.1%. Night 2 -> 4 colors. High dusk 50.4% (measured before the last ground change; foliage is not changed by it).
+  - Water flat8 79.6 / 74.5 / 91.8 / 73.1 -> 73.9 / 66.0 / 86.3 / 63.8%. pixelcore largest one-color region 6.84 / 4.51 / 7.89 / 0.83 -> 5.20 / 4.70 / 7.22 / 0.35%. Not under 50% and 2.5%.
+  - `look.mjs` Low steps 12.26 / 19.84 / 8.40 / 7.81 -> 12.87 / 21.16 / 10.37 / 9.73. iso 4.04 / 4.83 / 3.10 / 2.54 -> 4.26 / 5.13 / 4.14 / 3.31. gRun 3.62 / 3.09 / 4.05 / 3.93 -> 3.52 / 3.02 / 3.65 / 3.38. gS8 39.6 / 30.1 / 46.4 / 43.9 -> 38.8 / 29.5 / 41.8 / 35.6. pool34 32.3 / 33.6 / 46.2 / 41.1 -> 25.3 / 35.6 / 44.0 / 41.3. Dusk and night also include changes by other agents made during my session. Same-tree A/B: the ground lean adds 0.3 to 0.9 to steps, the foliage rim adds about 1.1 to dusk and night steps.
+  - pixelcore isolated px 2.65 / 3.05 / 2.22 / 2.39 -> 3.32 / 3.97 / 3.65 / 3.64% (worse: 1 px mortar lines on the ring and the moon rim).
+  - Perf (stand-in timer, same tree): water High lane-dusk 6.0 to 6.6 -> 5.3 to 6.8 ms (median about -0.3 ms; noisy). Before the flow line fix it was -1.1 ms. G-buffer Low fight: no change in cost. `buildMapScene` in node: about 400 -> 175 to 330 ms (cold first call 357 -> 330 ms).
+- Shots: `log/shots/R2/GFX-ground/R2b/` (before and after: ring day, dusk, night at Low, and the Emberhold base by day; 34 to 81 KB each).
+- Reverts and rejected trials:
+  - Gold ring cracks (`#ffd27a`): `places.e2e` A-01 layout failed (2 cream px, need 30). Replaced by `#fff1c9`. Cream `#fff0c0` and `#ffe4a8` gave 61 magenta px at night (violet ramp). Rejected.
+  - Flow lines with `fwidth`: `shimmer.e2e` 2/5 (2240 px changed on a pan). Replaced by the world-texel test (5/5).
+  - Ground marks 5 texels with slope 0.2: `ground.e2e` reedmarch-west 25.6% (gate 25). 6 texels: 25.0 to 25.3%. 6 marks a tile: anisotropy 0.88 to 1.08 (target met) but `places.e2e` grain run failed (dawn 4.27 px). Slope +0.15: `style.e2e` match-day pools median 2 shades. All reverted to the final -0.15 at 8 texels.
+  - Pine albedo bands (2 variants), foliage grade keep, rim 1.6, rim without the sky term, sparse deep dashes, contour rings (a target of rings, forbidden by LOCKED), other water line widths and ring variants k1 to k8: worse on a measured number. Reverted. `pine.js` has no change.
+- Open issues:
+  - R2-STYLE-5 partly fixed: anisotropy day 1.28, night 1.24, base 1.27 to 1.38 (target 1.15). The grain run rule (at most 3 px), the steps gate (25%) and the anisotropy target conflict. Lead decision.
+  - R2-STYLE-7 partly fixed: water flat8 64 to 86% (target 50), largest region 4.7 to 7.2% (target 2.5).
+  - R2-STYLE-6: Low passes (49.4% dusk, 42.1% night); High dusk 50.4%.
+  - R2-CR-perf-3 not fixed (G-buffer cost unchanged). R2-CR-perf-5 small gain. R2-CR-perf-7 partly fixed (bank build only).
+  - Ring day L lift 0.134 -> 0.082 (dusk 0.137 meets the 0.1 rule). Isolated px up.
+  - No real GPU, no phone, no motion check.
+
+## 2026-12-11 G1, fix round R2b (R2-STYLE-4, R2-CR-game-9)
+- Date: 2026-12-11. Package: G1 (map and places), fix round R2b. Findings: R2-STYLE-4 (major: the Emberhold base is one orange field), R2-CR-game-9 (major: creeps stand still at the same walk cells). This builds on the R2 entries of GFX-light, GFX-ground and G5. It does not undo them. I changed no engine, shader, structure model or mood file.
+- Method: the locked `base-kilnreach-night` shows a warm tiled plaza round the Hearthstone, with green and dark ground round it. The whole frame of that image is 25% warm; its plaza is 86% warm. Our base was clay on every walk cell of the region, so the radius 14 Hearthstone light lifted the whole frame to orange. pixelcore (light.md: a thing keeps its own ramp; the light lifts that ramp) says the light must land on more than one material. No other source fit.
+- What changed:
+  - `games/hollow-crown/tools/map/build-map.mjs`, Kilnreach materials: clay only in a disc of 6 tiles round the Hearthstone (`KILN_PLAZA`). A paving curb of 1 tile. Paving roads along the lanes (`ROAD_HALF`). Paving pads of 2.5 tiles under the fire bowls and kiln mouths. Moss on the rest of the plateau. Brick on the cliff cells inside the rim, foliage outside the rim.
+  - Same file: the fire bowl lights are radius 2.5 (was 3; critic rule: at most 3). `KILN_BOWLS` and `KILN_MOUTHS` hold the light spots once.
+  - Same file, R2-CR-game-9: `FILLETS` opens 2 wall cells at a jungle path mouth on the Reedmarch (115, 54.25; the mirror is the Causeway mouth at 13, 73.75) and the bump on the inside of the Old Causeway bend (18, 14.25; mirror 110, 113.75). The bend edge is now one straight step.
+  - `public/hollow-crown/game/content/map/scene.js`: Kilnreach ramps for moss `#192737 #20342a #2d5837` and foliage (the FLOOR greens). All colors were in `GROUND_TABLE`.
+  - `public/hollow-crown/game/content/map/ardenmere.json`: rebuilt. Same 38 entities, 3353 props and 254 lights. 0 unreachable cells.
+- Measurement scripts: `log/shots/R2/G1/scripts/` (`cap.cjs` and `an.py` from the CR-style R2 critic, `probe.cjs`, `sum.py`). Camera on the Emberhold Crownstone (14, 114), seed 3, 900 + 150 ticks per mood, as the critic.
+- Before -> after, Emberhold base frame (dawn / day / dusk / night):
+  - High, ground warm share: 86.2 / 92.5 / 77.0 / 87.5 -> 47.2 / 48.6 / 41.7 / 39.0% (target under 40% at night: met).
+  - Low, ground warm share: 86.5 / 92.2 / 79.5 / 87.5 -> 47.4 / 48.3 / 42.2 / 38.9%.
+  - High, ground mean L: 0.476 / 0.575 / 0.433 / 0.420 -> 0.467 / 0.567 / 0.428 / 0.411.
+  - High, palette fit to A-01: 40.5 / 27.2 / 52.0 / 59.3 -> 44.3 / 44.5 / 47.7 / 53.6% (dusk and night worse, day and dawn better).
+  - High, ground anisotropy: 1.22 / 1.27 / 1.31 / 1.36 -> 1.38 / 1.41 / 1.42 / 1.55 (worse; see open issues).
+  - `look.mjs` base-ember spot (Low): ground mean run 4.34 / 3.80 / 3.51 / 4.12 -> 3.20 / 3.01 / 3.30 / 3.10 px; ground in runs of 8+ 52.2 / 43.0 / 37.7 / 48.5 -> 33.0 / 30.5 / 31.9 / 29.4%; isolated px 4.18 / 4.49 / 4.24 / 3.94 -> 4.44 / 5.97 / 3.74 / 3.19%; pool rays with 3 or 4 shades 37.8 / 29.7 / 47.1 / 33.7 -> 35.1 / 24.3 / 31.8 / 41.7%.
+  - pixelcore `look.mjs`, base night (High) against base-kilnreach-night: isolated 3.77 -> 3.15%, flat share 19.0 -> 10.1%, largest one-color region 12.44 -> 9.74% (the lit clay plaza, band 2.5), hue entropy 2.18 -> 3.06 bits (band 3.08), mid plane 67.5 -> 61.3%, luma p50 0.310 -> 0.278. Dark plane 20.7 -> 20.8% (band 44.5 to 65): no change. Still 9 of 15 rows outside the band.
+  - Hearthstone px at L over 0.85: 45.6% by day (no change; G2c owns the shard ramp).
+- `look.mjs` live, Low, fog on, 7 default spots plus base-ember, mean per mood (before -> after). The tree changed under me (other R2b agents) and the walk cells change the bot match, so frames outside the base moved too: ground warm 23.7 / 25.1 / 23.3 / 24.8 -> 18.3 / 19.0 / 18.1 / 18.5%; ground mean run 3.63 / 3.11 / 3.66 / 3.47 -> 3.42 / 2.93 / 3.68 / 3.39 px; isolated 4.25 / 5.05 / 3.80 / 3.42 -> 4.34 / 5.43 / 3.62 / 3.17%; pool rays 3 or 4 shades 26.8 / 34.4 / 41.5 / 38.7 -> 23.5 / 29.4 / 40.0 / 41.5%. Exit 0, 0 page errors.
+- `bot.mjs 30 normal 1` (R2-CR-game-9), before -> after the fillets:
+  - The four cells of the finding are gone from the list. Before: kilnguard at (14.0, 74.0) 47, 47, 43, 29 s; kilnguard at (18.9, 16.5) 29 s; barkling at (110.6, 113.0) 40 s. After: none at those cells.
+  - Creep stand-still: worst 47 -> 35 s; mean of the per-match worst 21.9 -> 14.9 s; matches with a creep over 15 s 20 -> 12 of 31 lines.
+  - New worst cells: sporecaster at (50.0, 113.5) 30 s, kilnguard at (44.5, 13.5) 28 s, barkling at (77.0, 57.5) 28 s.
+  - Worse: hero stand-still mean 6.9 -> 9.2 s; heroes over 10 s 4 -> 10. They stand at the Reedmarch and Causeway gates (27.5, 116.2), (116.1, 27.5), (100.5, 11.9) and (12.1, 95.5). These cells are far from the fillets, and the same cells show in the before run (4 lines). I think the creeps that no longer stall change the match, and more heroes reach the known gate stall (G4 R2 entry). I kept the fillets. Lead decision.
+  - Match length: 6 -> 5 of 30 in the window, mean 18:22 -> 18:27 (noise; G4 blocker as before).
+- Checks (final tree):
+  - `node games/hollow-crown/tools/map/build-map.mjs --check`: validate ok, 0 unreachable cells. `map.test.mjs` 8/8.
+  - `places.e2e` 9/10, the known palette fit fail (no new frame in the fail list). Kilnreach night: fit 99.0 -> 97.9%, mean run 9.68 -> 4.18 px, runs of 8+ 77.5 -> 41.7%. All-place pool rays with 3 or 4 shades 55 -> 49% (the Kilnreach rays now cross the moss edge; the check passes).
+  - `light.e2e` 12/12. `ground.e2e` 2/2. `style.e2e` 16/16. `boot.e2e` 9/12 (the 3 known fails: API.md names, `__hc` keys, clash-night shadows). These four ran on the materials change before the fillets.
+  - I restored the tracked PNGs that the checks rewrite (`log/shots/g1/`, `e3/`, `ei/`, `gi/`) with git checkout.
+- Reverts (each measured):
+  - Plaza 8.5 tiles with brick roads: night warm 56.9%. Plaza 7.5: 51.6%. Paving roads: 46.2%. Plaza 6.5: 42.0%. Kept 6 (39.3%).
+  - Clay pads of 3 tiles under the fire bowls: night warm 55.2%. Pads of 2.2: 49.1%. Replaced by paving pads (night 39.2%, kilnreach fit 95.2 -> 97.9%).
+  - Clay roads in place of paving: night warm 44.5%. Reverted.
+  - No paving curb: no gain. Reverted.
+  - Moss with 2 steps (`#20342a` twice): ground runs longer at every mood, pool rays mixed. Reverted.
+  - Kilnreach night ground bounce `#2b1d1a` removed in `moods.js`: night warm 42.0 -> 41.8% only. Reverted; `moods.js` is as before.
+  - The level Hearthstone light (radius 3) removed: no change. Reverted.
+  - Hearthstone structure light intensity 1.2 -> 0.8 (a G2c file, to measure only): night no change, day 48.5 -> 40.3%. Reverted. Its radius 14 is BIBLE 7.1 and `structures-models.e2e` checks it.
+  - Fillet (18, 14, radius 0.9): it cut a notch into the bend. Replaced by (18, 14.25, radius 0.6).
+- Shots: `log/shots/R2/G1/before/` and `after/` (base frames at 4 moods, Low and High, 1280x720; places-kilnreach-night), `cmp-base-ember-before-after-high.png`, the raw data `an-*.json`, `look-before.json`, `look-after.json`. 3.1 MB, no file over 1.5 MB.
+- Open issues:
+  - The Hearthstone has 45.6% of its px near white by day (target under 15%). G2c owns the shard ramp.
+  - The lit clay plaza at night is one color (`#9c4a2f`, largest region 9.7%). The radius 14 light lifts the whole clay ramp to one step. GFX-light owns the light lift (at most 2 steps).
+  - The base night dark plane is 20.8% (locked 54.8%). Needs the night look decision (lead).
+  - Ground anisotropy at the base is worse (1.2 to 1.4 -> 1.4 to 1.55): the moss shows the vertical marks of the G-buffer ground pattern (R2-STYLE-5, GFX-ground). The old orange field was flat, so it had few changes in either direction. Day isolated px in the base frame 4.49 -> 5.97% for the same reason.
+  - Pool rays in Kilnreach cross the clay, paving and moss steps (fewer rays with 3 or 4 shades).
+  - R2-CR-game-9: new creep stall cells (50.0, 113.5), (44.5, 13.5), (77.0, 57.5). Hero gate stalls up (G4, E7). The creep-radius clearance probe in `map.test` is not added.
+  - R2-CODE-5 palette fit: not changed by this package (same 9 frames under 90%).
+  - Not checked: a real GPU, a phone, the Veilwood base (no change there).
+
+## 2026-12-11 G2b fix round R2b (R2-STYLE-8: small creeps with few colors in the fight)
+- Scope: the G2b part of R2-STYLE-8 (creep heights and colors in the live fight). The GFX-units part (the ground color swap in dense fights) is not in this package. Files changed: `game/content/models/units/kilnguard.js`, `sporecaster.js`. New script `log/shots/R2/G2b/fight.cjs`.
+- Method:
+  - `fight.cjs` plays the CR-style match (seed 3, Sela, Emberhold, bot, High), steps 450 ticks 24 times, moves the camera to the densest mixed cluster and reads the low-res final and normal passes. For each unit object it finds the model (nearest projected unit), and gives the box height and the count of colors. `ORIG=1` serves the committed unit recipes, and `SITE_URL` points at another server.
+  - Before and after use one snapshot of the tree (a copy of `public/hollow-crown` on a second server), so other agents' work does not change the numbers. The before and after runs have the same sim (the same 24 frames, 336 unit samples).
+  - `look.mjs --quality high --moods dawn,day,dusk,night --spots hero --no-title` on the same two snapshots for the unit guard metrics (sharedGround, lone, heights, contrastL).
+- Found: the Kilnguard window band and its three glow windows were inside the helmet box (band depth 0.42 and windows at z 0.215, helmet front at z 0.23). No view showed them, so the unit had no glow px. The band and the windows now stand out of the helmet (band 0.38 x 0.12 x 0.48, windows 0.115 x 0.11 at z 0.245, light socket z 0.26). The band is clay. The front view now shows three glow windows, as on the sheet.
+- Sporecaster: the four top cap spots are 0.055 to 0.06 (were 0.035 to 0.04), so they are 2 x 2 px clusters in the game camera. All spots stay lilac `#c8b0ff`, no halo part.
+- Before -> after, live fight (24 frames, High):
+  - Kilnguard samples with 5 or fewer colors: 19 -> 18 of 73. Heights unchanged (median 13, 5 under 12).
+  - Sporecaster samples with 5 or fewer colors: 7 -> 4 of 32; fewest colors 4 -> 5. Heights unchanged (median 13).
+  - Sparkslinger, Barkling and the big units: unchanged (files not changed).
+  - Best frame (60 s, day, 14 units): 2 units under 12 px and 3 units with 5 or fewer colors, unchanged.
+- Before -> after, `look.mjs` hero spot, 4 moods: every unit metric is the same (sharedGround 8.1 / 3.9 / 6.7 / 14.1%, lone 1.1 / 1.4 / 2.2 / 3.5%, contrastL 0.142 / 0.138 / 0.068 / 0.082, height median 13 / 13 / 20 / 15). In these frames the Kilnguards walk away from the camera, so the windows do not show.
+- Checks (final tree):
+  - `units-models.e2e.mjs`: 172 ok, 1 failed (Mirefin 3/4 IoU 0.790, as before). Kilnguard IoU 0.729 / 0.751 / 0.784 / 0.755 (before 0.729 / 0.751 / 0.792 / 0.755; sheet not locked, reported only), 13 px, clips 12 to 15 px. Sporecaster IoU 0.735 / 0.723 / 0.624 / 0.753 (before 0.737 / 0.726 / 0.627 / 0.751; not locked), 13 px, clips 12 to 15 px.
+  - `render.e2e.mjs` 15/15.
+  - No tracked PNG under `log/shots/` was rewritten.
+- Reverts (each measured on the same snapshot and sim):
+  - Kilnguard dark window band (`UNDER_D`, 0.56 wide, standing out front and back): fight samples with 5 or fewer colors 19 -> 10 of 73 (the best result), but contrastL day 0.138 -> 0.078 and dawn 0.142 -> 0.126. Reverted.
+  - Kilnguard dark clay band (`CLAY_D`, 0.38 wide): 19 -> 14 of 73, but contrastL day 0.138 -> 0.122 and lone dawn 1.1 -> 1.4%. Reverted. The cause in both: the lightest Kilnguard (L 0.80 on ground 0.60) gets 0.03 to 0.05 darker, and the median moves one rank.
+  - Kilnguard club head radius 0.065 -> 0.08: contrastL dawn 0.142 -> 0.138. Reverted.
+  - Barkling display height 0.95 -> 1.0: fight samples under 12 px 12 -> 9 of 63 (median 12 -> 13), night better (sharedGround 14.1 -> 13.7, lone 3.5 -> 3.3, contrastL 0.082 -> 0.091), but contrastL day 0.138 -> 0.124, lone dawn 1.1 -> 1.4 and day 1.4 -> 1.8%. Reverted.
+  - Sparkslinger scarf `#621f2d` -> `#8e2c30` (the sheet's red; the scarf did not show) and ember radius 0.065 -> 0.07: fight samples with 5 or fewer colors 9 -> 8 of 51, but lone day 1.4 -> 1.5%. Reverted.
+  - Sparkslinger display height 1.05 -> 1.07, 1.08 and 1.1: walk low step 11 -> 12 px, but the attack peak (sling up) is 16 to 17 px, over the 15 px cap of `units-models.e2e` (R1 CR-style 11). Reverted.
+  - Three of my band variants were measured on a wrong file (a sed edit also changed the legs, collar, arms and crest colors). I did not use those numbers; the numbers above are from clean files.
+- Shots: `log/shots/R2/G2b/` (fight before and after 1280x720 with the JSON per frame, look.mjs JSON before and after, Kilnguard front view before and after, Sporecaster game camera before and after). 0.4 MB, no file over 1.5 MB.
+- Open issues:
+  - R2-STYLE-8 is not fixed. In the fight, Sparkslinger samples under 12 px: 18 of 51; Kilnguard samples with 5 or fewer colors: 18 of 73. Lead decision: accept a lower day contrastL median (one light Kilnguard 0.03 to 0.05 darker) for the dark window band of the sheet (19 -> 10 of 73), and the Barkling and Sparkslinger changes for a 0.1 to 0.4 point rise in lone px (all under the 3% limit).
+  - The 15 px cap on the attack peak stops a taller Sparkslinger. A lower sling arc is an animator change (`units.json`), or the lead can lift the cap for casters.
+  - Part of the small heights is occlusion: in a dense fight the unit in front hides the feet of the unit behind it. A model change does not fix that.
+  - GFX-units: the ground color swap in dense fights (full-frame box) is still open.
+  - Not checked: a real GPU, a phone, motion.

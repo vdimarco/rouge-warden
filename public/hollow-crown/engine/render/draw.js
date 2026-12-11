@@ -53,10 +53,12 @@ export function createDrawList() {
   const dl = {
     groups, waterGroups, grassChunks, order,
     // opts.lowShadow false: the mesh casts no shadow on Low (map terrain: its depth fill of the whole
-    // shadow map was most of the shadow pass in SwiftShader).
+    // shadow map was most of the shadow pass in SwiftShader). opts.shadow false: no sun shadow at any
+    // quality (R2 GFX-light: a lamp post's moon shadow ran as a straight 1 px seam through its own pool).
     mesh(meshId, xform, opts) {
       const g = get(groups, meshId, order); ensure(g, 1);
       g.noLowShadow = !!opts && opts.lowShadow === false;
+      g.noShadow = !!opts && opts.shadow === false;
       writeInstance(g.data, g.count++, xform, opts, -1);
     },
     // instanceData: Float32Array in the INSTANCE_FLOATS layout.

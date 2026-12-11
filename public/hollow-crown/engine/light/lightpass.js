@@ -57,10 +57,12 @@ uniform sampler2D uLights;
 uniform highp usampler2D uTiles;
 uniform sampler2D uFog;
 uniform highp sampler2DShadow uShadow;
+uniform highp sampler2DShadow uShadowDyn; // High: animated casters (shadow.js cache); else the same map as uShadow
 uniform mat4 uInvViewProj;
 uniform mat4 uShadowMat;
 uniform vec3 uSunDir, uKeyColor, uSky, uGround, uShadowTint, uHaze, uViewDir, uInk;
 uniform vec4 uGrade;
+uniform vec2 uActor;      // actor fill on unit pixels (R2 GFX-units): x add (alb x x), y luma floor; by mood
 uniform float uKeyI, uAmbK, uPoolK, uHazeAmt, uShadowOn, uShadowTexel, uShadowSize, uShadowDither, uFogOn, uLightsOn;
 uniform vec2 uLow, uFogScale;
 uniform ivec2 uOrigin;
@@ -69,6 +71,10 @@ uniform int uShinyMask;
 
 const float POOL_ALB = 0.25, POOL_FLAT = 0.5, POOL_HUE_L = 0.8, POOL_TINT = 0.5;
 const float RING_JIT = 0.3;
+// Lamp rim on units (R2 GFX-units; pixelcore SKILL.md lever 5, the rim is a lit plane): a unit pixel whose
+// normal faces a point light (n.l x falloff over LAMP_RIM_T) and grazes the view (n.v under LAMP_RIM_GRAZE)
+// takes the lit band in that light's hue. It is picked in the unit's own ramp (composite).
+const float LAMP_RIM_T = 0.08, LAMP_RIM_GRAZE = 0.7, LAMP_RIM_K = 1.1;
 const float FLOOR_RINGS = ${FLOOR_RINGS.toFixed(1)};
 ${OCT_GLSL}
 ${BAYER_GLSL}
@@ -90,7 +96,7 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
   if (uShadowSize >= 2048.0) {
     // High: one nearest compare tap (shadow.js); a 2048 map is finer than the low-res pixel, so the
     // edge is hard (0 px mixed zone in light.e2e). Smaller maps need the 4 linear taps to stay within 1 px.
-    s = texture(uShadow, sp);
+    s = texture(uShadow, sp) * texture(uShadowDyn, sp);
   } else {
     float o = 0.5 / uShadowSize;
     s = 0.25 * (texture(uShadow, vec3(sp.xy + vec2(-o, -o), sp.z)) + texture(uShadow, vec3(sp.xy + vec2(o, -o), sp.z))
@@ -99,6 +105,7 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
   return s > 0.5 + (bayer4(q) - 0.5) * uShadowDither ? 1.0 : 0.0;
 }
 
+const float FOLIAGE_RIM = 1.2, FOLIAGE_SKY = 0.3;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 void main() {
@@ -129,6 +136,11 @@ void main() {
   c = mix(c, uShadowTint, rp.b);                                   // shadow bands go cool
   c = mix(c, c * uKeyColor * 1.15, rp.a);                          // lit bands go warm
   if (band == 3) c = mix(c, uKeyColor * (0.55 + 0.45 * uKeyI), 0.45); // highlight
+  // R2b (GFX-ground, R2-STYLE-6): moon rim on foliage. In dim light the 3 bands of a pine fell to one
+  // navy (83% of pine px at night, 2 colors). The mid and lit bands lift by up to FOLIAGE_RIM as the key
+  // dims (pixelcore light.md 10, actor light used on props), so a pine keeps 3 steps toward the moon.
+  // In the shadow band the tier tops that face the sky lift by half, so a pine in shadow keeps 2 steps.
+  if (mat == ${MATERIALS.foliage}) c *= 1.0 + FOLIAGE_RIM * clamp((1.0 - uKeyI) / 0.4, 0.0, 1.0) * (band == 2 ? 1.0 : band == 1 ? 0.5 : n.y > FOLIAGE_SKY ? 0.25 : 0.0);
 
   // Mood grade (R0b CR-style 2): the unlit value takes the hue of the mood's ambient (ground bounce
   // and sky), with its lightness kept, so dusk leans violet and night navy before the palette pick.
@@ -144,6 +156,9 @@ void main() {
   // light, so overlapping pools still give 3 or 4 rings (R0b CR-style 7).
   vec3 pe = vec3(0.0);
   float pw = 0.0, best = 0.0, pst = 3.0, share = 0.0;
+  bool isUnit = (int(nm.b * 255.0 + 0.5) & 128) != 0;
+  float rimBest = 0.0;
+  vec3 rimHue = vec3(0.0);
   bool floorLow = n.y > 0.7 && wp.y >= ${FLOOR_MIN.toFixed(3)} && wp.y <= ${FLOOR_MAX.toFixed(3)};
   if (uLightsOn > 0.5) {
     int row = ((p.y >> 4) * uTilesX + (p.x >> 4)) * 2 + (floorLow ? 1 : 0);
@@ -166,6 +181,7 @@ void main() {
       float x = (1.0 - sqrt(d2) / rr) * (floorLow ? 1.0 : clamp(0.8 + 0.2 * nlp, 0.0, 1.0));
       pe += b.rgb * x;
       pw += x;
+      if (isUnit && nlp * x > rimBest) { rimBest = nlp * x; rimHue = b.rgb; }
       if (x > best) { best = x; pst = b.w; }
     }
   }
@@ -207,6 +223,19 @@ void main() {
     // A light never darkens: it can only lift the pixel (R0b CR-style 10).
     float ll = luma(lc);
     if (ll > sunL) { share = 1.0 - sunL / ll; c = lc; }
+  }
+
+  // Actor fill (R2 GFX-units; pixelcore light.md 10, "murk" row: actorLight). Units carry a small light of
+  // their own at dusk and night, so a unit on dark ground is lighter than the ground round it and its
+  // interior stays above the outline ink. It adds alb x uActor: the unit's own hue, its own ramp.
+  if (isUnit && rimBest > LAMP_RIM_T && dot(n, uViewDir) < LAMP_RIM_GRAZE) {
+    vec3 rc = alb.rgb * (uSky * uAmbK + rimHue * LAMP_RIM_K);
+    if (luma(rc) > luma(c)) c = rc;
+  }
+  if (isUnit) {
+    c += alb.rgb * uActor.x;
+    float lu = luma(c);
+    if (lu < uActor.y) c = lu > 1e-3 ? c * (uActor.y / lu) : alb.rgb * uActor.y / max(luma(alb.rgb), 1e-3);
   }
 
   // Emissive pixels light themselves and seed the glow.
@@ -257,21 +286,21 @@ export function createLightPass(gl, opts = {}) {
       if (tileTex.h !== rows) tileTex.resize(TILE_ROW / 4, rows);
       tileTex.upload(tiles.tileData, 0, 0, TILE_ROW / 4, rows);
     },
-    // u: per-frame values from lighting/index.js. tex: { albedo, normal, depth, shadow, fog }.
+    // u: per-frame values from lighting/index.js. tex: { albedo, normal, depth, shadow, shadowDyn, fog }.
     draw(u, tex) {
       const U = prog.u;
       gl.useProgram(prog.prog);
       tex.albedo.bind(0); tex.normal.bind(1); tex.depth.bind(2); ramp.bind(3); lightTex.bind(4); tileTex.bind(5);
-      (tex.fog || blankFog).bind(6); tex.shadow.bind(7);
+      (tex.fog || blankFog).bind(6); tex.shadow.bind(7); (tex.shadowDyn || tex.shadow).bind(8);
       gl.uniform1i(U.uAlbedo, 0); gl.uniform1i(U.uNormal, 1); gl.uniform1i(U.uDepth, 2); gl.uniform1i(U.uRamp, 3);
-      gl.uniform1i(U.uLights, 4); gl.uniform1i(U.uTiles, 5); gl.uniform1i(U.uFog, 6); gl.uniform1i(U.uShadow, 7);
+      gl.uniform1i(U.uLights, 4); gl.uniform1i(U.uTiles, 5); gl.uniform1i(U.uFog, 6); gl.uniform1i(U.uShadow, 7); gl.uniform1i(U.uShadowDyn, 8);
       gl.uniformMatrix4fv(U.uInvViewProj, false, u.invViewProj);
       gl.uniformMatrix4fv(U.uShadowMat, false, u.shadowMat);
       gl.uniform3fv(U.uSunDir, u.sunDir); gl.uniform3fv(U.uKeyColor, u.keyColor); gl.uniform1f(U.uKeyI, u.keyIntensity);
       gl.uniform3fv(U.uSky, u.sky); gl.uniform3fv(U.uGround, u.ground); gl.uniform3fv(U.uShadowTint, u.shadowTint);
       gl.uniform3fv(U.uHaze, u.haze); gl.uniform3fv(U.uViewDir, u.viewDir); gl.uniform3fv(U.uInk, u.ink);
       gl.uniform4f(U.uGrade, u.grade[0], u.grade[1], u.grade[2], u.grade[3]);
-      gl.uniform1f(U.uAmbK, u.ambient); gl.uniform1f(U.uPoolK, u.pool); gl.uniform1f(U.uHazeAmt, u.hazeAmount);
+      gl.uniform1f(U.uAmbK, u.ambient); gl.uniform2f(U.uActor, u.actor ? u.actor[0] : 0, u.actor ? u.actor[1] : 0); gl.uniform1f(U.uPoolK, u.pool); gl.uniform1f(U.uHazeAmt, u.hazeAmount);
       gl.uniform1f(U.uShadowOn, u.shadowOn); gl.uniform1f(U.uShadowTexel, u.shadowTexel); gl.uniform1f(U.uShadowSize, u.shadowSize);
       gl.uniform1f(U.uShadowDither, u.shadowDither); gl.uniform1f(U.uFogOn, u.fogOn); gl.uniform1f(U.uLightsOn, u.lightsOn);
       gl.uniform2f(U.uLow, u.lowW, u.lowH); gl.uniform2f(U.uFogScale, u.fogScale[0], u.fogScale[1]);

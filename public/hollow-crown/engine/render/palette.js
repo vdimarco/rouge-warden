@@ -24,7 +24,7 @@
 // nearest when the cell is clear (used as the dither partner). The shader only runs the OKLab
 // distance test when the flag is set or when it dithers a gradient, so flat areas cost one fetch.
 // Palette colors live in a 64x16 texture (sRGB) and a float twin (OKLab); column 63 of the float
-// twin holds per-place info: (water ramp, ramp count, 0, 0).
+// twin holds per-place info: (water ramp, ramp count, violet ramp or 255, 0).
 import { hex, toOklab } from '../core/color.js';
 
 export const LUT_N = 32;
@@ -496,6 +496,9 @@ export function buildPaletteAtlas(gl, places, { tex2D, dataTexture }) {
     }
     const o = (p * MAX_COLORS + INFO_COL) * 4;
     labData[o] = lut.water; labData[o + 1] = lut.ramps.length;
+    // R2b GFX-light: the dusk shadow ramp (composite dusk pick); 255 when the place has no violet ramp.
+    const v = lut.ramps.findIndex((r) => r.name === 'violet');
+    labData[o + 2] = v < 0 ? 255 : v;
   });
   const atlas = tex2D(gl, { w: ATLAS_W, h: atlasH, format: 'rgba8', data: atlasData, filter: 'nearest', wrap: 'clamp' });
   const colorTex = dataTexture(gl, MAX_COLORS, MAX_PLACES, 'rgba8', colData);

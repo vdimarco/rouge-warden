@@ -43,7 +43,8 @@ export function createDecalPass(gl) {
       gl.bindVertexArray(null);
     },
     // The caller binds a target without depth (it samples depthTex) and sets alpha blending.
-    draw(list, depthTex, stats) {
+    // normalTex (optional): the G-buffer normal target; decals skip unit pixels (material bit 7).
+    draw(list, depthTex, stats, normalTex) {
       if (!list || !list.length) return;
       const p = packDecals(list, scratch);
       scratch = p.data;
@@ -52,6 +53,8 @@ export function createDecalPass(gl) {
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, p.data.subarray(0, p.count * DECAL_FLOATS));
       gl.useProgram(prog.prog);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, depthTex.tex); gl.uniform1i(prog.u.uDepthTex, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, normalTex ? normalTex.tex : depthTex.tex); gl.uniform1i(prog.u.uNrmTex, 1);
+      gl.uniform1i(prog.u.uSkipUnits, normalTex ? 1 : 0);
       gl.bindVertexArray(vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, p.count);
       gl.bindVertexArray(null);

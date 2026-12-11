@@ -20,16 +20,18 @@ export function ibo(gl, data, usage) {
   return buf;
 }
 
-// A buffer written each frame. write(typed, offsetBytes) uploads part of it; it never shrinks.
+// A buffer written each frame. write(typed, offsetBytes, srcOffset?, length?) uploads part of it; it never shrinks.
 // Grow by calling ensure(bytes); a VAO that uses it must be rebuilt after a grow.
 export function dynamicBuffer(gl, bytes, target) {
   const tgt = target || gl.ARRAY_BUFFER;
   const d = {
     buf: track(gl, 'buffer', gl.createBuffer()),
     bytes,
-    write(typed, offset = 0) {
+    // srcOffset and length (elements, optional): upload part of typed with no subarray view (no garbage).
+    write(typed, offset = 0, srcOffset = 0, length) {
       gl.bindBuffer(tgt, d.buf);
-      gl.bufferSubData(tgt, offset, typed);
+      if (length === undefined) gl.bufferSubData(tgt, offset, typed);
+      else gl.bufferSubData(tgt, offset, typed, srcOffset, length);
     },
     ensure(n) {
       if (n <= d.bytes) return false;

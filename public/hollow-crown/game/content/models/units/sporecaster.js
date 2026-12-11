@@ -8,7 +8,9 @@ import { limb } from './parts.js';
 const INK = '#1a1f32', CAP = '#472f7b', CAP_D = '#301c61', CAP_L = '#654394', SPOT = '#c8b0ff', GILL = '#a8807a', GILL_D = '#7a5868';
 const CLOAK = '#24223f', CLOAK_D = '#1b1539', FACE = '#3a4440', FACE_D = '#2a3130', SPORE = '#b07aff', SPORE_L = '#d8b8ff', EYE = '#9a6ae0';
 // spots: [angle around the cap, height on the cap, size]
-const SPOTS = [[20, 0.74, 0.05], [80, 0.7, 0.045], [140, 0.76, 0.05], [200, 0.71, 0.045], [260, 0.75, 0.05], [320, 0.7, 0.045], [50, 0.86, 0.04], [170, 0.87, 0.04], [290, 0.86, 0.04], [0, 0.94, 0.035]];
+// R2 CR-style 8: the top spots are 0.055 to 0.06 (were 0.035 to 0.04), so each one is a 2 x 2 px cluster
+// in the game camera and not a lone px.
+const SPOTS = [[20, 0.74, 0.05], [80, 0.7, 0.045], [140, 0.76, 0.05], [200, 0.71, 0.045], [260, 0.75, 0.05], [320, 0.7, 0.045], [50, 0.86, 0.06], [170, 0.87, 0.06], [290, 0.86, 0.06], [0, 0.94, 0.055]];
 const capR = (y) => (y < 0.66 ? 0.39 : 0.39 * Math.sqrt(Math.max(0, 1 - ((y - 0.62) / 0.36) ** 2)));
 const spots = (pre, sc, dy, bone) => SPOTS.map(([a, y, s], i) => {
   const r = capR(y) * sc, t = a * Math.PI / 180;

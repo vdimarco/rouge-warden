@@ -15,6 +15,14 @@ const ACTIVATE_KEYS = new Set(['Enter', 'NumpadEnter', 'Space']);
 const CURSOR = ['...#..', '#####.', '######', '#####.', '...#..'];
 const CURSOR_W = 6;
 const col = (c, a = 1) => (typeof c === 'number' ? c : rgba(UI_COLORS[c] || c, a));
+const NO_OPTS = Object.freeze({}); // shared empty options (no object per call; R2 GFX-perf)
+// Row and cell ids 'id:i', made once (string concatenation per row per frame was UI garbage).
+const subIds = new Map();
+function subId(id, i) {
+  let a = subIds.get(id);
+  if (!a) { a = []; subIds.set(id, a); }
+  return a[i] || (a[i] = id + ':' + i);
+}
 
 // renderer: a batch from createBatch, or a GL context (a batch is made). fonts: { word, num, title }.
 export function createUI(renderer, fonts = {}, opts = {}) {
@@ -28,10 +36,21 @@ export function createUI(renderer, fonts = {}, opts = {}) {
   let cur = [];
   let widgets = [];
   let lastWidgets = [];
+  // Widget records come from two pools that take turns by frame (R2 GFX-perf): the records of the last
+  // frame (ui.widgets, the focus order) stay as they were while this frame fills the other pool.
+  const pools = [[], []], curs = [[], []], wl = [[], []];
+  let pi = 0, pn = 0;
+  const navs = [];
+  // press() result, reused (read at once by the widget that called it).
+  const P = { hot: false, active: false, clicked: false };
   const ptr = { x: -1, y: -1, down: false, pressed: false, released: false, moved: false };
   let activate = false, back = false, lr = 0;
 
   const rect = (x, y, w, h, c, a) => batch.rect(x, y, w, h, col(c, a ?? 1));
+  // drawFrame options, reused by the widgets that pass a state (no object per call).
+  const FO = { style: undefined, state: 'normal', focus: false };
+  const INK_OUTLINE = { outline: col('ink') };
+  const LO = { outline: null, bevel: null, scale: 1, track: 0 }; // label draw options, reused
   const BEVEL = [col('inner'), col('brass'), col('ink')];
   const drawCursor = (cx, cy) => {
     CURSOR.forEach((row, j) => {
@@ -41,21 +60,26 @@ export function createUI(renderer, fonts = {}, opts = {}) {
   };
   const inside = (x, y, w, h) => ptr.x >= x && ptr.y >= y && ptr.x < x + w && ptr.y < y + h;
   const record = (id, kind, x, y, w, h, focusable) => {
-    const r = { id, kind, x, y, w, h };
+    const pool = pools[pi];
+    let r = pool[pn];
+    if (!r) r = pool[pn] = { id, kind, x, y, w, h };
+    else { r.id = id; r.kind = kind; r.x = x; r.y = y; r.w = w; r.h = h; }
+    pn++;
     widgets.push(r);
     if (focusable) cur.push(r);
     return r;
   };
   // Pointer logic shared by clickable widgets. -> { hot, active, clicked }
   function press(id, x, y, w, h, disabled) {
-    if (disabled) return { hot: false, active: false, clicked: false };
+    if (disabled) { P.hot = false; P.active = false; P.clicked = false; return P; }
     const over = inside(x, y, w, h);
     if (over) hot = id;
     if (over && ptr.pressed) { active = id; focus = id; }
     let clicked = false;
     if (active === id && ptr.released) { clicked = over; active = null; }
     if (focus === id && activate) { clicked = true; activate = false; }
-    return { hot: over, active: active === id && ptr.down, clicked };
+    P.hot = over; P.active = active === id && ptr.down; P.clicked = clicked;
+    return P;
   }
 
   function moveFocus(dir) {
@@ -95,7 +119,8 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       ptr.pressed = false; ptr.released = false; ptr.moved = false;
       activate = false; back = false; lr = 0;
       hot = null;
-      const navs = [...(frame.nav || [])];
+      navs.length = 0;
+      if (frame.nav) for (let i = 0; i < frame.nav.length; i++) navs.push(frame.nav[i]);
       const input = frame.input;
       if (input && L) {
         for (const ev of input.events) {
@@ -112,14 +137,17 @@ export function createUI(renderer, fonts = {}, opts = {}) {
           }
         }
       }
-      const focused = order.find((w) => w.id === focus);
-      for (const n of navs) {
+      let focused = null;
+      for (let i = 0; i < order.length; i++) if (order[i].id === focus) { focused = order[i]; break; }
+      for (let i = 0; i < navs.length; i++) {
+        const n = navs[i];
         if (n === 'confirm') activate = true;
         else if (n === 'back') back = true;
         else if (focused && focused.kind === 'slider' && (n === 'left' || n === 'right')) lr += n === 'left' ? -1 : 1;
         else moveFocus(n);
       }
-      cur = []; widgets = [];
+      pi ^= 1; pn = 0;
+      cur = curs[pi]; widgets = wl[pi]; cur.length = 0; widgets.length = 0;
       batch.begin(L ? L.devW : frame.w, L ? L.devH : frame.h, L ? L.k : frame.k || 1);
     },
     // True once when Escape or pad `back` came this frame.
@@ -127,24 +155,29 @@ export function createUI(renderer, fonts = {}, opts = {}) {
     end() {
       order = cur;
       lastWidgets = widgets;
-      if (focus && !order.some((w) => w.id === focus)) focus = null;
+      if (focus) {
+        let found = false;
+        for (let i = 0; i < order.length; i++) if (order[i].id === focus) { found = true; break; }
+        if (!found) focus = null;
+      }
       return batch.end();
     },
     rect,
-    panel(x, y, w, h, o = {}) {
+    panel(x, y, w, h, o = NO_OPTS) {
       drawFrame(rect, x, y, w, h, o);
       record(o.id || null, 'panel', x, y, w, h, false);
     },
     // -> drawn width. o: { font: 'word'|'num'|'title', color, outline, align: 'left'|'center'|'right', scale,
     //   bevel: true (title.webp rings: inner line, brass-tan, ink) or [inner, ring, outer], track (UI px between glyphs) }
     // With bevel, track defaults to 2 x the ring count so neighbor letters keep their own rings.
-    label(text, x, y, o = {}) {
+    label(text, x, y, o = NO_OPTS) {
       const f = F[o.font || 'word'], s = o.scale || 1;
       const bevel = o.bevel === true ? BEVEL : o.bevel ? o.bevel.map((c) => col(c)) : null;
       const track = o.track ?? (bevel ? 2 * bevel.length - s * f.spacing : 0);
-      const w = f.measure(text, s, track).w;
+      const w = f.width(text, s, track);
       const lx = Math.round(o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x);
-      f.draw(batch, text, lx, y, col(o.color || 'text'), { outline: o.outline ? col(o.outline === true ? 'ink' : o.outline) : null, bevel, scale: s, track });
+      LO.outline = o.outline ? col(o.outline === true ? 'ink' : o.outline) : null; LO.bevel = bevel; LO.scale = s; LO.track = track;
+      f.draw(batch, text, lx, y, col(o.color || 'text'), LO);
       const pad = bevel ? bevel.length : o.outline ? s : 0;
       record(o.id || null, 'label', lx - pad, y - pad, w + 2 * pad, f.h * s + 2 * pad, false);
       return w;
@@ -166,7 +199,7 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const tx0 = x + padX + CURSOR_W + 3, tw = w - 2 * (padX + CURSOR_W + 3);
       let hit = -1;
       items.forEach((it, i) => {
-        const rid = id + ':' + i, ry = y + padY + i * rh;
+        const rid = subId(id, i), ry = y + padY + i * rh;
         const p = press(rid, x + 3, ry, w - 6, rh);
         const tww = F.word.measure(String(it)).w;
         const tx = o.align === 'left' ? tx0 : tx0 + Math.floor((tw - tww) / 2);
@@ -174,54 +207,56 @@ export function createUI(renderer, fonts = {}, opts = {}) {
         if (p.hot && ptr.moved) focus = rid; // hover moves the cursor
         const on = focus === rid;
         if (on) drawCursor(tx - CURSOR_W - 3, ty + 1);
-        F.word.draw(batch, String(it), tx, ty, col(on ? 'text' : 'dim'), {});
+        F.word.draw(batch, String(it), tx, ty, col(on ? 'text' : 'dim'));
         record(rid, 'row', x + 3, ry, w - 6, rh, true);
         if (p.clicked) hit = i;
       });
       return hit;
     },
     // -> true when clicked or activated
-    button(id, x, y, w, h, text, o = {}) {
+    button(id, x, y, w, h, text, o = NO_OPTS) {
       const p = press(id, x, y, w, h, o.disabled);
       const state = o.disabled ? 'disabled' : p.active ? 'active' : p.hot ? 'hot' : 'normal';
-      drawFrame(rect, x, y, w, h, { style: o.style, state, focus: focus === id });
+      const pActive = p.active, clicked = p.clicked;
+      FO.style = o.style; FO.state = state; FO.focus = focus === id;
+      drawFrame(rect, x, y, w, h, FO);
       if (text) {
         const f = F[o.font || 'word'];
-        const ty = y + Math.floor((h - f.h) / 2) + (p.active ? 1 : 0);
-        f.draw(batch, text, Math.round(x + (w - f.measure(text).w) / 2), ty, col(o.disabled ? 'dim' : o.color || 'text'), {});
+        const ty = y + Math.floor((h - f.h) / 2) + (pActive ? 1 : 0);
+        f.draw(batch, text, Math.round(x + (w - f.width(text)) / 2), ty, col(o.disabled ? 'dim' : o.color || 'text'));
       }
       record(id, 'button', x, y, w, h, !o.disabled);
-      return p.clicked;
+      return clicked;
     },
     // Bar: 1 px ink frame, empty part in panel mid, fill in `color`. value 0..1. o: { text, back }
-    bar(x, y, w, h, value, color, o = {}) {
+    bar(x, y, w, h, value, color, o = NO_OPTS) {
       rect(x, y, w, h, 'ink');
       rect(x + 1, y + 1, w - 2, h - 2, o.back || 'mid');
       const fw = Math.max(0, Math.min(w - 2, Math.round((w - 2) * value)));
       if (fw) rect(x + 1, y + 1, fw, h - 2, color);
       if (fw && h > 4 && o.light) rect(x + 1, y + 1, fw, 1, o.light); // optional opaque top light
       if (o.text !== undefined) {
-        const f = F[h >= 11 ? 'word' : 'num'];
-        f.draw(batch, String(o.text), Math.round(x + (w - f.measure(String(o.text)).w) / 2), y + Math.floor((h - f.h) / 2), col('text'), { outline: col('ink') });
+        const f = F[h >= 11 ? 'word' : 'num'], t = typeof o.text === 'string' ? o.text : String(o.text);
+        f.draw(batch, t, Math.round(x + (w - f.width(t)) / 2), y + Math.floor((h - f.h) / 2), col('text'), INK_OUTLINE);
       }
       record(o.id || null, 'bar', x, y, w, h, false);
     },
     // Icon from the icon atlas (icons.js). o: { tint, size }
-    icon(id, x, y, o = {}) {
+    icon(id, x, y, o = NO_OPTS) {
       if (!icons || !icons.has(id)) { rect(x, y, o.size || 24, o.size || 24, 'mid'); return; }
-      const [u, v, s] = icons.uv(id);
+      const uv = icons.uv(id), u = uv[0], v = uv[1], s = uv[2];
       const d = o.size || s;
       batch.icon(x, y, d, d, u, v, s, s, col(o.tint || '#ffffff'));
       record(o.id || id, 'icon', x, y, d, d, false);
     },
     // Cooldown shade over a box: `remaining` 0..1 in 16 clockwise steps, plus whole seconds left.
-    cooldown(x, y, w, h, remaining, o = {}) {
+    cooldown(x, y, w, h, remaining, o = NO_OPTS) {
       const steps = Math.ceil(Math.max(0, Math.min(1, remaining)) * SWEEP_STEPS - 1e-9);
       batch.sweep(x, y, w, h, steps, col(o.color || 'shade', o.alpha ?? 0.6));
       if (o.seconds !== undefined && remaining > 0) {
         const t = String(Math.ceil(o.seconds));
         const f = F.num;
-        f.draw(batch, t, Math.round(x + (w - f.measure(t).w) / 2), y + Math.floor((h - f.h) / 2), col('text'), { outline: col('ink') });
+        f.draw(batch, t, Math.round(x + (w - f.width(t)) / 2), y + Math.floor((h - f.h) / 2), col('text'), INK_OUTLINE);
       }
       record(o.id || null, 'cooldown', x, y, w, h, false);
       return steps;
@@ -241,12 +276,12 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const rh = o.rowH || 13;
       let hit = -1;
       items.forEach((it, i) => {
-        const rid = id + ':' + i, ry = y + i * rh;
+        const rid = subId(id, i), ry = y + i * rh;
         const p = press(rid, x, ry, w, rh - 1);
         const on = o.selected === i;
         if (p.hot || focus === rid || on) rect(x, ry, w, rh - 1, on ? 'mid' : 'dark');
         if (focus === rid) rect(x, ry, 1, rh - 1, 'gold');
-        F.word.draw(batch, String(it), x + 3, ry + Math.floor((rh - 1 - F.word.h) / 2), col(on || focus === rid ? 'gold' : 'text'), {});
+        F.word.draw(batch, String(it), x + 3, ry + Math.floor((rh - 1 - F.word.h) / 2), col(on || focus === rid ? 'gold' : 'text'));
         record(rid, 'row', x, ry, w, rh - 1, true);
         if (p.clicked) hit = i;
       });
@@ -257,12 +292,14 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const gap = o.gap ?? 2;
       let hit = -1;
       for (let i = 0; i < count; i++) {
-        const cid = id + ':' + i, cx = x + (i % cols) * (cw + gap), cy = y + Math.floor(i / cols) * (ch + gap);
+        const cid = subId(id, i), cx = x + (i % cols) * (cw + gap), cy = y + Math.floor(i / cols) * (ch + gap);
         const p = press(cid, cx, cy, cw, ch);
-        drawFrame(rect, cx, cy, cw, ch, { style: o.style, state: p.active ? 'active' : p.hot ? 'hot' : 'normal', focus: focus === cid });
+        const clicked = p.clicked; // p is shared: a widget in draw() may reuse it
+        FO.style = o.style; FO.state = p.active ? 'active' : p.hot ? 'hot' : 'normal'; FO.focus = focus === cid;
+        drawFrame(rect, cx, cy, cw, ch, FO);
         if (draw) draw(i, cx, cy, cw, ch, p);
         record(cid, 'cell', cx, cy, cw, ch, true);
-        if (p.clicked) hit = i;
+        if (clicked) hit = i;
       }
       return hit;
     },
@@ -289,7 +326,7 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const p = press(id, x, y, w, h);
       drawFrame(rect, x, y, 9, 9, { state: p.active ? 'active' : p.hot ? 'hot' : 'normal', focus: focus === id });
       if (on) rect(x + 3, y + 3, 3, 3, o.color || 'gold');
-      if (text) f.draw(batch, text, x + 13, y + 1, col(focus === id ? 'gold' : 'text'), {});
+      if (text) f.draw(batch, text, x + 13, y + 1, col(focus === id ? 'gold' : 'text'));
       record(id, 'toggle', x, y, w, h, true);
       return p.clicked ? !on : on;
     },
@@ -298,7 +335,7 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const f = F.word, t = String(key).toUpperCase(), w = f.measure(t).w + 6, h = f.h + 5;
       drawFrame(rect, x, y, w, h, { state: 'hot' });
       rect(x + 1, y + h - 2, w - 2, 1, 'ink');
-      f.draw(batch, t, x + 3, y + 2, col(o.color || 'text'), {});
+      f.draw(batch, t, x + 3, y + 2, col(o.color || 'text'));
       record(o.id || null, 'key', x, y, w, h, false);
       return w;
     },

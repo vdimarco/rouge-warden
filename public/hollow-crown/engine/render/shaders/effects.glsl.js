@@ -58,12 +58,17 @@ flat in vec4 vB;
 flat in vec4 vC;
 flat in vec4 vD;
 uniform highp sampler2D uDepthTex;
+uniform sampler2D uNrmTex;   // G-buffer normal: b material byte (bit 7 = unit)
+uniform int uSkipUnits;
 layout(location = 0) out vec4 oCol;
 layout(location = 1) out vec4 oInfo;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   float d = texelFetch(uDepthTex, p, 0).r;
   if (d >= 1.0) discard;
+  // Ground marks stay on the ground: never over a unit's feet or legs (R2 GFX-units; the player mark's ink
+  // ring was painting the hero's feet, so the outline there met ink inside the unit).
+  if (uSkipUnits != 0 && (int(texelFetch(uNrmTex, p, 0).b * 255.0 + 0.5) & 128) != 0) discard;
   vec3 w = worldAt(vec2(p) + 0.5, d);
   if (abs(w.y - vA.y) > 2.5) discard;
   vec2 l = w.xz - vA.xz;

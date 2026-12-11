@@ -55,6 +55,7 @@ export function createFootPlanter(rig, legs, opts = {}) {
   // fractional state in a typed array (no heap number per write): [0] hip drop, [1] time since the drop
   // last changed, [2] handover time, [3] handover clock, [4] handover weight
   const PN = new Float64Array(5);
+  const NEED = new Float64Array(1); // the hip drop needed this step (needAt)
   const last = { x: 0, z: 0, yaw: 0, scale: 1 };
   const planter = {
     legs: state, enabled: true, maxDrop,
@@ -106,27 +107,28 @@ export function createFootPlanter(rig, legs, opts = {}) {
       // a line is convex), so the need is taken at both ends.
       PN[1] += dt;
       if (step || !drive) {
-        let need = 0;
-        const span = !drive ? 0 : hold >= 0 ? hold : planter.hold[0];
+        NEED[0] = 0;
+        // +hold keeps span a float: a phi of the tagged hold and a typed-array float boxed a number each call
+        const span = !drive ? 0 : hold >= 0 ? +hold : planter.hold[0];
         for (let i = 0; i < state.length; i++) {
           const s = state[i];
           rig.jointPos(s.upper, Hp);
           if (s.planted) {
             // only while the leg stays down: it lifts off after the rest of its stance
             const d = drive && drive[i], left = d ? (1 - d.u) * d.beta / Math.max(1e-3, d.f) : 0;
-            need = needAt(s, Hp, s.tx, s.ty, s.tz, need);
-            if (span > 0) { const tau = Math.min(span, left); need = needAt(s, Hp, s.tx - d.vx * tau, s.ty, s.tz - d.vz * tau, need); }
+            needAt(s, Hp, s.tx, s.ty, s.tz);
+            if (span > 0) { const tau = Math.min(span, left); needAt(s, Hp, s.tx - d.vx * tau, s.ty, s.tz - d.vz * tau); }
           } else if (span > 0) {
             // a swing foot that lands inside the hold: at its footfall (half the stance ahead of the hip), then
             // moving back until the hold ends
             const d = drive[i], land = (1 - d.u) * (1 - d.beta) / Math.max(1e-3, d.f);
             if (land >= span) continue;
             const fx = Hp[0] + d.side + d.dirX * d.half, fz = Hp[2] + d.dirZ * d.half, back = span - land;
-            need = needAt(s, Hp, fx, d.ground, fz, need);
-            need = needAt(s, Hp, fx - d.vx * back, d.ground, fz - d.vz * back, need);
+            needAt(s, Hp, fx, d.ground, fz);
+            needAt(s, Hp, fx - d.vx * back, d.ground, fz - d.vz * back);
           }
         }
-        need = Math.min(need, maxDrop * rig.height);
+        const need = Math.min(NEED[0], maxDrop * rig.height);
         // drop at once when a leg needs it (a lag is slide), rise back smoothly; frame-rate independent
         // (critic R0a motion 10: the old dt * 60 blend lagged at 144 fps)
         if (need >= PN[0]) PN[0] = need;
@@ -151,9 +153,10 @@ export function createFootPlanter(rig, legs, opts = {}) {
   };
 
   // how far the hips must drop for leg s to reach (x, y, z) from the hip Hp (model space); max with need
-  function needAt(s, hp, x, y, z, need) {
+  // (the max goes into NEED[0]: a returned float is boxed when the call is not inlined)
+  function needAt(s, hp, x, y, z) {
     const ex = x - hp[0], ey = y - hp[1], ez = z - hp[2], d = Math.sqrt(ex * ex + ey * ey + ez * ez) - 0.98 * s.reach;
-    return d > need ? d : need;
+    if (d > NEED[0]) NEED[0] = d;
   }
 
   // touch down and lift off on the keyed height. A foot counts as down while it is within 0.5 low-res px

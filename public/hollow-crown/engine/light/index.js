@@ -7,7 +7,9 @@
 //   setSun({ dir, color, intensity, sky, ground, shadowTint, haze, clouds })
 //   setLights(list)                [{ x, y, z, color, intensity, radius, steps: 3|4, flicker, pulse, seed }]
 //   setTime(seconds)               fx time for flicker, pulse and clouds
-//   shadowPass(draw, camera)       draw: fn(lightViewProj, shadow) or { drawDepth(lightViewProj, shadow) }
+//   shadowPass(draw, camera, key?, dynamic?)
+//                                  draw: fn(lightViewProj, shadow, part) or { drawDepth(lightViewProj, shadow, part) };
+//                                  part 0 all casters, 1 static only, 2 animated only (R2 GFX-perf cache)
 //   lightPass(gbuffer, camera, fog, out)
 //       gbuffer: { albedo, normal, depth } textures, or a gl/target with color[0], color[1], depth
 //       camera:  { viewProj } (column-major); fog: createFogTextures() result or null (all visible)
@@ -54,6 +56,8 @@ function stablePixel(v) {
 // At night the hue weight is at least NIGHT_HUE: a raised moon key would otherwise cut the lean
 // (it follows the key) and turn the night ground green; the locked night places are navy.
 // sun.night (0..1) is the mood's night weight (setMood). setSun({ grade: [w, k, fog, shadow] }) overrides.
+// Actor fill on unit pixels (R2 GFX-units), [add, luma floor] by the dusk and night weights.
+const ACTOR_DUSK = [0.12, 0.0], ACTOR_NIGHT = [0.3, 0.0];
 export const FOG_SEEN = 0.5, FOG_SEEN_NIGHT = 0.35, NIGHT_SINK = 0.05, NIGHT_SHADOW = 0.4, NIGHT_HUE = 0.75;
 function moodGrade(sun, out) {
   if (sun.grade) { out[0] = sun.grade[0]; out[1] = sun.grade[1]; out[2] = sun.grade[2] ?? FOG_SEEN; out[3] = sun.grade[3] ?? 1; return out; }
@@ -76,7 +80,7 @@ export function createLighting(gl, renderer, opts = {}) {
   const debug = { shadows: true, lights: true, fog: true, clouds: true, stressLights: 0 };
   let torchesOn = true;
   const stress = [];
-  const sun = { dir: [0.45, 0.77, 0.45], color: [1, 1, 1], intensity: 1, sky: [0.6, 0.7, 0.9], ground: [0.4, 0.45, 0.3], shadowTint: [0.2, 0.25, 0.43], haze: [0.8, 0.88, 0.94], clouds: 0, hazeAmount: 0.12, grade: null, night: 0 };
+  const sun = { dir: [0.45, 0.77, 0.45], color: [1, 1, 1], intensity: 1, sky: [0.6, 0.7, 0.9], ground: [0.4, 0.45, 0.3], shadowTint: [0.2, 0.25, 0.43], haze: [0.8, 0.88, 0.94], clouds: 0, hazeAmount: 0.12, grade: null, night: 0, dusk: 0 };
   let lights = [];
   const evals = [], active = [];
   let time = 0;
@@ -88,7 +92,7 @@ export function createLighting(gl, renderer, opts = {}) {
     sky: new Float32Array(3), ground: new Float32Array(3), shadowTint: new Float32Array(3), haze: new Float32Array(3),
     viewDir: new Float32Array(3), ink: new Float32Array(INK), ambient: 0.6, pool: 1.3, hazeAmount: 0.12,
     shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0.2, fogOn: 0, lightsOn: 1,
-    lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1, 0.5, 1],
+    lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1, 0.5, 1], actor: [0, 0],
   };
 
   function init() {
@@ -166,10 +170,11 @@ export function createLighting(gl, renderer, opts = {}) {
       if (s.hazeAmount !== undefined) sun.hazeAmount = s.hazeAmount;
       if (s.grade !== undefined) sun.grade = s.grade;
       if (s.night !== undefined) sun.night = s.night;
+      if (s.dusk !== undefined) sun.dusk = s.dusk;
     },
     setMood(m) {
       if (m.torchesOn !== undefined) torchesOn = !!m.torchesOn;
-      L.setSun({ dir: m.sunDir, color: m.keyColor, intensity: m.keyIntensity, sky: m.sky, ground: m.ground, shadowTint: m.shadowTint, haze: m.haze, clouds: m.cloudShadow, hazeAmount: m.isNight ? 0.03 : 0.04, night: m.weights ? m.weights.night || 0 : m.isNight ? 1 : 0 });
+      L.setSun({ dir: m.sunDir, color: m.keyColor, intensity: m.keyIntensity, sky: m.sky, ground: m.ground, shadowTint: m.shadowTint, haze: m.haze, clouds: m.cloudShadow, hazeAmount: m.isNight ? 0.03 : 0.04, night: m.weights ? m.weights.night || 0 : m.isNight ? 1 : 0, dusk: m.weights ? m.weights.dusk || 0 : m.name === 'dusk' ? 1 : 0 });
     },
     setLights(list) { lights = list || []; },
     setTime(t) { time = t; },
@@ -183,12 +188,15 @@ export function createLighting(gl, renderer, opts = {}) {
     },
     setDebug(flags) { Object.assign(debug, flags); },
 
-    shadowPass(draw, camera) {
+    // casterKey (optional, R2 GFX-perf): a hash of the static casters; dynamic: animated casters are in the
+    // list too. The same key and light matrix as the last draw keep the static depth (shadow.js cache).
+    // null: always draw every caster.
+    shadowPass(draw, camera, casterKey = null, dynamic = false) {
       const t0 = now();
       shadow.fit(camera, sun.dir);
       if (debug.shadows && sun.intensity > 0) {
         if (timer) timer.begin('shadow');
-        shadow.render(draw);
+        shadow.render(draw, casterKey, dynamic);
         if (timer) timer.end('shadow');
       }
       st.shadowCpuMs = now() - t0;
@@ -226,8 +234,10 @@ export function createLighting(gl, renderer, opts = {}) {
       u.sky.set(sun.sky); u.ground.set(sun.ground); u.shadowTint.set(sun.shadowTint); u.haze.set(sun.haze);
       u.hazeAmount = sun.hazeAmount;
       moodGrade(sun, u.grade);
+      const wd = Math.min(1, Math.max(0, sun.dusk || 0)), wn = Math.min(1, Math.max(0, sun.night || 0));
+      u.actor[0] = ACTOR_DUSK[0] * wd + ACTOR_NIGHT[0] * wn; u.actor[1] = ACTOR_DUSK[1] * wd + ACTOR_NIGHT[1] * wn;
       u.shadowOn = debug.shadows ? 1 : 0;
-      u.shadowTexel = shadow.texelWorld; u.shadowSize = shadow.size;
+      u.shadowTexel = shadow.texelWorld; u.shadowSize = shadow.mapSize; // real map texels (with the snap pad)
       u.lightsOn = debug.lights ? 1 : 0;
       u.fogOn = f && debug.fog ? 1 : 0;
       if (f && timer && !f.timer) f.timer = timer;
@@ -240,7 +250,7 @@ export function createLighting(gl, renderer, opts = {}) {
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
       dst.bind();
       if (timer) timer.begin('light');
-      pass.draw(u, { albedo, normal, depth, shadow: shadow.texture, fog: f ? f.textures.fog : null });
+      pass.draw(u, { albedo, normal, depth, shadow: shadow.texture, shadowDyn: shadow.dynTexture || shadow.texture, fog: f ? f.textures.fog : null });
       if (timer) timer.end('light');
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       if (blend) gl.enable(gl.BLEND); if (dt) gl.enable(gl.DEPTH_TEST);

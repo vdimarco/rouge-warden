@@ -13,7 +13,7 @@ export { limitsOf, limitLines } from './limits.js';
 export { overlayDecals } from './overlays.js';
 export { drawPerfHud } from './hud.js';
 
-const RENDER_FLAGS = ['palette', 'outlines', 'glow', 'shadows', 'lights', 'fog', 'dither', 'pass', 'wind'];
+const RENDER_FLAGS = ['palette', 'outlines', 'glow', 'shadows', 'lights', 'fog', 'dither', 'pass', 'wind', 'bars', 'passTimes', 'viewCull', 'shadowCache'];
 // stressLights: n extra test lights over the view (perf checks at 128 lights; R0b CR-perf 6).
 const LIGHT_FLAGS = ['shadows', 'lights', 'fog', 'clouds', 'stressLights'];
 // F-keys while `?debug` or `?test` is on (code -> flag).

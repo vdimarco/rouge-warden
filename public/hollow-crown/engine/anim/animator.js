@@ -141,13 +141,14 @@ export function createAnimator(rig, clips, opts = {}) {
     update(dt, world) {
       if (!states.length) return anim;
       const top = states[states.length - 1];
-      if (dt > 0) { NUM[2] = NUM[2] > 0 ? NUM[2] + (dt - NUM[2]) * 0.25 : dt; framesSince++; }
+      // two stores, not a ?: of a float and the tagged dt (that phi boxed a number each frame in V8)
+      if (dt > 0) { if (NUM[2] > 0) NUM[2] += (dt - NUM[2]) * 0.25; else NUM[2] = dt; framesSince++; }
       // advance every state; only the newest one emits events
       for (const s of states) {
         const rate = s.speed * (s.clip.stride ? NUM[0] : 1);
         const prev = s.abs;
         let next = prev + dt * rate;
-        if (!s.loop && next > s.clip.length) next = s.clip.length;
+        if (!s.loop) next = Math.min(next, s.clip.length); // (no phi with a tagged value: no boxed number)
         if (s === top) {
           s.real += dt;
           SPAN[0] = prev; SPAN[1] = next; SPAN[2] = rate; // passed in a typed array: no boxed arguments

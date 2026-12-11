@@ -12,25 +12,35 @@
 // steps (the base plateau cliff), after engine/mesh/terrain.js. The river and fords sink 0.6 tiles
 // for the eye only; the level height layer stays flat for vision.
 // Cell colors come from the shared palette (BIBLE 10) by material: a dark, mid and light step per
-// material. R1 fix (CR-style 1): the ground was flat blocks half a tile wide (mean row run 7 to 10 px).
-// Now each cell carries small flecks one or two ramp steps off its base color on a world-anchored
-// 0.125-tile grid (about 2 px): grass tufts, pebbles and cracks. Flecks are thin quads 0.03 tiles over
-// the cell, merged along x where neighbours share a color. Soft patches a few tiles wide still pick
-// the base step, so the ground keeps large clusters under the grain.
-// R1 fix (CR-style 2): river banks follow the river line, not the cells. Every corner next to a
-// water cell takes its height from the distance to the river polyline plus a 0.15-tile jitter: a
-// smooth shore with a ragged edge, sloping to a deep bed (about 2 tiles), so the water pass shows
-// its depth bands. Other water (bog pools) slopes by the count of water cells round the corner.
+// material. R1 fix (CR-style 1) laid grain strips per cell. R2 (GFX-ground, change 2): each cell is one
+// quad again; its attr bytes carry the material's three steps, and the G-buffer shader paints the ground
+// pattern (blades 1/8 tile wide and 8 texels tall, staggered, dark and mid marks in clumps, soft patches
+// from world noise) from the world position (engine/render/shaders/gbuffer.glsl.js).
+// R2 (GFX-ground, change 9): the river bank follows a smoothed water share of the level cells (see
+// waterField), and bank cells are split 4 x 4 with a world-anchored jitter, so the waterline is a smooth
+// curve with a 1 to 2 px ragged edge, not a half-tile staircase. Other water (bog pools) slopes by the
+// count of water cells round the corner.
 import { createBuilder } from '../../../engine/mesh/build.js';
 import { MATERIALS as M } from '../../../engine/light/ramps.js';
 import { PLACES, PLACE_INDEX, placeOfRegion } from '../places.js';
+import { GROUND_TABLE } from '../../../engine/render/shaders/gbuffer.glsl.js';
+
+// Ramp of a cell for the G-buffer ground pattern: [material | 32 when the base is dark, 1 + dark, mid, light]
+// as indices in GROUND_TABLE.
+const GROUND_INDEX = new Map(GROUND_TABLE.map((c, i) => [c, i]));
+function rampAttr(m, steps, baseDark) {
+  const ix = steps.map((c) => GROUND_INDEX.get(c));
+  if (ix.some((i) => i === undefined)) throw new Error('ground color not in GROUND_TABLE: ' + steps.join(' '));
+  return [m | (baseDark ? 32 : 0), ix[0] + 1, ix[1], ix[2]];
+}
 
 const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
 // Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#20342a', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
 const ROAD = ['#151c33', '#241c34', '#352f41'], PAVING = ['#241c34', '#352f41', '#48464c'], GREY = ['#48464c', '#5d605c', '#979779'];
 const TERRAIN = {
-  kilnreach: { [M.clay]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.brick]: ['#5a2e22', '#7a1f24', '#9c4a2f'], [M.stone]: PAVING, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
+  // R2b: the Kilnreach moss edge (build-map) is a dark teal-green, so the Hearthstone pool lifts it to green, not orange.
+  kilnreach: { [M.clay]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.brick]: ['#5a2e22', '#7a1f24', '#9c4a2f'], [M.stone]: PAVING, [M.moss]: ['#192737', '#20342a', '#2d5837'], [M.foliage]: FLOOR, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
   mossvault: { [M.moss]: ['#20342a', '#284157', '#3d818c'], [M.wood]: ['#2b1d1a', '#3a2a20', '#6a4a30'], '*': FLOOR },
   'old-causeway': { [M.stone]: GREY, [M.ground]: ['#2d5837', '#406d48', '#8f9a4e'], [M.water]: RIVER_BED, '*': ['#2d5837', '#406d48', '#8f9a4e'] },
   crownscar: { [M.glass]: ROAD, [M.stone]: PAVING, [M.ground]: GRASS, '*': FLOOR },
@@ -44,10 +54,7 @@ const TERRAIN = {
   'cinder-hollow': { [M.glass]: ['#151c33', '#2b1d1a', '#352f41'], [M.lava]: ['#9c4a2f', '#ff6a1f', '#ffb347'], [M.stone]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.water]: RIVER_BED, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
   'wellstone-ford': { [M.stone]: GREY, [M.water]: RIVER_BED, [M.ground]: GRASS, '*': GRASS },
 };
-// Grain strips per cell along x.
-const FLECK = 4;
 const RIVER_PTS = [[-2, -2], [20, 22], [36, 36], [50, 48], [64, 64], [78, 80], [92, 92], [108, 106], [130, 130]], RIVER_HALF = 3.5;
-const RIVER_PLACES = new Set(['silverrun', 'crownfall', 'wellstone-ford', 'cinder-hollow', 'old-causeway', 'reedmarch']);
 const PROP_ID0 = 11, PROP_IDS = 129; // statics use 1 to 139 (game/view/scene.js); props cycle 11..139
 
 function hash2(x, z, s) {
@@ -74,23 +81,56 @@ function riverBed(d, j) {
   if (t < 0) return -0.3 * (t + 0.8) / 0.8;
   return -0.3 - Math.min(1.9, t * 0.6);
 }
+// R2 (GFX-ground, change 9): the river bank follows a smoothed water share, not the half-tile cells.
+// waterField gives, at every corner (0.5-tile grid), the Gaussian-weighted share of water cells round it
+// (sigma 1.1 cells). Its 0.47 contour is the waterline: a smooth curve through the cell staircase of the
+// level. bankHeight maps the share to a height: land (share under 0.3), a short slope through the water
+// plane (y -0.25), then deeper; in the open river the deep part follows the river line (riverBed), so the
+// water pass keeps its depth bands. The level layers do not change (nav and vision as before).
+function waterField(level) {
+  const { w, h, layers } = level, W1 = w + 1, out = new Float32Array(W1 * (h + 1)), R = 3, KX = [], KZ = [], KW = [];
+  for (let dz = -R; dz < R; dz++) for (let dx = -R; dx < R; dx++) {
+    const ox = dx + 0.5, oz = dz + 0.5, k = Math.exp(-(ox * ox + oz * oz) / (2 * 1.1 * 1.1));
+    if (k > 0.01) { KX.push(dx); KZ.push(dz); KW.push(k); }
+  }
+  let ksum = 0;
+  for (const k of KW) ksum += k;
+  // R2b (R2-CR-perf-7): flat kernel arrays and a water mask (the destructured loop over the material
+  // layer was 40 ms of the map build). Same sums, same order, so the field is bit for bit the same.
+  const wet = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) wet[i] = layers.material[i] === M.water ? 1 : 0;
+  const nk = KW.length;
+  for (let gz = 0; gz <= h; gz++) for (let gx = 0; gx <= w; gx++) {
+    let sum = 0;
+    for (let q = 0; q < nk; q++) {
+      const x = Math.min(w - 1, Math.max(0, gx + KX[q])), z = Math.min(h - 1, Math.max(0, gz + KZ[q]));
+      if (wet[z * w + x]) sum += KW[q];
+    }
+    out[gz * W1 + gx] = sum / ksum;
+  }
+  return out;
+}
+function bankHeight(W, d) {
+  let y = W < 0.3 ? 0 : W < 0.6 ? -0.45 * (W - 0.3) / 0.3 : -0.45 - (W - 0.6) * 2;
+  const t = Math.min(1, Math.max(0, (W - 0.8) / 0.2)), deep = riverBed(d, 0);
+  return deep < y ? y + (deep - y) * t * t * (3 - 2 * t) : y;
+}
+const RIVER_NEAR = RIVER_HALF + 3;
 // Corners next to water: one height per corner position, so all cells round it agree (no cliff faces).
-function waterCorners(level) {
+// River corners (near the river line) take bankHeight of the water field; other water (bog pools) slopes
+// by the count of water cells round the corner.
+function waterCorners(level, WF) {
   const { w, h, layers, navCell: s } = level, W1 = w + 1, out = new Float32Array(W1 * (h + 1)).fill(NaN);
+  const river = level.river || RIVER_PTS;
   const isWater = (x, z) => x >= 0 && z >= 0 && x < w && z < h && layers.material[z * w + x] === M.water;
   for (let gz = 0; gz <= h; gz++) for (let gx = 0; gx <= w; gx++) {
-    let n = 0, river = false;
-    for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) if (isWater(gx + dx, gz + dz)) {
-      n++;
-      const x = Math.min(w - 1, Math.max(0, gx + dx)), z = Math.min(h - 1, Math.max(0, gz + dz));
-      if (RIVER_PLACES.has(placeOfRegion(layers.region[z * w + x]))) river = true;
-    }
-    if (!n) continue;
-    const X = gx * s, Z = gz * s, j = (hash2(gx, gz, 99) - 0.5) * 0.3;
-    const d = polyDist(RIVER_PTS, X, Z);
+    let n = 0;
+    for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) if (isWater(gx + dx, gz + dz)) n++;
+    const X = gx * s, Z = gz * s, d = polyDist(river, X, Z), Wv = WF[gz * W1 + gx];
     let y;
-    if (river && d < RIVER_HALF + 1.5) y = riverBed(d, j);
-    else y = [0, -0.1, -0.3, -0.45, -0.8][n] + j * 0.3;
+    if (d < RIVER_NEAR && Wv > 0.25) y = bankHeight(Wv, d);
+    else if (n) y = [0, -0.1, -0.3, -0.45, -0.8][n] + (hash2(gx, gz, 99) - 0.5) * 0.09;
+    else continue;
     // Base level under the corner (bridges and fords sit on level 0; keep the highest level round it).
     let lv = 0;
     for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
@@ -101,19 +141,22 @@ function waterCorners(level) {
   }
   return out;
 }
+// R2b (R2-CR-perf-7): squared distances and one sqrt at the end (Math.hypot per segment was 55 ms of the
+// map build). The nearest segment and the distance are the same.
 function polyDist(pts, x, z) {
   let best = Infinity;
   for (let i = 1; i < pts.length; i++) {
     const ax = pts[i - 1][0], az = pts[i - 1][1], bx = pts[i][0] - ax, bz = pts[i][1] - az;
     const t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz)));
-    best = Math.min(best, Math.hypot(x - ax - bx * t, z - az - bz * t));
+    const ex = x - ax - bx * t, ez = z - az - bz * t, d2 = ex * ex + ez * ez;
+    if (d2 < best) best = d2;
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 // Corner heights per cell (x0z0, x1z0, x1z1, x0z1), averaged with neighbours within STEP.
-function cornerHeights(level, H) {
-  const { w, h } = level, out = new Float32Array(w * h * 4), WC = waterCorners(level);
+function cornerHeights(level, H, WF) {
+  const { w, h } = level, out = new Float32Array(w * h * 4), WC = waterCorners(level, WF);
   const at = (x, z) => H[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
   const K = [[0, 0], [1, 0], [1, 1], [0, 1]];
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
@@ -149,14 +192,6 @@ export function terrainColor(place, mat, cx, cz, code) {
   const st = terrainSteps(place, mat);
   return patch(cx, cz, code * 7 + mat) < 0.68 ? st[1] : st[0];
 }
-// Fleck color at fleck (fx, fz) for a cell of base step `base` (0 dark, 1 mid): null keeps the base.
-// About 60% of flecks differ: the mid base takes dark and light flecks, the dark base mid ones and a
-// few light ones. Tufts: a light fleck often has a dark one under it.
-function fleckStep(base, fx, fz, seed) {
-  const r = hash2(fx, fz, seed);
-  if (base === 1) return r < 0.4 ? null : r < 0.72 ? 0 : 2;
-  return r < 0.42 ? null : r < 0.88 ? 1 : 2;
-}
 // Small props that are the size of a unit (BIBLE: a creep is about 0.6 to 1 tile). On lane cells they read
 // like units or debris (R2-CR-game-6), so the scene moves them out of the walk band: to 0.6 tiles past the
 // lane edge, on the same side. Bank props near the river stay (they cover the foam edge). The level keeps
@@ -185,14 +220,52 @@ function polyNearest(pts, x, z) {
   return out;
 }
 
+const BANK_N = 4, BANK_JIT = 0.12;
 // Height on the cell's two triangles (the builder fans from (x0, z1)): u, v in 0..1 along x and z.
 function cellHeight(C, k, u, v) {
   if (u + v <= 1) return C[k] + u * (C[k + 1] - C[k]) + v * (C[k + 3] - C[k]);
   return C[k + 2] + (1 - u) * (C[k + 3] - C[k + 2]) + (1 - v) * (C[k + 1] - C[k + 2]);
 }
 
-function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true) {
+function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
   const { w, h, layers, navCell: s } = level, out = [];
+  const river = level.river || RIVER_PTS;
+  // R2 (GFX-ground, change 9): river bank cells are split into BANK_N x BANK_N quads whose heights follow
+  // the smoothed water field (bankHeight) with a jitter on a 1/8-tile world grid. The waterline then runs
+  // along the river with a 1 to 2 px ragged edge (pixelcore surfaces.md 2, style.md 9: organic edges
+  // chipped), not along the half-tile cells. Corners keep their heights, and a split edge next to a
+  // cell that is not split stays straight, so there are no cracks.
+  const bankCells = new Uint8Array(w * h), W1 = w + 1;
+  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+    if (polyDist(river, (x + 0.5) * s, (z + 0.5) * s) > RIVER_NEAR) continue;
+    let lo = 1, hi = 0;
+    for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const v = WF[(z + dz) * W1 + x + dx]; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (hi > 0.3 && lo < 0.7) bankCells[z * w + x] = 1;
+  }
+  // Water share at a point (bilinear from the corner grid) with a jitter on a 1/8-tile world grid.
+  const bankF = (X, Z) => {
+    const gx = Math.min(w - 1e-6, Math.max(0, X / s)), gz = Math.min(h - 1e-6, Math.max(0, Z / s)), x0 = Math.floor(gx), z0 = Math.floor(gz), fx = gx - x0, fz = gz - z0;
+    const a = WF[z0 * W1 + x0], b2 = WF[z0 * W1 + x0 + 1], c = WF[(z0 + 1) * W1 + x0], d = WF[(z0 + 1) * W1 + x0 + 1];
+    const Wv = (a + (b2 - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz + (hash2(Math.round(X * 8), Math.round(Z * 8), 77) - 0.5) * BANK_JIT;
+    return bankHeight(Wv, polyDist(river, X, Z));
+  };
+  function bankCell(b, C, k, x, z, s) {
+    const N = BANK_N, V = [], f00 = bankF(x * s, z * s), f10 = bankF((x + 1) * s, z * s), f11 = bankF((x + 1) * s, (z + 1) * s), f01 = bankF(x * s, (z + 1) * s);
+    const F = [f00, f10, f11, f01];
+    const split = (dx, dz) => { const xx = x + dx, zz = z + dz; return xx >= 0 && zz >= 0 && xx < w && zz < h && bankCells[zz * w + xx] === 1; };
+    const sw = split(-1, 0), se = split(1, 0), sn = split(0, -1), ss = split(0, 1);
+    for (let jz = 0; jz <= N; jz++) for (let jx = 0; jx <= N; jx++) {
+      const u = jx / N, v = jz / N, X = (x + u) * s, Z = (z + v) * s;
+      const edge = (jx === 0 && !sw) || (jx === N && !se) || (jz === 0 && !sn) || (jz === N && !ss);
+      const corner = (jx === 0 || jx === N) && (jz === 0 || jz === N);
+      const dlt = edge || corner ? 0 : bankF(X, Z) - cellHeight(F, 0, u, v);
+      V.push([X, cellHeight(C, k, u, v) + dlt, Z]);
+    }
+    for (let jz = 0; jz < N; jz++) for (let jx = 0; jx < N; jx++) {
+      const a = jz * (N + 1) + jx;
+      b.poly([V[a + N + 1], V[a + N + 2], V[a + 1], V[a]]);
+    }
+  }
   const placeOf = (i) => placeOfRegion(layers.region[i]) || 'ashfern-wood';
   for (let cz0 = 0; cz0 < h; cz0 += chunk) for (let cx0 = 0; cx0 < w; cx0 += chunk) {
     const b = createBuilder();
@@ -200,11 +273,12 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true) {
       const i = z * w + x, k = i * 4, m = layers.material[i], code = layers.region[i];
       const place = placeOf(i), steps = terrainSteps(place, m), col = terrainColor(place, m, x, z, code);
       const X0 = x * s, X1 = (x + 1) * s, Z0 = z * s, Z1 = (z + 1) * s;
-      if (withFlecks && m !== M.water) grain(b, C, k, x, z, s, steps, col === steps[1] ? 1 : 0, code * 31 + m, m, m === M.lava);
-      else {
-        b.setColor(m === M.lava ? [...hexRGB(col), 90] : col).setAttr([m, 0, 0, 0]);
-        b.poly([[X0, C[k + 3], Z1], [X1, C[k + 2], Z1], [X1, C[k + 1], Z0], [X0, C[k], Z0]]);
-      }
+      // R2 (GFX-ground, change 2): one quad per cell. With flecks on, the attr bytes carry the cell's ramp
+      // and the G-buffer shader paints the ground pattern (2 x 2 px marks in clumps) from the world position.
+      const pat = withFlecks && m !== M.water ? rampAttr(m, steps, col === steps[0]) : [m, 0, 0, 0];
+      b.setColor(m === M.lava ? [...hexRGB(col), 90] : col).setAttr(pat);
+      if (bankCells[i]) bankCell(b, C, k, x, z, s);
+      else b.poly([[X0, C[k + 3], Z1], [X1, C[k + 2], Z1], [X1, C[k + 1], Z0], [X0, C[k], Z0]]);
       // Faces on the east and south edges where the corners do not meet (cliffs).
       if (x + 1 < w) {
         const j = (i + 1) * 4, a0 = C[k + 1], a1 = C[k + 2], b0 = C[j], b1 = C[j + 3];
@@ -228,24 +302,6 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true) {
     out.push({ mesh: b.finish(), bounds: [cx0 * s, cz0 * s, Math.min(w, cx0 + chunk) * s, Math.min(h, cz0 + chunk) * s] });
   }
   return out;
-
-  // Grain of one cell: FLECK strips along z (0.125 tile, about 2 low-res px wide and 5 tall at the
-  // game zoom), each one step of the material: tufts and blades on grass, joints on paving. Neighbour
-  // strips of one step merge into one quad. They tile the cell on its own two triangles, so there is
-  // no extra layer and no gap.
-  function grain(b, C, k, x, z, s, steps, base, seed, m, lava) {
-    const f = 1 / FLECK, y = (u, v) => cellHeight(C, k, u, v);
-    let i = 0;
-    while (i < FLECK) {
-      const st = fleckStep(base, x * FLECK + i, z, seed) ?? base;
-      let e = i + 1;
-      while (e < FLECK && (fleckStep(base, x * FLECK + e, z, seed) ?? base) === st) e++;
-      const u0 = i * f, u1 = e * f, col = steps[st];
-      b.setColor(lava ? [...hexRGB(col), 90] : col).setAttr([m, 0, 0, 0]);
-      b.poly([[(x + u0) * s, y(u0, 1), (z + 1) * s], [(x + u1) * s, y(u1, 1), (z + 1) * s], [(x + u1) * s, y(u1, 0), z * s], [(x + u0) * s, y(u0, 0), z * s]]);
-      i = e;
-    }
-  }
 
   // Cliff faces: the darker shade of the upper cell's place (rock and earth under the top).
   function cliffColor(i) {
@@ -277,13 +333,13 @@ export function placeMatrix(x, y, z, yaw, s) {
 }
 
 export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks = true } = {}) {
-  const H = cellHeights(level), C = cornerHeights(level, H);
+  const H = cellHeights(level), WF = waterField(level), C = cornerHeights(level, H, WF);
   const { w, h, navCell: s, layers } = level;
   const heightAt = (x, z) => {
     const cx = Math.min(w - 1, Math.max(0, Math.floor(x / s))), cz = Math.min(h - 1, Math.max(0, Math.floor(z / s)));
     return Math.max(0, H[cz * w + cx]);
   };
-  const terrain = buildTerrainChunks(level, H, C, 32, flecks).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
+  const terrain = buildTerrainChunks(level, H, C, 32, flecks, WF).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
   const waters = [{ id: 'map-river', mesh: buildWater(level) }];
 
   // Props grouped by recipe.

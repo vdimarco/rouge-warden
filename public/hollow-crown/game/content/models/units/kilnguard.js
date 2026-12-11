@@ -46,11 +46,13 @@ export default {
       paint: { pattern: 'planks', colors: [WOOD, WOOD_D], scale: 0.05, odd: 0.4 } },
     { name: 'shieldRim', op: 'torus', R: 0.165, r: 0.022, seg: 14, seg2: 4, at: [0.413, 0.33, 0.122], rot: shieldRot, scale: [0.85, 1, 1], bone: 'weapon', material: 'brass', color: BRASS },
     { name: 'emblem', op: 'sweep', shape: [[-0.012, -0.012], [0.012, -0.012], [0.012, 0.012], [-0.012, 0.012]], path: ring, at: [0.414, 0.33, 0.124], rot: [0, 30, 0], bone: 'weapon', material: 'brass', color: BRASS },
-    // the kiln helmet: stepped roof, window band with three glowing slits
+    // the kiln helmet: stepped roof, window band with three glowing slits. The band and the windows stand
+    // out of the helmet box (R2 CR-style 8: inside it they did not show, so the unit had no glow px).
+    // The band is clay (a dark band made the light helmet darker, nearer its ground: look.mjs contrastL).
     { name: 'helmet', op: 'box', size: [0.6, 0.22, 0.46], at: [0, 0.7, 0], bone: 'head', material: 'clay', color: CLAY },
-    { name: 'windowBand', op: 'box', size: [0.56, 0.12, 0.42], at: [0, 0.73, 0], bone: 'head', material: 'under', color: UNDER_D },
-    { name: 'windowL', op: 'box', size: [0.08, 0.08, 0.02], at: [0.12, 0.73, 0.215], bone: 'head', mirror: 'windowR:head', material: 'glow', color: GLOW, emissive: 1 },
-    { name: 'windowM', op: 'box', size: [0.08, 0.08, 0.02], at: [0, 0.73, 0.215], bone: 'head', material: 'glow', color: GLOW, emissive: 1 },
+    { name: 'windowBand', op: 'box', size: [0.38, 0.12, 0.48], at: [0, 0.73, 0], bone: 'head', material: 'clay', color: CLAY },
+    { name: 'windowL', op: 'box', size: [0.115, 0.11, 0.02], at: [0.12, 0.73, 0.245], bone: 'head', mirror: 'windowR:head', material: 'glow', color: GLOW, emissive: 1 },
+    { name: 'windowM', op: 'box', size: [0.115, 0.11, 0.02], at: [0, 0.73, 0.245], bone: 'head', material: 'glow', color: GLOW, emissive: 1 },
     { name: 'brim', op: 'box', size: [0.66, 0.04, 0.5], at: [0, 0.8, 0], bone: 'head', material: 'clay', color: CLAY_L },
     { name: 'roof1', op: 'box', size: [0.58, 0.06, 0.42], at: [0, 0.85, 0], bone: 'head', material: 'clay', color: CLAY },
     { name: 'roof2', op: 'box', size: [0.46, 0.05, 0.34], at: [0, 0.905, 0], bone: 'head', material: 'clay', color: CLAY_L },
@@ -58,7 +60,7 @@ export default {
     { name: 'skirtBrim', op: 'box', size: [0.64, 0.04, 0.48], at: [0, 0.6, 0], bone: 'head', material: 'clay', color: CLAY_D },
   ],
   sockets: {
-    windows: { bone: 'head', at: [0, 0.73, 0.24] },
+    windows: { bone: 'head', at: [0, 0.73, 0.26] },
     club: { bone: 'handR', at: [-0.52, 0.3, 0.18] },
     crest: { bone: 'head', at: [0, 0.98, 0] },
   },

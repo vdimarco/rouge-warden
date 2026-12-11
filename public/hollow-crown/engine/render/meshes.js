@@ -65,6 +65,33 @@ function upload(gl, rec) {
   rec.vbo = vbo; rec.ibo = ibo; rec.vao = vao;
 }
 
+// Model-space extent [radius in xz, lowest y, highest y] (R2 GFX-light: the unit cleanup pass draws over
+// each unit's screen box). Meshes given only packed have no positions: null (the caller uses a default).
+function extentOf(pos) {
+  if (!pos) return null;
+  let r2 = 0, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    const d = pos[i] * pos[i] + pos[i + 2] * pos[i + 2];
+    if (d > r2) r2 = d;
+    if (pos[i + 1] < y0) y0 = pos[i + 1];
+    if (pos[i + 1] > y1) y1 = pos[i + 1];
+  }
+  return y0 <= y1 ? [Math.sqrt(r2), y0, y1] : null;
+}
+
+// Model-space box [x0, y0, z0, x1, y1, z1] (R2 GFX-perf: the G-buffer pass leaves out instances whose
+// box is off screen). null when the mesh has no positions.
+function boxOf(pos) {
+  if (!pos || !pos.length) return null;
+  const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) {
+    const v = pos[i + k];
+    if (v < b[k]) b[k] = v;
+    if (v > b[k + 3]) b[k + 3] = v;
+  }
+  return b;
+}
+
 export function uploadMesh(gl, meshData) {
   const s = storeFor(gl);
   const indices = meshData.indices || (() => { const n = meshData.positions.length / 3, a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = i; return a; })();
@@ -74,6 +101,8 @@ export function uploadMesh(gl, meshData) {
     count: indices.length,
     type: indices instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
     tris: indices.length / 3,
+    ext: extentOf(meshData.positions),
+    box: boxOf(meshData.positions),
   };
   upload(gl, rec);
   const id = s.next++;

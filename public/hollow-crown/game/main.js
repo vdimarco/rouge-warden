@@ -249,6 +249,9 @@ export function boot(canvas, opts = {}) {
   });
 
   // ---------- the map ----------
+  // Thin poles that carry their own light cast no sun shadow (R2 GFX-light): the lamp fills its post's
+  // shadow, and the moon shadows of a row of posts ran as straight 1 px seams through the pools.
+  const LIT_POLES = new Set(['lamp-post', 'torch']);
   let levelJson = null;
   async function loadMap() {
     const t0 = performance.now();
@@ -263,7 +266,7 @@ export function boot(canvas, opts = {}) {
       if (!g.mesh) continue;
       for (const inst of g.instances) {
         const r = Math.max(1.5, inst.h || 1) + 1, x = inst.at[0], z = inst.at[1];
-        statics.push({ mesh: 'prop-' + g.recipe, make: () => g.mesh, xform: inst.xform, opts: { id: g.objectId }, bounds: [x - r, z - r, x + r, z + r], group: 'props' });
+        statics.push({ mesh: 'prop-' + g.recipe, make: () => g.mesh, xform: inst.xform, opts: { id: g.objectId, shadow: LIT_POLES.has(g.recipe) ? false : undefined }, bounds: [x - r, z - r, x + r, z + r], group: 'props' });
       }
     }
     const waters = sc.waters.map((wt) => ({ mesh: wt.id, make: () => wt.mesh, xform: null, opts: { id: 8 } }));
@@ -887,7 +890,7 @@ export function boot(canvas, opts = {}) {
       const live = !o.test && debug.frames.count > 0;
       return {
         fps: live ? debug.frames.fps() : null, frameMs: live ? st.frameMs : null, median: live ? debug.frames.median() : null, p95: live ? debug.frames.p95() : null,
-        cpuMs: st.cpuMs, rendererCpuMs: s.cpuMs, animMs: view.stats.animMs, rigs: view.stats.rigs, gpuMs: g,
+        cpuMs: st.cpuMs, rendererCpuMs: s.cpuMs, animMs: view.stats.animMs, rigs: view.stats.rigs, gpuMs: g, passMs: s.passMs || null, shadowCached: !!s.shadowCached,
         gpuTotal: gk.length ? gk.reduce((a, k) => a + g[k], 0) : null, simMs: st.simMs, draws: s.draws, tris: s.tris,
         lights: lighting.stats().lights || s.lights, particles: s.particles, units: view.stats.units, quality: renderer.quality, low: renderer.size.low, scale: renderer.size.scale,
         thinkMs: st.match ? st.match.thinkMs : 0, matchSimMs: st.match ? st.match.simMs : 0,

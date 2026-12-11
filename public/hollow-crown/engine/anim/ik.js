@@ -107,7 +107,9 @@ export function turnQ(rig, j, from, to, maxAngle) {
   }
   const la = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
   ax *= la; ay *= la; az *= la;
-  if (ang > maxAngle) ang = maxAngle;
+  // Math.min, not `if (ang > maxAngle) ang = maxAngle`: that phi of a float and the tagged argument
+  // boxed one number a call in V8 (R2 GFX-perf: 10 KB a frame for 130 animators).
+  ang = Math.min(ang, maxAngle);
   // World axis into the joint's frame: R^T * axis (R = world rotation of j).
   const m = rig.world, o = j * 12;
   const lx = m[o] * ax + m[o + 4] * ay + m[o + 8] * az;

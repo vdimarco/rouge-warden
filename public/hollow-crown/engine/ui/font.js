@@ -117,6 +117,8 @@ export const GLYPHS_7X11 = Object.fromEntries(Object.entries(GLYPHS_5X7).map(([k
 // glyphs: { char: rows }. opts: { name, spacing (px between glyphs, default 1), fallback char }
 // -> { name, h, glyphs, measure(text) -> { w, h }, draw(batch, text, x, y, color, opts) -> width }
 // draw opts: { outline: color (1 px outline), scale: integer }
+const NO_OPTS = Object.freeze({}); // default draw options (no object per call)
+
 export function createFont(glyphs, opts = {}) {
   const chars = Object.keys(glyphs);
   const h = glyphs[chars[0]].length;
@@ -161,17 +163,21 @@ export function createFont(glyphs, opts = {}) {
     glyph: (ch) => glyphs[key(ch)],
     // track: extra UI px between glyphs (the bevel needs room for its rings).
     measure(text, scale = 1, track = 0) {
+      return { w: font.width(text, scale, track), h: h * scale };
+    },
+    // Width only (no result object: the UI calls this many times a frame).
+    width(text, scale = 1, track = 0) {
       let w = 0;
-      const s = String(text);
+      const s = typeof text === 'string' ? text : String(text);
       for (let i = 0; i < s.length; i++) w += glyphs[key(s[i])][0].length + (i < s.length - 1 ? spacing : 0);
-      return { w: w * scale + Math.max(0, s.length - 1) * track, h: h * scale };
+      return w * scale + Math.max(0, s.length - 1) * track;
     },
     // (x, y) is the top-left of the text box, in UI px. Returns the drawn width.
     // o: { outline: color (1 glyph px ring), bevel: [inner, ring, outer] colors (three 1 UI px
     //   rings, title.webp style; wins over outline), scale, track (extra UI px between glyphs) }
-    draw(batch, text, x, y, color, o = {}) {
+    draw(batch, text, x, y, color, o = NO_OPTS) {
       const t = pack(batch);
-      const s = String(text), k = Math.max(1, o.scale | 0 || 1), tr = o.track | 0;
+      const s = typeof text === 'string' ? text : String(text), k = Math.max(1, o.scale | 0 || 1), tr = o.track | 0;
       x = Math.round(x); y = Math.round(y);
       const step = (g) => (g.w + spacing) * k + tr;
       if (o.bevel) {

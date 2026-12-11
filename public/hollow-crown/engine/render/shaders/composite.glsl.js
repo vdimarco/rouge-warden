@@ -13,8 +13,11 @@
 // - Glow halo: a half-res mask (glow pass) marks where an emitter is near; only there the composite
 //   takes the stepped max of the seed over 5 x 5 (at most 2 px), scaled by the quantized Kawase
 //   levels (sampled on their world-anchored grids). CR-perf R0b 3: the two full-res halo passes are gone.
-// - Palette with ramps (see palette.js): a material pixel is matched inside the ramp of its albedo,
-//   a halo pixel inside the ramp of its emitter, water inside the place's water ramp, and outlines,
+//   R2 GFX-light (pixelcore light.md 7, bloom lands on the material): the glow is multiplied by the
+//   receiving albedo (GLOW_LAND, plus a small GLOW_FLOOR), so it lights what it falls on and is
+//   never a drawn disc. A halo pixel is then matched in its own material ramp.
+// - Palette with ramps (see palette.js): a material pixel is matched inside the ramp of its albedo
+//   (a halo pixel too), water inside the place's water ramp, and outlines,
 //   effects and sky against all colors (outlines are ink by rule).
 // - Light color (CR-style R0b 1): where a point light gives over about 40% of a pixel's lit value,
 //   the pixel is matched in the ramp of that light (amber, teal, violet) instead of its material
@@ -36,6 +39,14 @@ import { POOL_CELL } from '../poolmap.js';
 // Pools take the light's ramp from this falloff sum inward (about the inner half of the rings, so the
 // outer rings stay on the ground's ramp and the pool still reads as rings, not a painted disc).
 export const POOL_INNER = 0.4;
+// Glow on a material: lift = glow x (albedo x GLOW_LAND + GLOW_FLOOR). The floor keeps a little glow on
+// near-black albedo (ink, deep shadow), where glow x albedo alone is nothing.
+export const GLOW_LAND = 1.6, GLOW_FLOOR = 0.08;
+// Ground colors under units (R2 GFX-units): a unit interior pixel whose palette color is also on a ground
+// pixel among 16 taps (8 directions at 2 and 4 px) takes the nearest palette color that no tap has, in
+// OKLab with SHARE_LIFT added to its L (a lit side reads better than a darker one) and SHARE_AB weight on a
+// and b (keep the hue), within SHARE_MAX; below SHARE_FLOOR L (ink) never.
+export const SHARE_LIFT = 0.04, SHARE_AB = 1.5, SHARE_MAX = 0.16, SHARE_FLOOR = 0.3;
 
 const PICK_GLSL = `
 // sRGB to linear: a cubic fit (error under 0.002), cheaper than pow in software GL. The LUT keeps
@@ -71,14 +82,17 @@ uniform sampler2D uPlace;
 uniform sampler2D uInfo;   // water and effects info: r band, g foam, b effects cover, a water
 uniform sampler2D uPool;   // 1/POOL_CELL res, world-anchored: r light ramp (255 none), g falloff sum, b light luma / 2
 uniform ivec4 uOpt;        // outlines, glow levels 0..2, palette, dither
-uniform vec4 uPlaceInfo;   // place map w, h (texels), world units per texel
+uniform vec4 uPlaceInfo;   // place map w, h (texels), world units per texel, dusk weight
 uniform vec4 uPoolInfo;    // pool strength k, light share for the light ramp, unit floor luma, pool map on
 layout(location = 0) out vec4 oCol;
 layout(location = 1) out vec4 oEdge; // r outline (1 world, 0.5 unit), g rim, b crease, a halo
 layout(location = 2) out vec4 oIdx;  // r palette index, g place, b unit kind (1 interior, 2 edge, 3 rim)
 
 const int TERRAIN = 1;
+// Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
+const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_INK_W = 0.2, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
+const float GLOW_LAND = ${GLOW_LAND.toFixed(3)}, GLOW_FLOOR = ${GLOW_FLOOR.toFixed(3)};
 const int PC = ${POOL_CELL};          // pool map cell (poolmap.js)
 const int HOME_TILE = ${HOME_TILE};
 
@@ -228,7 +242,6 @@ void main() {
 
   // Glow halo. An emitter pixel keeps its own color; units keep clean shapes.
   bool halo = false;
-  vec3 haloCol = vec3(0.0);
   if (uOpt.y > 0 && outline == 0 && !unit) {
     ivec2 A = anchored(p), cam = ivec2(uCam.xy);
     ivec2 hq = clamp(fdiv(A, 2) - fdiv(cam, 2), ivec2(0), textureSize(uHaloMask, 0) - 1);
@@ -245,13 +258,13 @@ void main() {
         vec4 g = texelFetch(uGlowH, clamp(fdiv(A, 2) - fdiv(cam, 2), ivec2(0), textureSize(uGlowH, 0) - 1), 0);
         if (uOpt.y > 1) g = max(g, texelFetch(uGlowQ, clamp(fdiv(A, 4) - fdiv(cam, 4), ivec2(0), textureSize(uGlowQ, 0) - 1), 0));
         float k = clamp(ceil(luma(g.rgb) * 6.0) / 3.0, 1.0 / 3.0, 1.0); // 3 steps
-        vec3 ch = c + m * k;
-        // A halo step must reach the light half of its emitter's ramp; a dimmer one would be a dull
-        // brown or grey patch, so the pixel stays on its own material. Tested before the pick
-        // (CR-perf R0b 2.3), so a rejected halo costs no second pick.
-        if (uOpt.z == 0 || oklab(clamp(ch, 0.0, 1.0)).x >= 0.6) {
+        // R2 GFX-light: the glow lands on the material (pixelcore light.md 7, bloom.land: glow x albedo).
+        // The surface round an emitter brightens in its own hue and is matched in its own ramp below,
+        // never in the emitter's ramp: a drawn violet or magenta halo line on grey stone (the Crown
+        // ring and bridge edges, R2-CR-game-7) is gone. The 2 px reach stays (LOCKED "Glow").
+        vec3 ch = c + m * k * (alb * GLOW_LAND + GLOW_FLOOR);
+        if (luma(ch) > luma(c) + 0.004) {
           c = ch;
-          haloCol = m;
           halo = true;
           edge.a = 1.0;
         }
@@ -271,8 +284,7 @@ void main() {
     bool water = !fx && info.a > 0.5;
     int ramp = -1;
     bool lit = false;   // picked in a light's ramp
-    if (halo) ramp = homeRamp(haloCol / max(max(haloCol.r, max(haloCol.g, haloCol.b)), 1e-4), place);
-    else if (water) ramp = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
+    if (water) ramp = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
     else if (!bg && !fx && outline == 0) {
       ramp = homeRamp(alb, place);
       if (unit) {
@@ -309,13 +321,34 @@ void main() {
     // A light never darkens: when the light ramp's pick is clearly darker than the lit color, the
     // pixel keeps its material ramp (CR-style R0b 10).
     if (lit && luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) < luma(c) - 0.05) r = pick(clamp(c, 0.0, 1.0), place, homeRamp(alb, place), grad, false);
+    // Dusk shadow ramp (R2b GFX-light, R2-STYLE-2; pixelcore light.md 10 "dim darks snap to a cool hue"
+    // and light.md 4 mood recipes): at dusk the dark steps of the ground are matched in the place's
+    // violet ramp, not in the green or stone ramp. Lamp pools, water, units and props keep their ramps.
+    // The swap is per picked color, so a run of one color stays one run. In the 20 s blend the
+    // world-anchored Bayer value lets the dusk weight in a little at a time.
+    if (uPlaceInfo.w > 0.0 && ramp >= 0 && !lit && !fx && !unit && outline == 0 && id == TERRAIN && b < uPlaceInfo.w) {
+      int vr = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).z + 0.5);
+      float lh = texelFetch(uPalLab, ivec2(int(r.x), place), 0).x;
+      if (vr < 255 && vr != ramp && lh > (water ? DUSK_INK_W : DUSK_INK) && lh < DUSK_L) {
+        vec3 rv = pick(clamp(c * (water ? 1.0 : DUSK_LIFT), 0.0, 1.0), place, vr, false, false);
+        // Never the ink tail: a dark mark takes the ramp's next step, so marks and ground merge, not ink specks.
+        if (texelFetch(uPalLab, ivec2(int(rv.x), place), 0).x <= DUSK_INK) rv = vec3(rv.y, rv.x, 0.0);
+        float lv = texelFetch(uPalLab, ivec2(int(rv.x), place), 0).x;
+        if (lv > DUSK_INK && lv < DUSK_TOP) r = rv;
+      }
+    }
     int sel = int(r.x);
     if (grad && r.z > 0.4 && b < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
     // Unit kind for the cleanup pass: 1 interior, 2 outline (no match), 3 rim (a match; a lone rim
     // pixel changes like an interior one). Effects on a unit are no unit pixel.
     if (unit && !fx) kind = outline > 0 ? 2.0 : rim ? 3.0 : uOpt.x != 0 ? 1.0 : 0.0;
-    oIdx = vec4(float(sel) / 255.0, float(place) / 255.0, kind / 255.0, 1.0);
+    // a: the edge mask packed in bits (r 0, 0.5 or 1 in bits 0-1, g bit 2, b bit 3, a bit 4), so the unit
+    // cleanup can write both final targets from this index alone (R2 GFX-light: it runs on unit boxes only).
+    // Bit 5: a ground pixel (terrain, not a unit), for the unit cleanup's ground-color test (R2 GFX-units).
+    float ecode = (edge.r > 0.75 ? 2.0 : edge.r > 0.25 ? 1.0 : 0.0) + (edge.g > 0.5 ? 4.0 : 0.0) + (edge.b > 0.5 ? 8.0 : 0.0) + (edge.a > 0.5 ? 16.0 : 0.0)
+                + (!bg && !unit && id == TERRAIN ? 32.0 : 0.0);
+    oIdx = vec4(float(sel) / 255.0, float(place) / 255.0, kind / 255.0, ecode / 255.0);
   } else {
     oIdx = vec4(0.0);
   }
@@ -323,9 +356,11 @@ void main() {
   oEdge = edge;
 }`;
 
-// Unit cleanup (CR-style R0a 7, R0b 13; CR-perf R0b 1). Runs after the composite on its colors
-// and the unit kinds it wrote, and writes the final color and edges (a copy of the composite's),
-// changing only unit interior and rim pixels:
+// Unit cleanup (CR-style R0a 7, R0b 13; CR-perf R0b 1). Runs after the composite, which wrote the final
+// color and edges and, in a third target, the palette index, place, unit kind and packed edges of every
+// pixel. R2 GFX-light (research change 1, R1-perf-2): it draws only over the screen boxes of the units
+// (UNIT_CLEAN_VS, one draw of quads from a uniform array), not a full-screen copy, and it rebuilds the
+// color (palette index) and edges (packed bits) from the index target. It changes only unit interior and rim pixels:
 // - a lone pixel, whose color differs from all 4 neighbours (small faceted parts banded by the
 //   light), takes a neighbour's color: the one two neighbours share, else the darkest inner
 //   neighbour whose color is shared with one of its own neighbours, else the darkest of its own and
@@ -334,16 +369,86 @@ void main() {
 // - a one-pixel dot with outline on all four sides would read as a speck: it joins the outline
 //   (the darkest outline color around it).
 // Outline neighbours (kind 2) are no match. The usual pixel-art cleanup of orphan pixels.
+// - R2 GFX-units: in a unit's own box, a color that the ground round the box also has moves to a near
+//   palette color that the ground has not (see unshare), so a unit does not melt into its ground.
+export const MAX_CLEAN_RECTS = 128;
+// Quads from a uniform array of rectangles (x0, y0, x1, y1 in low-res px), 6 vertices each.
+// A rectangle's x0 carries the unit's object id + 1 in steps of 4096 (0: no id, the full-frame box).
+export const UNIT_CLEAN_VS = `
+uniform vec4 uRects[${MAX_CLEAN_RECTS}];
+uniform vec2 uSize;
+uniform sampler2D uNrm;
+uniform sampler2D uIdx;
+uniform highp sampler2D uPalLab;
+flat out int vId;
+flat out vec4 vBox;
+flat out uvec2 vMask;   // ground colors round and under the unit (ringMask)
+flat out float vLift;   // +1: the unit is lighter than its ground, -1 darker, 0 unknown
+ivec2 sz;
+vec4 at(ivec2 q) { return texelFetch(uIdx, clamp(q, ivec2(0), sz), 0); }
+int ik(float v) { return int(v * 255.0 + 0.5); }
+bool innerK(int k) { return k == 1 || k == 3; }
+float labL(int i, int place) { return texelFetch(uPalLab, ivec2(i, place), 0).x; }
+// The ground colors round and under a unit, as a 64-bit mask: RING taps on the box's border and a
+// GRID x GRID grid inside it (ground between the legs and in the unit's own small light pool). One set for
+// the whole unit, made once per box vertex (the vertex shader), not once per pixel (CR-perf).
+const int RING = 28, GRID = 7;
+void ringMask() {
+  uvec2 mask = uvec2(0u);
+  float sl = 0.0, n = 0.0, ul = 0.0, un = 0.0;
+  vec2 b0 = vBox.xy, b1 = vBox.zw - 1.0;
+  for (int k = 0; k < RING + GRID * GRID; k++) {
+    ivec2 q;
+    if (k < RING) {
+      int s = k / (RING / 4), j = k - s * (RING / 4);
+      float f = (float(j) + 0.5) / float(RING / 4);
+      q = ivec2(s == 0 ? vec2(mix(b0.x, b1.x, f), b0.y) : s == 1 ? vec2(mix(b0.x, b1.x, f), b1.y)
+              : s == 2 ? vec2(b0.x, mix(b0.y, b1.y, f)) : vec2(b1.x, mix(b0.y, b1.y, f)));
+    } else {
+      int g = k - RING, gy = g / GRID, gx = g - gy * GRID;
+      q = ivec2(mix(b0, b1, (vec2(gx, gy) + 0.5) / float(GRID)));
+    }
+    vec4 t = at(q);
+    int place = ik(t.g);
+    if ((ik(t.a) & 32) == 0) {
+      // this unit's own pixels on the grid give its mean L
+      if (k >= RING && innerK(ik(t.b)) && int(texelFetch(uNrm, clamp(q, ivec2(0), sz), 0).a * 255.0 + 0.5) == vId) { ul += labL(ik(t.r), place); un += 1.0; }
+      continue;
+    }
+    int g = ik(t.r);
+    if (g < 32) mask.x |= 1u << uint(g); else mask.y |= 1u << uint(g - 32);
+    sl += labL(g, place); n += 1.0;
+  }
+  float groundL = n > 0.0 ? sl / n : -1.0;
+  vMask = mask;
+  vLift = n > 0.0 && un > 0.0 ? (ul / un >= groundL ? 1.0 : -1.0) : 0.0;
+}
+void main() {
+  int q = gl_VertexID / 6, k = gl_VertexID - q * 6;
+  vec4 r = uRects[q];
+  float idp = floor(r.x / 4096.0);
+  r.x -= idp * 4096.0;
+  vId = int(idp) - 1;
+  vBox = r;
+  vMask = uvec2(0u); vLift = 0.0;
+  if (vId >= 0) { sz = textureSize(uIdx, 0) - 1; ringMask(); }
+  vec2 c = vec2(k == 1 || k == 2 || k == 4 ? r.z : r.x, k == 2 || k == 4 || k == 5 ? r.w : r.y);
+  gl_Position = vec4(c / uSize * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
 export const UNIT_CLEAN_FS = `
-in vec2 vUv;
-uniform sampler2D uSrc;
-uniform sampler2D uSrcEdge;
+flat in int vId;
+flat in vec4 vBox;
+flat in uvec2 vMask;
+flat in float vLift;
+uniform sampler2D uNrm;
 uniform sampler2D uIdx;
 uniform sampler2D uPalCol;
 uniform highp sampler2D uPalLab;
-uniform int uOn;
 layout(location = 0) out vec4 oCol;
 layout(location = 1) out vec4 oEdge;
+const float SHARE_LIFT = ${SHARE_LIFT.toFixed(3)}, SHARE_AB = ${SHARE_AB.toFixed(3)}, SHARE_MAX = ${SHARE_MAX.toFixed(3)}, SHARE_FLOOR = ${SHARE_FLOOR.toFixed(3)};
+const int NCOL = ${INFO_COL};
 ivec2 sz;
 vec4 at(ivec2 q) { return texelFetch(uIdx, clamp(q, ivec2(0), sz), 0); }
 int ik(float v) { return int(v * 255.0 + 0.5); }
@@ -360,54 +465,96 @@ bool stable(ivec2 q, ivec2 back, int i) {
   }
   return false;
 }
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  oCol = vec4(texelFetch(uSrc, p, 0).rgb, 1.0);
-  oEdge = texelFetch(uSrcEdge, p, 0);
-  if (uOn == 0) return;
-  vec4 v = texelFetch(uIdx, p, 0);
-  int myk = ik(v.b);
-  if (myk != 1 && myk != 3) return;             // not a unit interior or rim pixel (most pixels)
-  sz = textureSize(uIdx, 0) - 1;
+// Lone pixel fix (see above). -> the color this pixel takes (me when it is not lone).
+int unlone(ivec2 p, int me, int place, int myk) {
   vec4 a = at(p + ivec2(1, 0)), b = at(p + ivec2(-1, 0)), c = at(p + ivec2(0, 1)), d = at(p + ivec2(0, -1));
   ivec4 nx = ivec4(ik(a.r), ik(b.r), ik(c.r), ik(d.r));
   ivec4 nk = ivec4(ik(a.b), ik(b.b), ik(c.b), ik(d.b));
-  int me = ik(v.r);
   bvec4 inner = bvec4(innerK(nk.x), innerK(nk.y), innerK(nk.z), innerK(nk.w));
   bvec4 same = equal(nx, ivec4(me));
-  if ((inner.x && same.x) || (inner.y && same.y) || (inner.z && same.z) || (inner.w && same.w)) return;
-  int place = ik(v.g);
+  if ((inner.x && same.x) || (inner.y && same.y) || (inner.z && same.z) || (inner.w && same.w)) return me;
   int sel = me;
   if (all(equal(nk, ivec4(2)))) {
     // A one-pixel dot inside the outline joins it (the darkest outline color around it).
     float dl = 9.0;
     for (int k = 0; k < 4; k++) { float l = labL(nx[k], place); if (l < dl) { dl = l; sel = nx[k]; } }
     oEdge.r = 0.5;
-  } else {
-    int m = -1;
-    // The color two inner neighbours share.
-    if (inner.x && inner.y && nx.x == nx.y) m = nx.x;
-    else if (inner.x && inner.z && nx.x == nx.z) m = nx.x;
-    else if (inner.x && inner.w && nx.x == nx.w) m = nx.x;
-    else if (inner.y && inner.z && nx.y == nx.z) m = nx.y;
-    else if (inner.y && inner.w && nx.y == nx.w) m = nx.y;
-    else if (inner.z && inner.w && nx.z == nx.w) m = nx.z;
-    if (m < 0) {
-      float sl = 9.0;
-      if (inner.x && stable(p + ivec2(1, 0), ivec2(-1, 0), nx.x)) { float l = labL(nx.x, place); if (l < sl) { sl = l; m = nx.x; } }
-      if (inner.y && stable(p + ivec2(-1, 0), ivec2(1, 0), nx.y)) { float l = labL(nx.y, place); if (l < sl) { sl = l; m = nx.y; } }
-      if (inner.z && stable(p + ivec2(0, 1), ivec2(0, -1), nx.z)) { float l = labL(nx.z, place); if (l < sl) { sl = l; m = nx.z; } }
-      if (inner.w && stable(p + ivec2(0, -1), ivec2(0, 1), nx.w)) { float l = labL(nx.w, place); if (l < sl) { sl = l; m = nx.w; } }
-    }
-    if (m < 0) {
-      // All lone: the darkest of this pixel and its inner neighbours (the same rule on both sides of
-      // a pair of lone pixels gives them one color, no swap).
-      float bl = labL(sel, place);
-      m = sel;
-      for (int k = 0; k < 4; k++) if (inner[k]) { float l = labL(nx[k], place); if (l < bl) { bl = l; m = nx[k]; } }
-    }
-    sel = m;
-    if (myk == 3) oEdge.g = 0.0;                 // a lone rim dot is no rim line
+    return sel;
   }
-  oCol = vec4(texelFetch(uPalCol, ivec2(sel, place), 0).rgb, 1.0);
+  // A stable neighbour (one that keeps its color: it has a same-color inner neighbour other than p) gives
+  // its color, so p is not lone after the pass. Two stable neighbours of one color win; else the darkest.
+  // (R2 GFX-units: the old first rule took a color that two lone neighbours shared, and both of them could
+  // change in the same pass, so p stayed lone.)
+  int m = -1;
+  bvec4 st = bvec4(inner.x && stable(p + ivec2(1, 0), ivec2(-1, 0), nx.x), inner.y && stable(p + ivec2(-1, 0), ivec2(1, 0), nx.y),
+                   inner.z && stable(p + ivec2(0, 1), ivec2(0, -1), nx.z), inner.w && stable(p + ivec2(0, -1), ivec2(0, 1), nx.w));
+  if (st.x && st.y && nx.x == nx.y) m = nx.x;
+  else if (st.x && st.z && nx.x == nx.z) m = nx.x;
+  else if (st.x && st.w && nx.x == nx.w) m = nx.x;
+  else if (st.y && st.z && nx.y == nx.z) m = nx.y;
+  else if (st.y && st.w && nx.y == nx.w) m = nx.y;
+  else if (st.z && st.w && nx.z == nx.w) m = nx.z;
+  if (m < 0) {
+    float sl = 9.0;
+    for (int k = 0; k < 4; k++) if (st[k]) { float l = labL(nx[k], place); if (l < sl) { sl = l; m = nx[k]; } }
+  }
+  if (m < 0) {
+    // All lone: the darkest of this pixel and its inner neighbours (the same rule on both sides of
+    // a pair of lone pixels gives them one color, no swap).
+    float bl = labL(sel, place);
+    m = sel;
+    for (int k = 0; k < 4; k++) if (inner[k]) { float l = labL(nx[k], place); if (l < bl) { bl = l; m = nx[k]; } }
+  }
+  if (myk == 3) oEdge.g = 0.0;                 // a lone rim dot is no rim line
+  return m;
+}
+// Ground colors under units (R2 GFX-units; pixelcore surfaces.md 7: a thing keeps its own ramp and does
+// not take the color of the ground or the pool round it). The vertex shader puts the ground colors round
+// and under the unit's box in a 64-bit mask (vMask). When sel is one of them, the pixel takes the nearest
+// palette color (OKLab, L moved by SHARE_LIFT away from the ground, a and b weighed by SHARE_AB) that is in
+// no tap, not ink, within SHARE_MAX. One mask for the whole unit, so a patch of one color moves as one.
+// The full-frame box (a dense fight) skips this step (CR-perf: per-pixel taps cost 4 to 5 ms in SwiftShader).
+float liftDir;   // +1: the unit is lighter than its ground (swaps go lighter), -1 darker, 0 unknown
+bool inMask(uvec2 m, int i) { return ((i < 32 ? m.x >> uint(i) : m.y >> uint(i - 32)) & 1u) != 0u; }
+// The nearest palette color to sel (OKLab, L lifted by SHARE_LIFT, a and b weighed by SHARE_AB) that is
+// not in the mask and not ink, within SHARE_MAX; else sel.
+int swapColor(int sel, int place, uvec2 mask) {
+  vec3 mel = texelFetch(uPalLab, ivec2(sel, place), 0).xyz;
+  // Away from the ground's mean L when it is known (a unit lighter than its ground gets lighter).
+  vec3 want = mel + vec3(liftDir < 0.0 ? -SHARE_LIFT : SHARE_LIFT, 0.0, 0.0);
+  float bd = SHARE_MAX;
+  int best = sel;
+  vec3 prev = vec3(-9.0);
+  for (int i = 0; i < NCOL; i++) {
+    vec3 q = texelFetch(uPalLab, ivec2(i, place), 0).xyz;
+    if (q == prev) break;                        // the padding repeats the last color
+    prev = q;
+    if (i == sel || q.x < SHARE_FLOOR || inMask(mask, i)) continue;
+    if (liftDir != 0.0 && (q.x - mel.x) * liftDir < 0.0) continue;   // never toward the ground's L
+    float dd = length((q - want) * vec3(1.0, SHARE_AB, SHARE_AB));
+    if (dd < bd) { bd = dd; best = i; }
+  }
+  return best;
+}
+int unshare(int sel, int place) {
+  liftDir = vLift;
+  return inMask(vMask, sel) ? swapColor(sel, place, vMask) : sel;
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 v = texelFetch(uIdx, p, 0);
+  // The composite's own color and edges, rebuilt from the index target.
+  int e = ik(v.a);
+  oCol = vec4(texelFetch(uPalCol, ivec2(ik(v.r), ik(v.g)), 0).rgb, 1.0);
+  oEdge = vec4(float(e & 3) * 0.5, float((e >> 2) & 1), float((e >> 3) & 1), float((e >> 4) & 1));
+  int myk = ik(v.b);
+  // In a unit's box only that unit's pixels are its own; the others keep what the composite (or their own
+  // box) wrote.
+  if (vId >= 0 && int(texelFetch(uNrm, p, 0).a * 255.0 + 0.5) != vId) discard;
+  if (myk != 1 && myk != 3) return;             // not a unit interior or rim pixel (most pixels)
+  sz = textureSize(uIdx, 0) - 1;
+  int me = ik(v.r), place = ik(v.g);
+  int sel = unlone(p, me, place, myk);
+  if (oEdge.r == 0.0 && vId >= 0) sel = unshare(sel, place);
+  if (sel != me) oCol = vec4(texelFetch(uPalCol, ivec2(sel, place), 0).rgb, 1.0);
 }`;

@@ -53,12 +53,14 @@ void main() {
 const cache = new Map();
 export function rgba(c, a = 1) {
   if (typeof c === 'number') return c >>> 0;
-  const k = c + a;
-  let v = cache.get(k);
+  // Two-level cache (color, then alpha): no key string per call (R2 GFX-perf, UI garbage).
+  let m = cache.get(c);
+  if (m === undefined) { m = new Map(); cache.set(c, m); }
+  let v = m.get(a);
   if (v === undefined) {
     const n = parseInt(c.slice(1, 7), 16);
     v = ((n << 8) | Math.round(Math.max(0, Math.min(1, a)) * 255)) >>> 0;
-    cache.set(k, v);
+    m.set(a, v);
   }
   return v;
 }

@@ -105,6 +105,8 @@ function paintCell(x, z) {
     const d = dist(b.c, x, z);
     if (d > L.BASE.rim && d < L.BASE.rampEnd) height = Math.max(height, Math.round((4 * (L.BASE.rampEnd - d)) / (L.BASE.rampEnd - L.BASE.plateau)));
   }
+  // R2b (CR-game R2-9): open the wall cells where lane creeps stood still for 15 to 43 s (bot.mjs 10).
+  if (!walk && !margin && !base && FILLETS.some(([fx, fz, r]) => dist([fx, fz], x, z) <= r)) walk = 1;
   if (walk && inRiver && inLane < 0 && !base) walk = 2; // wading costs more for the path finder
   out.walk = walk; out.height = height;
 
@@ -118,6 +120,11 @@ function paintCell(x, z) {
   return out;
 }
 
+// Wall cells opened as walk (first half of the map only; the mirror copies them): [x, z, radius].
+// (115, 54.25): a 2-cell nub at a jungle path mouth on the Reedmarch (mirror: 13, 73.75 on the Causeway).
+// (18, 14.25): the bump on the inside of the Old Causeway bend (mirror: 110, 114).
+const FILLETS = [[115, 54.25, 0.4], [18, 14.25, 0.6]];
+
 // ---------- materials per place ----------
 // Uses the cell's own region, walk and position (the mirror copy keeps shapes, the look is per place).
 function hash2(x, z, s) {
@@ -125,12 +132,29 @@ function hash2(x, z, s) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-const ROAD_HALF = 2;
+const ROAD_HALF = 2, KILN_PLAZA = 6;
+// Kilnreach fire bowls (on a ring round the base centre) and kiln mouths (lights()).
+const KILN_BOWLS = Array.from({ length: 4 }, (_, i) => [L.BASE.center[0] + Math.cos(0.6 + (i / 4) * Math.PI * 2) * 10.5, L.BASE.center[1] + Math.sin(0.6 + (i / 4) * Math.PI * 2) * 10.5])
+  .filter(([x, z]) => x > 2.5 && z < 125.5);
+const KILN_MOUTHS = [[5, 106], [20, 121]];
 function materialOf(code, walk, x, z, cx, cz, river) {
   const place = code >= 1 && code <= PLACES.length ? PLACES[code - 1].id : 'secret';
   const n = hash2(cx >> 1, cz >> 1, code);
   switch (place) {
-    case 'kilnreach': return walk ? M.clay : M.brick;
+    case 'kilnreach': {
+      // R2b (CR-style R2-4): the terracotta plaza is a disc of 6 tiles round the Hearthstone, with a
+      // paving curb, paving roads out along the lanes, paving pads under the fire bowls and kilns, and
+      // a moss edge to the rim, so the base is not one orange field (base-kilnreach-night: a warm
+      // plaza with green and dark round it). Clay or brick roads and clay pads kept the night base
+      // frame over 40% warm.
+      if (!walk) return dist(L.BASE.center, x, z) <= L.BASE.rim ? M.brick : M.foliage;
+      const d = dist(L.POS.crownstone, x, z);
+      if (d <= KILN_PLAZA) return M.clay;
+      if (d <= KILN_PLAZA + 1) return M.stone;
+      if (L.LANES.some((l) => polylineDistance(l.points, x, z) <= ROAD_HALF)) return M.stone;
+      if ([...KILN_BOWLS, ...KILN_MOUTHS].some((p) => dist(p, x, z) <= 2.5)) return M.stone; // paved pads under the fire bowls and kilns
+      return M.moss;
+    }
     case 'mossvault': return walk ? M.moss : M.wood;
     case 'old-causeway':
       if (!walk) return M.ground;
@@ -252,8 +276,8 @@ function lights(level) {
   // Brazier light sits in the bowl (0.8 up) with a wide reach, so the pool shows its 3 or 4 rings.
   // R1 (CR-style 12): the plaza was 7 overlapping discs and washed out. Now four fire bowls and the
   // Hearthstone, each pool at most 3 tiles.
-  for (const [x, z] of ring(L.BASE.center, 10.5, 4, 0.6)) if (x > 2.5 && z < 125.5) add('kilnreach', 0, x, 0.8, z, { radius: 3 });
-  for (const [x, z] of [[5, 106], [20, 121]]) add('kilnreach', 1, x, 0.6, z, { radius: 2, intensity: 0.9 });
+  for (const [x, z] of KILN_BOWLS) add('kilnreach', 0, x, 0.8, z, { radius: 2.5 });
+  for (const [x, z] of KILN_MOUTHS) add('kilnreach', 1, x, 0.6, z, { radius: 2, intensity: 0.9 });
   add('kilnreach', 1, L.POS.crownstone[0], 1.6, L.POS.crownstone[1], { radius: 3, intensity: 0.9, kind: 'hearthstone' }); // the Hearthstone glows in the middle
   // Mossvault: lantern pods hang from the trunks, glow mushrooms on the floor.
   const mv = L.mirror(L.BASE.center);

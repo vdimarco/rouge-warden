@@ -24,7 +24,7 @@ import { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
 import { BASICLIGHT_FS } from './shaders/basiclight.glsl.js';
 import { PARTICLE_VS, PARTICLE_FS } from './shaders/effects.glsl.js';
 import { createDrawList } from './draw.js';
-import { uploadMesh, freeMesh, restoreMeshes } from './meshes.js';
+import { uploadMesh, freeMesh, restoreMeshes, getMesh } from './meshes.js';
 import { createBones } from './bones.js';
 import { createGBufferPass } from './gbuffer.js';
 import { createWaterPass } from './water.js';
@@ -34,6 +34,8 @@ import { createDecalPass } from './decals.js';
 import { createWorldUIPass } from './worldui.js';
 import { createGlowPass } from './glow.js';
 import { createCompositePass } from './composite.js';
+import { MAX_CLEAN_RECTS } from './shaders/composite.glsl.js';
+import { INSTANCE_FLOATS, FLAG_UNIT } from './draw.js';
 import { createUpscalePass, VIEW_MODES } from './upscale.js';
 import { buildPaletteAtlas, DEFAULT_PALETTE, LUT_N } from './palette.js';
 import { createPoolMap } from './poolmap.js';
@@ -52,6 +54,11 @@ export { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
 
 const log = createLog('render');
 const MAX_FALLBACK_LIGHTS = 64;
+// Unit cleanup boxes (unitRects): the mesh's model-space extent grown for animated parts (weapons,
+// capes and swings past the bind pose); DEFAULT_EXT for a mesh with no extent.
+const UNIT_GROW = 1.3, UNIT_PAD = 0.3, DEFAULT_EXT = [1.6, -0.5, 4.0], FULL_SHARE = 0.7;
+const RECT_ID = 4096;
+const boxes = new Float32Array(MAX_CLEAN_RECTS * 4), cleanRects = new Float32Array(MAX_CLEAN_RECTS * 4);
 const PASSES = ['albedo', 'normal', 'id', 'material', 'depth', 'lit', 'glow', 'edges', 'water', 'final'];
 
 // Default mood until setMood (BIBLE 9.1 dusk). sunDir points toward the light.
@@ -74,14 +81,17 @@ export function createRenderer(canvas, opts = {}) {
   let pixelSize = opts.pixelSize || 'medium';
 
   const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1 };
-  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1 };
-  const stats = { cpuMs: 0, gpuMs: {}, draws: 0, tris: 0, lights: 0, particles: 0 };
+  // viewCull and shadowCache (R2 GFX-perf, default on): the G-buffer view cull and the Low shadow map
+  // cache, off for before and after reads. passTimes (R2 GFX-perf): each timed pass waits for the GPU (gl.finish) before and after, and its wall
+  // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
+  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1, bars: true, passTimes: false, viewCull: true, shadowCache: true };
+  const stats = { cpuMs: 0, gpuMs: {}, passMs: {}, draws: 0, tris: 0, lights: 0, particles: 0 };
   const timer = createGpuTimer(gl, glc.ext.timer);
   const gb = createGBufferPass(gl), water = createWaterPass(gl), foliage = createFoliage(gl);
   const decals = createDecalPass(gl), worldui = createWorldUIPass(gl), glow = createGlowPass(gl);
   const comp = createCompositePass(gl), up = createUpscalePass(gl), pools = createPoolMap(gl);
   const bones = createBones(gl);
-  let frame, gbuf, litA, litB, fin, pre, viewT, fxDepth, fxFlat, finView, finBoth, lightProg, partProg, partVao = new Map();
+  let frame, gbuf, litA, litB, fin, idxT, viewT, fxDepth, fxFlat, finView, finBoth, compFb, lightProg, partProg, partVao = new Map();
   let lightTex, lightData = new Float32Array(MAX_FALLBACK_LIGHTS * 8);
   let glowBuilt = false;
   let palettes = { places: [DEFAULT_PALETTE] }, atlas = null;
@@ -123,7 +133,86 @@ export function createRenderer(canvas, opts = {}) {
     return lut.homeCells[(nc[2] * N + nc[1]) * N + nc[0]];
   }
   // engine/light's shadow pass calls this with its light matrix; it draws the current list depth-only.
-  const drawShadow = (lightViewProj) => gb.drawDepth(drawList || EMPTY, lightViewProj, bones.tex.tex, stats, qualityName === 'low');
+  const drawShadow = (lightViewProj, sh, part = 0) => gb.drawDepth(drawList || EMPTY, lightViewProj, bones.tex.tex, stats, qualityName === 'low', part);
+
+  // Caster key for the shadow map cache (R2 GFX-perf): a hash of the mesh ids and instance words of the
+  // static casters (groups that are not skinned and cast a shadow at this quality), so the same key means
+  // the same static depth. null (no cache) when a static caster has a bone row or debug.shadowCache is
+  // off. casterDyn: skinned casters are in the list (Medium and High), drawn each frame over the kept
+  // static depth. Words are read through a Uint32 view of each group's data (kept per buffer).
+  const u32Views = new WeakMap();
+  let casterDyn = false;
+  function casterKey(dl) {
+    const low = qualityName === 'low';
+    casterDyn = false;
+    let h = 2166136261 >>> 0;
+    for (const id of dl.order) {
+      const g = dl.groups.get(id);
+      if (!g.count || g.noShadow || (low && g.noLowShadow)) continue;
+      if (g.skinned) { casterDyn = true; continue; }
+      let u = u32Views.get(g.data.buffer);
+      if (!u) { u = new Uint32Array(g.data.buffer); u32Views.set(g.data.buffer, u); }
+      h = Math.imul(h ^ id, 16777619) ^ g.count;
+      // Only the depth inputs: the model matrix (words 0-15) and the bone row (19). Tint, flash and
+      // emissive (torch flicker) do not change the depth.
+      const d = g.data;
+      for (let o = 0; o < g.count * INSTANCE_FLOATS; o += INSTANCE_FLOATS) {
+        if (d[o + 19] >= 0) return null;
+        for (let k = 0; k < 16; k++) h = Math.imul(h ^ u[o + k], 16777619);
+      }
+    }
+    return debug.shadowCache ? h >>> 0 : null;
+  }
+
+  // View cull for the G-buffer (R2 GFX-perf). Instances whose model box, projected with the camera, is
+  // fully off the low-res target (with a 2 px margin for the 1/16 texel vertex snap) go to the end of
+  // their group in a stable order, and g.visCount counts the rest; the G-buffer draws only those. The
+  // shadow pass still draws every instance (off-screen casters throw shadows into the view). Skinned
+  // instances (bone row) and meshes with no box stay in. Same picture: an instance with no pixel on the
+  // target writes nothing, and the visible instances keep their order. In the R1 fight about 2 of 3
+  // prop instances (a third of the triangles) were off screen.
+  let cullTmp = new Float32Array(INSTANCE_FLOATS * 64);
+  const CULL_PX = 2;
+  function viewCull(dl) {
+    const m = camInfo.viewProj, mx = 1 + (2 * CULL_PX) / size.low[0], my = 1 + (2 * CULL_PX) / size.low[1];
+    for (const id of dl.order) {
+      const g = dl.groups.get(id), d = g.data;
+      g.visCount = g.count;
+      const rec = getMesh(gl, id), b = rec && rec.box;
+      if (!debug.viewCull || !b || !g.count) continue;
+      if (cullTmp.length < g.count * INSTANCE_FLOATS) cullTmp = new Float32Array(g.count * INSTANCE_FLOATS * 2);
+      let nv = 0, nh = 0;
+      for (let i = 0; i < g.count; i++) {
+        const o = i * INSTANCE_FLOATS;
+        let on = d[o + 19] >= 0;
+        if (!on) {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (let k = 0; k < 8 && !on; k++) {
+            const lx = b[k & 1 ? 3 : 0], ly = b[k & 2 ? 4 : 1], lz = b[k & 4 ? 5 : 2];
+            const X = d[o] * lx + d[o + 4] * ly + d[o + 8] * lz + d[o + 12];
+            const Y = d[o + 1] * lx + d[o + 5] * ly + d[o + 9] * lz + d[o + 13];
+            const Z = d[o + 2] * lx + d[o + 6] * ly + d[o + 10] * lz + d[o + 14];
+            const cw = m[3] * X + m[7] * Y + m[11] * Z + m[15];
+            if (!(cw > 0)) { on = true; break; }
+            const sx = (m[0] * X + m[4] * Y + m[8] * Z + m[12]) / cw, sy = (m[1] * X + m[5] * Y + m[9] * Z + m[13]) / cw;
+            if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+          }
+          if (!on) on = !(x1 < -mx || x0 > mx || y1 < -my || y0 > my);
+        }
+        // Plain loops, no subarray views (a view per instance was 17 KB of garbage a frame).
+        if (on) {
+          if (nh) { const t = nv * INSTANCE_FLOATS; for (let k = 0; k < INSTANCE_FLOATS; k++) d[t + k] = d[o + k]; }
+          nv++;
+        } else {
+          const t = nh * INSTANCE_FLOATS;
+          for (let k = 0; k < INSTANCE_FLOATS; k++) cullTmp[t + k] = d[o + k];
+          nh++;
+        }
+      }
+      if (nh) { const t = nv * INSTANCE_FLOATS, n = nh * INSTANCE_FLOATS; for (let k = 0; k < n; k++) d[t + k] = cullTmp[k]; }
+      g.visCount = nv;
+    }
+  }
 
   // A framebuffer over existing textures. colors: texture objects; depth: texture object or null.
   function fbo(colors, depth) {
@@ -141,12 +230,57 @@ export function createRenderer(canvas, opts = {}) {
   // Free the old targets before a resize (textures and framebuffers).
   function freeTargets() {
     if (!gbuf || gl.isContextLost()) return;
-    for (const t of [gbuf, litA, litB, fin, pre, viewT]) {
+    for (const t of [gbuf, litA, litB, fin, idxT, viewT]) {
       for (const c of t.color) gl.deleteTexture(c.tex);
       if (t.depth) gl.deleteTexture(t.depth.tex);
       gl.deleteFramebuffer(t.fb);
     }
-    for (const f of [fxDepth, fxFlat, finView, finBoth]) gl.deleteFramebuffer(f.fb);
+    for (const f of [fxDepth, fxFlat, finView, finBoth, compFb]) gl.deleteFramebuffer(f.fb);
+  }
+
+  // Screen boxes of the unit instances (flag FLAG_UNIT) for the unit cleanup pass (R2 GFX-light): the
+  // box of the mesh's grown extent round each unit's root (times the instance scale), projected to
+  // low-res px with a 2 px margin. Boxes may overlap (the pass is idempotent; a merged
+  // bounding box of a clump covered far more of the frame). Over MAX_CLEAN_RECTS boxes, or boxes that sum
+  // to over FULL_SHARE of the frame (a dense fight): one full-frame box. Returns the box count (boxes in
+  // cleanRects).
+  function unitRects(dl) {
+    const m = camInfo.viewProj, W = size.low[0], H = size.low[1];
+    let n = 0, area = 0, full = false;
+    // Union of all unit boxes: the fallback box (R2b GFX-light, R2-CR-perf-4). In a dense fight the boxes
+    // overlap or are too many, so one box is drawn; it is the units' union, not the whole frame.
+    let ux0 = W, uy0 = H, ux1 = 0, uy1 = 0;
+    for (const id of dl.order) {
+      const g = dl.groups.get(id);
+      let ext = null;
+      for (let i = 0; i < g.count; i++) {
+        const o = i * INSTANCE_FLOATS, d = g.data;
+        if ((d[o + 17] & FLAG_UNIT) === 0) continue;
+        if (!ext) { const rec = getMesh(gl, id); ext = (rec && rec.ext) || DEFAULT_EXT; }
+        // Animated parts swing past the bind pose: the extent grows by UNIT_GROW and UNIT_PAD tiles.
+        const sc = Math.hypot(d[o + 4], d[o + 5], d[o + 6]) || 1, r = (ext[0] * UNIT_GROW + UNIT_PAD) * sc;
+        const bot = (ext[1] - UNIT_PAD) * sc, top = (ext[2] * UNIT_GROW + UNIT_PAD) * sc;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (let k = 0; k < 8; k++) {
+          const x = d[o + 12] + (k & 1 ? r : -r), y = d[o + 13] + (k & 2 ? top : bot), z = d[o + 14] + (k & 4 ? r : -r);
+          const cw = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
+          const sx = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * 0.5 + 0.5) * W, sy = ((m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * 0.5 + 0.5) * H;
+          if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+        }
+        x0 = Math.max(0, Math.floor(x0) - 2); y0 = Math.max(0, Math.floor(y0) - 2); x1 = Math.min(W, Math.ceil(x1) + 2); y1 = Math.min(H, Math.ceil(y1) + 2);
+        if (x0 >= x1 || y0 >= y1) continue;
+        if (x0 < ux0) ux0 = x0; if (y0 < uy0) uy0 = y0; if (x1 > ux1) ux1 = x1; if (y1 > uy1) uy1 = y1;
+        if (full) continue;
+        area += (x1 - x0) * (y1 - y0);
+        if (n >= MAX_CLEAN_RECTS || area > FULL_SHARE * W * H) { full = true; continue; }
+        // x0 carries the unit's object id + 1 in steps of RECT_ID (R2 GFX-units: the pass reads the ground
+        // round this box and treats only this unit's pixels in it; 0 = no id, the union box).
+        boxes[n * 4] = x0 + RECT_ID * ((d[o + 16] & 255) + 1); boxes[n * 4 + 1] = y0; boxes[n * 4 + 2] = x1; boxes[n * 4 + 3] = y1; n++;
+      }
+    }
+    if (full) { cleanRects[0] = ux0; cleanRects[1] = uy0; cleanRects[2] = ux1; cleanRects[3] = uy1; return 1; }
+    cleanRects.set(boxes.subarray(0, n * 4));
+    return n;
   }
 
   function makeTargets() {
@@ -154,16 +288,17 @@ export function createRenderer(canvas, opts = {}) {
     gbuf = target(gl, { w, h, color: ['rgba8', 'rgba8'], depth: 24 });
     litA = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
     litB = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
-    // Final: color and edges, written by the unit cleanup pass. pre: the composite's color, edges and
-    // palette index, read by the cleanup.
+    // Final: color and edges, written by the composite (with the palette index in idxT) and fixed on
+    // unit pixels by the unit cleanup pass, which reads idxT.
     fin = target(gl, { w, h, color: ['rgba8', 'rgba8'] });
-    pre = target(gl, { w, h, color: ['rgba8', 'rgba8', 'rgba8'] });
+    idxT = target(gl, { w, h, color: ['rgba8'] });
     viewT = target(gl, { w, h, color: ['rgba8'] });
     // Effects also write their cover into litB attachment 1 (water and effects info, b channel).
     fxDepth = fbo([litB.color[0], litA.color[1], litB.color[1]], gbuf.depth);
     fxFlat = fbo([litB.color[0], litB.color[1]], null);
     finView = fbo([fin.color[0]], null);
     finBoth = fbo([fin.color[0], fin.color[1]], null);
+    compFb = fbo([fin.color[0], fin.color[1], idxT.color[0]], null);
     pools.resize(w, h);
     if (!glowBuilt) { glow.build(w, h); glowBuilt = true; } else glow.resize(w, h);
   }
@@ -296,7 +431,7 @@ export function createRenderer(canvas, opts = {}) {
       gl.disable(gl.DEPTH_TEST);
       // Alpha keeps the destination alpha (the water flag of the info target).
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-      decals.draw(f.decals, gbuf.depth, stats);
+      decals.draw(f.decals, gbuf.depth, stats, gbuf.color[1]);
       gl.disable(gl.BLEND);
     }
     if (f.particles && f.particles.length) {
@@ -305,7 +440,8 @@ export function createRenderer(canvas, opts = {}) {
       drawParticles(f.particles);
       gl.disable(gl.DEPTH_TEST);
     }
-    if ((f.bars && f.bars.length) || (f.numbers && f.numbers.length)) {
+    // bars false (debug, checks): no world bars or numbers, so frame graders read the art alone (R2 GFX-units).
+    if (debug.bars && ((f.bars && f.bars.length) || (f.numbers && f.numbers.length))) {
       fxFlat.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -337,7 +473,18 @@ export function createRenderer(canvas, opts = {}) {
     return out;
   }
 
-  const timed = (name, fn) => { timer.begin(name); fn(); timer.end(name); };
+  // gl.finish does not wait in Chromium; a 1-pixel read of the default framebuffer does.
+  const syncPx = new Uint8Array(4);
+  const gpuSync = () => {
+    const rb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, syncPx);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, rb);
+  };
+  const timed = (name, fn) => {
+    if (debug.passTimes) { gpuSync(); const t0 = performance.now(); fn(); gpuSync(); stats.passMs[name] = performance.now() - t0; return; }
+    timer.begin(name); fn(); timer.end(name);
+  };
   const drawUiNow = () => { if (typeof ui === 'function') ui(gl, size); else if (ui.draw) ui.draw(gl, size); };
 
   const R = {
@@ -392,12 +539,13 @@ export function createRenderer(canvas, opts = {}) {
       if (lost || gl.isContextLost()) return stats;
       const q = QUALITY[qualityName];
       const dl = drawList || EMPTY;
-      fillFrame();
-      bones.upload();
-      gb.upload(dl);
+      // The caster key reads the list before the view cull reorders it (the same casters give the same key).
+      const ckey = lighting && debug.shadows ? casterKey(dl) : null;
+      timed('prep', () => { fillFrame(); bones.upload(); viewCull(dl); gb.upload(dl); });
       if (lighting) {
         lighting.setLights && lighting.setLights(debug.lights ? lightsRGB() : []);
-        if (debug.shadows && lighting.shadowPass) timed('shadow', () => lighting.shadowPass(drawShadow, camInfo));
+        if (debug.shadows && lighting.shadowPass) timed('shadow', () => lighting.shadowPass(drawShadow, camInfo, ckey, casterDyn));
+        stats.shadowCached = !!(lighting.shadow && lighting.shadow.cached);
       }
       timed('gbuffer', () => {
         gb.draw(gbuf, dl, camInfo.viewProj, bones.tex.tex, stats);
@@ -419,14 +567,15 @@ export function createRenderer(canvas, opts = {}) {
       const compT = {
         lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
         haloMask: glow.mask.color[0].tex, pool: pools.tex, info: litB.color[1].tex, glowH: glow.half.color[0].tex, glowQ: glow.quarter.color[0].tex, atlas: atlas.atlas.tex, palCol: atlas.colorTex.tex,
-        palLab: atlas.labTex.tex, place: placeTex.tex, pre: pre.color[0].tex, preEdge: pre.color[1].tex, idx: pre.color[2].tex,
+        palLab: atlas.labTex.tex, place: placeTex.tex, idx: idxT.color[0].tex,
       };
       const compO = {
         outlines: debug.outlines, glow: glowLevels, palette: debug.palette, dither: debug.dither,
         placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,
+        dusk: mood.weights ? mood.weights.dusk || 0 : mood.name === 'dusk' ? 1 : 0,
       };
-      timed('composite', () => comp.draw(pre, null, compT, compO, stats));
-      timed('unitClean', () => comp.clean(finBoth, compT, compO, stats));
+      timed('composite', () => comp.draw(compFb, compT, compO, stats));
+      timed('unitClean', () => comp.clean(finBoth, compT, compO, stats, cleanRects, unitRects(dl)));
       if (debug.pass && debug.pass !== 'final') passView(debug.pass);
       timed('upscale', () => up.draw(fin.color[0].tex, size.device, size.scale, camInfo.frac, stats));
       if (ui) timed('ui', drawUiNow);

@@ -1,0 +1,27 @@
+heap {"allocPerFrameKB":80.12157552083333,"drops":1,"retainedKB":-1679.50390625}
+total sampled KB per frame 60.7
+   7.52 KB/frame drawFrame engine/ui/frames.js:50
+   3.29 KB/frame subarray :0
+   3.04 KB/frame update engine/anim/procedural.js:81
+   2.54 KB/frame clear engine/render/draw.js:85
+   2.48 KB/frame hypot :0
+   2.01 KB/frame blend game/content/moods.js:45
+   1.76 KB/frame icon engine/ui/imgui.js:210
+   1.67 KB/frame stepKeyed engine/anim/procedural.js:163
+   1.58 KB/frame upload engine/render/gbuffer.js:24
+   1.50 KB/frame update engine/anim/animator.js:141
+   1.49 KB/frame panel engine/ui/imgui.js:134
+   1.39 KB/frame lightReach engine/light/tiles.js:35
+   1.20 KB/frame fillFrame engine/render/index.js:207
+   1.17 KB/frame (anon) engine/ai/influence.js:31
+   1.13 KB/frame read game/view/hud-model.js:46
+   1.10 KB/frame bar engine/ui/imgui.js:197
+   1.02 KB/frame rect engine/ui/imgui.js:34
+   0.89 KB/frame heroInfoInto game/rules/index.js:892
+   0.86 KB/frame drawCrescentSigil game/ui/art.js:314
+   0.85 KB/frame fit engine/light/shadow.js:49
+   0.85 KB/frame rgba engine/ui/batch.js:54
+   0.75 KB/frame turnQ engine/anim/ik.js:95
+   0.54 KB/frame next :0
+   0.51 KB/frame runPart game/fx/player.js:206
+   0.51 KB/frame icon game/ui/widgets.js:66
