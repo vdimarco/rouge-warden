@@ -1,72 +1,72 @@
 {
  "desk": {
-  "tilesH": 17.142857142857142,
-  "tilesW": 30.5
+  "tilesH": 21.81818181818182,
+  "tilesW": 38.81818181818182
  },
  "results": [
   {
    "size": "390x844",
    "dpr": 1,
    "free": 74.7,
-   "tilesH": 32.46,
-   "tilesW": 15,
-   "ppt": 13
+   "tilesH": 42.2,
+   "tilesW": 19.5,
+   "ppt": 10
   },
   {
    "size": "844x390",
    "dpr": 1,
    "free": 72.2,
-   "tilesH": 17.73,
-   "tilesW": 38.36,
-   "ppt": 11
+   "tilesH": 24.38,
+   "tilesW": 52.75,
+   "ppt": 8
   },
   {
    "size": "360x640",
    "dpr": 1,
    "free": 65.1,
-   "tilesH": 26.67,
-   "tilesW": 15,
-   "ppt": 12
+   "tilesH": 35.56,
+   "tilesW": 20,
+   "ppt": 9
   },
   {
    "size": "320x568",
    "dpr": 1,
    "free": 67.3,
-   "tilesH": 28.4,
-   "tilesW": 16,
-   "ppt": 10
+   "tilesH": 35.5,
+   "tilesW": 20,
+   "ppt": 8
   },
   {
    "size": "390x844",
    "dpr": 2,
    "free": 74.7,
-   "tilesH": 40.21,
-   "tilesW": 18.57,
-   "ppt": 14
+   "tilesH": 51.18,
+   "tilesW": 23.64,
+   "ppt": 11
   },
   {
    "size": "844x390",
    "dpr": 2,
    "free": 72.2,
-   "tilesH": 18.57,
-   "tilesW": 40.21,
-   "ppt": 14
+   "tilesH": 23.64,
+   "tilesW": 51.18,
+   "ppt": 11
   },
   {
    "size": "360x640",
    "dpr": 2,
    "free": 65.1,
-   "tilesH": 30.5,
-   "tilesW": 17.14,
-   "ppt": 14
+   "tilesH": 38.82,
+   "tilesW": 21.82,
+   "ppt": 11
   },
   {
    "size": "320x568",
    "dpr": 2,
    "free": 67.3,
-   "tilesH": 27.07,
-   "tilesW": 15.29,
-   "ppt": 14
+   "tilesH": 34.45,
+   "tilesW": 19.45,
+   "ppt": 11
   }
  ]
 }
