@@ -3684,3 +3684,13 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Results (3v3): tiers 6: last hits 14.0/14.1/14.6 (ordered, far from 15/30/45); series 30: last hits 11.0/13.9/14.9; Easy beat Normal 15/30 and Hard 14/30 (an earlier run: 11 and 14). Idle hero: 12/30 (an earlier run 7/30). Focus share in fights 77 to 81% (Normal, Hard). Easy tries Cindermaw 4 of 6, ends on a Crownstone 5 of 6. Stuck gate passes on seeds 1, 101, 201, 301 at every tier, 3v3 and 5v5. Think time 0.06 to 0.08 ms a tick.
 - Why the series bounds fail: over a dozen knob sets Hard beat Normal 9 to 20 of 30. Side and picks decide most matches and creeps take about 95% of building damage. This needs the economy (P4D), the map's side balance and hero balance. Time-boxed as the roadmap says.
 - Checks: node tests as before except `bots.test` 8/9 (it expects Hard goldPct 15; D7 sets 0). Browser on port 8847: `screens` 9/9, `mobile` 119/119, `touch` 20/20, `ui` 6/9 (as before), `match` 3/5 (was 4/5: the menu check expects 5v5; the default is now 3v3).
+
+## 2026-12-11 R4 P4D: comeback and objectives
+
+- Economy (carry-over): passive gold 4 a second and none while dead; creeps that die to creeps or towers pay a lane share to the enemy heroes near; creep gold x1.8 and +12% a growth step; start gold 800. Passive XP 1.8 a second; last hits and kills give XP on top. XP curve 60 + 26 (L - 1).
+- Ember Tithe: a kill on a hero of the team ahead in net worth pays (gap - 200) x 0.25 gold, at most 600, plus half that in XP. The team behind respawns up to 40% faster.
+- Crown surge from 8:30: the team ahead gets stronger waves, and the other Crownstone opens.
+- 2 Lantern wells (river, light at 2:00 and every 2:00, Wellglow buff) and 2 Beacon stones (capture for a sight unit). Data in `content/objectives.js`. Bot goals in `bots/objectives.js`; the wiring line in `bots/index.js` is a request to P4C.
+- Results (objectives.mjs, Normal, layer wrapped in): 3v3 40: time-limit ends 3/40; contests 30, 22, 29, 34 of 40 (well-ford 55%, short of 60%); the team ahead at 6:00 wins 78%; kill gap 2.23. 5v5 40: time 2/40; contests 28, 24, 25, 34 (all 60% or more); ahead at 6:00 wins 55%; kill gap 3.95 (R3 3.75). Feeder 50% below the median gold, 12 of 12.
+- bot.mjs 20 normal 1 (3v3, no layer): every gate passes; build 4.74 at 8:00; level 12 by 89 of 120; kill gap 2.30 (R3 3.75, pre-P4D 3v3 2.60). Wins 3-17: the side bias was there before (7-13, 10-20).
+- Checks: objectives.test 9/9 and the node tests as before. fighters.test fails to import: another builder's uncommitted render edit. No browser checks: nothing drawn changed.
