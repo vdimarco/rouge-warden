@@ -176,7 +176,7 @@ Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280
 
 - GIVEN a 1280 x 720 window at default zoom
 - WHEN the player's hero stands on a lane
-- THEN the hero is 20 to 24 low-res pixels tall and a melee creep 12 to 15
+- THEN the hero is at least 21 low-res pixels tall and a melee creep 16 to 18 (R4 P4A, D4: characters drawn 1.4x)
 
 #### Scenario: Light pool
 
@@ -189,6 +189,46 @@ Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280
 - GIVEN the camera pans slowly across the map
 - WHEN two frames are compared after undoing the whole-texel shift
 - THEN every static pixel is the same color, while the view on screen moves smoothly
+
+### Requirement: Fighters read in any fight
+
+The player SHALL find their own hero and tell allies from enemies in any fight, on desktop and phone. Characters SHALL be drawn 1.3 to 1.4 times their model size, more at phone zooms. Health bars SHALL be 2 px tall, no wider than their unit, and sit above the head. Allied and enemy units SHALL have outlines in their side's color. A hero hidden behind a building SHALL show a 1 px outline. At night no frame SHALL be mostly near-black outside the lamp pools, and lights SHALL not make lime or teal bands on the ground.
+
+#### Scenario: Bars above heads in a fight
+
+- GIVEN a 1280 x 720 window at default zoom and the player's hero casting near other units
+- WHEN the frame is read
+- THEN every bar is 2 px tall, no wider than the unit under it, and its bottom is above the unit's top pixel
+
+#### Scenario: Allies and enemies by outline
+
+- GIVEN a night clash of both sides
+- WHEN the frame is drawn with and without team outlines
+- THEN allied units have #2f6a8a outline pixels, enemies #7a1f24, and no other pixel changes
+
+#### Scenario: Hero behind the keep
+
+- GIVEN the player's hero walks behind the keep at the base
+- WHEN the camera looks at the keep
+- THEN a 1 px dashed line in the self color shows the hero's shape over the wall, and the wall is not filled
+
+#### Scenario: Hero on a phone
+
+- GIVEN a 390 x 844 or 844 x 390 screen
+- WHEN the match shows the player's hero
+- THEN the hero is at least 14 css pixels tall
+
+#### Scenario: Night is dark, not black
+
+- GIVEN a live match at night at 1280 x 720
+- WHEN 4 frames along the walk are read
+- THEN under 50% of the map pixels are near-black (luma under 40) in each, and dusk stays at least 5 lighter than night
+
+#### Scenario: No light bands
+
+- GIVEN dusk on the lanes with lamps, unit lights and spell lights
+- WHEN the frame is drawn with and without lights
+- THEN under 10% of the lamp fringe and under 10% of the ground lit by unit and spell lights turns lime or flat teal
 
 ### Requirement: Dusk is moody, not murky
 
