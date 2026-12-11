@@ -203,17 +203,17 @@ test('cast modes: quick, click to confirm, quick cast on release; unit targets',
   assert.equal(r.actions.castMode, 'quick');
 });
 
-test('camera: arrows and edge pan at 28 tiles/s, middle drag pan, wheel zoom; edge pan off when unfocused', () => {
+test('camera: arrows and edge pan at 32 tiles/s, middle drag pan, wheel zoom; edge pan off when unfocused', () => {
   const d = desk();
   d.mouse('pointermove', 640, 360);
   d.frame();
   d.key('ArrowRight');
   let c = d.frame(0.5);
-  assert.deepEqual(c.map((x) => [x.type, +x.dx.toFixed(3), +x.dz.toFixed(3)]), [['pan', 14, 0]]);
+  assert.deepEqual(c.map((x) => [x.type, +x.dx.toFixed(3), +x.dz.toFixed(3)]), [['pan', 16, 0]]);
   d.key('ArrowRight', false); d.frame();
-  d.mouse('pointermove', 3, 360); // within 8 px of the left edge
+  d.mouse('pointermove', 3, 360); // within 24 px of the left edge
   c = d.frame(0.1);
-  assert.deepEqual(c.map((x) => [x.type, +x.dx.toFixed(3), x.dz]), [['pan', -2.8, 0]]);
+  assert.deepEqual(c.map((x) => [x.type, +x.dx.toFixed(3), x.dz]), [['pan', -3.2, 0]]);
   d.win.fire('blur');
   assert.equal(d.frame(0.1).filter((x) => x.type === 'pan').length, 0, 'no edge pan without focus');
   d.win.fire('focus');
