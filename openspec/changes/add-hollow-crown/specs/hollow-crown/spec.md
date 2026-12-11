@@ -528,6 +528,40 @@ A match SHALL end by 10:00 of match time: by a fallen Crownstone, or at the hard
 - WHEN its next think runs
 - THEN it attacks that unit for up to 2.5 s (while over 25% health), then walks on
 
+### Requirement: A losing team has a way back, and the river has timed prizes (R4 P4D)
+
+Gold SHALL follow play: no passive gold while dead, a lane share for creeps that die near a hero, XP on top for last hits and kills. A kill on a hero of the team ahead in net worth SHALL pay the other team extra gold scaled by the gap (Ember Tithe). From 8:30 the team ahead SHALL push harder (Crown surge) so a decided match ends on a Crownstone. Two Lantern wells and two Beacon stones SHALL give teams something to fight over off the lanes.
+
+#### Scenario: A hero that only feeds falls behind
+
+- GIVEN `node qa/hollow-crown/objectives.mjs 10 feed 1` (one hero a match walks into the enemy every second)
+- WHEN the matches end
+- THEN that hero's gold earned is at least 30% below the match's median gold earned, on average and in at least 8 of 10
+
+#### Scenario: Ember Tithe
+
+- GIVEN team 1 leads team 0 in net worth by more than `tithe.gapFrom`
+- WHEN a team-0 hero kills a team-1 hero
+- THEN the killer and the assists share (gap - gapFrom) x perGap extra gold, at most `tithe.max`, and the HUD gets a `tithe` event and banner; a kill the other way pays no tithe
+
+#### Scenario: A Lantern well
+
+- GIVEN a lit well (2:00, then every 2:00 after a take)
+- WHEN heroes of one team stand inside it with no enemy hero inside for 5 s
+- THEN the well is taken: those heroes and allies within 10 tiles get Wellglow, the heroes inside share its gold, and it lights again at the next 2:00 mark; with heroes of both teams inside the count stops
+
+#### Scenario: A Beacon stone
+
+- GIVEN an open Beacon stone (from 1:00)
+- WHEN one team holds it alone for 6 s
+- THEN that team sees 10 tiles round it until the other team takes it back, which it cannot do for 20 s
+
+#### Scenario: Bots fight over the objectives and stomps end
+
+- GIVEN `node qa/hollow-crown/objectives.mjs 20 normal 1` (3v3) and `--size 5`
+- WHEN the matches end
+- THEN each well and beacon is contested by both teams in at least 60% of matches, at most 2 of 10 matches end on the time limit, and the team ahead at 6:00 still wins at least 65%
+
 ### Requirement: Recall home
 
 A hero SHALL be able to recall: a 4 s channel on the spot that lands at the team's fountain. Enemy damage, a step, a cast or death SHALL break it. The rules SHALL emit `recallStart`, `recallCancel` and `recalled`.
