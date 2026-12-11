@@ -24,7 +24,7 @@ export const screen = {
   draw(ui, L, s) {
     const p = s.params || {}, S = L.safe, bh = btnH(L);
     const side = p.side || 'emberhold';
-    const word = p.won ? 'VICTORY' : 'DEFEAT';
+    const word = p.draw || p.reason === 'draw' ? 'DRAW' : p.won ? 'VICTORY' : 'DEFEAT';
     const scale = S.w >= 240 && S.h >= 220 ? 2 : 1;
     ui.label(word, S.x + Math.floor(S.w / 2), S.y + 4, { font: 'title', bevel: true, scale, align: 'center', id: 'result:word' });
     let y = S.y + 4 + 11 * scale + 6;

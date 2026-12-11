@@ -161,6 +161,9 @@ await check('armed Q, then a click on the W icon: no cast, W armed; W again disa
   assert(q && wi, 'no Q or W icon: ' + JSON.stringify(hud.map((w) => w.id)));
   const mid = (w) => [w.css.x + w.css.w / 2, w.css.y + w.css.h / 2];
   const aim = () => page.evaluate(() => window.__hcApp.actions.aiming);
+  // P3C: a rank-0 or recharging icon refuses to arm, so learn W and let Q recharge first (R3 integration).
+  await page.evaluate(() => window.__hc.level(400));
+  await page.keyboard.press('KeyU'); await step(1); await page.keyboard.press('KeyW'); await step(450);
   const t0 = await tick();
   await page.mouse.click(...mid(q)); await step(1);
   assert((await aim())?.slot === 'Q', 'Q not armed');
@@ -184,7 +187,7 @@ await check('armed Q, then a click on the W icon: no cast, W armed; W again disa
 });
 
 await check('surrender at 9:00 reaches the result within 3 s of sim time; Play again starts a new match', async () => {
-  await page.evaluate(() => window.__hc.setTime(540));
+  await page.evaluate(() => { window.__hc.setTime(540); window.__hcApp.actions.disarm(); });
   await page.keyboard.press('Escape'); await step(2);
   assert((await screen()) === 'pause', 'no pause');
   await step(1);

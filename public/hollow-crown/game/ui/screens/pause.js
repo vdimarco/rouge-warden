@@ -7,8 +7,9 @@
 import { text, cn } from '../widgets.js';
 import { clock } from '../text.js';
 import { rowH, btnH, defaultFocus } from './common.js';
+import { ECONOMY } from '../../content/economy.js';
 
-export const SURRENDER_FROM = 8 * 60;
+export const SURRENDER_FROM = ECONOMY.surrenderFrom;
 
 export const screen = {
   id: 'pause',
