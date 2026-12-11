@@ -3637,3 +3637,14 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - None of the six hotspots is in a worst list now. The nearest: a ram at (46.1,12.4) 2 s in the lane beside the way mouth.
 - Matches in one bot.mjs worker share module state: `node bot.mjs 1 hard 22` and seed 22 inside `10 hard 21` end differently. So a seed's numbers depend on the worker count.
 - Checks: `pathing.test` 6/6 (new scene: a walker whose goal an ally holds; the build before this fix stands 9 s there), `nav.test` 13/14 (the known refresh timing check), `sim.test` 27/27, map 8/8, level 8/8, rules 23/23, bots 9/9, ai 9/9, kits 32/32, contracts 7/7, ability 8/8. No browser check: no rendering changed.
+
+## 2026-12-11 R3 P3F fix (critic round): build by 8:00, boss gate, pinned heroes
+
+- Core build: gold in hand at 8:00 was about 400, so gold was the limit. Passive gold 3 -> 10 a second, passive XP 2 -> 3 a second (`economy.js`). Bot last hits are few (about 14 a hero), so passive gold carries the build.
+- `bot.mjs` now checks the build at 8:00: at least 4.5 of 5 items on average and 70% of heroes done. On Easy the build and boss gates print as info (Easy has -20% gold and never starts the boss in `knobs.js`).
+- Boss: the start needs one enemy seen far (was two). Cindermaw 2600 -> 2200 HP. Attempts, not kill power, limit kills: 2200 HP alone changed little.
+- Pinned heroes (`brain.js`): a hero that covers under 0.3 tiles in a second while ordered to move hits the camp monster, enemy creep or enemy hero touching it, for up to 2.5 s. The stall is sampled once a second, as bot.mjs measures it. A tower retreat now holds 1.5 s. At the tower pad a 1-tile band stops the push from flipping move and attack-move. Fixed cases: hard 15 Sela 31 s at a Thornback camp, hard 33 Mirrow 17 s, normal 7 Gorrum 6 s, hard 6 Mirrow 16 s.
+- Surrender is back at 8:00 (`ECONOMY.surrenderFrom` 480), so the rules match the pause screen. 5:00 waits for pause.js to read ECONOMY.
+- Measured on HEAD 12f309af (with P3D's fix) in a clean worktree: `10 normal 1` ALL PASS (build 4.90 of 5 at 8:00, 90 of 100 full; boss 5 of 10; levels 10.3 at 6:00, 11.8 at 8:00; final 12.0; stuck hero 5 s). `40 normal 1` boss 23 of 40, stuck PASS. `40 hard 1` boss 26 of 40, build 4.99, stuck FAIL (brannoc 10 s, seed 13). `10 easy 1` PASS (build and boss info only). `10 series 1`: Easy 5/10 < Hard 6/10 PASS (failed at 8aefeab9: 3 vs 2); last-hit order FAIL (also failed at 8aefeab9). `40 swap 1`: Emberhold 46.3% +- 10.9, no draws.
+- Still open: DRAW on the result screen (main.js, result.js), pause.js reading `ECONOMY.surrenderFrom`, ownership of `rules.test.mjs`. Normal boss kills are 5 to 6 of 10, not clearly above the gate on every seed set. Hard seed 1 Gorrum 9 s and hard 13 Brannoc 10 s are retreats pinned by an enemy hero body (sim).
+
