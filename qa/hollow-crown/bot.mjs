@@ -21,11 +21,24 @@ const R = new URL('../../public/hollow-crown/', import.meta.url);
 const STUCK_LIMIT = 150; // ticks: 5 s
 const ABILITIES = ['q', 'w', 'e', 'r'];
 
-async function playMatch({ seed, difficulty, size }) {
+// Level samples (P3F, D3): the mean hero level at these match times; a match that ended earlier counts
+// its final levels.
+const LEVEL_AT = [150, 360, 480, 600];
+async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
   const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
-  const C = await import(new URL('game/content/index.js', R));
+  const C0 = await import(new URL('game/content/index.js', R));
+  const { createRng } = await import(new URL('engine/core/index.js', R));
+  // noTelegraph: the boss's Spit and Quake do no damage (measure the boss time-to-kill without them).
+  const C = noTelegraph ? { ...C0, ECONOMY: { ...C0.ECONOMY, boss: { ...C0.ECONOMY.boss, noTelegraph: true } } } : C0;
   const level = JSON.parse(fs.readFileSync(new URL('game/content/map/ardenmere.json', R), 'utf8'));
-  const m = createHeadlessMatch({ level, seed, difficulty, size });
+  // swap: the seed's picks change sides (the same draw headless makes, then team 0 gets team 1's heroes).
+  let picks;
+  if (swap) {
+    const pickRng = createRng(seed * 7 + 3).stream('picks');
+    const p = C.pickTeams({ size, rng: () => pickRng.float() });
+    picks = [p[1], p[0]];
+  }
+  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C });
   const { ctx, rules } = m;
   const w = ctx.world, f = w.f;
   const heroOf = new Map(m.heroes.map((h) => [h.id, h]));
@@ -34,6 +47,38 @@ async function playMatch({ seed, difficulty, size }) {
   let stuckWorst = 0, stuckUnit = '', stuckHero = 0, kills = [0, 0], bossFought = false, bossKills = 0, firstTower = -1;
   let guardianKills = 0, guardianHits = 0, bossTries = 0, bossInFight = false, lh10 = null;
   const lost = [0, 0];
+  const lvlAt = [], recalls = { start: 0, cancel: 0, done: 0, why: {} }, bossKillSecs = [];
+  let bossHitAt = -1;
+  // Telegraph dodges (threat.js): a hero inside a circle when it is shown, and outside when it lands.
+  const tele = { inside: [0, 0], out: [0, 0], list: [] };
+  ctx.events.on('recallStart', () => { recalls.start++; });
+  ctx.events.on('recallCancel', (e) => { recalls.cancel++; recalls.why[e.reason] = (recalls.why[e.reason] || 0) + 1; });
+  ctx.events.on('recalled', () => { recalls.done++; });
+  ctx.events.on('telegraph', (e) => {
+    if (!(e.radius > 0) || e.radius > 4) return; // threat.js MAX_R: the 6-tile Quake is not dodged
+    const hit = [];
+    for (const h of m.heroes) {
+      if (!w.alive(h.id)) continue;
+      const i = w.idx(h.id);
+      if (f.dead[i]) continue;
+      const dx = f.x[i] - e.x, dz = f.z[i] - e.z, r = e.radius + f.radius[i];
+      if (dx * dx + dz * dz < r * r) hit.push(h.id);
+    }
+    if (hit.length) tele.list.push({ x: e.x, z: e.z, r: e.radius, at: ctx.tick + Math.round(e.seconds * 30) - 2, hit });
+  });
+  function sampleTele() {
+    for (let k = tele.list.length - 1; k >= 0; k--) {
+      const T = tele.list[k];
+      if (ctx.tick < T.at) continue;
+      for (const id of T.hit) {
+        if (!w.alive(id) || f.dead[w.idx(id)]) continue;
+        const i = w.idx(id), dx = f.x[i] - T.x, dz = f.z[i] - T.z, r = T.r + f.radius[i];
+        tele.inside[f.team[i]]++;
+        if (dx * dx + dz * dz >= r * r) tele.out[f.team[i]]++;
+      }
+      tele.list.splice(k, 1);
+    }
+  }
   ctx.events.on('cast', (e) => {
     const h = heroOf.get(e.unit);
     if (h && e.slot < 4) { const k = `${h.heroId}.${ABILITIES[e.slot]}`; casts[k] = (casts[k] || 0) + 1; }
@@ -46,10 +91,11 @@ async function playMatch({ seed, difficulty, size }) {
   ctx.events.on('itemBought', (e) => { if (bought.has(e.unit)) bought.get(e.unit).push(e.item); });
   ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
   ctx.events.on('structureDestroyed', (e) => { lost[e.team]++; if (firstTower < 0 && (e.structure === 'watch' || e.structure === 'keep')) firstTower = rules.time(); });
-  ctx.events.on('bossKilled', () => { bossKills++; });
+  ctx.events.on('bossKilled', () => { bossKills++; if (bossHitAt >= 0) bossKillSecs.push((ctx.tick - bossHitAt) / 30); bossHitAt = -1; });
+  ctx.events.on('bossSpawned', () => { bossHitAt = -1; });
   ctx.events.on('guardianKilled', (e) => { if (e.team === 0 || e.team === 1) guardianKills++; });
   ctx.events.on('damaged', (e) => {
-    if (!bossFought && rules.boss.id === e.target && heroOf.has(e.source)) bossFought = true;
+    if (rules.boss.id === e.target && heroOf.has(e.source)) { bossFought = true; if (bossHitAt < 0) bossHitAt = ctx.tick; }
     if (rules.guardian && rules.guardian.id === e.target && heroOf.has(e.source)) guardianHits++;
   });
   // A second stuck measure that new orders do not reset. The sim's own counter (the 'stuck' event)
@@ -77,6 +123,7 @@ async function playMatch({ seed, difficulty, size }) {
   }
   const t0 = performance.now();
   const LIMIT = (C.ECONOMY.hardStop + 5) * 30;
+  const meanLevel = () => { const hs = rules.state().heroes; return hs.reduce((a, h) => a + h.level, 0) / hs.length; };
   // A boss attempt starts when the boss drops under 98% health (as the game critic's boss.mjs counts).
   function sampleBoss() {
     const B = rules.boss;
@@ -89,8 +136,11 @@ async function playMatch({ seed, difficulty, size }) {
     m.step();
     if (m.ticks % 30 === 0) sampleStill();
     if (m.ticks % 15 === 0) sampleBoss();
+    sampleTele();
     if (m.ticks === 600 * 30) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
+    for (let k = 0; k < LEVEL_AT.length; k++) if (m.ticks === LEVEL_AT[k] * 30) lvlAt[k] = meanLevel();
   }
+  for (let k = 0; k < LEVEL_AT.length; k++) if (lvlAt[k] === undefined) lvlAt[k] = meanLevel();
   if (!lh10) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
   const ms = performance.now() - t0;
   // buy order: every purchase is the next BUILDS entry or one of its parts (or a draught)
@@ -113,6 +163,8 @@ async function playMatch({ seed, difficulty, size }) {
     casts, order, bossFought, bossKills, firstTower, guardianKills, guardianHits, bossTries, lh10,
     levels: st.heroes.map((h) => h.level), lastHits: st.heroes.map((h) => h.lastHits),
     goals: [m.bots[0].stats().goals, m.bots[1].stats().goals],
+    lvlAt, recalls, heroCount: m.heroes.length, bossKillSecs, tele: { inside: tele.inside, out: tele.out }, swap: !!swap,
+    knobs: m.bots.map((b) => b.knobs.name),
   };
 }
 
@@ -135,7 +187,7 @@ function runAll(jobs, specs) {
 }
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-let QUIET = false;
+let QUIET = false, NO_TELE = false;
 function line(r) {
   const d = Array.isArray(r.difficulty) ? r.difficulty.join('/') : r.difficulty;
   console.log(`  seed ${r.seed} [${d}] winner ${r.winner} (${r.reason}) at ${mmss(r.length)}; kills ${r.kills.join('-')}; structures lost ${r.lost.join('-')}; ` +
@@ -148,7 +200,8 @@ async function main() {
   const args = process.argv.slice(2);
   const flag = (name, def) => { const k = args.indexOf(name); return k >= 0 ? args[k + 1] : def; };
   QUIET = args.includes('--quiet');
-  const pos = args.filter((a, k) => !a.startsWith('--') && !(k > 0 && args[k - 1].startsWith('--') && args[k - 1] !== '--quiet'));
+  NO_TELE = args.includes('--no-telegraph');
+  const pos = args.filter((a, k) => !a.startsWith('--') && !(k > 0 && args[k - 1].startsWith('--') && args[k - 1] !== '--quiet' && args[k - 1] !== '--no-telegraph'));
   const matches = +(pos[0] || 10), mode = pos[1] || 'normal', seed = +(pos[2] || 1);
   const size = +flag('--size', 5);
   const jobs = Math.max(1, +flag('--jobs', Math.min(4, os.cpus().length)));
@@ -174,18 +227,44 @@ async function main() {
     const lm = { easy: mean(lh.easy), normal: mean(lh.normal), hard: mean(lh.hard) };
     check('last hits by 10:00 rank Hard, then Normal, then Easy', lm.hard > lm.normal && lm.normal > lm.easy,
       `a hero: hard ${lm.hard.toFixed(1)} (n ${lh.hard.length}), normal ${lm.normal.toFixed(1)} (n ${lh.normal.length}), easy ${lm.easy.toFixed(1)} (n ${lh.easy.length})`);
+    // telegraph dodges by the tier of the hero's team (threat.js reacts 50/80/100% at Easy/Normal/Hard)
+    const td = { easy: [0, 0], normal: [0, 0], hard: [0, 0] };
+    for (const d of ['easy', 'hard']) for (const r of series[d].res) for (const t of [0, 1]) { td[r.difficulty[t]][0] += r.tele.out[t]; td[r.difficulty[t]][1] += r.tele.inside[t]; }
+    console.log(`info: telegraph circles left before they landed: ${['easy', 'normal', 'hard'].map((d) => `${d} ${td[d][0]} of ${td[d][1]} (${td[d][1] ? (td[d][0] / td[d][1] * 100).toFixed(0) : '-'}%)`).join(', ')}`);
     const think = [...series.easy.res, ...series.hard.res];
     check('bot think time under 1 ms a tick on average', mean(think.map((r) => r.thinkMs)) < 1, `${mean(think.map((r) => r.thinkMs)).toFixed(3)} ms`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 
-  console.log(`${matches} matches, ${mode}, ${size}v${size}, seeds ${seed}..${seed + matches - 1}, ${jobs} at once`);
+  if (mode === 'swap') {
+    // M-SIDE (P3F, measure only): every seed twice, once with its picks and once with the picks on the
+    // other side, so a side's win rate is not a hero's. Normal bots on both sides.
+    console.log(`${matches} seeds, swap (picks on both sides), ${size}v${size}, seeds ${seed}..${seed + matches - 1}, ${jobs} at once`);
+    const specs = [];
+    for (let k = 0; k < matches; k++) for (const swap of [false, true]) specs.push({ seed: seed + k, size, difficulty: 'normal', swap });
+    const res = await runAll(jobs, specs);
+    const n = res.length, w0 = res.filter((r) => r.winner === 0).length, w1 = res.filter((r) => r.winner === 1).length, dr = n - w0 - w1;
+    const p = w0 / Math.max(1, w0 + w1), half = 1.96 * Math.sqrt(p * (1 - p) / Math.max(1, w0 + w1));
+    // the same heroes on each side: how often the seed's own team 0 picks won, wherever they stood
+    let pickWins = 0;
+    for (let k = 0; k < res.length; k += 2) { if (res[k].winner === 0) pickWins++; if (res[k + 1].winner === 1) pickWins++; }
+    console.log(`info: side win rate over ${n} matches (${matches} seeds): Emberhold (team 0) ${w0}, Veilwood (team 1) ${w1}, draws ${dr}; ` +
+      `Emberhold ${(p * 100).toFixed(1)}% +- ${(half * 100).toFixed(1)} (95%); the seed's first picks won ${pickWins} of ${n}; mean length ${mmss(mean(res.map((r) => r.length)))}`);
+    check('swap mode played every seed on both sides', n === matches * 2, `${n} matches`);
+    process.exit(checks.every(Boolean) ? 0 : 1);
+  }
+
+  console.log(`${matches} matches, ${mode}, ${size}v${size}, seeds ${seed}..${seed + matches - 1}, ${jobs} at once${NO_TELE ? ', boss telegraph damage off' : ''}`);
   const specs = [];
-  for (let k = 0; k < matches; k++) specs.push({ seed: seed + k, size, difficulty: mode });
+  for (let k = 0; k < matches; k++) specs.push({ seed: seed + k, size, difficulty: mode, noTelegraph: NO_TELE });
   const res = await runAll(jobs, specs);
-  const inWindow = res.filter((r) => r.reason === 'crownstone' && r.length >= 660 && r.length <= 960).length;
+  // D3 (user, 2026-12-11): a match takes 10 minutes at most; the Normal band is 7:00 to 10:00.
+  const BAND = [420, 600];
+  const inWindow = res.filter((r) => r.length >= BAND[0] && r.length <= BAND[1] + 1).length;
+  const byCrown = res.filter((r) => r.reason === 'crownstone').length;
   const need = Math.ceil(matches * 0.8);
-  check('matches end between 11:00 and 16:00', inWindow >= need, `${inWindow} of ${matches} (need ${need}); lengths ${res.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : '*')).join(' ')}`);
+  check('matches end between 7:00 and 10:00', inWindow >= need && res.every((r) => r.length <= BAND[1] + 1),
+    `${inWindow} of ${matches} (need ${need}), ${byCrown} on a Crownstone; lengths ${res.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : r.reason === 'draw' ? 'D' : '*')).join(' ')} (* time, D draw)`);
   // Both measures must stay under 5 s: the sim's stuck event and standing still while ordered to move.
   const worst = res.reduce((a, r) => (r.stuckWorst > a.stuckWorst ? r : a), res[0]);
   const byKind = ['hero', 'creep', 'neutral'].map((k) => {
@@ -214,12 +293,28 @@ async function main() {
   for (const r of res) for (const o of r.order) if (o.bad) bad.push(`seed ${r.seed} ${o.hero}: ${o.bad}`);
   const done = mean(res.flatMap((r) => r.order.map((o) => o.done)));
   check('bots buy in BIBLE order', bad.length === 0, bad.length ? bad.slice(0, 5).join('; ') : `no item out of order; ${done.toFixed(1)} of 5 build items done on average`);
-  const boss = res.filter((r) => r.bossFought).length;
-  check('Cindermaw is fought in at least half of the matches', boss * 2 >= matches, `${boss} of ${matches} (${res.reduce((a, r) => a + r.bossKills, 0)} kills, ${mean(res.map((r) => r.bossTries)).toFixed(1)} attempts a match)`);
+  // M-BOSS (P3F): the check is "killed", not "fought".
+  const boss = res.filter((r) => r.bossKills > 0).length, ttk = res.flatMap((r) => r.bossKillSecs);
+  check('Cindermaw is killed in at least 4 of 10 matches', boss * 10 >= matches * 4,
+    `${boss} of ${matches} (${res.reduce((a, r) => a + r.bossKills, 0)} kills, fought in ${res.filter((r) => r.bossFought).length}, ${mean(res.map((r) => r.bossTries)).toFixed(1)} attempts a match; ` +
+    `kill time from the first hit ${ttk.length ? `${mean(ttk).toFixed(1)} s (${Math.min(...ttk).toFixed(0)} to ${Math.max(...ttk).toFixed(0)} s)` : '-'})`);
   const gk = res.filter((r) => r.guardianKills > 0).length;
   check('Mirefin is killed in at least half of the matches', gk * 2 >= matches, `${gk} of ${matches} (${res.reduce((a, r) => a + r.guardianKills, 0)} kills, ${mean(res.map((r) => r.guardianHits)).toFixed(0)} hero hits a match)`);
   const think = mean(res.map((r) => r.thinkMs));
   check('bot think time under 1 ms a tick on average', think < 1, `${think.toFixed(3)} ms a tick (sim and rules ${mean(res.map((r) => r.tickMs - r.thinkMs)).toFixed(2)} ms)`);
+  // M-RECALL (P3F): bots recall home; at least one finished recall per hero a match on average.
+  const rc = mean(res.map((r) => r.recalls.done / r.heroCount));
+  check('bots recall at least once per hero a match on average', rc >= 1,
+    `${rc.toFixed(2)} a hero (started ${mean(res.map((r) => r.recalls.start / r.heroCount)).toFixed(2)}, broken ${mean(res.map((r) => r.recalls.cancel / r.heroCount)).toFixed(2)}: ${Object.entries(res.reduce((a, r) => { for (const k in r.recalls.why) a[k] = (a[k] || 0) + r.recalls.why[k]; return a; }, {})).map(([k, n]) => `${k} ${n}`).join(', ')})`);
+  // M-XP (P3F, D3): mean level at 6:00 and at 10:00 (or the end), and the final level.
+  const L = LEVEL_AT.map((_, k) => mean(res.map((r) => r.lvlAt[k])));
+  const fin = mean(res.flatMap((r) => r.levels));
+  check('mean hero level at least 5 by 6:00 and at least 8 by 10:00', L[1] >= 5 && L[3] >= 8,
+    `${LEVEL_AT.map((t, k) => `${mmss(t)} ${L[k].toFixed(1)}`).join(', ')} (a match that ended earlier counts its final levels)`);
+  check('mean final hero level at least 10.5', fin >= 10.5, `${fin.toFixed(2)}; level 12 reached by ${res.flatMap((r) => r.levels).filter((l) => l >= 12).length} of ${res.reduce((a, r) => a + r.levels.length, 0)} heroes`);
+  // Telegraph dodges (threat.js): heroes inside a circle when it shows that are outside when it lands.
+  const ti = res.reduce((a, r) => a + r.tele.inside[0] + r.tele.inside[1], 0), to = res.reduce((a, r) => a + r.tele.out[0] + r.tele.out[1], 0);
+  console.log(`info: telegraph circles: ${to} of ${ti} heroes inside at the warning were out when it landed (${ti ? (to / ti * 100).toFixed(0) : '-'}%)`);
   const wins = [0, 1].map((t) => res.filter((r) => r.winner === t).length);
   console.log(`info: wins ${wins.join('-')}; mean length ${mmss(mean(res.map((r) => r.length)))}; mean kills ${mean(res.map((r) => r.kills[0] + r.kills[1])).toFixed(1)}; ` +
     `first tower ${mmss(mean(res.filter((r) => r.firstTower >= 0).map((r) => r.firstTower)))}; mean hero level ${mean(res.flatMap((r) => r.levels)).toFixed(1)}; last hits a hero ${mean(res.flatMap((r) => r.lastHits)).toFixed(1)} (by 10:00 ${mean(res.flatMap((r) => r.lh10.map((h) => h.lh))).toFixed(1)})`);
