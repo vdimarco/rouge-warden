@@ -3671,3 +3671,16 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Judged by eye in `log/shots/p4b/fight-*.png` and `mark-*.png`: 7 of 8 frames name the shape and side at a glance. Frame 6 (Brannoc's cone at a bridge end) is half hidden by the crowd and an enemy ring.
 - Open: main.js (P4E) must call `fx.player.setViewer(m.player.team, (id) => mirror seen)` after `view.setTeam`. Until then the viewer is team 0, so a Veilwood player sees its own marks red-orange. Veilwood spell art is teal too, so an enemy Veilwood spell is teal art on a red mark when you play Emberhold.
 
+
+## 2026-12-11 R4 P4C: bot tiers and team play (M-TIERS, M-TEAM, D2, D7)
+
+- `bots/knobs.js`: tiers are data. Reaction 450/300/220 ms, think 10/7/5 ticks, last-hit chance and reach, aim, focus, kite, dodge, lane trade, siege, boss kill-time bar, push and group times. Hard has no gold bonus (D7); Easy keeps -20%.
+- `bots/index.js`: a team focus target every 6 ticks (low effective health plus distance; stunned, rooted or the player's target score better; 1.3x hysteresis). Brannoc, Gorrum and Mirrow initiate; the others hold back until the focus is hit or 1.5 s pass. Easy may now try Cindermaw.
+- `bots/threat.js`: enemy hero spells from castStart become circles or strips; bots dodge them by tier, never their own team's.
+- `bots/wards.js` (new): six authored ward spots a team, mirrored and on open ground. Seeds go only on them (100% in every run).
+- `bots/picks.js` (new, D2): no hero on both teams; 3v3 is the default. `view/match.js` takes `allies`; the pick screen has Enemy bots and Allied bots rows, and 3V3/5V5 sits left of READY.
+- `bots/brain.js`: focus target first, initiation hold, kiting for ranged heroes, last hits before denies, a windup on a creep is kept, siege and tower-hit knobs, ward walks, and a 2 s stall check (orders that flip each second held Gorrum 11 s in 5v5 easy 201).
+- `qa/hollow-crown/bot.mjs`: modes `tiers`, `idle`, `stuck`; `series` plays each seed on both sides; focus share, wards, initiation, kites, dodges and the kill gap are logged. `teams.test.mjs` 7/7 (new).
+- Results (3v3): tiers 6: last hits 14.0/14.1/14.6 (ordered, far from 15/30/45); series 30: last hits 11.0/13.9/14.9; Easy beat Normal 15/30 and Hard 14/30 (an earlier run: 11 and 14). Idle hero: 12/30 (an earlier run 7/30). Focus share in fights 77 to 81% (Normal, Hard). Easy tries Cindermaw 4 of 6, ends on a Crownstone 5 of 6. Stuck gate passes on seeds 1, 101, 201, 301 at every tier, 3v3 and 5v5. Think time 0.06 to 0.08 ms a tick.
+- Why the series bounds fail: over a dozen knob sets Hard beat Normal 9 to 20 of 30. Side and picks decide most matches and creeps take about 95% of building damage. This needs the economy (P4D), the map's side balance and hero balance. Time-boxed as the roadmap says.
+- Checks: node tests as before except `bots.test` 8/9 (it expects Hard goldPct 15; D7 sets 0). Browser on port 8847: `screens` 9/9, `mobile` 119/119, `touch` 20/20, `ui` 6/9 (as before), `match` 3/5 (was 4/5: the menu check expects 5v5; the default is now 3v3).
