@@ -114,6 +114,12 @@ The player's hero SHALL move to a right-clicked point along a path around walls 
 - WHEN the player clicks its icon on the HUD, then left-clicks the ground
 - THEN the ability is cast at the clicked point, not at the hero's feet; a right click or Esc instead drops the aim
 
+#### Scenario: A HUD click never fires an armed aim
+
+- GIVEN an ability is armed from its icon or its key
+- WHEN the player left-clicks another ability icon, the minimap or the open shop
+- THEN nothing is cast; another icon arms that ability, and the same icon again drops the aim
+
 ### Requirement: Items are bought at the fountain
 
 The shop SHALL sell the 12 bible items, opening with B or the shop button when the hero is within 14 tiles of its fountain. Recommended items for the hero SHALL be shown first. Gold starts at 450 and rises by 1.5 per second from 0:15.
