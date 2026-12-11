@@ -101,10 +101,9 @@ async function run(browser, S) {
     await step(30);
     const c2 = await cam();
     const b = c2[0] - c1[0];
-    const fol = await page.evaluate(() => window.__hc.camera ? null : null);
     assert(a >= 5, `edge pan ${a.toFixed(2)} tiles in 1 s`);
     assert(b >= 5, `after leaving: ${b.toFixed(2)} tiles in 1 s`);
-    return `${a.toFixed(1)} tiles in 1 s at the edge, ${b.toFixed(1)} after the pointer left` + (fol ? '' : '');
+    return `${a.toFixed(1)} tiles in 1 s at the edge, ${b.toFixed(1)} after the pointer left`;
   });
   await check(`${tag}: Space centres the camera on the hero and the follow comes back`, async () => {
     await page.mouse.move(S.width / 2, S.height / 2); await frame();
@@ -127,22 +126,26 @@ async function run(browser, S) {
   });
   await check(`${tag}: middle drag pans 1:1; the wheel zooms`, async () => {
     const i0 = await info();
-    const cssPerTile = (S.width / (i0.lowRes[0] - 2)) / i0.texelWorld; // css px per tile across
     const c0 = await cam();
-    await page.mouse.move(S.width / 2, S.height / 2); await frame();
+    // the ground point under the screen centre, before the drag
+    const g = [c0[0], c0[1]];
+    const p0 = await page.evaluate(([a, b]) => window.__hc.toCss(a, b), g);
+    await page.mouse.move(p0[0], p0[1]); await frame();
     await page.mouse.down({ button: 'middle' }); await frame();
-    await page.mouse.move(S.width / 2 - 120, S.height / 2, { steps: 4 }); await frame();
+    await page.mouse.move(p0[0] - 120, p0[1] - 60, { steps: 4 }); await frame();
     await page.mouse.up({ button: 'middle' }); await frame();
     await step(1);
-    const c1 = await cam();
-    const want = 120 / cssPerTile, got = c1[0] - c0[0];
-    assert(Math.abs(got - want) <= 0.2 * want, `dragged 120 css px: camera ${got.toFixed(2)} tiles, want ${want.toFixed(2)}`);
+    const p1 = await page.evaluate(([a, b]) => window.__hc.toCss(a, b), g);
+    const moved = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), want = Math.hypot(120, 60);
+    const miss = Math.hypot(p1[0] - (p0[0] - 120), p1[1] - (p0[1] - 60));
+    assert(miss <= 0.2 * want, `the grabbed point moved ${moved.toFixed(0)} css px, want ${want.toFixed(0)} (miss ${miss.toFixed(0)})`);
+    const got = moved;
     const z0 = i0.zoom;
     await page.mouse.wheel(0, 120); await frame(); await step(1);
     const z1 = (await info()).zoom;
     assert(z1 !== z0, `zoom ${z0} -> ${z1}`);
     await page.mouse.wheel(0, -120); await frame(); await step(1);
-    return `drag ${got.toFixed(2)} tiles (want ${want.toFixed(2)}); wheel zoom ${z0} -> ${z1}`;
+    return `drag: the grabbed point moved ${got.toFixed(0)} css px of ${want.toFixed(0)}; wheel zoom ${z0} -> ${z1}`;
   });
   await check(`${tag}: no page errors`, async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });
   await ctx.close();
