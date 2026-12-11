@@ -291,6 +291,8 @@ Goal: matches differ, builds answer the enemy, and new players learn without dyi
 
 ## Decisions only the user can make
 
+**2026-12-11: the user accepted every recommended answer (D1 to D10) and asked for all rounds R3 to R6.** D5: no motion source was given yet, so P5E works from the existing pose tables and procedural animation. D10: real-device checks wait for the user.
+
 | # | Decision | Recommended answer |
 |---|---|---|
 | D1 | Roster target | 10 heroes by R5, 16 by R6. A 100+ hero pool is out of scope. Depth per hero matters more than count. |
