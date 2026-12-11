@@ -255,7 +255,7 @@ Camps first spawn at 0:45 and respawn 60 s after the whole camp is cleared and t
 
 ## 7. Structures
 
-Order per lane: **Watch** (outer tower) -> **Keep** (inner tower) -> **Gate** (the lane's creep-spawning building). Then two **Spires** (base guard towers), then the **Crownstone**. A building cannot be hurt until the one before it falls (Spires need any one Gate down; the Crownstone needs both Spires down).
+Order per lane: **Watch** (outer tower) -> **Keep** (inner tower) -> **Gate** (the lane's creep-spawning building). Then two **Spires** (base guard towers), then the **Crownstone**. A building cannot be hurt until the one before it falls (Spires need any one Gate down; the Crownstone needs both Spires down, or one Spire down from 13:00).
 
 | Structure | HP | Armor | Attack | Notes |
 | --- | --- | --- | --- | --- |
@@ -577,7 +577,7 @@ All sound is synthesized live with WebAudio (no audio files), from parameters st
 5. **Match start (0:00).** Player at the fountain with 450 gold. Shop opens automatically for the first purchase (recommended items highlighted). A first-time hint panel explains right-click move, Q W E R, last-hits. Creeps march at 0:15.
 6. **Laning (0:15 to about 5:00).** Last-hit creeps, trade with abilities, level up, first camps at 0:45, Mirefin at 3:00, first night at 2:30.
 7. **Mid game (5:00 to 10:00).** Cindermaw at 6:00. First towers fall. Bots group, gank, push. Night fights in the torchlight.
-8. **Late game (10:00 to 15:00).** Gates fall, creeps empowered, Spires, Crownstone. From 13:00 the finishing rule: creeps +50% damage to buildings, Crownstones lose 5 armor per minute. Hard stop at 20:00 (more buildings standing wins).
+8. **Late game (10:00 to 15:00).** Gates fall, creeps empowered, Spires, Crownstone. From 13:00 the finishing rule: creeps +50% damage to buildings, Crownstones lose 5 armor per minute. The Spire stage ends at 13:00 too: Spires lose 5 armor per minute and their backdoor guard, and one fallen Spire opens the Crownstone. Hard stop at 20:00 (more buildings standing wins).
 9. **Victory or defeat.** The Crownstone cracks in stages and bursts into a column of light. Slow-motion for 1 s, then the camera pans to the broken shard. Victory screen: the winning shard carried into the ring; the sky turns to endless day (Emberhold win) or endless night (Veilwood win). Stats: K/D/A, last hits, gold, damage to heroes, damage to buildings, healing, per player; match time; MVP. Buttons: Play again (same hero), Change hero, Title.
 10. **Pause** (Esc): resume, settings, surrender (after 8:00), quit to title.
 

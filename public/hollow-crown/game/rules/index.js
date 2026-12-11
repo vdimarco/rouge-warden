@@ -466,18 +466,22 @@ export function createRules(ctx, content, opts = {}) {
       let prot = 0;
       if (S.tier >= 1 && S.tier <= 3) prot = down(S.team, (o) => o.lane === S.lane && o.tier >= 1 && o.tier < S.tier) ? 0 : 1;
       else if (S.type === 'spire') prot = structures.some((o) => o.team === S.team && o.type === 'gate' && !o.alive) ? 0 : 1;
-      else if (S.type === 'crownstone') prot = down(S.team, (o) => o.type === 'spire') ? 0 : 1;
+      else if (S.type === 'crownstone') prot = spiresDown(S.team) >= spiresNeeded() ? 0 : 1;
       protectedB[S.idx] = prot;
       if (S.type === 'crownstone') noRegen[S.idx] = down(S.team, (o) => o.type === 'spire') ? 1 : 0;
     }
   }
+  // Spire stage end: from the finishing rule on, one Spire down opens the Crownstone (BIBLE 7).
+  function finishing() { return finishStep >= 0; }
+  function spiresDown(team) { let n = 0; for (const s of structures) if (s.team === team && s.type === 'spire' && !s.alive) n++; return n; }
+  function spiresNeeded() { return finishing() ? E.finish.crownAfterSpires : 2; }
   function isEmpowered(team, ln) { return structures.some((s) => s.team === 1 - team && s.type === 'gate' && s.lane === ln && !s.alive); }
   function stepStructures(mt) {
     if (mt % 6 === 0) {
       const hash = ctx.ensureHash(), r = E.structures.backdoorRange;
       for (let q = 0; q < structures.length; q++) {
         const S = structures[q];
-        if (!S.alive || !C.STRUCTURES[S.type].backdoor) { backdoor[S.idx] = 0; continue; }
+        if (!S.alive || !C.STRUCTURES[S.type].backdoor || (S.type === 'spire' && finishing())) { backdoor[S.idx] = 0; continue; }
         const n = hash.queryCircle(S.x, S.z, r, MASK.CREEP, out);
         let enemy = 0;
         for (let k = 0; k < n; k++) if (f.team[out[k]] === 1 - S.team && !f.dead[out[k]]) { enemy = 1; break; }
@@ -846,9 +850,14 @@ export function createRules(ctx, content, opts = {}) {
     if (t < E.finish.from) return;
     const k = Math.floor((t - E.finish.from) / 60) + 1;
     if (k === finishStep) return;
-    if (finishStep < 0) banner('The Crowns weaken', -1, 'finishing');
+    const first = finishStep < 0;
+    if (first) banner('The Crowns weaken', -1, 'finishing');
     finishStep = k;
-    for (const S of structures) if (S.type === 'crownstone') { setBase(ctx, S.id, 'armor', Math.max(0, C.STRUCTURES.crownstone.kind.stats.armor - E.finish.crownArmorPerMin * k)); recompute(ctx, S.idx); }
+    for (const S of structures) {
+      if (S.type === 'crownstone') { setBase(ctx, S.id, 'armor', Math.max(0, C.STRUCTURES.crownstone.kind.stats.armor - E.finish.crownArmorPerMin * k)); recompute(ctx, S.idx); }
+      else if (S.type === 'spire' && S.alive) { setBase(ctx, S.id, 'armor', Math.max(0, C.STRUCTURES.spire.kind.stats.armor - E.finish.spireArmorPerMin * k)); recompute(ctx, S.idx); backdoor[S.idx] = 0; }
+    }
+    if (first) updateProtection();
     emit('finishing', { step: k });
   }
   // Hard stop at 20:00: more buildings standing wins, then more building HP, then more kills.

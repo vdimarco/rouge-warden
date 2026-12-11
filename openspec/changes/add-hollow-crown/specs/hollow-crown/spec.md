@@ -56,6 +56,12 @@ A match SHALL put the player and four bot allies against five bots (two and thre
 - WHEN the player attacks the enemy Keep behind it
 - THEN the Keep takes no damage
 
+#### Scenario: The Spire stage ends at 13:00
+
+- GIVEN one enemy Spire has fallen and the other still stands
+- WHEN the match clock reaches 13:00
+- THEN the player's team can damage the enemy Crownstone, and the standing Spire loses 5 armor each minute and no longer heals or cuts damage while no creep of the player's team is near
+
 #### Scenario: Winning
 
 - GIVEN both enemy Spires have fallen

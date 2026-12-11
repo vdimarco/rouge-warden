@@ -38,7 +38,9 @@ export const ECONOMY = Object.freeze({
   cycle: Object.freeze({ length: 300, nightFrom: 150, blend: 30 }),
   vision: Object.freeze({ day: 13, night: 7, candleNight: 9, snuffed: 2, creep: 8, tower: 10 }),
   // From 13:00: creeps +50% damage to buildings; Crownstones lose 5 armor at 13:00 and each minute after (floor 0).
-  finish: Object.freeze({ from: 780, creepBuildingPct: 50, crownArmorPerMin: 5 }),
+  // Spire stage end (also from 13:00): Spires lose 5 armor a minute and their backdoor guard,
+  // and the Crownstone opens when crownAfterSpires of its Spires are down (2 before 13:00).
+  finish: Object.freeze({ from: 780, creepBuildingPct: 50, crownArmorPerMin: 5, spireArmorPerMin: 5, crownAfterSpires: 1 }),
   hardStop: 1200,
   surrenderFrom: 480,
 });

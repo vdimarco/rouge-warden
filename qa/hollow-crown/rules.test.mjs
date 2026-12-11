@@ -688,6 +688,41 @@ test('finishing rule from 13:00: creeps +50% damage to buildings, Crownstones lo
   assert.equal(m.f.armor[I(m, struct(m, 0, 'crownstone').id)], 0, 'both Crownstones');
 });
 
+test('Spire stage end from 13:00: Spires lose 5 armor a minute and the backdoor guard; one Spire down opens the Crownstone', () => {
+  const m = match();
+  const hero = m.rules.spawnHero('brannoc', 0);
+  run(m, 1);
+  const crown = struct(m, 1, 'crownstone');
+  const spires = m.rules.state().structures.filter((s) => s.team === 1 && s.type === 'spire');
+  assert.equal(spires.length, 2);
+  // Open the Spires: one Gate down.
+  hit(m, hero, struct(m, 1, 'watch', 0).id, 1e6); run(m, 2);
+  hit(m, hero, struct(m, 1, 'keep', 0).id, 1e6); run(m, 2);
+  hit(m, hero, struct(m, 1, 'gate', 0).id, 1e6); run(m, 2);
+  const st = () => m.rules.state().structures;
+  const sp = (id) => st().find((s) => s.id === id);
+  assert.equal(sp(spires[0].id).protected, false, 'Spires open after a Gate');
+  assert.equal(m.f.armor[I(m, spires[0].id)], 14);
+  hit(m, hero, spires[0].id, 1e6); run(m, 2);
+  assert.equal(sp(spires[0].id).alive, false);
+  assert.equal(sp(crown.id).protected, true, 'before 13:00 the Crownstone needs both Spires');
+  assert.equal(sp(spires[1].id).backdoor, true, 'backdoor guard before 13:00 with no creeps near');
+  m.rules.setTime(780.2); run(m, 7);
+  assert.equal(m.f.armor[I(m, spires[1].id)], 9, '-5 at 13:00');
+  assert.equal(sp(spires[1].id).backdoor, false, 'no backdoor guard from 13:00');
+  assert.equal(sp(crown.id).protected, false, 'from 13:00 one Spire down opens the Crownstone');
+  const i = I(m, spires[1].id);
+  m.f.hp[i] = m.f.hpMax[i] - 500; run(m, T(1));
+  assert.equal(m.f.hp[i], m.f.hpMax[i] - 500, 'no Spire regen from 13:00');
+  m.rules.setTime(840.5); run(m, 1);
+  assert.equal(m.f.armor[i], 4, '14:00');
+  m.rules.setTime(900.5); run(m, 1);
+  assert.equal(m.f.armor[i], 0, 'floor 0');
+  assert.equal(m.f.armor[I(m, struct(m, 0, 'spire').id)], 0, 'both teams');
+  hit(m, hero, crown.id, 1e6); run(m, 2);
+  assert.equal(m.rules.winner(), 0, 'breaking the open Crownstone wins');
+});
+
 test('hard stop at 20:00: more buildings standing wins, then more building HP, then kills', () => {
   const m = match();
   const hero = m.rules.spawnHero('brannoc', 0);
