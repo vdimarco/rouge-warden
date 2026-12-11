@@ -22,7 +22,7 @@ import milestone from './milestone.js';
 import mossyRocks from './mossy-rocks.js';
 import mushroomTree from './mushroom-tree.js';
 import mushrooms from './mushrooms.js';
-import pine from './pine.js';
+import pine, { pineVariant, PINE_SEEDS } from './pine.js';
 import plankBridge from './plank-bridge.js';
 import plankRoad from './plank-road.js';
 import podLantern from './pod-lantern.js';
@@ -59,6 +59,8 @@ export const RECIPES = {
   'mushroom-tree': mushroomTree,
   'mushrooms': mushrooms,
   'pine': pine,
+  // R4 P4F (M-TREES): four more pines grown from seeds (pine.js pineVariant).
+  ...Object.fromEntries(Object.entries(PINE_SEEDS).map(([id, seed]) => [id, pineVariant(seed, id)])),
   'plank-bridge': plankBridge,
   'plank-road': plankRoad,
   'pod-lantern': podLantern,
