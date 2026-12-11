@@ -130,3 +130,14 @@ Sources: Craig Reynolds, "Steering Behaviors For Autonomous Characters" (GDC 199
 - Map: rays every 0.5 degrees from each tiered building's edge close the open cells between the edge and a wall within 1.75 tiles, mirrored for both sides (84 cells).
 
 Check: `qa/hollow-crown/pathing.test.mjs` (5 scenes; the build before P3D fails 3 of them), and `qa/hollow-crown/bot.mjs` standing-still measure.
+
+## Boss, recall and the 10-minute match (R3 P3F, findings M-BOSS, M-RECALL, M-XP, M-SIDE)
+
+Source for the telegraph dodge: the avoidance zones that Dota 2 bot scripts read (Valve Developer Community, "Dota Bot Scripting": `GetAvoidanceZones` and the area warnings a bot steps out of). No code was copied. Our version: the rules' `telegraph` event (centre, radius, seconds, linger) goes into a ring of 32 circles (`game/bots/threat.js`); a bot inside one rolls once per circle against the tier's reaction (50/80/100%) and walks straight out from the centre. A new circle makes every bot think at once, off its 5 to 9 tick schedule. Circles wider than 4 tiles (the Quake round the boss) are not dodged.
+
+- D3 (user): a match takes 10 minutes at most. The XP curve is 60 + 24 (L - 1) with 2 passive XP a second, so level 5 comes at about 2:30 and level 12 at about 8:00. Gold: 600 start, 3 a second, creep gold x1.4. Waves grow every minute. The Spire stage end moves from 13:00 to 6:00, sudden death (+50% damage to buildings) starts at 8:00, and the hard stop is 10:00.
+- Boss: measured first with Spit and Quake doing no damage (`bot.mjs --no-telegraph`): 5 kills in 10 matches, mean 61 s from the first hit. With them, 0 kills. Tuned: 2600 HP, Maul every 2.6 s, Spit on 2 heroes every 10 s, looser team start and shorter waits after a failed try.
+- Recall: a rules hook on the sim's order hook; the channel is a tick deadline per hero, broken by enemy damage (in the damage rule), a step past 0.3 tiles, a cast or death.
+- Draw: `winner()` returns DRAW (2) on an exact tie; the view treats any winner at or above 0 as the end.
+
+Check: `qa/hollow-crown/bot.mjs` (normal, series, swap, `--no-telegraph`), `qa/hollow-crown/rules.test.mjs`.

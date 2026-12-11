@@ -358,6 +358,44 @@ Heroes, creeps and monsters SHALL keep moving while they have somewhere to go: r
 - WHEN the matches end
 - THEN the gate "no unit stuck over 5 s" passes
 
+### Requirement: A match ends within 10 minutes (D3)
+
+A match SHALL end by 10:00 of match time: by a fallen Crownstone, or at the hard stop by buildings standing, then building health, then kills. An exact tie on all three SHALL be a draw. The ultimate SHALL be in reach by about 2:30, and Cindermaw SHALL be a fight that a grouped team can win.
+
+#### Scenario: Normal bots finish inside the band
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
+- WHEN the ten matches end
+- THEN at least 8 end between 7:00 and 10:00, none later, the mean hero level is at least 5 at 6:00 and 8 at 10:00, the mean final level is at least 10.5, and Cindermaw dies in at least 4
+
+#### Scenario: Exact tie at the hard stop
+
+- GIVEN both sides have the same buildings, building health and kills at 10:00
+- WHEN the clock reaches the hard stop
+- THEN `rules.winner()` is DRAW and the end reason is 'draw'
+
+### Requirement: Recall home
+
+A hero SHALL be able to recall: a 4 s channel on the spot that lands at the team's fountain. Enemy damage, a step, a cast or death SHALL break it. The rules SHALL emit `recallStart`, `recallCancel` and `recalled`.
+
+#### Scenario: Recall key
+
+- GIVEN the player's hero stands in a lane with no enemy near
+- WHEN the player presses B (the sim's recall order)
+- THEN the recall effect plays for 4 s and the hero appears at the fountain
+
+#### Scenario: A hit breaks the recall
+
+- GIVEN a hero is recalling
+- WHEN an enemy hits it
+- THEN the channel stops with `recallCancel` (reason 'damage') and the hero stays where it is
+
+#### Scenario: Bots leave telegraph circles
+
+- GIVEN a bot stands where a Spit or a Cairnback slam will land
+- WHEN the telegraph shows
+- THEN the bot steps out with a chance of 50%, 80% or 100% at Easy, Normal or Hard
+
 ### Requirement: Sound is synthesized and stops when hidden
 
 Music, ambience and effects SHALL be synthesized with WebAudio, with no audio files. Music SHALL change with the day-night mood and add a fight layer during hero fights. The page SHALL go silent when hidden.
