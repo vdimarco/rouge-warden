@@ -102,3 +102,15 @@ How it is built. The mirror (`game/view/mirror.js`) copies each `damaged` and `k
 No allocation per frame: the hit numbers are a fixed array of 6 entries with blanks (an array cleared with `length = 0` got a new backing store each frame), amounts are read from typed arrays inside the functions that use them, and stop times cross calls as whole milliseconds.
 
 Check: `qa/hollow-crown/hitfeel.test.mjs` (rules, cap, merge, pop, 2x glyphs, ultimate shake, no garbage collection in 20000 frames) and `qa/hollow-crown/hitfeel.e2e.mjs` (live bot match at 1280x720: number latency, cap, setting off, flash frames, hit-stop clip time, sim pace, ultimate shake, a saved shot).
+
+## HUD feedback and readability (R3 P3C, findings M-REFUSED, M-AIM, M-GOLDSTAT)
+
+Sources: Celia Hodent, "The Gamer's Brain" (CRC Press, 2017), chapters on feedback and affordances: every input gets a visible answer, and the answer says what to do next ("Learn it first" rather than a beep). The aim preview follows the common RTS and lane-battle pattern of a ground indicator drawn while the key is held or the cast is armed; no shape or art is copied. Pixel cursors use the CSS `cursor: url(...) x y, fallback` rule (MDN, "cursor"). No new rendering technique: the previews reuse the existing decal pass (`engine/render/decals.js`: stepped ring, dithered circle, cone and line with a solid 1-texel edge).
+
+How it is built:
+- `game/view/hud-model.js` `refuse(slot, reason)` maps the `canCast` reason to a line, sets `m.refused` and the slot's `flash`, and returns true at most once each 0.6 s of match time. The caller plays `ui-clink` (new patch in `game/audio/sfx.js`, `UI_SOUNDS.refused` in `events.js`) only when it returns true, so sound and line share the limit. The line stays 1.4 s; the flash 0.35 s.
+- `game/ui/widgets.js` draws the cooldown seconds itself at `cdScale(cssPerUi)` (3 x 5 digits at scale 2 at 1280 x 720: 20 css px), centred over the 16-step sweep; a 7 x 8 padlock on rank-0 slots; a 2 px red frame on a refused slot.
+- `game/view/aim.js` `createAim(deps).update(actions, hero, abilityInfo)` reads the armed aim or a held ability key and gives `selection.setPreview` a reused decal list (range ring plus cone, line or circle), gives `selection.setSelf` the attack and learned ability ranges for Alt, and sets `canvas.dataset.cursor` ("attack" or "aim"); `index.html` maps those to two inline-SVG pixel cursors.
+- `hud-model.rows()` reads `match.goldEarned(id)` (it read a field that did not exist, so it fell back to gold in hand); the result marks the MVP by row (`r.mvp`).
+
+Check: `qa/hollow-crown/hud-feedback.test.mjs` (node: texts, rate limit, cooldown text, gold rows on a fake match, digit size at 6 layouts, aim shapes, Alt rings, no new objects per frame) and `qa/hollow-crown/hud-feedback.e2e.mjs` (live match at 1280 x 720 with real keys; needs the main.js wiring).

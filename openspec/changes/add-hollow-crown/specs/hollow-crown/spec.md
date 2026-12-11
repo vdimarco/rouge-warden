@@ -212,6 +212,40 @@ Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 fr
 - WHEN the ultimate hits an enemy on screen
 - THEN the view shakes by at most 2 pixels for at most 0.2 seconds, and with reduced motion it does not shake
 
+### Requirement: The HUD says why and shows where
+
+A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" on a cooldown, "Learn it first" at rank 0, "Not enough mana", "Stunned or silenced") in the next drawn frame, flash the slot, and play a quiet clink; the line SHALL show at most once every 0.6 seconds. Cooldown seconds SHALL be at least 18 css px tall, centred over a radial sweep. Unlearned abilities SHALL show a padlock. Holding an ability key, or arming an ability from its icon, SHALL show its cone, line or circle on the ground with a dotted ring of its cast range. Alt with nothing selected SHALL show the hero's attack range and dotted rings of its learned ability ranges. The cursor SHALL change in attack-move and while a cast waits for a click. The result screen's GOLD column SHALL show gold earned in the match, not gold in hand.
+
+#### Scenario: Cast on cooldown
+
+- GIVEN Q is on cooldown with 8.1 seconds left at 1280 x 720
+- WHEN the player presses Q
+- THEN "Recharging 9s" shows over the hero panel in the next frame and a clink plays, and a second press 0.3 seconds later shows no new line
+
+#### Scenario: Unlearned ability
+
+- GIVEN W has rank 0
+- WHEN the player presses W or clicks its icon
+- THEN "Learn it first" shows and the W slot flashes; the slot shows a padlock until W is learned
+
+#### Scenario: Aim preview
+
+- GIVEN a match on desktop
+- WHEN the player holds a cone ability's key, or clicks a circle ability's icon and moves the mouse
+- THEN a cone from the hero toward the cursor, or a circle at the cursor kept inside the cast range, shows with the dotted range ring, and it goes when the key is up or the aim is cancelled
+
+#### Scenario: Ranges with Alt
+
+- GIVEN nothing is selected
+- WHEN the player holds Alt
+- THEN the hero's attack ring and a dotted ring per learned ability range show around the hero
+
+#### Scenario: Result gold
+
+- GIVEN a match ends
+- WHEN the result screen opens
+- THEN each GOLD value equals the gold that hero earned in the match
+
 ### Requirement: Controls on desktop, touch and gamepad
 
 The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, F shop, B recall, U then Q W E R level up, Shift with an order to queue it, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom, right click on the minimap to move), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.
