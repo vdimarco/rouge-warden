@@ -161,7 +161,8 @@ function buildLayout(L, touch, nA, nE) {
     ui.feed = R(Math.max(fl, fr - S.feed.w), bottomOf(ui.enemies) + 4, Math.max(0, Math.min(S.feed.w, fr - fl)), feedH);
     const topBottom = Math.max(bottomOf(ui.allies), bottomOf(ui.enemies), bottomOf(btnBox), bottomOf(mm));
     const bw = Math.min(S.banner.w, s.w - 2 * m);
-    ui.banner = R(s.x + (s.w - bw) / 2, topBottom + 6, bw, S.banner.h);
+    // The banner goes under the kill feed (both show over the world for a few seconds).
+    ui.banner = R(s.x + (s.w - bw) / 2, Math.max(topBottom, ui.feed.h ? bottomOf(ui.feed) : 0) + 6, bw, S.banner.h);
     const sh = L.uiLen(44); // slim: the shortest a touch target may be
     ui.hero = R(s.x + m, itemsTop - 3 - sh, s.w - 2 * m, sh);
     const cw = L.uiLen(96), ch = L.uiLen(48);
