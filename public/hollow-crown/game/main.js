@@ -260,7 +260,7 @@ export function boot(canvas, opts = {}) {
     volumes: applyVolumes,
     // At boot only a saved choice counts (the renderer picks a level for the device) and ?quality wins.
     quality: (v, boot) => { if (boot && (o.quality || !savedSetting('graphics'))) return; if (v !== renderer.quality) setQualityLater(v); },
-    reducedMotion: (v) => { camera.setReducedMotion(!!v || reduced); if (fx && fx.setReducedMotion) fx.setReducedMotion(!!v || reduced); },
+    reducedMotion: (v) => { camera.setReducedMotion(!!v || reduced); if (fx && fx.setReducedMotion) fx.setReducedMotion(!!v || reduced); if (view.setReducedMotion) view.setReducedMotion(!!v || reduced); },
     edgePan: (v) => actions.setEdgePan(!!v),
     shadows: (v) => renderer.setDebug({ shadows: !!v }),
     castMode: (m) => actions.setCastMode(m),
@@ -934,7 +934,7 @@ export function boot(canvas, opts = {}) {
     sound.update();
     view.updateFx(frameDt);
     // P3B: this frame's hits go to the scene (numbers, flash, hit-stop); P3C: the aim preview.
-    if (inMatch && st.mirror && view.feedEvents && st.mirror.drainHits) view.feedEvents(st.mirror.drainHits(), feedOpts);
+    if (inMatch && st.mirror && view.feedEvents && st.mirror.drainHits) view.feedEvents(st.mirror.drainHits(), feedOpts.damageNumbers);
     if (inMatch && flow.screen === 'match') updateAim();
     // G6 effects: camera, then update into the sink (lights and decals merge into the view's draw).
     fx.setCamera(info);
