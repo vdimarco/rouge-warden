@@ -35,6 +35,7 @@
 import { COMMON_GLSL } from './common.glsl.js';
 import { INFO_COL, HOME_TILE } from '../palette.js';
 import { POOL_CELL } from '../poolmap.js';
+import { MATERIALS } from '../../light/ramps.js';
 
 // Pools take the light's ramp from this falloff sum inward (about the inner half of the rings, so the
 // outer rings stay on the ground's ramp and the pool still reads as rings, not a painted disc).
@@ -42,6 +43,9 @@ export const POOL_INNER = 0.4;
 // Glow on a material: lift = glow x (albedo x GLOW_LAND + GLOW_FLOOR). The floor keeps a little glow on
 // near-black albedo (ink, deep shadow), where glow x albedo alone is nothing.
 export const GLOW_LAND = 1.6, GLOW_FLOOR = 0.08;
+// G6 ground pass: selective outline (sel-out) inside one foliage object. Where a foliage pixel's line falls
+// only against the same object's foliage, it is the face darkened by SEL_OUT and matched in its own ramp.
+export const SEL_OUT = 0.62;
 // Ground colors under units (R2 GFX-units): a unit interior pixel whose palette color is also on a ground
 // pixel among 16 taps (8 directions at 2 and 4 px) takes the nearest palette color that no tap has, in
 // OKLab with SHARE_LIFT added to its L (a lit side reads better than a darker one) and SHARE_AB weight on a
@@ -89,6 +93,8 @@ layout(location = 1) out vec4 oEdge; // r outline (1 world, 0.5 unit), g rim, b 
 layout(location = 2) out vec4 oIdx;  // r palette index, g place, b unit kind (1 interior, 2 edge, 3 rim)
 
 const int TERRAIN = 1;
+const uint FOLIAGE = ${MATERIALS.foliage}u;
+const float SEL_OUT = ${SEL_OUT.toFixed(3)};
 // Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
 const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_INK_W = 0.2, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
@@ -161,7 +167,7 @@ void main() {
   int id = int(nm.a * 255.0 + 0.5);
   bool unit = !bg && (matb & 128u) != 0u;
   int outline = 0;
-  bool rim = false, idEdge = false;
+  bool rim = false, idEdge = false, selOut = false;
   vec3 alb = bg ? vec3(0.0) : texelFetch(uAlb, p, 0).rgb;   // fetched once (CR-perf R0b 2.4)
   vec3 lit0 = c;
   vec3 wc = worldAt(vec2(p) + 0.5, bg ? 0.5 : dc);          // once, for creases and the place
@@ -212,6 +218,15 @@ void main() {
       if (!self.w && !other.w && !hit.w) { vec3 m = octDecode(n3.rg); if (dot(n, m) < 0.766 && dot(m - n, worldAt(vec2(q3) + 0.5, dq.w) - wc) <= 0.0) crease = 1; }
     }
     float dn2 = dq.z;
+    // Sel-out (G6): a world line on foliage whose every far neighbour is foliage of the same object (a
+    // pine's own lower tier) is drawn in the foliage's own dark step, so the tiers of one tree part by
+    // shade; lines between trees and against the ground stay ink, so each tree keeps its silhouette.
+    if (outline == 1 && !unit && (matb & 31u) == FOLIAGE) {
+      uvec4 mq = uvec4(vec4(n0.b, n1.b, n2.b, n3.b) * 255.0 + 0.5) & uvec4(159u);
+      bool fol = (!hit.x || (!other.x && mq.x == FOLIAGE)) && (!hit.y || (!other.y && mq.y == FOLIAGE))
+              && (!hit.z || (!other.z && mq.z == FOLIAGE)) && (!hit.w || (!other.w && mq.w == FOLIAGE));
+      if (fol) { outline = 0; selOut = true; c *= SEL_OUT; edge.b = 1.0; }
+    }
     if (outline > 0) {
       vec3 oc = mix(alb * 0.3, INK, outline == 2 ? 0.8 : 0.6);
       float cap = min(luma(c), farL) * 0.85;
@@ -230,7 +245,8 @@ void main() {
           if (d2 >= 1.0 || id2 != id) rim = true;
         }
       }
-      if (rim) {
+      if (selOut) {
+      } else if (rim) {
         c = c * 1.18 + uKey.rgb * uSunDir.w * 0.06;
         edge.g = 1.0;
       } else if (crease == 1) {
@@ -310,7 +326,7 @@ void main() {
     // Dither only in gradients (a neighbour's lit color differs), never on units, rims, outlines or
     // at the edge of a surface: flat areas and small parts stay one color.
     bool grad = false;
-    if (uOpt.w != 0 && !unit && !idEdge && !rim && outline == 0) {
+    if (uOpt.w != 0 && !unit && !idEdge && !rim && !selOut && outline == 0) {
       for (int k = 0; k < 4; k++) {
         ivec2 o = ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
         vec3 dl = abs(texelFetch(uLitTex, clampPix(p + o), 0).rgb - lit0);
