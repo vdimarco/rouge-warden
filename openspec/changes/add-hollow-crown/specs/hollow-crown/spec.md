@@ -184,6 +184,28 @@ Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280
 - WHEN two frames are compared after undoing the whole-texel shift
 - THEN every static pixel is the same color, while the view on screen moves smoothly
 
+### Requirement: Dusk is moody, not murky
+
+At dusk the battlefield SHALL read lighter than at night at the same spot, with violet shade and warm lamp light. Cast shadows and dark ground SHALL be flat colors with no regular dot pattern. Lamp pools SHALL step down in the lamp's own colors to the ground, with no lighter green ring round them.
+
+#### Scenario: Dusk against night at the same spot
+
+- GIVEN a match at 1280 x 720 on Low with fog of war on
+- WHEN the same 5 spots are shown at dusk and at night
+- THEN the mean luma at dusk is at least 5 above night, and at most 45% of the dusk frame is near black
+
+#### Scenario: No dot grid in the dark
+
+- GIVEN a dusk frame with long tree shadows and unexplored fog of war
+- WHEN the low-res frame is read
+- THEN no grid of single dots on a 4-pixel spacing shows in the dark areas
+
+#### Scenario: A lamp pool at dusk
+
+- GIVEN an amber lamp on grass at dusk or at night
+- WHEN its pool is drawn
+- THEN rays from the lamp cross at least 3 shades, and the edge of the pool is not a lighter green than the grass without the lamp
+
 ### Requirement: Hits read and land
 
 Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 frames. Damage numbers SHALL show over the hit unit's bar in the 3 x 5 font (white for physical, violet for magic), with at most 6 on screen and the player's own hits first, and none when the damage-numbers setting is off. Big hits, kills and ultimate hits SHALL hold the poses of the hitter and the hit unit for 50 to 80 ms without slowing the match. An ultimate's hit on screen SHALL shake the camera by at most 2 pixels for at most 0.2 seconds, never with reduced motion.
