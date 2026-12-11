@@ -140,13 +140,26 @@ async function matchChecks(browser, S, dpr, desk) {
   });
   await check(`${tag}: touch targets at least ${MIN} css px; HUD inside the safe area`, async () => {
     const targets = r.widgets.filter((w) => ((/^touch:[^:]+$/.test(w.id || '') && w.kind === 'panel' && w.id !== 'touch:knob') || (w.id === 'hud:hero' && w.kind === 'button') || (w.id === 'minimap' && w.kind !== 'label')));
-    assert(targets.length >= 12, `${targets.length} targets`);
+    assert(targets.length >= 11, `${targets.length} targets`);
+    let bagNote = '';
+    const bag = targets.find((w) => w.id === 'touch:bag');
+    if (bag) { // folded items: the bag opens the item row, 44 css px slots, and closes it again
+      await tap(bag.css.x + bag.css.w / 2, bag.css.y + bag.css.h / 2); await step(1);
+      const open = await page.evaluate(() => window.__hc.ui().filter((w) => /^touch:item\d$/.test(w.id || '') && w.kind === 'panel'));
+      assert(open.length === 6, `bag opened ${open.length} item slots`);
+      const tiny = open.filter((w) => Math.min(w.css.w, w.css.h) < MIN - 0.01);
+      assert(!tiny.length, 'small item slots ' + tiny.map((w) => w.id).join(', '));
+      await tap(bag.css.x + bag.css.w / 2, bag.css.y + bag.css.h / 2); await step(1);
+      const shut = await page.evaluate(() => window.__hc.ui().filter((w) => /^touch:item\d$/.test(w.id || '') && w.kind === 'panel').length);
+      assert(shut === 0, `bag did not close (${shut} slots)`);
+      bagNote = '; items folded: the bag opens 6 slots and closes them';
+    }
     const small = targets.filter((w) => Math.min(w.css.w, w.css.h) < MIN - 0.01);
     assert(!small.length, small.map((w) => `${w.id} ${w.css.w.toFixed(0)}x${w.css.h.toFixed(0)}`).join(', '));
     const safe = r.layout.safe;
     const out = r.widgets.filter((w) => w.id && /^(hud:|touch:|minimap|hint:)/.test(w.id) && !inside(w, safe));
     assert(!out.length, out.slice(0, 3).map((w) => `${w.id} ${fmt(w)}`).join('; '));
-    return `${targets.length} targets, smallest ${Math.min(...targets.map((w) => Math.min(w.css.w, w.css.h))).toFixed(0)} css px`;
+    return `${targets.length} targets, smallest ${Math.min(...targets.map((w) => Math.min(w.css.w, w.css.h))).toFixed(0)} css px${bagNote}`;
   });
   await check(`${tag}: first-match hint shows`, async () => {
     const hint = r.widgets.filter((w) => /^hint:/.test(w.id || ''));
