@@ -330,6 +330,34 @@ Bots SHALL lane, last-hit, use abilities, retreat when low, buy items in the bib
 - WHEN the ten matches run
 - THEN at least 8 end between 11:00 and 16:00, each with a winner, and the report lists no stuck units
 
+### Requirement: Units never stand frozen
+
+Heroes, creeps and monsters SHALL keep moving while they have somewhere to go: round buildings, through narrow ways and past standing allies. In bot-only matches no unit SHALL stand still for more than 5 seconds while it has a move order.
+
+#### Scenario: A building between a unit and its goal
+
+- GIVEN a unit ordered to a point behind a tower
+- WHEN it reaches the tower
+- THEN it walks round the tower on the open side and reaches the point within 4 seconds
+
+#### Scenario: A chased unit behind a building
+
+- GIVEN a unit that attacks a target standing at the far side of a building
+- WHEN it has no clear line to the target
+- THEN it walks a path, or round the building, and is in reach within 3 seconds
+
+#### Scenario: A standing ally in a narrow way
+
+- GIVEN a lane creep that stands in a way 1.5 tiles wide
+- WHEN an allied creep walks through
+- THEN the standing creep gives way and the walker passes
+
+#### Scenario: Bot matches
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
+- WHEN the matches end
+- THEN the gate "no unit stuck over 5 s" passes
+
 ### Requirement: Sound is synthesized and stops when hidden
 
 Music, ambience and effects SHALL be synthesized with WebAudio, with no audio files. Music SHALL change with the day-night mood and add a fight layer during hero fights. The page SHALL go silent when hidden.

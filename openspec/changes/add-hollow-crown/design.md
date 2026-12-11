@@ -114,3 +114,19 @@ How it is built:
 - `hud-model.rows()` reads `match.goldEarned(id)` (it read a field that did not exist, so it fell back to gold in hand); the result marks the MVP by row (`r.mvp`).
 
 Check: `qa/hollow-crown/hud-feedback.test.mjs` (node: texts, rate limit, cooldown text, gold rows on a fake match, digit size at 6 layouts, aim shapes, Alt rings, no new objects per frame) and `qa/hollow-crown/hud-feedback.e2e.mjs` (live match at 1280 x 720 with real keys; needs the main.js wiring).
+
+## Pathing that never freezes (R3 P3D, finding M-STUCK)
+
+Sources: Craig Reynolds, "Steering Behaviors For Autonomous Characters" (GDC 1999), obstacle avoidance by turning past the edge of the cone a body fills; Elijah Emerson, "Crowd Pathfinding and Steering Using Flow Field Tiles" (Game AI Pro, 2013), units off the field are sent to the nearest routed cell; the "idle units are pushed by moving allies" rule that RTS games use for crowds in chokepoints (described in Blizzard's StarCraft II GDC 2011 talk on unit movement). No code was copied.
+
+- Buildings (mass 0) are sim bodies, not nav cells. A unit whose step would enter the cone a building fills turns by the cone's half angle to one side. The side follows the wanted direction, but a side a wall closes (probes 1 and 2 tiles along the tangent) gives way to the other. A unit that makes under a quarter of its expected headway in 15 ticks flips its side for 20 ticks.
+- A point goal inside a building ends the move when the unit touches it. A chased unit at a building's far side: the chaser walks round the building toward it.
+- Chase: every 6 ticks a line test with the unit's radius. Without a clear line the chaser asks A* for a path and walks it; a new path when the target moves 2 tiles from the path end, or when the chaser stalls.
+- A waypoint within 0.6 tiles is passed early only when the first half tile toward the next one is open (no corner cuts).
+- Wall slide: the longer axis first, then the shorter one at least half a step long (a vanishing slide froze units at corners). When both fail, a step two or three times as long hops a closed corner of a diagonal way one cell wide.
+- A unit in a wall walks out, but not to a cell nearer the wall.
+- Two lane creeps of a team that overlap, one walking and one standing (not arrived): the walker keeps 20% of the push.
+- Flow: a unit aims at the centre of the cell two steps down the field. In a cell with no route it walks to the lowest routed cell within 10 cells.
+- Map: rays every 0.5 degrees from each tiered building's edge close the open cells between the edge and a wall within 1.75 tiles, mirrored for both sides (84 cells).
+
+Check: `qa/hollow-crown/pathing.test.mjs` (5 scenes; the build before P3D fails 3 of them), and `qa/hollow-crown/bot.mjs` standing-still measure.
