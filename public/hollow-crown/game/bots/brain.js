@@ -9,12 +9,16 @@ import { MASK, FLAG, ORDER, canCast, canSee, statusCount, rankAt } from '../../e
 import { createBrain, scoreOptions, curve } from '../../engine/ai/index.js';
 import { losXZ } from '../../engine/nav/index.js';
 import { KITS } from './kits.js';
+import { REACT } from './threat.js';
 const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 
 const N = 48; // units a bot looks at
 const SEE = 14; // tiles
 const FOG_CHASE = 90; // ticks: give up a target unseen this long
 const CAST_ORDER = ORDER.cast, MOVE_ORDER = ORDER.move;
+const RETREAT_HOLD = 45; // ticks
+const RECALL_FROM = 22; // tiles from the fountain: farther than this a bot going home recalls (P3F)
+const DODGE = [0, 0];
 
 const lin = curve('linear');
 // Length of (dx, dz). Math.hypot is slower and returns boxed numbers in hot loops (CR-code R1 10).
@@ -51,7 +55,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
     nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
-    lhId: -1, lhOk: false, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
+    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
 
@@ -233,6 +237,10 @@ export function createHeroBot(env, rec, slotIndex) {
   const towerHit = (j, tgt) => f.damage[j] * f.armorMul[tgt] * 1.2;
 
   function think(tick, out) {
+    // a new telegraph circle: look now, off the think schedule (each bot reacts once per circle)
+    const fresh = env.threats && env.threats.latest() !== bot.threatSeen;
+    if (fresh) bot.threatSeen = env.threats.latest();
+    if (tick < bot.nextThink && !(fresh && dodge(tick, out))) return;
     if (tick < bot.nextThink) return;
     bot.nextThink = tick + knobs.think;
     bot.stats.thinks++;
@@ -264,6 +272,7 @@ export function createHeroBot(env, rec, slotIndex) {
         return;
       }
     }
+    if (dodge(tick, out)) return;
     if (f.stuck[i] >= 30 && f.moveMode[i] === 2) {
       bot.unstick = tick + 60;
       const gx = f.gx[i], gz = f.gz[i];
@@ -273,6 +282,8 @@ export function createHeroBot(env, rec, slotIndex) {
     }
     const x = f.x[i], z = f.z[i];
     look(i);
+    // recalling (P3F): hold still unless an enemy hero comes close (then any order breaks the channel)
+    if (info && info.recall > 0 && countIn(eh, x, z, 7) === 0) return;
     const hp = f.hp[i] / f.hpMax[i], mana = f.manaMax[i] > 0 ? f.mana[i] / f.manaMax[i] : 1;
     if (hp < bot.hpPrev - 0.02) bot.hurtTick = tick;
     bot.hpPrev = hp;
@@ -294,6 +305,9 @@ export function createHeroBot(env, rec, slotIndex) {
     if (closest < 9 && ratio < 0.7) danger = Math.max(danger, 0.55 + (0.7 - ratio) * 0.5);
     if (towerOnMe) danger = Math.max(danger, 0.9);
     if (bot.action === 'retreat' && closest < 11 && hp < lowHp + 0.15) danger = Math.max(danger, 0.6);
+    // a retreat holds for RETREAT_HOLD ticks: flipping retreat and push every think left a hero turning on the
+    // spot for 6 s (P3F, bot.mjs seed 7; the P3D note on brain.js)
+    if (bot.action === 'retreat' && tick - bot.retreatTick < RETREAT_HOLD && closest < 14) danger = Math.max(danger, 0.6);
     // home: hurt or dry with no fight near, or rich enough to shop
     let needHome = 0;
     const dHome = len(home[0] - x, home[1] - z);
@@ -305,7 +319,9 @@ export function createHeroBot(env, rec, slotIndex) {
     if (hp < (atBoss ? (bossLow ? 0.1 : 0.25) : 0.3) && closest > 8) { needHome = 0.85; bot.homeWhy = 'hp'; }
     else if (!atBoss && hp < 0.45 && mana < 0.2 && closest > 8) { needHome = 0.7; bot.homeWhy = 'mana'; }
     if (bot.action === 'home' && dHome < 12 && (hp < 0.92 || mana < 0.75)) { needHome = 0.95; bot.homeWhy = hp < 0.92 ? 'heal' : 'refill'; }
-    if (needHome === 0 && !atBoss && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25)) { needHome = 0.5; bot.homeWhy = 'shop'; }
+    // shop trips: with recall (P3F) a rich hero goes home from anywhere quiet
+    const canRecall = !!(env.rules && env.rules.recall);
+    if (needHome === 0 && !atBoss && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25 || (canRecall && closest > 14))) { needHome = 0.5; bot.homeWhy = 'shop'; }
     // fight: the best target in reach that we may hit
     const tgt = pickTarget(i, ratio);
     bb.target = tgt;
@@ -319,6 +335,7 @@ export function createHeroBot(env, rec, slotIndex) {
     }
     bb.danger = Math.min(1, danger); bb.needHome = needHome; bb.fightValue = fv; bb.objective = 0.42;
     const opt = scoreOptions(brain, ctx, bot, bb);
+    if (opt.name === 'retreat' && bot.action !== 'retreat') bot.retreatTick = tick;
     bot.action = opt.name;
 
     // ---- act
@@ -338,6 +355,26 @@ export function createHeroBot(env, rec, slotIndex) {
     const itemCmd = useItems(i, info);
     if (itemCmd) out.push(itemCmd);
     if (cmd) push(out, cmd, i);
+  }
+
+  // A telegraph circle under me (threat.js): step out, once rolled against the tier's reaction chance.
+  // Returns true when it gave a move.
+  function dodge(tick, out) {
+    if (!env.threats) return false;
+    const i = w.idx(id);
+    if (f.dead[i] || f.mvKind[i] !== 0 || f.castPhase[i] === 1 || f.castPhase[i] === 3) return false;
+    const pad = f.radius[i] + 0.1;
+    const th = env.threats.at(f.x[i], f.z[i], pad);
+    if (!th) return false;
+    if (bot.dodgeKey !== th.key) { bot.dodgeKey = th.key; bot.dodgeOk = env.rng.float() < (REACT[knobs.name] ?? 0.8); }
+    if (!bot.dodgeOk) return false;
+    v.x = f.x[i]; v.z = f.z[i];
+    const e = env.threats.exit(th, f.x[i], f.z[i], pad + 0.4, DODGE);
+    const p = room(e[0], e[1]) >= 0 ? e : openNear(e[0], e[1]) || e;
+    bot.unstick = th.end;
+    const L = bot.last; L.type = 'move'; L.target = -1; L.x = p[0]; L.z = p[1]; L.tick = tick;
+    out.push({ unit: id, type: 'move', x: p[0], z: p[1] });
+    return true;
   }
 
   // The enemy hero to fight: seen, reacted to, in reach, not under a tower unless it dies fast.
@@ -382,6 +419,13 @@ export function createHeroBot(env, rec, slotIndex) {
     v.mode = 'retreat'; v.t = nearestOf(eh);
     const home = env.home(team);
     if (d < 3) return f.order[i] ? { unit: id, type: 'stop' } : null;
+    // far from home with no enemy hero near and no hit taken just now: recall (P3F) instead of the walk
+    if (d > RECALL_FROM && env.rules && env.rules.recall && countIn(eh, f.x[i], f.z[i], 12) === 0 && ctx.tick - bot.hurtTick > 60 &&
+      countIn(ec, f.x[i], f.z[i], 7) === 0 && countIn(nm, f.x[i], f.z[i], 6) === 0 &&
+      towerThreat(f.x[i], f.z[i], 2) < 0 && f.castPhase[i] === 0) {
+      bot.recalls++;
+      return { unit: id, type: 'recall' };
+    }
     return { unit: id, type: 'move', x: home[0], z: home[1] };
   }
   function fight(i, t) {

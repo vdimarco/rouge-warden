@@ -13,6 +13,7 @@ import { losXZ } from '../../engine/nav/index.js';
 import { knobsFor } from './knobs.js';
 import { createLaneMap } from './map.js';
 import { createHeroBot } from './brain.js';
+import { createThreats } from './threat.js';
 import { spendPoints, shopStep, partsValue, bagOf, missingParts } from './shop.js';
 
 export { DIFFICULTIES, KNOBS } from './knobs.js';
@@ -23,12 +24,14 @@ const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? 
 const TEAM_EVERY = 30; // ticks: team layer at 1 Hz
 const TPS = 30;
 const FRONT_SKIP = 1; // the front skips this many lead creeps (bot runs: 1 gave shorter matches than 0 or 2)
-const BOSS_TTK = 45; // seconds: go for the boss only when the estimated kill is faster (enrage at 60)
+const BOSS_TTK = 50; // seconds (P3F: 45 -> 50 with a 2600 HP boss and Spit dodges): go for the boss only when the estimated kill is faster (enrage at 60)
 const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
-const BOSS_RETRY_UNDER = 0.3; // a second try on the same boss spawn only if the last got it under this share
-const LATE_PUSH = 780; // s: from 13:00 with an enemy gate down, the open lane comes before the boss
-const GROUP_PUSH = 360; // s: Normal and Hard group to push from 6:00
-const GANK_FROM = 360; // s: no ganks before this unless a tower is down
+const BOSS_RETRY_UNDER = 0.6; // a second try on the same boss spawn only if the last got it under this share (P3F: 0.3 -> 0.6)
+// Match times (P3F, D3: a match takes 10 minutes at most). LATE_PUSH follows ECONOMY.finish.from.
+const GROUP_PUSH = 210; // s: Normal and Hard group to push from 3:30 (was 6:00 in the 20-minute match)
+const GANK_FROM = 150; // s: no ganks before this unless a tower is down
+const JUNGLE_UNTIL = 330; // s: the jungler farms camps until 5:30, then joins the lanes
+const SPIRE_FROM = 360; // s: at the spires without an edge only from 6:00
 
 // Lane roles in pick order: hero ids by fit.
 const FIT = {
@@ -43,6 +46,8 @@ export function createBots(ctx, content, opts = {}) {
   const C = content;
   const rules = opts.rules || ctx.rules || null;
   const knobs = knobsFor(opts.difficulty);
+  const LATE_PUSH = C.ECONOMY && C.ECONOMY.finish ? C.ECONOMY.finish.from : 360; // with an enemy gate down, the open lane comes before the boss
+  const BOSS_FROM = (C.ECONOMY && C.ECONOMY.boss ? C.ECONOMY.boss.first : 240) + 20; // s: no boss try before its spawn settles
   const skip = new Set(opts.skip || []);
   const onlyTeam = opts.team === 0 || opts.team === 1 ? opts.team : -1;
   const w = ctx.world, f = w.f;
@@ -71,7 +76,7 @@ export function createBots(ctx, content, opts = {}) {
 
   // ---------- env for the hero brains ----------
   const env = {
-    ctx, rules, C, knobs, rng, influence,
+    ctx, rules, C, knobs, rng, influence, threats: createThreats(ctx),
     info(id) {
       if (!rules) return null;
       let r = infoRecs.get(id);
@@ -456,7 +461,7 @@ export function createBots(ctx, content, opts = {}) {
     if (B && B.id !== T.bossSpawn) { T.bossSpawn = B.id; T.bossTriesSpawn = 0; T.bossLow = 1; }
     const bossAllowed = XP.noCap || T.bossTriesSpawn === 0 || T.bossLow < BOSS_RETRY_UNDER || (XP.retry && T.bossRate > 0);
     const ttkMax = T.bossTriesSpawn > 0 && T.bossLow >= BOSS_RETRY_UNDER && XP.retry ? BOSS_TTK * XP.retry : BOSS_TTK;
-    if (knobs.boss && B && B.alive && t >= 420 && !defend && finishLane < 0 && !endgame && (bossAllowed || T.goal === 'boss') && ctx.tick > T.bossAbort) {
+    if (knobs.boss && B && B.alive && t >= BOSS_FROM && !defend && finishLane < 0 && !endgame && (bossAllowed || T.goal === 'boss') && ctx.tick > T.bossAbort) {
       const bi = w.idx(B.id);
       const ttk = bossTimeToKill(alive, bi);
       // Safe to start: the other team cannot contest it. Two of them dead, one dead with four of us
@@ -469,21 +474,22 @@ export function createBots(ctx, content, opts = {}) {
         const d = len(f.x[j] - B.x, f.z[j] - B.z);
         if (d > 35) seenFar++; else if (d < 16) seenNear++;
       }
-      const safe = seenNear === 0 && (enemyDead >= 2 || (enemyDead >= 1 && alive.length >= 4) || seenFar + enemyDead >= 3);
-      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.7 && hpMin > 0.5 && ttk < ttkMax && safe;
+      // P3F (10-minute match): a looser start, as the window for the boss is 4:20 to about 7:00.
+      const safe = seenNear === 0 && (enemyDead >= 1 || seenFar + enemyDead >= 2);
+      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.6 && hpMin > 0.4 && ttk < ttkMax && safe;
       if (ready || T.goal === 'boss') {
         const stage = T.stage || (T.stage = bossStage(B, homeOf(team)));
         let gathered = 0;
-        for (let k = 0; k < alive.length; k++) if (distB(alive[k], stage[0], stage[1]) < 9 || distB(alive[k], B.x, B.z) < 8) gathered++;
+        for (let k = 0; k < alive.length; k++) if (distB(alive[k], stage[0], stage[1]) < 10 || distB(alive[k], B.x, B.z) < 9) gathered++;
         if (T.goal !== 'boss') { T.bossFrom = ctx.tick; T.bossGo = false; T.bossHit = -1; T.bossDmg = 0; T.bossTriesSpawn++; T.bossLow = 1; T.bossPow = rawPower(alive, bi); }
         // the fight clock starts at our first hit (onDamaged): walking and gathering do not count
         const fightS = T.bossHit < 0 ? 0 : (ctx.tick - T.bossHit) / TPS;
         T.bossLow = Math.min(T.bossLow, f.hp[bi] / f.hpMax[bi]);
         // after 10 s of hitting, project the kill from the damage we actually did
         let hopeless = false;
-        if (fightS >= 10) {
+        if (fightS >= 15) {
           const rate = T.bossDmg / fightS;
-          hopeless = rate <= 0 || fightS + f.hp[bi] / rate > 58;
+          hopeless = rate <= 0 || fightS + f.hp[bi] / rate > 70; // P3F: 10 s / 58 s -> 15 s / 70 s (enrage at 75)
         }
         const slow = T.bossHit < 0 && ctx.tick - T.bossFrom > 40 * TPS; // never got going
         const contested = T.bossHit < 0 && seenNear >= 2; // they came: fight them, not the boss
@@ -492,14 +498,15 @@ export function createBots(ctx, content, opts = {}) {
           if (fightS >= 5 && T.bossPow > 0) { T.bossRate = T.bossDmg / fightS; T.bossRatePow = T.bossPow; }
           // a try that never started (contested, no start) does not use up the spawn's attempt
           if (T.bossHit < 0) T.bossTriesSpawn = Math.max(0, T.bossTriesSpawn - 1);
-          T.bossAbort = ctx.tick + (hopeless || fightS > 70 ? 150 : contested ? 20 : 45) * TPS; T.goal = 'farm';
+          // P3F: shorter waits (were 150 / 20 / 45 s) for the 10-minute match
+          T.bossAbort = ctx.tick + (hopeless || fightS > 70 ? 60 : contested ? 15 : 25) * TPS; T.goal = 'farm';
           stats.bossQuit++;
           const why = alive.length < 3 ? 'few' : hpAvg < 0.35 ? 'hurt' : hopeless ? 'slow kill' : contested ? 'contested' : slow ? 'no start' : 'long';
           if (stats.bossTries.length < 40) stats.bossTries.push({ team, from: T.bossFrom / TPS, hit: T.bossHit < 0 ? -1 : T.bossHit / TPS, hpLeft: f.hp[bi] / f.hpMax[bi], why });
         } else {
           boss = T.bossTask;
           boss.stage = stage;
-          boss.go = gathered >= Math.min(4, alive.length) || (T.goal === 'boss' && T.bossGo);
+          boss.go = gathered >= Math.min(3, alive.length) || (T.goal === 'boss' && T.bossGo);
           T.bossGo = boss.go;
         }
       }
@@ -558,13 +565,13 @@ export function createBots(ctx, content, opts = {}) {
       const late = knobs.group && t >= GROUP_PUSH;
       // an edge: two more of us standing, or two of them dead
       const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2;
-      if (late || edge || endgame || (knobs.group && t >= 300 && avgLvl >= 8)) {
+      if (late || edge || endgame || (knobs.group && t >= 150 && avgLvl >= 7)) {
         let best = -1, bp = -Infinity;
         for (let k = 0; k < lanes.count; k++) {
           const nx = T.next[k];
           if (!nx) continue;
           // at the spires before 12:00 only with an edge: five at home with the fountain win
-          if (!edge && t < 720 && nx.type === 'spire') continue;
+          if (!edge && t < SPIRE_FROM && nx.type === 'spire') continue;
           // base buildings sit off some lanes: push the lane whose waves walk past it. In the end game
           // the open lane (its next building is in the base) comes first.
           const open = endgame && (nx.type === 'spire' || nx.type === 'crownstone') ? 60 : 0;
@@ -598,18 +605,18 @@ export function createBots(ctx, content, opts = {}) {
       const b = alive[q];
       if (b.task) continue;
       if (boss) { b.task = boss; continue; }
-      if (push >= 0 && (b.role === 'lane' || t >= 420)) {
+      if (push >= 0 && (b.role === 'lane' || t >= JUNGLE_UNTIL)) {
         // before 10:00 a planned group push leaves the other side lane farming its own wave
         const farmT = XP.farmSide && pushWhy === 'late' && t < (XP.farmSide > 1 ? XP.farmSide : 600);
         if (farmT && b.role === 'lane' && b.lane !== push && b.lane !== 1) { setTask(b, 'push', b.lane, 0, 0, -1); continue; }
         if (!(farmT && XP.jungle && b.role === 'jungle')) { setTask(b, 'push', push, 0, 0, -1); continue; }
       }
-      if (b.role === 'jungle' && t < 600) {
+      if (b.role === 'jungle' && t < JUNGLE_UNTIL) {
         const k = pickCamp(b, team);
         if (k >= 0) { setTask(b, 'jungle', b.lane, 0, 0, k); continue; }
       }
       // side lanes push their own wave in the mid game
-      const pushOwn = t >= 120 && b.role === 'lane';
+      const pushOwn = t >= 90 && b.role === 'lane';
       setTask(b, pushOwn ? 'push' : 'farm', b.role === 'jungle' ? (team === 0 ? 2 : 0) : b.lane, 0, 0, -1);
     }
 
