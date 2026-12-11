@@ -33,8 +33,8 @@ const VIEW_MASK = MASK.UNIT | MASK.STRUCTURE | MASK.HERO;
 export const CORPSES = 64;
 export const CORPSE_TICKS = 60; // 2 s: the longest death clip, then the corpse goes
 const FACTIONS = ['emberhold', 'veilwood'];
-export const HIT_RING = 512;
-export const BIG_HIT = 0.18; // share of the target's max HP that makes a hit "big" (hit-stop, large number)
+const HIT_RING = 512;
+const BIG_HIT = 0.18; // share of the target's max HP that makes a hit "big" (hit-stop, large number)
 
 // View facts per sim kind name, made once: { kind, anim, model, faction-specific models }.
 function kindFacts(name) {
