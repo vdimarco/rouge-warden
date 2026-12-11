@@ -2913,3 +2913,155 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Critic scores R1 (before the fix round): style 2, motion 4, perf 4, code 6, game 4. Reports: `log/critic/R1-*.md`.
 - Still open after the fix round: perf.e2e worst median 46 to 57 ms (limit 33), places palette fit under 90% in 5 places, G4 match length and stuck units, Mirrow and Wren IoU, Gorrum game signature, Mirefin 3/4 IoU, compare.mjs groups (E4).
 - Next: round R2 is a graphics round at the user's request. It ports methods from the pixelcore skill (`.agents/skills/pixelcore/`) into our own engine: lamp-mixed ramps, material patterns on surfaces, bloom in place of drawn halos, contact occlusion, water reflections, and its frame checks. The G4 fix runs again beside it.
+
+## 2026-12-11 CR-game game critic, round R2
+- Date: 2026-12-11. Package: CR-game (critic). I changed no game, engine or test file.
+- Build under test: commit abfc1833. No R2 code change was in the tree at test time. This report is the R2 baseline.
+- Report: `log/critic/R2-CR-game.md`. Shots, scripts and raw output: `log/critic/shots/R2/game/` (3.9 MB, no file over 1.5 MB).
+- Score: 4 of 10 (R1: 4).
+- Checks:
+  - `bot.mjs 10 normal 1`: 5 of 7 checks pass. Match length fails: 1 of 10 in 11:00 to 16:00 (R1: 3 of 10), mean 18:20 (R1: 17:57). Stuck fails: creep 43 s at (14.0, 74.0).
+  - Live match as a player: Brannoc, chosen by the keyboard menus. 304 cast key presses gave 13 casts and 257 refusals, with 0 shown on screen and 0 heard. 6 deaths by 6:28. 0 page errors.
+  - Live bot match to the result screen: 17 banners and 11 structures fell. It ended on the 20:00 stop. The result was DEFEAT at 25 to 17 kills, with no reason line. 0 page errors.
+- Before and after (R1 -> R2):
+  - Mirefin kills 0 -> 10 of 10.
+  - Neutral stand-still 272 s -> 2 s.
+  - Mean end level 7.4 -> 9.5.
+  - Base void 28% -> 6% of the width.
+  - Night frames with play-area luma under 40: 50.5 to 65.4% -> 75.6 to 92.5%.
+  - Day ground steps over 25: 10.6 to 13.1% -> 18.3 to 27.6%.
+- Findings (owner, severity):
+  1. Match length (G4, blocker).
+  2. Cindermaw 0 of 10 kills (G3 and G4, major).
+  3. Night hides the map (GFX-light, major).
+  4. No feedback for a refused cast (GI, G5 and G7, major).
+  5. No mark on the player's hero (G5 and GI, major).
+  6. Busy day ground (GFX-ground, major).
+  7. Magenta bridge edges and flat water blobs (GFX-ground, minor).
+  8. Result screen (GI and G5, major).
+  9. Creeps stand still at the R1 cells (G1, major).
+  10. Keyboard focus on the pick screen (G5, minor).
+  11. Death and banner wording (G5, minor).
+  12. Phone black band and ally portraits (GI, minor).
+- Reverts: none (no change made).
+- Open issues: Cindermaw was not found in the live page at 8:00, so there is no lair shot. Sound, a real GPU and a real phone were not checked.
+
+## 2026-12-11 CR-code code critic, round R2
+- Date: 2026-12-11. Package: CR-code (critic). I changed no game, engine or test file.
+- Build under test: commit abfc1833. `git diff HEAD` had no change in `public/` or `qa/`. This report is the R2 baseline.
+- Report: `log/critic/R2-CR-code.md`. Logs: `log/critic/shots/R2/cr-code/logs/`.
+- Score: 5 of 10 (R1: 6).
+- Checks:
+  - Node tests: 16 of 18 files pass. anim 36/37. nav 12/14, then 14/14 and 13/14 on reruns (wall-clock limits).
+  - Browser tests: 18 of 24 files pass. Fail: match 4/5 (2 of 2 runs), perf 8/9 (2 of 2 runs), places 9/10, render 14/15, shimmer 4/5, heroes-models 88 ok / 4 failed, units-models 172 ok / 1 failed.
+  - `bot.mjs 10 normal 1`: 5 of 7 pass. Length 1 of 10 in the window, mean 18:20. Stuck 43 s.
+- Before and after (R1 critic -> R2 baseline):
+  - perf worst median 35.6 ms -> 49.3 and 50.6 ms (limit 33). Triangles 104,992 -> 213,614.
+  - style.e2e 11/16 -> 16/16. match.e2e 3/3 -> 4/5 (the new cast check fails: `0/1 casts drawn; missed 32@3925`).
+  - render speckle 5.3% -> 5.3%. shimmer 3 px -> 3 px.
+- Findings (owner, severity): 1 perf (GFX-perf, blocker); 2 cast not drawn (GI, major); 3 speckle (GFX-units, major); 4 shimmer (GFX-light, major); 5 palette fit 7 frames (GFX-ground and G1, major); 6 nav timing flake (GI, minor); 7 model IoU (G2a, G2b, major); 8 kilnguard interval (G2b, GI, major); 9 match length and stuck (G4-bots, blocker); 10 checks write 26 tracked PNGs (test owners, minor); 11 R1 allocation findings not closed (GI, G5, G6, G3, minor).
+- Reverts: none.
+- Open issues: no R2 code to read yet; run this critic again after the GFX packages land. The test runs changed tracked shots under `log/shots/`; the lead must not commit them by accident.
+
+## 2026-12-11 GFX-light, fix round R2
+- Date: 2026-12-11. Package: GFX-light. Findings: R2-CODE-5 (shimmer, major) and R2-CR-game-3 (night, major). Neither is a blocker.
+- Changed files:
+  - `engine/render/shaders/glow.glsl.js`: the Kawase step reads its 5 taps with texelFetch. The taps were on texel centers, so linear filtering only added float error. In SwiftShader the blur changed by 1/255 with the camera texel parity. The 3-step halo strength in the composite then flipped, and a violet halo pixel came and went on the bridge edge.
+  - `engine/light/index.js` and `engine/light/lightpass.js`: the mood grade is now 4 values. New: explored fog of war keeps 0.5 + 0.35 x night of its light (was 0.5). Moon shadows keep 0.4 of their depth at night. The night sink is 0.05 (was 0.2). At night the hue lean is at least 0.75, so a brighter moon does not turn the ground green. `setMood` passes the night weight. Day and dusk do not change.
+  - `game/content/moods.js` (ALL night, G1 data): key scale 0.45 -> 0.9, sky #0b1028 -> #2a3a68, ground #080a12 -> #1a2134, new shadow tint #161c36. Place night colors are not changed.
+  - `qa/hollow-crown/light.e2e.mjs`: new check 10, night in a live match on 4 fixed camera spots. It prints the 55% target and gates at 75%.
+- Checks (before -> after):
+  - `shimmer.e2e`: 4/5 -> 5/5. Renderer-only changes 3 px (rows 192 and 212) -> 0.
+  - `light.e2e`: 11/11 -> 12/12 with the new check. The new check before the fix: FAIL, mean 76.8%. After: mean 71.3% (spots 78.0, 69.5, 75.1, 62.6%). Night lamp rays with 3 or 4 shades 74% -> 72% (limit 45%). Night ring shades 6 -> 7 (limit 10).
+  - `places.e2e`: 9/10 -> 9/10, with the same 7 failing frames (none at night). Night palette fit: kilnreach 99.2 -> 99.1, mossvault 90.5 -> 90.3, reedmarch 94.2 -> 94.1, silverrun 99.7 -> 99.7, glowcap 94.3 -> 93.2, shardfen 98.6 -> 98.5, cinder-hollow 98.8 -> 98.4, mood-night 92.2 -> 91.0 (all at 90 or more). Night ground runs of 8 px or more: mood-night 64.3 -> 46.8%, silverrun 60.1 -> 34.5%, reedmarch 67.1 -> 48.6%. Lamp rays with 3 or 4 shades 51% -> 59%.
+  - `render.e2e`: 14/15 -> 14/15. The speckle fail (5.3%) is not changed and belongs to GFX-units. Clash-night teal 50.3% -> 48.0% (limit 20%). Night plaid 7.9 -> 7.3 per 1000.
+  - `light.test` 11/11, `render.test` 21/21 (20/21 once on a timing check, then 21/21), `map.test` 8/8.
+  - `perf.e2e` A/B on the same loaded machine (load about 6): worst median 65.8 ms (old files) -> 66.1 ms (new files). High 117 lights 107.7 -> 94.8 ms. No measured change. Still fails the 33 ms limit (GFX-perf).
+  - Bot-follow night frames (critic method, seed 3, screenshot crop): 4:30 90.4% -> 74 to 77%, 9:00 86.0% -> 75 to 87%. The bot paths changed during the run (G4 edits), so these frames move between runs. The fixed-spot check in `light.e2e` is the stable measure.
+- Reverts:
+  - A full lift (key 1.9 x, sky #5470ac, ground #2c3654, place night colors x 2.2, fog 0.35, shadow 0.4) met the target: bot-follow night 40 to 56%. It dropped the night palette fit to 78.8 to 88.5% in 4 frames (mossvault 80.0, reedmarch 78.8, glowcap 88.5, mood-night 79.3). Reverted.
+  - Mid lifts (key 1.3 x and 1.05 x) gave 57 to 74% near black but mood-night fit 87.9% and 88.7%, and mossvault 88.8% and 89.8%. Reverted. The kept lift (0.9 x) is the largest that keeps every night fit at 90% or more.
+  - The raised place night colors gave no gain alone. Reverted.
+- Cause of the conflict: the lifted ground and pines leave the dark end of the green ramp (#20342a) for #2d5837 and #406d48. The locked night references have no such greens. The locked mood-4-night is 90.7% near black, and the other locked night places are 49 to 80%. So the CR-game target (55%) and the locked night look cannot both pass with light alone.
+- Shots: `log/shots/R2/GFX-light/` (night 4:30 and 9:00 before and after, mood-night A-01 before and after, the rejected bright night at 9:00).
+- Open issues:
+  - Lead decision: keep the locked night look, or accept a brighter night and new night references (or a night ramp of navy greens in the palette, G1 and GFX-ground). After the decision, set NIGHT_DARK_MAX in `light.e2e` to the target.
+  - The lane road fill is #241c34 and #151c33 (scenes.js and the map), the same values as the outline inks. At night the road reads only by its lamp pools and edge stones. That is G1 or GFX-ground data.
+  - The magenta and violet 1 px lines on bridge edges still show (a halo of the violet crystal seed). They no longer flicker. GFX-ground owns the bridge.
+  - Dusk is also 64 to 75% near black in play.
+
+
+## 2026-12-11 G5, fix round R2
+- Date: 2026-12-11. Package: G5. Finding: R2-CR-game-5 (major): the player's hero has no mark. No blocker was assigned to G5.
+- Changed files:
+  - `game/main.js`: new `playerMark`. Each frame it finds the player's hero in the view world (the index is kept and checked against the sim id). It adds two ground decals at the hero's feet: a faction ring (Emberhold #e8a15a, Veilwood #5ff2e0, radius 0.78) inside an ink ring (#0b0e24, radius 0.92). The result is a stepped ring that reads on the busy day ground and at night. It passes the index to the view as `drawExtra.self`.
+  - `game/view/scene.js`: the bar of the `extra.self` unit uses the self color (#ffe066, the same as the HUD own bar) and is 4 px wider (20 px, allied heroes 16 px).
+  - `game/test.js`: new hook `__hc.mark(on)` turns the mark off and on, for before and after reads.
+  - `qa/hollow-crown/mark.e2e.mjs` (new): a bot match (Brannoc, Emberhold, seed 1) at 1280x720, day and night, read from the low-res buffer. It counts self-color bar pixels and faction-ring pixels that differ from the same frame with the mark off. It also checks that no other allied hero has a self-color bar.
+- Checks (before -> after):
+  - `mark.e2e`: before the change the self bar had 0 px at day and night (FAIL). After: 5/5. Self bar 34 px at day and at night. Faction ring 75 px (day) and 68 px (night).
+  - `look.mjs` on the same frame with the mark off and on. Day: isolated 4.70 -> 4.69, hot 1.02 -> 1.00, dead8 16.5 -> 16.5, palette 34 -> 35 (the self color). Night (`--dark`): isolated 2.02 -> 2.01, dead8 25.7 -> 25.7, hot 0.08 -> 0.11 (the yellow bar; a subject metric, band 1.0), palette 29 -> 30. The day isolated and dead8 FAILs were there before the change.
+  - `hud.e2e` 32/32, `contracts.test` 6/6, `render.test` 21/21.
+  - `match.e2e` 4/5. The fail is "casts and deaths are drawn", the same as the R2 code critic baseline (GI).
+- Reverts: the first ink ring had radius 0.98. It made day isolated pixels 4.70 -> 4.71. Radius 0.92 closes the gap between the two rings and gives 4.69. Kept 0.92.
+- Shots: `log/shots/R2/G5/` (mark on and off, day and night, low-res buffer).
+- Open issues:
+  - GFX-units owns the look of the mark. The mark is a ground decal, so tall props and the hero model cover the back half of the ring.
+  - Not checked: phone sizes, a real GPU, and the mark during the death and respawn camera.
+  - Other R2-CR-game findings with G5 as an owner (refused-cast flash, result screen reason line, gold earned, MVP mark) were not in this task.
+
+## 2026-12-11 G4 bots, fix round R2 (R2-CR-game-1, match length)
+- Date: 2026-12-11. Package: G4. Task: fix R2-CR-game-1 (blocker): matches are too long.
+- Result: not fixed. I tried 14 bot changes. None made the match length better by more than the noise on 40 seeds, and each one made the mean length or the count of 20:00 stops a little worse. I reverted all of them. The bot code is the same as at commit abfc1833 (`git diff` on `game/bots/` is empty).
+- Diagnosis (headless runs with a scratch script, not kept in the repo):
+  - Heroes do about 10% of all damage to buildings. Creeps do about 90% (4 seeds: heroes 2,200 to 4,100, creeps 21,000 to 27,600).
+  - After 10:00 a hero spends about 45% of the time on the push task, 15% at home (heal and shop), 13% in fights, 10% dead and 7% in retreat.
+  - The second Spire is the stall point. In seed 2 one Spire fell at 14:24 and the other stood to 20:00. The pushing team walks to the far lane through the middle of the map and fights the other team there.
+  - The first Gate falls at 9:00 to 16:00. Then a team needs about 4 more minutes for both Spires.
+- Tried and reverted (40 seeds, seeds 1 to 40, `bot.mjs 40 normal 1`; baseline 8 of 40 in 11:00 to 16:00, mean 18:06, 17 stops at 20:00):
+  - Siege: in the end game the team gathers at the next building and then attacks it under its fire. Result: 8 of 40, mean 18:22, 20 stops. The gather condition (4 heroes within 22 tiles) was true for under 30 s a match.
+  - Push lane choice that avoids lanes with enemy heroes seen near the next building (cost 30 for each hero). Result: 11 of 40, mean 18:15, 20 stops.
+  - Siege and lane choice together: 12 of 40, mean 18:10, 21 stops.
+  - Escape spots outside building bodies (fixes a hero that stood 17 s against his own Gate). Result: hero stand-still 20 s -> 8 s, but 7 of 40, mean 18:14, 20 stops; on 10 seeds 1 of 10, mean 18:58, 6 stops. Reverted by the rule, because the length numbers are worse.
+  - 10 and 20 seed runs only, all no better than the noise: end game from 11:00, siege from 9:00, siege group of 2 or 3, no shop trips after 10:00, heal to 75%, the base bonus only with an edge, Spires only with an edge, a team that is behind holds its base, and buildings before last hits.
+  - Rules tests in a scratch copy of the game (not in the repo, for G3): creeps +150% building damage from 13:00 gave 3 of 10, mean 17:18. No backdoor cut and no regen gave 3 of 10, mean 17:45. The finish rules alone do not fix the length.
+- Checks (final tree, same as abfc1833):
+  - `node qa/hollow-crown/bot.mjs 10 normal 1`: exit 1, 5 of 7 pass. FAIL length 1 of 10 (lengths 16:26 20:00 16:02 19:21 20:00 19:48 17:06 19:29 15:08 20:00; mean 18:20). FAIL stuck (creep 43 s Kilnguard at 14.0, 74.0). PASS casts, buy order, Cindermaw fought 6 of 10, Mirefin 10 of 10, think time 0.037 ms.
+  - `node qa/hollow-crown/bot.mjs 40 normal 1`: 8 of 40 in the window, mean 18:06, 17 stops at 20:00, hero stand-still 20 s (Sela at 95.5, 12.0), creep 47 s.
+  - `node qa/hollow-crown/bot.mjs 10 series 1`: exit 1. FAIL Easy 6 of 10 and Hard 6 of 10 against Normal. FAIL last hits by 10:00 (Hard 10.9, Normal 10.1, Easy 11.4). PASS think time 0.048 ms. This fails on abfc1833 with no G4 change; in R1 it passed.
+  - `node qa/hollow-crown/bots.test.mjs`: 9/9. `node qa/hollow-crown/contracts.test.mjs`: 6 passed, 0 failed.
+  - Not run: `look.mjs` (I found no such file in `qa/hollow-crown/`) and browser checks (no game page change).
+- Before and after: no change (all changes reverted).
+- Reverts: siege, lane choice, escape outside building bodies, and the 10 other trials above.
+- Open issues:
+  - R2-CR-game-1 (blocker) stays open. Bot behavior changes alone do not move the mean length. Bot matches are equal teams of the same bot, so they stall. The match needs a finish rule that ends a stalled base: for example, Spires that lose armor from 13:00 like the Crownstone, or a shorter Spire stage. This is a G3 and lead decision.
+  - The escape fix is good for heroes (stand-still 20 s -> 8 s on 40 seeds). Apply it again after the length is fixed, when its effect on length can be measured apart.
+  - `bot.mjs 10 series 1` now fails on the baseline (Easy wins as much as Hard).
+  - Creeps stand still at (14.0, 74.0), (114.0, 54.0) and (110.9, 113.0) for 40 to 79 s (G1 and E7).
+
+## 2026-12-11 GFX-ground fix round R2
+- Date: 2026-12-11. Package: GFX-ground. Findings: R2-CR-game-6 (busy day ground, major), R2-CODE-6 (places palette fit, major, shared with G1), R2-CR-game-7 (bridge edges, minor).
+- Measurement first. New check `qa/hollow-crown/ground.e2e.mjs` uses the critic method: live match, seed 3, Low, 1280x720, day, 5 fixed lane spots on the Emberhold half. It reads the low-res frame and counts luma steps over 25 between neighbour pixels.
+- Cause, by object id on the frame (before): pines 7.6 to 11.2% of all steps, ground 4.7 to 7.7%, ground and prop edges 1.4 to 2.5%, units 0.4 to 1.6%. Half of the pine steps touch an outline. The ground grain alone was 2 to 5%; with no grain the ground was still 2 to 4% (lamp and tower pools, patch edges).
+- Changes:
+  - `game/content/models/props/pine.js`: the canopy has no noise paint. The two-green noise made 1 to 2 px specks on 1512 pines. The tier bands of the light still shade the canopy.
+  - `game/content/map/scene.js`: ferns, bushes and mushrooms on lane cells move out of the walk band, to 0.6 tiles past the lane edge on the same side. Props within 2 tiles of the river bank stay. The level data does not change, so nav and vision do not change.
+- Before and after (ground.e2e, steps over 25, per spot): causeway-west 17.8 -> 15.7%, causeway-south 24.7 -> 21.8%, crownscar-mid 23.8 -> 21.8%, crownscar-base 25.3 -> 23.2%, reedmarch-west 27.2 -> 24.2%. Mean 23.8 -> 21.3%. Mean step 11.8 to 17.8 -> 10.4 to 15.9.
+- look.mjs (same frames, generic bands): isolated px 10.64 -> 9.60% and 12.37 -> 10.87% (still FAIL, band 2.5), flat 6.1 -> 6.4% and 6.7 -> 7.2%, local contrast 0.372 -> 0.352 and 0.415 -> 0.367 (band 0.11 or more), largest region, dead blocks and hot px the same, palette 48 -> 47.
+- Checks:
+  - `ground.e2e.mjs` 2/2. Gate 25% a frame (stops a return). Target 12% printed: not met.
+  - `places.e2e.mjs` 9/10 -> 9/10. Same failing check (palette fit, the same 7 frames). Fit before -> after: old-causeway day 77.7 -> 77.8, crownfall dusk 87.4 -> 88.1, ashfern day 79.3 -> 79.9, kilnmoor day 69.3 -> 69.5, mood dawn 84.9 -> 84.9, day 82.3 -> 82.3, dusk 87.3 -> 87.8, mood night 91.0 -> 90.8. Ground grain dusk mean run 2.99 -> 3.00 px (limit 3). Silverrun foam 8.0 -> 8.0%.
+  - `map.test.mjs` 8/8. `render.e2e.mjs` 14/15 (speckle 5.3%, the same as before; GFX-units).
+- Reverts (each made a check worse):
+  - Calm lane grain (fewer flecks, no light step, no dark patches on lane cells): frame steps fell only 1.8 points, but the ground grain run at dusk went 2.99 -> 3.25 to 3.54 px (limit 3) and night runs doubled. Reverted.
+  - Fewer light flecks off the lane: 0.4 points less, longer runs. Reverted.
+  - Dark base on lane cells: no change in steps. Reverted.
+  - Pine noise at scale 1.4 in place of removal: smaller gain. Replaced by removal.
+  - Remove (not move) small props and boulders on lanes: the river foam at Silverrun went 8.0 -> 12.9% (limit 10) and the dusk grain run 3.02 px. Reverted to the move.
+- Open issues:
+  - R2-CR-game-6 target 12% not met (15.7 to 24.2%). What is left: pine tier bands and pine outlines (about 6 to 8%), lamp and tower light pools with dithered edges (GFX-light), the ground grain. The grain run rule (R1 CR-style 1, at most 3 px) and a calm lane conflict: every calmer lane grain broke that rule. Lead decision needed. A green between #4f8a48 and #86b641 (the lit grass step is 42 luma) would soften the grain, but the shared palette is at its 48-color limit (G1).
+  - Lamp posts stay on the road edges (they carry the lamp lights).
+  - R2-CODE-6 palette fit: still under 90% in the same 7 frames (G1 and GFX-ground).
+  - R2-CR-game-7 bridge magenta edges and flat water blobs: not started.
+  - places.e2e rewrites tracked PNGs under `log/shots/g1/`. Do not commit them by accident.
+- Shots: `log/shots/R2/GFX-ground/before/` and `after/` (5 PNG each, about 100 KB).

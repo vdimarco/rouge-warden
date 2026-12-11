@@ -1,0 +1,8 @@
+ok   all 47 game modules load with their exports
+ok   content ids follow the BIBLE roster
+ok   simContent() feeds createSimContext
+ok   rules, bots, fx and audio answer in the agreed shapes
+ok   screens: one per id, each with id and draw
+ok   the map file parses and validates
+
+6 passed, 0 failed

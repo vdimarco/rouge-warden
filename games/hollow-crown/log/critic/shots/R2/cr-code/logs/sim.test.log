@@ -1,0 +1,38 @@
+ok   generational ids reject stale ids
+ok   spawn and despawn take effect at tick end
+ok   hash queries equal brute force on 1000 random units
+     crossing at 300 ticks: worst overlap 0.13% of radius, stuck 0
+     at 600 ticks: 0 still moving, 22 more than 1.5 tiles from goal, worst 3.50 tiles, overlap 0.00%
+ok   120 units crossing: no overlap above 5% of radius, none stuck
+     converge: worst overlap 0.00% of radius, stuck 0, still ordered 0
+ok   120 units sent to one point: no overlap above 5%, none stuck
+ok   walls stop movers and they slide along them
+ok   the movement wall test (blockedI) matches ctx.blocked on a real E6 grid and on a stub
+ok   tracking projectiles hit a moving target
+ok   tracking projectiles miss a target that turns untargetable
+ok   free projectiles do not tunnel at 40 tiles/s
+ok   damage queue resolves in a fixed order (insertion order)
+ok   armor uses 15 / (15 + armor); arcane uses resist; true ignores both
+ok   an attack lands at 35% of the interval and repeats at the interval
+ok   status stacking follows each rule
+ok   status flags, periodic ticks, expiry, dispel and resistance
+     after 9000 ticks: hash 8cbeb4d0, 59 units, 271 kills, 167 casts, 450 commands
+ok   same seed and commands give the same stateHash after 9000 ticks
+     heap growth after warm-up: 24 KB
+ok   no heap growth over 1 MB after warm-up in a 9000-tick run
+     mean tick 0.981 ms, max 5.11 ms, projectiles at least 200
+ok   mean tick under 3 ms with 120 units, 10 heroes and 200 projectiles
+     160001 results bit-identical to core
+ok   trig.js scratch forms give the same bits as core sinT, cosT, atan2T and wrapAngle
+ok   event payloads are pooled records, valid in the listener, delivered once per tick
+     sampled under stepSim: 0 B per tick over 1000 ticks
+ok   a tick allocates under 1 KB (sampled under stepSim, crowd with spawns and 200 projectiles)
+     ticks 300 to 900: 222 B per tick (resolveDamage sim/combat.js:41 140, spawnAttackShot sim/projectile.js:84 26, stepPaths sim/context.js:147 17)
+ok   early in a fight a tick allocates under 256 B (fresh process, ticks 300 to 900 sampled under stepSim)
+     heap rise over 1000 ticks: 10.0 KB (windows tried 1, 130 units attacking at the end)
+ok   heap use rises under 64 KB over 1,000 ticks with no gc between readings (endless fight)
+ok   contract names: ctx.statuses, replay record and play (R0b CR-code 10)
+ok   getBase, abilityAt and rankAt read what setBase, setAbility and setRank wrote (R0b CR-code 11)
+ok   visionDiscs and seenCell match what stepVision painted (R0b CR-code 11)
+ok   index re-exports the contract names
+27/27 sim checks passed

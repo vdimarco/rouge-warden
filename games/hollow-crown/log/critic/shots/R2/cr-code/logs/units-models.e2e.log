@@ -1,0 +1,175 @@
+ok   check_anim.py units-2.json: /home/user/rouge-warden/games/hollow-crown/design/anim/units-2.json 7 units 29 clips OK
+ok   units-2.json units: kilnguard sporecaster geode-beetle lampmoth cairnback pebbling mirefin
+ok   every units-2 joint has offset and tip
+ok   sync.mjs copy of units-2.json matches the design table
+ok   loadPoseTables units-2: 0 errors
+ok   twelve unit recipes in RECIPES (kilnguard, sparkslinger, bellows-ram, barkling, sporecaster, geode-beetle, thornback, lampmoth, cairnback, pebbling, mirefin, cindermaw)
+ok   kilnguard: rig units-2#kilnguard found
+ok   kilnguard: kind creep (want creep)
+ok   kilnguard: validateRecipe ok (1956 triangles)
+ok   kilnguard: every joint has parts or is a pure pivot (pivots: root neck)
+ok   kilnguard: empowered variant (shield, emblem, crestA, crestB, crestC; 1980 triangles)
+ok   kilnguard: stepped light (#ffc870 r1.4 3 steps on windows)
+ok   sparkslinger: rig units#sparkslinger found
+ok   sparkslinger: kind creep (want creep)
+ok   sparkslinger: validateRecipe ok (1692 triangles)
+ok   sparkslinger: every joint has parts or is a pure pivot (pivots: root neck)
+ok   sparkslinger: empowered variant (cordL, emberL; 1808 triangles)
+ok   sparkslinger: stepped light (#ffb347 r1.5 3 steps on ember)
+ok   bellows-ram: rig units#bellows-ram found
+ok   bellows-ram: kind creep (want creep)
+ok   bellows-ram: validateRecipe ok (1704 triangles)
+ok   bellows-ram: every joint has parts or is a pure pivot (pivots: root spine smoke weapon)
+ok   bellows-ram: empowered variant (chimney, chimneyCap, chimneySoot, chimney2, chimney2Cap, chimney2Soot; 1788 triangles)
+ok   bellows-ram: stepped light (#ffb347 r2.5 4 steps on mouth)
+ok   barkling: rig units#barkling found
+ok   barkling: kind creep (want creep)
+ok   barkling: validateRecipe ok (1568 triangles)
+ok   barkling: every joint has parts or is a pure pivot (pivots: root neck)
+ok   barkling: empowered variant (crystal, crystalB; 1586 triangles)
+ok   barkling: stepped light (#5ff2e0 r1.2 3 steps on eyes)
+ok   sporecaster: rig units-2#sporecaster found
+ok   sporecaster: kind creep (want creep)
+ok   sporecaster: validateRecipe ok (1576 triangles)
+ok   sporecaster: every joint has parts or is a pure pivot (pivots: root neck)
+ok   sporecaster: empowered variant (capTop2, capTop2Spot, puff, puffSpeck2; 1786 triangles)
+ok   sporecaster: stepped light (#b07aff r1.5 3 steps on puff)
+ok   geode-beetle: rig units-2#geode-beetle found
+ok   geode-beetle: kind creep (want creep)
+ok   geode-beetle: validateRecipe ok (1222 triangles)
+ok   geode-beetle: every joint has parts or is a pure pivot (pivots: root neck)
+ok   geode-beetle: empowered variant (geodeB, geodeBSpikeA, geodeBSpikeB, geodeBSpikeC, geodeBSpikeD, geodeBSpikeE, geodeBSpikeF; 1350 triangles)
+ok   geode-beetle: stepped light (#39f6d6 r2.2 3 steps on geode)
+ok   thornback: rig units#thornback found
+ok   thornback: kind monster (want monster)
+ok   thornback: validateRecipe ok (2700 triangles)
+ok   thornback: every joint has parts or is a pure pivot (pivots: root neck)
+ok   lampmoth: rig units-2#lampmoth found
+ok   lampmoth: kind monster (want monster)
+ok   lampmoth: validateRecipe ok (2278 triangles)
+ok   lampmoth: every joint has parts or is a pure pivot (pivots: root neck)
+ok   lampmoth: stepped light (#ffd98a r1.5 3 steps on belly)
+ok   cairnback: rig units-2#cairnback found
+ok   cairnback: kind monster (want monster)
+ok   cairnback: validateRecipe ok (2212 triangles)
+ok   cairnback: every joint has parts or is a pure pivot (pivots: root neck)
+ok   pebbling: rig units-2#pebbling found
+ok   pebbling: kind creep (want creep)
+ok   pebbling: validateRecipe ok (1488 triangles)
+ok   pebbling: every joint has parts or is a pure pivot (pivots: root neck)
+ok   mirefin: rig units-2#mirefin found
+ok   mirefin: kind monster (want monster)
+ok   mirefin: validateRecipe ok (1868 triangles)
+ok   mirefin: every joint has parts or is a pure pivot (pivots: thighL thighR shinL shinR footL footR)
+ok   mirefin: stepped light (#ffd98a r1.5 3 steps on glow)
+ok   cindermaw: rig units#cindermaw found
+ok   cindermaw: kind boss (want boss)
+ok   cindermaw: validateRecipe ok (2600 triangles)
+ok   cindermaw: every joint has parts or is a pure pivot (pivots: root neck)
+ok   cindermaw: stepped light (#ff8a2a r4 4 steps on mane, #ff8a2a r1.5 3 steps on tail)
+ok   kilnguard: shield emblem is one broken ring (arc 300 deg, gap 60 deg, other emblem parts 0)
+ok   sporecaster: 10 cap spots, all lilac #c8b0ff
+ok   sporecaster: no halo parts; spore light #b07aff
+ok   cindermaw: one curved crown shard (shard sweep on shard)
+ok   kilnguard: 4 clips, 50 pose steps, largest joint gap 0.23 px (limit 1)
+ok   sparkslinger: 4 clips, 55 pose steps, largest joint gap 0.49 px (limit 1)
+ok   bellows-ram: 4 clips, 77 pose steps, largest joint gap 0.61 px (limit 1)
+ok   barkling: 4 clips, 51 pose steps, largest joint gap 0.36 px (limit 1)
+ok   sporecaster: 4 clips, 54 pose steps, largest joint gap 0.15 px (limit 1)
+ok   geode-beetle: 4 clips, 75 pose steps, largest joint gap 0.16 px (limit 1)
+ok   thornback: 5 clips, 55 pose steps, largest joint gap 0.00 px (limit 1)
+ok   lampmoth: 4 clips, 50 pose steps, largest joint gap 0.02 px (limit 1)
+ok   cairnback: 5 clips, 83 pose steps, largest joint gap 0.00 px (limit 1)
+ok   pebbling: 4 clips, 44 pose steps, largest joint gap 0.14 px (limit 1)
+ok   mirefin: 4 clips, 65 pose steps, largest joint gap 0.45 px (limit 1)
+ok   cindermaw: 7 clips, 103 pose steps, largest joint gap 0.00 px (limit 1)
+ok   kilnguard front: IoU 0.729 (pass 0.8), palette fit 97.8%, signature 0.149 (#f6a077 vs #c77158), outline 100% [sheet not locked: IoU and signature reported only]
+ok   kilnguard threeQuarter: IoU 0.751 (pass 0.8), palette fit 98.6%, signature 0.152 (#f6a077 vs #c77158), outline 100% [sheet not locked: IoU and signature reported only]
+ok   kilnguard side: IoU 0.792 (pass 0.8), palette fit 99.4%, signature 0.012 (#c77158 vs #c77158), outline 100% [sheet not locked: IoU and signature reported only]
+ok   kilnguard back: IoU 0.755 (pass 0.8), palette fit 98.1%, signature 0.006 (#c77158 vs #c77158), outline 100% [sheet not locked: IoU and signature reported only]
+ok   kilnguard: reference views measured (front threeQuarter side back)
+ok   kilnguard: game camera 13 px tall, 18 px wide (target 12 to 15), 1956 triangles
+ok   kilnguard empowered: game camera 13 px tall (target 12 to 15), 1980 triangles
+ok   kilnguard: heights over the clips idle 13-13, walk 12-12, attack 12-15 px (tallest at most 15, idle and attack at least 12)
+ok   kilnguard empowered: heights over the clips idle 13-13, walk 12-12, attack 12-15 px (tallest at most 15, idle and attack at least 12)
+ok   sparkslinger front: IoU 0.803 (pass 0.8), palette fit 97.6%, signature 0.012 (#8c4632 vs #8c4632), outline 100%
+ok   sparkslinger threeQuarter: IoU 0.805 (pass 0.8), palette fit 98.1%, signature 0.009 (#8c4632 vs #8c4632), outline 100%
+ok   sparkslinger side: IoU 0.812 (pass 0.8), palette fit 95.3%, signature 0.006 (#8c4632 vs #8c4632), outline 100%
+ok   sparkslinger back: IoU 0.811 (pass 0.8), palette fit 97.5%, signature 0.007 (#8c4632 vs #8c4632), outline 100%
+ok   sparkslinger: reference views measured (front threeQuarter side back)
+ok   sparkslinger: game camera 13 px tall, 8 px wide (target 12 to 15), 1692 triangles
+ok   sparkslinger empowered: game camera 13 px tall (target 12 to 15), 1808 triangles
+ok   sparkslinger: heights over the clips idle 13-13, walk 11-13, attack 12-15 px (tallest at most 15, idle and attack at least 12)
+ok   sparkslinger empowered: heights over the clips idle 13-13, walk 11-13, attack 12-15 px (tallest at most 15, idle and attack at least 12)
+ok   bellows-ram front: IoU 0.833 (pass 0.8), palette fit 95.3%, signature 0.028 (#913f30 vs #913f30), outline 100%
+ok   bellows-ram threeQuarter: IoU 0.836 (pass 0.8), palette fit 95.6%, signature 0.037 (#913f30 vs #913f30), outline 100%
+ok   bellows-ram side: IoU 0.832 (pass 0.8), palette fit 95.9%, signature 0.044 (#913f30 vs #913f30), outline 100%
+ok   bellows-ram back: IoU 0.859 (pass 0.8), palette fit 94.0%, signature 0.010 (#642426 vs #642426), outline 100%
+ok   bellows-ram: reference views measured (front threeQuarter side back)
+ok   bellows-ram: game camera 22 px tall, 14 px wide (target 18 to 26), 1704 triangles
+ok   bellows-ram empowered: game camera 22 px tall (target 18 to 26), 1788 triangles
+ok   barkling front: IoU 0.853 (pass 0.8), palette fit 96.0%, signature 0.009 (#42242f vs #42242f), outline 100%
+ok   barkling threeQuarter: IoU 0.861 (pass 0.8), palette fit 96.6%, signature 0.008 (#42242f vs #42242f), outline 100%
+ok   barkling side: IoU 0.814 (pass 0.8), palette fit 97.0%, signature 0.015 (#42242f vs #42242f), outline 100%
+ok   barkling back: IoU 0.824 (pass 0.8), palette fit 98.6%, signature 0.006 (#42242f vs #42242f), outline 100%
+ok   barkling: reference views measured (front threeQuarter side back)
+ok   barkling: game camera 13 px tall, 12 px wide (target 12 to 15), 1568 triangles
+ok   barkling empowered: game camera 13 px tall (target 12 to 15), 1586 triangles
+ok   barkling: heights over the clips idle 13-13, walk 12-12, attack 12-14 px (tallest at most 15, idle and attack at least 12)
+ok   barkling empowered: heights over the clips idle 13-13, walk 12-12, attack 12-14 px (tallest at most 15, idle and attack at least 12)
+ok   sporecaster front: IoU 0.737 (pass 0.8), palette fit 97.5%, signature 0.089 (#654394 vs #472f7b), outline 100% [sheet not locked: IoU and signature reported only]
+ok   sporecaster threeQuarter: IoU 0.726 (pass 0.8), palette fit 97.8%, signature 0.096 (#654394 vs #472f7b), outline 100% [sheet not locked: IoU and signature reported only]
+ok   sporecaster side: IoU 0.627 (pass 0.8), palette fit 98.4%, signature 0.096 (#654394 vs #472f7b), outline 100% [sheet not locked: IoU and signature reported only]
+ok   sporecaster back: IoU 0.751 (pass 0.8), palette fit 99.7%, signature 0.099 (#654394 vs #472f7b), outline 100% [sheet not locked: IoU and signature reported only]
+ok   sporecaster: reference views measured (front threeQuarter side back)
+ok   sporecaster: game camera 13 px tall, 12 px wide (target 12 to 15), 1576 triangles
+ok   sporecaster empowered: game camera 13 px tall (target 12 to 15), 1786 triangles
+ok   sporecaster: heights over the clips idle 13-13, walk 13-13, attack 12-14 px (tallest at most 15, idle and attack at least 12)
+ok   sporecaster empowered: heights over the clips idle 13-13, walk 13-13, attack 12-15 px (tallest at most 15, idle and attack at least 12)
+ok   geode-beetle front: IoU 0.804 (pass 0.8), palette fit 98.7%, signature 0.020 (#234059 vs #234059), outline 100%
+ok   geode-beetle threeQuarter: IoU 0.801 (pass 0.8), palette fit 99.2%, signature 0.022 (#234059 vs #234059), outline 100%
+ok   geode-beetle side: IoU 0.807 (pass 0.8), palette fit 99.2%, signature 0.022 (#234059 vs #234059), outline 100%
+ok   geode-beetle back: IoU 0.804 (pass 0.8), palette fit 99.1%, signature 0.022 (#234059 vs #234059), outline 100%
+ok   geode-beetle: reference views measured (front threeQuarter side back)
+ok   geode-beetle: game camera 22 px tall, 19 px wide (target 18 to 26), 1222 triangles
+ok   geode-beetle empowered: game camera 22 px tall (target 18 to 26), 1350 triangles
+ok   thornback front: IoU 0.802 (pass 0.8), palette fit 99.7%, signature 0.005 (#564049 vs #564049), outline 100%
+ok   thornback threeQuarter: IoU 0.812 (pass 0.8), palette fit 99.7%, signature 0.004 (#564049 vs #564049), outline 100%
+ok   thornback side: IoU 0.809 (pass 0.8), palette fit 100.0%, signature 0.004 (#564049 vs #564049), outline 100%
+ok   thornback back: IoU 0.825 (pass 0.8), palette fit 100.0%, signature 0.009 (#564049 vs #564049), outline 100%
+ok   thornback: reference views measured (front threeQuarter side back)
+ok   thornback: game camera 24 px tall, 15 px wide (target 18 to 26), 2700 triangles
+ok   lampmoth front: IoU 0.825 (pass 0.8), palette fit 99.6%, signature 0.072 (#5e5359 vs #746868), outline 100%
+ok   lampmoth threeQuarter: IoU 0.834 (pass 0.8), palette fit 99.2%, signature 0.009 (#5e5359 vs #5e5359), outline 100%
+ok   lampmoth side: IoU 0.808 (pass 0.8), palette fit 98.8%, signature 0.007 (#5e5359 vs #5e5359), outline 100%
+ok   lampmoth back: IoU 0.806 (pass 0.8), palette fit 99.6%, signature 0.066 (#5e5359 vs #746868), outline 100%
+ok   lampmoth: reference views measured (front threeQuarter side back)
+ok   lampmoth: game camera 20 px tall, 38 px wide (target 18 to 26), 2278 triangles
+ok   cairnback front: IoU 0.836 (pass 0.8), palette fit 97.5%, signature 0.009 (#7a776c vs #7a776c), outline 100%
+ok   cairnback threeQuarter: IoU 0.868 (pass 0.8), palette fit 98.4%, signature 0.007 (#7a776c vs #7a776c), outline 100%
+ok   cairnback side: IoU 0.823 (pass 0.8), palette fit 93.5%, signature 0.006 (#7a776c vs #7a776c), outline 100%
+ok   cairnback back: IoU 0.829 (pass 0.8), palette fit 93.9%, signature 0.010 (#7a776c vs #7a776c), outline 100%
+ok   cairnback: reference views measured (front threeQuarter side back)
+ok   cairnback: game camera 20 px tall, 18 px wide (target 18 to 26), 2212 triangles
+ok   pebbling front: IoU 0.809 (pass 0.8), palette fit 97.6%, signature 0.017 (#44434d vs #44434d), outline 100%
+ok   pebbling threeQuarter: IoU 0.844 (pass 0.8), palette fit 97.3%, signature 0.017 (#44434d vs #44434d), outline 100%
+ok   pebbling side: IoU 0.832 (pass 0.8), palette fit 97.4%, signature 0.015 (#44434d vs #44434d), outline 100%
+ok   pebbling back: IoU 0.844 (pass 0.8), palette fit 97.3%, signature 0.016 (#44434d vs #44434d), outline 100%
+ok   pebbling: reference views measured (front threeQuarter side back)
+ok   pebbling: game camera 12 px tall, 14 px wide (target 12 to 15), 1488 triangles
+ok   pebbling: heights over the clips idle 12-12, walk 12-12, attack 12-13 px (tallest at most 15, idle and attack at least 12)
+ok   mirefin front: IoU 0.808 (pass 0.8), palette fit 93.5%, signature 0.039 (#665558 vs #665558), outline 100%
+FAIL mirefin threeQuarter: IoU 0.790 (pass 0.8), palette fit 95.3%, signature 0.042 (#665558 vs #665558), outline 100%
+ok   mirefin side: IoU 0.830 (pass 0.8), palette fit 94.6%, signature 0.040 (#665558 vs #665558), outline 100%
+ok   mirefin back: IoU 0.849 (pass 0.8), palette fit 99.5%, signature 0.046 (#665558 vs #665558), outline 100%
+ok   mirefin: reference views measured (front threeQuarter side back)
+ok   mirefin: game camera 25 px tall, 20 px wide (target 18 to 26), 1868 triangles
+ok   cindermaw front: IoU 0.644 (pass 0.8), palette fit 99.5%, signature 0.179 (#82301d vs #be6b3c), outline 100% [sheet not locked: IoU and signature reported only]
+ok   cindermaw threeQuarter: IoU 0.578 (pass 0.8), palette fit 99.2%, signature 0.169 (#82301d vs #2a2838), outline 100% [sheet not locked: IoU and signature reported only]
+ok   cindermaw side: IoU 0.504 (pass 0.8), palette fit 100.0%, signature 0.022 (#2a2838 vs #2a2838), outline 100% [sheet not locked: IoU and signature reported only]
+ok   cindermaw back: IoU 0.616 (pass 0.8), palette fit 98.8%, signature 0.023 (#2a2838 vs #2a2838), outline 100% [sheet not locked: IoU and signature reported only]
+ok   cindermaw: reference views measured (front threeQuarter side back)
+ok   cindermaw: game camera 60 px long from the side (target 54 to 66), 49 px tall from the front, 2600 triangles
+ok   no page errors
+wrote games/hollow-crown/log/shots/g2b/
+1 failed

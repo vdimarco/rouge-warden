@@ -606,6 +606,53 @@ await check('bands on the real scene: bridge and ring show at most 10 shades eac
   }
 });
 
+// 10. Night in a live match (R2 CR-game 3). Match with bots, seed 3, Low, 1280x720. After 30 s the
+// clock is set to night (4:00) and the camera is put on 4 fixed spots on the Emberhold half (lane,
+// river and base; fog of war on), so the frames do not follow the bots. Per spot, on the world frame
+// (low res, 1-texel margin left out): the share of near black pixels (luma under 40) and of bright
+// ones (over 100, the lamp pools). Gate: the mean near black share is at most NIGHT_DARK_MAX and the
+// pools keep at least 1% bright pixels. The CR-game target is 55%, but the locked mood-4-night is 91%
+// near black, and a brighter night drops places.e2e palette fit under 90% (mossvault, mood-night):
+// the 55% target waits on a lead decision. Until then the gate stops the night from going back.
+const NIGHT_DARK_MAX = 75, NIGHT_DARK_TARGET = 55;
+await check('night in a live match: mean near black share at most 75% on 4 fixed spots (target 55%), lamp pools still bright', async () => {
+  const gp = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  gp.on('pageerror', (e) => errors.push('game: ' + e.message));
+  await gp.goto(SITE + '/hollow-crown/?test&quality=low&seed=3');
+  await gp.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+  await gp.evaluate(async () => { await window.__hc.ready; });
+  await gp.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3 }));
+  const rows = await gp.evaluate(() => {
+    const hc = window.__hc;
+    hc.step(900);
+    hc.command({ type: 'center', on: false });
+    hc.debug({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null });
+    hc.setMood('night'); hc.step(150);
+    const out = [];
+    for (const [x, z] of [[64, 64], [40, 88], [52, 76], [30, 98]]) {
+      hc.camera(x, z); hc.step(1); hc.render();
+      const st = hc.state(), f = hc.readLowRes(), d = f.data;
+      let n = 0, lo = 0, hi = 0;
+      for (let y = 1; y < f.h - 1; y++) for (let x2 = 1; x2 < f.w - 1; x2++) {
+        const i = (y * f.w + x2) * 4, l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        n++; if (l < 40) lo++; if (l > 100) hi++;
+      }
+      const md = st.mood;
+      out.push({ at: [x, z], t: Math.round(st.time), mood: typeof md === 'string' ? md : md && md.name, under40: 100 * lo / n, over100: 100 * hi / n });
+    }
+    return out;
+  });
+  await gp.close();
+  const mean = rows.reduce((a, r) => a + r.under40, 0) / rows.length;
+  for (const r of rows) console.log(`     ${r.at.join(',')} at ${r.t} s ${r.mood}: luma under 40 ${r.under40.toFixed(1)}%, over 100 ${r.over100.toFixed(1)}%`);
+  console.log(`     mean near black ${mean.toFixed(1)}% (gate ${NIGHT_DARK_MAX}, target ${NIGHT_DARK_TARGET}: ${mean <= NIGHT_DARK_TARGET ? 'met' : 'not met'})`);
+  for (const r of rows) {
+    assert.equal(r.mood, 'night', `${r.at} is night`);
+    assert.ok(r.over100 >= 1, `${r.at}: lamp pools ${r.over100.toFixed(1)}% over luma 100 (at least 1)`);
+  }
+  assert.ok(mean <= NIGHT_DARK_MAX, `mean near black ${mean.toFixed(1)}% (at most ${NIGHT_DARK_MAX})`);
+});
+
 await check('no page errors', async () => {
   assert.deepEqual(errors, []);
 });

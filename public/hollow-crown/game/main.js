@@ -52,6 +52,7 @@ const MAP_URL = new URL('./content/map/ardenmere.json', import.meta.url);
 export const TITLE_VIEW = { x: 64, z: 66, time: MOOD_TIMES.dusk };
 const SLOT_KEYS = ['Q', 'W', 'E', 'R'];
 const FACTIONS = ['emberhold', 'veilwood'];
+const FACTION_COLOR = ['#e8a15a', '#5ff2e0']; // ui/text.js FACTIONS colors, by team
 const TPS = 30;
 
 // Pose tables for the animated units (engine/anim). Resolves to the merged units, or null on failure
@@ -761,6 +762,7 @@ export function boot(canvas, opts = {}) {
     decals.length = 0;
     const vw = viewWorld();
     for (const d of selection.decals(vw, rangeOf)) decals.push(d);
+    drawExtra.self = playerMark(vw);
     for (const d of sink.decals) decals.push(d);
     overlaySrc.lights = view.lights; overlaySrc.world = vw;
     overlaySrc.rect[0] = r[0]; overlaySrc.rect[1] = r[1]; overlaySrc.rect[2] = r[2]; overlaySrc.rect[3] = r[3];
@@ -788,7 +790,28 @@ export function boot(canvas, opts = {}) {
     return 6;
   };
   const overlaySrc = { lights: null, world: null, rect: [0, 0, 0, 0], cell: CONFIG.hashCell };
-  const drawExtra = { decals, dt: 0, tick: 0, rect: null, lights: null };
+  const drawExtra = { decals, dt: 0, tick: 0, rect: null, lights: null, self: -1 };
+  // The player's own hero (CR-game R2 5): a stepped ring at its feet in the faction color (a faction
+  // ring inside a 1 px ink ring, so it reads on a busy ground and at night), and the view draws its
+  // bar in the self color. -> the hero's index in the view world (-1: no match, dead, or mark off).
+  // The index is kept between frames and checked against the sim id, so the search runs only on a change.
+  const MARK_COLOR = [hex(FACTION_COLOR[0]), hex(FACTION_COLOR[1])];
+  const markRing = { shape: 'ring', x: 0, z: 0, r: 0.78, color: null, alpha: 1 };
+  const markInk = { shape: 'ring', x: 0, z: 0, r: 0.92, color: hex('#0b0e24'), alpha: 1 };
+  let markIdx = -1;
+  function playerMark(vw) {
+    if (!st.match || !st.mirror || vw !== st.mirror || st.markOff) return -1;
+    const f = vw.f, id = st.match.player.id;
+    if (markIdx < 0 || markIdx >= vw.count || f.simId[markIdx] !== id) {
+      markIdx = -1;
+      for (let i = 0; i < vw.count; i++) if (f.simId[i] === id) { markIdx = i; break; }
+    }
+    if (markIdx < 0 || !f.alive[markIdx]) return -1;
+    markRing.x = markInk.x = f.x[markIdx]; markRing.z = markInk.z = f.z[markIdx];
+    markRing.color = MARK_COLOR[st.match.player.team] || MARK_COLOR[0];
+    decals.push(markInk, markRing);
+    return markIdx;
+  }
   const drawUIHook = () => drawUI(uiFrame);
 
   const loop = createLoop({

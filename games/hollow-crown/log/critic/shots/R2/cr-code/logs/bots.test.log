@@ -1,0 +1,10 @@
+ok - contract: DIFFICULTIES is an array and createBots a function
+ok - knobs: harder bots react faster, last-hit and aim better, get more gold
+ok - lane map: point at a distance projects back to it; progress runs from each base
+ok - skill points: the ultimate first when it can rank, then one point in each basic
+ok - shop: buys parts then the whole item, in BUILDS order
+ok - ability rules: each hero casts in a fight, aimed at the target or its lead point
+ok - headless match: bots give commands, heroes leave base, learn and shop; skip leaves a hero alone
+ok - determinism: the same seed gives the same match
+ok - mixed difficulties and think time under 1 ms a tick
+9/9 passed

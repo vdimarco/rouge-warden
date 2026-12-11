@@ -21,18 +21,23 @@ void main() {
   oCol = m;
 }`;
 
-// One Kawase step: four diagonal taps at half-texel distance (linear filtering).
+// One Kawase step: the texel and its four diagonal neighbours (weights 4, 1, 1, 1, 1), read with
+// texelFetch. The taps sit on texel centers, so linear filtering added nothing but float error: in
+// SwiftShader the interpolated vUv was off center by a little, the blur changed by 1/255 with the
+// camera's texel parity, the composite's 3-step halo strength flipped, and 3 halo pixels in the
+// lane-dusk pan changed with no lit change (R2 CR-code 4, shimmer.e2e). Exact reads follow the world grid.
 export const GLOW_KAWASE_FS = `
 in vec2 vUv;
 uniform sampler2D uSrc;
 out vec4 oCol;
 void main() {
-  vec2 px = 1.0 / vec2(textureSize(uSrc, 0));
-  vec4 c = texture(uSrc, vUv) * 4.0;
-  c += texture(uSrc, vUv + vec2(-1.0, -1.0) * px);
-  c += texture(uSrc, vUv + vec2(1.0, -1.0) * px);
-  c += texture(uSrc, vUv + vec2(-1.0, 1.0) * px);
-  c += texture(uSrc, vUv + vec2(1.0, 1.0) * px);
+  ivec2 h = ivec2(gl_FragCoord.xy);
+  ivec2 sz = textureSize(uSrc, 0) - 1;
+  vec4 c = texelFetch(uSrc, h, 0) * 4.0;
+  c += texelFetch(uSrc, clamp(h + ivec2(-1, -1), ivec2(0), sz), 0);
+  c += texelFetch(uSrc, clamp(h + ivec2(1, -1), ivec2(0), sz), 0);
+  c += texelFetch(uSrc, clamp(h + ivec2(-1, 1), ivec2(0), sz), 0);
+  c += texelFetch(uSrc, clamp(h + ivec2(1, 1), ivec2(0), sz), 0);
   oCol = c / 8.0;
 }`;
 

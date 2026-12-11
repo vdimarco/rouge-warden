@@ -696,6 +696,8 @@ export function createSceneView(renderer, opts = {}) {
     if (k.bar && !(f.dying && f.dying[i])) {
       const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10 });
       B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
+      // The player's own hero: the self color and 4 px wider than the allied hero bars (CR-game R2 5).
+      if (i === selfIdx) { B.team = 'self'; B.w = k.bar + 4; }
       bars.push(B);
     }
     units++;
@@ -705,6 +707,7 @@ export function createSceneView(renderer, opts = {}) {
   const lightCopy = (l) => ({ ...l, color: typeof l.color === 'string' ? hex(l.color) : l.color });
 
   const NO_EXTRA = {};
+  let selfIdx = -1; // world index of the player's hero this frame (extra.self), -1 for none
   let animHook = null; // (i, { name, clip, t, data }, x, z): clip events for fx and sound (GI)
   const fx = { particles: [particles], decals, bars, numbers: null };
   const view = {
@@ -802,7 +805,7 @@ export function createSceneView(renderer, opts = {}) {
     },
 
     // Fill the renderer for this frame. alpha: tick interpolation; dt: frame time (animation).
-    // extra: { decals, lights, numbers, dt, tick }.
+    // extra: { decals, lights, numbers, dt, tick, self }. self: world index of the player's hero (its bar is marked).
     draw(alpha, extra = NO_EXTRA) {
       const t0 = performance.now();
       dl.clear();
@@ -833,6 +836,7 @@ export function createSceneView(renderer, opts = {}) {
         lightsOut.push(c);
       }
       bars.length = 0;
+      selfIdx = extra.self ?? -1;
       units = 0; ul = 0; rigs = 0; drawAlpha = alpha; drawDt = dt;
       worldTick = extra.tick ?? (world && world.tick) ?? 0;
       if (world && drawFlags.units) {

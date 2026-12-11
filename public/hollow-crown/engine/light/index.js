@@ -47,11 +47,23 @@ function stablePixel(v) {
 // toward the mood ambient's hue by the hue weight, and is scaled by brightness. Both follow the key
 // intensity, so day (1.0) is untouched, dusk (0.75) leans a little and night (0.35) leans and sinks.
 // setSun({ grade: [w, k] }) overrides.
+// out[2]: brightness kept on explored fog of war. At night the ambient is already low, so the day
+// factor (0.5) turned explored ground into outline ink (R2 CR-game 3); night keeps more of it.
+// out[3]: how much of the sun shadow shows. Moon shadows at night keep NIGHT_SHADOW of their depth, so
+// the ground under the pines is not one ink color (R2 CR-game 3).
+// At night the hue weight is at least NIGHT_HUE: a raised moon key would otherwise cut the lean
+// (it follows the key) and turn the night ground green; the locked night places are navy.
+// sun.night (0..1) is the mood's night weight (setMood). setSun({ grade: [w, k, fog, shadow] }) overrides.
+export const FOG_SEEN = 0.5, FOG_SEEN_NIGHT = 0.35, NIGHT_SINK = 0.05, NIGHT_SHADOW = 0.4, NIGHT_HUE = 0.75;
 function moodGrade(sun, out) {
-  if (sun.grade) { out[0] = sun.grade[0]; out[1] = sun.grade[1]; return out; }
+  if (sun.grade) { out[0] = sun.grade[0]; out[1] = sun.grade[1]; out[2] = sun.grade[2] ?? FOG_SEEN; out[3] = sun.grade[3] ?? 1; return out; }
   const k = sun.intensity;
   out[0] = Math.min(0.45, Math.max(0, (1 - k) * 0.6));
-  out[1] = 1 - 0.2 * Math.min(1, Math.max(0, (0.75 - k) / 0.4));
+  out[1] = 1 - NIGHT_SINK * Math.min(1, Math.max(0, (0.75 - k) / 0.4));
+  const night = Math.min(1, Math.max(0, sun.night || 0));
+  out[2] = FOG_SEEN + FOG_SEEN_NIGHT * night;
+  out[3] = 1 - (1 - NIGHT_SHADOW) * night;
+  out[0] = Math.max(out[0], NIGHT_HUE * night);
   return out;
 }
 
@@ -64,7 +76,7 @@ export function createLighting(gl, renderer, opts = {}) {
   const debug = { shadows: true, lights: true, fog: true, clouds: true, stressLights: 0 };
   let torchesOn = true;
   const stress = [];
-  const sun = { dir: [0.45, 0.77, 0.45], color: [1, 1, 1], intensity: 1, sky: [0.6, 0.7, 0.9], ground: [0.4, 0.45, 0.3], shadowTint: [0.2, 0.25, 0.43], haze: [0.8, 0.88, 0.94], clouds: 0, hazeAmount: 0.12, grade: null };
+  const sun = { dir: [0.45, 0.77, 0.45], color: [1, 1, 1], intensity: 1, sky: [0.6, 0.7, 0.9], ground: [0.4, 0.45, 0.3], shadowTint: [0.2, 0.25, 0.43], haze: [0.8, 0.88, 0.94], clouds: 0, hazeAmount: 0.12, grade: null, night: 0 };
   let lights = [];
   const evals = [], active = [];
   let time = 0;
@@ -76,7 +88,7 @@ export function createLighting(gl, renderer, opts = {}) {
     sky: new Float32Array(3), ground: new Float32Array(3), shadowTint: new Float32Array(3), haze: new Float32Array(3),
     viewDir: new Float32Array(3), ink: new Float32Array(INK), ambient: 0.6, pool: 1.3, hazeAmount: 0.12,
     shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0.2, fogOn: 0, lightsOn: 1,
-    lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1],
+    lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1, 0.5, 1],
   };
 
   function init() {
@@ -153,10 +165,11 @@ export function createLighting(gl, renderer, opts = {}) {
       if (s.clouds !== undefined) sun.clouds = s.clouds;
       if (s.hazeAmount !== undefined) sun.hazeAmount = s.hazeAmount;
       if (s.grade !== undefined) sun.grade = s.grade;
+      if (s.night !== undefined) sun.night = s.night;
     },
     setMood(m) {
       if (m.torchesOn !== undefined) torchesOn = !!m.torchesOn;
-      L.setSun({ dir: m.sunDir, color: m.keyColor, intensity: m.keyIntensity, sky: m.sky, ground: m.ground, shadowTint: m.shadowTint, haze: m.haze, clouds: m.cloudShadow, hazeAmount: m.isNight ? 0.03 : 0.04 });
+      L.setSun({ dir: m.sunDir, color: m.keyColor, intensity: m.keyIntensity, sky: m.sky, ground: m.ground, shadowTint: m.shadowTint, haze: m.haze, clouds: m.cloudShadow, hazeAmount: m.isNight ? 0.03 : 0.04, night: m.weights ? m.weights.night || 0 : m.isNight ? 1 : 0 });
     },
     setLights(list) { lights = list || []; },
     setTime(t) { time = t; },

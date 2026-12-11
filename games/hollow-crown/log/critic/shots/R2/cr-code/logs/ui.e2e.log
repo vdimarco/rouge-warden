@@ -1,0 +1,36 @@
+     word k=2: 57 glyphs, 13068 px, 0 wrong, 0 off-palette, 1 draw
+     word k=2 outlined: 57 glyphs, 13068 px, 0 wrong, 0 off-palette, 1 draw
+     word k=3: 57 glyphs, 29403 px, 0 wrong, 0 off-palette, 1 draw
+     word k=3 outlined: 57 glyphs, 29403 px, 0 wrong, 0 off-palette, 1 draw
+     num k=2: 19 glyphs, 2464 px, 0 wrong, 0 off-palette, 1 draw
+     num k=2 outlined: 19 glyphs, 2464 px, 0 wrong, 0 off-palette, 1 draw
+     num k=3: 19 glyphs, 5544 px, 0 wrong, 0 off-palette, 1 draw
+     num k=3 outlined: 19 glyphs, 5544 px, 0 wrong, 0 off-palette, 1 draw
+     title k=2: 57 glyphs, 24076 px, 0 wrong, 0 off-palette, 1 draw
+     title k=2 outlined: 57 glyphs, 24076 px, 0 wrong, 0 off-palette, 1 draw
+     title k=2 bevel: 57 glyphs, 46988 px, 0 wrong, 0 off-palette, 1 draw
+     title k=3: 57 glyphs, 54171 px, 0 wrong, 0 off-palette, 1 draw
+     title k=3 outlined: 57 glyphs, 54171 px, 0 wrong, 0 off-palette, 1 draw
+     title k=3 bevel: 57 glyphs, 105723 px, 0 wrong, 0 off-palette, 1 draw
+ok   fonts render 5x7, 3x5 and 7x11 glyphs pixel-exact (scales 2 and 3, plain and outlined)
+     widgets: 1 draw call(s), 37 quads; 17 sweeps: 1 draw call(s)
+     shaded px by step: 0 30 78 114 144 174 222 258 288 318 366 402 432 462 510 546 576
+     frame: {"left":["#0b0e24","#979779","#979779","#0b0e24","#192737"],"top":["#0b0e24","#979779","#979779","#0b0e24","#192737"],"bottom":["#0b0e24","#979779","#979779","#0b0e24","#192737"],"corner":["#979779","#3a2a20","#3a2a20","#979779","#192737"]}
+ok   panel, button, bar and cooldown sweep in at most 2 draw calls; 16 clockwise steps; frame edges
+     full screen: 19 colors, 3 not in the palette (#ff4b4b x1305, #5fd85f x1287, #4a8aff x621)
+     panel fill #192737 (OKLab 0.024 from #182441), border #979779 #979779 (0.051 from #a58575); title stem 18/18 px, cap 66 px, stem/cap 0.27
+ok   title style: palette-only UI colors, 48 colors or fewer, panel and title close to title.webp
+ok   keyboard focus moves with arrows; Enter and Space activate; mouse click focuses
+     before ink 15840 hash 3661292472; after ink 15840 hash 3661292472; gl error 0; rebuild calls 0
+ok   context lose and restore: the UI draws the same frame without a manual rebuild
+     desktop: k=3 dpr=1 ui=426x240 safe={"x":0,"y":0,"w":426,"h":240} (page safe-area insets {"top":0,"right":0,"bottom":0,"left":0})
+ok   layout 1280x720: widgets inside the safe area, touch buttons at least 44 css px
+     portrait-phone: k=4 dpr=2 ui=195x422 safe={"x":0,"y":24,"w":195,"h":381} (page safe-area insets {"top":0,"right":0,"bottom":0,"left":0})
+     touch: 16 controls, smallest 44 css px; drawn smallest 44.0 css px
+ok   layout 390x844: widgets inside the safe area, touch buttons at least 44 css px
+     landscape-phone: k=4 dpr=2 ui=422x195 safe={"x":24,"y":0,"w":374,"h":184} (page safe-area insets {"top":0,"right":0,"bottom":0,"left":0})
+     touch: 16 controls, smallest 44 css px; drawn smallest 44.0 css px
+ok   layout 844x390: widgets inside the safe area, touch buttons at least 44 css px
+ok   no console errors
+
+9/9 passed

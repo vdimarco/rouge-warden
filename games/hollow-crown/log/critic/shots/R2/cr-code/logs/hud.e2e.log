@@ -1,0 +1,63 @@
+ok   1280x720: mouse HUD has every BIBLE 13 element
+     40 elements, 60 widgets
+ok   1280x720: every widget inside the safe area
+     safe 0,0 426x240 UI px
+ok   1280x720: widgets inside their blocks; no blocks or touch controls overlap
+     8 boxes
+ok   1280x720: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   1280x720: text only from the pixel fonts
+     4 pixel-font labels, 42 colors all in the palette, elements canvas,script
+ok   1280x720: portrait, heads and ability icons drawn at one UI px per art px, no checker fill
+     14 icons, most common run 3 px each, worst checker 14.3% (hud:ability:E:icon)
+ok   1280x720: no page errors
+ok   390x844: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   390x844: every widget inside the safe area
+     safe 0,0 195x422 UI px
+ok   390x844: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   390x844: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   390x844 with insets 47,0,34,0: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   390x844 with insets 47,0,34,0: every widget inside the safe area
+     safe 0,24 195x381 UI px
+ok   390x844 with insets 47,0,34,0: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   390x844 with insets 47,0,34,0: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   390x844: text only from the pixel fonts
+     4 pixel-font labels, 42 colors all in the palette, elements canvas,script
+ok   390x844: no page errors
+ok   844x390: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   844x390: every widget inside the safe area
+     safe 0,0 422x195 UI px
+ok   844x390: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   844x390: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   844x390 with insets 0,47,21,47: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   844x390 with insets 0,47,21,47: every widget inside the safe area
+     safe 24,0 374x184 UI px
+ok   844x390 with insets 0,47,21,47: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   844x390 with insets 0,47,21,47: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   844x390: text only from the pixel fonts
+     4 pixel-font labels, 42 colors all in the palette, elements canvas,script
+ok   844x390: no page errors
+ok   live match 1280x720: HUD inside the safe area, blocks apart, touch controls at least 44 css px
+     13 blocks, 46 widgets, layout desktop
+ok   live match 390x844: HUD inside the safe area, blocks apart, touch controls at least 44 css px
+     26 blocks, 50 widgets, layout portrait-phone
+ok   live match 390x844: enemy heads in the top bar
+     enemy heads y 72 to 104 css (top bar bottom 156, screen 844)
+ok   live match 844x390: HUD inside the safe area, blocks apart, touch controls at least 44 css px
+     26 blocks, 50 widgets, layout landscape-phone
+ok   live match 844x390: item slots in the right margin, clear of the middle
+     item block x 692 to 836 css, y 144 to 238 css
+
+32 passed, 0 failed

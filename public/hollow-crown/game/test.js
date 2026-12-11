@@ -49,6 +49,8 @@ export function installTestHooks(app) {
     setMood: (name) => app.setMood(name),
     setQuality(name) { app.setQuality(name); return renderer.quality; },
     setZoom(i) { camera.setZoom(i); return camera.zoom; },
+    // The player's hero mark (ring and self bar) on or off, for before/after reads. -> on
+    mark(on = true) { app.st.markOff = !on; return !app.st.markOff; },
     // Start a match straight away (no menus). -> { side, hero, picks, player }
     async start(o = {}) {
       await hc.ready;

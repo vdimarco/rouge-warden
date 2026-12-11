@@ -157,6 +157,33 @@ function fleckStep(base, fx, fz, seed) {
   if (base === 1) return r < 0.4 ? null : r < 0.72 ? 0 : 2;
   return r < 0.42 ? null : r < 0.88 ? 1 : 2;
 }
+// Small props that are the size of a unit (BIBLE: a creep is about 0.6 to 1 tile). On lane cells they read
+// like units or debris (R2-CR-game-6), so the scene moves them out of the walk band: to 0.6 tiles past the
+// lane edge, on the same side. Bank props near the river stay (they cover the foam edge). The level keeps
+// the props where they are (nav and vision do not change).
+const LANE_CLEAR = new Set(['fern', 'bush', 'mushrooms']);
+function outOfLane(level, x, z) {
+  if (polyDist(level.river || RIVER_PTS, x, z) < RIVER_HALF + 2) return null;
+  for (const ln of level.lanes || []) {
+    const half = (ln.width || 7) / 2, q = polyNearest(ln.points, x, z), d = Math.hypot(x - q[0], z - q[1]);
+    if (d > half) continue;
+    let nx = x - q[0], nz = z - q[1];
+    if (d < 1e-3) { nx = -q[3]; nz = q[2]; } else { nx /= d; nz /= d; }
+    return [q[0] + nx * (half + 0.6), q[1] + nz * (half + 0.6)];
+  }
+  return null;
+}
+// Nearest point on a polyline: [x, z, dirx, dirz] (dir: unit direction of that segment).
+function polyNearest(pts, x, z) {
+  let best = Infinity, out = null;
+  for (let i = 1; i < pts.length; i++) {
+    const ax = pts[i - 1][0], az = pts[i - 1][1], bx = pts[i][0] - ax, bz = pts[i][1] - az, L = Math.hypot(bx, bz) || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz)));
+    const px = ax + bx * t, pz = az + bz * t, d = Math.hypot(x - px, z - pz);
+    if (d < best) { best = d; out = [px, pz, bx / L, bz / L]; }
+  }
+  return out;
+}
 
 // Height on the cell's two triangles (the builder fans from (x0, z1)): u, v in 0..1 along x and z.
 function cellHeight(C, k, u, v) {
@@ -271,8 +298,9 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
       g = { recipe: p.recipe, mesh: built ? built.mesh : null, scale: built ? built.displayScale : 1, objectId: PROP_ID0 + (nextId++ % PROP_IDS), instances: [] };
       groups.set(p.recipe, g);
     }
-    const y = p.recipe === 'crown-ring' ? 0 : heightAt(p.at[0], p.at[1]);
-    g.instances.push({ at: p.at, h: (r.displayHeight || 1) * (p.scale || 1), xform: placeMatrix(p.at[0], y, p.at[1], p.yaw || 0, (p.scale || 1) * g.scale) });
+    const at = (LANE_CLEAR.has(p.recipe) && outOfLane(level, p.at[0], p.at[1])) || p.at;
+    const y = p.recipe === 'crown-ring' ? 0 : heightAt(at[0], at[1]);
+    g.instances.push({ at, h: (r.displayHeight || 1) * (p.scale || 1), xform: placeMatrix(at[0], y, at[1], p.yaw || 0, (p.scale || 1) * g.scale) });
   }
 
   const lights = (level.lights || []).map((l, k) => {

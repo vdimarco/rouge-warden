@@ -24,10 +24,15 @@ export const MOODS = {
 // R1 fix (CR-style 6), for every place, before the place's own tweaks: dawn brighter and warmer
 // (mood-1-dawn: mean L 0.42, warm 12%), night ambient and key at about 60% of dusk (mood-4-night L
 // is 0.62 of dusk), dusk violet sky and ground bounce (mood-3-dusk: violet 54%).
+// R2 GFX-light (CR-game 3): night was 86 to 93% near black (luma under 40) in a live match. The
+// night moon key (0.45 -> 0.9 of the table), sky, ground bounce and shadow tint are raised, so the
+// lane, the banks and the pines read in blue moonlight. This is the largest lift that keeps the
+// palette fit of every locked night place at 90% or more (places.e2e): the locked mood-4-night is
+// itself 91% near black, so the CR-game target of 55% needs a lead decision on the night look.
 export const ALL = {
   dawn: { keyScale: 1.35, sky: '#a89ac8', ground: '#7a5a52' },
   dusk: { sky: '#7a58b0', ground: '#4a2e52' },
-  night: { keyScale: 0.45, sky: '#0b1028', ground: '#080a12' },
+  night: { keyScale: 0.9, sky: '#2a3a68', ground: '#1a2134', shadowTint: '#161c36' },
 };
 
 const KEYS = ['sky', 'ground', 'shadowTint', 'haze'];

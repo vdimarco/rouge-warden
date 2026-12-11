@@ -1,0 +1,11 @@
+ok   no audio before a gesture
+     bake 20 patches: 59.8 ms
+ok   bakeAll of 20 test patches takes under 300 ms
+ok   a click unlocks: the context runs
+     rms 0.3800 0.5203 0.1038; hits accepted 7/30; peak voices 32; longtasks 0; max frame gap 22.3 ms over 129 frames; audio clock ran 2.12 s
+ok   sounds and music reach the buses; limits hold; no long main-thread tasks
+     ambience rms before 0.0000, after 0.1433
+ok   ambience beds play on the ambience bus after setMix
+ok   hidden tab suspends the context; shown tab resumes it
+ok   no page errors
+7/7 audio browser checks passed (bake 59.8 ms). Listening was not checked: it needs a person.

@@ -60,7 +60,7 @@ uniform highp sampler2DShadow uShadow;
 uniform mat4 uInvViewProj;
 uniform mat4 uShadowMat;
 uniform vec3 uSunDir, uKeyColor, uSky, uGround, uShadowTint, uHaze, uViewDir, uInk;
-uniform vec2 uGrade;
+uniform vec4 uGrade;
 uniform float uKeyI, uAmbK, uPoolK, uHazeAmt, uShadowOn, uShadowTexel, uShadowSize, uShadowDither, uFogOn, uLightsOn;
 uniform vec2 uLow, uFogScale;
 uniform ivec2 uOrigin;
@@ -114,7 +114,7 @@ void main() {
 
   // Sun through the ramp.
   float nl = max(dot(n, uSunDir), 0.0);
-  float sh = uShadowOn > 0.5 && nl > 0.0 ? sunShadow(wp, n, q) : 1.0;
+  float sh = uShadowOn > 0.5 && nl > 0.0 ? 1.0 - (1.0 - sunShadow(wp, n, q)) * uGrade.w : 1.0;
   float cl = cloudMask(wp.xz);
   float u = clamp(nl * sh * cl * 0.78 + (n.y * 0.5 + 0.5) * 0.22, 0.0, 1.0);
   vec4 rp = texelFetch(uRamp, ivec2(int(u * 255.0 + 0.5), mat), 0);
@@ -224,7 +224,7 @@ void main() {
     float t = 0.5 + (bayer4(q) - 0.5) * 0.12;
     if (f.r < t) {
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      if (f.g >= t) c = mix(vec3(l), c, 0.35) * 0.5 + uShadowTint * 0.12;
+      if (f.g >= t) c = mix(vec3(l), c, 0.35) * uGrade.z + uShadowTint * 0.12;
       else c = uInk + c * 0.06;
       oGlow = vec4(0.0);
       share = 0.0;
@@ -270,7 +270,7 @@ export function createLightPass(gl, opts = {}) {
       gl.uniform3fv(U.uSunDir, u.sunDir); gl.uniform3fv(U.uKeyColor, u.keyColor); gl.uniform1f(U.uKeyI, u.keyIntensity);
       gl.uniform3fv(U.uSky, u.sky); gl.uniform3fv(U.uGround, u.ground); gl.uniform3fv(U.uShadowTint, u.shadowTint);
       gl.uniform3fv(U.uHaze, u.haze); gl.uniform3fv(U.uViewDir, u.viewDir); gl.uniform3fv(U.uInk, u.ink);
-      gl.uniform2f(U.uGrade, u.grade[0], u.grade[1]);
+      gl.uniform4f(U.uGrade, u.grade[0], u.grade[1], u.grade[2], u.grade[3]);
       gl.uniform1f(U.uAmbK, u.ambient); gl.uniform1f(U.uPoolK, u.pool); gl.uniform1f(U.uHazeAmt, u.hazeAmount);
       gl.uniform1f(U.uShadowOn, u.shadowOn); gl.uniform1f(U.uShadowTexel, u.shadowTexel); gl.uniform1f(U.uShadowSize, u.shadowSize);
       gl.uniform1f(U.uShadowDither, u.shadowDither); gl.uniform1f(U.uFogOn, u.fogOn); gl.uniform1f(U.uLightsOn, u.lightsOn);
