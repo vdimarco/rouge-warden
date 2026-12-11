@@ -54,7 +54,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const bb = { danger: 0, needHome: 0, fightValue: 0, target: -1, objective: 0.4 };
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
-    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
+    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, pushFree: false, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
     lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
@@ -137,14 +137,15 @@ export function createHeroBot(env, rec, slotIndex) {
     P[0] = x + Math.cos(best * Math.PI / 8) * br; P[1] = z + Math.sin(best * Math.PI / 8) * br;
     return P;
   }
-  // The nearest living camp monster or enemy creep touching hero i (within the two radii + 0.8), or -1.
+  // The nearest living camp monster, enemy creep or enemy hero touching hero i (within the two radii + 0.8),
+  // or -1. Normal 7: Gorrum stood 6 s chasing a creep behind two enemy heroes.
   const BLK = [];
   function blocker(i) {
     const n = ctx.ensureHash().queryCircle(f.x[i], f.z[i], 4, MASK.UNIT, BLK);
     let best = -1, bd = Infinity;
     for (let k = 0; k < n; k++) {
       const j = BLK[k];
-      if (j === i || f.dead[j] || f.team[j] === team || !(f.mask[j] & (MASK.NEUTRAL | MASK.CREEP))) continue;
+      if (j === i || f.dead[j] || f.team[j] === team || !(f.mask[j] & (MASK.NEUTRAL | MASK.CREEP | MASK.HERO))) continue;
       const d = len(f.x[j] - f.x[i], f.z[j] - f.z[i]) - f.radius[i] - f.radius[j];
       if (d < 0.8 && d < bd) { bd = d; best = j; }
     }
@@ -267,14 +268,15 @@ export function createHeroBot(env, rec, slotIndex) {
     // the sim chases in a straight line, so a chase into a wall stalls: walk there on a path instead
     if (tick < bot.unstick && f.order[i] === MOVE_ORDER) return;
     // standing still for a second while ordered to move: step to open ground first
-    if (f.moveMode[i] !== 0 && f.mvKind[i] === 0 && f.castPhase[i] === 0) {
-      if (tick - bot.watchT >= 30) {
-        const moved = len(f.x[i] - bot.watchX, f.z[i] - bot.watchZ);
-        bot.stall = moved < 0.3 ? bot.stall + 1 : 0;
-        bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
-      }
-    } else { bot.stall = 0; bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i]; }
-    // P3F fix: a hero held in place by a camp monster or an enemy creep pressed against it (sim body
+    // P3F fix: sampled once a second, as bot.mjs measures it. Resetting on any think without a move
+    // order missed a hero that flipped attack, move and attack-move every think (normal 7, 6 s).
+    if (tick - bot.watchT >= 30) {
+      const wants = f.moveMode[i] !== 0 && f.mvKind[i] === 0 && f.castPhase[i] === 0;
+      const moved = len(f.x[i] - bot.watchX, f.z[i] - bot.watchZ);
+      bot.stall = wants && moved < 0.3 ? bot.stall + 1 : 0;
+      bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
+    }
+    // P3F fix: a hero held in place by a camp monster, an enemy creep or hero pressed against it (sim body
     // blocking; bot.mjs hard 15 had Sela pinned 31 s at a Thornback camp) hits that unit until it is
     // gone, for up to 2.5 s, before it walks on. Terrain escapes below cannot see units.
     if (bot.clearId >= 0) {
@@ -514,7 +516,10 @@ export function createHeroBot(env, rec, slotIndex) {
     }
     // pad 2.5, not 0.5: an attack-move chases the nearest creep, which can step the hero into tower
     // range; then the next think walks it out, and the hero turned on the spot (hard seed 27, 17 s)
-    if (push && ec.n && towerThreat(f.x[i], f.z[i], 2.5) < 0) {
+    // P3F fix: a 1-tile band on the pad's edge. A hero held out walks in again only past 3.5 tiles; at
+    // one edge the two orders flipped every think and the hero stood 16 s (hard 6, Mirrow).
+    bot.pushFree = push && ec.n > 0 && towerThreat(f.x[i], f.z[i], bot.pushFree ? 2.5 : 3.5) < 0;
+    if (bot.pushFree) {
       // A skilled pusher hits the weakest creep in reach (more last hits); else the sim picks the nearest.
       if (!XP.oldLH && env.rng.float() < knobs.lastHit) {
         const j = weakestCreep(i);

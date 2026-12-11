@@ -4,7 +4,8 @@
 //   winner, length, kills, structures lost, mean tick ms, bot think ms a tick, stuck units. Then the
 //   checks: at least 8 of 10 end between 7:00 and 10:00 and none later (D3, P3F); no unit stuck over 5 s;
 //   every hero casts every ability at least once a match on average; bots buy in BIBLE order; Cindermaw
-//   is killed in at least 4 of 10 (P3F); bots recall at least once per hero a match; mean level at least
+//   is killed in at least 4 of 10 (P3F); a core build of 4.5 of 5 items on average by 8:00, 70% of heroes
+//   done (P3F fix, D3; both info only on Easy); bots recall at least once per hero a match; mean level at least
 //   5 at 6:00 and 8 at 10:00, final at least 10.5 (P3F); bot think time under 1 ms a tick on average.
 //   Also (critic R1): Mirefin is killed in at least half the matches. Info: boss attempts and kill time,
 //   telegraph circles left in time. Exit code 1 if a check fails.
@@ -306,11 +307,14 @@ async function main() {
   check('bots buy in BIBLE order', bad.length === 0, bad.length ? bad.slice(0, 5).join('; ') : `no item out of order; ${done.toFixed(1)} of 5 build items done on average at the end`);
   // D3 (P3F fix): a full core build by about 8:00. Mean at least 4.5 of 5, and at least 70% of heroes done.
   const d8 = res.flatMap((r) => r.order.map((o) => o.done8)), full8 = d8.filter((n) => n >= 5).length;
-  check('core build by 8:00: at least 4.5 of 5 items on average and 70% of heroes done', mean(d8) >= 4.5 && full8 >= d8.length * 0.7,
+  // Easy: the build and the boss gates are info only. Easy bots get 20% less gold and never start the
+  // boss (content/knobs.js goldPct and boss); the D3 targets are for Normal (and Hard).
+  const gate = (name, ok, detail) => (mode === 'easy' ? console.log(`info (easy, not gated): ${name}: ${detail}`) : check(name, ok, detail));
+  gate('core build by 8:00: at least 4.5 of 5 items on average and 70% of heroes done', mean(d8) >= 4.5 && full8 >= d8.length * 0.7,
     `${mean(d8).toFixed(2)} of 5; full build ${full8} of ${d8.length} heroes; gold in hand at 8:00 ${mean(res.filter((r) => r.gold8 >= 0).map((r) => r.gold8)).toFixed(0)}`);
   // M-BOSS (P3F): the check is "killed", not "fought".
   const boss = res.filter((r) => r.bossKills > 0).length, ttk = res.flatMap((r) => r.bossKillSecs);
-  check('Cindermaw is killed in at least 4 of 10 matches', boss * 10 >= matches * 4,
+  gate('Cindermaw is killed in at least 4 of 10 matches', boss * 10 >= matches * 4,
     `${boss} of ${matches} (${res.reduce((a, r) => a + r.bossKills, 0)} kills, fought in ${res.filter((r) => r.bossFought).length}, ${mean(res.map((r) => r.bossTries)).toFixed(1)} attempts a match; ` +
     `kill time from the first hit ${ttk.length ? `${mean(ttk).toFixed(1)} s (${Math.min(...ttk).toFixed(0)} to ${Math.max(...ttk).toFixed(0)} s)` : '-'})`);
   const gk = res.filter((r) => r.guardianKills > 0).length;

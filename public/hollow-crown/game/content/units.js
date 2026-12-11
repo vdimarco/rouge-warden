@@ -63,7 +63,8 @@ export const UNITS = {
     // R1 CR-game 2: HP 4500 -> 3200 and armor 12 -> 8 (BIBLE 6.2 numbers, pending the lead's BIBLE edit).
     // P3F: HP 3200 -> 2600 and Maul every 2.6 s (was 2.0) for the 10-minute match: heroes meet it at 4:20 to
     // 7:00 at levels 7 to 9, and teams quit hurt at 45 to 70% boss health in bot runs.
-    stats: { hpMax: 2600, damage: 120, atkInterval: 2.6, armor: 8, mres: 0.25, range: 2.5, speed: 3.5, vision: 6 }, bounty: { gold: 0, xp: 0 } }),
+    // P3F fix (critic R3): 2600 -> 2200 so Normal kills it clearly above the gate and Hard at least as often.
+    stats: { hpMax: 2200, damage: 120, atkInterval: 2.6, armor: 8, mres: 0.25, range: 2.5, speed: 3.5, vision: 6 }, bounty: { gold: 0, xp: 0 } }),
 };
 
 // The creep ids each team's lanes send (team 0 is the Emberhold, team 1 the Veilwood).

@@ -475,7 +475,8 @@ export function createBots(ctx, content, opts = {}) {
         if (d > 35) seenFar++; else if (d < 16) seenNear++;
       }
       // P3F (10-minute match): a looser start, as the window for the boss is 4:20 to about 7:00.
-      const safe = seenNear === 0 && (enemyDead >= 1 || seenFar + enemyDead >= 2);
+      // P3F fix (critic R3): one enemy seen far is enough (was two); the gate sat at 4 of 10 on Normal.
+      const safe = seenNear === 0 && (enemyDead >= 1 || seenFar >= 1);
       const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.6 && hpMin > 0.4 && ttk < ttkMax && safe;
       if (ready || T.goal === 'boss') {
         const stage = T.stage || (T.stage = bossStage(B, homeOf(team)));
