@@ -49,12 +49,14 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] R3 P3D open: `bot.mjs 10 hard 21` on HEAD can still fail on a hero the bot turns back and forth (brain.js `defend` flips move and attack-move at 9 tiles from its point; the push flips them at the tower pad). Owner P3F. `build-map.mjs` must call `fillPockets` and `widenWays` after it builds the walk layer
 - [x] R3 P3F boss, recall, faster levels (D3: a match takes 10 minutes at most): ECONOMY retuned (60 + 24 per level XP curve, 2 passive XP and 3 gold a second, creep gold x1.4, Spire stage end at 6:00, sudden death at 8:00, hard stop at 10:00 with DRAW on an exact tie), recall channel (4 s, events `recallStart`, `recallCancel`, `recalled`), `game/bots/threat.js` (bots leave telegraph circles, 50/80/100%), bot recall, boss tries, a retreat that holds 1.5 s, Cindermaw 2600 HP. Checks: `rules.test` (reads ECONOMY), `bot.mjs 10 normal 1`, `bot.mjs 40 swap 1`
 - [x] R3 P3F fix (critic round): passive gold 10 a second and XP 3 a second (core build 4.9 of 5 and level 11.8 at 8:00 on Normal), `bot.mjs` checks the build at 8:00, a stalled bot hero hits the unit pinning it, the stall is sampled once a second, a 1-tile band at the tower pad, the boss starts on one far sighting, Cindermaw 2200 HP, surrender back at 8:00 to match pause.js. Checks: `bot.mjs 10 normal 1`, `40 normal 1`, `40 hard 1`, `10 easy 1`, `10 series 1`, `40 swap 1`, the node tests
-- [ ] R3 P3F open: the result screen shows DRAW when `result.reason === 'draw'` (result.js, main.js); pause.js reads `ECONOMY.surrenderFrom`; the hero recall clip on `recallStart` (view)
-- [ ] R3 P3A wiring left as guarded stubs until the modules land: P3B `scene.feedEvents`, P3C `aim.update`, a light cap API for the Lights setting (P3E)
+- [x] R3 P3F open, wired by the R3 integrator: the result screen shows DRAW when the winner is 2 or `result.reason === 'draw'` (result.js, main.js); pause.js reads `ECONOMY.surrenderFrom`
+- [ ] R3 P3F open: the hero recall clip and sound on `recallStart` (view)
+- [x] R3 integrator: P3B `scene.feedEvents` and P3C `createAim` / `hud.refuse` wired in main.js (`qa/hollow-crown/p3c-wiring.patch` applied); `flow.e2e` learns W and lets Q recharge before the icon check, because a rank-0 or recharging icon now refuses to arm
+- [ ] R3 open: a light cap API for the Lights setting (P3E, `lighting.setLightCap`)
 
 ## Checks
 - [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
-- [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (8 of 10 end between 11:00 and 16:00)
+- [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (at least 8 of 10 end between 7:00 and 10:00; D3, a match takes 10 minutes at most)
 - [ ] Browser checks with the server: `NODE_PATH=qa/browser/node_modules node qa/hollow-crown/<name>.e2e.mjs` for boot, shimmer, perf, layout, input, style, match, hud, screens, touch, fx, sound
 - [ ] Model compares: `node games/hollow-crown/tools/model/compare.mjs all`
 - [ ] OpenSpec structure validated (the `openspec` CLI is not installed in this environment; validate when it is)
