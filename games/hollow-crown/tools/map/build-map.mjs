@@ -303,7 +303,7 @@ function lights(level) {
   const cellAt = (x, z) => Math.floor(z / NAV) * W + Math.floor(x / NAV);
   const lampOk = (x, z) => x > 1 && z > 1 && x < L.SIZE - 1 && z < L.SIZE - 1 && level.layers.material[cellAt(x, z)] !== M.water &&
     L.CROWN.legs.every((p) => Math.hypot(x - p[0], z - p[1]) > 2);
-  const EDGE = ROAD_HALF + 0.45, AVENUE = 14;
+  const EDGE = ROAD_HALF + 0.45, AVENUE = 14, AVE_EDGE = ROAD_HALF - 0.4;
   const lanePlace = { 'old-causeway': 'old-causeway', crownscar: 'crownscar', reedmarch: 'reedmarch' };
   // Nearest point on a lane: [x, z, ux, uz] (unit direction of that segment).
   const onLane = (pts, x, z) => {
@@ -353,8 +353,8 @@ function lights(level) {
   // The corner bridges: a lamp at each bridgehead, on the outer edge of the bend.
   for (const [b, lane] of [[[15.5, 15.5], LANE['old-causeway']], [[112.5, 112.5], LANE.reedmarch]]) for (const along of [-4.5, 4.5]) lampBy(lane, b[0], b[1], [b[0] - (C[0] - b[0]), b[1] - (C[1] - b[1])], along);
   // The Crownfall avenue: both edges of the middle road every 4 tiles within AVENUE of the ring.
-  along(L.LANES[1].points, 4, EDGE, (x, z) => { if (lampOk(x, z) && Math.hypot(x - C[0], z - C[1]) <= AVENUE) add('crownscar', 0, x, 1.5, z); });
-  along(L.LANES[1].points.map(([x, z]) => [x + 1.41, z - 1.41]), 4, -EDGE, (x, z) => { if (lampOk(x, z) && Math.hypot(x - C[0], z - C[1]) <= AVENUE) add('crownscar', 0, x, 1.5, z); });
+  along(L.LANES[1].points, 4, AVE_EDGE, (x, z) => { if (lampOk(x, z) && Math.hypot(x - C[0], z - C[1]) <= AVENUE) add('crownscar', 0, x, 1.5, z); });
+  along(L.LANES[1].points.map(([x, z]) => [x + 1.41, z - 1.41]), 4, -AVE_EDGE, (x, z) => { if (lampOk(x, z) && Math.hypot(x - C[0], z - C[1]) <= AVENUE) add('crownscar', 0, x, 1.5, z); });
   along(L.LANES[1].points, 20, -0.8, (x, z) => { if (lampOk(x, z) && Math.hypot(x - 64, z - 64) > 12 && Math.hypot(x - L.BASE.center[0], z - L.BASE.center[1]) > 19 && Math.hypot(x - mv[0], z - mv[1]) > 19) add('crownscar', 1, x, 0.1, z, { intensity: 0.7 }); });
   // Silverrun: bank lanterns.
   // Bank lanterns stand on the bank, 5 tiles off the river line, on both sides.
@@ -401,7 +401,7 @@ const MIX = {
 const LANE_FOREST = 6, LANE_MIX = [['pine', 8], ['ruin-arch', 1], ['ivy-wall', 1], ['boulder', 1], ['bush', 1]];
 // R4 P4F (M-TREES): the pine of a tree spot, from a hash of its position (not the rng, so the scatter
 // stays as it was): the R3 pine 40%, pine-b to pine-e 15% each (props/pine.js pineVariant).
-export const PINES = [['pine', 0.4], ['pine-b', 0.15], ['pine-c', 0.15], ['pine-d', 0.15], ['pine-e', 0.15]];
+export const PINES = [['pine', 0.52], ['pine-b', 0.12], ['pine-c', 0.12], ['pine-d', 0.12], ['pine-e', 0.12]];
 export function pineAt(x, z) {
   let r = hash2(Math.round(x * 16), Math.round(z * 16), 4441);
   for (const [id, w] of PINES) { if ((r -= w) < 0) return id; }

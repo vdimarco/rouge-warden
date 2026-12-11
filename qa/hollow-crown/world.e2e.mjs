@@ -151,7 +151,7 @@ if (run('lamps')) {
       const sc = m.scene(), g = sc.props.find((p) => p.recipe === 'lamp-post');
       const f = m.readLowRes(), nor = m.readPass('normal'), out = [], w = f.w, h = f.h;
       for (const inst of g.instances) {
-        const s = inst.xform[5], y = sc.heightAt(inst.at[0], inst.at[1]) + 1.78 * s;
+        const s = inst.xform[5], y = sc.heightAt(inst.at[0], inst.at[1]) + 1.8 * s;
         const q = m.project(inst.at[0], y, inst.at[1]), px = Math.round(q[0]), py = Math.round(q[1]);
         if (px < 4 || py < 4 || px >= w - 4 || py >= h - 4) continue;
         let own = 0, core = 0; const cols = {};
