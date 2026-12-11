@@ -3623,3 +3623,17 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - The check now steps the match (up to 900 ticks) until an enemy creep is on screen, waits for any running hit-stop to end, then kills it. It fails only if no creep appears.
 - `hitfeel.e2e` 8/8 on 4 runs at HEAD (own server, port 8871). Check 5: waited 68 ticks, stop 80 ms, 80 ms of clip held, 0 ms owed after 12 frames.
 - No game code changed. The rewritten p3b shot was restored.
+
+## 2026-12-11 R3 P3D fix: Pathing that never freezes
+
+- The critic failed P3D: on HEAD 8aefeab9, `bot.mjs 10 hard 21` had a hero 6 s (oriel at 39.2,78.8), and units still showed at (83.5,114.5), (44.3,13.5) and (58,76.5).
+- Oriel at (39.2,78.8): `brain.js` `defend` gives a move when the hero is over 9 tiles from its point and an attack-move under it. The attack-move takes a camp monster behind, so the hero turns back and forth on the 9-tile line. Mirrow at (70,26) and wren at (106,21) do the same between a move and an attack-move from `farm` push. This is P3F's file. A one-line test in a copy (no flip between a move and an attack-move to the same point within 30 ticks) made `10 hard 21` and `10 normal 1` pass.
+- move.js, bold walk: a unit that covers under 0.3 tiles in 30 ticks stops dodging moving units for 45 ticks. Orders do not reset the window. A creep pushed into the jungle-way mouth at (44.3,13.5) dodged its own passing wave on the spot for 3 s; now it walks out.
+- move.js, settle: after such a stall within 1.5 tiles of a point goal, the unit settles. A hero pushed into an ally that held its stand spot for 8 s; the bot re-ordered it each second, which reset the sim's own stuck check.
+- move.js: hero headings into a wall lose score; a waypoint is passed early only when the whole line to the next one is clear. A hero at the foot of the (83.5,108-116) way slid along the wall away from it.
+- Map: `games/hollow-crown/tools/nav/widen.mjs` grows the jungle way (44,12)-(46,21) and its mirror (84,116)-(82,107) by one walk cell each side, not within 0.6 tiles of a prop: 68 cells. Two units now pass there.
+- On HEAD + these files (a clean copy): `10 normal 1` PASS (stuck event 2 s, hero 4 s, creep 2 s; mean 9:21, was 8:53; Cindermaw PASS), `10 easy 1` PASS (2 s; mean 9:40, was 9:12; Cindermaw 0/10 as before), `10 hard 21` FAIL only on mirrow 8 s at (39.1,78.2), the `defend` flip (creep 2 s, event 2 s; Cindermaw 2/10, was 3/10, both fail), `10 series 41` easy 2/10 < hard 3/10 PASS, last-hit rank fails as before.
+- With the P3F fixer's brain.js in the shared tree: `10 normal 1` PASS (hero 3 s), `10 hard 21` PASS (3 s), `10 easy 1` PASS (4 s).
+- None of the six hotspots is in a worst list now. The nearest: a ram at (46.1,12.4) 2 s in the lane beside the way mouth.
+- Matches in one bot.mjs worker share module state: `node bot.mjs 1 hard 22` and seed 22 inside `10 hard 21` end differently. So a seed's numbers depend on the worker count.
+- Checks: `pathing.test` 6/6 (new scene: a walker whose goal an ally holds; the build before this fix stands 9 s there), `nav.test` 13/14 (the known refresh timing check), `sim.test` 27/27, map 8/8, level 8/8, rules 23/23, bots 9/9, ai 9/9, kits 32/32, contracts 7/7, ability 8/8. No browser check: no rendering changed.
