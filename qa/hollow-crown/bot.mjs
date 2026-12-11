@@ -2,13 +2,20 @@
 // node qa/hollow-crown/bot.mjs <matches> <difficulty> <seed> [--jobs N] [--size 5|3] [--quiet]
 //   Plays <matches> bot-only 5v5 matches on Ardenmere with seeds seed, seed+1, ... and prints for each:
 //   winner, length, kills, structures lost, mean tick ms, bot think ms a tick, stuck units. Then the
-//   G4 checks: at least 8 of 10 end between 11:00 and 16:00; no unit stuck over 5 s; every hero casts
-//   every ability at least once a match on average; bots buy in BIBLE order; Cindermaw is fought in at
-//   least half the matches; bot think time under 1 ms a tick on average. Exit code 1 if a check fails.
-//   Also (critic R1): Mirefin is killed in at least half the matches. Info: boss attempts a match.
+//   checks: at least 8 of 10 end between 7:00 and 10:00 and none later (D3, P3F); no unit stuck over 5 s;
+//   every hero casts every ability at least once a match on average; bots buy in BIBLE order; Cindermaw
+//   is killed in at least 4 of 10 (P3F); bots recall at least once per hero a match; mean level at least
+//   5 at 6:00 and 8 at 10:00, final at least 10.5 (P3F); bot think time under 1 ms a tick on average.
+//   Also (critic R1): Mirefin is killed in at least half the matches. Info: boss attempts and kill time,
+//   telegraph circles left in time. Exit code 1 if a check fails.
+//   --no-telegraph: Cindermaw's Spit and Quake do no damage (to measure its time-to-kill alone).
+// node qa/hollow-crown/bot.mjs <seeds> swap <seed>
+//   M-SIDE (P3F, measure only): each seed twice, the second time with the picks on the other side.
+//   Prints the side win rate with a 95% interval and draws.
 // node qa/hollow-crown/bot.mjs <matches> series <seed>
 //   Easy vs Normal and Hard vs Normal, <matches> each (sides swap every match). Check: Easy wins fewer.
 //   Check (critic R1): last hits a hero by 10:00 rank Hard, then Normal, then Easy on these mixed teams.
+//   Info (P3F): telegraph circles left in time by tier (threat.js reacts 50/80/100%).
 // Stuck: the sim's own 'stuck' event, and a stand-still measure that new orders do not reset: a unit
 //   that has a move order, is not casting or leaping, and moves under 0.3 tiles in a second adds that
 //   second; any real step clears it. Heroes, creeps and neutrals are reported apart.
