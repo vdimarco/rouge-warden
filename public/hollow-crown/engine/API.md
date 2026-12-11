@@ -93,7 +93,7 @@ Exports: `createAudio`, `createVoices`, `spatial`, `MAX_VOICES`, `REPEAT_GUARD`,
 
 Exports: `createInput`, `createActions`, `DEFAULT_KEYMAP`, `KEYS_STORAGE`, `SLOTS`, `CAST_MODES`, `PAN_SPEED`, `EDGE_PX`, `createPicker`, `createTouchControls`, `touchLayout`, `screenDirToWorld`, `createPadControls`, `PAD`, `PAD_DEAD`, `deadzone`
 
-- Per frame: `input.poll()`, then `actions.update({ tick, dt })` (or touch or pad `update`) -> command objects, then `input.consume()`. Commands: `move`, `attack`, `attackMove`, `follow`, `stop`, `hold`, `holdFast`, `cast`, `levelUp`, `item`, and client commands `pan`, `zoom`, `center`, `cameraLock`, `ranges`, `scoreboard`, `shop`, `cancel`, `pause`, `select`.
+- Per frame: `input.poll()`, then `actions.update({ tick, dt })` (or touch or pad `update`) -> command objects, then `input.consume()`. Commands: `move`, `attack`, `attackMove`, `follow`, `stop`, `hold`, `holdFast`, `cast`, `levelUp`, `item`, and client commands `pan`, `zoom`, `center`, `cameraLock`, `ranges`, `scoreboard`, `shop`, `cancel`, `pause`, `select`, and `tap { x, y }` from touch (a short touch on the world). Controls package (2026-12-11): a left click on the ground moves, on an enemy attacks, on an own or allied unit selects; edge pan zone 24 css px (`EDGE_PX`), 32 tiles a second (`PAN_SPEED`), and it goes on from the last spot when the cursor leaves past the edge; `opts.noEdge(x, y)` turns it off over HUD blocks. Touch `opts.blocked(x, y)` marks HUD blocks (no tap there).
 - `createPicker(pixelCamera, heightAt, units, { cssPerLow })` -> `{ ground(px, py), unit(px, py) }`.
 
 ## engine/ui/index.js
@@ -132,11 +132,12 @@ Exports: `MOOD_TIMES`, `TITLE_VIEW`, `loadAnimTables`, `createEventLog`, `parseO
 
 Exports: `installTestHooks`
 
-__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `quit`, `flow`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `lights`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`
+__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `quit`, `flow`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `lights`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`, `mark`, `goto`, `toCss`, `heroScreen`, `hudRects`, `pulse`, `hint`
 
 - `step(n)` advances n ticks and draws one frame. `scene(name)` loads the testbeds `lane-dusk`, `clash-night`, `day`, `fight` or the map scenes `match-lane-dusk`, `match-clash-night`, `match-day`, `match-fight` (await `ready` first).
 - `start({ side, hero, difficulty, size, seed, bot, lock })` (async) starts a match without the menus; `bot: true` lets a bot play the player's hero and locks the camera on it. `quit()` goes back to the title. `flow()` -> `{ screen, stack, params }`.
 - `state()` in a match: `{ screen, tick, time, cycle, mood, place, player, picks, difficulty, size, heroes: [{ id, hero, team, level, gold, alive, x, z, hp, mana, items, kills, deaths, assists, self }], units (what the player's team sees; id is the sim id), structures, score, winner, result, match: { ticks, thinkMs, simMs } }`. Outside a match it reads the stand-in world as before.
+- Mobile and Controls packages (2026-12-11): `mark(on)` turns the player's hero mark on or off. `goto(name, params)` opens a menu screen (pause and result over a match). `toCss(x, z, up)` -> css px of a world point. `heroScreen()` -> `{ feet, head, x, z }` (css px). `hudRects()` -> `{ rects: [{ k, x, y, w, h }] (css px; HUD blocks and touch controls, no feed, banner or hint), touch }`. `pulse()` -> the move marker `{ x, z, t }` or null. `hint()` -> the first-match hint `{ t, moved }` or null. `camera(x, z)` stops the hero follow.
 - `give(gold)` adds gold to the player's hero. `level(n)` answers `{ ok: false, reason }`: the rules export no xp hook (G3 request).
 - In a match `spawn(kind, team, x, z)` calls the sim's `spawnUnit` and `kill(id)` the sim's `kill`, so the rules, bounties, the mirror and the death clip see them; outside a match they act on the stand-in world. `state().cycle` is the seconds into the day and night cycle (`rules.cycleInfo(t).pos`), `state().cycleInfo` the whole cycle record.
 - `lights()` -> the lights of the last frame with their ground pixel (`at`).

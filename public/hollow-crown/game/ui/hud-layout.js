@@ -150,7 +150,8 @@ function buildLayout(L, touch, nA, nE) {
     ui.score = R(gapL + (gapR - gapL - sw) / 2, s.y + m, sw, S.score.h);
     const ew = slimW(nE);
     ui.enemies = R(Math.max(gapL + 1, Math.floor((gapL + gapR - ew) / 2)), bottomOf(ui.score) + 3, Math.min(ew, gapR - gapL - 2), SLIM.h);
-    ui.allies = R(mm.x, bottomOf(mm) + 3, slimW(nA), SLIM.h);
+    const aw = slimW(nA), under = mm.x + aw > ui.enemies.x ? bottomOf(ui.enemies) : 0; // below the enemies where they meet
+    ui.allies = R(mm.x, Math.max(bottomOf(mm), under) + 3, aw, SLIM.h);
     const fl = Math.max(gapL, rightOf(ui.allies)) + 4, fr = gapR - 4;
     ui.feed = R(Math.max(fl, fr - S.feed.w), bottomOf(ui.enemies) + 4, Math.max(0, Math.min(S.feed.w, fr - fl)), feedH);
     const topBottom = Math.max(bottomOf(ui.allies), bottomOf(ui.enemies), bottomOf(btnBox), bottomOf(mm));

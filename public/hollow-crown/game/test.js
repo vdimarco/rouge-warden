@@ -98,7 +98,7 @@ export function installTestHooks(app) {
       m.rules.giveXp(m.player.id, n);
       return { ok: true, level: m.rules.heroInfo(m.player.id).level };
     },
-    camera(x, z) { camera.set(x, z); return camera.info(); },
+    camera(x, z) { camera.setFollowing(false); camera.set(x, z); return camera.info(); },
     cameraInfo() {
       const c = renderer.camera;
       return { snapped: c.snapped.slice(), frac: c.frac.slice(), texelWorld: c.texelWorld, lowRes: renderer.size.low.slice(), scale: renderer.size.scale, target: [camera.x, camera.z], zoom: camera.zoom };
@@ -120,6 +120,39 @@ export function installTestHooks(app) {
       return app.view.lights.map((l) => ({ x: l.x, y: l.y, z: l.z, radius: l.radius, steps: l.steps, torch: !!l.torch, at: hc.project(l.x, app.map && !String(app.st.worldShown).startsWith('scene:') ? app.map.heightAt(l.x, l.z) : 0, l.z) }));
     },
     stats: () => app.stats(),
+    // Mobile package checks. goto: open a menu screen with params (pause and result over a match).
+    goto(name, params) { app.flow.open(name, params || {}); app.render(1, 0); app.render(1, 0); return app.flow.screen; },
+    // A world point (ground height added) -> css px on the canvas.
+    toCss(x, z, up = 0) {
+      const y = (app.map ? app.map.heightAt(x, z) : 0) + up;
+      const p = hc.project(x, y, z), sz = renderer.size, k = sz.device[0] / Math.max(1, sz.css[0]);
+      const dx = (p[0] - 1) * sz.scale, dy = (p[1] - 1 - sz.view[1]) * sz.scale + sz.device[1];
+      return [dx / k, dy / k];
+    },
+    // The player's hero on screen: feet and head (2 tiles up) in css px, or null.
+    heroScreen() {
+      const m = app.match;
+      if (!m) return null;
+      const f = m.ctx.world.f, i = m.player.id & 4095;
+      return { feet: hc.toCss(f.x[i], f.z[i]), head: hc.toCss(f.x[i], f.z[i], 2), x: f.x[i], z: f.z[i] };
+    },
+    // HUD blocks that stay on screen in a match (no feed, banner, hint or cancel) and the touch controls,
+    // in css px; clear: the world part the touch HUD leaves free.
+    hudRects() {
+      const out = app.st.hudOut, L = app.st.layout;
+      if (!out || !out.rects || !L) return null;
+      const list = [];
+      for (const k of Object.keys(out.rects)) {
+        if (k === 'feed' || k === 'banner' || k === 'cancel') continue;
+        const r = out.rects[k];
+        if (r && r.w && r.h) list.push({ k, ...L.cssRect(r) });
+      }
+      const tl = out.tl;
+      if (tl) for (const c of [tl.attack, ...tl.abilities, ...tl.items, ...tl.buttons]) list.push({ k: 'touch:' + c.id, x: c.x, y: c.y, w: c.w, h: c.h });
+      return { rects: list, touch: !!out.touch };
+    },
+    pulse: () => (app.st.pulse ? { ...app.st.pulse } : null),
+    hint: () => (app.st.hint ? { ...app.st.hint } : null),
     debug: (flags) => debug.set(flags || {}),
     // App events and the world log (attack starts and hits), by tick.
     events(since = 0) {

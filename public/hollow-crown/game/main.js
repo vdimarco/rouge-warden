@@ -42,6 +42,7 @@ import {
   setupUi, createFlow, createSettings, drawHud, drawShop, drawScoreboard, createBanners, createFeed, hudLayout,
 } from './ui/index.js';
 import { createFx } from './fx/index.js';
+import { wrap } from './ui/screens/common.js';
 import { createGameAudio, simLookup } from './audio/index.js';
 
 const log = createLog('main');
@@ -175,7 +176,7 @@ export function boot(canvas, opts = {}) {
     return f.team[i] === 0 ? 'ally' : 'enemy';
   };
   const slotInfo = (slot) => (st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
-  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight] });
+  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y) });
 
   // ---------- game sound (G7) ----------
   // The lookup follows the current match (a new sim context per match).
@@ -397,6 +398,7 @@ export function boot(canvas, opts = {}) {
       if ((a.go === 'loading' || a.start) && !st.mapReady) { events.push({ tick: st.tick, type: 'blocked', screen: 'loading', reason: st.mapError || 'map not ready' }); return true; }
       if (a.surrender && st.match) { st.match.rules.surrender(st.match.player.team); fl.go('match'); afterFlow(); return true; }
       if (a.resume) { fl.go('match'); afterFlow(); return true; }
+      if (a.fullscreen) { toggleFullscreen(); return true; }
       // Leaving a match (quit, or from the result to another screen): back to the menu world.
       const leaving = st.match && (a.quit || a.start || (a.go && fl.screen === 'result' && a.go !== 'settings'));
       if (leaving) { endMatchView(); showMenuWorld(); }
@@ -438,6 +440,10 @@ export function boot(canvas, opts = {}) {
     const f = m.ctx.world.f, pi = m.player.id & 4095;
     camera.set(f.x[pi], f.z[pi]);
     camera.setLock(!!(p.lock ?? p.bot)); // a bot-played hero: the camera follows it
+    camera.setFollowing(true); // the camera follows the player's hero by default (Controls package)
+    st.pulse = null; st.lookHold = false;
+    // First match hint (Mobile and Controls packages): how to move, until the first move order.
+    st.hint = hintSeen() ? null : { t: 0, moved: -1 };
     camera.follow(() => (st.match ? [st.match.ctx.world.f.x[st.match.player.id & 4095], st.match.ctx.world.f.z[st.match.player.id & 4095]] : null));
     explore([]);
     fogUpdate(1);
@@ -449,7 +455,8 @@ export function boot(canvas, opts = {}) {
     if (!st.match) return;
     st.match.ctx.events.off && st.match.ctx.events.off('*', onMatchEvent);
     st.match = null; st.mirror = null; st.hud = null; lookup = null;
-    camera.follow(null); camera.setLock(false);
+    camera.follow(null); camera.setLock(false); camera.setFollowing(false);
+    st.hint = null; st.pulse = null;
     fx.clear();
     view.setWorld(world);
   }
@@ -553,9 +560,10 @@ export function boot(canvas, opts = {}) {
     const simTarget = (t) => (t == null || t < 0 ? -1 : st.mirror ? st.mirror.idOf(t) : -1);
     let did = null;
     switch (c.type) {
-      case 'pan': camera.pan(c.dx || 0, c.dz || 0); did = 'camera'; break;
+      case 'pan': camera.setFollowing(false); camera.pan(c.dx || 0, c.dz || 0); did = 'camera'; break;
       case 'zoom': camera.zoomBy(c.step || 0); did = 'zoom ' + camera.zoom; break;
-      case 'center': camera.setFollowing(c.on); did = 'follow ' + !!c.on; break;
+      // Space (held or tapped) centres on the hero and the camera follows it again (Controls package).
+      case 'center': if (c.on) camera.setFollowing(true); did = 'follow ' + !!c.on; break;
       case 'cameraLock': camera.toggleLock(); did = 'lock ' + camera.locked; break;
       case 'ranges': selection.setRanges(c.on); did = 'ranges ' + !!c.on; break;
       case 'select': selection.select(c.target ?? -1); did = 'select'; break;
@@ -566,8 +574,23 @@ export function boot(canvas, opts = {}) {
         else if (m && st.overlay) { st.overlay = null; did = 'close'; }
         else if (m) { st.pendingPause = true; did = 'pause'; } // opened after this frame's UI (its Escape would resume it)
         break;
+      case 'tap': { // a touch tap on the world (Mobile package): attack a foe, follow an ally hero, else move
+        if (!m) break;
+        const id = picker.unit(c.x, c.y);
+        const rel = id != null ? relation(id) : null;
+        if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
+        else if (rel === 'allyHero') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'follow', target: t }; m.queue(did); } }
+        if (!did) { const [x, z] = picker.ground(c.x, c.y); did = { unit: me, type: 'move', x, z }; m.queue(did); startPulse(x, z); }
+        movedOnce(); camera.setFollowing(true);
+        break;
+      }
       case 'move': case 'attackMove':
-        if (m) { did = { unit: me, type: c.type, x: c.x, z: c.z }; m.queue(did); }
+        if (m) {
+          did = { unit: me, type: c.type, x: c.x, z: c.z }; m.queue(did);
+          if (c.src === 'mouse') startPulse(c.x, c.z); // where the hero will go (Controls package)
+          movedOnce();
+          if (c.src === 'touch') camera.setFollowing(true);
+        }
         break;
       case 'attack': case 'follow': {
         const t = simTarget(c.target);
@@ -602,7 +625,7 @@ export function boot(canvas, opts = {}) {
       case 'buy': if (m) did = { buy: c.item, ...m.rules.onBuy(me, c.item) }; break;
       case 'sell': if (m) did = { sell: c.slot, ...m.rules.onSell(me, c.slot) }; break;
       case 'autoLevel': if (m) did = { autoLevel: m.rules.autoLearn(me) }; break;
-      case 'look': camera.set(c.x, c.z); did = 'camera'; break;
+      case 'look': camera.setFollowing(false); camera.set(c.x, c.z); did = 'camera'; break;
       default: break;
     }
     c.did = did;
@@ -616,15 +639,89 @@ export function boot(canvas, opts = {}) {
     st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.scale });
     st.tl = hudLayout(st.layout, { touch: true }).tl;
     if (st.tc) st.tc.setLayout(st.tl);
-    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false });
+    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false, blocked: (x, y) => overHud(x, y) });
     st.touch = st.layout.name !== 'desktop';
+    fitCamera();
+  }
+  // Phones (Mobile package): the tile size and where the hero sits. The view shows at least as many
+  // tiles per screen height as 1280x720 does (240 rows at 14 px a tile) in landscape, and at least
+  // 15 tiles across in portrait; 9 to 14 px a tile. The followed hero sits in the middle of the part
+  // of the screen the HUD leaves clear, and the clamp keeps that part inside the map.
+  const DESK_TILES = 240 / 14;
+  function fitCamera() {
+    const L = st.layout;
+    if (!L || !st.touch) { camera.setFit(null); return; }
+    const H = hudLayout(L, { touch: true }), c = H.clear, sz = renderer.size;
+    const vw = sz.view[0], vh = sz.view[1], S = sz.scale;
+    const want = L.name === 'portrait-phone' ? vw / 15 : vh / DESK_TILES;
+    const ppt = Math.max(9, Math.min(14, Math.floor(want + 1e-9)));
+    if (!c) { camera.setFit({ ppt }); return; }
+    const k = L.k / S; // texels per UI px
+    const y0 = vh - sz.device[1] / S; // the view's top rows above the canvas (under 1 texel)
+    const cl = c.x * k, ct = c.y * k + y0, cr = (c.x + c.w) * k, cb = (c.y + c.h) * k + y0;
+    camera.setFit({ ppt, pad: [cl, ct, Math.max(0, vw - cr), Math.max(0, vh - cb)], focus: [(cl + cr) / 2 - vw / 2, (ct + cb) / 2 - vh / 2] });
+  }
+  // Hint and tap pulse (Mobile and Controls packages).
+  const HINT_KEY = 'hollow-crown:hint-move';
+  function hintSeen() { try { return typeof localStorage !== 'undefined' && localStorage.getItem(HINT_KEY) === '1'; } catch { return false; } }
+  function movedOnce() {
+    if (!st.hint || st.hint.moved >= 0) return;
+    st.hint.moved = st.hint.t;
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ }
+  }
+  const PULSE_S = 0.6;
+  function startPulse(x, z) { st.pulse = { x, z, t: 0 }; }
+  const pulseRing = { shape: 'ring', x: 0, z: 0, r: 0, color: null, alpha: 1 };
+  const pulseInk = { shape: 'ring', x: 0, z: 0, r: 0, color: hex('#0b0e24'), alpha: 1 };
+  function drawPulse(dt) {
+    const p = st.pulse;
+    if (!p || !st.match) return;
+    p.t += dt;
+    if (p.t >= PULSE_S) { st.pulse = null; return; }
+    const k = p.t / PULSE_S, r = 0.3 + 0.7 * k;
+    pulseRing.x = pulseInk.x = p.x; pulseRing.z = pulseInk.z = p.z;
+    pulseRing.r = r; pulseInk.r = r + 0.14;
+    pulseRing.color = MARK_COLOR[st.match.player.team] || MARK_COLOR[0];
+    decals.push(pulseInk, pulseRing);
+  }
+  const HINT_TOUCH = ['Tap the ground to move', 'Tap a foe to attack'];
+  const HINT_MOUSE = ['Click the ground to move', 'Q W E R cast', 'Space centers the camera'];
+  const HINT_LAST = 25, HINT_AFTER = 3; // seconds shown at most; seconds after the first move
+  function drawHint(L, dt) {
+    const h = st.hint;
+    if (!h) return;
+    h.t += dt;
+    if (h.t > HINT_LAST || (h.moved >= 0 && h.t - h.moved > HINT_AFTER)) { st.hint = null; return; }
+    const H = hudLayout(L, { touch: st.touch });
+    const area = H.clear || { x: L.safe.x, y: L.safe.y + Math.floor(L.safe.h * 0.22), w: L.safe.w, h: L.safe.h };
+    const maxW = Math.min(area.w - 8, 200);
+    const lines = [];
+    for (const t of st.touch ? HINT_TOUCH : HINT_MOUSE) for (const l of wrap(ui, t, maxW - 12)) lines.push(l);
+    let w = 0;
+    for (const l of lines) w = Math.max(w, ui.fonts.word.measure(l).w);
+    const pw = w + 12, ph = lines.length * 10 + 8;
+    const x = area.x + Math.floor((area.w - pw) / 2), y = area.y + 4;
+    ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:move' });
+    for (let i = 0; i < lines.length; i++) ui.label(lines[i], x + Math.floor(pw / 2), y + 5 + i * 10, { align: 'center', color: i ? 'text' : 'gold', id: 'hint:line:' + i });
   }
   const playerXZ = () => {
     if (!st.match) return [camera.x, camera.z];
     const f = st.match.ctx.world.f, i = st.match.player.id & 4095;
     return [f.x[i], f.z[i]];
   };
-  const appInfo = { unlocked: false, time: 0, reducedMotion: false, loaded: 1, loadSeconds: 0.6 };
+  const appInfo = { unlocked: false, time: 0, reducedMotion: false, loaded: 1, loadSeconds: 0.6, fullscreen: null };
+  // Full screen on touch devices (Mobile package), offered in the pause menu where the API exists.
+  const doc = typeof document !== 'undefined' ? document : null;
+  const fsElement = () => doc && (doc.fullscreenElement || doc.webkitFullscreenElement) || null;
+  const fsAble = () => !!(doc && (doc.fullscreenEnabled || doc.webkitFullscreenEnabled));
+  function toggleFullscreen() {
+    try {
+      if (fsElement()) { (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc); return; }
+      const el = doc.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+      const r = req && req.call(el, { navigationUI: 'hide' });
+      if (r && r.catch) r.catch((e) => log.warn('full screen refused: ' + (e && e.message)));
+    } catch (e) { log.warn('full screen failed: ' + (e && e.message)); }
+  }
   function drawUI(frame) {
     const L = st.layout;
     const nav = frame.nav;
@@ -644,6 +741,7 @@ export function boot(canvas, opts = {}) {
       appInfo.unlocked = st.unlocked; appInfo.time = st.match ? st.match.time() : 0;
       appInfo.reducedMotion = settings.get('reducedMotion');
       appInfo.loaded = st.mapReady ? 1 : 0.5;
+      appInfo.fullscreen = st.touch && fsAble() ? (fsElement() ? 'leave' : 'enter') : null;
       flow.draw(ui, L, frame.dt, appInfo);
       afterFlow();
     }
@@ -663,6 +761,7 @@ export function boot(canvas, opts = {}) {
     const io = { input: st.overlay === 'shop' ? null : frame.input, touch: st.tc };
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
+    if (st.overlay !== 'shop') drawHint(L, frame.dt);
     if (out.look) command({ type: 'look', x: out.look[0], z: out.look[1], src: 'hud' });
     if (out.level != null) command({ type: 'levelUp', slot: SLOT_KEYS[out.level] ?? out.level, src: 'hud' });
     if (out.autoLevel) command({ type: 'autoLevel', src: 'hud' });
@@ -766,6 +865,7 @@ export function boot(canvas, opts = {}) {
     const vw = viewWorld();
     for (const d of selection.decals(vw, rangeOf)) decals.push(d);
     drawExtra.self = playerMark(vw);
+    drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
     for (const d of sink.decals) decals.push(d);
     overlaySrc.lights = view.lights; overlaySrc.world = vw;
     overlaySrc.rect[0] = r[0]; overlaySrc.rect[1] = r[1]; overlaySrc.rect[2] = r[2]; overlaySrc.rect[3] = r[3];

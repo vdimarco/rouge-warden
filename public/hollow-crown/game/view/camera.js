@@ -80,7 +80,15 @@ export function createGameCamera(pixelCam, opts = {}) {
     update(dt, rng) {
       if (st.follow && (st.lock || st.following)) {
         const p = st.follow();
-        if (p) { cam.focusOf(p[0], p[1], fp); st.x = fp[0]; st.z = fp[1]; clamp(); }
+        if (p) {
+          cam.focusOf(p[0], p[1], fp);
+          // Locked: exact. Following (the default in a match): eased, so the 30 Hz sim steps of the hero
+          // do not jolt the view; a far jump (respawn, a new match) is taken at once.
+          const dx = fp[0] - st.x, dz = fp[1] - st.z;
+          if (st.lock || dx * dx + dz * dz > 64) { st.x = fp[0]; st.z = fp[1]; }
+          else { const k = 1 - Math.exp(-dt * 10); st.x += dx * k; st.z += dz * k; }
+          clamp();
+        }
       }
       clamp(); // the layout or zoom may have changed
       st.ox = 0; st.oz = 0;
