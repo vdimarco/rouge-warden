@@ -180,9 +180,22 @@ try {
     const r = await page.evaluate(() => {
       const hc = window.__hc, app = window.__hcApp, v = app.view, m = app.match, w = m.ctx.world;
       // a visible enemy creep near the camera
-      const s = hc.state(), lo = app.renderer.size.low;
-      const pick = s.units.find((u) => u.kind === 'creep' && u.team === 1 && (() => { const p = hc.project(u.x, 0, u.z); return p[0] > 20 && p[0] < lo[0] - 20 && p[1] > 20 && p[1] < lo[1] - 20; })());
-      if (!pick) return { err: 'no enemy creep on screen' };
+      // step the match (up to 900 ticks) until one is on screen: the frame check 4 leaves may have none
+      const lo = app.renderer.size.low;
+      const onScreen = (u) => { const p = hc.project(u.x, 0, u.z); return p[0] > 20 && p[0] < lo[0] - 20 && p[1] > 20 && p[1] < lo[1] - 20; };
+      let pick = null, waited = 0;
+      for (; waited <= 900; waited += 2) {
+        pick = hc.state().units.find((u) => u.kind === 'creep' && u.team === 1 && onScreen(u));
+        if (pick) break;
+        hc.step(2);
+      }
+      if (!pick) return { err: 'no enemy creep on screen within 900 ticks' };
+      // let a hit-stop that is still running from the fight end before the kill
+      for (let k = 0; k < 6 && v.hitFeel.stopping; k++) hc.step(1);
+      if (!pick || !w.alive(pick.id)) {
+        pick = hc.state().units.find((u) => u.kind === 'creep' && u.team === 1 && onScreen(u));
+        if (!pick) return { err: 'enemy creep left the screen' };
+      }
       const before = app.view.hitFeel.stops;
       hc.kill(pick.id);
       hc.step(1);
@@ -190,7 +203,7 @@ try {
       if (!dead) return { err: 'no corpse' };
       const j = dead.id, times = [], stops = [];
       for (let f = 0; f < 12; f++) { const a = v.animOf(j); times.push(a ? a.time : null); stops.push(v.stopOf(j)); hc.step(1); }
-      return { times, stops, stopMs: app.view.hitFeel.stopMs, stopsNew: app.view.hitFeel.stops - before };
+      return { times, stops, stopMs: app.view.hitFeel.stopMs, stopsNew: app.view.hitFeel.stops - before, waited };
     });
     assert(!r.err, r.err);
     assert(r.stopMs >= 50 && r.stopMs <= 80, `stop ${r.stopMs} ms`);
@@ -201,7 +214,7 @@ try {
     assert(lost >= 0.045 && lost <= 0.085, `anim time lost over the first 3 frames ${(lost * 1000).toFixed(0)} ms (times ${t.map((x) => (x * 1000).toFixed(0)).join(' ')})`);
     const debt = r.stops.at(-1) ? r.stops.at(-1).debt : 0;
     assert(debt < 0.005, `still owes ${(debt * 1000).toFixed(0)} ms after 12 frames`);
-    return `stop ${r.stopMs} ms, held ${(lost * 1000).toFixed(0)} ms of clip time, owed after 12 frames ${(debt * 1000).toFixed(0)} ms; deltas ms ${d.map((x) => (x * 1000).toFixed(0)).join(' ')}`;
+    return `waited ${r.waited} ticks for a creep; stop ${r.stopMs} ms, held ${(lost * 1000).toFixed(0)} ms of clip time, owed after 12 frames ${(debt * 1000).toFixed(0)} ms; deltas ms ${d.map((x) => (x * 1000).toFixed(0)).join(' ')}`;
   });
 
   await check('3 setting off: no numbers, the flash stays', async () => {
