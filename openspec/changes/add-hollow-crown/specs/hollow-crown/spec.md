@@ -184,6 +184,34 @@ Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280
 - WHEN two frames are compared after undoing the whole-texel shift
 - THEN every static pixel is the same color, while the view on screen moves smoothly
 
+### Requirement: Hits read and land
+
+Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 frames. Damage numbers SHALL show over the hit unit's bar in the 3 x 5 font (white for physical, violet for magic), with at most 6 on screen and the player's own hits first, and none when the damage-numbers setting is off. Big hits, kills and ultimate hits SHALL hold the poses of the hitter and the hit unit for 50 to 80 ms without slowing the match. An ultimate's hit on screen SHALL shake the camera by at most 2 pixels for at most 0.2 seconds, never with reduced motion.
+
+#### Scenario: A hit shows a number
+
+- GIVEN a fight on screen at 1280 x 720 with damage numbers on
+- WHEN the player's hero strikes a creep
+- THEN a number for the damage pops up over the creep's bar within 1 second, the creep flashes white, and no more than 6 numbers show
+
+#### Scenario: Damage numbers off
+
+- GIVEN damage numbers are off in the settings
+- WHEN units take hits on screen
+- THEN no number shows and the hit units still flash
+
+#### Scenario: A kill lands
+
+- GIVEN a creep on screen
+- WHEN it dies
+- THEN its death pose holds for 50 to 80 ms and then catches up, while the match clock keeps its pace
+
+#### Scenario: An ultimate shakes the screen
+
+- GIVEN the player's hero has learned its ultimate
+- WHEN the ultimate hits an enemy on screen
+- THEN the view shakes by at most 2 pixels for at most 0.2 seconds, and with reduced motion it does not shake
+
 ### Requirement: Controls on desktop, touch and gamepad
 
 The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, F shop, B recall, U then Q W E R level up, Shift with an order to queue it, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom, right click on the minimap to move), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.

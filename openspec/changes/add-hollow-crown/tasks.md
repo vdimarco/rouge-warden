@@ -38,6 +38,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] R2 critic reports and fixes
 - [ ] R3 critic reports and fixes
 - [x] R3 P3A input and match flow: Esc and right click never pause (cancel first), U learn mode and no Ctrl or Cmd keys, surrender reaches the result, every setting applied at boot and on change, Shift queue, minimap right-click move, ability icon arms the aim, B recall order (rules side is P3F), hero pick weight 0.6, HOWTO keys made from the key map. Checks: `input.test`, `contracts.test`, `flow.e2e`, `input.e2e`
+- [x] R3 P3B hit feel: damage numbers (cap 6, player first, merge, 2x for big hits, off with the setting), a 3-frame white flash, 60 to 80 ms view-only hit-stop with catch-up, shake on ultimate hits and hero deaths on screen. Interface `scene.feedEvents(mirror.drainHits(), numbers)`. Checks: `hitfeel.test`, `hitfeel.e2e`, `render.test`
 - [ ] R3 P3A wiring left as guarded stubs until the modules land: P3B `scene.feedEvents`, P3C `aim.update`, a light cap API for the Lights setting (P3E)
 
 ## Checks
