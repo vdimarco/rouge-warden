@@ -137,6 +137,16 @@ Goal: nothing ends a session, every input gets feedback, and fights feel physica
 
 ---
 
+## Carry-over from the R3 playtest (2026-12-11)
+
+R3 playtest scores: Playability 5.5, Fun and depth 3, Challenge 3.5, Graphics 4, Completeness 5.5. Each R4 package also does the items assigned to it here, as extra done-when checks.
+
+- **P4D (economy.js, rules):** Cut passive gold to about 3 to 4 a second and stop it while dead. Move XP weight to last hits and kills, and spread the level curve so level 12 lands near 9:00 (not 7:00). Add a sudden-death push from about 8:30 (stronger waves or more Crownstone damage for the leader), so a stomp ends on a Crownstone before 10:00. Done when: a hero that only feeds ends at least 30% below the median gold, and at most 2 of 10 Normal matches end on the time limit.
+- **P4C (bots, pick.js):** Make tiers ordered: last hits a hero Easy < Normal < Hard, Easy attempts Cindermaw in at least 2 of 6 matches and ends on a Crownstone in at least 3 of 6. Apply D2 now: no hero on both teams (disjoint picks); make 3v3 the default until there are 10 heroes. The stuck gate must pass on seeds 1, 101, 201 and 301 on every tier (Sela at 25.4,98.5 and Oriel at 31.1,43.0 stood 15 to 22 s).
+- **P4F (map, nav geometry):** Fix the pockets at (83.5,114.5), (44.3,13.5), (25.4,98.5) and (31.1,43.0) so no unit waits there.
+- **P4A (render):** Lift night and fog so no frame is mostly near-black outside a pool. Remove the lime and cyan banding in lamp pools, grass and water (dither or more steps). Scale units up on the phone layout (D4).
+- **P4E (main.js, HUD):** Shop items show their name and effect without hover on touch. Remove duplicate items in the RECOMMENDED rows. Recall gets a channel animation cue and a sound. The Lights setting changes the number of lights drawn. The result screen title clears the top edge, its column headers do not run together at 1280x720, and the top-bar score matches the K column (or says what it counts). A HUD click never fires an armed cast. Phone HUD uses at most 30% of the height.
+
 ## Round R4: readable fights, real opponents, a living map
 
 Goal: you can read a 5v5 fight at a glance. Bots play like a team. The map has reasons to rotate.
