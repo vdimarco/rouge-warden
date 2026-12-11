@@ -1,12 +1,15 @@
 // The live match (package GI): level, nav grid, lane flow fields, sim context, G3 rules, the ten
 // heroes and the G4 bots. The page and the checks share it; it has no GL and runs in node too.
-// createMatch({ level, seed, side, hero, difficulty, size, playerBot }) -> {
+// createMatch({ level, seed, side, hero, difficulty, allies, size, playerBot }) -> {
 //   ctx, rules, bots, heroes: [{ id, heroId, team, player }], player: { id, heroId, team },
 //   step(), queue(order), time(), winner(), thinkMs, simMs, stats(), goldEarned(id) }
 // thinkMs and simMs are the last tick's; stats() has running sums and maxima (R1 CR-perf 11).
 // goldEarned(id): gold a hero has gained in the match (spending does not lower it; R1 CR-game 7).
 // side: 'emberhold' | 'veilwood'. hero: the player's hero id. playerBot: the player's hero is played by
 // a bot too (match.e2e "the player as a bot").
+// P4C (R4): difficulty is the enemy bots' tier; allies is the tier of the bots on the player's team
+// (default 'normal'). size defaults to 3 (3v3, user decision D2 until there are 10 heroes) and the teams
+// share no hero (bots/picks.js disjointPicks).
 // The lane fields follow G4's headless.js (requests of G3 and G4): an eroded grid, building
 // footprints at walk cost 60, fields that run on to the enemy Crownstone. Fountains on cells a hero
 // cannot stand on are moved to open ground in this copy of the level (G4 request; G1 will move them).
@@ -17,6 +20,7 @@ import { createRng } from '../../engine/core/index.js';
 import * as CONTENT from '../content/index.js';
 import { createRules } from '../rules/index.js';
 import { createBots } from '../bots/index.js';
+import { disjointPicks, DEFAULT_SIZE } from '../bots/picks.js';
 
 export const SIDES = ['emberhold', 'veilwood'];
 const now = () => (globalThis.performance ? performance.now() : Date.now());
@@ -30,15 +34,15 @@ export function createMatch(opts = {}) {
   const fields = laneFields(level, grid, C);
   const flow = { sample: (field, x, z, out) => sample(fields[field], x, z, out) };
   const seed = opts.seed === undefined ? 1 : opts.seed >>> 0;
-  const size = opts.size === 3 ? 3 : 5;
+  const size = opts.size === 5 ? 5 : opts.size === 3 ? 3 : DEFAULT_SIZE;
   const ctx = createSimContext({ seed, level, content: C.simContent(), nav: grid, path, flow });
   const rules = createRules(ctx, C, { size, seed });
   rules.setup();
   const team = opts.side === 'veilwood' ? 1 : 0;
   const heroId = C.HEROES[opts.hero] ? opts.hero : C.HERO_IDS[team === 1 ? 3 : 0];
   const pickRng = createRng(seed * 7 + 3).stream('picks');
-  const picks = C.pickTeams({ playerHero: heroId, playerTeam: team, size, rng: () => pickRng.float() });
-  // The player's hero is first in its team (pickTeams puts it in; make sure of it).
+  const picks = disjointPicks({ playerHero: heroId, playerTeam: team, size, rng: () => pickRng.float() });
+  // The player's hero is first in its team (disjointPicks puts it in; make sure of it).
   const at = picks[team].indexOf(heroId);
   if (at >= 0) picks[team].splice(at, 1); else picks[team].pop();
   picks[team].unshift(heroId);
@@ -51,15 +55,16 @@ export function createMatch(opts = {}) {
     heroes.push(rec);
   }
   const diff = opts.difficulty || 'normal';
+  const allies = opts.allies || 'normal';
   const skip = opts.playerBot ? [] : [player.id];
-  // One bot set per team: the player's allies play at Normal, the enemy at the chosen difficulty.
-  const bots = [0, 1].map((t) => createBots(ctx, C, { difficulty: t === team ? 'normal' : diff, rules, team: t, skip }));
+  // One bot set per team: the player's allies at the allies setting, the enemy at the chosen difficulty.
+  const bots = [0, 1].map((t) => createBots(ctx, C, { difficulty: t === team ? allies : diff, rules, team: t, skip }));
   const earned = new Float64Array(heroes.length), lastGold = new Float64Array(heroes.length);
   const recs = heroes.map((h) => rules.heroes.find((r) => r && r.id === h.id) || null);
   for (let k = 0; k < recs.length; k++) lastGold[k] = recs[k] ? recs[k].gold : 0;
   const sums = { ticks: 0, thinkMs: 0, simMs: 0, thinkMax: 0, simMax: 0 };
   const m = {
-    ctx, rules, bots, heroes, picks, player, grid, fields, moved, level, seed, size, difficulty: diff, playerBot: !!opts.playerBot,
+    ctx, rules, bots, heroes, picks, player, grid, fields, moved, level, seed, size, difficulty: diff, allies: bots[team].knobs.name, playerBot: !!opts.playerBot,
     thinkMs: 0, simMs: 0, ticks: 0,
     stats: () => ({ ticks: sums.ticks, thinkMs: sums.thinkMs, simMs: sums.simMs, thinkMean: sums.ticks ? sums.thinkMs / sums.ticks : 0, simMean: sums.ticks ? sums.simMs / sums.ticks : 0, thinkMax: sums.thinkMax, simMax: sums.simMax }),
     goldEarned(id) { const k = heroes.findIndex((h) => h.id === id); return k >= 0 ? earned[k] : 0; },

@@ -1,10 +1,11 @@
 // Choose a hero (BIBLE 16 step 3), package G5. Six heroes, own faction first, as head cards (GI may
 // draw the lit models on plinths behind them). The info panel shows the role, a one-line pitch, the
-// four abilities with short text and a difficulty tag. Then the bot difficulty (Easy, Normal, Hard),
-// team size (5v5 default, 3v3 for slow machines) and READY.
+// four abilities with short text and a difficulty tag. Then the enemy bots' difficulty (Easy, Normal,
+// Hard), the allied bots' difficulty (P4C), team size (3v3 default until there are 10 heroes, user
+// decision D2; 5v5 has mirror heroes) and READY.
 // Enter or a click on a card picks the hero and moves focus to READY.
-// Actions: { start: { side, hero, difficulty, size } }, { back: true }.
-// The choices live on s.params (hero, difficulty, size), so "Change hero" returns to them.
+// Actions: { start: { side, hero, difficulty, allies, size } }, { back: true }.
+// The choices live on s.params (hero, difficulty, allies, size), so "Change hero" returns to them.
 import { HERO_IDS, HEROES } from '../../content/heroes.js';
 import { text, icon, fit, box, FIT } from '../widgets.js';
 import { abilityName, abilityLine, ROLE_NAME, DIFFICULTY, FACTIONS, styleOf, up } from '../text.js';
@@ -23,7 +24,8 @@ export const screen = {
     const order = heroOrder(side);
     if (!p.hero) p.hero = order[0];
     if (!p.difficulty) p.difficulty = 'normal';
-    if (!p.size) p.size = 5;
+    if (!p.allies) p.allies = 'normal';
+    if (!p.size) p.size = 3;
     if (backButton(ui, L, 'pick:back') || ui.back) return { back: true };
     const top = heading(ui, L, 'Choose a hero', { id: 'pick:heading' }) + 2;
     const S = L.safe, portrait = S.h > S.w, bh = btnH(L);
@@ -57,23 +59,35 @@ export const screen = {
     // Wide enough for NORMAL on its button (Mobile package: it was cut on 640 and 568 px wide phones).
     const diffW = Math.max(...DIFFICULTY.map((d) => ui.fonts.word.measure(up(d)).w)) + 2;
     const ctlW = portrait ? S.w - 8 : Math.max(Math.min(120, Math.floor(S.w * 0.32)), 3 * diffW + 4);
-    const dw = Math.floor((ctlW - 4) / 3), sw = Math.floor((ctlW - 2) / 2);
-    const ctlH = 3 * bh + 2 * 4 + 19;
+    const dw = Math.floor((ctlW - 4) / 3);
+    const rowH = bh + 4 + 10; // a labelled row of buttons
+    const ctlH = 2 * bh + 4 + 19 + rowH; // enemy row, allied row, then size and READY share one row
     const cx = portrait ? S.x + 4 : S.x + S.w - 4 - ctlW;
     const cy = portrait ? S.y + S.h - 4 - ctlH : cardsBottom + 2;
-    text(ui, 'Bots', cx, cy, { color: 'dim', id: 'pick:bots' });
+    text(ui, 'Enemy bots', cx, cy, { color: 'dim', id: 'pick:bots' });
     DIFFICULTY.forEach((d, i) => {
       const id = 'pick:diff:' + d, on = p.difficulty === d;
       if (ui.button(id, cx + i * (dw + 2), cy + 10, dw, bh, up(d), { color: on ? 'gold' : 'dim' })) p.difficulty = d;
       if (on) box(ui, cx + i * (dw + 2), cy + 10, dw, bh, 'gold');
     });
-    [5, 3].forEach((n, i) => {
-      const id = 'pick:size:' + n, on = p.size === n, y = cy + 10 + bh + 4;
-      if (ui.button(id, cx + i * (sw + 2), y, sw, bh, `${n}V${n}`, { color: on ? 'gold' : 'dim' })) p.size = n;
-      if (on) box(ui, cx + i * (sw + 2), y, sw, bh, 'gold');
+    // P4C: the allied bots' tier (they used to be fixed at Normal)
+    const ay = cy + rowH;
+    text(ui, 'Allied bots', cx, ay, { color: 'dim', id: 'pick:allies' });
+    DIFFICULTY.forEach((d, i) => {
+      const id = 'pick:allies:' + d, on = p.allies === d;
+      if (ui.button(id, cx + i * (dw + 2), ay + 10, dw, bh, up(d), { color: on ? 'gold' : 'dim' })) p.allies = d;
+      if (on) box(ui, cx + i * (dw + 2), ay + 10, dw, bh, 'gold');
     });
-    const ry = cy + 10 + 2 * (bh + 4);
-    if (ui.button('pick:ready', cx, ry, ctlW, bh, 'READY', { style: styleOf(side) })) act = { start: { side, hero: p.hero, difficulty: p.difficulty, size: p.size } };
+    // Team size (3v3 is the default until there are 10 heroes) left of READY on the last row.
+    const ry = ay + 10 + bh + 4;
+    const sw = Math.max(ui.fonts.word.measure('5V5').w + 8, Math.floor((ctlW - 4) / 4));
+    [3, 5].forEach((n, i) => {
+      const id = 'pick:size:' + n, on = p.size === n;
+      if (ui.button(id, cx + i * (sw + 2), ry, sw, bh, `${n}V${n}`, { color: on ? 'gold' : 'dim' })) p.size = n;
+      if (on) box(ui, cx + i * (sw + 2), ry, sw, bh, 'gold');
+    });
+    const rx = cx + 2 * (sw + 2);
+    if (ui.button('pick:ready', rx, ry, cx + ctlW - rx, bh, 'READY', { style: styleOf(side) })) act = { start: { side, hero: p.hero, difficulty: p.difficulty, allies: p.allies, size: p.size } };
     // Info panel
     const ix = S.x + 4, iy = cardsBottom + 2;
     const iw = portrait ? S.w - 8 : cx - 4 - ix, ih = (portrait ? cy - 4 : S.y + S.h - 4) - iy;
