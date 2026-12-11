@@ -52,10 +52,13 @@ export const text = (ui, s, x, y, o = {}) => ui.label(up(s), x, y, o);
 export const textW = (ui, s, font = 'word', scale = 1) => ui.fonts[font].measure(up(s), scale).w;
 export const fontH = (ui, font = 'word') => ui.fonts[font].h;
 
-// Fit text into w UI px: cut letters and add '.' when too long.
+// Fit text into w UI px: cut letters and add '.' when too long. FIT.cuts counts the cuts (and the
+// lines a screen drops for want of room), so checks can see text that does not fit (mobile.e2e).
+export const FIT = { cuts: 0 };
 export function fit(ui, s, w, font = 'word') {
   let t = up(s);
   if (ui.fonts[font].measure(t).w <= w) return t;
+  FIT.cuts++;
   while (t.length > 1 && ui.fonts[font].measure(t + '.').w > w) t = t.slice(0, -1);
   return t + '.';
 }

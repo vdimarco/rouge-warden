@@ -4,6 +4,11 @@
 // Clamp (R1 CR-style 13, CR-game 14): with opts.viewSize() -> [lowW, lowH] (low-res texels), the target
 // is kept so the visible ground stays inside the map plus `border` tiles (default 2), at every zoom and
 // layout; a view wider than that is centred. Without viewSize the old margin rule holds.
+// Phones (Mobile package): setFit({ ppt, pad, focus }) sets the pixel size of a tile at the middle
+// zoom step (the others scale with it), the HUD cover of each view edge in low-res texels
+// (pad [left, top, right, bottom]) and where the followed point sits (focus [x, y] texels from the
+// view centre, the middle of the part of the screen the HUD leaves clear). The clamp then keeps the
+// clear part, not the whole view, inside the map plus border. setFit(null) is the desktop rule.
 import { CONFIG } from '../../engine/core/index.js';
 
 export function createGameCamera(pixelCam, opts = {}) {
@@ -16,21 +21,29 @@ export function createGameCamera(pixelCam, opts = {}) {
   const st = { x: map[0] / 2, z: map[1] / 2, zoom: 1, lock: false, follow: null, shakeT: 0, shakeDur: 0, shakePx: 0, ox: 0, oz: 0 };
   let reducedMotion = !!opts.reducedMotion;
   let heightAt = opts.heightAt || null; // ground height under the target (the map has hills)
-  pixelCam.setZoom(st.zoom);
+  let fitOpt = null; // phone fit: { ppt, pad: [l, t, r, b], focus: [x, y] } (texels)
+  // Pixels per tile now: the zoom step, scaled on phones so the middle step is fitOpt.ppt.
+  const ppt = () => (fitOpt ? Math.max(6, Math.round((fitOpt.ppt * zooms[st.zoom]) / zooms[1])) : zooms[st.zoom]);
+  const applyPx = () => { if (fitOpt) pixelCam.setPxPerTile(ppt()); else pixelCam.setZoom(st.zoom); };
+  applyPx();
 
-  const fit = (v, half, size) => (half * 2 >= size + 2 * border ? size / 2 : Math.max(half - border, Math.min(size + border - half, v)));
+  // lo, hi: the clear part's edges from the target (tiles); keeps that part in [-border, size + border].
+  const fit = (v, lo, hi, size) => (hi - lo >= size + 2 * border ? size / 2 - (lo + hi) / 2 : Math.max(-border - lo, Math.min(size + border - hi, v)));
   const clamp = () => {
     const vs = viewSize && viewSize();
     if (vs && vs[0] > 0) {
-      const ppt = zooms[st.zoom];
-      const hw = vs[0] / 2 / ppt, hd = vs[1] / 2 / ppt / sinP; // half width and half ground depth (tiles)
-      st.x = fit(st.x, hw, map[0]); st.z = fit(st.z, hd, map[1]);
+      const p = ppt(), t = 1 / p;
+      const hw = vs[0] / 2 / p, hd = vs[1] / 2 / p / sinP; // half width and half ground depth (tiles)
+      const pad = fitOpt && fitOpt.pad;
+      const pl = pad ? pad[0] * t : 0, pt = pad ? (pad[1] * t) / sinP : 0, pr = pad ? pad[2] * t : 0, pb = pad ? (pad[3] * t) / sinP : 0;
+      st.x = fit(st.x, -hw + pl, hw - pr, map[0]); st.z = fit(st.z, -hd + pt, hd - pb, map[1]);
       return;
     }
     st.x = Math.max(margin, Math.min(map[0] - margin, st.x));
     st.z = Math.max(margin, Math.min(map[1] - margin, st.z));
   };
 
+  const fp = [0, 0];
   const cam = {
     pixel: pixelCam,
     get x() { return st.x; },
@@ -41,7 +54,17 @@ export function createGameCamera(pixelCam, opts = {}) {
     pan(dx, dz) { if (!st.lock) { st.x += dx; st.z += dz; clamp(); } },
     // step: +1 zooms out, -1 zooms in (engine/input `zoom` command).
     zoomBy(step) { cam.setZoom(st.zoom + step); },
-    setZoom(i) { st.zoom = Math.max(0, Math.min(zooms.length - 1, i | 0)); pixelCam.setZoom(st.zoom); clamp(); },
+    setZoom(i) { st.zoom = Math.max(0, Math.min(zooms.length - 1, i | 0)); applyPx(); clamp(); },
+    // Phones: see the top of this file. fit: { ppt, pad, focus } or null.
+    setFit(f) { fitOpt = f ? { ppt: f.ppt || zooms[1], pad: f.pad || [0, 0, 0, 0], focus: f.focus || [0, 0] } : null; applyPx(); clamp(); },
+    get fit() { return fitOpt; },
+    get pxPerTile() { return ppt(); },
+    // World point that puts p (the followed point) at the focus: [x, z].
+    focusOf(x, z, out = [0, 0]) {
+      const f = fitOpt && fitOpt.focus, t = 1 / ppt();
+      out[0] = f ? x - f[0] * t : x; out[1] = f ? z - (f[1] * t) / sinP : z;
+      return out;
+    },
     clamp() { clamp(); },
     // fn() -> [x, z] or null; used while locked or while center is held.
     follow(fn) { st.follow = fn; },
@@ -57,13 +80,13 @@ export function createGameCamera(pixelCam, opts = {}) {
     update(dt, rng) {
       if (st.follow && (st.lock || st.following)) {
         const p = st.follow();
-        if (p) { st.x = p[0]; st.z = p[1]; clamp(); }
+        if (p) { cam.focusOf(p[0], p[1], fp); st.x = fp[0]; st.z = fp[1]; clamp(); }
       }
       clamp(); // the layout or zoom may have changed
       st.ox = 0; st.oz = 0;
       if (st.shakeT > 0) {
         st.shakeT = Math.max(0, st.shakeT - dt);
-        const t = 1 / (pixelCam.pxPerTile || zooms[st.zoom]);
+        const t = 1 / ppt();
         const r = () => (rng ? rng.float() : 0.5) * 2 - 1;
         st.ox = Math.round(r() * st.shakePx) * t; st.oz = Math.round(r() * st.shakePx) * t;
         if (st.shakeT === 0) st.shakePx = 0;
@@ -74,7 +97,7 @@ export function createGameCamera(pixelCam, opts = {}) {
     // Held center (Space): follow while held.
     setFollowing(on) { st.following = !!on; },
     setHeight(fn) { heightAt = fn || null; },
-    info() { return { x: st.x, z: st.z, zoom: st.zoom, lock: st.lock, shake: st.shakeT > 0 }; },
+    info() { return { x: st.x, z: st.z, zoom: st.zoom, lock: st.lock, shake: st.shakeT > 0, ppt: ppt(), following: !!st.following, fit: fitOpt }; },
   };
   return cam;
 }

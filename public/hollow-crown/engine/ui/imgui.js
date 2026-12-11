@@ -59,11 +59,13 @@ export function createUI(renderer, fonts = {}, opts = {}) {
     });
   };
   const inside = (x, y, w, h) => ptr.x >= x && ptr.y >= y && ptr.x < x + w && ptr.y < y + h;
-  const record = (id, kind, x, y, w, h, focusable) => {
+  // tw: width of the words drawn in the widget (labels, buttons and menu rows; 0 for none), so checks
+  // can see words that do not fit their widget.
+  const record = (id, kind, x, y, w, h, focusable, tw = 0) => {
     const pool = pools[pi];
     let r = pool[pn];
-    if (!r) r = pool[pn] = { id, kind, x, y, w, h };
-    else { r.id = id; r.kind = kind; r.x = x; r.y = y; r.w = w; r.h = h; }
+    if (!r) r = pool[pn] = { id, kind, x, y, w, h, tw };
+    else { r.id = id; r.kind = kind; r.x = x; r.y = y; r.w = w; r.h = h; r.tw = tw; }
     pn++;
     widgets.push(r);
     if (focusable) cur.push(r);
@@ -179,7 +181,7 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       LO.outline = o.outline ? col(o.outline === true ? 'ink' : o.outline) : null; LO.bevel = bevel; LO.scale = s; LO.track = track;
       f.draw(batch, text, lx, y, col(o.color || 'text'), LO);
       const pad = bevel ? bevel.length : o.outline ? s : 0;
-      record(o.id || null, 'label', lx - pad, y - pad, w + 2 * pad, f.h * s + 2 * pad, false);
+      record(o.id || null, 'label', lx - pad, y - pad, w + 2 * pad, f.h * s + 2 * pad, false, w);
       return w;
     },
     // Size of a menu (see menu) in UI px. -> { w, h }
@@ -208,7 +210,7 @@ export function createUI(renderer, fonts = {}, opts = {}) {
         const on = focus === rid;
         if (on) drawCursor(tx - CURSOR_W - 3, ty + 1);
         F.word.draw(batch, String(it), tx, ty, col(on ? 'text' : 'dim'));
-        record(rid, 'row', x + 3, ry, w - 6, rh, true);
+        record(rid, 'row', x + 3, ry, w - 6, rh, true, tww);
         if (p.clicked) hit = i;
       });
       return hit;
@@ -220,12 +222,14 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const pActive = p.active, clicked = p.clicked;
       FO.style = o.style; FO.state = state; FO.focus = focus === id;
       drawFrame(rect, x, y, w, h, FO);
+      let tw = 0;
       if (text) {
         const f = F[o.font || 'word'];
         const ty = y + Math.floor((h - f.h) / 2) + (pActive ? 1 : 0);
-        f.draw(batch, text, Math.round(x + (w - f.width(text)) / 2), ty, col(o.disabled ? 'dim' : o.color || 'text'));
+        tw = f.width(text);
+        f.draw(batch, text, Math.round(x + (w - tw) / 2), ty, col(o.disabled ? 'dim' : o.color || 'text'));
       }
-      record(id, 'button', x, y, w, h, !o.disabled);
+      record(id, 'button', x, y, w, h, !o.disabled, tw);
       return clicked;
     },
     // Bar: 1 px ink frame, empty part in panel mid, fill in `color`. value 0..1. o: { text, back }
