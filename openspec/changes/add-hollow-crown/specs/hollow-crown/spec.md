@@ -610,6 +610,39 @@ Settings SHALL offer master, music and effects volume, edge pan, quick cast, dam
 - WHEN a heavy hit or Furnace Drop lands
 - THEN the screen does not shake and flashes are slower
 
+### Requirement: Battlefield info
+
+The game SHALL show a unit card for the unit under the mouse on the next frame, with HP, mana, items, net worth and statuses with seconds left. Ctrl or Alt with a left click SHALL pin the card; a plain left click SHALL still attack. Ability and item tooltips SHALL show cooldown, mana, range and damage from the data. The scoreboard SHALL show net worth and damage. A click on the HUD SHALL never fire an armed cast. On phones the HUD SHALL cover at most 30% of the screen.
+
+#### Scenario: Hover and pin
+
+- GIVEN a match on a desktop screen
+- WHEN the player moves the mouse over an enemy creep
+- THEN its card shows on the next frame
+- AND when the player holds Ctrl and clicks it, the card stays after the mouse leaves, and no attack order is sent
+
+#### Scenario: A stun on the hero
+
+- GIVEN the player's hero is stunned for 3 s and slowed for 5 s
+- WHEN the HUD draws
+- THEN a status strip next to the hero panel shows STUN 3 and SLOW 5, debuffs first
+
+#### Scenario: Touch shop
+
+- GIVEN a phone and the shop open
+- WHEN no item has been tapped
+- THEN the first recommended item's name and effect show, a BUY button of at least 44 css px buys it, and no item is shown twice
+
+### Requirement: Kill moments
+
+The game SHALL call out double and triple kills, a shutdown and a team wipe with an original banner and its own sound.
+
+#### Scenario: A double kill
+
+- GIVEN the player's hero kills an enemy hero
+- WHEN it kills another within 10 s
+- THEN the banner "Two lamps out" shows with the hero's name and the double sound plays
+
 ### Requirement: The edge of the map looks like a world (R4 P4F)
 
 The game SHALL draw land past the edge of the map, so the camera that follows the hero never shows empty colour. Roads SHALL read as built, lamps SHALL mark landmarks, and forests SHALL mix several kinds of pine.

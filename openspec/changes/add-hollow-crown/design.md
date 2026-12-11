@@ -216,6 +216,20 @@ How it is built:
 
 Check: `qa/hollow-crown/objectives.test.mjs` (rules and the layer) and `qa/hollow-crown/objectives.mjs` (bot matches: time-limit ends, contests, the leader's win share, the kill gap, levels, gold by source; `feed` mode for a hero that only feeds).
 
+## Battlefield info and kill moments (R4 P4E, findings M-INFO, M-MOMENTS, the R4 carry-over)
+
+Sources: the tooltip and inspect-panel patterns in Jesse Schell, "The Art of Game Design" (2nd ed., lens 'Feedback'), and the Game UI Database (gameuidatabase.com) entries for hover inspect cards in real-time strategy games: information follows the cursor at once, a modifier keeps it, and the numbers sit next to the thing they describe. Kill callouts follow the "moments" idea in Tynan Sylvester, "Designing Games" (2013), chapter 4 on events: a short line and a sound mark a rare swing. No rendering technique is built here; every part is drawn with engine/ui (`imgui.panel`, `bar`, `label`, `tooltip`) in palette colours. No callout words, layout or sound are taken from another game.
+
+How it is built:
+- Hover card (`game/view/inspect.js`, `game/ui/card.js`): main.js picks the unit under the mouse at the end of each match frame (not over the HUD, not on touch), so the card is drawn on the next frame. It shows name (relation colour), level, HP bar with numbers, mana, DMG ARM RNG SPD, items at 8 px, net worth and the status strip. Ctrl or Alt + left click emits a `pin` action in `engine/input/actions.js` before the attack branch; a plain left click still attacks. On touch the card shows the player's attack target.
+- Status strip: the sim's status slots (16 a unit) read through `ctx.statusDefs`; `STATUS_TEXT` in `ui/text.js` gives each status a short label or hides it (item statuses are hidden). Debuffs first, then by time left; a red frame for a debuff, a green one for a buff, whole seconds in the number font.
+- Tooltips: ability and item slots under the pointer call `ui.tooltip` (id `hud:tip`) last, over every panel, kept in the safe area. The text is cached per ability and rank: name, line, CD MANA RANGE, DAMAGE (or HEAL, SHIELD, CHANNEL) from the ability data.
+- Moments (`game/view/moments.js`): chains within 10 s by one hero (double, triple, quad), a shutdown on a hero with 3 or more kills since his last death, and a team wipe once until that team respawns (teams of 2 or more). Callouts: "Two lamps out", "Three lamps out", "The lane goes dark", "Flame snuffed", "Hearth gone cold". Moment banners jump the queue and carry the killer's name; each kind has its own patch stack in `game/audio/index.js`, then the music sting.
+- Feed heads: native 12 px heads painted into the free atlas band at y 224 (lit) and 240 (dimmed), not scaled 8 px heads.
+- Carry-over: the Lights setting keeps the nearest N lights (main.js wraps `lighting.setLights`); the top-bar score is the sum of the K column (team kills by towers and creeps stay in `m.teamKills`); result columns are as wide as their widest value plus 8 px; the phone HUD folds the items under 700 css px of safe height and sizes the head rows to the teams.
+
+Check: `qa/hollow-crown/info.test.mjs` (node) and `qa/hollow-crown/info.e2e.mjs` (browser, 1280x720 and a 390x844 phone); `mobile.e2e` measures the HUD share.
+
 ## The world: void, roads, lamps, trees (R4 P4F, findings M-VOID, M-SURFACES, M-LAMPS, M-TREES)
 
 Sources: Thatcher Ulrich, "Rendering Massive Terrains using Chunked Level of Detail Control" (SIGGRAPH 2002 course notes): the skirt that hangs round a terrain chunk so no gap shows past its edge; here the skirt is a wide apron of land. Kevin Lynch, "The Image of the City" (1960): people find their way by landmarks, nodes and edges, so lamps mark towers, path mouths, bridges and the central avenue instead of lining every road. Paul Brunt, proctree.js: one tree recipe with a seed gives many trees. The pixelcore skill references (scenes.md "createPlanks" and "a lamp body"; surfaces.md "boards"): a deck is many boards with their own shade and small gaps, and a lamp is a small emissive core inside a darker body. Nothing is taken from another game.
