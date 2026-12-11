@@ -91,7 +91,7 @@ export function createLighting(gl, renderer, opts = {}) {
     invViewProj: inv, shadowMat: null, sunDir: new Float32Array(3), keyColor: new Float32Array(3), keyIntensity: 1,
     sky: new Float32Array(3), ground: new Float32Array(3), shadowTint: new Float32Array(3), haze: new Float32Array(3),
     viewDir: new Float32Array(3), ink: new Float32Array(INK), ambient: 0.6, pool: 1.3, hazeAmount: 0.12,
-    shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0.2, fogOn: 0, lightsOn: 1,
+    shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0, fogOn: 0, lightsOn: 1,
     lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1, 0.5, 1], actor: [0, 0],
   };
 

@@ -47,6 +47,8 @@ float bayer4(ivec2 q) {
 const POOL_BASE = 0.15;
 // Rings on low floors (see the light pass).
 const FLOOR_RINGS = 3;
+// G6 cast shadow: share of the key kept in a cast shadow, and the pull toward the shadow tint's hue.
+export const CAST_KEEP = 0.35, CAST_HUE = 0.3;
 
 const FS = `
 uniform sampler2D uAlbedo;
@@ -71,6 +73,7 @@ uniform int uShinyMask;
 
 const float POOL_ALB = 0.25, POOL_FLAT = 0.5, POOL_HUE_L = 0.8, POOL_TINT = 0.5;
 const float RING_JIT = 0.3;
+const float CAST_KEEP = ${CAST_KEEP.toFixed(3)}, CAST_HUE = ${CAST_HUE.toFixed(3)};
 // Lamp rim on units (R2 GFX-units; pixelcore SKILL.md lever 5, the rim is a lit plane): a unit pixel whose
 // normal faces a point light (n.l x falloff over LAMP_RIM_T) and grazes the view (n.v under LAMP_RIM_GRAZE)
 // takes the lit band in that light's hue. It is picked in the unit's own ramp (composite).
@@ -121,9 +124,14 @@ void main() {
 
   // Sun through the ramp.
   float nl = max(dot(n, uSunDir), 0.0);
-  float sh = uShadowOn > 0.5 && nl > 0.0 ? 1.0 - (1.0 - sunShadow(wp, n, q)) * uGrade.w : 1.0;
+  float shv = uShadowOn > 0.5 && nl > 0.0 ? sunShadow(wp, n, q) : 1.0;  // 1 lit, 0 in the cast shadow
+  float sh = 1.0 - (1.0 - shv) * uGrade.w;   // moon-weighted share (pools, highlight)
   float cl = cloudMask(wp.xz);
-  float u = clamp(nl * sh * cl * 0.78 + (n.y * 0.5 + 0.5) * 0.22, 0.0, 1.0);
+  // G6 (shadows): a cast shadow keeps CAST_KEEP of the key, so a sunlit face in shadow drops one ramp
+  // band (lit to mid), not to the form-shadow band. Faces turned from the sun keep band 0 (pixelcore
+  // light.md 4 and 11: an umbra floor of .2-.45 of the key; t3ssel8r: cast shadow one step down the ramp).
+  // The moon casts the same one-band shadow: it is no longer black, so NIGHT_SHADOW no longer thins it.
+  float u = clamp(nl * mix(CAST_KEEP, 1.0, shv) * cl * 0.78 + (n.y * 0.5 + 0.5) * 0.22, 0.0, 1.0);
   vec4 rp = texelFetch(uRamp, ivec2(int(u * 255.0 + 0.5), mat), 0);
   int band = int(rp.g * 255.0 / 64.0 + 0.5);
   float level = rp.r;
@@ -134,6 +142,9 @@ void main() {
   vec3 amb = band == 0 ? mix(uGround, uSky, 0.35) : band == 1 ? mix(uGround, uSky, 0.65) : uSky;
   vec3 c = alb.rgb * (amb * uAmbK + uKeyColor * uKeyI * level);
   c = mix(c, uShadowTint, rp.b);                                   // shadow bands go cool
+  // G6: cast shadow takes the mood's shadow tint as a hue at its own lightness (no darker), so it reads
+  // as cool shade in the material's own ramp, not as a black slab.
+  c = mix(c, uShadowTint * (luma(c) / max(luma(uShadowTint), 1e-3)), CAST_HUE * (1.0 - shv));
   c = mix(c, c * uKeyColor * 1.15, rp.a);                          // lit bands go warm
   if (band == 3) c = mix(c, uKeyColor * (0.55 + 0.45 * uKeyI), 0.45); // highlight
   // R2b (GFX-ground, R2-STYLE-6): moon rim on foliage. In dim light the 3 bands of a pine fell to one

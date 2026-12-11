@@ -9,21 +9,32 @@ import { program, target, dynamicBuffer, vao, drawFullscreen, FULLSCREEN_VS } fr
 const DISC_VS = `
 layout(location = 0) in vec3 aDisc;   // x, z, radius (world tiles)
 uniform vec2 uMap;
+uniform float uTexels;   // fog texels per world tile
 out vec2 vLocal;
+out float vR;            // disc radius in fog texels
 void main() {
   int v = gl_VertexID;
   vec2 c = vec2((v == 1 || v == 2 || v == 4) ? 1.0 : -1.0, (v == 2 || v == 4 || v == 5) ? 1.0 : -1.0);
-  vLocal = c;
-  vec2 w = aDisc.xy + c * aDisc.z;
+  vLocal = c * (1.0 + 1.0 / max(aDisc.z * uTexels, 1.0)); // one texel of room for the edge ramp
+  vR = aDisc.z * uTexels;
+  vec2 w = aDisc.xy + vLocal * aDisc.z;
   gl_Position = vec4(w / uMap * 2.0 - 1.0, 0.0, 1.0);
 }`;
 const DISC_FS = `
 in vec2 vLocal;
+in float vR;
 uniform float uValue;
 out vec4 o;
+// G6: a vision disc writes its edge as a one-texel ramp (a distance field), blended with MAX, so the
+// linear-filtered state has a smooth 0.5 contour instead of half-tile stairs (Chris Green, Valve,
+// "Improved Alpha-Tested Magnification for Vector Textures and Special Effects", SIGGRAPH 2007).
+// Blockers (value 0) stay hard cut-outs.
 void main() {
-  if (dot(vLocal, vLocal) > 1.0) discard;
-  o = vec4(uValue, 0.0, 0.0, 1.0);
+  float d = length(vLocal);
+  if (uValue < 0.5) { if (d > 1.0) discard; o = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  float v = clamp((1.0 - d) * vR + 0.5, 0.0, 1.0);
+  if (v <= 0.0) discard;
+  o = vec4(v, 0.0, 0.0, 1.0);
 }`;
 const EASE_FS = `
 uniform sampler2D uPrev;
@@ -92,7 +103,10 @@ export function createFogTextures(gl, opts = {}) {
       now.clear([0, 0, 0, 1]);
       gl.useProgram(discProg.prog);
       gl.uniform2f(discProg.u.uMap, mapW, mapH);
+      gl.uniform1f(discProg.u.uTexels, size / mapW);
+      gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
       drawDiscs(discs, 1);
+      gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
       drawDiscs(blockers, 0);
       const next = 1 - cur;
       state[next].bind();
