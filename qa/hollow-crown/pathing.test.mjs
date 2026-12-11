@@ -16,6 +16,7 @@ const KINDS = {
   grunt: { mask: ['UNIT', 'CREEP', 'MOVER', 'VISION'], radius: 0.5, mass: 1,
     stats: { hpMax: 420, damage: 20, atkInterval: 1.0, armor: 2, range: 1.2, speed: 4.5, vision: 8, turnRate: 12 } },
   dummy: { mask: ['UNIT', 'MOVER'], radius: 0.5, mass: 1, stats: { hpMax: 100000, speed: 0, turnRate: 12 } },
+  heavy: { mask: ['UNIT', 'MOVER'], radius: 0.5, mass: 50, stats: { hpMax: 100000, speed: 0, turnRate: 12 } },
   tower: { mask: ['UNIT', 'STRUCTURE', 'VISION'], radius: 1.5, mass: 0,
     stats: { hpMax: 100000, damage: 0, atkInterval: 1.0, armor: 10, range: 0.1, vision: 10 } },
 };
@@ -80,6 +81,30 @@ test('a standing creep gives way to an ally that walks a narrow way', () => {
   const t = run(ctx, 300, () => pos(ctx, id)[0] > 34);
   console.log(`    past the standing ally after ${(t / 30).toFixed(1)} s`);
   assert.ok(t <= 150, 'took over 5 s');
+});
+
+test('a walker whose goal spot an ally holds settles, though re-ordered every 25 ticks', () => {
+  // P3D fix round (hard seed 23): a bot re-ordered its hero to a stand spot an ally hero held, about
+  // once a second. Each order reset the sim's stuck check, so the hero pushed into the ally for 8 s.
+  const ctx = mk();
+  const hold = spawnUnit(ctx, 'heavy', 0, 32, 32);
+  const id = spawnUnit(ctx, 'grunt', 0, 28, 32.05);
+  ctx.world.commit();
+  issue(ctx, hold, { type: 'stop' });
+  // bot.mjs's stand-still measure: every second, a unit with a move goal that covered under 0.3 tiles
+  const f = ctx.world.f, i = ctx.world.idx(id);
+  let px = f.x[i], pz = f.z[i], acc = 0, worst = 0;
+  for (let t = 1; t <= 300; t++) {
+    if (t % 25 === 1) issue(ctx, id, { type: 'move', x: 32.3, z: 32 });
+    stepSim(ctx);
+    if (t % 30) continue;
+    const moved = Math.hypot(f.x[i] - px, f.z[i] - pz);
+    acc = f.moveMode[i] !== 0 && moved < 0.3 ? acc + 1 : 0;
+    worst = Math.max(worst, acc);
+    px = f.x[i]; pz = f.z[i];
+  }
+  console.log(`    longest stand with a move goal: ${worst} s`);
+  assert.ok(worst <= 2, 'pushed into the ally for over 2 s');
 });
 
 test('flow: a unit off the routed field (in a wall cell) is led back to the field', () => {

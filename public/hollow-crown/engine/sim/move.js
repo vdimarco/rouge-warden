@@ -32,6 +32,15 @@ const FORCE_TICKS = 20; // after a flip the unit walks round the body on the new
 // every LOS_EVERY ticks; a new path is asked for when the target moved REPATH tiles from the path end.
 const LOS_EVERY = 6, REPATH2 = 4, PATH_WAIT = 15;
 const YIELD = 0.2; // a walker's share of an overlap with a standing ally (P3D)
+// Bold walk (P3D fix round): a unit that wants to move but covered under BOLD_MIN tiles in the last
+// BOLD_T ticks stops avoiding moving units for BOLD_FOR ticks. It walks its own way and the overlap
+// fix sorts out the contact. Avoidance alone kept a creep merging back into its lane, or a hero in a
+// crowd, stepping back and forth on the spot for 3 to 5 s while traffic passed.
+const BOLD_T = 30, BOLD_MIN2 = 0.3 * 0.3, BOLD_FOR = 45;
+// A unit that made no headway for BOLD_T ticks within SETTLE tiles of its point goal settles there: the
+// spot is taken (an ally hero stands on it). Bots re-issue a move every second or so, which reset the
+// sim's own stuck check, so a hero pushed into an ally for 8 s.
+const SETTLE2 = 1.5 * 1.5;
 
 // Why the scratch arrays: V8 passes call arguments and return values as tagged values, so a fractional
 // number that crosses a call it did not inline becomes a new heap number. The hot paths here pass
@@ -57,6 +66,8 @@ export function createMoveState(cap) {
     losT: new Int32Array(cap), los: new Uint8Array(cap), // pathed chase: next line check tick, clear line
     chase: new Uint8Array(cap), pathT: new Int32Array(cap), // pathed chase: path is a chase path, next request tick
     pgx: new Float64Array(cap), pgz: new Float64Array(cap), // pathed chase: target point the path was asked for
+    wT: new Int32Array(cap), wx: new Float64Array(cap), wz: new Float64Array(cap), // bold walk: window start
+    bold: new Int32Array(cap), // bold walk: no avoidance of moving units until this tick
   };
 }
 
@@ -110,8 +121,10 @@ function moveUnit(ctx, hash, i) {
   const fl = f.flags[i];
   let mode = f.moveMode[i];
   if ((fl & (FLAG.STUN | FLAG.ROOT)) || f.castPhase[i] !== 0) mode = MOVE.none;
-  if (mode === MOVE.none) { f.vx[i] = 0; f.vz[i] = 0; trackStuck(ctx, i, false); return; }
+  if (mode === MOVE.none) { f.vx[i] = 0; f.vz[i] = 0; trackStuck(ctx, i, false); M.wT[i] = -1; return; }
   const x = f.x[i], z = f.z[i];
+  if (watchBold(ctx, i) === 2) { arrive(ctx, i); return; }
+  const bold = ctx.tick < M.bold[i];
   let dx, dz, dist = Infinity, final = true;
   if (mode === MOVE.flow) {
     const v = ctx.flow ? ctx.flow.sample(f.ordField[i], x, z, M.flow) : null;
@@ -155,7 +168,9 @@ function moveUnit(ctx, hash, i) {
     if (crowdArrived(ctx, i, m, out)) { arrive(ctx, i); return; }
   }
   let vx = dx * speed, vz = dz * speed;
-  if (f.mask[i] & MASK.HERO) {
+  if (bold) {
+    // walk straight: the overlap fix handles the contact
+  } else if (f.mask[i] & MASK.HERO) {
     S[S_DX] = dx; S[S_DZ] = dz; S[S_R] = speed;
     const best = sampleHeading(ctx, i, m, out);
     const c = OFF_C[best], s = OFF_S[best];
@@ -329,17 +344,39 @@ function nextWaypoint(ctx, i) {
   return 0;
 }
 
-// Is the first half tile from unit i toward waypoint p of its path clear for its radius? A waypoint
-// near a wall corner is only passed early when the next leg does not cut the corner (P3D).
+// Is the way from unit i to waypoint p of its path clear for its radius? A waypoint near a wall
+// corner is only passed early when the next leg does not cut the corner (P3D). With a nav grid the
+// whole line is tested: a unit a little to the side of its waypoint at the foot of a narrow stair
+// passed it early on a half-tile test, then slid along the wall below the stair, away from it.
 function openToward(ctx, i, p) {
-  const f = ctx.world.f, M = ctx.move, xz = ctx.xz;
+  const f = ctx.world.f, M = ctx.move, xz = ctx.xz, nav = ctx.nav;
   const x = f.x[i], z = f.z[i];
+  if (nav && nav.clearance !== undefined) {
+    const P = M.lq;
+    P[0] = x; P[1] = z; P[2] = M.paths[i * 64 + p * 2]; P[3] = M.paths[i * 64 + p * 2 + 1]; P[4] = f.radius[i];
+    return losQ(nav, P);
+  }
   const dx = M.paths[i * 64 + p * 2] - x, dz = M.paths[i * 64 + p * 2 + 1] - z;
   const l = Math.sqrt(dx * dx + dz * dz);
   if (l < 1e-6) return true;
   const k = Math.min(0.5, l) / l;
   xz[0] = x + dx * k; xz[1] = z + dz * k;
   return !ctx.blockedI(i);
+}
+
+// Bold walk window: every BOLD_T ticks of wanting to move, a unit that covered under 0.3 tiles walks
+// bold (no avoidance of moving units) for BOLD_FOR ticks. Orders do not reset the window.
+// Returns 2 when the unit should settle (no headway, near its point goal), else 0.
+function watchBold(ctx, i) {
+  const f = ctx.world.f, M = ctx.move;
+  if (M.wT[i] < 0 || ctx.tick - M.wT[i] > BOLD_T + 1) { M.wT[i] = ctx.tick; M.wx[i] = f.x[i]; M.wz[i] = f.z[i]; return 0; }
+  if (ctx.tick - M.wT[i] < BOLD_T) return 0;
+  const dx = f.x[i] - M.wx[i], dz = f.z[i] - M.wz[i];
+  M.wT[i] = ctx.tick; M.wx[i] = f.x[i]; M.wz[i] = f.z[i];
+  if (dx * dx + dz * dz >= BOLD_MIN2) return 0;
+  M.bold[i] = ctx.tick + BOLD_FOR;
+  const gx = f.gx[i] - f.x[i], gz = f.gz[i] - f.z[i];
+  return f.moveMode[i] === MOVE.point && gx * gx + gz * gz < SETTLE2 ? 2 : 0;
 }
 
 // At a body: a unit that covers under a quarter of its expected distance in HEADWAY_T ticks (the
@@ -417,16 +454,21 @@ function crowdArrived(ctx, i, m, out) {
   return false;
 }
 
-// Heroes test 7 headings and keep the best mix of progress and safety.
+// Heroes test 7 headings and keep the best mix of progress and safety. A heading whose step runs
+// into a wall scores WALL_COST less (P3D fix round): a hero dodging a unit at the foot of a narrow
+// way took a heading into the wall and slid away from the way along it.
 // Input: direction in ctx.move.s[S_DX], s[S_DZ], speed in s[S_R].
+const WALL_COST = 2;
 function sampleHeading(ctx, i, m, out) {
-  const f = ctx.world.f, S = ctx.move.s;
+  const f = ctx.world.f, S = ctx.move.s, xz = ctx.xz;
   const x = f.x[i], z = f.z[i], ri = f.radius[i];
-  const dx = S[S_DX], dz = S[S_DZ], speed = S[S_R];
+  const dx = S[S_DX], dz = S[S_DZ], speed = S[S_R], st = speed * ctx.dt;
   let best = 0, bestScore = -Infinity;
   for (let h = 0; h < OFFS.length; h++) {
     const c = OFF_C[h], s = OFF_S[h];
     const vx = (dx * c - dz * s) * speed, vz = (dx * s + dz * c) * speed;
+    xz[0] = x + (dx * c - dz * s) * st; xz[1] = z + (dx * s + dz * c) * st;
+    const wall = ctx.blockedI(i) ? WALL_COST : 0;
     let tmin = HORIZON;
     for (let q = 0; q < m; q++) {
       const j = out[q];
@@ -436,7 +478,7 @@ function sampleHeading(ctx, i, m, out) {
       const t = S[S_T];
       if (t < tmin) tmin = t;
     }
-    const score = c - (HORIZON - tmin) * 1.5;
+    const score = c - (HORIZON - tmin) * 1.5 - wall;
     if (score > bestScore + 1e-12) { bestScore = score; best = h; }
   }
   return best;
