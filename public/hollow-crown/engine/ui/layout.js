@@ -16,9 +16,11 @@ export function computeLayout(view) {
   const safe = { top: 0, right: 0, bottom: 0, left: 0, ...(view.safe || {}) };
   const devW = Math.round(w * dpr), devH = Math.round(h * dpr);
   const S = view.scale || lowResSize(devW, devH, { pixelSize: view.pixelSize }).scale;
-  let k = Math.max(1, S);
-  while ((7 * k) / dpr < MIN_TEXT_CSS) k++;
   const name = Math.min(w, h) <= 500 ? (h > w ? 'portrait-phone' : 'landscape-phone') : 'desktop';
+  // Desktop (user 2026-12-11, "the HUD takes up half the screen"): UI pixels are 2/3 of a world
+  // pixel (1280x720: 2 device px, 1920x1080: 3), so the HUD covers less of the view. Phones keep k = S.
+  let k = name === 'desktop' && S >= 3 ? Math.max(2, Math.round((S * 2) / 3)) : Math.max(1, S);
+  while ((7 * k) / dpr < MIN_TEXT_CSS) k++;
   const u = dpr / k; // UI px per css px
   const cssSafe = { x: safe.left, y: safe.top, w: w - safe.left - safe.right, h: h - safe.top - safe.bottom };
   const sx = Math.ceil(safe.left * u), sy = Math.ceil(safe.top * u);

@@ -9,7 +9,7 @@ export const MOOD_TABLE = Object.freeze([
   { name: 'dawn', start: 0, az: 22.5, el: 18, key: '#ffc9a1', intensity: 0.8, sky: '#8fa7d6', ground: '#5a4a52', shadowTint: '#3b3a6b', haze: '#e8b8a8' },
   { name: 'day', start: 30, az: 45, el: 50, key: '#fff2d8', intensity: 1.0, sky: '#9cc8ff', ground: '#6a7a4a', shadowTint: '#34406e', haze: '#cfe2f0' },
   { name: 'dusk', start: 150, az: 157.5, el: 15, key: '#ff9a5a', intensity: 0.75, sky: '#7b5fa8', ground: '#4a3040', shadowTint: '#2b1f4a', haze: '#c07a8a' },
-  { name: 'night', start: 180, az: 135, el: 40, key: '#9fb8ff', intensity: 0.35, sky: '#1c2546', ground: '#151a24', shadowTint: '#0b0d1c', haze: '#1a2238' },
+  { name: 'night', start: 180, az: 135, el: 40, key: '#a8d8cc', intensity: 0.5, sky: '#2c4a5a', ground: '#22383a', shadowTint: '#18283a', haze: '#26404a' },
 ]);
 
 // Unit vector from the ground toward the sun.

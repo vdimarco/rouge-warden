@@ -29,7 +29,11 @@ export function createGameCamera(pixelCam, opts = {}) {
 
   // lo, hi: the clear part's edges from the target (tiles); keeps that part in [-border, size + border].
   const fit = (v, lo, hi, size) => (hi - lo >= size + 2 * border ? size / 2 - (lo + hi) / 2 : Math.max(-border - lo, Math.min(size + border - hi, v)));
+  // While the camera follows the hero (the default) it keeps the hero centred, also near the map edge
+  // (user 2026-12-11): only the target is kept on the map. A free camera keeps the view on the map.
+  const centred = () => !!(st.follow && (st.lock || st.following));
   const clamp = () => {
+    if (centred()) { st.x = Math.max(0, Math.min(map[0], st.x)); st.z = Math.max(0, Math.min(map[1], st.z)); return; }
     const vs = viewSize && viewSize();
     if (vs && vs[0] > 0) {
       const p = ppt(), t = 1 / p;

@@ -96,15 +96,15 @@ check('camera: a static world point moves by whole texels only between snapped f
     prev = px;
   }
 });
-check('camera: 14 px per tile on the ground, a vertical metre is 14*cos(50) px, zoom steps 18/14/11', () => {
+check('camera: 14 px per tile on the ground, a vertical metre is 14*cos(50) px, zoom steps 14/11/9', () => {
   const cam = createPixelCamera({ pitchDeg: 50, pxPerTile: 14 });
   cam.setTarget(64, 64, 0);
   const c = cam.update(429, 242);
   const a = project(c.viewProj, [64, 0, 64], 429, 242), b = project(c.viewProj, [65, 0, 64], 429, 242), u = project(c.viewProj, [64, 1, 64], 429, 242);
   assert.ok(Math.abs(b[0] - a[0] - 14) < 1e-3);
   assert.ok(Math.abs(u[1] - a[1] - 14 * Math.cos(50 * Math.PI / 180)) < 1e-3);
-  cam.setZoom(0); assert.equal(cam.update(429, 242).pxPerTile, 18);
-  cam.setZoom(2); assert.equal(cam.update(429, 242).pxPerTile, 11);
+  cam.setZoom(0); assert.equal(cam.update(429, 242).pxPerTile, 14);
+  cam.setZoom(2); assert.equal(cam.update(429, 242).pxPerTile, 9);
 });
 check('camera: worldToScreen and screenToWorld round-trip on a height field', () => {
   const cam = createPixelCamera({ pitchDeg: 50, pxPerTile: 14 });

@@ -6,18 +6,18 @@
 import { hex } from '../../engine/core/index.js';
 
 export const MOODS = {
-  kilnreach: { dusk: { ground: '#5a3a34' }, night: { ground: '#2b1d1a' } },          // warm bounce off the plaza
-  mossvault: { night: { sky: '#18283e', ground: '#10202a' } },                         // cool, teal-leaning
+  kilnreach: { dusk: { ground: '#5a3a34' }, night: { ground: '#3a3026' } },          // warm bounce off the plaza
+  mossvault: { night: { sky: '#264a5a', ground: '#1c3a3a' } },                         // cool, teal-leaning
   'old-causeway': { day: { keyScale: 1.05 }, dawn: { haze: '#e8c0a8' } },             // high and open, windy
-  crownscar: { dusk: { ground: '#3a2a3e' }, night: { ground: '#141224' } },           // black glass bounces violet
-  reedmarch: { night: { haze: '#1f2c34', ground: '#16201e' }, dawn: { haze: '#c8c0b0' } }, // marsh damp
-  silverrun: { night: { sky: '#202c52' } },                                            // moonlit water
-  crownfall: { dusk: {}, night: { ground: '#18162a' } },
+  crownscar: { dusk: { ground: '#3a2a3e' }, night: { ground: '#242c3c' } },           // black glass bounces violet
+  reedmarch: { night: { haze: '#2c4644', ground: '#243a32' }, dawn: { haze: '#c8c0b0' } }, // marsh damp
+  silverrun: { night: { sky: '#2c4a66' } },                                            // moonlit water
+  crownfall: { dusk: {}, night: { ground: '#243040' } },
   'ashfern-wood': { day: { ground: '#7a5a3a' } },                                      // orange fern bounce
   'kilnmoor-ruins': { day: { ground: '#6a6a3a' } },
-  'glowcap-hollow': { night: { sky: '#1c1c40', ground: '#181428' } },                  // violet dell
-  shardfen: { night: { sky: '#182a46', ground: '#0f1a20' } },
-  'cinder-hollow': { dawn: { ground: '#5a3a34' }, day: { ground: '#5a3a34' }, dusk: { ground: '#5a2e22' }, night: { ground: '#3a1a14', keyScale: 0.85 } }, // lava from below
+  'glowcap-hollow': { night: { sky: '#2a3458', ground: '#222a3c' } },                  // violet dell
+  shardfen: { night: { sky: '#264660', ground: '#1a3034' } },
+  'cinder-hollow': { dawn: { ground: '#5a3a34' }, day: { ground: '#5a3a34' }, dusk: { ground: '#5a2e22' }, night: { ground: '#4a2a20', keyScale: 0.9 } }, // lava from below
   'wellstone-ford': { dawn: { haze: '#e8c0a0' } },
 };
 
@@ -32,7 +32,8 @@ export const MOODS = {
 export const ALL = {
   dawn: { keyScale: 1.35, sky: '#a89ac8', ground: '#7a5a52' },
   dusk: { sky: '#7a58b0', ground: '#4a2e52' },
-  night: { keyScale: 0.9, sky: '#2a3a68', ground: '#1a2134', shadowTint: '#161c36' },
+  // User decision 2026-12-11: a brighter navy-green night (moon key 0.5, teal-green sky and bounce).
+  night: { keyScale: 1.0, sky: '#2c4c5e', ground: '#24403c', shadowTint: '#1a2c38' },
 };
 
 const KEYS = ['sky', 'ground', 'shadowTint', 'haze'];

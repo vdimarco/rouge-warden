@@ -38,7 +38,7 @@ test('config values match the contract', () => {
   assert.equal(CONFIG.dt, 1 / 30);
   assert.equal(CONFIG.maxSteps, 4);
   assert.deepEqual(CONFIG.map, { w: 128, h: 128 });
-  assert.deepEqual(CONFIG.zoomPxPerTile, [18, 14, 11]);
+  assert.deepEqual(CONFIG.zoomPxPerTile, [14, 11, 9]);
   assert.equal(CONFIG.pxPerTile, 14);
   assert.ok(Object.isFrozen(CONFIG));
 });

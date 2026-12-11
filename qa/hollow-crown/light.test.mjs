@@ -22,7 +22,7 @@ const BIBLE = {
   dawn: { t: 15, key: '#ffc9a1', k: 0.8, sky: '#8fa7d6', ground: '#5a4a52', tint: '#3b3a6b', haze: '#e8b8a8', az: 22.5, el: 18 },
   day: { t: 60, key: '#fff2d8', k: 1.0, sky: '#9cc8ff', ground: '#6a7a4a', tint: '#34406e', haze: '#cfe2f0', az: 45, el: 50 },
   dusk: { t: 165, key: '#ff9a5a', k: 0.75, sky: '#7b5fa8', ground: '#4a3040', tint: '#2b1f4a', haze: '#c07a8a', az: 157.5, el: 15 },
-  night: { t: 240, key: '#9fb8ff', k: 0.35, sky: '#1c2546', ground: '#151a24', tint: '#0b0d1c', haze: '#1a2238', az: 135, el: 40 },
+  night: { t: 240, key: '#a8d8cc', k: 0.5, sky: '#2c4a5a', ground: '#22383a', tint: '#18283a', haze: '#26404a', az: 135, el: 40 }, // user 2026-12-11: brighter navy-green
 };
 const moods = createMoods();
 

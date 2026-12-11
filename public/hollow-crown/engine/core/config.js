@@ -9,7 +9,7 @@ export const CONFIG = Object.freeze({
   hashCell: 4,
   pxPerTile: 14,
   pitchDeg: 50,
-  zoomPxPerTile: Object.freeze([18, 14, 11]),
+  zoomPxPerTile: Object.freeze([14, 11, 9]), // user 2026-12-11: zoomed out; the middle step (default) is 11
   lowResTarget: 240,
   lowResRange: Object.freeze([200, 270]),
   maxLights: 256,

@@ -647,14 +647,14 @@ export function boot(canvas, opts = {}) {
   // tiles per screen height as 1280x720 does (240 rows at 14 px a tile) in landscape, and at least
   // 15 tiles across in portrait; 9 to 14 px a tile. The followed hero sits in the middle of the part
   // of the screen the HUD leaves clear, and the clamp keeps that part inside the map.
-  const DESK_TILES = 240 / 14;
+  const DESK_TILES = 240 / CONFIG.zoomPxPerTile[1];
   function fitCamera() {
     const L = st.layout;
     if (!L || !st.touch) { camera.setFit(null); return; }
     const H = hudLayout(L, { touch: true }), c = H.clear, sz = renderer.size;
     const vw = sz.view[0], vh = sz.view[1], S = sz.scale;
-    const want = L.name === 'portrait-phone' ? vw / 15 : vh / DESK_TILES;
-    const ppt = Math.max(9, Math.min(14, Math.floor(want + 1e-9)));
+    const want = L.name === 'portrait-phone' ? vw / 19 : vh / DESK_TILES;
+    const ppt = Math.max(7, Math.min(11, Math.floor(want + 1e-9)));
     if (!c) { camera.setFit({ ppt }); return; }
     const k = L.k / S; // texels per UI px
     const y0 = vh - sz.device[1] / S; // the view's top rows above the canvas (under 1 texel)

@@ -3506,3 +3506,11 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - `bot.mjs 40 normal 1`: PASS match length 33 of 40 in 11:00 to 16:00 (was 8 of 40); mean 14:47 (was 18:06); every match ends on a Crownstone, none at 20:00; wins 18-22. Stuck check still FAIL (creep 35 s at (50.0, 113.5) and (83.0, 112.5), hero 20 s at the Reedmarch gate), as before.
 - `bot.mjs 10 series 1`: PASS Easy 4/10, Hard 6/10 (was 6/10 and 6/10, a fail); FAIL last hits by 10:00 (hard 11.7, normal 9.3, easy 11.6), before the rule starts.
 - The bots read `isProtected`, so they go for the Crownstone once it opens. Their siege rule still treats a Spire as guarded after 13:00 and waits for a creep wave; it did not block the result.
+
+## 2026-12-11 Night, zoom, HUD size, centred camera (user requests)
+- User: "make night brighter navy-green and zoom out it's too close", "the HUD UI takes up half the screen", "view should follow the character by default centered".
+- Night: `engine/light/moods.js` night row key #a8d8cc at 0.5 (was #9fb8ff at 0.35), sky #2c4a5a, ground #22383a, shadow tint #18283a, haze #26404a. `game/content/moods.js` ALL.night keyScale 1.0 with teal-green sky and bounce; the place night tints are lifted to match. This settles the open night-look decision (R2 CR-game 3).
+- Zoom: `CONFIG.zoomPxPerTile` [18, 14, 11] -> [14, 11, 9]; the default middle step is 11 px a tile (21.8 tiles per 240 rows, was 17.1). Phones: portrait 19 tiles across, landscape the desktop tiles per height, 7 to 11 px a tile. `CONFIG.pxPerTile` stays 14 as the art and anim reference.
+- HUD: `engine/ui/layout.js` desktop UI pixel k = round(2/3 S), at least 2 (1280x720: 2 device px, was 3; 1920x1080: 3, was 4). Phones keep k = S for the 44 css px touch rule.
+- Camera: `game/view/camera.js` keeps the followed (default) or locked hero centred; only the target is clamped to the map, so the view shows the dark past the map edge near the corners. A free camera (edge pan, drag) keeps the old clamp.
+- Checks: controls 14/14, hud 32/32, mobile 119/119, touch 20/20; core, light and render tests updated to the new zoom steps and night row and pass. anim.test and nav.test fail on the tree before these changes too.
