@@ -66,6 +66,9 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] R4 P4D wiring in `bots/index.js` (P4C's file): `import { createObjectiveBots } from './objectives.js';`, after `stats`: `const objectiveBots = createObjectiveBots(ctx, C, { rules, knobs });`, in `think` after the brains: `objectiveBots.think(tick, bots, out);` (until then bots in the game and in `bot.mjs` do not go for the objectives; `objectives.mjs` wraps `think` the same way)
 - [ ] R4 P4D view and HUD (P4E, P4F): draw the wells (lit or dark) and the stones (owner colour) in the world and on the minimap from `rules.state().objectives`; banners kinds `well`, `beacon`, `tithe`, `surge` (rule `banner` events carry the words); the result screen shows `heroInfo.earned` (M-GOLDSTAT) and the scoreboard `netWorth`
 
+- [x] R4 P4F the world: an apron of land 32 tiles round the map (no void at the edge with the centred camera), plank roads and bridges from single boards, 67 landmark lamps (was 205) with a 1 to 2 px flame core, 4 seeded pine variants picked by position, map chunks of 32 tiles, the carry-over pockets smoothed (`tools/map/smooth.mjs`, `tools/map/rebuild.mjs`). Checks: `world.e2e` (void, planks, lamps, draws), `map.test`, `nav.test`, `pathing.test`, `sim.test`, `bot.mjs stuck`
+- [ ] R4 P4F open: wells and stones are not drawn in the world (optional P4D view request); `places.e2e` A-01 counts only the recipe `pine`, not `pine-b` to `pine-e`
+
 ## Checks
 - [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
 - [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (at least 8 of 10 end between 7:00 and 10:00; D3, a match takes 10 minutes at most)

@@ -610,6 +610,34 @@ Settings SHALL offer master, music and effects volume, edge pan, quick cast, dam
 - WHEN a heavy hit or Furnace Drop lands
 - THEN the screen does not shake and flashes are slower
 
+### Requirement: The edge of the map looks like a world (R4 P4F)
+
+The game SHALL draw land past the edge of the map, so the camera that follows the hero never shows empty colour. Roads SHALL read as built, lamps SHALL mark landmarks, and forests SHALL mix several kinds of pine.
+
+#### Scenario: The hero stands at the edge
+
+- GIVEN a match at 1280x720 or 844x390 on a touch phone
+- WHEN the player's hero stands at its spawn, at a map corner or at the side lanes
+- THEN at most 3% of the frame is flat empty colour (#0b0e24), and land, trees or water continue past the edge
+
+#### Scenario: A plank road
+
+- GIVEN the Reedmarch plank road or a corner bridge by day
+- WHEN the player looks at it
+- THEN the deck shows separate boards: at least 4 colours and no colour over 60% of its pixels
+
+#### Scenario: Lamps at night
+
+- GIVEN the map at night
+- WHEN the player looks at the lamps
+- THEN there are at most 85 lamp posts, placed at towers, path mouths, base exits, bridges and the Crownfall avenue, and each lamp head shows a 1 to 2 px bright core
+
+#### Scenario: A forest you can remember
+
+- GIVEN any forest
+- WHEN the player walks through it in two matches
+- THEN it mixes 4 to 6 kinds of pine, and each tree stands at the same place with the same kind each match
+
 ### Requirement: The arcade machine stands in every view
 
 Hollow Crown SHALL have a cabinet at the end of the Strategy row on the homepage, a Corridor cabinet, dates in the game-updates orders, and an All Games entry, and opening any of them SHALL load `/hollow-crown/`.
