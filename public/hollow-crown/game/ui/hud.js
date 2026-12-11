@@ -218,7 +218,14 @@ export function drawTouchControls(ui, L, tl, m, tc) {
   // attack mark: crossed blades as rects
   const cx = at.x + (at.w >> 1), cy = at.y + (at.h >> 1);
   for (let i = -6; i <= 6; i++) { ui.rect(cx + i, cy + i, 2, 2, N.text); ui.rect(cx - i, cy + i, 2, 2, N.text); }
-  for (let k = 0; k < tl.items.length; k++) {
+  if (tl.bag) { // the bag of the folded items: a small pouch
+    const r = ur(L, tl.bag);
+    panel(ui, r, styl, 'touch:bag', false, !!tl.itemsOpen);
+    const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1);
+    ui.rect(mx - 4, my - 2, 9, 7, N.tan); ui.rect(mx - 3, my - 4, 7, 2, N.brass); ui.rect(mx - 1, my - 5, 3, 1, N.ink); ui.rect(mx - 1, my, 3, 2, N.ink);
+  }
+  const showItems = !tl.itemsFolded || tl.itemsOpen;
+  for (let k = 0; showItems && k < tl.items.length; k++) {
     const it = tl.items[k], r = ur(L, it), v = items[it.slot - 1];
     panel(ui, r, 'plain', idOf('touch:', it.id), false);
     if (v) {

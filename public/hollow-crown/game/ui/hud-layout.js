@@ -85,18 +85,23 @@ function touchControls(L) {
 // Sizes shrink with the width but never under 44 css px.
 function portraitControls(L) {
   const s = L.cssSafe, m = 8, G = 6, I = 44, B = 44, IG = 4;
-  const right = s.x + s.w - m, bottom = s.y + s.h - m, avail = s.w - 2 * m;
+  const right = s.x + s.w - m, bottom = s.y + s.h - m;
+  // Short screens (under 640 css px of safe height) fold the items behind a bag button at the left
+  // of the ability row; the row opens over the hero strip.
+  const folded = s.h < 640;
+  const avail = s.w - 2 * m - (folded ? B + G : 0);
   const A = Math.max(44, Math.min(56, Math.floor((avail - 8 - 4 * G) / 5))), T = A + 8;
   const attack = { id: 'attack', x: right - T, y: bottom - T, w: T, h: T };
   const ay = bottom - T + (T - A) / 2;
   const abilities = ['Q', 'W', 'E', 'R'].map((slot, i) => ({ id: slot, slot, x: attack.x - (4 - i) * (A + G), y: ay, w: A, h: A }));
+  const bag = folded ? { id: 'bag', cmd: 'bag', x: abilities[0].x - G - B, y: bottom - T + (T - B) / 2, w: B, h: B } : null;
   const rowW = 6 * I + 5 * IG;
   const items = [];
   for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - rowW + i * (I + IG), y: attack.y - G - I, w: I, h: I });
   const mm = Math.max(72, Math.min(96, Math.floor(avail * 0.25)));
   const minimap = { id: 'minimap', x: s.x + m, y: s.y + m, w: mm, h: mm };
   const buttons = [['holdFast', 'holdFast'], ['shop', 'shop'], ['pause', 'pause']].map(([id, cmd], i) => ({ id, cmd, x: right - B, y: s.y + m + i * (B + G), w: B, h: B }));
-  return { name: L.name, attack, abilities, items, buttons, minimap, aimRadius: 80, stickRadius: 48 };
+  return { name: L.name, attack, abilities, items, buttons, minimap, bag, itemsFolded: folded, itemsOpen: false, aimRadius: 80, stickRadius: 48 };
 }
 
 // Layouts are built once per layout object and options, and reused every frame (CR-perf R1 10a).
@@ -139,7 +144,7 @@ function buildLayout(L, touch, nA, nE) {
   const btns = tl.buttons.map(U), mm = U(tl.minimap), itemsRow = tl.items.map(U);
   const btnBox = { x: Math.min(...btns.map((b) => b.x)), y: Math.min(...btns.map((b) => b.y)), w: 0, h: 0 };
   btnBox.w = Math.max(...btns.map(rightOf)) - btnBox.x; btnBox.h = Math.max(...btns.map(bottomOf)) - btnBox.y;
-  const itemsTop = Math.min(...itemsRow.map((r) => r.y));
+  const itemsTop = tl.itemsFolded ? Math.min(...[tl.attack, ...tl.abilities].map((c) => U(c).y)) : Math.min(...itemsRow.map((r) => r.y));
   let cancelUi, clear;
   if (portrait) {
     // Top bar (Mobile package): minimap top left with the slim ally heads under it; between the
@@ -162,6 +167,10 @@ function buildLayout(L, touch, nA, nE) {
     const cw = L.uiLen(96), ch = L.uiLen(48);
     cancelUi = R(s.x + (s.w - cw) / 2, bottomOf(ui.banner) + 6, cw, ch);
     clear = R(s.x, topBottom + 2, s.w, ui.hero.y - 2 - topBottom - 2);
+    if (tl.itemsFolded) { // the open item row sits on the hero strip
+      const [, sy] = L.toCss(0, ui.hero.y);
+      for (const it of tl.items) it.y = sy - 6 - it.h;
+    }
   } else {
     ui.enemies = R(mm.x - 4 - headsW(nE), s.y + m, headsW(nE), HEAD.h);
     const gapL = rightOf(btnBox), gapR = ui.enemies.x;

@@ -70,7 +70,8 @@ export function createTouchControls(layout, opts = {}) {
   function hit(px, py, aimingNow = false) {
     for (const a of L.abilities) if (inRect(a, px, py)) return a.slot;
     if (inRect(L.attack, px, py)) return 'attack';
-    for (const it of L.items) if (inRect(it, px, py)) return it.id;
+    if (!L.itemsFolded || L.itemsOpen) for (const it of L.items) if (inRect(it, px, py)) return it.id;
+    if (L.bag && inRect(L.bag, px, py)) return 'bag'; // folded items (portrait phones)
     for (const b of L.buttons) if (inRect(b, px, py)) return b.id;
     if (inRect(L.minimap, px, py)) return 'minimap';
     if (aimingNow && inRect(L.cancel, px, py)) return 'cancel';
@@ -125,7 +126,7 @@ export function createTouchControls(layout, opts = {}) {
             out.push({ type: 'aim', slot: id, state: 'start', dir: null, power: 0, shape: info(id).shape, cancel: false, tick, src: 'touch' });
           } else if (id === 'attack') out.push({ type: 'attack', auto: true, tick, src: 'touch' });
           else if (id === 'minimap') out.push(look(ev.x, ev.y, tick));
-          else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); } else if (id !== 'stick' && id !== 'tap') { h.role = 'button'; h.button = L.buttons.find((b) => b.id === id); }
+          else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); } else if (id !== 'stick' && id !== 'tap') { h.role = 'button'; h.button = id === 'bag' ? L.bag : L.buttons.find((b) => b.id === id); }
           held.set(ev.id, h);
         } else {
           const h = held.get(ev.id);

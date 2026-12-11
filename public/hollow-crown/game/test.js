@@ -148,7 +148,7 @@ export function installTestHooks(app) {
         if (r && r.w && r.h) list.push({ k, ...L.cssRect(r) });
       }
       const tl = out.tl;
-      if (tl) for (const c of [tl.attack, ...tl.abilities, ...tl.items, ...tl.buttons]) list.push({ k: 'touch:' + c.id, x: c.x, y: c.y, w: c.w, h: c.h });
+      if (tl) for (const c of [tl.attack, ...tl.abilities, ...(!tl.itemsFolded || tl.itemsOpen ? tl.items : []), ...tl.buttons, ...(tl.bag ? [tl.bag] : [])]) list.push({ k: 'touch:' + c.id, x: c.x, y: c.y, w: c.w, h: c.h });
       return { rects: list, touch: !!out.touch };
     },
     pulse: () => (app.st.pulse ? { ...app.st.pulse } : null),

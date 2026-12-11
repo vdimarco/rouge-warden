@@ -574,12 +574,11 @@ export function boot(canvas, opts = {}) {
         else if (m && st.overlay) { st.overlay = null; did = 'close'; }
         else if (m) { st.pendingPause = true; did = 'pause'; } // opened after this frame's UI (its Escape would resume it)
         break;
-      case 'tap': { // a touch tap on the world (Mobile package): attack a foe, follow an ally hero, else move
+      case 'tap': { // a touch tap on the world (Mobile package): attack a foe, else move there
         if (!m) break;
         const id = picker.unit(c.x, c.y);
         const rel = id != null ? relation(id) : null;
         if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
-        else if (rel === 'allyHero') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'follow', target: t }; m.queue(did); } }
         if (!did) { const [x, z] = picker.ground(c.x, c.y); did = { unit: me, type: 'move', x, z }; m.queue(did); startPulse(x, z); }
         movedOnce(); camera.setFollowing(true);
         break;
@@ -626,6 +625,7 @@ export function boot(canvas, opts = {}) {
       case 'sell': if (m) did = { sell: c.slot, ...m.rules.onSell(me, c.slot) }; break;
       case 'autoLevel': if (m) did = { autoLevel: m.rules.autoLearn(me) }; break;
       case 'look': camera.setFollowing(false); camera.set(c.x, c.z); did = 'camera'; break;
+      case 'bag': if (st.tl) { st.tl.itemsOpen = !st.tl.itemsOpen; did = 'bag ' + st.tl.itemsOpen; } break;
       default: break;
     }
     c.did = did;
@@ -784,6 +784,7 @@ export function boot(canvas, opts = {}) {
     const out = st.hudOut, L = st.layout;
     if (!out || !out.rects || !L) return false;
     for (const k in out.rects) {
+      if (k === 'feed' || k === 'banner' || k === 'cancel') continue; // words only, or shown while aiming
       const r = out.rects[k];
       if (!r || !r.w) continue;
       const c = L.cssRect(r);
