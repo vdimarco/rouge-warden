@@ -3616,3 +3616,10 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - The shots in `log/shots/p3c/` were made with that patch. A README there says so; retake them after the patch lands.
 - Status: partial. Done-when 1, 2, 4 and 5 pass only with the patch.
 
+
+## 2026-12-11 R3 P3B fix
+
+- The critic found `hitfeel.e2e` check 5 (kill hit-stop) failing at HEAD: it picked an enemy creep from the one frame check 4 left, and after the 10-minute economy changes no creep was on screen there. The feature worked.
+- The check now steps the match (up to 900 ticks) until an enemy creep is on screen, waits for any running hit-stop to end, then kills it. It fails only if no creep appears.
+- `hitfeel.e2e` 8/8 on 4 runs at HEAD (own server, port 8871). Check 5: waited 68 ticks, stop 80 ms, 80 ms of clip held, 0 ms owed after 12 frames.
+- No game code changed. The rewritten p3b shot was restored.
