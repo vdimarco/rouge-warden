@@ -3,6 +3,8 @@
 // Lines are short on purpose: the portrait phone UI is 195 UI px wide (about 30 letters).
 
 export const up = (s) => String(s).toUpperCase();
+import { DEFAULT_KEYMAP } from '../../engine/input/actions.js';
+import { ECONOMY } from '../content/economy.js';
 
 export const FACTIONS = {
   emberhold: { id: 'emberhold', name: 'Emberhold', style: 'ember', team: 0, line: ['Lamp-folk of the south-west.', 'Fire lives inside all they build.'], color: '#e8a15a' },
@@ -59,17 +61,36 @@ export const TIPS = [
   'Mirefin guards the Wellstone Ford from 3:00.',
   'Hold Fast shields your towers for a short time.',
   'Buy only near your fountain. Sell back at half.',
-  'From 13:00 the Crownstones lose armor.',
+  `From ${clock(ECONOMY.finish.from)} the Crownstones lose armor.`,
 ];
 
 // How to play pages (BIBLE 16 step 5, ARCHITECTURE 7). Each page: title, lines.
+// The Mouse and Keys pages are made from the key map (P3A), so they name the keys the game really uses;
+// setHowtoKeys(keymap) rewrites them after a remap. Times come from the economy table.
+const keyOf = (map, action) => keyName((map[action] || DEFAULT_KEYMAP[action] || [])[0]);
+export function mouseLines(map = DEFAULT_KEYMAP) {
+  return ['Right click: move or attack', 'Left click: select or move', 'Shift + click: queue orders',
+    `${keyOf(map, 'attackMove')} + click: attack move`, 'Esc or right click: cancel'];
+}
+export function keyLines(map = DEFAULT_KEYMAP) {
+  const qwer = ['Q', 'W', 'E', 'R'].map((a) => keyOf(map, a)).join(' ');
+  return [`${qwer}: abilities`, `${keyOf(map, 'learn')} then ${qwer}: level up`,
+    `1 to 6: items, ${keyOf(map, 'shop')}: shop`, `${keyOf(map, 'recall')}: recall home`,
+    `${keyOf(map, 'scoreboard')}: score, ${keyOf(map, 'center')}: center`];
+}
 export const HOWTO = [
-  { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', 'Creeps march every 25 s.', 'At 20:00 more buildings wins.'] },
-  { title: 'Mouse and keys', lines: ['Right click: move or attack', 'Q W E R: abilities', 'Ctrl + key: level up', '1 to 6: items, B: shop', 'Tab: score, Space: center'] },
+  { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', 'Creeps march every 25 s.', `At ${clock(ECONOMY.hardStop)} more buildings wins.`] },
+  { title: 'Mouse', lines: mouseLines() },
+  { title: 'Keys', lines: keyLines() },
   { title: 'Touch', lines: ['Left thumb: move stick', 'Tap a skill: auto aim', 'Drag a skill: aim, let go', 'Drag to CANCEL to stop'] },
   { title: 'Gamepad', lines: ['Left stick: move', 'X Y B RB: abilities', 'Right stick: aim', 'A: attack, Start: pause'] },
   { title: 'Day and night', lines: ['A day is 5 minutes.', 'Night falls at 2:30.', 'Vision 13 by day, 7 by night.', 'Torches light the lanes.'] },
 ];
+
+export function setHowtoKeys(map) {
+  HOWTO[1].lines = mouseLines(map);
+  HOWTO[2].lines = keyLines(map);
+}
 
 // Settings (BIBLE 16): key, label, kind, options.
 export const SETTINGS = [
@@ -91,6 +112,7 @@ export const SETTINGS = [
 export const KEY_ACTIONS = [
   ['Q', 'Ability Q'], ['W', 'Ability W'], ['E', 'Ability E'], ['R', 'Ability R'],
   ['item1', 'Item 1'], ['item2', 'Item 2'], ['item3', 'Item 3'], ['item4', 'Item 4'], ['item5', 'Item 5'], ['item6', 'Item 6'],
+  ['learn', 'Level up'], ['recall', 'Recall'],
   ['attackMove', 'Attack move'], ['stop', 'Stop'], ['hold', 'Hold'], ['holdFast', 'Hold Fast'], ['shop', 'Shop'],
   ['scoreboard', 'Scores'], ['center', 'Center camera'], ['cameraLock', 'Lock camera'],
 ];

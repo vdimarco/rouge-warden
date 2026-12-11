@@ -2,6 +2,8 @@
 // heroes as faction-colored dots with a ring for the player, creeps as single pixels, pings, the
 // boss icon and its respawn timer, and the camera view box (package G5).
 //   drawMinimap(ui, rect, m, io) -> { look: [x, z] } on a mouse press or drag inside, else null.
+//   minimapPoint(ux, uy) -> [x, z] map tiles for a UI point on the last drawn map square, else null
+//   (P3A: main.js turns a right click there into a move order).
 // m.minimap = { units: [{ x, z, team, hero, self }], structures: [{ x, z, team, kind, alive }],
 //   pings: [{ x, z, team, t }], boss: { x, z, alive, respawnIn }, view: { x, z, w, h } (tiles) }.
 // io.input (engine/input raw) gives mouse drags; touch drags come from engine/input touch (`look`).
@@ -133,6 +135,11 @@ export function drawMinimap(ui, rect, m, io = NONE) {
   }
   drags.set(ui, d);
   return look ? { look } : null;
+}
+
+export function minimapPoint(ux, uy) {
+  if (ux < X0 || uy < Y0 || ux >= X0 + NN || uy >= Y0 + NN) return null;
+  return [((ux - X0 + 0.5) / NN) * MAP, ((uy - Y0 + 0.5) / NN) * MAP];
 }
 
 export { disc };

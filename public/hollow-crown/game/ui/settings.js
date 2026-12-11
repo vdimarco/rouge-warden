@@ -53,3 +53,15 @@ export function createSettings(storage = typeof localStorage !== 'undefined' ? l
   };
   return s.load();
 }
+
+// Apply every setting (P3A, M-SETTINGS): handlers is { key: (value) => void } with one entry per
+// SETTINGS_DEFAULTS key. Each handler runs once now (boot) and again on every change.
+// -> { missing: keys without a handler, applied: keys run at boot }
+export function applySettings(settings, handlers) {
+  const keys = Object.keys(SETTINGS_DEFAULTS);
+  const missing = keys.filter((k) => typeof handlers[k] !== 'function');
+  const applied = [];
+  for (const k of keys) if (handlers[k]) { handlers[k](settings.get(k), true); applied.push(k); }
+  settings.onChange((k, v) => { if (handlers[k]) handlers[k](v, false); });
+  return { missing, applied };
+}

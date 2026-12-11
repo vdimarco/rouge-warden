@@ -69,5 +69,38 @@ await test('the map file parses and validates', async () => {
   assert.deepEqual(validate(parseLevel(json)), []);
 });
 
+await test('P3A: every SETTINGS key has a handler, applied at boot and on change', async () => {
+  const { SETTINGS } = await import(new URL('ui/text.js', GAME));
+  const { createSettings, applySettings, SETTINGS_DEFAULTS } = await import(new URL('ui/settings.js', GAME));
+  const { settingHandlers } = await import(new URL('main.js', GAME));
+  const calls = [];
+  const rec = (name) => (...a) => { calls.push([name, ...a]); };
+  const env = {
+    volumes: rec('volumes'), quality: rec('quality'), reducedMotion: rec('reducedMotion'), edgePan: rec('edgePan'), shadows: rec('shadows'),
+    castMode: rec('castMode'), castModeNow: () => 'quick', damageNumbers: rec('damageNumbers'), pixelSize: rec('pixelSize'), lights: rec('lights'),
+  };
+  const h = settingHandlers(env);
+  const keys = SETTINGS.filter((x) => x.kind !== 'page').map((x) => x.key);
+  for (const k of keys) {
+    assert.ok(k in SETTINGS_DEFAULTS, 'default for ' + k);
+    assert.equal(typeof h[k], 'function', 'handler for ' + k);
+  }
+  const settings = createSettings(null);
+  const r = applySettings(settings, h);
+  assert.deepEqual(r.missing, []);
+  assert.deepEqual([...r.applied].sort(), [...keys].sort(), 'every setting runs at boot');
+  const boot = calls.length;
+  assert.ok(boot >= keys.length, 'each handler reached the app at boot: ' + boot);
+  // Each change reaches the app: the handler's env hook is called with the new value.
+  const change = { edgePan: false, quickCast: false, damageNumbers: false, graphics: 'low', pixelSize: 'large', lights: 64, shadows: false, reducedMotion: true, master: 0.5, music: 0.2, effects: 0.1 };
+  for (const k of keys) {
+    const before = calls.length;
+    assert.ok(settings.set(k, change[k]), 'set ' + k);
+    assert.ok(calls.length > before, k + ' change reached the app');
+  }
+  assert.deepEqual(calls.find((c) => c[0] === 'castMode' && c[1] === 'confirm'), ['castMode', 'confirm'], 'quick cast off: click to confirm');
+  assert.deepEqual(calls.filter((c) => c[0] === 'damageNumbers').map((c) => c[1]), [true, false]);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
