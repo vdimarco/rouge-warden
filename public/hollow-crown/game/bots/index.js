@@ -7,6 +7,10 @@
 // - think returns engine/sim command objects; GI queues them with queueCommand. The array is reused.
 // Two layers: a team coordinator every second (lanes, fronts, defend, push, gank, the boss) and a
 // hero brain per bot every few ticks (brain.js). Difficulty knobs are in knobs.js.
+// P4C (R4): a focus target per team (focusOf), refreshed every FOCUS_EVERY ticks: the enemy hero in the
+// fight that dies first (effective health, disables, what the player hits), kept with hysteresis. Ward
+// spots per team (wards.js). Each team's first hit on a new focus is logged (initiator or not).
+// teams[team].focus: { id, since, engaged, by } (by: the hero id that landed the first hit).
 import { MASK, rankAt } from '../../engine/sim/index.js';
 import { createInfluence } from '../../engine/ai/index.js';
 import { losXZ } from '../../engine/nav/index.js';
@@ -14,11 +18,14 @@ import { knobsFor } from './knobs.js';
 import { createLaneMap } from './map.js';
 import { createHeroBot } from './brain.js';
 import { createThreats } from './threat.js';
+import { createWardPlan } from './wards.js';
 import { spendPoints, shopStep, partsValue, bagOf, missingParts } from './shop.js';
 
 export { DIFFICULTIES, KNOBS } from './knobs.js';
 export { SKILLS } from './shop.js';
 export { KITS } from './kits.js';
+export { WARD_SPOTS } from './wards.js';
+export { disjointPicks, DEFAULT_SIZE } from './picks.js';
 
 const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 const TEAM_EVERY = 30; // ticks: team layer at 1 Hz
@@ -28,7 +35,13 @@ const BOSS_TTK = 50; // seconds (P3F: 45 -> 50 with a 2600 HP boss and Spit dodg
 const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
 const BOSS_RETRY_UNDER = 0.6; // a second try on the same boss spawn only if the last got it under this share (P3F: 0.3 -> 0.6)
 // Match times (P3F, D3: a match takes 10 minutes at most). LATE_PUSH follows ECONOMY.finish.from.
-const GROUP_PUSH = 210; // s: Normal and Hard group to push from 3:30 (was 6:00 in the 20-minute match)
+// GROUP_PUSH: the tier's knobs.pushFrom (Normal and Hard 3:30; Easy, which makes no group calls, 5:30).
+const FOCUS_EVERY = 6; // ticks: the focus target is chosen again 5 times a second
+const FOCUS_NEAR = 11; // tiles: an enemy hero this close to one of our heroes is in the fight
+const FOCUS_KEEP = 1.3; // a new focus must score this much better than the current one
+// Heroes that start fights (BIBLE 4 roles: tank, bruiser, assassin). With knobs.initiate the others hold
+// back a moment until one of them has hit the focus (brain.js).
+export const INITIATORS = Object.freeze(['brannoc', 'gorrum', 'mirrow']);
 const GANK_FROM = 150; // s: no ganks before this unless a tower is down
 const JUNGLE_UNTIL = 330; // s: the jungler farms camps until 5:30, then joins the lanes
 const SPIRE_FROM = 360; // s: at the spires without an edge only from 6:00
@@ -45,7 +58,8 @@ const FIT = {
 export function createBots(ctx, content, opts = {}) {
   const C = content;
   const rules = opts.rules || ctx.rules || null;
-  const knobs = knobsFor(opts.difficulty);
+  const knobs0 = knobsFor(opts.difficulty);
+  const knobs = XP.k && XP.k[knobs0.name] ? { ...knobs0, ...XP.k[knobs0.name] } : knobs0; // TEMP experiments
   const LATE_PUSH = C.ECONOMY && C.ECONOMY.finish ? C.ECONOMY.finish.from : 360; // with an enemy gate down, the open lane comes before the boss
   const BOSS_FROM = (C.ECONOMY && C.ECONOMY.boss ? C.ECONOMY.boss.first : 240) + 20; // s: no boss try before its spawn settles
   const skip = new Set(opts.skip || []);
@@ -71,12 +85,14 @@ export function createBots(ctx, content, opts = {}) {
     bossTask: { kind: 'boss', stage: null, go: false, lane: 0, x: 0, z: 0, camp: -1 },
     bossSpawn: -1, bossTriesSpawn: 0, bossLow: 1, bossPow: 0, bossRate: 0, bossRatePow: 0,
     guardPair: [], guardFrom: 0, guardAbort: -1, guardNext: -1,
+    focus: { id: -1, since: 0, engaged: false, by: -1, initiator: false }, focusAt: -1, wards: createWardPlan(t),
   }));
-  const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, guardian: 0, gank: 0 } };
+  const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, guardian: 0, gank: 0 },
+    focus: { picks: 0, engaged: 0, byInitiator: 0, withInitiator: 0 }, wards: { planted: 0, onSpot: 0 } };
 
   // ---------- env for the hero brains ----------
   const env = {
-    ctx, rules, C, knobs, rng, influence, threats: createThreats(ctx),
+    ctx, rules, C, knobs, rng, influence, threats: createThreats(ctx, C),
     info(id) {
       if (!rules) return null;
       let r = infoRecs.get(id);
@@ -117,6 +133,25 @@ export function createBots(ctx, content, opts = {}) {
       return BOSS;
     },
     ownTowers: (team) => TS[team].ownTowers,
+    // P4C: the team's focus target (world index) or -1, its record, and the ward plan
+    focus(team) { const F = TS[team].focus; return F.id >= 0 && w.alive(F.id) && !f.dead[w.idx(F.id)] ? w.idx(F.id) : -1; },
+    focusRec: (team) => TS[team].focus,
+    hasInitiator(team, x, z, r) {
+      for (let k = 0; k < bots.length; k++) {
+        const b = bots[k];
+        if (b.team !== team || !INITIATORS.includes(b.heroId)) continue;
+        const i = w.idx(b.id);
+        if (!f.dead[i] && len(f.x[i] - x, f.z[i] - z) <= r) return true;
+      }
+      return false;
+    },
+    wardSpot: (team, x, z, reach) => TS[team].wards.free(x, z, reach, ctx.tick),
+    planted(team, x, z) {
+      stats.wards.planted++;
+      const S = TS[team].wards.spots;
+      for (let k = 0; k < S.length; k++) if (len(S[k][0] - x, S[k][1] - z) <= 1.5) { stats.wards.onSpot++; break; }
+      TS[team].wards.planted(x, z, ctx.tick);
+    },
   };
   const BAG = [], CYC = {}, BOSS = { alive: false, id: -1, x: 0, z: 0, r: 5 };
   const rankOf = (id, s) => rankAt(ctx, id, s);
@@ -129,6 +164,16 @@ export function createBots(ctx, content, opts = {}) {
   // Our heroes' damage to the boss, for the boss clock and the kill projection.
   if (ctx.events && ctx.events.on) {
     ctx.events.on('damaged', (e) => {
+      // the first hit of a team on its focus: who started the fight (P4C)
+      const sb = botById.get(e.source);
+      if (sb) {
+        const F = TS[sb.team].focus;
+        if (F.id === e.target && !F.engaged) {
+          F.engaged = true; F.by = e.source; stats.focus.engaged++;
+          if (F.initiator) stats.focus.withInitiator++;
+          if (INITIATORS.includes(sb.heroId)) stats.focus.byInitiator++;
+        }
+      }
       if (!rules || !rules.boss || e.target !== rules.boss.id) return;
       const b = botById.get(e.source);
       if (!b) return;
@@ -410,7 +455,8 @@ export function createBots(ctx, content, opts = {}) {
     const endgame = !XP.noEnd && t >= LATE_PUSH && gateDown(team);
 
     // defend: an own structure with enemies at it
-    let defend = null, threatBest = 0, dX = 0, dZ = 0, dHeroes = 0, dLane = -1;
+    let defend = null, threatBest = 0, dX = 0, dZ = 0, dHeroes = 0, dLane = -1, wave = null, wdBest = 0;
+    const wdOn = !!knobs.waveDefend && t >= 60;
     if (rules && rules.structures) {
       const hash = ctx.ensureHash(), S = rules.structures;
       for (let q = 0; q < S.length; q++) {
@@ -430,6 +476,12 @@ export function createBots(ctx, content, opts = {}) {
         const held = T.defendId === s.id && ctx.tick < T.defendUntil && threat >= 1.5;
         if (heroes > 0 && (threat >= 3 || held) && threat + (held ? 2 : 0) > threatBest) {
           threatBest = threat + (held ? 2 : 0); defend = s; dX = s.x; dZ = s.z; dHeroes = heroes; dLane = s.lane;
+        }
+        // P4C: an enemy wave at a building with none of ours there: one hero goes to clear it (knobs.waveDefend)
+        if (wdOn && heroes === 0 && creeps >= 3 && !rules.isProtected(s.id) && f.hp[i] < f.hpMax[i] * 0.97) {
+          let own = 0;
+          for (let k = 0; k < n; k++) { const j = DQ[k]; if (f.team[j] === team && !f.dead[j] && (f.mask[j] & MASK.CREEP)) own++; }
+          if (own < 2 && creeps > wdBest) { wdBest = creeps; wave = s; }
         }
         // Hold Fast: a hurt building under heroes
         if (knobs.holdFast && heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35 && !rules.isProtected(s.id) && rules.holdFast) {
@@ -460,7 +512,7 @@ export function createBots(ctx, content, opts = {}) {
     const B = env.boss();
     if (B && B.id !== T.bossSpawn) { T.bossSpawn = B.id; T.bossTriesSpawn = 0; T.bossLow = 1; }
     const bossAllowed = XP.noCap || T.bossTriesSpawn === 0 || T.bossLow < BOSS_RETRY_UNDER || (XP.retry && T.bossRate > 0);
-    const ttkMax = T.bossTriesSpawn > 0 && T.bossLow >= BOSS_RETRY_UNDER && XP.retry ? BOSS_TTK * XP.retry : BOSS_TTK;
+    const ttkMax = (T.bossTriesSpawn > 0 && T.bossLow >= BOSS_RETRY_UNDER && XP.retry ? BOSS_TTK * XP.retry : BOSS_TTK) * (knobs.bossTtk || 1);
     if (knobs.boss && B && B.alive && t >= BOSS_FROM && !defend && finishLane < 0 && !endgame && (bossAllowed || T.goal === 'boss') && ctx.tick > T.bossAbort) {
       const bi = w.idx(B.id);
       const ttk = bossTimeToKill(alive, bi);
@@ -563,10 +615,10 @@ export function createBots(ctx, content, opts = {}) {
     // push: late game, or two enemy heroes down, or the Ember
     let push = -1, pushWhy = '';
     if (lanes && !boss) {
-      const late = knobs.group && t >= GROUP_PUSH;
+      const late = t >= knobs.pushFrom;
       // an edge: two more of us standing, or two of them dead
       const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2;
-      if (late || edge || endgame || (knobs.group && t >= 150 && avgLvl >= 7)) {
+      if (late || edge || endgame || (knobs.group && t >= (knobs.groupFrom ?? 150) && avgLvl >= 7)) {
         let best = -1, bp = -Infinity;
         for (let k = 0; k < lanes.count; k++) {
           const nx = T.next[k];
@@ -601,6 +653,17 @@ export function createBots(ctx, content, opts = {}) {
         if (k < n || (dLane >= 0 && b.lane === dLane && b.role === 'lane')) setTask(b, 'defend', b.lane, dX, dZ, -1);
       }
     }
+    // the wave at a building: the nearest hero without a task (not one on the boss) clears it
+    if (wave && !boss) {
+      let bestB = null, bd = Infinity;
+      for (let k = 0; k < alive.length; k++) {
+        const b = alive[k];
+        if (b.task || (guard && guard.includes(b))) continue;
+        const d = distB(b, wave.x, wave.z);
+        if (d < bd) { bd = d; bestB = b; }
+      }
+      if (bestB && bd < 60) { setTask(bestB, 'defend', bestB.lane, wave.x, wave.z, -1); stats.goals.waveDefend = (stats.goals.waveDefend || 0) + 1; }
+    }
     if (guard && !defend) for (let k = 0; k < guard.length; k++) if (!f.dead[w.idx(guard[k].id)]) setTask(guard[k], 'guardian', guard[k].lane, G.x, G.z, -1);
     for (let q = 0; q < alive.length; q++) {
       const b = alive[q];
@@ -617,7 +680,7 @@ export function createBots(ctx, content, opts = {}) {
         if (k >= 0) { setTask(b, 'jungle', b.lane, 0, 0, k); continue; }
       }
       // side lanes push their own wave in the mid game
-      const pushOwn = t >= 90 && b.role === 'lane';
+      const pushOwn = t >= (knobs.pushOwn ?? 90) && b.role === 'lane';
       setTask(b, pushOwn ? 'push' : 'farm', b.role === 'jungle' ? (team === 0 ? 2 : 0) : b.lane, 0, 0, -1);
     }
 
@@ -638,6 +701,55 @@ export function createBots(ctx, content, opts = {}) {
         if (n) { stats.goals.gank++; break; }
       }
     }
+  }
+  // ---------- the focus target (P4C, M-TEAMPLAY) ----------
+  // The enemy hero in the fight that our team can kill first: seen, within FOCUS_NEAR of one of our heroes
+  // (the player too), scored by effective health (health over the armour multiplier), a disable on it, how
+  // near our heroes are, and an enemy hero the player is attacking (the allies follow the player up).
+  // The current focus stays unless another scores FOCUS_KEEP better. Easy bots follow it less (knobs.focus).
+  const OURS = [];
+  function teamFocus(team) {
+    const F = TS[team].focus;
+    if (!rules || !rules.heroes) return;
+    let mine = 0;
+    for (let k = 0; k < bots.length; k++) if (bots[k].team === team) { mine++; break; }
+    if (!mine) return;
+    OURS.length = 0;
+    let playerTarget = -1;
+    for (let k = 0; k < rules.heroes.length; k++) {
+      const r = rules.heroes[k];
+      if (r.team !== team || !w.alive(r.id)) continue;
+      const i = w.idx(r.id);
+      if (f.dead[i]) continue;
+      OURS.push(i);
+      // a hero no bot drives (the player) that is attacking an enemy hero
+      if (!botById.has(r.id) && f.order[i] === 3 && f.ordTarget[i] >= 0) playerTarget = f.ordTarget[i];
+    }
+    let best = -1, bs = -Infinity, cur = -Infinity;
+    for (let k = 0; k < rules.heroes.length; k++) {
+      const r = rules.heroes[k];
+      if (r.team === team || !w.alive(r.id)) continue;
+      const j = w.idx(r.id);
+      if (f.dead[j] || (f.flags[j] & 64) || !canSeeTeam(team, r.id)) continue; // 64: FLAG.UNTARGETABLE
+      let dmin = Infinity;
+      for (let q = 0; q < OURS.length; q++) { const i = OURS[q], d = len(f.x[i] - f.x[j], f.z[i] - f.z[j]); if (d < dmin) dmin = d; }
+      if (dmin > FOCUS_NEAR) continue;
+      const ehp = f.hp[j] / Math.max(0.2, f.armorMul[j]);
+      const held = (f.flags[j] & 3) !== 0; // FLAG.STUN | FLAG.ROOT
+      // lower is better: the effective health, plus 25 health a tile of distance; a disabled hero counts
+      // as 30% easier, and the player's target as 40% easier
+      let score = -(ehp + dmin * 25) * (held ? 0.7 : 1) * (r.id === playerTarget ? 0.6 : 1);
+      if (r.id === F.id) cur = score;
+      if (score > bs) { bs = score; best = r.id; }
+    }
+    if (best < 0) { F.id = -1; return; }
+    if (best === F.id) return;
+    // hysteresis: keep the current focus unless the new one is clearly better (scores are negative)
+    if (cur > -Infinity && bs * FOCUS_KEEP < cur) return;
+    F.id = best; F.since = ctx.tick; F.engaged = false; F.by = -1;
+    const j = w.idx(best);
+    F.initiator = knobs.initiate && env.hasInitiator(team, f.x[j], f.z[j], 12);
+    stats.focus.picks++;
   }
   function canSeeTeam(team, id) {
     const V = ctx.vision, i = w.idx(id);
@@ -662,6 +774,7 @@ export function createBots(ctx, content, opts = {}) {
       laneState();
       for (const team of [0, 1]) teamThink(team);
     }
+    for (const T of TS) if (T.focusAt < 0 || tick - T.focusAt >= FOCUS_EVERY) { T.focusAt = tick; teamFocus(T.team); }
     for (let k = 0; k < bots.length; k++) bots[k].think(tick, out);
     stats.commands += out.length;
     return out;
@@ -678,5 +791,7 @@ export function createBots(ctx, content, opts = {}) {
     waveN = 0;
   }
 
-  return { think, bots, knobs, stats: () => stats, teams: TS, lanes };
+  // focusOf(team): the team's focus target id, or -1 (bot.mjs measures the focus-fire share with it)
+  const focusOf = (team) => { const F = TS[team].focus; return F.id >= 0 && w.alive(F.id) && !f.dead[w.idx(F.id)] ? F.id : -1; };
+  return { think, bots, knobs, stats: () => stats, teams: TS, lanes, focusOf };
 }

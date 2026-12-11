@@ -5,6 +5,10 @@
 // Rules kept from the research: last hits predict the creep's health when the hit lands; skill shots
 // lead the target with an error by difficulty; no tower dive unless the target dies in 2 tower hits;
 // no chase into fog for more than 3 s; a new enemy hero is acted on only after the reaction delay.
+// P4C (R4): the team's focus target comes first in a fight (knobs.focus); with knobs.initiate the others
+// hold back for up to INIT_WAIT until an initiator has hit it; ranged bots kite melee heroes between
+// attacks (knobs.kite); bots step out of an enemy hero's spell from its windup (threat.js, knobs.dodge);
+// Watcher Seeds go on the team's authored spots (wards.js); last hits reach knobs.lhReach past the range.
 import { MASK, FLAG, ORDER, canCast, canSee, statusCount, rankAt } from '../../engine/sim/index.js';
 import { createBrain, scoreOptions, curve } from '../../engine/ai/index.js';
 import { losXZ } from '../../engine/nav/index.js';
@@ -19,6 +23,9 @@ const CAST_ORDER = ORDER.cast, MOVE_ORDER = ORDER.move;
 const RETREAT_HOLD = 45; // ticks
 const RECALL_FROM = 22; // tiles from the fountain: farther than this a bot going home recalls (P3F)
 const DODGE = [0, 0];
+const INIT_WAIT = 45; // ticks: without an initiator's hit on the focus by then, everyone goes in
+const KITE_STEP = 2.2; // tiles a kiting bot steps back
+const WARD_WALK = 16; // tiles: a bot with a seed walks this far to a free ward spot when nothing else is on
 
 const lin = curve('linear');
 // Length of (dx, dz). Math.hypot is slower and returns boxed numbers in hot loops (CR-code R1 10).
@@ -42,6 +49,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const w = ctx.world, f = w.f;
   const id = rec.id, heroId = rec.heroId, team = rec.team;
   const kit = KITS[heroId] || (() => null);
+  const INITIATOR = heroId === 'brannoc' || heroId === 'gorrum' || heroId === 'mirrow'; // index.js INITIATORS
   const brain = createBrain(PROFILE);
   const near = new Int32Array(N * 4);
   // Units in sight by group (enemy heroes, allied heroes, enemy and allied creeps, enemy towers,
@@ -54,8 +62,8 @@ export function createHeroBot(env, rec, slotIndex) {
   const bb = { danger: 0, needHome: 0, fightValue: 0, target: -1, objective: 0.4 };
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
-    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, pushFree: false, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
-    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
+    nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, pushFree: false, watchT: 0, watchX: 0, watchZ: 0, watchX2: 0, watchZ2: 0, wants2: false, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
+    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, focusId: -1, focusOk: false, kiteAt: -1, kiteOk: false, kites: 0, seed: -1, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
 
@@ -273,7 +281,11 @@ export function createHeroBot(env, rec, slotIndex) {
     if (tick - bot.watchT >= 30) {
       const wants = f.moveMode[i] !== 0 && f.mvKind[i] === 0 && f.castPhase[i] === 0;
       const moved = len(f.x[i] - bot.watchX, f.z[i] - bot.watchZ);
-      bot.stall = wants && moved < 0.3 ? bot.stall + 1 : 0;
+      // P4C fix: also over 2 s. A bot whose orders flip each second walks out and back, and a 1 s
+      // sample taken mid-swing sees a step every time (5v5 easy 201, Gorrum 11 s in place).
+      const moved2 = bot.wants2 ? len(f.x[i] - bot.watchX2, f.z[i] - bot.watchZ2) : 9;
+      bot.stall = wants && (moved < 0.3 || moved2 < 0.3) ? bot.stall + 1 : 0;
+      bot.wants2 = wants; bot.watchX2 = bot.watchX; bot.watchZ2 = bot.watchZ;
       bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
     }
     // P3F fix: a hero held in place by a camp monster, an enemy creep or hero pressed against it (sim body
@@ -305,6 +317,16 @@ export function createHeroBot(env, rec, slotIndex) {
         out.push({ unit: id, type: 'move', x: s[0], z: s[1] });
         return;
       }
+      // P4C fix: open ground all round, yet no step in a second. Move and attack-move to one point
+      // can pull opposite ways (the path goes round a wall, the chase goes straight at a creep), and a
+      // bot that flips between them stands still (5v5 easy 201, Gorrum 11 s). Walk the path for 2 s.
+      const L = bot.last;
+      if ((L.type === 'move' || L.type === 'attackMove') && (L.x || L.z)) {
+        bot.unstick = tick + 60; bot.escapes++;
+        L.type = 'move'; L.target = -1; L.tick = tick;
+        out.push({ unit: id, type: 'move', x: L.x, z: L.z });
+        return;
+      }
     }
     if (dodge(tick, out)) return;
     if (f.stuck[i] >= 30 && f.moveMode[i] === 2) {
@@ -316,6 +338,8 @@ export function createHeroBot(env, rec, slotIndex) {
     }
     const x = f.x[i], z = f.z[i];
     look(i);
+    bot.seed = -1;
+    if (info && info.items) for (let k = 0; k < info.items.length; k++) { const it = info.items[k]; if (it && it.id === 'watcher-seed') bot.seed = k; }
     // recalling (P3F): hold still unless an enemy hero comes close (then any order breaks the channel)
     if (info && info.recall > 0 && countIn(eh, x, z, 7) === 0) return;
     const hp = f.hp[i] / f.hpMax[i], mana = f.manaMax[i] > 0 ? f.mana[i] / f.manaMax[i] : 1;
@@ -367,6 +391,15 @@ export function createHeroBot(env, rec, slotIndex) {
       if (th < 0.35) fv += 0.3;
       if (bot.gank >= 0 && w.id(tgt) === bot.gank) fv += 0.3;
       if (hp < 0.3) fv *= 0.5;
+      // P4C: in lane, alone, against a healthy hero with no clear edge, a skilled bot farms (and pokes
+      // from farm) instead of trading blows; knobs.laneTrade scales the urge (Easy brawls and loses farm)
+      const tk = bot.task ? bot.task.kind : 'farm';
+      if ((tk === 'farm' || tk === 'push') && ah.n === 0 && th >= 0.45 && ratio < 1.6 && !(bot.gank >= 0 && w.id(tgt) === bot.gank)) fv *= knobs.laneTrade ?? 1;
+      // initiation order (P4C): on a fresh focus with an initiator near, the others wait for its first hit
+      const F = env.focusRec ? env.focusRec(team) : null;
+      if (knobs.initiate && F && F.initiator && !F.engaged && w.id(tgt) === F.id && ctx.tick - F.since < INIT_WAIT) {
+        if (INITIATOR) fv += 0.2; else fv *= 0.5;
+      }
     }
     bb.danger = Math.min(1, danger); bb.needHome = needHome; bb.fightValue = fv; bb.objective = 0.42;
     const opt = scoreOptions(brain, ctx, bot, bb);
@@ -399,10 +432,11 @@ export function createHeroBot(env, rec, slotIndex) {
     const i = w.idx(id);
     if (f.dead[i] || f.mvKind[i] !== 0 || f.castPhase[i] === 1 || f.castPhase[i] === 3) return false;
     const pad = f.radius[i] + 0.1;
-    const th = env.threats.at(f.x[i], f.z[i], pad);
+    const th = env.threats.at(f.x[i], f.z[i], pad, team);
     if (!th) return false;
-    if (bot.dodgeKey !== th.key) { bot.dodgeKey = th.key; bot.dodgeOk = env.rng.float() < (REACT[knobs.name] ?? 0.8); }
+    if (bot.dodgeKey !== th.key) { bot.dodgeKey = th.key; bot.dodgeOk = env.rng.float() < (th.hero ? knobs.dodge ?? 0.5 : REACT[knobs.name] ?? 0.8); }
     if (!bot.dodgeOk) return false;
+    if (th.hero && bot.dodgeKey !== bot.dodgeCounted) { bot.dodgeCounted = bot.dodgeKey; bot.heroDodges = (bot.heroDodges || 0) + 1; }
     v.x = f.x[i]; v.z = f.z[i];
     const e = env.threats.exit(th, f.x[i], f.z[i], pad + 0.4, DODGE);
     const p = room(e[0], e[1]) >= 0 ? e : openNear(e[0], e[1]) || e;
@@ -416,6 +450,21 @@ export function createHeroBot(env, rec, slotIndex) {
   function pickTarget(i, ratio) {
     let best = -1, bs = -Infinity;
     const reach = Math.max(6, f.range[i] + 4);
+    // the team's focus target first (P4C): a call the team shares, so no own reaction delay
+    const fj = env.focus ? env.focus(team) : -1;
+    if (fj >= 0) {
+      const fid = w.id(fj);
+      if (bot.focusId !== fid) { bot.focusId = fid; bot.focusOk = env.rng.float() < (knobs.focus ?? 0); }
+      if (bot.focusOk && canSee(ctx, team, fid) && v.dist(fj) <= reach + 3) {
+        const tw = towerThreat(f.x[fj], f.z[fj], 0.5);
+        const dive = tw < 0 || (f.hp[fj] <= f.damage[i] * f.armorMul[fj] * 2 + 120 && f.hp[i] >= towerHit(tw, i) * 3);
+        if (dive) {
+          if (fid !== bot.target) bot.targetSince = ctx.tick;
+          bot.target = fid; bot.targetSeen = ctx.tick;
+          return fj;
+        }
+      }
+    }
     for (let q = 0; q < eh.n; q++) {
       const j = eh.a[q];
       if (!reacted(j)) continue;
@@ -467,7 +516,31 @@ export function createHeroBot(env, rec, slotIndex) {
     v.mode = 'fight'; v.t = t;
     const c = maybeCast();
     if (c) return c;
+    const k = kite(i, t);
+    if (k) return k;
     return { unit: id, type: 'attack', target: w.id(t) };
+  }
+  // Kiting (P4C, M-MICRO): a ranged hero whose attack has just gone off steps back from a melee hero that
+  // is close, then turns to attack again when the next attack is nearly ready. Rolled once per attack.
+  function kite(i, t) {
+    if (!(knobs.kite > 0) || f.range[i] <= 2 || f.range[t] > 2) return null;
+    const d = v.dist(t);
+    if (d > f.range[t] + f.radius[t] + f.radius[i] + 1.8 || d > f.range[i]) return null;
+    if (f.atkWind[i] >= 0 || f.atkCd[i] < knobs.think + 4) return null; // the next attack is close: stay on it
+    // only a melee hero that is after me: stepping away from one that hits someone else loses damage
+    if (f.target[t] !== id && f.atkTarget[t] !== id && f.ordTarget[t] !== id) return null;
+    if (bot.kiteAt !== f.atkCd[i] + ctx.tick) { bot.kiteAt = f.atkCd[i] + ctx.tick; bot.kiteOk = env.rng.float() < knobs.kite; }
+    if (!bot.kiteOk) return null;
+    const dx = f.x[i] - f.x[t], dz = f.z[i] - f.z[t], l = len(dx, dz) || 1;
+    let px = f.x[i] + dx / l * KITE_STEP, pz = f.z[i] + dz / l * KITE_STEP;
+    if (room(px, pz) < 0) {
+      // a wall behind: step sideways instead, toward home
+      const h = env.home(team), sx = -dz / l, sz = dx / l, side = sx * (h[0] - f.x[i]) + sz * (h[1] - f.z[i]) >= 0 ? 1 : -1;
+      px = f.x[i] + sx * side * KITE_STEP; pz = f.z[i] + sz * side * KITE_STEP;
+      if (room(px, pz) < 0) return null;
+    }
+    bot.kites++;
+    return { unit: id, type: 'move', x: px, z: pz };
   }
   function maybeCast() {
     if (env.rng.float() > knobs.castChance + (v.mode === 'retreat' ? 0.3 : 0.15)) return null;
@@ -484,6 +557,11 @@ export function createHeroBot(env, rec, slotIndex) {
   // ---------- the objective from the team layer ----------
   function objective(i) {
     const task = bot.task || { kind: 'farm', lane: bot.lane };
+    // a seed in the bag and a free ward spot near, with no enemy hero about: walk there to plant it
+    if (bot.seed >= 0 && env.wardSpot && (task.kind === 'farm' || task.kind === 'push' || task.kind === 'jungle') && eh.n === 0) {
+      const s = env.wardSpot(team, f.x[i], f.z[i], WARD_WALK);
+      if (s && len(s[0] - f.x[i], s[1] - f.z[i]) > 4.5) { const p = openNear(s[0], s[1]) || s; return { unit: id, type: 'move', x: p[0], z: p[1] }; }
+    }
     switch (task.kind) {
       case 'jungle': return jungle(i, task);
       case 'boss': return bossTask(i, task);
@@ -498,17 +576,32 @@ export function createHeroBot(env, rec, slotIndex) {
   // structures, with creeps tanking the towers.
   function farm(i, lane, push) {
     v.mode = 'farm';
+    // P4C: an attack winding up on a creep is let land; a new order would cancel it (sim cancelAttack),
+    // and lane bots threw away most of their last hits that way
+    if (f.atkWind[i] >= 0 && w.alive(f.atkTarget[i])) {
+      const j = w.idx(f.atkTarget[i]);
+      if (!f.dead[j] && (f.mask[j] & MASK.CREEP)) return null;
+    }
     v.harass = harassTarget(i);
     v.near = nearestOf(ec);
     const c = maybeCast();
     if (c) return c;
+    // a building our creeps tank and that does not shoot us: siege it before the creeps (knobs.siege)
+    if (push && (knobs.siege || 0) > 0) {
+      const sp = env.stand(team, lane, f.range[i], push);
+      if (sp.attack >= 0 && w.alive(sp.attack) && env.rng.float() < knobs.siege) {
+        const j = w.idx(sp.attack);
+        if (v.dist(j) < f.range[i] + f.radius[j] + 6 && !(env.rules && env.rules.isProtected(sp.attack)) && towerThreat(f.x[j], f.z[j], 1) < 0) return { unit: id, type: 'attack', target: sp.attack };
+      }
+    }
     const lh = lastHit(i);
     if (lh >= 0) return { unit: id, type: 'attack', target: w.id(lh) };
     // a missed chance: the bot hesitates and holds its swing, so the creep goes to someone else
     if (lh === -2) { const sp = env.stand(team, lane, f.range[i], push); return { unit: id, type: 'move', x: sp.x, z: sp.z }; }
     if (v.harass >= 0 && f.hp[i] / f.hpMax[i] > 0.6 && env.rng.float() < 0.35) return { unit: id, type: 'attack', target: w.id(v.harass) };
     const spot = env.stand(team, lane, f.range[i], push);
-    if (push && spot.attack >= 0 && w.alive(spot.attack)) {
+    // knobs.towerHits: the chance a bot turns on a building it may hit (Easy leaves the pushing to its creeps)
+    if (push && spot.attack >= 0 && w.alive(spot.attack) && env.rng.float() < (knobs.towerHits ?? 1)) {
       const j = w.idx(spot.attack);
       // attack orders chase in a straight line, so walk (on a path) until the building is close
       const near = v.dist(j) < f.range[i] + f.radius[j] + 6;
@@ -547,7 +640,8 @@ export function createHeroBot(env, rec, slotIndex) {
     let best = -1, bh = Infinity;
     for (let k = 0; k < ec.n + ac.n; k++) {
       const deny = k >= ec.n, j = deny ? ac.a[k - ec.n] : ec.a[k];
-      const pred = lhPred(i, j, deny);
+      // P4C: a last hit first; a deny only when no last hit is there (it pays the bot nothing)
+      const pred = lhPred(i, j, deny) + (deny ? 1e4 : 0);
       if (pred < bh) { bh = pred; best = j; }
     }
     if (best < 0) return -1;
@@ -560,8 +654,9 @@ export function createHeroBot(env, rec, slotIndex) {
   function lhPred(i, j, deny) {
     if (deny && f.hp[j] >= f.hpMax[j] * 0.5) return Infinity;
     const dj = v.dist(j), d = dj - f.range[i] - f.radius[i] - f.radius[j];
-    if (d > 3) return Infinity;
-    const T = (d > 0 ? d / f.speed[i] : 0) + f.windTicks[i] / 30 + (f.range[i] > 2 ? dj / (f.projSpeed[i] || 18) : 0) + knobs.think / 60;
+    if (d > (knobs.lhReach ?? 3)) return Infinity;
+    // P4C: an attack still cooling down lands that much later
+    const T = (d > 0 ? d / f.speed[i] : 0) + (f.windTicks[i] + (f.atkWind[i] < 0 ? Math.max(0, f.atkCd[i]) : 0)) / 30 + (f.range[i] > 2 ? dj / (f.projSpeed[i] || 18) : 0) + knobs.think / 60;
     const pred = f.hp[j] - incoming(j) * T;
     const skill = XP.oldLH ? (env.rng.float() < knobs.lastHit ? 1 : 1.9) : 1;
     return pred > 0 && pred <= f.damage[i] * f.armorMul[j] * skill ? pred : Infinity;
@@ -663,9 +758,10 @@ export function createHeroBot(env, rec, slotIndex) {
       if (it.id === 'mending-draught' && hp < 0.55 && v.enemyHeroClose(7) === 0 && !v.toggled('mending') && !v.hurtRecently) return env.rules.itemCommand(id, k, {});
       if (it.id === 'heartwood-totem' && (hp < 0.45 && v.enemyHeroClose(9) > 0 || hurtAlly(7, 0.6) >= 0 && ah.n > 0)) return env.rules.itemCommand(id, k, {});
       if (it.id === 'moonlit-lens' && bot.action === 'fight' && v.t >= 0) return env.rules.itemCommand(id, k, { x: f.x[v.t], z: f.z[v.t] });
-      if (it.id === 'watcher-seed' && v.mode === 'farm' && env.rng.float() < 0.02) {
-        const s = toward(64, 64, 5);
-        return env.rules.itemCommand(id, k, { x: s[0], z: s[1] });
+      // P4C: a seed goes on a free authored spot in reach (bots/wards.js), never at random
+      if (it.id === 'watcher-seed' && bot.action !== 'fight' && env.wardSpot) {
+        const s = env.wardSpot(team, f.x[i], f.z[i], 4.8);
+        if (s) { env.planted(team, s[0], s[1]); return env.rules.itemCommand(id, k, { x: s[0], z: s[1] }); }
       }
     }
     return null;

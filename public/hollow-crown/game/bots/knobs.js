@@ -1,22 +1,42 @@
-// Difficulty knobs (research/gameplay.md 4.12, research/engine.md 11.2). Package G4.
-// think: ticks between hero thinks (30 Hz sim). react: ticks a new enemy hero must be seen before a bot
-// acts on it (600 / 270 / 170 ms). lastHit: chance a last hit is timed right. aim: skill shot error as a
+// Difficulty knobs (research/gameplay.md 4.12, research/engine.md 11.2). Package G4, retuned in R4 (P4C).
+// think: ticks between hero thinks (30 Hz sim). reactMs: how long a new enemy hero must be seen before a
+// bot acts on it, 450 / 300 / 220 ms (P4C); react is the same in ticks. lastHit: chance a last hit is
+// timed right. lhReach: tiles past its attack range a bot walks for a last hit. aim: skill shot error as a
 // share of the lead distance plus a flat spread in tiles. gank, group: roam and team calls.
-// goldPct: passive gold bonus. fightRatio: local power ratio needed to start a fight. retreatHp: health
-// share under which a bot near enemies backs off. holdFast: the bot team uses Hold Fast. castChance:
-// chance a bot looks at its abilities on a think (slower, sloppier casting on Easy).
+// pushFrom: match time from which the team pushes as one; groupFrom: from then a team with group calls
+// also groups at mean level 7; pushOwn: from then a lane bot pushes its own wave (before, it only farms).
+// goldPct: passive gold change. Hard gets none (P4C, user decision D7: no gold edge on Hard); Easy keeps
+// its handicap. fightRatio: local power ratio needed to start a fight. retreatHp: health share under which
+// a bot near enemies backs off. holdFast: the bot team uses Hold Fast. castChance: chance a bot looks at
+// its abilities on a think. boss: the team may start Cindermaw; bossTtk scales the kill-time bar.
+// laneTrade: scales the urge to fight a healthy hero alone in lane (Hard farms, Easy brawls).
+// towerHits: chance a bot turns on a building it may hit (Easy leaves the pushing to its creeps).
+// siege: chance a pushing bot hits a building its creeps tank before it looks for last hits.
+// waveDefend: one hero goes to clear an enemy wave at a building with no allied creeps (off: it cost
+// pushes more than it saved in R4 runs). focus: chance a bot follows the team's focus target in a fight.
+// kite: chance a ranged bot steps back from a melee hero that is after it, between its attacks. dodge:
+// chance a bot steps out of an enemy hero's spell when it sees the windup. initiate: the team waits up to
+// 1.5 s for an initiator's first hit on a fresh focus.
+const TPS = 30;
+const tier = (o) => Object.freeze({ ...o, react: o.reactMs * TPS / 1000 });
 export const KNOBS = Object.freeze({
-  easy: Object.freeze({
-    name: 'easy', think: 9, react: 18, lastHit: 0.45, aimLead: 0.45, aimSpread: 1.6, gank: false, group: false, boss: false,
-    goldPct: -20, fightRatio: 1.35, retreatHp: 0.25, holdFast: false, castChance: 0.35,
+  easy: tier({
+    name: 'easy', think: 10, reactMs: 450, lastHit: 0.4, lhReach: 1.5, aimLead: 0.45, aimSpread: 1.6, gank: false, group: false,
+    pushFrom: 330, groupFrom: 330, pushOwn: 90, boss: true, bossTtk: 1.6, goldPct: -20, fightRatio: 1.35, retreatHp: 0.2,
+    holdFast: false, castChance: 0.3, laneTrade: 1, towerHits: 0.3, siege: 0, waveDefend: false,
+    focus: 0.3, kite: 0, dodge: 0.15, initiate: false,
   }),
-  normal: Object.freeze({
-    name: 'normal', think: 7, react: 8, lastHit: 0.75, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true, boss: true,
-    goldPct: 0, fightRatio: 1.15, retreatHp: 0.33, holdFast: true, castChance: 0.8,
+  normal: tier({
+    name: 'normal', think: 7, reactMs: 300, lastHit: 0.8, lhReach: 3, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true,
+    pushFrom: 210, groupFrom: 150, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 1.15, retreatHp: 0.33,
+    holdFast: true, castChance: 0.8, laneTrade: 0.6, towerHits: 1, siege: 0, waveDefend: false,
+    focus: 0.85, kite: 0.5, dodge: 0.5, initiate: true,
   }),
-  hard: Object.freeze({
-    name: 'hard', think: 5, react: 5, lastHit: 0.92, aimLead: 1, aimSpread: 0.25, gank: true, group: true, boss: true,
-    goldPct: 15, fightRatio: 1.05, retreatHp: 0.35, holdFast: true, castChance: 1,
+  hard: tier({
+    name: 'hard', think: 5, reactMs: 220, lastHit: 0.95, lhReach: 4.5, aimLead: 1, aimSpread: 0.25, gank: true, group: true,
+    pushFrom: 210, groupFrom: 150, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 1.05, retreatHp: 0.35,
+    holdFast: true, castChance: 1, laneTrade: 0.5, towerHits: 1, siege: 1, waveDefend: false,
+    focus: 1, kite: 1, dodge: 0.6, initiate: true,
   }),
 });
 
