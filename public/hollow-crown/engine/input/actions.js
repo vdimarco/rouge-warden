@@ -173,17 +173,21 @@ export function createActions(input, keymap, opts = {}) {
     update(frame) {
       const tick = frame.tick | 0, dt = frame.dt || 0;
       const out = [];
-      let pdx = 0, pdz = 0;
+      let pdx = 0, pdz = 0, dragTo = null;
       for (const ev of input.events) {
         if (ev.type === 'keydown') keyDown(out, tick, ev);
         else if (ev.type === 'keyup') keyUp(out, tick, ev);
         else if (ev.type === 'pointerdown') pointerDown(out, tick, ev);
         else if (ev.type === 'pointerup' && ev.ptype === 'mouse' && ev.button === 1) drag = null;
-        else if (ev.type === 'pointermove' && drag && ev.ptype === 'mouse') {
-          const g = pick.ground(ev.x, ev.y);
-          pdx += drag[0] - g[0]; pdz += drag[1] - g[1];
-          // The camera moves by the same amount, so the grabbed point stays put on screen.
-        } else if (ev.type === 'wheel' && ev.dy) stamp(out, tick, 'mouse', { type: 'zoom', step: ev.dy > 0 ? 1 : -1 });
+        else if (ev.type === 'pointermove' && drag && ev.ptype === 'mouse') dragTo = { x: ev.x, y: ev.y, from: drag };
+        else if (ev.type === 'wheel' && ev.dy) stamp(out, tick, 'mouse', { type: 'zoom', step: ev.dy > 0 ? 1 : -1 });
+      }
+      // Middle drag: only the last move of the frame counts. Every move is picked against the same camera
+      // (it moves after this frame), so a sum of several moves would pan too far (Controls package).
+      if (dragTo) {
+        const g = pick.ground(dragTo.x, dragTo.y);
+        pdx += dragTo.from[0] - g[0]; pdz += dragTo.from[1] - g[1];
+        // The camera moves by the same amount, so the grabbed point stays put on screen.
       }
       // Held arrow keys and the screen edge pan the camera.
       let kx = 0, kz = 0;
