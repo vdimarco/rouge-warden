@@ -38,7 +38,8 @@ const copyMap = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, 
 // input: from createInput. keymap: optional start map (else saved or default).
 // opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'self',
 //         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, castMode, edgePan, storage, size() -> [w,h] css,
-//         noEdge(x, y) -> true where the edge pan stays off (HUD blocks) }
+//         noEdge(x, y) -> true where the edge pan stays off (HUD blocks),
+//         blocked(x, y) -> true where a left click belongs to the HUD or the shop (an armed aim waits) }
 export function createActions(input, keymap, opts = {}) {
   const storage = opts.storage !== undefined ? opts.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
   const info = opts.abilityInfo || (() => ({ target: 'point' }));
@@ -168,6 +169,9 @@ export function createActions(input, keymap, opts = {}) {
       return stamp(out, tick, 'mouse', at({ type: 'attackMove', x, z }, ev));
     }
     if (aiming) {
+      // A click on the HUD, the minimap or the open shop is not a target: the aim stays armed and the
+      // HUD handles the click (another icon re-arms, the same icon disarms). (P3A fix, PLAY-4)
+      if (opts.blocked && opts.blocked(ev.x, ev.y)) return;
       const slot = aiming.slot;
       aiming = null; mode = 'normal';
       return at(castAt(out, tick, 'mouse', slot, ev.x, ev.y, ev.shift), ev);
@@ -242,8 +246,10 @@ export function createActions(input, keymap, opts = {}) {
     reset() { map = copyMap(DEFAULT_KEYMAP); index(); },
     // Arm an ability from its HUD icon (PLAY-4): the next left click casts it there; right click or
     // Escape drops it. -> 'none' when the ability has no target (cast it now), else 'armed'.
+    // The same slot again drops the aim -> 'off'.
     arm(slot) {
       if (!SLOTS.includes(slot)) return null;
+      if (aiming && aiming.slot === slot) { reset(); return 'off'; }
       const t = info(slot).target || 'point';
       if (t === 'none') { reset(); return 'none'; }
       aiming = { slot, target: t, from: 'icon' }; mode = 'target';

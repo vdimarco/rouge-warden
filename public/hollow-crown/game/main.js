@@ -198,7 +198,7 @@ export function boot(canvas, opts = {}) {
     return f.team[i] === 0 ? 'ally' : 'enemy';
   };
   const slotInfo = (slot) => (st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
-  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y) });
+  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
   // P3B hit feel: the mirror's hits go to scene.feedEvents once a frame with the damage-number setting.
   const feedOpts = { damageNumbers: true };
   // The quality setting at boot waits for the app object (setQuality lives on it).
@@ -889,6 +889,8 @@ export function boot(canvas, opts = {}) {
       for (const c of actions.update({ tick: st.tick, dt: frameDt })) {
         // Mouse world orders over the HUD or under the open shop are the HUD's, not the world's.
         const px = c.px ?? input.mouse.x, py = c.py ?? input.mouse.y;
+        // A mouse cast or item aimed over the HUD is dropped too (P3A fix): its aim stays armed.
+        if ((c.type === 'cast' || c.type === 'item') && c.src === 'mouse' && (shop || overHud(px, py))) continue;
         if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select') && c.src === 'mouse' && (shop || overHud(px, py))) {
           // Right click (or A-click) on the minimap orders the hero there (P3A, M-MINIMAP).
           const mp = !shop && c.click !== 'left' && c.type !== 'select' ? minimapAt(px, py) : null;

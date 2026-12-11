@@ -47,7 +47,7 @@ function desk(opts = {}) {
   const win = fakeTarget();
   const input = createInput(canvas, { win, getPads: () => [] });
   const storage = opts.storage || fakeStorage();
-  const actions = createActions(input, opts.keymap, { pick, relation, storage, abilityInfo: opts.abilityInfo, castMode: opts.castMode, edgePan: opts.edgePan ?? true });
+  const actions = createActions(input, opts.keymap, { pick, relation, storage, abilityInfo: opts.abilityInfo, castMode: opts.castMode, edgePan: opts.edgePan ?? true, blocked: opts.blocked });
   let tick = 100;
   const frame = (dt = 1 / 60) => { input.poll(); const c = actions.update({ tick: tick++, dt }); input.consume(); return c; };
   const key = (code, down = true, mods = {}) => win.fire(down ? 'keydown' : 'keyup', { code, key: code, repeat: false, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -352,6 +352,22 @@ test('P3A: an ability icon arms the aim; the next left click casts there; right 
   assert.deepEqual(types(d.frame()), ['cancel']);
 });
 
+test('P3A fix: a left click on the HUD keeps the aim (no cast); the same icon again disarms', () => {
+  // The HUD is the bottom strip (y >= 600) in this fake.
+  const d = desk({ blocked: (x, y) => y >= 600 });
+  assert.equal(d.actions.arm('Q'), 'armed');
+  d.mouse('pointerdown', 400, 650, 0); d.mouse('pointerup', 400, 650, 0);
+  assert.deepEqual(d.frame(), [], 'a click on the HUD casts nothing');
+  assert.equal(d.actions.aiming && d.actions.aiming.slot, 'Q', 'the aim stays armed');
+  assert.equal(d.actions.arm('W'), 'armed', 'another icon re-arms');
+  assert.equal(d.actions.aiming.slot, 'W');
+  assert.equal(d.actions.arm('W'), 'off', 'the same icon again disarms');
+  assert.equal(d.actions.aiming, null);
+  assert.equal(d.actions.mode, 'normal');
+  d.actions.arm('E');
+  d.mouse('pointerdown', 250, 150, 0); d.mouse('pointerup', 250, 150, 0);
+  assert.deepEqual(d.frame().map((x) => [x.type, x.slot]), [['cast', 'E']], 'a world click still casts');
+});
 test('P3A: the picker weights heroes 0.6: a click between a creep and a hero picks the hero', async () => {
   const { HERO_WEIGHT } = await import('../../public/hollow-crown/engine/input/pick.js');
   assert.equal(HERO_WEIGHT, 0.6);

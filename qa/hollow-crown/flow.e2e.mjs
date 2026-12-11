@@ -7,6 +7,8 @@
 // - Right click on the minimap: the hero walks more than 1 tile in 1 s.
 // - B: the recall order.
 // - An ability icon arms the aim; the next left click casts at the click, not at the hero's feet.
+// - With an aim armed, a click on another icon casts nothing and arms that icon; the same icon again
+//   disarms; a left click on the minimap casts nothing.
 // - U then Q levels Q; Ctrl+W does nothing in the game.
 // - Surrender at 9:00 reaches the result within 3 s of sim time; Play again starts a new match.
 import { createRequire } from 'node:module';
@@ -151,6 +153,34 @@ await check('ability icon arms the aim; the next left click casts there', async 
   const off = Math.hypot(c[0].x - h.x, c[0].z - h.z);
   assert(off > 1.5, `cast ${off.toFixed(2)} tiles from the hero`);
   return `armed ${aiming.slot}; cast at ${off.toFixed(1)} tiles from the hero, did ${JSON.stringify(c[0].did).slice(0, 80)}`;
+});
+
+await check('armed Q, then a click on the W icon: no cast, W armed; W again disarms; minimap click casts nothing', async () => {
+  const hud = await page.evaluate(() => window.__hc.ui().filter((w) => /^hud:ability:/.test(w.id)).map((w) => ({ id: w.id, css: w.css })));
+  const q = hud.find((w) => /Q$/.test(w.id)), wi = hud.find((w) => /W$/.test(w.id));
+  assert(q && wi, 'no Q or W icon: ' + JSON.stringify(hud.map((w) => w.id)));
+  const mid = (w) => [w.css.x + w.css.w / 2, w.css.y + w.css.h / 2];
+  const aim = () => page.evaluate(() => window.__hcApp.actions.aiming);
+  const t0 = await tick();
+  await page.mouse.click(...mid(q)); await step(1);
+  assert((await aim())?.slot === 'Q', 'Q not armed');
+  await page.mouse.click(...mid(wi)); await step(1);
+  const a1 = await aim();
+  assert(a1 && a1.slot === 'W', 'W not armed: ' + JSON.stringify(a1));
+  await page.mouse.click(...mid(wi)); await step(1);
+  const a2 = await aim();
+  assert(a2 === null, 'the same icon did not disarm: ' + JSON.stringify(a2));
+  await page.mouse.click(...mid(q)); await step(1);
+  const mm = await page.evaluate(() => window.__hc.hudRects().rects.find((k) => k.k === 'minimap'));
+  assert(mm, 'no minimap rect');
+  await page.mouse.click(mm.x + mm.w / 2, mm.y + mm.h / 2); await step(1);
+  const a3 = await aim();
+  assert(a3 && a3.slot === 'Q', 'a minimap click dropped the aim: ' + JSON.stringify(a3));
+  const mmNote = 'minimap left click: Q still armed';
+  const c = await cmds(t0, 'cast');
+  assert(c.length === 0, 'a HUD click cast: ' + JSON.stringify(c));
+  await page.keyboard.press('Escape'); await step(1);
+  return `Q then W icon: W armed, no cast; W again: off; ${mmNote}`;
 });
 
 await check('surrender at 9:00 reaches the result within 3 s of sim time; Play again starts a new match', async () => {
