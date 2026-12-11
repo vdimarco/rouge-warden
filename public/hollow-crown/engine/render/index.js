@@ -74,7 +74,8 @@ export function charScaleAt(ppt, cfg = CONFIG) {
 // (the higher of the scaled display height the view gave and the scaled bind-pose top), and is at most
 // BAR_FIT of the unit's drawn width (its bind-pose width, 2 x the mesh's xz radius, where the radius is
 // capped at BAR_R x its height: a weapon or tail held out does not widen the bar). The 50 deg camera shows the
-// back of the unit's top higher than its centre: the bar goes BAR_BACK x half width x tan(pitch) higher.
+// back of the unit's top higher than its centre: the bar goes BAR_BACK x half width (uncapped, so wide camp
+// monsters too) x tan(pitch) higher.
 const UNIT_LIGHT_MAX = 4.5, UNIT_LIGHT_EXP = 0.4; // lights up to this radius may be a unit's own light; radius x k^EXP
 const BAR_GAP = 2, BAR_FIT = 0.6, BAR_R = 0.3, BAR_MIN = 6, BAR_BACK = 0.5;
 const MAX_UNITS = 1024;
@@ -264,7 +265,7 @@ export function createRenderer(canvas, opts = {}) {
   // Units this frame (R4 P4A): feet point, scaled model top and half width (tiles), object id and flags.
   // Filled by scaleUnits; fitBars and unitmarks read it. Typed arrays, so a frame allocates nothing.
   const U = { n: 0, k: 1, x: new Float32Array(MAX_UNITS), y: new Float32Array(MAX_UNITS), z: new Float32Array(MAX_UNITS),
-    top: new Float32Array(MAX_UNITS), half: new Float32Array(MAX_UNITS), id: new Uint8Array(MAX_UNITS), flags: new Uint8Array(MAX_UNITS),
+    top: new Float32Array(MAX_UNITS), half: new Float32Array(MAX_UNITS), deep: new Float32Array(MAX_UNITS), id: new Uint8Array(MAX_UNITS), flags: new Uint8Array(MAX_UNITS),
     team: new Uint8Array(MAX_UNITS) };
   let charScaleOverride = null;
   // Scale every unit instance (flag FLAG_UNIT) about its feet by the character scale, once (FLAG_SCALED),
@@ -287,7 +288,7 @@ export function createRenderer(canvas, opts = {}) {
         const sc = Math.hypot(d[o + 4], d[o + 5], d[o + 6]) || 1, j = U.n++;
         const h = (ext[2] - Math.min(0, ext[1])) * sc;
         U.x[j] = d[o + 12]; U.y[j] = d[o + 13]; U.z[j] = d[o + 14];
-        U.top[j] = ext[2] * sc; U.half[j] = Math.min(ext[0] * sc, BAR_R * h);
+        U.top[j] = ext[2] * sc; U.half[j] = Math.min(ext[0] * sc, BAR_R * h); U.deep[j] = Math.max(ext[0] * sc, U.half[j]);
         U.id[j] = d[o + 16] & 255; U.flags[j] = f & 255;
         U.team[j] = f & FLAG_SELF ? 3 : f & FLAG_ENEMY ? 2 : f & FLAG_ALLY ? 1 : 0;
       }
@@ -316,7 +317,7 @@ export function createRenderer(canvas, opts = {}) {
       const j = unitAt(B.x, B.z, 0.02);
       if (j >= 0) {
         const gy = U.y[j], shown = (B.y - 0.25 - gy) * k;
-        B.y = gy + Math.max(shown, U.top[j]) + gap + back * U.half[j];
+        B.y = gy + Math.max(shown, U.top[j]) + gap + back * U.deep[j];
         const fit = Math.max(BAR_MIN, Math.floor(2 * U.half[j] * ppt * BAR_FIT));
         if (B.w > fit) B.w = fit;
         const t = TEAM_CODE[B.team] || 0;
@@ -332,7 +333,7 @@ export function createRenderer(canvas, opts = {}) {
       if (N._fy === N.y && N._fx === N.x) N.y = N._y0;
       N._y0 = N.y; N._fx = N.x;
       const j = unitAt(N.x, N.z, 0.6);
-      if (j >= 0) { const gy = U.y[j], shown = (N.y - 0.25 - gy) * k; N.y = gy + Math.max(shown, U.top[j]) + gap + back * U.half[j]; }
+      if (j >= 0) { const gy = U.y[j], shown = (N.y - 0.25 - gy) * k; N.y = gy + Math.max(shown, U.top[j]) + gap + back * U.deep[j]; }
       N._fy = N.y;
     }
   }
