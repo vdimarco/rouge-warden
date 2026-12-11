@@ -43,6 +43,9 @@ import {
 } from './ui/index.js';
 import { createFx } from './fx/index.js';
 import { wrap } from './ui/screens/common.js';
+import { applySettings } from './ui/settings.js';
+import { setHowtoKeys } from './ui/text.js';
+import { minimapPoint } from './ui/minimap.js';
 import { createGameAudio, simLookup } from './audio/index.js';
 
 const log = createLog('main');
@@ -55,6 +58,23 @@ const SLOT_KEYS = ['Q', 'W', 'E', 'R'];
 const FACTIONS = ['emberhold', 'veilwood'];
 const FACTION_COLOR = ['#e8a15a', '#5ff2e0']; // ui/text.js FACTIONS colors, by team
 const TPS = 30;
+
+// Setting -> what it changes (P3A, M-SETTINGS). env: the app's hooks. Each handler takes (value, boot).
+// contracts.test checks one handler per setting and that applySettings runs all of them at boot.
+export function settingHandlers(env) {
+  return {
+    master: () => env.volumes(), music: () => env.volumes(), effects: () => env.volumes(),
+    edgePan: (v) => env.edgePan(v),
+    // Quick cast on: keys cast at once (or on release when the Keys page chose it); off: click to confirm.
+    quickCast: (v) => env.castMode(v ? (env.castModeNow() === 'release' ? 'release' : 'quick') : 'confirm'),
+    damageNumbers: (v) => env.damageNumbers(v),
+    graphics: (v, boot) => env.quality(v, boot),
+    pixelSize: (v, boot) => env.pixelSize(v, boot),
+    lights: (v) => env.lights(v),
+    shadows: (v) => env.shadows(v),
+    reducedMotion: (v) => env.reducedMotion(v),
+  };
+}
 
 // Pose tables for the animated units (engine/anim). Resolves to the merged units, or null on failure
 // (units then draw as static stand-ins).
@@ -166,7 +186,9 @@ export function boot(canvas, opts = {}) {
   const heightAt = (x, z) => (st.map && (st.mode !== 'scene' || st.sceneOnMap) ? st.map.heightAt(x, z) : 0);
   camera.setHeight(heightAt);
   view.setGround(heightAt);
-  const picker = createPicker(pixelCam, heightAt, () => view.pickList(), { cssPerLow: () => renderer.size.scale / dpr() });
+  // Heroes win close clicks (P3A, pick.js HERO_WEIGHT): the view's kind tells a hero.
+  const pickWeight = (u) => (viewWorld().f.kind[u.id] === 'hero' ? 0.6 : 1);
+  const picker = createPicker(pixelCam, heightAt, () => view.pickList(), { cssPerLow: () => renderer.size.scale / dpr(), weight: pickWeight });
   const relation = (i) => {
     const w = viewWorld(), f = w.f;
     if (st.match && w === st.mirror) {
@@ -177,6 +199,13 @@ export function boot(canvas, opts = {}) {
   };
   const slotInfo = (slot) => (st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
   const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y) });
+  // P3B hit feel: the mirror's hits go to scene.feedEvents once a frame with the damage-number setting.
+  const feedOpts = { damageNumbers: true };
+  // The quality setting at boot waits for the app object (setQuality lives on it).
+  let qualityWanted = null;
+  const savedSetting = (k) => { try { return k in JSON.parse(localStorage.getItem('hollow-crown:settings') || '{}'); } catch { return false; } };
+  let appRef = null;
+  const setQualityLater = (v) => { if (appRef) appRef.setQuality(v); else qualityWanted = v; };
 
   // ---------- game sound (G7) ----------
   // The lookup follows the current match (a new sim context per match).
@@ -200,15 +229,6 @@ export function boot(canvas, opts = {}) {
     audio.setBus('sfx', settings.get('effects'));
     audio.setBus('ui', settings.get('effects'));
   }
-  applyVolumes();
-  settings.onChange((key, v) => {
-    if (key === 'master' || key === 'music' || key === 'effects') applyVolumes();
-    if (key === 'graphics') app.setQuality(v);
-    if (key === 'reducedMotion') camera.setReducedMotion(v || reduced);
-    if (key === 'edgePan' && actions.setEdgePan) actions.setEdgePan(v);
-    if (key === 'shadows') renderer.setDebug({ shadows: !!v });
-  });
-  if (settings.get('reducedMotion')) camera.setReducedMotion(true);
 
   // ---------- effects (G6) ----------
   const fxPos = (id, out) => {
@@ -234,6 +254,23 @@ export function boot(canvas, opts = {}) {
     structures: (team) => (st.match ? st.match.rules.structures.filter((s) => s.team === team && s.alive) : []),
   });
   view.setExtraStores(fx.stores);
+  // Every setting has a handler that runs at boot and on each change (P3A, M-SETTINGS; checked by
+  // contracts.test through settingHandlers).
+  const settingsApplied = applySettings(settings, settingHandlers({
+    volumes: applyVolumes,
+    // At boot only a saved choice counts (the renderer picks a level for the device) and ?quality wins.
+    quality: (v, boot) => { if (boot && (o.quality || !savedSetting('graphics'))) return; if (v !== renderer.quality) setQualityLater(v); },
+    reducedMotion: (v) => { camera.setReducedMotion(!!v || reduced); if (fx && fx.setReducedMotion) fx.setReducedMotion(!!v || reduced); },
+    edgePan: (v) => actions.setEdgePan(!!v),
+    shadows: (v) => renderer.setDebug({ shadows: !!v }),
+    castMode: (m) => actions.setCastMode(m),
+    castModeNow: () => actions.castMode,
+    damageNumbers: (v) => { st.damageNumbers = !!v; feedOpts.damageNumbers = !!v; if (view.setDamageNumbers) view.setDamageNumbers(!!v); },
+    pixelSize: (v, boot) => { renderer.setPixelSize(v); if (!boot) onResize(); },
+    lights: (v) => { st.lightCap = v; if (lighting.setLightCap) lighting.setLightCap(v); else if (renderer.setLightCap) renderer.setLightCap(v); },
+  }));
+  if (settingsApplied.missing.length) log.warn('settings without a handler: ' + settingsApplied.missing.join(', '));
+  setHowtoKeys(actions.keymap);
   const sink = { lights: [], decals: [], shake: (px, s) => camera.shake(px, s) };
   const placeView = {
     rect: [0, 0, 0, 0], mood: 'dusk', placeAt: (x, z) => placeAt(x, z), water: () => false, heightAt,
@@ -390,13 +427,20 @@ export function boot(canvas, opts = {}) {
 
   const flow = createFlow({
     settings,
+    keys: actions, // the Keys page remaps the live action map (G5 request)
     start: 'title',
     onAction(a, fl) {
       events.push({ tick: st.tick, type: 'action', action: a, screen: fl.screen });
       if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); return true; }
       // No loading screen without a map: the pick screen stays (the #fail note says why).
       if ((a.go === 'loading' || a.start) && !st.mapReady) { events.push({ tick: st.tick, type: 'blocked', screen: 'loading', reason: st.mapError || 'map not ready' }); return true; }
-      if (a.surrender && st.match) { st.match.rules.surrender(st.match.player.team); fl.go('match'); afterFlow(); return true; }
+      // Surrender (P3A, M-SOFTLOCK): the rules set the winner; step() starts the ending, then the result.
+      if (a.surrender && st.match) {
+        const r = st.match.rules.surrender(st.match.player.team);
+        events.push({ tick: st.tick, type: 'surrender', ok: !!(r && r.ok), reason: r && r.reason });
+        fl.go('match'); afterFlow(); return true;
+      }
+      if (a.keys) { setHowtoKeys(actions.keymap); return false; }
       if (a.resume) { fl.go('match'); afterFlow(); return true; }
       if (a.fullscreen) { toggleFullscreen(); return true; }
       // Leaving a match (quit, or from the result to another screen): back to the menu world.
@@ -538,6 +582,8 @@ export function boot(canvas, opts = {}) {
     } else if (st.match && flow.screen === 'match') {
       const m = st.match;
       if (st.ending) endingStep();
+      // A winner set outside a sim step (surrender) starts the ending too; before P3A the match froze.
+      else if (m.winner() >= 0) { if (!st.result) startEnding(); }
       else if (m.step()) {
         st.mirror.sync();
         st.simTime += CONFIG.dt;
@@ -569,10 +615,29 @@ export function boot(canvas, opts = {}) {
       case 'select': selection.select(c.target ?? -1); did = 'select'; break;
       case 'scoreboard': st.scoreHeld = !!c.on; did = 'scoreboard ' + !!c.on; break;
       case 'shop': if (m) { st.overlay = st.overlay === 'shop' ? null : 'shop'; did = 'shop ' + (st.overlay === 'shop'); } break;
-      case 'cancel': case 'pause':
+      // Cancel (Escape or right click over a pending aim, attack-move or learn mode) never pauses
+      // (P3A, M-CANCEL): it closes an overlay or just drops the mode. Only 'pause' opens the menu.
+      case 'cancel':
+        if (st.mode === 'scene') { setScreen('title'); did = 'title'; }
+        else if (m && st.overlay) { st.overlay = null; did = 'close'; }
+        else { actions.disarm(); did = 'cancelled'; }
+        break;
+      case 'pause':
         if (st.mode === 'scene') { setScreen('title'); did = 'title'; }
         else if (m && st.overlay) { st.overlay = null; did = 'close'; }
         else if (m) { st.pendingPause = true; did = 'pause'; } // opened after this frame's UI (its Escape would resume it)
+        break;
+      // Ability icon on the HUD (P3A, PLAY-4): arm the aim; no-target abilities cast at once.
+      case 'arm': {
+        if (!m) break;
+        const r = actions.arm(c.slot);
+        if (r === 'none') { const [x, z] = playerXZ(); return command({ type: 'cast', slot: c.slot, x, z, target: null, src: c.src }); }
+        did = r;
+        break;
+      }
+      // Recall (P3A key B, P3F rules): the sim's recall order; the rules' order hook runs the channel.
+      case 'recall':
+        if (m) { did = { unit: me, type: 'recall' }; m.queue(did); }
         break;
       case 'tap': { // a touch tap on the world (Mobile package): attack a foe, else move there
         if (!m) break;
@@ -585,7 +650,9 @@ export function boot(canvas, opts = {}) {
       }
       case 'move': case 'attackMove':
         if (m) {
-          did = { unit: me, type: c.type, x: c.x, z: c.z }; m.queue(did);
+          did = { unit: me, type: c.type, x: c.x, z: c.z };
+          if (c.queue) did.queue = true; // Shift: after the current order (P3A, M-QUEUE)
+          m.queue(did);
           if (c.src === 'mouse') startPulse(c.x, c.z); // where the hero will go (Controls package)
           movedOnce();
           if (c.src === 'touch') camera.setFollowing(true);
@@ -593,7 +660,7 @@ export function boot(canvas, opts = {}) {
         break;
       case 'attack': case 'follow': {
         const t = simTarget(c.target);
-        if (m && t >= 0) { did = { unit: me, type: c.type, target: t }; m.queue(did); }
+        if (m && t >= 0) { did = { unit: me, type: c.type, target: t }; if (c.queue) did.queue = true; m.queue(did); }
         break;
       }
       case 'stop': case 'hold':
@@ -605,7 +672,7 @@ export function boot(canvas, opts = {}) {
           // cast says why in `did` and in the app log ('castFailed'), and the sim's own castFailed is logged too
           const ok = canCast(m.ctx, me, c.slot);
           if (ok !== true) { did = { unit: me, type: 'cast', slot: c.slot, ok: false, reason: ok }; events.push({ tick: st.tick, type: 'castFailed', slot: c.slot, reason: ok, src: 'command' }); }
-          else { did = { unit: me, type: 'cast', slot: c.slot, x: c.x, z: c.z, target: simTarget(c.target) }; m.queue(did); }
+          else { did = { unit: me, type: 'cast', slot: c.slot, x: c.x, z: c.z, target: simTarget(c.target) }; if (c.queue) did.queue = true; m.queue(did); }
         }
         break;
       case 'levelUp':
@@ -766,10 +833,8 @@ export function boot(canvas, opts = {}) {
     if (out.level != null) command({ type: 'levelUp', slot: SLOT_KEYS[out.level] ?? out.level, src: 'hud' });
     if (out.autoLevel) command({ type: 'autoLevel', src: 'hud' });
     if (out.item != null) command({ type: 'item', slot: (out.item | 0) + 1, src: 'hud' });
-    if (out.ability != null) {
-      const slot = SLOT_KEYS[out.ability] ?? out.ability, [x, z] = playerXZ();
-      command({ type: 'cast', slot, x, z, target: null, src: 'hud' });
-    }
+    // An ability icon arms the aim (P3A, PLAY-4); before, it cast on the hero's own feet.
+    if (out.ability != null) command({ type: 'arm', slot: SLOT_KEYS[out.ability] ?? out.ability, src: 'hud' });
     if (st.overlay !== 'shop') { feed.draw(ui, L, frame.dt, st.touch); banners.draw(ui, L, frame.dt, st.touch); }
     if (st.scoreHeld || st.overlay === 'scoreboard') drawScoreboard(ui, L, vm);
     if (st.overlay === 'shop') {
@@ -778,6 +843,13 @@ export function boot(canvas, opts = {}) {
       if (a && a.sell != null) command({ type: 'sell', slot: a.sell, src: 'shop' });
       if (a && a.close) st.overlay = null;
     }
+  }
+  // CSS point -> map tile [x, z] when it is on the minimap drawn this frame, else null.
+  function minimapAt(x, y) {
+    const out = st.hudOut, L = st.layout;
+    if (!out || !out.rects || !out.rects.minimap || !L || !L.toUi) return null;
+    const [ux, uy] = L.toUi(x, y);
+    return minimapPoint(ux, uy);
   }
   // CSS point over a HUD block (mouse world orders there are dropped).
   function overHud(x, y) {
@@ -816,7 +888,13 @@ export function boot(canvas, opts = {}) {
       const shop = st.overlay === 'shop';
       for (const c of actions.update({ tick: st.tick, dt: frameDt })) {
         // Mouse world orders over the HUD or under the open shop are the HUD's, not the world's.
-        if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select') && c.src === 'mouse' && (shop || overHud(input.mouse.x, input.mouse.y))) continue;
+        const px = c.px ?? input.mouse.x, py = c.py ?? input.mouse.y;
+        if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select') && c.src === 'mouse' && (shop || overHud(px, py))) {
+          // Right click (or A-click) on the minimap orders the hero there (P3A, M-MINIMAP).
+          const mp = !shop && c.click !== 'left' && c.type !== 'select' ? minimapAt(px, py) : null;
+          if (mp) command({ type: c.type === 'attackMove' ? 'attackMove' : 'move', x: mp[0], z: mp[1], queue: c.queue, src: 'minimap' });
+          continue;
+        }
         if (shop && c.type !== 'shop' && c.type !== 'cancel' && c.type !== 'pause' && c.type !== 'scoreboard') continue;
         command(c);
       }
@@ -855,6 +933,9 @@ export function boot(canvas, opts = {}) {
     }
     sound.update();
     view.updateFx(frameDt);
+    // P3B: this frame's hits go to the scene (numbers, flash, hit-stop); P3C: the aim preview.
+    if (inMatch && st.mirror && view.feedEvents && st.mirror.drainHits) view.feedEvents(st.mirror.drainHits(), feedOpts);
+    if (inMatch && flow.screen === 'match') updateAim();
     // G6 effects: camera, then update into the sink (lights and decals merge into the view's draw).
     fx.setCamera(info);
     const r = info.rect;
@@ -896,6 +977,14 @@ export function boot(canvas, opts = {}) {
     if (!o.test) { st.frameMs = st.lastFrame ? now - st.lastFrame : st.cpuMs; debug.frames.add(st.frameMs); }
     st.lastFrame = now;
     return st.stats;
+  }
+  // P3C aim preview (game/view/aim.js, aim.update(actions, hero, abilityInfo) -> selection.setPreview).
+  // A guarded stub until the module lands (a dynamic import of a missing file logs a 404).
+  const aimMod = null;
+  function updateAim() {
+    if (!aimMod || !aimMod.update || !st.match) return;
+    const hero = st.hud && st.hud.player ? st.hud.player : st.match.player;
+    aimMod.update(actions, hero, slotInfo);
   }
   const decals = [];
   const rangeOf = (i) => {
@@ -1010,6 +1099,8 @@ export function boot(canvas, opts = {}) {
     },
   };
 
+  appRef = app;
+  if (qualityWanted) { const q = qualityWanted; qualityWanted = null; app.setQuality(q); }
   relayout();
   st.uiClick = null;
   // A map scene waits for the map (app.ready).
@@ -1033,7 +1124,7 @@ export function boot(canvas, opts = {}) {
     if (!st.match) render(1, 0);
     return true;
   });
-  if (o.test) installTestHooks(app);
+  if (o.test) { installTestHooks(app); if (typeof window !== 'undefined') window.__hcApp = app; } // flow.e2e reads the sim queue
   else loop.start();
   log.info(`boot: ${o.test ? 'test' : 'play'} mode, quality ${renderer.quality}, low ${renderer.size.low.join('x')} x${renderer.size.scale}`);
   return app;
