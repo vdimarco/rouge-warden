@@ -1,7 +1,10 @@
 // Desktop action map: raw keys and mouse -> command objects (ARCHITECTURE 2.10, 7.1; research/gameplay.md 4.14).
 // Every command is a plain object { type, tick, src, ... }. Sim orders use the names of sim/orders:
 //   move {x,z}  attack {target}  attackMove {x,z}  follow {target}  stop  hold  holdFast
-//   cast {slot:'Q'|'W'|'E'|'R', x, z, target}  levelUp {slot}  item {slot:1..6, x, z, target}
+//   cast {slot:'Q'|'W'|'E'|'R', x, z, target}  levelUp {slot}  item {slot:1..6, x, z, target}  recall
+// Orders made with Shift held carry queue:true (add after the current order). Pointer commands carry the
+// css point in px, py. Learn mode (P3A, D9): U, then Q/W/E/R levels that ability. No default uses Ctrl or
+// Meta (Ctrl/Cmd + Q/W close the browser or the tab).
 // Client commands (camera and screens; the integrator handles them):
 //   pan {dx,dz} (tiles)  zoom {step:+1 out|-1 in}  center {on}  cameraLock  ranges {on}  scoreboard {on}
 //   shop  cancel  pause  select {target}
@@ -15,13 +18,14 @@ export const CAST_MODES = ['quick', 'confirm', 'release'];
 export const DEFAULT_KEYMAP = Object.freeze({
   Q: ['KeyQ'], W: ['KeyW'], E: ['KeyE'], R: ['KeyR'],
   item1: ['Digit1'], item2: ['Digit2'], item3: ['Digit3'], item4: ['Digit4'], item5: ['Digit5'], item6: ['Digit6'],
-  attackMove: ['KeyA'], stop: ['KeyS'], hold: ['KeyH'], shop: ['KeyB'], scoreboard: ['Tab'], center: ['Space'],
+  attackMove: ['KeyA'], stop: ['KeyS'], hold: ['KeyH'], shop: ['KeyF'], recall: ['KeyB'], learn: ['KeyU'],
+  scoreboard: ['Tab'], center: ['Space'],
   cameraLock: ['KeyY'], holdFast: ['KeyG'], ranges: ['AltLeft', 'AltRight'], cancel: ['Escape'],
   panUp: ['ArrowUp'], panDown: ['ArrowDown'], panLeft: ['ArrowLeft'], panRight: ['ArrowRight'],
 });
 const RESERVED = new Set(['Escape']); // always cancel then pause
 const HOLDS = { scoreboard: 1, center: 1, ranges: 1 };
-const SIMPLE = { stop: 1, hold: 1, shop: 1, cameraLock: 1, holdFast: 1 };
+const SIMPLE = { stop: 1, hold: 1, shop: 1, cameraLock: 1, holdFast: 1, recall: 1 };
 const PAN = { panUp: [0, -1], panDown: [0, 1], panLeft: [-1, 0], panRight: [1, 0] };
 export const PAN_SPEED = 32; // tiles per second: the map width (128) in 4 s (Controls package; was 28)
 // Edge pan zone in css px (Controls package; was 8). Pan goes on while the cursor sits on or past the
@@ -44,7 +48,7 @@ export function createActions(input, keymap, opts = {}) {
   let byCode = new Map();
   let castMode = CAST_MODES.includes(opts.castMode) ? opts.castMode : 'quick';
   let edgePan = opts.edgePan !== false;
-  let mode = 'normal'; // 'normal' | 'attackMove' | 'target'
+  let mode = 'normal'; // 'normal' | 'attackMove' | 'target' | 'learn'
   let aiming = null; // { slot, target } while a cast waits for a click or a key release
   let drag = null; // middle-button pan: last ground point
   const held = new Set();
@@ -75,23 +79,31 @@ export function createActions(input, keymap, opts = {}) {
   const cursor = () => [input.mouse.x, input.mouse.y];
   const stamp = (out, tick, src, cmd) => { cmd.tick = tick; cmd.src = src; out.push(cmd); return cmd; };
 
-  function castAt(out, tick, src, slot, px, py) {
+  function castAt(out, tick, src, slot, px, py, queue = false) {
     const t = info(slot).target || 'point';
-    if (t === 'none') return stamp(out, tick, src, { type: 'cast', slot });
-    const [x, z] = pick.ground(px, py);
-    const target = pick.unit(px, py) ?? null;
-    return stamp(out, tick, src, { type: 'cast', slot, x, z, target });
+    const c = t === 'none' ? { type: 'cast', slot } : { type: 'cast', slot, x: 0, z: 0, target: null };
+    if (t !== 'none') { const g = pick.ground(px, py); c.x = g[0]; c.z = g[1]; c.target = pick.unit(px, py) ?? null; }
+    if (queue) c.queue = true;
+    return stamp(out, tick, src, c);
   }
+  const reset = () => { mode = 'normal'; aiming = null; };
 
   function keyDown(out, tick, ev) {
     const action = byCode.get(ev.code);
     if (!action) return;
+    // Ctrl or Meta held: the browser's own shortcut, never a game action (M-LEVELKEYS).
+    if (ev.ctrl) return;
     held.add(action);
     const [px, py] = cursor();
+    if (action === 'learn') { if (mode === 'learn') reset(); else { aiming = null; mode = 'learn'; } return; }
+    if (mode === 'learn') {
+      reset();
+      if (SLOTS.includes(action)) return stamp(out, tick, 'key', { type: 'levelUp', slot: action });
+      if (action === 'cancel') return stamp(out, tick, 'key', { type: 'cancel' });
+    }
     if (SLOTS.includes(action)) {
-      if (ev.ctrl) return stamp(out, tick, 'key', { type: 'levelUp', slot: action });
       const t = info(action).target || 'point';
-      if (t === 'none' || castMode === 'quick') { mode = 'normal'; aiming = null; return castAt(out, tick, 'key', action, px, py); }
+      if (t === 'none' || castMode === 'quick') { reset(); return castAt(out, tick, 'key', action, px, py, ev.shift); }
       aiming = { slot: action, target: t };
       mode = castMode === 'confirm' ? 'target' : 'normal';
       return;
@@ -102,6 +114,7 @@ export function createActions(input, keymap, opts = {}) {
       return stamp(out, tick, 'key', { type: 'item', slot, x, z, target: pick.unit(px, py) ?? null });
     }
     if (action === 'attackMove') { mode = 'attackMove'; aiming = null; return; }
+    // Escape: a pending aim, attack-move or learn mode is cancelled first; only a second Escape pauses.
     if (action === 'cancel') {
       if (mode !== 'normal' || aiming) { mode = 'normal'; aiming = null; return stamp(out, tick, 'key', { type: 'cancel' }); }
       return stamp(out, tick, 'key', { type: 'pause' });
@@ -122,46 +135,52 @@ export function createActions(input, keymap, opts = {}) {
     if (castMode === 'release' && aiming && aiming.slot === action) {
       aiming = null;
       const [px, py] = cursor();
-      castAt(out, tick, 'key', action, px, py);
+      castAt(out, tick, 'key', action, px, py, ev.shift);
     }
   }
+  // A pointer command with the css point (main.js checks the HUD and the minimap at that point).
+  const at = (cmd, ev) => { cmd.px = ev.x; cmd.py = ev.y; if (ev.shift) cmd.queue = true; return cmd; };
 
   function pointerDown(out, tick, ev) {
     if (ev.ptype !== 'mouse') return;
     if (ev.button === 1) { drag = pick.ground(ev.x, ev.y); return; }
     if (ev.button === 2) {
-      if (mode !== 'normal' || aiming) { mode = 'normal'; aiming = null; return stamp(out, tick, 'mouse', { type: 'cancel' }); }
+      // Right click drops a pending aim, attack-move or learn mode and is still an order (M-CANCEL):
+      // it never pauses the game.
+      reset();
       const id = pick.unit(ev.x, ev.y);
       if (id != null) {
         const rel = relation(id);
-        if (rel === 'allyHero') return stamp(out, tick, 'mouse', { type: 'follow', target: id });
-        if (rel !== 'self') return stamp(out, tick, 'mouse', { type: 'attack', target: id });
+        if (rel === 'allyHero') return stamp(out, tick, 'mouse', at({ type: 'follow', target: id }, ev));
+        if (rel !== 'self') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
       }
       const [x, z] = pick.ground(ev.x, ev.y);
-      return stamp(out, tick, 'mouse', { type: 'move', x, z });
+      return stamp(out, tick, 'mouse', at({ type: 'move', x, z }, ev));
     }
     if (ev.button !== 0) return;
+    if (mode === 'learn') reset();
     if (mode === 'attackMove') {
-      mode = 'normal';
+      // Shift keeps attack-move armed, so Shift+A-clicks chain.
+      if (!ev.shift) mode = 'normal';
       const id = pick.unit(ev.x, ev.y);
-      if (id != null && relation(id) === 'enemy') return stamp(out, tick, 'mouse', { type: 'attack', target: id });
+      if (id != null && relation(id) === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
       const [x, z] = pick.ground(ev.x, ev.y);
-      return stamp(out, tick, 'mouse', { type: 'attackMove', x, z });
+      return stamp(out, tick, 'mouse', at({ type: 'attackMove', x, z }, ev));
     }
     if (aiming) {
       const slot = aiming.slot;
       aiming = null; mode = 'normal';
-      return castAt(out, tick, 'mouse', slot, ev.x, ev.y);
+      return at(castAt(out, tick, 'mouse', slot, ev.x, ev.y, ev.shift), ev);
     }
     // Left click (Controls package): an enemy is attacked, an own or allied unit is selected, the
     // ground is a move order (right click still moves too).
     const id = pick.unit(ev.x, ev.y);
     if (id != null) {
-      if (relation(id) === 'enemy') return stamp(out, tick, 'mouse', { type: 'attack', target: id, click: 'left' });
-      return stamp(out, tick, 'mouse', { type: 'select', target: id });
+      if (relation(id) === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id, click: 'left' }, ev));
+      return stamp(out, tick, 'mouse', at({ type: 'select', target: id }, ev));
     }
     const [x, z] = pick.ground(ev.x, ev.y);
-    return stamp(out, tick, 'mouse', { type: 'move', x, z, click: 'left' });
+    return stamp(out, tick, 'mouse', at({ type: 'move', x, z, click: 'left' }, ev));
   }
 
   const actions = {
@@ -221,15 +240,28 @@ export function createActions(input, keymap, opts = {}) {
       return { ok: true, swapped };
     },
     reset() { map = copyMap(DEFAULT_KEYMAP); index(); },
+    // Arm an ability from its HUD icon (PLAY-4): the next left click casts it there; right click or
+    // Escape drops it. -> 'none' when the ability has no target (cast it now), else 'armed'.
+    arm(slot) {
+      if (!SLOTS.includes(slot)) return null;
+      const t = info(slot).target || 'point';
+      if (t === 'none') { reset(); return 'none'; }
+      aiming = { slot, target: t, from: 'icon' }; mode = 'target';
+      return 'armed';
+    },
+    // Drop any pending aim, attack-move or learn mode (no command).
+    disarm() { reset(); },
     setCastMode(m) { if (CAST_MODES.includes(m)) castMode = m; aiming = null; if (mode === 'target') mode = 'normal'; },
     setEdgePan(on) { edgePan = !!on; },
     save() {
       if (!storage) return false;
-      try { storage.setItem(KEYS_STORAGE, JSON.stringify({ v: 1, keys: map, castMode })); return true; } catch { return false; }
+      try { storage.setItem(KEYS_STORAGE, JSON.stringify({ v: 2, keys: map, castMode })); return true; } catch { return false; }
     },
     load() {
       let data = null;
       try { data = storage ? JSON.parse(storage.getItem(KEYS_STORAGE) || 'null') : null; } catch { data = null; }
+      // v1 maps (before P3A) had the shop on B, which is now recall: an unchanged shop key moves to F.
+      if (data && data.keys && (data.v | 0) < 2 && Array.isArray(data.keys.shop) && data.keys.shop.join() === 'KeyB') delete data.keys.shop;
       apply(data && data.keys);
       if (data && CAST_MODES.includes(data.castMode)) castMode = data.castMode;
       return !!data;

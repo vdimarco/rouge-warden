@@ -7,7 +7,8 @@
 //   (the pixel camera of engine/render).
 // units: array or function -> array of { id, x, z, y?, radius, height }.
 // opts: { cssPerLow: number | () => number (css px per low-res px, default 1), minPx: 8 (low-res px),
-//         idAt(lx, ly) -> id (0 or null = none) }
+//         idAt(lx, ly) -> id (0 or null = none), weight(u) -> distance factor (default HERO_WEIGHT for u.hero, else 1) }
+export const HERO_WEIGHT = 0.6;
 export function createPicker(camera, heightAt, units, opts = {}) {
   const minPx = opts.minPx ?? 8;
   const scale = () => (typeof opts.cssPerLow === 'function' ? opts.cssPerLow() : opts.cssPerLow || 1);
@@ -23,6 +24,8 @@ export function createPicker(camera, heightAt, units, opts = {}) {
     unit(px, py) {
       const s = scale();
       const lx = px / s, ly = py / s;
+      // Heroes win close calls (P3A, M-SIZE click part): the distance to a hero counts 0.6 of itself, so a
+      // click between a creep and a hero picks the hero. opts.weight(u) can give another factor.
       let best = null, bestD = Infinity;
       for (const u of list()) {
         const y0 = u.y ?? (heightAt ? heightAt(u.x, u.z) : 0);
@@ -31,7 +34,8 @@ export function createPicker(camera, heightAt, units, opts = {}) {
         const e = camera.worldToScreen(u.x + (u.radius ?? 0.5), y0, u.z);
         const reach = Math.max(minPx, Math.abs(e[0] - a[0]));
         const d = segDist(lx, ly, a[0], a[1], b[0], b[1]);
-        if (d <= reach && d < bestD) { bestD = d; best = u.id; }
+        const wd = d * (opts.weight ? opts.weight(u) : u.hero ? HERO_WEIGHT : 1);
+        if (d <= reach && wd < bestD) { bestD = wd; best = u.id; }
       }
       if (best == null && opts.idAt) { const id = opts.idAt(lx, ly); if (id) best = id; }
       return best;

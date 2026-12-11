@@ -91,7 +91,8 @@ export function createInput(target, opts = {}) {
       if (type === 'touch' && ev.preventDefault) ev.preventDefault();
     }
     if (kind === 'up' || kind === 'cancel') p.down = type === 'mouse' ? (p.buttons !== 0) : false;
-    events.push({ type: 'pointer' + kind, id, ptype: type, x, y, button: ev.button ?? 0, buttons: p.buttons });
+    // Shift with a click queues the order (P3A M-QUEUE).
+    events.push({ type: 'pointer' + kind, id, ptype: type, x, y, button: ev.button ?? 0, buttons: p.buttons, shift: !!ev.shiftKey, ctrl: !!(ev.ctrlKey || ev.metaKey) });
   }
   // Losing focus releases held keys (with keyup events, so holds end) and stops edge pan.
   function blur() {

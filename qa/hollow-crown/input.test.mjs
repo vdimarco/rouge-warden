@@ -95,8 +95,8 @@ test('desktop key map: every default binding gives its command, stamped with the
   d.frame();
   const t0 = d.tick;
   const want = [
-    ['KeyS', { type: 'stop' }], ['KeyH', { type: 'hold' }], ['KeyB', { type: 'shop' }], ['KeyY', { type: 'cameraLock' }],
-    ['KeyG', { type: 'holdFast' }],
+    ['KeyS', { type: 'stop' }], ['KeyH', { type: 'hold' }], ['KeyF', { type: 'shop' }], ['KeyY', { type: 'cameraLock' }],
+    ['KeyG', { type: 'holdFast' }], ['KeyB', { type: 'recall' }],
     ['KeyQ', { type: 'cast', slot: 'Q', x: 20, z: 10, target: null }],
     ['KeyR', { type: 'cast', slot: 'R' }],
     ['Digit3', { type: 'item', slot: 3, x: 20, z: 10, target: null }],
@@ -111,12 +111,26 @@ test('desktop key map: every default binding gives its command, stamped with the
     assert.equal(c[0].src, 'key');
     tick += 2;
   }
-  // Ctrl + ability levels up instead of casting.
+  // Ctrl or Cmd + a key is the browser's: no game action (P3A M-LEVELKEYS).
   d.key('KeyW', true, { ctrlKey: true });
-  let c = d.frame();
-  assert.deepEqual(types(c), ['levelUp']);
-  assert.equal(c[0].slot, 'W');
+  assert.deepEqual(types(d.frame()), [], 'Ctrl+W does nothing in the game');
   d.key('KeyW', false); d.frame();
+  d.key('KeyQ', true, { metaKey: true });
+  assert.deepEqual(types(d.frame()), [], 'Cmd+Q does nothing in the game');
+  d.key('KeyQ', false); d.frame();
+  // Learn mode: U, then the ability key levels it (D9).
+  d.key('KeyU'); assert.deepEqual(types(d.frame()), []);
+  assert.equal(d.actions.mode, 'learn');
+  d.key('KeyW');
+  const c = d.frame();
+  assert.deepEqual(c.map((x) => [x.type, x.slot]), [['levelUp', 'W']]);
+  assert.equal(d.actions.mode, 'normal');
+  d.key('KeyU', false); d.key('KeyW', false); d.frame();
+  // Escape leaves learn mode without a pause; U twice leaves it too.
+  d.key('KeyU'); d.frame(); d.key('Escape');
+  assert.deepEqual(types(d.frame()), ['cancel']);
+  d.key('KeyU', false); d.key('Escape', false); d.key('KeyU'); d.frame(); d.key('KeyU', false); d.key('KeyU'); d.frame();
+  assert.equal(d.actions.mode, 'normal');
 });
 
 test('holds: Tab scoreboard, Space center, Alt ranges give on and off', () => {
@@ -160,10 +174,11 @@ test('mouse: right click moves, attacks a unit, follows an ally hero; A + left c
   assert.equal(d.actions.mode, 'normal');
   d.key('Escape', false); d.key('Escape');
   assert.deepEqual(types(d.frame()), ['pause']);
-  // Right click during attack-move cancels it without moving.
+  // A then right click (P3A M-CANCEL): attack-move is dropped and the click is a move order, no pause.
   d.key('KeyA', false); d.key('KeyA'); d.frame();
-  d.mouse('pointerdown', 300, 200, 2);
-  assert.deepEqual(types(d.frame()), ['cancel']);
+  d.mouse('pointerdown', 300, 200, 2); d.mouse('pointerup', 300, 200, 2);
+  assert.deepEqual(d.frame().map((x) => [x.type, x.x, x.z]), [['move', 30, 20]]);
+  assert.equal(d.actions.mode, 'normal');
 });
 
 test('cast modes: quick, click to confirm, quick cast on release; unit targets', () => {
@@ -181,8 +196,9 @@ test('cast modes: quick, click to confirm, quick cast on release; unit targets',
   assert.deepEqual(c.map((x) => [x.type, x.slot, x.x, x.z]), [['cast', 'Q', 25, 15]]);
   assert.equal(d.actions.aiming, null);
   d.key('KeyQ', false); d.key('KeyQ'); d.frame();
-  d.mouse('pointerdown', 250, 150, 2);
-  assert.deepEqual(types(d.frame()), ['cancel']);
+  d.mouse('pointerdown', 250, 150, 2); d.mouse('pointerup', 250, 150, 2);
+  assert.deepEqual(types(d.frame()), ['move'], 'right click drops the aim and moves');
+  assert.equal(d.actions.aiming, null);
   // Unit-target ability on a unit gives its id.
   d.key('KeyE'); d.frame();
   d.mouse('pointerdown', 500, 300, 0);
@@ -237,10 +253,10 @@ test('camera: arrows and edge pan at 32 tiles/s, middle drag pan, wheel zoom; ed
 test('remap saves and loads; a taken key swaps; bad data falls back to defaults', () => {
   const storage = fakeStorage();
   const d = desk({ storage });
-  const r = d.actions.remap('Q', 'KeyF');
+  const r = d.actions.remap('Q', 'KeyZ');
   assert.equal(r.ok, true);
-  d.key('KeyF'); assert.deepEqual(d.frame().map((x) => [x.type, x.slot]), [['cast', 'Q']]);
-  d.key('KeyF', false); d.frame();
+  d.key('KeyZ'); assert.deepEqual(d.frame().map((x) => [x.type, x.slot]), [['cast', 'Q']]);
+  d.key('KeyZ', false); d.frame();
   d.key('KeyQ'); assert.equal(d.frame().length, 0, 'old key unbound');
   d.key('KeyQ', false);
   const s = d.actions.remap('stop', 'KeyH'); // H is hold: they swap
@@ -250,10 +266,10 @@ test('remap saves and loads; a taken key swaps; bad data falls back to defaults'
   d.actions.save();
   const saved = JSON.parse(storage.getItem(KEYS_STORAGE));
   assert.equal(KEYS_STORAGE, 'hollow-crown:keys');
-  assert.equal(saved.keys.Q[0], 'KeyF');
+  assert.equal(saved.keys.Q[0], 'KeyZ');
   // A fresh action map loads the saved keys.
   const e = desk({ storage });
-  assert.equal(e.actions.keymap.Q[0], 'KeyF');
+  assert.equal(e.actions.keymap.Q[0], 'KeyZ');
   assert.equal(e.actions.keymap.stop[0], 'KeyH');
   assert.equal(e.actions.castMode, 'release');
   e.key('KeyH'); assert.deepEqual(types(e.frame()), ['stop']);
@@ -266,11 +282,89 @@ test('remap saves and loads; a taken key swaps; bad data falls back to defaults'
   storage.setItem(KEYS_STORAGE, '{not json');
   const f = desk({ storage });
   assert.deepEqual(f.actions.keymap.Q, DEFAULT_KEYMAP.Q);
-  storage.setItem(KEYS_STORAGE, JSON.stringify({ v: 1, keys: { Q: ['KeyZ'], W: ['KeyZ'], bogus: ['KeyX'] } }));
+  storage.setItem(KEYS_STORAGE, JSON.stringify({ v: 1, keys: { Q: ['KeyZ'], W: ['KeyZ'], bogus: ['KeyX'], shop: ['KeyB'] } }));
   const g = desk({ storage });
   assert.deepEqual(g.actions.keymap.Q, ['KeyZ']);
   assert.deepEqual(g.actions.keymap.W, DEFAULT_KEYMAP.W, 'a duplicate key in saved data is dropped');
   assert.equal(g.actions.keymap.bogus, undefined);
+  assert.deepEqual(g.actions.keymap.shop, ['KeyF'], 'a v1 map with the old shop key moves it off recall');
+  assert.deepEqual(g.actions.keymap.recall, ['KeyB']);
+});
+
+// ---------- P3A: no Ctrl or Meta defaults, Escape and right click, shift queue, icon arm ----------
+test('P3A: no default binding uses Ctrl, Meta, Shift or Alt as a modifier; learn is U, recall is B', () => {
+  for (const [action, codes] of Object.entries(DEFAULT_KEYMAP)) {
+    for (const c of codes) assert.ok(!/^(Control|Meta|OS)/.test(c), `${action} uses ${c}`);
+  }
+  assert.deepEqual(DEFAULT_KEYMAP.learn, ['KeyU']);
+  assert.deepEqual(DEFAULT_KEYMAP.recall, ['KeyB']);
+  // Every key is bound to one action only.
+  const seen = new Map();
+  for (const [a, codes] of Object.entries(DEFAULT_KEYMAP)) for (const c of codes) { assert.ok(!seen.has(c), `${c} on ${a} and ${seen.get(c)}`); seen.set(c, a); }
+});
+
+test('P3A: A then Escape cancels (no pause), a second Escape pauses; A then right click moves', () => {
+  const d = desk();
+  d.key('KeyA'); d.frame(); d.key('KeyA', false);
+  d.key('Escape');
+  assert.deepEqual(types(d.frame()), ['cancel']);
+  d.key('Escape', false); d.key('Escape');
+  assert.deepEqual(types(d.frame()), ['pause']);
+  d.key('Escape', false);
+  d.key('KeyA'); d.frame(); d.key('KeyA', false);
+  d.mouse('pointerdown', 300, 200, 2); d.mouse('pointerup', 300, 200, 2);
+  const c = d.frame();
+  assert.deepEqual(types(c), ['move']);
+  assert.ok(!c.some((x) => x.type === 'pause' || x.type === 'cancel'));
+});
+
+test('P3A: Shift + right click x3 gives 3 queued orders; Shift + key casts queue too', () => {
+  const d = desk();
+  const cmds = [];
+  for (const [x, y] of [[100, 100], [200, 150], [500, 300]]) {
+    d.canvas.fire('pointerdown', { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, button: 2, buttons: 2, shiftKey: true });
+    d.canvas.fire('pointerup', { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, button: 2, buttons: 0, shiftKey: true });
+    cmds.push(...d.frame());
+  }
+  assert.deepEqual(cmds.map((c) => [c.type, !!c.queue]), [['move', true], ['move', true], ['attack', true]]);
+  assert.deepEqual([cmds[0].px, cmds[0].py], [100, 100], 'pointer commands carry the css point');
+  d.mouse('pointerdown', 300, 200, 2); d.mouse('pointerup', 300, 200, 2);
+  assert.equal(d.frame()[0].queue, undefined, 'no Shift: no queue');
+  d.key('KeyQ', true, { shiftKey: true });
+  const q = d.frame();
+  assert.deepEqual(q.map((c) => [c.type, c.slot, c.queue]), [['cast', 'Q', true]]);
+});
+
+test('P3A: an ability icon arms the aim; the next left click casts there; right click drops it', () => {
+  const info = (s) => ({ target: s === 'R' ? 'none' : 'point' });
+  const d = desk({ abilityInfo: info });
+  assert.equal(d.actions.arm('Q'), 'armed');
+  assert.deepEqual(d.actions.aiming, { slot: 'Q', target: 'point', from: 'icon' });
+  assert.equal(d.actions.mode, 'target');
+  d.mouse('pointerdown', 250, 150, 0); d.mouse('pointerup', 250, 150, 0);
+  assert.deepEqual(d.frame().map((x) => [x.type, x.slot, x.x, x.z]), [['cast', 'Q', 25, 15]]);
+  assert.equal(d.actions.arm('R'), 'none', 'no-target abilities cast at once');
+  d.actions.arm('W');
+  d.mouse('pointerdown', 300, 200, 2); d.mouse('pointerup', 300, 200, 2);
+  assert.deepEqual(types(d.frame()), ['move']);
+  assert.equal(d.actions.aiming, null);
+  d.actions.arm('W'); d.key('Escape');
+  assert.deepEqual(types(d.frame()), ['cancel']);
+});
+
+test('P3A: the picker weights heroes 0.6: a click between a creep and a hero picks the hero', async () => {
+  const { HERO_WEIGHT } = await import('../../public/hollow-crown/engine/input/pick.js');
+  assert.equal(HERO_WEIGHT, 0.6);
+  const camera = { worldToScreen: (x, y, z) => [x * 10, z * 10 - y * 10], screenToWorld: (lx, ly) => [lx / 10, 0, ly / 10] };
+  // creep at x = 10 tiles (100 px), hero at x = 10.4 tiles (104 px); both 1 tile tall, thin.
+  const units = [{ id: 1, x: 10, z: 10, y: 0, radius: 0.05, height: 1 }, { id: 2, x: 10.4, z: 10, y: 0, radius: 0.05, height: 1, hero: true }];
+  const p = createPicker(camera, () => 0, units, { minPx: 8 });
+  // Units 4 px apart: the midpoint and anything nearer the hero picks the hero.
+  for (const px of [102, 103, 104]) assert.equal(p.unit(px, 95), 2, 'hero at px ' + px);
+  assert.equal(p.unit(100, 95), 1, 'right on the creep picks the creep');
+  // A weight function decides instead of u.hero when given.
+  const q = createPicker(camera, () => 0, units, { minPx: 8, weight: () => 1 });
+  assert.equal(q.unit(101.5, 95), 1);
 });
 
 // ---------- picker ----------
@@ -527,7 +621,7 @@ test('UI colors come from the shared palette (reserved bar slots listed)', () =>
 });
 
 for (const [name, fn] of tests) {
-  try { fn(); passed++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n     ' + (e.stack || e).toString().split('\n').slice(0, 4).join('\n     ')); }
+  try { await fn(); passed++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n     ' + (e.stack || e).toString().split('\n').slice(0, 4).join('\n     ')); }
 }
 console.log(`\n${passed}/${tests.length} passed`);
 process.exit(passed === tests.length ? 0 : 1);
