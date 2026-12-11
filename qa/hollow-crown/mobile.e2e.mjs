@@ -94,7 +94,26 @@ async function matchChecks(browser, S, dpr, desk) {
   await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'brannoc', seed: 3 }));
   await step(30);
   const read = () => page.evaluate(() => ({ cam: window.__hc.cameraInfo(), hero: window.__hc.heroScreen ? window.__hc.heroScreen() : null, hud: window.__hc.hudRects ? window.__hc.hudRects() : null, widgets: window.__hc.ui(), layout: window.__hc.layout(), hint: window.__hc.hint ? window.__hc.hint() : null }));
-  let r = await read();
+  // The baseline tree has no hudRects or heroScreen hooks: rects from the widgets, the hero from
+  // project() at height 0 (before numbers only).
+  const fallback = (r) => {
+    if (!r.hud) {
+      const want = (w) => (/^hud:(score|hero|items)$/.test(w.id || '') && w.kind !== 'label') || (w.id === 'minimap' && w.kind !== 'label') || (/^touch:[^:]+$/.test(w.id || '') && w.kind === 'panel' && w.id !== 'touch:knob' && w.id !== 'touch:cancel') || /^hud:(ally|enemy):\d(:hp)?$/.test(w.id || '');
+      r.hud = { rects: r.widgets.filter(want).map((w) => ({ k: w.id, ...w.css })) };
+    }
+    return r;
+  };
+  const heroFallback = async (r) => {
+    if (r.hero) return r;
+    r.hero = await page.evaluate(() => {
+      const s = window.__hc.state(), h = s.heroes.find((x) => x.self), c = window.__hc.cameraInfo();
+      const cv = document.querySelector('canvas'), k = cv.width / cv.clientWidth, view = [c.lowRes[0] - 2, c.lowRes[1] - 2];
+      const css = (y) => { const p = window.__hc.project(h.x, y, h.z); return [((p[0] - 1) * c.scale) / k, ((p[1] - 1 - view[1]) * c.scale + cv.height) / k]; };
+      return { feet: css(0), head: css(2), x: h.x, z: h.z };
+    });
+    return r;
+  };
+  let r = await heroFallback(fallback(await read()));
   const file = `match-${S.name}${dpr === 1 ? '-dpr1' : ''}.png`;
   await page.screenshot({ path: path.join(SHOTS, file), scale: 'css' });
   const rects = (r.hud && r.hud.rects) || [];
@@ -158,7 +177,7 @@ async function matchChecks(browser, S, dpr, desk) {
     assert(res.pulse && Math.hypot(res.pulse.x - tapC.did.x, res.pulse.z - tapC.did.z) < 0.01, 'pulse ' + JSON.stringify(res.pulse));
     await page.screenshot({ path: path.join(SHOTS, `tap-${S.name}${dpr === 1 ? '-dpr1' : ''}.png`), scale: 'css' });
     await step(120);
-    r = await read();
+    r = await heroFallback(fallback(await read()));
     const gone = !r.widgets.some((w) => w.id === 'hint:move');
     assert(gone, 'hint still shown 4 s after the move');
     return `tap at ${pt.map((v) => v.toFixed(0))} css -> move to ${tapC.did.x.toFixed(1)}, ${tapC.did.z.toFixed(1)}; pulse shown; hint gone`;
