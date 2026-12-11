@@ -89,16 +89,33 @@ export const screen = {
     const v = { ...SETTINGS_DEFAULTS, ...((s.app && s.app.settings) || {}) };
     const S = L.safe, touch = isTouch(L), bh = btnH(L);
     const rh = touch ? bh + 3 : 13;
-    const cols = (S.y + S.h - top) < SETTINGS.length * rh + 4 ? 2 : 1;
-    const per = Math.ceil(SETTINGS.length / cols);
-    const colW = Math.min(cols === 1 ? 220 : 180, Math.floor((S.w - 8 - (cols - 1) * 8) / cols));
+    // Columns and pages (Mobile package): two columns only where a label and its control fit in one;
+    // rows that do not fit the height go to pages with Prev and Next, so no label is cut.
+    const ctlW = touch ? Math.max(3 * bh + 4, 64) : 64;
+    let labelW = 0;
+    for (const row of SETTINGS) labelW = Math.max(labelW, ui.fonts.word.measure(up(row.label)).w);
+    const needW = labelW + 6 + ctlW;
+    const room = S.y + S.h - top;
+    const two = 2 * needW + 8 <= S.w - 8;
+    let cols = room < SETTINGS.length * rh + 4 && two ? 2 : 1;
+    let per = Math.ceil(SETTINGS.length / cols), pages = 1;
+    if (per * rh + 4 > room) { per = Math.max(1, Math.floor((room - bh - 6) / rh)); pages = Math.ceil(SETTINGS.length / (per * cols)); }
+    const p = s.params || (s.params = {});
+    p.setPage = Math.max(0, Math.min(pages - 1, p.setPage | 0));
+    const first = p.setPage * per * cols, list = SETTINGS.slice(first, first + per * cols);
+    const colW = Math.min(cols === 1 ? 220 : 180, Math.max(needW, Math.floor((S.w - 8 - (cols - 1) * 8) / cols)));
     const x0 = S.x + Math.floor((S.w - (cols * colW + (cols - 1) * 8)) / 2);
-    defaultFocus(ui, 'settings:' + SETTINGS[0].key + (touch ? ':minus' : ''));
+    defaultFocus(ui, 'settings:' + list[0].key + (touch && list[0].kind === 'slider' ? ':minus' : ''));
     let act = null;
     const set = (key, value) => { if (!act && value !== v[key]) act = { setting: { key, value } }; };
-    SETTINGS.forEach((row, i) => {
+    if (pages > 1) {
+      const by = S.y + S.h - bh - 2, tw = textButtonW(ui, L, 'Next');
+      if (textButton(ui, L, 'settings:prev', x0, by, 'Prev', { disabled: p.setPage === 0 })) p.setPage--;
+      if (textButton(ui, L, 'settings:next', x0 + cols * colW + (cols - 1) * 8 - tw, by, 'Next', { disabled: p.setPage >= pages - 1 })) p.setPage++;
+      text(ui, `${p.setPage + 1}/${pages}`, S.x + Math.floor(S.w / 2), by + Math.floor((bh - 7) / 2), { align: 'center', color: 'dim', id: 'settings:page' });
+    }
+    list.forEach((row, i) => {
       const x = x0 + Math.floor(i / per) * (colW + 8), y = top + (i % per) * rh;
-      const ctlW = touch ? Math.max(3 * bh + 4, 64) : 64;
       text(ui, fit(ui, row.label, colW - ctlW - 6), x, y + Math.floor((Math.min(rh, bh) - 7) / 2), { id: 'settings:label:' + row.key });
       const cx = x + colW - ctlW, id = 'settings:' + row.key;
       if (row.kind === 'slider') {
