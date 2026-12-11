@@ -3536,3 +3536,19 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Tried and dropped: sel-out on every foliage line (18.8%, trees ran together into one mass at 1x); dark-band floor `DARK_LO` 0.24 (19.2%, risks the grain-run rule); dark step #233a2e (first try; replaced by #21372c, the smallest lift under 25, which stays closest to the locked colour); GRASS top #4f8a48 and FLOOR top #406d48 (0.3% gain, flatter grass); Kilnreach moss #233a2e, #2d5837, #2d5837 (base grass one flat plane at night).
 - Shots: `log/shots/g6/ground-before-*`, `ground-after-*` (lane 40,88 and base 20,104; day and night; 1280x720 High and 390x844 Medium), `ground-compare-*` (side by side), `ground-compare-pines-zoom.png`, `ground-compare-base-night-zoom.png`.
 - Open: the 12% target. What is left is ink between trees and against the ground, pool rings (the light and style checks want 3 rings), grass marks, and the stone ramp; removing any of them flattens the scene.
+
+## 2026-12-11 R3 P3A input and match flow
+- Goal: Escape and right click never pause, level-up keys never close the tab, surrender ends the match, ability icons aim, Shift chains orders, the minimap moves the hero. Owner of main.js and actions.js this round.
+- Surrender (M-SOFTLOCK): the rules set the winner, but `match.step()` returns false once there is a winner, so the ending never started and the match froze. `step()` now starts the ending when a winner exists. Surrender at 9:00 reaches the result in 17 ticks (0.57 s); Play again starts a new match.
+- Cancel (M-CANCEL): main.js handled 'cancel' like 'pause'. Now Escape over attack-move, an armed aim or learn mode gives `did:'cancelled'` and the flow stays 'match'; a second Escape pauses. Right click drops the mode and is a move order.
+- Level keys (M-LEVELKEYS, D9): Ctrl or Cmd with any key does nothing in the game. Learn mode is U, then Q/W/E/R. Shop moved from B to F; B is recall. Old saved key maps with the shop on B move it to F. The HOWTO Mouse and Keys pages are made from the key map; the goal page and a tip read their times from the economy table.
+- Settings (M-SETTINGS): quick cast, damage numbers, pixel size and lights did nothing, and edge pan, shadows and graphics were not applied at boot. `applySettings` runs one handler per setting at boot and on change. Graphics at boot only follows a saved choice, and `?quality` wins. Lights calls `lighting.setLightCap` when it exists (not there yet).
+- Shift queue (M-QUEUE): raw pointer events carry shift; orders get `queue:true`. Shift + right click x3 leaves 3 orders in the sim queue.
+- Minimap (M-MINIMAP): a right click on the minimap moves the hero (5.3 tiles in 1 s in the check).
+- Ability icon (PLAY-4): the icon arms the aim (`actions.arm`); the next left click casts there (3.0 tiles from the hero in the check). No-target abilities cast at once.
+- Recall: B sends the sim's recall order. The channel is P3F's rules hook.
+- Picking: heroes weigh 0.6 of their distance, so a click between a creep and a hero 4 px apart picks the hero.
+- Wiring: P3B `scene.feedEvents(mirror.drainHits(), damageNumbers)` each frame, and the scene's reduced motion. P3C `aim.update` is a guarded stub (game/view/aim.js not there yet).
+- Checks: input.test 21/21 (was 16/16), contracts.test 7/7 (was 6/6), new flow.e2e 9/9, input.e2e 21/22 (Space-held fails at HEAD too). Same as HEAD: screens 9/9, hud 32/32, controls 14/14, match 4/5, boot 10/12, ui 6/9, touch 20/20, mark 5/5. Node tests: all pass except the known anim and nav, and render.test LUT timing (313 ms against 300; fails at HEAD on this machine too).
+- I edited input.e2e (not in my list, no owner this round) so it presses the new keys (U then Q, F shop, B recall).
+- Open: P3C aim module; a light cap API (P3E); pause.js hard-codes surrender from 8:00 (G5 file); bot.mjs recall and the 10-minute match are P3F's.
