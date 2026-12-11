@@ -479,7 +479,9 @@ export function createHeroBot(env, rec, slotIndex) {
       const near = v.dist(j) < f.range[i] + f.radius[j] + 6;
       if (near && !(env.rules && env.rules.isProtected(spot.attack)) && towerThreat(f.x[j], f.z[j], 1) < 0) return { unit: id, type: 'attack', target: spot.attack };
     }
-    if (push && ec.n && towerThreat(f.x[i], f.z[i], 0.5) < 0) {
+    // pad 2.5, not 0.5: an attack-move chases the nearest creep, which can step the hero into tower
+    // range; then the next think walks it out, and the hero turned on the spot (hard seed 27, 17 s)
+    if (push && ec.n && towerThreat(f.x[i], f.z[i], 2.5) < 0) {
       // A skilled pusher hits the weakest creep in reach (more last hits); else the sim picks the nearest.
       if (!XP.oldLH && env.rng.float() < knobs.lastHit) {
         const j = weakestCreep(i);
