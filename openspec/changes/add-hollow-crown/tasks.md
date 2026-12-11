@@ -54,6 +54,9 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] R3 integrator: P3B `scene.feedEvents` and P3C `createAim` / `hud.refuse` wired in main.js (`qa/hollow-crown/p3c-wiring.patch` applied); `flow.e2e` learns W and lets Q recharge before the icon check, because a rank-0 or recharging icon now refuses to arm
 - [ ] R3 open: a light cap API for the Lights setting (P3E, `lighting.setLightCap`)
 
+- [x] R4 P4B readable spells: every active hero ability marks its circle, cone or line from castStart to the cast (`fx/abilities/aim.js`, shapes from the ability data), viewer-relative colours (ally teal, enemy red-orange; `player.setViewer(team, seen)`), alpha 1 fill growing to a dotted rim, cast-time hero decals in side colours (alpha at least 0.45), a shake on every ultimate, no mark round a caster in fog. Checks: `spellread.test` 7/7, `spellread.e2e` 3/3, `fx.e2e` 11/11
+- [ ] R4 P4B wiring in main.js (P4E's file): `fx.player.setViewer(m.player.team, seen)` when a match starts (after `view.setTeam`); until then the viewer is team 0, so a Veilwood player sees its own marks red-orange
+
 ## Checks
 - [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
 - [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (at least 8 of 10 end between 7:00 and 10:00; D3, a match takes 10 minutes at most)

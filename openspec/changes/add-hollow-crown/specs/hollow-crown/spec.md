@@ -274,6 +274,34 @@ A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" 
 - WHEN the result screen opens
 - THEN each GOLD value equals the gold that hero earned in the match
 
+### Requirement: Spells show where they land before they land
+
+When a hero starts a cast (the sim's castStart, before the cast point), the ground SHALL show the spell's shape (a circle, a cone, or a line) at its full size with a dotted rim, in viewer-relative colours: teal for the viewer's team, red-orange for the other team. The fill SHALL grow to the rim by the cast and the mark SHALL go at the cast. Hero area decals during the spell SHALL use the same colours with alpha at least 0.45. A windup of a caster hidden in fog SHALL not draw a mark round the caster. Every ultimate SHALL shake the camera (off with reduced motion).
+
+#### Scenario: Enemy windup
+
+- GIVEN the player is Emberhold in a fight at 1280 x 720
+- WHEN an enemy Brannoc starts Bellows Blast
+- THEN a red-orange cone with a dotted rim shows from Brannoc toward the aim in the same frame, its fill grows until the cast, and it goes at the cast
+
+#### Scenario: Own side
+
+- GIVEN the player is Veilwood
+- WHEN an allied Veilwood hero starts a line or circle spell and an Emberhold hero starts one
+- THEN the ally's mark is teal and the Emberhold mark is red-orange
+
+#### Scenario: Hidden caster
+
+- GIVEN an enemy hero in fog starts a cone spell
+- WHEN the frame is drawn
+- THEN no cone is drawn round that hero; a circle at a point the player can see still shows
+
+#### Scenario: Ultimate
+
+- GIVEN reduced motion is off
+- WHEN any hero's ultimate lands or opens
+- THEN the camera shakes once by 1 to 2 texels
+
 ### Requirement: Controls on desktop, touch and gamepad
 
 The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, F shop, B recall, U then Q W E R level up, Shift with an order to queue it, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom, right click on the minimap to move), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.

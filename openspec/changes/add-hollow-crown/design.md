@@ -159,3 +159,14 @@ Source for the telegraph dodge: the avoidance zones that Dota 2 bot scripts read
 - Draw: `winner()` returns DRAW (2) on an exact tie; the view treats any winner at or above 0 as the end.
 
 Check: `qa/hollow-crown/bot.mjs` (normal, series, swap, `--no-telegraph`), `qa/hollow-crown/rules.test.mjs`.
+
+## Readable spells (R4 P4B, finding M-SPELLREAD)
+
+Sources: telegraphs that start before the hit and fill toward their edge, so the edge says where and the fill says when (WildStar's telegraph system, Carbine Studios developer talks, 2013; the filling circles and cones of Guild Wars 2 and Lost Ark boss attacks); colour by side rather than by the caster's art, as team games colour allies and enemies (BIBLE 13: "enemy telegraphs red-orange"). We take the idea only. Shapes, timing and palette are ours. For the dotted rims we reuse the engine's dotted ring decal (circles) and add dashes of thin line decals (cones and lines), because the decal shader dots rings only and is not ours to change this round.
+
+How it is built. `game/fx/abilities/aim.js` reads each active hero ability from `content/abilities.js` with the abilityInfo rule (angle: cone, width: line, radius: circle; a blink or an enemy unit target: a line to the point or unit; an ally unit target: a circle under it; no area: a circle round the caster) and adds `<id>:aim`, played by `<id>:windup` on the sim's `castStart`. The cast stops it (windup effects stop on `cast`), so it lasts exactly the cast point. The mark is a decal with `color: 'side'`, alpha 1, a fill that grows from half size to full over the cast point, and a dotted rim at full size. `game/fx/player.js` resolves `'side'` per viewer: ally teal `#3fe0c8`, enemy red-orange `#ff3d2a`, monsters amber `#ffb02e` (`SIDE`). `player.setViewer(team, seen)` sets the viewer; a side decal anchored on a caster the viewer cannot see is not drawn, so fog does not leak a windup (a decal at a point still shows). Cast-time hero area decals (telegraphs, zones, cones, lines) also use the side colour, alpha at least 0.45, with rims; scorch marks and the Elder's shadow keep their own colour. Wickstorm and Prism Dome gained a shake, so every ultimate shakes.
+
+Why alpha 1: the decal shader fills at 0.45 x alpha on half the pixels (a 4 x 4 Bayer dither). At 0.5 the fill vanished on lit grass in the first live test.
+
+Check: `qa/hollow-crown/spellread.test.mjs` (data-driven shapes for all 22 active abilities, castStart to cast, viewer colours, dotted rims, side colours on cast decals, shakes, fog) and `qa/hollow-crown/spellread.e2e.mjs` (a live bot match at 1280x720: 8 fight frames on castStart ticks; the mark's pixels are the difference between the frame and the same frame with the mark stopped, and must be mostly the expected side colour; then 4 frames as Veilwood). The saved frames go to `games/hollow-crown/log/shots/p4b/` for a judge.
+
