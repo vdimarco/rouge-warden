@@ -380,11 +380,23 @@ Heroes, creeps and monsters SHALL keep moving while they have somewhere to go: r
 - WHEN an allied creep walks through
 - THEN the standing creep gives way and the walker passes
 
+#### Scenario: A goal spot an ally holds
+
+- GIVEN a hero ordered, again about once a second, to a spot where an allied hero stands
+- WHEN it reaches the ally and can get no closer
+- THEN it stops within 2 seconds instead of pushing into the ally
+
+#### Scenario: Merging back into a busy lane
+
+- GIVEN a creep pushed into the mouth of a side way, with its own wave walking past
+- WHEN it cannot step out for a second because it keeps dodging the passing creeps
+- THEN it walks straight out and lets the bodies sort out the contact
+
 #### Scenario: Bot matches
 
-- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`, `10 easy 1`, `10 hard 21` and `10 series 41`
 - WHEN the matches end
-- THEN the gate "no unit stuck over 5 s" passes
+- THEN the gate "no unit stuck over 5 s" passes, apart from a hero the bot itself turns back and forth with new orders
 
 ### Requirement: A match ends within 10 minutes (D3)
 

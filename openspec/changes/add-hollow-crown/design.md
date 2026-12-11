@@ -143,7 +143,11 @@ Sources: Craig Reynolds, "Steering Behaviors For Autonomous Characters" (GDC 199
 - Flow: a unit aims at the centre of the cell two steps down the field. In a cell with no route it walks to the lowest routed cell within 10 cells.
 - Map: rays every 0.5 degrees from each tiered building's edge close the open cells between the edge and a wall within 1.75 tiles, mirrored for both sides (84 cells).
 
-Check: `qa/hollow-crown/pathing.test.mjs` (5 scenes; the build before P3D fails 3 of them), and `qa/hollow-crown/bot.mjs` standing-still measure.
+- Fix round: a unit that wants to move but covers under 0.3 tiles in 30 ticks walks bold for 45 ticks: it does not dodge moving units, and the overlap fix sorts out the contact. Orders do not reset this window, so a bot that re-orders every second cannot hide a stall. This is the usual stuck timer of crowd steering, where a blocked agent drops its avoidance term and pushes (Reynolds 1999 again, and the "stuck agents push" rule of the StarCraft II talk above). If the unit is then within 1.5 tiles of a point goal it settles there (the spot is taken).
+- Fix round: a hero's 7 sampled headings lose 2 points of score when the step runs into a wall. A waypoint is passed early only when the whole line to the next one is clear for the unit's radius (it was a half-tile test).
+- Fix round, map: the diagonal jungle way from the top lane at (44, 12) to (46, 21), and its mirror at (84, 116) to (82, 107), grow by one walk cell on each side (68 cells), except within 0.6 tiles of a prop (`games/hollow-crown/tools/nav/widen.mjs`). Two units can now pass in it. No source fit this map edit.
+
+Check: `qa/hollow-crown/pathing.test.mjs` (6 scenes; the build before P3D fails 3 of the first 5, and the build before the fix round fails the sixth), and `qa/hollow-crown/bot.mjs` standing-still measure.
 
 ## Boss, recall and the 10-minute match (R3 P3F, findings M-BOSS, M-RECALL, M-XP, M-SIDE)
 
