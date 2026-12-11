@@ -12,6 +12,10 @@
 // stress lights (128 in all) checks the light count and logs its frame times.
 // __hc.stats() gives cpuMs (one render call) only; under ?test its fps, median and p95 are null,
 // because the checks time the frames themselves.
+// R2b (GFX-perf, R2-CR-perf-2): the match-fight camera stands still, so the Low shadow cache keeps the
+// static map in every frame there. A fourth Low run pans the camera (3 tiles each way along z, 2 tiles
+// side to side, up to about 2 tiles a second) and counts in the worst median too; its shadow cache share is logged and checked
+// (PAN=0 skips it).
 // GPU pass timers do not exist in SwiftShader; the laptop and phone budgets need a real device.
 import { createRequire } from 'node:module';
 
@@ -21,6 +25,7 @@ const SECONDS = Number(process.env.SECONDS || 10);
 const SCENE = process.env.SCENE || 'match-fight';
 const REAL = SCENE === 'match-fight';
 const RUNS = Number(process.env.RUNS || 3);
+const PAN = process.env.PAN !== '0';
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 let passed = 0, failed = 0;
@@ -40,7 +45,7 @@ async function main() {
   await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
 
   // One timed run: load the scene, warm up, then step and draw for `seconds`.
-  const run = (seconds, quality, stress) => page.evaluate(async ([seconds, quality, stress, scene]) => {
+  const run = (seconds, quality, stress, pan = false) => page.evaluate(async ([seconds, quality, stress, scene, pan]) => {
     await window.__hc.ready;
     const hc = window.__hc;
     hc.setQuality(quality); hc.debug({ stressLights: stress }); hc.scene(scene);
@@ -52,8 +57,13 @@ async function main() {
     const times = [];
     let maxDraws = 0, maxTris = 0, minUnits = Infinity, maxLights = 0, minLights = Infinity, minRigs = Infinity, minParticles = Infinity, animMs = 0;
     const st0 = hc.stats();
+    const c0 = hc.cameraInfo().target.slice();
+    let k = 0, cached = 0;
     const t0 = performance.now();
     while (performance.now() - t0 < seconds * 1000) {
+      // pan (30 ticks a second): 3 tiles each way along z every 10 s, 2 tiles side to side every 6 s
+      // (up to about 2 tiles a second), so the fight stays in view.
+      if (pan) { hc.camera(c0[0] + 2 * Math.sin((k / 180) * 2 * Math.PI), c0[1] + 3 * Math.sin((k / 300) * 2 * Math.PI)); k++; }
       const a = performance.now();
       hc.step(1);
       sync();
@@ -62,24 +72,33 @@ async function main() {
       maxDraws = Math.max(maxDraws, s.draws); maxTris = Math.max(maxTris, s.tris);
       minUnits = Math.min(minUnits, s.units); maxLights = Math.max(maxLights, s.lights); minLights = Math.min(minLights, s.lights);
       minRigs = Math.min(minRigs, s.rigs); minParticles = Math.min(minParticles, s.particles); animMs += s.animMs;
+      if (s.shadowCached) cached++;
     }
+    if (pan) hc.camera(c0[0], c0[1]);
     const sorted = times.slice().sort((x, y) => x - y);
     const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1) + 0.5))];
     const st = hc.stats(), rep = hc.report();
     hc.debug({ stressLights: 0 });
     return {
       frames: times.length, median: q(0.5), p95: q(0.95), max: sorted[sorted.length - 1], maxDraws, maxTris, minUnits, maxLights, minLights,
-      minRigs, minParticles, animMs: animMs / times.length, numbers: rep.numbers, testFrameFigures: [st0.fps, st0.median, st0.p95],
+      minRigs, minParticles, animMs: animMs / times.length, cached: cached / times.length, numbers: rep.numbers, testFrameFigures: [st0.fps, st0.median, st0.p95],
       sceneLights: rep.lights, quality: st.quality, low: st.low, scale: st.scale, renderer: hc.limits().renderer, gpuMs: st.gpuMs,
     };
-  }, [seconds, quality, stress, SCENE]);
+  }, [seconds, quality, stress, SCENE, pan]);
 
   // R0b CR-code 1: three runs on Low, and the worst median is the one that counts.
   const runs = [];
   for (let k = 0; k < RUNS; k++) {
     const x = await run(SECONDS, 'low', 0);
     runs.push(x);
-    console.log(`     run ${k + 1}: median ${x.median.toFixed(1)} ms, p95 ${x.p95.toFixed(1)} ms, ${x.frames} frames`);
+    console.log(`     run ${k + 1}: median ${x.median.toFixed(1)} ms, p95 ${x.p95.toFixed(1)} ms, ${x.frames} frames, shadow cached ${(x.cached * 100).toFixed(0)}%`);
+  }
+  if (PAN) {
+    const x = await run(SECONDS, 'low', 0, true);
+    x.pan = true;
+    runs.push(x);
+    console.log(`     pan run: median ${x.median.toFixed(1)} ms, p95 ${x.p95.toFixed(1)} ms, ${x.frames} frames, shadow cached ${(x.cached * 100).toFixed(0)}%`);
+    check('camera pan on Low: the shadow cache keeps the static map in at least 70% of frames', x.cached >= 0.7, `cached in ${(x.cached * 100).toFixed(0)}% of ${x.frames} frames`);
   }
   const r = runs.reduce((a, b) => (b.median > a.median ? b : a));
   console.log(`     ${r.renderer}; quality ${r.quality}; low ${r.low.join('x')} x${r.scale}; ${r.frames} frames in ${SECONDS} s`);
@@ -90,7 +109,7 @@ async function main() {
   check('fight has animated rigs, particles and damage numbers', r.minRigs >= 10 && r.minParticles >= (REAL ? 100 : 300) && r.numbers >= 20,
     `rigs at least ${r.minRigs}, particles at least ${r.minParticles}, damage numbers ${r.numbers}, view and anim CPU ${r.animMs.toFixed(1)} ms a frame`);
   check('stats() leaves fps, median and p95 null under ?test', r.testFrameFigures.every((v) => v === null), `fps, median, p95: ${r.testFrameFigures.join(', ')}`);
-  check(`worst median of ${RUNS} runs at most 33 ms over ${SECONDS} s each`, r.median <= 33, `worst median ${r.median.toFixed(1)} ms (medians ${runs.map((x) => x.median.toFixed(1)).join(', ')}), p95 ${r.p95.toFixed(1)} ms, max ${r.max.toFixed(1)} ms`);
+  check(`worst median of ${RUNS} runs${PAN ? ' and the pan run' : ''} at most 33 ms over ${SECONDS} s each`, r.median <= 33, `worst median ${r.median.toFixed(1)} ms (medians ${runs.map((x) => x.median.toFixed(1)).join(', ')}), p95 ${r.p95.toFixed(1)} ms, max ${r.max.toFixed(1)} ms`);
   if (r.median > 31) console.log(`WARN worst median ${r.median.toFixed(1)} ms is over the critic's 31 ms target`);
   if (r.p95 > 50) console.log(`WARN p95 ${r.p95.toFixed(1)} ms is over 50 ms`);
   check('draw calls under 150 in every frame', runs.every((x) => x.maxDraws < 150), `max draws ${r.maxDraws}, max triangles ${r.maxTris}`);

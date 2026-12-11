@@ -45,7 +45,9 @@ export function createGBufferPass(gl) {
     // vis: draw only the first g.visCount instances (the on-screen ones, put first by the renderer's view
     // cull) when the group has a visCount.
     // part (shadow cache): 0 every group, 1 groups that are not skinned, 2 skinned groups only.
-    drawGroups(prog, groups, ids, viewProj, bonesTex, stats, low = false, vis = false, part = 0) {
+    // cullStatic: back-face cull for groups that are not skinned, two-sided units (G-buffer only).
+    drawGroups(prog, groups, ids, viewProj, bonesTex, stats, low = false, vis = false, part = 0, cullStatic = false) {
+      let culling = -1;
       gl.useProgram(prog.prog);
       if (prog.u.uVP) gl.uniformMatrix4fv(prog.u.uVP, false, viewProj);
       if (prog.u.uBones) { gl.activeTexture(gl.TEXTURE0 + 7); gl.bindTexture(gl.TEXTURE_2D, bonesTex); gl.uniform1i(prog.u.uBones, 7); }
@@ -57,6 +59,7 @@ export function createGBufferPass(gl) {
         if (!n) continue;
         const rec = getMesh(gl, id);
         if (!rec) continue;
+        if (cullStatic) { const c = g.skinned ? 0 : 1; if (c !== culling) { culling = c; if (c) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE); } }
         gl.bindVertexArray(rec.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, inst.buf);
         for (let k = 0; k < 6; k++) gl.vertexAttribPointer(4 + k, 4, gl.FLOAT, false, STRIDE, g.offset + k * 16);
@@ -73,13 +76,15 @@ export function createGBufferPass(gl) {
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-      // R2b (GFX-perf, R2-CR-perf-1): back faces are culled. The meshes are closed and wound the same way
-      // (the shadow pass already culls front faces), so a back face only showed in a few px where the
-      // 1/16 texel vertex snap opened a seam inside a unit (2 to 18 px a frame, same object id), and the
-      // rasterizer setup of the hidden half of every unit and prop is gone (about 2.5 ms on Low).
-      gl.enable(gl.CULL_FACE);
+      // R2b (GFX-perf, R2-CR-perf-1): back faces of terrain and props are culled (drawGroups, cullStatic).
+      // The meshes are closed and wound the same way (the shadow pass already culls front faces): 4 to 9 px
+      // a frame change (seams of the vertex snap, same object), and the look.mjs metrics are the same within
+      // 0.1 point. It takes the rasterizer setup of the hidden half of every prop off (about 1 ms on Low). Units
+      // stay two-sided: culling them too saved about 2.7 ms more on Low, but a back face showed in 2 to
+      // 18 px a frame where the 1/16 texel vertex snap opens a seam inside a unit, and look.mjs read the
+      // unit outline rule 0.3 to 1.4 points lower (measured and reverted, log/HISTORY.md R2b GFX-perf).
       gl.cullFace(gl.BACK);
-      pass.drawGroups(gbProg, dl.groups, dl.order, viewProj, bonesTex, stats, false, true);
+      pass.drawGroups(gbProg, dl.groups, dl.order, viewProj, bonesTex, stats, false, true, 0, true);
       gl.disable(gl.CULL_FACE);
     },
 

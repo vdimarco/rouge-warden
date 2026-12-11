@@ -111,9 +111,8 @@ export function createShadow(gl, opts = {}) {
   // (no cache: draw every caster). dynamic: animated casters (units on Medium and High) are in the list.
   // - No animated casters (Low): the map is drawn again only when the key, the light matrix or the map
   //   size changes. A still camera and sun skip the whole draw.
-  // - High (2048, one nearest compare tap): while the matrix holds, the static casters stay in this map
-  //   (kept as above) and the animated casters go to a second map (s.dynTexture), cleared and drawn each
-  //   frame; on a new matrix one map takes every caster (see render). The light pass
+  // - High (2048, one nearest compare tap): the static casters stay in this map (kept as above) and the
+  //   animated casters go to a second map (s.dynTexture), cleared and drawn each frame. The light pass
   //   multiplies the two taps. One nearest tap of each map gives the same result as one tap of a map with
   //   both, so the picture is the same. (A depth copy, blitFramebuffer, of the kept map cost about 20 ms a
   //   frame in SwiftShader, more than the static draw; measured and dropped.)
@@ -143,13 +142,12 @@ export function createShadow(gl, opts = {}) {
   // shadow, part). key: static caster key (number) or null. dynamic: animated casters are in the list.
   // -> true when the static casters were drawn.
   s.render = function render(draw, key = null, dynamic = false) {
-    // R2b (GFX-perf, R2-CR-perf-6): on High the split (static map kept, animated casters in a second map)
-    // is used only while the key and the light matrix are the same as in the last frame. On the first
-    // frame of a new matrix every caster goes into one map (one draw, one tap), as with no cache. The
-    // frame after, the static map is drawn alone, and from then on only the animated casters.
+    // R2b (GFX-perf, R2-CR-perf-6): High always splits. A rule that drew one map on the first frame of a
+    // new matrix and split from the next frame was measured and dropped: with the padded fit and the sun
+    // hold, the live High match keeps the static map in 60% of frames, and that rule drew the static
+    // casters twice per change (shadow median 44 ms against 15 ms with the split, live 8:00 High).
     const stable = key !== null && key === lastKey && sameView();
-    const canSplit = dynamic && key !== null && size >= 2048;
-    split = canSplit && stable;
+    split = dynamic && key !== null && size >= 2048;
     const keep = stable && mapPure;
     if (keep && !split) { s.cached = true; return false; }
     const cull = gl.isEnabled(gl.CULL_FACE), dt = gl.isEnabled(gl.DEPTH_TEST), blend = gl.isEnabled(gl.BLEND);
@@ -167,7 +165,7 @@ export function createShadow(gl, opts = {}) {
       fb.bind();
       gl.clear(gl.DEPTH_BUFFER_BIT);
       call(draw, split ? 1 : 0);
-      lastKey = key; lastVP.set(viewProj); mapPure = key !== null && (split || !dynamic);
+      lastKey = key; lastVP.set(viewProj); mapPure = split || !dynamic;
     }
     if (split) {
       if (!dynFb) { dynDepth = makeDepth(); dynFb = target(gl, { w: mapSize, h: mapSize, color: [], depth: dynDepth }); }
