@@ -16,6 +16,12 @@
 //   there and plays 'death' while the sim reuses the old slot.
 // - stun: FLAG.STUN is set; chan: the unit channels; wind: its attack windup runs; hurtSeq: a hero took
 //   damage; win: the hero's team won (victory clip).
+// - Hits (P3B hit feel): 'damaged' and 'killed' events of units the team can see go into a fixed ring,
+//   copied by value (sim payloads are pooled). drainHits() hands the hits since the last drain to
+//   scene.feedEvents as one reused batch { n, kind (1 hit, 2 kill), src, tgt (view indices, -1 none),
+//   gen, amt, type (DTYPE), flags (DMG), ult (an ultimate's hit: slot R), big (amount >= BIG_HIT of
+//   the target's max HP), hero (bits: 1 source is a hero, 2 target is a hero) }. A killed unit with a
+//   corpse slot reports the corpse index as tgt.
 // No allocation per tick after the first: every array is made at the world capacity.
 import { MASK, FLAG, canSee } from '../../engine/sim/index.js';
 import { CONFIG } from '../../engine/core/index.js';
@@ -27,6 +33,8 @@ const VIEW_MASK = MASK.UNIT | MASK.STRUCTURE | MASK.HERO;
 export const CORPSES = 64;
 export const CORPSE_TICKS = 60; // 2 s: the longest death clip, then the corpse goes
 const FACTIONS = ['emberhold', 'veilwood'];
+export const HIT_RING = 512;
+export const BIG_HIT = 0.18; // share of the target's max HP that makes a hit "big" (hit-stop, large number)
 
 // View facts per sim kind name, made once: { kind, anim, model, faction-specific models }.
 function kindFacts(name) {
@@ -82,6 +90,31 @@ export function createMirror(ctx, opts = {}) {
     f.castAb[i] = e.ability || null;
     if (f.alive[i] && f.seen[i]) note('castStart', i); // only casts the team can see are logged
   });
+  // Hit ring (P3B): copied by value, drained by the scene once a frame.
+  const H = {
+    n: 0, kind: new Uint8Array(HIT_RING), src: new Int32Array(HIT_RING), tgt: new Int32Array(HIT_RING), gen: new Uint32Array(HIT_RING),
+    amt: new Float32Array(HIT_RING), type: new Uint8Array(HIT_RING), flags: new Uint16Array(HIT_RING), ult: new Uint8Array(HIT_RING),
+    big: new Uint8Array(HIT_RING), hero: new Uint8Array(HIT_RING),
+  };
+  let hitN = 0;
+  const abList = ctx.abilities && ctx.abilities.list;
+  const hitPush = (kind, src, t, amt, type, flags, ab) => {
+    if (hitN >= HIT_RING) return; // a frame with more hits than the ring: the rest are dropped
+    const k = hitN++;
+    const si = src >= 0 && w.alive(src) ? w.idx(src) : -1;
+    H.kind[k] = kind; H.src[k] = si; H.tgt[k] = t; H.gen[k] = f.gen[t]; H.amt[k] = amt; H.type[k] = type; H.flags[k] = flags;
+    const def = ab >= 0 && abList ? abList[ab] : null;
+    H.ult[k] = def && def.slot === 'R' ? 1 : 0;
+    const hm = (t < simCap ? sf.hpMax[t] : f.hpMax[t]) || 1;
+    H.big[k] = kind === 1 && amt >= BIG_HIT * hm ? 1 : 0;
+    H.hero[k] = (si >= 0 && (sf.mask[si] & MASK.HERO) ? 1 : 0) | (t < simCap ? (sf.mask[t] & MASK.HERO ? 2 : 0) : (f.kind[t] === 'hero' ? 2 : 0));
+  };
+  ctx.events.on('damaged', (e) => {
+    if (!(e.amount > 0) || !w.alive(e.target)) return;
+    const i = w.idx(e.target);
+    if (!f.seen[i] && sf.team[i] !== team) return; // hidden in fog: no flash, no number
+    hitPush(1, e.source, i, e.amount, e.type, e.flags, e.ability);
+  });
   ctx.events.on('blink', (e) => { if (w.alive(e.unit)) f.blinkSeq[w.idx(e.unit)]++; });
   ctx.events.on('damaged', (e) => {
     if (e.amount > 0 && w.alive(e.target) && (sf.mask[w.idx(e.target)] & MASK.HERO)) f.hurtSeq[w.idx(e.target)]++;
@@ -101,6 +134,7 @@ export function createMirror(ctx, opts = {}) {
     f.dying[j] = 1; f.dieT[j] = 0; f.from[j] = i; f.alive[j] = 1;
     if (j + 1 > count) count = j + 1;
     note('death', j);
+    hitPush(2, e.source, j, 0, 0, 0, -1);
   });
 
   const m = {
@@ -157,6 +191,10 @@ export function createMirror(ctx, opts = {}) {
       }
       count = Math.max(hi, 0);
     },
+    // Hits since the last drain (see the top of this file). The batch is reused: read it before the
+    // next drain. hitBatch: the same object, for a caller that drains later.
+    drainHits() { H.n = hitN; hitN = 0; return H; },
+    get hitBatch() { return H; },
     idOf: (i) => (i >= 0 && i < simCap && f.alive[i] ? f.simId[i] : -1),
     indexOf: (id) => (w.alive(id) ? w.idx(id) : -1),
     each(fn) { for (let i = 0; i < count; i++) if (f.alive[i]) fn(i); },
@@ -165,7 +203,7 @@ export function createMirror(ctx, opts = {}) {
       for (let k = 0; k < logN; k++) { const e = log[(logHead - logN + k + LOG) % LOG]; if (e.tick >= since) out.push({ tick: e.tick, type: e.type, id: e.id }); }
       return out;
     },
-    clear() { f.alive.fill(0); f.dying.fill(0); f.from.fill(-1); count = 0; },
+    clear() { f.alive.fill(0); f.dying.fill(0); f.from.fill(-1); count = 0; hitN = 0; },
   };
   m.sync();
   return m;

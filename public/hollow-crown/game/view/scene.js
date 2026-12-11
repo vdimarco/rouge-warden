@@ -10,6 +10,7 @@ import { createDrawList, writeInstance, INSTANCE_FLOATS, createParticles } from 
 import { createRig, createAnimator, spring, createChain, lookAt, turnJoint, toWorld } from '../../engine/anim/index.js';
 import { hex, CONFIG } from '../../engine/core/index.js';
 import { BUILDERS, rigStandin } from './standins.js';
+import { createHitFeel } from './hitfeel.js';
 
 // Column-major placement on the ground: uniform scale s, turn yaw about y, move to (x, 0, z).
 // Same convention as standins.mat and engine/anim toWorld (model +z forward).
@@ -313,7 +314,7 @@ export function createSceneView(renderer, opts = {}) {
       scale: mm.scale, place: { x: f.x[i], z: f.z[i], yaw: f.yaw[i], scale: 1 },
       mode: '', seq: f.atkSeq ? f.atkSeq[i] : 0, target: -1, t: 0, vx: 0, vz: 0, yaw0: f.yaw[i], phase: (i * 0.618) % 1,
       springs: [], chains: [], ev: new Array(EV_N * 2).fill(0), evHead: 0, evN: 0, head: def.index.head ?? -1, xf: new Float32Array(16),
-      sec: null, hold: null, atkOpts: null, upd: null, lag: 0,
+      sec: null, hold: null, atkOpts: null, upd: null, lag: 0, stopT: 0, debt: 0,
       attack2: c.attackB ? 'attackB' : null, alt: 0, hitDone: false, atkClip: null, atkHit: null,
       cseq: f.castSeq ? f.castSeq[i] : 0, bseq: f.blinkSeq ? f.blinkSeq[i] : 0, hseq: f.hurtSeq ? f.hurtSeq[i] : 0, hurtAt: -9,
       castClip: null, castEv: null, castDone: false, castMoves: false, land: null, castOpts: { fade: 0.06, loop: false, warpEventTo: { event: 'cast', at: 0.3 } },
@@ -532,6 +533,12 @@ export function createSceneView(renderer, opts = {}) {
     // Secondary joints back to rest (identity) first: a clip that does not key one leaves it alone, and
     // the spring would then add onto last step's spring (sparkslinger slingCord went 12 deg off).
     { const sec = s.sec, q = s.rig.local; for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; q[o] = 0; q[o + 1] = 0; q[o + 2] = 0; q[o + 3] = 1; } }
+    // Hit-stop (P3B): the pose holds for the stop time (view only; the sim runs on), and the clip then
+    // runs up to half again as fast until the lost time is paid back, so its hits stay on the sim ticks.
+    const st = hitFeel.takeStopMs(i) / 1000;
+    if (st > s.stopT) s.stopT = st;
+    if (s.stopT > 0 && udt > 0) { const take = s.stopT < udt ? s.stopT : udt; s.stopT -= take; s.debt += take; udt -= take; stopNow++; }
+    else if (s.debt > 0 && udt > 0) { const pay = s.debt < udt * 0.5 ? s.debt : udt * 0.5; s.debt -= pay; udt += pay; }
     a.update(udt, s.upd);
     const evs = a.events();
     for (let k = 0; k < evs.length; k++) {
@@ -598,7 +605,37 @@ export function createSceneView(renderer, opts = {}) {
   const unitOpts = { id: 0, outline: 'unit', tint: null, flash: 0, emissive: 0 };
   let drawAlpha = 1, drawDt = 0, units = 0, ul = 0, rigs = 0;
 
-  const structOpts = { id: 0 };
+  const structOpts = { id: 0, flash: 0 };
+  // ---------- hit feel (P3B) ----------
+  const hitFeel = createHitFeel();
+  let drawnAt = new Uint32Array(0), topAt = new Float32Array(0), flashNow = 0, stopNow = 0, fedFrame = -1, autoNumbers = true;
+  const numList = [];
+  function sizeHits() {
+    const n = world ? world.cap || (world.f && world.f.x ? world.f.x.length : 0) : 0;
+    if (n > drawnAt.length) { drawnAt = new Uint32Array(n); topAt = new Float32Array(n * 3); }
+    hitFeel.resize(n);
+  }
+  const feedCtx = {
+    numbers: true, self: -1,
+    // on screen: drawn in the last frame (a corpse: its old slot was)
+    onScreen: (i) => drawnAt[i] === frameNo || (world.f.from && world.f.from[i] >= 0 && drawnAt[world.f.from[i]] === frameNo),
+    gen: (i) => (world.f.gen ? world.f.gen[i] : 0),
+  };
+  const posOf = (i, gen, out) => {
+    if (i < 0 || i >= drawnAt.length || drawnAt[i] !== frameNo || (world.f.gen && world.f.gen[i] !== gen)) return false;
+    const o = i * 3; out[0] = topAt[o]; out[1] = topAt[o + 1]; out[2] = topAt[o + 2];
+    return true;
+  };
+  function feed(events, numbersOn) {
+    if (!world) return;
+    sizeHits();
+    // numbersOn: a boolean or { damageNumbers } (the settings object P3A passes)
+    feedCtx.numbers = numbersOn && typeof numbersOn === 'object' ? numbersOn.damageNumbers !== false && numbersOn.numbers !== false : numbersOn !== false;
+    feedCtx.self = selfIdx;
+    if (!feedCtx.numbers && hitFeel.stats.numbers) hitFeel.dropNumbers();
+    hitFeel.feed(events, feedCtx);
+    fedFrame = frameNo;
+  }
   const sLights = [];
   function staticFor(model, stage) {
     const key = model + '@' + stage;
@@ -643,6 +680,10 @@ export function createSceneView(renderer, opts = {}) {
     const gy = groundAt ? groundAt(x, z) : 0;
     DP[0] = x; DP[1] = z; DP[2] = yaw; DP[4] = gy;
     unitOpts.id = UNIT_ID0 + (i % UNIT_IDS);
+    // hit flash (P3B): white for 3 frames after a hit, on units the team sees
+    const fl = hitFeel.flash(i);
+    unitOpts.flash = fl;
+    if (fl > 0) flashNow++;
     // animated or static
     let s = slots[i];
     // a corpse (mirror f.from): its animator moves over from the unit's old slot
@@ -672,7 +713,7 @@ export function createSceneView(renderer, opts = {}) {
       // A building (G2c): its recipe at the damage stage, with its lights (structureLights).
       const sm = staticFor(f.model[i], models.stageFor ? models.stageFor(f.hp[i], f.hpMax[i]) : 100);
       DP[3] = sm.scale; place(DP, xf);
-      structOpts.id = unitOpts.id;
+      structOpts.id = unitOpts.id; structOpts.flash = fl * 0.5; // buildings flash half as bright
       dl.mesh(sm.id, xf, structOpts);
       count(G_STRUCT, sm.id);
       topY = sm.height;
@@ -693,6 +734,8 @@ export function createSceneView(renderer, opts = {}) {
       L.x = x; L.z = z; L.color = kl.colorRgb || TEAM_LIGHT[f.team[i]];
       lightsOut.push(L);
     }
+    // where hit numbers sit: the top of the bar (P3B)
+    if (drawnAt.length > i) { drawnAt[i] = frameNo; const o = i * 3; topAt[o] = x; topAt[o + 1] = gy + topY + 0.25; topAt[o + 2] = z; }
     if (k.bar && !(f.dying && f.dying[i])) {
       const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10 });
       B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
@@ -717,7 +760,21 @@ export function createSceneView(renderer, opts = {}) {
     get world() { return world; },
     get lights() { return lightsOut; },
     get torches() { return torch; },
-    get numbers() { return sceneNumbers ? sceneNumbers.length : 0; },
+    // Numbers on screen: hit numbers plus the scene's own (P3B).
+    get numbers() { return hitFeel.stats.numbers + (sceneNumbers ? sceneNumbers.length : 0); },
+    // Hit feel (P3B). feedEvents(events, numbers = true): this frame's hits, once a frame before draw().
+    // events: the mirror's drainHits() batch (or an array, see hitfeel.js); numbers: the
+    // settings.damageNumbers value, as a boolean or { damageNumbers } (false: flash and hit-stop only). Without a call in a frame, draw()
+    // drains a world that has drainHits() itself, with setDamageNumbers()'s value (default true).
+    feedEvents(events, numbers = true) { feed(events, numbers); },
+    setDamageNumbers(on) { autoNumbers = !!on; },
+    setReducedMotion(on) { hitFeel.setReducedMotion(on); },
+    get hitFeel() { return hitFeel.stats; },
+    // Checks: flash of view unit i this frame, its hit-stop left and anim time owed (seconds), and the
+    // live hit numbers as plain records.
+    flashOf(i) { return hitFeel.flash(i); },
+    stopOf(i) { const s = slots[i]; return s ? { stop: s.stopT, debt: s.debt } : null; },
+    hitNumbers() { const out = []; for (let k = 0; k < hitFeel.stats.numbers; k++) { const n = hitFeel.numbers[k]; out.push({ x: n.x, y: n.y, z: n.z, text: n.text, color: n.color, dx: n.dx, dy: n.dy, scale: n.scale, idx: n.idx, prio: n.prio }); } return out; },
     mesh,
     // Pose tables (mergeTables(...).units) for animated units; null keeps every unit static.
     setAnimTables(units) { tables = units || null; slots.length = 0; },
@@ -741,7 +798,7 @@ export function createSceneView(renderer, opts = {}) {
       stats.statics = statics.length;
       slots.length = 0;
     },
-    setWorld(w) { world = w; slots.length = 0; },
+    setWorld(w) { world = w; slots.length = 0; hitFeel.clear(); sizeHits(); },
     // Recipe models (GI, R1): { recipes: { id: recipe }, build(recipe, opts) (engine/mesh buildRecipe),
     // displayHeight(id), lightOf(id) -> unit light | null, structureLights, stageFor }. null: stand-ins.
     setModels(m) { models = m || null; slots.length = 0; },
@@ -809,6 +866,9 @@ export function createSceneView(renderer, opts = {}) {
     draw(alpha, extra = NO_EXTRA) {
       const t0 = performance.now();
       dl.clear();
+      // hits of this frame, when nobody fed them (P3B)
+      if (fedFrame !== frameNo && world && world.drainHits) feed(world.drainHits(), autoNumbers);
+      flashNow = 0; stopNow = 0;
       frameNo++;
       for (let g = 0; g < G_N; g++) { groupList[g].draws = 0; groupList[g].tris = 0; }
       const dt = extra.dt ?? 0;
@@ -854,7 +914,18 @@ export function createSceneView(renderer, opts = {}) {
       if (extra.lights) for (let k = 0; k < extra.lights.length; k++) lightsOut.push(extra.lights[k]);
       decals.length = 0;
       if (extra.decals) for (let k = 0; k < extra.decals.length; k++) decals.push(extra.decals[k]);
-      fx.numbers = extra.numbers || sceneNumbers;
+      // hit numbers follow their units, then the scene's own numbers
+      // (hitFeel.numbers has a fixed length with blank entries, so a match frame allocates nothing; the
+      // list is joined with the scene's numbers only on the scene pages)
+      const hn = world ? hitFeel.place(posOf) : null;
+      let nums = hn && hitFeel.stats.numbers ? hn : null;
+      if (sceneNumbers) {
+        if (nums) { numList.length = 0; for (let k = 0; k < hitFeel.stats.numbers; k++) numList.push(hn[k]); for (let k = 0; k < sceneNumbers.length; k++) numList.push(sceneNumbers[k]); nums = numList; }
+        else nums = sceneNumbers;
+      }
+      fx.numbers = extra.numbers || nums;
+      if (world) hitFeel.endFrame(dt, world.count);
+      hitFeel.stats.flashes = flashNow; hitFeel.stats.stopping = stopNow;
       renderer.submit(dl);
       renderer.addLights(lightsOut);
       renderer.drawEffects(fx);
@@ -879,7 +950,7 @@ export function createSceneView(renderer, opts = {}) {
       for (let k = 0; k < animN; k++) { const e = animLog[(animHead - animN + k + animLog.length) % animLog.length]; if (e.tick >= since) out.push({ tick: e.tick, id: e.id, name: e.name, clip: e.clip, t: e.t }); }
       return out;
     },
-    clear() { statics = []; waters = []; staticLights = []; torchCopies = []; emitters = []; visionStatic = []; sceneNumbers = null; world = null; slots.length = 0; particles.update(1e9); },
+    clear() { statics = []; waters = []; staticLights = []; torchCopies = []; emitters = []; visionStatic = []; sceneNumbers = null; world = null; slots.length = 0; hitFeel.clear(); particles.update(1e9); },
   };
   return view;
 }

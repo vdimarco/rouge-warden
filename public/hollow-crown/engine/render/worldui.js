@@ -2,7 +2,8 @@
 // and damage numbers in a 3x5 font. Positions are projected on the CPU with the snapped
 // view-projection and rounded to whole texels, so bars move with their units in the low-res image.
 // Bar: { x, y, z, hp 0..1, mana 0..1 (optional), team:'ally'|'enemy'|'self' or color, w (px, default 14), level }
-// Number: { x, y, z, text (string or number), color }
+// Number: { x, y, z, text (string or number), color, dx, dy (whole low-res px from the point, y up; default 0),
+//   scale (1 or 2: glyph pixel size; default 1) }. Hit numbers (P3B) sit dy px above their unit's bar.
 import { program, track } from '../gl/index.js';
 import { hex } from '../core/color.js';
 import { RECT_VS, RECT_FS } from './shaders/effects.glsl.js';
@@ -103,9 +104,12 @@ function barAt(b) {
 function numberAt(n) {
   const c = colorOf(n.color, C.text);
   const len = textLength(n.text);
-  const x = Math.round(P[0] - (len * 4 - 1) / 2) | 0, y = Math.round(P[1]) | 0;
+  const sc = n.scale === 2 ? 2 : 1;
+  const x = Math.round(P[0] - (len * 4 - 1) * sc / 2 + (n.dx || 0)) | 0, y = Math.round(P[1] + (n.dy || 0)) | 0;
+  gScale = sc;
   glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
   glyphs(n.text, x, y, c);
+  gScale = 1;
 }
 
 export function buildWorldUI(bars, numbers, project, out) {
@@ -127,9 +131,11 @@ export function buildWorldUI(bars, numbers, project, out) {
 
 // Glyph rows of one character (number 0..9 or a font key).
 function glyph(ch) { return FONT3X5[ch]; }
+let gScale = 1; // glyph pixel size (numbers with scale 2)
 function drawGlyph(g, x, y, c) {
+  const k = gScale;
   if (g) for (let row = 0; row < 5; row++) for (let col = 0; col < 3; col++) {
-    if (g[row] & (4 >> col)) rect(x + col, y + 4 - row, 1, 1, c);
+    if (g[row] & (4 >> col)) rect(x + col * k, y + (4 - row) * k, k, k, c);
   }
 }
 // Digits of a whole number into DIG (most significant first), with a leading '-' marker (-1).
@@ -149,11 +155,11 @@ function textLength(t) { return typeof t === 'number' ? digits(t) : String(t).le
 function glyphs(t, x, y, c) {
   if (typeof t === 'number') {
     const n = digits(t);
-    for (let i = 0; i < n; i++) drawGlyph(glyph(DIG[i] < 0 ? '-' : DIG[i]), x + i * 4, y, c);
+    for (let i = 0; i < n; i++) drawGlyph(glyph(DIG[i] < 0 ? '-' : DIG[i]), x + i * 4 * gScale, y, c);
     return;
   }
   const s = typeof t === 'string' ? t : String(t);
-  for (let i = 0; i < s.length; i++) drawGlyph(glyph(s[i]), x + i * 4, y, c);
+  for (let i = 0; i < s.length; i++) drawGlyph(glyph(s[i]), x + i * 4 * gScale, y, c);
 }
 
 export function createWorldUIPass(gl) {

@@ -48,6 +48,8 @@ const CUES = {
   breathShimmer: 'cue.heat',
 };
 const FOOT = /^foot/;
+const DMG_ABILITY = 2; // engine/sim DMG.ABILITY
+export const ULT_WINDOW = 3, SHAKE_GAP = 0.3;
 export const AMBIENT_MAX = 1500;
 // Unit marks by status id -> effect id.
 export const MARKS = { 'regents-ember': 'mark.regentsEmber' };
@@ -88,7 +90,17 @@ export function createFx(opts = {}) {
   const leaps = new Map(), toggles = new Map(), recalls = new Map(), stages = new Map(), marks = new Map();
   const tmp = [0, 0, 0];
   const at = { x: 0, z: 0, source: -1, target: -1, team: 0, rank: 1, proj: -1, fromX: undefined, fromZ: undefined };
-  let pendingShake = 0, lastFlock = -1e9, clock = 0, lastMs = 0;
+  let pendingShake = 0, pendingDur = 0.1, lastFlock = -1e9, clock = 0, lastMs = 0;
+  // Screen shake on ultimate hits and hero deaths on screen (P3B; BIBLE 12 "small shakes on big hits
+  // only"). An ultimate's hits count for ULT_WINDOW s after its cast; one shake per SHAKE_GAP s.
+  const ultUntil = new Map(), camRect = [0, 0, 0, 0];
+  let haveRect = false, lastShake = -1e9, shakes = 0;
+  const onScreen = (x, z) => !haveRect || (x >= camRect[0] && x <= camRect[2] && z >= camRect[1] && z <= camRect[3]);
+  function shakeFor(px, dur) {
+    if (clock - lastShake < SHAKE_GAP) return;
+    if (px > pendingShake) { pendingShake = px; pendingDur = dur; }
+    lastShake = clock; shakes++;
+  }
   let view = null;
 
   // One reused `at` object per play call (play copies what it needs).
@@ -104,6 +116,7 @@ export function createFx(opts = {}) {
     const t = type || e.type;
     switch (t) {
       case 'cast': {
+        if (e.slot === 3 || e.slot === 'R') { const ci = info(e.unit); if (ci && ci.hero) ultUntil.set(e.unit, clock + ULT_WINDOW); }
         const d = FX[e.ability];
         if (!d) return;
         const team = teamOf(e.unit);
@@ -145,6 +158,7 @@ export function createFx(opts = {}) {
       }
       case 'damaged': {
         const ti = info(e.target);
+        if ((e.flags & DMG_ABILITY) && ultUntil.size && (ultUntil.get(e.source) || 0) > clock && where(e.target) && onScreen(tmp[0], tmp[2])) shakeFor(2, 0.2);
         if ((e.flags & DMG_MELEE) && where(e.target)) {
           player.play(hitFor(info(e.source)), A({ target: e.target, source: e.source, x: tmp[0], z: tmp[2] }));
           if (ti && ti.structure && clock - lastFlock > 2) { lifeSys.flock(tmp[0], tmp[2]); lastFlock = clock; }
@@ -161,6 +175,7 @@ export function createFx(opts = {}) {
         if (!where(e.target)) return;
         const kind = ti ? ti.kind : '', fac = ti ? (ti.structure ? ti.team : ti.faction ?? ti.team) : e.team;
         const id = deathFor(kind, fac, !!(ti && ti.hero));
+        if (ti && ti.hero && onScreen(tmp[0], tmp[2])) shakeFor(1, 0.12);
         player.stopWhere((I) => I.src === e.target && (I.def.channel || I.def.toggle || I.def.mark));
         toggles.delete(e.target); stages.delete(e.target); marks.delete(e.target);
         player.play(id, A({ x: tmp[0], z: tmp[2], team: ti ? ti.team : e.team }));
@@ -244,7 +259,7 @@ export function createFx(opts = {}) {
     // Pen steps follow the camera zoom; the view rect feeds weather and life.
     setCamera(ci) {
       if (ci && ci.texelWorld) { player.setTexel(ci.texelWorld); ambPen.setTexel(ci.texelWorld); }
-      if (ci && ci.rect) player.pen.setView(ci.rect);
+      if (ci && ci.rect) { player.pen.setView(ci.rect); camRect[0] = ci.rect[0]; camRect[1] = ci.rect[1]; camRect[2] = ci.rect[2]; camRect[3] = ci.rect[3]; haveRect = true; }
     },
     setView(v) { view = v; },
     update(dt, sink, v) {
@@ -261,18 +276,19 @@ export function createFx(opts = {}) {
         weatherSys.update(dt, view, sink);
         lifeSys.update(dt, view, view.units, sink);
       }
-      if (pendingShake && sink && sink.shake && !opts.reducedMotion) sink.shake(pendingShake, 0.1);
-      pendingShake = 0;
+      if (pendingShake && sink && sink.shake && !opts.reducedMotion) sink.shake(pendingShake, pendingDur);
+      pendingShake = 0; pendingDur = 0.1;
+      if (ultUntil.size) for (const [u, t] of ultUntil) if (t <= clock) ultUntil.delete(u);
       lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
     },
     weather(id) { weatherSys.set(id); },
-    clear() { player.clear(); leaps.clear(); toggles.clear(); recalls.clear(); stages.clear(); marks.clear(); ambFlying.update(1e9); ambHeld.clear(); if (ownFlying) flying.clear(); },
+    clear() { ultUntil.clear(); pendingShake = 0; player.clear(); leaps.clear(); toggles.clear(); recalls.clear(); stages.clear(); marks.clear(); ambFlying.update(1e9); ambHeld.clear(); if (ownFlying) flying.clear(); },
     stats() {
       let view = 0;
       for (const o of opts.others || []) view += o.count;
       return { particles: player.particles, effects: flying.count + held.count, ambient: ambFlying.count + ambHeld.count, view,
         flying: flying.count, held: held.count, ambientFlying: ambFlying.count, ambientHeld: ambHeld.count,
-        lights: player.lights + lifeSys.lights, decals: player.decals, active: player.active, critters: lifeSys.count, ms: lastMs };
+        lights: player.lights + lifeSys.lights, decals: player.decals, active: player.active, critters: lifeSys.count, ms: lastMs, shakes };
     },
   };
   return fx;
