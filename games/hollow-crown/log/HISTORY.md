@@ -3608,3 +3608,11 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - New checks: `input.test` (HUD click keeps the aim, re-arm, disarm, world click still casts) and `flow.e2e` (Q icon, W icon: no cast and W armed; W again: off; minimap left click: no cast, Q still armed). The new flow.e2e case fails on the old code.
 - Results: `input.test` 22/22, `contracts.test` 7/7, `flow.e2e` 10/10, `input.e2e` 22/23 (the Space-held failure, as at HEAD), hud 32/32, controls 14/14, touch 20/20, mark 5/5, screens 9/9.
 - Still open: the Lights setting does nothing until P3E adds `lighting.setLightCap(n)` (the cap lives in the light tile builder). The R3 edit to `qa/hollow-crown/input.e2e.mjs` was outside P3A's list; it needs the coordinator's approval or a line in ROADMAP. The OpenSpec CLI is not installed, so the spec was not validated by the tool.
+
+## 2026-12-11 R3 P3C fix (critic round)
+- The critic was right: on the committed tree `hud-feedback.e2e` is 5/10. Q on cooldown and Q at rank 0 show no line and play no clink, and Alt, held W and armed Q draw nothing, because main.js still has `const aimMod = null` and never calls `hud.refuse`. main.js is P3A's file, so I did not edit it.
+- New: `qa/hollow-crown/p3c-wiring.patch`, the exact diff for main.js (createAim, aimMod.clear on leaving a match, refuse plus clink on a refused cast, on the sim's castFailed and on a refused icon arm). It applies cleanly to the current main.js (`git apply --check`).
+- With the patch served from a scratch copy: `hud-feedback.e2e` 10/10 on three runs. One earlier run failed the clink check: the check read the playing list in the same frame, before the audio thread started the voice. The check now waits up to 1.5 s of real time (not game time) for 'ui-clink'.
+- The shots in `log/shots/p3c/` were made with that patch. A README there says so; retake them after the patch lands.
+- Status: partial. Done-when 1, 2, 4 and 5 pass only with the patch.
+
