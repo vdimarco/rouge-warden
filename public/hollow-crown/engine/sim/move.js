@@ -25,7 +25,8 @@ const OFFS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05];
 const CONTACT = 0.15; // tiles of gap kept from the body
 const LOOK = 2; // tiles from the body's edge where steering round it starts
 const SIDE_KEEP = 30; // ticks a unit keeps its side after it leaves the body
-const SIDE_FLIP = 12; // ticks with no headway at a body before the unit tries the other side (turning takes a few)
+const SIDE_CLEAR = 0.5; // sine of the angle past head-on at which the wanted side wins over the kept one
+const HEADWAY_T = 15; // ticks: the window over which a unit at a body must make headway
 const FORCE_TICKS = 20; // after a flip the unit walks round the body on the new side this long
 // Pathed chase (P3D): a chaser with no clear line to its target walks a path. The line is checked
 // every LOS_EVERY ticks; a new path is asked for when the target moved REPATH tiles from the path end.
@@ -49,7 +50,8 @@ export function createMoveState(cap) {
     side: new Int8Array(cap), // contact slide: the side a unit goes round a body (1 or -1, 0 none yet)
     touch: new Uint8Array(cap), // contact slide: the unit is at a body this tick
     force: new Int32Array(cap), // contact slide: walk round the body on its side until this tick
-    sideT: new Int32Array(cap), sideN: new Uint8Array(cap), // contact slide: keep the side until; ticks with no headway
+    sideT: new Int32Array(cap), // body steering: keep the side until this tick
+    hT: new Int32Array(cap), hx: new Float64Array(cap), hz: new Float64Array(cap), // body steering: headway window start
     losT: new Int32Array(cap), los: new Uint8Array(cap), // pathed chase: next line check tick, clear line
     chase: new Uint8Array(cap), pathT: new Int32Array(cap), // pathed chase: path is a chase path, next request tick
     pgx: new Float64Array(cap), pgz: new Float64Array(cap), // pathed chase: target point the path was asked for
@@ -182,7 +184,9 @@ function moveUnit(ctx, hash, i) {
     if (vl > speed) { vx = vx / vl * speed; vz = vz / vl * speed; }
   }
   S[S_VX] = vx; S[S_VZ] = vz; S[S_R] = speed;
-  M.touch[i] = slideContacts(ctx, i, m, out);
+  const touch = slideContacts(ctx, i, m, out);
+  if (touch === 2) { arrive(ctx, i); return; }
+  M.touch[i] = touch;
   S[S_R] = step;
   if (!turnAndStep(ctx, i)) return;
   f.vx[i] = (f.x[i] - x) / dt; f.vz[i] = (f.z[i] - z) / dt;
@@ -197,7 +201,8 @@ function moveUnit(ctx, hash, i) {
 // itself. The side is the one nearer the wanted direction, kept while the unit stays at the body
 // (and SIDE_KEEP ticks after) so it does not flip each tick. When the unit makes no headway the side
 // flips (noHeadway), for a body that stands against a wall on one side (a gate in a narrow lane).
-// Returns 1 when the unit is at a body (touching, or within 0.3 tiles of it, and heading into it).
+// Returns 1 when the unit is at a body (touching, or within 0.3 tiles of it, and heading into it),
+// 2 when it touches a body that holds its point goal (it has arrived: it can get no closer).
 function slideContacts(ctx, i, m, out) {
   const f = ctx.world.f, M = ctx.move, S = M.s;
   let vx = S[S_VX], vz = S[S_VZ];
@@ -216,7 +221,12 @@ function slideContacts(ctx, i, m, out) {
     if (goal) {
       // the goal is at the body (a creep walking to the tower it attacks) or before it: go straight
       const bx = gx - f.x[j], bz = gz - f.z[j], br = f.radius[j] + ri + 1;
-      if (bx * bx + bz * bz < br * br || g2 < (d - f.radius[j]) * (d - f.radius[j])) continue;
+      if (bx * bx + bz * bz < br * br) {
+        // a point goal in or at the body: touching it is as close as the unit can get
+        if (f.moveMode[i] === MOVE.point && d <= R + 0.1) return 2;
+        continue;
+      }
+      if (g2 < (d - f.radius[j]) * (d - f.radius[j])) continue;
     }
     const vl = Math.sqrt(vx * vx + vz * vz);
     if (vl < 1e-9) continue;
@@ -227,7 +237,11 @@ function slideContacts(ctx, i, m, out) {
     if (forced ? un <= -0.5 : un <= ch) continue; // the step misses the body (forced: points away from it)
     if (d <= R + 0.3) hit = 1;
     const cr = nx * uz - nz * ux; // > 0: the wanted direction is counter-clockwise of the body
-    if (M.side[i] === 0 || ctx.tick > M.sideT[i]) M.side[i] = cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
+    // a new side when none is kept, or when the wanted direction is clearly on the other side;
+    // near head-on (|cr| small) the kept side holds, so the unit does not dither
+    if (M.side[i] === 0 || ctx.tick > M.sideT[i] || (!forced && (cr > SIDE_CLEAR || cr < -SIDE_CLEAR))) {
+      M.side[i] = cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
+    }
     const sd = M.side[i];
     // n turned by the half angle toward the side
     vx = (nx * ch - nz * sh * sd) * speed; vz = (nx * sh * sd + nz * ch) * speed;
@@ -291,20 +305,20 @@ function nextWaypoint(ctx, i) {
   return 0;
 }
 
-// At a body: no headway over the whole tick, overlap fix included (under a fifth of a step), for
-// SIDE_FLIP ticks in a row flips the side, and the unit walks round on it for FORCE_TICKS. A step along the body into a wall slides to a sideways
-// step that the overlap fix then undoes, so only the tick's net move tells.
+// At a body: a unit that covers under a quarter of its expected distance in HEADWAY_T ticks (the
+// overlap fix included) flips its side and walks round on it for FORCE_TICKS. This is for a body
+// that stands against a wall on one side (a gate in a narrow lane), or a unit dithering at a body.
 function noHeadway(ctx, i) {
   const f = ctx.world.f, M = ctx.move;
   M.touch[i] = 0;
-  const dx = f.x[i] - f.px[i], dz = f.z[i] - f.pz[i], st = f.speed[i] * ctx.dt * 0.2;
-  if (dx * dx + dz * dz >= st * st) { M.sideN[i] = 0; return; }
-  if (ctx.tick < M.force[i]) return; // give the new side its time
-  if (++M.sideN[i] >= SIDE_FLIP) {
-    M.sideN[i] = 0;
-    M.side[i] = M.side[i] === 0 ? ((i & 1) ? -1 : 1) : -M.side[i];
-    M.force[i] = ctx.tick + FORCE_TICKS;
-  }
+  if (ctx.tick < M.force[i]) { M.hT[i] = ctx.tick; M.hx[i] = f.x[i]; M.hz[i] = f.z[i]; return; } // give the new side its time
+  if (ctx.tick - M.hT[i] > HEADWAY_T + 1) { M.hT[i] = ctx.tick; M.hx[i] = f.x[i]; M.hz[i] = f.z[i]; return; } // a new stay at a body
+  if (ctx.tick - M.hT[i] < HEADWAY_T) return;
+  const dx = f.x[i] - M.hx[i], dz = f.z[i] - M.hz[i], st = f.speed[i] * ctx.dt * HEADWAY_T * 0.25;
+  M.hT[i] = ctx.tick; M.hx[i] = f.x[i]; M.hz[i] = f.z[i];
+  if (dx * dx + dz * dz >= st * st) return;
+  M.side[i] = M.side[i] === 0 ? ((i & 1) ? -1 : 1) : -M.side[i];
+  M.force[i] = ctx.tick + FORCE_TICKS;
 }
 
 function arrive(ctx, i) {
