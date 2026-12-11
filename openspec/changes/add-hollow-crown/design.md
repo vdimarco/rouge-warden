@@ -33,6 +33,9 @@ The scene is 3D, rendered at about 427 x 240 and scaled up by a whole number wit
 | Stepped glow from a dual-Kawase blur | Marius Bjorge, "Bandwidth-Efficient Rendering" (ARM, SIGGRAPH 2015) |
 | Grass lit with the ground normal; stepped water foam | t3ssel8r devlogs |
 | WebGL2 patterns (MRT, instancing, data textures, UBO) | webgl2fundamentals.org |
+| Cast shadow as one flat ramp step in a cool tint, not near-black; no dither on shadow edges (G6) | t3ssel8r's "3D Pixel Art Rendering" devlogs (cast shadow quantized into the toon ramp); pixelcore skill `references/light.md` sections 4, 10 and 11 (umbra floor .2 to .45 of the key, lit : shadow 1.7 to 2 : 1, shadows are flat levels, never dithered) |
+| Shadow edge: PCF at texel scale, then one threshold (Medium, Low); stable texel snap | Reeves, Salesin and Cook, "Rendering Antialiased Shadows with Depth Maps" (SIGGRAPH 1987); Michal Valient, "Stable Rendering of Cascaded Shadow Maps" (ShaderX6) |
+| Fog of war edge as a one-texel distance ramp, bilinear sample, one threshold (G6) | Chris Green (Valve), "Improved Alpha-Tested Magnification for Vector Textures and Special Effects" (SIGGRAPH 2007) |
 
 Light pools are real point lights with attenuation quantized to 3 or 4 rings, not painted discs. Glow adds at most a 2-pixel stepped halo; there is no bloom haze. These follow the locked style rules, which banned the soft halos the image models kept drawing.
 
@@ -73,3 +76,8 @@ Desktop uses the genre's mouse and keyboard map. Touch uses a move stick and dra
 ## Arcade machine
 
 The cabinet goes at the end of the Strategy row, after Silent Depth, with entries in the Corridor, game dates and All Games, per `AGENTS.md` and `.agents/skills/arcade-machine/SKILL.md`.
+
+## Shadows and fog edges (G6, user: "shadows look bad")
+
+A sunlit face in a cast shadow keeps 35% of the key (`CAST_KEEP` in `engine/light/lightpass.js`), so it drops one ramp band (lit to mid), not to the form-shadow band, and it takes the mood's `shadowTint` as a hue at its own lightness (`CAST_HUE` 0.3). The palette pick stays in the material's ramp, so grass shade is a darker green, not ink. The moon casts the same one-band step. Shadow edges have no Bayer dither: High reads one nearest tap of a map finer than the low-res pixel; Medium and Low threshold four linear compare taps. The light direction is the mood table's sun, unchanged. Vision discs in the fog of war write a one-texel edge ramp with MAX blending, so the 0.5 contour is a smooth curve, not half-tile stairs. Check: `light.e2e` shadow plane lit #70bb57 against shadow #496e5f (was #283b3b), edges hard (0 px High, 1 px Medium and Low), fog edge at most 2 px; `shimmer.e2e` 0 renderer-only changes in a pan.
+

@@ -29,6 +29,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] G4 Bots with three difficulties
 - [ ] G5 HUD, minimap, shop, scoreboard, banners, all screens, touch layouts
 - [ ] G6 Effects for abilities, hits, deaths, buildings, weather and ambient life
+- [x] G6 shadows and pixel quality (user request): cast shadow one ramp band in the shadow tint, no shadow dither, smooth fog of war edge, Kilnreach moss ground without navy strokes
 - [ ] G7 Sound effects, music states, ambience beds
 - [ ] GI Match integration and full-match, style and input checks
 - [ ] R1 critic reports and fixes
