@@ -100,7 +100,19 @@ The player's hero SHALL move to a right-clicked point along a path around walls 
 
 - GIVEN the hero gains enough experience to reach level 2
 - WHEN the level changes
-- THEN a "+" appears over the abilities and Ctrl + an ability key (or tapping the "+") spends the point
+- THEN a "+" appears over the abilities and U, then an ability key (or tapping the "+"), spends the point
+
+#### Scenario: No level-up key closes the browser
+
+- GIVEN a match in progress on desktop
+- WHEN the player presses Ctrl or Cmd with Q, W, E or R
+- THEN the game does nothing with it, and no default key uses Ctrl or Cmd
+
+#### Scenario: Ability icon arms the aim
+
+- GIVEN a learned point ability is ready
+- WHEN the player clicks its icon on the HUD, then left-clicks the ground
+- THEN the ability is cast at the clicked point, not at the hero's feet; a right click or Esc instead drops the aim
 
 ### Requirement: Items are bought at the fountain
 
@@ -174,7 +186,7 @@ Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280
 
 ### Requirement: Controls on desktop, touch and gamepad
 
-The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, B shop, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.
+The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, F shop, B recall, U then Q W E R level up, Shift with an order to queue it, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom, right click on the minimap to move), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.
 
 #### Scenario: Touch aim
 
@@ -199,6 +211,30 @@ The game SHALL play with mouse and keyboard (right-click move and attack, A atta
 - GIVEN a match in progress
 - WHEN the player presses Esc with no targeting active, or the pause button
 - THEN the simulation stops, sound lowers, and the pause menu offers Resume, Settings, Surrender (after 8:00) and Quit to title
+
+#### Scenario: Cancel never pauses
+
+- GIVEN the player pressed A (attack-move) or armed an ability
+- WHEN the player presses Esc, or right-clicks the ground
+- THEN Esc drops the mode and the game keeps running, and the right click is a move order; only a second Esc opens the pause menu
+
+#### Scenario: Shift queues orders
+
+- GIVEN the hero is walking somewhere
+- WHEN the player holds Shift and right-clicks three points
+- THEN the hero walks to them in order after its current order
+
+#### Scenario: Minimap move
+
+- GIVEN a match on desktop
+- WHEN the player right-clicks a point on the minimap
+- THEN the hero walks toward that point of the map
+
+#### Scenario: Surrender ends the match
+
+- GIVEN a match past 8:00
+- WHEN the player chooses Surrender in the pause menu
+- THEN the result screen opens within 3 seconds of match time, and Play again starts a new match
 
 ### Requirement: The layout fits desktop and phone screens
 
@@ -244,7 +280,13 @@ Music, ambience and effects SHALL be synthesized with WebAudio, with no audio fi
 
 ### Requirement: Settings
 
-Settings SHALL offer master, music and effects volume, edge pan, quick cast, damage numbers, pixel size, graphics level (High, Medium, Low), shadows, reduced motion and key remapping, saved between visits.
+Settings SHALL offer master, music and effects volume, edge pan, quick cast, damage numbers, pixel size, graphics level (High, Medium, Low), shadows, reduced motion and key remapping, saved between visits. Every setting SHALL change the game when it changes and SHALL be applied when the game starts.
+
+#### Scenario: Quick cast off
+
+- GIVEN quick cast is turned off
+- WHEN the player presses Q
+- THEN the aim waits for a left click instead of casting at once
 
 #### Scenario: Reduced motion
 
