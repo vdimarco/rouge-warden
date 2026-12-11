@@ -291,7 +291,7 @@ Goal: matches differ, builds answer the enemy, and new players learn without dyi
 
 ## Decisions only the user can make
 
-**2026-12-11: the user accepted every recommended answer (D1 to D10) and asked for all rounds R3 to R6.** D5: no motion source was given yet, so P5E works from the existing pose tables and procedural animation. D10: real-device checks wait for the user.
+**2026-12-11: the user accepted every recommended answer (D1 to D10) and asked for all rounds R3 to R6.** **D3 changed by the user (2026-12-11): a match takes 10 minutes at most.** Target band for Normal bots: 7:00 to 10:00, hard cap 10:00 (the Crownstone falls or the match ends by a sudden-death rule by then). Retune gold, XP, respawn and the Spire stage end (start it near 6:00) so heroes reach the ultimate by about 2:30, a full core build and level 12 by about 8:00. No separate Quick match mode. This replaces D3 everywhere below, including P3F and P6C. D5: no motion source was given yet, so P5E works from the existing pose tables and procedural animation. D10: real-device checks wait for the user.
 
 | # | Decision | Recommended answer |
 |---|---|---|
