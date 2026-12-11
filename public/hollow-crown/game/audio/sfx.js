@@ -67,6 +67,9 @@ const UI = {
   'ui-back': P(2, [tone('square', 900, 0.08, { to: 600, gain: 0.25, lp: { freq: 2500 } })], 0.4, 'ui'),
   'ui-confirm': P(2, [ring(880, 0.08, 0.3, 0, 'square'), ring(1320, 0.14, 0.3, 0.06, 'square')], 0.35, 'ui'),
   'ui-error': P(2, [tone('square', 220, 0.1, { gain: 0.3, lp: { freq: 1200 } }), tone('square', 185, 0.12, { gain: 0.3, lp: { freq: 1200 }, delay: 0.1 })], 0.4, 'ui'),
+  // A refused cast (P3C, M-REFUSED): a short dry metal clink, quieter than ui-error, so a held key
+  // that hits a cooldown again and again (rate-limited to one every 0.6 s) does not nag.
+  'ui-clink': P(1, [ring(2349, 0.06, 0.35, 0, 'triangle'), ring(3136, 0.05, 0.2, 0.012, 'square'), noise(7000, 0.015, { gain: 0.15, hp: { freq: 5000 } })], 0.35, 'ui'),
   'ui-open': P(2, [sweep(800, 4000, 0.12, { gain: 0.3, a: 0.02 }), ring(1175, 0.1, 0.15, 0.04, 'triangle')], 0.4, 'ui'),
   'ui-close': P(2, [sweep(4000, 700, 0.12, { gain: 0.3, a: 0.01 })], 0.4, 'ui'),
   'ui-sell': P(2, [ring(1975, 0.08, 0.3, 0, 'square'), ring(1480, 0.15, 0.3, 0.06, 'square')], 0.35, 'ui'),

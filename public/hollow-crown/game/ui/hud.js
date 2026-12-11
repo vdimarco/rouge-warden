@@ -7,7 +7,7 @@
 // engine/input touch controls (to draw the aim preview and the cancel zone on phones).
 // Over-unit HP bars, damage numbers and ground markers are world UI (GI's view), not drawn here.
 import { hudLayout, HEAD, SLIM, SLOT, toUiRect } from './hud-layout.js';
-import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O } from './widgets.js';
+import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O, cdScale, cdNumber, lock } from './widgets.js';
 import { drawMinimap } from './minimap.js';
 import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
 
@@ -16,7 +16,9 @@ const KEYS = ['Q', 'W', 'E', 'R'];
 const BAR_O = { id: null, text: undefined };
 const PANEL_O = { style: 'plain', strip: true, id: null, focus: false };
 const TXT_O = { align: undefined, color: 0, id: null };
-const SLOT_O = { id: null, key: null, cd: 0, cdMax: 0, ready: true, charges: 0, size: 0, disabled: false, focus: false };
+const SLOT_O = { id: null, key: null, cd: 0, cdMax: 0, ready: true, charges: 0, size: 0, disabled: false, focus: false, cdScale: 1, locked: false, flash: false };
+// Digit scale of the cooldown seconds for this frame's layout (P3C: at least 18 css px tall).
+let CDS = 1;
 const panel = (ui, r, style, id, strip = true, focus = false) => {
   PANEL_O.style = style; PANEL_O.id = id; PANEL_O.strip = strip; PANEL_O.focus = focus;
   ui.panel(r.x, r.y, r.w, r.h, PANEL_O);
@@ -111,6 +113,7 @@ function abilityRow(ui, x, y, p, out) {
     const sx = x + i * (SLOT + 4), key = a.key || KEYS[i], id = idOf('hud:ability:', key);
     SLOT_O.id = id; SLOT_O.key = key; SLOT_O.cd = a.cd; SLOT_O.cdMax = a.cdMax; SLOT_O.ready = a.rank > 0 && a.ready !== false;
     SLOT_O.charges = 0; SLOT_O.size = 0; SLOT_O.disabled = false;
+    SLOT_O.cdScale = CDS; SLOT_O.locked = !(a.rank > 0); SLOT_O.flash = !!a.flash;
     if (slot(ui, sx, y, a.id, SLOT_O)) out.ability = key;
     pips(ui, sx, y + SLOT + 1, SLOT, a.rank, a.maxRank || 3);
     if (a.mana) { const t = nstr(a.mana); ui.fonts.num.draw(ui.batch, t, sx + ((SLOT - ui.fonts.num.measure(t).w) >> 1), y + SLOT + 4, 0x4a8affff, NO_O); }
@@ -162,6 +165,7 @@ function itemsPanel(ui, r, m, out) {
     const it = items[i], sx = r.x + 4 + (i % 3) * (SLOT + 2), sy = r.y + 6 + Math.floor(i / 3) * (SLOT + 2);
     SLOT_O.id = idOf('hud:item:', i + 1); SLOT_O.key = null; SLOT_O.cd = it ? it.cd : 0; SLOT_O.cdMax = it ? it.cdMax : 0;
     SLOT_O.ready = true; SLOT_O.charges = it ? it.charges : 0; SLOT_O.size = 0; SLOT_O.disabled = false;
+    SLOT_O.cdScale = CDS; SLOT_O.locked = false; SLOT_O.flash = false;
     if (slot(ui, sx, sy, it ? it.id : null, SLOT_O)) out.item = i + 1;
   }
   coin(ui, r.x + 6, r.y + 49);
@@ -196,7 +200,7 @@ function heroStrip(ui, r, m, out) {
 // cancel zone and the stick while held. tl: css layout; tc: engine/input touch controls (optional).
 // UI rect of a css control, kept on the control (layouts are cached, so this runs once).
 const ur = (L, c) => (c.ui && c.uiL === L ? c.ui : (c.uiL = L, c.ui = toUiRect(L, c)));
-const CDT_O = { seconds: 0, color: 0, alpha: 1, id: null };
+const CDT_O = { color: 0, alpha: 1, id: null };
 const MARK = { holdFast: 'G', shop: 'B', pause: 'II' };
 export function drawTouchControls(ui, L, tl, m, tc) {
   const p = (m && m.player) || {};
@@ -210,7 +214,12 @@ export function drawTouchControls(ui, L, tl, m, tc) {
     const cooling = a.cdMax > 0 && a.cd > 0;
     if (a.id) icon(ui, a.id, ix, iy, 16, idOf(idOf('touch:', ab.slot), ':icon'), !cooling && (a.rank === 0 || a.ready === false));
     else label(ui, ab.slot, r.x + (r.w >> 1), iy + 4, N.text, null, 'center');
-    if (cooling) { CDT_O.seconds = a.cd; CDT_O.color = N.deep; ui.cooldown(ix, iy, 16, 16, a.cd / a.cdMax, CDT_O); }
+    if (cooling) {
+      CDT_O.color = N.deep; CDT_O.id = idOf(idOf('touch:', ab.slot), ':cd');
+      ui.cooldown(ix, iy, 16, 16, a.cd / a.cdMax, CDT_O);
+      cdNumber(ui, ix, iy, 16, 16, a.cd, CDS, idOf(idOf('touch:', ab.slot), ':cdnum'));
+    } else if (a.id && !(a.rank > 0)) lock(ui, ix + 10, iy + 9);
+    if (a.flash) { box(ui, r.x, r.y, r.w, r.h, N.enemy); box(ui, r.x + 1, r.y + 1, r.w - 2, r.h - 2, N.enemy); }
     pips(ui, r.x + 2, iy + 17, r.w - 4, a.rank || 0, a.maxRank || 3);
   }
   const at = ur(L, tl.attack);
@@ -231,7 +240,7 @@ export function drawTouchControls(ui, L, tl, m, tc) {
     if (v) {
       const ix = r.x + ((r.w - 16) >> 1), iy = r.y + ((r.h - 16) >> 1);
       icon(ui, v.id, ix, iy, 16, idOf(idOf('touch:', it.id), ':icon'));
-      if (v.cdMax > 0 && v.cd > 0) { CDT_O.seconds = v.cd; CDT_O.color = N.deep; ui.cooldown(ix, iy, 16, 16, v.cd / v.cdMax, CDT_O); }
+      if (v.cdMax > 0 && v.cd > 0) { CDT_O.color = N.deep; CDT_O.id = null; ui.cooldown(ix, iy, 16, 16, v.cd / v.cdMax, CDT_O); cdNumber(ui, ix, iy, 16, 16, v.cd, CDS, null); }
     }
   }
   for (let k = 0; k < tl.buttons.length; k++) {
@@ -262,6 +271,23 @@ export function drawTouchControls(ui, L, tl, m, tc) {
 }
 const NONE = {}, KNOB_O = { state: 'hot', id: 'touch:knob' };
 
+// The refused-cast line (P3C, M-REFUSED): m.refused = { text, slot, left } -> a short line in an ink
+// box above the hero panel (desktop) or the hero strip (touch), centred on the panel.
+const REF_O = { color: 0xffd27aff, id: 'hud:refused', align: 'center', outline: 0x0b0e24ff };
+let refSrc = '', refUp = '';
+function refusedLine(ui, r, m, L) {
+  const rf = m.refused;
+  if (!rf || !rf.text || !(rf.left > 0)) return;
+  if (rf.text !== refSrc) { refSrc = rf.text; refUp = up(rf.text); }
+  const t = refUp, f = ui.fonts.word, w = f.measure(t).w + 8, h = f.h + 6;
+  const cx = r.x + (r.w >> 1);
+  let y = r.y - h - 3;
+  if (L && y < L.safe.y + 2) y = r.y + r.h + 3; // a strip at the top: the line goes under it
+  ui.rect(cx - (w >> 1), y, w, h, N.ink);
+  ui.rect(cx - (w >> 1) + 1, y + 1, w - 2, h - 2, N.deep);
+  ui.label(t, cx, y + 3, REF_O);
+}
+
 const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null };
 const LAY_O = { touch: undefined, allies: 4, enemies: 5 };
 // -> the same result object every frame (read it before the next drawHud).
@@ -272,6 +298,7 @@ export function drawHud(ui, L, m, io = NONE) {
   LAY_O.touch = m.touch; LAY_O.allies = Math.max(4, m.allies ? m.allies.length : 0); LAY_O.enemies = Math.max(5, m.enemies ? m.enemies.length : 0);
   const H = hudLayout(L, LAY_O);
   const r = H.ui;
+  CDS = cdScale(L.cssPerUi, ui.fonts.num.h);
   scorePanel(ui, r.score, m);
   heads(ui, r.allies, m.allies, false, 'hud:ally:', H.slim);
   heads(ui, r.enemies, m.enemies, true, 'hud:enemy:', H.slim);
@@ -284,6 +311,7 @@ export function drawHud(ui, L, m, io = NONE) {
     heroPanel(ui, r.hero, m, out);
     itemsPanel(ui, r.items, m, out);
   }
+  refusedLine(ui, r.hero, m, L);
   out.rects = r;
   out.touch = H.touch;
   out.tl = H.tl;

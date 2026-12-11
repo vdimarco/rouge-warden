@@ -53,6 +53,11 @@ export const ANIM_SOUNDS = {
   footPairA: 'step-heavy', footPairB: 'step-heavy', footFront: 'step-heavy', footHind: 'step-heavy',
 };
 
+// HUD sounds by meaning (bus ui, played with createGameAudio().ui(id)). P3C: a refused cast plays
+// 'ui-clink' when hud-model refuse() shows its line (so it shares the 0.6 s rate limit). The sim's
+// castFailed is not in SIM_SOUNDS: bots get refused too, and only the player's refusals make a sound.
+export const UI_SOUNDS = { refused: 'ui-clink', error: 'ui-error', confirm: 'ui-confirm' };
+
 export const FOOTSTEPS = new Set(['footL', 'footR', 'footFL', 'footFR', 'footHL', 'footHR', 'footPairA', 'footPairB', 'footFront', 'footHind']);
 
 // Sound id for one event, or null. type 'anim' reads ANIM_SOUNDS by e.name; any other type reads

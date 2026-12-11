@@ -3,6 +3,10 @@
 // update reads the rules read-outs at most every READ_EVERY ticks (rules.state() and heroInfo build
 // new objects), and the cheap fields (time, bars, cooldowns, camera view) every call.
 // o: { view: { x, z, w, h } (camera ground rect), touch, shopOpen, mood, moodLength, nextMoodIn, cycle }.
+// P3C (M-REFUSED): refuse(slot, reason) puts a short line on the HUD (m.refused) that says why a cast
+// was refused, and flashes the slot. It is rate-limited to one line every REFUSE_GAP s of match time
+// and returns true when a line is shown (the caller plays the 'clink' sound then).
+// P3C (M-GOLDSTAT): result rows show the gold earned in the match (match.goldEarned), not gold in hand.
 import { rankAt, cooldownLeft, canCast, MASK } from '../../engine/sim/index.js';
 import { HEROES } from '../content/heroes.js';
 import { ITEM_IDS, ITEMS } from '../content/items.js';
@@ -13,6 +17,22 @@ const KEYS = ['Q', 'W', 'E', 'R'];
 const READ_EVERY = 6;
 const TPS = 30;
 const FACTIONS = ['emberhold', 'veilwood'];
+export const REFUSE_GAP = 0.6; // s between two refused lines
+export const REFUSE_SHOW = 1.4; // s a refused line stays
+export const FLASH_SHOW = 0.35; // s a refused slot flashes
+// canCast reasons (engine/sim/ability.js) -> the HUD line. cooldown takes the seconds left.
+export function refuseText(reason, seconds = 0) {
+  switch (reason) {
+    case 'cooldown': return 'Recharging ' + Math.max(1, Math.ceil(seconds - 1e-6)) + 's';
+    case 'rank': return 'Learn it first';
+    case 'mana': return 'Not enough mana';
+    case 'disabled': return 'Stunned or silenced';
+    case 'dead': return 'You are down';
+    case 'passive': return 'Always on';
+    case 'none': return 'No ability there';
+    default: return typeof reason === 'string' && reason ? reason : 'Cannot cast now';
+  }
+}
 const first = (v) => (Array.isArray(v) ? v[0] : v || 0);
 const atRank = (v, r) => (Array.isArray(v) ? v[Math.max(0, Math.min(v.length - 1, r - 1))] : v || 0);
 
@@ -22,7 +42,7 @@ export function createHudModel(match, mirror) {
   const pid = match.player.id, team = match.player.team, hero = match.player.heroId;
   const H = HEROES[hero];
   let lastRead = -1e9, state = null, infos = new Map();
-  const abilities = KEYS.map((k) => ({ id: H.slots[k], key: k, rank: 0, maxRank: 0, cd: 0, cdMax: 0, mana: 0, ready: false, canLevel: false }));
+  const abilities = KEYS.map((k) => ({ id: H.slots[k], key: k, flash: false, rank: 0, maxRank: 0, cd: 0, cdMax: 0, mana: 0, ready: false, canLevel: false }));
   const player = { id: pid, hero, team, level: 1, xp: 0, xpNext: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 1, gold: 0, alive: true, respawnIn: 0, abilities, items: [], trait: H.trait, kills: 0, deaths: 0, assists: 0, lastHits: 0 };
   const m = {
     time: 0, cycle: 0, mood: 'dawn', nextMoodIn: 0, moodLength: 30, score: [0, 0], faction: FACTIONS[team], touch: false,
@@ -30,7 +50,11 @@ export function createHudModel(match, mirror) {
     minimap: { units: [], structures: [], pings: [], boss: { x: 0, z: 0, alive: false, respawnIn: 0 }, view: { x: 0, z: 0, w: 1, h: 1 } },
     shop: { open: false, near: false, items: ITEM_IDS.filter((id) => ITEMS[id]) },
     scoreboard: null,
+    // The refused-cast line: { text, slot, reason, left (s still shown), flash (s of slot flash) } or null.
+    refused: null,
   };
+  const refused = { text: '', slot: null, reason: '', left: 0, flash: 0, at: -1e9 };
+  let refusals = 0, lastUpdate = -1;
   const others = match.heroes.filter((h) => h.id !== pid);
 
   function card(rec, info) {
@@ -63,7 +87,31 @@ export function createHudModel(match, mirror) {
     }
   }
 
+  const now = () => ctx.tick / TPS;
+  // A refused cast (canCast reason, or the sim's castFailed reason). -> true when the line is shown.
+  function refuse(slot, reason) {
+    const t = now();
+    if (t - refused.at < REFUSE_GAP - 1e-6) return false;
+    const s = typeof slot === 'number' ? slot : KEYS.indexOf(slot);
+    const sec = s >= 0 && s < 4 && reason === 'cooldown' ? cooldownLeft(ctx, pid, s) / TPS : 0;
+    refused.text = refuseText(reason, sec); refused.slot = s >= 0 ? KEYS[s] : null; refused.reason = reason;
+    refused.left = REFUSE_SHOW; refused.flash = FLASH_SHOW; refused.at = t;
+    m.refused = refused;
+    for (let k = 0; k < 4; k++) abilities[k].flash = k === s;
+    refusals++;
+    return true;
+  }
+  function ageRefused() {
+    if (!m.refused) return;
+    const t = now();
+    refused.left = REFUSE_SHOW - (t - refused.at);
+    refused.flash = FLASH_SHOW - (t - refused.at);
+    if (refused.flash <= 0) for (let k = 0; k < 4; k++) abilities[k].flash = false;
+    if (refused.left <= 0) m.refused = null;
+  }
+
   function update(o = {}) {
+    if (ctx.tick !== lastUpdate) { lastUpdate = ctx.tick; ageRefused(); }
     if (ctx.tick - lastRead >= READ_EVERY || !state) { read(); lastRead = ctx.tick; }
     const t = rules.time();
     m.time = t; m.cycle = o.cycle ?? t % 300; m.mood = o.mood || m.mood;
@@ -99,7 +147,7 @@ export function createHudModel(match, mirror) {
     read();
     return state.heroes.filter(Boolean).map((h) => ({
       hero: h.hero, team: h.team, kills: h.kills, deaths: h.deaths, assists: h.assists, lastHits: h.lastHits,
-      id: h.id, gold: Math.floor(m.goldEarned ? m.goldEarned(h.id) : h.gold), goldHeld: Math.floor(h.gold), heroDamage: Math.round(h.dmgHeroes), buildingDamage: Math.round(h.dmgBuildings), healing: Math.round(h.healing), self: h.id === pid,
+      id: h.id, gold: Math.floor(typeof match.goldEarned === 'function' ? match.goldEarned(h.id) : h.gold), goldHeld: Math.floor(h.gold), heroDamage: Math.round(h.dmgHeroes), buildingDamage: Math.round(h.dmgBuildings), healing: Math.round(h.healing), self: h.id === pid,
     }));
   }
   // MVP: the most kills + assists, then hero damage, of the winning side. mvpId gives the unit id, so
@@ -110,5 +158,5 @@ export function createHudModel(match, mirror) {
     return r.length ? r[0].id : pid;
   }
   function mvp(winner) { const id = mvpId(winner); const h = state.heroes.find((x) => x && x.id === id); return h ? h.hero : hero; }
-  return { m, update, rows, mvp, mvpId, get state() { return state; }, MASK };
+  return { m, update, rows, mvp, mvpId, refuse, get refusals() { return refusals; }, get state() { return state; }, MASK };
 }

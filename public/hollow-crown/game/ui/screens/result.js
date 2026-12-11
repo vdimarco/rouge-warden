@@ -3,7 +3,8 @@
 // gold, damage to heroes, damage to buildings, healing; the match time and the MVP. Buttons: Play
 // again (same hero), Change hero, Title.
 // s.params = { won, side, hero, difficulty, size, time, mvp, rows: [{ hero, team, kills, deaths,
-//   assists, lastHits, gold, heroDamage, buildingDamage, healing, self }] }.
+//   assists, lastHits, gold, heroDamage, buildingDamage, healing, self, mvp? }] }.
+// GOLD is the gold earned in the match (P3C, M-GOLDSTAT: hud-model rows take match.goldEarned).
 // Actions: { start: { side, hero, difficulty, size } }, { go: 'pick', params }, { go: 'title' }.
 import { text, icon, box, fit } from '../widgets.js';
 import { clock, FACTIONS, FACTION_OF_TEAM, styleOf } from '../text.js';
@@ -49,8 +50,10 @@ export const screen = {
       icon(ui, 'head:' + r.hero, tx + 6, ry + Math.floor((rowH - 8) / 2), 8, 'result:head:' + i);
       ui.rect(tx + 6 + 9, ry + Math.floor((rowH - 8) / 2), 2, 8, FACTIONS[FACTION_OF_TEAM[r.team | 0]].color);
       let x = tx + 6 + headW + 6;
-      for (const c of cols) { const t = c[1](r); nf.draw(ui.batch, t, x + c[2] - 2 - nf.measure(t).w, ry + Math.floor((rowH - 5) / 2), r.hero === p.mvp ? 0xffd27aff : 0xfff1c9ff, {}); x += c[2]; }
-      if (r.hero === p.mvp && x + 14 < tx + tw) text(ui, 'MVP', tx + tw - 5, ry + Math.floor((rowH - 7) / 2), { align: 'right', color: 'gold', id: 'result:mvp' });
+      // MVP by unit id when the rows carry it (two copies of one hero in a mirror pick), else by hero.
+      const mvp = r.mvp !== undefined ? !!r.mvp : r.hero === p.mvp;
+      for (const c of cols) { const t = c[1](r); nf.draw(ui.batch, t, x + c[2] - 2 - nf.measure(t).w, ry + Math.floor((rowH - 5) / 2), mvp ? 0xffd27aff : 0xfff1c9ff, {}); x += c[2]; }
+      if (mvp && x + 14 < tx + tw) text(ui, 'MVP', tx + tw - 5, ry + Math.floor((rowH - 7) / 2), { align: 'right', color: 'gold', id: 'result:mvp' });
       ry += rowH;
     });
     y += th + 4;

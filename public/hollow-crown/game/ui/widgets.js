@@ -108,9 +108,33 @@ export function disc(ui, x, y, d, c) {
 }
 
 // Ability or item slot: 1 px frame, 16 px icon, opaque cooldown shade with seconds, rank pips and
-// key letter. o: { id, key, cd, cdMax, rank, maxRank, mana, ready, empty, charges, focus, size }
-// (callers reuse o). -> true when clicked (the slot is a button).
-const BTN_O = { disabled: false }, CD_O = { seconds: 0, color: 0, alpha: 1, id: null };
+// key letter. o: { id, key, cd, cdMax, rank, maxRank, mana, ready, empty, charges, focus, size,
+// cdScale, locked, flash } (callers reuse o). -> true when clicked (the slot is a button).
+// P3C (M-REFUSED): the seconds are drawn at cdScale (the HUD picks it so the digits are at least
+// 18 css px tall), centred over the radial sweep; locked (rank 0) draws a padlock; flash draws a red
+// frame (a refused cast).
+const BTN_O = { disabled: false }, CD_O = { color: 0, alpha: 1, id: null };
+export const CD_MIN_CSS = 18;
+// Digit scale for the cooldown seconds: the 3x5 digits at least CD_MIN_CSS css px tall, at most 2
+// digits wide inside a 16 px icon. cssPerUi: layout.cssPerUi.
+export function cdScale(cssPerUi, numH = 5) {
+  return Math.max(1, Math.min(2, Math.ceil(CD_MIN_CSS / (numH * (cssPerUi || 1)) - 1e-9)));
+}
+const CDN_O = { font: 'num', scale: 1, outline: 0x0b0e24ff, color: 0xfff1c9ff, align: 'center', id: null };
+// Whole seconds centred over a w x h box (the sweep).
+export function cdNumber(ui, x, y, w, h, seconds, scale, id) {
+  const t = nstr(Math.ceil(seconds - 1e-6));
+  const fh = ui.fonts.num.h;
+  CDN_O.scale = scale; CDN_O.id = id || null;
+  ui.label(t, x + (w >> 1), y + ((h - fh * scale) >> 1), CDN_O);
+}
+// A small padlock (7 x 8) at x, y: unlearned (rank 0).
+export function lock(ui, x, y) {
+  ui.rect(x, y + 3, 7, 5, N.ink);
+  ui.rect(x + 1, y, 5, 1, N.ink); ui.rect(x + 1, y + 1, 1, 2, N.ink); ui.rect(x + 5, y + 1, 1, 2, N.ink);
+  ui.rect(x + 2, y + 1, 3, 1, N.tan);
+  ui.rect(x + 1, y + 4, 5, 3, N.tan); ui.rect(x + 3, y + 5, 1, 1, N.ink);
+}
 export function slot(ui, x, y, iconId, o) {
   const s = o.size || 18;
   BTN_O.disabled = !!o.disabled;
@@ -120,8 +144,14 @@ export function slot(ui, x, y, iconId, o) {
   const cooling = o.cdMax > 0 && o.cd > 0;
   if (iconId) icon(ui, iconId, ix, iy, 16, o.id ? idOf(o.id, ':icon') : undefined, !cooling && o.ready === false); // dimmed: no mana, silenced or unlearned
   else ui.rect(x + 1, y + 1, s - 2, s - 2, N.deep);
-  if (cooling) { CD_O.seconds = o.cd; CD_O.color = N.deep; CD_O.id = o.id ? idOf(o.id, ':cd') : null; ui.cooldown(ix, iy, 16, 16, o.cd / o.cdMax, CD_O); }
-  if (ui.focus === o.id || o.focus) box(ui, x, y, s, s, N.gold);
+  if (cooling) {
+    CD_O.color = N.deep; CD_O.id = o.id ? idOf(o.id, ':cd') : null;
+    ui.cooldown(ix, iy, 16, 16, o.cd / o.cdMax, CD_O);
+    cdNumber(ui, ix, iy, 16, 16, o.cd, o.cdScale || 1, o.id ? idOf(o.id, ':cdnum') : null);
+  }
+  if (o.locked && !cooling) lock(ui, x + s - 8, y + s - 9);
+  if (o.flash) { box(ui, x, y, s, s, N.enemy); box(ui, x + 1, y + 1, s - 2, s - 2, N.enemy); }
+  else if (ui.focus === o.id || o.focus) box(ui, x, y, s, s, N.gold);
   else if (o.id && ui.hot === o.id) box(ui, x, y, s, s, N.tan);
   if (o.key) {
     const t = o.key;
