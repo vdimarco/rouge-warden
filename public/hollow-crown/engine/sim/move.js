@@ -240,7 +240,9 @@ function slideContacts(ctx, i, m, out) {
     // a new side when none is kept, or when the wanted direction is clearly on the other side;
     // near head-on (|cr| small) the kept side holds, so the unit does not dither
     if (M.side[i] === 0 || ctx.tick > M.sideT[i] || (!forced && (cr > SIDE_CLEAR || cr < -SIDE_CLEAR))) {
-      M.side[i] = cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
+      const geo = cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
+      // a side that a wall closes (a gate in a narrow lane): take the other one
+      M.side[i] = !sideOpen(ctx, i, j, d, geo) && sideOpen(ctx, i, j, d, -geo) ? -geo : geo;
     }
     const sd = M.side[i];
     // n turned by the half angle toward the side
@@ -249,6 +251,22 @@ function slideContacts(ctx, i, m, out) {
   }
   S[S_VX] = vx; S[S_VZ] = vz;
   return hit;
+}
+
+// Is the way round body j on side sd open? Two points 1 and 2 tiles along the tangent from unit i,
+// put back on the circle the unit walks round (at distance d, at least touching), must be clear
+// of walls for the unit's radius.
+function sideOpen(ctx, i, j, d, sd) {
+  const f = ctx.world.f, xz = ctx.xz;
+  const cx = f.x[j], cz = f.z[j], x = f.x[i], z = f.z[i];
+  const rr = Math.max(d, f.radius[i] + f.radius[j] + CONTACT);
+  const nx = (cx - x) / d, nz = (cz - z) / d, tx = -nz * sd, tz = nx * sd;
+  for (let k = 1; k <= 2; k++) {
+    const qx = x + tx * k - cx, qz = z + tz * k - cz, ql = Math.sqrt(qx * qx + qz * qz);
+    xz[0] = cx + qx / ql * rr; xz[1] = cz + qz / ql * rr;
+    if (ctx.blockedI(i)) return false;
+  }
+  return true;
 }
 
 // Pathed chase. Returns 1 when the unit should walk to a waypoint, written into ctx.move.s[S_CX],
@@ -412,15 +430,26 @@ function moveBy(ctx, i) {
   const nx = ox + xz[0], nz = oz + xz[1];
   xz[0] = nx; xz[1] = nz;
   if (!ctx.blockedI(i)) { f.x[i] = nx; f.z[i] = nz; return true; }
-  // a unit that stands in a wall (spawned there, or put there) walks out freely (P3D)
+  // a unit that stands in a wall (spawned there, or put there) may walk out, but not deeper in (P3D)
   xz[0] = ox; xz[1] = oz;
-  if (ctx.blockedI(i)) { f.x[i] = nx; f.z[i] = nz; return true; }
+  if (ctx.blockedI(i) && !deeper(ctx, ox, oz, nx, nz)) { f.x[i] = nx; f.z[i] = nz; return true; }
   // slide along the wall: try each axis alone
   xz[0] = nx; xz[1] = oz;
   if (!ctx.blockedI(i)) { f.x[i] = nx; return false; }
   xz[0] = ox; xz[1] = nz;
   if (!ctx.blockedI(i)) { f.z[i] = nz; return false; }
   return false;
+}
+
+// Is cell (bx, bz) closer to a wall than cell (ax, az)? Reads the grid's clearance layer.
+function deeper(ctx, ax, az, bx, bz) {
+  const nav = ctx.nav;
+  if (!nav || nav.clearance === undefined) return false;
+  const s = nav.navCell, w = nav.w, h = nav.h;
+  const acx = Math.floor(ax / s), acz = Math.floor(az / s), bcx = Math.floor(bx / s), bcz = Math.floor(bz / s);
+  if (bcx < 0 || bcz < 0 || bcx >= w || bcz >= h) return true;
+  if (acx < 0 || acz < 0 || acx >= w || acz >= h) return false;
+  return nav.clearance[bcz * w + bcx] < nav.clearance[acz * w + acx];
 }
 
 function scripted(ctx, i) {
