@@ -16,8 +16,9 @@
 //          neighbours); off with debug hiddenHeroes false.
 //  phone   390x844 (portrait) and 844x390: the player's hero is at least 14 css px tall (and is drawn larger
 //          than without the phone boost).
-//  night   Live match at night: near-black share (luma < 40, map pixels only: void excluded) under 50% in
-//          every frame of a 4-frame walk, and the mean luma at night at least 5 under dusk (P3E order kept).
+//  night   Live match (bots, seed 3, 30 s) at the 5 spots of dusk.e2e: near-black share (luma < 40, map pixels
+//          only: void excluded) under 50% in every night frame, and the mean luma at night at least 5 under
+//          dusk (P3E order kept).
 //  band    (2 checks; the second: ground lit by unit and spell lights away from lamps takes no lime or the
 //          flat teal #3d818c in under 10% of its pixels.) Pool fringes: on ground round warm lamp pools (dusk, match-lane-dusk) no lime-green (#86b641,
 //          #9cca43, #d4e17d) ring: lime share of the fringe pixels under 10%.
@@ -124,7 +125,8 @@ function barChecks(g) {
   for (const b of bs) {
     const cx = (b.x0 + b.x1) / 2;
     if (bs.some((o) => o !== b && hit(o, b, 2))) continue;
-    const cand = bx.filter((u) => u.x0 <= cx && u.x1 >= cx && u.y0 >= b.y1 - 8 && u.y0 <= b.y1 + 10);
+    // the renderer puts a bar 2 to 4 px over its unit's head; a box 7 px or more under the bar is another unit
+    const cand = bx.filter((u) => u.x0 <= cx && u.x1 >= cx && u.y0 >= b.y1 - 8 && u.y0 <= b.y1 + 6);
     if (cand.length !== 1) continue;
     const u = cand[0];
     if (all.some((o) => o !== u && hit(o, b, 1))) continue;
@@ -282,7 +284,7 @@ if (on('bars') || on('hidden')) {
         hc.debug({ hud: false });
         // play on until the player's hero casts in sight of other units
         let cast = false;
-        for (let k = 0; k < 120 && !cast; k++) {
+        for (let k = 0; k < 300 && !cast; k++) {
           hc.step(15);
           const ev = hc.commands().slice(-5);
           const st = hc.state();
@@ -397,22 +399,28 @@ if (on('phone')) {
 // ---------- night ----------
 if (on('night')) {
   const page = await open(1280, 720);
-  await check('live match at night: near-black under 50% of the map pixels; night mean at least 5 under dusk', async () => {
+  await check('live match at night: near-black under 50% of the map pixels at 5 spots; night mean at least 5 under dusk', async () => {
     const r = await page.evaluate(async () => {
       const hc = window.__hc;
-      await hc.start({ hero: 'sela', seed: 3, bot: true });
+      await hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3 });
+      hc.step(900); hc.command({ type: 'center', on: false });
       hc.debug({ hud: false });
       const out = [];
-      for (const [t, mood] of [[300, 'night'], [600, 'night'], [600, 'dusk'], [600, 'night'], [600, 'dusk'], [300, 'night']]) {
-        hc.step(t); hc.setMood(mood); hc.step(8);
-        const f = hc.readLowRes(), nr = hc.readPass('normal'), d = f.data, n = nr.data;
-        let nb = 0, sum = 0, cnt = 0;
-        for (let i = 0; i < f.w * f.h; i++) {
-          if (n[i * 4 + 3] === 0) continue;
-          const L = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-          sum += L; cnt++; if (L < 40) nb++;
+      // the spots of dusk.e2e (P3E): lane, Crownscar middle, river, base, crossing
+      const SPOTS = [[64, 64], [40, 88], [52, 76], [30, 98], [64, 66]];
+      for (const mood of ['dusk', 'night']) {
+        hc.setMood(mood); hc.step(150);
+        for (const [x, z] of SPOTS) {
+          hc.camera(x, z); hc.step(1); hc.render();
+          const f = hc.readLowRes(), nr = hc.readPass('normal'), d = f.data, n = nr.data;
+          let nb = 0, sum = 0, cnt = 0;
+          for (let i = 0; i < f.w * f.h; i++) {
+            if (n[i * 4 + 3] === 0) continue;
+            const L = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+            sum += L; cnt++; if (L < 40) nb++;
+          }
+          out.push({ mood, spot: x + ',' + z, nearBlack: +(100 * nb / Math.max(1, cnt)).toFixed(1), mean: +(sum / Math.max(1, cnt)).toFixed(1) });
         }
-        out.push({ mood, time: Math.round(hc.state().time), nearBlack: +(100 * nb / Math.max(1, cnt)).toFixed(1), mean: +(sum / Math.max(1, cnt)).toFixed(1) });
       }
       return out;
     });

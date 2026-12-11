@@ -51,10 +51,10 @@ export const SEL_OUT = 0.62;
 // OKLab with SHARE_LIFT added to its L (a lit side reads better than a darker one) and SHARE_AB weight on a
 // and b (keep the hue), within SHARE_MAX; below SHARE_FLOOR L (ink) never.
 // R4 P4A (carry-over): night toe lift in the composite (see the pick).
-export const NIGHT_TOE = 1.0, NIGHT_TOE_TOP = 0.35;
-// R4 P4A (carry-over): cool lights on the ground: light ramp over LIGHT_EDGE1 of the lit value, none under
-// LIGHT_EDGE0, an ordered dither between (see the pick).
-export const LIGHT_EDGE0 = 0.1, LIGHT_EDGE1 = 0.4;
+export const NIGHT_TOE = 0.8, NIGHT_SHOULDER = 0.3;
+// R4 P4A (carry-over): cool lights on the ground at dusk and day: the light over LIGHT_EDGE1 of the lit value
+// (its ramp over LIGHT_FORCE), none under LIGHT_EDGE0, a hashed dither between (see the pick).
+export const LIGHT_EDGE0 = 0.1, LIGHT_EDGE1 = 0.4, LIGHT_FORCE = 0.5;
 export const SHARE_LIFT = 0.04, SHARE_AB = 1.5, SHARE_MAX = 0.16, SHARE_FLOOR = 0.3;
 
 const PICK_GLSL = `
@@ -108,9 +108,9 @@ const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08;
 // the two ramp colors differ most in hue, so the Bayer cells read as a dot grid on a dark block. Dusk ground
 // dithers with a hash, not the Bayer cell (see the pick below).
 const float DITHER_DARK = 0.2;
-// R4 P4A night lift: gain 1 + NIGHT_TOE at black, back to 1 at luma NIGHT_TOE_TOP.
-const float LIGHT_EDGE0 = ${LIGHT_EDGE0.toFixed(3)}, LIGHT_EDGE1 = ${LIGHT_EDGE1.toFixed(3)};
-const float NIGHT_TOE = ${NIGHT_TOE.toFixed(3)}, NIGHT_TOE_TOP = ${NIGHT_TOE_TOP.toFixed(3)};
+// R4 P4A night lift: dark steps x (1 + NIGHT_TOE), lit steps x (1 - NIGHT_SHOULDER) (see the pick).
+const float LIGHT_EDGE0 = ${LIGHT_EDGE0.toFixed(3)}, LIGHT_EDGE1 = ${LIGHT_EDGE1.toFixed(3)}, LIGHT_FORCE = ${LIGHT_FORCE.toFixed(3)};
+const float NIGHT_TOE = ${NIGHT_TOE.toFixed(3)}, NIGHT_SHOULDER = ${NIGHT_SHOULDER.toFixed(3)};
 const float GLOW_LAND = ${GLOW_LAND.toFixed(3)}, GLOW_FLOOR = ${GLOW_FLOOR.toFixed(3)};
 const int PC = ${POOL_CELL};          // pool map cell (poolmap.js)
 const int HOME_TILE = ${HOME_TILE};
@@ -351,15 +351,18 @@ void main() {
     // the light pass had not lifted the pixel, or a lime disc where a violet light lifted dark ground up the
     // ground's own green ramp. Now the light pass decides: where the light gives over LIGHT_EDGE1 of the lit
     // value (light pass alpha) the pixel takes the light's ramp; under LIGHT_EDGE0 it shows the ground
-    // without the light; between, a world-anchored ordered dither (Bayer 4x4) blends the two, so the disc
-    // edge is a short dithered falloff, not a band. Warm lamp pools keep their stepped rings (P3E); water
-    // keeps its ramp.
-    if (!bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
+    // without the light; between, a world-anchored dither blends the two, so the disc
+    // edge is a short dithered falloff, not a band. The light's ramp is forced only over LIGHT_FORCE. Warm lamp
+    // pools keep their stepped rings (P3E); water keeps its ramp. Off at night: the navy ground has no lime
+    // step, and the teal rings keep their steps.
+    if (uTime.w < 0.5 && !bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
       float sh = 1.0 - texelFetch(uLitTex, p, 0).a;
-      if (b >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
+      // A world-anchored hash, not the Bayer cell: Bayer cells on dark dusk ground read as a dot grid (P3E).
+      float hb = fract(sin(dot(vec2(A), vec2(12.9898, 78.233))) * 43758.5453);
+      if (hb >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
         c *= 1.0 - sh;
         if (lit) { ramp = homeRamp(alb, place); lit = false; edgeLit = false; }
-      } else if (!lit && lrW < 255) { ramp = lrW; lit = true; }
+      } else if (!lit && lrW < 255 && sh > LIGHT_FORCE) { ramp = lrW; lit = true; }
     }
     // Dither only in gradients (a neighbour's lit color differs), never on units, rims, outlines or
     // at the edge of a surface: flat areas and small parts stay one color.
@@ -371,13 +374,29 @@ void main() {
         if (max(dl.r, max(dl.g, dl.b)) > 1.5 / 255.0) grad = true;
       }
     }
-    // R4 P4A (carry-over, night lift): at night the dark toe of the world is raised before the pick, so
-    // ground, trees and water keep readable steps and no frame is mostly near-black. A gain, not a floor:
-    // fog of war and shadows stay darker than seen ground, and pools stay the brightest. Units, outlines
-    // and light-ramp pixels keep their values. uTime.w is the mood's night weight (index.js fillFrame).
-    if (uTime.w > 0.0 && !bg && !unit && !lit && !fx && outline == 0) {
-      float lt = luma(c);
-      c *= 1.0 + NIGHT_TOE * uTime.w * (1.0 - smoothstep(0.0, NIGHT_TOE_TOP, lt));
+    // R4 P4A (carry-over, night lift): at night the dark steps of the world (luma about 0.09 to 0.16, the
+    // navy ground that filled most of the frame) are raised by up to 1 + NIGHT_TOE before the pick, and the
+    // lit steps over about 0.3 are lowered by up to NIGHT_SHOULDER, so the frame is no longer mostly
+    // near-black and its mean stays where it was (dusk stays lighter than night). Ink, unexplored fog
+    // (under 0.07), pool cells and pixels a point light reaches (light pass alpha) keep their values, so
+    // pools stay the brightest and fog stays dark. Units, outlines and light-ramp pixels are not touched.
+    // uTime.w is the mood's night weight (fillFrame).
+    if (uTime.w > 0.0 && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && texelFetch(uLitTex, p, 0).a > 0.997) {
+      // Not within a pool cell of a light either, so the ground at a pool's edge keeps its dark step and
+      // the pool's rays keep their shades.
+      bool nearPool = false;
+      if (uPoolInfo.w > 0.5) {
+        ivec2 cc = fdiv(A, PC) - fdiv(ivec2(uCam.xy), PC) + 1, sz = textureSize(uPool, 0) - 1;
+        for (int k = 0; k < 4; k++) {
+          ivec2 o = ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
+          if (texelFetch(uPool, clamp(cc + o, ivec2(0), sz), 0).r < 0.999) nearPool = true;
+        }
+      }
+      if (!nearPool) {
+        float lt = luma(c);
+        float toe = smoothstep(0.07, 0.09, lt) * (1.0 - smoothstep(0.13, 0.2, lt));
+        c *= 1.0 + uTime.w * (NIGHT_TOE * toe - NIGHT_SHOULDER * smoothstep(0.2, 0.35, lt));
+      }
     }
     vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);
     // A light never darkens: when the light ramp's pick is clearly darker than the lit color, the

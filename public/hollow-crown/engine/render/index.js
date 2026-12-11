@@ -75,6 +75,7 @@ export function charScaleAt(ppt, cfg = CONFIG) {
 // BAR_FIT of the unit's drawn width (its bind-pose width, 2 x the mesh's xz radius, where the radius is
 // capped at BAR_R x its height: a weapon or tail held out does not widen the bar). The 50 deg camera shows the
 // back of the unit's top higher than its centre: the bar goes BAR_BACK x half width x tan(pitch) higher.
+const UNIT_LIGHT_MAX = 4.5, UNIT_LIGHT_EXP = 0.4; // lights up to this radius may be a unit's own light; radius x k^EXP
 const BAR_GAP = 2, BAR_FIT = 0.6, BAR_R = 0.3, BAR_MIN = 6, BAR_BACK = 0.5;
 const MAX_UNITS = 1024;
 
@@ -121,19 +122,23 @@ export function createRenderer(canvas, opts = {}) {
   // engine/light reads light colors as [r, g, b] in 0..1; lights may give '#rrggbb'. The output
   // objects and their color arrays are reused by slot, so this allocates nothing per frame
   // (CR-perf R0a 9). Parsed hex colors are cached.
+  // R4 P4A: a light that a unit carries (at the unit's feet point) grows with the unit's drawn scale: height
+  // over the ground x U.k, radius x U.k^UNIT_LIGHT_EXP, so its pool keeps its rings round the larger body.
   const lightOut = [], hexCache = new Map();
   function lightsRGB() {
     lightOut.length = lights.length;
     for (let i = 0; i < lights.length; i++) {
       const l = lights[i];
-      if (typeof l.color !== 'string') { lightOut[i] = l; continue; }
+      const j = U.k !== 1 && U.n && l.radius <= UNIT_LIGHT_MAX ? unitAt(l.x, l.z, 0.02) : -1;
+      if (typeof l.color !== 'string' && j < 0) { lightOut[i] = l; continue; }
       let o = lightOut[i];
       if (!o || !o._own) o = lightOut[i] = { _own: true, color: [0, 0, 0] };
       const col = o.color;
       for (const k in l) if (k !== 'color') o[k] = l[k];
-      let c = hexCache.get(l.color);
-      if (!c) { c = rgb(l.color); hexCache.set(l.color, c); }
+      let c = l.color;
+      if (typeof c === 'string') { c = hexCache.get(l.color); if (!c) { c = rgb(l.color); hexCache.set(l.color, c); } }
       col[0] = c[0]; col[1] = c[1]; col[2] = c[2];
+      if (j >= 0) { o.radius = l.radius * Math.pow(U.k, UNIT_LIGHT_EXP); o.y = U.y[j] + (l.y - U.y[j]) * U.k; }
     }
     return lightOut;
   }
