@@ -132,8 +132,32 @@ export function createRenderer(canvas, opts = {}) {
     for (let k = 0; k < 3; k++) nc[k] = Math.min(N - 1, Math.max(0, Math.floor((c[k] / m) * (N - 1) + 0.5)));
     return lut.homeCells[(nc[2] * N + nc[1]) * N + nc[0]];
   }
+  // Unit LOD hook (R3 P3E, M-PERF): setUnitLod({ meshes, qualities }) maps a unit mesh id to a lighter mesh id
+  // (same skeleton and bone rows; R4 makes the meshes). On the listed qualities (default ['low']) the
+  // G-buffer and shadow passes draw each mapped group with its LOD mesh. The draw list itself is not
+  // touched: a second Map and order array, reused every frame, point the LOD ids at the same instance
+  // groups (same instance data and offsets). A LOD id whose mesh is not uploaded, or that is already in
+  // the list, keeps the full mesh. setUnitLod(null) turns it off. stats.lodGroups counts mapped groups.
+  const lod = { map: null, qualities: ['low'], groups: new Map(), order: [], view: { groups: null, order: null, waterGroups: null, grassChunks: null } };
+  function lodList(dl) {
+    stats.lodGroups = 0;
+    if (!lod.map || !lod.map.size || !lod.qualities.includes(qualityName)) return dl;
+    const G = lod.groups, O = lod.order;
+    G.clear(); O.length = 0;
+    for (const id of dl.order) {
+      const l = lod.map.get(id);
+      let key = id;
+      if (l != null && l !== id && !dl.groups.has(l) && !G.has(l) && getMesh(gl, l)) { key = l; stats.lodGroups++; }
+      G.set(key, dl.groups.get(id)); O.push(key);
+    }
+    if (!stats.lodGroups) return dl;
+    const v = lod.view;
+    v.groups = G; v.order = O; v.waterGroups = dl.waterGroups; v.grassChunks = dl.grassChunks;
+    return v;
+  }
+  let lodDl = null;
   // engine/light's shadow pass calls this with its light matrix; it draws the current list depth-only.
-  const drawShadow = (lightViewProj, sh, part = 0) => gb.drawDepth(drawList || EMPTY, lightViewProj, bones.tex.tex, stats, qualityName === 'low', part);
+  const drawShadow = (lightViewProj, sh, part = 0) => gb.drawDepth(lodDl || drawList || EMPTY, lightViewProj, bones.tex.tex, stats, qualityName === 'low', part);
 
   // Caster key for the shadow map cache (R2 GFX-perf): a hash of the mesh ids and instance words of the
   // static casters (groups that are not skinned and cast a shadow at this quality), so the same key means
@@ -493,6 +517,8 @@ export function createRenderer(canvas, opts = {}) {
     get camera() { return camInfo; },
     get targets() { return { gbuf, litA, litB, final: fin, glowHalf: glow.half, glowQuarter: glow.quarter }; },
     get frame() { return frame; },
+    get drawList() { return drawList; },   // the list of the last frame (checks read its groups)
+    get lodGroups() { return stats.lodGroups || 0; },   // groups drawn with a LOD mesh in the last frame
     get palette() { return atlas; },
     createCamera: (o) => createPixelCamera(o),
     createDrawList,
@@ -508,6 +534,13 @@ export function createRenderer(canvas, opts = {}) {
     setFog(f) { fog = f; },
     setQuality(name) { if (QUALITY[name]) qualityName = name; },
     setPixelSize(p) { pixelSize = p; resize(); },
+    // o: { meshes: Map or object meshId -> LOD meshId, qualities: ['low'] } or null (off). -> the active map size.
+    setUnitLod(o) {
+      if (!o || !o.meshes) { lod.map = null; return 0; }
+      lod.map = o.meshes instanceof Map ? new Map(o.meshes) : new Map(Object.entries(o.meshes).map(([k, v]) => [isNaN(+k) ? k : +k, v]));
+      if (Array.isArray(o.qualities)) lod.qualities = o.qualities.slice();
+      return lod.map.size;
+    },
 
     // paletteSet: array of place palettes, or { places: [...], placeMap: { w, h, cell, data } }.
     setPalette(set) {
@@ -541,16 +574,14 @@ export function createRenderer(canvas, opts = {}) {
       const dl = drawList || EMPTY;
       // The caster key reads the list before the view cull reorders it (the same casters give the same key).
       const ckey = lighting && debug.shadows ? casterKey(dl) : null;
-      timed('prep', () => { fillFrame(); bones.upload(); viewCull(dl); gb.upload(dl); });
+      timed('prep', () => { fillFrame(); bones.upload(); viewCull(dl); gb.upload(dl); lodDl = lodList(dl); });
       if (lighting) {
         lighting.setLights && lighting.setLights(debug.lights ? lightsRGB() : []);
         if (debug.shadows && lighting.shadowPass) timed('shadow', () => lighting.shadowPass(drawShadow, camInfo, ckey, casterDyn));
         stats.shadowCached = !!(lighting.shadow && lighting.shadow.cached);
       }
-      timed('gbuffer', () => {
-        gb.draw(gbuf, dl, camInfo.viewProj, bones.tex.tex, stats);
-        foliage.draw(dl.grassChunks, q.grass, debug.wind, stats);
-      });
+      timed('gbuffer', () => gb.draw(gbuf, lodDl, camInfo.viewProj, bones.tex.tex, stats));
+      timed('grass', () => foliage.draw(dl.grassChunks, q.grass, debug.wind, stats));
       gl.disable(gl.DEPTH_TEST);
       timed('light', () => {
         if (lighting && lighting.lightPass) {
@@ -583,6 +614,7 @@ export function createRenderer(canvas, opts = {}) {
       if (!opts.test) gbuf.invalidateDepth(); // tests read depth after the frame
       stats.gpuMs = timer.results();
       stats.cpuMs = performance.now() - frameStart;
+      lodDl = null;
       return stats;
     },
 
