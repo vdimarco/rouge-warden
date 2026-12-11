@@ -65,7 +65,8 @@ function moodGrade(sun, out) {
   out[0] = Math.min(0.45, Math.max(0, (1 - k) * 0.6));
   out[1] = 1 - NIGHT_SINK * Math.min(1, Math.max(0, (0.75 - k) / 0.4));
   const night = Math.min(1, Math.max(0, sun.night || 0));
-  out[2] = FOG_SEEN + FOG_SEEN_NIGHT * night;
+  const dusk = Math.min(1, Math.max(0, sun.dusk || 0));
+  out[2] = FOG_SEEN + FOG_SEEN_NIGHT * Math.min(1, night + dusk);
   out[3] = 1 - (1 - NIGHT_SHADOW) * night;
   out[0] = Math.max(out[0], NIGHT_HUE * night);
   return out;

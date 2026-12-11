@@ -98,6 +98,11 @@ const float SEL_OUT = ${SEL_OUT.toFixed(3)};
 // Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
 const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_INK_W = 0.2, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
+const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08;
+// R3 P3E (M-DUSK): no gradient dither in the dark (cast shadows, fog of war, dusk and night ground). There
+// the two ramp colors differ most in hue, so the Bayer cells read as a dot grid on a dark block. Dusk ground
+// dithers with a hash, not the Bayer cell (see the pick below).
+const float DITHER_DARK = 0.2;
 const float GLOW_LAND = ${GLOW_LAND.toFixed(3)}, GLOW_FLOOR = ${GLOW_FLOOR.toFixed(3)};
 const int PC = ${POOL_CELL};          // pool map cell (poolmap.js)
 const int HOME_TILE = ${HOME_TILE};
@@ -300,6 +305,7 @@ void main() {
     bool water = !fx && info.a > 0.5;
     int ramp = -1;
     bool lit = false;   // picked in a light's ramp
+    bool edgeLit = false;   // ... on a pool's outer ring
     if (water) ramp = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
     else if (!bg && !fx && outline == 0) {
       ramp = homeRamp(alb, place);
@@ -320,13 +326,20 @@ void main() {
           // the lit value, and where it really arrived (fog of war or a shadow leaves c darker).
           float lc = luma(c);
           if (pm.g >= POOL_INNER && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) { ramp = lr; lit = true; }
+          // R3 P3E (M-LAMPS falloff): the outer ring of a floor pool, where the lamp gave at least
+          // POOL_EDGE_SHARE of the lit value (light pass alpha), is matched in the light's ramp too. In the
+          // ground's own ramp it was one lighter step of grass: a lime-green halo round every amber pool.
+          // Warm pools only (lamps, torches, fire bowls; lit red over blue), and the pick must keep the lit
+          // lightness (POOL_EDGE_L), or the ground keeps its ramp: a cool light ramp with no dark step
+          // (violet and teal spell lights) put a flat bright blue disc there.
+          else if (id == TERRAIN && pm.g > POOL_OUTER && lit0.r > lit0.b && 1.0 - texelFetch(uLitTex, p, 0).a >= POOL_EDGE_SHARE) { ramp = lr; lit = true; edgeLit = true; }
         }
       }
     }
     // Dither only in gradients (a neighbour's lit color differs), never on units, rims, outlines or
     // at the edge of a surface: flat areas and small parts stay one color.
     bool grad = false;
-    if (uOpt.w != 0 && !unit && !idEdge && !rim && !selOut && outline == 0) {
+    if (uOpt.w != 0 && !unit && !idEdge && !rim && !selOut && outline == 0 && luma(lit0) > DITHER_DARK) {
       for (int k = 0; k < 4; k++) {
         ivec2 o = ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
         vec3 dl = abs(texelFetch(uLitTex, clampPix(p + o), 0).rgb - lit0);
@@ -337,6 +350,11 @@ void main() {
     // A light never darkens: when the light ramp's pick is clearly darker than the lit color, the
     // pixel keeps its material ramp (CR-style R0b 10).
     if (lit && luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) < luma(c) - 0.05) r = pick(clamp(c, 0.0, 1.0), place, homeRamp(alb, place), grad, false);
+    else if (edgeLit && abs(luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) - luma(c)) > POOL_EDGE_L) { r = pick(clamp(c, 0.0, 1.0), place, homeRamp(alb, place), grad, false); lit = false; }
+    // The outer ring takes the darker of the two nearest light-ramp colors and no dither, so it is its own
+    // step below the inner rings (else it merged with the next ring: 2 shades a ray).
+    else if (edgeLit && texelFetch(uPalLab, ivec2(int(r.y), place), 0).x < texelFetch(uPalLab, ivec2(int(r.x), place), 0).x) r = vec3(r.y, r.x, 0.0);
+    else if (edgeLit) r.z = 0.0;
     // Dusk shadow ramp (R2b GFX-light, R2-STYLE-2; pixelcore light.md 10 "dim darks snap to a cool hue"
     // and light.md 4 mood recipes): at dusk the dark steps of the ground are matched in the place's
     // violet ramp, not in the green or stone ramp. Lamp pools, water, units and props keep their ramps.
@@ -354,7 +372,11 @@ void main() {
       }
     }
     int sel = int(r.x);
-    if (grad && r.z > 0.4 && b < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
+    // R3 P3E (M-DUSK): on dusk ground the threshold is a world-anchored hash, not the Bayer cell. Next to
+    // the violet shadow ramp the Bayer cells read as a grid of violet dots; the hash breaks runs the same
+    // way with no grid.
+    float bt = uPlaceInfo.w > 0.0 && id == TERRAIN ? fract(sin(dot(vec2(A), vec2(12.9898, 78.233))) * 43758.5453) : b;
+    if (grad && r.z > 0.4 && bt < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
     // Unit kind for the cleanup pass: 1 interior, 2 outline (no match), 3 rim (a match; a lone rim
     // pixel changes like an interior one). Effects on a unit are no unit pixel.

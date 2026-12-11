@@ -12,7 +12,7 @@ export const MOODS = {
   crownscar: { dusk: { ground: '#3a2a3e' }, night: { ground: '#242c3c' } },           // black glass bounces violet
   reedmarch: { night: { haze: '#2c4644', ground: '#243a32' }, dawn: { haze: '#c8c0b0' } }, // marsh damp
   silverrun: { night: { sky: '#2c4a66' } },                                            // moonlit water
-  crownfall: { dusk: {}, night: { ground: '#243040' } },
+  crownfall: { dusk: { keyScale: 0.92, sky: '#9a78d0', ground: '#5a3a62' }, night: { ground: '#243040' } },
   'ashfern-wood': { day: { ground: '#7a5a3a' } },                                      // orange fern bounce
   'kilnmoor-ruins': { day: { ground: '#6a6a3a' } },
   'glowcap-hollow': { night: { sky: '#2a3458', ground: '#222a3c' } },                  // violet dell
@@ -31,7 +31,7 @@ export const MOODS = {
 // itself 91% near black, so the CR-game target of 55% needs a lead decision on the night look.
 export const ALL = {
   dawn: { keyScale: 1.35, sky: '#a89ac8', ground: '#7a5a52' },
-  dusk: { sky: '#7a58b0', ground: '#4a2e52' },
+  dusk: { keyScale: 2.4, sky: '#9a78d0', ground: '#5a3a62', shadowTint: '#4a3874' },
   // User decision 2026-12-11: a brighter navy-green night (moon key 0.5, teal-green sky and bounce).
   night: { keyScale: 1.0, sky: '#2c4c5e', ground: '#24403c', shadowTint: '#1a2c38' },
 };
