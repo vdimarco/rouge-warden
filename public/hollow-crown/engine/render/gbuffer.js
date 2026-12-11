@@ -73,8 +73,14 @@ export function createGBufferPass(gl) {
       gl.depthFunc(gl.LESS);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
-      gl.disable(gl.CULL_FACE);
+      // R2b (GFX-perf, R2-CR-perf-1): back faces are culled. The meshes are closed and wound the same way
+      // (the shadow pass already culls front faces), so a back face only showed in a few px where the
+      // 1/16 texel vertex snap opened a seam inside a unit (2 to 18 px a frame, same object id), and the
+      // rasterizer setup of the hidden half of every unit and prop is gone (about 2.5 ms on Low).
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
       pass.drawGroups(gbProg, dl.groups, dl.order, viewProj, bonesTex, stats, false, true);
+      gl.disable(gl.CULL_FACE);
     },
 
     // Depth-only draw of all solid groups (for a shadow map). The caller binds the target.
