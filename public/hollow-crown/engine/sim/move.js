@@ -10,6 +10,7 @@ import { land } from './ability.js';
 import { sinT, cosT } from '../core/index.js';
 import { sinQ, cosQ, atan2Q, wrapQ } from './trig.js';
 import { EV, takeEvent } from './evpool.js';
+import { losQ } from '../nav/smooth.js';
 
 export const MOVE = Object.freeze({ none: 0, point: 1, chase: 2, flow: 3 });
 const HORIZON = 1.0; // seconds of look-ahead for avoidance
@@ -19,6 +20,16 @@ const RESOLVE_ITERS = 4;
 const ARRIVE = 0.1;
 // sampled heading offsets for heroes (radians)
 const OFFS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05];
+// Body steering (P3D): a unit heading into a body that will not give way (a building or a boss,
+// mass 0) turns the part of its step that points into that body and walks along it.
+const CONTACT = 0.15; // tiles of gap kept from the body
+const LOOK = 2; // tiles from the body's edge where steering round it starts
+const SIDE_KEEP = 30; // ticks a unit keeps its side after it leaves the body
+const SIDE_FLIP = 12; // ticks with no headway at a body before the unit tries the other side (turning takes a few)
+const FORCE_TICKS = 20; // after a flip the unit walks round the body on the new side this long
+// Pathed chase (P3D): a chaser with no clear line to its target walks a path. The line is checked
+// every LOS_EVERY ticks; a new path is asked for when the target moved REPATH tiles from the path end.
+const LOS_EVERY = 6, REPATH2 = 4, PATH_WAIT = 15;
 
 // Why the scratch arrays: V8 passes call arguments and return values as tagged values, so a fractional
 // number that crosses a call it did not inline becomes a new heap number. The hot paths here pass
@@ -32,14 +43,23 @@ export function createMoveState(cap) {
     flow: new Float64Array(2),
     paths: new Float64Array(cap * 64), // up to 32 waypoints per unit
     im: new Float64Array(cap), // inverse mass for the overlap fix, set once per tick
-    s: new Float64Array(8), // scratch: see S_ names
+    s: new Float64Array(10), // scratch: see S_ names
     a: new Float64Array(2), // angle scratch for trig.js
+    lq: new Float64Array(5), // pathed chase: line test input for losQ
+    side: new Int8Array(cap), // contact slide: the side a unit goes round a body (1 or -1, 0 none yet)
+    touch: new Uint8Array(cap), // contact slide: the unit is at a body this tick
+    force: new Int32Array(cap), // contact slide: walk round the body on its side until this tick
+    sideT: new Int32Array(cap), sideN: new Uint8Array(cap), // contact slide: keep the side until; ticks with no headway
+    losT: new Int32Array(cap), los: new Uint8Array(cap), // pathed chase: next line check tick, clear line
+    chase: new Uint8Array(cap), pathT: new Int32Array(cap), // pathed chase: path is a chase path, next request tick
+    pgx: new Float64Array(cap), pgz: new Float64Array(cap), // pathed chase: target point the path was asked for
   };
 }
 
 // Scratch slots in M.s.
 const S_PX = 0, S_PZ = 1, S_VX = 2, S_VZ = 3, S_R = 4, S_T = 5; // ttc input and result
 const S_DX = 6, S_DZ = 7; // sampleHeading input; S_R carries speed, S_T the crowd arrival distance
+const S_CX = 8, S_CZ = 9; // pathed chase: the point to walk to this tick
 
 // Cosine and sine of the hero heading offsets, from the core tables (same values as ctx.cos, ctx.sin).
 const OFF_C = Float64Array.from(OFFS, (a) => cosT(a));
@@ -76,6 +96,8 @@ export function stepMovement(ctx) {
   const im = M.im;
   for (let k = 0; k < n; k++) { const i = live[k]; im[i] = invMass(f, i); }
   for (let it = 0; it < RESOLVE_ITERS; it++) resolve(ctx, hash, M.out);
+  const touch = M.touch;
+  for (let k = 0; k < n; k++) { const i = live[k]; if (touch[i]) noHeadway(ctx, i); }
 }
 
 // One unit's steering and step (not scripted).
@@ -93,6 +115,10 @@ function moveUnit(ctx, hash, i) {
     dx = v[0]; dz = v[1];
   } else {
     let tx = f.gx[i], tz = f.gz[i];
+    if (mode === MOVE.chase) {
+      final = false;
+      if (chaseRoute(ctx, i) === 1) { tx = S[S_CX]; tz = S[S_CZ]; }
+    } else M.chase[i] = 0;
     if (mode === MOVE.point && f.pathN[i] > 0) {
       // follow waypoints; skip one when close
       let p = f.pathI[i];
@@ -155,10 +181,130 @@ function moveUnit(ctx, hash, i) {
     const vl = Math.sqrt(vx * vx + vz * vz);
     if (vl > speed) { vx = vx / vl * speed; vz = vz / vl * speed; }
   }
-  S[S_VX] = vx; S[S_VZ] = vz; S[S_R] = step;
+  S[S_VX] = vx; S[S_VZ] = vz; S[S_R] = speed;
+  M.touch[i] = slideContacts(ctx, i, m, out);
+  S[S_R] = step;
   if (!turnAndStep(ctx, i)) return;
   f.vx[i] = (f.x[i] - x) / dt; f.vz[i] = (f.z[i] - z) / dt;
   trackStuck(ctx, i, true);
+}
+
+// Body steering. Velocity in s[S_VX], s[S_VZ], speed in s[S_R]; neighbours in out[0..m).
+// A body that will not give way: a building or boss (mass 0). Pushing into one only gets the mover
+// pushed back by the overlap fix. So within LOOK tiles of such a body, a step whose line passes
+// through the body (grown by the mover's radius and CONTACT) is turned to the edge of that cone,
+// at full speed: the mover heads for the tangent and walks round. Touching, the edge is the tangent
+// itself. The side is the one nearer the wanted direction, kept while the unit stays at the body
+// (and SIDE_KEEP ticks after) so it does not flip each tick. When the unit makes no headway the side
+// flips (noHeadway), for a body that stands against a wall on one side (a gate in a narrow lane).
+// Returns 1 when the unit is at a body (touching, or within 0.3 tiles of it, and heading into it).
+function slideContacts(ctx, i, m, out) {
+  const f = ctx.world.f, M = ctx.move, S = M.s;
+  let vx = S[S_VX], vz = S[S_VZ];
+  const speed = S[S_R], x = f.x[i], z = f.z[i], ri = f.radius[i];
+  let hit = 0;
+  const forced = ctx.tick < M.force[i];
+  const goal = f.moveMode[i] === MOVE.point || f.moveMode[i] === MOVE.chase;
+  const gx = f.gx[i], gz = f.gz[i], g2 = (gx - x) * (gx - x) + (gz - z) * (gz - z);
+  for (let q = 0; q < m; q++) {
+    const j = out[q];
+    if (j === i || f.dead[j] || f.mass[j] > 0) continue; // a body that gives way: avoidance and the overlap fix
+    const ex = f.x[j] - x, ez = f.z[j] - z, R = ri + f.radius[j] + CONTACT;
+    const d2 = ex * ex + ez * ez, far = R + LOOK;
+    if (d2 >= far * far || d2 < 1e-12) continue;
+    const d = Math.sqrt(d2), nx = ex / d, nz = ez / d;
+    if (goal) {
+      // the goal is at the body (a creep walking to the tower it attacks) or before it: go straight
+      const bx = gx - f.x[j], bz = gz - f.z[j], br = f.radius[j] + ri + 1;
+      if (bx * bx + bz * bz < br * br || g2 < (d - f.radius[j]) * (d - f.radius[j])) continue;
+    }
+    const vl = Math.sqrt(vx * vx + vz * vz);
+    if (vl < 1e-9) continue;
+    const ux = vx / vl, uz = vz / vl;
+    // half angle of the cone the body fills, as cos and sin (touching: 90 degrees)
+    const sh = d > R ? R / d : 1, ch = d > R ? Math.sqrt(1 - sh * sh) : 0;
+    const un = ux * nx + uz * nz;
+    if (forced ? un <= -0.5 : un <= ch) continue; // the step misses the body (forced: points away from it)
+    if (d <= R + 0.3) hit = 1;
+    const cr = nx * uz - nz * ux; // > 0: the wanted direction is counter-clockwise of the body
+    if (M.side[i] === 0 || ctx.tick > M.sideT[i]) M.side[i] = cr > 1e-9 ? 1 : cr < -1e-9 ? -1 : (i & 1) ? 1 : -1;
+    const sd = M.side[i];
+    // n turned by the half angle toward the side
+    vx = (nx * ch - nz * sh * sd) * speed; vz = (nx * sh * sd + nz * ch) * speed;
+    M.sideT[i] = ctx.tick + SIDE_KEEP;
+  }
+  S[S_VX] = vx; S[S_VZ] = vz;
+  return hit;
+}
+
+// Pathed chase. Returns 1 when the unit should walk to a waypoint, written into ctx.move.s[S_CX],
+// s[S_CZ], and 0 when it walks straight at its target: while the straight line to the target is
+// clear for the unit's radius. The sim chased in a straight line before, so a target behind a wall
+// or a cliff held the chaser pressed into the wall for as long as the target stayed there (M-STUCK).
+// The line is tested every LOS_EVERY ticks only; between tests this reads no float, so it costs
+// nothing before V8 optimizes it (sim.test counts the bytes a tick allocates early in a fight).
+function chaseRoute(ctx, i) {
+  const M = ctx.move, nav = ctx.nav;
+  if (!ctx.requestPath || !nav || nav.clearance === undefined) return 0;
+  const f = ctx.world.f;
+  if (ctx.tick >= M.losT[i]) {
+    M.losT[i] = ctx.tick + LOS_EVERY;
+    const P = M.lq;
+    P[0] = f.x[i]; P[1] = f.z[i]; P[2] = f.gx[i]; P[3] = f.gz[i]; P[4] = f.radius[i];
+    M.los[i] = losQ(nav, P) ? 1 : 0;
+    if (M.los[i] === 0) chasePath(ctx, i);
+  }
+  if (M.los[i]) {
+    if (M.chase[i]) { M.chase[i] = 0; f.pathN[i] = 0; }
+    return 0;
+  }
+  if (!M.chase[i] || f.pathN[i] === 0) return 0;
+  return nextWaypoint(ctx, i);
+}
+
+// Ask for a path to the target when there is none, or when the target moved REPATH tiles from
+// the end the path was asked for.
+function chasePath(ctx, i) {
+  const f = ctx.world.f, M = ctx.move;
+  const gx = f.gx[i], gz = f.gz[i];
+  const ex = M.pgx[i] - gx, ez = M.pgz[i] - gz;
+  if ((M.chase[i] === 0 || ex * ex + ez * ez > REPATH2) && f.pathH[i] < 0 && ctx.tick >= M.pathT[i]) {
+    ctx.requestPath(i, gx, gz);
+    M.chase[i] = 1; M.pgx[i] = gx; M.pgz[i] = gz; M.pathT[i] = ctx.tick + PATH_WAIT;
+  }
+}
+
+// The first waypoint of a chase path further than 0.6 tiles, in s[S_CX], s[S_CZ]. 0 past the end.
+function nextWaypoint(ctx, i) {
+  const f = ctx.world.f, M = ctx.move, S = M.s;
+  const x = f.x[i], z = f.z[i];
+  let p = f.pathI[i];
+  while (p < f.pathN[i]) {
+    const wx = M.paths[i * 64 + p * 2], wz = M.paths[i * 64 + p * 2 + 1];
+    const dx = wx - x, dz = wz - z;
+    if (dx * dx + dz * dz < 0.36) { p++; continue; }
+    S[S_CX] = wx; S[S_CZ] = wz;
+    f.pathI[i] = p;
+    return 1;
+  }
+  f.pathI[i] = p;
+  return 0;
+}
+
+// At a body: no headway over the whole tick, overlap fix included (under a fifth of a step), for
+// SIDE_FLIP ticks in a row flips the side, and the unit walks round on it for FORCE_TICKS. A step along the body into a wall slides to a sideways
+// step that the overlap fix then undoes, so only the tick's net move tells.
+function noHeadway(ctx, i) {
+  const f = ctx.world.f, M = ctx.move;
+  M.touch[i] = 0;
+  const dx = f.x[i] - f.px[i], dz = f.z[i] - f.pz[i], st = f.speed[i] * ctx.dt * 0.2;
+  if (dx * dx + dz * dz >= st * st) { M.sideN[i] = 0; return; }
+  if (ctx.tick < M.force[i]) return; // give the new side its time
+  if (++M.sideN[i] >= SIDE_FLIP) {
+    M.sideN[i] = 0;
+    M.side[i] = M.side[i] === 0 ? ((i & 1) ? -1 : 1) : -M.side[i];
+    M.force[i] = ctx.tick + FORCE_TICKS;
+  }
 }
 
 function arrive(ctx, i) {
@@ -252,6 +398,9 @@ function moveBy(ctx, i) {
   const nx = ox + xz[0], nz = oz + xz[1];
   xz[0] = nx; xz[1] = nz;
   if (!ctx.blockedI(i)) { f.x[i] = nx; f.z[i] = nz; return true; }
+  // a unit that stands in a wall (spawned there, or put there) walks out freely (P3D)
+  xz[0] = ox; xz[1] = oz;
+  if (ctx.blockedI(i)) { f.x[i] = nx; f.z[i] = nz; return true; }
   // slide along the wall: try each axis alone
   xz[0] = nx; xz[1] = oz;
   if (!ctx.blockedI(i)) { f.x[i] = nx; return false; }
@@ -310,6 +459,10 @@ function progress(ctx, i, ok, near) {
     // near the goal, or blocked for two seconds close to it: settle where it is
     if (near === 2 || (f.stuck[i] >= 60 && near === 1)) { arrive(ctx, i); return; }
     if (ctx.requestPath) ctx.requestPath(i, f.gx[i], f.gz[i]);
+  } else if (f.moveMode[i] === MOVE.chase) {
+    // a chase path that leads into a corner from here: ask for a new one from where the unit stands
+    const M = ctx.move;
+    M.chase[i] = 0; M.pathT[i] = 0; M.losT[i] = 0;
   }
   const ev = takeEvent(ctx.evp, EV.stuck);
   ev.unit = ctx.world.id(i); ev.ticks = f.stuck[i];

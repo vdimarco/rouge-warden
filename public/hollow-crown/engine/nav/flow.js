@@ -77,10 +77,48 @@ export function sample(field, x, z, out = scratch) {
   const cx = Math.floor(x / s), cy = Math.floor(z / s);
   out[0] = 0; out[1] = 0;
   if (cx < 0 || cy < 0 || cx >= w || cy >= h) return out;
-  const d = field.dir[cy * w + cx];
-  if (d === NONE) return out;
-  out[0] = DX[d] * INV[d]; out[1] = DY[d] * INV[d];
+  const c = cy * w + cx, d = field.dir[c];
+  if (d === NONE) {
+    // No route from this cell: the goal itself, or a cell off the field (a unit pushed into a corner
+    // the field does not cover). Off the field, head for the nearest cell that has a route (P3D:
+    // before, such a unit got [0, 0] and stood there for good).
+    if (c !== field.goal) offField(field, cx, cy, x, z, out);
+    return out;
+  }
+  // Aim at the centre of the cell two steps down the field (P3D). The raw step direction sent a unit
+  // that stood off its cell's centre, near a wall corner, straight into the corner; heading for a
+  // cell centre ahead pulls it back onto the route.
+  let tx = cx + DX[d], ty = cy + DY[d];
+  const d2 = field.dir[ty * w + tx];
+  if (d2 !== NONE) { tx += DX[d2]; ty += DY[d2]; }
+  const ax = (tx + 0.5) * s - x, az = (ty + 0.5) * s - z, l = Math.sqrt(ax * ax + az * az);
+  if (l > 1e-9) { out[0] = ax / l; out[1] = az / l; } else { out[0] = DX[d] * INV[d]; out[1] = DY[d] * INV[d]; }
   return out;
+}
+
+// Rings of 1 to OFF_RING cells (5 tiles) round (cx, cy): the routed cell with the lowest value in the first
+// ring that has one; out gets the unit direction from (x, z) to its centre. [0, 0] if none.
+const OFF_RING = 10;
+function offField(field, cx, cy, x, z, out) {
+  const { w, h, value } = field, s = field.grid.navCell;
+  for (let r = 1; r <= OFF_RING; r++) {
+    let best = -1, bv = INF;
+    for (let y = cy - r; y <= cy + r; y++) {
+      if (y < 0 || y >= h) continue;
+      const edge = y === cy - r || y === cy + r;
+      for (let xx = cx - r; xx <= cx + r; xx += edge ? 1 : 2 * r) {
+        if (xx < 0 || xx >= w) continue;
+        const i = y * w + xx;
+        if (value[i] < bv) { bv = value[i]; best = i; }
+      }
+    }
+    if (best >= 0) {
+      const dx = ((best % w) + 0.5) * s - x, dz = (((best / w) | 0) + 0.5) * s - z;
+      const l = Math.sqrt(dx * dx + dz * dz);
+      if (l > 1e-9) { out[0] = dx / l; out[1] = dz / l; }
+      return;
+    }
+  }
 }
 
 // Default work per refresh() call, in units (one heap pop or one dropped or seeded cell).

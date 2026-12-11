@@ -5,9 +5,19 @@ import { needCells } from './grid.js';
 
 // Segment from world (ax, az) to (bx, bz): every touched cell has clearance for radius r.
 export function losXZ(grid, ax, az, bx, bz, r = 0) {
+  const P = LQ;
+  P[0] = ax; P[1] = az; P[2] = bx; P[3] = bz; P[4] = r;
+  return losQ(grid, P);
+}
+
+// losXZ with ax, az, bx, bz, r in P[0..4] (a Float64Array). The sim's hot loop calls this form,
+// so no fractional number crosses the call (V8 boxes those when it does not inline the callee).
+const LQ = new Float64Array(5);
+export function losQ(grid, P) {
   const { w, h, navCell, clearance } = grid;
+  const r = P[4];
   const need = r > 0 ? needCells(r, navCell) : 1;
-  const fx = ax / navCell, fy = az / navCell, tx = bx / navCell, ty = bz / navCell;
+  const fx = P[0] / navCell, fy = P[1] / navCell, tx = P[2] / navCell, ty = P[3] / navCell;
   let x = Math.floor(fx), y = Math.floor(fy);
   const ex = Math.floor(tx), ey = Math.floor(ty);
   if (!ok(clearance, w, h, need, x, y)) return false;
