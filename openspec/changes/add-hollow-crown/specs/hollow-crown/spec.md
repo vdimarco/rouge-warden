@@ -414,6 +414,18 @@ A match SHALL end by 10:00 of match time: by a fallen Crownstone, or at the hard
 - WHEN the clock reaches the hard stop
 - THEN `rules.winner()` is DRAW and the end reason is 'draw'
 
+#### Scenario: Core build and level 12 by 8:00
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1` (or hard)
+- WHEN the match clock reaches 8:00
+- THEN heroes hold at least 4.5 of their 5 build items on average and at least 70% hold all 5, and the mean hero level is near 12
+
+#### Scenario: A pinned hero frees itself
+
+- GIVEN a bot hero ordered to move covers under 0.3 tiles in a second with a camp monster, enemy creep or enemy hero touching it
+- WHEN its next think runs
+- THEN it attacks that unit for up to 2.5 s (while over 25% health), then walks on
+
 ### Requirement: Recall home
 
 A hero SHALL be able to recall: a 4 s channel on the spot that lands at the team's fountain. Enemy damage, a step, a cast or death SHALL break it. The rules SHALL emit `recallStart`, `recallCancel` and `recalled`.
