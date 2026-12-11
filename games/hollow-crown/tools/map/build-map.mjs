@@ -294,18 +294,68 @@ function lights(level) {
       carry = (carry - len) % every; if (carry < 0) carry += every;
     }
   };
-  // R1 (CR-style 3): lamp posts line both edges of the road every 4 tiles, the two sides staggered by
-  // 2 (A-01 shows about 22 in frame). None in the river, none on the Crown ring's feet.
+  // R4 P4F (M-LAMPS): lamps mark landmarks, not every 4 tiles of road (205 posts were one repeated disc and
+  // no help to find your way). A lamp stands at: each tower (on its inner road edge), each jungle path
+  // mouth on a lane (on the mouth's side), both heads of the two corner bridges, each lane's exit from a
+  // base (a pair), and the Crownfall avenue (both edges every 4 tiles within AVENUE of the ring). Prior
+  // art: Kevin Lynch, The Image of the City (1960): paths are remembered by their nodes and landmarks,
+  // so lights at the nodes (junctions, gates, crossings) carry the map, a light every few tiles does not.
   const cellAt = (x, z) => Math.floor(z / NAV) * W + Math.floor(x / NAV);
-  const lampOk = (x, z) => Math.hypot(x - L.BASE.center[0], z - L.BASE.center[1]) > 19 && Math.hypot(x - mv[0], z - mv[1]) > 19 &&
-    level.layers.material[cellAt(x, z)] !== M.water && L.CROWN.legs.every((p) => Math.hypot(x - p[0], z - p[1]) > 2);
-  const EDGE = ROAD_HALF + 0.45;
-  let n = 0;
-  for (const side of [1, -1]) along(L.LANES[0].points, 4, side * EDGE, (x, z) => { if (lampOk(x, z) && n++ % 5 !== 3) add('old-causeway', 0, x, 1.5, z); }); // some lamps are broken
-  along(L.LANES[1].points, 4, EDGE, (x, z) => { if (lampOk(x, z)) add('crownscar', 0, x, 1.5, z); });
-  along(L.LANES[1].points.map(([x, z]) => [x + 1.41, z - 1.41]), 4, -EDGE, (x, z) => { if (lampOk(x, z)) add('crownscar', 0, x, 1.5, z); });
-  along(L.LANES[1].points, 20, -0.8, (x, z) => { if (lampOk(x, z) && Math.hypot(x - 64, z - 64) > 12) add('crownscar', 1, x, 0.1, z, { intensity: 0.7 }); });
-  for (const side of [1, -1]) along(L.LANES[2].points, 4, side * EDGE, (x, z) => { if (lampOk(x, z)) add('reedmarch', 0, x, 1.5, z); });
+  const lampOk = (x, z) => x > 1 && z > 1 && x < L.SIZE - 1 && z < L.SIZE - 1 && level.layers.material[cellAt(x, z)] !== M.water &&
+    L.CROWN.legs.every((p) => Math.hypot(x - p[0], z - p[1]) > 2);
+  const EDGE = ROAD_HALF + 0.45, AVENUE = 14;
+  const lanePlace = { 'old-causeway': 'old-causeway', crownscar: 'crownscar', reedmarch: 'reedmarch' };
+  // Nearest point on a lane: [x, z, ux, uz] (unit direction of that segment).
+  const onLane = (pts, x, z) => {
+    let best = Infinity, out = null;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], bx = b[0] - a[0], bz = b[1] - a[1], len = Math.hypot(bx, bz);
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * bx + (z - a[1]) * bz) / (len * len))), px = a[0] + bx * t, pz = a[1] + bz * t, d = Math.hypot(x - px, z - pz);
+      if (d < best) { best = d; out = [px, pz, bx / len, bz / len]; }
+    }
+    return out;
+  };
+  // A lamp on the road edge next to (x, z): on the side of `toward` (a point), shifted `along` tiles.
+  const lampBy = (lane, x, z, toward, along = 0, kind = 0) => {
+    const [px, pz, ux, uz] = onLane(lane.points, x, z), qx = px + ux * along, qz = pz + uz * along;
+    const nx = -uz, nz = ux, sgn = (toward[0] - qx) * nx + (toward[1] - qz) * nz >= 0 ? 1 : -1;
+    const lx = qx + nx * sgn * EDGE, lz = qz + nz * sgn * EDGE;
+    if (lampOk(lx, lz)) add(lanePlace[lane.id], kind, lx, kind ? 0.1 : 1.5, lz, kind ? { intensity: 0.7 } : {});
+  };
+  const LANE = Object.fromEntries(L.LANES.map((l) => [l.id, l]));
+  const MIRROR_LANE = { 'old-causeway': 'reedmarch', crownscar: 'crownscar', reedmarch: 'old-causeway' };
+  const C = L.CENTER;
+  for (const side of [0, 1]) {
+    const mp = (p) => (side ? L.mirror(p) : p), ln = (id) => LANE[side ? MIRROR_LANE[id] : id];
+    // Towers.
+    for (const [id, t] of Object.entries(L.POS.towers)) for (const k of ['watch', 'keep', 'gate']) { const [x, z] = mp(t[k]); lampBy(ln(id), x, z, C, 1.5); }
+    // Jungle path mouths (a path end within the lane band plus 3).
+    for (const paths of Object.values(L.JUNGLE_PATHS)) for (const path of paths) for (const end of [path[0], path[path.length - 1]]) {
+      const [x, z] = mp(end);
+      const lane = L.LANES.map((l) => ({ l, d: polylineDistance(l.points, x, z) })).filter((q) => q.d <= q.l.width / 2 + 3).sort((a, b) => a.d - b.d)[0];
+      if (lane) lampBy(lane.l, x, z, [x + (x - onLane(lane.l.points, x, z)[0]) * 4 + 1e-3, z + (z - onLane(lane.l.points, x, z)[1]) * 4], 0);
+    }
+    // Lane exits from the base: a pair where each lane crosses the ramp end.
+    const bc = mp(L.BASE.center);
+    for (const lane of L.LANES) {
+      const pts = side ? lane.points.slice().reverse() : lane.points;
+      // first point on the lane RAMP_END + 1 from the base centre
+      let at = null;
+      for (let i = 1; i < pts.length && !at; i++) {
+        const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let d = 0; d <= len; d += 0.25) { const x = a[0] + ((b[0] - a[0]) * d) / len, z = a[1] + ((b[1] - a[1]) * d) / len; if (Math.hypot(x - bc[0], z - bc[1]) >= L.BASE.rampEnd + 1) { at = [x, z]; break; } }
+      }
+      if (!at) continue;
+      const [px, pz, ux, uz] = onLane(lane.points, at[0], at[1]);
+      for (const s of [1, -1]) { const lx = px - uz * s * EDGE, lz = pz + ux * s * EDGE; if (lampOk(lx, lz)) add(lanePlace[lane.id], 0, lx, 1.5, lz); }
+    }
+  }
+  // The corner bridges: a lamp at each bridgehead, on the outer edge of the bend.
+  for (const [b, lane] of [[[15.5, 15.5], LANE['old-causeway']], [[112.5, 112.5], LANE.reedmarch]]) for (const along of [-4.5, 4.5]) lampBy(lane, b[0], b[1], [b[0] - (C[0] - b[0]), b[1] - (C[1] - b[1])], along);
+  // The Crownfall avenue: both edges of the middle road every 4 tiles within AVENUE of the ring.
+  along(L.LANES[1].points, 4, EDGE, (x, z) => { if (lampOk(x, z) && Math.hypot(x - C[0], z - C[1]) <= AVENUE) add('crownscar', 0, x, 1.5, z); });
+  along(L.LANES[1].points.map(([x, z]) => [x + 1.41, z - 1.41]), 4, -EDGE, (x, z) => { if (lampOk(x, z) && Math.hypot(x - C[0], z - C[1]) <= AVENUE) add('crownscar', 0, x, 1.5, z); });
+  along(L.LANES[1].points, 20, -0.8, (x, z) => { if (lampOk(x, z) && Math.hypot(x - 64, z - 64) > 12 && Math.hypot(x - L.BASE.center[0], z - L.BASE.center[1]) > 19 && Math.hypot(x - mv[0], z - mv[1]) > 19) add('crownscar', 1, x, 0.1, z, { intensity: 0.7 }); });
   // Silverrun: bank lanterns.
   // Bank lanterns stand on the bank, 5 tiles off the river line, on both sides.
   for (const [x, z] of [[24.5, 32], [40, 46], [88, 82], [104, 96]]) add('silverrun', 0, x, 1.1, z, { radius: 3.6 });
@@ -349,12 +399,22 @@ const MIX = {
 // Lane forest (R1, CR-style 3): within LANE_FOREST tiles of a lane band the forest is tiered pine with
 // ruins and stones (A-01), whatever the place; deeper in, each place keeps its own mix.
 const LANE_FOREST = 6, LANE_MIX = [['pine', 8], ['ruin-arch', 1], ['ivy-wall', 1], ['boulder', 1], ['bush', 1]];
+// R4 P4F (M-TREES): the pine of a tree spot, from a hash of its position (not the rng, so the scatter
+// stays as it was): the R3 pine 40%, pine-b to pine-e 15% each (props/pine.js pineVariant).
+export const PINES = [['pine', 0.4], ['pine-b', 0.15], ['pine-c', 0.15], ['pine-d', 0.15], ['pine-e', 0.15]];
+export function pineAt(x, z) {
+  let r = hash2(Math.round(x * 16), Math.round(z * 16), 4441);
+  for (const [id, w] of PINES) { if ((r -= w) < 0) return id; }
+  return 'pine';
+}
+// Holders (lamp posts, braziers, ...) R3 placed with the props stream: 205 lamps and 34 others.
+const R3_HOLDERS = 239;
 // Scale range per recipe (1 = the recipe's display height).
 const SCALE = { reeds: [0.8, 1.2], fern: [0.8, 1.2], mushrooms: [0.8, 1.2], bush: [0.8, 1.2] };
 
 function props(level) {
   const { layers } = level, out = [];
-  const rng = createRng(20261206).stream('props');
+  const rng = createRng(20261206).stream('props'), hrng = createRng(20261206).stream('holders');
   const add = (recipe, x, z, yaw = 0, scale = 1) => out.push({ recipe, at: [+x.toFixed(2), +z.toFixed(2)], yaw: +yaw.toFixed(3), scale: +scale.toFixed(3), seed: out.length });
   const cell = (x, z) => Math.floor(z / NAV) * W + Math.floor(x / NAV);
   const blockedAround = (x, z, r) => {
@@ -376,8 +436,11 @@ function props(level) {
     const holder = { 'lamp post': 'lamp-post', 'broken lamp post': 'lamp-post', 'lantern post': 'lamp-post', 'bank lantern': 'lamp-post', brazier: 'brazier',
       'lantern pod': 'pod-lantern', 'glow mushrooms': 'mushrooms', 'charcoal pit': 'charcoal-pit', 'smouldering kiln': 'ruin-kiln', 'kiln mouth': 'ruin-kiln',
       'giant mushroom cap': 'mushroom-tree', 'small caps': 'mushrooms', 'crystal cluster': 'crystal-teal', 'sky crystal': 'crystal-sky' }[l.kind];
-    if (holder) add(holder, x, z, rng.range(0, 6.28), 1);
+    if (holder) add(holder, x, z, hrng.range(0, 6.28), 1);
   }
+  // R4 P4F: the holders take their turn from their own stream; the props stream skips the 239 draws the R3
+  // holders took, so the scatter below (trees, rocks, verge plants) stays where it was.
+  for (let k = 0; k < R3_HOLDERS; k++) rng.range(0, 6.28);
   // Plank road pieces along the Reedmarch, torches at the Kilnreach gate ramps.
   for (let x = 40; x <= 104; x += 8) add('plank-road', x, 119, 0, 1);
   for (let z = 40; z <= 104; z += 8) add('plank-road', 119, z, Math.PI / 2, 1);
@@ -399,7 +462,7 @@ function props(level) {
     for (const [id, wgt] of list) { if ((r -= wgt) < 0) { pick = id; break; } }
     // Tall trees keep off the edge next to walkable ground, so they do not hide the paths.
     const s = SCALE[pick] || [0.85, 1.15];
-    add(pick, x, z, rng.range(0, Math.PI * 2), rng.range(s[0], s[1]));
+    add(pick === 'pine' ? pineAt(x, z) : pick, x, z, rng.range(0, Math.PI * 2), rng.range(s[0], s[1]));
   }
   // A second, offset row of pines in the lane forest (A-01 is dense pine on both sides of the road).
   for (let gz = step; gz < L.SIZE; gz += step) for (let gx = step; gx < L.SIZE; gx += step) {
@@ -408,7 +471,7 @@ function props(level) {
     const code = layers.region[cell(x, z)], place = code >= 1 && code <= PLACES.length ? PLACES[code - 1].id : null;
     if (!place || ['kilnreach', 'mossvault', 'silverrun'].includes(place) || !blockedAround(x, z, 0.5)) continue;
     if (!L.LANES.some((l) => polylineDistance(l.points, x, z) < l.width / 2 + LANE_FOREST)) continue;
-    add('pine', x, z, rng.range(0, Math.PI * 2), rng.range(0.8, 1.1));
+    add(pineAt(x, z), x, z, rng.range(0, Math.PI * 2), rng.range(0.8, 1.1));
   }
   // Ground props on the lane verges (R1, CR-style 1): small ferns and stones on the grass between the
   // road and the band edge, about one per 5 tiles of verge. Visual only (units walk through them).
