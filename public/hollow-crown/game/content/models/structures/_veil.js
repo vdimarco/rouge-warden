@@ -33,13 +33,13 @@ export function branch(name, y, a, len, up, w = 0.1) {
 // the shape is the same every build.
 export function canopy(prefix, c, r, n = 7, s = 0.75) {
   const out = [];
-  const tone = ['#20342a', '#232e43', '#2f5a3a'];
+  const tone = ['#21372c', '#232e43', '#2f5a3a'];
   for (let i = 0; i < n; i++) {
     const a = deg((360 / n) * i + 15), k = i % 2 ? 1 : 0.8;
     out.push({ name: `${prefix}${i}`, op: 'sphere', r: fx(s * (0.85 + 0.3 * (i % 3) / 2)), seg: 7,
       at: [fx(c[0] + Math.cos(a) * r * k), fx(c[1] + (i % 2 ? 0.3 : -0.25)), fx(c[2] + Math.sin(a) * r * k)], material: 'leaf', color: tone[i % 3] });
   }
-  out.push({ name: `${prefix}Top`, op: 'sphere', r: fx(s * 1.15), seg: 8, at: [c[0], fx(c[1] + 0.55), c[2]], material: 'leaf', color: '#20342a' });
+  out.push({ name: `${prefix}Top`, op: 'sphere', r: fx(s * 1.15), seg: 8, at: [c[0], fx(c[1] + 0.55), c[2]], material: 'leaf', color: '#21372c' });
   return out;
 }
 

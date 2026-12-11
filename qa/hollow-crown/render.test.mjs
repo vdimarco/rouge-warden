@@ -195,7 +195,7 @@ check('ramp lookup: a palette color maps to itself in its home ramp; random colo
   assert.ok(exact >= N * 0.998 && worst < 0.01, `exact ${exact}, worst ${worst}`);
 });
 check('a green plane under amber light keeps to green and amber colors (no brown, grey or violet)', () => {
-  const allowed = new Set(['#20342a', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d', '#e8a15a', '#ffb347', '#ffd27a', '#fff1c9']);
+  const allowed = new Set(['#21372c', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d', '#e8a15a', '#ffb347', '#ffd27a', '#fff1c9']);
   const g = hex('#406d48'), f = rampOf(lut, g), used = new Set();
   for (let k = 0; k <= 60; k++) for (const warm of [[1.3, 0.95, 0.55], [1.6, 1.1, 0.5], [1, 1, 1]]) {
     const s = k / 30;

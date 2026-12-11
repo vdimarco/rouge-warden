@@ -458,7 +458,7 @@ Measured from `refs/locked/style/` (see `refs/LOCKED.md`). Every scene palette a
 - Ink and night ground: `#0b0e24` `#0d182c` `#111930` `#192737` `#232e43` `#284157`
 - Stone and ruins: `#352f41` `#48464c` `#5d605c` `#979779` `#bdb6a8`
 - Lane paving at night: `#151c33` `#241c34` `#352f41`
-- Moss and pine: `#20342a` `#2d5837` `#406d48` `#4f8a48`
+- Moss and pine: `#21372c` `#2d5837` `#406d48` `#4f8a48` (G6: the dark step was `#20342a`; it is lifted 2 luma so its step to `#2d5837` stays under the ground check's 25)
 - Day grass: `#2d5837` `#406d48` `#86b641` `#9cca43` `#d4e17d`
 - River: `#1f3a5a` `#2f6a8a` `#3d818c` `#5fa8c0` `#a8e0e8`, foam `#e8fbff`
 - Veilwood bark: `#3a2a20` `#6a4a30`

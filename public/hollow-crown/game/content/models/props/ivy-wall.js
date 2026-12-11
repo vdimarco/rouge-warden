@@ -9,6 +9,6 @@ export default {
       paint: { pattern: 'bricks', colors: ['#c8703f', '#9c4a2f'], scale: 0.35, rowHeight: 0.2 } },
     { name: 'ivy-a', op: 'box', size: [0.7, 1.2, 0.56], at: [-0.6, 1.2, 0], jitter: 0.05, material: 'ivy', color: '#2d5837',
       paint: { pattern: 'noise', colors: ['#2d5837', '#406d48'], scale: 0.2 } },
-    { name: 'ivy-b', op: 'box', size: [0.5, 0.8, 0.56], at: [0.8, 0.7, 0], jitter: 0.05, material: 'ivy', color: '#20342a' },
+    { name: 'ivy-b', op: 'box', size: [0.5, 0.8, 0.56], at: [0.8, 0.7, 0], jitter: 0.05, material: 'ivy', color: '#21372c' },
   ],
 };

@@ -10,13 +10,13 @@ export default {
     ignore: [[18, 350, 55, 42], [101, 350, 57, 42]] },
   kind: 'prop', displayHeight: 3.2,
   materials: { bark: 'wood', needles: 'foliage' },
-  palette: ['#0b0e24', '#1a2a26', '#20342a', '#2d5837', '#406d48', '#4f8a48', '#2a1d1c', '#3a2a20', '#6a4a30'],
+  palette: ['#0b0e24', '#1a2a26', '#21372c', '#2d5837', '#406d48', '#4f8a48', '#2a1d1c', '#3a2a20', '#6a4a30'],
   parts: [
     { name: 'trunk', op: 'lathe', seg: 7, profile: [[0.48, 0], [0.32, 0.18], [0.27, 0.6], [0.22, 1.4], [0, 1.45]], material: 'bark', color: '#3a2a20',
       paint: { pattern: 'stripes', colors: ['#3a2a20', '#2a1d1c', '#6a4a30'], scale: 0.18, round: true, radius: 0.3 } },
-    { name: 'canopy', op: 'lathe', seg: 8, jitter: 0.03, seed: 3, material: 'needles', color: '#20342a',
+    { name: 'canopy', op: 'lathe', seg: 8, jitter: 0.03, seed: 3, material: 'needles', color: '#21372c',
       profile: [[r(0.3), 0.85], [r(1.25), 1.05], [r(1.0), 1.4], [r(1.6), 1.75], [r(1.55), 2.3], [r(1.0), 2.6], [r(1.15), 2.9], [r(0.95), 3.25],
         [r(0.6), 3.45], [r(0.45), 4.05], [r(0.25), 4.65], [0, 5.35]],
-      paint: { pattern: 'noise', colors: ['#1a2a26', '#20342a', '#2d5837', '#20342a'], scale: 0.7 } }, // dark needles, as the reference
+      paint: { pattern: 'noise', colors: ['#1a2a26', '#21372c', '#2d5837', '#21372c'], scale: 0.7 } }, // dark needles, as the reference
   ],
 };

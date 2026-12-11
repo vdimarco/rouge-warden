@@ -25,7 +25,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -119,6 +119,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -127,7 +132,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -221,7 +226,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -268,7 +273,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -347,6 +352,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -355,7 +365,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -449,7 +459,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -496,7 +506,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -610,6 +620,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -618,7 +633,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -712,7 +727,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -759,7 +774,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -863,6 +878,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -871,7 +891,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -965,7 +985,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -1012,7 +1032,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -1044,8 +1064,8 @@ export const PALETTES = {
   "merged": [
    {
     "dropped": "#1e2a24",
-    "into": "#20342a",
-    "dist": 0.0348
+    "into": "#192737",
+    "dist": 0.0409
    },
    {
     "dropped": "#3a4a32",
@@ -1121,6 +1141,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -1129,7 +1154,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -1223,7 +1248,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -1270,7 +1295,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -1354,6 +1379,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -1362,7 +1392,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -1456,7 +1486,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -1503,7 +1533,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -1597,6 +1627,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -1605,7 +1640,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -1699,7 +1734,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -1746,7 +1781,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -1865,6 +1900,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -1873,7 +1913,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -1967,7 +2007,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -2014,7 +2054,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -2123,6 +2163,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -2131,7 +2176,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -2225,7 +2270,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -2272,7 +2317,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -2381,6 +2426,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -2389,7 +2439,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -2483,7 +2533,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -2530,7 +2580,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -2567,8 +2617,8 @@ export const PALETTES = {
    },
    {
     "dropped": "#1f3a40",
-    "into": "#20342a",
-    "dist": 0.0383
+    "into": "#21372c",
+    "dist": 0.0336
    },
    {
     "dropped": "#2f5a5a",
@@ -2634,6 +2684,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -2642,7 +2697,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -2736,7 +2791,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -2783,7 +2838,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -2887,6 +2942,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -2895,7 +2955,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -2989,7 +3049,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"
@@ -3036,7 +3096,7 @@ export const PALETTES = {
    "#7a7090",
    "#b07aff",
    "#fff0c0",
-   "#20342a",
+   "#21372c",
    "#2d5837",
    "#406d48",
    "#4f8a48",
@@ -3125,6 +3185,11 @@ export const PALETTES = {
     "dropped": "#232e43",
     "into": "#352f41",
     "dist": 0.0307
+   },
+   {
+    "dropped": "#20342a",
+    "into": "#21372c",
+    "dist": 0.0105
    }
   ],
   "ramps": [
@@ -3133,7 +3198,7 @@ export const PALETTES = {
     "colors": [
      "#151c33",
      "#241c34",
-     "#20342a",
+     "#21372c",
      "#2d5837",
      "#406d48",
      "#4f8a48",
@@ -3227,7 +3292,7 @@ export const PALETTES = {
    {
     "name": "teal",
     "colors": [
-     "#20342a",
+     "#21372c",
      "#3d818c",
      "#5ff2e0",
      "#e8fbff"

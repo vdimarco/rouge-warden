@@ -12,7 +12,7 @@ export const EMBER_PALETTE = Object.freeze([
 // (every scene palette adds them).
 export const VEIL_PALETTE = Object.freeze([
   '#0b0e24', '#10131f', '#111930', '#23304a', '#232e43', '#3c2a5a', '#6a4a9a', '#b07aff', '#2f5a3a', '#4f8a48',
-  '#20342a', '#406d48', '#5ff2e0', '#c8fff4', '#3d818c', '#8a8f96', '#3a2a20', '#6a4a30', '#2a1d1c', '#352f41',
+  '#21372c', '#406d48', '#5ff2e0', '#c8fff4', '#3d818c', '#8a8f96', '#3a2a20', '#6a4a30', '#2a1d1c', '#352f41',
   '#48464c', '#5d605c', '#979779', '#1f3a5a', '#2f6a8a',
   '#0d182c', '#192737', '#284157', '#2d5837', '#bdb6a8', '#151c33', '#241c34', '#5fa8c0', '#a8e0e8', '#e8fbff',
 ]);

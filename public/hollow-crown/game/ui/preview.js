@@ -128,7 +128,7 @@ export async function startPreview(canvas, opts = {}) {
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      const bg = flow.screen === 'match' || st.m ? [0x20, 0x34, 0x2a] : [0x0b, 0x0e, 0x24];
+      const bg = flow.screen === 'match' || st.m ? [0x21, 0x37, 0x2c] : [0x0b, 0x0e, 0x24];
       gl.clearColor(bg[0] / 255, bg[1] / 255, bg[2] / 255, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
       st.last = draw();

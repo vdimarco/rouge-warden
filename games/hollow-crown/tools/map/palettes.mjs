@@ -44,7 +44,7 @@ export const SHARED = [
   '#0d182c', '#151c33', '#192737', '#241c34', '#284157',            // ink and night ground, road
   '#352f41', '#48464c', '#5d605c', '#979779', '#bdb6a8',            // stone and ruins
   '#3c2a5a', '#6a4a9a', '#7a7090', '#b07aff', '#fff0c0',            // violet glass, Crown light
-  '#20342a', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d', '#8f9a4e', // moss, pine, grass
+  '#21372c', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d', '#8f9a4e', // moss, pine, grass
   '#1f3a5a', '#2f6a8a', '#3d818c', '#5fa8c0', '#a8e0e8', '#e8fbff',  // river and foam
   '#2b1d1a', '#3a2a20', '#5a2e22', '#6a4a30', '#7a1f24', '#9c4a2f', '#c8703f', '#e8a15a', // brick, bark, clay
   '#ff6a1f', '#ffb347', '#ffd27a', '#fff1c9',                       // fire and lamp light
@@ -79,8 +79,8 @@ export function placePalettes() {
     }
     // Colors with a set home ramp: olive with the grass, dark brown under the bark, glass violet.
     // Dusk and night (CR-style 6): grass in dim light steps down into dusk violet and night navy
-    // (#241c34, #151c33) instead of stopping at #20342a, so the dusk ground reads violet as in
-    // mood-3-dusk and night ground can fall under #20342a (mood-4-night L 0.18). A third step
+    // (#241c34, #151c33) instead of stopping at #21372c, so the dusk ground reads violet as in
+    // mood-3-dusk and night ground can fall under #21372c (mood-4-night L 0.18). A third step
     // (#0d182c) and navy under the bark were tried and dropped: dusk violet fell 25.9 to 20.7%.
     for (const [c, name, first] of [['#8f9a4e', 'green'], ['#2b1d1a', 'bark', true], ['#7a7090', 'violet'], ['#ff7ad8', 'violet'], ['#241c34', 'green', true], ['#151c33', 'green', true]]) {
       const r = ramps.find((x) => x.name === name);

@@ -40,7 +40,7 @@ export const DEFAULT_PALETTE = [
   '#0b0e24', '#0d182c', '#111930', '#192737', '#232e43', '#284157',
   '#352f41', '#48464c', '#5d605c', '#979779', '#bdb6a8',
   '#151c33', '#241c34',
-  '#20342a', '#2d5837', '#406d48', '#4f8a48',
+  '#21372c', '#2d5837', '#406d48', '#4f8a48',
   '#86b641', '#9cca43', '#d4e17d',
   '#1f3a5a', '#2f6a8a', '#3d818c', '#5fa8c0', '#a8e0e8', '#e8fbff',
   '#5a2e22', '#9c4a2f', '#c8703f', '#e8a15a', '#7a1f24', '#ffb347', '#ffd27a', '#fff1c9',
@@ -53,12 +53,12 @@ export const DEFAULT_PALETTE = [
 // ramp unless `tail: false`. Order matters: a color's home ramp (the ramp an albedo of that color shades in) is the
 // first ramp that lists it.
 // - green: moss and pine run on into day grass, so lamp-lit grass turns yellow-green (A-01), not brown.
-//   No ink tail: every navy is more than 90 deg of hue from green, so dark grass stays #20342a
+//   No ink tail: every navy is more than 90 deg of hue from green, so dark grass stays #21372c
 //   (A-01's dark ground is dark green, not navy). Outlines are ink by their own rule.
 // - stone: ruins and night paving share one cool grey run.
 // - brick: Emberhold brick and clay run up into lamp amber; lamp heads and the Watch use it.
 export const DEFAULT_RAMPS = [
-  { name: 'green', colors: ['#20342a', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d'], tail: false },
+  { name: 'green', colors: ['#21372c', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d'], tail: false },
   { name: 'stone', colors: ['#151c33', '#241c34', '#352f41', '#48464c', '#5d605c', '#979779', '#bdb6a8'] },
   { name: 'ink', colors: ['#0d182c', '#111930', '#192737', '#232e43', '#284157', '#9fb8ff'] },
   { name: 'river', colors: ['#0d182c', '#1f3a5a', '#2f6a8a', '#3d818c', '#5fa8c0', '#a8e0e8', '#e8fbff'], water: true },
@@ -66,7 +66,7 @@ export const DEFAULT_RAMPS = [
   { name: 'bark', colors: ['#3a2a20', '#6a4a30', '#9c4a2f', '#c8703f', '#e8a15a'] },
   { name: 'lava', colors: ['#5a2e22', '#a8301a', '#ff6a1f', '#ffb02e', '#ffb347', '#fff1c9'] },
   { name: 'violet', colors: ['#241c34', '#3c2a5a', '#6a4a9a', '#b07aff', '#fff0c0'] },
-  { name: 'teal', colors: ['#20342a', '#3d818c', '#5ff2e0', '#c8fff4', '#e8fbff'] },
+  { name: 'teal', colors: ['#21372c', '#3d818c', '#5ff2e0', '#c8fff4', '#e8fbff'] },
   { name: 'crown', colors: ['#6a4a9a', '#9fb8ff', '#fff0c0'] },
 ];
 

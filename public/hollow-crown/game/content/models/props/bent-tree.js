@@ -7,6 +7,6 @@ export default {
       material: 'bark', color: '#3a2a20' },
     { name: 'crown', op: 'sphere', r: 0.85, level: 1, at: [1.0, 2.15, 0], scale: [1.5, 0.6, 1.0], jitter: 0.08, seed: 5, material: 'leaves', color: '#2d5837',
       paint: { pattern: 'noise', colors: ['#2d5837', '#406d48'], scale: 0.45 } },
-    { name: 'crown-low', op: 'sphere', r: 0.55, level: 1, at: [0.3, 1.75, 0.2], scale: [1.3, 0.6, 1.0], jitter: 0.06, seed: 6, material: 'leaves', color: '#20342a' },
+    { name: 'crown-low', op: 'sphere', r: 0.55, level: 1, at: [0.3, 1.75, 0.2], scale: [1.3, 0.6, 1.0], jitter: 0.06, seed: 6, material: 'leaves', color: '#21372c' },
   ],
 };

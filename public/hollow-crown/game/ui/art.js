@@ -19,7 +19,7 @@ export const PORTRAIT = 32; // hero panel portrait (UI px)
 export const P = {
   ink: '#0b0e24', navy: '#0d182c', night: '#111930', panel: '#192737', mid: '#232e43', slate: '#284157',
   plum: '#352f41', grey: '#48464c', stone: '#5d605c', tan: '#979779', bone: '#bdb6a8', pave: '#241c34',
-  moss0: '#20342a', moss1: '#2d5837', moss2: '#406d48', moss3: '#4f8a48', grass: '#86b641', lime: '#d4e17d',
+  moss0: '#21372c', moss1: '#2d5837', moss2: '#406d48', moss3: '#4f8a48', grass: '#86b641', lime: '#d4e17d',
   water0: '#1f3a5a', water1: '#2f6a8a', water2: '#3d818c', water3: '#5fa8c0', ice: '#a8e0e8', foam: '#e8fbff',
   clay0: '#5a2e22', clay1: '#9c4a2f', clay2: '#c8703f', amber: '#e8a15a', crimson: '#7a1f24', orange: '#ffb347',
   gold: '#ffd27a', cream: '#fff1c9', bark0: '#3a2a20', bark1: '#6a4a30', vio0: '#3c2a5a', vio1: '#6a4a9a',

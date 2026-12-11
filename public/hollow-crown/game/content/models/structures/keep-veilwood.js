@@ -40,7 +40,7 @@ export default {
   // ground; 0: a split stump in its roots.
   stages: {
     66: [{ name: 'leaf1', hide: true }, { name: 'leaf6', hide: true }, { name: 'leafB3', hide: true }, { name: 'veinC', hide: true },
-      { name: 'leafFall66', op: 'sphere', r: 0.4, seg: 6, at: [1.9, 0.35, 1.0], material: 'leaf', color: '#20342a' }],
+      { name: 'leafFall66', op: 'sphere', r: 0.4, seg: 6, at: [1.9, 0.35, 1.0], material: 'leaf', color: '#21372c' }],
     33: [{ name: 'leaf1', hide: true }, { name: 'leaf6', hide: true }, { name: 'leafB3', hide: true }, { name: 'veinC', hide: true },
       { name: 'leaf0', hide: true }, { name: 'leaf3', hide: true }, { name: 'leaf4', hide: true }, { name: 'leafTop', hide: true }, { name: 'leafB0', hide: true },
       { name: 'branchT', hide: true }, { name: 'veinB', hide: true }, { name: 'pod2Cord', hide: true },

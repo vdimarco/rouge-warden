@@ -83,7 +83,7 @@ window.__fx = {
     app.loadScene('clash-night');
     world.clear();
     const [cx, cz] = center();
-    view.load({ statics: [{ mesh: 'fx-stage-ground', make: () => ground({ size: 40, div: 20, center: [cx, cz], colors: { grass: '#20342a' } }), opts: { id: 1 } }],
+    view.load({ statics: [{ mesh: 'fx-stage-ground', make: () => ground({ size: 40, div: 20, center: [cx, cz], colors: { grass: '#21372c' } }), opts: { id: 1 } }],
       waters: [], lights: [], emitters: [], vision: [], numbers: [] });
     fx.clear();
     fx.weather('clear');

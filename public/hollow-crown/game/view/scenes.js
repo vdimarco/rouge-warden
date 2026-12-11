@@ -144,7 +144,7 @@ function shoreRocks(statics, river, n, r, pid, ok) {
 }
 
 const COLORS_NIGHT = {
-  grass: '#20342a', lane: '#241c34', laneDark: '#151c33', laneEdge: '#48464c',
+  grass: '#21372c', lane: '#241c34', laneDark: '#151c33', laneEdge: '#48464c',
   bank: '#48464c', bed: '#352f41',
 };
 const PAVE = { dark: '#241c34', mid: '#352f41', light: '#48464c', joint: '#151c33' };

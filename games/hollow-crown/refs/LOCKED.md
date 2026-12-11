@@ -78,7 +78,7 @@ Use BIBLE section 10, including the shared ramps added there from the locked ima
 - Ink and night ground: `#0b0e24` `#0d182c` `#111930` `#192737` `#232e43` `#284157`
 - Stone and ruins: `#352f41` `#48464c` `#5d605c` `#979779` `#bdb6a8`
 - Lane paving at night: `#151c33` `#241c34` `#352f41`
-- Moss and pine: `#20342a` `#2d5837` `#406d48` `#4f8a48`
+- Moss and pine: `#21372c` `#2d5837` `#406d48` `#4f8a48` (G6: was `#20342a`, lifted 2 luma so the step to `#2d5837` stays under 25)
 - Day grass (from C): `#2d5837` `#406d48` `#86b641` `#9cca43` `#d4e17d`
 - River: `#1f3a5a` `#2f6a8a` `#3d818c` `#5fa8c0` `#a8e0e8` foam `#e8fbff`
 - Emberhold: brick `#5a2e22` `#9c4a2f` `#c8703f`, terracotta `#e8a15a`, banner red `#7a1f24`, light `#ffb347` `#ffd27a` `#fff1c9`
