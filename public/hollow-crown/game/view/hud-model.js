@@ -7,6 +7,9 @@
 // was refused, and flashes the slot. It is rate-limited to one line every REFUSE_GAP s of match time
 // and returns true when a line is shown (the caller plays the 'clink' sound then).
 // P3C (M-GOLDSTAT): result rows show the gold earned in the match (match.goldEarned), not gold in hand.
+// R4 P4E: opts.inspector (view/inspect.js) fills m.player.statuses; m.player.recall is the recall channel
+// left (s); m.score is the sum of hero kills (the K column); m.teamKills the rules' team kills; heads carry
+// netWorth and heroDamage (scoreboard); m.minimap.objectives the wells and beacon stones.
 import { rankAt, cooldownLeft, canCast, MASK } from '../../engine/sim/index.js';
 import { HEROES } from '../content/heroes.js';
 import { ITEM_IDS, ITEMS } from '../content/items.js';
@@ -36,16 +39,17 @@ export function refuseText(reason, seconds = 0) {
 const first = (v) => (Array.isArray(v) ? v[0] : v || 0);
 const atRank = (v, r) => (Array.isArray(v) ? v[Math.max(0, Math.min(v.length - 1, r - 1))] : v || 0);
 
-export function createHudModel(match, mirror) {
+export function createHudModel(match, mirror, opts = {}) {
+  const inspector = opts.inspector || null;
   const { ctx, rules } = match;
   const w = ctx.world, f = w.f;
   const pid = match.player.id, team = match.player.team, hero = match.player.heroId;
   const H = HEROES[hero];
   let lastRead = -1e9, state = null, infos = new Map();
   const abilities = KEYS.map((k) => ({ id: H.slots[k], key: k, flash: false, rank: 0, maxRank: 0, cd: 0, cdMax: 0, mana: 0, ready: false, canLevel: false }));
-  const player = { id: pid, hero, team, level: 1, xp: 0, xpNext: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 1, gold: 0, alive: true, respawnIn: 0, abilities, items: [], trait: H.trait, kills: 0, deaths: 0, assists: 0, lastHits: 0 };
+  const player = { statuses: [], recall: 0, recallMax: 0, netWorth: 0, heroDamage: 0, id: pid, hero, team, level: 1, xp: 0, xpNext: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 1, gold: 0, alive: true, respawnIn: 0, abilities, items: [], trait: H.trait, kills: 0, deaths: 0, assists: 0, lastHits: 0 };
   const m = {
-    time: 0, cycle: 0, mood: 'dawn', nextMoodIn: 0, moodLength: 30, score: [0, 0], faction: FACTIONS[team], touch: false,
+    time: 0, cycle: 0, mood: 'dawn', nextMoodIn: 0, moodLength: 30, score: [0, 0], teamKills: [0, 0], faction: FACTIONS[team], touch: false,
     player, allies: [], enemies: [],
     minimap: { units: [], structures: [], pings: [], boss: { x: 0, z: 0, alive: false, respawnIn: 0 }, view: { x: 0, z: 0, w: 1, h: 1 } },
     shop: { open: false, near: false, items: ITEM_IDS.filter((id) => ITEMS[id]) },
@@ -64,6 +68,7 @@ export function createHudModel(match, mirror) {
       hp: f.hp[i], hpMax: f.hpMax[i] || 1, mana: f.mana[i], manaMax: f.manaMax[i] || 1, alive: info ? info.alive : !f.dead[i],
       respawnIn: info ? info.respawnIn : 0, seen, kills: info ? info.kills : 0, deaths: info ? info.deaths : 0, assists: info ? info.assists : 0,
       lastHits: info ? info.lastHits : 0, items: info ? info.items.filter(Boolean).map((x) => x.id) : [],
+      netWorth: info ? Math.round(info.netWorth || 0) : 0, heroDamage: info ? Math.round(info.dmgHeroes || 0) : 0,
     };
   }
 
@@ -71,12 +76,19 @@ export function createHudModel(match, mirror) {
     state = rules.state();
     infos = new Map();
     for (const h of state.heroes) if (h) infos.set(h.id, h);
-    m.score = state.score;
+    // The top-bar score is the sum of each team's hero kills (R4 P4E carry-over): the K column of the
+    // scoreboard and the result adds up to it. Kills by towers and creeps count only in the deaths.
+    const sc = m.score;
+    sc[0] = 0; sc[1] = 0;
+    for (const h of state.heroes) if (h && (h.team === 0 || h.team === 1)) sc[h.team] += h.kills | 0;
+    m.teamKills = state.score;
     m.allies = others.filter((h) => h.team === team).map((h) => card(h, infos.get(h.id)));
     m.enemies = others.filter((h) => h.team !== team).map((h) => card(h, infos.get(h.id)));
     const mm = m.minimap;
     mm.structures = state.structures.map((s) => ({ x: s.x, z: s.z, team: s.team, kind: s.type === 'crownstone' ? 'crownstone' : 'tower', alive: s.alive }));
     mm.boss = { x: state.boss.x, z: state.boss.z, alive: state.boss.alive, respawnIn: state.boss.respawnIn || 0 };
+    // Lantern wells (lit or dark) and Beacon stones (owner) from P4D's rules state.
+    mm.objectives = (state.objectives || []).map((o) => ({ kind: o.kind, x: o.x, z: o.z, lit: !!o.lit, owner: o.owner ?? -1 }));
     // Units the player's team sees: heroes with their heads, lane units as dots.
     mm.units = [];
     const mf = mirror.f;
@@ -123,6 +135,7 @@ export function createHudModel(match, mirror) {
       player.level = info.level; player.xp = info.xp; player.xpNext = info.xpNext || info.xp; player.gold = Math.floor(info.gold);
       player.alive = info.alive; player.respawnIn = info.respawnIn;
       player.kills = info.kills; player.deaths = info.deaths; player.assists = info.assists; player.lastHits = info.lastHits;
+      player.netWorth = Math.round(info.netWorth || 0); player.heroDamage = Math.round(info.dmgHeroes || 0);
       player.items = info.items.map((x) => (x ? { id: x.id, charges: x.charges, cd: x.cd, cdMax: ITEMS[x.id] && ITEMS[x.id].active ? first(ITEMS[x.id].active.cooldown) : 0 } : null));
     }
     const points = info ? info.points : 0;
@@ -137,6 +150,10 @@ export function createHudModel(match, mirror) {
     }
     const v = m.minimap.view;
     if (o.view) { v.x = o.view.x; v.z = o.view.z; v.w = o.view.w; v.h = o.view.h; }
+    // R4 P4E: the player's status strip and the recall channel (seconds left of ECONOMY.recall.seconds).
+    if (inspector) inspector.statuses(pid, player.statuses);
+    player.recall = rules.recallLeft ? rules.recallLeft(pid) : 0;
+    if (player.recall > 0) player.recallMax = Math.max(player.recallMax, player.recall); else player.recallMax = 0;
     const near = info ? !!info.nearShop || !info.alive : false;
     m.shop.near = near; m.shop.open = !!o.shopOpen;
     return m;
@@ -147,7 +164,7 @@ export function createHudModel(match, mirror) {
     read();
     return state.heroes.filter(Boolean).map((h) => ({
       hero: h.hero, team: h.team, kills: h.kills, deaths: h.deaths, assists: h.assists, lastHits: h.lastHits,
-      id: h.id, gold: Math.floor(typeof match.goldEarned === 'function' ? match.goldEarned(h.id) : h.gold), goldHeld: Math.floor(h.gold), heroDamage: Math.round(h.dmgHeroes), buildingDamage: Math.round(h.dmgBuildings), healing: Math.round(h.healing), self: h.id === pid,
+      id: h.id, gold: Math.floor(typeof match.goldEarned === 'function' ? match.goldEarned(h.id) : h.gold), netWorth: Math.round(h.netWorth || 0), goldHeld: Math.floor(h.gold), heroDamage: Math.round(h.dmgHeroes), buildingDamage: Math.round(h.dmgBuildings), healing: Math.round(h.healing), self: h.id === pid,
     }));
   }
   // MVP: the most kills + assists, then hero damage, of the winning side. mvpId gives the unit id, so

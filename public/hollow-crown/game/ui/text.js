@@ -51,6 +51,23 @@ export const ITEM_TEXT = {
 export const BANNER_TEXT = {
   'first-blood': 'First blood', tower: 'A tower falls', boss: 'Cindermaw is slain', guardian: 'Mirefin is slain',
   night: 'Night falls', dawn: 'Dawn breaks', finishing: 'The Crowns weaken', victory: 'Victory', defeat: 'Defeat',
+  // Kill moments (R4 P4E, M-MOMENTS): original callouts, not words from another game.
+  double: 'Two lamps out', triple: 'Three lamps out', quad: 'The lane goes dark', shutdown: 'Flame snuffed',
+  wipe: 'Hearth gone cold',
+};
+// The sound each kill-moment banner plays (audio/index.js moment()).
+export const MOMENT_SOUND = { double: 'double', triple: 'triple', quad: 'triple', shutdown: 'shutdown', wipe: 'wipe' };
+
+// Status strip labels (R4 P4E, M-INFO): short words for the chips. null: never shown (item marks and
+// hidden helpers); a status not listed is shown with a short form of its id when it is timed.
+export const STATUS_TEXT = {
+  stun: 'STUN', root: 'ROOT', slow: 'SLOW', 'brannoc.burn': 'BURN', 'cinderedge-burn': 'BURN', 'mirrow.bleed': 'BLEED',
+  'heavy-frame': null, 'banked-heat': null, 'heat-ready': 'HEAT', candlehat: null, 'sela.fuse': 'FUSE', 'sela.flared': 'LIT',
+  'sela.quick-step': 'STEP', 'warm-breath': null, 'warm-breath-speed': 'HASTE', 'oriel.bulwark': 'SHIELD', 'night-born': null,
+  'night-born-on': 'NIGHT', 'mirrow.blind': 'BLIND', 'mirrow.veiled': 'VEIL', 'mirrow.snuffed': 'SILENT', 'deep-roots': null,
+  'deep-roots-on': 'ROOTED', 'gorrum.overgrowth': 'GROWTH', 'gorrum.elder': 'ELDER', resonance: null, 'wren.resonating': 'MARK',
+  'wren.shatterward': 'SHELL', mending: 'MEND', swiftwater: 'SWIFT', 'regents-ember': 'EMBER', 'ember-creep': null,
+  'second-wick': 'WICK', wellglow: 'GLOW', 'hold-fast': 'HOLD', enrage: 'ENRAGE', 'lampmoth.dust': null, 'cindermaw.maul': null,
 };
 
 // Loading tips (BIBLE 16 step 4).

@@ -23,6 +23,15 @@ import { soundFor, FOOTSTEPS } from './events.js';
 export { PATCHES, SONGS, BEDS };
 export { SIM_SOUNDS, ANIM_SOUNDS, soundFor } from './events.js';
 
+// Patches layered for each kill moment (all from sfx.js): a horn for chains, a snuffed flame for a
+// shutdown, a bell and a falling stone for a wipe.
+export const MOMENT_PATCHES = {
+  double: ['horn-low', 'chime'],
+  triple: ['horn-low', 'bell', 'chime-long'],
+  shutdown: ['candle-out', 'fire-out', 'chime'],
+  wipe: ['bell', 'horn-low', 'stone-slam'],
+};
+
 export const FIGHT_HOLD = 5; // seconds the fight layer stays after the last hero-on-hero hit
 const MENU_SCREENS = new Set(['title', 'side', 'pick', 'loading', 'settings', 'howto']);
 const FACTION = { emberhold: 0, veilwood: 1 };
@@ -163,6 +172,11 @@ export function createGameAudio(audio = {}, opts = {}) {
         return true;
       case 'guardianKilled': case 'bossKilled': if (music) music.sting('boss-down'); return true;
       case 'telegraph': play('telegraph', 0.8, e.unit, e.x, e.z); return true;
+      // Recall (R4 P4E carry-over): a rising chime while the channel runs, a bell note on arrival, a
+      // short back note when it breaks. Other heroes' recalls are heard at the crowd level.
+      case 'recallStart': play('chime-long', e.unit === me ? 1 : GAIN.crowd, e.unit, e.x, e.z); if (e.unit === me) play('focus', 0.6); return true;
+      case 'recalled': play('chime', e.unit === me ? 1 : GAIN.crowd, e.unit, e.x, e.z); return true;
+      case 'recallCancel': if (e.unit === me) play('ui-back', 0.8); return true;
       case 'heatBurst': case 'resonance': play(soundFor(e, type), gainOf(e.unit), e.unit); return true;
       default: return false;
     }
@@ -230,6 +244,17 @@ export function createGameAudio(audio = {}, opts = {}) {
 
     // UI sounds (bus ui, no position): ui-click, ui-hover, ui-back, ui-confirm, ui-error, ...
     ui(id) { play(PATCHES[id] ? id : 'ui-' + id, 1); },
+
+    // Kill moments (R4 P4E, M-MOMENTS): a layered call from existing patches and a music sting for
+    // double, triple, shutdown and wipe banners. mine: the player's side earned it (a bright call),
+    // else a low one. -> the patch ids played (checks read them).
+    moment(kind, mine = true) {
+      const ids = MOMENT_PATCHES[kind] || MOMENT_PATCHES.double;
+      for (let i = 0; i < ids.length; i++) play(ids[i], mine ? 1 : 0.7);
+      if (music) music.sting(mine ? (kind === 'wipe' ? 'tower' : 'kill') : 'fallen');
+      st.lastMoment = kind;
+      return ids;
+    },
 
     // dawn, day, dusk or night.
     setMood(name) {

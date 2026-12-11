@@ -10,6 +10,7 @@ import { hudLayout, HEAD, SLIM, SLOT, toUiRect } from './hud-layout.js';
 import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O, cdScale, cdNumber, lock } from './widgets.js';
 import { drawMinimap } from './minimap.js';
 import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
+import { abilityTip, itemTip, drawStatusStrip } from './card.js';
 
 // Per-frame garbage (CR-perf R1 10a): numeric colors, reused option objects, ids built once.
 const KEYS = ['Q', 'W', 'E', 'R'];
@@ -115,6 +116,7 @@ function abilityRow(ui, x, y, p, out) {
     SLOT_O.charges = 0; SLOT_O.size = 0; SLOT_O.disabled = false;
     SLOT_O.cdScale = CDS; SLOT_O.locked = !(a.rank > 0); SLOT_O.flash = !!a.flash;
     if (slot(ui, sx, y, a.id, SLOT_O)) out.ability = key;
+    if (ui.hot === id && a.id) tipAt(abilityTip(a.id, a.rank | 0), sx, y);
     pips(ui, sx, y + SLOT + 1, SLOT, a.rank, a.maxRank || 3);
     if (a.mana) { const t = nstr(a.mana); ui.fonts.num.draw(ui.batch, t, sx + ((SLOT - ui.fonts.num.measure(t).w) >> 1), y + SLOT + 4, 0x4a8affff, NO_O); }
     if (a.canLevel) {
@@ -167,6 +169,7 @@ function itemsPanel(ui, r, m, out) {
     SLOT_O.ready = true; SLOT_O.charges = it ? it.charges : 0; SLOT_O.size = 0; SLOT_O.disabled = false;
     SLOT_O.cdScale = CDS; SLOT_O.locked = false; SLOT_O.flash = false;
     if (slot(ui, sx, sy, it ? it.id : null, SLOT_O)) out.item = i + 1;
+    if (it && ui.hot === SLOT_O.id) tipAt(itemTip(it.id), sx, sy);
   }
   coin(ui, r.x + 6, r.y + 49);
   label(ui, nstr(p.gold | 0), r.x + 13, r.y + 48, N.gold, 'hud:gold', undefined);
@@ -288,14 +291,65 @@ function refusedLine(ui, r, m, L) {
   ui.label(t, cx, y + 3, REF_O);
 }
 
-const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null };
+// Ability and item tooltips (R4 P4E, M-INFO): the slot under the pointer sets one tip; drawHud draws it
+// last (over every panel) with imgui.tooltip, above the slot, and gives its rect in out.tipRect.
+const TIP = { text: null, x: 0, y: 0 };
+function tipAt(text, x, y) { TIP.text = text; TIP.x = x; TIP.y = y; }
+function drawTip(ui, out, L) {
+  if (!TIP.text) { out.tipRect = null; out.tipText = null; return; }
+  const f = ui.fonts.word;
+  let n = 0, w = 0, from = 0;
+  const t = TIP.text;
+  for (let i = 0; i <= t.length; i++) {
+    if (i === t.length || t.charCodeAt(i) === 10) { n++; w = Math.max(w, f.measure(t.slice(from, i)).w); from = i + 1; }
+  }
+  w += 8;
+  const h = n * (f.h + 2) + 6;
+  // the same clamp as imgui.tooltip, so tipRect is where it lands
+  const S = L.safe;
+  const x = Math.max(S.x, Math.min(TIP.x - 4, S.x + S.w - w)), y = Math.max(S.y, Math.min(TIP.y - h - 3, S.y + S.h - h));
+  ui.tooltip(t, x, y, TIP_O);
+  TIP_R.x = x; TIP_R.y = y; TIP_R.w = w; TIP_R.h = h; out.tipRect = TIP_R; out.tipText = t;
+}
+const TIP_O = { id: 'hud:tip', style: 'plain' }, TIP_R = { x: 0, y: 0, w: 0, h: 0 };
+
+// Lines stacked next to the hero panel (R4 P4E): the status strip and the recall channel bar. Above the
+// panel when it sits at the bottom (desktop, portrait), under the score side when it sits at the top
+// (landscape phones: to its right).
+const STACK = { x: 0, y: 0, dir: -1 };
+function stackLine(r, h, L, landscapeTop) {
+  if (landscapeTop) { const y = STACK.y; STACK.y += h + 2; return y; }
+  STACK.y -= h + 2;
+  return STACK.y;
+}
+const SR = { x: 0, y: 0, w: 0, h: 0 };
+function STACK_R(r) { SR.x = r.x; SR.w = r.w; SR.y = STACK.y; SR.h = r.y + r.h - STACK.y; return SR; }
+const REC_O = { color: 0xffd27aff, id: 'hud:recall', align: 'center', outline: 0x0b0e24ff };
+const recallTxt = [];
+function recallLine(ui, r, p, L, top) {
+  if (!(p.recall > 0)) return;
+  const w = Math.min(100, r.w), h = 11;
+  const x = top ? STACK.x : r.x + ((r.w - w) >> 1), y = stackLine(r, h, L, top);
+  ui.rect(x, y, w, h, N.ink);
+  const k = Math.max(0, Math.min(1, 1 - p.recall / (p.recallMax || p.recall)));
+  ui.rect(x + 1, y + 1, Math.round((w - 2) * k), h - 2, N.tealDark);
+  box(ui, x, y, w, h, N.teal);
+  const sec = Math.ceil(p.recall - 1e-6);
+  const t = recallTxt[sec] || (recallTxt[sec] = 'RECALL ' + sec);
+  REC_O.color = N.text;
+  ui.label(t, x + (w >> 1), y + 2, REC_O);
+}
+
+const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null, tipRect: null, tipText: null };
 const LAY_O = { touch: undefined, allies: 4, enemies: 5 };
 // -> the same result object every frame (read it before the next drawHud).
 export function drawHud(ui, L, m, io = NONE) {
   const out = OUT;
   out.look = null; out.level = null; out.autoLevel = false; out.item = null; out.ability = null; out.rects = null;
+  TIP.text = null;
   if (!m) return out;
-  LAY_O.touch = m.touch; LAY_O.allies = Math.max(4, m.allies ? m.allies.length : 0); LAY_O.enemies = Math.max(5, m.enemies ? m.enemies.length : 0);
+  // The head rows are as wide as this match's teams (R4 P4E: 3v3 by default; the phone HUD at most 30%).
+  LAY_O.touch = m.touch; LAY_O.allies = Math.max(1, m.allies ? m.allies.length : 0); LAY_O.enemies = Math.max(1, m.enemies ? m.enemies.length : 0);
   const H = hudLayout(L, LAY_O);
   const r = H.ui;
   CDS = cdScale(L.cssPerUi, ui.fonts.num.h);
@@ -311,7 +365,17 @@ export function drawHud(ui, L, m, io = NONE) {
     heroPanel(ui, r.hero, m, out);
     itemsPanel(ui, r.items, m, out);
   }
-  refusedLine(ui, r.hero, m, L);
+  // status strip and recall bar next to the hero panel (R4 P4E)
+  const top = H.touch && L.name !== 'portrait-phone';
+  STACK.x = top ? r.hero.x + r.hero.w + 4 : r.hero.x; STACK.y = top ? r.hero.y : r.hero.y;
+  const p = m.player || NONE;
+  if (p.statuses && p.statuses.length) {
+    const y = stackLine(r.hero, 11, L, top);
+    drawStatusStrip(ui, STACK.x, y, p.statuses, top ? Math.max(40, (r.score ? r.score.x : r.hero.x + 200) - STACK.x) : r.hero.w + (r.items ? r.items.w + 2 : 0), 'hud:status');
+  }
+  recallLine(ui, r.hero, p, L, top);
+  refusedLine(ui, top ? r.hero : STACK_R(r.hero), m, L);
+  drawTip(ui, out, L);
   out.rects = r;
   out.touch = H.touch;
   out.tl = H.tl;

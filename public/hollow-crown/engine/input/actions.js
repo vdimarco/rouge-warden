@@ -7,7 +7,7 @@
 // Meta (Ctrl/Cmd + Q/W close the browser or the tab).
 // Client commands (camera and screens; the integrator handles them):
 //   pan {dx,dz} (tiles)  zoom {step:+1 out|-1 in}  center {on}  cameraLock  ranges {on}  scoreboard {on}
-//   shop  cancel  pause  select {target}
+//   shop  cancel  pause  select {target}  pin {target} (Ctrl/Cmd or Alt + left click: pin the unit card; R4 P4E)
 // The same objects come from touch.js and pad.js, and `__hc.command` takes them too.
 
 export const KEYS_STORAGE = 'hollow-crown:keys';
@@ -179,6 +179,9 @@ export function createActions(input, keymap, opts = {}) {
     // Left click (Controls package): an enemy is attacked, an own or allied unit is selected, the
     // ground is a move order (right click still moves too).
     const id = pick.unit(ev.x, ev.y);
+    // Ctrl (Cmd) or Alt + left click pins the unit card (R4 P4E, M-INFO); on the ground it unpins.
+    // No order goes to the hero, so a pin never walks into a fight.
+    if (ev.ctrl || input.isDown('AltLeft') || input.isDown('AltRight')) return stamp(out, tick, 'mouse', at({ type: 'pin', target: id ?? -1 }, ev));
     if (id != null) {
       if (relation(id) === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id, click: 'left' }, ev));
       return stamp(out, tick, 'mouse', at({ type: 'select', target: id }, ev));

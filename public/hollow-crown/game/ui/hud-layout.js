@@ -25,7 +25,7 @@ const headsW = (n) => n * (HEAD.w + HEAD.gap) - HEAD.gap;
 
 export const SIZES = {
   score: { w: 100, h: 30 },
-  feed: { w: 104, lines: 4, lineH: 10 },
+  feed: { w: 104, lines: 4, lineH: 15 }, // R4 P4E: 12 px heads (14 px with the box) a line
   banner: { w: 160, h: 20 },
   hero: { w: 148, h: 58 }, // desktop hero panel
   items: { w: 66, h: 58 }, // desktop items and gold
@@ -86,9 +86,10 @@ function touchControls(L) {
 function portraitControls(L) {
   const s = L.cssSafe, m = 8, G = 6, I = 44, B = 44, IG = 4;
   const right = s.x + s.w - m, bottom = s.y + s.h - m;
-  // Short screens (under 640 css px of safe height) fold the items behind a bag button at the left
-  // of the ability row; the row opens over the hero strip.
-  const folded = s.h < 640;
+  // Short screens (under 700 css px of safe height) fold the items behind a bag button at the left of
+  // the ability row; the row opens over the hero strip. (R4 P4E: 700, so 360x640 also folds and the
+  // phone HUD covers at most 30% of the screen.)
+  const folded = s.h < 700;
   const avail = s.w - 2 * m - (folded ? B + G : 0);
   const A = Math.max(44, Math.min(56, Math.floor((avail - 8 - 4 * G) / 5))), T = A + 8;
   const attack = { id: 'attack', x: right - T, y: bottom - T, w: T, h: T };

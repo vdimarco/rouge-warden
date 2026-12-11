@@ -4,7 +4,7 @@
 // the shade here is opaque).
 // Per-frame garbage (CR-perf R1 10a, CR-code R1 14): colors are passed as numbers (a string color
 // makes engine/ui build a cache key each call), option objects are reused, and ids are built once.
-import { createUiIcons, ICON, P, drawRingSigil, drawCrescentSigil } from './art.js';
+import { createUiIcons, ICON, P, drawRingSigil, drawCrescentSigil, paintHead, HEAD_IDS, dimColor } from './art.js';
 import { UI_COLORS } from '../../engine/ui/index.js';
 import { up } from './text.js';
 
@@ -39,8 +39,31 @@ export function nstr(n) { n |= 0; if (n < 0 || n > 99999) return String(n); retu
 
 const ART = new WeakMap();
 // Make the icon atlas for a UI and hand it to the batch. Call once after createUI(gl).
+// Native 12 px heads (R4 P4E: kill feed heads), painted at 12 px (not a scaled 16 px head) into a free
+// band of the atlas (y 224 lit, y 240 dimmed; art.js uses y 0 to 160), ids 'head12:<hero>'.
+export const SMALL_HEAD = 12;
+function addSmallHeads(atlas) {
+  if (!atlas || !atlas.data || !atlas.w) return;
+  const W = atlas.w, d = atlas.data, small = new Map();
+  const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  HEAD_IDS.forEach((hero, i) => {
+    for (const [y0, pre, dimmed] of [[224, 'head12:', false], [240, 'dim:head12:', true]]) {
+      const x0 = i * SMALL_HEAD;
+      paintHead(hero, SMALL_HEAD, (x, y, c) => {
+        const k = ((y0 + y) * W + x0 + x) * 4, v = hex(dimmed ? dimColor(c) : c);
+        d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = v[2]; d[k + 3] = 255;
+      });
+      small.set(pre + hero, [x0, y0, SMALL_HEAD]);
+    }
+  });
+  const has0 = atlas.has, uv0 = atlas.uv;
+  atlas.has = (id) => small.has(id) || has0(id);
+  atlas.uv = (id) => small.get(id) || uv0(id);
+  if (atlas.rebuild) atlas.rebuild();
+}
 export function setupUi(ui, gl) {
   const atlas = createUiIcons(gl);
+  addSmallHeads(atlas);
   ui.setIcons(atlas);
   ART.set(ui, atlas);
   return atlas;

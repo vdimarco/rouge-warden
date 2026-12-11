@@ -90,6 +90,15 @@ export function drawMinimap(ui, rect, m, io = NONE) {
     else if (u.team === 1) ui.rect(sx(u.x), sz(u.z), 1, 1, 0x5ff2e0ff);
     else ui.rect(sx(u.x), sz(u.z), 1, 1, 0xbdb6a8ff);
   }
+  // Lantern wells (gold when lit, grey when dark) and Beacon stones (owner's color, grey when nobody
+  // holds one) as small diamonds (R4 P4E; P4D objectives).
+  const objs = mmData.objectives || NONE;
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i], ox = sx(o.x), oz = sz(o.z);
+    const c = o.kind === 'well' ? (o.lit ? N.gold : N.grey) : o.owner === 0 ? 0xe8a15aff : o.owner === 1 ? 0x5ff2e0ff : N.bone;
+    ui.rect(ox - 1, oz - 2, 3, 5, N.ink); ui.rect(ox - 2, oz - 1, 5, 3, N.ink);
+    ui.rect(ox, oz - 1, 1, 3, c); ui.rect(ox - 1, oz, 3, 1, c);
+  }
   const boss = mmData.boss;
   if (boss) {
     const bx = sx(boss.x) - 2, bz = sz(boss.z) - 2;

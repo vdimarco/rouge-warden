@@ -8,7 +8,7 @@ const RING = { ally: '#5fd85f', enemy: '#ff4b4b', self: '#ffe066' };
 export const PREVIEW = { fill: '#f2ead8', alpha: 0.9, ring: '#f2ead8', ringAlpha: 0.8, ability: '#bfe3ff' };
 
 export function createSelection() {
-  const st = { hover: -1, selected: -1, ranges: false, preview: null, self: null };
+  const st = { hover: -1, selected: -1, ranges: false, preview: null, self: null, team: 0 };
   const out = [];
   // Reused decal objects (no garbage per frame).
   const selfDecals = [];
@@ -19,6 +19,8 @@ export function createSelection() {
     get ranges() { return st.ranges; },
     get preview() { return st.preview; },
     setHover(i) { st.hover = i ?? -1; },
+    // The viewer's team (R4 P4E): hover and selection rings are ally green or enemy red from its side.
+    setTeam(t) { st.team = t | 0; },
     select(i) { st.selected = i ?? -1; },
     setRanges(on) { st.ranges = !!on; },
     // preview: { shape:'circle'|'cone'|'line'|'ring', x, z, r, dir:[x,z], spread, width, color?, alpha?, dotted? },
@@ -34,7 +36,7 @@ export function createSelection() {
       const feet = (i, color) => out.push({ shape: 'feet', x: f.x[i], z: f.z[i], r: 0.7, color, alpha: 1 });
       const sel = st.selected >= 0 && f.alive[st.selected];
       if (sel) {
-        feet(st.selected, f.team[st.selected] === 0 ? RING.self : RING.enemy);
+        feet(st.selected, f.team[st.selected] === st.team ? RING.self : RING.enemy);
         if (st.ranges && range) out.push({ shape: 'ring', x: f.x[st.selected], z: f.z[st.selected], r: range(st.selected), color: RING.self, dotted: true, alpha: 1 });
       }
       if (st.ranges && !sel && st.self) {
@@ -51,7 +53,7 @@ export function createSelection() {
           out.push(d);
         }
       }
-      if (st.hover >= 0 && st.hover !== st.selected && f.alive[st.hover]) feet(st.hover, f.team[st.hover] === 0 ? RING.ally : RING.enemy);
+      if (st.hover >= 0 && st.hover !== st.selected && f.alive[st.hover]) feet(st.hover, f.team[st.hover] === st.team ? RING.ally : RING.enemy);
       const p = st.preview;
       if (p) {
         if (Array.isArray(p)) { for (let j = 0; j < p.length; j++) out.push(p[j]); }

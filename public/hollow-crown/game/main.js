@@ -25,6 +25,9 @@ import { MAP_SCENES, MAP_SCENE_NAMES } from './view/map-scenes.js';
 import { createMirror } from './view/mirror.js';
 import { createHudModel } from './view/hud-model.js';
 import { createAim } from './view/aim.js';
+import { createInspector } from './view/inspect.js';
+import { createMoments } from './view/moments.js';
+import { drawUnitCard } from './ui/card.js';
 import { installTestHooks } from './test.js';
 import { buildMapScene } from './content/map/scene.js';
 import { PLACE_IDS } from './content/places.js';
@@ -143,6 +146,22 @@ export function boot(canvas, opts = {}) {
   const gl = renderer.gl;
   const lighting = createLighting(gl, renderer, { quality: renderer.quality });
   renderer.setLighting(lighting);
+  // The Lights setting (R4 P4E carry-over, M-SETTINGS): at most st.lightCap lights reach the light pass,
+  // the ones nearest the camera (the renderer hands its full list to lighting.setLights each frame).
+  const lightKeep = [], lightIdx = [], lightD = new Float64Array(4096);
+  const byDist = (a, b) => lightD[a] - lightD[b];
+  const setLightsRaw = lighting.setLights;
+  lighting.setLights = (list) => {
+    const cap = st.lightCap | 0;
+    st.lightsIn = list ? list.length : 0;
+    if (!cap || !list || list.length <= cap || list.length > lightD.length) return setLightsRaw(list);
+    lightIdx.length = 0;
+    for (let i = 0; i < list.length; i++) { const l = list[i], dx = l.x - camera.x, dz = l.z - camera.z; lightD[i] = dx * dx + dz * dz; lightIdx.push(i); }
+    lightIdx.sort(byDist);
+    lightKeep.length = 0;
+    for (let k = 0; k < cap; k++) lightKeep.push(list[lightIdx[k]]);
+    return setLightsRaw(lightKeep);
+  };
   let fog = createFogTextures(gl, { mapW: CONFIG.map.w, mapH: CONFIG.map.h });
   const FOG_HIST = 256, FOG_DISCS = 160; // 25.6 s of 10 Hz fog updates, kept for a context restore
   const fogHist = { xyz: new Float32Array(FOG_HIST * FOG_DISCS * 3), count: new Uint8Array(FOG_HIST), dt: new Float32Array(FOG_HIST), head: 0, n: 0 };
@@ -166,6 +185,7 @@ export function boot(canvas, opts = {}) {
   const settings = createSettings();
   const pad = createPadControls({ menu: true });
   const banners = createBanners(), feed = createFeed();
+  const moments = createMoments();
   const dpr = () => Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
 
   let rng = createRng(o.seed);
@@ -189,7 +209,13 @@ export function boot(canvas, opts = {}) {
   view.setGround(heightAt);
   // Heroes win close clicks (P3A, pick.js HERO_WEIGHT): the view's kind tells a hero.
   const pickWeight = (u) => (viewWorld().f.kind[u.id] === 'hero' ? 0.6 : 1);
-  const picker = createPicker(pixelCam, heightAt, () => view.pickList(), { cssPerLow: () => renderer.size.scale / dpr(), weight: pickWeight });
+  // R4 P4A: units draw at renderer.charScale, so their pick bodies grow with it.
+  const pickScaled = () => {
+    const list = view.pickList(), k = renderer.charScale || 1;
+    if (k !== 1) for (let i = 0; i < list.length; i++) { list[i].height *= k; list[i].radius = 0.5 * k; }
+    return list;
+  };
+  const picker = createPicker(pixelCam, heightAt, pickScaled, { cssPerLow: () => renderer.size.scale / dpr(), weight: pickWeight });
   const relation = (i) => {
     const w = viewWorld(), f = w.f;
     if (st.match && w === st.mirror) {
@@ -268,7 +294,7 @@ export function boot(canvas, opts = {}) {
     castModeNow: () => actions.castMode,
     damageNumbers: (v) => { st.damageNumbers = !!v; feedOpts.damageNumbers = !!v; if (view.setDamageNumbers) view.setDamageNumbers(!!v); },
     pixelSize: (v, boot) => { renderer.setPixelSize(v); if (!boot) onResize(); },
-    lights: (v) => { st.lightCap = v; if (lighting.setLightCap) lighting.setLightCap(v); else if (renderer.setLightCap) renderer.setLightCap(v); },
+    lights: (v) => { st.lightCap = v | 0; }, // applied in the lighting.setLights wrapper above
   }));
   if (settingsApplied.missing.length) log.warn('settings without a handler: ' + settingsApplied.missing.join(', '));
   setHowtoKeys(actions.keymap);
@@ -467,17 +493,25 @@ export function boot(canvas, opts = {}) {
     endMatchView();
     const side = p.side === 'veilwood' ? 'veilwood' : p.side === 'emberhold' ? 'emberhold' : (HEROES[p.hero] && HEROES[p.hero].faction) || 'emberhold';
     const m = createMatch({
-      level: JSON.parse(levelJson), seed: p.seed ?? o.seed, side, hero: p.hero, difficulty: p.difficulty || 'normal', size: p.size || 5, playerBot: !!p.bot,
+      level: JSON.parse(levelJson), seed: p.seed ?? o.seed, side, hero: p.hero, difficulty: p.difficulty || 'normal', size: p.size || 3, playerBot: !!p.bot,
+      allies: p.allies || 'normal', // R4 P4C: the allied bots' tier (pick screen)
     });
     const mirror = createMirror(m.ctx, { team: m.player.team });
     st.match = m; st.mirror = mirror; st.result = null; st.overlay = null; st.weatherCycle = -1;
     st.firstBlood = false; st.crownFall = null; st.ending = null;
-    st.matchParams = { side, hero: m.player.heroId, difficulty: m.difficulty, size: m.size };
-    st.hud = createHudModel(m, mirror);
+    st.matchParams = { side, hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: p.allies || 'normal' };
+    st.inspect = createInspector(m.ctx, m.rules);
+    { let own = 0, other = 0; for (const h of m.heroes) { if (h.team === m.player.team) own++; else if (h.team === 1 - m.player.team) other++; } st.heads = [Math.max(1, own - 1), Math.max(1, other)]; }
+    if (st.layout) relayout();
+    st.hud = createHudModel(m, mirror, { inspector: st.inspect });
+    moments.reset(); st.hoverId = -1; st.pinned = -1; st.card = null;
     lookup = simLookup(m.ctx);
     m.ctx.events.on('*', onMatchEvent);
     showMapWorld(mirror);
     view.setTeam(m.player.team);
+    selection.setTeam(m.player.team);
+    // R4 P4B: spell marks in viewer-relative colours; a mark round an unseen caster is not drawn.
+    if (fx.player && fx.player.setViewer) fx.player.setViewer(m.player.team, (id) => id >= 0 && st.mirror === mirror && (mirror.f.team[id & 4095] === m.player.team || mirror.f.seen[id & 4095] === 1));
     st.mode = 'menu';
     st.moodFrozen = false;
     banners.clear(); feed.clear(); fx.clear();
@@ -500,6 +534,9 @@ export function boot(canvas, opts = {}) {
     if (!st.match) return;
     st.match.ctx.events.off && st.match.ctx.events.off('*', onMatchEvent);
     st.match = null; st.mirror = null; st.hud = null; lookup = null; aimMod.clear();
+    st.inspect = null; st.hoverId = -1; st.pinned = -1; st.card = null; selection.setHover(-1);
+    st.heads = null; if (st.layout) relayout();
+    if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
     st.hint = null; st.pulse = null;
     fx.clear();
@@ -516,8 +553,20 @@ export function boot(canvas, opts = {}) {
         feed.push({ killer: HEROES[kname] ? kname : 'tower', victim: e.hero, killerTeam: 1 - e.team, victimTeam: e.team });
         events.push({ tick: st.tick, type, hero: e.hero, team: e.team });
         if (!st.firstBlood) { st.firstBlood = true; banners.push('first-blood', undefined, 1 - e.team); events.push({ tick: st.tick, type: 'banner', kind: 'first-blood' }); }
+        // Kill moments (R4 P4E, M-MOMENTS): double, triple, shutdown and wipe banners with a sound.
+        const alive = (team) => { let n = 0; for (const h of m.heroes) if (h.team === team && h.id !== e.unit && k.alive(h.id) && !kf.dead[h.id & 4095]) n++; return n; };
+        for (const mo of moments.onKill(e, m.time(), alive, m.size)) {
+          const who = mo.killer >= 0 && k.alive(mo.killer) ? HEROES[m.ctx.kindList[kf.kind[mo.killer & 4095]].name] : null;
+          banners.push(mo.kind, undefined, mo.team, mo.kind === 'wipe' ? null : who ? who.name : null);
+          sound.moment(mo.kind, mo.team === m.player.team);
+          events.push({ tick: st.tick, type: 'banner', kind: mo.kind, team: mo.team, killer: mo.killer, victim: mo.victim, streak: mo.streak, count: mo.count });
+        }
         break;
       }
+      case 'respawned': if (st.match && lookup) moments.onRespawn(lookup.team(e.unit)); break;
+      case 'recallStart': case 'recallCancel': case 'recalled':
+        if (e.unit === st.match.player.id) events.push({ tick: st.tick, type, reason: e.reason });
+        break;
       case 'banner': banners.push(e.kind, e.text, e.team); break;
       // BIBLE 13 banners the rules have no banner event for (R1 CR-game 5)
       case 'nightFall': banners.push('night', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'night' }); break;
@@ -565,7 +614,7 @@ export function boot(canvas, opts = {}) {
     const mvpId = st.hud.mvpId(winner), rows = st.hud.rows();
     for (const r of rows) r.mvp = r.id === mvpId;
     st.result = {
-      won, draw: winner === 2, side: FACTIONS[m.player.team], hero: m.player.heroId, difficulty: m.difficulty, size: m.size, time: m.time(),
+      won, draw: winner === 2, side: FACTIONS[m.player.team], hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: st.matchParams.allies, time: m.time(),
       mvp: st.hud.mvp(winner), mvpId, rows, winner, reason: m.rules.state().endReason,
     };
     events.push({ tick: st.tick, type: 'result', winner, won, time: st.result.time, reason: st.result.reason });
@@ -614,6 +663,13 @@ export function boot(canvas, opts = {}) {
       case 'cameraLock': camera.toggleLock(); did = 'lock ' + camera.locked; break;
       case 'ranges': selection.setRanges(c.on); did = 'ranges ' + !!c.on; break;
       case 'select': selection.select(c.target ?? -1); did = 'select'; break;
+      // Pin the unit card (R4 P4E, M-INFO): Ctrl or Alt + left click on a unit; on the ground it unpins.
+      case 'pin': {
+        const t = simTarget(c.target);
+        st.pinned = t >= 0 && st.pinned !== t ? t : -1;
+        did = 'pin ' + st.pinned;
+        break;
+      }
       case 'scoreboard': st.scoreHeld = !!c.on; did = 'scoreboard ' + !!c.on; break;
       case 'shop': if (m) { st.overlay = st.overlay === 'shop' ? null : 'shop'; did = 'shop ' + (st.overlay === 'shop'); } break;
       // Cancel (Escape or right click over a pending aim, attack-move or learn mode) never pauses
@@ -705,9 +761,13 @@ export function boot(canvas, opts = {}) {
   }
 
   // ---------- UI ----------
+  // HUD layout options: the head rows are as wide as the match's teams (hud.js drawHud uses the same
+  // counts), so main.js, the touch controls and the HUD share one layout object.
+  const LAY_T = { touch: true, allies: undefined, enemies: undefined }, LAY_D = { touch: false, allies: undefined, enemies: undefined };
+  function layOpts(touch) { const o = touch ? LAY_T : LAY_D; o.allies = st.heads ? st.heads[0] : undefined; o.enemies = st.heads ? st.heads[1] : undefined; return o; }
   function relayout() {
     st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.scale });
-    st.tl = hudLayout(st.layout, { touch: true }).tl;
+    st.tl = hudLayout(st.layout, layOpts(true)).tl;
     if (st.tc) st.tc.setLayout(st.tl);
     else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false, blocked: (x, y) => overHud(x, y) });
     st.touch = st.layout.name !== 'desktop';
@@ -721,7 +781,7 @@ export function boot(canvas, opts = {}) {
   function fitCamera() {
     const L = st.layout;
     if (!L || !st.touch) { camera.setFit(null); return; }
-    const H = hudLayout(L, { touch: true }), c = H.clear, sz = renderer.size;
+    const H = hudLayout(L, layOpts(true)), c = H.clear, sz = renderer.size;
     const vw = sz.view[0], vh = sz.view[1], S = sz.scale;
     const want = L.name === 'portrait-phone' ? vw / 19 : vh / DESK_TILES;
     const ppt = Math.max(7, Math.min(11, Math.floor(want + 1e-9)));
@@ -762,7 +822,7 @@ export function boot(canvas, opts = {}) {
     if (!h) return;
     h.t += dt;
     if (h.t > HINT_LAST || (h.moved >= 0 && h.t - h.moved > HINT_AFTER)) { st.hint = null; return; }
-    const H = hudLayout(L, { touch: st.touch });
+    const H = hudLayout(L, layOpts(st.touch));
     const area = H.clear || { x: L.safe.x, y: L.safe.y + Math.floor(L.safe.h * 0.22), w: L.safe.w, h: L.safe.h };
     const maxW = Math.min(area.w - 8, 200);
     const lines = [];
@@ -839,6 +899,7 @@ export function boot(canvas, opts = {}) {
     // An ability icon arms the aim (P3A, PLAY-4); before, it cast on the hero's own feet.
     if (out.ability != null) command({ type: 'arm', slot: SLOT_KEYS[out.ability] ?? out.ability, src: 'hud' });
     if (st.overlay !== 'shop') { feed.draw(ui, L, frame.dt, st.touch); banners.draw(ui, L, frame.dt, st.touch); }
+    drawCard(L, out);
     if (st.scoreHeld || st.overlay === 'scoreboard') drawScoreboard(ui, L, vm);
     if (st.overlay === 'shop') {
       const a = drawShop(ui, L, vm);
@@ -846,6 +907,30 @@ export function boot(canvas, opts = {}) {
       if (a && a.sell != null) command({ type: 'sell', slot: a.sell, src: 'shop' });
       if (a && a.close) st.overlay = null;
     }
+  }
+  // The unit card (R4 P4E, M-INFO): the hovered unit, else the pinned one, else (touch) the hero's attack
+  // target. Desktop: under the ally heads at the top left; touch: at the top of the clear world part.
+  const CARD_RECT = { x: 0, y: 0, w: 0, h: 0 };
+  function drawCard(L, out) {
+    st.cardRect = null;
+    const m = st.match;
+    if (!m || !st.inspect || st.overlay === 'shop') { st.card = null; return; }
+    if (st.pinned >= 0 && !m.ctx.world.alive(st.pinned)) st.pinned = -1;
+    let id = st.hoverId >= 0 ? st.hoverId : st.pinned;
+    if (id < 0 && st.touch) { const t = m.ctx.world.f.atkTarget[m.player.id & 4095]; if (t >= 0 && m.ctx.world.alive(t) && st.mirror.f.seen[t & 4095] === 1) id = t; }
+    if (id < 0 || id === m.player.id) { st.card = null; return; }
+    // a unit the player's team does not see has no card (fog)
+    if (st.mirror.f.team[id & 4095] !== m.player.team && st.mirror.f.seen[id & 4095] !== 1) { st.card = null; return; }
+    const c = st.inspect.card(id, relation(id & 4095));
+    st.card = c;
+    if (!c) return;
+    const H = hudLayout(L, layOpts(st.touch)), r = (out && out.rects) || H.ui;
+    let x, y;
+    if (!st.touch) { x = r.allies.x; y = r.allies.y + r.allies.h + 4; }
+    else if (H.clear) { x = H.clear.x + 2; y = H.clear.y + 2; }
+    else { x = L.safe.x + 2; y = L.safe.y + 40; }
+    const d = drawUnitCard(ui, L, c, { x, y, pinned: id === st.pinned });
+    if (d) { CARD_RECT.x = d.x; CARD_RECT.y = d.y; CARD_RECT.w = d.w; CARD_RECT.h = d.h; st.cardRect = CARD_RECT; }
   }
   // CSS point -> map tile [x, z] when it is on the minimap drawn this frame, else null.
   function minimapAt(x, y) {
@@ -858,6 +943,12 @@ export function boot(canvas, opts = {}) {
   function overHud(x, y) {
     const out = st.hudOut, L = st.layout;
     if (!out || !out.rects || !L) return false;
+    // the unit card and the tooltip drawn last frame are HUD too (R4 P4E)
+    for (const r of [st.cardRect, out.tipRect]) {
+      if (!r || !r.w) continue;
+      const c = L.cssRect(r);
+      if (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h) return true;
+    }
     for (const k in out.rects) {
       if (k === 'feed' || k === 'banner' || k === 'cancel') continue; // words only, or shown while aiming
       const r = out.rects[k];
@@ -894,9 +985,9 @@ export function boot(canvas, opts = {}) {
         const px = c.px ?? input.mouse.x, py = c.py ?? input.mouse.y;
         // A mouse cast or item aimed over the HUD is dropped too (P3A fix): its aim stays armed.
         if ((c.type === 'cast' || c.type === 'item') && c.src === 'mouse' && (shop || overHud(px, py))) continue;
-        if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select') && c.src === 'mouse' && (shop || overHud(px, py))) {
+        if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select' || c.type === 'pin') && c.src === 'mouse' && (shop || overHud(px, py))) {
           // Right click (or A-click) on the minimap orders the hero there (P3A, M-MINIMAP).
-          const mp = !shop && c.click !== 'left' && c.type !== 'select' ? minimapAt(px, py) : null;
+          const mp = !shop && c.click !== 'left' && c.type !== 'select' && c.type !== 'pin' ? minimapAt(px, py) : null;
           if (mp) command({ type: c.type === 'attackMove' ? 'attackMove' : 'move', x: mp[0], z: mp[1], queue: c.queue, src: 'minimap' });
           continue;
         }
@@ -904,7 +995,20 @@ export function boot(canvas, opts = {}) {
         command(c);
       }
       if (st.touch) for (const c of st.tc.update(input, { tick: st.tick })) command({ ...c, src: c.src || 'touch' });
+      updateHover();
     }
+  }
+  // Hover (R4 P4E, M-INFO): the unit under the mouse, picked in the same frame the card is drawn, so the
+  // card shows on the first frame of a hover. Not over the HUD or the shop, and not on touch screens.
+  function updateHover() {
+    let i = -1;
+    const mo = input.mouse;
+    if (!st.touch && st.overlay !== 'shop' && mo && (mo.inside || mo.seen) && !overHud(mo.x, mo.y)) {
+      const u = picker.unit(mo.x, mo.y);
+      if (u != null) i = u;
+    }
+    selection.setHover(i);
+    st.hoverId = i >= 0 && st.mirror ? st.mirror.idOf(i) : -1;
   }
 
   const mood = {};
@@ -1004,8 +1108,9 @@ export function boot(canvas, opts = {}) {
   // bar in the self color. -> the hero's index in the view world (-1: no match, dead, or mark off).
   // The index is kept between frames and checked against the sim id, so the search runs only on a change.
   const MARK_COLOR = [hex(FACTION_COLOR[0]), hex(FACTION_COLOR[1])];
-  const markRing = { shape: 'ring', x: 0, z: 0, r: 0.78, color: null, alpha: 1 };
-  const markInk = { shape: 'ring', x: 0, z: 0, r: 0.92, color: hex('#0b0e24'), alpha: 1 };
+  // R4 P4A request: a smaller self ring under the larger fighters (0.78/0.92 before).
+  const markRing = { shape: 'ring', x: 0, z: 0, r: 0.62, color: null, alpha: 1 };
+  const markInk = { shape: 'ring', x: 0, z: 0, r: 0.76, color: hex('#0b0e24'), alpha: 1 };
   let markIdx = -1;
   function playerMark(vw) {
     if (!st.match || !st.mirror || vw !== st.mirror || st.markOff) return -1;
