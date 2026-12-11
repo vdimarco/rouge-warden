@@ -37,7 +37,7 @@ export const screen = {
     for (const h of order) nameW = Math.max(nameW, ui.fonts.word.measure(up(HEROES[h].name.split(' ')[0])).w);
     if (cw - 6 < nameW) { gap = 2; cw = Math.min(64, Math.floor((S.w - 4 - (cols - 1) * gap) / cols)); }
     const nameRoom = cw - 6 >= nameW ? cw - 6 : cw - 2;
-    const big = cw >= 40 && !(!portrait && S.h < 200);
+    const big = cw >= 40 && !(!portrait && S.h < 200) && !(portrait && S.h < 300); // short portrait phones: small heads, room for the info
     const ch = (big ? 32 : 16) + 18;
     const gx = S.x + Math.floor((S.w - (cols * cw + (cols - 1) * gap)) / 2);
     order.forEach((h, i) => {
@@ -55,8 +55,8 @@ export const screen = {
     // Controls column (right) or rows (portrait bottom).
     const H = HEROES[p.hero];
     // Wide enough for NORMAL on its button (Mobile package: it was cut on 640 and 568 px wide phones).
-    const diffW = Math.max(...DIFFICULTY.map((d) => ui.fonts.word.measure(up(d)).w)) + 6;
-    const ctlW = portrait ? S.w - 8 : Math.min(Math.max(120, 3 * diffW + 4), Math.max(Math.floor(S.w * 0.32), 3 * diffW + 4));
+    const diffW = Math.max(...DIFFICULTY.map((d) => ui.fonts.word.measure(up(d)).w)) + 2;
+    const ctlW = portrait ? S.w - 8 : Math.max(Math.min(120, Math.floor(S.w * 0.32)), 3 * diffW + 4);
     const dw = Math.floor((ctlW - 4) / 3), sw = Math.floor((ctlW - 2) / 2);
     const ctlH = 3 * bh + 2 * 4 + 19;
     const cx = portrait ? S.x + 4 : S.x + S.w - 4 - ctlW;
