@@ -418,13 +418,47 @@ The HUD SHALL fit 1280 x 720 desktop, 390 x 844 portrait and 844 x 390 landscape
 
 ### Requirement: Bots play a full match
 
-Bots SHALL lane, last-hit, use abilities, retreat when low, buy items in the bible order, take camps, fight Cindermaw and push. On Normal, bot-only test matches SHALL end between 11:00 and 16:00 in at least 8 of 10 seeds, with no unit stuck for more than 5 seconds.
+Bots SHALL lane, last-hit, use abilities, retreat when low, buy items in the bible order, take camps, fight Cindermaw and push. On Normal, bot-only test matches SHALL end between 7:00 and 10:00 (D3: a match takes 10 minutes at most) in at least 8 of 10 seeds, with no unit stuck for more than 5 seconds.
 
 #### Scenario: Bot-only matches
 
 - GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
 - WHEN the ten matches run
-- THEN at least 8 end between 11:00 and 16:00, each with a winner, and the report lists no stuck units
+- THEN at least 8 end between 7:00 and 10:00, each with a winner or a draw at the hard stop, and the report lists no stuck units
+
+### Requirement: Bot tiers and team play
+
+Easy, Normal and Hard bots SHALL differ in skill only, not in gold: Hard gets no gold bonus, and reaction times are 450, 300 and 220 ms. Bots on a team SHALL pick one focus target in a fight, place Watcher Seeds on authored spots, and step out of enemy spell marks. No hero SHALL be on both teams, and 3v3 SHALL be the default until there are 10 heroes. The player SHALL choose the allied bots' tier apart from the enemy bots' tier.
+
+#### Scenario: Choosing allied bots
+
+- GIVEN the pick screen
+- WHEN the player sets Allied bots to Easy and Enemy bots to Hard and presses READY
+- THEN the match starts with Easy bots on the player's team and Hard bots on the other
+
+#### Scenario: Default match size
+
+- GIVEN the pick screen with nothing changed
+- WHEN the player presses READY
+- THEN a 3v3 match starts and no hero appears on both teams
+
+#### Scenario: Last hits rank the tiers
+
+- GIVEN `node qa/hollow-crown/bot.mjs 6 tiers 1`
+- WHEN the matches run
+- THEN mean last hits a hero by 10:00 rank Easy below Normal below Hard
+
+#### Scenario: Focus fire and wards
+
+- GIVEN bot-only matches on Normal or Hard
+- WHEN heroes fight
+- THEN at least half of the hero damage in fights lands on the team's focus target, and at least 70% of Watcher Seeds stand on authored spots
+
+#### Scenario: A team with one idle hero
+
+- GIVEN 30 Normal matches where one hero on one side stands idle, each seed played with the idle hero on each side
+- WHEN they run
+- THEN the team with the idle hero wins at most 25%
 
 ### Requirement: Units never stand frozen
 

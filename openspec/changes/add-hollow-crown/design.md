@@ -185,3 +185,20 @@ Why alpha 1: the decal shader fills at 0.45 x alpha on half the pixels (a 4 x 4 
 
 Check: `qa/hollow-crown/spellread.test.mjs` (data-driven shapes for all 22 active abilities, castStart to cast, viewer colours, dotted rims, side colours on cast decals, shakes, fog) and `qa/hollow-crown/spellread.e2e.mjs` (a live bot match at 1280x720: 8 fight frames on castStart ticks; the mark's pixels are the difference between the frame and the same frame with the mark stopped, and must be mostly the expected side colour; then 4 frames as Veilwood). The saved frames go to `games/hollow-crown/log/shots/p4b/` for a judge.
 
+
+## Bot tiers and team play (R4 P4C, findings M-TIERS, M-TEAM, D2, D7)
+
+Sources: the Dota 2 bot scripting API (Valve Developer Community, "Dota Bot Scripting"): avoidance zones and linear projectiles a bot reads to step aside, a team-level "desire" layer over hero-level modes, and per-team lists of ward spots the scripts ship by hand. We take the ideas only; no code, spot or value is copied. Focus fire follows the usual RTS and team-game rule of one shared target scored by effective health and distance (Dave Mark, "Modular Tactical Influence Maps", Game AI Pro 2, for the team scoring idea). Reaction times as a skill knob follow the 200 to 450 ms band used in human reaction studies and fighting-game AI difficulty settings.
+
+How it is built:
+- Tiers are data in `game/bots/knobs.js`: reaction 450/300/220 ms (`reactMs`, turned into ticks), think interval, last-hit chance and reach, aim, focus chance, kite and dodge rolls, lane trade, siege, the boss kill-time bar and when the team groups and pushes. Hard has no gold bonus (D7, `goldPct` 0). Easy gets -20%.
+- Team focus (`game/bots/index.js` `teamFocus`, every 6 ticks): the visible enemy hero within 11 tiles of our heroes with the lowest effective health plus 25 x distance; stunned or rooted heroes and the player's own target score better; the current focus stays unless a new one is 1.3x better. Brannoc, Gorrum and Mirrow are initiators: the others hold back (fight value x 0.5) until the focus is hit or 1.5 s pass. Each bot rolls its tier's `focus` chance once per focus.
+- Spell dodges (`game/bots/threat.js`): enemy hero spells from `castStart` become circles (point spells up to 5.5 tiles) or strips (direction spells with a width, live for windup plus flight). A bot inside one rolls `dodge` once per threat and steps out sideways. Threats skip the caster's own team.
+- Kiting (`brain.js` `kite`): a ranged bot steps back 2.2 tiles from a melee hero that targets it while its own attack cools down.
+- Wards (`game/bots/wards.js`): six authored spots a team, mirrored across x = z and snapped to open ground. A bot with a Watcher Seed walks up to 16 tiles to a free spot when no enemy hero is seen and plants only within 1.5 tiles of a spot.
+- Picks (`game/bots/picks.js`, D2): no hero on both teams; 3v3 is the default until there are 10 heroes. The allies setting on the pick screen goes to `createMatch({ allies })`.
+- Stand-still fix: a bot also counts a stall over 2 s, so orders that flip each second (move round a wall, then attack-move straight at a creep) no longer hold it in place; it then walks the path for 2 s.
+
+What did not move: tier skill barely moves win rates. In 30 paired matches a run (each seed on both sides), Hard beat Normal 10 to 20 times out of 30 over a dozen knob sets, and Easy won 11 to 15. Side and picks decide most matches (team 1 won 13 of 16 unpaired 3v3 matches before), structures fall to creeps (about 95% of building damage) and one idle hero changes little. The series bounds need the economy (P4D), the map's side balance and hero balance. Last hits by 10:00 sit near 11/15/16 (Easy/Normal/Hard), far under 15/30/45, because a 10-minute match with 25 s waves and three heroes a side gives a hero only about 15% of the creep kills.
+
+Check: `qa/hollow-crown/bot.mjs` modes `tiers`, `series`, `idle` and `stuck`, and `qa/hollow-crown/teams.test.mjs`.
