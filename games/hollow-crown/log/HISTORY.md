@@ -3475,3 +3475,25 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
   - R2-CR-perf-2 fixed for the gate (pan run with the cache share check) and in play (Low 0 -> 63% at 8:00). The hit rate falls while the sun moves fast in a mood blend.
   - R2-CR-perf-6 partly fixed: High shadow 44.6 -> 14.5 ms in the live match. The High map is now 2560 texels, so a miss costs more fill than before.
   - Not checked: a real GPU, a phone, Medium quality.
+
+## 2026-12-11 Mobile (and Controls)
+- User reports: "It's not mobile friendly." Later: "movement is difficult even on desktop, with the mouse it barely moves the screen."
+- Method: a copy of the tree before this work ran on my own port 8791 (stopped at the end). The same checks ran on it and on the work tree on 8765. SwiftShader, touch emulation through CDP. No real phone was used.
+- Changed (Mobile):
+  - `game/view/camera.js`: `setFit({ ppt, pad, focus })` for phones. Pixels per tile come from the screen (portrait: view width / 15, landscape: view height / 17.14, 9 to 14). The clamp knows the HUD pad. The focus puts the hero in the clear part of the screen. The follow eases (k = 1 - exp(-10 dt)). Desktop keeps its old rule.
+  - `game/ui/hud-layout.js`: new portrait layout. One row of Q W E R and attack (44 to 56 css px). Items in a row of 6 above it, or folded behind a bag button when the safe height is under 640 css px. Slim hero heads (16 x 19). A slim hero strip (44 css px). Minimap top left, buttons top right, compact score between them. A `clear` rect for the camera and the checks. The banner sits under the kill feed. Landscape gets a `clear` rect only.
+  - `game/ui/hud.js`: slim heads, slim hero strip, bag button.
+  - `engine/input/touch.js`: a `tap` command on the world. No tap on HUD blocks (`blocked`). Bag button.
+  - `game/main.js`: tap moves (or attacks a foe). A pulse marker (0.6 s ring) where a tap or click sends the hero. First-match hint in the pixel font (touch: "Tap the ground to move", "Tap a foe to attack"); it goes 3 s after the first move and is saved in localStorage. Full-screen toggle on touch where the Fullscreen API exists (pause screen corner button).
+  - `index.html`: no zoom, no double-tap zoom, no page scroll, body fixed, web-app metas.
+  - Menus: settings pages (Prev and Next) when the rows do not fit; pick screen fits names, difficulty words, the full pitch and an icon row of abilities; pause time label moves when there is no room; `FIT.cuts` counts cut text; `imgui` records text width.
+  - `game/test.js`, `engine/API.md`: hooks `goto`, `toCss`, `heroScreen`, `hudRects`, `pulse`, `hint` (and `mark` documented).
+- Changed (Controls, desktop):
+  - `engine/input/actions.js`: left click on the ground moves (right click still moves; left click on a foe attacks, on a unit selects). Edge pan zone 8 -> 24 css px. Pan 28 -> 32 tiles a second (the map width in 4 s). The edge pan goes on when the pointer is on or past the window edge. Middle drag uses only the last move of a frame (before, several moves in one frame were summed and the drag went 2.2 times too far).
+  - `game/main.js`: the camera follows the hero by default. Edge pan, arrow keys and middle drag stop the follow. Space centers and follows again. Y still toggles lock. Desktop hint: "Click the ground to move", "Q W E R cast", "Space centers the camera". The pulse marker shows on a click.
+- New checks: `qa/hollow-crown/mobile.e2e.mjs` 119/119 (390x844, 844x390, 360x640, 320x568 at DPR 1 and 2, menus at 7 sizes). `qa/hollow-crown/controls.e2e.mjs` 14/14 (1280x720, 1920x1080). On the old tree: mobile 31 passed, 25 failed (match part); controls 2 passed, 12 failed (edge pan 0 tiles at 10 px from the edge).
+- Results, HUD-free world share (before -> after): 390x844 72.8 -> 74.7%, 844x390 73.8 -> 72.2%, 360x640 62.1 -> 65.1%, 320x568 55.1 -> 67.3%. Tiles per screen height at DPR 1 (desktop 17.14): 844x390 13.93 -> 17.73; portrait 30.1 to 32.5. Hero feet and head clear of the HUD at all sizes.
+- Desktop: controls left click moves the hero 5.83 -> 0.27 tiles from the click in 2 s; camera 0.00 tiles off the hero; edge pan 32 tiles in 1 s (also with the pointer past the edge); drag 134 of 134 css px. Match HUD at 1280x720 and 1920x1080: 0 px change with the hint off. Pick screen: the bots buttons move down a few px (2.2% px).
+- Checks after: hud 32/32, touch 20/20, screens 9/9, mark 5/5, light 12/12, style 16/16, contracts 6/6, input 22/22, boot 10/12 (was 9/12; the `mark` key is now documented; FOG_SEEN and clash-night shadows are the known fails). hud and touch rewrote tracked shots under `log/shots/g5/`; I restored them with git checkout.
+- Shots: `log/shots/mobile/before/` and `log/shots/mobile/after/`, each PNG under 1.5 MB.
+- Open: no real phone, no real Fullscreen API or safe-area notch tried. "BRANNOC" touches its card frame at 320 css px. Settings labels sit at the left edge at 320. PAUSED touches the top edge at 568x320. At 844x390 the HUD-free share fell 1.6 points (the HUD got bigger targets and the world more tiles). The kill feed shows over the top of the clear world in portrait.
