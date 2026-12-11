@@ -3602,3 +3602,9 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Fixed a hero turning on the spot for 17 s at a tower's range edge (attack-move then move); hard 21 worst hero 17 s -> 6 s.
 - Checks: rules.test 23/23, bots 9/9, kits 32/32, contracts 7/7, sim 27/27, ability 8/8, ai 9/9, core 28/28.
 - Open: full core build by 8:00 is not met (2.9 of 5 items). Boss kills sit near the 4/10 gate. Easy never fights the boss (as before). Series check fails as before (easy 6/10, hard 6/10; was 8/10 and 3/10). Stand-still over 5 s still shows in some 40-seed and easy runs (sim body blocking). The view must show DRAW and play a recall clip (requests in the P3F report).
+
+## 2026-12-11 R3 P3A fix (critic round)
+- Bug fixed: with an ability armed, a click on another HUD icon, the minimap or the shop cast the armed ability at the ground under the HUD. Now `actions.js` takes `opts.blocked(x, y)` and keeps the aim on such a click, and `main.js` also drops mouse `cast` and `item` commands over the HUD. A click on the same icon again drops the aim (`arm()` returns 'off').
+- New checks: `input.test` (HUD click keeps the aim, re-arm, disarm, world click still casts) and `flow.e2e` (Q icon, W icon: no cast and W armed; W again: off; minimap left click: no cast, Q still armed). The new flow.e2e case fails on the old code.
+- Results: `input.test` 22/22, `contracts.test` 7/7, `flow.e2e` 10/10, `input.e2e` 22/23 (the Space-held failure, as at HEAD), hud 32/32, controls 14/14, touch 20/20, mark 5/5, screens 9/9.
+- Still open: the Lights setting does nothing until P3E adds `lighting.setLightCap(n)` (the cap lives in the light tile builder). The R3 edit to `qa/hollow-crown/input.e2e.mjs` was outside P3A's list; it needs the coordinator's approval or a line in ROADMAP. The OpenSpec CLI is not installed, so the spec was not validated by the tool.
