@@ -805,7 +805,7 @@ export function createSceneView(renderer, opts = {}) {
     },
 
     // Fill the renderer for this frame. alpha: tick interpolation; dt: frame time (animation).
-    // extra: { decals, lights, numbers, dt, tick, self }. self: world index of the player's hero (its bar is marked).
+    // extra: { decals, lights, numbers, dt, tick, self, rect, staticRect }. self: world index of the player's hero (its bar is marked).
     draw(alpha, extra = NO_EXTRA) {
       const t0 = performance.now();
       dl.clear();
@@ -815,9 +815,11 @@ export function createSceneView(renderer, opts = {}) {
       torch.flare = Math.max(0, torch.flare - dt);
       torch.scale = torch.on ? 1 + 0.5 * torch.flare : 0;
       cull = extra.rect || null;
+      // extra.staticRect (R2b GFX-perf): a coarser rect for statics (the shadow cache needs a steady set).
+      const sc = extra.staticRect || cull;
       for (let k = 0; k < statics.length; k++) {
         const s = statics[k];
-        if (cull && s.b && (s.b[2] < cull[0] - 3 || s.b[0] > cull[2] + 3 || s.b[3] < cull[1] - 3 || s.b[1] > cull[3] + 8)) continue;
+        if (sc && s.b && (s.b[2] < sc[0] - 3 || s.b[0] > sc[2] + 3 || s.b[3] < sc[1] - 3 || s.b[1] > sc[3] + 8)) continue;
         // torch-lit parts (lamp heads, the Watch windows) glow only while the torches burn (R0b CR-style 9)
         if (s.g === G_TERRAIN ? !drawFlags.terrain : !drawFlags.props) continue;
         if (s.torch) { if (!torch.on) continue; s.opts.emissive = s.emissive * torch.scale; }

@@ -773,6 +773,15 @@ export function boot(canvas, opts = {}) {
     drawExtra.dt = inMatch && flow.screen !== 'match' ? 0 : frameDt;
     drawExtra.tick = inMatch ? st.match.ctx.tick : st.tick;
     drawExtra.rect = onMap ? r : null;
+    // R2b (GFX-perf, R2-CR-perf-2): statics use the view rect snapped out to a STATIC_SNAP grid, so the
+    // static set (and the shadow cache key) changes only when the camera crosses a grid line, not in
+    // most frames of a pan. The G-buffer view cull still drops the off-screen ones.
+    if (onMap) {
+      const sr = staticRect;
+      sr[0] = Math.floor(r[0] / STATIC_SNAP) * STATIC_SNAP; sr[1] = Math.floor(r[1] / STATIC_SNAP) * STATIC_SNAP;
+      sr[2] = Math.ceil(r[2] / STATIC_SNAP) * STATIC_SNAP; sr[3] = Math.ceil(r[3] / STATIC_SNAP) * STATIC_SNAP;
+      drawExtra.staticRect = sr;
+    } else drawExtra.staticRect = null;
     drawExtra.lights = sink.lights;
     view.draw(alpha, drawExtra);
     uiFrame.dt = frameDt;
@@ -793,7 +802,8 @@ export function boot(canvas, opts = {}) {
     return 6;
   };
   const overlaySrc = { lights: null, world: null, rect: [0, 0, 0, 0], cell: CONFIG.hashCell };
-  const drawExtra = { decals, dt: 0, tick: 0, rect: null, lights: null, self: -1 };
+  const drawExtra = { decals, dt: 0, tick: 0, rect: null, staticRect: null, lights: null, self: -1 };
+  const STATIC_SNAP = 4, staticRect = [0, 0, 0, 0]; // world units (tiles)
   // The player's own hero (CR-game R2 5): a stepped ring at its feet in the faction color (a faction
   // ring inside a 1 px ink ring, so it reads on a busy ground and at night), and the view draws its
   // bar in the self color. -> the hero's index in the view world (-1: no match, dead, or mark off).
