@@ -3,9 +3,11 @@
 // bolts to candle gold #ffd36b (LOCKED.md). In a match the bolts are sim shots (hook wickBolt);
 // `shot` parts make them only when the player runs without the sim (fx viewer, strips).
 import { shotOrb } from '../draw.js';
+import { burstRing } from '../common.js';
 
 const GOLD = '#ffd36b';
-const BOLT = { r: 1, colors: ['#fff1c9', GOLD, '#e8a15a'], rim: '#7a1f24', streak: 7, trail: ['#ffd36b', '#ff8a2a', '#c8703f', '#5a2e22'] };
+const HIT_RING = ['#ffd27a', '#ffb02e', '#ff8a2a', '#d8602a'];
+const BOLT = { r: 4, colors: ['#ffd27a', '#ffb02e', '#ff8a2a'], rim: '#7a1f24', streak: 30, trail: ['#ffd36b', '#ffb02e', '#ff8a2a', '#ff8a2a', '#d8602a', '#5a2e22'] };
 
 export const SELA_FX = {
   // Q Fuse Bolt: a gold bolt; it sticks in the first enemy and pops 0.8 s later in radius 1.5.
@@ -91,6 +93,7 @@ export const SELA_FX = {
     parts: [
       { t: 0, emit: 'hotFlash', n: 3, at: 'point', y: 1.0 },
       { t: 0, emit: 'spark', n: 12, at: 'point', y: 1.0, dir: null },
+      { t: 0, dur: 0.25, at: 'point', y: 1.0, draw: (pen, x, y, z, u, I) => burstRing(pen, x, y, z, 0.8, u, I, HIT_RING) },
       { t: 0, dur: 0.18, at: 'point', light: { color: '#ffd27a', radius: 1.6, intensity: 1.5, steps: 3 }, fade: 0.7 },
     ],
   },

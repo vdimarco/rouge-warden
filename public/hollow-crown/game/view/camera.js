@@ -1,17 +1,32 @@
 // Game camera rules (ARCHITECTURE 7.1, 8; package EI) on top of the pixel camera of engine/render.
 // Follow and lock, pan (edge, keys, drag), clamp to the map, zoom steps, screen shake.
 // Shake moves the target by whole texels for at most 0.2 s and is off with reduced motion.
+// Clamp (R1 CR-style 13, CR-game 14): with opts.viewSize() -> [lowW, lowH] (low-res texels), the target
+// is kept so the visible ground stays inside the map plus `border` tiles (default 2), at every zoom and
+// layout; a view wider than that is centred. Without viewSize the old margin rule holds.
 import { CONFIG } from '../../engine/core/index.js';
 
 export function createGameCamera(pixelCam, opts = {}) {
   const map = opts.map || [CONFIG.map.w, CONFIG.map.h];
   const margin = opts.margin ?? 6;
+  const border = opts.border ?? 2;
+  const viewSize = opts.viewSize || null;
+  const sinP = Math.sin(((opts.pitchDeg ?? CONFIG.pitchDeg) * Math.PI) / 180);
   const zooms = CONFIG.zoomPxPerTile;
   const st = { x: map[0] / 2, z: map[1] / 2, zoom: 1, lock: false, follow: null, shakeT: 0, shakeDur: 0, shakePx: 0, ox: 0, oz: 0 };
   let reducedMotion = !!opts.reducedMotion;
+  let heightAt = opts.heightAt || null; // ground height under the target (the map has hills)
   pixelCam.setZoom(st.zoom);
 
+  const fit = (v, half, size) => (half * 2 >= size + 2 * border ? size / 2 : Math.max(half - border, Math.min(size + border - half, v)));
   const clamp = () => {
+    const vs = viewSize && viewSize();
+    if (vs && vs[0] > 0) {
+      const ppt = zooms[st.zoom];
+      const hw = vs[0] / 2 / ppt, hd = vs[1] / 2 / ppt / sinP; // half width and half ground depth (tiles)
+      st.x = fit(st.x, hw, map[0]); st.z = fit(st.z, hd, map[1]);
+      return;
+    }
     st.x = Math.max(margin, Math.min(map[0] - margin, st.x));
     st.z = Math.max(margin, Math.min(map[1] - margin, st.z));
   };
@@ -26,7 +41,8 @@ export function createGameCamera(pixelCam, opts = {}) {
     pan(dx, dz) { if (!st.lock) { st.x += dx; st.z += dz; clamp(); } },
     // step: +1 zooms out, -1 zooms in (engine/input `zoom` command).
     zoomBy(step) { cam.setZoom(st.zoom + step); },
-    setZoom(i) { st.zoom = Math.max(0, Math.min(zooms.length - 1, i | 0)); pixelCam.setZoom(st.zoom); },
+    setZoom(i) { st.zoom = Math.max(0, Math.min(zooms.length - 1, i | 0)); pixelCam.setZoom(st.zoom); clamp(); },
+    clamp() { clamp(); },
     // fn() -> [x, z] or null; used while locked or while center is held.
     follow(fn) { st.follow = fn; },
     setLock(on) { st.lock = !!on; },
@@ -43,6 +59,7 @@ export function createGameCamera(pixelCam, opts = {}) {
         const p = st.follow();
         if (p) { st.x = p[0]; st.z = p[1]; clamp(); }
       }
+      clamp(); // the layout or zoom may have changed
       st.ox = 0; st.oz = 0;
       if (st.shakeT > 0) {
         st.shakeT = Math.max(0, st.shakeT - dt);
@@ -51,10 +68,12 @@ export function createGameCamera(pixelCam, opts = {}) {
         st.ox = Math.round(r() * st.shakePx) * t; st.oz = Math.round(r() * st.shakePx) * t;
         if (st.shakeT === 0) st.shakePx = 0;
       }
-      pixelCam.setTarget(st.x + st.ox, st.z + st.oz, 0);
+      const tx = st.x + st.ox, tz = st.z + st.oz;
+      pixelCam.setTarget(tx, tz, heightAt ? heightAt(tx, tz) : 0);
     },
     // Held center (Space): follow while held.
     setFollowing(on) { st.following = !!on; },
+    setHeight(fn) { heightAt = fn || null; },
     info() { return { x: st.x, z: st.z, zoom: st.zoom, lock: st.lock, shake: st.shakeT > 0 }; },
   };
   return cam;

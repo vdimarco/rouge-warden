@@ -126,14 +126,17 @@ def biped_walk(length, stride, hip=26, knee=50, arm=18, events=('footL', 'footR'
         strideNote='tiles per cycle at moveSpeed; playback rate = groundSpeed / (stride / length)')
 
 
-def biped_death(length, extra_events=(), cue='dissolve'):
+def biped_death(length, extra_events=(), cue='dissolve', arms=1.0):
+    """arms scales the arm swings: the Sporecaster keeps its hands near the spore puff (on the chest),
+    which opened 1.36 px from the hands at full swing (R1 CR-motion 9)."""
     L = length
+    A = lambda p, y, r: P(p * arms, y * arms, r * arms)
     return clip(L, False, [
         key(0.0, 'out', root=dict(pitch=-12, z=-0.04), pose=dict(head=P(-15), chest=P(-5)), ref='hit recoil'),
-        key(0.25 * L, 'inOut', root=dict(pitch=-18, z=-0.1, roll=6), pose=dict(thighL=P(-15), thighR=P(20), shinR=P(25), upperArmL=P(10, 0, 25), upperArmR=P(10, 0, 25))),
-        key(0.5 * L, 'inOut', root=dict(pitch=-30, z=-0.14, roll=10, y=-0.03), pose=dict(thighL=P(-25), thighR=P(30), shinR=P(40), upperArmL=P(10, 0, 40), upperArmR=P(-10, 0, 30))),
-        key(0.75 * L, 'in', root=dict(pitch=-82, z=-0.25, roll=10, y=-0.22), pose=dict(thighL=P(40), thighR=P(55), shinL=P(10), shinR=P(20), upperArmL=P(-20, 0, 60), upperArmR=P(-20, 0, 60), head=P(10))),
-        key(L, 'out', root=dict(pitch=-86, z=-0.27, roll=10, y=-0.24), pose=dict(thighL=P(35), thighR=P(50), upperArmL=P(-25, 0, 65), upperArmR=P(-25, 0, 65), head=P(8)), ref='rest on the ground'),
+        key(0.25 * L, 'inOut', root=dict(pitch=-18, z=-0.1, roll=6), pose=dict(thighL=P(-15), thighR=P(20), shinR=P(25), upperArmL=A(10, 0, 25), upperArmR=A(10, 0, 25))),
+        key(0.5 * L, 'inOut', root=dict(pitch=-30, z=-0.14, roll=10, y=-0.03), pose=dict(thighL=P(-25), thighR=P(30), shinR=P(40), upperArmL=A(10, 0, 40), upperArmR=A(-10, 0, 30))),
+        key(0.75 * L, 'in', root=dict(pitch=-82, z=-0.25, roll=10, y=-0.22), pose=dict(thighL=P(40), thighR=P(55), shinL=P(10), shinR=P(20), upperArmL=A(-20, 0, 60), upperArmR=A(-20, 0, 60), head=P(10))),
+        key(L, 'out', root=dict(pitch=-86, z=-0.27, roll=10, y=-0.24), pose=dict(thighL=P(35), thighR=P(50), upperArmL=A(-25, 0, 65), upperArmR=A(-25, 0, 65), head=P(8)), ref='rest on the ground'),
     ], events=[(0.0, 'sfx', 'crack-small'), (0.75 * L, 'thud'), (L, cue, 'shards')] + list(extra_events))
 
 
@@ -159,7 +162,10 @@ units['kilnguard'] = dict(
             key(1.0, root=dict(y=-0.015), pose=dict(chest=P(2), head=P(-2), upperArmR=P(4), upperArmL=P(3))),
             key(1.5, root=dict(y=-0.008, roll=-1), pose=dict(chest=P(1), head=P(-1))),
         ], events=[(1.0, 'glowUp', 'helmet windows flicker')]),
-        walk=biped_walk(0.5, 2.25, hip=24, knee=45, arm=14, stomp=0.01,
+        # short legs (0.16 of the height): a 0.4 s cycle of 1.8 tiles with a smaller hip swing and a lower
+        # crouch keeps each stance inside what the leg can sweep at 4.5 tiles/s (R1 CR-motion 6: the
+        # 0.5 s / 2.25 tile cycle cut the stance short and the foot slid 1.7 px at release)
+        walk=biped_walk(0.4, 1.8, hip=18, knee=45, arm=14, stomp=0.04,
                         extra=lambda i: dict(head=P(0, (-3, 0, 3, 0)[i]))),
         attack=clip(1.0, False, [
             key(0.0, ref='ready = idle t0'),
@@ -191,7 +197,7 @@ units['sporecaster'] = dict(
                        dict(head='shadowed face under the cap rim', chest='cloaked body', hand='thin grey hands')),
               {'cap': ('head', [0, 0.06, 0], [0, 0.42, 0], 'mushroom-cap hood; spring wobble'),
                'cloak': ('chest', [0, 0.08, -0.06], [0, -0.26, -0.02], 'cloak back, hangs; verlet layer'),
-               'weapon': ('chest', [0, -0.02, 0.15], [0, 0, 0.06], 'spore puff held in both hands; release point')}),
+               'weapon': ('handL', [-0.1, -0.01, 0.04], [0, 0, 0.06], 'spore puff held in both hands; rides the left hand so the hands keep it until the release (R1 CR-motion 9)')}),
             'Small figure under a big cap. Both hands hold the spore puff in front of the chest.'),
     clips=dict(
         idle=clip(2.0, True, [
@@ -213,7 +219,7 @@ units['sporecaster'] = dict(
             key(1.2, 'inOut', ref='ready'),
         ], events=[(0.2, 'sfx', 'spore-gather'), (0.42, 'release'), (0.42, 'sfx', 'spore-flick')],
             releaseAt=0.42, timingNote='ranged interval 1.2 s, windup 35% (BIBLE 5).'),
-        death=biped_death(1.2, [(0.4, 'puff', 'spore cloud from the cap')], cue='dissolve'),
+        death=biped_death(1.2, [(0.4, 'puff', 'spore cloud from the cap')], cue='dissolve', arms=0.15),
     ))
 
 # ---------------------------------------------------------------- Geode Beetle (Veilwood siege creep)

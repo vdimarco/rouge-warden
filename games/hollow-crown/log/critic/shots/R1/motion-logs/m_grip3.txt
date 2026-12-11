@@ -1,0 +1,4 @@
+brannoc  grips {"handL":0.2,"handR":0.72} | handL: idle 0.01 px, worst 8.37 px at stunned@0.52, pose steps over 1 px 15/174 | handR: idle 0.04 px, worst 0.26 px at attackB@0.52, pose steps over 1 px 0/174
+oriel    grips {"handR":0.97,"handL":0.75} | handL: idle 12.70 px, worst 13.88 px at idle@1.85, pose steps over 1 px 80/175 | handR: idle 0.01 px, worst 0.09 px at attackB@0.75, pose steps over 1 px 0/175
+wren     grips {"handR":0} | handR: idle 2.43 px, worst 4.74 px at castQ@0.12, pose steps over 1 px 138/146
+sela     grips {"handR":0.12,"handL":0.3} | handR: idle 0.02 px, worst 0.03 px at attackA@0.92, pose steps over 1 px 0/156 | handL: idle 0.01 px, worst 15.14 px at recall@0.60, pose steps over 1 px 64/156

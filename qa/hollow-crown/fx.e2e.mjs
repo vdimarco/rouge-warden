@@ -32,9 +32,12 @@ const GAME = path.join(ROOT, 'public/hollow-crown/game');
 
 let passed = 0, failed = 0;
 async function check(name, fn) {
+  // ONLY=node: node checks only; ONLY=strips: the strip check only
+  if (process.env.ONLY === 'strips' && !/^7 /.test(name)) return;
   try { await fn(); passed++; console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + String(e && e.stack ? e.message : e).split('\n').join('\n     ')); }
 }
 
+const ONLY = process.env.ONLY || '';
 const M = await import(path.join(GAME, 'fx/index.js'));
 const C = await import(path.join(GAME, 'content/index.js'));
 const { FX, SPECS, checkSpec, hasPool, createFx, createWeather, createLife, normalize } = M;
@@ -93,7 +96,7 @@ await check('4 every effect plays to its end in node, under 4000 particles, ligh
     const h = fx.play(id, { x: 4, z: 0, fromX: 0, fromZ: 0, rank: 3 });
     // run to the end, helpers it plays included (a landing, an impact); a toggle is turned off at 2 s
     for (let t = 0; (t < life + 0.5 || fx.stats().active > 0) && t < 15; t += 1 / 30) {
-      if (FX[id].toggle && t >= 2) fx.stop(h);
+      if ((FX[id].toggle || FX[id].mark) && t >= 2) fx.stop(h);
       const s = sinkNew();
       fx.update(1 / 30, s);
       maxP = Math.max(maxP, fx.stats().particles); maxL = Math.max(maxL, s.lights.length);
@@ -191,17 +194,17 @@ await check('6 weather (rain, mist, ash, spores, wind) and ambient life (8 speci
     warm: [{ x: 30, y: 2, z: 30 }], perches: [{ x: 30, y: 4, z: 25 }], smokers: [{ x: 25, y: 3, z: 30 }], units: { n: 0, xz: new Float32Array(2) } };
   const run = (n) => { let s; for (let k = 0; k < n; k++) { s = sinkNew(); fx.update(1 / 30, s, view); } return s; };
   fx.weather('rain');
-  const held0 = fx.player.held.count; run(30);
-  assert.ok(fx.player.held.count - held0 > 200, 'rain streaks ' + fx.player.held.count);
+  const held0 = fx.ambient.held.count; run(30);
+  assert.ok(fx.ambient.held.count - held0 > 200, 'rain streaks ' + fx.ambient.held.count);
   fx.weather('mist'); run(5);
-  assert.ok(fx.player.held.count > 50, 'mist pixels ' + fx.player.held.count);
+  assert.ok(fx.ambient.held.count > 50, 'mist pixels ' + fx.ambient.held.count);
   fx.weather('clear');
   // ash near the Cinder Hollow (36, 36, r 14)
-  const before = fx.player.flying.count; run(30);
-  assert.ok(fx.player.flying.count > before, 'ash');
+  const before = fx.ambient.flying.count; run(30);
+  assert.ok(fx.ambient.flying.count > before, 'ash');
   // spores at night in a Veilwood jungle; wind on the Old Causeway
   place.v = 'glowcap-hollow'; view.rect = [80, 80, 110, 100]; fx.clear(); run(30);
-  assert.ok(fx.player.flying.count > 0, 'spores');
+  assert.ok(fx.ambient.flying.count > 0, 'spores');
   place.v = 'old-causeway'; fx.clear(); const s = run(5);
   assert.equal(s.weather.wind, 2, 'wind strength');
   // life: every species appears in its place and mood
@@ -217,7 +220,7 @@ await check('6 weather (rain, mist, ash, spores, wind) and ambient life (8 speci
   assert.deepEqual(want.filter((k) => !seen.has(k)), [], 'species seen: ' + [...seen]);
   // smoke from a chimney
   place.v = 'kilnreach'; view.mood = 'day'; fx.clear(); run(60);
-  assert.ok(fx.player.flying.count > 0, 'chimney smoke');
+  assert.ok(fx.ambient.flying.count > 0, 'chimney smoke');
   // flee: a unit walks onto the frogs; they hop away and are gone in under a second
   place.v = 'silverrun'; view.mood = 'day'; fx.clear(); run(120);
   const frogs = () => fx.lifeSys.critters.filter((c) => c.on && c.kind === 'frog');
@@ -239,6 +242,49 @@ await check('6 weather (rain, mist, ash, spores, wind) and ambient life (8 speci
   assert.equal(typeof createLife({}).flock, 'function');
 });
 
+await check('6b R1 fixes: ambient ceiling, effects keep room, Regent\'s Ember mark, Lampsnuffer impact on the cast tick', () => {
+  // weather and life stay under their own ceiling (1500) and effects still get room (CR-perf 10)
+  const view = { rect: [0, 0, 60, 40], mood: 'night', placeAt: () => 'reedmarch', water: (x) => x > 40, heightAt: () => 0,
+    warm: [{ x: 30, y: 2, z: 30 }], perches: [], smokers: [{ x: 25, y: 3, z: 30 }], units: { n: 0, xz: new Float32Array(2) } };
+  const fx = createFx({ ambientMax: M.AMBIENT_MAX });
+  fx.weather('mist');
+  let maxAmb = 0;
+  for (let k = 0; k < 90; k++) { fx.update(1 / 30, sinkNew(), view); maxAmb = Math.max(maxAmb, fx.stats().ambient); }
+  fx.weather('rain');
+  for (let k = 0; k < 90; k++) { fx.update(1 / 30, sinkNew(), view); maxAmb = Math.max(maxAmb, fx.stats().ambient); }
+  assert.ok(maxAmb <= M.AMBIENT_MAX, 'ambient ' + maxAmb);
+  for (const id of ['oriel.r', 'wren.r', 'brannoc.r', 'gorrum.r', 'sela.r', 'death.cindermaw', 'collapse.crownstone.ember']) fx.play(id, { x: 20, z: 20, fromX: 16, fromZ: 20, rank: 3 });
+  let maxEff = 0, maxAll = 0;
+  for (let k = 0; k < 30; k++) { fx.update(1 / 30, sinkNew(), view); const st = fx.stats(); maxEff = Math.max(maxEff, st.effects); maxAll = Math.max(maxAll, st.particles); assert.ok(st.ambient <= M.AMBIENT_MAX); }
+  assert.ok(maxEff > 1500, 'effects had room: ' + maxEff);
+  assert.ok(maxAll <= 4000, 'all stores ' + maxAll);
+  const st = fx.stats();
+  for (const k of ['effects', 'ambient', 'view']) assert.equal(typeof st[k], 'number', 'stats.' + k);
+  console.log(`     ambient at most ${maxAmb} (ceiling ${M.AMBIENT_MAX}); effects at most ${maxEff}; all stores at most ${maxAll}`);
+  // Regent's Ember: one crown per unit, idempotent, ended by mark(false), a status event or death
+  const P = { 1: [3, 3] };
+  const fx2 = createFx({ sim: true, pos: (id, o) => { const p = P[id]; if (!p) return false; o[0] = p[0]; o[1] = 0; o[2] = p[1]; return true; }, info: (id) => (P[id] ? { kind: 'brannoc', team: 0, hero: true } : null) });
+  const count = (id) => { let n = 0; fx2.player.stopWhere((I) => { if (I.def.id === id && I.stopAt === Infinity) n++; return false; }); return n; };
+  fx2.mark(1, 'regents-ember', true); fx2.mark(1, 'regents-ember', true);
+  for (let k = 0; k < 10; k++) fx2.update(1 / 30, sinkNew());
+  assert.equal(count('mark.regentsEmber'), 1, 'one crown');
+  assert.ok(fx2.stats().held > 10, 'crown pixels drawn ' + fx2.stats().held);
+  fx2.mark(1, 'regents-ember', false);
+  assert.equal(count('mark.regentsEmber'), 0, 'crown ended');
+  fx2.onSimEvent({ unit: 1, status: 'regents-ember' }, 'statusApplied');
+  assert.equal(count('mark.regentsEmber'), 1, 'status event starts it');
+  fx2.onSimEvent({ target: 1, source: 2, team: 0 }, 'killed');
+  assert.equal(count('mark.regentsEmber'), 0, 'death ends it');
+  // Lampsnuffer: the sim deals damage at the cast tick, so the impact (wings, sparks, light) is at t = 0
+  // and the dive is a windup effect from castStart (CR-motion 5)
+  const d = normalize(FX['mirrow.r']);
+  const impact = d.parts.filter((p) => p.at === 'target' && (p.draw || p.emit || p.light));
+  assert.equal(Math.min(...impact.map((p) => p.t)), 0, 'impact at t = 0');
+  assert.ok(d.parts.some((p) => p.t === 0 && p.draw && p.at === 'target'), 'wings at the cast');
+  assert.ok(FX['mirrow.r:windup'] && FX['mirrow.r:windup'].windup, 'dive in the windup');
+  assert.ok(normalize(FX['mirrow.r:windup']).life <= 0.25 + 1e-9, 'dive ends by the cast point (0.25 s)');
+});
+
 // ---------------- browser ----------------
 if (process.env.ONLY !== 'node') {
   const require = createRequire(import.meta.url);
@@ -258,7 +304,7 @@ if (process.env.ONLY !== 'node') {
     { name: 'brannoc-furnace-drop', id: 'brannoc.r', n: 5, k: 2, at: { dx: 0, from: [-5, 0] }, times: [0.45, 0.62, 1.1, 2.0, 3.2], y: 0.6 },
     { name: 'sela-wickstorm', id: 'sela.r', n: 7, k: 1, cx: 0, at: { dx: 4, from: [-4, 0] }, times: [0.15, 0.4, 0.65, 0.9, 1.2, 1.6, 2.2], y: 1 },
     { name: 'oriel-prism-dome', id: 'oriel.r', n: 6, k: 1, at: { dx: 0, from: [-4, 0] }, times: [0.15, 0.4, 0.68, 1.5, 3.0, 4.15], y: 1.3 },
-    { name: 'mirrow-lampsnuffer', id: 'mirrow.r', n: 7, k: 3, at: { dx: 0, from: [-3, -1] }, times: [0.1, 0.3, 0.45, 0.6, 0.8, 1.0, 1.3], y: 1.4 },
+    { name: 'mirrow-lampsnuffer', id: 'mirrow.r', windup: 0.24, n: 7, k: 3, at: { dx: 0, from: [-3, -1] }, times: [0.1, 0.3, 0.45, 0.6, 0.8, 1.0, 1.3], y: 1.4 },
     { name: 'gorrum-elder-rising', id: 'gorrum.r', n: 5, k: 2, at: { dx: 0, from: [0, 0] }, times: [0.1, 0.3, 0.6, 1.1, 1.5], y: 0.8 },
     { name: 'wren-grand-chord', id: 'wren.r', n: 5, k: 1, at: { dx: 0, from: [-6, 0] }, times: [0.3, 0.8, 0.9, 1.0, 1.15], y: 0.4 },
     { name: 'ember-bolt', id: 'bolt.ember', n: 7, k: 5, at: { dx: 4, tx: 4, tz: 0, from: [-4, 0] }, times: [0.02, 0.1, 0.18, 0.26, 0.34, 0.5, 0.8], y: 1.1, follow: 18 },
@@ -271,18 +317,21 @@ if (process.env.ONLY !== 'node') {
       const ref = 'data:image/webp;base64,' + fs.readFileSync(path.join(REFS, `fx-${S.name}.webp`)).toString('base64');
       const r = await page.evaluate(async ({ S, ref }) => {
         const F = window.__fx, H = window.__hc;
-        F.app.loadScene('clash-night'); F.clearUnits(); F.fx.clear(); F.weather('clear');
+        F.stage(); // a plain dark ground at the B-05 zoom, nothing else in view (CR-style R1 finding 18)
         F.view.placeAt = () => 'crownscar'; // no fireflies in the strips
         H.setMood('night'); H.step(1);
         const img = new Image(); img.src = ref; await img.decode();
         const cellW = Math.floor(img.width / S.n), cellH = img.height;
         const cw = Math.floor(cellW / S.k), ch = Math.floor(cellH / S.k);
         const [cx, cz] = F.center();
-        F.play(S.id, S.at);
+        // with a windup (Lampsnuffer) the windup effect plays first and the cast `windup` s later, as the
+        // sim plays castStart and cast
+        let cast = !S.windup;
+        F.play(S.windup ? S.id + ':windup' : S.id, S.at);
         const crops = [], pools = [];
         let t = 0;
         for (const ft of S.times) {
-          while (t + 1 / 60 < ft) { H.step(1); t += 1 / 30; }
+          while (t + 1 / 60 < ft) { H.step(1); t += 1 / 30; if (!cast && t + 1e-6 >= S.windup) { cast = true; F.play(S.id, S.at); } }
           const st = F.stats();
           pools.push({ n: st.sinkLights, steps: st.lightSteps });
           const fx0 = cx + (S.at.from ? S.at.from[0] : 0);
@@ -368,7 +417,7 @@ if (process.env.ONLY !== 'node') {
         }
         H.step(2);
         const st = F.stats();
-        const total = st.flying + st.held + st.view; // every particle store the renderer draws
+        const total = st.particles; // every particle store the renderer draws: effects, ambient and the view's
         maxP = Math.max(maxP, total); maxFxL = Math.max(maxFxL, st.sinkLights); maxL = Math.max(maxL, st.renderer.lights || 0);
         ms += st.ms; frames++; maxMs = Math.max(maxMs, st.ms);
       }
@@ -381,7 +430,7 @@ if (process.env.ONLY !== 'node') {
     assert.ok(r.maxL <= 256, 'lights ' + r.maxL);
   });
 
-  await check('no page errors', () => { assert.deepEqual(errors.filter((e) => !/GPU stall/.test(e)), []); });
+  if (ONLY !== 'strips') await check('no page errors', () => { assert.deepEqual(errors.filter((e) => !/GPU stall/.test(e)), []); });
   await browser.close();
 }
 

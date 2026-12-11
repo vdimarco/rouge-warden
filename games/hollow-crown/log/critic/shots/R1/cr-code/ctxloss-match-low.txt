@@ -1,0 +1,39 @@
+{
+ "quality": "low",
+ "r": {
+  "glError": 0,
+  "lost": false,
+  "stepErr": null,
+  "tick0": 2400
+ },
+ "r2": {
+  "glError": 0
+ },
+ "control": {
+  "n": 143498,
+  "box": [
+   0,
+   0,
+   1279,
+   719
+  ]
+ },
+ "nostepDiff": {
+  "n": 164642,
+  "box": [
+   0,
+   0,
+   1279,
+   719
+  ]
+ },
+ "after": {
+  "screen": "match",
+  "time": 91
+ },
+ "errors": [
+  "warning: [gl] context lost",
+  "warning: [gl] context lost"
+ ],
+ "nErrors": 12
+}

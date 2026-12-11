@@ -1,0 +1,22 @@
+// CR-perf R1: retained heap growth in a live match over 3 x 600 frames (gc between), and callers of the per-frame mesh build (engine/mesh/build.js poly).
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+await page.goto('http://127.0.0.1:8765/hollow-crown/?test&quality=low&seed=1');
+await page.waitForFunction(() => window.__hc);
+await page.evaluate(async () => { await __hc.ready; __hc.setQuality('low'); await __hc.start({ side: 'emberhold', hero: 'brannoc', difficulty: 'normal', size: 5, bot: true, seed: 1 }); while (__hc.state().time < 300) __hc.step(30); });
+const ret = await page.evaluate(() => { const out = []; gc(); let h = performance.memory.usedJSHeapSize; for (let k = 0; k < 3; k++) { for (let i = 0; i < 600; i++) __hc.step(1); gc(); const h2 = performance.memory.usedJSHeapSize; out.push(+((h2 - h) / 1024).toFixed(0)); h = h2; } return { retainedKBper600: out, heapMB: +(h / 1e6).toFixed(1), events: __hc.events(0).length }; });
+console.log('retained', JSON.stringify(ret));
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('HeapProfiler.enable');
+await cdp.send('HeapProfiler.startSampling', { samplingInterval: 512, includeObjectsCollectedByMinorGC: true, includeObjectsCollectedByMajorGC: true });
+await page.evaluate(() => { for (let i = 0; i < 200; i++) __hc.step(1); });
+const { profile } = await cdp.send('HeapProfiler.stopSampling');
+const nm = (f) => `${f.functionName || '(anon)'} ${f.url.split('/hollow-crown/')[1] || f.url}:${f.lineNumber + 1}`;
+const callers = new Map();
+const walk = (n, chain) => { const c = [...chain, nm(n.callFrame)]; if (/mesh\/build\.js|weather\.js|influence\.js/.test(c[c.length - 1]) && n.selfSize) { const k = c.slice(-6).join(' < ').replace(/\s+/g, ' '); callers.set(k, (callers.get(k) || 0) + n.selfSize); } for (const ch of n.children) walk(ch, c); };
+walk(profile.head, []);
+for (const [k, v] of [...callers].sort((a, b) => b[1] - a[1]).slice(0, 8)) console.log((v / 200 / 1024).toFixed(2), 'KB/frame', k);
+await browser.close();

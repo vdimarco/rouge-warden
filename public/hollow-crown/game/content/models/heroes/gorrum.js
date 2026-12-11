@@ -9,9 +9,15 @@
 // antlers to 1.8. The sheet's head and arms sit further out than the rig joints, so those parts are
 // placed where the sheet draws them and ride their bones rigidly.
 // The sheet pool is painted out under the feet (`ignore`).
-const BARK = '#2e1f1f', BARK_L = '#3a2620', BARK_D = '#271920', MOSS = '#597652', MOSS_L = '#798a58', MOSS_D = '#2c5846';
+// R1 fix (critic R1 CR-style 15): the bark parts are darker than the palette's bark ramp (base just above
+// the ink line in lightness), so lit bark snaps to the dark browns; the mantle is bark with moss patches,
+// and moss is mainly the cap; the cracks are wider so they show at game size. Darker bark went under the
+// ink and broke the outline (84%), so the game signature stops at 0.109 (bark #493027 against the
+// sheet's painted #271920; was 0.385 with moss).
+const BARK = '#1c0e0b', BARK_L = '#1c0e0b', BARK_D = '#1a0c09', MOSS = '#597652', MOSS_L = '#798a58', MOSS_D = '#2c5846';
+const MANTLE = '#241007'; // mantle bark: chroma over 0.03, so its snap ramp is the bark browns, not the moss greens
 const STONE = '#8f8c80', STONE_D = '#5a5a58', GLOW = '#5ff2e0';
-const crack = (name, bone, at, rot, size = [0.03, 0.18, 0.03]) => ({ name, op: 'box', size, at, rot, bone, material: 'glow', color: GLOW, emissive: 1 });
+const crack = (name, bone, at, rot, size = [0.06, 0.24, 0.05]) => ({ name, op: 'box', size, at, rot, bone, material: 'glow', color: GLOW, emissive: 1 });
 export default {
   id: 'gorrum',
   rig: 'heroes-2#gorrum',
@@ -21,10 +27,10 @@ export default {
     yaw: { threeQuarter: 80, side: 106 }, // fitted on IoU; the sheet's three-quarter and side views face right
     ignore: [[126, 416, 106, 40], [355, 429, 150, 30], [685, 431, 145, 28]],
   },
-  kind: 'hero', height: 1.55, displayHeight: 1.6,
+  kind: 'hero', height: 1.55, displayHeight: 1.2,
   pivots: ['root'],
   materials: { bark: 'wood', moss: 'moss', stone: 'stone', glow: 'crystal' },
-  palette: ['#0b0e24', '#131521', BARK_D, BARK, BARK_L, '#5b4434', '#523d35', '#493027', '#65493d',
+  palette: ['#0b0e24', '#131521', '#1e1316', BARK, BARK_D, MANTLE, '#271920', '#2e1f1f', '#3a2620', '#5b4434', '#523d35', '#493027', '#65493d',
     MOSS_D, MOSS, MOSS_L, '#77966d', '#9aac74', '#2f4133', '#404c37', '#17302c', '#457560',
     STONE, STONE_D, '#b2aea0', '#665c44', GLOW, '#c8fff4'],
   parts: [
@@ -39,8 +45,8 @@ export default {
     crack('crackChest', 'chest', [0.2, 0.98, 0.94], [20, 0, 25]),
     crack('crackBelly', 'chest', [-0.16, 0.8, 0.86], [40, 0, -15]),
     // moss mantle mounded over the back, from the hips to the head
-    { name: 'mantle', op: 'sphere', r: 1, level: 2, scale: [0.38, 0.295, 0.56], at: [0, 1.3, 0.895], rot: [-18, 0, 0], bone: 'mossCap', material: 'moss', color: MOSS,
-      paint: { pattern: 'noise', colors: [MOSS_D, MOSS], scale: 0.12, threshold: 0.2 } },
+    { name: 'mantle', op: 'sphere', r: 1, level: 2, scale: [0.38, 0.295, 0.56], at: [0, 1.3, 0.895], rot: [-18, 0, 0], bone: 'mossCap', material: 'bark', color: MANTLE,
+      paint: { pattern: 'noise', colors: [MANTLE, MOSS], scale: 0.12, threshold: 0.3 } },
     // a thick neck reaching forward from the chest to the head
     { name: 'neck', op: 'capsule', r: 0.13, h: 0.26, seg: 8, at: [0, 1.17, 1.04], rot: [56, 0, 0], bone: 'neck', material: 'bark', color: BARK },
     // head: small and high in front, with a muzzle, teal eyes, a moss cap and two antler twigs

@@ -2,12 +2,19 @@
 // portraits, and the two faction sigils. Every color is a color of the shared palette
 // (render/palette.js DEFAULT_PALETTE) or a reserved UI slot (ui/frames.js UI_RESERVED), so the UI adds
 // no color to the frame (BIBLE 10, 48-color rule).
-// Icons are 8 x 8 shapes doubled to 16 x 16, with an ink outline grown around the shape.
+// One art pixel is one UI pixel, the world's pixel size (CR-style R1 19):
+// - Icons are 8 x 8 silhouettes grown to 16 x 16 with Scale2x (Andrea Mazzoleni's EPX/AdvMAME2x rule,
+//   scale2x.it), so edges step by 1 px, then a 1 px ink outline. Each has 2 or 3 colors and no
+//   scattered dots (no checker fill).
+// - Hero heads are painted from shapes (ellipses, rects, lines) at 16 x 16 for the head rows and at
+//   32 x 32 for the hero panel portrait, lit from the top left in 3 ramp steps, with ink outlines.
+// - Dimmed heads and icons (dead, unseen, no mana, not learned) are their own atlas entries in darker
+//   palette colors, so no checker cover is needed.
 // Until the integrator renders real 3D item models (icons.js addRecipe), these stand in.
 import { createIconAtlas } from '../../engine/ui/index.js';
 
 export const ICON = 16; // icon size in the atlas (UI px)
-
+export const PORTRAIT = 32; // hero panel portrait (UI px)
 // Named palette colors (all in DEFAULT_PALETTE).
 export const P = {
   ink: '#0b0e24', navy: '#0d182c', night: '#111930', panel: '#192737', mid: '#232e43', slate: '#284157',
@@ -30,25 +37,25 @@ const SHAPES = {
   flame: S('...a.... ...aa... ..aba... .abba.a. .abcba.. abccba.. .abba... ..aa....'),
   drop: S('...aa... ...aa... ...aa... .aaaaaa. ..aaaa.. ...aa... .b.cc.b. bcccccb.'),
   bolt: S('........ ......a. .....ab. aaaaabba .....ab. ......a. ........ ........'),
-  star: S('...a.... .a.b.a.. ..bcb... abcccba. ..bcb... .a.b.a.. ...a.... ........'),
-  dash: S('........ ...aaab. ........ .aaaaab. ........ ...aaab. ........ ........'),
-  fan: S('.....a.. ...a.ab. .a.ab... abb..... ...ab... .....ab. .......a ........'),
+  star: S('...a.... ..aba... ..bcb... abcccba. ..bcb... ..aba... ...a.... ........'),
+  dash: S('........ ..aaaab. ........ aaaaaab. ........ ..aaaab. ........ ........'),
+  fan: S('.......c .....abc ...abbb. aabbbbbc ...abbb. .....abc .......c ........'),
   beam: S('........ .aa..... abba.... abbaccc. abbaccc. .aa..... ........ ........'),
   shield: S('.aaaaaa. abbbbbba abccccba abccccba .abccba. .abccba. ..abba.. ...aa...'),
-  bead: S('...aa... ..abba.. .abccba. .abccba. ..abba.. ...aa... ........ .a.aa.a.'),
+  bead: S('...aa... ..abba.. .abccba. .abccba. ..abba.. ...aa... ........ ........'),
   dome: S('........ ..aaaa.. .abbcba. abbcbbba abcbbbca abbbbbba aaaaaaaa ........'),
-  dust: S('.a...b.. ...a.... .b..a.b. a.b..... ...b.a.. .a...... ..b.a.b. a.......'),
-  claw: S('......a. .....ab. ...aab.. ..ab.... .ab..a.. ab..ab.. ..aab... ........'),
+  dust: S('........ ..aa.... .abba.a. abbbbaba abccbbba .abbbba. ..aaaa.. ........'),
+  claw: S('.....aa. ....abb. ...abb.. ..abb.aa .abb.abb abb.abb. aa.abb.. ...aa...'),
   wing: S('aa....aa abba.abb abcbabcb abbbabbb .abbabb. ..aa.aa. ........ ........'),
   snuff: S('...aa... ..abba.. .abccba. .abccba. ..abba.. ...aa... ..cbbc.. .cccccc.'),
-  root: S('........ ...a.... ..ab.... .ab..a.. ab..ab.. a..ab... ..ab.... .ab.....'),
+  root: S('.....aa. ....abba ...abba. ..abba.. .abba.aa abba.abb aba..ab. a....a..'),
   fist: S('..aaaa.. .abbbba. abbbbbba abcbcbba abbbbbba .abbbba. ..aaaa.. ........'),
   leaf: S('.....aa. ...aabba ..abbcba .abbcba. .abcba.. abba.... a....... ........'),
-  grow: S('...a.... ..aba... .abbba.. ...b.... ..cbc... .ccbcc.. cc.b.cc. ...b....'),
+  grow: S('...a.... ..aba... .abbba.. ...b.... ..cbc... .ccbcc.. ccbbbcc. ...b....'),
   shard: S('......aa .....abb ....abca ...abca. ..abca.. .abca... .aaa.... ........'),
   rings: S('..aaaa.. .a....a. a..bb..a a.b..b.a a.b..b.a a..bb..a .a....a. ..aaaa..'),
   shell: S('...aa... ..abba.. .abccba. abccccba abccccba .abccba. ..abba.. ...aa...'),
-  chord: S('a..a..a. .a..a..a ..b..b.. .b..b..b c..c..c. .c..c..c ........ ........'),
+  chord: S('a..a.... a..a.bb. a..a.... aaaa.ccc .aa..... .aa..bb. .aa..... aaaa....'),
   anvil: S('........ aaaaaaa. abbbbba. .abbba.. ..aaa... .aabaa.. aaaaaaa. ........'),
   candle: S('...c.... ..cb.... ...a.... ..aaa... ..aba... ..aba... .aaaaa.. aaaaaaa.'),
   breath: S('........ .aa..... abba.aa. ..abba.b ...aab.. .aa..... abba.... ........'),
@@ -57,15 +64,15 @@ const SHAPES = {
   note: S('....aaaa ....a..a ....a..a ....a..a .bba.bba bbbabbba .bb..bb. ........'),
   potion: S('...aa... ...bb... ..abba.. .acccca. .acbcca. .acccca. ..aaaa.. ........'),
   seed: S('....a... ...ab... ..abba.. .abccba. .abccba. ..abba.. ...aa... ........'),
-  knife: S('.......a ......ab .....ab. ....ab.. .cca.... ..cc.... .c.c.... c....... '),
+  knife: S('.......a ......ab .....ab. ....ab.. .cca.... .cc..... cc...... c.......'),
   vest: S('.aa..aa. abbaabba abbbbbba .abbbba. .abccba. .abbbba. .abbbba. ..aaaa..'),
   charm: S('..aaaa.. .a....a. ..a..a.. ...aa... ..abba.. .abccba. ..abba.. ...aa...'),
   band: S('........ ..aaaa.. .abbbba. ab.cc.ba ab.cc.ba .abbbba. ..aaaa.. ........'),
   boot: S('........ ..aaa... ..aba... ..aba... ..abaa.. ..abbba. ..acccca ..aaaaaa'),
-  sword: S('.......a ......ab .....ab. ....ab.. .c.ab... ..cb.... .cbc.... c....... '),
+  sword: S('.......a ......ab .....ab. ..c.ab.. ...cb... ..ccc... .cc..c.. cc......'),
   coat: S('.aa..aa. abba.bba abbbbbba abcbbcba abbbbbba abcbbcba abbbbbba .aaaaaa.'),
   lens: S('..aaaa.. .abbbba. abccccba abcbbcba abcbbcba abccccba .abbbba. ..aaaa..'),
-  boot2: S('...aaa.. .c.aba.. c..aba.. .c.abaa. ...abbba c..acccb .c.aaaaa ........'),
+  boot2: S('...aaa.. ...aba.. cc.aba.. ...abaa. cc.abbba ...acccb ...aaaaa ........'),
   totem: S('..aaaa.. .abbbba. .acbcba. .abbbba. ..abba.. ..acca.. ..abba.. .aaaaaa.'),
 };
 
@@ -96,52 +103,195 @@ const ICONS = {
 };
 export const ICON_IDS = Object.keys(ICONS);
 
-// Hero heads for portraits (8 x 8 doubled): skin or face, hair or hat, accent. BIBLE 4 colors snapped
-// to the palette.
+// Materials for the hero heads: a ramp [dark, mid, light] (lit from the top left) or one glow color.
+const M = {
+  terra: [P.clay0, P.clay1, P.clay2], soot: [P.ink, P.bark0, P.bark1], leather: [P.bark0, P.bark1, P.clay1],
+  iron: [P.mid, P.grey, P.stone], brass: [P.clay1, P.clay2, P.amber], skinWarm: [P.clay1, P.clay2, P.amber],
+  skinPale: [P.tan, P.bone, P.cream], hat: [P.ink, P.plum, P.grey], coat: [P.crimson, P.clay1, P.clay2],
+  cream: [P.tan, P.bone, P.cream], hood: [P.ink, P.vio0, P.vio1], fur: [P.tan, P.bone, P.foam],
+  lilac: [P.vio0, P.vio1, P.spore], bark: [P.bark0, P.bark1, P.clay1], moss: [P.moss1, P.moss2, P.moss3],
+  antler: [P.bark0, P.bark1, P.tan], robe: [P.ink, P.water0, P.slate], ice: [P.water3, P.ice, P.foam],
+  trim: [P.vio0, P.vio1, P.spore],
+  glow: [P.lava1], flame: [P.gold], amberGlass: [P.amber], teal: [P.teal], crystal: [P.glow], violet: [P.spore], eye: [P.ink],
+};
+const ell = (cx, cy, rx, ry, m) => ({ m, hit: (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 });
+const ellUp = (cx, cy, rx, ry, yMax, m) => ({ m, hit: (x, y) => y < yMax && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 });
+const box = (x0, y0, w, h, m) => ({ m, hit: (x, y) => x >= x0 && y >= y0 && x < x0 + w && y < y0 + h });
+const line = (x0, y0, x1, y1, w, m) => ({ m, hit: (x, y) => {
+  const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - x0 - t * dx, y - y0 - t * dy) <= w / 2;
+} });
+const diamond = (cx, cy, r, m) => ({ m, hit: (x, y) => Math.abs(x - cx) + Math.abs(y - cy) <= r });
+
+// Heads in a 32 x 32 space (y down), drawn in order. BIBLE 4 looks: Brannoc's soot beard and the kiln
+// on his back, Sela's stovepipe hat with a lit candle, Oriel's leather cap and amber goggles, Mirrow's
+// moth hood with feathery antennae and teal eyes, Gorrum's bark head with a moss crown and antlers,
+// Wren's midnight hood with three orbiting crystals.
 const HEADS = {
-  brannoc: [S('........ ..aaaa.. .abbbba. .bcbcb.. .bbbbb.. .abbba.. aaaaaaa. aaaaaaa.'), [P.clay1, P.clay2, P.ink], P.lava1],
-  sela: [S('...cc... ..aaaa.. ..aaaa.. aaaaaaa. .bbbbb.. .bibib.. ..bbb... .ddddd..'), [P.ink, P.bone, P.gold], P.crimson, { i: P.ink, d: P.crimson }],
-  oriel: [S('........ ..aaaa.. .cbccbc. .bbbbbb. .bbbbbb. .aaaaaa. .aaaaaa. ..aaaa..'), [P.bone, P.clay2, P.gold], P.bark1],
-  mirrow: [S('a......a .a....a. .aaaaaa. aabbbbaa abcbbcba aabbbbaa aaaaaaaa .aa..aa.'), [P.vio1, P.vio0, P.teal], P.spore],
-  gorrum: [S('a.a..a.a .aa..aa. ..aaaa.. .abbbba. .bcbcbb. .bbbbbb. aaaaaaaa abbbbbba'), [P.moss3, P.bark1, P.teal], P.grey],
-  wren: [S('..c.c.c. ..aaaa.. .aabbaa. .abcbca. .abbbba. .aabbaa. aaaaaaaa aaaaaaaa'), [P.water0, P.foam, P.teal], P.spore],
+  brannoc: { bg: P.bark0, ember: true, shapes: [
+    box(25, 5, 3, 8, 'iron'), ell(24, 17, 7, 7, 'terra'), ell(24, 18, 2.6, 2.2, 'glow'),
+    ell(15, 31, 13, 7, 'leather'), ell(14, 15, 8, 8, 'terra'),
+    ell(14, 23, 8.5, 6.5, 'soot'), box(7, 17, 15, 4, 'soot'), box(11, 21, 6, 2, 'terra'),
+    box(9, 12, 4, 2, 'soot'), box(16, 12, 4, 2, 'soot'), box(10, 14, 2, 2, 'eye'), box(17, 14, 2, 2, 'eye'),
+  ] },
+  sela: { bg: P.plum, ember: true, shapes: [
+    ell(16, 31, 12, 7, 'coat'), box(11, 25, 10, 3, 'cream'), ell(16, 20, 6, 6.5, 'skinPale'),
+    box(8, 14, 16, 2, 'hat'), box(10, 5, 12, 9, 'hat'), box(10, 11, 12, 2, 'coat'),
+    box(15, 2, 2, 3, 'cream'), box(15, 0, 2, 2, 'flame'),
+    box(13, 19, 2, 2, 'eye'), box(18, 19, 2, 2, 'eye'),
+  ] },
+  oriel: { bg: P.bark0, ember: true, shapes: [
+    ell(16, 31, 12, 7, 'leather'), box(12, 25, 8, 7, 'soot'), ell(16, 18, 7, 7.5, 'skinWarm'),
+    ellUp(16, 14, 9, 7, 14, 'leather'), box(7, 13, 18, 2, 'leather'),
+    ell(12, 17, 3.2, 3.2, 'brass'), ell(20, 17, 3.2, 3.2, 'brass'), box(15, 16, 2, 2, 'brass'),
+    ell(12, 17, 1.8, 1.8, 'amberGlass'), ell(20, 17, 1.8, 1.8, 'amberGlass'), box(14, 22, 4, 1, 'leather'),
+  ] },
+  mirrow: { bg: P.navy, ember: false, shapes: [
+    line(12, 9, 7, 1, 2, 'lilac'), line(20, 9, 25, 1, 2, 'lilac'), line(9, 4, 5, 6, 1.6, 'lilac'), line(23, 4, 27, 6, 1.6, 'lilac'),
+    ell(16, 31, 15, 8, 'hood'), ell(6, 28, 2.5, 2.5, 'teal'), ell(26, 28, 2.5, 2.5, 'teal'),
+    ell(16, 17, 9, 10, 'hood'), ell(16, 19, 5.5, 6, 'fur'),
+    box(12, 17, 3, 3, 'teal'), box(18, 17, 3, 3, 'teal'),
+  ] },
+  gorrum: { bg: P.vio0, ember: false, shapes: [
+    line(12, 13, 7, 4, 2, 'antler'), line(9, 8, 4, 7, 1.6, 'antler'), line(20, 13, 25, 4, 2, 'antler'), line(23, 8, 28, 7, 1.6, 'antler'),
+    ell(16, 31, 15, 8, 'bark'), line(8, 26, 11, 31, 1.4, 'teal'), line(24, 26, 21, 31, 1.4, 'teal'),
+    ell(16, 19, 7, 7, 'bark'), ell(16, 13, 8, 3.5, 'moss'),
+    box(12, 18, 3, 2, 'teal'), box(18, 18, 3, 2, 'teal'), box(14, 23, 4, 1, 'soot'),
+  ] },
+  wren: { bg: P.navy, ember: false, shapes: [
+    ell(16, 31, 12, 8, 'robe'), box(11, 25, 10, 2, 'trim'), ell(16, 17, 8.5, 9.5, 'robe'), ell(16, 19, 5, 6, 'ice'),
+    diamond(5, 10, 2.2, 'crystal'), diamond(16, 2.5, 2.2, 'crystal'), diamond(27, 10, 2.2, 'crystal'),
+    box(13, 18, 2, 2, 'violet'), box(18, 18, 2, 2, 'violet'),
+  ] },
 };
 export const HEAD_IDS = Object.keys(HEADS);
-const EMBER_HEADS = new Set(['brannoc', 'sela', 'oriel']);
 
-// Paint an 8 x 8 shape into a 16 x 16 icon with an ink outline.
-function paintShape(set, rows, legend, bg, extra = {}) {
-  const color = (ch) => (ch === 'a' ? legend[0] : ch === 'b' ? legend[1] : ch === 'c' ? legend[2] : extra[ch] || null);
-  const on = (x, y) => x >= 0 && y >= 0 && x < 8 && y < 8 && rows[y][x] !== '.';
-  // background, then ink outline cells, then shape
-  for (let y = 0; y < ICON; y++) for (let x = 0; x < ICON; x++) set(x, y, bg);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    if (on(x, y)) continue;
-    if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) set(x * 2 + i, y * 2 + j, P.ink);
+// Paint a head at n x n (16 or 32) with set(x, y, '#hex').
+export function paintHead(hero, n, set) {
+  const h = HEADS[hero];
+  if (!h) return false;
+  const k = 32 / n, g = new Array(n * n).fill(null);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const px = (x + 0.5) * k, py = (y + 0.5) * k;
+    for (const sh of h.shapes) if (sh.hit(px, py)) g[y * n + x] = sh.m;
   }
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    if (!on(x, y)) continue;
-    const c = color(rows[y][x]);
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) set(x * 2 + i, y * 2 + j, c);
+  const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? null : g[y * n + x]);
+  // bounding boxes per material, for the banded light
+  const bb = {};
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const m = at(x, y); if (!m) continue;
+    const b = bb[m] || (bb[m] = [x, y, x, y]);
+    b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const m = at(x, y);
+    if (!m) {
+      const edge = at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1);
+      set(x, y, edge ? P.ink : h.bg);
+      continue;
+    }
+    const ramp = M[m];
+    if (ramp.length === 1) { set(x, y, ramp[0]); continue; }
+    const b = bb[m], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = Math.max(1, (b[2] - b[0]) / 2), ry = Math.max(1, (b[3] - b[1]) / 2);
+    const t = ((x - cx) / rx) * 0.6 + (y - cy) / ry; // -: toward the light (top left)
+    let step = t < -0.55 ? 2 : t > 0.5 ? 0 : 1;
+    if (at(x - 1, y) !== m && at(x, y - 1) !== m) step = 2; // lit top-left rim
+    else if (at(x + 1, y) !== m && at(x, y + 1) !== m) step = 0; // shaded bottom-right rim
+    set(x, y, ramp[step]);
+  }
+  return true;
+}
+
+// Scale2x (EPX): each source pixel E with neighbours B (up), D (left), F (right), H (down) becomes
+// four pixels; a corner takes the neighbours' value where two equal neighbours meet.
+function scale2x(rows) {
+  const h = rows.length, w = rows[0].length, out = [];
+  const c = (x, y) => rows[Math.max(0, Math.min(h - 1, y))][Math.max(0, Math.min(w - 1, x))];
+  for (let y = 0; y < h; y++) {
+    const r0 = [], r1 = [];
+    for (let x = 0; x < w; x++) {
+      const E = c(x, y), B = y > 0 ? c(x, y - 1) : '.', D = x > 0 ? c(x - 1, y) : '.', F = x < w - 1 ? c(x + 1, y) : '.', H = y < h - 1 ? c(x, y + 1) : '.';
+      let e0 = E, e1 = E, e2 = E, e3 = E;
+      if (B !== H && D !== F) {
+        if (D === B) e0 = D;
+        if (B === F) e1 = F;
+        if (D === H) e2 = D;
+        if (H === F) e3 = F;
+      }
+      r0.push(e0, e1); r1.push(e2, e3);
+    }
+    out.push(r0, r1);
+  }
+  return out;
+}
+
+// Paint an 8 x 8 shape as a 16 x 16 icon: Scale2x, then a 1 px ink outline on the background.
+function paintShape(set, rows, legend, bg) {
+  const big = scale2x(rows);
+  const color = (ch) => (ch === 'a' ? legend[0] : ch === 'b' ? legend[1] : legend[2]);
+  const on = (x, y) => x >= 0 && y >= 0 && x < ICON && y < ICON && big[y][x] !== '.';
+  for (let y = 0; y < ICON; y++) for (let x = 0; x < ICON; x++) {
+    if (on(x, y)) set(x, y, color(big[y][x]));
+    else set(x, y, on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1) ? P.ink : bg);
   }
 }
 
-// Paint one icon by id with a set(x, y, '#hex') function. -> true if known.
+// Paint one icon by id with a set(x, y, '#hex') function. 'head:<hero>' paints a 16 px head.
+// -> true if known.
 export function paintIcon(id, set) {
   const r = ICONS[id];
   if (r) { paintShape(set, SHAPES[r[0]], r[1], r[2]); return true; }
-  const head = HEADS[id.replace(/^head:/, '')];
-  // Head backgrounds: warm clay for Emberhold heroes, violet for Veilwood heroes.
-  if (head) { paintShape(set, head[0], head[1], EMBER_HEADS.has(id.replace(/^head:/, '')) ? P.clay0 : P.vio0, head[3]); return true; }
-  return false;
+  return paintHead(id.replace(/^head:/, ''), ICON, set);
 }
 
-// Small trait marks: the same shapes drawn at 8 x 8 (each 2 x 2 block of the 16 px icon is one color,
-// so a half-size draw samples them exactly).
+// The darker twin of a color for dimmed icons and heads: the palette color nearest to 45% of it,
+// pulled toward the navy panel. Kept in the palette, so a dimmed icon adds no color.
+const rgb = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+const DIM_FROM = [...new Set(Object.values(P))].filter((c) => !['#5fd85f', '#ff4b4b', '#ffe066', '#4a8aff'].includes(c)).map((c) => [c, rgb(c)]);
+const dimCache = new Map();
+export function dimColor(c) {
+  let d = dimCache.get(c);
+  if (d) return d;
+  const [r, g, b] = rgb(c), navy = rgb(P.navy);
+  const t = [r * 0.42 + navy[0] * 0.3, g * 0.42 + navy[1] * 0.3, b * 0.42 + navy[2] * 0.3];
+  let best = 1e9;
+  for (const [hex, v] of DIM_FROM) {
+    const e = (v[0] - t[0]) ** 2 + (v[1] - t[1]) ** 2 + (v[2] - t[2]) ** 2;
+    if (e < best) { best = e; d = hex; }
+  }
+  dimCache.set(c, d);
+  return d;
+}
+const dimmed = (set) => (x, y, c) => set(x, y, dimColor(c));
+
+// Atlas layout (16 x 16 cells, 256 x 256 texels): rows 0 to 5 hold the icons, the 16 px heads and
+// their dimmed twins; the 32 px portraits sit at y 96 (lit) and y 128 (dimmed); the minimap picture
+// at MINIMAP_ORIGIN.
+export const MINIMAP_ORIGIN = [192, 96];
+const BIG_Y = 96, BIG_DIM_Y = 128;
 export function createUiIcons(gl) {
-  const atlas = createIconAtlas(gl, { size: ICON, cols: 16, rows: 8 });
+  const atlas = createIconAtlas(gl, { size: ICON, cols: 16, rows: 16 });
   for (const id of ICON_IDS) atlas.add(id, (set) => paintIcon(id, set));
-  for (const id of HEAD_IDS) atlas.add('head:' + id, (set) => paintIcon(id, set));
+  for (const id of HEAD_IDS) atlas.add('head:' + id, (set) => paintIcon('head:' + id, set));
+  for (const id of ICON_IDS) atlas.add('dim:' + id, (set) => paintIcon(id, dimmed(set)));
+  for (const id of HEAD_IDS) atlas.add('dim:head:' + id, (set) => paintIcon('head:' + id, dimmed(set)));
+  // 32 px portraits written straight into the atlas, and made known to has() and uv().
+  const big = new Map();
+  const W = atlas.w, d = atlas.data;
+  HEAD_IDS.forEach((hero, i) => {
+    for (const [y0, pre, f] of [[BIG_Y, 'portrait:', (s) => s], [BIG_DIM_Y, 'dim:portrait:', dimmed]]) {
+      const x0 = i * PORTRAIT;
+      paintHead(hero, PORTRAIT, f((x, y, c) => {
+        const k = ((y0 + y) * W + x0 + x) * 4, v = rgb(c);
+        d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = v[2]; d[k + 3] = 255;
+      }));
+      big.set(pre + hero, [x0, y0, PORTRAIT]);
+    }
+  });
+  const has0 = atlas.has, uv0 = atlas.uv;
+  atlas.has = (id) => big.has(id) || has0(id);
+  atlas.uv = (id) => big.get(id) || uv0(id);
+  atlas.rebuild();
   return atlas;
 }
 

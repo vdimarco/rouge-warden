@@ -9,6 +9,7 @@ import { MASK, FLAG, ORDER, canCast, canSee, statusCount, rankAt } from '../../e
 import { createBrain, scoreOptions, curve } from '../../engine/ai/index.js';
 import { losXZ } from '../../engine/nav/index.js';
 import { KITS } from './kits.js';
+const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 
 const N = 48; // units a bot looks at
 const SEE = 14; // tiles
@@ -16,6 +17,8 @@ const FOG_CHASE = 90; // ticks: give up a target unseen this long
 const CAST_ORDER = ORDER.cast, MOVE_ORDER = ORDER.move;
 
 const lin = curve('linear');
+// Length of (dx, dz). Math.hypot is slower and returns boxed numbers in hot loops (CR-code R1 10).
+const len = (dx, dz) => Math.sqrt(dx * dx + dz * dz);
 const PROFILE = {
   hysteresis: 0.15,
   options: [
@@ -37,13 +40,18 @@ export function createHeroBot(env, rec, slotIndex) {
   const kit = KITS[heroId] || (() => null);
   const brain = createBrain(PROFILE);
   const near = new Int32Array(N * 4);
-  const eh = [], ah = [], ec = [], ac = [], es = [], nm = [];
-  const lastSeen = new Map(); // enemy hero index -> first tick seen in this sighting
+  // Units in sight by group (enemy heroes, allied heroes, enemy and allied creeps, enemy towers,
+  // neutrals): fixed typed lists with a count, so a think allocates nothing (CR-code R1 10).
+  const list = () => ({ a: new Int32Array(N * 4), n: 0 });
+  const eh = list(), ah = list(), ec = list(), ac = list(), es = list(), nm = list();
+  // Enemy heroes in sight and the first tick of this sighting (reaction delay): parallel lists, reused.
+  const seenJ = new Int32Array(N * 4), seenT = new Int32Array(N * 4), prevJ = new Int32Array(N * 4), prevT = new Int32Array(N * 4);
+  let seenN = 0;
   const bb = { danger: 0, needHome: 0, fightValue: 0, target: -1, objective: 0.4 };
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
     nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, watchT: 0, watchX: 0, watchZ: 0, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
-    shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
+    lhId: -1, lhOk: false, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
 
@@ -51,7 +59,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const v = {
     f, i: 0, x: 0, z: 0, t: -1, mode: 'farm', hp: 1, manaPct: 1, allies: 0, near: -1, harass: -1, hurtRecently: false,
     homeX: 0, homeZ: 0, night: false, HERO: MASK.HERO,
-    dist: (j) => Math.hypot(f.x[j] - v.x, f.z[j] - v.z),
+    dist: (j) => len(f.x[j] - v.x, f.z[j] - v.z),
     ready: (s) => canCast(ctx, id, s) === true,
     castAt: (s, x, z) => ({ unit: id, type: 'cast', slot: s, x, z }),
     castOn: (s, j) => ({ unit: id, type: 'cast', slot: s, target: w.id(j) }),
@@ -61,7 +69,7 @@ export function createHeroBot(env, rec, slotIndex) {
     marked: (j, st) => statusCount(ctx, w.id(j), st) > 0,
     heroesNear: (x, z, r) => countIn(eh, x, z, r),
     creepsNear: (x, z, r) => countIn(ec, x, z, r) + countIn(nm, x, z, r),
-    alliesNear: (x, z, r) => countIn(ah, x, z, r) + (Math.hypot(v.x - x, v.z - z) <= r ? 1 : 0),
+    alliesNear: (x, z, r) => countIn(ah, x, z, r) + (len(v.x - x, v.z - z) <= r ? 1 : 0),
     enemyHeroClose: (r) => countIn(eh, v.x, v.z, r),
     blinkRange: () => [6, 7, 8][Math.max(0, rankAt(ctx, id, 2) - 1)] + (v.night ? 2 : 0),
     lead, cluster, hurtAlly, toward,
@@ -90,7 +98,7 @@ export function createHeroBot(env, rec, slotIndex) {
       for (let a = 0; a < 16; a++) {
         const px = x + Math.cos(a * Math.PI / 8) * r, pz = z + Math.sin(a * Math.PI / 8) * r;
         if (room(px, pz) < 1) continue;
-        const d = Math.hypot(px - v.x, pz - v.z);
+        const d = len(px - v.x, pz - v.z);
         if (d < bd) { bd = d; best = a; }
       }
       if (best >= 0) { P[0] = x + Math.cos(best * Math.PI / 8) * r; P[1] = z + Math.sin(best * Math.PI / 8) * r; return P; }
@@ -104,7 +112,7 @@ export function createHeroBot(env, rec, slotIndex) {
     const g = ctx.nav;
     if (!g || !g.clearance) return null;
     const x = f.x[i], z = f.z[i], r = f.radius[i], here = room(x, z), inWall = here < 0;
-    const gx = f.gx[i] - x, gz = f.gz[i] - z, gl = Math.hypot(gx, gz) || 1;
+    const gx = f.gx[i] - x, gz = f.gz[i] - z, gl = len(gx, gz) || 1;
     let best = -1, bs = -Infinity, br = 0;
     // pass 0: open ground in a clear line. Pass 1: a pocket the path search cannot leave (its corner
     // rule is stricter than the sim's steps): the nearest roomier cell close by, line or not.
@@ -127,7 +135,7 @@ export function createHeroBot(env, rec, slotIndex) {
   }
   function countIn(list, x, z, r) {
     let n = 0;
-    for (let k = 0; k < list.length; k++) { const j = list[k], dx = f.x[j] - x, dz = f.z[j] - z; if (dx * dx + dz * dz <= r * r) n++; }
+    for (let k = 0; k < list.n; k++) { const j = list.a[k], dx = f.x[j] - x, dz = f.z[j] - z; if (dx * dx + dz * dz <= r * r) n++; }
     return n;
   }
   // Aim point for unit j: where it will be after the cast delay plus the flight (speed 0: no flight).
@@ -142,9 +150,9 @@ export function createHeroBot(env, rec, slotIndex) {
   // Centre of the best group of at least min enemy creeps or monsters within reach, radius r.
   function cluster(min, reach, r) {
     let best = -1, bn = 0;
-    const list = ec.length ? ec : nm;
-    for (let k = 0; k < list.length; k++) {
-      const j = list[k];
+    const list = ec.n ? ec : nm;
+    for (let k = 0; k < list.n; k++) {
+      const j = list.a[k];
       if (v.dist(j) > reach) continue;
       const n = countIn(list, f.x[j], f.z[j], r);
       if (n > bn) { bn = n; best = j; }
@@ -156,49 +164,59 @@ export function createHeroBot(env, rec, slotIndex) {
   // The most hurt allied hero (self included) within r under hpMax share, with an enemy hero near.
   function hurtAlly(r, under) {
     let best = -1, bh = under;
-    const cand = (j) => {
+    for (let k = -1; k < ah.n; k++) {
+      const j = k < 0 ? v.i : ah.a[k];
       const h = f.hp[j] / f.hpMax[j];
-      if (h < bh && Math.hypot(f.x[j] - v.x, f.z[j] - v.z) <= r && (countIn(eh, f.x[j], f.z[j], 8) > 0 || j === v.i && v.hurtRecently)) { bh = h; best = j; }
-    };
-    cand(v.i);
-    for (const j of ah) cand(j);
+      if (h < bh && len(f.x[j] - v.x, f.z[j] - v.z) <= r && (countIn(eh, f.x[j], f.z[j], 8) > 0 || j === v.i && v.hurtRecently)) { bh = h; best = j; }
+    }
     return best;
   }
   function toward(x, z, d) {
-    const dx = x - v.x, dz = z - v.z, l = Math.hypot(dx, dz) || 1;
+    const dx = x - v.x, dz = z - v.z, l = len(dx, dz) || 1;
     P[0] = v.x + dx / l * Math.min(d, l); P[1] = v.z + dz / l * Math.min(d, l);
     return P;
   }
 
   // ---------- perception ----------
   function look(i) {
-    eh.length = ah.length = ec.length = ac.length = es.length = nm.length = 0;
+    eh.n = ah.n = ec.n = ac.n = es.n = nm.n = 0;
     const n = ctx.ensureHash().queryCircle(f.x[i], f.z[i], SEE, MASK.UNIT, near);
     for (let k = 0; k < n; k++) {
       const j = near[k];
       if (j === i || f.dead[j]) continue;
       const m = f.mask[j], tj = f.team[j];
       if (tj === team) {
-        if (m & MASK.HERO) ah.push(j);
-        else if (m & MASK.CREEP) ac.push(j);
+        if (m & MASK.HERO) ah.a[ah.n++] = j;
+        else if (m & MASK.CREEP) ac.a[ac.n++] = j;
         continue;
       }
       if (!canSee(ctx, team, w.id(j)) || (f.flags[j] & FLAG.UNTARGETABLE)) continue;
-      if (tj > 1) { if (!(m & MASK.STRUCTURE)) nm.push(j); continue; }
-      if (m & MASK.HERO) eh.push(j);
-      else if (m & MASK.STRUCTURE) { if (f.damage[j] > 0) es.push(j); }
-      else if (m & MASK.CREEP) ec.push(j);
+      if (tj > 1) { if (!(m & MASK.STRUCTURE)) nm.a[nm.n++] = j; continue; }
+      if (m & MASK.HERO) eh.a[eh.n++] = j;
+      else if (m & MASK.STRUCTURE) { if (f.damage[j] > 0) es.a[es.n++] = j; }
+      else if (m & MASK.CREEP) ec.a[ec.n++] = j;
     }
     // reaction delay: a hero counts once it has been seen for knobs.react ticks
-    for (const [j, t0] of lastSeen) if (!eh.includes(j)) lastSeen.delete(j);
-    for (const j of eh) if (!lastSeen.has(j)) lastSeen.set(j, ctx.tick);
+    const pn = seenN;
+    for (let k = 0; k < pn; k++) { prevJ[k] = seenJ[k]; prevT[k] = seenT[k]; }
+    seenN = 0;
+    for (let k = 0; k < eh.n; k++) {
+      const j = eh.a[k];
+      let t0 = ctx.tick;
+      for (let q = 0; q < pn; q++) if (prevJ[q] === j) { t0 = prevT[q]; break; }
+      seenJ[seenN] = j; seenT[seenN] = t0; seenN++;
+    }
   }
-  const reacted = (j) => lastSeen.has(j) && ctx.tick - lastSeen.get(j) >= knobs.react;
+  function reacted(j) {
+    for (let q = 0; q < seenN; q++) if (seenJ[q] === j) return ctx.tick - seenT[q] >= knobs.react;
+    return false;
+  }
   const power = (j) => f.hp[j] * (f.damage[j] / (f.atkInterval[j] || 1) + 10 + 6 * f.level[j]);
 
   // Enemy tower in reach of point (x, z) and not busy with our creeps; returns its index or -1.
   function towerThreat(x, z, pad) {
-    for (const j of es) {
+    for (let q = 0; q < es.n; q++) {
+      const j = es.a[q];
       const r = f.range[j] + f.radius[j] + pad, dx = f.x[j] - x, dz = f.z[j] - z;
       if (dx * dx + dz * dz > r * r) continue;
       if (towerOnCreep(j)) continue; // busy with our creeps
@@ -230,7 +248,7 @@ export function createHeroBot(env, rec, slotIndex) {
     // standing still for a second while ordered to move: step to open ground first
     if (f.moveMode[i] !== 0 && f.mvKind[i] === 0 && f.castPhase[i] === 0) {
       if (tick - bot.watchT >= 30) {
-        const moved = Math.hypot(f.x[i] - bot.watchX, f.z[i] - bot.watchZ);
+        const moved = len(f.x[i] - bot.watchX, f.z[i] - bot.watchZ);
         bot.stall = moved < 0.3 ? bot.stall + 1 : 0;
         bot.watchT = tick; bot.watchX = f.x[i]; bot.watchZ = f.z[i];
       }
@@ -259,13 +277,13 @@ export function createHeroBot(env, rec, slotIndex) {
     if (hp < bot.hpPrev - 0.02) bot.hurtTick = tick;
     bot.hpPrev = hp;
     const home = env.home(team);
-    Object.assign(v, { i, x, z, hp, manaPct: mana, homeX: home[0], homeZ: home[1], night: env.night(), allies: ah.length,
-      hurtRecently: tick - bot.hurtTick < 45, t: -1, near: -1, harass: -1 });
+    v.i = i; v.x = x; v.z = z; v.hp = hp; v.manaPct = mana; v.homeX = home[0]; v.homeZ = home[1]; v.night = env.night(); v.allies = ah.n;
+    v.hurtRecently = tick - bot.hurtTick < 45; v.t = -1; v.near = -1; v.harass = -1;
 
     // ---- considerations
     let myPow = power(i), enPow = 0, closest = Infinity;
-    for (const j of ah) if (Math.hypot(f.x[j] - x, f.z[j] - z) < 10) myPow += power(j);
-    for (const j of eh) { const d = v.dist(j); if (d < 10) enPow += power(j); if (d < closest) closest = d; }
+    for (let k = 0; k < ah.n; k++) { const j = ah.a[k]; if (len(f.x[j] - x, f.z[j] - z) < 10) myPow += power(j); }
+    for (let k = 0; k < eh.n; k++) { const j = eh.a[k], d = v.dist(j); if (d < 10) enPow += power(j); if (d < closest) closest = d; }
     const tw = towerThreat(x, z, 1);
     const towerOnMe = tw >= 0 && (f.target[tw] === id || f.atkTarget[tw] === id);
     const ratio = enPow > 0 ? myPow / enPow : 9;
@@ -278,16 +296,16 @@ export function createHeroBot(env, rec, slotIndex) {
     if (bot.action === 'retreat' && closest < 11 && hp < lowHp + 0.15) danger = Math.max(danger, 0.6);
     // home: hurt or dry with no fight near, or rich enough to shop
     let needHome = 0;
-    const dHome = Math.hypot(home[0] - x, home[1] - z);
+    const dHome = len(home[0] - x, home[1] - z);
     // at the boss the team stays in until a quarter health
     const atBoss = bot.task && bot.task.kind === 'boss' && bot.task.go;
     // with the boss nearly down, stay a little longer: leaving then throws the whole try away
     const B = atBoss ? env.boss() : null;
     const bossLow = B && B.alive && f.hp[w.idx(B.id)] < f.hpMax[w.idx(B.id)] * 0.35;
-    if (hp < (atBoss ? (bossLow ? 0.1 : 0.25) : 0.3) && closest > 8) needHome = 0.85;
-    else if (!atBoss && hp < 0.45 && mana < 0.2 && closest > 8) needHome = 0.7;
-    if (bot.action === 'home' && dHome < 12 && (hp < 0.92 || mana < 0.75)) needHome = 0.95;
-    if (needHome === 0 && !atBoss && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25)) needHome = 0.5;
+    if (hp < (atBoss ? (bossLow ? 0.1 : 0.25) : 0.3) && closest > 8) { needHome = 0.85; bot.homeWhy = 'hp'; }
+    else if (!atBoss && hp < 0.45 && mana < 0.2 && closest > 8) { needHome = 0.7; bot.homeWhy = 'mana'; }
+    if (bot.action === 'home' && dHome < 12 && (hp < 0.92 || mana < 0.75)) { needHome = 0.95; bot.homeWhy = hp < 0.92 ? 'heal' : 'refill'; }
+    if (needHome === 0 && !atBoss && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25)) { needHome = 0.5; bot.homeWhy = 'shop'; }
     // fight: the best target in reach that we may hit
     const tgt = pickTarget(i, ratio);
     bb.target = tgt;
@@ -326,7 +344,8 @@ export function createHeroBot(env, rec, slotIndex) {
   function pickTarget(i, ratio) {
     let best = -1, bs = -Infinity;
     const reach = Math.max(6, f.range[i] + 4);
-    for (const j of eh) {
+    for (let q = 0; q < eh.n; q++) {
+      const j = eh.a[q];
       if (!reacted(j)) continue;
       const d = v.dist(j);
       const gank = bot.gank >= 0 && w.id(j) === bot.gank;
@@ -355,8 +374,8 @@ export function createHeroBot(env, rec, slotIndex) {
     if (c) return c;
     const home = env.home(team);
     // step toward the safest spot on the way home
-    const s = env.influence.safest(f.x[i] + (home[0] - f.x[i]) * 0.25, f.z[i] + (home[1] - f.z[i]) * 0.25, 8, team);
-    const far = Math.hypot(home[0] - f.x[i], home[1] - f.z[i]) > 20;
+    const s = env.safest(f.x[i] + (home[0] - f.x[i]) * 0.25, f.z[i] + (home[1] - f.z[i]) * 0.25, 8, team);
+    const far = len(home[0] - f.x[i], home[1] - f.z[i]) > 20;
     return { unit: id, type: 'move', x: far ? s[0] : home[0], z: far ? s[1] : home[1] };
   }
   function goHome(i, d) {
@@ -379,7 +398,7 @@ export function createHeroBot(env, rec, slotIndex) {
   }
   function nearestOf(list) {
     let best = -1, bd = Infinity;
-    for (const j of list) { const d = v.dist(j); if (d < bd) { bd = d; best = j; } }
+    for (let k = 0; k < list.n; k++) { const j = list.a[k], d = v.dist(j); if (d < bd) { bd = d; best = j; } }
     return best;
   }
 
@@ -389,6 +408,7 @@ export function createHeroBot(env, rec, slotIndex) {
     switch (task.kind) {
       case 'jungle': return jungle(i, task);
       case 'boss': return bossTask(i, task);
+      case 'guardian': return guardianTask(i);
       case 'defend': return defend(i, task);
       case 'push': return farm(i, task.lane, true);
       default: return farm(i, task.lane === undefined ? bot.lane : task.lane, false);
@@ -405,6 +425,8 @@ export function createHeroBot(env, rec, slotIndex) {
     if (c) return c;
     const lh = lastHit(i);
     if (lh >= 0) return { unit: id, type: 'attack', target: w.id(lh) };
+    // a missed chance: the bot hesitates and holds its swing, so the creep goes to someone else
+    if (lh === -2) { const sp = env.stand(team, lane, f.range[i], push); return { unit: id, type: 'move', x: sp.x, z: sp.z }; }
     if (v.harass >= 0 && f.hp[i] / f.hpMax[i] > 0.6 && env.rng.float() < 0.35) return { unit: id, type: 'attack', target: w.id(v.harass) };
     const spot = env.stand(team, lane, f.range[i], push);
     if (push && spot.attack >= 0 && w.alive(spot.attack)) {
@@ -413,41 +435,71 @@ export function createHeroBot(env, rec, slotIndex) {
       const near = v.dist(j) < f.range[i] + f.radius[j] + 6;
       if (near && !(env.rules && env.rules.isProtected(spot.attack)) && towerThreat(f.x[j], f.z[j], 1) < 0) return { unit: id, type: 'attack', target: spot.attack };
     }
-    if (push && ec.length && towerThreat(f.x[i], f.z[i], 0.5) < 0) return { unit: id, type: 'attackMove', x: spot.x, z: spot.z };
+    if (push && ec.n && towerThreat(f.x[i], f.z[i], 0.5) < 0) {
+      // A skilled pusher hits the weakest creep in reach (more last hits); else the sim picks the nearest.
+      if (!XP.oldLH && env.rng.float() < knobs.lastHit) {
+        const j = weakestCreep(i);
+        if (j >= 0) return { unit: id, type: 'attack', target: w.id(j) };
+      }
+      return { unit: id, type: 'attackMove', x: spot.x, z: spot.z };
+    }
     // wait for a last hit near the front
     return { unit: id, type: 'move', x: spot.x, z: spot.z };
   }
-  // Predict the creep's health when my hit lands; attack if it then dies to my hit.
+  function weakestCreep(i) {
+    let best = -1, bh = Infinity;
+    const reach = f.range[i] + f.radius[i] + 2;
+    for (let k = 0; k < ec.n; k++) {
+      const j = ec.a[k];
+      if (v.dist(j) - f.radius[j] > reach) continue;
+      if (f.hp[j] < bh) { bh = f.hp[j]; best = j; }
+    }
+    return best;
+  }
+  // Predict the creep's health when my hit lands; attack if it then dies to my hit. Each chance is
+  // rolled once against knobs.lastHit: a failed roll means the bot misses that creep (R1 CR-game 8; a
+  // miss used to be an early swing that the attack order turned into a last hit anyway).
   function lastHit(i) {
     let best = -1, bh = Infinity;
-    const myDmg = f.damage[i], reachBase = f.range[i] + f.radius[i];
-    const lag = knobs.think / 30 * 0.5;
-    const consider = (j, deny) => {
-      if (deny && f.hp[j] >= f.hpMax[j] * 0.5) return;
-      const d = v.dist(j) - reachBase - f.radius[j];
-      if (d > 3) return;
-      const T = (d > 0 ? d / f.speed[i] : 0) + f.windTicks[i] / 30 + (f.range[i] > 2 ? Math.max(0, v.dist(j)) / (f.projSpeed[i] || 18) : 0) + lag;
-      const pred = f.hp[j] - incoming(j) * T;
-      const hit = myDmg * f.armorMul[j];
-      const skill = env.rng.float() < knobs.lastHit ? 1 : 1.9;
-      if (pred > 0 && pred <= hit * skill && pred < bh) { bh = pred; best = j; }
-    };
-    for (const j of ec) consider(j, false);
-    for (const j of ac) consider(j, true);
-    return best;
+    for (let k = 0; k < ec.n + ac.n; k++) {
+      const deny = k >= ec.n, j = deny ? ac.a[k - ec.n] : ec.a[k];
+      const pred = lhPred(i, j, deny);
+      if (pred < bh) { bh = pred; best = j; }
+    }
+    if (best < 0) return -1;
+    const bid = w.id(best);
+    if (XP.oldLH) return best;
+    if (bot.lhId !== bid) { bot.lhId = bid; bot.lhOk = env.rng.float() < (XP.lh && XP.lh[knobs.name] !== undefined ? XP.lh[knobs.name] : knobs.lastHit); }
+    return bot.lhOk ? best : XP.noHes ? -1 : -2;
+  }
+  // Creep j's predicted health when my hit lands, if my hit then kills it; else Infinity.
+  function lhPred(i, j, deny) {
+    if (deny && f.hp[j] >= f.hpMax[j] * 0.5) return Infinity;
+    const dj = v.dist(j), d = dj - f.range[i] - f.radius[i] - f.radius[j];
+    if (d > 3) return Infinity;
+    const T = (d > 0 ? d / f.speed[i] : 0) + f.windTicks[i] / 30 + (f.range[i] > 2 ? dj / (f.projSpeed[i] || 18) : 0) + knobs.think / 60;
+    const pred = f.hp[j] - incoming(j) * T;
+    const skill = XP.oldLH ? (env.rng.float() < knobs.lastHit ? 1 : 1.9) : 1;
+    return pred > 0 && pred <= f.damage[i] * f.armorMul[j] * skill ? pred : Infinity;
   }
   // DPS other units put on unit j now (attackers that target it).
   function incoming(j) {
     const jid = w.id(j);
     let dps = 0;
     const list = f.team[j] === team ? ec : ac;
-    for (const k of list) if (f.target[k] === jid || f.atkTarget[k] === jid) dps += f.damage[k] / (f.atkInterval[k] || 1) * f.armorMul[j];
-    for (const k of (f.team[j] === team ? es : env.ownTowers(team))) if (f.target[k] === jid || f.atkTarget[k] === jid) dps += f.damage[k] * f.armorMul[j];
+    for (let q = 0; q < list.n; q++) { const k = list.a[q]; if (f.target[k] === jid || f.atkTarget[k] === jid) dps += f.damage[k] / (f.atkInterval[k] || 1) * f.armorMul[j]; }
+    if (f.team[j] === team) {
+      for (let q = 0; q < es.n; q++) { const k = es.a[q]; if (f.target[k] === jid || f.atkTarget[k] === jid) dps += f.damage[k] * f.armorMul[j]; }
+    } else {
+      const tw = env.ownTowers(team);
+      for (let q = 0; q < tw.length; q++) { const k = tw[q]; if (f.target[k] === jid || f.atkTarget[k] === jid) dps += f.damage[k] * f.armorMul[j]; }
+    }
     return dps;
   }
   // An enemy hero to poke: in my reach, no enemy creep near me that would turn on me, no tower.
   function harassTarget(i) {
-    for (const j of eh) {
+    for (let q = 0; q < eh.n; q++) {
+      const j = eh.a[q];
       if (!reacted(j)) continue;
       if (v.dist(j) > f.range[i] + 3) continue;
       if (towerThreat(f.x[j], f.z[j], 1) >= 0) continue;
@@ -463,8 +515,9 @@ export function createHeroBot(env, rec, slotIndex) {
     if (!camp) return farm(i, bot.lane, false);
     // the weakest monster of the camp in sight
     let best = -1, bh = Infinity;
-    for (const j of nm) {
-      if (Math.hypot(f.x[j] - camp.x, f.z[j] - camp.z) > 9) continue;
+    for (let q = 0; q < nm.n; q++) {
+      const j = nm.a[q];
+      if (len(f.x[j] - camp.x, f.z[j] - camp.z) > 9) continue;
       if (f.hp[j] < bh) { bh = f.hp[j]; best = j; }
     }
     v.near = best;
@@ -481,7 +534,7 @@ export function createHeroBot(env, rec, slotIndex) {
     const B = env.boss();
     if (!B || !B.alive) return farm(i, bot.lane, false);
     const bi = w.alive(B.id) ? w.idx(B.id) : -1;
-    const d = Math.hypot(B.x - f.x[i], B.z - f.z[i]);
+    const d = len(B.x - f.x[i], B.z - f.z[i]);
     if (!task.go || bi < 0) return { unit: id, type: 'move', x: task.stage[0], z: task.stage[1] };
     v.near = bi;
     v.t = bi;
@@ -493,9 +546,22 @@ export function createHeroBot(env, rec, slotIndex) {
     return { unit: id, type: 'attack', target: B.id };
   }
 
+  // Mirefin at the Ford (team goal 'guardian'): walk there, then hit it with abilities and attacks.
+  function guardianTask(i) {
+    v.mode = 'jungle';
+    const G = env.rules && env.rules.guardian;
+    if (!G || !w.alive(G.id) || f.dead[w.idx(G.id)]) return farm(i, bot.lane, false);
+    const gi = w.idx(G.id);
+    if (v.dist(gi) > 12) return { unit: id, type: 'move', x: G.x, z: G.z };
+    v.near = gi; v.t = gi;
+    const c = maybeCast();
+    if (c) return c;
+    return { unit: id, type: 'attack', target: G.id };
+  }
+
   function defend(i, task) {
     v.mode = 'farm';
-    const d = Math.hypot(task.x - f.x[i], task.z - f.z[i]);
+    const d = len(task.x - f.x[i], task.z - f.z[i]);
     if (d > 9) return { unit: id, type: 'move', x: task.x, z: task.z };
     v.near = nearestOf(ec);
     const c = maybeCast();
@@ -511,7 +577,7 @@ export function createHeroBot(env, rec, slotIndex) {
       const it = info.items[k];
       if (!it || it.slot < 0 || canCast(ctx, id, it.slot) !== true) continue;
       if (it.id === 'mending-draught' && hp < 0.55 && v.enemyHeroClose(7) === 0 && !v.toggled('mending') && !v.hurtRecently) return env.rules.itemCommand(id, k, {});
-      if (it.id === 'heartwood-totem' && (hp < 0.45 && v.enemyHeroClose(9) > 0 || hurtAlly(7, 0.6) >= 0 && ah.length > 0)) return env.rules.itemCommand(id, k, {});
+      if (it.id === 'heartwood-totem' && (hp < 0.45 && v.enemyHeroClose(9) > 0 || hurtAlly(7, 0.6) >= 0 && ah.n > 0)) return env.rules.itemCommand(id, k, {});
       if (it.id === 'moonlit-lens' && bot.action === 'fight' && v.t >= 0) return env.rules.itemCommand(id, k, { x: f.x[v.t], z: f.z[v.t] });
       if (it.id === 'watcher-seed' && v.mode === 'farm' && env.rng.float() < 0.02) {
         const s = toward(64, 64, 5);
@@ -533,6 +599,17 @@ export function createHeroBot(env, rec, slotIndex) {
     if (c.type === 'cast' && bot.action === 'fight' && v.t >= 0) out.push({ unit: id, type: 'attack', target: w.id(v.t), queue: true });
   }
 
+  // Run one think with no effect on orders, so the first real tick does not pay for compiling the
+  // brain (CR-perf R1 6). Skill points and shopping may happen here; they would on the first think too.
+  const WARM = [];
+  function warm() {
+    const L = bot.last, save = [bot.nextThink, bot.action, bot.target, bot.targetSince, bot.targetSeen, bot.hpPrev, bot.hurtTick, bot.stats.thinks, bot.stats.casts, L.type, L.target, L.x, L.z, L.tick];
+    think(bot.nextThink, WARM);
+    WARM.length = 0;
+    [bot.nextThink, bot.action, bot.target, bot.targetSince, bot.targetSeen, bot.hpPrev, bot.hurtTick, bot.stats.thinks, bot.stats.casts, L.type, L.target, L.x, L.z, L.tick] = save;
+    bot.stall = 0; bot.unstick = 0; bot.lhId = -1;
+  }
+  bot.warm = warm;
   bot.view = v;
   return bot;
 }

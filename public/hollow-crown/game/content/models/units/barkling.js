@@ -4,6 +4,7 @@
 // The sheet draws the shield on the creep's right arm; the pose table keys it on the left (weapon bone
 // under foreArmL), so the compare flips the sheet (`ref.mirror`).
 // Empowered (BIBLE 5): a cyan crystal tip on the free arm.
+import { limb } from './parts.js';
 const BARK = '#6c3632', BARK_D = '#42242f', BARK_L = '#864e3e', INK = '#1d1324', MOSS = '#5d6b30', MOSS_D = '#3e4a22', MOSS_L = '#7d9a3c';
 const SAP = '#5ff2e0', SAP_D = '#2fb8b0', SHIELD = '#704039', SHIELD_D = '#42242f', ROOT = '#9c6a4a';
 export default {
@@ -36,6 +37,10 @@ export default {
     { name: 'crackBackB', op: 'box', size: [0.025, 0.2, 0.02], at: [-0.1, 0.5, -0.232], rot: [0, 0, -20], bone: 'spine', material: 'sap', color: SAP_D, emissive: 0.8 },
     // the free arm (right): a thick bark stub with a rounded club hand
     { name: 'armR', op: 'capsule', r: 0.085, h: 0.1, seg: 8, at: [-0.295, 0.6, 0], bone: 'upperArmR', material: 'bark', color: BARK },
+    // shoulders: a stub from the arm top in to the shoulder pivot inside the trunk, so the arm stays
+    // on the body when it swings out in death (R1 CR-motion 9: 1.31 px)
+    limb('shoulderR', [-0.2, 0.786, 0], [-0.29, 0.68, 0], 0.07, { bone: 'upperArmR', material: 'bark', color: BARK }),
+    limb('shoulderL', [0.2, 0.786, 0], [0.295, 0.68, 0], 0.065, { bone: 'upperArmL', material: 'bark', color: BARK }),
     { name: 'foreArmR', op: 'capsule', r: 0.08, h: 0.08, seg: 8, at: [-0.37, 0.42, 0], bone: 'foreArmR', material: 'bark', color: BARK },
     { name: 'handR', op: 'sphere', r: 0.08, level: 1, scale: [0.9, 1.1, 1], at: [-0.4, 0.29, 0], bone: 'handR', material: 'bark', color: BARK_L },
     // the shield arm (left) behind a round plank shield

@@ -3,17 +3,21 @@
 // Rig units-2#geode-beetle (quadruped: front legs on the arm chain, hind legs on the leg chain,
 // midL/midR the middle pair; the geode bone lifts the crystal for the attack).
 // Empowered (BIBLE 5): two geodes.
-import { limb, mirrorX } from './parts.js';
+import { limb, mirrorX, LINE } from './parts.js';
 // one mid shell blue (the sheet's two mid blues read as one at game size)
 const INK = '#0c0c2e', SHELL = '#234059', SHELL_D = '#101837', SHELL_L = SHELL, GEM = '#39f6d6', GEM_L = '#6af7e3', GEM_D = '#2aa49e', GEM_DD = '#235c6b', EYE = '#e89a3c';
-const legs = [];
+const legs = [], OVER = 0.02;
 for (const [chain, pts, w] of [
   [['upperArmL', 'foreArmL', 'handL'], [[0.24, 0.2, 0.18], [0.4, 0.14, 0.22], [0.44, 0.02, 0.26], [0.46, 0.0, 0.31]], 0.034],
   [['thighL', 'shinL', 'footL'], [[0.24, 0.2, -0.26], [0.4, 0.14, -0.3], [0.44, 0.02, -0.34], [0.46, 0.0, -0.38]], 0.034],
 ]) {
   const R = chain.map((b) => b.replace('L', 'R'));
+  // the shin starts a little inside the thigh, so the joint stays closed when the knee folds
+  // (R1 CR-motion 9: upperArmR-foreArmR opened 1.09 px in death)
+  const past = (a, b, d) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); return b.map((v, k) => v + (b[k] - a[k]) * d / L); };
   for (let i = 0; i < 3; i++) {
-    legs.push(limb(`${chain[i]}Seg`, pts[i], pts[i + 1], w - i * 0.004, { bone: chain[i], mirror: `${R[i]}Seg:${R[i]}`, material: 'shell', color: SHELL }));
+    const start = i === 1 ? past(pts[i + 1], pts[i], OVER) : pts[i];
+    legs.push(limb(`${chain[i]}Seg`, start, pts[i + 1], w - i * 0.004, { bone: chain[i], mirror: `${R[i]}Seg:${R[i]}`, material: 'shell', color: SHELL }));
   }
 }
 legs.push(limb('midLeg', [0.26, 0.19, -0.04], [0.44, 0.1, -0.04], 0.032, { bone: 'midL', mirror: 'midLegR:midR', material: 'shell', color: SHELL }));
@@ -45,7 +49,7 @@ export default {
   kind: 'creep', height: 1, displayHeight: 1.3,
   pivots: ['root', 'neck'],
   materials: { shell: 'stone', gem: 'crystal', eye: 'lava' },
-  palette: [INK, SHELL_D, SHELL, GEM, GEM_L, GEM_D, GEM_DD, EYE],
+  palette: [INK, SHELL_D, SHELL, GEM, GEM_L, GEM_D, GEM_DD, EYE, LINE],
   parts: [
     // shell: a low dome on the spine, the front plate on the chest
     { name: 'shell', op: 'lathe', seg: 12, profile: [[0.34, 0.13], [0.42, 0.24], [0.41, 0.38], [0.33, 0.5], [0.16, 0.57], [0, 0.58]], scale: [1.04, 0.82, 1.21], at: [0, -0.09, 0], bone: 'spine', material: 'shell', color: SHELL_D },

@@ -24,6 +24,10 @@
 //   6. Game camera (50 deg, 14 px a tile, recipe display height): creeps and Pebblings 12 to 15 px tall,
 //      siege creeps and camp monsters 18 to 26 px, Cindermaw 54 to 66 px long (seen from the side).
 //      Empowered creeps stay in their band.
+//   7. Creep heights over every pose step of idle, walk and attack in the same camera (R1 CR-style 11:
+//      shield up and sling up): the tallest step at most 15 px, the shortest step of idle and attack at
+//      least 12 px (walk is sampled with unplanted feet, so its low steps lift both feet and are not
+//      held to the floor of the band). Empowered variants too.
 // Env: ONLY=barkling,lampmoth runs some units; OUT=<dir> for the PNGs (default log/shots/g2b); NOBROWSER=1.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -337,6 +341,48 @@ async function pageMeasure({ url, variant, side }) {
     game: toPng(sideV ? [front.gi, sideV.gi] : [front.gi], Math.max(front.gi.h, sideV ? sideV.gi.h : 0) * 6), tris: gb.mesh.indices.length / 3 };
 }
 
+// Game-camera heights of a creep over every pose step of idle, walk and attack (feet not planted).
+async function clipHeights({ url, variant }) {
+  const M = await import('/hollow-crown/tools/model.js');
+  const { buildRecipe } = await import('/hollow-crown/engine/mesh/index.js');
+  const A = await import('/hollow-crown/engine/anim/index.js');
+  const recipe = (await import(url)).default;
+  const [set, unit] = recipe.rig.split('#');
+  const def = A.loadPoseTables(await (await fetch(`/hollow-crown/game/content/anim/${set}.json`)).json()).units[unit];
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 4;
+  const prev = window.__g2bPrev || (window.__g2bPrev = M.createPreview(canvas));
+  const rest = buildRecipe(recipe, { rig: def, variant: variant || undefined });
+  const skin = (S) => {
+    const m = rest.mesh, P = new Float32Array(m.positions.length);
+    for (let v = 0; v < P.length / 3; v++) {
+      const ba = m.attrs[v * 4 + 1], bb = m.attrs[v * 4 + 2], w = m.attrs[v * 4 + 3] / 255, x = m.positions[v * 3], y = m.positions[v * 3 + 1], z = m.positions[v * 3 + 2];
+      for (let k = 0; k < 3; k++) {
+        const pa = (b) => S[b * 12 + k * 4] * x + S[b * 12 + k * 4 + 1] * y + S[b * 12 + k * 4 + 2] * z + S[b * 12 + k * 4 + 3];
+        P[v * 3 + k] = (1 - w) * pa(ba) + w * pa(bb);
+      }
+    }
+    return { ...rest, mesh: { ...m, positions: P } };
+  };
+  const height = (b) => {
+    const r = prev.render(b, { yaw: 0, pitch: 50, scale: rest.displayScale, pxPerUnit: 14, margin: 2, mood: M.moodState('dusk'), lights: true, lightScale: 1 });
+    const gi = M.composite(r, { bg: [36, 28, 52], palette: recipe.palette, homes: null });
+    let top = gi.h, bottom = -1;
+    for (let y = 0; y < gi.h; y++) for (let x = 0; x < gi.w; x++) if (gi.cover[y * gi.w + x]) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+    return bottom - top + 1;
+  };
+  const out = {};
+  for (const c of ['idle', 'walk', 'attack']) {
+    const clip = def.clips[c];
+    if (!clip) continue;
+    const rig = A.createRig(def), an = A.createAnimator(rig, def.clips, { feet: false });
+    an.play(c, { fade: 0, loop: false });
+    const hz = def.poseHz || 12, n = Math.ceil(clip.length * hz), hs = [];
+    for (let f = 0; f <= n; f++) { an.update(f === 0 ? 0 : 1 / hz, { place: { x: 0, z: 0, yaw: 0, scale: rest.displayScale }, plant: false }); hs.push(height(skin(rig.solve()))); }
+    out[c] = [Math.min(...hs), Math.max(...hs)];
+  }
+  return out;
+}
+
 if (!process.env.NOBROWSER) {
   const { start } = await import(pathToFileURL(path.join(ROOT, 'games/hollow-crown/tools/serve.mjs')).href);
   const { chromium } = require('playwright');
@@ -376,6 +422,12 @@ if (!process.env.NOBROWSER) {
         const band = BAND[SIZE[id]];
         rows[id].empowered = { height: e.height, width: e.width, tris: e.tris };
         check(e.height >= band[0] && e.height <= band[1], `${id} empowered: game camera ${e.height} px tall (target ${band.join(' to ')}), ${e.tris} triangles`);
+      }
+      if (SIZE[id] === 'small') for (const variant of [null, ...(CREEPS.includes(id) ? ['empowered'] : [])]) {
+        const h = await page.evaluate(clipHeights, { url: file, variant });
+        const top = Math.max(...Object.values(h).map((v) => v[1])), low = Math.min(...['idle', 'attack'].filter((c) => h[c]).map((c) => h[c][0]));
+        (rows[id].clips || (rows[id].clips = {}))[variant || 'base'] = h;
+        check(top <= BAND.small[1] && low >= BAND.small[0], `${id}${variant ? ' ' + variant : ''}: heights over the clips ${Object.entries(h).map(([c, v]) => `${c} ${v[0]}-${v[1]}`).join(', ')} px (tallest at most ${BAND.small[1]}, idle and attack at least ${BAND.small[0]})`);
       }
     }
     check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

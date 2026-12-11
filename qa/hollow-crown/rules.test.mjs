@@ -339,7 +339,7 @@ test('Mirefin: spawns at 3:00, Swiftwater 60 s (+15% speed, +2 vision) for the k
   assert.ok(m.rules.state().guardian.alive && near(m.ctx.tick - died, T(180), 2), 'back 3:00 after death');
 });
 
-test('Cindermaw: spawns at 6:00 (4500 HP, armor 12, 25% resist); Regent\'s Ember for the team, Second Wick for the killer; +10% HP per respawn', () => {
+test('Cindermaw: spawns at 6:00 (3200 HP, armor 8, 25% resist); Regent\'s Ember for the team, Second Wick for the killer; +10% HP per respawn', () => {
   const m = match();
   const a = m.rules.spawnHero('mirrow', 0), b = m.rules.spawnHero('gorrum', 0), foe = m.rules.spawnHero('wren', 1);
   run(m, 1);
@@ -350,8 +350,8 @@ test('Cindermaw: spawns at 6:00 (4500 HP, armor 12, 25% resist); Regent\'s Ember
   const B = m.rules.state().boss;
   assert.equal(B.alive, true, 'at 6:00');
   const bi = I(m, B.id);
-  assert.equal(m.f.hpMax[bi], 4500);
-  assert.equal(m.f.armor[bi], 12);
+  assert.equal(m.f.hpMax[bi], 3200);
+  assert.equal(m.f.armor[bi], 8);
   assert.equal(m.f.mres[bi], 0.25);
   hit(m, a, B.id, 1e6);
   run(m, 2);
@@ -384,7 +384,111 @@ test('Cindermaw: spawns at 6:00 (4500 HP, armor 12, 25% resist); Regent\'s Ember
   for (let k = 0; k < T(241) && !m.rules.state().boss.alive; k++) run(m, 1);
   const B2 = m.rules.state().boss;
   assert.ok(B2.alive && near(m.ctx.tick - died, T(240), 3), 'back 4:00 after death');
-  assert.ok(near(m.f.hpMax[I(m, B2.id)], 4950), '+10% HP: ' + m.f.hpMax[I(m, B2.id)]);
+  assert.ok(near(m.f.hpMax[I(m, B2.id)], 3520), '+10% HP: ' + m.f.hpMax[I(m, B2.id)]);
+});
+
+// R1 CR-game 2: five level-6 heroes with two items each kill Cindermaw inside 45 s (budget 30 to 40 s).
+// They stand in the lair, attack, and cast every ability on the boss when it is ready. No retreat.
+test('Cindermaw kill budget: five level-6 heroes with 2 items each kill it inside 45 s', () => {
+  const m = match();
+  run(m, 1);
+  const kit = ['brannoc', 'sela', 'mirrow', 'gorrum', 'wren'];
+  const ids = kit.map((h) => m.rules.spawnHero(h, 0));
+  run(m, 1);
+  for (let k = 0; k < ids.length; k++) {
+    const id = ids[k];
+    assert.equal(m.rules.giveXp(id, C.XP_TOTAL[5]).level, 6, 'level 6');
+    for (let n = 0; n < 6; n++) m.rules.autoLearn(id);
+    m.rules.giveGold(id, 2000);
+    const build = C.BUILDS[kit[k]];
+    assert.equal(m.rules.onBuy(id, build[0]).ok, true, 'boots');
+    assert.equal(m.rules.onBuy(id, C.buyPlan(build[1])[0]).ok, true, 'a part of the 2nd item');
+  }
+  m.rules.setTime(359);
+  run(m, T(1.2));
+  const B = m.rules.state().boss;
+  assert.equal(B.alive, true);
+  const bi = I(m, B.id);
+  ids.forEach((id, k) => {
+    const a = k * 1.2566;
+    tp(m, id, B.x + Math.cos(a) * 3.2, B.z + Math.sin(a) * 3.2);
+    const i = I(m, id); m.f.hp[i] = m.f.hpMax[i]; m.f.mana[i] = m.f.manaMax[i];
+    S.issue(m.ctx, id, { type: 'attack', target: B.id });
+  });
+  const start = m.ctx.tick;
+  let killed = -1, deaths = 0;
+  m.ctx.events.on('bossKilled', () => { if (killed < 0) killed = m.ctx.tick; });
+  m.ctx.events.on('heroKilled', () => deaths++);
+  for (let t = 0; t < T(60) && killed < 0; t++) {
+    run(m, 1);
+    if (t % 6) continue;
+    for (const id of ids) {
+      const i = I(m, id);
+      if (m.f.dead[i] || !m.ctx.world.alive(B.id) || m.f.dead[bi]) continue;
+      if (m.f.castPhase[i] || m.f.order[i] === S.ORDER.cast) continue; // busy casting or channeling
+      if (m.f.order[i] === S.ORDER.none) S.issue(m.ctx, id, { type: 'attack', target: B.id });
+      for (let slot = 0; slot < 4; slot++) {
+        if (S.canCast(m.ctx, id, slot) !== true) continue;
+        const def = C.ABILITY_BY_ID[C.HEROES[m.rules.heroInfo(id).hero].slots['QWER'[slot]]] || null;
+        if (!def || def.target === 'passive' || def.target === 'toggle' || def.targetMask === 'ally hero') continue;
+        S.issue(m.ctx, id, { type: 'cast', slot, x: m.f.x[bi], z: m.f.z[bi], target: B.id });
+        S.issue(m.ctx, id, { type: 'attack', target: B.id, queue: true });
+        break;
+      }
+    }
+  }
+  const secs = killed < 0 ? Infinity : (killed - start) / 30;
+  console.log(`     kill in ${secs.toFixed(1)} s, ${deaths} hero deaths, boss HP left ${killed < 0 ? (100 * m.f.hp[bi] / m.f.hpMax[bi]).toFixed(0) + '%' : 0}`);
+  assert.ok(secs <= 45, 'killed inside 45 s: ' + secs);
+});
+
+// R1 CR-game 4: a camp monster whose target stands past the leash from home goes home after 3 s of patience,
+// even while it is itself inside the leash.
+test('camps: a target past the leash from home sends the monster home after 3 s', () => {
+  const m = match();
+  const hero = m.rules.spawnHero('sela', 0);
+  run(m, 1);
+  m.rules.setTime(45);
+  run(m, 7);
+  const camp = m.rules.camps.find((c) => c.type === 'large');
+  const mon = camp.members[0], i = I(m, mon);
+  const hx = m.f.x[i], hz = m.f.z[i];
+  // the target stands 9 tiles from home: the monster hits it from inside its 8 tile leash, so the old
+  // rule (only its own distance) kept it there for good
+  tp(m, hero, hx + 9, hz);
+  tank(m, hero);
+  S.issue(m.ctx, hero, { type: 'hold' });
+  S.issue(m.ctx, mon, { type: 'attack', target: hero });
+  let back = -1;
+  for (let k = 0; k < T(10) && back < 0; k++) {
+    run(m, 1);
+    if (Math.hypot(m.f.x[i] - hx, m.f.z[i] - hz) < 1.5 && m.f.order[i] !== S.ORDER.attack) back = k;
+  }
+  assert.ok(back >= 0, 'went home');
+  assert.ok(back <= T(6.5), 'within 3 s patience plus the walk: ' + (back / 30).toFixed(1) + ' s');
+});
+
+// R1 CR-code 11 and 13: giveXp levels through the normal path; heroInfoInto reuses the caller's object;
+// a quiet tick of the rules allocates no objects.
+test('hooks and read-outs: giveXp, giveGold, heroInfoInto, cycleInfo into a reused object', () => {
+  const m = match();
+  const a = m.rules.spawnHero('oriel', 0);
+  run(m, 1);
+  const r = m.rules.giveXp(a, C.XP_TOTAL[3]);
+  assert.equal(r.ok, true); assert.equal(r.level, 4);
+  run(m, 1);
+  assert.ok(m.log.some((e) => e.type === 'levelUp' && e.unit === a && e.level === 4));
+  assert.equal(m.rules.giveXp(-5, 10).ok, false);
+  assert.equal(m.rules.giveGold(a, 100).gold, 550);
+  const o = {};
+  const o1 = m.rules.heroInfoInto(a, o), items = o.items, first = o.items[0];
+  run(m, 5);
+  const o2 = m.rules.heroInfoInto(a, o);
+  assert.ok(o1 === o && o2 === o && o.items === items && o.items[0] === first, 'same objects');
+  assert.deepEqual(JSON.parse(JSON.stringify(o)), JSON.parse(JSON.stringify(m.rules.heroInfo(a))), 'same fields as heroInfo');
+  const c = {};
+  assert.equal(m.rules.cycleInfo(200, c), c);
+  assert.equal(c.night, true);
 });
 
 // ---------- gold, XP, respawn ----------
@@ -442,7 +546,8 @@ test('gold and XP: start 450, +1.5/s from 0:15, last hits, denies, hero kills, l
   const hero = C.HEROES.sela;
   assert.equal(m.f.hpMax[I(m, a)], hero.kind.stats.hpMax + hero.growth.hpMax, 'level stats');
   assert.ok(m.log.some((e) => e.type === 'levelUp' && e.unit === a && e.level === 2));
-  assert.deepEqual(C.XP_TOTAL.slice(0, 5), [0, 80, 220, 420, 680]);
+  assert.deepEqual(C.XP_TOTAL.slice(0, 5), [0, 80, 195, 345, 530]);
+  assert.equal(C.XP_TOTAL[11], 2805, 'XP to level 12 (80 + 35 per level)');
   // skill points
   assert.equal(m.rules.learn(a, 3).ok, false, 'R needs level 5');
   assert.equal(m.rules.learn(a, 0).ok, true);

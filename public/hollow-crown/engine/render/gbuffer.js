@@ -38,13 +38,13 @@ export function createGBufferPass(gl) {
     },
 
     // Draw groups (Map meshId -> group, in `ids` order) with a program whose VS is MESH_VS.
-    drawGroups(prog, groups, ids, viewProj, bonesTex, stats) {
+    drawGroups(prog, groups, ids, viewProj, bonesTex, stats, low = false) {
       gl.useProgram(prog.prog);
       if (prog.u.uVP) gl.uniformMatrix4fv(prog.u.uVP, false, viewProj);
       if (prog.u.uBones) { gl.activeTexture(gl.TEXTURE0 + 7); gl.bindTexture(gl.TEXTURE_2D, bonesTex); gl.uniform1i(prog.u.uBones, 7); }
       for (const id of ids) {
         const g = groups.get(id);
-        if (!g || !g.count) continue;
+        if (!g || !g.count || (low && g.noLowShadow)) continue;
         const rec = getMesh(gl, id);
         if (!rec) continue;
         gl.bindVertexArray(rec.vao);
@@ -68,10 +68,12 @@ export function createGBufferPass(gl) {
     },
 
     // Depth-only draw of all solid groups (for a shadow map). The caller binds the target.
-    drawDepth(dl, viewProj, bonesTex, stats) {
+    // low: Low quality leaves out animated units and meshes drawn with lowShadow false (GI R1: unit
+    // skinning and the terrain's depth fill were most of the shadow pass in the real fight).
+    drawDepth(dl, viewProj, bonesTex, stats, low = false) {
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
-      pass.drawGroups(depthProg, dl.groups, dl.order, viewProj, bonesTex, stats);
+      pass.drawGroups(depthProg, dl.groups, dl.order, viewProj, bonesTex, stats, low);
     },
   };
   return pass;

@@ -256,6 +256,25 @@ async function main() {
     });
   }
 
+  // R1 fix (CR-code 5): a map that does not load shows a note with a way back, and loading stays shut.
+  await check('map 404: the page shows a note with Try again and Back to the arcade, loading is refused', async () => {
+    const p2 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await p2.route('**/content/map/ardenmere.json', (r) => r.fulfill({ status: 404, body: 'not found' }));
+    await p2.goto(SITE + '/hollow-crown/?test');
+    await p2.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+    await p2.evaluate(async () => { await window.__hc.ready; });
+    const note = await p2.evaluate(() => { const el = document.getElementById('fail'); return { shown: !el.hidden, text: el.textContent, links: [...el.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]) }; });
+    for (let k = 0; k < 6; k++) { await p2.keyboard.press('Enter'); await p2.evaluate(() => window.__hc.step(6)); }
+    const r = await p2.evaluate(() => ({ screen: window.__hc.flow().screen, blocked: window.__hc.events(0).filter((e) => e.type === 'blocked' || e.type === 'mapError').length }));
+    await p2.close();
+    assert(note.shown, 'note hidden');
+    assert(note.links.some(([t, h]) => /arcade/i.test(t) && h === '/'), 'no arcade link: ' + JSON.stringify(note.links));
+    assert(note.links.some(([t]) => /try again/i.test(t)), 'no retry link');
+    assert(r.screen !== 'loading' && r.screen !== 'match', 'screen ' + r.screen);
+    assert(r.blocked > 0, 'no mapError or blocked event');
+    return `"${note.text.trim()}"; screen ${r.screen}; ${r.blocked} mapError/blocked events`;
+  });
+
   await browser.close();
   console.log(`\nscreenshots in ${path.relative(ROOT, SHOTS)}`);
   console.log(`${passed} passed, ${failed} failed`);

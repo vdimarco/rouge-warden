@@ -6,6 +6,7 @@ import { rootRing, wrap } from '../draw.js';
 import { hash2 } from '../pen.js';
 
 const TEAL = '#5ff2e0', DEEP = '#3d818c', BARK = '#6a4a30', DARK = '#3a2a20', MOSS = '#4f8a48';
+const O0 = Object.assign([DARK, BARK, TEAL], { glow: false }); // made once (no garbage a frame)
 const ROOTS = [DARK, BARK, '#8a8f96'];
 
 // Roots racing along the ground: bent spikes behind the head, the newest tallest.
@@ -56,7 +57,7 @@ export const GORRUM_FX = {
     parts: [
       { t: 0, emit: 'bark', n: 10, at: 'target', y: 0.4, dir: 'up' },
       { t: 0, emit: 'mote', n: 8, at: 'target', y: 0.6 },
-      { t: 0, dur: R(1.0, 1.3, 1.6), at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.55, I, Object.assign([DARK, BARK, TEAL], { glow: false })) },
+      { t: 0, dur: R(1.0, 1.3, 1.6), at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.55, I, O0) },
       { t: 0, dur: R(1.0, 1.3, 1.6), at: 'target', light: { color: TEAL, radius: 1.4, intensity: 0.8, steps: 3 }, fade: 0.3 },
     ],
   },

@@ -12,6 +12,7 @@
   .note { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
           color: #f2ead8; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
   .note[hidden] { display: none; }
+  .note a { color: inherit; display: inline-block; min-height: 44px; line-height: 44px; padding: 0 8px; }
 </style>
 </head>
 <body>
@@ -19,10 +20,18 @@
 <noscript><div class="note">Hollow Crown needs JavaScript and WebGL2.</div></noscript>
 <div class="note" id="fail" hidden></div>
 <script type="module">
-  const fail = (msg) => { const el = document.getElementById('fail'); el.textContent = msg; el.hidden = false; };
+  // A short note with a way back (and a retry), never a blank page.
+  const fail = (msg) => {
+    const el = document.getElementById('fail');
+    el.textContent = msg + ' ';
+    const retry = document.createElement('a'); retry.href = location.href; retry.textContent = 'Try again';
+    const back = document.createElement('a'); back.href = '/'; back.textContent = 'Back to the arcade';
+    el.append(retry, ' · ', back);
+    el.hidden = false;
+  };
   const canvas = document.getElementById('game');
   if (!document.createElement('canvas').getContext('webgl2')) fail('Hollow Crown needs WebGL2, which this browser does not offer.');
-  else import('./game/main.js').then((m) => { m.boot(canvas); canvas.focus(); })
+  else import('./game/main.js').then((m) => { m.boot(canvas, { onFail: fail }); canvas.focus(); })
     .catch((e) => { console.error(e); fail('Hollow Crown could not start: ' + e.message); });
 </script>
 </body>

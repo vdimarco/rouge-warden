@@ -10,70 +10,65 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#7a1f24",
-   "#6a6458",
-   "#a59a86",
-   "#ffb347",
-   "#ff8a2a",
-   "#ff6a1f",
-   "#fff1c9",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
+   "#0d182c",
+   "#151c33",
+   "#192737",
+   "#241c34",
+   "#284157",
+   "#352f41",
+   "#48464c",
+   "#5d605c",
+   "#979779",
+   "#bdb6a8",
    "#3c2a5a",
    "#6a4a9a",
+   "#7a7090",
    "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
-   "#0d182c",
-   "#192737",
-   "#284157",
-   "#bdb6a8",
-   "#241c34",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#f2ead8"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#6a6458",
+    "into": "#5d605c",
+    "dist": 0.0261
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
+    "dropped": "#a59a86",
+    "into": "#979779",
+    "dist": 0.0292
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
+    "dropped": "#ff8a2a",
+    "into": "#e8a15a",
+    "dist": 0.0596
    },
    {
     "dropped": "#ffb02e",
@@ -81,14 +76,14 @@ export const PALETTES = {
     "dist": 0.0145
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -96,67 +91,63 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#5d605c",
-    "into": "#6a6458",
-    "dist": 0.0261
-   },
-   {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#979779",
-    "into": "#a59a86",
-    "dist": 0.0292
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
+   },
+   {
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
+   },
+   {
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
+   },
+   {
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0d182c",
+     "#151c33",
      "#241c34",
-     "#23304a",
-     "#4a4f57",
-     "#6a6458",
-     "#a59a86",
-     "#bdb6a8",
-     "#2b1d1a",
-     "#8a8f96"
+     "#352f41",
+     "#48464c",
+     "#5d605c",
+     "#979779",
+     "#bdb6a8"
     ]
    },
    {
@@ -164,16 +155,15 @@ export const PALETTES = {
     "colors": [
      "#0d182c",
      "#192737",
-     "#23304a",
-     "#284157",
-     "#4a3e52"
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
      "#0d182c",
-     "#284157",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
@@ -192,15 +182,13 @@ export const PALETTES = {
      "#e8a15a",
      "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#ff8a2a",
-     "#b8862f",
-     "#f2ead8"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -212,6 +200,7 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
      "#ff6a1f",
      "#ffb347",
      "#fff1c9"
@@ -224,7 +213,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -233,7 +224,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -241,7 +231,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -263,55 +253,90 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#23304a",
-   "#2f5a3a",
-   "#4f8a48",
-   "#7dffb0",
-   "#3c2a5a",
-   "#b07aff",
-   "#5ff2e0",
-   "#c8fff4",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#6a4a9a",
-   "#8a8f96",
    "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
    "#284157",
    "#352f41",
    "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#f2ead8"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
+    "dropped": "#10131f",
+    "into": "#0b0e24",
+    "dist": 0.0252
+   },
+   {
+    "dropped": "#23304a",
+    "into": "#352f41",
+    "dist": 0.0321
+   },
+   {
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
     "dist": 0.0076
+   },
+   {
+    "dropped": "#7dffb0",
+    "into": "#5ff2e0",
+    "dist": 0.084
+   },
+   {
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
     "dropped": "#111930",
@@ -319,74 +344,38 @@ export const PALETTES = {
     "dist": 0.0107
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
     "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
-   },
-   {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
-   },
-   {
-    "dropped": "#10131f",
-    "into": "#0b0e24",
-    "dist": 0.0252
-   },
-   {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0d182c",
+     "#151c33",
      "#241c34",
      "#352f41",
      "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#2b1d1a",
-     "#4a4f57",
-     "#8a8f96",
-     "#4a3e52"
+     "#bdb6a8"
     ]
    },
    {
@@ -394,7 +383,7 @@ export const PALETTES = {
     "colors": [
      "#0d182c",
      "#192737",
-     "#23304a",
+     "#352f41",
      "#284157"
     ]
    },
@@ -402,7 +391,7 @@ export const PALETTES = {
     "name": "river",
     "colors": [
      "#0d182c",
-     "#284157",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
@@ -419,15 +408,15 @@ export const PALETTES = {
      "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f",
-     "#f2ead8"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -439,6 +428,9 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
+     "#ffb347",
      "#fff1c9"
     ]
    },
@@ -449,7 +441,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -458,16 +452,14 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
-     "#e8fbff",
-     "#7dffb0"
+     "#e8fbff"
     ]
    },
    {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -489,95 +481,100 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#3a3a40",
-   "#5f5e66",
-   "#8e8a86",
+   "#0d182c",
+   "#151c33",
+   "#192737",
+   "#241c34",
+   "#284157",
+   "#352f41",
+   "#48464c",
+   "#5d605c",
+   "#979779",
    "#bdb6a8",
-   "#4a5a3a",
-   "#7a8f52",
-   "#a8b86a",
-   "#d8d0b0",
-   "#ffcf8a",
-   "#ffb347",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
    "#3c2a5a",
    "#6a4a9a",
+   "#7a7090",
    "#b07aff",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#192737",
-   "#284157",
-   "#979779",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#9a90a0"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#3a3a40",
+    "into": "#352f41",
+    "dist": 0.0388
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
-   },
-   {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
-   },
-   {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#5d605c",
-    "into": "#5f5e66",
+    "dropped": "#5f5e66",
+    "into": "#5d605c",
     "dist": 0.0195
    },
    {
-    "dropped": "#ffd27a",
-    "into": "#ffcf8a",
+    "dropped": "#8e8a86",
+    "into": "#979779",
+    "dist": 0.0493
+   },
+   {
+    "dropped": "#4a5a3a",
+    "into": "#2d5837",
+    "dist": 0.0386
+   },
+   {
+    "dropped": "#7a8f52",
+    "into": "#8f9a4e",
+    "dist": 0.0459
+   },
+   {
+    "dropped": "#a8b86a",
+    "into": "#86b641",
+    "dist": 0.0653
+   },
+   {
+    "dropped": "#d8d0b0",
+    "into": "#bdb6a8",
+    "dist": 0.0811
+   },
+   {
+    "dropped": "#ffcf8a",
+    "into": "#ffd27a",
     "dist": 0.0212
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
    },
    {
-    "dropped": "#8a8f96",
-    "into": "#8e8a86",
-    "dist": 0.0232
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -585,92 +582,79 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
    },
    {
     "dropped": "#2f5a3a",
-    "into": "#4a5a3a",
-    "dist": 0.0339
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
    },
    {
-    "dropped": "#0d182c",
-    "into": "#0b0e24",
-    "dist": 0.0369
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
-    "dropped": "#241c34",
-    "into": "#192737",
-    "dist": 0.0385
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#4a5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
      "#d4e17d",
-     "#7a8f52",
-     "#a8b86a"
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0b0e24",
-     "#192737",
-     "#23304a",
-     "#4a4f57",
-     "#5f5e66",
+     "#151c33",
+     "#241c34",
+     "#352f41",
+     "#48464c",
+     "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#8e8a86",
-     "#9a90a0"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0b0e24",
+     "#0d182c",
      "#192737",
-     "#23304a",
-     "#284157",
-     "#3a3a40",
-     "#4a3e52"
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0b0e24",
-     "#284157",
+     "#0d182c",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
@@ -688,27 +672,27 @@ export const PALETTES = {
      "#c8703f",
      "#e8a15a",
      "#ffb347",
-     "#ffcf8a",
-     "#fff1c9",
-     "#d8d0b0",
-     "#b8862f"
+     "#ffd27a",
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
      "#c8703f",
-     "#e8a15a",
-     "#2b1d1a"
+     "#e8a15a"
     ]
    },
    {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
      "#ffb347",
      "#fff1c9"
     ]
@@ -716,11 +700,13 @@ export const PALETTES = {
    {
     "name": "violet",
     "colors": [
-     "#192737",
+     "#241c34",
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -729,7 +715,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -737,7 +722,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -759,65 +744,115 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2a2636",
-   "#4a4458",
-   "#7a7090",
-   "#b8b0d0",
-   "#7a5cff",
-   "#e6e0ff",
-   "#ffb347",
-   "#ffd27a",
-   "#b07aff",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
    "#0d182c",
+   "#151c33",
+   "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
-   "#6a4a30"
+   "#5a2e22",
+   "#6a4a30",
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#14121c",
+    "into": "#0b0e24",
+    "dist": 0.0306
+   },
+   {
+    "dropped": "#2a2636",
+    "into": "#192737",
+    "dist": 0.0276
+   },
+   {
+    "dropped": "#4a4458",
+    "into": "#48464c",
+    "dist": 0.0239
+   },
+   {
+    "dropped": "#b8b0d0",
+    "into": "#bdb6a8",
+    "dist": 0.0647
+   },
+   {
+    "dropped": "#7a5cff",
+    "into": "#b07aff",
+    "dist": 0.1152
+   },
+   {
+    "dropped": "#e6e0ff",
+    "into": "#e8fbff",
+    "dist": 0.0704
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
-    "into": "#14121c",
-    "dist": 0.0093
+    "into": "#0b0e24",
+    "dist": 0.0252
    },
    {
-    "dropped": "#141018",
-    "into": "#14121c",
-    "dist": 0.0094
+    "dropped": "#23304a",
+    "into": "#352f41",
+    "dist": 0.0321
+   },
+   {
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
+   },
+   {
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
     "dropped": "#111930",
@@ -825,121 +860,59 @@ export const PALETTES = {
     "dist": 0.0107
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
     "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
-   },
-   {
-    "dropped": "#2a2230",
-    "into": "#2a2636",
-    "dist": 0.0149
-   },
-   {
-    "dropped": "#4a3e52",
-    "into": "#4a4458",
-    "dist": 0.0184
-   },
-   {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4458",
-    "dist": 0.0239
-   },
-   {
-    "dropped": "#192737",
-    "into": "#2a2636",
-    "dist": 0.0276
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#14121c",
-    "into": "#0b0e24",
-    "dist": 0.0306
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
-    "dist": 0.0321
-   },
-   {
-    "dropped": "#4a4f57",
-    "into": "#4a4458",
-    "dist": 0.0352
-   },
-   {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0d182c",
+     "#151c33",
      "#241c34",
-     "#23304a",
-     "#4a4458",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#b8b0d0",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
      "#0d182c",
-     "#2a2636",
-     "#23304a",
-     "#284157",
-     "#2b1d1a"
+     "#192737",
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
      "#0d182c",
-     "#284157",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#e8fbff",
-     "#7a7090",
-     "#e6e0ff"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -953,13 +926,13 @@ export const PALETTES = {
      "#e8a15a",
      "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -971,6 +944,8 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
      "#ffb347",
      "#fff1c9"
     ]
@@ -982,8 +957,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9",
-     "#7a5cff"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -992,7 +968,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -1000,7 +975,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -1022,80 +997,95 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#1e2a24",
-   "#3a4a32",
-   "#5f6e3a",
-   "#8f9a4e",
-   "#c2b870",
-   "#6a5a3a",
-   "#a8c8b8",
-   "#d8ff7a",
-   "#ffb347",
-   "#ffd27a",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
+   "#0d182c",
+   "#151c33",
+   "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
+   "#20342a",
+   "#2d5837",
+   "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#1e2a24",
+    "into": "#20342a",
+    "dist": 0.0348
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
+    "dropped": "#3a4a32",
+    "into": "#2d5837",
+    "dist": 0.0449
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
+    "dropped": "#5f6e3a",
+    "into": "#406d48",
+    "dist": 0.0411
    },
    {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
+    "dropped": "#c2b870",
+    "into": "#bdb6a8",
+    "dist": 0.0738
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
+    "dropped": "#6a5a3a",
+    "into": "#6a4a30",
+    "dist": 0.0445
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#a8c8b8",
+    "into": "#bdb6a8",
+    "dist": 0.05
+   },
+   {
+    "dropped": "#d8ff7a",
+    "into": "#d4e17d",
+    "dist": 0.0806
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -1103,109 +1093,79 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
    },
    {
-    "dropped": "#20342a",
-    "into": "#1e2a24",
-    "dist": 0.0348
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
    },
    {
-    "dropped": "#0d182c",
-    "into": "#0b0e24",
-    "dist": 0.0369
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
-    "dropped": "#241c34",
-    "into": "#192737",
-    "dist": 0.0385
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
    },
    {
-    "dropped": "#192737",
-    "into": "#1e2a24",
-    "dist": 0.0409
-   },
-   {
-    "dropped": "#406d48",
-    "into": "#5f6e3a",
-    "dist": 0.0411
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
-     "#1e2a24",
-     "#2f5a3a",
-     "#5f6e3a",
+     "#151c33",
+     "#241c34",
+     "#20342a",
+     "#2d5837",
+     "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
      "#d4e17d",
-     "#3a4a32",
-     "#d8ff7a",
-     "#2b1d1a"
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0b0e24",
-     "#1e2a24",
-     "#23304a",
-     "#4a4f57",
+     "#151c33",
+     "#241c34",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#8f9a4e",
-     "#c2b870",
-     "#a8c8b8",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0b0e24",
-     "#1e2a24",
-     "#23304a",
-     "#284157",
-     "#4a3e52"
+     "#0d182c",
+     "#192737",
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0b0e24",
-     "#284157",
+     "#0d182c",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
@@ -1224,25 +1184,26 @@ export const PALETTES = {
      "#e8a15a",
      "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
      "#c8703f",
-     "#e8a15a",
-     "#6a5a3a"
+     "#e8a15a"
     ]
    },
    {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
      "#ffb347",
      "#fff1c9"
     ]
@@ -1250,20 +1211,21 @@ export const PALETTES = {
    {
     "name": "violet",
     "colors": [
-     "#1e2a24",
+     "#241c34",
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
     "name": "teal",
     "colors": [
-     "#1e2a24",
+     "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -1271,7 +1233,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -1293,85 +1255,70 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#0f1e30",
-   "#1f3a5a",
-   "#2f6a8a",
-   "#5fa8c0",
-   "#a8e0e8",
-   "#e8fbff",
-   "#6a7a6a",
-   "#ffd27a",
-   "#ffb347",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
+   "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
+   "#284157",
    "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
+   "#2f6a8a",
    "#3d818c",
+   "#5fa8c0",
+   "#a8e0e8",
+   "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#f2ead8"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
-   },
-   {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
-   },
-   {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
-    "dropped": "#232e43",
-    "into": "#23304a",
+    "dropped": "#0f1e30",
+    "into": "#151c33",
     "dist": 0.013
    },
    {
-    "dropped": "#151c33",
-    "into": "#0f1e30",
-    "dist": 0.013
+    "dropped": "#6a7a6a",
+    "into": "#3d818c",
+    "dist": 0.0634
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
    },
    {
-    "dropped": "#0d182c",
-    "into": "#0f1e30",
-    "dist": 0.022
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -1379,75 +1326,84 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
+    "dropped": "#23304a",
+    "into": "#352f41",
+    "dist": 0.0321
    },
    {
-    "dropped": "#284157",
-    "into": "#1f3a5a",
-    "dist": 0.0281
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
    },
    {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
+   },
+   {
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0f1e30",
+     "#151c33",
      "#241c34",
      "#352f41",
-     "#4a4f57",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#2b1d1a",
-     "#8a8f96",
-     "#4a3e52"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0f1e30",
+     "#0d182c",
      "#192737",
-     "#23304a",
-     "#1f3a5a"
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0f1e30",
+     "#0d182c",
      "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#e8fbff",
-     "#6a7a6a"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -1461,14 +1417,13 @@ export const PALETTES = {
      "#e8a15a",
      "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f",
-     "#f2ead8"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -1480,6 +1435,8 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
      "#ffb347",
      "#fff1c9"
     ]
@@ -1491,7 +1448,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -1500,7 +1459,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -1508,7 +1466,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -1530,85 +1488,80 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2a2636",
-   "#6a6480",
-   "#b8c8d8",
-   "#fff0c0",
-   "#b07aff",
-   "#e8e0ff",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
    "#0d182c",
+   "#151c33",
+   "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#f2ead8"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#2a2636",
+    "into": "#192737",
+    "dist": 0.0276
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
+    "dropped": "#6a6480",
+    "into": "#7a7090",
+    "dist": 0.0472
    },
    {
-    "dropped": "#fff1c9",
-    "into": "#fff0c0",
-    "dist": 0.0108
+    "dropped": "#b8c8d8",
+    "into": "#a8e0e8",
+    "dist": 0.0612
    },
    {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
+    "dropped": "#e8e0ff",
+    "into": "#e8fbff",
+    "dist": 0.07
    },
    {
-    "dropped": "#2a2230",
-    "into": "#2a2636",
-    "dist": 0.0149
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -1616,82 +1569,84 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#192737",
-    "into": "#2a2636",
-    "dist": 0.0276
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
+   },
+   {
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
+   },
+   {
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
+   },
+   {
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0d182c",
+     "#151c33",
      "#241c34",
-     "#23304a",
-     "#4a4f57",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#6a6480",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
      "#0d182c",
-     "#2a2636",
-     "#23304a",
-     "#284157",
-     "#2b1d1a",
-     "#4a3e52"
+     "#192737",
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
      "#0d182c",
-     "#284157",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#e8fbff",
-     "#b8c8d8",
-     "#e8e0ff"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -1703,15 +1658,15 @@ export const PALETTES = {
      "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff0c0",
-     "#b8862f",
-     "#f2ead8"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -1723,7 +1678,10 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
-     "#fff0c0"
+     "#9c4a2f",
+     "#ff6a1f",
+     "#ffb347",
+     "#fff1c9"
     ]
    },
    {
@@ -1733,7 +1691,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff0c0"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -1742,7 +1702,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -1772,85 +1731,105 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2a2420",
-   "#4a4038",
-   "#7a7068",
-   "#b0a898",
-   "#a8501f",
-   "#e0782a",
-   "#3f4a2a",
-   "#6a7a3a",
-   "#ff6a1f",
-   "#ffb02e",
-   "#5a2e22",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
+   "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
+   "#e8fbff",
+   "#2b1d1a",
+   "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
-   },
-   {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
-   },
-   {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
-   },
-   {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#2b1d1a",
-    "into": "#2a2420",
+    "dropped": "#2a2420",
+    "into": "#2b1d1a",
     "dist": 0.0226
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#4a4038",
+    "into": "#48464c",
+    "dist": 0.0321
+   },
+   {
+    "dropped": "#7a7068",
+    "into": "#7a7090",
+    "dist": 0.0627
+   },
+   {
+    "dropped": "#b0a898",
+    "into": "#bdb6a8",
+    "dist": 0.0444
+   },
+   {
+    "dropped": "#a8501f",
+    "into": "#9c4a2f",
+    "dist": 0.0336
+   },
+   {
+    "dropped": "#e0782a",
+    "into": "#c8703f",
+    "dist": 0.0524
+   },
+   {
+    "dropped": "#3f4a2a",
+    "into": "#2d5837",
+    "dist": 0.045
+   },
+   {
+    "dropped": "#6a7a3a",
+    "into": "#4f8a48",
+    "dist": 0.0507
+   },
+   {
+    "dropped": "#ffb02e",
+    "into": "#ffb347",
+    "dist": 0.0145
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -1858,110 +1837,84 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
    },
    {
-    "dropped": "#9c4a2f",
-    "into": "#a8501f",
-    "dist": 0.0336
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
-   },
-   {
-    "dropped": "#0d182c",
-    "into": "#0b0e24",
-    "dist": 0.0369
-   },
-   {
-    "dropped": "#241c34",
-    "into": "#192737",
-    "dist": 0.0385
-   },
-   {
-    "dropped": "#3a2a20",
-    "into": "#2a2420",
-    "dist": 0.0394
-   },
-   {
-    "dropped": "#e8fbff",
-    "into": "#c8fff4",
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
     "dist": 0.0439
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
+   },
+   {
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
      "#d4e17d",
-     "#6a7a3a"
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0b0e24",
-     "#192737",
-     "#23304a",
-     "#4a4f57",
+     "#151c33",
+     "#241c34",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#7a7068",
-     "#b0a898",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0b0e24",
+     "#0d182c",
      "#192737",
-     "#23304a",
+     "#352f41",
      "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0b0e24",
-     "#284157",
+     "#0d182c",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#c8fff4"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -1970,24 +1923,21 @@ export const PALETTES = {
     "colors": [
      "#5a2e22",
      "#7a1f24",
-     "#a8501f",
+     "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#4a4038",
-     "#e0782a",
-     "#3f4a2a",
-     "#b8862f",
-     "#4a3e52"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
-     "#2a2420",
+     "#2b1d1a",
+     "#3a2a20",
      "#6a4a30",
-     "#a8501f",
+     "#9c4a2f",
      "#c8703f",
      "#e8a15a"
     ]
@@ -1996,19 +1946,22 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
      "#ff6a1f",
-     "#ffb02e",
+     "#ffb347",
      "#fff1c9"
     ]
    },
    {
     "name": "violet",
     "colors": [
-     "#192737",
+     "#241c34",
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -2017,14 +1970,14 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4"
+     "#e8fbff"
     ]
    },
    {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -2046,90 +1999,95 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2b1d1a",
-   "#5a3a2a",
-   "#8a5a3a",
-   "#b8805a",
-   "#3a5a2a",
-   "#5f8a3a",
-   "#ff8a2a",
-   "#ff6a1f",
-   "#ffb02e",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
+   "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#5a3a2a",
+    "into": "#5a2e22",
+    "dist": 0.0322
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
+    "dropped": "#8a5a3a",
+    "into": "#9c4a2f",
+    "dist": 0.0462
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
+    "dropped": "#b8805a",
+    "into": "#c8703f",
+    "dist": 0.0446
    },
    {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
+    "dropped": "#3a5a2a",
+    "into": "#2d5837",
+    "dist": 0.0236
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#4f8a48",
-    "into": "#5f8a3a",
+    "dropped": "#5f8a3a",
+    "into": "#4f8a48",
     "dist": 0.0206
    },
    {
-    "dropped": "#2f5a3a",
-    "into": "#3a5a2a",
-    "dist": 0.0228
+    "dropped": "#ff8a2a",
+    "into": "#e8a15a",
+    "dist": 0.0596
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#ffb02e",
+    "into": "#ffb347",
+    "dist": 0.0145
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -2137,89 +2095,79 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
    },
    {
-    "dropped": "#5a2e22",
-    "into": "#5a3a2a",
-    "dist": 0.0322
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
    },
    {
-    "dropped": "#0d182c",
-    "into": "#0b0e24",
-    "dist": 0.0369
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
+   },
+   {
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#3a5a2a",
+     "#2d5837",
      "#406d48",
-     "#5f8a3a",
+     "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0b0e24",
+     "#151c33",
      "#241c34",
-     "#23304a",
-     "#4a4f57",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#2b1d1a",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0b0e24",
+     "#0d182c",
      "#192737",
-     "#23304a",
-     "#284157",
-     "#4a3e52"
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0b0e24",
-     "#284157",
+     "#0d182c",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
@@ -2231,22 +2179,20 @@ export const PALETTES = {
    {
     "name": "brick",
     "colors": [
-     "#5a3a2a",
+     "#5a2e22",
      "#7a1f24",
      "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#8a5a3a",
-     "#b8805a",
-     "#ff8a2a",
-     "#b8862f"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -2257,9 +2203,10 @@ export const PALETTES = {
    {
     "name": "lava",
     "colors": [
-     "#5a3a2a",
+     "#5a2e22",
+     "#9c4a2f",
      "#ff6a1f",
-     "#ffb02e",
+     "#ffb347",
      "#fff1c9"
     ]
    },
@@ -2270,7 +2217,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -2279,7 +2228,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -2287,7 +2235,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -2309,55 +2257,120 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2a2040",
-   "#4a3a6a",
-   "#2f4a3a",
-   "#4f6a48",
-   "#b07aff",
-   "#ff7ad8",
-   "#f0d8ff",
-   "#7dffb0",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
+   "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
+   "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
+    "dropped": "#121020",
+    "into": "#0b0e24",
+    "dist": 0.0184
+   },
+   {
+    "dropped": "#2a2040",
+    "into": "#241c34",
+    "dist": 0.0273
+   },
+   {
+    "dropped": "#4a3a6a",
+    "into": "#3c2a5a",
+    "dist": 0.0576
+   },
+   {
+    "dropped": "#2f4a3a",
+    "into": "#2d5837",
+    "dist": 0.0486
+   },
+   {
+    "dropped": "#4f6a48",
+    "into": "#406d48",
+    "dist": 0.0193
+   },
+   {
+    "dropped": "#f0d8ff",
+    "into": "#e8fbff",
+    "dist": 0.0897
+   },
+   {
+    "dropped": "#7dffb0",
+    "into": "#5ff2e0",
+    "dist": 0.084
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
+   },
+   {
+    "dropped": "#10131f",
+    "into": "#0b0e24",
+    "dist": 0.0252
+   },
+   {
+    "dropped": "#23304a",
+    "into": "#352f41",
+    "dist": 0.0321
+   },
+   {
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
     "dist": 0.0076
+   },
+   {
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
     "dropped": "#111930",
@@ -2365,129 +2378,59 @@ export const PALETTES = {
     "dist": 0.0107
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
-    "dropped": "#10131f",
-    "into": "#121020",
-    "dist": 0.0119
-   },
-   {
     "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
-   },
-   {
-    "dropped": "#141018",
-    "into": "#121020",
-    "dist": 0.0171
-   },
-   {
-    "dropped": "#121020",
-    "into": "#0b0e24",
-    "dist": 0.0184
-   },
-   {
-    "dropped": "#406d48",
-    "into": "#4f6a48",
-    "dist": 0.0193
-   },
-   {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
-   },
-   {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#241c34",
-    "into": "#2a2040",
-    "dist": 0.0273
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
-    "dist": 0.0321
-   },
-   {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
-   },
-   {
-    "dropped": "#0d182c",
-    "into": "#0b0e24",
-    "dist": 0.0369
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
-     "#4f6a48",
+     "#2d5837",
+     "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
      "#d4e17d",
-     "#2f4a3a"
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0b0e24",
-     "#2a2040",
-     "#23304a",
-     "#4a4f57",
+     "#151c33",
+     "#241c34",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0b0e24",
+     "#0d182c",
      "#192737",
-     "#23304a",
+     "#352f41",
      "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0b0e24",
-     "#284157",
+     "#0d182c",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#e8fbff",
-     "#f0d8ff"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -2499,40 +2442,42 @@ export const PALETTES = {
      "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
      "#c8703f",
-     "#e8a15a",
-     "#2b1d1a"
+     "#e8a15a"
     ]
    },
    {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
+     "#ffb347",
      "#fff1c9"
     ]
    },
    {
     "name": "violet",
     "colors": [
-     "#2a2040",
+     "#241c34",
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9",
-     "#4a3a6a",
-     "#ff7ad8",
-     "#4a3e52"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -2541,16 +2486,14 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
-     "#e8fbff",
-     "#7dffb0"
+     "#e8fbff"
     ]
    },
    {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -2572,90 +2515,90 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#0f1a20",
-   "#1f3a40",
-   "#2f5a5a",
-   "#3f6a4a",
-   "#5ff2e0",
-   "#8aa8ff",
-   "#d8fff8",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#8a8f96",
+   "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
    "#284157",
    "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
+   "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
+   "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#f2ead8"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
-   },
-   {
-    "dropped": "#111930",
+    "dropped": "#0f1a20",
     "into": "#0d182c",
-    "dist": 0.0107
+    "dist": 0.0273
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
+    "dropped": "#1f3a40",
+    "into": "#20342a",
+    "dist": 0.0383
    },
    {
-    "dropped": "#406d48",
-    "into": "#3f6a4a",
+    "dropped": "#2f5a5a",
+    "into": "#2d5837",
+    "dist": 0.0551
+   },
+   {
+    "dropped": "#3f6a4a",
+    "into": "#406d48",
     "dist": 0.011
    },
    {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
+    "dropped": "#8aa8ff",
+    "into": "#5fa8c0",
+    "dist": 0.1092
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
+    "dropped": "#d8fff8",
+    "into": "#e8fbff",
+    "dist": 0.0254
    },
    {
-    "dropped": "#c8fff4",
-    "into": "#d8fff8",
-    "dist": 0.0199
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -2663,87 +2606,84 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#e8fbff",
-    "into": "#d8fff8",
-    "dist": 0.0254
+    "dropped": "#23304a",
+    "into": "#352f41",
+    "dist": 0.0321
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#0d182c",
-    "into": "#0f1a20",
-    "dist": 0.0273
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
    },
    {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
    },
    {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
-     "#3f6a4a",
+     "#2d5837",
+     "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
      "#d4e17d",
-     "#1f3a40"
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0f1a20",
+     "#151c33",
      "#241c34",
      "#352f41",
-     "#4a4f57",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#2f5a5a",
-     "#2b1d1a",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
     "name": "ink",
     "colors": [
-     "#0f1a20",
+     "#0d182c",
      "#192737",
-     "#23304a",
-     "#284157",
-     "#4a3e52"
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
-     "#0f1a20",
-     "#284157",
+     "#0d182c",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#d8fff8",
-     "#8aa8ff"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -2755,15 +2695,15 @@ export const PALETTES = {
      "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f",
-     "#f2ead8"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -2775,6 +2715,9 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
+     "#ffb347",
      "#fff1c9"
     ]
    },
@@ -2785,7 +2728,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -2794,14 +2739,14 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#d8fff8"
+     "#e8fbff"
     ]
    },
    {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -2823,90 +2768,90 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#0e0a0c",
-   "#241a1e",
-   "#3a2a2e",
-   "#5a3a34",
-   "#a8301a",
-   "#ff6a1f",
-   "#ffb02e",
-   "#fff1c9",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#ffd27a",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
    "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
    "#284157",
+   "#352f41",
+   "#48464c",
    "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
    "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
+   "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#0e0a0c",
+    "into": "#0b0e24",
+    "dist": 0.0497
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
-   },
-   {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
-   },
-   {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
-   },
-   {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#2b1d1a",
-    "into": "#241a1e",
+    "dropped": "#241a1e",
+    "into": "#2b1d1a",
     "dist": 0.0214
    },
    {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#3a2a2e",
+    "into": "#3a2a20",
+    "dist": 0.0242
    },
    {
-    "dropped": "#3a2a20",
-    "into": "#3a2a2e",
-    "dist": 0.0242
+    "dropped": "#5a3a34",
+    "into": "#5a2e22",
+    "dist": 0.0355
+   },
+   {
+    "dropped": "#a8301a",
+    "into": "#9c4a2f",
+    "dist": 0.0487
+   },
+   {
+    "dropped": "#ffb02e",
+    "into": "#ffb347",
+    "dist": 0.0145
+   },
+   {
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
+   },
+   {
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -2914,68 +2859,63 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
-   },
-   {
-    "dropped": "#1f3a5a",
-    "into": "#284157",
-    "dist": 0.0281
-   },
-   {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
-   },
-   {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
-   },
-   {
-    "dropped": "#352f41",
-    "into": "#23304a",
+    "dropped": "#23304a",
+    "into": "#352f41",
     "dist": 0.0321
    },
    {
-    "dropped": "#f2ead8",
-    "into": "#fff1c9",
-    "dist": 0.0354
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#5a2e22",
-    "into": "#5a3a34",
-    "dist": 0.0355
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
+   },
+   {
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
+   },
+   {
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
+   },
+   {
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0d182c",
+     "#151c33",
      "#241c34",
-     "#23304a",
-     "#4a4f57",
+     "#352f41",
+     "#48464c",
      "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#0e0a0c",
-     "#241a1e",
-     "#8a8f96"
+     "#bdb6a8"
     ]
    },
    {
@@ -2983,16 +2923,15 @@ export const PALETTES = {
     "colors": [
      "#0d182c",
      "#192737",
-     "#23304a",
-     "#284157",
-     "#4a3e52"
+     "#352f41",
+     "#284157"
     ]
    },
    {
     "name": "river",
     "colors": [
      "#0d182c",
-     "#284157",
+     "#1f3a5a",
      "#2f6a8a",
      "#3d818c",
      "#5fa8c0",
@@ -3004,20 +2943,21 @@ export const PALETTES = {
    {
     "name": "brick",
     "colors": [
-     "#5a3a34",
+     "#5a2e22",
      "#7a1f24",
      "#9c4a2f",
      "#c8703f",
      "#e8a15a",
+     "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
-     "#3a2a2e",
+     "#2b1d1a",
+     "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
      "#c8703f",
@@ -3027,10 +2967,10 @@ export const PALETTES = {
    {
     "name": "lava",
     "colors": [
-     "#5a3a34",
-     "#a8301a",
+     "#5a2e22",
+     "#9c4a2f",
      "#ff6a1f",
-     "#ffb02e",
+     "#ffb347",
      "#fff1c9"
     ]
    },
@@ -3041,7 +2981,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -3050,7 +2992,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -3058,7 +2999,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {
@@ -3080,80 +3021,75 @@ export const PALETTES = {
    "#ff4b4b",
    "#ffe066",
    "#4a8aff",
-   "#2a3038",
-   "#5a6470",
-   "#9aa4ae",
-   "#ffd27a",
-   "#1f3a5a",
-   "#5fa8c0",
-   "#ffb347",
-   "#2b1d1a",
-   "#5a2e22",
-   "#9c4a2f",
-   "#c8703f",
-   "#e8a15a",
-   "#fff1c9",
-   "#7a1f24",
-   "#b8862f",
-   "#4a4f57",
-   "#23304a",
-   "#3c2a5a",
-   "#6a4a9a",
-   "#b07aff",
-   "#2f5a3a",
-   "#4f8a48",
-   "#5ff2e0",
-   "#c8fff4",
-   "#8a8f96",
    "#0d182c",
+   "#151c33",
    "#192737",
+   "#241c34",
+   "#284157",
+   "#352f41",
+   "#48464c",
+   "#5d605c",
    "#979779",
    "#bdb6a8",
-   "#241c34",
+   "#3c2a5a",
+   "#6a4a9a",
+   "#7a7090",
+   "#b07aff",
+   "#fff0c0",
    "#20342a",
+   "#2d5837",
    "#406d48",
+   "#4f8a48",
    "#86b641",
    "#9cca43",
    "#d4e17d",
+   "#8f9a4e",
+   "#1f3a5a",
    "#2f6a8a",
    "#3d818c",
+   "#5fa8c0",
    "#a8e0e8",
    "#e8fbff",
+   "#2b1d1a",
    "#3a2a20",
+   "#5a2e22",
    "#6a4a30",
-   "#4a3e52",
-   "#f2ead8"
+   "#7a1f24",
+   "#9c4a2f",
+   "#c8703f",
+   "#e8a15a",
+   "#ff6a1f",
+   "#ffb347",
+   "#ffd27a",
+   "#fff1c9",
+   "#5ff2e0",
+   "#ff7ad8"
   ],
   "merged": [
    {
-    "dropped": "#2d5837",
-    "into": "#2f5a3a",
-    "dist": 0.0076
+    "dropped": "#2a3038",
+    "into": "#352f41",
+    "dist": 0.0267
    },
    {
-    "dropped": "#111930",
-    "into": "#0d182c",
-    "dist": 0.0107
+    "dropped": "#5a6470",
+    "into": "#5d605c",
+    "dist": 0.0302
    },
    {
-    "dropped": "#fff0c0",
-    "into": "#fff1c9",
-    "dist": 0.0108
+    "dropped": "#9aa4ae",
+    "into": "#5fa8c0",
+    "dist": 0.0682
    },
    {
-    "dropped": "#232e43",
-    "into": "#23304a",
-    "dist": 0.013
+    "dropped": "#b8862f",
+    "into": "#c8703f",
+    "dist": 0.0657
    },
    {
-    "dropped": "#141018",
-    "into": "#10131f",
-    "dist": 0.0165
-   },
-   {
-    "dropped": "#151c33",
-    "into": "#0d182c",
-    "dist": 0.0231
+    "dropped": "#4a4f57",
+    "into": "#48464c",
+    "dist": 0.0294
    },
    {
     "dropped": "#10131f",
@@ -3161,63 +3097,63 @@ export const PALETTES = {
     "dist": 0.0252
    },
    {
-    "dropped": "#352f41",
-    "into": "#2a3038",
-    "dist": 0.0267
+    "dropped": "#23304a",
+    "into": "#352f41",
+    "dist": 0.0321
    },
    {
-    "dropped": "#2a2230",
-    "into": "#241c34",
-    "dist": 0.0271
+    "dropped": "#2f5a3a",
+    "into": "#2d5837",
+    "dist": 0.0076
    },
    {
-    "dropped": "#284157",
-    "into": "#1f3a5a",
-    "dist": 0.0281
+    "dropped": "#c8fff4",
+    "into": "#e8fbff",
+    "dist": 0.0439
    },
    {
-    "dropped": "#9a90a0",
-    "into": "#8a8f96",
-    "dist": 0.0289
+    "dropped": "#8a8f96",
+    "into": "#979779",
+    "dist": 0.0568
    },
    {
-    "dropped": "#48464c",
-    "into": "#4a4f57",
-    "dist": 0.0294
+    "dropped": "#111930",
+    "into": "#0d182c",
+    "dist": 0.0107
    },
    {
-    "dropped": "#5d605c",
-    "into": "#5a6470",
-    "dist": 0.0302
+    "dropped": "#232e43",
+    "into": "#352f41",
+    "dist": 0.0307
    }
   ],
   "ramps": [
    {
     "name": "green",
     "colors": [
+     "#151c33",
+     "#241c34",
      "#20342a",
-     "#2f5a3a",
+     "#2d5837",
      "#406d48",
      "#4f8a48",
      "#86b641",
      "#9cca43",
-     "#d4e17d"
+     "#d4e17d",
+     "#8f9a4e"
     ],
     "tail": false
    },
    {
     "name": "stone",
     "colors": [
-     "#0d182c",
+     "#151c33",
      "#241c34",
-     "#2a3038",
-     "#4a4f57",
-     "#5a6470",
+     "#352f41",
+     "#48464c",
+     "#5d605c",
      "#979779",
-     "#bdb6a8",
-     "#2b1d1a",
-     "#8a8f96",
-     "#4a3e52"
+     "#bdb6a8"
     ]
    },
    {
@@ -3225,8 +3161,8 @@ export const PALETTES = {
     "colors": [
      "#0d182c",
      "#192737",
-     "#23304a",
-     "#1f3a5a"
+     "#352f41",
+     "#284157"
     ]
    },
    {
@@ -3238,8 +3174,7 @@ export const PALETTES = {
      "#3d818c",
      "#5fa8c0",
      "#a8e0e8",
-     "#e8fbff",
-     "#9aa4ae"
+     "#e8fbff"
     ],
     "water": true
    },
@@ -3253,14 +3188,13 @@ export const PALETTES = {
      "#e8a15a",
      "#ffb347",
      "#ffd27a",
-     "#fff1c9",
-     "#b8862f",
-     "#f2ead8"
+     "#fff1c9"
     ]
    },
    {
     "name": "bark",
     "colors": [
+     "#2b1d1a",
      "#3a2a20",
      "#6a4a30",
      "#9c4a2f",
@@ -3272,6 +3206,8 @@ export const PALETTES = {
     "name": "lava",
     "colors": [
      "#5a2e22",
+     "#9c4a2f",
+     "#ff6a1f",
      "#ffb347",
      "#fff1c9"
     ]
@@ -3283,7 +3219,9 @@ export const PALETTES = {
      "#3c2a5a",
      "#6a4a9a",
      "#b07aff",
-     "#fff1c9"
+     "#fff0c0",
+     "#7a7090",
+     "#ff7ad8"
     ]
    },
    {
@@ -3292,7 +3230,6 @@ export const PALETTES = {
      "#20342a",
      "#3d818c",
      "#5ff2e0",
-     "#c8fff4",
      "#e8fbff"
     ]
    },
@@ -3300,7 +3237,7 @@ export const PALETTES = {
     "name": "crown",
     "colors": [
      "#6a4a9a",
-     "#fff1c9"
+     "#fff0c0"
     ]
    },
    {

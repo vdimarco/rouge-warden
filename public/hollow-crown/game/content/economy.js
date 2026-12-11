@@ -7,8 +7,10 @@ export const ECONOMY = Object.freeze({
   creepXpRange: 10,
   deny: Object.freeze({ hpBelow: 0.5, xpShare: 0.5 }),
   levelCap: 12,
-  // XP to go from level L to L + 1 is 80 + 60 (L - 1); XP_TOTAL[L - 1] is the total to reach level L.
-  xpToNext: Object.freeze({ base: 80, perLevel: 60 }),
+  // XP to go from level L to L + 1 is 80 + 35 (L - 1); XP_TOTAL[L - 1] is the total to reach level L (2805 to 12).
+  // R1 CR-game 9: research/gameplay.md's 80 + 60 (L - 1) (4180 to 12) fits a 30-minute game; matches here end
+  // 13:00 to 20:00, where it left the mean final level at 7.5. The BIBLE gives no XP curve.
+  xpToNext: Object.freeze({ base: 80, perLevel: 35 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
   respawn: Object.freeze({ base: 4, perLevel: 2, lateAdd: 5, lateFrom: 780 }),
@@ -17,10 +19,15 @@ export const ECONOMY = Object.freeze({
     growthEvery: 120, growthPct: 5, growthCap: 7, spacing: 1.2,
   }),
   empowered: Object.freeze({ hpPct: 40, dmgPct: 30, gold: 10 }),
-  camps: Object.freeze({ first: 45, respawn: 60, leash: 8, clearRadius: 5 }),
+  // patience: a camp monster or Mirefin that cannot reach its target (target past the leash from home, or
+  // no progress toward it) for this many seconds walks home; one that cannot walk home for as long is put
+  // back (R1 CR-game 4).
+  camps: Object.freeze({ first: 45, respawn: 60, leash: 8, clearRadius: 5, patience: 3 }),
   mirefin: Object.freeze({ first: 180, respawn: 180, leash: 8, buff: 'swiftwater' }),
   boss: Object.freeze({
-    first: 360, respawn: 240, growPct: 10, leash: 6, healPct: 2, enrageAfter: 60, spitEvery: 8, spitCount: 3,
+    // R1 CR-game 2: enrage after 75 s (BIBLE 6.2 said 60). Boss numbers come from a kill budget of 30 to 40 s
+    // for five level-6 heroes; see units.js and abilities.js. Lead: write them into BIBLE 6.2.
+    first: 360, respawn: 240, growPct: 10, leash: 6, healPct: 2, enrageAfter: 75, spitEvery: 8, spitCount: 3,
     quakeAt: 0.5, quakeEvery: 20, buff: 'regents-ember', charm: 'second-wick', emberRange: 8, wickRevive: 2, wickHp: 0.4,
   }),
   structures: Object.freeze({ backdoorRange: 10, backdoorCut: 0.7, backdoorRegen: 30, rampPer: 0.2, rampMax: 0.6 }),

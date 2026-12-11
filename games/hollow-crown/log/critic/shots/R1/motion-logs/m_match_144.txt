@@ -1,0 +1,30 @@
+=== match seed 1 from tick 5400 (3.0 min), 8 s at 144 fps
+ATTACK TIMING: landed attacks 153; anim hit/release within 1 tick of the sim land 152; no anim event 1; worst 1; histogram (anim - sim ticks) {"1":152,"none":1}
+   sela          4/4 within 1 tick, none 0, {"1":4}
+   barkling      50/50 within 1 tick, none 0, {"1":50}
+   sporecaster   27/27 within 1 tick, none 0, {"1":27}
+   sparkslinger  15/15 within 1 tick, none 0, {"1":15}
+   kilnguard     43/44 within 1 tick, none 1, {"1":43}
+   oriel         3/3 within 1 tick, none 0, {"1":3}
+   mirrow        4/4 within 1 tick, none 0, {"1":4}
+   gorrum        3/3 within 1 tick, none 0, {"1":3}
+   lampmoth      2/2 within 1 tick, none 0, {"1":2}
+   thornback     1/1 within 1 tick, none 0, {"1":1}
+FACING during attack frames (deg off target): sela max 175 over30 98/786; mirrow max 169 over30 77/975; oriel max 40 over30 5/831; kilnguard max 102 over30 82/5947; barkling max 102 over30 187/6873; sporecaster max 44 over30 92/4496; sparkslinger max 10 over30 0/2357; gorrum max 165 over30 41/509; lampmoth max 93 over30 36/616; thornback max 146 over30 4/166
+CASTS: sim cast events 0 (castStart 0); anim events from cast clips 0; KILLS: 7, anim events from death clips 0
+clip frames drawn: {"idle":22923,"run":3094,"attackA":3991,"walk":12436,"attack":22920}
+PER UNIT (units drawn >= 1 s): skate = worst foot travel while within 0.5 px of its lowest height
+   brannoc       n  2 poseHz 12 | skate max 3.67 px (footR run tick 5605), units over 1 px 1/2 | move-only chest 2.4/s max 1.69 px | fastest joint 16.0/s thighL | spring 0.0 deg  | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   oriel         n  2 poseHz 12 | skate max 3.43 px (footR idle tick 5469), units over 1 px 2/2 | move-only chest 30.1/s max 1.43 px | fastest joint 79.6/s shinR | spring 0.3 deg apron@attackA | idle-clip frames with body travel 1 (0.0%), worst unit 0.3 px
+   sela          n  1 poseHz 12 | skate max 0.87 px (footR attackA tick 5583), units over 1 px 0/1 | move-only chest 11.7/s max 0.04 px | fastest joint 43.0/s shinL | spring 0.6 deg hat@attackA | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   gorrum        n  2 poseHz 10 | skate max 0.73 px (footR attackA tick 5534), units over 1 px 0/2 | move-only chest 10.1/s max 0.78 px | fastest joint 64.7/s shinL | spring 0.5 deg mossCap@attackA | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   mirrow        n  2 poseHz 12 | skate max 7.13 px (footR attackA tick 5583), units over 1 px 2/2 | move-only chest 18.4/s max 3.55 px | fastest joint 64.9/s shinR | spring 4.3 deg wingL@run | idle-clip frames with body travel 1 (0.0%), worst unit 0.3 px
+   barkling      n 11 poseHz 10 | skate max 6.33 px (footL attack tick 5623), units over 1 px 9/11 | move-only chest 40.0/s max 0.36 px | fastest joint 79.2/s thighL | spring 0.0 deg  | idle-clip frames with body travel 1 (0.0%), worst unit 0.3 px
+   kilnguard     n 12 poseHz 10 | skate max 18.68 px (footL attack tick 5439), units over 1 px 12/12 | move-only chest 29.0/s max 1.89 px | fastest joint 70.3/s thighL | spring 0.0 deg  | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   thornback     n  8 poseHz 10 | skate max 0.70 px (footR attack tick 5605), units over 1 px 0/8 | move-only chest 11.4/s max 0.29 px | fastest joint 41.3/s thighL | spring 0.4 deg quills@attack | idle-clip frames with body travel 1 (0.0%), worst unit 0.4 px
+   sporecaster   n  6 poseHz 10 | skate max 3.41 px (footR walk tick 5502), units over 1 px 4/6 | move-only chest 26.7/s max 0.38 px | fastest joint 88.9/s shinL | spring 0.0 deg  | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   sparkslinger  n  4 poseHz 10 | skate max 7.15 px (footL attack tick 5626), units over 1 px 3/4 | move-only chest 29.1/s max 0.20 px | fastest joint 63.4/s shinR | spring 0.3 deg slingCord@attack | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   lampmoth      n  2 poseHz 12 | skate max 0.00 px (), units over 1 px 0/2 | move-only chest 7.7/s max 0.86 px | fastest joint 12.3/s wingL | spring 4.5 deg wingL@walk | idle-clip frames with body travel 3 (0.1%), worst unit 0.2 px
+   cairnback     n  2 poseHz 10 | skate max 0.00 px (footL idle tick 5458), units over 1 px 0/2 | move-only chest 0.0/s max 0.00 px | fastest joint 10.3/s head | spring 0.0 deg  | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   pebbling      n  4 poseHz 10 | skate max 0.00 px (footL idle tick 5612), units over 1 px 0/4 | move-only chest 2.3/s max 0.10 px | fastest joint 28.4/s shinL | spring 0.0 deg  | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px
+   mirefin       n  1 poseHz 10 | skate max 0.00 px (), units over 1 px 0/1 | move-only chest 0.0/s max 0.00 px | fastest joint 10.0/s upperArmL | spring 0.0 deg  | idle-clip frames with body travel 0 (0.0%), worst unit 0.0 px

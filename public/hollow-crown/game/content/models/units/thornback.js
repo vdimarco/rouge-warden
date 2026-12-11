@@ -2,13 +2,15 @@
 // A dark bristly boar with a crest of orange quills over its back, red eyes, a pink snout and two
 // pale tusks. Rig units#thornback (quadruped stand-in layout: front legs on the arm chain, hind legs
 // on the leg chain, the quills bone raises the crest when it charges).
-import { limb } from './parts.js';
+import { limb, LINE } from './parts.js';
 const INK = '#241427', HIDE = '#3f2b3c', HIDE_D = '#2d1c30', HIDE_L = '#564049', QUILL = '#c1825e', QUILL_L = '#dcae7e', QUILL_D = '#a55e4a';
 const SNOUT = '#a55e4a', TUSK = '#dcae7e', EYE = '#e0303a';
 // the lit tones the studio light gives the hide and the quill tips
-const HIDE_S = '#706048', QUILL_S = '#f4cf98';
+const HIDE_S = '#706048', QUILL_S = '#f6bd78';
+// amber quill tips (LOCKED.md "thornback-sheet": amber quill tips; R1 CR-style 16)
+const AMBER = '#e8a15a';
 // the quill coat: short cones over the top and sides of the body, leaning back
-const quills = [], QL = [0.1, 0.15];
+const quills = [], QL = [0.1, 0.15], TIP = -0.1;
 let k = 0;
 for (const [z, bone, R] of [[0.44, 'quills', 0.33], [0.3, 'quills', 0.38], [0.16, 'quills', 0.4], [0.02, 'spine', 0.4], [-0.12, 'spine', 0.4], [-0.26, 'spine', 0.38], [-0.4, 'spine', 0.32]]) {
   const n = 8;
@@ -16,8 +18,9 @@ for (const [z, bone, R] of [[0.44, 'quills', 0.33], [0.3, 'quills', 0.38], [0.16
     const deg = -105 + (210 * i) / (n - 1) + ((k % 2) ? 6 : -6), a = deg * Math.PI / 180, lift = Math.cos(a);
     const x = Math.sin(a) * R * 1.05, y = 0.6 + Math.cos(a) * R;
     const len = QL[0] + QL[1] * Math.max(0, lift) + ((k * 7) % 3) * 0.015;
+    // a cone runs from y -h/2 (base) to h/2 (tip); the outer part of each quill is the amber tip
     quills.push({ name: `quill${k++}`, op: 'cone', r: 0.045, h: len, seg: 4, at: [x, y, z], rot: [-40 * Math.max(0.3, lift), 0, -deg], bone,
-      material: 'quill', color: lift > 0.6 ? QUILL_L : lift > 0 ? QUILL : QUILL_D });
+      material: 'quill', color: lift > 0 ? QUILL : QUILL_D, bands: [{ y: [len * TIP, len], color: AMBER }] });
   }
 }
 const leg = (chain, top, z) => {
@@ -42,7 +45,7 @@ export default {
   kind: 'monster', height: 1, displayHeight: 1.2,
   pivots: ['root', 'neck'],
   materials: { hide: 'fur', quill: 'wood', snout: 'skin', tusk: 'stone', eye: 'lava' },
-  palette: [INK, HIDE_D, HIDE, HIDE_L, QUILL, QUILL_L, QUILL_D, TUSK, EYE, HIDE_S, QUILL_S],
+  palette: [INK, HIDE_D, HIDE, HIDE_L, QUILL, QUILL_L, QUILL_D, TUSK, EYE, HIDE_S, QUILL_S, AMBER, LINE],
   parts: [
     // body: rump on the spine, shoulders on the chest
     { name: 'rump', op: 'sphere', r: 0.36, level: 2, scale: [1.11, 1.3, 1.02], at: [0, 0.56, -0.24], bone: 'spine', material: 'hide', color: HIDE_L },

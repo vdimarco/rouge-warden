@@ -21,7 +21,11 @@ for (let i = 0; i < 12; i++) {
 const leg = (chain, z) => {
   const R = chain.map((b) => b.replace('L', 'R'));
   const p = [[0.3, 0.36, z], [0.32, 0.18, z + 0.02], [0.32, 0.06, z + 0.03]];
+  // the mount: a short block from the leg's pivot (x 0.18, z +-0.448) out to the leg top, so the leg
+  // stays on the body in the run (R1 CR-motion 9: chest to upperArmR opened 1.16 px)
+  const pivot = [0.18, 0.32, Math.sign(z) * 0.448];
   return [
+    limb(chain[0] + 'Mount', pivot, p[0], 0.1, { bone: chain[0], mirror: `${R[0]}Mount:${R[0]}`, material: 'rock', color: ROCK }),
     limb(chain[0] + 'Seg', p[0], p[1], 0.11, { bone: chain[0], mirror: `${R[0]}Seg:${R[0]}`, material: 'rock', color: ROCK, paint: { pattern: 'bricks', colors: [ROCK, LAVA_D], scale: 0.09 } }),
     limb(chain[1] + 'Seg', p[1], p[2], 0.09, { bone: chain[1], mirror: `${R[1]}Seg:${R[1]}`, material: 'rock', color: ROCK_D }),
     { name: chain[2] + 'Paw', op: 'roundBox', size: [0.17, 0.08, 0.2], r: 0.03, seg: 1, at: [0.32, 0.04, z + 0.06], bone: chain[2], mirror: `${R[2]}Paw:${R[2]}`, material: 'rock', color: ROCK_D },

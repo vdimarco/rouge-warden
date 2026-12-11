@@ -53,6 +53,7 @@ const BIBLE = {
 };
 const TRAITS = { brannoc: 'heavy-frame', sela: 'candlehat', oriel: 'warm-breath', mirrow: 'night-born', gorrum: 'deep-roots', wren: 'resonance' };
 const rv = (v, r) => (Array.isArray(v) ? v[r - 1] : v);
+const CP = (id) => C.ABILITIES.find((x) => x.id === id).castPoint;
 
 // ---------- arena ----------
 const content = C.simContent();
@@ -452,7 +453,7 @@ test('Mirrow E Moth Flit: blink 6 / 7 / 8; at night +2 range and half cooldown',
     const a = arena('mirrow', []);
     const m0 = prep(a, 'mirrow.e', r);
     const k = castNow(a, 2, { x: 20 + range, z: 20 });
-    assert.ok(k <= T(0.1) + 2, 'no walking inside the range');
+    assert.ok(k <= T(CP('mirrow.e')) + 2, 'no walking inside the range');
     costCheck(a, 'mirrow.e', r, m0);
     step(a.ctx, 1);
     assert.ok(near(f(a.ctx).x[I(a.ctx, a.me)], 20 + range, 0.05), 'blinked ' + f(a.ctx).x[I(a.ctx, a.me)]);
@@ -460,7 +461,7 @@ test('Mirrow E Moth Flit: blink 6 / 7 / 8; at night +2 range and half cooldown',
     setNight(n.ctx, true);
     prep(n, 'mirrow.e', r);
     const kn = castNow(n, 2, { x: 20 + range + 2, z: 20 });
-    assert.ok(kn <= T(0.1) + 2, 'night range +2 needs no walk');
+    assert.ok(kn <= T(CP('mirrow.e')) + 2, 'night range +2 needs no walk');
     step(n.ctx, 1);
     assert.ok(near(f(n.ctx).x[I(n.ctx, n.me)], 22 + range, 0.05), 'night blink ' + f(n.ctx).x[I(n.ctx, n.me)]);
     const left = cooldownLeft(n.ctx, n.me, 2);
@@ -769,6 +770,35 @@ test('Wren trait Resonance: every 4th ability cast refunds 30 mana', () => {
     spent.push(m - F.mana[i]);
   }
   assert.deepEqual(spent, [60, 60, 60, 30], 'the 4th cast refunds 30: ' + spent);
+});
+
+// R1 CR-motion 4: the sim's cast tick lands within one tick of the clip event the ability names
+// (castEvent; 'end' is the end of the clip), and a leap lands within one tick of the clip's 'land'.
+test('castPoint matches the pose tables: castEvent within 1 tick, leap land within 1 tick', async () => {
+  const fs = await import('node:fs');
+  const A = await import(R + 'engine/anim/index.js');
+  const dir = new URL(R + 'game/content/anim/', import.meta.url);
+  const idx = JSON.parse(fs.readFileSync(new URL('index.json', dir), 'utf8'));
+  const units = A.mergeTables(idx.files.map((n) => A.loadPoseTables(JSON.parse(fs.readFileSync(new URL(n, dir), 'utf8'))))).units;
+  const bad = [];
+  let n = 0;
+  for (const a of C.ABILITIES) {
+    const hero = a.id.split('.')[0];
+    if (!a.anim || !units[hero]) continue;
+    n++;
+    const clip = units[hero].clips[a.anim];
+    if (!clip) { bad.push(a.id + ': no clip ' + a.anim); continue; }
+    for (const k of ['animLoop', 'animOut']) if (a[k] && !units[hero].clips[a[k]]) bad.push(a.id + ': no clip ' + a[k]);
+    const ev = a.castEvent === 'end' ? { t: clip.length } : clip.events.find((e) => e.name === a.castEvent);
+    if (!ev) { bad.push(a.id + ': no event ' + a.castEvent + ' in ' + a.anim); continue; }
+    const cast = T(a.castPoint);
+    if (Math.abs(cast - ev.t * 30) > 1) bad.push(`${a.id}: cast tick ${cast}, ${a.castEvent} at ${(ev.t * 30).toFixed(1)}`);
+    const leap = (a.effects || []).find((e) => e.op === 'leap');
+    const land = clip.events.find((e) => e.name === 'land');
+    if (leap && land && Math.abs(cast + T(leap.seconds) - land.t * 30) > 1) bad.push(`${a.id}: lands at tick ${cast + T(leap.seconds)}, land at ${(land.t * 30).toFixed(1)}`);
+  }
+  assert.equal(n, 23, 'abilities with a clip');
+  assert.deepEqual(bad, []);
 });
 
 for (const [name, fn] of tests) {

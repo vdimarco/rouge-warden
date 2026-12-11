@@ -30,14 +30,14 @@ export const SPECS = {
   dust: S([1, 2], 0.7, 1.6, -0.2, 3, ['#979779', '#5d605c', '#48464c'], 'cut'),
   // Cool magic.
   mote: S([1, 1], 1.0, 0.9, -0.4, 1.6, ['#c8fff4', '#5ff2e0', '#3d818c'], 'add'),
-  moteViolet: S([1, 1], 1.0, 0.9, -0.3, 1.6, ['#e6e0ff', '#b07aff', '#6a4a9a'], 'add'),
+  moteViolet: S([2, 3], 1.0, 0.9, -0.3, 1.6, ['#b07aff', '#8a5cc8', '#6a4a9a'], 'add'),
   moteRing: S([1, 2], 0.5, 3, 0, 3.5, ['#5ff2e0', '#b07aff', '#6a4a9a'], 'add'),
   leaf: S([1, 2], 1.1, 3.6, -1.2, 1.4, ['#c8fff4', '#5ff2e0', '#4f8a48', '#2f5a3a'], 'add'),
   leafGreen: S([1, 2], 1.3, 1.6, 1.5, 1.2, ['#4f8a48', '#2f5a3a'], 'cut'),
   dustViolet: S([1, 2], 1.4, 1.6, -0.15, 1.8, ['#b07aff', '#6a4a9a', '#3c2a5a'], 'cut'),
   // Shards (deaths, glass, crystal).
-  shardAmber: S([1, 2], 0.9, 3.2, 8, 0.6, ['#fff4d6', '#f2b45a', '#c8703f'], 'add'),
-  shardTeal: S([1, 2], 0.9, 3.2, 8, 0.6, ['#c8fff4', '#6fe6ff', '#3d818c'], 'add'),
+  shardAmber: S([2, 3], 0.9, 3.2, 8, 0.6, ['#f2b45a', '#e8a15a', '#c8703f'], 'add'),
+  shardTeal: S([2, 3], 0.9, 3.2, 8, 0.6, ['#5ff2e0', '#3d818c', '#2fb8b0'], 'add'),
   shardStone: S([1, 2], 1.0, 2.8, 9, 0.5, ['#bdb6a8', '#8a8f96', '#5d605c', '#48464c'], 'cut'),
   shardGlass: S([1, 2], 1.2, 2.6, 7, 0.6, ['#3a2a2e', '#241a1e', '#0e0a0c'], 'cut'),
   brick: S([1, 2], 1.2, 2.4, 10, 0.4, ['#c8703f', '#9c4a2f', '#5a2e22'], 'cut'),

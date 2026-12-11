@@ -19,7 +19,8 @@
 //      Recipes with `ref.locked: false` (Veilwood towers, Gate, Bloomstone: no locked image) report IoU only.
 //      The reference mask is the background key of the crop; `ref.ignore` rects are painted over first,
 //      and `keep` (rects [x, y, w, h], ellipses { e: [cx, cy, rx, ry] } and polygons { p: [[x, y], ...] }, sheet
-//      px) limits it to the building where a light pool, paving or figures on the ground touch it.
+//      px) limits it to the building where a light pool, paving or figures on the ground touch it. With
+//      `solid: true` the keep shapes are a hand-traced silhouette and are the whole reference mask.
 //   6. Game camera (50 deg, 14 px a tile, recipe display height): Watches, Keeps and Spires 55 to 70 px
 //      tall; Crownstones about 90 (their recipe screenHeight, 85 to 95). A recipe screenHeight wins over the
 //      kind band; null means no target.
@@ -193,7 +194,9 @@ async function pageMeasure({ url, stage, ringRef, json }) {
       const inPoly = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
       const inKeep = (x, y) => spec.keep.some((k) => (k.e ? ((x - k.e[0]) / k.e[2]) ** 2 + ((y - k.e[1]) / k.e[3]) ** 2 <= 1 : k.p ? inPoly(k.p, x, y) : x >= k[0] && y >= k[1] && x < k[0] + k[2] && y < k[1] + k[3]));
       const m2 = new Uint8Array(refMask.length);
-      for (let y = 0; y < refImg.h; y++) for (let x = 0; x < refImg.w; x++) { const i = y * refImg.w + x; m2[i] = refMask[i] && inKeep(x + rect[0], y + rect[1]) ? 1 : 0; }
+      // solid: the keep shapes are a hand-traced silhouette and are the mask by themselves (for sheets whose
+      // dark parts match the vignetted background, like the dead Bloomstone cradle)
+      for (let y = 0; y < refImg.h; y++) for (let x = 0; x < refImg.w; x++) { const i = y * refImg.w + x; m2[i] = (spec.solid || refMask[i]) && inKeep(x + rect[0], y + rect[1]) ? 1 : 0; }
       refMask = M.objectMask(m2.reduce((a, v, i) => { a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = v * 255; a[i * 4 + 3] = 255; return a; }, new Uint8ClampedArray(m2.length * 4)), refImg.w, refImg.h, { tol: 10, bg: [0, 0, 0] });
     }
     const ourMask = M.objectMask(ours.rgba, ours.w, ours.h, { bg: obg });

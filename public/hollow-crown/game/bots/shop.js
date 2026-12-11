@@ -29,28 +29,52 @@ export function spendPoints(rules, id, heroId, info, rankAt) {
 }
 
 // The parts of item id still missing from a bag (array of item ids or nulls), parts used once.
-export function missingParts(ITEMS, id, bag) {
-  const used = new Set(), miss = [];
-  for (const part of ITEMS[id].from) {
-    const k = bag.findIndex((x, j) => x === part && !used.has(j));
-    if (k >= 0) used.add(k); else miss.push(part);
+// out: an array to fill (reused by callers that run every tick). Used bag slots are a bitmask.
+export function missingParts(ITEMS, id, bag, out = []) {
+  const from = ITEMS[id].from;
+  let used = 0;
+  out.length = 0;
+  for (let p = 0; p < from.length; p++) {
+    const k = slotOf(bag, from[p], used);
+    if (k >= 0) used |= 1 << k; else out.push(from[p]);
   }
-  return miss;
+  return out;
 }
+// Gold value of the parts of item id already in the bag.
+export function partsValue(ITEMS, id, bag) {
+  const from = ITEMS[id].from;
+  let used = 0, v = 0;
+  for (let p = 0; p < from.length; p++) {
+    const k = slotOf(bag, from[p], used);
+    if (k >= 0) { used |= 1 << k; v += ITEMS[from[p]].cost; }
+  }
+  return v;
+}
+function slotOf(bag, part, used) {
+  for (let j = 0; j < bag.length; j++) if (bag[j] === part && !(used & (1 << j))) return j;
+  return -1;
+}
+// Item ids of info.items into bag (reused).
+export function bagOf(info, bag) {
+  bag.length = info.items.length;
+  for (let k = 0; k < info.items.length; k++) bag[k] = info.items[k] ? info.items[k].id : null;
+  return bag;
+}
+const BAG = [], MISS = [];
 
 // One shopping step for a bot. state: { step } (index into the build). Buys at most one thing a call.
 // Returns the item bought or null. Only works where rules.onBuy allows (near the fountain or dead).
 export function shopStep(rules, C, heroId, id, info, state) {
   const build = C.BUILDS[heroId] || [];
   if (!info || !info.nearShop) return null;
-  const bag = info.items.map((x) => (x ? x.id : null));
+  const bag = bagOf(info, BAG);
   // Refill the draught once the build is done.
   if (state.step >= build.length) {
     if (!bag.includes('mending-draught') && info.gold >= 200 && bag.includes(null)) return buy(rules, id, 'mending-draught');
     return null;
   }
   const want = build[state.step], it = C.ITEMS[want];
-  const miss = missingParts(C.ITEMS, want, bag);
+  const miss = missingParts(C.ITEMS, want, bag, MISS);
   const rest = it.cost - partsValue(C.ITEMS, want, bag);
   if (info.gold >= rest) {
     if (!bag.includes(null) && it.from.length === 0 && !(it.stack > 1 && bag.includes(want))) sellDraught(rules, id, bag);
@@ -67,15 +91,6 @@ export function shopStep(rules, C, heroId, id, info, state) {
   return null;
 }
 
-function partsValue(ITEMS, id, bag) {
-  const used = new Set();
-  let v = 0;
-  for (const part of ITEMS[id].from) {
-    const k = bag.findIndex((x, j) => x === part && !used.has(j));
-    if (k >= 0) { used.add(k); v += ITEMS[part].cost; }
-  }
-  return v;
-}
 function buy(rules, id, item) { return rules.onBuy(id, item).ok ? item : null; }
 function sellDraught(rules, id, bag) {
   const k = bag.indexOf('mending-draught');

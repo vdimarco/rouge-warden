@@ -30,6 +30,7 @@ export function createCompositePass(gl) {
     // cleanDst: framebuffer over the final color and edges. t.pre, t.preEdge, t.idx: dst's textures.
     // t: { lit, albedo, normal, depth, seed, haloMask, glowH, glowQ, atlas, palCol, palLab, place, info, pool, pre, idx } textures;
     // o: { outlines, glow (levels), palette, dither, placeW, placeH, placeCell, pool (map on) }
+    // cleanDst null: the cleanup pass is left to clean() (timed on its own).
     draw(dst, cleanDst, t, o, stats) {
       dst.bind();
       gl.disable(gl.DEPTH_TEST);
@@ -45,6 +46,11 @@ export function createCompositePass(gl) {
       gl.uniform4f(prog.u.uPoolInfo, POOL_K, LIGHT_SHARE, UNIT_FLOOR, o.pool ? 1 : 0);
       drawFullscreen(gl);
       if (stats) stats.draws++;
+      if (cleanDst) cleanPass(cleanDst, t, o, stats);
+    },
+    clean: (cleanDst, t, o, stats) => cleanPass(cleanDst, t, o, stats),
+  };
+  function cleanPass(cleanDst, t, o, stats) {
       cleanDst.bind();
       gl.useProgram(clean.prog);
       bindTex(clean, 0, 'uIdx', t.idx); bindTex(clean, 1, 'uPalCol', t.palCol); bindTex(clean, 2, 'uPalLab', t.palLab);
@@ -52,6 +58,5 @@ export function createCompositePass(gl) {
       gl.uniform1i(clean.u.uOn, o.palette && o.outlines ? 1 : 0);
       drawFullscreen(gl);
       if (stats) stats.draws++;
-    },
-  };
+  }
 }

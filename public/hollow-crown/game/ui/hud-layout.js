@@ -41,9 +41,12 @@ const bottomOf = (r) => r.y + r.h, rightOf = (r) => r.x + r.w;
 export const isTouchLayout = (L, touch) => (touch === undefined ? L.name !== 'desktop' : !!touch);
 
 // Touch controls in css px, anchored to the safe area edges.
+// Landscape (CR-game R1 13): the six items are a 3 x 2 block in the right margin, under the minimap
+// and over the ability arc, so no control crosses the middle of the world view. Portrait keeps the
+// item row over the abilities at the bottom.
 function touchControls(L) {
   const s = L.cssSafe, m = 8, G = 8, portrait = L.name === 'portrait-phone';
-  const T = 72, A = 56, I = 44, B = 44;
+  const T = 72, A = 56, I = 44, B = 44, IG = 6;
   const right = s.x + s.w - m, bottom = s.y + s.h - m;
   const attack = { id: 'attack', x: right - T, y: bottom - T, w: T, h: T };
   const Q = { x: attack.x - G - A, y: bottom - A };
@@ -53,10 +56,18 @@ function touchControls(L) {
   const pos = { Q, W, E, R: Rr };
   const abilities = ['Q', 'W', 'E', 'R'].map((slot) => ({ id: slot, slot, x: pos[slot].x, y: pos[slot].y, w: A, h: A }));
   const top = Math.min(W.y, E.y);
-  const rowW = 6 * I + 5 * 6;
   const items = [];
-  for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - rowW + i * (I + 6), y: top - G - I, w: I, h: I });
-  const mm = L.name === 'desktop' ? 160 : L.name === 'landscape-phone' ? 120 : 104;
+  let mm = L.name === 'desktop' ? 160 : L.name === 'landscape-phone' ? 120 : 104;
+  if (portrait) {
+    const rowW = 6 * I + 5 * IG;
+    for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - rowW + i * (I + IG), y: top - G - I, w: I, h: I });
+  } else {
+    // 3 x 2 block, right-aligned; the minimap shrinks (to 96 css at least) so the block fits above E.
+    const bw = 3 * I + 2 * IG, bh = 2 * I + IG;
+    mm = Math.max(96, Math.min(mm, top - G - bh - G - (s.y + m)));
+    const by = Math.max(s.y + m + mm + G, top - G - bh);
+    for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - bw + (i % 3) * (I + IG), y: by + Math.floor(i / 3) * (I + IG), w: I, h: I });
+  }
   const minimap = portrait ? { id: 'minimap', x: s.x + m, y: s.y + m, w: mm, h: mm } : { id: 'minimap', x: right - mm, y: s.y + m, w: mm, h: mm };
   const buttons = [['holdFast', 'holdFast'], ['shop', 'shop'], ['pause', 'pause']].map(([id, cmd], i) => (portrait
     ? { id, cmd, x: right - B, y: s.y + m + i * (B + G), w: B, h: B }
@@ -64,10 +75,22 @@ function touchControls(L) {
   return { name: L.name, attack, abilities, items, buttons, minimap, aimRadius: 80, stickRadius: 48 };
 }
 
+// Layouts are built once per layout object and options, and reused every frame (CR-perf R1 10a).
+const cache = new WeakMap();
 export function hudLayout(L, opts = {}) {
   const touch = isTouchLayout(L, opts.touch);
-  const s = L.safe, m = 2, ui = {};
   const nA = opts.allies ?? MAX_ALLIES, nE = opts.enemies ?? MAX_ENEMIES;
+  let list = cache.get(L);
+  if (!list) { list = []; cache.set(L, list); }
+  for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.touch === touch && e.nA === nA && e.nE === nE) return e.out; }
+  const out = buildLayout(L, touch, nA, nE);
+  list.push({ touch, nA, nE, out });
+  if (list.length > 8) list.shift();
+  return out;
+}
+
+function buildLayout(L, touch, nA, nE) {
+  const s = L.safe, m = 2, ui = {};
   const S = SIZES;
   const feedH = S.feed.lines * S.feed.lineH;
   if (!touch) {
@@ -95,13 +118,17 @@ export function hudLayout(L, opts = {}) {
   const itemsTop = Math.min(...itemsRow.map((r) => r.y));
   let cancelUi;
   if (portrait) {
+    // Top bar between the minimap and the button column: score, then the enemy heads under it
+    // (CR-game R1 13: the enemy heads no longer hang down into the world view).
     const gapL = rightOf(mm), gapR = btnBox.x;
     const sw = Math.min(S.score.w, gapR - gapL - 4);
     ui.score = R(gapL + (gapR - gapL - sw) / 2, s.y + m, sw, S.score.h);
-    ui.allies = R(mm.x, bottomOf(mm) + 4, headsW(nA), HEAD.h);
-    ui.enemies = R(s.x + s.w - m - headsW(nE), Math.max(bottomOf(btnBox), bottomOf(ui.allies)) + 4, headsW(nE), HEAD.h);
-    ui.feed = R(s.x + s.w - m - S.feed.w, bottomOf(ui.enemies) + 4, S.feed.w, feedH);
-    ui.banner = R(s.x + (s.w - S.banner.w) / 2, bottomOf(ui.feed) + 6, S.banner.w, S.banner.h);
+    const ew = headsW(nE);
+    ui.enemies = R(Math.max(gapL + 2, gapR - 2 - ew), bottomOf(ui.score) + 3, Math.min(ew, gapR - gapL - 4), HEAD.h);
+    ui.allies = R(mm.x, Math.max(bottomOf(mm), bottomOf(ui.enemies)) + 4, headsW(nA), HEAD.h);
+    const fl = rightOf(ui.allies) + 4, fr = gapR - 4;
+    ui.feed = R(Math.max(fl, fr - S.feed.w), bottomOf(ui.enemies) + 4, Math.min(S.feed.w, fr - fl), feedH);
+    ui.banner = R(s.x + (s.w - S.banner.w) / 2, Math.max(bottomOf(ui.feed), bottomOf(ui.allies), bottomOf(btnBox)) + 6, S.banner.w, S.banner.h);
     ui.hero = R(s.x + m, itemsTop - 4 - S.strip.h, s.w - 2 * m, S.strip.h);
     const cw = L.uiLen(96), ch = L.uiLen(48);
     cancelUi = R(s.x + (s.w - cw) / 2, bottomOf(ui.banner) + 6, cw, ch);
@@ -113,7 +140,8 @@ export function hudLayout(L, opts = {}) {
     // The hero panel sits under the buttons and the score, so it may be wider than the button row.
     ui.hero = R(btnBox.x, Math.max(bottomOf(btnBox), bottomOf(ui.score)) + 4, 124, S.strip.h);
     ui.allies = R(btnBox.x, bottomOf(ui.hero) + 4, headsW(nA), HEAD.h);
-    ui.feed = R(ui.enemies.x, bottomOf(ui.enemies) + 4, Math.min(S.feed.w, mm.x - 4 - ui.enemies.x), feedH);
+    const itemsLeft = Math.min(...itemsRow.map((r) => r.x));
+    ui.feed = R(ui.enemies.x, bottomOf(ui.enemies) + 4, Math.min(S.feed.w, Math.min(mm.x, itemsLeft) - 4 - ui.enemies.x), feedH);
     const cw = L.uiLen(96), ch = L.uiLen(48);
     const cl = rightOf(ui.hero) + 4, cr = ui.feed.x - 4;
     cancelUi = R(cl + Math.max(0, (cr - cl - cw) / 2), bottomOf(ui.score) + 4, cw, ch);

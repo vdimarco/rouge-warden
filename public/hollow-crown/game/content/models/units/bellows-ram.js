@@ -24,7 +24,7 @@ export default {
     ignore: [[200, 280, 105, 100]],
   },
   kind: 'creep', height: 1, displayHeight: 1.4,
-  pivots: ['root', 'spine', 'smoke'],
+  pivots: ['root', 'spine', 'smoke', 'weapon'],
   // the stoker is its own little figure behind the kiln, not joined to it
   floating: ['stoker.root'],
   materials: { clay: 'clay', brick: 'brick', fire: 'lava', cloth: 'cloth', wood: 'wood', skin: 'skin' },
@@ -47,8 +47,10 @@ export default {
     { name: 'footHL', op: 'box', size: [0.13, 0.06, 0.15], at: [0.19, 0.03, -0.27], bone: 'footL', mirror: 'footHR:footR', material: 'clay', color: CLAY_D },
     // the brick chimney (neck) with its cap (head)
     ...chimney('chimney', 0, 0.02, 'neck'),
-    // the ram's push point (weapon) is a clay boss over the mouth
-    { name: 'brow', op: 'box', size: [0.18, 0.04, 0.06], at: [0, 0.53, 0.31], rot: [-20, 0, 0], bone: 'weapon', material: 'clay', color: CLAY_D },
+    // a clay boss over the mouth, fixed to the kiln; the weapon bone (the push point) is a pure pivot,
+    // because its pivot sits 0.3 below the boss and the attack key swung the boss 2.2 px off the kiln
+    // (R1 CR-motion 9)
+    { name: 'brow', op: 'box', size: [0.18, 0.04, 0.06], at: [0, 0.53, 0.31], rot: [-20, 0, 0], bone: 'chest', material: 'clay', color: CLAY_D },
     // the stoker: a small hooded figure behind the kiln, working the bellows
     { name: 'stokerBody', op: 'lathe', seg: 8, profile: [[0.07, 0.15], [0.08, 0.22], [0.07, 0.3], [0.04, 0.34], [0, 0.35]], at: [0, 0, -0.6], bone: 'stoker.spine', material: 'cloth', color: HOOD },
     { name: 'stokerHips', op: 'sphere', r: 0.06, level: 1, scale: [1.1, 0.8, 1], at: [0, 0.19, -0.6], bone: 'stoker.root', material: 'cloth', color: HOOD_D },

@@ -1,7 +1,8 @@
 // Match rules (ARCHITECTURE 8, 8.1; BIBLE 5 to 7, 9, 14, 16). Package G3.
 // createRules(ctx, content, { size, seed }) -> {
 //   setup(), spawnHero(heroId, team) -> id, step(), onBuy(id, itemId), onSell(id, slot), holdFast(team), winner(), state(),
-//   learn(id, slot), autoLearn(id), itemCommand(id, invSlot, aim), heroInfo(id), surrender(team), setTime(seconds), lanes, laneField(team, lane) }
+//   learn(id, slot), autoLearn(id), itemCommand(id, invSlot, aim), heroInfo(id), heroInfoInto(id, out), giveXp(id, amount),
+//   giveGold(id, amount), surrender(team), setTime(seconds), cycleInfo(t, out?), lanes, laneField(team, lane) }
 // GI calls setup() after createSimContext and step() after each stepSim. Time 0:00 is the tick setup() ran.
 // Lane creeps take a 'lane' order on flow field team * 4 + lane (lane = index in level.lanes) when ctx.flow
 // is set; without it they walk the lane points with attack-move orders.
@@ -44,6 +45,7 @@ export function createRules(ctx, content, opts = {}) {
   const protectedB = new Uint8Array(cap), backdoor = new Uint8Array(cap), noRegen = new Uint8Array(cap);
   const rampTarget = new Int32Array(cap).fill(-1), rampCount = new Uint8Array(cap), buildingMult = new Float64Array(cap).fill(1);
   const out = new Int32Array(cap);
+  const patience = new Uint16Array(cap), lastX = new Float64Array(cap), lastZ = new Float64Array(cap); // leash (R1 CR-game 4)
 
   let startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
   const heroes = [];   // hero records
@@ -473,7 +475,8 @@ export function createRules(ctx, content, opts = {}) {
   function stepStructures(mt) {
     if (mt % 6 === 0) {
       const hash = ctx.ensureHash(), r = E.structures.backdoorRange;
-      for (const S of structures) {
+      for (let q = 0; q < structures.length; q++) {
+        const S = structures[q];
         if (!S.alive || !C.STRUCTURES[S.type].backdoor) { backdoor[S.idx] = 0; continue; }
         const n = hash.queryCircle(S.x, S.z, r, MASK.CREEP, out);
         let enemy = 0;
@@ -482,9 +485,9 @@ export function createRules(ctx, content, opts = {}) {
       }
     }
     const regen = E.structures.backdoorRegen / TPS;
-    for (const S of structures) {
-      const i = S.idx;
-      if (S.alive && backdoor[i] && !noRegen[i] && f.hp[i] < f.hpMax[i]) f.hp[i] = Math.min(f.hpMax[i], f.hp[i] + regen);
+    for (let q = 0; q < structures.length; q++) {
+      const i = structures[q].idx;
+      if (structures[q].alive && backdoor[i] && !noRegen[i] && f.hp[i] < f.hpMax[i]) f.hp[i] = Math.min(f.hpMax[i], f.hp[i] + regen);
     }
   }
   function holdFast(team) {
@@ -563,7 +566,7 @@ export function createRules(ctx, content, opts = {}) {
     const id = spawnUnit(ctx, kindId, 2, x, z);
     if (id < 0) return -1;
     const i = w.idx(id), U = C.UNITS[kindId];
-    role[i] = r; group[i] = g; homeX[i] = x; homeZ[i] = z; returning[i] = 0; charged[i] = 0;
+    role[i] = r; group[i] = g; homeX[i] = x; homeZ[i] = z; returning[i] = 0; charged[i] = 0; patience[i] = 0; lastX[i] = x; lastZ[i] = z;
     goldOf[i] = U.bounty.gold; xpOf[i] = U.bounty.xp;
     if (kindId === 'cairnback') setRank(ctx, id, 0, 1);
     if (kindId === 'lampmoth') applyStatus(ctx, id, 'lampmoth.dust', id, { ticks: -1 });
@@ -605,33 +608,56 @@ export function createRules(ctx, content, opts = {}) {
     const s = w.alive(ev.source) ? w.idx(ev.source) : -1;
     if (s >= 0 && heroOf[s] >= 0) heroes[heroOf[s]].healing += ev.amount;
   }
+  // Leash (called every 6 ticks). A monster goes home when it is past the leash itself, when its target is
+  // past the leash from home, or when it has made no progress (under 0.3 tiles in a call while out of attack
+  // range) for E.camps.patience seconds. A monster that cannot walk home for as long is put home (R1 CR-game 4).
+  function goHome(i, id) { returning[i] = 1; patience[i] = 0; issue(ctx, id, { type: 'move', x: homeX[i], z: homeZ[i] }); }
+  function atHome(i, id) {
+    returning[i] = 0; charged[i] = 0; patience[i] = 0; f.hp[i] = f.hpMax[i];
+    issue(ctx, id, { type: 'stop' });
+  }
   function leash(i, id, r) {
     const range = r === ROLE.boss ? E.boss.leash : r === ROLE.river ? E.mirefin.leash : E.camps.leash;
-    const far = dist2(i, homeX[i], homeZ[i]) > range * range;
+    const hx = homeX[i], hz = homeZ[i], d2 = dist2(i, hx, hz);
+    const dx = f.x[i] - lastX[i], dz = f.z[i] - lastZ[i], moved = dx * dx + dz * dz > 0.09;
+    lastX[i] = f.x[i]; lastZ[i] = f.z[i];
+    const limit = ticks(E.camps.patience);
     if (!returning[i]) {
       const tgt = f.ordTarget[i];
-      const lost = f.order[i] === ORDER.attack && !alive(tgt);
-      const idleAway = f.order[i] === ORDER.none && dist2(i, homeX[i], homeZ[i]) > 1;
-      if (far || lost || idleAway) { returning[i] = 1; issue(ctx, id, { type: 'move', x: homeX[i], z: homeZ[i] }); }
-    } else if (dist2(i, homeX[i], homeZ[i]) < 1.2 || f.order[i] === ORDER.none) {
-      returning[i] = 0; charged[i] = 0; f.hp[i] = f.hpMax[i];
-      issue(ctx, id, { type: 'stop' });
+      const attacking = f.order[i] === ORDER.attack;
+      const lost = attacking && !alive(tgt);
+      const idleAway = f.order[i] === ORDER.none && d2 > 1;
+      let stuck = false;
+      if (attacking && !lost) {
+        const j = w.idx(tgt), tx = f.x[j] - hx, tz = f.z[j] - hz;
+        const reach = f.range[i] + f.radius[i] + f.radius[j] + 0.5;
+        const inReach = dist2(i, f.x[j], f.z[j]) <= reach * reach;
+        stuck = tx * tx + tz * tz > range * range || (!inReach && !moved);
+      } else if (f.order[i] === ORDER.move) stuck = !moved;
+      if (f.order[i] !== ORDER.cast) patience[i] = stuck ? patience[i] + 6 : 0; // a slam keeps the count
+      if (d2 > range * range || lost || idleAway || patience[i] >= limit) goHome(i, id);
+    } else if (d2 < 1.2 || f.order[i] === ORDER.none) atHome(i, id);
+    else {
+      patience[i] = moved ? 0 : patience[i] + 6;
+      if (patience[i] >= limit) { f.x[i] = f.px[i] = hx; f.z[i] = f.pz[i] = hz; atHome(i, id); }
     }
   }
   function stepCamps(mt, t) {
     if (t >= E.camps.first && mt % 6 === 0) {
-      camps.forEach((c, k) => {
-        if (!c.spawned) { spawnCamp(c, k); return; }
+      for (let k = 0; k < camps.length; k++) {
+        const c = camps[k];
+        if (!c.spawned) { spawnCamp(c, k); continue; }
         if (c.clearedAt < 0) {
           let any = false;
-          for (const m of c.members) if (alive(m)) { any = true; leash(w.idx(m), m, ROLE.camp); }
+          for (let q = 0; q < c.members.length; q++) { const m = c.members[q]; if (alive(m)) { any = true; leash(w.idx(m), m, ROLE.camp); } }
           if (!any) c.clearedAt = ctx.tick;
         } else if (ctx.tick - c.clearedAt >= ticks(E.camps.respawn) && mt % 30 === 0 && !occupied(c.x, c.z)) spawnCamp(c, k);
-      });
+      }
     }
     // Cairnback slams every 6 s in a fight; Lampmoths drift to strong light
     if (mt % 15 === 0) {
-      for (const c of camps) for (const m of c.members) {
+      for (let k = 0; k < camps.length; k++) for (let q = 0; q < camps[k].members.length; q++) {
+        const c = camps[k], m = c.members[q];
         if (!alive(m)) continue;
         const i = w.idx(m);
         if (c.type === 'large' && f.kind[i] === kindIndex('cairnback') && f.order[i] === ORDER.attack && !returning[i]) {
@@ -695,7 +721,7 @@ export function createRules(ctx, content, opts = {}) {
     const id = boss.id, i = w.idx(id), R = boss.r + 1;
     // heroes inside the crater
     const inside = near; inside.length = 0;
-    for (const r of heroes) if (!f.dead[r.idx] && dist2(r.idx, boss.x, boss.z) <= R * R) inside.push(r);
+    for (let q = 0; q < heroes.length; q++) { const r = heroes[q]; if (!f.dead[r.idx] && dist2(r.idx, boss.x, boss.z) <= R * R) inside.push(r); }
     if (!inside.length) {
       f.hp[i] = Math.min(f.hpMax[i], f.hp[i] + f.hpMax[i] * B.healPct / 100 * 0.1);
       boss.fight = 0;
@@ -740,8 +766,8 @@ export function createRules(ctx, content, opts = {}) {
   function stepFountains(mt) {
     if (mt % 3 !== 0) return;
     const F = E.fountain, hash = ctx.ensureHash();
-    for (const T of teams) {
-      const [x, z] = T.fountain;
+    for (let q = 0; q < 2; q++) {
+      const T = teams[q], x = T.fountain[0], z = T.fountain[1];
       let n = hash.queryCircle(x, z, F.healRadius, MASK.UNIT, out);
       for (let k = 0; k < n; k++) {
         const j = out[k];
@@ -759,7 +785,8 @@ export function createRules(ctx, content, opts = {}) {
     }
   }
   function stepRespawns() {
-    for (const r of heroes) {
+    for (let q = 0; q < heroes.length; q++) {
+      const r = heroes[q];
       if (r.wickAt >= 0 && ctx.tick >= r.wickAt) {
         r.wickAt = -1;
         const x = f.x[r.idx], z = f.z[r.idx];
@@ -781,26 +808,32 @@ export function createRules(ctx, content, opts = {}) {
   function stepEmber(mt) {
     if (mt % 15 !== 0) return;
     const hash = ctx.ensureHash();
-    for (const T of teams) {
+    for (let p = 0; p < 2; p++) {
+      const T = teams[p];
       if (T.emberUntil <= ctx.tick) continue;
-      for (const r of heroes) {
+      for (let q = 0; q < heroes.length; q++) {
+        const r = heroes[q];
         if (r.team !== T.team || f.dead[r.idx]) continue;
         const n = hash.queryCircle(f.x[r.idx], f.z[r.idx], E.boss.emberRange, MASK.CREEP, out);
         for (let k = 0; k < n; k++) if (f.team[out[k]] === T.team && !f.dead[out[k]]) applyStatus(ctx, w.id(out[k]), 'ember-creep', r.id);
       }
     }
   }
-  function cycleInfo(t) {
+  // cycleInfo(t, out?): fills out when given (no allocation), else a new object.
+  const CYC = { index: 0, pos: 0, night: false, daylight: 1 };
+  function cycleInfo(t, o) {
     const Y = E.cycle, pos = t % Y.length;
     let day;
     if (pos < Y.blend) day = pos / Y.blend;
     else if (pos < Y.nightFrom) day = 1;
     else if (pos < Y.nightFrom + Y.blend) day = 1 - (pos - Y.nightFrom) / Y.blend;
     else day = 0;
-    return { index: Math.floor(t / Y.length), pos, night: pos >= Y.nightFrom, daylight: day };
+    if (!o) o = {};
+    o.index = Math.floor(t / Y.length); o.pos = pos; o.night = pos >= Y.nightFrom; o.daylight = day;
+    return o;
   }
   function stepDay(force) {
-    const c = cycleInfo(time());
+    const c = cycleInfo(time(), CYC);
     setDaylight(ctx, c.daylight);
     if (force || c.night !== lastNight) {
       setNight(ctx, c.night);
@@ -836,7 +869,7 @@ export function createRules(ctx, content, opts = {}) {
     const mt = mtick(), t = time();
     if (winnerTeam >= 0) return;
     stepDay(false);
-    if (t >= E.gold.from) for (const r of heroes) r.gold += E.gold.perSecond / TPS;
+    if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) heroes[q].gold += E.gold.perSecond / TPS;
     const W = E.waves;
     if (mt >= ticks(W.first) && (mt - ticks(W.first)) % ticks(W.every) === 0) spawnWave(C.wavePlan((mt - ticks(W.first)) / ticks(W.every)));
     stepCreeps(mt);
@@ -853,17 +886,39 @@ export function createRules(ctx, content, opts = {}) {
   }
 
   // ---------- read-outs ----------
-  function heroInfo(id) {
+  function heroInfo(id) { return heroInfoInto(id, {}); }
+  // heroInfoInto(id, out): fills a caller's object (and its items array and item objects) so a caller
+  // that keeps one object per hero allocates nothing after the first call. Empty item slots are null.
+  function heroInfoInto(id, o) {
     const r = recOf(id);
     if (!r) return null;
     const i = r.idx;
-    return {
-      id: r.id, hero: r.heroId, team: r.team, level: r.level, xp: r.xp, xpNext: r.level >= E.levelCap ? null : C.XP_TOTAL[r.level],
-      points: r.level - r.spent, gold: r.gold, alive: !f.dead[i], respawnIn: r.respawnAt >= 0 ? (r.respawnAt - ctx.tick) / TPS : 0,
-      items: r.items.map((x) => (x ? { id: x.id, charges: x.charges, slot: x.slot, cd: x.slot >= 0 ? cooldownLeft(ctx, id, x.slot) / TPS : 0 } : null)),
-      kills: r.kills, deaths: r.deaths, assists: r.assists, lastHits: r.lastHits, denies: r.denies,
-      dmgHeroes: r.dmgHeroes, dmgBuildings: r.dmgBuildings, healing: r.healing, heat: ctx.hc.heat[i], nearShop: nearShop(r), wick: r.wickUntil > ctx.tick,
-    };
+    o.id = r.id; o.hero = r.heroId; o.team = r.team; o.level = r.level; o.xp = r.xp; o.xpNext = r.level >= E.levelCap ? null : C.XP_TOTAL[r.level];
+    o.points = r.level - r.spent; o.gold = r.gold; o.alive = !f.dead[i]; o.respawnIn = r.respawnAt >= 0 ? (r.respawnAt - ctx.tick) / TPS : 0;
+    const items = o.items || (o.items = []);
+    items.length = r.items.length;
+    for (let k = 0; k < r.items.length; k++) {
+      const x = r.items[k];
+      if (!x) { items[k] = null; continue; }
+      const it = items[k] || (items[k] = { id: '', charges: 0, slot: -1, cd: 0 });
+      it.id = x.id; it.charges = x.charges; it.slot = x.slot; it.cd = x.slot >= 0 ? cooldownLeft(ctx, id, x.slot) / TPS : 0;
+    }
+    o.kills = r.kills; o.deaths = r.deaths; o.assists = r.assists; o.lastHits = r.lastHits; o.denies = r.denies;
+    o.dmgHeroes = r.dmgHeroes; o.dmgBuildings = r.dmgBuildings; o.healing = r.healing; o.heat = ctx.hc.heat[i]; o.nearShop = nearShop(r); o.wick = r.wickUntil > ctx.tick;
+    return o;
+  }
+  // giveXp and giveGold: test and __hc hooks (CR-code 13). The XP goes through the normal level-up path.
+  function giveXpTo(id, amount) {
+    const r = recOf(id);
+    if (!r) return { ok: false, reason: 'not a hero' };
+    addXp(r, amount);
+    return { ok: true, level: r.level, xp: r.xp };
+  }
+  function giveGoldTo(id, amount) {
+    const r = recOf(id);
+    if (!r) return { ok: false, reason: 'not a hero' };
+    r.gold = Math.max(0, r.gold + amount);
+    return { ok: true, gold: r.gold };
   }
   function state() {
     const t = time(), c = cycleInfo(t);
@@ -891,7 +946,7 @@ export function createRules(ctx, content, opts = {}) {
 
   return {
     setup, spawnHero, step, onBuy, onSell, holdFast, winner: () => winnerTeam, state,
-    learn, autoLearn, itemCommand, heroInfo, surrender, setTime, time, cycleInfo,
+    learn, autoLearn, itemCommand, heroInfo, heroInfoInto, giveXp: giveXpTo, giveGold: giveGoldTo, surrender, setTime, time, cycleInfo,
     get lanes() { return lanes; }, laneField: (team, ln) => team * 4 + ln,
     isEmpowered: (id) => w.alive(id) && empowered[w.idx(id)] === 1,
     isProtected: (id) => w.alive(id) && protectedB[w.idx(id)] === 1,

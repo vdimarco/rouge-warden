@@ -17,7 +17,7 @@
 // Values may be R(a, b, c): one per ability rank.
 
 import { createParticles } from '../../engine/render/index.js';
-import { hex } from '../../engine/core/index.js';
+import { rgbOf } from './rgb.js';
 import { specOf } from './specs.js';
 import { createPen } from './pen.js';
 import { createHeld } from './held.js';
@@ -33,7 +33,9 @@ export function normalize(def) {
   const parts = [];
   const add = (p, t0, k = 0, of = 1) => {
     if (p.every) { const c = p.count || 1; for (let j = 0; j < c; j++) for (const q of p.parts) add(q, t0 + (p.t || 0) + j * p.every, j, c); return; }
-    parts.push({ ...p, t: (p.t || 0) + t0, spec: p.emit ? specOf(p.emit) : null, k, of });
+    // light colors become shared [r, g, b] arrays once here, so a frame does no color lookup
+    const light = p.light ? { ...p.light, rgb: rgbOf(p.light.color) } : undefined;
+    parts.push({ ...p, t: (p.t || 0) + t0, spec: p.emit ? specOf(p.emit) : null, k, of, light, cull: p.cull ?? 6 });
   };
   for (const p of def.parts || []) add(p, 0);
   parts.sort((a, b) => a.t - b.t);
@@ -147,6 +149,7 @@ export function createPlayer(FX, opts = {}) {
     if (!spec || n <= 0) return;
     n = Math.min(n, left());
     if (n <= 0) return;
+    pen.took(n);
     anchor(I, p.at, p.y);
     const x = tmpAt[0], y = tmpAt[1], z = tmpAt[2];
     if (p.ring || p.spread || p.cone) {
@@ -172,13 +175,11 @@ export function createPlayer(FX, opts = {}) {
   // ---- lights and decals (pooled records handed to the sink) ----
   const lightPool = [], decalPool = [];
   let lightN = 0, decalN = 0;
-  const colorCache = new Map();
-  const rgb = (c) => { let v = colorCache.get(c); if (!v) { v = hex(c); colorCache.set(c, v); } return v; };
   function pushLight(sink, x, y, z, L, scale, I) {
     if (!sink || !sink.lights || lightN >= maxLights) return;
     const o = lightPool[lightN] || (lightPool[lightN] = { x: 0, y: 0, z: 0, color: null, intensity: 1, radius: 1, steps: 3, flicker: 0, pulse: 0, seed: 0, castsPool: true, fx: true });
     lightN++;
-    o.x = x; o.y = y; o.z = z; o.color = rgb(L.color); o.intensity = (L.intensity ?? 1) * scale;
+    o.x = x; o.y = y; o.z = z; o.color = L.rgb || rgbOf(L.color); o.intensity = (L.intensity ?? 1) * scale;
     o.radius = rv(L.radius, I.rank) * I.scale; o.steps = L.steps || 3; o.flicker = L.flicker || 0; o.pulse = L.pulse || 0; o.seed = I.h & 255;
     sink.lights.push(o);
   }
@@ -195,6 +196,13 @@ export function createPlayer(FX, opts = {}) {
   }
 
   let shakeFn = null;
+  // One reused `at` for the child plays below (play copies what it needs; no object a call).
+  const sub = { x: 0, z: 0, team: 0, rank: 1, scale: 1, source: -1, target: -1, fromX: undefined, fromZ: undefined, tx: undefined, tz: undefined };
+  function subAt(x, z, team, rank, scale, source, target) {
+    sub.x = x; sub.z = z; sub.team = team; sub.rank = rank; sub.scale = scale; sub.source = source; sub.target = target;
+    sub.fromX = undefined; sub.fromZ = undefined; sub.tx = undefined; sub.tz = undefined;
+    return sub;
+  }
   function runPart(I, k, p, dt, sink) {
     if (p.team !== undefined && p.team !== I.team) return; // a part for one team's colors only
     const dur = p.dur !== undefined ? rv(p.dur, I.rank) : undefined;
@@ -208,7 +216,7 @@ export function createPlayer(FX, opts = {}) {
       if (p.shake && !reduced && sink && sink.shake) sink.shake(p.shake[0], p.shake[1]);
       if (p.play) {
         anchor(I, p.at, 0);
-        play(p.play, { x: tmpAt[0], z: tmpAt[2], team: I.team, rank: I.rank, scale: I.scale, source: I.src, target: p.at === 'target' ? I.tgt : -1 });
+        play(p.play, subAt(tmpAt[0], tmpAt[2], I.team, I.rank, I.scale, I.src, p.at === 'target' ? I.tgt : -1));
       }
       return;
     }
@@ -222,7 +230,8 @@ export function createPlayer(FX, opts = {}) {
     }
     if (I.t >= end) return;
     anchor(I, p.at, p.y);
-    if (p.draw) p.draw(pen, tmpAt[0], tmpAt[1], tmpAt[2], u, I);
+    // held shapes outside the view are not drawn (`cull`: the shape's radius in tiles)
+    if (p.draw && pen.inView(tmpAt[0], tmpAt[2], p.cull, 8)) p.draw(pen, tmpAt[0], tmpAt[1], tmpAt[2], u, I);
     if (p.light) {
       const fi = p.fadeIn || 0, fo = p.fade ?? 0.3;
       let s = 1;
@@ -240,8 +249,9 @@ export function createPlayer(FX, opts = {}) {
     const a = Math.atan2(I.dz, I.dx) + (p.of > 1 ? -fan / 2 + fan * (p.k / (p.of - 1)) : 0) + (fan ? (rnd() - 0.5) * fan / (p.of * 2 + 2) : 0);
     const len = p.length || Math.hypot(I.px - I.ox, I.pz - I.oz) || 8;
     const x = tmpAt[0], z = tmpAt[2];
-    play(p.shot, { fromX: x, fromZ: z, x: x + Math.cos(a) * len, z: z + Math.sin(a) * len, tx: x + Math.cos(a) * len, tz: z + Math.sin(a) * len,
-      team: I.team, rank: I.rank, source: I.src });
+    const S = subAt(x + Math.cos(a) * len, z + Math.sin(a) * len, I.team, I.rank, 1, I.src, -1);
+    S.fromX = x; S.fromZ = z; S.tx = S.x; S.tz = S.z;
+    play(p.shot, S);
   }
 
   function flyStep(I, dt) {
@@ -277,7 +287,7 @@ export function createPlayer(FX, opts = {}) {
       if (I.def.projectile && !I.done) {
         if (flyStep(I, dt)) {
           I.done = true;
-          if (I.proj < 0 && I.def.impact) play(I.def.impact, { x: I.cx, z: I.cz, team: I.team, rank: I.rank, target: I.tgt, source: I.src });
+          if (I.proj < 0 && I.def.impact) play(I.def.impact, subAt(I.cx, I.cz, I.team, I.rank, 1, I.src, I.tgt));
           I.stopAt = I.t; // trails stop; held parts end
         }
       }
@@ -300,10 +310,10 @@ export function createPlayer(FX, opts = {}) {
     flying, held, pen, defs: def, play, find,
     // End a playing effect early (channels, recall). Held parts and streams stop; bursts after it skip.
     stop(h) { const I = find(h); if (I) I.stopAt = Math.min(I.stopAt, I.t); return !!I; },
-    stopWhere(fn) { for (const I of insts) if (fn(I)) I.stopAt = Math.min(I.stopAt, I.t); },
+    stopWhere(fn) { for (let k = 0; k < insts.length; k++) { const I = insts[k]; if (fn(I)) I.stopAt = Math.min(I.stopAt, I.t); } },
     // End a shot instance that follows sim shot `projId`; -> the instance (for its impact) or null.
-    findShot(projId) { for (const I of insts) if (I.proj === projId && !I.done) return I; return null; },
-    endShot(projId) { for (const I of insts) if (I.proj === projId && !I.done) { I.done = true; I.stopAt = I.t; return I; } return null; },
+    findShot(projId) { for (let k = 0; k < insts.length; k++) { const I = insts[k]; if (I.proj === projId && !I.done) return I; } return null; },
+    endShot(projId) { for (let k = 0; k < insts.length; k++) { const I = insts[k]; if (I.proj === projId && !I.done) { I.done = true; I.stopAt = I.t; return I; } } return null; },
     update,
     clear() { for (const I of insts) free.push(I); insts.length = 0; flying.update(1e9); held.clear(); },
     get active() { return insts.length; },

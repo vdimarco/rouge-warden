@@ -59,7 +59,8 @@ export const UNITS = {
     stats: { hpMax: 1400, damage: 45, atkInterval: 1.5, armor: 3, range: 4 }, bounty: { gold: 0, xp: 0 } }),
   // boss (BIBLE 6.2): about 5 x 4 tiles, so radius 2. Maul is its attack (a cone, see abilities.js).
   cindermaw: neutral('cindermaw', 'boss', { radius: 2, mass: 0, abilities: ['cindermaw.spit', 'cindermaw.quake'],
-    stats: { hpMax: 4500, damage: 120, atkInterval: 2.0, armor: 12, mres: 0.25, range: 2.5, speed: 3.5, vision: 6 }, bounty: { gold: 0, xp: 0 } }),
+    // R1 CR-game 2: HP 4500 -> 3200 and armor 12 -> 8 (BIBLE 6.2 numbers, pending the lead's BIBLE edit).
+    stats: { hpMax: 3200, damage: 120, atkInterval: 2.0, armor: 8, mres: 0.25, range: 2.5, speed: 3.5, vision: 6 }, bounty: { gold: 0, xp: 0 } }),
 };
 
 // The creep ids each team's lanes send (team 0 is the Emberhold, team 1 the Veilwood).

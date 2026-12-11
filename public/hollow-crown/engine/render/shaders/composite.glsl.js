@@ -155,38 +155,49 @@ void main() {
   if (uOpt.x != 0 && !bg) {
     bool noLine = (matb & 64u) != 0u;
     bool creases = !unit && id != TERRAIN;
-    vec3 n = octDecode(nm.rg);
     float lc = linDepth(dc);
     float farL = 10.0;
     int crease = 0;
-    ivec2 N[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-    float dn[4];
-    for (int i = 0; i < 4; i++) dn[i] = D(p + N[i]);
     int upId = -1;
-    for (int i = 0; i < 4; i++) {
-      ivec2 q = clampPix(p + N[i]);
-      if (q == p) continue;
-      vec4 nn = texelFetch(uNrm, q, 0);
-      int idn = int(nn.a * 255.0 + 0.5);
-      bool bgn = dn[i] >= 1.0;
-      float ln = linDepth(dn[i]);
-      float lo = linDepth(dn[i ^ 1]);   // the opposite neighbour
-      bool farther = bgn || (ln - lc > 0.3 && ln - (2.0 * lc - lo) > 0.3);
-      bool idStep = !bgn && idn != id && ln - lc > 0.02;
-      if (bgn || idn != id) idEdge = true;
-      if (i == 2 && !bgn) upId = idn;
-      bool hit = false;
-      if (unit && (bgn || idn != id)) { outline = 2; hit = true; }
-      else if (!noLine && (farther || idStep)) { outline = max(outline, 1); hit = true; }
-      if (hit) { farL = min(farL, luma(texelFetch(uLitTex, q, 0).rgb)); continue; }
-      if (creases && !bgn && idn == id) {
-        vec3 n2 = octDecode(nn.rg);
-        if (dot(n, n2) < 0.766) {
-          vec3 wq = worldAt(vec2(q) + 0.5, dn[i]);
-          if (dot(n2 - n, wq - wc) <= 0.0) crease = 1;
-        }
-      }
+    // The 4 neighbours, unrolled (GI R1: the loop over arrays with dynamic indices was about half of
+    // this pass in SwiftShader). Order: +x, -x, +y (up), -y; each is compared with its opposite.
+    ivec2 q0 = clampPix(p + ivec2(1, 0)), q1 = clampPix(p + ivec2(-1, 0)), q2 = clampPix(p + ivec2(0, 1)), q3 = clampPix(p + ivec2(0, -1));
+    vec4 dq = vec4(texelFetch(uDepthTex, q0, 0).r, texelFetch(uDepthTex, q1, 0).r, texelFetch(uDepthTex, q2, 0).r, texelFetch(uDepthTex, q3, 0).r);
+    vec4 lq = dq * (uDepth.y - uDepth.x);                // linDepth of each
+    vec4 lo = lq.yxwz;                                    // of its opposite
+    bvec4 bgq = greaterThanEqual(dq, vec4(1.0));
+    bvec4 farther = bvec4(bgq.x || (lq.x - lc > 0.3 && lq.x - (2.0 * lc - lo.x) > 0.3), bgq.y || (lq.y - lc > 0.3 && lq.y - (2.0 * lc - lo.y) > 0.3),
+                          bgq.z || (lq.z - lc > 0.3 && lq.z - (2.0 * lc - lo.z) > 0.3), bgq.w || (lq.w - lc > 0.3 && lq.w - (2.0 * lc - lo.w) > 0.3));
+    vec4 n0 = texelFetch(uNrm, q0, 0), n1 = texelFetch(uNrm, q1, 0), n2 = texelFetch(uNrm, q2, 0), n3 = texelFetch(uNrm, q3, 0);
+    ivec4 idq = ivec4(vec4(n0.a, n1.a, n2.a, n3.a) * 255.0 + 0.5);
+    bvec4 other = bvec4(bgq.x || idq.x != id, bgq.y || idq.y != id, bgq.z || idq.z != id, bgq.w || idq.w != id);
+    bvec4 self = bvec4(q0 == p, q1 == p, q2 == p, q3 == p);   // clamped at the frame edge: no neighbour
+    other = bvec4(other.x && !self.x, other.y && !self.y, other.z && !self.z, other.w && !self.w);
+    idEdge = any(other);
+    if (!self.z && !bgq.z) upId = idq.z;
+    // a unit pixel next to another object or the sky: full outline (2); else the near-side line (1)
+    bvec4 hit2 = unit ? other : bvec4(false);
+    bvec4 idStep = bvec4(!bgq.x && idq.x != id && lq.x - lc > 0.02, !bgq.y && idq.y != id && lq.y - lc > 0.02,
+                         !bgq.z && idq.z != id && lq.z - lc > 0.02, !bgq.w && idq.w != id && lq.w - lc > 0.02);
+    bvec4 hit1 = noLine ? bvec4(false) : bvec4((farther.x || idStep.x) && !self.x, (farther.y || idStep.y) && !self.y,
+                                               (farther.z || idStep.z) && !self.z, (farther.w || idStep.w) && !self.w);
+    bvec4 hit = bvec4(hit1.x || hit2.x, hit1.y || hit2.y, hit1.z || hit2.z, hit1.w || hit2.w);
+    outline = any(hit2) ? 2 : any(hit1) ? 1 : 0;
+    if (outline > 0) {
+      // the darkest lit neighbour across the line caps the outline color
+      if (hit.x) farL = min(farL, luma(texelFetch(uLitTex, q0, 0).rgb));
+      if (hit.y) farL = min(farL, luma(texelFetch(uLitTex, q1, 0).rgb));
+      if (hit.z) farL = min(farL, luma(texelFetch(uLitTex, q2, 0).rgb));
+      if (hit.w) farL = min(farL, luma(texelFetch(uLitTex, q3, 0).rgb));
+    } else if (creases) {
+      // creases: a normal change over 40 deg on the same object, convex side only
+      vec3 n = octDecode(nm.rg);
+      if (!self.x && !other.x && !hit.x) { vec3 m = octDecode(n0.rg); if (dot(n, m) < 0.766 && dot(m - n, worldAt(vec2(q0) + 0.5, dq.x) - wc) <= 0.0) crease = 1; }
+      if (!self.y && !other.y && !hit.y) { vec3 m = octDecode(n1.rg); if (dot(n, m) < 0.766 && dot(m - n, worldAt(vec2(q1) + 0.5, dq.y) - wc) <= 0.0) crease = 1; }
+      if (!self.z && !other.z && !hit.z) { vec3 m = octDecode(n2.rg); if (dot(n, m) < 0.766 && dot(m - n, worldAt(vec2(q2) + 0.5, dq.z) - wc) <= 0.0) crease = 1; }
+      if (!self.w && !other.w && !hit.w) { vec3 m = octDecode(n3.rg); if (dot(n, m) < 0.766 && dot(m - n, worldAt(vec2(q3) + 0.5, dq.w) - wc) <= 0.0) crease = 1; }
     }
+    float dn2 = dq.z;
     if (outline > 0) {
       vec3 oc = mix(alb * 0.3, INK, outline == 2 ? 0.8 : 0.6);
       float cap = min(luma(c), farL) * 0.85;
@@ -197,11 +208,11 @@ void main() {
     } else {
       // Rim: the pixel above is this object's top silhouette pixel (its own upper neighbour is the
       // sky or a farther object), and this surface faces the key light. Never on terrain.
-      if (id != TERRAIN && upId == id && dot(n, normalize(uSunDir.xyz)) > 0.25 && uSunDir.w > 0.05) {
-        ivec2 q2 = p + ivec2(0, 2);
-        float d2 = D(q2);
-        if (d2 >= 1.0 || linDepth(d2) - linDepth(dn[2]) > 0.3) {
-          int id2 = int(texelFetch(uNrm, clampPix(q2), 0).a * 255.0 + 0.5);
+      if (id != TERRAIN && upId == id && uSunDir.w > 0.05 && dot(octDecode(nm.rg), normalize(uSunDir.xyz)) > 0.25) {
+        ivec2 qq = p + ivec2(0, 2);
+        float d2 = D(qq);
+        if (d2 >= 1.0 || linDepth(d2) - linDepth(dn2) > 0.3) {
+          int id2 = int(texelFetch(uNrm, clampPix(qq), 0).a * 255.0 + 0.5);
           if (d2 >= 1.0 || id2 != id) rim = true;
         }
       }

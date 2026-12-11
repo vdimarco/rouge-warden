@@ -22,7 +22,10 @@ const PASS_CYCLE = [null, 'albedo', 'normal', 'id', 'depth', 'lit', 'glow', 'edg
 
 export function createDebug({ renderer, lighting } = {}) {
   const frames = createFrameStats(300);
-  const flags = { hud: false, stressLights: 0, lightRadii: false, units: false, hash: false, nav: false, flow: false, ai: false, ...(renderer ? renderer.setDebug({}) : {}) };
+  // units (F9) is the unit overlay. drawUnits, drawTerrain, drawProps (default on) leave those groups out
+  // of the frame, so the G-buffer and shadow costs can be split (R1 CR-perf 12; the app wires them).
+  const flags = { hud: false, stressLights: 0, lightRadii: false, units: false, hash: false, nav: false, flow: false, ai: false,
+    drawUnits: true, drawTerrain: true, drawProps: true, ...(renderer ? renderer.setDebug({}) : {}) };
   const scratch = [];
   const dbg = {
     frames, flags,

@@ -1,0 +1,39 @@
+low: 300 frames (step 1 + render), 35.1 ms each in SwiftShader; sampled 158.1 KB per frame
+by file:
+   26409 B  engine/ui/imgui.js
+   14681 B  engine/ui/frames.js
+   13496 B  game/fx/pen.js
+   10852 B  game/ui/widgets.js
+   10105 B  game/fx/draw.js
+    6281 B  engine/render/gbuffer.js
+    6116 B  game/ui/minimap.js
+    5347 B  game/ui/hud.js
+    4816 B  game/fx/player.js
+    4485 B  game/view/scene.js
+    4315 B  engine/light/tiles.js
+    4304 B  engine/render/draw.js
+    3892 B  engine/render/index.js
+    2906 B  game/content/models/structures/index.js
+by function:
+   14681 B  drawFrame engine/ui/frames.js:50
+   13306 B  rect engine/ui/imgui.js:34
+    8661 B  shell game/fx/draw.js:45
+    6112 B  drawMinimap game/ui/minimap.js:52
+    5965 B  dim game/ui/widgets.js:44
+    5453 B  disc game/fx/pen.js:68
+    5342 B  icon engine/ui/imgui.js:210
+    4837 B  hash2 game/fx/pen.js:11
+    4229 B  clear engine/render/draw.js:85
+    3491 B  subarray <- upload engine/render/gbuffer.js:24
+    3050 B  button engine/ui/imgui.js:184
+    2825 B  draw game/view/scene.js:656
+    2749 B  upload engine/render/gbuffer.js:24
+    2563 B  structureLights game/content/models/structures/index.js:36
+    2526 B  lightReach engine/light/tiles.js:35
+    2303 B  fillFrame engine/render/index.js:207
+    2288 B  bar engine/ui/imgui.js:197
+    2133 B  edgeProgress game/ui/widgets.js:49
+    2127 B  runPart game/fx/player.js:198
+    2056 B  placeMood game/content/moods.js:28
+    1858 B  (anon) engine/ai/influence.js:31
+    1824 B  hudLayout game/ui/hud-layout.js:67

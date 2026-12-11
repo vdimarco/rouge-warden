@@ -11,29 +11,43 @@
 // neighbours within a step of 0.375 tiles (smooth ramps and river banks), vertical faces at bigger
 // steps (the base plateau cliff), after engine/mesh/terrain.js. The river and fords sink 0.6 tiles
 // for the eye only; the level height layer stays flat for vision.
-// Cell colors come from the place palette (BIBLE 10) by material, with a second shade in soft
-// patches a few tiles wide, so ground reads as pixel clusters, not noise.
+// Cell colors come from the shared palette (BIBLE 10) by material: a dark, mid and light step per
+// material. R1 fix (CR-style 1): the ground was flat blocks half a tile wide (mean row run 7 to 10 px).
+// Now each cell carries small flecks one or two ramp steps off its base color on a world-anchored
+// 0.125-tile grid (about 2 px): grass tufts, pebbles and cracks. Flecks are thin quads 0.03 tiles over
+// the cell, merged along x where neighbours share a color. Soft patches a few tiles wide still pick
+// the base step, so the ground keeps large clusters under the grain.
+// R1 fix (CR-style 2): river banks follow the river line, not the cells. Every corner next to a
+// water cell takes its height from the distance to the river polyline plus a 0.15-tile jitter: a
+// smooth shore with a ragged edge, sloping to a deep bed (about 2 tiles), so the water pass shows
+// its depth bands. Other water (bog pools) slopes by the count of water cells round the corner.
 import { createBuilder } from '../../../engine/mesh/build.js';
 import { MATERIALS as M } from '../../../engine/light/ramps.js';
 import { PLACES, PLACE_INDEX, placeOfRegion } from '../places.js';
 
 const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
-// Per place: material -> [main, second] (hex). `*` is the fallback for that place.
+// Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
+const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#20342a', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
+const ROAD = ['#151c33', '#241c34', '#352f41'], PAVING = ['#241c34', '#352f41', '#48464c'], GREY = ['#48464c', '#5d605c', '#979779'];
 const TERRAIN = {
-  kilnreach: { [M.clay]: ['#c8703f', '#9c4a2f'], [M.brick]: ['#5a2e22', '#7a1f24'], '*': ['#9c4a2f', '#5a2e22'] },
-  mossvault: { [M.moss]: ['#2f5a3a', '#4f8a48'], [M.wood]: ['#23304a', '#10131f'], '*': ['#2f5a3a', '#23304a'] },
-  'old-causeway': { [M.stone]: ['#8e8a86', '#5f5e66'], [M.ground]: ['#7a8f52', '#4a5a3a'], [M.water]: ['#2f6a8a', '#1f3a5a'], '*': ['#7a8f52', '#4a5a3a'] },
-  crownscar: { [M.glass]: ['#2a2636', '#4a4458'], [M.stone]: ['#4a4458', '#14121c'], '*': ['#2a2636', '#14121c'] },
-  reedmarch: { [M.moss]: ['#5f6e3a', '#3a4a32'], [M.wood]: ['#6a5a3a', '#3a4a32'], [M.foliage]: ['#3a4a32', '#1e2a24'], [M.water]: ['#2f6a8a', '#1f3a5a'], '*': ['#3a4a32', '#1e2a24'] },
-  silverrun: { [M.water]: ['#2f6a8a', '#1f3a5a'], '*': ['#6a7a6a', '#1f3a5a'] },
-  crownfall: { [M.stone]: ['#6a6480', '#2a2636'], [M.glass]: ['#2a2636', '#6a6480'], [M.water]: ['#2f6a8a', '#1f3a5a'], '*': ['#2a2636', '#6a6480'] },
-  'ashfern-wood': { [M.ground]: ['#4a4038', '#6a7a3a'], [M.foliage]: ['#3f4a2a', '#2a2420'], '*': ['#3f4a2a', '#2a2420'] },
-  'kilnmoor-ruins': { [M.ground]: ['#5a3a2a', '#3a5a2a'], [M.brick]: ['#8a5a3a', '#5a3a2a'], [M.foliage]: ['#3a5a2a', '#2b1d1a'], '*': ['#3a5a2a', '#2b1d1a'] },
-  'glowcap-hollow': { [M.moss]: ['#2f4a3a', '#4f6a48'], [M.foliage]: ['#2a2040', '#121020'], '*': ['#2a2040', '#121020'] },
-  shardfen: { [M.moss]: ['#3f6a4a', '#2f5a5a'], [M.foliage]: ['#1f3a40', '#0f1a20'], [M.water]: ['#1f3a40', '#2f5a5a'], '*': ['#1f3a40', '#0f1a20'] },
-  'cinder-hollow': { [M.glass]: ['#241a1e', '#3a2a2e'], [M.lava]: ['#ff6a1f', '#a8301a'], [M.stone]: ['#3a2a2e', '#5a3a34'], [M.water]: ['#2f6a8a', '#1f3a5a'], '*': ['#3a2a2e', '#241a1e'] },
-  'wellstone-ford': { [M.stone]: ['#5a6470', '#9aa4ae'], [M.water]: ['#2f6a8a', '#1f3a5a'], '*': ['#5a6470', '#2a3038'] },
+  kilnreach: { [M.clay]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.brick]: ['#5a2e22', '#7a1f24', '#9c4a2f'], [M.stone]: PAVING, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
+  mossvault: { [M.moss]: ['#20342a', '#284157', '#3d818c'], [M.wood]: ['#2b1d1a', '#3a2a20', '#6a4a30'], '*': FLOOR },
+  'old-causeway': { [M.stone]: GREY, [M.ground]: ['#2d5837', '#406d48', '#8f9a4e'], [M.water]: RIVER_BED, '*': ['#2d5837', '#406d48', '#8f9a4e'] },
+  crownscar: { [M.glass]: ROAD, [M.stone]: PAVING, [M.ground]: GRASS, '*': FLOOR },
+  reedmarch: { [M.moss]: ['#20342a', '#2d5837', '#8f9a4e'], [M.wood]: ['#3a2a20', '#6a4a30', '#9c4a2f'], [M.foliage]: FLOOR, [M.water]: RIVER_BED, '*': FLOOR },
+  silverrun: { [M.water]: RIVER_BED, [M.stone]: PAVING, '*': GRASS },
+  crownfall: { [M.stone]: ROAD, [M.glass]: ['#151c33', '#241c34', '#3c2a5a'], [M.water]: RIVER_BED, [M.ground]: GRASS, '*': FLOOR },
+  'ashfern-wood': { [M.ground]: ['#3a2a20', '#6a4a30', '#9c4a2f'], [M.foliage]: ['#2b1d1a', '#3a2a20', '#6a4a30'], '*': ['#2b1d1a', '#3a2a20', '#6a4a30'] },
+  'kilnmoor-ruins': { [M.ground]: ['#2b1d1a', '#3a2a20', '#6a4a30'], [M.brick]: ['#5a2e22', '#7a1f24', '#9c4a2f'], [M.foliage]: FLOOR, '*': FLOOR },
+  'glowcap-hollow': { [M.moss]: ['#241c34', '#3c2a5a', '#6a4a9a'], [M.foliage]: ['#151c33', '#241c34', '#3c2a5a'], '*': ['#151c33', '#241c34', '#3c2a5a'] },
+  shardfen: { [M.moss]: ['#192737', '#284157', '#3d818c'], [M.foliage]: ['#0d182c', '#192737', '#284157'], [M.water]: ['#0d182c', '#1f3a5a', '#3d818c'], '*': ['#0d182c', '#192737', '#284157'] },
+  'cinder-hollow': { [M.glass]: ['#151c33', '#2b1d1a', '#352f41'], [M.lava]: ['#9c4a2f', '#ff6a1f', '#ffb347'], [M.stone]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.water]: RIVER_BED, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
+  'wellstone-ford': { [M.stone]: GREY, [M.water]: RIVER_BED, [M.ground]: GRASS, '*': GRASS },
 };
+// Grain strips per cell along x.
+const FLECK = 4;
+const RIVER_PTS = [[-2, -2], [20, 22], [36, 36], [50, 48], [64, 64], [78, 80], [92, 92], [108, 106], [130, 130]], RIVER_HALF = 3.5;
+const RIVER_PLACES = new Set(['silverrun', 'crownfall', 'wellstone-ford', 'cinder-hollow', 'old-causeway', 'reedmarch']);
 const PROP_ID0 = 11, PROP_IDS = 129; // statics use 1 to 139 (game/view/scene.js); props cycle 11..139
 
 function hash2(x, z, s) {
@@ -52,9 +66,54 @@ function cellHeights(level) {
   return out;
 }
 
+// River bed height at a corner from its distance d to the river line (tiles): ground beyond the bank,
+// a short slope to the waterline (y -0.25 is the water plane), then down to about -2.2 in the middle.
+function riverBed(d, j) {
+  const t = RIVER_HALF - d + j;
+  if (t < -0.8) return 0;
+  if (t < 0) return -0.3 * (t + 0.8) / 0.8;
+  return -0.3 - Math.min(1.9, t * 0.6);
+}
+// Corners next to water: one height per corner position, so all cells round it agree (no cliff faces).
+function waterCorners(level) {
+  const { w, h, layers, navCell: s } = level, W1 = w + 1, out = new Float32Array(W1 * (h + 1)).fill(NaN);
+  const isWater = (x, z) => x >= 0 && z >= 0 && x < w && z < h && layers.material[z * w + x] === M.water;
+  for (let gz = 0; gz <= h; gz++) for (let gx = 0; gx <= w; gx++) {
+    let n = 0, river = false;
+    for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) if (isWater(gx + dx, gz + dz)) {
+      n++;
+      const x = Math.min(w - 1, Math.max(0, gx + dx)), z = Math.min(h - 1, Math.max(0, gz + dz));
+      if (RIVER_PLACES.has(placeOfRegion(layers.region[z * w + x]))) river = true;
+    }
+    if (!n) continue;
+    const X = gx * s, Z = gz * s, j = (hash2(gx, gz, 99) - 0.5) * 0.3;
+    const d = polyDist(RIVER_PTS, X, Z);
+    let y;
+    if (river && d < RIVER_HALF + 1.5) y = riverBed(d, j);
+    else y = [0, -0.1, -0.3, -0.45, -0.8][n] + j * 0.3;
+    // Base level under the corner (bridges and fords sit on level 0; keep the highest level round it).
+    let lv = 0;
+    for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
+      const x = gx + dx, z = gz + dz;
+      if (x >= 0 && z >= 0 && x < w && z < h) lv = Math.max(lv, layers.height[z * w + x] * 0.5);
+    }
+    out[gz * W1 + gx] = lv + y;
+  }
+  return out;
+}
+function polyDist(pts, x, z) {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const ax = pts[i - 1][0], az = pts[i - 1][1], bx = pts[i][0] - ax, bz = pts[i][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz)));
+    best = Math.min(best, Math.hypot(x - ax - bx * t, z - az - bz * t));
+  }
+  return best;
+}
+
 // Corner heights per cell (x0z0, x1z0, x1z1, x0z1), averaged with neighbours within STEP.
 function cornerHeights(level, H) {
-  const { w, h } = level, out = new Float32Array(w * h * 4);
+  const { w, h } = level, out = new Float32Array(w * h * 4), WC = waterCorners(level);
   const at = (x, z) => H[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
   const K = [[0, 0], [1, 0], [1, 1], [0, 1]];
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
@@ -66,37 +125,59 @@ function cornerHeights(level, H) {
         const v = at(x + dx, z + dz);
         if (Math.abs(v - me) < STEP) { s += v; n++; }
       }
-      out[(z * w + x) * 4 + k] = s / n;
+      const g = WC[(z + cz) * (w + 1) + x + cx];
+      out[(z * w + x) * 4 + k] = g === g ? g : s / n;   // a corner next to water takes the river height
     }
   }
   return out;
 }
 
-// Second shade in soft patches: value noise on a 3-tile lattice (6 cells), so the ground reads as
-// a few clusters per screen, not a checkerboard.
+// Soft patches: value noise on a 3-tile lattice (6 cells), so the ground has a few large clusters per
+// screen under the grain.
 function patch(cx, cz, seed) {
   const S = 6, gx = cx / S, gz = cz / S, x0 = Math.floor(gx), z0 = Math.floor(gz), fx = gx - x0, fz = gz - z0;
   const v = (x, z) => hash2(x, z, seed);
   const a = v(x0, z0) + (v(x0 + 1, z0) - v(x0, z0)) * fx, b = v(x0, z0 + 1) + (v(x0 + 1, z0 + 1) - v(x0, z0 + 1)) * fx;
   return a + (b - a) * fz;
 }
-export function terrainColor(place, mat, cx, cz, code) {
+export function terrainSteps(place, mat) {
   const t = TERRAIN[place] || TERRAIN['ashfern-wood'];
-  const pair = t[mat] || t['*'];
-  return patch(cx, cz, code * 7 + mat) < 0.68 ? pair[0] : pair[1];
+  return t[mat] || t['*'];
+}
+// Base step of a cell: mid, or dark in the patches.
+export function terrainColor(place, mat, cx, cz, code) {
+  const st = terrainSteps(place, mat);
+  return patch(cx, cz, code * 7 + mat) < 0.68 ? st[1] : st[0];
+}
+// Fleck color at fleck (fx, fz) for a cell of base step `base` (0 dark, 1 mid): null keeps the base.
+// About 60% of flecks differ: the mid base takes dark and light flecks, the dark base mid ones and a
+// few light ones. Tufts: a light fleck often has a dark one under it.
+function fleckStep(base, fx, fz, seed) {
+  const r = hash2(fx, fz, seed);
+  if (base === 1) return r < 0.4 ? null : r < 0.72 ? 0 : 2;
+  return r < 0.42 ? null : r < 0.88 ? 1 : 2;
 }
 
-function buildTerrainChunks(level, H, C, chunk = 32) {
+// Height on the cell's two triangles (the builder fans from (x0, z1)): u, v in 0..1 along x and z.
+function cellHeight(C, k, u, v) {
+  if (u + v <= 1) return C[k] + u * (C[k + 1] - C[k]) + v * (C[k + 3] - C[k]);
+  return C[k + 2] + (1 - u) * (C[k + 3] - C[k + 2]) + (1 - v) * (C[k + 1] - C[k + 2]);
+}
+
+function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true) {
   const { w, h, layers, navCell: s } = level, out = [];
   const placeOf = (i) => placeOfRegion(layers.region[i]) || 'ashfern-wood';
   for (let cz0 = 0; cz0 < h; cz0 += chunk) for (let cx0 = 0; cx0 < w; cx0 += chunk) {
     const b = createBuilder();
     for (let z = cz0; z < Math.min(h, cz0 + chunk); z++) for (let x = cx0; x < Math.min(w, cx0 + chunk); x++) {
       const i = z * w + x, k = i * 4, m = layers.material[i], code = layers.region[i];
-      const col = terrainColor(placeOf(i), m, x, z, code);
-      b.setColor(m === M.lava ? [...hexRGB(col), 90] : col).setAttr([m, 0, 0, 0]);
+      const place = placeOf(i), steps = terrainSteps(place, m), col = terrainColor(place, m, x, z, code);
       const X0 = x * s, X1 = (x + 1) * s, Z0 = z * s, Z1 = (z + 1) * s;
-      b.poly([[X0, C[k + 3], Z1], [X1, C[k + 2], Z1], [X1, C[k + 1], Z0], [X0, C[k], Z0]]);
+      if (withFlecks && m !== M.water) grain(b, C, k, x, z, s, steps, col === steps[1] ? 1 : 0, code * 31 + m, m, m === M.lava);
+      else {
+        b.setColor(m === M.lava ? [...hexRGB(col), 90] : col).setAttr([m, 0, 0, 0]);
+        b.poly([[X0, C[k + 3], Z1], [X1, C[k + 2], Z1], [X1, C[k + 1], Z0], [X0, C[k], Z0]]);
+      }
       // Faces on the east and south edges where the corners do not meet (cliffs).
       if (x + 1 < w) {
         const j = (i + 1) * 4, a0 = C[k + 1], a1 = C[k + 2], b0 = C[j], b1 = C[j + 3];
@@ -120,6 +201,24 @@ function buildTerrainChunks(level, H, C, chunk = 32) {
     out.push({ mesh: b.finish(), bounds: [cx0 * s, cz0 * s, Math.min(w, cx0 + chunk) * s, Math.min(h, cz0 + chunk) * s] });
   }
   return out;
+
+  // Grain of one cell: FLECK strips along z (0.125 tile, about 2 low-res px wide and 5 tall at the
+  // game zoom), each one step of the material: tufts and blades on grass, joints on paving. Neighbour
+  // strips of one step merge into one quad. They tile the cell on its own two triangles, so there is
+  // no extra layer and no gap.
+  function grain(b, C, k, x, z, s, steps, base, seed, m, lava) {
+    const f = 1 / FLECK, y = (u, v) => cellHeight(C, k, u, v);
+    let i = 0;
+    while (i < FLECK) {
+      const st = fleckStep(base, x * FLECK + i, z, seed) ?? base;
+      let e = i + 1;
+      while (e < FLECK && (fleckStep(base, x * FLECK + e, z, seed) ?? base) === st) e++;
+      const u0 = i * f, u1 = e * f, col = steps[st];
+      b.setColor(lava ? [...hexRGB(col), 90] : col).setAttr([m, 0, 0, 0]);
+      b.poly([[(x + u0) * s, y(u0, 1), (z + 1) * s], [(x + u1) * s, y(u1, 1), (z + 1) * s], [(x + u1) * s, y(u1, 0), z * s], [(x + u0) * s, y(u0, 0), z * s]]);
+      i = e;
+    }
+  }
 
   // Cliff faces: the darker shade of the upper cell's place (rock and earth under the top).
   function cliffColor(i) {
@@ -150,14 +249,14 @@ export function placeMatrix(x, y, z, yaw, s) {
   return [c, 0, -n, 0, 0, s, 0, 0, n, 0, c, 0, x, y, z, 1];
 }
 
-export function buildMapScene(level, { recipes = {}, buildRecipe = null } = {}) {
+export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks = true } = {}) {
   const H = cellHeights(level), C = cornerHeights(level, H);
   const { w, h, navCell: s, layers } = level;
   const heightAt = (x, z) => {
     const cx = Math.min(w - 1, Math.max(0, Math.floor(x / s))), cz = Math.min(h - 1, Math.max(0, Math.floor(z / s)));
     return Math.max(0, H[cz * w + cx]);
   };
-  const terrain = buildTerrainChunks(level, H, C).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
+  const terrain = buildTerrainChunks(level, H, C, 32, flecks).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
   const waters = [{ id: 'map-river', mesh: buildWater(level) }];
 
   // Props grouped by recipe.

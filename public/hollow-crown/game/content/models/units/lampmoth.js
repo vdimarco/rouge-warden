@@ -2,7 +2,7 @@
 // A fuzzy grey moth hovering over the ground: big upper wings and small lower wings with pale yellow
 // spots, feathered antennae, a round glowing belly in pale gold rings. Rig units-2#lampmoth (flier,
 // no foot planting: the legs dangle under the belly).
-import { limb } from './parts.js';
+import { limb, LINE } from './parts.js';
 const INK = '#252230', FUR = '#5e5359', FUR_D = '#463e4d', WING = FUR, WING_D = '#413642', SPOT = '#dabc89';
 const FUR_L = '#746868'; // the sheet's lit grey fur
 const BELLY = '#e9cf91', BELLY_D = '#b79270', BELLY_DD = '#886452', ANT = '#a1806b';
@@ -28,7 +28,7 @@ export default {
   kind: 'monster', height: 1, displayHeight: 2.1,
   pivots: ['root', 'neck'],
   materials: { fur: 'fur', wing: 'cloth', belly: 'lava', ant: 'wood' },
-  palette: [INK, FUR_D, FUR, FUR_L, WING_D, SPOT, BELLY, BELLY_D, BELLY_DD, ANT],
+  palette: [INK, FUR_D, FUR, FUR_L, WING_D, SPOT, BELLY, BELLY_D, BELLY_DD, ANT, LINE],
   parts: [
     // the glowing belly: stacked rings under the thorax
     { name: 'belly', op: 'lathe', seg: 12, profile: [[0.05, 0.2], [0.15, 0.24], [0.2, 0.32], [0.21, 0.42], [0.18, 0.52], [0.1, 0.58], [0, 0.6]], at: [0, 0, 0.02], bone: 'spine', material: 'belly', color: BELLY, emissive: 0.5,

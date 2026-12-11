@@ -33,7 +33,7 @@ const PLACE = Object.fromEntries(PLACES.map((p) => [p.id, p]));
 async function load() {
   const json = await (await fetch(new URL('../game/content/map/ardenmere.json', import.meta.url))).json();
   st.level = parseLevel(json);
-  const scene = buildMapScene(st.level, { recipes: RECIPES, buildRecipe });
+  const scene = buildMapScene(st.level, { recipes: RECIPES, buildRecipe, flecks: !params.has('noflecks') });
   for (const t of scene.terrain) t.gpu = renderer.uploadMesh(t.mesh);
   for (const w of scene.waters) w.gpu = renderer.uploadMesh(w.mesh);
   for (const g of scene.props) g.gpu = g.mesh ? renderer.uploadMesh(g.mesh) : -1;

@@ -7,12 +7,13 @@
 // io.input (engine/input raw) gives mouse drags; touch drags come from engine/input touch (`look`).
 // The base picture is painted once per size into the G5 icon atlas, so the map costs one quad.
 import { LAYOUT, mirror } from '../content/structures.js';
-import { artOf, box, disc } from './widgets.js';
-import { P } from './art.js';
+import { artOf, box, disc, N, nstr, OUT_O } from './widgets.js';
+import { P, MINIMAP_ORIGIN } from './art.js';
 
 const MAP = 128;
-const TEAM_COLOR = ['#e8a15a', '#5ff2e0'];
-const ORIGIN = [0, 64]; // atlas texels where the map picture lives (rows 4 to 7 are free of icons)
+// Numeric colors and a reused panel option: no strings or objects made per frame (CR-perf R1 10a).
+const ORIGIN = MINIMAP_ORIGIN; // atlas texels where the map picture lives (art.js atlas layout)
+const PANEL_O = { id: 'minimap' };
 
 const segDist = (px, pz, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
@@ -45,65 +46,84 @@ function paintBase(atlas, n) {
   atlas.rebuild();
 }
 const painted = new WeakMap();
+const NONE = [];
 
 // Pointer state for mouse drags, per UI.
 const drags = new WeakMap();
 
-export function drawMinimap(ui, rect, m, io = {}) {
-  const mmData = (m && m.minimap) || {};
+// Map tile -> UI px in the current map square (module state, so no closures per frame).
+let X0 = 0, Y0 = 0, NN = 64;
+// Integer math (| 0) keeps the results small integers, so V8 does not box them as heap numbers.
+const cell = (v) => { const i = ((v * NN) / MAP) | 0; return i < 0 ? 0 : i > NN - 1 ? NN - 1 : i; };
+const sx = (x) => (X0 + cell(x)) | 0;
+const sz = (z) => (Y0 + cell(z)) | 0;
+
+export function drawMinimap(ui, rect, m, io = NONE) {
+  const mmData = (m && m.minimap) || NONE;
   const b = 4, n = Math.min(64, rect.w - 2 * b);
   const x0 = rect.x + Math.floor((rect.w - n) / 2), y0 = rect.y + Math.floor((rect.h - n) / 2);
-  ui.panel(rect.x, rect.y, rect.w, rect.h, { id: 'minimap' });
+  ui.panel(rect.x, rect.y, rect.w, rect.h, PANEL_O);
   const atlas = artOf(ui);
   if (atlas) {
     if (painted.get(atlas) !== n) { paintBase(atlas, n); painted.set(atlas, n); }
     ui.batch.icon(x0, y0, n, n, ORIGIN[0], ORIGIN[1], n, n, 0xffffffff);
-  } else ui.rect(x0, y0, n, n, P.moss1);
-  const sx = (x) => x0 + Math.max(0, Math.min(n - 1, Math.floor((x / MAP) * n)));
-  const sz = (z) => y0 + Math.max(0, Math.min(n - 1, Math.floor((z / MAP) * n)));
+  } else ui.rect(x0, y0, n, n, N.moss1);
+  X0 = x0; Y0 = y0; NN = n;
   const myTeam = (m && m.player && m.player.team) | 0;
-  for (const s of mmData.structures || []) {
+  const structs = mmData.structures || NONE, units = mmData.units || NONE;
+  for (let i = 0; i < structs.length; i++) {
+    const s = structs[i];
     if (s.alive === false) continue;
     const big = s.kind === 'crownstone' ? 3 : 2;
-    ui.rect(sx(s.x) - 1, sz(s.z) - 1, big + 2, big + 2, 'ink');
-    ui.rect(sx(s.x), sz(s.z), big, big, s.team === myTeam ? 'ally' : 'enemy');
+    ui.rect(sx(s.x) - 1, sz(s.z) - 1, big + 2, big + 2, N.ink);
+    if (s.team === myTeam) ui.rect(sx(s.x), sz(s.z), big, big, 0x5fd85fff); // ally
+    else ui.rect(sx(s.x), sz(s.z), big, big, 0xff4b4bff); // enemy
   }
-  for (const u of mmData.units || []) {
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
     if (u.hero) continue;
-    ui.rect(sx(u.x), sz(u.z), 1, 1, TEAM_COLOR[u.team] || 'dim');
+    // Color literals, not a table read: a literal is a constant, while a read of a color over 2^30
+    // makes V8 box a new heap number on each call.
+    if (u.team === 0) ui.rect(sx(u.x), sz(u.z), 1, 1, 0xe8a15aff);
+    else if (u.team === 1) ui.rect(sx(u.x), sz(u.z), 1, 1, 0x5ff2e0ff);
+    else ui.rect(sx(u.x), sz(u.z), 1, 1, 0xbdb6a8ff);
   }
   const boss = mmData.boss;
   if (boss) {
     const bx = sx(boss.x) - 2, bz = sz(boss.z) - 2;
-    ui.rect(bx - 1, bz - 1, 7, 7, 'ink');
-    ui.rect(bx, bz, 5, 5, boss.alive === false ? P.grey : P.lava1);
-    ui.rect(bx + 1, bz + 1, 1, 1, 'ink'); ui.rect(bx + 3, bz + 1, 1, 1, 'ink'); ui.rect(bx + 1, bz + 3, 3, 1, 'ink');
+    ui.rect(bx - 1, bz - 1, 7, 7, N.ink);
+    ui.rect(bx, bz, 5, 5, boss.alive === false ? N.grey : N.lava1);
+    ui.rect(bx + 1, bz + 1, 1, 1, N.ink); ui.rect(bx + 3, bz + 1, 1, 1, N.ink); ui.rect(bx + 1, bz + 3, 3, 1, N.ink);
     if (boss.alive === false && boss.respawnIn > 0) {
-      const t = String(Math.ceil(boss.respawnIn)), f = ui.fonts.num;
-      f.draw(ui.batch, t, Math.min(x0 + n - f.measure(t).w, bx + 6), Math.max(y0, bz - 6), 0xfff1c9ff, { outline: 0x0b0e24ff });
+      const t = nstr(Math.ceil(boss.respawnIn)), f = ui.fonts.num;
+      f.draw(ui.batch, t, Math.min(x0 + n - f.measure(t).w, bx + 6), Math.max(y0, bz - 6), 0xfff1c9ff, OUT_O);
     }
   }
-  for (const u of mmData.units || []) {
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
     if (!u.hero) continue;
     const ux = sx(u.x) - 1, uz = sz(u.z) - 1;
-    if (u.self) { box(ui, ux - 2, uz - 2, 7, 7, 'self'); }
-    ui.rect(ux - 1, uz - 1, 5, 5, 'ink');
-    ui.rect(ux, uz, 3, 3, TEAM_COLOR[u.team] || 'text');
+    if (u.self) { box(ui, ux - 2, uz - 2, 7, 7, N.self); }
+    ui.rect(ux - 1, uz - 1, 5, 5, N.ink);
+    if (u.team === 1) ui.rect(ux, uz, 3, 3, 0x5ff2e0ff); else ui.rect(ux, uz, 3, 3, 0xe8a15aff);
   }
-  for (const p of mmData.pings || []) {
-    const blink = ((p.t || 0) * 4) % 2 < 1;
-    if (blink) box(ui, sx(p.x) - 3, sz(p.z) - 3, 7, 7, 'gold');
+  const pings = mmData.pings || NONE;
+  for (let i = 0; i < pings.length; i++) {
+    const p = pings[i];
+    if (((p.t || 0) * 4) % 2 < 1) box(ui, sx(p.x) - 3, sz(p.z) - 3, 7, 7, N.gold);
   }
   const v = mmData.view;
   if (v) {
     const vx = sx(v.x - v.w / 2), vz = sz(v.z - v.h / 2), vw = Math.max(3, Math.round((v.w / MAP) * n)), vh = Math.max(3, Math.round((v.h / MAP) * n));
-    box(ui, Math.max(x0, vx), Math.max(y0, vz), Math.min(vw, x0 + n - Math.max(x0, vx)), Math.min(vh, y0 + n - Math.max(y0, vz)), 'text');
+    box(ui, Math.max(x0, vx), Math.max(y0, vz), Math.min(vw, x0 + n - Math.max(x0, vx)), Math.min(vh, y0 + n - Math.max(y0, vz)), N.text);
   }
   // Mouse press or drag inside the map: look there.
   const input = io.input, L = ui.layout;
   if (!input || !L) return null;
   let d = drags.get(ui) || false, look = null;
-  for (const ev of input.events) {
+  const evs = input.events;
+  for (let i = 0; i < evs.length; i++) {
+    const ev = evs[i];
     if (!ev.type.startsWith('pointer') || ev.ptype !== 'mouse') continue;
     const [px, py] = L.toUi(ev.x, ev.y);
     const inside = px >= x0 && py >= y0 && px < x0 + n && py < y0 + n;

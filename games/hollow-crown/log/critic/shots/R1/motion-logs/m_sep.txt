@@ -1,0 +1,18 @@
+brannoc       touching pairs 12, worst chest-weapon +6.73 px at recall@0.02; pairs over 1 px: chest-weapon +6.73 (recall@0.02)
+sela          touching pairs 14, worst spine-chest +0.54 px at castQ@0.10; pairs over 1 px: none
+oriel         touching pairs 12, worst chest-upperArmR +0.95 px at attackA@0.27; pairs over 1 px: none
+mirrow        touching pairs 17, worst chest-upperArmR +0.38 px at attackA@0.35; pairs over 1 px: none
+gorrum        touching pairs 16, worst thighL-shinL +0.61 px at attackB@1.43; pairs over 1 px: none
+wren          touching pairs 9, worst chest-upperArmR +0.45 px at castR_loop@0.32; pairs over 1 px: none
+kilnguard     touching pairs 13, worst chest-upperArmL +0.13 px at attack@0.85; pairs over 1 px: none
+sporecaster   touching pairs 16, worst handR-weapon +1.36 px at death@1.20; pairs over 1 px: handR-weapon +1.36 (death@1.20), handL-weapon +1.24 (death@1.20)
+geode-beetle  touching pairs 16, worst upperArmR-foreArmR +1.09 px at death@1.02; pairs over 1 px: upperArmR-foreArmR +1.09 (death@1.02)
+lampmoth      touching pairs 14, worst chest-wing2L +0.44 px at attack@0.50; pairs over 1 px: none
+cairnback     touching pairs 13, worst chest-upperArmL +0.55 px at cast_slam@0.32; pairs over 1 px: none
+pebbling      touching pairs 12, worst chest-upperArmR +0.13 px at death@1.00; pairs over 1 px: none
+mirefin       touching pairs 12, worst head-jaw +0.95 px at attack@0.53; pairs over 1 px: none
+barkling      touching pairs 12, worst chest-upperArmL +1.31 px at death@0.32; pairs over 1 px: chest-upperArmL +1.31 (death@0.32), chest-upperArmR +1.18 (death@0.52)
+sparkslinger  touching pairs 14, worst spine-chest +0.32 px at attack@0.12; pairs over 1 px: none
+bellows-ram   touching pairs 20, worst chest-weapon +2.16 px at attack@0.88; pairs over 1 px: chest-weapon +2.16 (attack@0.88)
+thornback     touching pairs 14, worst chest-upperArmL +0.88 px at charge@0.32; pairs over 1 px: none
+cindermaw     touching pairs 10, worst chest-upperArmR +1.16 px at run@0.37; pairs over 1 px: chest-upperArmR +1.16 (run@0.37)

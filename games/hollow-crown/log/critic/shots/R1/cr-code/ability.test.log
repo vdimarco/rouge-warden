@@ -1,0 +1,9 @@
+ok   Shovelful of Coals: radius 2.5, 0.4 s telegraph, damage per rank, burn and slow
+ok   Fuse Bolt: hits the first enemy only, pops after 0.8 s for 50% more in radius 1.5
+ok   Root Snare: passes creeps, roots and drags the first hero 2 tiles
+ok   Echo Note: radius 2.2, 0.6 s telegraph, stuns and clears Resonating
+ok   canCast reports cooldown, mana, silence and stun; backswing cancels on a move
+ok   every op runs
+ok   a zone that blocks projectiles stops enemy shots at its wall
+ok   a bad definition fails with its id and path
+8/8 ability checks passed

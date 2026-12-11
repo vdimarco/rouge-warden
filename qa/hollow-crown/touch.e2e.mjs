@@ -14,6 +14,8 @@
 //  - the shop and pause buttons open the shop and the pause screen;
 //  - every touch control, and every button of the menu screens, is at least 44 css px on its
 //    shorter side.
+// Then in a live match of game/main.js (CR-game R1 13): stick, attack and drag-to-aim give move,
+// attack and cast commands, and the drawn touch controls are at least 44 css px.
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -192,8 +194,60 @@ async function main() {
     await check(`${S.name}: no page errors`, async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });
     await ctx.close();
   }
+  if (process.env.LIVE !== '0') await liveMatch(browser);
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }
+async function liveMatch(browser) {
+  for (const S of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width: S.width, height: S.height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(SITE + '/hollow-crown/?test&seed=1&quality=low');
+    await page.waitForFunction(() => window.__hc && window.__hc.ready, null, { timeout: 120000 });
+    await page.evaluate(() => window.__hc.ready);
+    await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'brannoc', seed: 1 }));
+    await page.evaluate(() => { window.__hc.step(30); window.__hc.render(); });
+    const cdp = await ctx.newCDPSession(page);
+    const fingers = new Map();
+    const pts = () => [...fingers].map(([id, [x, y]]) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 }));
+    const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+    const send = async (type) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts() }); await frame(); };
+    const tick = () => page.evaluate(() => { window.__hc.step(1); window.__hc.render(); });
+    const down = async (id, x, y) => { fingers.set(id, [x, y]); await send('touchStart'); await tick(); };
+    const move = async (id, x, y) => { fingers.set(id, [x, y]); await send('touchMove'); await tick(); };
+    const up = async (id) => { fingers.delete(id); await send('touchEnd'); await tick(); };
+    const since = async (n) => (await page.evaluate(() => window.__hc.commands())).slice(n);
+    const count = async () => (await page.evaluate(() => window.__hc.commands())).length;
+    const w = await page.evaluate(() => window.__hc.ui());
+    const panelOf = (id) => w.find((x) => x.id === id && x.kind === 'panel');
+    await check(`live match ${S.name}: stick, attack and drag-to-aim give orders; controls at least ${MIN} css px`, async () => {
+      const controls = w.filter((x) => /^touch:[^:]+$/.test(x.id || '') && x.kind === 'panel');
+      const small = controls.filter((x) => short(x.css) < MIN - 1e-6);
+      assert(controls.length >= 14 && !small.length, `${controls.length} controls; small ` + small.map((x) => x.id).join(','));
+      let n = await count();
+      const sx = S.width * 0.2, sy = S.height * 0.75;
+      await down(1, sx, sy); await move(1, sx + 30, sy); await move(1, sx + 60, sy); await tick();
+      await up(1);
+      const moves = (await since(n)).filter((c) => (c.command || c).type === 'move' || (c.command || c).type === 'stop');
+      assert(moves.length, 'no move or stop from the stick');
+      n = await count();
+      const [ax, ay] = mid(panelOf('touch:attack').css);
+      await down(2, ax, ay); await up(2);
+      const atk = (await since(n)).filter((c) => /attack/.test((c.command || c).type));
+      assert(atk.length, 'no attack from the attack button');
+      n = await count();
+      const [qx, qy] = mid(panelOf('touch:Q').css);
+      await down(3, qx, qy); await move(3, qx - 20, qy - 30); await move(3, qx - 40, qy - 60); await up(3);
+      const casts = (await since(n)).filter((c) => (c.command || c).type === 'cast');
+      assert(casts.length, 'no cast from drag-to-aim Q');
+      assert(!errors.length, errors.slice(0, 2).join(' | '));
+      return `${controls.length} controls; ${moves.length} move/stop, ${atk.length} attack, ${casts.length} cast commands`;
+    });
+    await ctx.close();
+  }
+}
+
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -32,8 +32,28 @@ function shroom(name, x, z, h = 0.35) {
 }
 const crack = (name, y, side) => ({ name, op: 'box', size: [0.55, 0.06, 0.05], at: onShard(y, 1.02, side), rot: [0, 0, LEAN + 25], material: 'crystal', color: '#3c2a5a' });
 
+// a broken forked tip on a torn root: two short twigs out and up from point p, turned by a degrees
+function twig(name, p, a, len) {
+  const r = (a * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+  const path = [p, [p[0] + 0.35 * len * c, p[1] + 0.6 * len, p[2] + 0.35 * len * sn], [p[0] + 0.55 * len * c + 0.25 * len * sn, p[1] + len, p[2] + 0.55 * len * sn - 0.25 * len * c]];
+  return { name, op: 'sweep', shape: [[-0.08, -0.07], [0.08, -0.07], [0.06, 0.07], [-0.06, 0.07]], path: path.map((q) => q.map(fx)), taper: [1, 0.5], material: 'bark', color: '#111930' };
+}
+// a torn upright root of the dead cradle: up from the ground at radius r, leaning in, to height h
+const tornTop = (a, h, r) => { const t = (a * Math.PI) / 180; return [fx(1.7 * r * Math.cos(t)), fx(h), fx(1.7 * r * Math.sin(t))]; };
+function torn(name, a, h, r) {
+  const t = (a * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
+  const path = [[1.5 * r * c, 0.1, 1.5 * r * sn], [1.05 * r * c, h * 0.35, 1.05 * r * sn], [1.25 * r * c, h * 0.7, 1.25 * r * sn], tornTop(a, h, r)];
+  return { name, op: 'sweep', shape: [[-0.2, -0.17], [0.2, -0.17], [0.15, 0.17], [-0.15, 0.17]], path: path.map((q) => q.map(fx)), taper: [1, 0.55], material: 'bark', color: '#111930' };
+}
+const TORN = [['tornA', 160, 3.6, 1.3], ['tornB', 80, 4.2, 1.2], ['tornC', 0, 3.2, 1.4], ['tornD', 240, 3.9, 1.25]];
 const SHROOMS = [['shroomA', -1.9, 1.2], ['shroomB', -1.4, 1.9], ['shroomC', -0.6, 2.2], ['shroomD', 1.7, 1.5], ['shroomE', -2.3, -0.6]];
 const CRADLE = [cradle('cradleA', 200, 4.3, 1.6), cradle('cradleB', 120, 4.8, 1.4), cradle('cradleC', 40, 4.0, 1.7), cradle('cradleD', -60, 4.6, 1.5), cradle('cradleE', 280, 3.6, 1.8)];
+const CRADLE_A = [200, 120, 40, -60, 280];
+// the dead cradle: each cradle root from the ground up and out to radius `top` at height h
+const DEAD = CRADLE.map((p, i) => {
+  const r = (CRADLE_A[i] * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r), h = 4.0 + 0.5 * ((i * 3) % 4) / 3, top = 2.8 + 0.3 * (i % 2);
+  return [p.name, [[2.0 * c, 0.1, 2.0 * sn], [1.4 * c, 1.0, 1.4 * sn], [1.9 * c, 2.3, 1.9 * sn], [(0.5 * (1.9 + top)) * c, h * 0.8, (0.5 * (1.9 + top)) * sn], [top * c, h, top * sn]].map((q) => q.map(fx))];
+});
 
 export default {
   id: 'crownstone-veilwood',
@@ -44,7 +64,11 @@ export default {
     stageViews: {
       66: { file: 'structures/vei-heart-stages.webp', rect: [300, 160, 205, 215], keep: [[300, 160, 205, 140], { e: [400, 330, 80, 40] }] },
       33: { file: 'structures/vei-heart-stages.webp', rect: [550, 160, 205, 215], keep: [[550, 160, 205, 140], { e: [648, 330, 80, 40] }] },
-      0: { file: 'structures/vei-heart-stages.webp', rect: [785, 195, 205, 185], keep: [[785, 195, 205, 105], { e: [885, 335, 90, 40] }] },
+      // dead: only the torn root cradle. Its dark roots match the sheet's vignetted background, so the mask
+      // is a hand-traced silhouette of the roots (solid), without the glowing pool round them (a light, not
+      // mesh). The critic's R1 mask (rect + pool ellipse) was mostly the pool: 0.132 for the old stump.
+      0: { file: 'structures/vei-heart-stages.webp', rect: [785, 195, 205, 190], solid: true,
+        keep: [{ p: [[795, 342], [808, 330], [815, 307], [832, 290], [835, 273], [827, 250], [817, 233], [807, 222], [813, 220], [825, 237], [827, 215], [833, 217], [835, 243], [843, 260], [847, 212], [852, 213], [853, 257], [863, 268], [868, 208], [882, 208], [882, 257], [895, 247], [900, 253], [905, 270], [913, 253], [920, 203], [927, 207], [925, 247], [932, 267], [938, 250], [940, 222], [948, 225], [952, 233], [965, 220], [968, 223], [958, 247], [952, 273], [958, 290], [972, 307], [982, 333], [972, 340], [952, 350], [942, 363], [925, 372], [902, 377], [885, 382], [868, 377], [835, 370], [822, 363], [802, 347]] }] },
     },
   },
   kind: 'structure', displayHeight: 6.7,
@@ -73,13 +97,22 @@ export default {
       { name: 'shard', profile: SHARD33 }, { name: 'shroomE', hide: true }, { name: 'shroomEStem', hide: true }, { name: 'shroomB', hide: true }, { name: 'shroomBStem', hide: true },
       // the broken top lies by the foot
       { name: 'piece33', op: 'lathe', seg: 6, profile: [[0, 0], [0.55, 0.4], [0.4, 1.4], [0, 1.9]], at: [-1.6, 0.15, 1.6], rot: [0, 0, -12], material: 'crystal', color: '#5ff2e0', emissive: 0.6 }],
+    // 0: the shard is gone; the torn root cradle stays standing (stages sheet, CR-style 17): the cradle
+    // roots keep their full height with broken forked tips, more torn roots stand in the ring, and
+    // splinters and grit lie round a low mound.
     0: [{ name: 'shard', hide: true }, ...SHROOMS.flatMap(([n]) => [{ name: n, hide: true }, { name: `${n}Stem`, hide: true }]),
       { name: 'mound', profile: [[2.3, 0], [2.0, 0.3], [1.3, 0.7], [0.6, 0.6], [0, 0.4]] },
-      ...CRADLE.map((p, i) => ({ name: p.name, path: p.path.slice(0, 3 + (i % 2)) })),
+      // with the shard gone the cradle roots splay out, as on the stages sheet
+      ...DEAD.map(([n, path]) => ({ name: n, path, shape: [[-0.24, -0.2], [0.24, -0.2], [0.18, 0.2], [-0.18, 0.2]], taper: [1, 0.55] })),
+      ...DEAD.map(([, path], i) => twig(`twig${i}`, path[path.length - 1], CRADLE_A[i] + 30, 0.9)),
+      ...TORN.flatMap(([n, a, h, r]) => [torn(n, a, h, r), twig(`${n}Twig`, tornTop(a, h, r), a + 40, 0.6)]),
+      ...roots(8, 3.7, 1.5, 'deadRoot', { color: '#111930', turn: 22, w: 0.17 }),
       { name: 'splinterA', op: 'box', size: [0.15, 1.2, 0.15], at: [-0.5, 1.0, -0.4], rot: [0, 0, 20], material: 'bark', color: '#111930' },
       { name: 'splinterB', op: 'box', size: [0.15, 1.5, 0.15], at: [0.6, 1.1, -0.6], rot: [0, 0, -15], material: 'bark', color: '#111930' },
       { name: 'grit0', op: 'box', size: [0.3, 0.15, 0.25], at: [2.4, 0.08, 0.9], material: 'bark', color: '#10131f' },
-      { name: 'grit1', op: 'box', size: [0.25, 0.12, 0.2], at: [-2.5, 0.06, 1.1], material: 'bark', color: '#10131f' }],
+      { name: 'grit1', op: 'box', size: [0.25, 0.12, 0.2], at: [-2.5, 0.06, 1.1], material: 'bark', color: '#10131f' },
+      { name: 'grit2', op: 'box', size: [0.28, 0.14, 0.22], at: [-1.8, 0.07, 2.3], rot: [0, 30, 0], material: 'bark', color: '#10131f' },
+      { name: 'grit3', op: 'box', size: [0.22, 0.12, 0.2], at: [1.2, 0.06, 2.5], rot: [0, -20, 0], material: 'bark', color: '#10131f' }],
   },
   variants: { holdFast: shellParts('veilwood', 3.0, 8.0) },
 };

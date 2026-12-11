@@ -33,33 +33,60 @@ export const LIGHT_COLORS = Object.fromEntries(PLACES.map((p) => [p.id, [...new 
 export const UI_ONLY = ['#5fd85f', '#ff4b4b', '#ffe066', '#4a8aff'];
 const slug = (name) => name.toLowerCase().replace(/^the /, '').replace(/\s+/g, '-');
 
+// R1 fix (CR-style 7): a frame mixes the palettes of the places in view, and the mixed frame went
+// over 48 colors (up to 68). Now every place uses one shared set of 48 colors (SHARED), so any frame
+// with any places in view stays in 48. The set is picked by hand from the BIBLE 10.1 shared ramps
+// (ink and night ground, stone, road paving, day grass, river, Crown ring light) and the place
+// colors that carry a place (brick and bark, fire and lamp light, violet glass, teal crystal, pink
+// caps). A greedy trim of the union lost the night darks into ink and the lamp yellow into the UI
+// yellow, so it is not used. Every other BIBLE place color maps to its nearest SHARED color (merged).
+export const SHARED = [
+  '#0d182c', '#151c33', '#192737', '#241c34', '#284157',            // ink and night ground, road
+  '#352f41', '#48464c', '#5d605c', '#979779', '#bdb6a8',            // stone and ruins
+  '#3c2a5a', '#6a4a9a', '#7a7090', '#b07aff', '#fff0c0',            // violet glass, Crown light
+  '#20342a', '#2d5837', '#406d48', '#4f8a48', '#86b641', '#9cca43', '#d4e17d', '#8f9a4e', // moss, pine, grass
+  '#1f3a5a', '#2f6a8a', '#3d818c', '#5fa8c0', '#a8e0e8', '#e8fbff',  // river and foam
+  '#2b1d1a', '#3a2a20', '#5a2e22', '#6a4a30', '#7a1f24', '#9c4a2f', '#c8703f', '#e8a15a', // brick, bark, clay
+  '#ff6a1f', '#ffb347', '#ffd27a', '#fff1c9',                       // fire and lamp light
+  '#5ff2e0', '#ff7ad8',                                             // teal crystal, pink caps
+];
 export function placePalettes() {
-  const b = parseBible(fs.readFileSync(BIBLE, 'utf8')), palettes = {};
-  for (const [name, colors] of Object.entries(b.places)) {
-    const id = slug(name), glow = LIGHT_COLORS[id] || [];
-    const list = [[INK, 4], ...UI_ONLY.map((c) => [c, 4]), ...colors.map((c) => [c, 3]), ...glow.map((c) => [c, 2.5]), ...b.emberhold.map((c) => [c, 2]),
-      ...b.veilwood.map((c) => [c, 2]), ...b.shared.map((c) => [c, 1]), ...b.ui.map((c) => [c, 0])];
-    palettes[name] = trim(list, LIMIT);
-  }
+  const b = parseBible(fs.readFileSync(BIBLE, 'utf8'));
+  const colors = [INK, ...UI_ONLY, ...SHARED];
+  if (new Set(colors).size !== LIMIT) throw new Error(`shared palette has ${new Set(colors).size} colors, not ${LIMIT}`);
+  const lab = (c) => toOklab(hex(c));
+  const world = [INK, ...SHARED];
+  const nearest = (c) => world.reduce((a, m) => (oklabDist(lab(c), lab(m)) < oklabDist(lab(c), lab(a)) ? m : a));
   const out = {};
-  for (const [name, p] of Object.entries(palettes)) {
+  for (const [name, own] of Object.entries(b.places)) {
     const id = slug(name);
     if (!PLACE_IDS.includes(id)) throw new Error(`palette ${name}: no place ${id}`);
+    const all = [...new Set([...own, ...(LIGHT_COLORS[id] || []), ...b.emberhold, ...b.veilwood, ...b.shared])];
+    const merged = all.filter((c) => !colors.includes(c)).map((c) => ({ dropped: c, into: nearest(c), dist: +oklabDist(lab(c), lab(nearest(c))).toFixed(4) }));
+    const p = { colors, merged };
     const into = new Map(p.merged.map((m) => [m.dropped, m.into]));
-    const follow = (c) => { let k = c, guard = 0; while (into.has(k) && guard++ < 64) k = into.get(k); return k; };
+    const follow = (c) => (colors.includes(c) ? c : into.get(c) || nearest(c));
     const set = new Set(p.colors);
     const ramps = [];
     for (const r of DEFAULT_RAMPS) {
-      const colors = [...new Set(r.colors.map(follow).filter((c) => set.has(c)))];
-      if (!colors.length) continue;
-      const o = { name: r.name, colors };
+      // A ramp color with no close SHARED color is left out (no light blue in the ink ramp).
+      const rc = [...new Set(r.colors.filter((c) => oklabDist(lab(c), lab(follow(c))) < 0.06).map(follow).filter((c) => set.has(c) && !UI_ONLY.includes(c)))];
+      if (!rc.length) continue;
+      const o = { name: r.name, colors: rc };
       if (r.tail === false) o.tail = false;
       if (r.water) o.water = true;
       ramps.push(o);
     }
-    // The darkest color is the ink tail; the renderer leaves it out of the ramps on its own.
+    // Colors with a set home ramp: olive with the grass, dark brown under the bark, glass violet.
+    // Dusk and night (CR-style 6): grass in dim light steps down into dusk violet and night navy
+    // (#241c34, #151c33) instead of stopping at #20342a, so the dusk ground reads violet as in
+    // mood-3-dusk and night ground can fall under #20342a (mood-4-night L 0.18). A third step
+    // (#0d182c) and navy under the bark were tried and dropped: dusk violet fell 25.9 to 20.7%.
+    for (const [c, name, first] of [['#8f9a4e', 'green'], ['#2b1d1a', 'bark', true], ['#7a7090', 'violet'], ['#ff7ad8', 'violet'], ['#241c34', 'green', true], ['#151c33', 'green', true]]) {
+      const r = ramps.find((x) => x.name === name);
+      if (r && !r.colors.includes(c)) first ? r.colors.unshift(c) : r.colors.push(c);
+    }
     const used = new Set(ramps.flatMap((r) => r.colors));
-    const lab = (c) => toOklab(hex(c));
     for (const c of p.colors) {
       if (used.has(c) || c === INK || UI_ONLY.includes(c)) continue;
       let best = null;

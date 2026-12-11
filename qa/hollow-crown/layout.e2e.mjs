@@ -1,12 +1,12 @@
-// Layout checks for Hollow Crown (package EI) in headless Chromium with SwiftShader.
+// Layout checks for Hollow Crown (package EI; title checks updated by GI for the G5 title flow) in headless Chromium with SwiftShader.
 // Run (site served on 8765): node qa/hollow-crown/layout.e2e.mjs
-// Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/ei).
+// Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/gi).
 // At 1280x720 (desktop), 390x844 and 844x390 (phones at DPR 2, touch):
 //  - the canvas fills the window; the low-res target and its whole-number scale follow lowResSize;
-//  - the title screen's widgets sit inside the safe area and do not overlap; buttons are at least
-//    44 css px on their shorter side; the title and subtitle are whole (not cut by the edges);
-//  - a menu button opens its scene by mouse (desktop) or by a tap (phones); BACK returns;
-//    on desktop the keyboard alone (arrows, Enter, Escape) does the same.
+//  - the title screen's widgets sit inside the safe area and do not overlap; touch buttons are at
+//    least 44 css px on their shorter side (desktop mouse rows at least 24); both title words are whole;
+//  - PLAY opens the side screen by mouse (desktop) or by a tap (phones); BACK returns;
+//    on desktop the keyboard alone (Down, Down, Enter opens Settings; Escape returns) works too.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/ei');
+const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/gi');
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const SIZES = [
   { name: '1280x720', width: 1280, height: 720, dpr: 1, touch: false },
@@ -60,28 +60,31 @@ async function main() {
       return `low ${r.low.join('x')} x${r.scale} (DPR ${r.dpr})`;
     });
 
-    await check(`${S.name}: title widgets inside the safe area, no overlaps, buttons at least 44 css px`, async () => {
+    await check(`${S.name}: title widgets inside the safe area, no overlaps, touch buttons at least 44 css px`, async () => {
       const r = await page.evaluate(() => ({ w: window.__hc.ui(), L: window.__hc.layout() }));
       const { w, L } = r;
       const inside = (x) => x.x >= L.safe.x && x.y >= L.safe.y && x.x + x.w <= L.safe.x + L.safe.w && x.y + x.h <= L.safe.y + L.safe.h;
       const outside = w.filter((x) => !inside(x));
       assert(!outside.length, 'outside the safe area: ' + outside.map((x) => `${x.kind} ${x.id} ${JSON.stringify(x)}`).join('; '));
-      // The title menu is one ui.menu panel with a row per scene (R0b CR-style 15); rows count as buttons.
+      // The G5 title: the two title words and one ui.menu panel with a row each for Play, How to play, Settings.
       const buttons = w.filter((x) => x.kind === 'button' || x.kind === 'row');
-      assert(buttons.length >= 4, 'buttons ' + buttons.length);
-      const small = buttons.filter((b) => Math.min(b.css.w, b.css.h) < 44);
+      assert(buttons.length >= 3, 'buttons ' + buttons.length);
+      // The spec asks 44 css px of touch controls; desktop uses G5's compact mouse rows (common.js), 24 px at least.
+      const MIN = S.touch ? 44 : 24;
+      const small = buttons.filter((b) => Math.min(b.css.w, b.css.h) < MIN);
       assert(!small.length, 'small buttons: ' + small.map((b) => `${b.id} ${b.css.w.toFixed(1)}x${b.css.h.toFixed(1)}`).join(', '));
       const solid = w.filter((x) => x.kind === 'button' || x.kind === 'row' || x.kind === 'label');
       for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
         assert(!overlap(solid[i], solid[j]), `overlap: ${solid[i].kind} ${solid[i].id} and ${solid[j].kind} ${solid[j].id}`);
       }
-      const title = w.find((x) => x.id === 'title'), sub = w.find((x) => x.id === 'subtitle');
-      assert(title && sub, 'title or subtitle missing');
-      await page.screenshot({ path: path.join(SHOTS, `ei-title-${S.name}.png`) });
+      const w1 = w.find((x) => x.id === 'title:word1'), w2 = w.find((x) => x.id === 'title:word2');
+      assert(w1 && w2, 'title words missing');
+      await page.screenshot({ path: path.join(SHOTS, `gi-title-${S.name}.png`) });
       return `layout ${L.name}, UI ${L.uiW}x${L.uiH} k ${L.k}; ${buttons.length} buttons, smallest ${Math.min(...buttons.map((b) => Math.min(b.css.w, b.css.h))).toFixed(1)} css px`;
     });
 
-    await check(`${S.name}: a menu button opens its scene by ${S.touch ? 'tap' : 'mouse'}, BACK returns`, async () => {
+    const screen = () => page.evaluate(() => window.__hc.flow().screen);
+    await check(`${S.name}: PLAY opens the side screen by ${S.touch ? 'tap' : 'mouse'}, BACK returns`, async () => {
       const press = async (id) => {
         const b = await page.evaluate((i) => window.__hc.ui().find((x) => x.id === i), id);
         assert(b, 'no widget ' + id);
@@ -91,33 +94,33 @@ async function main() {
         // One frame reads the press and changes the screen, the next draws the new screen.
         await page.evaluate(() => { window.__hc.step(1); window.__hc.step(1); });
       };
-      await press('menu:1'); // CLASH AT NIGHT
-      let st = await page.evaluate(() => window.__hc.state());
-      assert(st.screen === 'scene' && st.scene === 'clash-night', `after the press: ${st.screen} ${st.scene}`);
-      const back = await page.evaluate(() => window.__hc.ui().find((x) => x.id === 'back'));
-      assert(back && Math.min(back.css.w, back.css.h) >= 44, 'BACK button ' + JSON.stringify(back && back.css));
-      await page.screenshot({ path: path.join(SHOTS, `ei-clash-night-${S.name}.png`) });
-      await press('back');
-      st = await page.evaluate(() => window.__hc.state());
-      assert(st.screen === 'title', 'after BACK: ' + st.screen);
-      return 'title -> clash-night -> title';
+      await press('title:menu:0'); // PLAY
+      let s = await screen();
+      assert(s === 'side', 'after PLAY: ' + s);
+      const back = await page.evaluate(() => window.__hc.ui().find((x) => x.id === 'side:back'));
+      assert(back && Math.min(back.css.w, back.css.h) >= (S.touch ? 44 : 24), 'BACK button ' + JSON.stringify(back && back.css));
+      await page.screenshot({ path: path.join(SHOTS, `gi-side-${S.name}.png`) });
+      await press('side:back');
+      s = await screen();
+      assert(s === 'title', 'after BACK: ' + s);
+      return 'title -> side -> title';
     });
 
     if (!S.touch) {
-      await check(`${S.name}: keyboard only: arrows and Enter open a scene, Escape returns`, async () => {
+      await check(`${S.name}: keyboard only: arrows move the menu, Enter opens, Escape returns`, async () => {
         await page.click('#game', { position: { x: 5, y: S.height - 5 } }).catch(() => {});
         await page.evaluate(() => window.__hc.step(1));
+        assert((await screen()) === 'title', 'not on the title: ' + (await screen()));
+        // down twice to SETTINGS, then Enter
         for (const k of ['ArrowDown', 'ArrowDown']) { await page.keyboard.press(k); await page.evaluate(() => window.__hc.step(1)); }
-        const focus = await page.evaluate(() => window.__hc.ui().length && document.activeElement && document.activeElement.id);
         await page.keyboard.press('Enter');
         await page.evaluate(() => { window.__hc.step(1); window.__hc.step(1); });
-        let st = await page.evaluate(() => window.__hc.state());
-        assert(st.screen === 'scene', `after Enter: ${st.screen} (focus element ${focus})`);
-        const opened = st.scene;
+        const opened = await screen();
+        assert(opened === 'settings', 'after Down, Down, Enter: ' + opened);
         await page.keyboard.press('Escape');
         await page.evaluate(() => { window.__hc.step(1); window.__hc.step(1); });
-        st = await page.evaluate(() => window.__hc.state());
-        assert(st.screen === 'title', 'after Escape: ' + st.screen);
+        const s = await screen();
+        assert(s === 'title', 'after Escape: ' + s);
         return `opened ${opened}, back to title`;
       });
     }

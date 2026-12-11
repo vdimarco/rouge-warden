@@ -5,15 +5,23 @@ export const SETTINGS_STORAGE = 'hollow-crown:settings';
 export const SETTINGS_DEFAULTS = Object.freeze({
   master: 0.8, music: 0.7, effects: 0.8,
   edgePan: true, quickCast: true, damageNumbers: true,
-  graphics: 'medium', shadows: true, reducedMotion: false,
+  graphics: 'medium', pixelSize: 'medium', lights: 256, shadows: true, reducedMotion: false,
+});
+// Choice settings and their options (BIBLE 16: graphics level, pixel scale, lights cap). pixelSize is
+// the engine renderer's setPixelSize name; lights is a cap on lights a frame (GI applies the smaller of
+// this and the quality preset).
+export const SETTINGS_CHOICES = Object.freeze({
+  graphics: ['low', 'medium', 'high'],
+  pixelSize: ['small', 'medium', 'large'],
+  lights: [64, 128, 256],
 });
 
 const valid = (key, v) => {
   const d = SETTINGS_DEFAULTS[key];
   if (d === undefined) return false;
+  if (SETTINGS_CHOICES[key]) return SETTINGS_CHOICES[key].includes(v);
   if (typeof d === 'number') return typeof v === 'number' && v >= 0 && v <= 1;
-  if (typeof d === 'boolean') return typeof v === 'boolean';
-  return ['low', 'medium', 'high'].includes(v);
+  return typeof d === 'boolean' && typeof v === 'boolean';
 };
 
 // storage: anything with getItem / setItem (localStorage by default; null keeps settings in memory).

@@ -161,11 +161,32 @@ async function walk(page, method) {
   await d.lowerMaster();
   const after = (await d.st()).settings.master;
   assert(after < before, `master volume did not change (${before} -> ${after})`);
+  // Pixel size and the lights cap (BIBLE 16; CR-game R1 10): one step each.
+  const s0 = (await d.st()).settings;
+  await d.press('settings:pixelSize'); await d.press('settings:lights');
+  const s1 = (await d.st()).settings;
+  assert(s1.pixelSize !== s0.pixelSize && s1.lights !== s0.lights, `pixel size ${s0.pixelSize} -> ${s1.pixelSize}, lights ${s0.lights} -> ${s1.lights}`);
+  // Keys page (E9 remap API): with a keyboard, bind ability Q to Z.
+  await d.press('settings:keys'); await at('settings', 'settings > keys');
+  assert((await d.st()).params && (await d.st()).params.page === 'keys', 'keys page not open');
+  let keyNote = 'keys page opened';
+  if (method === 'keyboard' || method === 'mouse') {
+    await d.press('keys:Q');
+    await page.keyboard.press('KeyZ'); await d.step(2);
+    const map = await page.evaluate(() => JSON.parse(localStorage.getItem('hollow-crown:keys') || 'null'));
+    assert(map && map.keys && map.keys.Q && map.keys.Q[0] === 'KeyZ', 'Q not bound to KeyZ: ' + JSON.stringify(map && map.keys && map.keys.Q));
+    keyNote = 'Q bound to KeyZ';
+  }
+  await d.back('keys:back'); await at('settings', 'keys > back to settings');
+  assert(!((await d.st()).params || {}).page, 'still on the keys page');
   await page.reload();
   await page.waitForFunction(() => window.__hc && window.__hc.flowLog);
-  const kept = await page.evaluate(() => window.__hc.settings().master);
+  const keptAll = await page.evaluate(() => ({ s: window.__hc.settings(), keys: JSON.parse(localStorage.getItem('hollow-crown:keys') || 'null') }));
+  const kept = keptAll.s.master;
   assert(kept === after, `after a reload master is ${kept}, want ${after}`);
-  return `visited ${[...visited].join(', ')}; hero ${hero}; master ${before} -> ${after}, kept after reload`;
+  assert(keptAll.s.pixelSize === s1.pixelSize && keptAll.s.lights === s1.lights, `after a reload pixel size ${keptAll.s.pixelSize}, lights ${keptAll.s.lights}`);
+  if (keyNote === 'Q bound to KeyZ') assert(keptAll.keys && keptAll.keys.keys.Q[0] === 'KeyZ', 'key map lost after a reload');
+  return `visited ${[...visited].join(', ')}; hero ${hero}; master ${before} -> ${after}, pixel size ${s1.pixelSize}, lights ${s1.lights}, ${keyNote}; all kept after reload`;
 }
 
 async function titleShot(browser) {

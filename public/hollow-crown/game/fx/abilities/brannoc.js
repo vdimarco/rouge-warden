@@ -5,6 +5,8 @@ import { R } from '../player.js';
 import { flameRing, shotOrb, lavaPool } from '../draw.js';
 
 const KILN = '#ff8a2a';
+const FALL = { r: 3, colors: ['#ffd27a', '#ff8a2a', '#d8602a'], rim: '#7a1f24' };
+const FALL_TRAIL = ['#ffd27a', '#ff8a2a', '#d8602a', '#9c4a2f'];
 
 export const BRANNOC_FX = {
   // Q Shovelful of Coals: coals arc to the point, a stepped telegraph for 0.4 s, then they burst and burn.
@@ -69,8 +71,12 @@ export const BRANNOC_FX = {
       { t: 0.3, dur: 0.3, at: 'point', draw: (pen, x, y, z, u, I) => {
         const k = 1 - u, hx = x + 2.4 * k, hy = y + 0.4 + 4.2 * k;
         I.vx = -0.5; I.vz = 0;
-        pen.line(hx, hy, z, hx + 1.6, hy + 2.8, z, (t) => (t < 0.25 ? '#ffd27a' : t < 0.6 ? '#ff8a2a' : t < 0.85 ? '#c8703f' : '#5a2e22'), true);
-        shotOrb(pen, hx, hy, z, I, { r: 2, colors: ['#fff1c9', '#ffd27a', '#ff8a2a'], rim: '#7a1f24' });
+        // a solid streak of 3 px blocks (1 px lines read dark under the engine's outline)
+        for (let j = 1; j <= 14; j++) {
+          const t = j / 14;
+          pen.px(hx + 1.6 * t, hy + 2.8 * t, z, FALL_TRAIL[Math.min(3, Math.floor(t * 4))], 1, t < 0.6 ? 3 : 2);
+        }
+        shotOrb(pen, hx, hy, z, I, FALL);
       } },
     ],
   },

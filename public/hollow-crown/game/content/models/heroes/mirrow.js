@@ -7,6 +7,8 @@
 // The sheet pools are painted out (`ignore`) beside the feet; crops end at the soles.
 const FUR = '#dfcdb8', WING = '#936d8c', HOOD = '#684c6a', DARK = '#2c223d', TEAL = '#4fe0d0';
 const CLAW = [[-0.022, 0], [0, 0.026], [0.022, 0], [0, -0.026]];
+// eye-spot centres on the wing surface: on the back and on the outer side
+const SPOT_B = [0.2, 0.66, -0.25], SPOT_S = [0.32, 0.6, -0.11];
 const CLAW_PATH = [[0, 0.01, 0], [0.012, -0.06, 0.05], [0.024, -0.14, 0.13], [0.03, -0.2, 0.22]];
 export default {
   id: 'mirrow',
@@ -17,7 +19,7 @@ export default {
     yaw: { threeQuarter: -38, side: 57 }, // fitted on IoU (the sheet's side view is turned toward the viewer)
     ignore: [[50, 453, 70, 40], [169, 453, 73, 40], [293, 453, 62, 40], [411, 453, 88, 40], [536, 453, 78, 40], [664, 453, 60, 40], [775, 453, 77, 40], [899, 453, 78, 40]],
   },
-  kind: 'hero', height: 1.4, displayHeight: 2.3,
+  kind: 'hero', height: 1.4, displayHeight: 1.69,
   pivots: ['root', 'neck'],
   materials: { cloth: 'cloth', fur: 'fur', wing: 'cloth', skin: 'skin', claw: 'stone', glow: 'crystal' },
   palette: ['#0b0e24', '#10131f', '#181327', DARK, '#3c2a5a', '#4a2f53', HOOD, '#6a4a9a', '#8d74b8', WING, '#b896b0',
@@ -49,14 +51,19 @@ export default {
     { name: 'clawL', op: 'sweep', shape: CLAW, path: CLAW_PATH, taper: [1, 0.15], at: [0.13, 0.44, 0.1], bone: 'clawL', mirror: 'clawR:weapon', material: 'claw', color: FUR },
     // folded wings hanging like a cloak, an eye-spot on each
     // a teardrop lathe: narrow under the collar, widest near the hem (y 0.33 to 1.1)
-    { name: 'wingL', op: 'lathe', seg: 10, profile: [[0, -0.395], [0.13, -0.363], [0.195, -0.237], [0.195, -0.079], [0.143, 0.126], [0.078, 0.3], [0, 0.395]], scale: [1.15, 1.1, 0.688], at: [0.14, 0.635, -0.12], rot: [30, 7.5, 4], bone: 'wingL', mirror: 'wingR:wingR', material: 'wing', color: WING },
-    { name: 'spotL', op: 'torus', R: 0.06, r: 0.024, seg: 10, seg2: 4, at: [0.2, 0.671, -0.26], rot: [120, 7.5, 0], bone: 'wingL', mirror: 'spotR:wingR', material: 'glow', color: TEAL, emissive: 1 },
-    { name: 'spotCoreL', op: 'sphere', r: 0.04, level: 1, scale: [1, 1, 0.4], at: [0.2, 0.671, -0.255], rot: [30, 7.5, 0], bone: 'wingL', mirror: 'spotCoreR:wingR', material: 'wing', color: '#4a2f53' },
+    { name: 'wingL', op: 'lathe', seg: 10, profile: [[0, -0.395], [0.13, -0.363], [0.195, -0.237], [0.195, -0.079], [0.143, 0.126], [0.078, 0.3], [0, 0.395]], scale: [1.15, 1.1, 0.688], at: [0.14, 0.635, -0.12], rot: [22, 7.5, -2], bone: 'wingL', mirror: 'wingR:wingR', material: 'wing', color: WING },
+    // eye-spots: teal rings of about 3 px at game size, one on the back of each wing and one on its outer
+    // side, so a spot shows from the back, the side and the three-quarter views (R1: the one ring sat flat
+    // on the back and was hidden at 3/4)
+    { name: 'spotL', op: 'torus', R: 0.075, r: 0.028, seg: 10, seg2: 4, at: SPOT_B, rot: [112, 7.5, -2], bone: 'wingL', mirror: 'spotR:wingR', material: 'glow', color: TEAL, emissive: 1 },
+    { name: 'spotCoreL', op: 'sphere', r: 0.05, level: 1, scale: [1, 1, 0.4], at: [SPOT_B[0], SPOT_B[1], SPOT_B[2] + 0.005], rot: [22, 7.5, -2], bone: 'wingL', mirror: 'spotCoreR:wingR', material: 'wing', color: '#4a2f53' },
+    { name: 'sideSpotL', op: 'torus', R: 0.07, r: 0.026, seg: 10, seg2: 4, at: SPOT_S, rot: [0, 0, 90], bone: 'wingL', mirror: 'sideSpotR:wingR', material: 'glow', color: TEAL, emissive: 1 },
+    { name: 'sideCoreL', op: 'sphere', r: 0.045, level: 1, scale: [0.4, 1, 1], at: [SPOT_S[0] - 0.005, SPOT_S[1], SPOT_S[2]], bone: 'wingL', mirror: 'sideCoreR:wingR', material: 'wing', color: '#4a2f53' },
   ],
   sockets: {
     eyeSpots: { bone: 'chest', at: [0, 0.65, -0.28] },
-    spotL: { bone: 'wingL', at: [0.2, 0.671, -0.27] },
-    spotR: { bone: 'wingR', at: [-0.2, 0.671, -0.27] },
+    spotL: { bone: 'wingL', at: SPOT_B },
+    spotR: { bone: 'wingR', at: [-SPOT_B[0], SPOT_B[1], SPOT_B[2]] },
     clawTipL: { bone: 'clawL', at: [0.16, 0.24, 0.32] },
     clawTipR: { bone: 'weapon', at: [-0.16, 0.24, 0.32] },
   },

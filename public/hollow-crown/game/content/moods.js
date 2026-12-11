@@ -21,14 +21,28 @@ export const MOODS = {
   'wellstone-ford': { dawn: { haze: '#e8c0a0' } },
 };
 
+// R1 fix (CR-style 6), for every place, before the place's own tweaks: dawn brighter and warmer
+// (mood-1-dawn: mean L 0.42, warm 12%), night ambient and key at about 60% of dusk (mood-4-night L
+// is 0.62 of dusk), dusk violet sky and ground bounce (mood-3-dusk: violet 54%).
+export const ALL = {
+  dawn: { keyScale: 1.35, sky: '#a89ac8', ground: '#7a5a52' },
+  dusk: { sky: '#7a58b0', ground: '#4a2e52' },
+  night: { keyScale: 0.45, sky: '#0b1028', ground: '#080a12' },
+};
+
 const KEYS = ['sky', 'ground', 'shadowTint', 'haze'];
 const CACHE = new Map();
 const rgb = (c) => { let v = CACHE.get(c); if (!v) { v = hex(c); CACHE.set(c, v); } return v; };
 
 export function placeMood(state, placeId, out = {}) {
   Object.assign(out, state);
+  blend(out, ALL, out);
   const t = MOODS[placeId];
   if (!t) return out;
+  return blend(out, t, out);
+}
+// Blend a tweak table t ({ dawn, day, dusk, night } of partial moods) into state by its mood weights.
+function blend(state, t, out) {
   const w = state.weights || { [state.name]: 1 };
   for (const k of KEYS) {
     const base = state[k];

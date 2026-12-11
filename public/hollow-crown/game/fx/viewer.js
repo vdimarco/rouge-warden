@@ -1,9 +1,11 @@
 // Effect viewer, package G6: boots the game page on a testbed scene and wires createFx into the frame,
 // the way GI wires it into the match. `?test` (used by qa/hollow-crown/fx.e2e.mjs) steps by ticks;
 // without it the loop runs and the list plays the chosen effect again every few seconds.
-// window.__fx = { app, fx, ready, play(id, at), step(n), center(), project(x, y, z), clearUnits(), stats() }.
+// window.__fx = { app, fx, ready, play(id, at), step(n), center(), project(x, y, z), clearUnits(), stage(),
+//   stats() }.
 import { boot } from '../main.js';
 import { createFx, FX } from './index.js';
+import { ground } from '../view/standins.js';
 
 const params = new URLSearchParams(location.search);
 const test = params.has('test');
@@ -74,6 +76,18 @@ window.__fx = {
   step(n = 1) { return window.__hc.step(n); },
   project: (x, y, z) => window.__hc.project(x, y, z),
   clearUnits() { world.clear(); },
+  // A plain dark ground patch at the B-05 zoom (the clash-night camera, palette and night mood) with
+  // nothing else on it: no lane paving, props, scene bolts or units, so a strip shows only the effect
+  // (CR-style R1 finding 18).
+  stage() {
+    app.loadScene('clash-night');
+    world.clear();
+    const [cx, cz] = center();
+    view.load({ statics: [{ mesh: 'fx-stage-ground', make: () => ground({ size: 40, div: 20, center: [cx, cz], colors: { grass: '#20342a' } }), opts: { id: 1 } }],
+      waters: [], lights: [], emitters: [], vision: [], numbers: [] });
+    fx.clear();
+    fx.weather('clear');
+  },
   weather(id) { fx.weather(id); },
   stats() { return { ...fx.stats(), view: view.particles.count, sinkLights: sink.lights.length, lightSteps: sink.lights.map((l) => l.steps), renderer: app.stats() }; },
 };

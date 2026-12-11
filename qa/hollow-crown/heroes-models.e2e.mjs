@@ -15,11 +15,12 @@
 //      hand-traced polygons instead of the background key.
 //      A recipe with `ref.clip` is measured in that clip's first pose (the sheet stance of heroes-1;
 //      their rest pose is the straight bind pose). Recipes with `ref.locked: false` report only.
-//   5. Game camera (50 deg, 14 px a tile, display height from scale.js): 20 to 24 px tall in the
-//      idle pose, and the signature color (the largest non-outline palette cluster, OKLab mean; ARCHITECTURE
+//   5. Game camera (50 deg, 14 px a tile, display height from scale.js): the tallest frames of check 3b
+//      rendered match their projection within 1.5 px (the idle pose facing the camera is reported), and
+//      the signature color (the largest non-outline palette cluster, OKLab mean; ARCHITECTURE
 //      4.5) within 0.08 of the sheet's over all its views. The outline ring is eroded before counting.
 //      Without a locked sheet the target is the recipe's `signature`, the BIBLE main color.
-// Env: ONLY=brannoc,wren runs some heroes; NOGAP=1 skips check 3; OUT=<dir> for the PNGs (default log/shots/g2a); NOBROWSER=1.
+// Env: ONLY=brannoc,wren runs some heroes; NOGAP=1 skips check 3; NOHEIGHT=1 skips check 3b; OUT=<dir> for the PNGs (default log/shots/g2a); NOBROWSER=1.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -62,9 +63,11 @@ for (const id of ids) {
   const loose = def.rig.joints.map((j) => j.name).filter((n) => !used.has(n) && !pivots.has(n));
   const fake = [...pivots].filter((n) => used.has(n) || !def.rig.joints.some((j) => j.name === n));
   check(!loose.length && !fake.length, `${id}: every joint has parts or is a pure pivot (pivots: ${[...pivots].join(' ') || 'none'}${loose.length ? '; no parts: ' + loose.join(' ') : ''}${fake.length ? '; wrong pivots: ' + fake.join(' ') : ''})`);
-  const hl = HEROES[id].light, ls = r.lights || [];
+  // lights with `extra: true` are props (Sela's lantern), not the BIBLE light; they are stepped too
+  const hl = HEROES[id].light, all = r.lights || [], ls = all.filter((l) => !l.extra), ex = all.filter((l) => l.extra);
   const lit = ls.length && ls.every((l) => l.color.toLowerCase() === hl.color.toLowerCase() && l.radius === hl.radius && l.steps >= 3 && l.steps <= 4 && r.sockets[l.socket]);
-  check(lit && ls.length === (hl.count || 1), `${id}: personal light ${hl.color} radius ${hl.radius} x${hl.count || 1}, stepped (${ls.map((l) => `${l.color} r${l.radius} ${l.steps} steps on ${l.socket}`).join(', ')})`);
+  const exOk = ex.every((l) => l.steps >= 3 && l.steps <= 4 && r.sockets[l.socket]);
+  check(lit && exOk && ls.length === (hl.count || 1), `${id}: personal light ${hl.color} radius ${hl.radius} x${hl.count || 1}, stepped (${all.map((l) => `${l.extra ? 'extra ' : ''}${l.color} r${l.radius} ${l.steps} steps on ${l.socket}`).join(', ')})`);
   check(DISPLAY_HEIGHT[id] === r.displayHeight && displayHeight(id) === r.displayHeight, `${id}: scale.js display height ${DISPLAY_HEIGHT[id]} = recipe ${r.displayHeight}`);
   check(r.kind === 'hero', `${id}: kind hero`);
 }
@@ -209,10 +212,80 @@ for (const id of process.env.NOGAP ? [] : ids) {
   if (worst.gap > GAP_PX || process.env.VERBOSE) note(perClip.join(' | '));
 }
 
+// ---------- 3b: game-camera height in every clip, hands on the weapon ----------
+// Height (critic R1 CR-style 10, CR-code 4): the skinned mesh of every pose step of every clip is
+// projected with the game camera (orthographic, pitch 50, 14 px a tile, display height from scale.js) at
+// 16 facings, weapon included. The gameplay clips (idle, run, attackA, attackB) must keep a median of 20
+// to 24 px and 90% of their frames at 25 px or less (TALL_P90: the camera adds a weapon's depth to the
+// height, so no scale keeps every facing of a swing inside 24 px without pushing the median under 20); the tallest frame of each clip is reported, and
+// the browser part renders those frames to check this projection (OFF = browser minus projection).
+// Grip (critic R1 CR-motion 8): for each hand named in the rig's grips, the gap between the hand parts and
+// the weapon parts over every pose step of every clip but death and victory. The main hand (handR) must
+// stay within 1 px; the off hand is reported (it is held by the pose table's IK keys, not the model).
+const GAME_CLIPS = ['idle', 'run', 'attackA', 'attackB'], YAWS = Array.from({ length: 16 }, (_, i) => i * 22.5);
+const P50 = (50 * Math.PI) / 180, OFF = 0.7, TALL_P90 = 25, TALL = {}, HSTAT = {};
+const pct = (a, q) => { const v = [...a].sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(q * (v.length - 1)))]; };
+for (const id of process.env.NOHEIGHT ? [] : ids) {
+  const r = RECIPES[id], def = defOf(r);
+  if (!def) continue;
+  const built = buildRecipe(r, { rig: def }), m = built.mesh, Pp = m.positions, At = m.attrs, nv = Pp.length / 3;
+  const pxPerUnit = PX_PER_TILE * DISPLAY_HEIGHT[id] / built.height, cp = Math.cos(P50), sp = Math.sin(P50);
+  const X = new Float64Array(nv), Y = new Float64Array(nv), Z = new Float64Array(nv);
+  const sam = boneSamples(built, 0.5 / pxPerUnit), wIdx = def.index.weapon;
+  const hands = Object.keys((def.rig && def.rig.grips) || {}).filter((h) => def.index[h] != null && sam.has(def.index[h]));
+  const grip = Object.fromEntries(hands.map((h) => [h, { worst: 0, at: '', over: 0, steps: 0 }]));
+  const game = [], rows = [];
+  TALL[id] = [];
+  for (const [name, clip] of Object.entries(def.clips)) {
+    if (clip.additive) continue;
+    // a fresh rig per clip: no grip weights or springs left from the clip before (as the game starts a clip)
+    const rig = createRig(def), anim = createAnimator(rig, def.clips, { feet: false });
+    anim.play(name, { fade: 0, loop: false });
+    const hz = def.poseHz || 12, n = Math.max(1, Math.ceil(clip.length * hz));
+    let top = { h: 0 };
+    for (let f = 0; f <= n; f++) {
+      anim.update(f === 0 ? 0 : 1 / hz, { place: { x: 0, z: 0, yaw: 0, scale: 1 }, plant: false });
+      const S = rig.solve();
+      for (let v = 0; v < nv; v++) {
+        const b = At[v * 4 + 1] * 12, b2 = At[v * 4 + 2] * 12, w = At[v * 4 + 3] / 255, x = Pp[v * 3], y = Pp[v * 3 + 1], z = Pp[v * 3 + 2];
+        const t = (o, k) => S[o + k * 4] * x + S[o + k * 4 + 1] * y + S[o + k * 4 + 2] * z + S[o + k * 4 + 3];
+        X[v] = t(b, 0) * (1 - w) + t(b2, 0) * w; Y[v] = t(b, 1) * (1 - w) + t(b2, 1) * w; Z[v] = t(b, 2) * (1 - w) + t(b2, 2) * w;
+      }
+      for (const yaw of YAWS) {
+        const c = Math.cos((yaw * Math.PI) / 180), s = Math.sin((yaw * Math.PI) / 180);
+        let lo = Infinity, hi = -Infinity;
+        for (let v = 0; v < nv; v++) { const sy = Y[v] * cp - (-s * X[v] + c * Z[v]) * sp; if (sy < lo) lo = sy; if (sy > hi) hi = sy; }
+        const h = (hi - lo) * pxPerUnit + OFF;
+        if (GAME_CLIPS.includes(name)) game.push(h);
+        if (h > top.h) top = { h, step: f, yaw };
+      }
+      if (name !== 'death' && name !== 'victory' && wIdx != null && sam.has(wIdx) && !freed(clip, f / hz, 'weapon', def)) {
+        for (const hnd of hands) {
+          const g = gapOf(S, sam, def.index[hnd], wIdx, (4 * GAP_PX) / pxPerUnit), px = g === Infinity ? 4 * GAP_PX + 1 : g * pxPerUnit, e = grip[hnd];
+          e.steps++; if (px > GAP_PX) e.over++;
+          if (px > e.worst) { e.worst = px; e.at = `${name}@${(f / hz).toFixed(2)}`; }
+        }
+      }
+    }
+    rows.push(`${name} ${top.h.toFixed(1)}`);
+    if (GAME_CLIPS.includes(name)) TALL[id].push({ clip: name, step: top.step, yaw: top.yaw, h: top.h });
+  }
+  const p90 = pct(game, 0.9), med = pct(game, 0.5);
+  check(p90 <= TALL_P90 + 0.5 && med >= HEIGHT_BAND[0] && med <= HEIGHT_BAND[1],
+    `${id}: game height over 16 facings and every step of ${GAME_CLIPS.join(', ')}: median ${med.toFixed(1)}, 90% ${p90.toFixed(1)} px (target median ${HEIGHT_BAND.join(' to ')}, 90% <= ${TALL_P90}), lowest ${Math.min(...game).toFixed(1)}, tallest ${Math.max(...game).toFixed(1)}`);
+  note(`tallest frame per clip (px): ${rows.join(' | ')}`);
+  HSTAT[id] = { median: +med.toFixed(1), p90: +p90.toFixed(1), lowest: +Math.min(...game).toFixed(1), tallest: +Math.max(...game).toFixed(1), perClip: rows, grips: grip };
+  for (const hnd of hands) {
+    const e = grip[hnd], main = hnd === 'handR';
+    const msg = `${id}: ${hnd} on the weapon: largest gap ${e.worst.toFixed(2)} px at ${e.at || '-'}, over ${GAP_PX} px on ${e.over}/${e.steps} steps${main ? '' : ' [off hand: reported, held by the pose table]'}`;
+    if (main) check(e.worst <= GAP_PX, msg); else note(msg);
+  }
+}
+
 // ---------- 4, 5: browser compare ----------
 // Runs in the page: builds the recipe, poses it (ref.clip), renders each reference view and the game
 // camera with tools/model.js, and measures them.
-async function pageMeasure({ url, clip, gameClip }) {
+async function pageMeasure({ url, clip, gameClip, frames = [] }) {
   const M = await import('/hollow-crown/tools/model.js');
   const { buildRecipe } = await import('/hollow-crown/engine/mesh/index.js');
   const A = await import('/hollow-crown/engine/anim/index.js');
@@ -222,11 +295,12 @@ async function pageMeasure({ url, clip, gameClip }) {
   const [set, unit] = recipe.rig.split('#');
   const def = A.loadPoseTables(await (await fetch(`/hollow-crown/game/content/anim/${set}.json`)).json()).units[unit];
   const built = buildRecipe(recipe, { rig: def });
-  function posed(name) {
+  function posed(name, step = 0) {
     if (!name) return built;
     const rig = A.createRig(def), anim = A.createAnimator(rig, def.clips, { feet: false });
-    anim.play(name, { fade: 0 });
+    anim.play(name, { fade: 0, loop: false });
     anim.update(0, { place: { x: 0, z: 0, yaw: 0, scale: 1 }, plant: false });
+    for (let f = 0; f < step; f++) anim.update(1 / (def.poseHz || 12), { place: { x: 0, z: 0, yaw: 0, scale: 1 }, plant: false });
     const S = rig.solve(), m = built.mesh, P = m.positions, N = m.normals, At = m.attrs;
     const pos = new Float32Array(P.length), nrm = new Float32Array(N.length);
     const tf = (o, x, y, z, w) => [S[o] * x + S[o + 1] * y + S[o + 2] * z + S[o + 3] * w, S[o + 4] * x + S[o + 5] * y + S[o + 6] * z + S[o + 7] * w, S[o + 8] * x + S[o + 9] * y + S[o + 10] * z + S[o + 11] * w];
@@ -268,12 +342,17 @@ async function pageMeasure({ url, clip, gameClip }) {
   };
   const mesh = posed(clip), pal = recipe.palette, homes = M.partHomes(recipe, mesh), px = recipe.ref.px || 3;
   const views = {}, refPool = [], maskPool = [];
+  let idleMesh = null;
   for (const view of M.VIEWS) {
     const rect = recipe.ref.views[view];
     if (!rect || !img) continue;
     const yaw = (recipe.ref.yaw && recipe.ref.yaw[view]) ?? M.DEFAULT_YAW[view], pitch = recipe.ref.pitch ?? 10;
     const r = prev.render(mesh, { yaw, pitch, height: Math.round(rect[3] / px), mood: M.moodState('studio'), lights: true, hidden: new Set(recipe.ref.hide || []) });
     const ours = M.composite(r, { bg, palette: pal, homes });
+    // parts hidden for the compare (a weapon the sheet holds another way) still show in the saved picture,
+    // held as in the idle clip
+    const full = recipe.ref.hide && recipe.ref.hide.length
+      ? M.composite(prev.render(idleMesh || (idleMesh = posed(clip || 'idle')), { yaw, pitch, height: Math.round(rect[3] / px), mood: M.moodState('studio'), lights: true }), { bg, palette: pal, homes }) : null;
     const c = document.createElement('canvas'); c.width = rect[2]; c.height = rect[3];
     const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(img, rect[0], rect[1], rect[2], rect[3], 0, 0, rect[2], rect[3]);
@@ -300,7 +379,7 @@ async function pageMeasure({ url, clip, gameClip }) {
     const diff = new Uint8ClampedArray(io.W * io.H * 4);
     for (let i = 0; i < io.W * io.H; i++) diff.set(io.a[i] && io.b[i] ? [95, 216, 95, 255] : io.a[i] ? [255, 75, 75, 255] : io.b[i] ? [74, 138, 255, 255] : [20, 16, 24, 255], i * 4);
     views[view] = { iou: io.iou, fit, sig, sigKey: sa.key, refKey: sb.key, outline: M.outlineShare(ours.rgba, ourMask, ours.w, ours.h, bg),
-      png: toPng([ours, ref, { w: io.W, h: io.H, rgba: diff }]) };
+      png: toPng([...(full ? [full] : []), ours, ref, { w: io.W, h: io.H, rgba: diff }]) };
   }
   // game camera: yaw 0, pitch 50, 14 px a tile, display height from scale.js
   const gm = posed(gameClip);
@@ -318,7 +397,17 @@ async function pageMeasure({ url, clip, gameClip }) {
   let gb = M.signatureColor(poolRgba, poolMask, pal);
   if (recipe.ref.locked === false && recipe.signature) gb = { lab: toOklab(hex(recipe.signature)), key: recipe.signature + ' (BIBLE)' };
   const gameSig = { sig: Math.hypot(ga.lab[0] - gb.lab[0], ga.lab[1] - gb.lab[1], ga.lab[2] - gb.lab[2]), key: ga.key, refKey: gb.key };
-  return { views, gameSig, height: bottom - top + 1, width: right - left + 1, game: toPng([gi], gi.h * 6), tris: built.mesh.indices.length / 3 };
+  // the tallest frames found by the projection (check 3b), rendered with the game camera at their facing
+  const tall = [], tallImgs = [];
+  for (const fr of frames) {
+    const rr = prev.render(posed(fr.clip, fr.step), { yaw: fr.yaw, pitch: 50, scale, pxPerUnit: 14, margin: 2, mood: M.moodState('dusk'), lights: true, lightScale: 1 });
+    const ci = M.composite(rr, { bg: [36, 28, 52], palette: pal, homes });
+    let t0 = ci.h, t1 = -1;
+    for (let y = 0; y < ci.h; y++) for (let x = 0; x < ci.w; x++) if (ci.cover[y * ci.w + x]) { t0 = Math.min(t0, y); t1 = Math.max(t1, y); }
+    tall.push({ ...fr, browser: t1 - t0 + 1 });
+    tallImgs.push(ci);
+  }
+  return { views, gameSig, height: bottom - top + 1, width: right - left + 1, game: toPng([gi, ...tallImgs], 240), tall, tris: built.mesh.indices.length / 3 };
 }
 
 if (!process.env.NOBROWSER) {
@@ -335,11 +424,12 @@ if (!process.env.NOBROWSER) {
     await page.goto(`${url}/hollow-crown/tools/index.html`);
     for (const id of ids) {
       const rc = RECIPES[id];
-      const res = await page.evaluate(pageMeasure, { url: `/hollow-crown/game/content/models/heroes/${id}.js`, clip: rc.ref.clip || null, gameClip: 'idle' });
+      const frames = (TALL[id] || []).map((f) => ({ clip: f.clip, step: f.step, yaw: f.yaw, h: f.h }));
+      const res = await page.evaluate(pageMeasure, { url: `/hollow-crown/game/content/models/heroes/${id}.js`, clip: rc.ref.clip || null, gameClip: 'idle', frames });
       const save = (name, d) => fs.writeFileSync(path.join(OUT, name), Buffer.from(d.split(',')[1], 'base64'));
       save(`${id}-game.png`, res.game);
       const locked = rc.ref.locked !== false, pass = rc.ref.iouPass ?? 0.8;
-      rows[id] = { tris: res.tris, height: res.height, width: res.width, locked, views: {} };
+      rows[id] = { tris: res.tris, idleFront: res.height, width: res.width, gameHeight: HSTAT[id], locked, views: {} };
       for (const [view, v] of Object.entries(res.views)) {
         save(`${id}-${view}.png`, v.png);
         rows[id].views[view] = { iou: +v.iou.toFixed(3), fit: +v.fit.toFixed(3), signature: +v.sig.toFixed(3), sigKey: v.sigKey, refKey: v.refKey, outline: +v.outline.toFixed(3) };
@@ -352,7 +442,15 @@ if (!process.env.NOBROWSER) {
       const gs = res.gameSig;
       rows[id].gameSignature = { sig: +gs.sig.toFixed(3), key: gs.key, refKey: gs.refKey };
       check(gs.sig < SIG_PASS, `${id}: game camera signature ${gs.sig.toFixed(3)} (${gs.key} vs sheet ${gs.refKey}, pass < ${SIG_PASS})`);
-      check(res.height >= HEIGHT_BAND[0] && res.height <= HEIGHT_BAND[1], `${id}: game camera idle pose ${res.height} px tall, ${res.width} px wide (target ${HEIGHT_BAND.join(' to ')}), ${res.tris} triangles`);
+      // the idle pose facing the camera is one frame of the height check 3b (reported); a rendered tallest
+      // frame may not be taller than its projection + 1.5 px, so 3b is an upper bound of what the game draws
+      // (thin tips under a pixel, like Wren's prongs, can drop out of the render)
+      note(`${id}: game camera idle pose facing the camera ${res.height} px tall, ${res.width} px wide, ${res.tris} triangles`);
+      rows[id].tall = res.tall;
+      if (res.tall.length) {
+        const off = Math.max(...res.tall.map((t) => t.browser - t.h));
+        check(off <= 1.5, `${id}: tallest frames rendered: ${res.tall.map((t) => `${t.clip} step ${t.step} facing ${t.yaw} ${t.browser} px (projected ${t.h.toFixed(1)})`).join(', ')}`);
+      }
     }
     check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
   } finally {

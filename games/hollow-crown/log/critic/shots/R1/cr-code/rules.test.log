@@ -1,0 +1,19 @@
+ok   waves: first at 0:15 with 3 melee + 1 ranged per lane, then every 25 s
+ok   waves at 3:00, 6:00 and 10:00: siege every 3rd wave from 3:00, 4th melee from 6:00, 2nd ranged from 10:00
+ok   scaling: +5% creep HP and damage every 2:00, capped at 7 stacks
+ok   tower order: Watch, Keep, Gate per lane, then Spires (any Gate), then the Crownstone (both Spires)
+ok   backdoor guard: -70% damage and +30 HP/s while no enemy creep is within 10 tiles; Watches have none
+ok   tower ramp: shots on the same hero +20% per hit in a row, up to +60%; a new target resets it
+ok   Hold Fast: own buildings invulnerable 5 s, team cooldown 180 s
+ok   camps: first at 0:45 (2 small, 1 medium, 1 large per side), respawn 60 s after clear when the area is empty
+ok   camps: pulled more than 8 tiles from home they walk back and heal fully
+ok   Mirefin: spawns at 3:00, Swiftwater 60 s (+15% speed, +2 vision) for the killing team, back 3:00 after death
+ok   Cindermaw: spawns at 6:00 (4500 HP, armor 12, 25% resist); Regent's Ember for the team, Second Wick for the killer; +10% HP per respawn
+ok   gold and XP: start 450, +1.5/s from 0:15, last hits, denies, hero kills, levels
+ok   respawn: 4 + 2 x level seconds at the fountain, +5 s from 13:00
+ok   shop: buy within 14 tiles of the own fountain, recipes use parts, stacks of 3, six slots
+ok   sell: 100% within 10 s of buying, 50% after; only near the shop
+ok   finishing rule from 13:00: creeps +50% damage to buildings, Crownstones lose 5 armor per minute
+ok   hard stop at 20:00: more buildings standing wins, then more building HP, then kills
+ok   vision: heroes see 13 by day and 7 by night (Sela 9), blended at dusk and dawn
+18/18 rule checks passed

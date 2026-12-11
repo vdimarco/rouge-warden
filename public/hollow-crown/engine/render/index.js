@@ -123,7 +123,7 @@ export function createRenderer(canvas, opts = {}) {
     return lut.homeCells[(nc[2] * N + nc[1]) * N + nc[0]];
   }
   // engine/light's shadow pass calls this with its light matrix; it draws the current list depth-only.
-  const drawShadow = (lightViewProj) => gb.drawDepth(drawList || EMPTY, lightViewProj, bones.tex.tex, stats);
+  const drawShadow = (lightViewProj) => gb.drawDepth(drawList || EMPTY, lightViewProj, bones.tex.tex, stats, qualityName === 'low');
 
   // A framebuffer over existing textures. colors: texture objects; depth: texture object or null.
   function fbo(colors, depth) {
@@ -414,19 +414,20 @@ export function createRenderer(canvas, opts = {}) {
       timed('effects', effects);
       const glowLevels = debug.glow ? q.glow : 0;
       timed('glow', () => glow.draw(litA.color[1].tex, glowLevels, camInfo.texel, stats));
-      timed('composite', () => {
-        const poolOn = debug.palette && debug.lights && lights.length > 0;
-        if (poolOn) pools.draw(lightsRGB(), lightRamp, stats);
-        comp.draw(pre, finBoth, {
-          lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
-          haloMask: glow.mask.color[0].tex, pool: pools.tex, info: litB.color[1].tex, glowH: glow.half.color[0].tex, glowQ: glow.quarter.color[0].tex, atlas: atlas.atlas.tex, palCol: atlas.colorTex.tex,
-          palLab: atlas.labTex.tex, place: placeTex.tex, pre: pre.color[0].tex, preEdge: pre.color[1].tex, idx: pre.color[2].tex,
-        }, {
-          outlines: debug.outlines, glow: glowLevels, palette: debug.palette, dither: debug.dither,
-          placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,
-        }, stats);
-        if (debug.pass && debug.pass !== 'final') passView(debug.pass);
-      });
+      const poolOn = debug.palette && debug.lights && lights.length > 0;
+      if (poolOn) timed('pools', () => pools.draw(lightsRGB(), lightRamp, stats));
+      const compT = {
+        lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
+        haloMask: glow.mask.color[0].tex, pool: pools.tex, info: litB.color[1].tex, glowH: glow.half.color[0].tex, glowQ: glow.quarter.color[0].tex, atlas: atlas.atlas.tex, palCol: atlas.colorTex.tex,
+        palLab: atlas.labTex.tex, place: placeTex.tex, pre: pre.color[0].tex, preEdge: pre.color[1].tex, idx: pre.color[2].tex,
+      };
+      const compO = {
+        outlines: debug.outlines, glow: glowLevels, palette: debug.palette, dither: debug.dither,
+        placeW: placeMap.w, placeH: placeMap.h, placeCell: placeMap.cell || 1, pool: poolOn && pools.count > 0,
+      };
+      timed('composite', () => comp.draw(pre, null, compT, compO, stats));
+      timed('unitClean', () => comp.clean(finBoth, compT, compO, stats));
+      if (debug.pass && debug.pass !== 'final') passView(debug.pass);
       timed('upscale', () => up.draw(fin.color[0].tex, size.device, size.scale, camInfo.frac, stats));
       if (ui) timed('ui', drawUiNow);
       if (lighting && lighting.stats) stats.lights = lighting.stats().lights;

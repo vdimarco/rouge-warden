@@ -61,3 +61,17 @@ export function vein(name, a, y0, y1, r0, r1) {
   }
   return { name, op: 'sweep', shape: [[-0.04, -0.04], [0.04, -0.04], [0.04, 0.04], [-0.04, 0.04]], path, material: 'crystal', color: '#5ff2e0', emissive: 1 };
 }
+
+// A curling branch of the twisted Veilwood tree (refs/locked/structures/props-trees.webp, right tree):
+// a sweep from `from` through `via` into a flat spiral round centre c (x, y; in the plane z = c[2]).
+// r: the spiral's start radius, a0: its start angle in degrees, dir: 1 = counter-clockwise, -1 = clockwise,
+// turns: how far it winds. The spiral shrinks to (1 - shrink) of r, and the branch tapers to taper[1].
+export function curl(name, from, via, c, r, a0, dir = 1, turns = 1.1, w = 0.09, taper = [1, 0.45], shrink = 0.5) {
+  const path = [from, via];
+  const n = Math.max(5, Math.round(turns * 9));
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, a = deg(a0 + dir * 360 * turns * t), rr = r * (1 - shrink * t);
+    path.push([c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr, c[2]]);
+  }
+  return { name, op: 'sweep', shape: [[-w, -w], [w, -w], [w * 0.7, w], [-w * 0.7, w]], path: path.map((p) => p.map(fx)), taper, material: 'bark', color: '#2a1d1c' };
+}

@@ -3,7 +3,9 @@
 // Ids: '<hero>.q|w|e|r', traits '<hero>.trait', item actives '<item>.use', monsters '<unit>.<move>'.
 // Conventions:
 // - Ability damage is 'arcane' (cut by the 15% base magic resist); attacks are 'steel' (cut by armor).
-// - castPoint and backswing are not in the BIBLE; they are short (0.2 to 0.3 s) so casts feel quick.
+// - castPoint and backswing are not in the BIBLE. castPoint is the clip's castEvent time from the pose tables
+//   (game/content/anim, R1 CR-motion 4), so the sim's cast tick and the body's cast frame agree within a tick.
+//   R abilities with a channel name castR_in, then animLoop and animOut.
 // - The few kits that need code call game hooks ('hook' op); they live in game/rules/hooks.js.
 // - Stun lengths the BIBLE leaves open: Furnace Drop 1.0 s (BIBLE 4 range of 0.8 to 2.0 s).
 
@@ -98,18 +100,18 @@ const dmg = (amount) => ({ op: 'damage', type: 'arcane', amount });
 const HERO_ABILITIES = [
   // ----- Brannoc, the Kilnwarden (BIBLE 4.1)
   { id: 'brannoc.trait', target: 'passive', passive: 'heavy-frame', levels: 1 },
-  A({ id: 'brannoc.q', slot: 'Q', target: 'point', range: 7, cooldown: 9, cost: { mana: 80 }, anim: 'castQ',
+  A({ id: 'brannoc.q', slot: 'Q', target: 'point', range: 7, cooldown: 9, cost: { mana: 80 }, anim: 'castQ', castPoint: 0.417, castEvent: 'cast',
     telegraph: 0.4, radius: 2.5,
     effects: [{ op: 'delay', seconds: 0.4, effects: [{ op: 'area', radius: 2.5, mask: 'enemy', effects: [
       dmg([70, 120, 170]),
       { op: 'status', id: 'brannoc.burn', duration: 3, value: [15, 20, 25] },
       { op: 'status', id: 'slow', duration: 2, value: 20 },
     ] }] }] }),
-  A({ id: 'brannoc.w', slot: 'W', target: 'direction', range: 4, cooldown: 12, cost: { mana: 90 }, anim: 'castW', angle: 90,
+  A({ id: 'brannoc.w', slot: 'W', target: 'direction', range: 4, cooldown: 12, cost: { mana: 90 }, anim: 'castW', castPoint: 0.333, castEvent: 'cast', angle: 90,
     effects: [{ op: 'cone', length: 4, angle: 90, mask: 'enemy', effects: [dmg([50, 90, 130]), { op: 'knock', distance: 2.5, seconds: 0.3 }] }] }),
   { id: 'brannoc.e', slot: 'E', target: 'passive', passive: 'banked-heat', levels: 3, range: 2, radius: 2 },
-  A({ id: 'brannoc.r', slot: 'R', target: 'point', range: 8, cooldown: [80, 70, 60], cost: { mana: [150, 175, 200] }, anim: 'castR', radius: 3.5,
-    effects: [{ op: 'leap', seconds: 0.6, onLand: [
+  A({ id: 'brannoc.r', slot: 'R', target: 'point', range: 8, cooldown: [80, 70, 60], cost: { mana: [150, 175, 200] }, anim: 'castR', castPoint: 0.333, castEvent: 'leapStart', radius: 3.5,
+    effects: [{ op: 'leap', seconds: 0.5, onLand: [ // leapStart 0.333 + 0.5 = land 0.833 in the castR table
       { op: 'area', radius: 3.5, mask: 'enemy', effects: [dmg([150, 250, 350]), { op: 'status', id: 'stun', duration: 1.0 }] },
       { op: 'spawnZone', radius: 3.5, duration: 3, every: 1, mask: 'enemy', effects: [dmg(30)] },
       { op: 'light', radius: 3.5, color: '#ff8a2a', duration: 3 },
@@ -117,37 +119,37 @@ const HERO_ABILITIES = [
 
   // ----- Sela Quickwick, the Lamplighter (BIBLE 4.2)
   { id: 'sela.trait', target: 'passive', passive: 'candlehat', levels: 1 },
-  A({ id: 'sela.q', slot: 'Q', target: 'direction', range: 10, cooldown: 8, cost: { mana: 70 }, anim: 'castQ', width: 0.8,
+  A({ id: 'sela.q', slot: 'Q', target: 'direction', range: 10, cooldown: 8, cost: { mana: 70 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', width: 0.8,
     effects: [{ op: 'projectile', kind: 'free', speed: 18, radius: 0.4, range: 10, pierce: 0, mask: 'enemy', onHit: [
       dmg([80, 130, 180]), { op: 'status', id: 'sela.fuse', value: [80, 130, 180] },
     ] }] }),
-  A({ id: 'sela.w', slot: 'W', target: 'point', range: 12, cooldown: 20, cost: { mana: 60 }, anim: 'castW', radius: 6,
+  A({ id: 'sela.w', slot: 'W', target: 'point', range: 12, cooldown: 20, cost: { mana: 60 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', radius: 6,
     effects: [
       { op: 'spawnZone', radius: 6, duration: 6, every: 0.5, mask: 'enemy', effects: [{ op: 'status', id: 'sela.flared', duration: 0.6, value: [10, 15, 20] }] },
       { op: 'light', radius: 6, color: '#ffd36b', duration: 6 },
       { op: 'reveal', radius: 6, duration: 6, trueSight: true },
     ] }),
-  A({ id: 'sela.e', slot: 'E', target: 'direction', range: 3.5, castPoint: 0.1, backswing: 0.1, cooldown: [11, 9, 7], cost: { mana: 50 }, anim: 'castE',
+  A({ id: 'sela.e', slot: 'E', target: 'direction', range: 3.5, backswing: 0.1, cooldown: [11, 9, 7], cost: { mana: 50 }, anim: 'castE', castPoint: 0.1, castEvent: 'cast',
     effects: [{ op: 'dash', distance: 3.5, seconds: 0.2 }, { op: 'status', id: 'sela.quick-step', to: 'self', duration: 3, value: [40, 70, 100] }] }),
   // Wickstorm: 10 bolts over 2.5 s (a pulse every 7 ticks), fanned evenly across a 60 deg cone.
-  A({ id: 'sela.r', slot: 'R', target: 'direction', range: 8, cooldown: [75, 65, 55], cost: { mana: [120, 150, 180] }, anim: 'castR', angle: 60,
+  A({ id: 'sela.r', slot: 'R', target: 'direction', range: 8, cooldown: [75, 65, 55], cost: { mana: [120, 150, 180] }, anim: 'castR_in', castPoint: 0.333, castEvent: 'cast', animLoop: 'castR_loop', animOut: 'castR_out', angle: 60,
     channel: { seconds: 2.5, every: 0.23, effects: [{ op: 'hook', name: 'wickBolt' }] } }),
 
   // ----- Oriel, the Glasswright (BIBLE 4.3)
   { id: 'oriel.trait', target: 'passive', passive: 'warm-breath', levels: 1 },
   // Lens Beam: the 0.5 s focus is the cast point.
-  A({ id: 'oriel.q', slot: 'Q', target: 'direction', range: 9, castPoint: 0.5, cooldown: 10, cost: { mana: 90 }, anim: 'castQ', width: 1,
+  A({ id: 'oriel.q', slot: 'Q', target: 'direction', range: 9, cooldown: 10, cost: { mana: 90 }, anim: 'castQ', castPoint: 0.5, castEvent: 'cast', width: 1,
     effects: [
       { op: 'line', length: 9, width: 1, mask: 'enemy', effects: [dmg([90, 150, 210])] },
       { op: 'line', length: 9, width: 1, mask: 'ally', effects: [{ op: 'hook', name: 'notCaster', fx: [{ op: 'heal', amount: [60, 100, 140] }] }] },
     ] }),
-  A({ id: 'oriel.w', slot: 'W', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: 14, cost: { mana: 80 }, anim: 'castW',
+  A({ id: 'oriel.w', slot: 'W', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: 14, cost: { mana: 80 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast',
     effects: [{ op: 'shield', id: 'oriel.bulwark', amount: [100, 160, 220], duration: 4 }, { op: 'status', id: 'warm-breath-speed' }] }),
-  A({ id: 'oriel.e', slot: 'E', target: 'point', range: 8, cooldown: 13, cost: { mana: 85 }, anim: 'castE', radius: 1.5,
+  A({ id: 'oriel.e', slot: 'E', target: 'point', range: 8, cooldown: 13, cost: { mana: 85 }, anim: 'castE', castPoint: 0.333, castEvent: 'cast', radius: 1.5,
     effects: [{ op: 'projectile', kind: 'arc', speed: 16, onHit: [{ op: 'area', radius: 1.5, mask: 'enemy', effects: [
       dmg([40, 70, 100]), { op: 'status', id: 'root', duration: [1.0, 1.3, 1.6] },
     ] }] }] }),
-  A({ id: 'oriel.r', slot: 'R', target: 'point', range: 6, cooldown: [90, 80, 70], cost: { mana: [150, 175, 200] }, anim: 'castR', radius: 4,
+  A({ id: 'oriel.r', slot: 'R', target: 'point', range: 6, cooldown: [90, 80, 70], cost: { mana: [150, 175, 200] }, anim: 'castR', castPoint: 0.583, castEvent: 'cast', radius: 4,
     effects: [
       { op: 'spawnZone', radius: 4, duration: [4, 5, 6], every: 1, mask: 'ally', blocksProjectiles: true, effects: [{ op: 'heal', amount: [50, 75, 100] }] },
       { op: 'light', radius: 4, color: '#fff4d6', duration: 4 },
@@ -155,20 +157,20 @@ const HERO_ABILITIES = [
 
   // ----- Mirrow, the Duskmoth (BIBLE 4.4)
   { id: 'mirrow.trait', target: 'passive', passive: 'night-born', levels: 1 },
-  A({ id: 'mirrow.q', slot: 'Q', target: 'none', range: 3, castPoint: 0.15, cooldown: 14, cost: { mana: 75 }, anim: 'castQ', radius: 3,
+  A({ id: 'mirrow.q', slot: 'Q', target: 'none', range: 3, cooldown: 14, cost: { mana: 75 }, anim: 'castQ', castPoint: 0.25, castEvent: 'release', radius: 3,
     effects: [
       { op: 'area', at: 'self', radius: 3, mask: 'enemy', effects: [{ op: 'status', id: 'mirrow.blind', duration: 2 }] },
       { op: 'status', id: 'mirrow.veiled', to: 'self', duration: [1.5, 2, 2.5] },
     ] }),
-  A({ id: 'mirrow.w', slot: 'W', target: 'unit', targetMask: 'enemy', range: 1.8, castPoint: 0.15, cooldown: 6, cost: { mana: 50 }, anim: 'castW',
+  A({ id: 'mirrow.w', slot: 'W', target: 'unit', targetMask: 'enemy', range: 1.8, cooldown: 6, cost: { mana: 50 }, anim: 'castW', castPoint: 0.2, castEvent: 'hit',
     effects: [dmg([50, 85, 120]), { op: 'delay', seconds: 0.25, effects: [
       dmg([50, 85, 120]), { op: 'status', id: 'mirrow.bleed', duration: 4, value: [10, 15, 20] },
     ] }] }),
   // Moth Flit: night gives +2 range and half cooldown (hooks.setNight swaps the cast range and cooldown).
-  A({ id: 'mirrow.e', slot: 'E', target: 'point', range: [6, 7, 8], castPoint: 0.1, backswing: 0.1, cooldown: [12, 10, 8], cost: { mana: 60 }, anim: 'castE',
+  A({ id: 'mirrow.e', slot: 'E', target: 'point', range: [6, 7, 8], backswing: 0.1, cooldown: [12, 10, 8], cost: { mana: 60 }, anim: 'castE', castPoint: 0.25, castEvent: 'release',
     nightRange: [8, 9, 10], nightCooldown: [6, 5, 4],
     effects: [{ op: 'if', test: 'isNight', then: [{ op: 'blink', range: [8, 9, 10] }], else: [{ op: 'blink', range: [6, 7, 8] }] }] }),
-  A({ id: 'mirrow.r', slot: 'R', target: 'unit', targetMask: 'enemy hero', range: 5, cooldown: [70, 60, 50], cost: { mana: [120, 140, 160] }, anim: 'castR',
+  A({ id: 'mirrow.r', slot: 'R', target: 'unit', targetMask: 'enemy hero', range: 5, cooldown: [70, 60, 50], cost: { mana: [120, 140, 160] }, anim: 'castR', castPoint: 0.55, castEvent: 'hit',
     effects: [
       { op: 'blink', range: 6 },
       { op: 'damage', type: 'arcane', amount: [120, 200, 280], bonusMissingHp: 10 },
@@ -177,30 +179,30 @@ const HERO_ABILITIES = [
 
   // ----- Gorrum, the Rootfist (BIBLE 4.5)
   { id: 'gorrum.trait', target: 'passive', passive: 'deep-roots', levels: 1 },
-  A({ id: 'gorrum.q', slot: 'Q', target: 'direction', range: 8, castPoint: 0.3, cooldown: 11, cost: { mana: 80 }, anim: 'castQ', width: 1.2,
+  A({ id: 'gorrum.q', slot: 'Q', target: 'direction', range: 8, cooldown: 11, cost: { mana: 80 }, anim: 'castQ', castPoint: 0.35, castEvent: 'release', width: 1.2,
     effects: [{ op: 'projectile', kind: 'free', speed: 16, radius: 0.6, range: 8, pierce: 0, mask: 'enemy hero', onHit: [
       dmg([60, 100, 140]), { op: 'status', id: 'root', duration: [1.0, 1.3, 1.6] }, { op: 'pull', distance: 2, seconds: 0.25 },
     ] }] }),
-  A({ id: 'gorrum.w', slot: 'W', target: 'none', range: 2.8, cooldown: 7, cost: { mana: 60 }, anim: 'castW', radius: 2.8,
+  A({ id: 'gorrum.w', slot: 'W', target: 'none', range: 2.8, cooldown: 7, cost: { mana: 60 }, anim: 'castW', castPoint: 0.45, castEvent: 'hit', radius: 2.8,
     effects: [{ op: 'area', at: 'self', radius: 2.8, mask: 'enemy', effects: [dmg([70, 120, 170]), { op: 'status', id: 'slow', duration: 1.5, value: 35 }] }] }),
-  { id: 'gorrum.e', slot: 'E', target: 'toggle', toggle: 'gorrum.overgrowth', levels: 3, cooldown: 2, castPoint: 0, anim: 'castE', upkeep: 8 },
-  A({ id: 'gorrum.r', slot: 'R', target: 'none', castPoint: 0.3, cooldown: [85, 75, 65], cost: { mana: [100, 125, 150] }, anim: 'castR',
+  { id: 'gorrum.e', slot: 'E', target: 'toggle', toggle: 'gorrum.overgrowth', levels: 3, cooldown: 2, anim: 'castE', castPoint: 0.333, castEvent: 'release', upkeep: 8 },
+  A({ id: 'gorrum.r', slot: 'R', target: 'none', cooldown: [85, 75, 65], cost: { mana: [100, 125, 150] }, anim: 'castR', castPoint: 0.5, castEvent: 'release',
     effects: [{ op: 'status', id: 'gorrum.elder', to: 'self', duration: [8, 10, 12] }] }),
 
   // ----- Wren, Choir of Shards (BIBLE 4.6)
   { id: 'wren.trait', target: 'passive', passive: 'resonance', levels: 1 },
-  A({ id: 'wren.q', slot: 'Q', target: 'direction', range: 11, cooldown: 7, cost: { mana: 70 }, anim: 'castQ', width: 0.8,
+  A({ id: 'wren.q', slot: 'Q', target: 'direction', range: 11, cooldown: 7, cost: { mana: 70 }, anim: 'castQ', castPoint: 0.3, castEvent: 'release', width: 0.8,
     effects: [{ op: 'projectile', kind: 'free', speed: 18, radius: 0.4, range: 11, pierce: 99, mask: 'enemy', onHit: [
       dmg([80, 130, 180]), { op: 'status', id: 'wren.resonating', duration: 3 },
     ] }] }),
-  A({ id: 'wren.w', slot: 'W', target: 'point', range: 9, cooldown: 11, cost: { mana: 95 }, anim: 'castW', telegraph: 0.6, radius: 2.2,
+  A({ id: 'wren.w', slot: 'W', target: 'point', range: 9, cooldown: 11, cost: { mana: 95 }, anim: 'castW', castPoint: 0.35, castEvent: 'release', telegraph: 0.6, radius: 2.2,
     effects: [{ op: 'delay', seconds: 0.6, effects: [{ op: 'area', radius: 2.2, mask: 'enemy', effects: [
       dmg([90, 150, 210]),
       { op: 'if', test: 'hasStatus', id: 'wren.resonating', then: [{ op: 'status', id: 'stun', duration: 1.0 }, { op: 'dispel', id: 'wren.resonating' }] },
     ] }] }] }),
-  A({ id: 'wren.e', slot: 'E', target: 'none', castPoint: 0.1, cooldown: 16, cost: { mana: 60 }, anim: 'castE', radius: 2,
+  A({ id: 'wren.e', slot: 'E', target: 'none', cooldown: 16, cost: { mana: 60 }, anim: 'castE', castPoint: 0.25, castEvent: 'release', radius: 2,
     effects: [{ op: 'hook', name: 'selfTarget', fx: [{ op: 'shield', id: 'wren.shatterward', amount: [80, 130, 180], duration: 2.5 }] }] }),
-  A({ id: 'wren.r', slot: 'R', target: 'point', range: 10, cooldown: [90, 80, 70], cost: { mana: [160, 190, 220] }, anim: 'castR', radius: 5,
+  A({ id: 'wren.r', slot: 'R', target: 'point', range: 10, cooldown: [90, 80, 70], cost: { mana: [160, 190, 220] }, anim: 'castR_in', castPoint: 0.333, castEvent: 'end', animLoop: 'castR_loop', animOut: 'castR_out', radius: 5,
     channel: { seconds: 2, every: 0.66, effects: [{ op: 'area', radius: 5, mask: 'enemy', effects: [
       dmg([110, 170, 230]),
       { op: 'if', test: 'pulseIs', value: 3, then: [{ op: 'status', id: 'stun', duration: 1.0 }] },
@@ -225,7 +227,7 @@ const MONSTER_ABILITIES = [
   { id: 'cindermaw.maul', target: 'passive', passive: 'cindermaw.maul', levels: 1 },
   { id: 'cindermaw.spit', target: 'point', levels: 1, telegraph: 0.8, radius: 1.8,
     effects: [{ op: 'delay', seconds: 0.8, effects: [
-      { op: 'area', radius: 1.8, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 150 }] },
+      { op: 'area', radius: 1.8, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 100 }] }, // R1 CR-game 2: 150 -> 100
       { op: 'spawnZone', radius: 1.8, duration: 3, every: 1, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 40 }] },
       { op: 'light', radius: 1.8, color: '#ff6a1a', duration: 3 },
     ] }] },

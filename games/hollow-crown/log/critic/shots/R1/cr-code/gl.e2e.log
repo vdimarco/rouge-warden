@@ -1,0 +1,15 @@
+ok   gl index exports the contract names
+     renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+ok   creates a WebGL2 context with caps
+ok   compile error shows the source line
+ok   programs are cached by source and list uniforms
+ok   renders to an MRT target and reads both attachments back
+ok   GPU timer works or is a no-op
+ok   survives WEBGL_lose_context lose and restore with the texture rebuilt
+ok   resize uses device pixels, capped DPR 2
+     [gl] MAX_VERTEX_UNIFORM_VECTORS 4096 (min 256; keep under 128; no bone or light arrays in uniforms)
+     [gl] MAX_FRAGMENT_UNIFORM_VECTORS 4096 (min 224; keep under 64 per shader; lights in data textures)
+     [gl] MAX_UNIFORM_BLOCK_SIZE 65536 (min 16384; one per-frame UBO under 4 KB)
+ok   caps logs every MAX_* value from the rendering research table
+ok   no page errors
+10/10 gl checks passed

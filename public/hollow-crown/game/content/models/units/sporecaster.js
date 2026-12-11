@@ -22,7 +22,7 @@ export default {
     views: { front: [50, 145, 220, 295], threeQuarter: [295, 145, 210, 295], side: [530, 145, 205, 295], back: [755, 145, 215, 295] },
     yaw: { front: 0, threeQuarter: -30, side: -90, back: 180 },
   },
-  kind: 'creep', height: 1, displayHeight: 1.05,
+  kind: 'creep', height: 1, displayHeight: 1.08,
   pivots: ['root', 'neck'],
   materials: { cap: 'foliage', gill: 'cloth', cloak: 'cloth', skin: 'skin', spore: 'lava' },
   // the last four are the lit tones the spore glow gives the cloak, the cap and the face

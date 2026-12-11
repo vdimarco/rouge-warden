@@ -8,6 +8,7 @@
 // proportions.height 1.45 is the head top under the hat; the hat brim sits at 1.5 and the candle flame
 // at 2.0 (sheet: 169 px a tile).
 const CRIMSON = '#8c1a24', CRIMSON_D = '#6e1820', BIBLE_COAT = '#a3242e', CREAM = '#f3dfb0', BRASS = '#b8862f', FLAME = '#ffd36b';
+const IRON = '#2b2b33';
 const BLACK = '#1d1b22', CLOTH = '#2a2a3a', SKIN = '#e8c4a8', HAIR = '#c8c8d0', WOOD = '#5a3a28', TEAL = '#2a5a5a';
 export default {
   id: 'sela',
@@ -17,13 +18,13 @@ export default {
     file: '../heroes-1/sela-sheet.webp', locked: false, bg: '#6c7786', px: 3, pitch: 10, clip: 'idle',
     views: { front: [68, 86, 204, 374], threeQuarter: [309, 86, 173, 374], side: [545, 86, 162, 374], back: [747, 86, 207, 374] },
   },
-  kind: 'hero', height: 1.45, displayHeight: 1.65,
+  kind: 'hero', height: 1.45, displayHeight: 1.53,
   signature: BIBLE_COAT, // BIBLE main color (coat), the game-camera target without a locked sheet
   pivots: ['root'],
   materials: { cloth: 'cloth', skin: 'skin', hair: 'fur', metal: 'metal', wood: 'wood', glass: 'glass', wax: 'clay' },
   palette: ['#0b0e24', '#10131f', CRIMSON, CRIMSON_D, BIBLE_COAT, '#4b0f17', '#ab2d35', CREAM, '#817b6e', '#ffffd5', BRASS, '#624a1d', '#e0a846',
     BLACK, '#0f0f15', '#343238', CLOTH, '#161724', '#434252', SKIN, '#7b6c69', '#ffeccc', HAIR, '#6a6e81', '#f1f1f8',
-    WOOD, '#302019', '#78543f', TEAL, FLAME, '#fff4d6'],
+    WOOD, '#302019', '#78543f', TEAL, FLAME, '#fff4d6', IRON, '#45454f', '#17171d', '#ffe7a0'],
   parts: [
     // legs: dark trousers, black boots
     { name: 'thighL', op: 'capsule', r: 0.055, h: 0.2, seg: 6, at: [0.08, 0.47, 0], bone: 'thighL', mirror: 'thighR:thighR', material: 'cloth', color: CLOTH },
@@ -48,8 +49,11 @@ export default {
     { name: 'brim', op: 'cylinder', r: 0.17, h: 0.03, seg: 12, at: [0, 1.47, 0], bone: 'hat', material: 'cloth', color: BLACK },
     { name: 'crown', op: 'cylinder', r: 0.105, r2: 0.1, h: 0.34, seg: 10, at: [0, 1.65, 0], bone: 'hat', material: 'cloth', color: BLACK },
     { name: 'band', op: 'cylinder', r: 0.108, h: 0.04, seg: 10, at: [0, 1.51, 0], bone: 'hat', material: 'cloth', color: TEAL },
-    { name: 'candle', op: 'cylinder', r: 0.035, h: 0.12, seg: 6, at: [0, 1.88, 0], bone: 'hat', material: 'wax', color: CREAM },
-    { name: 'flame', op: 'cone', r: 0.022, h: 0.06, seg: 5, at: [0, 1.97, 0], bone: 'hat', material: 'glass', color: FLAME, emissive: 1 },
+    // R1 fix (critic R1 CR-style 15): the flame is a lit teardrop of about 1.5 x 2.5 px at game size (it
+    // was under 1 px and did not show)
+    { name: 'candle', op: 'cylinder', r: 0.04, h: 0.1, seg: 6, at: [0, 1.87, 0], bone: 'hat', material: 'wax', color: CREAM },
+    { name: 'flame', op: 'sphere', r: 0.045, level: 1, scale: [1, 1.6, 1], at: [0, 1.98, 0], bone: 'hat', material: 'glass', color: FLAME, emissive: 1 },
+    { name: 'flameCore', op: 'sphere', r: 0.022, level: 0, scale: [1, 1.5, 1], at: [0, 1.965, 0.03], bone: 'hat', material: 'glass', color: '#fff4d6', emissive: 1 },
     // arms: crimson sleeves, dark gloves
     { name: 'upperArmL', op: 'capsule', r: 0.05, h: 0.18, seg: 6, at: [0.18, 0.93, 0], bone: 'upperArmL', mirror: 'upperArmR:upperArmR', material: 'cloth', color: CRIMSON },
     { name: 'foreArmL', op: 'capsule', r: 0.045, h: 0.16, seg: 6, at: [0.18, 0.69, 0], bone: 'foreArmL', mirror: 'foreArmR:foreArmR', material: 'cloth', color: CRIMSON },
@@ -61,15 +65,20 @@ export default {
     { name: 'bolt', op: 'cone', r: 0.02, h: 0.12, seg: 4, at: [0, 0.885, 0.6], rot: [90, 0, 0], bone: 'weapon', material: 'metal', color: BRASS },
     // the lantern swings on its own bone under the stock
     { name: 'chain', op: 'cylinder', r: 0.008, h: 0.15, seg: 4, at: [0, 0.73, 0.3], bone: 'lantern', material: 'metal', color: BRASS },
-    { name: 'lanternCap', op: 'cone', r: 0.07, h: 0.05, seg: 6, at: [0, 0.665, 0.3], bone: 'lantern', material: 'metal', color: BRASS },
-    { name: 'lanternGlass', op: 'roundBox', size: [0.1, 0.12, 0.1], r: 0.02, seg: 1, at: [0, 0.58, 0.3], bone: 'lantern', material: 'glass', color: FLAME, emissive: 0.9 },
-    { name: 'lanternFrame', op: 'cylinder', r: 0.065, h: 0.025, seg: 6, at: [0, 0.515, 0.3], bone: 'lantern', material: 'metal', color: BRASS },
+    // a hard lantern: a lit glass box of about 2 x 3 px in a dark iron cage (four posts), brass cap and foot
+    { name: 'lanternCap', op: 'cone', r: 0.09, h: 0.06, seg: 4, at: [0, 0.69, 0.3], rot: [0, 45, 0], bone: 'lantern', material: 'metal', color: BRASS },
+    { name: 'lanternGlass', op: 'box', size: [0.13, 0.17, 0.13], at: [0, 0.58, 0.3], bone: 'lantern', material: 'glass', color: FLAME, emissive: 1 },
+    { name: 'postA', op: 'box', size: [0.03, 0.19, 0.03], at: [0.07, 0.58, 0.37], bone: 'lantern', mirror: 'postB:lantern', material: 'metal', color: IRON },
+    { name: 'postC', op: 'box', size: [0.03, 0.19, 0.03], at: [0.07, 0.58, 0.23], bone: 'lantern', mirror: 'postD:lantern', material: 'metal', color: IRON },
+    { name: 'lanternFrame', op: 'box', size: [0.17, 0.03, 0.17], at: [0, 0.485, 0.3], bone: 'lantern', material: 'metal', color: BRASS },
   ],
   sockets: {
     candle: { bone: 'hat', at: [0, 1.99, 0] },
     boltTip: { bone: 'weapon', at: [0, 0.885, 0.66] },
     lantern: { bone: 'lantern', at: [0, 0.58, 0.3] },
   },
+  // the candle is the personal light (BIBLE 4.2). The lantern is an emissive prop; a second light here
+  // lit the coat off the palette in the model viewer (fit 88%), so its small pool is a GI request.
   lights: [{ socket: 'candle', color: '#ffd36b', radius: 3, intensity: 0.7, steps: 3 }],
   variants: { team: { emberhold: { ringColor: '#ff8a2a' }, veilwood: { ringColor: '#5ff2e0' } } },
 };

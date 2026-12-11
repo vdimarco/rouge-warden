@@ -2,8 +2,40 @@
 // engine/ui (flat rects, the bitmap fonts, the icon atlas), opaque and in palette colors, so the HUD
 // adds no blended or off-palette pixels (BIBLE 10 and 13; E9 left the cooldown shade's alpha to G5:
 // the shade here is opaque).
+// Per-frame garbage (CR-perf R1 10a, CR-code R1 14): colors are passed as numbers (a string color
+// makes engine/ui build a cache key each call), option objects are reused, and ids are built once.
 import { createUiIcons, ICON, P, drawRingSigil, drawCrescentSigil } from './art.js';
+import { UI_COLORS } from '../../engine/ui/index.js';
 import { up } from './text.js';
+
+// '#rrggbb' or a UI color name -> 0xrrggbbff as a signed 32-bit number, cached. The signed form is a
+// small integer for most colors, which V8 passes without boxing a heap number (engine/ui reads it
+// with >>> so the sign does not matter).
+const numCache = new Map();
+export function cn(c) {
+  if (typeof c === 'number') return c;
+  let v = numCache.get(c);
+  if (v === undefined) { const h = UI_COLORS[c] || c; v = (parseInt(h.slice(1, 7), 16) << 8) | 255; numCache.set(c, v); }
+  return v;
+}
+// Numeric UI colors used every frame.
+export const N = {};
+for (const k of Object.keys(UI_COLORS)) N[k] = cn(k);
+for (const k of Object.keys(P)) if (N[k] === undefined) N[k] = cn(P[k]);
+export const WHITE = -1; // 0xffffffff
+
+// Ids built once: idOf(prefix, key) -> prefix + key.
+const ids = new Map();
+export function idOf(prefix, key) {
+  let m = ids.get(prefix);
+  if (!m) { m = new Map(); ids.set(prefix, m); }
+  let v = m.get(key);
+  if (v === undefined) { v = prefix + key; m.set(key, v); }
+  return v;
+}
+// Short number strings (levels, gold, seconds) cached up to 100000.
+const numStr = [];
+export function nstr(n) { n |= 0; if (n < 0 || n > 99999) return String(n); return numStr[n] || (numStr[n] = String(n)); }
 
 const ART = new WeakMap();
 // Make the icon atlas for a UI and hand it to the batch. Call once after createUI(gl).
@@ -28,50 +60,42 @@ export function fit(ui, s, w, font = 'word') {
   return t + '.';
 }
 
-// Icon from the G5 atlas at size 16 (or 8 or 32: whole multiples sample exactly).
-export function icon(ui, id, x, y, size = ICON, wid) {
+// Icon from the G5 atlas at its own size (16, or 32 for 'portrait:' ids); size 8 draws a 16 px icon
+// at half size. dimmed: draw the darker twin ('dim:' + id).
+const ICON_O = { size: ICON, id: null, tint: WHITE };
+export function icon(ui, id, x, y, size = ICON, wid, dimmed) {
   const a = artOf(ui);
-  if (a && a.has(id)) ui.icon(id, x, y, { size, id: wid || 'icon:' + id });
-  else { ui.rect(x, y, size, size, 'mid'); ui.rect(x + 1, y + 1, size - 2, size - 2, 'dark'); }
+  const key = dimmed ? idOf('dim:', id) : id;
+  if (a && a.has(key)) { ICON_O.size = size; ICON_O.id = wid || idOf('icon:', id); ui.icon(key, x, y, ICON_O); }
+  else { ui.rect(x, y, size, size, N.mid); ui.rect(x + 1, y + 1, size - 2, size - 2, N.dark); }
 }
 
 // Outline box: 1 px rect lines.
 export function box(ui, x, y, w, h, c) {
+  c = cn(c);
   ui.rect(x, y, w, 1, c); ui.rect(x, y + h - 1, w, 1, c); ui.rect(x, y + 1, 1, h - 2, c); ui.rect(x + w - 1, y + 1, 1, h - 2, c);
 }
 
-// A dim cover for a 16 px head or icon: 2 x 2 checker of ink (keeps the palette, no alpha).
-export function dim(ui, x, y, w, h) {
-  for (let j = 0; j < h; j += 2) for (let i = ((j >> 1) & 1) * 2; i < w; i += 4) ui.rect(x + i, y + j, Math.min(2, w - i), Math.min(2, h - j), 'ink');
-}
+// A dim cover where no dimmed twin exists: one opaque deep rect (no checker; CR-style R1 19).
+export function dim(ui, x, y, w, h) { ui.rect(x, y, w, h, N.deep); }
 
 // Progress along a box's edge, clockwise from the top centre (the XP ring). frac 0..1.
 export function edgeProgress(ui, x, y, w, h, frac, on, off) {
-  const per = 2 * (w + h) - 4;
-  let n = Math.round(Math.max(0, Math.min(1, frac)) * per);
-  // walk: top (centre -> right), right side, bottom (right -> left), left side, top (left -> centre)
+  on = cn(on);
+  let n = Math.round(Math.max(0, Math.min(1, frac)) * (2 * (w + h) - 4));
   const cx = x + Math.floor(w / 2);
-  const runs = [
-    [cx, y, x + w - cx, 1, 1, 0], // top right half, left to right
-    [x + w - 1, y + 1, 1, h - 2, 0, 1], // right side down
-    [x, y + h - 1, w, 1, -1, 0], // bottom, right to left
-    [x, y + 1, 1, h - 2, 0, -1], // left side up
-    [x, y, cx - x, 1, 1, 0], // top left half
-  ];
   if (off) box(ui, x, y, w, h, off);
-  for (const [rx, ry, rw, rh, dx, dy] of runs) {
-    if (n <= 0) break;
-    const len = dx ? rw : rh, k = Math.min(n, len);
-    if (dx > 0) ui.rect(rx, ry, k, 1, on);
-    else if (dx < 0) ui.rect(rx + rw - k, ry, k, 1, on);
-    else if (dy > 0) ui.rect(rx, ry, 1, k, on);
-    else ui.rect(rx, ry + rh - k, 1, k, on);
-    n -= k;
-  }
+  // top right half, right side down, bottom right to left, left side up, top left half
+  let k = Math.min(n, x + w - cx); if (k > 0) ui.rect(cx, y, k, 1, on); n -= k;
+  k = Math.min(n, h - 2); if (k > 0) ui.rect(x + w - 1, y + 1, 1, k, on); n -= k;
+  k = Math.min(n, w); if (k > 0) ui.rect(x + w - k, y + h - 1, k, 1, on); n -= k;
+  k = Math.min(n, h - 2); if (k > 0) ui.rect(x, y + h - 1 - k, 1, k, on); n -= k;
+  k = Math.min(n, cx - x); if (k > 0) ui.rect(x, y, k, 1, on);
 }
 
 // A pixel disc (filled circle) of diameter d.
 export function disc(ui, x, y, d, c) {
+  c = cn(c);
   const r = d / 2;
   for (let j = 0; j < d; j++) {
     const dy = j + 0.5 - r, half = Math.sqrt(Math.max(0, r * r - dy * dy));
@@ -82,32 +106,35 @@ export function disc(ui, x, y, d, c) {
 
 // Ability or item slot: 1 px frame, 16 px icon, opaque cooldown shade with seconds, rank pips and
 // key letter. o: { id, key, cd, cdMax, rank, maxRank, mana, ready, empty, charges, focus, size }
-// -> true when clicked (the slot is a button).
-export function slot(ui, x, y, iconId, o = {}) {
+// (callers reuse o). -> true when clicked (the slot is a button).
+const BTN_O = { disabled: false }, CD_O = { seconds: 0, color: 0, alpha: 1, id: null };
+export function slot(ui, x, y, iconId, o) {
   const s = o.size || 18;
-  const clicked = ui.button(o.id, x, y, s, s, null, { disabled: o.disabled });
-  ui.rect(x, y, s, s, 'ink');
-  const ix = x + Math.floor((s - 16) / 2), iy = y + Math.floor((s - 16) / 2);
-  if (iconId) icon(ui, iconId, ix, iy, 16, o.id ? o.id + ':icon' : undefined);
-  else { ui.rect(x + 1, y + 1, s - 2, s - 2, 'deep'); }
-  if (o.cdMax > 0 && o.cd > 0) ui.cooldown(ix, iy, 16, 16, o.cd / o.cdMax, { seconds: o.cd, color: 'deep', alpha: 1, id: o.id ? o.id + ':cd' : undefined });
-  else if (iconId && o.ready === false) dim(ui, ix, iy, 16, 16); // no mana, silenced or unlearned
-  if (ui.focus === o.id || o.focus) box(ui, x, y, s, s, 'gold');
-  else if (o.id && ui.hot === o.id) box(ui, x, y, s, s, 'tan');
+  BTN_O.disabled = !!o.disabled;
+  const clicked = ui.button(o.id, x, y, s, s, null, BTN_O);
+  ui.rect(x, y, s, s, N.ink);
+  const ix = x + ((s - 16) >> 1), iy = y + ((s - 16) >> 1);
+  const cooling = o.cdMax > 0 && o.cd > 0;
+  if (iconId) icon(ui, iconId, ix, iy, 16, o.id ? idOf(o.id, ':icon') : undefined, !cooling && o.ready === false); // dimmed: no mana, silenced or unlearned
+  else ui.rect(x + 1, y + 1, s - 2, s - 2, N.deep);
+  if (cooling) { CD_O.seconds = o.cd; CD_O.color = N.deep; CD_O.id = o.id ? idOf(o.id, ':cd') : null; ui.cooldown(ix, iy, 16, 16, o.cd / o.cdMax, CD_O); }
+  if (ui.focus === o.id || o.focus) box(ui, x, y, s, s, N.gold);
+  else if (o.id && ui.hot === o.id) box(ui, x, y, s, s, N.tan);
   if (o.key) {
-    const t = String(o.key);
-    ui.rect(x + 1, y + 1, ui.fonts.word.measure(t).w + 2, 9, 'ink');
-    ui.fonts.word.draw(ui.batch, t, x + 2, y + 2, 0xfff1c9ff, {});
+    const t = o.key;
+    ui.rect(x + 1, y + 1, ui.fonts.word.measure(t).w + 2, 9, N.ink);
+    ui.fonts.word.draw(ui.batch, t, x + 2, y + 2, 0xfff1c9ff, NO_O);
   }
-  if (o.charges > 1) { const t = String(o.charges); ui.fonts.num.draw(ui.batch, t, x + s - 1 - ui.fonts.num.measure(t).w, y + s - 6, 0xfff1c9ff, { outline: 0x0b0e24ff }); }
+  if (o.charges > 1) { const t = nstr(o.charges); ui.fonts.num.draw(ui.batch, t, x + s - 1 - ui.fonts.num.measure(t).w, y + s - 6, 0xfff1c9ff, OUT_O); }
   return clicked;
 }
+export const NO_O = {}, OUT_O = { outline: 0x0b0e24ff };
 
 // Rank pips under an ability slot: maxRank small squares, filled gold for learned ranks.
 export function pips(ui, x, y, w, rank, maxRank) {
   const n = Math.max(1, maxRank || 3), pw = 3, gap = Math.max(1, Math.floor((w - n * pw) / (n + 1)));
   let px = x + Math.floor((w - (n * pw + (n - 1) * gap)) / 2);
-  for (let i = 0; i < n; i++, px += pw + gap) { ui.rect(px, y, pw, 2, i < rank ? 'gold' : 'mid'); }
+  for (let i = 0; i < n; i++, px += pw + gap) { ui.rect(px, y, pw, 2, i < rank ? N.gold : N.mid); }
 }
 
 // Faction sigil centred at (cx, cy), radius r. faction: 'emberhold' | 'veilwood'.
@@ -119,15 +146,17 @@ export function sigil(ui, faction, cx, cy, r) {
 
 // Coin mark (5 x 5) for gold.
 export function coin(ui, x, y) {
-  ui.rect(x + 1, y, 3, 5, 'gold'); ui.rect(x, y + 1, 5, 3, 'gold'); ui.rect(x + 2, y + 1, 1, 3, P.amber);
+  ui.rect(x + 1, y, 3, 5, N.gold); ui.rect(x, y + 1, 5, 3, N.gold); ui.rect(x + 2, y + 1, 1, 3, N.amber);
 }
 
 // Sun-moon dial (BIBLE 13): a 15 px disc showing the mood, with an opaque sweep for the time left
 // until the mood changes. night: bool; left: 0..1 of the phase still to run.
+const DIAL_O = { color: 0, alpha: 1, id: null };
 export function dial(ui, x, y, night, left, id) {
   const d = 15;
-  disc(ui, x - 1, y - 1, d + 2, 'ink');
-  disc(ui, x, y, d, night ? P.navy : 'mid');
-  ui.cooldown(x + 2, y + 2, d - 4, d - 4, left, { color: night ? '#284157' : '#c8703f', alpha: 1, id });
-  if (night) { disc(ui, x + 4, y + 4, 7, '#fff0c0'); disc(ui, x + 6, y + 3, 6, P.navy); } else { disc(ui, x + 4, y + 4, 7, 'gold'); ui.rect(x + 6, y + 5, 3, 5, '#fff1c9'); }
+  disc(ui, x - 1, y - 1, d + 2, N.ink);
+  disc(ui, x, y, d, night ? N.navy : N.mid);
+  DIAL_O.color = night ? N.slate : N.clay2; DIAL_O.id = id;
+  ui.cooldown(x + 2, y + 2, d - 4, d - 4, left, DIAL_O);
+  if (night) { disc(ui, x + 4, y + 4, 7, N.crown); disc(ui, x + 6, y + 3, 6, N.navy); } else { disc(ui, x + 4, y + 4, 7, N.gold); ui.rect(x + 6, y + 5, 3, 5, N.text); }
 }

@@ -5,8 +5,13 @@
 //   G4 checks: at least 8 of 10 end between 11:00 and 16:00; no unit stuck over 5 s; every hero casts
 //   every ability at least once a match on average; bots buy in BIBLE order; Cindermaw is fought in at
 //   least half the matches; bot think time under 1 ms a tick on average. Exit code 1 if a check fails.
+//   Also (critic R1): Mirefin is killed in at least half the matches. Info: boss attempts a match.
 // node qa/hollow-crown/bot.mjs <matches> series <seed>
 //   Easy vs Normal and Hard vs Normal, <matches> each (sides swap every match). Check: Easy wins fewer.
+//   Check (critic R1): last hits a hero by 10:00 rank Hard, then Normal, then Easy on these mixed teams.
+// Stuck: the sim's own 'stuck' event, and a stand-still measure that new orders do not reset: a unit
+//   that has a move order, is not casting or leaping, and moves under 0.3 tiles in a second adds that
+//   second; any real step clears it. Heroes, creeps and neutrals are reported apart.
 // Matches run in worker threads (default: up to 4 at once).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,6 +32,7 @@ async function playMatch({ seed, difficulty, size }) {
   const casts = {}; // heroId.slot -> count
   const bought = new Map(m.heroes.map((h) => [h.id, []]));
   let stuckWorst = 0, stuckUnit = '', stuckHero = 0, kills = [0, 0], bossFought = false, bossKills = 0, firstTower = -1;
+  let guardianKills = 0, guardianHits = 0, bossTries = 0, bossInFight = false, lh10 = null;
   const lost = [0, 0];
   ctx.events.on('cast', (e) => {
     const h = heroOf.get(e.unit);
@@ -41,8 +47,10 @@ async function playMatch({ seed, difficulty, size }) {
   ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
   ctx.events.on('structureDestroyed', (e) => { lost[e.team]++; if (firstTower < 0 && (e.structure === 'watch' || e.structure === 'keep')) firstTower = rules.time(); });
   ctx.events.on('bossKilled', () => { bossKills++; });
+  ctx.events.on('guardianKilled', (e) => { if (e.team === 0 || e.team === 1) guardianKills++; });
   ctx.events.on('damaged', (e) => {
     if (!bossFought && rules.boss.id === e.target && heroOf.has(e.source)) bossFought = true;
+    if (rules.guardian && rules.guardian.id === e.target && heroOf.has(e.source)) guardianHits++;
   });
   // A second stuck measure that new orders do not reset. The sim's own counter (the 'stuck' event)
   // starts again on every order, and bots order every 2 s, so a hero could stand still for minutes
@@ -69,7 +77,21 @@ async function playMatch({ seed, difficulty, size }) {
   }
   const t0 = performance.now();
   const LIMIT = (C.ECONOMY.hardStop + 5) * 30;
-  while (rules.winner() < 0 && m.ticks < LIMIT) { m.step(); if (m.ticks % 30 === 0) sampleStill(); }
+  // A boss attempt starts when the boss drops under 98% health (as the game critic's boss.mjs counts).
+  function sampleBoss() {
+    const B = rules.boss;
+    if (!B || !w.alive(B.id) || f.dead[w.idx(B.id)]) { bossInFight = false; return; }
+    const i = w.idx(B.id), fighting = f.hp[i] < f.hpMax[i] * 0.98;
+    if (fighting && !bossInFight) bossTries++;
+    bossInFight = fighting;
+  }
+  while (rules.winner() < 0 && m.ticks < LIMIT) {
+    m.step();
+    if (m.ticks % 30 === 0) sampleStill();
+    if (m.ticks % 15 === 0) sampleBoss();
+    if (m.ticks === 600 * 30) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
+  }
+  if (!lh10) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
   const ms = performance.now() - t0;
   // buy order: every purchase is the next BUILDS entry or one of its parts (or a draught)
   const order = [];
@@ -88,7 +110,7 @@ async function playMatch({ seed, difficulty, size }) {
   return {
     seed, difficulty, picks: m.picks, winner: rules.winner(), reason: st.endReason, length: rules.time(),
     kills, lost, tickMs: ms / m.ticks, thinkMs: m.thinkMs / m.ticks, ticks: m.ticks, stuckWorst, stuckUnit, stuckHero, still,
-    casts, order, bossFought, bossKills, firstTower,
+    casts, order, bossFought, bossKills, firstTower, guardianKills, guardianHits, bossTries, lh10,
     levels: st.heroes.map((h) => h.level), lastHits: st.heroes.map((h) => h.lastHits),
     goals: [m.bots[0].stats().goals, m.bots[1].stats().goals],
   };
@@ -117,7 +139,7 @@ let QUIET = false;
 function line(r) {
   const d = Array.isArray(r.difficulty) ? r.difficulty.join('/') : r.difficulty;
   console.log(`  seed ${r.seed} [${d}] winner ${r.winner} (${r.reason}) at ${mmss(r.length)}; kills ${r.kills.join('-')}; structures lost ${r.lost.join('-')}; ` +
-    `first tower ${r.firstTower < 0 ? '-' : mmss(r.firstTower)}; boss fought ${r.bossFought ? 'yes' : 'no'} (${r.bossKills} kills); ` +
+    `first tower ${r.firstTower < 0 ? '-' : mmss(r.firstTower)}; boss fought ${r.bossFought ? 'yes' : 'no'} (${r.bossKills} kills, ${r.bossTries} tries); Mirefin kills ${r.guardianKills}; ` +
     `tick ${r.tickMs.toFixed(2)} ms, think ${r.thinkMs.toFixed(3)} ms; worst stuck event ${(r.stuckWorst / 30).toFixed(1)} s ${r.stuckUnit}; ` +
     `standing still: ${['hero', 'creep', 'neutral'].map((k) => `${k} ${(r.still[k].s / 30).toFixed(0)} s ${r.still[k].at}`).join(', ')}`);
 }
@@ -146,6 +168,12 @@ async function main() {
     }
     check('Easy wins less than Hard against the same Normal team', series.easy.wins < series.hard.wins,
       `easy ${series.easy.wins}/${matches}, hard ${series.hard.wins}/${matches}`);
+    // last hits by 10:00 per hero, by the difficulty of the hero's team
+    const lh = { easy: [], normal: [], hard: [] };
+    for (const d of ['easy', 'hard']) for (const r of series[d].res) for (const h of r.lh10) lh[r.difficulty[h.team]].push(h.lh);
+    const lm = { easy: mean(lh.easy), normal: mean(lh.normal), hard: mean(lh.hard) };
+    check('last hits by 10:00 rank Hard, then Normal, then Easy', lm.hard > lm.normal && lm.normal > lm.easy,
+      `a hero: hard ${lm.hard.toFixed(1)} (n ${lh.hard.length}), normal ${lm.normal.toFixed(1)} (n ${lh.normal.length}), easy ${lm.easy.toFixed(1)} (n ${lh.easy.length})`);
     const think = [...series.easy.res, ...series.hard.res];
     check('bot think time under 1 ms a tick on average', mean(think.map((r) => r.thinkMs)) < 1, `${mean(think.map((r) => r.thinkMs)).toFixed(3)} ms`);
     process.exit(checks.every(Boolean) ? 0 : 1);
@@ -187,12 +215,14 @@ async function main() {
   const done = mean(res.flatMap((r) => r.order.map((o) => o.done)));
   check('bots buy in BIBLE order', bad.length === 0, bad.length ? bad.slice(0, 5).join('; ') : `no item out of order; ${done.toFixed(1)} of 5 build items done on average`);
   const boss = res.filter((r) => r.bossFought).length;
-  check('Cindermaw is fought in at least half of the matches', boss * 2 >= matches, `${boss} of ${matches} (${res.reduce((a, r) => a + r.bossKills, 0)} kills)`);
+  check('Cindermaw is fought in at least half of the matches', boss * 2 >= matches, `${boss} of ${matches} (${res.reduce((a, r) => a + r.bossKills, 0)} kills, ${mean(res.map((r) => r.bossTries)).toFixed(1)} attempts a match)`);
+  const gk = res.filter((r) => r.guardianKills > 0).length;
+  check('Mirefin is killed in at least half of the matches', gk * 2 >= matches, `${gk} of ${matches} (${res.reduce((a, r) => a + r.guardianKills, 0)} kills, ${mean(res.map((r) => r.guardianHits)).toFixed(0)} hero hits a match)`);
   const think = mean(res.map((r) => r.thinkMs));
   check('bot think time under 1 ms a tick on average', think < 1, `${think.toFixed(3)} ms a tick (sim and rules ${mean(res.map((r) => r.tickMs - r.thinkMs)).toFixed(2)} ms)`);
   const wins = [0, 1].map((t) => res.filter((r) => r.winner === t).length);
   console.log(`info: wins ${wins.join('-')}; mean length ${mmss(mean(res.map((r) => r.length)))}; mean kills ${mean(res.map((r) => r.kills[0] + r.kills[1])).toFixed(1)}; ` +
-    `first tower ${mmss(mean(res.filter((r) => r.firstTower >= 0).map((r) => r.firstTower)))}; mean hero level ${mean(res.flatMap((r) => r.levels)).toFixed(1)}; last hits a hero ${mean(res.flatMap((r) => r.lastHits)).toFixed(1)}`);
+    `first tower ${mmss(mean(res.filter((r) => r.firstTower >= 0).map((r) => r.firstTower)))}; mean hero level ${mean(res.flatMap((r) => r.levels)).toFixed(1)}; last hits a hero ${mean(res.flatMap((r) => r.lastHits)).toFixed(1)} (by 10:00 ${mean(res.flatMap((r) => r.lh10.map((h) => h.lh))).toFixed(1)})`);
   process.exit(checks.every(Boolean) ? 0 : 1);
 }
 

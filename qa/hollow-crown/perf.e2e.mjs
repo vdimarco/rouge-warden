@@ -1,9 +1,11 @@
 // Perf check for Hollow Crown (package EI; ARCHITECTURE 5) in headless Chromium with SwiftShader.
 // Run (site served on 8765): node qa/hollow-crown/perf.e2e.mjs
-// Env: SITE_URL (default http://127.0.0.1:8765), SECONDS (default 10), SCENE (default fight).
-// The page runs /hollow-crown/?test&scene=fight&quality=low in a 640x360 window: 200 moving units
-// (16 animated heroes with skinned bone rows), 64 lights, about 400 particles and 20 damage numbers at
-// night. Each frame steps the sim one tick and draws, then waits for the GPU (a 1-pixel readPixels), so
+// Env: SITE_URL (default http://127.0.0.1:8765), SECONDS (default 10), SCENE (default match-fight).
+// SCENE=match-fight (GI, the real fight): the real map at the Crownfall at night with the G2 models, ten
+// animated heroes and a creep clash at 10:00 (24 creeps and 2 siege units, all animated), map lights plus unit lights, sparks and 20
+// damage numbers (game/view/map-scenes.js). SCENE=fight (EI testbed): 200 moving stand-ins (16
+// animated heroes), 64 lights, about 400 particles and 20 damage numbers at night.
+// The page runs /hollow-crown/?test&scene=<SCENE>&quality=low in a 640x360 window. Each frame steps the sim one tick and draws, then waits for the GPU (a 1-pixel readPixels), so
 // a frame time includes the software GPU work. Pass: median frame time at most 33 ms over SECONDS of
 // frames, worst of RUNS (default 3) runs, and fewer than 150 draw calls in every frame. A median over
 // 31 ms (the critic's target) and p95 over 50 ms are logged as warnings. Then one run on High with 64
@@ -16,7 +18,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const SECONDS = Number(process.env.SECONDS || 10);
-const SCENE = process.env.SCENE || 'fight';
+const SCENE = process.env.SCENE || 'match-fight';
+const REAL = SCENE === 'match-fight';
 const RUNS = Number(process.env.RUNS || 3);
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
@@ -81,8 +84,10 @@ async function main() {
   const r = runs.reduce((a, b) => (b.median > a.median ? b : a));
   console.log(`     ${r.renderer}; quality ${r.quality}; low ${r.low.join('x')} x${r.scale}; ${r.frames} frames in ${SECONDS} s`);
   check('runs on Low under SwiftShader', r.quality === 'low', `quality ${r.quality}`);
-  check('scene has 200 moving units and 64 lights', r.minUnits === 200 && r.sceneLights === 64, `units ${r.minUnits}, lights given ${r.sceneLights}, lights drawn up to ${r.maxLights}`);
-  check('fight has animated rigs, particles and damage numbers', r.minRigs >= 10 && r.minParticles >= 300 && r.numbers >= 20,
+  if (REAL) {
+    check('real fight: ten heroes, 24 creeps and 2 siege units in view, every one animated with its G2 model', r.minUnits >= 36 && r.minRigs >= 36, `units at least ${r.minUnits}, rigs at least ${r.minRigs}, lights drawn ${r.minLights} to ${r.maxLights}`);
+  } else check('scene has 200 moving units and 64 lights', r.minUnits === 200 && r.sceneLights === 64, `units ${r.minUnits}, lights given ${r.sceneLights}, lights drawn up to ${r.maxLights}`);
+  check('fight has animated rigs, particles and damage numbers', r.minRigs >= 10 && r.minParticles >= (REAL ? 100 : 300) && r.numbers >= 20,
     `rigs at least ${r.minRigs}, particles at least ${r.minParticles}, damage numbers ${r.numbers}, view and anim CPU ${r.animMs.toFixed(1)} ms a frame`);
   check('stats() leaves fps, median and p95 null under ?test', r.testFrameFigures.every((v) => v === null), `fps, median, p95: ${r.testFrameFigures.join(', ')}`);
   check(`worst median of ${RUNS} runs at most 33 ms over ${SECONDS} s each`, r.median <= 33, `worst median ${r.median.toFixed(1)} ms (medians ${runs.map((x) => x.median.toFixed(1)).join(', ')}), p95 ${r.p95.toFixed(1)} ms, max ${r.max.toFixed(1)} ms`);
@@ -92,7 +97,10 @@ async function main() {
   check('triangles under 400k in every frame', r.maxTris < 400000, `max triangles ${r.maxTris}`);
   // R0b CR-perf 6: 64 stress lights on top of the scene's 64, fight on High. Logged, no budget yet.
   const h = await run(Math.min(SECONDS, 5), 'high', 64);
-  check('128-light run at fight High draws at least 128 lights', h.quality === 'high' && h.minLights >= 128,
+  // The testbed gives 64 lights of its own; the real fight gives its map and unit lights, so the check
+  // is the scene's own count plus the 64 stress lights.
+  const want = REAL ? r.minLights + 64 : 128;
+  check(`${want}-light run at High draws at least ${want} lights`, h.quality === 'high' && h.minLights >= want,
     `quality ${h.quality}, lights ${h.minLights} to ${h.maxLights}, median ${h.median.toFixed(1)} ms, p95 ${h.p95.toFixed(1)} ms, draws ${h.maxDraws}, ${h.frames} frames`);
   check('no page errors', errors.length === 0, errors.slice(0, 5).join('\n     '));
   console.log(`     GPU pass timers: ${Object.keys(r.gpuMs || {}).length ? JSON.stringify(r.gpuMs) : 'none (no EXT_disjoint_timer_query_webgl2 in SwiftShader)'}`);

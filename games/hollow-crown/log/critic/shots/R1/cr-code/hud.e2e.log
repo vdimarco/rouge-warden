@@ -1,0 +1,51 @@
+ok   1280x720: mouse HUD has every BIBLE 13 element
+     40 elements, 60 widgets
+ok   1280x720: every widget inside the safe area
+     safe 0,0 426x240 UI px
+ok   1280x720: widgets inside their blocks; no blocks or touch controls overlap
+     8 boxes
+ok   1280x720: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   1280x720: text only from the pixel fonts
+     4 pixel-font labels, 40 colors all in the palette, elements canvas,script
+ok   1280x720: no page errors
+ok   390x844: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   390x844: every widget inside the safe area
+     safe 0,0 195x422 UI px
+ok   390x844: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   390x844: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   390x844 with insets 47,0,34,0: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   390x844 with insets 47,0,34,0: every widget inside the safe area
+     safe 0,24 195x381 UI px
+ok   390x844 with insets 47,0,34,0: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   390x844 with insets 47,0,34,0: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   390x844: text only from the pixel fonts
+     4 pixel-font labels, 40 colors all in the palette, elements canvas,script
+ok   390x844: no page errors
+ok   844x390: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   844x390: every widget inside the safe area
+     safe 0,0 422x195 UI px
+ok   844x390: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   844x390: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   844x390 with insets 0,47,21,47: touch HUD has every BIBLE 13 element
+     40 elements, 61 widgets
+ok   844x390 with insets 0,47,21,47: every widget inside the safe area
+     safe 24,0 374x184 UI px
+ok   844x390 with insets 0,47,21,47: widgets inside their blocks; no blocks or touch controls overlap
+     22 boxes
+ok   844x390 with insets 0,47,21,47: shop and scoreboard open inside the safe area
+     shop 50, scoreboard 56 widgets
+ok   844x390: text only from the pixel fonts
+     4 pixel-font labels, 40 colors all in the palette, elements canvas,script
+ok   844x390: no page errors
+
+26 passed, 0 failed

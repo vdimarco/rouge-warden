@@ -20,7 +20,7 @@ function place(p, out) {
   out[0] = c; out[1] = 0; out[2] = -n; out[3] = 0;
   out[4] = 0; out[5] = s; out[6] = 0; out[7] = 0;
   out[8] = n; out[9] = 0; out[10] = c; out[11] = 0;
-  out[12] = x; out[13] = 0; out[14] = z; out[15] = 1;
+  out[12] = x; out[13] = p.length > 4 ? p[4] : 0; out[14] = z; out[15] = 1;
   return out;
 }
 
@@ -31,7 +31,7 @@ function place(p, out) {
 // { type: 'hit' } with the tick. Units turn at TURN_RATE toward their velocity or their target, so a
 // turn-around takes a quarter second instead of one tick (R0b CR-motion 1); the view draws yaw
 // interpolated from pyaw. o.home: [x, z] the point a mover bounces around (default the spawn point).
-export const TURN_RATE = (720 * Math.PI) / 180; // rad/s until GI wires the sim's turn rate
+export const TURN_RATE = (720 * Math.PI) / 180; // rad/s, the stand-in world's turn rate (the match draws the sim's yaw, rate-limited by YAW_RATE)
 const TAU = Math.PI * 2;
 export const wrapAngle = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
 export function createStandinWorld(cap = 1024) {
@@ -40,7 +40,7 @@ export function createStandinWorld(cap = 1024) {
     yaw: new Float32Array(cap), pyaw: new Float32Array(cap), vx: new Float32Array(cap), vz: new Float32Array(cap),
     hp: new Float32Array(cap), hpMax: new Float32Array(cap), team: new Uint8Array(cap), alive: new Uint8Array(cap),
     kind: new Array(cap).fill(null), home: new Float32Array(cap * 2), range: new Float32Array(cap),
-    gen: new Uint32Array(cap), anim: new Array(cap).fill(null), rig: new Uint8Array(cap), light: new Uint8Array(cap),
+    gen: new Uint32Array(cap), anim: new Array(cap).fill(null), model: new Array(cap).fill(null), rig: new Uint8Array(cap), light: new Uint8Array(cap),
     atkEvery: new Float32Array(cap), atkPoint: new Float32Array(cap), atkT: new Float32Array(cap), atkSeq: new Uint32Array(cap),
     atkHit: new Uint8Array(cap), tgt: new Int32Array(cap).fill(-1), dvx: new Float32Array(cap), dvz: new Float32Array(cap),
   };
@@ -81,7 +81,7 @@ export function createStandinWorld(cap = 1024) {
       f.yaw[i] = f.pyaw[i] = o.yaw ?? (f.vx[i] || f.vz[i] ? Math.atan2(f.vx[i], f.vz[i]) : team === 0 ? -Math.PI / 4 : (3 * Math.PI) / 4);
       f.hpMax[i] = o.hpMax || 100; f.hp[i] = o.hp ?? f.hpMax[i];
       f.home[i * 2] = o.home ? o.home[0] : x; f.home[i * 2 + 1] = o.home ? o.home[1] : z; f.range[i] = o.range || 0;
-      f.anim[i] = o.anim || null; f.rig[i] = o.rig === false ? 0 : 1; f.light[i] = o.light === false ? 0 : 1;
+      f.anim[i] = o.anim || null; f.model[i] = o.model || null; f.rig[i] = o.rig === false ? 0 : 1; f.light[i] = o.light === false ? 0 : 1;
       f.atkEvery[i] = o.attack || 0; f.atkPoint[i] = o.atkPoint ?? 0.35 * (o.attack || 0); f.atkSeq[i] = 0; f.atkHit[i] = 1;
       f.atkT[i] = o.attackPhase != null ? o.attackPhase : 0;
       f.tgt[i] = -1;
@@ -156,12 +156,17 @@ export const KINDS = {
   caster: { mesh: 'caster', height: 1.2, anim: ['sparkslinger', 'sparkslinger'], bar: 10, vision: 6, light: FACTION_LIGHT },
   siege: { mesh: 'siege', height: 1.8, anim: ['bellows-ram', 'bellows-ram'], bar: 14, vision: 6, light: { y: 1.4, color: '#ffb347', radius: 2.2, intensity: 0.8, steps: 3 } },
   hero: { mesh: 'hero', height: 1.65, anim: ['brannoc', 'gorrum'], bar: 16, vision: 9, light: { y: 1.6, color: null, radius: 3, intensity: 1, steps: 4 } },
+  // Match kinds (GI, R1): camp monsters and the river guardian, the boss, buildings, summons.
+  monster: { mesh: 'siege', height: 1.6, anim: null, bar: 14, vision: 0, light: null },
+  boss: { mesh: 'siege', height: 2.2, anim: null, bar: 28, vision: 0, light: { y: 1.6, color: '#ff6a1f', radius: 4, intensity: 1, steps: 4 } },
+  structure: { mesh: 'siege', height: 3, anim: null, bar: 24, vision: 0, light: null, static: true },
+  summon: { mesh: 'creep', height: 0.8, anim: null, bar: 0, vision: 0, light: null },
 };
 // Display height per hero pose table (tiles): the poses differ (Wren's halo, Mirrow's wings), so each
 // hero is sized to land at 22 to 24 px (LOCKED scale table) at the default zoom.
 export const HERO_H = { brannoc: 1.75, sela: 1.6, oriel: 1.6, mirrow: 1.6, gorrum: 1.6, wren: 1.45 };
 // Static stand-in heights (model units) for the instanced path, so both paths share display heights.
-const STATIC_H = { creep: 1.17, caster: 1.15, siege: 1.85, hero: 2.11 };
+const STATIC_H = { creep: 1.17, caster: 1.15, siege: 1.85, hero: 2.11, monster: 1.85, boss: 1.85, structure: 1.85, summon: 1.17 };
 const TEAM_LIGHT = [hex('#ff8a2a'), hex('#5ff2e0')];
 // Object ids (8 bits): statics use 1 to 139 (scenes.js), units UNIT_ID0 and up (R0b CR-style 3).
 export const UNIT_ID0 = 140;
@@ -196,8 +201,22 @@ const SPRING_JOINTS = /^(wing|antenna|robe|coat|moss|apron|hat|mane|quills|halo|
 const CHAINS = [['scarf1', 'scarf2'], ['tail1', 'tail2']];
 const SEC_K = 160, SEC_D = 20; // settles in about 0.4 s (critic bar: 0.5 s)
 const SPRING_CAP = (4.5 * Math.PI) / 180;
+const SPRING_TURN = 0.004, SPRING_ACC = 0.0015, SPRING_KICK = 0.4; // rad/s once per attack start: about a 2 deg swing
 const LOOK_MAX = (4.5 * Math.PI) / 180; // head yaw left after the body faces the target (keys within 5 deg)
 const PLAY_LOCO = { fade: 0.12, loop: true }, PLAY_IDLE = { fade: 0.15, loop: true }, PLAY_START = { fade: 0, loop: true };
+const PLAY_BACK = { fade: 0.08, loop: true }; // attack or cast left for locomotion (R1 CR-motion 2)
+const PLAY_DEATH = { fade: 0.08, loop: false }, PLAY_ONCE = { fade: 0.06, loop: false }, PLAY_STUN = { fade: 0.08, loop: true };
+// Locomotion hysteresis (R1 CR-motion 11): start moving above LOCO_ON, stop below LOCO_OFF after LOCO_HOLD.
+const LOCO_ON = 0.6, LOCO_OFF = 0.3, LOCO_HOLD = 0.15;
+const LEAVE_SPEED = 0.5; // attack or cast clip left when the unit travels faster (tiles/s)
+const CHARGE_SPEED = 3; // a unit with a 'charge' clip uses it above this speed (Thornback)
+// Drawn turn rate cap (R1 CR-motion 15): the sim's face() and blinks can turn a unit in one tick; the
+// view turns the drawn body at most this fast, so no frame turns more than the sim's turn rate.
+const YAW_RATE = (715 * Math.PI) / 180;
+const HURT_GAP = 0.4; // seconds between two hurt flinches
+const WARP_EPS = 1e-3;
+const CAST_NAMES = ['castQ', 'castW', 'castE', 'castR'];
+const G_TERRAIN = 0, G_PROPS = 1, G_WATER = 2, G_UNITS = 3, G_STRUCT = 4, G_N = 5;
 const EV_N = 32; // per-unit event ring (tick, name pairs) for animOf
 const clampAbs = (v, m) => (v > m ? m : v < -m ? -m : v);
 
@@ -206,7 +225,7 @@ export function createSceneView(renderer, opts = {}) {
   const dl = createDrawList();
   const particles = createParticles({ seed: opts.seed ?? 7 });
   let statics = [], waters = [], staticLights = [], torchCopies = [], emitters = [], visionStatic = [], sceneNumbers = null;
-  let world = null, tables = null;
+  let world = null, tables = null, models = null, team = 0, cull = null;
   const lightsOut = [], discs = [], bars = [], decals = [], picks = [];
   // Instance batches per static unit mesh, in parallel arrays (no Map iterators per frame).
   const instIndex = new Map(), instIds = [], instB = [];
@@ -216,15 +235,34 @@ export function createSceneView(renderer, opts = {}) {
 
   // make: mesh data or a function that builds it (called once per name).
   function mesh(name, make) {
-    if (!meshes.has(name)) meshes.set(name, renderer.uploadMesh(typeof make === 'function' ? make() : make || BUILDERS[name]()));
+    if (!meshes.has(name)) meshes.set(name, upload(typeof make === 'function' ? make() : make || BUILDERS[name]()));
     return meshes.get(name);
   }
+  // Upload and keep the triangle count per mesh id (the per-group report).
+  function upload(data) {
+    const id = renderer.uploadMesh(data);
+    const n = data.indices ? data.indices.length / 3 : data.positions ? data.positions.length / 9 : 0;
+    if (id >= triOf.length) { const t = new Float64Array(Math.max(id + 1, triOf.length * 2)); t.set(triOf); triOf = t; const m = new Uint32Array(t.length * G_N); m.set(seenAt); seenAt = m; }
+    triOf[id] = n;
+    return id;
+  }
+  // Per-group draws (distinct meshes) and triangles of the last frame: terrain, props, water, units, structures.
+  let triOf = new Float64Array(256), seenAt = new Uint32Array(256 * G_N), frameNo = 0;
+  const groupStats = { terrain: { draws: 0, tris: 0 }, props: { draws: 0, tris: 0 }, water: { draws: 0, tris: 0 }, units: { draws: 0, tris: 0 }, structures: { draws: 0, tris: 0 } };
+  const groupList = [groupStats.terrain, groupStats.props, groupStats.water, groupStats.units, groupStats.structures];
+  function count(g, id, n = 1) {
+    const gs = groupList[g];
+    gs.tris += (triOf[id] || 0) * n;
+    const k = id * G_N + g;
+    if (seenAt[k] !== frameNo) { seenAt[k] = frameNo; gs.draws++; }
+  }
+  const drawFlags = { units: true, terrain: true, props: true };
   // Static mesh for a kind and team, built on first use (names cached, no string per frame).
   const kindNames = {};
   function kindMesh(kind, team) {
     const names = kindNames[kind] || (kindNames[kind] = [KINDS[kind].mesh + '0', KINDS[kind].mesh + '1']);
     const name = names[team];
-    if (!meshes.has(name)) meshes.set(name, renderer.uploadMesh(BUILDERS[KINDS[kind].mesh](team)));
+    if (!meshes.has(name)) meshes.set(name, upload(BUILDERS[KINDS[kind].mesh](team)));
     return meshes.get(name);
   }
   function batch(meshId) {
@@ -239,7 +277,8 @@ export function createSceneView(renderer, opts = {}) {
   const animLog = new Array(512).fill(null).map(() => ({ tick: -1, id: -1, name: '', clip: '', t: 0 }));
   let animHead = 0, animN = 0, worldTick = 0;
   const P3 = new Float32Array(3), W2 = new Float32Array(2), A3 = new Float32Array(3), B3 = new Float32Array(3), T3 = new Float32Array(3), F3 = new Float32Array(3);
-  const rigMeshes = new Map(); // anim id + team -> meshId
+  const rigMeshes = new Map(); // anim id + team (stand-in) or 'm:' + recipe id -> { id, scale, height }
+  const staticMeshes = new Map(); // recipe id + stage -> { id, scale, height, built }
 
   function animIdFor(i) {
     const f = world.f, k = KINDS[f.kind[i]];
@@ -252,23 +291,43 @@ export function createSceneView(renderer, opts = {}) {
     const rig = createRig(def);
     const anim = createAnimator(rig, def.clips);
     const c = def.clips;
-    const key = id + team;
-    if (!rigMeshes.has(key)) rigMeshes.set(key, renderer.uploadMesh(rigStandin(rig, lookFor(id, team))));
-    const height = f.kind[i] === 'hero' && HERO_H[id] ? HERO_H[id] : KINDS[f.kind[i]].height;
+    // The unit's recipe model (G2a, G2b) bound to its rig, else a box stand-in in its look.
+    const model = f.model ? f.model[i] : null, rec = model && models ? models.recipes[model] : null;
+    const lod = rec && models.lod ? models.lod() : 0;
+    const key = rec ? 'm:' + model + '@' + lod : id + team;
+    let mm = rigMeshes.get(key);
+    if (!mm) {
+      if (rec) {
+        const b = models.build(rec, { rig: def, lod });
+        const dh = (models.displayHeight && models.displayHeight(model)) || b.displayHeight;
+        mm = { id: upload(b.mesh), scale: dh / (b.displayHeight / b.displayScale), height: dh };
+      } else {
+        const height = f.kind[i] === 'hero' && HERO_H[id] ? HERO_H[id] : KINDS[f.kind[i]].height;
+        mm = { id: upload(rigStandin(rig, lookFor(id, team))), scale: height / def.height, height };
+      }
+      rigMeshes.set(key, mm);
+    }
     const s = {
-      i, gen: f.gen ? f.gen[i] : 0, id, def, rig, anim, meshId: rigMeshes.get(key),
+      i, gen: f.gen ? f.gen[i] : 0, id, def, rig, anim, meshId: mm.id, height: mm.height,
       loco: c.run ? 'run' : c.walk ? 'walk' : null, idle: c.idle ? 'idle' : null, attack: c.attack ? 'attack' : c.attackA ? 'attackA' : null,
-      scale: height / def.height, place: { x: f.x[i], z: f.z[i], yaw: f.yaw[i], scale: 1 },
+      scale: mm.scale, place: { x: f.x[i], z: f.z[i], yaw: f.yaw[i], scale: 1 },
       mode: '', seq: f.atkSeq ? f.atkSeq[i] : 0, target: -1, t: 0, vx: 0, vz: 0, yaw0: f.yaw[i], phase: (i * 0.618) % 1,
       springs: [], chains: [], ev: new Array(EV_N * 2).fill(0), evHead: 0, evN: 0, head: def.index.head ?? -1, xf: new Float32Array(16),
       sec: null, hold: null, atkOpts: null, upd: null, lag: 0,
+      attack2: c.attackB ? 'attackB' : null, alt: 0, hitDone: false, atkClip: null, atkHit: null,
+      cseq: f.castSeq ? f.castSeq[i] : 0, bseq: f.blinkSeq ? f.blinkSeq[i] : 0, hseq: f.hurtSeq ? f.hurtSeq[i] : 0, hurtAt: -9,
+      castClip: null, castEv: null, castDone: false, castMoves: false, land: null, castOpts: { fade: 0.06, loop: false, warpEventTo: { event: 'cast', at: 0.3 } },
+      moving: false, slowT: 0, dyaw: NaN, death: c.death ? 'death' : null, stunned: c.stunned ? 'stunned' : null,
+      hurt: c.hurt && c.hurt.length > 0 ? 'hurt' : null, victory: c.victory ? 'victory' : null, charge: c.charge ? 'charge' : null,
     };
     s.place.scale = s.scale;
     s.upd = { place: s.place };
-    const atk = s.attack && c[s.attack];
-    s.hitName = atk ? (atk.events.some((e) => e.name === 'hit') ? 'hit' : atk.events.some((e) => e.name === 'release') ? 'release' : null) : null;
-    // play() options for the attack, made once (the warp time is set per attack)
+    const hitOf = (clip) => (clip ? (clip.events.some((e) => e.name === 'hit') ? 'hit' : clip.events.some((e) => e.name === 'release') ? 'release' : null) : null);
+    s.hitName = hitOf(s.attack && c[s.attack]);
+    s.hitName2 = hitOf(s.attack2 && c[s.attack2]);
+    // play() options for the two attacks, made once (the warp time is set per attack)
     s.atkOpts = { fade: 0.06, loop: false, warpEventTo: s.hitName ? { event: s.hitName, at: 0.4 } : undefined };
+    s.atkOpts2 = { fade: 0.06, loop: false, warpEventTo: s.hitName2 ? { event: s.hitName2, at: 0.4 } : undefined };
     const sec = [];
     rig.names.forEach((n, j) => {
       if (!SPRING_JOINTS.test(n)) return;
@@ -352,6 +411,24 @@ export function createSceneView(renderer, opts = {}) {
     for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; hold[o] = q[o]; hold[o + 1] = q[o + 1]; hold[o + 2] = q[o + 2]; hold[o + 3] = q[o + 3]; }
   }
 
+  // Clip for a cast: heroes 'cast' + Q W E R (or its '_in' part); units the 'cast_<name>' clip whose
+  // name is in the ability id (Cairnback cast_slam, Cindermaw cast_quake and cast_spit). null: none.
+  function castClipFor(s, slot, ab) {
+    const c = s.def.clips;
+    if (slot >= 0 && slot < 4) {
+      const n = CAST_NAMES[slot];
+      if (c[n]) return n;
+      if (c[n + '_in']) return n + '_in';
+    }
+    if (ab) for (const k in c) if (k.startsWith('cast_') && ab.indexOf(k.slice(5)) >= 0) return k;
+    return null;
+  }
+  // Back to locomotion from an attack or a cast in a short crossfade.
+  function leaveTo(s, a) {
+    s.mode = ''; s.lag = 0;
+    if (s.loco) { a.play(s.loco, PLAY_BACK); s.moving = true; s.slowT = 0; }
+  }
+
   // Drive one unit's animator from the world state; writes bone rows and returns the row (-1 when full).
   // alpha: how far the drawn frame is from the last tick to the current one.
   function driveUnit(s) {
@@ -360,27 +437,96 @@ export function createSceneView(renderer, opts = {}) {
     const vx = (f.x[i] - f.px[i]) / CONFIG.dt, vz = (f.z[i] - f.pz[i]) / CONFIG.dt, speed = Math.sqrt(vx * vx + vz * vz);
     const seq = f.atkSeq ? f.atkSeq[i] : 0;
     let udt = dt;
-    if (seq !== s.seq && s.attack) {
-      // An attack started in the sim: warp the clip so its hit (or release) lands on the sim's attack
-      // point, and catch the clip up to the drawn time: the units are drawn (1 - alpha) ticks behind
-      // the sim, so the clip is too (R0b CR-motion 13).
-      s.seq = seq; s.mode = 'attack'; s.target = targetOf(i);
-      if (s.atkOpts.warpEventTo) s.atkOpts.warpEventTo.at = f.atkPoint ? f.atkPoint[i] : 0.4;
-      a.play(s.attack, s.atkOpts);
-      // t < 0: the drawn frame is still before the sim's attack start, so the clip waits (lag).
-      const t = (f.atkT ? f.atkT[i] : dt) - (1 - alpha) * CONFIG.dt;
-      udt = t > 0 ? t : 0; s.lag = t > 0 ? 0 : -t;
-    } else if (s.lag > 0) {
-      const take = s.lag < dt ? s.lag : dt;
-      s.lag -= take; udt = dt - take;
-      for (let k = 0; k < s.springs.length; k++) s.springs[k].sp.kick(1);
-    }
-    if (s.mode === 'attack' && a.done) s.mode = '';
-    if (s.mode !== 'attack') {
-      if (speed > 0.1 && s.loco) {
-        if (a.current !== s.loco) a.play(s.loco, PLAY_LOCO);
-        a.setGroundSpeed(speed);
-      } else if (s.idle && a.current !== s.idle) a.play(s.idle, PLAY_IDLE);
+    // moving or still, with hysteresis (R1 CR-motion 11)
+    if (speed > LOCO_ON) { s.moving = true; s.slowT = 0; }
+    else if (speed < LOCO_OFF) { s.slowT += dt; if (s.slowT >= LOCO_HOLD) s.moving = false; }
+    else s.slowT = 0;
+    if (f.dying && f.dying[i]) {
+      // killed: the death clip once, then its last pose (R1 CR-motion 1)
+      if (s.mode !== 'death') { s.mode = 'death'; s.lag = 0; if (s.death) a.play(s.death, PLAY_DEATH); }
+    } else {
+      const cseq = f.castSeq ? f.castSeq[i] : 0;
+      if (cseq !== s.cseq) {
+        s.cseq = cseq;
+        const clip = castClipFor(s, f.castSlot[i], f.castAb[i]);
+        if (clip) {
+          // A cast started in the sim: the ability's clip, warped so its cast (or release) event lands
+          // on the sim's cast tick, caught up to the drawn time like attacks.
+          const cl = s.def.clips[clip];
+          s.mode = 'cast'; s.castClip = clip; s.castDone = false; s.target = -1;
+          s.castEv = cl.events.some((e) => e.name === 'cast') ? 'cast' : cl.events.some((e) => e.name === 'release') ? 'release' : cl.events.some((e) => e.name === 'hit') ? 'hit' : null;
+          s.castMoves = cl.events.some((e) => /dash|leap|blink/i.test(e.name));
+          const cp = f.castPoint ? f.castPoint[i] : 0;
+          const w = s.castOpts.warpEventTo;
+          if (s.castEv && cp > WARP_EPS) { w.event = s.castEv; w.at = cp - WARP_EPS; s.castOpts.warpEventTo = w; } else s.castOpts.warpEventTo = undefined;
+          a.play(clip, s.castOpts);
+          s.castOpts.warpEventTo = w;
+          const t = (f.castT ? f.castT[i] : dt) - (1 - alpha) * CONFIG.dt;
+          udt = t > 0 ? t : 0; s.lag = t > 0 ? 0 : -t;
+        }
+      }
+      const bseq = f.blinkSeq ? f.blinkSeq[i] : 0;
+      if (bseq !== s.bseq) {
+        s.bseq = bseq;
+        // a blink lands: the cast's landing clip (Mirrow castE_land)
+        const land = s.castClip && s.def.clips[s.castClip + '_land'] ? s.castClip + '_land' : null;
+        // (played after this frame's update, so the cast clip's own release still fires first)
+        if (land && s.mode === 'cast') s.land = land;
+      }
+      if (seq !== s.seq && s.attack) {
+        // An attack started in the sim: warp the clip so its hit (or release) lands on the sim's land
+        // tick, and catch the clip up to the drawn time: the units are drawn (1 - alpha) ticks behind
+        // the sim, so the clip is too (R0b CR-motion 13). attackA and attackB take turns.
+        s.seq = seq; s.mode = 'attack'; s.target = targetOf(i); s.hitDone = false;
+        s.alt ^= 1;
+        const two = s.attack2 && s.alt === 0;
+        const opts = two ? s.atkOpts2 : s.atkOpts;
+        s.atkClip = two ? s.attack2 : s.attack; s.atkHit = two ? s.hitName2 : s.hitName;
+        // (WARP_EPS: the event then fires on the frame of the land tick, not one frame after it by float)
+        if (opts.warpEventTo) opts.warpEventTo.at = (f.atkPoint ? f.atkPoint[i] : 0.4) - WARP_EPS;
+        a.play(s.atkClip, opts);
+        // springs swing once per attack start (R1 CR-motion 12)
+        for (let k = 0; k < s.springs.length; k++) s.springs[k].sp.kick(SPRING_KICK);
+        // t < 0: the drawn frame is still before the sim's attack start, so the clip waits (lag).
+        const t = (f.atkT ? f.atkT[i] : dt) - (1 - alpha) * CONFIG.dt;
+        udt = t > 0 ? t : 0; s.lag = t > 0 ? 0 : -t;
+      } else if (s.lag > 0) {
+        const take = s.lag < dt ? s.lag : dt;
+        s.lag -= take; udt = dt - take;
+      }
+      // a channelled cast: the _in clip, then _loop while the sim channels, then _out
+      if (s.mode === 'cast' && a.done && /_in$/.test(s.castClip) && f.chan && f.chan[i]) {
+        const base = s.castClip.slice(0, -3);
+        if (s.def.clips[base + '_loop']) { s.mode = 'chan'; s.castClip = base + '_loop'; a.play(s.castClip, PLAY_STUN); }
+      }
+      if (s.mode === 'chan' && !(f.chan && f.chan[i])) {
+        const out = s.castClip.replace(/_loop$/, '_out');
+        if (s.def.clips[out]) { s.mode = 'cast'; s.castClip = out; s.castDone = true; a.play(out, PLAY_ONCE); } else s.mode = '';
+      }
+      if ((s.mode === 'attack' || s.mode === 'cast') && a.done) s.mode = '';
+      // Leave an attack when the unit travels after its hit or a cancelled windup, and a cast after its
+      // event unless the cast itself moves the unit (dash, leap, blink): no clip skates (R1 CR-motion 2).
+      // (cancelled: the sim's windup ended before its land point)
+      const cancelled = f.wind && !f.wind[i] && f.atkT[i] <= f.atkPoint[i];
+      // (a unit carried faster than CHARGE_SPEED, as by Thornback's charge, is never drawn attacking)
+      if (s.mode === 'attack' && ((speed > LEAVE_SPEED && (s.hitDone || cancelled) && s.lag <= 0) || speed > CHARGE_SPEED)) leaveTo(s, a);
+      else if (s.mode === 'cast' && speed > LEAVE_SPEED && s.castDone && !s.castMoves) leaveTo(s, a);
+      // stunned: the stunned loop while the sim holds the stun
+      if (f.stun && f.stun[i] && s.stunned && s.mode !== 'cast') { if (s.mode !== 'stun') { s.mode = 'stun'; a.play(s.stunned, PLAY_STUN); } }
+      else if (s.mode === 'stun') s.mode = '';
+      // hurt: an additive flinch on hero damage
+      const hseq = f.hurtSeq ? f.hurtSeq[i] : 0;
+      if (hseq !== s.hseq) { s.hseq = hseq; if (s.hurt && s.t - s.hurtAt >= HURT_GAP) { s.hurtAt = s.t; a.layer(s.hurt, 0.6); } }
+      if (s.mode === '') {
+        if (s.moving && s.loco) {
+          const lc = s.charge && speed > CHARGE_SPEED ? s.charge : s.loco;
+          if (a.current !== lc) a.play(lc, PLAY_LOCO);
+          a.setGroundSpeed(speed);
+        } else {
+          const ic = s.victory && f.win && f.win[i] ? s.victory : s.idle;
+          if (ic && a.current !== ic) a.play(ic, PLAY_IDLE);
+        }
+      }
     }
     s.place.x = x; s.place.z = z; s.place.yaw = yaw;
     // Secondary joints back to rest (identity) first: a clip that does not key one leaves it alone, and
@@ -388,7 +534,13 @@ export function createSceneView(renderer, opts = {}) {
     { const sec = s.sec, q = s.rig.local; for (let k = 0; k < sec.length; k++) { const o = sec[k] * 4; q[o] = 0; q[o + 1] = 0; q[o + 2] = 0; q[o + 3] = 1; } }
     a.update(udt, s.upd);
     const evs = a.events();
-    for (let k = 0; k < evs.length; k++) note(s, evs[k].name, evs[k].clip, evs[k].t);
+    for (let k = 0; k < evs.length; k++) {
+      const ev = evs[k];
+      if (s.mode === 'attack' && ev.name === s.atkHit && ev.clip === s.atkClip) s.hitDone = true;
+      if (s.mode === 'cast' && ev.name === s.castEv && ev.clip === s.castClip) s.castDone = true;
+      note(s, ev.name, ev.clip, ev.t); if (animHook) animHook(s.i, ev, x, z);
+    }
+    if (s.land) { a.play(s.land, PLAY_ONCE); s.castClip = s.land; s.castDone = true; s.castMoves = true; s.land = null; }
     s.t += dt;
     // Spring and chain physics run every frame; their pose is taken on step frames only.
     const ax = dt > 0 ? (vx - s.vx) / dt : 0, az = dt > 0 ? (vz - s.vz) / dt : 0;
@@ -398,7 +550,9 @@ export function createSceneView(renderer, opts = {}) {
     const fwdAcc = ax * sn + az * c;
     for (let k = 0; k < s.springs.length; k++) {
       const sp = s.springs[k];
-      sp.sp.target = clampAbs(sp.wing ? 0.04 * turn * (sp.side || 1) : -0.01 * fwdAcc - 0.03 * turn * sp.side, SPRING_CAP);
+      // small gains (R1 CR-motion 12): a 720 deg/s turn leans a wing about 3 deg, and the per-tick
+      // speed steps do not keep the springs swinging
+      sp.sp.target = clampAbs(sp.wing ? SPRING_TURN * turn * (sp.side || 1) : -SPRING_ACC * fwdAcc - SPRING_TURN * turn * sp.side, SPRING_CAP);
       sp.ang = clampAbs(sp.sp.update(dt), SPRING_CAP);
     }
     for (let n = 0; n < s.chains.length; n++) {
@@ -439,9 +593,46 @@ export function createSceneView(renderer, opts = {}) {
   const barPool = [];
   const discPool = [];
   const pickPool = [];
-  const DP = new Float64Array(4); // drawn x, z, yaw, scale of the unit being drawn
+  const DP = new Float64Array(5); // drawn x, z, yaw, scale, ground y of the unit being drawn
+  let groundAt = null; // (x, z) -> ground height (the map has raised bases); none: 0
   const unitOpts = { id: 0, outline: 'unit', tint: null, flash: 0, emissive: 0 };
   let drawAlpha = 1, drawDt = 0, units = 0, ul = 0, rigs = 0;
+
+  const structOpts = { id: 0 };
+  const sLights = [];
+  function staticFor(model, stage) {
+    const key = model + '@' + stage;
+    let e = staticMeshes.get(key);
+    if (!e) {
+      const rec = models.recipes[model];
+      const b = models.build(rec, { stage: stage === 100 ? null : stage });
+      const dh = (models.displayHeight && models.displayHeight(model)) || b.displayHeight;
+      e = { id: upload(b.mesh), scale: dh / (b.displayHeight / b.displayScale), height: dh, built: b };
+      staticMeshes.set(key, e);
+    }
+    return e;
+  }
+  // Recipe lights of a building at its stage, model -> world by the drawn place (DP).
+  function structLights(rec, sm, hp, hpMax) {
+    const list = models.structureLights(rec, sm.built, { stage: models.stageFor(hp, hpMax), t: worldTick / 30, nightness: nightness }, sLights);
+    const c = Math.cos(DP[2]), sn = Math.sin(DP[2]), sc = DP[3];
+    for (let k = 0; k < list.length && lightsOut.length < 256; k++) {
+      const l = list[k], n = ul++;
+      const L = unitLights[n] || (unitLights[n] = { x: 0, y: 0, z: 0, color: null, radius: 0, intensity: 0, steps: 4 });
+      const mx = l.at[0] * sc, mz = l.at[2] * sc;
+      L.x = DP[0] + c * mx + sn * mz; L.z = DP[1] - sn * mx + c * mz; L.y = DP[4] + l.at[1] * sc;
+      L.radius = l.radius; L.intensity = l.intensity; L.steps = l.steps; L.color = colorOf(l.color);
+      lightsOut.push(L);
+    }
+  }
+  const colorCache = new Map();
+  function colorOf(c) {
+    if (typeof c !== 'string') return c;
+    let v = colorCache.get(c);
+    if (!v) { v = hex(c); colorCache.set(c, v); }
+    return v;
+  }
+  let nightness = 0;
 
   function drawUnit(i) {
     const f = world.f, kind = f.kind[i], k = KINDS[kind];
@@ -449,37 +640,62 @@ export function createSceneView(renderer, opts = {}) {
     const x = f.px[i] + (f.x[i] - f.px[i]) * alpha, z = f.pz[i] + (f.z[i] - f.pz[i]) * alpha;
     // yaw interpolated on the short way round (the world turns at a set rate; R0b CR-motion 1)
     const yaw = f.pyaw[i] + wrapAngle(f.yaw[i] - f.pyaw[i]) * alpha;
-    DP[0] = x; DP[1] = z; DP[2] = yaw;
+    const gy = groundAt ? groundAt(x, z) : 0;
+    DP[0] = x; DP[1] = z; DP[2] = yaw; DP[4] = gy;
     unitOpts.id = UNIT_ID0 + (i % UNIT_IDS);
     // animated or static
     let s = slots[i];
+    // a corpse (mirror f.from): its animator moves over from the unit's old slot
+    if (!s && f.from && f.from[i] >= 0) {
+      const o = slots[f.from[i]];
+      if (o && o.gen === f.gen[i]) { slots[i] = s = o; slots[f.from[i]] = null; s.i = i; }
+    }
     const id = animIdFor(i);
     if (id && (!s || s.id !== id || (f.gen && s.gen !== f.gen[i]))) s = slots[i] = makeSlot(i, id);
     if (!id && s) s = slots[i] = null;
     let drawn = false;
     if (s) {
+      // drawn turn at most YAW_RATE (a one-tick face() turns over a few frames)
+      if (s.dyaw !== s.dyaw) s.dyaw = yaw;
+      else if (drawDt > 0) { const d = wrapAngle(yaw - s.dyaw), m = YAW_RATE * drawDt; s.dyaw = wrapAngle(s.dyaw + (d > m ? m : d < -m ? -m : d)); }
+      DP[2] = s.dyaw;
       const row = driveUnit(s);
       if (row >= 0) {
         DP[3] = s.scale; place(DP, s.xf);
         dl.skinned(s.meshId, row, s.xf, unitOpts);
+        count(G_UNITS, s.meshId);
         rigs++; drawn = true;
       }
+    }
+    let topY = s ? s.height : k.height;
+    if (!drawn && k.static && models && f.model && f.model[i] && models.recipes[f.model[i]]) {
+      // A building (G2c): its recipe at the damage stage, with its lights (structureLights).
+      const sm = staticFor(f.model[i], models.stageFor ? models.stageFor(f.hp[i], f.hpMax[i]) : 100);
+      DP[3] = sm.scale; place(DP, xf);
+      structOpts.id = unitOpts.id;
+      dl.mesh(sm.id, xf, structOpts);
+      count(G_STRUCT, sm.id);
+      topY = sm.height;
+      if (models.structureLights) structLights(models.recipes[f.model[i]], sm, f.hp[i], f.hpMax[i]);
+      drawn = true;
     }
     if (!drawn) {
       DP[3] = k.height / STATIC_H[kind]; place(DP, xf);
       const b = batch(kindMesh(kind, f.team[i]));
       writeInstance(b.data, b.count++, xf, unitOpts, -1);
+      count(G_UNITS, kindMesh(kind, f.team[i]));
     }
-    if (k.light && (!f.light || f.light[i]) && lightsOut.length < 256) {
+    const kl = (models && models.lightOf && f.model && f.model[i] && models.lightOf(f.model[i])) || k.light;
+    if (kl && (!f.light || f.light[i]) && lightsOut.length < 256) {
       const n = ul++;
       const L = unitLights[n] || (unitLights[n] = { x: 0, y: 0, z: 0, color: null, radius: 0, intensity: 0, steps: 4 });
-      L.y = k.light.y; L.radius = k.light.radius; L.intensity = k.light.intensity; L.steps = k.light.steps;
-      L.x = x; L.z = z; L.color = k.light.colorRgb || TEAM_LIGHT[f.team[i]];
+      L.y = gy + kl.y; L.radius = kl.radius; L.intensity = kl.intensity; L.steps = kl.steps;
+      L.x = x; L.z = z; L.color = kl.colorRgb || TEAM_LIGHT[f.team[i]];
       lightsOut.push(L);
     }
-    if (k.bar) {
+    if (k.bar && !(f.dying && f.dying[i])) {
       const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10 });
-      B.x = x; B.y = (s ? s.scale * s.def.height : k.height) + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
+      B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
       bars.push(B);
     }
     units++;
@@ -489,9 +705,12 @@ export function createSceneView(renderer, opts = {}) {
   const lightCopy = (l) => ({ ...l, color: typeof l.color === 'string' ? hex(l.color) : l.color });
 
   const NO_EXTRA = {};
+  let animHook = null; // (i, { name, clip, t, data }, x, z): clip events for fx and sound (GI)
   const fx = { particles: [particles], decals, bars, numbers: null };
   const view = {
-    meshes, particles, stats,
+    meshes, particles, stats, groups: groupStats,
+    // Leave groups out of the frame (debug drawUnits, drawTerrain, drawProps; R1 CR-perf 12).
+    setDraw(o) { if ('units' in o) drawFlags.units = !!o.units; if ('terrain' in o) drawFlags.terrain = !!o.terrain; if ('props' in o) drawFlags.props = !!o.props; },
     get world() { return world; },
     get lights() { return lightsOut; },
     get torches() { return torch; },
@@ -506,7 +725,9 @@ export function createSceneView(renderer, opts = {}) {
     load(scene) {
       statics = []; waters = [];
       // A static with `torch: emissive` glows with the torches (its mesh is built without glow).
-      for (const s of scene.statics || []) statics.push({ id: mesh(s.mesh, s.make), xform: s.xform || null, opts: { ...(s.opts || {}) }, torch: !!s.torch, emissive: s.torch || 0 });
+      // s.bounds: [x0, z0, x1, z1] ground rect for culling (map chunks and props); none: always drawn.
+      // s.group: 'terrain' or 'props' (draw flags and the per-group report); none: 'props'
+      for (const s of scene.statics || []) statics.push({ id: mesh(s.mesh, s.make), xform: s.xform || null, opts: { ...(s.opts || {}) }, torch: !!s.torch, emissive: s.torch || 0, b: s.bounds || null, g: s.group === 'terrain' ? G_TERRAIN : G_PROPS });
       for (const s of scene.waters || []) waters.push({ id: mesh(s.mesh, s.make), xform: s.xform || null, opts: s.opts || {} });
       staticLights = (scene.lights || []).map(lightCopy);
       torchCopies = staticLights.map((l) => (l.torch ? { ...l } : null));
@@ -518,6 +739,18 @@ export function createSceneView(renderer, opts = {}) {
       slots.length = 0;
     },
     setWorld(w) { world = w; slots.length = 0; },
+    // Recipe models (GI, R1): { recipes: { id: recipe }, build(recipe, opts) (engine/mesh buildRecipe),
+    // displayHeight(id), lightOf(id) -> unit light | null, structureLights, stageFor }. null: stand-ins.
+    setModels(m) { models = m || null; slots.length = 0; },
+    // The player's team: its units give the fog discs.
+    setTeam(t) { team = t | 0; },
+    // Clip events (name, clip, t, data) of each drawn unit, as they fire.
+    onAnimEvent(fn) { animHook = fn || null; },
+    // More particle stores drawn with the view's own (G6 fx.stores).
+    setExtraStores(list) { fx.particles = [particles, ...(list || [])]; },
+    setNightness(v) { nightness = v; },
+    // Ground height under units: (x, z) -> y, or null for flat ground.
+    setGround(fn) { groundAt = fn || null; },
     // Mood hook: torches on or off, with a flare as they light.
     setMood(m) {
       const on = !!m.torchesOn;
@@ -532,9 +765,11 @@ export function createSceneView(renderer, opts = {}) {
       if (world) {
         const f = world.f;
         for (let i = 0; i < world.count; i++) {
-          if (!f.alive[i] || f.team[i] !== 0) continue;
+          if (!f.alive[i] || f.team[i] !== team) continue;
+          const r = f.vision ? f.vision[i] : KINDS[f.kind[i]].vision;
+          if (!(r > 0)) continue;
           const d = discPool[discs.length] || (discPool[discs.length] = { x: 0, z: 0, r: 0 });
-          d.x = f.x[i]; d.z = f.z[i]; d.r = KINDS[f.kind[i]].vision;
+          d.x = f.x[i]; d.z = f.z[i]; d.r = r;
           discs.push(d);
         }
       }
@@ -546,9 +781,9 @@ export function createSceneView(renderer, opts = {}) {
       if (!world) return picks;
       const f = world.f;
       for (let i = 0; i < world.count; i++) {
-        if (!f.alive[i]) continue;
+        if (!f.alive[i] || (f.dying && f.dying[i])) continue;
         const p = pickPool[picks.length] || (pickPool[picks.length] = { id: 0, x: 0, z: 0, height: 0, radius: 0.5 });
-        p.id = i; p.x = f.x[i]; p.z = f.z[i]; p.height = KINDS[f.kind[i]].height;
+        p.id = i; p.x = f.x[i]; p.z = f.z[i]; p.height = slots[i] ? slots[i].height : KINDS[f.kind[i]].height;
         picks.push(p);
       }
       return picks;
@@ -571,20 +806,27 @@ export function createSceneView(renderer, opts = {}) {
     draw(alpha, extra = NO_EXTRA) {
       const t0 = performance.now();
       dl.clear();
+      frameNo++;
+      for (let g = 0; g < G_N; g++) { groupList[g].draws = 0; groupList[g].tris = 0; }
       const dt = extra.dt ?? 0;
       torch.flare = Math.max(0, torch.flare - dt);
       torch.scale = torch.on ? 1 + 0.5 * torch.flare : 0;
+      cull = extra.rect || null;
       for (let k = 0; k < statics.length; k++) {
         const s = statics[k];
+        if (cull && s.b && (s.b[2] < cull[0] - 3 || s.b[0] > cull[2] + 3 || s.b[3] < cull[1] - 3 || s.b[1] > cull[3] + 8)) continue;
         // torch-lit parts (lamp heads, the Watch windows) glow only while the torches burn (R0b CR-style 9)
+        if (s.g === G_TERRAIN ? !drawFlags.terrain : !drawFlags.props) continue;
         if (s.torch) { if (!torch.on) continue; s.opts.emissive = s.emissive * torch.scale; }
         dl.mesh(s.id, s.xform, s.opts);
+        count(s.g, s.id);
         if (s.torch) s.opts.emissive = 0;
       }
-      for (let k = 0; k < waters.length; k++) dl.water(waters[k].id, waters[k].xform, waters[k].opts);
+      for (let k = 0; k < waters.length; k++) { dl.water(waters[k].id, waters[k].xform, waters[k].opts); count(G_WATER, waters[k].id); }
       lightsOut.length = 0;
       for (let k = 0; k < staticLights.length; k++) {
         const l = staticLights[k], c = torchCopies[k];
+        if (cull && (l.x < cull[0] - l.radius || l.x > cull[2] + l.radius || l.z < cull[1] - l.radius || l.z > cull[3] + l.radius)) continue;
         if (!c) { lightsOut.push(l); continue; }
         if (!torch.on) continue;
         c.intensity = l.intensity * torch.scale;
@@ -593,10 +835,14 @@ export function createSceneView(renderer, opts = {}) {
       bars.length = 0;
       units = 0; ul = 0; rigs = 0; drawAlpha = alpha; drawDt = dt;
       worldTick = extra.tick ?? (world && world.tick) ?? 0;
-      if (world) {
+      if (world && drawFlags.units) {
         for (let k = 0; k < instB.length; k++) instB[k].count = 0;
         const f = world.f;
-        for (let i = 0; i < world.count; i++) if (f.alive[i]) drawUnit(i);
+        for (let i = 0; i < world.count; i++) {
+          if (!f.alive[i]) continue;
+          if (cull && (f.x[i] < cull[0] - 4 || f.x[i] > cull[2] + 4 || f.z[i] < cull[1] - 4 || f.z[i] > cull[3] + 6)) continue;
+          drawUnit(i);
+        }
         for (let k = 0; k < instB.length; k++) if (instB[k].count) dl.instanced(instIds[k], instB[k].data, instB[k].count);
       }
       if (extra.lights) for (let k = 0; k < extra.lights.length; k++) lightsOut.push(extra.lights[k]);

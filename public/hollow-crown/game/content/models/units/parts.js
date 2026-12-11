@@ -9,3 +9,6 @@ export function limb(name, a, b, r, extra = {}) {
 }
 // mirrorX(p): the same point on the other side.
 export const mirrorX = (p) => [-p[0], p[1], p[2]];
+// LINE: the viewer's ink (tools/model.js INK). A recipe whose own ink is lighter than OKLab L 0.25 adds
+// it to its palette, so the outline snaps to it and stays darker than every pixel inside (R1 CR-style 16).
+export const LINE = '#0b0e24';

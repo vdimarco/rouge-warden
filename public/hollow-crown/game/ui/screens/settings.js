@@ -1,19 +1,89 @@
 // Settings (BIBLE 16), package G5: volumes (master, music, effects), edge pan, quick cast, damage
-// numbers, graphics level, shadows and reduced motion. Each change returns { setting: { key, value } };
-// the screen runner stores it (game/ui/settings.js saves to localStorage at once).
-// Desktop: sliders (left and right keys when focused) and check boxes. Touch: 44 css px - and +
-// buttons and ON / OFF buttons. Landscape phones use two columns. s.app.settings holds the values.
-// Actions: { setting }, { back: true }.
+// numbers, graphics level, pixel size, lights cap, shadows, reduced motion, and a Keys page.
+// Each change returns { setting: { key, value } }; the screen runner stores it (game/ui/settings.js
+// saves to localStorage at once).
+// Desktop: sliders (left and right keys when focused), check boxes and choice buttons. Touch: 44 css px
+// - and + buttons, ON / OFF buttons and choice buttons. Landscape phones use two columns.
+// s.app.settings holds the values. Actions: { setting }, { back: true }, { go: 'settings', params: { page: 'keys' } }.
+//
+// Keys page (s.params.page === 'keys'): one row per action of text.js KEY_ACTIONS with its key. Pick a
+// row, then press the new key; Escape (or pad B) stops waiting. It uses the E9 remap API on s.app.keys
+// (engine/input createActions: keymap, remap, reset, save), so the key is saved under
+// 'hollow-crown:keys' at once. Actions: { keys: { action, code, swapped } }, { keys: { reset: true } }.
 import { text, fit } from '../widgets.js';
-import { SETTINGS, up } from '../text.js';
+import { SETTINGS, KEY_ACTIONS, keyName, up } from '../text.js';
 import { SETTINGS_DEFAULTS } from '../settings.js';
-import { backButton, heading, isTouch, btnH, defaultFocus } from './common.js';
+import { backButton, heading, isTouch, btnH, defaultFocus, textButton, textButtonW } from './common.js';
 
-const CHOICES = ['low', 'medium', 'high'];
+const choiceWord = (v) => up(String(v));
+
+// Key capture while a row waits for a key. One window listener; it keeps the last code pressed.
+const cap = { on: false, code: null, installed: false };
+function installCapture() {
+  if (cap.installed || typeof window === 'undefined' || !window.addEventListener) return;
+  cap.installed = true;
+  window.addEventListener('keydown', (e) => { if (cap.on && !cap.code) cap.code = e.code || e.key || null; }, true);
+}
+
+function keysPage(ui, L, s) {
+  const p = s.params;
+  const keys = s.app && s.app.keys;
+  if (p.waiting && (ui.back || cap.code === 'Escape')) { p.waiting = null; cap.on = false; cap.code = null; return null; }
+  if (backButton(ui, L, 'keys:back') || ui.back) { cap.on = false; return { back: true }; }
+  const top = heading(ui, L, 'Keys', { id: 'keys:heading' }) + 2;
+  const S = L.safe, touch = isTouch(L), bh = btnH(L);
+  const rh = touch ? bh + 2 : 12;
+  let act = null;
+  // A key came while waiting: bind it, save, and skip clicks this frame (Enter may also activate).
+  let skip = false;
+  if (p.waiting && cap.code) {
+    const code = cap.code;
+    cap.code = null; cap.on = false;
+    const res = keys ? keys.remap(p.waiting, code) : { ok: false };
+    if (res.ok && keys.save) keys.save();
+    act = { keys: { action: p.waiting, code, ok: !!res.ok, swapped: res.swapped || null } };
+    ui.setFocus('keys:' + p.waiting);
+    p.waiting = null; skip = true;
+  }
+  const map = keys ? keys.keymap : {};
+  const footH = bh + 4;
+  const cols = S.w >= 2 * 150 + 8 ? 2 : 1;
+  const perCol = Math.max(1, Math.min(Math.ceil(KEY_ACTIONS.length / cols), Math.floor((S.y + S.h - top - footH - 10) / rh)));
+  const per = perCol * cols, pages = Math.ceil(KEY_ACTIONS.length / per);
+  p.keyPage = Math.max(0, Math.min(pages - 1, p.keyPage | 0));
+  const colW = Math.min(180, Math.floor((S.w - 8 - (cols - 1) * 8) / cols));
+  const x0 = S.x + Math.floor((S.w - (cols * colW + (cols - 1) * 8)) / 2);
+  const first = p.keyPage * per;
+  defaultFocus(ui, 'keys:' + KEY_ACTIONS[first][0]);
+  for (let i = first; i < Math.min(KEY_ACTIONS.length, first + per); i++) {
+    const [action, label] = KEY_ACTIONS[i], k = i - first;
+    const x = x0 + Math.floor(k / perCol) * (colW + 8), y = top + (k % perCol) * rh;
+    const ctlW = touch ? Math.max(64, 2 * bh) : 56;
+    text(ui, fit(ui, label, colW - ctlW - 6), x, y + Math.floor((Math.min(rh, bh) - 7) / 2), { id: 'keys:label:' + action });
+    const waiting = p.waiting === action;
+    const word = waiting ? '...' : keyName((map[action] || [])[0]);
+    const clicked = ui.button('keys:' + action, x + colW - ctlW, y, ctlW, touch ? bh : 11, fit(ui, word, ctlW - 4), { color: waiting ? 'enemy' : 'gold' });
+    if (clicked && !skip && keys) { p.waiting = action; cap.on = true; cap.code = null; installCapture(); }
+  }
+  const by = S.y + S.h - bh - 2;
+  if (pages > 1) {
+    if (textButton(ui, L, 'keys:prev', x0, by, 'Prev', { disabled: p.keyPage === 0 }) && !skip) p.keyPage--;
+    const nw = textButtonW(ui, L, 'Next');
+    if (textButton(ui, L, 'keys:next', x0 + cols * colW + (cols - 1) * 8 - nw, by, 'Next', { disabled: p.keyPage >= pages - 1 }) && !skip) p.keyPage++;
+  }
+  const rw = textButtonW(ui, L, 'Reset');
+  if (textButton(ui, L, 'keys:reset', S.x + Math.floor((S.w - rw) / 2), by, 'Reset') && !skip && keys) {
+    keys.reset(); if (keys.save) keys.save(); act = { keys: { reset: true } };
+  }
+  if (p.waiting) text(ui, 'Press a key. Esc stops.', S.x + Math.floor(S.w / 2), by - 10, { align: 'center', color: 'dim', id: 'keys:hint' });
+  else if (!keys) text(ui, 'Keys need a keyboard.', S.x + Math.floor(S.w / 2), by - 10, { align: 'center', color: 'dim', id: 'keys:hint' });
+  return act;
+}
 
 export const screen = {
   id: 'settings',
   draw(ui, L, s) {
+    if (s.params && s.params.page === 'keys') return keysPage(ui, L, s);
     if (backButton(ui, L, 'settings:back') || ui.back) return { back: true };
     const top = heading(ui, L, 'Settings', { id: 'settings:heading' }) + 4;
     const v = { ...SETTINGS_DEFAULTS, ...((s.app && s.app.settings) || {}) };
@@ -46,9 +116,11 @@ export const screen = {
       } else if (row.kind === 'toggle') {
         if (touch) { if (ui.button(id, cx, y, ctlW, bh, v[row.key] ? 'ON' : 'OFF', { color: v[row.key] ? 'gold' : 'dim' })) set(row.key, !v[row.key]); }
         else set(row.key, ui.toggle(id, cx, y + 1, v[row.key], v[row.key] ? 'ON' : 'OFF'));
+      } else if (row.kind === 'page') {
+        if (ui.button(id, cx, y, ctlW, touch ? bh : 11, 'OPEN', { color: 'gold' }) && !act) act = { go: 'settings', params: { page: row.key } };
       } else {
-        const cur = CHOICES.indexOf(v[row.key]);
-        if (ui.button(id, cx, y, ctlW, touch ? bh : 11, up(v[row.key]), { color: 'gold' })) set(row.key, CHOICES[(cur + 1) % CHOICES.length]);
+        const opts = row.options, cur = opts.indexOf(v[row.key]);
+        if (ui.button(id, cx, y, ctlW, touch ? bh : 11, choiceWord(v[row.key]), { color: 'gold' })) set(row.key, opts[(cur + 1) % opts.length]);
       }
     });
     return act;

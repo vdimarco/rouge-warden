@@ -7,15 +7,15 @@
 // chance a bot looks at its abilities on a think (slower, sloppier casting on Easy).
 export const KNOBS = Object.freeze({
   easy: Object.freeze({
-    think: 9, react: 18, lastHit: 0.45, aimLead: 0.45, aimSpread: 1.6, gank: false, group: false, boss: false,
+    name: 'easy', think: 9, react: 18, lastHit: 0.45, aimLead: 0.45, aimSpread: 1.6, gank: false, group: false, boss: false,
     goldPct: -20, fightRatio: 1.35, retreatHp: 0.25, holdFast: false, castChance: 0.35,
   }),
   normal: Object.freeze({
-    think: 7, react: 8, lastHit: 0.75, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true, boss: true,
+    name: 'normal', think: 7, react: 8, lastHit: 0.75, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true, boss: true,
     goldPct: 0, fightRatio: 1.15, retreatHp: 0.33, holdFast: true, castChance: 0.8,
   }),
   hard: Object.freeze({
-    think: 5, react: 5, lastHit: 0.92, aimLead: 1, aimSpread: 0.25, gank: true, group: true, boss: true,
+    name: 'hard', think: 5, react: 5, lastHit: 0.92, aimLead: 1, aimSpread: 0.25, gank: true, group: true, boss: true,
     goldPct: 15, fightRatio: 1.05, retreatHp: 0.35, holdFast: true, castChance: 1,
   }),
 });

@@ -499,10 +499,10 @@
      ]
     },
     "walk": {
-     "length": 0.5,
+     "length": 0.4,
      "loop": true,
      "measured": false,
-     "stride": 2.25,
+     "stride": 1.8,
      "strideNote": "tiles per cycle at moveSpeed; playback rate = groundSpeed / (stride / length)",
      "baseRoot": {
       "pitch": 4
@@ -515,13 +515,13 @@
        "ref": "authored",
        "ease": "linear",
        "root": {
-        "y": -0.04,
+        "y": -0.07,
         "roll": -5,
         "yaw": 5
        },
        "pose": {
         "thighL": [
-         24.0,
+         18.0,
          0.0,
          0.0
         ],
@@ -536,7 +536,7 @@
          0.0
         ],
         "thighR": [
-         -18.0,
+         -13.5,
          0.0,
          0.0
         ],
@@ -573,9 +573,9 @@
        }
       },
       {
-       "t": 0.125,
+       "t": 0.1,
        "frame": null,
-       "plannedFrame": 2,
+       "plannedFrame": 1,
        "ref": "authored",
        "ease": "linear",
        "root": {
@@ -621,19 +621,19 @@
        }
       },
       {
-       "t": 0.25,
+       "t": 0.2,
        "frame": null,
-       "plannedFrame": 3,
+       "plannedFrame": 2,
        "ref": "authored",
        "ease": "linear",
        "root": {
-        "y": -0.04,
+        "y": -0.07,
         "roll": 5,
         "yaw": -5
        },
        "pose": {
         "thighR": [
-         24.0,
+         18.0,
          0.0,
          0.0
         ],
@@ -648,7 +648,7 @@
          0.0
         ],
         "thighL": [
-         -18.0,
+         -13.5,
          0.0,
          0.0
         ],
@@ -685,7 +685,7 @@
        }
       },
       {
-       "t": 0.375,
+       "t": 0.3,
        "frame": null,
        "plannedFrame": 4,
        "ref": "authored",
@@ -733,19 +733,19 @@
        }
       },
       {
-       "t": 0.5,
+       "t": 0.4,
        "frame": null,
-       "plannedFrame": 6,
+       "plannedFrame": 5,
        "ref": "loop: same as t=0",
        "ease": "linear",
        "root": {
-        "y": -0.04,
+        "y": -0.07,
         "roll": -5,
         "yaw": 5
        },
        "pose": {
         "thighL": [
-         24.0,
+         18.0,
          0.0,
          0.0
         ],
@@ -760,7 +760,7 @@
          0.0
         ],
         "thighR": [
-         -18.0,
+         -13.5,
          0.0,
          0.0
         ],
@@ -803,7 +803,7 @@
        "name": "footL"
       },
       {
-       "t": 0.25,
+       "t": 0.2,
        "name": "footR"
       }
      ]
@@ -1634,11 +1634,11 @@
      },
      {
       "name": "weapon",
-      "parent": "chest",
+      "parent": "handL",
       "offset": [
-       0,
-       -0.02,
-       0.15
+       -0.1,
+       -0.01,
+       0.04
       ],
       "tip": [
        0,
@@ -1650,7 +1650,7 @@
        1,
        -1
       ],
-      "note": "spore puff held in both hands; release point"
+      "note": "spore puff held in both hands; rides the left hand so the hands keep it until the release (R1 CR-motion 9)"
      }
     ],
     "notes": "Small figure under a big cap. Both hands hold the spore puff in front of the chest."
@@ -2401,14 +2401,14 @@
          0.0
         ],
         "upperArmL": [
-         10.0,
+         1.5,
          0.0,
-         25.0
+         3.75
         ],
         "upperArmR": [
-         10.0,
+         1.5,
          0.0,
-         25.0
+         3.75
         ]
        }
       },
@@ -2441,14 +2441,14 @@
          0.0
         ],
         "upperArmL": [
-         10.0,
+         1.5,
          0.0,
-         40.0
+         6.0
         ],
         "upperArmR": [
-         -10.0,
+         -1.5,
          0.0,
-         30.0
+         4.5
         ]
        }
       },
@@ -2486,14 +2486,14 @@
          0.0
         ],
         "upperArmL": [
-         -20.0,
+         -3.0,
          0.0,
-         60.0
+         9.0
         ],
         "upperArmR": [
-         -20.0,
+         -3.0,
          0.0,
-         60.0
+         9.0
         ],
         "head": [
          10.0,
@@ -2526,14 +2526,14 @@
          0.0
         ],
         "upperArmL": [
-         -25.0,
+         -3.75,
          0.0,
-         65.0
+         9.75
         ],
         "upperArmR": [
-         -25.0,
+         -3.75,
          0.0,
-         65.0
+         9.75
         ],
         "head": [
          8.0,

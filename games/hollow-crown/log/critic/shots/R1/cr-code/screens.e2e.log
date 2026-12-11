@@ -1,0 +1,16 @@
+ok   keyboard (1280x720): every screen reaches the others; settings persist
+     visited title, howto, settings, side, pick, loading, match, pause, result; hero gorrum; master 0.8 -> 0.7, kept after reload
+ok   keyboard: no page errors
+ok   mouse (1280x720): every screen reaches the others; settings persist
+     visited title, howto, settings, side, pick, loading, match, pause, result; hero gorrum; master 0.8 -> 0.3, kept after reload
+ok   mouse: no page errors
+ok   touch (390x844): every screen reaches the others; settings persist
+     visited title, howto, settings, side, pick, loading, match, pause, result; hero gorrum; master 0.8 -> 0.7, kept after reload
+ok   touch: no page errors
+ok   pad (844x390): every screen reaches the others; settings persist
+     visited title, howto, settings, side, pick, loading, match, pause, result; hero gorrum; master 0.8 -> 0.7, kept after reload
+ok   pad: no page errors
+ok   title screen screenshot next to title.webp
+     games/hollow-crown/log/critic/shots/R1/cr-code/e2e-shots/screens.e2e/title-1280x720.png, games/hollow-crown/log/critic/shots/R1/cr-code/e2e-shots/screens.e2e/title-vs-ref.png
+
+9 passed, 0 failed

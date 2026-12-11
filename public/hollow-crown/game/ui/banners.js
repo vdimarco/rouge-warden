@@ -9,6 +9,7 @@ import { BANNER_TEXT, FACTION_OF_TEAM, styleOf } from './text.js';
 
 export const BANNER_SECONDS = 2.5;
 const QUEUE = 4;
+const LAY_O = { touch: undefined };
 
 export function createBanners() {
   const queue = [];
@@ -17,7 +18,7 @@ export function createBanners() {
     get current() { return cur; },
     get queued() { return queue.length; },
     push(kind, words, team) {
-      const t = words || BANNER_TEXT[kind] || String(kind);
+      const t = BANNER_TEXT[kind] || words || String(kind); // one text per kind (CR-game R1 12)
       if (queue.length >= QUEUE) queue.shift();
       queue.push({ kind, text: t, team, t: 0 });
     },
@@ -27,7 +28,7 @@ export function createBanners() {
       if (!cur) return null;
       cur.t += dt;
       if (cur.t > BANNER_SECONDS) { cur = queue.shift() || null; if (!cur) return null; }
-      const r = hudLayout(L, { touch }).ui.banner;
+      LAY_O.touch = touch; const r = hudLayout(L, LAY_O).ui.banner;
       const style = cur.team === 0 || cur.team === 1 ? styleOf(FACTION_OF_TEAM[cur.team]) : 'plain';
       ui.panel(r.x, r.y, r.w, r.h, { style, strip: true, id: 'banner' });
       const w = textW(ui, cur.text);

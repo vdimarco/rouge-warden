@@ -108,39 +108,75 @@ Exports: `createFont`, `fontWords`, `fontNumbers`, `fontTitle`, `titleGlyph`, `G
 Exports: `createFrameStats`, `limitsOf`, `limitLines`, `overlayDecals`, `drawPerfHud`, `DEBUG_KEYS`, `createDebug`
 
 - `createDebug({ renderer, lighting })` -> `{ frames, flags, set(flags), toggleKey(code), hud(ui, layout, stats), decals(src), limits(), limitLines() }`.
-- Flags: the renderer's (`palette`, `outlines`, `glow`, `shadows`, `lights`, `fog`, `dither`, `pass`, `wind`), lighting's (`clouds`, and `stressLights: n`, n extra test lights over the view, counted in `stats().lights`), overlays (`lightRadii`, `units`, `hash`), `hud`, and `nav`, `flow`, `ai` for later packages.
+- Flags: the renderer's (`palette`, `outlines`, `glow`, `shadows`, `lights`, `fog`, `dither`, `pass`, `wind`), lighting's (`clouds`, and `stressLights: n`, n extra test lights over the view, counted in `stats().lights`), overlays (`lightRadii`, `units`, `hash`), draw groups for checks (`drawUnits`, `drawTerrain`, `drawProps`, default true; the scene view skips a group set false, `view.setDraw`), `hud`, and `nav`, `flow`, `ai` for later packages.
 - Keys with `?debug` or `?test`: F1 HUD, F2 palette, F3 outlines, F4 glow, F5 next pass view, F6 shadows, F7 fog, F8 light radii, F9 unit rings.
 - `createFrameStats(n)` -> `{ add(ms), median, p95, mean, fps, count, reset }`.
 
 ## game/main.js
 
-Exports: `MOOD_TIMES`, `loadAnimTables`, `createEventLog`, `parseOptions`, `boot`
+Exports: `MOOD_TIMES`, `TITLE_VIEW`, `loadAnimTables`, `createEventLog`, `parseOptions`, `boot`
 
-- `boot(canvas, opts)` -> app. URL: `?test`, `?scene=<name>`, `?seed=<n>`, `?quality=high|medium|low`, `?debug`. Screens now: `title` (testbed menu) and `scene`. `opts.animTables` skips the fetch of the pose tables.
-- `app.ready` is a promise: it resolves once the pose tables of the stand-in units are loaded into the view.
-- `loadAnimTables(fetchFn)` -> the merged pose tables (`{ units }`) of the testbed units.
+- `boot(canvas, opts)` -> app. URL: `?test`, `?scene=<name>`, `?seed=<n>`, `?quality=high|medium|low`, `?debug`. `opts.animTables` skips the fetch of the pose tables.
+- Screens (G5 `createFlow`): `title`, `side`, `pick`, `loading`, `match`, `pause`, `settings`, `howto`, `result`; plus `scene` for the check scenes. The menus float over Ardenmere at the Crownfall at dusk (`TITLE_VIEW`, the A-01 spot). `app.screen` is the current one.
+- The match (GI R1): `app.startMatch({ side, hero, difficulty, size, seed, bot, lock })` builds `game/view/match.js` (sim, G3 rules, G4 bots), draws it through `view/mirror.js` with the G2 models, the G5 HUD (`view/hud-model.js`), G6 effects (`createFx`, clip events through `view.onAnimEvent`) and G7 sound (`createGameAudio`, buses from the settings). Fog of war comes from `visionDiscs` of the player's team; the mood from the rules' clock and `placeMood` of the place under the camera; weather per cycle from `pickWeather`. The match ends on `rules.winner()` and opens `result` with `{ won, side, hero, difficulty, size, time, mvp, rows }`.
+- `app.command(c)` turns an input command into a sim order for the player's hero (`move`, `attackMove`, `attack`, `follow`, `stop`, `hold`, `cast`), a rules call (`levelUp` -> `learn`, `item` -> `itemCommand`, `holdFast`, `buy`, `sell`, `autoLevel`) or a client change (`pan`, `zoom`, `center`, `cameraLock`, `ranges`, `scoreboard`, `shop`, `cancel`, `pause`, `look`, `select`). The logged command carries `did`: the order queued, the rules' answer or the change made.
+- Cast commands are checked with the sim's `canCast` first: a refused cast logs `did: { ok: false, reason }` (`dead`, `none`, `rank`, `passive`, `disabled`, `cooldown`, `mana`) and an app event `castFailed`. Banners from rules events: `night` (nightFall), `dawn` (dayBreak), `first-blood` (first heroKilled), `tower` (a watch, keep, spire or tower falls). The crownstone falling starts the ending: 75 ticks, the first 30 at quarter speed, the camera moves to the stone, the winners play their victory pose, then `result` opens with `mvpId`.
+- A map that does not load sets `st.mapError`, logs `mapError`, blocks `loading` and calls `opts.onFail(message)`; `index.html` shows it with Try again and Back to the arcade links.
+- `app.ready` resolves once the pose tables, the map (built from `content/map/ardenmere.json`, about 0.2 s) and the sound bake are in.
+- On Low, units use their recipes' `lod: 1` meshes, and animated units and the map terrain cast no sun shadow (GI R1 perf).
+- `loadAnimTables(fetchFn)` -> the merged pose tables (`{ units }`).
 - `createEventLog(cap)` -> a ring of at most `cap` records: `{ push(e), since(tick), length }`. The app keeps 4096 events, and 4096 commands under `?test` (1 otherwise).
-- After a lost WebGL context comes back, the app rebuilds the UI batch (`ui.batch.rebuild()`) before the next frame.
+- After a lost WebGL context comes back, the app rebuilds the UI batch (`ui.batch.rebuild()`) before the next frame and replays the fog history (160 discs an update).
 
 ## game/test.js
 
 Exports: `installTestHooks`
 
-__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`
+__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `quit`, `flow`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `lights`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`
 
-- `step(n)` advances n ticks and draws one frame. `scene(name)` loads `lane-dusk`, `clash-night`, `day` or `fight`. `start`, `give` and `level` answer `{ ok: false, reason }` until G3, G4 and GI land.
-- `stats()` -> `{ fps, frameMs, median, p95, cpuMs, rendererCpuMs, animMs, rigs, gpuMs, gpuTotal, simMs, draws, tris, lights, particles, units, quality, low, scale }`. `cpuMs` is the CPU time of one render call. Under `?test` the frame clock is driven by checks, so `fps`, `frameMs`, `median` and `p95` are `null`; time frames with `performance.now()` around `step` instead.
+- `step(n)` advances n ticks and draws one frame. `scene(name)` loads the testbeds `lane-dusk`, `clash-night`, `day`, `fight` or the map scenes `match-lane-dusk`, `match-clash-night`, `match-day`, `match-fight` (await `ready` first).
+- `start({ side, hero, difficulty, size, seed, bot, lock })` (async) starts a match without the menus; `bot: true` lets a bot play the player's hero and locks the camera on it. `quit()` goes back to the title. `flow()` -> `{ screen, stack, params }`.
+- `state()` in a match: `{ screen, tick, time, cycle, mood, place, player, picks, difficulty, size, heroes: [{ id, hero, team, level, gold, alive, x, z, hp, mana, items, kills, deaths, assists, self }], units (what the player's team sees; id is the sim id), structures, score, winner, result, match: { ticks, thinkMs, simMs } }`. Outside a match it reads the stand-in world as before.
+- `give(gold)` adds gold to the player's hero. `level(n)` answers `{ ok: false, reason }`: the rules export no xp hook (G3 request).
+- In a match `spawn(kind, team, x, z)` calls the sim's `spawnUnit` and `kill(id)` the sim's `kill`, so the rules, bounties, the mirror and the death clip see them; outside a match they act on the stand-in world. `state().cycle` is the seconds into the day and night cycle (`rules.cycleInfo(t).pos`), `state().cycleInfo` the whole cycle record.
+- `lights()` -> the lights of the last frame with their ground pixel (`at`).
+- `stats()` -> `{ fps, frameMs, median, p95, cpuMs, rendererCpuMs, animMs, rigs, gpuMs, gpuTotal, simMs, draws, tris, lights, particles, units, quality, low, scale, thinkMs, matchSimMs, match, groups }`. `match` is `match.stats()`; `groups` -> `{ terrain, props, water, units, structures }` each `{ draws, tris }` for the last frame. `cpuMs` is the CPU time of one render call. Under `?test` the frame clock is driven by checks, so `fps`, `frameMs`, `median` and `p95` are `null`; time frames with `performance.now()` around `step` instead. `gpuMs` names: `shadow`, `gbuffer`, `light`, `water`, `effects`, `glow`, `pools`, `composite`, `unitClean`, `upscale`, `ui`, `fog`.
 - `project(x, y, z)` -> `[x, y]` pixel of a world point in the low-res buffer (y from the top; `readLowRes` rows are bottom-up).
-- `events(since)` merges the app events with the stand-in world log (`attack` and `hit`, by tick).
-- `anim(id)` -> `{ unit, clip, time, rate, mode, scale, springs, chains, events }` for a world unit, or `null` when it has no rig. `animEvents(since)` -> `[{ tick, id, name, clip, t }]` (clip events such as `hit` or `release`).
-- `commands()` returns the logged commands (at most 4096).
-- `ui()` lists the widgets drawn last frame with css rects; `layout()` gives the UI layout; `report()` sums up the current scene.
+- `events(since)` merges the app events with the world log (`attack` and `hit`, by tick; in a match the mirror's `attack` log).
+- `anim(id)` -> `{ unit, clip, time, rate, mode, scale, springs, chains, events }` for a view unit, or `null` when it has no rig. `animEvents(since)` -> `[{ tick, id, name, clip, t }]` (clip events such as `hit` or `release`).
+- `commands()` returns the logged commands (at most 4096), each with `did`.
+- `ui()` lists the widgets drawn last frame with css rects; `layout()` gives the UI layout; `report()` sums up the current scene (with `groups`).
+
+## game/view/match.js
+
+Exports: `SIDES`, `createMatch`
+
+- `createMatch({ level, seed, side, hero, difficulty, size, playerBot })` -> `{ ctx, rules, bots, heroes, picks, player, grid, fields, moved, level, seed, size, difficulty, playerBot, thinkMs, simMs, ticks, time(), winner(), queue(order), step(), stats(), goldEarned(id) }`. `stats()` -> `{ ticks, thinkMs, simMs, thinkMax, simMax }` (sums and worst tick); `goldEarned(id)` sums a hero's gold gains. No GL; runs in node. Lane fields and fountain moves follow `game/bots/headless.js`. The player's allies' bots play Normal, the enemy's the chosen difficulty. `step()` returns false once there is a winner.
+
+## game/view/mirror.js
+
+Exports: `CORPSES`, `CORPSE_TICKS`, `createMirror`
+
+- `createMirror(ctx, { team })` -> `{ f, count, cap, tick, team, setTeam, setWinner(team), sync(), idOf(i), indexOf(id), each(fn), log(since), clear() }`: the sim world copied into the view's field names at the same index once a tick. Units the team cannot see are not alive in it. `f.kind` is the view kind (`hero`, `creep`, `monster`, `boss`, `structure`, `summon`), `f.model` the recipe, `f.anim` the pose table, `f.simId` the sim id.
+- Casts and deaths (GI R1 fix): `castStart` sets `f.castSeq`, `f.castT`, `f.castPoint` (seconds to the landing tick), `f.castSlot` (0-3, `-1` for items), `f.castAb`; `blink` bumps `f.blinkSeq`; damage to a hero bumps `f.hurtSeq`. `f.stun`, `f.chan`, `f.wind` come from the sim's flags and wind-up. `f.atkPoint` is the time from `attack` to the hit tick (`windTicks - 1`). A seen unit that dies is copied into a corpse slot (`cap` = sim cap + `CORPSES`) with `f.dying = 1`, `f.from` its old index and `f.dieT`; the slot goes after `CORPSE_TICKS`. `setWinner(team)` sets `f.win` on that team's units for the victory pose.
+
+## game/view/hud-model.js
+
+Exports: `createHudModel`
+
+- `createHudModel(match, mirror)` -> `{ m, update(o), rows(), mvp(winner), mvpId(winner), state }`: the G5 match view model (`game/ui/fake-match.js` shape) from the rules and the sim. Rules read-outs every 6 ticks, bars and cooldowns every call. Rows carry `id`, `gold` (gold earned in the match, from `match.goldEarned`) and `goldHeld`; `mvpId` is the unit id of the MVP.
+
+## game/view/map-scenes.js
+
+Exports: `MAP_SCENES`, `MAP_SCENE_NAMES`
+
+- Check scenes on the real map with the G2 models (A-01, B-05, C-01 framings and the perf fight): `{ map: true, time, camera, scene: { emitters, numbers }, units, explored }`.
 
 ## game/view/scene.js
 
 Exports: `createStandinWorld`, `KINDS`, `createSceneView`, `TURN_RATE`, `wrapAngle`, `HERO_H`, `UNIT_ID0`
 
-- `createSceneView(renderer)` -> `{ load(scene), setWorld(world), setAnimTables(units), setMood(mood), draw(alpha, { decals, lights, dt, tick }), updateFx(dt), fogDiscs(), pickList(), animOf(id), animEvents(since), mesh(name, make), clear(), lights, particles, numbers, stats }`. The world uses sim field names (`f.x`, `f.z`, `f.px`, `f.pz`, `f.yaw`, `f.team`, `f.kind`), so GI can pass the sim world.
+- `createSceneView(renderer)` -> `{ load(scene), setWorld(world), setAnimTables(units), setModels(models), setTeam(t), setNightness(v), setGround(fn), onAnimEvent(fn), setExtraStores(list), setMood(mood), draw(alpha, { decals, lights, dt, tick, rect }), updateFx(dt), fogDiscs(), pickList(), animOf(id), animEvents(since), mesh(name, make), clear(), lights, particles, numbers, stats }`. GI R1: `setModels({ recipes, build, displayHeight, lightOf, structureLights, stageFor, lod })` draws units with their G2 recipe (`f.model`), buildings at their damage stage with their lights; `setGround(fn)` stands units on the terrain; `onAnimEvent((i, e, x, z) => ...)` gets each clip event with its data; `rect` culls statics with `bounds`, units and lights to the camera. The world uses sim field names (`f.x`, `f.z`, `f.px`, `f.pz`, `f.yaw`, `f.team`, `f.kind`), so GI can pass the sim world.
 - Each unit with a pose table gets its own animator (`engine/anim` `createAnimator`): idle, a move clip with ground speed, and the attack clip timed so its `hit` or `release` event lands on the sim hit (`warpEventTo`). Springs (`spring`) sway wings, ears and packs and kick on hits; tails and scarves follow `createChain`; the head turns to its target with `lookAt`. The rig is skinned with `renderer.boneRow()` and drawn with `drawList.skinned`.
 - `TURN_RATE` is 720 deg/s in radians: stand-in units turn their facing and their velocity at this rate, so a turn-around is a short arc. `wrapAngle(a)` wraps to -pi..pi. Units are drawn with yaw interpolated by alpha along the short way.
 - The stand-in world: `spawn(kind, team, x, z, { vx, vz, range, home, attack, atkPoint })` (movers face their velocity; `atkPoint` defaults to 0.35 x `attack`), `settle()` (attackers take the nearest enemy as `f.tgt` and face it; `step` runs it once if needed), `step(dt)`, `log(since)`. Attackers face their target while attacking.
@@ -155,7 +191,7 @@ Exports: `createStandinWorld`, `KINDS`, `createSceneView`, `TURN_RATE`, `wrapAng
 
 Exports: `createGameCamera`
 
-- `createGameCamera(pixelCamera, { map, reducedMotion })` -> `{ set, pan, zoomBy, setZoom, follow(fn), setLock, toggleLock, setFollowing, shake(px, seconds), update(dt, rng), info() }`.
+- `createGameCamera(pixelCamera, { map, reducedMotion, heightAt })` -> `{ set, pan, zoomBy, setZoom, follow(fn), setLock, toggleLock, setFollowing, setHeight(fn), shake(px, seconds), update(dt, rng), info() }`. The target sits on the ground height (`heightAt`).
 
 ## game/view/select.js
 

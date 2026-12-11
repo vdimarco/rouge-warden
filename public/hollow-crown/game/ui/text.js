@@ -48,7 +48,7 @@ export const ITEM_TEXT = {
 
 export const BANNER_TEXT = {
   'first-blood': 'First blood', tower: 'A tower falls', boss: 'Cindermaw is slain', guardian: 'Mirefin is slain',
-  night: 'Night falls', dawn: 'Dawn breaks', finishing: 'The Crown grows hungry', victory: 'Victory', defeat: 'Defeat',
+  night: 'Night falls', dawn: 'Dawn breaks', finishing: 'The Crowns weaken', victory: 'Victory', defeat: 'Defeat',
 };
 
 // Loading tips (BIBLE 16 step 4).
@@ -64,7 +64,7 @@ export const TIPS = [
 
 // How to play pages (BIBLE 16 step 5, ARCHITECTURE 7). Each page: title, lines.
 export const HOWTO = [
-  { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', 'Creeps march every 30 s.', 'At 20:00 more buildings wins.'] },
+  { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', 'Creeps march every 25 s.', 'At 20:00 more buildings wins.'] },
   { title: 'Mouse and keys', lines: ['Right click: move or attack', 'Q W E R: abilities', 'Ctrl + key: level up', '1 to 6: items, B: shop', 'Tab: score, Space: center'] },
   { title: 'Touch', lines: ['Left thumb: move stick', 'Tap a skill: auto aim', 'Drag a skill: aim, let go', 'Drag to CANCEL to stop'] },
   { title: 'Gamepad', lines: ['Left stick: move', 'X Y B RB: abilities', 'Right stick: aim', 'A: attack, Start: pause'] },
@@ -80,9 +80,32 @@ export const SETTINGS = [
   { key: 'quickCast', label: 'Quick cast', kind: 'toggle' },
   { key: 'damageNumbers', label: 'Damage numbers', kind: 'toggle' },
   { key: 'graphics', label: 'Graphics', kind: 'choice', options: ['low', 'medium', 'high'] },
+  { key: 'pixelSize', label: 'Pixel size', kind: 'choice', options: ['small', 'medium', 'large'] },
+  { key: 'lights', label: 'Lights', kind: 'choice', options: [64, 128, 256] },
   { key: 'shadows', label: 'Shadows', kind: 'toggle' },
   { key: 'reducedMotion', label: 'Reduced motion', kind: 'toggle' },
+  { key: 'keys', label: 'Keys', kind: 'page' }, // opens the key remap page (desktop keyboards)
 ];
+
+// Key remap page (E9 createActions remap API): action, label. Escape is fixed (cancel, then pause).
+export const KEY_ACTIONS = [
+  ['Q', 'Ability Q'], ['W', 'Ability W'], ['E', 'Ability E'], ['R', 'Ability R'],
+  ['item1', 'Item 1'], ['item2', 'Item 2'], ['item3', 'Item 3'], ['item4', 'Item 4'], ['item5', 'Item 5'], ['item6', 'Item 6'],
+  ['attackMove', 'Attack move'], ['stop', 'Stop'], ['hold', 'Hold'], ['holdFast', 'Hold Fast'], ['shop', 'Shop'],
+  ['scoreboard', 'Scores'], ['center', 'Center camera'], ['cameraLock', 'Lock camera'],
+];
+// KeyboardEvent.code -> a short pixel-font name.
+export function keyName(code) {
+  if (!code) return '-';
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad\d$/.test(code)) return 'NUM' + code.slice(6);
+  if (/^F\d+$/.test(code)) return code;
+  const n = { Space: 'SPACE', Tab: 'TAB', ShiftLeft: 'SHIFT', ShiftRight: 'RSHIFT', ControlLeft: 'CTRL', ControlRight: 'RCTRL', AltLeft: 'ALT', AltRight: 'RALT',
+    ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Backquote: 'GRAVE', Minus: '-', Equal: '=', BracketLeft: 'LBRKT', BracketRight: 'RBRKT',
+    Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: 'BSLASH', CapsLock: 'CAPS', Enter: 'ENTER', Backspace: 'BKSP' }[code];
+  return n || code.toUpperCase().slice(0, 6);
+}
 
 export const TITLE_MENU = [['play', 'Play'], ['howto', 'How to play'], ['settings', 'Settings']];
 

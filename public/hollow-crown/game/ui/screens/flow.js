@@ -1,7 +1,10 @@
 // The screen runner (package G5): runs SCREENS and does what their actions say, so GI only handles
 // the actions that touch the match. ARCHITECTURE 8 state machine:
 // title -> side -> pick -> loading -> match -> result, plus pause, settings, howto.
-//   createFlow({ settings, start, onAction }) -> { screen, params, stack, draw(ui, L, dt, app), go(id, params), back(), log }
+//   createFlow({ settings, keys, start, onAction }) -> { screen, params, stack, draw(ui, L, dt, app), go(id, params), back(), log }
+// keys: the live engine/input createActions object (keymap, remap, reset, save) for the Keys page.
+// Without it the flow makes its own one on the same saved map ('hollow-crown:keys'), so a remap is
+// kept, but a live actions object only sees it after a reload.
 // - { go: id, params }: open id; the current screen goes on the back stack. 'title' clears the stack.
 //   go 'match' (from loading) leaves the menus: flow.screen becomes 'match' and onAction gets it.
 // - { back: true }: back to the screen before (nothing if the stack is empty).
@@ -10,10 +13,16 @@
 // - { resume }, { surrender }: passed to onAction; resume returns to 'match'.
 // - { quit }: open 'title'.
 // Every action is also handed to onAction(action, flow) first; return true there to take it over.
-import { SCREENS } from './index.js';
+import { SCREENS } from './list.js';
+import { createActions } from '../../../engine/input/actions.js';
+
+// A key map with no input attached: reads and saves the stored map only.
+const NO_INPUT = { events: [], mouse: { x: 0, y: 0 } };
 
 export function createFlow(opts = {}) {
   const settings = opts.settings || null;
+  let keys = opts.keys || null;
+  const keysFor = () => keys || (keys = createActions(NO_INPUT, null, {}));
   const st = { screen: opts.start || 'title', params: opts.params || {}, t: 0, stack: [], log: [] };
   let pendingFocusReset = true;
   const open = (id, params, keep) => {
@@ -54,7 +63,7 @@ export function createFlow(opts = {}) {
       const scr = SCREENS[st.screen];
       if (!scr) return null;
       if (pendingFocusReset) { ui.setFocus(null); pendingFocusReset = false; }
-      const s = { app: { ...app, settings: settings ? settings.all() : app.settings }, params: st.params, t: st.t };
+      const s = { app: { ...app, settings: settings ? settings.all() : app.settings, keys: app.keys || keysFor() }, params: st.params, t: st.t };
       const a = scr.draw(ui, L, s);
       st.t += dt;
       return flow.apply(a);

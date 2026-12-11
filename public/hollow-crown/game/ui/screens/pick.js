@@ -42,7 +42,7 @@ export const screen = {
       const on = p.hero === h;
       ui.panel(x, y, cw, ch, { style: styleOf(H.faction), strip: on, focus: ui.focus === id });
       const is = big ? 32 : 16;
-      icon(ui, 'head:' + h, x + Math.floor((cw - is) / 2), y + 4, is, 'pick:head:' + h);
+      icon(ui, (big ? 'portrait:' : 'head:') + h, x + Math.floor((cw - is) / 2), y + 4, is, 'pick:head:' + h); // one art px per UI px
       text(ui, fit(ui, H.name.split(' ')[0], cw - 6), x + Math.floor(cw / 2), y + ch - 11, { align: 'center', color: on ? 'gold' : 'dim', id: 'pick:name:' + h });
       if (on) box(ui, x - 1, y - 1, cw + 2, ch + 2, 'gold');
     });

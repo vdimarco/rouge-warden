@@ -52,8 +52,11 @@ export function createDrawList() {
   };
   const dl = {
     groups, waterGroups, grassChunks, order,
+    // opts.lowShadow false: the mesh casts no shadow on Low (map terrain: its depth fill of the whole
+    // shadow map was most of the shadow pass in SwiftShader).
     mesh(meshId, xform, opts) {
       const g = get(groups, meshId, order); ensure(g, 1);
+      g.noLowShadow = !!opts && opts.lowShadow === false;
       writeInstance(g.data, g.count++, xform, opts, -1);
     },
     // instanceData: Float32Array in the INSTANCE_FLOATS layout.
@@ -64,6 +67,7 @@ export function createDrawList() {
     },
     skinned(meshId, boneRow, xform, opts) {
       const g = get(groups, meshId, order); ensure(g, 1);
+      g.skinned = true; g.noLowShadow = true; // (shadow maps on Low skip animated units)
       writeInstance(g.data, g.count++, xform, opts, boneRow);
     },
     // Terrain chunks are meshes uploaded with uploadMesh; they share TERRAIN_ID so chunk seams have no lines.

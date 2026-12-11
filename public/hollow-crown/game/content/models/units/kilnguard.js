@@ -3,7 +3,7 @@
 // glowing window slits, a brass club in the right fist and a round wooden shield on the left arm.
 // Critic note: the shield emblem is a plain broken ring (no face). Rig units-2#kilnguard.
 // Empowered (BIBLE 5): a brass shield and a flame crest on the helmet.
-import { limb } from './parts.js';
+import { limb, LINE } from './parts.js';
 const INK = '#221938', CLAY = '#c77158', CLAY_D = '#9b4d4b', CLAY_L = '#c98e69', UNDER = '#3d3856', UNDER_D = '#262241';
 const WOOD = '#763f4d', WOOD_D = '#673345', BRASS = '#c9a24a', BRASS_D = '#8a6a32', GLOW = '#eabe86', FLAME = '#ff8a2a', FLAME_L = '#ffd27a';
 // the emblem: an arc of 300 deg (a broken ring), opening at the top right
@@ -18,11 +18,11 @@ export default {
     views: { front: [15, 150, 270, 265], threeQuarter: [285, 150, 255, 265], side: [555, 150, 175, 265], back: [745, 150, 265, 265] },
     yaw: { front: 0, threeQuarter: -20, side: -90, back: 180 },
   },
-  kind: 'creep', height: 1, displayHeight: 1.15,
+  kind: 'creep', height: 1, displayHeight: 1.1,
   pivots: ['root', 'neck'],
   materials: { clay: 'clay', under: 'cloth', wood: 'wood', brass: 'metal', glow: 'lava' },
   // the lit tones the window glow gives the clay, the brass and the grey under-cloth
-  palette: [INK, CLAY_D, CLAY, CLAY_L, UNDER, UNDER_D, WOOD, WOOD_D, BRASS, BRASS_D, GLOW, FLAME, FLAME_L, '#f6a077', '#685a2a', '#605a70'],
+  palette: [INK, CLAY_D, CLAY, CLAY_L, UNDER, UNDER_D, WOOD, WOOD_D, BRASS, BRASS_D, GLOW, FLAME, FLAME_L, '#f6a077', '#685a2a', '#605a70', LINE],
   parts: [
     // legs: dark under-cloth, clay boots
     limb('thighL', [0.1, 0.17, 0], [0.1, 0.09, 0], 0.07, { bone: 'thighL', mirror: 'thighR:thighR', material: 'under', color: UNDER }),

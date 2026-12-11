@@ -7,10 +7,15 @@
 // hand. Units are tiles, proportions.height 1.6 (hood top); the fork reaches 1.84, the shards 1.7.
 // The closeup stands on busy paving, so the reference outline is a hand-traced polygon (`shapes`,
 // sheet px). The legs only drive the robe skin in the rig; here the robe is rigid, so they are pivots.
-// The staff and the right hand sit 0.18 further out than the rig grip, where the closeup draws them.
+// The rig holds the staff by IK: the right hand joint goes to the weapon origin (rig grip handR 0), so
+// the staff runs through the weapon origin (x -0.17, z 0.12) and the right hand ball sits on the hand
+// joint; the right arm follows its bones (R1 fix, critic R1 CR-motion 8: the hand was 2.4 to 4.7 px off).
 const COAT = '#313867', COAT_D = '#182044', COAT_L = '#39396d', TRIM = '#635194', WHITE = '#bcc8d4', ICE = '#e6f4ff';
 const SKIN = '#c8977a', HAIR = '#6a4a3a', WOOD = '#4a3328', CYAN = '#6fe6ff';
-const SX = -0.35, SZ = 0.12; // staff line
+const SX = -0.17, SY = 0.96, SZ = 0.12; // the grip = the weapon origin (chest joint + rig offset)
+const LEAN = 10, PRONG = 0.36; // staff lean out (deg, about Z) and prong length
+// a point on the staff: s along the staff from the grip (up +), o across it (+ toward the body)
+const st = (s, o = 0) => { const a = (LEAN * Math.PI) / 180; return [+(SX - s * Math.sin(a) + o * Math.cos(a)).toFixed(4), +(SY + s * Math.cos(a) + o * Math.sin(a)).toFixed(4), SZ]; };
 const shard = (k) => {
   const a = (k * 120 * Math.PI) / 180;
   return { name: `shard${k + 1}`, op: 'sphere', r: 1, level: 0, scale: [0.032, 0.065, 0.032], at: [+(0.22 * Math.sin(a)).toFixed(3), 1.68, +(0.04 + 0.22 * Math.cos(a)).toFixed(3)], rot: [0, k * 40, 12], bone: 'halo', material: 'crystal', color: CYAN, emissive: 1 };
@@ -20,8 +25,8 @@ export default {
   id: 'wren',
   rig: 'heroes-2#wren',
   ref: {
-    file: 'heroes-2/wren-closeup.webp', bg: '#2a3050', px: 2, pitch: 22.5, iouPass: 0.75,
-    views: { front: [452, 184, 92, 212] },
+    file: 'heroes-2/wren-closeup.webp', bg: '#2a3050', px: 2, pitch: 22.5, iouPass: 0.75, clip: 'idle',
+    views: { front: [452, 184, 92, 212] }, yaw: { front: -8 }, // yaw fitted on IoU
     shapes: {
       front: [
         [[503.8, 215], [511.2, 217.5], [516.2, 223.8], [519.5, 233.8], [520.5, 245], [521.2, 255], [527.5, 260], [532, 266.2], [534.5, 275], [536.2, 290], [537.5, 305], [538.8, 316.2], [538, 321.2], [533, 321.2], [533, 335], [536.2, 355], [539.5, 375], [540, 380], [530, 383.8], [529.5, 392.5], [515, 392.5], [513.8, 383.8], [502.5, 383.8], [498, 392.5], [484.5, 392.5], [485, 382.5], [475, 380], [477.5, 360], [480, 340], [481.2, 320], [482, 297.5], [479.5, 290], [472.5, 290.5], [463.8, 287.5], [462.5, 281.2], [470, 278.8], [480, 272.5], [488.8, 262.5], [493.8, 258.8], [493, 245], [492, 230], [495.5, 221.2]],
@@ -32,7 +37,7 @@ export default {
       ],
     },
   },
-  kind: 'hero', height: 1.6, displayHeight: 1.75,
+  kind: 'hero', height: 1.6, displayHeight: 1.52,
   pivots: ['root', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'],
   floating: ['halo'], // the shards orbit free of the head
   materials: { cloth: 'cloth', skin: 'skin', wood: 'wood', crystal: 'crystal' },
@@ -59,16 +64,20 @@ export default {
     { name: 'foreArmL', op: 'capsule', r: 0.065, h: 0.18, seg: 6, at: [0.195, 0.71, 0.01], rot: [0, 0, 8], bone: 'foreArmL', material: 'cloth', color: WHITE },
     { name: 'cuffL', op: 'torus', R: 0.06, r: 0.02, seg: 8, seg2: 4, at: [0.205, 0.6, 0.01], bone: 'foreArmL', material: 'cloth', color: TRIM },
     { name: 'handL', op: 'sphere', r: 0.04, level: 1, at: [0.21, 0.55, 0.02], bone: 'handL', material: 'skin', color: SKIN },
-    { name: 'upperArmR', op: 'capsule', r: 0.055, h: 0.18, seg: 6, at: [-0.19, 0.97, 0.03], rot: [-15, 0, -12], bone: 'upperArmR', material: 'cloth', color: WHITE },
-    { name: 'foreArmR', op: 'capsule', r: 0.06, h: 0.17, seg: 6, at: [-0.265, 0.9, 0.08], rot: [-20, 0, 55], bone: 'foreArmR', material: 'cloth', color: WHITE },
-    { name: 'handR', op: 'sphere', r: 0.045, level: 1, at: [SX + 0.01, 0.97, SZ], bone: 'handR', material: 'skin', color: SKIN },
+    // right arm along its bones: shoulder (-0.15, 1.1, 0), elbow (-0.15, 0.84, 0.1), hand (-0.15, 0.94, 0.3)
+    { name: 'upperArmR', op: 'capsule', r: 0.055, h: 0.2, seg: 6, at: [-0.155, 0.97, 0.05], rot: [-21, 0, 0], bone: 'upperArmR', material: 'cloth', color: WHITE },
+    { name: 'foreArmR', op: 'capsule', r: 0.058, h: 0.14, seg: 6, at: [-0.15, 0.89, 0.2], rot: [63, 0, 0], bone: 'foreArmR', material: 'cloth', color: WHITE },
+    { name: 'handR', op: 'sphere', r: 0.05, level: 1, at: [-0.15, 0.94, 0.3], bone: 'handR', material: 'skin', color: SKIN },
     // the tuning-fork staff: a wooden shaft, a crystal fork with two prongs, a bead between them
-    { name: 'shaft', op: 'cylinder', r: 0.018, h: 1.42, seg: 5, at: [SX, 0.755, SZ], bone: 'weapon', material: 'wood', color: WOOD },
-    { name: 'forkBase', op: 'cone', r: 0.05, h: 0.08, seg: 6, at: [SX, 1.44, SZ], rot: [180, 0, 0], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
-    { name: 'forkBar', op: 'box', size: [0.21, 0.04, 0.04], at: [SX, 1.48, SZ], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
-    { name: 'prongL', op: 'box', size: [0.04, 0.36, 0.04], at: [SX + 0.085, 1.66, SZ], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
-    { name: 'prongR', op: 'box', size: [0.04, 0.36, 0.04], at: [SX - 0.085, 1.66, SZ], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
-    { name: 'bead', op: 'sphere', r: 0.035, level: 1, at: [SX, 1.53, SZ], bone: 'weapon', material: 'crystal', color: '#c8fff4', emissive: 1 },
+    // the tuning-fork staff: a wooden shaft, a crystal fork with two prongs, a bead between them. The staff
+    // runs through the grip (the weapon origin) and leans out by LEAN, so the fork stands where the
+    // closeup draws it (x -0.35) while the hand holds the shaft.
+    { name: 'shaft', op: 'cylinder', r: 0.02, h: 1.42, seg: 5, at: st(-0.205), rot: [0, 0, LEAN], bone: 'weapon', material: 'wood', color: WOOD },
+    { name: 'forkBase', op: 'cylinder', r: 0.012, r2: 0.05, h: 0.08, seg: 6, at: st(0.48), rot: [0, 0, LEAN], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
+    { name: 'forkBar', op: 'box', size: [0.21, 0.04, 0.04], at: st(0.52), rot: [0, 0, LEAN], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
+    { name: 'prongL', op: 'box', size: [0.04, PRONG, 0.04], at: st(0.54 + PRONG / 2, 0.085), rot: [0, 0, LEAN], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
+    { name: 'prongR', op: 'box', size: [0.04, PRONG, 0.04], at: st(0.54 + PRONG / 2, -0.085), rot: [0, 0, LEAN], bone: 'weapon', material: 'crystal', color: CYAN, emissive: 0.8 },
+    { name: 'bead', op: 'sphere', r: 0.035, level: 1, at: st(0.57), bone: 'weapon', material: 'crystal', color: '#c8fff4', emissive: 1 },
     // three shards orbiting above the hood (the halo bone spins them)
     shard(0), shard(1), shard(2),
   ],
@@ -76,7 +85,7 @@ export default {
     shard1: { bone: 'halo', at: shardAt(0) },
     shard2: { bone: 'halo', at: shardAt(1) },
     shard3: { bone: 'halo', at: shardAt(2) },
-    prongs: { bone: 'weapon', at: [SX, 1.8, SZ] },
+    prongs: { bone: 'weapon', at: st(0.56 + PRONG) },
   },
   lights: [
     { socket: 'shard1', color: '#6fe6ff', radius: 1.5, intensity: 0.5, steps: 3 },

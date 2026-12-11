@@ -13,7 +13,7 @@ import { losXZ } from '../../engine/nav/index.js';
 import { knobsFor } from './knobs.js';
 import { createLaneMap } from './map.js';
 import { createHeroBot } from './brain.js';
-import { spendPoints, shopStep, missingParts } from './shop.js';
+import { spendPoints, shopStep, partsValue, bagOf, missingParts } from './shop.js';
 
 export { DIFFICULTIES, KNOBS } from './knobs.js';
 export { SKILLS } from './shop.js';
@@ -22,10 +22,13 @@ export { KITS } from './kits.js';
 const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 const TEAM_EVERY = 30; // ticks: team layer at 1 Hz
 const TPS = 30;
-const FRONT_SKIP = XP.skip !== undefined ? XP.skip : 1; // the front skips this many lead creeps
+const FRONT_SKIP = 1; // the front skips this many lead creeps (bot runs: 1 gave shorter matches than 0 or 2)
 const BOSS_TTK = 45; // seconds: go for the boss only when the estimated kill is faster (enrage at 60)
-const BOSS_DPS = 120; // damage a second the boss does to a team in its crater (bite 60, spit about 60)
 const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
+const BOSS_RETRY_UNDER = 0.3; // a second try on the same boss spawn only if the last got it under this share
+const LATE_PUSH = 780; // s: from 13:00 with an enemy gate down, the open lane comes before the boss
+const GROUP_PUSH = 360; // s: Normal and Hard group to push from 6:00
+const GANK_FROM = 360; // s: no ganks before this unless a tower is down
 
 // Lane roles in pick order: hero ids by fit.
 const FIT = {
@@ -50,51 +53,73 @@ export function createBots(ctx, content, opts = {}) {
   const out = [];
   const bots = [];
   const known = new Set();
-  const infoCache = new Map();
-  let infoTick = -1, lastTeam = -1;
-  const TS = [0, 1].map((t) => ({ team: t, goal: 'farm', pushLane: -1, bossAbort: -1, bossFrom: 0, bossHit: -1, bossDmg: 0, bossGo: false, defendId: -1, defendUntil: 0, stage: null, front: [], next: [], ownTowers: [], holdAt: -1 }));
-  const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, gank: 0 } };
+  // One kept read-out per hero, filled in place once a tick (rules.heroInfoInto): no garbage a tick.
+  const infoRecs = new Map(); // id -> { tick, o }
+  let lastTeam = -1;
+  const LN = lanes ? lanes.count : 0;
+  const TS = [0, 1].map((t) => ({
+    team: t, goal: 'farm', pushLane: -1, bossAbort: -1, bossFrom: 0, bossHit: -1, bossDmg: 0, bossGo: false, defendId: -1, defendUntil: 0, stage: null,
+    front: new Array(LN).fill(-1), next: new Array(LN).fill(null), ownTowers: [], holdAt: -1,
+    // reused per pass: the lane slots for next[], the team lists, and the boss task
+    nextSlots: Array.from({ length: LN }, () => ({ id: -1, idx: -1, p: 0, off: 0, prot: false, x: 0, z: 0, tower: false, type: '' })),
+    mine: [], alive: [], enemy: [], sorted: [],
+    bossTask: { kind: 'boss', stage: null, go: false, lane: 0, x: 0, z: 0, camp: -1 },
+    bossSpawn: -1, bossTriesSpawn: 0, bossLow: 1, bossPow: 0, bossRate: 0, bossRatePow: 0,
+    guardPair: [], guardFrom: 0, guardAbort: -1, guardNext: -1,
+  }));
+  const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, guardian: 0, gank: 0 } };
 
   // ---------- env for the hero brains ----------
   const env = {
     ctx, rules, C, knobs, rng, influence,
     info(id) {
       if (!rules) return null;
-      if (infoTick !== ctx.tick) { infoCache.clear(); infoTick = ctx.tick; }
-      let i = infoCache.get(id);
-      if (!i) { i = rules.heroInfo(id); infoCache.set(id, i); }
-      return i;
+      let r = infoRecs.get(id);
+      if (!r) { r = { tick: -1, o: {} }; infoRecs.set(id, r); }
+      if (r.tick !== ctx.tick) {
+        if (!(rules.heroInfoInto ? rules.heroInfoInto(id, r.o) : Object.assign(r.o, rules.heroInfo(id)))) return null;
+        r.tick = ctx.tick;
+      }
+      return r.o;
     },
-    // Learn skills and shop (shopping works at the fountain or while dead).
+    // Learn skills and shop (shopping works at the fountain or while dead). After a change the kept
+    // read-out is filled again, so the rest of the think sees the new bag.
     spend(bot, info) {
       if (!rules || !info) return;
-      if (info.points > 0 && spendPoints(rules, bot.id, bot.heroId, info, (id, s) => rankAt(ctx, id, s)) > 0) infoCache.delete(bot.id);
-      if (info.nearShop && shopStep(rules, C, bot.heroId, bot.id, info, bot.shop)) infoCache.delete(bot.id);
+      let changed = false;
+      if (info.points > 0 && spendPoints(rules, bot.id, bot.heroId, info, rankOf) > 0) changed = true;
+      if (info.nearShop && shopStep(rules, C, bot.heroId, bot.id, info, bot.shop)) changed = true;
+      if (changed) { infoRecs.get(bot.id).tick = -1; env.info(bot.id); }
     },
     wantShop(bot, info) {
       if (!info) return false;
       const build = C.BUILDS[bot.heroId] || [];
       if (bot.shop.step >= build.length) return false;
       const want = build[bot.shop.step];
-      const bag = info.items.map((x) => (x ? x.id : null));
-      let rest = C.ITEMS[want].cost;
-      for (const p of C.ITEMS[want].from) if (!missingParts(C.ITEMS, want, bag).includes(p)) rest -= C.ITEMS[p].cost;
+      let rest = C.ITEMS[want].cost - partsValue(C.ITEMS, want, bagOf(info, BAG));
+      if (XP.oldShop) { rest = C.ITEMS[want].cost; const miss = missingParts(C.ITEMS, want, BAG); for (const p of C.ITEMS[want].from) if (!miss.includes(p)) rest -= C.ITEMS[p].cost; }
       return info.gold >= rest + 150;
     },
     home: (team) => homeOf(team),
-    night: () => (rules && rules.cycleInfo ? rules.cycleInfo(rules.time()).night : false),
-    stand, campOf, boss: () => (rules ? rules.boss && { alive: w.alive(rules.boss.id) && !f.dead[w.idx(rules.boss.id)], id: rules.boss.id, x: rules.boss.x, z: rules.boss.z, r: rules.boss.r } : null),
+    // The influence map is read only on a retreat, so it is brought up to date only then (2 Hz at most).
+    safest(x, z, r, team) { influence.update(ctx); return influence.safest(x, z, r, team); },
+    night: () => (rules && rules.cycleInfo ? rules.cycleInfo(rules.time(), CYC).night : false),
+    stand, campOf,
+    boss() {
+      if (!rules || !rules.boss) return null;
+      const b = rules.boss;
+      BOSS.alive = w.alive(b.id) && !f.dead[w.idx(b.id)]; BOSS.id = b.id; BOSS.x = b.x; BOSS.z = b.z; BOSS.r = b.r;
+      return BOSS;
+    },
     ownTowers: (team) => TS[team].ownTowers,
   };
+  const BAG = [], CYC = {}, BOSS = { alive: false, id: -1, x: 0, z: 0, r: 5 };
+  const rankOf = (id, s) => rankAt(ctx, id, s);
   const homes = [[8, 120], [120, 8]];
-  function homeOf(team) {
-    if (rules && rules.structures) {
-      const s = rules.structures.find((o) => o.type === 'fountain' && o.team === team);
-      if (s) { homes[team][0] = s.x; homes[team][1] = s.z; }
-    }
-    return homes[team];
+  function homeOf(team) { return homes[team]; }
+  if (rules && rules.structures) {
+    for (const s of rules.structures) if (s.type === 'fountain' && (s.team === 0 || s.team === 1)) { homes[s.team][0] = s.x; homes[s.team][1] = s.z; }
   }
-  if (rules) { homeOf(0); homeOf(1); }
 
   // Our heroes' damage to the boss, for the boss clock and the kill projection.
   if (ctx.events && ctx.events.on) {
@@ -114,7 +139,8 @@ export function createBots(ctx, content, opts = {}) {
   function refreshHeroes() {
     const list = rules && rules.heroes ? rules.heroes : scanHeroes();
     let added = false;
-    for (const rec of list) {
+    for (let q = 0; q < list.length; q++) {
+      const rec = list[q];
       if (known.has(rec.id)) continue;
       known.add(rec.id);
       if (skip.has(rec.id) || (onlyTeam >= 0 && rec.team !== onlyTeam)) continue;
@@ -155,29 +181,37 @@ export function createBots(ctx, content, opts = {}) {
   // front[lane]: furthest own creep progress (or -1); next[lane]: the next enemy structure on the lane.
   // The front is the second furthest creep: one straggler stuck deep in a lane (the sim leaves some
   // against walls for a minute) would otherwise pull the whole team's stand spot toward it.
-  const prog = [[], [], [], [], [], [], [], []]; // team * 4 + lane: creep progress values
+  // top[team * 4 + lane]: the FRONT_SKIP + 1 furthest creep progress values, largest first; topN: count.
+  const TOPK = FRONT_SKIP + 1;
+  const top = new Float64Array(8 * TOPK), topN = new Int32Array(8);
+  function addCreep(i) {
+    const t = f.team[i];
+    if (t > 1) return;
+    const k = lanes.nearestLane(f.x[i], f.z[i]);
+    if (lanes.last[1] > 10 || k > 3) return;
+    const v = lanes.progress(k, t, lanes.project(k, f.x[i], f.z[i])[0]);
+    const b = (t * 4 + k) * TOPK, n = topN[t * 4 + k];
+    // insert v into the sorted top list
+    let at = Math.min(n, TOPK);
+    while (at > 0 && top[b + at - 1] < v) { if (at < TOPK) top[b + at] = top[b + at - 1]; at--; }
+    if (at < TOPK) top[b + at] = v;
+    topN[t * 4 + k] = n + 1;
+  }
   function laneState() {
-    for (const T of TS) { T.front = new Array(lanes.count).fill(-1); T.ownTowers = []; }
-    for (const a of prog) a.length = 0;
-    w.each(MASK.CREEP, (i) => {
-      if (f.dead[i]) return;
-      const t = f.team[i];
-      if (t > 1) return;
-      const k = lanes.nearestLane(f.x[i], f.z[i]);
-      if (lanes.last[1] > 10 || k > 3) return;
-      prog[t * 4 + k].push(lanes.progress(k, t, lanes.project(k, f.x[i], f.z[i])[0]));
-    });
+    for (const T of TS) { T.front.fill(-1); T.ownTowers.length = 0; T.next.fill(null); }
+    topN.fill(0);
+    w.each(MASK.CREEP, addCreep);
     for (const T of TS) {
       for (let k = 0; k < lanes.count && k < 4; k++) {
-        const a = prog[T.team * 4 + k];
-        if (a.length <= FRONT_SKIP) continue; // a lone creep is no front
-        a.sort((x, y) => y - x);
-        T.front[k] = a[Math.min(a.length - 1, FRONT_SKIP)];
+        const n = topN[T.team * 4 + k];
+        if (n <= FRONT_SKIP) continue; // a lone creep is no front
+        T.front[k] = top[(T.team * 4 + k) * TOPK + Math.min(n - 1, FRONT_SKIP)];
       }
     }
-    for (const T of TS) T.next = new Array(lanes.count).fill(null);
     if (!rules || !rules.structures) return;
-    for (const s of rules.structures) {
+    const S = rules.structures;
+    for (let q = 0; q < S.length; q++) {
+      const s = S[q];
       if (!s.alive || s.type === 'fountain' || s.type === 'shop') continue;
       const i = w.idx(s.id);
       if (f.damage[i] > 0) TS[s.team].ownTowers.push(i);
@@ -191,14 +225,17 @@ export function createBots(ctx, content, opts = {}) {
         const cur = enemy.next[k];
         // the first structure on the way that can be hurt, else the first standing one
         const better = !cur || (prot === cur.prot ? pr < cur.p - 0.5 || (pr < cur.p + 0.5 && off < cur.off) : !prot);
-        if (better) enemy.next[k] = { id: s.id, idx: i, p: pr, off, prot, x: s.x, z: s.z, tower: f.damage[i] > 0, type: s.type };
+        if (!better) continue;
+        const o = enemy.nextSlots[k];
+        o.id = s.id; o.idx = i; o.p = pr; o.off = off; o.prot = !!prot; o.x = s.x; o.z = s.z; o.tower = f.damage[i] > 0; o.type = s.type;
+        enemy.next[k] = o;
       }
     }
   }
 
   // Where a bot of team stands on a lane: behind the creep front, outside enemy tower reach unless our
   // creeps tank it. push: report the structure to hit when our creeps are on it.
-  const SPOT = { x: 0, z: 0, attack: -1 };
+  const SPOT = { x: 0, z: 0, attack: -1 }, PT = [0, 0];
   function stand(team, k, range, push) {
     SPOT.attack = -1;
     if (!lanes) { const h = homeOf(team); SPOT.x = h[0]; SPOT.z = h[1]; return SPOT; }
@@ -209,8 +246,8 @@ export function createBots(ctx, content, opts = {}) {
     else if (own >= 0) clash = own;
     else if (enemyF >= 0) clash = enemyF - 4;
     else clash = Math.min(L * 0.4, outerTower(team, k) + 6);
-    // farming: just behind the clash for last hits; pushing: with our front wave, clearing what meets it
-    let p = push ? (XP.ownFront ? Math.max(clash, own) : clash) + 2 : clash - (range > 2 ? range * 0.75 : 1);
+    // farming: just behind the clash for last hits; pushing: into the enemy wave to clear it
+    let p = push ? clash + 2 : clash - (range > 2 ? range * 0.75 : 1);
     const nx = T.next[k];
     // Backdoor rule (BIBLE 7): without our creeps near it a building takes 30% damage and heals 30 HP
     // a second, so heroes alone cannot take it. Siege only with our wave at it, as Dota bots push with
@@ -224,7 +261,7 @@ export function createBots(ctx, content, opts = {}) {
       if (push && creepsOn && !nx.prot) SPOT.attack = nx.id;
     } else if (nx && push && !nx.prot && (guarded ? wave >= 1 || nx.type === 'crownstone' : own >= nx.p - 9)) SPOT.attack = nx.id;
     else if (nx && push && !nx.tower && p > nx.p - 10) p = nx.p - 10;
-    const pt = lanes.pointAt(k, lanes.fromProgress(k, team, Math.max(4, p)));
+    const pt = lanes.pointAt(k, lanes.fromProgress(k, team, Math.max(4, p)), PT);
     SPOT.x = pt[0]; SPOT.z = pt[1];
     clearOfBuildings(SPOT);
     return SPOT;
@@ -233,10 +270,13 @@ export function createBots(ctx, content, opts = {}) {
   // it and is pushed back every tick, so move the spot just outside the body.
   function clearOfBuildings(P) {
     if (!rules || !rules.structures) return;
-    for (const s of rules.structures) {
+    const S = rules.structures;
+    for (let q = 0; q < S.length; q++) {
+      const s = S[q];
       if (!s.alive) continue;
-      const R = f.radius[w.idx(s.id)] + 1.2, dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz);
-      if (d >= R) continue;
+      const R = f.radius[w.idx(s.id)] + 1.2, dx = P.x - s.x, dz = P.z - s.z, d2 = dx * dx + dz * dz;
+      if (d2 >= R * R) continue;
+      const d = Math.sqrt(d2);
       const k = d > 1e-3 ? R / d : 0;
       P.x = k ? s.x + dx * k : s.x + R; P.z = k ? s.z + dz * k : s.z;
     }
@@ -245,15 +285,17 @@ export function createBots(ctx, content, opts = {}) {
   const waveQ = new Int32Array(64);
   function waveAt(s, team) {
     const key = s.id * 2 + team;
-    if (waveCache.has(key)) return waveCache.get(key);
+    for (let q = 0; q < waveN; q++) if (waveKey[q] === key) return waveVal[q];
     const r = (C.ECONOMY && C.ECONOMY.structures ? C.ECONOMY.structures.backdoorRange : 10) - 0.5;
     const n = ctx.ensureHash().queryCircle(s.x, s.z, r, MASK.CREEP, waveQ);
     let c = 0;
     for (let q = 0; q < n; q++) if (f.team[waveQ[q]] === team && !f.dead[waveQ[q]]) c++;
-    waveCache.set(key, c);
+    if (waveN < waveKey.length) { waveKey[waveN] = key; waveVal[waveN] = c; waveN++; }
     return c;
   }
-  const waveCache = new Map();
+  // per-tick cache of waveAt: keys and counts
+  const waveKey = new Float64Array(32), waveVal = new Int32Array(32);
+  let waveN = 0;
   function outerTower(team, k) {
     let best = 8;
     if (!rules || !rules.structures) return best;
@@ -272,7 +314,7 @@ export function createBots(ctx, content, opts = {}) {
     for (let a = 0; a < 32; a++) {
       const x = B.x + Math.cos(a * Math.PI / 16) * 7, z = B.z + Math.sin(a * Math.PI / 16) * 7;
       if (g && (!g.walkable(Math.floor(x / g.navCell), Math.floor(z / g.navCell), 1) || !losXZ(g, B.x, B.z, x, z, 0.5))) continue;
-      const d = Math.hypot(h[0] - x, h[1] - z);
+      const d = len(h[0] - x, h[1] - z);
       if (d < bd) { bd = d; best = [x, z]; }
     }
     return best || [B.x, B.z];
@@ -281,54 +323,98 @@ export function createBots(ctx, content, opts = {}) {
   // Seconds the heroes in list need to kill the boss: attack damage after its armor, plus a share
   // for abilities, against its health now. Heroes measured 95 to 110 damage a second at levels 6 and 7
   // in bot runs (4 to 5 heroes on the boss); BOSS_SPELLS is set so the estimate matches that.
-  function bossTimeToKill(list, bi) {
+  // After a try, the damage a second measured in it (bossRate) is scaled by the attack power brought
+  // now against then (bossRatePow), so the next estimate follows what really happened (R1 CR-game 1).
+  function rawPower(list, bi) {
     let dps = 0;
-    for (const b of list) { const i = w.idx(b.id); dps += f.damage[i] / (f.atkInterval[i] || 1) * f.armorMul[bi] * BOSS_SPELLS; }
+    for (let k = 0; k < list.length; k++) { const i = w.idx(list[k].id); dps += f.damage[i] / (f.atkInterval[i] || 1) * f.armorMul[bi]; }
+    return dps;
+  }
+  function bossTimeToKill(list, bi) {
+    const T = TS[list.length ? list[0].team : 0], pow = rawPower(list, bi);
+    const dps = !XP.noRate && T.bossRate > 0 && T.bossRatePow > 0 ? T.bossRate * pow / T.bossRatePow : pow * BOSS_SPELLS;
     return dps > 0 ? f.hp[bi] / dps : Infinity;
   }
 
   // ---------- camps and the boss ----------
   function campOf(k) { return rules && rules.camps && rules.camps[k] ? rules.camps[k] : null; }
-  function campAlive(c) { return c.members.some((id) => w.alive(id) && !f.dead[w.idx(id)]); }
+  function campAlive(c) {
+    for (let q = 0; q < c.members.length; q++) { const id = c.members[q]; if (w.alive(id) && !f.dead[w.idx(id)]) return true; }
+    return false;
+  }
   function pickCamp(bot, team) {
     if (!rules || !rules.camps) return -1;
     const i = w.idx(bot.id), lvl = f.level[i];
     const home = homeOf(team), away = homeOf(1 - team);
     let best = -1, bd = Infinity;
-    rules.camps.forEach((c, k) => {
-      if (!c.spawned || !campAlive(c)) return;
-      const mine = Math.hypot(c.x - home[0], c.z - home[1]) < Math.hypot(c.x - away[0], c.z - away[1]);
-      if (!mine && lvl < 7) return;
-      if (c.type === 'medium' && lvl < 2) return;
-      if (c.type === 'large' && lvl < 4) return;
-      const d = Math.hypot(c.x - f.x[i], c.z - f.z[i]);
+    for (let k = 0; k < rules.camps.length; k++) {
+      const c = rules.camps[k];
+      if (!c.spawned || !campAlive(c)) continue;
+      const mine = len(c.x - home[0], c.z - home[1]) < len(c.x - away[0], c.z - away[1]);
+      if (!mine && lvl < 7) continue;
+      if (c.type === 'medium' && lvl < 2) continue;
+      if (c.type === 'large' && lvl < 4) continue;
+      const d = len(c.x - f.x[i], c.z - f.z[i]);
       if (d < bd) { bd = d; best = k; }
-    });
+    }
     return best;
   }
 
   // ---------- team layer ----------
+  // Team goals with a commit and an abort, as Dota bots weigh team desires (Valve Developer Community,
+  // "Dota Bot Scripting": team and mode desires; research/G4-unblock.md 3).
+  function setTask(b, kind, lane, x, z, camp) {
+    const o = b.tk || (b.tk = { kind: '', lane: 0, x: 0, z: 0, camp: -1, stage: null, go: false });
+    o.kind = kind; o.lane = lane; o.x = x; o.z = z; o.camp = camp;
+    b.task = o;
+  }
+  const len = (dx, dz) => Math.sqrt(dx * dx + dz * dz);
+  const distB = (b, x, z) => { const i = w.idx(b.id); return len(f.x[i] - x, f.z[i] - z); };
+  const hpOf = (b) => { const i = w.idx(b.id); return f.hp[i] / f.hpMax[i]; };
+  const DQ = new Int32Array(128);
+  let sortX = 0, sortZ = 0;
+  const byDistTo = (a, b) => distB(a, sortX, sortZ) - distB(b, sortX, sortZ);
+  // An enemy gate is down: the base of that side is open (BIBLE 7).
+  function gateDown(team) {
+    if (!rules || !rules.structures) return false;
+    const S = rules.structures;
+    for (let q = 0; q < S.length; q++) if (S[q].team === 1 - team && S[q].type === 'gate' && !S[q].alive) return true;
+    return false;
+  }
+  function anyTowerDown() {
+    if (!rules || !rules.structures) return true;
+    const S = rules.structures;
+    for (let q = 0; q < S.length; q++) if (!S[q].alive && (S[q].type === 'watch' || S[q].type === 'keep')) return true;
+    return false;
+  }
+
   function teamThink(team) {
     const T = TS[team];
-    const mine = bots.filter((b) => b.team === team);
+    const mine = T.mine, alive = T.alive, enemyRecs = T.enemy;
+    mine.length = alive.length = enemyRecs.length = 0;
+    for (let k = 0; k < bots.length; k++) if (bots[k].team === team) { mine.push(bots[k]); if (!f.dead[w.idx(bots[k].id)]) alive.push(bots[k]); }
     if (!mine.length) return;
     const t = rules ? rules.time() : ctx.tick / TPS;
-    const alive = mine.filter((b) => !f.dead[w.idx(b.id)]);
-    const enemyRecs = rules && rules.heroes ? rules.heroes.filter((r) => r.team !== team) : [];
-    const enemyDead = enemyRecs.filter((r) => f.dead[w.idx(r.id)]).length;
-    const avgLvl = mine.reduce((a, b) => a + f.level[w.idx(b.id)], 0) / mine.length;
-    for (const b of mine) { b.task = null; b.gank = -1; }
+    if (rules && rules.heroes) for (let k = 0; k < rules.heroes.length; k++) if (rules.heroes[k].team !== team) enemyRecs.push(rules.heroes[k]);
+    let enemyDead = 0, lvlSum = 0, hpSum = 0, hpMin = 1;
+    for (let k = 0; k < enemyRecs.length; k++) if (f.dead[w.idx(enemyRecs[k].id)]) enemyDead++;
+    for (let k = 0; k < mine.length; k++) { const b = mine[k]; lvlSum += f.level[w.idx(b.id)]; b.task = null; b.gank = -1; }
+    for (let k = 0; k < alive.length; k++) { const h = hpOf(alive[k]); hpSum += h; if (h < hpMin) hpMin = h; }
+    const avgLvl = lvlSum / mine.length, hpAvg = hpSum / Math.max(1, alive.length);
+    // Late game with an enemy gate down: the open lane comes before the boss (R1 CR-game 1).
+    const endgame = !XP.noEnd && t >= LATE_PUSH && gateDown(team);
 
     // defend: an own structure with enemies at it
-    let defend = null, threatBest = 0;
+    let defend = null, threatBest = 0, dX = 0, dZ = 0, dHeroes = 0, dLane = -1;
     if (rules && rules.structures) {
-      const hash = ctx.ensureHash(), q = new Int32Array(128);
-      for (const s of rules.structures) {
+      const hash = ctx.ensureHash(), S = rules.structures;
+      for (let q = 0; q < S.length; q++) {
+        const s = S[q];
         if (!s.alive || s.team !== team || s.type === 'fountain' || s.type === 'shop') continue;
-        const n = hash.queryCircle(s.x, s.z, 10, MASK.UNIT, q);
+        const n = hash.queryCircle(s.x, s.z, 10, MASK.UNIT, DQ);
         let heroes = 0, creeps = 0;
         for (let k = 0; k < n; k++) {
-          const j = q[k];
+          const j = DQ[k];
           if (f.team[j] !== 1 - team || f.dead[j]) continue;
           if (f.mask[j] & MASK.HERO) heroes++; else if (f.mask[j] & MASK.CREEP) creeps++;
         }
@@ -337,60 +423,62 @@ export function createBots(ctx, content, opts = {}) {
         const threat = (heroes * 2 + creeps * 0.5) * base * (rules.isProtected(s.id) ? 0.3 : 1);
         // keep a defence going for a while once called, so the team does not flip every second
         const held = T.defendId === s.id && ctx.tick < T.defendUntil && threat >= 1.5;
-        if (heroes > 0 && (threat >= 3 || held) && threat + (held ? 2 : 0) > threatBest) { threatBest = threat + (held ? 2 : 0); defend = { s, heroes, x: s.x, z: s.z, i }; }
+        if (heroes > 0 && (threat >= 3 || held) && threat + (held ? 2 : 0) > threatBest) {
+          threatBest = threat + (held ? 2 : 0); defend = s; dX = s.x; dZ = s.z; dHeroes = heroes; dLane = s.lane;
+        }
         // Hold Fast: a hurt building under heroes
         if (knobs.holdFast && heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35 && !rules.isProtected(s.id) && rules.holdFast) {
           if (rules.holdFast(team).ok) T.holdAt = ctx.tick;
         }
       }
     }
-
-    if (defend && defend.s.id !== T.defendId) { T.defendId = defend.s.id; T.defendUntil = ctx.tick + 8 * TPS; }
+    if (defend && defend.id !== T.defendId) { T.defendId = defend.id; T.defendUntil = ctx.tick + 8 * TPS; }
     if (!defend) T.defendId = -1;
 
-    // the boss: a grouped team that can kill it before it enrages (BIBLE 6: enrage after 60 s).
-    // Desire from a time-to-kill estimate, as Dota bots weigh Roshan by team power (Valve Developer
-    // Community, "Dota Bot Scripting"; research/G4-unblock.md 3).
     // a building we are about to take: finish it before anything else (it heals 30 HP a second)
     let finishLane = -1;
     if (lanes) {
-      for (let k = 0; k < lanes.count; k++) {
+      for (let k = 0; k < lanes.count && finishLane < 0; k++) {
         const nx = T.next[k];
         if (!nx || nx.prot) continue;
-        const i = nx.idx;
-        if (f.hp[i] > f.hpMax[i] * 0.55) continue;
+        if (f.hp[nx.idx] > f.hpMax[nx.idx] * 0.55) continue;
         let near = 0;
-        for (const b of alive) if (Math.hypot(f.x[w.idx(b.id)] - nx.x, f.z[w.idx(b.id)] - nx.z) < 15) near++;
-        if (near >= 2) { finishLane = k; break; }
+        for (let q = 0; q < alive.length; q++) if (distB(alive[q], nx.x, nx.z) < 15) near++;
+        if (near >= 2) finishLane = k;
       }
     }
+
+    // The boss: a grouped team that can kill it before it enrages (BIBLE 6.2). At most one attempt per
+    // boss spawn, unless the last one got it under BOSS_RETRY_UNDER (R1 CR-game 1). The kill-time estimate
+    // uses the damage the team measured in its last attempt, scaled by its attack power since then.
     let boss = null;
     const B = env.boss();
-    if (knobs.boss && B && B.alive && t >= 420 && !defend && finishLane < 0 && ctx.tick > T.bossAbort) {
+    if (B && B.id !== T.bossSpawn) { T.bossSpawn = B.id; T.bossTriesSpawn = 0; T.bossLow = 1; }
+    const bossAllowed = XP.noCap || T.bossTriesSpawn === 0 || T.bossLow < BOSS_RETRY_UNDER || (XP.retry && T.bossRate > 0);
+    const ttkMax = T.bossTriesSpawn > 0 && T.bossLow >= BOSS_RETRY_UNDER && XP.retry ? BOSS_TTK * XP.retry : BOSS_TTK;
+    if (knobs.boss && B && B.alive && t >= 420 && !defend && finishLane < 0 && !endgame && (bossAllowed || T.goal === 'boss') && ctx.tick > T.bossAbort) {
       const bi = w.idx(B.id);
-      const hpAvg = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)], 0) / Math.max(1, alive.length);
       const ttk = bossTimeToKill(alive, bi);
       // Safe to start: the other team cannot contest it. Two of them dead, one dead with four of us
       // up, or three of them seen far from the lair. Both teams run this code, and without it they
       // met at the lair at the same moment and fought there instead.
       let seenFar = 0, seenNear = 0;
-      for (const r of enemyRecs) {
-        const j = w.idx(r.id);
-        if (f.dead[j] || !canSeeTeam(team, r.id)) continue;
-        const d = Math.hypot(f.x[j] - B.x, f.z[j] - B.z);
+      for (let k = 0; k < enemyRecs.length; k++) {
+        const j = w.idx(enemyRecs[k].id);
+        if (f.dead[j] || !canSeeTeam(team, enemyRecs[k].id)) continue;
+        const d = len(f.x[j] - B.x, f.z[j] - B.z);
         if (d > 35) seenFar++; else if (d < 16) seenNear++;
       }
       const safe = seenNear === 0 && (enemyDead >= 2 || (enemyDead >= 1 && alive.length >= 4) || seenFar + enemyDead >= 3);
-      const hpMin = alive.reduce((a, b) => Math.min(a, f.hp[w.idx(b.id)] / f.hpMax[w.idx(b.id)]), 1);
-      // and live through it: the health we have above 40% must outlast the boss's damage until the kill
-      const spare = alive.reduce((a, b) => a + f.hp[w.idx(b.id)] - f.hpMax[w.idx(b.id)] * 0.4, 0);
-      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.7 && hpMin > 0.5 && ttk < BOSS_TTK && (!XP.surv || spare > ttk * BOSS_DPS) && (safe || XP.unsafe);
+      const ready = alive.length >= Math.min(4, mine.length) && hpAvg > 0.7 && hpMin > 0.5 && ttk < ttkMax && safe;
       if (ready || T.goal === 'boss') {
         const stage = T.stage || (T.stage = bossStage(B, homeOf(team)));
-        const gathered = alive.filter((b) => Math.hypot(f.x[w.idx(b.id)] - stage[0], f.z[w.idx(b.id)] - stage[1]) < 9 || Math.hypot(f.x[w.idx(b.id)] - B.x, f.z[w.idx(b.id)] - B.z) < 8).length;
-        if (T.goal !== 'boss') { T.bossFrom = ctx.tick; T.bossGo = false; T.bossHit = -1; T.bossDmg = 0; }
+        let gathered = 0;
+        for (let k = 0; k < alive.length; k++) if (distB(alive[k], stage[0], stage[1]) < 9 || distB(alive[k], B.x, B.z) < 8) gathered++;
+        if (T.goal !== 'boss') { T.bossFrom = ctx.tick; T.bossGo = false; T.bossHit = -1; T.bossDmg = 0; T.bossTriesSpawn++; T.bossLow = 1; T.bossPow = rawPower(alive, bi); }
         // the fight clock starts at our first hit (onDamaged): walking and gathering do not count
         const fightS = T.bossHit < 0 ? 0 : (ctx.tick - T.bossHit) / TPS;
+        T.bossLow = Math.min(T.bossLow, f.hp[bi] / f.hpMax[bi]);
         // after 10 s of hitting, project the kill from the damage we actually did
         let hopeless = false;
         if (fightS >= 10) {
@@ -400,74 +488,146 @@ export function createBots(ctx, content, opts = {}) {
         const slow = T.bossHit < 0 && ctx.tick - T.bossFrom > 40 * TPS; // never got going
         const contested = T.bossHit < 0 && seenNear >= 2; // they came: fight them, not the boss
         if (T.goal === 'boss' && (alive.length < 3 || (hpAvg < 0.35 && f.hp[bi] > f.hpMax[bi] * 0.35) || hopeless || slow || contested || fightS > 70)) {
+          // keep what this try measured: damage a second against the attack power we brought
+          if (fightS >= 5 && T.bossPow > 0) { T.bossRate = T.bossDmg / fightS; T.bossRatePow = T.bossPow; }
+          // a try that never started (contested, no start) does not use up the spawn's attempt
+          if (T.bossHit < 0) T.bossTriesSpawn = Math.max(0, T.bossTriesSpawn - 1);
           T.bossAbort = ctx.tick + (hopeless || fightS > 70 ? 150 : contested ? 20 : 45) * TPS; T.goal = 'farm';
           stats.bossQuit++;
           const why = alive.length < 3 ? 'few' : hpAvg < 0.35 ? 'hurt' : hopeless ? 'slow kill' : contested ? 'contested' : slow ? 'no start' : 'long';
           if (stats.bossTries.length < 40) stats.bossTries.push({ team, from: T.bossFrom / TPS, hit: T.bossHit < 0 ? -1 : T.bossHit / TPS, hpLeft: f.hp[bi] / f.hpMax[bi], why });
-        } else boss = { kind: 'boss', stage, go: gathered >= Math.min(4, alive.length) || (T.goal === 'boss' && T.bossGo) };
-        if (boss) T.bossGo = boss.go;
+        } else {
+          boss = T.bossTask;
+          boss.stage = stage;
+          boss.go = gathered >= Math.min(4, alive.length) || (T.goal === 'boss' && T.bossGo);
+          T.bossGo = boss.go;
+        }
+      }
+    }
+
+    // The river guardian (BIBLE 6.1, R1 CR-game 3): two heroes from the side lane nearer the Ford go
+    // when Mirefin is up, no enemy hero is seen near the Ford, and both are over 60% health.
+    let guard = null;
+    const G = rules && rules.guardian;
+    if (!XP.noGuard && G && lanes && !boss && !defend && w.alive(G.id) && !f.dead[w.idx(G.id)] && ctx.tick > T.guardAbort && (!XP.guardGap || ctx.tick > T.guardNext || T.goal === 'guardian')) {
+      const gi = w.idx(G.id);
+      let seenNear = 0;
+      for (let k = 0; k < enemyRecs.length; k++) {
+        const j = w.idx(enemyRecs[k].id);
+        if (!f.dead[j] && canSeeTeam(team, enemyRecs[k].id) && len(f.x[j] - G.x, f.z[j] - G.z) < 12) seenNear++;
+      }
+      if (T.goal === 'guardian') {
+        // keep the pair; give up when hurt, contested or slow
+        const pair = T.guardPair;
+        let ok = 0, hurt = false;
+        for (let k = 0; k < pair.length; k++) {
+          const b = pair[k];
+          if (f.dead[w.idx(b.id)]) continue;
+          ok++;
+          if (hpOf(b) < 0.3) hurt = true;
+        }
+        const long = ctx.tick - T.guardFrom > 50 * TPS;
+        if (ok < 2 && f.hp[gi] > f.hpMax[gi] * 0.3 || hurt || seenNear > 0 || long) { T.guardAbort = ctx.tick + 40 * TPS; T.goal = 'farm'; }
+        else guard = pair;
+      } else if (seenNear === 0) {
+        const gl = lanes.nearestLane(G.x, G.z);
+        const pair = T.guardPair;
+        pair.length = 0;
+        // the side lane's heroes first, then the jungler, then the nearest other hero
+        for (let pass = 0; pass < 3 && pair.length < 2; pass++) {
+          sortX = G.x; sortZ = G.z;
+          const cand = T.sorted;
+          cand.length = 0;
+          for (let k = 0; k < alive.length; k++) {
+            const b = alive[k];
+            if (pair.includes(b) || hpOf(b) <= 0.6) continue;
+            if (XP.guardLvl && f.level[w.idx(b.id)] < XP.guardLvl) continue;
+            const P = XP.guardJF ? (pass === 0 ? 1 : pass === 1 ? 0 : 2) : pass;
+            if (P === 0 ? b.role === 'lane' && b.lane === gl : P === 1 ? b.role === 'jungle' : b.lane !== 1) cand.push(b);
+          }
+          cand.sort(byDistTo);
+          for (let k = 0; k < cand.length && pair.length < 2; k++) pair.push(cand[k]);
+        }
+        if (pair.length >= 2) { guard = pair; T.guardFrom = ctx.tick; T.guardNext = ctx.tick + (XP.guardGap || 0) * TPS; }
       }
     }
 
     // push: late game, or two enemy heroes down, or the Ember
-    let push = -1;
+    let push = -1, pushWhy = '';
     if (lanes && !boss) {
-      const late = knobs.group && !XP.noLate && t >= (XP.pushT || 360);
+      const late = knobs.group && t >= GROUP_PUSH;
       // an edge: two more of us standing, or two of them dead
-      const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= (XP.edge1 ? 1 : 2);
-      if (late || edge || (knobs.group && t >= 300 && avgLvl >= 8)) {
+      const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2;
+      if (late || edge || endgame || (knobs.group && t >= 300 && avgLvl >= 8)) {
         let best = -1, bp = -Infinity;
         for (let k = 0; k < lanes.count; k++) {
           const nx = T.next[k];
           if (!nx) continue;
           // at the spires before 12:00 only with an edge: five at home with the fountain win
           if (!edge && t < 720 && nx.type === 'spire') continue;
-          // base buildings sit off some lanes: push the lane whose waves walk past it
-          const score = T.front[k] + nx.p * (XP.deep !== undefined ? XP.deep : -0.5) + (nx.tower ? 0 : 20) + (k === T.pushLane ? 30 : 0) - Math.max(0, nx.off - 4) * 4;
+          // base buildings sit off some lanes: push the lane whose waves walk past it. In the end game
+          // the open lane (its next building is in the base) comes first.
+          const open = endgame && (nx.type === 'spire' || nx.type === 'crownstone') ? 60 : 0;
+          const score = T.front[k] + nx.p * -0.5 + (nx.tower ? 0 : 20) + (k === T.pushLane ? 30 : 0) - Math.max(0, nx.off - 4) * 4 + open;
           if (score > bp) { bp = score; best = k; }
         }
         push = best;
+        pushWhy = edge || endgame ? 'edge' : 'late';
       }
     }
-    if (finishLane >= 0 && !boss) push = finishLane;
+    if (finishLane >= 0 && !boss) { push = finishLane; pushWhy = 'finish'; }
     T.pushLane = push;
-    T.goal = defend ? 'defend' : boss ? 'boss' : push >= 0 ? 'push' : 'farm';
+    T.goal = defend ? 'defend' : boss ? 'boss' : guard ? 'guardian' : push >= 0 ? 'push' : 'farm';
     stats.goals[T.goal]++;
 
     // assign tasks
-    const dist = (b, x, z) => Math.hypot(f.x[w.idx(b.id)] - x, f.z[w.idx(b.id)] - z);
     if (defend) {
-      const n = knobs.group ? Math.min(alive.length, defend.heroes + (XP.defN ? 0 : 1) + (defend.s.lane < 0 && !XP.defN ? 2 : 0)) : 1;
-      const byDist = alive.slice().sort((a, b) => dist(a, defend.x, defend.z) - dist(b, defend.x, defend.z));
-      const lane = defend.s.lane;
+      const n = knobs.group ? Math.min(alive.length, dHeroes + 1 + (dLane < 0 ? 2 : 0)) : 1;
+      const byDist = T.sorted;
+      byDist.length = 0;
+      for (let k = 0; k < alive.length; k++) byDist.push(alive[k]);
+      sortX = dX; sortZ = dZ;
+      byDist.sort(byDistTo);
       for (let k = 0; k < byDist.length; k++) {
         const b = byDist[k];
-        if (k < n || (lane >= 0 && b.lane === lane && b.role === 'lane')) b.task = { kind: 'defend', x: defend.x, z: defend.z };
+        if (k < n || (dLane >= 0 && b.lane === dLane && b.role === 'lane')) setTask(b, 'defend', b.lane, dX, dZ, -1);
       }
     }
-    for (const b of alive) {
+    if (guard && !defend) for (let k = 0; k < guard.length; k++) if (!f.dead[w.idx(guard[k].id)]) setTask(guard[k], 'guardian', guard[k].lane, G.x, G.z, -1);
+    for (let q = 0; q < alive.length; q++) {
+      const b = alive[q];
       if (b.task) continue;
       if (boss) { b.task = boss; continue; }
-      if (push >= 0 && (b.role === 'lane' || t >= 420)) { b.task = { kind: 'push', lane: push }; continue; }
+      if (push >= 0 && (b.role === 'lane' || t >= 420)) {
+        // before 10:00 a planned group push leaves the other side lane farming its own wave
+        const farmT = XP.farmSide && pushWhy === 'late' && t < (XP.farmSide > 1 ? XP.farmSide : 600);
+        if (farmT && b.role === 'lane' && b.lane !== push && b.lane !== 1) { setTask(b, 'push', b.lane, 0, 0, -1); continue; }
+        if (!(farmT && XP.jungle && b.role === 'jungle')) { setTask(b, 'push', push, 0, 0, -1); continue; }
+      }
       if (b.role === 'jungle' && t < 600) {
         const k = pickCamp(b, team);
-        if (k >= 0) { b.task = { kind: 'jungle', camp: k }; continue; }
+        if (k >= 0) { setTask(b, 'jungle', b.lane, 0, 0, k); continue; }
       }
       // side lanes push their own wave in the mid game
       const pushOwn = t >= 120 && b.role === 'lane';
-      b.task = { kind: pushOwn ? 'push' : 'farm', lane: b.role === 'jungle' ? (team === 0 ? 2 : 0) : b.lane };
+      setTask(b, pushOwn ? 'push' : 'farm', b.role === 'jungle' ? (team === 0 ? 2 : 0) : b.lane, 0, 0, -1);
     }
 
-    // gank: an exposed enemy hero the team sees in another lane
-    if (knobs.gank && !boss && !defend) {
-      for (const r of enemyRecs) {
-        const j = w.idx(r.id);
+    // gank: an exposed enemy hero the team sees in another lane. Not before the first tower falls or
+    // GANK_FROM: before that every difficulty keeps the same lane time (R1 CR-game 8).
+    if (knobs.gank && !boss && !defend && (XP.oldGank || t >= GANK_FROM || anyTowerDown())) {
+      for (let q = 0; q < enemyRecs.length; q++) {
+        const r = enemyRecs[q], j = w.idx(r.id);
         if (f.dead[j] || !canSeeTeam(team, r.id) || f.hp[j] > f.hpMax[j] * 0.55) continue;
         const k = lanes ? lanes.nearestLane(f.x[j], f.z[j]) : -1;
         if (k < 0 || lanes.progress(k, team, lanes.project(k, f.x[j], f.z[j])[0]) > lanes.lanes[k].length * 0.55) continue;
-        const hunters = alive.filter((b) => (b.role === 'jungle' || b.lane === 1 || b.lane === k) && dist(b, f.x[j], f.z[j]) < 30);
-        for (const b of hunters.slice(0, 2)) { b.task = { kind: 'defend', x: f.x[j], z: f.z[j] }; b.gank = r.id; }
-        if (hunters.length) { stats.goals.gank++; break; }
+        let n = 0;
+        for (let p = 0; p < alive.length && n < 2; p++) {
+          const b = alive[p];
+          if (b.task && (b.task.kind === 'guardian' || b.task.kind === 'defend')) continue;
+          if ((b.role === 'jungle' || b.lane === 1 || b.lane === k) && distB(b, f.x[j], f.z[j]) < 30) { setTask(b, 'defend', b.lane, f.x[j], f.z[j], -1); b.gank = r.id; n++; }
+        }
+        if (n) { stats.goals.gank++; break; }
       }
     }
   }
@@ -479,25 +639,35 @@ export function createBots(ctx, content, opts = {}) {
 
   // ---------- the tick ----------
   function think(tick) {
-    out.length = 0;
-    waveCache.clear();
+    if (out.length) out.length = 0;
+    waveN = 0;
     refreshHeroes();
     if (!bots.length) return out;
     stats.thinkTicks++;
-    influence.update(ctx);
     // passive gold bonus by difficulty (from 0:15, like the base income)
     if (rules && knobs.goldPct && rules.time() >= C.ECONOMY.gold.from) {
       const add = C.ECONOMY.gold.perSecond * knobs.goldPct / 100 / TPS;
-      for (const b of bots) if (b.rec.gold !== undefined) b.rec.gold = Math.max(0, b.rec.gold + add);
+      for (let k = 0; k < bots.length; k++) { const r = bots[k].rec; if (r.gold !== undefined) r.gold = Math.max(0, r.gold + add); }
     }
     if (lanes && (lastTeam < 0 || tick - lastTeam >= TEAM_EVERY)) {
       lastTeam = tick;
       laneState();
       for (const team of [0, 1]) teamThink(team);
     }
-    for (const b of bots) b.think(tick, out);
+    for (let k = 0; k < bots.length; k++) bots[k].think(tick, out);
     stats.commands += out.length;
     return out;
+  }
+
+  // Warm up: run the team layer and one dry think per brain now, so tick 0 is not a cold-start spike
+  // (CR-perf R1 6). The team layer runs again on the first tick.
+  if (opts.warm !== false && ctx.tick === 0) {
+    refreshHeroes();
+    if (bots.length && lanes) { laneState(); for (const team of [0, 1]) teamThink(team); }
+    for (let k = 0; k < bots.length; k++) bots[k].warm();
+    for (const k in stats.goals) stats.goals[k] = 0;
+    for (const T of TS) { T.goal = 'farm'; T.pushLane = -1; T.defendId = -1; }
+    waveN = 0;
   }
 
   return { think, bots, knobs, stats: () => stats, teams: TS, lanes };

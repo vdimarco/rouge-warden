@@ -1,0 +1,15 @@
+brannoc       frames 2396: turning faster than 720 deg/s 0, single-frame turns over 90 deg 0, largest one-frame turn 12 deg
+oriel         frames 2396: turning faster than 720 deg/s 10, single-frame turns over 90 deg 0, largest one-frame turn 21 deg
+sela          frames 1198: turning faster than 720 deg/s 4, single-frame turns over 90 deg 0, largest one-frame turn 87 deg
+gorrum        frames 2396: turning faster than 720 deg/s 14, single-frame turns over 90 deg 0, largest one-frame turn 43 deg
+mirrow        frames 2396: turning faster than 720 deg/s 38, single-frame turns over 90 deg 0, largest one-frame turn 44 deg
+barkling      frames 14585: turning faster than 720 deg/s 24, single-frame turns over 90 deg 0, largest one-frame turn 61 deg
+kilnguard     frames 14199: turning faster than 720 deg/s 18, single-frame turns over 90 deg 0, largest one-frame turn 60 deg
+thornback     frames 9584: turning faster than 720 deg/s 4, single-frame turns over 90 deg 0, largest one-frame turn 80 deg
+sporecaster   frames 8767: turning faster than 720 deg/s 16, single-frame turns over 90 deg 0, largest one-frame turn 31 deg
+sparkslinger  frames 6344: turning faster than 720 deg/s 6, single-frame turns over 90 deg 0, largest one-frame turn 20 deg
+lampmoth      frames 2396: turning faster than 720 deg/s 4, single-frame turns over 90 deg 0, largest one-frame turn 49 deg
+cairnback     frames 2396: turning faster than 720 deg/s 0, single-frame turns over 90 deg 0, largest one-frame turn 0 deg
+pebbling      frames 4792: turning faster than 720 deg/s 0, single-frame turns over 90 deg 0, largest one-frame turn 0 deg
+mirefin       frames 1198: turning faster than 720 deg/s 0, single-frame turns over 90 deg 0, largest one-frame turn 0 deg
+wren          frames 680: turning faster than 720 deg/s 0, single-frame turns over 90 deg 0, largest one-frame turn 12 deg

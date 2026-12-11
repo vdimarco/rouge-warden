@@ -1,33 +1,67 @@
-// Hollow Crown boot (ARCHITECTURE 8, package EI): renderer, lighting, fog, audio, input, UI, debug,
+// Hollow Crown boot (ARCHITECTURE 8, package GI): renderer, lighting, fog, audio, input, UI, debug,
 // the screen state machine and the frame loop.
-// Screens now: `title` (engine testbed menu over the lane-dusk scene) and `scene` (a testbed scene).
-// The match screens (side, pick, loading, match, result, pause, settings, howto) come with G5 and GI.
+// Screens (G5 createFlow): title -> side -> pick -> loading -> match -> result, plus pause, settings and
+// howto. The menus float over Ardenmere at the Crownscar crossing (the A-01 framing). The match is
+// game/view/match.js (sim, G3 rules, G4 bots) drawn by game/view/scene.js through a mirror of the sim
+// world (view/mirror.js), with G2 models, G6 effects, the G5 HUD and G7 sound.
+// Check scenes (?scene=<name>, __hc.scene) are the engine testbeds of view/scenes.js; they run on their
+// stand-in world and do not touch the match.
 // URL: ?test (window.__hc, loop stepped by __hc.step), ?scene=<name>, ?seed=<n>, ?quality=high|medium|low,
 // ?debug (F-key toggles and the perf HUD without ?test).
-import { createLoop, createRng, CONFIG, createLog } from '../engine/core/index.js';
+import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
 import { createRenderer } from '../engine/render/index.js';
 import { createLighting, createFogTextures } from '../engine/light/index.js';
-import { createInput, createActions, createPicker } from '../engine/input/index.js';
+import { createInput, createActions, createPicker, createTouchControls, createPadControls } from '../engine/input/index.js';
 import { createUI, computeLayout, readSafeArea } from '../engine/ui/index.js';
 import { createAudio } from '../engine/audio/index.js';
 import { createDebug, DEBUG_KEYS } from '../engine/debug/index.js';
 import { loadPoseTables, mergeTables } from '../engine/anim/index.js';
+import { parseLevel } from '../engine/level/index.js';
+import { buildRecipe } from '../engine/mesh/index.js';
+import { visionDiscs, canCast } from '../engine/sim/index.js';
 import { createSceneView, createStandinWorld, createGameCamera, createSelection, SCENES, SCENE_NAMES } from './view/index.js';
+import { createMatch } from './view/match.js';
+import { MAP_SCENES, MAP_SCENE_NAMES } from './view/map-scenes.js';
+import { createMirror } from './view/mirror.js';
+import { createHudModel } from './view/hud-model.js';
 import { installTestHooks } from './test.js';
+import { buildMapScene } from './content/map/scene.js';
+import { PLACE_IDS } from './content/places.js';
+import { placeMood } from './content/moods.js';
+import { paletteSet } from './content/palettes.js';
+import { pickWeather } from './content/weather.js';
+import { HEROES } from './content/heroes.js';
+import { UNITS } from './content/units.js';
+import { abilityInfo } from './content/abilities.js';
+import { DISPLAY_HEIGHT } from './content/scale.js';
+import { RECIPES as PROP_RECIPES } from './content/models/props/index.js';
+import { RECIPES as HERO_RECIPES } from './content/models/heroes/index.js';
+import { RECIPES as UNIT_RECIPES } from './content/models/units/index.js';
+import { RECIPES as STRUCT_RECIPES, structureLights, stageFor } from './content/models/structures/index.js';
+import {
+  setupUi, createFlow, createSettings, drawHud, drawShop, drawScoreboard, createBanners, createFeed, hudLayout,
+} from './ui/index.js';
+import { createFx } from './fx/index.js';
+import { createGameAudio, simLookup } from './audio/index.js';
 
 const log = createLog('main');
 export const MOOD_TIMES = { dawn: 15, day: 60, dusk: 165, night: 240 };
-const MENU = [['lane-dusk', 'LANE AT DUSK'], ['clash-night', 'CLASH AT NIGHT'], ['day', 'LANE BY DAY'], ['fight', 'FIGHT TEST']];
-const MENU_TEXT = MENU.map((m) => m[1]);
 const ANIM_DIR = new URL('./content/anim/', import.meta.url);
+const MAP_URL = new URL('./content/map/ardenmere.json', import.meta.url);
+// The menus' world view: the Crownscar crossing under the Crown ring at dusk (A-01).
+export const TITLE_VIEW = { x: 64, z: 66, time: MOOD_TIMES.dusk };
+const SLOT_KEYS = ['Q', 'W', 'E', 'R'];
+const FACTIONS = ['emberhold', 'veilwood'];
+const TPS = 30;
 
 // Pose tables for the animated units (engine/anim). Resolves to the merged units, or null on failure
 // (units then draw as static stand-ins).
 export async function loadAnimTables(fetchFn = typeof fetch === 'function' ? fetch : null) {
   if (!fetchFn) return null;
-  const idx = await (await fetchFn(new URL('index.json', ANIM_DIR))).json();
+  const get = async (u) => { const r = await fetchFn(u); if (!r.ok) throw new Error(`${u} answered ${r.status}`); return r.json(); };
+  const idx = await get(new URL('index.json', ANIM_DIR));
   const tables = [];
-  for (const f of idx.files) tables.push(loadPoseTables(await (await fetchFn(new URL(f, ANIM_DIR))).json()));
+  for (const f of idx.files) tables.push(loadPoseTables(await get(new URL(f, ANIM_DIR))));
   const m = mergeTables(tables);
   if (m.errors.length) log.warn('pose tables: ' + m.errors.join('; '));
   return m.units;
@@ -56,6 +90,30 @@ export function parseOptions(search = typeof location !== 'undefined' ? location
   };
 }
 
+// Recipe models for the scene view (G2a, G2b, G2c).
+const MODELS = {
+  recipes: { ...HERO_RECIPES, ...UNIT_RECIPES, ...STRUCT_RECIPES },
+  build: buildRecipe,
+  displayHeight: (id) => DISPLAY_HEIGHT[id] ?? null,
+  structureLights, stageFor,
+  // Unit lights: each hero's own light (HEROES[id].light), Cindermaw's furnace glow; creeps keep the
+  // faction light of the view kinds; camp monsters have none.
+  lightOf: (() => {
+    const cache = new Map();
+    return (id) => {
+      if (cache.has(id)) return cache.get(id);
+      let l = null;
+      const h = HEROES[id];
+      if (h && h.light) l = { y: 1.6, color: h.light.color, radius: Math.min(3.5, h.light.radius || 3), intensity: 1, steps: 4 };
+      else if (UNITS[id] && UNITS[id].role === 'boss') l = { y: 1.6, color: '#ff6a1f', radius: 4, intensity: 1, steps: 4 };
+      else if (UNITS[id] && /camp|river/.test(UNITS[id].role)) l = { y: 0.8, color: '#5ff2e0', radius: 1.6, intensity: 0.6, steps: 3 };
+      if (l) l.colorRgb = hex(l.color);
+      cache.set(id, l);
+      return l;
+    };
+  })(),
+};
+
 export function boot(canvas, opts = {}) {
   const o = { ...parseOptions(), ...opts };
   const renderer = createRenderer(canvas, { test: o.test, quality: o.quality || undefined });
@@ -63,52 +121,214 @@ export function boot(canvas, opts = {}) {
   const lighting = createLighting(gl, renderer, { quality: renderer.quality });
   renderer.setLighting(lighting);
   let fog = createFogTextures(gl, { mapW: CONFIG.map.w, mapH: CONFIG.map.h });
-  const FOG_HIST = 256, FOG_DISCS = 64; // 25.6 s of 10 Hz fog updates, kept for a context restore
+  const FOG_HIST = 256, FOG_DISCS = 160; // 25.6 s of 10 Hz fog updates, kept for a context restore
   const fogHist = { xyz: new Float32Array(FOG_HIST * FOG_DISCS * 3), count: new Uint8Array(FOG_HIST), dt: new Float32Array(FOG_HIST), head: 0, n: 0 };
+  const visionBuf = new Float32Array(FOG_DISCS * 3);
   renderer.setFog(fog);
 
   const view = createSceneView(renderer, { seed: o.seed });
+  // Units on Low use the recipes' coarser level of detail (about half the vertices; GI R1 perf).
+  const models = { ...MODELS, lod: () => (renderer.quality === 'low' ? 1 : 0) };
   const world = createStandinWorld(1024);
   view.setWorld(world);
   const pixelCam = renderer.createCamera();
-  const camera = createGameCamera(pixelCam, { reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches });
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const camera = createGameCamera(pixelCam, { reducedMotion: reduced, viewSize: () => renderer.size.low });
   const selection = createSelection();
   const debug = createDebug({ renderer, lighting });
   const ui = createUI(gl);
+  setupUi(ui, gl);
   const audio = createAudio({ seed: o.seed });
   const input = createInput(canvas);
+  const settings = createSettings();
+  const pad = createPadControls({ menu: true });
+  const banners = createBanners(), feed = createFeed();
   const dpr = () => Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
-  const picker = createPicker(pixelCam, () => 0, () => view.pickList(), { cssPerLow: () => renderer.size.scale / dpr() });
-  const actions = createActions(input, null, { pick: picker, relation: (id) => (world.f.team[id] === 0 ? 'ally' : 'enemy'), size: () => [canvas.clientWidth, canvas.clientHeight] });
 
   let rng = createRng(o.seed);
   let fxRng = rng.stream('fx');
   const events = createEventLog(4096);
-  // Commands are kept for checks only (?test); the sim takes them from queueCommand when GI wires it.
+  // Player commands, kept for checks (?test): each with what it did in the match (`did`).
   const commands = createEventLog(o.test ? 4096 : 1);
   const st = {
-    screen: 'title', scene: null, tick: 0, simTime: 0, fxTime: 0, moodBase: MOOD_TIMES.dusk, moodFrozen: true,
-    lastFrame: 0, frameMs: null, cpuMs: 0, simMs: 0, stats: null, layout: null, mood: null, uiClick: null,
+    mode: 'menu', scene: null, tick: 0, simTime: 0, fxTime: 0, moodBase: TITLE_VIEW.time, moodFrozen: true,
+    lastFrame: 0, frameMs: null, cpuMs: 0, simMs: 0, stats: null, layout: null, mood: null, place: 'crownscar',
+    match: null, mirror: null, hud: null, hudOut: null, overlay: null, scoreHeld: false, unlocked: false, result: null,
+    map: null, mapReady: false, worldShown: null, weatherCycle: -1, tl: null, touch: false,
   };
+  const current = () => (st.mode === 'scene' ? 'scene' : flowScreen());
+  const flowScreen = () => (flow ? flow.screen : 'title');
 
-  // ---------- scenes ----------
+  // ---------- input bridge ----------
+  const viewWorld = () => (st.mode === 'scene' ? world : st.mirror || world);
+  const heightAt = (x, z) => (st.map && (st.mode !== 'scene' || st.sceneOnMap) ? st.map.heightAt(x, z) : 0);
+  camera.setHeight(heightAt);
+  view.setGround(heightAt);
+  const picker = createPicker(pixelCam, heightAt, () => view.pickList(), { cssPerLow: () => renderer.size.scale / dpr() });
+  const relation = (i) => {
+    const w = viewWorld(), f = w.f;
+    if (st.match && w === st.mirror) {
+      if (f.simId[i] === st.match.player.id) return 'self';
+      return f.team[i] === st.match.player.team ? (f.kind[i] === 'hero' ? 'allyHero' : 'ally') : 'enemy';
+    }
+    return f.team[i] === 0 ? 'ally' : 'enemy';
+  };
+  const slotInfo = (slot) => (st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
+  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight] });
+
+  // ---------- game sound (G7) ----------
+  // The lookup follows the current match (a new sim context per match).
+  let lookup = null;
+  const lookupProxy = {
+    isHero: (id) => !!lookup && lookup.isHero(id), isStructure: (id) => !!lookup && lookup.isStructure(id),
+    team: (id) => (lookup ? lookup.team(id) : -1), kind: (id) => (lookup ? lookup.kind(id) : undefined),
+    pos: (id, out) => (lookup ? lookup.pos(id, out) : null),
+  };
+  const sound = createGameAudio(audio, {
+    lookup: lookupProxy,
+    player: () => (st.match ? st.match.player.id : -1),
+    now: () => (st.match ? st.match.ctx.tick / TPS : st.fxTime),
+  });
+  const soundReady = Promise.resolve().then(() => sound.load()).catch((e) => log.warn('sound bake failed: ' + (e && e.message)));
+  function applyVolumes() {
+    if (!audio.setBus) return;
+    audio.setBus('master', settings.get('master'));
+    audio.setBus('music', 0.7 * settings.get('music'));
+    audio.setBus('ambience', 0.6 * settings.get('effects'));
+    audio.setBus('sfx', settings.get('effects'));
+    audio.setBus('ui', settings.get('effects'));
+  }
+  applyVolumes();
+  settings.onChange((key, v) => {
+    if (key === 'master' || key === 'music' || key === 'effects') applyVolumes();
+    if (key === 'graphics') app.setQuality(v);
+    if (key === 'reducedMotion') camera.setReducedMotion(v || reduced);
+    if (key === 'edgePan' && actions.setEdgePan) actions.setEdgePan(v);
+    if (key === 'shadows') renderer.setDebug({ shadows: !!v });
+  });
+  if (settings.get('reducedMotion')) camera.setReducedMotion(true);
+
+  // ---------- effects (G6) ----------
+  const fxPos = (id, out) => {
+    const m = st.match;
+    if (!m || !m.ctx.world.alive(id)) return false;
+    const i = id & 4095, f = m.ctx.world.f;
+    out[0] = f.x[i]; out[1] = heightAt(f.x[i], f.z[i]); out[2] = f.z[i];
+    return true;
+  };
+  const fxInfoObj = { kind: '', team: 0, faction: 'emberhold', hero: null, ranged: false, structure: null, ability: null, target: -1, hp: 0, hpMax: 1 };
+  const fxInfo = (id) => {
+    const m = st.match;
+    if (!m || id < 0 || !m.ctx.world.alive(id)) return null;
+    const i = id & 4095, f = m.ctx.world.f, k = m.ctx.kindList[f.kind[i]], name = k ? k.name : '';
+    fxInfoObj.kind = name; fxInfoObj.team = f.team[i]; fxInfoObj.faction = FACTIONS[f.team[i]] || 'neutral';
+    fxInfoObj.hero = HEROES[name] ? name : null; fxInfoObj.ranged = f.range[i] > 2; fxInfoObj.structure = st.mirror && st.mirror.f.kind[i] === 'structure' ? name : null;
+    fxInfoObj.target = f.atkTarget[i]; fxInfoObj.hp = f.hp[i]; fxInfoObj.hpMax = f.hpMax[i] || 1;
+    return fxInfoObj;
+  };
+  const fx = createFx({
+    rng: fxRng, reducedMotion: reduced || settings.get('reducedMotion'), others: [view.particles],
+    pos: fxPos, heightAt, info: fxInfo,
+    structures: (team) => (st.match ? st.match.rules.structures.filter((s) => s.team === team && s.alive) : []),
+  });
+  view.setExtraStores(fx.stores);
+  const sink = { lights: [], decals: [], shake: (px, s) => camera.shake(px, s) };
+  const placeView = {
+    rect: [0, 0, 0, 0], mood: 'dusk', placeAt: (x, z) => placeAt(x, z), water: () => false, heightAt,
+    perches: [], warm: [], smokers: [], units: { n: 0, xz: new Float32Array(512) },
+  };
+  // Anim events with their data go to fx and sound (G6, G7 requests).
+  const animEv = { id: -1, name: '', data: null, x: 0, z: 0, clip: '', t: 0, tick: 0 };
+  view.onAnimEvent((i, e, x, z) => {
+    if (!st.match || !st.mirror) return;
+    animEv.id = st.mirror.f.simId[i]; animEv.name = e.name; animEv.data = e.data || null; animEv.x = x; animEv.z = z;
+    animEv.clip = e.clip; animEv.t = e.t; animEv.tick = st.match.ctx.tick;
+    fx.onAnimEvent(animEv);
+    sound.onAnimEvent(animEv);
+  });
+
+  // ---------- the map ----------
+  let levelJson = null;
+  async function loadMap() {
+    const t0 = performance.now();
+    const res = await fetch(MAP_URL);
+    if (!res.ok) throw new Error(`the map (${MAP_URL.pathname}) answered ${res.status}`);
+    levelJson = await res.text();
+    const level = parseLevel(JSON.parse(levelJson));
+    const sc = buildMapScene(level, { recipes: PROP_RECIPES, buildRecipe });
+    const statics = [];
+    for (const t of sc.terrain) statics.push({ mesh: t.id, make: () => t.mesh, xform: null, opts: { id: 1, lowShadow: false }, bounds: t.bounds, group: 'terrain' });
+    for (const g of sc.props) {
+      if (!g.mesh) continue;
+      for (const inst of g.instances) {
+        const r = Math.max(1.5, inst.h || 1) + 1, x = inst.at[0], z = inst.at[1];
+        statics.push({ mesh: 'prop-' + g.recipe, make: () => g.mesh, xform: inst.xform, opts: { id: g.objectId }, bounds: [x - r, z - r, x + r, z + r], group: 'props' });
+      }
+    }
+    const waters = sc.waters.map((wt) => ({ mesh: wt.id, make: () => wt.mesh, xform: null, opts: { id: 8 } }));
+    st.map = { level, scene: sc, view: { statics, waters, lights: sc.lights, emitters: [], vision: [] }, heightAt: sc.heightAt, placeMap: sc.placeMap };
+    st.mapReady = true;
+    log.info(`map built in ${(performance.now() - t0).toFixed(0)} ms: ${statics.length} statics, ${sc.lights.length} lights`);
+    if (st.mode === 'menu') showMapWorld();
+  }
+  // Place id under a world point (place map, one texel per tile).
+  function placeAt(x, z) {
+    const pm = st.map && st.map.placeMap;
+    if (!pm) return 'crownscar';
+    const tx = Math.max(0, Math.min(pm.w - 1, Math.floor(x))), tz = Math.max(0, Math.min(pm.h - 1, Math.floor(z)));
+    return PLACE_IDS[pm.data[tz * pm.w + tx]] || 'crownscar';
+  }
+  // Put the map into the view (menus and match); world: the stand-in world (menus) or a mirror.
+  function showMapWorld(w = null) {
+    if (!st.mapReady) return false;
+    if (st.worldShown !== 'map') {
+      view.load(st.map.view);
+      renderer.setPalette({ places: paletteSet(), placeMap: st.map.placeMap });
+      st.worldShown = 'map';
+    }
+    view.setModels(models);
+    if (w) view.setWorld(w); else { world.clear(); view.setWorld(world); }
+    return true;
+  }
+  function explore(discs) {
+    fog.reset();
+    fogHist.n = 0;
+    st.explored = discs;
+    fog.update(discs, null, 1);
+  }
+
+  // ---------- testbed scenes ----------
+  const ZERO_PLACES = { w: CONFIG.map.w, h: CONFIG.map.h, cell: 1, data: new Uint8Array(CONFIG.map.w * CONFIG.map.h) };
   function loadScene(name) {
-    const make = SCENES[name];
-    if (!make) throw new Error(`unknown scene "${name}" (have: ${SCENE_NAMES.join(', ')})`);
+    const make = SCENES[name] || MAP_SCENES[name];
+    if (!make) throw new Error(`unknown scene "${name}" (have: ${SCENE_NAMES.concat(MAP_SCENE_NAMES).join(', ')})`);
     const s = make();
+    if (s.map && !st.mapReady) throw new Error(`scene "${name}" needs the map (await __hc.ready)`);
+    endMatchView();
     world.clear();
-    view.load(s.scene);
+    if (s.map) {
+      // The real map with the scene's sparks and numbers; units with their G2 models.
+      view.load({ ...st.map.view, emitters: s.scene.emitters || [], numbers: s.scene.numbers || null });
+      renderer.setPalette({ places: paletteSet(), placeMap: st.map.placeMap });
+      st.worldShown = 'map-scene';
+      view.setModels(models);
+    } else {
+      if (st.worldShown !== 'scene:' + name) renderer.setPalette({ places: null, placeMap: ZERO_PLACES });
+      view.load(s.scene);
+      st.worldShown = 'scene:' + name;
+      view.setModels(null);
+    }
+    st.sceneOnMap = !!s.map;
+    view.setTeam(0);
+    view.setWorld(world);
     for (const [kind, team, x, z, u] of s.units) world.spawn(kind, team, x, z, u || {});
     world.settle(); // attackers face their targets before the first frame
     camera.set(s.camera[0], s.camera[1]);
+    camera.setLock(false);
     st.moodBase = s.time; st.moodFrozen = true;
     st.scene = name;
     selection.select(-1);
-    fog.reset();
-    // Explored once, then the units' vision each 10 Hz update.
-    st.explored = s.explored;
-    fog.update(s.explored, null, 1);
-    fogHist.n = 0;
+    explore(s.explored);
     fogUpdate(1);
     events.push({ tick: st.tick, type: 'scene', name });
     return { name, units: world.count, statics: view.stats.statics };
@@ -117,15 +337,21 @@ export function boot(canvas, opts = {}) {
   // The fog state eases on the GPU (engine/light/fog.js) and has no CPU copy, so after a context loss
   // it cannot be rebuilt from the vision of this moment alone (R0b: clash-night came back 1902 lit
   // pixels off). Each update's discs go into a fixed ring (FOG_HIST updates, FOG_DISCS discs each, no
-  // allocation per update) and the restore replays the ring. Older updates drop out of the ring; any
-  // fog pixel whose vision held still for two updates no longer depends on them (ease 0.5 per update).
+  // allocation per update) and the restore replays the ring.
   function fogUpdate(dt) {
-    const discs = view.fogDiscs(), h = fogHist, slot = (h.head + h.n) % FOG_HIST, base = slot * FOG_DISCS * 3;
-    const n = Math.min(discs.length, FOG_DISCS);
-    for (let k = 0; k < n; k++) { const d = discs[k]; h.xyz[base + k * 3] = d.x; h.xyz[base + k * 3 + 1] = d.z; h.xyz[base + k * 3 + 2] = d.r; }
+    const h = fogHist, slot = (h.head + h.n) % FOG_HIST, base = slot * FOG_DISCS * 3;
+    let n = 0;
+    if (st.match && st.mode !== 'scene') {
+      n = visionDiscs(st.match.ctx, st.match.player.team, visionBuf);
+      h.xyz.set(visionBuf.subarray(0, n * 3), base);
+    } else {
+      const discs = view.fogDiscs();
+      n = Math.min(discs.length, FOG_DISCS);
+      for (let k = 0; k < n; k++) { const d = discs[k]; h.xyz[base + k * 3] = d.x; h.xyz[base + k * 3 + 1] = d.z; h.xyz[base + k * 3 + 2] = d.r; }
+    }
     h.count[slot] = n; h.dt[slot] = dt;
     if (h.n < FOG_HIST) h.n++; else h.head = (h.head + 1) % FOG_HIST;
-    fog.update(n === discs.length ? discs : h.xyz.subarray(base, base + n * 3), null, dt);
+    fog.update(h.xyz.subarray(base, base + n * 3), null, dt);
   }
   function fogReplay() {
     const h = fogHist;
@@ -135,62 +361,271 @@ export function boot(canvas, opts = {}) {
     }
   }
 
+  // ---------- screens ----------
+  function showMenuWorld() {
+    st.mode = 'menu';
+    st.scene = null;
+    if (st.match) return; // pause and result keep the match behind them
+    if (showMapWorld()) {
+      camera.set(TITLE_VIEW.x, TITLE_VIEW.z);
+      st.moodBase = TITLE_VIEW.time; st.moodFrozen = true;
+      explore([{ x: 64, z: 64, r: 26 }]);
+    } else loadScene('lane-dusk');
+  }
   function setScreen(name, sceneName) {
-    if (name === 'scene') loadScene(sceneName);
-    else if (name === 'title') loadScene('lane-dusk');
-    st.screen = name;
+    if (name === 'scene') { st.mode = 'scene'; loadScene(sceneName); }
+    else {
+      if (st.match && (name === 'title' || name === 'side')) endMatchView();
+      showMenuWorld();
+      flow.open(name, {});
+    }
     events.push({ tick: st.tick, type: 'screen', name });
+    sound.setScreen(current(), { side: st.match ? st.match.player.team : 0 });
   }
 
-  // ---------- sim step (stand-in world until GI wires engine/sim and game/rules) ----------
+  const flow = createFlow({
+    settings,
+    start: 'title',
+    onAction(a, fl) {
+      events.push({ tick: st.tick, type: 'action', action: a, screen: fl.screen });
+      if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); return true; }
+      // No loading screen without a map: the pick screen stays (the #fail note says why).
+      if ((a.go === 'loading' || a.start) && !st.mapReady) { events.push({ tick: st.tick, type: 'blocked', screen: 'loading', reason: st.mapError || 'map not ready' }); return true; }
+      if (a.surrender && st.match) { st.match.rules.surrender(st.match.player.team); fl.go('match'); afterFlow(); return true; }
+      if (a.resume) { fl.go('match'); afterFlow(); return true; }
+      // Leaving a match (quit, or from the result to another screen): back to the menu world.
+      const leaving = st.match && (a.quit || a.start || (a.go && fl.screen === 'result' && a.go !== 'settings'));
+      if (leaving) { endMatchView(); showMenuWorld(); }
+      if (a.quit) { fl.go('title'); afterFlow(); return true; }
+      return false;
+    },
+  });
+  let lastFlow = 'title';
+  function afterFlow() {
+    if (flow.screen === lastFlow) return;
+    lastFlow = flow.screen;
+    events.push({ tick: st.tick, type: 'screen', name: flow.screen });
+    const side = st.match ? st.match.player.team : (flow.params && flow.params.side === 'veilwood' ? 1 : 0);
+    if (flow.screen === 'result' && st.result) sound.setScreen('result', { won: st.result.won, side });
+    else sound.setScreen(flow.screen, { side });
+  }
+
+  // ---------- the match ----------
+  function startMatch(p = {}) {
+    if (!st.mapReady) throw new Error('the map is not loaded yet');
+    endMatchView();
+    const side = p.side === 'veilwood' ? 'veilwood' : p.side === 'emberhold' ? 'emberhold' : (HEROES[p.hero] && HEROES[p.hero].faction) || 'emberhold';
+    const m = createMatch({
+      level: JSON.parse(levelJson), seed: p.seed ?? o.seed, side, hero: p.hero, difficulty: p.difficulty || 'normal', size: p.size || 5, playerBot: !!p.bot,
+    });
+    const mirror = createMirror(m.ctx, { team: m.player.team });
+    st.match = m; st.mirror = mirror; st.result = null; st.overlay = null; st.weatherCycle = -1;
+    st.firstBlood = false; st.crownFall = null; st.ending = null;
+    st.matchParams = { side, hero: m.player.heroId, difficulty: m.difficulty, size: m.size };
+    st.hud = createHudModel(m, mirror);
+    lookup = simLookup(m.ctx);
+    m.ctx.events.on('*', onMatchEvent);
+    showMapWorld(mirror);
+    view.setTeam(m.player.team);
+    st.mode = 'menu';
+    st.moodFrozen = false;
+    banners.clear(); feed.clear(); fx.clear();
+    selection.select(-1);
+    const f = m.ctx.world.f, pi = m.player.id & 4095;
+    camera.set(f.x[pi], f.z[pi]);
+    camera.setLock(!!(p.lock ?? p.bot)); // a bot-played hero: the camera follows it
+    camera.follow(() => (st.match ? [st.match.ctx.world.f.x[st.match.player.id & 4095], st.match.ctx.world.f.z[st.match.player.id & 4095]] : null));
+    explore([]);
+    fogUpdate(1);
+    events.push({ tick: st.tick, type: 'match', side, hero: m.player.heroId, picks: m.picks });
+    log.info(`match: ${side} ${m.player.heroId} (${m.difficulty}), picks ${m.picks.map((t) => t.join(' ')).join(' | ')}`);
+    return m;
+  }
+  function endMatchView() {
+    if (!st.match) return;
+    st.match.ctx.events.off && st.match.ctx.events.off('*', onMatchEvent);
+    st.match = null; st.mirror = null; st.hud = null; lookup = null;
+    camera.follow(null); camera.setLock(false);
+    fx.clear();
+    view.setWorld(world);
+  }
+  // Sim and rule events: the app log (checks), fx, sound, kill feed and banners.
+  function onMatchEvent(e, type) {
+    fx.onSimEvent(e, type);
+    sound.onSimEvent(e, type);
+    switch (type) {
+      case 'heroKilled': {
+        const m = st.match, k = m.ctx.world, kf = k.f;
+        const kid = e.killer, kname = kid >= 0 && k.alive(kid) ? m.ctx.kindList[kf.kind[kid & 4095]].name : 'tower';
+        feed.push({ killer: HEROES[kname] ? kname : 'tower', victim: e.hero, killerTeam: 1 - e.team, victimTeam: e.team });
+        events.push({ tick: st.tick, type, hero: e.hero, team: e.team });
+        if (!st.firstBlood) { st.firstBlood = true; banners.push('first-blood', undefined, 1 - e.team); events.push({ tick: st.tick, type: 'banner', kind: 'first-blood' }); }
+        break;
+      }
+      case 'banner': banners.push(e.kind, e.text, e.team); break;
+      // BIBLE 13 banners the rules have no banner event for (R1 CR-game 5)
+      case 'nightFall': banners.push('night', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'night' }); break;
+      case 'dayBreak': banners.push('dawn', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'dawn' }); break;
+      case 'castFailed':
+        if (e.unit === st.match.player.id) events.push({ tick: st.tick, type: 'castFailed', slot: e.slot, reason: e.reason });
+        break;
+      case 'structureDestroyed':
+        if (/watch|keep|spire|tower/i.test(e.structure || '')) { banners.push('tower', undefined, e.by ?? (1 - e.team)); events.push({ tick: st.tick, type: 'banner', kind: 'tower' }); }
+        if (/crownstone/i.test(e.structure || '')) st.crownFall = { x: e.x, z: e.z, unit: e.unit };
+        events.push({ tick: st.tick, type, team: e.team, unit: e.unit, structure: e.structure });
+        break;
+      case 'bossKilled': case 'guardianKilled': case 'winner': case 'levelUp': case 'holdFast': case 'itemBought': case 'itemSold':
+        events.push({ tick: st.tick, type, team: e.team, unit: e.unit, structure: e.structure, reason: e.reason, level: e.level, item: e.item });
+        break;
+      default: break;
+    }
+  }
+  // The end (BIBLE 16 step 9, R1 CR-game 7): on a Crownstone kill the frame slows to 0.25 for 1 s, the
+  // camera pans to the broken shard, the winners' heroes play victory and the mood goes to endless day
+  // (Emberhold won) or night (Veilwood won); then the result opens. ENDING_TICKS counts sim steps, so ?test
+  // checks run it by stepping. A 20:00 stop or a surrender skips the slow part.
+  const ENDING_TICKS = 75, SLOW_TICKS = 30;
+  function startEnding() {
+    const m = st.match, w = m.winner();
+    const S = st.crownFall && m.rules.structures.find((s) => s.id === st.crownFall.unit);
+    st.ending = { t: 0, winner: w, from: [camera.x, camera.z], to: S ? [S.x, S.z] : null, slow: !!S };
+    st.mirror.setWinner(w);
+    st.moodBase = w === 0 ? MOOD_TIMES.day : MOOD_TIMES.night;
+    camera.setLock(false); camera.follow(null);
+    events.push({ tick: st.tick, type: 'ending', winner: w, crownstone: !!S });
+    if (!S) st.ending.t = ENDING_TICKS - 15;
+  }
+  function endingStep() {
+    const e = st.ending;
+    e.t++;
+    if (e.to) { const k = Math.min(1, e.t / SLOW_TICKS), s = k * k * (3 - 2 * k); camera.set(e.from[0] + (e.to[0] - e.from[0]) * s, e.from[1] + (e.to[1] - e.from[1]) * s); }
+    if (e.t >= ENDING_TICKS) { st.ending = null; endMatch(e.winner === st.match.player.team); st.endMood = true; }
+  }
+  // frame time scale during the ending's slow part
+  const timeScale = () => (st.ending && st.ending.slow && st.ending.t < SLOW_TICKS ? 0.25 : 1);
+  function endMatch(won) {
+    const m = st.match;
+    const winner = m.winner();
+    const mvpId = st.hud.mvpId(winner), rows = st.hud.rows();
+    for (const r of rows) r.mvp = r.id === mvpId;
+    st.result = {
+      won, side: FACTIONS[m.player.team], hero: m.player.heroId, difficulty: m.difficulty, size: m.size, time: m.time(),
+      mvp: st.hud.mvp(winner), mvpId, rows, winner, reason: m.rules.state().endReason,
+    };
+    events.push({ tick: st.tick, type: 'result', winner, won, time: st.result.time, reason: st.result.reason });
+    flow.open('result', st.result);
+    afterFlow();
+  }
+
+  // ---------- sim step ----------
   function step() {
     const t0 = performance.now();
-    world.step(CONFIG.dt);
     st.tick++;
-    st.simTime += CONFIG.dt;
-    if (st.tick % 3 === 0) fogUpdate(0.1); // 10 Hz
+    if (st.mode === 'scene') {
+      world.step(CONFIG.dt);
+      st.simTime += CONFIG.dt;
+    } else if (st.match && flow.screen === 'match') {
+      const m = st.match;
+      if (st.ending) endingStep();
+      else if (m.step()) {
+        st.mirror.sync();
+        st.simTime += CONFIG.dt;
+        if (m.winner() >= 0) startEnding();
+      }
+    } else if (!st.match) {
+      st.simTime += CONFIG.dt; // the title world (frozen mood) only animates its particles
+    }
+    if (st.tick % 3 === 0 && (st.mode === 'scene' || (st.match && flow.screen === 'match'))) fogUpdate(0.1); // 10 Hz
     st.simMs = performance.now() - t0;
   }
 
   // ---------- commands ----------
+  // A player order from input (or __hc.command), turned into a sim order for the player's hero or a
+  // client action. Returns the command with `did`: what it changed (checks read it).
   function command(c) {
     c = { tick: st.tick, ...c };
+    const m = st.match && st.mode !== 'scene' && flow.screen === 'match' ? st.match : null;
+    const me = m ? m.player.id : -1;
+    const simTarget = (t) => (t == null || t < 0 ? -1 : st.mirror ? st.mirror.idOf(t) : -1);
+    let did = null;
     switch (c.type) {
-      case 'pan': camera.pan(c.dx || 0, c.dz || 0); break;
-      case 'zoom': camera.zoomBy(c.step || 0); break;
-      case 'center': camera.setFollowing(c.on); break;
-      case 'cameraLock': camera.toggleLock(); break;
-      case 'ranges': selection.setRanges(c.on); break;
-      case 'select': selection.select(c.target ?? -1); break;
-      case 'cancel': case 'pause': if (st.screen === 'scene') setScreen('title'); break;
-      default: commands.push(c); events.push({ tick: st.tick, type: 'command', command: c });
+      case 'pan': camera.pan(c.dx || 0, c.dz || 0); did = 'camera'; break;
+      case 'zoom': camera.zoomBy(c.step || 0); did = 'zoom ' + camera.zoom; break;
+      case 'center': camera.setFollowing(c.on); did = 'follow ' + !!c.on; break;
+      case 'cameraLock': camera.toggleLock(); did = 'lock ' + camera.locked; break;
+      case 'ranges': selection.setRanges(c.on); did = 'ranges ' + !!c.on; break;
+      case 'select': selection.select(c.target ?? -1); did = 'select'; break;
+      case 'scoreboard': st.scoreHeld = !!c.on; did = 'scoreboard ' + !!c.on; break;
+      case 'shop': if (m) { st.overlay = st.overlay === 'shop' ? null : 'shop'; did = 'shop ' + (st.overlay === 'shop'); } break;
+      case 'cancel': case 'pause':
+        if (st.mode === 'scene') { setScreen('title'); did = 'title'; }
+        else if (m && st.overlay) { st.overlay = null; did = 'close'; }
+        else if (m) { st.pendingPause = true; did = 'pause'; } // opened after this frame's UI (its Escape would resume it)
+        break;
+      case 'move': case 'attackMove':
+        if (m) { did = { unit: me, type: c.type, x: c.x, z: c.z }; m.queue(did); }
+        break;
+      case 'attack': case 'follow': {
+        const t = simTarget(c.target);
+        if (m && t >= 0) { did = { unit: me, type: c.type, target: t }; m.queue(did); }
+        break;
+      }
+      case 'stop': case 'hold':
+        if (m) { did = { unit: me, type: c.type }; m.queue(did); }
+        break;
+      case 'cast':
+        if (m) {
+          // rank, mana, cooldown and stun are checked before the order goes in (R1 CR-game 6); a refused
+          // cast says why in `did` and in the app log ('castFailed'), and the sim's own castFailed is logged too
+          const ok = canCast(m.ctx, me, c.slot);
+          if (ok !== true) { did = { unit: me, type: 'cast', slot: c.slot, ok: false, reason: ok }; events.push({ tick: st.tick, type: 'castFailed', slot: c.slot, reason: ok, src: 'command' }); }
+          else { did = { unit: me, type: 'cast', slot: c.slot, x: c.x, z: c.z, target: simTarget(c.target) }; m.queue(did); }
+        }
+        break;
+      case 'levelUp':
+        if (m) did = { learn: c.slot, ...m.rules.learn(me, c.slot) };
+        break;
+      case 'item':
+        if (m) {
+          const order = m.rules.itemCommand(me, (c.slot | 0) - 1, { x: c.x, z: c.z, target: simTarget(c.target) });
+          did = order || { item: c.slot, ok: false, reason: 'no usable item' };
+          if (order) m.queue(order);
+        }
+        break;
+      case 'holdFast':
+        if (m) did = { holdFast: true, ...m.rules.holdFast(m.player.team) };
+        break;
+      case 'buy': if (m) did = { buy: c.item, ...m.rules.onBuy(me, c.item) }; break;
+      case 'sell': if (m) did = { sell: c.slot, ...m.rules.onSell(me, c.slot) }; break;
+      case 'autoLevel': if (m) did = { autoLevel: m.rules.autoLearn(me) }; break;
+      case 'look': camera.set(c.x, c.z); did = 'camera'; break;
+      default: break;
     }
+    c.did = did;
+    commands.push(c);
+    events.push({ tick: st.tick, type: 'command', command: c });
     return c;
   }
 
   // ---------- UI ----------
   function relayout() {
     st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.scale });
+    st.tl = hudLayout(st.layout, { touch: true }).tl;
+    if (st.tc) st.tc.setLayout(st.tl);
+    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false });
+    st.touch = st.layout.name !== 'desktop';
   }
-  function drawUI(frameInput) {
+  const playerXZ = () => {
+    if (!st.match) return [camera.x, camera.z];
+    const f = st.match.ctx.world.f, i = st.match.player.id & 4095;
+    return [f.x[i], f.z[i]];
+  };
+  const appInfo = { unlocked: false, time: 0, reducedMotion: false, loaded: 1, loadSeconds: 0.6 };
+  function drawUI(frame) {
     const L = st.layout;
-    ui.begin({ layout: L, input: frameInput });
-    if (st.screen === 'title') {
-      // Title (locked ui-fx/title.webp): the name in the title font with the bevel outline, then one
-      // menu panel with a tan-brass frame and an arrow cursor (R0b CR-style 15). The sigil is G5's.
-      const big = L.uiW >= 200;
-      const t = L.anchor('top', 10, 11, { margin: Math.max(4, L.uiLen(24)) });
-      ui.label('HOLLOW CROWN', t.x + 5, t.y, { font: 'title', align: 'center', bevel: true, scale: big ? 2 : 1, id: 'title' });
-      ui.label('ENGINE TESTBED', t.x + 5, t.y + (big ? 30 : 17), { align: 'center', color: 'dim', outline: true, id: 'subtitle' });
-      const rowH = Math.max(11, L.uiLen(44));
-      const m = ui.menuSize(MENU_TEXT, { rowH });
-      const box = L.anchor('center', m.w, m.h, { dy: L.uiLen(20) });
-      const hit = ui.menu('menu', box.x, box.y, MENU_TEXT, { rowH });
-      if (hit >= 0) st.uiClick = MENU[hit][0];
-      if (!ui.focus && !o.test) ui.setFocus('menu:0');
-      const f = L.anchor('bottom', 10, 7, { margin: L.uiLen(10) });
-      ui.label('THE MATCH COMES IN A LATER ROUND', f.x + 5, f.y, { align: 'center', color: 'dim', outline: true, id: 'footer' });
-    } else {
+    const nav = frame.nav;
+    ui.begin({ layout: L, input: frame.input, nav });
+    if (st.mode === 'scene') {
       const bh = L.uiLen(44), bw = Math.max(bh, 34);
       const b = L.anchor('top-right', bw, bh);
       if (ui.button('back', b.x, b.y, bw, bh, 'BACK')) st.uiClick = 'title';
@@ -198,60 +633,162 @@ export function boot(canvas, opts = {}) {
         const a = L.anchor('top-left', 10, 7, { margin: 3 });
         ui.label(String(st.scene).toUpperCase(), a.x, a.y, { outline: true, id: 'scene-name' });
       }
+      if (ui.back) st.uiClick = 'title';
+    } else if (flow.screen === 'match' && st.match) {
+      drawMatchHud(L, frame);
+    } else {
+      appInfo.unlocked = st.unlocked; appInfo.time = st.match ? st.match.time() : 0;
+      appInfo.reducedMotion = settings.get('reducedMotion');
+      appInfo.loaded = st.mapReady ? 1 : 0.5;
+      flow.draw(ui, L, frame.dt, appInfo);
+      afterFlow();
     }
     if (debug.flags.hud) debug.hud(ui, L, app.stats());
-    if (ui.back && st.screen === 'scene') st.uiClick = 'title';
     return ui.end();
+  }
+  const hudOpts = { view: { x: 0, z: 0, w: 1, h: 1 }, touch: false, shopOpen: false, mood: 'dawn', moodLength: 30, nextMoodIn: 0, cycle: 0 };
+  function drawMatchHud(L, frame) {
+    const m = st.match;
+    hudOpts.touch = st.touch; hudOpts.shopOpen = st.overlay === 'shop';
+    hudOpts.mood = st.mood ? st.mood.name : 'dawn';
+    const t = m.time(), pos = t % 300;
+    hudOpts.cycle = pos;
+    const bounds = pos < 30 ? [0, 30] : pos < 150 ? [30, 150] : pos < 180 ? [150, 180] : [180, 300];
+    hudOpts.moodLength = bounds[1] - bounds[0]; hudOpts.nextMoodIn = bounds[1] - pos;
+    const vm = st.hud.update(hudOpts);
+    const io = { input: st.overlay === 'shop' ? null : frame.input, touch: st.tc };
+    const out = drawHud(ui, L, vm, io);
+    st.hudOut = out;
+    if (out.look) command({ type: 'look', x: out.look[0], z: out.look[1], src: 'hud' });
+    if (out.level != null) command({ type: 'levelUp', slot: SLOT_KEYS[out.level] ?? out.level, src: 'hud' });
+    if (out.autoLevel) command({ type: 'autoLevel', src: 'hud' });
+    if (out.item != null) command({ type: 'item', slot: (out.item | 0) + 1, src: 'hud' });
+    if (out.ability != null) {
+      const slot = SLOT_KEYS[out.ability] ?? out.ability, [x, z] = playerXZ();
+      command({ type: 'cast', slot, x, z, target: null, src: 'hud' });
+    }
+    if (st.overlay !== 'shop') { feed.draw(ui, L, frame.dt, st.touch); banners.draw(ui, L, frame.dt, st.touch); }
+    if (st.scoreHeld || st.overlay === 'scoreboard') drawScoreboard(ui, L, vm);
+    if (st.overlay === 'shop') {
+      const a = drawShop(ui, L, vm);
+      if (a && a.buy) command({ type: 'buy', item: a.buy, src: 'shop' });
+      if (a && a.sell != null) command({ type: 'sell', slot: a.sell, src: 'shop' });
+      if (a && a.close) st.overlay = null;
+    }
+  }
+  // CSS point over a HUD block (mouse world orders there are dropped).
+  function overHud(x, y) {
+    const out = st.hudOut, L = st.layout;
+    if (!out || !out.rects || !L) return false;
+    for (const k in out.rects) {
+      const r = out.rects[k];
+      if (!r || !r.w) continue;
+      const c = L.cssRect(r);
+      if (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h) return true;
+    }
+    return false;
   }
 
   // ---------- frame ----------
+  const frameNav = [];
+  const uiFrame = { input, nav: frameNav, dt: 0 };
   function frameInput(frameDt) {
     input.poll();
-    if (o.debug) for (const ev of input.events) if (ev.type === 'keydown' && (DEBUG_KEYS[ev.code] || ev.code === 'F5')) debug.toggleKey(ev.code);
-    if (st.screen === 'scene') for (const c of actions.update({ tick: st.tick, dt: frameDt })) command(c);
+    for (const ev of input.events) {
+      if (ev.type === 'keydown' || ev.type === 'pointerdown') st.unlocked = true;
+      if (o.debug && ev.type === 'keydown' && (DEBUG_KEYS[ev.code] || ev.code === 'F5')) debug.toggleKey(ev.code);
+    }
+    frameNav.length = 0;
+    for (const c of pad.update(input.pads[0] || null, { tick: st.tick })) {
+      st.unlocked = true;
+      if (c.type === 'nav') frameNav.push(c.dir);
+      else if (c.type === 'confirm') frameNav.push('confirm');
+      else if (c.type === 'back') frameNav.push('back');
+      else if (c.type === 'pause' && flow.screen === 'match' && st.match) command({ type: 'pause', src: 'pad' });
+      else if (st.match && flow.screen === 'match') command({ ...c, src: 'pad' });
+    }
+    if (st.mode === 'scene') { for (const c of actions.update({ tick: st.tick, dt: frameDt })) command(c); return; }
+    if (st.match && flow.screen === 'match') {
+      const shop = st.overlay === 'shop';
+      for (const c of actions.update({ tick: st.tick, dt: frameDt })) {
+        // Mouse world orders over the HUD or under the open shop are the HUD's, not the world's.
+        if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select') && c.src === 'mouse' && (shop || overHud(input.mouse.x, input.mouse.y))) continue;
+        if (shop && c.type !== 'shop' && c.type !== 'cancel' && c.type !== 'pause' && c.type !== 'scoreboard') continue;
+        command(c);
+      }
+      if (st.touch) for (const c of st.tc.update(input, { tick: st.tick })) command({ ...c, src: c.src || 'touch' });
+    }
   }
 
+  const mood = {};
   function render(alpha = 1, frameDt = 1 / 60) {
     const t0 = performance.now();
     st.fxTime += frameDt;
-    const cycle = st.moodFrozen ? st.moodBase : st.moodBase + st.simTime;
-    st.mood = lighting.moods.sample(cycle);
+    const inMatch = !!st.match && st.mode !== 'scene';
+    frameDt *= timeScale();
+    const ended = inMatch && (st.ending || st.result);
+    const cycle = ended ? st.moodBase : inMatch ? st.match.time() % 300 : st.moodFrozen ? st.moodBase : st.moodBase + st.simTime;
+    view.setDraw({ units: debug.flags.drawUnits !== false, terrain: debug.flags.drawTerrain !== false, props: debug.flags.drawProps !== false });
+    const base = lighting.moods.sample(cycle);
+    const onMap = st.worldShown === 'map' || st.worldShown === 'map-scene';
+    if (onMap) {
+      st.place = placeAt(camera.x, camera.z);
+      st.mood = placeMood(base, st.place, mood);
+    } else st.mood = base;
     renderer.setMood(st.mood);
     lighting.setMood(st.mood);
     view.setMood(st.mood);
+    view.setNightness(st.mood.weights ? (st.mood.weights.night || 0) + 0.5 * (st.mood.weights.dusk || 0) : st.mood.name === 'night' ? 1 : 0);
     lighting.setTime(st.fxTime);
     camera.update(frameDt, fxRng);
     const info = renderer.beginFrame(pixelCam, alpha, st.fxTime);
     audio.setListener(camera.x, camera.z, { w: info.view2[0] * info.texelWorld, h: info.view2[1] * info.texelWorld });
+    if (inMatch) {
+      sound.setMood(st.mood.name);
+      sound.setPlace(st.place);
+      const ci = Math.floor(st.match.time() / 300);
+      if (ci !== st.weatherCycle) { st.weatherCycle = ci; fx.weather(pickWeather(ci, fxRng)); }
+    }
+    sound.update();
     view.updateFx(frameDt);
-    // Decals and the overlay source are reused every frame (R0a CR-code 7).
-    decals.length = 0;
-    for (const d of selection.decals(world, rangeOf)) decals.push(d);
-    overlaySrc.lights = view.lights; overlaySrc.world = world;
+    // G6 effects: camera, then update into the sink (lights and decals merge into the view's draw).
+    fx.setCamera(info);
     const r = info.rect;
+    placeView.rect[0] = r[0]; placeView.rect[1] = r[1]; placeView.rect[2] = r[2]; placeView.rect[3] = r[3];
+    placeView.mood = st.mood.name;
+    sink.lights.length = 0; sink.decals.length = 0;
+    fx.update(inMatch && flow.screen !== 'match' ? 0 : frameDt, sink, placeView);
+    decals.length = 0;
+    const vw = viewWorld();
+    for (const d of selection.decals(vw, rangeOf)) decals.push(d);
+    for (const d of sink.decals) decals.push(d);
+    overlaySrc.lights = view.lights; overlaySrc.world = vw;
     overlaySrc.rect[0] = r[0]; overlaySrc.rect[1] = r[1]; overlaySrc.rect[2] = r[2]; overlaySrc.rect[3] = r[3];
     for (const d of debug.decals(overlaySrc)) decals.push(d);
-    drawExtra.dt = frameDt; drawExtra.tick = st.tick;
+    drawExtra.dt = inMatch && flow.screen !== 'match' ? 0 : frameDt;
+    drawExtra.tick = inMatch ? st.match.ctx.tick : st.tick;
+    drawExtra.rect = onMap ? r : null;
+    drawExtra.lights = sink.lights;
     view.draw(alpha, drawExtra);
-    uiFrame.events = input.events;
+    uiFrame.dt = frameDt;
     renderer.drawUI(drawUIHook);
     st.stats = renderer.endFrame();
     input.consume();
+    if (st.pendingPause) { st.pendingPause = false; if (st.match && flow.screen === 'match') { flow.open('pause', { time: st.match.time() }); afterFlow(); } }
     if (st.uiClick) { const c = st.uiClick; st.uiClick = null; if (c === 'title') setScreen('title'); else setScreen('scene', c); }
     const now = performance.now();
-    // cpuMs: this function's own CPU time. frameMs: time from the last frame to this one, only when the
-    // loop runs on its own (play mode); under ?test frames are driven by checks, so it stays null and
-    // the frame stats are not fed (R0a CR-perf 7).
     st.cpuMs = now - t0;
     if (!o.test) { st.frameMs = st.lastFrame ? now - st.lastFrame : st.cpuMs; debug.frames.add(st.frameMs); }
     st.lastFrame = now;
     return st.stats;
   }
   const decals = [];
-  const rangeOf = () => 6;
+  const rangeOf = (i) => {
+    if (st.match && st.mirror && viewWorld() === st.mirror) { const id = st.mirror.f.simId[i]; return id >= 0 ? st.match.ctx.world.f.range[id & 4095] : 6; }
+    return 6;
+  };
   const overlaySrc = { lights: null, world: null, rect: [0, 0, 0, 0], cell: CONFIG.hashCell };
-  const drawExtra = { decals, dt: 0, tick: 0 };
-  const uiFrame = { events: null };
+  const drawExtra = { decals, dt: 0, tick: 0, rect: null, lights: null };
   const drawUIHook = () => drawUI(uiFrame);
 
   const loop = createLoop({
@@ -268,8 +805,6 @@ export function boot(canvas, opts = {}) {
     ui.batch.rebuild();
     fog = createFogTextures(gl, { mapW: CONFIG.map.w, mapH: CONFIG.map.h });
     renderer.setFog(fog);
-    // The world, the animators and the scene's meshes stay as they were (no reload, R0a CR-code 1):
-    // only the fog textures are new, so mark the explored ground and replay the vision updates.
     if (st.explored) fog.update(st.explored, null, 1);
     fogReplay();
     log.info('view rebuilt after context restore');
@@ -282,20 +817,43 @@ export function boot(canvas, opts = {}) {
 
   const app = {
     renderer, lighting, view, world, camera, selection, debug, ui, audio, input, actions, loop, events, commands, options: o, st,
+    flow, settings, sound, fx, banners, feed,
     get fog() { return fog; },
+    get match() { return st.match; },
+    get mirror() { return st.mirror; },
+    get map() { return st.map; },
+    get screen() { return current(); },
     step(n = 1) { for (let i = 0; i < n; i++) step(); },
     render,
     frameInput,
     command,
     setScreen,
     loadScene,
+    startMatch(p) {
+      const m = startMatch(p);
+      flow.go('match'); afterFlow();
+      return m;
+    },
     setSeed(n) { rng = createRng(n >>> 0); fxRng = rng.stream('fx'); o.seed = n >>> 0; },
-    setTime(seconds) { st.moodBase = seconds; st.simTime = 0; },
+    setTime(seconds) {
+      if (st.match && st.mode !== 'scene') { st.match.rules.setTime(seconds); return; }
+      st.moodBase = seconds; st.simTime = 0;
+    },
     setMood(name) {
       if (!(name in MOOD_TIMES)) throw new Error(`unknown mood "${name}" (have: ${Object.keys(MOOD_TIMES).join(', ')})`);
+      if (st.match && st.mode !== 'scene') {
+        // Move the match clock to that mood within the current cycle.
+        const t = st.match.time(), c = Math.floor(t / 300) * 300;
+        st.match.rules.setTime(c + MOOD_TIMES[name]);
+        return;
+      }
       st.moodBase = MOOD_TIMES[name]; st.simTime = 0;
     },
-    setQuality(name) { renderer.setQuality(name); lighting.setQuality(name); },
+    setQuality(name) {
+      const was = renderer.quality;
+      renderer.setQuality(name); lighting.setQuality(name);
+      if (was !== renderer.quality && st.worldShown && !String(st.worldShown).startsWith('scene:')) view.setModels(models); // rebuild units at the new detail
+    },
     // Frame figures: fps, frameMs, median and p95 come from frame-to-frame times in play mode and are
     // null under ?test (checks time frames themselves). cpuMs is the CPU time of one render() call,
     // rendererCpuMs the renderer's share of it.
@@ -309,17 +867,35 @@ export function boot(canvas, opts = {}) {
         cpuMs: st.cpuMs, rendererCpuMs: s.cpuMs, animMs: view.stats.animMs, rigs: view.stats.rigs, gpuMs: g,
         gpuTotal: gk.length ? gk.reduce((a, k) => a + g[k], 0) : null, simMs: st.simMs, draws: s.draws, tris: s.tris,
         lights: lighting.stats().lights || s.lights, particles: s.particles, units: view.stats.units, quality: renderer.quality, low: renderer.size.low, scale: renderer.size.scale,
+        thinkMs: st.match ? st.match.thinkMs : 0, matchSimMs: st.match ? st.match.simMs : 0,
+        match: st.match ? st.match.stats() : null, groups: view.groups,
       };
     },
   };
 
   relayout();
-  setScreen(o.scene ? 'scene' : 'title', o.scene);
+  st.uiClick = null;
+  // A map scene waits for the map (app.ready).
+  if (o.scene && !MAP_SCENES[o.scene]) setScreen('scene', o.scene); else showMenuWorld();
   render(1, 0);
-  // Units animate once the pose tables are in; until then they draw as static stand-ins.
-  app.ready = (o.animTables !== undefined ? Promise.resolve(o.animTables) : loadAnimTables())
+  // Units animate once the pose tables are in; until then they draw as static stand-ins. The map is
+  // built from code at boot (about 0.2 s); the menus show it once it is in.
+  const tables = (o.animTables !== undefined ? Promise.resolve(o.animTables) : loadAnimTables())
     .then((units) => { view.setAnimTables(units); return true; })
     .catch((e) => { log.warn('pose tables not loaded: ' + (e && e.message)); return true; });
+  // A failed map load shows the page's #fail note with Retry (a reload) and the arcade link, and the
+  // menus never enter loading (R1 CR-code 5).
+  const map = loadMap().catch((e) => {
+    st.mapError = (e && e.message) || 'unknown error';
+    log.error('map not loaded: ' + st.mapError);
+    events.push({ tick: st.tick, type: 'mapError', message: st.mapError });
+    if (typeof opts.onFail === 'function') opts.onFail('Hollow Crown could not load its map: ' + st.mapError);
+  });
+  app.ready = Promise.all([tables, map, soundReady]).then(() => {
+    if (o.scene && MAP_SCENES[o.scene] && st.mapReady) setScreen('scene', o.scene);
+    if (!st.match) render(1, 0);
+    return true;
+  });
   if (o.test) installTestHooks(app);
   else loop.start();
   log.info(`boot: ${o.test ? 'test' : 'play'} mode, quality ${renderer.quality}, low ${renderer.size.low.join('x')} x${renderer.size.scale}`);

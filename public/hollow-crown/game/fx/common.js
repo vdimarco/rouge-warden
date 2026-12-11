@@ -1,24 +1,41 @@
 // Shared effects, package G6: basic projectiles (refs/locked/ui-fx/fx-ember-bolt.webp and
 // fx-veil-bolt.webp), creep, tower and monster shots, melee hits, level up, recall, respawn, the Hold
 // Fast shell, building damage stages, and Cindermaw's and the Cairnback's attacks and telegraphs.
-import { shotOrb, shell, slash, lavaPool } from './draw.js';
+import { shotOrb, shell, slash, lavaPool, emberCrown } from './draw.js';
 import { hash2 } from './pen.js';
+import { rgbList } from './rgb.js';
 
-const EMBER = { r: 2, colors: ['#fff1c9', '#ffd27a', '#ff8a2a', '#c8703f'], rim: '#7a1f24', streak: 6, trail: ['#ff8a2a', '#c8703f', '#9c4a2f', '#5a2e22'] };
-const VEIL = { r: 2, colors: ['#c8fff4', '#5ff2e0', '#3d818c'], rim: '#23304a', streak: 6, trail: ['#5ff2e0', '#3d818c', '#5ff2e0', '#23304a'] };
+// Bolts: a 9 px coal (r 4) in three bands inside a dark rim, and a 6 px solid trail (R1 strips: the
+// r 2 coal lost its outer ring to the outline and read as a white "+").
+const EMBER = { r: 4, colors: ['#ffd27a', '#ff8a2a', '#d8602a'], rim: '#7a1f24', streak: 7, trail: ['#ffb02e', '#ff8a2a', '#d8602a', '#9c4a2f'] };
+const VEIL = { r: 4, colors: ['#c8fff4', '#5ff2e0', '#2fb8b0'], rim: '#23304a', streak: 7, trail: ['#5ff2e0', '#b07aff', '#8a5cc8', '#6a4a9a'] };
+// Option objects made once (draw.js caches shapes on them; no garbage a frame).
+const O1 = { angle: 80, colors: ['#e8e0d0', '#bdb6a8', '#8a8f96'], lift: 0.9 };
+const O2 = { angle: 120, colors: ['#fff1c9', '#ffb02e', '#a8301a'], lift: 0.6, thick: true };
+const O3 = { angle: 110, colors: ['#ffb02e', '#ff6a1f', '#3a2a2e'], lift: 0.4 };
 
-// A speckled burst ring that widens over u (the impact frame of both bolt strips).
-export function burstRing(pen, x, y, z, r, u, I, colors) {
-  const rr = r * (0.5 + 0.5 * u), f = Math.floor(I.t * 15), n = Math.ceil((Math.PI * 2 * rr) / (pen.tw * 0.8));
+// A speckled burst ring that widens over u (the impact frame of both bolt strips). It is a function of
+// the effect's own stepped time only, so each stepped frame is recorded once per look (pen.keyed).
+function burstShape(pen, x, y, z, B, f) {
+  const r = B.r, u = B.u, colors = B.cols;
+  // a round, thick speckled band of 2 px blocks (3 deep) facing the camera, so most blocks touch others and keep their color
+  const rr = r * (0.5 + 0.5 * u), n = Math.ceil((Math.PI * 2 * rr) / (pen.tw * 1.6));
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2;
-    for (let j = 0; j < 2; j++) {
-      const h = hash2(k * 2 + j, f);
-      if (h > 0.75 - u * 0.35) continue;
-      const d = rr + (h - 0.35) * pen.tw * 3;
-      pen.bb(x + Math.cos(a) * d, y, z, 0, Math.round(Math.sin(a) * d / pen.tv * 0.55), colors[Math.floor(h * 4) % colors.length], h < 0.4);
+    for (let j = 0; j < 3; j++) {
+      const h = hash2(k * 3 + j, f);
+      if (h > 0.9 - u * 0.4) continue;
+      const d = rr + (j - 1) * pen.tw * 1.6 + (h - 0.5) * pen.tw;
+      pen.bb(x + Math.cos(a) * d, y, z, 0, Math.round(Math.sin(a) * d / pen.tw), colors[(k + j + (h * 3 | 0)) % colors.length], 1, 2);
     }
   }
+}
+const BURST = { r: 0, u: 0, cols: null };
+export function burstRing(pen, x, y, z, r, u, I, colors) {
+  const f = Math.floor(I.t * 15);
+  if (!colors.rgb) { colors.rgb = rgbList(colors); colors.hold = new Map(); }
+  BURST.r = r; BURST.u = Math.min(1, f / 3.3); BURST.cols = colors.rgb;
+  pen.keyed(colors.hold, f * 64 + Math.round(r * 16), x, y, z, burstShape, BURST, f);
 }
 
 // A basic shot: a stepped orb with a streak, a trail and a pool; size r in texels.
@@ -40,7 +57,7 @@ function impact(id, o) {
     id,
     parts: [
       { t: 0, emit: o.hit, n: o.n ?? 10, at: 'point', y: 1.0 },
-      { t: 0, dur: 0.22, at: 'point', y: 1.0, draw: (pen, x, y, z, u, I) => burstRing(pen, x, y, z, o.r ?? 0.6, u, I, o.ring) },
+      { t: 0, dur: 0.3, at: 'point', y: 1.0, draw: (pen, x, y, z, u, I) => burstRing(pen, x, y, z, o.r ?? 0.6, u, I, o.ring) },
       { t: 0.15, emit: o.after, n: o.afterN ?? 3, at: 'point', y: 1.0, spread: 0.3, dir: 'up' },
       { t: 0, dur: 0.2, at: 'point', light: { color: o.light, radius: o.radius ?? 1.6, intensity: 1.2, steps: 3, y: 1 }, fade: 0.8 },
       ...(o.decal ? [{ t: 0, dur: 2, at: 'point', decal: o.decal }] : []),
@@ -52,6 +69,7 @@ const crystal = (core, edge, h = 5) => (pen, x, y, z) => pen.diamond(x, y, z, h,
 
 // A building shell for Hold Fast (5 s): glass and leading for the Emberhold, bark and teal for the Veilwood.
 function holdFast(id, o) {
+  const O0 = { lead: o.lead, pane: o.pane, glint: '#fff1c9', merid: 12, lats: 3, density: 0.25 };
   return {
     id,
     parts: [
@@ -59,7 +77,7 @@ function holdFast(id, o) {
       { t: 0, emit: o.spark, n: 24, at: 'source', y: 0.5, ring: 2.2, dir: 'up' },
       { t: 0, dur: 5, at: 'source', draw: (pen, x, y, z, u, I) => {
         if (u > 0.85 && Math.floor(I.t * 10) % 2) return; // blinks out in the last 0.75 s
-        shell(pen, x, y, z, 2.4, o.h ?? 7, I, { lead: o.lead, pane: o.pane, glint: '#fff1c9', merid: 12, lats: 3, density: 0.25 });
+        shell(pen, x, y, z, 2.4, o.h ?? 7, I, O0);
       } },
       { t: 0, dur: 5, at: 'source', light: { color: o.pane, radius: 3.2, intensity: 0.9, steps: 4, y: 2 }, fade: 0.15 },
     ],
@@ -67,11 +85,23 @@ function holdFast(id, o) {
 }
 
 export const COMMON_FX = {
+  // ---- unit marks (index.js MARKS) ----
+  // Regent's Ember (BIBLE 6.2, CR-game R1 finding 15): a stepped ember crown over the head while the
+  // 120 s buff runs, a few rising sparks and a small warm pool. `mark`: it runs until fx.mark ends it.
+  'mark.regentsEmber': {
+    id: 'mark.regentsEmber', mark: true,
+    parts: [
+      { t: 0, dur: 9999, at: 'source', y: 2.8, cull: 2, draw: (pen, x, y, z, u, I) => emberCrown(pen, x, y, z, I) },
+      { t: 0, dur: 9999, emit: 'emberSpark', rate: 3, at: 'source', y: 2.8, spread: 0.25, dir: 'up' },
+      { t: 0, dur: 9999, at: 'source', light: { color: '#ff8a2a', radius: 0.9, intensity: 0.6, steps: 3, y: 2.8 }, fade: 0 },
+      { t: 0, emit: 'ember', n: 10, at: 'source', y: 2.4, spread: 0.4, dir: 'up' },
+    ],
+  },
   // ---- basic hero and creep shots ----
   'bolt.ember': bolt('bolt.ember', { look: EMBER, trail: 'trailEmber', launch: 'spark', light: '#ff8a2a', impact: 'bolt.ember:hit' }),
-  'bolt.ember:hit': impact('bolt.ember:hit', { hit: 'spark', ring: ['#ff8a2a', '#c8703f', '#9c4a2f', '#7a1f24'], after: 'smallSmoke', light: '#ff8a2a', r: 0.7 }),
+  'bolt.ember:hit': impact('bolt.ember:hit', { hit: 'spark', ring: ['#ff8a2a', '#c8703f', '#9c4a2f', '#7a1f24'], after: 'smallSmoke', light: '#ff8a2a', r: 1 }),
   'bolt.veil': bolt('bolt.veil', { look: VEIL, trail: 'trailTeal', launch: 'mote', light: '#5ff2e0', impact: 'bolt.veil:hit' }),
-  'bolt.veil:hit': impact('bolt.veil:hit', { hit: 'sparkTeal', ring: ['#5ff2e0', '#b07aff', '#3d818c', '#6a4a9a'], after: 'moteViolet', afterN: 6, light: '#5ff2e0', r: 0.7 }),
+  'bolt.veil:hit': impact('bolt.veil:hit', { hit: 'sparkTeal', ring: ['#b07aff', '#5ff2e0', '#8a5cc8', '#b07aff'], after: 'moteViolet', afterN: 12, light: '#5ff2e0', r: 1.2 }),
   // Sparkslinger: a glowing coal bit. Sporecaster: a violet spore puff.
   'shot.sparkslinger': bolt('shot.sparkslinger', { look: { ...EMBER, r: 1, streak: 4 }, trail: 'trailEmber', launch: 'emberSpark', light: '#ff8a2a', radius: 1, impact: 'shot.sparkslinger:hit' }),
   'shot.sparkslinger:hit': impact('shot.sparkslinger:hit', { hit: 'spark', n: 6, ring: ['#ff8a2a', '#9c4a2f'], after: 'smallSmoke', afterN: 1, light: '#ff8a2a', r: 0.4, radius: 1 }),
@@ -101,7 +131,7 @@ export const COMMON_FX = {
     { t: 0, dur: 0.12, at: 'target', light: { color: '#5ff2e0', radius: 1.2, intensity: 0.9, steps: 3 }, fade: 0.9 }] },
   'hit.stone': { id: 'hit.stone', parts: [{ t: 0, emit: 'sparkStone', n: 6, at: 'target', y: 0.9 }, { t: 0, emit: 'dust', n: 3, at: 'target', y: 0.3 }] },
   'hit.claw': { id: 'hit.claw', parts: [
-    { t: 0, dur: 0.1, at: 'target', draw: (pen, x, y, z, u, I) => slash(pen, x, y, z, 0.6, I, u, { angle: 80, colors: ['#e8e0d0', '#bdb6a8', '#8a8f96'], lift: 0.9 }) },
+    { t: 0, dur: 0.1, at: 'target', draw: (pen, x, y, z, u, I) => slash(pen, x, y, z, 0.6, I, u, O1) },
     { t: 0, emit: 'sparkStone', n: 4, at: 'target', y: 0.9 },
     { t: 0, dur: 0.1, at: 'target', light: { color: '#e8e0d0', radius: 1, intensity: 0.7, steps: 3 }, fade: 0.9 }] },
   // A building takes a hit: brick or bark chips and dust where the shot landed.
@@ -155,7 +185,7 @@ export const COMMON_FX = {
   // ---- Cindermaw (BIBLE 6.2) ----
   // Maul: a 120 degree cleave, 2.5 long, with lava sparks.
   'cindermaw.maul': { id: 'cindermaw.maul', parts: [
-    { t: 0, dur: 0.15, at: 'source', draw: (pen, x, y, z, u, I) => { slash(pen, x, y, z, 2.3, I, u, { angle: 120, colors: ['#fff1c9', '#ffb02e', '#a8301a'], lift: 0.6, thick: true }); slash(pen, x, y, z, 1.8, I, u, { angle: 110, colors: ['#ffb02e', '#ff6a1f', '#3a2a2e'], lift: 0.4 }); } },
+    { t: 0, dur: 0.15, at: 'source', draw: (pen, x, y, z, u, I) => { slash(pen, x, y, z, 2.3, I, u, O2); slash(pen, x, y, z, 1.8, I, u, O3); } },
     { t: 0, emit: 'lava', n: 14, at: 'source', y: 0.5, cone: { angle: 120, length: 2.4 }, dir: 'fwd' },
     { t: 0, emit: 'dust', n: 10, at: 'source', y: 0.1, cone: { angle: 120, length: 2.4 } },
     { t: 0, dur: 0.25, at: 'source', light: { color: '#ff6a1f', radius: 2.6, intensity: 1.2, steps: 3, y: 0.8 }, fade: 0.7 },

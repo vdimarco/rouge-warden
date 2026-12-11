@@ -11,7 +11,13 @@
 //     structures(team) -> [ids] (for Hold Fast), others: [stores] (the view's own particle stores, counted
 //     against the cap), maxParticles (4000 in all stores), maxLights (160) }
 //   fx: { play(id, at) -> handle, stop(handle), onSimEvent(e, type), onAnimEvent(e),
-//     update(dt, sink, view), weather(id), clear(), setCamera(info), stores, stats() }
+//     update(dt, sink, view), weather(id), clear(), setCamera(info), mark(id, name, on), stores, stats() }
+//   Weather and ambient life draw into their own two stores (`fx.ambient`), at most `ambientMax`
+//   (1500) particles together, so ability and death effects always keep room under the cap
+//   (CR-perf R1 finding 10). stats() reports the effect, ambient and view counts apart.
+//   mark(id, 'regents-ember', on): the Regent's Ember crown over a unit while the buff runs (GI calls it
+//   when the status starts and ends; calling it again with the same state does nothing). Sim events
+//   `statusApplied` / `statusRemoved` with { unit or target, status } do the same.
 //   sink = { lights: [], decals: [], shake(px, s) } (GI hands lights and decals to the renderer);
 //   update also sets sink.weather. `stores` lists the particle stores the renderer must draw
 //   (renderer.drawEffects({ particles: [...view stores, ...fx.stores] })).
@@ -22,6 +28,7 @@ import { COMMON_FX } from './common.js';
 import { DEATH_FX, deathFor } from './deaths.js';
 import { createPlayer, MAX_PARTICLES, MAX_FX_LIGHTS } from './player.js';
 import { createHeld } from './held.js';
+import { createPen } from './pen.js';
 import { createWeather } from './weather.js';
 import { createLife } from './life.js';
 
@@ -41,6 +48,9 @@ const CUES = {
   breathShimmer: 'cue.heat',
 };
 const FOOT = /^foot/;
+export const AMBIENT_MAX = 1500;
+// Unit marks by status id -> effect id.
+export const MARKS = { 'regents-ember': 'mark.regentsEmber' };
 
 // The shot effect for an attack shot by unit kind (owner info).
 export function shotFor(o) {
@@ -66,11 +76,16 @@ export function createFx(opts = {}) {
   const maxParticles = opts.maxParticles ?? MAX_PARTICLES;
   const info = opts.info || (() => null);
   const pos = opts.pos || null;
-  const player = createPlayer(FX, { ...opts, particles: flying, held, maxParticles, maxLights: opts.maxLights ?? MAX_FX_LIGHTS });
-  const budget = () => player.left();
-  const weatherSys = createWeather({ rng: opts.rng, particles: flying, pen: player.pen, budget });
-  const lifeSys = createLife({ rng: opts.rng, particles: flying, pen: player.pen });
-  const leaps = new Map(), toggles = new Map(), recalls = new Map(), stages = new Map();
+  // ambient: weather and life, with a ceiling of their own
+  const ambientMax = opts.ambientMax ?? AMBIENT_MAX;
+  const ambFlying = createParticles({ rng: opts.rng && opts.rng.float ? opts.rng : undefined, seed: 31, max: Math.min(600, ambientMax) });
+  const ambHeld = createHeld(ambientMax);
+  const player = createPlayer(FX, { ...opts, others: [...(opts.others || []), ambFlying, ambHeld], particles: flying, held, maxParticles, maxLights: opts.maxLights ?? MAX_FX_LIGHTS });
+  const ambLeft = () => Math.max(0, Math.min(ambientMax - ambFlying.count - ambHeld.count, player.left()));
+  const ambPen = createPen(ambHeld, { budget: () => Math.max(0, Math.min(ambientMax - ambFlying.count, player.left())), limit: ambientMax });
+  const weatherSys = createWeather({ rng: opts.rng, particles: ambFlying, pen: ambPen, budget: ambLeft });
+  const lifeSys = createLife({ rng: opts.rng, particles: ambFlying, pen: ambPen, budget: ambLeft });
+  const leaps = new Map(), toggles = new Map(), recalls = new Map(), stages = new Map(), marks = new Map();
   const tmp = [0, 0, 0];
   const at = { x: 0, z: 0, source: -1, target: -1, team: 0, rank: 1, proj: -1, fromX: undefined, fromZ: undefined };
   let pendingShake = 0, lastFlock = -1e9, clock = 0, lastMs = 0;
@@ -146,8 +161,8 @@ export function createFx(opts = {}) {
         if (!where(e.target)) return;
         const kind = ti ? ti.kind : '', fac = ti ? (ti.structure ? ti.team : ti.faction ?? ti.team) : e.team;
         const id = deathFor(kind, fac, !!(ti && ti.hero));
-        player.stopWhere((I) => I.src === e.target && (I.def.channel || I.def.toggle));
-        toggles.delete(e.target); stages.delete(e.target);
+        player.stopWhere((I) => I.src === e.target && (I.def.channel || I.def.toggle || I.def.mark));
+        toggles.delete(e.target); stages.delete(e.target); marks.delete(e.target);
         player.play(id, A({ x: tmp[0], z: tmp[2], team: ti ? ti.team : e.team }));
         return;
       }
@@ -186,8 +201,23 @@ export function createFx(opts = {}) {
         if (t === 'recalled' && e.x !== undefined) player.play('recall:arrive', A({ x: e.x, z: e.z }));
         return;
       }
+      case 'statusApplied': case 'statusAdded': case 'statusRemoved': case 'statusEnded': {
+        const id = e.unit ?? e.target, name = e.status ?? e.id;
+        if (MARKS[name]) mark(id, name, t === 'statusApplied' || t === 'statusAdded');
+        return;
+      }
       default:
     }
+  }
+
+  // Start or end a unit mark (MARKS). Idempotent.
+  function mark(id, name, on) {
+    const eff = MARKS[name];
+    if (!eff || id == null || id < 0) return;
+    let m = marks.get(id);
+    const h = m ? m[name] : 0;
+    if (on && !h) { if (!m) marks.set(id, m = {}); m[name] = player.play(eff, A({ source: id, team: teamOf(id) })); }
+    else if (!on && h) { player.stop(h); m[name] = 0; }
   }
 
   function onAnimEvent(e) {
@@ -205,20 +235,28 @@ export function createFx(opts = {}) {
 
   const fx = {
     FX, player, weatherSys, lifeSys,
-    stores: ownFlying ? [flying, held] : [held],
+    stores: ownFlying ? [flying, held, ambFlying, ambHeld] : [held, ambFlying, ambHeld],
+    ambient: { flying: ambFlying, held: ambHeld, pen: ambPen },
+    mark,
     play: (id, a = {}) => player.play(id, a),
     stop: (h) => player.stop(h),
     onSimEvent, onAnimEvent,
     // Pen steps follow the camera zoom; the view rect feeds weather and life.
-    setCamera(ci) { if (ci && ci.texelWorld) player.setTexel(ci.texelWorld); },
+    setCamera(ci) {
+      if (ci && ci.texelWorld) { player.setTexel(ci.texelWorld); ambPen.setTexel(ci.texelWorld); }
+      if (ci && ci.rect) player.pen.setView(ci.rect);
+    },
     setView(v) { view = v; },
     update(dt, sink, v) {
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
       if (v) view = v;
       clock += dt;
+      ambHeld.clear(); // last frame's ambient pixels do not take room from the effects
       player.pen.begin();
       if (ownFlying) flying.update(dt);
       player.update(dt, sink, true);
+      ambFlying.update(dt);
+      ambPen.begin();
       if (view) {
         weatherSys.update(dt, view, sink);
         lifeSys.update(dt, view, view.units, sink);
@@ -228,8 +266,14 @@ export function createFx(opts = {}) {
       lastMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0;
     },
     weather(id) { weatherSys.set(id); },
-    clear() { player.clear(); leaps.clear(); toggles.clear(); recalls.clear(); stages.clear(); if (ownFlying) flying.clear(); },
-    stats() { return { particles: player.particles, flying: flying.count, held: held.count, lights: player.lights + lifeSys.lights, decals: player.decals, active: player.active, critters: lifeSys.count, ms: lastMs }; },
+    clear() { player.clear(); leaps.clear(); toggles.clear(); recalls.clear(); stages.clear(); marks.clear(); ambFlying.update(1e9); ambHeld.clear(); if (ownFlying) flying.clear(); },
+    stats() {
+      let view = 0;
+      for (const o of opts.others || []) view += o.count;
+      return { particles: player.particles, effects: flying.count + held.count, ambient: ambFlying.count + ambHeld.count, view,
+        flying: flying.count, held: held.count, ambientFlying: ambFlying.count, ambientHeld: ambHeld.count,
+        lights: player.lights + lifeSys.lights, decals: player.decals, active: player.active, critters: lifeSys.count, ms: lastMs };
+    },
   };
   return fx;
 }

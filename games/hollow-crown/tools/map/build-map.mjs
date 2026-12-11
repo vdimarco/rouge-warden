@@ -125,6 +125,7 @@ function hash2(x, z, s) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+const ROAD_HALF = 2;
 function materialOf(code, walk, x, z, cx, cz, river) {
   const place = code >= 1 && code <= PLACES.length ? PLACES[code - 1].id : 'secret';
   const n = hash2(cx >> 1, cz >> 1, code);
@@ -134,17 +135,18 @@ function materialOf(code, walk, x, z, cx, cz, river) {
     case 'old-causeway':
       if (!walk) return M.ground;
       if (river) return Math.hypot(x - 15.5, z - 10.5) < 2.2 ? M.water : M.stone; // bridge with a collapsed span
-      return n < 0.88 ? M.stone : M.ground;
-    case 'crownscar': return walk ? (n < 0.92 ? M.glass : M.stone) : M.stone;
+      return polylineDistance(L.LANES[0].points, x, z) <= ROAD_HALF ? M.stone : M.ground;
+    // R1 (CR-style 3): lanes are a paved road 4 tiles wide (ROAD_HALF) with grass verges.
+    case 'crownscar': return walk ? (polylineDistance(L.LANES[1].points, x, z) <= ROAD_HALF ? M.glass : M.ground) : M.foliage;
     case 'reedmarch':
       if (!walk) return M.foliage;
       if (river) return M.water;
-      return polylineDistance(L.LANES[2].points, x, z) < 1.2 ? M.wood : M.moss; // plank road down the middle
+      return polylineDistance(L.LANES[2].points, x, z) < 1.7 ? M.wood : M.moss; // plank road down the middle
     case 'silverrun': return M.water;
     case 'crownfall':
-      if (!walk) return M.glass;
+      if (!walk) return M.foliage;
       if (river && polylineDistance(L.LANES[1].points, x, z) > 2.5) return M.water;
-      return Math.hypot(x - 64, z - 64) < 5.5 ? M.glass : M.stone; // glass floor under the ring, paving round it
+      return polylineDistance(L.LANES[1].points, x, z) <= ROAD_HALF ? M.stone : M.ground; // the road through, grass round it (A-01)
     case 'ashfern-wood': return walk ? M.ground : M.foliage;
     case 'kilnmoor-ruins': return walk ? (n < 0.9 ? M.ground : M.brick) : (n < 0.2 ? M.brick : M.foliage);
     case 'glowcap-hollow': return walk ? M.moss : M.foliage;
@@ -248,9 +250,11 @@ function lights(level) {
   const ring = (c, r, n, a0 = 0) => Array.from({ length: n }, (_, i) => [c[0] + Math.cos(a0 + (i / n) * Math.PI * 2) * r, c[1] + Math.sin(a0 + (i / n) * Math.PI * 2) * r]);
   // Kilnreach: braziers round the plaza, kiln mouths at the rim.
   // Brazier light sits in the bowl (0.8 up) with a wide reach, so the pool shows its 3 or 4 rings.
-  for (const [x, z] of ring(L.BASE.center, 10.5, 8, 0.2)) if (x > 2.5 && z < 125.5) add('kilnreach', 0, x, 0.8, z, { radius: 4.4 });
-  for (const [x, z] of [[5, 106], [20, 121], [6, 117]]) add('kilnreach', 1, x, 0.6, z);
-  add('kilnreach', 1, L.POS.crownstone[0], 1.6, L.POS.crownstone[1], { radius: 5, intensity: 1, kind: 'hearthstone' }); // the Hearthstone glows in the middle
+  // R1 (CR-style 12): the plaza was 7 overlapping discs and washed out. Now four fire bowls and the
+  // Hearthstone, each pool at most 3 tiles.
+  for (const [x, z] of ring(L.BASE.center, 10.5, 4, 0.6)) if (x > 2.5 && z < 125.5) add('kilnreach', 0, x, 0.8, z, { radius: 3 });
+  for (const [x, z] of [[5, 106], [20, 121]]) add('kilnreach', 1, x, 0.6, z, { radius: 2, intensity: 0.9 });
+  add('kilnreach', 1, L.POS.crownstone[0], 1.6, L.POS.crownstone[1], { radius: 3, intensity: 0.9, kind: 'hearthstone' }); // the Hearthstone glows in the middle
   // Mossvault: lantern pods hang from the trunks, glow mushrooms on the floor.
   const mv = L.mirror(L.BASE.center);
   for (const [x, z] of ring(mv, 10, 6, 0.5)) if (x < 125.5 && z > 2.5) add('mossvault', 1, x, 2.2, z);
@@ -266,18 +270,24 @@ function lights(level) {
       carry = (carry - len) % every; if (carry < 0) carry += every;
     }
   };
-  const awayFromBases = (x, z) => Math.hypot(x - L.BASE.center[0], z - L.BASE.center[1]) > 20 && Math.hypot(x - mv[0], z - mv[1]) > 20 && Math.hypot(x - 64, z - 64) > 12;
+  // R1 (CR-style 3): lamp posts line both edges of the road every 4 tiles, the two sides staggered by
+  // 2 (A-01 shows about 22 in frame). None in the river, none on the Crown ring's feet.
+  const cellAt = (x, z) => Math.floor(z / NAV) * W + Math.floor(x / NAV);
+  const lampOk = (x, z) => Math.hypot(x - L.BASE.center[0], z - L.BASE.center[1]) > 19 && Math.hypot(x - mv[0], z - mv[1]) > 19 &&
+    level.layers.material[cellAt(x, z)] !== M.water && L.CROWN.legs.every((p) => Math.hypot(x - p[0], z - p[1]) > 2);
+  const EDGE = ROAD_HALF + 0.45;
   let n = 0;
-  along(L.LANES[0].points, 16, 3.9, (x, z) => { if (awayFromBases(x, z) && n++ % 3 !== 1) add('old-causeway', 0, x, 1.5, z); }); // some lamps are broken
-  along(L.LANES[1].points, 12, 4.4, (x, z) => { if (awayFromBases(x, z)) add('crownscar', 0, x, 1.5, z); });
-  along(L.LANES[1].points, 15, -1.5, (x, z) => { if (awayFromBases(x, z)) add('crownscar', 1, x, 0.1, z, { intensity: 0.7 }); });
-  along(L.LANES[2].points, 14, -3.9, (x, z) => { if (awayFromBases(x, z)) add('reedmarch', 0, x, 1.5, z); });
+  for (const side of [1, -1]) along(L.LANES[0].points, 4, side * EDGE, (x, z) => { if (lampOk(x, z) && n++ % 5 !== 3) add('old-causeway', 0, x, 1.5, z); }); // some lamps are broken
+  along(L.LANES[1].points, 4, EDGE, (x, z) => { if (lampOk(x, z)) add('crownscar', 0, x, 1.5, z); });
+  along(L.LANES[1].points.map(([x, z]) => [x + 1.41, z - 1.41]), 4, -EDGE, (x, z) => { if (lampOk(x, z)) add('crownscar', 0, x, 1.5, z); });
+  along(L.LANES[1].points, 20, -0.8, (x, z) => { if (lampOk(x, z) && Math.hypot(x - 64, z - 64) > 12) add('crownscar', 1, x, 0.1, z, { intensity: 0.7 }); });
+  for (const side of [1, -1]) along(L.LANES[2].points, 4, side * EDGE, (x, z) => { if (lampOk(x, z)) add('reedmarch', 0, x, 1.5, z); });
   // Silverrun: bank lanterns.
   // Bank lanterns stand on the bank, 5 tiles off the river line, on both sides.
   for (const [x, z] of [[24.5, 32], [40, 46], [88, 82], [104, 96]]) add('silverrun', 0, x, 1.1, z, { radius: 3.6 });
-  // Crownfall: the ring glows from inside, cracks under it.
-  add('crownfall', 0, 64, 1.6, 64, { intensity: 1.3 });
-  for (const [x, z] of [[60, 66], [68, 62], [61, 60], [67, 68]]) add('crownfall', 1, x, 0.1, z, { intensity: 0.8 });
+  // Crownfall (R1, CR-style 4): one faint violet light under the ring, at most 2 tiles; the cracks are
+  // emissive on the ring itself, so no cream pools on the ground.
+  add('crownfall', 0, 64, 0.3, 64, { radius: 1.8, intensity: 0.5 });
   // Jungles.
   for (const [x, z] of [[28, 61], [17, 46]]) add('ashfern-wood', 0, x, 0.4, z);
   for (const [x, z] of [[52, 101], [74, 98], [63, 92]]) add('kilnmoor-ruins', 0, x, 0.8, z);
@@ -301,10 +311,10 @@ const MIX = {
   kilnreach: [['banner-pole', 2], ['chimney', 2], ['bush', 1], ['boulder', 1]],
   mossvault: [['root-trunk', 4], ['mushrooms', 2], ['veil-tree', 2]],
   'old-causeway': [['pine', 5], ['bent-tree', 3], ['boulder', 2], ['milestone', 1], ['banner-pole', 1]],
-  crownscar: [['glass-rock', 4], ['crystal-violet', 1], ['boulder', 2], ['dead-tree', 1]],
+  crownscar: [['pine', 6], ['glass-rock', 2], ['ruin-arch', 1], ['boulder', 1], ['dead-tree', 1]],
   reedmarch: [['reeds', 6], ['bush', 2], ['dead-tree', 1], ['mossy-rocks', 1]],
   silverrun: [['boulder', 1]],
-  crownfall: [['glass-rock', 3], ['crystal-violet', 1]],
+  crownfall: [['pine', 6], ['ruin-arch', 1], ['ivy-wall', 1], ['boulder', 1], ['crystal-violet', 1]],
   'ashfern-wood': [['ash-tree', 5], ['pine', 2], ['fern', 3], ['boulder', 1]],
   'kilnmoor-ruins': [['ivy-wall', 3], ['bent-tree', 3], ['bush', 2], ['ruin-arch', 1], ['ruin-kiln', 1]],
   'glowcap-hollow': [['mushroom-tree', 4], ['mushrooms', 3], ['veil-tree', 2], ['root-trunk', 1]],
@@ -312,6 +322,9 @@ const MIX = {
   'cinder-hollow': [['glass-rock', 3], ['dead-tree', 2], ['boulder', 1]],
   'wellstone-ford': [['reeds', 3], ['mossy-rocks', 1]],
 };
+// Lane forest (R1, CR-style 3): within LANE_FOREST tiles of a lane band the forest is tiered pine with
+// ruins and stones (A-01), whatever the place; deeper in, each place keeps its own mix.
+const LANE_FOREST = 6, LANE_MIX = [['pine', 8], ['ruin-arch', 1], ['ivy-wall', 1], ['boulder', 1], ['bush', 1]];
 // Scale range per recipe (1 = the recipe's display height).
 const SCALE = { reeds: [0.8, 1.2], fern: [0.8, 1.2], mushrooms: [0.8, 1.2], bush: [0.8, 1.2] };
 
@@ -356,11 +369,41 @@ function props(level) {
     const mix = weights[place];
     if (!blockedAround(x, z, 0.5)) continue;
     if (place === 'silverrun' && rng.float() > 0.2) continue;
-    let r = rng.float() * mix.sum, pick = mix.list[0][0];
-    for (const [id, wgt] of mix.list) { if ((r -= wgt) < 0) { pick = id; break; } }
+    const nearLane = !['kilnreach', 'mossvault', 'silverrun'].includes(place) && L.LANES.some((l) => polylineDistance(l.points, x, z) < l.width / 2 + LANE_FOREST);
+    const list = nearLane ? LANE_MIX : mix.list, sum = list.reduce((a, e) => a + e[1], 0);
+    let r = rng.float() * sum, pick = list[0][0];
+    for (const [id, wgt] of list) { if ((r -= wgt) < 0) { pick = id; break; } }
     // Tall trees keep off the edge next to walkable ground, so they do not hide the paths.
     const s = SCALE[pick] || [0.85, 1.15];
     add(pick, x, z, rng.range(0, Math.PI * 2), rng.range(s[0], s[1]));
+  }
+  // A second, offset row of pines in the lane forest (A-01 is dense pine on both sides of the road).
+  for (let gz = step; gz < L.SIZE; gz += step) for (let gx = step; gx < L.SIZE; gx += step) {
+    const x = gx + rng.range(-0.6, 0.6), z = gz + rng.range(-0.6, 0.6);
+    if (x < 0.5 || z < 0.5 || x > L.SIZE - 0.5 || z > L.SIZE - 0.5 || rng.float() > 0.7) continue;
+    const code = layers.region[cell(x, z)], place = code >= 1 && code <= PLACES.length ? PLACES[code - 1].id : null;
+    if (!place || ['kilnreach', 'mossvault', 'silverrun'].includes(place) || !blockedAround(x, z, 0.5)) continue;
+    if (!L.LANES.some((l) => polylineDistance(l.points, x, z) < l.width / 2 + LANE_FOREST)) continue;
+    add('pine', x, z, rng.range(0, Math.PI * 2), rng.range(0.8, 1.1));
+  }
+  // Ground props on the lane verges (R1, CR-style 1): small ferns and stones on the grass between the
+  // road and the band edge, about one per 5 tiles of verge. Visual only (units walk through them).
+  for (const lane of L.LANES) {
+    const pts = lane.points;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+      for (let d = 1; d < len; d += 1.7) for (const side of [1, -1]) {
+        if (rng.float() > 0.55) continue;
+        const off = side * rng.range(ROAD_HALF + 0.9, lane.width / 2 - 0.2), x = a[0] + ux * d - uz * off, z = a[1] + uz * d + ux * off;
+        if (x < 1 || z < 1 || x > L.SIZE - 1 || z > L.SIZE - 1) continue;
+        const c = cell(x, z), mat = layers.material[c];
+        if (!layers.walk[c] || mat === M.water || mat === M.wood) continue;
+        const k = rng.float();
+        if (k < 0.55) add('fern', x, z, rng.range(0, 6.28), rng.range(0.45, 0.7));
+        else if (k < 0.85) add('boulder', x, z, rng.range(0, 6.28), rng.range(0.22, 0.35));
+        else add('mushrooms', x, z, rng.range(0, 6.28), rng.range(0.5, 0.7));
+      }
+    }
   }
   return out;
 }
