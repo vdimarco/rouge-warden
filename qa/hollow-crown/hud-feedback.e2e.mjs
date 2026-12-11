@@ -103,12 +103,12 @@ await check('Q on cooldown: "Recharging Ns" within 1 frame, clink, rate-limited'
   const n0 = (await refused()).n;
   await page.keyboard.press('KeyQ'); await step(1);
   const r1 = await refused();
-  const playing = await page.evaluate(() => window.__hc.audio().playing);
+  // The voice starts on the audio thread, so wait a little real time (not game time) for it.
+  const clink = await page.waitForFunction(() => window.__hc.audio().playing.includes('ui-clink'), null, { timeout: 1500 }).then(() => true, () => false);
   assert(/^Recharging \d+s$/.test(r1.text || ''), 'text ' + r1.text);
   assert(r1.n === n0 + 1, 'no new refusal');
   const want = Math.ceil(cd - 1 / 30 - 1e-6);
   assert(Math.abs(+r1.text.match(/\d+/)[0] - want) <= 1, `seconds ${r1.text} vs cd ${cd}`);
-  const clink = playing.includes('ui-clink');
   await step(9); // 0.3 s
   await page.keyboard.press('KeyQ'); await step(1);
   const r2 = await refused();
