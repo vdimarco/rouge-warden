@@ -16,7 +16,7 @@ Working id: `hollow-crown`. Game route: `/hollow-crown/`. Source and tracking: `
 | 1 Research | done (2026-12-06) |
 | 2 Bible, locked references, architecture and build plan | done (2026-12-06) |
 | 3 Engine (round R0, packages E1 to E9 and EI) | done 2026-12-06 (workflow wf_4474b43c-fb1: build, critics, 2 fix rounds). Critic scores R0b: code 6, motion 5, perf 5, style see log/critic/R0b-CR-style.md. Carried open: perf.e2e median 36 to 39 ms against 33 ms in SwiftShader, composite share 30.6% (target 9.6%) |
-| 4 Game build rounds | R1 starting 2026-12-06 |
+| 4 Game build rounds | R1 done 2026-12-11 (workflow wf_5d0a93b4-87f: build G1-G7, GI wires the match, 5 critics, fix round). A match plays from the title: pick a hero, lane, bots, HUD, minimap. Critic scores R1: style 2, motion 4, perf 4, code 6, game 4. The G4 fix did not run (usage limit). R2 graphics round starting 2026-12-11 (user request: level up the graphics; port pixelcore methods into our engine) |
 | 5 Arcade machine, QA, PR | not started |
 
 ## Design

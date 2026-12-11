@@ -2906,3 +2906,10 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
     - `drawHud` returns one reused object. Copy it if you keep it past the frame.
     - Send a `castFailed` event for the button flash, and an MVP and a reason for the result screen.
   - E9 or engine/ui owner: in `imgui.js`, cache `col()` for string colors, and let `bar`, `rect` and `frames.drawFrame` take reused style objects without making new ones. That is the last of the UI garbage, and engine/ui made about 40 KB a frame in the critic's profile.
+
+## 2026-12-11 lead: round R1 closed, R2 graphics round planned
+- R1 result: GI, G1, G3, G5, G6 and G7 done in the build. G2a, G2b, G2c and G4 still have failing checks. The fix round ran for every package except G4, which stopped at the weekly usage limit.
+- The match plays in the browser: title, Play, hero pick, loading, then the match with HUD, minimap and 9 bots. Checked by a scripted run at 1280x720 in SwiftShader, no page errors.
+- Critic scores R1 (before the fix round): style 2, motion 4, perf 4, code 6, game 4. Reports: `log/critic/R1-*.md`.
+- Still open after the fix round: perf.e2e worst median 46 to 57 ms (limit 33), places palette fit under 90% in 5 places, G4 match length and stuck units, Mirrow and Wren IoU, Gorrum game signature, Mirefin 3/4 IoU, compare.mjs groups (E4).
+- Next: round R2 is a graphics round at the user's request. It ports methods from the pixelcore skill (`.agents/skills/pixelcore/`) into our own engine: lamp-mixed ramps, material patterns on surfaces, bloom in place of drawn halos, contact occlusion, water reflections, and its frame checks. The G4 fix runs again beside it.
