@@ -20,6 +20,21 @@
 // Stuck: the sim's own 'stuck' event, and a stand-still measure that new orders do not reset: a unit
 //   that has a move order, is not casting or leaping, and moves under 0.3 tiles in a second adds that
 //   second; any real step clears it. Heroes, creeps and neutrals are reported apart.
+// P4C (R4): the default is 3v3 with disjoint picks (D2, bots/picks.js); --size 5 for the R3 setup.
+//   Every mode also logs the focus-fire share (hero damage in fights on the team's focus target; a fight:
+//   two heroes of the attacker's team within 12 tiles of the target), ward seeds planted on authored spots
+//   (bots/wards.js), the first hit on a new focus (by an initiator or not), kites and hero-spell dodges,
+//   and the mean kill gap at 10:00 (P4D compares it with R3).
+// node qa/hollow-crown/bot.mjs <matches> tiers <seed>
+//   <matches> matches each at Easy, Normal and Hard (both teams the same tier). Checks: last hits a hero by
+//   10:00 rank Easy < Normal < Hard and sit within 20% of 15 / 30 / 45; Easy attempts Cindermaw in at least
+//   a third of its matches and ends on a Crownstone in at least half; focus-fire share at least 50% on Normal
+//   and Hard; at least 70% of seeds on authored spots; no unit stuck over 5 s.
+// node qa/hollow-crown/bot.mjs <matches> idle <seed>
+//   Normal against Normal, one team plays with one hero idle (the side swaps every match). Check: the team
+//   with the idle hero wins at most 25%.
+// node qa/hollow-crown/bot.mjs stuck
+//   The stuck gate of the R3 playtest: seeds 1, 101, 201 and 301 at every tier. Check: no unit stuck over 5 s.
 // Matches run in worker threads (default: up to 4 at once).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,28 +49,33 @@ const ABILITIES = ['q', 'w', 'e', 'r'];
 const LEVEL_AT = [150, 360, 480, 600];
 // Core build (P3F, D3): the BUILDS entries done by 8:00 (a match that ended earlier counts its end).
 const BUILD_AT = 480;
-async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
+async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1 }) {
   const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
+  const { disjointPicks } = await import(new URL('game/bots/picks.js', R));
   const C0 = await import(new URL('game/content/index.js', R));
   const { createRng } = await import(new URL('engine/core/index.js', R));
   // noTelegraph: the boss's Spit and Quake do no damage (measure the boss time-to-kill without them).
   const C = noTelegraph ? { ...C0, ECONOMY: { ...C0.ECONOMY, boss: { ...C0.ECONOMY.boss, noTelegraph: true } } } : C0;
   const level = JSON.parse(fs.readFileSync(new URL('game/content/map/ardenmere.json', R), 'utf8'));
-  // swap: the seed's picks change sides (the same draw headless makes, then team 0 gets team 1's heroes).
-  let picks;
-  if (swap) {
-    const pickRng = createRng(seed * 7 + 3).stream('picks');
-    const p = C.pickTeams({ size, rng: () => pickRng.float() });
-    picks = [p[1], p[0]];
+  // Disjoint picks (D2, P4C) from the seed, the stream headless uses. swap: the picks change sides.
+  const pickRng = createRng(seed * 7 + 3).stream('picks');
+  let picks = disjointPicks({ size, rng: () => pickRng.float() });
+  if (swap) picks = [picks[1], picks[0]];
+  // idle: team idle's second hero gets no bot (an idle player). Hero ids come from a first build of the
+  // same match (spawn order is fixed by the seed).
+  let skip = [];
+  if (idle === 0 || idle === 1) {
+    const probe = createHeadlessMatch({ level: JSON.parse(JSON.stringify(level)), seed, difficulty, size, picks, content: C });
+    skip = [probe.heroes.filter((h) => h.team === idle)[1].id];
   }
-  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C });
+  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip });
   const { ctx, rules } = m;
   const w = ctx.world, f = w.f;
   const heroOf = new Map(m.heroes.map((h) => [h.id, h]));
   const casts = {}; // heroId.slot -> count
   const bought = new Map(m.heroes.map((h) => [h.id, []]));
   let stuckWorst = 0, stuckUnit = '', stuckHero = 0, kills = [0, 0], bossFought = false, bossKills = 0, firstTower = -1;
-  let guardianKills = 0, guardianHits = 0, bossTries = 0, bossInFight = false, lh10 = null;
+  let guardianKills = 0, guardianHits = 0, bossTries = 0, bossInFight = false, lh10 = null, kills10 = null;
   const lost = [0, 0];
   const lvlAt = [], recalls = { start: 0, cancel: 0, done: 0, why: {} }, bossKillSecs = [];
   let bossHitAt = -1, gold8 = -1;
@@ -104,7 +124,22 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
   ctx.events.on('bossKilled', () => { bossKills++; if (bossHitAt >= 0) bossKillSecs.push((ctx.tick - bossHitAt) / 30); bossHitAt = -1; });
   ctx.events.on('bossSpawned', () => { bossHitAt = -1; });
   ctx.events.on('guardianKilled', (e) => { if (e.team === 0 || e.team === 1) guardianKills++; });
+  // Focus fire (P4C): hero damage on enemy heroes in a fight, and the part of it on the team's focus target.
+  const focus = { fight: [0, 0], on: [0, 0], all: [0, 0] };
+  const FQ = new Int32Array(64);
   ctx.events.on('damaged', (e) => {
+    const sh = heroOf.get(e.source), th = heroOf.get(e.target);
+    if (sh && th && sh.team !== th.team && e.amount > 0 && w.alive(e.target)) {
+      const t = sh.team, j = w.idx(e.target);
+      focus.all[t] += e.amount;
+      const n = ctx.ensureHash().queryCircle(f.x[j], f.z[j], 12, 4, FQ); // 4: MASK.HERO
+      let mates = 0;
+      for (let q = 0; q < n; q++) if (f.team[FQ[q]] === t && !f.dead[FQ[q]]) mates++;
+      if (mates >= 2) {
+        focus.fight[t] += e.amount;
+        if (m.bots[t].focusOf && m.bots[t].focusOf(t) === e.target) focus.on[t] += e.amount;
+      }
+    }
     if (rules.boss.id === e.target && heroOf.has(e.source)) { bossFought = true; if (bossHitAt < 0) bossHitAt = ctx.tick; }
     if (rules.guardian && rules.guardian.id === e.target && heroOf.has(e.source)) guardianHits++;
   });
@@ -147,12 +182,13 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
     if (m.ticks % 30 === 0) sampleStill();
     if (m.ticks % 15 === 0) sampleBoss();
     sampleTele();
-    if (m.ticks === 600 * 30) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
+    if (m.ticks === 600 * 30) { lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits })); kills10 = kills.slice(); }
     for (let k = 0; k < LEVEL_AT.length; k++) if (m.ticks === LEVEL_AT[k] * 30) lvlAt[k] = meanLevel();
     if (m.ticks === BUILD_AT * 30) { const hs = rules.state().heroes; gold8 = hs.reduce((a, h) => a + h.gold, 0) / hs.length; }
   }
   for (let k = 0; k < LEVEL_AT.length; k++) if (lvlAt[k] === undefined) lvlAt[k] = meanLevel();
   if (!lh10) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
+  if (!kills10) kills10 = kills.slice();
   const ms = performance.now() - t0;
   // buy order: every purchase is the next BUILDS entry or one of its parts (or a draught)
   const order = [];
@@ -177,6 +213,9 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph }) {
     goals: [m.bots[0].stats().goals, m.bots[1].stats().goals],
     lvlAt, gold8, recalls, heroCount: m.heroes.length, bossKillSecs, tele: { inside: tele.inside, out: tele.out }, swap: !!swap,
     knobs: m.bots.map((b) => b.knobs.name),
+    focus, kills10, idle,
+    wards: m.bots.map((b) => b.stats().wards), init: m.bots.map((b) => b.stats().focus),
+    kites: m.bots.map((b) => b.bots.reduce((a, x) => a + (x.kites || 0), 0)), dodges: m.bots.map((b) => b.bots.reduce((a, x) => a + (x.heroDodges || 0), 0)),
   };
 }
 
@@ -214,36 +253,133 @@ async function main() {
   QUIET = args.includes('--quiet');
   NO_TELE = args.includes('--no-telegraph');
   const pos = args.filter((a, k) => !a.startsWith('--') && !(k > 0 && args[k - 1].startsWith('--') && args[k - 1] !== '--quiet' && args[k - 1] !== '--no-telegraph'));
+  if (pos[0] === 'stuck') pos.unshift('12'); // `bot.mjs stuck` takes no count
   const matches = +(pos[0] || 10), mode = pos[1] || 'normal', seed = +(pos[2] || 1);
-  const size = +flag('--size', 5);
+  const size = +flag('--size', 3);
   const jobs = Math.max(1, +flag('--jobs', Math.min(4, os.cpus().length)));
   const checks = [];
   const check = (name, ok, detail) => { checks.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: ${detail}`); };
 
+  // P4C: focus fire, wards, initiation, kites, dodges and the kill gap, for any set of results.
+  // gate: tiers whose focus share is a check (the others are info).
+  function teamplay(res, gate = ['normal', 'hard']) {
+    const by = {};
+    for (const r of res) for (const t of [0, 1]) {
+      const d = Array.isArray(r.difficulty) ? r.difficulty[t] : r.difficulty;
+      const o = by[d] || (by[d] = { fight: 0, on: 0, all: 0, picks: 0, engaged: 0, byInit: 0, withInit: 0, kites: 0, dodges: 0, n: 0 });
+      o.fight += r.focus.fight[t]; o.on += r.focus.on[t]; o.all += r.focus.all[t]; o.n++;
+      o.picks += r.init[t].picks; o.engaged += r.init[t].engaged; o.byInit += r.init[t].byInitiator; o.withInit += r.init[t].withInitiator;
+      o.kites += r.kites[t]; o.dodges += r.dodges[t];
+    }
+    for (const d of ['easy', 'normal', 'hard']) {
+      const o = by[d];
+      if (!o) continue;
+      const share = o.fight ? o.on / o.fight : 0;
+      const detail = `${(share * 100).toFixed(0)}% of ${o.fight.toFixed(0)} fight damage (${(o.fight / Math.max(1, o.all) * 100).toFixed(0)}% of all hero damage on heroes was in fights); ` +
+        `focus picks ${(o.picks / o.n).toFixed(0)} a team a match, first hit by an initiator ${o.byInit} of ${o.engaged} (${o.withInit} with one near); kites ${(o.kites / o.n).toFixed(0)}, hero-spell dodges ${(o.dodges / o.n).toFixed(1)} a team a match`;
+      if (gate.includes(d)) check(`${d}: focus-fire share at least 50% in fights`, share >= 0.5, detail);
+      else console.log(`info (${d}, not gated): focus-fire share: ${detail}`);
+    }
+    const planted = res.reduce((a, r) => a + r.wards[0].planted + r.wards[1].planted, 0), onSpot = res.reduce((a, r) => a + r.wards[0].onSpot + r.wards[1].onSpot, 0);
+    check('ward seeds on authored spots at least 70%', planted > 0 && onSpot >= planted * 0.7, `${onSpot} of ${planted} (${planted ? (onSpot / planted * 100).toFixed(0) : '-'}%) in ${res.length} matches`);
+    const gap = mean(res.map((r) => Math.abs(r.kills10[0] - r.kills10[1])));
+    console.log(`info: mean kill gap at 10:00 (or the end) ${gap.toFixed(2)} over ${res.length} matches; mean kills ${mean(res.map((r) => r.kills10[0] + r.kills10[1])).toFixed(1)}`);
+  }
+  function stuckCheck(res) {
+    const worst = res.reduce((a, r) => (r.stuckWorst > a.stuckWorst ? r : a), res[0]);
+    const byKind = ['hero', 'creep', 'neutral'].map((k) => {
+      const r = res.reduce((a, b) => (b.still[k].s > a.still[k].s ? b : a), res[0]);
+      return { k, s: r.still[k].s, at: r.still[k].at, seed: r.seed, d: r.difficulty };
+    });
+    const stillWorst = Math.max(...byKind.map((b) => b.s));
+    check('no unit stuck over 5 s', worst.stuckWorst <= STUCK_LIMIT && stillWorst <= STUCK_LIMIT,
+      `stuck event worst ${(worst.stuckWorst / 30).toFixed(1)} s ${worst.stuckUnit} (seed ${worst.seed} ${worst.difficulty}), hero ${(Math.max(...res.map((r) => r.stuckHero)) / 30).toFixed(1)} s; ` +
+      `standing still while moving: ${byKind.map((b) => `${b.k} ${(b.s / 30).toFixed(0)} s ${b.at} (seed ${b.seed} ${b.d})`).join('; ')}`);
+  }
+  const LH_GOAL = { easy: 15, normal: 30, hard: 45 };
+
+  if (mode === 'tiers') {
+    const all = [], by = {};
+    for (const d of ['easy', 'normal', 'hard']) {
+      console.log(`${d} against ${d}, ${matches} matches, ${size}v${size} (seed ${seed}..${seed + matches - 1}):`);
+      const specs = [];
+      for (let k = 0; k < matches; k++) specs.push({ seed: seed + k, size, difficulty: d });
+      by[d] = await runAll(jobs, specs);
+      all.push(...by[d]);
+    }
+    const lm = {};
+    for (const d of ['easy', 'normal', 'hard']) lm[d] = mean(by[d].flatMap((r) => r.lh10.map((h) => h.lh)));
+    const near = (d) => Math.abs(lm[d] - LH_GOAL[d]) <= LH_GOAL[d] * 0.2;
+    check('last hits a hero by 10:00 rank Easy < Normal < Hard, each within 20% of 15 / 30 / 45', lm.easy < lm.normal && lm.normal < lm.hard && near('easy') && near('normal') && near('hard'),
+      ['easy', 'normal', 'hard'].map((d) => `${d} ${lm[d].toFixed(1)} (goal ${LH_GOAL[d]} +-${LH_GOAL[d] * 0.2})`).join(', '));
+    const E = by.easy, tries = E.filter((r) => r.bossTries > 0).length, crown = E.filter((r) => r.reason === 'crownstone').length;
+    check('Easy attempts Cindermaw in at least a third of its matches', tries * 3 >= matches, `${tries} of ${matches} (${E.reduce((a, r) => a + r.bossKills, 0)} kills)`);
+    check('Easy ends on a Crownstone in at least half of its matches', crown * 2 >= matches, `${crown} of ${matches}; lengths ${E.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : '*')).join(' ')}`);
+    for (const d of ['normal', 'hard']) {
+      const R2 = by[d], c2 = R2.filter((r) => r.reason === 'crownstone').length;
+      console.log(`info: ${d}: ${c2} of ${matches} end on a Crownstone, boss killed in ${R2.filter((r) => r.bossKills > 0).length}, mean length ${mmss(mean(R2.map((r) => r.length)))}`);
+    }
+    teamplay(all);
+    stuckCheck(all);
+    const think = mean(all.map((r) => r.thinkMs));
+    check('bot think time under 1 ms a tick on average', think < 1, `${think.toFixed(3)} ms`);
+    process.exit(checks.every(Boolean) ? 0 : 1);
+  }
+
+  if (mode === 'idle') {
+    console.log(`normal against normal with one idle hero on one side, ${matches} matches, ${size}v${size} (seeds ${seed}..${seed + Math.ceil(matches / 2) - 1}, the idle hero on each side):`);
+    const specs = [];
+    for (let k = 0; k < matches; k++) specs.push({ seed: seed + (k >> 1), size, difficulty: 'normal', idle: k % 2 });
+    const res = await runAll(jobs, specs);
+    const wins = res.filter((r) => r.winner === r.idle).length;
+    check('a team with one idle hero beats Normal at most 25%', wins <= matches * 0.25, `${wins} of ${matches} (${(wins / matches * 100).toFixed(0)}%), draws ${res.filter((r) => r.winner === 2).length}`);
+    process.exit(checks.every(Boolean) ? 0 : 1);
+  }
+
+  if (mode === 'stuck') {
+    const specs = [];
+    for (const d of ['easy', 'normal', 'hard']) for (const sd of [1, 101, 201, 301]) specs.push({ seed: sd, size, difficulty: d });
+    console.log(`stuck gate: seeds 1, 101, 201, 301 at every tier, ${size}v${size}`);
+    const res = await runAll(jobs, specs);
+    stuckCheck(res);
+    process.exit(checks.every(Boolean) ? 0 : 1);
+  }
+
   if (mode === 'series') {
     const series = {};
-    for (const d of ['easy', 'hard']) {
-      console.log(`${d} vs normal, ${matches} matches (seed ${seed}..${seed + matches - 1}):`);
+    // --only easy|hard: one of the two series (for tuning runs; the checks of the other are skipped)
+    const only = flag('--only', '');
+    const tiersRun = only === 'easy' || only === 'hard' ? [only] : ['easy', 'hard'];
+    for (const d of tiersRun) {
+      // P4C: each seed twice, the tier on one side and then the other (same picks on each side), so the
+      // side bias (M-SIDE: one side won about 80% of 3v3 matches in R4) and the picks cancel out.
+      console.log(`${d} vs normal, ${matches} matches (seeds ${seed}..${seed + Math.ceil(matches / 2) - 1}, each on both sides):`);
       const specs = [];
-      for (let k = 0; k < matches; k++) specs.push({ seed: seed + k, size, difficulty: k % 2 === 0 ? [d, 'normal'] : ['normal', d] });
+      for (let k = 0; k < matches; k++) specs.push({ seed: seed + (k >> 1), size, difficulty: k % 2 === 0 ? [d, 'normal'] : ['normal', d] });
       const res = await runAll(jobs, specs);
       const wins = res.filter((r, k) => r.winner === (k % 2 === 0 ? 0 : 1)).length;
       series[d] = { wins, res };
       console.log(`  ${d} won ${wins} of ${matches}`);
     }
-    check('Easy wins less than Hard against the same Normal team', series.easy.wins < series.hard.wins,
+    const both = tiersRun.length === 2;
+    if (both) check('Easy wins less than Hard against the same Normal team', series.easy.wins < series.hard.wins,
       `easy ${series.easy.wins}/${matches}, hard ${series.hard.wins}/${matches}`);
+    // P4C: the series bounds (stop rule of the package): Easy at most 20% against Normal, Hard at least 65%.
+    if (series.easy) check('Easy wins at most 20% against Normal', series.easy.wins <= matches * 0.2, `${series.easy.wins} of ${matches} (${(series.easy.wins / matches * 100).toFixed(0)}%)`);
+    if (series.hard) check('Hard wins at least 65% against Normal', series.hard.wins >= matches * 0.65, `${series.hard.wins} of ${matches} (${(series.hard.wins / matches * 100).toFixed(0)}%)`);
     // last hits by 10:00 per hero, by the difficulty of the hero's team
     const lh = { easy: [], normal: [], hard: [] };
-    for (const d of ['easy', 'hard']) for (const r of series[d].res) for (const h of r.lh10) lh[r.difficulty[h.team]].push(h.lh);
+    for (const d of tiersRun) for (const r of series[d].res) for (const h of r.lh10) lh[r.difficulty[h.team]].push(h.lh);
     const lm = { easy: mean(lh.easy), normal: mean(lh.normal), hard: mean(lh.hard) };
-    check('last hits by 10:00 rank Hard, then Normal, then Easy', lm.hard > lm.normal && lm.normal > lm.easy,
+    const ord = both ? lm.hard > lm.normal && lm.normal > lm.easy : series.hard ? lm.hard > lm.normal : lm.normal > lm.easy;
+    check('last hits by 10:00 rank Hard, then Normal, then Easy', ord,
       `a hero: hard ${lm.hard.toFixed(1)} (n ${lh.hard.length}), normal ${lm.normal.toFixed(1)} (n ${lh.normal.length}), easy ${lm.easy.toFixed(1)} (n ${lh.easy.length})`);
     // telegraph dodges by the tier of the hero's team (threat.js reacts 50/80/100% at Easy/Normal/Hard)
     const td = { easy: [0, 0], normal: [0, 0], hard: [0, 0] };
-    for (const d of ['easy', 'hard']) for (const r of series[d].res) for (const t of [0, 1]) { td[r.difficulty[t]][0] += r.tele.out[t]; td[r.difficulty[t]][1] += r.tele.inside[t]; }
+    for (const d of tiersRun) for (const r of series[d].res) for (const t of [0, 1]) { td[r.difficulty[t]][0] += r.tele.out[t]; td[r.difficulty[t]][1] += r.tele.inside[t]; }
     console.log(`info: telegraph circles left before they landed: ${['easy', 'normal', 'hard'].map((d) => `${d} ${td[d][0]} of ${td[d][1]} (${td[d][1] ? (td[d][0] / td[d][1] * 100).toFixed(0) : '-'}%)`).join(', ')}`);
-    const think = [...series.easy.res, ...series.hard.res];
+    const think = tiersRun.flatMap((d) => series[d].res);
+    teamplay(think);
     check('bot think time under 1 ms a tick on average', mean(think.map((r) => r.thinkMs)) < 1, `${mean(think.map((r) => r.thinkMs)).toFixed(3)} ms`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
@@ -334,6 +470,7 @@ async function main() {
   // Telegraph dodges (threat.js): heroes inside a circle when it shows that are outside when it lands.
   const ti = res.reduce((a, r) => a + r.tele.inside[0] + r.tele.inside[1], 0), to = res.reduce((a, r) => a + r.tele.out[0] + r.tele.out[1], 0);
   console.log(`info: telegraph circles: ${to} of ${ti} heroes inside at the warning were out when it landed (${ti ? (to / ti * 100).toFixed(0) : '-'}%)`);
+  teamplay(res, mode === 'easy' ? [] : [mode]);
   const wins = [0, 1].map((t) => res.filter((r) => r.winner === t).length);
   console.log(`info: wins ${wins.join('-')}; mean length ${mmss(mean(res.map((r) => r.length)))}; mean kills ${mean(res.map((r) => r.kills[0] + r.kills[1])).toFixed(1)}; ` +
     `first tower ${mmss(mean(res.filter((r) => r.firstTower >= 0).map((r) => r.firstTower)))}; mean hero level ${mean(res.flatMap((r) => r.levels)).toFixed(1)}; last hits a hero ${mean(res.flatMap((r) => r.lastHits)).toFixed(1)} (by 10:00 ${mean(res.flatMap((r) => r.lh10.map((h) => h.lh))).toFixed(1)})`);
