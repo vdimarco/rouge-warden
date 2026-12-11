@@ -15,7 +15,8 @@ const CREEP_STATS = {
   ranged: { hpMax: 300, damage: 24, atkInterval: 1.2, armor: 0, range: 5.5, speed: 4.5, vision: 8, turnRate: 12 },
   siege: { hpMax: 750, damage: 38, atkInterval: 2.5, armor: 0, range: 8, speed: 4.0, vision: 8, turnRate: 8 },
 };
-const CREEP_BOUNTY = { melee: { gold: 30, xp: 20 }, ranged: { gold: 36, xp: 25 }, siege: { gold: 60, xp: 40 } };
+// P3F (D3, 10-minute match): creep gold x1.4 (was 30 / 36 / 60) so a core build is done by about 8:00.
+const CREEP_BOUNTY = { melee: { gold: 42, xp: 20 }, ranged: { gold: 50, xp: 25 }, siege: { gold: 84, xp: 40 } };
 
 function creep(id, faction, role, rig) {
   return {
@@ -60,7 +61,9 @@ export const UNITS = {
   // boss (BIBLE 6.2): about 5 x 4 tiles, so radius 2. Maul is its attack (a cone, see abilities.js).
   cindermaw: neutral('cindermaw', 'boss', { radius: 2, mass: 0, abilities: ['cindermaw.spit', 'cindermaw.quake'],
     // R1 CR-game 2: HP 4500 -> 3200 and armor 12 -> 8 (BIBLE 6.2 numbers, pending the lead's BIBLE edit).
-    stats: { hpMax: 3200, damage: 120, atkInterval: 2.0, armor: 8, mres: 0.25, range: 2.5, speed: 3.5, vision: 6 }, bounty: { gold: 0, xp: 0 } }),
+    // P3F: HP 3200 -> 2600 and Maul every 2.6 s (was 2.0) for the 10-minute match: heroes meet it at 4:20 to
+    // 7:00 at levels 7 to 9, and teams quit hurt at 45 to 70% boss health in bot runs.
+    stats: { hpMax: 2600, damage: 120, atkInterval: 2.6, armor: 8, mres: 0.25, range: 2.5, speed: 3.5, vision: 6 }, bounty: { gold: 0, xp: 0 } }),
 };
 
 // The creep ids each team's lanes send (team 0 is the Emberhold, team 1 the Veilwood).

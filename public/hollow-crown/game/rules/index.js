@@ -2,7 +2,13 @@
 // createRules(ctx, content, { size, seed }) -> {
 //   setup(), spawnHero(heroId, team) -> id, step(), onBuy(id, itemId), onSell(id, slot), holdFast(team), winner(), state(),
 //   learn(id, slot), autoLearn(id), itemCommand(id, invSlot, aim), heroInfo(id), heroInfoInto(id, out), giveXp(id, amount),
-//   giveGold(id, amount), surrender(team), setTime(seconds), cycleInfo(t, out?), lanes, laneField(team, lane) }
+//   giveGold(id, amount), surrender(team), setTime(seconds), cycleInfo(t, out?), lanes, laneField(team, lane),
+//   recall(id), cancelRecall(id), recallLeft(id) }
+// Recall (P3F, M-RECALL): ORDER.recall (sim hook 'order') or recall(id) starts a channel of ECONOMY.recall.seconds.
+// Enemy damage, a step off the spot, a cast or death breaks it. Events: recallStart { unit, x, z, seconds },
+// recallCancel { unit, reason }, recalled { unit, x, z } (x, z: the fountain the hero lands at).
+// Match end (P3F, D3): winner() is 0 or 1, DRAW (2) on an exact tie at the hard stop, else -1. endReason is
+// 'crownstone', 'surrender', 'time' or 'draw'.
 // GI calls setup() after createSimContext and step() after each stepSim. Time 0:00 is the tick setup() ran.
 // Lane creeps take a 'lane' order on flow field team * 4 + lane (lane = index in level.lanes) when ctx.flow
 // is set; without it they walk the lane points with attack-move orders.
@@ -23,7 +29,9 @@ export { HOOK_NAMES, installHooks, markHero, setNight, setDaylight, stepTraits, 
 
 export const RULE_EVENTS = Object.freeze(['wave', 'heroKilled', 'structureDestroyed', 'campSpawned', 'guardianSpawned', 'guardianKilled',
   'bossSpawned', 'bossKilled', 'telegraph', 'levelUp', 'respawned', 'holdFast', 'empowered', 'banner', 'itemBought', 'itemSold',
-  'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance']);
+  'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance', 'recallStart', 'recallCancel', 'recalled']);
+// winner() on an exact tie at the hard stop (P3F): no side won.
+export const DRAW = 2;
 
 const ROLE = Object.freeze({ none: 0, creep: 1, camp: 2, river: 3, boss: 4, structure: 5, hero: 6, ward: 7 });
 const TIER_OF = { watch: 1, keep: 2, gate: 3 };
@@ -46,8 +54,9 @@ export function createRules(ctx, content, opts = {}) {
   const rampTarget = new Int32Array(cap).fill(-1), rampCount = new Uint8Array(cap), buildingMult = new Float64Array(cap).fill(1);
   const out = new Int32Array(cap);
   const patience = new Uint16Array(cap), lastX = new Float64Array(cap), lastZ = new Float64Array(cap); // leash (R1 CR-game 4)
+  const recallAt = new Int32Array(cap).fill(-1), recallX = new Float64Array(cap), recallZ = new Float64Array(cap); // recall (P3F)
 
-  let startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
+  let sudden = false, startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
   const heroes = [];   // hero records
   const structures = []; // { id, idx, type, team, lane, tier, x, z, alive }
   const camps = [];    // { type, x, z, members: [ids], clearedAt, spawned }
@@ -140,6 +149,12 @@ export function createRules(ctx, content, opts = {}) {
     h.onDamage = ruleDamage;
     h.attackDamage = ruleAttackDamage;
     h.onDeath = onDeath;
+    // Recall orders reach the rules through the sim's order hook (pickUp and buy go to an earlier hook).
+    const prevOrder = h.order;
+    h.order = (c, id, o) => {
+      if (o && (o.type === 'recall' || o.type === ORDER.recall)) recall(id);
+      else if (prevOrder) prevOrder(c, id, o);
+    };
     const { builds, campList } = readLayout();
     for (const b of builds) {
       const id = spawnUnit(ctx, b.type, b.team, b.x, b.z);
@@ -174,7 +189,7 @@ export function createRules(ctx, content, opts = {}) {
     const i = w.idx(id);
     const rec = {
       id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0,
-      items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0,
+      items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0,
       dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
     };
     heroes.push(rec);
@@ -308,6 +323,7 @@ export function createRules(ctx, content, opts = {}) {
     return { unit: id, type: 'cast', slot: x.slot, x: aim.x, z: aim.z, target: aim.target };
   }
   function onCast(ev) {
+    if (w.alive(ev.unit) && recallAt[w.idx(ev.unit)] >= 0) stopRecall(w.idx(ev.unit), 'cast');
     if (ev.slot < 4) return;
     const rec = recOf(ev.unit);
     if (!rec) return;
@@ -337,12 +353,14 @@ export function createRules(ctx, content, opts = {}) {
         if (time() >= E.finish.from) amount *= 1 + E.finish.creepBuildingPct / 100;
       }
       if (backdoor[t]) amount *= 1 - E.structures.backdoorCut;
+      if (E.finish.suddenFrom !== undefined && time() >= E.finish.suddenFrom) amount *= 1 + E.finish.suddenPct / 100; // sudden death (P3F)
     }
     if (s >= 0 && heroOf[s] >= 0 && f.team[s] === f.team[t]) {
       // deny: a hero may hit an allied creep below half HP, nothing else on his side
       if (!(f.mask[t] & MASK.CREEP) || f.hp[t] >= f.hpMax[t] * E.deny.hpBelow) return 0;
     }
     if (s >= 0 && heroOf[s] >= 0 && heroOf[t] >= 0 && f.team[s] !== f.team[t]) hit[heroOf[t] * 16 + heroOf[s]] = ctx.tick;
+    if (recallAt[t] >= 0 && amount > 0 && s >= 0 && f.team[s] !== f.team[t]) stopRecall(t, 'damage');
     return kitDamage(c, src, tgt, amount, type, flags, ab);
   }
   // Tower shots on the same hero ramp +20% per hit in a row, up to +60% (BIBLE 7).
@@ -369,7 +387,7 @@ export function createRules(ctx, content, opts = {}) {
     const killer = s >= 0 && heroOf[s] >= 0 ? heroes[heroOf[s]] : null;
     const x = f.x[t], z = f.z[t], vteam = f.team[t], kteam = s >= 0 ? f.team[s] : -1;
     switch (role[t]) {
-      case ROLE.hero: return heroDeath(heroes[heroOf[t]], killer, s);
+      case ROLE.hero: stopRecall(t, 'death'); return heroDeath(heroes[heroOf[t]], killer, s);
       case ROLE.creep: {
         const enemy = 1 - vteam;
         if (killer && killer.team === vteam) { // deny
@@ -751,8 +769,8 @@ export function createRules(ctx, content, opts = {}) {
       for (let k = 0; k < B.spitCount; k++) {
         const r = inside[rng.int(0, inside.length - 1)];
         const x = f.x[r.idx], z = f.z[r.idx];
-        runEffects(ctx, def.effects, scopeFor(ctx, id, { x, z }));
-        emit('telegraph', { unit: id, ability: 'cindermaw.spit', x, z, radius: 1.8, seconds: 0.8 });
+        if (!B.noTelegraph) runEffects(ctx, def.effects, scopeFor(ctx, id, { x, z }));
+        emit('telegraph', { unit: id, ability: 'cindermaw.spit', x, z, radius: 1.8, seconds: 0.8, linger: 3 }); // linger: the burning zone after
       }
     }
     // Shell Quake once at 50% HP, then every 20 s
@@ -760,7 +778,7 @@ export function createRules(ctx, content, opts = {}) {
     if (quakeNow) {
       boss.quaked = true; boss.nextQuake = ctx.tick + ticks(B.quakeEvery);
       const def = ctx.abilities.list[ctx.abilities.byId.get('cindermaw.quake')];
-      runEffects(ctx, def.effects, scopeFor(ctx, id, {}));
+      if (!B.noTelegraph) runEffects(ctx, def.effects, scopeFor(ctx, id, {}));
       emit('telegraph', { unit: id, ability: 'cindermaw.quake', x: f.x[i], z: f.z[i], radius: 6, seconds: 1.0 });
     }
   }
@@ -808,6 +826,45 @@ export function createRules(ctx, content, opts = {}) {
       }
     }
   }
+  // ---------- recall (P3F, M-RECALL) ----------
+  // A 4 s channel on the spot; the hero lands at the team's fountain. See the header for what breaks it.
+  function recall(id) {
+    const rec = recOf(id);
+    if (!rec || winnerTeam >= 0) return { ok: false, reason: rec ? 'over' : 'not a hero' };
+    const i = rec.idx;
+    if (f.dead[i]) return { ok: false, reason: 'dead' };
+    if (recallAt[i] >= 0) return { ok: true, left: (recallAt[i] - ctx.tick) / TPS };
+    recallAt[i] = ctx.tick + ticks(E.recall.seconds);
+    recallX[i] = f.x[i]; recallZ[i] = f.z[i];
+    f.moveMode[i] = 0; f.vx[i] = 0; f.vz[i] = 0;
+    emit('recallStart', { unit: id, x: f.x[i], z: f.z[i], seconds: E.recall.seconds });
+    return { ok: true, left: E.recall.seconds };
+  }
+  function stopRecall(i, reason) {
+    if (recallAt[i] < 0) return;
+    recallAt[i] = -1;
+    emit('recallCancel', { unit: w.id(i), reason });
+  }
+  function stepRecalls() {
+    const slack = E.recall.slack * E.recall.slack;
+    for (let q = 0; q < heroes.length; q++) {
+      const r = heroes[q], i = r.idx;
+      if (recallAt[i] < 0) continue;
+      if (f.dead[i]) { stopRecall(i, 'death'); continue; }
+      if (dist2(i, recallX[i], recallZ[i]) > slack) { stopRecall(i, 'moved'); continue; }
+      if (ctx.tick < recallAt[i]) continue;
+      recallAt[i] = -1;
+      const [x, z] = teams[r.team].fountain;
+      f.x[i] = f.px[i] = x; f.z[i] = f.pz[i] = z; f.vx[i] = 0; f.vz[i] = 0; f.dirty[i] = 1;
+      f.order[i] = 0; f.moveMode[i] = 0; f.ordTarget[i] = -1; f.target[i] = -1; f.atkWind[i] = -1;
+      if (ctx.queues && ctx.queues[i]) ctx.queues[i].length = 0;
+      r.recalls++;
+      emit('recalled', { unit: r.id, x, z });
+    }
+  }
+  function cancelRecallOf(id) { if (w.alive(id)) stopRecall(w.idx(id), 'order'); }
+  const recallLeft = (id) => (w.alive(id) && recallAt[w.idx(id)] >= 0 ? (recallAt[w.idx(id)] - ctx.tick) / TPS : 0);
+
   // Regent's Ember: own creeps near a hero of the team get +30% damage and HP.
   function stepEmber(mt) {
     if (mt % 15 !== 0) return;
@@ -845,7 +902,7 @@ export function createRules(ctx, content, opts = {}) {
       lastNight = c.night;
     }
   }
-  // From 13:00 the Crownstones lose 5 armor at once and each minute after (floor 0).
+  // From E.finish.from (6:00) the Crownstones lose 5 armor at once and each minute after (floor 0).
   function stepFinish(t) {
     if (t < E.finish.from) return;
     const k = Math.floor((t - E.finish.from) / 60) + 1;
@@ -858,18 +915,20 @@ export function createRules(ctx, content, opts = {}) {
       else if (S.type === 'spire' && S.alive) { setBase(ctx, S.id, 'armor', Math.max(0, C.STRUCTURES.spire.kind.stats.armor - E.finish.spireArmorPerMin * k)); recompute(ctx, S.idx); backdoor[S.idx] = 0; }
     }
     if (first) updateProtection();
+    if (E.finish.suddenFrom !== undefined && t >= E.finish.suddenFrom && !sudden) { sudden = true; banner('Sudden death', -1, 'finishing'); }
     emit('finishing', { step: k });
   }
-  // Hard stop at 20:00: more buildings standing wins, then more building HP, then more kills.
+  // Hard stop (ECONOMY.hardStop, 10:00 by D3): more buildings standing wins, then more building HP, then
+  // more kills. An exact tie on all three is a draw (P3F): winner() is DRAW, endReason 'draw'.
   function hardStop() {
     const score = [0, 1].map((team) => {
       const list = structures.filter((s) => s.team === team && s.tier > 0);
       const up = list.filter((s) => s.alive);
       return [up.length, up.reduce((a, s) => a + f.hp[s.idx] / f.hpMax[s.idx], 0), teams[team].kills];
     });
-    let win = 0;
+    let win = DRAW;
     for (let k = 0; k < 3; k++) { if (score[0][k] !== score[1][k]) { win = score[0][k] > score[1][k] ? 0 : 1; break; } }
-    finish(win, 'time');
+    finish(win, win === DRAW ? 'draw' : 'time');
   }
 
   // ---------- the tick ----------
@@ -879,6 +938,7 @@ export function createRules(ctx, content, opts = {}) {
     if (winnerTeam >= 0) return;
     stepDay(false);
     if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) heroes[q].gold += E.gold.perSecond / TPS;
+    if (E.xp && t >= E.xp.from) for (let q = 0; q < heroes.length; q++) if (!f.dead[heroes[q].idx]) addXp(heroes[q], E.xp.perSecond / TPS);
     const W = E.waves;
     if (mt >= ticks(W.first) && (mt - ticks(W.first)) % ticks(W.every) === 0) spawnWave(C.wavePlan((mt - ticks(W.first)) / ticks(W.every)));
     stepCreeps(mt);
@@ -888,6 +948,7 @@ export function createRules(ctx, content, opts = {}) {
     stepStructures(mt);
     stepFountains(mt);
     stepRespawns();
+    stepRecalls();
     stepEmber(mt);
     stepFinish(t);
     stepTraits(ctx);
@@ -914,6 +975,7 @@ export function createRules(ctx, content, opts = {}) {
     }
     o.kills = r.kills; o.deaths = r.deaths; o.assists = r.assists; o.lastHits = r.lastHits; o.denies = r.denies;
     o.dmgHeroes = r.dmgHeroes; o.dmgBuildings = r.dmgBuildings; o.healing = r.healing; o.heat = ctx.hc.heat[i]; o.nearShop = nearShop(r); o.wick = r.wickUntil > ctx.tick;
+    o.recall = recallAt[i] >= 0 ? (recallAt[i] - ctx.tick) / TPS : 0; o.recalls = r.recalls;
     return o;
   }
   // giveXp and giveGold: test and __hc hooks (CR-code 13). The XP goes through the normal level-up path.
@@ -956,6 +1018,7 @@ export function createRules(ctx, content, opts = {}) {
   return {
     setup, spawnHero, step, onBuy, onSell, holdFast, winner: () => winnerTeam, state,
     learn, autoLearn, itemCommand, heroInfo, heroInfoInto, giveXp: giveXpTo, giveGold: giveGoldTo, surrender, setTime, time, cycleInfo,
+    recall, cancelRecall: cancelRecallOf, recallLeft, DRAW,
     get lanes() { return lanes; }, laneField: (team, ln) => team * 4 + ln,
     isEmpowered: (id) => w.alive(id) && empowered[w.idx(id)] === 1,
     isProtected: (id) => w.alive(id) && protectedB[w.idx(id)] === 1,

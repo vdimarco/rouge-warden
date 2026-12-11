@@ -1,7 +1,12 @@
 // Match numbers the rules read: gold, bounties, XP, respawn, waves, camps, boss, timers (BIBLE 5 to 7, 9, 14, 16;
 // research/gameplay.md 4 and 5 where the BIBLE gives no number). Package G3. Times are in seconds.
+// P3F (R3, D3 set by the user 2026-12-11): a match takes 10 minutes at most. Normal bots end 7:00 to 10:00.
+// Heroes reach the ultimate (level 5) by about 2:30, a full core build and level 12 by about 8:00. The Spire
+// stage end starts at 6:00 and the hard stop is 10:00. Measured with qa/hollow-crown/bot.mjs (see HISTORY).
 export const ECONOMY = Object.freeze({
-  gold: Object.freeze({ start: 450, perSecond: 1.5, from: 15 }),
+  gold: Object.freeze({ start: 600, perSecond: 3, from: 10 }),
+  // Passive XP for every living hero (P3F): supports and junglers keep up, so the team reaches the ultimate early.
+  xp: Object.freeze({ perSecond: 2, from: 10 }),
   heroKill: Object.freeze({ base: 120, perLevel: 12, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
   heroXp: Object.freeze({ base: 40, perLevel: 30, range: 10 }),
   creepXpRange: 10,
@@ -10,24 +15,27 @@ export const ECONOMY = Object.freeze({
   // XP to go from level L to L + 1 is 80 + 35 (L - 1); XP_TOTAL[L - 1] is the total to reach level L (2805 to 12).
   // R1 CR-game 9: research/gameplay.md's 80 + 60 (L - 1) (4180 to 12) fits a 30-minute game; matches here end
   // 13:00 to 20:00, where it left the mean final level at 7.5. The BIBLE gives no XP curve.
-  xpToNext: Object.freeze({ base: 80, perLevel: 35 }),
+  // P3F: 60 + 24 (L - 1), 1980 XP to level 12, so level 12 comes by about 8:00 in a 10-minute match.
+  xpToNext: Object.freeze({ base: 60, perLevel: 24 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
-  respawn: Object.freeze({ base: 4, perLevel: 2, lateAdd: 5, lateFrom: 780 }),
+  respawn: Object.freeze({ base: 3, perLevel: 1.5, lateAdd: 5, lateFrom: 360 }),
   waves: Object.freeze({
-    first: 15, every: 25, melee: 3, ranged: 1, siegeEvery: 3, siegeFrom: 180, extraMeleeFrom: 360, extraRangedFrom: 600,
-    growthEvery: 120, growthPct: 5, growthCap: 7, spacing: 1.2,
+    first: 15, every: 25, melee: 3, ranged: 1, siegeEvery: 3, siegeFrom: 90, extraMeleeFrom: 180, extraRangedFrom: 300,
+    growthEvery: 60, growthPct: 6, growthCap: 9, spacing: 1.2,
   }),
   empowered: Object.freeze({ hpPct: 40, dmgPct: 30, gold: 10 }),
   // patience: a camp monster or Mirefin that cannot reach its target (target past the leash from home, or
   // no progress toward it) for this many seconds walks home; one that cannot walk home for as long is put
   // back (R1 CR-game 4).
-  camps: Object.freeze({ first: 45, respawn: 60, leash: 8, clearRadius: 5, patience: 3 }),
-  mirefin: Object.freeze({ first: 180, respawn: 180, leash: 8, buff: 'swiftwater' }),
+  camps: Object.freeze({ first: 30, respawn: 45, leash: 8, clearRadius: 5, patience: 3 }),
+  mirefin: Object.freeze({ first: 120, respawn: 120, leash: 8, buff: 'swiftwater' }),
   boss: Object.freeze({
     // R1 CR-game 2: enrage after 75 s (BIBLE 6.2 said 60). Boss numbers come from a kill budget of 30 to 40 s
     // for five level-6 heroes; see units.js and abilities.js. Lead: write them into BIBLE 6.2.
-    first: 360, respawn: 240, growPct: 10, leash: 6, healPct: 2, enrageAfter: 75, spitEvery: 8, spitCount: 3,
+    // P3F: first at 4:00 (was 6:00), back after 2:30 (was 4:00) for the 10-minute match. Spit hits 2 heroes
+    // (was 3): with 3 the bots lost every try (bot.mjs 10 normal 1: 0 kills; 5 of 10 with Spit and Quake off).
+    first: 240, respawn: 150, growPct: 10, leash: 6, healPct: 2, enrageAfter: 75, spitEvery: 10, spitCount: 2,
     quakeAt: 0.5, quakeEvery: 20, buff: 'regents-ember', charm: 'second-wick', emberRange: 8, wickRevive: 2, wickHp: 0.4,
   }),
   structures: Object.freeze({ backdoorRange: 10, backdoorCut: 0.7, backdoorRegen: 30, rampPer: 0.2, rampMax: 0.6 }),
@@ -37,12 +45,16 @@ export const ECONOMY = Object.freeze({
   // Day 2:30 then night 2:30 from dawn (BIBLE 9.1). Vision blends over dawn (0:00 to 0:30) and dusk (2:30 to 3:00).
   cycle: Object.freeze({ length: 300, nightFrom: 150, blend: 30 }),
   vision: Object.freeze({ day: 13, night: 7, candleNight: 9, snuffed: 2, creep: 8, tower: 10 }),
-  // From 13:00: creeps +50% damage to buildings; Crownstones lose 5 armor at 13:00 and each minute after (floor 0).
-  // Spire stage end (also from 13:00): Spires lose 5 armor a minute and their backdoor guard,
-  // and the Crownstone opens when crownAfterSpires of its Spires are down (2 before 13:00).
-  finish: Object.freeze({ from: 780, creepBuildingPct: 50, crownArmorPerMin: 5, spireArmorPerMin: 5, crownAfterSpires: 1 }),
-  hardStop: 1200,
-  surrenderFrom: 480,
+  // From 6:00 (P3F, D3; was 13:00): creeps +50% damage to buildings; Crownstones lose 5 armor at 6:00 and each
+  // minute after (floor 0). Spire stage end (also from 6:00): Spires lose 5 armor a minute and their backdoor
+  // guard, and the Crownstone opens when crownAfterSpires of its Spires are down (2 before 6:00).
+  // Sudden death (P3F, D3) from suddenFrom (8:00): every building takes suddenPct more damage from anyone.
+  finish: Object.freeze({ from: 360, creepBuildingPct: 50, crownArmorPerMin: 5, spireArmorPerMin: 5, crownAfterSpires: 1, suddenFrom: 480, suddenPct: 50 }),
+  // Hard stop at 10:00 (D3): more buildings standing wins, then building HP, then kills; an exact tie is a draw.
+  hardStop: 600,
+  surrenderFrom: 300,
+  // Recall (P3F, M-RECALL): a 4 s channel home. slack: tiles the hero may be pushed before it breaks.
+  recall: Object.freeze({ seconds: 4, slack: 0.3 }),
 });
 
 const E = ECONOMY;
