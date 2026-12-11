@@ -3,7 +3,7 @@
 // Env: SITE_URL (default http://127.0.0.1:8765).
 // The spec's desktop controls (openspec add-hollow-crown "Controls on desktop, touch and gamepad";
 // ARCHITECTURE input/actions.js): right-click move and attack, A attack-move, S stop, H hold, Q W E R
-// abilities (Ctrl + key levels up), 1 to 6 items, B shop, Tab scoreboard, Space center, Y camera lock,
+// abilities (U then the key levels up; P3A), 1 to 6 items, F shop, B recall, Tab scoreboard, Space center, Y camera lock,
 // G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, arrow pan, wheel zoom.
 // Each one is pressed with real Playwright keyboard and mouse events in a live match (the player's
 // hero is not a bot), and the check reads __hc.commands(): the command must come in with what it did
@@ -73,7 +73,7 @@ await check('A then left click: attack-move', async () => {
 });
 await check('S: stop', async () => expect('S', 'stop', press('KeyS'), (c) => c.did && c.did.type === 'stop'));
 await check('H: hold', async () => expect('H', 'hold', press('KeyH'), (c) => c.did && c.did.type === 'hold'));
-await check('Ctrl+Q: level up Q (a point to spend at level 1)', async () => expect('Ctrl+Q', 'levelUp', press('Control+KeyQ'), (c) => c.did && c.did.ok === true));
+await check('U then Q: level up Q (a point to spend at level 1)', async () => expect('U, Q', 'levelUp', async () => { await page.keyboard.press('KeyU'); await step(1); await page.keyboard.press('KeyQ'); }, (c) => c.did && c.did.ok === true));
 await check('Q: cast Q at the cursor', async () => {
   const h = await lookAtHero();
   const [x, y] = await css(h.x + 2, h.z - 2);
@@ -90,11 +90,12 @@ await check('1 to 6: item keys (slot 1 holds the starting potion)', async () => 
   for (let k = 1; k <= 6; k++) notes.push(await expect(String(k), 'item', press('Digit' + k), (c) => c.did != null && c.slot === k));
   return notes.map((n) => n.slice(0, 60)).join(' | ');
 });
-await check('B: shop opens and closes', async () => {
-  const a = await expect('B', 'shop', press('KeyB'), (c) => c.did === 'shop true');
-  const cl = await expect('B', 'shop', press('KeyB'), (c) => c.did === 'shop false');
+await check('F: shop opens and closes', async () => {
+  const a = await expect('F', 'shop', press('KeyF'), (c) => c.did === 'shop true');
+  const cl = await expect('F', 'shop', press('KeyF'), (c) => c.did === 'shop false');
   return [a, cl].join(' | ');
 });
+await check('B: recall order', async () => expect('B', 'recall', press('KeyB'), (c) => c.did && c.did.type === 'recall'));
 await check('Tab held: scoreboard on, off on release', async () => {
   const t0 = await since();
   await page.keyboard.down('Tab'); await step(1);
