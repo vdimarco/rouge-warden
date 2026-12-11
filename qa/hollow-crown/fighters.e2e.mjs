@@ -18,7 +18,8 @@
 //          than without the phone boost).
 //  night   Live match at night: near-black share (luma < 40, map pixels only: void excluded) under 50% in
 //          every frame of a 4-frame walk, and the mean luma at night at least 5 under dusk (P3E order kept).
-//  band    Pool fringes: on ground round warm lamp pools (dusk, match-lane-dusk) no lime-green (#86b641,
+//  band    (2 checks; the second: ground lit by unit and spell lights away from lamps takes no lime or the
+//          flat teal #3d818c in under 10% of its pixels.) Pool fringes: on ground round warm lamp pools (dusk, match-lane-dusk) no lime-green (#86b641,
 //          #9cca43, #d4e17d) ring: lime share of the fringe pixels under 10%.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -234,6 +235,36 @@ if (on('size') || on('bars') || on('rims') || on('band')) {
       assert(fringe > 100, `only ${fringe} lit fringe pixels`);
       assert(share < 0.1, `lime ${lime} of ${fringe} lit fringe pixels (${(share * 100).toFixed(1)}%)`);
       return `lime made by the light ${lime} of ${fringe} lit fringe pixels (${(share * 100).toFixed(1)}%); lime already there unlit ${limeOff}`;
+    });
+    await check('match-lane-dusk: unit and spell lights on the ground make no lime or teal disc', async () => {
+      const r = await page.evaluate(() => {
+        const hc = window.__hc;
+        hc.scene('match-lane-dusk'); hc.step(45);
+        const a = window.__grab({ offFlags: { lights: false }, onFlags: { lights: true } });
+        a.lights = hc.lights();
+        return a;
+      });
+      const { w, h } = r;
+      // lime (grass ramp top) and the flat teal of the cool light ramp
+      const BAND = new Set([0x86b641, 0x9cca43, 0xd4e17d, 0x3d818c]);
+      const lamp = new Uint8Array(w * h);
+      for (const l of r.lights) {
+        if (!l.torch && l.radius < 2.5) continue;
+        const [sx, sy] = l.at.map(Math.round);
+        for (let y = Math.max(0, sy - 16); y <= Math.min(h - 1, sy + 16); y++) for (let x = Math.max(0, sx - 16); x <= Math.min(w - 1, sx + 16); x++) lamp[y * w + x] = 1;
+      }
+      let lit = 0, band = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (lamp[i] || r.nor[i * 4 + 3] !== 1) continue;
+        const c = (r.fin[i * 4] << 16) | (r.fin[i * 4 + 1] << 8) | r.fin[i * 4 + 2], o = (r.off[i * 4] << 16) | (r.off[i * 4 + 1] << 8) | r.off[i * 4 + 2];
+        if (c === o) continue;
+        lit++;
+        if (BAND.has(c) && !BAND.has(o)) band++;
+      }
+      const share = band / Math.max(1, lit);
+      assert(lit > 50, `only ${lit} ground pixels changed by unit and spell lights`);
+      assert(share < 0.1, `lime or teal ${band} of ${lit} lit ground pixels (${(share * 100).toFixed(1)}%)`);
+      return `lime or teal made by unit and spell lights: ${band} of ${lit} lit ground pixels (${(share * 100).toFixed(1)}%)`;
     });
   }
   await page.close();

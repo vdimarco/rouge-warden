@@ -50,6 +50,11 @@ export const SEL_OUT = 0.62;
 // pixel among 16 taps (8 directions at 2 and 4 px) takes the nearest palette color that no tap has, in
 // OKLab with SHARE_LIFT added to its L (a lit side reads better than a darker one) and SHARE_AB weight on a
 // and b (keep the hue), within SHARE_MAX; below SHARE_FLOOR L (ink) never.
+// R4 P4A (carry-over): night toe lift in the composite (see the pick).
+export const NIGHT_TOE = 1.0, NIGHT_TOE_TOP = 0.35;
+// R4 P4A (carry-over): cool lights on the ground: light ramp over LIGHT_EDGE1 of the lit value, none under
+// LIGHT_EDGE0, an ordered dither between (see the pick).
+export const LIGHT_EDGE0 = 0.1, LIGHT_EDGE1 = 0.4;
 export const SHARE_LIFT = 0.04, SHARE_AB = 1.5, SHARE_MAX = 0.16, SHARE_FLOOR = 0.3;
 
 const PICK_GLSL = `
@@ -103,6 +108,9 @@ const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08;
 // the two ramp colors differ most in hue, so the Bayer cells read as a dot grid on a dark block. Dusk ground
 // dithers with a hash, not the Bayer cell (see the pick below).
 const float DITHER_DARK = 0.2;
+// R4 P4A night lift: gain 1 + NIGHT_TOE at black, back to 1 at luma NIGHT_TOE_TOP.
+const float LIGHT_EDGE0 = ${LIGHT_EDGE0.toFixed(3)}, LIGHT_EDGE1 = ${LIGHT_EDGE1.toFixed(3)};
+const float NIGHT_TOE = ${NIGHT_TOE.toFixed(3)}, NIGHT_TOE_TOP = ${NIGHT_TOE_TOP.toFixed(3)};
 const float GLOW_LAND = ${GLOW_LAND.toFixed(3)}, GLOW_FLOOR = ${GLOW_FLOOR.toFixed(3)};
 const int PC = ${POOL_CELL};          // pool map cell (poolmap.js)
 const int HOME_TILE = ${HOME_TILE};
@@ -306,6 +314,7 @@ void main() {
     int ramp = -1;
     bool lit = false;   // picked in a light's ramp
     bool edgeLit = false;   // ... on a pool's outer ring
+    int lrW = 255;          // the pool map's light ramp here (255 none)
     if (water) ramp = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
     else if (!bg && !fx && outline == 0) {
       ramp = homeRamp(alb, place);
@@ -318,6 +327,7 @@ void main() {
         ivec2 cam = ivec2(uCam.xy);
         ivec2 sz = textureSize(uPool, 0);
         int lr = int(texelFetch(uPool, clamp(fdiv(A, PC) - fdiv(cam, PC) + 1, ivec2(0), sz - 1), 0).r * 255.0 + 0.5);
+        lrW = lr;
         if (lr < 255) {
           vec2 t = (vec2(A) + 0.5) / float(PC) - vec2(fdiv(cam, PC)) + 1.0;   // world-anchored, so static pixels keep their weights
           vec4 pm = texture(uPool, t / vec2(sz));
@@ -336,6 +346,21 @@ void main() {
         }
       }
     }
+    // R4 P4A (carry-over, light banding): a cool light on the ground (enemy unit lights, spell lights; teal
+    // and violet) gave hard bands: a flat disc of one light-ramp color where the pool map said "light" but
+    // the light pass had not lifted the pixel, or a lime disc where a violet light lifted dark ground up the
+    // ground's own green ramp. Now the light pass decides: where the light gives over LIGHT_EDGE1 of the lit
+    // value (light pass alpha) the pixel takes the light's ramp; under LIGHT_EDGE0 it shows the ground
+    // without the light; between, a world-anchored ordered dither (Bayer 4x4) blends the two, so the disc
+    // edge is a short dithered falloff, not a band. Warm lamp pools keep their stepped rings (P3E); water
+    // keeps its ramp.
+    if (!bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
+      float sh = 1.0 - texelFetch(uLitTex, p, 0).a;
+      if (b >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
+        c *= 1.0 - sh;
+        if (lit) { ramp = homeRamp(alb, place); lit = false; edgeLit = false; }
+      } else if (!lit && lrW < 255) { ramp = lrW; lit = true; }
+    }
     // Dither only in gradients (a neighbour's lit color differs), never on units, rims, outlines or
     // at the edge of a surface: flat areas and small parts stay one color.
     bool grad = false;
@@ -345,6 +370,14 @@ void main() {
         vec3 dl = abs(texelFetch(uLitTex, clampPix(p + o), 0).rgb - lit0);
         if (max(dl.r, max(dl.g, dl.b)) > 1.5 / 255.0) grad = true;
       }
+    }
+    // R4 P4A (carry-over, night lift): at night the dark toe of the world is raised before the pick, so
+    // ground, trees and water keep readable steps and no frame is mostly near-black. A gain, not a floor:
+    // fog of war and shadows stay darker than seen ground, and pools stay the brightest. Units, outlines
+    // and light-ramp pixels keep their values. uTime.w is the mood's night weight (index.js fillFrame).
+    if (uTime.w > 0.0 && !bg && !unit && !lit && !fx && outline == 0) {
+      float lt = luma(c);
+      c *= 1.0 + NIGHT_TOE * uTime.w * (1.0 - smoothstep(0.0, NIGHT_TOE_TOP, lt));
     }
     vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);
     // A light never darkens: when the light ramp's pick is clearly darker than the lit color, the

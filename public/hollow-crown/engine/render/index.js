@@ -487,7 +487,9 @@ export function createRenderer(canvas, opts = {}) {
     for (const [f, n] of [['uSky', 'sky'], ['uGround', 'ground'], ['uShadowTint', 'shadowTint'], ['uHaze', 'haze']]) {
       const v = rgb(m[n]); frame.set(f, [v[0], v[1], v[2], 1]);
     }
-    frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, 0]);
+    // w: the mood's night weight (R4 P4A carry-over: the composite lifts the dark toe at night).
+    const nightW = m.weights ? m.weights.night || 0 : m.isNight ? 1 : 0;
+    frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, Math.min(1, Math.max(0, nightW))]);
     frame.set('uDepth', [c.near, c.far, Math.sin(c.pitch), Math.cos(c.pitch)]);
     frame.upload();
     frame.bind(FRAME_BINDING);
