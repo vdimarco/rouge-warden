@@ -57,6 +57,13 @@ async function run(browser, S) {
     await page.screenshot({ path: path.join(SHOTS, `desktop-hint-${S.name}.png`) });
     return `${lines.length} lines`;
   });
+  // The hero starts in a base corner, where the camera stops at the map edge. Walk it 16 tiles out first,
+  // so the follow checks measure the follow, not the edge clamp.
+  {
+    const h = await hero();
+    await page.evaluate(([x, z]) => window.__hc.command({ type: 'move', x, z }), [h.x + 16, h.z - 16]);
+    for (let i = 0; i < 12; i++) { await step(60); const g = await hero(); if (Math.hypot(g.x - h.x - 16, g.z - h.z + 16) < 1) break; }
+  }
   await check(`${tag}: left click on the ground moves the hero there, with the pulse; camera follows`, async () => {
     const h0 = await hero();
     const tx = h0.x + 5, tz = h0.z - 3;
