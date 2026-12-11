@@ -6,11 +6,17 @@
 export const ECONOMY = Object.freeze({
   // P3F fix (critic R3): 3 -> 10 a second, so the 5-item core build is done by 8:00 (bot.mjs 40 normal 1:
   // 4.9 of 5 at 8:00, 90% of heroes done; it was 2.5 of 5). Last hits are few in bot play, so passive gold carries it.
-  gold: Object.freeze({ start: 600, perSecond: 10, from: 10 }),
+  // P4D (R4 carry-over): start 600 -> 800; 10 -> 4 a second and none while dead, so gold follows last hits, lane time, kills
+  // and objectives; a hero that only feeds ends far below the median (qa/hollow-crown/objectives.mjs feed).
+  // laneShare: an enemy creep that dies to creeps or towers (no hero last hit) pays this share of its bounty
+  // to the heroes within creepXpRange, split (a last hit pays the whole bounty to the hero).
+  gold: Object.freeze({ start: 800, perSecond: 4, from: 10, whileDead: false, laneShare: 1 }),
   // Passive XP for every living hero (P3F): supports and junglers keep up, so the team reaches the ultimate early.
   // P3F fix: 2 -> 3 a second, so the mean level is 11.8 at 8:00 (it was 10.6) and level 12 comes by about 8:00.
-  xp: Object.freeze({ perSecond: 3, from: 10 }),
-  heroKill: Object.freeze({ base: 120, perLevel: 12, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
+  // P4D: 3 -> 1.8 a second; lastHit: the killer of a creep or camp monster gets this share of its XP on top
+  // of the shared XP; kill: the killer of a hero gets this share of the kill XP on top.
+  xp: Object.freeze({ perSecond: 1.8, from: 10, lastHit: 1, kill: 1 }),
+  heroKill: Object.freeze({ base: 150, perLevel: 15, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
   heroXp: Object.freeze({ base: 40, perLevel: 30, range: 10 }),
   creepXpRange: 10,
   deny: Object.freeze({ hpBelow: 0.5, xpShare: 0.5 }),
@@ -19,13 +25,17 @@ export const ECONOMY = Object.freeze({
   // R1 CR-game 9: research/gameplay.md's 80 + 60 (L - 1) (4180 to 12) fits a 30-minute game; matches here end
   // 13:00 to 20:00, where it left the mean final level at 7.5. The BIBLE gives no XP curve.
   // P3F: 60 + 24 (L - 1), 1980 XP to level 12, so level 12 comes by about 8:00 in a 10-minute match.
-  xpToNext: Object.freeze({ base: 60, perLevel: 24 }),
+  // P4D: 60 + 26 (L - 1), 2090 XP to level 12 (was 60 + 24, 1980). With passive XP cut and XP on last hits
+  // and kills (xp above), the ultimate comes near 2:00 to 2:30 and level 12 moves from about 7:00 to 8:30-9:00.
+  xpToNext: Object.freeze({ base: 60, perLevel: 26 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
   respawn: Object.freeze({ base: 3, perLevel: 1.5, lateAdd: 5, lateFrom: 360 }),
   waves: Object.freeze({
     first: 15, every: 25, melee: 3, ranged: 1, siegeEvery: 3, siegeFrom: 90, extraMeleeFrom: 180, extraRangedFrom: 300,
     growthEvery: 60, growthPct: 6, growthCap: 9, spacing: 1.2,
+    // P4D: creep gold and XP grow bountyPct a growth step (a minute, up to growthCap), so late lanes pay more
+    bountyPct: 12,
   }),
   empowered: Object.freeze({ hpPct: 40, dmgPct: 30, gold: 10 }),
   // patience: a camp monster or Mirefin that cannot reach its target (target past the leash from home, or
@@ -58,6 +68,16 @@ export const ECONOMY = Object.freeze({
   // Surrender opens at 8:00, the time the pause screen shows (ui/screens/pause.js SURRENDER_FROM). P3F had
   // 5:00 here, so the rules and the menu disagreed; 5:00 waits for the pause screen to read this value.
   surrenderFrom: 480,
+  // Ember Tithe (P4D, M-COMEBACK): a kill on a hero whose team leads in net worth (gold + items) by more than
+  // gapFrom pays the killer's team (gap - gapFrom) x perGap gold, at most max, and xpShare x that in XP, shared
+  // by the killer and the assists. A banner shows it from bannerFrom gold. A hero of the trailing team
+  // respawns up to respawnCut faster, in full at a gap of respawnGap.
+  tithe: Object.freeze({ gapFrom: 200, perGap: 0.25, max: 600, bannerFrom: 100, xpShare: 0.5, respawnCut: 0.4, respawnGap: 3000 }),
+  // Crown surge (P4D, sudden death): from 8:30 the team ahead (lane buildings standing, then net worth, then
+  // kills; checked at each wave) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
+  // the other Crownstone opens (openCrown) and takes crownPct more from the team ahead. A stomp ends on a
+  // Crownstone before 10:00.
+  surge: Object.freeze({ from: 510, hpPct: 50, dmgPct: 50, buildingPct: 100, crownPct: 50, openCrown: true }),
   // Recall (P3F, M-RECALL): a 4 s channel home. slack: tiles the hero may be pushed before it breaks.
   recall: Object.freeze({ seconds: 4, slack: 0.3 }),
 });

@@ -7,6 +7,15 @@
 // Recall (P3F, M-RECALL): ORDER.recall (sim hook 'order') or recall(id) starts a channel of ECONOMY.recall.seconds.
 // Enemy damage, a step off the spot, a cast or death breaks it. Events: recallStart { unit, x, z, seconds },
 // recallCancel { unit, reason }, recalled { unit, x, z } (x, z: the fountain the hero lands at).
+// P4D (R4, M-COMEBACK, M-OBJECTIVES): passive gold stops while a hero is dead; a last hit and a hero kill
+// add XP to the killer (ECONOMY.xp.lastHit, xp.kill); the Ember Tithe pays a team that trails in net worth
+// extra gold for a kill on the leading team (ECONOMY.tithe; event 'tithe' { team, gold, gap, victim, to });
+// from ECONOMY.surge.from (8:30) the team ahead gets stronger waves and the other Crownstone opens (event
+// 'surge' { team }); Lantern wells and Beacon stones (content/objectives.js; events 'objectiveLit' and
+// 'objectiveTaken' { kind, id, index, team, x, z }). heroInfo adds earned (all gold the rules paid, start
+// gold included), goldBy { passive, lane, creeps, camps, kills, assists, structures, tithe, objectives } and
+// netWorth (gold in hand + item costs). state() adds netWorth [team0, team1], objectives, surge, tithe.
+// objectives (list) and objectiveInfo(k) read the objectives; teamWorth(team) the net worth.
 // Match end (P3F, D3): winner() is 0 or 1, DRAW (2) on an exact tie at the hard stop, else -1. endReason is
 // 'crownstone', 'surrender', 'time' or 'draw'.
 // GI calls setup() after createSimContext and step() after each stepSim. Time 0:00 is the tick setup() ran.
@@ -21,6 +30,7 @@ import {
 } from '../../engine/sim/index.js';
 import { useLaneRules } from '../../engine/ai/index.js';
 import * as CONTENT from '../content/index.js';
+import { OBJECTIVES as OBJ_DEFAULT } from '../content/objectives.js';
 import {
   installHooks, markHero, resetUnit, setNight, setDaylight, stepTraits, kitDamage, kitAttackDamage, KIT,
 } from './hooks.js';
@@ -29,7 +39,8 @@ export { HOOK_NAMES, installHooks, markHero, setNight, setDaylight, stepTraits, 
 
 export const RULE_EVENTS = Object.freeze(['wave', 'heroKilled', 'structureDestroyed', 'campSpawned', 'guardianSpawned', 'guardianKilled',
   'bossSpawned', 'bossKilled', 'telegraph', 'levelUp', 'respawned', 'holdFast', 'empowered', 'banner', 'itemBought', 'itemSold',
-  'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance', 'recallStart', 'recallCancel', 'recalled']);
+  'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance', 'recallStart', 'recallCancel', 'recalled',
+  'tithe', 'surge', 'objectiveLit', 'objectiveTaken']);
 // winner() on an exact tie at the hard stop (P3F): no side won.
 export const DRAW = 2;
 
@@ -41,6 +52,7 @@ const ticks = (s) => Math.round(s * TPS);
 export function createRules(ctx, content, opts = {}) {
   const C = content && content.HEROES && content.ECONOMY ? content : CONTENT;
   const E = C.ECONOMY;
+  const OBJ = C.OBJECTIVES || OBJ_DEFAULT;
   const w = ctx.world, f = w.f, cap = w.cap;
   const rng = ctx.rngSim;
 
@@ -56,6 +68,7 @@ export function createRules(ctx, content, opts = {}) {
   const patience = new Uint16Array(cap), lastX = new Float64Array(cap), lastZ = new Float64Array(cap); // leash (R1 CR-game 4)
   const recallAt = new Int32Array(cap).fill(-1), recallX = new Float64Array(cap), recallZ = new Float64Array(cap); // recall (P3F)
 
+  let surgeTeam = -1, titheTotal = [0, 0], titheCount = [0, 0];
   let sudden = false, startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
   const heroes = [];   // hero records
   const structures = []; // { id, idx, type, team, lane, tier, x, z, alive }
@@ -169,6 +182,7 @@ export function createRules(ctx, content, opts = {}) {
       if (b.type === 'shop') teams[b.team].shop = [b.x, b.z];
     }
     for (const c of campList) camps.push({ ...c, members: [], clearedAt: -1, spawned: false });
+    setupObjectives();
     updateProtection();
     ctx.events.on('damaged', onDamaged);
     ctx.events.on('healed', onHealed);
@@ -191,6 +205,7 @@ export function createRules(ctx, content, opts = {}) {
       id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0,
       items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0,
       dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
+      earned: E.gold.start, goldBy: { passive: 0, lane: 0, creeps: 0, camps: 0, kills: 0, assists: 0, structures: 0, tithe: 0, objectives: 0 },
     };
     heroes.push(rec);
     heroOf[i] = rec.slot;
@@ -354,6 +369,7 @@ export function createRules(ctx, content, opts = {}) {
       }
       if (backdoor[t]) amount *= 1 - E.structures.backdoorCut;
       if (E.finish.suddenFrom !== undefined && time() >= E.finish.suddenFrom) amount *= 1 + E.finish.suddenPct / 100; // sudden death (P3F)
+      if (surgeTeam >= 0 && s >= 0 && f.team[s] === surgeTeam && f.team[t] !== surgeTeam && structures[group[t]].type === 'crownstone') amount *= 1 + E.surge.crownPct / 100; // P4D
     }
     if (s >= 0 && heroOf[s] >= 0 && f.team[s] === f.team[t]) {
       // deny: a hero may hit an allied creep below half HP, nothing else on his side
@@ -381,7 +397,12 @@ export function createRules(ctx, content, opts = {}) {
     return list;
   }
   const near = [], near2 = [];
-  function giveGold(rec, g) { if (rec && g > 0) rec.gold += g; }
+  // Gold the rules pay: in hand, in earned (the result screen's gold), and by source (P4D).
+  function giveGold(rec, g, src) {
+    if (!rec || !(g > 0)) return;
+    rec.gold += g; rec.earned += g;
+    if (src) rec.goldBy[src] += g;
+  }
   function onDeath(c, tgt, src) {
     const t = w.idx(tgt), s = w.alive(src) ? w.idx(src) : -1;
     const killer = s >= 0 && heroOf[s] >= 0 ? heroes[heroOf[s]] : null;
@@ -395,15 +416,20 @@ export function createRules(ctx, content, opts = {}) {
           for (const r of heroesNear(enemy, x, z, E.creepXpRange, near)) addXp(r, xpOf[t] * E.deny.xpShare / near.length);
           break;
         }
-        if (killer) { giveGold(killer, goldOf[t]); killer.lastHits++; }
+        if (killer) { giveGold(killer, goldOf[t], 'creeps'); killer.lastHits++; }
         heroesNear(enemy, x, z, E.creepXpRange, near);
         for (const r of near) addXp(r, xpOf[t] / near.length);
+        // P4D: a creep no hero last hit (creeps, towers) pays gold.laneShare of its bounty to the enemy
+        // heroes in XP range, split; being in lane pays, being dead or away does not
+        if (!killer && E.gold.laneShare && near.length) for (const r of near) giveGold(r, goldOf[t] * E.gold.laneShare / near.length, 'lane');
+        if (killer && killer.team === enemy && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit); // P4D: XP weight on the last hit
         break;
       }
       case ROLE.camp: {
         const team = kteam === 0 || kteam === 1 ? kteam : -1;
-        if (killer) { giveGold(killer, goldOf[t]); killer.lastHits++; }
+        if (killer) { giveGold(killer, goldOf[t], 'camps'); killer.lastHits++; }
         if (team >= 0) { heroesNear(team, x, z, E.creepXpRange, near); for (const r of near) addXp(r, xpOf[t] / near.length); }
+        if (killer && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit);
         break;
       }
       case ROLE.river: {
@@ -443,27 +469,90 @@ export function createRules(ctx, content, opts = {}) {
       if (!f.dead[r.idx] && dist2(r.idx, x, z) <= E.heroKill.assistRange * E.heroKill.assistRange) assists.push(r);
     }
     const base = E.heroKill.base + E.heroKill.perLevel * lvl;
+    // the Ember Tithe reads the net worth before this kill's gold
+    const gap = teamWorth(rec.team) - teamWorth(enemy);
     if (killer && killer.team === enemy) {
       killer.kills++; killer.streak++;
-      giveGold(killer, C.heroKillGold(lvl, streak));
+      giveGold(killer, C.heroKillGold(lvl, streak), 'kills');
       teams[enemy].kills++;
     } else if (s >= 0 && f.team[s] === enemy) teams[enemy].kills++;
-    for (const r of assists) { r.assists++; giveGold(r, base * E.heroKill.assistShare / assists.length); }
+    for (const r of assists) { r.assists++; giveGold(r, base * E.heroKill.assistShare / assists.length, 'assists'); }
     heroesNear(enemy, x, z, E.heroXp.range, near);
     for (const r of near) addXp(r, C.heroKillXp(lvl) / near.length);
+    if (killer && killer.team === enemy && E.xp && E.xp.kill) addXp(killer, C.heroKillXp(lvl) * E.xp.kill); // P4D: XP weight on the kill
+    tithe(rec, killer, assists, gap, x, z);
     for (let k = 0; k < 16; k++) hit[rec.slot * 16 + k] = -100000;
     // Second Wick: revive in place after 2 s with 40% HP
     if (rec.wickUntil > ctx.tick) { rec.wickUntil = -1; rec.wickAt = ctx.tick + ticks(E.boss.wickRevive); rec.respawnAt = -1; }
-    else rec.respawnAt = ctx.tick + ticks(C.respawnSeconds(lvl, time()));
+    else rec.respawnAt = ctx.tick + ticks(C.respawnSeconds(lvl, time()) * respawnScale(rec.team, -gap));
     emit('heroKilled', { unit: rec.id, hero: rec.heroId, team: rec.team, killer: killer ? killer.id : -1, assists: assists.map((r) => r.id), respawnIn: (rec.respawnAt - ctx.tick) / TPS });
     return true;
   }
+  // ---------- net worth and the Ember Tithe (P4D, M-COMEBACK) ----------
+  // Net worth: gold in hand plus the cost of every item held (stacks by charges).
+  function heroWorth(rec) {
+    let v = rec.gold;
+    for (let k = 0; k < rec.items.length; k++) { const x = rec.items[k]; if (x) { const it = C.ITEMS[x.id]; v += it.cost * (it.stack > 1 ? x.charges : 1); } }
+    return v;
+  }
+  // P4D: the trailing team's respawn share; behind: how far the hero's team trails in net worth.
+  function respawnScale(team, behind) {
+    const T = E.tithe;
+    if (!T || !T.respawnCut || !(behind > T.gapFrom)) return 1;
+    return 1 - T.respawnCut * Math.min(1, (behind - T.gapFrom) / (T.respawnGap - T.gapFrom));
+  }
+  function teamWorth(team) { let v = 0; for (let q = 0; q < heroes.length; q++) if (heroes[q].team === team) v += heroWorth(heroes[q]); return v; }
+  // A kill on a hero whose team leads in net worth by more than tithe.gapFrom pays the other team
+  // (gap - gapFrom) x perGap gold, at most tithe.max, and xpShare x that in XP, shared by the killer and
+  // the assists; a kill by a tower or a creep pays the team's living heroes within the assist range, else
+  // all its living heroes. A hero of the trailing team respawns faster: up to tithe.respawnCut at a gap of
+  // tithe.respawnGap (respawnSeconds below).
+  const payees = [];
+  function tithe(victim, killer, assists, gap, x, z) {
+    const T = E.tithe;
+    if (!T || !(gap > T.gapFrom)) return;
+    const team = 1 - victim.team, gold = Math.min(T.max, (gap - T.gapFrom) * T.perGap);
+    if (!(gold >= 1)) return;
+    payees.length = 0;
+    if (killer && killer.team === team) payees.push(killer);
+    for (const r of assists) if (!payees.includes(r)) payees.push(r);
+    if (!payees.length) for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, x, z) <= E.heroKill.assistRange * E.heroKill.assistRange) payees.push(r);
+    if (!payees.length) for (const r of heroes) if (r.team === team && !f.dead[r.idx]) payees.push(r);
+    if (!payees.length) return;
+    for (const r of payees) { giveGold(r, gold / payees.length, 'tithe'); if (T.xpShare) addXp(r, gold * T.xpShare / payees.length); }
+    titheTotal[team] += gold; titheCount[team]++;
+    emit('tithe', { team, gold, gap, victim: victim.id, to: payees.map((r) => r.id) });
+    if (gold >= (T.bannerFrom || 0)) banner(`Ember Tithe +${Math.round(gold)}`, team, 'tithe');
+  }
+  // ---------- the late surge (P4D, sudden death from ECONOMY.surge.from) ----------
+  // The team ahead: more lane buildings standing, then more net worth, then more kills; -1 on a tie.
+  function standing(team) { let n = 0; for (const S of structures) if (S.team === team && S.tier > 0 && S.alive) n++; return n; }
+  function leaderTeam() {
+    const a = standing(0), b = standing(1);
+    if (a !== b) return a > b ? 0 : 1;
+    const wa = teamWorth(0), wb = teamWorth(1);
+    if (wa !== wb) return wa > wb ? 0 : 1;
+    if (teams[0].kills !== teams[1].kills) return teams[0].kills > teams[1].kills ? 0 : 1;
+    return -1;
+  }
+  // Called before each wave from surge.from: the team ahead now gets the surge (it can change hands).
+  function stepSurge(t) {
+    const U = E.surge;
+    if (!U || t < U.from) return;
+    const lead = leaderTeam();
+    if (lead === surgeTeam || lead < 0) return;
+    surgeTeam = lead;
+    updateProtection();
+    banner('Crown surge', lead, 'surge');
+    emit('surge', { team: lead });
+  }
+
   function structureDeath(S, killer, kteam) {
     S.alive = false;
     const g = C.STRUCTURES[S.type].gold, enemy = 1 - S.team;
     if (g) {
-      for (const r of heroes) if (r.team === enemy) giveGold(r, g.team);
-      if (killer && killer.team === enemy) giveGold(killer, g.last);
+      for (const r of heroes) if (r.team === enemy) giveGold(r, g.team, 'structures');
+      if (killer && killer.team === enemy) giveGold(killer, g.last, 'structures');
     }
     if (S.type === 'gate' && S.lane >= 0) { banner('Creeps empowered', enemy, 'empowered'); emit('empowered', { team: enemy, lane: S.lane }); }
     if (S.type === 'crownstone' && winnerTeam < 0) finish(enemy, 'crownstone');
@@ -484,7 +573,7 @@ export function createRules(ctx, content, opts = {}) {
       let prot = 0;
       if (S.tier >= 1 && S.tier <= 3) prot = down(S.team, (o) => o.lane === S.lane && o.tier >= 1 && o.tier < S.tier) ? 0 : 1;
       else if (S.type === 'spire') prot = structures.some((o) => o.team === S.team && o.type === 'gate' && !o.alive) ? 0 : 1;
-      else if (S.type === 'crownstone') prot = spiresDown(S.team) >= spiresNeeded() ? 0 : 1;
+      else if (S.type === 'crownstone') prot = spiresDown(S.team) >= spiresNeeded() || (surgeTeam === 1 - S.team && E.surge.openCrown) ? 0 : 1;
       protectedB[S.idx] = prot;
       if (S.type === 'crownstone') noRegen[S.idx] = down(S.team, (o) => o.type === 'spire') ? 1 : 0;
     }
@@ -524,6 +613,7 @@ export function createRules(ctx, content, opts = {}) {
 
   // ---------- waves ----------
   function spawnWave(plan) {
+    stepSurge(time());
     const growth = 1 + plan.growth * E.waves.growthPct / 100;
     for (const team of [0, 1]) {
       const kinds = C.CREEPS_BY_TEAM[team];
@@ -548,18 +638,23 @@ export function createRules(ctx, content, opts = {}) {
     }
     emit('wave', { index: plan.index, melee: plan.melee, ranged: plan.ranged, siege: plan.siege, growth: plan.growth });
   }
+  const growthOf = (g) => Math.round((g - 1) * 100 / E.waves.growthPct); // the wave's growth steps from its multiplier
   function spawnCreep(kindId, team, li, x, z, growth, emp) {
     const id = spawnUnit(ctx, kindId, team, x, z);
     if (id < 0) return -1;
     const i = w.idx(id), U = C.UNITS[kindId], s = U.kind.stats;
-    const hpM = growth * (emp ? 1 + E.empowered.hpPct / 100 : 1), dmM = growth * (emp ? 1 + E.empowered.dmgPct / 100 : 1);
+    const surge = team === surgeTeam ? E.surge : null; // P4D: the team ahead's waves from surge.from
+    const hpM = growth * (emp ? 1 + E.empowered.hpPct / 100 : 1) * (surge ? 1 + surge.hpPct / 100 : 1);
+    const dmM = growth * (emp ? 1 + E.empowered.dmgPct / 100 : 1) * (surge ? 1 + surge.dmgPct / 100 : 1);
     setBase(ctx, id, 'hpMax', s.hpMax * hpM);
     setBase(ctx, id, 'damage', s.damage * dmM);
     recompute(ctx, i);
     f.hp[i] = f.hpMax[i];
     role[i] = ROLE.creep; lane[i] = li; wp[i] = team === 0 ? 1 : lanes[li].points.length - 2;
-    goldOf[i] = U.bounty.gold + (emp ? E.empowered.gold : 0); xpOf[i] = U.bounty.xp;
-    empowered[i] = emp ? 1 : 0; buildingMult[i] = U.buildingMult || 1;
+    // P4D: a creep's bounty grows with its wave (waves.bountyPct a growth step, gold and XP)
+    const bg = 1 + growthOf(growth) * (E.waves.bountyPct || 0) / 100;
+    goldOf[i] = U.bounty.gold * bg + (emp ? E.empowered.gold : 0); xpOf[i] = U.bounty.xp * bg;
+    empowered[i] = emp ? 1 : 0; buildingMult[i] = (U.buildingMult || 1) * (surge ? 1 + surge.buildingPct / 100 : 1);
     if (ctx.flow) issue(ctx, id, { type: 'lane', field: team * 4 + li });
     else walkLane(i, id);
     return id;
@@ -865,6 +960,84 @@ export function createRules(ctx, content, opts = {}) {
   function cancelRecallOf(id) { if (w.alive(id)) stopRecall(w.idx(id), 'order'); }
   const recallLeft = (id) => (w.alive(id) && recallAt[w.idx(id)] >= 0 ? (recallAt[w.idx(id)] - ctx.tick) / TPS : 0);
 
+  // ---------- Lantern wells and Beacon stones (P4D, M-OBJECTIVES; content/objectives.js) ----------
+  // One record per objective: lit (wells), owner and lockUntil (beacons), fill[team] (ticks held alone),
+  // taken[team] (times taken), contested (ticks with heroes of both teams within `contest` while open),
+  // light (the beacon's sight unit).
+  const objectives = [];
+  function setupObjectives() {
+    const add = (kind, list) => (list || []).forEach((o, index) => objectives.push({
+      kind, index, id: o.id, name: o.name || o.id, x: o.at[0], z: o.at[1], lit: false, nextAt: -1, owner: -1, lockUntil: -1,
+      fill: [0, 0], taken: [0, 0], contested: 0, light: -1,
+    }));
+    add('well', OBJ.wells);
+    add('beacon', OBJ.beacons);
+    for (const o of objectives) if (o.kind === 'well') o.nextAt = OBJ.well.first; // match seconds (setTime moves the clock)
+  }
+  const INSIDE = [0, 0], CLOSE = [0, 0];
+  function stepObjectives(mt, t) {
+    if (mt % 3 !== 0) return;
+    for (let q = 0; q < objectives.length; q++) {
+      const o = objectives[q], D = o.kind === 'well' ? OBJ.well : OBJ.beacon;
+      if (o.kind === 'well') {
+        if (!o.lit) {
+          if (t < o.nextAt) continue;
+          o.lit = true;
+          emit('objectiveLit', { kind: o.kind, id: o.id, index: o.index, team: -1, x: o.x, z: o.z });
+          if (o.index === 0) banner('Lantern wells lit', -1, 'well');
+        }
+      } else if (t < D.first) continue;
+      INSIDE[0] = INSIDE[1] = 0; CLOSE[0] = CLOSE[1] = 0;
+      for (let k = 0; k < heroes.length; k++) {
+        const r = heroes[k];
+        if (f.dead[r.idx] || !w.alive(r.id)) continue;
+        const d2 = dist2(r.idx, o.x, o.z);
+        if (d2 <= D.radius * D.radius) INSIDE[r.team]++;
+        if (d2 <= D.contest * D.contest) CLOSE[r.team]++;
+      }
+      if (CLOSE[0] && CLOSE[1]) o.contested += 3;
+      const open = o.kind === 'well' || ctx.tick >= o.lockUntil;
+      for (let team = 0; team < 2; team++) {
+        if (INSIDE[team] && !INSIDE[1 - team] && open && o.owner !== team) o.fill[team] += 3;
+        else if (!INSIDE[team]) o.fill[team] = Math.max(0, o.fill[team] - 3 * D.drain);
+      }
+      for (let team = 0; team < 2; team++) if (o.fill[team] >= ticks(D.channel)) { takeObjective(o, team, t); break; }
+    }
+  }
+  function takeObjective(o, team, t) {
+    const D = o.kind === 'well' ? OBJ.well : OBJ.beacon;
+    o.fill[0] = o.fill[1] = 0;
+    o.taken[team]++;
+    if (o.kind === 'well') {
+      o.lit = false;
+      o.nextAt = (Math.floor(t / D.every) + 1) * D.every;
+      for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, o.x, o.z) <= D.share * D.share) applyStatus(ctx, r.id, D.buff, r.id);
+      banner(`${o.name} taken`, team, 'well');
+    } else {
+      o.owner = team;
+      o.lockUntil = ctx.tick + ticks(D.lock);
+      if (o.light >= 0 && w.alive(o.light)) w.despawn(o.light);
+      o.light = spawnUnit(ctx, D.kind, team, o.x, o.z);
+      banner(`${o.name} taken`, team, 'beacon');
+    }
+    // the heroes inside share the objective's gold
+    const there = near2; there.length = 0;
+    for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, o.x, o.z) <= D.radius * D.radius) there.push(r);
+    if (D.gold) for (const r of there) giveGold(r, D.gold / there.length, 'objectives');
+    emit('objectiveTaken', { kind: o.kind, id: o.id, index: o.index, team, x: o.x, z: o.z });
+  }
+  const objectiveInfo = (k) => {
+    const o = objectives[k];
+    if (!o) return null;
+    const D = o.kind === 'well' ? OBJ.well : OBJ.beacon;
+    return {
+      kind: o.kind, id: o.id, name: o.name, x: o.x, z: o.z, lit: o.lit, owner: o.owner,
+      open: o.kind === 'well' ? o.lit : time() >= D.first && ctx.tick >= o.lockUntil,
+      nextIn: o.kind === 'well' && !o.lit ? Math.max(0, o.nextAt - time()) : 0,
+      fill: [o.fill[0] / ticks(D.channel), o.fill[1] / ticks(D.channel)], taken: o.taken.slice(), contested: o.contested / TPS,
+    };
+  };
+
   // Regent's Ember: own creeps near a hero of the team get +30% damage and HP.
   function stepEmber(mt) {
     if (mt % 15 !== 0) return;
@@ -937,7 +1110,8 @@ export function createRules(ctx, content, opts = {}) {
     const mt = mtick(), t = time();
     if (winnerTeam >= 0) return;
     stepDay(false);
-    if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) heroes[q].gold += E.gold.perSecond / TPS;
+    // passive gold; P4D: none while dead (ECONOMY.gold.whileDead)
+    if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) giveGold(heroes[q], E.gold.perSecond / TPS, 'passive');
     if (E.xp && t >= E.xp.from) for (let q = 0; q < heroes.length; q++) if (!f.dead[heroes[q].idx]) addXp(heroes[q], E.xp.perSecond / TPS);
     const W = E.waves;
     if (mt >= ticks(W.first) && (mt - ticks(W.first)) % ticks(W.every) === 0) spawnWave(C.wavePlan((mt - ticks(W.first)) / ticks(W.every)));
@@ -950,6 +1124,7 @@ export function createRules(ctx, content, opts = {}) {
     stepRespawns();
     stepRecalls();
     stepEmber(mt);
+    stepObjectives(mt, t);
     stepFinish(t);
     stepTraits(ctx);
     if (t >= E.hardStop) hardStop();
@@ -976,6 +1151,7 @@ export function createRules(ctx, content, opts = {}) {
     o.kills = r.kills; o.deaths = r.deaths; o.assists = r.assists; o.lastHits = r.lastHits; o.denies = r.denies;
     o.dmgHeroes = r.dmgHeroes; o.dmgBuildings = r.dmgBuildings; o.healing = r.healing; o.heat = ctx.hc.heat[i]; o.nearShop = nearShop(r); o.wick = r.wickUntil > ctx.tick;
     o.recall = recallAt[i] >= 0 ? (recallAt[i] - ctx.tick) / TPS : 0; o.recalls = r.recalls;
+    o.earned = r.earned; o.goldBy = r.goldBy; o.netWorth = heroWorth(r); // P4D
     return o;
   }
   // giveXp and giveGold: test and __hc hooks (CR-code 13). The XP goes through the normal level-up path.
@@ -1005,6 +1181,9 @@ export function createRules(ctx, content, opts = {}) {
       camps: camps.map((cp) => ({ size: cp.type, x: cp.x, z: cp.z, alive: cp.members.filter(alive).length })),
       banners: banners.slice(),
       heroes: heroes.map((r) => heroInfo(r.id)),
+      netWorth: [teamWorth(0), teamWorth(1)], surge: surgeTeam,
+      tithe: { gold: titheTotal.slice(), count: titheCount.slice() },
+      objectives: objectives.map((o, k) => objectiveInfo(k)),
     };
   }
   function surrender(team) {
@@ -1024,5 +1203,6 @@ export function createRules(ctx, content, opts = {}) {
     isProtected: (id) => w.alive(id) && protectedB[w.idx(id)] === 1,
     roleOf: (id) => (w.alive(id) ? role[w.idx(id)] : 0), ROLE,
     structures, camps, heroes, boss, guardian,
+    objectives, objectiveInfo, teamWorth, leaderTeam, get surgeTeam() { return surgeTeam; },
   };
 }

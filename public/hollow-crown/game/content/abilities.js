@@ -88,6 +88,8 @@ export const STATUSES = [
   { id: 'regents-ember', ...buff, dispel: 'none', stack: 'refresh', duration: 120, mods: [{ stat: 'hpRegen', pct: 20 }, { stat: 'manaRegen', pct: 20 }] },
   { id: 'ember-creep', ...buff, dispel: 'none', stack: 'refresh', duration: 1.2, mods: [{ stat: 'damage', pct: 30 }, { stat: 'hpMax', pct: 30 }] },
   { id: 'second-wick', ...perm, duration: 240 },
+  // P4D (R4, M-OBJECTIVES): a taken Lantern well (content/objectives.js).
+  { id: 'wellglow', ...buff, dispel: 'none', stack: 'refresh', duration: 75, mods: [{ stat: 'damage', pct: 12 }, { stat: 'hpRegen', pct: 40 }, { stat: 'manaRegen', pct: 40 }, { stat: 'vision', flat: 2 }] },
   { id: 'hold-fast', dispel: 'none', stack: 'refresh', duration: 5, flags: ['INVULN'] },
   { id: 'enrage', ...perm, mods: [{ stat: 'atkSpeed', flat: 50 }] },
   { id: 'lampmoth.dust', ...perm, onAttack: [{ op: 'status', id: 'slow', duration: 1, value: 15 }] },

@@ -16,7 +16,9 @@ const CREEP_STATS = {
   siege: { hpMax: 750, damage: 38, atkInterval: 2.5, armor: 0, range: 8, speed: 4.0, vision: 8, turnRate: 8 },
 };
 // P3F (D3, 10-minute match): creep gold x1.4 (was 30 / 36 / 60) so a core build is done by about 8:00.
-const CREEP_BOUNTY = { melee: { gold: 42, xp: 20 }, ranged: { gold: 50, xp: 25 }, siege: { gold: 84, xp: 40 } };
+// P4D (R4): x1.8 again (was 42 / 50 / 84) with passive gold cut to 4 a second (economy.js): gold follows the
+// lanes (a last hit, or a share for the heroes near a creep that dies to creeps or towers).
+const CREEP_BOUNTY = { melee: { gold: 75, xp: 20 }, ranged: { gold: 90, xp: 25 }, siege: { gold: 150, xp: 40 } };
 
 function creep(id, faction, role, rig) {
   return {
@@ -82,4 +84,6 @@ export const CAMPS = Object.freeze({
 
 export const EXTRA_KINDS = {
   'watcher-sprout': { mask: ['VISION'], radius: 0.3, mass: 0, stats: { vision: 11 } },
+  // P4D (R4): the light a team holds at a taken Beacon stone (content/objectives.js); sight only, no body.
+  'beacon-light': { mask: ['VISION'], radius: 0.3, mass: 0, stats: { vision: 10 } },
 };
