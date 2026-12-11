@@ -39,8 +39,9 @@ const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#20342a', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
 const ROAD = ['#151c33', '#241c34', '#352f41'], PAVING = ['#241c34', '#352f41', '#48464c'], GREY = ['#48464c', '#5d605c', '#979779'];
 const TERRAIN = {
-  // R2b: the Kilnreach moss edge (build-map) is a dark teal-green, so the Hearthstone pool lifts it to green, not orange.
-  kilnreach: { [M.clay]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.brick]: ['#5a2e22', '#7a1f24', '#9c4a2f'], [M.stone]: PAVING, [M.moss]: ['#192737', '#20342a', '#2d5837'], [M.foliage]: FLOOR, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
+  // R2b: the Kilnreach moss edge (build-map) lifts to green under the Hearthstone pool, not orange. G6: its dark step
+  // is dark green, not navy #192737 (navy blade strokes read as noise on the grass; the locked base ref is green).
+  kilnreach: { [M.clay]: ['#2b1d1a', '#3a2a20', '#5a2e22'], [M.brick]: ['#5a2e22', '#7a1f24', '#9c4a2f'], [M.stone]: PAVING, [M.moss]: ['#20342a', '#2d5837', '#406d48'], [M.foliage]: FLOOR, '*': ['#2b1d1a', '#3a2a20', '#5a2e22'] },
   mossvault: { [M.moss]: ['#20342a', '#284157', '#3d818c'], [M.wood]: ['#2b1d1a', '#3a2a20', '#6a4a30'], '*': FLOOR },
   'old-causeway': { [M.stone]: GREY, [M.ground]: ['#2d5837', '#406d48', '#8f9a4e'], [M.water]: RIVER_BED, '*': ['#2d5837', '#406d48', '#8f9a4e'] },
   crownscar: { [M.glass]: ROAD, [M.stone]: PAVING, [M.ground]: GRASS, '*': FLOOR },
