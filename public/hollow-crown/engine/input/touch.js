@@ -5,6 +5,8 @@
 // Commands are the objects of actions.js, plus:
 //   aim { slot, state:'start'|'move', dir:[dx,dz]|null, power 0..1, shape, cancel }  (preview only)
 //   look { u, v } (minimap, 0..1)
+//   tap { x, y } (css px): a short touch on the world with no drag, outside every control and in the
+//   stick zone without a drag (Mobile package; the app turns it into move, attack or follow).
 import { CONFIG } from '../core/config.js';
 import { MIN_TOUCH_CSS } from '../ui/layout.js';
 
@@ -56,6 +58,7 @@ export function touchLayout(L) {
 const inRect = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
 // layout: from touchLayout or G5. opts: { abilityInfo(slot) -> { shape, range }, hero() -> [x,z],
+//   blocked(x, y) -> true over a HUD block of the app (css px),
 //   pitchDeg, mouse (also take mouse pointers, for desktop tests) }
 export function createTouchControls(layout, opts = {}) {
   const info = opts.abilityInfo || (() => ({ shape: 'line', range: 6 }));
@@ -71,6 +74,7 @@ export function createTouchControls(layout, opts = {}) {
     for (const b of L.buttons) if (inRect(b, px, py)) return b.id;
     if (inRect(L.minimap, px, py)) return 'minimap';
     if (aimingNow && inRect(L.cancel, px, py)) return 'cancel';
+    if (opts.blocked && opts.blocked(px, py)) return 'hud'; // a HUD block the app draws (no tap, no stick)
     if (inRect(L.stickZone, px, py)) return 'stick';
     return null;
   }
@@ -113,15 +117,15 @@ export function createTouchControls(layout, opts = {}) {
         if (!ev.type.startsWith('pointer') || (ev.ptype !== 'touch' && !opts.mouse)) continue;
         const kind = ev.type.slice(7);
         if (kind === 'down') {
-          const id = hit(ev.x, ev.y, !!aiming());
-          if (!id || id === 'cancel') continue;
+          const id = hit(ev.x, ev.y, !!aiming()) || 'tap';
+          if (id === 'cancel' || id === 'hud') continue;
           const h = { role: id, x0: ev.x, y0: ev.y, x: ev.x, y: ev.y, dragged: false };
           if (SLOTS.includes(id)) {
             h.role = 'ability'; h.slot = id;
             out.push({ type: 'aim', slot: id, state: 'start', dir: null, power: 0, shape: info(id).shape, cancel: false, tick, src: 'touch' });
           } else if (id === 'attack') out.push({ type: 'attack', auto: true, tick, src: 'touch' });
           else if (id === 'minimap') out.push(look(ev.x, ev.y, tick));
-          else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); } else if (id !== 'stick') { h.role = 'button'; h.button = L.buttons.find((b) => b.id === id); }
+          else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); } else if (id !== 'stick' && id !== 'tap') { h.role = 'button'; h.button = L.buttons.find((b) => b.id === id); }
           held.set(ev.id, h);
         } else {
           const h = held.get(ev.id);
@@ -136,6 +140,7 @@ export function createTouchControls(layout, opts = {}) {
             else out.push(castCmd(h, tick));
           } else if (h.role === 'item' && !h.dragged) out.push({ type: 'item', slot: h.slot, auto: true, tick, src: 'touch' });
           else if (h.role === 'button' && h.button && inRect(h.button, h.x, h.y)) out.push({ type: h.button.cmd, tick, src: 'touch' });
+          else if ((h.role === 'tap' || h.role === 'stick') && !h.dragged) out.push({ type: 'tap', x: h.x0, y: h.y0, tick, src: 'touch' });
         }
       }
       // Held controls send each frame: the stick's move order and the aim preview.

@@ -23,14 +23,18 @@ const RESERVED = new Set(['Escape']); // always cancel then pause
 const HOLDS = { scoreboard: 1, center: 1, ranges: 1 };
 const SIMPLE = { stop: 1, hold: 1, shop: 1, cameraLock: 1, holdFast: 1 };
 const PAN = { panUp: [0, -1], panDown: [0, 1], panLeft: [-1, 0], panRight: [1, 0] };
-export const PAN_SPEED = 28; // tiles per second (ARCHITECTURE 7.1)
-export const EDGE_PX = 8;
+export const PAN_SPEED = 32; // tiles per second: the map width (128) in 4 s (Controls package; was 28)
+// Edge pan zone in css px (Controls package; was 8). Pan goes on while the cursor sits on or past the
+// window edge: the last known spot counts after the pointer leaves, until it comes back or the
+// window loses focus.
+export const EDGE_PX = 24;
 
 const copyMap = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v]]));
 
 // input: from createInput. keymap: optional start map (else saved or default).
 // opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'self',
-//         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, castMode, edgePan, storage, size() -> [w,h] css }
+//         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, castMode, edgePan, storage, size() -> [w,h] css,
+//         noEdge(x, y) -> true where the edge pan stays off (HUD blocks) }
 export function createActions(input, keymap, opts = {}) {
   const storage = opts.storage !== undefined ? opts.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
   const info = opts.abilityInfo || (() => ({ target: 'point' }));
@@ -149,8 +153,15 @@ export function createActions(input, keymap, opts = {}) {
       aiming = null; mode = 'normal';
       return castAt(out, tick, 'mouse', slot, ev.x, ev.y);
     }
+    // Left click (Controls package): an enemy is attacked, an own or allied unit is selected, the
+    // ground is a move order (right click still moves too).
     const id = pick.unit(ev.x, ev.y);
-    if (id != null) stamp(out, tick, 'mouse', { type: 'select', target: id });
+    if (id != null) {
+      if (relation(id) === 'enemy') return stamp(out, tick, 'mouse', { type: 'attack', target: id, click: 'left' });
+      return stamp(out, tick, 'mouse', { type: 'select', target: id });
+    }
+    const [x, z] = pick.ground(ev.x, ev.y);
+    return stamp(out, tick, 'mouse', { type: 'move', x, z, click: 'left' });
   }
 
   const actions = {
@@ -178,11 +189,14 @@ export function createActions(input, keymap, opts = {}) {
       let kx = 0, kz = 0;
       for (const a of Object.keys(PAN)) if (map[a].some((c) => input.isDown(c))) { kx += PAN[a][0]; kz += PAN[a][1]; }
       const byKey = kx || kz;
-      if (edgePan && input.focused && input.mouse.inside && !drag) {
+      if (edgePan && input.focused && (input.mouse.inside || input.mouse.seen) && !drag) {
         const [w, h] = opts.size ? opts.size() : sizeOf(input);
         const { x, y } = input.mouse;
+        // opts.noEdge(x, y): true over a HUD block (no pan while the cursor is on a button there).
+        if (!(input.mouse.inside && opts.noEdge && opts.noEdge(x, y))) {
         if (x < EDGE_PX) kx -= 1; else if (x >= w - EDGE_PX) kx += 1;
         if (y < EDGE_PX) kz -= 1; else if (y >= h - EDGE_PX) kz += 1;
+        }
       }
       if (kx || kz) {
         const l = Math.hypot(kx, kz);

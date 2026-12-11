@@ -17,7 +17,7 @@ export function createInput(target, opts = {}) {
 
   const keys = new Map(); // code -> { down, pressed, released }
   const pointers = new Map(); // pointerId -> { id, type, x, y, startX, startY, down, buttons }
-  const mouse = { x: 0, y: 0, buttons: 0, inside: false };
+  const mouse = { x: 0, y: 0, buttons: 0, inside: false, seen: false }; // seen: a mouse event came (edge pan keeps the last spot)
   const wheel = { dy: 0 };
   const events = [];
   const pads = [];
@@ -84,7 +84,7 @@ export function createInput(target, opts = {}) {
     p.x = x; p.y = y; p.buttons = ev.buttons ?? p.buttons;
     // A second mouse button pressed or let go while another is held comes as a move with a button.
     if (kind === 'move' && type === 'mouse' && ev.button >= 0) kind = p.buttons & (BUTTON_BIT[ev.button] || 0) ? 'down' : 'up';
-    if (type === 'mouse') { mouse.x = x; mouse.y = y; mouse.buttons = p.buttons; mouse.inside = true; }
+    if (type === 'mouse') { mouse.x = x; mouse.y = y; mouse.buttons = p.buttons; mouse.inside = true; mouse.seen = true; }
     if (kind === 'down') {
       p.down = true; p.startX = x; p.startY = y;
       if (target.setPointerCapture && ev.pointerId !== undefined) try { target.setPointerCapture(ev.pointerId); } catch { /* synthetic events have no capture */ }

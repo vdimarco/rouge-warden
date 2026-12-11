@@ -6,7 +6,7 @@
 // io = { input, touch } is optional: the raw input (for minimap drags with the mouse) and the
 // engine/input touch controls (to draw the aim preview and the cancel zone on phones).
 // Over-unit HP bars, damage numbers and ground markers are world UI (GI's view), not drawn here.
-import { hudLayout, HEAD, SLOT, toUiRect } from './hud-layout.js';
+import { hudLayout, HEAD, SLIM, SLOT, toUiRect } from './hud-layout.js';
 import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O } from './widgets.js';
 import { drawMinimap } from './minimap.js';
 import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
@@ -52,7 +52,29 @@ function head(ui, x, y, h, enemy, id) {
   if (mw && h.alive !== false) ui.rect(x + 1, y + 22, mw, 1, 0x4a8affff); // mana
 }
 
-function heads(ui, r, list, enemy, idp) {
+// Slim head (portrait phones, Mobile package): the 16 px head, its level and a 3 px HP bar under it.
+function slimHead(ui, x, y, h, enemy, id) {
+  const out = h.alive === false || (enemy && h.seen === false);
+  icon(ui, idOf('head:', h.hero), x, y, 16, id, out);
+  if (h.alive === false && h.respawnIn > 0) {
+    const t = nstr(Math.ceil(h.respawnIn));
+    ui.fonts.num.draw(ui.batch, t, x + ((SLIM.w - ui.fonts.num.measure(t).w) >> 1), y + 6, 0xfff1c9ff, OUT_O);
+  } else if (h.level) ui.fonts.num.draw(ui.batch, nstr(h.level), x + 1, y + 11, 0xfff1c9ff, OUT_O);
+  BAR_O.id = idOf(id, ':hp'); BAR_O.text = undefined;
+  if (enemy) ui.bar(x, y + 16, SLIM.w, 3, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0xff4b4bff, BAR_O);
+  else ui.bar(x, y + 16, SLIM.w, 3, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0x5fd85fff, BAR_O);
+}
+
+function heads(ui, r, list, enemy, idp, slim) {
+  if (slim) {
+    const n = list ? list.length : 0;
+    for (let i = 0; i < n; i++) {
+      const k = enemy ? n - 1 - i : i;
+      const x = enemy ? r.x + r.w - (i + 1) * SLIM.w - i * SLIM.gap : r.x + i * (SLIM.w + SLIM.gap);
+      slimHead(ui, x, r.y, list[k], enemy, idOf(idp, k));
+    }
+    return;
+  }
   const n = list ? list.length : 0;
   // allies grow from the left edge, enemies from the right edge
   for (let i = 0; i < n; i++) {
@@ -155,16 +177,19 @@ function heroStrip(ui, r, m, out) {
   STYLE_O.style = styleOf(factionOf(m));
   if (ui.button('hud:hero', r.x, r.y, r.w, r.h, null, STYLE_O) && canLevel) out.autoLevel = true;
   panel(ui, r, STYLE_O.style, null, true, ui.focus === 'hud:hero');
-  portrait(ui, r.x + 4, r.y + 4, 18, p);
+  const oy = Math.max(0, (r.h - 26) >> 1); // the slim portrait strip (22 px) draws 2 px higher
+  const top = r.y + 4 - Math.min(2, Math.max(0, 26 - r.h) >> 1);
+  portrait(ui, r.x + 4, top + oy, 18, p);
   const right = 34;
-  bars(ui, r.x + 25, r.y + 5, r.w - 25 - right, p, 8, 7);
+  bars(ui, r.x + 25, top + 1 + oy, r.w - 25 - right, p, 8, 7);
   const cx = r.x + r.w - right + 2;
-  if (p.trait) icon(ui, p.trait, cx, r.y + 5, 8, 'hud:trait');
-  if (canLevel) { ui.rect(cx + 11, r.y + 5, 8, 8, N.ink); ui.rect(cx + 12, r.y + 6, 6, 6, N.gold); ui.rect(cx + 14, r.y + 7, 2, 4, N.ink); ui.rect(cx + 13, r.y + 8, 4, 2, N.ink); }
-  coin(ui, cx, r.y + 15);
-  GOLD_O.color = N.gold; ui.label(nstr(p.gold | 0), cx + 7, r.y + 15, GOLD_O);
-  ui.rect(cx, r.y + 15, 1, 1, N.ink); // keeps the coin edge crisp on the strip
-  const g = out.goldRect || (out.goldRect = { x: 0, y: 0, w: 30, h: 5 }); g.x = cx; g.y = r.y + 15;
+  if (p.trait) icon(ui, p.trait, cx, top + 1 + oy, 8, 'hud:trait');
+  if (canLevel) { const ly = top + 1 + oy; ui.rect(cx + 11, ly, 8, 8, N.ink); ui.rect(cx + 12, ly + 1, 6, 6, N.gold); ui.rect(cx + 14, ly + 2, 2, 4, N.ink); ui.rect(cx + 13, ly + 3, 4, 2, N.ink); }
+  const gy = top + 11 + oy;
+  coin(ui, cx, gy);
+  GOLD_O.color = N.gold; ui.label(nstr(p.gold | 0), cx + 7, gy, GOLD_O);
+  ui.rect(cx, gy, 1, 1, N.ink); // keeps the coin edge crisp on the strip
+  const g = out.goldRect || (out.goldRect = { x: 0, y: 0, w: 30, h: 5 }); g.x = cx; g.y = gy;
 }
 
 // Touch controls drawn with HUD facts: icons, cooldowns, pips; attack; items; top buttons; the
@@ -241,8 +266,8 @@ export function drawHud(ui, L, m, io = NONE) {
   const H = hudLayout(L, LAY_O);
   const r = H.ui;
   scorePanel(ui, r.score, m);
-  heads(ui, r.allies, m.allies, false, 'hud:ally:');
-  heads(ui, r.enemies, m.enemies, true, 'hud:enemy:');
+  heads(ui, r.allies, m.allies, false, 'hud:ally:', H.slim);
+  heads(ui, r.enemies, m.enemies, true, 'hud:enemy:', H.slim);
   const mm = drawMinimap(ui, r.minimap, m, io);
   if (mm) out.look = mm.look;
   if (H.touch) {
