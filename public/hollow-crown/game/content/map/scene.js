@@ -315,8 +315,8 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
 const hexRGB = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 
 // River planes: one quad per river segment, a little wider than the channel, at y -0.25.
-function buildWater(level) {
-  const pts = level.river || [[-2, -2], [20, 22], [36, 36], [50, 48], [64, 64], [78, 80], [92, 92], [108, 106], [130, 130]];
+function buildWater(level, out = null) {
+  const pts = out || level.river || [[-2, -2], [20, 22], [36, 36], [50, 48], [64, 64], [78, 80], [92, 92], [108, 106], [130, 130]];
   const b = createBuilder().setColor('#2f6a8a').setAttr([M.water, 0, 0, 0]);
   const half = 4.6, y = -0.25;
   for (let i = 1; i < pts.length; i++) {
@@ -329,21 +329,195 @@ function buildWater(level) {
   return b.finish();
 }
 
+// ---------- the apron (R4 P4F, M-VOID) ----------
+// Why the edge showed void: the camera clamp works, but while the camera follows the hero it keeps the hero
+// in the middle of the screen, also at the map edge (user 2026-12-11, game/view/camera.js `centred`), so
+// at a spawn or on a side lane 18 to 52% of the frame lay past the map, where nothing is drawn and the
+// clear color (#0b0e24) showed. The rule stays; the world now goes on past the edge.
+// The apron is ground APRON tiles deep round the map, with trees and rocks of the edge's place, never
+// walkable (the level and the nav grid are unchanged). Prior art: the skirts of chunked terrain (Thatcher
+// Ulrich, "Rendering Massive Terrains using Chunked Level of Detail Control", 2002) close the seam where
+// two grids meet; RTS and lane-battle maps dress the unplayable border as more of the same world (cliffs,
+// trees) rather than leave it empty. Here a ring of half-tile cells copies the map's own edge corners (so
+// the seam is watertight, cliff faces included), and coarse 1-tile cells beyond take a smooth height:
+// the edge's level height, a rise to low hills from 4 tiles out, and the river bed where the Silverrun
+// runs on out of the two corners.
+export const APRON = 32;
+const APRON_CHUNK = 64;
+function vnoise(x, z, seed) {
+  const x0 = Math.floor(x), z0 = Math.floor(z), fx = x - x0, fz = z - z0, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+  const v = (a, b) => hash2(a, b, seed);
+  const a = v(x0, z0) + (v(x0 + 1, z0) - v(x0, z0)) * sx, b = v(x0, z0 + 1) + (v(x0 + 1, z0 + 1) - v(x0, z0 + 1)) * sx;
+  return a + (b - a) * sz;
+}
+const smooth01 = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+// River line run on past the map to the apron's far corners.
+function riverOut(level) {
+  const pts = (level.river || RIVER_PTS).map((p) => p.slice()), a = pts[0], b = pts[1], y = pts[pts.length - 1], z = pts[pts.length - 2];
+  const ext = (p, q) => { const L = Math.hypot(p[0] - q[0], p[1] - q[1]); return [p[0] + ((p[0] - q[0]) / L) * (APRON + 8), p[1] + ((p[1] - q[1]) / L) * (APRON + 8)]; };
+  return [ext(a, b), ...pts, ext(y, z)];
+}
+// Height of the apron ground at a point outside the map (tiles).
+function apronField(level) {
+  const { w, h, layers, navCell: s } = level, size = [w * s, h * s], river = riverOut(level);
+  // Level height along the edge, smoothed over 3 tiles each way (water cells count as level 0).
+  const edgeBase = (x, z) => {
+    let sum = 0, n = 0;
+    const along = x <= 0 || x >= size[0] ? 'z' : 'x';
+    for (let d = -3; d <= 3; d += s) {
+      const px = Math.min(size[0] - s / 2, Math.max(s / 2, along === 'x' ? x + d : x)), pz = Math.min(size[1] - s / 2, Math.max(s / 2, along === 'z' ? z + d : z));
+      const i = Math.floor(pz / s) * w + Math.floor(px / s);
+      sum += layers.material[i] === M.water ? 0 : layers.height[i] * 0.5; n++;
+    }
+    return sum / n;
+  };
+  return (x, z) => {
+    const cx = Math.min(size[0], Math.max(0, x)), cz = Math.min(size[1], Math.max(0, z)), out = Math.hypot(x - cx, z - cz);
+    const dr = polyDist(river, x, z), dry = smooth01(RIVER_HALF + 1, RIVER_HALF + 5, dr);
+    const hill = smooth01(4, 14, out) * (0.3 + 1.3 * vnoise(x / 7, z / 7, 31)) * dry;
+    return edgeBase(cx, cz) * (1 - smooth01(6, 16, out) * 0.5) + hill + riverBed(dr, 0) * smooth01(0.4, 2, out);
+  };
+}
+// Place and material of an apron point: the place of the nearest map tile, the material of the nearest edge
+// cell (blocked ground: foliage, ground, moss), water in the river bed. Built materials at the edge (the
+// base rims, paving, planks) give way to the place's wild ground: the world past the map is not built.
+const BUILT = new Set([M.brick, M.clay, M.stone, M.glass, M.wood, M.lava, M.water]);
+const WILD = { kilnreach: M.moss, mossvault: M.moss, 'old-causeway': M.ground, crownscar: M.ground, reedmarch: M.moss, crownfall: M.ground,
+  silverrun: M.foliage, 'cinder-hollow': M.stone, 'wellstone-ford': M.ground };
+function apronGround(level, x, z, y) {
+  const { w, h, layers, navCell: s } = level;
+  const px = Math.min(w - 1, Math.max(0, Math.floor(x / s))), pz = Math.min(h - 1, Math.max(0, Math.floor(z / s))), i = pz * w + px;
+  const place = placeOfRegion(layers.region[i]) || 'ashfern-wood';
+  let m = layers.material[i];
+  if (y < -0.3) m = M.water;
+  else if (BUILT.has(m)) m = WILD[place] ?? M.foliage;
+  return { place, m, code: layers.region[i] };
+}
+function buildApron(level, C, withFlecks) {
+  const { w, h, navCell: s } = level, S = w * s, f = apronField(level);
+  const chunks = new Map();
+  const chunkOf = (x, z) => {
+    const k = Math.floor(x / APRON_CHUNK) + ',' + Math.floor(z / APRON_CHUNK);
+    let c = chunks.get(k);
+    if (!c) { c = { b: createBuilder(), x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity }; chunks.set(k, c); }
+    return c;
+  };
+  // One quad (corners c00 at x0 z0, c10 at x1 z0, c11 at x1 z1, c01 at x0 z1), colored by its centre.
+  const quad = (x0, z0, x1, z1, c00, c10, c11, c01) => {
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, ch = chunkOf(cx, cz), b = ch.b;
+    const g = apronGround(level, cx, cz, (c00 + c10 + c11 + c01) / 4);
+    const steps = terrainSteps(g.place, g.m), col = g.m === M.water ? RIVER_BED[1] : terrainColor(g.place, g.m, Math.floor(cx / s), Math.floor(cz / s), g.code);
+    b.setColor(col).setAttr(withFlecks && g.m !== M.water ? rampAttr(g.m, steps, col === steps[0]) : [g.m, 0, 0, 0]);
+    b.poly([[x0, c01, z1], [x1, c11, z1], [x1, c10, z0], [x0, c00, z0]]);
+    ch.x0 = Math.min(ch.x0, x0); ch.z0 = Math.min(ch.z0, z0); ch.x1 = Math.max(ch.x1, x1); ch.z1 = Math.max(ch.z1, z1);
+    return b;
+  };
+  // A cliff face where two ring cells meet with different inner corners (as in buildTerrainChunks).
+  const face = (b, pts, hi) => { b.setColor('#352f41').setAttr([M.stone, 0, 0, 0]); b.poly(hi ? pts : pts.slice().reverse()); };
+  // Ring: half-tile cells along each edge; inner corners are the map's own corners, outer ones on the field.
+  const fo = (x, z) => {
+    const along = x < 0 || x > S ? z : x;
+    if (Math.abs(along - Math.round(along)) < 1e-6) return f(x, z);
+    return x < 0 || x > S ? (f(x, z - 0.5) + f(x, z + 0.5)) / 2 : (f(x - 0.5, z) + f(x + 0.5, z)) / 2; // a half point: on the coarse edge
+  };
+  const Ck = (cx, cz, k) => C[(cz * w + cx) * 4 + k];
+  const R = s; // ring depth: one nav cell
+  for (let i = 0; i < h; i++) { // west and east
+    const z0 = i * s, z1 = (i + 1) * s;
+    const bw = quad(-R, z0, 0, z1, fo(-R, z0), Ck(0, i, 0), Ck(0, i, 3), fo(-R, z1));
+    if (i + 1 < h && Math.abs(Ck(0, i, 3) - Ck(0, i + 1, 0)) > 1e-4) { const a = Ck(0, i, 3), bb = Ck(0, i + 1, 0); face(bw, [[-R, fo(-R, z1), z1], [0, bb, z1], [0, a, z1]], a >= bb); }
+    const be = quad(S, z0, S + R, z1, Ck(w - 1, i, 1), fo(S + R, z0), fo(S + R, z1), Ck(w - 1, i, 2));
+    if (i + 1 < h && Math.abs(Ck(w - 1, i, 2) - Ck(w - 1, i + 1, 1)) > 1e-4) { const a = Ck(w - 1, i, 2), bb = Ck(w - 1, i + 1, 1); face(be, [[S, bb, z1], [S + R, fo(S + R, z1), z1], [S, a, z1]], a >= bb); }
+  }
+  for (let i = 0; i < w; i++) { // north and south
+    const x0 = i * s, x1 = (i + 1) * s;
+    const bn = quad(x0, -R, x1, 0, fo(x0, -R), fo(x1, -R), Ck(i, 0, 1), Ck(i, 0, 0));
+    if (i + 1 < w && Math.abs(Ck(i, 0, 1) - Ck(i + 1, 0, 0)) > 1e-4) { const a = Ck(i, 0, 1), bb = Ck(i + 1, 0, 0); face(bn, [[x1, a, 0], [x1, bb, 0], [x1, fo(x1, -R), -R]], a >= bb); }
+    const bs = quad(x0, S, x1, S + R, Ck(i, h - 1, 3), Ck(i, h - 1, 2), fo(x1, S + R), fo(x0, S + R));
+    if (i + 1 < w && Math.abs(Ck(i, h - 1, 2) - Ck(i + 1, h - 1, 3)) > 1e-4) { const a = Ck(i, h - 1, 2), bb = Ck(i + 1, h - 1, 3); face(bs, [[x1, bb, S], [x1, a, S], [x1, fo(x1, S + R), S + R]], a >= bb); }
+  }
+  // Ring corners.
+  quad(-R, -R, 0, 0, f(-R, -R), f(0, -R), Ck(0, 0, 0), f(-R, 0));
+  quad(S, -R, S + R, 0, f(S, -R), f(S + R, -R), f(S + R, 0), Ck(w - 1, 0, 1));
+  quad(-R, S, 0, S + R, f(-R, S), Ck(0, h - 1, 3), f(0, S + R), f(-R, S + R));
+  quad(S, S, S + R, S + R, Ck(w - 1, h - 1, 2), f(S + R, S), f(S + R, S + R), f(S, S + R));
+  // Coarse cells: 1 tile, outside the ring.
+  const XS = [];
+  for (let x = -APRON; x <= -1; x++) XS.push(x);
+  XS.push(-R);
+  for (let x = 0; x <= S; x++) XS.push(x);
+  XS.push(S + R);
+  for (let x = S + 1; x <= S + APRON; x++) XS.push(x);
+  const F = new Float32Array(XS.length * XS.length);
+  for (let j = 0; j < XS.length; j++) for (let i = 0; i < XS.length; i++) F[j * XS.length + i] = f(XS[i], XS[j]);
+  for (let j = 0; j + 1 < XS.length; j++) for (let i = 0; i + 1 < XS.length; i++) {
+    const x0 = XS[i], x1 = XS[i + 1], z0 = XS[j], z1 = XS[j + 1];
+    if (x0 >= -R && x1 <= S + R && z0 >= -R && z1 <= S + R) continue; // the map and the ring
+    const n = XS.length;
+    quad(x0, z0, x1, z1, F[j * n + i], F[j * n + i + 1], F[(j + 1) * n + i + 1], F[(j + 1) * n + i]);
+  }
+  const out = [];
+  let k = 0;
+  for (const c of chunks.values()) out.push({ id: 'map-apron-' + k++, mesh: c.b.finish(), bounds: [c.x0, c.z0, c.x1, c.z1] });
+  return { chunks: out, heightAt: f, river: riverOut(level) };
+}
+// Apron props: a jittered 2-tile grid, denser near the map; each place keeps a forest of its own kind.
+// Pines are split over the pine variants by position (as the map generator does).
+const APRON_MIX = {
+  kilnreach: [['ash-tree', 3], ['pine*', 3], ['boulder', 2], ['dead-tree', 1]],
+  mossvault: [['veil-tree', 3], ['root-trunk', 2], ['mushroom-tree', 2], ['pine*', 1]],
+  'glowcap-hollow': [['mushroom-tree', 3], ['veil-tree', 2], ['pine*', 2], ['mushrooms', 1]],
+  shardfen: [['veil-tree', 3], ['pine*', 3], ['crystal-teal', 1], ['mossy-rocks', 1]],
+  reedmarch: [['pine*', 5], ['veil-tree', 2], ['reeds', 2], ['mossy-rocks', 1]],
+  silverrun: [['reeds', 3], ['pine*', 3], ['mossy-rocks', 2]],
+  'cinder-hollow': [['dead-tree', 2], ['glass-rock', 1], ['pine*', 2]],
+  'kilnmoor-ruins': [['pine*', 4], ['bent-tree', 2], ['ruin-arch', 1], ['bush', 1]],
+  '*': [['pine*', 7], ['ash-tree', 1], ['bent-tree', 1], ['boulder', 1]],
+};
+const APRON_PINES = [['pine', 0.4], ['pine-b', 0.15], ['pine-c', 0.15], ['pine-d', 0.15], ['pine-e', 0.15]];
+function apronProps(level, ap, recipes) {
+  const S = level.size[0], out = [], step = 2;
+  for (let gz = -APRON + 1; gz < S + APRON - 1; gz += step) for (let gx = -APRON + 1; gx < S + APRON - 1; gx += step) {
+    const x = gx + (hash2(gx * 4, gz * 4, 501) - 0.5) * 1.6, z = gz + (hash2(gx * 4, gz * 4, 502) - 0.5) * 1.6;
+    const cx = Math.min(S, Math.max(0, x)), cz = Math.min(S, Math.max(0, z)), d = Math.hypot(x - cx, z - cz);
+    if (d < 1.2) continue;
+    const keep = d < 12 ? 0.9 : d < 20 ? 0.6 : 0.35;
+    if (hash2(gx * 4, gz * 4, 503) > keep) continue;
+    const y = ap.heightAt(x, z), dr = polyDist(ap.river, x, z);
+    const g = apronGround(level, x, z, y);
+    const list = APRON_MIX[g.place] || APRON_MIX['*'];
+    let r = hash2(gx * 4, gz * 4, 504) * list.reduce((a, e) => a + e[1], 0), pick = list[0][0];
+    for (const [id, wt] of list) { if ((r -= wt) < 0) { pick = id; break; } }
+    if (dr < RIVER_HALF + 1.5 && pick !== 'reeds') continue;
+    if (pick === 'pine*') {
+      let q = hash2(Math.round(x * 16), Math.round(z * 16), 4441);
+      pick = 'pine';
+      for (const [id, wt] of APRON_PINES) { if ((q -= wt) < 0) { pick = id; break; } }
+    }
+    if (!recipes[pick]) continue;
+    out.push({ recipe: pick, at: [+x.toFixed(2), +z.toFixed(2)], y, yaw: hash2(gx * 4, gz * 4, 505) * Math.PI * 2, scale: 0.85 + hash2(gx * 4, gz * 4, 506) * 0.3 });
+  }
+  return out;
+}
+
 // Column-major placement: yaw about y, uniform scale, at (x, y, z). Same convention as the view.
 export function placeMatrix(x, y, z, yaw, s) {
   const c = Math.cos(yaw) * s, n = Math.sin(yaw) * s;
   return [c, 0, -n, 0, 0, s, 0, 0, n, 0, c, 0, x, y, z, 1];
 }
 
-export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks = true } = {}) {
+export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks = true, apron = true } = {}) {
   const H = cellHeights(level), WF = waterField(level), C = cornerHeights(level, H, WF);
   const { w, h, navCell: s, layers } = level;
   const heightAt = (x, z) => {
     const cx = Math.min(w - 1, Math.max(0, Math.floor(x / s))), cz = Math.min(h - 1, Math.max(0, Math.floor(z / s)));
     return Math.max(0, H[cz * w + cx]);
   };
-  const terrain = buildTerrainChunks(level, H, C, 32, flecks, WF).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
-  const waters = [{ id: 'map-river', mesh: buildWater(level) }];
+  const terrain = buildTerrainChunks(level, H, C, 64, flecks, WF).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
+  // R4 P4F (M-VOID): the apron round the map (chunks after the map's, ids map-apron-*); apron: false leaves it out.
+  const ap = apron ? buildApron(level, C, flecks) : null;
+  if (ap) for (const c of ap.chunks) terrain.push(c);
+  const waters = [{ id: 'map-river', mesh: buildWater(level, ap ? ap.river : null) }];
 
   // Props grouped by recipe.
   const groups = new Map();
@@ -360,6 +534,18 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
     const at = (LANE_CLEAR.has(p.recipe) && outOfLane(level, p.at[0], p.at[1])) || p.at;
     const y = p.recipe === 'crown-ring' ? 0 : heightAt(at[0], at[1]);
     g.instances.push({ at, h: (r.displayHeight || 1) * (p.scale || 1), xform: placeMatrix(at[0], y, at[1], p.yaw || 0, (p.scale || 1) * g.scale) });
+  }
+
+  // Apron props (R4 P4F): the same recipes, so they join the map's groups (no new meshes, no new draws).
+  if (ap) for (const p of apronProps(level, ap, recipes)) {
+    const r = recipes[p.recipe];
+    let g = groups.get(p.recipe);
+    if (!g) {
+      const built = buildRecipe ? buildRecipe(r, { seed: 0 }) : null;
+      g = { recipe: p.recipe, mesh: built ? built.mesh : null, scale: built ? built.displayScale : 1, objectId: PROP_ID0 + (nextId++ % PROP_IDS), instances: [] };
+      groups.set(p.recipe, g);
+    }
+    g.instances.push({ at: p.at, h: (r.displayHeight || 1) * p.scale, apron: true, xform: placeMatrix(p.at[0], p.y, p.at[1], p.yaw, p.scale * g.scale) });
   }
 
   const lights = (level.lights || []).map((l, k) => {
