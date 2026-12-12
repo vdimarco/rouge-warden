@@ -637,7 +637,8 @@ The roster SHALL have ten heroes, five a faction, with a support saver, a mobile
 
 - GIVEN a teamfight on desktop (1280x720) or phone (390x844) and a hero that starts a cast
 - WHEN the windup starts
-- THEN a ring, fan or arrow in the side colour (teal for the player's team, red-orange for the other) shows above the caster's head along with the ground mark, an enemy's faction ground art under it is dimmed, and nothing shows over a caster hidden in fog
+- THEN a ring, wedge or arrow in the side colour (teal for the player's team, red-orange for the other), on a dark plate of the same side colour, shows above the caster's HP bar along with the ground mark, an enemy's faction ground art under it is dimmed, and nothing shows over a caster hidden in fog
+- AND a judge names the shape and the team in all 8 teamfight frames of spellread.e2e at 1280x720 and in at least 6 of 8 at 390x844
 
 ### Requirement: Lantern flares call the team, and bots answer (R5 P5D)
 

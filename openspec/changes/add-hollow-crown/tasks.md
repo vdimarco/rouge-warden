@@ -87,6 +87,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 
 - [x] R5 P5A four new heroes: Pell (Emberhold mobile assassin), Hesper (Emberhold zone controller), Fenna (Veilwood support saver), Ossery (Veilwood ranged siege) in `content/heroes.js` and `content/abilities.js`; provisional pose tables `heroes-3.json` (tools/heroes3); model recipes; spell art (`fx/abilities/<id>.js`); bot kit rules (`bots/kits.js`); BIBLE 4.8 to 4.11. Checks: `kits-wave1.test` 18/18, `kits.test` 32/32, `ability.test` 8/8, `heroes-wave1.mjs 50 1`
 - [x] R5 P5A spell marks: a glyph over the caster for every windup (ring, fan, arrow, side colour, hidden in fog); enemy faction ground art dimmed (`ground: true` parts); `spellread.e2e` takes all ten heroes, `VIEW` and `ONLY`
+- [x] R5 P5A fix: glyph on a dark side plate, 3-texel cells at one depth (no striped rows), 5.6 tiles up over the bar; solid wedge for a cone, 8-way arrow; ally and toggle rings 2 tiles. spellread.e2e 3/3 at 1280x720 and 390x844; judged 8/8 at 1280x720 and 8/8 at 390x844
+- [ ] R5 P5A open: contracts.test, info.test (STATUS_TEXT) and teams.test still expect six heroes (files with no R5 owner); the win-rate check reruns once items.js has builds for the four new heroes
 - [ ] R5 P5A open (other owners): scale.js DISPLAY_HEIGHT for the four; ui/text.js names and ROLE_NAME for controller and siege; ui/art.js icons and portraits; items.js BUILDS for the four; bots/index.js lane roles; contracts.test HERO_IDS; sounds; the item-actives import line once `content/item-actives.js` is committed
 
 ## Checks
