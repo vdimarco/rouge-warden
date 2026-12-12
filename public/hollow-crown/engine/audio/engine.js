@@ -281,15 +281,18 @@ export function createAudio(opts = {}) {
   const detach = () => {
     if (opts.listen === false || !target) return;
     detachGesture();
-    if (doc) { doc.removeEventListener('visibilitychange', onVis); globalThis.removeEventListener?.('pagehide', onHide); }
+    if (doc) { doc.removeEventListener('visibilitychange', onVis); globalThis.removeEventListener?.('pagehide', onHide); globalThis.removeEventListener?.('pageshow', onShow); }
   };
   const onHide = () => { hidden = true; if (ctx && unlocked) ctx.suspend(); };
+  // A page brought back from the back-forward cache gets pageshow and no visibilitychange: the sound comes back.
+  const onShow = () => { hidden = doc ? doc.visibilityState === 'hidden' : false; if (ctx && unlocked && !hidden && !userSuspended) ctx.resume(); };
   if (opts.listen !== false && target) {
     for (const e of GESTURES) target.addEventListener(e, onGesture, true);
     if (doc) {
       hidden = doc.visibilityState === 'hidden';
       doc.addEventListener('visibilitychange', onVis);
       globalThis.addEventListener?.('pagehide', onHide);
+      globalThis.addEventListener?.('pageshow', onShow);
     }
   }
   return api;
