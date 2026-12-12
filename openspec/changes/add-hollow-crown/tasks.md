@@ -117,3 +117,17 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Last hits per hero by 10:00 at Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 (bot farming, P5D)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
 
+
+## Draft, pick numbers, objectives in the world and night reading (R5 P5C)
+
+- [x] Role-aware draft: two teams share no hero over 1000 seeds (`draft.test.mjs`)
+- [x] Pick screen: pick a hero, one optional ban, cooldown, mana, range and damage for each ability
+- [x] Pick screen at 1280: "Enemy bots" label unclipped, info panel filled; compact layout on short screens
+- [x] Loading card shows both lineups and the bans
+- [x] Wells and stones drawn in the world, at least 12 px across, colour follows state (`objectives-world.e2e.mjs`)
+- [x] Night bands not more than 70% near-black at 390 and 1280; at most 4 flat lamp discs per view; rain under 10% (`night-read.e2e.mjs`)
+- [x] match.e2e labels for 3v3 and the 10-minute rule
+- [ ] dusk.e2e 9/9: the dusk luma gate (dusk at least night + 5) fails by 2.4 after the night fog floor; needs a lead decision
+- [ ] match.e2e casts: Wren's E is not drawn (view bug, there before this round)
+- [ ] main.js wires `objectiveMarks.update` and passes bans to `createMatch` (P5D)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run

@@ -294,3 +294,21 @@ How it is built:
 
 Check: `node qa/hollow-crown/items.test.mjs`; `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives`, `economy.mjs 10 player 1`, `economy.mjs tower`.
 
+
+## Draft, pick numbers, objectives in the world and night reading (R5 P5C)
+
+Sources:
+- Draft: the snake pick order (A, B, B, A, A, B ...) used in sports drafts and school-yard picks. Roles fill first, then the best free hero. Names, heroes and rules are our own.
+- Wells and stones in the world: our own prop recipes in the existing voxel prop builder. No new rendering technique.
+- Night fog floor: a luma floor on unknown fog, lifted toward a cool blue. The palette pick then dithers it with the ordered dither the composite already uses (Bayer 1973).
+- Lamp pools: the pool edge is broken with a per-pixel hash threshold (a dithered alpha edge, as in screen-door transparency), so a pool fades over a few pixels instead of a flat disc.
+- Rain: measured only. The cap is 140 drops of 3 px.
+
+How it is built:
+- `game/content/draft.js`: `draftTeams(seed, size)` gives two teams with no shared hero; `botBans`, `maxBans`, `matchDraft`, `rememberDraft` and `takeDraft` carry the bans from the pick screen through the loading card to `createMatch`; `abilityStats` and `statLine` give cooldown, mana, range and damage.
+- Pick screen: one optional ban, an ability panel with the four numbers, and a compact layout below 190 low-res px.
+- Loading card: both lineups and the bans line.
+- `game/view/objective-props.js` and `objective-marks.js`: wells and stones stand in the scene; their colour follows the objective state.
+- `engine/light/lightpass.js`: `FOG_FLOOR_NIGHT = 0.1`, weighted by night. `composite.glsl.js`: night shoulder 0.4, soft pool inner and edge picks.
+
+Check: `node qa/hollow-crown/draft.test.mjs`; with the server, `objectives-world.e2e.mjs`, `night-read.e2e.mjs`, `dusk.e2e.mjs`, `match.e2e.mjs`.

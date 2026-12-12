@@ -764,3 +764,35 @@ Hollow Crown SHALL have a cabinet at the end of the Strategy row on the homepage
 - GIVEN the arcade homepage at 1280, 390 and 320 px wide
 - WHEN the player opens the Strategy row and starts the Hollow Crown cabinet
 - THEN the marquee shows the whole title and subtitle, and the game's title screen loads
+
+### Requirement: Draft, bans and the loading card (R5 P5C)
+
+Before a match the player SHALL pick one hero and MAY ban one. Bots fill both teams by role, and the two teams SHALL never share a hero. The pick screen SHALL show cooldown, mana, range and damage for each ability. The loading card SHALL show both lineups and the bans.
+
+#### Scenario: Picking with a ban
+
+- GIVEN the pick screen at 1280 or 390 px wide
+- WHEN the player bans a hero and picks another
+- THEN the banned hero is on neither team, and the loading card lists both lineups and the ban
+
+#### Scenario: Reading an ability
+
+- GIVEN the pick screen with a hero selected
+- WHEN the player looks at the info panel
+- THEN each ability shows its cooldown, mana, range and damage, with no cut text
+
+### Requirement: Objectives and lights read in the world (R5 P5C)
+
+Lantern wells and beacon stones SHALL stand in the world, at least 12 low-res px across at 1280 and 390, and change colour with their state. At night no band a quarter of the screen tall SHALL be more than 70% near-black. A view SHALL hold at most 4 flat lamp discs, and rain SHALL cover at most 10% of the frame.
+
+#### Scenario: A stone opens
+
+- GIVEN a beacon stone on screen
+- WHEN it changes from closed to open to taken
+- THEN its colour changes in the world
+
+#### Scenario: Night on the lane
+
+- GIVEN night mood at 390 and 1280
+- WHEN the camera rests on the lane, base, top or river
+- THEN the ground and paths stay readable, and lamp pools fade at their edges
