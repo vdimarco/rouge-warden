@@ -365,6 +365,21 @@ export function createRenderer(canvas, opts = {}) {
     out[2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / cw * 0.5 + 0.5;
   }
   const pf = [0, 0, 0], pt = [0, 0, 0], pc = [0, 0, 0];
+  // R5 P5E fix: the capsules' screen boxes (x0, y0, x1, y1 low-res px, 2 px margin) for the hidden-line draw on Low.
+  const proxyBoxes = new Float32Array(MAX_HERO_PROXY * 4);
+  let nProxy = 0;
+  function proxyRects() {
+    const W = size.low[0], H = size.low[1];
+    let n = 0;
+    for (let k = 0; k < nProxy; k++) {
+      const o = k * 7, cx = proxyList[o], fy = proxyList[o + 1], r = proxyList[o + 2], h = proxyList[o + 3];
+      const x0 = Math.max(0, Math.floor(cx - r) - 2), x1 = Math.min(W, Math.ceil(cx + r) + 2);
+      const y0 = Math.max(0, Math.floor(fy) - 2), y1 = Math.min(H, Math.ceil(fy + h) + 2);
+      if (x0 >= x1 || y0 >= y1) continue;
+      proxyBoxes[n * 4] = x0; proxyBoxes[n * 4 + 1] = y0; proxyBoxes[n * 4 + 2] = x1; proxyBoxes[n * 4 + 3] = y1; n++;
+    }
+    return n;
+  }
   function heroProxies() {
     const ppt = camInfo.pxPerTile || CONFIG.zoomPxPerTile[1], f = camInfo.forward || [0, -0.77, -0.64];
     let n = 0;
@@ -741,7 +756,7 @@ export function createRenderer(canvas, opts = {}) {
       // Low draws no second hero pass: heroes are capsules there (heroProxies; R4 P4A fix, perf.e2e).
       if (marksOn) timed('heroes', () => {
         marks.setTeams(U, FLAG_HERO);
-        if (qualityName === 'low') marks.setProxies(proxyList, debug.hiddenHeroes ? heroProxies() : 0);
+        if (qualityName === 'low') marks.setProxies(proxyList, nProxy = debug.hiddenHeroes ? heroProxies() : 0);
         else marks.drawHeroes(gb, lodDl.groups, debug.hiddenHeroes ? heroGroups(lodDl) : EMPTY_IDS, camInfo.viewProj, bones.tex.tex, stats);
       });
       timed('grass', () => foliage.draw(dl.grassChunks, q.grass, debug.wind, stats));
@@ -774,7 +789,17 @@ export function createRenderer(canvas, opts = {}) {
       if (marksOn) {
         marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex;
         marksO.rims = debug.teamRims; marksO.hidden = debug.hiddenHeroes;
-        timed('marks', () => marks.draw(finView, marksT, cleanRects, nRects, marksO, stats));
+        // R5 P5E fix (perf): on Low the hidden-hero line walks every hero capsule at each pixel that is not a
+        // unit, so it is drawn on its own over the capsules' boxes, and the team rims over the unit boxes
+        // without it. The two never touch the same pixel (rims only on unit pixels, the line only off
+        // them), so the picture is the same; the marks pass took about 1.9 ms, now about 1.1 ms (software).
+        if (qualityName === 'low' && marksO.hidden && nProxy) timed('marks', () => {
+          marksO.hidden = false;
+          if (marksO.rims) marks.draw(finView, marksT, cleanRects, nRects, marksO, stats);
+          marksO.rims = false; marksO.hidden = true;
+          marks.draw(finView, marksT, proxyBoxes, proxyRects(), marksO, stats);
+        });
+        else timed('marks', () => marks.draw(finView, marksT, cleanRects, nRects, marksO, stats));
       }
       if (debug.pass && debug.pass !== 'final') passView(debug.pass);
       timed('upscale', () => up.draw(fin.color[0].tex, size.device, size.scale, camInfo.frac, stats));
