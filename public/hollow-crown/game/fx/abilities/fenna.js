@@ -43,7 +43,7 @@ export const FENNA_FX = {
     parts: [
       { t: 0, emit: 'sparkTeal', n: 10, at: 'target', y: 0.8 },
       { t: 0, dur: 1.25, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.55, I, SNARE_C) },
-      { t: 0, dur: 1.25, at: 'target', light: { color: GLOW, radius: 1.2, intensity: 0.6, steps: 3, y: 0.4 }, fade: 0.5 },
+      { t: 0, dur: 0.3, at: 'target', light: { color: GLOW, radius: 1.2, intensity: 0.6, steps: 3, y: 0.4 }, fade: 0.8 },
     ],
   },
   // E Cocoon: a silk shell wraps the ally for 1.25 s, then opens with a burst of motes.
