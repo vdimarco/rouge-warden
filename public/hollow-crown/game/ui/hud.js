@@ -285,7 +285,7 @@ function refusedLine(ui, r, m) {
   const tw = m.towerWarn, rf = m.refused;
   let src, warn = false;
   if (tw && tw.left > 0 && tw.text) { src = tw.text; warn = true; } else if (rf && rf.text && rf.left > 0) src = rf.text;
-  else return;
+  else return false;
   if (src !== refSrc) { refSrc = src; refUp = up(src); }
   const f = ui.fonts.word;
   let t = refUp;
@@ -296,7 +296,12 @@ function refusedLine(ui, r, m) {
   ui.rect(cx - (w >> 1) + 1, y + 1, w - 2, h - 2, N.deep);
   REF_O.color = warn ? 0xff6b5bff : 0xffd27aff; REF_O.id = warn ? 'hud:tower' : 'hud:refused';
   ui.label(t, cx, y + ((h - f.h) >> 1), REF_O);
+  return true;
 }
+// The HUD blocks reported in out.rects: the layout's, with the toast row only while a toast shows (an empty
+// row is not a HUD block: world clicks go through it, and it does not count as covered screen).
+const RECTS = {}, NO_TOAST = { x: 0, y: 0, w: 0, h: 0 };
+let rectsOf = null;
 
 // Ability and item tooltips (R4 P4E, M-INFO): the slot under the pointer sets one tip; drawHud draws it
 // last (over every panel) with imgui.tooltip, above the slot, and gives its rect in out.tipRect.
@@ -381,9 +386,12 @@ export function drawHud(ui, L, m, io = NONE) {
     drawStatusStrip(ui, STACK.x, y, p.statuses, top ? Math.max(40, (r.score ? r.score.x : r.hero.x + 200) - STACK.x) : r.hero.w + (r.items ? r.items.w + 2 : 0), 'hud:status');
   }
   recallLine(ui, r.hero, p, L, top);
-  refusedLine(ui, r.toast, m);
+  const toast = refusedLine(ui, r.toast, m);
   drawTip(ui, out, L);
-  out.rects = r;
+  if (r !== rectsOf) { for (const k in RECTS) delete RECTS[k]; rectsOf = r; } // a new layout: drop its old keys
+  Object.assign(RECTS, r);
+  RECTS.toast = toast ? r.toast : NO_TOAST;
+  out.rects = RECTS;
   out.touch = H.touch;
   out.tl = H.tl;
   return out;
