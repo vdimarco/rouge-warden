@@ -466,6 +466,11 @@ export function boot(canvas, opts = {}) {
     onAction(a, fl) {
       events.push({ tick: st.tick, type: 'action', action: a, screen: fl.screen });
       // R5 (P5B goal, P5D wiring): a match started from the screens opens with the shop and its picks (0:00)
+      // R5 P5D fix: the title's Practice (params.practice, P5F) runs the guided practice, not a plain match.
+      if (a.go === 'match' && (a.params || fl.params || {}).practice) {
+        practice.start(a.params || fl.params).then(() => { if (st.match) { fl.go('match'); afterFlow(); } }, (e) => log.info('practice failed: ' + (e && e.message)));
+        return true;
+      }
       if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); if (st.match) st.overlay = 'shop'; return true; }
       // No loading screen without a map: the pick screen stays (the #fail note says why).
       if ((a.go === 'loading' || a.start) && !st.mapReady) { events.push({ tick: st.tick, type: 'blocked', screen: 'loading', reason: st.mapError || 'map not ready' }); return true; }
@@ -499,8 +504,8 @@ export function boot(canvas, opts = {}) {
   // P5F ships game/ui/screens/practice.js. Contract: it exports startPractice(app, params) -> a run
   // { update(dt), draw(ui, L), end() } (each optional); startPractice starts its own match with
   // app.startMatch. main.js calls run.update each rendered match frame, run.draw after the match HUD, and
-  // run.end when the match view closes. Until the file lands, app.practice.start(params) plays a plain
-  // match on Easy (practice.ready is false), so a title button can be wired now.
+  // run.end when the match view closes. P5F shipped it (its bots use KNOBS.practice, imported in
+  // bots/knobs.js from bots/practice-tier.js). If the import fails, a plain Easy match stands in.
   const practice = {
     ready: false, mod: null,
     async load() {
