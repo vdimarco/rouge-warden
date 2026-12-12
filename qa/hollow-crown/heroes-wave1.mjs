@@ -108,7 +108,7 @@ let failed = 0;
 const check = (name, ok, note) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (note ? '\n     ' + note : '')); if (!ok) failed++; };
 const row = (h) => { const s = stat[h]; if (!s) return `${h}: no matches`; const p = s.w / s.n; return `${h} ${(p * 100).toFixed(0)}% of ${s.n} (+-${(ci(p, s.n) * 100).toFixed(0)})`; };
 const bad = NEW.filter((h) => !stat[h] || stat[h].w / stat[h].n < LO || stat[h].w / stat[h].n > HI);
-check(`1 each checked hero wins ${LO * 100} to ${HI * 100}% of its swap matches`, bad.length === 0, NEW.map(row).join('; '));
+check(`1 each checked hero wins ${Math.round(LO * 100)} to ${Math.round(HI * 100)}% of its swap matches`, bad.length === 0, NEW.map(row).join('; '));
 const rest = Object.keys(stat).filter((h) => !NEW.includes(h));
 if (rest.length) console.log('     info, the others: ' + rest.map(row).join('; '));
 const low = [], rows = [];
