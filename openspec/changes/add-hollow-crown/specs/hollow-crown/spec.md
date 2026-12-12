@@ -1035,3 +1035,43 @@ The title menu SHALL offer Drawn Lots beside the normal match. In Drawn Lots eve
 - GIVEN `node qa/hollow-crown/lots.mjs 20 normal 1` (3v3) and `node qa/hollow-crown/lots.mjs 10 normal 101 --size 5`
 - WHEN bots play every hero of each drawn lot to the result
 - THEN every match ends by 10:00, at most 2 in 10 on the time limit, no unit is stuck over 5 s or stands still over 5 s while it wants to move, and every hero casts in every match
+
+### Requirement: One kill count and clear boxes (R6 P6F)
+
+The top HUD, the scoreboard K column and the result screen SHALL show the same hero-kill count. The result SHALL say why the winner won. HUD boxes SHALL NOT cover each other, the ally portraits or the score. A hero below level 3 SHALL see a warning before it walks into an enemy tower's range.
+
+#### Scenario: Kill counts agree all match
+
+- GIVEN a bot-played 10-minute match at 1280x720 or 390x844
+- WHEN the top score, the K column sum and the end state are read every 10 s and on the result screen
+- THEN all of them show the same two numbers (`qa/hollow-crown/kills.e2e.mjs`)
+
+#### Scenario: The result says why
+
+- GIVEN a match that ends on the Crownstone, a surrender or the time limit
+- WHEN the result screen shows
+- THEN a line under the time names the reason, for example "Veilwood Crownstone fell" or "Time: more towers kept, 3 to 1", and no quarter band of the frame is more than 70% near-black
+
+#### Scenario: Boxes stay apart on every layout
+
+- GIVEN a first match or a guided practice at 390x844, 844x390 or 1280x720
+- WHEN the hint, the practice panel, toasts, the pinned unit card, the ally portraits and the score are drawn
+- THEN no two of them overlap by any pixel, and on a phone the unit card uses at most 12% of the height and folds to one row while the player deals or takes damage (`layout.e2e.mjs`)
+
+#### Scenario: A new hero is warned before a tower
+
+- GIVEN a level 1 or 2 hero walking at an enemy tower at 390x844
+- WHEN it comes within 4 tiles of the tower's reach
+- THEN the toast row shows "Tower ahead! Wait for creeps" before it enters range, in 10 of 10 runs, and no hero dies to a tower before 1:00 (`towerwarn.e2e.mjs`)
+
+#### Scenario: The pick screen fits sixteen heroes
+
+- GIVEN the pick screen at 390x844, 844x390 or 1280x720
+- WHEN each hero is selected
+- THEN every hero name sits inside its card frame and the info panel shows each ability's cooldown, mana, range and damage (`pick.e2e.mjs`)
+
+#### Scenario: Attacks and hurts read at 30 and 60 fps
+
+- GIVEN every attack and hurt clip on the engine animator at 30 and 60 fps
+- WHEN the motion critic reads the poses shown on each display frame
+- THEN attacks show 2 wind-up poses, a smear, the contact within one frame of the hit and 2 recovery poses, hurts flinch within one pose step and settle by 0.6 s, and the mean score is at least 7 of 10 (`motion-critic.mjs`)

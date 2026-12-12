@@ -251,3 +251,17 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] `game/modes/index.js` installModes: the screen and a title menu row; main.js calls it, keeps the mode on the match and the result, and opens a fresh draw on Play again or Change hero
 - [x] `qa/hollow-crown/lots.test.mjs`, `qa/hollow-crown/lots.mjs` (bot runs and the stuck gate), `qa/hollow-crown/lots.e2e.mjs` (title to match at 1280x720, 390x844, 844x390; Play again)
 - [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`, P6F); the lots screen draws the hero's letter until then
+
+## R6 P6F: one truth on screen, nothing in the way
+
+- [x] One kill count: `hud-model.js` `heroKills` feeds the top HUD, the scoreboard K column, the result rows and `rows().end` (`endState`); `qa/hollow-crown/kills.e2e.mjs` samples every 10 s at 1280x720 and 390x844
+- [x] The result says why the winner won (`result.js` `whyText`) and dims the world evenly (`RESULT_VEIL`); `qa/hollow-crown/result-dim.e2e.mjs`
+- [x] Boxes: a toast row in the HUD band (`hud-layout.js` `ui.toast`), the practice panel clear of the portraits and the score, the phone unit card at most 12% of the height and one row in a fight (`card.js` `setCardCombat`, `CARD_AVOID`); `layout.e2e.mjs` checks 0 px overlap at 390x844, 844x390 and 1280x720
+- [x] Tower warning for heroes below level 3 (`hud-model.js` `towerWatch`, `m.towerWarn`); `towerwarn.test.mjs` and `towerwarn.e2e.mjs` (10 new-player runs at 390x844)
+- [x] Colorblind cue browser check (`colorblind.e2e.mjs`)
+- [x] STATUS_TEXT for every wave-2 status (`text.js`); info.test 10/10
+- [x] Pick screen for 16 heroes: names inside their frames at 390x844, every ability's cooldown, mana, range and damage at 390x844 and 844x390 (`pick.js`, `pick.e2e.mjs`)
+- [x] Title side column for six rows; desktop menu rows 24 css px
+- [x] Motion critic for attack and hurt clips at 30 and 60 fps (`qa/hollow-crown/motion-critic.mjs`), deeper Gorrum and Cindermaw flinch, Geode Beetle and Mirefin rear back further
+- [ ] Rules team score counts only hero kills (P6C, `rules/index.js`); the HUD already shows hero kills
+- [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`)
