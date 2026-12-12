@@ -46,34 +46,34 @@ export const ITEMS = {
   // ---------- finished ----------
   cinderedge: item('cinderedge', { name: 'Cinderedge', kind: 'finished', cost: 1200, from: ['copper-knife', 'copper-knife'], fee: 500,
     stats: { damage: 30 }, short: '+30 damage, burn', text: '+30 damage; attacks burn for 20 over 2 s' }),
-  briarcoat: item('briarcoat', { name: 'Briarcoat', kind: 'finished', cost: 1350, from: ['quilted-vest', 'bramble-band'], fee: 600,
+  briarcoat: item('briarcoat', { name: 'Briarcoat', kind: 'finished', cost: 1100, from: ['quilted-vest', 'bramble-band'], fee: 350,
     stats: { armor: 6, hpMax: 300, reflect: 20 }, short: '+6 armor, +300 HP', counters: ['steel'], text: '+6 armor, +300 HP; returns 20% of melee attack damage taken' }),
-  'moonlit-lens': item('moonlit-lens', { name: 'Moonlit Lens', kind: 'finished', cost: 1500, from: ['wick-charm', 'wick-charm'], fee: 700, active: true,
+  'moonlit-lens': item('moonlit-lens', { name: 'Moonlit Lens', kind: 'finished', cost: 1150, from: ['wick-charm', 'wick-charm'], fee: 350, active: true,
     stats: { manaMax: 300, spellAmp: 15 }, short: '+300 mana, +15% power', counters: ['hidden'], text: '+300 mana, +15% ability damage. Use: reveal radius 8 at a point for 4 s' }),
-  'gale-striders': item('gale-striders', { name: 'Gale Striders', kind: 'finished', cost: 1200, from: ['roadwalker-boots', 'copper-knife'], fee: 450,
+  'gale-striders': item('gale-striders', { name: 'Gale Striders', kind: 'finished', cost: 1050, from: ['roadwalker-boots', 'copper-knife'], fee: 300,
     stats: { speed: 1.2, atkSpeed: 25 }, short: '+1.2 speed, +25% atk', counters: ['chase'], text: '+1.2 move speed, +25% attack speed' }),
-  'heartwood-totem': item('heartwood-totem', { name: 'Heartwood Totem', kind: 'finished', cost: 1450, from: ['bramble-band', 'wick-charm'], fee: 650, active: true,
+  'heartwood-totem': item('heartwood-totem', { name: 'Heartwood Totem', kind: 'finished', cost: 1150, from: ['bramble-band', 'wick-charm'], fee: 350, active: true,
     stats: { hpMax: 250, manaMax: 150 }, short: '+250 HP, heal allies', text: '+250 HP, +150 mana. Use: heal allies within 7 for 150' }),
-  'ashen-brand': item('ashen-brand', { name: 'Ashen Brand', kind: 'finished', cost: 1050, from: ['copper-knife', 'soot-vial'], fee: 400,
+  'ashen-brand': item('ashen-brand', { name: 'Ashen Brand', kind: 'finished', cost: 1000, from: ['copper-knife', 'soot-vial'], fee: 350,
     stats: { damage: 22 }, short: '+22 dmg, cuts healing', counters: ['heal'],
     text: '+22 damage; attacks leave Ashen for 3 s: the target heals 40% less' }),
-  'tidecall-locket': item('tidecall-locket', { name: 'Tidecall Locket', kind: 'finished', cost: 1200, from: ['river-pearl', 'wick-charm'], fee: 450, active: true,
+  'tidecall-locket': item('tidecall-locket', { name: 'Tidecall Locket', kind: 'finished', cost: 1050, from: ['river-pearl', 'wick-charm'], fee: 300, active: true,
     stats: { mres: 15, manaMax: 150, manaRegen: 1 }, short: '+15% resist, cleanse', counters: ['arcane', 'control'],
     text: '+15% spell resist, +150 mana. Use (range 8): wash an ally hero or yourself clean of slows, roots, stuns and other ' +
       'removable harm, and shield 150 for 3 s' }),
-  'rustbite-pick': item('rustbite-pick', { name: 'Rustbite Pick', kind: 'finished', cost: 1100, from: ['copper-knife', 'iron-file'], fee: 450,
+  'rustbite-pick': item('rustbite-pick', { name: 'Rustbite Pick', kind: 'finished', cost: 1000, from: ['copper-knife', 'iron-file'], fee: 350,
     stats: { damage: 20, atkSpeed: 10 }, short: '+20 dmg, breaks armor', counters: ['armor'],
     text: '+20 damage, +10% attack speed; attacks leave Rust for 4 s: -4 armor' }),
-  'mossweave-cloak': item('mossweave-cloak', { name: 'Mossweave Cloak', kind: 'finished', cost: 1250, from: ['river-pearl', 'bramble-band'], fee: 500,
+  'mossweave-cloak': item('mossweave-cloak', { name: 'Mossweave Cloak', kind: 'finished', cost: 1050, from: ['river-pearl', 'bramble-band'], fee: 300,
     stats: { mres: 20, hpMax: 300, hpRegen: 2 }, short: '+20% resist, +300 HP', counters: ['arcane'],
     text: '+20% spell resist, +300 HP, +2 HP regen' }),
-  thirstthorn: item('thirstthorn', { name: 'Thirstthorn', kind: 'finished', cost: 1150, from: ['copper-knife', 'marrow-thorn'], fee: 450,
+  thirstthorn: item('thirstthorn', { name: 'Thirstthorn', kind: 'finished', cost: 1050, from: ['copper-knife', 'marrow-thorn'], fee: 350,
     stats: { damage: 18, lifesteal: 16 }, short: '+18 dmg, +16% lifesteal', counters: ['steel'],
     text: '+18 damage; attacks heal you for 16% of the damage' }),
-  'skipstone-boots': item('skipstone-boots', { name: 'Skipstone Boots', kind: 'finished', cost: 1100, from: ['roadwalker-boots', 'feather-cord'], fee: 400, active: true,
+  'skipstone-boots': item('skipstone-boots', { name: 'Skipstone Boots', kind: 'finished', cost: 1050, from: ['roadwalker-boots', 'feather-cord'], fee: 350, active: true,
     stats: { speed: 1.0, manaMax: 100 }, short: '+1.0 speed, skip 6', counters: ['chase', 'control'],
     text: '+1.0 move speed, +100 mana. Use: skip up to 6 tiles to a point' }),
-  kilnplate: item('kilnplate', { name: 'Kilnplate', kind: 'finished', cost: 1250, from: ['quilted-vest', 'quilted-vest'], fee: 550, active: true,
+  kilnplate: item('kilnplate', { name: 'Kilnplate', kind: 'finished', cost: 1000, from: ['quilted-vest', 'quilted-vest'], fee: 300, active: true,
     stats: { armor: 10, hpRegen: 2 }, short: '+10 armor, ally armor', counters: ['steel'],
     text: '+10 armor, +2 HP regen. Use: allies within 6 get +6 armor for 4 s' }),
 };
@@ -156,7 +156,8 @@ export function buildFor(heroId, enemies = [], heroes = HEROES) {
     if (!list.includes(x)) list.push(x);
   }
   // A sixth item already in the core is replaced by the next spare, so the list holds no repeat.
-  for (const x of ['kilnplate', 'mossweave-cloak', 'briarcoat']) if (list.length < core.length + 2 && !list.includes(x)) list.push(x);
+  // P5B fix (R5 critic): 3 extras past the core (was 2), so a full build still has a next pick to spend on
+  for (const x of ['kilnplate', 'mossweave-cloak', 'briarcoat', 'heartwood-totem', 'tidecall-locket']) if (list.length < core.length + 3 && !list.includes(x)) list.push(x);
   return { line, core: core.slice(), list };
 }
 

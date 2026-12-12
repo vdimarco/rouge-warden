@@ -34,7 +34,13 @@ export function shopRect(L, rows = 0) {
   return { x: s.x + Math.floor((s.w - w) / 2), y: s.y + Math.floor((s.h - h) / 2), w, h };
 }
 
-const owns = (p) => new Set((p.items || []).filter(Boolean).map((i) => i.id));
+// Held items and the parts they were built from (Gale Striders hold the boots), so a used part is not offered again.
+const owns = (p) => {
+  const s = new Set();
+  const add = (id) => { if (!id || s.has(id)) return; s.add(id); for (const x of (ITEMS[id] && ITEMS[id].from) || []) add(x); };
+  for (const i of p.items || []) if (i) add(i.id);
+  return s;
+};
 // The buy list: m.player.build (rules), else the line items.js picks against m.enemies, else BUILDS.
 const lists = new Map();
 function buildList(p, m) {

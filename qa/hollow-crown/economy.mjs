@@ -12,7 +12,8 @@
 // node qa/hollow-crown/economy.mjs <matches> player <seed> [...]: Normal bots; one hero of team 0 (the "player")
 //   buys only what the shop shows: when the shop button would glow (ui/shop.js shopGlow) it buys the next pick at
 //   the fountain, while dead, or at a waystone (it stops by an allied outer tower and channels, as the shop's
-//   WAYSTONE button does). Check: the median player ends with at most 1500 gold unspent.
+//   WAYSTONE button does). After 20 s of glow with no shop at hand it recalls home to buy, and a full bag swaps its
+//   cheapest item for the pick (bots/shop.js swapCheapest). Check: the median player ends with at most 1500 gold unspent.
 // node qa/hollow-crown/economy.mjs tower: each hero at level 1 walks into an enemy Watch's range alone at 0:01.
 //   Checks: one shot is at most 15% of the hero's HP, and the hero lives at least 4 s.
 // Exit code 1 if a check fails.
@@ -21,7 +22,7 @@ import os from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const R = new URL('../../public/hollow-crown/', import.meta.url);
-const TPS = 30, LIMIT = 600 * TPS + 30;
+const TPS = 30, LIMIT = 600 * TPS + 30, GLOW_RECALL = 20;
 const BANDS = { easy: [10, 15], normal: [18, 24], hard: [26, 34] };
 
 async function load() {
@@ -39,8 +40,9 @@ async function load() {
   }
   const { createRng } = await import(new URL('engine/core/index.js', R));
   const shopUi = await import(new URL('game/ui/shop.js', R)).catch(() => null);
+  const botShop = await import(new URL('game/bots/shop.js', R)).catch(() => null);
   const level = () => JSON.parse(fs.readFileSync(new URL('game/content/map/ardenmere.json', R), 'utf8'));
-  return { createHeadlessMatch, disjointPicks, C, createRng, shopUi, level };
+  return { createHeadlessMatch, disjointPicks, C, createRng, shopUi, botShop, level };
 }
 
 async function playMatch({ seed, difficulty, size, objectives, player }) {
@@ -60,7 +62,7 @@ async function playMatch({ seed, difficulty, size, objectives, player }) {
   let lh10 = null, kills10 = null;
   // the scripted player: team 0's first hero; its bot moves and fights, the script shops
   const me = player ? m.heroes.find((h) => h.team === 0) : null;
-  let myBot = null, holdUntil = -1, wayTries = 0, wayOpened = 0, playerBuys = 0;
+  let myBot = null, holdUntil = -1, wayTries = 0, wayOpened = 0, playerBuys = 0, glowSince = -1, recalls = 0;
   if (me) {
     for (const b of m.bots) for (const x of b.bots || []) if (x.id === me.id) myBot = x;
     if (myBot) myBot.shop.step = 1e9; // the bot never shops for the player
@@ -72,13 +74,15 @@ async function playMatch({ seed, difficulty, size, objectives, player }) {
     if (!info) return;
     const vm = { player: { hero: me.heroId, gold: info.gold, items: info.items, build: info.build, buildCore: info.buildCore },
       enemies: m.heroes.filter((h) => h.team !== me.team).map((h) => ({ hero: h.heroId })), shop: { near: info.nearShop } };
-    if (!L.shopUi.shopGlow(vm)) return;
+    if (!L.shopUi.shopGlow(vm)) { glowSince = -1; return; }
     const pick = L.shopUi.nextPick(vm);
     if (info.nearShop) {
       let r = rules.onBuy(me.id, pick);
       if (!r.ok && r.reason === 'full') {
         const k = info.items.findIndex((x) => x && C.ITEMS[x.id].kind === 'consumable');
         if (k >= 0 && rules.onSell(me.id, k).ok) r = rules.onBuy(me.id, pick);
+        // a full bag of finished items: swap the cheapest for the pick, as bots do past their core (bots/shop.js)
+        else if (L.botShop && L.botShop.swapCheapest(rules, C, me.id, info, pick)) r = rules.onBuy(me.id, pick);
       }
       if (r.ok) playerBuys++;
       return;
@@ -86,6 +90,15 @@ async function playMatch({ seed, difficulty, size, objectives, player }) {
     if (info.waystone === 'ready' && holdUntil < ctx.tick) {
       const r = rules.waystone(me.id);
       if (r.ok) { wayTries++; holdUntil = ctx.tick + Math.ceil(C.ECONOMY.waystone.seconds * TPS) + 2; }
+      return;
+    }
+    // P5B fix: a player who heeds the glow goes home to buy: after the button has glowed for glowRecall s away
+    // from a shop, with no waystone at hand and over half health, it recalls (the bot's orders wait meanwhile)
+    if (glowSince < 0) glowSince = ctx.tick;
+    const i = w.idx(me.id);
+    if (holdUntil < ctx.tick && ctx.tick - glowSince >= GLOW_RECALL * TPS && f.hp[i] > f.hpMax[i] * 0.5) {
+      queueCommand(ctx, { unit: me.id, type: 'recall' });
+      recalls++; glowSince = ctx.tick; holdUntil = ctx.tick + Math.ceil(C.ECONOMY.recall.seconds * TPS) + 2;
     }
   }
   while (rules.winner() < 0 && m.ticks < LIMIT) {
@@ -116,7 +129,7 @@ async function playMatch({ seed, difficulty, size, objectives, player }) {
   });
   return {
     seed, difficulty, length: rules.time(), winner: rules.winner(), reason: st.endReason, kills, kills10, heroes,
-    player: me ? { buys: playerBuys, wayTries, wayOpened } : null,
+    player: me ? { buys: playerBuys, wayTries, wayOpened, recalls } : null,
   };
 }
 
@@ -189,7 +202,7 @@ function report(res, difficulty, opts) {
     const g = p.map((h) => h.gold);
     gate('scripted player: the median player ends with at most 1500 gold unspent', median(g) <= 1500,
       `median ${median(g).toFixed(0)}, max ${Math.max(...g).toFixed(0)}; core items ${mean(p.map((h) => h.coreDone)).toFixed(2)}; buys ${mean(res.map((r) => r.player.buys)).toFixed(1)}, ` +
-      `waystones opened ${mean(res.map((r) => r.player.wayOpened)).toFixed(1)} a match`);
+      `waystones opened ${mean(res.map((r) => r.player.wayOpened)).toFixed(1)}, glow recalls ${mean(res.map((r) => r.player.recalls)).toFixed(1)} a match`);
   }
 }
 

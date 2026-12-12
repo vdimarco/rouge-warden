@@ -10,7 +10,10 @@ export const ECONOMY = Object.freeze({
   // and objectives; a hero that only feeds ends far below the median (qa/hollow-crown/objectives.mjs feed).
   // laneShare: an enemy creep that dies to creeps or towers (no hero last hit) pays this share of its bounty
   // to the heroes within creepXpRange, split (a last hit pays the whole bounty to the hero).
-  gold: Object.freeze({ start: 800, perSecond: 4, from: 10, whileDead: false, laneShare: 1 }),
+  // P5B fix (R5 critic, M-COMEBACK): catchUp: the team behind in net worth by more than `from` gets perK gold a
+  // second more for each 1000 behind past it, at most max (rules step, checked once a second).
+  gold: Object.freeze({ start: 800, perSecond: 4, from: 10, whileDead: false, laneShare: 1,
+    catchUp: Object.freeze({ from: 200, perK: 10, max: 15 }) }),
   // Passive XP for every living hero (P3F): supports and junglers keep up, so the team reaches the ultimate early.
   // P3F fix: 2 -> 3 a second, so the mean level is 11.8 at 8:00 (it was 10.6) and level 12 comes by about 8:00.
   // P4D: 3 -> 1.8 a second; lastHit: the killer of a creep or camp monster gets this share of its XP on top
@@ -20,9 +23,16 @@ export const ECONOMY = Object.freeze({
   // (60 + 54 (L - 1)) most heroes reach level 12 in a narrow band: economy.mjs 20 normal 1 --objectives, median
   // 7:40 (quartiles 7:18 to 8:20), 78% by 10:00 (R4 layer on: median 7:29, 63%); layer off median 7:32, 89%.
   // Matches that end before 8:00 keep some heroes under 12; 4.4 gave 75%, 4.8 a median of 7:22.
-  xp: Object.freeze({ perSecond: 4.6, from: 10, lastHit: 0.3, kill: 0.4, whileDead: true, catchUp: 50 }),
-  heroKill: Object.freeze({ base: 150, perLevel: 15, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
-  heroXp: Object.freeze({ base: 40, perLevel: 30, range: 10 }),
+  // P5B fix (R5 critic): perSecond 4.6 -> 4.1 and catchUp 50 -> 100. P5D's bots fight more (about 13 kills a match),
+  // so kill XP came faster and the median fell to 7:18 while slow heroes never got there. The stronger catch-up
+  // keeps the band narrow: economy.mjs 20 normal|hard 1 --objectives at 4.2 gave medians 7:35 and 7:32 (quartiles
+  // 7:14 to 7:53), 100% by 10:00; 4.1 moves the median away from the 7:30 floor.
+  xp: Object.freeze({ perSecond: 4.1, from: 10, lastHit: 0.3, kill: 0.4, whileDead: true, catchUp: 100 }),
+  // P5B fix (R5 critic): base 150 -> 100 and perLevel 15 -> 10, so a team that wins the first fights does not
+  // snowball as fast (kill gap at 10:00 with the tithe and gold.catchUp below).
+  heroKill: Object.freeze({ base: 100, perLevel: 10, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
+  // P5B fix (R5 critic): perLevel 30 -> 20, so kills lift the winning team's levels less (kill gap, D3 level band)
+  heroXp: Object.freeze({ base: 40, perLevel: 20, range: 10 }),
   creepXpRange: 10,
   deny: Object.freeze({ hpBelow: 0.5, xpShare: 0.5 }),
   levelCap: 12,
@@ -88,7 +98,11 @@ export const ECONOMY = Object.freeze({
   // gapFrom pays the killer's team (gap - gapFrom) x perGap gold, at most max, and xpShare x that in XP, shared
   // by the killer and the assists. A banner shows it from bannerFrom gold. A hero of the trailing team
   // respawns up to respawnCut faster, in full at a gap of respawnGap.
-  tithe: Object.freeze({ gapFrom: 200, perGap: 0.15, max: 400, bannerFrom: 100, xpShare: 0.5, respawnCut: 0.15, respawnGap: 3000 }),
+  // P5B fix (R5 critic): gapFrom 200 -> 100, perGap 0.15 -> 0.35, max 400 -> 1000, xpShare 0.5 -> 1, respawnCut 0.15 ->
+  // 0.6 at respawnGap 3000 -> 2000: about 13 kills a match (P5D) had pushed the kill gap at 10:00 to 3.25 to 3.67.
+  // economy.mjs 20 normal 1 and 21 --objectives: 2.90 and 2.85. Note: two even teams with 12 kills a match
+  // already differ by about 2.8 by chance (mean |a - b| of two Poisson(6) counts), so 3.0 is near the floor.
+  tithe: Object.freeze({ gapFrom: 100, perGap: 0.35, max: 1000, bannerFrom: 100, xpShare: 1, respawnCut: 0.6, respawnGap: 2000 }),
   // Crown surge (P4D, sudden death): from 8:30 the team ahead (lane buildings standing, then net worth, then
   // kills; checked at each wave) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
   // the other Crownstone opens (openCrown) and takes crownPct more from the team ahead. A stomp ends on a

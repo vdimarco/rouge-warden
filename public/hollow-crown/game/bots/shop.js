@@ -82,6 +82,11 @@ export function shopStep(rules, C, heroId, id, info, state) {
     const r = rules.onBuy(id, want);
     if (r.ok) { state.step++; return want; }
     if (r.reason === 'full' && sellDraught(rules, id, bag)) { const r2 = rules.onBuy(id, want); if (r2.ok) { state.step++; return want; } }
+    // P5B fix (R5 critic): past the core, a full bag swaps its cheapest item for the next extra (an upgrade), so a
+    // finished build still spends late gold (median unspent gold at the end at most 1500)
+    if (r.reason === 'full' && state.step >= (info.buildCore || 5) && swapCheapest(rules, C, id, info, want)) {
+      const r2 = rules.onBuy(id, want); if (r2.ok) { state.step++; return want; }
+    }
     return null;
   }
   const part = miss[0];
@@ -129,6 +134,21 @@ export function itemUse(rules, id, info, v) {
     if (it.id === 'glimmer-dust' && v.hiddenNear && v.fight) return rules.itemCommand(id, k, { x: v.tx, z: v.tz });
   }
   return null;
+}
+
+// Sell the cheapest held item that costs less than item want, when the gold in hand plus its refund pays for want.
+// Used late, once the bag is full of the build (bots past their core, the scripted player in economy.mjs).
+export function swapCheapest(rules, C, id, info, want) {
+  const cost = C.ITEMS[want].cost;
+  let k = -1, low = Infinity;
+  for (let j = 0; j < info.items.length; j++) {
+    const x = info.items[j];
+    if (!x || x.id === want) continue;
+    const c = C.ITEMS[x.id].cost * (C.ITEMS[x.id].stack > 1 ? x.charges || 1 : 1);
+    if (c < low) { low = c; k = j; }
+  }
+  if (k < 0 || low >= cost || info.gold + low * C.ECONOMY.shop.sellShare < cost) return false;
+  return rules.onSell(id, k).ok;
 }
 
 function buy(rules, id, item) { return rules.onBuy(id, item).ok ? item : null; }

@@ -80,6 +80,7 @@ export function createRules(ctx, content, opts = {}) {
   const wayAt = new Int32Array(cap).fill(-1), wayOpen = new Int32Array(cap).fill(-1), wayTower = new Int32Array(cap).fill(-1); // waystone (P5B)
 
   let surgeTeam = -1, titheTotal = [0, 0], titheCount = [0, 0];
+  let catchUpTeam = -1, catchUpGold = 0; // P5B fix: the trailing team's extra passive gold a second
   let sudden = false, startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
   const heroes = [];   // hero records
   const structures = []; // { id, idx, type, team, lane, tier, x, z, alive }
@@ -327,7 +328,9 @@ export function createRules(ctx, content, opts = {}) {
     if (rec.build) return rec.build;
     const enemies = heroes.filter((r) => r.team !== rec.team).map((r) => r.heroId);
     const b = buildFn(rec.heroId, enemies, C.HEROES);
-    if (C.BUILDS && C.BUILDS[rec.heroId] && !(C.BUILD_LINES && C.BUILD_LINES[rec.heroId])) { b.list = C.BUILDS[rec.heroId].slice(); b.core = b.list.slice(); }
+    // a content table with BUILDS and no BUILD_LINES (old tests) keeps its fixed build. P5B fix (R5 critic): only
+    // then; before, heroes with no own BUILD_LINES entry (the 4 new heroes) got the 5-item mixed core and no extras.
+    if (C.BUILDS && C.BUILDS[rec.heroId] && !C.BUILD_LINES) { b.list = C.BUILDS[rec.heroId].slice(); b.core = b.list.slice(); }
     if (enemies.length && time() >= 0) rec.build = b;
     return b;
   }
@@ -1224,7 +1227,17 @@ export function createRules(ctx, content, opts = {}) {
     if (winnerTeam >= 0) return;
     stepDay(false);
     // passive gold; P4D: none while dead (ECONOMY.gold.whileDead)
-    if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) giveGold(heroes[q], E.gold.perSecond / TPS, 'passive');
+    // P5B fix (R5, M-COMEBACK): the team behind in net worth gets catchUp.perK more passive gold a second for each
+    // 1000 it trails past catchUp.from, at most catchUp.max (checked once a second; ECONOMY.gold.catchUp)
+    const CU = E.gold.catchUp;
+    if (CU && mt % TPS === 0) {
+      const gap = teamWorth(0) - teamWorth(1);
+      catchUpTeam = Math.abs(gap) > CU.from ? (gap > 0 ? 1 : 0) : -1;
+      catchUpGold = catchUpTeam < 0 ? 0 : Math.min(CU.max, CU.perK * (Math.abs(gap) - CU.from) / 1000);
+    }
+    if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) {
+      giveGold(heroes[q], (E.gold.perSecond + (heroes[q].team === catchUpTeam ? catchUpGold : 0)) / TPS, 'passive');
+    }
     if (E.xp && t >= E.xp.from) {
       // P5B: passive XP also while dead (xp.whileDead), and catchUp % more a level below the match's highest hero
       // level, so most heroes reach level 12 near the same time (D3: about 8:00).
