@@ -19,6 +19,7 @@ import { loadPoseTables, mergeTables } from '../engine/anim/index.js';
 import { parseLevel } from '../engine/level/index.js';
 import { buildRecipe } from '../engine/mesh/index.js';
 import { visionDiscs, canCast } from '../engine/sim/index.js';
+import { standSpot, structureBodies, routeAround } from '../engine/nav/index.js';
 import { createSceneView, createStandinWorld, createGameCamera, createSelection, SCENES, SCENE_NAMES } from './view/index.js';
 import { createMatch } from './view/match.js';
 import { rememberDraft } from './content/draft.js';
@@ -579,7 +580,7 @@ export function boot(canvas, opts = {}) {
     st.heads = null; if (st.layout) relayout();
     if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
-    st.hint = null; st.pulse = null; st.flares = null;
+    st.hint = null; st.pulse = null; st.flares = null; st.noGo = null;
     fx.clear();
     view.setWorld(world);
   }
@@ -753,16 +754,23 @@ export function boot(canvas, opts = {}) {
         const id = picker.unit(c.x, c.y);
         const rel = id != null ? relation(id) : null;
         if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
-        if (!did) { const [x, z] = picker.ground(c.x, c.y); did = { unit: me, type: 'move', x, z }; m.queue(did); startPulse(x, z); }
+        if (!did) {
+          const [x, z] = picker.ground(c.x, c.y), sp = moveSpot(m, x, z);
+          if (sp) { did = { unit: me, type: 'move', x: sp[0], z: sp[1] }; queueWalk(m, did); startPulse(sp[0], sp[1]); } else did = noGo(me, 'move', x, z);
+        }
         movedOnce(); camera.setFollowing(true);
         break;
       }
       case 'move': case 'attackMove':
         if (m) {
-          did = { unit: me, type: c.type, x: c.x, z: c.z };
+          // R6 P6B (problem 4): a click on a blocked spot or a building walks to the nearest spot the hero
+          // can stand on within 4 tiles; with none, a "Can't go there" cue and no order.
+          const sp = moveSpot(m, c.x, c.z);
+          if (!sp) { did = noGo(me, c.type, c.x, c.z); break; }
+          did = { unit: me, type: c.type, x: sp[0], z: sp[1] };
           if (c.queue) did.queue = true; // Shift: after the current order (P3A, M-QUEUE)
-          m.queue(did);
-          if (c.src === 'mouse') startPulse(c.x, c.z); // where the hero will go (Controls package)
+          queueWalk(m, did);
+          if (c.src === 'mouse') startPulse(sp[0], sp[1]); // where the hero will go (Controls package)
           movedOnce();
           if (c.src === 'touch') camera.setFollowing(true);
         }
@@ -908,6 +916,45 @@ export function boot(canvas, opts = {}) {
   }
   const PULSE_S = 0.6;
   function startPulse(x, z) { st.pulse = { x, z, t: 0 }; }
+  // R6 P6B (problem 4): the spot a move order goes to (engine/nav/stand.js), or null for "Can't go there".
+  const BODIES = [];
+  function moveSpot(m, x, z) {
+    const ctx = m.ctx, grid = ctx.nav;
+    if (!grid || !grid.component) return [x, z];
+    const f = ctx.world.f, i = m.player.id & 4095;
+    return standSpot(grid, x, z, f.radius[i] || 0.5, { maxR: 4, from: [f.x[i], f.z[i]], bodies: structureBodies(ctx.world, MASK_STRUCT, BODIES) });
+  }
+  // The order, or (past a building) the corner points round it first and the order last, queued: the
+  // sim's paths do not know the buildings (engine/nav/stand.js routeAround).
+  function queueWalk(m, did) {
+    const ctx = m.ctx, grid = ctx.nav, f = ctx.world.f, i = m.player.id & 4095;
+    const route = grid && grid.component && !did.queue ? routeAround(grid, [f.x[i], f.z[i]], [did.x, did.z], f.radius[i] || 0.5, BODIES) : null;
+    if (!route || route.length < 2) { m.queue(did); return; }
+    for (let k = 0; k + 1 < route.length; k++) m.queue({ unit: did.unit, type: did.type, x: route[k][0], z: route[k][1], queue: k > 0 });
+    m.queue({ ...did, queue: true });
+  }
+  const NOGO_S = 1.4; // the cue shows at least 1 s
+  function noGo(me, type, x, z) {
+    st.noGo = { x, z, t: 0 };
+    if (sound) sound.ui('clink');
+    events.push({ tick: st.tick, type: 'moveRefused', x, z });
+    return { unit: me, type, x, z, ok: false, reason: 'blocked' };
+  }
+  const noGoRing = { shape: 'ring', x: 0, z: 0, r: 0.6, color: hex('#e2533b'), alpha: 1 };
+  function drawNoGo(L, dt) {
+    const g = st.noGo;
+    if (!g || !st.match) return;
+    g.t += dt;
+    if (g.t >= NOGO_S) { st.noGo = null; return; }
+    noGoRing.x = g.x; noGoRing.z = g.z; noGoRing.alpha = 1 - 0.5 * (g.t / NOGO_S);
+    decals.push(noGoRing);
+    const H = hudLayout(L, layOpts(st.touch));
+    const area = H.clear || { x: L.safe.x, y: L.safe.y + Math.floor(L.safe.h * 0.22), w: L.safe.w, h: L.safe.h };
+    const text = "Can't go there", tw = ui.fonts.word.measure(text).w, pw = tw + 12, ph = 18;
+    const x = area.x + Math.floor((area.w - pw) / 2), y = area.y + Math.floor(area.h * 0.55);
+    ui.panel(x, y, pw, ph, { style: 'plain', id: 'nogo' });
+    ui.label(text, x + Math.floor(pw / 2), y + 5, { align: 'center', color: 'gold', id: 'nogo:text' });
+  }
   const pulseRing = { shape: 'ring', x: 0, z: 0, r: 0, color: null, alpha: 1 };
   const pulseInk = { shape: 'ring', x: 0, z: 0, r: 0, color: hex('#0b0e24'), alpha: 1 };
   function drawPulse(dt) {
@@ -999,6 +1046,7 @@ export function boot(canvas, opts = {}) {
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
     if (st.overlay !== 'shop') drawHint(L, frame.dt);
+    drawNoGo(L, frame.dt);
     // P5B unspent-gold reminder: a pulsing frame round the touch shop button, or round the gold on desktop.
     if (st.overlay !== 'shop') {
       const sb = st.touch && out.tl ? out.tl.buttons.find((b) => b.id === 'shop') : null;

@@ -440,6 +440,87 @@ test('timing: 200 path requests in one tick stay under 4 ms', () => {
   assert.ok(med < 4, `median tick ${med} ms`);
 });
 
+// R6 P6B (R5 playtest problem 4): a move order onto a blocked tile or a building body. standSpot gives the
+// nearest spot within 4 tiles where the hero can stand (the order then walks there), or null (the game
+// shows "Can't go there"). 200 random blocked clicks near Ardenmere's buildings: each gives a spot the
+// hero reaches (within 1 tile, moving within 0.5 s) or the cue; never an idle hero without the cue.
+// The R5 click at (17.1, 113.7) by the Crownstone: the hero moves within 0.5 s and ends within 2 tiles.
+test('blocked move orders walk to the nearest standable spot or give the cue (200 clicks)', async () => {
+  const fs = await import('node:fs');
+  const R = new URL('../../public/hollow-crown/', import.meta.url);
+  const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
+  const { queueCommand, MASK } = await import(new URL('engine/sim/index.js', R));
+  const { standSpot, structureBodies, routeAround } = nav;
+  const level = JSON.parse(fs.readFileSync(new URL('game/content/map/ardenmere.json', R), 'utf8'));
+  const probe = createHeadlessMatch({ level: JSON.parse(JSON.stringify(level)), seed: 3, size: 3 });
+  const m = createHeadlessMatch({ level, seed: 3, size: 3, skip: probe.heroes.map((h) => h.id), objectives: false });
+  const { ctx } = m, w = ctx.world, f = w.f, grid = ctx.nav;
+  const id = m.heroes[0].id, i = w.idx(id), rad = f.radius[i];
+  m.step(1); // the world lists its units after the first commit
+  const bodies = structureBodies(w, MASK.STRUCTURE, []);
+  const blockedAt = (x, z) => {
+    const cx = Math.floor(x / grid.navCell), cz = Math.floor(z / grid.navCell);
+    if (cx < 0 || cz < 0 || cx >= grid.w || cz >= grid.h) return true;
+    const c = cz * grid.w + cx;
+    if (grid.open[c] === 0 || grid.clearance[c] < grid.need(rad)) return true;
+    for (let b = 0; b < bodies.length; b += 3) if (Math.hypot(x - bodies[b], z - bodies[b + 1]) < bodies[b + 2] + rad) return true;
+    return false;
+  };
+  const r = createRng(61).stream('clicks');
+  // start spots: open ground 5 to 9 tiles from a building
+  const startNear = (bx, bz) => { for (let k = 0; k < 200; k++) { const a = r.range(0, 6.283), d = r.range(5, 9), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d; if (!blockedAt(x, z)) return [x, z]; } return null; };
+  const run = (sx, sz, cx, cz) => {
+    f.x[i] = sx; f.z[i] = sz; f.px[i] = sx; f.pz[i] = sz;
+    queueCommand(ctx, { unit: id, type: 'stop' });
+    f.hp[i] = f.hpMax[i];
+    m.step(2);
+    const sp = standSpot(grid, cx, cz, rad, { maxR: 4, from: [sx, sz], bodies: structureBodies(w, MASK.STRUCTURE, []) });
+    if (!sp) return { cue: true };
+    // as main.js queueWalk: past a building, the corner points first, then the spot
+    const route = routeAround(grid, [sx, sz], sp, rad, structureBodies(w, MASK.STRUCTURE, []));
+    if (route && route.length > 1) { route.forEach((p, k) => queueCommand(ctx, { unit: id, type: 'move', x: p[0], z: p[1], queue: k > 0 })); }
+    else queueCommand(ctx, { unit: id, type: 'move', x: sp[0], z: sp[1] });
+    let moved = -1;
+    for (let t = 1; t <= 30 * 25; t++) {
+      f.hp[i] = f.hpMax[i]; // towers and creeps do not end the walk
+      m.step();
+      if (moved < 0 && Math.hypot(f.x[i] - sx, f.z[i] - sz) > 0.2) moved = t;
+      if (t > 15 && f.order[i] === 0 && !(ctx.queues[i] && ctx.queues[i].length)) break;
+    }
+    return { sp, moved, end: [f.x[i], f.z[i]], dSpot: Math.hypot(f.x[i] - sp[0], f.z[i] - sp[1]), dClick: Math.hypot(f.x[i] - cx, f.z[i] - cz), already: Math.hypot(sx - sp[0], sz - sp[1]) < 0.6 };
+  };
+  // the R5 playtest click
+  const r5 = run(10, 120, 17.1, 113.7);
+  assert.ok(!r5.cue, 'R5 click gave the cue');
+  assert.ok(r5.moved >= 0 && r5.moved <= 15, `R5 click: moved after ${r5.moved} ticks`);
+  assert.ok(r5.dClick <= 2, `R5 click: ended ${r5.dClick.toFixed(2)} tiles from the click at ${r5.end.map((v) => v.toFixed(1))}`);
+  // a click deep in a wood (no standable spot within 4 tiles) gives the cue (null), not an order
+  let deep = null;
+  for (let k = 0; k < 4000 && !deep; k++) { const x = r.range(1, 127), z = r.range(1, 127); if (blockedAt(x, z) && !standSpot(grid, x, z, rad, { maxR: 4, bodies })) deep = [x, z]; }
+  assert.ok(deep, 'no deep click found');
+  assert.equal(standSpot(grid, deep[0], deep[1], rad, { maxR: 4, bodies, from: [10, 120] }), null);
+  let ok = 0, cues = 0, idle = 0, far = 0, worstSpot = 0, worstClick = 0;
+  const bad = [];
+  const S = [];
+  for (let b = 0; b < bodies.length; b += 3) S.push([bodies[b], bodies[b + 1], bodies[b + 2]]);
+  for (let k = 0; k < 200; k++) {
+    const [bx, bz, br] = S[k % S.length];
+    let cx, cz, tries = 0;
+    do { const a = r.range(0, 6.283), d = r.range(0, br + 3); cx = bx + Math.cos(a) * d; cz = bz + Math.sin(a) * d; } while (!blockedAt(cx, cz) && ++tries < 400);
+    const st = startNear(bx, bz);
+    if (!st) { bad.push(`no start by ${bx},${bz}`); continue; }
+    const res = run(st[0], st[1], cx, cz);
+    if (res.cue) { cues++; ok++; continue; }
+    const moving = res.moved >= 0 && res.moved <= 15;
+    if (!moving && !res.already) { idle++; bad.push(`idle: click ${cx.toFixed(1)},${cz.toFixed(1)} from ${st.map((v) => v.toFixed(1))}`); continue; }
+    worstSpot = Math.max(worstSpot, res.dSpot); worstClick = Math.max(worstClick, res.dClick);
+    if (res.dSpot > 1.0) { far++; bad.push(`short: from ${st.map((v) => v.toFixed(2))} click ${cx.toFixed(1)},${cz.toFixed(1)} spot ${res.sp.map((v) => v.toFixed(1))} end ${res.end.map((v) => v.toFixed(1))} (${res.dSpot.toFixed(2)})`); continue; }
+    ok++;
+  }
+  console.log(`    R5 click: moved after ${r5.moved} ticks, ended ${r5.dClick.toFixed(2)} tiles from it; 200 clicks: ${ok} fine (${cues} cues), ${idle} idle, ${far} short; worst end ${worstSpot.toFixed(2)} tiles from the spot, ${worstClick.toFixed(2)} from the click`);
+  assert.equal(ok, 200, bad.slice(0, 6).join('; '));
+});
+
 for (const [name, fn] of tests) {
   try { await fn(); passed++; console.log(`ok - ${name}`); }
   catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); }

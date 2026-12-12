@@ -240,12 +240,15 @@ function slideContacts(ctx, i, m, out) {
       const bx = gx - f.x[j], bz = gz - f.z[j], br = f.radius[j] + ri + 1;
       orbit = 0;
       if (bx * bx + bz * bz < br * br) {
-        // a point goal in or at the body: touching it is as close as the unit can get
-        if (f.moveMode[i] === MOVE.point) { if (d <= R + 0.1) return 2; continue; }
+        // a point goal in or at the body: touching it on the goal's side is as close as the unit can
+        // get. R6 P6B (problem 4): touching it on another side, walk round toward the goal (the hero
+        // stopped at the first touch, 3 to 4 tiles from a click by the Crownstone).
+        const bl = Math.sqrt(bx * bx + bz * bz);
+        if (f.moveMode[i] === MOVE.point) {
+          if (bl < 1e-6 || g2 < 0.36 || -(nx * bx + nz * bz) / bl > 1 - 0.18 / (R * R)) { if (d <= R + 0.1) return 2; continue; }
+        } else if (bl < 1e-6 || -(nx * bx + nz * bz) / bl > 0.5) continue;
         // a chased unit at the body: go straight when on its side of the body, else walk round
         // toward it (a creep behind a gate chases a monster on the gate's far side)
-        const bl = Math.sqrt(bx * bx + bz * bz);
-        if (bl < 1e-6 || -(nx * bx + nz * bz) / bl > 0.5) continue;
         orbit = (-nx * bz + nz * bx) > 0 ? -1 : 1;
       } else if (g2 < (d - f.radius[j]) * (d - f.radius[j])) continue;
     }
