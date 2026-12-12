@@ -92,8 +92,10 @@ function glyphCells(test, R = 3, inner = null) {
     for (let j = -1; j <= 1 && !near; j++) for (let i = -1; i <= 1; i++) if (on.has(gx + i + ',' + (gy + j))) { near = true; break; }
     if (near || (inner && inner(gx, gy))) plate.push(gx * CELL, gy * CELL);
   }
-  // R6 P6A: a near-black keyline one cell round the plate, so the plate keeps its edge over bright
-  // numbers, bars and the other side's colour.
+  // R6 P6A: a second plate ring one cell round the plate (the `line` cells), so the plate keeps its edge over
+  // bright numbers, bars and the other side's colour. R6 P6A fix: drawn in the dark side colour, not
+  // near-black: the renderer's own outline ink already draws a black edge round it, and a black keyline
+  // inside that doubled the black and left a phone frame's mark under half side colour (fenna.q 48%).
   const onP = new Set(); for (let k = 0; k < plate.length; k += 2) onP.add(plate[k] / CELL + ',' + plate[k + 1] / CELL);
   const line = [];
   for (let gy = -R - 2; gy <= R + 2; gy++) for (let gx = -R - 2; gx <= R + 2; gx++) {
@@ -134,12 +136,11 @@ function arrowOf(dx, dz) {
 // so where a glyph block and a plate block overlap the glyph wins.
 const PITCH = (CONFIG.pitchDeg * Math.PI) / 180, UPY = Math.cos(PITCH), UPZ = -Math.sin(PITCH);
 const BACK = 0.06; // tiles along the view (0, -sin, -cos): the plate behind the glyph
-const INK = [0.02, 0.025, 0.05];
 function cellsAt(pen, x, y, z, G, side, dark) {
   const tw = pen.tw, P = G.plate, L = G.glyph, K = G.line;
   const by = y - BACK * Math.sin(PITCH), bz = z - BACK * Math.cos(PITCH);
   const ky = y - 2 * BACK * Math.sin(PITCH), kz = z - 2 * BACK * Math.cos(PITCH);
-  for (let k = 0; k < K.length; k += 2) { const v = K[k + 1] * tw; pen.px(x + K[k] * tw, ky + v * UPY, kz + v * UPZ, INK, 1, CELL + 1); }
+  for (let k = 0; k < K.length; k += 2) { const v = K[k + 1] * tw; pen.px(x + K[k] * tw, ky + v * UPY, kz + v * UPZ, dark, 1, CELL + 1); }
   for (let k = 0; k < P.length; k += 2) { const v = P[k + 1] * tw; pen.px(x + P[k] * tw, by + v * UPY, bz + v * UPZ, dark, 1, CELL + 1); }
   for (let k = 0; k < L.length; k += 2) { const v = L[k + 1] * tw; pen.px(x + L[k] * tw, y + v * UPY, z + v * UPZ, side, 1, CELL + 1); }
 }
