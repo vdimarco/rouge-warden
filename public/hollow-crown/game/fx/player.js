@@ -99,7 +99,7 @@ export function createPlayer(FX, opts = {}) {
   let nextHandle = 1;
   const newInst = () => free.pop() || { h: 0, def: null, t: 0, rank: 1, team: 0, src: -1, tgt: -1, proj: -1,
     ox: 0, oy: 0, oz: 0, px: 0, pz: 0, dx: 0, dz: 1, fired: [], acc: [], stopAt: Infinity, scale: 1,
-    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null, reach: 0, ally: true, side: SIDE.ally };
+    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null, reach: 0, ally: true, side: SIDE.ally, sideDark: SIDE_DARK.ally };
   const tmp = [0, 0, 0], tmpDir = [0, 0, 0], tmpAt = [0, 0, 0];
   const where = (id, out) => (id >= 0 && posFn ? posFn(id, out) : false);
 
@@ -109,7 +109,7 @@ export function createPlayer(FX, opts = {}) {
     const I = newInst();
     I.h = nextHandle++; I.def = d; I.t = 0; I.done = false; I.stopAt = Infinity;
     I.rank = at.rank || 1; I.team = at.team ?? 0; I.scale = at.scale || 1; I.param = at.param || null;
-    I.ally = I.team === viewerTeam; I.side = sideColor(I);
+    I.ally = I.team === viewerTeam; I.side = sideColor(I); I.sideDark = sideDark(I);
     I.src = at.source ?? -1; I.tgt = at.target ?? -1; I.proj = at.proj ?? -1;
     I.px = at.x ?? 0; I.pz = at.z ?? 0;
     if (where(I.src, tmp)) { I.ox = tmp[0]; I.oy = tmp[1]; I.oz = tmp[2]; }

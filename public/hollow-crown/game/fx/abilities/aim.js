@@ -15,6 +15,7 @@
 // Shapes and sizes come from the ability data (content/abilities.js, the same rule as abilityInfo:
 // angle -> cone, width -> line, radius -> circle), so a balance change moves the mark with it.
 import { ABILITY_BY_ID } from '../../content/abilities.js';
+import { CONFIG } from '../../../engine/core/config.js';
 
 export const AIM_ALPHA = 1; // the decal fill dithers at 0.45 x alpha (half the pixels), so a lower alpha vanished on grass
 const GROW = [0.3, 1]; // the second fill: from 0.3 of the size at castStart to the rim at the cast
@@ -26,7 +27,7 @@ export function aimShape(id) {
   const a = ABILITY_BY_ID[id];
   if (!a || a.target === 'passive') return null;
   // a toggle with a windup is a cast the other side sees coming: a small ring round the caster
-  if (a.target === 'toggle') return top(a.castPoint) > 0 ? { shape: 'circle', at: 'origin', r: 1.5 } : null;
+  if (a.target === 'toggle') return top(a.castPoint) > 0 ? { shape: 'circle', at: 'origin', r: 2 } : null;
   const range = low(a.range), radius = low(a.radius);
   if (a.angle) return { shape: 'cone', at: 'origin', r: range || 4, spread: (low(a.angle) * Math.PI) / 360 };
   if (a.width) return { shape: 'line', at: 'origin', r: range || 6, width: low(a.width) };
@@ -34,7 +35,7 @@ export function aimShape(id) {
   if (a.target === 'point') return { shape: 'line', at: 'origin', r: 'reach', width: 0.6 }; // a blink: the way there
   if (a.target === 'direction') return { shape: 'line', at: 'origin', r: range || 3, width: 0.6 }; // a dash
   if (a.target === 'unit') {
-    return /ally/.test(a.targetMask || '') ? { shape: 'circle', at: 'target', r: 1.5 } : { shape: 'line', at: 'origin', r: 'reach', width: 0.6 };
+    return /ally/.test(a.targetMask || '') ? { shape: 'circle', at: 'target', r: 2 } : { shape: 'line', at: 'origin', r: 'reach', width: 0.6 };
   }
   return { shape: 'circle', at: 'origin', r: radius || 1.5 }; // round the caster
 }
@@ -59,40 +60,72 @@ export function aimParts(id) {
 // Prior art: overhead cast and threat icons in team games (the "!" over an enemy about to act in many
 // action RPGs, and the ability icon over a caster in Heroes of the Storm's and Smite's cast bars). We
 // take only the idea; the shapes and colours are ours (the side colours of player.js).
-export const GLYPH_Y = 4; // clear of the head and the HP bar at every zoom (a tile up is 7 to 9 px)
-// texel offsets on a 2-texel grid (each cell a 2x2 block), centred on (0, 0)
-function cells(test) {
-  const out = [];
-  for (let gy = -4; gy <= 4; gy++) for (let gx = -4; gx <= 4; gx++) if (test(gx, gy)) out.push(gx * 2, gy * 2);
-  return out;
+// R5 fix: a bigger glyph on a dark side-coloured plate, lifted clear of the head, the HP bar and most hit
+// numbers. The R5 glyph (2-texel cells of 3x3 blocks) hid under Brannoc's head and bar in a crowd.
+// The plate is the glyph's outline one cell wide, in the dark side colour (player.js SIDE_DARK), so the
+// shape reads over bright art and over grass alike, and every plate pixel still counts as the side colour.
+// Prior art for the dark keyline round a bright icon: sprite and icon outlines in pixel art ("selout" and
+// the 1 px dark keyline, Pixel Logic by Michal Dvorak, 2018); world-space overhead icons with a plate,
+// as in the ping and threat markers of team games. The shapes and colours are ours.
+export const GLYPH_Y = 5.6; // tiles over the caster's feet: the plate's bottom clears the HP bar and the first row of hit numbers
+const CELL = 3; // texels a cell; each cell is a (CELL + 1) block, so neighbours overlap by a texel (no gap from rounding)
+// cell list -> texel offsets of the glyph and its plate (the 8-neighbour ring round the glyph cells, and
+// `inner` cells: the ring's hole is plate too, a dark centre that reads as an O)
+function glyphCells(test, R = 3, inner = null) {
+  const on = new Set(), glyph = [], plate = [];
+  for (let gy = -R; gy <= R; gy++) for (let gx = -R; gx <= R; gx++) if (test(gx, gy)) { on.add(gx + ',' + gy); glyph.push(gx * CELL, gy * CELL); }
+  for (let gy = -R - 1; gy <= R + 1; gy++) for (let gx = -R - 1; gx <= R + 1; gx++) {
+    if (on.has(gx + ',' + gy)) continue;
+    let near = false;
+    for (let j = -1; j <= 1 && !near; j++) for (let i = -1; i <= 1; i++) if (on.has(gx + i + ',' + (gy + j))) { near = true; break; }
+    if (near || (inner && inner(gx, gy))) plate.push(gx * CELL, gy * CELL);
+  }
+  return { glyph, plate };
 }
-const RING_CELLS = cells((x, y) => { const d = Math.hypot(x, y); return d > 2.9 && d < 4.2; });
-const FAN_CELLS = cells((x, y) => y >= -4 && y <= 3 && (Math.abs(Math.abs(x) - (y + 4) * 0.55) < 0.6 || (y === 3 && Math.abs(x) <= 4)));
-// 3x3 glowing blocks in the side colour (glowing held pixels are not shaded by the scene light, so they keep the side colour); the engine's 1 px outline gives the dark edge (a second, dark
-// pass at the same depth hid the colour)
-function blocks(pen, x, y, z, list, color) {
-  for (let k = 0; k < list.length; k += 2) pen.bb(x, y, z, list[k], list[k + 1], color, 1, 3);
+const RING = glyphCells((x, y) => { const d = Math.hypot(x, y); return d > 1.9 && d < 3.3; }, 3, (x, y) => Math.hypot(x, y) <= 1.9);
+// a fan: a solid wedge opening upward from a point (an outlined wedge read as a cup)
+const FAN = glyphCells((x, y) => Math.abs(x) <= (y + 3) * 0.5 + 0.3);
+// distance from (px, py) to the segment (ax, ay)-(bx, by)
+function segDist(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
 }
-function seg(pen, x0, y, z0, x1, z1, c, add, size) {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / pen.tw));
-  for (let k = 0; k <= n; k++) pen.px(x0 + (x1 - x0) * k / n, y, z0 + (z1 - z0) * k / n, c, add, size);
+// an arrow along the aim as seen on screen (+x right, +z down the screen by sin 50, y up), in 8 steps (45 degree arrows sit cleanly on the cell grid)
+const ARROWS = [];
+const SIN50 = Math.sin((50 * Math.PI) / 180);
+function arrowOf(dx, dz) {
+  const sx = dx, sy = -dz * SIN50, k = (Math.round((Math.atan2(sy, sx) / (2 * Math.PI)) * 8) + 8) % 8;
+  if (ARROWS[k]) return ARROWS[k];
+  const a = (k / 8) * 2 * Math.PI, ux = Math.cos(a), uy = Math.sin(a), L = 3.2;
+  // a shaft and a filled head (a thin barb is lost on a 3-texel cell grid)
+  return (ARROWS[k] = glyphCells((x, y) => {
+    const along = x * ux + y * uy, across = Math.abs(-x * uy + y * ux);
+    if (along > 0.3 && along <= L && across <= (L - along) * 1.0 + 0.15) return true;
+    return along >= -L && along <= 0.6 && across < 0.62;
+  }));
 }
-function arrow(pen, x, y, z, I, color) {
-  // along the aim in the world (so it points where the line goes), with a 2-texel stroke and a head
-  const dx = I.dx || 1, dz = I.dz || 0, L = 0.9, hx = x + dx * L, hz = z + dz * L;
-  const bx = hx - dx * 0.5, bz = hz - dz * 0.5, px = -dz * 0.42, pz = dx * 0.42;
-  seg(pen, x - dx * L, y, z - dz * L, hx, hz, color, 1, 3);
-  seg(pen, hx, y, hz, bx + px, bz + pz, color, 1, 3);
-  seg(pen, hx, y, hz, bx - px, bz - pz, color, 1, 3);
+// Glowing blocks (glowing held pixels are not shaded by the scene light, so both keep the side colours).
+// The cells step along the screen's up axis in the world (up and away from the camera, so every cell has
+// the same depth): stepped in plain height, each row was nearer the camera than the one below, and the
+// composite drew its outline ink under every row (a striped glyph). The plate sits a little further back,
+// so where a glyph block and a plate block overlap the glyph wins.
+const PITCH = (CONFIG.pitchDeg * Math.PI) / 180, UPY = Math.cos(PITCH), UPZ = -Math.sin(PITCH);
+const BACK = 0.06; // tiles along the view (0, -sin, -cos): the plate behind the glyph
+function cellsAt(pen, x, y, z, G, side, dark) {
+  const tw = pen.tw, P = G.plate, L = G.glyph;
+  const by = y - BACK * Math.sin(PITCH), bz = z - BACK * Math.cos(PITCH);
+  for (let k = 0; k < P.length; k += 2) { const v = P[k + 1] * tw; pen.px(x + P[k] * tw, by + v * UPY, bz + v * UPZ, dark, 1, CELL + 1); }
+  for (let k = 0; k < L.length; k += 2) { const v = L[k + 1] * tw; pen.px(x + L[k] * tw, y + v * UPY, z + v * UPZ, side, 1, CELL + 1); }
 }
 const GLYPHS = {};
 function glyphOf(shape) {
   if (GLYPHS[shape]) return GLYPHS[shape];
   const draw = shape === 'line'
-    ? (pen, x, y, z, u, I) => arrow(pen, x, y, z, I, I.side)
-    : (pen, x, y, z, u, I) => blocks(pen, x, y, z, shape === 'cone' ? FAN_CELLS : RING_CELLS, I.side);
+    ? (pen, x, y, z, u, I) => cellsAt(pen, x, y, z, arrowOf(I.dx || 1, I.dz || 0), I.side, I.sideDark || '#0b0e24')
+    : (pen, x, y, z, u, I) => cellsAt(pen, x, y, z, shape === 'cone' ? FAN : RING, I.side, I.sideDark || '#0b0e24');
   return (GLYPHS[shape] = draw);
 }
+export const GLYPH_CELLS = { RING, FAN, arrowOf }; // for the node check
 
 // Add the windup mark to every active hero ability in `fx` (ids `<hero>.q|w|e|r`): the mark is its own
 // effect `<id>:aim` (windup: the cast stops it), played by `<id>:windup` on castStart. A hero's own
