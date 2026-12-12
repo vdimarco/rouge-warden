@@ -4060,3 +4060,19 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Kill counts against the rules score: still differ (seed 1: 13:8 hero kills, 14:9 rules). P6C has to count only hero kills; kills.e2e should then assert `state().score` too.
 - Ownership: the earlier edits to `design/anim/heroes-2.json`, `units.json` and `units-2.json` are the sources sync.mjs copies into P6F's tables. Request: add them to P6F's owned list in ROADMAP.
 - Checks: info.test 11/11, anim 40/40, hud-feedback 11/11, practice 7/7, towerwarn.test 2/2, meta.test 7/7, scene-anim 4/4, fighters.test 5/5. Browser (own server on 8871, stopped): hud 31/32, info 19/19, layout 21/21, kills 4/4 (seed 1) and 4/4 (seed 4), towerwarn 2/2, result-dim 6/6, screens 9/9, touch 20/20. OpenSpec 2.4.0: `validate add-hollow-crown` valid.
+
+## 2026-12-12 R6 P6B fix round (critic: score 5, failed)
+
+- Cause, measured again on HEAD (after P6C's Rally): bot heroes stood more than 20 tiles from any enemy creep about 65% of the time (seed 2: 16 creep kills by heroes, 463 by creeps). Waves met no hero and did 99% of the building damage. Idle 30 (seeds 1) on HEAD: the idle team won 57%.
+- Change (`bots/knobs.js`, `bots/index.js`): Normal and Hard send heroes back to a creep push on any building before 4:00 (`creepDefend` 2, `creepLanes`, `creepLanesUntil` 240) and on base buildings after, and hit buildings their creeps tank (`dive`, `siege` 0.6). Easy keeps them off.
+- `bot.mjs`: the probe now gates the idle player's team (at most 1 of 5); Normal runs gate the kill leader (65%).
+- Results (3v3 Normal unless said):
+  - Probe 5: idle team won 1 of 5 (HEAD: 3 of 5), kills 7 to 11. Pass.
+  - Idle 30: 33% (seeds 1) and 63% (seeds 101). Fail. With lane defence to 6:00: 37% and 47%.
+  - Kill leader: 47% over 100 swap matches (to 6:00: 63%). bot.mjs 20 normal 1: 38% (to 6:00: 69%). Fail.
+  - Series 30: Easy 11 of 30, Hard 15 of 30. Fail. The same side won both tier orders in 12 of 15 seeds: the seed and lineups decide, not the tier.
+  - Last hits 7 to 9 a hero by 10:00 (order Easy < Normal < Hard holds on all 3 ranges). Fail against the bands.
+- Kept: side 48% over 100 swap matches; swap 20 Normal 42.5%, Hard 45%; the 6:00 leader wins 30 of 40 at 3v3 (to 6:00: 24 of 40, so lane defence stops at 4:00) and 25 of 40 at 5v5 (HEAD: 19 of 40); objectives contested 24 to 35 of 40; 5v5 seeds 301 0 of 10 on the limit with no unit stuck; seeds 201 no unit still over 3 s; core build 4.64 of 5 with 90 of 120 done (bot.mjs 20 normal 1, at 6:00 lane defence).
+- signals.test: 4/4 on HEAD. Danger trials 80% with the old knobs, 89% with the new.
+- Rule test for P6C (HC_ECON): no creep bonus on buildings after 6:00 and no surge bonus: idle 30 at 23% with 5 of 30 on the limit; tiers did not separate (Hard 16 of 30, half on the limit).
+- P6E's main.js lines (be4c9cab) adopted as they are.
