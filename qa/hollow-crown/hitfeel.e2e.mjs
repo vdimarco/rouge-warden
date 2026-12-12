@@ -248,18 +248,21 @@ try {
       ctx.events.on('cast', (e) => { if (e.unit === me && e.slot === 3) casts++; });
       const m = app.match, w = ctx.world, f = w.f, pi = me & 4095;
       for (let k = 0; k < 4; k++) m.rules.learn(me, 3);
-      let after = 0;
-      for (let k = 0; k < 900 && after < 45; k++) {
-        if (casts) after++; // 3 s of game time after the cast
+      let after = 0, seen = 0, tries = 0;
+      // R5 integration: the bots move more since P5D's fix round, so one R can land on empty ground. A cast
+      // with no hit on screen after 3 s gets its cooldown back (up to 3 tries); the check still needs a shake.
+      for (let k = 0; k < 1800 && after < 45; k++) {
+        if (casts > seen) after++; // 3 s of game time after the cast
+        if (after >= 45 && (app.fx.stats().shakes || 0) === s0 && tries < 2) { tries++; seen = casts; after = 0; ctx.ab.cd[w.idx(me) * 8 + 3] = 0; f.mana[pi] = Math.max(f.mana[pi], 400); }
         // aim the ultimate at the nearest enemy within 7 tiles (the bot may not choose to)
-        if (k % 10 === 0 && !casts) {
+        if (k % 10 === 0 && casts === seen) {
           let best = -1, bd = 49;
           for (let n = 0; n < w.count; n++) { const i = w.live[n]; if (f.team[i] === f.team[pi] || f.dead[i] || !(f.hp[i] > 0) || !app.mirror.f.seen[i]) continue; const dx = f.x[i] - f.x[pi], dz = f.z[i] - f.z[pi], d = dx * dx + dz * dz; if (d < bd && d > 1) { bd = d; best = i; } }
           if (best >= 0) m.queue({ unit: me, type: 'cast', slot: 3, x: f.x[best], z: f.z[best], target: null });
         }
         hc.step(2); if (app.camera.info().shake) shakeFrames++;
       }
-      return { lv, casts, shakes: (app.fx.stats().shakes || 0) - s0, shakeFrames, t: hc.state().time };
+      return { lv, casts, tries, shakes: (app.fx.stats().shakes || 0) - s0, shakeFrames, t: hc.state().time };
     });
     if (!r.casts) return `not seen: the bot cast no R in the window (level ${JSON.stringify(r.lv)}, ${r.t.toFixed(0)} s); covered by hitfeel.test`;
     assert(r.shakes > 0 && r.shakeFrames > 0, `R cast ${r.casts}x, shakes ${r.shakes}, shaking frames ${r.shakeFrames}`);
