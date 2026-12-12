@@ -572,14 +572,14 @@ Gold SHALL follow play: no passive gold while dead, a lane share for creeps that
 #### Scenario: A Lantern well
 
 - GIVEN a lit well (2:00, then every 2:00 after a take)
-- WHEN heroes of one team stand inside it with no enemy hero inside for 5 s
-- THEN the well is taken: those heroes and allies within 10 tiles get Wellglow, the heroes inside share its gold, and it lights again at the next 2:00 mark; with heroes of both teams inside the count stops
+- WHEN heroes of one team stand inside it with no enemy hero inside for 8 s
+- THEN the well is taken: those heroes and allies within 10 tiles get Wellglow, the heroes inside share its gold and each gets 100 XP, and it lights again at the next 2:00 mark; with heroes of both teams inside the count stops
 
 #### Scenario: A Beacon stone
 
 - GIVEN an open Beacon stone (from 1:00)
-- WHEN one team holds it alone for 6 s
-- THEN that team sees 10 tiles round it until the other team takes it back, which it cannot do for 20 s
+- WHEN one team holds it alone for 8 s
+- THEN the heroes inside each get 60 XP, and that team sees 10 tiles round it until the other team takes it back, which it cannot do for 20 s
 
 #### Scenario: Bots fight over the objectives and stomps end
 
