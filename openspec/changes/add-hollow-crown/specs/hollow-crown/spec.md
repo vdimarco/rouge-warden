@@ -652,6 +652,34 @@ The roster SHALL have ten heroes, five a faction, with a support saver, a mobile
 - THEN a ring, wedge or arrow in the side colour (teal for the player's team, red-orange for the other), on a dark plate of the same side colour, shows above the caster's HP bar along with the ground mark, an enemy's faction ground art under it is dimmed, and nothing shows over a caster hidden in fog
 - AND a judge names the shape and the team in all 8 teamfight frames of spellread.e2e at 1280x720 and in at least 6 of 8 at 390x844
 
+### Requirement: Sixteen heroes, and spell art that does not drown the fight (R6 P6A)
+
+The roster SHALL have sixteen heroes, eight a faction, and every hero SHALL be fair in drafted bot matches. Windup glyphs SHALL draw before other spell art, short casts SHALL show their glyph above the HP bar and the hit numbers, and spell ground SHALL NOT wash a fight frame in near-white.
+
+#### Scenario: Every hero is fair in drafted bot matches
+
+- GIVEN `node qa/hollow-crown/heroes-wave1.mjs 100 1 --draft --heroes all --band 42,58` (200 drafted 3v3 matches on Normal, each seed twice with the sides swapped)
+- WHEN the matches end
+- THEN each of the sixteen heroes wins 42 to 58% of its matches, each ability is cast at least once a match on average, and every match ends by 10:00
+
+#### Scenario: A melee windup reads over the bar and the numbers
+
+- GIVEN a teamfight at 1280x720 or 390x844 and a hero that starts a short cast (melee or round itself)
+- WHEN the windup starts
+- THEN its glyph shows above the HP bar and the hit numbers, with a dark outline, in the side colour, even when the fight is full of other spell art
+
+#### Scenario: Spell ground stays readable
+
+- GIVEN the 8 teamfight frames of spellread.e2e at 1280x720
+- WHEN each frame is compared with the same frame drawn without effects
+- THEN near-white pixels (luma over 230) that the effects added cover at most 3% of the frame
+
+#### Scenario: Ossery's brace does not freeze it
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 201 --size 3`
+- WHEN Ossery casts Dig In
+- THEN it is slowed 75% but not rooted, bots use each of its abilities at least once a match, and it is the unit that stands still longest in at most 3 of the 10 matches
+
 ### Requirement: Lantern flares call the team, and bots answer (R5 P5D)
 
 The player SHALL be able to drop a lantern flare of three types (gather, danger, on my way) on the ground or on the minimap, on desktop and on touch. Allied bots SHALL walk to a gather flare, back off from a danger flare, and send danger flares of their own. A flare SHALL not move the hero or pin a unit.

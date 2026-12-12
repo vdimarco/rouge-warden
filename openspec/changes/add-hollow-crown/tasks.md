@@ -205,3 +205,14 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Dusk key 3.8 (`fighters.e2e` 19/19); lamp pool dither only raises the threshold (`shimmer.e2e` 5/5)
 - [x] `hitfeel.e2e` ultimate check retries a missed R (8/8)
 - [ ] Open for R6: tier series and idle-hero checks, last-hit targets, kill gap on Normal, creep-only side bias, motion critic score, perf margin
+
+## Heroes wave 2 and spell art carry-over (R6 P6A)
+
+- [x] Six new heroes (Corran, Ysolde, Dace, Hollin, Quill, Lisle): stats, kits, models, clips, effects and bot kit rules; 16 heroes, 8 a faction
+- [x] Spell marks: short glyphs lifted over bars and numbers with a keyline; `spellread.e2e` 4/4 at 1280x720 and 390x844 for all 16 heroes
+- [x] Spell ground: near-white effect pixels at most 0.07% of a fight frame (limit 3%)
+- [x] Ossery: Dig In is a brace; bots use every ability each match; castQ next clip is castQ_pull
+- [x] Roster checks for 16 heroes: kits, kits-wave1, kits-wave2 (new), contracts, teams, `anim.test` 40/40
+- [x] Light pools for the wave-2 glowing effects
+- [ ] Win rate 42 to 58% for every hero over 200 drafted bot matches (see HISTORY for the last run)
+- [ ] Labels, icons, sounds and display heights for the six heroes in files other packages own (requested)
