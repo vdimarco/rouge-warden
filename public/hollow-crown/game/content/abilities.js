@@ -283,11 +283,11 @@ const HERO_ABILITIES = [
   { id: 'fenna.trait', target: 'passive', passive: 'silk-sense', levels: 1 },
   // Mending Thread: a heal now and a heal each second for 4 s.
   A({ id: 'fenna.q', slot: 'Q', target: 'unit', targetMask: 'ally hero', range: 8, cooldown: [9, 8, 7], cost: { mana: 80 }, anim: 'castQ', castPoint: 0.3, castEvent: 'release',
-    effects: [{ op: 'heal', amount: [80, 125, 170] }, { op: 'status', id: 'fenna.thread', duration: 4, value: [12, 18, 24] }] }),
+    effects: [{ op: 'heal', amount: [90, 140, 190] }, { op: 'status', id: 'fenna.thread', duration: 4, value: [15, 22, 30] }] }),
   // Snare Silk: a sticky shot that roots the first enemy.
   A({ id: 'fenna.w', slot: 'W', target: 'direction', range: 9, cooldown: [13, 12, 11], cost: { mana: 85 }, anim: 'castW', castPoint: 0.35, castEvent: 'release', width: 1,
     effects: [{ op: 'projectile', kind: 'free', speed: 16, radius: 0.5, range: 9, pierce: 0, mask: 'enemy', onHit: [
-      dmg([60, 95, 130]), { op: 'status', id: 'root', duration: [1.0, 1.25, 1.5] },
+      dmg([70, 105, 140]), { op: 'status', id: 'root', duration: [1.0, 1.25, 1.5] },
     ] }] }),
   // Cocoon: wrap an allied hero: cleansed, untouchable and still for 1.25 s, then healed.
   A({ id: 'fenna.e', slot: 'E', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: [24, 20, 16], cost: { mana: 90 }, anim: 'castE', castPoint: 0.25, castEvent: 'release',
@@ -302,7 +302,7 @@ const HERO_ABILITIES = [
   { id: 'ossery.trait', target: 'passive', passive: 'long-stalk', levels: 1 },
   // Seed Lob: a seed arcs to the point and bursts.
   A({ id: 'ossery.q', slot: 'Q', target: 'point', range: 11, cooldown: [8, 7, 6], cost: { mana: 75 }, anim: 'castQ', castPoint: 0.35, castEvent: 'release', radius: 1.8,
-    effects: [{ op: 'projectile', kind: 'arc', speed: 14, onHit: [{ op: 'area', radius: 1.8, mask: 'enemy', effects: [dmg([80, 125, 170])] }] }] }),
+    effects: [{ op: 'projectile', kind: 'arc', speed: 14, onHit: [{ op: 'area', radius: 1.8, mask: 'enemy', effects: [dmg([70, 110, 150])] }] }] }),
   // Burr Field: burrs that prick and slow for 5 s.
   A({ id: 'ossery.w', slot: 'W', target: 'point', range: 9, cooldown: [15, 14, 13], cost: { mana: 80 }, anim: 'castW', castPoint: 0.333, castEvent: 'release', radius: 2.5,
     effects: [{ op: 'spawnZone', radius: 2.5, duration: 5, every: 0.5, mask: 'enemy', effects: [dmg([10, 15, 20]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }] }] }),

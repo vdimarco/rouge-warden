@@ -587,6 +587,28 @@ Gold SHALL follow play: no passive gold while dead, a lane share for creeps that
 - WHEN the matches end
 - THEN each well and beacon is contested by both teams in at least 60% of matches, at most 2 of 10 matches end on the time limit, and the team ahead at 6:00 still wins at least 65%
 
+### Requirement: Ten heroes, and spells you can read in a crowd (R5 P5A)
+
+The roster SHALL have ten heroes, five a faction, with a support saver, a mobile assassin, a ranged siege and a zone controller among them. Every hero windup SHALL show its shape and its side over the crowd, not only on the ground.
+
+#### Scenario: Each new hero is fair in bot matches
+
+- GIVEN `node qa/hollow-crown/heroes-wave1.mjs 50 1` (100 swap-draft 3v3 matches on Normal, picks from all ten heroes)
+- WHEN the matches end
+- THEN Pell, Hesper, Fenna and Ossery each win 40 to 60% of their matches, each of their abilities is cast at least once a match on average, and every match ends between 7:00 and 10:00
+
+#### Scenario: Fenna saves an ally
+
+- GIVEN an allied hero who is slowed and about to take a hit
+- WHEN Fenna casts Cocoon on that ally
+- THEN the slow is gone, the hit does no damage for 1.25 s, the ally cannot act meanwhile, and the cocoon opens with a heal
+
+#### Scenario: A windup reads over a crowd
+
+- GIVEN a teamfight on desktop (1280x720) or phone (390x844) and a hero that starts a cast
+- WHEN the windup starts
+- THEN a ring, fan or arrow in the side colour (teal for the player's team, red-orange for the other) shows above the caster's head along with the ground mark, an enemy's faction ground art under it is dimmed, and nothing shows over a caster hidden in fog
+
 ### Requirement: Recall home
 
 A hero SHALL be able to recall: a 4 s channel on the spot that lands at the team's fountain. Enemy damage, a step, a cast or death SHALL break it. The rules SHALL emit `recallStart`, `recallCancel` and `recalled`.

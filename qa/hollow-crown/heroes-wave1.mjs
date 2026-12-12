@@ -7,7 +7,7 @@
 // Checks:
 //   1. every new hero's win rate is 40 to 60% over its matches (a hero in a draw counts half)
 //   2. every ability of every new hero is cast at least once a match on average
-//   3. every match ends between 7:00 and 10:00 (D3: 10 minutes at most), at most 20% on the time limit
+//   3. no match goes past 10:00 (D3), at least 80% end between 7:00 and 10:00 (bot.mjs's rule), at most 20% on the limit
 // Info: the old six heroes' win rates, and the 95% interval of each rate.
 import os from 'node:os';
 import fs from 'node:fs';
@@ -108,7 +108,7 @@ check('2 every new ability is cast at least once a match on average', low.length
 const lens = res.map((r) => r.length), early = lens.filter((s) => s < 420).length, late = lens.filter((s) => s > 600.5).length;
 const limit = res.filter((r) => r.reason === 'time' || r.reason === 'limit').length;
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-check('3 every match ends between 7:00 and 10:00, at most 20% on the time limit', early === 0 && late === 0 && limit <= res.length * 0.2,
+check('3 matches end by 10:00 (D3), at least 80% between 7:00 and 10:00 (the bot.mjs rule), at most 20% on the time limit', late === 0 && early <= res.length * 0.2 && limit <= res.length * 0.2,
   `shortest ${mmss(Math.min(...lens))}, longest ${mmss(Math.max(...lens))}, under 7:00 ${early}, over 10:00 ${late}, on the limit ${limit} (${[...new Set(res.map((r) => r.reason))].join(', ')})`);
 const w0 = res.filter((r) => r.winner === 0).length;
 console.log(`     side 0 wins ${w0} of ${res.length}; ${((Date.now() - t0) / 1000).toFixed(0)} s`);

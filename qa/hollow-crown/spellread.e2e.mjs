@@ -1,8 +1,9 @@
 // P4B readable spells in a live bot match (finding M-SPELLREAD), browser part.
 // Run (site served): NODE_PATH=/opt/node22/lib/node_modules node qa/hollow-crown/spellread.e2e.mjs
 // Env: SITE_URL (default http://127.0.0.1:8765), SHOTS (default games/hollow-crown/log/shots/p4b),
-//      FRAMES (default 8), SEED (default 3).
-// A 5v5 bot match at 1280x720, Low quality. The sim runs tick by tick without drawing; when a hero
+//      FRAMES (default 8), SEED (default 3), VIEW (default 1280x720; R5 P5A: 390x844 for the phone),
+//      ONLY (hero ids, comma separated: only their casts count, e.g. the R5 wave pell,hesper,fenna,ossery).
+// A 5v5 bot match at VIEW (1280x720), Low quality. Every hero in HERO_IDS counts (R5: ten heroes). The sim runs tick by tick without drawing; when a hero
 // starts a cast (castStart) in a fight (3+ heroes of both teams within 9 tiles, the caster seen by the
 // player's team), the camera centres on the spell, one frame is drawn on the castStart tick and saved.
 //  1. 8 teamfight frames with a castStart, each with the windup mark drawn in the same frame: the
@@ -23,6 +24,9 @@ const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/p4b');
 const FRAMES = +(process.env.FRAMES || 8);
 const SEED = +(process.env.SEED || 3);
+const [VW, VH] = (process.env.VIEW || '1280x720').split('x').map(Number);
+const { HERO_IDS: ALL_HEROES } = await import(path.join(ROOT, 'public/hollow-crown/game/content/heroes.js'));
+const HERO_IDS = process.env.ONLY ? process.env.ONLY.split(',') : ALL_HEROES;
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 let passed = 0, failed = 0;
@@ -53,7 +57,7 @@ const errors = [];
 
 // Run a match as `side`; collect up to `want` teamfight castStart frames. -> [{ ability, team, viewer, img, at, ... }]
 async function collect(side, want, seed) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: { width: VW, height: VH } });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(SITE + `/hollow-crown/?test&seed=${seed}&quality=low`);
   await page.waitForFunction(() => window.__hc && window.__hc.ready, null, { timeout: 120000 });
@@ -74,7 +78,7 @@ async function collect(side, want, seed) {
   for (let chunk = 0; chunk < 400 && out.length < want; chunk++) {
     const got = await page.evaluate(async (o) => {
       const hc = window.__hc, app = window.__hcApp, m = app.match, ctx = m.ctx, w = ctx.world, f = w.f;
-      const HEROES = new Set(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren']);
+      const HEROES = new Set(o.heroes);
       const SINK = window.__sink || (window.__sink = { lights: [], decals: [], shake() {} });
       const flush = () => { SINK.lights.length = 0; SINK.decals.length = 0; };
       for (let k = 0; k < 300; k++) {
@@ -134,7 +138,7 @@ async function collect(side, want, seed) {
         }
       }
       return { time: m.time() };
-    }, { used: Object.fromEntries(used), maxPer: side === 'emberhold' ? 1 : 2 });
+    }, { used: Object.fromEntries(used), maxPer: side === 'emberhold' ? 1 : 2, heroes: HERO_IDS });
     if (got.done) break;
     if (!got.ability) continue;
     used.set(got.ability, (used.get(got.ability) || 0) + 1);

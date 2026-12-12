@@ -85,6 +85,10 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] R4 integration: scene.js passes viewer-relative `team` and `hero` to `writeInstance`; debug `RENDER_FLAGS` list `teamRims` and `hiddenHeroes`; `bots/index.js` holds the P4D objective layer behind `opts.objectives` (off: on, the core-build gate fails, 74 of 120 full builds, and last hits fall from 17.2 to 10.7); checks follow D2 (match.e2e 3v3), D4 (style.e2e size bands), D7 (bots.test goldPct); hitfeel, dusk and the fighters live frame pin `size: 5`; places.e2e counts every pine kind
 - [ ] R4 integration open: turn the objective layer on (`opts.objectives`) once `bot.mjs 20 normal 1` keeps the core-build gate and last hits with it (P4C, P4D)
 
+- [x] R5 P5A four new heroes: Pell (Emberhold mobile assassin), Hesper (Emberhold zone controller), Fenna (Veilwood support saver), Ossery (Veilwood ranged siege) in `content/heroes.js` and `content/abilities.js`; provisional pose tables `heroes-3.json` (tools/heroes3); model recipes; spell art (`fx/abilities/<id>.js`); bot kit rules (`bots/kits.js`); BIBLE 4.8 to 4.11. Checks: `kits-wave1.test` 18/18, `kits.test` 32/32, `ability.test` 8/8, `heroes-wave1.mjs 50 1`
+- [x] R5 P5A spell marks: a glyph over the caster for every windup (ring, fan, arrow, side colour, hidden in fog); enemy faction ground art dimmed (`ground: true` parts); `spellread.e2e` takes all ten heroes, `VIEW` and `ONLY`
+- [ ] R5 P5A open (other owners): scale.js DISPLAY_HEIGHT for the four; ui/text.js names and ROLE_NAME for controller and siege; ui/art.js icons and portraits; items.js BUILDS for the four; bots/index.js lane roles; contracts.test HERO_IDS; sounds; the item-actives import line once `content/item-actives.js` is committed
+
 ## Checks
 - [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
 - [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (at least 8 of 10 end between 7:00 and 10:00; D3, a match takes 10 minutes at most)

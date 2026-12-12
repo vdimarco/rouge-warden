@@ -94,7 +94,7 @@ Faction color key (hex):
 
 ## 4. Heroes
 
-Six heroes, three per faction, one per role. Bots use the same six (a hero may appear on both teams; the mirror copy wears the other team's ring color under its feet).
+Ten heroes, five per faction. The first six (4.1 to 4.6) are one per role; the R5 wave (4.8 to 4.11) adds two a faction and fills the roles that were missing: a support saver, a mobile assassin, a ranged siege and a zone controller. Bots draw from all ten (a hero may appear on both teams; the mirror copy wears the other team's ring color under its feet).
 
 Shared rules (from research): level cap 12; Q W E have 3 ranks; R has 3 ranks at levels 5, 9 and 12; one skill point per level. Armor: damage x 15 / (15 + armor). Magic resist 15% base. Projectiles 18 tiles/s. Melee range 1.6. Attack windup 35% of the interval. Each hero also has one **trait** (always on, no slot, no rank).
 
@@ -186,6 +186,66 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 | E | Shatterward | no target, self | A crystal shell absorbs damage for 2.5 s. When it breaks or ends, it bursts in radius 2 and slows enemies 40% for 1.5 s | shield 80 / 130 / 180 | self | 16 | 60 |
 | R | Grand Chord | point, circle radius 5, channel 2 s | Three pulses of sound, one every 0.66 s. The last pulse stuns 1.0 s. A stun or a move order ends the channel | 110 / 170 / 230 per pulse | 10 | 90 / 80 / 70 | 160 / 190 / 220 |
 
+### 4.8 Pell Sootstep, the Flue Runner (Emberhold, mobile assassin, melee)
+- Silhouette: small and quick, a chimney sweep. A flat cap with smoked goggles, a red kerchief over the mouth, a soot sack on the back, and a **flue brush** with a live coal in the bristles. Reads as a low shape with a red dot at the brush end.
+- Colors: soot `#2a2630`, ash `#433d4a`, kerchief red `#c8402a`, coal `#ff6a3a`.
+- Personal light: the coal in the brush, `#ff6a3a`, radius 2, flickers.
+- Stats: HP 520 (+80), mana 230 (+26), armor 3 (+0.4), damage 53 (+4.0), attack interval 1.35, range 1.6, move 5.7.
+- Trait **Clean Sweep**: every kill (creep or hero) halves what is left of Rooftop Hop's cooldown and gives 15 mana.
+- Combos: Sela's Flare and Pell's soot both raise the damage a target takes; Brannoc's Furnace Drop stun gives Chimney Fall a still target; Oriel's Molten Bead root sets up Flue Dash.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Flue Dash | direction, line width 1.2, length 5 | Hits every enemy on the line and soots it (it takes 10 / 15 / 20% more damage from Pell for 4 s), then Pell dashes down the line (a body stops him) | 60 / 100 / 140 | 5 | 10 / 9 / 8 | 65 |
+| W | Soot Cloud | no target, circle radius 2.5 around him | A burst of soot: enemies are sooted and slowed 30% for 1.5 s | 50 / 80 / 110 | 2.5 | 12 / 11 / 10 | 70 |
+| E | Rooftop Hop | point blink | A short blink | none | 5 / 6 / 7 | 15 / 13 / 11 | 50 |
+| R | Chimney Fall | point, circle radius 2, leap 0.5 s | Leaps and lands; enemies in the circle are hit and rooted 0.6 s. Enemies under 35% HP take a second hit | 150 / 230 / 310 (+90 / 140 / 190 under 35%) | 8 | 70 / 60 / 50 | 120 / 140 / 160 |
+
+### 4.9 Hesper Slagwright, the Foundry Keeper (Emberhold, zone controller, ranged)
+- Silhouette: tall and square, an iron hood with a slit visor, a heavy leather apron, and a **ladle staff** with a crucible of molten slag at the top. Reads as a dark block with a bright cup.
+- Colors: iron `#48464c`, apron `#6a4a30`, slag `#e8702a`, molten `#ffb02e`.
+- Personal light: the crucible, `#ffb02e`, radius 3, flickers.
+- Stats: HP 490 (+72), mana 310 (+34), armor 1 (+0.3), damage 43 (+2.6), attack interval 1.5, range 5.5, move 5.3.
+- Trait **Slag Skin**: +2 armor; her attacks slow 15% for 0.8 s.
+- Combos: Gorrum's Root Snare and Oriel's Molten Bead hold enemies in her pools; Brannoc's Bellows Blast pushes them into Foundry Floor; Firebreak's silence stops a channel (Wren's Grand Chord, Sela's Wickstorm) and a blink out.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Slag Pour | point, circle radius 2 | A pool of slag for 4 s; enemies inside take damage every 0.5 s and are slowed 30% | 12 / 18 / 24 per 0.5 s | 8 | 11 / 10 / 9 | 80 |
+| W | Kiln Ring | point, circle radius 2.5, telegraph 0.8 s | The ground glows, then a ring of fire roots everything inside | 70 / 110 / 150; root 1.0 / 1.25 / 1.5 s | 8 | 14 / 13 / 12 | 95 |
+| E | Firebreak | direction, line width 1.6, length 8 | A line of sparks; enemies on it are silenced | 50 / 80 / 110; silence 1.0 / 1.25 / 1.5 s | 8 | 16 / 14 / 12 | 85 |
+| R | Foundry Floor | point, circle radius 4.5 | A wide floor of slag for 5 / 6 / 7 s; enemies inside take damage every 0.5 s and are slowed 35% | 22 / 30 / 38 per 0.5 s | 9 | 85 / 75 / 65 | 150 / 175 / 200 |
+
+### 4.10 Fenna, the Silk Mender (Veilwood, support saver, ranged)
+- Silhouette: a moss bell skirt and a leaf hood, a **spindle staff** with a glowing ball of silk, and three small silk cocoons floating like a halo. Glides like Wren, but rounder and lower.
+- Colors: moss `#4f8a48`, bark `#5a4433`, silk `#e8e6d8`, silk glow `#c8fff4`.
+- Personal light: the silk ball, `#c8fff4`, radius 2.5, slow pulse.
+- Stats: HP 500 (+70), mana 320 (+35), armor 1 (+0.3), damage 40 (+2.4), attack interval 1.5, range 5.5, move 5.4.
+- Trait **Silk Sense**: +2 vision and +0.5 mana regen.
+- Combos: Cocoon saves Mirrow or Pell after a dive; Snare Silk holds a target for Wren's Echo Note or Hesper's Kiln Ring; Shroud Weave covers Gorrum's Elder Rising fight.
+
+| Key | Name | Targeting | Effect | Heal / damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Mending Thread | unit, ally hero (or self) | Heals now, then heals each second for 4 s | 90 / 140 / 190 now; 15 / 22 / 30 per s | 8 | 9 / 8 / 7 | 80 |
+| W | Snare Silk | direction skillshot, width 1 | A ball of silk that hits the first enemy and roots it | 70 / 105 / 140; root 1.0 / 1.25 / 1.5 s | 9 | 13 / 12 / 11 | 85 |
+| E | Cocoon | unit, ally hero (or self) | Removes basic debuffs, then wraps the ally for 1.25 s: it cannot be hurt and cannot act. It opens with a heal | heal 60 / 100 / 140 | 7 | 24 / 20 / 16 | 90 |
+| R | Shroud Weave | no target, circle radius 6 around her, channel 2 s | Four pulses, one every 0.5 s: allied heroes inside heal and take 25 / 32 / 40% less damage until the next pulse. A stun or a move order ends it | 45 / 65 / 85 per pulse | 6 | 90 / 80 / 70 | 150 / 175 / 200 |
+
+### 4.11 Ossery, the Seed Mortar (Veilwood, ranged siege)
+- Silhouette: a squat beetle with thin legs, a dome shell, and a **seed mortar** grown from the moss on its back. Reads as a low dome with a tube pointing up.
+- Colors: shell `#2f5a55`, bark `#3a2a20`, seed `#d8a040`, muzzle glow `#7af2c0`.
+- Personal light: the mortar muzzle, `#7af2c0`, radius 2, slow pulse.
+- Stats: HP 540 (+78), mana 260 (+28), armor 2 (+0.4), damage 47 (+3.6), attack interval 1.6, range 7, move 5.1.
+- Trait **Long Stalk**: +1 attack range.
+- Combos: Gorrum's root and Oriel's Molten Bead hold targets under Thornfall; Hesper's pools and the Burr Field slow the same lane; Dig In out-ranges towers when allies hold the wave.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Seed Lob | point, circle radius 1.8 | A seed arcs to the point and bursts | 70 / 110 / 150 | 11 | 8 / 7 / 6 | 75 |
+| W | Burr Field | point, circle radius 2.5 | Burrs for 5 s: enemies inside take damage every 0.5 s and are slowed 30% | 10 / 15 / 20 per 0.5 s | 9 | 15 / 14 / 13 | 80 |
+| E | Dig In | no target, self | Roots itself for 5 s: +2 / 2.5 / 3 attack range and +15% damage | none | self | 16 / 14 / 12 | 50 |
+| R | Thornfall | point, circle radius 4, telegraph 1.0 s | The ground is marked for 1 s, then five volleys land 0.3 s apart | 45 / 70 / 95 per volley | 16 | 80 / 70 / 60 | 130 / 155 / 180 |
+
 ### 4.7 Roster check
 | Hero | Faction | Role | Range | Hard control | Mobility |
 | --- | --- | --- | --- | --- | --- |
@@ -195,6 +255,10 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 | Mirrow | Veilwood | assassin | melee | silence (R) | blink (E), hidden (Q) |
 | Gorrum | Veilwood | bruiser | melee | root and drag (Q) | none |
 | Wren | Veilwood | mage | 6 | stun (W, R) | none |
+| Pell | Emberhold | mobile assassin | melee | root (R) | dash (Q), blink (E), leap (R) |
+| Hesper | Emberhold | zone controller | 5.5 | root (W), silence (E) | none |
+| Fenna | Veilwood | support saver | 5.5 | root (W) | none |
+| Ossery | Veilwood | ranged siege | 7 (8 with Long Stalk) | none | none (roots itself) |
 
 Bot team picks for 5v5 (default): each side fields its three own heroes plus two from the other faction's three, never the same hero twice on one team. The player's hero is removed from the player's team pool first.
 

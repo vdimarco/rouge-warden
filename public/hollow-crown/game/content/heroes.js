@@ -105,8 +105,8 @@ export const HEROES = {
   fenna: hero('fenna', {
     name: 'Fenna', title: 'the Silk Mender', faction: 'veilwood', role: 'support', difficulty: 'normal',
     pitch: 'Stitch wounds shut, snare the hunter, wrap a friend in silk before the blow lands.',
-    stats: { hp: 470, mana: 320, armor: 1, dmg: 40, interval: 1.5, range: 5.5, move: 5.4, hpRegen: 1.5, manaRegen: 2.0 },
-    growth: { hpMax: 68, manaMax: 35, armor: 0.3, damage: 2.4 },
+    stats: { hp: 500, mana: 320, armor: 1, dmg: 40, interval: 1.5, range: 5.5, move: 5.4, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 70, manaMax: 35, armor: 0.3, damage: 2.4 },
     traitStatus: 'silk-sense',
     light: { color: '#c8fff4', radius: 2.5, flicker: false, pulse: 0.2 },
     colors: ['#4f8a48', '#e8e6d8', '#6a4a9a', '#c8fff4'], rig: 'heroes-3#fenna',
@@ -114,8 +114,8 @@ export const HEROES = {
   ossery: hero('ossery', {
     name: 'Ossery', title: 'the Seed Mortar', faction: 'veilwood', role: 'siege', difficulty: 'normal',
     pitch: 'A shelled walker with a mortar on its back. Dig in and shell them from far away.',
-    stats: { hp: 540, mana: 260, armor: 2, dmg: 50, interval: 1.6, range: 7, move: 5.1, hpRegen: 2.0, manaRegen: 1.2 },
-    growth: { hpMax: 78, manaMax: 28, armor: 0.4, damage: 3.8 },
+    stats: { hp: 540, mana: 260, armor: 2, dmg: 47, interval: 1.6, range: 7, move: 5.1, hpRegen: 2.0, manaRegen: 1.2 },
+    growth: { hpMax: 78, manaMax: 28, armor: 0.4, damage: 3.6 },
     traitStatus: 'long-stalk',
     light: { color: '#7af2c0', radius: 2, flicker: false, pulse: 0.3 },
     colors: ['#5a4433', '#2f5a55', '#d8a040', '#7af2c0'], rig: 'heroes-3#ossery',
