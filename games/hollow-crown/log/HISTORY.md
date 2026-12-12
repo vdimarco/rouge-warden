@@ -3879,3 +3879,16 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - spellread.e2e: 3/3 at 1280x720, 3/3 at 390x844, 3/3 with ONLY on the four new heroes. Judged by the fixer: 8/8 frames at 1280x720 and 8/8 at 390x844 show shape and team (shots in `log/shots/p5a-fix/`). Hit numbers and other units' bars still cross some glyphs; the shape stays readable.
 - Node: spellread 7/7, ability 8/8, kits 32/32, kits-wave1 18/18, render 21/21, light 11/11, hitfeel 9/9. hitfeel.e2e 8/8. fighters.e2e 18/19: the night-darkness check fails (dusk mean 57.0, night 54.7), a lighting check that the glyph does not touch.
 - Still open, not in P5A's files: contracts.test (six HERO_IDS), info.test (STATUS_TEXT for the new statuses) and teams.test (six heroes) fail since the roster grew. These files have no R5 owner. items.js still has no builds for the four new heroes, so the win rates still use borrowed builds.
+
+## 2026-12-12 R5 P5B fix round
+
+- The critic failed P5B on last hits, the level-12 band, the kill gap, the core build by 8:00 and two text checks.
+- Core lines: finished items cost 50 to 250 less (Cinderedge stays 1200 for rules.test). The mean core line is 4560 (was 5280; R4 about 5080).
+- Bug: rules buildOf gave the 4 new heroes the fixed mixed core and no extras. They now get their role's line and 3 extras.
+- Bots past the core swap their cheapest item for the next extra. Shop rows count parts used in a held item, so boots are not offered again.
+- XP: 4.1 a second, catch-up 100%. Kill gold 100 + 10 a level, kill XP 40 + 20 a level. Stronger Ember Tithe. New: catch-up passive gold for the team behind in net worth.
+- economy.mjs 20 tiers 1 --objectives: level 12 median Normal 7:49 (99% by 10:00), Hard 7:43 (100%). Unspent median Easy 704, Normal 961, Hard 832. Core 4.97 to 4.99 of 5. Kill gap Easy 2.00, Normal 3.55, Hard 2.45.
+- bot.mjs 10 normal 1: no failed gate; core by 8:00 4.88 of 5, 53 of 60 full; kill gap 3.10. bot.mjs 30 normal 1: 4.92, 168 of 180; kill gap 3.33.
+- Scripted player (economy.mjs 10 player 1 and 11): unspent median 1363 and 950. The script now recalls home after 20 s of glow.
+- Not met: last hits (Normal about 8). Only about 18 enemy creeps a hero die with that hero within 10 tiles in a match; bots are in lane about a quarter of the time. Slower creep-on-creep damage raised last hits to 10 to 15 but made matches run to the time limit, so it was reverted. This needs bot lane time (P5D).
+- Kill gap: two even teams with 12 kills already differ by about 2.7 by chance. Extreme comeback numbers only moved bot.mjs 30 from 3.73 to 3.53.
