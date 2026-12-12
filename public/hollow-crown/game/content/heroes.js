@@ -4,6 +4,8 @@
 // Regen is not in the BIBLE: research/gameplay.md 5 gives HP 1.5 to 3 and mana 1 to 2 per s by role.
 // turnRate 4 pi rad/s is 720 deg/s (EI's turn speed).
 // New heroes go at the end: rules/hooks.js gives kit codes in this order (1..10).
+import { draftTeams } from './draft.js';
+
 export const HERO_IDS = Object.freeze(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren', 'pell', 'hesper', 'fenna', 'ossery']);
 
 const TURN = 4 * Math.PI;
@@ -125,18 +127,8 @@ export const HEROES = {
 // Role names of the wave-1 roles for screens that do not list them yet (ui/text.js ROLE_NAME has the first six).
 export const ROLE_TEXT = { controller: 'Zone control', siege: 'Ranged siege' };
 
-// Bot team picks for 5v5 (BIBLE 4.7): three own heroes plus two of the other faction, no repeats,
-// the player's hero taken from the player's team pool first. Returns [team0 ids, team1 ids].
-export function pickTeams({ playerHero = null, playerTeam = 0, size = 5, rng = Math.random } = {}) {
-  const own = (team) => HERO_IDS.filter((id) => HEROES[id].faction === (team === 0 ? 'emberhold' : 'veilwood'));
-  const other = (team) => HERO_IDS.filter((id) => HEROES[id].faction !== (team === 0 ? 'emberhold' : 'veilwood'));
-  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  return [0, 1].map((team) => {
-    const picks = [];
-    if (playerHero && team === playerTeam) picks.push(playerHero);
-    for (const id of shuffle(own(team))) if (picks.length < Math.min(3, size) && !picks.includes(id)) picks.push(id);
-    for (const id of shuffle(other(team))) if (picks.length < size && !picks.includes(id)) picks.push(id);
-    for (const id of shuffle(own(team))) if (picks.length < size && !picks.includes(id)) picks.push(id);
-    return picks;
-  });
+// Bot team picks (P5C, R5): the draft (content/draft.js draftTeams) replaced the BIBLE 4.7 faction rule.
+// The teams share no hero; the player's hero is first in the player's team. Returns [team0 ids, team1 ids].
+export function pickTeams({ playerHero = null, playerTeam = 0, size = 5, rng = Math.random, bans = [] } = {}) {
+  return draftTeams({ playerHero, playerTeam, size, rng, bans });
 }

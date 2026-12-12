@@ -8,19 +8,23 @@
 // side: 'emberhold' | 'veilwood'. hero: the player's hero id. playerBot: the player's hero is played by
 // a bot too (match.e2e "the player as a bot").
 // P4C (R4): difficulty is the enemy bots' tier; allies is the tier of the bots on the player's team
-// (default 'normal'). size defaults to 3 (3v3, user decision D2 until there are 10 heroes) and the teams
-// share no hero (bots/picks.js disjointPicks).
+// (default 'normal'). size defaults to 3 (3v3, user decision D2) and the teams share no hero.
+// P5C (R5): the teams come from the draft (content/draft.js matchDraft: bans, then role-aware snake
+// picks). opts.bans: the player's ban (at most one, 3v3 only); the enemy bots answer with a ban of
+// their own. opts.picks: [team0 ids, team1 ids] to play a given lineup. Without either, the menu's
+// remembered draft (the loading card's, takeDraft) is used when it fits, else matchDraft from the seed.
+// m.bans lists the bans of the match.
 // The lane fields follow G4's headless.js (requests of G3 and G4): an eroded grid, building
 // footprints at walk cost 60, fields that run on to the enemy Crownstone. Fountains on cells a hero
 // cannot stand on are moved to open ground in this copy of the level (G4 request; G1 will move them).
 import { createSimContext, stepSim, queueCommand } from '../../engine/sim/index.js';
 import { createNavGrid, createPathfinder, buildLaneField, sample } from '../../engine/nav/index.js';
 import { parseLevel } from '../../engine/level/index.js';
-import { createRng } from '../../engine/core/index.js';
 import * as CONTENT from '../content/index.js';
 import { createRules } from '../rules/index.js';
 import { createBots } from '../bots/index.js';
-import { disjointPicks, DEFAULT_SIZE } from '../bots/picks.js';
+import { DEFAULT_SIZE } from '../bots/picks.js';
+import { matchDraft, takeDraft } from '../content/draft.js';
 
 export const SIDES = ['emberhold', 'veilwood'];
 const now = () => (globalThis.performance ? performance.now() : Date.now());
@@ -40,9 +44,10 @@ export function createMatch(opts = {}) {
   rules.setup();
   const team = opts.side === 'veilwood' ? 1 : 0;
   const heroId = C.HEROES[opts.hero] ? opts.hero : C.HERO_IDS[team === 1 ? 3 : 0];
-  const pickRng = createRng(seed * 7 + 3).stream('picks');
-  const picks = disjointPicks({ playerHero: heroId, playerTeam: team, size, rng: () => pickRng.float() });
-  // The player's hero is first in its team (disjointPicks puts it in; make sure of it).
+  const given = Array.isArray(opts.picks) && opts.picks.length === 2 && opts.picks.every((t) => t.length === size) ? { picks: opts.picks.map((t) => t.slice()), bans: (opts.bans || []).slice() } : null;
+  const draft = given || (!opts.bans && takeDraft({ team, hero: heroId, size })) || matchDraft({ seed, side: team ? 'veilwood' : 'emberhold', hero: heroId, size, bans: opts.bans || [] });
+  const picks = draft.picks.map((t) => t.slice()), bans = draft.bans.slice();
+  // The player's hero is first in its team (the draft puts it in; make sure of it).
   const at = picks[team].indexOf(heroId);
   if (at >= 0) picks[team].splice(at, 1); else picks[team].pop();
   picks[team].unshift(heroId);
@@ -64,7 +69,7 @@ export function createMatch(opts = {}) {
   for (let k = 0; k < recs.length; k++) lastGold[k] = recs[k] ? recs[k].gold : 0;
   const sums = { ticks: 0, thinkMs: 0, simMs: 0, thinkMax: 0, simMax: 0 };
   const m = {
-    ctx, rules, bots, heroes, picks, player, grid, fields, moved, level, seed, size, difficulty: diff, allies: bots[team].knobs.name, playerBot: !!opts.playerBot,
+    ctx, rules, bots, heroes, picks, bans, player, grid, fields, moved, level, seed, size, difficulty: diff, allies: bots[team].knobs.name, playerBot: !!opts.playerBot,
     thinkMs: 0, simMs: 0, ticks: 0,
     stats: () => ({ ticks: sums.ticks, thinkMs: sums.thinkMs, simMs: sums.simMs, thinkMean: sums.ticks ? sums.thinkMs / sums.ticks : 0, simMean: sums.ticks ? sums.simMs / sums.ticks : 0, thinkMax: sums.thinkMax, simMax: sums.simMax }),
     goldEarned(id) { const k = heroes.findIndex((h) => h.id === id); return k >= 0 ? earned[k] : 0; },
