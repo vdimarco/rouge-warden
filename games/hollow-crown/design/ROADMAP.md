@@ -338,6 +338,67 @@ Goal: matches differ, builds answer the enemy, and new players learn without dyi
 
 ---
 
+## Carry-over from the R5 playtest (2026-12-12)
+
+R5 playtest scores: Playability 6.5, Fun and depth 4, Challenge 4, Graphics 5.5, Completeness 6.5. No lens met its after-R5 target. Each R6 package also does the items assigned to it here, as extra done-when checks. They come first. The worst problem: a side wins whatever the player does. More heroes and modes on top of that will not raise Fun or Challenge.
+
+The 10-minute rule (D3) stays. Every bot run below must still end each match between 7:00 and 10:00, with at most 2 of 10 Normal matches on the time limit. Level 12 by about 8:00 stays, but it must come from play, not from the clock (problem 2).
+
+Some files had no R6 owner. This carry-over adds them to one package each, so owned files still do not overlap:
+- P6A also owns `game/fx/*` (all), `game/content/anim/heroes-3.json`, `game/content/anim/index.json`, `qa/hollow-crown/spellread.e2e.mjs`, `qa/hollow-crown/kits.test.mjs`, `qa/hollow-crown/heroes-models.e2e.mjs`, `qa/hollow-crown/heroes-wave1.mjs`, `qa/hollow-crown/contracts.test.mjs`, `qa/hollow-crown/teams.test.mjs`.
+- P6B also owns `game/main.js`, `engine/input/actions.js`, `engine/nav/*`, `engine/sim/move.js`, `game/bots/brain.js`, `game/bots/threat.js`, `game/bots/objectives.js`, `game/bots/knobs.js`, `game/bots/signals.js`, `qa/hollow-crown/objectives.mjs`, `qa/hollow-crown/bots.test.mjs`, `qa/hollow-crown/nav.test.mjs`, `qa/hollow-crown/meta.e2e.mjs`. So P6B owns main.js, actions.js and bot.mjs this round, as the single-owner rule asks.
+- P6C also owns `game/content/units.js`, `game/content/objectives.js`, `game/content/items.js`, `game/content/item-actives.js`, `game/ui/shop.js`, `game/bots/shop.js`, `qa/hollow-crown/economy.mjs`, `qa/hollow-crown/items.test.mjs`.
+- P6D also owns `engine/render/*` (not the hands-off gbuffer and ground grain), `engine/light/*`, `engine/sim/vision.js` (fog cell output only), `game/content/moods.js`, `game/content/scale.js`, `game/view/scene.js`, `game/content/map/scene.js`, `game/view/map-scenes.js`, `game/content/models/props/`, `qa/hollow-crown/dusk.e2e.mjs`, `qa/hollow-crown/match.e2e.mjs`, `qa/hollow-crown/render.e2e.mjs`, `qa/hollow-crown/perf.e2e.mjs`, `qa/hollow-crown/fighters.e2e.mjs`, `qa/hollow-crown/teamfight.e2e.mjs`.
+- P6F also owns `game/ui/hud.js`, `game/ui/widgets.js`, `game/ui/card.js`, `game/ui/hud-layout.js`, `game/ui/touch-layout.js`, `game/ui/scoreboard.js`, `game/ui/text.js`, `game/ui/banners.js`, `game/ui/feed.js`, `game/ui/team-cue.js`, `game/view/hud-model.js`, `game/view/select.js`, `game/ui/screens/*` (all), `game/content/anim/heroes-1.json`, `heroes-2.json`, `units.json`, `units-2.json`, `engine/anim/animator.js`, `games/hollow-crown/tools/anim/`, `qa/hollow-crown/anim.test.mjs`, `qa/hollow-crown/info.test.mjs`, `qa/hollow-crown/layout.e2e.mjs`, `qa/hollow-crown/practice-title.e2e.mjs`.
+- P6E keeps only its new mode files.
+
+Assignments (problem numbers are from the R5 playtest):
+
+- **P6B (bot.mjs, balance.mjs, bots, main.js, nav): the outcome must follow play.**
+  - Problem 1, side bias. Find why a side wins whatever happens. balance.mjs reports, per side, structure damage from waves, from heroes and from the boss. Write the cause in log/HISTORY.md. Fix it in owned files, or file the rule change with P6C. Done when: `bot.mjs 20 swap` gives each side 40 to 60% on Normal and on Hard (R5: 30/70), and 100 swap matches give 45 to 55% (P6B's own gate).
+  - Problem 1, play must matter. Done when: a team with one idle hero beats Normal at most 25% over 30 seeds, in 2 runs (R5: 50 to 60%). The team with more hero kills at the end wins at least 65% of 20 Normal matches. A probe match with the player idle has at least 6 kills, and the idle player's team wins at most 1 of 5 probes (R5: won at 8:16 with kills 1-10).
+  - Tiers: over a 30-match series per pair, Easy wins at most 20% against Normal and Hard wins at least 65% (R5: 60% and 60%). Separate tiers by reaction time and target choice, not only by knobs. Bot last hits are ordered Easy < Normal < Hard on seed ranges 1, 401 and 601, with Hard at least 25% over Easy.
+  - Problem 3, bot farming: tune last-hit timing in brain.js together with P6C's wave change. The targets are P6C's.
+  - Problem 4, blocked move orders. A move or attack-move onto a blocked tile walks to the nearest walkable tile within 4 tiles of the click. If none is found, show a "Can't go there" cue for at least 1 s. Done when: the R5 `blocked.mjs` order to (17.1, 113.7) moves the hero within 0.5 s and ends within 2 tiles of the click. A nav.test case over 200 random blocked clicks near buildings gives a path or the cue in 200 of 200, and never leaves the hero idle without the cue.
+  - Problem 10 and the stuck gate: `bot.mjs 10 normal 301 --size 5` passes "no unit stuck over 5 s" (R5: Ossery 6 s at 79.9, 46.8). On seeds 201 at 3v3, no unit stands still over 3 s in 10 of 10 matches. P6A fixes Ossery's kit use; P6B fixes the brain and the path. Cindermaw is killed in at least 2 of 6 Normal against Normal tier matches (R5: 0 of 6).
+  - Objectives (R5 P5D leftovers): each well and stone is contested by both teams in at least 24 of 40 matches, at 3v3 and 5v5 (R5: beacon stone 22, beacon-ford 21). The team ahead at 6:00 wins at least 65% at 3v3 and 5v5 (R5: 63% at 5v5).
+  - main.js wiring left from R5, one line each. The title's Practice button starts the guide (`a.practice` branch); a meta.e2e step clicks Practice and sees `practiceStep: move`. The Colorblind setting draws the team-cue notches in a match (`cue.decals`); P6F adds the browser check. `view.recallEvent` is called for `recallStart`, `recallCancel` and `recalled`. knobs.js imports the practice tier. The first-match hint in main.js does not show during practice (problem 7).
+- **P6C (economy.js, rules, units, items, shop): earn your power, buy once.**
+  - Problem 2, levels and gold from play. Cut passive XP and gold and move the weight to last hits, kills and objectives. Done when: in `bot.mjs 10 idle`, the idle hero at 8:00 is at least 3 levels below the median hero and has at most 50% of the median gold (R5: idle Hesper level 12 at 7:36, 3,880 gold). Passive income gives at most 35% of a median hero's gold and XP by 10:00. Active heroes still reach level 12 at a median of 7:30 to 8:30, and at least 75% reach it by 10:00 (R5: Normal 7:04 to 7:18).
+  - Problem 3, last hits. Done when: `economy.mjs 12 tiers 1 --objectives` and `bot.mjs 6 tiers` give per hero by 10:00 Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 (R5: 4.9, 5.3, 9.0). If the waves give too little, change creep HP, wave timing or wave size in units.js. Agree the bot timing with P6B.
+  - Comeback: the mean kill gap at 10:00 is at most 3.0 with objectives on, in `economy.mjs` tiers and in `bot.mjs 10 normal` (R5: 3.25 to 3.67).
+  - Builds: add item BUILDS for pell, hesper, fenna and ossery, so no bot buys nothing. Lower core line costs until `bot.mjs 10 normal` shows at least 4.5 of 5 core items by 8:00 (R5: 4.37).
+  - Problem 5, phone double buy. On touch, a tap on a tile only selects it; BUY buys once. Owned items that do not stack are hidden or greyed in the grid. Done when: the R5 `dup.mjs` at 390x844 ends with 1 pair of boots. A 10-minute scripted run at 390x844 ends with no duplicate non-stacking item and at most 1,500 gold unspent (R5: 2 Gale Striders and 7,459 gold). Desktop one-click buy is unchanged.
+  - Problem 9, towers at level 1. A Watch shot does at most 15% of a level-1 hero's HP (R5: 110 of 520, 21%). A scripted level-1 hero that walks into tower range lives at least 4 s.
+  - P6C's own check (final level at least 11, the level-12 ultimate in at least 50% of matches) must hold after the changes above.
+- **P6A (heroes wave 2, fx, roster tests): spells you can read, a roster the tests know.**
+  - Spell marks (R5 P5A leftover): a judge names shape and team in 8 of 8 teamfight frames at 1280x720 and in 6 of 8 at 390x844 (R5: 6 or 7 of 8, and brannoc.w unreadable at 390). Lift short melee and self-cast glyphs clear of bars and damage numbers, with an outline. spellread.e2e stays 3/3 without lower thresholds.
+  - Problem 8, spell ground: at 1280x720, in 4 fight frames, a judge can tell each spell area from the ground and from the next spell. Spell ground pixels that are near-white (luma over 230) cover at most 3% of a fight frame.
+  - Problem 10, Ossery: bots use every Ossery ability at least once a match, and Ossery is not the worst standing-still unit in more than 3 of 10 matches at seed 201 (R5: 9 of 10). Fix `castQ` next clip `castQ_pull`.
+  - Regressions from R5: contracts.test, teams.test and kits.test pass for 10 heroes (and then 16) and 25 items (`ITEM_IDS.length >= 22`). Run `tools/anim/shape.py` on heroes-3.json, so anim.test (P6F's file) reaches 40/40.
+  - Win rates: rerun the new-hero win-rate check without `BORROW`, once P6C's builds land. Each R5 hero is 40 to 60% over 100 swap-draft matches.
+- **P6D (real-device pass, render, light, world): the match looks finished.**
+  - Problem 8, lamps: at most 4 flat orange discs per view at 1280x720, on the title and in the world (R5: about 15 on the title). Each pool has a soft falloff with no green ring.
+  - Problem 8, fog: fog edges are soft. Done when: in fog frames at 390x844 and 1280x720, no straight fog edge is longer than 2 tiles, and the luma step across a fog edge spreads over at least 4 screen px.
+  - Problem 8, heroes: heroes stand at least 36 css px tall at 1280x720 at default zoom (R5: about 25). A judge finds the player's hero in 4 of 4 teamfight frames at 1280x720 and 390x844.
+  - Problem 8, trees: tree-top pixels with hue 290 to 340 and saturation over 0.6 cover at most 2% of a world frame.
+  - dusk.e2e 9/9 without raising gates: dusk luma at least night + 5 (R5: gap 2.6), dot grid under 0.3. Apply the fog floor only to the top band.
+  - match.e2e 5/5: find cast id 29 and draw its clip in scene.js.
+  - render.e2e: "world UI build allocates nothing per frame" passes again (R5: worldui.js 1.7 KB a frame). Keep the bar alpha in a typed array slot.
+  - Perf margin: make the marks pass cheaper, or run it on Medium and High only. Done when: perf.e2e worst median is at most 48 ms in software (R5: 51.4 ms against a 52 ms gate) and Low is at least 20% faster than High. The real-device pass still waits for the user (D10).
+- **P6F (polish critics, HUD, screens, animation): one truth on screen, nothing in the way.**
+  - Problem 6, kill counts. Use one kill count for the top HUD, the scoreboard K column, the result screen and the end state. Done when: in 10-minute runs at 1280x720 and 390x844, sampled every 10 s, all four agree at every sample. The result screen says why the winner won (for example "Crownstone fell") when it is not the team with more kills.
+  - Problem 7, boxes. The practice panel and the first-match hint never show together (P6B adds the main.js line). The practice panel does not cover the ally portraits. On the phone the pinned unit card uses at most 12% of the height and collapses when the player deals or takes damage (R5: 22%, up through fights). Toasts sit in the HUD band, not over the world. The opening hint does not cover the score. Done when: layout.e2e at 390x844, 844x390 and 1280x720 finds 0 px overlap between these boxes and 0 px overlap with the portraits and the score.
+  - Problem 9, warning in a normal match. The first time a hero below level 3 walks toward an enemy tower, a warning shows before it enters range. Done when: in 10 scripted new-player runs at 390x844, the warning shows every time and no hero dies to a tower before 1:00 (R5: death at 0:20).
+  - Result screen: the world behind it is dimmed evenly, not half black. No quarter band of the result frame is more than 70% near-black.
+  - Colorblind: add the browser check that team-cue notches draw in a match with the setting on (P6B wires it).
+  - info.test: every sim status has a STATUS_TEXT entry or null (R5: 8/9).
+  - Pick screen: the longest hero name stays inside its card frame at 390x844, and the 844x390 layout shows each ability's cooldown, mana, range and damage.
+  - Motion: run an independent motion critic on attack and hurt clips at 30 and 60 fps. Fix clips until it scores at least 7/10. anim.test 40/40 once P6A shapes heroes-3.json.
+- **All packages:** OpenSpec validation has not run in any round. Try the CLI setup in AGENTS.md on day 1. If it cannot install, each R6 package says in its report that spec validation did not run. P6F also fixes the hc-p5c design.md path (`game/content/map/objective-props.js`) and the `draftTeams` signature.
+
+---
+
 ## Round R6: breadth and proof
 
 - **P6A Heroes wave 2 (10 to 16):** same files as P5A, with new anim and FX files. Done when: 16 heroes, all within 42 to 58% win rate over 200 drafted bot matches.
