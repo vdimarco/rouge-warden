@@ -1,6 +1,6 @@
 // R5 P5F (M-ONBOARD, M-META) browser checks, headless Chromium with SwiftShader.
 // Run (site served): SITE_URL=http://127.0.0.1:8853 NODE_PATH=/opt/node22/lib/node_modules node qa/hollow-crown/meta.e2e.mjs
-// Env: SITE_URL (default http://127.0.0.1:8765), SHOTS (default games/hollow-crown/log/shots/p5f), ONLY=result,profile,practice,title
+// Env: SITE_URL (default http://127.0.0.1:8765), SHOTS (default games/hollow-crown/log/shots/p5f), ONLY=result,profile,practice,title,entry,cue
 // - result: at 1280x720 and 390x844 (3v3 and 5v5 rows) every row has its hero name, at least 8 css px tall,
 //   not cut, inside the table and the safe area; each team has a header.
 // - profile: a finished match (the result screen) is in the profile after a reload; the title's Profile
@@ -8,6 +8,9 @@
 // - practice: app.practice.start() runs the guided practice: its panel shows at both sizes, the hero walks
 //   to the gold ring and the guide moves on to tower range; the red ring and the panel are in the shots.
 // - title: five rows (Play, How to play, Settings, Practice, Profile) inside the safe area at both sizes.
+// - entry: clicking Practice on the title (no test hook) reaches the guided practice at its move step.
+// - cue: with Colorblind cue on, a match draws the team cue: enemy heroes get the notched orange ring,
+//   allies the closed blue ring, and nothing is drawn with the setting off (main.js must call cue.decals).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -190,12 +193,87 @@ async function practiceChecks(browser) {
   }
 }
 
+async function entryChecks(browser) {
+  for (const S of SIZES) {
+    await check(`entry ${S.name}: Practice on the title starts the guided practice at its move step`, async () => {
+      const { ctx, page, errors } = await open(browser, S);
+      await page.evaluate(() => window.__hc.title());
+      await page.evaluate(() => window.__hc.step(1));
+      const row = await page.evaluate(() => window.__hc.ui().find((x) => x.id === 'title:menu:3'));
+      assert(row, 'no Practice row on the title');
+      if (S.touch) await page.touchscreen.tap(row.css.x + row.css.w / 2, row.css.y + row.css.h / 2);
+      else await page.mouse.click(row.css.x + row.css.w / 2, row.css.y + row.css.h / 2);
+      // the loading screen runs, then the flow opens the match; the guide starts from params.practice
+      let got = null, n = 0;
+      while (n < 200) {
+        got = await page.evaluate(() => { window.__hc.step(5); const a = window.__hcApp; return { screen: a.flow.screen, step: a.st.practice && a.st.practice.guide ? a.st.practice.guide.stepId : null, diff: a.st.match ? a.st.match.difficulty || (a.st.match.params && a.st.match.params.difficulty) || null : null }; });
+        if (got.step) break;
+        await page.waitForTimeout(20);
+        n++;
+      }
+      const ev = await page.evaluate(() => window.__hc.events(0).filter((e) => e.type === 'practiceStep').map((e) => e.step));
+      await page.evaluate(() => window.__hc.step(2));
+      await page.screenshot({ path: path.join(SHOTS, `entry-${S.name}.png`) });
+      await ctx.close();
+      assert(got && got.step === 'move' && got.screen === 'match', 'after clicking Practice: ' + JSON.stringify(got));
+      assert(!errors.length, errors.slice(0, 2).join(' | '));
+      return `practiceStep:${got.step} after ${n * 5} ticks; step events ${ev.join(' ')}`;
+    });
+  }
+}
+
+async function cueChecks(browser) {
+  await check('cue 1280x720: Colorblind cue on draws notched enemy rings and closed ally rings in a match; off draws none', async () => {
+    const S = SIZES[0];
+    const { ctx, page, errors } = await open(browser, S);
+    const r = await page.evaluate(async () => {
+      const app = window.__hcApp;
+      const { CUE_COLORS } = await import('/hollow-crown/game/ui/team-cue.js');
+      app.startMatch({ side: 'emberhold', hero: 'brannoc', seed: 4, difficulty: 'easy', size: 3 });
+      const count = () => {
+        let last = null;
+        const orig = app.view.draw;
+        app.view.draw = function (a, e) { last = e && e.decals ? e.decals.slice() : []; return orig.apply(this, arguments); };
+        window.__hc.render();
+        app.view.draw = orig;
+        const ally = last.filter((d) => d.color === CUE_COLORS.ally), enemy = last.filter((d) => d.color === CUE_COLORS.enemy);
+        return { allyRings: ally.filter((d) => d.shape === 'ring').length, allyNotches: ally.filter((d) => d.shape === 'line').length,
+          enemyRings: enemy.filter((d) => d.shape === 'ring').length, enemyNotches: enemy.filter((d) => d.shape === 'line').length };
+      };
+      app.settings.set('colorblind', false);
+      window.__hc.step(2);
+      const off = count();
+      app.settings.set('colorblind', true);
+      window.__hc.step(2);
+      const on = count();
+      // let the lanes meet until an enemy hero is in sight (at most 60 s of game time)
+      let met = on, t = 0;
+      while (met.enemyRings === 0 && met.allyRings > 0 && t < 1800) { window.__hc.step(60); t += 60; met = count(); }
+      window.__hc.render();
+      return { off, on, met, t };
+    });
+    await page.screenshot({ path: path.join(SHOTS, 'cue-1280x720.png') });
+    await ctx.close();
+    assert(!errors.length, errors.slice(0, 2).join(' | '));
+    const off = r.off, on = r.on;
+    assert(off.allyRings + off.enemyRings + off.allyNotches + off.enemyNotches === 0, 'cue drawn with the setting off ' + JSON.stringify(off));
+    assert(on.allyRings > 0, 'no ally cue rings with the setting on (main.js does not call cue.decals?) ' + JSON.stringify(on));
+    assert(on.allyNotches === 0, 'ally rings have notches ' + JSON.stringify(on));
+    const met = r.met;
+    assert(met.enemyRings > 0, `no enemy hero in sight after ${r.t} ticks ` + JSON.stringify(met));
+    assert(met.enemyNotches === 4 * met.enemyRings && met.allyNotches === 0, 'enemy rings without 4 notches each, or ally notches ' + JSON.stringify(met));
+    return `at 0:00 ${JSON.stringify(on)}; after ${(r.t / 30).toFixed(0)} s ${JSON.stringify(met)}`;
+  });
+}
+
 const browser = await chromium.launch({ args: ARGS });
 try {
   if (!ONLY || ONLY.includes('result')) await resultChecks(browser);
   if (!ONLY || ONLY.includes('profile')) await profileChecks(browser);
   if (!ONLY || ONLY.includes('title')) await titleChecks(browser);
   if (!ONLY || ONLY.includes('practice')) await practiceChecks(browser);
+  if (!ONLY || ONLY.includes('entry')) await entryChecks(browser);
+  if (!ONLY || ONLY.includes('cue')) await cueChecks(browser);
 } finally { await browser.close(); }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

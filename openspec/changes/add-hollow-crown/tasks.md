@@ -187,5 +187,6 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Colorblind setting (last row) and `game/ui/team-cue.js`: an enemy ring has 4 notches, an ally ring none
 - [x] Title: Practice and Profile entries; side buttons on short screens
 - [x] `meta.test` 7/7, `meta.e2e` 11/11
-- [ ] main.js: wire the title practice action and the team cue (P5D owns main.js; requested)
+- [x] Title Practice reaches the guide in the real page: P5D wired `params.practice` in main.js; `meta.e2e` entry clicks Practice and sees practiceStep:move at 1280x720 and 390x844
+- [ ] main.js: draw the team cue in a match (P5D owns main.js; requested). `meta.e2e` cue fails until then; with the two lines in a scratch copy it passes (2 ally rings, 1 enemy ring with 4 notches by 0:28, none with the setting off)
 - [x] Spec validation: OpenSpec CLI 2.4.0 installed in a scratch folder; `openspec validate add-hollow-crown` is valid (warnings on long requirements)
