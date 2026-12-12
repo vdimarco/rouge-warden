@@ -1,0 +1,33 @@
+     steps 4: rings per ray 3, 3, 3, 3, 3; radius px 68, 68, 51, 52, 58; colors #aa856f #836756 #5c483c
+     steps 3: rings per ray 3, 3, 3, 3, 3; radius px 68, 68, 51, 52, 58; colors #aa856f #836756 #5c483c
+ok   pool: one lamp on a flat plane at night gives 3 stepped rings (floors cap steps at 3)
+     clay  #ffa972x3196 #99694fx1408 #3d373ax920
+     metal #d9e5f1x2353 #74818cx1408 #35414ex920 #e9ebe6x843
+ok   bands: a lit clay sphere shows exactly 3 bands, a metal sphere 4
+     high: lit #70bb57 shadow #283b3b, shadow px 1819, other px 0, edges 173, widest mixed zone 0 px
+     medium: lit #70bb57 shadow #283b3b, shadow px 1795, other px 0, edges 175, widest mixed zone 1 px
+     low: lit #70bb57 shadow #283b3b, shadow px 1742, other px 0, edges 189, widest mixed zone 1 px
+ok   shadow: a cast shadow edge on the plane is hard (at most 1 px of dither)
+     high: lights 256, max per tile 32, light pass cpu 4.70 ms
+     low: lights 64, max per tile 21
+ok   lights: 256 lights on screen render with no tile over 32 (low quality keeps 64)
+     stress: lights 128, max per tile 12
+     light pass median (render sync): 0 lights 5.20 ms, 128 lights 11.10 ms
+ok   lights: stressLights adds 128 lights over the view; light pass time logged against no lights
+     frames 31, frames with a texel move 30, pixels compared 2349180, changed 0, shadow px 3239
+ok   pan: shadow edges do not move during a slow camera pan (3 tiles/s, 30 frames)
+     levels #13192b #535e56 #86bb72, edges 244, widest edge 0 px
+ok   fog: 3 levels (visible, explored, unknown) with an edge of at most 2 px
+     saved games/hollow-crown/log/shots/e3/e3-day-vs-mood-2-day.jpg (322 KB), games/hollow-crown/log/shots/e3/e3-dusk-vs-mood-3-dusk.jpg (217 KB), games/hollow-crown/log/shots/e3/e3-night-vs-mood-4-night.jpg (147 KB)
+ok   moods: day, dusk and night renders saved next to mood-2-day, mood-3-dusk, mood-4-night
+     dusk: rays 60, 3 or 4 shades 52%, median 3, shades per ray {"1":9,"2":16,"3":22,"4":9,"5":2,"7":2}
+     night: rays 62, 3 or 4 shades 74%, median 3, shades per ray {"1":8,"2":5,"3":23,"4":23,"5":3}
+ok   pool on the real scene: lamp rays in lane-dusk show 3 or 4 shades (dusk and night)
+     dusk bridge: 8 shades lit, 2 with lights off (4224 px)
+     dusk ring: 7 shades lit, 5 with lights off (3868 px)
+     night bridge: 8 shades lit, 1 with lights off (4222 px)
+     night ring: 6 shades lit, 4 with lights off (3990 px)
+ok   bands on the real scene: bridge and ring show at most 10 shades each (dusk, night)
+ok   no page errors
+
+11 passed, 0 failed

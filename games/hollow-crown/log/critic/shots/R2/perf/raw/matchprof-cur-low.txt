@@ -1,0 +1,58 @@
+{"ms":19377.60000000149,"t":443.3333333333333}
+per frame ms by file:
+45.174 native readPixels
+0.282 engine/render/index
+0.273 game/view/scene
+0.260 native (program)
+0.196 engine/anim/rig
+0.179 engine/sim/move
+0.133 engine/anim/animator
+0.117 native bufferSubData
+0.111 game/main
+0.110 engine/render/draw
+0.092 game/fx/player
+0.088 game/test
+0.087 engine/anim/sample
+0.075 engine/sim/context
+0.072 engine/anim/procedural
+0.067 engine/sim/vision
+0.060 game/ui/hud
+0.058 engine/ui/batch
+0.056 engine/sim/hash
+0.051 engine/render/particles
+0.047 engine/render/gbuffer
+0.046 engine/sim/orders
+0.044 native texSubImage2D
+0.042 engine/anim/ik
+0.041 native bindVertexArray
+0.041 game/rules/index
+0.040 engine/ui/imgui
+0.039 game/bots/brain
+0.035 engine/light/index
+0.035 engine/light/tiles
+top functions:
+45.174 readPixels native readPixels:0
+0.260 (program) native (program):0
+0.165 draw game/view/scene.js:809
+0.155 viewCull engine/render/index.js:176
+0.117 bufferSubData native bufferSubData:0
+0.117 mul34 engine/anim/rig.js:215
+0.109 resolveUnit engine/sim/move.js:337
+0.088 step game/test.js:41
+0.064 stepVision engine/sim/vision.js:22
+0.063 anglesToQuats engine/anim/sample.js:65
+0.057 writeInstance engine/render/draw.js:16
+0.056 ctx.ensureHash engine/sim/context.js:71
+0.051 driveUnit game/view/scene.js:434
+0.050 render game/main.js:728
+0.049 fkOne engine/anim/rig.js:192
+0.044 texSubImage2D native texSubImage2D:0
+0.041 bindVertexArray native bindVertexArray:0
+0.039 update engine/anim/animator.js:141
+0.038 quad engine/ui/batch.js:130
+0.038 update engine/anim/procedural.js:82
+0.035 drawGroups engine/render/gbuffer.js:48
+0.034 drawUnit game/view/scene.js:637
+0.033 update game/fx/player.js:280
+0.033 vertexAttribPointer native vertexAttribPointer:0
+0.032 colorsOf engine/render/particles.js:24

@@ -1,0 +1,26 @@
+     95 effects
+ok   1 effects exist for all 24 abilities and every shared, death, building and boss effect
+ok   2 particle specs are whole pixels, cut or add, hex colors; every part names a known spec
+ok   3 every glowing effect has a light pool, and every light is stepped (3 or 4 rings)
+     one effect at a time: at most 2465 particles, 4 lights
+ok   4 every effect plays to its end in node, under 4000 particles, lights stepped
+ok   5 sim and rule events map to effects
+ok   6 weather (rain, mist, ash, spores, wind) and ambient life (8 species) run
+     ambient at most 1333 (ceiling 1500); effects at most 3099; all stores at most 4000
+ok   6b R1 fixes: ambient ceiling, effects keep room, Regent's Ember mark, Lampsnuffer impact on the cast tick
+     brannoc-furnace-drop: 5 frames, crop 102x121 low-res px x2, 5/5 frames with fx pools, unstepped 0
+     sela-wickstorm: 7 frames, crop 146x157 low-res px x1, 7/7 frames with fx pools, unstepped 0
+     oriel-prism-dome: 6 frames, crop 170x299 low-res px x1, 6/6 frames with fx pools, unstepped 0
+     mirrow-lampsnuffer: 7 frames, crop 48x67 low-res px x3, 7/7 frames with fx pools, unstepped 0
+     gorrum-elder-rising: 5 frames, crop 102x168 low-res px x2, 5/5 frames with fx pools, unstepped 0
+     wren-grand-chord: 5 frames, crop 204x168 low-res px x1, 5/5 frames with fx pools, unstepped 0
+     ember-bolt: 7 frames, crop 29x40 low-res px x5, 7/7 frames with fx pools, unstepped 0
+     veil-bolt: 7 frames, crop 29x38 low-res px x5, 7/7 frames with fx pools, unstepped 0
+ok   7 each locked FX strip recorded as a frame strip next to its reference; glowing frames have stepped pools
+     1 px: 145 exact, 0 blended; 2 px: 577 exact, 0 blended
+ok   8 no particle is blended across two pixels
+     max particles 4000 (fx and view), max lights 64 (fx 63); fx update CPU mean 1.546 ms, max 20.500 ms; effects pass GPU not measured (no timer query)
+ok   9 fight scene with effects spammed: at most 4000 particles and 256 lights
+ok   no page errors
+
+11 passed, 0 failed

@@ -1,0 +1,100 @@
+== lane-dusk
+   colors_final 37
+   colors_final_ge0.1pct 24
+   share_palette_px 1.0
+   offpal_colors []
+   colors_palette_off 4854
+   palette_used 37
+   outline_px 3381
+   unit_border_px 250
+   unit_outline_ok 0.56
+   unit_outline_bad_examples [(324, 30, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (321, 32, [13, 24, 44], [13, 24, 44], [72, 70, 76]), (323, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (324, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (330, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76])]
+   outline_px_lighter_than_unoutlined 208
+   light_outline_colors ['#5d605c x39', '#fff1c9 x35', '#48464c x31', '#241c34 x16', '#bdb6a8 x13']
+   glow_changed_px 365
+   emissive_px 341
+   glow_dist_hist {1: 190, 2: 175}
+   glow_px_beyond_2 0
+   glow_max_dist 2
+   pool_px 30077
+   checker_px_share 0.006781811085089773
+== clash-night
+   colors_final 33
+   colors_final_ge0.1pct 14
+   share_palette_px 1.0
+   offpal_colors []
+   colors_palette_off 3795
+   palette_used 33
+   outline_px 3100
+   unit_border_px 1030
+   unit_outline_ok 0.49223300970873785
+   unit_outline_bad_examples [(302, 30, [11, 14, 36], [11, 14, 36], [21, 28, 51]), (302, 31, [11, 14, 36], [11, 14, 36], [255, 106, 31]), (303, 31, [11, 14, 36], [11, 14, 36], [11, 14, 36]), (301, 32, [11, 14, 36], [11, 14, 36], [255, 106, 31]), (303, 32, [11, 14, 36], [11, 14, 36], [11, 14, 36])]
+   outline_px_lighter_than_unoutlined 232
+   light_outline_colors ['#241c34 x50', '#48464c x38', '#0d182c x18', '#e8a15a x18', '#5d605c x17']
+   glow_changed_px 124
+   emissive_px 332
+   glow_dist_hist {1: 68, 2: 56}
+   glow_px_beyond_2 0
+   glow_max_dist 2
+   pool_px 16377
+   checker_px_share 0.0058743169398907105
+== day
+   colors_final 38
+   colors_final_ge0.1pct 27
+   share_palette_px 1.0
+   offpal_colors []
+   colors_palette_off 939
+   palette_used 38
+   outline_px 3894
+   unit_border_px 250
+   unit_outline_ok 0.62
+   unit_outline_bad_examples [(324, 30, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (321, 32, [13, 24, 44], [13, 24, 44], [93, 96, 92]), (323, 32, [11, 14, 36], [11, 14, 36], [93, 96, 92]), (324, 32, [11, 14, 36], [11, 14, 36], [93, 96, 92]), (330, 32, [11, 14, 36], [11, 14, 36], [93, 96, 92])]
+   outline_px_lighter_than_unoutlined 357
+   light_outline_colors ['#5d605c x58', '#979779 x53', '#fff1c9 x40', '#bdb6a8 x31', '#406d48 x30']
+   glow_changed_px 382
+   emissive_px 341
+   glow_dist_hist {1: 183, 2: 199}
+   glow_px_beyond_2 0
+   glow_max_dist 2
+   pool_px 11725
+   checker_px_share 0.007455113192818111
+== dusk
+   colors_final 37
+   colors_final_ge0.1pct 25
+   share_palette_px 1.0
+   offpal_colors []
+   colors_palette_off 4860
+   palette_used 37
+   outline_px 3416
+   unit_border_px 250
+   unit_outline_ok 0.56
+   unit_outline_bad_examples [(324, 30, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (321, 32, [13, 24, 44], [13, 24, 44], [72, 70, 76]), (323, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (324, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (330, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76])]
+   outline_px_lighter_than_unoutlined 220
+   light_outline_colors ['#fff1c9 x35', '#5d605c x34', '#48464c x28', '#bdb6a8 x17', '#241c34 x17']
+   glow_changed_px 371
+   emissive_px 341
+   glow_dist_hist {1: 189, 2: 180, 6: 1, 7: 1}
+   glow_px_beyond_2 2
+   glow_max_dist 7
+   pool_px 30071
+   checker_px_share 0.0063427010148321625
+== night
+   colors_final 37
+   colors_final_ge0.1pct 20
+   share_palette_px 1.0
+   offpal_colors []
+   colors_palette_off 4304
+   palette_used 37
+   outline_px 2907
+   unit_border_px 250
+   unit_outline_ok 0.512
+   unit_outline_bad_examples [(324, 30, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (321, 32, [13, 24, 44], [13, 24, 44], [53, 47, 65]), (323, 32, [11, 14, 36], [11, 14, 36], [53, 47, 65]), (324, 32, [11, 14, 36], [11, 14, 36], [72, 70, 76]), (330, 32, [11, 14, 36], [11, 14, 36], [53, 47, 65])]
+   outline_px_lighter_than_unoutlined 273
+   light_outline_colors ['#5fa8c0 x85', '#48464c x37', '#fff1c9 x36', '#5d605c x31', '#2d5837 x14']
+   glow_changed_px 318
+   emissive_px 341
+   glow_dist_hist {1: 162, 2: 154, 6: 1, 7: 1}
+   glow_px_beyond_2 2
+   glow_max_dist 7
+   pool_px 29235
+   checker_px_share 0.00742583918813427

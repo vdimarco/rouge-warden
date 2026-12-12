@@ -1,0 +1,20 @@
+     ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver); quality low; low 322x182 x2; 265 frames in 10 s
+ok   runs on Low under SwiftShader
+     quality low
+ok   scene has 200 moving units and 64 lights
+     units 200, lights given 64, lights drawn up to 64
+ok   fight has animated rigs, particles and damage numbers
+     rigs at least 16, particles at least 367, damage numbers 20, view and anim CPU 0.5 ms a frame
+ok   stats() leaves fps, median and p95 null under ?test
+     fps, median, p95: , , 
+FAIL median frame time at most 33 ms over 10 s
+     median 36.2 ms, p95 50.3 ms, max 59.1 ms
+WARN p95 50.3 ms is over 50 ms
+ok   draw calls under 150 in every frame
+     max draws 38, max triangles 59680
+ok   triangles under 400k in every frame
+     max triangles 59680
+ok   no page errors
+     GPU pass timers: none (no EXT_disjoint_timer_query_webgl2 in SwiftShader)
+
+7 passed, 1 failed

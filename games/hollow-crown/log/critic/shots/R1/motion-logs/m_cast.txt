@@ -1,0 +1,15 @@
+casts 35 in 90 s from tick 1800
+  oriel.q      x7 castStart->cast ticks /14 | clips drawn castStart..cast+0.5s: {"idle":50,"run":35,"attackA":27}
+  mirrow.w     x5 castStart->cast ticks 4 | clips drawn castStart..cast+0.5s: {"attackA":53,"idle":9,"run":7}
+  mending-draught.use x5 castStart->cast ticks 0 | clips drawn castStart..cast+0.5s: {"idle":39,"run":25,"attackA":16}
+  brannoc.q    x4 castStart->cast ticks 7 | clips drawn castStart..cast+0.5s: {"idle":46,"run":11,"attackA":7}
+  gorrum.q     x3 castStart->cast ticks 8 | clips drawn castStart..cast+0.5s: {"idle":14,"run":11,"attackA":23}
+  wren.q       x4 castStart->cast ticks 7 | clips drawn castStart..cast+0.5s: {"idle":16,"run":2,"attackA":46}
+  wren.w       x2 castStart->cast ticks 7 | clips drawn castStart..cast+0.5s: {"attackA":32}
+  sela.q       x2 castStart->cast ticks 7 | clips drawn castStart..cast+0.5s: {"idle":17,"run":8,"attackA":7}
+  mirrow.e     x1 castStart->cast ticks 2 | clips drawn castStart..cast+0.5s: {"attackA":16}
+  oriel.w      x1 castStart->cast ticks 7 | clips drawn castStart..cast+0.5s: {"idle":9,"run":7}
+  brannoc.w    x1 castStart->cast ticks 7 | clips drawn castStart..cast+0.5s: {"idle":15,"run":1}
+dash/blink events 8: clips during them {"walk":8,"attack":139,"attackA":21}, peak drawn speed 10.3 tiles/s (4.8 px per frame at 30 fps)
+kills 93; drawn ticks after the kill tick: min -1 median -1 max 1691
+other events {}

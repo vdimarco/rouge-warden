@@ -1,0 +1,33 @@
+ok   match-lane-dusk: frame
+     9 units, 35 lights; saved style-match-lane-dusk-1280x720.png, compare-match-lane-dusk-vs-A-01-battlefield.jpg
+ok   match-lane-dusk: hero height 20 to 24 px, creep height 12 to 15 px
+     heroes [21,19] (median 21), creeps [13,13,12,15,16,16,16] (median 15)
+ok   match-lane-dusk: unit outline 100%
+     393/393 silhouette pixels outlined
+ok   match-lane-dusk: at most 48 colors
+     41 colors
+ok   match-lane-dusk: light pools of 3 or 4 rings
+     rays 190, median 3, 3 or 4 on 44%, shades per ray {"1":24,"2":57,"3":55,"4":28,"5":15,"6":7,"7":3,"10":1}
+ok   match-clash-night: frame
+     25 units, 51 lights; saved style-match-clash-night-1280x720.png, compare-match-clash-night-vs-B-05-creep-clash.jpg
+ok   match-clash-night: hero height 20 to 24 px, creep height 12 to 15 px
+     heroes [14,22,19,22] (median 22), creeps [14,14,14,9,9,12,14,13,16,15,12,16,16,13,14,16,16,16,14,16] (median 14)
+ok   match-clash-night: unit outline 100%
+     1031/1031 silhouette pixels outlined
+ok   match-clash-night: at most 48 colors
+     42 colors
+ok   match-clash-night: light pools of 3 or 4 rings
+     rays 319, median 3, 3 or 4 on 41%, shades per ray {"0":1,"1":38,"2":92,"3":87,"4":44,"5":32,"6":20,"7":4,"8":1}
+ok   match-day: frame
+     9 units, 11 lights; saved style-match-day-1280x720.png, compare-match-day-vs-C-01-battlefield.jpg
+ok   match-day: hero height 20 to 24 px, creep height 12 to 15 px
+     heroes [21,19] (median 21), creeps [13,13,12,15,16,16,16] (median 15)
+ok   match-day: unit outline 100%
+     393/393 silhouette pixels outlined
+ok   match-day: at most 48 colors
+     45 colors
+ok   match-day: light pools of 3 or 4 rings
+     rays 87, median 3, 3 or 4 on 46%, shades per ray {"1":11,"2":30,"3":23,"4":17,"5":4,"6":1,"8":1}
+ok   no console errors
+
+16 passed, 0 failed

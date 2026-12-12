@@ -1,0 +1,17 @@
+ok   1280x720 gives 427x240 plus a 1-texel margin, scale 3
+ok   390x844 at DPR 2 gives 262x565 (with margin), scale 3
+ok   844x390 at DPR 2 gives 565x262 (with margin), scale 3
+ok   scale is always a whole number and the short side stays near the range
+ok   pixelSize small/medium/large aims at 300/240/180 rows
+ok   camera snap: remainder in [-0.5, 0.5] texels and snapped is whole texels
+ok   camera: a static world point moves by whole texels only between snapped frames
+ok   camera: 14 px per tile on the ground, a vertical metre is 14*cos(50) px, zoom steps 18/14/11
+ok   camera: worldToScreen and screenToWorld round-trip on a height field
+ok   default palette has at most 48 colors
+ok   palette LUT maps each palette color to itself
+     exact 20000/20000, worst extra OKLab distance 0.0000
+ok   palette LUT maps any color to its OKLab-nearest palette color (20000 random colors)
+ok   palette LUT also exact for a second palette (random 48 colors)
+ok   atlas tile packs 32 slices of 32x32 into 256x128
+
+14 passed, 0 failed

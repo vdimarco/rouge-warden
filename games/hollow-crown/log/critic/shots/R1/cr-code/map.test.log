@@ -1,0 +1,19 @@
+     216050 bytes, 38 entities, 2086 props, 90 lights
+ok   level parses, has the real map and validates clean
+ok   every BIBLE 8.2 position is within 0.5 tile
+ok   point-symmetric around (64, 64): walk, height, entities
+     {"old-causeway":183.6,"crownscar":130.1,"reedmarch":183.6}
+ok   lane lengths: middle about 140, sides about 190 (within 10%)
+     {"ashfern-wood>old-causeway":2,"ashfern-wood>crownscar":2,"kilnmoor-ruins>crownscar":2,"kilnmoor-ruins>reedmarch":2,"glowcap-hollow>crownscar":2,"glowcap-hollow>old-causeway":2,"shardfen>crownscar":2,"shardfen>reedmarch":2}
+ok   each jungle: 2 entrances from each neighbor lane, 1 to the river, no other openings
+     hollow-stair: 59 cells, length 10.0, widths 1.95 1.8 1.65 2.05
+     reed-tunnel-emberhold: 54 cells, length 8.9, widths 1.95 1.85 1.9 2.25
+     moth-run: 54 cells, length 8.9, widths 1.95 1.85 1.9 2.25
+     reed-tunnel-veilwood: 59 cells, length 10.0, widths 1.95 1.8 1.65 2.05
+ok   secret paths: 2 tiles wide and brushed the whole way
+     34 recipes; level uses 34
+ok   prop recipes for every listed prop, and they validate
+     weather {"clear":2409,"mist":588,"rain":1003}
+ok   places, moods, weather and palettes are complete
+
+8 passed, 0 failed

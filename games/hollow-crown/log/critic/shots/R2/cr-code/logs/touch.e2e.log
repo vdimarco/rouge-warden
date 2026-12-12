@@ -1,0 +1,40 @@
+ok   390x844: every touch control at least 44 css px
+     17 controls; smallest 44 css px (attack 72, Q 56, items 44, buttons 44, cancel 96x48)
+ok   390x844: move stick moves and stops
+     2 move orders dir 1.00,0.00, then stop
+ok   390x844: attack button
+     attack (auto target)
+ok   390x844: drag to aim casts where it points; a tap casts with auto target
+     Q cast dir -0.01,-1.00 power 0.75; E tap auto
+ok   390x844: dragging onto cancel cancels
+     W cancelled, no cast
+ok   390x844: stick and aim with two thumbs
+     move up and aim left together
+ok   390x844: shop and pause buttons
+     shop opened and closed by touch; pause opened
+ok   390x844: menu screen buttons at least 44 css px
+     46 buttons and menu rows
+ok   390x844: no page errors
+ok   844x390: every touch control at least 44 css px
+     17 controls; smallest 44 css px (attack 72, Q 56, items 44, buttons 44, cancel 96x48)
+ok   844x390: move stick moves and stops
+     2 move orders dir 1.00,0.00, then stop
+ok   844x390: attack button
+     attack (auto target)
+ok   844x390: drag to aim casts where it points; a tap casts with auto target
+     Q cast dir -0.01,-1.00 power 0.75; E tap auto
+ok   844x390: dragging onto cancel cancels
+     W cancelled, no cast
+ok   844x390: stick and aim with two thumbs
+     move up and aim left together
+ok   844x390: shop and pause buttons
+     shop opened and closed by touch; pause opened
+ok   844x390: menu screen buttons at least 44 css px
+     46 buttons and menu rows
+ok   844x390: no page errors
+ok   live match 390x844: stick, attack and drag-to-aim give orders; controls at least 44 css px
+     14 controls; 4 move/stop, 1 attack, 1 cast commands
+ok   live match 844x390: stick, attack and drag-to-aim give orders; controls at least 44 css px
+     14 controls; 4 move/stop, 1 attack, 1 cast commands
+
+20 passed, 0 failed

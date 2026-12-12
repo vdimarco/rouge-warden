@@ -1,0 +1,14 @@
+ok   10 s pan at 3 tiles/s: static pixels identical after undoing the whole-texel shift
+     300 frames at low 322x182 x2 (outer 12 px left out); 14014815 pixel pairs compared, 0 changed; 22 ms per frame with read-back
+ok   the on-screen shift follows the camera by fractions of a texel
+     301 distinct remainders; per-frame shift 1.292 to 1.292 texels; 1520652 canvas samples follow frac * S
+ok   slow pan (0.3 tiles/s): offset moves under one texel per frame, still no shimmer
+     per-frame shift 0.129 texels (0.26 device px)
+FAIL lane-dusk pan: the final image changes only where the lit input changed
+     1 pixels changed with no lit change within 2 texels (rows {"65":1})
+
+1 !== 0
+
+ok   no page errors
+
+4 passed, 1 failed

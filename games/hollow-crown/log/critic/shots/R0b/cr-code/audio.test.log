@@ -1,0 +1,9 @@
+ok   validatePatch accepts good patches and names each bad path
+ok   sequencer: every note is scheduled ahead, within the 100 ms lookahead, once
+ok   sequencer: a stalled timer skips missed steps instead of bursting them late
+ok   sequencer: tempo change and stop
+ok   voice pool: 32 voices, steals the quietest only for a louder sound
+ok   voice pool: per-sound cap and 40 ms repeat guard
+ok   createAudio with a fake context: limits hold through play()
+ok   spatial: pan from screen x, quieter and darker with distance
+8/8 audio checks passed

@@ -1,0 +1,49 @@
+  3 tables, 11 units, 108 clips
+ok   all tables load with zero errors (both rest modes)
+ok   loader reports bad data
+ok   rest pose: skin matrices are identity; bind heroes stand straight on the ground
+ok   one key per unit: rig FK matches an independent Euler-matrix FK (both rest modes)
+ok   heroes-2 FK matches the stick_sheet.py renderer (python) on a key per unit
+  530 keys checked
+ok   sampling at each key time returns the key angles within 0.01 deg (every key of every clip)
+  34 step segments
+ok   step ease holds the previous key, then jumps
+ok   eases: in, out, inOut and easePow
+ok   events fire once per pass: loop wrap, uneven dt, and dt longer than the clip
+ok   heroes-1 event fields arrive as data
+ok   crossfade weights sum to 1, also when a new clip starts mid-fade
+  117 warps checked
+ok   warpEventTo puts hit and release exactly on the requested time
+  brannoc.attackA 36.8%, brannoc.attackB 36.8%, brannoc.attackHeat 36.8%, sela.attackA 35.3%, sela.attackB 35.3%, oriel.attackA 33.3%, oriel.attackB 33.3%, mirrow.attackA 35.0%, mirrow.attackB 35.0%, gorrum.attackA 35.0%, gorrum.attackB 35.0%, wren.attackA 35.0%, wren.attackB 35.0%, barkling.attack 35.0%, sparkslinger.attack 35.0%, bellows-ram.attack 35.0%, thornback.attack 35.0%, cindermaw.attack 35.0%
+ok   critic metric logged: attack hit or release at 35% of the clip (BIBLE windup), within one tick
+ok   pose step: the pose changes only at poseHz; an impact key may break the hold
+  1100 solves, worst 4.62e-6 tiles
+ok   two-bone IK reaches reachable targets within 0.001 tiles (arms and legs, every unit)
+ok   two-bone IK: straight bind leg with a pole bends toward the pole; out of reach stretches
+ok   lookAt clamps; FABRIK reaches
+ok   stride matching: rate = ground speed / (stride / length), capped per clip at poseHz * length / 4
+ok   gait: per-leg stance fits the leg, legs alternate, events keep the clip time
+ok   next chains, conditional next is left to the game, additive hurt returns to base
+  4698 frames solved
+ok   every clip of every unit plays with finite bone rows (with foot planting)
+  default zoom 14 px/tile; budget 1 px per step
+  brannoc.run          rate 1.00 scale 1.78 beta 0.27 f 2.00 sweep/sMax 0.80 swing 3.9 px/pose (0.43 legs) drop 0.056H  slide 0.04 px/step planted, 7.72 keyed  PASS
+  sela.run             rate 1.00 scale 1.66 beta 0.23 f 1.50 sweep/sMax 0.80 swing 4.3 px/pose (0.32 legs) drop 0.055H  slide 0.00 px/step planted, 11.09 keyed  PASS
+  oriel.run            rate 1.00 scale 1.60 beta 0.21 f 1.50 sweep/sMax 0.80 swing 4.8 px/pose (0.47 legs) drop 0.036H  slide 0.00 px/step planted, 17.20 keyed  PASS
+  mirrow.run           rate 1.00 scale 1.71 beta 0.20 f 2.00 sweep/sMax 0.49 swing 2.7 px/pose (0.20 legs) drop 0.037H  slide 0.00 px/step planted, 5.41 keyed  PASS
+  gorrum.run           rate 1.00 scale 1.55 beta 0.18 f 1.50 sweep/sMax 0.60 swing 4.5 px/pose (0.23 legs) drop 0.071H  slide 0.00 px/step planted, 15.78 keyed  PASS
+  wren.run             rate 1.00 scale 1.50 beta 0.00 f 0.00 sweep/sMax 0.00 swing 0.0 px/pose (0.00 legs) drop 0.000H  slide 0.00 px/step planted, 0.00 keyed  n/a (no foot planting)
+  barkling.walk        rate 1.00 scale 1.50 beta 0.18 f 2.00 sweep/sMax 0.80 swing 3.8 px/pose (0.75 legs) drop 0.056H  slide 0.03 px/step planted, 12.16 keyed  PASS
+  sparkslinger.walk    rate 1.00 scale 1.50 beta 0.19 f 1.67 sweep/sMax 0.80 swing 3.3 px/pose (0.41 legs) drop 0.039H  slide 0.00 px/step planted, 17.97 keyed  PASS
+  bellows-ram.walk     rate 1.00 scale 2.30 beta 0.16 f 1.25 sweep/sMax 0.80 swing 2.8 px/pose (0.48 legs) drop 0.043H  slide 0.08 px/step planted, 19.66 keyed  PASS
+  thornback.walk       rate 1.00 scale 2.30 beta 0.35 f 2.22 sweep/sMax 0.80 swing 5.0 px/pose (0.60 legs) drop 0.055H  slide 0.02 px/step planted, 17.72 keyed  PASS
+  thornback.charge     rate 1.00 scale 2.30 beta 0.23 f 2.78 sweep/sMax 0.80 swing 7.3 px/pose (0.87 legs) drop 0.150H  slide 0.23 px/step planted, 20.10 keyed  PASS
+  cindermaw.run        rate 1.00 scale 2.69 beta 0.18 f 0.83 sweep/sMax 0.80 swing 5.5 px/pose (0.52 legs) drop 0.058H  slide 0.02 px/step planted, 47.53 keyed  PASS
+ok   foot slide on locomotion cycles at default zoom: at most 1 px per step (logged with the gait)
+  /home/user/rouge-warden/games/hollow-crown/design/anim/heroes-1.json 3 units 41 clips OK
+  /home/user/rouge-warden/games/hollow-crown/design/anim/heroes-2.json 3 units 43 clips OK
+  /home/user/rouge-warden/games/hollow-crown/design/anim/units.json 5 units 24 clips OK
+  synced 3 tables to public/hollow-crown/game/content/anim: heroes-1.json, heroes-2.json, units.json
+ok   sync.mjs copied every design table into the game, with index.json, and check_anim.py passes
+
+anim: 23/23 passed

@@ -1,0 +1,26 @@
+ok   1280x720: canvas fills the window at a whole-number scale
+     low 429x242 x3 (DPR 1)
+ok   1280x720: title widgets inside the safe area, no overlaps, touch buttons at least 44 css px
+     layout desktop, UI 426x240 k 3; 3 buttons, smallest 33.0 css px
+ok   1280x720: PLAY opens the side screen by mouse, BACK returns
+     title -> side -> title
+ok   1280x720: keyboard only: arrows move the menu, Enter opens, Escape returns
+     opened settings, back to title
+ok   1280x720: no page errors
+ok   390x844: canvas fills the window at a whole-number scale
+     low 262x565 x3 (DPR 2)
+ok   390x844: title widgets inside the safe area, no overlaps, touch buttons at least 44 css px
+     layout portrait-phone, UI 195x422 k 4; 3 buttons, smallest 44.0 css px
+ok   390x844: PLAY opens the side screen by tap, BACK returns
+     title -> side -> title
+ok   390x844: no page errors
+ok   844x390: canvas fills the window at a whole-number scale
+     low 565x262 x3 (DPR 2)
+ok   844x390: title widgets inside the safe area, no overlaps, touch buttons at least 44 css px
+     layout landscape-phone, UI 422x195 k 4; 3 buttons, smallest 44.0 css px
+ok   844x390: PLAY opens the side screen by tap, BACK returns
+     title -> side -> title
+ok   844x390: no page errors
+
+screenshots in games/hollow-crown/log/critic/shots/R1/cr-code/e2e-shots/layout.e2e
+13 passed, 0 failed

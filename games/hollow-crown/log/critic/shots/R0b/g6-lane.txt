@@ -1,0 +1,5 @@
+lane-dusk @60 fps: joints (outside IK chains) more than 5 deg from every table pose within +- one pose period, on pose-step frames
+  sparkslinger scarf1        worst 57.3 deg at walk@0.09 move; 1242/1257 step frames over 5 deg
+  sparkslinger scarf2        worst 48.8 deg at walk@0.10 move; 747/1257 step frames over 5 deg
+  sparkslinger slingCord     worst 12.2 deg at walk@0.39 move; 1257/1257 step frames over 5 deg
+  joints checked: 11, within 5 deg on every step frame: 8

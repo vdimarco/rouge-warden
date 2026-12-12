@@ -1,0 +1,15 @@
+fight @60 fps: joints (outside IK chains) more than 5 deg from every table pose within +- one pose period, on pose-step frames
+  oriel apron                worst 20.0 deg at run@0.12 move; 895/895 step frames over 5 deg
+  mirrow antennaL            worst 20.0 deg at run@0.23 move; 897/897 step frames over 5 deg
+  mirrow antennaR            worst 20.0 deg at run@0.23 move; 897/897 step frames over 5 deg
+  sela coatB                 worst 19.5 deg at run@0.42 move; 783/791 step frames over 5 deg
+  sela coatF                 worst 18.8 deg at run@0.34 move; 791/791 step frames over 5 deg
+  sela hat                   worst 18.8 deg at run@0.34 move; 791/791 step frames over 5 deg
+  sela lantern               worst 18.8 deg at run@0.34 move; 791/791 step frames over 5 deg
+  gorrum mossCap             worst 18.2 deg at run@0.29 move; 429/429 step frames over 5 deg
+  wren halo                  worst 15.5 deg at run@0.51 move; 139/139 step frames over 5 deg
+  wren robeB                 worst 15.5 deg at run@0.74 move; 139/139 step frames over 5 deg
+  wren robeF                 worst 15.5 deg at run@0.74 move; 139/139 step frames over 5 deg
+  mirrow wingL               worst 13.9 deg at run@0.02 move; 474/897 step frames over 5 deg
+  mirrow wingR               worst 13.9 deg at run@0.02 move; 474/897 step frames over 5 deg
+  joints checked: 39, within 5 deg on every step frame: 26

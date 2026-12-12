@@ -1,0 +1,12 @@
+ok   menus: Enter through title, side, pick and loading starts a 5v5 match
+     title > side > pick > loading > match; player brannoc team 0; picks brannoc,oriel,sela,gorrum,mirrow | mirrow,gorrum,wren,oriel,brannoc
+ok   bot match: within 20 minutes of game time a result screen with a winner, no console errors
+     brannoc (team 0); winner 0 at 15:04 (crownstone), kills 14-12; 34 s wall
+ok   result screen: winner, side, MVP and ten rows
+     won true, side emberhold, MVP oriel, 22 widgets
+ok   banners and ending: night, first blood, the crownstone ending before the result
+     night at 150 s; banners first-blood, night, dawn, tower; ending 2.5 s before the result
+FAIL casts and deaths are drawn (15 s, one tick a frame)
+     0/1 casts drawn; missed 32@3925
+
+4 passed, 1 failed

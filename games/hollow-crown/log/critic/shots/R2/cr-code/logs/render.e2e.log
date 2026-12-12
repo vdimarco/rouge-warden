@@ -1,0 +1,31 @@
+     ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver); low 429x242 scale 3; quality high; draws 20, tris 318
+ok   outline pixels exist on the near side only and are never lighter than both neighbours
+     world outline pixels: 491 (palette off), 491 (on); all near side, none lighter
+ok   unit-flag objects have a dark border on 100% of silhouette pixels
+     91 silhouette pixels of 408 unit pixels, all outlined, max luma 20.6/255
+ok   with the palette on, 100% of low-res pixels are palette colors (at most 48 colors)
+     103818 pixels all in the 46-color palette; 17 colors used (palette off: 135)
+ok   glow halo is at most 2 px and stepped
+     40 emissive pixels, 64 halo pixels, farthest 2 px
+ok   water shows at least 3 depth bands and a foam line
+     12240 water pixels; bands 0:1920 1:3360 2:5280 3:1680; foam 720 px, widest run 2
+ok   debug toggles (palette, outlines, glow, pass views) work through setDebug
+     edges 582/0, halo 25/0, colors 17/135; 9 pass views
+ok   context loss and restore rebuild every pass (same image)
+     frame 0.2 ms in SwiftShader, 20 draws, 318 tris, gpu timers {}
+ok   no page errors
+ok   lane-dusk pools keep the light color (at least 30% amber)
+     amber 44.5% of 17107 pool pixels
+ok   clash-night pools on the Veilwood half are at least 20% teal
+     teal 50.3% of 7011 pool pixels
+ok   unlit ground has no hue plaid (at most 10 jumps over 90 deg per 1000 pairs)
+     per 1000 pairs: lane-dusk 7.1, clash-night 1.1, night 7.9
+ok   foam only along the banks (not the bridge or the ring) and it stays at night
+     foam lane-dusk 755 px (5 by bridge/ring), night 755 px (5); night foam L 0.60 over water 0.20
+FAIL unit interiors stay above ink, outlines darker than the inside, speckle under 3%
+     lane-dusk: lone unit pixels 5.3%
+ok   world UI build allocates nothing per frame (CDP heap sampling, fight scene)
+     worldui.js 0.00 KB a frame (sampled)
+ok   no page errors in the game scenes
+
+14 passed, 1 failed

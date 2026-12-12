@@ -1,0 +1,3 @@
+match @60 fps: joints (outside IK chains) more than 5 deg from every table pose within +- one pose period, on pose-step frames
+  sparkslinger slingCord     worst 14.8 deg at attack@0.26 attack; 145/976 step frames over 5 deg
+  joints checked: 91, within 5 deg on every step frame: 90

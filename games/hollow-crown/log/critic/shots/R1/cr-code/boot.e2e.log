@@ -1,0 +1,24 @@
+ok   engine/API.md names match the exports of the built code
+     26 modules, 424 names, all 14 engine folders covered
+ok   /hollow-crown/?test reaches __hc.ready with no console errors
+     ready in 3078 ms on the title screen (mood dusk)
+ok   __hc.limits() lists the WebGL caps
+     38 MAX_ values; MAX_TEXTURE_SIZE 8192, MAX_DRAW_BUFFERS 8; 30 extensions; below spec: none
+ok   window.__hc keys match the `__hc keys:` line of API.md
+     38 keys
+ok   scene lane-dusk: stand-ins with lights, shadows, fog, water, particles and debug overlays
+     7 units, 135 statics, lights 25, particles 7, draws 47, tris 57410; pixels changed by off: shadows 3863, fog 3940, lights 20303, outlines 3756; overlays 4136; water 18337 px; 10 pass views
+ok   scene clash-night: stand-ins with lights, shadows, fog, water, particles and debug overlays
+     25 units, 42 statics, lights 30, particles 3, draws 34, tris 45610; pixels changed by off: shadows 3, fog 3779, lights 15327, outlines 2710; overlays 5665; water 6388 px; 10 pass views
+ok   no console errors after the scenes
+ok   clash-night: every unit animated, clip hits land on the sim hits (__hc.anim, animEvents)
+     25 rigs; 38 of 38 sim hits have a clip hit within 0 tick
+ok   clash-night: attackers face their target at attack start, hit at 0.35 x interval
+     55/55 faced (worst 0.0 deg); 51/51 hits on time (worst 0.50 ticks)
+ok   context lost and restored on title: same pixels, no GL error
+     0 pixels changed, gl.getError() 0, 7 UI widgets
+ok   context lost and restored on clash-night: same pixels, no GL error
+     0 pixels changed, gl.getError() 0, 2 UI widgets
+
+screenshots in games/hollow-crown/log/critic/shots/R1/cr-code/e2e-shots/boot.e2e
+11 passed, 0 failed

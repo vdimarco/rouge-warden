@@ -22,3 +22,5 @@ voice/worker/.wrangler/
 # Published trailer media is uploaded to the arcade deployment separately.
 public/gta/*.mp4
 public/gta/*poster*.webp
+games/hollow-crown/refs/_raw/
+.agents/skills/pixelcore/assets/gallery/made-with-engine/clocktower-interior-dusk-loop.gif

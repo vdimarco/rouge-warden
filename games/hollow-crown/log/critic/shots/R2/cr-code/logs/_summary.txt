@@ -1,0 +1,25 @@
+anim-tool.e2e exit=0 secs=4
+audio.e2e exit=0 secs=5
+boot.e2e exit=0 secs=27
+contracts.e2e exit=0 secs=6
+fx.e2e exit=0 secs=21
+gl.e2e exit=0 secs=1
+heroes-models.e2e exit=1 secs=942
+hud.e2e exit=0 secs=14
+input.e2e exit=0 secs=8
+layout.e2e exit=0 secs=12
+light.e2e exit=0 secs=37
+match.e2e exit=1 secs=49
+model-tool.e2e exit=0 secs=2
+places.e2e exit=1 secs=200
+render.e2e exit=1 secs=24
+screens.e2e exit=0 secs=24
+shimmer.e2e exit=1 secs=12
+sound.e2e exit=0 secs=14
+structures-models.e2e exit=0 secs=2
+style.e2e exit=0 secs=26
+touch.e2e exit=0 secs=15
+ui.e2e exit=0 secs=2
+units-models.e2e exit=1 secs=750
+perf.e2e exit=1 secs=50
+DONE

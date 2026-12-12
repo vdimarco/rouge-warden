@@ -1,0 +1,810 @@
+{
+ "cfg": {
+  "q": "low",
+  "w": 640,
+  "h": 360,
+  "frames": 90
+ },
+ "load": {
+  "readyAt": 3814.9000000003725,
+  "nav": 27,
+  "wallMs": 3820
+ },
+ "startMs": 251,
+ "end": {
+  "time": 1073,
+  "winner": 0,
+  "ticks": 32185,
+  "thinkMsPerTick": 0,
+  "simMsPerTick": 0
+ },
+ "frames": 1508,
+ "max": {
+  "draws": 82,
+  "tris": 193309,
+  "lights": 64,
+  "particles": 4000,
+  "cpuMs": 71.69999999925494,
+  "rendererCpuMs": 71.59999999962747,
+  "animMs": 69,
+  "units": 38,
+  "rigs": 36
+ },
+ "avg": {
+  "draws": 57.11,
+  "tris": 108895.04,
+  "lights": 16.68,
+  "particles": 1046.02,
+  "cpuMs": 2.33,
+  "rendererCpuMs": 2.29,
+  "animMs": 0.95,
+  "units": 11.46,
+  "rigs": 9.43
+ },
+ "worst": {
+  "draws": 82,
+  "tris": 124821,
+  "t": 978
+ },
+ "windows": [
+  {
+   "label": "t60",
+   "t": 63,
+   "median": 38.5,
+   "p95": 55.4,
+   "max": 65.8,
+   "cpuMedian": 2.1,
+   "cpuP95": 4.6,
+   "simMsMedian": 0.5,
+   "simMsMax": 1.8,
+   "draws": 53,
+   "lights": 16,
+   "particles": 202,
+   "units": 12
+  },
+  {
+   "label": "t240",
+   "t": 243,
+   "median": 43.7,
+   "p95": 51.7,
+   "max": 72.3,
+   "cpuMedian": 1.7,
+   "cpuP95": 3,
+   "simMsMedian": 0.6,
+   "simMsMax": 1.6,
+   "draws": 66,
+   "lights": 8,
+   "particles": 439,
+   "units": 11
+  },
+  {
+   "label": "t480",
+   "t": 483,
+   "median": 25,
+   "p95": 31.2,
+   "max": 32.6,
+   "cpuMedian": 1.3,
+   "cpuP95": 2.2,
+   "simMsMedian": 0.5,
+   "simMsMax": 2.1,
+   "draws": 63,
+   "lights": 30,
+   "particles": 695,
+   "units": 8
+  },
+  {
+   "label": "t720",
+   "t": 723,
+   "median": 23.9,
+   "p95": 32.1,
+   "max": 35.4,
+   "cpuMedian": 1.3,
+   "cpuP95": 1.8,
+   "simMsMedian": 0.6,
+   "simMsMax": 1.7,
+   "draws": 37,
+   "lights": 9,
+   "particles": 877,
+   "units": 5
+  },
+  {
+   "label": "t960",
+   "t": 963,
+   "median": 32,
+   "p95": 47.7,
+   "max": 68.8,
+   "cpuMedian": 1.6,
+   "cpuP95": 2.4,
+   "simMsMedian": 0.5,
+   "simMsMax": 1.3,
+   "draws": 64,
+   "lights": 18,
+   "particles": 499,
+   "units": 14
+  }
+ ],
+ "samples": [
+  {
+   "t": 19,
+   "draws": 51,
+   "tris": 132538,
+   "lights": 6,
+   "particles": 59,
+   "units": 7,
+   "cpuMs": 4.2
+  },
+  {
+   "t": 39,
+   "draws": 54,
+   "tris": 116723,
+   "lights": 11,
+   "particles": 351,
+   "units": 11,
+   "cpuMs": 2.7
+  },
+  {
+   "t": 59,
+   "draws": 54,
+   "tris": 119271,
+   "lights": 14,
+   "particles": 2444,
+   "units": 13,
+   "cpuMs": 3.6
+  },
+  {
+   "t": 61,
+   "draws": 54,
+   "tris": 111725,
+   "lights": 16,
+   "particles": 2343,
+   "units": 12,
+   "cpuMs": 3.1
+  },
+  {
+   "t": 61,
+   "draws": 54,
+   "tris": 113949,
+   "lights": 14,
+   "particles": 1108,
+   "units": 12,
+   "cpuMs": 2
+  },
+  {
+   "t": 62,
+   "draws": 53,
+   "tris": 117581,
+   "lights": 13,
+   "particles": 189,
+   "units": 12,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 63,
+   "draws": 53,
+   "tris": 111565,
+   "lights": 15,
+   "particles": 352,
+   "units": 12,
+   "cpuMs": 2.9
+  },
+  {
+   "t": 72,
+   "draws": 53,
+   "tris": 104141,
+   "lights": 8,
+   "particles": 1627,
+   "units": 8,
+   "cpuMs": 3.8
+  },
+  {
+   "t": 92,
+   "draws": 54,
+   "tris": 156766,
+   "lights": 5,
+   "particles": 685,
+   "units": 6,
+   "cpuMs": 1.5
+  },
+  {
+   "t": 112,
+   "draws": 58,
+   "tris": 118464,
+   "lights": 7,
+   "particles": 871,
+   "units": 6,
+   "cpuMs": 2.7
+  },
+  {
+   "t": 132,
+   "draws": 55,
+   "tris": 155885,
+   "lights": 8,
+   "particles": 493,
+   "units": 10,
+   "cpuMs": 5.3
+  },
+  {
+   "t": 152,
+   "draws": 56,
+   "tris": 154019,
+   "lights": 16,
+   "particles": 506,
+   "units": 14,
+   "cpuMs": 4.9
+  },
+  {
+   "t": 172,
+   "draws": 69,
+   "tris": 125172,
+   "lights": 23,
+   "particles": 454,
+   "units": 7,
+   "cpuMs": 1.5
+  },
+  {
+   "t": 192,
+   "draws": 58,
+   "tris": 108434,
+   "lights": 22,
+   "particles": 329,
+   "units": 11,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 212,
+   "draws": 44,
+   "tris": 133325,
+   "lights": 15,
+   "particles": 564,
+   "units": 10,
+   "cpuMs": 1.5
+  },
+  {
+   "t": 232,
+   "draws": 43,
+   "tris": 147802,
+   "lights": 14,
+   "particles": 536,
+   "units": 12,
+   "cpuMs": 5.7
+  },
+  {
+   "t": 240,
+   "draws": 66,
+   "tris": 169838,
+   "lights": 8,
+   "particles": 332,
+   "units": 13,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 241,
+   "draws": 65,
+   "tris": 149438,
+   "lights": 5,
+   "particles": 153,
+   "units": 13,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 242,
+   "draws": 62,
+   "tris": 143738,
+   "lights": 4,
+   "particles": 298,
+   "units": 8,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 242,
+   "draws": 62,
+   "tris": 143736,
+   "lights": 7,
+   "particles": 259,
+   "units": 10,
+   "cpuMs": 1.6
+  },
+  {
+   "t": 245,
+   "draws": 63,
+   "tris": 146290,
+   "lights": 10,
+   "particles": 355,
+   "units": 9,
+   "cpuMs": 2
+  },
+  {
+   "t": 265,
+   "draws": 44,
+   "tris": 134459,
+   "lights": 17,
+   "particles": 436,
+   "units": 13,
+   "cpuMs": 2.3
+  },
+  {
+   "t": 285,
+   "draws": 35,
+   "tris": 29236,
+   "lights": 16,
+   "particles": 560,
+   "units": 4,
+   "cpuMs": 1.1
+  },
+  {
+   "t": 305,
+   "draws": 40,
+   "tris": 143610,
+   "lights": 4,
+   "particles": 2089,
+   "units": 2,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 325,
+   "draws": 48,
+   "tris": 112380,
+   "lights": 10,
+   "particles": 567,
+   "units": 10,
+   "cpuMs": 1.7
+  },
+  {
+   "t": 345,
+   "draws": 50,
+   "tris": 147420,
+   "lights": 4,
+   "particles": 651,
+   "units": 8,
+   "cpuMs": 2
+  },
+  {
+   "t": 365,
+   "draws": 50,
+   "tris": 145174,
+   "lights": 17,
+   "particles": 2838,
+   "units": 15,
+   "cpuMs": 2.5
+  },
+  {
+   "t": 385,
+   "draws": 52,
+   "tris": 165244,
+   "lights": 12,
+   "particles": 996,
+   "units": 10,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 405,
+   "draws": 55,
+   "tris": 95816,
+   "lights": 12,
+   "particles": 915,
+   "units": 6,
+   "cpuMs": 1.2
+  },
+  {
+   "t": 425,
+   "draws": 51,
+   "tris": 135032,
+   "lights": 1,
+   "particles": 2971,
+   "units": 1,
+   "cpuMs": 2.1
+  },
+  {
+   "t": 445,
+   "draws": 70,
+   "tris": 172535,
+   "lights": 31,
+   "particles": 830,
+   "units": 29,
+   "cpuMs": 2.9
+  },
+  {
+   "t": 465,
+   "draws": 75,
+   "tris": 142077,
+   "lights": 36,
+   "particles": 715,
+   "units": 25,
+   "cpuMs": 3.7
+  },
+  {
+   "t": 480,
+   "draws": 37,
+   "tris": 28806,
+   "lights": 19,
+   "particles": 622,
+   "units": 5,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 481,
+   "draws": 39,
+   "tris": 30686,
+   "lights": 20,
+   "particles": 501,
+   "units": 5,
+   "cpuMs": 1.3
+  },
+  {
+   "t": 482,
+   "draws": 49,
+   "tris": 33422,
+   "lights": 21,
+   "particles": 458,
+   "units": 5,
+   "cpuMs": 1.1
+  },
+  {
+   "t": 482,
+   "draws": 53,
+   "tris": 44022,
+   "lights": 27,
+   "particles": 473,
+   "units": 7,
+   "cpuMs": 1.7
+  },
+  {
+   "t": 483,
+   "draws": 61,
+   "tris": 56386,
+   "lights": 30,
+   "particles": 712,
+   "units": 7,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 498,
+   "draws": 69,
+   "tris": 101561,
+   "lights": 24,
+   "particles": 2586,
+   "units": 17,
+   "cpuMs": 2.3
+  },
+  {
+   "t": 518,
+   "draws": 54,
+   "tris": 138782,
+   "lights": 15,
+   "particles": 645,
+   "units": 6,
+   "cpuMs": 2
+  },
+  {
+   "t": 538,
+   "draws": 64,
+   "tris": 126060,
+   "lights": 21,
+   "particles": 611,
+   "units": 6,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 558,
+   "draws": 71,
+   "tris": 93850,
+   "lights": 17,
+   "particles": 3381,
+   "units": 10,
+   "cpuMs": 2.4
+  },
+  {
+   "t": 578,
+   "draws": 69,
+   "tris": 106588,
+   "lights": 30,
+   "particles": 1293,
+   "units": 8,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 598,
+   "draws": 69,
+   "tris": 100414,
+   "lights": 14,
+   "particles": 1165,
+   "units": 11,
+   "cpuMs": 2.7
+  },
+  {
+   "t": 618,
+   "draws": 36,
+   "tris": 28076,
+   "lights": 9,
+   "particles": 1250,
+   "units": 4,
+   "cpuMs": 1
+  },
+  {
+   "t": 638,
+   "draws": 67,
+   "tris": 110776,
+   "lights": 19,
+   "particles": 562,
+   "units": 14,
+   "cpuMs": 2.8
+  },
+  {
+   "t": 658,
+   "draws": 74,
+   "tris": 108680,
+   "lights": 28,
+   "particles": 576,
+   "units": 22,
+   "cpuMs": 1.9
+  },
+  {
+   "t": 678,
+   "draws": 36,
+   "tris": 28940,
+   "lights": 8,
+   "particles": 778,
+   "units": 4,
+   "cpuMs": 1.2
+  },
+  {
+   "t": 698,
+   "draws": 64,
+   "tris": 125831,
+   "lights": 32,
+   "particles": 3974,
+   "units": 23,
+   "cpuMs": 4.1
+  },
+  {
+   "t": 718,
+   "draws": 65,
+   "tris": 100296,
+   "lights": 18,
+   "particles": 882,
+   "units": 7,
+   "cpuMs": 1.5
+  },
+  {
+   "t": 721,
+   "draws": 60,
+   "tris": 60252,
+   "lights": 12,
+   "particles": 1121,
+   "units": 6,
+   "cpuMs": 1.2
+  },
+  {
+   "t": 721,
+   "draws": 52,
+   "tris": 41848,
+   "lights": 12,
+   "particles": 1278,
+   "units": 5,
+   "cpuMs": 1.1
+  },
+  {
+   "t": 722,
+   "draws": 39,
+   "tris": 33516,
+   "lights": 12,
+   "particles": 1059,
+   "units": 5,
+   "cpuMs": 1.1
+  },
+  {
+   "t": 723,
+   "draws": 37,
+   "tris": 30388,
+   "lights": 9,
+   "particles": 577,
+   "units": 5,
+   "cpuMs": 0.8
+  },
+  {
+   "t": 731,
+   "draws": 52,
+   "tris": 43712,
+   "lights": 14,
+   "particles": 739,
+   "units": 7,
+   "cpuMs": 1.3
+  },
+  {
+   "t": 751,
+   "draws": 54,
+   "tris": 122682,
+   "lights": 11,
+   "particles": 711,
+   "units": 6,
+   "cpuMs": 1.9
+  },
+  {
+   "t": 771,
+   "draws": 57,
+   "tris": 107254,
+   "lights": 15,
+   "particles": 3892,
+   "units": 7,
+   "cpuMs": 2.1
+  },
+  {
+   "t": 791,
+   "draws": 63,
+   "tris": 87886,
+   "lights": 12,
+   "particles": 499,
+   "units": 3,
+   "cpuMs": 1.3
+  },
+  {
+   "t": 811,
+   "draws": 62,
+   "tris": 135481,
+   "lights": 34,
+   "particles": 3740,
+   "units": 22,
+   "cpuMs": 2.3
+  },
+  {
+   "t": 831,
+   "draws": 55,
+   "tris": 109880,
+   "lights": 10,
+   "particles": 1259,
+   "units": 5,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 851,
+   "draws": 48,
+   "tris": 144088,
+   "lights": 6,
+   "particles": 968,
+   "units": 5,
+   "cpuMs": 1.7
+  },
+  {
+   "t": 871,
+   "draws": 36,
+   "tris": 28940,
+   "lights": 17,
+   "particles": 2370,
+   "units": 4,
+   "cpuMs": 1.5
+  },
+  {
+   "t": 891,
+   "draws": 67,
+   "tris": 104423,
+   "lights": 26,
+   "particles": 1288,
+   "units": 15,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 911,
+   "draws": 58,
+   "tris": 120308,
+   "lights": 23,
+   "particles": 1374,
+   "units": 17,
+   "cpuMs": 1.9
+  },
+  {
+   "t": 931,
+   "draws": 66,
+   "tris": 124912,
+   "lights": 9,
+   "particles": 1125,
+   "units": 6,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 951,
+   "draws": 71,
+   "tris": 98846,
+   "lights": 26,
+   "particles": 2167,
+   "units": 18,
+   "cpuMs": 3.5
+  },
+  {
+   "t": 960,
+   "draws": 73,
+   "tris": 104133,
+   "lights": 25,
+   "particles": 604,
+   "units": 14,
+   "cpuMs": 1.7
+  },
+  {
+   "t": 961,
+   "draws": 73,
+   "tris": 105893,
+   "lights": 22,
+   "particles": 916,
+   "units": 15,
+   "cpuMs": 1.5
+  },
+  {
+   "t": 962,
+   "draws": 73,
+   "tris": 105893,
+   "lights": 25,
+   "particles": 1404,
+   "units": 15,
+   "cpuMs": 1.8
+  },
+  {
+   "t": 962,
+   "draws": 66,
+   "tris": 105012,
+   "lights": 20,
+   "particles": 1222,
+   "units": 14,
+   "cpuMs": 1.6
+  },
+  {
+   "t": 964,
+   "draws": 57,
+   "tris": 97828,
+   "lights": 19,
+   "particles": 412,
+   "units": 15,
+   "cpuMs": 1.6
+  },
+  {
+   "t": 984,
+   "draws": 80,
+   "tris": 126026,
+   "lights": 22,
+   "particles": 974,
+   "units": 28,
+   "cpuMs": 2.6
+  },
+  {
+   "t": 1004,
+   "draws": 47,
+   "tris": 35840,
+   "lights": 9,
+   "particles": 869,
+   "units": 3,
+   "cpuMs": 1.3
+  },
+  {
+   "t": 1024,
+   "draws": 41,
+   "tris": 37662,
+   "lights": 13,
+   "particles": 884,
+   "units": 16,
+   "cpuMs": 1.4
+  },
+  {
+   "t": 1044,
+   "draws": 70,
+   "tris": 133950,
+   "lights": 18,
+   "particles": 1029,
+   "units": 14,
+   "cpuMs": 1.6
+  },
+  {
+   "t": 1064,
+   "draws": 78,
+   "tris": 136814,
+   "lights": 51,
+   "particles": 851,
+   "units": 33,
+   "cpuMs": 5.6
+  }
+ ],
+ "quality": "low",
+ "low": [
+  322,
+  182
+ ],
+ "fly": null,
+ "errs": []
+}

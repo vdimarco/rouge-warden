@@ -1,0 +1,601 @@
+{
+ "date": "2026-12-11T01:27:36.324Z",
+ "heroes": {
+  "brannoc": {
+   "tris": 1706,
+   "idleFront": 21,
+   "width": 17,
+   "gameHeight": {
+    "median": 21.3,
+    "p90": 24.9,
+    "lowest": 17.2,
+    "tallest": 28.9,
+    "perClip": [
+     "idle 25.0",
+     "run 26.1",
+     "attackA 28.9",
+     "attackB 27.6",
+     "castQ 28.6",
+     "castW 28.9",
+     "attackHeat 28.8",
+     "castR 28.6",
+     "stunned 27.9",
+     "death 28.6",
+     "victory 24.7",
+     "recall 27.0"
+    ],
+    "grips": {
+     "handL": {
+      "worst": 8.449803131031155,
+      "at": "stunned@0.67",
+      "over": 16,
+      "steps": 171
+     },
+     "handR": {
+      "worst": 0.16768631308775653,
+      "at": "attackB@0.50",
+      "over": 0,
+      "steps": 171
+     }
+    }
+   },
+   "locked": true,
+   "views": {
+    "front": {
+     "iou": 0.804,
+     "fit": 0.981,
+     "signature": 0.12,
+     "sigKey": "#2b1d1a",
+     "refKey": "#5a2e22",
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.844,
+     "fit": 0.979,
+     "signature": 0.007,
+     "sigKey": "#5a2e22",
+     "refKey": "#5a2e22",
+     "outline": 1
+    },
+    "side": {
+     "iou": 0.812,
+     "fit": 0.994,
+     "signature": 0.014,
+     "sigKey": "#5a2e22",
+     "refKey": "#5a2e22",
+     "outline": 1
+    },
+    "back": {
+     "iou": 0.845,
+     "fit": 0.978,
+     "signature": 0.019,
+     "sigKey": "#5a2e22",
+     "refKey": "#5a2e22",
+     "outline": 1
+    }
+   },
+   "gameSignature": {
+    "sig": 0.077,
+    "key": "#3a2a20",
+    "refKey": "#5a2e22"
+   },
+   "tall": [
+    {
+     "clip": "idle",
+     "step": 12,
+     "yaw": 225,
+     "h": 24.954704955690175,
+     "browser": 24
+    },
+    {
+     "clip": "run",
+     "step": 3,
+     "yaw": 225,
+     "h": 26.078900436779033,
+     "browser": 26
+    },
+    {
+     "clip": "attackA",
+     "step": 7,
+     "yaw": 0,
+     "h": 28.85231693139585,
+     "browser": 28
+    },
+    {
+     "clip": "attackB",
+     "step": 2,
+     "yaw": 292.5,
+     "h": 27.557572130866202,
+     "browser": 27
+    }
+   ]
+  },
+  "sela": {
+   "tris": 2564,
+   "idleFront": 21,
+   "width": 10,
+   "gameHeight": {
+    "median": 22,
+    "p90": 22.9,
+    "lowest": 17.2,
+    "tallest": 24.9,
+    "perClip": [
+     "idle 24.8",
+     "run 24.9",
+     "attackA 24.1",
+     "attackB 24.0",
+     "castQ 24.4",
+     "castW 27.3",
+     "castE 26.1",
+     "castR_in 24.1",
+     "castR_loop 24.3",
+     "castR_out 24.1",
+     "stunned 28.3",
+     "death 33.2",
+     "victory 27.9",
+     "recall 25.9"
+    ],
+    "grips": {
+     "handR": {
+      "worst": 0,
+      "at": "",
+      "over": 0,
+      "steps": 160
+     },
+     "handL": {
+      "worst": 6.6228794593827685,
+      "at": "castW@0.33",
+      "over": 67,
+      "steps": 160
+     }
+    }
+   },
+   "locked": false,
+   "views": {
+    "front": {
+     "iou": 0.572,
+     "fit": 0.989,
+     "signature": 0.22,
+     "sigKey": "#8c1a24",
+     "refKey": "#817b6e",
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.491,
+     "fit": 0.99,
+     "signature": 0.225,
+     "sigKey": "#ab2d35",
+     "refKey": "#4b0f17",
+     "outline": 1
+    },
+    "side": {
+     "iou": 0.483,
+     "fit": 0.99,
+     "signature": 0.161,
+     "sigKey": "#8c1a24",
+     "refKey": "#4b0f17",
+     "outline": 1
+    },
+    "back": {
+     "iou": 0.562,
+     "fit": 0.99,
+     "signature": 0.031,
+     "sigKey": "#4b0f17",
+     "refKey": "#4b0f17",
+     "outline": 1
+    }
+   },
+   "gameSignature": {
+    "sig": 0.024,
+    "key": "#ab2d35",
+    "refKey": "#a3242e (BIBLE)"
+   },
+   "tall": [
+    {
+     "clip": "idle",
+     "step": 17,
+     "yaw": 0,
+     "h": 24.754356699733734,
+     "browser": 23
+    },
+    {
+     "clip": "run",
+     "step": 0,
+     "yaw": 157.5,
+     "h": 24.863860879103093,
+     "browser": 25
+    },
+    {
+     "clip": "attackA",
+     "step": 6,
+     "yaw": 315,
+     "h": 24.113271262450656,
+     "browser": 24
+    },
+    {
+     "clip": "attackB",
+     "step": 6,
+     "yaw": 315,
+     "h": 24.012109366241802,
+     "browser": 24
+    }
+   ]
+  },
+  "oriel": {
+   "tris": 2550,
+   "idleFront": 18,
+   "width": 16,
+   "gameHeight": {
+    "median": 22.3,
+    "p90": 24.5,
+    "lowest": 13.6,
+    "tallest": 29.1,
+    "perClip": [
+     "idle 25.1",
+     "run 27.1",
+     "attackA 28.1",
+     "attackB 29.1",
+     "castQ 26.6",
+     "castW 29.1",
+     "castE 28.8",
+     "castR 26.4",
+     "stunned 25.1",
+     "death 35.5",
+     "victory 27.9",
+     "recall 24.0"
+    ],
+    "grips": {
+     "handR": {
+      "worst": 0,
+      "at": "",
+      "over": 0,
+      "steps": 174
+     },
+     "handL": {
+      "worst": 7.802491908300822,
+      "at": "attackB@0.08",
+      "over": 79,
+      "steps": 174
+     }
+    }
+   },
+   "locked": false,
+   "views": {
+    "front": {
+     "iou": 0.578,
+     "fit": 0.967,
+     "signature": 0.214,
+     "sigKey": "#39291f",
+     "refKey": "#576867",
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.6,
+     "fit": 0.967,
+     "signature": 0.148,
+     "sigKey": "#5a3a28",
+     "refKey": "#576867",
+     "outline": 1
+    },
+    "side": {
+     "iou": 0.564,
+     "fit": 0.945,
+     "signature": 0.665,
+     "sigKey": "#ffcda9",
+     "refKey": "#161724",
+     "outline": 1
+    },
+    "back": {
+     "iou": 0.534,
+     "fit": 0.969,
+     "signature": 0.241,
+     "sigKey": "#665447",
+     "refKey": "#161724",
+     "outline": 1
+    }
+   },
+   "gameSignature": {
+    "sig": 0.04,
+    "key": "#78543f",
+    "refKey": "#6b4a32 (BIBLE)"
+   },
+   "tall": [
+    {
+     "clip": "idle",
+     "step": 18,
+     "yaw": 135,
+     "h": 25.062809146343728,
+     "browser": 25
+    },
+    {
+     "clip": "run",
+     "step": 3,
+     "yaw": 225,
+     "h": 27.117527579384475,
+     "browser": 27
+    },
+    {
+     "clip": "attackA",
+     "step": 13,
+     "yaw": 157.5,
+     "h": 28.087648286912742,
+     "browser": 28
+    },
+    {
+     "clip": "attackB",
+     "step": 14,
+     "yaw": 202.5,
+     "h": 29.064518468182218,
+     "browser": 28
+    }
+   ]
+  },
+  "mirrow": {
+   "tris": 2490,
+   "idleFront": 16,
+   "width": 14,
+   "gameHeight": {
+    "median": 21.6,
+    "p90": 25,
+    "lowest": 15.2,
+    "tallest": 29.6,
+    "perClip": [
+     "idle 25.0",
+     "run 29.6",
+     "attackA 28.8",
+     "attackB 26.3",
+     "castQ 28.8",
+     "castW 26.0",
+     "castE 29.0",
+     "castE_land 27.6",
+     "castR 29.8",
+     "stunned 26.7",
+     "death 27.3",
+     "victory 28.9",
+     "recall 22.8"
+    ],
+    "grips": {}
+   },
+   "locked": true,
+   "views": {
+    "front": {
+     "iou": 0.816,
+     "fit": 1,
+     "signature": 0.199,
+     "sigKey": "#684c6a",
+     "refKey": "#2c223d",
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.748,
+     "fit": 1,
+     "signature": 0.139,
+     "sigKey": "#684c6a",
+     "refKey": "#936d8c",
+     "outline": 1
+    },
+    "side": {
+     "iou": 0.692,
+     "fit": 1,
+     "signature": 0.143,
+     "sigKey": "#684c6a",
+     "refKey": "#936d8c",
+     "outline": 1
+    },
+    "back": {
+     "iou": 0.848,
+     "fit": 1,
+     "signature": 0.117,
+     "sigKey": "#b896b0",
+     "refKey": "#936d8c",
+     "outline": 1
+    }
+   },
+   "gameSignature": {
+    "sig": 0.07,
+    "key": "#777173",
+    "refKey": "#936d8c"
+   },
+   "tall": [
+    {
+     "clip": "idle",
+     "step": 9,
+     "yaw": 135,
+     "h": 25.035208177914033,
+     "browser": 24
+    },
+    {
+     "clip": "run",
+     "step": 2,
+     "yaw": 180,
+     "h": 29.587729570782056,
+     "browser": 29
+    },
+    {
+     "clip": "attackA",
+     "step": 6,
+     "yaw": 180,
+     "h": 28.790356459994594,
+     "browser": 27
+    },
+    {
+     "clip": "attackB",
+     "step": 8,
+     "yaw": 135,
+     "h": 26.277778971323542,
+     "browser": 24
+    }
+   ]
+  },
+  "gorrum": {
+   "tris": 3908,
+   "idleFront": 15,
+   "width": 17,
+   "gameHeight": {
+    "median": 20.7,
+    "p90": 24.9,
+    "lowest": 13.6,
+    "tallest": 28.6,
+    "perClip": [
+     "idle 25.1",
+     "run 26.8",
+     "attackA 26.1",
+     "attackB 28.6",
+     "castQ 25.5",
+     "castQ_pull 25.1",
+     "castW 28.7",
+     "castE 26.5",
+     "castR 26.1",
+     "stunned 25.4",
+     "death 28.2",
+     "victory 27.9",
+     "recall 22.0"
+    ],
+    "grips": {}
+   },
+   "locked": true,
+   "views": {
+    "front": {
+     "iou": 0.821,
+     "fit": 0.999,
+     "signature": 0.11,
+     "sigKey": "#493027",
+     "refKey": "#271920",
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.803,
+     "fit": 0.999,
+     "signature": 0.108,
+     "sigKey": "#493027",
+     "refKey": "#271920",
+     "outline": 1
+    },
+    "side": {
+     "iou": 0.831,
+     "fit": 1,
+     "signature": 0.108,
+     "sigKey": "#493027",
+     "refKey": "#271920",
+     "outline": 1
+    }
+   },
+   "gameSignature": {
+    "sig": 0.109,
+    "key": "#493027",
+    "refKey": "#271920"
+   },
+   "tall": [
+    {
+     "clip": "idle",
+     "step": 21,
+     "yaw": 202.5,
+     "h": 25.074156584479276,
+     "browser": 25
+    },
+    {
+     "clip": "run",
+     "step": 1,
+     "yaw": 157.5,
+     "h": 26.81889895945489,
+     "browser": 26
+    },
+    {
+     "clip": "attackA",
+     "step": 3,
+     "yaw": 202.5,
+     "h": 26.111947481931324,
+     "browser": 26
+    },
+    {
+     "clip": "attackB",
+     "step": 2,
+     "yaw": 135,
+     "h": 28.55262577389502,
+     "browser": 28
+    }
+   ]
+  },
+  "wren": {
+   "tris": 1466,
+   "idleFront": 19,
+   "width": 10,
+   "gameHeight": {
+    "median": 21.1,
+    "p90": 24.8,
+    "lowest": 15.8,
+    "tallest": 31.3,
+    "perClip": [
+     "idle 24.1",
+     "run 24.8",
+     "attackA 27.9",
+     "attackB 31.3",
+     "castQ 29.4",
+     "castW 25.4",
+     "castE 24.0",
+     "castR_in 29.1",
+     "castR_loop 29.2",
+     "castR_out 32.4",
+     "stunned 23.6",
+     "death 26.7",
+     "victory 29.3",
+     "recall 24.0"
+    ],
+    "grips": {
+     "handR": {
+      "worst": 0,
+      "at": "",
+      "over": 0,
+      "steps": 143
+     }
+    }
+   },
+   "locked": true,
+   "views": {
+    "front": {
+     "iou": 0.733,
+     "fit": 0.96,
+     "signature": 0.039,
+     "sigKey": "#bcc8d4",
+     "refKey": "#cbd6e0",
+     "outline": 1
+    }
+   },
+   "gameSignature": {
+    "sig": 0.005,
+    "key": "#cbd6e0",
+    "refKey": "#cbd6e0"
+   },
+   "tall": [
+    {
+     "clip": "idle",
+     "step": 15,
+     "yaw": 247.5,
+     "h": 24.076158414851005,
+     "browser": 24
+    },
+    {
+     "clip": "run",
+     "step": 0,
+     "yaw": 180,
+     "h": 24.793124738872642,
+     "browser": 21
+    },
+    {
+     "clip": "attackA",
+     "step": 8,
+     "yaw": 202.5,
+     "h": 27.944382693286318,
+     "browser": 26
+    },
+    {
+     "clip": "attackB",
+     "step": 3,
+     "yaw": 337.5,
+     "h": 31.34687695581012,
+     "browser": 31
+    }
+   ]
+  }
+ }
+}

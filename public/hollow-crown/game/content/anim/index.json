@@ -1,0 +1,10 @@
+{
+ "note": "Synced copies of games/hollow-crown/design/anim/*.json. Do not edit; run games/hollow-crown/tools/anim/sync.mjs.",
+ "files": [
+  "heroes-1.json",
+  "heroes-2.json",
+  "heroes-3.json",
+  "units-2.json",
+  "units.json"
+ ]
+}

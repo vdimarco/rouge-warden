@@ -1,0 +1,51 @@
+ready 3292 ms
+self by file:
+1364 native (program)
+442 engine/render/palette.js
+345 engine/audio/synth.js
+247 game/content/map/scene.js
+218 engine/mesh/build.js
+208 native (idle)
+111 engine/gl/shader.js
+83 engine/render/meshes.js
+66 native (garbage collector)
+38 game/ui/art.js
+25 engine/gl/context.js
+21 game/main.js
+17 engine/gl/texture.js
+15 engine/anim/tables.js
+14 game/view/standins.js
+14 engine/render/index.js
+13 ?test
+11 engine/mesh/recipe.js
+inclusive (game and engine functions):
+771 loadMap game/main.js:256
+544 boot game/main.js:118
+456 buildPaletteAtlas engine/render/palette.js:475
+456 makePalette engine/render/index.js:302
+416 buildMapScene game/content/map/scene.js:325
+345 (anon) game/audio/index.js:175
+344 load engine/audio/engine.js:165
+344 (anon) game/main.js:193
+344 bakeAll engine/audio/synth.js:214
+344 load game/audio/index.js:173
+341 (anon) engine/audio/synth.js:219
+339 showMapWorld game/main.js:286
+339 bake engine/audio/synth.js:201
+305 createRenderer engine/render/index.js:71
+300 schedulePatch engine/audio/synth.js:128
+276 setPalette engine/render/index.js:509
+270 cachedLut engine/render/palette.js:463
+269 buildPaletteLUT engine/render/palette.js:314
+267 build engine/render/index.js:307
+231 buildTerrainChunks game/content/map/scene.js:220
+172 load game/view/scene.js:728
+171 mesh game/view/scene.js:237
+171 (anon) engine/render/palette.js:486
+167 fillCells engine/render/palette.js:119
+150 packInto engine/render/palette.js:429
+127 packRampTile engine/render/palette.js:453
+115 showMenuWorld game/main.js:369
+115 loadScene game/main.js:306
+106 program engine/gl/shader.js:45
+100 noiseBuffer engine/audio/synth.js:90

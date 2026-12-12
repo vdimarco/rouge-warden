@@ -1,0 +1,49 @@
+     kilnreach       night at 17,110: 196 props, 15 lights, 21 colors with the place map
+     mossvault       night at 111,18: 231 props, 16 lights, 33 colors with the place map
+     old-causeway    day   at 14,42: 274 props, 3 lights, 49 colors with the place map
+     crownscar       dusk  at 50,78: 297 props, 11 lights, 38 colors with the place map
+     reedmarch       night at 82,116: 244 props, 2 lights, 24 colors with the place map
+     silverrun       night at 22,24: 298 props, 12 lights, 51 colors with the place map
+     crownfall       dusk  at 64,66: 247 props, 9 lights, 52 colors with the place map
+     ashfern-wood    day   at 30,60: 319 props, 3 lights, 31 colors with the place map
+     kilnmoor-ruins  day   at 66,98: 344 props, 3 lights, 34 colors with the place map
+     glowcap-hollow  night at 62,30: 317 props, 7 lights, 28 colors with the place map
+     shardfen        night at 98,68: 319 props, 11 lights, 26 colors with the place map
+     cinder-hollow   night at 36,38: 352 props, 10 lights, 50 colors with the place map
+     wellstone-ford  dawn  at 92,93: 303 props, 2 lights, 40 colors with the place map
+ok   a screenshot of each of the 13 places at its signature mood, saved for the critic
+     mood-dawn: 240 props, 7 lights, 55 colors
+     mood-day: 240 props, 7 lights, 63 colors
+     mood-dusk: 240 props, 9 lights, 53 colors
+     mood-night: 240 props, 9 lights, 34 colors
+ok   the four mood framings of A-01 (Crownfall crossing at dawn, day, dusk, night), saved for the critic
+     kilnreach       18 colors (palette 48)
+     mossvault       28 colors (palette 48)
+     old-causeway    38 colors (palette 48)
+     crownscar       25 colors (palette 48)
+     reedmarch       18 colors (palette 48)
+     silverrun       33 colors (palette 48)
+     crownfall       35 colors (palette 48)
+     ashfern-wood    31 colors (palette 48)
+     kilnmoor-ruins  32 colors (palette 48)
+     glowcap-hollow  27 colors (palette 48)
+     shardfen        24 colors (palette 48)
+     cinder-hollow   35 colors (palette 48)
+     wellstone-ford  29 colors (palette 48)
+ok   at most 48 colors per place, all from the place palette (place palette over the whole frame)
+     kilnreach       80 rays, median 3
+     mossvault       87 rays, median 3
+     crownscar       3 rays, median 3
+     reedmarch       21 rays, median 4
+     silverrun       13 rays, median 2
+     crownfall       20 rays, median 3
+     glowcap-hollow  23 rays, median 2
+     shardfen        39 rays, median 3
+     cinder-hollow   72 rays, median 3
+     all: rays 358, 3 or 4 shades 60%, median 3, shades per ray {"1":66,"2":58,"3":142,"4":74,"5":17,"8":1}
+ok   light pools are stepped: lamp rays show 3 or 4 shades (dusk and night places)
+     100 spots: worst 88 draws at 68,56; most triangles 229052
+ok   fly-over: under 150 draws at every camera spot (grid every 12 tiles, dusk)
+ok   no page errors
+
+6 passed, 0 failed (shots in games/hollow-crown/log/critic/shots/R1/cr-code/e2e-shots/places.e2e)

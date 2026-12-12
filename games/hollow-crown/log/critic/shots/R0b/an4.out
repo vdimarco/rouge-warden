@@ -1,0 +1,98 @@
+== lane-dusk
+   pool_px 28254
+   pool_share_frame 0.272
+   pool_amber_share 0.007
+   pool_teal_share 0.002
+   pool_violet_share 0.0
+   pool_px_darker_with_light_on 0
+   pool_top ['#2d5837 5613', '#352f41 4681', '#406d48 4194', '#48464c 3978', '#4f8a48 3003', '#5d605c 2599', '#86b641 1413', '#241c34 1406']
+   ground_mode #20342a
+   prop_interior_px 2346
+   prop_interior_same_as_ground_mode 0.837
+   prop_vs_ground_dL 0.05
+   prop_top ['#20342a 1964', '#2d5837 117', '#ffd27a 92', '#fff1c9 31', '#151c33 26']
+   foam_px_total 1123
+   foam_px_next_to_bridge_or_ring 187
+   light_px_L>0.85_next_to_bridge_or_ring_not_emissive 221
+   unit_interior_px 264
+   unit_isolated_share 0.034
+   ground_isolated_share 0.011
+   ground_unlit_L 0.302
+== night
+   pool_px 27686
+   pool_share_frame 0.267
+   pool_amber_share 0.006
+   pool_teal_share 0.001
+   pool_violet_share 0.0
+   pool_px_darker_with_light_on 2
+   pool_top ['#2d5837 6859', '#352f41 4835', '#48464c 3603', '#4f8a48 2978', '#406d48 2529', '#5d605c 1944', '#241c34 1412', '#151c33 1236']
+   ground_mode #20342a
+   prop_interior_px 2345
+   prop_interior_same_as_ground_mode 0.885
+   prop_vs_ground_dL 0.066
+   prop_top ['#20342a 2076', '#ffd27a 63', '#0b0e24 44', '#ffb347 33', '#fff1c9 31']
+   foam_px_total 1
+   foam_px_next_to_bridge_or_ring 1
+   light_px_L>0.85_next_to_bridge_or_ring_not_emissive 19
+   unit_interior_px 264
+   unit_isolated_share 0.072
+   ground_isolated_share 0.016
+   ground_unlit_L 0.276
+== day
+   pool_px 10686
+   pool_share_frame 0.103
+   pool_amber_share 0.002
+   pool_teal_share 0.01
+   pool_violet_share 0.002
+   pool_px_darker_with_light_on 89
+   pool_top ['#48464c 2132', '#5d605c 2066', '#979779 1140', '#86b641 1082', '#2d5837 1043', '#9cca43 717', '#406d48 637', '#352f41 608']
+   ground_mode #4f8a48
+   prop_interior_px 2344
+   prop_interior_same_as_ground_mode 0.096
+   prop_vs_ground_dL 0.018
+   prop_top ['#20342a 850', '#2d5837 592', '#406d48 388', '#4f8a48 226', '#ffd27a 93']
+   foam_px_total 1108
+   foam_px_next_to_bridge_or_ring 186
+   light_px_L>0.85_next_to_bridge_or_ring_not_emissive 216
+   unit_interior_px 265
+   unit_isolated_share 0.083
+   ground_isolated_share 0.022
+   ground_unlit_L 0.461
+== clash-night
+   pool_px 15468
+   pool_share_frame 0.149
+   pool_amber_share 0.007
+   pool_teal_share 0.001
+   pool_violet_share 0.0
+   pool_px_darker_with_light_on 0
+   pool_top ['#352f41 3802', '#48464c 3494', '#5d605c 2863', '#241c34 2759', '#151c33 1717', '#979779 607', '#2d5837 100', '#c8703f 55']
+   ground_mode #20342a
+   prop_interior_px 1632
+   prop_interior_same_as_ground_mode 0.743
+   prop_vs_ground_dL 0.038
+   prop_top ['#20342a 1213', '#151c33 100', '#0b0e24 97', '#3d818c 83', '#ffb347 46']
+   foam_px_total 0
+   foam_px_next_to_bridge_or_ring 0
+   light_px_L>0.85_next_to_bridge_or_ring_not_emissive 48
+   unit_interior_px 1290
+   unit_isolated_share 0.08
+   ground_isolated_share 0.003
+   ground_unlit_L 0.298
+   units 24
+   unit_dL_lt_0.08 21
+   unit_dL_min_abs 0.01
+   unit_dL_median 0.042
+== screens
+   lane-dusk-high {'colors': 37, 'off_palette': []}
+   night-high {'colors': 37, 'off_palette': []}
+   day-high {'colors': 38, 'off_palette': []}
+   clash-night-high {'colors': 35, 'off_palette': []}
+   title {'colors': 36, 'off_palette': []}
+style/A-01-battlefield mean L 0.31
+places/mood-3-dusk mean L 0.296
+places/mood-4-night mean L 0.182
+places/mood-2-day mean L 0.436
+lane-dusk frame mean L 0.343
+night frame mean L 0.316
+day frame mean L 0.461
+clash-night frame mean L 0.294

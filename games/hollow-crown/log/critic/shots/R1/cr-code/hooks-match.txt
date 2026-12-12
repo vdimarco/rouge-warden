@@ -1,0 +1,16 @@
+{
+ "units0": 29,
+ "spawnRet": 0,
+ "units1": 29,
+ "spawnedInState": false,
+ "killedHeroAlive": true,
+ "level": {
+  "ok": false,
+  "reason": "rules export no xp hook (G3 request)",
+  "level": 1
+ },
+ "timeBefore": 10.1,
+ "timeAfterSetTime240": 240.03333333333333,
+ "moodAfterSetMoodNight": "night",
+ "errors": []
+}

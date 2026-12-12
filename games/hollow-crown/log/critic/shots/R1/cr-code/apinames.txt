@@ -1,0 +1,13 @@
+core    25/25
+gl      14/14
+render  8/11  missing: drawGBuffer, writeBones, boneRow
+light   6/6
+mesh    31/31
+anim    8/8
+nav     9/9
+level   6/6
+sim     23/23
+ai      11/11
+audio   5/5
+input   4/4
+ui      2/2

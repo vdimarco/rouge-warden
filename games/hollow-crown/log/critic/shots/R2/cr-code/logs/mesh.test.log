@@ -1,0 +1,24 @@
+ok   primitives: closed, outward winding, unit face normals, exact counts
+ok   primitives: sizes and volumes
+ok   plane: open grid with up normals
+ok   lathe: counts, caps, poles, twist
+ok   extrude: concave star, steps and bevel
+ok   sweep: counts, scale and twist along a bent path
+ok   sdf: distance functions
+ok   sdf: surface nets give closed meshes with fixed counts
+ok   decimate: merges flat faces, keeps the solid closed
+ok   voxels: greedy mesh counts and closed
+ok   ops: merge, transform, mirror, flat and smooth normals, paint, material, bone, jitter
+ok   noise: seeded, bounded, smooth
+ok   terrain: chunks, cliff walls, heightAt
+ok   recipe: builds parts, mirror twin, bones, sockets, lights
+ok   recipe: deterministic by seed, cached by JSON, lod lowers triangles
+ok   recipe: validateRecipe rejects unknown op, missing bone, off-palette color, budget
+ok   recipe: ref op, stages and variants
+ok   lathe split: flat columns, closed, fixed counts, no sliver caps
+ok   paint per polygon: no quad is split into two colors
+ok   recipe: band edges cut the lathe rows; brick rows and columns follow the pattern
+ok   recipe: curved parts get smooth normals, boxes and smooth:false stay flat
+ok   engine/mesh loads no GPU module (CR-code R0a 5)
+
+22 passed, 0 failed

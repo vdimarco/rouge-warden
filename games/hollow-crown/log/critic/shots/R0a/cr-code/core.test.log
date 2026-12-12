@@ -1,0 +1,29 @@
+ok   config values match the contract
+ok   loop: 30 steps per simulated second at 30 Hz frames, at most 4 per frame
+ok   loop: 30 steps per simulated second at 60 Hz frames, at most 4 per frame
+ok   loop: 30 steps per simulated second at 144 Hz frames, at most 4 per frame
+ok   loop: 30 steps per simulated second at 20 Hz frames, at most 4 per frame
+ok   loop: 30 steps per simulated second at 75 Hz frames, at most 4 per frame
+ok   loop: 30 steps per simulated second at 240 Hz frames, at most 4 per frame
+ok   loop: a long frame is clamped to 0.25 s and capped at 4 steps
+ok   loop: step gets the tick number, alpha is acc / dt
+ok   loop: pause, speed, stepN and stop
+ok   loop: tick path does not allocate after warm-up
+     render path: 1.15 bytes per frame
+ok   loop: frame with render stays under 32 bytes a frame
+ok   rng: same seed gives the same streams
+ok   rng: streams are independent
+ok   rng: helpers stay in range and look uniform
+ok   rng: state and restore replay the same numbers
+ok   rng: hashSeed is stable FNV-1a and prdChance keeps the rate
+ok   math: sinT, cosT, atan2T within 1e-4 of Math
+ok   math: tables are bit-identical across two runs
+ok   math: scalar helpers
+ok   math: vectors, quaternions and matrices
+ok   events: queued, flushed once per tick, in order
+ok   pool and growTyped
+ok   color: hex, oklab, mix
+ok   quality: presets, pick and auto drop
+ok   log: levels and history
+ok   index re-exports every contract name
+27/27 core checks passed

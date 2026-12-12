@@ -1,0 +1,12 @@
+gl rc=0 1s
+render rc=0 4s
+shimmer rc=0 9s
+light rc=0 3s
+ui rc=0 3s
+audio rc=0 4s
+anim-tool rc=0 3s
+model-tool rc=0 2s
+boot rc=0 3s
+layout rc=0 5s
+perf rc=0 12s
+DONE

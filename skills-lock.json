@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "pixelcore": {
+      "commit": "d6ed15e496217985402e6ef0f6c37bb6d35d7b42",
+      "computedHash": "8e444b7b3e7c7ed7417aa3eaa4dd3542426abb6f3bdc2c64f806c199a4dd097a",
+      "skillPath": "skills/pixelcore/SKILL.md",
+      "source": "xikhar/pixelcore",
+      "sourceType": "github"
+    },
+    "pixelfx": {
+      "commit": "5294518ce7c72e48b6100a744596e0acf57f2826",
+      "computedHash": "3d3f0c4ffdfda8e0cf20b132a33f46544eb904e760158b213c2b780de1c36b14",
+      "skillPath": "skills/pixelfx/SKILL.md",
+      "source": "patch-gg/pixelfx",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

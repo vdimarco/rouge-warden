@@ -1,0 +1,25 @@
+     run 1: median 33.8 ms, p95 50.8 ms, 271 frames
+     run 2: median 34.2 ms, p95 48.0 ms, 271 frames
+     run 3: median 35.6 ms, p95 47.8 ms, 261 frames
+     ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver); quality low; low 322x182 x2; 261 frames in 10 s
+ok   runs on Low under SwiftShader
+     quality low
+ok   real fight: ten heroes, 24 creeps and 2 siege units in view, every one animated with its G2 model
+     units at least 36, rigs at least 36, lights drawn 43 to 43
+ok   fight has animated rigs, particles and damage numbers
+     rigs at least 36, particles at least 127, damage numbers 20, view and anim CPU 0.9 ms a frame
+ok   stats() leaves fps, median and p95 null under ?test
+     fps, median, p95: , , 
+FAIL worst median of 3 runs at most 33 ms over 10 s each
+     worst median 35.6 ms (medians 33.8, 34.2, 35.6), p95 47.8 ms, max 71.9 ms
+WARN worst median 35.6 ms is over the critic's 31 ms target
+ok   draw calls under 150 in every frame
+     max draws 70, max triangles 104992
+ok   triangles under 400k in every frame
+     max triangles 104992
+ok   107-light run at High draws at least 107 lights
+     quality high, lights 107 to 107, median 64.0 ms, p95 84.4 ms, draws 95, 74 frames
+ok   no page errors
+     GPU pass timers: none (no EXT_disjoint_timer_query_webgl2 in SwiftShader)
+
+8 passed, 1 failed

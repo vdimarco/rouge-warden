@@ -1,0 +1,1 @@
+{"quality":"low","ticks":[2400,2400,2400],"control_A_vs_A2":{"n":0,"box":[1000000000,1000000000,-1,-1]},"lost_A_vs_B":{"n":0,"box":[1000000000,1000000000,-1,-1]},"B":{"glError":0,"lost":false,"tick":2400},"after":{"screen":"match","time":90},"errors":[[],[],[]]}

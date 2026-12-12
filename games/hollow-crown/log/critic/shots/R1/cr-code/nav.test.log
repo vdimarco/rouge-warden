@@ -1,0 +1,24 @@
+ok - grid: size, cells, walkable and clearance
+    199 paths match Dijkstra, 1 unreachable pairs fail
+ok - A*: optimal octile paths on 200 random pairs (checked against Dijkstra)
+ok - A*: no path cuts a blocked corner
+ok - A*: nearest reachable goal when the goal is blocked or walled in; far unreachable goal fails fast
+    60 searches at 97 expansions a step took 3227 steps
+ok - A*: budgeted search gives the same result as sync
+    1634 legs checked, 28642 cells dropped by pulling
+ok - string pulling keeps line of sight with clearance
+    33280 lane band cells followed to their goal (3 lanes x 2 teams)
+ok - flow fields lead every walkable cell of the lane band to the goal
+ok - flow: waves keep to their lane (path stays in the band)
+    block: 25 tiles changed, 25 of 64 touched on unblock; refresh at the default budget 2000: 14.07 ms in 23 calls, worst call 1.25 ms (unblock 0.50 ms)
+ok - dynamic block rebuilds only touched tiles and matches a full rebuild
+    3 walls and 3 unblocks over 6 fields: 91 calls, worst call 0.58 ms
+ok - refreshAll: six fields share one budget a call, each call under 2 ms, result equals a rebuild
+ok - dynamic block: clearance rebuilt locally equals a full rebuild
+ok - vision: walls block sight, units below cannot see up
+    warm-up at load 28.8 ms; first three steps at the default 3000: 1.38, 1.42, 0.99 ms
+ok - timing: the first step() after createPathfinder stays under 8 ms (warm-up at load)
+    sample level: first tick 1.30 ms, all 200 random paths done after 98 ticks
+    one tick with 200 requests: median 1.25 ms, max 1.66 ms; all 200 done after 385 ticks; 200 sync searches 342.2 ms (1152482 expansions, 0.297 us each)
+ok - timing: 200 path requests in one tick stay under 4 ms
+14/14 passed

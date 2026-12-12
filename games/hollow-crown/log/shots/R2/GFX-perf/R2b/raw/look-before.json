@@ -1,0 +1,1550 @@
+{
+ "mode": "live",
+ "site": "http://127.0.0.1:8790",
+ "quality": "low",
+ "seed": 3,
+ "fog": "on",
+ "bars": "on",
+ "warm": 900,
+ "viewport": "1280x720",
+ "title": null,
+ "frames": [
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "hero",
+   "at": [
+    111,
+    118.4
+   ],
+   "time": 65.03333333333333,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 46,
+   "runs": {
+    "meanRun": 3.31,
+    "share8": 41.4,
+    "groundMeanRun": 3.12,
+    "groundShare8": 34.1,
+    "groundPx": 51.5
+   },
+   "steps25": 21.1,
+   "isolated": 4.99,
+   "nearBlack": {
+    "luma40": 25.1,
+    "luma40r709": 25.1,
+    "planeDark": 25.1
+   },
+   "mood": {
+    "meanL": 0.43,
+    "green": 52,
+    "warm": 15,
+    "violet": 3.7
+   },
+   "pools": {
+    "lights": 14,
+    "lightsInFrame": 13,
+    "rays": 35,
+    "share34": 28.6,
+    "median": 5,
+    "flat2": 5.7,
+    "busy5": 65.7
+   },
+   "units": {
+    "objects": 11,
+    "interior": 709,
+    "sharedGround": 2.3,
+    "lone": 2.7,
+    "heights": {
+     "median": 13,
+     "p90": 21,
+     "max": 23
+    },
+    "contrastL": 0.137
+   },
+   "outline": {
+    "border": 450,
+    "flagged": 100,
+    "rule": 76.7,
+    "ruleInside": 96.8
+   },
+   "water": {
+    "share": 20.7,
+    "tones": 11,
+    "flat8": 65.7,
+    "foam": 395,
+    "foamStraight": 4.1
+   }
+  },
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "crossing",
+   "at": [
+    64,
+    66
+   ],
+   "time": 65.06666666666666,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 44,
+   "runs": {
+    "meanRun": 3.42,
+    "share8": 40.5,
+    "groundMeanRun": 3.79,
+    "groundShare8": 43.4,
+    "groundPx": 71.2
+   },
+   "steps25": 19.7,
+   "isolated": 3.93,
+   "nearBlack": {
+    "luma40": 27.3,
+    "luma40r709": 27.3,
+    "planeDark": 27.2
+   },
+   "mood": {
+    "meanL": 0.441,
+    "green": 57.1,
+    "warm": 3.1,
+    "violet": 1.7
+   },
+   "pools": {
+    "lights": 21,
+    "lightsInFrame": 14,
+    "rays": 78,
+    "share34": 52.6,
+    "median": 4,
+    "flat2": 20.5,
+    "busy5": 26.9
+   },
+   "units": {
+    "objects": 9,
+    "interior": 460,
+    "sharedGround": 7,
+    "lone": 3.3,
+    "heights": {
+     "median": 13,
+     "p90": 20,
+     "max": 20
+    },
+    "contrastL": 0.052
+   },
+   "outline": {
+    "border": 349,
+    "flagged": 100,
+    "rule": 79.4,
+    "ruleInside": 100
+   },
+   "water": {
+    "share": 21.3,
+    "tones": 11,
+    "flat8": 63.4,
+    "foam": 502,
+    "foamStraight": 1
+   }
+  },
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "causeway-west",
+   "at": [
+    9,
+    60
+   ],
+   "time": 65.1,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 32,
+   "runs": {
+    "meanRun": 3.36,
+    "share8": 40.5,
+    "groundMeanRun": 3.24,
+    "groundShare8": 34.9,
+    "groundPx": 42
+   },
+   "steps25": 16.2,
+   "isolated": 4.41,
+   "nearBlack": {
+    "luma40": 44.9,
+    "luma40r709": 44.9,
+    "planeDark": 44.9
+   },
+   "mood": {
+    "meanL": 0.373,
+    "green": 34.7,
+    "warm": 7.2,
+    "violet": 4
+   },
+   "pools": {
+    "lights": 17,
+    "lightsInFrame": 3,
+    "rays": 8,
+    "share34": 37.5,
+    "median": 7,
+    "flat2": 0,
+    "busy5": 62.5
+   },
+   "units": {
+    "objects": 0,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 0,
+    "flagged": null,
+    "rule": null,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "causeway-south",
+   "at": [
+    10,
+    92
+   ],
+   "time": 65.13333333333334,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 36,
+   "runs": {
+    "meanRun": 2.91,
+    "share8": 34.7,
+    "groundMeanRun": 2.55,
+    "groundShare8": 20.3,
+    "groundPx": 39.5
+   },
+   "steps25": 22,
+   "isolated": 6.05,
+   "nearBlack": {
+    "luma40": 31.1,
+    "luma40r709": 31.1,
+    "planeDark": 31.1
+   },
+   "mood": {
+    "meanL": 0.428,
+    "green": 38.4,
+    "warm": 17.8,
+    "violet": 3.1
+   },
+   "pools": {
+    "lights": 41,
+    "lightsInFrame": 11,
+    "rays": 17,
+    "share34": 29.4,
+    "median": 6,
+    "flat2": 5.9,
+    "busy5": 64.7
+   },
+   "units": {
+    "objects": 1,
+    "interior": 10,
+    "sharedGround": 0,
+    "lone": 0,
+    "heights": {
+     "median": 9,
+     "p90": 9,
+     "max": 9
+    },
+    "contrastL": 0.002
+   },
+   "outline": {
+    "border": 36,
+    "flagged": 100,
+    "rule": 38.9,
+    "ruleInside": 100
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "crownscar-mid",
+   "at": [
+    40,
+    88
+   ],
+   "time": 65.16666666666667,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 30,
+   "runs": {
+    "meanRun": 2.82,
+    "share8": 29.1,
+    "groundMeanRun": 2.84,
+    "groundShare8": 25.3,
+    "groundPx": 55.2
+   },
+   "steps25": 21.9,
+   "isolated": 5.44,
+   "nearBlack": {
+    "luma40": 26.8,
+    "luma40r709": 26.8,
+    "planeDark": 26.8
+   },
+   "mood": {
+    "meanL": 0.43,
+    "green": 50,
+    "warm": 16.6,
+    "violet": 2.9
+   },
+   "pools": {
+    "lights": 28,
+    "lightsInFrame": 7,
+    "rays": 22,
+    "share34": 22.7,
+    "median": 7,
+    "flat2": 4.5,
+    "busy5": 72.7
+   },
+   "units": {
+    "objects": 1,
+    "interior": 17,
+    "sharedGround": 5.9,
+    "lone": 0,
+    "heights": {
+     "median": 7,
+     "p90": 7,
+     "max": 7
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 20,
+    "flagged": 100,
+    "rule": 45,
+    "ruleInside": 81.8
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "crownscar-base",
+   "at": [
+    28,
+    100
+   ],
+   "time": 65.2,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 36,
+   "runs": {
+    "meanRun": 2.71,
+    "share8": 29.7,
+    "groundMeanRun": 2.62,
+    "groundShare8": 22,
+    "groundPx": 45.4
+   },
+   "steps25": 23.9,
+   "isolated": 6.17,
+   "nearBlack": {
+    "luma40": 22,
+    "luma40r709": 22,
+    "planeDark": 21.9
+   },
+   "mood": {
+    "meanL": 0.473,
+    "green": 45.9,
+    "warm": 21.7,
+    "violet": 3
+   },
+   "pools": {
+    "lights": 37,
+    "lightsInFrame": 13,
+    "rays": 31,
+    "share34": 29,
+    "median": 5,
+    "flat2": 16.1,
+    "busy5": 54.8
+   },
+   "units": {
+    "objects": 2,
+    "interior": 73,
+    "sharedGround": 0,
+    "lone": 2.7,
+    "heights": {
+     "median": 15,
+     "p90": 15,
+     "max": 15
+    },
+    "contrastL": 0.071
+   },
+   "outline": {
+    "border": 49,
+    "flagged": 100,
+    "rule": 65.3,
+    "ruleInside": 100
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "day",
+   "moodShown": "day",
+   "spot": "reedmarch-west",
+   "at": [
+    45,
+    119
+   ],
+   "time": 65.23333333333333,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 36,
+   "runs": {
+    "meanRun": 2.91,
+    "share8": 32.6,
+    "groundMeanRun": 2.39,
+    "groundShare8": 11.4,
+    "groundPx": 37.6
+   },
+   "steps25": 22.4,
+   "isolated": 5.52,
+   "nearBlack": {
+    "luma40": 28.6,
+    "luma40r709": 28.6,
+    "planeDark": 28.6
+   },
+   "mood": {
+    "meanL": 0.408,
+    "green": 46.5,
+    "warm": 21.6,
+    "violet": 5.5
+   },
+   "pools": {
+    "lights": 15,
+    "lightsInFrame": 8,
+    "rays": 27,
+    "share34": 33.3,
+    "median": 3,
+    "flat2": 40.7,
+    "busy5": 25.9
+   },
+   "units": {
+    "objects": 4,
+    "interior": 149,
+    "sharedGround": 0,
+    "lone": 0.7,
+    "heights": {
+     "median": 16,
+     "p90": 17,
+     "max": 17
+    },
+    "contrastL": 0.076
+   },
+   "outline": {
+    "border": 128,
+    "flagged": 100,
+    "rule": 70.3,
+    "ruleInside": 100
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "hero",
+   "at": [
+    117.4,
+    102
+   ],
+   "time": 170.03333333333333,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 45,
+   "runs": {
+    "meanRun": 4.31,
+    "share8": 54.7,
+    "groundMeanRun": 4.49,
+    "groundShare8": 54.6,
+    "groundPx": 52.5
+   },
+   "steps25": 9.1,
+   "isolated": 3.34,
+   "nearBlack": {
+    "luma40": 61.9,
+    "luma40r709": 61.9,
+    "planeDark": 61.8
+   },
+   "mood": {
+    "meanL": 0.28,
+    "green": 9.5,
+    "warm": 9.4,
+    "violet": 33.6
+   },
+   "pools": {
+    "lights": 34,
+    "lightsInFrame": 18,
+    "rays": 86,
+    "share34": 36,
+    "median": 5,
+    "flat2": 9.3,
+    "busy5": 54.7
+   },
+   "units": {
+    "objects": 8,
+    "interior": 516,
+    "sharedGround": 5.4,
+    "lone": 1.9,
+    "heights": {
+     "median": 13,
+     "p90": 23,
+     "max": 23
+    },
+    "contrastL": 0.246
+   },
+   "outline": {
+    "border": 358,
+    "flagged": 100,
+    "rule": 73.7,
+    "ruleInside": 92.9
+   },
+   "water": {
+    "share": 18.7,
+    "tones": 14,
+    "flat8": 85.8,
+    "foam": 512,
+    "foamStraight": 3.1
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "crossing",
+   "at": [
+    64,
+    66
+   ],
+   "time": 170.06666666666666,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 45,
+   "runs": {
+    "meanRun": 3.96,
+    "share8": 48.4,
+    "groundMeanRun": 4.36,
+    "groundShare8": 51.9,
+    "groundPx": 71.4
+   },
+   "steps25": 9.2,
+   "isolated": 3.38,
+   "nearBlack": {
+    "luma40": 56.5,
+    "luma40r709": 56.5,
+    "planeDark": 56.5
+   },
+   "mood": {
+    "meanL": 0.304,
+    "green": 9.3,
+    "warm": 6.1,
+    "violet": 41.7
+   },
+   "pools": {
+    "lights": 43,
+    "lightsInFrame": 27,
+    "rays": 152,
+    "share34": 28.3,
+    "median": 5,
+    "flat2": 13.8,
+    "busy5": 57.9
+   },
+   "units": {
+    "objects": 8,
+    "interior": 275,
+    "sharedGround": 19.3,
+    "lone": 3.6,
+    "heights": {
+     "median": 12,
+     "p90": 21,
+     "max": 21
+    },
+    "contrastL": 0.104
+   },
+   "outline": {
+    "border": 255,
+    "flagged": 100,
+    "rule": 71.8,
+    "ruleInside": 95.4
+   },
+   "water": {
+    "share": 21.5,
+    "tones": 10,
+    "flat8": 86.8,
+    "foam": 493,
+    "foamStraight": 1
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "causeway-west",
+   "at": [
+    9,
+    60
+   ],
+   "time": 170.1,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 31,
+   "runs": {
+    "meanRun": 3.84,
+    "share8": 47.3,
+    "groundMeanRun": 3.54,
+    "groundShare8": 41.9,
+    "groundPx": 41.9
+   },
+   "steps25": 7.7,
+   "isolated": 3.43,
+   "nearBlack": {
+    "luma40": 73.1,
+    "luma40r709": 73.1,
+    "planeDark": 73.1
+   },
+   "mood": {
+    "meanL": 0.273,
+    "green": 10.2,
+    "warm": 7.9,
+    "violet": 26.9
+   },
+   "pools": {
+    "lights": 34,
+    "lightsInFrame": 15,
+    "rays": 83,
+    "share34": 44.6,
+    "median": 5,
+    "flat2": 3.6,
+    "busy5": 51.8
+   },
+   "units": {
+    "objects": 0,
+    "interior": 6,
+    "sharedGround": 0,
+    "lone": 0,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 7,
+    "flagged": 100,
+    "rule": 100,
+    "ruleInside": 100
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "causeway-south",
+   "at": [
+    10,
+    92
+   ],
+   "time": 170.13333333333333,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 34,
+   "runs": {
+    "meanRun": 3.3,
+    "share8": 39.5,
+    "groundMeanRun": 2.79,
+    "groundShare8": 25.8,
+    "groundPx": 39.5
+   },
+   "steps25": 10.6,
+   "isolated": 4.14,
+   "nearBlack": {
+    "luma40": 63.2,
+    "luma40r709": 63.2,
+    "planeDark": 63.2
+   },
+   "mood": {
+    "meanL": 0.3,
+    "green": 9.7,
+    "warm": 17,
+    "violet": 26.2
+   },
+   "pools": {
+    "lights": 46,
+    "lightsInFrame": 15,
+    "rays": 62,
+    "share34": 54.8,
+    "median": 4,
+    "flat2": 1.6,
+    "busy5": 43.5
+   },
+   "units": {
+    "objects": 0,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 0,
+    "flagged": null,
+    "rule": null,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "crownscar-mid",
+   "at": [
+    40,
+    88
+   ],
+   "time": 170.16666666666666,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 32,
+   "runs": {
+    "meanRun": 3.48,
+    "share8": 41.6,
+    "groundMeanRun": 3.64,
+    "groundShare8": 42.7,
+    "groundPx": 54.9
+   },
+   "steps25": 9.7,
+   "isolated": 3.64,
+   "nearBlack": {
+    "luma40": 66,
+    "luma40r709": 66,
+    "planeDark": 66
+   },
+   "mood": {
+    "meanL": 0.303,
+    "green": 10.4,
+    "warm": 17.6,
+    "violet": 26.1
+   },
+   "pools": {
+    "lights": 56,
+    "lightsInFrame": 30,
+    "rays": 151,
+    "share34": 43.7,
+    "median": 5,
+    "flat2": 2,
+    "busy5": 54.3
+   },
+   "units": {
+    "objects": 4,
+    "interior": 225,
+    "sharedGround": 6.7,
+    "lone": 0.4,
+    "heights": {
+     "median": 14,
+     "p90": 14,
+     "max": 14
+    },
+    "contrastL": 0.09
+   },
+   "outline": {
+    "border": 165,
+    "flagged": 100,
+    "rule": 77.6,
+    "ruleInside": 98.4
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "crownscar-base",
+   "at": [
+    28,
+    100
+   ],
+   "time": 170.2,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 37,
+   "runs": {
+    "meanRun": 3.12,
+    "share8": 34.9,
+    "groundMeanRun": 2.99,
+    "groundShare8": 27.4,
+    "groundPx": 45.5
+   },
+   "steps25": 11.4,
+   "isolated": 4.05,
+   "nearBlack": {
+    "luma40": 56.8,
+    "luma40r709": 56.8,
+    "planeDark": 56.8
+   },
+   "mood": {
+    "meanL": 0.342,
+    "green": 10.2,
+    "warm": 25.4,
+    "violet": 25.9
+   },
+   "pools": {
+    "lights": 67,
+    "lightsInFrame": 23,
+    "rays": 92,
+    "share34": 27.2,
+    "median": 5,
+    "flat2": 19.6,
+    "busy5": 53.3
+   },
+   "units": {
+    "objects": 0,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 0,
+    "flagged": null,
+    "rule": null,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "dusk",
+   "moodShown": "dusk",
+   "spot": "reedmarch-west",
+   "at": [
+    45,
+    119
+   ],
+   "time": 170.23333333333332,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 35,
+   "runs": {
+    "meanRun": 3.55,
+    "share8": 43.8,
+    "groundMeanRun": 3.26,
+    "groundShare8": 35.3,
+    "groundPx": 37.5
+   },
+   "steps25": 10.3,
+   "isolated": 3.76,
+   "nearBlack": {
+    "luma40": 64.5,
+    "luma40r709": 64.5,
+    "planeDark": 64.5
+   },
+   "mood": {
+    "meanL": 0.295,
+    "green": 8.7,
+    "warm": 19.8,
+    "violet": 28.9
+   },
+   "pools": {
+    "lights": 35,
+    "lightsInFrame": 25,
+    "rays": 116,
+    "share34": 51.7,
+    "median": 4,
+    "flat2": 13.8,
+    "busy5": 34.5
+   },
+   "units": {
+    "objects": 4,
+    "interior": 185,
+    "sharedGround": 11.9,
+    "lone": 0.5,
+    "heights": {
+     "median": 16,
+     "p90": 16,
+     "max": 16
+    },
+    "contrastL": 0.133
+   },
+   "outline": {
+    "border": 164,
+    "flagged": 100,
+    "rule": 68.9,
+    "ruleInside": 100
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "hero",
+   "at": [
+    117.1,
+    96.6
+   ],
+   "time": 245.03333333333333,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 40,
+   "runs": {
+    "meanRun": 4.35,
+    "share8": 54.8,
+    "groundMeanRun": 3.68,
+    "groundShare8": 43.2,
+    "groundPx": 53.6
+   },
+   "steps25": 9.5,
+   "isolated": 3.18,
+   "nearBlack": {
+    "luma40": 76.3,
+    "luma40r709": 76.3,
+    "planeDark": 75.8
+   },
+   "mood": {
+    "meanL": 0.259,
+    "green": 7.9,
+    "warm": 8.7,
+    "violet": 4
+   },
+   "pools": {
+    "lights": 37,
+    "lightsInFrame": 15,
+    "rays": 84,
+    "share34": 31,
+    "median": 5,
+    "flat2": 9.5,
+    "busy5": 59.5
+   },
+   "units": {
+    "objects": 2,
+    "interior": 140,
+    "sharedGround": 12.1,
+    "lone": 4.3,
+    "heights": {
+     "median": 21,
+     "p90": 21,
+     "max": 21
+    },
+    "contrastL": 0.059
+   },
+   "outline": {
+    "border": 109,
+    "flagged": 100,
+    "rule": 73.4,
+    "ruleInside": 92.9
+   },
+   "water": {
+    "share": 14.4,
+    "tones": 4,
+    "flat8": 63,
+    "foam": 372,
+    "foamStraight": 4.3
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "crossing",
+   "at": [
+    64,
+    66
+   ],
+   "time": 245.06666666666666,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 43,
+   "runs": {
+    "meanRun": 3.83,
+    "share8": 47.1,
+    "groundMeanRun": 4.02,
+    "groundShare8": 47.7,
+    "groundPx": 70.8
+   },
+   "steps25": 11.7,
+   "isolated": 3.76,
+   "nearBlack": {
+    "luma40": 70.4,
+    "luma40r709": 70.4,
+    "planeDark": 70.4
+   },
+   "mood": {
+    "meanL": 0.283,
+    "green": 13.7,
+    "warm": 7.6,
+    "violet": 3.4
+   },
+   "pools": {
+    "lights": 51,
+    "lightsInFrame": 35,
+    "rays": 189,
+    "share34": 40.7,
+    "median": 4,
+    "flat2": 12.2,
+    "busy5": 47.1
+   },
+   "units": {
+    "objects": 13,
+    "interior": 652,
+    "sharedGround": 16.4,
+    "lone": 1.1,
+    "heights": {
+     "median": 13,
+     "p90": 14,
+     "max": 15
+    },
+    "contrastL": 0.152
+   },
+   "outline": {
+    "border": 444,
+    "flagged": 100,
+    "rule": 72.1,
+    "ruleInside": 94.4
+   },
+   "water": {
+    "share": 21.6,
+    "tones": 6,
+    "flat8": 66.6,
+    "foam": 506,
+    "foamStraight": 1
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "causeway-west",
+   "at": [
+    9,
+    60
+   ],
+   "time": 245.1,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 32,
+   "runs": {
+    "meanRun": 4.16,
+    "share8": 50.2,
+    "groundMeanRun": 3.62,
+    "groundShare8": 38.3,
+    "groundPx": 41.3
+   },
+   "steps25": 7.2,
+   "isolated": 2.73,
+   "nearBlack": {
+    "luma40": 72,
+    "luma40r709": 72,
+    "planeDark": 72
+   },
+   "mood": {
+    "meanL": 0.279,
+    "green": 9.6,
+    "warm": 12.6,
+    "violet": 4.9
+   },
+   "pools": {
+    "lights": 41,
+    "lightsInFrame": 20,
+    "rays": 96,
+    "share34": 55.2,
+    "median": 4,
+    "flat2": 17.7,
+    "busy5": 27.1
+   },
+   "units": {
+    "objects": 6,
+    "interior": 465,
+    "sharedGround": 7.7,
+    "lone": 1.7,
+    "heights": {
+     "median": 14,
+     "p90": 20,
+     "max": 20
+    },
+    "contrastL": 0.144
+   },
+   "outline": {
+    "border": 240,
+    "flagged": 100,
+    "rule": 82.1,
+    "ruleInside": 96.5
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "causeway-south",
+   "at": [
+    10,
+    92
+   ],
+   "time": 245.13333333333333,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 31,
+   "runs": {
+    "meanRun": 3.85,
+    "share8": 48.2,
+    "groundMeanRun": 3,
+    "groundShare8": 27.2,
+    "groundPx": 39.5
+   },
+   "steps25": 8.9,
+   "isolated": 2.72,
+   "nearBlack": {
+    "luma40": 64.6,
+    "luma40r709": 64.6,
+    "planeDark": 64.6
+   },
+   "mood": {
+    "meanL": 0.291,
+    "green": 9,
+    "warm": 19.6,
+    "violet": 3.4
+   },
+   "pools": {
+    "lights": 47,
+    "lightsInFrame": 18,
+    "rays": 59,
+    "share34": 52.5,
+    "median": 4,
+    "flat2": 13.6,
+    "busy5": 33.9
+   },
+   "units": {
+    "objects": 0,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 0,
+    "flagged": null,
+    "rule": null,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "crownscar-mid",
+   "at": [
+    40,
+    88
+   ],
+   "time": 245.16666666666666,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 29,
+   "runs": {
+    "meanRun": 3.83,
+    "share8": 45.6,
+    "groundMeanRun": 3.6,
+    "groundShare8": 38.6,
+    "groundPx": 55.2
+   },
+   "steps25": 9.4,
+   "isolated": 3.17,
+   "nearBlack": {
+    "luma40": 64.4,
+    "luma40r709": 64.4,
+    "planeDark": 64.4
+   },
+   "mood": {
+    "meanL": 0.293,
+    "green": 15.9,
+    "warm": 17.9,
+    "violet": 3.8
+   },
+   "pools": {
+    "lights": 57,
+    "lightsInFrame": 25,
+    "rays": 126,
+    "share34": 45.2,
+    "median": 4,
+    "flat2": 6.3,
+    "busy5": 48.4
+   },
+   "units": {
+    "objects": 1,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": 13,
+     "p90": 13,
+     "max": 13
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 8,
+    "flagged": 100,
+    "rule": 12.5,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "crownscar-base",
+   "at": [
+    28,
+    100
+   ],
+   "time": 245.2,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 32,
+   "runs": {
+    "meanRun": 3.39,
+    "share8": 42.2,
+    "groundMeanRun": 2.73,
+    "groundShare8": 22.6,
+    "groundPx": 45.5
+   },
+   "steps25": 12.2,
+   "isolated": 3.88,
+   "nearBlack": {
+    "luma40": 55.1,
+    "luma40r709": 55.1,
+    "planeDark": 55.1
+   },
+   "mood": {
+    "meanL": 0.332,
+    "green": 13.2,
+    "warm": 25.3,
+    "violet": 2.4
+   },
+   "pools": {
+    "lights": 69,
+    "lightsInFrame": 27,
+    "rays": 102,
+    "share34": 42.2,
+    "median": 5,
+    "flat2": 7.8,
+    "busy5": 50
+   },
+   "units": {
+    "objects": 0,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 0,
+    "flagged": null,
+    "rule": null,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  },
+  {
+   "moodName": "night",
+   "moodShown": "night",
+   "spot": "reedmarch-west",
+   "at": [
+    45,
+    119
+   ],
+   "time": 245.23333333333332,
+   "size": [
+    429,
+    242
+   ],
+   "colors": 31,
+   "runs": {
+    "meanRun": 3.97,
+    "share8": 49.6,
+    "groundMeanRun": 3.02,
+    "groundShare8": 29,
+    "groundPx": 37.9
+   },
+   "steps25": 9.8,
+   "isolated": 3.28,
+   "nearBlack": {
+    "luma40": 68.3,
+    "luma40r709": 68.3,
+    "planeDark": 68.3
+   },
+   "mood": {
+    "meanL": 0.284,
+    "green": 13.1,
+    "warm": 17.6,
+    "violet": 8.7
+   },
+   "pools": {
+    "lights": 35,
+    "lightsInFrame": 21,
+    "rays": 88,
+    "share34": 33,
+    "median": 5,
+    "flat2": 5.7,
+    "busy5": 61.4
+   },
+   "units": {
+    "objects": 0,
+    "interior": 0,
+    "sharedGround": null,
+    "lone": null,
+    "heights": {
+     "median": null,
+     "p90": null,
+     "max": null
+    },
+    "contrastL": null
+   },
+   "outline": {
+    "border": 0,
+    "flagged": null,
+    "rule": null,
+    "ruleInside": null
+   },
+   "water": {
+    "share": 0,
+    "tones": null,
+    "flat8": null,
+    "foam": 0,
+    "foamStraight": null
+   }
+  }
+ ],
+ "errors": [],
+ "byMood": {
+  "day": {
+   "colors": 37.143,
+   "runs.meanRun": 3.063,
+   "runs.share8": 35.5,
+   "runs.groundMeanRun": 2.936,
+   "runs.groundShare8": 27.343,
+   "steps25": 21.029,
+   "isolated": 5.216,
+   "nearBlack.luma40": 29.4,
+   "nearBlack.luma40r709": 29.4,
+   "nearBlack.planeDark": 29.371,
+   "mood.meanL": 0.426,
+   "mood.green": 46.371,
+   "mood.warm": 14.714,
+   "mood.violet": 3.414,
+   "pools.share34": 33.3,
+   "pools.median": 5.286,
+   "units.sharedGround": 2.533,
+   "units.lone": 1.567,
+   "units.contrastL": 0.068,
+   "outline.flagged": 100,
+   "outline.rule": 62.6,
+   "outline.ruleInside": 96.433,
+   "water.share": 6,
+   "water.tones": 11,
+   "water.flat8": 64.55,
+   "water.foamStraight": 2.55
+  },
+  "dusk": {
+   "colors": 37,
+   "runs.meanRun": 3.651,
+   "runs.share8": 44.314,
+   "runs.groundMeanRun": 3.581,
+   "runs.groundShare8": 39.943,
+   "steps25": 9.714,
+   "isolated": 3.677,
+   "nearBlack.luma40": 63.143,
+   "nearBlack.luma40r709": 63.143,
+   "nearBlack.planeDark": 63.129,
+   "mood.meanL": 0.3,
+   "mood.green": 9.714,
+   "mood.warm": 14.743,
+   "mood.violet": 29.9,
+   "pools.share34": 40.9,
+   "pools.median": 4.714,
+   "units.sharedGround": 8.66,
+   "units.lone": 1.28,
+   "units.contrastL": 0.143,
+   "outline.flagged": 100,
+   "outline.rule": 78.4,
+   "outline.ruleInside": 97.34,
+   "water.share": 5.743,
+   "water.tones": 12,
+   "water.flat8": 86.3,
+   "water.foamStraight": 2.05
+  },
+  "night": {
+   "colors": 34,
+   "runs.meanRun": 3.911,
+   "runs.share8": 48.243,
+   "runs.groundMeanRun": 3.381,
+   "runs.groundShare8": 35.229,
+   "steps25": 9.814,
+   "isolated": 3.246,
+   "nearBlack.luma40": 67.3,
+   "nearBlack.luma40r709": 67.3,
+   "nearBlack.planeDark": 67.229,
+   "mood.meanL": 0.289,
+   "mood.green": 11.771,
+   "mood.warm": 15.614,
+   "mood.violet": 4.371,
+   "pools.share34": 42.829,
+   "pools.median": 4.429,
+   "units.sharedGround": 12.067,
+   "units.lone": 2.367,
+   "units.contrastL": 0.118,
+   "outline.flagged": 100,
+   "outline.rule": 60.025,
+   "outline.ruleInside": 94.6,
+   "water.share": 5.143,
+   "water.tones": 5,
+   "water.flat8": 64.8,
+   "water.foamStraight": 2.65
+  }
+ },
+ "seconds": 11.9
+}

@@ -1,0 +1,6 @@
+ok   all 47 game modules load in the page with their exports
+ok   the map file is served and parses as a valid level
+ok   the title still renders after the imports, no console errors
+     screen title
+
+3 passed, 0 failed

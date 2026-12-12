@@ -1,0 +1,17 @@
+=== fight @60 fps, 6 s: sim hits 0; anim hit within 1 tick 0; worst 0 ticks; lag histogram (anim tick - sim tick) {}; anim hits 0
+  #  0 brannoc      poseHz 12 idle,run         skate 0.01 px (footL run t=5.17) | chest rot changes 4.0/s, move-only 24.4/s (max 0.86 px) | spring max 0.0 deg  | yaw flips 0
+  #  1 sela         poseHz 12 idle,run         skate 0.00 px (footR run t=2.77) | chest rot changes 2.8/s, move-only 23.2/s (max 1.04 px) | spring max 13.9 deg hat@run | yaw flips 2
+  #  2 oriel        poseHz 12 idle,run         skate 0.31 px (footL run t=1.43) | chest rot changes 2.8/s, move-only 32.4/s (max 0.93 px) | spring max 16.2 deg apron@run | yaw flips 1
+  #  3 mirrow       poseHz 12 idle,run         skate 0.09 px (footL run t=3.77) | chest rot changes 0.0/s, move-only 18.8/s (max 2.89 px) | spring max 19.9 deg antennaL@run | yaw flips 1
+  #  4 gorrum       poseHz 10 idle,run         skate 0.07 px (footR run t=2.70) | chest rot changes 10.0/s, move-only 5.4/s (max 1.59 px) | spring max 17.4 deg mossCap@run | yaw flips 2
+  #  5 wren         poseHz 10 idle,run         skate 0.00 px () | chest rot changes 0.0/s, move-only 9.6/s (max 0.31 px) | spring max 12.6 deg halo@run | yaw flips 2
+  #  6 brannoc      poseHz 12 idle,run         skate 7.42 px (footL run t=5.27) | chest rot changes 4.0/s, move-only 25.2/s (max 0.95 px) | spring max 0.0 deg  | yaw flips 1
+  #  7 sela         poseHz 12 idle,run         skate 0.31 px (footL run t=5.10) | chest rot changes 2.8/s, move-only 24.6/s (max 1.59 px) | spring max 16.0 deg hat@run | yaw flips 2
+  #  8 oriel        poseHz 12 idle,run         skate 0.07 px (footL run t=3.35) | chest rot changes 2.8/s, move-only 29.0/s (max 0.49 px) | spring max 10.4 deg apron@run | yaw flips 1
+  #  9 mirrow       poseHz 12 idle,run         skate 0.01 px (footR run t=4.85) | chest rot changes 0.0/s, move-only 18.8/s (max 2.89 px) | spring max 20.0 deg antennaL@run | yaw flips 2
+  # 10 gorrum       poseHz 10 idle,run         skate 0.04 px (footL run t=4.62) | chest rot changes 10.0/s, move-only 5.2/s (max 3.99 px) | spring max 18.0 deg mossCap@run | yaw flips 1
+  # 11 wren         poseHz 10 idle,run         skate 0.00 px () | chest rot changes 0.0/s, move-only 9.6/s (max 0.31 px) | spring max 15.5 deg halo@run | yaw flips 2
+  # 12 brannoc      poseHz 12 idle,run         skate 0.87 px (footL run t=4.42) | chest rot changes 4.0/s, move-only 25.6/s (max 2.82 px) | spring max 0.0 deg  | yaw flips 2
+  # 13 sela         poseHz 12 idle,run         skate 0.43 px (footL run t=4.17) | chest rot changes 2.8/s, move-only 24.8/s (max 1.11 px) | spring max 18.8 deg hat@run | yaw flips 2
+  # 14 oriel        poseHz 12 idle,run         skate 0.30 px (footR run t=3.75) | chest rot changes 2.8/s, move-only 27.4/s (max 0.94 px) | spring max 20.0 deg apron@run | yaw flips 2
+  # 15 mirrow       poseHz 12 idle,run         skate 0.00 px (footR run t=1.18) | chest rot changes 0.0/s, move-only 18.8/s (max 2.89 px) | spring max 16.1 deg antennaL@run | yaw flips 2

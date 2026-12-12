@@ -1,0 +1,110 @@
+     kilnreach       night at 17,110: 341 props, 15 lights, 24 colors with the place map
+     mossvault       night at 111,18: 406 props, 24 lights, 37 colors with the place map
+     old-causeway    day   at 14,42: 400 props, 3 lights, 33 colors with the place map
+     crownscar       dusk  at 50,78: 442 props, 29 lights, 31 colors with the place map
+     reedmarch       night at 82,116: 390 props, 18 lights, 30 colors with the place map
+     silverrun       night at 22,24: 466 props, 30 lights, 33 colors with the place map
+     crownfall       dusk  at 64,66: 376 props, 25 lights, 39 colors with the place map
+     ashfern-wood    day   at 30,60: 482 props, 2 lights, 30 colors with the place map
+     kilnmoor-ruins  day   at 66,98: 513 props, 3 lights, 34 colors with the place map
+     glowcap-hollow  night at 62,30: 441 props, 10 lights, 24 colors with the place map
+     shardfen        night at 98,68: 457 props, 8 lights, 22 colors with the place map
+     cinder-hollow   night at 36,38: 422 props, 10 lights, 32 colors with the place map
+     wellstone-ford  dawn  at 92,93: 450 props, 2 lights, 37 colors with the place map
+ok   a screenshot of each of the 13 places at its signature mood, saved for the critic
+     mood-dawn: 382 props, 2 lights, 43 colors
+     mood-day: 382 props, 2 lights, 42 colors
+     mood-dusk: 382 props, 26 lights, 41 colors
+     mood-night: 382 props, 26 lights, 33 colors
+ok   the four mood framings of A-01 (Crownfall crossing at dawn, day, dusk, night), saved for the critic
+     place-kilnreach-night        24 colors
+     place-mossvault-night        37 colors
+     place-old-causeway-day       33 colors
+     place-crownscar-dusk         31 colors
+     place-reedmarch-night        30 colors
+     place-silverrun-night        33 colors
+     place-crownfall-dusk         39 colors
+     place-ashfern-wood-day       30 colors
+     place-kilnmoor-ruins-day     34 colors
+     place-glowcap-hollow-night   24 colors
+     place-shardfen-night         22 colors
+     place-cinder-hollow-night    32 colors
+     place-wellstone-ford-dawn    37 colors
+     mood-dawn-A-01               43 colors
+     mood-day-A-01                42 colors
+     mood-dusk-A-01               41 colors
+     mood-night-A-01              33 colors
+ok   at most 48 colors in the real frame (places in view mixed), every place and every A-01 mood, all in the shared palette
+     place-kilnreach-night        mean run 12.74 px, 83.4% in runs of 8+
+     place-mossvault-night        mean run 3.00 px, 22.9% in runs of 8+
+     place-old-causeway-day       mean run 2.62 px, 10.3% in runs of 8+
+     place-crownscar-dusk         mean run 3.85 px, 40.2% in runs of 8+
+     place-reedmarch-night        mean run 5.92 px, 67.1% in runs of 8+
+     place-silverrun-night        mean run 5.08 px, 60.1% in runs of 8+
+     place-crownfall-dusk         mean run 2.96 px, 21.3% in runs of 8+
+     place-ashfern-wood-day       mean run 2.30 px, 9.9% in runs of 8+
+     place-kilnmoor-ruins-day     mean run 2.39 px, 8.1% in runs of 8+
+     place-glowcap-hollow-night   mean run 3.69 px, 31.9% in runs of 8+
+     place-shardfen-night         mean run 6.66 px, 68.9% in runs of 8+
+     place-cinder-hollow-night    mean run 5.84 px, 64.3% in runs of 8+
+     place-wellstone-ford-dawn    mean run 2.88 px, 21.6% in runs of 8+
+     mood-dawn-A-01               mean run 3.59 px, 37.2% in runs of 8+
+     mood-day-A-01                mean run 2.84 px, 19.2% in runs of 8+
+     mood-dusk-A-01               mean run 2.99 px, 22.2% in runs of 8+
+     mood-night-A-01              mean run 5.80 px, 64.3% in runs of 8+
+ok   ground grain: A-01 framing at dusk and day, mean ground run at most 3 px, at most 30% in runs of 8 or more
+     mood-day-A-01                foam 644 px, 3.9% in straight runs
+     mood-dusk-A-01               foam 644 px, 3.9% in straight runs
+     place-silverrun-night        foam 552 px, 8.0% in straight runs
+     depth bands in the A-01 river: 0, 1, 2, 3
+ok   river: under 10% of foam pixels in straight runs of 5 px or more (A-01 day, Silverrun), at least 3 depth bands
+     16 lamp lights, 38 pines; ring 5119 px, L 0.412 against ground 0.307, 152 cream px
+ok   A-01 layout: at least 12 lamp lights and 30 pines in frame; at dusk the ring is 0.1 lighter than the ground with 30 cream crack px
+     place-kilnreach-night        fit 99.2% to locked/places/base-kilnreach-night.webp
+     place-mossvault-night        fit 90.5% to locked/places/base-mossvault-night.webp
+     place-old-causeway-day       fit 77.7% to locked/places/lane-causeway-day.webp
+     place-crownscar-dusk         fit 93.3% to locked/places/lane-crownscar-dusk.webp
+     place-reedmarch-night        fit 94.2% to locked/places/lane-reedmarch-night.webp
+     place-silverrun-night        fit 99.7% to locked/places/river-silverrun-moonlit.webp
+     place-crownfall-dusk         fit 87.4% to locked/places/mood-3-dusk.webp
+     place-ashfern-wood-day       fit 79.3% to locked/places/jungle-ashfern-day.webp
+     place-kilnmoor-ruins-day     fit 69.3% to locked/places/jungle-kilnmoor-day.webp
+     place-glowcap-hollow-night   fit 94.3% to locked/places/jungle-glowcap-night.webp
+     place-shardfen-night         fit 98.6% to locked/places/jungle-shardfen-night.webp
+     place-cinder-hollow-night    fit 98.8% to locked/places/lair-cinder-hollow.webp
+     place-wellstone-ford-dawn    fit 40.0% to places/river-wellstone-ford-dawn.webp
+     mood-dawn-A-01               fit 84.9% to locked/places/mood-1-dawn.webp
+     mood-day-A-01                fit 82.3% to locked/places/mood-2-day.webp
+     mood-dusk-A-01               fit 87.3% to locked/places/mood-3-dusk.webp
+     mood-night-A-01              fit 92.2% to locked/places/mood-4-night.webp
+FAIL palette fit to the locked image at least 90% per locked place (critic method; Wellstone Ford is unlocked, printed only)
+     Expected values to be strictly deep-equal:
+     + actual - expected
+     
+     + [
+     +   'place-old-causeway-day 77.7%',
+     +   'place-crownfall-dusk 87.4%',
+     +   'place-ashfern-wood-day 79.3%',
+     +   'place-kilnmoor-ruins-day 69.3%',
+     +   'mood-dawn-A-01 84.9%',
+     +   'mood-day-A-01 82.3%',
+     +   'mood-dusk-A-01 87.3%'
+     + ]
+     - []
+     
+     kilnreach       44 rays, median 4
+     mossvault       87 rays, median 4
+     crownscar       no rays
+     reedmarch       no rays
+     silverrun       6 rays, median 3
+     crownfall       no rays
+     glowcap-hollow  27 rays, median 3
+     shardfen        40 rays, median 3
+     cinder-hollow   43 rays, median 3
+     all: rays 247, 3 or 4 shades 51%, median 3, shades per ray {"1":20,"2":46,"3":76,"4":50,"5":34,"6":11,"7":8,"8":2}
+ok   light pools are stepped: lamp rays show 3 or 4 shades (dusk and night places)
+     100 spots: worst 82 draws at 68,56; most triangles 535878
+ok   fly-over: under 150 draws at every camera spot (grid every 12 tiles, dusk)
+ok   no page errors
+
+9 passed, 1 failed (shots in games/hollow-crown/log/shots/g1)

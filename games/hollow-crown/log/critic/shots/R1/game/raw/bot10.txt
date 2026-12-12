@@ -1,0 +1,22 @@
+10 matches, normal, 5v5, seeds 1..10, 3 at once
+  seed 1 [normal] winner 1 (crownstone) at 13:05; kills 14-14; structures lost 10-1; first tower 6:16; boss fought yes (0 kills); tick 0.48 ms, think 0.058 ms; worst stuck event 23.0 s cairnback@92.0,51.0; standing still: hero 4 s mirrow@12.0,73.7 4:10, creep 13 s barkling@110.5,113.0 2:03, neutral 23 s cairnback@91.9,51.0 5:39
+  seed 2 [normal] winner 1 (time) at 20:00; kills 20-24; structures lost 7-5; first tower 7:45; boss fought yes (0 kills); tick 0.49 ms, think 0.053 ms; worst stuck event 34.0 s lampmoth@62.5,92.6; standing still: hero 6 s oriel@47.6,82.0 13:05, creep 19 s barkling@83.5,114.5 5:21, neutral 34 s lampmoth@62.5,92.6 10:06
+  seed 3 [normal] winner 0 (time) at 20:00; kills 15-22; structures lost 5-8; first tower 7:52; boss fought yes (0 kills); tick 0.49 ms, think 0.053 ms; worst stuck event 30.0 s cairnback@95.5,53.0; standing still: hero 7 s mirrow@89.1,36.5 15:27, creep 20 s kilnguard@17.5,15.0 5:27, neutral 30 s cairnback@95.5,53.0 16:14
+  seed 4 [normal] winner 0 (time) at 20:00; kills 25-30; structures lost 5-6; first tower 6:09; boss fought yes (0 kills); tick 0.49 ms, think 0.051 ms; worst stuck event 22.0 s kilnguard@17.5,15.0; standing still: hero 7 s sela@47.7,82.0 12:51, creep 22 s kilnguard@17.5,15.0 6:20, neutral 14 s thornback@45.5,17.5 1:26
+  seed 6 [normal] winner 1 (time) at 20:00; kills 26-26; structures lost 8-4; first tower 8:03; boss fought yes (0 kills); tick 0.46 ms, think 0.051 ms; worst stuck event 31.0 s kilnguard@17.6,15.5; standing still: hero 8 s mirrow@118.0,28.6 14:00, creep 30 s kilnguard@18.0,15.5 1:55, neutral 28 s cairnback@35.5,69.0 5:53
+  seed 5 [normal] winner 1 (crownstone) at 18:40; kills 15-34; structures lost 10-6; first tower 8:10; boss fought yes (0 kills); tick 0.51 ms, think 0.053 ms; worst stuck event 69.0 s thornback@30.5,52.5; standing still: hero 42 s brannoc@32.5,115.9 11:39, creep 26 s kilnguard@17.5,15.0 1:48, neutral 70 s thornback@30.5,52.5 9:40
+  seed 7 [normal] winner 1 (crownstone) at 15:27; kills 15-21; structures lost 10-1; first tower 7:20; boss fought yes (0 kills); tick 0.54 ms, think 0.067 ms; worst stuck event 58.0 s pebbling@36.0,68.5; standing still: hero 4 s brannoc@73.9,12.0 9:19, creep 16 s kilnguard@44.5,13.5 8:06, neutral 59 s cairnback@34.5,67.0 9:31
+  seed 9 [normal] winner 0 (crownstone) at 15:17; kills 21-13; structures lost 2-11; first tower 7:09; boss fought yes (0 kills); tick 0.75 ms, think 0.087 ms; worst stuck event 21.0 s cairnback@36.0,77.0; standing still: hero 5 s mirrow@46.9,81.7 9:17, creep 17 s kilnguard@17.5,15.0 5:02, neutral 21 s cairnback@36.0,77.0 5:12
+  seed 8 [normal] winner 0 (time) at 20:00; kills 21-20; structures lost 3-7; first tower 8:17; boss fought yes (0 kills); tick 0.66 ms, think 0.070 ms; worst stuck event 12.0 s cairnback@90.6,49.5; standing still: hero 6 s oriel@46.3,81.0 7:21, creep 9 s barkling@89.5,43.4 6:19, neutral 10 s cairnback@90.6,49.5 6:16
+  seed 10 [normal] winner 0 (crownstone) at 16:59; kills 21-22; structures lost 3-10; first tower 7:31; boss fought yes (0 kills); tick 0.63 ms, think 0.081 ms; worst stuck event 34.0 s kilnguard@43.0,80.0; standing still: hero 6 s wren@78.7,46.5 6:36, creep 34 s kilnguard@43.0,80.0 6:46, neutral 31 s cairnback@38.0,77.0 6:45
+FAIL matches end between 11:00 and 16:00: 3 of 10 (need 8); lengths 13:05 20:00* 20:00* 20:00* 18:40 20:00* 15:27 20:00* 15:17 16:59
+FAIL no unit stuck over 5 s: stuck event worst 69.0 s thornback@30.5,52.5 (seed 5), hero 2.0 s; standing still while moving: hero 42 s brannoc@32.5,115.9 11:39 (seed 5); creep 34 s kilnguard@43.0,80.0 6:46 (seed 10); neutral 70 s thornback@30.5,52.5 9:40 (seed 5)
+PASS every hero casts every ability at least once a match on average: brannoc Q 21.2 W 9.4 E 2.5 R 3.8; gorrum Q 11.5 W 16.2 E 13.5 R 2.8; mirrow Q 9.6 W 31.7 E 15.1 R 4.1; oriel Q 16.8 W 14.3 E 11.1 R 3.4; sela Q 21.6 W 12.7 E 13.2 R 3.7; wren Q 41.7 W 17.0 E 7.3 R 4.5
+PASS bots buy in BIBLE order: no item out of order; 3.2 of 5 build items done on average
+PASS Cindermaw is fought in at least half of the matches: 10 of 10 (0 kills)
+PASS bot think time under 1 ms a tick on average: 0.062 ms a tick (sim and rules 0.49 ms)
+info: wins 5-5; mean length 17:57; mean kills 41.9; first tower 7:27; mean hero level 7.5; last hits a hero 19.6
+
+real	1m4.642s
+user	2m34.699s
+sys	0m1.804s

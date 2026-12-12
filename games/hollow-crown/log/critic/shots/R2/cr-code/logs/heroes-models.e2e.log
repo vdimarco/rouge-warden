@@ -1,0 +1,109 @@
+ok   six hero recipes in RECIPES (brannoc, sela, oriel, mirrow, gorrum, wren)
+ok   brannoc: rig heroes-1#brannoc found
+ok   brannoc: validateRecipe ok
+ok   brannoc: every joint has parts or is a pure pivot (pivots: root spine neck)
+ok   brannoc: personal light #ff8a2a radius 3.5 x1, stepped (#ff8a2a r3.5 4 steps on kilnMouth)
+ok   brannoc: scale.js display height 1.4 = recipe 1.4
+ok   brannoc: kind hero
+ok   sela: rig heroes-1#sela found
+ok   sela: validateRecipe ok
+ok   sela: every joint has parts or is a pure pivot (pivots: root)
+ok   sela: personal light #ffd36b radius 3 x1, stepped (#ffd36b r3 3 steps on candle)
+ok   sela: scale.js display height 1.53 = recipe 1.53
+ok   sela: kind hero
+ok   oriel: rig heroes-1#oriel found
+ok   oriel: validateRecipe ok
+ok   oriel: every joint has parts or is a pure pivot (pivots: root)
+ok   oriel: personal light #fff4d6 radius 3 x1, stepped (#fff4d6 r3 3 steps on bead)
+ok   oriel: scale.js display height 1.85 = recipe 1.85
+ok   oriel: kind hero
+ok   mirrow: rig heroes-2#mirrow found
+ok   mirrow: validateRecipe ok
+ok   mirrow: every joint has parts or is a pure pivot (pivots: root neck)
+ok   mirrow: personal light #4fe0d0 radius 2 x1, stepped (#4fe0d0 r2 3 steps on eyeSpots)
+ok   mirrow: scale.js display height 1.69 = recipe 1.69
+ok   mirrow: kind hero
+ok   gorrum: rig heroes-2#gorrum found
+ok   gorrum: validateRecipe ok
+ok   gorrum: every joint has parts or is a pure pivot (pivots: root)
+ok   gorrum: personal light #5ff2e0 radius 3 x1, stepped (#5ff2e0 r3 3 steps on core)
+ok   gorrum: scale.js display height 1.2 = recipe 1.2
+ok   gorrum: kind hero
+ok   wren: rig heroes-2#wren found
+ok   wren: validateRecipe ok
+ok   wren: every joint has parts or is a pure pivot (pivots: root thighL thighR shinL shinR footL footR)
+ok   wren: personal light #6fe6ff radius 1.5 x3, stepped (#6fe6ff r1.5 3 steps on shard1, #6fe6ff r1.5 3 steps on shard2, #6fe6ff r1.5 3 steps on shard3)
+ok   wren: scale.js display height 1.52 = recipe 1.52
+ok   wren: kind hero
+ok   brannoc: 13 clips, 216 pose steps, largest joint gap 0.00 px (limit 1)
+ok   sela: 15 clips, 204 pose steps, largest joint gap 0.72 px (limit 1)
+ok   oriel: 13 clips, 219 pose steps, largest joint gap 0.30 px (limit 1)
+ok   mirrow: 14 clips, 186 pose steps, largest joint gap 0.65 px (limit 1)
+ok   gorrum: 14 clips, 194 pose steps, largest joint gap 0.64 px (limit 1)
+ok   wren: 15 clips, 181 pose steps, largest joint gap 0.40 px (limit 1)
+ok   brannoc: game height over 16 facings and every step of idle, run, attackA, attackB: median 21.3, 90% 24.9 px (target median 20 to 24, 90% <= 25), lowest 17.2, tallest 28.9
+     tallest frame per clip (px): idle 25.0 | run 26.1 | attackA 28.9 | attackB 27.6 | castQ 28.6 | castW 28.9 | attackHeat 28.8 | castR 28.6 | stunned 27.9 | death 28.6 | victory 24.7 | recall 27.0
+     brannoc: handL on the weapon: largest gap 8.45 px at stunned@0.67, over 1 px on 16/171 steps [off hand: reported, held by the pose table]
+ok   brannoc: handR on the weapon: largest gap 0.17 px at attackB@0.50, over 1 px on 0/171 steps
+ok   sela: game height over 16 facings and every step of idle, run, attackA, attackB: median 22.0, 90% 22.9 px (target median 20 to 24, 90% <= 25), lowest 17.2, tallest 24.9
+     tallest frame per clip (px): idle 24.8 | run 24.9 | attackA 24.1 | attackB 24.0 | castQ 24.4 | castW 27.3 | castE 26.1 | castR_in 24.1 | castR_loop 24.3 | castR_out 24.1 | stunned 28.3 | death 33.2 | victory 27.9 | recall 25.9
+ok   sela: handR on the weapon: largest gap 0.00 px at -, over 1 px on 0/160 steps
+     sela: handL on the weapon: largest gap 6.62 px at castW@0.33, over 1 px on 67/160 steps [off hand: reported, held by the pose table]
+ok   oriel: game height over 16 facings and every step of idle, run, attackA, attackB: median 22.3, 90% 24.5 px (target median 20 to 24, 90% <= 25), lowest 13.6, tallest 29.1
+     tallest frame per clip (px): idle 25.1 | run 27.1 | attackA 28.1 | attackB 29.1 | castQ 26.6 | castW 29.1 | castE 28.8 | castR 26.4 | stunned 25.1 | death 35.5 | victory 27.9 | recall 24.0
+ok   oriel: handR on the weapon: largest gap 0.00 px at -, over 1 px on 0/174 steps
+     oriel: handL on the weapon: largest gap 7.80 px at attackB@0.08, over 1 px on 79/174 steps [off hand: reported, held by the pose table]
+ok   mirrow: game height over 16 facings and every step of idle, run, attackA, attackB: median 21.6, 90% 25.0 px (target median 20 to 24, 90% <= 25), lowest 15.2, tallest 29.6
+     tallest frame per clip (px): idle 25.0 | run 29.6 | attackA 28.8 | attackB 26.3 | castQ 28.8 | castW 26.0 | castE 29.0 | castE_land 27.6 | castR 29.8 | stunned 26.7 | death 27.3 | victory 28.9 | recall 22.8
+ok   gorrum: game height over 16 facings and every step of idle, run, attackA, attackB: median 20.7, 90% 24.9 px (target median 20 to 24, 90% <= 25), lowest 13.6, tallest 28.6
+     tallest frame per clip (px): idle 25.1 | run 26.8 | attackA 26.1 | attackB 28.6 | castQ 25.5 | castQ_pull 25.1 | castW 28.7 | castE 26.5 | castR 26.1 | stunned 25.4 | death 28.2 | victory 27.9 | recall 22.0
+ok   wren: game height over 16 facings and every step of idle, run, attackA, attackB: median 21.1, 90% 24.8 px (target median 20 to 24, 90% <= 25), lowest 15.8, tallest 31.3
+     tallest frame per clip (px): idle 24.1 | run 24.8 | attackA 27.9 | attackB 31.3 | castQ 29.4 | castW 25.4 | castE 24.0 | castR_in 29.1 | castR_loop 29.2 | castR_out 32.4 | stunned 23.6 | death 26.7 | victory 29.3 | recall 24.0
+ok   wren: handR on the weapon: largest gap 0.00 px at -, over 1 px on 0/143 steps
+ok   brannoc front: IoU 0.804 (pass 0.8), palette fit 98.1%, signature 0.120 (#2b1d1a vs #5a2e22), outline 100%
+ok   brannoc threeQuarter: IoU 0.844 (pass 0.8), palette fit 97.9%, signature 0.007 (#5a2e22 vs #5a2e22), outline 100%
+ok   brannoc side: IoU 0.812 (pass 0.8), palette fit 99.4%, signature 0.014 (#5a2e22 vs #5a2e22), outline 100%
+ok   brannoc back: IoU 0.845 (pass 0.8), palette fit 97.8%, signature 0.019 (#5a2e22 vs #5a2e22), outline 100%
+ok   brannoc: reference views measured (front threeQuarter side back)
+ok   brannoc: game camera signature 0.077 (#3a2a20 vs sheet #5a2e22, pass < 0.08)
+     brannoc: game camera idle pose facing the camera 21 px tall, 17 px wide, 1706 triangles
+ok   brannoc: tallest frames rendered: idle step 12 facing 225 24 px (projected 25.0), run step 3 facing 225 26 px (projected 26.1), attackA step 7 facing 0 28 px (projected 28.9), attackB step 2 facing 292.5 27 px (projected 27.6)
+ok   sela front (idle pose): IoU 0.572 (pass 0.8), palette fit 98.9%, signature 0.220 (#8c1a24 vs #817b6e), outline 100% [unlocked sheet: IoU reported only]
+ok   sela threeQuarter (idle pose): IoU 0.491 (pass 0.8), palette fit 99.0%, signature 0.225 (#ab2d35 vs #4b0f17), outline 100% [unlocked sheet: IoU reported only]
+ok   sela side (idle pose): IoU 0.483 (pass 0.8), palette fit 99.0%, signature 0.161 (#8c1a24 vs #4b0f17), outline 100% [unlocked sheet: IoU reported only]
+ok   sela back (idle pose): IoU 0.562 (pass 0.8), palette fit 99.0%, signature 0.031 (#4b0f17 vs #4b0f17), outline 100% [unlocked sheet: IoU reported only]
+ok   sela: reference views measured (front threeQuarter side back)
+ok   sela: game camera signature 0.024 (#ab2d35 vs sheet #a3242e (BIBLE), pass < 0.08)
+     sela: game camera idle pose facing the camera 21 px tall, 10 px wide, 2564 triangles
+ok   sela: tallest frames rendered: idle step 17 facing 0 23 px (projected 24.8), run step 0 facing 157.5 25 px (projected 24.9), attackA step 6 facing 315 24 px (projected 24.1), attackB step 6 facing 315 24 px (projected 24.0)
+ok   oriel front (idle pose): IoU 0.578 (pass 0.8), palette fit 96.7%, signature 0.214 (#39291f vs #576867), outline 100% [unlocked sheet: IoU reported only]
+ok   oriel threeQuarter (idle pose): IoU 0.600 (pass 0.8), palette fit 96.7%, signature 0.148 (#5a3a28 vs #576867), outline 100% [unlocked sheet: IoU reported only]
+ok   oriel side (idle pose): IoU 0.564 (pass 0.8), palette fit 94.5%, signature 0.665 (#ffcda9 vs #161724), outline 100% [unlocked sheet: IoU reported only]
+ok   oriel back (idle pose): IoU 0.534 (pass 0.8), palette fit 96.9%, signature 0.241 (#665447 vs #161724), outline 100% [unlocked sheet: IoU reported only]
+ok   oriel: reference views measured (front threeQuarter side back)
+ok   oriel: game camera signature 0.040 (#78543f vs sheet #6b4a32 (BIBLE), pass < 0.08)
+     oriel: game camera idle pose facing the camera 18 px tall, 16 px wide, 2550 triangles
+ok   oriel: tallest frames rendered: idle step 18 facing 135 25 px (projected 25.1), run step 3 facing 225 27 px (projected 27.1), attackA step 13 facing 157.5 28 px (projected 28.1), attackB step 14 facing 202.5 28 px (projected 29.1)
+ok   mirrow front: IoU 0.816 (pass 0.8), palette fit 100.0%, signature 0.199 (#684c6a vs #2c223d), outline 100%
+FAIL mirrow threeQuarter: IoU 0.748 (pass 0.8), palette fit 100.0%, signature 0.139 (#684c6a vs #936d8c), outline 100%
+FAIL mirrow side: IoU 0.692 (pass 0.8), palette fit 100.0%, signature 0.143 (#684c6a vs #936d8c), outline 100%
+ok   mirrow back: IoU 0.848 (pass 0.8), palette fit 100.0%, signature 0.117 (#b896b0 vs #936d8c), outline 100%
+ok   mirrow: reference views measured (front threeQuarter side back)
+ok   mirrow: game camera signature 0.070 (#777173 vs sheet #936d8c, pass < 0.08)
+     mirrow: game camera idle pose facing the camera 16 px tall, 14 px wide, 2490 triangles
+ok   mirrow: tallest frames rendered: idle step 9 facing 135 24 px (projected 25.0), run step 2 facing 180 29 px (projected 29.6), attackA step 6 facing 180 27 px (projected 28.8), attackB step 8 facing 135 24 px (projected 26.3)
+ok   gorrum front: IoU 0.821 (pass 0.8), palette fit 99.9%, signature 0.110 (#493027 vs #271920), outline 100%
+ok   gorrum threeQuarter: IoU 0.803 (pass 0.8), palette fit 99.9%, signature 0.108 (#493027 vs #271920), outline 100%
+ok   gorrum side: IoU 0.831 (pass 0.8), palette fit 100.0%, signature 0.108 (#493027 vs #271920), outline 100%
+ok   gorrum: reference views measured (front threeQuarter side)
+FAIL gorrum: game camera signature 0.109 (#493027 vs sheet #271920, pass < 0.08)
+     gorrum: game camera idle pose facing the camera 15 px tall, 17 px wide, 3908 triangles
+ok   gorrum: tallest frames rendered: idle step 21 facing 202.5 25 px (projected 25.1), run step 1 facing 157.5 26 px (projected 26.8), attackA step 3 facing 202.5 26 px (projected 26.1), attackB step 2 facing 135 28 px (projected 28.6)
+FAIL wren front (idle pose): IoU 0.733 (pass 0.75), palette fit 96.0%, signature 0.039 (#bcc8d4 vs #cbd6e0), outline 100%
+ok   wren: reference views measured (front)
+ok   wren: game camera signature 0.005 (#cbd6e0 vs sheet #cbd6e0, pass < 0.08)
+     wren: game camera idle pose facing the camera 19 px tall, 10 px wide, 1466 triangles
+ok   wren: tallest frames rendered: idle step 15 facing 247.5 24 px (projected 24.1), run step 0 facing 180 21 px (projected 24.8), attackA step 8 facing 202.5 26 px (projected 27.9), attackB step 3 facing 337.5 31 px (projected 31.3)
+ok   no page errors
+wrote games/hollow-crown/log/shots/g2a/
+4 failed
