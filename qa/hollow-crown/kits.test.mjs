@@ -798,7 +798,8 @@ test('castPoint matches the pose tables: castEvent within 1 tick, leap land with
     if (leap && land && Math.abs(cast + T(leap.seconds) - land.t * 30) > 1) bad.push(`${a.id}: lands at tick ${cast + T(leap.seconds)}, land at ${(land.t * 30).toFixed(1)}`);
   }
   // 23 for the first six heroes, 16 more for the R5 wave (Pell, Hesper, Fenna, Ossery: every active and passive slot)
-  assert.equal(n, 39, 'abilities with a clip');
+  // R6 P6A: 24 more for wave 2 (Corran, Ysolde, Dace, Hollin, Quill, Lisle: 4 actives each)
+  assert.equal(n, 63, 'abilities with a clip');
   assert.deepEqual(bad, []);
 });
 

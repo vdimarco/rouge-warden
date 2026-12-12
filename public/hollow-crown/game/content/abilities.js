@@ -104,6 +104,33 @@ export const STATUSES = [
   { id: 'ossery.dug', ...buff, dispel: 'none', stack: 'refresh', duration: 5,
     mods: [{ stat: 'range', flat: 'value' }, { stat: 'damage', pct: 15 }, { stat: 'speed', pct: -75 }] },
 
+  // ----- Wave 2 (R6, P6A): Corran, Ysolde, Dace, Hollin, Quill, Lisle (BIBLE 4.12 to 4.17)
+  // Corran: his attacks dent armour by 2 for 3 s (Ringing Iron); the anvil is a shield that rings out when it breaks.
+  { id: 'ringing-iron', ...perm, onAttack: [{ op: 'status', id: 'corran.dented', duration: 3, value: 2 }] },
+  { id: 'corran.dented', ...debuff, stack: 'refresh', duration: 3, mods: [{ stat: 'armor', flat: '-value' }] },
+  { id: 'corran.anvil', ...buff, stack: 'refresh', duration: 3, shield: true,
+    onBreak: [{ op: 'area', at: 'target', radius: 2.2, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: [60, 95, 130] }, { op: 'status', id: 'slow', duration: 1.5, value: 30 }] }] },
+  // Ysolde: kindled ink (+10% spell damage); hushed (silenced); the ember mark makes her hits land harder.
+  { id: 'kindled-ink', ...perm, mods: [{ stat: 'spellAmp', flat: 10 }] },
+  { id: 'ysolde.burn', ...debuff, stack: 'refresh', duration: 3, tickEvery: 1, onTick: [{ op: 'damage', type: 'arcane', amount: 'value' }] },
+  { id: 'ysolde.hushed', ...debuff, stack: 'strongest', duration: 1, flags: ['SILENCE'] },
+  { id: 'ysolde.marked', ...debuff, stack: 'refresh', duration: 4, amplify: true },
+  // Dace: scald shot (every attack splashes 15 round its target); scalded in the steam: 40% of attacks miss.
+  { id: 'scald-shot', ...perm, onAttack: [{ op: 'area', at: 'target', radius: 1.2, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 15 }] }] },
+  { id: 'dace.scalded', ...debuff, stack: 'refresh', duration: 0.6, mods: [{ stat: 'miss', flat: 40 }] },
+  // Hollin: thick bark (reflects 12 of each hit); bark skin on an ally: +3 armour under the shield.
+  { id: 'thick-bark', ...perm, mods: [{ stat: 'reflect', flat: 12 }] },
+  { id: 'hollin.bark', ...buff, stack: 'refresh', duration: 4, shield: true, mods: [{ stat: 'armor', flat: 3 }] },
+  // Quill: barbed tips (each attack bleeds 8 a second for 3 s); hunter's focus: faster attacks.
+  { id: 'barbed-tips', ...perm, onAttack: [{ op: 'status', id: 'quill.barbed', duration: 3, value: 8 }] },
+  { id: 'quill.barbed', ...debuff, stack: 'refresh', duration: 3, tickEvery: 1, onTick: [{ op: 'damage', type: 'arcane', amount: 'value' }] },
+  { id: 'quill.focus', ...buff, stack: 'refresh', duration: 4, mods: [{ stat: 'atkSpeed', flat: 'value' }] },
+  // Lisle: damp cloak (+6% move speed); fogged (30% miss); drift on an ally (+25% speed); drowned (silenced).
+  { id: 'damp-cloak', ...perm, mods: [{ stat: 'speed', pct: 6 }] },
+  { id: 'lisle.fogged', ...debuff, stack: 'refresh', duration: 0.6, mods: [{ stat: 'miss', flat: 30 }] },
+  { id: 'lisle.drift', ...buff, stack: 'refresh', duration: 3, mods: [{ stat: 'speed', pct: 25 }] },
+  { id: 'lisle.drowned', ...debuff, stack: 'strongest', duration: 0.6, flags: ['SILENCE'] },
+
   // items and match rules
   ...ITEM_STATUSES,
   { id: 'mending', ...buff, stack: 'refresh', duration: 10, tickEvery: 1, onTick: [{ op: 'heal', amount: 30 }] },
@@ -316,6 +343,124 @@ const HERO_ABILITIES = [
     effects: [{ op: 'delay', seconds: 1.0, effects: [{ op: 'repeat', count: 5, every: 0.3, effects: [
       { op: 'area', radius: 4, mask: 'enemy', effects: [dmg([45, 70, 95])] },
     ] }] }] }),
+
+  // ===== Wave 2 (R6, P6A, D1: 16 heroes). Clips come from heroes-3.json like wave 1 (make_heroes_3.mjs maps each
+  // slot to a base clip; castPoint is that clip's castEvent time).
+  // ----- Corran Bellhammer, the Anvil Bell (BIBLE 4.12): Emberhold bruiser, melee
+  { id: 'corran.trait', target: 'passive', passive: 'ringing-iron', levels: 1 },
+  // Toll Strike: a 70 deg swing 3.5 tiles long that hurts and slows.
+  A({ id: 'corran.q', slot: 'Q', target: 'direction', range: 3.5, cooldown: [9, 8, 7], cost: { mana: 70 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', angle: 70,
+    effects: [{ op: 'cone', length: 3.5, angle: 70, mask: 'enemy', effects: [dmg([75, 120, 165]), { op: 'status', id: 'slow', duration: 1.5, value: 30 }] }] }),
+  // Anvil Ward: a shield on himself for 3 s; when it breaks it rings out (hurt and slow round him).
+  A({ id: 'corran.w', slot: 'W', target: 'none', range: 2.2, cooldown: [16, 14, 12], cost: { mana: 80 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', radius: 2.2,
+    effects: [{ op: 'hook', name: 'selfTarget', fx: [{ op: 'shield', id: 'corran.anvil', amount: [110, 170, 230], duration: 3 }] }] }),
+  // Bell Rush: dash 5 tiles, then a ring round him that stuns 0.6 s.
+  A({ id: 'corran.e', slot: 'E', target: 'direction', range: 5, backswing: 0.1, cooldown: [14, 13, 12], cost: { mana: 75 }, anim: 'castE', castPoint: 0.333, castEvent: 'cast', radius: 1.8,
+    effects: [{ op: 'dash', distance: 5, seconds: 0.3 }, { op: 'delay', seconds: 0.3, effects: [{ op: 'area', at: 'caster', radius: 1.8, mask: 'enemy', effects: [
+      dmg([50, 80, 110]), { op: 'status', id: 'stun', duration: 0.6 },
+    ] }] }] }),
+  // Great Peal: one blow on the ground; everyone within 4 is hurt and stunned 1 s, then slowed.
+  A({ id: 'corran.r', slot: 'R', target: 'none', range: 4, cooldown: [85, 75, 65], cost: { mana: [120, 140, 160] }, anim: 'castR', castPoint: 0.417, castEvent: 'cast', radius: 4,
+    effects: [{ op: 'area', at: 'self', radius: 4, mask: 'enemy', effects: [
+      dmg([150, 230, 310]), { op: 'status', id: 'stun', duration: 1.0 }, { op: 'delay', seconds: 1.0, effects: [{ op: 'status', id: 'slow', duration: 2, value: 30 }] },
+    ] }, { op: 'light', radius: 4, color: '#ffb84a', duration: 1 }] }),
+
+  // ----- Ysolde Ashreader, the Ember Scribe (BIBLE 4.13): Emberhold mage, ranged
+  { id: 'ysolde.trait', target: 'passive', passive: 'kindled-ink', levels: 1 },
+  // Cinder Script: a line of burning script; the first enemy hit burns for 3 s.
+  A({ id: 'ysolde.q', slot: 'Q', target: 'direction', range: 10, cooldown: [8, 7, 6], cost: { mana: 75 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', width: 0.8,
+    effects: [{ op: 'projectile', kind: 'free', speed: 17, radius: 0.4, range: 10, pierce: 0, mask: 'enemy', onHit: [
+      dmg([85, 135, 185]), { op: 'status', id: 'ysolde.burn', duration: 3, value: [12, 18, 24] },
+    ] }] }),
+  // Hush Seal: the ground glows 0.5 s, then hurts and silences.
+  A({ id: 'ysolde.w', slot: 'W', target: 'point', range: 8, cooldown: [14, 13, 12], cost: { mana: 95 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', telegraph: 0.5, radius: 2,
+    effects: [{ op: 'delay', seconds: 0.5, effects: [{ op: 'area', radius: 2, mask: 'enemy', effects: [
+      dmg([75, 120, 165]), { op: 'status', id: 'ysolde.hushed', duration: [1.2, 1.5, 1.8] },
+    ] }] }] }),
+  // Ember Mark: an enemy hero takes 15 / 20 / 25% more damage from Ysolde for 4 s.
+  A({ id: 'ysolde.e', slot: 'E', target: 'unit', targetMask: 'enemy hero', range: 8, cooldown: [15, 13, 11], cost: { mana: 60 }, anim: 'castE', castPoint: 0.5, castEvent: 'cast',
+    effects: [dmg([40, 60, 80]), { op: 'status', id: 'ysolde.marked', duration: 4, value: [15, 20, 25] }] }),
+  // Burning Page: a page of fire 1 s later, then three burns 0.6 s apart in radius 3.5.
+  A({ id: 'ysolde.r', slot: 'R', target: 'point', range: 10, cooldown: [85, 75, 65], cost: { mana: [160, 190, 220] }, anim: 'castR', castPoint: 0.583, castEvent: 'cast', telegraph: 0.8, radius: 3.5,
+    effects: [{ op: 'delay', seconds: 0.8, effects: [{ op: 'repeat', count: 3, every: 0.6, effects: [
+      { op: 'area', radius: 3.5, mask: 'enemy', effects: [dmg([85, 130, 175])] },
+    ] }, { op: 'light', radius: 3.5, color: '#ff7a3a', duration: 1.8 }] }] }),
+
+  // ----- Dace Kettleback, the Boiler Gunner (BIBLE 4.14): Emberhold ranged siege
+  { id: 'dace.trait', target: 'passive', passive: 'scald-shot', levels: 1 },
+  // Boiler Shell: a shell arcs to the point, bursts and pushes 1.5 tiles out.
+  A({ id: 'dace.q', slot: 'Q', target: 'point', range: 10, cooldown: [9, 8, 7], cost: { mana: 75 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', radius: 1.8,
+    effects: [{ op: 'projectile', kind: 'arc', speed: 15, onHit: [{ op: 'area', radius: 1.8, mask: 'enemy', effects: [
+      dmg([75, 115, 155]), { op: 'knock', distance: 1.5, seconds: 0.2, from: 'point' },
+    ] }] }] }),
+  // Steam Vent: a cloud for 4 s: a scald every 0.5 s, and 40% of attacks from inside miss.
+  A({ id: 'dace.w', slot: 'W', target: 'point', range: 8, cooldown: [15, 14, 13], cost: { mana: 80 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', radius: 2.5,
+    effects: [{ op: 'spawnZone', radius: 2.5, duration: 4, every: 0.5, mask: 'enemy', effects: [dmg([9, 13, 17]), { op: 'status', id: 'dace.scalded', duration: 0.6 }] }] }),
+  // Pressure Jump: a 5-tile blast of steam carries him; where he lands, enemies within 2 are slowed.
+  A({ id: 'dace.e', slot: 'E', target: 'direction', range: 5, backswing: 0.1, cooldown: [16, 14, 12], cost: { mana: 60 }, anim: 'castE', castPoint: 0.333, castEvent: 'cast', radius: 2,
+    effects: [{ op: 'dash', distance: 5, seconds: 0.3 }, { op: 'delay', seconds: 0.3, effects: [{ op: 'area', at: 'caster', radius: 2, mask: 'enemy', effects: [{ op: 'status', id: 'slow', duration: 1.5, value: 35 }] }] }] }),
+  // Long Kettle: a marked spot far away; 1.2 s later one heavy shell lands in radius 2.5.
+  A({ id: 'dace.r', slot: 'R', target: 'point', range: 18, cooldown: [80, 70, 60], cost: { mana: [130, 155, 180] }, anim: 'castR', castPoint: 0.417, castEvent: 'cast', telegraph: 1.2, radius: 2.5,
+    effects: [{ op: 'delay', seconds: 1.2, effects: [
+      { op: 'area', radius: 2.5, mask: 'enemy', effects: [dmg([230, 340, 450]), { op: 'status', id: 'slow', duration: 2, value: 40 }] },
+      { op: 'light', radius: 2.5, color: '#ffd080', duration: 1 },
+    ] }] }),
+
+  // ----- Hollin Barkward, the Moss Shell (BIBLE 4.15): Veilwood tank, melee
+  { id: 'hollin.trait', target: 'passive', passive: 'thick-bark', levels: 1 },
+  // Root Line: roots race 7 tiles along the aim; enemies on it are hurt and rooted.
+  A({ id: 'hollin.q', slot: 'Q', target: 'direction', range: 7, cooldown: [12, 11, 10], cost: { mana: 85 }, anim: 'castQ', castPoint: 0.35, castEvent: 'release', width: 1.4,
+    effects: [{ op: 'line', length: 7, width: 1.4, mask: 'enemy', effects: [dmg([60, 100, 140]), { op: 'status', id: 'root', duration: [1.0, 1.25, 1.5] }] }] }),
+  // Bark Skin: an allied hero (or himself) gets a shield and +3 armour for 4 s.
+  A({ id: 'hollin.w', slot: 'W', target: 'unit', targetMask: 'ally hero', range: 6, cooldown: [14, 12, 10], cost: { mana: 80 }, anim: 'castW', castPoint: 0.333, castEvent: 'release',
+    effects: [{ op: 'shield', id: 'hollin.bark', amount: [90, 145, 200], duration: 4 }] }),
+  // Shell Spin: a spin round him that hurts and slows.
+  A({ id: 'hollin.e', slot: 'E', target: 'none', range: 2.4, cooldown: [8, 7, 6], cost: { mana: 55 }, anim: 'castE', castPoint: 0.45, castEvent: 'hit', radius: 2.4,
+    effects: [{ op: 'area', at: 'self', radius: 2.4, mask: 'enemy', effects: [dmg([60, 100, 140]), { op: 'status', id: 'slow', duration: 2, value: 30 }] }] }),
+  // Grove Hold: the ground is marked 0.6 s, then every enemy in radius 3.5 is hurt and rooted.
+  A({ id: 'hollin.r', slot: 'R', target: 'point', range: 7, cooldown: [85, 75, 65], cost: { mana: [130, 155, 180] }, anim: 'castR', castPoint: 0.5, castEvent: 'release', telegraph: 0.6, radius: 3.5,
+    effects: [{ op: 'delay', seconds: 0.6, effects: [{ op: 'area', radius: 3.5, mask: 'enemy', effects: [
+      dmg([110, 170, 230]), { op: 'status', id: 'root', duration: [1.6, 1.9, 2.2] },
+    ] }, { op: 'light', radius: 3.5, color: '#8af2a0', duration: 2 }] }] }),
+
+  // ----- Quill Thornshot, the Bramble Archer (BIBLE 4.16): Veilwood carry, ranged
+  { id: 'quill.trait', target: 'passive', passive: 'barbed-tips', levels: 1 },
+  // Thorn Volley: a 40 deg fan of thorns 7 tiles long.
+  A({ id: 'quill.q', slot: 'Q', target: 'direction', range: 7, cooldown: [9, 8, 7], cost: { mana: 70 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', angle: 40,
+    effects: [{ op: 'cone', length: 7, angle: 40, mask: 'enemy', effects: [dmg([70, 115, 160])] }] }),
+  // Hunter's Focus: +30 / 45 / 60 attack speed for 4 s.
+  A({ id: 'quill.w', slot: 'W', target: 'none', cooldown: [16, 14, 12], cost: { mana: 50 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', radius: 1,
+    effects: [{ op: 'status', id: 'quill.focus', to: 'self', duration: 4, value: [30, 45, 60] }] }),
+  // Vault: a 4-tile leap-step along the aim.
+  A({ id: 'quill.e', slot: 'E', target: 'direction', range: 4, backswing: 0.1, cooldown: [13, 11, 9], cost: { mana: 45 }, anim: 'castE', castPoint: 0.333, castEvent: 'cast',
+    effects: [{ op: 'dash', distance: 4, seconds: 0.2 }] }),
+  // Heartwood Arrow: one arrow down a 20-tile line; the first enemy hero it meets is hurt and stunned.
+  A({ id: 'quill.r', slot: 'R', target: 'direction', range: 20, cooldown: [80, 70, 60], cost: { mana: [120, 140, 160] }, anim: 'castR', castPoint: 0.333, castEvent: 'cast', width: 1.2,
+    effects: [{ op: 'projectile', kind: 'free', speed: 24, radius: 0.6, range: 20, pierce: 0, mask: 'enemy hero', onHit: [
+      dmg([200, 300, 400]), { op: 'status', id: 'stun', duration: [1.0, 1.25, 1.5] },
+    ] }] }),
+
+  // ----- Lisle Mistcaller, the Fog Warden (BIBLE 4.17): Veilwood zone controller, ranged
+  { id: 'lisle.trait', target: 'passive', passive: 'damp-cloak', levels: 1 },
+  // Mist Bank: a bank of river mist for 4 s: slowed, 30% of attacks miss, a chill every 0.5 s.
+  A({ id: 'lisle.q', slot: 'Q', target: 'point', range: 8, cooldown: [12, 11, 10], cost: { mana: 80 }, anim: 'castQ', castPoint: 0.35, castEvent: 'release', radius: 2.5,
+    effects: [{ op: 'spawnZone', radius: 2.5, duration: 4, every: 0.5, mask: 'enemy', effects: [
+      dmg([10, 15, 20]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }, { op: 'status', id: 'lisle.fogged', duration: 0.6 },
+    ] }] }),
+  // Undertow: the ground swirls 0.6 s, then hurts and drags 2 tiles toward Lisle.
+  A({ id: 'lisle.w', slot: 'W', target: 'point', range: 8, cooldown: [13, 12, 11], cost: { mana: 90 }, anim: 'castW', castPoint: 0.3, castEvent: 'release', telegraph: 0.6, radius: 2,
+    effects: [{ op: 'delay', seconds: 0.6, effects: [{ op: 'area', radius: 2, mask: 'enemy', effects: [
+      dmg([70, 110, 150]), { op: 'pull', distance: 2, seconds: 0.3 },
+    ] }] }] }),
+  // Drift: an allied hero is cleansed and runs 25% faster for 3 s.
+  A({ id: 'lisle.e', slot: 'E', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: [16, 14, 12], cost: { mana: 60 }, anim: 'castE', castPoint: 0.25, castEvent: 'release',
+    effects: [{ op: 'dispel', kind: 'basic' }, { op: 'status', id: 'lisle.drift', duration: 3 }] }),
+  // Drowned Hollow: a hollow of deep fog for 4 to 6 s: inside, enemies are silenced, slowed and chilled.
+  A({ id: 'lisle.r', slot: 'R', target: 'point', range: 9, cooldown: [85, 75, 65], cost: { mana: [150, 175, 200] }, anim: 'castR', castPoint: 0.35, castEvent: 'release', radius: 4,
+    effects: [
+      { op: 'spawnZone', radius: 4, duration: [4, 5, 6], every: 0.5, mask: 'enemy', effects: [dmg([14, 20, 26]), { op: 'status', id: 'slow', duration: 0.6, value: 25 }, { op: 'status', id: 'lisle.drowned', duration: 0.6 }] },
+      { op: 'light', radius: 4, color: '#9ad8ff', duration: 4 },
+    ] }),
 ];
 
 // Item actives (BIBLE 14). Consumables have a 1 s cooldown so a double press uses one charge.

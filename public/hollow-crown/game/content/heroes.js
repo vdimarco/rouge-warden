@@ -1,4 +1,5 @@
-// The ten heroes (BIBLE 4) as data. Package G3; heroes 7 to 10 (Pell, Hesper, Fenna, Ossery) by P5A (R5).
+// The sixteen heroes (BIBLE 4) as data. Package G3; heroes 7 to 10 (Pell, Hesper, Fenna, Ossery) by P5A (R5);
+// heroes 11 to 16 (Corran, Ysolde, Dace, Hollin, Quill, Lisle) by P6A (R6).
 // HEROES[id] = { id, name, title, faction, role, kind: <sim kind def>, growth (per level after 1),
 //   slots: { Q, W, E, R } (ability ids), trait (ability id), traitStatus, light, model, rig, pitch, difficulty }.
 // Regen is not in the BIBLE: research/gameplay.md 5 gives HP 1.5 to 3 and mana 1 to 2 per s by role.
@@ -6,7 +7,8 @@
 // New heroes go at the end: rules/hooks.js gives kit codes in this order (1..10).
 import { draftTeams } from './draft.js';
 
-export const HERO_IDS = Object.freeze(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren', 'pell', 'hesper', 'fenna', 'ossery']);
+export const HERO_IDS = Object.freeze(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren', 'pell', 'hesper', 'fenna', 'ossery',
+  'corran', 'ysolde', 'dace', 'hollin', 'quill', 'lisle']);
 
 const TURN = 4 * Math.PI;
 function kind(id, s, ranged) {
@@ -121,6 +123,62 @@ export const HEROES = {
     traitStatus: 'long-stalk',
     light: { color: '#7af2c0', radius: 2, flicker: false, pulse: 0.3 },
     colors: ['#5a4433', '#2f5a55', '#d8a040', '#7af2c0'], rig: 'heroes-3#ossery',
+  }),
+
+  // ----- Wave 2 (R6, P6A, D1: 16 heroes): three more per faction, so each faction has all eight roles (BIBLE 4.12 to 4.17).
+  corran: hero('corran', {
+    name: 'Corran Bellhammer', title: 'the Anvil Bell', faction: 'emberhold', role: 'bruiser', difficulty: 'easy',
+    pitch: 'A bell-founder with a hammer. Ring them, dent their armour, take the hits on the anvil.',
+    stats: { hp: 620, mana: 210, armor: 3, dmg: 57, interval: 1.6, range: 1.6, move: 5.4, hpRegen: 2.5, manaRegen: 1.0 },
+    growth: { hpMax: 90, manaMax: 24, armor: 0.5, damage: 3.7 },
+    traitStatus: 'ringing-iron',
+    light: { color: '#ffb84a', radius: 2.5, flicker: true, pulse: 0 },
+    colors: ['#4a3a34', '#b8862f', '#8a8f96', '#ffb84a'], rig: 'heroes-3#corran',
+  }),
+  ysolde: hero('ysolde', {
+    name: 'Ysolde Ashreader', title: 'the Ember Scribe', faction: 'emberhold', role: 'mage', difficulty: 'normal',
+    pitch: 'She writes in fire. Mark a foe, hush the crowd, burn the page under them.',
+    stats: { hp: 470, mana: 320, armor: 1, dmg: 44, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 68, manaMax: 34, armor: 0.3, damage: 2.7 },
+    traitStatus: 'kindled-ink',
+    light: { color: '#ff7a3a', radius: 2.5, flicker: true, pulse: 0 },
+    colors: ['#5a2030', '#e8d8b0', '#ff7a3a', '#2a2030'], rig: 'heroes-3#ysolde',
+  }),
+  dace: hero('dace', {
+    name: 'Dace Kettleback', title: 'the Boiler Gunner', faction: 'emberhold', role: 'siege', difficulty: 'normal',
+    pitch: 'A boiler on his back and a cannon in his arms. Scald the lane, then fire the long kettle.',
+    stats: { hp: 540, mana: 250, armor: 2, dmg: 48, interval: 1.6, range: 7, move: 5.1, hpRegen: 2.0, manaRegen: 1.2 },
+    growth: { hpMax: 78, manaMax: 28, armor: 0.4, damage: 3.6 },
+    traitStatus: 'scald-shot',
+    light: { color: '#ffd080', radius: 2, flicker: true, pulse: 0 },
+    colors: ['#6a6870', '#9c4a2f', '#b8862f', '#ffd080'], rig: 'heroes-3#dace',
+  }),
+  hollin: hero('hollin', {
+    name: 'Hollin Barkward', title: 'the Moss Shell', faction: 'veilwood', role: 'tank', difficulty: 'easy',
+    pitch: 'An old shelled warden of the grove. Snare the line, bark a friend, hold the clearing shut.',
+    stats: { hp: 660, mana: 220, armor: 4, dmg: 46, interval: 1.6, range: 1.6, move: 5.1, hpRegen: 3, manaRegen: 1.0 },
+    growth: { hpMax: 96, manaMax: 25, armor: 0.6, damage: 2.9 },
+    traitStatus: 'thick-bark',
+    light: { color: '#ff5a40', radius: 2.5, flicker: false, pulse: 0.2 },
+    colors: ['#4a3a2a', '#4f7a3a', '#8a8f96', '#8af2a0'], rig: 'heroes-3#hollin',
+  }),
+  quill: hero('quill', {
+    name: 'Quill Thornshot', title: 'the Bramble Archer', faction: 'veilwood', role: 'carry', difficulty: 'normal',
+    pitch: 'Barbed arrows that bleed, a quick vault, and one heartwood arrow that crosses the map.',
+    stats: { hp: 500, mana: 230, armor: 2, dmg: 51, interval: 1.4, range: 6.5, move: 5.6, hpRegen: 1.5, manaRegen: 1.2 },
+    growth: { hpMax: 74, manaMax: 27, armor: 0.4, damage: 4.1 },
+    traitStatus: 'barbed-tips',
+    light: { color: '#8af06a', radius: 2, flicker: false, pulse: 0.15 },
+    colors: ['#3a4a2a', '#8a5a3a', '#c8ff7a', '#e8e0d0'], rig: 'heroes-3#quill',
+  }),
+  lisle: hero('lisle', {
+    name: 'Lisle Mistcaller', title: 'the Fog Warden', faction: 'veilwood', role: 'controller', difficulty: 'normal',
+    pitch: 'She calls the river mist. Blind the road, drag them in, drown the spells in a hollow.',
+    stats: { hp: 490, mana: 310, armor: 1, dmg: 42, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 72, manaMax: 34, armor: 0.3, damage: 2.5 },
+    traitStatus: 'damp-cloak',
+    light: { color: '#9ad8ff', radius: 2.5, flicker: false, pulse: 0.3 },
+    colors: ['#2a3a5a', '#c8d8e0', '#6a8aa0', '#9ad8ff'], rig: 'heroes-3#lisle',
   }),
 };
 

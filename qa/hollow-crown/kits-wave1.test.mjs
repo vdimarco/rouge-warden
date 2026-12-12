@@ -90,7 +90,7 @@ const setHp = (ctx, id, v) => { f(ctx).hp[I(ctx, id)] = v; };
 
 // ---------- static rows ----------
 test('every wave BIBLE row matches the content data; ten heroes, two new per faction, the four missing roles', () => {
-  assert.equal(C.HERO_IDS.length, 10);
+  assert.ok(C.HERO_IDS.length >= 10); // R6 P6A: wave 2 makes 16 (kits-wave2.test checks them)
   for (const [id, row] of Object.entries(BIBLE)) {
     const a = C.ABILITY_BY_ID[id];
     assert.ok(a, id + ' exists');
@@ -109,7 +109,7 @@ test('every wave BIBLE row matches the content data; ten heroes, two new per fac
   }
   for (const [hero, st] of Object.entries(TRAITS)) assert.equal(C.HEROES[hero].traitStatus, st, hero + ' trait');
   const by = (fac) => C.HERO_IDS.filter((h) => C.HEROES[h].faction === fac);
-  assert.equal(by('emberhold').length, 5); assert.equal(by('veilwood').length, 5);
+  assert.equal(by('emberhold').length, C.HERO_IDS.length / 2); assert.equal(by('veilwood').length, C.HERO_IDS.length / 2);
   assert.deepEqual(['pell', 'hesper'].map((h) => C.HEROES[h].faction), ['emberhold', 'emberhold']);
   assert.deepEqual(['fenna', 'ossery'].map((h) => C.HEROES[h].faction), ['veilwood', 'veilwood']);
   assert.deepEqual(['pell', 'hesper', 'fenna', 'ossery'].map((h) => C.HEROES[h].role), ['assassin', 'controller', 'support', 'siege']);

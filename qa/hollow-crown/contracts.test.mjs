@@ -23,7 +23,7 @@ await test(`all ${Object.keys(CONTRACT).length} game modules load with their exp
 
 await test('content ids follow the BIBLE roster', () => {
   const c = mods['content/index.js'];
-  assert.deepEqual([...c.HERO_IDS], ['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren', 'pell', 'hesper', 'fenna', 'ossery']);
+  assert.deepEqual([...c.HERO_IDS], ['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren', 'pell', 'hesper', 'fenna', 'ossery', 'corran', 'ysolde', 'dace', 'hollin', 'quill', 'lisle']); // R6 P6A: sixteen
   assert.ok(c.ITEM_IDS.length >= 22, `items ${c.ITEM_IDS.length}`); // R5: at least 22 items
   assert.equal(c.UNIT_IDS.length, 12);
   assert.equal(c.PLACE_IDS.length, 13);

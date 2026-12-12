@@ -14,6 +14,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const DIR = path.resolve(here, '../../design/anim');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
 const H1 = read('heroes-1.json'), H2 = read('heroes-2.json');
+// R6 P6A: wave 2 (Corran, Ysolde, Dace, Hollin, Quill, Lisle) is built the same way, from the shaped base
+// clips. The shape step (tools/anim/shape.py) runs after: node games/hollow-crown/tools/anim/shape.py <file>.
 
 // clips: new name -> base clip name. Clips not listed are copied under their own name.
 const HEROES = {
@@ -29,6 +31,25 @@ const HEROES = {
   ossery: { from: [H2, 'gorrum'], role: 'Veilwood hero: ranged siege (BIBLE 4.11)', moveSpeed: 5.1,
     clips: { castQ: 'castQ', castW: 'castE', castE: 'castW', castR: 'castR' }, drop: ['castQ_pull'],
     note: 'Gorrum rig and clips (a four-legged walker). The mossCap bone carries the seed mortar on the back.' },
+  // ----- wave 2 (R6, P6A)
+  corran: { from: [H1, 'brannoc'], role: 'Emberhold hero: bruiser, melee (BIBLE 4.12)', moveSpeed: 5.4,
+    clips: { castQ: 'castW', castW: 'castQ', castE: 'castW', castR: 'castQ' }, drop: ['attackHeat'],
+    note: 'Brannoc rig and clips (stocky body). The weapon bone holds the bell hammer; the kiln bone the small anvil on the back.' },
+  ysolde: { from: [H1, 'oriel'], role: 'Emberhold hero: mage, ranged (BIBLE 4.13)', moveSpeed: 5.3,
+    clips: { castQ: 'castE', castW: 'castW', castE: 'castQ', castR: 'castR' },
+    note: 'Oriel rig and clips. The weapon bone holds the quill-staff; the apron bone the hanging book.' },
+  dace: { from: [H1, 'sela'], role: 'Emberhold hero: ranged siege (BIBLE 4.14)', moveSpeed: 5.1,
+    clips: { castQ: 'castQ', castW: 'castW', castE: 'castQ', castR: 'castW' }, drop: ['castE', 'castR_in', 'castR_loop', 'castR_out'],
+    note: 'Sela rig and clips (her dash clip skates without her dash exemption, so E uses the shot clip). The weapon bone holds the kettle cannon; the lantern bone its muzzle; the boiler rides the chest.' },
+  hollin: { from: [H2, 'gorrum'], role: 'Veilwood hero: tank, melee (BIBLE 4.15)', moveSpeed: 5.1,
+    clips: { castQ: 'castQ', castW: 'castE', castE: 'castW', castR: 'castR' }, drop: ['castQ_pull'],
+    note: 'Gorrum rig and clips (a hunched walker on four limbs). The mossCap bone carries the mossy shell.' },
+  quill: { from: [H1, 'sela'], role: 'Veilwood hero: carry, ranged (BIBLE 4.16)', moveSpeed: 5.6,
+    clips: { castQ: 'castQ', castW: 'castW', castE: 'castQ', castR: 'castQ' }, drop: ['castE', 'castR_in', 'castR_loop', 'castR_out'],
+    note: 'Sela rig and clips (a tall, light body). The weapon bone holds the bramble bow; the hat bone the leaf hood tip.' },
+  lisle: { from: [H2, 'wren'], role: 'Veilwood hero: zone controller, ranged (BIBLE 4.17)', moveSpeed: 5.3,
+    clips: { castQ: 'castW', castW: 'castQ', castE: 'castE', castR: 'castW' }, drop: ['castR_in', 'castR_loop', 'castR_out'],
+    note: 'Wren rig and clips (a robe that hides the feet). The weapon bone holds the reed staff; the halo bone the mist lamp.' },
 };
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
