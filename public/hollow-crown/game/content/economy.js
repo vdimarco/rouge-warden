@@ -15,7 +15,12 @@ export const ECONOMY = Object.freeze({
   // P3F fix: 2 -> 3 a second, so the mean level is 11.8 at 8:00 (it was 10.6) and level 12 comes by about 8:00.
   // P4D: 3 -> 1.8 a second; lastHit: the killer of a creep or camp monster gets this share of its XP on top
   // of the shared XP; kill: the killer of a hero gets this share of the kill XP on top.
-  xp: Object.freeze({ perSecond: 1.8, from: 10, lastHit: 1, kill: 1 }),
+  // P5B (R5 carry-over, D3: level 12 by about 8:00): 1.8 -> 4.6 a second, also while dead (whileDead), and catchUp %
+  // more passive XP a level below the match's highest hero; lastHit 1 -> 0.3 and kill 1 -> 0.4. With the curve below
+  // (60 + 54 (L - 1)) most heroes reach level 12 in a narrow band: economy.mjs 20 normal 1 --objectives, median
+  // 7:40 (quartiles 7:18 to 8:20), 78% by 10:00 (R4 layer on: median 7:29, 63%); layer off median 7:32, 89%.
+  // Matches that end before 8:00 keep some heroes under 12; 4.4 gave 75%, 4.8 a median of 7:22.
+  xp: Object.freeze({ perSecond: 4.6, from: 10, lastHit: 0.3, kill: 0.4, whileDead: true, catchUp: 50 }),
   heroKill: Object.freeze({ base: 150, perLevel: 15, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
   heroXp: Object.freeze({ base: 40, perLevel: 30, range: 10 }),
   creepXpRange: 10,
@@ -31,7 +36,8 @@ export const ECONOMY = Object.freeze({
   // gives that (objectives.mjs 40, 3v3: median of all heroes 8:01 to 8:20). 28 and 30 left the median 3v3
   // hero short of level 12 at the end; the R3 carry-over's 9:00 would too. Heroes who do reach it still do
   // near 7:15 to 7:20 with 26, 28 or 30 (the fast ones), so the curve is not what moves that number.
-  xpToNext: Object.freeze({ base: 60, perLevel: 26 }),
+  // P5B (R5): 60 + 54 (L - 1), 3630 XP to level 12 (was 60 + 26, 2090), with the passive XP above.
+  xpToNext: Object.freeze({ base: 60, perLevel: 54 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
   respawn: Object.freeze({ base: 3, perLevel: 1.5, lateAdd: 5, lateFrom: 360 }),
@@ -55,10 +61,16 @@ export const ECONOMY = Object.freeze({
     first: 240, respawn: 150, growPct: 10, leash: 6, healPct: 2, enrageAfter: 75, spitEvery: 10, spitCount: 2,
     quakeAt: 0.5, quakeEvery: 20, buff: 'regents-ember', charm: 'second-wick', emberRange: 8, wickRevive: 2, wickHp: 0.4,
   }),
-  structures: Object.freeze({ backdoorRange: 10, backdoorCut: 0.7, backdoorRegen: 30, rampPer: 0.2, rampMax: 0.6 }),
+  // P5B (R5 carry-over): tower shots on a hero do heroDmgPct % at hero level 1 and heroDmgPerLevel more a level (100% from
+  // level 6). A Watch shot on a level-1 hero is then at most 15% of its HP (R4: 128 of 520, 25%), and a level-1
+  // hero that walks into range lives more than 4 s (qa/hollow-crown/economy.mjs tower).
+  structures: Object.freeze({ backdoorRange: 10, backdoorCut: 0.7, backdoorRegen: 30, rampPer: 0.2, rampMax: 0.6, heroDmgPct: 60, heroDmgPerLevel: 8 }),
   holdFast: Object.freeze({ seconds: 5, cooldown: 180 }),
   fountain: Object.freeze({ healPct: 8, damage: 200, healRadius: 6, attackRadius: 8 }),
   shop: Object.freeze({ range: 14, slots: 6, sellShare: 0.5, fullRefund: 10 }),
+  // Waystones (P5B, D6 approved): a `seconds` channel within `range` tiles of the edge of an allied tower of `types`
+  // opens the shop there until the hero walks off. slack: tiles the hero may be pushed before the channel breaks.
+  waystone: Object.freeze({ seconds: 3, range: 4, types: Object.freeze(['watch']), slack: 0.3 }),
   // Day 2:30 then night 2:30 from dawn (BIBLE 9.1). Vision blends over dawn (0:00 to 0:30) and dusk (2:30 to 3:00).
   cycle: Object.freeze({ length: 300, nightFrom: 150, blend: 30 }),
   vision: Object.freeze({ day: 13, night: 7, candleNight: 9, snuffed: 2, creep: 8, tower: 10 }),

@@ -18,6 +18,14 @@
 // objectives (list) and objectiveInfo(k) read the objectives; teamWorth(team) the net worth.
 // Match end (P3F, D3): winner() is 0 or 1, DRAW (2) on an exact tie at the hard stop, else -1. endReason is
 // 'crownstone', 'surrender', 'time' or 'draw'.
+// P5B (R5, M-ITEMS): items are bought at the fountain, while dead, or at a waystone: waystone(id) starts a
+// ECONOMY.waystone.seconds channel by an allied outer tower (Watch); when it ends the shop is open there until the hero
+// walks off, the tower falls or the hero dies (events waystoneStart { unit, x, z, seconds, tower }, waystoneCancel
+// { unit, reason }, waystoneOpen { unit, tower }). Enemy damage, a step off the spot or a cast breaks the channel.
+// buildOf(id) -> { line, core, list }: the hero's build line, chosen by the enemy team's damage type (items.js
+// buildFor); heroInfo adds build (list), buildLine, buildCore (the core count), waystone ('ready' | 'channel' |
+// 'open' | null) and waystoneLeft. Ashen (item-actives.js) takes back ASHEN_CUT of a heal. Tower shots on a hero
+// scale with the hero's level (ECONOMY.structures.heroDmgPct), so a level-1 hero is not burst by one tower.
 // GI calls setup() after createSimContext and step() after each stepSim. Time 0:00 is the tick setup() ran.
 // Lane creeps take a 'lane' order on flow field team * 4 + lane (lane = index in level.lanes) when ctx.flow
 // is set; without it they walk the lane points with attack-move orders.
@@ -26,8 +34,10 @@
 // inside stepSim and arrive the same tick.
 import {
   spawnUnit, issue, setRank, setAbility, applyStatus, dispel, statusCount, setBase, recompute, revive, queueDamage,
-  runEffects, scopeFor, rankAt, canCast, cooldownLeft, MASK, FLAG, DMG, ORDER,
+  runEffects, scopeFor, rankAt, canCast, cooldownLeft, loadAbilities, MASK, FLAG, DMG, ORDER,
 } from '../../engine/sim/index.js';
+import { missingItemContent, ASHEN_CUT } from '../content/item-actives.js';
+import { buildFor as buildForDefault } from '../content/items.js';
 import { useLaneRules } from '../../engine/ai/index.js';
 import * as CONTENT from '../content/index.js';
 import { OBJECTIVES as OBJ_DEFAULT } from '../content/objectives.js';
@@ -40,7 +50,7 @@ export { HOOK_NAMES, installHooks, markHero, setNight, setDaylight, stepTraits, 
 export const RULE_EVENTS = Object.freeze(['wave', 'heroKilled', 'structureDestroyed', 'campSpawned', 'guardianSpawned', 'guardianKilled',
   'bossSpawned', 'bossKilled', 'telegraph', 'levelUp', 'respawned', 'holdFast', 'empowered', 'banner', 'itemBought', 'itemSold',
   'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance', 'recallStart', 'recallCancel', 'recalled',
-  'tithe', 'surge', 'objectiveLit', 'objectiveTaken']);
+  'tithe', 'surge', 'objectiveLit', 'objectiveTaken', 'waystoneStart', 'waystoneCancel', 'waystoneOpen']);
 // winner() on an exact tie at the hard stop (P3F): no side won.
 export const DRAW = 2;
 
@@ -67,6 +77,7 @@ export function createRules(ctx, content, opts = {}) {
   const out = new Int32Array(cap);
   const patience = new Uint16Array(cap), lastX = new Float64Array(cap), lastZ = new Float64Array(cap); // leash (R1 CR-game 4)
   const recallAt = new Int32Array(cap).fill(-1), recallX = new Float64Array(cap), recallZ = new Float64Array(cap); // recall (P3F)
+  const wayAt = new Int32Array(cap).fill(-1), wayOpen = new Int32Array(cap).fill(-1), wayTower = new Int32Array(cap).fill(-1); // waystone (P5B)
 
   let surgeTeam = -1, titheTotal = [0, 0], titheCount = [0, 0];
   let sudden = false, startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
@@ -152,20 +163,39 @@ export function createRules(ctx, content, opts = {}) {
   }
 
   // ---------- setup ----------
+  // P5B: the new item statuses and actives (content/item-actives.js) join the sim table when abilities.js does
+  // not list them yet. Appended at the end, so every index the table had stays the same.
+  function ensureItemContent() {
+    const miss = missingItemContent(ctx.abilities);
+    const src = ctx.content;
+    if ((!miss.statuses.length && !miss.abilities.length) || !src || !Array.isArray(src.abilities) || !Array.isArray(src.statuses)) return;
+    const t = loadAbilities({ abilities: [...src.abilities, ...miss.abilities], statuses: [...src.statuses, ...miss.statuses], kinds: src.kinds });
+    ctx.abilities = t; ctx.statuses = t.statuses; ctx.statusDefs = t.statuses;
+  }
   function setup() {
     if (ready) return;
     ready = true;
     startTick = ctx.tick;
+    ensureItemContent();
     installHooks(ctx);
     useLaneRules(ctx);
     const h = ctx.hooks;
     h.onDamage = ruleDamage;
     h.attackDamage = ruleAttackDamage;
     h.onDeath = onDeath;
+    // Ashen (P5B): a unit under it keeps only (1 - ASHEN_CUT) of each heal.
+    const prevHeal = h.onHeal;
+    if (sid('ashen') !== undefined) {
+      h.onHeal = (c, src, tgt, amount) => {
+        if (amount > 0 && w.alive(tgt) && statusCount(ctx, tgt, 'ashen')) { const t = w.idx(tgt); f.hp[t] = Math.max(1, f.hp[t] - amount * ASHEN_CUT); }
+        if (prevHeal) prevHeal(c, src, tgt, amount);
+      };
+    }
     // Recall orders reach the rules through the sim's order hook (pickUp and buy go to an earlier hook).
     const prevOrder = h.order;
     h.order = (c, id, o) => {
       if (o && (o.type === 'recall' || o.type === ORDER.recall)) recall(id);
+      else if (o && o.type === 'waystone') waystone(id);
       else if (prevOrder) prevOrder(c, id, o);
     };
     const { builds, campList } = readLayout();
@@ -206,6 +236,7 @@ export function createRules(ctx, content, opts = {}) {
       items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0,
       dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
       earned: E.gold.start, goldBy: { passive: 0, lane: 0, creeps: 0, camps: 0, kills: 0, assists: 0, structures: 0, tithe: 0, objectives: 0 },
+      build: null, // P5B: { line, core, list }, chosen once both teams are there (buildOf)
     };
     heroes.push(rec);
     heroOf[i] = rec.slot;
@@ -288,7 +319,17 @@ export function createRules(ctx, content, opts = {}) {
   }
   function nearShop(rec) {
     const T = teams[rec.team], dx = f.x[rec.idx] - T.fountain[0], dz = f.z[rec.idx] - T.fountain[1];
-    return f.dead[rec.idx] || dx * dx + dz * dz <= E.shop.range * E.shop.range;
+    return f.dead[rec.idx] || wayOpen[rec.idx] >= 0 || dx * dx + dz * dz <= E.shop.range * E.shop.range;
+  }
+  // The build line (P5B): chosen from the enemy team once it has heroes; kept from then on.
+  const buildFn = C.buildFor || buildForDefault;
+  function buildOf(rec) {
+    if (rec.build) return rec.build;
+    const enemies = heroes.filter((r) => r.team !== rec.team).map((r) => r.heroId);
+    const b = buildFn(rec.heroId, enemies, C.HEROES);
+    if (C.BUILDS && C.BUILDS[rec.heroId] && !(C.BUILD_LINES && C.BUILD_LINES[rec.heroId])) { b.list = C.BUILDS[rec.heroId].slice(); b.core = b.list.slice(); }
+    if (enemies.length && time() >= 0) rec.build = b;
+    return b;
   }
   function onBuy(id, itemId) {
     const rec = recOf(id), it = C.ITEMS[itemId];
@@ -339,6 +380,7 @@ export function createRules(ctx, content, opts = {}) {
   }
   function onCast(ev) {
     if (w.alive(ev.unit) && recallAt[w.idx(ev.unit)] >= 0) stopRecall(w.idx(ev.unit), 'cast');
+    if (w.alive(ev.unit) && wayAt[w.idx(ev.unit)] >= 0) stopWaystone(w.idx(ev.unit), 'cast');
     if (ev.slot < 4) return;
     const rec = recOf(ev.unit);
     if (!rec) return;
@@ -377,6 +419,7 @@ export function createRules(ctx, content, opts = {}) {
     }
     if (s >= 0 && heroOf[s] >= 0 && heroOf[t] >= 0 && f.team[s] !== f.team[t]) hit[heroOf[t] * 16 + heroOf[s]] = ctx.tick;
     if (recallAt[t] >= 0 && amount > 0 && s >= 0 && f.team[s] !== f.team[t]) stopRecall(t, 'damage');
+    if (wayAt[t] >= 0 && amount > 0 && s >= 0 && f.team[s] !== f.team[t]) stopWaystone(t, 'damage');
     return kitDamage(c, src, tgt, amount, type, flags, ab);
   }
   // Tower shots on the same hero ramp +20% per hit in a row, up to +60% (BIBLE 7).
@@ -384,7 +427,13 @@ export function createRules(ctx, content, opts = {}) {
     const s = w.idx(src);
     if (role[s] === ROLE.structure) {
       if (rampTarget[s] === tgt) { if (rampCount[s] < 3) rampCount[s]++; } else { rampTarget[s] = tgt; rampCount[s] = 0; }
-      if (heroOf[w.idx(tgt)] >= 0) amount *= 1 + E.structures.rampPer * rampCount[s];
+      const th = heroOf[w.idx(tgt)];
+      if (th >= 0) {
+        amount *= 1 + E.structures.rampPer * rampCount[s];
+        // P5B: a low-level hero takes less from towers (heroDmgPct at level 1, + heroDmgPerLevel a level, to 100%)
+        const H = E.structures;
+        if (H.heroDmgPct !== undefined) amount *= Math.min(100, H.heroDmgPct + H.heroDmgPerLevel * (heroes[th].level - 1)) / 100;
+      }
       return amount;
     }
     return kitAttackDamage(c, src, tgt, amount);
@@ -960,6 +1009,69 @@ export function createRules(ctx, content, opts = {}) {
   function cancelRecallOf(id) { if (w.alive(id)) stopRecall(w.idx(id), 'order'); }
   const recallLeft = (id) => (w.alive(id) && recallAt[w.idx(id)] >= 0 ? (recallAt[w.idx(id)] - ctx.tick) / TPS : 0);
 
+  // ---------- waystones (P5B, D6) ----------
+  // The allied outer tower a hero stands by (within E.waystone.range of its edge), or null.
+  function waystoneNear(rec) {
+    const W = E.waystone;
+    if (!W) return null;
+    let best = null, bd = Infinity;
+    for (const S of structures) {
+      if (!S.alive || S.team !== rec.team || !W.types.includes(S.type)) continue;
+      const r = W.range + C.STRUCTURES[S.type].kind.radius, d = dist2(rec.idx, S.x, S.z);
+      if (d <= r * r && d < bd) { bd = d; best = S; }
+    }
+    return best;
+  }
+  function waystone(id) {
+    const rec = recOf(id);
+    if (!rec || winnerTeam >= 0) return { ok: false, reason: rec ? 'over' : 'not a hero' };
+    const i = rec.idx;
+    if (f.dead[i]) return { ok: false, reason: 'dead' };
+    if (wayOpen[i] >= 0) return { ok: true, open: true, left: 0 };
+    if (wayAt[i] >= 0) return { ok: true, left: (wayAt[i] - ctx.tick) / TPS };
+    const S = waystoneNear(rec);
+    if (!S) return { ok: false, reason: 'far' };
+    wayAt[i] = ctx.tick + ticks(E.waystone.seconds); wayTower[i] = structures.indexOf(S);
+    recallX[i] = f.x[i]; recallZ[i] = f.z[i];
+    if (recallAt[i] < 0) { f.moveMode[i] = 0; f.vx[i] = 0; f.vz[i] = 0; }
+    emit('waystoneStart', { unit: id, x: f.x[i], z: f.z[i], seconds: E.waystone.seconds, tower: S.id });
+    return { ok: true, left: E.waystone.seconds };
+  }
+  function stopWaystone(i, reason) {
+    if (wayAt[i] < 0) return;
+    wayAt[i] = -1;
+    emit('waystoneCancel', { unit: w.id(i), reason });
+  }
+  const wayX = recallX, wayZ = recallZ; // a hero channels one thing at a time; both keep the spot here
+  function stepWaystones() {
+    if (!E.waystone) return;
+    const slack = E.waystone.slack * E.waystone.slack;
+    for (let q = 0; q < heroes.length; q++) {
+      const r = heroes[q], i = r.idx;
+      if (wayOpen[i] >= 0) {
+        const S = structures[wayOpen[i]], rr = E.waystone.range + C.STRUCTURES[S.type].kind.radius + 1;
+        if (f.dead[i] || !S.alive || dist2(i, S.x, S.z) > rr * rr) wayOpen[i] = -1;
+        continue;
+      }
+      if (wayAt[i] < 0) continue;
+      if (f.dead[i]) { stopWaystone(i, 'death'); continue; }
+      if (dist2(i, wayX[i], wayZ[i]) > slack) { stopWaystone(i, 'moved'); continue; }
+      const S = structures[wayTower[i]];
+      if (!S || !S.alive) { stopWaystone(i, 'lost'); continue; }
+      if (ctx.tick < wayAt[i]) continue;
+      wayAt[i] = -1; wayOpen[i] = wayTower[i];
+      emit('waystoneOpen', { unit: r.id, tower: S.id });
+    }
+  }
+  function cancelWaystoneOf(id) { if (w.alive(id)) stopWaystone(w.idx(id), 'order'); }
+  const waystoneLeft = (id) => (w.alive(id) && wayAt[w.idx(id)] >= 0 ? (wayAt[w.idx(id)] - ctx.tick) / TPS : 0);
+  function waystoneState(rec) {
+    const i = rec.idx;
+    if (wayOpen[i] >= 0) return 'open';
+    if (wayAt[i] >= 0) return 'channel';
+    return !f.dead[i] && waystoneNear(rec) ? 'ready' : null;
+  }
+
   // ---------- Lantern wells and Beacon stones (P4D, M-OBJECTIVES; content/objectives.js) ----------
   // One record per objective: lit (wells), owner and lockUntil (beacons), fill[team] (ticks held alone),
   // taken[team] (times taken), contested (ticks with heroes of both teams within `contest` while open),
@@ -1113,7 +1225,17 @@ export function createRules(ctx, content, opts = {}) {
     stepDay(false);
     // passive gold; P4D: none while dead (ECONOMY.gold.whileDead)
     if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) giveGold(heroes[q], E.gold.perSecond / TPS, 'passive');
-    if (E.xp && t >= E.xp.from) for (let q = 0; q < heroes.length; q++) if (!f.dead[heroes[q].idx]) addXp(heroes[q], E.xp.perSecond / TPS);
+    if (E.xp && t >= E.xp.from) {
+      // P5B: passive XP also while dead (xp.whileDead), and catchUp % more a level below the match's highest hero
+      // level, so most heroes reach level 12 near the same time (D3: about 8:00).
+      let top = 1;
+      if (E.xp.catchUp) for (let q = 0; q < heroes.length; q++) if (heroes[q].level > top) top = heroes[q].level;
+      for (let q = 0; q < heroes.length; q++) {
+        const r = heroes[q];
+        if (f.dead[r.idx] && !E.xp.whileDead) continue;
+        addXp(r, (E.xp.perSecond / TPS) * (E.xp.catchUp ? 1 + (E.xp.catchUp / 100) * (top - r.level) : 1));
+      }
+    }
     const W = E.waves;
     if (mt >= ticks(W.first) && (mt - ticks(W.first)) % ticks(W.every) === 0) spawnWave(C.wavePlan((mt - ticks(W.first)) / ticks(W.every)));
     stepCreeps(mt);
@@ -1124,6 +1246,7 @@ export function createRules(ctx, content, opts = {}) {
     stepFountains(mt);
     stepRespawns();
     stepRecalls();
+    stepWaystones();
     stepEmber(mt);
     stepObjectives(mt, t);
     stepFinish(t);
@@ -1153,6 +1276,8 @@ export function createRules(ctx, content, opts = {}) {
     o.dmgHeroes = r.dmgHeroes; o.dmgBuildings = r.dmgBuildings; o.healing = r.healing; o.heat = ctx.hc.heat[i]; o.nearShop = nearShop(r); o.wick = r.wickUntil > ctx.tick;
     o.recall = recallAt[i] >= 0 ? (recallAt[i] - ctx.tick) / TPS : 0; o.recalls = r.recalls;
     o.earned = r.earned; o.goldBy = r.goldBy; o.netWorth = heroWorth(r); // P4D
+    const b = buildOf(r); o.build = b.list; o.buildLine = b.line; o.buildCore = b.core.length; // P5B
+    o.waystone = waystoneState(r); o.waystoneLeft = wayAt[i] >= 0 ? (wayAt[i] - ctx.tick) / TPS : 0;
     return o;
   }
   // giveXp and giveGold: test and __hc hooks (CR-code 13). The XP goes through the normal level-up path.
@@ -1199,6 +1324,7 @@ export function createRules(ctx, content, opts = {}) {
     setup, spawnHero, step, onBuy, onSell, holdFast, winner: () => winnerTeam, state,
     learn, autoLearn, itemCommand, heroInfo, heroInfoInto, giveXp: giveXpTo, giveGold: giveGoldTo, surrender, setTime, time, cycleInfo,
     recall, cancelRecall: cancelRecallOf, recallLeft, DRAW,
+    waystone, cancelWaystone: cancelWaystoneOf, waystoneLeft, buildOf: (id) => { const r = recOf(id); return r ? buildOf(r) : null; },
     get lanes() { return lanes; }, laneField: (team, ln) => team * 4 + ln,
     isEmpowered: (id) => w.alive(id) && empowered[w.idx(id)] === 1,
     isProtected: (id) => w.alive(id) && protectedB[w.idx(id)] === 1,
