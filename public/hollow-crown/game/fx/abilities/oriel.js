@@ -83,8 +83,8 @@ export const ORIEL_FX = {
       { t: 0, dur: 0.3, at: 'point', y: 0.5, draw: (pen, x, y, z) => pen.orb(x, y, z, 3, BEAD, LEAD) },
       // the ground ring (3 rows) before the dome closes and after it breaks (the shell draws its own)
       { t: 0, dur: R(4.8, 5.8, 6.8), at: 'point', draw: (pen, x, y, z, u, I) => { if (I.t < 0.8 || I.t >= I.def.domeEnd(I)) groundRing(pen, x, y, z); } },
-      { t: 0.2, dur: 0.35, at: 'point', draw: (pen, x, y, z, u, I) => panes(pen, x, y, z, 4, 4.6 * Math.min(1, u * 1.4), I, O2) },
-      { t: 0.55, dur: 0.25, at: 'point', draw: (pen, x, y, z, u, I) => panes(pen, x, y, z, 4 - u * 0.6, 4.6 - u * 0.8, I, O3) },
+      { ground: true, t: 0.2, dur: 0.35, at: 'point', draw: (pen, x, y, z, u, I) => panes(pen, x, y, z, 4, 4.6 * Math.min(1, u * 1.4), I, O2) },
+      { ground: true, t: 0.55, dur: 0.25, at: 'point', draw: (pen, x, y, z, u, I) => panes(pen, x, y, z, 4 - u * 0.6, 4.6 - u * 0.8, I, O3) },
       { t: 0.55, emit: 'gold', n: 20, at: 'point', y: 2.4, ring: 3.2, dir: 'up' },
       { t: 0.8, shake: [1, 0.12] }, // the dome closes (P4B: every ultimate shakes)
       { t: 0.8, dur: R(3.2, 4.2, 5.2), at: 'point', draw: (pen, x, y, z, u, I) => shell(pen, x, y, z, 4, 4.4, I, O4) },

@@ -198,7 +198,7 @@ export const COMMON_FX = {
     { t: 0, dur: 0.8, emit: 'lava', rate: 20, at: 'point', y: 0.1, spread: 1.6, dir: 'up' },
     { t: 0.8, emit: 'lava', n: 24, at: 'point', y: 0.2, spread: 1.2, dir: 'up' },
     { t: 0.8, emit: 'smokeSquare', n: 4, at: 'point', y: 0.4, spread: 1.2, dir: 'up' },
-    { t: 0.8, dur: 3, at: 'point', draw: (pen, x, y, z, u, I) => lavaPool(pen, x, y, z, 1.8, u, I) },
+    { ground: true, t: 0.8, dur: 3, at: 'point', draw: (pen, x, y, z, u, I) => lavaPool(pen, x, y, z, 1.8, u, I) },
     { t: 0.8, dur: 3, emit: 'flame', rate: 10, at: 'point', y: 0.05, spread: 1.6, dir: 'up' },
     { t: 0, dur: 0.8, at: 'point', light: { color: '#ff6a1f', radius: 1.4, intensity: 0.7, steps: 3 }, fadeIn: 0.8, fade: 0 },
     { t: 0.8, dur: 3, at: 'point', light: { color: '#ff6a1f', radius: 2.6, intensity: 1.3, steps: 4, flicker: 0.1 }, fade: 0.25 },

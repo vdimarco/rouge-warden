@@ -44,11 +44,12 @@ const check = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (
 const note = (msg) => console.log(`     ${msg}`);
 
 const tables = {};
-for (const set of ['heroes-1', 'heroes-2']) tables[set] = loadPoseTables(JSON.parse(fs.readFileSync(path.join(PUB, `game/content/anim/${set}.json`), 'utf8')));
+for (const set of ['heroes-1', 'heroes-2', 'heroes-3']) tables[set] = loadPoseTables(JSON.parse(fs.readFileSync(path.join(PUB, `game/content/anim/${set}.json`), 'utf8')));
 const defOf = (r) => { const [set, unit] = r.rig.split('#'); return tables[set].units[unit]; };
 
 // ---------- 1, 2: recipes, pivots, lights, scale ----------
-check(IDS.length === 6 && IDS.every((id) => RECIPES[id]), `six hero recipes in RECIPES (${Object.keys(RECIPES).join(', ')})`);
+// R5 P5A: ten heroes (heroes-3 holds the wave-1 rigs)
+check(IDS.length === 10 && IDS.every((id) => RECIPES[id] && HEROES[id]), `ten hero recipes in RECIPES (${Object.keys(RECIPES).join(', ')})`);
 const ids = IDS.filter((id) => RECIPES[id] && (!ONLY || ONLY.includes(id)));
 for (const id of ids) {
   const r = RECIPES[id], def = defOf(r);
@@ -229,7 +230,8 @@ for (const id of process.env.NOHEIGHT ? [] : ids) {
   const r = RECIPES[id], def = defOf(r);
   if (!def) continue;
   const built = buildRecipe(r, { rig: def }), m = built.mesh, Pp = m.positions, At = m.attrs, nv = Pp.length / 3;
-  const pxPerUnit = PX_PER_TILE * DISPLAY_HEIGHT[id] / built.height, cp = Math.cos(P50), sp = Math.sin(P50);
+  // the game falls back to the recipe's displayHeight (scene.js) when scale.js has no entry
+  const pxPerUnit = PX_PER_TILE * (DISPLAY_HEIGHT[id] ?? r.displayHeight) / built.height, cp = Math.cos(P50), sp = Math.sin(P50);
   const X = new Float64Array(nv), Y = new Float64Array(nv), Z = new Float64Array(nv);
   const sam = boneSamples(built, 0.5 / pxPerUnit), wIdx = def.index.weapon;
   const hands = Object.keys((def.rig && def.rig.grips) || {}).filter((h) => def.index[h] != null && sam.has(def.index[h]));
@@ -422,7 +424,7 @@ if (!process.env.NOBROWSER) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${url}/hollow-crown/tools/index.html`);
-    for (const id of ids) {
+    for (const id of ids.filter((k) => RECIPES[k].ref)) { // recipes without a reference sheet (ref: null) have no IoU views
       const rc = RECIPES[id];
       const frames = (TALL[id] || []).map((f) => ({ clip: f.clip, step: f.step, yaw: f.yaw, h: f.h }));
       const res = await page.evaluate(pageMeasure, { url: `/hollow-crown/game/content/models/heroes/${id}.js`, clip: rc.ref.clip || null, gameClip: 'idle', frames });

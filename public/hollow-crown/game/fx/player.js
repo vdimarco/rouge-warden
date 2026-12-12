@@ -374,7 +374,16 @@ export function createPlayer(FX, opts = {}) {
     if (I.t >= end) return;
     anchor(I, p.at, p.y);
     // held shapes outside the view are not drawn (`cull`: the shape's radius in tiles)
-    if (p.draw && pen.inView(tmpAt[0], tmpAt[2], p.cull, 8)) p.draw(pen, tmpAt[0], tmpAt[1], tmpAt[2], u, I);
+    if (p.draw && pen.inView(tmpAt[0], tmpAt[2], p.cull, 8)) {
+      // a glyph over an unseen caster is not drawn (it would leak a windup through fog)
+      if (!(p.hideUnseen && hiddenSrc(I))) {
+        const c0 = pen.store.nc, a0 = pen.store.na;
+        p.draw(pen, tmpAt[0], tmpAt[1], tmpAt[2], u, I);
+        // R5 P5A: faction ground art (flame rings, slag, roots) of an enemy cast is dimmed toward grey and
+        // loses its glow, so the side-coloured marks and rims over it stay the brightest thing there
+        if (p.ground && !I.ally) dimHeld(c0, a0);
+      }
+    }
     if (p.light) {
       const fi = p.fadeIn || 0, fo = p.fade ?? 0.3;
       let s = 1;
@@ -389,6 +398,19 @@ export function createPlayer(FX, opts = {}) {
       pushDecal(sink, tmpAt[0], tmpAt[1], tmpAt[2], D, u, I);
       if (D.rim && (D.shape === 'cone' || D.shape === 'line')) drawRim(sink, tmpAt[0], tmpAt[1], tmpAt[2], D, I);
     }
+  }
+
+  // Dim the held pixels written since (c0, a0): half brightness, half grey, no glow (enemy ground art).
+  function dimHeld(c0, a0) {
+    const dimArr = (A, from, to) => {
+      for (let o = from * 8; o < to * 8; o += 8) {
+        const r = A[o + 4], g = A[o + 5], b = A[o + 6], l = (r + g + b) / 3;
+        A[o + 4] = (r + l) * 0.3; A[o + 5] = (g + l) * 0.3; A[o + 6] = (b + l) * 0.3; A[o + 7] = 0;
+      }
+    };
+    const H = pen.store;
+    dimArr(H.cutArr, c0, H.nc);
+    dimArr(H.addArr, a0, H.na);
   }
 
   // A free shot from the source along the cast direction, turned by its place in a fan.

@@ -95,7 +95,7 @@ export const GORRUM_FX = {
   'gorrum.r': {
     id: 'gorrum.r',
     parts: [
-      { t: 0, dur: 1.6, at: 'origin', draw: (pen, x, y, z, u, I) => rootRing(pen, x, y, z, 2.4, Math.min(1, 0.25 + u * 3), I) },
+      { ground: true, t: 0, dur: 1.6, at: 'origin', draw: (pen, x, y, z, u, I) => rootRing(pen, x, y, z, 2.4, Math.min(1, 0.25 + u * 3), I) },
       { t: 0, emit: 'mote', n: 18, at: 'origin', y: 0.3, ring: 2.4, dir: 'up' },
       { t: 0.35, dur: 0.6, emit: 'leaf', rate: 120, at: 'origin', y: 0.3, spread: 1.4, dir: 'up' },
       { t: 0.95, emit: 'mote', n: 40, at: 'origin', y: 1.0, ring: 1.2, spread: 2, dir: 'out', lift: 0.3 },

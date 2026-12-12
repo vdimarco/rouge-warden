@@ -119,4 +119,78 @@ export const KITS = {
     }
     return null;
   },
+
+  // ----- Wave 1 (R5, P5A) -----
+  // Pell: dash in with Flue Dash, hop after a runner, drop Chimney Fall on a weak or grouped target,
+  // Soot Cloud up close. Out: hop and dash home.
+  pell(v) {
+    const { t, mode } = v;
+    if (mode === 'fight' && t >= 0) {
+      const d = v.dist(t), hero = v.f.mask[t] & v.HERO;
+      if (v.ready(3) && hero && d <= 8.5 && (hpPct(v, t) < 0.5 || v.heroesNear(v.f.x[t], v.f.z[t], 2) >= 2)) { const p = v.lead(t, 0, 0.85); return v.castAt(3, p[0], p[1]); }
+      if (v.ready(0) && d <= 5.2 && d > 1) return v.castAt(0, v.f.x[t], v.f.z[t]);
+      if (v.ready(2) && hero && d > 3 && d <= 5.5 && hpPct(v, t) < 0.7) return v.castAt(2, v.f.x[t], v.f.z[t]);
+      if (v.ready(1) && d <= 2.4) return v.castNone(1);
+    }
+    if (mode === 'retreat' && v.enemyHeroClose(6) > 0) {
+      if (v.ready(2)) { const p = v.toward(v.homeX, v.homeZ, 5); return v.castAt(2, p[0], p[1]); }
+      if (v.ready(0)) { const p = v.toward(v.homeX, v.homeZ, 5); return v.castAt(0, p[0], p[1]); }
+    }
+    if ((mode === 'farm' || mode === 'jungle') && v.ready(1) && v.manaPct > 0.6 && v.creepsNear(v.x, v.z, 2.5) >= 3) return v.castNone(1);
+    return null;
+  },
+
+  // Hesper: Kiln Ring where the target will be, a pool under it, Firebreak down the line, Foundry Floor
+  // on a group. Out: Firebreak on the chaser.
+  hesper(v) {
+    const { t, mode } = v;
+    if (mode === 'fight' && t >= 0) {
+      const d = v.dist(t);
+      if (v.ready(3) && d <= 9.5 && (v.heroesNear(v.f.x[t], v.f.z[t], 4.5) >= 2 || hpPct(v, t) < 0.55)) { const p = v.lead(t, 0, 0.6); return v.castAt(3, p[0], p[1]); }
+      if (v.ready(1) && d <= 8.5) { const p = v.lead(t, 0, 1.2); return v.castAt(1, p[0], p[1]); }
+      if (v.ready(2) && d <= 7.5) { const p = v.lead(t, 0, 0.5); return v.castAt(2, p[0], p[1]); }
+      if (v.ready(0) && d <= 8.5) { const p = v.lead(t, 0, 0.35); return v.castAt(0, p[0], p[1]); }
+    }
+    if (mode === 'retreat' && t >= 0 && v.dist(t) <= 6) {
+      if (v.ready(2)) return v.castAt(2, v.f.x[t], v.f.z[t]);
+      if (v.ready(0)) return v.castAt(0, (v.x + v.f.x[t]) / 2, (v.z + v.f.z[t]) / 2);
+    }
+    if ((mode === 'farm' || mode === 'jungle') && v.ready(0) && v.manaPct > 0.6) { const c = v.cluster(3, 8, 2); if (c) return v.castAt(0, c[0], c[1]); }
+    return null;
+  },
+
+  // Fenna: Cocoon on an ally about to fall, Mending Thread on the most hurt, Snare Silk on the target,
+  // Shroud Weave when the team is in a fight and hurt.
+  fenna(v) {
+    const { t, mode } = v;
+    if (mode === 'fight' || mode === 'retreat') {
+      if (v.ready(2)) { const a = v.hurtAlly(7, 0.3); if (a >= 0) return v.castOn(2, a); }
+      if (v.ready(3) && v.enemyHeroClose(8) > 0 && v.alliesNear(v.x, v.z, 6) >= 2 && v.hurtAlly(6, 0.6) >= 0) return v.castNone(3);
+      if (v.ready(0)) { const a = v.hurtAlly(8, mode === 'retreat' ? 0.85 : 0.7); if (a >= 0) return v.castOn(0, a); }
+    }
+    if (mode === 'fight' && t >= 0) {
+      const d = v.dist(t);
+      if (v.ready(1) && d <= 8.5) { const p = v.lead(t, 16, 0.35); return v.castAt(1, p[0], p[1]); }
+    }
+    if (mode === 'retreat' && t >= 0 && v.ready(1) && v.dist(t) <= 7) { const p = v.lead(t, 16, 0.35); return v.castAt(1, p[0], p[1]); }
+    if (mode === 'farm' && v.ready(0) && v.manaPct > 0.5) { const a = v.hurtAlly(8, 0.6); if (a >= 0) return v.castOn(0, a); }
+    if (mode === 'farm' && v.harass >= 0 && v.ready(1) && v.manaPct > 0.7 && v.dist(v.harass) <= 8.5) { const p = v.lead(v.harass, 16, 0.35); return v.castAt(1, p[0], p[1]); }
+    return null;
+  },
+
+  // Ossery: Dig In at range, Seed Lob and Burr Field on the target, Thornfall on a group from far away.
+  ossery(v) {
+    const { t, mode } = v;
+    if (mode === 'fight' && t >= 0) {
+      const d = v.dist(t);
+      if (v.ready(3) && d <= 15 && (v.heroesNear(v.f.x[t], v.f.z[t], 4) >= 2 || hpPct(v, t) < 0.6)) { const p = v.lead(t, 0, 1.1); return v.castAt(3, p[0], p[1]); }
+      if (v.ready(2) && d >= 4 && d <= 10 && v.enemyHeroClose(3.5) === 0) return v.castNone(2);
+      if (v.ready(0) && d <= 11) { const p = v.lead(t, 0, 0.35 + d / 14); return v.castAt(0, p[0], p[1]); }
+      if (v.ready(1) && d <= 9) { const p = v.lead(t, 0, 0.4); return v.castAt(1, p[0], p[1]); }
+    }
+    if (mode === 'retreat' && t >= 0 && v.ready(1) && v.dist(t) <= 7) return v.castAt(1, (v.x + v.f.x[t]) / 2, (v.z + v.f.z[t]) / 2);
+    if ((mode === 'farm' || mode === 'jungle') && v.ready(0) && v.manaPct > 0.55) { const c = v.cluster(3, 11, 1.8); if (c) return v.castAt(0, c[0], c[1]); }
+    if (mode === 'farm' && v.harass >= 0 && v.ready(0) && v.manaPct > 0.7 && v.dist(v.harass) <= 11) { const p = v.lead(v.harass, 0, 0.9); return v.castAt(0, p[0], p[1]); }
+    return null;
+  },
 };

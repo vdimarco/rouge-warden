@@ -7,7 +7,11 @@ import { ORIEL_FX } from './oriel.js';
 import { MIRROW_FX } from './mirrow.js';
 import { GORRUM_FX } from './gorrum.js';
 import { WREN_FX } from './wren.js';
+import { PELL_FX } from './pell.js';
+import { HESPER_FX } from './hesper.js';
+import { FENNA_FX } from './fenna.js';
+import { OSSERY_FX } from './ossery.js';
 import { withAims } from './aim.js';
 
 // withAims adds each active ability's windup ground mark (`<id>:windup`, P4B; see aim.js).
-export const ABILITY_FX = withAims({ ...BRANNOC_FX, ...SELA_FX, ...ORIEL_FX, ...MIRROW_FX, ...GORRUM_FX, ...WREN_FX });
+export const ABILITY_FX = withAims({ ...BRANNOC_FX, ...SELA_FX, ...ORIEL_FX, ...MIRROW_FX, ...GORRUM_FX, ...WREN_FX, ...PELL_FX, ...HESPER_FX, ...FENNA_FX, ...OSSERY_FX });

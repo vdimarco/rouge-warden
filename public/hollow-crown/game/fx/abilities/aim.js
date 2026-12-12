@@ -45,7 +45,53 @@ export function aimParts(id) {
   const decal = { shape: s.shape, r: s.r, color: 'side', alpha: AIM_ALPHA, rim: true, bold: true, grow: GROW };
   if (s.spread) decal.spread = s.spread;
   if (s.width) decal.width = s.width;
-  return [{ t: 0, dur, at: s.at, decal, cull: typeof s.r === 'number' ? s.r + 1 : 12 }];
+  return [
+    { t: 0, dur, at: s.at, decal, cull: typeof s.r === 'number' ? s.r + 1 : 12 },
+    { t: 0, dur, at: 'source', y: GLYPH_Y, hideUnseen: true, cull: 2, draw: glyphOf(s.shape) },
+  ];
+}
+
+// R5 P5A: a glyph over the caster's head for the windup, in the side colour: a ring for a circle, a fan
+// for a cone, an arrow along the aim for a line. The ground mark hides under a crowd and under the
+// caster's own bright art; the glyph stands above both, so shape and side read in a teamfight.
+// Prior art: overhead cast and threat icons in team games (the "!" over an enemy about to act in many
+// action RPGs, and the ability icon over a caster in Heroes of the Storm's and Smite's cast bars). We
+// take only the idea; the shapes and colours are ours (the side colours of player.js).
+export const GLYPH_Y = 2.5;
+const DARK = { '#3fe0c8': '#063a33', '#ff3d2a': '#5a0c04', '#ffb02e': '#4a2c04' };
+// texel offsets on a 2-texel grid (each cell a 2x2 block), centred on (0, 0)
+function cells(test) {
+  const out = [];
+  for (let gy = -3; gy <= 3; gy++) for (let gx = -3; gx <= 3; gx++) if (test(gx, gy)) out.push(gx * 2, gy * 2);
+  return out;
+}
+const RING_CELLS = cells((x, y) => { const d = Math.hypot(x, y); return d > 2.2 && d < 3.4; });
+const FAN_CELLS = cells((x, y) => y >= -3 && y <= 2 && (Math.abs(Math.abs(x) - (y + 3) * 0.5) < 0.6 || (y === 2 && Math.abs(x) <= 3)));
+function blocks(pen, x, y, z, list, color, dark) {
+  for (let k = 0; k < list.length; k += 2) pen.bb(x, y, z, list[k] - 1, list[k + 1] - 1, dark, 0, 4);
+  for (let k = 0; k < list.length; k += 2) pen.bb(x, y, z, list[k], list[k + 1], color, 1, 2);
+}
+function seg(pen, x0, y, z0, x1, z1, c, add, size) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / pen.tw));
+  for (let k = 0; k <= n; k++) pen.px(x0 + (x1 - x0) * k / n, y, z0 + (z1 - z0) * k / n, c, add, size);
+}
+function arrow(pen, x, y, z, I, color, dark) {
+  // along the aim in the world (so it points where the line goes), with a 2-texel stroke and a head
+  const dx = I.dx || 1, dz = I.dz || 0, L = 0.55, hx = x + dx * L, hz = z + dz * L;
+  const bx = hx - dx * 0.3, bz = hz - dz * 0.3, px = -dz * 0.25, pz = dx * 0.25;
+  for (const [c, add, size] of [[dark, 0, 4], [color, 1, 2]]) {
+    seg(pen, x - dx * L, y, z - dz * L, hx, hz, c, add, size);
+    seg(pen, hx, y, hz, bx + px, bz + pz, c, add, size);
+    seg(pen, hx, y, hz, bx - px, bz - pz, c, add, size);
+  }
+}
+const GLYPHS = {};
+function glyphOf(shape) {
+  if (GLYPHS[shape]) return GLYPHS[shape];
+  const draw = shape === 'line'
+    ? (pen, x, y, z, u, I) => arrow(pen, x, y, z, I, I.side, DARK[I.side] || '#101018')
+    : (pen, x, y, z, u, I) => blocks(pen, x, y, z, shape === 'cone' ? FAN_CELLS : RING_CELLS, I.side, DARK[I.side] || '#101018');
+  return (GLYPHS[shape] = draw);
 }
 
 // Add the windup mark to every active hero ability in `fx` (ids `<hero>.q|w|e|r`): the mark is its own
