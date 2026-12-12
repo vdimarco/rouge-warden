@@ -454,6 +454,11 @@ doc = dict(
         poseHz='Pose step rate (research/rendering.md 1.2): sample the clip at this rate and hold; a key with "impact" in ref may break the hold.'),
     units=units)
 
+# R5 P5E: attack shape (anticipation, smear, recovery) and creep hurt clips (shape.py)
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shape import finish as _finish
+print('shape.py: %d attack clips shaped, %d hurt clips added' % _finish(doc))
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 with open(OUT, 'w') as f:
     json.dump(doc, f, indent=1)

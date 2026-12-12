@@ -898,6 +898,11 @@ doc = {
 for name, clips in (('brannoc', bc), ('sela', sc), ('oriel', oc)):
     doc['units'][name] = pack(name, clips)
 
+# R5 P5E: attack shape (anticipation, smear, recovery) and creep hurt clips (shape.py)
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shape import finish as _finish
+print('shape.py: %d attack clips shaped, %d hurt clips added' % _finish(doc))
 import re
 txt = json.dumps(doc, indent=1, separators=(',', ': '))
 txt = re.sub(r'\[\s*("[A-Za-z]+"(?:,\s*"[A-Za-z]+")*)\s*\]', lambda m: '[' + re.sub(r',\s+', ', ', m.group(1)) + ']', txt)

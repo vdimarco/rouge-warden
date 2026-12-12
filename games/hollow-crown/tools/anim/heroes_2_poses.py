@@ -652,6 +652,11 @@ doc = dict(
         weaponPos='optional key field: weapon grip offset [x,y,z] in tiles in the weapon parent space (Wren staff); hands follow by IK. baseWeaponPos is the clip default, else the rig offset.'),
     units=units,
 )
+# R5 P5E: attack shape (anticipation, smear, recovery) and creep hurt clips (shape.py)
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shape import finish as _finish
+print('shape.py: %d attack clips shaped, %d hurt clips added' % _finish(doc))
 with open(OUT, 'w') as f:
     json.dump(doc, f, indent=1)
 print('wrote', OUT, sum(len(u['clips']) for u in units.values()), 'clips')

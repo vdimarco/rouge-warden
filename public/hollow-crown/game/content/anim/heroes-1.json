@@ -735,10 +735,47 @@
        }
       },
       {
-       "t": 0.417,
+       "t": 0.3747,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.0095,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [-0.6, 0.0, 0.0],
+        "chest": [-7.0, 3.6, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-6.2, -2.7, 0.0],
+        "upperArmL": [99.6, 0.0, 11.8],
+        "foreArmL": [35.5, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [111.4, 0.0, 17.6],
+        "foreArmR": [56.1, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [21.0, 8.0, 10.0],
+        "shinL": [29.2, 0.0, 0.0],
+        "footL": [-2.7, 8.0, 0.0],
+        "thighR": [-4.0, 8.0, 10.0],
+        "shinR": [10.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [103.7, -36.9, 0.0],
+        "kiln": [-3.3, 0.0, 0.0]
+       },
+       "weaponPos": [0.11, 0.03, 0.053],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       }
+      },
+      {
+       "t": 0.458,
        "frame": null,
        "grid": 5,
-       "ref": "plan windup: shovel over the head, lean back, front foot lifts",
+       "ref": "anticipation 2: plan windup: shovel over the head, lean back, front foot lifts",
        "ease": "out",
        "root": {
         "y": 0.0086,
@@ -770,6 +807,44 @@
         "handL": "handL",
         "handR": "handR"
        }
+      },
+      {
+       "t": 0.5413,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0298,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [10.8, 0.0, 0.0],
+        "chest": [12.0, 0.0, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-18.8, 0.0, 0.0],
+        "upperArmL": [78.0, 0.0, 10.0],
+        "foreArmL": [13.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [88.0, 0.0, 14.0],
+        "foreArmR": [13.8, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [37.0, 8.0, 10.0],
+        "shinL": [51.2, 0.0, 0.0],
+        "footL": [-11.2, 8.0, 0.0],
+        "thighR": [-11.0, 8.0, 10.0],
+        "shinR": [24.0, 0.0, 0.0],
+        "footR": [-35.0, 8.0, 0.0],
+        "weapon": [25.8, 0.0, 0.0],
+        "kiln": [3.8, 0.0, 0.0]
+       },
+       "weaponPos": [0.003, -0.04, 0.298],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       },
+       "smear": true
       },
       {
        "t": 0.583,
@@ -813,7 +888,7 @@
        "t": 0.75,
        "frame": null,
        "grid": 9,
-       "ref": "plan rebound, blade bounces up a little",
+       "ref": "recovery 1: plan rebound, blade bounces up a little",
        "ease": "out",
        "root": {
         "y": -0.0258,
@@ -850,7 +925,7 @@
        "t": 1.167,
        "frame": null,
        "grid": 14,
-       "ref": "plan recover: shovel back to port arms",
+       "ref": "recovery 2: plan recover: shovel back to port arms",
        "ease": "inOut",
        "root": {
         "y": -0.0049,
@@ -933,6 +1008,11 @@
        "name": "footL"
       },
       {
+       "t": 0.5413,
+       "name": "smear",
+       "grid": 6
+      },
+      {
        "t": 0.583,
        "grid": 7,
        "name": "hit",
@@ -945,7 +1025,8 @@
        "amp": 1
       }
      ],
-     "hitAt": 0.583
+     "hitAt": 0.583,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "attackB": {
      "length": 1.583,
@@ -992,10 +1073,47 @@
        }
       },
       {
-       "t": 0.417,
+       "t": 0.3747,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.0169,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [7.1, -11.0, 0.0],
+        "chest": [5.1, -12.9, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-5.1, 8.3, 0.0],
+        "upperArmL": [50.1, 0.0, 0.8],
+        "foreArmL": [46.5, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [17.9, 0.0, 31.9],
+        "foreArmR": [67.1, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [10.0, 8.0, 10.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-4.0, 8.0, 10.0],
+        "shinR": [10.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [28.8, -91.9, 0.0],
+        "kiln": [0.0, 0.0, -2.2]
+       },
+       "weaponPos": [-0.011, -0.245, 0.081],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       }
+      },
+      {
+       "t": 0.458,
        "frame": null,
        "grid": 5,
-       "ref": "plan windup: shovel cocked back over the right hip, torso twisted right",
+       "ref": "anticipation 2: plan windup: shovel cocked back over the right hip, torso twisted right",
        "ease": "out",
        "root": {
         "y": -0.0049,
@@ -1027,6 +1145,44 @@
         "handL": "handL",
         "handR": "handR"
        }
+      },
+      {
+       "t": 0.5413,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0059,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [9.4, 6.6, 0.0],
+        "chest": [7.4, 12.0, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-7.8, -7.0, 0.0],
+        "upperArmL": [42.0, 0.0, 44.0],
+        "foreArmL": [24.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [71.0, 0.0, -14.0],
+        "foreArmR": [23.0, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [14.2, 8.0, 10.0],
+        "shinL": [21.6, 0.0, 0.0],
+        "footL": [-7.4, 8.0, 0.0],
+        "thighR": [-4.0, 8.0, 10.0],
+        "shinR": [10.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [17.6, -53.2, 0.0],
+        "kiln": [0.0, 0.0, 3.0]
+       },
+       "weaponPos": [0.097, -0.183, 0.255],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       },
+       "smear": true
       },
       {
        "t": 0.583,
@@ -1070,7 +1226,7 @@
        "t": 0.833,
        "frame": null,
        "grid": 10,
-       "ref": "plan follow-through, shovel trails left",
+       "ref": "recovery 1: plan follow-through, shovel trails left",
        "ease": "out",
        "root": {
         "y": -0.0049,
@@ -1107,7 +1263,7 @@
        "t": 1.25,
        "frame": null,
        "grid": 15,
-       "ref": "plan recover",
+       "ref": "recovery 2: plan recover",
        "ease": "inOut",
        "root": {
         "y": -0.0049,
@@ -1185,12 +1341,18 @@
        "name": "whoosh"
       },
       {
+       "t": 0.5413,
+       "name": "smear",
+       "grid": 6
+      },
+      {
        "t": 0.583,
        "grid": 7,
        "name": "hit"
       }
      ],
-     "hitAt": 0.583
+     "hitAt": 0.583,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "castQ": {
      "length": 0.917,
@@ -1675,10 +1837,47 @@
        }
       },
       {
-       "t": 0.417,
+       "t": 0.3747,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": 0.0027,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [-2.8, 0.0, 0.0],
+        "chest": [-10.3, 3.6, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-7.3, -2.7, 0.0],
+        "upperArmL": [105.1, 0.0, 11.8],
+        "foreArmL": [30.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [116.9, 0.0, 17.6],
+        "foreArmR": [51.7, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [23.2, 8.0, 10.0],
+        "shinL": [32.5, 0.0, 0.0],
+        "footL": [-2.7, 8.0, 0.0],
+        "thighR": [-4.0, 8.0, 10.0],
+        "shinR": [10.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [109.2, -36.9, 0.0],
+        "kiln": [-5.5, 0.0, 0.0]
+       },
+       "weaponPos": [0.11, 0.052, 0.037],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       }
+      },
+      {
+       "t": 0.458,
        "frame": null,
        "grid": 5,
-       "ref": "plan bigger windup than attackA, kiln flares",
+       "ref": "anticipation 2: plan bigger windup than attackA, kiln flares",
        "ease": "out",
        "root": {
         "y": 0.0308,
@@ -1710,6 +1909,44 @@
         "handL": "handL",
         "handR": "handR"
        }
+      },
+      {
+       "t": 0.5413,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0406,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [12.4, 0.0, 0.0],
+        "chest": [13.0, 0.0, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-20.8, 0.0, 0.0],
+        "upperArmL": [75.4, 0.0, 10.0],
+        "foreArmL": [10.2, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [85.4, 0.0, 14.0],
+        "foreArmR": [11.2, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [43.8, 9.4, 12.8],
+        "shinL": [62.8, 0.0, 0.0],
+        "footL": [-15.4, 8.0, 0.0],
+        "thighR": [-13.8, 9.4, 12.8],
+        "shinR": [31.0, 0.0, 0.0],
+        "footR": [-44.8, 8.0, 0.0],
+        "weapon": [28.6, 0.0, 0.0],
+        "kiln": [4.0, 0.0, 0.0]
+       },
+       "weaponPos": [0.003, -0.068, 0.294],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       },
+       "smear": true
       },
       {
        "t": 0.583,
@@ -1787,6 +2024,80 @@
        }
       },
       {
+       "t": 1.139,
+       "frame": null,
+       "grid": 14,
+       "ref": "recovery 1: follow-through, the swing carries on and slows",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0381,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [18.0, 0.0, 0.0],
+        "chest": [20.0, 2.7, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-13.3, -2.0, 0.0],
+        "upperArmL": [56.7, 0.0, 11.3],
+        "foreArmL": [19.3, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [66.7, 0.0, 16.7],
+        "foreArmR": [40.0, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [32.7, 9.3, 12.7],
+        "shinL": [46.7, 0.0, 0.0],
+        "footL": [-14.0, 8.0, 0.0],
+        "thighR": [-12.0, 9.3, 12.7],
+        "shinR": [27.3, 0.0, 0.0],
+        "footR": [-39.3, 8.0, 0.0],
+        "weapon": [26.3, -27.3, 0.0],
+        "kiln": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [0.073, -0.18, 0.293],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       }
+      },
+      {
+       "t": 1.361,
+       "frame": null,
+       "grid": 16,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0275,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [7.0, 0.0, 0.0],
+        "chest": [7.0, 5.3, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-8.7, -4.0, 0.0],
+        "upperArmL": [47.3, 0.0, 12.7],
+        "foreArmL": [24.7, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [59.3, 0.0, 19.3],
+        "foreArmR": [64.0, 0.0, 0.0],
+        "handR": [10.0, 0.0, 0.0],
+        "thighL": [21.3, 8.7, 11.3],
+        "shinL": [31.3, 0.0, 0.0],
+        "footL": [-10.0, 8.0, 0.0],
+        "thighR": [-8.0, 8.7, 11.3],
+        "shinR": [18.7, 0.0, 0.0],
+        "footR": [-26.7, 8.0, 0.0],
+        "weapon": [36.7, -54.7, 0.0],
+        "kiln": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [0.147, -0.24, 0.237],
+       "ik": {
+        "handL": "handL",
+        "handR": "handR"
+       }
+      },
+      {
        "t": 1.583,
        "frame": null,
        "grid": 19,
@@ -1831,6 +2142,11 @@
        "name": "kilnFlare"
       },
       {
+       "t": 0.5413,
+       "name": "smear",
+       "grid": 6
+      },
+      {
        "t": 0.583,
        "grid": 7,
        "name": "hit",
@@ -1850,7 +2166,8 @@
        "big": true
       }
      ],
-     "hitAt": 0.583
+     "hitAt": 0.583,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "castR": {
      "length": 1.5,
@@ -3828,10 +4145,49 @@
        }
       },
       {
-       "t": 0.333,
+       "t": 0.2917,
        "frame": null,
        "grid": 4,
-       "ref": "plan hip aim: turn the hip to the target, crossbow swings up level",
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.0138,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [0.0, 17.7, 0.0],
+        "chest": [-0.9, 15.5, 0.0],
+        "neck": [2.0, -6.0, 0.0],
+        "head": [0.0, -18.8, 0.0],
+        "upperArmL": [41.0, 0.0, -1.0],
+        "foreArmL": [59.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [21.0, 0.0, 14.9],
+        "foreArmR": [74.5, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [6.0, 6.0, 4.0],
+        "shinL": [4.0, 0.0, 0.0],
+        "footL": [2.0, 6.0, 0.0],
+        "thighR": [-6.0, 6.0, 4.0],
+        "shinR": [4.0, 0.0, 0.0],
+        "footR": [-10.0, 6.0, 0.0],
+        "weapon": [2.2, -33.2, 0.0],
+        "hat": [0.0, 0.0, 0.0],
+        "coatF": [0.0, 0.0, 0.0],
+        "coatB": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.122, -0.354, 0.124],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 2: plan hip aim: turn the hip to the target, crossbow swings up level",
        "ease": "out",
        "root": {
         "y": -0.0018,
@@ -3865,6 +4221,46 @@
         "handR": "handR",
         "handL": "handL"
        }
+      },
+      {
+       "t": 0.4583,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0018,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [-1.4, 24.0, 0.0],
+        "chest": [-2.8, 20.0, 0.0],
+        "neck": [2.0, -6.0, 0.0],
+        "head": [0.0, -26.0, 0.0],
+        "upperArmL": [46.4, 0.0, -10.0],
+        "foreArmL": [53.6, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [26.4, 0.0, 14.0],
+        "foreArmR": [73.6, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [6.0, 6.0, 4.0],
+        "shinL": [4.0, 0.0, 0.0],
+        "footL": [2.0, 6.0, 0.0],
+        "thighR": [-6.0, 6.0, 4.0],
+        "shinR": [4.0, 0.0, 0.0],
+        "footR": [-10.0, 6.0, 0.0],
+        "weapon": [9.4, -44.0, 0.0],
+        "hat": [-2.8, 0.0, 0.0],
+        "coatF": [0.0, 0.0, 0.0],
+        "coatB": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.14, -0.283, 0.126],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       },
+       "smear": true
       },
       {
        "t": 0.5,
@@ -3909,7 +4305,7 @@
        "t": 0.583,
        "frame": null,
        "grid": 7,
-       "ref": "plan recoil settles",
+       "ref": "recovery 1: plan recoil settles",
        "ease": "out",
        "root": {
         "y": -0.0018,
@@ -3939,6 +4335,45 @@
         "coatB": [0.0, 0.0, 0.0]
        },
        "weaponPos": [-0.14, -0.3, 0.15],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 1.0,
+       "frame": null,
+       "grid": 12,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0098,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [-3.0, 16.0, 0.0],
+        "chest": [-4.0, 14.0, 0.0],
+        "neck": [2.0, -6.0, 0.0],
+        "head": [0.0, -17.0, 0.0],
+        "upperArmL": [40.0, 0.0, 0.0],
+        "foreArmL": [60.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [20.0, 0.0, 15.0],
+        "foreArmR": [75.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [6.0, 6.0, 4.0],
+        "shinL": [4.0, 0.0, 0.0],
+        "footL": [2.0, 6.0, 0.0],
+        "thighR": [-6.0, 6.0, 4.0],
+        "shinR": [4.0, 0.0, 0.0],
+        "footR": [-10.0, 6.0, 0.0],
+        "weapon": [2.0, -31.0, 0.0],
+        "hat": [0.0, 0.0, 0.0],
+        "coatF": [0.0, 0.0, 0.0],
+        "coatB": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.12, -0.36, 0.115],
        "ik": {
         "handR": "handR",
         "handL": "handL"
@@ -3986,6 +4421,11 @@
      ],
      "events": [
       {
+       "t": 0.4583,
+       "name": "smear",
+       "grid": 5
+      },
+      {
        "t": 0.5,
        "grid": 6,
        "name": "release",
@@ -3998,7 +4438,8 @@
        "name": "twang"
       }
      ],
-     "releaseAt": 0.5
+     "releaseAt": 0.5,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "attackB": {
      "length": 1.417,
@@ -4047,10 +4488,49 @@
        }
       },
       {
-       "t": 0.333,
+       "t": 0.2917,
        "frame": null,
        "grid": 4,
-       "ref": "plan shoulder aim: stock to the shoulder, cheek on the stock",
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.0138,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [0.0, 21.0, 0.0],
+        "chest": [-0.9, 21.0, 0.0],
+        "neck": [0.9, -13.7, 0.0],
+        "head": [2.2, -21.0, 0.0],
+        "upperArmL": [60.8, 0.0, -6.5],
+        "foreArmL": [48.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [48.5, 0.0, 12.7],
+        "foreArmR": [63.5, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [6.0, 6.0, 4.0],
+        "shinL": [4.0, 0.0, 0.0],
+        "footL": [2.0, 6.0, 0.0],
+        "thighR": [-6.0, 6.0, 4.0],
+        "shinR": [4.0, 0.0, 0.0],
+        "footR": [-10.0, 6.0, 0.0],
+        "weapon": [1.1, -42.0, 0.0],
+        "hat": [0.0, 0.0, 0.0],
+        "coatF": [0.0, 0.0, 0.0],
+        "coatB": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.144, -0.123, 0.113],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 2: plan shoulder aim: stock to the shoulder, cheek on the stock",
        "ease": "out",
        "root": {
         "y": -0.0018,
@@ -4084,6 +4564,46 @@
         "handR": "handR",
         "handL": "handL"
        }
+      },
+      {
+       "t": 0.4583,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0018,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [0.0, 30.0, 0.0],
+        "chest": [-4.2, 30.0, 0.0],
+        "neck": [0.0, -20.0, 0.0],
+        "head": [4.0, -30.0, 0.0],
+        "upperArmL": [86.0, 0.0, -20.0],
+        "foreArmL": [30.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [80.0, 0.0, 10.0],
+        "foreArmR": [50.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [6.0, 6.0, 4.0],
+        "shinL": [4.0, 0.0, 0.0],
+        "footL": [2.0, 6.0, 0.0],
+        "thighR": [-6.0, 6.0, 4.0],
+        "shinR": [4.0, 0.0, 0.0],
+        "footR": [-10.0, 6.0, 0.0],
+        "weapon": [7.4, -60.0, 0.0],
+        "hat": [-4.2, 0.0, 0.0],
+        "coatF": [0.0, 0.0, 0.0],
+        "coatB": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.18, 0.12, 0.106],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       },
+       "smear": true
       },
       {
        "t": 0.5,
@@ -4128,7 +4648,7 @@
        "t": 0.667,
        "frame": null,
        "grid": 8,
-       "ref": "plan recover from recoil",
+       "ref": "recovery 1: plan recover from recoil",
        "ease": "out",
        "root": {
         "y": -0.0018,
@@ -4158,6 +4678,45 @@
         "coatB": [0.0, 0.0, 0.0]
        },
        "weaponPos": [-0.18, 0.12, 0.14],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 1.042,
+       "frame": null,
+       "grid": 13,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0098,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [-3.0, 20.0, 0.0],
+        "chest": [-4.0, 20.0, 0.0],
+        "neck": [1.0, -13.0, 0.0],
+        "head": [2.0, -20.0, 0.0],
+        "upperArmL": [58.0, 0.0, -5.0],
+        "foreArmL": [50.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [45.0, 0.0, 13.0],
+        "foreArmR": [65.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [6.0, 6.0, 4.0],
+        "shinL": [4.0, 0.0, 0.0],
+        "footL": [2.0, 6.0, 0.0],
+        "thighR": [-6.0, 6.0, 4.0],
+        "shinR": [4.0, 0.0, 0.0],
+        "footR": [-10.0, 6.0, 0.0],
+        "weapon": [1.0, -40.0, 0.0],
+        "hat": [0.0, 0.0, 0.0],
+        "coatF": [0.0, 0.0, 0.0],
+        "coatB": [0.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.14, -0.15, 0.11],
        "ik": {
         "handR": "handR",
         "handL": "handL"
@@ -4205,6 +4764,11 @@
      ],
      "events": [
       {
+       "t": 0.4583,
+       "name": "smear",
+       "grid": 5
+      },
+      {
        "t": 0.5,
        "grid": 6,
        "name": "release",
@@ -4217,7 +4781,8 @@
        "name": "twang"
       }
      ],
-     "releaseAt": 0.5
+     "releaseAt": 0.5,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "castQ": {
      "length": 0.833,
@@ -6858,10 +7423,47 @@
        }
       },
       {
-       "t": 0.333,
+       "t": 0.2917,
        "frame": null,
        "grid": 4,
-       "ref": "plan raise the staff, bead pulled back over the shoulder",
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.0157,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [15.8, 5.5, 0.0],
+        "chest": [9.4, 8.2, 0.0],
+        "neck": [-14.0, 0.0, 0.0],
+        "head": [-14.9, -7.3, 0.0],
+        "upperArmL": [47.5, 0.0, -1.0],
+        "foreArmL": [40.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [84.0, 0.0, 21.8],
+        "foreArmR": [64.5, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [120.9, -7.3, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.345, -0.38, 0.044],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 2: plan raise the staff, bead pulled back over the shoulder",
        "ease": "out",
        "root": {
         "y": -0.0037,
@@ -6893,6 +7495,44 @@
         "handR": "handR",
         "handL": "handL"
        }
+      },
+      {
+       "t": 0.4583,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0037,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [14.0, 10.0, 0.0],
+        "chest": [8.2, 12.8, 0.0],
+        "neck": [-14.0, 0.0, 0.0],
+        "head": [-14.0, -10.0, 0.0],
+        "upperArmL": [70.0, 0.0, -10.0],
+        "foreArmL": [40.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [93.0, 0.0, 11.0],
+        "foreArmR": [42.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [30.0, -1.0, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.215, -0.115, 0.07],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       },
+       "smear": true
       },
       {
        "t": 0.5,
@@ -6970,6 +7610,80 @@
        }
       },
       {
+       "t": 1.0,
+       "frame": null,
+       "grid": 12,
+       "ref": "recovery 1: follow-through, the swing carries on and slows",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0077,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [19.3, 6.7, 0.0],
+        "chest": [16.0, 11.3, 0.0],
+        "neck": [-14.0, 0.0, 0.0],
+        "head": [-14.7, -8.0, 0.0],
+        "upperArmL": [53.3, 0.0, -3.3],
+        "foreArmL": [40.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [69.3, 0.0, 14.7],
+        "foreArmR": [50.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [56.7, -1.3, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.267, -0.28, 0.127],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 1.25,
+       "frame": null,
+       "grid": 15,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0117,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [13.7, 3.3, 0.0],
+        "chest": [11.0, 8.7, 0.0],
+        "neck": [-14.0, 0.0, 0.0],
+        "head": [-15.3, -6.0, 0.0],
+        "upperArmL": [36.7, 0.0, 3.3],
+        "foreArmL": [40.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [54.7, 0.0, 19.3],
+        "foreArmR": [60.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [89.3, -2.7, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.333, -0.44, 0.173],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
        "t": 1.5,
        "frame": null,
        "grid": 18,
@@ -7008,6 +7722,11 @@
      ],
      "events": [
       {
+       "t": 0.4583,
+       "name": "smear",
+       "grid": 5
+      },
+      {
        "t": 0.5,
        "grid": 6,
        "name": "release",
@@ -7015,7 +7734,8 @@
        "at": "weapon:1.40"
       }
      ],
-     "releaseAt": 0.5
+     "releaseAt": 0.5,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "attackB": {
      "length": 1.5,
@@ -7061,10 +7781,47 @@
        }
       },
       {
-       "t": 0.333,
+       "t": 0.2917,
        "frame": null,
        "grid": 4,
-       "ref": "plan pipe to the mouth, level toward the target",
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.0157,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [12.5, 0.0, 0.0],
+        "chest": [8.3, 2.7, 0.0],
+        "neck": [-8.5, 0.0, 0.0],
+        "head": [-10.5, -1.8, 0.0],
+        "upperArmL": [36.5, 0.0, -3.2],
+        "foreArmL": [67.5, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [51.0, 0.0, 16.3],
+        "foreArmR": [92.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [52.7, -1.8, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.18, -0.017, 0.198],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       }
+      },
+      {
+       "t": 0.375,
+       "frame": null,
+       "grid": 4,
+       "ref": "anticipation 2: plan pipe to the mouth, level toward the target",
        "ease": "out",
        "root": {
         "y": -0.0037,
@@ -7096,6 +7853,44 @@
         "handR": "handR",
         "handL": "handL"
        }
+      },
+      {
+       "t": 0.4583,
+       "frame": null,
+       "grid": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.0037,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [8.0, 0.0, 0.0],
+        "chest": [6.2, 0.0, 0.0],
+        "neck": [-4.0, 0.0, 0.0],
+        "head": [-6.0, 0.0, 0.0],
+        "upperArmL": [50.0, 0.0, -14.0],
+        "foreArmL": [90.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [60.0, 0.0, 10.0],
+        "foreArmR": [110.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [-4.0, 0.0, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [0.0, 0.46, 0.18],
+       "ik": {
+        "handR": "handR",
+        "handL": "handL"
+       },
+       "smear": true
       },
       {
        "t": 0.5,
@@ -7138,7 +7933,7 @@
        "t": 0.833,
        "frame": null,
        "grid": 10,
-       "ref": "plan lower the pipe",
+       "ref": "recovery 1: plan lower the pipe",
        "ease": "out",
        "root": {
         "y": -0.0037,
@@ -7166,6 +7961,42 @@
         "apron": [-10.0, 0.0, 0.0]
        },
        "weaponPos": [-0.2, 0.0, 0.18],
+       "ik": {
+        "handR": "handR"
+       }
+      },
+      {
+       "t": 1.1665,
+       "frame": null,
+       "grid": 14,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": -0.0117,
+        "yaw": 0.0,
+        "pitch": 0.0
+       },
+       "pose": {
+        "spine": [10.0, 0.0, 0.0],
+        "chest": [6.0, 3.0, 0.0],
+        "neck": [-9.0, 0.0, 0.0],
+        "head": [-11.0, -2.0, 0.0],
+        "upperArmL": [35.0, 0.0, -2.0],
+        "foreArmL": [65.0, 0.0, 0.0],
+        "handL": [0.0, 0.0, 0.0],
+        "upperArmR": [45.0, 0.0, 20.0],
+        "foreArmR": [90.0, 0.0, 0.0],
+        "handR": [0.0, 0.0, 0.0],
+        "thighL": [10.0, 6.0, 4.0],
+        "shinL": [16.0, 0.0, 0.0],
+        "footL": [-6.0, 8.0, 0.0],
+        "thighR": [-2.0, 6.0, 4.0],
+        "shinR": [12.0, 0.0, 0.0],
+        "footR": [-14.0, 8.0, 0.0],
+        "weapon": [76.0, -4.0, 0.0],
+        "apron": [-10.0, 0.0, 0.0]
+       },
+       "weaponPos": [-0.3, -0.3, 0.2],
        "ik": {
         "handR": "handR"
        }
@@ -7209,6 +8040,11 @@
      ],
      "events": [
       {
+       "t": 0.4583,
+       "name": "smear",
+       "grid": 5
+      },
+      {
        "t": 0.5,
        "grid": 6,
        "name": "release",
@@ -7221,7 +8057,8 @@
        "name": "puff"
       }
      ],
-     "releaseAt": 0.5
+     "releaseAt": 0.5,
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "castQ": {
      "length": 1.083,

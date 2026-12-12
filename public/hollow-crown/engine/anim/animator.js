@@ -55,7 +55,8 @@ export function createAnimator(rig, clips, opts = {}) {
   // fractional state in a typed array: a closure variable that holds a fraction makes a new heap number on
   // every write (critic R0b perf 8). NUM[0] stride rate, [1] ground speed, [2] smoothed frame dt,
   // [3] forced impact time (-1 none), [4] hold span in seconds.
-  const NUM = new Float64Array(5); NUM[0] = 1; NUM[3] = -1;
+  // [5] clip time of the newest clip shown by the held pose (R5 P5E: checks see which key a hold shows).
+  const NUM = new Float64Array(6); NUM[0] = 1; NUM[3] = -1;
   const weaponFix = { shift: 0, lift: 0, reachLeft: 0 };
   const WS = new Float64Array(8), OUT = new Float64Array(1), SPAN = new Float64Array(3);
   const vel = new Float32Array(2), prevPlace = new Float32Array(2), GS = createSample(J), GQ = new Float32Array(J * 4);
@@ -78,6 +79,8 @@ export function createAnimator(rig, clips, opts = {}) {
     // display frames each held pose lasts (floor(frame rate / poseHz)); true on frames that took a new pose
     get holdFrames() { return holdFrames; },
     get stepped() { return stepNow; },
+    // clip time (abs seconds) the held pose of the newest clip was sampled at (R5 P5E)
+    get shownAt() { return NUM[5]; },
     weaponFix,
     attach: null,
     pose: { quats: held, root: heldRoot, weaponPos: heldWeapon },
@@ -314,6 +317,15 @@ export function createAnimator(rig, clips, opts = {}) {
         if (o > a + 1e-6 && o < b - 1e-6 && o < wall) { OUT[0] = o; return; }
       }
     }
+    // R5 P5E: an impact comes inside this hold and no key before it: keep showing the last key before the
+    // impact (the smear), so the contact snaps from it and no in-between sits between smear and contact.
+    if (wall < b - 1e-6) {
+      const pa = s.loop ? Math.floor(a / L) : 0;
+      let last = -1;
+      for (let i = 0; i < keys.length; i++) { const o = pa * L + keys[i].t; if (o <= a + 1e-6 && o > last) last = o; }
+      for (let i = 0; i < times.length; i++) { const o = pa * L + times[i]; if (o <= a + 1e-6 && o >= last) last = -1; }
+      if (last >= 0 && a - last < (b - a)) OUT[0] = last;
+    }
   }
 
   // crossfade weights of the states into w (no allocation)
@@ -367,6 +379,7 @@ export function createAnimator(rig, clips, opts = {}) {
       acc += w;
     }
     sampleState(top, S, topAt);
+    NUM[5] = topAt >= 0 ? topAt : top.abs;
     heldKey = top.clip.keys[S.key];
     if (gaitOn && top.f >= 1) remapLegs(top, qa);
     // additive layers: (sample(t) - sample(0)) * weight, added as a rotation after the base

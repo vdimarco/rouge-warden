@@ -823,10 +823,54 @@
        "ease": "inOut"
       },
       {
+       "t": 0.1,
+       "frame": null,
+       "plannedFrame": 1,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "pitch": -4.4,
+        "z": -0.022,
+        "y": -0.012
+       },
+       "pose": {
+        "chest": [
+         -2.2,
+         11.0,
+         0.0
+        ],
+        "upperArmL": [
+         5.5,
+         8.2,
+         8.2
+        ],
+        "foreArmL": [
+         27.5,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         8.2,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -5.5,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         11.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.2,
        "frame": null,
        "plannedFrame": 2,
-       "ref": "authored",
+       "ref": "anticipation 2: authored",
        "ease": "inOut",
        "root": {
         "pitch": -8,
@@ -853,17 +897,71 @@
          0.0,
          0.0
         ],
-        "shinL": [
-         20.0,
-         0.0,
-         0.0
-        ],
         "thighR": [
          -10.0,
          0.0,
          0.0
+        ],
+        "shinL": [
+         20.0,
+         0.0,
+         0.0
         ]
        }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "pitch": 8.0,
+        "z": 0.056
+       },
+       "pose": {
+        "chest": [
+         3.0,
+         -6.6,
+         0.0
+        ],
+        "upperArmL": [
+         64.0,
+         1.5,
+         6.0
+        ],
+        "foreArmL": [
+         14.0,
+         0.0,
+         0.0
+        ],
+        "handL": [
+         0.0,
+         -9.0,
+         0.0
+        ],
+        "thighL": [
+         25.5,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -20.5,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         13.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         10.5,
+         0.0,
+         0.0
+        ]
+       },
+       "smear": true
       },
       {
        "t": 0.35,
@@ -975,7 +1073,7 @@
        "t": 0.6,
        "frame": null,
        "plannedFrame": 7,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "out",
        "root": {
         "pitch": -3,
@@ -1000,6 +1098,35 @@
        }
       },
       {
+       "t": 0.8,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "pitch": -1.5,
+        "z": 0.015,
+        "y": -0.008
+       },
+       "pose": {
+        "chest": [
+         -4.0,
+         2.5,
+         0.0
+        ],
+        "upperArmL": [
+         12.5,
+         5.0,
+         5.0
+        ],
+        "foreArmL": [
+         15.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 1.0,
        "frame": null,
        "plannedFrame": 12,
@@ -1014,6 +1141,10 @@
        "data": "whoosh"
       },
       {
+       "t": 0.3,
+       "name": "smear"
+      },
+      {
        "t": 0.35,
        "name": "hit"
       },
@@ -1022,7 +1153,8 @@
        "name": "sfx",
        "data": "shield-bash"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "death": {
      "length": 1.2,
@@ -1243,6 +1375,61 @@
        "data": "helmet windows go dark"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   },
@@ -2086,14 +2273,15 @@
        "ease": "inOut"
       },
       {
-       "t": 0.2,
+       "t": 0.17,
        "frame": null,
        "plannedFrame": 2,
-       "ref": "authored",
-       "ease": "inOut",
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
        "root": {
         "z": -0.03,
-        "pitch": -6
+        "pitch": -6,
+        "y": -0.012
        },
        "pose": {
         "chest": [
@@ -2129,10 +2317,10 @@
        }
       },
       {
-       "t": 0.32,
+       "t": 0.27,
        "frame": null,
-       "plannedFrame": 4,
-       "ref": "windup end: puff drawn to the chest",
+       "plannedFrame": 3,
+       "ref": "anticipation 2: windup end: puff drawn to the chest",
        "ease": "inOut",
        "root": {
         "z": -0.04,
@@ -2164,17 +2352,71 @@
          0.0,
          0.0
         ],
-        "cap": [
-         -7.0,
-         0.0,
-         0.0
-        ],
         "thighR": [
          -10.0,
          0.0,
          0.0
+        ],
+        "cap": [
+         -7.0,
+         0.0,
+         0.0
         ]
        }
+      },
+      {
+       "t": 0.37,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "pitch": 4.8,
+        "z": 0.024
+       },
+       "pose": {
+        "chest": [
+         3.2,
+         -3.4,
+         0.0
+        ],
+        "upperArmL": [
+         48.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         48.0,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         10.5,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -13.5,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         2.1,
+         0.0,
+         0.0
+        ]
+       },
+       "smear": true
       },
       {
        "t": 0.42,
@@ -2286,7 +2528,7 @@
        "t": 0.8,
        "frame": null,
        "plannedFrame": 10,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "out",
        "root": {
         "z": 0.01,
@@ -2321,6 +2563,45 @@
        }
       },
       {
+       "t": 1.0,
+       "frame": null,
+       "plannedFrame": 12,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "pitch": 1.0,
+        "z": 0.005,
+        "y": -0.008
+       },
+       "pose": {
+        "upperArmL": [
+         12.5,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         12.5,
+         0.0,
+         0.0
+        ],
+        "foreArmL": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         5.0,
+         0.0,
+         0.0
+        ],
+        "cap": [
+         1.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 1.2,
        "frame": null,
        "plannedFrame": 14,
@@ -2335,6 +2616,10 @@
        "data": "spore-gather"
       },
       {
+       "t": 0.37,
+       "name": "smear"
+      },
+      {
        "t": 0.42,
        "name": "release"
       },
@@ -2343,7 +2628,8 @@
        "name": "sfx",
        "data": "spore-flick"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "death": {
      "length": 1.2,
@@ -2564,6 +2850,61 @@
        "data": "spore cloud from the cap"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   },
@@ -3453,23 +3794,24 @@
        "ease": "inOut"
       },
       {
-       "t": 0.4,
+       "t": 0.625,
        "frame": null,
-       "plannedFrame": 5,
-       "ref": "authored",
-       "ease": "inOut",
+       "plannedFrame": 8,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
        "root": {
         "z": -0.03,
-        "pitch": -4
+        "pitch": -4,
+        "y": -0.012
        },
        "pose": {
-        "geode": [
-         -10.0,
+        "head": [
+         -6.0,
          0.0,
          0.0
         ],
-        "head": [
-         -6.0,
+        "geode": [
+         -10.0,
          0.0,
          0.0
         ],
@@ -3496,10 +3838,10 @@
        }
       },
       {
-       "t": 0.7,
+       "t": 0.725,
        "frame": null,
-       "plannedFrame": 8,
-       "ref": "windup end: geode cocked back",
+       "plannedFrame": 9,
+       "ref": "anticipation 2: windup end: geode cocked back",
        "ease": "inOut",
        "root": {
         "z": -0.04,
@@ -3507,11 +3849,6 @@
         "y": -0.02
        },
        "pose": {
-        "geode": [
-         -14.0,
-         0.0,
-         0.0
-        ],
         "head": [
          -8.0,
          0.0,
@@ -3519,6 +3856,11 @@
         ],
         "jaw": [
          15.0,
+         0.0,
+         0.0
+        ],
+        "geode": [
+         -14.0,
          0.0,
          0.0
         ],
@@ -3543,6 +3885,56 @@
          0.0
         ]
        }
+      },
+      {
+       "t": 0.825,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": -0.004,
+        "pitch": 3.6,
+        "z": 0.016
+       },
+       "pose": {
+        "head": [
+         4.6,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         6.0,
+         0.0,
+         0.0
+        ],
+        "geode": [
+         8.4,
+         0.0,
+         0.0
+        ],
+        "upperArmL": [
+         7.6,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         7.6,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -1.4,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -1.4,
+         0.0,
+         0.0
+        ]
+       },
+       "smear": true
       },
       {
        "t": 0.875,
@@ -3644,7 +4036,7 @@
        "t": 1.5,
        "frame": null,
        "plannedFrame": 18,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "out",
        "root": {
         "z": 0.0,
@@ -3658,6 +4050,30 @@
         ],
         "head": [
          0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 2.0,
+       "frame": null,
+       "plannedFrame": 24,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "pitch": 0.0,
+        "z": 0.0,
+        "y": -0.008
+       },
+       "pose": {
+        "head": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "geode": [
+         -2.0,
          0.0,
          0.0
         ]
@@ -3678,6 +4094,10 @@
        "data": "crystal-grind"
       },
       {
+       "t": 0.825,
+       "name": "smear"
+      },
+      {
        "t": 0.875,
        "name": "release"
       },
@@ -3691,7 +4111,8 @@
        "name": "shardFlare",
        "data": "geode top flashes"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "death": {
      "length": 1.6,
@@ -3925,6 +4346,66 @@
        "data": "shards"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   },
@@ -4920,16 +5401,26 @@
        }
       },
       {
-       "t": 0.15,
+       "t": 0.2817,
        "frame": null,
-       "plannedFrame": 2,
-       "ref": "authored",
-       "ease": "inOut",
+       "plannedFrame": 3,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
        "root": {
-        "y": 0.04,
+        "y": 0.028,
         "pitch": -10
        },
        "pose": {
+        "antennaL": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         10.0,
+         0.0,
+         0.0
+        ],
         "wingL": [
          0.0,
          0.0,
@@ -4949,24 +5440,14 @@
          0.0,
          0.0,
          20.0
-        ],
-        "antennaL": [
-         10.0,
-         0.0,
-         0.0
-        ],
-        "antennaR": [
-         10.0,
-         0.0,
-         0.0
         ]
        }
       },
       {
-       "t": 0.3,
+       "t": 0.365,
        "frame": null,
        "plannedFrame": 4,
-       "ref": "windup: rears back, wings high",
+       "ref": "anticipation 2: windup: rears back, wings high",
        "ease": "inOut",
        "root": {
         "y": 0.06,
@@ -4974,6 +5455,21 @@
         "z": -0.03
        },
        "pose": {
+        "head": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "antennaL": [
+         12.0,
+         0.0,
+         0.0
+        ],
+        "antennaR": [
+         12.0,
+         0.0,
+         0.0
+        ],
         "wingL": [
          0.0,
          0.0,
@@ -4993,23 +5489,58 @@
          0.0,
          0.0,
          30.0
+        ]
+       }
+      },
+      {
+       "t": 0.4483,
+       "frame": null,
+       "plannedFrame": 5,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": 0.012,
+        "pitch": 8.4,
+        "z": 0.026
+       },
+       "pose": {
+        "head": [
+         8.2,
+         0.0,
+         0.0
         ],
         "antennaL": [
-         12.0,
+         -4.8,
          0.0,
          0.0
         ],
         "antennaR": [
-         12.0,
+         -4.8,
          0.0,
          0.0
         ],
-        "head": [
-         -8.0,
+        "wingL": [
          0.0,
-         0.0
+         0.0,
+         -11.5
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -11.5
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -8.5
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -8.5
         ]
-       }
+       },
+       "smear": true
       },
       {
        "t": 0.49,
@@ -5113,7 +5644,7 @@
        "t": 0.9,
        "frame": null,
        "plannedFrame": 11,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "inOut",
        "root": {
         "y": 0.02,
@@ -5139,6 +5670,39 @@
          0.0,
          0.0,
          5.0
+        ]
+       }
+      },
+      {
+       "t": 1.15,
+       "frame": null,
+       "plannedFrame": 14,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": 0.002,
+        "pitch": 2.0
+       },
+       "pose": {
+        "wingL": [
+         0.0,
+         0.0,
+         -7.5
+        ],
+        "wingR": [
+         0.0,
+         0.0,
+         -7.5
+        ],
+        "wing2L": [
+         0.0,
+         0.0,
+         -5.0
+        ],
+        "wing2R": [
+         0.0,
+         0.0,
+         -5.0
         ]
        }
       },
@@ -5179,6 +5743,10 @@
        "data": "wing-flutter"
       },
       {
+       "t": 0.4483,
+       "name": "smear"
+      },
+      {
        "t": 0.49,
        "name": "release"
       },
@@ -5192,7 +5760,8 @@
        "name": "puff",
        "data": "amber dust from the wings"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "death": {
      "length": 1.4,
@@ -5395,6 +5964,61 @@
        "data": "dust"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.0833,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   },
@@ -6237,14 +6861,15 @@
        "ease": "inOut"
       },
       {
-       "t": 0.3,
+       "t": 0.38,
        "frame": null,
-       "plannedFrame": 4,
-       "ref": "authored",
-       "ease": "inOut",
+       "plannedFrame": 5,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
        "root": {
         "z": -0.03,
-        "pitch": -6
+        "pitch": -6,
+        "y": -0.012
        },
        "pose": {
         "chest": [
@@ -6262,23 +6887,23 @@
          0.0,
          0.0
         ],
-        "thighR": [
-         -8.0,
+        "thighL": [
+         10.0,
          0.0,
          0.0
         ],
-        "thighL": [
-         10.0,
+        "thighR": [
+         -8.0,
          0.0,
          0.0
         ]
        }
       },
       {
-       "t": 0.5,
+       "t": 0.48,
        "frame": null,
        "plannedFrame": 6,
-       "ref": "windup end",
+       "ref": "anticipation 2: windup end",
        "ease": "inOut",
        "root": {
         "z": -0.04,
@@ -6300,17 +6925,66 @@
          0.0,
          0.0
         ],
-        "thighR": [
-         -10.0,
-         0.0,
-         0.0
-        ],
         "thighL": [
          12.0,
          0.0,
          0.0
+        ],
+        "thighR": [
+         -10.0,
+         0.0,
+         0.0
         ]
        }
+      },
+      {
+       "t": 0.58,
+       "frame": null,
+       "plannedFrame": 7,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "pitch": 8.0,
+        "z": 0.04
+       },
+       "pose": {
+        "chest": [
+         5.4,
+         -8.5,
+         0.0
+        ],
+        "upperArmR": [
+         67.5,
+         0.0,
+         7.0
+        ],
+        "foreArmR": [
+         14.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         21.1,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -17.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         7.0,
+         0.0,
+         0.0
+        ],
+        "cairn": [
+         3.5,
+         0.0,
+         0.0
+        ]
+       },
+       "smear": true
       },
       {
        "t": 0.63,
@@ -6412,7 +7086,7 @@
        "t": 1.1,
        "frame": null,
        "plannedFrame": 13,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "out",
        "root": {
         "z": 0.02,
@@ -6437,6 +7111,35 @@
        }
       },
       {
+       "t": 1.45,
+       "frame": null,
+       "plannedFrame": 17,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "pitch": 1.5,
+        "z": 0.01,
+        "y": -0.008
+       },
+       "pose": {
+        "chest": [
+         -1.5,
+         -2.5,
+         0.0
+        ],
+        "upperArmR": [
+         10.0,
+         0.0,
+         0.0
+        ],
+        "foreArmR": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 1.8,
        "frame": null,
        "plannedFrame": 22,
@@ -6451,6 +7154,10 @@
        "data": "grunt"
       },
       {
+       "t": 0.58,
+       "name": "smear"
+      },
+      {
        "t": 0.63,
        "name": "hit"
       },
@@ -6459,7 +7166,8 @@
        "name": "sfx",
        "data": "stone-thump"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "cast_slam": {
      "length": 1.2,
@@ -6981,6 +7689,61 @@
        "data": "the cairn topples"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   },
@@ -7756,16 +8519,70 @@
        "ease": "inOut"
       },
       {
+       "t": 0.1,
+       "frame": null,
+       "plannedFrame": 1,
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "pitch": -6.6,
+        "z": -0.0275,
+        "y": -0.012
+       },
+       "pose": {
+        "upperArmL": [
+         -11.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -11.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         11.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         11.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         16.5,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         16.5,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.2,
        "frame": null,
        "plannedFrame": 2,
-       "ref": "authored",
+       "ref": "anticipation 2: authored",
        "ease": "inOut",
        "root": {
         "z": -0.05,
         "pitch": -12
        },
        "pose": {
+        "upperArmL": [
+         -20.0,
+         0.0,
+         0.0
+        ],
+        "upperArmR": [
+         -20.0,
+         0.0,
+         0.0
+        ],
         "thighL": [
          20.0,
          0.0,
@@ -7785,18 +8602,53 @@
          30.0,
          0.0,
          0.0
-        ],
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "plannedFrame": 4,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "root": {
+        "y": 0.032,
+        "pitch": 12.0,
+        "z": 0.07
+       },
+       "pose": {
         "upperArmL": [
-         -20.0,
+         25.0,
          0.0,
          0.0
         ],
         "upperArmR": [
-         -20.0,
+         25.0,
+         0.0,
+         0.0
+        ],
+        "thighL": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "shinL": [
+         9.0,
+         0.0,
+         0.0
+        ],
+        "shinR": [
+         9.0,
          0.0,
          0.0
         ]
-       }
+       },
+       "smear": true
       },
       {
        "t": 0.35,
@@ -7870,7 +8722,7 @@
        "t": 0.65,
        "frame": null,
        "plannedFrame": 8,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "out",
        "root": {
         "z": 0.03,
@@ -7890,6 +8742,30 @@
        }
       },
       {
+       "t": 0.825,
+       "frame": null,
+       "plannedFrame": 10,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "pitch": 2.0,
+        "z": 0.015,
+        "y": -0.008
+       },
+       "pose": {
+        "thighL": [
+         2.5,
+         0.0,
+         0.0
+        ],
+        "thighR": [
+         2.5,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 1.0,
        "frame": null,
        "plannedFrame": 12,
@@ -7899,6 +8775,10 @@
      ],
      "events": [
       {
+       "t": 0.3,
+       "name": "smear"
+      },
+      {
        "t": 0.35,
        "name": "hit"
       },
@@ -7907,7 +8787,8 @@
        "name": "sfx",
        "data": "pebble-knock"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "death": {
      "length": 1.0,
@@ -8037,6 +8918,61 @@
        "data": "grit"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   },
@@ -8823,11 +9759,14 @@
        "ease": "inOut"
       },
       {
-       "t": 0.25,
+       "t": 0.275,
        "frame": null,
        "plannedFrame": 3,
-       "ref": "authored",
-       "ease": "inOut",
+       "ref": "anticipation 1: weight settles, the body starts away from the target",
+       "ease": "out",
+       "root": {
+        "y": -0.012
+       },
        "pose": {
         "spine": [
          -6.0,
@@ -8857,10 +9796,10 @@
        }
       },
       {
-       "t": 0.4,
+       "t": 0.375,
        "frame": null,
-       "plannedFrame": 5,
-       "ref": "windup end: reared back, mouth open",
+       "plannedFrame": 4,
+       "ref": "anticipation 2: windup end: reared back, mouth open",
        "ease": "inOut",
        "pose": {
         "spine": [
@@ -8889,6 +9828,41 @@
          0.0
         ]
        }
+      },
+      {
+       "t": 0.475,
+       "frame": null,
+       "plannedFrame": 6,
+       "ref": "smear: one fast in-between, limbs stretched along the swing",
+       "ease": "in",
+       "pose": {
+        "spine": [
+         1.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         2.8,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         4.8,
+         0.0,
+         0.0
+        ],
+        "head": [
+         6.2,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         33.5,
+         0.0,
+         0.0
+        ]
+       },
+       "smear": true
       },
       {
        "t": 0.525,
@@ -8962,7 +9936,7 @@
        "t": 1.0,
        "frame": null,
        "plannedFrame": 12,
-       "ref": "authored",
+       "ref": "recovery 1: authored",
        "ease": "out",
        "pose": {
         "spine": [
@@ -8988,6 +9962,38 @@
        }
       },
       {
+       "t": 1.25,
+       "frame": null,
+       "plannedFrame": 15,
+       "ref": "recovery 2: settle, weight back over the feet",
+       "ease": "inOut",
+       "root": {
+        "y": -0.008
+       },
+       "pose": {
+        "spine": [
+         -2.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -1.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         1.5,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         4.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 1.5,
        "frame": null,
        "plannedFrame": 18,
@@ -9002,6 +10008,10 @@
        "data": "gurgle"
       },
       {
+       "t": 0.475,
+       "name": "smear"
+      },
+      {
        "t": 0.525,
        "name": "release"
       },
@@ -9010,7 +10020,8 @@
        "name": "sfx",
        "data": "water-spit"
       }
-     ]
+     ],
+     "shape": "R5 P5E: 2 anticipation, 1 smear, contact, 2-3 recovery (tools/anim/shape.py)"
     },
     "death": {
      "length": 1.6,
@@ -9195,6 +10206,66 @@
        "data": "water"
       }
      ]
+    },
+    "hurt": {
+     "length": 0.3,
+     "loop": false,
+     "measured": false,
+     "additive": true,
+     "note": "R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).",
+     "keys": [
+      {
+       "t": 0.0,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "out"
+      },
+      {
+       "t": 0.1,
+       "frame": null,
+       "ref": "flinch: the body snaps back from the hit (one pose period)",
+       "ease": "out",
+       "root": {
+        "z": -0.03,
+        "pitch": -5.0,
+        "y": -0.01
+       },
+       "pose": {
+        "spine": [
+         -8.0,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -10.0,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -6.0,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -12.0,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         10.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.3,
+       "frame": null,
+       "ref": "additive: zero",
+       "ease": "inOut"
+      }
+     ],
+     "events": []
     }
    }
   }

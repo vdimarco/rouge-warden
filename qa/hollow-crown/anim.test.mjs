@@ -277,8 +277,13 @@ test('warpEventTo puts hit and release exactly on the requested time', () => {
 });
 
 // BIBLE attack intervals (s): heroes 4.x "attack interval", creeps 5 table, camps 6, Cindermaw Maul.
-const INTERVAL = { brannoc: 1.6, sela: 1.4, oriel: 1.5, mirrow: 1.35, gorrum: 1.5, wren: 1.5, barkling: 1.0, sparkslinger: 1.2,
-  'bellows-ram': 2.5, thornback: 1.1, cindermaw: 2.0 };
+// R5 P5E: read from the game content (heroes.js, units.js), so new heroes and every creep (Kilnguard and the
+// R2 units) are checked; Cindermaw keeps its Maul clip interval of 2.0 s (the sim's 2.6 s spaces the Mauls).
+const { HEROES } = await import('../../public/hollow-crown/game/content/heroes.js');
+const { UNITS } = await import('../../public/hollow-crown/game/content/units.js');
+const INTERVAL = { cindermaw: 2.0 };
+for (const [id, h] of Object.entries(HEROES)) INTERVAL[id] ??= h.kind.stats.atkInterval;
+for (const [id, u] of Object.entries(UNITS)) INTERVAL[id] ??= u.kind.stats.atkInterval;
 test('critic metric: unwarped hit or release at 35% of the BIBLE interval, within one sim tick', () => {
   const rows = [];
   for (const [u, c] of allClips()) {
@@ -892,6 +897,88 @@ test('cost: 10 heroes and 120 creeps on their locomotion loops with foot plantin
   const s = times.slice(60).sort((a, b) => a - b), med = s[s.length >> 1];
   console.log(`  130 animators: median ${med.toFixed(2)} ms, p95 ${s[Math.floor(0.95 * s.length)].toFixed(2)} ms`);
   assert.ok(med <= 1.0, `median ${med}`);
+});
+
+// ---------- R5 P5E animation pass (M-ANIM) ----------
+// Every creep, camp monster and the boss has a hurt clip (an additive flinch the view layers on a hit).
+test('R5: every creep, camp monster and Cindermaw has an additive hurt clip', () => {
+  const ids = Object.keys(UNITS), missing = [], rows = [];
+  for (const id of ids) {
+    const u = units[id];
+    if (!u) { missing.push(id + ' (no table)'); continue; }
+    const c = u.clips.hurt;
+    if (!c || !c.additive || !(c.length > 0)) { missing.push(id); continue; }
+    // the flinch moves the body: the peak key differs from zero by at least 4 deg or 0.02 of the height
+    // (loaded keys: angles flat [pitch, yaw, roll] per joint; root [y, z, pitch, yaw, roll])
+    const peak = c.keys.slice(1, -1).some((k) => Array.prototype.some.call(k.angles, (a) => Math.abs(a) >= 4) ||
+      Math.abs(k.root[1]) >= 0.02 || Math.abs(k.root[2]) >= 4);
+    if (!peak) missing.push(id + ' (no visible flinch)');
+    rows.push(`${id} ${c.length}s`);
+  }
+  console.log('  ' + rows.join(', '));
+  assert.deepEqual(missing, []);
+});
+
+// Attack shape (motion critic): 2 anticipation poses, a 1-frame smear just before contact, 2 to 3 recovery poses.
+const shapeOf = (u, c) => {
+  const H = c.hitAt ?? c.releaseAt, ks = c.keys;
+  const hi = ks.findIndex((k) => Math.abs(k.t - H) < 1e-3);
+  const pre = ks.slice(1, hi), post = ks.slice(hi + 1, -1);
+  const antic = pre.filter((k) => /^anticipation/.test(k.ref)), smear = pre.filter((k) => /^smear/.test(k.ref));
+  const rec = post.filter((k) => /^recovery/.test(k.ref));
+  return { H, hi, antic, smear, rec, P: 1 / (u.poseHz || 12) };
+};
+test('R5: attack clips have 2 anticipation poses, a smear one pose step before contact and 2 to 3 recovery poses', () => {
+  const bad = [];
+  let n = 0;
+  for (const [u, c] of allClips()) {
+    if (!/^attack/.test(c.name) || (c.hitAt ?? c.releaseAt) == null) continue;
+    n++;
+    const s = shapeOf(u, c), why = [];
+    if (s.antic.length !== 2) why.push(`${s.antic.length} anticipation`);
+    if (s.smear.length !== 1) why.push(`${s.smear.length} smear`);
+    else if (!(s.H - s.smear[0].t > 0 && s.H - s.smear[0].t <= s.P + 1e-3)) why.push(`smear ${(s.H - s.smear[0].t).toFixed(3)} s before contact`);
+    if (s.rec.length < 2 || s.rec.length > 3) why.push(`${s.rec.length} recovery`);
+    if (!c.events.some((e) => e.name === 'smear')) why.push('no smear event');
+    if (why.length) bad.push(`${u.id}.${c.name}: ${why.join(', ')}`);
+  }
+  console.log(`  ${n} attack clips, ${n - bad.length} shaped`);
+  assert.deepEqual(bad, []);
+});
+
+// In play: each anticipation, the smear and the contact are each shown by a held pose at 30 and 60 fps
+// (clip played at its own length, and warped to 35% of the attack interval), and the smear lasts one pose step.
+test('R5: anticipation, smear and contact each show on their own pose step; the smear is the one pose before contact (30, 60 fps)', () => {
+  const bad = [];
+  let n = 0;
+  for (const fps of [30, 60]) for (const [u, c] of allClips()) {
+    if (!/^attack/.test(c.name) || (c.hitAt ?? c.releaseAt) == null) continue;
+    const s = shapeOf(u, c);
+    if (s.antic.length !== 2 || s.smear.length !== 1) continue; // reported by the shape check
+    const ev = c.hitAt != null ? 'hit' : 'release';
+    const rig = A.createRig(u), anim = A.createAnimator(rig, u.clips, { feet: false });
+    anim.play(c.name, { fade: 0, warpEventTo: { event: ev, at: 0.35 * INTERVAL[u.id] } }); anim.update(0); anim.events();
+    const shown = [];
+    let smearFrames = 0, steps = 0;
+    const between = new Set();
+    for (let f = 0; f < fps * 3 && !anim.done; f++) {
+      anim.update(1 / fps);
+      const t = anim.shownAt;
+      if (anim.stepped) { shown.push(t); steps++; }
+      if (t >= s.smear[0].t - 1e-6 && t < s.H - 1e-6) { smearFrames++; between.add(t.toFixed(4)); }
+    }
+    const near = (k) => shown.some((t) => Math.abs(t - k.t) < 1e-4 || (t > k.t - 1e-6 && t < k.t + s.P * 0.5));
+    const why = [];
+    for (const k of [...s.antic, s.smear[0]]) if (!near(k)) why.push(`${k.ref.split(':')[0]} not shown`);
+    if (!shown.some((t) => Math.abs(t - s.H) < 1e-4)) why.push('contact not shown');
+    const hold = anim.holdFrames;
+    // one drawn pose between the coil and contact: the smear key itself, for one or two holds at most
+    if (smearFrames < 1 || smearFrames > 2 * hold || between.size !== 1) why.push(`smear: ${between.size} poses on ${smearFrames} frames (hold ${hold})`);
+    if (why.length) bad.push(`${u.id}.${c.name} ${fps}fps: ${why.join(', ')}`);
+    n++;
+  }
+  console.log(`  ${n} attack plays checked`);
+  assert.deepEqual(bad, []);
 });
 
 // ---------- sync ----------
