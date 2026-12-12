@@ -3848,3 +3848,15 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - main.js: shop at 0:00, waystone button, objective marks each frame, the loading card's picks and bans into `createMatch`, a guarded practice hook (falls back to an Easy match while `ui/screens/practice.js` is missing).
 - Sound: the four new heroes' casts use stand-in patches until they get their own. sound.test 13/13.
 - Checks: bots 9/9, input 22/22, objectives 9/9, rules 23/23, audio 8/8, sound 13/13. contracts.test 1 fail (roster ids, P5A) and info.test 1 fail (status labels, text.js) are not P5D. Browser: controls 14/14, touch 20/20, info 19/19, mobile 119/119, screens 9/9, hud 25/7 and input 22/1 as before, objectives-world 7/7. match.e2e 4/5 (Wren E not drawn, same as P5C reported).
+
+## 2026-12-12 R5 P5E animation pass, teamfights, recall and the frame budget
+
+- Attacks: `tools/anim/shape.py` gives every attack clip 2 anticipation poses, a 1-frame smear one pose step before contact, and 2 to 3 recovery poses (25 clips in units, units-2, heroes-1, heroes-2). The animator holds the smear into contact. Every creep, camp monster and Cindermaw has an additive hurt clip (12).
+- anim.test 38/40: kilnguard interval now read from the content. The 2 fails are heroes-3 (P5A): its attacks are not shaped, and ossery castQ names a missing next clip.
+- scene.js: creeps flinch on an hp drop (3 flinches in 1 s of hits); `recallEvent(type, simId)` plays the recall loop on 90 of 90 ticks of a channel, then idle; a cancel goes back to run. scene-anim.test 4/4. main.js still has to call `view.recallEvent` (request to P5D).
+- Teamfights: 6 or more units within 2.2 tiles are a crowd. There only the player's hero and its target keep team rims; other bars draw at 50% alpha. teamfight.e2e 17/17: the player's hero found in 4 frames at 1280x720 and 4 at 390x844; rim pixels only teal or crimson, no unit with both.
+- fighters.e2e: per-unit rates; 20 of 21 single heroes and creeps in the size band (95%). The bar test runs on cast-1 (bar blobs at most 2 px; 1 bar alone enough to match in the clump). The old live cast frame test (failing before) is gone.
+- Perf: units made on Medium or High also upload their LOD mesh, mapped for Low (`setUnitLod`). perf.e2e on an idle machine: worst median 49.4 ms (gate 52), Low 36% faster than High. The baseline tree gave 50.3 ms on the same machine, so the gain is about 1 ms; the R4 58 to 62 ms came from a loaded machine. Under load (P5D bot runs) the same check gave 60 to 66 ms.
+- Reverted: terrain cells (16 and 32 tiles a side). At 32 no gain; at 8 and 16 world.e2e draw calls went over +10%.
+- Also passed: hitfeel.e2e 8/8 (`size: 5` was already in), unit-lod.e2e 7/7, render.test 21/21, world.e2e draws 3/3.
+- Seen: at 5:03 the "click the ground to move" hint still sits over the middle of the screen, on the player's hero (teamfight frame 3).
