@@ -3978,3 +3978,25 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Broken by this change: meta.e2e title checks (4) assert exactly 5 title rows; there are 6 now. The same rule for all six rows passes in lots.e2e. Requested from P6B (meta.e2e owner): `rows.length >= 5`.
 - Known: on short landscape screens (568x320 to 844x390) the three side buttons of the title start 2 rows low and the last one sits over "Press any key" until the first key. title.js centres them for 2 buttons; requested from P6F. The six wave-2 heroes have no UI heads yet; the lots screen shows their first letter.
 - Shots: `log/shots/p6e/` (title, lots screen before and after the redraw, match, at three sizes).
+
+## 2026-12-12 R6 P6B: the outcome follows play (side bias, blocked orders, tiers)
+
+- New `qa/hollow-crown/balance.mjs`: swap matches with side wins and a 95% Wilson interval, structure damage by source, lanes lost, first structure lost, boss and guardian kills, kill and 6:00 gold leaders, per-hero win rate with an interval. `HC_ROOT` runs it (and bot.mjs, objectives.mjs) on a copy of the game.
+- Side bias cause (R5: Emberhold 32% over 100 Normal swap matches; waves did 99% of structure damage, creep-only matches all went to Veilwood):
+  - Team 1's lane flow goal sat one nav cell off the mirror (the Crownstone is on a whole tile), and flow ties went by heap pop order. `engine/nav/flow.js` now takes the goal cell by the mirror rule and breaks ties by a mirrored direction rank. nav.test checks that both teams' lane fields are exact mirrors (0 value and 0 direction mismatches on 3 lanes).
+  - New creeps spawn facing +z, so team 0's waves stood turning before the first step. `bots/index.js` faces each new lane creep along its flow before it moves (a stand-in; the rule belongs in rules spawnCreep, requested from P6C).
+  - Hard only: with Hard's 36-tile camp reach Emberhold won 34% of 50 Hard swap matches and lost the first structure in 37 of 50. Hard now clears camps within 18 tiles, as Normal does: 46% (balance) and 52.5% (`bot.mjs 20 swap --tier hard`).
+- Side results now: Normal swap 100 matches 53.0% (seeds 1-50) and 48.0% (51-100); `bot.mjs 20 swap` Normal 50.0%, Hard 52.5%.
+- Blocked move orders (problem 4): `engine/nav/stand.js` (standSpot, routeAround, structureBodies). A click on a building or blocked ground walks to the nearest standable spot within 4 tiles (round buildings by corner points), else a "Can't go there" cue and a `moveRefused` event. nav.test: 200 of 200 random clicks move the hero. The move pulse stays on the clicked point unless the stand spot is a tile or more away (controls.e2e 14/14).
+- Stuck gate: Dace flipped between the river guardian and home every 0.6 s while hit by an unseen shooter (3v3 seed 202, 4 s). A retreating bot under 60% health still being hit, with no enemy hero in 14 tiles, keeps retreating. 3v3 seeds 201: no unit still over 3 s in 10 of 10 (worst hero 3 s, creep 2 s). 5v5 seeds 301: pass (worst stuck 2 s, hero still 3 s), Cindermaw 6 of 10.
+- Tiers: Easy thinks every 20 ticks, reacts after 1.2 s, never follows the focus target, casts on 10% of thinks, aims wide and does not dodge. Last hits rank Easy < Normal < Hard on seed ranges 1, 401 and 601 (4.7/6.3/9.6, 4.9/5.9/6.8, 4.8/6.0/8.3).
+- Gates not met (honest numbers, all 3v3 Normal unless said):
+  - Idle hero team wins 13 of 30 (seeds 1) and 17 of 30 (seeds 101); gate at most 25%. Probe: idle team won 2 of 5, kills 9, 3, 8, 10, 9.
+  - Kill leader wins 57% (seeds 1-50) and 45% (51-100); gate 65%. Gold leader at 6:00 wins 51% and 57%.
+  - Series: Easy 9 to 13 of 30 against Normal (gate 6); Hard 14 to 19 of 30 (gate 20). One small brain change moved Easy from 9 to 13 and Hard from 15 to 14: the series is mostly noise.
+  - Last hits 5 to 8 a hero by 10:00. On seed 1, creeps took 468 of the creep kills, towers 108, heroes 46.
+  - Cause: waves do 99% of structure damage on both sides, and heroes about 1%. Hero play moves the result only a little. Requested from P6C: heroes must decide pushes (hero damage on structures, waves that need a hero to break a tower).
+- Objectives (objectives.mjs 40): each well and stone contested in 24 to 33 of 40 at 3v3 and 24 to 34 at 5v5; the team ahead at 6:00 wins 65% (3v3) and 70% (5v5). Matches end 7:00 to 10:00 in every run.
+- main.js wiring verified: practice branch, recallEvent, cue.decals, the practice tier import, no first-match hint during practice (meta.e2e 14/14; title rows now 5 or more for the Drawn Lots row).
+- Tried and reverted in move.js (sim.test crowd checks failed): Jacobi resolve, start-of-tick steering, first-step yaw snap.
+- Checks: bots 9/9, nav 16/16 (the dynamic-rebuild timing check fails under load, known), sim 27/27, pathing 6/6, objectives 9/9, practice 7/7, meta 7/7, signals 3/4 (danger trials 66 to 69% on the current tree, gate 70%; P6C saw 67%). Browser (port 8862): controls 14/14, input 22/23 (Space held, known), meta 14/14, pings 15/15, touch 20/20, mobile 116/119 (pick screen words cut at 390x844, 320x568, 640x360: the 16-hero roster, P6F/P6A). OpenSpec CLI 2.4.0: `validate add-hollow-crown` valid.
