@@ -38,6 +38,9 @@
 // R6 P6B (tiers by reaction time and target choice): Easy thinks every 20 ticks, reacts after 1.2 s, never
 // follows the team's focus, rarely casts, aims wide and does not dodge. Against Normal it won 9 of 30
 // (series seeds 1..15) where the R5 Easy won 16 of 30.
+// R6 P6B (Hard side bias): Hard clears camps within 18 tiles of its lane, as Normal does. With 36, Emberhold
+// won 34% of 50 Hard swap matches (balance.mjs 25 hard 1) and lost the first structure in 37 of 50; with 18,
+// 46% and 25 of 50.
 // edgeOne (off on every tier, an experiment): one enemy down with more of us standing counts as an edge.
 import { PRACTICE_KNOBS } from './practice-tier.js'; // R5 P5F: the guided practice match's bots
 const TPS = 30;
@@ -62,7 +65,7 @@ export const KNOBS = Object.freeze({
     name: 'hard', think: 5, reactMs: 220, lastHit: 0.95, lhReach: 4.5, aimLead: 1, aimSpread: 0.25, gank: true, group: true,
     pushFrom: 300, groupFrom: 300, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 0.9, retreatHp: 0.25,
     holdFast: true, castChance: 1, laneTrade: 1, towerHits: 1, siege: 0, waveDefend: false,
-    focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 36, clear: 0.9, denyNear: 10, pings: 1,
+    focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 18, clear: 0.9, denyNear: 10, pings: 1,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.55, gankReach: 30, fightLH: 1,
     creepDefend: 0, creepsPer: 2, dive: 0, // fix round: off, see the note above
   }),
