@@ -32,7 +32,7 @@ export function columnWidths(ui, rows, cols = COLS) {
 
 // The short hero name for a row: the first word of the hero's name (Sela Quickwick -> SELA).
 export const shortName = (id) => (HEROES[id] ? HEROES[id].name.split(/[\s,]+/)[0] : String(id || '?'));
-export const TEAM_HEAD_H = 10;
+export const TEAM_HEAD_H = 12;
 
 export const screen = {
   id: 'result',
@@ -77,7 +77,7 @@ export const screen = {
     for (const b of blocks) {
       const team = b[0].team | 0, fac = FACTIONS[FACTION_OF_TEAM[team]];
       const kills = b.reduce((a, r) => a + (r.kills | 0), 0);
-      ui.rect(tx + 4, ry + TEAM_HEAD_H - 2, tw - 8, 1, fac.color);
+      ui.rect(tx + 4, ry + TEAM_HEAD_H - 3, tw - 8, 1, fac.color);
       text(ui, fac.name + (team === myTeam ? ' (you)' : ''), tx + 6, ry + 1, { color: fac.color, id: 'result:team:' + team });
       text(ui, `${kills} kills`, tx + tw - 5, ry + 1, { align: 'right', color: 'dim', id: 'result:teamkills:' + team });
       ry += TEAM_HEAD_H;

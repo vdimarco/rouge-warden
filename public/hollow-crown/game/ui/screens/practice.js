@@ -212,6 +212,29 @@ function groundRing(ui, app, L, x, z, r, color, phase = 0) {
   }
 }
 
+// An arrow at the screen edge toward a world point that is off screen, with a word beside it.
+// -> true when the point is off screen (the arrow was drawn)
+function edgePointer(ui, app, L, x, z, color, word, id) {
+  if (!worldToUi(app, L, x, z, P)) return false;
+  const S = L.safe, m = 18;
+  const x0 = S.x + m, y0 = S.y + m + 30, x1 = S.x + S.w - m, y1 = S.y + S.h - m - 30;
+  if (P[0] >= x0 && P[0] <= x1 && P[1] >= y0 && P[1] <= y1) return false;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  let dx = P[0] - cx, dy = P[1] - cy;
+  const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+  const t = Math.min(Math.abs(dx) > 1e-6 ? (dx > 0 ? x1 - cx : x0 - cx) / dx : 1e9, Math.abs(dy) > 1e-6 ? (dy > 0 ? y1 - cy : y0 - cy) / dy : 1e9);
+  const ax = cx + dx * t, ay = cy + dy * t;
+  // the head: rows across the direction, wider toward the back, ink under the colour
+  // (2 x 2 UI px cells, so it reads at a glance)
+  const cells = [];
+  for (let k = 0; k < 6; k++) { const half = Math.floor(k * 0.8); for (let j = -half; j <= half; j++) cells.push([Math.round(ax - dx * k * 2 - dy * j * 2), Math.round(ay - dy * k * 2 + dx * j * 2)]); }
+  for (const c of cells) ui.rect(c[0] - 2, c[1] - 2, 4, 4, '#0b0e24');
+  for (const c of cells) ui.rect(c[0] - 1, c[1] - 1, 2, 2, color);
+  const lx = Math.round(ax - dx * 18), ly = Math.round(ay - dy * 18) - 3;
+  text(ui, word, Math.max(S.x + 2, Math.min(S.x + S.w - 2, lx)), ly, { align: dx > 0.3 ? 'right' : dx < -0.3 ? 'left' : 'center', outline: true, color, id });
+  return true;
+}
+
 export function startPractice(app, params = {}) {
   const side = params.side === 'veilwood' ? 'veilwood' : 'emberhold';
   const hero = HEROES[params.hero] ? params.hero : defaultHero(side);
@@ -240,8 +263,9 @@ export function startPractice(app, params = {}) {
       const keymap = app.actions && app.actions.keymap;
       // world rings: the move spot (gold) and, from the tower step on or when near, the enemy tower reach (red)
       const T = guide.enemyTower, sid = guide.stepId;
-      if (sid === 'move') groundRing(ui, app, L, guide.spot[0], guide.spot[1], 1.6, '#ffd27a', t * 0.8);
+      if (sid === 'move') { groundRing(ui, app, L, guide.spot[0], guide.spot[1], 1.6, '#ffd27a', t * 0.8); edgePointer(ui, app, L, guide.spot[0], guide.spot[1], '#ffd27a', 'Go', 'practice:arrow:spot'); }
       if (sid !== 'move' || guide.warn) groundRing(ui, app, L, T.x, T.z, T.r, '#ff4b4b');
+      if (sid === 'tower') edgePointer(ui, app, L, T.x, T.z, '#ff4b4b', 'Enemy tower', 'practice:arrow:tower');
       if (guide.warnTower && guide.warnTower.x !== T.x) groundRing(ui, app, L, guide.warnTower.x, guide.warnTower.z, T.r, '#ff4b4b');
       if (hidden && !guide.done) { drawTip(ui, L, keymap, tch); return; }
       drawPanel(ui, L, keymap, tch);
@@ -252,9 +276,12 @@ export function startPractice(app, params = {}) {
   // The step panel: top middle, under the top bar.
   function drawPanel(ui, L, keymap, tch) {
     const S = L.safe;
-    const pw = Math.min(S.w - 8, 176);
-    const px = S.x + Math.floor((S.w - pw) / 2);
-    const py = S.y + (L.name === 'portrait-phone' ? Math.max(30, Math.floor(S.h * 0.11)) : Math.max(26, Math.floor(S.h * 0.09)));
+    // desktop: on the left under the ally heads (the first-match hint and the clock sit in the middle);
+    // phones: across the top under the top bar
+    const desk = L.name === 'desktop';
+    const pw = Math.min(S.w - 8, desk ? 168 : 176);
+    const px = desk ? S.x + 4 : S.x + Math.floor((S.w - pw) / 2);
+    const py = S.y + (L.name === 'portrait-phone' ? Math.max(30, Math.floor(S.h * 0.11)) : desk ? 34 : Math.max(26, Math.floor(S.h * 0.09)));
     if (guide.done) {
       const bh = btnH(L);
       const lines = wrap(ui, 'Practice done. You know the basics: move, last hit, learn, cast, shop and recall.', pw - 12);
