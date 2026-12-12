@@ -1,0 +1,16 @@
+{
+  "id": "phase_blink",
+  "name": "Phase Blink",
+  "type": "blink",
+  "slot": "skill",
+  "note": "Lane LOOT. The hero blinks distance px forward (less where a wall stops him), passing through enemies and cutting each one he passes. i-frames for iframes s. Works in the air.",
+  "energyCost": 1,
+  "cooldown": 3,
+  "distance": 92,
+  "iframes": 0.35,
+  "ramp": "neon_magenta",
+  "sound": "blink",
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 20, "kind": "light", "knockX": 40, "knockY": 40, "breach": 30, "flags": ["UNBLOCKABLE"], "boxes": [] }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "emp_pulse",
+  "name": "EMP Pulse",
+  "type": "emp",
+  "slot": "skill",
+  "note": "Lane LOOT. A ring of static around the hero: every enemy within radius takes the hit and is stunned for stunTicks (half on elites).",
+  "energyCost": 1,
+  "cooldown": 6,
+  "radius": 76,
+  "stunTicks": 130,
+  "ramp": "hud_blue",
+  "sound": "emp_pulse",
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 10, "kind": "light", "knockX": 80, "knockY": 60, "breach": 0, "stun": 130, "flags": ["EXPLOSION", "UNBLOCKABLE"], "boxes": [] }
+  ]
+}

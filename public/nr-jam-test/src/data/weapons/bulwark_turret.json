@@ -1,0 +1,19 @@
+{
+  "id": "bulwark_turret",
+  "name": "Bulwark Turret",
+  "type": "turret",
+  "slot": "skill",
+  "note": "Lane ARSENAL. Deploys a gun on the floor in front of the hero for lifeTime s. Every fireEvery s it fires a slug (arsenal 'slug', a travelling shot) at the nearest enemy in sight within range. One at a time: a second cast moves it.",
+  "lore": "Checkpoint hardware from the Spire approach. Its friend-or-foe chip was swapped for a sticker.",
+  "energyCost": 2,
+  "cooldown": 12,
+  "lifeTime": 12,
+  "fireEvery": 0.55,
+  "range": 190,
+  "ramp": "neon_cyan",
+  "sound": "turret_fire",
+  "shot": { "kind": "slug", "speed": 480, "gravity": 0, "life": 0.6, "size": 2, "ramp": "neon_cyan" },
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 9, "kind": "projectile", "knockX": 70, "knockY": 20, "breach": 12, "flags": ["PROJECTILE"], "boxes": [] }
+  ]
+}

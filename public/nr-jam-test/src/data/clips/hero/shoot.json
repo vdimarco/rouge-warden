@@ -1,0 +1,27 @@
+{
+  "name": "shoot", "ticks": 20, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "Ranged: startup 8, recovery 12 (SYNTHESIS 4, bow row). The off hand (far arm) carries the blaster: levels, fires on tick 8 with a one-tick recoil snap, settles. The saber stays low behind.",
+  "poses": {
+    "ready": { "root": [0, 1], "bones": { "armNear": 96, "foreNear": -16, "weapon": 171, "armFar": 70, "foreFar": -50 },
+      "ik": { "legNear": [4, 0], "legFar": [-3.5, 0] } },
+    "aim": { "root": [0.5, 1.6], "bones": { "pelvis": -84, "head": -6, "armNear": 118, "foreNear": -12, "weapon": 168, "armFar": 4, "foreFar": -4 },
+      "ik": { "legNear": [5, 0], "legFar": [-4, 0] } },
+    "recoil": { "root": [-1.5, 1.2], "bones": { "pelvis": -97, "spine": -4, "head": 4, "armNear": 124, "foreNear": -10, "weapon": 171, "armFar": -18, "foreFar": -22 },
+      "ik": { "legNear": [5, 0], "legFar": [-4, 0] } },
+    "settle": { "root": [0, 1.2], "bones": { "pelvis": -88, "armNear": 100, "foreNear": -16, "weapon": 160, "armFar": 30, "foreFar": -30 },
+      "ik": { "legNear": [4.5, 0], "legFar": [-3.5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "ready" },
+    { "t": 4, "pose": "aim", "ease": "OUT", "hold": 4 },
+    { "t": 8, "pose": "recoil", "ease": "STEP", "hold": 2 },
+    { "t": 16, "pose": "settle", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 8, "type": "PROJECTILE", "kind": "blaster", "bone": "foreFar", "speed": 420 },
+    { "t": 8, "type": "SFX", "sound": "blaster_shot" },
+    { "t": 8, "type": "VFX", "vfx": "muzzleFlash", "bone": "foreFar" },
+    { "t": 10, "type": "CANCEL_OPEN", "mask": ["ROLL", "JUMP", "PARRY"] },
+    { "t": 14, "type": "CANCEL_OPEN", "mask": "ALL" }
+  ]
+}

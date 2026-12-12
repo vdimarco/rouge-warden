@@ -1,0 +1,18 @@
+{
+  "id": "razor_fan",
+  "name": "Razor Fan",
+  "type": "fan",
+  "slot": "skill",
+  "note": "Lane ARSENAL. Throws count spinning blades (arsenal 'knife') in a fan of spreadDeg. Each blade cuts through one enemy and the next, and leaves both bleeding.",
+  "lore": "Bazaar street-magician props, edges honed for the second act.",
+  "energyCost": 1,
+  "cooldown": 4,
+  "count": 3,
+  "spreadDeg": 22,
+  "ramp": "neon_magenta",
+  "sound": "fan_throw",
+  "shot": { "kind": "knife", "speed": 390, "gravity": 0, "pierce": 1, "life": 0.65, "size": 3, "ramp": "neon_magenta", "status": "bleed" },
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 12, "kind": "projectile", "knockX": 60, "knockY": 20, "breach": 12, "flags": ["PROJECTILE"], "boxes": [] }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+ "id": "fd_entrance_01",
+ "biome": "foundry",
+ "type": "entrance",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "#........g.........g.........#",
+  "#BBBBBBBBg.........gBBBBBBBBB#",
+  "#BBBBBBBBg.........gBBBBBBBBB#",
+  "#BBBBBBBBg.........gBBBBBBBBB#",
+  "#BBBBBBBLg.........gBBLBBBLBB#",
+  "#BBBBBBBBg.........gBBBBBBBBB#",
+  "#BBBBBBBBg.........gBBBBBBBBB#",
+  "#BBBcBBBBg.........gBBBBBBBBP#",
+  "#BBB==H===.....L..#####H######",
+  "#BBBBBHBBg..........BBBHBBBBB#",
+  "#BBBBBHBBg..........BBBHBBBBB#",
+  "#BBBLBHBBg..=====...BBBHBBBBB#",
+  "#BBBBBHBBg..........BBBHLBBBB#",
+  "#BBBBBHBBg......L...BBBHBBBBB#",
+  "#PBBBBHBBg..........BBBHBBBBB#",
+  "#########^^^#######^^#########",
+  "##############################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" },
+  { "x": 28, "y": 7, "side": "R", "role": "forward" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 4, "y": 7, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 4, "y": 11, "colour": "flame", "radius": 96 },
+  { "x": 8, "y": 4, "colour": "flame", "radius": 96 },
+  { "x": 15, "y": 8, "colour": "flame", "radius": 96 },
+  { "x": 16, "y": 13, "colour": "flame", "radius": 96 },
+  { "x": 24, "y": 12, "colour": "flame", "radius": 96 },
+  { "x": 26, "y": 4, "colour": "danger_red", "radius": 96 },
+  { "x": 22, "y": 4, "colour": "danger_red", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 10, "y": 1, "w": 8, "h": 7, "tag": "view" }
+ ]
+}

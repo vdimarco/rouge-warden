@@ -1,0 +1,57 @@
+{
+  "name": "attack",
+  "ticks": 36,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Two-hit swing. Starts in the wind-up pose; straight right on tick 2 (STEP, held 4), second anticipation held 3, far-hand hook on tick 14 (STEP, held 4), recovery 18 ticks. Hit windows 2 to 6 and 14 to 18.",
+  "poses": {
+    "wind": {
+      "root": [-2,1.4],
+      "bones": { "pelvis": -92, "spine": 6, "head": -6, "armNear": 168, "foreNear": -112, "armFar": 10, "foreFar": -70 },
+      "ik": { "legNear": [4.5,-1.5], "legFar": [-5.5,-1.5] }
+    },
+    "hit1": {
+      "root": [3.5,3],
+      "bones": { "pelvis": -56, "spine": 14, "head": -30, "armNear": -6, "foreNear": -6, "armFar": 120, "foreFar": -110 },
+      "ik": { "legNear": [9,-1.5], "legFar": [-5.5,-1.5] }
+    },
+    "wind2": {
+      "root": [2.5,2.4],
+      "bones": { "pelvis": -70, "spine": 22, "head": -26, "armNear": 60, "foreNear": -120, "armFar": 150, "foreFar": -100 },
+      "ik": { "legNear": [8,-1.5], "legFar": [-4.5,-1.5] }
+    },
+    "hit2": {
+      "root": [5,3.2],
+      "bones": { "pelvis": -62, "spine": 6, "head": -22, "armNear": 100, "foreNear": -130, "armFar": -24, "foreFar": -30 },
+      "ik": { "legNear": [10.5,-1.5], "legFar": [-4,-1.5] }
+    },
+    "recover": {
+      "root": [1.5,1.6],
+      "bones": { "pelvis": -80, "spine": 14, "head": -8, "armNear": 64, "foreNear": -112, "armFar": 34, "foreFar": -96 },
+      "ik": { "legNear": [6,-1.5], "legFar": [-4,-1.5] }
+    }
+  },
+  "keys": [
+    { "t": 0, "pose": "wind", "hold": 2 },
+    { "t": 2, "pose": "hit1", "ease": "STEP", "hold": 4 },
+    { "t": 10, "pose": "wind2", "ease": "OUT", "hold": 4 },
+    { "t": 14, "pose": "hit2", "ease": "STEP", "hold": 4 },
+    { "t": 30, "pose": "recover", "ease": "IN_OUT" }
+  ],
+  "boxes": [{"bone": "pelvis", "x": 0, "y": 2, "w": 14, "h": 15},{"bone": "pelvis", "x": 0, "y": 2, "w": 14, "h": 17}],
+  "events": [
+    { "t": 0, "type": "TELEGRAPH_OFF" },
+    { "t": 1, "type": "SFX", "sound": "saber_swing_1" },
+    { "t": 2, "type": "HIT_OPEN", "box": 0 },
+    { "t": 2, "type": "IMPULSE", "vx": 70, "vy": 0 },
+    { "t": 2, "type": "VFX", "vfx": "punchStreak", "bone": "foreNear" },
+    { "t": 6, "type": "HIT_CLOSE" },
+    { "t": 13, "type": "SFX", "sound": "saber_swing_2" },
+    { "t": 14, "type": "HIT_OPEN", "box": 1 },
+    { "t": 14, "type": "IMPULSE", "vx": 60, "vy": 0 },
+    { "t": 14, "type": "VFX", "vfx": "punchStreak", "bone": "foreFar" },
+    { "t": 18, "type": "HIT_CLOSE" }
+  ]
+}

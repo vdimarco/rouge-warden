@@ -1,0 +1,80 @@
+{
+  "id": "cable_whip",
+  "name": "Cable Whip",
+  "type": "melee",
+  "slot": "melee",
+  "lore": "Tram cable with the sheath cut back. The last hand of it does all the talking.",
+  "crit": {
+    "rule": "far",
+    "mul": 1.9
+  },
+  "trail": "neon_green",
+  "swingSound": "whip_swing",
+  "noSlash": true,
+  "critRange": 60,
+  "yank": 20,
+  "attacks": [
+    {
+      "anim": "ATTACK1",
+      "startup": 11,
+      "active": 4,
+      "recovery": 13,
+      "damage": 19,
+      "kind": "light",
+      "knockX": 60,
+      "knockY": 30,
+      "breach": 14,
+      "boxes": [
+        {
+          "x": 16,
+          "y": -25,
+          "w": 80,
+          "h": 21
+        }
+      ]
+    },
+    {
+      "anim": "ATTACK2",
+      "startup": 11,
+      "active": 4,
+      "recovery": 16,
+      "damage": 23,
+      "kind": "light",
+      "knockX": 70,
+      "knockY": 40,
+      "breach": 18,
+      "boxes": [
+        {
+          "x": 12,
+          "y": -36,
+          "w": 84,
+          "h": 32
+        }
+      ]
+    }
+  ],
+  "charged": {
+    "anim": "ATTACK3",
+    "startup": 11,
+    "active": 6,
+    "recovery": 22,
+    "damage": 56,
+    "kind": "heavy",
+    "knockX": 240,
+    "knockY": 200,
+    "breach": 80,
+    "boxes": [
+      {
+        "x": -94,
+        "y": -30,
+        "w": 188,
+        "h": 28
+      }
+    ],
+    "name": "Cyclone",
+    "stun": 70,
+    "flags": [
+      "HEAVY"
+    ]
+  }
+}

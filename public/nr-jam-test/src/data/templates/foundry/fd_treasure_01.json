@@ -1,0 +1,47 @@
+{
+ "id": "fd_treasure_01",
+ "biome": "foundry",
+ "type": "treasure",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "#............................#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBLBBBBBBBBBBBBBBBBBBBLBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBBBBBBBBBBBBBBBB#",
+  "#BBBBBBBBBBBBBLBBBBBBBBBBBBcB#",
+  "#BBBB==H==BBBBBBBBBB####H#####",
+  "#BBBBBBHBBBBBBBBBBBBBBBBHBBBB#",
+  "#BBBBBBHBBBBBcBBBBBBBBBBHBBBB#",
+  "#BBBLBBHBBB####H###BBBBBHBBBB#",
+  "#BBBBBBHBBBBBBBHBBBBBBBBHBLBB#",
+  "#BBBBBBHBBBBBBLHBBBBBBBBHBBBB#",
+  "#PBBBBBHBBBBBBBHBBBBBBBBHBBBB#",
+  "#######^^^##########^^^#######",
+  "##############################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 13, "y": 10, "kind": "chest" },
+  { "x": 27, "y": 7, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 4, "y": 11, "colour": "flame", "radius": 96 },
+  { "x": 6, "y": 4, "colour": "flame", "radius": 96 },
+  { "x": 14, "y": 7, "colour": "flame", "radius": 72 },
+  { "x": 14, "y": 13, "colour": "flame", "radius": 96 },
+  { "x": 26, "y": 4, "colour": "danger_red", "radius": 96 },
+  { "x": 26, "y": 12, "colour": "danger_red", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 10, "y": 1, "w": 9, "h": 9, "tag": "view" }
+ ]
+}

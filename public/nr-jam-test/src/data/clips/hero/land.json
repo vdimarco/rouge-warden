@@ -1,0 +1,20 @@
+{
+  "name": "land", "ticks": 10, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "IDLE",
+  "note": "refs/motion jump frame 8: deep crouch held 3 ticks, then up. The animator adds the 0.8 squash for 4 ticks on top.",
+  "poses": {
+    "crouch": { "root": [0, 6], "bones": { "pelvis": -70, "spine": 8, "head": -14, "armNear": 70, "foreNear": -30, "weapon": 6, "armFar": 120, "foreFar": -30 },
+      "ik": { "legNear": [6.5, 0], "legFar": [-2.5, 0] } },
+    "up": { "root": [0, 1.6], "bones": { "pelvis": -86, "armNear": 80, "foreNear": -20, "weapon": 26, "armFar": 104, "foreFar": -22 },
+      "ik": { "legNear": [5, 0], "legFar": [-4.5, 0] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "crouch", "hold": 3 },
+    { "t": 9, "pose": "up", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "land" },
+    { "t": 0, "type": "VFX", "vfx": "landDust", "bone": "footNear" },
+    { "t": 0, "type": "CANCEL_OPEN", "mask": ["ROLL", "JUMP", "ATTACK", "PARRY", "SKILL"] },
+    { "t": 4, "type": "CANCEL_OPEN", "mask": "MOVE" }
+  ]
+}

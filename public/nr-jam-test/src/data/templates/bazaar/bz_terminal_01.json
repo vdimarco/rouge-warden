@@ -1,0 +1,48 @@
+{
+ "id": "bz_terminal_01",
+ "biome": "bazaar",
+ "type": "vendor",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "#............................#",
+  "#BBBBBBBBBBBBB...............#",
+  "#BBBBBBBBBBBBB...............#",
+  "#BBBBBBBBBBBBB...............#",
+  "#BBBBLBBBBBBBB...............#",
+  "#BBBBBBBBBBBBB........L......#",
+  "#BBBBBBBBBBBBB...............#",
+  "#BBcBBBBBBBBBB...............#",
+  "#B#########H##...............#",
+  "#BBBBBBBBBBHBB..........BBBBB#",
+  "#BBBBBBBLBBHBB..........BBBBB#",
+  "#BBBBBBBBBBHB====.......BBLBB#",
+  "#BBLBBBBBBBHBB.L........BBBBB#",
+  "#BBBBBBBBBBHBB....######BBBBB#",
+  "#BBBBBTBBBBHBB....######BBBBP#",
+  "##############################",
+  "##############################"
+ ],
+ "portals": [
+  { "x": 28, "y": 14, "side": "R", "role": "in" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 3, "y": 7, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 3, "y": 12, "colour": "neon_magenta", "radius": 96 },
+  { "x": 8, "y": 10, "colour": "neon_magenta", "radius": 72 },
+  { "x": 5, "y": 4, "colour": "neon_purple", "radius": 96 },
+  { "x": 15, "y": 12, "colour": "neon_purple", "radius": 96 },
+  { "x": 26, "y": 11, "colour": "neon_cyan", "radius": 96 },
+  { "x": 22, "y": 5, "colour": "neon_cyan", "radius": 96 }
+ ],
+ "interact": [
+  { "x": 6, "y": 14, "kind": "terminal" }
+ ],
+ "combatLength": 0,
+ "zones": [
+  { "x": 14, "y": 1, "w": 12, "h": 7, "tag": "view" }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "idle", "ticks": 72, "loop": true, "poseRate": 12, "angleUnit": "deg", "blendIn": 6,
+  "note": "Breathing: the body sinks one whole pixel and comes back, one STEP each way, so nothing shimmers between the two poses. Feet stay planted 10 px apart (IK).",
+  "poses": {
+    "up": { "root": [0, 1], "bones": { "armNear": 80, "foreNear": -20, "weapon": 26, "armFar": 104, "foreFar": -22 },
+      "ik": { "legNear": [5, 0], "legFar": [-5, 0] } },
+    "down": { "from": "up", "root": [0, 2] }
+  },
+  "keys": [
+    { "t": 0, "pose": "up", "hold": 33, "ease": "STEP" },
+    { "t": 36, "pose": "down", "hold": 33, "ease": "STEP" }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "death", "ticks": 54, "loop": false, "poseRate": 15, "angleUnit": "deg",
+  "note": "Recoil, drop to the knees (held), then fall on the back and stay. No 'next': the game ends the run after DONE. The flame-out is an FX event on the head.",
+  "poses": {
+    "recoil": { "root": [-2.5, 1.5], "bones": { "pelvis": -114, "spine": -12, "head": -26, "armNear": 10, "foreNear": -30, "weapon": -50, "armFar": 30, "foreFar": -50 },
+      "ik": { "legNear": [4.5, 0], "legFar": [-5, 0] } },
+    "knees": { "root": [-3, 2.8], "bones": { "pelvis": -82, "spine": 16, "head": 30, "thighNear": 58, "shinNear": 114, "footNear": 150, "thighFar": 78, "shinFar": 96, "footFar": 150,
+      "armNear": 96, "foreNear": -8, "weapon": 12, "armFar": 100, "foreFar": -6 } },
+    "down": { "root": [-3.2, 8.3], "rootAngle": -90, "bones": { "pelvis": -92, "spine": -4, "head": -10, "thighNear": 58, "shinNear": 62, "footNear": 30, "thighFar": 88, "shinFar": 6, "footFar": 10,
+      "armNear": 100, "foreNear": -8, "weapon": 94, "armFar": 78, "foreFar": -40 } }
+  },
+  "keys": [
+    { "t": 0, "pose": "recoil", "hold": 6 },
+    { "t": 12, "pose": "knees", "ease": "IN", "hold": 10 },
+    { "t": 30, "pose": "down", "ease": "IN" }
+  ],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "death" },
+    { "t": 0, "type": "SHAKE", "trauma": 0.5 },
+    { "t": 12, "type": "VFX", "vfx": "landDust", "bone": "shinNear" },
+    { "t": 30, "type": "SFX", "sound": "land" },
+    { "t": 30, "type": "VFX", "vfx": "landDust", "bone": "spine" },
+    { "t": 34, "type": "VFX", "vfx": "flameOut", "bone": "flame" }
+  ]
+}

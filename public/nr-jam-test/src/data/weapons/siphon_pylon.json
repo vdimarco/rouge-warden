@@ -1,0 +1,33 @@
+{
+  "id": "siphon_pylon",
+  "name": "Siphon Pylon",
+  "type": "siphon",
+  "slot": "skill",
+  "lore": "A transfusion rig on a spike. The donors are not asked.",
+  "energyCost": 1,
+  "cooldown": 12,
+  "ramp": "neon_green",
+  "sound": "siphon_set",
+  "lifeTime": 6,
+  "radius": 80,
+  "every": 30,
+  "targets": 3,
+  "heal": 0.6,
+  "healCap": 36,
+  "attacks": [
+    {
+      "damage": 9,
+      "kind": "light",
+      "knockX": 0,
+      "knockY": 0,
+      "breach": 4,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "flags": [
+        "NO_KNOCKBACK"
+      ]
+    }
+  ]
+}

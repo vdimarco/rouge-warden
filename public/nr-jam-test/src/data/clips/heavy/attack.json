@@ -1,0 +1,73 @@
+{
+  "name": "attack",
+  "ticks": 52,
+  "loop": false,
+  "poseRate": 30,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Sweeping minigun: 8 rounds, one every 4 ticks from tick 2. The first shot is a STEP out of the brace (body kicks back 1.5 px); the barrel then sweeps from 10 degrees up to 9 down by tick 20 and back to level by tick 32 (30 Hz poses). Recovery from tick 34.",
+  "poses": {
+    "brace": {
+      "root": [-2.5,3.6],
+      "bones": { "pelvis": -104, "spine": 2, "head": 6, "armNear": 74, "foreNear": -56, "weapon": -26, "armFar": 40, "foreFar": -44 },
+      "ik": { "legNear": [8,-2.6], "legFar": [-7.5,-2.6] }
+    },
+    "high": {
+      "root": [-3,3.2],
+      "bones": { "pelvis": -94, "spine": 4, "head": 0, "armNear": 85, "foreNear": -42, "weapon": -10, "armFar": 52, "foreFar": -30 },
+      "ik": { "legNear": [8,-2.6], "legFar": [-7,-2.6] }
+    },
+    "low": {
+      "root": [-2,3.2],
+      "bones": { "pelvis": -94, "spine": 4, "head": 0, "armNear": 90.7, "foreNear": -42, "weapon": 9, "armFar": 52, "foreFar": -30 },
+      "ik": { "legNear": [8,-2.6], "legFar": [-7,-2.6] }
+    },
+    "level": {
+      "root": [-2.7,3.2],
+      "bones": { "pelvis": -94, "spine": 4, "head": 0, "armNear": 87.7, "foreNear": -42, "weapon": -1, "armFar": 52, "foreFar": -30 },
+      "ik": { "legNear": [8,-2.6], "legFar": [-7,-2.6] }
+    },
+    "lower": {
+      "root": [0,2],
+      "bones": { "pelvis": -88, "spine": 5, "head": -4, "armNear": 96, "foreNear": -34, "weapon": 2, "armFar": 62, "foreFar": -24 },
+      "ik": { "legNear": [6.5,-2.6], "legFar": [-6,-2.6] }
+    }
+  },
+  "keys": [
+    { "t": 0, "pose": "brace", "hold": 2 },
+    { "t": 2, "pose": "high", "ease": "STEP", "hold": 2 },
+    { "t": 20, "pose": "low", "ease": "LINEAR" },
+    { "t": 32, "pose": "level", "ease": "LINEAR", "hold": 2 },
+    { "t": 48, "pose": "lower", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 2, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 2, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 2, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 6, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 6, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 6, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 10, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 10, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 10, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 14, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 14, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 14, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 18, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 18, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 18, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 22, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 22, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 22, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 26, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 26, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 26, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 30, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 200 },
+    { "t": 30, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 30, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 2, "type": "SHAKE", "trauma": 0.15 },
+    { "t": 18, "type": "SHAKE", "trauma": 0.1 },
+    { "t": 34, "type": "TELEGRAPH_OFF" },
+    { "t": 40, "type": "SUPER_ARMOR_OFF" }
+  ]
+}

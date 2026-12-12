@@ -1,0 +1,12 @@
+{
+  "name": "charge_windup",
+  "ticks": 54,
+  "loop": false,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"ready":{"root":[0,2],"bones":{"torso":8,"head":-8,"armFar":66,"foreFar":24,"armNear":112,"foreNear":-28,"boom":-30,"jib":90,"claw":90},"ik":{"legNear":[-19,-6],"legFar":[20,-6]}},"crouch":{"root":[-6,10],"bones":{"torso":30,"head":-26,"armFar":128,"foreFar":-50,"armNear":150,"foreNear":-46,"boom":-150,"jib":100,"claw":120},"ik":{"legNear":[-24,-6],"legFar":[18,-6]}}},
+  "keys": [
+    {"t":0,"pose":"ready"},
+    {"t":20,"pose":"crouch","ease":"OUT","hold":33}
+  ]
+}

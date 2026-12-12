@@ -1,0 +1,13 @@
+{
+  "id": "ui",
+  "version": 1,
+  "sounds": {
+    "ui_move": {"gain":0.3,"variants":2,"bus":"ui","priority":2, "layers": [
+        {"kind":"sfxr","wave":"square","duty":0.5,"freq":0.5288,"attack":0,"sustain":0.0727,"decay":0.0939,"lpf":0.8931}
+    ]},
+    "ui_select": {"gain":0.4,"variants":2,"bus":"ui","priority":2, "layers": [
+        {"kind":"sfxr","wave":"square","duty":0.4,"freq":0.4984,"arpMod":0.6086,"arpSpeed":0.6704,"attack":0,"sustain":0.1627,"decay":0.1757},
+        {"kind":"tone","dur":0.12,"delay":0.05,"f0":1760,"gain":0.3}
+    ]}
+  }
+}

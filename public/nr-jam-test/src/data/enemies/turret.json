@@ -1,0 +1,48 @@
+{
+  "id": "turret",
+  "name": "Turret",
+  "note": "Fixed. Tracks the player and fires a 4 bolt burst, re-aiming every bolt.",
+  "behaviour": "turret",
+  "rig": "turret",
+  "clips": ["idle", "windup", "attack", "death"],
+  "look": {
+    "shape": "turret",
+    "body": "steel",
+    "trim": "rust",
+    "glow": "danger_red"
+  },
+  "w": 14,
+  "h": 14,
+  "hp": 70,
+  "poise": 9999,
+  "superArmor": true,
+  "deathTime": 0.7,
+  "cost": 2,
+  "cap": 2,
+  "vision": {
+    "ahead": 9,
+    "vertical": 6,
+    "omni": true
+  },
+  "attacks": [
+    {
+      "name": "burst",
+      "kind": "burst",
+      "track": true,
+      "telegraph": [0.6, 0.7],
+      "shots": 4,
+      "interval": 0.1,
+      "speed": 180,
+      "damage": 10,
+      "range": 150,
+      "rangeY": 96,
+      "aimLine": true,
+      "aimLock": 0.1,
+      "maxRange": 220,
+      "recover": [0.5, 0.7],
+      "cooldown": 1.8,
+      "muzzle": { "x": 9, "y": -9 }
+    }
+  ],
+  "aimBone": "head"
+}

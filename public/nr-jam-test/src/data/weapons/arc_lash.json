@@ -1,0 +1,27 @@
+{
+  "id": "arc_lash",
+  "name": "Arc Lash",
+  "type": "shot",
+  "slot": "ranged",
+  "fire": "shot",
+  "note": "Lane ARSENAL. A shock whip (arsenal 'lash'): a crack of current along `reach` px in front, hitting up to three enemies, then arcing from the first one to `chains` more within `chainRange` px ('chain' attack). No travel time, no heat lock worth the name. Charged: the Grapple Lash, longer, drags everything it touches toward the hero and stuns it.",
+  "lore": "Lattice wardens carried these into the dormitories. The current is tuned to the frequency of a nervous system.",
+  "crit": { "rule": "staggered", "mul": 1.5 },
+  "range": 104,
+  "aimConeDeg": 0,
+  "beamRamp": "neon_purple",
+  "shotSound": "lash_crack",
+  "recoil": 0,
+  "heatPerShot": 0.18,
+  "coolDelay": 0.3,
+  "coolRate": 0.7,
+  "overheatCoolRate": 0.85,
+  "critHeat": 2,
+  "shot": { "kind": "lash", "reach": 104, "chains": 2, "chainRange": 72, "ramp": "neon_purple" },
+  "attacks": [
+    { "anim": "SHOOT", "startup": 6, "active": 0, "recovery": 10, "damage": 13, "kind": "light", "knockX": 90, "knockY": 30, "breach": 16, "stun": 26, "flags": ["PROJECTILE"], "boxes": [] }
+  ],
+  "chain": { "damage": 7, "kind": "light", "knockX": 20, "knockY": 10, "breach": 8, "stun": 20, "flags": ["NO_KNOCKBACK"] },
+  "charged": { "anim": "SHOOT", "name": "Grapple Lash", "damage": 26, "kind": "heavy", "knockX": 300, "knockY": 80, "breach": 50, "stun": 95, "flags": ["GUARD_BREAK"],
+    "shot": { "kind": "lash", "reach": 168, "chains": 0, "pull": 56, "ramp": "neon_purple" }, "shake": 0.3 }
+}

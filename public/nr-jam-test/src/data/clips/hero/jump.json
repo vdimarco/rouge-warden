@@ -1,0 +1,19 @@
+{
+  "name": "jump", "ticks": 22, "loop": false, "poseRate": 20, "angleUnit": "deg", "next": "FALL",
+  "note": "The rise. refs/motion jump frames 2 (launch, legs long) and 4 (rise tucked). The crouch of frame 1 is the land clip's job; the jump itself leaves the ground on tick 0. Time to apex is 0.38 s = 23 ticks.",
+  "poses": {
+    "launch": { "root": [0, -0.4], "bones": { "pelvis": -78, "head": -8, "armNear": 122, "foreNear": -12, "weapon": 128, "armFar": 20, "foreFar": -70 },
+      "ik": { "legNear": [-1.5, 0], "legFar": [-5, -1.5] } },
+    "tuck": { "root": [0, -1.5], "bones": { "pelvis": -84, "head": -4, "armNear": 108, "foreNear": -18, "weapon": 104, "armFar": 40, "foreFar": -95 },
+      "ik": { "legNear": [5, -10], "legFar": [-4, -6] } }
+  },
+  "keys": [
+    { "t": 0, "pose": "launch", "hold": 4 },
+    { "t": 10, "pose": "tuck", "ease": "OUT" }
+  ],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "jump" },
+    { "t": 0, "type": "VFX", "vfx": "jumpDust", "bone": "footNear" },
+    { "t": 0, "type": "CANCEL_OPEN", "mask": "ALL" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "idle",
+  "ticks": 72,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "note": "Hover bob of 2 px, the claws open and close a little.",
+  "poses": {
+    "up": { "root": [0,-1], "bones": {"body": -2, "clawB": 124, "clawB2": -74, "clawM": 96, "clawM2": -30, "clawF": 56, "clawF2": 74} },
+    "down": { "root": [0,1], "bones": {"body": 2, "clawB": 130, "clawB2": -80, "clawM": 98, "clawM2": -36, "clawF": 50, "clawF2": 80} }
+  },
+  "keys": [{"t": 0, "pose": "up", "hold": 12, "ease": "IN_OUT"},{"t": 36, "pose": "down", "hold": 12, "ease": "IN_OUT"}]
+}

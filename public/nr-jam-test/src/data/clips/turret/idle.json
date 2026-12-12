@@ -1,0 +1,10 @@
+{
+  "name": "idle",
+  "ticks": 120,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "note": "Scanning: the head sweeps between 14 degrees up and 10 down and pauses at each end.",
+  "poses": { "up": {"root": [0,0], "bones": {"head": -14, "barrel": 0}, "length": {"head": 1}}, "down": {"root": [0,0], "bones": {"head": 10, "barrel": 0}, "length": {"head": 1}} },
+  "keys": [{"t": 0, "pose": "up", "hold": 30, "ease": "IN_OUT"},{"t": 60, "pose": "down", "hold": 30, "ease": "IN_OUT"}]
+}

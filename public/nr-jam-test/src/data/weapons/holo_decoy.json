@@ -1,0 +1,33 @@
+{
+  "id": "holo_decoy",
+  "name": "Holo Decoy",
+  "type": "decoy",
+  "slot": "skill",
+  "lore": "An advertising projector loaded with your own silhouette. It sells very well.",
+  "energyCost": 1,
+  "cooldown": 11,
+  "ramp": "neon_cyan",
+  "sound": "decoy_cast",
+  "lifeTime": 5,
+  "radius": 240,
+  "hits": 6,
+  "bossTime": 3,
+  "blastRadius": 54,
+  "attacks": [
+    {
+      "damage": 70,
+      "kind": "heavy",
+      "knockX": 220,
+      "knockY": 180,
+      "breach": 60,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "stun": 45,
+      "flags": [
+        "EXPLOSION"
+      ]
+    }
+  ]
+}

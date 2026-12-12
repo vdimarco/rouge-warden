@@ -1,0 +1,28 @@
+{
+  "id": "frost_bow",
+  "name": "Frostline Bow",
+  "type": "shot",
+  "slot": "ranged",
+  "fire": "shot",
+  "note": "Lane ARSENAL. Coolant arrows (arsenal 'arrow' with status 'freeze'): low damage, but each hit freezes the target solid for the attack's stun ticks (half on an elite). Crits a frozen (staggered) target. Charged: the Shatter Arrow bursts where it lands into a freezing blast and six ice shards.",
+  "lore": "Server coolant under pressure, cut into darts. The Cathedral racks still frost over where these were tested.",
+  "crit": { "rule": "staggered", "mul": 1.8 },
+  "range": 280,
+  "aimConeDeg": 24,
+  "beamRamp": "neon_cyan",
+  "shotSound": "bow_shot",
+  "recoil": 30,
+  "heatPerShot": 0.28,
+  "coolDelay": 0.45,
+  "coolRate": 0.5,
+  "overheatCoolRate": 0.65,
+  "critHeat": 2,
+  "shot": { "kind": "arrow", "speed": 380, "gravity": 340, "lift": 50, "pierce": 0, "life": 1.3, "size": 3, "ramp": "neon_cyan", "status": "freeze", "hitSound": "frost_hit" },
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 12, "damage": 11, "kind": "projectile", "knockX": 40, "knockY": 10, "breach": 10, "stun": 75, "flags": ["PROJECTILE"], "boxes": [] }
+  ],
+  "charged": { "anim": "SHOOT", "name": "Shatter Arrow", "damage": 24, "kind": "projectile", "knockX": 60, "knockY": 20, "breach": 30, "stun": 150, "flags": ["PROJECTILE"],
+    "shot": { "kind": "arrow", "speed": 520, "gravity": 160, "lift": 30, "pierce": 0, "life": 1.2, "size": 4, "ramp": "neon_cyan", "status": "freeze", "split": 6, "radius": 44, "hitSound": "frost_hit" }, "shake": 0.25 },
+  "chargedBlast": { "damage": 16, "kind": "heavy", "knockX": 60, "knockY": 60, "breach": 30, "stun": 150, "flags": ["EXPLOSION"] },
+  "chain": { "damage": 8, "kind": "projectile", "knockX": 20, "knockY": 10, "breach": 10, "stun": 90, "flags": ["PROJECTILE"] }
+}

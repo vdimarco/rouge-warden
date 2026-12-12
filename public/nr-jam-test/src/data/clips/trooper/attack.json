@@ -1,0 +1,51 @@
+{
+  "name": "attack",
+  "ticks": 32,
+  "loop": false,
+  "poseRate": 30,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Three-round burst on ticks 2, 8 and 14. Each shot is a STEP into a recoil pose (two alternating poses, so every shot changes the silhouette), held until the next shot. PROJECTILE from bone weapon (attach muzzle), 180 px/s. Recovery from tick 20.",
+  "poses": {
+    "aim": {
+      "root": [-0.5,2.6],
+      "bones": { "pelvis": -80, "spine": 8, "head": -6, "armNear": 52, "foreNear": -78, "weapon": 0, "armFar": 18, "foreFar": -18 },
+      "ik": { "legNear": [6.5,-1.5], "legFar": [-5.5,-1.5] }
+    },
+    "kick": {
+      "root": [-1.8,2.6],
+      "bones": { "pelvis": -86, "spine": 6, "head": -8, "armNear": 60, "foreNear": -86, "weapon": -7, "armFar": 16, "foreFar": -22 },
+      "ik": { "legNear": [6.5,-1.5], "legFar": [-5.5,-1.5] }
+    },
+    "kick2": {
+      "root": [-1,2.6],
+      "bones": { "pelvis": -83, "spine": 7, "head": -7, "armNear": 56, "foreNear": -82, "weapon": -3, "armFar": 17, "foreFar": -20 },
+      "ik": { "legNear": [6.5,-1.5], "legFar": [-5.5,-1.5] }
+    },
+    "lower": {
+      "root": [0,1.6],
+      "bones": { "pelvis": -86, "spine": 5, "head": -4, "armNear": 58, "foreNear": -84, "weapon": 0, "armFar": 22, "foreFar": -24 },
+      "ik": { "legNear": [5.5,-1.5], "legFar": [-4.5,-1.5] }
+    }
+  },
+  "keys": [
+    { "t": 0, "pose": "aim", "hold": 2 },
+    { "t": 2, "pose": "kick", "ease": "STEP", "hold": 6 },
+    { "t": 8, "pose": "kick2", "ease": "STEP", "hold": 6 },
+    { "t": 14, "pose": "kick", "ease": "STEP", "hold": 4 },
+    { "t": 22, "pose": "aim", "ease": "OUT", "hold": 2 },
+    { "t": 30, "pose": "lower", "ease": "IN_OUT" }
+  ],
+  "events": [
+    { "t": 2, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 180 },
+    { "t": 2, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 2, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 8, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 180 },
+    { "t": 8, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 8, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 14, "type": "PROJECTILE", "kind": "bullet", "bone": "weapon", "speed": 180 },
+    { "t": 14, "type": "SFX", "sound": "enemy_shot" },
+    { "t": 14, "type": "VFX", "vfx": "muzzleFlash", "bone": "weapon" },
+    { "t": 16, "type": "TELEGRAPH_OFF" }
+  ]
+}

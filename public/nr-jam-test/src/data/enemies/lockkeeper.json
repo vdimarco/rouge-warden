@@ -1,0 +1,54 @@
+{
+  "id": "lockkeeper",
+  "name": "THE LOCKKEEPER",
+  "note": "Boss (game/boss.js). Ottilie Venn of Lock 9 (docs/STORY_BIBLE.md 9.1): the first boss, at the end of the Undercroft (its exit room is the Lock Chamber, game/boss.js spliceBossArena). Tuned for a first-time player on a phone: long wind-ups (telegraphMul 1.2 in phase 1), low damage, one new attack per phase. Key drop = slam, silt shot = cannon (globs leave a sludge puddle), surge = charge (phase 2 on; the floor behind it floods), key swing = the close sweep, anchor = throw (low along the floor to the wall and back: jump it twice, or stand on a platform). Times in s, distances px, speeds px/s. Boxes are from the feet centre, x forward, y down.",
+  "rig": "lockkeeper",
+  "template": "undercroft/boss_lock_01.json",
+  "clips": ["idle", "walk", "slam_windup", "slam", "cannon_windup", "cannon", "charge_windup", "charge", "stun", "roar", "death", "sweep_windup", "sweep", "throw_windup", "throw"],
+  "w": 40,
+  "h": 64,
+  "hp": 3000,
+  "introTime": 1.8,
+  "roarTime": 1.3,
+  "deathTime": 3.2,
+  "keepDistance": 52,
+  "backStep": 0.8,
+  "corner": 60,
+  "relocate": { "speed": 72, "time": 1.3, "clear": 130 },
+  "deathFx": "steam",
+  "impact": "water",
+  "corpse": true,
+  "hook": { "hang": 12 },
+  "glow": { "ramp": "neon_green", "radius": 3.5 },
+  "fx": { "globOuter": "rust", "globCore": "neon_green", "wave": "glass", "waveEdge": "neon_green", "cue": "danger_red", "splash": "neon_green", "telegraph": "danger_red", "puddle": "neon_green", "puddleEdge": "glass" },
+  "phases": [
+    { "hpBelow": 1.0,  "walk": 30, "gap": 1.0,  "attacks": ["slam", "cannon", "throw"],           "telegraphMul": 1.2, "slams": 1, "globs": 3, "shockwave": false, "sweepAfter": 0.6, "sweepFollow": false },
+    { "hpBelow": 0.66, "walk": 38, "gap": 0.8,  "attacks": ["slam", "cannon", "throw", "charge"], "telegraphMul": 1.1, "slams": 1, "globs": 4, "shockwave": true,  "sweepAfter": 0.5, "sweepFollow": true },
+    { "hpBelow": 0.33, "walk": 46, "gap": 0.6,  "attacks": ["charge", "throw", "slam", "cannon"], "telegraphMul": 1.0, "slams": 1, "globs": 5, "shockwave": true,  "sweepAfter": 0.4, "sweepFollow": true }
+  ],
+  "slam": {
+    "telegraph": 0.7, "followTelegraph": 0.55, "active": 0.14, "recover": 1.0, "damage": 24, "knockX": 200, "knockY": 130,
+    "box": { "x": 0, "y": -64, "w": 66, "h": 64 }, "reach": 66,
+    "wave": { "speed": 140, "w": 12, "h": 10, "damage": 12, "life": 1.3, "start": 46 }
+  },
+  "cannon": {
+    "telegraph": 0.75, "interval": 0.22, "recover": 0.9, "damage": 12, "knockX": 120, "knockY": 90,
+    "gravity": 420, "speed": 150, "timeMin": 0.75, "timeMax": 1.35, "spread": 42, "splash": 14, "muzzle": { "x": 16, "y": -40 },
+    "puddle": { "life": 2.0, "w": 26, "damage": 8 }
+  },
+  "charge": {
+    "telegraph": 0.9, "speed": 210, "speedPerPhase": 20, "maxTime": 1.8, "recover": 1.0, "stun": 1.8, "damage": 20, "knockX": 240, "knockY": 160,
+    "box": { "x": -6, "y": -40, "w": 34, "h": 40 }, "wave": true,
+    "flood": { "life": 3.0, "damage": 6, "fromPhase": 1 }
+  },
+  "sweep": {
+    "telegraph": 0.55, "active": 0.12, "recover": 0.7, "damage": 32, "knockX": 280, "knockY": 150, "range": 46,
+    "box": { "x": -56, "y": -34, "w": 112, "h": 34 },
+    "punish": { "after": 1.5, "telegraph": 0.45, "damageMul": 1.3 }
+  },
+  "break": { "max": 100, "light": 1.5, "charged": 24, "parry": 30, "slam": 20, "roll": 8, "plainCap": 80, "slamChain": 4, "decay": 6, "decayDelay": 3, "stun": 3.0, "critMul": 1.6 },
+  "throw": {
+    "telegraph": 0.8, "speed": 230, "returnSpeed": 250, "hold": 0.35, "range": 380, "recover": 0.8, "damage": 14, "knockX": 160, "knockY": 220,
+    "box": { "w": 16, "h": 12 }
+  }
+}

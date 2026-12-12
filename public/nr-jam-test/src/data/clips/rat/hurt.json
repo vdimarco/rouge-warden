@@ -1,0 +1,15 @@
+{
+  "name": "hurt",
+  "ticks": 12,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Flipped back onto the haunches, legs splayed; held 4 ticks.",
+  "poses": {
+    "recoil": { "root": [-2,-2.5], "bones": {"body": -34, "head": -20, "legBN": 140, "legFN": 30, "legBF": 150, "legFF": 40, "tail1": -150, "tail2": 12, "tail3": 12, "tail4": 12} },
+    "stand": { "root": [0,-1], "bones": {"body": 0, "head": 14, "legBN": 96, "legFN": 78, "legBF": 104, "legFF": 84, "tail1": -172, "tail2": 44, "tail3": 52, "tail4": 56} }
+  },
+  "keys": [{"t": 0, "pose": "recoil", "hold": 4},{"t": 10, "pose": "stand", "ease": "IN"}],
+  "events": [{"t": 0, "type": "SFX", "sound": "saber_hit"},{"t": 0, "type": "VFX", "vfx": "hurtFlash", "bone": "body"}]
+}

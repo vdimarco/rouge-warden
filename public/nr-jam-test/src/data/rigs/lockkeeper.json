@@ -1,0 +1,1517 @@
+{
+ "id": "lockkeeper",
+ "note": "The Lockkeeper, Ottilie Venn (docs/STORY_BIBLE.md 9.1). About 68 px to the helmet valve. Written by tools/bossart/lockkeeper.mjs. +y of an upright bone is forward.",
+ "height": 82,
+ "angleUnit": "deg",
+ "pivot": [
+  0,
+  -31.2
+ ],
+ "bones": [
+  {
+   "name": "pelvis",
+   "x": 0,
+   "y": -24,
+   "angle": -90,
+   "length": 7.2
+  },
+  {
+   "name": "torso",
+   "parent": "pelvis",
+   "x": 7.2,
+   "y": 0,
+   "angle": 25,
+   "length": 31.2
+  },
+  {
+   "name": "head",
+   "parent": "torso",
+   "x": 26.4,
+   "y": 10.8,
+   "angle": -22,
+   "length": 14.4
+  },
+  {
+   "name": "wheel",
+   "parent": "torso",
+   "x": 18,
+   "y": -19.2,
+   "angle": 0,
+   "length": 1.2
+  },
+  {
+   "name": "thighFar",
+   "parent": "pelvis",
+   "x": -1.2,
+   "y": 7.2,
+   "angle": 72,
+   "length": 13.2,
+   "inherit": false
+  },
+  {
+   "name": "shinFar",
+   "parent": "thighFar",
+   "x": 13.2,
+   "y": 0,
+   "angle": 30,
+   "length": 13.2
+  },
+  {
+   "name": "footFar",
+   "parent": "shinFar",
+   "x": 13.2,
+   "y": 0,
+   "angle": 0,
+   "length": 7.2,
+   "inherit": false
+  },
+  {
+   "name": "thighNear",
+   "parent": "pelvis",
+   "x": -1.2,
+   "y": -7.2,
+   "angle": 104,
+   "length": 13.2,
+   "inherit": false
+  },
+  {
+   "name": "shinNear",
+   "parent": "thighNear",
+   "x": 13.2,
+   "y": 0,
+   "angle": -26,
+   "length": 13.2
+  },
+  {
+   "name": "footNear",
+   "parent": "shinNear",
+   "x": 13.2,
+   "y": 0,
+   "angle": 0,
+   "length": 7.2,
+   "inherit": false
+  },
+  {
+   "name": "armFar",
+   "parent": "torso",
+   "x": 25.2,
+   "y": -3.6,
+   "angle": 100,
+   "length": 15.6,
+   "inherit": false
+  },
+  {
+   "name": "foreFar",
+   "parent": "armFar",
+   "x": 15.6,
+   "y": 0,
+   "angle": -20,
+   "length": 14.4
+  },
+  {
+   "name": "armNear",
+   "parent": "torso",
+   "x": 25.2,
+   "y": 4.8,
+   "angle": 80,
+   "length": 15.6,
+   "inherit": false
+  },
+  {
+   "name": "foreNear",
+   "parent": "armNear",
+   "x": 15.6,
+   "y": 0,
+   "angle": -22,
+   "length": 14.4
+  },
+  {
+   "name": "key",
+   "parent": "foreNear",
+   "x": 14.4,
+   "y": 0,
+   "angle": 2,
+   "length": 31.2
+  }
+ ],
+ "ikChains": [
+  {
+   "name": "legNear",
+   "upper": "thighNear",
+   "lower": "shinNear",
+   "bend": 1
+  },
+  {
+   "name": "legFar",
+   "upper": "thighFar",
+   "lower": "shinFar",
+   "bend": -1
+  }
+ ],
+ "attach": [
+  {
+   "name": "core",
+   "bone": "torso",
+   "x": 13.2,
+   "y": 13.2
+  },
+  {
+   "name": "eye",
+   "bone": "head",
+   "x": 6.6,
+   "y": 8.4
+  },
+  {
+   "name": "claw",
+   "bone": "key",
+   "x": 31.2,
+   "y": 0
+  },
+  {
+   "name": "hand",
+   "bone": "foreFar",
+   "x": 15.6,
+   "y": 0
+  },
+  {
+   "name": "lamp",
+   "bone": "torso",
+   "x": 33.6,
+   "y": -6
+  }
+ ],
+ "parts": [
+  {
+   "shape": "BEZIER",
+   "bone": "torso",
+   "a": [
+    14.4,
+    -14.4
+   ],
+   "b": [
+    -25.2,
+    -22.8
+   ],
+   "flags": 50,
+   "r0": 2.04,
+   "r1": -7.2,
+   "extra": -28.8,
+   "layer": -14,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "BEZIER",
+   "bone": "torso",
+   "a": [
+    6,
+    -13.2
+   ],
+   "b": [
+    -25.2,
+    -14.4
+   ],
+   "flags": 50,
+   "r0": 1.56,
+   "r1": -14.4,
+   "extra": -22.8,
+   "layer": -14,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    -25.2,
+    -22.8
+   ],
+   "flags": 50,
+   "r0": 2.4,
+   "layer": -13,
+   "ramp": "steel",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    -25.2,
+    -14.4
+   ],
+   "flags": 50,
+   "r0": 2.04,
+   "layer": -13,
+   "ramp": "steel",
+   "shade": -2
+  },
+  {
+   "shape": "ARC",
+   "bone": "wheel",
+   "a": [
+    0,
+    0
+   ],
+   "b": [
+    0,
+    -1
+   ],
+   "flags": 50,
+   "r0": 11.4,
+   "r1": 2.04,
+   "extra": 3.1416,
+   "layer": -9,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "ARC",
+   "bone": "wheel",
+   "a": [
+    0,
+    0
+   ],
+   "b": [
+    0,
+    -1
+   ],
+   "flags": 50,
+   "r0": 8.88,
+   "r1": 0.72,
+   "extra": 3.1416,
+   "layer": -9,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "wheel",
+   "a": [
+    -10.2,
+    0
+   ],
+   "b": [
+    10.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 1.32,
+   "layer": -10,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "wheel",
+   "a": [
+    0,
+    -10.2
+   ],
+   "b": [
+    0,
+    10.2
+   ],
+   "flags": 50,
+   "r0": 1.32,
+   "layer": -10,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "wheel",
+   "a": [
+    10.32,
+    0
+   ],
+   "flags": 50,
+   "r0": 1.8,
+   "layer": -8,
+   "ramp": "hazard",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "wheel",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 3.36,
+   "layer": -8,
+   "ramp": "rust",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "wheel",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 1.32,
+   "layer": -8,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "RBOX",
+   "bone": "torso",
+   "a": [
+    18,
+    -12
+   ],
+   "b": [
+    4.8,
+    4.8
+   ],
+   "flags": 50,
+   "r0": 1.2,
+   "layer": -11,
+   "ramp": "steel",
+   "shade": -2
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "torso",
+   "a": [
+    26.4,
+    -10.8
+   ],
+   "b": [
+    33.6,
+    -16.8
+   ],
+   "flags": 50,
+   "r0": 2.4,
+   "layer": -4,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    33.6,
+    -16.8
+   ],
+   "flags": 50,
+   "r0": 3.24,
+   "layer": -4,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    33.6,
+    -16.8
+   ],
+   "flags": 50,
+   "r0": 1.56,
+   "layer": -3,
+   "ramp": "cable",
+   "shade": -3
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "thighFar",
+   "a": [
+    0,
+    0
+   ],
+   "b": [
+    13.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 6,
+   "r1": 5.28,
+   "layer": -7,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "shinFar",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.56,
+   "layer": -6,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "shinFar",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 1.8,
+   "layer": -6,
+   "ramp": "cable",
+   "shade": -3
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "shinFar",
+   "a": [
+    1.2,
+    0
+   ],
+   "b": [
+    13.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.8,
+   "r1": 4.32,
+   "layer": -7,
+   "ramp": "steel",
+   "shade": -2
+  },
+  {
+   "shape": "BOX",
+   "bone": "shinFar",
+   "a": [
+    8.4,
+    0
+   ],
+   "b": [
+    0.84,
+    5.04
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": -6,
+   "ramp": "rust",
+   "shade": -3
+  },
+  {
+   "shape": "RBOX",
+   "bone": "footFar",
+   "a": [
+    3,
+    0.6
+   ],
+   "b": [
+    8.4,
+    4.32
+   ],
+   "flags": 50,
+   "r0": 1.92,
+   "layer": -6,
+   "ramp": "steel",
+   "shade": -3
+  },
+  {
+   "shape": "BOX",
+   "bone": "footFar",
+   "a": [
+    3,
+    4.8
+   ],
+   "b": [
+    9.12,
+    1.2
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": -5,
+   "ramp": "cable",
+   "shade": -4
+  },
+  {
+   "shape": "BOX",
+   "bone": "footFar",
+   "a": [
+    -1.2,
+    -1.8
+   ],
+   "b": [
+    1.44,
+    2.88
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": -5,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "armFar",
+   "a": [
+    0,
+    0
+   ],
+   "b": [
+    15.6,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.68,
+   "r1": 4.08,
+   "layer": -6,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "foreFar",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 3.72,
+   "layer": -5,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "foreFar",
+   "a": [
+    1.2,
+    0
+   ],
+   "b": [
+    13.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.2,
+   "r1": 5.16,
+   "layer": -6,
+   "ramp": "steel",
+   "shade": -2
+  },
+  {
+   "shape": "BOX",
+   "bone": "foreFar",
+   "a": [
+    9.6,
+    0
+   ],
+   "b": [
+    0.96,
+    5.52
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": -5,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "foreFar",
+   "a": [
+    15.6,
+    0
+   ],
+   "flags": 50,
+   "r0": 3.96,
+   "layer": -5,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "ELLIPSE",
+   "bone": "torso",
+   "a": [
+    4.8,
+    1.2
+   ],
+   "b": [
+    9.6,
+    16.8
+   ],
+   "flags": 50,
+   "layer": -1,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "RBOX",
+   "bone": "torso",
+   "a": [
+    16.2,
+    0
+   ],
+   "b": [
+    16.8,
+    15
+   ],
+   "flags": 50,
+   "r0": 6,
+   "layer": 0,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "RBOX",
+   "bone": "torso",
+   "a": [
+    16.2,
+    -4.8
+   ],
+   "b": [
+    14.4,
+    8.4
+   ],
+   "flags": 50,
+   "r0": 4.8,
+   "layer": 0,
+   "ramp": "steel",
+   "shade": -3
+  },
+  {
+   "shape": "BOX",
+   "bone": "torso",
+   "a": [
+    7.2,
+    0
+   ],
+   "b": [
+    1.68,
+    15.6
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 1,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "BOX",
+   "bone": "torso",
+   "a": [
+    24,
+    0
+   ],
+   "b": [
+    1.68,
+    15
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 1,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    7.2,
+    -12
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    7.2,
+    12
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    24,
+    -12
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    24,
+    12
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    15.6,
+    -13.8
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    31.2,
+    8.4
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    1.2,
+    8.4
+   ],
+   "flags": 50,
+   "r0": 1.08,
+   "layer": 2,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "BOX",
+   "bone": "torso",
+   "a": [
+    15.6,
+    14.64
+   ],
+   "b": [
+    6,
+    0.84
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 1,
+   "ramp": "steel",
+   "shade": 1
+  },
+  {
+   "shape": "BOX",
+   "bone": "torso",
+   "a": [
+    2.4,
+    4.8
+   ],
+   "b": [
+    3,
+    1.92
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 1,
+   "ramp": "rust",
+   "shade": -3
+  },
+  {
+   "shape": "BOX",
+   "bone": "torso",
+   "a": [
+    10.8,
+    -7.2
+   ],
+   "b": [
+    3.6,
+    1.2
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 1,
+   "ramp": "rust",
+   "shade": -3
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    13.2,
+    12.6
+   ],
+   "flags": 50,
+   "r0": 5.16,
+   "layer": 3,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    13.2,
+    12.96
+   ],
+   "flags": 50,
+   "r0": 3.24,
+   "layer": 4,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "torso",
+   "a": [
+    9.36,
+    12.96
+   ],
+   "b": [
+    17.04,
+    12.96
+   ],
+   "flags": 50,
+   "r0": 0.84,
+   "layer": 5,
+   "ramp": "steel",
+   "shade": 1
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "torso",
+   "a": [
+    13.2,
+    9.12
+   ],
+   "b": [
+    13.2,
+    16.8
+   ],
+   "flags": 50,
+   "r0": 0.84,
+   "layer": 5,
+   "ramp": "steel",
+   "shade": 1
+  },
+  {
+   "shape": "RBOX",
+   "bone": "torso",
+   "a": [
+    30,
+    4.8
+   ],
+   "b": [
+    3.6,
+    11.4
+   ],
+   "flags": 50,
+   "r0": 1.8,
+   "layer": 5,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "RBOX",
+   "bone": "torso",
+   "a": [
+    32.4,
+    -6
+   ],
+   "b": [
+    3.12,
+    3.6
+   ],
+   "flags": 50,
+   "r0": 1.2,
+   "layer": 6,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "torso",
+   "a": [
+    32.4,
+    -2.4
+   ],
+   "b": [
+    32.4,
+    -9.6
+   ],
+   "flags": 50,
+   "r0": 0.72,
+   "layer": 6,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "torso",
+   "a": [
+    33.84,
+    -6
+   ],
+   "flags": 24,
+   "r0": 2.04,
+   "layer": 7,
+   "ramp": "hazard",
+   "shade": 1,
+   "emissive": 2
+  },
+  {
+   "shape": "RBOX",
+   "bone": "head",
+   "a": [
+    -1.2,
+    0
+   ],
+   "b": [
+    3.36,
+    12
+   ],
+   "flags": 50,
+   "r0": 1.8,
+   "layer": 6,
+   "ramp": "rust",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    8.4,
+    0
+   ],
+   "flags": 50,
+   "r0": 12.48,
+   "layer": 7,
+   "ramp": "hazard",
+   "shade": -2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    10.8,
+    -4.2
+   ],
+   "flags": 50,
+   "r0": 8.4,
+   "layer": 7,
+   "ramp": "hazard",
+   "shade": -3
+  },
+  {
+   "shape": "BOX",
+   "bone": "head",
+   "a": [
+    7.8,
+    -0.6
+   ],
+   "b": [
+    10.2,
+    0.84
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 8,
+   "ramp": "rust",
+   "shade": -1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    8.4,
+    -7.2
+   ],
+   "flags": 50,
+   "r0": 3.12,
+   "layer": 8,
+   "ramp": "rust",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    8.4,
+    -7.2
+   ],
+   "flags": 50,
+   "r0": 1.8,
+   "layer": 9,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "BOX",
+   "bone": "head",
+   "a": [
+    19.2,
+    0
+   ],
+   "b": [
+    1.92,
+    3.12
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 6,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "head",
+   "a": [
+    20.64,
+    -3.6
+   ],
+   "b": [
+    20.64,
+    3.6
+   ],
+   "flags": 50,
+   "r0": 0.96,
+   "layer": 6,
+   "ramp": "steel",
+   "shade": 1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    6.6,
+    7.68
+   ],
+   "flags": 50,
+   "r0": 5.64,
+   "layer": 9,
+   "ramp": "rust",
+   "shade": 1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    6.6,
+    8.16
+   ],
+   "flags": 50,
+   "r0": 4.08,
+   "layer": 10,
+   "ramp": "cable",
+   "shade": -3
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    6.6,
+    8.4
+   ],
+   "flags": 24,
+   "r0": 3,
+   "layer": 11,
+   "ramp": "neon_green",
+   "shade": 0,
+   "emissive": 3
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    8.16,
+    9.12
+   ],
+   "flags": 24,
+   "r0": 0.96,
+   "layer": 12,
+   "ramp": "neon_green",
+   "shade": 3,
+   "emissive": 5
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    12.24,
+    7.44
+   ],
+   "flags": 50,
+   "r0": 0.84,
+   "layer": 10,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    0.96,
+    7.44
+   ],
+   "flags": 50,
+   "r0": 0.84,
+   "layer": 10,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "head",
+   "a": [
+    6.6,
+    2.16
+   ],
+   "flags": 50,
+   "r0": 0.84,
+   "layer": 10,
+   "ramp": "steel",
+   "shade": 2
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "thighNear",
+   "a": [
+    0,
+    0
+   ],
+   "b": [
+    13.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 6,
+   "r1": 5.28,
+   "layer": 13,
+   "ramp": "cable",
+   "shade": -1
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "shinNear",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.56,
+   "layer": 14,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "shinNear",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 1.8,
+   "layer": 14,
+   "ramp": "cable",
+   "shade": -2
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "shinNear",
+   "a": [
+    1.2,
+    0
+   ],
+   "b": [
+    13.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.8,
+   "r1": 4.32,
+   "layer": 13,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "BOX",
+   "bone": "shinNear",
+   "a": [
+    8.4,
+    0
+   ],
+   "b": [
+    0.84,
+    5.04
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 14,
+   "ramp": "rust",
+   "shade": -2
+  },
+  {
+   "shape": "RBOX",
+   "bone": "footNear",
+   "a": [
+    3,
+    0.6
+   ],
+   "b": [
+    8.4,
+    4.32
+   ],
+   "flags": 50,
+   "r0": 1.92,
+   "layer": 14,
+   "ramp": "steel",
+   "shade": -2
+  },
+  {
+   "shape": "BOX",
+   "bone": "footNear",
+   "a": [
+    3,
+    4.8
+   ],
+   "b": [
+    9.12,
+    1.2
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 15,
+   "ramp": "cable",
+   "shade": -3
+  },
+  {
+   "shape": "BOX",
+   "bone": "footNear",
+   "a": [
+    -1.2,
+    -1.8
+   ],
+   "b": [
+    1.44,
+    2.88
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 15,
+   "ramp": "rust",
+   "shade": -1
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "armNear",
+   "a": [
+    0,
+    0
+   ],
+   "b": [
+    15.6,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.68,
+   "r1": 4.08,
+   "layer": 16,
+   "ramp": "cable",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "armNear",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 5.04,
+   "layer": 17,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "foreNear",
+   "a": [
+    0,
+    0
+   ],
+   "flags": 50,
+   "r0": 3.72,
+   "layer": 17,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "UCAPSULE",
+   "bone": "foreNear",
+   "a": [
+    1.2,
+    0
+   ],
+   "b": [
+    13.2,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.2,
+   "r1": 5.16,
+   "layer": 16,
+   "ramp": "steel",
+   "shade": -1
+  },
+  {
+   "shape": "BOX",
+   "bone": "foreNear",
+   "a": [
+    9.6,
+    0
+   ],
+   "b": [
+    0.96,
+    5.52
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 17,
+   "ramp": "rust",
+   "shade": -1
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "key",
+   "a": [
+    0,
+    -6.6
+   ],
+   "b": [
+    0,
+    6.6
+   ],
+   "flags": 50,
+   "r0": 1.68,
+   "layer": 18,
+   "ramp": "steel",
+   "shade": 1
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "key",
+   "a": [
+    1.2,
+    0
+   ],
+   "b": [
+    28.8,
+    0
+   ],
+   "flags": 50,
+   "r0": 2.76,
+   "layer": 18,
+   "ramp": "steel",
+   "shade": 1
+  },
+  {
+   "shape": "CAPSULE",
+   "bone": "key",
+   "a": [
+    3.6,
+    -1.2
+   ],
+   "b": [
+    26.4,
+    -1.2
+   ],
+   "flags": 50,
+   "r0": 0.6,
+   "layer": 19,
+   "ramp": "steel",
+   "shade": 3
+  },
+  {
+   "shape": "BOX",
+   "bone": "key",
+   "a": [
+    20.4,
+    0
+   ],
+   "b": [
+    2.4,
+    3.24
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 19,
+   "ramp": "hazard",
+   "shade": -2
+  },
+  {
+   "shape": "RBOX",
+   "bone": "key",
+   "a": [
+    30.6,
+    0
+   ],
+   "b": [
+    5.28,
+    5.04
+   ],
+   "flags": 50,
+   "r0": 1.2,
+   "layer": 19,
+   "ramp": "steel",
+   "shade": 0
+  },
+  {
+   "shape": "BOX",
+   "bone": "key",
+   "a": [
+    35.28,
+    0
+   ],
+   "b": [
+    0.96,
+    3.12
+   ],
+   "flags": 50,
+   "bevel": 0,
+   "layer": 20,
+   "ramp": "cable",
+   "shade": -3
+  },
+  {
+   "shape": "CIRCLE",
+   "bone": "foreNear",
+   "a": [
+    15,
+    0
+   ],
+   "flags": 50,
+   "r0": 4.08,
+   "layer": 20,
+   "ramp": "steel",
+   "shade": 0
+  }
+ ]
+}

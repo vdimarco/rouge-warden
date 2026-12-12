@@ -1,0 +1,47 @@
+{
+ "id": "bz_treasure_01",
+ "biome": "bazaar",
+ "type": "treasure",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "#............................#",
+  "#BBBB........................#",
+  "#BBBB........................#",
+  "#BBBB........................#",
+  "#BBBB........................#",
+  "#BBLB.........L...........L..#",
+  "#BBBB........................#",
+  "#BBBB.........c..............#",
+  "#####======######H##.........#",
+  "#####...L..BBBBBBHBB...L.....#",
+  "#####......BBBBBBHBB.........#",
+  "#BBBB......BBH====BB.........#",
+  "#BBBB......BBHBBLBBB.........#",
+  "#BBBB######BBHBBBBBB######...#",
+  "#PBBB######BBHBBBBBB######..c#",
+  "##############################",
+  "##############################"
+ ],
+ "portals": [
+  { "x": 1, "y": 14, "side": "L", "role": "in" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 14, "y": 7, "kind": "chest" },
+  { "x": 28, "y": 14, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 3, "y": 5, "colour": "neon_magenta", "radius": 96 },
+  { "x": 8, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 14, "y": 5, "colour": "neon_purple", "radius": 72 },
+  { "x": 16, "y": 12, "colour": "neon_purple", "radius": 96 },
+  { "x": 23, "y": 9, "colour": "neon_cyan", "radius": 96 },
+  { "x": 26, "y": 5, "colour": "neon_cyan", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 19, "y": 1, "w": 10, "h": 7, "tag": "view" }
+ ]
+}

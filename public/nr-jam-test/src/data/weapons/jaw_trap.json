@@ -1,0 +1,44 @@
+{
+  "id": "jaw_trap",
+  "name": "Jaw Trap",
+  "type": "jaws",
+  "slot": "skill",
+  "lore": "A rat trap scaled up by someone who had seen the rats.",
+  "energyCost": 1,
+  "cooldown": 5,
+  "ramp": "flame",
+  "sound": "jaw_set",
+  "armTicks": 18,
+  "lifeTime": 20,
+  "trigger": 13,
+  "rootTicks": 140,
+  "max": 2,
+  "attacks": [
+    {
+      "damage": 48,
+      "kind": "heavy",
+      "knockX": 0,
+      "knockY": 0,
+      "breach": 40,
+      "anim": "SKILL",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "flags": [
+        "NO_KNOCKBACK",
+        "GUARD_BREAK"
+      ]
+    }
+  ],
+  "boss": {
+    "damage": 76,
+    "kind": "heavy",
+    "knockX": 0,
+    "knockY": 0,
+    "breach": 40,
+    "flags": [
+      "NO_KNOCKBACK",
+      "GUARD_BREAK"
+    ]
+  }
+}

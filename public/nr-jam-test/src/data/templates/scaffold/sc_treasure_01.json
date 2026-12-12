@@ -1,0 +1,66 @@
+{
+ "id": "sc_treasure_01",
+ "biome": "scaffold",
+ "type": "treasure",
+ "w": 30,
+ "h": 17,
+ "grid": [
+  "#########g...........g########",
+  "#BBBBBBBBg...........gBBBBBBB#",
+  "#BBBBBBBBg...........gBBBBBBB#",
+  "#BBBBBBBBg...........gBBBBBBB#",
+  "#BBBBBBBBg...........gBBBBBBB#",
+  "#BBBBBBBBg...........gBBBBBBB#",
+  "#BBBBBBBBg...........gBBBBBBB#",
+  "#BBBBBBBBg.....c.....gBBBBBBc#",
+  "###H#####g...=====...g####H###",
+  "#BBHBBLBBg.....L.....gBLBBHBB#",
+  "#BBHBBBBBg...........gBBBBHBB#",
+  "#BBHBBBBBg...........gBBBBHBB#",
+  "######H##=============##H#####",
+  "#BBBLBHBBg.....L.....gBBHLBBB#",
+  "#BBBBBHBBg...........gBBHBBBB#",
+  "#PBBBBHBBg...........gBBHBBBB#",
+  "##############################"
+ ],
+ "mat": [
+  "bgggggggg.............gggggggb",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "b............................b",
+  "bccccccccccccccccccccccccccccb"
+ ],
+ "portals": [
+  { "x": 1, "y": 15, "side": "L", "role": "in" }
+ ],
+ "spawns": [],
+ "loot": [
+  { "x": 15, "y": 7, "kind": "chest" },
+  { "x": 28, "y": 7, "kind": "chip" }
+ ],
+ "lights": [
+  { "x": 4, "y": 13, "colour": "neon_magenta", "radius": 96 },
+  { "x": 6, "y": 9, "colour": "neon_magenta", "radius": 96 },
+  { "x": 15, "y": 13, "colour": "neon_cyan", "radius": 96 },
+  { "x": 15, "y": 9, "colour": "neon_purple", "radius": 72 },
+  { "x": 25, "y": 13, "colour": "neon_green", "radius": 96 },
+  { "x": 23, "y": 9, "colour": "neon_green", "radius": 96 }
+ ],
+ "interact": [],
+ "combatLength": 0,
+ "zones": [
+  { "x": 10, "y": 1, "w": 11, "h": 7, "tag": "view" }
+ ]
+}

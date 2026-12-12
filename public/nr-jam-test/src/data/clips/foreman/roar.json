@@ -1,0 +1,15 @@
+{
+  "name": "roar",
+  "ticks": 72,
+  "loop": false,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "poses": {"dip":{"root":[0,8],"bones":{"torso":24,"head":6,"armFar":98,"foreFar":24,"armNear":82,"foreNear":-28,"boom":-30,"jib":90,"claw":90},"ik":{"legNear":[-19,-6],"legFar":[20,-6]}},"roar":{"root":[0,-2],"bones":{"torso":-8,"head":-2,"armFar":-38,"foreFar":-46,"armNear":218,"foreNear":46,"boom":-72,"jib":90,"claw":90},"ik":{"legNear":[-24,-6],"legFar":[24,-6]}},"shake":{"root":[1,-1],"bones":{"torso":-5,"head":-6,"armFar":-32,"foreFar":-40,"armNear":212,"foreNear":40,"boom":-66,"jib":98,"claw":90},"ik":{"legNear":[-24,-6],"legFar":[24,-6]}}},
+  "keys": [
+    {"t":0,"pose":"dip","hold":8},
+    {"t":22,"pose":"roar","ease":"BACK_OUT","hold":8},
+    {"t":38,"pose":"shake","hold":4},
+    {"t":48,"pose":"roar","hold":12},
+    {"t":71,"pose":"dip","ease":"IN_OUT"}
+  ]
+}

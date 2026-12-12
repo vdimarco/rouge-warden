@@ -1,0 +1,26 @@
+{
+  "id": "ripper_disc",
+  "name": "Ripper Disc",
+  "type": "shot",
+  "slot": "ranged",
+  "fire": "shot",
+  "note": "Lane ARSENAL. A monofilament saw disc (arsenal 'disc'): it flies out, slows, and comes back to the hand, cutting each enemy once on the way out and once on the way back, and leaves them bleeding. One disc at a time: while it is out the trigger does nothing. Charged: the Buzzsaw, bigger, flies farther and hangs at the far end grinding for a second before it returns.",
+  "lore": "Scaffold Row cable crews used these to cut dead feed lines. Then the feed lines started walking.",
+  "crit": { "rule": "back", "mul": 1.5 },
+  "range": 170,
+  "aimConeDeg": 16,
+  "beamRamp": "neon_magenta",
+  "shotSound": "disc_throw",
+  "recoil": 20,
+  "heatPerShot": 0.2,
+  "coolDelay": 0.3,
+  "coolRate": 0.6,
+  "overheatCoolRate": 0.8,
+  "critHeat": 2,
+  "shot": { "kind": "disc", "speed": 520, "outTime": 0.34, "returnSpeed": 420, "life": 3, "size": 5, "ramp": "neon_magenta", "status": "bleed", "hitSound": "disc_hit" },
+  "attacks": [
+    { "anim": "SHOOT", "startup": 8, "active": 0, "recovery": 10, "damage": 14, "kind": "projectile", "knockX": 70, "knockY": 30, "breach": 14, "flags": ["PROJECTILE"], "boxes": [] }
+  ],
+  "charged": { "anim": "SHOOT", "name": "Buzzsaw", "damage": 11, "kind": "projectile", "knockX": 40, "knockY": 20, "breach": 18, "stun": 12, "flags": ["PROJECTILE"],
+    "shot": { "kind": "disc", "speed": 640, "outTime": 0.4, "returnSpeed": 460, "grind": 1.1, "grindEvery": 8, "life": 4, "size": 9, "ramp": "neon_magenta", "status": "bleed", "hitSound": "disc_hit" }, "shake": 0.15 }
+}

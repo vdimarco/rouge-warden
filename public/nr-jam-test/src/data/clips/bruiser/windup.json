@@ -1,0 +1,23 @@
+{
+  "name": "windup",
+  "ticks": 54,
+  "loop": false,
+  "poseRate": 15,
+  "angleUnit": "deg",
+  "next": "ATTACK1",
+  "note": "Telegraph (heavy, 0.9 s): both gauntlets go up over the head, the body leans back. Reached in 12 ticks, held. TELEGRAPH_ON carries bone spine and shape aura (red aura). Super armour from tick 0.",
+  "poses": {
+    "ready": {
+      "root": [0,1.4],
+      "bones": { "pelvis": -84, "spine": 6, "head": -6, "armNear": 104, "foreNear": -30, "armFar": 72, "foreFar": -34 },
+      "ik": { "legNear": [6.5,-3], "legFar": [-6,-3] }
+    },
+    "raise": {
+      "root": [-2,1.8],
+      "bones": { "pelvis": -100, "spine": -4, "head": 8, "armNear": -106, "foreNear": -22, "armFar": -84, "foreFar": -24 },
+      "ik": { "legNear": [6,-3], "legFar": [-7,-3] }
+    }
+  },
+  "keys": [{"t": 0, "pose": "ready"},{"t": 12, "pose": "raise", "ease": "OUT", "hold": 42}],
+  "events": [{"t": 0, "type": "TELEGRAPH_ON", "bone": "spine", "shape": "aura"},{"t": 0, "type": "SUPER_ARMOR_ON"},{"t": 0, "type": "SFX", "sound": "enemy_alert"}]
+}

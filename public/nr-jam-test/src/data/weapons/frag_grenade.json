@@ -1,0 +1,19 @@
+{
+  "id": "frag_grenade",
+  "name": "Frag Grenade",
+  "type": "thrown",
+  "slot": "skill",
+  "note": "Skill. Costs energy pips. Thrown in an arc, bounces, explodes after the fuse or on touching an enemy. The blast hurts enemies only (the thrower's team is spared).",
+  "energyCost": 1,
+  "cooldown": 1.5,
+  "throwVx": 210,
+  "throwVy": -210,
+  "gravity": 900,
+  "bounce": 0.45,
+  "fuseTicks": 54,
+  "radius": 40,
+  "size": 4,
+  "attacks": [
+    { "anim": "SKILL", "startup": 0, "active": 0, "recovery": 0, "damage": 60, "kind": "heavy", "knockX": 260, "knockY": 160, "breach": 100, "flags": ["EXPLOSION", "HEAVY"], "boxes": [] }
+  ]
+}

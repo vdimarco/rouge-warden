@@ -1,0 +1,15 @@
+{
+  "name": "hurt",
+  "ticks": 14,
+  "loop": false,
+  "poseRate": 20,
+  "angleUnit": "deg",
+  "next": "IDLE",
+  "note": "Knocked back and tipped nose up, claws flung open; held 4 ticks, then rights itself.",
+  "poses": {
+    "recoil": { "root": [-3,-1.5], "bones": {"body": -28, "clawB": 170, "clawB2": -20, "clawM": 130, "clawM2": 10, "clawF": 30, "clawF2": 20} },
+    "wobble": { "root": [-1,0.5], "bones": {"body": 8, "clawB": 124, "clawB2": -74, "clawM": 96, "clawM2": -30, "clawF": 56, "clawF2": 74} }
+  },
+  "keys": [{"t": 0, "pose": "recoil", "hold": 4},{"t": 11, "pose": "wobble", "ease": "IN_OUT"}],
+  "events": [{"t": 0, "type": "SFX", "sound": "saber_hit"},{"t": 0, "type": "VFX", "vfx": "hurtFlash", "bone": "body"}]
+}

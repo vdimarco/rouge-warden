@@ -1,0 +1,69 @@
+{
+  "id": "mirror_guard",
+  "name": "Mirror Guard",
+  "type": "shield",
+  "slot": "ranged",
+  "fire": "gear",
+  "lore": "A dressing mirror bolted to a forearm. What is thrown at it goes home.",
+  "crit": {
+    "rule": "none",
+    "mul": 1
+  },
+  "critHeat": 2,
+  "shield": {
+    "parryTicks": 17,
+    "block": 0.6,
+    "heatPerBlock": 0.26,
+    "walk": 0.45,
+    "reflectMul": 2.2
+  },
+  "range": 60,
+  "aimConeDeg": 0,
+  "beamRamp": "neon_cyan",
+  "heatPerShot": 0,
+  "coolDelay": 0.9,
+  "coolRate": 0.5,
+  "overheatCoolRate": 0.55,
+  "attacks": [
+    {
+      "anim": "PARRY",
+      "startup": 0,
+      "active": 0,
+      "recovery": 0,
+      "damage": 14,
+      "kind": "heavy",
+      "knockX": 180,
+      "knockY": 60,
+      "breach": 40,
+      "boxes": []
+    }
+  ],
+  "counter": {
+    "damage": 30,
+    "kind": "heavy",
+    "knockX": 220,
+    "knockY": 90,
+    "breach": 90,
+    "stun": 55,
+    "flags": [
+      "GUARD_BREAK"
+    ]
+  },
+  "charged": {
+    "damage": 30,
+    "kind": "heavy",
+    "knockX": 300,
+    "knockY": 160,
+    "breach": 100,
+    "stun": 75,
+    "flags": [
+      "EXPLOSION"
+    ],
+    "anim": "PARRY",
+    "name": "Flashback",
+    "mode": "pulse",
+    "radius": 74,
+    "heat": 0.55,
+    "cooldown": 6
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "idle",
+  "ticks": 72,
+  "loop": true,
+  "poseRate": 12,
+  "angleUnit": "deg",
+  "note": "Breathing: the body sinks 1 px, the arms settle. Feet planted by IK.",
+  "poses": {
+    "up": {
+      "root": [0,1.4],
+      "bones": { "pelvis": -84, "spine": 6, "head": -6, "armNear": 104, "foreNear": -30, "armFar": 72, "foreFar": -34 },
+      "ik": { "legNear": [6.5,-3], "legFar": [-6,-3] }
+    },
+    "down": {
+      "root": [0,2.4],
+      "bones": { "pelvis": -82, "spine": 6, "head": -8, "armNear": 107, "foreNear": -30, "armFar": 75, "foreFar": -34 },
+      "ik": { "legNear": [6.5,-3], "legFar": [-6,-3] }
+    }
+  },
+  "keys": [{"t": 0, "pose": "up", "hold": 18, "ease": "IN_OUT"},{"t": 36, "pose": "down", "hold": 18, "ease": "IN_OUT"}]
+}

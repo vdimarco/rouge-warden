@@ -1,0 +1,62 @@
+{
+  "name": "death",
+  "ticks": 56,
+  "loop": false,
+  "poseRate": 15,
+  "angleUnit": "deg",
+  "note": "Recoil, drop to the knees (held), fall on the back and stay. No next: the game removes or ragdolls the body after DONE.",
+  "poses": {
+    "recoil": {
+      "root": [-3,1.7],
+      "bones": { "pelvis": -112, "spine": -7, "head": -30, "armNear": 70, "foreNear": -40, "weapon": -30, "armFar": 20, "foreFar": -50 },
+      "ik": { "legNear": [6,-2.6], "legFar": [-6.5,-2.6] }
+    },
+    "knees": {
+      "root": [-3.5999999999999996,-1],
+      "bones": {
+        "pelvis": -80,
+        "spine": 16,
+        "head": 28,
+        "armNear": 96,
+        "foreNear": -10,
+        "weapon": 60,
+        "armFar": 100,
+        "foreFar": -8,
+        "thighNear": 55,
+        "shinNear": 116,
+        "footNear": 150,
+        "thighFar": 76,
+        "shinFar": 98,
+        "footFar": 150
+      }
+    },
+    "down": {
+      "root": [-4.8,2],
+      "rootAngle": -90,
+      "bones": {
+        "pelvis": -92,
+        "spine": -4,
+        "head": -10,
+        "armNear": 110,
+        "foreNear": -10,
+        "weapon": 100,
+        "armFar": 70,
+        "foreFar": -40,
+        "thighNear": 60,
+        "shinNear": 60,
+        "footNear": 30,
+        "thighFar": 88,
+        "shinFar": 6,
+        "footFar": 10
+      }
+    }
+  },
+  "keys": [{"t": 0, "pose": "recoil", "hold": 5},{"t": 12, "pose": "knees", "ease": "IN", "hold": 10},{"t": 28, "pose": "down", "ease": "IN"}],
+  "events": [
+    { "t": 0, "type": "SFX", "sound": "death" },
+    { "t": 12, "type": "VFX", "vfx": "landDust", "bone": "shinNear" },
+    { "t": 28, "type": "SFX", "sound": "land" },
+    { "t": 28, "type": "VFX", "vfx": "landDust", "bone": "spine" },
+    { "t": 28, "type": "SHAKE", "trauma": 0.35 }
+  ]
+}

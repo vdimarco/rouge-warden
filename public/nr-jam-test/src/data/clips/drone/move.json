@@ -1,0 +1,14 @@
+{
+  "name": "move",
+  "ticks": 24,
+  "loop": true,
+  "poseRate": 15,
+  "angleUnit": "deg",
+  "blendIn": 4,
+  "note": "Time-driven (a flyer has no stride). Nose down 12 degrees, the claws trail behind.",
+  "poses": {
+    "a": { "root": [0,-0.5], "bones": {"body": 12, "clawB": 150, "clawB2": -40, "clawM": 126, "clawM2": -20, "clawF": 96, "clawF2": 50} },
+    "b": { "root": [0,0.5], "bones": {"body": 9, "clawB": 156, "clawB2": -50, "clawM": 132, "clawM2": -28, "clawF": 104, "clawF2": 44} }
+  },
+  "keys": [{"t": 0, "pose": "a", "ease": "IN_OUT"},{"t": 12, "pose": "b", "ease": "IN_OUT"}]
+}

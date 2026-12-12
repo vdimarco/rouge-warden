@@ -1,0 +1,90 @@
+{
+  "id": "piledriver",
+  "name": "Piledriver Maul",
+  "type": "melee",
+  "slot": "melee",
+  "lore": "Head off a foundation rig. It was built to move the street, and it still does.",
+  "crit": {
+    "rule": "staggered",
+    "mul": 1.5
+  },
+  "trail": "flame",
+  "swingSound": "maul_swing",
+  "noSlash": true,
+  "holdPend": true,
+  "attacks": [
+    {
+      "anim": "ATTACK3",
+      "startup": 24,
+      "active": 6,
+      "recovery": 26,
+      "damage": 40,
+      "kind": "heavy",
+      "knockX": 220,
+      "knockY": 200,
+      "breach": 100,
+      "boxes": [
+        {
+          "x": -4,
+          "y": -36,
+          "w": 42,
+          "h": 38
+        }
+      ],
+      "flags": [
+        "HEAVY",
+        "GUARD_BREAK"
+      ]
+    }
+  ],
+  "quake": {
+    "damage": 20,
+    "kind": "heavy",
+    "knockX": 120,
+    "knockY": 270,
+    "breach": 60,
+    "stun": 24,
+    "flags": [
+      "EXPLOSION"
+    ]
+  },
+  "quakeRadius": 66,
+  "charged": {
+    "anim": "ATTACK3",
+    "startup": 15,
+    "active": 6,
+    "recovery": 28,
+    "damage": 76,
+    "kind": "heavy",
+    "knockX": 320,
+    "knockY": 240,
+    "breach": 140,
+    "boxes": [
+      {
+        "x": -8,
+        "y": -46,
+        "w": 58,
+        "h": 48
+      }
+    ],
+    "name": "Aftershock",
+    "lunge": 110,
+    "stun": 70,
+    "flags": [
+      "HEAVY",
+      "GUARD_BREAK"
+    ]
+  },
+  "chargedQuake": {
+    "damage": 50,
+    "kind": "heavy",
+    "knockX": 220,
+    "knockY": 330,
+    "breach": 120,
+    "stun": 105,
+    "flags": [
+      "EXPLOSION"
+    ]
+  },
+  "chargedQuakeRadius": 124
+}
