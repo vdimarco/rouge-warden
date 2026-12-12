@@ -287,6 +287,8 @@ export function createSceneView(renderer, opts = {}) {
   const P3 = new Float32Array(3), W2 = new Float32Array(2), A3 = new Float32Array(3), B3 = new Float32Array(3), T3 = new Float32Array(3), F3 = new Float32Array(3);
   const rigMeshes = new Map(); // anim id + team (stand-in) or 'm:' + recipe id -> { id, scale, height }
   const staticMeshes = new Map(); // recipe id + stage -> { id, scale, height, built }
+  const lodMap = new Map(); // full unit mesh id -> its LOD mesh id (R5 P5E, renderer.setUnitLod)
+  const UNIT_LOD = 1, LOD_QUALITIES = ['low'];
 
   function animIdFor(i) {
     const f = world.f, k = KINDS[f.kind[i]];
@@ -301,7 +303,10 @@ export function createSceneView(renderer, opts = {}) {
     const c = def.clips;
     // The unit's recipe model (G2a, G2b) bound to its rig, else a box stand-in in its look.
     const model = f.model ? f.model[i] : null, rec = model && models ? models.recipes[model] : null;
-    const lod = rec && models.lod ? models.lod() : 0;
+    // Units made on Low use the recipe's coarser level (models.lod()). R5 P5E: a full mesh (made on Medium or
+    // High) gets its LOD mesh too, mapped for the renderer (setUnitLod, Low only), so a quality drop
+    // mid-match draws the coarse meshes at once.
+    const lod = rec && models.lod ? models.lod() : 0, lodOn = !!(rec && models.lod) && lod === 0;
     const key = rec ? 'm:' + model + '@' + lod : id + team;
     let mm = rigMeshes.get(key);
     if (!mm) {
@@ -309,6 +314,10 @@ export function createSceneView(renderer, opts = {}) {
         const b = models.build(rec, { rig: def, lod });
         const dh = (models.displayHeight && models.displayHeight(model)) || b.displayHeight;
         mm = { id: upload(b.mesh), scale: dh / (b.displayHeight / b.displayScale), height: dh };
+        if (lodOn && renderer.setUnitLod) {
+          lodMap.set(mm.id, upload(models.build(rec, { rig: def, lod: UNIT_LOD }).mesh));
+          renderer.setUnitLod({ meshes: lodMap, qualities: LOD_QUALITIES });
+        }
       } else {
         const height = f.kind[i] === 'hero' && HERO_H[id] ? HERO_H[id] : KINDS[f.kind[i]].height;
         mm = { id: upload(rigStandin(rig, lookFor(id, team))), scale: height / def.height, height };

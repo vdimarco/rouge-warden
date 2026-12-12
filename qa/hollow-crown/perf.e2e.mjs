@@ -17,6 +17,9 @@
 // side to side, up to about 2 tiles a second) and counts in the worst median too; its shadow cache share is logged and checked
 // (PAN=0 skips it).
 // GPU pass timers do not exist in SwiftShader; the laptop and phone budgets need a real device.
+// R5 P5E: the gate is the R5 software target, a worst median of at most BUDGET ms (default 52; the 33 ms
+// budget waits for the real-device pass, D10) and logged against 33 ms. A High run without stress lights
+// (same scene, same length) checks that Low is at least 20% faster than High (median).
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -26,6 +29,7 @@ const SCENE = process.env.SCENE || 'match-fight';
 const REAL = SCENE === 'match-fight';
 const RUNS = Number(process.env.RUNS || 3);
 const PAN = process.env.PAN !== '0';
+const BUDGET = Number(process.env.BUDGET || 52);
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 let passed = 0, failed = 0;
@@ -109,7 +113,15 @@ async function main() {
   check('fight has animated rigs, particles and damage numbers', r.minRigs >= 10 && r.minParticles >= (REAL ? 100 : 300) && r.numbers >= 20,
     `rigs at least ${r.minRigs}, particles at least ${r.minParticles}, damage numbers ${r.numbers}, view and anim CPU ${r.animMs.toFixed(1)} ms a frame`);
   check('stats() leaves fps, median and p95 null under ?test', r.testFrameFigures.every((v) => v === null), `fps, median, p95: ${r.testFrameFigures.join(', ')}`);
-  check(`worst median of ${RUNS} runs${PAN ? ' and the pan run' : ''} at most 33 ms over ${SECONDS} s each`, r.median <= 33, `worst median ${r.median.toFixed(1)} ms (medians ${runs.map((x) => x.median.toFixed(1)).join(', ')}), p95 ${r.p95.toFixed(1)} ms, max ${r.max.toFixed(1)} ms`);
+  check(`worst median of ${RUNS} runs${PAN ? ' and the pan run' : ''} at most ${BUDGET} ms over ${SECONDS} s each`, r.median <= BUDGET, `worst median ${r.median.toFixed(1)} ms (medians ${runs.map((x) => x.median.toFixed(1)).join(', ')}), p95 ${r.p95.toFixed(1)} ms, max ${r.max.toFixed(1)} ms`);
+  if (r.median > 33) console.log(`WARN worst median ${r.median.toFixed(1)} ms is over the 33 ms device budget (D10: real devices decide)`);
+  // R5 P5E: Low against High on the same scene (no stress lights), interleaved so machine load hits both.
+  const lowHigh = [];
+  for (let k = 0; k < 2; k++) { lowHigh.push(['high', await run(Math.min(SECONDS, 6), 'high', 0)]); lowHigh.push(['low', await run(Math.min(SECONDS, 6), 'low', 0)]); }
+  const med = (q) => { const v = lowHigh.filter((x) => x[0] === q).map((x) => x[1].median).sort((a, b) => a - b); return (v[0] + v[v.length - 1]) / 2; };
+  const mLow = med('low'), mHigh = med('high'), gain = 1 - mLow / mHigh;
+  check('Low is at least 20% faster than High (median, same scene, no stress lights)', gain >= 0.2,
+    `Low ${mLow.toFixed(1)} ms, High ${mHigh.toFixed(1)} ms: ${(gain * 100).toFixed(0)}% faster (runs ${lowHigh.map(([q, x]) => q + ' ' + x.median.toFixed(1)).join(', ')})`);
   if (r.median > 31) console.log(`WARN worst median ${r.median.toFixed(1)} ms is over the critic's 31 ms target`);
   if (r.p95 > 50) console.log(`WARN p95 ${r.p95.toFixed(1)} ms is over 50 ms`);
   check('draw calls under 150 in every frame', runs.every((x) => x.maxDraws < 150), `max draws ${r.maxDraws}, max triangles ${r.maxTris}`);
