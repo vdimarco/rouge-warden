@@ -1148,6 +1148,9 @@ function render(alpha, frameMs) {
 // Boot
 // ---------------------------------------------------------------------------
 async function getJson(rel) {
+  // Jam build: src/pack.js carries every data file (tools/neon-revenant-jam/build.mjs), so one request serves them all.
+  const pack = globalThis.__NR_PACK, key = rel.startsWith('./') ? rel.slice(2) : rel;
+  if (pack && typeof pack[key] === 'string') return JSON.parse(pack[key]);
   const res = await fetch(new URL(rel, import.meta.url));
   if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
   return res.json();

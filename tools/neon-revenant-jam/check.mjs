@@ -95,6 +95,19 @@ for (const m of main.matchAll(/for \(const f of \[([^\]]*)\]\) await loadBank\(a
   for (const n of [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])) want(`./data/${m[2]}/${n}.json`);
 }
 check(dataMissing.length === 0, 'every data file the boot code loads is in the build', 'missing data: ' + dataMissing.join(', '));
+
+// The data pack: one script before the game's, holding every data file exactly as the file reads.
+const packSrc = existsSync(join(OUT, 'src/pack.js')) ? readFileSync(join(OUT, 'src/pack.js'), 'utf8') : '';
+const packG = {};
+try { new Function('globalThis', packSrc)(packG); } catch (e) { fails.push('src/pack.js does not run: ' + e.message); }
+const pack = packG.__NR_PACK || {};
+const dataFiles = files.filter((p) => p.endsWith('.json') && rel(p).startsWith('src/data/'));
+const packBad = dataFiles.filter((p) => {
+  const k = rel(p).slice(4);
+  try { return typeof pack[k] !== 'string' || JSON.stringify(JSON.parse(pack[k])) !== JSON.stringify(JSON.parse(readFileSync(p, 'utf8'))); } catch (_) { return true; }
+});
+check(dataFiles.length > 0 && packBad.length === 0, `the data pack holds all ${dataFiles.length} data files`, 'data pack is missing or differs: ' + packBad.slice(0, 5).map(rel).join(', '));
+check(html.indexOf('./src/pack.js') >= 0 && html.indexOf('./src/pack.js') < html.indexOf('./src/main.js'), 'the page loads the data pack before the game', 'the page does not load src/pack.js before src/main.js');
 for (const f of files.filter((p) => p.endsWith('.json'))) {
   try { JSON.parse(readFileSync(f, 'utf8')); } catch (e) { fails.push(`${rel(f)} is not valid JSON: ${e.message}`); }
 }
