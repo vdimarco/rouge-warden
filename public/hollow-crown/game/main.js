@@ -756,7 +756,7 @@ export function boot(canvas, opts = {}) {
         if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
         if (!did) {
           const [x, z] = picker.ground(c.x, c.y), sp = moveSpot(m, x, z);
-          if (sp) { did = { unit: me, type: 'move', x: sp[0], z: sp[1] }; queueWalk(m, did); startPulse(sp[0], sp[1]); } else did = noGo(me, 'move', x, z);
+          if (sp) { did = { unit: me, type: 'move', x: sp[0], z: sp[1] }; queueWalk(m, did); pulseAt(x, z, sp); } else did = noGo(me, 'move', x, z);
         }
         movedOnce(); camera.setFollowing(true);
         break;
@@ -770,7 +770,7 @@ export function boot(canvas, opts = {}) {
           did = { unit: me, type: c.type, x: sp[0], z: sp[1] };
           if (c.queue) did.queue = true; // Shift: after the current order (P3A, M-QUEUE)
           queueWalk(m, did);
-          if (c.src === 'mouse') startPulse(sp[0], sp[1]); // where the hero will go (Controls package)
+          if (c.src === 'mouse') pulseAt(c.x, c.z, sp); // where the hero will go (Controls package)
           movedOnce();
           if (c.src === 'touch') camera.setFollowing(true);
         }
@@ -916,6 +916,9 @@ export function boot(canvas, opts = {}) {
   }
   const PULSE_S = 0.6;
   function startPulse(x, z) { st.pulse = { x, z, t: 0 }; }
+  // R6 P6B: the pulse stays on the clicked point when the stand spot is under a tile from it (a click by a
+  // prop edge); a click on a building or a cliff shows the pulse where the hero will stand.
+  function pulseAt(x, z, sp) { if (Math.hypot(sp[0] - x, sp[1] - z) < 1) startPulse(x, z); else startPulse(sp[0], sp[1]); }
   // R6 P6B (problem 4): the spot a move order goes to (engine/nav/stand.js), or null for "Can't go there".
   const BODIES = [];
   function moveSpot(m, x, z) {
