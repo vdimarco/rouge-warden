@@ -148,7 +148,7 @@ async function titleChecks(browser) {
       const small = rows.filter((r) => Math.min(r.css.w, r.css.h) < (S.touch ? 44 : 22));
       await page.screenshot({ path: path.join(SHOTS, `title-${S.name}.png`) });
       await ctx.close();
-      assert(rows.length === 5, 'rows ' + rows.length);
+      assert(rows.length >= 5, 'rows ' + rows.length); // 6 with the Drawn Lots row (R6 P6E)
       assert(rows.every(inSafe), 'a row outside the safe area');
       assert(!over.length, 'rows over the title words: ' + over.map((r) => r.id).join(','));
       assert(!small.length, 'small rows: ' + small.map((r) => `${r.id} ${r.css.h.toFixed(0)}`).join(','));
