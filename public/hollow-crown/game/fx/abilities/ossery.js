@@ -38,6 +38,8 @@ export const OSSERY_FX = {
     parts: [
       { t: 0, dur: 99, at: 'proj', draw: (pen, x, y, z, u, I) => shotOrb(pen, x, y, z, I, POD) },
       { t: 0, dur: 99, emit: 'trailTeal', rate: 20, at: 'proj', dir: 'back' },
+      // R6 P6A fix: the pod and its teal trail glow, so the pod carries a small pool (fx.e2e check 3)
+      { t: 0, dur: 99, at: 'proj', light: { color: SEED, radius: 1.2, intensity: 0.7, steps: 3, y: 0 }, fade: 0 },
     ],
   },
   'ossery.q:hit': {
@@ -57,6 +59,8 @@ export const OSSERY_FX = {
       { ground: true, t: 0, dur: 5, at: 'point', draw: (pen, x, y, z, u, I) => rootRing(pen, x, y, z, 2.3, Math.min(1, u * 8), I) },
       { t: 0, dur: 5, at: 'point', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 1.2, I, BURR_C) },
       { t: 0, emit: 'leafGreen', n: 14, at: 'point', y: 0.3, ring: 2, dir: 'up' },
+      // R6 P6A fix: the burrs glow faintly, so the field brings a low stepped pool (fx.e2e check 3)
+      { t: 0, dur: 5, at: 'point', light: { color: SEED, radius: 2.2, intensity: 0.45, steps: 3, y: 0.3 }, fade: 0.2 },
     ],
   },
   // E Dig In: dirt flies, a ring of roots holds the legs for 5 s.

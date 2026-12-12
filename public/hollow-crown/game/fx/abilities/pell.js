@@ -39,6 +39,9 @@ export const PELL_FX = {
       { t: 0, emit: 'emberSpark', n: 8, at: 'origin', y: 0.8, dir: 'up' },
       { t: 0.02, emit: 'dust', n: 10, at: 'source', y: 0.1, ring: 0.4, dir: 'out' },
       { t: 0.02, emit: 'smokeSquare', n: 6, at: 'source', y: 0.5, dir: 'up' },
+      // R6 P6A fix: the coal sparks glow, so each puff brings a small stepped pool (fx.e2e check 3)
+      { t: 0, dur: 0.2, at: 'origin', light: { color: COAL, radius: 1.2, intensity: 0.7, steps: 3, y: 0.8 }, fade: 0.6 },
+      { t: 0.02, dur: 0.2, at: 'source', light: { color: COAL, radius: 1.2, intensity: 0.6, steps: 3, y: 0.5 }, fade: 0.6 },
     ],
   },
   // R Chimney Fall: a dotted side ring at the landing, a trail of soot in the air, then the drop.
@@ -50,6 +53,7 @@ export const PELL_FX = {
       { t: 0, dur: 0.55, at: 'point', decal: { shape: 'circle', r: 2, color: 'side', alpha: 0.5, grow: [0.2, 1] } },
       { t: 0, dur: 0.5, emit: 'smokeSquare', rate: 40, at: 'source', y: 1.0, dir: 'up' },
       { t: 0, dur: 0.5, emit: 'trailEmber', rate: 50, at: 'source', y: 1.0, dir: 'up' },
+      { t: 0, dur: 0.5, at: 'source', light: { color: COAL, radius: 1.4, intensity: 0.7, steps: 3, y: 1 }, fade: 0.3 },
       { t: 0.55, play: 'pell.r:land', at: 'point', solo: true },
     ],
   },

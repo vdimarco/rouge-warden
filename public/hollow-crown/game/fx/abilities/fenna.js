@@ -23,7 +23,12 @@ export const FENNA_FX = {
   // W Snare Silk: a silk ball flies; on a hit, threads wrap the feet.
   'fenna.w': {
     id: 'fenna.w', shot: 'fenna.w:shot',
-    parts: [{ t: 0, emit: 'mote', n: 6, at: 'origin', y: 1.2, dir: 'fwd' }, { t: 0, shot: 'fenna.w:shot', length: 9 }],
+    parts: [
+      { t: 0, emit: 'mote', n: 6, at: 'origin', y: 1.2, dir: 'fwd' },
+      { t: 0, shot: 'fenna.w:shot', length: 9 },
+      // R6 P6A fix: the glowing motes bring a small stepped pool (fx.e2e check 3)
+      { t: 0, dur: 0.15, at: 'origin', light: { color: GLOW, radius: 1.2, intensity: 0.7, steps: 3, y: 1.2 }, fade: 0.8 },
+    ],
   },
   'fenna.w:shot': {
     id: 'fenna.w:shot', projectile: true, speed: 16, y: 1.0, impact: 'fenna.w:hit',
@@ -38,6 +43,7 @@ export const FENNA_FX = {
     parts: [
       { t: 0, emit: 'sparkTeal', n: 10, at: 'target', y: 0.8 },
       { t: 0, dur: 1.25, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.55, I, SNARE_C) },
+      { t: 0, dur: 1.25, at: 'target', light: { color: GLOW, radius: 1.2, intensity: 0.6, steps: 3, y: 0.4 }, fade: 0.5 },
     ],
   },
   // E Cocoon: a silk shell wraps the ally for 1.25 s, then opens with a burst of motes.

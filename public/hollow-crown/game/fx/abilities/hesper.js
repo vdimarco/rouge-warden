@@ -34,7 +34,14 @@ export const HESPER_FX = {
       { t: 0.8, dur: 0.3, at: 'point', light: { color: MOLTEN, radius: 3.2, intensity: 1.6, steps: 4 }, fade: 0.7 },
     ],
   },
-  'hesper.w:root': { id: 'hesper.w:root', parts: [{ t: 0, dur: 1, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.6, I, ROOT_C) }] },
+  'hesper.w:root': {
+    id: 'hesper.w:root',
+    parts: [
+      { t: 0, dur: 1, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.6, I, ROOT_C) },
+      // R6 P6A fix: the slag wrap glows, so it lights the feet it holds (fx.e2e check 3)
+      { t: 0, dur: 1, at: 'target', light: { color: SLAG, radius: 1.2, intensity: 0.6, steps: 3, y: 0.4 }, fade: 0.5 },
+    ],
+  },
   // E Firebreak: a line of sparks and a bright beam down the 8-tile line.
   'hesper.e': {
     id: 'hesper.e',
