@@ -344,3 +344,17 @@ How it is built:
 - `game/view/scene.js`: `recallEvent`, the flinch on hp drops, `markCrowds()` each frame (off with `setDraw({ crowd: false })` for checks), and the LOD map for `renderer.setUnitLod` (Low).
 
 Check: `node qa/hollow-crown/anim.test.mjs`, `node qa/hollow-crown/scene-anim.test.mjs`; with the site served, `teamfight.e2e.mjs`, `fighters.e2e.mjs`, `perf.e2e.mjs`, `unit-lod.e2e.mjs`, `hitfeel.e2e.mjs`.
+
+## Practice, profile and the colorblind cue (R5 P5F)
+
+Sources:
+- Team cue: WCAG 2.2 success criterion 1.4.1 (Use of Color): colour is not the only cue, so enemy rings get notches. The two cue colours are the blue and orange pair of the Okabe-Ito palette (Okabe and Ito, "Color Universal Design", 2008).
+- Practice: no single outside source fit. The steps are our own "do one thing, then the next" list with a target ring and off-screen edge arrows. The rings are dashes drawn in UI space from projected world points.
+- Profile: plain localStorage JSON with a version and a cleaning pass, as in the MDN Web Storage guide.
+
+How it is built:
+- `game/ui/screens/practice.js`: `createPracticeGuide(m)` is pure and runs in node; `startPractice(app, params)` starts the match and returns `{ update, draw, end }` for main.js.
+- `game/meta/profile.js`: `profile()` singleton; result.js records a match once.
+- `game/ui/team-cue.js`: `createTeamCue().decals(vw, team, self, out)` adds ring decals.
+
+Check: `node qa/hollow-crown/practice.test.mjs 10`, `node qa/hollow-crown/meta.test.mjs`; with the site served, `meta.e2e.mjs`.

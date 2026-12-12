@@ -858,3 +858,37 @@ Every attack SHALL show two anticipation poses, one smear pose just before conta
 - GIVEN a teamfight at 1280x720 or 390x844
 - WHEN 6 or more units overlap
 - THEN the player's hero can be found in every frame, and teal and crimson team marks never mix on one unit
+
+### Requirement: Practice, profile and the colorblind cue (R5 P5F)
+
+The title SHALL offer a guided practice. The practice SHALL teach move, tower range, last hit, learn, cast, shop and recall, in that order, and SHALL teach tower range before the hero reaches the first enemy tower. The game SHALL keep a profile with match history and hero records in localStorage. The result screen SHALL group rows under team headers and show each hero's name. A colorblind setting SHALL add a shape cue to team markers.
+
+#### Scenario: A new player starts the practice
+
+- GIVEN the title screen at 1280x720 or 390x844
+- WHEN the player picks Practice
+- THEN a one-lane 3v3 match starts with easy bots, and a panel names the first step and a gold ring marks where to go
+
+#### Scenario: The tower step
+
+- GIVEN the practice move step is done
+- WHEN the tower step shows
+- THEN a red ring marks the enemy tower's reach, and a player who follows the steps takes no tower shot before 1:00
+
+#### Scenario: The profile after a reload
+
+- GIVEN a finished match
+- WHEN the page reloads and the player opens Profile
+- THEN the match is in the history and the hero's record counts it
+
+#### Scenario: Result names
+
+- GIVEN a result screen at 1280x720 or 390x844, at 3v3 or 5v5
+- WHEN it shows
+- THEN the player's team header comes first, and every row shows a hero name of at least 8 css px that does not clip
+
+#### Scenario: Colorblind cue
+
+- GIVEN the colorblind setting is on
+- WHEN heroes are seen in a match
+- THEN an enemy hero's ring has 4 notches and an ally's ring has none

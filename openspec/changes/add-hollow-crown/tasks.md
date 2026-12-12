@@ -163,3 +163,16 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Terrain cells tried (16 and 32 tiles) and reverted: no gain at 32, and 8 or 16 broke the world.e2e draw-call gate
 - [ ] heroes-3 (P5A) attack clips are not shaped yet, and ossery castQ names a missing next clip (anim.test 38/40)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+
+## Onboarding and meta (R5 P5F)
+
+- [x] Practice tier `game/bots/practice-tier.js`, imported in `knobs.js` (not in DIFFICULTIES)
+- [x] `game/ui/screens/practice.js`: a guided 3v3 one-lane practice: move, tower range, last hit, learn, cast, shop, recall; spot and tower rings, edge arrows, tips (tower, low health, points, death)
+- [x] The tower step comes before the first tower: `practice.test` 10 seeds, readers and rushers all finish, 0 tower deaths, 0 tower shots before 1:00 for readers
+- [x] `game/meta/profile.js`: match history (30), hero records, practice done; survives a reload; broken data is cleaned
+- [x] Result rows: team headers, hero names (14 css px at 1280x720 and 390x844), number columns drop before the name
+- [x] Colorblind setting (last row) and `game/ui/team-cue.js`: an enemy ring has 4 notches, an ally ring none
+- [x] Title: Practice and Profile entries; side buttons on short screens
+- [x] `meta.test` 7/7, `meta.e2e` 11/11
+- [ ] main.js: wire the title practice action and the team cue (P5D owns main.js; requested)
+- [x] Spec validation: OpenSpec CLI 2.4.0 installed in a scratch folder; `openspec validate add-hollow-crown` is valid (warnings on long requirements)
