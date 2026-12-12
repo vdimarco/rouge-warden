@@ -1,0 +1,7 @@
+- [x] `game/lastbody.js`: record, reward, style, biome, room, spot, enemy type, clips
+- [x] Meta keeps the record; `run.js` hook for extra enemies; ghost tint in the enemy view
+- [x] main.js: record on death, spawn in its room, drop and forget on its death, Nona's lines, banners, `__pv` helpers
+- [x] Ten story lines in `data/story/script.json`
+- [x] `node qa/neon-revenant/lastbody.test.mjs` (7 checks)
+- [ ] Check in a desktop browser: the body draws with the hero rig and the tint, fights, drops its item
+- [ ] V plays it and tunes its health and damage

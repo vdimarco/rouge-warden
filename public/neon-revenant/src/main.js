@@ -1424,7 +1424,18 @@ async function boot() {
   if (HARNESS || query.get('scene') === 'room') await load('room', { view: query.get('view') || null });
   else {
     const qs = query.get('seed');
+    // Play-tests of the jam twist: ?body=blade or ?body=gun puts a test body in the Undercroft (it stays in this
+    // browser's save until it is beaten) and the run starts in the room where it waits.
+    const bodyQ = query.get('body');
+    if (bodyQ === 'blade' || bodyQ === 'gun') {
+      sys.meta.lastBody = normalizeBody({ v: 1, biome: 'undercroft', depth: 2, run: 1, melee: bodyQ === 'gun' ? 'plasma_saber' : 'mono_katana',
+        ranged: bodyQ === 'gun' ? 'rail_driver' : 'laser_blaster', skill: 'frag_grenade' });
+    }
     await load('level', { seed: qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, view: query.get('view') || null, cold: coldBoot });
+    if (bodyQ === 'blade' || bodyQ === 'gun') {
+      const i = placeBody(sys.meta.lastBody, theRun.level, theRun.biomeId), rm = i >= 0 ? theRun.level.rooms[i] : null;
+      if (rm) theRun.enterRoom(i, Math.max(0, rm.portals.findIndex((p) => p.role === PORTAL_ROLE.IN)));
+    }
     if (coldBoot) {
       game.cold = 1;
       const any = () => { if (game.cold === 1) coldKey = true; };
