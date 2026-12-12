@@ -5,7 +5,7 @@
 // Scenes: the testbeds lane-dusk, clash-night and day, and the same framings on the real map with the G2
 // models (match-lane-dusk, match-clash-night, match-day; game/view/map-scenes.js).
 // Per scene, measured on the low-res buffer at the default zoom:
-//  1. Hero height 20 to 24 px, creep height 12 to 15 px: the tallest run of a unit's object id in the id
+//  1. Hero height 21 to 32 px, creep height 16 to 18 px (D4, R4 P4A): the tallest run of a unit's object id in the id
 //     pass, median over the units fully on screen (units cut by the frame edge are skipped).
 //  2. Unit outline 100%: every silhouette pixel of a unit carries the unit outline flag (edges pass).
 //  3. At most 48 colors in the final low-res frame.
@@ -27,7 +27,7 @@ const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignor
 const REF = { 'lane-dusk': 'A-01-battlefield.webp', 'clash-night': 'B-05-creep-clash.webp', day: 'C-01-battlefield.webp' };
 const ALL = ['match-lane-dusk', 'match-clash-night', 'match-day']; // testbeds by SCENES=lane-dusk,clash-night,day
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : ALL;
-const HERO = [20, 24], CREEP = [12, 15], UNIT_ID0 = 140, UNIT_IDS = 116;
+const HERO = [21, 32], CREEP = [16, 18], UNIT_ID0 = 140, UNIT_IDS = 116;
 
 let passed = 0, failed = 0;
 async function check(name, fn) {

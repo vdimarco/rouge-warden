@@ -67,7 +67,7 @@ try {
   await page.evaluate(() => {
     const app = window.__hcApp;
     app.settings.set('damageNumbers', true);
-    return window.__hc.start({ side: 'emberhold', hero: 'brannoc', bot: true, seed: 1 });
+    return window.__hc.start({ side: 'emberhold', hero: 'brannoc', bot: true, seed: 1, size: 5 }); // frames tuned on 5v5
   });
   // Damaged events in the page, with whether the target was drawn on screen (projected inside the view).
   await page.evaluate(() => {

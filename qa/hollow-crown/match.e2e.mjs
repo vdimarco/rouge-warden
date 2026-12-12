@@ -4,10 +4,10 @@
 // SHOTS=<dir> (default games/hollow-crown/log/shots/gi).
 // Checks:
 //  1. The menus: title -> side -> pick -> loading -> match by keyboard (Enter on each screen) starts a
-//     5v5 match with the picked side, ten heroes and the G4 bots.
+//     3v3 match (D2 default) with the picked side, six heroes and the G4 bots.
 //  2. __hc.start({ bot: true }), then up to 20 minutes of game time with the player's hero played by a
 //     bot: the match ends, the result screen shows with a winner, and no console error was logged.
-//  3. The result screen holds the winner, the player's side, an MVP and ten rows; Enter on it leads on.
+//  3. The result screen holds the winner, the player's side, an MVP and six rows; Enter on it leads on.
 //  4. (R1 fix) The match's banners and ending: Night falls at the first dusk, first blood, and the
 //     crownstone ending (slow, camera, victory pose) before the result, with an MVP id.
 //  5. (R1 fix) Casts and deaths are drawn: 15 s stepped one tick a frame from 2:00; every cast on screen
@@ -62,8 +62,8 @@ await check('menus: Enter through title, side, pick and loading starts a 5v5 mat
   await page.close();
   assert(st.screen === 'match', `screens ${seen.join(' > ')}; ended on ${st.screen}`);
   for (const want of ['title', 'side', 'pick']) assert(seen.includes(want), `never on ${want}: ${seen.join(' > ')}`);
-  assert(st.heroes.length === 10, `${st.heroes.length} heroes`);
-  assert(st.heroes.filter((h) => h.team === 0).length === 5, 'not 5 per team');
+  assert(st.heroes.length === 6, `${st.heroes.length} heroes`); // D2: 3v3 is the default
+  assert(st.heroes.filter((h) => h.team === 0).length === 3, 'not 3 per team');
   assert(errors.length === 0, 'console errors: ' + errors.slice(0, 3).join(' | '));
   return `${seen.join(' > ')}; player ${st.player.heroId} team ${st.player.team}; picks ${st.picks.map((t) => t.join(',')).join(' | ')}`;
 });
@@ -92,11 +92,11 @@ await check('bot match: within 20 minutes of game time a result screen with a wi
   return `${start.hero} (team ${start.team}); winner ${s.winner} at ${m}:${String(sec).padStart(2, '0')} (${s.result && s.result.reason}), kills ${s.score.join('-')}; ${((Date.now() - t0) / 1000).toFixed(0)} s wall`;
 });
 
-await check('result screen: winner, side, MVP and ten rows', async () => {
+await check('result screen: winner, side, MVP and six rows', async () => {
   assert(result && result.result, 'no result from the match check');
   const r = result.result;
   assert(typeof r.won === 'boolean' && r.side && r.hero && r.mvp, 'result fields: ' + JSON.stringify(r));
-  assert(r.rows === 10, r.rows + ' rows');
+  assert(r.rows === 6, r.rows + ' rows'); // D2: 3v3
   assert(result.ui.length > 0, 'no widgets on the result screen');
   return `won ${r.won}, side ${r.side}, MVP ${r.mvp}, ${result.ui.length} widgets`;
 });

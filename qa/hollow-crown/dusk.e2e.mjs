@@ -194,7 +194,7 @@ if (isMain) {
   await page.goto(`${SITE}/hollow-crown/?test&quality=${QUALITY}&seed=3`);
   await page.waitForFunction(() => window.__hc, null, { timeout: 90000 });
   await page.evaluate(async () => { await window.__hc.ready; });
-  await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3 }));
+  await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3, size: 5 }));
   await page.evaluate(() => {
     const hc = window.__hc;
     hc.step(900); hc.command({ type: 'center', on: false });

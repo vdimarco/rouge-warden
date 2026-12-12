@@ -377,7 +377,7 @@ if (on('bars') || on('hidden')) {
     await check('live cast frame: bars 2 px, no wider than the unit, above the head', async () => {
       const r = await page.evaluate(async () => {
         const hc = window.__hc;
-        await hc.start({ hero: 'sela', seed: 3, bot: true });
+        await hc.start({ hero: 'sela', seed: 3, bot: true, size: 5 }); // a crowded 5v5 frame: the 3v3 bots (P4C, P4D) changed what the 3v3 frame holds
         hc.debug({ hud: false });
         // play on until the player's hero casts in sight of other units
         let cast = false;

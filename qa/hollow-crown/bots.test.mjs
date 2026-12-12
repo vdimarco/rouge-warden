@@ -29,7 +29,7 @@ test('knobs: harder bots react faster, last-hit and aim better, get more gold', 
   assert.ok(e.think >= n.think && n.think >= h.think);
   assert.ok(e.lastHit < n.lastHit && n.lastHit < h.lastHit);
   assert.ok(e.aimSpread > n.aimSpread && n.aimSpread > h.aimSpread);
-  assert.deepEqual([e.goldPct, n.goldPct, h.goldPct], [-20, 0, 15]); // research/gameplay.md 4.12
+  assert.deepEqual([e.goldPct, n.goldPct, h.goldPct], [-20, 0, 0]); // ROADMAP D7: Hard gets no gold bonus
   assert.equal(e.gank, false); assert.equal(e.group, false);
   assert.equal(n.gank, true); assert.equal(h.group, true);
 });

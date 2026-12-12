@@ -226,7 +226,7 @@ test('Crown surge: from surge.from the team ahead sends stronger waves and the o
 
 test('bot objective layer: a lit well is a goal; a free bot is sent, walks there and takes it', async () => {
   const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
-  const mm = createHeadlessMatch({ level: JSON.parse(JSON.stringify(LEVEL)), seed: 3, difficulty: 'normal', size: 3 });
+  const mm = createHeadlessMatch({ level: JSON.parse(JSON.stringify(LEVEL)), seed: 3, difficulty: 'normal', size: 3, botOpts: { objectives: false } });
   const L = mm.bots.map((b) => createObjectiveBots(mm.ctx, C, { rules: mm.rules, knobs: b.knobs }));
   mm.bots.forEach((b, t) => { const think = b.think; b.think = (tick) => L[t].think(tick, b.bots, think(tick)); });
   const taken = [];

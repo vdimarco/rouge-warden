@@ -41,7 +41,7 @@ async function playMatch({ seed, difficulty, size, layer, feed }) {
     const probe = createHeadlessMatch({ level: JSON.parse(JSON.stringify(level)), seed, difficulty, size, picks, content: C });
     skip = [probe.heroes.filter((h) => h.team === feedTeam)[0].id];
   }
-  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip });
+  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip, botOpts: { objectives: false } }); // the layer is wrapped below (or left off with --no-layer)
   const { ctx, rules } = m;
   const w = ctx.world, f = w.f;
   // The wiring line bots/index.js gets: the objective layer after the brains, on the same command list.

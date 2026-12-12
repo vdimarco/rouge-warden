@@ -75,7 +75,7 @@ async function passes() {
   return page.evaluate(() => {
     const m = window.__map, nor = m.readPass('normal'), wat = m.readPass('water'), sc = m.scene(), [w, h] = m.info().low;
     let pines = 0;
-    for (const g of sc.props) if (g.recipe === 'pine') for (const inst of g.instances) {
+    for (const g of sc.props) if (g.recipe === 'pine' || g.recipe.startsWith('pine-')) for (const inst of g.instances) {
       const q = m.project(inst.at[0], sc.heightAt(inst.at[0], inst.at[1]), inst.at[1]);
       if (q[0] >= 0 && q[0] < w && q[1] >= 0 && q[1] < h) pines++;
     }
