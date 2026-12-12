@@ -234,6 +234,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Tiers by reaction time and target choice: Easy thinks every 20 ticks, reacts after 1.2 s, no focus target; last hits Easy < Normal < Hard on all three seed ranges
 - [ ] Play matters: idle hero team 43% and 57% (gate 25%), kill leader 57% and 45%, Easy 30 to 43% (gate 20%), Hard 47 to 63% (gate 65%). Waves do 99% of structure damage; needs a rules change (requested from P6C)
 - [ ] Last hits 5 to 8 a hero (targets 10-15 / 18-24 / 26-34): creeps take about 75% of creep kills, heroes 9%
+- [x] Fix round: Normal and Hard heroes go back to a creep push on any building before 4:00 and on base buildings after (`creepDefend` 2, `creepLanes`, `creepLanesUntil` 240), and hit a building their creeps tank (`dive`, `siege` 0.6). Easy keeps them off
+- [x] Fix round: `bot.mjs` probe gates the idle player's team (at most 1 of 5) and Normal runs gate the kill leader (65%). Probe: 1 of 5 (HEAD before: 3 of 5), kills 7 to 11
+- [ ] Fix round, still short: idle hero team 33% (seeds 1) and 63% (seeds 101) (HEAD before: 57% on seeds 1; lane defence to 6:00 gave 37% and 47%); kill leader 47% over 100 swap matches; Easy 37% and Hard 50% against Normal. Structure damage is still 99% from waves. In series runs the same side won both tier orders in 12 of 15 seeds: the seed and the lineups decide, not the tier
+- [x] Fix round: signals.test 4/4 on HEAD (danger 80% with the old knobs, 89% with the new ones)
+- [x] Fix round: the team ahead at 6:00 wins 30 of 40 at 3v3 (lane defence to 6:00 gave 24 of 40, so it stops at 4:00); 5v5 25 of 40 (HEAD before: 19 of 40, already under the gate)
 - [x] Spec validation: `openspec validate add-hollow-crown` valid (CLI 2.4.0)
 
 ## R6 P6C: earn your power, buy once
@@ -260,7 +265,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] `qa/hollow-crown/lots.test.mjs`, `qa/hollow-crown/lots.mjs` (bot runs and the stuck gate), `qa/hollow-crown/lots.e2e.mjs` (title to match at 1280x720, 390x844, 844x390; Play again)
 - [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`, P6F); the lots screen draws the hero's letter until then
 - [x] Fix round: the mode's flow logic moves into `game/modes/index.js` (`modeAction`, `withMode`), so the main.js wiring is one import and one call; lots.test checks it
-- [ ] P6B (main.js owner) adopts the P6E main.js lines from commit be4c9cab, or swaps them for the `modeAction` and `withMode` calls
+- [x] P6B (main.js owner) adopts the P6E main.js lines from commit be4c9cab as they are (installModes, isMode on the match params and the match event); the `modeAction` swap waits for a later round
 
 ## R6 P6F: one truth on screen, nothing in the way
 
