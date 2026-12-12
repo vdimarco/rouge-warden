@@ -220,6 +220,56 @@ Goal: you can read a 5v5 fight at a glance. Bots play like a team. The map has r
 
 ---
 
+## Carry-over from the R4 playtest (2026-12-12)
+
+R4 playtest scores: Playability 6.5, Fun and depth 3.5, Challenge 4, Graphics 5.5, Completeness 6. Only Completeness met its after-R4 target. Each R5 package also does the items assigned to it here, as extra done-when checks. They come first: more heroes and items on top of matches with about 5 kills will not raise Fun.
+
+The 10-minute rule (D3) stays. Every bot run below must still end each match between 7:00 and 10:00, with at most 2 of 10 Normal matches on the time limit. D3 also settles the level target: level 12 by about 8:00 replaces the R3 carry-over's 9:00.
+
+Some files had no R5 owner. This carry-over adds them to one package each, so owned files still do not overlap:
+- P5A also owns `game/fx/abilities/*.js` (all), `game/fx/common.js`, `game/fx/draw.js`, `game/fx/player.js`, `game/fx/specs.js`, `qa/hollow-crown/spellread.e2e.mjs`.
+- P5B also owns `game/content/economy.js`, `game/content/units.js`, `game/rules/index.js`, `game/content/objectives.js`.
+- P5C also owns `game/content/map/scene.js`, `game/view/map-scenes.js`, `public/hollow-crown/game/content/map/ardenmere.json`, `engine/light/*`, `game/content/moods.js`, `engine/render/shaders/composite.glsl.js`, `qa/hollow-crown/dusk.e2e.mjs`, `qa/hollow-crown/match.e2e.mjs`.
+- P5D also owns `game/bots/brain.js` (all of it), `game/bots/index.js`, `game/bots/threat.js`, `game/bots/objectives.js`, `game/bots/knobs.js` (tiers), `qa/hollow-crown/bot.mjs`, `qa/hollow-crown/objectives.mjs`, `qa/hollow-crown/bots.test.mjs`. So P5D owns main.js, actions.js and bot.mjs this round, as the single-owner rule asks. P5F ships the practice tier in `practice.js` and P5D adds the one-line import to knobs.js.
+- P5E also owns `game/view/scene.js`, `engine/render/index.js`, `engine/render/draw.js`, `engine/render/worldui.js`, `qa/hollow-crown/perf.e2e.mjs`, `qa/hollow-crown/hitfeel.e2e.mjs`, `qa/hollow-crown/fighters.e2e.mjs`.
+
+Assignments:
+
+- **P5D (bots, bot.mjs, main.js, hud-model.js): fights, tiers, sides, objective bots.**
+  - Kill rate: add gank and contest goals. Done when: `bot.mjs 20 normal` at 3v3 averages at least 12 kills a match, no match ends with fewer than 4 kills, and `bot.mjs 6 tiers` averages at least 10. A match with the player idle (probe) has at least 6 kills.
+  - Side balance first, before any win-rate tuning: run `bot.mjs 20 swap`. Done when: each side wins 40 to 60% over 20 swap matches on Normal and on Hard. If a lane-role fix in `bots/index.js` is not enough, ask P5C for the map change in ardenmere.json.
+  - Tiers decide who wins: over a 30-match series per pair, Easy wins at most 20% against Normal and Hard wins at least 65%. Bot last hits are ordered Easy < Normal < Hard in 3 seed ranges (1, 401, 601), with at least 25% between Easy and Hard. Hard kills Cindermaw in at least 4 of 10. A team with one idle hero beats Normal at most 25% over 30 seeds, in 2 runs.
+  - Objective bots: pass `objectives: true` from the real match and from bot.mjs. bot.mjs logs contests and tithe. Done when: each well and stone is contested by both teams in at least 60% of 40 matches (24 of 40), at 3v3 and at 5v5. The ford well (18 of 40 in R4) gets a higher goal score in `bots/objectives.js` first; ask P5B to move it only if that fails. The team ahead at 6:00 still wins at least 65%, at 3v3 and at 5v5.
+  - Fix bots.test to expect goldPct `[-20,0,0]` (D7). bots.test 9/9.
+  - Toasts in hud-model.js: "Learn it first" also says how to learn (press U, or tap the + badge on phone). In a 10-minute scripted run, castFailed is at most 1.5 times castStart (R4: 2.6 at 1280, 8.9 at 390). On the phone the cooldown toast shows for at most 1.5 s per press, not for the whole cooldown.
+- **P5B (items, shop, economy, rules, objectives data): a reason to spend, objectives in the world rules.**
+  - Last hits: keep the 10-minute match and lower the targets to what a 10-minute lane gives. New targets per hero by 10:00: Easy 10 to 15, Normal 18 to 24, Hard 26 to 34. If the waves give too little, add creep gold or a fourth creep per wave until Normal reaches 18. Record the new targets in this file and in bot.mjs.
+  - Gold spending: on desktop, shop tiles show the item name under the icon, and the two RECOMMENDED rows have labels (for example "Core" and "Next"). Add an unspent-gold reminder: the shop button glows when the hero can buy the next build item. Done when: in `bot.mjs 10 normal` and in a scripted player run, the median hero ends the match with at most 1500 gold unspent (R4: 7166 for the scripted player).
+  - Level 12 at about 8:00 (D3): median level-12 time 7:30 to 8:30, and at least 75% of heroes reach level 12 by 10:00.
+  - Towers at level 1: a tower shot does at most 15% of a level-1 hero's HP (R4: 128 of 520, 25%). A scripted level-1 hero that walks into tower range lives at least 4 s.
+  - Objectives on: turn the objective layer on by default once the build check above holds. The comeback check still holds: mean kill gap at 10:00 at least 20% below R3.
+- **P5C (draft, pick.js, match.js, plus the world and the light this round): the map and night you can read.**
+  - Draw the 2 lantern wells and 2 beacon stones in the world, at the same spots the minimap marks. Each reads at default zoom at 1280x720 and 390x844: at least 12 low-res px across, with a lit or captured state that differs in colour.
+  - Night and fog: no frame is mostly near-black. Done when: in night frames at 390x844 and 1280x720, no horizontal band of 25% of the height is more than 70% near-black (R4: the top 35% at 390). Lamp pools read as light, not stains: at most 4 flat orange discs per view at 1280, with a soft falloff. Rain streaks cover at most 10% of a frame's pixels.
+  - dusk.e2e 9/9 on the current tree: night green halo at most 5% (R4: 5.5%, raised by P4A's night toe lift) and dot grid under 0.3 (R4: 0.51). Pin `size: 5` or re-baseline for 3v3, but do not raise the gates.
+  - Pick screen at 1280x720: the "Enemy bots" label is not clipped, and the info panel shows each ability's cooldown, mana, range and damage (already in P5C), so it is not 75% empty.
+  - match.e2e 5/5 with the 3v3 default: 6 heroes, 3 a team, 6 result rows.
+- **P5A (heroes, and spell art for all heroes): fights you can read.**
+  - Spell marks: make the windup mark readable over units and over the caster's own art. Dim or recolour faction ground art for enemy casts. sela.e draws a mark. Done when: spellread.e2e passes 3/3 on the current tree with the real setViewer wiring, without lowering its thresholds, and a judge names shape and team in all 8 teamfight frames at 1280x720 and in 6 of 8 at 390x844.
+  - The new heroes' spells meet the same check.
+- **P5E (animation, scene.js, render): teamfights, recall and the frame budget.**
+  - Recall: scene.js plays the hero recall clip from `recallStart` until `recalled` or `recallCancel`. Done when: `anim` is the recall clip on every tick of the channel in a scripted run.
+  - Teamfights: when 6 or more units overlap, bars and team marks of units that are not the player or the target dim to at most 50% alpha. Done when: in 4 teamfight frames at 1280x720 and 4 at 390x844, the player's hero is found by a judge in every frame, and teal and orange marks stay separate (no mark pixels mixing both colours).
+  - Perf: wire LOD on Low (call setUnitLod, with Low meshes from the mesh owners in P5A). Make the second heroes G-buffer draw and the marks pass cheaper, or run them only on Medium and High. Done when: perf.e2e worst median is at most 52 ms in software (R4: 58 to 62 ms; 51 to 52 ms with P4A reverted) and Low is at least 20% faster than High. The 33 ms budget waits for the real-device pass (D10).
+  - fighters.e2e reports per-unit pass rates, and at least 90% of single heroes and creeps are in the size band. The bar test runs on the cast-1 scene.
+  - hitfeel.e2e 8/8: pass `size: 5` to `__hc.start` or re-baseline for 3v3.
+- **P5F (result, onboarding): screens that look finished.**
+  - Result rows show hero names and team headers (already in P5F) on both layouts. Done when: at 1280x720 and 390x844 every row has a hero name of at least 8 css px and no row clips.
+  - The practice match teaches tower range before the first tower: no scripted new player dies to a tower before 1:00.
+  - OpenSpec: try the CLI setup in AGENTS.md on day 1. If it cannot install, each R5 package says in its report that spec validation did not run.
+
+---
+
 ## Round R5: depth (roster, items, draft, signals, animation, onboarding)
 
 Goal: matches differ, builds answer the enemy, and new players learn without dying at 0:44.
