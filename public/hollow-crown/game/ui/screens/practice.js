@@ -17,6 +17,7 @@
 // createPracticeGuide(match, opts) is the guide without drawing; node checks drive it with a scripted
 // player (qa/hollow-crown/practice.test.mjs). It reads only the match (rules, world, events).
 import { text, fit } from '../widgets.js';
+import { hudLayout } from '../hud-layout.js';
 import { HEROES } from '../../content/heroes.js';
 import { keyName } from '../text.js';
 import { textButton, textButtonW, btnH, isTouch, wrap } from './common.js';
@@ -274,19 +275,34 @@ export function startPractice(app, params = {}) {
     end() { guide.dispose(); },
   };
   // The step panel: top middle, under the top bar.
+  let panelBottom = 0;
   function drawPanel(ui, L, keymap, tch) {
+    panelBottom = 0;
     const S = L.safe;
     // desktop: on the left under the ally heads (the first-match hint and the clock sit in the middle);
     // phones: across the top under the top bar
-    const desk = L.name === 'desktop';
+    // R6 P6F (problem 7): the panel sits where the first-match hint would (the two never show
+    // together), clear of the score, the heads and the toast row. Desktop: centred under the banner
+    // row (the unit card has the left side under the ally heads). Phones: the top of the clear world.
+    const desk = !tch;
+    const H = hudLayout(L, { touch: tch, allies: 2, enemies: 3 });
     const pw = Math.min(S.w - 8, desk ? 168 : 176);
-    const px = desk ? S.x + 4 : S.x + Math.floor((S.w - pw) / 2);
-    const py = S.y + (L.name === 'portrait-phone' ? Math.max(30, Math.floor(S.h * 0.11)) : desk ? 34 : Math.max(26, Math.floor(S.h * 0.09)));
+    let px, py;
+    if (desk || !H.clear) {
+      const b = H.ui.banner;
+      px = S.x + Math.floor((S.w - pw) / 2);
+      py = b ? b.y + b.h + 4 : S.y + 62;
+    } else {
+      const c = H.clear;
+      px = c.x + Math.max(0, Math.floor((c.w - pw) / 2));
+      py = c.y + 2;
+    }
     if (guide.done) {
       const bh = btnH(L);
       const lines = wrap(ui, 'Practice done. You know the basics: move, last hit, learn, cast, shop and recall.', pw - 12);
       const ph = 16 + lines.length * 9 + bh + 6;
       ui.panel(px, py, pw, ph, { id: 'practice:panel' });
+      panelBottom = py + ph;
       text(ui, 'Well done', px + Math.floor(pw / 2), py + 5, { align: 'center', color: 'gold', id: 'practice:title' });
       lines.forEach((l, k) => text(ui, l, px + 6, py + 16 + k * 9, { id: 'practice:line:' + k }));
       const by = py + ph - bh - 3;
@@ -304,6 +320,7 @@ export function startPractice(app, params = {}) {
     if (st.id === 'lasthit') lines.push(`Last hits ${Math.max(0, guide.lastHits - (guide.lh0 | 0))} of ${LAST_HITS_NEEDED}`);
     const ph = 16 + lines.length * 9 + 2;
     ui.panel(px, py, pw, ph, { id: 'practice:panel' });
+    panelBottom = py + ph;
     text(ui, `${guide.step + 1}/${PRACTICE_STEPS.length} ${st.title}`, px + 6, py + 5, { color: 'gold', id: 'practice:title' });
     lines.forEach((l, k) => text(ui, fit(ui, l, pw - 12), px + 6, py + 16 + k * 9, { id: 'practice:line:' + k }));
   }
@@ -312,7 +329,7 @@ export function startPractice(app, params = {}) {
     const tp = guide.tip;
     if (!tp) return;
     const lines = (PRACTICE_TIPS[tp.id] || []).map((l) => keysIn(l, keymap));
-    const S = L.safe, cx = S.x + Math.floor(S.w / 2), y0 = S.y + Math.floor(S.h * 0.38);
+    const S = L.safe, cx = S.x + Math.floor(S.w / 2), y0 = Math.max(S.y + Math.floor(S.h * 0.38), panelBottom + 4);
     lines.forEach((l, k) => text(ui, fit(ui, l, S.w - 8), cx, y0 + k * 10, { align: 'center', outline: true, color: tp.id === 'tower' ? 'enemy' : tp.id === 'dead' ? 'dim' : 'gold', id: 'practice:tip:' + k }));
   }
   return run;

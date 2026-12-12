@@ -20,6 +20,7 @@ export const HEAD = { w: 18, h: 24, gap: 2 }; // one ally or enemy slot: 18 px h
 // Portrait phones (Mobile package): slim heads, the 16 px head and a 3 px HP bar, 1 px apart.
 export const SLIM = { w: 16, h: 19, gap: 1 };
 const slimW = (n) => n * (SLIM.w + SLIM.gap) - SLIM.gap;
+export const TOAST_H = 13; // R6 P6F: the toast row (refused casts, the tower warning) in the HUD band
 export const SLOT = 18; // ability and item slot (16 px icon in a 1 px frame)
 export const MAX_ALLIES = 4, MAX_ENEMIES = 5;
 const headsW = (n) => n * (HEAD.w + HEAD.gap) - HEAD.gap;
@@ -143,6 +144,9 @@ function buildLayout(L, touch, nA, nE) {
     hx = Math.max(s.x + m, Math.min(hx, ui.minimap.x - 2 - gw));
     ui.hero = R(hx, s.y + s.h - m - S.hero.h, S.hero.w, S.hero.h);
     ui.items = R(rightOf(ui.hero) + 2, ui.hero.y, S.items.w, S.items.h);
+    // R6 P6F (problem 7): the toast row (refused casts, the tower warning) is part of the HUD band, on
+    // top of the hero and item panels.
+    ui.toast = R(ui.hero.x, ui.hero.y - 2 - TOAST_H, rightOf(ui.items) - ui.hero.x, TOAST_H);
     return { touch, ui, tl: null, clear: null, slim: false };
   }
   const tl = touchControls(L);
@@ -192,7 +196,9 @@ function buildLayout(L, touch, nA, nE) {
     ui.hero = R(s.x + m, itemsTop - 3 - sh, hold.x - 3 - (s.x + m), sh);
     const cw = L.uiLen(96), ch = L.uiLen(48);
     cancelUi = R(s.x + (s.w - cw) / 2, bottomOf(ui.banner) + 6, cw, ch);
-    clear = R(s.x, topBottom + 2, s.w, ui.hero.y - 2 - topBottom - 2);
+    // R6 P6F: the toast row sits on the hero strip, inside the bottom band; the clear world ends above it.
+    ui.toast = R(s.x + m, ui.hero.y - 2 - TOAST_H, s.w - 2 * m, TOAST_H);
+    clear = R(s.x, topBottom + 2, s.w, ui.toast.y - 2 - topBottom - 2);
     if (tl.itemsFolded) { // the open item row sits on the hero strip
       const [, sy] = L.toCss(0, ui.hero.y);
       for (const it of tl.items) it.y = sy - 6 - it.h;
@@ -209,7 +215,9 @@ function buildLayout(L, touch, nA, nE) {
     ui.feed = R(ui.enemies.x, bottomOf(ui.enemies) + 4, Math.min(S.feed.w, Math.min(mm.x, itemsLeft) - 4 - ui.enemies.x), feedH);
     const cw = L.uiLen(96), ch = L.uiLen(48);
     const cl = rightOf(ui.hero) + 4, cr = ui.feed.x - 4;
-    cancelUi = R(cl + Math.max(0, (cr - cl - cw) / 2), bottomOf(ui.score) + 4, cw, ch);
+    // R6 P6F: the toast row continues the hero panel's row to the right, up to the feed (HUD band).
+    ui.toast = R(cl, ui.hero.y + ((ui.hero.h - TOAST_H) >> 1), Math.max(40, Math.min(180, cr - cl)), TOAST_H);
+    cancelUi = R(cl + Math.max(0, (cr - cl - cw) / 2), Math.max(bottomOf(ui.score), bottomOf(ui.toast)) + 4, cw, ch);
     // Banner: the free band left of the item row, under the allies.
     const bw = Math.min(S.banner.w, Math.max(...itemsRow.map((r) => r.x)) - s.x);
     const left = Math.min(...itemsRow.map((r) => r.x));
@@ -218,7 +226,7 @@ function buildLayout(L, touch, nA, nE) {
     // under the score.
     const ctl = [...itemsRow, ...tl.abilities.map(U), U(tl.attack), mm];
     const cx0 = Math.max(rightOf(ui.hero), rightOf(ui.allies), rightOf(btnBox)) + 2, cx1 = Math.min(...ctl.map((r) => r.x)) - 2;
-    const cy0 = Math.max(bottomOf(ui.score), bottomOf(ui.enemies)) + 2;
+    const cy0 = Math.max(bottomOf(ui.score), bottomOf(ui.enemies), bottomOf(ui.toast)) + 2;
     clear = R(cx0, cy0, Math.max(0, cx1 - cx0), s.y + s.h - cy0);
   }
   ui.minimap = mm;

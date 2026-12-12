@@ -7,10 +7,10 @@
 // engine/input touch controls (to draw the aim preview and the cancel zone on phones).
 // Over-unit HP bars, damage numbers and ground markers are world UI (GI's view), not drawn here.
 import { hudLayout, HEAD, SLIM, SLOT, toUiRect } from './hud-layout.js';
-import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O, cdScale, cdNumber, lock } from './widgets.js';
+import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O, cdScale, cdNumber, lock, fit } from './widgets.js';
 import { drawMinimap } from './minimap.js';
 import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
-import { abilityTip, itemTip, drawStatusStrip } from './card.js';
+import { abilityTip, itemTip, drawStatusStrip, setCardCombat } from './card.js';
 
 // Per-frame garbage (CR-perf R1 10a): numeric colors, reused option objects, ids built once.
 const KEYS = ['Q', 'W', 'E', 'R'];
@@ -279,17 +279,23 @@ const NONE = {}, KNOB_O = { state: 'hot', id: 'touch:knob' };
 // box above the hero panel (desktop) or the hero strip (touch), centred on the panel.
 const REF_O = { color: 0xffd27aff, id: 'hud:refused', align: 'center', outline: 0x0b0e24ff };
 let refSrc = '', refUp = '';
-function refusedLine(ui, r, m, L) {
-  const rf = m.refused;
-  if (!rf || !rf.text || !(rf.left > 0)) return;
-  if (rf.text !== refSrc) { refSrc = rf.text; refUp = up(rf.text); }
-  const t = refUp, f = ui.fonts.word, w = f.measure(t).w + 8, h = f.h + 6;
-  const cx = r.x + (r.w >> 1);
-  let y = r.y - h - 3;
-  if (L && y < L.safe.y + 2) y = r.y + r.h + 3; // a strip at the top: the line goes under it
-  ui.rect(cx - (w >> 1), y, w, h, N.ink);
+function refusedLine(ui, r, m) {
+  // R6 P6F (problem 7): toasts sit in the HUD band's toast row (hud-layout ui.toast), not over the world.
+  // The tower warning (m.towerWarn, problem 9) is the more urgent line and takes the row.
+  const tw = m.towerWarn, rf = m.refused;
+  let src, warn = false;
+  if (tw && tw.left > 0 && tw.text) { src = tw.text; warn = true; } else if (rf && rf.text && rf.left > 0) src = rf.text;
+  else return;
+  if (src !== refSrc) { refSrc = src; refUp = up(src); }
+  const f = ui.fonts.word;
+  let t = refUp;
+  if (f.measure(t).w + 8 > r.w) t = fit(ui, t, r.w - 8);
+  const w = Math.min(r.w, f.measure(t).w + 8), h = r.h;
+  const cx = r.x + (r.w >> 1), y = r.y;
+  ui.rect(cx - (w >> 1), y, w, h, warn ? N.enemy : N.ink);
   ui.rect(cx - (w >> 1) + 1, y + 1, w - 2, h - 2, N.deep);
-  ui.label(t, cx, y + 3, REF_O);
+  REF_O.color = warn ? 0xff6b5bff : 0xffd27aff; REF_O.id = warn ? 'hud:tower' : 'hud:refused';
+  ui.label(t, cx, y + ((h - f.h) >> 1), REF_O);
 }
 
 // Ability and item tooltips (R4 P4E, M-INFO): the slot under the pointer sets one tip; drawHud draws it
@@ -323,8 +329,6 @@ function stackLine(r, h, L, landscapeTop) {
   STACK.y -= h + 2;
   return STACK.y;
 }
-const SR = { x: 0, y: 0, w: 0, h: 0 };
-function STACK_R(r) { SR.x = r.x; SR.w = r.w; SR.y = STACK.y; SR.h = r.y + r.h - STACK.y; return SR; }
 const REC_O = { color: 0xffd27aff, id: 'hud:recall', align: 'center', outline: 0x0b0e24ff };
 const recallTxt = [];
 function recallLine(ui, r, p, L, top) {
@@ -368,14 +372,16 @@ export function drawHud(ui, L, m, io = NONE) {
   }
   // status strip and recall bar next to the hero panel (R4 P4E)
   const top = H.touch && L.name !== 'portrait-phone';
-  STACK.x = top ? r.hero.x + r.hero.w + 4 : r.hero.x; STACK.y = top ? r.hero.y : r.hero.y;
+  // the stack starts above the toast row (desktop, portrait) or under it (landscape, R6 P6F)
+  STACK.x = top ? r.toast.x : r.hero.x; STACK.y = top ? r.toast.y + r.toast.h + 2 : Math.min(r.hero.y, r.toast.y);
   const p = m.player || NONE;
+  setCardCombat(!!p.fighting);
   if (p.statuses && p.statuses.length) {
     const y = stackLine(r.hero, 11, L, top);
     drawStatusStrip(ui, STACK.x, y, p.statuses, top ? Math.max(40, (r.score ? r.score.x : r.hero.x + 200) - STACK.x) : r.hero.w + (r.items ? r.items.w + 2 : 0), 'hud:status');
   }
   recallLine(ui, r.hero, p, L, top);
-  refusedLine(ui, top ? r.hero : STACK_R(r.hero), m, L);
+  refusedLine(ui, r.toast, m);
   drawTip(ui, out, L);
   out.rects = r;
   out.touch = H.touch;

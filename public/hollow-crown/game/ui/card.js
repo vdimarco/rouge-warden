@@ -130,19 +130,61 @@ function statLine(c) {
 const hpText = new Map();
 function ratio(a, b) { const k = a * 65536 + b; let s = hpText.get(k); if (!s) { s = a + '/' + b; hpText.set(k, s); if (hpText.size > 2048) hpText.clear(); } return s; }
 
+// R6 P6F (R5 playtest problem 7): on phones the card stays small. Portrait: name, HP, mana and one info
+// row (statuses, else items, else the stat line), at most CARD_PHONE_MAX of the height. Landscape phones
+// and any phone while the player's hero fights (setCardCombat, from the HUD each frame): one row, the
+// name and the HP bar. The card also keeps out of the boxes the player must read (CARD_AVOID: the
+// first-match hint, the practice panel, the toast row lines, the score and the heads), moving down under
+// them (their rects from the last frame's widgets).
+export const CARD_PHONE_MAX = 0.12;
+export const CARD_AVOID = ['hint:move', 'practice:panel', 'hud:tower', 'hud:refused', 'hud:score'];
+let combat = false;
+export function setCardCombat(on) { combat = !!on; }
+const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const TRY = { x: 0, y: 0, w: 0, h: 0 };
+function keepOut(ui, x, y, w, h, s) {
+  const list = ui.widgets || [];
+  TRY.x = x; TRY.w = w; TRY.h = h; TRY.y = y;
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i], id = r.id;
+      if (!id || !(CARD_AVOID.includes(id) || id.startsWith('hud:ally:') || id.startsWith('hud:enemy:'))) continue;
+      if (hit(TRY, r)) { TRY.y = r.y + r.h + 2; moved = true; }
+    }
+    if (!moved) break;
+  }
+  return Math.max(s.y, Math.min(TRY.y, s.y + s.h - h));
+}
+
 // The unit card: name (relation color), level, HP and mana bars with numbers, the stat line, items
 // and the status strip. Width 150 UI px (less on narrow screens), placed at opts.x, opts.y (top left),
 // kept inside the safe area. -> the drawn rect (reused object).
 export function drawUnitCard(ui, L, c, opts = {}) {
   if (!c) return null;
   const s = L.safe;
-  const w = Math.min(164, s.w - 4);
+  const phone = L.name === 'portrait-phone' || L.name === 'landscape-phone';
+  const slim = phone && (combat || L.name === 'landscape-phone' || opts.slim);
+  const w = Math.min(phone ? 132 : 164, s.w - 4);
   const hasMana = c.manaMax > 0, hasItems = c.items.length > 0, hasSt = c.statuses.length > 0;
-  const h = 14 + 8 + (hasMana ? 6 : 0) + 10 + (hasItems ? 11 : 0) + (hasSt ? 13 : 0) + 4;
+  let h;
+  if (slim) h = 13;
+  else if (phone) h = 14 + 8 + (hasMana ? 6 : 0) + 12 + 2;
+  else h = 14 + 8 + (hasMana ? 6 : 0) + 10 + (hasItems ? 11 : 0) + (hasSt ? 13 : 0) + 4;
   let x = opts.x ?? s.x + 2, y = opts.y ?? s.y + 2;
   x = Math.max(s.x, Math.min(x, s.x + s.w - w)); y = Math.max(s.y, Math.min(y, s.y + s.h - h));
+  y = keepOut(ui, x, y, w, h, s);
   ui.panel(x, y, w, h, { style: 'plain', id: 'card' });
   if (opts.pinned) { ui.rect(x + w - 6, y + 3, 3, 3, N.gold); }
+  if (slim) {
+    // one row: the name, then the HP bar to the right
+    const nw = Math.min(56, Math.floor(w * 0.45));
+    lbl(ui, fit(ui, c.name, nw), x + 4, y + 3, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
+    BAR.id = 'card:hp'; BAR.text = undefined;
+    ui.bar(x + 6 + nw, y + 3, w - 12 - nw - (opts.pinned ? 6 : 0), 7, c.hp / (c.hpMax || 1), c.rel === 'enemy' ? N.enemy : N.ally, BAR);
+    CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h;
+    return CARD;
+  }
   const nameW = w - 8 - (c.level ? 22 : 0) - (opts.pinned ? 6 : 0);
   lbl(ui, fit(ui, c.name, nameW), x + 4, y + 4, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
   if (c.level) lbl(ui, 'L' + nstr(c.level), x + w - 5 - (opts.pinned ? 6 : 0), y + 4, 0xffd27aff | 0, 'card:level', 'right');
@@ -154,6 +196,14 @@ export function drawUnitCard(ui, L, c, opts = {}) {
     BAR.id = 'card:mana'; BAR.text = undefined;
     ui.bar(x + 4, cy, w - 8, 5, c.mana / (c.manaMax || 1), 0x4a8affff, BAR);
     cy += 6;
+  }
+  if (phone) {
+    // one info row: statuses first (a stun matters most), else items, else the stat line
+    if (hasSt) drawStatusStrip(ui, x + 4, cy + 1, c.statuses, w - 8, 'card:status');
+    else if (hasItems) for (let i = 0; i < c.items.length && i < 6; i++) { ui.rect(x + 4 + i * 11, cy + 1, 10, 10, N.ink); icon(ui, c.items[i], x + 5 + i * 11, cy + 2, 8, idOf('card:item:', i)); }
+    else lbl(ui, fit(ui, statLine(c), w - 8), x + 4, cy + 2, 0xbdb6a8ff | 0, 'card:stats');
+    CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h;
+    return CARD;
   }
   lbl(ui, fit(ui, statLine(c), w - 8), x + 4, cy + 1, 0xbdb6a8ff | 0, 'card:stats');
   cy += 10;

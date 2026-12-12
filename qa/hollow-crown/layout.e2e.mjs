@@ -7,6 +7,9 @@
 //    least 44 css px on their shorter side (desktop mouse rows at least 24); both title words are whole;
 //  - PLAY opens the side screen by mouse (desktop) or by a tap (phones); BACK returns;
 //    on desktop the keyboard alone (Down, Down, Enter opens Settings; Escape returns) works too.
+//  - R6 P6F: in a first match and in the practice, the hint or practice panel, a pinned unit card and a toast
+//    do not overlap each other, the ally portraits or the score; the phone card is at most 12% of the
+//    height and collapses to one row in a fight. Shots p6f-boxes-*.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -124,6 +127,82 @@ async function main() {
         return `opened ${opened}, back to title`;
       });
     }
+
+    // R6 P6F (R5 playtest problem 7): the boxes the player must read never cover each other, the ally
+    // portraits or the score. A first match (the hint), a practice match (the panel); in each a pinned
+    // unit card and a toast in the toast row. On phones the pinned card is at most 12% of the height and
+    // collapses to one row while the player fights.
+    const boxesOf = () => page.evaluate(() => {
+      const L = window.__hc.layout();
+      const ws = window.__hc.ui().filter((w) => w.id && (w.id === 'hint:move' || w.id === 'practice:panel' || w.id === 'card' || w.id === 'hud:refused' || w.id === 'hud:tower' || w.id === 'hud:score' || /^hud:ally:\d+$/.test(w.id)))
+        .map((w) => ({ id: w.id, x: w.x, y: w.y, w: w.w, h: w.h }));
+      return { L, ws };
+    });
+    const pinAndToast = (fight) => page.evaluate((fight) => {
+      const app = window.__hcApp, m = app.match;
+      const ally = m.heroes.find((h) => h.team === m.player.team && h.id !== m.player.id);
+      app.st.pinned = ally.id;
+      app.st.hud.refuse(0, 'rank');
+      if (fight) {
+        const foe = m.heroes.find((h) => h.team !== m.player.team);
+        m.ctx.events.emit('damaged', { source: m.player.id, target: foe.id, amount: 1 });
+      }
+      window.__hc.step(1); window.__hc.step(1);
+      return { pinned: app.st.pinned, card: !!app.st.card };
+    }, fight);
+    const noOverlap = (ws) => {
+      const box = ws.filter((w) => ['hint:move', 'practice:panel', 'card', 'hud:refused', 'hud:tower'].includes(w.id));
+      const fixed = ws.filter((w) => w.id === 'hud:score' || w.id.startsWith('hud:ally:'));
+      const bad = [];
+      for (let i = 0; i < box.length; i++) {
+        for (let j = i + 1; j < box.length; j++) if (overlap(box[i], box[j])) bad.push(`${box[i].id} x ${box[j].id}`);
+        for (const f of fixed) if (overlap(box[i], f)) bad.push(`${box[i].id} x ${f.id}`);
+      }
+      return { bad, box };
+    };
+    await check(`${S.name}: first match: the hint, a pinned card and a toast do not overlap each other, the ally portraits or the score`, async () => {
+      await page.evaluate(async () => {
+        await window.__hc.start({ side: 'emberhold', difficulty: 'normal', size: 3, seed: 2 });
+        window.__hcApp.st.hint = { t: 0, moved: -1 };
+        window.__hc.step(30);
+      });
+      const pin = await pinAndToast(false);
+      const { L, ws } = await boxesOf();
+      await page.screenshot({ path: path.join(SHOTS, `p6f-boxes-match-${S.name}.png`) });
+      const { bad, box } = noOverlap(ws);
+      const ids = box.map((b) => b.id);
+      assert(ids.includes('hint:move') && ids.includes('card') && ids.includes('hud:refused'), 'missing boxes: ' + ids.join(', ') + ' ' + JSON.stringify(pin));
+      assert(!bad.length, 'overlap: ' + bad.join('; '));
+      const card = box.find((b) => b.id === 'card');
+      if (S.touch) assert(card.h <= 0.12 * L.uiH, `card ${card.h} of ${L.uiH} UI px (${(100 * card.h / L.uiH).toFixed(1)}%)`);
+      return `${box.map((b) => `${b.id} ${b.x},${b.y} ${b.w}x${b.h}`).join('; ')}; card ${(100 * card.h / L.uiH).toFixed(1)}% of the height`;
+    });
+    if (S.touch) {
+      await check(`${S.name}: the pinned card collapses to one row while the player fights`, async () => {
+        await pinAndToast(true);
+        const { L, ws } = await boxesOf();
+        const card = ws.find((w) => w.id === 'card');
+        assert(card && card.h <= 14, 'card in a fight ' + JSON.stringify(card));
+        return `card ${card.h} UI px (${(100 * card.h / L.uiH).toFixed(1)}%) in a fight`;
+      });
+    }
+    await check(`${S.name}: practice: the panel, a pinned card and a toast do not overlap each other, the ally portraits or the score; no hint`, async () => {
+      await page.evaluate(async () => {
+        const app = window.__hcApp;
+        await app.practice.start({ side: 'emberhold', seed: 3 });
+        app.st.hint = { t: 0, moved: -1 }; // main.js drops the hint in practice
+        window.__hc.step(30);
+      });
+      await pinAndToast(false);
+      const { ws } = await boxesOf();
+      await page.screenshot({ path: path.join(SHOTS, `p6f-boxes-practice-${S.name}.png`) });
+      const { bad, box } = noOverlap(ws);
+      const ids = box.map((b) => b.id);
+      assert(ids.includes('practice:panel') && ids.includes('card'), 'missing boxes: ' + ids.join(', '));
+      assert(!ids.includes('hint:move'), 'the hint shows with the practice panel');
+      assert(!bad.length, 'overlap: ' + bad.join('; '));
+      return box.map((b) => `${b.id} ${b.x},${b.y} ${b.w}x${b.h}`).join('; ');
+    });
 
     await check(`${S.name}: no page errors`, () => { assert(!errors.length, errors.slice(0, 5).join('\n     ')); });
     await ctx.close();

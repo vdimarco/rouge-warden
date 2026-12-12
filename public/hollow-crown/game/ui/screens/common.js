@@ -5,7 +5,8 @@ import { up } from '../text.js';
 // Touch layouts use 44 css px controls; desktop uses compact ones.
 export const isTouch = (L) => L.name !== 'desktop';
 export const btnH = (L) => (isTouch(L) ? Math.max(11, L.uiLen(44)) : Math.max(11, L.uiLen(30)));
-export const rowH = (L) => (isTouch(L) ? Math.max(11, L.uiLen(44)) : 11);
+// Desktop menu rows are at least 24 css px tall (R6 P6F: 22 at 1280x720 failed layout.e2e), at most 14 UI px.
+export const rowH = (L) => (isTouch(L) ? Math.max(11, L.uiLen(44)) : Math.max(11, Math.min(14, Math.ceil(L.uiLen(24) - 1e-6))));
 
 // A text button sized to its words (at least w). -> clicked
 export function textButton(ui, L, id, x, y, words, o = {}) {

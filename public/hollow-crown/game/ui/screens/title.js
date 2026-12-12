@@ -96,20 +96,25 @@ export const screen = {
     const items = (fits ? MENU : MENU.slice(0, 3)).map((m) => up(m[1]));
     const ms = fits ? all : ui.menuSize(items, { rowH: rh });
     const sideW = fits ? 0 : ms.w + 6;
+    // R6 P6F: the side column holds every row after the third (Practice, Profile and the mode rows that
+    // modes/index.js adds); the block is as tall as the taller of the menu and that column.
+    const nSide = fits ? 0 : MENU.length - 3, bh = Math.max(rh, 11), gap = 3;
+    const colH = nSide ? nSide * bh + (nSide - 1) * gap : 0, blockH = Math.max(ms.h, colH);
     // the menu sits in the lower middle, as in title.webp
-    const my = Math.max(bottom + 8, L.safe.y + Math.floor(L.safe.h * 0.8) - Math.floor(ms.h / 2));
+    const my = Math.max(bottom + 8, L.safe.y + Math.floor(L.safe.h * 0.8) - Math.floor(blockH / 2));
     const mx = L.safe.x + Math.floor((L.safe.w - ms.w - sideW) / 2);
-    const y = Math.min(my, L.safe.y + L.safe.h - ms.h - 12);
+    const by0 = Math.min(my, L.safe.y + L.safe.h - blockH - 12);
+    const y = by0 + Math.max(0, (blockH - ms.h) >> 1);
     defaultFocus(ui, 'title:menu:0');
     let hit = ui.menu('title:menu', mx, y, items, { rowH: rh });
     if (!fits) {
-      const bx = mx + ms.w + 6, bw = ms.w, bh = Math.max(rh, 11), gap = 3;
-      const by = y + Math.max(0, Math.floor((ms.h - 2 * bh - gap) / 2));
+      const bx = mx + ms.w + 6, bw = ms.w;
+      const by = by0 + Math.max(0, (blockH - colH) >> 1);
       for (let k = 3; k < MENU.length; k++) if (ui.button('title:menu:' + k, bx, by + (k - 3) * (bh + gap), bw, bh, up(MENU[k][1]))) hit = k;
     }
     if (!(s.app && s.app.unlocked)) {
       const blink = Math.floor((s.t || 0) * 2) % 2 === 0;
-      if (blink || (s.app && s.app.reducedMotion)) text(ui, 'Press any key', L.safe.x + Math.floor(L.safe.w / 2), y + ms.h + 4, { align: 'center', outline: true, id: 'title:press' });
+      if (blink || (s.app && s.app.reducedMotion)) text(ui, 'Press any key', L.safe.x + Math.floor(L.safe.w / 2), by0 + blockH + 4, { align: 'center', outline: true, id: 'title:press' });
     }
     if (hit < 0) return null;
     const id = MENU[hit][0];

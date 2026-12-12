@@ -24,6 +24,10 @@ const KEYS = ['Q', 'W', 'E', 'R'];
 const READ_EVERY = 6;
 const TPS = 30;
 const FACTIONS = ['emberhold', 'veilwood'];
+// R6 P6F: the tower warning for new heroes (levels under `level`): `ahead` tiles before the reach, shown
+// `show` s, again at most every `gap` s.
+export const TOWER_WARN = { level: 3, ahead: 4, show: 4, gap: 12, desk: 'Tower ahead! Wait for your creeps', touch: 'Tower ahead! Wait for creeps' };
+export const FIGHT_SHOW = 2.5; // s the player counts as fighting after a hit dealt or taken
 export const REFUSE_GAP = 0.6; // s between two refused lines
 export const REFUSE_SHOW = 1.4; // s a refused line stays
 export const FLASH_SHOW = 0.35; // s a refused slot flashes
@@ -170,6 +174,8 @@ export function createHudModel(match, mirror, opts = {}) {
     }
     const v = m.minimap.view;
     if (o.view) { v.x = o.view.x; v.z = o.view.z; v.w = o.view.w; v.h = o.view.h; }
+    towerWatch(info, i);
+    player.fighting = (ctx.tick - fightTick) / TPS < FIGHT_SHOW;
     // R4 P4E: the player's status strip and the recall channel (seconds left of ECONOMY.recall.seconds).
     if (inspector) inspector.statuses(pid, player.statuses);
     player.recall = rules.recallLeft ? rules.recallLeft(pid) : 0;
@@ -179,6 +185,52 @@ export function createHudModel(match, mirror, opts = {}) {
     // R5 P5B: the waystone state for the shop's WAYSTONE button ('ready' | 'channel' | 'open' | null)
     m.shop.waystone = info ? info.waystone || null : null; m.shop.waystoneLeft = info ? info.waystoneLeft || 0 : 0;
     return m;
+  }
+
+  // R6 P6F (R5 playtest problem 9): a new hero (below level TOWER_WARN.level) that walks toward an enemy
+  // tower gets a warning in the toast row before it enters the tower's reach (the sim's hold range:
+  // range + radius + 1). The first time always; later only without allied creeps in front, at most every
+  // TOWER_WARN.gap s. Not in the guided practice (it has its own tower step). m.towerWarn = { text, left,
+  // x, z, r } or null; m.towerWarns counts the warnings shown.
+  const shooters = (rules.structures || []).filter((s) => s.team !== team && s.team >= 0 && s.team <= 1 && f.range[s.idx] > 0);
+  const practice = match.difficulty === 'practice';
+  let lastD = Infinity, warnAt = -1e9, warnT = -1;
+  const towerWarn = { text: '', left: 0, x: 0, z: 0, r: 0 };
+  m.towerWarn = null; m.towerWarns = 0;
+  // R6 P6F: m.player.fighting is true for FIGHT_SHOW s after the player's hero deals or takes damage
+  // (the phone unit card collapses to one row then).
+  let fightTick = -1e9;
+  if (ctx.events && ctx.events.on) ctx.events.on('damaged', (e) => { if (e.source === pid || e.target === pid) fightTick = ctx.tick; });
+  function covered(s, hd) {
+    let n = 0;
+    const lim = Math.min(f.range[s.idx] + f.radius[s.idx] + 1, hd);
+    w.each(MASK.CREEP, (k) => { if (!n && f.team[k] === team && Math.hypot(f.x[k] - s.x, f.z[k] - s.z) < lim) n++; });
+    return n > 0;
+  }
+  function towerWatch(info, i) {
+    const t = now();
+    if (warnT !== ctx.tick) {
+      const dt = warnT < 0 ? 0 : (ctx.tick - warnT) / TPS;
+      warnT = ctx.tick;
+      if (m.towerWarn) { towerWarn.left -= dt; if (towerWarn.left <= 0) m.towerWarn = null; }
+    } else return;
+    if (practice || !info || !info.alive || info.level >= TOWER_WARN.level || f.dead[i]) { lastD = Infinity; return; }
+    const x = f.x[i], z = f.z[i];
+    let best = null, bd = Infinity, br = 0;
+    for (const s of shooters) {
+      if (!s.alive || !w.alive(s.id)) continue;
+      const r = f.range[s.idx] + f.radius[s.idx] + 1, d = Math.hypot(x - s.x, z - s.z) - r;
+      if (d < bd) { bd = d; best = s; br = r; }
+    }
+    const closer = bd < lastD - 0.02;
+    lastD = bd;
+    if (!best || bd > TOWER_WARN.ahead || m.towerWarn) return;
+    if (!closer && bd > 0) return;
+    if (m.towerWarns > 0 && (t - warnAt < TOWER_WARN.gap || covered(best, bd + br))) return;
+    warnAt = t; m.towerWarns++;
+    towerWarn.text = touchNow ? TOWER_WARN.touch : TOWER_WARN.desk; towerWarn.left = TOWER_WARN.show;
+    towerWarn.x = best.x; towerWarn.z = best.z; towerWarn.r = br;
+    m.towerWarn = towerWarn;
   }
 
   // Result rows (G5 result screen): every hero with K/D/A, last hits, gold, damage, healing.
