@@ -134,7 +134,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: an old, hunched glassblower. Leather apron, round brass goggles pushed up, a **long blowpipe** with a glowing glass bead on its end, used like a staff. Bulky shoulders, thin legs.
 - Colors: leather `#6b4a32`, apron `#4a3a30`, glass amber `#f2b45a`, glass highlight `#fff4d6`, brass `#b8862f`.
 - Personal light: the glass bead, warm white `#fff4d6`, radius 3.
-- Stats: HP 480 (+70), mana 320 (+35), armor 1 (+0.3), damage 42 (+2.5), attack interval 1.5, range 5.5, move 5.3.
+- Stats: HP 480 (+70), mana 320 (+35), armor 1 (+0.3), damage 40 (+2.5), attack interval 1.5, range 5.5, move 5.3.
 - Trait **Warm Breath**: allies he heals or shields gain 10% move speed for 1.5 s.
 
 | Key | Name | Targeting | Effect | Damage / heal | Range | Cooldown | Mana |
@@ -176,7 +176,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: tall and narrow, a **bell-shaped layered robe** that hides the feet (glides when running). A crystal **tuning-fork staff**. Three small crystal shards **orbit the head** like a halo.
 - Colors: midnight blue `#1f2a4a`, ice white `#e6f4ff`, crystal cyan `#6fe6ff`, violet `#b07aff`.
 - Personal light: the orbiting shards, three tiny cyan lights `#6fe6ff`, radius 1.5 each.
-- Stats: HP 470 (+68), mana 320 (+34), armor 1 (+0.3), damage 44 (+2.8), attack interval 1.5, range 6, move 5.3.
+- Stats: HP 470 (+68), mana 320 (+34), armor 1 (+0.3), damage 42 (+2.8), attack interval 1.5, range 6, move 5.3.
 - Trait **Resonance**: every 4th ability cast refunds 30 mana.
 
 | Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
@@ -190,7 +190,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: small and quick, a chimney sweep. A flat cap with smoked goggles, a red kerchief over the mouth, a soot sack on the back, and a **flue brush** with a live coal in the bristles. Reads as a low shape with a red dot at the brush end.
 - Colors: soot `#2a2630`, ash `#433d4a`, kerchief red `#c8402a`, coal `#ff6a3a`.
 - Personal light: the coal in the brush, `#ff6a3a`, radius 2, flickers.
-- Stats: HP 520 (+80), mana 230 (+26), armor 3 (+0.4), damage 53 (+4.0), attack interval 1.35, range 1.6, move 5.7.
+- Stats: HP 540 (+80), mana 230 (+26), armor 3 (+0.4), damage 53 (+4.0), attack interval 1.35, range 1.6, move 5.7.
 - Trait **Clean Sweep**: every kill (creep or hero) halves what is left of Rooftop Hop's cooldown and gives 15 mana.
 - Combos: Sela's Flare and Pell's soot both raise the damage a target takes; Brannoc's Furnace Drop stun gives Chimney Fall a still target; Oriel's Molten Bead root sets up Flue Dash.
 
@@ -220,7 +220,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: a moss bell skirt and a leaf hood, a **spindle staff** with a glowing ball of silk, and three small silk cocoons floating like a halo. Glides like Wren, but rounder and lower.
 - Colors: moss `#4f8a48`, bark `#5a4433`, silk `#e8e6d8`, silk glow `#c8fff4`.
 - Personal light: the silk ball, `#c8fff4`, radius 2.5, slow pulse.
-- Stats: HP 500 (+70), mana 320 (+35), armor 1 (+0.3), damage 40 (+2.4), attack interval 1.5, range 5.5, move 5.4.
+- Stats: HP 480 (+70), mana 320 (+35), armor 1 (+0.3), damage 38 (+2.4), attack interval 1.5, range 5.5, move 5.4.
 - Trait **Silk Sense**: +2 vision and +0.5 mana regen.
 - Combos: Cocoon saves Mirrow or Pell after a dive; Snare Silk holds a target for Wren's Echo Note or Hesper's Kiln Ring; Shroud Weave covers Gorrum's Elder Rising fight.
 
@@ -235,7 +235,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: a squat beetle with thin legs, a dome shell, and a **seed mortar** grown from the moss on its back. Reads as a low dome with a tube pointing up.
 - Colors: shell `#2f5a55`, bark `#3a2a20`, seed `#d8a040`, muzzle glow `#7af2c0`.
 - Personal light: the mortar muzzle, `#7af2c0`, radius 2, slow pulse.
-- Stats: HP 540 (+78), mana 260 (+28), armor 2 (+0.4), damage 47 (+3.6), attack interval 1.6, range 7, move 5.1.
+- Stats: HP 540 (+78), mana 260 (+28), armor 2 (+0.4), damage 45 (+3.6), attack interval 1.6, range 7, move 5.1.
 - Trait **Long Stalk**: +1 attack range.
 - Combos: Gorrum's root and Oriel's Molten Bead hold targets under Thornfall; Hesper's pools and the Burr Field slow the same lane; Dig In out-ranges towers when allies hold the wave.
 
@@ -243,8 +243,98 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Q | Seed Lob | point, circle radius 1.8 | A seed arcs to the point and bursts | 70 / 110 / 150 | 11 | 8 / 7 / 6 | 75 |
 | W | Burr Field | point, circle radius 2.5 | Burrs for 5 s: enemies inside take damage every 0.5 s and are slowed 30% | 10 / 15 / 20 per 0.5 s | 9 | 15 / 14 / 13 | 80 |
-| E | Dig In | no target, self | Roots itself for 5 s: +2 / 2.5 / 3 attack range and +15% damage | none | self | 16 / 14 / 12 | 50 |
+| E | Dig In | no target, self | Braces for 5 s: 75% slower, +2 / 2.5 / 3 attack range and +15% damage (R6: was a root; bots stood still in it) | none | self | 16 / 14 / 12 | 50 |
 | R | Thornfall | point, circle radius 4, telegraph 1.0 s | The ground is marked for 1 s, then five volleys land 0.3 s apart | 45 / 70 / 95 per volley | 16 | 80 / 70 / 60 | 130 / 155 / 180 |
+
+### 4.12 Corran Bellhammer, the Anvil Bell (Emberhold, bruiser, melee)
+- Silhouette: a broad bell-founder in a leather apron, a bronze bell for a helm, an anvil slung on his back and a long bell hammer. Reads as a round bell on wide shoulders with a long hammer.
+- Colors: coat `#4a3a34`, bronze `#b8862f`, iron `#8a8f96`, ember `#ffb84a`.
+- Personal light: the ember in the hammer head, `#ffb84a`, radius 2.5, flicker.
+- Stats: HP 640 (+90), mana 210 (+24), armor 3 (+0.5), damage 57 (+3.7), attack interval 1.6, range 1.6, move 5.4.
+- Trait **Ringing Iron**: each attack dents the target's armor by 2 for 3 s.
+- Combos: Bell Rush into Great Peal stuns twice in a row; Hesper's Kiln Ring and Hollin's Grove Hold keep a crowd inside the Peal.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Toll Strike | direction, cone 70 deg | A wide swing that hurts and slows 30% for 1.5 s | 75 / 120 / 165 | 3.5 | 9 / 8 / 7 | 70 |
+| W | Anvil Ward | no target, self | A shield for 3 s. When it breaks it rings out: enemies within 2.2 are hurt and slowed 30% | shield 110 / 170 / 230; ring 60 / 95 / 130 | self | 16 / 14 / 12 | 80 |
+| E | Bell Rush | direction, dash 5 | Dashes, then a ring round him (radius 1.8) hurts and stuns 0.6 s | 50 / 80 / 110 | 5 | 14 / 13 / 12 | 75 |
+| R | Great Peal | no target, circle radius 4 | One blow on the ground: every enemy within 4 is hurt, stunned 1 s, then slowed 30% for 2 s | 150 / 230 / 310 | self | 85 / 75 / 65 | 120 / 140 / 160 |
+
+### 4.13 Ysolde Ashreader, the Ember Scribe (Emberhold, mage, ranged)
+- Silhouette: a tall, thin scribe in a long wine-red robe, a pointed charcoal hood, a burnt book on a chain at her hip and a tall quill staff with an ember at the nib. Reads as a pointed hood on a straight robe with a tall feather.
+- Colors: robe `#5a2030`, scarf `#e8d8b0`, ember `#ff7a3a`, hood `#2a2030`.
+- Personal light: the ember nib, `#ff7a3a`, radius 2.5, flicker.
+- Stats: HP 510 (+68), mana 320 (+34), armor 1 (+0.3), damage 47 (+2.7), attack interval 1.5, range 6, move 5.3.
+- Trait **Kindled Ink**: +10% spell damage.
+- Combos: Ember Mark before Burning Page; Hush Seal on a caster who channels (Fenna's Shroud Weave of the other side, Wren's Grand Chord).
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Cinder Script | direction skillshot, width 0.8 | A line of burning script: the first enemy hit burns for 3 s | 85 / 135 / 185; burn 12 / 18 / 24 a second | 10 | 8 / 7 / 6 | 75 |
+| W | Hush Seal | point, circle radius 2, telegraph 0.5 s | The ground glows, then hurts and silences | 75 / 120 / 165; silence 1.2 / 1.5 / 1.8 s | 8 | 14 / 13 / 12 | 95 |
+| E | Ember Mark | unit, enemy hero | The hero takes 15 / 20 / 25% more damage for 4 s | 40 / 60 / 80 | 8 | 15 / 13 / 11 | 60 |
+| R | Burning Page | point, circle radius 3.5, telegraph 0.8 s | The page is marked, then burns three times 0.6 s apart | 85 / 130 / 175 per burn | 10 | 85 / 75 / 65 | 160 / 190 / 220 |
+
+### 4.14 Dace Kettleback, the Boiler Gunner (Emberhold, ranged siege)
+- Silhouette: a lean gunner bent under a riveted copper boiler with a chimney, a round leather cap with goggles, and a stubby iron cannon at the hip. Reads as a tall round tank with a pipe behind the head and a thick barrel forward.
+- Colors: oilskin `#6a6870`, rust scarf `#9c4a2f`, copper `#b8762f`, steam glow `#ffd080`.
+- Personal light: the cannon muzzle, `#ffd080`, radius 2, flicker.
+- Stats: HP 540 (+78), mana 250 (+28), armor 2 (+0.4), damage 48 (+3.6), attack interval 1.6, range 7, move 5.1.
+- Trait **Scald Shot**: every attack splashes 15 damage round its target (radius 1.2).
+- Combos: Steam Vent over a tower fight blinds the defenders' attacks; Long Kettle on a root (Hollin, Fenna, Oriel).
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Boiler Shell | point, circle radius 1.8 | A shell arcs to the point, bursts and pushes enemies 1.5 tiles out | 75 / 115 / 155 | 10 | 9 / 8 / 7 | 75 |
+| W | Steam Vent | point, circle radius 2.5 | A cloud for 4 s: a scald every 0.5 s, and 40% of attacks from inside miss | 9 / 13 / 17 per 0.5 s | 8 | 15 / 14 / 13 | 80 |
+| E | Pressure Jump | direction, dash 5 | A blast of steam carries him; where he lands, enemies within 2 are slowed 35% for 1.5 s | none | 5 | 16 / 14 / 12 | 60 |
+| R | Long Kettle | point, circle radius 2.5, telegraph 1.2 s | A far spot is marked; 1.2 s later one heavy shell lands and slows 40% for 2 s | 230 / 340 / 450 | 18 | 80 / 70 / 60 | 130 / 155 / 180 |
+
+### 4.15 Hollin Barkward, the Moss Shell (Veilwood, tank, melee)
+- Silhouette: a broad, low beast on all fours that carries a hollow birch log on its back like a shell, with a holly hedge growing from the top. Reads as a long flat log with a bushy crown (Gorrum is a tall moss mound with antlers).
+- Colors: fur `#4a3a2a`, holly `#4f7a3a`, birch `#8a9080`, berry glow `#ff5a40`.
+- Personal light: the berries in the hedge, `#ff5a40`, radius 2.5, slow pulse.
+- Stats: HP 690 (+96), mana 220 (+25), armor 4 (+0.6), damage 48 (+2.9), attack interval 1.6, range 1.6, move 5.1.
+- Trait **Thick Bark**: each hit on him hurts the attacker for 16.
+- Combos: Root Line holds a target for Quill's Heartwood Arrow or Dace's Long Kettle; Bark Skin on the carry Pell or Mirrow dives on.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Root Line | direction, line width 1.4 | Roots race along the aim; enemies on the line are hurt and rooted | 60 / 100 / 140; root 1.0 / 1.25 / 1.5 s | 7 | 12 / 11 / 10 | 85 |
+| W | Bark Skin | unit, ally hero (or self) | A shield and +3 armor for 4 s | shield 90 / 145 / 200 | 6 | 14 / 12 / 10 | 80 |
+| E | Shell Spin | no target, circle radius 2.4 | A spin round him that hurts and slows 30% for 2 s | 60 / 100 / 140 | self | 8 / 7 / 6 | 55 |
+| R | Grove Hold | point, circle radius 3.5, telegraph 0.6 s | The ground is marked, then every enemy inside is hurt and rooted | 110 / 170 / 230; root 1.6 / 1.9 / 2.2 s | 7 | 85 / 75 / 65 | 130 / 155 / 180 |
+
+### 4.16 Quill Thornshot, the Bramble Archer (Veilwood, ranged carry)
+- Silhouette: a wiry archer in a moss-brown coat, a short crow-feather capelet and hood with a red plume, a quiver of long shafts over the shoulder, and a long yew rod with a green bead at the tip. Reads as a sharp feathered capelet with shafts sticking up and a long thin rod forward (Sela wears a tall hat and holds a short crossbow).
+- Colors: coat `#3a4a2a`, leather `#8a5a3a`, tip glow `#8af06a`, plume `#b8302a`.
+- Personal light: the green bead at the rod tip, `#8af06a`, radius 2, light pulse.
+- Stats: HP 500 (+74), mana 230 (+27), armor 2 (+0.4), damage 51 (+4.1), attack interval 1.4, range 6.5, move 5.6.
+- Trait **Barbed Tips**: each attack makes the target bleed 8 a second for 3 s.
+- Combos: Heartwood Arrow on a target held by Root Line or Grove Hold; Vault out of a dive, then Hunter's Focus.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Thorn Volley | direction, cone 40 deg | A fan of thorns | 70 / 115 / 160 | 7 | 9 / 8 / 7 | 70 |
+| W | Hunter's Focus | no target, self | +30 / 45 / 60 attack speed for 4 s | none | self | 16 / 14 / 12 | 50 |
+| E | Vault | direction, dash 4 | A quick leap-step along the aim | none | 4 | 13 / 11 / 9 | 45 |
+| R | Heartwood Arrow | direction skillshot, width 1.2 | One arrow down a long line: the first enemy hero it meets is hurt and stunned | 200 / 300 / 400; stun 1.0 / 1.25 / 1.5 s | 20 | 80 / 70 / 60 | 120 / 140 / 160 |
+
+### 4.17 Lisle Mistcaller, the Fog Warden (Veilwood, zone controller, ranged)
+- Silhouette: a tall, still marsh keeper in a long slate-blue cloak with a reed collar, a very wide flat reed hat with a veil of cords, and a hooked pole with a jar of glowing water. Reads as a wide flat hat on a narrow column with a hook (Wren has a tall bell and a fork, Fenna a wide low skirt).
+- Colors: cloak `#2a3a5a`, mist `#c8d8e0`, slate `#6a8aa0`, water glow `#9ad8ff`.
+- Personal light: the water jar, `#9ad8ff`, radius 2.5, slow pulse.
+- Stats: HP 530 (+72), mana 310 (+34), armor 2 (+0.3), damage 44 (+2.5), attack interval 1.5, range 5.5, move 5.3.
+- Trait **Damp Cloak**: +6% move speed.
+- Combos: Undertow drags a crowd into Mist Bank or Drowned Hollow; Drift frees an ally from a root or a slow.
+
+| Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Q | Mist Bank | point, circle radius 2.5 | A bank of mist for 4 s: enemies inside are slowed 30%, 30% of their attacks miss, and they are chilled every 0.5 s | 14 / 20 / 26 per 0.5 s | 8 | 12 / 11 / 10 | 80 |
+| W | Undertow | point, circle radius 2, telegraph 0.6 s | The ground swirls, then hurts and drags enemies 2 tiles toward Lisle | 90 / 135 / 180 | 8 | 13 / 12 / 11 | 90 |
+| E | Drift | unit, ally hero (or self) | Removes basic debuffs, then +25% move speed for 3 s | none | 7 | 16 / 14 / 12 | 60 |
+| R | Drowned Hollow | point, circle radius 4 | A hollow of deep fog for 4 / 5 / 6 s: enemies inside are silenced, slowed 25% and chilled every 0.5 s | 14 / 20 / 26 per 0.5 s | 9 | 85 / 75 / 65 | 150 / 175 / 200 |
 
 ### 4.7 Roster check
 | Hero | Faction | Role | Range | Hard control | Mobility |
@@ -258,7 +348,13 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 | Pell | Emberhold | mobile assassin | melee | root (R) | dash (Q), blink (E), leap (R) |
 | Hesper | Emberhold | zone controller | 5.5 | root (W), silence (E) | none |
 | Fenna | Veilwood | support saver | 5.5 | root (W) | none |
-| Ossery | Veilwood | ranged siege | 7 (8 with Long Stalk) | none | none (roots itself) |
+| Ossery | Veilwood | ranged siege | 7 (8 with Long Stalk) | none | none (braces itself, R6) |
+| Corran | Emberhold | bruiser | melee | stun (E, R) | dash (E) |
+| Ysolde | Emberhold | mage | 6 | silence (W) | none |
+| Dace | Emberhold | ranged siege | 7 | knockback (Q) | dash (E) |
+| Hollin | Veilwood | tank | melee | root (Q, R) | none |
+| Quill | Veilwood | ranged carry | 6.5 | stun (R) | dash (E) |
+| Lisle | Veilwood | zone controller | 5.5 | pull (W), silence (R) | none |
 
 Bot team picks for 5v5 (default): each side fields its three own heroes plus two from the other faction's three, never the same hero twice on one team. The player's hero is removed from the player's team pool first.
 

@@ -53,7 +53,7 @@ export const HEROES = {
   oriel: hero('oriel', {
     name: 'Oriel', title: 'the Glasswright', faction: 'emberhold', role: 'support', difficulty: 'normal',
     pitch: 'Beams that heal friends, glass that shields them, a dome that stops shots.',
-    stats: { hp: 480, mana: 320, armor: 1, dmg: 42, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    stats: { hp: 480, mana: 320, armor: 1, dmg: 40, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
     growth: { hpMax: 70, manaMax: 35, armor: 0.3, damage: 2.5 },
     traitStatus: 'warm-breath',
     light: { color: '#fff4d6', radius: 3, flicker: false, pulse: 0 },
@@ -80,7 +80,7 @@ export const HEROES = {
   wren: hero('wren', {
     name: 'Wren', title: 'Choir of Shards', faction: 'veilwood', role: 'mage', difficulty: 'normal',
     pitch: 'Mark foes with a shard, then ring the note that stuns them.',
-    stats: { hp: 470, mana: 320, armor: 1, dmg: 44, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    stats: { hp: 470, mana: 320, armor: 1, dmg: 42, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
     growth: { hpMax: 68, manaMax: 34, armor: 0.3, damage: 2.8 },
     traitStatus: 'resonance',
     light: { color: '#6fe6ff', radius: 1.5, flicker: false, pulse: 0, count: 3 },
@@ -91,7 +91,7 @@ export const HEROES = {
   pell: hero('pell', {
     name: 'Pell Sootstep', title: 'the Flue Runner', faction: 'emberhold', role: 'assassin', difficulty: 'hard',
     pitch: 'A chimney sweep who runs the rooftops. Dash in, soot them, drop from above.',
-    stats: { hp: 520, mana: 230, armor: 3, dmg: 53, interval: 1.35, range: 1.6, move: 5.7, hpRegen: 1.8, manaRegen: 1.2 },
+    stats: { hp: 540, mana: 230, armor: 3, dmg: 53, interval: 1.35, range: 1.6, move: 5.7, hpRegen: 1.8, manaRegen: 1.2 },
     growth: { hpMax: 80, manaMax: 26, armor: 0.4, damage: 4.0 },
     traitStatus: 'clean-sweep',
     light: { color: '#ff6a3a', radius: 2, flicker: true, pulse: 0 },
@@ -109,7 +109,7 @@ export const HEROES = {
   fenna: hero('fenna', {
     name: 'Fenna', title: 'the Silk Mender', faction: 'veilwood', role: 'support', difficulty: 'normal',
     pitch: 'Stitch wounds shut, snare the hunter, wrap a friend in silk before the blow lands.',
-    stats: { hp: 500, mana: 320, armor: 1, dmg: 40, interval: 1.5, range: 5.5, move: 5.4, hpRegen: 1.5, manaRegen: 2.0 },
+    stats: { hp: 480, mana: 320, armor: 1, dmg: 38, interval: 1.5, range: 5.5, move: 5.4, hpRegen: 1.5, manaRegen: 2.0 },
     growth: { hpMax: 70, manaMax: 35, armor: 0.3, damage: 2.4 },
     traitStatus: 'silk-sense',
     light: { color: '#c8fff4', radius: 2.5, flicker: false, pulse: 0.2 },
@@ -118,7 +118,7 @@ export const HEROES = {
   ossery: hero('ossery', {
     name: 'Ossery', title: 'the Seed Mortar', faction: 'veilwood', role: 'siege', difficulty: 'normal',
     pitch: 'A shelled walker with a mortar on its back. Dig in and shell them from far away.',
-    stats: { hp: 540, mana: 260, armor: 2, dmg: 47, interval: 1.6, range: 7, move: 5.1, hpRegen: 2.0, manaRegen: 1.2 },
+    stats: { hp: 540, mana: 260, armor: 2, dmg: 45, interval: 1.6, range: 7, move: 5.1, hpRegen: 2.0, manaRegen: 1.2 },
     growth: { hpMax: 78, manaMax: 28, armor: 0.4, damage: 3.6 },
     traitStatus: 'long-stalk',
     light: { color: '#7af2c0', radius: 2, flicker: false, pulse: 0.3 },
@@ -129,7 +129,7 @@ export const HEROES = {
   corran: hero('corran', {
     name: 'Corran Bellhammer', title: 'the Anvil Bell', faction: 'emberhold', role: 'bruiser', difficulty: 'easy',
     pitch: 'A bell-founder with a hammer. Ring them, dent their armour, take the hits on the anvil.',
-    stats: { hp: 620, mana: 210, armor: 3, dmg: 57, interval: 1.6, range: 1.6, move: 5.4, hpRegen: 2.5, manaRegen: 1.0 },
+    stats: { hp: 640, mana: 210, armor: 3, dmg: 57, interval: 1.6, range: 1.6, move: 5.4, hpRegen: 2.5, manaRegen: 1.0 },
     growth: { hpMax: 90, manaMax: 24, armor: 0.5, damage: 3.7 },
     traitStatus: 'ringing-iron',
     light: { color: '#ffb84a', radius: 2.5, flicker: true, pulse: 0 },
@@ -138,7 +138,7 @@ export const HEROES = {
   ysolde: hero('ysolde', {
     name: 'Ysolde Ashreader', title: 'the Ember Scribe', faction: 'emberhold', role: 'mage', difficulty: 'normal',
     pitch: 'She writes in fire. Mark a foe, hush the crowd, burn the page under them.',
-    stats: { hp: 470, mana: 320, armor: 1, dmg: 44, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    stats: { hp: 510, mana: 320, armor: 1, dmg: 47, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
     growth: { hpMax: 68, manaMax: 34, armor: 0.3, damage: 2.7 },
     traitStatus: 'kindled-ink',
     light: { color: '#ff7a3a', radius: 2.5, flicker: true, pulse: 0 },
@@ -156,11 +156,11 @@ export const HEROES = {
   hollin: hero('hollin', {
     name: 'Hollin Barkward', title: 'the Moss Shell', faction: 'veilwood', role: 'tank', difficulty: 'easy',
     pitch: 'An old shelled warden of the grove. Snare the line, bark a friend, hold the clearing shut.',
-    stats: { hp: 660, mana: 220, armor: 4, dmg: 46, interval: 1.6, range: 1.6, move: 5.1, hpRegen: 3, manaRegen: 1.0 },
+    stats: { hp: 690, mana: 220, armor: 4, dmg: 48, interval: 1.6, range: 1.6, move: 5.1, hpRegen: 3, manaRegen: 1.0 },
     growth: { hpMax: 96, manaMax: 25, armor: 0.6, damage: 2.9 },
     traitStatus: 'thick-bark',
     light: { color: '#ff5a40', radius: 2.5, flicker: false, pulse: 0.2 },
-    colors: ['#4a3a2a', '#4f7a3a', '#8a8f96', '#8af2a0'], rig: 'heroes-3#hollin',
+    colors: ['#4a3a2a', '#4f7a3a', '#8a9080', '#ff5a40'], rig: 'heroes-3#hollin',
   }),
   quill: hero('quill', {
     name: 'Quill Thornshot', title: 'the Bramble Archer', faction: 'veilwood', role: 'carry', difficulty: 'normal',
@@ -169,12 +169,12 @@ export const HEROES = {
     growth: { hpMax: 74, manaMax: 27, armor: 0.4, damage: 4.1 },
     traitStatus: 'barbed-tips',
     light: { color: '#8af06a', radius: 2, flicker: false, pulse: 0.15 },
-    colors: ['#3a4a2a', '#8a5a3a', '#c8ff7a', '#e8e0d0'], rig: 'heroes-3#quill',
+    colors: ['#3a4a2a', '#8a5a3a', '#8af06a', '#b8302a'], rig: 'heroes-3#quill',
   }),
   lisle: hero('lisle', {
     name: 'Lisle Mistcaller', title: 'the Fog Warden', faction: 'veilwood', role: 'controller', difficulty: 'normal',
     pitch: 'She calls the river mist. Blind the road, drag them in, drown the spells in a hollow.',
-    stats: { hp: 490, mana: 310, armor: 1, dmg: 42, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    stats: { hp: 530, mana: 310, armor: 2, dmg: 44, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
     growth: { hpMax: 72, manaMax: 34, armor: 0.3, damage: 2.5 },
     traitStatus: 'damp-cloak',
     light: { color: '#9ad8ff', radius: 2.5, flicker: false, pulse: 0.3 },

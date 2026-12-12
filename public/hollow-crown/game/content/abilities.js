@@ -118,8 +118,8 @@ export const STATUSES = [
   // Dace: scald shot (every attack splashes 15 round its target); scalded in the steam: 40% of attacks miss.
   { id: 'scald-shot', ...perm, onAttack: [{ op: 'area', at: 'target', radius: 1.2, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 15 }] }] },
   { id: 'dace.scalded', ...debuff, stack: 'refresh', duration: 0.6, mods: [{ stat: 'miss', flat: 40 }] },
-  // Hollin: thick bark (reflects 12 of each hit); bark skin on an ally: +3 armour under the shield.
-  { id: 'thick-bark', ...perm, mods: [{ stat: 'reflect', flat: 12 }] },
+  // Hollin: thick bark (reflects 16 of each hit; R6 tune: was 12); bark skin on an ally: +3 armour under the shield.
+  { id: 'thick-bark', ...perm, mods: [{ stat: 'reflect', flat: 16 }] },
   { id: 'hollin.bark', ...buff, stack: 'refresh', duration: 4, shield: true, mods: [{ stat: 'armor', flat: 3 }] },
   // Quill: barbed tips (each attack bleeds 8 a second for 3 s); hunter's focus: faster attacks.
   { id: 'barbed-tips', ...perm, onAttack: [{ op: 'status', id: 'quill.barbed', duration: 3, value: 8 }] },
@@ -445,12 +445,12 @@ const HERO_ABILITIES = [
   // Mist Bank: a bank of river mist for 4 s: slowed, 30% of attacks miss, a chill every 0.5 s.
   A({ id: 'lisle.q', slot: 'Q', target: 'point', range: 8, cooldown: [12, 11, 10], cost: { mana: 80 }, anim: 'castQ', castPoint: 0.35, castEvent: 'release', radius: 2.5,
     effects: [{ op: 'spawnZone', radius: 2.5, duration: 4, every: 0.5, mask: 'enemy', effects: [
-      dmg([10, 15, 20]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }, { op: 'status', id: 'lisle.fogged', duration: 0.6 },
+      dmg([14, 20, 26]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }, { op: 'status', id: 'lisle.fogged', duration: 0.6 },
     ] }] }),
   // Undertow: the ground swirls 0.6 s, then hurts and drags 2 tiles toward Lisle.
   A({ id: 'lisle.w', slot: 'W', target: 'point', range: 8, cooldown: [13, 12, 11], cost: { mana: 90 }, anim: 'castW', castPoint: 0.3, castEvent: 'release', telegraph: 0.6, radius: 2,
     effects: [{ op: 'delay', seconds: 0.6, effects: [{ op: 'area', radius: 2, mask: 'enemy', effects: [
-      dmg([70, 110, 150]), { op: 'pull', distance: 2, seconds: 0.3 },
+      dmg([90, 135, 180]), { op: 'pull', distance: 2, seconds: 0.3 },
     ] }] }] }),
   // Drift: an allied hero is cleansed and runs 25% faster for 3 s.
   A({ id: 'lisle.e', slot: 'E', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: [16, 14, 12], cost: { mana: 60 }, anim: 'castE', castPoint: 0.25, castEvent: 'release',
