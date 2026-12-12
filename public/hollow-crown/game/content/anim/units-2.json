@@ -3973,7 +3973,7 @@
        "t": 0.725,
        "frame": null,
        "plannedFrame": 9,
-       "ref": "anticipation 2: windup end: geode cocked back",
+       "ref": "anticipation 2: windup end: geode cocked back R6 P6F: reared back further (motion critic swing under 35 deg).",
        "ease": "inOut",
        "root": {
         "z": -0.04,
@@ -3982,7 +3982,7 @@
        },
        "pose": {
         "head": [
-         -8.0,
+         -12.0,
          0.0,
          0.0
         ],
@@ -3992,17 +3992,17 @@
          0.0
         ],
         "geode": [
-         -14.0,
+         -22.0,
          0.0,
          0.0
         ],
         "upperArmL": [
-         -14.0,
+         -20.0,
          0.0,
          0.0
         ],
         "upperArmR": [
-         -14.0,
+         -20.0,
          0.0,
          0.0
         ],
@@ -4031,27 +4031,27 @@
        },
        "pose": {
         "head": [
-         4.6,
+         0.6,
          0.0,
          0.0
         ],
         "jaw": [
-         6.0,
+         8.0,
          0.0,
          0.0
         ],
         "geode": [
-         8.4,
+         6.0,
          0.0,
          0.0
         ],
         "upperArmL": [
-         7.6,
+         1.0,
          0.0,
          0.0
         ],
         "upperArmR": [
-         7.6,
+         1.0,
          0.0,
          0.0
         ],
@@ -10205,26 +10205,26 @@
        "t": 0.375,
        "frame": null,
        "plannedFrame": 4,
-       "ref": "anticipation 2: windup end: reared back, mouth open",
+       "ref": "anticipation 2: windup end: reared back, mouth open R6 P6F: reared back further (motion critic swing under 35 deg).",
        "ease": "inOut",
        "pose": {
         "spine": [
-         -8.0,
+         -10.0,
          0.0,
          0.0
         ],
         "chest": [
-         -14.0,
+         -22.0,
          0.0,
          0.0
         ],
         "neck": [
-         -12.0,
+         -18.0,
          0.0,
          0.0
         ],
         "head": [
-         -10.0,
+         -14.0,
          0.0,
          0.0
         ],
@@ -10243,27 +10243,27 @@
        "ease": "in",
        "pose": {
         "spine": [
-         1.8,
+         1.2,
          0.0,
          0.0
         ],
         "chest": [
-         2.8,
+         0.4,
          0.0,
          0.0
         ],
         "neck": [
-         4.8,
+         3.0,
          0.0,
          0.0
         ],
         "head": [
-         6.2,
+         1.4,
          0.0,
          0.0
         ],
         "jaw": [
-         33.5,
+         30.5,
          0.0,
          0.0
         ]
