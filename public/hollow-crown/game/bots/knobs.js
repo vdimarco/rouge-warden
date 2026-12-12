@@ -28,6 +28,7 @@
 // power ratio under which a bot backs off; fightLH: chance a bot in a fight takes a ready last hit first;
 // gankHp, gankDepth, gankReach: a gank goes for a seen enemy hero under gankHp of its health, at most
 // gankDepth of the way down its lane, with allies within gankReach tiles.
+import { PRACTICE_KNOBS } from './practice-tier.js'; // R5 P5F: the guided practice match's bots
 const TPS = 30;
 const tier = (o) => Object.freeze({ ...o, react: o.reactMs * TPS / 1000 });
 export const KNOBS = Object.freeze({
@@ -52,6 +53,7 @@ export const KNOBS = Object.freeze({
     focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 36, clear: 0.9, denyNear: 10, pings: 1,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.55, gankReach: 30, fightLH: 1,
   }),
+  practice: tier(PRACTICE_KNOBS), // R5 P5F (practice tier only; not in DIFFICULTIES)
 });
 
 export const DIFFICULTIES = Object.freeze(['easy', 'normal', 'hard']);
