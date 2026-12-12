@@ -339,7 +339,7 @@ void main() {
           // P5C (R5): the inner edge is a world-anchored dither over POOL_SOFT of falloff, so the light's ramp
           // fades into the ground's and a pool reads as light, not a flat stain with a hard rim.
           float hp = fract(sin(dot(vec2(A), vec2(39.3468, 11.135))) * 43758.5453);
-          if (pm.g >= POOL_INNER + (hp - 0.5) * POOL_SOFT && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) { ramp = lr; lit = true; }
+          if (pm.g >= POOL_INNER + hp * POOL_SOFT * 0.5 && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) { ramp = lr; lit = true; }
           // R3 P3E (M-LAMPS falloff): the outer ring of a floor pool, where the lamp gave at least
           // POOL_EDGE_SHARE of the lit value (light pass alpha), is matched in the light's ramp too. In the
           // ground's own ramp it was one lighter step of grass: a lime-green halo round every amber pool.

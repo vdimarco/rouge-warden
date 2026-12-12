@@ -363,3 +363,9 @@ How it is built:
 - `game/ui/team-cue.js`: `createTeamCue().decals(vw, team, self, out)` adds ring decals.
 
 Check: `node qa/hollow-crown/practice.test.mjs 10`, `node qa/hollow-crown/meta.test.mjs`; with the site served, `meta.e2e.mjs`.
+
+## R5 integration
+
+- Lamp pool dither (P5C) kept, but the hash only raises the pool threshold (`POOL_INNER + hp * POOL_SOFT * 0.5`), never lowers it. Below `POOL_INNER` the pool value is not stable under a whole-texel camera shift, and the lowered threshold flipped 680 pixels in `shimmer.e2e`. Source: the same screen-door (hashed alpha) edge P5C names; no new technique.
+- Dusk key 3.8 (was 3.3), Crownfall's dusk factor 0.581 (was 0.669), so Crownfall's dusk is unchanged. The live-match night check in `fighters.e2e` measures dusk 5 luma over the lifted night.
+- Icons and heads for Pell, Hesper, Fenna and Ossery reuse the existing 8x8 icon shapes and the head shape kit in `ui/art.js`, in each hero's faction colours. No outside source.

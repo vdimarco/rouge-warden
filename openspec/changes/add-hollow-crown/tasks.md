@@ -195,3 +195,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Title Practice reaches the guide in the real page: P5D wired `params.practice` in main.js; `meta.e2e` entry clicks Practice and sees practiceStep:move at 1280x720 and 390x844
 - [ ] main.js: draw the team cue in a match (P5D owns main.js; requested). `meta.e2e` cue fails until then; with the two lines in a scratch copy it passes (2 ally rings, 1 enemy ring with 4 notches by 0:28, none with the setting off)
 - [x] Spec validation: OpenSpec CLI 2.4.0 installed in a scratch folder; `openspec validate add-hollow-crown` is valid (warnings on long requirements)
+
+## R5 integration
+
+- [x] main.js calls `view.recallEvent` for every unit (P5E recall clip) and draws the colorblind team cue (P5F); `meta.e2e` 14/14
+- [x] Ten-hero labels: ability names, roles and status labels in `ui/text.js`; display heights in `scale.js`; contracts, teams and hud-feedback checks follow the roster and the new toast
+- [x] heroes-3 regenerated from the shaped heroes-1/2 clips; a `next` link to a dropped clip is removed (`anim.test` 40/40)
+- [x] Icons, heads and portraits for the four new heroes (`hud.e2e` 32/32 again)
+- [x] Dusk key 3.8 (`fighters.e2e` 19/19); lamp pool dither only raises the threshold (`shimmer.e2e` 5/5)
+- [x] `hitfeel.e2e` ultimate check retries a missed R (8/8)
+- [ ] Open for R6: tier series and idle-hero checks, last-hit targets, kill gap on Normal, creep-only side bias, motion critic score, perf margin
