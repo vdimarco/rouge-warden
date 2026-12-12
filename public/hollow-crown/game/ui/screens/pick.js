@@ -62,7 +62,11 @@ export const screen = {
     // narrow for a name show the head only; the info panel names the hero.
     let nameW = 0;
     for (const h of order) nameW = Math.max(nameW, ui.fonts.word.measure(up(HEROES[h].name.split(' ')[0])).w);
-    const cols = portrait && !compact && Math.floor((S.w - 4 - 4 * 2) / 5) - 2 < nameW ? 4 : 5;
+    // NAME_PAD: the card frame and one clear px each side, so a name never sits on the frame (R5 P5C fix:
+    // BRANNOC ran over its frame at 390x844 with 4 columns). A portrait phone takes the most columns whose
+    // cards fit the longest name: 5, 4, else 3.
+    const NAME_PAD = 8;
+    const cols = portrait && !compact ? ([5, 4].find((n) => Math.min(64, Math.floor((S.w - 4 - (n - 1) * 2) / n)) - NAME_PAD >= nameW) || 3) : 5;
     const rows = Math.ceil(order.length / cols);
     // big heads only where the info panel keeps room for the four abilities
     const big = !portrait && S.h >= 200;
@@ -70,9 +74,9 @@ export const screen = {
     const beside = !portrait && (compact || top + rows * ((big ? 32 : 16) + 21) + 2 + ctlH > S.y + S.h - 4);
     const areaW = beside ? S.w - ctlW - 8 : S.w, areaX = S.x;
     let gap = 3, cw = Math.min(64, Math.floor((areaW - 8 - (cols - 1) * gap) / cols));
-    if (cw - 6 < nameW) { gap = 2; cw = Math.min(64, Math.floor((areaW - 4 - (cols - 1) * gap) / cols)); }
-    const names = cw - 2 >= nameW;
-    const nameRoom = cw - 6 >= nameW ? cw - 6 : cw - 2;
+    if (cw - NAME_PAD < nameW) { gap = 2; cw = Math.min(64, Math.floor((areaW - 4 - (cols - 1) * gap) / cols)); }
+    const names = cw - NAME_PAD >= nameW;
+    const nameRoom = cw - NAME_PAD;
     const ch = (big ? 32 : 16) + (names ? (compact ? 15 : 18) : 8);
     const gx = areaX + Math.floor((areaW - (cols * cw + (cols - 1) * gap)) / 2);
     order.forEach((h, i) => {
@@ -153,11 +157,15 @@ export const screen = {
       // is room, name and numbers in 20 px rows, else one row of icons with the slot keys.
       const lines = wrap(ui, H.pitch || '', iw - 12), bottom = iy + ih - 3;
       const tw = iw - 34;
-      const rowFull = 28, rowNum = 19;
+      const rowFull = 28, rowNum = 19, rowLine = 10;
       const mode = y + lines.length * 9 + 2 + 4 * rowFull <= bottom && tw >= 90 ? 'full'
         : y + lines.length * 9 + 2 + 4 * rowNum <= bottom && tw >= 90 ? 'numbers'
           : y + lines.length * 9 + 2 + 2 * rowNum <= bottom && gridFits(ui, H, Math.floor((iw - 12) / 2) - 24) ? 'grid'
-            : y + lines.length * 9 + 2 + 18 <= bottom ? 'icons' : 'none';
+            // R5 P5C fix: one text line of numbers per ability (a phone on its side, a narrow portrait
+            // panel), under a row of icons where there is room. Before, these fell back to icons only.
+            : y + lines.length * 9 + 2 + 20 + 4 * rowLine <= bottom ? 'iconLines'
+              : y + lines.length * 9 + 2 + 4 * rowLine <= bottom ? 'lines'
+                : y + lines.length * 9 + 2 + 18 <= bottom ? 'icons' : 'none';
       for (const l of lines) {
         if (y + 7 > bottom) { FIT.cuts++; break; }
         text(ui, l, ix + 6, y, { color: 'dim', id: 'pick:info:pitch:' + y }); y += 9;
@@ -192,13 +200,24 @@ export const screen = {
           text(ui, fit(ui, key + ' ' + abilityName(aid), gw), ax + 22, ay + 1, { id: 'pick:ab:name:' + key });
           text(ui, statsFit(ui, aid, gw), ax + 22, ay + 10, { color: 'gold', id: 'pick:ab:stats:' + key });
         });
-      } else if (mode === 'icons') {
-        ['Q', 'W', 'E', 'R'].forEach((key, i) => {
-          const ax = ix + 5 + i * 30;
-          ui.rect(ax, y, 18, 18, 'ink');
-          icon(ui, H.slots[key], ax + 1, y + 1, 16, 'pick:ab:' + key);
-          text(ui, key, ax + 21, y + 6, { id: 'pick:ab:key:' + key });
-        });
+      } else if (mode === 'icons' || mode === 'iconLines' || mode === 'lines') {
+        if (mode !== 'lines') {
+          ['Q', 'W', 'E', 'R'].forEach((key, i) => {
+            const ax = ix + 5 + i * 30;
+            ui.rect(ax, y, 18, 18, 'ink');
+            icon(ui, H.slots[key], ax + 1, y + 1, 16, 'pick:ab:' + key);
+            text(ui, key, ax + 21, y + 6, { id: 'pick:ab:key:' + key });
+          });
+          y += 20;
+        }
+        if (mode !== 'icons') {
+          const kw = ui.fonts.word.measure('Q ').w, lw = iw - 12 - kw;
+          for (const key of ['Q', 'W', 'E', 'R']) {
+            text(ui, key, ix + 6, y, { id: 'pick:ab:line:key:' + key });
+            text(ui, fit(ui, statsFit(ui, H.slots[key], lw), lw), ix + 6 + kw, y, { color: 'gold', id: 'pick:ab:stats:' + key });
+            y += rowLine;
+          }
+        }
       } else FIT.cuts++;
     }
     return act;
