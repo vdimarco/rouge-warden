@@ -120,14 +120,22 @@ async function main() {
     await check(`390x844: a ${MINUTES}-minute scripted run by touch ends with no duplicate item and at most 1500 gold unspent`, async () => {
       // income like a median Normal bot hero (economy.mjs: about 6,000 earned by 10:00 past the start gold)
       const income = 600 / 60; // gold a second on top of the rules' own
-      let buys = 0, sells = 0, visits = 0;
+      let buys = 0, sells = 0, visits = 0, ended = -1;
+      const sold = [];
+      // sell bag slot k by its Sell tile; records what left the bag (R6: the tile sold the item to its right)
+      const sellAt = async (was, k) => {
+        await P.tapId('shop:inv:' + (k + 1)); sells++;
+        const now = (await P.me()).items;
+        for (let j = 0; j < was.items.length; j++) if (was.items[j] && now[j] !== was.items[j]) sold.push(was.items[j]);
+      };
       const end = MINUTES * 60;
       for (let t = 0; t < end; t += 15) {
         await P.page.evaluate((k) => { window.__hc.give(k); }, income * 15);
         await P.page.evaluate((n) => { window.__hcApp.step(n); }, 15 * TPS - 1);
         await P.step(1);
         const s = await P.me();
-        if (!s.near || !(await P.page.evaluate(() => window.__hcApp.match && window.__hcApp.match.winner() < 0))) continue;
+        if (!(await P.page.evaluate(() => window.__hcApp.match && window.__hcApp.match.winner() < 0))) { ended = t; break; } // income stops with the match
+        if (!s.near) continue;
         visits++;
         // open the shop with the HUD button, buy what the shop offers, then close it
         const bar = await P.widget('touch:shop', 'panel');
@@ -143,7 +151,7 @@ async function main() {
           if (!buy || buy.disabled) {
             // full bag: sell a consumable (shop:inv) so the pick fits; else stop
             const cons = before.items.findIndex((x) => x && ITEMS[x].kind === 'consumable');
-            if (before.items.every(Boolean) && cons >= 0) { await P.tapId('shop:inv:' + (cons + 1)); sells++; continue; }
+            if (before.items.every(Boolean) && cons >= 0) { await sellAt(before, cons); continue; }
             break;
           }
           await P.tap(...mid(buy.css)); await P.tap(...mid(buy.css)); // a hurried thumb taps BUY twice
@@ -151,18 +159,20 @@ async function main() {
           if (after.gold < before.gold - 1) buys++;
           else {
             const cons = after.items.findIndex((x) => x && ITEMS[x].kind === 'consumable');
-            if (after.items.every(Boolean) && cons >= 0) { await P.tapId('shop:inv:' + (cons + 1)); sells++; continue; }
+            if (after.items.every(Boolean) && cons >= 0) { await sellAt(after, cons); continue; }
             break;
           }
         }
         await P.tapId('shop:close');
       }
       const s = await P.me();
+      // the Sell row sells the tapped slot (R6: it sold the item to its right)
+      assert(sold.every((x) => ITEMS[x] && ITEMS[x].kind === 'consumable'), 'a Sell tap sold the wrong slot: ' + sold.join(','));
       const d = dupList(s.items.filter(Boolean));
       assert(!d.length, 'duplicates: ' + d.join(', ') + '; items ' + s.items.join(','));
       assert(s.gold <= 1500, `unspent ${s.gold.toFixed(0)}; items ${s.items.join(',')}`);
       assert(!P.errors.length, P.errors.slice(0, 2).join(' | '));
-      return `items ${s.items.filter(Boolean).join(', ')}; unspent ${s.gold.toFixed(0)}; ${buys} buys, ${sells} sells in ${visits} shop visits`;
+      return `items ${s.items.filter(Boolean).join(', ')}; unspent ${s.gold.toFixed(0)}; ${buys} buys, ${sells} sells in ${visits} shop visits; ${ended >= 0 ? 'match ended at ' + Math.floor(ended / 60) + ':' + String(ended % 60).padStart(2, '0') : 'match ran ' + MINUTES + ' min'}`;
     });
     await P.ctx.close();
   }

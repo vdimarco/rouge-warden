@@ -7,7 +7,7 @@
 // (ownedNoStack); BUY then reads OWNED and is off.
 // Desktop tiles show the item name under the icon. The next pick (the first item of Core, else of Next) has a
 // gold frame and a "BUY NEXT" tag when the hero can pay for it.
-//   drawShop(ui, L, m) -> { buy: itemId } | { sell: slot } | { close: true } | { waystone: true } | null
+//   drawShop(ui, L, m) -> { buy: itemId } | { sell: slot (0-based bag index, as rules.onSell) } | { close: true } | { waystone: true } | null
 // m.shop = { open, near (fountain, waystone open, or dead), items (ids for sale, default all), waystone ('ready' |
 // 'channel' | 'open' | null, from rules.heroInfo), waystoneLeft }. m.player.build: the hero's buy list
 // (rules.heroInfo(id).build; default: the hero's BUILDS line), m.player.buildCore: how many of it are core (5),
@@ -250,7 +250,7 @@ export function drawShop(ui, L, m) {
       for (let i = 0; i < 6; i++) {
         const it = items[i], sx = r.x + 7 + i * (S + 2);
         if (sx + S > r.x + r.w - 8 - cb - buyW) break;
-        if (slot(ui, sx, iy, it ? it.id : null, { id: 'shop:inv:' + (i + 1), size: S, disabled: !it }) && it) act = act || { sell: i + 1 };
+        if (slot(ui, sx, iy, it ? it.id : null, { id: 'shop:inv:' + (i + 1), size: S, disabled: !it }) && it) act = act || { sell: i }; // P6C: the bag index rules.onSell reads (was i + 1: it sold the item to the right)
       }
     }
   }
