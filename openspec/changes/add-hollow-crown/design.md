@@ -338,8 +338,9 @@ Check: `node qa/hollow-crown/signals.test.mjs`; with the site served, `ONLY=desk
 
 Sources:
 - Attack shape: anticipation, a smear frame and follow-through come from Richard Williams, "The Animator's Survival Kit" (2001), and the smear frames of limited animation (John Hubley and Chuck Jones shorts). With no motion source (D5) we cut them from the pose tables: two anticipation keys before contact, one stretched in-between key that the animator holds into contact, and two or three recovery keys.
-- Hurt flinch: an additive layer on top of the base clip, as in the additive animation layers of Unreal (Animation Blueprint "Apply Additive") and Unity (additive layers in the Animator). Ours is a 3-key upper body recoil.
+- Hurt flinch: an additive layer on top of the base clip, as in the additive animation layers of Unreal (Animation Blueprint "Apply Additive") and Unity (additive layers in the Animator). Ours is an upper body recoil in 5 keys: snap, hold, a small rebound past rest, settle (the impact, hold and overshoot of a hit reaction; Williams, "takes" and follow-through).
 - Crowd rule: no outside source fit. The rule is our own; it keeps the team-coloured selection outline of strategy games (already cited in `engine/render/unitmarks.js`) for the player's hero and its target only, inside a crowd.
+- Marks pass on Low (fix): split into two draws over different boxes, the usual cost cut of drawing a screen pass only over the bounds of what it can touch (light volumes and scissor rects in deferred shading; Hargreaves and Harris, "Deferred Shading", NVIDIA, 2004).
 - Terrain cells (tried, reverted): fixed-size terrain blocks culled by their box (de Boer, "Fast Terrain Rendering Using Geometrical MipMapping", 2000).
 
 How it is built:

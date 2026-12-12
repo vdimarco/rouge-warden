@@ -174,6 +174,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] scene.js: a unit model made at full detail also uploads its LOD mesh and calls `renderer.setUnitLod` for Low
 - [x] `scene-anim.test` 4/4; `teamfight.e2e` 17/17 (4 frames at 1280x720 and 4 at 390x844); `fighters.e2e` per-unit rates (95% in band) and the bar test on cast-1; `perf.e2e` 52 ms gate and Low vs High
 - [x] Terrain cells tried (16 and 32 tiles) and reverted: no gain at 32, and 8 or 16 broke the world.e2e draw-call gate
+- [x] Fix: bar alpha in a typed slot in `worldui.js` (a module `let` set to 0.5 boxed a number per bar); render.e2e allocation check passes again
+- [x] Fix: on Low the hidden-hero line draws over the hero capsules' boxes and the team rims over the unit boxes without the capsule loop (same picture, marks pass about 1.9 to 1.0 ms in software)
+- [x] Fix: creep hurt clips snap, hold, rebound and settle (5 keys, about 0.4 s)
+- [ ] Motion critic score of at least 7/10 by an independent judge (the fixer's own look at the strips: about 6.5/10)
+- [ ] Recall shows in a real match only once main.js calls `view.recallEvent` (P5D)
 - [ ] heroes-3 (P5A) attack clips are not shaped yet, and ossery castQ names a missing next clip (anim.test 38/40)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
 
