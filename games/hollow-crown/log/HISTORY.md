@@ -4072,7 +4072,7 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
   - Kill leader: 47% over 100 swap matches (to 6:00: 63%). bot.mjs 20 normal 1: 38% (to 6:00: 69%). Fail.
   - Series 30: Easy 11 of 30, Hard 15 of 30. Fail. The same side won both tier orders in 12 of 15 seeds: the seed and lineups decide, not the tier.
   - Last hits 7 to 9 a hero by 10:00 (order Easy < Normal < Hard holds on all 3 ranges). Fail against the bands.
-- Kept: side 48% over 100 swap matches; swap 20 Normal 42.5%, Hard 45%; the 6:00 leader wins 30 of 40 at 3v3 (to 6:00: 24 of 40, so lane defence stops at 4:00) and 25 of 40 at 5v5 (HEAD: 19 of 40); objectives contested 24 to 35 of 40; 5v5 seeds 301 0 of 10 on the limit with no unit stuck; seeds 201 no unit still over 3 s; core build 4.64 of 5 with 90 of 120 done (bot.mjs 20 normal 1, at 6:00 lane defence).
+- Kept: side 48% over 100 swap matches; swap 20 Normal 42.5%, Hard 45%; the 6:00 leader wins 30 of 40 at 3v3 (to 6:00: 24 of 40, so lane defence stops at 4:00) and 25 of 40 at 5v5 (HEAD: 19 of 40); objectives contested 24 to 35 of 40; 5v5 seeds 301 0 of 10 on the limit with no unit stuck; seeds 201 no unit still over 3 s; core build by 8:00 (bot.mjs 20 normal 1) 4.53 of 5 with 81 of 120 done (HEAD: 4.50 and 72; the 70% part still fails).
 - signals.test: 4/4 on HEAD. Danger trials 80% with the old knobs, 89% with the new.
 - Rule test for P6C (HC_ECON): no creep bonus on buildings after 6:00 and no surge bonus: idle 30 at 23% with 5 of 30 on the limit; tiers did not separate (Hard 16 of 30, half on the limit).
 - P6E's main.js lines (be4c9cab) adopted as they are.
