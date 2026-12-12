@@ -973,3 +973,37 @@ The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fiel
 - GIVEN the title's Practice entry at 1280x720 or 390x844
 - WHEN the guide starts
 - THEN `practiceStep` is `move` and the first-match hint box does not show
+
+### Requirement: Power comes from play, and the shop sells once (R6 P6C)
+
+Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
+
+#### Scenario: An idle hero falls behind
+
+- GIVEN `node qa/hollow-crown/economy.mjs 10 idle 1 --objectives` (one hero of a team stands at its fountain)
+- WHEN the matches reach 8:00
+- THEN the idle hero is at least 3 levels below the median hero and has at most 50% of its gold, and passive income is at most 35% of the median hero's gold and XP by 10:00
+
+#### Scenario: Active heroes still reach the ultimate
+
+- GIVEN `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives`
+- WHEN the Normal matches end (all by 10:00)
+- THEN the median hero reaches level 12 between 7:30 and 8:30, at least 75% reach it by 10:00, the mean final level is at least 11, and the median hero reaches level 12 in at least half the matches
+
+#### Scenario: A double tap buys one pair of boots
+
+- GIVEN a phone at 390x844 with the shop open and gold for two pairs of boots
+- WHEN the player taps the boots tile twice, then BUY twice, then double-taps BUY
+- THEN the tile taps buy nothing, the hero holds exactly 1 pair of boots, the boots tile shows a dash for its price, and BUY reads OWNED and buys nothing
+
+#### Scenario: Desktop one-click buy stays
+
+- GIVEN the shop open at 1280x720 with a mouse
+- WHEN the player clicks the boots tile once
+- THEN the boots are bought; a second click on the owned tile buys nothing
+
+#### Scenario: A tower does not burst a new hero
+
+- GIVEN `node qa/hollow-crown/economy.mjs tower` (each hero at level 1 walks into an enemy Watch's range)
+- WHEN the Watch shoots it, ramp included
+- THEN no shot is over 15% of the hero's HP and the hero lives at least 4 s

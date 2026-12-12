@@ -226,3 +226,16 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Side gate on each 100 swap matches at 45 to 55% (seeds 1-50: 43%, 51-100: 58%; 200 together 50.5%)
 - [ ] Play matters: idle hero team at most 25%, kill leader at least 65%, tiers series, last-hit order (see HISTORY R6 P6B)
 - [ ] Spec validation: see HISTORY R6 P6B
+
+## R6 P6C: earn your power, buy once
+
+- [x] Passive XP 4.1 -> 1.6 a second and none while dead; passive gold 4 -> 1.5 a second (`economy.js`)
+- [x] Catch-up moved off passive income: XP catch-up lifts only XP from play (`addXp` sources), gold catch-up is a % on gold from play for the team behind (`giveGold`)
+- [x] Gold and XP by source (`goldBy`, `xpBy`) in `heroInfo`; creep gold x1.33 and XP x1.8 (`units.js`); XP curve 60 + 50 a level
+- [x] `economy.mjs` idle mode (idle hero at 8:00 at least 3 levels and 50% gold below the median), passive-share gate (at most 35%), late-game gate (final level 11, level 12 in half the matches)
+- [x] Own build lines for Pell, Hesper, Fenna and Ossery (`items.js`)
+- [x] Phone shop: a tap selects, only BUY buys, no buy until the bag the shop sees has changed; owned items that do not stack are greyed; the Sell tile sells its own slot (it sold the next one)
+- [x] `qa/hollow-crown/shop-touch.e2e.mjs`: dup at 390x844, a scripted touch run, desktop one-click buy
+- [x] Tower shots on heroes 42% at level 1, +12% a level: every Watch shot on a level-1 hero at most 15% of its HP
+- [ ] Last hits by 10:00 in the tier bands (Easy 10 to 15, Normal 18 to 24, Hard 26 to 34): bot lane time and last-hit play (P6B); waves, creep HP and creep-on-creep damage did not move them
+- [ ] Kill gap at 10:00 at most 3.0 on every run (near the chance floor; see HISTORY R6 P6C)
