@@ -1007,3 +1007,31 @@ Levels and gold SHALL come mostly from play: last hits, creeps dying near the he
 - GIVEN `node qa/hollow-crown/economy.mjs tower` (each hero at level 1 walks into an enemy Watch's range)
 - WHEN the Watch shoots it, ramp included
 - THEN no shot is over 15% of the hero's HP and the hero lives at least 4 s
+
+### Requirement: A second way to play: Drawn Lots (R6 P6E)
+
+The title menu SHALL offer Drawn Lots beside the normal match. In Drawn Lots every hero of both teams is drawn by lot, the player's hero and side too, with no hero on both sides, at 3v3 or 5v5. The player MAY trade the drawn hero once for a hero nobody holds. The match then plays the drawn lineups on Ardenmere with the chosen bot tier for both teams, under the 10-minute rule (D3). Play again after a Drawn Lots match SHALL open a fresh draw.
+
+#### Scenario: The title opens the draw
+
+- GIVEN the title at 1280x720 (mouse), 390x844 or 844x390 (touch)
+- WHEN the player clicks or taps DRAWN LOTS
+- THEN the Drawn Lots screen shows the drawn hero, both lineups, the bot tier, the team size, REDRAW and START, all inside the screen, with no control over another and every touch control at least 44 css px
+
+#### Scenario: One redraw
+
+- GIVEN a drawn lot
+- WHEN the player presses REDRAW twice
+- THEN the first press trades the player's hero for one no team held, the allies and the enemy stay, and the second press does nothing (the button reads DRAWN)
+
+#### Scenario: START plays the drawn lineup
+
+- GIVEN a drawn lot
+- WHEN the player presses START
+- THEN after the loading card the match has the lot's two lineups, side and hero, and the match runs with no page error (`qa/hollow-crown/lots.e2e.mjs`)
+
+#### Scenario: Bots play the mode to an end with no stuck unit
+
+- GIVEN `node qa/hollow-crown/lots.mjs 20 normal 1` (3v3) and `node qa/hollow-crown/lots.mjs 10 normal 101 --size 5`
+- WHEN bots play every hero of each drawn lot to the result
+- THEN every match ends by 10:00, at most 2 in 10 on the time limit, no unit is stuck over 5 s or stands still over 5 s while it wants to move, and every hero casts in every match

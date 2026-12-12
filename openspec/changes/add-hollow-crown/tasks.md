@@ -239,3 +239,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Tower shots on heroes 42% at level 1, +12% a level: every Watch shot on a level-1 hero at most 15% of its HP
 - [ ] Last hits by 10:00 in the tier bands (Easy 10 to 15, Normal 18 to 24, Hard 26 to 34): bot lane time and last-hit play (P6B); waves, creep HP and creep-on-creep damage did not move them
 - [ ] Kill gap at 10:00 at most 3.0 on every run (near the chance floor; see HISTORY R6 P6C)
+
+## R6 P6E: a second way to play (Drawn Lots)
+
+- [x] `game/modes/lots.js`: drawLots (both teams and the player's hero and side by lot, disjoint, 3v3 or 5v5), redrawLot (one trade for an unheld hero), lotStart (start params with the draft and mode)
+- [x] `game/modes/lots-screen.js`: the Drawn Lots screen (hero, lineups, bot tier, size, REDRAW, START) at desktop and touch sizes
+- [x] `game/modes/index.js` installModes: the screen and a title menu row; main.js calls it, keeps the mode on the match and the result, and opens a fresh draw on Play again or Change hero
+- [x] `qa/hollow-crown/lots.test.mjs`, `qa/hollow-crown/lots.mjs` (bot runs and the stuck gate), `qa/hollow-crown/lots.e2e.mjs` (title to match at 1280x720, 390x844, 844x390; Play again)
+- [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`, P6F); the lots screen draws the hero's letter until then

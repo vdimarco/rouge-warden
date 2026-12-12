@@ -44,6 +44,15 @@ for (const S of SIZES) {
   await page.screenshot({ path: `${SHOTS}/title-${tag}.png` });
   const inView = (r) => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= S.w + 0.5 && r.y + r.h <= S.h + 0.5;
   ok(`${tag} title has the Drawn Lots row inside the screen`, !!row && inView(row.css), row ? JSON.stringify(row.css) : `rows ${rows.map((r) => r.id).join(' ')}`);
+  {
+    // meta.e2e's title rule for all six rows: inside the safe area, none over the title words, touch size
+    const L = await page.evaluate(() => window.__hc.layout()), all = await page.evaluate(() => window.__hc.ui());
+    const six = all.filter((x) => /^title:menu:\d$/.test(x.id || '')), words = all.filter((x) => x.id === 'title:word1' || x.id === 'title:word2');
+    const inSafe = (r) => r.x >= L.safe.x && r.y >= L.safe.y && r.x + r.w <= L.safe.x + L.safe.w && r.y + r.h <= L.safe.y + L.safe.h;
+    const over = six.filter((r) => words.some((t) => r.y < t.y + t.h && r.y + r.h > t.y && r.x < t.x + t.w && r.x + r.w > t.x));
+    const small = six.filter((r) => Math.min(r.css.w, r.css.h) < (S.t ? 44 : 22));
+    ok(`${tag} all ${six.length} title rows inside the safe area, none over the title words`, six.length === 6 && six.every(inSafe) && !over.length && !small.length, `over [${over.map((r) => r.id)}] small [${small.map((r) => r.id)}]`);
+  }
   await press(row ? row.id : 'title:menu:5');
   let f = await flow();
   ok(`${tag} the row opens the lots screen`, f.screen === 'lots', f.screen);
