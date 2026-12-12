@@ -3822,3 +3822,15 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Economy: tower shot on a hero 60% at level 1, +8% a level (worst first shot 13.2% of HP, shortest life in range 5.5 s). XP 4.6 a second, also while dead, 50% more a level behind; curve 60 + 54 a level.
 - Numbers (`economy.mjs 12 tiers 1 --objectives`): unspent median Easy 1158, Normal 983, Hard 936; core items Normal 4.65, Hard 4.61; level 12 median Normal 7:41 (78% by 10:00), Hard 8:06 (76%); kill gap at 10:00 Normal 2.00 (R3 3.75). Scripted player (`economy.mjs 10 player 1`): unspent median 1260 (R4 7166). Last hits by 10:00 miss the new targets: Normal 9.8 with objectives, 17.0 without (`bot.mjs 10 normal`). That is bot farming, not wave gold; a 4th melee creep lowered it.
 - Tests: items 9/9, rules 23/23, bots 9/9, objectives 9/9, sim 27/27, level 8/8. info.e2e 19/19, touch.e2e 20/20; ui, hud, mobile and layout e2e fail the same checks as before P5B. `bot.mjs` "buy in BIBLE order" and "core build by 8:00" now fail: they compare with the mixed line, not the line the bot chose (P5D).
+
+## 2026-12-12 R5 P5C draft, pick numbers, objectives in the world, night reading
+
+- Draft (`game/content/draft.js`): bots draft by role in snake order; two teams share 0 heroes over 1000 seeds (`draft.test.mjs` 7/7). One optional player ban; bots ban too. Bans go from the pick screen through the loading card to `createMatch`.
+- Pick screen: each ability shows cooldown, mana, range and damage. At 1280 the "Enemy bots" label sits inside the safe area and the info panel is 73% full (86% at 390). Short screens get a compact layout; mobile.e2e 119/119, screens.e2e 9/9.
+- Loading card: both lineups and a "Banned:" line at 1280, 390 and 844x390, 0 cut text.
+- Wells and stones stand in the world (`objective-props.js`, `objective-marks.js`): wells 29x41 px, stones 25x34 px at 1280; 28x42 and 26x33 at 390. A state change moves about 350 to 530 px by more than 40 RGB. `objectives-world.e2e.mjs` 7/7. main.js wiring is open (P5D).
+- Night: a fog floor on unknown fog at night and a night shoulder of 0.4. Worst near-black band 64% at 1280 and 59% at 390 (was 79% and 99%). Lamp pools have a dithered edge; at most 3 flat discs a view. Rain covers 0.24% of the frame. `night-read.e2e.mjs` 6/6.
+- dusk.e2e 8/9: dusk luma 57.2 against night 54.7, gap 2.6, gate 5. The fog floor lifts night by about 3. The dot-grid check now passes. Lead decision needed: lower that gate or lift dusk in moods.js (raising dusk keyScale broke the places ring contrast, so I reverted it).
+- match.e2e 4/5 with 3v3 and the 10-minute rule (winner at 9:22). Wren's E is cast but not drawn (scene.js clip stays "run"); this was there before this round.
+- Other checks: light 12/12, world 10/10, style 16/16, render 13/15 and places 8/10 (as known), boot 10/12 (as known).
+- Reverted: moods.js keyScale and sky changes, lamp thinning in ardenmere.json (broke world.e2e lamp cores), ring jitter experiments.
