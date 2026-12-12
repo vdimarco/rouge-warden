@@ -11,7 +11,13 @@ import { PELL_FX } from './pell.js';
 import { HESPER_FX } from './hesper.js';
 import { FENNA_FX } from './fenna.js';
 import { OSSERY_FX } from './ossery.js';
+import { CORRAN_FX } from './corran.js';
+import { YSOLDE_FX } from './ysolde.js';
+import { DACE_FX } from './dace.js';
+import { HOLLIN_FX } from './hollin.js';
+import { QUILL_FX } from './quill.js';
+import { LISLE_FX } from './lisle.js';
 import { withAims } from './aim.js';
 
 // withAims adds each active ability's windup ground mark (`<id>:windup`, P4B; see aim.js).
-export const ABILITY_FX = withAims({ ...BRANNOC_FX, ...SELA_FX, ...ORIEL_FX, ...MIRROW_FX, ...GORRUM_FX, ...WREN_FX, ...PELL_FX, ...HESPER_FX, ...FENNA_FX, ...OSSERY_FX });
+export const ABILITY_FX = withAims({ ...BRANNOC_FX, ...SELA_FX, ...ORIEL_FX, ...MIRROW_FX, ...GORRUM_FX, ...WREN_FX, ...PELL_FX, ...HESPER_FX, ...FENNA_FX, ...OSSERY_FX, ...CORRAN_FX, ...YSOLDE_FX, ...DACE_FX, ...HOLLIN_FX, ...QUILL_FX, ...LISLE_FX });

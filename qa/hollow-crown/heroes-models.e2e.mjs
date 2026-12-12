@@ -48,8 +48,8 @@ for (const set of ['heroes-1', 'heroes-2', 'heroes-3']) tables[set] = loadPoseTa
 const defOf = (r) => { const [set, unit] = r.rig.split('#'); return tables[set].units[unit]; };
 
 // ---------- 1, 2: recipes, pivots, lights, scale ----------
-// R5 P5A: ten heroes (heroes-3 holds the wave-1 rigs)
-check(IDS.length === 10 && IDS.every((id) => RECIPES[id] && HEROES[id]), `ten hero recipes in RECIPES (${Object.keys(RECIPES).join(', ')})`);
+// R5 P5A: ten heroes (heroes-3 holds the wave-1 rigs); R6 P6A: sixteen (wave 2 also in heroes-3)
+check(IDS.length === 16 && IDS.every((id) => RECIPES[id] && HEROES[id]), `sixteen hero recipes in RECIPES (${Object.keys(RECIPES).join(', ')})`);
 const ids = IDS.filter((id) => RECIPES[id] && (!ONLY || ONLY.includes(id)));
 for (const id of ids) {
   const r = RECIPES[id], def = defOf(r);
