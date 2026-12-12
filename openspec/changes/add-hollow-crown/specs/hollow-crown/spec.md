@@ -316,13 +316,19 @@ A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" 
 
 ### Requirement: Spells show where they land before they land
 
-When a hero starts a cast (the sim's castStart, before the cast point), the ground SHALL show the spell's shape (a circle, a cone, or a line) at its full size with a dotted rim, in viewer-relative colours: teal for the viewer's team, red-orange for the other team. The fill SHALL grow to the rim by the cast and the mark SHALL go at the cast. Hero area decals during the spell SHALL use the same colours with alpha at least 0.45. A windup of a caster hidden in fog SHALL not draw a mark round the caster. Every ultimate SHALL shake the camera (off with reduced motion).
+When a hero starts a cast (the sim's castStart, before the cast point), the ground SHALL show the spell's shape (a circle, a cone, or a line) at its full size with a dotted rim, in viewer-relative colours: teal for the viewer's team, red-orange for the other team. From the first frame the mark SHALL show a fill and a thick rim at full size, with a dark tone of the side colour outside the rim, so it reads over water, bright spell art and a crowd. A second fill SHALL grow to the rim by the cast and the mark SHALL go at the cast. An enemy Wren's cyan warning and area rings SHALL take the enemy colour. Hero area decals during the spell SHALL use the same colours with alpha at least 0.45. A windup of a caster hidden in fog SHALL not draw a mark round the caster. Every ultimate SHALL shake the camera (off with reduced motion).
 
 #### Scenario: Enemy windup
 
 - GIVEN the player is Emberhold in a fight at 1280 x 720
 - WHEN an enemy Brannoc starts Bellows Blast
 - THEN a red-orange cone with a dotted rim shows from Brannoc toward the aim in the same frame, its fill grows until the cast, and it goes at the cast
+
+#### Scenario: Windup in a crowd or over art
+
+- GIVEN a fight on a bridge with five heroes on the mark, or an enemy windup inside a large allied area ring
+- WHEN the enemy hero starts the spell
+- THEN the mark's red-orange rim with its dark outline shows round or beside the crowd in the first frame, and the judge can name its shape and side
 
 #### Scenario: Own side
 
