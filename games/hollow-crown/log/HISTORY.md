@@ -3776,3 +3776,18 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - After: 27.3%, 28.4%, 29.2% (3v3). 5v5 is not gated: 31.8%, 34.1%, 34.2% (the heads take a second row where they do not fit beside the score).
 - Checks (port 8874): `info.e2e` 19/19, `mobile.e2e` 119/119, `hud.e2e` 32/32, `touch.e2e` 20/20, `screens` 9/9, `flow` 10/10, `controls` 14/14, `hud-feedback.e2e` 10/10, `hud-feedback.test` 11/11, `contracts.test` 7/7, `input.test` 22/22, `info.test` 9/9. Known: `layout.e2e` 12/13 (title buttons 22 px), `ui.e2e` 6/9, as before.
 - Not fixed here, files not owned by P4E: `hitfeel.e2e` 7/8, `dusk.e2e` 7/9 and `match.e2e` 2/5 move with the D2 3v3 default (they pass or match HEAD with `size: 5`). Their owners should pin `size: 5` or re-baseline. The hero recall clip needs `scene.js`.
+
+## 2026-12-12 R4 P4D fix: objectives, tithe, levels
+
+- The critic failed P4D: the Ford well was contested in 18 of 40 (3v3), the layer is not wired, level 12 not near 9:00, the leader-wins check had no margin.
+- Bots: a lit well the enemy is filling scores 1.1, so a team answers it first. Wells and stones take 8 s to hold (were 5 and 6 s).
+- Each hero inside gets XP when a well (100) or stone (60) is taken, so a trip does not cost levels. `objectives.test` checks the stone XP.
+- Ember Tithe: 0.15 a gold of gap (was 0.25), at most 400 (600), respawn cut at most 15% (40%).
+- Level target: D3 (set by the user), level 12 by about 8:00 for the median hero. Curve kept at 60 + 26. Tried 28 and 30: the median 3v3 hero did not reach 12 by the end.
+- Tried and dropped: a second hero to an enemy-held well (stones fell to 23 of 40); surge from 8:00 (no gain, 3 of 40 time ends in 5v5).
+- `objectives.mjs 80 normal 1` (3v3, HEAD with this fix): wells 71 and 64 of 80, stones 51 and 59 of 80; leader at 6:00 wins 56 of 80 (70%); kill gap 1.96; level 12 median of all heroes 7:46.
+- `--size 5`, 40 (HEAD before P4C's fix): wells 33 and 34, stones 31 and 33 of 40. Leader 23 of 40 (57%) fails; with the tithe off it is 25 of 40, so the comeback rules do not decide it.
+- `bot.mjs 20 normal 1`: every gate passes. Wins 8-12. Levels 5.7, 10.2, 11.5; final 11.77; full build 84 of 120.
+- Tests: objectives 9/9, rules 23/23, level 8/8, sim 27/27, kits 32/32, ai 9/9, bots 8/9 and anim 36/37 (known), nav 14/14 (12/14 once under load).
+- Still open: wiring in `bots/index.js` and logging in `bot.mjs` (P4C); drawing the objectives (P4F); side balance in 3v3 (team 1 wins 50 of 80 with and without the layer).
+
