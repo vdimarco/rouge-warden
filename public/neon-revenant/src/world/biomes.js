@@ -191,8 +191,8 @@ const RAW = [
     elite: { id: 'bruiser', chance: 0.4, minCombatLength: 40 },
   },
   {
-    // The arena itself comes from game/boss.js buildForemanLevel (template foundry/boss_foreman_01); the graph,
-    // roster and elite below are only used if that template is missing.
+    // The played arena comes from game/boss.js buildForemanLevel (template foundry/boss_foreman_01), which
+    // keeps this record's id, title, sound and flags. The graph, roster and elite below are not used in a run.
     id: 'foreman', title: 'The Foreman', stub: true, templateBiome: 'scaffold', final: true,
     palette: 'foundry', paletteFallback: 'scaffold',
     ambient: [0.08, 0.04, 0.035], ambientFloor: 0.3,
