@@ -8,7 +8,7 @@ import { text, icon, fit, box, textW } from './widgets.js';
 import { styleOf, FACTIONS, FACTION_OF_TEAM } from './text.js';
 import { factionOf } from './hud.js';
 
-function rowsOf(m) {
+export function rowsOf(m) {
   if (m.scoreboard && m.scoreboard.rows) return m.scoreboard.rows;
   const p = m.player || {};
   const me = { ...p, self: true, items: (p.items || []).filter(Boolean).map((i) => i.id) };

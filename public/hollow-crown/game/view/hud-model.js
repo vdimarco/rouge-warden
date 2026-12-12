@@ -40,6 +40,12 @@ export function refuseText(reason, seconds = 0, touch = false) {
     default: return typeof reason === 'string' && reason ? reason : 'Cannot cast now';
   }
 }
+// The one kill count (R6 P6F): each team's sum of hero kills, the K column. out: [team 0, team 1].
+export function heroKills(state, out = [0, 0]) {
+  out[0] = 0; out[1] = 0;
+  for (const h of state.heroes) if (h && (h.team === 0 || h.team === 1)) out[h.team] += h.kills | 0;
+  return out;
+}
 const first = (v) => (Array.isArray(v) ? v[0] : v || 0);
 const atRank = (v, r) => (Array.isArray(v) ? v[Math.max(0, Math.min(v.length - 1, r - 1))] : v || 0);
 
@@ -83,9 +89,7 @@ export function createHudModel(match, mirror, opts = {}) {
     for (const h of state.heroes) if (h) infos.set(h.id, h);
     // The top-bar score is the sum of each team's hero kills (R4 P4E carry-over): the K column of the
     // scoreboard and the result adds up to it. Kills by towers and creeps count only in the deaths.
-    const sc = m.score;
-    sc[0] = 0; sc[1] = 0;
-    for (const h of state.heroes) if (h && (h.team === 0 || h.team === 1)) sc[h.team] += h.kills | 0;
+    heroKills(state, m.score);
     m.teamKills = state.score;
     m.allies = others.filter((h) => h.team === team).map((h) => card(h, infos.get(h.id)));
     m.enemies = others.filter((h) => h.team !== team).map((h) => card(h, infos.get(h.id)));
@@ -193,5 +197,19 @@ export function createHudModel(match, mirror, opts = {}) {
     return r.length ? r[0].id : pid;
   }
   function mvp(winner) { const id = mvpId(winner); const h = state.heroes.find((x) => x && x.id === id); return h ? h.hero : hero; }
-  return { m, update, rows, mvp, mvpId, refuse, get refusals() { return refusals; }, get state() { return state; }, MASK };
+  // R6 P6F (problem 6, one kill count): the end of the match in the numbers the player saw. kills is the
+  // sum of each team's K column (the top bar, the scoreboard and the result headers use the same sum);
+  // standing counts lane buildings up, hp their summed health share. result.js says why the winner won.
+  function endState() {
+    read();
+    const standing = [0, 0], hp = [0, 0];
+    for (const s of state.structures) {
+      if (s.type === 'crownstone' || (s.team !== 0 && s.team !== 1) || !s.alive) continue;
+      standing[s.team]++;
+      const i = w.idx(s.id);
+      if (i >= 0 && f.hpMax[i] > 0) hp[s.team] += f.hp[i] / f.hpMax[i];
+    }
+    return { reason: state.endReason || null, winner: state.winner, kills: heroKills(state), standing, hp, time: state.time };
+  }
+  return { m, update, rows: () => { const r = rows(); r.end = endState(); return r; }, endState, mvp, mvpId, refuse, get refusals() { return refusals; }, get state() { return state; }, MASK };
 }

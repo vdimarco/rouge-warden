@@ -33,11 +33,39 @@ export function columnWidths(ui, rows, cols = COLS) {
 // The short hero name for a row: the first word of the hero's name (Sela Quickwick -> SELA).
 export const shortName = (id) => (HEROES[id] ? HEROES[id].name.split(/[\s,]+/)[0] : String(id || '?'));
 export const TEAM_HEAD_H = 12;
+export const RESULT_VEIL = 0x0c0e1c8c; // night ink at 55%
+
+// R6 P6F (problem 6): why the match ended, in words. p.reason is the rules' endReason ('crownstone',
+// 'surrender', 'time', 'draw'); p.winner the winning team; p.end (or p.rows.end, hud-model endState) has
+// the kill count of the top bar and the K column, buildings standing and their health share. The line
+// matters most when the winner is not the team with more kills (a Crownstone push beats a kill lead).
+export function whyText(p = {}) {
+  const end = p.end || (p.rows && p.rows.end) || null;
+  const win = p.winner ?? (end ? end.winner : -1);
+  const name = (t) => (FACTIONS[FACTION_OF_TEAM[t]] ? FACTIONS[FACTION_OF_TEAM[t]].name : 'A team');
+  const reason = p.reason || (end && end.reason) || null;
+  if (reason === 'draw' || p.draw) return 'Time: dead even';
+  if (win !== 0 && win !== 1) return '';
+  const lose = 1 - win;
+  if (reason === 'crownstone') return `${name(lose)} Crownstone fell`;
+  if (reason === 'surrender') return `${name(lose)} gave up`;
+  if (reason === 'time' && end) {
+    const s = end.standing || [0, 0], h = end.hp || [0, 0], k = end.kills || [0, 0];
+    if (s[0] !== s[1]) return `Time: more towers kept, ${s[win]} to ${s[lose]}`;
+    if (Math.abs(h[0] - h[1]) > 1e-6) return 'Time: towers held more health';
+    if (k[0] !== k[1]) return `Time: more kills, ${k[win]} to ${k[lose]}`;
+  }
+  if (reason === 'time') return 'Time ran out';
+  return '';
+}
 
 export const screen = {
   id: 'result',
   draw(ui, L, s) {
     const p = s.params || {}, S = L.safe, bh = btnH(L);
+    // R6 P6F: one even veil over the whole world behind the result (no half-black frame, no bright
+    // patches under the words). RESULT_VEIL is RGBA; the world stays readable through it.
+    ui.rect(0, 0, L.uiW || S.x + S.w + S.x, L.uiH || S.y + S.h + S.y, RESULT_VEIL);
     const side = p.side || 'emberhold';
     // R5 P5F (M-META): each finished match goes into the profile once (localStorage; survives a reload).
     if (!p.recorded && (p.rows || []).length) { p.recorded = true; try { profile().record(p); } catch { /* storage blocked */ } }
@@ -51,6 +79,8 @@ export const screen = {
     const line = rec && rec.played ? `Time ${clock(p.time || 0)}   ${shortName(p.hero)} ${rec.won}-${rec.played - rec.won}` : `Time ${clock(p.time || 0)}`;
     text(ui, line, S.x + Math.floor(S.w / 2), y, { align: 'center', color: 'dim', outline: true, id: 'result:time' });
     y += 10;
+    const why = whyText(p);
+    if (why) { text(ui, fit(ui, why, S.w - 8), S.x + Math.floor(S.w / 2), y, { align: 'center', outline: true, id: 'result:why' }); y += 10; }
     // table: the player's team first, each team under a header (R5 P5F: faction name and team kills),
     // each row the hero's head, a faction stripe and the hero's name, then the numbers.
     const rows = p.rows || [];

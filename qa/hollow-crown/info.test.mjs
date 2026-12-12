@@ -16,6 +16,7 @@ import { createMatch } from '../../public/hollow-crown/game/view/match.js';
 import { abilityTip, itemTip, abilityNumbers } from '../../public/hollow-crown/game/ui/card.js';
 import { BANNER_TEXT, MOMENT_SOUND, STATUS_TEXT } from '../../public/hollow-crown/game/ui/text.js';
 import { recommended } from '../../public/hollow-crown/game/ui/shop.js';
+import { whyText } from '../../public/hollow-crown/game/ui/screens/result.js';
 import { ITEMS, ITEM_IDS, BUILDS } from '../../public/hollow-crown/game/content/items.js';
 import { HEROES } from '../../public/hollow-crown/game/content/heroes.js';
 import { applyStatus } from '../../public/hollow-crown/engine/sim/index.js';
@@ -145,6 +146,24 @@ await check('hud model: the top-bar score is the sum of each team\'s K column', 
   assert.equal(m.score[0], k[0]);
   assert.equal(m.score[1], k[1]);
   return `score ${m.score.join(':')} (team kills incl. towers and creeps ${m.teamKills ? m.teamKills.join(':') : 'n/a'})`;
+});
+
+await check('one kill count (R6 P6F): endState and the result rows carry the K column sums; the reason line says why', () => {
+  const hud = createHudModel(match, { count: 0, f: { seen: new Uint8Array(4096) } });
+  const m = hud.update({});
+  const rows = hud.rows(), heads = [0, 0];
+  for (const r of rows) heads[r.team] += r.kills;
+  assert.deepEqual(rows.end.kills, heads);
+  assert.deepEqual(hud.endState().kills, m.score);
+  // a Crownstone push beats a kill lead; time decides by towers, then health, then kills
+  const fell = whyText({ winner: 1, reason: 'crownstone', end: { kills: [9, 2] } });
+  assert.match(fell, /Emberhold Crownstone fell/i);
+  assert.match(whyText({ winner: 0, reason: 'surrender' }), /Veilwood gave up/);
+  assert.match(whyText({ winner: 0, reason: 'time', end: { standing: [4, 2], hp: [3, 1], kills: [1, 6] } }), /more towers kept, 4 to 2/);
+  assert.match(whyText({ winner: 1, reason: 'time', end: { standing: [3, 3], hp: [2, 2.5], kills: [6, 1] } }), /health/);
+  assert.match(whyText({ winner: 1, reason: 'time', end: { standing: [3, 3], hp: [2, 2], kills: [1, 6] } }), /more kills, 6 to 1/);
+  assert.match(whyText({ reason: 'draw', winner: 2 }), /dead even/);
+  return `${fell}; end kills ${rows.end.kills.join(':')}`;
 });
 
 await check('shop: no item twice in the recommended row, none already held, none again in the grid', () => {
