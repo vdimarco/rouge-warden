@@ -834,6 +834,12 @@ Before a match the player SHALL pick one hero and MAY ban one. Bots fill both te
 - WHEN the player looks at the info panel
 - THEN each ability shows its cooldown, mana, range and damage, with no cut text
 
+#### Scenario: Hero names on a phone
+
+- GIVEN the pick screen at 390x844, 844x390 or 320x568
+- WHEN the cards are drawn
+- THEN every hero name sits inside its card frame, and the info panel still shows the numbers of each ability
+
 ### Requirement: Objectives and lights read in the world (R5 P5C)
 
 Lantern wells and beacon stones SHALL stand in the world, at least 12 low-res px across at 1280 and 390, and change colour with their state. At night no band a quarter of the screen tall SHALL be more than 70% near-black. A view SHALL hold at most 4 flat lamp discs, and rain SHALL cover at most 10% of the frame.

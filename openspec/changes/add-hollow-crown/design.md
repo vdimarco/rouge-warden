@@ -307,11 +307,13 @@ Sources:
 - Rain: measured only. The cap is 140 drops of 3 px.
 
 How it is built:
-- `game/content/draft.js`: `draftTeams(seed, size)` gives two teams with no shared hero; `botBans`, `maxBans`, `matchDraft`, `rememberDraft` and `takeDraft` carry the bans from the pick screen through the loading card to `createMatch`; `abilityStats` and `statLine` give cooldown, mana, range and damage.
+- `game/content/draft.js`: `draftTeams({ playerHero, playerTeam, size, bans, rng })` gives two teams with no shared hero; `botBans`, `maxBans`, `matchDraft`, `rememberDraft` and `takeDraft` carry the bans from the pick screen through the loading card to `createMatch`; `abilityStats` and `statLine` give cooldown, mana, range and damage.
 - Pick screen: one optional ban, an ability panel with the four numbers, and a compact layout below 190 low-res px.
 - Loading card: both lineups and the bans line.
-- `game/view/objective-props.js` and `objective-marks.js`: wells and stones stand in the scene; their colour follows the objective state.
+- `game/content/map/objective-props.js` and `game/view/objective-marks.js`: wells and stones stand in the scene; their colour follows the objective state.
 - `engine/light/lightpass.js`: `FOG_FLOOR_NIGHT = 0.1`, weighted by night. `composite.glsl.js`: night shoulder 0.4, soft pool inner and edge picks.
+- Fix round: the night fog floor lifted night by about 4 luma, so dusk fell under night + 5. `game/content/moods.js` raises the dusk key 2.4 to 3.3 for every place; Crownfall's own dusk factor goes 0.92 to 0.669, so its dusk key and the A-01 ring contrast stay as they were. A dusk fog floor was tried first and reverted: it cut the near-black count, and the dot-grid gate (per near-black px) rose over 0.3.
+- Fix round, pick screen: a portrait phone takes the most columns (5, 4, 3) whose cards hold the longest name with 4 px of frame each side. A panel too short for two-line rows shows one line of numbers per ability, under the icons when there is room.
 
 Check: `node qa/hollow-crown/draft.test.mjs`; with the server, `objectives-world.e2e.mjs`, `night-read.e2e.mjs`, `dusk.e2e.mjs`, `match.e2e.mjs`.
 

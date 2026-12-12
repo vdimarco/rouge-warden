@@ -134,10 +134,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Wells and stones drawn in the world, at least 12 px across, colour follows state (`objectives-world.e2e.mjs`)
 - [x] Night bands not more than 70% near-black at 390 and 1280; at most 4 flat lamp discs per view; rain under 10% (`night-read.e2e.mjs`)
 - [x] match.e2e labels for 3v3 and the 10-minute rule
-- [ ] dusk.e2e 9/9: the dusk luma gate (dusk at least night + 5) fails by 2.4 after the night fog floor; needs a lead decision
-- [ ] match.e2e casts: Wren's E is not drawn (view bug, there before this round)
+- [x] dusk.e2e 9/9: dusk key 3.3 (Crownfall kept at its old key), dusk 61.1 against night 55.4
+- [x] match.e2e casts: only casters in the low-res frame count (an off-screen unit keeps a frozen rig); a cast clip with no cast or release event counts its hit; 5/5
+- [x] Fix round: pick names inside their card frames (3 columns on a narrow portrait phone); numbers for each ability at 844x390, 390x844 and 320x568
 - [x] main.js wires `objectiveMarks.update` and passes bans to `createMatch` (P5D)
-- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+- [x] Spec validation (fix round): OpenSpec CLI 2.4.0, `openspec validate add-hollow-crown` passes; `--strict` fails only on 6 long-requirement warnings outside P5C
 
 ## Lantern flares, bot signals and bot tuning (R5 P5D)
 
