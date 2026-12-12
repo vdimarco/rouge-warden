@@ -1062,7 +1062,7 @@ The top HUD, the scoreboard K column and the result screen SHALL show the same h
 
 - GIVEN a match that ends on the Crownstone, a surrender or the time limit
 - WHEN the result screen shows
-- THEN a line under the time names the reason, for example "Veilwood Crownstone fell" or "Time: more towers kept, 3 to 1", and no quarter band of the frame is more than 70% near-black
+- THEN a line under the time names the reason, for example "Veilwood Crownstone fell" or "Time: more buildings kept, 12 to 11" (the buildings the time rule counts), and no quarter band of the frame is more than 70% near-black
 
 #### Scenario: Boxes stay apart on every layout
 
@@ -1086,4 +1086,4 @@ The top HUD, the scoreboard K column and the result screen SHALL show the same h
 
 - GIVEN every attack and hurt clip on the engine animator at 30 and 60 fps
 - WHEN the motion critic reads the poses shown on each display frame
-- THEN attacks show 2 wind-up poses, a smear, the contact within one frame of the hit and 2 recovery poses, hurts flinch within one pose step and settle by 0.6 s, and the mean score is at least 7 of 10 (`motion-critic.mjs`)
+- THEN attacks show 2 wind-up poses, a smear, the contact within one frame of the hit and 2 recovery poses, hurts flinch within one pose step and settle by 0.6 s, and every clip scores at least 7 of 10 at both rates (`motion-critic.mjs`)

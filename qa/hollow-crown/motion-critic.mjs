@@ -2,7 +2,10 @@
 // sees it at 30 and 60 fps (held pose steps at the table's poseHz). It does not trust the tables' own tags:
 // it reads the poses the animator shows on each display frame and scores them against a fixed rubric
 // (the R1 CR-motion pass bar and the P5E done-when: wind-up, smear, contact on time, recovery; hurt snaps,
-// holds and settles). Score per clip = 10 x checks passed / checks. Pass bar: the mean is at least 7.
+// holds and settles). Score per clip = 10 x checks passed / checks. Pass bar (R6 P6F fix): EVERY clip run
+// scores at least 7, at 30 and at 60 fps; the mean is printed but does not gate. A failing clip names its
+// table file, so the owner of that file can fix it. It is a script written by the package that tunes the
+// P6F tables, not an independent critic: a separate CR-motion run should still judge the clips.
 // Usage: node qa/hollow-crown/motion-critic.mjs [unit ...]   (env VERBOSE=1 lists every failed check)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +17,9 @@ const A = await import(PUB + 'engine/anim/index.js');
 const dir = PUB + 'game/content/anim/';
 const idx = JSON.parse(fs.readFileSync(dir + 'index.json', 'utf8'));
 const T = A.mergeTables(idx.files.map((f) => A.loadPoseTables(JSON.parse(fs.readFileSync(dir + f, 'utf8'))))).units;
+// unit id -> the table file it comes from (for the owner of a failing clip)
+const FILE_OF = {};
+for (const f of idx.files) for (const id of Object.keys(JSON.parse(fs.readFileSync(dir + f, 'utf8')).units || {})) FILE_OF[id] = f;
 const VERBOSE = !!process.env.VERBOSE;
 
 // rubric numbers
@@ -137,7 +143,7 @@ for (const id of units) {
 const mean = (a) => a.reduce((s, r) => s + r.score, 0) / Math.max(1, a.length);
 for (const r of rows) {
   const bad = r.checks.filter((c) => !c.ok);
-  if (VERBOSE || r.score < 7) console.log(`${(r.id + '.' + r.name).padEnd(24)} ${String(r.fps).padStart(2)} fps ${r.score.toFixed(1)}  ${bad.map((c) => c.id + ' (' + c.info + ')').join('; ')}`);
+  if (VERBOSE || r.score < 7) console.log(`${(r.id + '.' + r.name).padEnd(24)} ${String(r.fps).padStart(2)} fps ${r.score.toFixed(1)}  [${FILE_OF[r.id] || '?'}] ${bad.map((c) => c.id + ' (' + c.info + ')').join('; ')}`);
 }
 const groups = [['attack', 30], ['attack', 60], ['hurt', 30], ['hurt', 60]];
 for (const [k, f] of groups) {
@@ -149,5 +155,7 @@ const fails = new Map();
 for (const r of rows) for (const c of r.checks) if (!c.ok) fails.set(r.kind + ': ' + c.id, (fails.get(r.kind + ': ' + c.id) || 0) + 1);
 for (const [k, n] of [...fails].sort((a, b) => b[1] - a[1])) console.log(`  fails ${String(n).padStart(3)}  ${k}`);
 const all = mean(rows);
-console.log(`motion critic: ${rows.length} clip runs, mean ${all.toFixed(2)}/10 ${all >= 7 ? 'PASS' : 'FAIL'} (bar 7)`);
-process.exitCode = all >= 7 ? 0 : 1;
+const low = rows.filter((r) => r.score < 7);
+const files = [...new Set(low.map((r) => FILE_OF[r.id] || '?'))];
+console.log(`motion critic: ${rows.length} clip runs, mean ${all.toFixed(2)}/10; ${low.length} under 7${low.length ? ' (' + files.join(', ') + ')' : ''}; ${low.length ? 'FAIL' : 'PASS'} (every clip at least 7)`);
+process.exitCode = low.length ? 1 : 0;

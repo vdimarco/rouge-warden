@@ -273,5 +273,9 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Pick screen for 16 heroes: names inside their frames at 390x844, every ability's cooldown, mana, range and damage at 390x844 and 844x390 (`pick.js`, `pick.e2e.mjs`)
 - [x] Title side column for six rows; desktop menu rows 24 css px
 - [x] Motion critic for attack and hurt clips at 30 and 60 fps (`qa/hollow-crown/motion-critic.mjs`), deeper Gorrum and Cindermaw flinch, Geode Beetle and Mirefin rear back further
-- [ ] Rules team score counts only hero kills (P6C, `rules/index.js`); the HUD already shows hero kills
+- [x] Fix round: no 0x0 toast rect in `out.rects` when no toast shows (hud.e2e safe-area check); `endState` counts the buildings `hardStop` counts; `whyText` names kills only when the hero kills agree; info.test time-limit case
+- [x] Fix round: the motion critic gates every clip at 7 (not the mean) and names the table file of a failing clip
+- [ ] Ossery and Hollin hurt flinch at least 8 deg and held (P6A, `heroes-3.json`); the motion critic fails on these 4 clip runs until then
+- [ ] An independent CR-motion, CR-style and CR-game re-score of the R6 tree (the fixer could not start a separate critic)
+- [ ] Rules team score counts only hero kills (P6C, `rules/index.js`); the HUD already shows hero kills; kills.e2e then also asserts `state().score`
 - [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`)
