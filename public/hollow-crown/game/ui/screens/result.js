@@ -51,9 +51,11 @@ export function whyText(p = {}) {
   if (reason === 'surrender') return `${name(lose)} gave up`;
   if (reason === 'time' && end) {
     const s = end.standing || [0, 0], h = end.hp || [0, 0], k = end.kills || [0, 0];
-    if (s[0] !== s[1]) return `Time: more towers kept, ${s[win]} to ${s[lose]}`;
-    if (Math.abs(h[0] - h[1]) > 1e-6) return 'Time: towers held more health';
-    if (k[0] !== k[1]) return `Time: more kills, ${k[win]} to ${k[lose]}`;
+    if (s[0] !== s[1]) return `Time: more buildings kept, ${s[win]} to ${s[lose]}`;
+    if (h[0] !== h[1]) return 'Time: buildings held more health';
+    // the rules break the last tie on their team score; name kills only when the hero kills (the K
+    // column the player saw) agree with the winner, so the line never shows the winner with fewer kills
+    if (k[win] > k[lose]) return `Time: more kills, ${k[win]} to ${k[lose]}`;
   }
   if (reason === 'time') return 'Time ran out';
   return '';

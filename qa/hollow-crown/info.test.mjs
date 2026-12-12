@@ -19,7 +19,8 @@ import { recommended } from '../../public/hollow-crown/game/ui/shop.js';
 import { whyText } from '../../public/hollow-crown/game/ui/screens/result.js';
 import { ITEMS, ITEM_IDS, BUILDS } from '../../public/hollow-crown/game/content/items.js';
 import { HEROES } from '../../public/hollow-crown/game/content/heroes.js';
-import { applyStatus } from '../../public/hollow-crown/engine/sim/index.js';
+import { applyStatus, queueDamage } from '../../public/hollow-crown/engine/sim/index.js';
+import { ECONOMY } from '../../public/hollow-crown/game/content/economy.js';
 
 let passed = 0, failed = 0;
 async function check(name, fn) {
@@ -159,11 +160,41 @@ await check('one kill count (R6 P6F): endState and the result rows carry the K c
   const fell = whyText({ winner: 1, reason: 'crownstone', end: { kills: [9, 2] } });
   assert.match(fell, /Emberhold Crownstone fell/i);
   assert.match(whyText({ winner: 0, reason: 'surrender' }), /Veilwood gave up/);
-  assert.match(whyText({ winner: 0, reason: 'time', end: { standing: [4, 2], hp: [3, 1], kills: [1, 6] } }), /more towers kept, 4 to 2/);
+  assert.match(whyText({ winner: 0, reason: 'time', end: { standing: [4, 2], hp: [3, 1], kills: [1, 6] } }), /more buildings kept, 4 to 2/);
   assert.match(whyText({ winner: 1, reason: 'time', end: { standing: [3, 3], hp: [2, 2.5], kills: [6, 1] } }), /health/);
   assert.match(whyText({ winner: 1, reason: 'time', end: { standing: [3, 3], hp: [2, 2], kills: [1, 6] } }), /more kills, 6 to 1/);
   assert.match(whyText({ reason: 'draw', winner: 2 }), /dead even/);
   return `${fell}; end kills ${rows.end.kills.join(':')}`;
+});
+
+await check('time limit (R6 P6F fix): endState counts the buildings the rules count, and the reason line uses their numbers', () => {
+  // a real match to the hard stop: Veilwood loses one watch, so Emberhold keeps more buildings
+  const mt = createMatch({ level, seed: 6, side: 'emberhold', hero: 'brannoc', difficulty: 'easy' });
+  for (let i = 0; i < 30; i++) mt.step();
+  const R = mt.rules, f = mt.ctx.world.f;
+  const watch = R.structures.find((s) => s.team === 1 && s.type === 'watch');
+  queueDamage(mt.ctx, { source: watch.id, target: watch.id, amount: 1e7, type: 'true', flags: 0 });
+  for (let i = 0; i < 30; i++) mt.step();
+  R.setTime(ECONOMY.hardStop);
+  for (let i = 0; i < 90 && mt.winner() < 0; i++) mt.step();
+  const st = R.state();
+  assert.equal(st.endReason, 'time', 'the match ends on the time limit');
+  // the rules' tie-break, computed the way hardStop does (tier > 0, the Crownstone included)
+  const up = [0, 1].map((t) => R.structures.filter((s) => s.team === t && s.tier > 0 && s.alive));
+  const rulesUp = up.map((l) => l.length), rulesHp = up.map((l) => l.reduce((a, s) => a + f.hp[s.idx] / f.hpMax[s.idx], 0));
+  const hud = createHudModel(mt, { count: 0, f: { seen: new Uint8Array(4096) } });
+  hud.update({});
+  const end = hud.endState();
+  assert.deepEqual(end.standing, rulesUp, 'standing = the rules count');
+  assert.deepEqual(end.hp, rulesHp, 'hp = the rules health share');
+  assert.equal(end.winner, 0);
+  assert.deepEqual(end.ruleKills, st.score);
+  const why = whyText({ winner: st.winner, reason: st.endReason, end });
+  assert.equal(why, `Time: more buildings kept, ${rulesUp[0]} to ${rulesUp[1]}`);
+  // the kills key: the rules' team score can name a winner with fewer hero kills; then no kills line
+  assert.equal(whyText({ winner: 1, reason: 'time', end: { standing: [9, 9], hp: [5, 5], kills: [4, 3], ruleKills: [4, 6] } }), 'Time ran out');
+  assert.equal(whyText({ winner: 1, reason: 'time', end: { standing: [9, 9], hp: [5, 5], kills: [3, 3], ruleKills: [3, 4] } }), 'Time ran out');
+  return `${why} (rules ${rulesUp.join(':')}, hp ${rulesHp.map((x) => x.toFixed(2)).join(':')})`;
 });
 
 await check('shop: no item twice in the recommended row, none already held, none again in the grid', () => {

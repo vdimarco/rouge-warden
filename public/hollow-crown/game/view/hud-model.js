@@ -18,6 +18,7 @@ import { HEROES } from '../content/heroes.js';
 import { ITEM_IDS, ITEMS } from '../content/items.js';
 import { ABILITY_BY_ID } from '../content/abilities.js';
 import { maxRank } from '../content/economy.js';
+import { STRUCTURES } from '../content/structures.js';
 import { signalsOf, PING_SHOW } from '../bots/signals.js';
 
 const KEYS = ['Q', 'W', 'E', 'R'];
@@ -251,17 +252,21 @@ export function createHudModel(match, mirror, opts = {}) {
   function mvp(winner) { const id = mvpId(winner); const h = state.heroes.find((x) => x && x.id === id); return h ? h.hero : hero; }
   // R6 P6F (problem 6, one kill count): the end of the match in the numbers the player saw. kills is the
   // sum of each team's K column (the top bar, the scoreboard and the result headers use the same sum);
-  // standing counts lane buildings up, hp their summed health share. result.js says why the winner won.
+  // standing and hp count the same buildings as the rules' time tie-break (hardStop: tier > 0, the
+  // Crownstone included, not the fountain or the shop), in the same order, so the numbers match it.
+  // ruleKills is the rules' own team score (it also counts heroes killed by towers and creeps).
+  // result.js says why the winner won.
   function endState() {
     read();
     const standing = [0, 0], hp = [0, 0];
     for (const s of state.structures) {
-      if (s.type === 'crownstone' || (s.team !== 0 && s.team !== 1) || !s.alive) continue;
+      const def = STRUCTURES[s.type];
+      if (!def || !(def.tier > 0) || (s.team !== 0 && s.team !== 1) || !s.alive) continue;
       standing[s.team]++;
       const i = w.idx(s.id);
       if (i >= 0 && f.hpMax[i] > 0) hp[s.team] += f.hp[i] / f.hpMax[i];
     }
-    return { reason: state.endReason || null, winner: state.winner, kills: heroKills(state), standing, hp, time: state.time };
+    return { reason: state.endReason || null, winner: state.winner, kills: heroKills(state), ruleKills: state.score ? state.score.slice() : null, standing, hp, time: state.time };
   }
   return { m, update, rows: () => { const r = rows(); r.end = endState(); return r; }, endState, mvp, mvpId, refuse, get refusals() { return refusals; }, get state() { return state; }, MASK };
 }

@@ -299,8 +299,9 @@ function refusedLine(ui, r, m) {
   return true;
 }
 // The HUD blocks reported in out.rects: the layout's, with the toast row only while a toast shows (an empty
-// row is not a HUD block: world clicks go through it, and it does not count as covered screen).
-const RECTS = {}, NO_TOAST = { x: 0, y: 0, w: 0, h: 0 };
+// row is not a HUD block: world clicks go through it, and it does not count as covered screen). With no
+// toast the key is left out, not set to a 0x0 rect at the origin (the safe-area check read that as a block).
+const RECTS = {};
 let rectsOf = null;
 
 // Ability and item tooltips (R4 P4E, M-INFO): the slot under the pointer sets one tip; drawHud draws it
@@ -390,7 +391,7 @@ export function drawHud(ui, L, m, io = NONE) {
   drawTip(ui, out, L);
   if (r !== rectsOf) { for (const k in RECTS) delete RECTS[k]; rectsOf = r; } // a new layout: drop its old keys
   Object.assign(RECTS, r);
-  RECTS.toast = toast ? r.toast : NO_TOAST;
+  if (!toast) delete RECTS.toast;
   out.rects = RECTS;
   out.touch = H.touch;
   out.tl = H.tl;
