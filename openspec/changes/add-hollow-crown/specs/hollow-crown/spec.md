@@ -637,7 +637,7 @@ Settings SHALL offer master, music and effects volume, edge pan, quick cast, dam
 
 ### Requirement: Battlefield info
 
-The game SHALL show a unit card for the unit under the mouse on the next frame, with HP, mana, items, net worth and statuses with seconds left. Ctrl or Alt with a left click SHALL pin the card; a plain left click SHALL still attack. Ability and item tooltips SHALL show cooldown, mana, range and damage from the data. The scoreboard SHALL show net worth and damage. A click on the HUD SHALL never fire an armed cast. On phones the HUD SHALL cover at most 30% of the screen.
+The game SHALL show a unit card for the unit under the mouse on the next frame, with HP, mana, items, net worth and statuses with seconds left. Ctrl or Alt with a left click SHALL pin the card; a plain left click SHALL still attack. Ability and item tooltips SHALL show cooldown, mana, range and damage from the data. The scoreboard SHALL show net worth and damage. A click on the HUD SHALL never fire an armed cast. On portrait phones, in the default 3v3 match, lasting HUD blocks (panels and touch controls) SHALL cover at most 30% of the screen rows.
 
 #### Scenario: Hover and pin
 
@@ -651,6 +651,13 @@ The game SHALL show a unit card for the unit under the mouse on the next frame, 
 - GIVEN the player's hero is stunned for 3 s and slowed for 5 s
 - WHEN the HUD draws
 - THEN a status strip next to the hero panel shows STUN 3 and SLOW 5, debuffs first
+
+#### Scenario: A phone in portrait
+- GIVEN a 3v3 match on a touch phone at 390x844, 360x640 or 320x568
+- WHEN the HUD is drawn
+- THEN the minimap, score, heads and pause share one top band, Hold Fast and shop share the hero strip row
+- AND the rows that any lasting HUD block covers are at most 30% of the screen height
+- AND every touch control is still at least 44 css px on its shorter side
 
 #### Scenario: Touch shop
 
