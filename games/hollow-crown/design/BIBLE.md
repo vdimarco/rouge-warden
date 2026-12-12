@@ -205,7 +205,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: tall and square, an iron hood with a slit visor, a heavy leather apron, and a **ladle staff** with a crucible of molten slag at the top. Reads as a dark block with a bright cup.
 - Colors: iron `#48464c`, apron `#6a4a30`, slag `#e8702a`, molten `#ffb02e`.
 - Personal light: the crucible, `#ffb02e`, radius 3, flickers.
-- Stats: HP 490 (+72), mana 310 (+34), armor 1 (+0.3), damage 43 (+2.6), attack interval 1.5, range 5.5, move 5.3.
+- Stats: HP 510 (+72), mana 310 (+34), armor 1 (+0.3), damage 45 (+2.6), attack interval 1.5, range 5.5, move 5.3.
 - Trait **Slag Skin**: +2 armor; her attacks slow 15% for 0.8 s.
 - Combos: Gorrum's Root Snare and Oriel's Molten Bead hold enemies in her pools; Brannoc's Bellows Blast pushes them into Foundry Floor; Firebreak's silence stops a channel (Wren's Grand Chord, Sela's Wickstorm) and a blink out.
 
@@ -250,7 +250,7 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: a broad bell-founder in a leather apron, a bronze bell for a helm, an anvil slung on his back and a long bell hammer. Reads as a round bell on wide shoulders with a long hammer.
 - Colors: coat `#4a3a34`, bronze `#b8862f`, iron `#8a8f96`, ember `#ffb84a`.
 - Personal light: the ember in the hammer head, `#ffb84a`, radius 2.5, flicker.
-- Stats: HP 640 (+90), mana 210 (+24), armor 3 (+0.5), damage 57 (+3.7), attack interval 1.6, range 1.6, move 5.4.
+- Stats: HP 660 (+90), mana 210 (+24), armor 3 (+0.5), damage 59 (+3.7), attack interval 1.6, range 1.6, move 5.4.
 - Trait **Ringing Iron**: each attack dents the target's armor by 2 for 3 s.
 - Combos: Bell Rush into Great Peal stuns twice in a row; Hesper's Kiln Ring and Hollin's Grove Hold keep a crowd inside the Peal.
 
@@ -265,15 +265,15 @@ Clips every hero needs (made from video references, then keyed into rigs): idle,
 - Silhouette: a tall, thin scribe in a long wine-red robe, a pointed charcoal hood, a burnt book on a chain at her hip and a tall quill staff with an ember at the nib. Reads as a pointed hood on a straight robe with a tall feather.
 - Colors: robe `#5a2030`, scarf `#e8d8b0`, ember `#ff7a3a`, hood `#2a2030`.
 - Personal light: the ember nib, `#ff7a3a`, radius 2.5, flicker.
-- Stats: HP 510 (+68), mana 320 (+34), armor 1 (+0.3), damage 47 (+2.7), attack interval 1.5, range 6, move 5.3.
+- Stats: HP 510 (+68), mana 320 (+34), armor 1 (+0.3), damage 49 (+2.9), attack interval 1.5, range 6, move 5.3.
 - Trait **Kindled Ink**: +10% spell damage.
 - Combos: Ember Mark before Burning Page; Hush Seal on a caster who channels (Fenna's Shroud Weave of the other side, Wren's Grand Chord).
 
 | Key | Name | Targeting | Effect | Damage | Range | Cooldown | Mana |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Q | Cinder Script | direction skillshot, width 0.8 | A line of burning script: the first enemy hit burns for 3 s | 85 / 135 / 185; burn 12 / 18 / 24 a second | 10 | 8 / 7 / 6 | 75 |
+| Q | Cinder Script | direction skillshot, width 0.8 | A line of burning script: the first enemy hit burns for 3 s | 85 / 135 / 185; burn 16 / 24 / 32 a second | 10 | 8 / 7 / 6 | 75 |
 | W | Hush Seal | point, circle radius 2, telegraph 0.5 s | The ground glows, then hurts and silences | 75 / 120 / 165; silence 1.2 / 1.5 / 1.8 s | 8 | 14 / 13 / 12 | 95 |
-| E | Ember Mark | unit, enemy hero | The hero takes 15 / 20 / 25% more damage for 4 s | 40 / 60 / 80 | 8 | 15 / 13 / 11 | 60 |
+| E | Ember Mark | unit, enemy hero | The hero takes 15 / 20 / 25% more damage for 4 s | 55 / 80 / 105 | 8 | 15 / 13 / 11 | 60 |
 | R | Burning Page | point, circle radius 3.5, telegraph 0.8 s | The page is marked, then burns three times 0.6 s apart | 85 / 130 / 175 per burn | 10 | 85 / 75 / 65 | 160 / 190 / 220 |
 
 ### 4.14 Dace Kettleback, the Boiler Gunner (Emberhold, ranged siege)

@@ -370,7 +370,7 @@ const HERO_ABILITIES = [
   // Cinder Script: a line of burning script; the first enemy hit burns for 3 s.
   A({ id: 'ysolde.q', slot: 'Q', target: 'direction', range: 10, cooldown: [8, 7, 6], cost: { mana: 75 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', width: 0.8,
     effects: [{ op: 'projectile', kind: 'free', speed: 17, radius: 0.4, range: 10, pierce: 0, mask: 'enemy', onHit: [
-      dmg([85, 135, 185]), { op: 'status', id: 'ysolde.burn', duration: 3, value: [12, 18, 24] },
+      dmg([85, 135, 185]), { op: 'status', id: 'ysolde.burn', duration: 3, value: [16, 24, 32] },
     ] }] }),
   // Hush Seal: the ground glows 0.5 s, then hurts and silences.
   A({ id: 'ysolde.w', slot: 'W', target: 'point', range: 8, cooldown: [14, 13, 12], cost: { mana: 95 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', telegraph: 0.5, radius: 2,
@@ -379,7 +379,7 @@ const HERO_ABILITIES = [
     ] }] }] }),
   // Ember Mark: an enemy hero takes 15 / 20 / 25% more damage from Ysolde for 4 s.
   A({ id: 'ysolde.e', slot: 'E', target: 'unit', targetMask: 'enemy hero', range: 8, cooldown: [15, 13, 11], cost: { mana: 60 }, anim: 'castE', castPoint: 0.5, castEvent: 'cast',
-    effects: [dmg([40, 60, 80]), { op: 'status', id: 'ysolde.marked', duration: 4, value: [15, 20, 25] }] }),
+    effects: [dmg([55, 80, 105]), { op: 'status', id: 'ysolde.marked', duration: 4, value: [15, 20, 25] }] }),
   // Burning Page: a page of fire 1 s later, then three burns 0.6 s apart in radius 3.5.
   A({ id: 'ysolde.r', slot: 'R', target: 'point', range: 10, cooldown: [85, 75, 65], cost: { mana: [160, 190, 220] }, anim: 'castR', castPoint: 0.583, castEvent: 'cast', telegraph: 0.8, radius: 3.5,
     effects: [{ op: 'delay', seconds: 0.8, effects: [{ op: 'repeat', count: 3, every: 0.6, effects: [
