@@ -242,6 +242,7 @@ let run = p1run;
 let theRun = null, runKill = null, templateLib = null;
 /** Jam twist (game/lastbody.js): the hero rig and clip JSON, and the body's enemy type per style, made on first use. */
 const heroBody = { rig: null, clips: {} }, bodyTypes = {};
+const BODY_WIN_BANNER = 'YOU TOOK IT BACK';
 const songs = {};
 const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR' };
 /** Event counts since the last load or restart (play-tests assert on these). */
@@ -307,7 +308,7 @@ function onPlayerDie(x, y, killer) {
 function onRoomClear() {
   if (game.mode === 'run' && theRun.room) { sys.loadout.onRoomClear(theRun.room); skillReward(theRun.room); }   // lane LOOT: augment offers
   game.roomsCleared++; game.decorDirty = true;
-  game.banner = BANNERS.clear; game.bannerT = 150;
+  if (!(game.bannerT > 0 && game.banner === BODY_WIN_BANNER)) { game.banner = BANNERS.clear; game.bannerT = 150; }   // jam twist: the body's banner stays up
   cue.roomClear();
 }
 /**
@@ -1848,7 +1849,7 @@ function lastBodyBeaten(x, y) {
   if (item && ITEM_INFO[item]) sys.loadout.drop(item, x, y);
   sys.meta.lastBody = null;
   sys.meta.save();
-  game.banner = 'YOU TOOK IT BACK'; game.bannerT = 180;
+  game.banner = BODY_WIN_BANNER; game.bannerT = 180;
   const st = sys.story;
   st.setContext(runNo(), theRun.biomeId, '', 0);
   storySay(st.pick('BODYWIN.'), { anchor: 'bottom', owner: 'body' });
