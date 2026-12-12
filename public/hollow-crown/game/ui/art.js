@@ -375,15 +375,16 @@ export function dimColor(c) {
 }
 const dimmed = (set) => (x, y, c) => set(x, y, dimColor(c));
 
-// Atlas layout (P5B, R5: 16 x 32 cells, 256 x 512 texels; it was 256 x 256 and full at 6 heroes and 12 items):
-// rows 0 to 13 (y 0 to 223) hold the icons, the 16 px heads and their dimmed twins, up to ICON_ROOM; y 224 to 255
-// is the 12 px heads' band (widgets.js); the 32 px portraits sit at y 256 and 288 (lit, 8 a row) and y 320 and
-// 352 (dimmed); the minimap picture at MINIMAP_ORIGIN (64 x 64).
-export const MINIMAP_ORIGIN = [0, 384];
-export const ICON_ROOM = 14 * 16;
-const BIG_Y = 256, BIG_DIM_Y = 320, BIG_PER_ROW = 8;
+// Atlas layout (P5B, R5: 16 x 32 cells; R6 integration: 16 x 40 cells, 256 x 640 texels, for 16 heroes):
+// rows 0 to 17 (y 0 to 287) hold the icons, the 16 px heads and their dimmed twins, up to ICON_ROOM; y 288 to 319
+// is the 12 px heads' band (SMALL_HEAD_Y, widgets.js); the 32 px portraits sit at y 320 and 352 (lit, 8 a row)
+// and y 384 and 416 (dimmed); the minimap picture at MINIMAP_ORIGIN (64 x 64).
+export const ICON_ROOM = 18 * 16;
+export const SMALL_HEAD_Y = 288;
+export const MINIMAP_ORIGIN = [0, 448];
+const BIG_Y = 320, BIG_DIM_Y = 384, BIG_PER_ROW = 8;
 export function createUiIcons(gl) {
-  const atlas = createIconAtlas(gl, { size: ICON, cols: 16, rows: 32 });
+  const atlas = createIconAtlas(gl, { size: ICON, cols: 16, rows: 40 });
   const cells = 2 * (ICON_IDS.length + HEAD_IDS.length);
   if (cells > ICON_ROOM) throw new Error(`icon atlas: ${cells} icon cells, room for ${ICON_ROOM}`);
   for (const id of ICON_IDS) atlas.add(id, (set) => paintIcon(id, set));

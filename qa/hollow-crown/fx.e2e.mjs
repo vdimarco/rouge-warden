@@ -58,8 +58,8 @@ const REQUIRED = [
   'holdFast.ember', 'holdFast.veil', 'recall', 'recall:arrive', 'levelUp', 'respawn', 'wren.trait',
 ];
 
-await check('1 effects exist for all 24 abilities and every shared, death, building and boss effect', () => {
-  assert.equal(ABILITY_IDS.length, 24);
+await check(`1 effects exist for all ${ABILITY_IDS.length} abilities and every shared, death, building and boss effect`, () => {
+  assert.equal(ABILITY_IDS.length, C.HERO_IDS.length * 4); // R6: 16 heroes, 64 abilities
   const missing = REQUIRED.filter((id) => !FX[id]);
   assert.deepEqual(missing, [], 'missing: ' + missing.join(', '));
   // every helper an effect names (shot, impact, land, play) exists too
@@ -81,7 +81,8 @@ await check('2 particle specs are whole pixels, cut or add, hex colors; every pa
 
 await check('3 every glowing effect has a light pool, and every light is stepped (3 or 4 rings)', () => {
   const glows = (d) => allParts(d).some((p) => p.draw || (p.emit && specOf(p.emit).blend === 'add'));
-  const noPool = Object.entries(FX).filter(([, d]) => glows(d) && !hasPool(d)).map(([id]) => id);
+  // R6 integration: ':aim' windup glyphs are unlit UI marks in the viewer's side colour (P6A), so they bring no pool.
+  const noPool = Object.entries(FX).filter(([id, d]) => !d.aim && !id.endsWith(':aim') && glows(d) && !hasPool(d)).map(([id]) => id);
   const bad = [];
   for (const [id, d] of Object.entries(FX)) for (const p of allParts(d)) if (p.light && p.light.steps !== 3 && p.light.steps !== 4) bad.push(id);
   assert.deepEqual(noPool, [], 'no pool: ' + noPool.join(', '));
