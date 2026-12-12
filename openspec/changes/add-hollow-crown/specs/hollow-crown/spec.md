@@ -974,6 +974,18 @@ The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fiel
 - WHEN the guide starts
 - THEN `practiceStep` is `move` and the first-match hint box does not show
 
+#### Scenario: Normal and Hard heroes answer a creep push
+
+- GIVEN a Normal or Hard bot team before 4:00, and an enemy creep wave of at least 2 more creeps than ours at one of its buildings with no enemy hero there
+- WHEN the team layer thinks (once a second)
+- THEN one hero for every 2 such creeps goes back to that building (the whole team at a base building at any time); Easy bots do not, and a pushing Normal or Hard bot hits a building that its creeps tank
+
+#### Scenario: An idle player's team does not win the probe
+
+- GIVEN `node qa/hollow-crown/bot.mjs 5 probe 1` (the player's hero stands idle, Normal bots)
+- WHEN the matches end
+- THEN each match has at least 6 hero kills and the idle player's team wins at most 1 of the 5
+
 ### Requirement: Power comes from play, and the shop sells once (R6 P6C)
 
 Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. XP from play SHALL follow a pace toward level 12 near 7:45, and only a hero that was out on the map in the last 30 s SHALL get an XP boost. The team behind in hero kills SHALL take less damage from enemy heroes and deal more to them (Rally). On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
