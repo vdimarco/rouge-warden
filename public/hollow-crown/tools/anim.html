@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollow Crown: anim viewer</title>
+<style>
+  :root { color-scheme: dark; --bg: #14161f; --panel: #1d2030; --line: #343a52; --text: #d8d4c8; --dim: #8d8a80; --hot: #ffb347; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 14px; margin: 0 8px 0 0; color: var(--hot); }
+  select, button, input { font: inherit; color: var(--text); background: #262a3d; border: 1px solid var(--line); border-radius: 3px; min-height: 32px; padding: 2px 8px; }
+  button { cursor: pointer; min-width: 44px; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; padding: 8px; }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); padding: 6px; }
+  figcaption { color: var(--dim); margin-bottom: 4px; }
+  canvas { display: block; width: 100%; image-rendering: pixelated; background: #0e1018; }
+  #timeline { height: 56px; }
+  #scrub { width: 100%; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border-bottom: 1px solid var(--line); padding: 2px 4px; text-align: left; }
+  .pass { color: #8fd18a; } .fail { color: #ff7a6b; } .na { color: var(--dim); }
+  #ref img { max-width: 100%; display: block; }
+  #info { white-space: pre-wrap; color: var(--dim); }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Anim viewer</h1>
+  <label>unit <select id="unit"></select></label>
+  <label>clip <select id="clip"></select></label>
+  <button id="play" title="play or pause (space)">pause</button>
+  <button id="step" title="one pose step (.)">step</button>
+  <label>speed <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option></select></label>
+  <label><input type="checkbox" id="move" checked> move at stride speed</label>
+  <label><input type="checkbox" id="plant" checked> plant feet</label>
+  <label><input type="checkbox" id="posestep" checked> pose step</label>
+</header>
+<main>
+  <figure><figcaption>side stick (z right) and front stick</figcaption><canvas id="stick" width="480" height="240"></canvas></figure>
+  <figure><figcaption>box-part stand-in, game camera (50 deg, 14 px per tile), low-res pixels x4</figcaption><canvas id="model" width="128" height="96"></canvas></figure>
+  <figure class="wide"><figcaption>timeline: keys (white), events (orange), hit or release (red); drag to scrub</figcaption>
+    <canvas id="timeline" width="960" height="56"></canvas><input id="scrub" type="range" min="0" max="1000" value="0"></figure>
+  <figure class="wide"><figcaption>foot slide (low-res px per step at default zoom, budget 1), skate (a lifted foot dragged along the ground, budget 1) and the gait the animator picked: stance (duty factor), cycles per second, stance sweep over the reachable chord, swing px per held pose</figcaption><div id="live"></div><table id="slide"></table></figure>
+  <figure><figcaption>clip info</figcaption><div id="info"></div></figure>
+  <figure id="ref"><figcaption>reference</figcaption><div id="refbody">loading</div></figure>
+</main>
+<script type="module" src="./anim.js"></script>
+</body>
+</html>

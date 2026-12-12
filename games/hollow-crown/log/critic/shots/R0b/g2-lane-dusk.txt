@@ -1,0 +1,24 @@
+=== lane-dusk @30 fps, 10 s: sim hits 0; anim hit within 1 tick 0; worst 0 ticks; lag histogram (anim tick - sim tick) {}; anim hits 0
+  #  0 barkling     poseHz 10 walk             skate 0.62 px (footR walk t=3.40) | chest rot changes 9.9/s, move-only 4.2/s (max 0.62 px) | spring max 0.0 deg  | yaw flips 2
+  #  1 barkling     poseHz 10 walk             skate 0.62 px (footR walk t=3.40) | chest rot changes 9.9/s, move-only 4.2/s (max 0.62 px) | spring max 0.0 deg  | yaw flips 2
+  #  2 barkling     poseHz 10 walk             skate 0.62 px (footR walk t=3.40) | chest rot changes 9.9/s, move-only 4.2/s (max 0.62 px) | spring max 0.0 deg  | yaw flips 2
+  #  3 barkling     poseHz 10 walk             skate 0.62 px (footR walk t=3.40) | chest rot changes 9.9/s, move-only 4.2/s (max 0.62 px) | spring max 0.0 deg  | yaw flips 2
+  #  4 sparkslinger poseHz 10 walk             skate 0.30 px (footL walk t=9.87) | chest rot changes 9.9/s, move-only 13.0/s (max 1.19 px) | spring max 13.5 deg slingCord@walk | yaw flips 1
+  #  5 sparkslinger poseHz 10 walk             skate 0.30 px (footL walk t=9.87) | chest rot changes 9.9/s, move-only 13.0/s (max 1.19 px) | spring max 13.5 deg slingCord@walk | yaw flips 1
+  #  6 sparkslinger poseHz 10 walk             skate 0.30 px (footL walk t=9.87) | chest rot changes 9.9/s, move-only 13.0/s (max 1.19 px) | spring max 13.5 deg slingCord@walk | yaw flips 1
+=== lane-dusk @60 fps, 10 s: sim hits 0; anim hit within 1 tick 0; worst 0 ticks; lag histogram (anim tick - sim tick) {}; anim hits 0
+  #  0 barkling     poseHz 10 idle,walk        skate 0.60 px (footR walk t=3.42) | chest rot changes 10.0/s, move-only 8.3/s (max 0.65 px) | spring max 0.0 deg  | yaw flips 3
+  #  1 barkling     poseHz 10 idle,walk        skate 0.60 px (footR walk t=3.42) | chest rot changes 10.0/s, move-only 8.3/s (max 0.65 px) | spring max 0.0 deg  | yaw flips 3
+  #  2 barkling     poseHz 10 idle,walk        skate 0.60 px (footR walk t=3.42) | chest rot changes 10.0/s, move-only 8.3/s (max 0.65 px) | spring max 0.0 deg  | yaw flips 3
+  #  3 barkling     poseHz 10 idle,walk        skate 0.60 px (footR walk t=3.42) | chest rot changes 10.0/s, move-only 8.3/s (max 0.65 px) | spring max 0.0 deg  | yaw flips 3
+  #  4 sparkslinger poseHz 10 idle,walk        skate 0.41 px (footL walk t=3.82) | chest rot changes 10.0/s, move-only 32.8/s (max 1.20 px) | spring max 12.2 deg slingCord@walk | yaw flips 2
+  #  5 sparkslinger poseHz 10 idle,walk        skate 0.41 px (footL walk t=3.82) | chest rot changes 10.0/s, move-only 32.8/s (max 1.20 px) | spring max 12.2 deg slingCord@walk | yaw flips 2
+  #  6 sparkslinger poseHz 10 idle,walk        skate 0.41 px (footL walk t=3.82) | chest rot changes 10.0/s, move-only 32.8/s (max 1.20 px) | spring max 12.2 deg slingCord@walk | yaw flips 2
+=== lane-dusk @144 fps, 10 s: sim hits 0; anim hit within 1 tick 0; worst 0 ticks; lag histogram (anim tick - sim tick) {}; anim hits 0
+  #  0 barkling     poseHz 10 idle,walk        skate 0.43 px (footL walk t=4.50) | chest rot changes 10.2/s, move-only 17.3/s (max 0.66 px) | spring max 0.0 deg  | yaw flips 3
+  #  1 barkling     poseHz 10 idle,walk        skate 0.43 px (footL walk t=4.50) | chest rot changes 10.2/s, move-only 17.3/s (max 0.66 px) | spring max 0.0 deg  | yaw flips 3
+  #  2 barkling     poseHz 10 idle,walk        skate 0.43 px (footL walk t=4.50) | chest rot changes 10.2/s, move-only 17.3/s (max 0.66 px) | spring max 0.0 deg  | yaw flips 3
+  #  3 barkling     poseHz 10 idle,walk        skate 0.43 px (footL walk t=4.50) | chest rot changes 10.2/s, move-only 17.3/s (max 0.66 px) | spring max 0.0 deg  | yaw flips 3
+  #  4 sparkslinger poseHz 10 idle,walk        skate 0.43 px (footL walk t=3.84) | chest rot changes 10.2/s, move-only 83.6/s (max 1.18 px) | spring max 12.2 deg slingCord@walk | yaw flips 2
+  #  5 sparkslinger poseHz 10 idle,walk        skate 0.43 px (footL walk t=3.84) | chest rot changes 10.2/s, move-only 83.6/s (max 1.18 px) | spring max 12.2 deg slingCord@walk | yaw flips 2
+  #  6 sparkslinger poseHz 10 idle,walk        skate 0.43 px (footL walk t=3.84) | chest rot changes 10.2/s, move-only 83.6/s (max 1.18 px) | spring max 12.2 deg slingCord@walk | yaw flips 2

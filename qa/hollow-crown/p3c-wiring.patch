@@ -1,0 +1,58 @@
+--- a/public/hollow-crown/game/main.js
++++ b/public/hollow-crown/game/main.js
+@@ -24,6 +24,7 @@
+ import { MAP_SCENES, MAP_SCENE_NAMES } from './view/map-scenes.js';
+ import { createMirror } from './view/mirror.js';
+ import { createHudModel } from './view/hud-model.js';
++import { createAim } from './view/aim.js';
+ import { installTestHooks } from './test.js';
+ import { buildMapScene } from './content/map/scene.js';
+ import { PLACE_IDS } from './content/places.js';
+@@ -498,7 +499,7 @@
+   function endMatchView() {
+     if (!st.match) return;
+     st.match.ctx.events.off && st.match.ctx.events.off('*', onMatchEvent);
+-    st.match = null; st.mirror = null; st.hud = null; lookup = null;
++    st.match = null; st.mirror = null; st.hud = null; lookup = null; aimMod.clear();
+     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
+     st.hint = null; st.pulse = null;
+     fx.clear();
+@@ -522,7 +523,7 @@
+       case 'nightFall': banners.push('night', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'night' }); break;
+       case 'dayBreak': banners.push('dawn', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'dawn' }); break;
+       case 'castFailed':
+-        if (e.unit === st.match.player.id) events.push({ tick: st.tick, type: 'castFailed', slot: e.slot, reason: e.reason });
++        if (e.unit === st.match.player.id) { events.push({ tick: st.tick, type: 'castFailed', slot: e.slot, reason: e.reason }); if (st.hud && st.hud.refuse(e.slot, e.reason)) sound.ui('clink'); }
+         break;
+       case 'structureDestroyed':
+         if (/watch|keep|spire|tower/i.test(e.structure || '')) { banners.push('tower', undefined, e.by ?? (1 - e.team)); events.push({ tick: st.tick, type: 'banner', kind: 'tower' }); }
+@@ -630,6 +631,8 @@
+       // Ability icon on the HUD (P3A, PLAY-4): arm the aim; no-target abilities cast at once.
+       case 'arm': {
+         if (!m) break;
++        const why = canCast(m.ctx, me, c.slot);
++        if (why === 'rank' || why === 'cooldown' || why === 'mana' || why === 'disabled') { did = { unit: me, type: 'arm', slot: c.slot, ok: false, reason: why }; if (st.hud && st.hud.refuse(c.slot, why)) sound.ui('clink'); break; }
+         const r = actions.arm(c.slot);
+         if (r === 'none') { const [x, z] = playerXZ(); return command({ type: 'cast', slot: c.slot, x, z, target: null, src: c.src }); }
+         did = r;
+@@ -671,7 +674,7 @@
+           // rank, mana, cooldown and stun are checked before the order goes in (R1 CR-game 6); a refused
+           // cast says why in `did` and in the app log ('castFailed'), and the sim's own castFailed is logged too
+           const ok = canCast(m.ctx, me, c.slot);
+-          if (ok !== true) { did = { unit: me, type: 'cast', slot: c.slot, ok: false, reason: ok }; events.push({ tick: st.tick, type: 'castFailed', slot: c.slot, reason: ok, src: 'command' }); }
++          if (ok !== true) { did = { unit: me, type: 'cast', slot: c.slot, ok: false, reason: ok }; events.push({ tick: st.tick, type: 'castFailed', slot: c.slot, reason: ok, src: 'command' }); if (st.hud && st.hud.refuse(c.slot, ok)) sound.ui('clink'); }
+           else { did = { unit: me, type: 'cast', slot: c.slot, x: c.x, z: c.z, target: simTarget(c.target) }; if (c.queue) did.queue = true; m.queue(did); }
+         }
+         break;
+@@ -982,9 +985,9 @@
+   }
+   // P3C aim preview (game/view/aim.js, aim.update(actions, hero, abilityInfo) -> selection.setPreview).
+   // A guarded stub until the module lands (a dynamic import of a missing file logs a 404).
+-  const aimMod = null;
++  const aimMod = createAim({ selection, input, pick: picker, pos: fxPos, canvas, attackRange: (id) => (st.match ? st.match.ctx.world.f.range[id & 4095] : 1), rank: (id, s) => (st.hud ? st.hud.m.player.abilities[SLOT_KEYS.indexOf(s)].rank : 1) });
+   function updateAim() {
+-    if (!aimMod || !aimMod.update || !st.match) return;
++    if (!st.match) { aimMod.clear(); return; }
+     const hero = st.hud && st.hud.player ? st.hud.player : st.match.player;
+     aimMod.update(actions, hero, slotInfo);
+   }

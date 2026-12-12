@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollow Crown - map viewer</title>
+<style>
+  :root { --bg: #141018; --panel: #2a2230; --edge: #4a3e52; --text: #f2ead8; --dim: #9a90a0; --gold: #ffd27a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.35 system-ui, sans-serif; overflow: hidden; }
+  header { position: fixed; left: 0; right: 0; top: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px;
+    background: rgba(42, 34, 48, 0.9); border-bottom: 1px solid var(--edge); z-index: 2; }
+  header h1 { font-size: 14px; margin: 0 8px 0 0; color: var(--gold); }
+  header label { display: inline-flex; gap: 4px; align-items: center; min-height: 44px; }
+  button, select { background: #1c1622; color: var(--text); border: 1px solid var(--edge); border-radius: 3px; padding: 0 10px; min-height: 44px; }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  #status { color: var(--dim); font: 11px ui-monospace, monospace; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  body.test header { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ardenmere</h1>
+  <label>Place <select id="place"></select></label>
+  <label>Mood <select id="mood"><option>dawn</option><option>day</option><option>dusk</option><option>night</option></select></label>
+  <label><input type="checkbox" id="isolate"> One palette</label>
+  <button id="moodShot">Crownfall framing</button>
+  <span id="status">arrows or WASD pan, + and - zoom</span>
+</header>
+<canvas id="c"></canvas>
+<script type="module" src="./map.js"></script>
+</body>
+</html>

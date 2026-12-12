@@ -1,0 +1,72 @@
+{
+ "desk": {
+  "tilesH": 17.142857142857142,
+  "tilesW": 30.5
+ },
+ "results": [
+  {
+   "size": "390x844",
+   "dpr": 1,
+   "free": 72.8,
+   "tilesH": 30.14,
+   "tilesW": 13.93,
+   "ppt": 14
+  },
+  {
+   "size": "844x390",
+   "dpr": 1,
+   "free": 73.8,
+   "tilesH": 13.93,
+   "tilesW": 30.14,
+   "ppt": 14
+  },
+  {
+   "size": "360x640",
+   "dpr": 1,
+   "free": 62.1,
+   "tilesH": 22.86,
+   "tilesW": 12.86,
+   "ppt": 14
+  },
+  {
+   "size": "320x568",
+   "dpr": 1,
+   "free": 55.1,
+   "tilesH": 20.29,
+   "tilesW": 11.43,
+   "ppt": 14
+  },
+  {
+   "size": "390x844",
+   "dpr": 2,
+   "free": 72.8,
+   "tilesH": 40.21,
+   "tilesW": 18.57,
+   "ppt": 14
+  },
+  {
+   "size": "844x390",
+   "dpr": 2,
+   "free": 73.8,
+   "tilesH": 18.57,
+   "tilesW": 40.21,
+   "ppt": 14
+  },
+  {
+   "size": "360x640",
+   "dpr": 2,
+   "free": 62.1,
+   "tilesH": 30.5,
+   "tilesW": 17.14,
+   "ppt": 14
+  },
+  {
+   "size": "320x568",
+   "dpr": 2,
+   "free": 55.1,
+   "tilesH": 27.07,
+   "tilesW": 15.29,
+   "ppt": 14
+  }
+ ]
+}

@@ -1,0 +1,140 @@
+== lane-dusk
+   pool_rays 68
+   pool_distinct_shades_median 4.0
+   pool_distinct_hist {1: 5, 2: 11, 3: 6, 4: 28, 5: 13, 6: 4, 9: 1}
+   pool_transitions_median 4.0
+   pool_colors ['#2d5837 432', '#4f8a48 389', '#48464c 363', '#406d48 308', '#352f41 307', '#86b641 279', '#5d605c 160', '#241c34 75']
+   ground_color_steps 7245
+   ground_steps_hue_jump_gt90 0.12298136645962733
+   ground_steps_hue_jump_gt90_with_dL_lt0.05 0.013664596273291925
+   ground_colors 30
+   halo_px 366
+   halo_colors ['#c8703f 138', '#e8a15a 70', '#5ff2e0 38', '#fff1c9 29', '#fff0c0 27', '#ffd27a 21']
+   rim_px 230
+   rim_colors ['#20342a 48', '#5d605c 48', '#fff1c9 31', '#48464c 21', '#2d5837 20', '#bdb6a8 19']
+   rim_on_ground_px 0
+   outline_world_px 2252
+   outline_world_colors ['#0b0e24 2027', '#0d182c 216', '#192737 5', '#151c33 4']
+   outline_world_L_max 0.2680097940915955
+   outline_unit_px 257
+   outline_unit_colors ['#0b0e24 234', '#0d182c 23']
+   outline_unit_L_max 0.2104400237203521
+   unit_border 250
+   unit_border_outlined 1.0
+   unit_border_lighter_than_ground 0
+   ground_colors_ge3pct 8
+   ground_top ['#20342a 38108', '#1f3a5a 12381', '#0d182c 11147', '#2d5837 5565', '#406d48 4154', '#352f41 4097']
+   bridge_colors_ge3pct 6
+   bridge_top ['#5d605c 1491', '#48464c 1013', '#352f41 710', '#979779 637', '#0b0e24 483', '#241c34 340']
+   ring_colors_ge3pct 7
+   ring_top ['#48464c 371', '#352f41 269', '#241c34 264', '#0b0e24 108', '#5d605c 93', '#979779 49']
+   watch_colors_ge3pct 4
+   watch_top ['#7a1f24 667', '#9c4a2f 364', '#5a2e22 227', '#0b0e24 62', '#ffb347 34', '#e8a15a 9']
+   unit_inner_colors 13
+   unit_top ['#c8703f 87', '#5a2e22 43', '#979779 31', '#3c2a5a 29', '#0b0e24 17', '#bdb6a8 14']
+   water_px 321
+   water_colors_ge2pct 4
+   water_top ['#20342a 233', '#0b0e24 42', '#2d5837 29', '#0d182c 17']
+   ids_top [(1, 90516), (2, 6125), (3, 1765), (4, 1624), (25, 368), (17, 366), (23, 355), (27, 323)]
+== night
+   pool_rays 69
+   pool_distinct_shades_median 4.0
+   pool_distinct_hist {1: 9, 2: 9, 3: 13, 4: 23, 5: 9, 6: 4, 8: 2}
+   pool_transitions_median 4.0
+   pool_colors ['#2d5837 488', '#4f8a48 414', '#352f41 351', '#48464c 325', '#406d48 223', '#86b641 216', '#241c34 100', '#5d605c 78']
+   ground_color_steps 7283
+   ground_steps_hue_jump_gt90 0.12000549224220788
+   ground_steps_hue_jump_gt90_with_dL_lt0.05 0.0019222847727584787
+   ground_colors 30
+   halo_px 324
+   halo_colors ['#c8703f 118', '#e8a15a 66', '#5ff2e0 41', '#b07aff 35', '#ffd27a 21', '#fff1c9 19']
+   rim_px 287
+   rim_colors ['#20342a 80', '#48464c 48', '#5d605c 33', '#fff1c9 31', '#979779 14', '#0b0e24 13']
+   rim_on_ground_px 0
+   outline_world_px 2253
+   outline_world_colors ['#0b0e24 2121', '#0d182c 123', '#151c33 5', '#192737 4']
+   outline_world_L_max 0.2680097940915955
+   outline_unit_px 257
+   outline_unit_colors ['#0b0e24 234', '#0d182c 23']
+   outline_unit_L_max 0.2104400237203521
+   unit_border 250
+   unit_border_outlined 1.0
+   unit_border_lighter_than_ground 0
+   ground_colors_ge3pct 6
+   ground_top ['#20342a 38793', '#0d182c 21095', '#2d5837 6811', '#352f41 3649', '#4f8a48 2945', '#0b0e24 2895']
+   bridge_colors_ge3pct 5
+   bridge_top ['#5d605c 1502', '#352f41 1024', '#48464c 987', '#0b0e24 698', '#979779 346', '#151c33 124']
+   ring_colors_ge3pct 5
+   ring_top ['#0b0e24 321', '#151c33 284', '#48464c 283', '#352f41 176', '#979779 70', '#241c34 28']
+   watch_colors_ge3pct 3
+   watch_top ['#0b0e24 952', '#5a2e22 267', '#7a1f24 65', '#9c4a2f 35', '#ffb347 26', '#e8a15a 17']
+   unit_inner_colors 16
+   unit_top ['#5a2e22 109', '#0b0e24 42', '#352f41 22', '#241c34 18', '#bdb6a8 14', '#c8703f 10']
+   water_px 321
+   water_colors_ge2pct 3
+   water_top ['#20342a 261', '#0b0e24 52', '#0d182c 8']
+   ids_top [(1, 90516), (2, 6125), (3, 1765), (4, 1624), (25, 368), (17, 366), (23, 355), (27, 323)]
+== day
+   pool_rays 14
+   pool_distinct_shades_median 2.0
+   pool_distinct_hist {1: 3, 2: 5, 3: 1, 4: 4, 5: 1}
+   pool_transitions_median 3.0
+   pool_colors ['#406d48 70', '#2d5837 68', '#48464c 59', '#5d605c 52', '#9cca43 45', '#86b641 40', '#352f41 34', '#d4e17d 27']
+   ground_color_steps 8350
+   ground_steps_hue_jump_gt90 0.07281437125748504
+   ground_steps_hue_jump_gt90_with_dL_lt0.05 0.006706586826347305
+   ground_colors 30
+   halo_px 389
+   halo_colors ['#c8703f 176', '#b07aff 50', '#5ff2e0 48', '#e8a15a 38', '#fff0c0 29', '#fff1c9 18']
+   rim_px 266
+   rim_colors ['#bdb6a8 46', '#979779 41', '#fff1c9 40', '#406d48 28', '#5d605c 24', '#86b641 23']
+   rim_on_ground_px 0
+   outline_world_px 2254
+   outline_world_colors ['#0b0e24 1926', '#0d182c 319', '#151c33 5', '#192737 4']
+   outline_world_L_max 0.2680097940915955
+   outline_unit_px 256
+   outline_unit_colors ['#0b0e24 234', '#0d182c 22']
+   outline_unit_L_max 0.2104400237203521
+   unit_border 250
+   unit_border_outlined 1.0
+   unit_border_lighter_than_ground 0
+   ground_colors_ge3pct 6
+   ground_top ['#4f8a48 31561', '#20342a 16616', '#1f3a5a 11148', '#3d818c 7698', '#352f41 5789', '#2f6a8a 4454']
+   bridge_colors_ge3pct 4
+   bridge_top ['#48464c 1741', '#5d605c 1344', '#979779 1048', '#bdb6a8 491', '#151c33 33', '#352f41 21']
+   ring_colors_ge3pct 7
+   ring_top ['#5d605c 290', '#241c34 214', '#48464c 212', '#352f41 168', '#979779 122', '#151c33 94']
+   watch_colors_ge3pct 6
+   watch_top ['#9c4a2f 739', '#5a2e22 288', '#7a1f24 115', '#0b0e24 70', '#3a2a20 56', '#c8703f 43']
+   unit_inner_colors 14
+   unit_top ['#7a1f24 70', '#9c4a2f 36', '#5a2e22 26', '#979779 25', '#6a4a9a 23', '#3c2a5a 22']
+   water_px 321
+   water_colors_ge2pct 6
+   water_top ['#406d48 87', '#2d5837 73', '#4f8a48 52', '#0b0e24 43', '#20342a 43', '#0d182c 18']
+   ids_top [(1, 90516), (2, 6125), (3, 1765), (4, 1624), (25, 368), (17, 366), (23, 355), (27, 323)]
+== clash-night
+   ground_color_steps 754
+   ground_steps_hue_jump_gt90 0.36074270557029176
+   ground_steps_hue_jump_gt90_with_dL_lt0.05 0.0
+   ground_colors 8
+   halo_px 124
+   halo_colors ['#c8703f 55', '#e8a15a 29', '#5ff2e0 15', '#ffd27a 15', '#ffb347 8', '#ff6a1f 2']
+   rim_px 255
+   rim_colors ['#20342a 67', '#48464c 25', '#e8a15a 18', '#111930 17', '#5d605c 15', '#241c34 15']
+   rim_on_ground_px 0
+   outline_world_px 1288
+   outline_world_colors ['#0b0e24 1248', '#0d182c 30', '#241c34 8', '#151c33 2']
+   outline_world_L_max 0.24814669393636382
+   outline_unit_px 1049
+   outline_unit_colors ['#0b0e24 918', '#0d182c 131']
+   outline_unit_L_max 0.2104400237203521
+   unit_border 1030
+   unit_border_outlined 1.0
+   unit_border_lighter_than_ground 10
+   ground_colors_ge3pct 2
+   ground_top ['#20342a 64434', '#0d182c 5930', '#3d818c 114', '#5fa8c0 101', '#2d5837 100', '#0b0e24 74']
+   bridge_colors_ge3pct 6
+   bridge_top ['#0b0e24 8346', '#352f41 3306', '#48464c 3185', '#5d605c 2669', '#241c34 2314', '#151c33 1337']
+   unit_inner_colors 26
+   unit_top ['#0b0e24 294', '#5a2e22 248', '#c8703f 120', '#7a1f24 77', '#352f41 66', '#9c4a2f 59']
+   ids_top [(1, 71009), (2, 28190), (50, 338), (22, 266), (39, 261), (63, 258), (35, 247), (51, 223)]

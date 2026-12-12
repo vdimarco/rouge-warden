@@ -1,0 +1,33 @@
+ok   every BIBLE row matches the content data (target, size, range, cooldown, mana, ranks)
+ok   Brannoc Q Shovelful of Coals: radius 2.5 after 0.4 s, burn 3 s, slow 20% for 2 s
+ok   Brannoc W Bellows Blast: cone 90 deg length 4, pushes 2.5 tiles
+ok   Brannoc E Banked Heat: 1 Heat per hero or tower hit, at 10 the next attack bursts radius 2 and stuns 0.8 s
+ok   Brannoc R Furnace Drop: leap to 8, radius 3.5 stun, burning ground 3 s at 30 per s
+ok   Sela Q Fuse Bolt: width 0.8 to 10, sticks in the first enemy, pops after 0.8 s for 50% more in radius 1.5
+ok   Sela W Flare: radius 6 for 6 s, lights and reveals, enemies inside take +10/15/20% from Sela only
+ok   Sela E Quick Step: dash 3.5, next attack within 3 s deals +40/70/100
+ok   Sela R Wickstorm: 10 bolts over 2.5 s across a 60 deg cone of length 8; a stun or a move ends it
+ok   Oriel Q Lens Beam: 0.5 s focus, line width 1 length 9, hurts enemies and heals allies
+ok   Oriel W Glass Bulwark: ally shield 4 s, breaking shards hit enemies in radius 2
+ok   Oriel E Molten Bead: point radius 1.5, roots 1.0 / 1.3 / 1.6 s
+ok   Oriel R Prism Dome: radius 4 for 4 / 5 / 6 s, allies heal each second, enemy projectiles stop at the wall
+ok   Mirrow Q Dust Veil: radius 3, enemies miss 50% for 2 s, Mirrow hidden 1.5 / 2 / 2.5 s until she attacks
+ok   Mirrow W Hook Rend: two slashes at range 1.8, the second bleeds 4 s
+ok   Mirrow E Moth Flit: blink 6 / 7 / 8; at night +2 range and half cooldown
+ok   Mirrow R Lampsnuffer: enemy hero within 5, damage + 10% missing HP, vision 2 and silence 1.5 / 2 / 2.5 s
+ok   Gorrum Q Root Snare: width 1.2 to 8, passes creeps, roots and drags the first hero 2 tiles
+ok   Gorrum W Stonefall Slam: radius 2.8 around him, slow 35% for 1.5 s
+ok   Gorrum E Overgrowth: toggle; 2 / 4 / 6% max HP per s, -15% speed, 8 mana per s
+ok   Gorrum R Elder Rising: 1.5x size for 8 / 10 / 12 s, +30% damage, +300 / 450 / 600 HP, cleave 50%, slow immune
+ok   Wren Q Resonant Shard: width 0.8 to 11, pierces, marks Resonating 3 s
+ok   Wren W Echo Note: radius 2.2 after 0.6 s; Resonating enemies are stunned 1.0 s and lose the mark
+ok   Wren E Shatterward: shield for 2.5 s; when it breaks or ends it slows enemies in radius 2 by 40% for 1.5 s
+ok   Wren R Grand Chord: radius 5 to 10, three pulses 0.66 s apart, the last stuns 1.0 s; a move ends it
+ok   Brannoc trait Heavy Frame: no knockback, 10% less tower damage
+ok   Sela trait Candlehat: night vision 9 (others 7); day 13
+ok   Oriel trait Warm Breath: allies he heals or shields gain 10% speed for 1.5 s
+ok   Mirrow trait Night-born: at night +10% speed and +8% damage
+ok   Gorrum trait Deep Roots: +2 HP regen per s after standing still 1 s
+ok   Wren trait Resonance: every 4th ability cast refunds 30 mana
+ok   castPoint matches the pose tables: castEvent within 1 tick, leap land within 1 tick
+32/32 kit checks passed

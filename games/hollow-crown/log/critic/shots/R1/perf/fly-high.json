@@ -1,0 +1,159 @@
+{
+ "cfg": {
+  "q": "high",
+  "w": 1280,
+  "h": 720,
+  "fly": 1,
+  "flyStep": 8,
+  "shots": "/home/user/rouge-warden/games/hollow-crown/log/critic/shots/R1/perf"
+ },
+ "load": {
+  "readyAt": 3675.7000000001863,
+  "nav": 27.200000000186265,
+  "wallMs": 3682
+ },
+ "fly": {
+  "flyTime": 480,
+  "spots": 768,
+  "top": [
+   {
+    "zoom": 2,
+    "x": 76,
+    "z": 52,
+    "cx": 76,
+    "cz": 52,
+    "draws": 126,
+    "tris": 290288,
+    "lights": 23,
+    "cpuMs": 2.3
+   },
+   {
+    "zoom": 2,
+    "x": 52,
+    "z": 52,
+    "cx": 52,
+    "cz": 52,
+    "draws": 124,
+    "tris": 296328,
+    "lights": 21,
+    "cpuMs": 2.4
+   },
+   {
+    "zoom": 2,
+    "x": 68,
+    "z": 52,
+    "cx": 68,
+    "cz": 52,
+    "draws": 120,
+    "tris": 268668,
+    "lights": 21,
+    "cpuMs": 267.4
+   },
+   {
+    "zoom": 2,
+    "x": 36,
+    "z": 68,
+    "cx": 36,
+    "cz": 68,
+    "draws": 120,
+    "tris": 307340,
+    "lights": 22,
+    "cpuMs": 0.7
+   },
+   {
+    "zoom": 2,
+    "x": 60,
+    "z": 68,
+    "cx": 60,
+    "cz": 68,
+    "draws": 120,
+    "tris": 269556,
+    "lights": 30,
+    "cpuMs": 0.9
+   },
+   {
+    "zoom": 2,
+    "x": 68,
+    "z": 68,
+    "cx": 68,
+    "cz": 68,
+    "draws": 120,
+    "tris": 264280,
+    "lights": 28,
+    "cpuMs": 0.8
+   }
+  ],
+  "topTris": [
+   {
+    "zoom": 2,
+    "x": 76,
+    "z": 20,
+    "cx": 76,
+    "cz": 20,
+    "draws": 114,
+    "tris": 350020,
+    "lights": 32,
+    "cpuMs": 347.3
+   },
+   {
+    "zoom": 2,
+    "x": 68,
+    "z": 20,
+    "cx": 68,
+    "cz": 20,
+    "draws": 112,
+    "tris": 349820,
+    "lights": 24,
+    "cpuMs": 1.2
+   },
+   {
+    "zoom": 2,
+    "x": 76,
+    "z": 28,
+    "cx": 76,
+    "cz": 28,
+    "draws": 118,
+    "tris": 338196,
+    "lights": 31,
+    "cpuMs": 455
+   }
+  ],
+  "topLights": [
+   {
+    "zoom": 2,
+    "x": 28,
+    "z": 100,
+    "cx": 28,
+    "cz": 100,
+    "draws": 96,
+    "tris": 213152,
+    "lights": 47,
+    "cpuMs": 0.8
+   },
+   {
+    "zoom": 2,
+    "x": 28,
+    "z": 108,
+    "cx": 28,
+    "cz": 108,
+    "draws": 94,
+    "tris": 183496,
+    "lights": 46,
+    "cpuMs": 0.7
+   },
+   {
+    "zoom": 2,
+    "x": 20,
+    "z": 100,
+    "cx": 20,
+    "cz": 100,
+    "draws": 88,
+    "tris": 185184,
+    "lights": 44,
+    "cpuMs": 0.7
+   }
+  ],
+  "medianDraws": 76
+ },
+ "errs": []
+}

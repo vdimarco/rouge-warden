@@ -1,0 +1,4 @@
+boss {"t":480,"big":[],"cycle":{"index":1,"pos":180,"night":true,"daylight":0}}
+cast KeyQ 9:06 d 5.5 {"unit":4124,"type":"cast","slot":"Q","x":83.42387288300196,"z":40.375225787758495,"target":4129}
+phone widgets [["touch:Q",700,326,56,56],["touch:Q:icon",712,336,32,32],["touch:W",704,262,56,56],["touch:W:icon",716,272,32,32],["touch:E",772,246,56,56],["touch:E:icon",784,256,32,32],["touch:R",636,326,56,56],["touch:R:icon",648,336,32,32],["touch:attack",764,310,72,72],["touch:item1",692,144,44,44],["touch:item1:icon",698,150,32,32],["touch:item2",742,144,44,44],["touch:item2:icon",748,150,32,32],["touch:item3",792,144,44,44],["touch:item4",692,194,44,44],["touch:item5",742,194,44,44],["touch:item6",792,194,44,44],["touch:holdFast",8,8,44,44],["touch:shop",60,8,44,44],["touch:pause",112,8,44,44]]
+errors 0 []

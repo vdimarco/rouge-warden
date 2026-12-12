@@ -1,0 +1,44 @@
+{
+  "note": "Motion jobs for the Veilwood heroes. run.mjs reads this. Prompts keep the camera locked and the background plain.",
+  "rawDir": "refs/_raw/motion/heroes-2",
+  "outDir": "refs/motion/heroes-2",
+  "suffix": " Locked camera, no camera movement, no zoom, no pan. Plain flat dark slate background stays empty the whole time. Same pixel art style, crisp pixels, dark 1px outline, no blur, no glow haze, no text. The character stays in the centre of the frame.",
+  "units": {
+    "mirrow": {
+      "sheet": "refs/locked/heroes-2/mirrow-turnaround.webp",
+      "fallbackBase": "refs/motion/heroes-2/base/mirrow.webp",
+      "basePrompt": "Show only the single hooded moth-winged assassin from this sheet, full body, three-quarter view facing right, standing, wings folded around her like a cloak, two hooked bone sickle claws, feathery antennae above the hood, teal eye-spots. Plain flat dark slate background #1e2132, no ground, no light ring, no other figures, no text. Same pixel art style and colours.",
+      "actions": {
+        "idle":   { "kind": "loop", "prompt": "The moth-winged assassin breathes slowly in place, hunched, the folded wing cloak rises and falls a little, antennae sway gently, claws twitch. She does not walk." },
+        "run":    { "kind": "loop", "prompt": "The moth-winged assassin runs in place facing right, low and fast, legs in a full running cycle, folded wings flutter behind her, claws held back. She stays in the same spot, a treadmill run." },
+        "attack": { "kind": "once", "prompt": "The moth-winged assassin makes one fast double slash to the right with her two sickle claws, a short lunge forward and back, then returns to her ready stance." },
+        "cast":   { "kind": "once", "prompt": "The moth-winged assassin snaps her moth wings wide open showing two big teal eye-spots, shakes a burst of small square violet dust motes off them, then folds the wings closed again." },
+        "hit-death": { "kind": "once", "prompt": "The moth-winged assassin is struck from the right and flinches back once, then is struck again, staggers, her wings droop and she collapses to the ground and lies still." }
+      }
+    },
+    "gorrum": {
+      "sheet": "refs/locked/heroes-2/gorrum-turnaround.webp",
+      "fallbackBase": "refs/motion/heroes-2/base/gorrum.webp",
+      "basePrompt": "Show only the single tree-ape from this sheet in pure side view facing right, on all fours, knuckle-walking on two huge arms with grey stone fists, one small head with a moss cap and two short antler branches, one moss mantle down the back, teal cracks in the bark. Plain flat dark slate background #1e2132, no ground, no light pool, no other figures, no text. Same pixel art style and colours.",
+      "actions": {
+        "idle":   { "kind": "loop", "prompt": "The huge tree-ape stands on all fours on his stone fists and breathes slowly, his back and moss mantle rise and fall, his head turns slightly. He does not walk." },
+        "run":    { "kind": "loop", "prompt": "The huge tree-ape knuckle-walks in place facing right like a gorilla, heavy stone fists and legs moving in a full gallop cycle, shoulders rolling. He stays in the same spot, a treadmill run." },
+        "attack": { "kind": "once", "prompt": "The huge tree-ape rears up a little and swings one heavy stone fist forward to the right in a hard punch, then drops back onto all fours." },
+        "cast":   { "kind": "once", "prompt": "The huge tree-ape rises up on his hind legs, lifts both stone fists high above his head and slams them down hard onto the ground in front of him, small square chips of stone jump up, then he settles back on all fours." },
+        "hit-death": { "kind": "once", "prompt": "The huge tree-ape is struck from the right and jerks back once, then is struck again, his arms give way and he slumps forward and falls onto his side, lying still, the teal cracks fade dark." }
+      }
+    },
+    "wren": {
+      "sheet": "refs/locked/heroes-2/wren-closeup.webp",
+      "fallbackBase": "refs/motion/heroes-2/base/wren.webp",
+      "basePrompt": "Show only the single robed mage from the picture, full body, three-quarter view facing right, a long bell-shaped layered midnight-blue and ice-white robe that reaches the floor and hides the feet, a deep hood, holding a tall crystal two-prong tuning-fork staff with an empty gap between the prongs, exactly three small cyan crystal shards floating around her head. Plain flat dark slate background #1e2132, no ground, no light ring, no other figures, no text. Same pixel art style and colours.",
+      "actions": {
+        "idle":   { "kind": "loop", "prompt": "The robed mage breathes slowly in place, her bell robe sways a little, the three small crystal shards circle slowly around her head, the staff stays upright. She does not walk." },
+        "run":    { "kind": "loop", "prompt": "The robed mage glides forward in place facing right, the bell robe hides her feet and its hem ripples and flows back, her body bobs gently, staff held forward, shards trail around her head. She stays in the same spot." },
+        "attack": { "kind": "once", "prompt": "The robed mage points her tuning-fork staff to the right and a small bright cyan crystal shard shoots from its prongs out of the frame, the staff recoils a little, then she returns to her stance." },
+        "cast":   { "kind": "once", "prompt": "The robed mage raises her tuning-fork staff high, the three crystal shards spin fast around her head, she strikes the staff down on the ground and square rings of cyan sound pulse out from her, then she lowers the staff." },
+        "hit-death": { "kind": "once", "prompt": "The robed mage is struck from the right and flinches back once, then is struck again, the three crystal shards fall and shatter, she sinks down and her robe collapses to the ground, lying still." }
+      }
+    }
+  }
+}

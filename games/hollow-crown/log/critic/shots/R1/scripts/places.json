@@ -1,0 +1,342 @@
+[
+ {
+  "shot": "place-crownfall-dusk",
+  "ref": "locked/places/mood-3-dusk.webp",
+  "colors": 52,
+  "uniform3x3": 85.0,
+  "fit_to_ref": 58.7,
+  "ref_covered": 93.8,
+  "ours": {
+   "meanL": 0.309,
+   "green": 13.6,
+   "warm": 2.3,
+   "violet": 13.3
+  },
+  "refm": {
+   "meanL": 0.297,
+   "green": 0.3,
+   "warm": 16.6,
+   "violet": 53.8
+  }
+ },
+ {
+  "shot": "place-crownscar-dusk",
+  "ref": "locked/places/lane-crownscar-dusk.webp",
+  "colors": 38,
+  "uniform3x3": 90.7,
+  "fit_to_ref": 82.1,
+  "ref_covered": 98.7,
+  "ours": {
+   "meanL": 0.244,
+   "green": 16.8,
+   "warm": 2.7,
+   "violet": 10.4
+  },
+  "refm": {
+   "meanL": 0.259,
+   "green": 0.0,
+   "warm": 6.8,
+   "violet": 29.0
+  }
+ },
+ {
+  "shot": "place-old-causeway-day",
+  "ref": "locked/places/lane-causeway-day.webp",
+  "colors": 49,
+  "uniform3x3": 82.0,
+  "fit_to_ref": 61.2,
+  "ref_covered": 97.7,
+  "ours": {
+   "meanL": 0.515,
+   "green": 37.6,
+   "warm": 22.0,
+   "violet": 0.1
+  },
+  "refm": {
+   "meanL": 0.448,
+   "green": 56.4,
+   "warm": 4.6,
+   "violet": 6.5
+  }
+ },
+ {
+  "shot": "place-reedmarch-night",
+  "ref": "locked/places/lane-reedmarch-night.webp",
+  "colors": 24,
+  "uniform3x3": 100.0,
+  "fit_to_ref": 97.4,
+  "ref_covered": 90.8,
+  "ours": {
+   "meanL": 0.251,
+   "green": 22.8,
+   "warm": 1.5,
+   "violet": 0.9
+  },
+  "refm": {
+   "meanL": 0.302,
+   "green": 3.2,
+   "warm": 9.7,
+   "violet": 11.2
+  }
+ },
+ {
+  "shot": "place-silverrun-night",
+  "ref": "locked/places/river-silverrun-moonlit.webp",
+  "colors": 51,
+  "uniform3x3": 89.0,
+  "fit_to_ref": 95.5,
+  "ref_covered": 98.3,
+  "ours": {
+   "meanL": 0.238,
+   "green": 15.7,
+   "warm": 2.1,
+   "violet": 0.6
+  },
+  "refm": {
+   "meanL": 0.272,
+   "green": 14.9,
+   "warm": 1.1,
+   "violet": 0.1
+  }
+ },
+ {
+  "shot": "place-wellstone-ford-dawn",
+  "ref": "places/river-wellstone-ford-dawn.webp",
+  "colors": 40,
+  "uniform3x3": 82.6,
+  "fit_to_ref": 25.3,
+  "ref_covered": 75.8,
+  "ours": {
+   "meanL": 0.374,
+   "green": 60.5,
+   "warm": 6.5,
+   "violet": 8.1
+  },
+  "refm": {
+   "meanL": 0.471,
+   "green": 0.0,
+   "warm": 21.2,
+   "violet": 8.9
+  }
+ },
+ {
+  "shot": "place-ashfern-wood-day",
+  "ref": "locked/places/jungle-ashfern-day.webp",
+  "colors": 31,
+  "uniform3x3": 81.2,
+  "fit_to_ref": 66.6,
+  "ref_covered": 90.3,
+  "ours": {
+   "meanL": 0.533,
+   "green": 35.7,
+   "warm": 42.7,
+   "violet": 10.2
+  },
+  "refm": {
+   "meanL": 0.469,
+   "green": 6.6,
+   "warm": 47.4,
+   "violet": 0.3
+  }
+ },
+ {
+  "shot": "place-kilnmoor-ruins-day",
+  "ref": "locked/places/jungle-kilnmoor-day.webp",
+  "colors": 34,
+  "uniform3x3": 100.0,
+  "fit_to_ref": 76.8,
+  "ref_covered": 86.6,
+  "ours": {
+   "meanL": 0.5,
+   "green": 42.6,
+   "warm": 43.1,
+   "violet": 0.8
+  },
+  "refm": {
+   "meanL": 0.387,
+   "green": 19.3,
+   "warm": 33.2,
+   "violet": 0.0
+  }
+ },
+ {
+  "shot": "place-glowcap-hollow-night",
+  "ref": "locked/places/jungle-glowcap-night.webp",
+  "colors": 28,
+  "uniform3x3": 92.3,
+  "fit_to_ref": 92.7,
+  "ref_covered": 90.0,
+  "ours": {
+   "meanL": 0.25,
+   "green": 39.5,
+   "warm": 0.0,
+   "violet": 5.8
+  },
+  "refm": {
+   "meanL": 0.26,
+   "green": 0.0,
+   "warm": 0.9,
+   "violet": 21.0
+  }
+ },
+ {
+  "shot": "place-shardfen-night",
+  "ref": "locked/places/jungle-shardfen-night.webp",
+  "colors": 26,
+  "uniform3x3": 85.8,
+  "fit_to_ref": 96.7,
+  "ref_covered": 99.3,
+  "ours": {
+   "meanL": 0.279,
+   "green": 62.6,
+   "warm": 0.0,
+   "violet": 0.2
+  },
+  "refm": {
+   "meanL": 0.245,
+   "green": 9.5,
+   "warm": 0.0,
+   "violet": 0.1
+  }
+ },
+ {
+  "shot": "place-cinder-hollow-night",
+  "ref": "locked/places/lair-cinder-hollow.webp",
+  "colors": 50,
+  "uniform3x3": 86.8,
+  "fit_to_ref": 92.8,
+  "ref_covered": 99.2,
+  "ours": {
+   "meanL": 0.245,
+   "green": 15.5,
+   "warm": 7.3,
+   "violet": 0.2
+  },
+  "refm": {
+   "meanL": 0.27,
+   "green": 3.1,
+   "warm": 15.9,
+   "violet": 1.8
+  }
+ },
+ {
+  "shot": "place-kilnreach-night",
+  "ref": "locked/places/base-kilnreach-night.webp",
+  "colors": 21,
+  "uniform3x3": 92.5,
+  "fit_to_ref": 98.1,
+  "ref_covered": 94.5,
+  "ours": {
+   "meanL": 0.372,
+   "green": 4.7,
+   "warm": 53.3,
+   "violet": 0.4
+  },
+  "refm": {
+   "meanL": 0.306,
+   "green": 1.0,
+   "warm": 25.2,
+   "violet": 3.5
+  }
+ },
+ {
+  "shot": "place-mossvault-night",
+  "ref": "locked/places/base-mossvault-night.webp",
+  "colors": 33,
+  "uniform3x3": 100.0,
+  "fit_to_ref": 30.5,
+  "ref_covered": 89.9,
+  "ours": {
+   "meanL": 0.307,
+   "green": 68.1,
+   "warm": 0.2,
+   "violet": 1.8
+  },
+  "refm": {
+   "meanL": 0.291,
+   "green": 35.3,
+   "warm": 0.0,
+   "violet": 1.4
+  }
+ },
+ {
+  "shot": "mood-dawn-A-01",
+  "ref": "locked/places/mood-1-dawn.webp",
+  "colors": 56,
+  "uniform3x3": 85.4,
+  "fit_to_ref": 74.6,
+  "ref_covered": 92.5,
+  "ours": {
+   "meanL": 0.383,
+   "green": 31.6,
+   "warm": 1.0,
+   "violet": 10.8
+  },
+  "refm": {
+   "meanL": 0.423,
+   "green": 14.6,
+   "warm": 12.3,
+   "violet": 10.3
+  }
+ },
+ {
+  "shot": "mood-day-A-01",
+  "ref": "locked/places/mood-2-day.webp",
+  "colors": 63,
+  "uniform3x3": 83.9,
+  "fit_to_ref": 39.4,
+  "ref_covered": 92.0,
+  "ours": {
+   "meanL": 0.508,
+   "green": 32.5,
+   "warm": 6.5,
+   "violet": 18.9
+  },
+  "refm": {
+   "meanL": 0.437,
+   "green": 62.4,
+   "warm": 3.0,
+   "violet": 1.1
+  }
+ },
+ {
+  "shot": "mood-dusk-A-01",
+  "ref": "locked/places/mood-3-dusk.webp",
+  "colors": 53,
+  "uniform3x3": 85.5,
+  "fit_to_ref": 60.8,
+  "ref_covered": 93.8,
+  "ours": {
+   "meanL": 0.306,
+   "green": 11.6,
+   "warm": 2.0,
+   "violet": 13.3
+  },
+  "refm": {
+   "meanL": 0.297,
+   "green": 0.3,
+   "warm": 16.6,
+   "violet": 53.8
+  }
+ },
+ {
+  "shot": "mood-night-A-01",
+  "ref": "locked/places/mood-4-night.webp",
+  "colors": 34,
+  "uniform3x3": 89.5,
+  "fit_to_ref": 93.2,
+  "ref_covered": 89.2,
+  "ours": {
+   "meanL": 0.236,
+   "green": 11.4,
+   "warm": 1.4,
+   "violet": 6.5
+  },
+  "refm": {
+   "meanL": 0.183,
+   "green": 2.5,
+   "warm": 1.7,
+   "violet": 0.7
+  }
+ }
+]

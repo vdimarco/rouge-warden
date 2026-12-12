@@ -1,0 +1,5 @@
+{"t":65,"mood":"day","median":41.9,"p95":61.1,"max":66.5,"cpuMedian":1.6,"cachedShare":0,"draws":54,"tris":169525,"lights":15,"units":13,"passMs":null}
+{"t":245,"mood":"night","median":43,"p95":60,"max":62.5,"cpuMedian":1.3,"cachedShare":0,"draws":55,"tris":131808,"lights":22,"units":7,"passMs":null}
+{"t":485,"mood":"night","median":42.8,"p95":64.5,"max":67.3,"cpuMedian":1.4,"cachedShare":0,"draws":65,"tris":176254,"lights":10,"units":17,"passMs":null}
+{"t":725,"mood":"day","median":47.7,"p95":72,"max":91.3,"cpuMedian":1.9,"cachedShare":0,"draws":64,"tris":184919,"lights":15,"units":14,"passMs":null}
+{"cfg":{"q":"low","w":640,"h":360,"marks":[60,240,480,720],"frames":120,"passes":false},"errs":[]}

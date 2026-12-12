@@ -1,0 +1,98 @@
+{
+ "date": "2026-12-06T08:07:40.464Z",
+ "results": [
+  {
+   "id": "proof-emb-watch",
+   "kind": "structure",
+   "tris": 482,
+   "pass": true,
+   "iouPass": 0.85,
+   "fitPass": 0.9,
+   "screenHeight": 66,
+   "screenHeightTarget": [
+    55,
+    70
+   ],
+   "errors": [],
+   "views": {
+    "threeQuarter": {
+     "iou": 0.8728,
+     "paletteFit": 0.9851,
+     "signature": 0.03,
+     "signatureKey": "#5a2e22",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1
+    }
+   }
+  },
+  {
+   "id": "proof-pine",
+   "kind": "prop",
+   "tris": 228,
+   "pass": true,
+   "iouPass": 0.8,
+   "fitPass": 0.9,
+   "screenHeight": 31,
+   "screenHeightTarget": null,
+   "errors": [],
+   "views": {
+    "threeQuarter": {
+     "iou": 0.8562,
+     "paletteFit": 0.9853,
+     "signature": 0.1797,
+     "signatureKey": "#2d5837",
+     "refSignatureKey": "#1a2a26",
+     "outline": 1
+    }
+   }
+  },
+  {
+   "id": "proof-brannoc-body",
+   "kind": "hero",
+   "tris": 1200,
+   "pass": false,
+   "iouPass": 0.8,
+   "fitPass": 0.9,
+   "screenHeight": 39,
+   "screenHeightTarget": [
+    20,
+    24
+   ],
+   "errors": [],
+   "views": {
+    "front": {
+     "iou": 0.748,
+     "paletteFit": 0.963,
+     "signature": 0.4138,
+     "signatureKey": "#c8703f",
+     "refSignatureKey": "#2b1d1a",
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.848,
+     "paletteFit": 0.9623,
+     "signature": 0.0081,
+     "signatureKey": "#5a2e22",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1
+    },
+    "side": {
+     "iou": 0.7652,
+     "paletteFit": 0.9821,
+     "signature": 0.2791,
+     "signatureKey": "#c8703f",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1
+    },
+    "back": {
+     "iou": 0.8015,
+     "paletteFit": 0.9984,
+     "signature": 0.2815,
+     "signatureKey": "#c8703f",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1
+    }
+   }
+  }
+ ]
+}

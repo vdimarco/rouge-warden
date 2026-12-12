@@ -1,0 +1,127 @@
+{
+ "date": "2026-12-06T12:03:31.910Z",
+ "results": [
+  {
+   "id": "proof-emb-watch",
+   "kind": "structure",
+   "tris": 1288,
+   "pass": true,
+   "iouPass": 0.85,
+   "fitPass": 0.9,
+   "screenHeight": 66,
+   "screenHeightTarget": [
+    55,
+    70
+   ],
+   "errors": [],
+   "views": {
+    "threeQuarter": {
+     "iou": 0.8727,
+     "paletteFit": 0.9748,
+     "signature": 0.03,
+     "signatureKey": "#5a2e22",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1,
+     "bands": {
+      "eave": 3,
+      "banner": 2
+     }
+    }
+   },
+   "screenHeightPass": true
+  },
+  {
+   "id": "proof-pine",
+   "kind": "prop",
+   "tris": 566,
+   "pass": true,
+   "iouPass": 0.8,
+   "fitPass": 0.9,
+   "screenHeight": 31,
+   "screenHeightTarget": null,
+   "errors": [],
+   "views": {
+    "threeQuarter": {
+     "iou": 0.8537,
+     "paletteFit": 0.9733,
+     "signature": 0.0605,
+     "signatureKey": "#20342a",
+     "refSignatureKey": "#1a2a26",
+     "outline": 1,
+     "bands": {}
+    }
+   },
+   "screenHeightPass": true
+  },
+  {
+   "id": "proof-brannoc-body",
+   "kind": "hero",
+   "tris": 1582,
+   "pass": true,
+   "iouPass": 0.8,
+   "fitPass": 0.9,
+   "screenHeight": 22,
+   "screenHeightTarget": [
+    20,
+    24
+   ],
+   "errors": [],
+   "views": {
+    "front": {
+     "iou": 0.805,
+     "paletteFit": 0.9463,
+     "signature": 0.0226,
+     "signatureKey": "#2b1d1a",
+     "refSignatureKey": "#2b1d1a",
+     "outline": 1,
+     "bands": {
+      "upperArmL": 3,
+      "head": 4,
+      "hair": 4,
+      "beard": 3
+     }
+    },
+    "threeQuarter": {
+     "iou": 0.8519,
+     "paletteFit": 0.9546,
+     "signature": 0.0073,
+     "signatureKey": "#5a2e22",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1,
+     "bands": {
+      "upperArmL": 3,
+      "foreArmL": 2,
+      "head": 3,
+      "hair": 3,
+      "beard": 3
+     }
+    },
+    "side": {
+     "iou": 0.8093,
+     "paletteFit": 0.9825,
+     "signature": 0.0133,
+     "signatureKey": "#5a2e22",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1,
+     "bands": {
+      "upperArmR": 2,
+      "foreArmR": 3,
+      "head": 4,
+      "hair": 4,
+      "beard": 3
+     }
+    },
+    "back": {
+     "iou": 0.8451,
+     "paletteFit": 0.9773,
+     "signature": 0.0188,
+     "signatureKey": "#5a2e22",
+     "refSignatureKey": "#5a2e22",
+     "outline": 1,
+     "bands": {}
+    }
+   },
+   "screenHeightPass": true
+  }
+ ]
+}

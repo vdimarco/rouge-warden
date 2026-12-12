@@ -1,0 +1,1037 @@
+# Hollow Crown
+
+## ADDED Requirements
+
+### Requirement: The game starts from the title screen
+
+The page at `/hollow-crown/` SHALL show the title screen: the Crownfall at dusk with a slow camera orbit, "HOLLOW CROWN" in pixel letters with the broken ring sigil, and a menu with Play, How to play and Settings. Music SHALL start only after the first key press, click or tap.
+
+#### Scenario: Opening the page
+
+- GIVEN a browser with WebGL2
+- WHEN the player opens `/hollow-crown/`
+- THEN the title screen shows within 3 seconds on a desktop, with the menu and "PRESS ANY KEY", and no sound plays
+
+#### Scenario: First input starts the music
+
+- GIVEN the title screen
+- WHEN the player presses any key or taps
+- THEN the title music starts and the menu takes keyboard focus on Play
+
+#### Scenario: No WebGL2
+
+- GIVEN a browser without WebGL2
+- WHEN the player opens the page
+- THEN a plain message says the game needs WebGL2 and links back to the arcade
+
+### Requirement: The player chooses a side, a hero and the match settings
+
+From Play the player SHALL choose Emberhold or Veilwood, then one of six heroes shown as lit models with role, a one-line pitch, four abilities and a difficulty tag, then bot difficulty (Easy, Normal, Hard) and team size (5v5 or 3v3). Defaults are Emberhold, 5v5 and Normal. Menus SHALL work with mouse, keyboard, touch and gamepad.
+
+#### Scenario: Picking a hero with the keyboard
+
+- GIVEN the hero screen
+- WHEN the player moves focus with the arrow keys and presses Enter on Mirrow
+- THEN Mirrow's model turns on its plinth, her abilities are listed, and Start begins a match where the player is Mirrow
+
+#### Scenario: Default match
+
+- GIVEN the side screen
+- WHEN the player presses Enter three times
+- THEN a 5v5 Normal match starts with the player on the Emberhold at the Hearth Pool
+
+### Requirement: A match is five heroes against five on a three-lane map
+
+A match SHALL put the player and four bot allies against five bots (two and three with 3v3) on Ardenmere, a 128 x 128 tile map with three lanes, a river, four jungles, the Cinder Hollow and the Crownfall. Each lane has a Watch, a Keep and a Gate per side. Each base has two Spires and a Crownstone. A structure cannot be damaged until the one before it falls. Breaking the enemy Crownstone wins.
+
+#### Scenario: Creeps march
+
+- GIVEN a match has started
+- WHEN the clock reaches 0:15
+- THEN each Gate sends three melee creeps and one ranged creep down its lane, and the waves meet near the middle of each lane
+
+#### Scenario: A protected tower
+
+- GIVEN the enemy Watch in the middle lane still stands
+- WHEN the player attacks the enemy Keep behind it
+- THEN the Keep takes no damage
+
+#### Scenario: The Spire stage ends at 13:00
+
+- GIVEN one enemy Spire has fallen and the other still stands
+- WHEN the match clock reaches 13:00
+- THEN the player's team can damage the enemy Crownstone, and the standing Spire loses 5 armor each minute and no longer heals or cuts damage while no creep of the player's team is near
+
+#### Scenario: Winning
+
+- GIVEN both enemy Spires have fallen
+- WHEN the player's team breaks the enemy Crownstone
+- THEN the Crownstone cracks and bursts into a stepped column of light, play slows for 1 second, and the victory screen shows the shard carried into the ring with each player's kills, deaths, assists, last hits, gold, damage and healing
+
+#### Scenario: Losing
+
+- GIVEN the enemy team breaks the player's Crownstone
+- WHEN the match ends
+- THEN the defeat screen shows the same stats with Play again, Change hero and Title buttons
+
+### Requirement: The hero moves, attacks, casts and levels up
+
+The player's hero SHALL move to a right-clicked point along a path around walls and units, attack the unit right-clicked, and cast Q, W, E and R with their targeting (point, unit, direction, no target). Abilities SHALL show cooldown and mana cost. The hero earns experience from nearby enemy deaths, levels to 12, and spends one skill point per level. R opens at levels 5, 9 and 12.
+
+#### Scenario: Last hit
+
+- GIVEN an enemy creep has less health than the player's attack damage
+- WHEN the player's attack lands on it
+- THEN the creep breaks into pixel shards, a coin sound plays, the bounty shows in gold numbers over the creep, and the player's gold rises by that amount
+
+#### Scenario: Skill shot
+
+- GIVEN the player is Sela with Fuse Bolt ready
+- WHEN the player presses Q with the cursor east of the hero
+- THEN a bolt flies east, sticks in the first enemy hit, and pops 0.8 seconds later with a stepped amber flash and its light pool on the ground
+
+#### Scenario: Not enough mana
+
+- GIVEN the hero has less mana than an ability's cost
+- WHEN the player presses that ability's key
+- THEN nothing is cast, the button flashes, and a short error sound plays
+
+#### Scenario: Level up
+
+- GIVEN the hero gains enough experience to reach level 2
+- WHEN the level changes
+- THEN a "+" appears over the abilities and U, then an ability key (or tapping the "+"), spends the point
+
+#### Scenario: No level-up key closes the browser
+
+- GIVEN a match in progress on desktop
+- WHEN the player presses Ctrl or Cmd with Q, W, E or R
+- THEN the game does nothing with it, and no default key uses Ctrl or Cmd
+
+#### Scenario: Ability icon arms the aim
+
+- GIVEN a learned point ability is ready
+- WHEN the player clicks its icon on the HUD, then left-clicks the ground
+- THEN the ability is cast at the clicked point, not at the hero's feet; a right click or Esc instead drops the aim
+
+#### Scenario: A HUD click never fires an armed aim
+
+- GIVEN an ability is armed from its icon or its key
+- WHEN the player left-clicks another ability icon, the minimap or the open shop
+- THEN nothing is cast; another icon arms that ability, and the same icon again drops the aim
+
+### Requirement: Items are bought at the fountain
+
+The shop SHALL sell 25 items (R5 P5B: 8 with a use), opening with B or the shop button when the hero is within 14 tiles of its fountain, or after a waystone channel at one of its team's outer towers. Recommended items for the hero SHALL be shown first, in a Core row (the 5 items of the line chosen against the enemy team) and a Next row. Gold starts at 450 and rises by 1.5 per second from 0:15.
+
+#### Scenario: Buying boots
+
+- GIVEN the hero stands at the fountain with 450 gold
+- WHEN the player opens the shop and buys Roadwalker Boots
+- THEN gold drops by 400, the boots appear in an item slot, and the hero moves faster
+
+#### Scenario: Shop out of reach
+
+- GIVEN the hero is in a lane far from base
+- WHEN the player presses B
+- THEN the shop opens in view-only mode with a note that items can be bought at the fountain
+
+#### Scenario: Waystone at an outer tower
+
+- GIVEN the hero stands within 4 tiles of its team's outer tower, away from the fountain
+- WHEN the player opens the shop and presses WAYSTONE, and takes no enemy damage and casts nothing for 3 s
+- THEN the shop can buy, until the hero walks away from the tower, dies or the tower falls; enemy damage or a cast during the 3 s breaks the channel
+
+#### Scenario: Builds follow the enemy team
+
+- GIVEN an enemy team with more steel (attack) heroes than arcane (spell) heroes
+- WHEN the match starts
+- THEN the hero's Core row holds the steel line (more armor), against more arcane heroes the arcane line (more spell resist), and on a tie the mixed line; no line repeats an item
+
+#### Scenario: The shop button glows
+
+- GIVEN the hero can afford the next item of its build and can buy (fountain or open waystone)
+- WHEN the HUD is drawn
+- THEN the shop button pulses gold until the item is bought or the hero leaves
+
+#### Scenario: Counters work
+
+- GIVEN a hero with Ashen Brand hits an enemy, or a hero uses Tidecall Locket on a stunned ally
+- WHEN the enemy is healed, or the locket lands
+- THEN the heal is cut by 40% for 3 s, or the stun is gone and the ally takes a 150 shield for 3 s
+
+#### Scenario: Towers spare a level-1 hero
+
+- GIVEN a level-1 hero walks into an enemy tower's range
+- WHEN the tower shoots it
+- THEN a shot takes at most 15% of its HP and the hero lives at least 4 s; the shot grows by 8% a level to full damage at level 6
+
+### Requirement: Jungle camps, the river guardian and the boss
+
+Each side SHALL have four camps (two small, one medium, one large) that spawn at 0:45 and respawn 60 seconds after they are cleared. Mirefin SHALL spawn at Wellstone Ford at 3:00. Cindermaw SHALL spawn in the Cinder Hollow at 6:00, telegraph its Magma Spit and Shell Quake with stepped ground markers, and give Regent's Ember and Second Wick to the team that kills it.
+
+#### Scenario: Pulling a camp too far
+
+- GIVEN the player has attacked a Thornback pack
+- WHEN the player walks more than 8 tiles from the camp
+- THEN the Thornbacks walk back and heal fully
+
+#### Scenario: Killing Cindermaw
+
+- GIVEN a team brings Cindermaw to zero health
+- WHEN it dies
+- THEN both teams see a banner and hear a horn, and the killing team's heroes show the Regent's Ember mark
+
+### Requirement: Day, night, fog of war and brush
+
+The match SHALL run a 5-minute day-night cycle (dawn, day, dusk, night) that changes the light and the vision radius (13 tiles by day, 7 by night). Areas no ally can see SHALL be dark under fog of war; explored areas SHALL show darker and desaturated; enemies in fog SHALL not be drawn. Units in brush SHALL be hidden from units outside until they attack.
+
+#### Scenario: Night falls
+
+- GIVEN the match clock reaches 2:30
+- WHEN dusk turns to night over 20 seconds
+- THEN the "Night falls" banner shows, torches and braziers light with a small flare, point lights carry the scene, and the visible area around the hero shrinks
+
+#### Scenario: An enemy in brush
+
+- GIVEN an enemy hero stands in brush and the player's hero stands outside it
+- WHEN the player looks at the brush
+- THEN the enemy is not drawn and cannot be clicked, until it attacks
+
+### Requirement: The world is drawn as lit pixel art
+
+Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280 x 720) and scaled up by a whole number with no blur. Units SHALL have a dark 1-pixel outline, never a light one. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+
+#### Scenario: Hero size on screen
+
+- GIVEN a 1280 x 720 window at default zoom
+- WHEN the player's hero stands on a lane
+- THEN the hero is at least 21 low-res pixels tall and a melee creep 16 to 18 (R4 P4A, D4: characters drawn 1.4x)
+
+#### Scenario: Light pool
+
+- GIVEN night on the Crownscar
+- WHEN a lamp post stands on the lane
+- THEN the paving around it shows at least 3 hard-edged rings of light that get darker outward, with no smooth gradient
+
+#### Scenario: Smooth pan, still pixels
+
+- GIVEN the camera pans slowly across the map
+- WHEN two frames are compared after undoing the whole-texel shift
+- THEN every static pixel is the same color, while the view on screen moves smoothly
+
+### Requirement: Fighters read in any fight
+
+The player SHALL find their own hero and tell allies from enemies in any fight, on desktop and phone. Characters SHALL be drawn 1.3 to 1.4 times their model size, more at phone zooms. Health bars SHALL be 2 px tall, no wider than their unit, and sit above the head. Allied and enemy units SHALL have outlines in their side's color. A hero hidden behind a building SHALL show a 1 px outline. At night no frame SHALL be mostly near-black outside the lamp pools, and lights SHALL not make lime or teal bands on the ground.
+
+#### Scenario: Bars above heads in a fight
+
+- GIVEN a 1280 x 720 window at default zoom and the player's hero casting near other units
+- WHEN the frame is read
+- THEN every bar is 2 px tall, no wider than the unit under it, and its bottom is above the unit's top pixel
+
+#### Scenario: Allies and enemies by outline
+
+- GIVEN a night clash of both sides
+- WHEN the frame is drawn with and without team outlines
+- THEN allied units have #2f6a8a outline pixels, enemies #7a1f24, and no other pixel changes
+
+#### Scenario: Hero behind the keep
+
+- GIVEN the player's hero walks behind the keep at the base
+- WHEN the camera looks at the keep
+- THEN a 1 px dashed line in the self color shows the hero's shape over the wall, and the wall is not filled
+- AND on Low the line follows a capsule round the hero (no second hero draw), with the same colors and no fill
+
+#### Scenario: Every clear unit in its band
+
+- GIVEN the map scenes and the first teamfight cast of a live match (cast-1) at 1280 x 720, default zoom
+- WHEN each unit that is not cut by the frame edge, not touching another unit and not cut by an occluder is measured
+- THEN every hero is at least 21 low-res px tall and every lane creep (each model) 16 to 18 px
+
+#### Scenario: Hero on a phone
+
+- GIVEN a 390 x 844 or 844 x 390 screen
+- WHEN the match shows the player's hero
+- THEN the hero is at least 14 css pixels tall
+
+#### Scenario: Night is dark, not black
+
+- GIVEN a live match at night at 1280 x 720
+- WHEN 4 frames along the walk are read
+- THEN under 50% of the map pixels are near-black (luma under 40) in each, and dusk stays at least 5 lighter than night
+
+#### Scenario: No light bands
+
+- GIVEN dusk on the lanes with lamps, unit lights and spell lights
+- WHEN the frame is drawn with and without lights
+- THEN under 10% of the lamp fringe and under 10% of the ground lit by unit and spell lights turns lime or flat teal
+
+### Requirement: Dusk is moody, not murky
+
+At dusk the battlefield SHALL read lighter than at night at the same spot, with violet shade and warm lamp light. Cast shadows and dark ground SHALL be flat colors with no regular dot pattern. Lamp pools SHALL step down in the lamp's own colors to the ground, with no lighter green ring round them.
+
+#### Scenario: Dusk against night at the same spot
+
+- GIVEN a match at 1280 x 720 on Low with fog of war on
+- WHEN the same 5 spots are shown at dusk and at night
+- THEN the mean luma at dusk is at least 5 above night, and at most 45% of the dusk frame is near black
+
+#### Scenario: No dot grid in the dark
+
+- GIVEN a dusk frame with long tree shadows and unexplored fog of war
+- WHEN the low-res frame is read
+- THEN no grid of single dots on a 4-pixel spacing shows in the dark areas
+
+#### Scenario: A lamp pool at dusk
+
+- GIVEN an amber lamp on grass at dusk or at night
+- WHEN its pool is drawn
+- THEN rays from the lamp cross at least 3 shades, and the edge of the pool is not a lighter green than the grass without the lamp
+
+### Requirement: Hits read and land
+
+Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 frames. Damage numbers SHALL show over the hit unit's bar in the 3 x 5 font (white for physical, violet for magic), with at most 6 on screen and the player's own hits first, and none when the damage-numbers setting is off. Big hits, kills and ultimate hits SHALL hold the poses of the hitter and the hit unit for 50 to 80 ms without slowing the match. An ultimate's hit on screen SHALL shake the camera by at most 2 pixels for at most 0.2 seconds, never with reduced motion.
+
+#### Scenario: A hit shows a number
+
+- GIVEN a fight on screen at 1280 x 720 with damage numbers on
+- WHEN the player's hero strikes a creep
+- THEN a number for the damage pops up over the creep's bar within 1 second, the creep flashes white, and no more than 6 numbers show
+
+#### Scenario: Damage numbers off
+
+- GIVEN damage numbers are off in the settings
+- WHEN units take hits on screen
+- THEN no number shows and the hit units still flash
+
+#### Scenario: A kill lands
+
+- GIVEN a creep on screen
+- WHEN it dies
+- THEN its death pose holds for 50 to 80 ms and then catches up, while the match clock keeps its pace
+
+#### Scenario: An ultimate shakes the screen
+
+- GIVEN the player's hero has learned its ultimate
+- WHEN the ultimate hits an enemy on screen
+- THEN the view shakes by at most 2 pixels for at most 0.2 seconds, and with reduced motion it does not shake
+
+### Requirement: The HUD says why and shows where
+
+A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" on a cooldown, "Learn it first" at rank 0, "Not enough mana", "Stunned or silenced") in the next drawn frame, flash the slot, and play a quiet clink; the line SHALL show at most once every 0.6 seconds. Cooldown seconds SHALL be at least 18 css px tall, centred over a radial sweep. Unlearned abilities SHALL show a padlock. Holding an ability key, or arming an ability from its icon, SHALL show its cone, line or circle on the ground with a dotted ring of its cast range. Alt with nothing selected SHALL show the hero's attack range and dotted rings of its learned ability ranges. The cursor SHALL change in attack-move and while a cast waits for a click. The result screen's GOLD column SHALL show gold earned in the match, not gold in hand.
+
+#### Scenario: Cast on cooldown
+
+- GIVEN Q is on cooldown with 8.1 seconds left at 1280 x 720
+- WHEN the player presses Q
+- THEN "Recharging 9s" shows over the hero panel in the next frame and a clink plays, and a second press 0.3 seconds later shows no new line
+
+#### Scenario: Unlearned ability
+
+- GIVEN W has rank 0
+- WHEN the player presses W or clicks its icon
+- THEN "Learn it first" shows and the W slot flashes; the slot shows a padlock until W is learned
+
+#### Scenario: Aim preview
+
+- GIVEN a match on desktop
+- WHEN the player holds a cone ability's key, or clicks a circle ability's icon and moves the mouse
+- THEN a cone from the hero toward the cursor, or a circle at the cursor kept inside the cast range, shows with the dotted range ring, and it goes when the key is up or the aim is cancelled
+
+#### Scenario: Ranges with Alt
+
+- GIVEN nothing is selected
+- WHEN the player holds Alt
+- THEN the hero's attack ring and a dotted ring per learned ability range show around the hero
+
+#### Scenario: Result gold
+
+- GIVEN a match ends
+- WHEN the result screen opens
+- THEN each GOLD value equals the gold that hero earned in the match
+
+### Requirement: Spells show where they land before they land
+
+When a hero starts a cast (the sim's castStart, before the cast point), the ground SHALL show the spell's shape (a circle, a cone, or a line) at its full size with a dotted rim, in viewer-relative colours: teal for the viewer's team, red-orange for the other team. From the first frame the mark SHALL show a fill and a thick rim at full size, with a dark tone of the side colour outside the rim, so it reads over water, bright spell art and a crowd. A second fill SHALL grow to the rim by the cast and the mark SHALL go at the cast. An enemy Wren's cyan warning and area rings SHALL take the enemy colour. Hero area decals during the spell SHALL use the same colours with alpha at least 0.45. A windup of a caster hidden in fog SHALL not draw a mark round the caster. Every ultimate SHALL shake the camera (off with reduced motion).
+
+#### Scenario: Enemy windup
+
+- GIVEN the player is Emberhold in a fight at 1280 x 720
+- WHEN an enemy Brannoc starts Bellows Blast
+- THEN a red-orange cone with a dotted rim shows from Brannoc toward the aim in the same frame, its fill grows until the cast, and it goes at the cast
+
+#### Scenario: Windup in a crowd or over art
+
+- GIVEN a fight on a bridge with five heroes on the mark, or an enemy windup inside a large allied area ring
+- WHEN the enemy hero starts the spell
+- THEN the mark's red-orange rim with its dark outline shows round or beside the crowd in the first frame, and the judge can name its shape and side
+
+#### Scenario: Line over water
+
+- GIVEN an allied hero on a riverbank aims a line spell across a wooden bridge over the river
+- WHEN the hero starts the spell
+- THEN a solid teal arrow with a dark edge runs down the middle of the line to its far end, and the judge can name it a teal line
+
+#### Scenario: Own side
+
+- GIVEN the player is Veilwood
+- WHEN an allied Veilwood hero starts a line or circle spell and an Emberhold hero starts one
+- THEN the ally's mark is teal and the Emberhold mark is red-orange
+
+#### Scenario: Hidden caster
+
+- GIVEN an enemy hero in fog starts a cone spell
+- WHEN the frame is drawn
+- THEN no cone is drawn round that hero; a circle at a point the player can see still shows
+
+#### Scenario: Ultimate
+
+- GIVEN reduced motion is off
+- WHEN any hero's ultimate lands or opens
+- THEN the camera shakes once by 1 to 2 texels
+
+### Requirement: Controls on desktop, touch and gamepad
+
+The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, F shop, B recall, U then Q W E R level up, Shift with an order to queue it, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom, right click on the minimap to move), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.
+
+#### Scenario: Touch aim
+
+- GIVEN a phone in portrait and a match in progress
+- WHEN the player drags from the W button toward an enemy and lifts the finger
+- THEN a preview of the ability's area follows the finger while dragging, and the ability casts where the finger lifted
+
+#### Scenario: Touch cancel
+
+- GIVEN the player is dragging from an ability button
+- WHEN the finger moves onto the cancel zone and lifts
+- THEN nothing is cast and no mana is spent
+
+#### Scenario: Gamepad
+
+- GIVEN a connected gamepad
+- WHEN the player moves the left stick and presses X
+- THEN the hero walks in the stick's direction and casts Q at the auto-target
+
+#### Scenario: Pause
+
+- GIVEN a match in progress
+- WHEN the player presses Esc with no targeting active, or the pause button
+- THEN the simulation stops, sound lowers, and the pause menu offers Resume, Settings, Surrender (after 8:00) and Quit to title
+
+#### Scenario: Cancel never pauses
+
+- GIVEN the player pressed A (attack-move) or armed an ability
+- WHEN the player presses Esc, or right-clicks the ground
+- THEN Esc drops the mode and the game keeps running, and the right click is a move order; only a second Esc opens the pause menu
+
+#### Scenario: Shift queues orders
+
+- GIVEN the hero is walking somewhere
+- WHEN the player holds Shift and right-clicks three points
+- THEN the hero walks to them in order after its current order
+
+#### Scenario: Minimap move
+
+- GIVEN a match on desktop
+- WHEN the player right-clicks a point on the minimap
+- THEN the hero walks toward that point of the map
+
+#### Scenario: Surrender ends the match
+
+- GIVEN a match past 8:00
+- WHEN the player chooses Surrender in the pause menu
+- THEN the result screen opens within 3 seconds of match time, and Play again starts a new match
+
+### Requirement: The layout fits desktop and phone screens
+
+The HUD SHALL fit 1280 x 720 desktop, 390 x 844 portrait and 844 x 390 landscape. Nothing SHALL be cut off or overlap the minimap, hero bars, ability buttons, item slots, score and clock. Touch controls SHALL be at least 44 px on their shorter side.
+
+#### Scenario: Portrait phone
+
+- GIVEN a 390 x 844 screen
+- WHEN a match is in progress
+- THEN the score and clock are at the top, the minimap is at the top-left, the move stick is at the bottom-left, the ability buttons are at the bottom-right, and the hero is visible in the middle of the play area
+
+#### Scenario: Landscape phone
+
+- GIVEN an 844 x 390 screen
+- WHEN a match is in progress
+- THEN the minimap is at the top-right, the controls sit in the side margins, and the hero bars do not cover the hero
+
+#### Scenario: Rotating the phone
+
+- GIVEN a match in progress on a phone
+- WHEN the phone turns from portrait to landscape
+- THEN the game keeps running, the layout changes to landscape, and the pixel size stays a whole-number scale
+
+### Requirement: Bots play a full match
+
+Bots SHALL lane, last-hit, use abilities, retreat when low, buy items in the bible order, take camps, fight Cindermaw and push. On Normal, bot-only test matches SHALL end between 7:00 and 10:00 (D3: a match takes 10 minutes at most) in at least 8 of 10 seeds, with no unit stuck for more than 5 seconds.
+
+#### Scenario: Bot-only matches
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
+- WHEN the ten matches run
+- THEN at least 8 end between 7:00 and 10:00, each with a winner or a draw at the hard stop, and the report lists no stuck units
+
+### Requirement: Bot tiers and team play
+
+Easy, Normal and Hard bots SHALL differ in skill only, not in gold: Hard gets no gold bonus, and reaction times are 450, 300 and 220 ms. Bots on a team SHALL pick one focus target in a fight, place Watcher Seeds on authored spots, and step out of enemy spell marks. No hero SHALL be on both teams, and 3v3 SHALL be the default until there are 10 heroes. The player SHALL choose the allied bots' tier apart from the enemy bots' tier.
+
+#### Scenario: Choosing allied bots
+
+- GIVEN the pick screen
+- WHEN the player sets Allied bots to Easy and Enemy bots to Hard and presses READY
+- THEN the match starts with Easy bots on the player's team and Hard bots on the other
+
+#### Scenario: Default match size
+
+- GIVEN the pick screen with nothing changed
+- WHEN the player presses READY
+- THEN a 3v3 match starts and no hero appears on both teams
+
+#### Scenario: Last hits rank the tiers
+
+- GIVEN `node qa/hollow-crown/bot.mjs 6 order 1` (6 matches a tier on seeds 1, 101, 201 and 301)
+- WHEN the matches run
+- THEN on every seed range mean last hits a hero by 10:00 rank Easy below Normal below Hard
+
+#### Scenario: Farming between waves
+
+- GIVEN a Normal or Hard lane bot with no enemy creep or hero in sight and a live camp near
+- WHEN its lane is quiet
+- THEN it clears the camp and goes back when the next enemy wave comes near; an Easy bot stays in lane
+
+#### Scenario: Focus fire and wards
+
+- GIVEN bot-only matches on Normal or Hard
+- WHEN heroes fight
+- THEN at least half of the hero damage in fights lands on the team's focus target, and at least 70% of Watcher Seeds stand on authored spots
+
+#### Scenario: A team with one idle hero
+
+- GIVEN 30 Normal matches where one hero on one side stands idle, each seed played with the idle hero on each side
+- WHEN they run
+- THEN the team with the idle hero wins at most 25%
+
+### Requirement: Units never stand frozen
+
+Heroes, creeps and monsters SHALL keep moving while they have somewhere to go: round buildings, through narrow ways and past standing allies. In bot-only matches no unit SHALL stand still for more than 5 seconds while it has a move order.
+
+#### Scenario: A building between a unit and its goal
+
+- GIVEN a unit ordered to a point behind a tower
+- WHEN it reaches the tower
+- THEN it walks round the tower on the open side and reaches the point within 4 seconds
+
+#### Scenario: A chased unit behind a building
+
+- GIVEN a unit that attacks a target standing at the far side of a building
+- WHEN it has no clear line to the target
+- THEN it walks a path, or round the building, and is in reach within 3 seconds
+
+#### Scenario: A standing ally in a narrow way
+
+- GIVEN a lane creep that stands in a way 1.5 tiles wide
+- WHEN an allied creep walks through
+- THEN the standing creep gives way and the walker passes
+
+#### Scenario: A goal spot an ally holds
+
+- GIVEN a hero ordered, again about once a second, to a spot where an allied hero stands
+- WHEN it reaches the ally and can get no closer
+- THEN it stops within 2 seconds instead of pushing into the ally
+
+#### Scenario: Merging back into a busy lane
+
+- GIVEN a creep pushed into the mouth of a side way, with its own wave walking past
+- WHEN it cannot step out for a second because it keeps dodging the passing creeps
+- THEN it walks straight out and lets the bodies sort out the contact
+
+#### Scenario: Bot matches
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`, `10 easy 1`, `10 hard 21` and `10 series 41`
+- WHEN the matches end
+- THEN the gate "no unit stuck over 5 s" passes, apart from a hero the bot itself turns back and forth with new orders
+
+### Requirement: A match ends within 10 minutes (D3)
+
+A match SHALL end by 10:00 of match time: by a fallen Crownstone, or at the hard stop by buildings standing, then building health, then kills. An exact tie on all three SHALL be a draw. The ultimate SHALL be in reach by about 2:30, and Cindermaw SHALL be a fight that a grouped team can win.
+
+#### Scenario: Normal bots finish inside the band
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1`
+- WHEN the ten matches end
+- THEN at least 8 end between 7:00 and 10:00, none later, the mean hero level is at least 5 at 6:00 and 8 at 10:00, the mean final level is at least 10.5, and Cindermaw dies in at least 4
+
+#### Scenario: Exact tie at the hard stop
+
+- GIVEN both sides have the same buildings, building health and kills at 10:00
+- WHEN the clock reaches the hard stop
+- THEN `rules.winner()` is DRAW and the end reason is 'draw'
+
+#### Scenario: Core build and level 12 by 8:00
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 1` (or hard)
+- WHEN the match clock reaches 8:00
+- THEN heroes hold at least 4.5 of their 5 build items on average and at least 70% hold all 5, and the mean hero level is near 12
+
+#### Scenario: A pinned hero frees itself
+
+- GIVEN a bot hero ordered to move covers under 0.3 tiles in a second with a camp monster, enemy creep or enemy hero touching it
+- WHEN its next think runs
+- THEN it attacks that unit for up to 2.5 s (while over 25% health), then walks on
+
+### Requirement: A losing team has a way back, and the river has timed prizes (R4 P4D)
+
+Gold SHALL follow play: no passive gold while dead, a lane share for creeps that die near a hero, XP on top for last hits and kills. A kill on a hero of the team ahead in net worth SHALL pay the other team extra gold scaled by the gap (Ember Tithe). From 8:30 the team ahead SHALL push harder (Crown surge) so a decided match ends on a Crownstone. Two Lantern wells and two Beacon stones SHALL give teams something to fight over off the lanes.
+
+#### Scenario: A hero that only feeds falls behind
+
+- GIVEN `node qa/hollow-crown/objectives.mjs 10 feed 1` (one hero a match walks into the enemy every second)
+- WHEN the matches end
+- THEN that hero's gold earned is at least 30% below the match's median gold earned, on average and in at least 8 of 10
+
+#### Scenario: Ember Tithe
+
+- GIVEN team 1 leads team 0 in net worth by more than `tithe.gapFrom`
+- WHEN a team-0 hero kills a team-1 hero
+- THEN the killer and the assists share (gap - gapFrom) x perGap extra gold, at most `tithe.max`, and the HUD gets a `tithe` event and banner; a kill the other way pays no tithe
+
+#### Scenario: The team behind earns faster (R5 P5B fix)
+
+- GIVEN team 0 trails team 1 in net worth by more than `gold.catchUp.from`
+- WHEN a second of match time passes
+- THEN each team-0 hero gets `gold.catchUp.perK` more passive gold for each 1000 behind past `from`, at most `gold.catchUp.max`, and team 1 gets none extra
+
+#### Scenario: A finished build still spends (R5 P5B fix)
+
+- GIVEN a bot past its 5 core items with a full bag and gold for the next extra on its line
+- WHEN it is at a shop
+- THEN it sells its cheapest item and buys the extra, so `node qa/hollow-crown/economy.mjs 20 tiers 1 --objectives` keeps the median unspent gold at most 1500 on every tier
+
+#### Scenario: A Lantern well
+
+- GIVEN a lit well (2:00, then every 2:00 after a take)
+- WHEN heroes of one team stand inside it with no enemy hero inside for 8 s
+- THEN the well is taken: those heroes and allies within 10 tiles get Wellglow, the heroes inside share its gold and each gets 100 XP, and it lights again at the next 2:00 mark; with heroes of both teams inside the count stops
+
+#### Scenario: A Beacon stone
+
+- GIVEN an open Beacon stone (from 1:00)
+- WHEN one team holds it alone for 8 s
+- THEN the heroes inside each get 60 XP, and that team sees 10 tiles round it until the other team takes it back, which it cannot do for 20 s
+
+#### Scenario: Bots fight over the objectives and stomps end
+
+- GIVEN `node qa/hollow-crown/objectives.mjs 20 normal 1` (3v3) and `--size 5`
+- WHEN the matches end
+- THEN each well and beacon is contested by both teams in at least 60% of matches, at most 2 of 10 matches end on the time limit, and the team ahead at 6:00 still wins at least 65%
+
+### Requirement: Ten heroes, and spells you can read in a crowd (R5 P5A)
+
+The roster SHALL have ten heroes, five a faction, with a support saver, a mobile assassin, a ranged siege and a zone controller among them. Every hero windup SHALL show its shape and its side over the crowd, not only on the ground.
+
+#### Scenario: Each new hero is fair in bot matches
+
+- GIVEN `node qa/hollow-crown/heroes-wave1.mjs 50 1` (100 swap-draft 3v3 matches on Normal, picks from all ten heroes)
+- WHEN the matches end
+- THEN Pell, Hesper, Fenna and Ossery each win 40 to 60% of their matches, each of their abilities is cast at least once a match on average, and every match ends between 7:00 and 10:00
+
+#### Scenario: Fenna saves an ally
+
+- GIVEN an allied hero who is slowed and about to take a hit
+- WHEN Fenna casts Cocoon on that ally
+- THEN the slow is gone, the hit does no damage for 1.25 s, the ally cannot act meanwhile, and the cocoon opens with a heal
+
+#### Scenario: A windup reads over a crowd
+
+- GIVEN a teamfight on desktop (1280x720) or phone (390x844) and a hero that starts a cast
+- WHEN the windup starts
+- THEN a ring, wedge or arrow in the side colour (teal for the player's team, red-orange for the other), on a dark plate of the same side colour, shows above the caster's HP bar along with the ground mark, an enemy's faction ground art under it is dimmed, and nothing shows over a caster hidden in fog
+- AND a judge names the shape and the team in all 8 teamfight frames of spellread.e2e at 1280x720 and in at least 6 of 8 at 390x844
+
+### Requirement: Sixteen heroes, and spell art that does not drown the fight (R6 P6A)
+
+The roster SHALL have sixteen heroes, eight a faction, and every hero SHALL be fair in drafted bot matches. Windup glyphs SHALL draw before other spell art, short casts SHALL show their glyph above the HP bar and the hit numbers, and spell ground SHALL NOT wash a fight frame in near-white.
+
+#### Scenario: Every hero is fair in drafted bot matches
+
+- GIVEN `node qa/hollow-crown/heroes-wave1.mjs 100 1 --draft --heroes all --band 42,58` (200 drafted 3v3 matches on Normal, each seed twice with the sides swapped)
+- WHEN the matches end
+- THEN each of the sixteen heroes wins 42 to 58% of its matches, each ability is cast at least once a match on average, and every match ends by 10:00
+
+#### Scenario: A melee windup reads over the bar and the numbers
+
+- GIVEN a teamfight at 1280x720 or 390x844 and a hero that starts a short cast (melee or round itself)
+- WHEN the windup starts
+- THEN its glyph shows above the HP bar and the hit numbers, with a dark outline, in the side colour, even when the fight is full of other spell art
+
+#### Scenario: Spell ground stays readable
+
+- GIVEN the 8 teamfight frames of spellread.e2e at 1280x720
+- WHEN each frame is compared with the same frame drawn without effects
+- THEN near-white pixels (luma over 230) that the effects added cover at most 3% of the frame
+
+#### Scenario: Ossery's brace does not freeze it
+
+- GIVEN `node qa/hollow-crown/bot.mjs 10 normal 201 --size 3`
+- WHEN Ossery casts Dig In
+- THEN it is slowed 75% but not rooted, bots use each of its abilities at least once a match, and it is the unit that stands still longest in at most 3 of the 10 matches
+
+### Requirement: Lantern flares call the team, and bots answer (R5 P5D)
+
+The player SHALL be able to drop a lantern flare of three types (gather, danger, on my way) on the ground or on the minimap, on desktop and on touch. Allied bots SHALL walk to a gather flare, back off from a danger flare, and send danger flares of their own. A flare SHALL not move the hero or pin a unit.
+
+#### Scenario: Alt + click drops a flare on desktop
+
+- GIVEN a match at 1280x720
+- WHEN the player holds Alt and left-clicks the ground (gather; on an enemy unit it is danger), right-clicks (danger), or Shift + left-clicks (on my way), or Alt + clicks the minimap
+- THEN a flare in the type's colour (gold, red, green) draws on the ground with a light and its glyph, blinks on the minimap, plays its sound, and the hero gets no move order; a second flare within 1 s is refused with "too fast"
+
+#### Scenario: A held finger opens the flare wheel on a phone
+
+- GIVEN a match at 390x844 on touch
+- WHEN the player holds a finger still on the world or the minimap for 0.45 s
+- THEN a wheel of three 48 px buttons (danger, gather, on my way) opens; lifting in place drops gather, sliding left drops danger, sliding right drops on my way, sliding down cancels; a short tap still moves the hero
+
+#### Scenario: Allied bots answer a gather flare
+
+- GIVEN `node qa/hollow-crown/signals.test.mjs` (3 Normal matches, a gather flare every 20 s, 15 to 35 tiles from an allied bot in a straight walk)
+- WHEN 3 s pass
+- THEN at least 70% of those bots are 4 or more tiles nearer; a bot fighting for the boss or healing badly hurt may stay; the nearest bot answers a player's gather with an on-my-way flare
+
+#### Scenario: Bots back off from danger and warn
+
+- GIVEN the same matches with a danger flare 4 to 7 tiles from an allied bot
+- WHEN 3 s pass
+- THEN at least 70% of those bots are 3 or more tiles farther, and the bots send their own danger flares when two or more enemy heroes close on an ally who stands alone
+
+#### Scenario: The refused line says how to fix it
+
+- GIVEN a scripted 10-minute player at 1280x720 and at 390x844 (`ONLY=toast node qa/hollow-crown/pings.e2e.mjs`)
+- WHEN it casts unlearned or cooling spells
+- THEN "Learn it first" says "press U" on desktop and "tap the +" on touch, castFailed is at most 1.5 times castStart, and each line shows at most 1.5 s
+
+#### Scenario: Bot matches have kills, and the sides are even
+
+- GIVEN `node qa/hollow-crown/bot.mjs 20 normal 1` and `bot.mjs 20 swap 1` with and without `--tier hard`
+- WHEN the matches end
+- THEN a Normal match has at least 12 kills on average and none has fewer than 4, every match ends between 7:00 and 10:00, and each side wins 40 to 60% on Normal and on Hard
+
+### Requirement: Recall home
+
+A hero SHALL be able to recall: a 4 s channel on the spot that lands at the team's fountain. Enemy damage, a step, a cast or death SHALL break it. The rules SHALL emit `recallStart`, `recallCancel` and `recalled`.
+
+#### Scenario: Recall key
+
+- GIVEN the player's hero stands in a lane with no enemy near
+- WHEN the player presses B (the sim's recall order)
+- THEN the recall effect plays for 4 s and the hero appears at the fountain
+
+#### Scenario: A hit breaks the recall
+
+- GIVEN a hero is recalling
+- WHEN an enemy hits it
+- THEN the channel stops with `recallCancel` (reason 'damage') and the hero stays where it is
+
+#### Scenario: Bots leave telegraph circles
+
+- GIVEN a bot stands where a Spit or a Cairnback slam will land
+- WHEN the telegraph shows
+- THEN the bot steps out with a chance of 50%, 80% or 100% at Easy, Normal or Hard
+
+### Requirement: Sound is synthesized and stops when hidden
+
+Music, ambience and effects SHALL be synthesized with WebAudio, with no audio files. Music SHALL change with the day-night mood and add a fight layer during hero fights. The page SHALL go silent when hidden.
+
+#### Scenario: Hidden tab
+
+- GIVEN a match with music playing
+- WHEN the tab is hidden
+- THEN the sound stops and the simulation pauses, and both resume when the tab is shown again
+
+### Requirement: Settings
+
+Settings SHALL offer master, music and effects volume, edge pan, quick cast, damage numbers, pixel size, graphics level (High, Medium, Low), shadows, reduced motion and key remapping, saved between visits. Every setting SHALL change the game when it changes and SHALL be applied when the game starts.
+
+#### Scenario: Quick cast off
+
+- GIVEN quick cast is turned off
+- WHEN the player presses Q
+- THEN the aim waits for a left click instead of casting at once
+
+#### Scenario: Reduced motion
+
+- GIVEN reduced motion is on
+- WHEN a heavy hit or Furnace Drop lands
+- THEN the screen does not shake and flashes are slower
+
+### Requirement: Battlefield info
+
+The game SHALL show a unit card for the unit under the mouse on the next frame, with HP, mana, items, net worth and statuses with seconds left. Ctrl or Alt with a left click SHALL pin the card; a plain left click SHALL still attack. Ability and item tooltips SHALL show cooldown, mana, range and damage from the data. The scoreboard SHALL show net worth and damage. A click on the HUD SHALL never fire an armed cast. On portrait phones, in the default 3v3 match, lasting HUD blocks (panels and touch controls) SHALL cover at most 30% of the screen rows.
+
+#### Scenario: Hover and pin
+
+- GIVEN a match on a desktop screen
+- WHEN the player moves the mouse over an enemy creep
+- THEN its card shows on the next frame
+- AND when the player holds Ctrl and clicks it, the card stays after the mouse leaves, and no attack order is sent
+
+#### Scenario: A stun on the hero
+
+- GIVEN the player's hero is stunned for 3 s and slowed for 5 s
+- WHEN the HUD draws
+- THEN a status strip next to the hero panel shows STUN 3 and SLOW 5, debuffs first
+
+#### Scenario: A phone in portrait
+- GIVEN a 3v3 match on a touch phone at 390x844, 360x640 or 320x568
+- WHEN the HUD is drawn
+- THEN the minimap, score, heads and pause share one top band, Hold Fast and shop share the hero strip row
+- AND the rows that any lasting HUD block covers are at most 30% of the screen height
+- AND every touch control is still at least 44 css px on its shorter side
+
+#### Scenario: Touch shop
+
+- GIVEN a phone and the shop open
+- WHEN no item has been tapped
+- THEN the first recommended item's name and effect show, a BUY button of at least 44 css px buys it, and no item is shown twice
+
+### Requirement: Kill moments
+
+The game SHALL call out double and triple kills, a shutdown and a team wipe with an original banner and its own sound.
+
+#### Scenario: A double kill
+
+- GIVEN the player's hero kills an enemy hero
+- WHEN it kills another within 10 s
+- THEN the banner "Two lamps out" shows with the hero's name and the double sound plays
+
+### Requirement: The edge of the map looks like a world (R4 P4F)
+
+The game SHALL draw land past the edge of the map, so the camera that follows the hero never shows empty colour. Roads SHALL read as built, lamps SHALL mark landmarks, and forests SHALL mix several kinds of pine.
+
+#### Scenario: The hero stands at the edge
+
+- GIVEN a match at 1280x720 or 844x390 on a touch phone
+- WHEN the player's hero stands at its spawn, at a map corner or at the side lanes
+- THEN at most 3% of the frame is flat empty colour (#0b0e24), and land, trees or water continue past the edge
+
+#### Scenario: A plank road
+
+- GIVEN the Reedmarch plank road or a corner bridge by day
+- WHEN the player looks at it
+- THEN the deck shows separate boards: at least 4 colours and no colour over 60% of its pixels
+
+#### Scenario: Lamps at night
+
+- GIVEN the map at night
+- WHEN the player looks at the lamps
+- THEN there are at most 85 lamp posts, placed at towers, path mouths, base exits, bridges and the Crownfall avenue, and each lamp head shows a 1 to 2 px bright core
+
+#### Scenario: A forest you can remember
+
+- GIVEN any forest
+- WHEN the player walks through it in two matches
+- THEN it mixes 4 to 6 kinds of pine, and each tree stands at the same place with the same kind each match
+
+### Requirement: The arcade machine stands in every view
+
+Hollow Crown SHALL have a cabinet at the end of the Strategy row on the homepage, a Corridor cabinet, dates in the game-updates orders, and an All Games entry, and opening any of them SHALL load `/hollow-crown/`.
+
+#### Scenario: Opening the cabinet
+
+- GIVEN the arcade homepage at 1280, 390 and 320 px wide
+- WHEN the player opens the Strategy row and starts the Hollow Crown cabinet
+- THEN the marquee shows the whole title and subtitle, and the game's title screen loads
+
+### Requirement: Draft, bans and the loading card (R5 P5C)
+
+Before a match the player SHALL pick one hero and MAY ban one. Bots fill both teams by role, and the two teams SHALL never share a hero. The pick screen SHALL show cooldown, mana, range and damage for each ability. The loading card SHALL show both lineups and the bans.
+
+#### Scenario: Picking with a ban
+
+- GIVEN the pick screen at 1280 or 390 px wide
+- WHEN the player bans a hero and picks another
+- THEN the banned hero is on neither team, and the loading card lists both lineups and the ban
+
+#### Scenario: Reading an ability
+
+- GIVEN the pick screen with a hero selected
+- WHEN the player looks at the info panel
+- THEN each ability shows its cooldown, mana, range and damage, with no cut text
+
+#### Scenario: Hero names on a phone
+
+- GIVEN the pick screen at 390x844, 844x390 or 320x568
+- WHEN the cards are drawn
+- THEN every hero name sits inside its card frame, and the info panel still shows the numbers of each ability
+
+### Requirement: Objectives and lights read in the world (R5 P5C)
+
+Lantern wells and beacon stones SHALL stand in the world, at least 12 low-res px across at 1280 and 390, and change colour with their state. At night no band a quarter of the screen tall SHALL be more than 70% near-black. A view SHALL hold at most 4 flat lamp discs, and rain SHALL cover at most 10% of the frame.
+
+#### Scenario: A stone opens
+
+- GIVEN a beacon stone on screen
+- WHEN it changes from closed to open to taken
+- THEN its colour changes in the world
+
+#### Scenario: Night on the lane
+
+- GIVEN night mood at 390 and 1280
+- WHEN the camera rests on the lane, base, top or river
+- THEN the ground and paths stay readable, and lamp pools fade at their edges
+
+### Requirement: Attacks, hurts, recall and teamfights read (R5 P5E)
+
+Every attack SHALL show two anticipation poses, one smear pose just before contact, and two or three recovery poses. Creeps and camp monsters SHALL flinch when hit. A hero SHALL play its recall loop for the whole channel. In a crowd of 6 or more units, the bars and team rims of units other than the player's hero and its target SHALL dim to at most 50% alpha.
+
+#### Scenario: A creep is hit
+
+- GIVEN a creep in a lane
+- WHEN it loses health
+- THEN it flinches, at most once per 0.4 s
+
+#### Scenario: Recall
+
+- GIVEN a hero that starts a recall
+- WHEN the channel runs
+- THEN the hero plays the recall loop on every tick until it is recalled or the recall is cancelled
+
+#### Scenario: A teamfight on desktop and phone
+
+- GIVEN a teamfight at 1280x720 or 390x844
+- WHEN 6 or more units overlap
+- THEN the player's hero can be found in every frame, and teal and crimson team marks never mix on one unit
+
+### Requirement: Practice, profile and the colorblind cue (R5 P5F)
+
+The title SHALL offer a guided practice. The practice SHALL teach move, tower range, last hit, learn, cast, shop and recall, in that order, and SHALL teach tower range before the hero reaches the first enemy tower. The game SHALL keep a profile with match history and hero records in localStorage. The result screen SHALL group rows under team headers and show each hero's name. A colorblind setting SHALL add a shape cue to team markers.
+
+#### Scenario: A new player starts the practice
+
+- GIVEN the title screen at 1280x720 or 390x844
+- WHEN the player picks Practice
+- THEN a one-lane 3v3 match starts with easy bots, and a panel names the first step and a gold ring marks where to go
+
+#### Scenario: The tower step
+
+- GIVEN the practice move step is done
+- WHEN the tower step shows
+- THEN a red ring marks the enemy tower's reach, and a player who follows the steps takes no tower shot before 1:00
+
+#### Scenario: The profile after a reload
+
+- GIVEN a finished match
+- WHEN the page reloads and the player opens Profile
+- THEN the match is in the history and the hero's record counts it
+
+#### Scenario: Result names
+
+- GIVEN a result screen at 1280x720 or 390x844, at 3v3 or 5v5
+- WHEN it shows
+- THEN the player's team header comes first, and every row shows a hero name of at least 8 css px that does not clip
+
+#### Scenario: Colorblind cue
+
+- GIVEN the colorblind setting is on
+- WHEN heroes are seen in a match
+- THEN an enemy hero's ring has 4 notches and an ally's ring has none
+
+### Requirement: The outcome follows play, and a blocked order still moves (R6 P6B)
+
+The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fields SHALL be team 0's turned half round, and new lane creeps SHALL face their way before they walk. A move or attack-move onto a blocked tile or a building SHALL walk to the nearest spot within 4 tiles of the click where the hero can stand; if there is none, the game SHALL show "Can't go there" for at least 1 s. The first-match hint SHALL not show during the guided practice.
+
+#### Scenario: The two teams' lane fields are mirror images
+
+- GIVEN `node qa/hollow-crown/nav.test.mjs` on Ardenmere
+- WHEN the lane fields of team 0 (lane k) and team 1 (lane 2 - k) are built
+- THEN every mirror cell has the same value and the opposite direction
+
+#### Scenario: The sides win alike
+
+- GIVEN `node qa/hollow-crown/balance.mjs 50 normal 1` and `50 normal 51` (swap matches: each seed twice, the picks on both sides)
+- WHEN the matches end
+- THEN each side wins 45 to 55% over the matches, and the report shows per side the structure damage from waves, heroes and the boss, the lanes lost, the objectives taken, and each hero's win rate with a 95% interval
+
+#### Scenario: A click on a building walks to its edge
+
+- GIVEN a hero at (10, 120) on Ardenmere at 1280x720 or 390x844
+- WHEN the player right-clicks (17.1, 113.7) on the Crownstone, or taps it on touch
+- THEN the hero moves within 0.5 s and stops within 2 tiles of the click; over 200 random blocked clicks near buildings the hero walks to a standable spot (ending within 1 tile of it) or the cue shows, and it never stands idle without the cue
+
+#### Scenario: A click deep in a wood gives the cue
+
+- GIVEN a click with no standable spot within 4 tiles
+- WHEN the player orders a move or attack-move there
+- THEN the hero gets no order, a red ring marks the click, "Can't go there" shows for 1.4 s and a clink plays
+
+#### Scenario: No first-match hint in practice
+
+- GIVEN the title's Practice entry at 1280x720 or 390x844
+- WHEN the guide starts
+- THEN `practiceStep` is `move` and the first-match hint box does not show
+
+### Requirement: Power comes from play, and the shop sells once (R6 P6C)
+
+Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
+
+#### Scenario: An idle hero falls behind
+
+- GIVEN `node qa/hollow-crown/economy.mjs 10 idle 1 --objectives` (one hero of a team stands at its fountain)
+- WHEN the matches reach 8:00
+- THEN the idle hero is at least 3 levels below the median hero and has at most 50% of its gold, and passive income is at most 35% of the median hero's gold and XP by 10:00
+
+#### Scenario: Active heroes still reach the ultimate
+
+- GIVEN `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives`
+- WHEN the Normal matches end (all by 10:00)
+- THEN the median hero reaches level 12 between 7:30 and 8:30, at least 75% reach it by 10:00, the mean final level is at least 11, and the median hero reaches level 12 in at least half the matches
+
+#### Scenario: A double tap buys one pair of boots
+
+- GIVEN a phone at 390x844 with the shop open and gold for two pairs of boots
+- WHEN the player taps the boots tile twice, then BUY twice, then double-taps BUY
+- THEN the tile taps buy nothing, the hero holds exactly 1 pair of boots, the boots tile shows a dash for its price, and BUY reads OWNED and buys nothing
+
+#### Scenario: Desktop one-click buy stays
+
+- GIVEN the shop open at 1280x720 with a mouse
+- WHEN the player clicks the boots tile once
+- THEN the boots are bought; a second click on the owned tile buys nothing
+
+#### Scenario: A tower does not burst a new hero
+
+- GIVEN `node qa/hollow-crown/economy.mjs tower` (each hero at level 1 walks into an enemy Watch's range)
+- WHEN the Watch shoots it, ramp included
+- THEN no shot is over 15% of the hero's HP and the hero lives at least 4 s
+
+### Requirement: A second way to play: Drawn Lots (R6 P6E)
+
+The title menu SHALL offer Drawn Lots beside the normal match. In Drawn Lots every hero of both teams is drawn by lot, the player's hero and side too, with no hero on both sides, at 3v3 or 5v5. The player MAY trade the drawn hero once for a hero nobody holds. The match then plays the drawn lineups on Ardenmere with the chosen bot tier for both teams, under the 10-minute rule (D3). Play again after a Drawn Lots match SHALL open a fresh draw.
+
+#### Scenario: The title opens the draw
+
+- GIVEN the title at 1280x720 (mouse), 390x844 or 844x390 (touch)
+- WHEN the player clicks or taps DRAWN LOTS
+- THEN the Drawn Lots screen shows the drawn hero, both lineups, the bot tier, the team size, REDRAW and START, all inside the screen, with no control over another and every touch control at least 44 css px
+
+#### Scenario: One redraw
+
+- GIVEN a drawn lot
+- WHEN the player presses REDRAW twice
+- THEN the first press trades the player's hero for one no team held, the allies and the enemy stay, and the second press does nothing (the button reads DRAWN)
+
+#### Scenario: START plays the drawn lineup
+
+- GIVEN a drawn lot
+- WHEN the player presses START
+- THEN after the loading card the match has the lot's two lineups, side and hero, and the match runs with no page error (`qa/hollow-crown/lots.e2e.mjs`)
+
+#### Scenario: Bots play the mode to an end with no stuck unit
+
+- GIVEN `node qa/hollow-crown/lots.mjs 20 normal 1` (3v3) and `node qa/hollow-crown/lots.mjs 10 normal 101 --size 5`
+- WHEN bots play every hero of each drawn lot to the result
+- THEN every match ends by 10:00, at most 2 in 10 on the time limit, no unit is stuck over 5 s or stands still over 5 s while it wants to move, and every hero casts in every match

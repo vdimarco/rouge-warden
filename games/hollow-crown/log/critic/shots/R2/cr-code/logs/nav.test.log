@@ -1,0 +1,30 @@
+ok - grid: size, cells, walkable and clearance
+    199 paths match Dijkstra, 1 unreachable pairs fail
+ok - A*: optimal octile paths on 200 random pairs (checked against Dijkstra)
+ok - A*: no path cuts a blocked corner
+ok - A*: nearest reachable goal when the goal is blocked or walled in; far unreachable goal fails fast
+    60 searches at 97 expansions a step took 3227 steps
+ok - A*: budgeted search gives the same result as sync
+    1634 legs checked, 28642 cells dropped by pulling
+ok - string pulling keeps line of sight with clearance
+    33280 lane band cells followed to their goal (3 lanes x 2 teams)
+ok - flow fields lead every walkable cell of the lane band to the goal
+ok - flow: waves keep to their lane (path stays in the band)
+    block: 25 tiles changed, 25 of 64 touched on unblock; refresh at the default budget 2000: 34.06 ms in 23 calls, worst call 10.80 ms (unblock 0.67 ms)
+FAIL - dynamic block rebuilds only touched tiles and matches a full rebuild
+AssertionError [ERR_ASSERTION]: one default refresh call took 10.80 / 0.67 ms (limit 2 ms)
+    at file:///home/user/rouge-warden/qa/hollow-crown/nav.test.mjs:334:10
+    at file:///home/user/rouge-warden/qa/hollow-crown/nav.test.mjs:444:15
+    3 walls and 3 unblocks over 6 fields: 91 calls, worst call 4.26 ms
+FAIL - refreshAll: six fields share one budget a call, each call under 2 ms, result equals a rebuild
+AssertionError [ERR_ASSERTION]: worst refreshAll call 4.26 ms (limit 2 ms)
+    at file:///home/user/rouge-warden/qa/hollow-crown/nav.test.mjs:356:10
+    at file:///home/user/rouge-warden/qa/hollow-crown/nav.test.mjs:444:15
+ok - dynamic block: clearance rebuilt locally equals a full rebuild
+ok - vision: walls block sight, units below cannot see up
+    warm-up at load 49.7 ms; first three steps at the default 3000: 1.58, 1.50, 1.17 ms
+ok - timing: the first step() after createPathfinder stays under 8 ms (warm-up at load)
+    sample level: first tick 1.52 ms, all 200 random paths done after 98 ticks
+    one tick with 200 requests: median 1.40 ms, max 4.60 ms; all 200 done after 385 ticks; 200 sync searches 421.8 ms (1152482 expansions, 0.366 us each)
+ok - timing: 200 path requests in one tick stay under 4 ms
+12/14 passed

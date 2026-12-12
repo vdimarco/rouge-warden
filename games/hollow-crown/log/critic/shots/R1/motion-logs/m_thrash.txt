@@ -1,0 +1,15 @@
+brannoc       idle<->loco switches 9 (0.23 per unit-second), within 0.3 s of the last switch 2
+oriel         idle<->loco switches 11 (0.28 per unit-second), within 0.3 s of the last switch 4
+sela          idle<->loco switches 2 (0.10 per unit-second), within 0.3 s of the last switch 1
+gorrum        idle<->loco switches 6 (0.15 per unit-second), within 0.3 s of the last switch 1
+mirrow        idle<->loco switches 8 (0.20 per unit-second), within 0.3 s of the last switch 3
+barkling      idle<->loco switches 48 (0.20 per unit-second), within 0.3 s of the last switch 24
+kilnguard     idle<->loco switches 25 (0.11 per unit-second), within 0.3 s of the last switch 11
+thornback     idle<->loco switches 10 (0.06 per unit-second), within 0.3 s of the last switch 4
+sporecaster   idle<->loco switches 19 (0.13 per unit-second), within 0.3 s of the last switch 12
+sparkslinger  idle<->loco switches 11 (0.10 per unit-second), within 0.3 s of the last switch 8
+lampmoth      idle<->loco switches 10 (0.25 per unit-second), within 0.3 s of the last switch 6
+cairnback     idle<->loco switches 0 (0.00 per unit-second), within 0.3 s of the last switch 0
+pebbling      idle<->loco switches 0 (0.00 per unit-second), within 0.3 s of the last switch 0
+mirefin       idle<->loco switches 0 (0.00 per unit-second), within 0.3 s of the last switch 0
+wren          idle<->loco switches 1 (0.09 per unit-second), within 0.3 s of the last switch 0

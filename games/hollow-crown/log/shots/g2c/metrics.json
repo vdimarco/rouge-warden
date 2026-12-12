@@ -1,0 +1,225 @@
+{
+ "date": "2026-12-11T01:34:14.731Z",
+ "structures": {
+  "watch-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.873,
+     "fit": 0.998,
+     "outline": 1
+    }
+   },
+   "height": 66,
+   "tris": 1288
+  },
+  "keep-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.878,
+     "fit": 0.984,
+     "outline": 1
+    }
+   },
+   "height": 67,
+   "tris": 1616
+  },
+  "gate-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.853,
+     "fit": 1,
+     "outline": 1
+    }
+   },
+   "height": 89,
+   "tris": 1406
+  },
+  "spire-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.894,
+     "fit": 0.934,
+     "outline": 1
+    }
+   },
+   "height": 66,
+   "tris": 770
+  },
+  "crownstone-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.881,
+     "fit": 0.973,
+     "outline": 1
+    },
+    "stage66": {
+     "iou": 0.879,
+     "fit": 0.973,
+     "outline": 1
+    },
+    "stage33": {
+     "iou": 0.868,
+     "fit": 0.959,
+     "outline": 1
+    },
+    "stage0": {
+     "iou": 0.873,
+     "fit": 0.906,
+     "outline": 1
+    }
+   },
+   "height": 90,
+   "tris": 1954,
+   "pool": {
+    "ref": [
+     5,
+     6,
+     4,
+     3,
+     6,
+     7,
+     6
+    ],
+    "ours": [
+     4,
+     4,
+     4,
+     4
+    ]
+   }
+  },
+  "fountain-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.862,
+     "fit": 0.92,
+     "outline": 1
+    }
+   },
+   "height": 73,
+   "tris": 1860
+  },
+  "shop-emberhold": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.866,
+     "fit": 0.995,
+     "outline": 1
+    }
+   },
+   "height": 56,
+   "tris": 1752
+  },
+  "watch-veilwood": {
+   "locked": false,
+   "views": {
+    "twisted": {
+     "iou": 0.499,
+     "fit": 1,
+     "outline": 1
+    },
+    "threeQuarter": {
+     "iou": 0.466,
+     "fit": 1,
+     "outline": 1
+    }
+   },
+   "height": 65,
+   "tris": 1084
+  },
+  "keep-veilwood": {
+   "locked": false,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.543,
+     "fit": 1,
+     "outline": 1
+    }
+   },
+   "height": 69,
+   "tris": 2460
+  },
+  "gate-veilwood": {
+   "locked": false,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.498,
+     "fit": 0.99,
+     "outline": 1
+    }
+   },
+   "height": 66,
+   "tris": 816
+  },
+  "spire-veilwood": {
+   "locked": false,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.757,
+     "fit": 1,
+     "outline": 1
+    }
+   },
+   "height": 66,
+   "tris": 1068
+  },
+  "crownstone-veilwood": {
+   "locked": false,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.623,
+     "fit": 1,
+     "outline": 1
+    },
+    "stage66": {
+     "iou": 0.546,
+     "fit": 0.992,
+     "outline": 1
+    },
+    "stage33": {
+     "iou": 0.652,
+     "fit": 0.993,
+     "outline": 1
+    },
+    "stage0": {
+     "iou": 0.584,
+     "fit": 1,
+     "outline": 1
+    }
+   },
+   "height": 90,
+   "tris": 1372
+  },
+  "fountain-veilwood": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.856,
+     "fit": 0.972,
+     "outline": 1
+    }
+   },
+   "height": 67,
+   "tris": 724
+  },
+  "shop-veilwood": {
+   "locked": true,
+   "views": {
+    "threeQuarter": {
+     "iou": 0.852,
+     "fit": 0.971,
+     "outline": 1
+    }
+   },
+   "height": 53,
+   "tris": 1792
+  }
+ }
+}

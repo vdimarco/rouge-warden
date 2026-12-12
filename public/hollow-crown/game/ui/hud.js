@@ -1,0 +1,392 @@
+// The match HUD (BIBLE 13) on engine/ui (package G5). Positions come from hud-layout.js.
+//   drawHud(ui, L, m, io) -> { look, level, autoLevel, item, ability, rects }
+// m is the match view model (ARCHITECTURE 8.1): { time, cycle, mood, nextMoodIn, score, player, allies,
+// enemies, minimap, shop, scoreboard }; extra optional fields: m.touch (force the touch layout),
+// m.moodLength (seconds of the current day or night phase, for the dial), m.faction of the player.
+// io = { input, touch } is optional: the raw input (for minimap drags with the mouse) and the
+// engine/input touch controls (to draw the aim preview and the cancel zone on phones).
+// Over-unit HP bars, damage numbers and ground markers are world UI (GI's view), not drawn here.
+import { hudLayout, HEAD, SLIM, SLOT, toUiRect } from './hud-layout.js';
+import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, NO_O, OUT_O, cdScale, cdNumber, lock, fit } from './widgets.js';
+import { drawMinimap } from './minimap.js';
+import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
+import { abilityTip, itemTip, drawStatusStrip, setCardCombat } from './card.js';
+
+// Per-frame garbage (CR-perf R1 10a): numeric colors, reused option objects, ids built once.
+const KEYS = ['Q', 'W', 'E', 'R'];
+const BAR_O = { id: null, text: undefined };
+const PANEL_O = { style: 'plain', strip: true, id: null, focus: false };
+const TXT_O = { align: undefined, color: 0, id: null };
+const SLOT_O = { id: null, key: null, cd: 0, cdMax: 0, ready: true, charges: 0, size: 0, disabled: false, focus: false, cdScale: 1, locked: false, flash: false };
+// Digit scale of the cooldown seconds for this frame's layout (P3C: at least 18 css px tall).
+let CDS = 1;
+const panel = (ui, r, style, id, strip = true, focus = false) => {
+  PANEL_O.style = style; PANEL_O.id = id; PANEL_O.strip = strip; PANEL_O.focus = focus;
+  ui.panel(r.x, r.y, r.w, r.h, PANEL_O);
+};
+const label = (ui, words, x, y, color, id, align) => { TXT_O.color = color; TXT_O.id = id; TXT_O.align = align; return ui.label(words, x, y, TXT_O); };
+// Bar text 'hp/max', rebuilt only when a number changes.
+const barText = new Map();
+function ratio(key, a, b) {
+  let e = barText.get(key);
+  if (!e) { e = { a: -1, b: -1, s: '' }; barText.set(key, e); }
+  if (e.a !== a || e.b !== b) { e.a = a; e.b = b; e.s = a + '/' + b; }
+  return e.s;
+}
+
+export const factionOf = (m) => (m && m.faction) || FACTION_OF_TEAM[(m && m.player && m.player.team) | 0] || 'emberhold';
+
+// One ally or enemy head with its bars. h: { hero, hp, hpMax, mana, manaMax, level, alive, respawnIn, seen }
+// Dead or unseen heads use the dimmed twin of the 16 px head.
+function head(ui, x, y, h, enemy, id) {
+  ui.rect(x, y, HEAD.w, 18, N.ink);
+  const out = h.alive === false || (enemy && h.seen === false);
+  icon(ui, idOf('head:', h.hero), x + 1, y + 1, 16, id, out);
+  if (h.alive === false && h.respawnIn > 0) {
+    const t = nstr(Math.ceil(h.respawnIn));
+    ui.fonts.num.draw(ui.batch, t, x + ((HEAD.w - ui.fonts.num.measure(t).w) >> 1), y + 7, 0xfff1c9ff, OUT_O);
+  } else if (h.level) ui.fonts.num.draw(ui.batch, nstr(h.level), x + 2, y + 12, 0xfff1c9ff, OUT_O);
+  BAR_O.id = idOf(id, ':hp'); BAR_O.text = undefined;
+  // color literals: a literal over 2^30 is a constant; a table read boxes a heap number each call
+  if (enemy) ui.bar(x, y + 18, HEAD.w, 4, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0xff4b4bff, BAR_O);
+  else ui.bar(x, y + 18, HEAD.w, 4, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0x5fd85fff, BAR_O);
+  ui.rect(x + 1, y + 22, HEAD.w - 2, 2, N.ink);
+  const mw = Math.round((HEAD.w - 2) * Math.max(0, Math.min(1, (h.mana || 0) / (h.manaMax || 1))));
+  if (mw && h.alive !== false) ui.rect(x + 1, y + 22, mw, 1, 0x4a8affff); // mana
+}
+
+// Slim head (portrait phones, Mobile package): the 16 px head, its level and a 3 px HP bar under it.
+function slimHead(ui, x, y, h, enemy, id) {
+  const out = h.alive === false || (enemy && h.seen === false);
+  icon(ui, idOf('head:', h.hero), x, y, 16, id, out);
+  if (h.alive === false && h.respawnIn > 0) {
+    const t = nstr(Math.ceil(h.respawnIn));
+    ui.fonts.num.draw(ui.batch, t, x + ((SLIM.w - ui.fonts.num.measure(t).w) >> 1), y + 6, 0xfff1c9ff, OUT_O);
+  } else if (h.level) ui.fonts.num.draw(ui.batch, nstr(h.level), x + 1, y + 11, 0xfff1c9ff, OUT_O);
+  BAR_O.id = idOf(id, ':hp'); BAR_O.text = undefined;
+  if (enemy) ui.bar(x, y + 16, SLIM.w, 3, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0xff4b4bff, BAR_O);
+  else ui.bar(x, y + 16, SLIM.w, 3, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0x5fd85fff, BAR_O);
+}
+
+function heads(ui, r, list, enemy, idp, slim) {
+  if (slim) {
+    const n = list ? list.length : 0;
+    for (let i = 0; i < n; i++) {
+      const k = enemy ? n - 1 - i : i;
+      const x = enemy ? r.x + r.w - (i + 1) * SLIM.w - i * SLIM.gap : r.x + i * (SLIM.w + SLIM.gap);
+      slimHead(ui, x, r.y, list[k], enemy, idOf(idp, k));
+    }
+    return;
+  }
+  const n = list ? list.length : 0;
+  // allies grow from the left edge, enemies from the right edge
+  for (let i = 0; i < n; i++) {
+    const k = enemy ? n - 1 - i : i;
+    const x = enemy ? r.x + r.w - (i + 1) * HEAD.w - i * HEAD.gap : r.x + i * (HEAD.w + HEAD.gap);
+    head(ui, x, r.y, list[k], enemy, idOf(idp, k));
+  }
+}
+
+function scorePanel(ui, r, m) {
+  panel(ui, r, styleOf(factionOf(m)), 'hud:score');
+  const sc = m.score, cx = r.x + (r.w >> 1);
+  label(ui, nstr(sc ? sc[0] | 0 : 0), cx - 12, r.y + 8, 0xe8a15aff, 'hud:score:0', 'right');
+  label(ui, nstr(sc ? sc[1] | 0 : 0), cx + 12, r.y + 8, 0x5ff2e0ff, 'hud:score:1', undefined);
+  const night = m.mood === 'night' || m.mood === 'dusk';
+  const len = m.moodLength || 150;
+  dial(ui, cx - 7, r.y + 5, night, Math.max(0, Math.min(1, (m.nextMoodIn || 0) / len)), 'hud:dial');
+  const t = clockText(0, m.time || 0), f = ui.fonts.num;
+  f.draw(ui.batch, t, cx - (f.measure(t).w >> 1), r.y + 22, 0xfff1c9ff, NO_O);
+  if (r.w < 72) return; // narrow (portrait phones, R4 P4E fix): the dial alone shows the next mood
+  const nt = clockText(1, m.nextMoodIn || 0);
+  f.draw(ui.batch, nt, r.x + r.w - 5 - f.measure(nt).w, r.y + 22, 0xbdb6a8ff, NO_O);
+  // tiny mark of what comes next: moon before night, sun before day
+  ui.rect(r.x + r.w - 9 - f.measure(nt).w, r.y + 23, 3, 3, night ? N.gold : N.sky);
+}
+// m:ss text, rebuilt only when the whole second changes.
+const clocks = [{ s: -1, t: '' }, { s: -1, t: '' }];
+function clockText(k, t) { const c = clocks[k], s = Math.max(0, Math.floor(t)); if (c.s !== s) { c.s = s; c.t = clock(s); } return c.t; }
+
+// Abilities on the desktop panel. -> { level, ability }
+function abilityRow(ui, x, y, p, out) {
+  const list = p.abilities || [];
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    const sx = x + i * (SLOT + 4), key = a.key || KEYS[i], id = idOf('hud:ability:', key);
+    SLOT_O.id = id; SLOT_O.key = key; SLOT_O.cd = a.cd; SLOT_O.cdMax = a.cdMax; SLOT_O.ready = a.rank > 0 && a.ready !== false;
+    SLOT_O.charges = 0; SLOT_O.size = 0; SLOT_O.disabled = false;
+    SLOT_O.cdScale = CDS; SLOT_O.locked = !(a.rank > 0); SLOT_O.flash = !!a.flash;
+    if (slot(ui, sx, y, a.id, SLOT_O)) out.ability = key;
+    if (ui.hot === id && a.id) tipAt(abilityTip(a.id, a.rank | 0), sx, y);
+    pips(ui, sx, y + SLOT + 1, SLOT, a.rank, a.maxRank || 3);
+    if (a.mana) { const t = nstr(a.mana); ui.fonts.num.draw(ui.batch, t, sx + ((SLOT - ui.fonts.num.measure(t).w) >> 1), y + SLOT + 4, 0x4a8affff, NO_O); }
+    if (a.canLevel) {
+      const bx = sx + SLOT - 7, by = y - 3;
+      if (ui.button(idOf('hud:level:', key), bx, by, 8, 8, null)) out.level = key;
+      ui.rect(bx, by, 8, 8, N.ink); ui.rect(bx + 1, by + 1, 6, 6, N.gold);
+      ui.rect(bx + 3, by + 2, 2, 4, N.ink); ui.rect(bx + 2, by + 3, 4, 2, N.ink);
+    }
+  }
+}
+
+// Portrait: the 32 px lit head (or the 16 px head in small boxes) at one art pixel per UI pixel,
+// in an ink box with the XP ring. Dead: the dimmed twin.
+function portrait(ui, x, y, s, p) {
+  ui.rect(x, y, s, s, N.ink);
+  edgeProgress(ui, x, y, s, s, p.xpNext ? p.xp / p.xpNext : 1, N.xp, N.ink);
+  const big = s - 2 >= 32, n = big ? 32 : 16, o = (s - n) >> 1;
+  icon(ui, idOf(big ? 'portrait:' : 'head:', p.hero), x + o, y + o, n, 'hud:portrait', p.alive === false);
+  // level badge
+  const lt = nstr(p.level || 1), bw = Math.max(9, ui.fonts.num.measure(lt).w + 4);
+  const bx = x + s - bw + 2, by = y + s - 5;
+  ui.rect(bx, by, bw, 7, N.ink); ui.rect(bx + 1, by + 1, bw - 2, 5, N.mid);
+  ui.fonts.num.draw(ui.batch, lt, bx + ((bw - ui.fonts.num.measure(lt).w) >> 1), by + 1, 0xffd27aff, NO_O);
+}
+
+function bars(ui, x, y, w, p, hpH, mpH) {
+  BAR_O.id = 'hud:hp'; BAR_O.text = ratio('hp', Math.ceil(p.hp || 0), p.hpMax | 0);
+  ui.bar(x, y, w, hpH, p.hpMax ? p.hp / p.hpMax : 0, N.self, BAR_O);
+  BAR_O.id = 'hud:mana'; BAR_O.text = ratio('mana', Math.floor(p.mana || 0), p.manaMax | 0);
+  ui.bar(x, y + hpH + 1, w, mpH, p.manaMax ? p.mana / p.manaMax : 0, 0x4a8affff, BAR_O); // mana
+}
+
+function heroPanel(ui, r, m, out) {
+  const p = m.player || {};
+  panel(ui, r, styleOf(factionOf(m)), 'hud:hero');
+  if (p.trait) icon(ui, p.trait, r.x + 5, r.y + 8, 8, 'hud:trait');
+  portrait(ui, r.x + 14, r.y + 6, 34, p);
+  bars(ui, r.x + 52, r.y + 6, r.w - 56, p, 9, 7);
+  abilityRow(ui, r.x + 52, r.y + 25, p, out);
+  if (p.alive === false && p.respawnIn > 0) label(ui, idOf('BACK IN ', Math.ceil(p.respawnIn)), r.x + 4, r.y + r.h - 12, N.dim, 'hud:respawn', undefined);
+}
+
+function itemsPanel(ui, r, m, out) {
+  const p = m.player || {};
+  panel(ui, r, styleOf(factionOf(m)), 'hud:items');
+  const items = p.items || [];
+  for (let i = 0; i < 6; i++) {
+    const it = items[i], sx = r.x + 4 + (i % 3) * (SLOT + 2), sy = r.y + 6 + Math.floor(i / 3) * (SLOT + 2);
+    SLOT_O.id = idOf('hud:item:', i + 1); SLOT_O.key = null; SLOT_O.cd = it ? it.cd : 0; SLOT_O.cdMax = it ? it.cdMax : 0;
+    SLOT_O.ready = true; SLOT_O.charges = it ? it.charges : 0; SLOT_O.size = 0; SLOT_O.disabled = false;
+    SLOT_O.cdScale = CDS; SLOT_O.locked = false; SLOT_O.flash = false;
+    if (slot(ui, sx, sy, it ? it.id : null, SLOT_O)) out.item = i + 1;
+    if (it && ui.hot === SLOT_O.id) tipAt(itemTip(it.id), sx, sy);
+  }
+  coin(ui, r.x + 6, r.y + 49);
+  label(ui, nstr(p.gold | 0), r.x + 13, r.y + 48, N.gold, 'hud:gold', undefined);
+}
+
+const STYLE_O = { style: 'plain' }, GOLD_O = { font: 'num', color: 0, id: 'hud:gold' };
+// Touch hero strip: portrait with XP ring and level, HP and mana bars, trait, gold. A tap on it
+// levels the next ability (rules.autoLearn) when a point is free.
+function heroStrip(ui, r, m, out) {
+  const p = m.player || {};
+  const canLevel = (p.abilities || []).some((a) => a.canLevel);
+  STYLE_O.style = styleOf(factionOf(m));
+  if (ui.button('hud:hero', r.x, r.y, r.w, r.h, null, STYLE_O) && canLevel) out.autoLevel = true;
+  panel(ui, r, STYLE_O.style, null, true, ui.focus === 'hud:hero');
+  const oy = Math.max(0, (r.h - 26) >> 1); // the slim portrait strip (22 px) draws 2 px higher
+  const top = r.y + 4 - Math.min(2, Math.max(0, 26 - r.h) >> 1);
+  portrait(ui, r.x + 4, top + oy, 18, p);
+  const right = 34;
+  bars(ui, r.x + 25, top + 1 + oy, r.w - 25 - right, p, 8, 7);
+  const cx = r.x + r.w - right + 2;
+  if (p.trait) icon(ui, p.trait, cx, top + 1 + oy, 8, 'hud:trait');
+  if (canLevel) { const ly = top + 1 + oy; ui.rect(cx + 11, ly, 8, 8, N.ink); ui.rect(cx + 12, ly + 1, 6, 6, N.gold); ui.rect(cx + 14, ly + 2, 2, 4, N.ink); ui.rect(cx + 13, ly + 3, 4, 2, N.ink); }
+  const gy = top + 11 + oy;
+  coin(ui, cx, gy);
+  GOLD_O.color = N.gold; ui.label(nstr(p.gold | 0), cx + 7, gy, GOLD_O);
+  ui.rect(cx, gy, 1, 1, N.ink); // keeps the coin edge crisp on the strip
+  const g = out.goldRect || (out.goldRect = { x: 0, y: 0, w: 30, h: 5 }); g.x = cx; g.y = gy;
+}
+
+// Touch controls drawn with HUD facts: icons, cooldowns, pips; attack; items; top buttons; the
+// cancel zone and the stick while held. tl: css layout; tc: engine/input touch controls (optional).
+// UI rect of a css control, kept on the control (layouts are cached, so this runs once).
+const ur = (L, c) => (c.ui && c.uiL === L ? c.ui : (c.uiL = L, c.ui = toUiRect(L, c)));
+const CDT_O = { color: 0, alpha: 1, id: null };
+const MARK = { holdFast: 'G', shop: 'B', pause: 'II' };
+export function drawTouchControls(ui, L, tl, m, tc) {
+  const p = (m && m.player) || {};
+  const aim = tc && tc.aiming;
+  const styl = styleOf(factionOf(m));
+  const abl = p.abilities || [], items = p.items || [];
+  for (let k = 0; k < tl.abilities.length; k++) {
+    const ab = tl.abilities[k], r = ur(L, ab), a = abl[KEYS.indexOf(ab.slot)] || NONE;
+    panel(ui, r, styl, idOf('touch:', ab.slot), false, !!(aim && aim.slot === ab.slot));
+    const ix = r.x + ((r.w - 16) >> 1), iy = r.y + ((r.h - 16) >> 1) - 1;
+    const cooling = a.cdMax > 0 && a.cd > 0;
+    if (a.id) icon(ui, a.id, ix, iy, 16, idOf(idOf('touch:', ab.slot), ':icon'), !cooling && (a.rank === 0 || a.ready === false));
+    else label(ui, ab.slot, r.x + (r.w >> 1), iy + 4, N.text, null, 'center');
+    if (cooling) {
+      CDT_O.color = N.deep; CDT_O.id = idOf(idOf('touch:', ab.slot), ':cd');
+      ui.cooldown(ix, iy, 16, 16, a.cd / a.cdMax, CDT_O);
+      cdNumber(ui, ix, iy, 16, 16, a.cd, CDS, idOf(idOf('touch:', ab.slot), ':cdnum'));
+    } else if (a.id && !(a.rank > 0)) lock(ui, ix + 10, iy + 9);
+    if (a.flash) { box(ui, r.x, r.y, r.w, r.h, N.enemy); box(ui, r.x + 1, r.y + 1, r.w - 2, r.h - 2, N.enemy); }
+    pips(ui, r.x + 2, iy + 17, r.w - 4, a.rank || 0, a.maxRank || 3);
+  }
+  const at = ur(L, tl.attack);
+  panel(ui, at, styl, 'touch:attack', false);
+  // attack mark: crossed blades as rects
+  const cx = at.x + (at.w >> 1), cy = at.y + (at.h >> 1);
+  for (let i = -6; i <= 6; i++) { ui.rect(cx + i, cy + i, 2, 2, N.text); ui.rect(cx - i, cy + i, 2, 2, N.text); }
+  if (tl.bag) { // the bag of the folded items: a small pouch
+    const r = ur(L, tl.bag);
+    panel(ui, r, styl, 'touch:bag', false, !!tl.itemsOpen);
+    const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1);
+    ui.rect(mx - 4, my - 2, 9, 7, N.tan); ui.rect(mx - 3, my - 4, 7, 2, N.brass); ui.rect(mx - 1, my - 5, 3, 1, N.ink); ui.rect(mx - 1, my, 3, 2, N.ink);
+  }
+  const showItems = !tl.itemsFolded || tl.itemsOpen;
+  for (let k = 0; showItems && k < tl.items.length; k++) {
+    const it = tl.items[k], r = ur(L, it), v = items[it.slot - 1];
+    panel(ui, r, 'plain', idOf('touch:', it.id), false);
+    if (v) {
+      const ix = r.x + ((r.w - 16) >> 1), iy = r.y + ((r.h - 16) >> 1);
+      icon(ui, v.id, ix, iy, 16, idOf(idOf('touch:', it.id), ':icon'));
+      if (v.cdMax > 0 && v.cd > 0) { CDT_O.color = N.deep; CDT_O.id = null; ui.cooldown(ix, iy, 16, 16, v.cd / v.cdMax, CDT_O); cdNumber(ui, ix, iy, 16, 16, v.cd, CDS, null); }
+    }
+  }
+  for (let k = 0; k < tl.buttons.length; k++) {
+    const b = tl.buttons[k], r = ur(L, b);
+    panel(ui, r, styl, idOf('touch:', b.id), false);
+    const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1);
+    if (b.id === 'shop') { coin(ui, mx - 2, my - 2); continue; }
+    if (b.id === 'pause') { ui.rect(mx - 4, my - 4, 3, 8, N.text); ui.rect(mx + 1, my - 4, 3, 8, N.text); continue; }
+    if (b.id === 'holdFast') { // a small shield
+      const sx = mx - 4, sy = my - 5;
+      ui.rect(sx, sy, 9, 6, N.text); ui.rect(sx + 1, sy + 6, 7, 2, N.text); ui.rect(sx + 3, sy + 8, 3, 2, N.text); ui.rect(sx + 3, sy + 2, 3, 3, N.brass);
+      continue;
+    }
+    label(ui, MARK[b.id] || b.id, mx, my - 3, N.text, null, 'center');
+  }
+  if (aim) {
+    const c = ur(L, tl.cancel);
+    panel(ui, c, 'plain', 'touch:cancel', false, !!aim.cancel);
+    label(ui, 'CANCEL', c.x + (c.w >> 1), c.y + (c.h >> 1) - 3, aim.cancel ? N.enemy : N.text, null, 'center');
+  }
+  const st = tc && tc.stick;
+  if (st) { // ring where the thumb landed and a knob under it, as outlines (no alpha)
+    const R = tl.stickRadius, n = toUiRect(L, { x: st.x0 - R, y: st.y0 - R, w: 2 * R, h: 2 * R });
+    box(ui, n.x, n.y, n.w, n.h, N.ink); box(ui, n.x + 1, n.y + 1, n.w - 2, n.h - 2, N.tan);
+    const k = toUiRect(L, { x: st.x - 12, y: st.y - 12, w: 24, h: 24 });
+    ui.panel(k.x, k.y, k.w, k.h, KNOB_O);
+  }
+}
+const NONE = {}, KNOB_O = { state: 'hot', id: 'touch:knob' };
+
+// The refused-cast line (P3C, M-REFUSED): m.refused = { text, slot, left } -> a short line in an ink
+// box above the hero panel (desktop) or the hero strip (touch), centred on the panel.
+const REF_O = { color: 0xffd27aff, id: 'hud:refused', align: 'center', outline: 0x0b0e24ff };
+let refSrc = '', refUp = '';
+function refusedLine(ui, r, m) {
+  // R6 P6F (problem 7): toasts sit in the HUD band's toast row (hud-layout ui.toast), not over the world.
+  // The tower warning (m.towerWarn, problem 9) is the more urgent line and takes the row.
+  const tw = m.towerWarn, rf = m.refused;
+  let src, warn = false;
+  if (tw && tw.left > 0 && tw.text) { src = tw.text; warn = true; } else if (rf && rf.text && rf.left > 0) src = rf.text;
+  else return;
+  if (src !== refSrc) { refSrc = src; refUp = up(src); }
+  const f = ui.fonts.word;
+  let t = refUp;
+  if (f.measure(t).w + 8 > r.w) t = fit(ui, t, r.w - 8);
+  const w = Math.min(r.w, f.measure(t).w + 8), h = r.h;
+  const cx = r.x + (r.w >> 1), y = r.y;
+  ui.rect(cx - (w >> 1), y, w, h, warn ? N.enemy : N.ink);
+  ui.rect(cx - (w >> 1) + 1, y + 1, w - 2, h - 2, N.deep);
+  REF_O.color = warn ? 0xff6b5bff : 0xffd27aff; REF_O.id = warn ? 'hud:tower' : 'hud:refused';
+  ui.label(t, cx, y + ((h - f.h) >> 1), REF_O);
+}
+
+// Ability and item tooltips (R4 P4E, M-INFO): the slot under the pointer sets one tip; drawHud draws it
+// last (over every panel) with imgui.tooltip, above the slot, and gives its rect in out.tipRect.
+const TIP = { text: null, x: 0, y: 0 };
+function tipAt(text, x, y) { TIP.text = text; TIP.x = x; TIP.y = y; }
+function drawTip(ui, out, L) {
+  if (!TIP.text) { out.tipRect = null; out.tipText = null; return; }
+  const f = ui.fonts.word;
+  let n = 0, w = 0, from = 0;
+  const t = TIP.text;
+  for (let i = 0; i <= t.length; i++) {
+    if (i === t.length || t.charCodeAt(i) === 10) { n++; w = Math.max(w, f.measure(t.slice(from, i)).w); from = i + 1; }
+  }
+  w += 8;
+  const h = n * (f.h + 2) + 6;
+  // the same clamp as imgui.tooltip, so tipRect is where it lands
+  const S = L.safe;
+  const x = Math.max(S.x, Math.min(TIP.x - 4, S.x + S.w - w)), y = Math.max(S.y, Math.min(TIP.y - h - 3, S.y + S.h - h));
+  ui.tooltip(t, x, y, TIP_O);
+  TIP_R.x = x; TIP_R.y = y; TIP_R.w = w; TIP_R.h = h; out.tipRect = TIP_R; out.tipText = t;
+}
+const TIP_O = { id: 'hud:tip', style: 'plain' }, TIP_R = { x: 0, y: 0, w: 0, h: 0 };
+
+// Lines stacked next to the hero panel (R4 P4E): the status strip and the recall channel bar. Above the
+// panel when it sits at the bottom (desktop, portrait), under the score side when it sits at the top
+// (landscape phones: to its right).
+const STACK = { x: 0, y: 0, dir: -1 };
+function stackLine(r, h, L, landscapeTop) {
+  if (landscapeTop) { const y = STACK.y; STACK.y += h + 2; return y; }
+  STACK.y -= h + 2;
+  return STACK.y;
+}
+const REC_O = { color: 0xffd27aff, id: 'hud:recall', align: 'center', outline: 0x0b0e24ff };
+const recallTxt = [];
+function recallLine(ui, r, p, L, top) {
+  if (!(p.recall > 0)) return;
+  const w = Math.min(100, r.w), h = 11;
+  const x = top ? STACK.x : r.x + ((r.w - w) >> 1), y = stackLine(r, h, L, top);
+  ui.rect(x, y, w, h, N.ink);
+  const k = Math.max(0, Math.min(1, 1 - p.recall / (p.recallMax || p.recall)));
+  ui.rect(x + 1, y + 1, Math.round((w - 2) * k), h - 2, N.tealDark);
+  box(ui, x, y, w, h, N.teal);
+  const sec = Math.ceil(p.recall - 1e-6);
+  const t = recallTxt[sec] || (recallTxt[sec] = 'RECALL ' + sec);
+  REC_O.color = N.text;
+  ui.label(t, x + (w >> 1), y + 2, REC_O);
+}
+
+const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null, tipRect: null, tipText: null };
+const LAY_O = { touch: undefined, allies: 4, enemies: 5 };
+// -> the same result object every frame (read it before the next drawHud).
+export function drawHud(ui, L, m, io = NONE) {
+  const out = OUT;
+  out.look = null; out.level = null; out.autoLevel = false; out.item = null; out.ability = null; out.rects = null;
+  TIP.text = null;
+  if (!m) return out;
+  // The head rows are as wide as this match's teams (R4 P4E: 3v3 by default; the phone HUD at most 30%).
+  LAY_O.touch = m.touch; LAY_O.allies = Math.max(1, m.allies ? m.allies.length : 0); LAY_O.enemies = Math.max(1, m.enemies ? m.enemies.length : 0);
+  const H = hudLayout(L, LAY_O);
+  const r = H.ui;
+  CDS = cdScale(L.cssPerUi, ui.fonts.num.h);
+  scorePanel(ui, r.score, m);
+  heads(ui, r.allies, m.allies, false, 'hud:ally:', H.slim);
+  heads(ui, r.enemies, m.enemies, true, 'hud:enemy:', H.slim);
+  const mm = drawMinimap(ui, r.minimap, m, io);
+  if (mm) out.look = mm.look;
+  if (H.touch) {
+    heroStrip(ui, r.hero, m, out);
+    drawTouchControls(ui, L, H.tl, m, io.touch);
+  } else {
+    heroPanel(ui, r.hero, m, out);
+    itemsPanel(ui, r.items, m, out);
+  }
+  // status strip and recall bar next to the hero panel (R4 P4E)
+  const top = H.touch && L.name !== 'portrait-phone';
+  // the stack starts above the toast row (desktop, portrait) or under it (landscape, R6 P6F)
+  STACK.x = top ? r.toast.x : r.hero.x; STACK.y = top ? r.toast.y + r.toast.h + 2 : Math.min(r.hero.y, r.toast.y);
+  const p = m.player || NONE;
+  setCardCombat(!!p.fighting);
+  if (p.statuses && p.statuses.length) {
+    const y = stackLine(r.hero, 11, L, top);
+    drawStatusStrip(ui, STACK.x, y, p.statuses, top ? Math.max(40, (r.score ? r.score.x : r.hero.x + 200) - STACK.x) : r.hero.w + (r.items ? r.items.w + 2 : 0), 'hud:status');
+  }
+  recallLine(ui, r.hero, p, L, top);
+  refusedLine(ui, r.toast, m);
+  drawTip(ui, out, L);
+  out.rects = r;
+  out.touch = H.touch;
+  out.tl = H.tl;
+  return out;
+}
+
+export { up };

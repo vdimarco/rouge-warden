@@ -1,0 +1,19 @@
+     ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver); low 429x242 scale 3; quality high; draws 19, tris 318
+ok   outline pixels exist on the near side only and are never lighter than both neighbours
+     world outline pixels: 491 (palette off), 491 (on); all near side, none lighter
+ok   unit-flag objects have a dark border on 100% of silhouette pixels
+     91 silhouette pixels of 408 unit pixels, all outlined, max luma 20.6/255
+ok   with the palette on, 100% of low-res pixels are palette colors (at most 48 colors)
+     103818 pixels all in the 46-color palette; 21 colors used (palette off: 137)
+ok   glow halo is at most 2 px and stepped
+     40 emissive pixels, 64 halo pixels, farthest 2 px
+ok   water shows at least 3 depth bands and a foam line
+     12240 water pixels; bands 0:1920 1:3360 2:5280 3:1680; foam 720 px, widest run 2
+ok   debug toggles (palette, outlines, glow, pass views) work through setDebug
+     edges 582/0, halo 48/0, colors 21/137; 9 pass views
+ok   context loss and restore rebuild every pass (same image)
+     frame 0.2 ms in SwiftShader, 19 draws, 318 tris, gpu timers {}
+     shots in /home/user/rouge-warden/games/hollow-crown/log/critic/shots/R0b/cr-code/render
+ok   no page errors
+
+8 passed, 0 failed

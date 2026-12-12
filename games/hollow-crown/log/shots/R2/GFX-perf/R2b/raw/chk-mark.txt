@@ -1,0 +1,11 @@
+ok   day: the player's bar is the self color and a faction ring is at the feet
+     at 176,121: self bar 34 px (need 12), ring 66 px (need 10), green near the hero 0 px
+ok   day: no other allied hero has the self-color bar
+     4 allied heroes apart from the player checked
+ok   night: the player's bar is the self color and a faction ring is at the feet
+     at 176,121: self bar 34 px (need 12), ring 47 px (need 10), green near the hero 0 px
+ok   night: no other allied hero has the self-color bar
+     4 allied heroes apart from the player checked
+ok   no page errors
+
+5 passed, 0 failed

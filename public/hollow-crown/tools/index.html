@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollow Crown - tools</title>
+<style>
+  body { margin: 0; padding: 16px; background: #141018; color: #f2ead8; font: 14px/1.5 system-ui, sans-serif; }
+  h1 { color: #ffd27a; font-size: 18px; }
+  a { color: #5ff2e0; display: inline-flex; align-items: center; min-height: 44px; }
+  li { margin: 2px 0; } p { color: #9a90a0; max-width: 60ch; }
+</style>
+</head>
+<body>
+<h1>Hollow Crown tools</h1>
+<ul>
+  <li><a href="./model.html">Model viewer and editor</a> - recipes next to their locked references, metrics, live JSON edit.</li>
+  <li><a href="./anim.html">Animation viewer</a> - pose tables, clips, events, foot slide.</li>
+  <li><a href="./map.html">Map view</a> - level layers and the game camera.</li>
+  <li><a href="../">The game</a></li>
+</ul>
+<p>The tools show the locked reference images only under the dev server:
+<code>node games/hollow-crown/tools/serve.mjs</code>, then open http://127.0.0.1:8770/hollow-crown/tools/.
+Under the plain site server the reference panels say "reference not served".</p>
+</body>
+</html>

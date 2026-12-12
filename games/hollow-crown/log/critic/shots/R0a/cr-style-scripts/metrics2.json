@@ -1,0 +1,569 @@
+{
+ "lane-dusk": {
+  "pool_rays": 69,
+  "pool_distinct_shades_median": 4.0,
+  "pool_distinct_hist": {
+   "1": 6,
+   "2": 9,
+   "3": 9,
+   "4": 14,
+   "5": 19,
+   "6": 5,
+   "7": 4,
+   "8": 2,
+   "10": 1
+  },
+  "pool_transitions_median": 5.0,
+  "pool_colors": [
+   "#6a4a30 606",
+   "#3a2a20 489",
+   "#48464c 251",
+   "#5a2e22 225",
+   "#241c34 163",
+   "#406d48 161",
+   "#20342a 139",
+   "#9c4a2f 117"
+  ],
+  "ground_color_steps": 16829,
+  "ground_steps_hue_jump_gt90": 0.11093944975934399,
+  "ground_steps_hue_jump_gt90_with_dL_lt0.05": 0.05151821260918652,
+  "ground_colors": 36,
+  "halo_px": 1096,
+  "halo_colors": [
+   "#fff0c0 139",
+   "#5d605c 111",
+   "#fff1c9 105",
+   "#979779 75",
+   "#c8703f 75",
+   "#e8a15a 71"
+  ],
+  "rim_px": 2137,
+  "rim_colors": [
+   "#9c4a2f 561",
+   "#c8703f 554",
+   "#6a4a30 543",
+   "#e8a15a 168",
+   "#ffb347 63",
+   "#979779 59"
+  ],
+  "rim_on_ground_px": 684,
+  "outline_world_px": 2359,
+  "outline_world_colors": [
+   "#0b0e24 1852",
+   "#0d182c 440",
+   "#111930 46",
+   "#192737 21"
+  ],
+  "outline_world_L_max": 0.2680097940915955,
+  "outline_unit_px": 276,
+  "outline_unit_colors": [
+   "#0b0e24 239",
+   "#0d182c 33",
+   "#111930 4"
+  ],
+  "outline_unit_L_max": 0.2190991669510459,
+  "unit_border": 276,
+  "unit_border_outlined": 1.0,
+  "unit_border_lighter_than_ground": 0,
+  "ground_colors_ge3pct": 10,
+  "ground_top": [
+   "#232e43 17820",
+   "#0b0e24 16069",
+   "#3a2a20 9624",
+   "#0d182c 8952",
+   "#6a4a30 5068",
+   "#48464c 4156"
+  ],
+  "bridge_colors_ge3pct": 8,
+  "bridge_top": [
+   "#48464c 859",
+   "#6a4a30 618",
+   "#352f41 592",
+   "#5a2e22 475",
+   "#241c34 417",
+   "#9c4a2f 263"
+  ],
+  "ring_colors_ge3pct": 10,
+  "ring_top": [
+   "#6a4a30 394",
+   "#3a2a20 290",
+   "#9c4a2f 277",
+   "#c8703f 261",
+   "#e8a15a 191",
+   "#5d605c 138"
+  ],
+  "watch_colors_ge3pct": 6,
+  "watch_top": [
+   "#ff6a1f 446",
+   "#e8a15a 298",
+   "#9c4a2f 208",
+   "#ffb02e 101",
+   "#ffb347 93",
+   "#6a4a30 46"
+  ],
+  "unit_inner_colors": 23,
+  "unit_top": [
+   "#9c4a2f 132",
+   "#ff6a1f 93",
+   "#6a4a30 58",
+   "#c8703f 57",
+   "#352f41 52",
+   "#e8a15a 51"
+  ],
+  "water_px": 46,
+  "water_colors_ge2pct": 5,
+  "water_top": [
+   "#0b0e24 29",
+   "#fff0c0 11",
+   "#fff1c9 4",
+   "#e8a15a 1",
+   "#ffb347 1"
+  ],
+  "ids_top": [
+   [
+    1,
+    89638
+   ],
+   [
+    2,
+    5505
+   ],
+   [
+    3,
+    2925
+   ],
+   [
+    4,
+    1610
+   ],
+   [
+    95,
+    327
+   ],
+   [
+    87,
+    324
+   ],
+   [
+    70,
+    321
+   ],
+   [
+    97,
+    317
+   ]
+  ]
+ },
+ "night": {
+  "pool_rays": 69,
+  "pool_distinct_shades_median": 4.0,
+  "pool_distinct_hist": {
+   "1": 2,
+   "2": 8,
+   "3": 13,
+   "4": 16,
+   "5": 14,
+   "6": 9,
+   "7": 5,
+   "8": 2
+  },
+  "pool_transitions_median": 5.0,
+  "pool_colors": [
+   "#3a2a20 392",
+   "#20342a 359",
+   "#48464c 358",
+   "#2d5837 306",
+   "#0d182c 204",
+   "#6a4a30 180",
+   "#192737 153",
+   "#406d48 143"
+  ],
+  "ground_color_steps": 12681,
+  "ground_steps_hue_jump_gt90": 0.10685277186341771,
+  "ground_steps_hue_jump_gt90_with_dL_lt0.05": 0.07570380884788266,
+  "ground_colors": 38,
+  "halo_px": 1144,
+  "halo_colors": [
+   "#fff0c0 121",
+   "#979779 107",
+   "#5d605c 102",
+   "#6a4a30 86",
+   "#bdb6a8 83",
+   "#fff1c9 82"
+  ],
+  "rim_px": 2308,
+  "rim_colors": [
+   "#284157 406",
+   "#48464c 401",
+   "#5d605c 375",
+   "#232e43 367",
+   "#352f41 213",
+   "#979779 95"
+  ],
+  "rim_on_ground_px": 684,
+  "outline_world_px": 2359,
+  "outline_world_colors": [
+   "#0b0e24 1999",
+   "#0d182c 301",
+   "#111930 38",
+   "#192737 21"
+  ],
+  "outline_world_L_max": 0.2680097940915955,
+  "outline_unit_px": 276,
+  "outline_unit_colors": [
+   "#0b0e24 243",
+   "#0d182c 30",
+   "#111930 3"
+  ],
+  "outline_unit_L_max": 0.2190991669510459,
+  "unit_border": 276,
+  "unit_border_outlined": 1.0,
+  "unit_border_lighter_than_ground": 0,
+  "ground_colors_ge3pct": 7,
+  "ground_top": [
+   "#0b0e24 26002",
+   "#192737 23048",
+   "#0d182c 9786",
+   "#20342a 5341",
+   "#3a2a20 4906",
+   "#48464c 3042"
+  ],
+  "bridge_colors_ge3pct": 5,
+  "bridge_top": [
+   "#352f41 1068",
+   "#48464c 1004",
+   "#5d605c 592",
+   "#241c34 425",
+   "#6a4a30 334",
+   "#3a2a20 112"
+  ],
+  "ring_colors_ge3pct": 9,
+  "ring_top": [
+   "#151c33 507",
+   "#979779 365",
+   "#5d605c 260",
+   "#0b0e24 191",
+   "#352f41 154",
+   "#6a4a30 128"
+  ],
+  "watch_colors_ge3pct": 6,
+  "watch_top": [
+   "#e8a15a 417",
+   "#9c4a2f 390",
+   "#ff6a1f 200",
+   "#c8703f 91",
+   "#6a4a30 51",
+   "#a8301a 43"
+  ],
+  "unit_inner_colors": 27,
+  "unit_top": [
+   "#9c4a2f 129",
+   "#c8703f 70",
+   "#6a4a9a 68",
+   "#241c34 46",
+   "#5a2e22 37",
+   "#48464c 36"
+  ],
+  "water_px": 46,
+  "water_colors_ge2pct": 4,
+  "water_top": [
+   "#0b0e24 29",
+   "#fff0c0 11",
+   "#fff1c9 4",
+   "#e8a15a 2"
+  ],
+  "ids_top": [
+   [
+    1,
+    89638
+   ],
+   [
+    2,
+    5505
+   ],
+   [
+    3,
+    2925
+   ],
+   [
+    4,
+    1610
+   ],
+   [
+    95,
+    327
+   ],
+   [
+    87,
+    324
+   ],
+   [
+    70,
+    321
+   ],
+   [
+    97,
+    317
+   ]
+  ]
+ },
+ "day": {
+  "pool_rays": 72,
+  "pool_distinct_shades_median": 3.0,
+  "pool_distinct_hist": {
+   "1": 7,
+   "2": 14,
+   "3": 19,
+   "4": 17,
+   "5": 6,
+   "6": 6,
+   "7": 2,
+   "9": 1
+  },
+  "pool_transitions_median": 4.0,
+  "pool_colors": [
+   "#4f8a48 624",
+   "#48464c 411",
+   "#5d605c 342",
+   "#979779 274",
+   "#86b641 224",
+   "#bdb6a8 212",
+   "#406d48 171",
+   "#352f41 135"
+  ],
+  "ground_color_steps": 12733,
+  "ground_steps_hue_jump_gt90": 0.1540092672583052,
+  "ground_steps_hue_jump_gt90_with_dL_lt0.05": 0.10052619178512527,
+  "ground_colors": 37,
+  "halo_px": 1139,
+  "halo_colors": [
+   "#e8fbff 169",
+   "#979779 145",
+   "#fff0c0 135",
+   "#bdb6a8 115",
+   "#fff1c9 96",
+   "#ffd27a 64"
+  ],
+  "rim_px": 2422,
+  "rim_colors": [
+   "#bdb6a8 720",
+   "#fff1c9 584",
+   "#e8fbff 339",
+   "#fff0c0 319",
+   "#979779 165",
+   "#a8e0e8 142"
+  ],
+  "rim_on_ground_px": 699,
+  "outline_world_px": 2363,
+  "outline_world_colors": [
+   "#0b0e24 1763",
+   "#0d182c 530",
+   "#111930 49",
+   "#192737 21"
+  ],
+  "outline_world_L_max": 0.2680097940915955,
+  "outline_unit_px": 276,
+  "outline_unit_colors": [
+   "#0b0e24 229",
+   "#0d182c 38",
+   "#111930 9"
+  ],
+  "outline_unit_L_max": 0.2190991669510459,
+  "unit_border": 276,
+  "unit_border_outlined": 1.0,
+  "unit_border_lighter_than_ground": 0,
+  "ground_colors_ge3pct": 10,
+  "ground_top": [
+   "#3d818c 16931",
+   "#20342a 10329",
+   "#406d48 9283",
+   "#2d5837 8646",
+   "#48464c 7453",
+   "#4f8a48 6981"
+  ],
+  "bridge_colors_ge3pct": 6,
+  "bridge_top": [
+   "#5d605c 1596",
+   "#979779 1203",
+   "#bdb6a8 302",
+   "#48464c 210",
+   "#3d818c 180",
+   "#6a4a9a 129"
+  ],
+  "ring_colors_ge3pct": 7,
+  "ring_top": [
+   "#979779 1148",
+   "#5d605c 162",
+   "#48464c 141",
+   "#192737 131",
+   "#bdb6a8 109",
+   "#d4e17d 82"
+  ],
+  "watch_colors_ge3pct": 6,
+  "watch_top": [
+   "#ff6a1f 465",
+   "#ffd27a 280",
+   "#e8a15a 203",
+   "#ffb347 144",
+   "#c8703f 82",
+   "#9c4a2f 76"
+  ],
+  "unit_inner_colors": 29,
+  "unit_top": [
+   "#e8fbff 83",
+   "#fff0c0 69",
+   "#e8a15a 66",
+   "#c8703f 44",
+   "#6a4a9a 38",
+   "#b07aff 38"
+  ],
+  "water_px": 46,
+  "water_colors_ge2pct": 5,
+  "water_top": [
+   "#0b0e24 29",
+   "#fff0c0 8",
+   "#fff1c9 4",
+   "#e8fbff 3",
+   "#ffd27a 2"
+  ],
+  "ids_top": [
+   [
+    1,
+    89638
+   ],
+   [
+    2,
+    5505
+   ],
+   [
+    3,
+    2925
+   ],
+   [
+    4,
+    1610
+   ],
+   [
+    95,
+    327
+   ],
+   [
+    87,
+    324
+   ],
+   [
+    70,
+    321
+   ],
+   [
+    97,
+    317
+   ]
+  ]
+ },
+ "clash-night": {
+  "ground_color_steps": 2494,
+  "ground_steps_hue_jump_gt90": 0.056134723336006415,
+  "ground_steps_hue_jump_gt90_with_dL_lt0.05": 0.04611066559743384,
+  "ground_colors": 15,
+  "halo_px": 357,
+  "halo_colors": [
+   "#fff0c0 47",
+   "#ffd27a 43",
+   "#d4e17d 41",
+   "#5fa8c0 32",
+   "#c8703f 30",
+   "#c8fff4 27"
+  ],
+  "rim_px": 3769,
+  "rim_colors": [
+   "#232e43 1552",
+   "#352f41 408",
+   "#48464c 355",
+   "#5d605c 253",
+   "#284157 230",
+   "#1f3a5a 198"
+  ],
+  "rim_on_ground_px": 0,
+  "outline_world_px": 1199,
+  "outline_world_colors": [
+   "#0b0e24 1118",
+   "#0d182c 68",
+   "#111930 10",
+   "#241c34 2",
+   "#151c33 1"
+  ],
+  "outline_world_L_max": 0.24814669393636382,
+  "outline_unit_px": 882,
+  "outline_unit_colors": [
+   "#0b0e24 794",
+   "#0d182c 87",
+   "#111930 1"
+  ],
+  "outline_unit_L_max": 0.2190991669510459,
+  "unit_border": 882,
+  "unit_border_outlined": 1.0,
+  "unit_border_lighter_than_ground": 11,
+  "ground_colors_ge3pct": 3,
+  "ground_top": [
+   "#0b0e24 57770",
+   "#192737 6403",
+   "#0d182c 5071",
+   "#232e43 438",
+   "#151c33 355",
+   "#352f41 346"
+  ],
+  "bridge_colors_ge3pct": 6,
+  "bridge_top": [
+   "#0b0e24 11435",
+   "#0d182c 1519",
+   "#241c34 903",
+   "#6a4a30 884",
+   "#3a2a20 743",
+   "#5a2e22 739"
+  ],
+  "unit_inner_colors": 37,
+  "unit_top": [
+   "#c8703f 303",
+   "#0b0e24 217",
+   "#ff6a1f 154",
+   "#48464c 130",
+   "#241c34 115",
+   "#0d182c 96"
+  ],
+  "ids_top": [
+   [
+    1,
+    70962
+   ],
+   [
+    2,
+    27727
+   ],
+   [
+    62,
+    363
+   ],
+   [
+    50,
+    302
+   ],
+   [
+    79,
+    261
+   ],
+   [
+    75,
+    247
+   ],
+   [
+    52,
+    226
+   ],
+   [
+    51,
+    213
+   ]
+  ]
+ }
+}

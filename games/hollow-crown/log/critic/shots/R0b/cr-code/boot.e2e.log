@@ -1,0 +1,22 @@
+FAIL engine/API.md names match the exports of the built code
+     engine/nav/index.js: not documented STEP_BUDGET, refreshAll, REFRESH_BUDGET
+ok   /hollow-crown/?test reaches __hc.ready with no console errors
+     ready in 1714 ms on the title screen (mood dusk)
+ok   __hc.limits() lists the WebGL caps
+     38 MAX_ values; MAX_TEXTURE_SIZE 8192, MAX_DRAW_BUFFERS 8; 30 extensions; below spec: none
+ok   window.__hc keys match the `__hc keys:` line of API.md
+     35 keys
+ok   scene lane-dusk: stand-ins with lights, shadows, fog, water, particles and debug overlays
+     7 units, 114 statics, lights 25, particles 7, draws 44, tris 57942; pixels changed by off: shadows 4338, fog 5964, lights 30036, outlines 3387; overlays 4401; water 25054 px; 10 pass views
+ok   scene clash-night: stand-ins with lights, shadows, fog, water, particles and debug overlays
+     25 units, 30 statics, lights 30, particles 3, draws 37, tris 50938; pixels changed by off: shadows 398, fog 6340, lights 16376, outlines 3088; overlays 5204; water 7432 px; 10 pass views
+ok   no console errors after the scenes
+ok   clash-night: every unit animated, clip hits land on the sim hits (__hc.anim, animEvents)
+     25 rigs; 29 of 29 sim hits have a clip hit within 1 tick
+ok   context lost and restored on title: same pixels, no GL error
+     0 pixels changed, gl.getError() 0, 7 UI widgets
+ok   context lost and restored on clash-night: same pixels, no GL error
+     0 pixels changed, gl.getError() 0, 2 UI widgets
+
+screenshots in games/hollow-crown/log/critic/shots/R0b/cr-code/boot
+9 passed, 1 failed

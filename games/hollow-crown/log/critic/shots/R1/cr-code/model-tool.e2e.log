@@ -1,0 +1,19 @@
+ok   serve: /_refs/ maps to games/hollow-crown/refs
+ok   serve: no escape from a mount
+ok   tools index links to model.html
+ok   Brannoc proof loads without recipe errors (none)
+ok   rig heroes-1#brannoc found (bone names checked)
+ok   reference sheet loaded from /_refs/ (ok)
+ok   front: model, reference and silhouette diff side by side (3 canvases)
+ok   threeQuarter: model, reference and silhouette diff side by side (3 canvases)
+ok   side: model, reference and silhouette diff side by side (3 canvases)
+ok   back: model, reference and silhouette diff side by side (3 canvases)
+ok   every view draws both pictures (16/2944, 18/3098, 17/2890, 16/2585 colors)
+ok   edit model has 5662 triangles (target 5600 to 6000)
+ok   rebuild on edit: median 116.8 ms over 5 edits (144, 117, 94, 167, 86; last build 27.7 ms, render 49.9 ms), limit 200 ms
+ok   all four views still drawn after the edits
+ok   a broken JSON edit is reported in #errors
+ok   no page errors (none)
+ok   plain server: says "reference not served" (reference not served (run games/hollow-crown/tools/serve.mjs))
+ok   plain server: no page errors (none)
+all passed

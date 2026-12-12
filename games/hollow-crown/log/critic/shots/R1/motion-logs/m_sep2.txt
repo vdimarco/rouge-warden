@@ -1,0 +1,10 @@
+brannoc       weapon parent chest; grips {"handL":0.2,"handR":0.72} | handR: idle 6.23 px, worst (no death) 9.19 px at attackB@0.27 | handL: idle 6.59 px, worst (no death) 13.85 px at stunned@0.52
+sela          weapon parent chest; grips {"handR":0.12,"handL":0.3} | handR: idle 1.08 px, worst (no death) 1.37 px at stunned@0.35 | handL: idle 2.40 px, worst (no death) 15.39 px at victory@0.60
+oriel         weapon parent chest; grips {"handR":0.97,"handL":0.75} | handR: idle 4.06 px, worst (no death) 4.23 px at attackA@1.33 | handL: idle 12.85 px, worst (no death) 13.90 px at idle@1.77
+mirrow        weapon parent handR; grips null | handR: idle 0.33 px, worst (no death) 0.42 px at castW@0.37 | handL: idle 8.16 px, worst (no death) 25.75 px at castR@0.18
+gorrum        weapon parent handR; grips null | handR: idle 0.09 px, worst (no death) 0.09 px at victory@0.72 | handL: idle 11.06 px, worst (no death) 28.72 px at castR@0.50
+wren          weapon parent chest; grips {"handR":0} | handR: idle 7.48 px, worst (no death) 9.83 px at castR_out@0.42 | handL: idle 10.88 px, worst (no death) 18.04 px at castQ@0.12
+sparkslinger  weapon parent handR; grips null | handR: idle 0.14 px, worst (no death) 0.14 px at attack@0.02 | handL: idle 6.46 px, worst (no death) 10.08 px at attack@0.22
+kilnguard     weapon parent foreArmL; grips null | handR: idle 7.94 px, worst (no death) 9.03 px at attack@0.35 | handL: idle 0.16 px, worst (no death) 0.20 px at attack@0.35
+sporecaster   weapon parent chest; grips null | handR: idle 0.04 px, worst (no death) 1.15 px at attack@0.43 | handL: idle 0.14 px, worst (no death) 1.02 px at attack@0.43
+bellows-ram   weapon parent chest; grips null | handR: idle 8.78 px, worst (no death) 8.78 px at idle@1.22 | handL: idle 8.78 px, worst (no death) 8.78 px at idle@1.22

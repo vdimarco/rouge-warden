@@ -1,0 +1,45 @@
+ok   right-click on the ground: move
+     right click: move -> {"unit":4124,"type":"move","x":10.035714285714285,"z":121.72482117408043}
+ok   A then left click: attack-move
+     A + click: attackMove -> {"unit":4124,"type":"attackMove","x":9.09140377952939,"z":120.79120152417975}
+ok   S: stop
+     S: stop -> {"unit":4124,"type":"stop"}
+ok   H: hold
+     H: hold -> {"unit":4124,"type":"hold"}
+ok   Ctrl+Q: level up Q (a point to spend at level 1)
+     Ctrl+Q: levelUp -> {"learn":"Q","ok":true,"rank":1}
+ok   Q: cast Q at the cursor
+     Q: cast -> {"unit":4124,"type":"cast","slot":"Q","x":9.494798206147694,"z":121.60943341132112,"target":-1}
+ok   W: cast on an unlearned slot is refused with did.ok false (reason rank)
+     W: cast -> {"unit":4124,"type":"cast","slot":"W","ok":false,"reason":"rank"}
+ok   E: cast on an unlearned slot is refused with did.ok false (reason rank)
+     E: cast -> {"unit":4124,"type":"cast","slot":"E","ok":false,"reason":"rank"}
+ok   R: cast on an unlearned slot is refused with did.ok false (reason rank)
+     R: cast -> {"unit":4124,"type":"cast","slot":"R","ok":false,"reason":"rank"}
+ok   1 to 6: item keys (slot 1 holds the starting potion)
+     1: item -> {"unit":4124,"type":"cast","slot":4,"x":9.4947982 | 2: item -> {"item":2,"ok":false,"reason":"no usable item"} | 3: item -> {"item":3,"ok":false,"reason":"no usable item"} | 4: item -> {"item":4,"ok":false,"reason":"no usable item"} | 5: item -> {"item":5,"ok":false,"reason":"no usable item"} | 6: item -> {"item":6,"ok":false,"reason":"no usable item"}
+ok   B: shop opens and closes
+     B: shop -> "shop true" | B: shop -> "shop false"
+ok   Tab held: scoreboard on, off on release
+     scoreboard true, scoreboard false
+ok   Space held: camera follows the hero
+     camera on the hero (13.3,118.7; hero 7.5,121.9, clamped 13.3,118.7)
+ok   Y: camera lock on and off
+     Y: cameraLock -> "lock true" | Y: cameraLock -> "lock false"
+ok   G: Hold Fast (the rules answer)
+     G: holdFast -> {"holdFast":true,"ok":true}
+ok   Alt held: ranges on, off on release
+     ranges true, ranges false
+ok   arrow keys and the screen edge pan the camera
+     ArrowRight: pan -> "camera"; edge: 1 pans, camera x 66.8 -> 71.5
+ok   wheel: zoom steps
+     wheel: zoom -> "zoom 2"
+ok   right-click on an enemy in sight: attack
+     right click enemy: attack -> {"unit":4124,"type":"attack","target":4129}
+ok   Esc: pause, Esc again: back to the match
+     Esc: pause -> "pause"; screens pause -> match
+ok   the orders reached the sim (the hero moved, learned Q)
+     10 sim orders queued; hero at 7.5,121.6, level 1
+ok   no console errors
+
+22 passed, 0 failed

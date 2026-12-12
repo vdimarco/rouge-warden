@@ -1,0 +1,125 @@
+ok   14 structure recipes keyed by the STRUCTURES model names (missing: none)
+ok   watch-emberhold: kind structure, validateRecipe ok (1288 triangles)
+ok   watch-emberhold: stages 66, 33, 0 each change the mesh (100: 1288, 66: 1290, 33: 1126, 0: 604 triangles)
+ok   watch-emberhold: Hold Fast shell variant (11 parts, 1960 triangles)
+ok   keep-emberhold: kind structure, validateRecipe ok (1616 triangles)
+ok   keep-emberhold: stages 66, 33, 0 each change the mesh (100: 1616, 66: 1548, 33: 1372, 0: 776 triangles)
+ok   keep-emberhold: Hold Fast shell variant (11 parts, 2288 triangles)
+ok   gate-emberhold: kind structure, validateRecipe ok (1406 triangles)
+ok   gate-emberhold: stages 66, 33, 0 each change the mesh (100: 1406, 66: 1326, 33: 1174, 0: 408 triangles)
+ok   gate-emberhold: Hold Fast shell variant (11 parts, 2078 triangles)
+ok   spire-emberhold: kind structure, validateRecipe ok (770 triangles)
+ok   spire-emberhold: stages 66, 33, 0 each change the mesh (100: 770, 66: 760, 33: 700, 0: 278 triangles)
+ok   spire-emberhold: Hold Fast shell variant (11 parts, 1442 triangles)
+ok   crownstone-emberhold: kind structure, validateRecipe ok (1954 triangles)
+ok   crownstone-emberhold: stages 66, 33, 0 each change the mesh (100: 1954, 66: 2034, 33: 2136, 0: 1650 triangles)
+ok   crownstone-emberhold: four distinct damage stages
+ok   crownstone-emberhold: Hold Fast shell variant (11 parts, 2626 triangles)
+ok   fountain-emberhold: kind structure, validateRecipe ok (1860 triangles)
+ok   fountain-emberhold: stages 66, 33, 0 each change the mesh (100: 1860, 66: 1862, 33: 1756, 0: 1568 triangles)
+ok   fountain-emberhold: Hold Fast shell variant (11 parts, 2532 triangles)
+ok   shop-emberhold: kind structure, validateRecipe ok (1752 triangles)
+ok   shop-emberhold: stages 66, 33, 0 each change the mesh (100: 1752, 66: 1654, 33: 1490, 0: 840 triangles)
+ok   shop-emberhold: Hold Fast shell variant (11 parts, 2424 triangles)
+ok   watch-veilwood: kind structure, validateRecipe ok (1084 triangles)
+ok   watch-veilwood: stages 66, 33, 0 each change the mesh (100: 1084, 66: 996, 33: 740, 0: 340 triangles)
+ok   watch-veilwood: Hold Fast shell variant (11 parts, 1756 triangles)
+ok   keep-veilwood: kind structure, validateRecipe ok (2460 triangles)
+ok   keep-veilwood: stages 66, 33, 0 each change the mesh (100: 2460, 66: 2264, 33: 1728, 0: 676 triangles)
+ok   keep-veilwood: Hold Fast shell variant (11 parts, 3132 triangles)
+ok   gate-veilwood: kind structure, validateRecipe ok (816 triangles)
+ok   gate-veilwood: stages 66, 33, 0 each change the mesh (100: 816, 66: 808, 33: 708, 0: 320 triangles)
+ok   gate-veilwood: Hold Fast shell variant (11 parts, 1488 triangles)
+ok   spire-veilwood: kind structure, validateRecipe ok (1068 triangles)
+ok   spire-veilwood: stages 66, 33, 0 each change the mesh (100: 1068, 66: 1080, 33: 984, 0: 724 triangles)
+ok   spire-veilwood: Hold Fast shell variant (11 parts, 1740 triangles)
+ok   crownstone-veilwood: kind structure, validateRecipe ok (1372 triangles)
+ok   crownstone-veilwood: stages 66, 33, 0 each change the mesh (100: 1372, 66: 1352, 33: 1344, 0: 1448 triangles)
+ok   crownstone-veilwood: four distinct damage stages
+ok   crownstone-veilwood: Hold Fast shell variant (11 parts, 2044 triangles)
+ok   fountain-veilwood: kind structure, validateRecipe ok (724 triangles)
+ok   fountain-veilwood: stages 66, 33, 0 each change the mesh (100: 724, 66: 704, 33: 644, 0: 432 triangles)
+ok   fountain-veilwood: Hold Fast shell variant (11 parts, 1396 triangles)
+ok   shop-veilwood: kind structure, validateRecipe ok (1792 triangles)
+ok   shop-veilwood: stages 66, 33, 0 each change the mesh (100: 1792, 66: 1772, 33: 1408, 0: 528 triangles)
+ok   shop-veilwood: Hold Fast shell variant (11 parts, 2464 triangles)
+ok   watch-emberhold: stepped lights (#ffd27a r7/4 flicker, #ff8a2a r2/3)
+ok   watch-emberhold: lights dim at 66 (1 -> 0.75) and die at 0 (0 lights)
+ok   keep-emberhold: stepped lights (#ffd27a r7.5/4 flicker)
+ok   keep-emberhold: lights dim at 66 (1 -> 0.75) and die at 0 (0 lights)
+ok   gate-emberhold: stepped lights (#ff8a2a r4/4 flicker, #ff8a2a r3/3 flicker, #ffb347 r2.5/3 flicker)
+ok   gate-emberhold: lights dim at 66 (1 -> 0.75) and die at 0 (0 lights)
+ok   spire-emberhold: stepped lights (#ffd27a r8/4 flicker, #ffb347 r3/3)
+ok   spire-emberhold: lights dim at 66 (1 -> 0.75) and die at 0 (0 lights)
+ok   crownstone-emberhold: stepped lights (#ffd27a r14/4 flicker, #ff8a2a r2.5/3 flicker)
+ok   crownstone-emberhold: lights dim at 66 (1.2 -> 0.8999999999999999) and die at 0 (0 lights)
+ok   fountain-emberhold: stepped lights (#5fa8c0 r4/3 pulse, #ffb347 r3/3 flicker, #ffb347 r3/3 flicker, #ffb347 r3/3 flicker)
+ok   fountain-emberhold: lights dim at 66 (0.6 -> 0.44999999999999996) and die at 0 (0 lights)
+ok   shop-emberhold: stepped lights (#ffb347 r2/3 flicker, #ffb347 r2/3 flicker, #ffb347 r2/3 flicker)
+ok   shop-emberhold: lights dim at 66 (0.8 -> 0.6000000000000001) and die at 0 (0 lights)
+ok   watch-veilwood: stepped lights (#5ff2e0 r4/3 pulse)
+ok   watch-veilwood: lights dim at 66 (0.9 -> 0.675) and die at 0 (0 lights)
+ok   keep-veilwood: stepped lights (#5ff2e0 r4/3 pulse, #5ff2e0 r4/3 pulse)
+ok   keep-veilwood: lights dim at 66 (0.9 -> 0.675) and die at 0 (0 lights)
+ok   gate-veilwood: stepped lights (#b07aff r5/3 pulse, #b07aff r2.5/3 pulse)
+ok   gate-veilwood: lights dim at 66 (0.9 -> 0.675) and die at 0 (0 lights)
+ok   spire-veilwood: stepped lights (#5ff2e0 r7/4 pulse)
+ok   spire-veilwood: lights dim at 66 (1 -> 0.75) and die at 0 (0 lights)
+ok   crownstone-veilwood: stepped lights (#5ff2e0 r14/4 pulse, #5ff2e0 r2/3 pulse)
+ok   crownstone-veilwood: lights dim at 66 (1.2 -> 0.8999999999999999) and die at 0 (0 lights)
+ok   fountain-veilwood: stepped lights (#5ff2e0 r5/3 pulse)
+ok   fountain-veilwood: lights dim at 66 (0.8 -> 0.6000000000000001) and die at 0 (0 lights)
+ok   shop-veilwood: stepped lights (#b07aff r2.5/3 pulse, #5ff2e0 r2/3 pulse)
+ok   shop-veilwood: lights dim at 66 (0.7 -> 0.5249999999999999) and die at 0 (0 lights)
+ok   crownstone-emberhold: main light #ffd27a radius 14 with 4 steps, the strongest warm light of the structures
+ok   crownstone-veilwood: main light #5ff2e0 radius 14 with 4 steps, the strongest cool light of the structures
+ok   watch-emberhold: brazier beam off by day and dusk (0, 0 pools), 3 pools at night, turns 90 deg in a quarter period (12 s)
+ok   keep-emberhold: brazier beam off by day and dusk (0, 0 pools), 3 pools at night, turns 90 deg in a quarter period (12 s)
+ok   spire-emberhold: brazier beam off by day and dusk (0, 0 pools), 3 pools at night, turns 90 deg in a quarter period (14 s)
+ok   watch-veilwood: 1 glowing pod(s) (want 1), pod lights pulse: #5ff2e0 every 2.6 s
+ok   keep-veilwood: 2 glowing pod(s) (want 2), pod lights pulse: #5ff2e0 every 2.6 s, #5ff2e0 every 3.1 s
+ok   spire-veilwood: cool light pulses (#5ff2e0)
+ok   gate-veilwood: cool light pulses (#b07aff, #b07aff)
+ok   crownstone-veilwood: the shard is lifted 1.34 tiles off the ground by the roots (want about 1)
+ok   gate-emberhold: the arch opening (1.7799999999999998 x 1.35 model units) is clear from front to back through the 5.3 deep building (0 triangles inside)
+ok   gate-veilwood: the arch opening (3.1 x 2.6 model units) is clear from front to back through the 4.6 deep building (0 triangles inside)
+ok   watch-emberhold threeQuarter: IoU 0.873 (pass 0.85), palette fit 99.8%, outline 100.0%
+ok   watch-emberhold: game camera 66 px tall (target 55 to 70), 1288 triangles
+ok   keep-emberhold threeQuarter: IoU 0.878 (pass 0.85), palette fit 98.4%, outline 100.0%
+ok   keep-emberhold: game camera 67 px tall (target 55 to 70), 1616 triangles
+ok   gate-emberhold threeQuarter: IoU 0.853 (pass 0.85), palette fit 100.0%, outline 100.0%
+     gate-emberhold: game camera 89 px tall (no target), 1406 triangles
+ok   spire-emberhold threeQuarter: IoU 0.894 (pass 0.85), palette fit 93.4%, outline 100.0%
+ok   spire-emberhold: game camera 66 px tall (target 55 to 70), 770 triangles
+ok   crownstone-emberhold threeQuarter: IoU 0.881 (pass 0.85), palette fit 97.3%, outline 100.0%
+ok   crownstone-emberhold: game camera 90 px tall (target 85 to 95, about 90), 1954 triangles
+ok   crownstone-emberhold: Hearthstone pool, 4 steps in data, ours 4 4 4 4 rings past the plinth (want 4); emb-heart painted bands 5 6 4 3 6 7 6 (median 6, reported)
+ok   crownstone-emberhold stage66: IoU 0.879 (pass 0.85), palette fit 97.3%, outline 100.0%
+ok   crownstone-emberhold stage33: IoU 0.868 (pass 0.85), palette fit 95.9%, outline 100.0%
+ok   crownstone-emberhold stage0: IoU 0.873 (pass 0.85), palette fit 90.6%, outline 100.0%
+ok   fountain-emberhold threeQuarter: IoU 0.862 (pass 0.85), palette fit 92.0%, outline 100.0%
+     fountain-emberhold: game camera 73 px tall (no target), 1860 triangles
+ok   shop-emberhold threeQuarter: IoU 0.866 (pass 0.85), palette fit 99.5%, outline 100.0%
+     shop-emberhold: game camera 56 px tall (no target), 1752 triangles
+ok   watch-veilwood twisted: IoU 0.499 (pass 0.85), palette fit 100.0%, outline 100.0% [no locked image: IoU reported only]
+ok   watch-veilwood threeQuarter: IoU 0.466 (pass 0.85), palette fit 100.0%, outline 100.0% [no locked image: IoU reported only]
+ok   watch-veilwood: game camera 65 px tall (target 55 to 70), 1084 triangles
+ok   keep-veilwood threeQuarter: IoU 0.543 (pass 0.85), palette fit 100.0%, outline 100.0% [no locked image: IoU reported only]
+ok   keep-veilwood: game camera 69 px tall (target 55 to 70), 2460 triangles
+ok   gate-veilwood threeQuarter: IoU 0.498 (pass 0.85), palette fit 99.0%, outline 100.0% [no locked image: IoU reported only]
+     gate-veilwood: game camera 66 px tall (no target), 816 triangles
+ok   spire-veilwood threeQuarter: IoU 0.757 (pass 0.85), palette fit 100.0%, outline 100.0% [no locked image: IoU reported only]
+ok   spire-veilwood: game camera 66 px tall (target 55 to 70), 1068 triangles
+ok   crownstone-veilwood threeQuarter: IoU 0.623 (pass 0.85), palette fit 100.0%, outline 100.0% [no locked image: IoU reported only]
+ok   crownstone-veilwood: game camera 90 px tall (target 85 to 95, about 90), 1372 triangles
+ok   crownstone-veilwood stage66: IoU 0.546 (pass 0.85), palette fit 99.2%, outline 100.0% [no locked image: IoU reported only]
+ok   crownstone-veilwood stage33: IoU 0.652 (pass 0.85), palette fit 99.3%, outline 100.0% [no locked image: IoU reported only]
+ok   crownstone-veilwood stage0: IoU 0.584 (pass 0.85), palette fit 100.0%, outline 100.0% [no locked image: IoU reported only]
+ok   fountain-veilwood threeQuarter: IoU 0.856 (pass 0.85), palette fit 97.2%, outline 100.0%
+     fountain-veilwood: game camera 67 px tall (no target), 724 triangles
+ok   shop-veilwood threeQuarter: IoU 0.852 (pass 0.85), palette fit 97.1%, outline 100.0%
+     shop-veilwood: game camera 53 px tall (no target), 1792 triangles
+ok   no page errors
+wrote games/hollow-crown/log/shots/g2c/
+ok   stageFor maps hp to 100, 66, 33, 0
+all passed

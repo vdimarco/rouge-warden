@@ -1,0 +1,116 @@
+  3 tables, 11 units, 108 clips
+ok   all tables load with zero errors (both rest modes)
+ok   loader reports bad data
+ok   rest pose: skin matrices are identity; bind heroes stand straight on the ground
+ok   one key per unit: rig FK matches an independent Euler-matrix FK (both rest modes)
+ok   heroes-2 FK matches the stick_sheet.py renderer (python) on a key per unit
+  530 keys checked
+ok   sampling at each key time returns the key angles within 0.01 deg (every key of every clip)
+  34 step segments
+ok   step ease holds the previous key, then jumps
+ok   eases: in, out, inOut and easePow
+ok   events fire once per pass: loop wrap, uneven dt, and dt longer than the clip
+ok   heroes-1 event fields arrive as data
+ok   crossfade weights sum to 1, also when a new clip starts mid-fade
+  117 warps checked
+ok   warpEventTo puts hit and release exactly on the requested time
+  brannoc.attackA 0.88 tick, brannoc.attackB 0.88 tick, brannoc.attackHeat 0.88 tick, sela.attackA 0.12 tick, sela.attackB 0.12 tick, oriel.attackA -0.75 tick, oriel.attackB -0.75 tick, mirrow.attackA 0.00 tick, mirrow.attackB 0.00 tick, gorrum.attackA 0.00 tick, gorrum.attackB 0.00 tick, wren.attackA 0.00 tick, wren.attackB 0.00 tick, barkling.attack 0.00 tick, sparkslinger.attack 0.00 tick, bellows-ram.attack 0.00 tick, thornback.attack 0.00 tick, cindermaw.attack 0.00 tick
+ok   critic metric: unwarped hit or release at 35% of the BIBLE interval, within one sim tick
+ok   pose step: the pose changes only at poseHz; an impact key may break the hold
+  1100 solves, worst 4.62e-6 tiles
+ok   two-bone IK reaches reachable targets within 0.001 tiles (arms and legs, every unit)
+ok   two-bone IK: straight bind leg with a pole bends toward the pole; out of reach stretches
+ok   lookAt clamps; FABRIK reaches
+ok   stride matching: rate = ground speed / (stride / length), capped per clip at poseHz * length / 4
+ok   gait: per-leg stance fits the leg, legs alternate, events keep the clip time
+ok   next chains, conditional next is left to the game, additive hurt returns to base
+  4698 frames solved
+ok   every clip of every unit plays with finite bone rows (with foot planting)
+  default zoom 14 px/tile; budget 1 px per step
+  brannoc.run          rate 1.00 scale 1.78 beta 0.27 f 2.00 sweep/sMax 0.80 swing 5.3 px/pose (0.59 legs) drop 0.029H  slide 0.00 px/step planted, 7.74 keyed  PASS
+  sela.run             rate 1.00 scale 1.66 beta 0.23 f 1.50 sweep/sMax 0.80 swing 6.2 px/pose (0.46 legs) drop 0.067H  slide 0.00 px/step planted, 11.03 keyed  PASS
+  oriel.run            rate 1.00 scale 1.60 beta 0.21 f 1.50 sweep/sMax 0.80 swing 5.3 px/pose (0.52 legs) drop 0.028H  slide 0.00 px/step planted, 17.18 keyed  PASS
+  mirrow.run           rate 1.00 scale 1.71 beta 0.20 f 2.00 sweep/sMax 0.49 swing 5.6 px/pose (0.43 legs) drop 0.037H  slide 0.00 px/step planted, 5.41 keyed  PASS
+  gorrum.run           rate 1.00 scale 1.55 beta 0.18 f 1.50 sweep/sMax 0.60 swing 6.1 px/pose (0.31 legs) drop 0.118H  slide 0.00 px/step planted, 6.30 keyed  PASS
+  wren.run             rate 1.00 scale 1.50 beta 0.00 f 0.00 sweep/sMax 0.00 swing 0.0 px/pose (0.00 legs) drop 0.000H  slide 0.00 px/step planted, 0.00 keyed  n/a (no foot planting)
+  barkling.walk        rate 1.00 scale 1.50 beta 0.18 f 2.00 sweep/sMax 0.80 swing 5.0 px/pose (0.99 legs) drop 0.064H  slide 0.04 px/step planted, 11.64 keyed  PASS
+  sparkslinger.walk    rate 1.00 scale 1.50 beta 0.19 f 1.67 sweep/sMax 0.80 swing 5.4 px/pose (0.67 legs) drop 0.024H  slide 0.00 px/step planted, 17.97 keyed  PASS
+  bellows-ram.walk     rate 1.00 scale 2.30 beta 0.16 f 1.25 sweep/sMax 0.80 swing 4.3 px/pose (0.74 legs) drop 0.043H  slide 0.03 px/step planted, 19.99 keyed  PASS
+  thornback.walk       rate 1.00 scale 2.30 beta 0.35 f 2.22 sweep/sMax 0.80 swing 7.0 px/pose (0.84 legs) drop 0.059H  slide 0.02 px/step planted, 15.43 keyed  PASS
+  thornback.charge     rate 1.00 scale 2.30 beta 0.23 f 2.78 sweep/sMax 0.80 swing 9.1 px/pose (1.09 legs) drop 0.150H  slide 0.35 px/step planted, 24.98 keyed  PASS
+  cindermaw.run        rate 1.00 scale 2.69 beta 0.18 f 0.83 sweep/sMax 0.80 swing 4.7 px/pose (0.45 legs) drop 0.055H  slide 0.02 px/step planted, 44.34 keyed  PASS
+ok   foot slide on locomotion cycles at default zoom: at most 1 px per step (logged with the gait)
+  30 fps: 506 keys, never shown: gorrum.run@0.0833, thornback.charge@0.09
+  60 fps: 506 keys, never shown: gorrum.run@0.0833, thornback.charge@0.09
+  144 fps: 506 keys, never shown: gorrum.run@0.0833, thornback.charge@0.09
+ok   pose step shows every key within 5 deg (held pose within one pose period) at 30, 60 and 144 fps
+  72 attack plays, hit or release pose within 5 deg on the event frame
+ok   hit and release poses show on the event frame (warped to 35% of the BIBLE interval, x1 and x0.6, 30 and 60 fps)
+  brannoc.run@30: holds 2 frames, swing foot moves on steps 35, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  brannoc.run@60: holds 5 frames, swing foot moves on steps 31, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  brannoc.run@144: holds 12 frames, swing foot moves on steps 23, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  gorrum.run@30: holds 3 frames, swing foot moves on steps 52, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  gorrum.run@60: holds 6 frames, swing foot moves on steps 51, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  gorrum.run@144: holds 14 frames, swing foot moves on steps 56, between 0, under 0.5 px from a hip drop 4 (max 0.08 px)
+  barkling.walk@30: holds 3 frames, swing foot moves on steps 19, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  barkling.walk@60: holds 6 frames, swing foot moves on steps 23, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  barkling.walk@144: holds 14 frames, swing foot moves on steps 23, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  cindermaw.run@30: holds 3 frames, swing foot moves on steps 58, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  cindermaw.run@60: holds 7 frames, swing foot moves on steps 48, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+  cindermaw.run@144: holds 18 frames, swing foot moves on steps 42, between 0, under 0.5 px from a hip drop 0 (max 0.00 px)
+ok   pose holds are even at 30, 60 and 144 fps; the swing foot target moves only on pose steps
+  brannoc 1871 hand frames, worst 0.000 px; sela 1341 hand frames, worst 0.000 px; oriel 1445 hand frames, worst 0.000 px; wren 930 hand frames, worst 0.000 px
+  as keyed in the tables (before the engine moves the weapon): 233 of 359 hand grips out of 0.98 of arm reach
+ok   weapon grips: every gripping hand within 0.5 px of its grip on every frame (Brannoc, Sela, Oriel, Wren)
+  brannoc lowest tip -0.00 px (stunned); sela lowest tip 3.57 px (castE); oriel lowest tip 13.89 px (castW); wren lowest tip 14.08 px (attackA); bellows-ram lowest tip 5.83 px (attack); cindermaw lowest tip 3.89 px (attack)
+ok   weapon tip stays above the ground in every clip except death (chest-held weapons)
+  mirrow run: upperArmL left out of keys 0.0833 to 0.1667 between 0 and 0.25; filled (dip)
+  mirrow run: upperArmL left out of keys 0.3333 to 0.4167 between 0.25 and 0.5; filled (dip)
+  mirrow run: upperArmR left out of keys 0.0833 to 0.1667 between 0 and 0.25; filled (dip)
+  mirrow run: upperArmR left out of keys 0.3333 to 0.4167 between 0.25 and 0.5; filled (dip)
+  wren: no rig.grips; handR holds the weapon origin
+  table tips moved onto the child joint (over 0.5 px): oriel chest 0.7 px, gorrum chest 2.2 px, bellows-ram spine 11.7 px, bellows-ram chest 9.0 px, thornback spine 14.7 px, thornback chest 0.9 px, cindermaw spine 18.5 px, cindermaw chest 1.2 px
+ok   loader repairs: dips filled (Mirrow run arms), Wren holds the staff, chain bones end at their child
+  idle@0 panel 1: ref 32, FK 41.1 (9.1)
+  run@0 panel 2: ref 70, FK 77.7 (7.7)
+  attackA@0 panel 1: ref 32, FK 41.1 (9.1)
+  attackA@0.4725 panel 3: ref 55, FK 66.1 (11.1)
+  attackA@1.35 panel 1: ref 32, FK 66.1 (34.1)
+  attackB@0 panel 1: ref 32, FK 41.1 (9.1)
+  attackB@1.35 panel 1: ref 32, FK 23.6 (-8.4)
+  castQ@0 panel 1: ref 32, FK 41.1 (9.1)
+  castQ@0.6 panel 1: ref 32, FK 14.1 (-17.9)
+  castW@0 panel 1: ref 32, FK 41.1 (9.1)
+  castW@0.8 panel 1: ref 32, FK 27.6 (-4.4)
+  castE@0 panel 1: ref 32, FK 41.1 (9.1)
+  castE_land@0.4 panel 1: ref 32, FK 41.1 (9.1)
+  castR@0 panel 1: ref 32, FK 41.1 (9.1)
+  castR@0.9 panel 1: ref 32, FK 71.1 (39.1)
+  death@0 panel 1: ref 32, FK 41.1 (9.1)
+  victory@0 panel 1: ref 32, FK 10.5 (-21.5)
+ok   critic metric logged: Mirrow torso lean (spine to neck, from vertical) against the panel angles in the refs
+  brannoc.run        slide/skate px: 30 0.00/0.00 | 60 0.00/0.00 | 144 0.04/0.00 | x0.6 0.15/0.00 | x1.4 0.12/0.00
+  sela.run           slide/skate px: 30 0.00/0.00 | 60 0.00/0.00 | 144 0.00/0.14 | x0.6 0.00/0.00 | x1.4 0.00/0.00
+  oriel.run          slide/skate px: 30 0.00/0.00 | 60 0.00/0.00 | 144 0.00/0.17 | x0.6 0.00/0.20 | x1.4 0.00/0.00
+  mirrow.run         slide/skate px: 30 0.00/0.00 | 60 0.00/0.00 | 144 0.00/0.16 | x0.6 0.00/0.21 | x1.4 0.00/0.00
+  gorrum.run         slide/skate px: 30 0.00/0.16 | 60 0.00/0.13 | 144 0.00/0.23 | x0.6 0.00/0.20 | x1.4 0.00/0.17
+  barkling.walk      slide/skate px: 30 0.00/0.00 | 60 0.04/0.00 | 144 0.02/0.20 | x0.6 0.02/0.24 | x1.4 0.00/0.00
+  sparkslinger.walk  slide/skate px: 30 0.00/0.00 | 60 0.00/0.00 | 144 0.00/0.25 | x0.6 0.00/0.17 | x1.4 0.00/0.00
+  bellows-ram.walk   slide/skate px: 30 0.03/0.00 | 60 0.03/0.00 | 144 0.10/0.18 | x0.6 0.10/0.00 | x1.4 0.10/0.00
+  thornback.walk     slide/skate px: 30 0.02/0.00 | 60 0.02/0.36 | 144 0.06/0.44 | x0.6 0.07/0.45 | x1.4 0.00/0.00
+  thornback.charge   slide/skate px: 30 0.35/0.00 | 60 0.35/0.39 | 144 0.49/0.45 | x0.6 0.28/0.36 | x1.4 0.58/0.30
+  cindermaw.run      slide/skate px: 30 0.00/0.00 | 60 0.02/0.00 | 144 0.03/0.28 | x0.6 0.01/0.16 | x1.4 0.02/0.00
+ok   foot slide and skate at 30, 60 and 144 fps and at 0.6x and 1.4x speed: at most 1 px
+  mirrow.run -> attackA: 5.3 px vs 7.0 px while running; sela.run -> attackA: 3.8 px vs 7.5 px while running; brannoc.run -> idle: 2.3 px vs 6.5 px while running; cindermaw.run -> idle: 1.4 px vs 5.6 px while running; barkling.walk -> attack: 3.1 px vs 6.1 px while running
+ok   feet hand over across a clip change: no single-frame foot jump bigger than a running pose step
+  settle: 30 fps 0.47 s, 60 fps 0.48 s, 144 fps 0.50 s
+ok   verlet chain settles within 0.5 s at 30, 60 and 144 fps (0.5 px), and trails a moving anchor
+  130 animators: median 0.70 ms, p95 1.26 ms
+ok   cost: 10 heroes and 120 creeps on their locomotion loops with foot planting, median at most 1.0 ms per frame (node)
+  /home/user/rouge-warden/games/hollow-crown/design/anim/heroes-1.json 3 units 41 clips OK
+  /home/user/rouge-warden/games/hollow-crown/design/anim/heroes-2.json 3 units 43 clips OK
+  /home/user/rouge-warden/games/hollow-crown/design/anim/units.json 5 units 24 clips OK
+  synced 3 tables to public/hollow-crown/game/content/anim: heroes-1.json, heroes-2.json, units.json
+ok   sync.mjs copied every design table into the game, with index.json, and check_anim.py passes
+
+anim: 34/34 passed

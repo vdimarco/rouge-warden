@@ -1,0 +1,40 @@
+ticks 3000 after 3000; sampled total 14975 B/tick
+    945 B/tick  moveUnit engine/sim/move.js:82
+    769 B/tick  think game/bots/brain.js:217
+    658 B/tick  hypot <- clearOfBuildings game/bots/index.js:232
+    617 B/tick  recompute engine/sim/stats.js:54
+    582 B/tick  laneState game/bots/index.js:157
+    557 B/tick  pullInto engine/nav/smooth.js:47
+    505 B/tick  heroInfo game/rules/index.js:856
+    438 B/tick  step engine/nav/astar.js:120
+    426 B/tick  info game/bots/index.js:59
+    423 B/tick  look game/bots/brain.js:174
+    395 B/tick  sort <- laneState game/bots/index.js:157
+    343 B/tick  missingParts game/bots/shop.js:32
+    342 B/tick  think game/bots/index.js:477
+    322 B/tick  clearOfBuildings game/bots/index.js:232
+    306 B/tick  stepSim engine/sim/context.js:196
+    305 B/tick  engage engine/sim/orders.js:123
+    278 B/tick  cycleInfo game/rules/index.js:793
+    267 B/tick  step game/rules/index.js:834
+    264 B/tick  stepOrders engine/sim/orders.js:150
+    186 B/tick  next <- think game/bots/index.js:477
+    177 B/tick  next <- step game/rules/index.js:834
+    172 B/tick  teamThink game/bots/index.js:309
+    169 B/tick  losXZ engine/nav/smooth.js:7
+    163 B/tick  Set <- missingParts game/bots/shop.js:32
+    131 B/tick  wantShop game/bots/index.js:72
+ticks 1500 after 15000; sampled total 10615 B/tick
+   1124 B/tick  info game/bots/index.js:59
+    842 B/tick  think game/bots/brain.js:217
+    741 B/tick  pullInto engine/nav/smooth.js:47
+    722 B/tick  moveUnit engine/sim/move.js:82
+    640 B/tick  laneState game/bots/index.js:157
+    545 B/tick  hypot <- stand game/bots/index.js:200
+    508 B/tick  look game/bots/brain.js:174
+    426 B/tick  sort <- laneState game/bots/index.js:157
+    415 B/tick  recompute engine/sim/stats.js:54
+    381 B/tick  think game/bots/index.js:477
+    319 B/tick  wantShop game/bots/index.js:72
+    282 B/tick  stand game/bots/index.js:200
+    271 B/tick  teamThink game/bots/index.js:309

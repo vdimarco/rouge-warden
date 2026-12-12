@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollow Crown sound preview</title>
+<style>
+  body { margin: 0; padding: 12px; background: #141224; color: #e8dcc0; font: 14px/1.4 monospace; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; color: #ffb347; }
+  button { min-height: 44px; min-width: 44px; margin: 2px; padding: 4px 8px; background: #2b2440; color: #e8dcc0;
+    border: 2px solid #8a7450; font: inherit; cursor: pointer; }
+  button.on { background: #6a3a20; }
+  #state { color: #9fd0c0; }
+</style>
+</head>
+<body>
+<h1>Hollow Crown sound preview</h1>
+<p>Tap anywhere to start sound (the engine waits for a gesture). <span id="state">locked</span></p>
+<h2>Songs</h2><div id="songs"></div>
+<button id="fight">fight layer</button> <button id="stop">stop music</button>
+<h2>Stings</h2><div id="stings"></div>
+<h2>Beds</h2><div id="beds"></div>
+<h2>Sounds</h2><div id="sfx"></div>
+<script type="module">
+  // Listening page for package G7: plays each patch, song, sting and bed through the real engine.
+  import { createAudio, createMusic, createAmbience } from '../../engine/audio/index.js';
+  import { PATCHES, SONGS, BEDS } from './index.js';
+  const audio = createAudio({ seed: 1 });
+  const music = createMusic(audio, SONGS);
+  const amb = createAmbience(audio, BEDS);
+  await audio.load(PATCHES);
+  const state = document.getElementById('state');
+  audio.on(() => { state.textContent = 'running'; });
+  const add = (where, label, fn) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => fn(b);
+    document.getElementById(where).append(b);
+    return b;
+  };
+  for (const id of Object.keys(SONGS.songs)) add('songs', id, () => music.setState(id, 0.8));
+  for (const id of Object.keys(SONGS.stings)) add('stings', id, () => music.sting(id));
+  let bed = null;
+  for (const id of Object.keys(BEDS)) add('beds', id, (b) => {
+    const m = {};
+    for (const k of Object.keys(BEDS)) m[k] = 0;
+    bed = bed === id ? null : id;
+    if (bed) m[bed] = 1;
+    amb.setMix(m, 0.5);
+    for (const x of document.querySelectorAll('#beds button')) x.classList.toggle('on', x === b && !!bed);
+  });
+  for (const id of Object.keys(PATCHES)) add('sfx', id, () => audio.play(id, { vary: false }));
+  let fight = false;
+  document.getElementById('fight').onclick = (e) => { fight = !fight; music.setLayer('fight', fight); e.target.classList.toggle('on', fight); };
+  document.getElementById('stop').onclick = () => music.stop(0.5);
+</script>
+</body>
+</html>

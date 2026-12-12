@@ -1,0 +1,11 @@
+mirrow.wingL           kicks 12, worst settle 2.00 s, over 0.5 s 11
+mirrow.wingR           kicks 12, worst settle 2.00 s, over 0.5 s 11
+lampmoth.antennaR      kicks 4, worst settle 2.00 s, over 0.5 s 4
+lampmoth.wingL         kicks 7, worst settle 2.00 s, over 0.5 s 7
+lampmoth.wingR         kicks 7, worst settle 2.00 s, over 0.5 s 7
+lampmoth.wing2L        kicks 7, worst settle 2.00 s, over 0.5 s 7
+lampmoth.wing2R        kicks 7, worst settle 2.00 s, over 0.5 s 7
+mirrow.antennaL        kicks 7, worst settle 1.98 s, over 0.5 s 6
+mirrow.antennaR        kicks 10, worst settle 1.98 s, over 0.5 s 9
+lampmoth.antennaL      kicks 6, worst settle 1.90 s, over 0.5 s 6
+sparkslinger.slingCord kicks 3, worst settle 1.77 s, over 0.5 s 3

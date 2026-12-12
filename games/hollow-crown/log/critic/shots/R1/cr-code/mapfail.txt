@@ -1,0 +1,20 @@
+{
+ "failNote": null,
+ "startErr": "page.evaluate: Error: the map is not loaded yet",
+ "start": null,
+ "screenAfterEnter": "loading",
+ "msgs": [
+  "log: [gl] MAX_VERTEX_ATTRIBS 16 (min 16; mesh 4 + instance 4 = 8)",
+  "log: [gl] MAX_DRAW_BUFFERS 8 (min 4; we use 2)",
+  "log: [gl] MAX_COLOR_ATTACHMENTS 8 (min 4; we use 2)",
+  "log: [gl] MAX_TEXTURE_SIZE 8192 (min 2048; shadow map 2048 max, 1024 on phones)",
+  "log: [gl] MAX_3D_TEXTURE_SIZE 2048 (min 256; palette LUT is 32^3)",
+  "log: [gl] MAX_VARYING_VECTORS 31 (min 15; keep under 8)",
+  "log: [gl] MAX_SAMPLES 4 (min 4; no MSAA)",
+  "log: [gl] fragment highp float precision 23; extensions: EXT_color_buffer_float EXT_color_buffer_half_float OES_texture_float_linear EXT_texture_filter_anisotropic",
+  "log: [render] renderer 1280x720 -> low 429x242 x3, quality low",
+  "log: [main] boot: test mode, quality low, low 429x242 x3",
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "error: [main] map not loaded: Unexpected token 'o', \"not found\" is not valid JSON"
+ ]
+}

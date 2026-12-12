@@ -1,0 +1,187 @@
+// Water pass (research/rendering.md 2.11). Flat water planes drawn after the light pass.
+// The pass has no depth attachment; it tests scene depth itself so it can read it.
+// Depth below the surface picks one of 4 color bands; a 1 px foam line sits on water pixels next
+// to land: a neighbour whose scene is above the plane and whose G-buffer id is terrain (id 1), so
+// the bridge, the ring and props in the river get no foam outline (CR-style R0b 5). Glints are stepped
+// sparkle pixels keyed to world texels and stepped time; refraction offsets are whole texels.
+import { COMMON_GLSL } from './common.glsl.js';
+
+export const WATER_FS = COMMON_GLSL + `
+in vec3 vNrm;
+in vec3 vWorld;
+in vec4 vCol;
+in float vFlash;
+flat in uvec2 vInfo;
+uniform highp sampler2D uDepthTex;
+uniform sampler2D uLitTex;
+uniform sampler2D uNrmTex;     // G-buffer normal: a = object id
+uniform int uFull;           // 1 = full water (refraction, glints), 0 = flat bands
+layout(location = 0) out vec4 oLit;
+layout(location = 1) out vec4 oInfo;  // band / 3, foam, 0 (b is the effects cover, see index.js), 1
+
+// River ramp (BIBLE 10.1): shallow to deep, and foam.
+const vec3 B0 = vec3(0.373, 0.659, 0.753); // #5fa8c0
+const vec3 B1 = vec3(0.239, 0.506, 0.549); // #3d818c
+const vec3 B2 = vec3(0.184, 0.416, 0.541); // #2f6a8a
+const vec3 B3 = vec3(0.122, 0.227, 0.353); // #1f3a5a
+const vec3 FOAM = vec3(0.910, 0.984, 1.0);  // #e8fbff
+const int TERRAIN = 1;
+const int REFL_TAPS = 14;
+const float REFL_GAP = 0.3;   // share of rows with no mirror (R2b: 0.18 -> 0.3 with REFL_STEP 2, R2-CR-perf-5)
+const float RIPPLE = 0.84;    // 1 - share of ripple dashes
+const int REFL_STEP = 2;    // march stride in px (the match test takes +-1 px, so a 2 px step misses no row)
+const float BAND_JIT = 0.4;  // depth jitter on band edges (tiles), keyed to 1/4-tile world cells
+const float DEEP_DASH = 1.0; // flow line levels across the noise range
+const float FLOW_S = 2.0;   // flow noise cell (tiles)
+const float FLOW_W = 2.0;   // spacing of the flow lines across the river (tiles)
+
+// Flow level at a world point: slow value noise plus a ramp down the river (see the flow lines in main).
+float flowN(vec2 xz, float drift) {
+  vec2 fq = xz / vec2(FLOW_S * 1.6, FLOW_S) + vec2(drift, 0.0), fi = floor(fq), ff = fq - fi;
+  ff = ff * ff * (3.0 - 2.0 * ff);
+  return mix(mix(hash21(fi), hash21(fi + vec2(1.0, 0.0)), ff.x), mix(hash21(fi + vec2(0.0, 1.0)), hash21(fi + vec2(1.0)), ff.x), ff.y) * DEEP_DASH + xz.y / FLOW_W;
+}
+
+// Depth (0..1) of the water plane y = h seen through low-res pixel q.
+float planeDepth(ivec2 q, float h) {
+  vec3 ro = worldAt(vec2(q) + 0.5, 0.0);
+  vec3 rd = uCamFwd.xyz;
+  vec3 P = ro + rd * ((h - ro.y) / rd.y);
+  vec4 c = uViewProj * vec4(P, 1.0);
+  return c.z / c.w * 0.5 + 0.5;
+}
+
+// Terrain above the water plane at q.
+bool bank(ivec2 q, float h) {
+  return texelFetch(uDepthTex, q, 0).r < planeDepth(q, h) - 2e-5 && int(texelFetch(uNrmTex, q, 0).a * 255.0 + 0.5) == TERRAIN;
+}
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  float scene = texelFetch(uDepthTex, p, 0).r;
+  float self = gl_FragCoord.z;
+  if (scene < self - 1e-6) discard;            // something stands in front of the water
+  float h = vWorld.y;
+  float along = scene >= 1.0 ? 99.0 : linDepth(scene - self);
+  float below = along * uDepth.z;              // vertical depth under the surface
+  // R2b (GFX-ground, R2-STYLE-7): the bed is made of square cells, so plain depth thresholds drew square
+  // deep patches with straight edges. Each 1/4-tile world cell moves the thresholds a little, so a band
+  // edge is a ragged line of 2 to 3 px steps (pixelcore scenes.md 8.15: water bands follow the bank, not a grid).
+  below += (hash21(floor(vWorld.xz * 4.0) + vec2(17.0, 3.0)) - 0.5) * BAND_JIT;
+  int band = below < 0.3 ? 0 : below < 0.8 ? 1 : below < 1.6 ? 2 : 3;
+  vec3 col = band == 0 ? B0 : band == 1 ? B1 : band == 2 ? B2 : B3;
+  // Light the water like a surface facing up: ambient plus key, banded.
+  vec3 key = uKey.rgb * uSunDir.w;
+  col *= uSky.rgb * 0.35 + key * (uSunDir.y > 0.3 ? 0.85 : 0.6) + 0.12;
+
+  ivec2 a = anchored(p);
+  float t = uTime.y;
+  vec3 refr = vec3(0.0);
+  if (uFull != 0) {
+    // Whole-texel refraction offset from a stepped world-space wobble.
+    float wob = hash21(floor(vWorld.xz * 2.0) + vec2(floor(t * 2.0), 0.0));
+    ivec2 off = ivec2(wob < 0.33 ? -1 : wob < 0.66 ? 0 : 1, 0);
+    ivec2 q = clampPix(p + off);
+    if (texelFetch(uDepthTex, q, 0).r < self) q = p;
+    refr = texelFetch(uLitTex, q, 0).rgb;
+  } else {
+    refr = texelFetch(uLitTex, p, 0).rgb;
+  }
+  float mixR = band == 0 ? 0.55 : band == 1 ? 0.3 : band == 2 ? 0.12 : 0.0;
+  col = mix(col, refr, mixR);
+
+  // R2 (GFX-ground, change 10): reflections. pixelcore light.md 19 and scenes.md 8.15 mirror across a
+  // screen row on a side view; our camera looks down at a pitch, so a point at height hq over the water
+  // plane shows its mirror 2 x hq x cos(pitch) x px-per-tile px lower on screen. The pass marches up the
+  // column (the low-res target has row 0 at the top, so up is -y) from this water pixel and takes the first pixel whose height over the plane matches its
+  // distance (banks, pines, the ring, lamp heads). The mirror is a step darker toward the water color,
+  // and whole rows break off (gap) or shift by 1 px (jitter), keyed to world rows and stepped time.
+  // Medium and High only: on Low the march cost 3 to 5 ms in the SwiftShader fight (perf.e2e).
+  {
+    float ppt = 1.0 / uCamFwd.w, cp = uDepth.w;
+    ivec2 ap = anchored(p);
+    float ts = uFull != 0 ? floor(t * 2.0) : 0.0;
+    float rowH = hash21(vec2(float(ap.y), ts * 13.0 + 5.0));
+    if (uFull != 0 && rowH > REFL_GAP) {
+      int jit = rowH > 0.9 ? 1 : rowH < REFL_GAP + 0.08 ? -1 : 0;
+      for (int k = 2; k <= REFL_TAPS; k += REFL_STEP) {
+        ivec2 q = ivec2(p.x + jit, p.y - k);
+        if (q.y < 0 || q.x < 0 || q.x >= int(uLow.x)) break;
+        float dq = texelFetch(uDepthTex, q, 0).r;
+        if (dq >= 1.0) continue;
+        float hq = worldAt(vec2(q) + 0.5, dq).y - h;
+        if (hq < 0.08) continue;
+        if (abs(2.0 * hq * cp * ppt - float(k)) <= 1.0) {
+          vec3 rc = mix(texelFetch(uLitTex, q, 0).rgb, col, 0.35) * 0.85;
+          col = mix(col, rc, band == 0 ? 0.45 : 0.6);
+          break;
+        }
+      }
+    }
+  }
+
+  // R2 (GFX-ground, change 10): ripple dashes on band 2, in band 1 (the one band pair with a luma step
+  // under 25, so the dashes do not add strong steps) (pixelcore
+  // scenes.md 8.15: ripples on dark water are the sky's tones). Each dash is about 0.4 tile long and 1/4
+  // tile (2 to 3 px) tall, keyed to world cells and stepped time, so it holds still on a pan. At night there are fewer (the water
+  // is lit by the moon only).
+  if (band == 2) {
+    float ts2 = uFull != 0 ? floor(t * 1.5) : 0.0;
+    vec2 rc2 = vec2(floor(vWorld.x * 2.5 + hash21(vec2(floor(vWorld.z * 4.0), 3.0)) * 2.0), floor(vWorld.z * 4.0));
+    if (hash21(rc2 + vec2(ts2 * 7.0, 11.0)) > RIPPLE + (1.0 - RIPPLE) * 0.6 * (1.0 - clamp((uSunDir.w - 0.35) / 0.4, 0.0, 1.0))) {
+      col = mix(col, B1 * (uSky.rgb * 0.35 + key * (uSunDir.y > 0.3 ? 0.85 : 0.6) + 0.12), 0.75);
+    }
+  }
+
+  // R2b (GFX-ground, R2-STYLE-7): flow lines on the deep bands. The deep band was the largest one-color
+  // region of the crossing frame (up to 10.6%; band 2.5) and its rows ran flat. Contour lines of a world
+  // ramp (one line each FLOW_W tiles down the screen) bent by a slow noise (FLOW_S-tile cells) cross bands
+  // 2 and 3 in the next lighter tone, 1 px wide (pixelcore checks: a calm area is steps and soft large
+  // structure, never one flat fill). The ramp keeps the lines open (no closed rings round a noise peak),
+  // so they cut the band into strips. They hold still on a pan and drift with stepped time on Medium and High.
+  if (band >= 2 && DEEP_DASH > 0.0) {
+    // A line pixel is one whose flow level is in another whole step than the pixel one texel up or one
+    // texel left. The test uses world texel sizes, not fwidth: fwidth comes from 2 x 2 pixel quads, and a
+    // pan by an odd number of texels pairs other pixels, so the lines moved under a still scene (shimmer.e2e).
+    float drift = uFull != 0 ? floor(t * 0.5) * 0.07 : 0.0, tw = uCamFwd.w;
+    float f0 = floor(flowN(vWorld.xz, drift));
+    if (f0 != floor(flowN(vWorld.xz - vec2(0.0, tw / max(uDepth.z, 0.2)), drift)) || f0 != floor(flowN(vWorld.xz - vec2(tw, 0.0), drift))) {
+      // One step up the river ramp from the tone this pixel is matched to (the composite picks water
+      // in the river ramp), so the line reads at every mood: at dusk all deep water lands on #1f3a5a.
+      float d3 = dot(col - B3, col - B3), d2 = dot(col - B2, col - B2), d1 = dot(col - B1, col - B1);
+      col = d3 <= d2 && d3 <= d1 ? B2 : d2 <= d1 ? B1 : B0;
+    }
+  }
+
+  // Foam: this water pixel touches the bank (a 4-neighbour of terrain whose scene is above the plane).
+  float foam = 0.0;
+  ivec2 N[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+  for (int i = 0; i < 4; i++) {
+    ivec2 q = clampPix(p + N[i]);
+    if (bank(q, h)) foam = 1.0;
+  }
+  // A second, broken foam pixel steps along the shore over time.
+  if (foam == 0.0 && uFull != 0) {
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = clampPix(p + N[i] * 2);
+      if (bayer4(a + ivec2(int(t * 4.0), 0)) < 0.35 && bank(q, h)) foam = 0.5;
+    }
+  }
+  float glint = 0.0;
+  if (uFull != 0 && band > 0 && foam == 0.0) {
+    float g = hash21(floor(vWorld.xz * 7.0) + vec2(0.0, floor(t * 3.0) * 17.0));
+    if (g > 0.994) glint = 1.0;
+  }
+  vec3 lightCol = key + uSky.rgb * 0.3;
+  // Foam color follows the mood's light, with a floor so at night it stays clearly lighter than the
+  // shallow band and the line keeps its read (CR-style R0b 5).
+  // R2 (GFX-ground, change 9): the foam takes the mood's water color in dim light. By day it is the
+  // near-white foam; at dusk it is mostly the shallow band and at night the shallow band a step up,
+  // so the bank never gets a near-white outline at night (LOCKED; pixelcore scenes.md 8.15: ripples on dark
+  // water are in the sky's tones).
+  float dayF = clamp((uSunDir.w - 0.6) / 0.4, 0.0, 1.0);
+  if (foam > 0.0) col = mix(B0 * 1.2, FOAM, dayF) * clamp(lightCol + 0.25, 0.55, 1.0);
+  if (glint > 0.0) col = mix(col, FOAM, 0.8) * clamp(lightCol + 0.4, 0.0, 1.2);
+  oLit = vec4(col, 1.0);
+  oInfo = vec4(float(band) / 3.0, foam, 0.0, 1.0);
+}`;

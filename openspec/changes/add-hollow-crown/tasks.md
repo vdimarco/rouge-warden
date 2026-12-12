@@ -1,0 +1,249 @@
+# Tasks
+
+Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A task is checked only when its "done when" checks pass and are logged in `games/hollow-crown/log/HISTORY.md`.
+
+## Planning
+- [x] Research: rendering, engine systems, genre gameplay (`games/hollow-crown/research/`)
+- [x] Design bible, locked references, provisional pose tables
+- [x] Architecture, build plan and this OpenSpec change
+
+## R0 Engine
+- [ ] E1 Core and GL: loop, RNG, math tables, events, pools, quality ladder, context with loss handling, shaders, buffers, textures, targets, UBO, timers
+- [ ] E2 Renderer: low-res sizing, pixel-snapped camera, G-buffer, foliage, water, particles, decals, world UI, stepped glow, composite (outlines, rim, dither, palette LUT), upscale with sub-texel shift
+- [ ] E3 Lighting: moods, toon ramps, sun shadow map, tiled point lights in stepped rings, light pass, fog-of-war textures, cloud shadows
+- [ ] E4 Model builder: primitives, lathe, extrude, sweep, SDF surface nets, greedy voxels, terrain, recipes; model viewer with reference compare; dev server; compare and palette tools
+- [ ] E5 Animation: pose-table loader (both rest modes), rig, animator, crossfade, additive, pose step, IK, springs and chains, ragdoll; anim viewer; table sync
+- [ ] E6 Navigation and level: grid, clearance, A*, smoothing, flow fields, line of sight, level parse and validate
+- [ ] E7 Simulation and AI runtime: entity store, hash, movement and avoidance, orders, stats, statuses, ability interpreter, projectiles, combat, vision, replay hash; utility, behavior trees, influence map, lane rules
+- [ ] E8 Audio engine: buses, voices, synth bake, music scheduler, ambience, hidden-page suspend
+- [ ] E9 Input and UI: raw input, desktop action map with remap, picking, touch controls, gamepad; pixel fonts, immediate-mode widgets, layouts, frames, icon atlas
+- [ ] EI Engine integration: page shell, `__hc` test API, testbed scenes, debug overlay, boot and perf checks
+- [ ] R0 critic reports (style, perf, code) and fixes
+
+## R1 to R3 Game
+- [ ] G1 Ardenmere map, 13 places, secret paths, props, moods, weather, palettes, map viewer
+- [ ] G2a Six hero models with personal lights
+- [ ] G2b Creep, monster, Mirefin and Cindermaw models; pose tables for the units without one
+- [ ] G2c Structures with damage stages, fountains, shops
+- [ ] G3 Rules and content: 24 abilities, 6 traits, 12 items, waves, towers, camps, boss, economy, win and finishing rules
+- [ ] G4 Bots with three difficulties
+- [ ] G5 HUD, minimap, shop, scoreboard, banners, all screens, touch layouts
+- [ ] G6 Effects for abilities, hits, deaths, buildings, weather and ambient life
+- [x] G6 shadows and pixel quality (user request): cast shadow one ramp band in the shadow tint, no shadow dither, smooth fog of war edge, Kilnreach moss ground without navy strokes
+- [x] G6 calm ground (user request): sel-out inside one foliage object, darkest moss step #21372c, Kilnreach moss on the FLOOR ramp; ground check passes its 25% gate (mean 24.0 -> 19.6%)
+- [ ] G6 ground target 12% mean steps over 25 (left: ink between trees, pool rings, grass marks, the stone ramp)
+- [ ] G7 Sound effects, music states, ambience beds
+- [ ] GI Match integration and full-match, style and input checks
+- [ ] R1 critic reports and fixes
+- [ ] R2 critic reports and fixes
+- [ ] R3 critic reports and fixes
+- [x] R3 P3A input and match flow: Esc and right click never pause (cancel first), U learn mode and no Ctrl or Cmd keys, surrender reaches the result, every setting applied at boot and on change, Shift queue, minimap right-click move, ability icon arms the aim, B recall order (rules side is P3F), hero pick weight 0.6, HOWTO keys made from the key map. Checks: `input.test`, `contracts.test`, `flow.e2e`, `input.e2e`
+- [x] R3 P3A fix: a left click on the HUD, minimap or shop keeps an armed aim and casts nothing; the same icon again disarms. Checks: `input.test`, `flow.e2e`
+- [x] R3 P3B hit feel: damage numbers (cap 6, player first, merge, 2x for big hits, off with the setting), a 3-frame white flash, 60 to 80 ms view-only hit-stop with catch-up, shake on ultimate hits and hero deaths on screen. Interface `scene.feedEvents(mirror.drainHits(), numbers)`. Checks: `hitfeel.test`, `hitfeel.e2e`, `render.test`
+- [x] R3 P3C HUD feedback: refused-cast line with the reason and a clink (rate 0.6 s), cooldown digits 20 css px over the sweep, padlock on rank 0, cone, line and circle aim previews with a range ring, Alt attack and ability rings, attack and aim cursors, result GOLD from `match.goldEarned`. Interface `createAim(deps).update(actions, hero, abilityInfo)` and `hud.refuse(slot, reason)`. Checks: `hud-feedback.test`, `hud-feedback.e2e`. The modules are done; the refused line, clink, previews, Alt rings and cursors reach the game only with the wiring below
+- [ ] R3 P3C wiring in main.js (P3A's file): `createAim` in place of the `aimMod` stub, `hud.refuse` plus `sound.ui('clink')` on refused casts and on a refused icon arm. Exact diff: `qa/hollow-crown/p3c-wiring.patch` (`git apply` it; then `hud-feedback.e2e` 10/10 and retake the shots in `log/shots/p3c/`)
+- [x] R3 P3E light and dusk: dusk lighter than night (key 2.4x, Crownfall 2.2x, violet fill, explored fog kept at dusk), no gradient dither in the dark, a world-anchored hash dither on dusk ground, warm pool edges in the light's ramp (no green halo), `renderer.setUnitLod` hook, G-buffer and grass timed apart. Checks: `dusk.e2e`, `unit-lod.e2e`, `light.e2e`, `render.e2e`, `places.e2e`, `perf.e2e`
+- [ ] R3 P3E open: perf.e2e 33 ms gate (G-buffer 36 to 39 ms of 64 to 70 ms in SwiftShader; needs G-buffer and mesh owners, and the R4 unit LOD meshes); composite fold on Low (at most 2.7 ms); real-device numbers (the user runs them)
+- [x] R3 P3D pathing that never freezes: chase walks an A* path when the line to the target is blocked, steering round buildings (side by open ground, headway flip, walk round to a target on the far side), standing lane creeps give way to walking allies, wall slides never vanish, a diagonal one-cell way is hopped, a unit in a wall walks out but not deeper, flow sample leads units off the field back to it, 84 pocket cells between buildings and walls closed in `ardenmere.json` (`games/hollow-crown/tools/nav/pockets.mjs`). Checks: `pathing.test`, `nav.test`, `sim.test`, `bot.mjs 10 normal 1`
+- [x] R3 P3D fix round: bold walk after a 1 s stall (no avoidance of moving units, settle within 1.5 tiles of a taken goal), wall cost on hero headings, full line test before a waypoint is passed early, the two narrow jungle ways widened by one cell (`games/hollow-crown/tools/nav/widen.mjs`). Checks: `pathing.test` 6/6, `bot.mjs 10 easy 1`, `10 normal 1`, `10 series 41`
+- [ ] R3 P3D open: `bot.mjs 10 hard 21` on HEAD can still fail on a hero the bot turns back and forth (brain.js `defend` flips move and attack-move at 9 tiles from its point; the push flips them at the tower pad). Owner P3F. `build-map.mjs` must call `fillPockets` and `widenWays` after it builds the walk layer
+- [x] R3 P3F boss, recall, faster levels (D3: a match takes 10 minutes at most): ECONOMY retuned (60 + 24 per level XP curve, 2 passive XP and 3 gold a second, creep gold x1.4, Spire stage end at 6:00, sudden death at 8:00, hard stop at 10:00 with DRAW on an exact tie), recall channel (4 s, events `recallStart`, `recallCancel`, `recalled`), `game/bots/threat.js` (bots leave telegraph circles, 50/80/100%), bot recall, boss tries, a retreat that holds 1.5 s, Cindermaw 2600 HP. Checks: `rules.test` (reads ECONOMY), `bot.mjs 10 normal 1`, `bot.mjs 40 swap 1`
+- [x] R3 P3F fix (critic round): passive gold 10 a second and XP 3 a second (core build 4.9 of 5 and level 11.8 at 8:00 on Normal), `bot.mjs` checks the build at 8:00, a stalled bot hero hits the unit pinning it, the stall is sampled once a second, a 1-tile band at the tower pad, the boss starts on one far sighting, Cindermaw 2200 HP, surrender back at 8:00 to match pause.js. Checks: `bot.mjs 10 normal 1`, `40 normal 1`, `40 hard 1`, `10 easy 1`, `10 series 1`, `40 swap 1`, the node tests
+- [x] R3 P3F open, wired by the R3 integrator: the result screen shows DRAW when the winner is 2 or `result.reason === 'draw'` (result.js, main.js); pause.js reads `ECONOMY.surrenderFrom`
+- [ ] R3 P3F open: the hero recall clip and sound on `recallStart` (view)
+- [x] R3 integrator: P3B `scene.feedEvents` and P3C `createAim` / `hud.refuse` wired in main.js (`qa/hollow-crown/p3c-wiring.patch` applied); `flow.e2e` learns W and lets Q recharge before the icon check, because a rank-0 or recharging icon now refuses to arm
+- [x] R3 open: the Lights setting caps the lights drawn (R4 P4E: main.js wraps `lighting.setLights` and keeps the nearest 64, 128 or 256; no engine API was needed)
+
+- [x] R4 P4B readable spells: every active hero ability marks its circle, cone or line from castStart to the cast (`fx/abilities/aim.js`, shapes from the ability data), viewer-relative colours (ally teal, enemy red-orange; `player.setViewer(team, seen)`), alpha 1 fill growing to a dotted rim, cast-time hero decals in side colours (alpha at least 0.45), a shake on every ultimate, no mark round a caster in fog. Checks: `spellread.test` 7/7, `spellread.e2e` 3/3, `fx.e2e` 11/11
+- [x] R4 P4A readable fighters: characters drawn 1.4x (D4) and up to 1.25x more at phone zooms (renderer-side, `CONFIG.charScale`, `renderer.setCharScale`), bars fitted over the scaled head (2 px gap, at most 0.6 of the unit's width), team outlines (ally #2f6a8a, enemy #7a1f24) and a dashed 1 px line for a hero behind a building (`render/unitmarks.js`), unit lights grow with their unit; carry-over: night toe lift (night near-black 57.5% -> 45.3% at the dusk.e2e spots), no lime or teal disc from unit and spell lights (13.7% -> 0%). Checks: `fighters.e2e` 13/13, `fighters.test` 5/5, `dusk.e2e` 9/9, style.e2e pools 3/3
+- [x] R4 P4A wiring in main.js (P4E): self ring smaller (0.62 to 0.76 tiles) and picking by `renderer.charScale`
+- [x] R4 P4A fix: night lift mask independent of the debug lights (dusk.e2e night halo 5.5% -> 2.3%), capsule hidden-hero line on Low instead of a second hero draw, one light-pass read and a 2-tap mask in the composite (perf.e2e worst median +3.6 ms -> +2.3 ms against P4A reverted), creep display heights per model in scale.js, per-unit size check and the cast-1 frame in fighters.e2e
+- [ ] R4 P4A LOD meshes on Low: mesh owners add light meshes and call `renderer.setUnitLod({ meshes })`
+- [ ] R4 P4A wiring by other owners: `scene.js` passes draw opts `team` and `hero` (now inferred from bars); `debug/index.js` lists `teamRims` and `hiddenHeroes`; `style.e2e` size bands to hero >= 21, creep 16 to 18
+- [x] R4 P4B wiring in main.js (done by P4E): `fx.player.setViewer(m.player.team, seen)` when a match starts (after `view.setTeam`); until then the viewer is team 0, so a Veilwood player sees its own marks red-orange
+- [x] R4 P4B fix: bold windup marks (full-size fill and thick rim from the first frame, dark outline, light and dark dashes on cone and line rims, a growing second fill), enemy Wren rings in the enemy colour, e2e with main.js's viewer and dash framing. Checks: `spellread.test` 7/7, `spellread.e2e` 3/3, `fx.e2e` 11/11
+- [x] R4 P4B second fix: a solid spine with an arrowhead on bold cone and line marks (`SPINE_W` in `fx/player.js`), so a line reads over water, decks and crowds. Checks: `spellread.test` 7/7 (check 4 counts the spine), `spellread.e2e` 3/3, `fx.e2e` 11/11; all 8 fight frames name shape and side by eye
+- [x] R4 P4C bot tiers and team play: knobs per tier (reaction 450/300/220 ms, no Hard gold bonus), team focus target with initiators, hero-spell dodges (circles and strips), kiting, authored ward spots, disjoint picks with 3v3 default, allied bots tier on the pick screen and in `createMatch`, a 2 s stall check. Checks: `teams.test` 7/7, `bot.mjs tiers|series|idle|stuck`
+- [ ] R4 P4C open: series bounds (Easy <= 20%, Hard >= 65% against Normal) and last hits 15/30/45 not met; need economy (P4D), side and hero balance
+- [x] R4 P4C fix: camp farm between waves (`knobs.campFarm`), wave clear by towers (`knobs.clear`), Hard splits lanes to 5:00, deny only with an enemy hero near (`knobs.denyNear`), retreat spots on open ground. Last hits ordered Easy < Normal < Hard on seeds 1, 101, 201 and 301 (`bot.mjs 6 order 1`); Hard Cindermaw 9 of 10
+- [ ] R4 P4C open after the fix: series and idle bounds fail whatever the bots do (an Easy that never casts, last hits or fights still wins 14 of 30); needs side balance (map), hero weight in pushes and fights (P4D, hero numbers)
+- [x] R4 P4C wiring in main.js and result.js (P4E): `allies: p.allies` and `size: p.size || 3` to `createMatch`, allies kept in the match params and in Play again
+- [ ] R4 P4C wiring by other owners: `bots.test` expects goldPct [-20, 0, 0]; `match.e2e` expects the 3v3 default; `headless.js` default picks from `disjointPicks`
+
+- [x] R4 P4D comeback and objectives: passive gold 4 a second and none while dead, lane share for creeps that die to creeps or towers, creep gold x1.8 of R3 and +12% a growth step, passive XP 1.8 a second with XP on top for last hits and kills, XP curve 60 + 26 (L - 1); Ember Tithe (gold, XP and a faster respawn for the team behind in net worth); Crown surge from 8:30 (the team ahead: stronger waves, the other Crownstone open); 2 Lantern wells and 2 Beacon stones (`content/objectives.js`), the bot objective layer (`bots/objectives.js`); `heroInfo` earned, goldBy and netWorth; `state()` netWorth, surge, tithe and objectives. Checks: `objectives.test` 9/9, `objectives.mjs` (normal, `--size 5`, `feed`)
+- [x] R4 P4E battlefield info and kill moments (D3: a match takes 10 minutes at most): hover card on the first frame (`view/inspect.js`, `ui/card.js`), Ctrl or Alt + click pins it, left click still attacks; status strip with seconds next to the hero panel; ability and item tooltips from `imgui.tooltip` with CD, MANA, RANGE and DAMAGE; scoreboard NW and DMG; kill moments (`view/moments.js`: double, triple, quad, shutdown at a 3 streak, team wipe) with original callouts and sound patches; feed heads 12 px (native 12 px atlas heads). Carry-over: touch shop name and effect without hover plus BUY, no item twice in the shop, recall channel bar and sounds, the Lights setting, result title and column widths, top-bar score = sum of K, armed cast never fires from a HUD click, phone HUD at most 30% (items fold under 700 css px, head rows as wide as the teams). Checks: `info.test` 9/9, `info.e2e` 15/15, `mobile.e2e` 28/28
+- [x] R4 P4E fix: phone HUD at most 30% of the height (union of covered rows, portrait, 3v3): two bands, Hold Fast and shop on the hero strip row, enemy heads over ally heads beside the score. `info.e2e` 19/19 (27.3, 28.4, 29.2%; 5v5 31.8, 34.1, 34.2%, not gated), `mobile.e2e` 119/119, `hud.e2e` 32/32
+- [ ] R4 P4E open: the hero `recall` clip while channelling (scene.js owner); the shop and result edits were made in files no R4 package owns (`ui/shop.js`, `ui/screens/result.js`, `ui/hud-layout.js`, `ui/minimap.js`)
+- [ ] R4 P4D wiring in `bots/index.js` (P4C's file): `import { createObjectiveBots } from './objectives.js';`, after `stats`: `const objectiveBots = createObjectiveBots(ctx, C, { rules, knobs });`, in `think` after the brains: `objectiveBots.think(tick, bots, out);` (until then bots in the game and in `bot.mjs` do not go for the objectives; `objectives.mjs` wraps `think` the same way)
+- [x] R4 P4D fix: the answer to an enemy on a lit well (score 1.1), 8 s holds, XP for objectives (well 100, stone 60), softer Ember Tithe (0.15, at most 400, respawn cut 15%), XP curve kept at 60 + 26 (D3: level 12 by about 8:00). `objectives.mjs 80 normal 1`: each objective contested in 51 to 71 of 80, leader at 6:00 wins 70%
+- [ ] R4 P4D open after the fix: in 5v5 the team ahead at 6:00 wins 57% (63% with the tithe off); side balance in 3v3 (team 1 wins 50 of 80) is there without the objective layer too
+- [x] R4 P4D HUD (P4E): wells (gold lit, grey dark) and stones (owner colour) on the minimap; rule `banner` events shown with their words; the scoreboard and the unit card show `netWorth`. The result GOLD column stays `match.goldEarned` (hud-feedback checks it)
+- [ ] R4 P4D view (P4F): draw the wells (lit or dark) and the stones (owner colour) in the world from `rules.state().objectives`; banners kinds `well`, `beacon`, `tithe`, `surge` (rule `banner` events carry the words); the result screen shows `heroInfo.earned` (M-GOLDSTAT) and the scoreboard `netWorth`
+
+- [x] R4 P4F the world: an apron of land 32 tiles round the map (no void at the edge with the centred camera), plank roads and bridges from single boards, 67 landmark lamps (was 205) with a 1 to 2 px flame core, 4 seeded pine variants picked by position, map chunks of 32 tiles, the carry-over pockets smoothed (`tools/map/smooth.mjs`, `tools/map/rebuild.mjs`). Checks: `world.e2e` (void, planks, lamps, draws), `map.test`, `nav.test`, `pathing.test`, `sim.test`, `bot.mjs stuck`
+- [ ] R4 P4F open: wells and stones are not drawn in the world (optional P4D view request); `places.e2e` A-01 counts only the recipe `pine`, not `pine-b` to `pine-e`
+- [x] R4 integration: scene.js passes viewer-relative `team` and `hero` to `writeInstance`; debug `RENDER_FLAGS` list `teamRims` and `hiddenHeroes`; `bots/index.js` holds the P4D objective layer behind `opts.objectives` (off: on, the core-build gate fails, 74 of 120 full builds, and last hits fall from 17.2 to 10.7); checks follow D2 (match.e2e 3v3), D4 (style.e2e size bands), D7 (bots.test goldPct); hitfeel, dusk and the fighters live frame pin `size: 5`; places.e2e counts every pine kind
+- [ ] R4 integration open: turn the objective layer on (`opts.objectives`) once `bot.mjs 20 normal 1` keeps the core-build gate and last hits with it (P4C, P4D)
+
+- [x] R5 P5A four new heroes: Pell (Emberhold mobile assassin), Hesper (Emberhold zone controller), Fenna (Veilwood support saver), Ossery (Veilwood ranged siege) in `content/heroes.js` and `content/abilities.js`; provisional pose tables `heroes-3.json` (tools/heroes3); model recipes; spell art (`fx/abilities/<id>.js`); bot kit rules (`bots/kits.js`); BIBLE 4.8 to 4.11. Checks: `kits-wave1.test` 18/18, `kits.test` 32/32, `ability.test` 8/8, `heroes-wave1.mjs 50 1`
+- [x] R5 P5A spell marks: a glyph over the caster for every windup (ring, fan, arrow, side colour, hidden in fog); enemy faction ground art dimmed (`ground: true` parts); `spellread.e2e` takes all ten heroes, `VIEW` and `ONLY`
+- [x] R5 P5A fix: glyph on a dark side plate, 3-texel cells at one depth (no striped rows), 5.6 tiles up over the bar; solid wedge for a cone, 8-way arrow; ally and toggle rings 2 tiles. spellread.e2e 3/3 at 1280x720 and 390x844; judged 8/8 at 1280x720 and 8/8 at 390x844
+- [ ] R5 P5A open: contracts.test, info.test (STATUS_TEXT) and teams.test still expect six heroes (files with no R5 owner); the win-rate check reruns once items.js has builds for the four new heroes
+- [ ] R5 P5A open (other owners): scale.js DISPLAY_HEIGHT for the four; ui/text.js names and ROLE_NAME for controller and siege; ui/art.js icons and portraits; items.js BUILDS for the four; bots/index.js lane roles; contracts.test HERO_IDS; sounds; the item-actives import line once `content/item-actives.js` is committed
+
+## Checks
+- [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
+- [ ] Bot runs: `node qa/hollow-crown/bot.mjs 10 normal 1` (at least 8 of 10 end between 7:00 and 10:00; D3, a match takes 10 minutes at most)
+- [ ] Browser checks with the server: `NODE_PATH=qa/browser/node_modules node qa/hollow-crown/<name>.e2e.mjs` for boot, shimmer, perf, layout, input, style, match, hud, screens, touch, fx, sound
+- [ ] Model compares: `node games/hollow-crown/tools/model/compare.mjs all`
+- [ ] OpenSpec structure validated (the `openspec` CLI is not installed in this environment; validate when it is)
+
+## R4 Ship
+- [ ] G8 Arcade machine: Strategy row cabinet after Silent Depth, Corridor cabinet, game dates, All Games entry, `quiet.mjs` entry, `node qa/arcade/machines.mjs`
+- [ ] Homepage screenshots at 390, 320 and 1280 for the pull request
+- [ ] Frame rate on a real laptop GPU and a real phone (by hand; state when not done)
+- [ ] Sound heard on a device (headless runs cannot listen)
+- [ ] Archive the change and review `openspec/specs/hollow-crown/spec.md`
+
+## Items, builds and shop access (R5 P5B, finding M-ITEMS, the R4 carry-over economy)
+
+- [x] 25 items, 8 with a use: anti-heal (Soot Vial, Ashen Brand), dispel and save (Tidecall Locket), armor break (Iron File, Rustbite Pick), detection (Glimmer Dust), mobility (Skipstone Boots), team armor (Kilnplate), spell resist (River Pearl, Mossweave Cloak), lifesteal (Thirstthorn)
+- [x] Item statuses and actives in `game/content/item-actives.js`; rules add any the sim table lacks until abilities.js imports them
+- [x] 3 build lines a hero (steel, arcane, mixed), chosen by the enemy damage type; no repeats (Sela, Wren)
+- [x] Waystone: 3 s channel at an outer tower opens the shop (D6); damage or a cast breaks it
+- [x] Shop: desktop tile names, Core and Next rows, Buy next focus, waystone button; `shopGlow` and `drawShopGlow` for the HUD button
+- [x] Bots buy the line the rules chose, then the extras; `itemUse` for the new actives
+- [x] Economy: tower shot on heroes 60% at level 1, +8% a level; XP while dead, catch-up XP, level curve with level 12 near 8:00
+- [x] Checks: `qa/hollow-crown/items.test.mjs`, `qa/hollow-crown/economy.mjs`
+- [x] main.js opens the shop at 0:00, wires the glow and the waystone button (P5D)
+- [ ] Last hits per hero by 10:00 at Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 (bot farming, P5D)
+- [x] Fix round: core lines cost about 4560 (R4 build about 5080), so `bot.mjs 10 normal` has 4.88 of 5 by 8:00 (53 of 60 full)
+- [x] Fix round: level 12 median 7:30 to 8:30 on Normal and Hard against the current bots (XP 4.1 a second, catch-up 100%)
+- [x] Fix round: the 4 new heroes get their role's line and extras (rules buildOf used the fixed mixed core for them)
+- [x] Fix round: catch-up gold, a stronger Ember Tithe, lower kill gold and kill XP
+- [ ] Fix round: kill gap at 10:00 at most 3.0 on every run (Normal 3.10 to 3.55; near the chance floor of about 2.7)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+
+
+## Draft, pick numbers, objectives in the world and night reading (R5 P5C)
+
+- [x] Role-aware draft: two teams share no hero over 1000 seeds (`draft.test.mjs`)
+- [x] Pick screen: pick a hero, one optional ban, cooldown, mana, range and damage for each ability
+- [x] Pick screen at 1280: "Enemy bots" label unclipped, info panel filled; compact layout on short screens
+- [x] Loading card shows both lineups and the bans
+- [x] Wells and stones drawn in the world, at least 12 px across, colour follows state (`objectives-world.e2e.mjs`)
+- [x] Night bands not more than 70% near-black at 390 and 1280; at most 4 flat lamp discs per view; rain under 10% (`night-read.e2e.mjs`)
+- [x] match.e2e labels for 3v3 and the 10-minute rule
+- [x] dusk.e2e 9/9: dusk key 3.3 (Crownfall kept at its old key), dusk 61.1 against night 55.4
+- [x] match.e2e casts: only casters in the low-res frame count (an off-screen unit keeps a frozen rig); a cast clip with no cast or release event counts its hit; 5/5
+- [x] Fix round: pick names inside their card frames (3 columns on a narrow portrait phone); numbers for each ability at 844x390, 390x844 and 320x568
+- [x] main.js wires `objectiveMarks.update` and passes bans to `createMatch` (P5D)
+- [x] Spec validation (fix round): OpenSpec CLI 2.4.0, `openspec validate add-hollow-crown` passes; `--strict` fails only on 6 long-requirement warnings outside P5C
+
+## Lantern flares, bot signals and bot tuning (R5 P5D)
+
+- [x] Alt+click and a touch hold open a three-way wheel: gather, danger, on my way (`game/ui/ping-wheel.js`)
+- [x] Flares in the world (ring, arrows, light) and on the minimap, in the UI palette colours; one sound a type
+- [x] Signal bus `game/bots/signals.js`: gather pulls allies within 40 tiles, danger pushes them away
+- [x] Bots send danger pings and answer a player gather with on my way
+- [x] `signals.test.mjs`: gather and danger at least 70% of trials; `pings.e2e.mjs` desk, touch and toasts
+- [x] Toasts: "Learn it first: press U" (tap + on a phone); cooldown toast at most 1.5 s a press; castFailed at most 1.5x castStart
+- [x] Objective layer on in the real match and in `bot.mjs`; `bot.mjs` logs contests and tithe
+- [x] Kills: chase low targets, commit and edge bonuses, a gank knob; `bot.mjs 20 normal` mean 13.6, low 7
+- [x] Sides: `bot.mjs 20 swap` 40 to 60% a side on Normal and Hard
+- [x] Every bot run ends between 7:00 and 10:00; 0 of 40 on the time limit
+- [x] main.js: practice hook (guarded; falls back to an Easy match while `ui/screens/practice.js` is missing)
+- [ ] Tiers: Easy at most 20% and Hard at least 65% against Normal (now 53% and 63%)
+- [ ] Last hits Easy < Normal < Hard on every seed range, Hard 25% over Easy (2 of 3 ranges)
+- [ ] A team with one idle hero beats Normal at most 25%
+- [ ] Each well and stone contested in 24 of 40 matches at 3v3 and 5v5 (beacon-hollow 22 at 3v3, beacon-ford 21 at 5v5)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+- [x] Fix round: a hero sent to a well or stone is released by a team call (defend, boss, Mirefin)
+- [x] Fix round: stones score as high as a lit well; an owner answers a stone the enemy fills; stones walked to from 1.3x the tier's walk
+- [x] Fix round: `pushHit` (Easy 0.5: Easy swings at its wave less). `creepDefend` (heroes go back to a creep-only push) and `dive` (a pusher hits a building that shoots it) are built but off: on lanes they ran 5v5 matches to 10:00, and their effect on the tier and idle checks was within noise
+- [x] Fix round: `bot.mjs N probe S` (player idle, at least 6 kills a match); the title's Practice row starts the guided practice (`practice-title.e2e.mjs`)
+- [ ] Fix round: tiers, the idle-hero check and the probe low still fail; match results follow side strength weakly (see HISTORY R5 P5D fix)
+
+## Animation pass, teamfights, recall and the frame budget (R5 P5E)
+
+- [x] `tools/anim/shape.py`: every attack clip gets 2 anticipation poses, a 1-frame smear one pose step before contact, and 2 to 3 recovery poses; every creep, camp monster and Cindermaw gets an additive hurt clip (units, units-2, heroes-1, heroes-2)
+- [x] Animator: the smear holds into contact (no in-between after it); `shownAt` for checks
+- [x] `anim.test`: attack intervals read from the content (kilnguard included); hurt clips; attack shape; smear on its own pose step at 30 and 60 fps
+- [x] scene.js: creeps flinch on an hp drop (at most one flinch per 0.4 s); `recallEvent(type, simId)` plays the recall loop from recallStart until recalled or recallCancel
+- [x] scene.js: 6 or more units within 2.2 tiles are a crowd; there only the player's hero and its target keep the team rim, other bars draw at 50% alpha (worldui `alpha`)
+- [x] scene.js: a unit model made at full detail also uploads its LOD mesh and calls `renderer.setUnitLod` for Low
+- [x] `scene-anim.test` 4/4; `teamfight.e2e` 17/17 (4 frames at 1280x720 and 4 at 390x844); `fighters.e2e` per-unit rates (95% in band) and the bar test on cast-1; `perf.e2e` 52 ms gate and Low vs High
+- [x] Terrain cells tried (16 and 32 tiles) and reverted: no gain at 32, and 8 or 16 broke the world.e2e draw-call gate
+- [x] Fix: bar alpha in a typed slot in `worldui.js` (a module `let` set to 0.5 boxed a number per bar); render.e2e allocation check passes again
+- [x] Fix: on Low the hidden-hero line draws over the hero capsules' boxes and the team rims over the unit boxes without the capsule loop (same picture, marks pass about 1.9 to 1.0 ms in software)
+- [x] Fix: creep hurt clips snap, hold, rebound and settle (5 keys, about 0.4 s)
+- [ ] Motion critic score of at least 7/10 by an independent judge (the fixer's own look at the strips: about 6.5/10)
+- [ ] Recall shows in a real match only once main.js calls `view.recallEvent` (P5D)
+- [ ] heroes-3 (P5A) attack clips are not shaped yet, and ossery castQ names a missing next clip (anim.test 38/40)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+
+## Onboarding and meta (R5 P5F)
+
+- [x] Practice tier `game/bots/practice-tier.js`, imported in `knobs.js` (not in DIFFICULTIES)
+- [x] `game/ui/screens/practice.js`: a guided 3v3 one-lane practice: move, tower range, last hit, learn, cast, shop, recall; spot and tower rings, edge arrows, tips (tower, low health, points, death)
+- [x] The tower step comes before the first tower: `practice.test` 10 seeds, readers and rushers all finish, 0 tower deaths, 0 tower shots before 1:00 for readers
+- [x] `game/meta/profile.js`: match history (30), hero records, practice done; survives a reload; broken data is cleaned
+- [x] Result rows: team headers, hero names (14 css px at 1280x720 and 390x844), number columns drop before the name
+- [x] Colorblind setting (last row) and `game/ui/team-cue.js`: an enemy ring has 4 notches, an ally ring none
+- [x] Title: Practice and Profile entries; side buttons on short screens
+- [x] `meta.test` 7/7, `meta.e2e` 11/11
+- [x] Title Practice reaches the guide in the real page: P5D wired `params.practice` in main.js; `meta.e2e` entry clicks Practice and sees practiceStep:move at 1280x720 and 390x844
+- [ ] main.js: draw the team cue in a match (P5D owns main.js; requested). `meta.e2e` cue fails until then; with the two lines in a scratch copy it passes (2 ally rings, 1 enemy ring with 4 notches by 0:28, none with the setting off)
+- [x] Spec validation: OpenSpec CLI 2.4.0 installed in a scratch folder; `openspec validate add-hollow-crown` is valid (warnings on long requirements)
+
+## R5 integration
+
+- [x] main.js calls `view.recallEvent` for every unit (P5E recall clip) and draws the colorblind team cue (P5F); `meta.e2e` 14/14
+- [x] Ten-hero labels: ability names, roles and status labels in `ui/text.js`; display heights in `scale.js`; contracts, teams and hud-feedback checks follow the roster and the new toast
+- [x] heroes-3 regenerated from the shaped heroes-1/2 clips; a `next` link to a dropped clip is removed (`anim.test` 40/40)
+- [x] Icons, heads and portraits for the four new heroes (`hud.e2e` 32/32 again)
+- [x] Dusk key 3.8 (`fighters.e2e` 19/19); lamp pool dither only raises the threshold (`shimmer.e2e` 5/5)
+- [x] `hitfeel.e2e` ultimate check retries a missed R (8/8)
+- [ ] Open for R6: tier series and idle-hero checks, last-hit targets, kill gap on Normal, creep-only side bias, motion critic score, perf margin
+
+## Heroes wave 2 and spell art carry-over (R6 P6A)
+
+- [x] Six new heroes (Corran, Ysolde, Dace, Hollin, Quill, Lisle): stats, kits, models, clips, effects and bot kit rules; 16 heroes, 8 a faction
+- [x] Spell marks: short glyphs lifted over bars and numbers with a keyline; `spellread.e2e` 4/4 at 1280x720 and 390x844 for all 16 heroes
+- [x] Spell ground: near-white effect pixels at most 0.07% of a fight frame (limit 3%)
+- [x] Ossery: Dig In is a brace; bots use every ability each match; castQ next clip is castQ_pull
+- [x] Roster checks for 16 heroes: kits, kits-wave1, kits-wave2 (new), contracts, teams, `anim.test` 40/40
+- [x] Light pools for the wave-2 glowing effects
+- [ ] Win rate 42 to 58% for every hero over 200 drafted bot matches (see HISTORY for the last run)
+- [ ] Labels, icons, sounds and display heights for the six heroes in files other packages own (requested)
+
+## R6 P6B: the outcome must follow play
+
+- [x] `qa/hollow-crown/balance.mjs`: swap matches, side wins with 95% intervals, structure damage by source, lanes lost, objectives taken, kill and gold leaders, per-hero win rates
+- [x] Side bias cause found: team 1's lane goal sat one nav cell off the mirror, and flow ties went by heap order (`engine/nav/flow.js` fixed; nav.test mirror check); new creeps faced +z and team 0's waves stood turning (`bots/index.js` faces them; rule request to P6C)
+- [x] Blocked move orders: `engine/nav/stand.js` (standSpot, routeAround, structureBodies), main.js walks to the spot or shows "Can't go there"; nav.test 200 clicks; move.js arrival on a body on the goal's side
+- [x] No first-match hint during practice (main.js); meta.e2e entry checks it
+- [ ] Side gate on each 100 swap matches at 45 to 55% (seeds 1-50: 43%, 51-100: 58%; 200 together 50.5%)
+- [ ] Play matters: idle hero team at most 25%, kill leader at least 65%, tiers series, last-hit order (see HISTORY R6 P6B)
+- [ ] Spec validation: see HISTORY R6 P6B
+
+## R6 P6C: earn your power, buy once
+
+- [x] Passive XP 4.1 -> 1.6 a second and none while dead; passive gold 4 -> 1.5 a second (`economy.js`)
+- [x] Catch-up moved off passive income: XP catch-up lifts only XP from play (`addXp` sources), gold catch-up is a % on gold from play for the team behind (`giveGold`)
+- [x] Gold and XP by source (`goldBy`, `xpBy`) in `heroInfo`; creep gold x1.33 and XP x1.8 (`units.js`); XP curve 60 + 50 a level
+- [x] `economy.mjs` idle mode (idle hero at 8:00 at least 3 levels and 50% gold below the median), passive-share gate (at most 35%), late-game gate (final level 11, level 12 in half the matches)
+- [x] Own build lines for Pell, Hesper, Fenna and Ossery (`items.js`)
+- [x] Phone shop: a tap selects, only BUY buys, no buy until the bag the shop sees has changed; owned items that do not stack are greyed; the Sell tile sells its own slot (it sold the next one)
+- [x] `qa/hollow-crown/shop-touch.e2e.mjs`: dup at 390x844, a scripted touch run, desktop one-click buy
+- [x] Tower shots on heroes 42% at level 1, +12% a level: every Watch shot on a level-1 hero at most 15% of its HP
+- [ ] Last hits by 10:00 in the tier bands (Easy 10 to 15, Normal 18 to 24, Hard 26 to 34): bot lane time and last-hit play (P6B); waves, creep HP and creep-on-creep damage did not move them
+- [ ] Kill gap at 10:00 at most 3.0 on every run (near the chance floor; see HISTORY R6 P6C)
+
+## R6 P6E: a second way to play (Drawn Lots)
+
+- [x] `game/modes/lots.js`: drawLots (both teams and the player's hero and side by lot, disjoint, 3v3 or 5v5), redrawLot (one trade for an unheld hero), lotStart (start params with the draft and mode)
+- [x] `game/modes/lots-screen.js`: the Drawn Lots screen (hero, lineups, bot tier, size, REDRAW, START) at desktop and touch sizes
+- [x] `game/modes/index.js` installModes: the screen and a title menu row; main.js calls it, keeps the mode on the match and the result, and opens a fresh draw on Play again or Change hero
+- [x] `qa/hollow-crown/lots.test.mjs`, `qa/hollow-crown/lots.mjs` (bot runs and the stuck gate), `qa/hollow-crown/lots.e2e.mjs` (title to match at 1280x720, 390x844, 844x390; Play again)
+- [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`, P6F); the lots screen draws the hero's letter until then

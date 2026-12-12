@@ -1,0 +1,30 @@
+ok   1280x720 gives 427x240 plus a 1-texel margin, scale 3
+ok   390x844 at DPR 2 gives 262x565 (with margin), scale 3
+ok   844x390 at DPR 2 gives 565x262 (with margin), scale 3
+ok   scale is always a whole number and the short side stays near the range
+ok   pixelSize small/medium/large aims at 300/240/180 rows
+ok   camera snap: remainder in [-0.5, 0.5] texels and snapped is whole texels
+ok   camera: a static world point moves by whole texels only between snapped frames
+ok   camera: 14 px per tile on the ground, a vertical metre is 14*cos(50) px, zoom steps 18/14/11
+ok   camera: worldToScreen and screenToWorld round-trip on a height field
+ok   default palette has at most 48 colors
+ok   palette LUT maps each palette color to itself
+     exact 20000/20000, worst extra OKLab distance 0.0000
+ok   palette LUT maps any color to its OKLab-nearest palette color (20000 random colors)
+ok   palette LUT also exact for a second palette (random 48 colors)
+ok   atlas tile packs 32 slices of 32x32 into 256x128
+     green 7, stone 8, ink 7, river 8, brick 9, bark 6, lava 7, violet 6, teal 6, crown 4
+ok   every palette color is in a ramp; ramps end in ink (green does not) and hold their home colors
+     exact 19983/20000, worst extra OKLab distance 0.0073
+ok   ramp lookup: a palette color maps to itself in its home ramp; random colors to the ramp nearest
+     #20342a #2d5837 #406d48 #4f8a48 #86b641 #9cca43 #d4e17d
+ok   a green plane under amber light keeps to green and amber colors (no brown, grey or violet)
+ok   auto ramps group a place palette by hue, greys apart
+     110 rects; 2000 frames of 400 bars: heap +5.1 KB (3 B a frame)
+ok   world UI: bars and numbers as rects, digits without strings, no allocation per frame
+     1749 rects a frame (1749 start inside the 429x242 target); 20000 frames: 0 garbage collections, heap +3.1 KB
+ok   world UI: real projection, 200 bars and 20 numbers, no garbage collection in 20000 frames
+     13 places, ms each: 20 17 17 17 17 18 17 17 17 17 17 17 17; total 224 ms
+ok   palette LUT build for every place takes under 300 ms in total
+
+21 passed, 0 failed

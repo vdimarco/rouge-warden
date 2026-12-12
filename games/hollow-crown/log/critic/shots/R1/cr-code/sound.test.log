@@ -1,0 +1,15 @@
+ok   every patch is valid and has max and bus
+ok   every sfx id in the pose tables has a patch
+ok   named sound cues in the pose tables map to patches
+ok   every ability with a cast or a hook event has a patch
+ok   hits, tower shots, building fall, UI click and coin have patches
+ok   songs: the planned states, fight layers off at start, valid instruments
+ok   beds: one per place plus night, all valid
+ok   songFor follows screen, mood, place and side
+ok   createGameAudio drives music state and beds
+ok   fight layer turns on in a hero fight and off after a quiet spell
+ok   the player's own sounds are loudest; last hit gives a coin
+ok   anim events: sfx data, named cues, hero footsteps only
+ok   createGameAudio answers on an empty audio object (contract)
+
+13 passed, 0 failed

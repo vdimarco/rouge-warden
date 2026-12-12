@@ -1,0 +1,87 @@
+// Unit inspection for the HUD (R4 P4E, M-INFO): the unit card shown on hover or pin, and the status
+// strip (stun, slow, buffs with their timers).
+//   createInspector(ctx, rules?) -> { card(simId, relation) -> card | null, statuses(simId, out) -> out }
+// The card is one reused object (no garbage per frame once the item and status arrays have grown):
+//   { id, name, kind ('hero'|'creep'|'monster'|'boss'|'structure'|'unit'), team, rel, level, hp, hpMax,
+//     mana, manaMax, damage, armor, range, speed, items: [itemId], statuses: [{ id, label, left, debuff }],
+//     gold, netWorth }
+// statuses lists timed statuses and the passive marks that change play (stun, root, slow, silence,
+// blind, burns, bleed, shields, buffs); item stat marks and hidden helper marks are left out. left is
+// the seconds still to run (Infinity for a mark with no end).
+import { MASK } from '../../engine/sim/index.js';
+import { HEROES } from '../content/heroes.js';
+import { STATUS_TEXT } from '../ui/text.js';
+
+const TPS = 30, SLOTS = 16;
+
+// Display name of a sim kind name: hero name, else 'bellows-ram' -> 'Bellows ram'.
+const names = new Map();
+export function unitName(kind) {
+  let n = names.get(kind);
+  if (n) return n;
+  if (HEROES[kind]) n = HEROES[kind].name;
+  else { const s = String(kind || '').replace(/[-_.]/g, ' ').trim(); n = s ? s[0].toUpperCase() + s.slice(1) : '?'; }
+  names.set(kind, n);
+  return n;
+}
+
+// Status label for the strip, or null when the status is not shown. id: status def id.
+export function statusLabel(def) {
+  if (!def || !def.id) return null;
+  const t = STATUS_TEXT[def.id];
+  if (t === null) return null;
+  if (t) return t;
+  if (def.id.startsWith('item.')) return null;
+  // unlisted: shown when it is timed (a buff or debuff of an ability), with a short name
+  return def.ticks > 0 ? def.id.split('.').pop().slice(0, 6).toUpperCase() : null;
+}
+
+export function createInspector(ctx, rules = null) {
+  const w = ctx.world, f = w.f;
+  const info = { items: [] };
+  const card = { id: -1, name: '', kind: 'unit', team: 0, rel: 'enemy', level: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 0, damage: 0, armor: 0, range: 0, speed: 0, items: [], statuses: [], gold: 0, netWorth: 0 };
+  const pool = [];
+
+  function statuses(id, out) {
+    out.length = 0;
+    if (!w.alive(id)) return out;
+    const st = ctx.status, list = ctx.statusDefs.list, base = w.idx(id) * SLOTS;
+    for (let k = 0; k < SLOTS; k++) {
+      const s = base + k, d = st.def[s];
+      if (d < 0) continue;
+      const def = list[d], label = statusLabel(def);
+      if (!label) continue;
+      const e = pool[out.length] || (pool[out.length] = { id: '', label: '', left: 0, debuff: false });
+      e.id = def.id; e.label = label; e.debuff = !!def.debuff;
+      e.left = st.ticks[s] > 0 ? st.ticks[s] / TPS : Infinity;
+      out.push(e);
+    }
+    // debuffs first (they ask for an answer), then by time left
+    out.sort((a, b) => (b.debuff - a.debuff) || (a.left - b.left));
+    return out;
+  }
+
+  // simId -> the card, or null for a dead or unknown unit. rel: the caller's relation word.
+  function fill(id, rel = 'enemy') {
+    if (id == null || id < 0 || !w.alive(id)) return null;
+    const i = w.idx(id), k = ctx.kindList[f.kind[i]], kind = k ? k.name : '';
+    const m = f.mask[i];
+    card.id = id; card.rel = rel; card.team = f.team[i];
+    card.name = unitName(kind);
+    card.kind = m & MASK.HERO ? 'hero' : m & MASK.STRUCTURE ? 'structure' : (kind === 'cindermaw' ? 'boss' : f.team[i] > 1 ? 'monster' : 'creep');
+    card.hp = f.hp[i]; card.hpMax = f.hpMax[i] || 1; card.mana = f.mana[i]; card.manaMax = f.manaMax[i];
+    card.damage = f.damage[i]; card.armor = f.armor[i]; card.range = f.range[i]; card.speed = f.speed[i];
+    card.level = 0; card.items.length = 0; card.gold = 0; card.netWorth = 0;
+    if (card.kind === 'hero' && rules && rules.heroInfoInto) {
+      const h = rules.heroInfoInto(id, info);
+      if (h) {
+        card.level = h.level | 0; card.netWorth = Math.round(h.netWorth || 0);
+        card.gold = rel === 'self' || rel === 'allyHero' ? Math.floor(h.gold || 0) : 0;
+        if (h.items) for (const it of h.items) if (it && it.id) card.items.push(it.id);
+      }
+    }
+    statuses(id, card.statuses);
+    return card;
+  }
+  return { card: fill, statuses };
+}

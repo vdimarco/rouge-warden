@@ -1,0 +1,3 @@
+{"diff":"easy","seed":1,"at":"15.0","lhPerHero":"22.8","lhPerMin":"1.52","deaths":28,"lowSeconds":551,"retreatPct":"90","meanLvl":"7.7","denies":102}
+{"diff":"easy","seed":2,"at":"15.0","lhPerHero":"21.9","lhPerMin":"1.46","deaths":22,"lowSeconds":787,"retreatPct":"97","meanLvl":"7.1","denies":83}
+{"diff":"easy","seed":3,"at":"15.0","lhPerHero":"22.6","lhPerMin":"1.51","deaths":29,"lowSeconds":764,"retreatPct":"96","meanLvl":"7.6","denies":73}

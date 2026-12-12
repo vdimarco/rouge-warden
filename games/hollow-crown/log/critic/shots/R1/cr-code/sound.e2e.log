@@ -1,0 +1,46 @@
+ok   no sound before a gesture
+ok   music state follows screen, mood and place
+     music rms with fight 0.124, after 0.096
+ok   fight layer turns on in a scripted hero fight and off after it
+     peak voices 28
+ok   at most 32 voices in a 200-hit burst
+ok   hidden page is silent, shown page resumes
+     song  menu                    -22.3 LUFS  peak  -8.1 dBFS
+     song  day-ember               -21.4 LUFS  peak  -5.2 dBFS
+     song  day-ember+fight         -18.0 LUFS  peak  -1.9 dBFS
+     song  day-veil                -20.9 LUFS  peak  -7.8 dBFS
+     song  day-veil+fight          -18.2 LUFS  peak  -3.3 dBFS
+     song  night                   -22.0 LUFS  peak  -8.7 dBFS
+     song  night+fight             -19.5 LUFS  peak  -4.4 dBFS
+     song  boss                    -20.5 LUFS  peak  -6.0 dBFS
+     song  boss+fight              -19.3 LUFS  peak  -4.8 dBFS
+     song  victory-ember           -21.7 LUFS  peak  -5.1 dBFS
+     song  victory-veil            -21.2 LUFS  peak  -4.1 dBFS
+     song  defeat                  -25.3 LUFS  peak  -6.9 dBFS
+     song  sting:kill              -23.3 LUFS  peak -11.9 dBFS
+     song  sting:fallen            -26.0 LUFS  peak -12.6 dBFS
+     song  sting:nightfall         -25.0 LUFS  peak -17.2 dBFS
+     song  sting:daybreak          -22.8 LUFS  peak -11.1 dBFS
+     song  sting:tower             -20.8 LUFS  peak  -5.1 dBFS
+     song  sting:boss-down         -22.5 LUFS  peak  -4.5 dBFS
+     bed   kilnreach               -33.4 LUFS  peak -17.0 dBFS  12.0 LU under day-ember
+     bed   mossvault               -32.9 LUFS  peak -19.5 dBFS  12.0 LU under day-veil
+     bed   old-causeway            -33.1 LUFS  peak -19.7 dBFS  12.0 LU under day
+     bed   crownscar               -33.1 LUFS  peak -18.6 dBFS  12.0 LU under day
+     bed   reedmarch               -33.2 LUFS  peak -18.1 dBFS  12.0 LU under day
+     bed   silverrun               -33.1 LUFS  peak -17.9 dBFS  12.0 LU under day
+     bed   crownfall               -33.1 LUFS  peak -18.9 dBFS  12.0 LU under day
+     bed   ashfern-wood            -33.3 LUFS  peak -20.4 dBFS  12.0 LU under day-ember
+     bed   kilnmoor-ruins          -33.4 LUFS  peak -19.1 dBFS  12.0 LU under day-ember
+     bed   glowcap-hollow          -32.9 LUFS  peak -18.6 dBFS  12.0 LU under day-veil
+     bed   shardfen                -32.9 LUFS  peak -18.7 dBFS  12.0 LU under day-veil
+     bed   cinder-hollow           -32.0 LUFS  peak -19.1 dBFS  11.5 LU under boss
+     bed   wellstone-ford          -33.1 LUFS  peak -19.2 dBFS  12.0 LU under day
+     bed   night                   -33.9 LUFS  peak -16.9 dBFS  12.0 LU under night
+     rendered 18 songs and stings and 14 beds in 5647 ms
+ok   loudness: peaks under -1 dBFS, beds 10 to 14 LU under their song
+     152 patches; bake all 714 ms; first load() 908 ms
+ok   baking every patch, instrument and grain takes under 1.5 s
+ok   no console errors
+
+8/8 passed

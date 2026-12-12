@@ -1,0 +1,25 @@
+ok   generational ids reject stale ids
+ok   spawn and despawn take effect at tick end
+ok   hash queries equal brute force on 1000 random units
+     crossing at 300 ticks: worst overlap 0.13% of radius, stuck 0
+     at 600 ticks: 0 still moving, 22 more than 1.5 tiles from goal, worst 3.50 tiles, overlap 0.00%
+ok   120 units crossing: no overlap above 5% of radius, none stuck
+     converge: worst overlap 0.00% of radius, stuck 0, still ordered 0
+ok   120 units sent to one point: no overlap above 5%, none stuck
+ok   walls stop movers and they slide along them
+ok   tracking projectiles hit a moving target
+ok   tracking projectiles miss a target that turns untargetable
+ok   free projectiles do not tunnel at 40 tiles/s
+ok   damage queue resolves in a fixed order (insertion order)
+ok   armor uses 15 / (15 + armor); arcane uses resist; true ignores both
+ok   an attack lands at 35% of the interval and repeats at the interval
+ok   status stacking follows each rule
+ok   status flags, periodic ticks, expiry, dispel and resistance
+     after 9000 ticks: hash 8cbeb4d0, 59 units, 271 kills, 167 casts, 450 commands
+ok   same seed and commands give the same stateHash after 9000 ticks
+     heap growth after warm-up: 27 KB
+ok   no heap growth over 1 MB after warm-up in a 9000-tick run
+     mean tick 0.798 ms, max 3.54 ms, projectiles at least 200
+ok   mean tick under 3 ms with 120 units, 10 heroes and 200 projectiles
+ok   index re-exports the contract names
+18/18 sim checks passed

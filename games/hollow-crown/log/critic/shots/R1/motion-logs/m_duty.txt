@@ -1,0 +1,16 @@
+brannoc.run          legs 2 speed 5.20 t/s | foot down 20% 20% | no foot down 60% of frames
+sela.run             legs 2 speed 5.59 t/s | foot down 19% 19% | no foot down 62% of frames
+oriel.run            legs 2 speed 5.29 t/s | foot down 18% 18% | no foot down 65% of frames
+mirrow.run           legs 2 speed 5.80 t/s | foot down 20% 20% | no foot down 60% of frames
+gorrum.run           legs 4 speed 5.40 t/s | foot down 22% 20% 14% 20% | no foot down 43% of frames
+kilnguard.walk       legs 2 speed 4.50 t/s | foot down 20% 20% | no foot down 60% of frames
+sporecaster.walk     legs 2 speed 4.50 t/s | foot down 17% 17% | no foot down 67% of frames
+geode-beetle.walk    legs 4 speed 4.00 t/s | foot down 17% 17% 19% 19% | no foot down 61% of frames
+cairnback.walk       legs 2 speed 4.00 t/s | foot down 17% 18% | no foot down 65% of frames
+pebbling.walk        legs 2 speed 4.50 t/s | foot down 12% 13% | no foot down 75% of frames
+barkling.walk        legs 2 speed 4.50 t/s | foot down 17% 20% | no foot down 64% of frames
+sparkslinger.walk    legs 2 speed 4.50 t/s | foot down 17% 17% | no foot down 67% of frames
+bellows-ram.walk     legs 4 speed 4.00 t/s | foot down 17% 18% 18% 18% | no foot down 48% of frames
+thornback.walk       legs 4 speed 4.22 t/s | foot down 23% 20% 20% 24% | no foot down 56% of frames
+thornback.charge     legs 4 speed 7.77 t/s | foot down 22% 20% 8% 12% | no foot down 62% of frames
+cindermaw.run        legs 4 speed 3.50 t/s | foot down 19% 13% 19% 13% | no foot down 65% of frames

@@ -1,0 +1,21 @@
+ok   viewer lists every unit and clip of every synced table
+  108 clips, 4253 frames drawn
+ok   every clip of every unit plays with stick figures and the box stand-in, no errors
+ok   event marks and live events show while playing
+  brannoc.run 0.00 px pass (stance 0.27, 2.00 cycles/s)
+  sela.run 0.00 px pass (stance 0.23, 1.50 cycles/s)
+  oriel.run 0.00 px pass (stance 0.21, 1.50 cycles/s)
+  mirrow.run 0.00 px pass (stance 0.20, 2.00 cycles/s)
+  gorrum.run 0.00 px pass (stance 0.18, 1.50 cycles/s)
+  wren.run 0.00 px n/a (glides) (stance 0.00, 0.00 cycles/s)
+  barkling.walk 0.04 px pass (stance 0.18, 2.00 cycles/s)
+  sparkslinger.walk 0.00 px pass (stance 0.19, 1.67 cycles/s)
+  bellows-ram.walk 0.03 px pass (stance 0.16, 1.25 cycles/s)
+  thornback.walk 0.02 px pass (stance 0.35, 2.22 cycles/s)
+  thornback.charge 0.35 px pass (stance 0.23, 2.78 cycles/s)
+  cindermaw.run 0.02 px pass (stance 0.18, 0.83 cycles/s)
+ok   foot slide table in the viewer matches the node measure
+ok   screenshots of the viewer saved for the critic
+ok   no console errors
+
+anim-tool: 6/6 passed

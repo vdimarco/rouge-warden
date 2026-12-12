@@ -1,0 +1,58 @@
+{"ms":16616.5,"t":435}
+per frame ms by file:
+106.840 native readPixels
+0.726 native (program)
+0.404 engine/render/index
+0.344 game/view/scene
+0.264 engine/anim/rig
+0.170 engine/anim/animator
+0.169 engine/sim/move
+0.154 game/main
+0.135 engine/render/draw
+0.123 game/test
+0.122 native bufferSubData
+0.107 native (garbage collector)
+0.099 engine/anim/sample
+0.086 engine/sim/context
+0.085 game/fx/player
+0.078 engine/anim/procedural
+0.064 engine/sim/vision
+0.059 engine/light/index
+0.057 engine/ui/imgui
+0.057 engine/render/gbuffer
+0.056 engine/sim/hash
+0.053 engine/ui/batch
+0.053 engine/anim/ik
+0.051 native bindVertexArray
+0.049 native vertexAttribPointer
+0.045 game/fx/pen
+0.045 engine/render/particles
+0.043 game/ui/hud
+0.042 engine/sim/orders
+0.041 game/rules/index
+top functions:
+106.840 readPixels native readPixels:0
+0.726 (program) native (program):0
+0.215 viewCull engine/render/index.js:176
+0.186 draw game/view/scene.js:809
+0.161 mul34 engine/anim/rig.js:215
+0.122 bufferSubData native bufferSubData:0
+0.120 step game/test.js:41
+0.113 resolveUnit engine/sim/move.js:337
+0.107 (garbage collector) native (garbage collector):0
+0.077 anglesToQuats engine/anim/sample.js:65
+0.069 writeInstance engine/render/draw.js:16
+0.063 stepVision engine/sim/vision.js:22
+0.063 driveUnit game/view/scene.js:434
+0.062 render game/main.js:728
+0.060 drawUnit game/view/scene.js:637
+0.055 ctx.ensureHash engine/sim/context.js:71
+0.051 bindVertexArray native bindVertexArray:0
+0.050 fkOne engine/anim/rig.js:192
+0.049 update engine/anim/animator.js:141
+0.049 casterKey engine/render/index.js:145
+0.049 vertexAttribPointer native vertexAttribPointer:0
+0.039 drawGroups engine/render/gbuffer.js:48
+0.038 texSubImage2D native texSubImage2D:0
+0.037 update engine/anim/procedural.js:82
+0.036 quad engine/ui/batch.js:130
