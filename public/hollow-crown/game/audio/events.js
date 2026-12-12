@@ -10,6 +10,15 @@
 const DOT = 16;
 const HIT_BY_TYPE = ['hit-steel', 'hit-arcane', 'hit-true'];
 
+// R5 (P5D, events.js owner): the four wave-1 heroes (P5A) have no patches of their own yet, so each spell
+// borrows the patch of a first-six spell of the same shape (a dash, a ground blast, an ally save, a lob).
+// Replace an entry when its own patch lands in sfx.js.
+export const CAST_STANDIN = Object.freeze({
+  'pell.q': 'sela.q', 'pell.w': 'gorrum.w', 'pell.e': 'mirrow.e', 'pell.r': 'mirrow.r',
+  'hesper.q': 'brannoc.q', 'hesper.w': 'wren.e', 'hesper.e': 'gorrum.e', 'hesper.r': 'brannoc.r',
+  'fenna.q': 'oriel.q', 'fenna.w': 'wren.w', 'fenna.e': 'oriel.e', 'fenna.r': 'oriel.r',
+  'ossery.q': 'sela.w', 'ossery.w': 'wren.q', 'ossery.e': 'gorrum.q', 'ossery.r': 'sela.r',
+});
 export const SIM_SOUNDS = {
   damaged: (e, look) => {
     if (e.type === 3 || (e.flags & DOT)) return null; // heals and ticks stay quiet
@@ -18,7 +27,7 @@ export const SIM_SOUNDS = {
   },
   // Only tower shots: hero and creep shots are heard through their anim cues (twang, sling-snap).
   projectile: (e, look) => (look && look.isStructure(e.owner) ? (look.team(e.owner) === 1 ? 'tower-veil' : 'tower-ember') : null),
-  cast: (e) => e.ability || null,
+  cast: (e) => (e.ability ? CAST_STANDIN[e.ability] || e.ability : null),
   blink: 'blink',
   dash: 'dash',
   leap: 'leap',

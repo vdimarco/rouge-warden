@@ -639,6 +639,46 @@ The roster SHALL have ten heroes, five a faction, with a support saver, a mobile
 - WHEN the windup starts
 - THEN a ring, fan or arrow in the side colour (teal for the player's team, red-orange for the other) shows above the caster's head along with the ground mark, an enemy's faction ground art under it is dimmed, and nothing shows over a caster hidden in fog
 
+### Requirement: Lantern flares call the team, and bots answer (R5 P5D)
+
+The player SHALL be able to drop a lantern flare of three types (gather, danger, on my way) on the ground or on the minimap, on desktop and on touch. Allied bots SHALL walk to a gather flare, back off from a danger flare, and send danger flares of their own. A flare SHALL not move the hero or pin a unit.
+
+#### Scenario: Alt + click drops a flare on desktop
+
+- GIVEN a match at 1280x720
+- WHEN the player holds Alt and left-clicks the ground (gather; on an enemy unit it is danger), right-clicks (danger), or Shift + left-clicks (on my way), or Alt + clicks the minimap
+- THEN a flare in the type's colour (gold, red, green) draws on the ground with a light and its glyph, blinks on the minimap, plays its sound, and the hero gets no move order; a second flare within 1 s is refused with "too fast"
+
+#### Scenario: A held finger opens the flare wheel on a phone
+
+- GIVEN a match at 390x844 on touch
+- WHEN the player holds a finger still on the world or the minimap for 0.45 s
+- THEN a wheel of three 48 px buttons (danger, gather, on my way) opens; lifting in place drops gather, sliding left drops danger, sliding right drops on my way, sliding down cancels; a short tap still moves the hero
+
+#### Scenario: Allied bots answer a gather flare
+
+- GIVEN `node qa/hollow-crown/signals.test.mjs` (3 Normal matches, a gather flare every 20 s, 15 to 35 tiles from an allied bot in a straight walk)
+- WHEN 3 s pass
+- THEN at least 70% of those bots are 4 or more tiles nearer; a bot fighting for the boss or healing badly hurt may stay; the nearest bot answers a player's gather with an on-my-way flare
+
+#### Scenario: Bots back off from danger and warn
+
+- GIVEN the same matches with a danger flare 4 to 7 tiles from an allied bot
+- WHEN 3 s pass
+- THEN at least 70% of those bots are 3 or more tiles farther, and the bots send their own danger flares when two or more enemy heroes close on an ally who stands alone
+
+#### Scenario: The refused line says how to fix it
+
+- GIVEN a scripted 10-minute player at 1280x720 and at 390x844 (`ONLY=toast node qa/hollow-crown/pings.e2e.mjs`)
+- WHEN it casts unlearned or cooling spells
+- THEN "Learn it first" says "press U" on desktop and "tap the +" on touch, castFailed is at most 1.5 times castStart, and each line shows at most 1.5 s
+
+#### Scenario: Bot matches have kills, and the sides are even
+
+- GIVEN `node qa/hollow-crown/bot.mjs 20 normal 1` and `bot.mjs 20 swap 1` with and without `--tier hard`
+- WHEN the matches end
+- THEN a Normal match has at least 12 kills on average and none has fewer than 4, every match ends between 7:00 and 10:00, and each side wins 40 to 60% on Normal and on Hard
+
 ### Requirement: Recall home
 
 A hero SHALL be able to recall: a 4 s channel on the spot that lands at the team's fountain. Enemy damage, a step, a cast or death SHALL break it. The rules SHALL emit `recallStart`, `recallCancel` and `recalled`.

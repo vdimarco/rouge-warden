@@ -123,7 +123,7 @@ export function drawMinimap(ui, rect, m, io = NONE) {
   const pings = mmData.pings || NONE;
   for (let i = 0; i < pings.length; i++) {
     const p = pings[i], t = p.t || 0, px = sx(p.x), pz = sz(p.z);
-    const c = p.type === 'danger' ? 0xff4a3aff : p.type === 'omw' ? 0x9af07aff : 0xffd25aff;
+    const c = p.type === 'danger' ? 0xff4b4bff : p.type === 'omw' ? 0x5fd85fff : 0xffd27aff; // UI_COLORS enemy, ally, gold (the HUD palette)
     if (t < 0.5) { const R = 3 + (((1 - t * 2) * 5) | 0); box(ui, px - R, pz - R, 2 * R + 1, 2 * R + 1, c); }
     if ((t * 4) % 2 < 1.4) { box(ui, px - 3, pz - 3, 7, 7, N.ink); box(ui, px - 2, pz - 2, 5, 5, c); ui.rect(px, pz, 1, 1, c); }
   }

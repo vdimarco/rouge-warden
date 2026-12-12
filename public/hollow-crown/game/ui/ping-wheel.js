@@ -13,7 +13,7 @@ const PICK = 22; // css px from the hold point before a slide picks a side
 const BTN = 48; // css px button size
 export const WHEEL_KINDS = Object.freeze(['danger', 'gather', 'omw']);
 const LABEL = { danger: 'DANGER', gather: 'GATHER', omw: 'ON MY WAY' };
-const COLOR = { danger: 0xff4a3aff, gather: 0xffd25aff, omw: 0x9af07aff };
+const COLOR = { danger: 0xff4b4bff, gather: 0xffd27aff, omw: 0x5fd85fff }; // UI_COLORS enemy, gold, ally (the HUD palette)
 
 export function createPingWheel(opts = {}) {
   const allowed = opts.allowed || (() => true);

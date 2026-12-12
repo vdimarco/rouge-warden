@@ -312,3 +312,20 @@ How it is built:
 - `engine/light/lightpass.js`: `FOG_FLOOR_NIGHT = 0.1`, weighted by night. `composite.glsl.js`: night shoulder 0.4, soft pool inner and edge picks.
 
 Check: `node qa/hollow-crown/draft.test.mjs`; with the server, `objectives-world.e2e.mjs`, `night-read.e2e.mjs`, `dusk.e2e.mjs`, `match.e2e.mjs`.
+
+## Lantern flares and bot signals (R5 P5D, finding M-PINGS, the R4 carry-over bot fights)
+
+Sources:
+- The touch flare wheel is a marking menu: hold, then slide toward a choice, and lift (Kurtenbach and Buxton, "The limits of expert performance using hierarchic marking menus", CHI 1993). We use one level with three choices and a dead zone, so a still lift picks the middle one.
+- The flare on the ground is drawn with the game's own decal rings, lines and a pooled light (engine decals and `sink.lights`); no outside rendering technique fit better. The shapes (falling ring, three spokes for gather, an X for danger, a chevron for on my way) and the colours are our own.
+- Bot answers use the utility brain that is already there (Dave Mark, "Behavioral Mathematics for Game AI", 2009): a live flare adds a fixed score to the objective (gather 0.8) or to danger (0.8).
+
+How it is built:
+- `game/bots/signals.js`: the team signal bus on `ctx.signals` (one per match, shared by the player and both bot teams). `ping(team, type, x, z, from)` keeps a flare 6 s, refuses a second one from the same sender within 1 s or a fourth within 6 s, and emits `ping`.
+- `engine/input/actions.js`: Alt + left click is gather (danger on an enemy unit), Alt + right click danger, Alt + Shift + left click on my way. Alt is read from the frame's own key events, so a quick Alt tap in one frame still counts.
+- `game/ui/ping-wheel.js`: the hold wheel; `filter` removes the wheel's finger from the touch controls.
+- `game/main.js`: the `ping` command, the flare draw and light, sounds (`PING_SOUNDS`), the minimap ping, the shop glow, the waystone button, the shop at the start of a match from the screens, and the practice hook for P5F (a guarded dynamic import of `ui/screens/practice.js`).
+- `game/bots/index.js` `applySignals`: each bot takes the nearest danger flare within 14 tiles, else the newest gather flare within 40; `botDanger` sends a danger flare once per 12 s per team. `brain.js` walks to a gather flare and steps away from a danger flare until 16 tiles off.
+- Fights (R4 carry-over, about 5 kills a Normal match): knobs `commit`, `edge`, `chase`, `homeHp`, `fleeRatio`, `gankHp`, `gankDepth`, `gankReach`, `fightLH` (`bots/knobs.js`). A gather flare turns off `commit` and `edge`, so the team's call comes first.
+
+Check: `node qa/hollow-crown/signals.test.mjs`; with the site served, `ONLY=desk,touch,toast node qa/hollow-crown/pings.e2e.mjs`; `node qa/hollow-crown/bot.mjs 20 normal 1`, `bot.mjs 20 swap 1 [--tier hard]`, `bot.mjs 6 tiers 1`, `bot.mjs 8 order 1`, `bot.mjs 30 series 1`, `bot.mjs 30 idle 1`; `node qa/hollow-crown/objectives.mjs 40 normal 1 --size 3` and `--size 5`.

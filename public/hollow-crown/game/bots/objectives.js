@@ -122,6 +122,7 @@ export function createObjectiveBots(ctx, C, opts = {}) {
       const i = w.idx(id);
       if (f.dead[i] || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal) { release(id); continue; }
       if (b.action === 'fight') continue; // the brain fights for the spot
+      if (f.castPhase[i] === 1 || f.castPhase[i] === 3) continue; // R5 P5D: a move would cancel the cast or channel
       taken.add(id);
       const dx = f.x[i] - s.x, dz = f.z[i] - s.z, d2 = dx * dx + dz * dz, r = s.r * 0.5;
       if (!s.inside && d2 <= s.r * s.r) { s.inside = true; stats.arrived++; }

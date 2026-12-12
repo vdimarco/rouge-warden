@@ -427,6 +427,8 @@ export function createHeroBot(env, rec, slotIndex) {
     bot.action = opt.name;
 
     // ---- act
+    // R5 P5D: a spell in its cast point is let go off unless the bot must run now (a new order would cancel it)
+    if (f.castPhase[i] === 1 && bb.danger < 0.9) return;
     let cmd = null;
     v.night = env.night();
     switch (bot.action) {
