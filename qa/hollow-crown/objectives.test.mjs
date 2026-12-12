@@ -171,18 +171,22 @@ test('Lantern wells: lit at well.first, taken by a team that holds one alone for
   assert.equal(m.rules.objectiveInfo(0).lit, true, 'lit again');
 });
 
-test('Beacon stones: open from beacon.first; taken after channel s: a vision light for the team and gold; lock; taken back after', () => {
+test('Beacon stones: open from beacon.first; taken after channel s: a vision light for the team, gold and XP; lock; taken back after', () => {
   const B = OBJECTIVES.beacon, o = OBJECTIVES.beacons[1], k = OBJECTIVES.wells.length + 1;
   const m = match(5, { gold: { ...E.gold, perSecond: 0 } });
   const a = m.rules.spawnHero('sela', 0), foe = m.rules.spawnHero('mirrow', 1);
   tank(m, a); tank(m, foe);
   tp(m, a, o.at[0], o.at[1]); tp(m, foe, ...far(2));
   m.rules.setTime(B.first - 3); run(m, T(2));
+  const xp0 = m.rules.heroInfo(a).xp;
   assert.equal(m.rules.objectiveInfo(k).owner, -1);
   assert.equal(m.rules.objectiveInfo(k).fill[0], 0, 'closed before first');
   run(m, T(1 + B.channel + 0.3));
   assert.equal(m.rules.objectiveInfo(k).owner, 0, 'team 0 holds it');
   assert.ok(near(m.rules.heroInfo(a).goldBy.objectives, B.gold, 1e-6), 'gold to the taker');
+  // P4D fix: each hero inside gets the stone's XP in full (passive XP for the hold on top)
+  const xpGot = m.rules.heroInfo(a).xp - xp0, passive = E.xp.perSecond * (1 + B.channel + 0.3);
+  assert.ok(xpGot >= (B.xp || 0) && xpGot <= (B.xp || 0) + passive + 1, 'XP to the taker: ' + xpGot);
   const lights = () => units(m, () => false).length + (() => { let n = 0; m.ctx.world.each(MASK.VISION, (i) => { if (m.ctx.kindList[m.f.kind[i]].name === B.kind) n++; }); return n; })();
   assert.equal(lights(), 1, 'one beacon light');
   let lightTeam = -1; m.ctx.world.each(MASK.VISION, (i) => { if (m.ctx.kindList[m.f.kind[i]].name === B.kind) lightTeam = m.f.team[i]; });

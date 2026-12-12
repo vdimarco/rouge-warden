@@ -1020,10 +1020,11 @@ export function createRules(ctx, content, opts = {}) {
       o.light = spawnUnit(ctx, D.kind, team, o.x, o.z);
       banner(`${o.name} taken`, team, 'beacon');
     }
-    // the heroes inside share the objective's gold
+    // the heroes inside share the objective's gold and each gets its XP
     const there = near2; there.length = 0;
     for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, o.x, o.z) <= D.radius * D.radius) there.push(r);
     if (D.gold) for (const r of there) giveGold(r, D.gold / there.length, 'objectives');
+    if (D.xp) for (const r of there) addXp(r, D.xp); // P4D fix: each hero inside gets the XP in full
     emit('objectiveTaken', { kind: o.kind, id: o.id, index: o.index, team, x: o.x, z: o.z });
   }
   const objectiveInfo = (k) => {

@@ -7,6 +7,8 @@
 // Beacon stones: two stones on the river near the side-lane corners, open from `first`. A team that holds
 // a stone alone for `channel` seconds takes it: it sees `vision` tiles round the stone until the other
 // team takes it back (not within `lock` seconds), and the heroes who took it share `gold`.
+// `xp` (P4D fix): each hero inside when a well or stone is taken gets this XP, so a trip to it does not
+// cost the levels a lane would give.
 // Holding: heroes of one team inside `radius`, no enemy hero inside. Both teams inside: the count stops.
 // Nobody inside: the count drains at `drain` times the fill rate. `contest`: the radius the checks and
 // the bots use for "both teams came for it" (qa/hollow-crown/objectives.mjs).
@@ -22,8 +24,8 @@ export const OBJECTIVES = Object.freeze({
     Object.freeze({ id: 'beacon-hollow', name: 'Hollow Beacon', at: Object.freeze([26, 26]) }),
     Object.freeze({ id: 'beacon-ford', name: 'Ford Beacon', at: Object.freeze([102, 102]) }),
   ]),
-  well: Object.freeze({ first: 120, every: 120, radius: 2.5, channel: 5, drain: 2, contest: 8, share: 10, buff: 'wellglow', gold: 100 }),
-  beacon: Object.freeze({ first: 60, radius: 3, channel: 6, drain: 2, contest: 8, vision: 10, kind: 'beacon-light', gold: 100, lock: 20 }),
+  well: Object.freeze({ first: 120, every: 120, radius: 2.5, channel: 8, drain: 2, contest: 8, share: 10, buff: 'wellglow', gold: 100, xp: 100 }),
+  beacon: Object.freeze({ first: 60, radius: 3, channel: 8, drain: 2, contest: 8, vision: 10, kind: 'beacon-light', gold: 100, xp: 60, lock: 20 }),
 });
 
 // Every objective as one flat list: { kind: 'well' | 'beacon', index, id, name, x, z }.

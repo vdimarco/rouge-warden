@@ -27,6 +27,10 @@ export const ECONOMY = Object.freeze({
   // P3F: 60 + 24 (L - 1), 1980 XP to level 12, so level 12 comes by about 8:00 in a 10-minute match.
   // P4D: 60 + 26 (L - 1), 2090 XP to level 12 (was 60 + 24, 1980). With passive XP cut and XP on last hits
   // and kills (xp above), the ultimate comes near 2:00 to 2:30 and level 12 moves from about 7:00 to 8:30-9:00.
+  // P4D fix (critic R4): target from D3 (set by the user): level 12 by about 8:00 for the median hero. 60 + 26
+  // gives that (objectives.mjs 40, 3v3: median of all heroes 8:01 to 8:20). 28 and 30 left the median 3v3
+  // hero short of level 12 at the end; the R3 carry-over's 9:00 would too. Heroes who do reach it still do
+  // near 7:15 to 7:20 with 26, 28 or 30 (the fast ones), so the curve is not what moves that number.
   xpToNext: Object.freeze({ base: 60, perLevel: 26 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
@@ -72,7 +76,7 @@ export const ECONOMY = Object.freeze({
   // gapFrom pays the killer's team (gap - gapFrom) x perGap gold, at most max, and xpShare x that in XP, shared
   // by the killer and the assists. A banner shows it from bannerFrom gold. A hero of the trailing team
   // respawns up to respawnCut faster, in full at a gap of respawnGap.
-  tithe: Object.freeze({ gapFrom: 200, perGap: 0.25, max: 600, bannerFrom: 100, xpShare: 0.5, respawnCut: 0.4, respawnGap: 3000 }),
+  tithe: Object.freeze({ gapFrom: 200, perGap: 0.15, max: 400, bannerFrom: 100, xpShare: 0.5, respawnCut: 0.15, respawnGap: 3000 }),
   // Crown surge (P4D, sudden death): from 8:30 the team ahead (lane buildings standing, then net worth, then
   // kills; checked at each wave) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
   // the other Crownstone opens (openCrown) and takes crownPct more from the team ahead. A stomp ends on a

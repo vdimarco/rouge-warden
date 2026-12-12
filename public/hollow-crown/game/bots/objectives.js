@@ -1,7 +1,7 @@
 // Bots and the timed prizes (P4D, R4; M-OBJECTIVES): Lantern wells and Beacon stones (content/objectives.js,
 // run by game/rules/index.js). Two parts:
 //   objectiveGoals(rules, team, out) -> out: [{ k, kind, id, x, z, score }] for every objective worth a trip
-//     now, best first. score 0..1: a lit well 1; a beacon the team does not hold 0.8; a held beacon with an
+//     now, best first. score 0..1.1: a lit well the enemy is filling 1.1; a lit well 1; a beacon the team does not hold 0.8; a held beacon with an
 //     enemy hero on it 0.6; a well that lights within `lead` seconds 0.7.
 //   createObjectiveBots(ctx, C, { rules, knobs }) -> { think(tick, bots, out), stats }
 //     The layer the bot team runs after its hero brains (bots/index.js think, the P4C wiring line):
@@ -36,7 +36,8 @@ export function objectiveGoals(rules, team, out = [], lead = 8) {
     const o = rules.objectiveInfo(k);
     if (!o) continue;
     let score = 0;
-    if (o.kind === 'well') score = o.lit ? 1 : o.nextIn <= lead ? 0.7 : 0;
+    // a lit well the enemy is filling: 1.1, so the team answers it first (both teams come: the well is contested)
+    if (o.kind === 'well') score = o.lit ? (o.fill[1 - team] > 0 ? 1.1 : 1) : o.nextIn <= lead ? 0.7 : 0;
     else if (o.open && o.owner !== team) score = 0.8;
     else if (o.owner === team && o.fill[1 - team] > 0) score = 0.6;
     if (score > 0) out.push({ k, kind: o.kind, id: o.id, x: o.x, z: o.z, score });
