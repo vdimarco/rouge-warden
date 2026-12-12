@@ -12,7 +12,7 @@ export const HEAT_RULES = Object.freeze([
   Object.freeze({ id: 'heavy', name: 'HEAVY HANDS', line: 'ENEMIES HIT 25% HARDER' }),
   Object.freeze({ id: 'iron', name: 'IRON SKIN', line: 'ENEMIES HAVE 30% MORE HEALTH' }),
   Object.freeze({ id: 'rushed', name: 'RUSHED BOSSES', line: 'BOSSES WIND UP AND WALK 15% FASTER' }),
-  Object.freeze({ id: 'dry', name: 'NO MEDKITS', line: 'THE RUN HAS NO MEDKIT CHARGES' }),
+  Object.freeze({ id: 'dry', name: 'NO MEDKITS', line: 'THE RUN STARTS WITH NO MEDKITS' }),
   Object.freeze({ id: 'glass', name: 'GLASS CORE', line: '25% LESS MAXIMUM HEALTH' }),
 ]);
 

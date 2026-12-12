@@ -2052,6 +2052,7 @@ function startRun(seed, prm) {
   }
   const pl = sys.player;
   theRun.flaskMax = Math.max(theRun.flaskMax, pl.medkits);
+  if (heatMods(theRun.heat).noMedkits) theRun.flaskMax = 0;     // jam build: heat 4 (NO MEDKITS) and up
   pl.medkits = theRun.flask = theRun.flaskMax;
   sys.enemyView.update(0);
   game.swapped = false;

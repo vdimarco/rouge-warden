@@ -524,6 +524,7 @@ export function createRun(seed, meta, deps) {
       leaveRoom();
       world.setRoom(null);
       run.heat = clampHeat(meta.heat, meta.heatMax); run.heatUnlocked = 0;
+      applyMeta();                                   // a hero bound before the heat was known gets its heat now
       resetCounters();
       if (hooks.onRestart) hooks.onRestart(run);
       return run.enterBiome(startBiome);
@@ -586,6 +587,7 @@ export function createRun(seed, meta, deps) {
         leaveRoom();
         world.setRoom(null);
         run.heat = clampHeat(obj.heat);
+        applyMeta();
         resetCounters();
         run.seed = obj.seed >>> 0;
         run.biomesEntered = Math.max(0, n(obj.biomesEntered) - 1);
