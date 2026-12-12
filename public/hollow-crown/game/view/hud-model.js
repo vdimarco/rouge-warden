@@ -10,11 +10,15 @@
 // R4 P4E: opts.inspector (view/inspect.js) fills m.player.statuses; m.player.recall is the recall channel
 // left (s); m.score is the sum of hero kills (the K column); m.teamKills the rules' team kills; heads carry
 // netWorth and heroDamage (scoreboard); m.minimap.objectives the wells and beacon stones.
+// R5 P5D: m.minimap.pings are the team's lantern flares from the signal bus ({ x, z, team, type, t: s shown,
+// bot }), shown PING_SHOW s. "Learn it first" says how to learn (U on a keyboard, the + badge on a touch
+// screen). m.player.build and buildCore are the rules' buy list (the shop's Core and Next rows, its glow).
 import { rankAt, cooldownLeft, canCast, MASK } from '../../engine/sim/index.js';
 import { HEROES } from '../content/heroes.js';
 import { ITEM_IDS, ITEMS } from '../content/items.js';
 import { ABILITY_BY_ID } from '../content/abilities.js';
 import { maxRank } from '../content/economy.js';
+import { signalsOf, PING_SHOW } from '../bots/signals.js';
 
 const KEYS = ['Q', 'W', 'E', 'R'];
 const READ_EVERY = 6;
@@ -24,10 +28,10 @@ export const REFUSE_GAP = 0.6; // s between two refused lines
 export const REFUSE_SHOW = 1.4; // s a refused line stays
 export const FLASH_SHOW = 0.35; // s a refused slot flashes
 // canCast reasons (engine/sim/ability.js) -> the HUD line. cooldown takes the seconds left.
-export function refuseText(reason, seconds = 0) {
+export function refuseText(reason, seconds = 0, touch = false) {
   switch (reason) {
     case 'cooldown': return 'Recharging ' + Math.max(1, Math.ceil(seconds - 1e-6)) + 's';
-    case 'rank': return 'Learn it first';
+    case 'rank': return touch ? 'Learn it first: tap the +' : 'Learn it first: press U';
     case 'mana': return 'Not enough mana';
     case 'disabled': return 'Stunned or silenced';
     case 'dead': return 'You are down';
@@ -58,7 +62,8 @@ export function createHudModel(match, mirror, opts = {}) {
     refused: null,
   };
   const refused = { text: '', slot: null, reason: '', left: 0, flash: 0, at: -1e9 };
-  let refusals = 0, lastUpdate = -1;
+  let refusals = 0, lastUpdate = -1, touchNow = false;
+  const signals = signalsOf(ctx), pingRecs = [];
   const others = match.heroes.filter((h) => h.id !== pid);
 
   function card(rec, info) {
@@ -106,7 +111,7 @@ export function createHudModel(match, mirror, opts = {}) {
     if (t - refused.at < REFUSE_GAP - 1e-6) return false;
     const s = typeof slot === 'number' ? slot : KEYS.indexOf(slot);
     const sec = s >= 0 && s < 4 && reason === 'cooldown' ? cooldownLeft(ctx, pid, s) / TPS : 0;
-    refused.text = refuseText(reason, sec); refused.slot = s >= 0 ? KEYS[s] : null; refused.reason = reason;
+    refused.text = refuseText(reason, sec, touchNow); refused.slot = s >= 0 ? KEYS[s] : null; refused.reason = reason;
     refused.left = REFUSE_SHOW; refused.flash = FLASH_SHOW; refused.at = t;
     m.refused = refused;
     for (let k = 0; k < 4; k++) abilities[k].flash = k === s;
@@ -127,7 +132,17 @@ export function createHudModel(match, mirror, opts = {}) {
     if (ctx.tick - lastRead >= READ_EVERY || !state) { read(); lastRead = ctx.tick; }
     const t = rules.time();
     m.time = t; m.cycle = o.cycle ?? t % 300; m.mood = o.mood || m.mood;
-    m.nextMoodIn = o.nextMoodIn ?? 0; m.moodLength = o.moodLength ?? 30; m.touch = !!o.touch;
+    m.nextMoodIn = o.nextMoodIn ?? 0; m.moodLength = o.moodLength ?? 30; m.touch = !!o.touch; touchNow = m.touch;
+    // the team's flares on the minimap (records reused)
+    const pl = m.minimap.pings;
+    pl.length = 0;
+    for (let k = 0; k < signals.list.length; k++) {
+      const p = signals.list[k], age = (ctx.tick - p.tick) / TPS;
+      if (p.team !== team || age >= PING_SHOW || age < 0) continue;
+      const r = pingRecs[pl.length] || (pingRecs[pl.length] = { x: 0, z: 0, team: 0, type: '', t: 0, bot: false });
+      r.x = p.x; r.z = p.z; r.team = p.team; r.type = p.type; r.t = age; r.bot = p.bot;
+      pl.push(r);
+    }
     const info = infos.get(pid);
     const i = w.idx(pid);
     player.hp = f.hp[i]; player.hpMax = f.hpMax[i] || 1; player.mana = f.mana[i]; player.manaMax = f.manaMax[i] || 1;
@@ -136,6 +151,7 @@ export function createHudModel(match, mirror, opts = {}) {
       player.alive = info.alive; player.respawnIn = info.respawnIn;
       player.kills = info.kills; player.deaths = info.deaths; player.assists = info.assists; player.lastHits = info.lastHits;
       player.netWorth = Math.round(info.netWorth || 0); player.heroDamage = Math.round(info.dmgHeroes || 0);
+      player.build = info.build || null; player.buildCore = info.buildCore || 0;
       player.items = info.items.map((x) => (x ? { id: x.id, charges: x.charges, cd: x.cd, cdMax: ITEMS[x.id] && ITEMS[x.id].active ? first(ITEMS[x.id].active.cooldown) : 0 } : null));
     }
     const points = info ? info.points : 0;
@@ -156,6 +172,8 @@ export function createHudModel(match, mirror, opts = {}) {
     if (player.recall > 0) player.recallMax = Math.max(player.recallMax, player.recall); else player.recallMax = 0;
     const near = info ? !!info.nearShop || !info.alive : false;
     m.shop.near = near; m.shop.open = !!o.shopOpen;
+    // R5 P5B: the waystone state for the shop's WAYSTONE button ('ready' | 'channel' | 'open' | null)
+    m.shop.waystone = info ? info.waystone || null : null; m.shop.waystoneLeft = info ? info.waystoneLeft || 0 : 0;
     return m;
   }
 

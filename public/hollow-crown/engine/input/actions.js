@@ -7,7 +7,10 @@
 // Meta (Ctrl/Cmd + Q/W close the browser or the tab).
 // Client commands (camera and screens; the integrator handles them):
 //   pan {dx,dz} (tiles)  zoom {step:+1 out|-1 in}  center {on}  cameraLock  ranges {on}  scoreboard {on}
-//   shop  cancel  pause  select {target}  pin {target} (Ctrl/Cmd or Alt + left click: pin the unit card; R4 P4E)
+//   shop  cancel  pause  select {target}  pin {target} (Ctrl/Cmd + left click: pin the unit card; R4 P4E)
+//   ping {kind:'gather'|'danger'|'omw', x, z, target} (R5 P5D, M-PINGS): Alt + left click drops a gather flare
+//   (on an enemy unit a danger flare), Alt + right click a danger flare, Alt + Shift + left click an
+//   on-my-way flare. A ping is a client command: the app puts it on the team's signal bus.
 // The same objects come from touch.js and pad.js, and `__hc.command` takes them too.
 
 export const KEYS_STORAGE = 'hollow-crown:keys';
@@ -142,9 +145,24 @@ export function createActions(input, keymap, opts = {}) {
   // A pointer command with the css point (main.js checks the HUD and the minimap at that point).
   const at = (cmd, ev) => { cmd.px = ev.x; cmd.py = ev.y; if (ev.shift) cmd.queue = true; return cmd; };
 
+  // Alt as the events of the frame left it (an Alt let go later in the same frame still counts for a
+  // click before it; raw isDown only knows the end of the frame).
+  const alts = new Set();
+  const altDown = () => alts.size > 0;
+  // A ping at the css point (P5D): the ground point and the unit there, with the css point for the HUD
+  // and minimap test in the app. Alt + Shift is on my way, so the Shift here is no queue flag.
+  function ping(out, tick, ev, kind) {
+    const [x, z] = pick.ground(ev.x, ev.y);
+    const target = pick.unit(ev.x, ev.y) ?? null;
+    if (kind === 'gather' && target != null && relation(target) === 'enemy') kind = 'danger';
+    return stamp(out, tick, 'mouse', { type: 'ping', kind, x, z, target, px: ev.x, py: ev.y });
+  }
+
   function pointerDown(out, tick, ev) {
     if (ev.ptype !== 'mouse') return;
     if (ev.button === 1) { drag = pick.ground(ev.x, ev.y); return; }
+    // Alt + click pings (P5D, M-PINGS); a pending aim, attack-move or learn mode stays as it was.
+    if (altDown() && !ev.ctrl && (ev.button === 0 || ev.button === 2)) return ping(out, tick, ev, ev.button === 2 ? 'danger' : ev.shift ? 'omw' : 'gather');
     if (ev.button === 2) {
       // Right click drops a pending aim, attack-move or learn mode and is still an order (M-CANCEL):
       // it never pauses the game.
@@ -179,9 +197,10 @@ export function createActions(input, keymap, opts = {}) {
     // Left click (Controls package): an enemy is attacked, an own or allied unit is selected, the
     // ground is a move order (right click still moves too).
     const id = pick.unit(ev.x, ev.y);
-    // Ctrl (Cmd) or Alt + left click pins the unit card (R4 P4E, M-INFO); on the ground it unpins.
-    // No order goes to the hero, so a pin never walks into a fight.
-    if (ev.ctrl || input.isDown('AltLeft') || input.isDown('AltRight')) return stamp(out, tick, 'mouse', at({ type: 'pin', target: id ?? -1 }, ev));
+    // Ctrl (Cmd) + left click pins the unit card (R4 P4E, M-INFO); on the ground it unpins. (Alt + click
+    // pinned too before R5; Alt + click is the ping now.) No order goes to the hero, so a pin never walks
+    // into a fight.
+    if (ev.ctrl) return stamp(out, tick, 'mouse', at({ type: 'pin', target: id ?? -1 }, ev));
     if (id != null) {
       if (relation(id) === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id, click: 'left' }, ev));
       return stamp(out, tick, 'mouse', at({ type: 'select', target: id }, ev));
@@ -201,6 +220,7 @@ export function createActions(input, keymap, opts = {}) {
       const out = [];
       let pdx = 0, pdz = 0, dragTo = null;
       for (const ev of input.events) {
+        if ((ev.type === 'keydown' || ev.type === 'keyup') && (ev.code === 'AltLeft' || ev.code === 'AltRight')) { if (ev.type === 'keydown') alts.add(ev.code); else alts.delete(ev.code); }
         if (ev.type === 'keydown') keyDown(out, tick, ev);
         else if (ev.type === 'keyup') keyUp(out, tick, ev);
         else if (ev.type === 'pointerdown') pointerDown(out, tick, ev);

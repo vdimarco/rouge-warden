@@ -36,7 +36,7 @@ import { paletteSet } from './content/palettes.js';
 import { pickWeather } from './content/weather.js';
 import { HEROES } from './content/heroes.js';
 import { UNITS } from './content/units.js';
-import { abilityInfo } from './content/abilities.js';
+import { abilityInfo, ABILITY_BY_ID } from './content/abilities.js';
 import { DISPLAY_HEIGHT } from './content/scale.js';
 import { RECIPES as PROP_RECIPES } from './content/models/props/index.js';
 import { RECIPES as HERO_RECIPES } from './content/models/heroes/index.js';
@@ -51,6 +51,10 @@ import { applySettings } from './ui/settings.js';
 import { setHowtoKeys } from './ui/text.js';
 import { minimapPoint } from './ui/minimap.js';
 import { createGameAudio, simLookup } from './audio/index.js';
+import { PING_SOUNDS } from './audio/events.js';
+import { signalsOf, PING_COLORS, PING_SHOW } from './bots/signals.js';
+import { createPingWheel } from './ui/ping-wheel.js';
+import { drawShopGlow } from './ui/shop.js';
 
 const log = createLog('main');
 export const MOOD_TIMES = { dawn: 15, day: 60, dusk: 165, night: 240 };
@@ -62,6 +66,7 @@ const SLOT_KEYS = ['Q', 'W', 'E', 'R'];
 const FACTIONS = ['emberhold', 'veilwood'];
 const FACTION_COLOR = ['#e8a15a', '#5ff2e0']; // ui/text.js FACTIONS colors, by team
 const TPS = 30;
+const MASK_HERO = 4, MASK_STRUCT = 32; // engine/sim MASK.HERO, MASK.STRUCTURE (bot.mjs reads the same bits)
 
 // Setting -> what it changes (P3A, M-SETTINGS). env: the app's hooks. Each handler takes (value, boot).
 // contracts.test checks one handler per setting and that applySettings runs all of them at boot.
@@ -458,7 +463,8 @@ export function boot(canvas, opts = {}) {
     start: 'title',
     onAction(a, fl) {
       events.push({ tick: st.tick, type: 'action', action: a, screen: fl.screen });
-      if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); return true; }
+      // R5 (P5B goal, P5D wiring): a match started from the screens opens with the shop and its picks (0:00)
+      if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); if (st.match) st.overlay = 'shop'; return true; }
       // No loading screen without a map: the pick screen stays (the #fail note says why).
       if ((a.go === 'loading' || a.start) && !st.mapReady) { events.push({ tick: st.tick, type: 'blocked', screen: 'loading', reason: st.mapError || 'map not ready' }); return true; }
       // Surrender (P3A, M-SOFTLOCK): the rules set the winner; step() starts the ending, then the result.
@@ -486,6 +492,28 @@ export function boot(canvas, opts = {}) {
     if (flow.screen === 'result' && st.result) sound.setScreen('result', { won: st.result.won, side });
     else sound.setScreen(flow.screen, { side });
   }
+
+  // ---------- the practice hook (R5 P5D stub for P5F) ----------
+  // P5F ships game/ui/screens/practice.js. Contract: it exports startPractice(app, params) -> a run
+  // { update(dt), draw(ui, L), end() } (each optional); startPractice starts its own match with
+  // app.startMatch. main.js calls run.update each rendered match frame, run.draw after the match HUD, and
+  // run.end when the match view closes. Until the file lands, app.practice.start(params) plays a plain
+  // match on Easy (practice.ready is false), so a title button can be wired now.
+  const practice = {
+    ready: false, mod: null,
+    async load() {
+      if (practice.mod) return practice.mod;
+      try { practice.mod = await import('./ui/screens/practice.js'); practice.ready = typeof practice.mod.startPractice === 'function'; }
+      catch (e) { practice.mod = {}; practice.ready = false; log.info('practice: game/ui/screens/practice.js not there yet; a plain Easy match stands in'); }
+      return practice.mod;
+    },
+    async start(p = {}) {
+      const mod = await practice.load();
+      if (practice.ready) { st.practice = mod.startPractice(app, p) || null; return st.practice; }
+      const m = startMatch({ ...p, difficulty: 'easy' }); flow.go('match'); afterFlow();
+      return { match: m, stub: true };
+    },
+  };
 
   // ---------- the match ----------
   function startMatch(p = {}) {
@@ -531,6 +559,7 @@ export function boot(canvas, opts = {}) {
     return m;
   }
   function endMatchView() {
+    if (st.practice) { const pr = st.practice; st.practice = null; if (pr.end) pr.end(); }
     if (!st.match) return;
     st.match.ctx.events.off && st.match.ctx.events.off('*', onMatchEvent);
     st.match = null; st.mirror = null; st.hud = null; lookup = null; aimMod.clear();
@@ -538,7 +567,7 @@ export function boot(canvas, opts = {}) {
     st.heads = null; if (st.layout) relayout();
     if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
-    st.hint = null; st.pulse = null;
+    st.hint = null; st.pulse = null; st.flares = null;
     fx.clear();
     view.setWorld(world);
   }
@@ -568,6 +597,14 @@ export function boot(canvas, opts = {}) {
         if (e.unit === st.match.player.id) events.push({ tick: st.tick, type, reason: e.reason });
         break;
       case 'banner': banners.push(e.kind, e.text, e.team); break;
+      // A lantern flare on the bus (P5D): only the player's team sees and hears it.
+      case 'ping':
+        if (st.match && e.team === st.match.player.team) {
+          addFlare(e);
+          for (const id of PING_SOUNDS[e.type] || PING_SOUNDS.gather) sound.ui(id);
+          events.push({ tick: st.tick, type: 'ping', kind: e.type, x: e.x, z: e.z, bot: !!e.bot, from: e.from, seq: e.seq });
+        }
+        break;
       // BIBLE 13 banners the rules have no banner event for (R1 CR-game 5)
       case 'nightFall': banners.push('night', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'night' }); break;
       case 'dayBreak': banners.push('dawn', undefined, -1); events.push({ tick: st.tick, type: 'banner', kind: 'dawn' }); break;
@@ -726,12 +763,20 @@ export function boot(canvas, opts = {}) {
         if (m) { did = { unit: me, type: c.type }; m.queue(did); }
         break;
       case 'cast':
+        // A touch tap on an ability (no drag) carries no point (R5 P5D fix): aim it here at the nearest seen
+        // foe in reach (heroes first), or the most hurt ally hero for an ally spell. Before, a tap on a point
+        // or unit spell sent a cast at no point, which did nothing.
+        if (m && c.auto && !Number.isFinite(c.x) && c.target == null && canCast(m.ctx, me, c.slot) === true) {
+          const a = autoAim(m, me, c.slot);
+          if (!a) { did = { unit: me, type: 'cast', slot: c.slot, ok: false, reason: 'No target near' }; events.push({ tick: st.tick, type: 'castFailed', slot: c.slot, reason: 'none-near', src: 'command' }); if (st.hud && st.hud.refuse(c.slot, 'No target near')) sound.ui('clink'); break; }
+          c.x = a[0]; c.z = a[1]; c.simTarget = a[2];
+        }
         if (m) {
           // rank, mana, cooldown and stun are checked before the order goes in (R1 CR-game 6); a refused
           // cast says why in `did` and in the app log ('castFailed'), and the sim's own castFailed is logged too
           const ok = canCast(m.ctx, me, c.slot);
           if (ok !== true) { did = { unit: me, type: 'cast', slot: c.slot, ok: false, reason: ok }; events.push({ tick: st.tick, type: 'castFailed', slot: c.slot, reason: ok, src: 'command' }); if (st.hud && st.hud.refuse(c.slot, ok)) sound.ui('clink'); }
-          else { did = { unit: me, type: 'cast', slot: c.slot, x: c.x, z: c.z, target: simTarget(c.target) }; if (c.queue) did.queue = true; m.queue(did); }
+          else { did = { unit: me, type: 'cast', slot: c.slot, x: c.x, z: c.z, target: c.simTarget ?? simTarget(c.target) }; if (c.queue) did.queue = true; m.queue(did); }
         }
         break;
       case 'levelUp':
@@ -749,8 +794,20 @@ export function boot(canvas, opts = {}) {
         break;
       case 'buy': if (m) did = { buy: c.item, ...m.rules.onBuy(me, c.item) }; break;
       case 'sell': if (m) did = { sell: c.slot, ...m.rules.onSell(me, c.slot) }; break;
+      // R5 P5B waystone (D6): the shop's WAYSTONE button starts the 3 s channel at an own outer tower
+      case 'waystone': if (m && m.rules.waystone) did = { waystone: true, ...m.rules.waystone(me) }; break;
       case 'autoLevel': if (m) did = { autoLevel: m.rules.autoLearn(me) }; break;
       case 'look': camera.setFollowing(false); camera.set(c.x, c.z); did = 'camera'; break;
+      // A lantern flare (R5 P5D, M-PINGS): Alt + click, the touch hold wheel, or Alt + click on the minimap.
+      // It goes on the team's signal bus; allied bots answer it (bots/signals.js), the flare shows from the
+      // bus's 'ping' event (onMatchEvent).
+      case 'ping':
+        if (m && Number.isFinite(c.x) && Number.isFinite(c.z)) {
+          const p = signalsOf(m.ctx).ping(m.player.team, c.kind || 'gather', Math.max(0, Math.min(CONFIG.map.w, c.x)), Math.max(0, Math.min(CONFIG.map.h, c.z)), me);
+          did = p ? { ping: p.type, x: p.x, z: p.z, seq: p.seq } : { ping: c.kind, ok: false, reason: 'too fast' };
+          if (!p && st.hud) sound.ui('clink');
+        }
+        break;
       case 'bag': if (st.tl) { st.tl.itemsOpen = !st.tl.itemsOpen; did = 'bag ' + st.tl.itemsOpen; } break;
       default: break;
     }
@@ -758,6 +815,43 @@ export function boot(canvas, opts = {}) {
     commands.push(c);
     events.push({ tick: st.tick, type: 'command', command: c });
     return c;
+  }
+
+  // Auto aim for a tapped ability (touch, R5 P5D): -> [x, z, sim target id] or null when nothing is in reach.
+  // A unit or point spell takes the nearest enemy the team sees within its range + AUTO_REACH tiles (a hero
+  // counts AUTO_HERO tiles nearer); an ally spell the most hurt allied hero in reach (the hero itself if none);
+  // a no-target spell casts on the hero.
+  const AUTO_REACH = 3, AUTO_HERO = 6;
+  function autoAim(m, me, slot) {
+    const id = HEROES[m.player.heroId].slots[slot], def = ABILITY_BY_ID[id] || {}, ai = slotInfo(slot);
+    const w = m.ctx.world, f = w.f, pi = w.idx(me), x0 = f.x[pi], z0 = f.z[pi], team = m.player.team;
+    if (ai.target === 'none' || !ai.target) return [x0, z0, -1];
+    const range = (ai.range || 4) + AUTO_REACH, ally = /ally/.test(def.targetMask || '');
+    let best = -1, bs = Infinity;
+    for (let n = 0; n < w.count; n++) {
+      const j = w.idx(w.live[n]);
+      if (f.dead[j] || !(f.mask[j] & 2)) continue;
+      const hero = !!(f.mask[j] & MASK_HERO);
+      if (ally) {
+        if (f.team[j] !== team || !hero) continue;
+        const d = Math.hypot(f.x[j] - x0, f.z[j] - z0);
+        if (d > range) continue;
+        const sc = f.hp[j] / (f.hpMax[j] || 1) + (j === pi ? 0.05 : 0);
+        if (sc < bs) { bs = sc; best = j; }
+      } else {
+        if (f.team[j] === team || (f.mask[j] & MASK_STRUCT)) continue;
+        if (st.mirror && st.mirror.f.seen[j] !== 1) continue;
+        if (/hero/.test(def.targetMask || '') && !hero) continue;
+        const d = Math.hypot(f.x[j] - x0, f.z[j] - z0);
+        if (d > range) continue;
+        const sc = d - (hero ? AUTO_HERO : 0);
+        if (sc < bs) { bs = sc; best = j; }
+      }
+    }
+    if (best < 0) return ally ? [x0, z0, me] : null;
+    let x = f.x[best], z = f.z[best];
+    if (ai.target !== 'unit') { const dx = x - x0, dz = z - z0, d = Math.hypot(dx, dz), r = ai.range || d; if (d > r && d > 0) { x = x0 + dx / d * r; z = z0 + dz / d * r; } }
+    return [x, z, ai.target === 'unit' ? w.id(best) : -1];
   }
 
   // ---------- UI ----------
@@ -892,6 +986,14 @@ export function boot(canvas, opts = {}) {
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
     if (st.overlay !== 'shop') drawHint(L, frame.dt);
+    // P5B unspent-gold reminder: a pulsing frame round the touch shop button, or round the gold on desktop.
+    if (st.overlay !== 'shop') {
+      const sb = st.touch && out.tl ? out.tl.buttons.find((b) => b.id === 'shop') : null;
+      const gr = sb ? uiRectOf(L, sb) : out.goldRect ? { x: out.goldRect.x - 1, y: out.goldRect.y - 1, w: out.goldRect.w + 24, h: out.goldRect.h + 2 } : null;
+      st.shopGlow = gr ? drawShopGlow(ui, gr, vm, st.fxTime) : false;
+    }
+    if (st.touch) pingWheel.draw(ui, L);
+    if (st.practice && st.practice.draw) st.practice.draw(ui, L);
     if (out.look) command({ type: 'look', x: out.look[0], z: out.look[1], src: 'hud' });
     if (out.level != null) command({ type: 'levelUp', slot: SLOT_KEYS[out.level] ?? out.level, src: 'hud' });
     if (out.autoLevel) command({ type: 'autoLevel', src: 'hud' });
@@ -905,6 +1007,7 @@ export function boot(canvas, opts = {}) {
       const a = drawShop(ui, L, vm);
       if (a && a.buy) command({ type: 'buy', item: a.buy, src: 'shop' });
       if (a && a.sell != null) command({ type: 'sell', slot: a.sell, src: 'shop' });
+      if (a && a.waystone) command({ type: 'waystone', src: 'shop' });
       if (a && a.close) st.overlay = null;
     }
   }
@@ -931,6 +1034,11 @@ export function boot(canvas, opts = {}) {
     else { x = L.safe.x + 2; y = L.safe.y + 40; }
     const d = drawUnitCard(ui, L, c, { x, y, pinned: id === st.pinned });
     if (d) { CARD_RECT.x = d.x; CARD_RECT.y = d.y; CARD_RECT.w = d.w; CARD_RECT.h = d.h; st.cardRect = CARD_RECT; }
+  }
+  // A css rect in UI px (whole pixels, rounded outward).
+  function uiRectOf(L, c) {
+    const [x0, y0] = L.toUi(c.x, c.y), [x1, y1] = L.toUi(c.x + c.w, c.y + c.h);
+    return { x: Math.floor(x0), y: Math.floor(y0), w: Math.ceil(x1) - Math.floor(x0), h: Math.ceil(y1) - Math.floor(y0) };
   }
   // CSS point -> map tile [x, z] when it is on the minimap drawn this frame, else null.
   function minimapAt(x, y) {
@@ -959,6 +1067,81 @@ export function boot(canvas, opts = {}) {
     return false;
   }
 
+  // ---------- pings (R5 P5D) ----------
+  // The touch wheel opens on a still finger over the world outside the move stick's zone and the touch
+  // controls, or over the minimap.
+  const inRectCss = (r, x, y) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+  function pingAllowed(x, y) {
+    if (!st.match || flow.screen !== 'match' || st.overlay) return false;
+    if (minimapAt(x, y)) return true;
+    const tl = st.tl;
+    if (tl) {
+      if (inRectCss(tl.stickZone, x, y) || inRectCss(tl.attack, x, y) || inRectCss(tl.minimap, x, y) || (tl.bag && inRectCss(tl.bag, x, y))) return false;
+      for (const r of tl.abilities) if (inRectCss(r, x, y)) return false;
+      for (const r of tl.items) if (inRectCss(r, x, y)) return false;
+      for (const r of tl.buttons) if (inRectCss(r, x, y)) return false;
+    }
+    return !overHud(x, y);
+  }
+  const pingWheel = createPingWheel({ allowed: pingAllowed });
+  const tcInput = Object.create(input); // the raw input with the wheel's finger taken out (events per frame)
+  // Flares of the player's team on the ground: a falling ring that lands as the type's mark, and a light.
+  // st.flares: [{ type, x, z, t, bot, from }] (t: seconds shown).
+  const FLARE_RGB = {}, FLARE_INK = hex('#0b0e24');
+  for (const k in PING_COLORS) FLARE_RGB[k] = hex(PING_COLORS[k]);
+  const flareDecals = [], flareLights = [];
+  const flareDecal = (n) => flareDecals[n] || (flareDecals[n] = { shape: 'ring', x: 0, y: 0, z: 0, r: 1, dir: [0, 1], width: 0.22, color: null, alpha: 1, dotted: false });
+  const flareLight = (n) => flareLights[n] || (flareLights[n] = { x: 0, y: 1.4, z: 0, color: null, intensity: 1, radius: 3.2, steps: 4, flicker: 0, pulse: 0, seed: n, castsPool: true, fx: true });
+  const SPOKES = [0, 2.094, 4.189]; // gather: three spokes pointing in
+  const CHEVRON = [-0.785, -2.356]; // on my way: strokes meeting at the tip (screen up is -z)
+  function addFlare(e) {
+    const list = st.flares || (st.flares = []);
+    if (list.length >= 8) list.shift();
+    list.push({ type: e.type, x: e.x, z: e.z, t: 0, bot: !!e.bot, from: e.from });
+  }
+  function drawFlares(dt) {
+    const list = st.flares;
+    if (!list || !list.length || !st.match) return;
+    let nd = 0, nl = 0;
+    for (let k = list.length - 1; k >= 0; k--) {
+      const F = list[k];
+      F.t += dt;
+      if (F.t >= PING_SHOW) { list.splice(k, 1); continue; }
+    }
+    for (let k = 0; k < list.length; k++) {
+      const F = list[k], col = FLARE_RGB[F.type] || FLARE_RGB.gather, y = heightAt(F.x, F.z);
+      const land = Math.min(1, F.t / 0.35), fade = F.t > PING_SHOW - 0.6 ? (PING_SHOW - F.t) / 0.6 : 1;
+      const beat = 0.5 + 0.5 * Math.cos(F.t * 7);
+      // the falling lantern ring: from 3.2 tiles down to the mark, then a slow breath
+      const R = land < 1 ? 3.2 - 2 * land * land : 1.2 + 0.12 * beat;
+      let d = flareDecal(nd++); d.shape = 'ring'; d.x = F.x; d.y = y; d.z = F.z; d.r = R + 0.14; d.color = FLARE_INK; d.alpha = fade; d.dotted = false; decals.push(d);
+      d = flareDecal(nd++); d.shape = 'ring'; d.x = F.x; d.y = y; d.z = F.z; d.r = R; d.color = col; d.alpha = fade; d.dotted = false; decals.push(d);
+      if (land >= 1) {
+        if (F.type === 'gather') {
+          for (const a of SPOKES) {
+            d = flareDecal(nd++); d.shape = 'line'; d.color = col; d.alpha = fade; d.width = 0.24; d.r = 0.7;
+            d.dir[0] = -Math.cos(a); d.dir[1] = -Math.sin(a); d.x = F.x + Math.cos(a) * 2.1; d.z = F.z + Math.sin(a) * 2.1; d.y = y; decals.push(d);
+          }
+        } else if (F.type === 'danger') {
+          for (const a of [0.785, 2.356]) {
+            d = flareDecal(nd++); d.shape = 'line'; d.color = col; d.alpha = fade; d.width = 0.26; d.r = 1.5;
+            d.dir[0] = Math.cos(a); d.dir[1] = Math.sin(a); d.x = F.x - Math.cos(a) * 0.75; d.z = F.z - Math.sin(a) * 0.75; d.y = y; decals.push(d);
+          }
+        } else {
+          // on my way: a chevron pointing up the screen (two short strokes) over a small filled dot
+          for (const a of CHEVRON) {
+            d = flareDecal(nd++); d.shape = 'line'; d.color = col; d.alpha = fade; d.width = 0.26; d.r = 0.9;
+            d.dir[0] = Math.cos(a); d.dir[1] = Math.sin(a); d.x = F.x - Math.cos(a) * 0.9; d.z = F.z - 0.35 - Math.sin(a) * 0.9; d.y = y; decals.push(d);
+          }
+          d = flareDecal(nd++); d.shape = 'circle'; d.x = F.x; d.y = y; d.z = F.z + 0.5; d.r = 0.45; d.color = col; d.alpha = fade; d.dotted = false; decals.push(d);
+        }
+      }
+      const L = flareLight(nl++);
+      L.x = F.x; L.z = F.z; L.y = y + 1.4; L.color = col; L.intensity = (land < 1 ? 1.6 : 1 + 0.35 * beat) * fade; L.radius = 3.2;
+      sink.lights.push(L);
+    }
+  }
+
   // ---------- frame ----------
   const frameNav = [];
   const uiFrame = { input, nav: frameNav, dt: 0 };
@@ -985,6 +1168,12 @@ export function boot(canvas, opts = {}) {
         const px = c.px ?? input.mouse.x, py = c.py ?? input.mouse.y;
         // A mouse cast or item aimed over the HUD is dropped too (P3A fix): its aim stays armed.
         if ((c.type === 'cast' || c.type === 'item') && c.src === 'mouse' && (shop || overHud(px, py))) continue;
+        // Alt + click on the minimap pings that map point (P5D); elsewhere on the HUD it is dropped.
+        if (c.type === 'ping' && (shop || overHud(px, py))) {
+          const mp = !shop ? minimapAt(px, py) : null;
+          if (mp) command({ type: 'ping', kind: c.kind === 'danger' && c.target != null ? 'gather' : c.kind, x: mp[0], z: mp[1], src: 'minimap' });
+          continue;
+        }
         if ((c.type === 'move' || c.type === 'attack' || c.type === 'attackMove' || c.type === 'follow' || c.type === 'select' || c.type === 'pin') && c.src === 'mouse' && (shop || overHud(px, py))) {
           // Right click (or A-click) on the minimap orders the hero there (P3A, M-MINIMAP).
           const mp = !shop && c.click !== 'left' && c.type !== 'select' && c.type !== 'pin' ? minimapAt(px, py) : null;
@@ -994,7 +1183,18 @@ export function boot(canvas, opts = {}) {
         if (shop && c.type !== 'shop' && c.type !== 'cancel' && c.type !== 'pause' && c.type !== 'scoreboard') continue;
         command(c);
       }
-      if (st.touch) for (const c of st.tc.update(input, { tick: st.tick })) command({ ...c, src: c.src || 'touch' });
+      if (st.touch) {
+        // The ping wheel (P5D): a still finger on the world or the minimap; the touch controls do not see
+        // a finger the wheel took.
+        const drop = shop ? null : pingWheel.update(input, frameDt);
+        if (drop) {
+          const mp = minimapAt(drop.x, drop.y);
+          const g = mp || picker.ground(drop.x, drop.y);
+          command({ type: 'ping', kind: drop.kind, x: g[0], z: g[1], src: mp ? 'minimap' : 'touch' });
+        }
+        tcInput.events = pingWheel.filter(input.events);
+        for (const c of st.tc.update(tcInput, { tick: st.tick })) command({ ...c, src: c.src || 'touch' });
+      }
       updateHover();
     }
   }
@@ -1057,6 +1257,8 @@ export function boot(canvas, opts = {}) {
     for (const d of selection.decals(vw, rangeOf)) decals.push(d);
     drawExtra.self = playerMark(vw);
     drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
+    if (inMatch) drawFlares(flow.screen === 'match' ? frameDt : 0);
+    if (inMatch && st.practice && st.practice.update && flow.screen === 'match') st.practice.update(frameDt);
     for (const d of sink.decals) decals.push(d);
     overlaySrc.lights = view.lights; overlaySrc.world = vw;
     overlaySrc.rect[0] = r[0]; overlaySrc.rect[1] = r[1]; overlaySrc.rect[2] = r[2]; overlaySrc.rect[3] = r[3];
@@ -1165,6 +1367,7 @@ export function boot(canvas, opts = {}) {
     command,
     setScreen,
     loadScene,
+    practice,
     startMatch(p) {
       const m = startMatch(p);
       flow.go('match'); afterFlow();

@@ -71,3 +71,7 @@ export function soundFor(e, type, look) {
   const v = SIM_SOUNDS[type || e.type];
   return typeof v === 'function' ? v(e, look) : v || null;
 }
+
+// Lantern flares (R5 P5D, M-PINGS): UI-bus sounds of the player's team's pings, by type (main.js plays
+// them on the 'ping' event; the other team's pings are never heard).
+export const PING_SOUNDS = Object.freeze({ gather: Object.freeze(['ui-ping']), danger: Object.freeze(['ui-ping', 'horn-low']), omw: Object.freeze(['chime']) });

@@ -5,7 +5,7 @@
 //   minimapPoint(ux, uy) -> [x, z] map tiles for a UI point on the last drawn map square, else null
 //   (P3A: main.js turns a right click there into a move order).
 // m.minimap = { units: [{ x, z, team, hero, self }], structures: [{ x, z, team, kind, alive }],
-//   pings: [{ x, z, team, t }], boss: { x, z, alive, respawnIn }, view: { x, z, w, h } (tiles) }.
+//   pings: [{ x, z, team, t, type }] (R5 P5D: type gather | danger | omw), boss: { x, z, alive, respawnIn }, view: { x, z, w, h } (tiles) }.
 // io.input (engine/input raw) gives mouse drags; touch drags come from engine/input touch (`look`).
 // The base picture is painted once per size into the G5 icon atlas, so the map costs one quad.
 import { LAYOUT, mirror } from '../content/structures.js';
@@ -118,10 +118,14 @@ export function drawMinimap(ui, rect, m, io = NONE) {
     ui.rect(ux - 1, uz - 1, 5, 5, N.ink);
     if (u.team === 1) ui.rect(ux, uz, 3, 3, 0x5ff2e0ff); else ui.rect(ux, uz, 3, 3, 0xe8a15aff);
   }
+  // Lantern flares (R5 P5D): a box that closes in on the spot as it lands, then blinks, in the flare's
+  // colour (gold gather, red danger, green on my way; colour literals, see above).
   const pings = mmData.pings || NONE;
   for (let i = 0; i < pings.length; i++) {
-    const p = pings[i];
-    if (((p.t || 0) * 4) % 2 < 1) box(ui, sx(p.x) - 3, sz(p.z) - 3, 7, 7, N.gold);
+    const p = pings[i], t = p.t || 0, px = sx(p.x), pz = sz(p.z);
+    const c = p.type === 'danger' ? 0xff4a3aff : p.type === 'omw' ? 0x9af07aff : 0xffd25aff;
+    if (t < 0.5) { const R = 3 + (((1 - t * 2) * 5) | 0); box(ui, px - R, pz - R, 2 * R + 1, 2 * R + 1, c); }
+    if ((t * 4) % 2 < 1.4) { box(ui, px - 3, pz - 3, 7, 7, N.ink); box(ui, px - 2, pz - 2, 5, 5, c); ui.rect(px, pz, 1, 1, c); }
   }
   const v = mmData.view;
   if (v) {
