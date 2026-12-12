@@ -61,6 +61,7 @@ import { createCamera } from './game/camera.js';
 import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES, LOOT_POOL } from './game/items.js';
 import { createAI, AI, AI_NAMES } from './game/ai.js';
 import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy, loadEnemyDef } from './game/enemies.js';
+import { createFrozenRain, SHARD_STATE, FROZEN_TUNE } from './game/frozenrain.js';
 import { recordBody, normalizeBody, bodyReward, bodyStyle, bodyBiome, placeBody, standPoint, bodyEnemyJson, bodyClips } from './game/lastbody.js';
 import { createPickups } from './game/pickups.js';
 import { loadTemplateLibrary, generateLevel } from './world/generate.js';
@@ -230,6 +231,7 @@ const game = {
   logoWait: false,    // FIX11: the first kill is in; the logo comes up once nothing is fighting the hero
   bodyId: -1,         // jam twist: world id of your last body while it stands in the loaded room
   bodyBiome: '',      // the biome whose arrival line about the body was said this run
+  iceShown: false,    // jam twist: the FROZEN RAIN banner was shown this run
 };
 /** Wave 1C: a key, click or tap arrived while the cold open waits (read and cleared by stepSim). */
 let coldKey = false;
@@ -243,6 +245,10 @@ let theRun = null, runKill = null, templateLib = null;
 /** Jam twist (game/lastbody.js): the hero rig and clip JSON, and the body's enemy type per style, made on first use. */
 const heroBody = { rig: null, clips: {} }, bodyTypes = {};
 const BODY_WIN_BANNER = 'YOU TOOK IT BACK';
+/** Jam twist (game/frozenrain.js): a parry freezes the rain; ice to stand on; a swing sends it flying. */
+const frozenRain = createFrozenRain();
+let frozenSwings = 0, iceRig = -1;
+const iceBone = new Float32Array([0, 0, 1, 0]);
 const songs = {};
 const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR' };
 /** Event counts since the last load or restart (play-tests assert on these). */
@@ -286,7 +292,36 @@ function onHurt(targetId, dmg, dirX, src) {
   }
 }
 function onKillEvent() { counters.kills++; }
-function onParry() { counters.parries++; }
+function onParry(defender) {
+  counters.parries++;
+  // Jam twist: the hero's parry freezes the rain (not an enemy's block, not while the hero is dead).
+  const pl = sys.player;
+  if (defender !== HERO_ENTITY || !pl || pl.dead || !sys.walkTiles) return;
+  if (frozenRain.trigger(pl.x, pl.y, pl.facing, sys.walkTiles, sys.tiles) > 0 || frozenRain.frozen > 0) {
+    frozenSwings = pl.attacks;
+    if (!game.iceShown) { game.iceShown = true; game.banner = 'FROZEN RAIN'; game.bannerT = 120; }   // once a run: name the twist
+    if (sys.camera) sys.camera.shake(0.25);
+    playSound('pickup_cell', pl.x, pl.y, 0.9);
+  }
+}
+/** A flying ice shard at (x, y): the first enemy or boss it touches takes the damage. True when it hit. */
+function iceHit(x, y, r, dir) {
+  const ai = sys.ai;
+  for (let i = 0; i < ai.count; i++) {
+    if (!ai.alive[i] || ai.state[i] === AI.DEAD) continue;
+    const d = ai.defs[i];
+    if (x + r < ai.bx[i] || x - r > ai.bx[i] + d.w || y + r < ai.by[i] || y - r > ai.by[i] + d.h) continue;
+    sys.combat.damage(ai.eid[i], ICE_DAMAGE, dir, 140, 50, contracts.DMG_FLAG.PROJECTILE, HERO_ENTITY);
+    return true;
+  }
+  const b = sys.boss;
+  if (b && b.alive && Math.abs(x - b.x) < b.def.w / 2 + r && y < b.y + r && y > b.y - b.def.h - r) {
+    sys.combat.damage(b.id, ICE_DAMAGE, dir, 0, 0, contracts.DMG_FLAG.PROJECTILE, HERO_ENTITY);
+    return true;
+  }
+  return false;
+}
+const ICE_DAMAGE = FROZEN_TUNE.damage;
 function onTelegraph(id, attack, ticks) { if (!barked.has(id)) { barked.add(id); storyBark(id, 'see', 20); } counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
 function onStagger() { counters.staggers++; }
 function onPickup(kind, amount, x, y) {
@@ -596,6 +631,10 @@ function stepSim(tick) {
   const pa = pl.actor;
   const px = a.x[pa] + a.w[pa] / 2, py = a.y[pa] + a.h[pa];
   world.x[pl.id] = px; world.y[pl.id] = py; world.hp[pl.id] = pl.hp;
+  // Jam twist: frozen rain. A swing while the drops hang sends the ice in reach flying; the rain's clock is held.
+  if (pl.attacks !== frozenSwings) { frozenSwings = pl.attacks; frozenRain.swing(pl.x, pl.y, pl.facing); }
+  frozenRain.update(iceHit);
+  { const rn = sys.vfx.rain; rn.clock = rn.clock < 0 ? tick : rn.clock + (frozenRain.frozen > 0 ? 0 : 1); rn.ice = frozenRain.fade; }
   // 4. enemies
   const edt = clock.dt(TIMEGROUP.ENEMY);
   // FIX11 (round 11, finding 3): the cold open's rats leave the hero be (they do not see him, and hold any attack)
@@ -893,6 +932,26 @@ function submitArsenalThing(kind, x, y, ang, facing, glow, ramp) {
   sys.rigDraw.submit(h, spinBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, swap, 0, em);
 }
 
+/**
+ * Frozen rain: a hanging drop is a short ice ledge at the top of its cell, with a drip under it; it blinks out as it
+ * melts. A flying one is the same shape, turned along its flight.
+ */
+function iceRigDef() {
+  return { id: 'ice_drop', boneCount: 1, bones: [{ name: 'b' }], parts: [
+    { shape: 'CAPSULE', bone: 'b', a: [-6, 1], b: [6, 1], r0: 1.6, layer: 0, ramp: 'neon_cyan', shade: 2, flags: 8, emissive: 4 },
+    { shape: 'CAPSULE', bone: 'b', a: [-4, 0.5], b: [4, 0.5], r0: 0.7, layer: 1, ramp: 'pale', shade: 3, flags: 8, emissive: 6 },
+    { shape: 'CIRCLE', bone: 'b', a: [1, 4], r0: 1.1, layer: 0, ramp: 'neon_cyan', shade: 1, flags: 8, emissive: 3 },
+  ] };
+}
+function submitIce() {
+  if (iceRig < 0) return;
+  const s = frozenRain.shards, fade = frozenRain.fade, melting = fade < 1 && (state.tick & 2);
+  for (let i = 0; i < s.n; i++) {
+    const k = s.state[i];
+    if (k === SHARD_STATE.NONE || (k === SHARD_STATE.HANG && melting)) continue;
+    sys.rigDraw.submit(iceRig, iceBone, Math.round(s.x[i]), Math.round(s.y[i]), 1, LAYER.PICKUP, 0, 0, 0, 0, k === SHARD_STATE.FLY ? 6 : 3);
+  }
+}
 function submitPickup(kind, x, y) {
   const h = pickupRig[kind] >= 0 ? pickupRig[kind] : pickupRig[PICKUP.BITS];
   sys.rigDraw.submit(h, oneBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -920,6 +979,7 @@ function renderFrame(alpha) {
   if (game.mode === 'run') sys.storyWorld.submit(state.tick);       // lane STORY: Nona, the net, story objects, embers
   if (gate.on) rigDraw.submit(gate.rig, oneBone, Math.round(gate.x), Math.round(gate.y - gate.open * GATE_H), 1, LAYER.PROP, 0, 0, 0, 0, 0);
   sys.pickups.forEach(submitPickup);
+  submitIce();
   sys.gearView.submit(state.tick);                                    // lane ITEMS2: effects, held shapes
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -1205,6 +1265,7 @@ async function boot() {
   pickupRig[PICKUP.FOOD] = pickupRig[PICKUP.MEDKIT] = sys.rigDraw.registerRig(dotRig('pickup_food', 'neon_green', 2.4, null));
   pickupRig[PICKUP.CHIP] = sys.rigDraw.registerRig(dotRig('pickup_chip', 'neon_magenta', 2.4, 'pale'));
   grenadeRig = sys.rigDraw.registerRig(dotRig('grenade', 'steel', 2.2, 'danger_red'));
+  iceRig = sys.rigDraw.registerRig(iceRigDef());                                                           // jam twist: frozen rain
   for (const r of ['flame', 'neon_cyan', 'neon_green', 'neon_magenta', 'neon_purple', 'hud_blue']) podRig[r] = sys.rigDraw.registerRig(podRigDef(r));   // lane LOOT
   droneRig = sys.rigDraw.registerRig(droneRigDef()); mineRig = sys.rigDraw.registerRig(mineRigDef());
   { const defs = arsenalRigDefs(); for (const k in defs) arsenalRig[k] = sys.rigDraw.registerRig(defs[k]); }   // lane ARSENAL
@@ -1669,6 +1730,7 @@ function reserveZero() {
 function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   const pl = sys.player, cam = sys.camera, world = sys.world;
   dropBoss();
+  frozenRain.clear();                            // before the grids change: the ice cells go back in the old room
   game.bodyId = -1;
   room = rm; roomW = rm.pxW; roomH = rm.pxH;
   sys.tiles = createTiles(rm.w, rm.h, rm.collision);
@@ -1929,7 +1991,7 @@ function startRun(seed, prm) {
   sys.rng = createRng(game.seed);
   sys.menus.close();
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
-  game.bodyId = -1; game.bodyBiome = '';
+  game.bodyId = -1; game.bodyBiome = ''; game.iceShown = false;
   if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
   if (!sys.walkTiles) sys.walkTiles = sys.tiles;
   newGame(0, 0);
@@ -2029,6 +2091,7 @@ function continueRun(rec) {
  * It does not touch the tick counter or the input, so it is safe inside a tick (hitstops are dropped).
  */
 function newGame(x, y) {
+  frozenRain.clear();
   aiRng = sys.rng.stream('ai'); lootRng = sys.rng.stream('loot');
   // FX pools (remade so the same load + input gives the same pixels).
   const rampId = (name) => sys.palette.rampId(name);
@@ -2417,6 +2480,13 @@ const pv = window.__pv = {
   lastBody() {
     const rec = sys.meta.lastBody;
     return { rec: rec ? { ...rec } : null, room: rec && theRun && theRun.level ? placeBody(rec, theRun.level, theRun.biomeId) : -1, here: game.bodyId };
+  },
+  /** Jam twist, frozen rain: freeze() acts as a hero parry would; ice() is the freeze and the shards. */
+  freeze() { onParry(HERO_ENTITY); return pv.ice(); },
+  ice() {
+    const s = frozenRain.shards, shards = [];
+    for (let i = 0; i < s.n; i++) if (s.state[i]) shards.push({ x: s.x[i], y: s.y[i], state: s.state[i] === SHARD_STATE.FLY ? 'fly' : 'hang' });
+    return { frozen: frozenRain.frozen, fade: frozenRain.fade, freezes: frozenRain.freezes, hits: frozenRain.hits, shards, rainClock: sys.vfx.rain.clock };
   },
   setLastBody(rec) { sys.meta.lastBody = rec ? normalizeBody(rec) : null; sys.meta.save(); return pv.lastBody(); },
   /** Take augment `id` at once (as if picked from an offer). */

@@ -337,6 +337,7 @@ uniform vec4 uRainCol;     // column count (0 = none), column width px, base bri
 uniform highp usampler2D uRainColTex;
 uniform sampler2D uFogLight;
 uniform float uFogOn;
+uniform float uRainIce;    // frozen rain 0..1: the drops stop (the clock is held) and turn bright ice blue
 in vec2 vUv;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oEmissive;
@@ -381,8 +382,9 @@ void main() {
   if (a <= 0.0) discard;
   vec3 fog = uFogOn > 0.5 ? texture(uFogLight, gl_FragCoord.xy / PV_LOW).rgb : vec3(0.0);
   vec3 c = fog * uRainCol.w + vec3(0.72, 0.86, 1.0) * uRainCol.z;
-  oColor = vec4(c * a, 0.0);
-  oEmissive = vec4(0.0);
+  c = mix(c, vec3(0.62, 0.95, 1.0), uRainIce * 0.85);
+  oColor = vec4(c * a * (1.0 + uRainIce), 0.0);
+  oEmissive = vec4(vec3(0.35, 0.85, 1.0) * a * uRainIce, 0.0);
 }
 `;
 
@@ -390,7 +392,7 @@ void main() {
 export function fxProgramDefs() {
   return [
     { name: FX_PROGRAM, vs: ['contract', FX_VS], fs: ['contract', FX_FS], uniforms: ['uRampTex'], blocks: ['Frame'] },
-    { name: FX_RAIN_PROGRAM, vs: [FULLSCREEN_VS], fs: ['contract', FX_RAIN_FS], uniforms: ['uRain', 'uRainCol', 'uRainColTex', 'uFogLight', 'uFogOn'], blocks: ['Frame'] },
+    { name: FX_RAIN_PROGRAM, vs: [FULLSCREEN_VS], fs: ['contract', FX_RAIN_FS], uniforms: ['uRain', 'uRainCol', 'uRainColTex', 'uFogLight', 'uFogOn', 'uRainIce'], blocks: ['Frame'] },
   ];
 }
 
@@ -426,6 +428,7 @@ export function createFxDraw(ctx, registry, programs, batcher, opts) {
   const V = new Float32Array(7), G = new Float32Array(6);
   const V_RAIN = 4, V_OX = 5, V_OY = 6;
   const uRainVec = new Float32Array(4), uRainColVec = new Float32Array(4);
+  let rainClock = -1, rainIce = 0;
   /** depthZ(layer, TOP) per contracts.LAYER, so the particle loop calls nothing. */
   const layerZ = new Float32Array(LAYER_COUNT);
   for (let l = 0; l < LAYER_COUNT; l++) layerZ[l] = depthZ(l, TOP);
@@ -631,6 +634,7 @@ export function createFxDraw(ctx, registry, programs, batcher, opts) {
 
   function syncRain(rain) {
     V[V_RAIN] = rain ? rain.amount : 0;
+    rainClock = rain && rain.clock >= 0 ? rain.clock : -1; rainIce = rain ? rain.ice || 0 : 0;   // frozen rain
     // A new vfx object starts its own version count, so the object and the array are compared
     // too: a new room never keeps the old room's columns (round-2 code finding 3).
     if (!rain || rain === colRain && rain.heights === colHeights && rain.version === colVersion && colGl === colTex.obj) return;
@@ -700,7 +704,9 @@ export function createFxDraw(ctx, registry, programs, batcher, opts) {
         gl.uniform1i(p.u.uFogLight, units[2]);
         gl.uniform1f(p.u.uFogOn, fogTex ? 1 : 0);
         uRainVec[0] = V[V_RAIN]; uRainVec[1] = RAIN_TAN;
-        uRainVec[2] = ((view.tick % RAIN_WRAP_TICKS) + (view.alpha || 0)) / 60;
+        // Frozen rain: the rain keeps its own clock (held while frozen), and the drops turn to bright ice.
+        uRainVec[2] = rainClock >= 0 ? (rainClock % RAIN_WRAP_TICKS) / 60 : ((view.tick % RAIN_WRAP_TICKS) + (view.alpha || 0)) / 60;
+        gl.uniform1f(p.u.uRainIce, rainIce);
         uRainVec[3] = o.rainSplash === undefined ? 0.03 : o.rainSplash;
         uRainColVec[0] = colCount; uRainColVec[1] = TILE_PX;
         uRainColVec[2] = o.rainBase === undefined ? FX.rainBase : o.rainBase; uRainColVec[3] = FX.rainFogGain;
