@@ -51,7 +51,7 @@ export const SEL_OUT = 0.62;
 // OKLab with SHARE_LIFT added to its L (a lit side reads better than a darker one) and SHARE_AB weight on a
 // and b (keep the hue), within SHARE_MAX; below SHARE_FLOOR L (ink) never.
 // R4 P4A (carry-over): night toe lift in the composite (see the pick).
-export const NIGHT_TOE = 0.8, NIGHT_SHOULDER = 0.3;
+export const NIGHT_TOE = 0.8, NIGHT_SHOULDER = 0.4;
 // R4 P4A (carry-over): cool lights on the ground at dusk and day: the light over LIGHT_EDGE1 of the lit value
 // (its ramp over LIGHT_FORCE), none under LIGHT_EDGE0, a hashed dither between (see the pick).
 export const LIGHT_EDGE0 = 0.1, LIGHT_EDGE1 = 0.4, LIGHT_FORCE = 0.5;
@@ -103,7 +103,7 @@ const float SEL_OUT = ${SEL_OUT.toFixed(3)};
 // Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
 const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_INK_W = 0.2, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
-const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08;
+const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08, POOL_SOFT = 0.35, POOL_EDGE_SOFT = 0.3;
 // R3 P3E (M-DUSK): no gradient dither in the dark (cast shadows, fog of war, dusk and night ground). There
 // the two ramp colors differ most in hue, so the Bayer cells read as a dot grid on a dark block. Dusk ground
 // dithers with a hash, not the Bayer cell (see the pick below).
@@ -336,14 +336,19 @@ void main() {
           // Inner rings only (falloff sum over POOL_INNER), where the light gives over uPoolInfo.y of
           // the lit value, and where it really arrived (fog of war or a shadow leaves c darker).
           float lc = luma(c);
-          if (pm.g >= POOL_INNER && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) { ramp = lr; lit = true; }
+          // P5C (R5): the inner edge is a world-anchored dither over POOL_SOFT of falloff, so the light's ramp
+          // fades into the ground's and a pool reads as light, not a flat stain with a hard rim.
+          float hp = fract(sin(dot(vec2(A), vec2(39.3468, 11.135))) * 43758.5453);
+          if (pm.g >= POOL_INNER + (hp - 0.5) * POOL_SOFT && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) { ramp = lr; lit = true; }
           // R3 P3E (M-LAMPS falloff): the outer ring of a floor pool, where the lamp gave at least
           // POOL_EDGE_SHARE of the lit value (light pass alpha), is matched in the light's ramp too. In the
           // ground's own ramp it was one lighter step of grass: a lime-green halo round every amber pool.
           // Warm pools only (lamps, torches, fire bowls; lit red over blue), and the pick must keep the lit
           // lightness (POOL_EDGE_L), or the ground keeps its ramp: a cool light ramp with no dark step
           // (violet and teal spell lights) put a flat bright blue disc there.
-          else if (id == TERRAIN && pm.g > POOL_OUTER && lit0.r > lit0.b && 1.0 - texelFetch(uLitTex, p, 0).a >= POOL_EDGE_SHARE) { ramp = lr; lit = true; edgeLit = true; }
+          // P5C (R5): the rim is dithered too: the pick's share threshold moves with the same hash over
+          // POOL_EDGE_SOFT, so the pool's edge falls off in scattered pixels instead of a hard circle.
+          else if (id == TERRAIN && pm.g > POOL_OUTER && lit0.r > lit0.b && 1.0 - texelFetch(uLitTex, p, 0).a >= POOL_EDGE_SHARE + hp * POOL_EDGE_SOFT) { ramp = lr; lit = true; edgeLit = true; }
         }
       }
     }

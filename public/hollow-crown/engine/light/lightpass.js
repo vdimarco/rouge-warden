@@ -110,6 +110,8 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
 
 const float FOLIAGE_RIM = 1.2, FOLIAGE_SKY = 0.3;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+const float FOG_FLOOR_NIGHT = 0.1;   // unknown fog of war at night: luma floor (P5C)
+const vec3 FOG_LIFT = vec3(0.62, 0.72, 1.0); // a cool night blue
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -264,8 +266,17 @@ void main() {
     float t = 0.5 + (bayer4(q) - 0.5) * 0.12;
     if (f.r < t) {
       float l = dot(c, vec3(0.3, 0.59, 0.11));
+      // P5C (R5): at night unknown ground keeps a dim cool shape and is never a black band (R4: the top
+      // 35% of a 390x844 night frame was near black): a little of its own value, then a luma floor in a
+      // cool blue. Night only (the night weight from the moon-shadow grade, uGrade.w = 1 - 0.6 night), so
+      // dusk keeps its dark fog and its dot-grid numbers. Explored ground is left as it was.
+      float nightW = clamp((1.0 - uGrade.w) / 0.6, 0.0, 1.0);
       if (f.g >= t) c = mix(vec3(l), c, 0.35) * uGrade.z + uShadowTint * 0.12;
-      else c = uInk + c * 0.06;
+      else {
+        c = uInk + mix(c, mix(vec3(l), c, 0.3), nightW) * mix(0.06, 0.18, nightW);
+        float lf = luma(c), floorL = FOG_FLOOR_NIGHT * nightW;
+        if (lf < floorL) c += (floorL - lf) * FOG_LIFT / luma(FOG_LIFT);
+      }
       oGlow = vec4(0.0);
       share = 0.0;
     }

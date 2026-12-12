@@ -6,12 +6,13 @@
 //  1. The menus: title -> side -> pick -> loading -> match by keyboard (Enter on each screen) starts a
 //     3v3 match (D2 default) with the picked side, six heroes and the G4 bots.
 //  2. __hc.start({ bot: true }), then up to 20 minutes of game time with the player's hero played by a
-//     bot: the match ends, the result screen shows with a winner, and no console error was logged.
+//     bot: the match ends within 10 minutes of game time (D3; 15 s of ending allowed), the result screen shows with a winner, and no console error was logged.
 //  3. The result screen holds the winner, the player's side, an MVP and six rows; Enter on it leads on.
 //  4. (R1 fix) The match's banners and ending: Night falls at the first dusk, first blood, and the
 //     crownstone ending (slow, camera, victory pose) before the result, with an MVP id.
 //  5. (R1 fix) Casts and deaths are drawn: 15 s stepped one tick a frame from 2:00; every cast on screen
 //     plays a clip with a cast or release event within 1 s, and every seen death plays the death clip.
+//     Item actives (ability ids '<item>.use', P5B) have no cast clip and are left out (P5C).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +49,7 @@ async function open(w = 1280, h = 720) {
   return { page, errors };
 }
 
-await check('menus: Enter through title, side, pick and loading starts a 5v5 match', async () => {
+await check('menus: Enter through title, side, pick and loading starts a 3v3 match', async () => {
   const { page, errors } = await open();
   const seen = [];
   for (let k = 0; k < 40; k++) {
@@ -69,7 +70,7 @@ await check('menus: Enter through title, side, pick and loading starts a 5v5 mat
 });
 
 let result = null;
-await check('bot match: within 20 minutes of game time a result screen with a winner, no console errors', async () => {
+await check('bot match: within 10 minutes of game time (D3) a result screen with a winner, no console errors', async () => {
   const { page, errors } = await open();
   const start = await page.evaluate((o) => window.__hc.start(o), { side: process.env.SIDE || 'emberhold', hero: process.env.HERO || 'brannoc', bot: true, seed: SEED });
   const t0 = Date.now();
@@ -87,6 +88,7 @@ await check('bot match: within 20 minutes of game time a result screen with a wi
   result = { ...s, ui, evs };
   assert(s.screen === 'result', `no result after ${s.time.toFixed(0)} s (screen ${s.screen}, score ${s.score})`);
   assert(s.winner === 0 || s.winner === 1, 'no winner: ' + s.winner);
+  assert(s.time <= 615, `result at ${s.time.toFixed(0)} s, over the 10 minutes of D3`);
   assert(errors.length === 0, 'console errors: ' + errors.slice(0, 3).join(' | '));
   const m = Math.floor(s.time / 60), sec = Math.floor(s.time % 60);
   return `${start.hero} (team ${start.team}); winner ${s.winner} at ${m}:${String(sec).padStart(2, '0')} (${s.result && s.result.reason}), kills ${s.score.join('-')}; ${((Date.now() - t0) / 1000).toFixed(0)} s wall`;
@@ -121,7 +123,7 @@ await check('casts and deaths are drawn (15 s, one tick a frame)', async () => {
     const hc = window.__hc, t0 = hc.state().tick, deaths = new Map(), onScreen = new Map();
     for (let k = 0; k < 450; k++) {
       hc.step(1);
-      for (const e of hc.events(hc.state().tick - 1)) if (e.type === 'castStart' && !onScreen.has(e.id + ':' + e.tick)) onScreen.set(e.id + ':' + e.tick, !!hc.anim(e.id));
+      for (const e of hc.events(hc.state().tick - 1)) if (e.type === 'castStart' && !onScreen.has(e.id + ':' + e.tick)) { const ab = window.__hcApp.mirror.f.castAb[e.id] || ''; onScreen.set(e.id + ':' + e.tick, !!hc.anim(e.id) && !/\.use$/.test(ab)); }
       for (const e of hc.events(hc.state().tick - 1)) if (e.type === 'death' && !deaths.has(e.id + ':' + e.tick)) deaths.set(e.id + ':' + e.tick, { id: e.id, tick: e.tick, clip: null });
       for (const d of deaths.values()) if (!d.clip) { const a = hc.anim(d.id); if (a) d.rig = true; if (a && a.clip === 'death') d.clip = 'death'; }
     }
