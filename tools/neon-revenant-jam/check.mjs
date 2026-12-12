@@ -1,14 +1,15 @@
 // Checks the OpenGame Jam build of Neon Revenant (run build.mjs first):
 //  - the ZIP has index.html at its root, and the page loads its scripts by relative paths only;
 //  - nothing in the build talks to the network: no arcade analytics, no play-test recorder, no absolute addresses;
-//  - every module import, worker and data file that the game loads at boot is in the build;
+//  - the game's code is one bundle (src/main.js) with no imports left, and every module it was built from, its
+//    worker and every data file that the game loads at boot are accounted for;
 //  - the build stays inside its size budget (the jam scores performance, and a small download starts fast).
 //
 //   node tools/neon-revenant-jam/check.mjs
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { OUT, ZIP } from './build.mjs';
+import { OUT, ZIP, GAME, KEEP_JS } from './build.mjs';
 
 /** Budgets in bytes. The ZIP is what a player downloads; the folder is what the browser may fetch. */
 const BUDGET = { zip: 1.5 * 1048576, folder: 3 * 1048576 };
@@ -56,11 +57,13 @@ for (const f of files) {
 }
 ok.push(`no tracking or network calls in ${files.length} files`);
 
-// 4. Every module, worker and data file the game loads is in the build. Follow imports from main.js.
+// 4. The modules the bundle was built from: follow the source's imports from main.js, so a missing file fails here
+// and not in a player's browser. Then the bundle itself: no import or export left, and its worker in the build.
 const IMPORT_RE = /(?:^|[;\n}])\s*(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|(?:^|[;\n])\s*import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|new URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
 const seen = new Set();
 const missing = [];
-const stack = [join(OUT, 'src/main.js')];
+const SRC = join(GAME, 'src');
+const stack = [join(SRC, 'main.js')];
 while (stack.length) {
   const f = stack.pop();
   if (seen.has(f)) continue;
@@ -68,17 +71,25 @@ while (stack.length) {
   const text = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   for (const m of text.matchAll(IMPORT_RE)) {
     const spec = m[1] || m[2] || m[3] || m[4];
-    if (!spec.startsWith('.')) { missing.push(`${rel(f)} imports a bare or absolute module "${spec}"`); continue; }
+    if (!spec.startsWith('.')) { missing.push(`${relative(SRC, f)} imports a bare or absolute module "${spec}"`); continue; }
     const target = resolve(dirname(f), spec);
-    if (!existsSync(target)) missing.push(`${rel(f)} imports ${spec}, which is not in the build`);
+    if (!existsSync(target)) missing.push(`${relative(SRC, f)} imports ${spec}, which is not there`);
     else if (target.endsWith('.js')) stack.push(target);
   }
 }
-check(missing.length === 0, `all ${seen.size} modules reached from main.js are in the build`, missing.join('\n  '));
+check(missing.length === 0, `all ${seen.size} source modules reached from main.js are there`, missing.join('\n  '));
+const bundleText = readFileSync(join(OUT, 'src/main.js'), 'utf8');
+const leftImports = [...bundleText.matchAll(/(?:^|[;}\n])\s*(?:import\s*(?:[\w{*][^;]*?from\s*)?["'][^"']+["']|export\s*[{*][^;]*?from\s*["'][^"']+["'])/g)];
+check(leftImports.length === 0, 'the bundle has no imports left', `the bundle still imports: ${leftImports.slice(0, 3).map((m) => m[0].trim()).join(' | ')}`);
+const urls = [...bundleText.matchAll(/new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g)].map((m) => m[1]);
+const badUrls = urls.filter((u) => !existsSync(resolve(OUT, 'src', u)));
+check(urls.length > 0 && badUrls.length === 0, `the bundle's ${urls.length} file address(es) (the audio worker) are in the build`, 'the bundle points at missing files: ' + badUrls.join(', '));
+const strayJs = files.filter((p) => p.endsWith('.js') && rel(p).startsWith('src/') && !KEEP_JS.includes(rel(p).slice(4)));
+check(strayJs.length === 0, 'src/ holds only the bundle, the data pack and the worker', 'unbundled modules left in src/: ' + strayJs.slice(0, 5).map(rel).join(', '));
 
 // Data files: every literal ./data path, and the lists the boot code fills in.
-const main = readFileSync(join(OUT, 'src/main.js'), 'utf8');
-const items = readFileSync(join(OUT, 'src/game/items.js'), 'utf8');
+const main = readFileSync(join(SRC, 'main.js'), 'utf8');
+const items = readFileSync(join(SRC, 'game/items.js'), 'utf8');
 const listOf = (text, re) => { const m = text.match(re); return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null; };
 const dataMissing = [];
 const want = (p) => { if (!existsSync(join(OUT, 'src', p))) dataMissing.push(p); };
