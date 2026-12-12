@@ -216,3 +216,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Light pools for the wave-2 glowing effects
 - [ ] Win rate 42 to 58% for every hero over 200 drafted bot matches (see HISTORY for the last run)
 - [ ] Labels, icons, sounds and display heights for the six heroes in files other packages own (requested)
+
+## R6 P6B: the outcome must follow play
+
+- [x] `qa/hollow-crown/balance.mjs`: swap matches, side wins with 95% intervals, structure damage by source, lanes lost, objectives taken, kill and gold leaders, per-hero win rates
+- [x] Side bias cause found: team 1's lane goal sat one nav cell off the mirror, and flow ties went by heap order (`engine/nav/flow.js` fixed; nav.test mirror check); new creeps faced +z and team 0's waves stood turning (`bots/index.js` faces them; rule request to P6C)
+- [x] Blocked move orders: `engine/nav/stand.js` (standSpot, routeAround, structureBodies), main.js walks to the spot or shows "Can't go there"; nav.test 200 clicks; move.js arrival on a body on the goal's side
+- [x] No first-match hint during practice (main.js); meta.e2e entry checks it
+- [ ] Side gate on each 100 swap matches at 45 to 55% (seeds 1-50: 43%, 51-100: 58%; 200 together 50.5%)
+- [ ] Play matters: idle hero team at most 25%, kill leader at least 65%, tiers series, last-hit order (see HISTORY R6 P6B)
+- [ ] Spec validation: see HISTORY R6 P6B

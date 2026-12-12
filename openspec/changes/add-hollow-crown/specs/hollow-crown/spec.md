@@ -939,3 +939,37 @@ The title SHALL offer a guided practice. The practice SHALL teach move, tower ra
 - GIVEN the colorblind setting is on
 - WHEN heroes are seen in a match
 - THEN an enemy hero's ring has 4 notches and an ally's ring has none
+
+### Requirement: The outcome follows play, and a blocked order still moves (R6 P6B)
+
+The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fields SHALL be team 0's turned half round, and new lane creeps SHALL face their way before they walk. A move or attack-move onto a blocked tile or a building SHALL walk to the nearest spot within 4 tiles of the click where the hero can stand; if there is none, the game SHALL show "Can't go there" for at least 1 s. The first-match hint SHALL not show during the guided practice.
+
+#### Scenario: The two teams' lane fields are mirror images
+
+- GIVEN `node qa/hollow-crown/nav.test.mjs` on Ardenmere
+- WHEN the lane fields of team 0 (lane k) and team 1 (lane 2 - k) are built
+- THEN every mirror cell has the same value and the opposite direction
+
+#### Scenario: The sides win alike
+
+- GIVEN `node qa/hollow-crown/balance.mjs 50 normal 1` and `50 normal 51` (swap matches: each seed twice, the picks on both sides)
+- WHEN the matches end
+- THEN each side wins 45 to 55% over the matches, and the report shows per side the structure damage from waves, heroes and the boss, the lanes lost, the objectives taken, and each hero's win rate with a 95% interval
+
+#### Scenario: A click on a building walks to its edge
+
+- GIVEN a hero at (10, 120) on Ardenmere at 1280x720 or 390x844
+- WHEN the player right-clicks (17.1, 113.7) on the Crownstone, or taps it on touch
+- THEN the hero moves within 0.5 s and stops within 2 tiles of the click; over 200 random blocked clicks near buildings the hero walks to a standable spot (ending within 1 tile of it) or the cue shows, and it never stands idle without the cue
+
+#### Scenario: A click deep in a wood gives the cue
+
+- GIVEN a click with no standable spot within 4 tiles
+- WHEN the player orders a move or attack-move there
+- THEN the hero gets no order, a red ring marks the click, "Can't go there" shows for 1.4 s and a clink plays
+
+#### Scenario: No first-match hint in practice
+
+- GIVEN the title's Practice entry at 1280x720 or 390x844
+- WHEN the guide starts
+- THEN `practiceStep` is `move` and the first-match hint box does not show
