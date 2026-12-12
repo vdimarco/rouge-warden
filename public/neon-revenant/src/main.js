@@ -937,11 +937,15 @@ function submitArsenalThing(kind, x, y, ang, facing, glow, ramp) {
  * melts. A flying one is the same shape, turned along its flight.
  */
 function iceRigDef() {
-  return { id: 'ice_drop', boneCount: 1, bones: [{ name: 'b' }], parts: [
-    { shape: 'CAPSULE', bone: 'b', a: [-6, 1], b: [6, 1], r0: 1.6, layer: 0, ramp: 'neon_cyan', shade: 2, flags: 8, emissive: 4 },
-    { shape: 'CAPSULE', bone: 'b', a: [-4, 0.5], b: [4, 0.5], r0: 0.7, layer: 1, ramp: 'pale', shade: 3, flags: 8, emissive: 6 },
-    { shape: 'CIRCLE', bone: 'b', a: [1, 4], r0: 1.1, layer: 0, ramp: 'neon_cyan', shade: 1, flags: 8, emissive: 3 },
-  ] };
+  // A clear slab with five drops frozen mid-fall under it: reads as rain that stopped, not as a lamp.
+  const parts = [
+    { shape: 'CAPSULE', bone: 'b', a: [-7, 1], b: [7, 1], r0: 1.4, layer: 0, ramp: 'glass', shade: 1, flags: 24, emissive: 1 },
+    { shape: 'CAPSULE', bone: 'b', a: [-6, 0], b: [6, 0], r0: 0.5, layer: 1, ramp: 'neon_cyan', shade: 2, flags: 8, emissive: 2 },
+  ];
+  for (const [x, len] of [[-6, 4], [-3, 7], [0, 5], [3, 8], [6, 4]]) {
+    parts.push({ shape: 'CAPSULE', bone: 'b', a: [x, 2], b: [x, 2 + len], r0: 0.55, layer: 0, ramp: 'neon_cyan', shade: 1, flags: 8, emissive: 2 });
+  }
+  return { id: 'ice_drop', boneCount: 1, bones: [{ name: 'b' }], parts };
 }
 function submitIce() {
   if (iceRig < 0) return;
@@ -949,7 +953,7 @@ function submitIce() {
   for (let i = 0; i < s.n; i++) {
     const k = s.state[i];
     if (k === SHARD_STATE.NONE || (k === SHARD_STATE.HANG && melting)) continue;
-    sys.rigDraw.submit(iceRig, iceBone, Math.round(s.x[i]), Math.round(s.y[i]), 1, LAYER.PICKUP, 0, 0, 0, 0, k === SHARD_STATE.FLY ? 6 : 3);
+    sys.rigDraw.submit(iceRig, iceBone, Math.round(s.x[i]), Math.round(s.y[i]), 1, LAYER.PICKUP, 0, 0, 0, 0, k === SHARD_STATE.FLY ? 3 : 0);
   }
 }
 function submitPickup(kind, x, y) {
