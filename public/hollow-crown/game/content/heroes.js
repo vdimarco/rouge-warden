@@ -100,7 +100,7 @@ export const HEROES = {
   hesper: hero('hesper', {
     name: 'Hesper Slagwright', title: 'the Foundry Keeper', faction: 'emberhold', role: 'controller', difficulty: 'normal',
     pitch: 'Pour slag, ring the kiln, close the road. Nobody walks where she says no.',
-    stats: { hp: 490, mana: 310, armor: 1, dmg: 43, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    stats: { hp: 510, mana: 310, armor: 1, dmg: 45, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
     growth: { hpMax: 72, manaMax: 34, armor: 0.3, damage: 2.6 },
     traitStatus: 'slag-skin',
     light: { color: '#ffb02e', radius: 3, flicker: true, pulse: 0 },
@@ -129,7 +129,7 @@ export const HEROES = {
   corran: hero('corran', {
     name: 'Corran Bellhammer', title: 'the Anvil Bell', faction: 'emberhold', role: 'bruiser', difficulty: 'easy',
     pitch: 'A bell-founder with a hammer. Ring them, dent their armour, take the hits on the anvil.',
-    stats: { hp: 640, mana: 210, armor: 3, dmg: 57, interval: 1.6, range: 1.6, move: 5.4, hpRegen: 2.5, manaRegen: 1.0 },
+    stats: { hp: 660, mana: 210, armor: 3, dmg: 59, interval: 1.6, range: 1.6, move: 5.4, hpRegen: 2.5, manaRegen: 1.0 },
     growth: { hpMax: 90, manaMax: 24, armor: 0.5, damage: 3.7 },
     traitStatus: 'ringing-iron',
     light: { color: '#ffb84a', radius: 2.5, flicker: true, pulse: 0 },
@@ -138,8 +138,8 @@ export const HEROES = {
   ysolde: hero('ysolde', {
     name: 'Ysolde Ashreader', title: 'the Ember Scribe', faction: 'emberhold', role: 'mage', difficulty: 'normal',
     pitch: 'She writes in fire. Mark a foe, hush the crowd, burn the page under them.',
-    stats: { hp: 510, mana: 320, armor: 1, dmg: 47, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
-    growth: { hpMax: 68, manaMax: 34, armor: 0.3, damage: 2.7 },
+    stats: { hp: 510, mana: 320, armor: 1, dmg: 49, interval: 1.5, range: 6, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 68, manaMax: 34, armor: 0.3, damage: 2.9 },
     traitStatus: 'kindled-ink',
     light: { color: '#ff7a3a', radius: 2.5, flicker: true, pulse: 0 },
     colors: ['#5a2030', '#e8d8b0', '#ff7a3a', '#2a2030'], rig: 'heroes-3#ysolde',
