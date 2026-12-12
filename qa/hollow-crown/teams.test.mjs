@@ -32,10 +32,10 @@ test('picks: 3v3 teams share no hero, for any seed and player hero; the player i
   }
 });
 
-test('picks: 5v5 with six heroes keeps each team free of repeats and uses every hero', () => {
+test('picks: 5v5 with ten heroes keeps each team free of repeats and uses every hero', () => {
   const p = disjointPicks({ size: 5, rng: rngOf(7) });
   assert.equal(new Set(p[0]).size, 5); assert.equal(new Set(p[1]).size, 5);
-  assert.equal(new Set([...p[0], ...p[1]]).size, 6);
+  assert.equal(new Set([...p[0], ...p[1]]).size, Math.min(10, C.HERO_IDS.length));
 });
 
 test('picks: factions are flavour, so a team is not always one faction', () => {

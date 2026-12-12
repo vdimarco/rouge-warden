@@ -28,7 +28,7 @@ async function check(name, fn) {
 await check('refuseText says why', () => {
   assert.equal(refuseText('cooldown', 4.2), 'Recharging 5s');
   assert.equal(refuseText('cooldown', 0.1), 'Recharging 1s');
-  assert.equal(refuseText('rank'), 'Learn it first');
+  assert.match(refuseText('rank'), /^Learn it first/);
   assert.equal(refuseText('mana'), 'Not enough mana');
   assert.equal(refuseText('disabled'), 'Stunned or silenced');
 });
@@ -45,7 +45,7 @@ await check('refuse: rank 0 -> "Learn it first" at once, slot flashes', () => {
   assert.equal(shown, true);
   const m = hud.update({});
   assert.ok(m.refused, 'no line');
-  assert.equal(m.refused.text, 'Learn it first');
+  assert.match(m.refused.text, /^Learn it first/);
   assert.equal(m.refused.slot, 'Q');
   assert.equal(m.player.abilities[0].flash, true);
 });

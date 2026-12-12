@@ -49,6 +49,8 @@ for (const [id, h] of Object.entries(HEROES)) {
     clips[name] = clone(c);
   }
   for (const [name, src] of Object.entries(h.clips)) clips[name] = { ...clone(base.clips[src]), notes: `from ${baseId} ${src}` };
+  // R5 integration: a copied clip may name a dropped clip as next (ossery castQ -> castQ_pull). Drop that link.
+  for (const c of Object.values(clips)) if (c.next && !(String(c.next).split(' ')[0] in clips)) delete c.next;
   u.clips = clips;
   units[id] = u;
 }

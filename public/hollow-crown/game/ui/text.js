@@ -33,11 +33,24 @@ export const ABILITY_TEXT = {
   'wren.q': ['Resonant Shard', 'Pierces and marks foes'], 'wren.w': ['Echo Note', 'Stuns marked foes'],
   'wren.e': ['Shatterward', 'Shell, then a slowing burst'], 'wren.r': ['Grand Chord', 'Three pulses, last stuns'],
   'wren.trait': ['Resonance', 'Every 4th cast refunds mana'],
+  // R5 wave 1 (P5A heroes, names from the P5A report; added at R5 integration).
+  'pell.q': ['Flue Dash', 'Hit a line, dash down it'], 'pell.w': ['Soot Cloud', 'Burst that soots and slows'],
+  'pell.e': ['Rooftop Hop', 'A short blink'], 'pell.r': ['Chimney Fall', 'Leap, root, hit the weak'],
+  'pell.trait': ['Clean Sweep', 'A kill cuts Hop and gives mana'],
+  'hesper.q': ['Slag Pour', 'A pool that burns and slows'], 'hesper.w': ['Kiln Ring', 'Ground glows, then roots'],
+  'hesper.e': ['Firebreak', 'A spark wall that silences'], 'hesper.r': ['Foundry Floor', 'A wide field that burns'],
+  'hesper.trait': ['Slag Skin', 'Armor; her hits slow'],
+  'fenna.q': ['Mending Thread', 'Heal an ally over time'], 'fenna.w': ['Snare Silk', 'A line that roots'],
+  'fenna.e': ['Cocoon', 'Cleanse and shield an ally'], 'fenna.r': ['Shroud Weave', 'Heal and guard allies near'],
+  'fenna.trait': ['Silk Sense', 'More vision and mana regen'],
+  'ossery.q': ['Seed Lob', 'A seed that bursts'], 'ossery.w': ['Burr Field', 'Burrs that prick and slow'],
+  'ossery.e': ['Dig In', 'Root self for range and damage'], 'ossery.r': ['Thornfall', 'Five volleys on a marked area'],
+  'ossery.trait': ['Long Stalk', '+1 attack range'],
 };
 export const abilityName = (id) => (ABILITY_TEXT[id] ? ABILITY_TEXT[id][0] : id);
 export const abilityLine = (id) => (ABILITY_TEXT[id] ? ABILITY_TEXT[id][1] : '');
 
-export const ROLE_NAME = { tank: 'Tank', carry: 'Ranged carry', support: 'Support', assassin: 'Assassin', bruiser: 'Bruiser', mage: 'Mage' };
+export const ROLE_NAME = { tank: 'Tank', carry: 'Ranged carry', support: 'Support', assassin: 'Assassin', bruiser: 'Bruiser', mage: 'Mage', controller: 'Zone control', siege: 'Ranged siege' };
 export const DIFFICULTY = ['easy', 'normal', 'hard'];
 
 // Short item lines for the shop (BIBLE 14). The full text lives in content/items.js.
@@ -68,6 +81,10 @@ export const STATUS_TEXT = {
   'deep-roots-on': 'ROOTED', 'gorrum.overgrowth': 'GROWTH', 'gorrum.elder': 'ELDER', resonance: null, 'wren.resonating': 'MARK',
   'wren.shatterward': 'SHELL', mending: 'MEND', swiftwater: 'SWIFT', 'regents-ember': 'EMBER', 'ember-creep': null,
   'second-wick': 'WICK', wellglow: 'GLOW', 'hold-fast': 'HOLD', enrage: 'ENRAGE', 'lampmoth.dust': null, 'cindermaw.maul': null,
+  // R5 wave 1 heroes and items (added at R5 integration).
+  'clean-sweep': null, 'pell.sooted': 'SOOT', 'slag-skin': null, 'hesper.choked': 'SILENT', 'silk-sense': null,
+  'fenna.thread': 'MEND', 'fenna.cocoon': 'COCOON', 'fenna.shroud': 'GUARD', 'long-stalk': null, 'ossery.dug': 'DUG IN',
+  ashen: 'ASHEN', rust: 'RUST', 'tidecall-ward': 'WARD', bastion: 'BASTION',
 };
 
 // Loading tips (BIBLE 16 step 4).

@@ -57,6 +57,7 @@ import { PING_SOUNDS } from './audio/events.js';
 import { signalsOf, PING_COLORS, PING_SHOW } from './bots/signals.js';
 import { createPingWheel } from './ui/ping-wheel.js';
 import { drawShopGlow } from './ui/shop.js';
+import { createTeamCue } from './ui/team-cue.js';
 
 const log = createLog('main');
 export const MOOD_TIMES = { dawn: 15, day: 60, dusk: 165, night: 240 };
@@ -305,6 +306,7 @@ export function boot(canvas, opts = {}) {
   }));
   if (settingsApplied.missing.length) log.warn('settings without a handler: ' + settingsApplied.missing.join(', '));
   setHowtoKeys(actions.keymap);
+  const teamCue = createTeamCue();
   const sink = { lights: [], decals: [], shake: (px, s) => camera.shake(px, s) };
   const placeView = {
     rect: [0, 0, 0, 0], mood: 'dusk', placeAt: (x, z) => placeAt(x, z), water: () => false, heightAt,
@@ -604,6 +606,7 @@ export function boot(canvas, opts = {}) {
       }
       case 'respawned': if (st.match && lookup) moments.onRespawn(lookup.team(e.unit)); break;
       case 'recallStart': case 'recallCancel': case 'recalled':
+        if (view.recallEvent) view.recallEvent(type, e.unit); // R5 integration: P5E recall clip for every unit
         if (e.unit === st.match.player.id) events.push({ tick: st.tick, type, reason: e.reason });
         break;
       case 'banner': banners.push(e.kind, e.text, e.team); break;
@@ -1277,6 +1280,7 @@ export function boot(canvas, opts = {}) {
     const vw = viewWorld();
     for (const d of selection.decals(vw, rangeOf)) decals.push(d);
     drawExtra.self = playerMark(vw);
+    if (settings.get('colorblind') && st.match) teamCue.decals(vw, st.match.player.team, drawExtra.self, decals); // R5 integration: P5F cue
     drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawFlares(flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawObjectiveMarks();
