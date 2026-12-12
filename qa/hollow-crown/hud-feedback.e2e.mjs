@@ -78,7 +78,7 @@ await check('P3C wiring present (hud.refuse, aim module in main.js)', async () =
 await check('Q at rank 0: "Learn it first" within 1 frame', async () => {
   await page.keyboard.press('KeyQ'); await step(1);
   const r = await refused(), w = await widget('hud:refused');
-  assert(r.text === 'Learn it first', 'text ' + r.text);
+  assert(/^Learn it first/.test(r.text), 'text ' + r.text); // R5: the toast now says how to learn (press U / tap +)
   assert(w && w.css.w > 20, 'no hud:refused label');
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, 'hud-locked.png') });

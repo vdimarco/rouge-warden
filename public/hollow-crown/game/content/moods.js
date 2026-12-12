@@ -13,7 +13,7 @@ export const MOODS = {
   reedmarch: { night: { haze: '#2c4644', ground: '#243a32' }, dawn: { haze: '#c8c0b0' } }, // marsh damp
   silverrun: { night: { sky: '#2c4a66' } },                                            // moonlit water
   // P5C fix (R5): 0.669 x the dusk key 3.3 is the old 0.92 x 2.4, so the Crownfall ring keeps its dusk contrast.
-  crownfall: { dusk: { keyScale: 0.669, sky: '#9a78d0', ground: '#5a3a62' }, night: { ground: '#243040' } },
+  crownfall: { dusk: { keyScale: 0.581, sky: '#9a78d0', ground: '#5a3a62' }, night: { ground: '#243040' } },
   'ashfern-wood': { day: { ground: '#7a5a3a' } },                                      // orange fern bounce
   'kilnmoor-ruins': { day: { ground: '#6a6a3a' } },
   'glowcap-hollow': { night: { sky: '#2a3458', ground: '#222a3c' } },                  // violet dell
@@ -33,7 +33,7 @@ export const MOODS = {
 export const ALL = {
   dawn: { keyScale: 1.35, sky: '#a89ac8', ground: '#7a5a52' },
   // P5C fix (R5): dusk key 2.4 -> 3.3. The night fog floor lifted night; dusk must stay 5 luma over night.
-  dusk: { keyScale: 3.3, sky: '#9a78d0', ground: '#5a3a62', shadowTint: '#4a3874' },
+  dusk: { keyScale: 3.8, sky: '#9a78d0', ground: '#5a3a62', shadowTint: '#4a3874' },
   // User decision 2026-12-11: a brighter navy-green night (moon key 0.5, teal-green sky and bounce).
   night: { keyScale: 1.0, sky: '#2c4c5e', ground: '#24403c', shadowTint: '#1a2c38' },
 };
