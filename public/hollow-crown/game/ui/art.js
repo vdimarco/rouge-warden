@@ -108,6 +108,19 @@ const ICONS = {
   'brannoc.trait': ['anvil', [P.grey, P.tan, P.gold], EMB_BG], 'sela.trait': ['candle', [P.bone, P.cream, P.gold], EMB_BG],
   'oriel.trait': ['breath', [P.amber, P.cream, P.gold], EMB_BG], 'mirrow.trait': ['moon', [P.spore, P.glow, P.teal], VEIL_BG],
   'gorrum.trait': ['roots', [P.bark1, P.moss3, P.teal], VEIL_BG], 'wren.trait': ['note', [P.teal, P.glow, P.spore], VEIL_BG],
+  // R5 wave 1 heroes (added at R5 integration; reuse of the shapes above in each hero's colours).
+  'pell.q': ['dash', [P.grey, P.ink, P.orange], EMB_BG], 'pell.w': ['dust', [P.grey, P.ink, P.stone], EMB_BG],
+  'pell.e': ['boot2', [P.bark1, P.grey, P.orange], EMB_BG], 'pell.r': ['drop', [P.ink, P.grey, P.lava1], EMB_BG],
+  'pell.trait': ['brand', [P.grey, P.stone, P.orange], EMB_BG],
+  'hesper.q': ['flame', [P.lava0, P.lava2, P.cream], EMB_BG], 'hesper.w': ['rings', [P.lava1, P.orange, P.gold], EMB_BG],
+  'hesper.e': ['bolt', [P.clay1, P.lava1, P.gold], EMB_BG], 'hesper.r': ['dome', [P.lava0, P.lava1, P.lava2], EMB_BG],
+  'hesper.trait': ['plate', [P.grey, P.clay1, P.lava1], EMB_BG],
+  'fenna.q': ['feather', [P.bone, P.foam, P.teal], VEIL_BG], 'fenna.w': ['knife', [P.bone, P.foam, P.spore], VEIL_BG],
+  'fenna.e': ['shell', [P.bone, P.foam, P.glow], VEIL_BG], 'fenna.r': ['cloak', [P.vio1, P.bone, P.teal], VEIL_BG],
+  'fenna.trait': ['lens', [P.vio1, P.spore, P.glow], VEIL_BG],
+  'ossery.q': ['seed', [P.bark1, P.moss3, P.lime], VEIL_BG], 'ossery.w': ['thorn', [P.moss1, P.moss3, P.lime], VEIL_BG],
+  'ossery.e': ['roots', [P.bark1, P.moss3, P.teal], VEIL_BG], 'ossery.r': ['star', [P.moss2, P.grass, P.lime], VEIL_BG],
+  'ossery.trait': ['grow', [P.moss3, P.bark1, P.lime], VEIL_BG],
   'mending-draught': ['potion', [P.bone, P.foam, P.enemy], ITEM_BG], 'watcher-seed': ['seed', [P.moss2, P.grass, P.lime], ITEM_BG],
   'copper-knife': ['knife', [P.clay1, P.amber, P.bark1], ITEM_BG], 'quilted-vest': ['vest', [P.bark1, P.clay2, P.tan], ITEM_BG],
   'wick-charm': ['charm', [P.tan, P.mana, P.sky], ITEM_BG], 'bramble-band': ['band', [P.moss2, P.grass, P.enemy], ITEM_BG],
@@ -183,6 +196,27 @@ const HEADS = {
     ell(16, 31, 12, 8, 'robe'), box(11, 25, 10, 2, 'trim'), ell(16, 17, 8.5, 9.5, 'robe'), ell(16, 19, 5, 6, 'ice'),
     diamond(5, 10, 2.2, 'crystal'), diamond(16, 2.5, 2.2, 'crystal'), diamond(27, 10, 2.2, 'crystal'),
     box(13, 18, 2, 2, 'violet'), box(18, 18, 2, 2, 'violet'),
+  ] },
+  // R5 wave 1 heads (added at R5 integration). Pell: soot cap and scarf; Hesper: slag helm with a lit visor;
+  // Fenna: pale silk hood with spinner eyes; Ossery: a seed-pod head with a leaf sprout.
+  pell: { bg: P.bark0, ember: true, shapes: [
+    ell(16, 31, 12, 7, 'soot'), box(9, 24, 14, 3, 'coat'), ell(16, 18, 6.5, 7, 'skinWarm'),
+    ellUp(16, 13, 9, 6, 13, 'soot'), box(6, 12, 13, 2, 'soot'), box(10, 20, 12, 2, 'soot'),
+    box(12, 16, 2, 2, 'eye'), box(18, 16, 2, 2, 'eye'),
+  ] },
+  hesper: { bg: P.clay0, ember: true, shapes: [
+    ell(16, 31, 13, 7, 'leather'), ell(16, 17, 9, 9.5, 'iron'), box(8, 15, 16, 4, 'soot'),
+    box(9, 16, 14, 2, 'glow'), box(14, 6, 4, 4, 'brass'), box(11, 22, 10, 2, 'brass'),
+  ] },
+  fenna: { bg: P.navy, ember: false, shapes: [
+    ell(16, 31, 13, 8, 'cream'), ell(16, 17, 9, 10, 'cream'), ell(16, 19, 5.5, 6, 'skinPale'),
+    line(6, 22, 3, 30, 1, 'ice'), line(26, 22, 29, 30, 1, 'ice'),
+    box(12, 17, 2, 2, 'violet'), box(18, 17, 2, 2, 'violet'), box(15, 15, 2, 2, 'violet'),
+  ] },
+  ossery: { bg: P.vio0, ember: false, shapes: [
+    ell(16, 31, 13, 7, 'bark'), ell(16, 19, 9, 8, 'moss'), ell(16, 21, 6, 4, 'bark'),
+    line(16, 11, 16, 4, 1.6, 'antler'), ell(20, 4, 3.5, 2, 'moss'),
+    box(12, 17, 3, 2, 'teal'), box(18, 17, 3, 2, 'teal'),
   ] },
 };
 export const HEAD_IDS = Object.keys(HEADS);
