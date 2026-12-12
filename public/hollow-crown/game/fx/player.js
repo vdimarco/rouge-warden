@@ -41,6 +41,8 @@ export const MAX_PARTICLES = 4000;
 // Viewer-relative spell colours (P4B): ally teal, enemy red-orange, monsters amber.
 export const SIDE = Object.freeze({ ally: '#3fe0c8', enemy: '#ff3d2a', neutral: '#ffb02e' });
 // Dark tones of the side colours: the outline round a bold rim (contrast on bright ground and art).
+// The width of a windup spine line (thinner than a bold rim dash, so checks can tell them apart).
+export const SPINE_W = 0.12;
 export const SIDE_DARK = Object.freeze({ ally: '#063a33', enemy: '#5a0c04', neutral: '#4a2c04' });
 export const MAX_FX_LIGHTS = 160;
 
@@ -302,6 +304,35 @@ export function createPlayer(FX, opts = {}) {
       dashSeg(sink, x + px, y, z + pz, ex + px, ez + pz, color, alpha);
       dashSeg(sink, x - px, y, z - pz, ex - px, ez - pz, color, alpha);
       dashSeg(sink, ex + px, y, ez + pz, ex - px, ez - pz, color, alpha);
+    }
+    if (D.bold) spine(sink, x, y, z, dx, dz, r, color, sideDarkOf(D, I));
+  }
+  // The spine of a bold cone or line (R4 fix): a solid bright line down the middle between two solid
+  // dark ones, ending in an arrowhead. Solid pixels (no dither) read over teal water, wooden decks and a
+  // crowd's own lights, where the dithered fill and dashes washed out; the arrow says "from here, that way".
+  const SPINE_OFF = 0.11;
+  function solid(sink, x, y, z, ux, uz, r, w, color) {
+    if (r <= 0) return;
+    const q = decalRec();
+    decalN++;
+    q.shape = 'line'; q.x = x; q.y = y; q.z = z; q.r = r; q.dir[0] = ux; q.dir[1] = uz; q.spread = 0.5; q.width = w;
+    q.color = color; q.alpha = 1; q.dotted = false; q.inner = 0;
+    sink.decals.push(q);
+  }
+  function spine(sink, x, y, z, dx, dz, r, color, dark) {
+    const s0 = Math.min(0.5, r * 0.15), len = r - s0; // start clear of the caster's feet
+    if (len <= 0.3) return;
+    const sx = x + dx * s0, sz = z + dz * s0, px = -dz * SPINE_OFF, pz = dx * SPINE_OFF;
+    solid(sink, sx + px, y, sz + pz, dx, dz, len, SPINE_W, dark);
+    solid(sink, sx - px, y, sz - pz, dx, dz, len, SPINE_W, dark);
+    solid(sink, sx, y, sz, dx, dz, len, SPINE_W, color);
+    // the arrowhead: two barbs back from the tip, each a dark line under a bright one
+    const ex = x + dx * r, ez = z + dz * r, hl = Math.min(0.9, r * 0.3), a = Math.atan2(dz, dx);
+    for (const sg of [-1, 1]) {
+      const b = a + Math.PI + sg * 0.6, bx = Math.cos(b), bz = Math.sin(b);
+      const nx = -bz * SPINE_OFF * sg, nz = bx * SPINE_OFF * sg;
+      solid(sink, ex + nx, y, ez + nz, bx, bz, hl, SPINE_W, dark);
+      solid(sink, ex, y, ez, bx, bz, hl, SPINE_W, color);
     }
   }
 

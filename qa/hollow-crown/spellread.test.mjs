@@ -9,7 +9,7 @@
 //  7. an unseen enemy caster's windup draws no mark round itself
 import assert from 'node:assert/strict';
 import { FX, createFx } from '../../public/hollow-crown/game/fx/index.js';
-import { createPlayer, SIDE } from '../../public/hollow-crown/game/fx/player.js';
+import { createPlayer, SIDE, SPINE_W } from '../../public/hollow-crown/game/fx/player.js';
 import { aimShape } from '../../public/hollow-crown/game/fx/abilities/aim.js';
 import { ABILITY_BY_ID, abilityInfo } from '../../public/hollow-crown/game/content/abilities.js';
 
@@ -94,7 +94,7 @@ check('3 colours are viewer relative: ally teal, enemy red-orange; setViewer(1) 
   return `ally ${SIDE.ally}, enemy ${SIDE.enemy}, monsters ${SIDE.neutral}`;
 });
 
-check('4 rims are dotted: gaps along cone and line edges, a dotted ring decal round circles', () => {
+check('4 rims are dotted: gaps along cone and line edges, a dotted ring decal round circles; cones and lines have a solid spine', () => {
   const out = [];
   for (const id of ['sela.r', 'brannoc.w', 'oriel.q', 'wren.q', 'brannoc.q', 'wren.w']) {
     const p = createPlayer(FX, { pos, seed: 1 });
@@ -113,13 +113,16 @@ check('4 rims are dotted: gaps along cone and line edges, a dotted ring decal ro
       continue;
     }
     // dashes: thin line decals along the edges, each followed by a gap as long as itself
-    const dashes = sink.decals.filter((d) => d.shape === 'line' && d.width <= 0.3 && d.color === SIDE.ally); // bright dashes (bold rims fill the gaps dark)
+    const dashes = sink.decals.filter((d) => d.shape === 'line' && d.width <= 0.3 && d.width > SPINE_W && d.color === SIDE.ally); // bright dashes (not the spine) (bold rims fill the gaps dark)
     const full = aimShape(id), r = full.r;
     const edge = shape === 'cone' ? 2 * r + 2 * full.spread * r : 2 * r + full.width;
     const drawn = dashes.reduce((t, d) => t + d.r, 0);
     assert.ok(dashes.length >= 8, `${id}: ${dashes.length} rim dashes`);
     assert.ok(dashes.every((d) => d.alpha >= 0.9), `${id}: faint dashes`);
     assert.ok(drawn > edge * 0.3 && drawn < edge * 0.7, `${id}: dashes cover ${(drawn / edge).toFixed(2)} of the edge (dotted: about half)`);
+    // the spine: solid bright lines (the shaft and two barbs) between dark ones
+    const spine = sink.decals.filter((d) => d.shape === 'line' && d.width === SPINE_W);
+    assert.ok(spine.filter((d) => d.color === SIDE.ally).length === 3 && spine.length === 7, `${id}: spine ${spine.length} lines`);
     out.push(`${id} ${shape} ${dashes.length} dashes, ${(drawn / edge).toFixed(2)} of the edge`);
   }
   return out.join(', ');

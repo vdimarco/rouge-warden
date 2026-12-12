@@ -330,6 +330,12 @@ When a hero starts a cast (the sim's castStart, before the cast point), the grou
 - WHEN the enemy hero starts the spell
 - THEN the mark's red-orange rim with its dark outline shows round or beside the crowd in the first frame, and the judge can name its shape and side
 
+#### Scenario: Line over water
+
+- GIVEN an allied hero on a riverbank aims a line spell across a wooden bridge over the river
+- WHEN the hero starts the spell
+- THEN a solid teal arrow with a dark edge runs down the middle of the line to its far end, and the judge can name it a teal line
+
 #### Scenario: Own side
 
 - GIVEN the player is Veilwood
