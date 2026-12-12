@@ -599,6 +599,18 @@ Gold SHALL follow play: no passive gold while dead, a lane share for creeps that
 - WHEN a team-0 hero kills a team-1 hero
 - THEN the killer and the assists share (gap - gapFrom) x perGap extra gold, at most `tithe.max`, and the HUD gets a `tithe` event and banner; a kill the other way pays no tithe
 
+#### Scenario: The team behind earns faster (R5 P5B fix)
+
+- GIVEN team 0 trails team 1 in net worth by more than `gold.catchUp.from`
+- WHEN a second of match time passes
+- THEN each team-0 hero gets `gold.catchUp.perK` more passive gold for each 1000 behind past `from`, at most `gold.catchUp.max`, and team 1 gets none extra
+
+#### Scenario: A finished build still spends (R5 P5B fix)
+
+- GIVEN a bot past its 5 core items with a full bag and gold for the next extra on its line
+- WHEN it is at a shop
+- THEN it sells its cheapest item and buys the extra, so `node qa/hollow-crown/economy.mjs 20 tiers 1 --objectives` keeps the median unspent gold at most 1500 on every tier
+
 #### Scenario: A Lantern well
 
 - GIVEN a lit well (2:00, then every 2:00 after a take)

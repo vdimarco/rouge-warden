@@ -117,6 +117,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Checks: `qa/hollow-crown/items.test.mjs`, `qa/hollow-crown/economy.mjs`
 - [x] main.js opens the shop at 0:00, wires the glow and the waystone button (P5D)
 - [ ] Last hits per hero by 10:00 at Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 (bot farming, P5D)
+- [x] Fix round: core lines cost about 4560 (R4 build about 5080), so `bot.mjs 10 normal` has 4.88 of 5 by 8:00 (53 of 60 full)
+- [x] Fix round: level 12 median 7:30 to 8:30 on Normal and Hard against the current bots (XP 4.1 a second, catch-up 100%)
+- [x] Fix round: the 4 new heroes get their role's line and extras (rules buildOf used the fixed mixed core for them)
+- [x] Fix round: catch-up gold, a stronger Ember Tithe, lower kill gold and kill XP
+- [ ] Fix round: kill gap at 10:00 at most 3.0 on every run (Normal 3.10 to 3.55; near the chance floor of about 2.7)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
 
 
