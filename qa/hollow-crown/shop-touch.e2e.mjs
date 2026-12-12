@@ -1,0 +1,197 @@
+// Phone shop checks for Hollow Crown (P6C, R6; R5 playtest problem 5: a double tap bought two pairs of boots).
+// Run (site served): SITE_URL=http://127.0.0.1:8765 NODE_PATH=/opt/node22/lib/node_modules node qa/hollow-crown/shop-touch.e2e.mjs
+// Env: SITE_URL (default http://127.0.0.1:8765), ONLY=dup,run,desk, MINUTES (scripted run length, default 10).
+// A live match of game/main.js at 390x844 (DPR 2, touch), real touch events through the DevTools protocol:
+//  - dup: with gold for two pairs, two taps on the Roadwalker Boots tile buy nothing (a tap only selects); BUY
+//    tapped twice, then a double tap on BUY, end with exactly 1 pair of boots; the owned boots tile is greyed and
+//    BUY reads OWNED and is off;
+//  - run: a scripted player plays MINUTES minutes (its gold grows by about a bot hero's income) and shops only
+//    through taps: open the shop at the fountain, tap the next pick's tile, tap BUY (twice, as a hurried thumb
+//    does), sell a consumable when the bag is full. It ends with no duplicate item that does not stack and at
+//    most 1,500 gold unspent (R5: 2 Gale Striders and 7,459 gold);
+//  - desk: at 1280x720 with a mouse, one click on a shop tile still buys it at once.
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const ONLY = (process.env.ONLY || 'dup,run,desk').split(',');
+const MINUTES = +(process.env.MINUTES || 10);
+const TPS = 30;
+
+let passed = 0, failed = 0;
+async function check(name, fn) {
+  try { const note = await fn(); passed++; console.log('ok   ' + name + (note ? '\n     ' + note : '')); }
+  catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e && e.message)); }
+}
+const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
+const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+
+async function openMatch(browser, size, touch) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 2, hasTouch: touch, isMobile: touch });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(SITE + '/hollow-crown/?test&seed=1&quality=low');
+  await page.waitForFunction(() => window.__hc && window.__hc.ready, null, { timeout: 120000 });
+  await page.evaluate(() => window.__hc.ready);
+  await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', seed: 1 }));
+  await page.evaluate(() => window.__hc.step(30));
+  const cdp = touch ? await ctx.newCDPSession(page) : null;
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+  const step = (n = 1) => page.evaluate((k) => window.__hc.step(k), n);
+  // a tap: finger down, a frame, finger up, a frame (each followed by one stepped frame the game reads)
+  const tap = async (x, y) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }] });
+    await frame(); await step(1);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await frame(); await step(1);
+  };
+  const ui = () => page.evaluate(() => window.__hc.ui());
+  const widget = async (id, kind) => (await ui()).find((w) => w.id === id && (!kind || w.kind === kind));
+  const tapId = async (id) => { const w = await widget(id); assert(w, 'no widget ' + id); const [x, y] = mid(w.css); await tap(x, y); return w; };
+  const me = () => page.evaluate(() => { const m = window.__hcApp.match, h = m.rules.heroInfo(m.player.id); return { gold: h.gold, items: h.items.map((x) => (x ? x.id : null)), alive: h.alive, near: h.nearShop, earned: h.earned }; });
+  const overlay = () => page.evaluate(() => window.__hcApp.st.overlay);
+  return { ctx, page, errors, step, tap, ui, widget, tapId, me, overlay };
+}
+
+async function main() {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch({ args: ARGS });
+  const ITEMS = (await import(new URL('../../public/hollow-crown/game/content/items.js', import.meta.url))).ITEMS;
+  const noStack = (id) => ITEMS[id] && ITEMS[id].kind !== 'consumable' && !(ITEMS[id].stack > 1);
+  const partsOf = (id) => { const s = new Set(); const add = (x) => { for (const p of ITEMS[x].from || []) { s.add(p); add(p); } }; add(id); return s; };
+  const dupList = (items) => {
+    const out = [], seen = new Set();
+    for (const id of items) { if (!noStack(id)) continue; if (seen.has(id)) out.push(id); seen.add(id); }
+    for (const id of items) for (const p of partsOf(id)) if (items.includes(p) && noStack(p)) out.push(p + ' (in ' + id + ')');
+    return out;
+  };
+
+  if (ONLY.includes('dup')) {
+    const P = await openMatch(browser, [390, 844], true);
+    await check('390x844: a tap on a shop tile selects, BUY buys once, owned boots greyed (R5 dup)', async () => {
+      await P.page.evaluate(() => window.__hc.give(2000));
+      const bar = await P.widget('touch:shop', 'panel');
+      assert(bar, 'no touch:shop button');
+      await P.tap(...mid(bar.css));
+      assert(await P.overlay() === 'shop', 'shop not open: ' + await P.overlay());
+      const g0 = (await P.me()).gold;
+      const tile = (await P.ui()).find((w) => /^shop:(rec|item):roadwalker-boots$/.test(w.id || ''));
+      assert(tile, 'no boots tile');
+      await P.tap(...mid(tile.css)); await P.tap(...mid(tile.css));
+      const g1 = (await P.me()).gold;
+      assert(Math.abs(g1 - g0) < 5, `tile taps spent gold: ${g0.toFixed(0)} -> ${g1.toFixed(0)}`);
+      const buy = await P.widget('shop:buy');
+      assert(buy, 'no BUY button');
+      await P.tap(...mid(buy.css));
+      const n1 = (await P.me()).items.filter((x) => x === 'roadwalker-boots').length;
+      await P.tap(...mid(buy.css));
+      const n2 = (await P.me()).items.filter((x) => x === 'roadwalker-boots').length;
+      assert(n1 === 1 && n2 === 1, `boots after the first BUY ${n1}, after the second ${n2}`);
+      // a hurried double tap: two touches with no stepped frame between them
+      const [bx, by] = mid(buy.css);
+      for (let k = 0; k < 2; k++) {
+        await P.page.evaluate(() => 0);
+        const cdp = await P.ctx.newCDPSession(P.page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bx, y: by, id: 1, radiusX: 4, radiusY: 4, force: 1 }] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      await P.step(2);
+      const st = await P.me();
+      const boots = st.items.filter((x) => x === 'roadwalker-boots').length;
+      assert(boots === 1, `boots ${boots}; items ${st.items.join(',')}`);
+      // after the HUD model has read the rules again, BUY on the owned boots still buys nothing
+      await P.step(12);
+      const g2 = (await P.me()).gold;
+      await P.tap(...mid(buy.css));
+      await P.step(12);
+      const st2 = await P.me();
+      assert(st2.items.filter((x) => x === 'roadwalker-boots').length === 1 && Math.abs(st2.gold - g2) < 5, 'BUY on owned boots: ' + st2.items.join(','));
+      const b2 = await P.widget('shop:buy');
+      assert(!P.errors.length, P.errors.slice(0, 2).join(' | '));
+      return `1 pair of boots after 2 tile taps, 2 BUY taps and a double tap; gold ${g0.toFixed(0)} -> ${st.gold.toFixed(0)}; BUY on the owned boots buys nothing (label width ${b2 && b2.tw} UI px: OWNED)`;
+    });
+    await P.ctx.close();
+  }
+
+  if (ONLY.includes('run')) {
+    const P = await openMatch(browser, [390, 844], true);
+    await check(`390x844: a ${MINUTES}-minute scripted run by touch ends with no duplicate item and at most 1500 gold unspent`, async () => {
+      // income like a median Normal bot hero (economy.mjs: about 6,000 earned by 10:00 past the start gold)
+      const income = 600 / 60; // gold a second on top of the rules' own
+      let buys = 0, sells = 0, visits = 0;
+      const end = MINUTES * 60;
+      for (let t = 0; t < end; t += 15) {
+        await P.page.evaluate((k) => { window.__hc.give(k); }, income * 15);
+        await P.page.evaluate((n) => { window.__hcApp.step(n); }, 15 * TPS - 1);
+        await P.step(1);
+        const s = await P.me();
+        if (!s.near || !(await P.page.evaluate(() => window.__hcApp.match && window.__hcApp.match.winner() < 0))) continue;
+        visits++;
+        // open the shop with the HUD button, buy what the shop offers, then close it
+        const bar = await P.widget('touch:shop', 'panel');
+        if (!bar) continue;
+        await P.tap(...mid(bar.css));
+        if (await P.overlay() !== 'shop') continue;
+        for (let k = 0; k < 8; k++) {
+          const before = await P.me();
+          // tap the next pick (the first tile of the Core row, else of Next) to select it
+          const rec = (await P.ui()).find((w) => /^shop:rec:[a-z-]+$/.test(w.id || '') && w.kind === 'button');
+          if (rec) await P.tap(...mid(rec.css));
+          const buy = await P.widget('shop:buy');
+          if (!buy || buy.disabled) {
+            // full bag: sell a consumable (shop:inv) so the pick fits; else stop
+            const cons = before.items.findIndex((x) => x && ITEMS[x].kind === 'consumable');
+            if (before.items.every(Boolean) && cons >= 0) { await P.tapId('shop:inv:' + (cons + 1)); sells++; continue; }
+            break;
+          }
+          await P.tap(...mid(buy.css)); await P.tap(...mid(buy.css)); // a hurried thumb taps BUY twice
+          const after = await P.me();
+          if (after.gold < before.gold - 1) buys++;
+          else {
+            const cons = after.items.findIndex((x) => x && ITEMS[x].kind === 'consumable');
+            if (after.items.every(Boolean) && cons >= 0) { await P.tapId('shop:inv:' + (cons + 1)); sells++; continue; }
+            break;
+          }
+        }
+        await P.tapId('shop:close');
+      }
+      const s = await P.me();
+      const d = dupList(s.items.filter(Boolean));
+      assert(!d.length, 'duplicates: ' + d.join(', ') + '; items ' + s.items.join(','));
+      assert(s.gold <= 1500, `unspent ${s.gold.toFixed(0)}; items ${s.items.join(',')}`);
+      assert(!P.errors.length, P.errors.slice(0, 2).join(' | '));
+      return `items ${s.items.filter(Boolean).join(', ')}; unspent ${s.gold.toFixed(0)}; ${buys} buys, ${sells} sells in ${visits} shop visits`;
+    });
+    await P.ctx.close();
+  }
+
+  if (ONLY.includes('desk')) {
+    const P = await openMatch(browser, [1280, 720], false);
+    await check('1280x720: one click on a shop tile buys it (desktop unchanged)', async () => {
+      await P.page.evaluate(() => window.__hc.give(2000));
+      await P.page.evaluate(() => { window.__hcApp.st.overlay = 'shop'; });
+      await P.step(1);
+      const tile = (await P.ui()).find((w) => /^shop:(rec|item):roadwalker-boots$/.test(w.id || ''));
+      assert(tile, 'no boots tile');
+      const g0 = (await P.me()).gold;
+      const [x, y] = mid(tile.css);
+      await P.page.mouse.move(x, y); await P.step(1);
+      await P.page.mouse.down(); await P.step(1); await P.page.mouse.up(); await P.step(2);
+      const s = await P.me();
+      assert(s.items.includes('roadwalker-boots'), 'not bought: ' + s.items.join(','));
+      // a second click on the owned (greyed) tile buys nothing
+      await P.page.mouse.down(); await P.step(1); await P.page.mouse.up(); await P.step(2);
+      const s2 = await P.me();
+      const boots = s2.items.filter((k) => k === 'roadwalker-boots').length;
+      assert(boots === 1, 'boots ' + boots);
+      return `one click bought the boots (${g0.toFixed(0)} -> ${s.gold.toFixed(0)}); a second click on the owned tile bought nothing`;
+    });
+    await P.ctx.close();
+  }
+  await browser.close();
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

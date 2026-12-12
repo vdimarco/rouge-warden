@@ -114,6 +114,27 @@ export const BUILD_LINES = Object.freeze({
     arcane: ['roadwalker-boots', 'moonlit-lens', 'mossweave-cloak', 'tidecall-locket', 'heartwood-totem'],
     mixed: ['roadwalker-boots', 'moonlit-lens', 'heartwood-totem', 'tidecall-locket', 'briarcoat'],
   }),
+  // P6C (R5 carry-over: bots of the four R5 heroes bought from borrowed role lines): their own lines.
+  pell: Object.freeze({ // mobile melee assassin: damage and speed first, armor or resist last
+    steel: ['roadwalker-boots', 'cinderedge', 'briarcoat', 'gale-striders', 'rustbite-pick'],
+    arcane: ['roadwalker-boots', 'cinderedge', 'mossweave-cloak', 'gale-striders', 'ashen-brand'],
+    mixed: ['roadwalker-boots', 'cinderedge', 'thirstthorn', 'gale-striders', 'briarcoat'],
+  }),
+  hesper: Object.freeze({ // zone controller: mana and power, then a save
+    steel: ['roadwalker-boots', 'moonlit-lens', 'kilnplate', 'tidecall-locket', 'briarcoat'],
+    arcane: ['roadwalker-boots', 'moonlit-lens', 'mossweave-cloak', 'tidecall-locket', 'heartwood-totem'],
+    mixed: ['roadwalker-boots', 'moonlit-lens', 'tidecall-locket', 'briarcoat', 'heartwood-totem'],
+  }),
+  fenna: Object.freeze({ // support saver: sight, the cleanse first, then team heals
+    steel: ['roadwalker-boots', 'watcher-seed', 'tidecall-locket', 'kilnplate', 'heartwood-totem'],
+    arcane: ['roadwalker-boots', 'watcher-seed', 'tidecall-locket', 'mossweave-cloak', 'heartwood-totem'],
+    mixed: ['roadwalker-boots', 'watcher-seed', 'tidecall-locket', 'heartwood-totem', 'briarcoat'],
+  }),
+  ossery: Object.freeze({ // ranged siege: armor break and attack speed for buildings
+    steel: ['roadwalker-boots', 'rustbite-pick', 'gale-striders', 'briarcoat', 'cinderedge'],
+    arcane: ['roadwalker-boots', 'rustbite-pick', 'gale-striders', 'mossweave-cloak', 'cinderedge'],
+    mixed: ['roadwalker-boots', 'rustbite-pick', 'gale-striders', 'cinderedge', 'briarcoat'],
+  }),
 });
 // After the core: the boots upgrade (uses the Roadwalker Boots in the bag) and one more item in the 6th slot.
 export const EXTRAS = Object.freeze({

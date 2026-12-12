@@ -1,7 +1,10 @@
 // Shop panel (BIBLE 13, 14), package G5; P5B (R5, M-ITEMS) grew it for 25 items.
 // The faction's shop frame, two recommended rows from the hero's build line ("Core": the line's 5 core items not
 // yet held; "Next": the extras and counters to the enemy), every other item in a grid, the item under the cursor
-// described at the bottom, the six inventory slots (click to sell) and a close button. One click buys.
+// described at the bottom, the six inventory slots (click to sell) and a close button. Desktop: one click buys.
+// Touch (P6C, R5 playtest problem 5): a tap on a tile only selects it; BUY buys the selected item once. Owned items
+// that do not stack (held, or a part of a held item) are greyed in every row and cannot be bought again
+// (ownedNoStack); BUY then reads OWNED and is off.
 // Desktop tiles show the item name under the icon. The next pick (the first item of Core, else of Next) has a
 // gold frame and a "BUY NEXT" tag when the hero can pay for it.
 //   drawShop(ui, L, m) -> { buy: itemId } | { sell: slot } | { close: true } | { waystone: true } | null
@@ -24,6 +27,16 @@ for (const id of ITEM_IDS) if (!(id in ITEM_TEXT) && ITEMS[id].short) ITEM_TEXT[
 for (const [id, label] of [['ashen', 'ASHEN'], ['rust', 'RUST'], ['tidecall-ward', 'WARD'], ['bastion', 'BASTION']]) if (!(id in STATUS_TEXT)) STATUS_TEXT[id] = label;
 
 const sel = new WeakMap(); // last item shown in the detail line, per UI
+// P6C (R5 playtest problem 5): the HUD model reads the rules every few ticks, so for a moment after a buy the bag and
+// gold it shows are the old ones, and a second tap bought the same boots again. After a buy, no buy is offered until
+// the bag or gold the shop sees has changed (or PENDING_DRAWS draws pass, for a buy the rules refused).
+const pending = new WeakMap(); // ui -> { sig, draws }
+const PENDING_DRAWS = 20;
+const bagSig = (p) => {
+  let s = String(p.gold | 0);
+  for (const x of p.items || []) s += x ? '|' + x.id + ':' + (x.charges | 0) : '|';
+  return s;
+};
 const CELL_DESK = 68; // desktop cell width (UI px): room for a name word of 11 letters
 
 // Panel rect. Desktop: up to 9 named cells a row. Touch: as wide as the safe area allows.
@@ -35,7 +48,7 @@ export function shopRect(L, rows = 0) {
 }
 
 // Held items and the parts they were built from (Gale Striders hold the boots), so a used part is not offered again.
-const owns = (p) => {
+export const owns = (p) => {
   const s = new Set();
   const add = (id) => { if (!id || s.has(id)) return; s.add(id); for (const x of (ITEMS[id] && ITEMS[id].from) || []) add(x); };
   for (const i of p.items || []) if (i) add(i.id);
@@ -88,6 +101,11 @@ export function priceFor(p, id) {
   let price = it.cost;
   for (const part of it.from) { const k = bag.indexOf(part); if (k >= 0) { bag[k] = null; price -= ITEMS[part].cost; } }
   return price;
+}
+// P6C: an item the hero owns (held, or a part of a held item) that does not stack: greyed, not for sale again.
+export function ownedNoStack(p, id, held = owns(p || {})) {
+  const it = ITEMS[id];
+  return !!it && it.kind !== 'consumable' && !(it.stack > 1) && held.has(id);
 }
 // The next pick: the first item of Core, else of Next.
 export function nextPick(m) {
@@ -145,18 +163,27 @@ export function drawShop(ui, L, m) {
   if (ui.button('shop:close', r.x + r.w - 6 - cb, r.y + r.h - 6 - cb, cb, cb, 'X')) act = { close: true };
   if (ui.back) act = { close: true };
   const pick = core[0] || next[0] || null;
-  const buyable = (id) => near && gold >= priceFor(p, id);
-  // Touch (R4 P4E carry-over): a tap selects, so the name and effect show without hover. BUY, or a second tap on
-  // the same item, buys. The next pick is selected when the shop opens.
+  const held = owns(p);
+  const owned = (id) => ownedNoStack(p, id, held);
+  const sig = bagSig(p);
+  let wait = pending.get(ui);
+  if (wait && (wait.sig !== sig || ++wait.draws > PENDING_DRAWS)) { pending.delete(ui); wait = null; }
+  const buyable = (id) => near && !wait && !owned(id) && gold >= priceFor(p, id);
+  // Touch (R4 P4E carry-over): a tap selects, so the name and effect show without hover. P6C (R5 playtest problem 5):
+  // only BUY buys (a second tap on a tile used to buy, and a double tap bought two pairs of boots). The next pick
+  // is selected when the shop opens.
   if (touch && !(sel.get(ui) && ITEMS[sel.get(ui)])) sel.set(ui, pick || ITEM_IDS[0]);
   if (!touch && !(sel.get(ui) && ITEMS[sel.get(ui)]) && pick) sel.set(ui, pick);
   const cell = (id, cx, cy, sid) => {
     const chosen = touch && sel.get(ui) === id;
     const ox = touch ? cx : cx + Math.floor((cellW - S) / 2);
-    if (slot(ui, ox, cy, id, { id: sid, size: S, ready: buyable(id), focus: chosen || (id === pick && gold >= priceFor(p, id)) })) {
-      if (!touch || chosen) act = act || { buy: id };
+    const mine = owned(id);
+    // desktop: an owned tile is off; touch: it can still be selected to read it, BUY stays off
+    if (slot(ui, ox, cy, id, { id: sid, size: S, ready: buyable(id), disabled: mine && !touch, focus: chosen || (id === pick && gold >= priceFor(p, id)) })) {
+      if (!touch && !mine && !wait) act = act || { buy: id };
       sel.set(ui, id);
     }
+    if (mine) ui.rect(cx + (touch ? 0 : Math.floor((cellW - S) / 2)) + 1, cy + S - 3, S - 2, 2, N.mid);
     if (!touch && (ui.hot === sid || ui.focus === sid)) sel.set(ui, id);
     let y = cy + S + 1;
     if (!touch) {
@@ -166,8 +193,8 @@ export function drawShop(ui, L, m) {
       }
       if (!ITEMS[id].name.includes(' ')) y += 8;
     }
-    const t = String(priceFor(p, id) < ITEMS[id].cost ? priceFor(p, id) : ITEMS[id].cost), f = ui.fonts.num;
-    f.draw(ui.batch, t, (touch ? cx : cx) + Math.floor(((touch ? S : cellW) - f.measure(t).w) / 2), y, gold >= priceFor(p, id) ? 0xffd27aff : 0xbdb6a8ff, {});
+    const t = mine ? '-' : String(priceFor(p, id) < ITEMS[id].cost ? priceFor(p, id) : ITEMS[id].cost), f = ui.fonts.num;
+    f.draw(ui.batch, t, (touch ? cx : cx) + Math.floor(((touch ? S : cellW) - f.measure(t).w) / 2), y, !mine && gold >= priceFor(p, id) ? 0xffd27aff : 0x8a8478ff, {});
   };
   let y = r.y + 18;
   const rowAt = (list, x0, yy, prefix) => list.forEach((id, i) => cell(id, x0 + i * cellW, yy, prefix + id));
@@ -194,14 +221,17 @@ export function drawShop(ui, L, m) {
   let buyW = 0;
   if (cur && ITEMS[cur] && touch && near) {
     // BUY for the selected item, as tall as the close button (44 css px on touch)
-    const bw = Math.max(cb, textW(ui, 'BUY') + 10), bx = r.x + r.w - 6 - cb - 4 - bw;
+    // P6C: BUY buys the selected item once: an owned item that does not stack shows OWNED and is off
+    const label = owned(cur) ? 'OWNED' : 'BUY';
+    const bw = Math.max(cb, textW(ui, 'OWNED') + 10), bx = r.x + r.w - 6 - cb - 4 - bw;
     buyW = bw + 4;
-    if (ui.button('shop:buy', bx, r.y + r.h - 6 - cb, bw, cb, 'BUY', { disabled: !buyable(cur) })) act = act || { buy: cur };
+    if (ui.button('shop:buy', bx, r.y + r.h - 6 - cb, bw, cb, label, { disabled: !buyable(cur) }) && buyable(cur)) act = act || { buy: cur };
   }
   if (cur && ITEMS[cur]) {
     text(ui, fit(ui, ITEMS[cur].name + '  ' + ITEMS[cur].cost, lineW), r.x + 7, y, { id: 'shop:name' });
     text(ui, fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), r.x + 7, y + 9, { color: 'dim', id: 'shop:desc' });
   }
+  if (act && act.buy) pending.set(ui, { sig, draws: 0 });
   if (!near) {
     const ws = m.shop.waystone;
     if (ws === 'ready') {
