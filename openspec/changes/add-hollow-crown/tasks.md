@@ -283,4 +283,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Ossery and Hollin hurt flinch at least 8 deg and held (P6A, `heroes-3.json`); the motion critic fails on these 4 clip runs until then
 - [ ] An independent CR-motion, CR-style and CR-game re-score of the R6 tree (the fixer could not start a separate critic)
 - [ ] Rules team score counts only hero kills (P6C, `rules/index.js`); the HUD already shows hero kills; kills.e2e then also asserts `state().score`
-- [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`)
+- [x] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`) (R6 integration)
+
+## R6 integration
+
+- [x] Wave-2 hero ability names and traits (`ui/text.js`), display heights (`scale.js`), icons, heads and portraits (`ui/art.js`), cast sound stand-ins (`audio/events.js`)
+- [x] Icon atlas grown to 16 x 40 cells: 16 heroes need 242 icon cells (the 16 x 32 atlas held 224, and the page did not boot)
+- [x] Ban cap: 2 a team at 3v3, none at 5v5 (`draft.js` BAN_CAP); with 16 heroes the formula alone gave 5 and 3. draft.test 7/7
+- [x] fx.e2e counts 4 abilities a hero; `:aim` windup glyphs need no light pool. fx.e2e 11/11
+- [ ] Phone shop: the Sell row at 390x844 shows only 4 bag slots, so slots 5 and 6 cannot be sold (shop-touch.e2e run fails: no widget shop:inv:5)
+- [ ] Bots FIT lanes and INITIATORS for the six wave-2 heroes (left out: they change the balance P6A measured)
