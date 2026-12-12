@@ -1,5 +1,5 @@
 // Teams and tiers (P4C, R4): disjoint picks (user decision D2), 3v3 by default, the allies setting reaches
-// the match, the tier knobs (no gold edge on Hard, reaction 450 / 300 / 220 ms), authored ward spots on
+// the match, the tier knobs (no gold edge on Hard, reaction 1200 / 300 / 220 ms since R6 P6B split the tiers by reaction), authored ward spots on
 // open ground, and hero spells as threats for the bots' dodge (threat.js).
 // Run: node qa/hollow-crown/teams.test.mjs
 import assert from 'node:assert/strict';
@@ -47,9 +47,10 @@ test('picks: factions are flavour, so a team is not always one faction', () => {
   assert.ok(mixed >= 20, `mixed teams ${mixed} of 50`);
 });
 
-test('knobs: no gold edge on Hard, reactions 450 / 300 / 220 ms, tiers ordered', () => {
+test('knobs: no gold edge on Hard, reactions 1200 / 300 / 220 ms, tiers ordered', () => {
   const [e, n, h] = DIFFICULTIES.map((d) => KNOBS[d]);
-  assert.deepEqual([e.reactMs, n.reactMs, h.reactMs], [450, 300, 220]);
+  // R6 P6B made Easy slower on purpose (tiers split by reaction time, knobs.js); Easy was 450
+  assert.deepEqual([e.reactMs, n.reactMs, h.reactMs], [1200, 300, 220]);
   for (const k of [e, n, h]) assert.ok(Math.abs(k.react - k.reactMs * 30 / 1000) < 1e-9);
   assert.ok(h.goldPct <= 0 && n.goldPct === 0, 'no tier above Normal gets extra gold');
   assert.ok(e.lastHit < n.lastHit && n.lastHit < h.lastHit);
