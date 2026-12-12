@@ -14,6 +14,12 @@
 //     rim: a dotted rim at the full size (a dotted ring decal for circles; dashes of thin line decals
 //     along the edges of cones and lines, which the decal shader cannot dot). Side decals anchored on the caster
 //     stay hidden while the caster is unseen (setViewer's seen(id)), so fog does not leak a windup.
+//     bold (windup marks): the fill shows at full size from the first frame, a second fill grows to
+//     the rim over `grow` (the fill says when), and the rim is three texels thick with a dark tone of
+//     the side colour outside it (circles) or wide dashes (cones and lines), so it reads over teal
+//     water, bright spell art and a crowd that hides the middle.
+//   Draw functions read inst.ally (the caster is on the viewer's team) and inst.side (its side
+//   colour), so faction-coloured ground art can turn to the side colour for an enemy cast.
 //   { t, shake: [px, seconds] }  { t, play: 'other-id', at, keepOrigin }  { t, every, count, parts }  (repeats)
 //   { t, shot: 'shot-id', fan: deg, length }  a free shot along the cast direction (fan: spread over repeats)
 // Parts with `solo: true` and `shot` parts run only without the sim (fx viewer, strips): in a match the
@@ -34,6 +40,8 @@ const rv = (v, rank) => (v && v.rank ? v.rank[Math.min(v.rank.length, Math.max(1
 export const MAX_PARTICLES = 4000;
 // Viewer-relative spell colours (P4B): ally teal, enemy red-orange, monsters amber.
 export const SIDE = Object.freeze({ ally: '#3fe0c8', enemy: '#ff3d2a', neutral: '#ffb02e' });
+// Dark tones of the side colours: the outline round a bold rim (contrast on bright ground and art).
+export const SIDE_DARK = Object.freeze({ ally: '#063a33', enemy: '#5a0c04', neutral: '#4a2c04' });
 export const MAX_FX_LIGHTS = 160;
 
 // Expand repeats and sort parts; resolve spec names. -> normalized copy.
@@ -75,6 +83,7 @@ export function createPlayer(FX, opts = {}) {
   // The viewer's team and what it sees (setViewer; main.js calls it when a match starts).
   let viewerTeam = opts.viewerTeam ?? 0, seenFn = opts.seen || null;
   const sideColor = (I) => (I.team === 2 ? SIDE.neutral : I.team === viewerTeam ? SIDE.ally : SIDE.enemy);
+  const sideDark = (I) => (I.team === 2 ? SIDE_DARK.neutral : I.team === viewerTeam ? SIDE_DARK.ally : SIDE_DARK.enemy);
   const hiddenSrc = (I) => !!seenFn && I.team !== viewerTeam && I.src >= 0 && !seenFn(I.src);
   const defs = new Map();
   const def = (id) => {
@@ -88,7 +97,7 @@ export function createPlayer(FX, opts = {}) {
   let nextHandle = 1;
   const newInst = () => free.pop() || { h: 0, def: null, t: 0, rank: 1, team: 0, src: -1, tgt: -1, proj: -1,
     ox: 0, oy: 0, oz: 0, px: 0, pz: 0, dx: 0, dz: 1, fired: [], acc: [], stopAt: Infinity, scale: 1,
-    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null, reach: 0 };
+    fx: 0, fz: 0, fy: 0, tx: 0, tz: 0, speed: 0, arc: 0, flown: 0, dist: 0, cx: 0, cy: 0, cz: 0, vx: 0, vz: 0, done: false, param: null, reach: 0, ally: true, side: SIDE.ally };
   const tmp = [0, 0, 0], tmpDir = [0, 0, 0], tmpAt = [0, 0, 0];
   const where = (id, out) => (id >= 0 && posFn ? posFn(id, out) : false);
 
@@ -98,6 +107,7 @@ export function createPlayer(FX, opts = {}) {
     const I = newInst();
     I.h = nextHandle++; I.def = d; I.t = 0; I.done = false; I.stopAt = Infinity;
     I.rank = at.rank || 1; I.team = at.team ?? 0; I.scale = at.scale || 1; I.param = at.param || null;
+    I.ally = I.team === viewerTeam; I.side = sideColor(I);
     I.src = at.source ?? -1; I.tgt = at.target ?? -1; I.proj = at.proj ?? -1;
     I.px = at.x ?? 0; I.pz = at.z ?? 0;
     if (where(I.src, tmp)) { I.ox = tmp[0]; I.oy = tmp[1]; I.oz = tmp[2]; }
@@ -199,45 +209,83 @@ export function createPlayer(FX, opts = {}) {
   const decalR = (D, I) => (D.r === 'reach' ? Math.max(0.6, I.reach) : rv(D.r, I.rank) * I.scale);
   function pushDecal(sink, x, y, z, D, u, I) {
     if (!sink || !sink.decals) return;
+    // bold cones and lines: a dark underlay a little larger than the shape, drawn first, so the edge
+    // has a dark line outside it on any ground (teal water, lit paving, bright spell art)
+    if (D.bold && (D.shape === 'cone' || D.shape === 'line')) {
+      const b = decalRec();
+      decalN++;
+      const r0 = decalR(D, I);
+      b.shape = D.shape; b.x = x - I.dx * RIM_STEP; b.y = y; b.z = z - I.dz * RIM_STEP; b.r = r0 + RIM_STEP * 2;
+      b.dir[0] = I.dx; b.dir[1] = I.dz; b.spread = D.spread || 0.5; b.width = (D.width || 1) + RIM_STEP * 2;
+      b.color = sideDarkOf(D, I); b.alpha = 1; b.dotted = false; b.inner = 0;
+      sink.decals.push(b);
+    }
     const o = decalRec();
     decalN++;
     o.shape = D.shape; o.x = x; o.y = y; o.z = z;
     const r = decalR(D, I);
-    o.r = D.grow ? r * Math.min(1, D.grow[0] + (D.grow[1] - D.grow[0]) * u) : r;
+    const rg = D.grow ? r * Math.min(1, D.grow[0] + (D.grow[1] - D.grow[0]) * u) : r;
+    o.r = D.bold ? r : rg; // bold: the fill is at full size from the first frame
     o.dir[0] = I.dx; o.dir[1] = I.dz; o.spread = D.spread || 0.5; o.width = D.width || 1;
     const color = D.color === 'side' ? sideColor(I) : D.color;
     o.color = color; o.alpha = (D.alpha ?? 0.6) * (D.fade ? 1 - u * 0.7 : 1); o.dotted = !!D.dotted; o.inner = D.inner || 0;
     sink.decals.push(o);
+    if (D.bold) { // the growing second fill (stacked: about 70% cover where both lie)
+      const g = decalRec();
+      decalN++;
+      g.shape = o.shape; g.x = x; g.y = y; g.z = z; g.r = rg; g.dir[0] = I.dx; g.dir[1] = I.dz; g.spread = o.spread; g.width = o.width;
+      g.color = color; g.alpha = o.alpha; g.dotted = false; g.inner = 0;
+      sink.decals.push(g);
+    }
     // the rim of a circle: a dotted ring decal at the full radius, stronger than the fill
     if (D.rim && (D.shape === 'circle' || D.shape === 'scorch')) {
-      const q = decalRec();
-      decalN++;
-      q.shape = 'ring'; q.x = x; q.y = y; q.z = z; q.r = r; q.dir[0] = I.dx; q.dir[1] = I.dz; q.spread = 0.5; q.width = 1;
-      q.color = color; q.alpha = Math.min(1, Math.max(0.9, o.alpha * 1.6)); q.dotted = true; q.inner = 0;
-      sink.decals.push(q);
+      const ra = Math.min(1, Math.max(0.9, o.alpha * 1.6));
+      ring(sink, x, y, z, r, color, ra, true, I);
+      if (D.bold) { // three texels thick, a dark outline outside
+        ring(sink, x, y, z, r - RIM_STEP, color, ra, true, I);
+        ring(sink, x, y, z, r - RIM_STEP * 2, color, ra, false, I);
+        ring(sink, x, y, z, r + RIM_STEP, sideDarkOf(D, I), ra, false, I);
+      }
     }
+  }
+  const RIM_STEP = 0.07; // about one low-res texel at the game camera
+  const sideDarkOf = (D, I) => (D.color === 'side' ? sideDark(I) : D.color);
+  function ring(sink, x, y, z, r, color, alpha, dotted, I) {
+    if (r <= 0) return;
+    const q = decalRec();
+    decalN++;
+    q.shape = 'ring'; q.x = x; q.y = y; q.z = z; q.r = r; q.dir[0] = I.dx; q.dir[1] = I.dz; q.spread = 0.5; q.width = 1;
+    q.color = color; q.alpha = alpha; q.dotted = dotted; q.inner = 0;
+    sink.decals.push(q);
   }
   // The dotted rim of a cone or a line: short thin line decals (dashes) along its edges, at the full
   // size. Decals test the scene under each pixel, so the rim lies on hills and bridge decks alike.
-  const DASH = 0.22, DASH_W = 0.1, MAX_DASH = 72;
-  let dashes = 0;
+  // Bold rims (windup marks) are wider and fill each gap with the dark side tone: bright and dark
+  // dashes in turn, which read on light and dark ground alike.
+  const DASH = 0.22, DASH_W = 0.1, MAX_DASH = 72, MAX_BOLD = 168;
+  let dashes = 0, dashMax = MAX_DASH;
+  let dashW = DASH_W, gapColor = null;
+  function seg(sink, x, y, z, ux, uz, r, color, alpha) {
+    const q = decalRec();
+    decalN++; dashes++;
+    q.shape = 'line'; q.x = x; q.y = y; q.z = z; q.r = r;
+    q.dir[0] = ux; q.dir[1] = uz; q.spread = 0.5; q.width = dashW; q.color = color; q.alpha = alpha; q.dotted = false; q.inner = 0;
+    sink.decals.push(q);
+  }
   function dashSeg(sink, ax, ay, az, bx, bz, color, alpha) {
     const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
     if (len < 1e-4) return;
     const ux = dx / len, uz = dz / len;
-    for (let d = 0; d < len - DASH * 0.5 && dashes < MAX_DASH; d += DASH * 2) {
-      const q = decalRec();
-      decalN++; dashes++;
-      q.shape = 'line'; q.x = ax + ux * d; q.y = ay; q.z = az + uz * d; q.r = Math.min(DASH, len - d);
-      q.dir[0] = ux; q.dir[1] = uz; q.spread = 0.5; q.width = DASH_W; q.color = color; q.alpha = alpha; q.dotted = false; q.inner = 0;
-      sink.decals.push(q);
+    for (let d = 0; d < len - DASH * 0.5 && dashes < dashMax; d += DASH * 2) {
+      seg(sink, ax + ux * d, ay, az + uz * d, ux, uz, Math.min(DASH, len - d), color, alpha);
+      if (gapColor && d + DASH < len && dashes < dashMax) seg(sink, ax + ux * (d + DASH), ay, az + uz * (d + DASH), ux, uz, Math.min(DASH, len - d - DASH), gapColor, alpha);
     }
   }
   function drawRim(sink, x, y, z, D, I) {
     if (!sink || !sink.decals) return;
     const color = D.color === 'side' ? sideColor(I) : D.color, alpha = Math.min(1, Math.max(0.9, (D.alpha ?? 0.6) * 1.6));
     const r = decalR(D, I), dx = I.dx, dz = I.dz;
-    dashes = 0;
+    dashes = 0; dashW = D.bold ? DASH_W * 2.5 : DASH_W; dashMax = D.bold ? MAX_BOLD : MAX_DASH; gapColor = D.bold ? sideDarkOf(D, I) : null;
     if (D.shape === 'cone') {
       const s = D.spread || 0.5, a = Math.atan2(dz, dx);
       const lx = x + Math.cos(a - s) * r, lz = z + Math.sin(a - s) * r, rx = x + Math.cos(a + s) * r, rz = z + Math.sin(a + s) * r;

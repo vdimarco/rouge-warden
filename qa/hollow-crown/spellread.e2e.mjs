@@ -8,7 +8,7 @@
 //  1. 8 teamfight frames with a castStart, each with the windup mark drawn in the same frame: the
 //     expected side colour (ally teal, enemy red-orange) is present round the mark and outweighs the
 //     other side's colour there. The PNGs are for the judge (name the shape and the team in each).
-//  2. viewer relative: as Veilwood (player.setViewer(1), the call main.js makes), an Emberhold cast is
+//  2. viewer relative: as Veilwood (main.js's own player.setViewer call), an Emberhold cast is
 //     red-orange and a Veilwood cast teal
 //  3. no page errors
 import fs from 'node:fs';
@@ -63,8 +63,8 @@ async function collect(side, want, seed) {
     const app = window.__hcApp;
     // no screen shake: a shaking camera moves each draw, and the check compares two draws
     app.camera.setReducedMotion(true);
-    // the main.js call P4B asks for (P4E owns main.js): the viewer's team and what it sees
-    app.fx.player.setViewer(r.team, (id) => { const w = app.match.ctx.world; return w.alive(id) && !!app.mirror.f.seen[w.idx(id)]; });
+    // the viewer is main.js's own setViewer call (P4E wired it when the match started): no override here
+    if (app.fx.player.viewerTeam !== r.team) throw new Error('main.js did not set the fx viewer team');
     window.__cs = [];
     app.match.ctx.events.on('castStart', (e) => window.__cs.push({ unit: e.unit, ability: e.ability, x: e.x, z: e.z, target: e.target, ticks: e.ticks, tick: app.match.ctx.tick }));
     return r;
@@ -105,7 +105,10 @@ async function collect(side, want, seed) {
         {
           const { e, team, cx, cz, near } = pick;
           // centre between caster and point (the mark), draw the castStart tick, read it
-          const mx = (cx + e.x) / 2, mz = (cz + e.z) / 2;
+          // (a dash or a blink may aim at a far point: the shape starts at the caster, so the camera
+          // looks at most 6 tiles along the aim)
+          const ax = e.x - cx, az = e.z - cz, al = Math.hypot(ax, az), ak = al > 6 ? 6 / al : 1;
+          const mx = cx + ax * ak / 2, mz = cz + az * ak / 2;
           // a locked camera on the mark (a free camera stops at the map edge, and fights are often near it)
           app.camera.follow(() => [mx, mz]); app.camera.setLock(true);
           app.render(1, 1 / 30);

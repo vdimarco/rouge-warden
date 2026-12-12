@@ -3,16 +3,20 @@
 // The strip shows one pulse; the game plays three, 0.66 s apart, and the third (the stun) adds a hard
 // cream flash ring (LOCKED.md).
 import { soundRing, orbitShards, shell } from '../draw.js';
+import { SIDE } from '../player.js';
 
-const THICK = { size: 3 };
+const THICK = { size: 3 }, DOT3 = { dotted: 3 };
 const CYAN = '#5ff2e0', VIOLET = '#b07aff', ICE = '#e6f4ff', DEEP = '#3d818c', CREAM = '#fff1c9';
 // Option objects made once (draw.js caches shapes on them; no garbage a frame).
 const O0 = { lead: DEEP, pane: CYAN, glint: ICE, merid: 6, lats: 1, density: 0.35, spin: 0.6 };
+// Wren's ground rings are cyan, close to the ally teal. For an enemy Wren (I.ally false) the warning
+// and area rings take the enemy side colour, so her art does not read as an ally spell (P4B, R4 fix).
+const tele = (I) => (I && I.ally === false ? SIDE.enemy : CYAN);
 
 // One Grand Chord pulse at time t0 (radius 5): the ring lands, the violet band fills, shards fly out.
 function pulse(t0, last) {
   const parts = [
-    { t: t0, dur: 0.12, at: 'point', draw: (pen, x, y, z, u) => pen.ring(x, y + 0.02, z, 5 + u * 0.4, CYAN, true, THICK) },
+    { t: t0, dur: 0.12, at: 'point', draw: (pen, x, y, z, u, I) => pen.ring(x, y + 0.02, z, 5 + u * 0.4, tele(I), true, THICK) },
     { t: t0 + 0.1, dur: 0.45, at: 'point', draw: (pen, x, y, z, u, I) => soundRing(pen, x, y, z, 5, 1.6 * Math.min(1, u * 2.5), I) },
     { t: t0 + 0.12, emit: 'sparkViolet', n: 24, at: 'point', y: 0.3, ring: 4.6, dir: 'out', lift: 0.5 },
     { t: t0 + 0.12, emit: 'shardTeal', n: 16, at: 'point', y: 0.4, ring: 4.8, dir: 'out', lift: 0.6 },
@@ -64,7 +68,7 @@ export const WREN_FX = {
     id: 'wren.w',
     parts: [
       { t: 0, dur: 0.6, at: 'point', draw: (pen, x, y, z, u, I) => {
-        pen.ring(x, y + 0.02, z, 2.2, CYAN, true, { dotted: 3 });
+        pen.ring(x, y + 0.02, z, 2.2, tele(I), true, DOT3);
         pen.diamond(x, y + 0.6 + Math.round(Math.sin(I.t * 8)) * pen.tv, z, 5, CYAN, DEEP);
       } },
       { t: 0, dur: 0.6, at: 'point', decal: { shape: 'circle', r: 2.2, color: 'side', alpha: 0.5, grow: [0.2, 1], rim: true } },
@@ -92,7 +96,7 @@ export const WREN_FX = {
   'wren.r': {
     id: 'wren.r', channel: true,
     parts: [
-      { t: 0, dur: 2.1, at: 'point', draw: (pen, x, y, z, u, I) => { pen.ring(x, y + 0.02, z, 5 + pen.tw * 2, CYAN, true, THICK); orbitShards(pen, x, y, z, 4.4, I, 3, 1.3); } },
+      { t: 0, dur: 2.1, at: 'point', draw: (pen, x, y, z, u, I) => { pen.ring(x, y + 0.02, z, 5 + pen.tw * 2, tele(I), true, THICK); orbitShards(pen, x, y, z, 4.4, I, 3, 1.3); } },
       { t: 0, dur: 2.1, at: 'point', decal: { shape: 'circle', r: 5, color: 'side', alpha: 0.45, rim: true } },
       { t: 0, dur: 2.1, emit: 'mote', rate: 10, at: 'source', y: 1.6, spread: 0.5, dir: 'up' },
       { t: 0, dur: 2.1, at: 'source', light: { color: CYAN, radius: 1.6, intensity: 0.8, steps: 3, y: 1.6 }, fade: 0.1 },

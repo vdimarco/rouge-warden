@@ -104,13 +104,16 @@ check('4 rims are dotted: gaps along cone and line edges, a dotted ring decal ro
     if (shape === 'circle') {
       const ring = sink.decals.find((d) => d.shape === 'ring');
       assert.ok(ring && ring.dotted && ring.alpha >= 0.9, `${id}: no dotted rim ring`);
-      const fill = sink.decals.find((d) => d.shape === 'circle');
-      assert.ok(fill.r < ring.r, `${id}: the fill starts inside the rim (${fill.r} vs ${ring.r})`);
+      // bold marks: one fill at full size from the first frame, a second fill that grows to the rim
+      const fills = sink.decals.filter((d) => d.shape === 'circle').map((d) => d.r).sort((a, b) => a - b);
+      assert.ok(fills.length === 2 && fills[1] === ring.r && fills[0] < ring.r, `${id}: fills ${fills.join(', ')} vs rim ${ring.r} (one full, one growing)`);
+      const dark = sink.decals.find((d) => d.shape === 'ring' && d.r > ring.r);
+      assert.ok(dark && dark.color !== ring.color, `${id}: no dark outline outside the rim`);
       out.push(`${id} ring r ${ring.r}`);
       continue;
     }
     // dashes: thin line decals along the edges, each followed by a gap as long as itself
-    const dashes = sink.decals.filter((d) => d.shape === 'line' && d.width <= 0.12);
+    const dashes = sink.decals.filter((d) => d.shape === 'line' && d.width <= 0.3 && d.color === SIDE.ally); // bright dashes (bold rims fill the gaps dark)
     const full = aimShape(id), r = full.r;
     const edge = shape === 'cone' ? 2 * r + 2 * full.spread * r : 2 * r + full.width;
     const drawn = dashes.reduce((t, d) => t + d.r, 0);
