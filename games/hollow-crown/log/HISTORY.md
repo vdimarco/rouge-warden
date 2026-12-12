@@ -3910,3 +3910,8 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Pick screen: BRANNOC no longer sits on its card frame (portrait phones take 5, 4 or 3 columns by the longest name, 4 px frame room each side). Short panels show one line of numbers per ability, so 844x390, 390x844 and 320x568 now show cooldown, mana, range and damage. mobile.e2e 119/119, screens.e2e 9/9.
 - design.md: objective-props path and the draftTeams signature corrected. OpenSpec CLI 2.4.0 installed in a scratch folder: `openspec validate add-hollow-crown` passes; `--strict` fails only on 6 long-requirement warnings outside P5C.
 - Other runs: places 8/10, light 12/12, world 10/10, style 16/16, objectives-world 7/7, draft.test 7/7, fighters.test 5/5, boot 10/12 (known). render 12/15 on the current tree with and without this round's moods change (the extra fail is worldui.js allocation, P5E).
+
+## 2026-12-12 R5 P5F fix round
+- Title Practice now reaches the guide. P5D wired `params.practice` in main.js. New `meta.e2e` entry check clicks the Practice row (mouse at 1280x720, tap at 390x844) and sees practiceStep:move after 30 to 40 ticks.
+- Team cue: new `meta.e2e` cue check reads the decals that main.js hands to the view in a real match. It fails on the tree: main.js does not call `cue.decals` yet (P5D owns main.js). In a scratch copy with the two requested lines it passes: 2 ally rings with no notches at 0:00, 1 enemy ring with 4 notches by 0:28, nothing with the setting off.
+- meta.e2e 13/14 (cue fails, see above). meta.test 7/7. Rewritten shots restored; only the new entry shots are added.
