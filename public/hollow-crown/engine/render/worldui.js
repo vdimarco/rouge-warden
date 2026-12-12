@@ -1,7 +1,8 @@
 // World UI drawn at low res so it shares the pixel grid: health bars, mana strips, level numbers
 // and damage numbers in a 3x5 font. Positions are projected on the CPU with the snapped
 // view-projection and rounded to whole texels, so bars move with their units in the low-res image.
-// Bar: { x, y, z, hp 0..1, mana 0..1 (optional), team:'ally'|'enemy'|'self' or color, w (px, default 14), level }
+// Bar: { x, y, z, hp 0..1, mana 0..1 (optional), team:'ally'|'enemy'|'self' or color, w (px, default 14), level,
+//   alpha (0..1, default 1; R5 P5E: bars of units in a teamfight crowd draw at 0.5) }
 // Number: { x, y, z, text (string or number), color, dx, dy (whole low-res px from the point, y up; default 0),
 //   scale (1 or 2: glyph pixel size; default 1) }. Hit numbers (P3B) sit dy px above their unit's bar.
 import { program, track } from '../gl/index.js';
@@ -29,7 +30,7 @@ export const FONT3X5 = {
 // straight into a Float32Array that grows by doubling; digits are drawn from numbers without
 // String(); projection writes into a reused pair. CR-perf R0b 9: the pair is a Float64Array (a plain
 // array boxed each double it was given, about 7 KB a frame) and rect positions are whole numbers.
-let wData = new Float32Array(256 * RECT_FLOATS), wN = 0;
+let wData = new Float32Array(256 * RECT_FLOATS), wN = 0, rectA = 1;
 const P = new Float64Array(2);
 const DIG = new Int8Array(12);
 const RES = { data: wData, count: 0 };
@@ -56,7 +57,7 @@ function rect(x, y, w, h, c) {
   if ((wN + 1) * RECT_FLOATS > wData.length) grow();
   const o = wN * RECT_FLOATS, D = wData;
   wN++;
-  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = 1;
+  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = rectA;
 }
 
 // Pure: build rects. project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
@@ -89,6 +90,7 @@ function barAt(b) {
   const x = Math.round(P[0] - w / 2) | 0, y = Math.round(P[1]) | 0;
   const col = colorOf(b.team, C.ally);
   const hasMana = b.mana !== undefined;
+  rectA = b.alpha === undefined ? 1 : b.alpha;
   const fh = h + (hasMana ? 1 : 0);
   rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
   rect(x, y, w, h, C.empty);
@@ -100,6 +102,7 @@ function barAt(b) {
     if (m) rect(x, y - 1, m, 1, C.mana);
   }
   if (b.level !== undefined) glyphs(b.level, x - 5, y - 1 - (hasMana ? 1 : 0), C.text);
+  rectA = 1;
 }
 function numberAt(n) {
   const c = colorOf(n.color, C.text);

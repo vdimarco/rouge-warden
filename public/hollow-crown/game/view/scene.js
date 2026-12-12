@@ -215,6 +215,13 @@ const CHARGE_SPEED = 3; // a unit with a 'charge' clip uses it above this speed 
 // view turns the drawn body at most this fast, so no frame turns more than the sim's turn rate.
 const YAW_RATE = (715 * Math.PI) / 180;
 const HURT_GAP = 0.4; // seconds between two hurt flinches
+// R5 P5E: units that are not heroes flinch when their hp drops by at least this much (creeps, camps, boss).
+const HURT_HP = 0.5, HURT_W_HERO = 0.6, HURT_W_UNIT = 0.8;
+const PLAY_RECALL = { fade: 0.1, loop: true };
+// R5 P5E teamfight read: a unit with CROWD_N or more units (itself included) within CROWD_R tiles is in a
+// crowd; in a crowd the bars of units that are not the player's hero or its target draw at CROWD_ALPHA and
+// their team rims go back to the ink outline, so the player and the target stand out.
+export const CROWD_N = 6, CROWD_R = 2.2, CROWD_ALPHA = 0.5;
 const WARP_EPS = 1e-3;
 const CAST_NAMES = ['castQ', 'castW', 'castE', 'castR'];
 const G_TERRAIN = 0, G_PROPS = 1, G_WATER = 2, G_UNITS = 3, G_STRUCT = 4, G_N = 5;
@@ -320,6 +327,7 @@ export function createSceneView(renderer, opts = {}) {
       castClip: null, castEv: null, castDone: false, castMoves: false, land: null, castOpts: { fade: 0.06, loop: false, warpEventTo: { event: 'cast', at: 0.3 } },
       moving: false, slowT: 0, dyaw: NaN, death: c.death ? 'death' : null, stunned: c.stunned ? 'stunned' : null,
       hurt: c.hurt && c.hurt.length > 0 ? 'hurt' : null, victory: c.victory ? 'victory' : null, charge: c.charge ? 'charge' : null,
+      hp: f.hp ? f.hp[i] : 0, hero: f.kind[i] === 'hero', recall: c.recall ? 'recall' : null, flinches: 0,
     };
     s.place.scale = s.scale;
     s.upd = { place: s.place };
@@ -517,7 +525,17 @@ export function createSceneView(renderer, opts = {}) {
       else if (s.mode === 'stun') s.mode = '';
       // hurt: an additive flinch on hero damage
       const hseq = f.hurtSeq ? f.hurtSeq[i] : 0;
-      if (hseq !== s.hseq) { s.hseq = hseq; if (s.hurt && s.t - s.hurtAt >= HURT_GAP) { s.hurtAt = s.t; a.layer(s.hurt, 0.6); } }
+      if (hseq !== s.hseq) { s.hseq = hseq; if (s.hurt && s.t - s.hurtAt >= HURT_GAP) { s.hurtAt = s.t; s.flinches++; a.layer(s.hurt, HURT_W_HERO); } }
+      // R5 P5E: creeps, camps and the boss flinch on an hp drop (the mirror counts hurtSeq for heroes only)
+      if (f.hp) {
+        const hp = f.hp[i];
+        if ((!s.hero || !f.hurtSeq) && hp < s.hp - HURT_HP && s.hurt && s.t - s.hurtAt >= HURT_GAP) { s.hurtAt = s.t; s.flinches++; a.layer(s.hurt, s.hero ? HURT_W_HERO : HURT_W_UNIT); }
+        s.hp = hp;
+      }
+      // R5 P5E recall: the recall loop while the rules' recall channel runs (recallEvent), over any other clip
+      if (recalling[i] && s.recall) {
+        if (s.mode !== 'recall') { s.mode = 'recall'; s.lag = 0; a.play(s.recall, PLAY_RECALL); }
+      } else if (s.mode === 'recall') { s.mode = ''; }
       if (s.mode === '') {
         if (s.moving && s.loco) {
           const lc = s.charge && speed > CHARGE_SPEED ? s.charge : s.loco;
@@ -609,10 +627,32 @@ export function createSceneView(renderer, opts = {}) {
   // ---------- hit feel (P3B) ----------
   const hitFeel = createHitFeel();
   let drawnAt = new Uint32Array(0), topAt = new Float32Array(0), flashNow = 0, stopNow = 0, fedFrame = -1, autoNumbers = true;
+  // R5 P5E: recall channel per world index (recallEvent), crowd flag per world index (draw)
+  let recalling = new Uint8Array(0), crowd = new Uint8Array(0), targetIdx = -1, crowdN = 0, dimmed = 0;
+  // Mark units in a crowd: CROWD_N or more units within CROWD_R tiles (buildings, the dying and the culled
+  // are not counted). O(n^2) over the drawn units, no allocation.
+  function markCrowds() {
+    const f = world.f, n = world.count, R2 = CROWD_R * CROWD_R;
+    crowdN = 0;
+    if (crowd.length < n) crowd = new Uint8Array(world.cap || n);
+    for (let i = 0; i < n; i++) {
+      crowd[i] = 0;
+      if (!f.alive[i] || (f.dying && f.dying[i]) || KINDS[f.kind[i]].static) continue;
+      if (cull && (f.x[i] < cull[0] - 4 || f.x[i] > cull[2] + 4 || f.z[i] < cull[1] - 4 || f.z[i] > cull[3] + 6)) continue;
+      let c = 1;
+      for (let k = 0; k < n && c < CROWD_N; k++) {
+        if (k === i || !f.alive[k] || (f.dying && f.dying[k]) || KINDS[f.kind[k]].static) continue;
+        const dx = f.x[k] - f.x[i], dz = f.z[k] - f.z[i];
+        if (dx * dx + dz * dz <= R2) c++;
+      }
+      if (c >= CROWD_N) { crowd[i] = 1; crowdN++; }
+    }
+  }
   const numList = [];
   function sizeHits() {
     const n = world ? world.cap || (world.f && world.f.x ? world.f.x.length : 0) : 0;
     if (n > drawnAt.length) { drawnAt = new Uint32Array(n); topAt = new Float32Array(n * 3); }
+    if (n > recalling.length) { const r = new Uint8Array(n); r.set(recalling); recalling = r; crowd = new Uint8Array(n); }
     hitFeel.resize(n);
   }
   const feedCtx = {
@@ -683,6 +723,9 @@ export function createSceneView(renderer, opts = {}) {
     // R4 P4A: viewer-relative team and the hero flag, for team rims and the hidden-hero outline (neutrals: none).
     unitOpts.team = i === selfIdx ? 'self' : f.team[i] > 1 ? null : f.team[i] === team ? 'ally' : 'enemy';
     unitOpts.hero = f.kind[i] === 'hero';
+    // R5 P5E: in a teamfight crowd only the player's hero and its target keep the team rim (and a full bar)
+    const dim = crowd[i] === 1 && i !== selfIdx && i !== targetIdx;
+    if (dim) { unitOpts.team = null; dimmed++; }
     // hit flash (P3B): white for 3 frames after a hit, on units the team sees
     const fl = hitFeel.flash(i);
     unitOpts.flash = fl;
@@ -740,8 +783,9 @@ export function createSceneView(renderer, opts = {}) {
     // where hit numbers sit: the top of the bar (P3B)
     if (drawnAt.length > i) { drawnAt[i] = frameNo; const o = i * 3; topAt[o] = x; topAt[o + 1] = gy + topY + 0.25; topAt[o + 2] = z; }
     if (k.bar && !(f.dying && f.dying[i])) {
-      const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10 });
+      const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10, alpha: 1 });
       B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
+      B.alpha = dim ? CROWD_ALPHA : 1;
       // The player's own hero: the self color and 4 px wider than the allied hero bars (CR-game R2 5).
       if (i === selfIdx) { B.team = 'self'; B.w = k.bar + 4; }
       bars.push(B);
@@ -801,7 +845,22 @@ export function createSceneView(renderer, opts = {}) {
       stats.statics = statics.length;
       slots.length = 0;
     },
-    setWorld(w) { world = w; slots.length = 0; hitFeel.clear(); sizeHits(); },
+    setWorld(w) { world = w; slots.length = 0; recalling.fill(0); hitFeel.clear(); sizeHits(); },
+    // R5 P5E recall clip. recallEvent(type, simId): the rules' recallStart, recallCancel and recalled bus events
+    // (any hero, not only the player); the unit plays its recall loop from recallStart until recalled or
+    // recallCancel. simId: the sim id (the mirror's f.simId), or a view index when the world has no simId.
+    recallEvent(type, simId) {
+      if (!world) return -1;
+      sizeHits();
+      const f = world.f;
+      let i = -1;
+      if (f.simId) { for (let k = 0; k < world.count; k++) if (f.simId[k] === simId) { i = k; break; } } else i = simId;
+      if (i < 0 || i >= recalling.length) return -1;
+      recalling[i] = type === 'recallStart' ? 1 : 0;
+      return i;
+    },
+    // Crowd flag of world unit i in the last frame (R5 P5E checks).
+    crowdOf(i) { return crowd[i] === 1; },
     // Recipe models (GI, R1): { recipes: { id: recipe }, build(recipe, opts) (engine/mesh buildRecipe),
     // displayHeight(id), lightOf(id) -> unit light | null, structureLights, stageFor }. null: stand-ins.
     setModels(m) { models = m || null; slots.length = 0; },
@@ -904,6 +963,10 @@ export function createSceneView(renderer, opts = {}) {
       selfIdx = extra.self ?? -1;
       units = 0; ul = 0; rigs = 0; drawAlpha = alpha; drawDt = dt;
       worldTick = extra.tick ?? (world && world.tick) ?? 0;
+      // R5 P5E: the player's target (extra.target, else what the player's hero last attacked) and the crowds
+      dimmed = 0;
+      { const ss = selfIdx >= 0 ? slots[selfIdx] : null; targetIdx = extra.target ?? (ss && ss.target >= 0 && world && world.f.alive[ss.target] ? ss.target : -1); }
+      if (world && drawFlags.units) markCrowds(); else crowdN = 0;
       if (world && drawFlags.units) {
         for (let k = 0; k < instB.length; k++) instB[k].count = 0;
         const f = world.f;
@@ -933,6 +996,7 @@ export function createSceneView(renderer, opts = {}) {
       renderer.addLights(lightsOut);
       renderer.drawEffects(fx);
       stats.units = units; stats.lights = lightsOut.length; stats.particles = particles.count; stats.rigs = rigs;
+      stats.crowd = crowdN; stats.dimmed = dimmed; stats.target = targetIdx;
       stats.animMs = performance.now() - t0;
       return stats;
     },
@@ -944,7 +1008,7 @@ export function createSceneView(renderer, opts = {}) {
       const a = s.anim, events = [];
       for (let k = 0; k < s.evN; k++) { const h = (s.evHead - s.evN + k + EV_N) % EV_N; events.push(s.ev[h * 2], s.ev[h * 2 + 1]); }
       return { unit: s.id, clip: a.current, time: a.time, rate: a.rate, mode: s.mode || (a.current === s.loco ? 'move' : 'idle'), scale: s.scale,
-        x: s.place.x, z: s.place.z, yaw: s.place.yaw, target: s.target, stepped: a.stepped,
+        x: s.place.x, z: s.place.z, yaw: s.place.yaw, target: s.target, stepped: a.stepped, flinches: s.flinches, recalling: recalling[i] === 1,
         springs: s.springs.map((p) => ({ joint: p.name, angle: p.ang, v: p.sp.v })), chains: s.chains.length, events };
     },
     // Animation events since a tick: [{ tick, id, name, clip, t }], oldest first.
