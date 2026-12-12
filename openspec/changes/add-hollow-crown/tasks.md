@@ -150,3 +150,16 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] A team with one idle hero beats Normal at most 25%
 - [ ] Each well and stone contested in 24 of 40 matches at 3v3 and 5v5 (beacon-hollow 22 at 3v3, beacon-ford 21 at 5v5)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+
+## Animation pass, teamfights, recall and the frame budget (R5 P5E)
+
+- [x] `tools/anim/shape.py`: every attack clip gets 2 anticipation poses, a 1-frame smear one pose step before contact, and 2 to 3 recovery poses; every creep, camp monster and Cindermaw gets an additive hurt clip (units, units-2, heroes-1, heroes-2)
+- [x] Animator: the smear holds into contact (no in-between after it); `shownAt` for checks
+- [x] `anim.test`: attack intervals read from the content (kilnguard included); hurt clips; attack shape; smear on its own pose step at 30 and 60 fps
+- [x] scene.js: creeps flinch on an hp drop (at most one flinch per 0.4 s); `recallEvent(type, simId)` plays the recall loop from recallStart until recalled or recallCancel
+- [x] scene.js: 6 or more units within 2.2 tiles are a crowd; there only the player's hero and its target keep the team rim, other bars draw at 50% alpha (worldui `alpha`)
+- [x] scene.js: a unit model made at full detail also uploads its LOD mesh and calls `renderer.setUnitLod` for Low
+- [x] `scene-anim.test` 4/4; `teamfight.e2e` 17/17 (4 frames at 1280x720 and 4 at 390x844); `fighters.e2e` per-unit rates (95% in band) and the bar test on cast-1; `perf.e2e` 52 ms gate and Low vs High
+- [x] Terrain cells tried (16 and 32 tiles) and reverted: no gain at 32, and 8 or 16 broke the world.e2e draw-call gate
+- [ ] heroes-3 (P5A) attack clips are not shaped yet, and ossery castQ names a missing next clip (anim.test 38/40)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run

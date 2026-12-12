@@ -836,3 +836,25 @@ Lantern wells and beacon stones SHALL stand in the world, at least 12 low-res px
 - GIVEN night mood at 390 and 1280
 - WHEN the camera rests on the lane, base, top or river
 - THEN the ground and paths stay readable, and lamp pools fade at their edges
+
+### Requirement: Attacks, hurts, recall and teamfights read (R5 P5E)
+
+Every attack SHALL show two anticipation poses, one smear pose just before contact, and two or three recovery poses. Creeps and camp monsters SHALL flinch when hit. A hero SHALL play its recall loop for the whole channel. In a crowd of 6 or more units, the bars and team rims of units other than the player's hero and its target SHALL dim to at most 50% alpha.
+
+#### Scenario: A creep is hit
+
+- GIVEN a creep in a lane
+- WHEN it loses health
+- THEN it flinches, at most once per 0.4 s
+
+#### Scenario: Recall
+
+- GIVEN a hero that starts a recall
+- WHEN the channel runs
+- THEN the hero plays the recall loop on every tick until it is recalled or the recall is cancelled
+
+#### Scenario: A teamfight on desktop and phone
+
+- GIVEN a teamfight at 1280x720 or 390x844
+- WHEN 6 or more units overlap
+- THEN the player's hero can be found in every frame, and teal and crimson team marks never mix on one unit

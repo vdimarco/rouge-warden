@@ -329,3 +329,18 @@ How it is built:
 - Fights (R4 carry-over, about 5 kills a Normal match): knobs `commit`, `edge`, `chase`, `homeHp`, `fleeRatio`, `gankHp`, `gankDepth`, `gankReach`, `fightLH` (`bots/knobs.js`). A gather flare turns off `commit` and `edge`, so the team's call comes first.
 
 Check: `node qa/hollow-crown/signals.test.mjs`; with the site served, `ONLY=desk,touch,toast node qa/hollow-crown/pings.e2e.mjs`; `node qa/hollow-crown/bot.mjs 20 normal 1`, `bot.mjs 20 swap 1 [--tier hard]`, `bot.mjs 6 tiers 1`, `bot.mjs 8 order 1`, `bot.mjs 30 series 1`, `bot.mjs 30 idle 1`; `node qa/hollow-crown/objectives.mjs 40 normal 1 --size 3` and `--size 5`.
+
+## Animation pass, teamfights and the frame budget (R5 P5E)
+
+Sources:
+- Attack shape: anticipation, a smear frame and follow-through come from Richard Williams, "The Animator's Survival Kit" (2001), and the smear frames of limited animation (John Hubley and Chuck Jones shorts). With no motion source (D5) we cut them from the pose tables: two anticipation keys before contact, one stretched in-between key that the animator holds into contact, and two or three recovery keys.
+- Hurt flinch: an additive layer on top of the base clip, as in the additive animation layers of Unreal (Animation Blueprint "Apply Additive") and Unity (additive layers in the Animator). Ours is a 3-key upper body recoil.
+- Crowd rule: no outside source fit. The rule is our own; it keeps the team-coloured selection outline of strategy games (already cited in `engine/render/unitmarks.js`) for the player's hero and its target only, inside a crowd.
+- Terrain cells (tried, reverted): fixed-size terrain blocks culled by their box (de Boer, "Fast Terrain Rendering Using Geometrical MipMapping", 2000).
+
+How it is built:
+- `tools/anim/shape.py` `finish(doc)` runs at the end of each pose generator. With P = 1/poseHz and H the hit time: anticipation 1 at H - 2.5P, the coil at H - 1.5P, the smear at H - 0.5P (70% coil to contact, limbs 90%), contact, then recovery. It is idempotent.
+- `engine/anim/animator.js`: when an impact lies inside the coming hold, the key before it is shown until the impact, so the smear is the one pose before contact.
+- `game/view/scene.js`: `recallEvent`, the flinch on hp drops, `markCrowds()` each frame (off with `setDraw({ crowd: false })` for checks), and the LOD map for `renderer.setUnitLod` (Low).
+
+Check: `node qa/hollow-crown/anim.test.mjs`, `node qa/hollow-crown/scene-anim.test.mjs`; with the site served, `teamfight.e2e.mjs`, `fighters.e2e.mjs`, `perf.e2e.mjs`, `unit-lod.e2e.mjs`, `hitfeel.e2e.mjs`.
