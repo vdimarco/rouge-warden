@@ -50,6 +50,10 @@ import {
 } from './ui/index.js';
 import { createFx } from './fx/index.js';
 import { wrap } from './ui/screens/common.js';
+// R6 P6E: the second way to play (Drawn Lots): its screen and a title menu row.
+import { installModes, isMode } from './modes/index.js';
+import { SCREENS } from './ui/screens/list.js';
+import { MENU as TITLE_ROWS } from './ui/screens/title.js';
 import { applySettings } from './ui/settings.js';
 import { setHowtoKeys } from './ui/text.js';
 import { minimapPoint } from './ui/minimap.js';
@@ -462,6 +466,7 @@ export function boot(canvas, opts = {}) {
     sound.setScreen(current(), { side: st.match ? st.match.player.team : 0 });
   }
 
+  installModes({ screens: SCREENS, menu: TITLE_ROWS }); // R6 P6E: Drawn Lots (modes/index.js)
   const flow = createFlow({
     settings,
     keys: actions, // the Keys page remaps the live action map (G5 request)
@@ -475,6 +480,13 @@ export function boot(canvas, opts = {}) {
         return true;
       }
       if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); if (st.match) st.overlay = 'shop'; return true; }
+      // R6 P6E: Play again and Change hero after a Drawn Lots match open a fresh draw, not the pick screen.
+      if (fl.screen === 'result' && (a.start || a.go === 'pick') && st.matchParams && st.matchParams.mode) {
+        const mode = st.matchParams.mode, q = a.start || a.params || {};
+        endMatchView(); showMenuWorld();
+        fl.go('title'); fl.go(mode, { difficulty: q.difficulty, size: q.size }); afterFlow();
+        return true;
+      }
       // No loading screen without a map: the pick screen stays (the #fail note says why).
       if ((a.go === 'loading' || a.start) && !st.mapReady) { events.push({ tick: st.tick, type: 'blocked', screen: 'loading', reason: st.mapError || 'map not ready' }); return true; }
       // Surrender (P3A, M-SOFTLOCK): the rules set the winner; step() starts the ending, then the result.
@@ -540,7 +552,7 @@ export function boot(canvas, opts = {}) {
     const mirror = createMirror(m.ctx, { team: m.player.team });
     st.match = m; st.mirror = mirror; st.result = null; st.overlay = null; st.weatherCycle = -1;
     st.firstBlood = false; st.crownFall = null; st.ending = null;
-    st.matchParams = { side, hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: p.allies || 'normal' };
+    st.matchParams = { side, hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: p.allies || 'normal', mode: isMode(p) }; // R6 P6E: mode
     st.inspect = createInspector(m.ctx, m.rules);
     { let own = 0, other = 0; for (const h of m.heroes) { if (h.team === m.player.team) own++; else if (h.team === 1 - m.player.team) other++; } st.heads = [Math.max(1, own - 1), Math.max(1, other)]; }
     if (st.layout) relayout();
@@ -567,7 +579,7 @@ export function boot(canvas, opts = {}) {
     camera.follow(() => (st.match ? [st.match.ctx.world.f.x[st.match.player.id & 4095], st.match.ctx.world.f.z[st.match.player.id & 4095]] : null));
     explore([]);
     fogUpdate(1);
-    events.push({ tick: st.tick, type: 'match', side, hero: m.player.heroId, picks: m.picks });
+    events.push({ tick: st.tick, type: 'match', side, hero: m.player.heroId, picks: m.picks, mode: isMode(p) });
     log.info(`match: ${side} ${m.player.heroId} (${m.difficulty}), picks ${m.picks.map((t) => t.join(' ')).join(' | ')}`);
     return m;
   }
@@ -665,7 +677,7 @@ export function boot(canvas, opts = {}) {
     const mvpId = st.hud.mvpId(winner), rows = st.hud.rows();
     for (const r of rows) r.mvp = r.id === mvpId;
     st.result = {
-      won, draw: winner === 2, side: FACTIONS[m.player.team], hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: st.matchParams.allies, time: m.time(),
+      won, draw: winner === 2, side: FACTIONS[m.player.team], hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: st.matchParams.allies, mode: st.matchParams.mode, time: m.time(),
       mvp: st.hud.mvp(winner), mvpId, rows, winner, reason: m.rules.state().endReason,
     };
     events.push({ tick: st.tick, type: 'result', winner, won, time: st.result.time, reason: st.result.reason });
