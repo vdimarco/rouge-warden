@@ -3757,7 +3757,7 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - cast-1: the first teamfight cast of a live 5v5 match (seed 3, as spellread.e2e picks fights). oriel.q at 35 s: 3 bars 2 px, 8 to 9 px wide on 15 to 16 px units, 2 to 3 px over the head. One clear creep 17 px; 3 of 10 touching units in band (creeps 13 to 15 in the clump).
 - Checks (port 8853, shared tree with uncommitted bot files of another builder): fighters.e2e 19/19, fighters.test 5/5, render.test 21/21, contracts.test 7/7, mesh 22/22, light 11/11, dusk.e2e 8/9 (dot grid), style 13/16, render 13/15, boot 10/12, places 8/10, heroes-models 4 failed, units-models 1 failed, hitfeel 7/8 (check 5), layout 12/13, match 2/5 (all as before), unit-lod 7/7, mark 5/5, light.e2e 12/12, mobile 119/119, shimmer 5/5, fx 11/11, hud 32/32, touch 20/20, contracts.e2e 3/3. perf.e2e 33 ms gate fails before and after.
 
-### 2026-12-12 R4 P4C fix round (bots)
+## 2026-12-12 R4 P4C fix round (bots)
 
 - The critic failed P4C: flat last hits, series and idle bounds, Hard Cindermaw 3 of 10, two test regressions.
 - Measured first. Heroes took about 15% of creep kills; most of the time on a group push they walked with no creep in reach. Bots denied their own creeps with no enemy near; 3 bot heroes against an empty team lost 4 buildings that way.
