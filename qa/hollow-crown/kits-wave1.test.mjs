@@ -371,19 +371,20 @@ test('Ossery W Burr Field: radius 2.5 for 5 s, 10 / 15 / 20 every 0.5 s', () => 
   }
 });
 
-test('Ossery E Dig In: rooted 5 s, +2 / 2.5 / 3 range and +15% damage', () => {
+test('Ossery E Dig In: braced 5 s (75% slower, R6), +2 / 2.5 / 3 range and +15% damage', () => {
   for (const r of RANKS) {
     const a = arena('ossery');
-    const i = I(a.ctx, a.me), rg0 = f(a.ctx).range[i], dm0 = f(a.ctx).damage[i];
+    const i = I(a.ctx, a.me), rg0 = f(a.ctx).range[i], dm0 = f(a.ctx).damage[i], sp0 = f(a.ctx).speed[i];
     const m0 = prep(a, 'ossery.e', r);
     castNow(a, 2);
     costCheck(a, 'ossery.e', r, m0);
     step(a.ctx, 1);
-    assert.ok(hasFlag(a.ctx, a.me, FLAG.ROOT), 'rooted');
+    assert.ok(!hasFlag(a.ctx, a.me, FLAG.ROOT), 'not rooted (R6)');
+    assert.ok(near(f(a.ctx).speed[i], sp0 * 0.25, 1e-3), 'speed ' + f(a.ctx).speed[i]);
     assert.ok(near(f(a.ctx).range[i], rg0 + BIBLE['ossery.e'].range[r - 1]), 'range ' + f(a.ctx).range[i]);
     assert.ok(near(f(a.ctx).damage[i], dm0 * 1.15, 1e-3), 'damage ' + f(a.ctx).damage[i]);
     step(a.ctx, T(5));
-    assert.ok(!hasFlag(a.ctx, a.me, FLAG.ROOT), 'free after 5 s');
+    assert.ok(near(f(a.ctx).speed[i], sp0, 1e-3), 'full speed after 5 s');
   }
 });
 

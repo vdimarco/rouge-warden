@@ -97,10 +97,12 @@ export const STATUSES = [
   { id: 'fenna.cocoon', dispel: 'none', stack: 'refresh', duration: 1.25, flags: ['INVULN', 'STUN'],
     onExpire: [{ op: 'heal', amount: 'value' }] },
   { id: 'fenna.shroud', ...buff, stack: 'refresh', duration: 1, mods: [{ stat: 'dmgTaken', pct: '-value' }] },
-  // Ossery: long stalk (+1 attack range); dug in: rooted, +range and +15% damage.
+  // Ossery: long stalk (+1 attack range); dug in: braced (75% slower), +range and +15% damage.
+  // R6 P6A: was a root. Bots ordered moves while rooted and Ossery stood still 3 to 5 s in 7 of 10
+  // matches (bot.mjs 10 normal 201); braced, it can still edge out of a spell.
   { id: 'long-stalk', ...perm, mods: [{ stat: 'range', flat: 1 }] },
-  { id: 'ossery.dug', ...buff, dispel: 'none', stack: 'refresh', duration: 5, flags: ['ROOT'],
-    mods: [{ stat: 'range', flat: 'value' }, { stat: 'damage', pct: 15 }] },
+  { id: 'ossery.dug', ...buff, dispel: 'none', stack: 'refresh', duration: 5,
+    mods: [{ stat: 'range', flat: 'value' }, { stat: 'damage', pct: 15 }, { stat: 'speed', pct: -75 }] },
 
   // items and match rules
   ...ITEM_STATUSES,
@@ -306,7 +308,7 @@ const HERO_ABILITIES = [
   // Burr Field: burrs that prick and slow for 5 s.
   A({ id: 'ossery.w', slot: 'W', target: 'point', range: 9, cooldown: [15, 14, 13], cost: { mana: 80 }, anim: 'castW', castPoint: 0.333, castEvent: 'release', radius: 2.5,
     effects: [{ op: 'spawnZone', radius: 2.5, duration: 5, every: 0.5, mask: 'enemy', effects: [dmg([10, 15, 20]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }] }] }),
-  // Dig In: root itself for 5 s with +2 / 2.5 / 3 range and +15% damage.
+  // Dig In: brace for 5 s (75% slower) with +2 / 2.5 / 3 range and +15% damage.
   A({ id: 'ossery.e', slot: 'E', target: 'none', cooldown: [16, 14, 12], cost: { mana: 50 }, anim: 'castE', castPoint: 0.45, castEvent: 'hit',
     effects: [{ op: 'status', id: 'ossery.dug', to: 'self', duration: 5, value: [2, 2.5, 3] }] }),
   // Thornfall: the ground is marked for 1 s, then five volleys land 0.3 s apart.
