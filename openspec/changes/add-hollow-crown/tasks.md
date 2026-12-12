@@ -113,7 +113,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Bots buy the line the rules chose, then the extras; `itemUse` for the new actives
 - [x] Economy: tower shot on heroes 60% at level 1, +8% a level; XP while dead, catch-up XP, level curve with level 12 near 8:00
 - [x] Checks: `qa/hollow-crown/items.test.mjs`, `qa/hollow-crown/economy.mjs`
-- [ ] main.js opens the shop at 0:00, wires the glow and the waystone button (P5D)
+- [x] main.js opens the shop at 0:00, wires the glow and the waystone button (P5D)
 - [ ] Last hits per hero by 10:00 at Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 (bot farming, P5D)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
 
@@ -129,5 +129,24 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] match.e2e labels for 3v3 and the 10-minute rule
 - [ ] dusk.e2e 9/9: the dusk luma gate (dusk at least night + 5) fails by 2.4 after the night fog floor; needs a lead decision
 - [ ] match.e2e casts: Wren's E is not drawn (view bug, there before this round)
-- [ ] main.js wires `objectiveMarks.update` and passes bans to `createMatch` (P5D)
+- [x] main.js wires `objectiveMarks.update` and passes bans to `createMatch` (P5D)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+
+## Lantern flares, bot signals and bot tuning (R5 P5D)
+
+- [x] Alt+click and a touch hold open a three-way wheel: gather, danger, on my way (`game/ui/ping-wheel.js`)
+- [x] Flares in the world (ring, arrows, light) and on the minimap, in the UI palette colours; one sound a type
+- [x] Signal bus `game/bots/signals.js`: gather pulls allies within 40 tiles, danger pushes them away
+- [x] Bots send danger pings and answer a player gather with on my way
+- [x] `signals.test.mjs`: gather and danger at least 70% of trials; `pings.e2e.mjs` desk, touch and toasts
+- [x] Toasts: "Learn it first: press U" (tap + on a phone); cooldown toast at most 1.5 s a press; castFailed at most 1.5x castStart
+- [x] Objective layer on in the real match and in `bot.mjs`; `bot.mjs` logs contests and tithe
+- [x] Kills: chase low targets, commit and edge bonuses, a gank knob; `bot.mjs 20 normal` mean 13.6, low 7
+- [x] Sides: `bot.mjs 20 swap` 40 to 60% a side on Normal and Hard
+- [x] Every bot run ends between 7:00 and 10:00; 0 of 40 on the time limit
+- [x] main.js: practice hook (guarded; falls back to an Easy match while `ui/screens/practice.js` is missing)
+- [ ] Tiers: Easy at most 20% and Hard at least 65% against Normal (now 53% and 63%)
+- [ ] Last hits Easy < Normal < Hard on every seed range, Hard 25% over Easy (2 of 3 ranges)
+- [ ] A team with one idle hero beats Normal at most 25%
+- [ ] Each well and stone contested in 24 of 40 matches at 3v3 and 5v5 (beacon-hollow 22 at 3v3, beacon-ford 21 at 5v5)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
