@@ -6,7 +6,12 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   master: 0.8, music: 0.7, effects: 0.8,
   edgePan: true, quickCast: true, damageNumbers: true,
   graphics: 'medium', pixelSize: 'medium', lights: 256, shadows: true, reducedMotion: false,
+  colorblind: false,
 });
+// Settings read where they are used, every frame, with no app handler (R5 P5F): colorblind is read by
+// the team cue (game/ui/team-cue.js, teamCueDecals with settings.get('colorblind')). applySettings does
+// not ask a handler for these.
+export const LIVE_SETTINGS = Object.freeze(['colorblind']);
 // Choice settings and their options (BIBLE 16: graphics level, pixel scale, lights cap). pixelSize is
 // the engine renderer's setPixelSize name; lights is a cap on lights a frame (GI applies the smaller of
 // this and the quality preset).
@@ -58,7 +63,7 @@ export function createSettings(storage = typeof localStorage !== 'undefined' ? l
 // SETTINGS_DEFAULTS key. Each handler runs once now (boot) and again on every change.
 // -> { missing: keys without a handler, applied: keys run at boot }
 export function applySettings(settings, handlers) {
-  const keys = Object.keys(SETTINGS_DEFAULTS);
+  const keys = Object.keys(SETTINGS_DEFAULTS).filter((k) => !LIVE_SETTINGS.includes(k) || typeof handlers[k] === 'function');
   const missing = keys.filter((k) => typeof handlers[k] !== 'function');
   const applied = [];
   for (const k of keys) if (handlers[k]) { handlers[k](settings.get(k), true); applied.push(k); }

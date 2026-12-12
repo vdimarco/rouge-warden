@@ -20,6 +20,7 @@ import { text, fit } from '../widgets.js';
 import { HEROES } from '../../content/heroes.js';
 import { keyName } from '../text.js';
 import { textButton, textButtonW, btnH, isTouch, wrap } from './common.js';
+import { profile } from '../../meta/profile.js';
 export { PRACTICE_KNOBS } from '../../bots/practice-tier.js';
 
 const MASK_HERO = 4, MASK_CREEP = 8;
@@ -228,6 +229,7 @@ export function startPractice(app, params = {}) {
       guide.update(dt);
       if (guide.step !== lastStep) {
         lastStep = guide.step;
+        if (guide.done) try { profile().setPracticeDone(); } catch { /* storage blocked */ }
         if (app.events && app.events.push) app.events.push({ tick: app.st ? app.st.tick : 0, type: 'practiceStep', step: guide.stepId, time: guide.time });
       }
     },

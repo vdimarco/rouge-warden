@@ -1,5 +1,6 @@
 // Settings (BIBLE 16), package G5: volumes (master, music, effects), edge pan, quick cast, damage
-// numbers, graphics level, pixel size, lights cap, shadows, reduced motion, and a Keys page.
+// numbers, graphics level, pixel size, lights cap, shadows, reduced motion, the colorblind cue (R5 P5F)
+// and a Keys page.
 // Each change returns { setting: { key, value } }; the screen runner stores it (game/ui/settings.js
 // saves to localStorage at once).
 // Desktop: sliders (left and right keys when focused), check boxes and choice buttons. Touch: 44 css px
@@ -80,6 +81,10 @@ function keysPage(ui, L, s) {
   return act;
 }
 
+// R5 P5F (M-META): the colorblind team cue (a toggle, ui/settings.js `colorblind`) sits before the Keys page.
+// text.js SETTINGS is shared; the row is added here so the settings contract keeps its list.
+export const ROWS = [...SETTINGS.filter((r) => r.kind !== 'page'), { key: 'colorblind', label: 'Colorblind cue', kind: 'toggle' }, ...SETTINGS.filter((r) => r.kind === 'page')];
+
 export const screen = {
   id: 'settings',
   draw(ui, L, s) {
@@ -93,16 +98,16 @@ export const screen = {
     // rows that do not fit the height go to pages with Prev and Next, so no label is cut.
     const ctlW = touch ? Math.max(3 * bh + 4, 64) : 64;
     let labelW = 0;
-    for (const row of SETTINGS) labelW = Math.max(labelW, ui.fonts.word.measure(up(row.label)).w);
+    for (const row of ROWS) labelW = Math.max(labelW, ui.fonts.word.measure(up(row.label)).w);
     const needW = labelW + 6 + ctlW;
     const room = S.y + S.h - top;
     const two = 2 * needW + 8 <= S.w - 8;
-    let cols = room < SETTINGS.length * rh + 4 && two ? 2 : 1;
-    let per = Math.ceil(SETTINGS.length / cols), pages = 1;
-    if (per * rh + 4 > room) { per = Math.max(1, Math.floor((room - bh - 6) / rh)); pages = Math.ceil(SETTINGS.length / (per * cols)); }
+    let cols = room < ROWS.length * rh + 4 && two ? 2 : 1;
+    let per = Math.ceil(ROWS.length / cols), pages = 1;
+    if (per * rh + 4 > room) { per = Math.max(1, Math.floor((room - bh - 6) / rh)); pages = Math.ceil(ROWS.length / (per * cols)); }
     const p = s.params || (s.params = {});
     p.setPage = Math.max(0, Math.min(pages - 1, p.setPage | 0));
-    const first = p.setPage * per * cols, list = SETTINGS.slice(first, first + per * cols);
+    const first = p.setPage * per * cols, list = ROWS.slice(first, first + per * cols);
     const colW = Math.min(cols === 1 ? 220 : 180, Math.max(needW, Math.floor((S.w - 8 - (cols - 1) * 8) / cols)));
     const x0 = S.x + Math.floor((S.w - (cols * colW + (cols - 1) * 8)) / 2);
     defaultFocus(ui, 'settings:' + list[0].key + (touch && list[0].kind === 'slider' ? ':minus' : ''));
