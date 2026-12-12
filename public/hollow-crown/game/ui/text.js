@@ -85,6 +85,12 @@ export const STATUS_TEXT = {
   'clean-sweep': null, 'pell.sooted': 'SOOT', 'slag-skin': null, 'hesper.choked': 'SILENT', 'silk-sense': null,
   'fenna.thread': 'MEND', 'fenna.cocoon': 'COCOON', 'fenna.shroud': 'GUARD', 'long-stalk': null, 'ossery.dug': 'DUG IN',
   ashen: 'ASHEN', rust: 'RUST', 'tidecall-ward': 'WARD', bastion: 'BASTION',
+  // R6 wave 2 heroes (P6A). Passives that never change are hidden (null).
+  'ringing-iron': null, 'corran.dented': 'DENTED', 'corran.anvil': 'ANVIL', 'kindled-ink': null,
+  'ysolde.burn': 'BURN', 'ysolde.hushed': 'SILENT', 'ysolde.marked': 'MARK', 'scald-shot': null,
+  'dace.scalded': 'SCALD', 'thick-bark': null, 'hollin.bark': 'BARK', 'barbed-tips': null,
+  'quill.barbed': 'BARB', 'quill.focus': 'FOCUS', 'damp-cloak': null, 'lisle.fogged': 'FOG',
+  'lisle.drift': 'DRIFT', 'lisle.drowned': 'SILENT',
 };
 
 // Loading tips (BIBLE 16 step 4).
