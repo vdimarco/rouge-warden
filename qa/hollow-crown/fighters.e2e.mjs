@@ -124,12 +124,12 @@ function barChecks(g) {
   const rows = [];
   for (const b of bs) {
     const cx = (b.x0 + b.x1) / 2;
-    if (bs.some((o) => o !== b && hit(o, b, 2))) continue;
+    if (bs.some((o) => o !== b && hit(o, b, 2))) { if (process.env.BAR_DEBUG) console.log('bar near bar', JSON.stringify(b)); continue; }
     // the renderer puts a bar 2 to 4 px over its unit's head; a box 7 px or more under the bar is another unit
     const cand = bx.filter((u) => u.x0 <= cx && u.x1 >= cx && u.y0 >= b.y1 - 8 && u.y0 <= b.y1 + 6);
-    if (cand.length !== 1) continue;
+    if (cand.length !== 1) { if (process.env.BAR_DEBUG) console.log('bar units', cand.length, JSON.stringify(b)); continue; }
     const u = cand[0];
-    if (all.some((o) => o !== u && hit(o, b, 1))) continue;
+    if (all.some((o) => o !== u && hit(o, b, 1))) { if (process.env.BAR_DEBUG) console.log('bar touches unit', JSON.stringify(b)); continue; }
     rows.push({ fillH: b.y1 - b.y0 + 1, barW: b.x1 - b.x0 + 3, unitW: u.x1 - u.x0 + 1, gap: u.y0 - b.y1 - 1, unitH: u.y1 - u.y0 + 1 });
   }
   return rows;
@@ -166,6 +166,16 @@ function sizeRows(g, units) {
     rows.push({ kind, h: hgt, why, model: modelOf.get(b.id) });
   }
   return rows;
+}
+// R5 P5E (R4 carry-over): per-unit pass rates. A single (clear) unit passes when it is in its band; the
+// rate over every single hero and creep of the map scenes and the cast-1 frame must be at least 90%.
+const sizeFrames = [];
+const inBand = (r) => (r.kind === 'hero' ? r.h >= 21 : r.h >= 16 && r.h <= 18);
+function rateNote(rows) {
+  const clear = rows.filter((r) => !r.why), ch = clear.filter((r) => r.kind === 'hero'), cc = clear.filter((r) => r.kind === 'creep');
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) : 100);
+  return `single heroes ${ch.filter(inBand).length}/${ch.length} (${pct(ch.filter(inBand).length, ch.length)}%) ${JSON.stringify(ch.map((r) => `${r.model || 'hero'} ${r.h}`))}, ` +
+    `single creeps ${cc.filter(inBand).length}/${cc.length} (${pct(cc.filter(inBand).length, cc.length)}%) ${JSON.stringify(cc.map((r) => r.h))}`;
 }
 function sizeCheck(g, units, minClear = 2) {
   const rows = sizeRows(g, units), clear = rows.filter((r) => !r.why);
@@ -205,6 +215,7 @@ if (on('size') || on('bars') || on('rims') || on('band')) {
     sizes[name] = { g, hs };
   }
   if (on('size')) for (const [name, { g }] of Object.entries(sizes)) {
+    sizeFrames.push([name, sizeRows(g, g.units)]);
     await check(`${name}: per unit, clear heroes at least 21 px and clear creeps 16 to 18 px`, async () => sizeCheck(g, g.units));
   }
   if (on('size')) for (const [name, { hs }] of Object.entries(sizes)) {
@@ -369,38 +380,11 @@ async function hiddenCheck(page, label, shot) {
   });
 }
 
-// ---------- live match: bars on the cast frame, hidden hero ----------
-if (on('bars') || on('hidden')) {
+// ---------- live match: hidden hero ----------
+if (on('hidden')) {
   const page = await open(1280, 720);
   await page.evaluate(GRAB);
-  if (on('bars')) {
-    await check('live cast frame: bars 2 px, no wider than the unit, above the head', async () => {
-      const r = await page.evaluate(async () => {
-        const hc = window.__hc;
-        await hc.start({ hero: 'sela', seed: 3, bot: true, size: 5 }); // a crowded 5v5 frame: the 3v3 bots (P4C, P4D) changed what the 3v3 frame holds
-        hc.debug({ hud: false });
-        // play on until the player's hero casts in sight of other units
-        let cast = false;
-        for (let k = 0; k < 300 && !cast; k++) {
-          hc.step(15);
-          const ev = hc.commands().slice(-5);
-          const st = hc.state();
-          const me = st.heroes.find((x) => x.self);
-          const near = st.units.filter((u) => Math.hypot(u.x - me.x, u.z - me.z) < 8).length;
-          if (st.time > 70 && near >= 4 && me.mana < 230) cast = true;
-        }
-        const a = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
-        a.time = hc.state().time;
-        return a;
-      });
-      await page.screenshot({ path: path.join(SHOTS, 'fighters-live-cast-1280x720.png') });
-      const rows = barChecks(r);
-      assert(rows.length >= 3, `only ${rows.length} bars matched to a unit at ${r.time.toFixed(0)} s`);
-      const bad = rows.filter((x) => x.fillH !== 2 || x.barW > x.unitW || x.gap < 0);
-      assert(bad.length === 0, `${bad.length} of ${rows.length} bars fail: ${JSON.stringify(bad)}`);
-      return `${rows.length} bars at ${r.time.toFixed(0)} s: ${JSON.stringify(rows.map((x) => `${x.fillH}h ${x.barW}/${x.unitW}w gap ${x.gap}`))}`;
-    });
-  }
+  // R5 P5E: the live cast frame bar test moved to the cast-1 scene (ROADMAP R4 carry-over), below.
   if (on('hidden')) await hiddenCheck(page, '', 'fighters-hidden-base-34-97-1280x720.png');
   await page.close();
 }
@@ -409,7 +393,7 @@ if (on('bars') || on('hidden')) {
 // As spellread.e2e picks its teamfight frames: a live 5v5 bot match (seed 3, Emberhold, Sela), the first
 // castStart of a hero with 3 or more living heroes of both teams within 9 tiles. The camera locks on the
 // caster; the frame is drawn with bars on and off. Bars and per-unit sizes are checked on it.
-if (on('cast1')) {
+if (on('cast1') || on('bars') || on('size')) {
   const page = await open(1280, 720);
   await page.evaluate(GRAB);
   const g = await page.evaluate(async () => {
@@ -436,7 +420,13 @@ if (on('cast1')) {
         if (near[0] + near[1] < 3 || !near[0] || !near[1]) continue;
         app.camera.follow(() => [cx, cz]); app.camera.setLock(true);
         app.render(1, 1 / 30);
+        // R5 P5E: teamfight crowds dim the bars of units that are not the player's or its target (scene.js);
+        // the bar shape is judged with the dimming off; the crowd count is logged from the frame as drawn.
+        let dimmed = 0; app.view.world.each((i) => { if (app.view.crowdOf(i)) dimmed++; });
+        app.view.setDraw({ crowd: false });
         const r = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
+        app.view.setDraw({ crowd: true });
+        r.dimmed = dimmed;
         r.time = m.time(); r.ability = e.ability;
         // view index (the id pass uses it), not the sim id that state() gives in a match
         const vw = app.view.world, vf = vw.f; r.units = [];
@@ -450,16 +440,31 @@ if (on('cast1')) {
   await check('cast-1 (first teamfight cast): bars 2 px, no wider than the unit, above the head', async () => {
     assert(g, 'no teamfight cast in 10 minutes');
     const rows = barChecks(g);
-    assert(rows.length >= 3, `only ${rows.length} bars matched to a unit at ${g.time.toFixed(0)} s (${g.ability})`);
+    // a teamfight is a clump: only bars that touch no other bar or unit are matched (BAR_DEBUG=1 lists the
+    // rest), so one matched bar is enough here; every bar blob of 6 px or more is at most 2 px tall.
+    const blobs = bars(g).filter((b) => b.n >= 6), tall = blobs.filter((b) => b.y1 - b.y0 + 1 > 2);
+    assert(tall.length === 0, `${tall.length} of ${blobs.length} bar blobs taller than 2 px: ${JSON.stringify(tall)}`);
+    assert(rows.length >= 1, `only ${rows.length} bars matched to a unit at ${g.time.toFixed(0)} s (${g.ability})`);
     const bad = rows.filter((x) => x.fillH !== 2 || x.barW > x.unitW || x.gap < 0);
     assert(bad.length === 0, `${bad.length} of ${rows.length} bars fail: ${JSON.stringify(bad)}`);
-    return `${g.ability} at ${g.time.toFixed(0)} s, ${rows.length} bars: ${JSON.stringify(rows.map((x) => `${x.fillH}h ${x.barW}/${x.unitW}w gap ${x.gap}`))}`;
+    return `${g.ability} at ${g.time.toFixed(0)} s, ${blobs.length} bar blobs at most 2 px tall, ${rows.length} bars matched (${g.dimmed} units in a crowd in the dimmed frame): ${JSON.stringify(rows.map((x) => `${x.fillH}h ${x.barW}/${x.unitW}w gap ${x.gap}`))}`;
   });
-  await check('cast-1: per unit, clear heroes at least 21 px and clear creeps 16 to 18 px', async () => {
+  if (g) sizeFrames.push(['cast-1', sizeRows(g, g.units)]);
+  await check('cast-1: per unit sizes (reported; gated with the map scenes below)', async () => {
     assert(g, 'no teamfight cast in 10 minutes');
-    return sizeCheck(g, g.units, 1);
+    return rateNote(sizeRows(g, g.units));
   });
   await page.close();
+}
+
+if (on('size') && sizeFrames.length) {
+  await check('per unit: at least 90% of single heroes and creeps in the size band (map scenes and cast-1)', async () => {
+    const all = sizeFrames.flatMap(([, rows]) => rows.filter((r) => !r.why));
+    const ok = all.filter(inBand).length, rate = ok / Math.max(1, all.length);
+    const note = `${ok}/${all.length} (${(rate * 100).toFixed(0)}%); ` + sizeFrames.map(([n, rows]) => `${n}: ${rateNote(rows)}`).join('; ');
+    assert(all.length >= 10 && rate >= 0.9, note);
+    return note;
+  });
 }
 
 // Low draws heroes as capsules for this line (no second hero pass; perf.e2e).

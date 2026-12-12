@@ -264,7 +264,7 @@ export function createSceneView(renderer, opts = {}) {
     const k = id * G_N + g;
     if (seenAt[k] !== frameNo) { seenAt[k] = frameNo; gs.draws++; }
   }
-  const drawFlags = { units: true, terrain: true, props: true };
+  const drawFlags = { units: true, terrain: true, props: true, crowd: true }; // crowd: the R5 teamfight dimming (off for checks)
   // Static mesh for a kind and team, built on first use (names cached, no string per frame).
   const kindNames = {};
   function kindMesh(kind, team) {
@@ -812,7 +812,7 @@ export function createSceneView(renderer, opts = {}) {
   const view = {
     meshes, particles, stats, groups: groupStats,
     // Leave groups out of the frame (debug drawUnits, drawTerrain, drawProps; R1 CR-perf 12).
-    setDraw(o) { if ('units' in o) drawFlags.units = !!o.units; if ('terrain' in o) drawFlags.terrain = !!o.terrain; if ('props' in o) drawFlags.props = !!o.props; },
+    setDraw(o) { if ('units' in o) drawFlags.units = !!o.units; if ('terrain' in o) drawFlags.terrain = !!o.terrain; if ('props' in o) drawFlags.props = !!o.props; if ('crowd' in o) drawFlags.crowd = !!o.crowd; },
     get world() { return world; },
     get lights() { return lightsOut; },
     get torches() { return torch; },
@@ -975,7 +975,7 @@ export function createSceneView(renderer, opts = {}) {
       // R5 P5E: the player's target (extra.target, else what the player's hero last attacked) and the crowds
       dimmed = 0;
       { const ss = selfIdx >= 0 ? slots[selfIdx] : null; targetIdx = extra.target ?? (ss && ss.target >= 0 && world && world.f.alive[ss.target] ? ss.target : -1); }
-      if (world && drawFlags.units) markCrowds(); else crowdN = 0;
+      if (world && drawFlags.units && drawFlags.crowd) markCrowds(); else { crowdN = 0; if (crowd.length) crowd.fill(0); }
       if (world && drawFlags.units) {
         for (let k = 0; k < instB.length; k++) instB[k].count = 0;
         const f = world.f;
