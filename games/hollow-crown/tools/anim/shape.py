@@ -192,12 +192,23 @@ def hurt_clip(u, doc):
         if j in names:
             pose[j] = [float(a) for a in v]
     root = {'z': -0.03, 'pitch': -5.0, 'y': -0.01}
+    # R5 P5E fix (motion critic): snap, hold, rebound, settle. A 1-pose snap that went straight back to rest
+    # read as a twitch; the hold keeps the hit pose for a second pose period (so it shows at 30 and 60 fps),
+    # and the small forward rebound past rest settles it (the impact, hold and overshoot of a hit reaction:
+    # Williams, The Animator's Survival Kit, "takes"; follow-through and overlapping action).
+    def scaled(f):
+        return ({k: round(v * f, 4) for k, v in root.items()}, {j: [round(a * f, 3) for a in v] for j, v in pose.items()})
+    hold_r, hold_p = scaled(0.85)
+    reb_r, reb_p = scaled(-0.3)
+    end = round(max(0.4, 4 * P), 4)
     keys = [
         {'t': 0.0, 'frame': None, 'ref': 'additive: zero', 'ease': 'out'},
         {'t': round(P, 4), 'frame': None, 'ref': 'flinch: the body snaps back from the hit (one pose period)', 'ease': 'out', 'root': root, 'pose': pose},
-        {'t': round(max(0.3, 3 * P), 4), 'frame': None, 'ref': 'additive: zero', 'ease': 'inOut'},
+        {'t': round(2 * P, 4), 'frame': None, 'ref': 'hold: the hit pose holds one more pose period', 'ease': 'inOut', 'root': hold_r, 'pose': hold_p},
+        {'t': round(3 * P, 4), 'frame': None, 'ref': 'rebound: the body springs forward a little past rest', 'ease': 'inOut', 'root': reb_r, 'pose': reb_p},
+        {'t': end, 'frame': None, 'ref': 'additive: zero', 'ease': 'inOut'},
     ]
-    return {'length': round(max(0.3, 3 * P), 4), 'loop': False, 'measured': False, 'additive': True,
+    return {'length': end, 'loop': False, 'measured': False, 'additive': True,
             'note': 'R5 P5E: creep flinch layered on top of any clip when it takes damage (tools/anim/shape.py).',
             'keys': keys, 'events': []}
 
@@ -208,6 +219,9 @@ def finish(doc):
         for name, c in u['clips'].items():
             if name.startswith('attack') and shape_attack(u, c, doc):
                 shaped += 1
+        h = u['clips'].get('hurt')
+        if h and 'R5 P5E' in (h.get('note') or ''):
+            del u['clips']['hurt']   # made by an older hurt_clip: make it again
         if 'hurt' not in u['clips']:
             if 'hit' in u['clips'] and u['clips']['hit'].get('additive'):
                 u['clips']['hurt'] = copy.deepcopy(u['clips']['hit'])

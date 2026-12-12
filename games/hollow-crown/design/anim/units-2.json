@@ -829,8 +829,8 @@
        "ref": "anticipation 1: weight settles, the body starts away from the target",
        "ease": "out",
        "root": {
-        "pitch": -4.4,
         "z": -0.022,
+        "pitch": -4.4,
         "y": -0.012
        },
        "pose": {
@@ -916,8 +916,8 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "pitch": 8.0,
-        "z": 0.056
+        "z": 0.056,
+        "pitch": 8.0
        },
        "pose": {
         "chest": [
@@ -1104,8 +1104,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "pitch": -1.5,
         "z": 0.015,
+        "pitch": -1.5,
         "y": -0.008
        },
        "pose": {
@@ -1377,7 +1377,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -1423,7 +1423,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -2371,8 +2437,8 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "pitch": 4.8,
-        "z": 0.024
+        "z": 0.024,
+        "pitch": 4.8
        },
        "pose": {
         "chest": [
@@ -2569,8 +2635,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "pitch": 1.0,
         "z": 0.005,
+        "pitch": 1.0,
         "y": -0.008
        },
        "pose": {
@@ -2852,7 +2918,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -2898,7 +2964,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -3893,9 +4025,9 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "y": -0.004,
         "pitch": 3.6,
-        "z": 0.016
+        "z": 0.016,
+        "y": -0.004
        },
        "pose": {
         "head": [
@@ -4062,8 +4194,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "pitch": 0.0,
         "z": 0.0,
+        "pitch": 0.0,
         "y": -0.008
        },
        "pose": {
@@ -4348,7 +4480,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -4399,7 +4531,83 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         8.5,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ],
+        "jaw": [
+         -3.0,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -5499,9 +5707,9 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "y": 0.012,
         "pitch": 8.4,
-        "z": 0.026
+        "z": 0.026,
+        "y": 0.012
        },
        "pose": {
         "head": [
@@ -5680,8 +5888,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "y": 0.002,
-        "pitch": 2.0
+        "pitch": 2.0,
+        "y": 0.002
        },
        "pose": {
         "wingL": [
@@ -5966,7 +6174,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -6012,7 +6220,73 @@
        }
       },
       {
-       "t": 0.3,
+       "t": 0.1667,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "t": 0.25,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -6944,8 +7218,8 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "pitch": 8.0,
-        "z": 0.04
+        "z": 0.04,
+        "pitch": 8.0
        },
        "pose": {
         "chest": [
@@ -7117,8 +7391,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "pitch": 1.5,
         "z": 0.01,
+        "pitch": 1.5,
         "y": -0.008
        },
        "pose": {
@@ -7691,7 +7965,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -7737,7 +8011,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -8525,8 +8865,8 @@
        "ref": "anticipation 1: weight settles, the body starts away from the target",
        "ease": "out",
        "root": {
-        "pitch": -6.6,
         "z": -0.0275,
+        "pitch": -6.6,
         "y": -0.012
        },
        "pose": {
@@ -8612,9 +8952,9 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "y": 0.032,
         "pitch": 12.0,
-        "z": 0.07
+        "z": 0.07,
+        "y": 0.032
        },
        "pose": {
         "upperArmL": [
@@ -8748,8 +9088,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "pitch": 2.0,
         "z": 0.015,
+        "pitch": 2.0,
         "y": -0.008
        },
        "pose": {
@@ -8920,7 +9260,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -8966,7 +9306,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -10208,7 +10614,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -10259,7 +10665,83 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         8.5,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ],
+        "jaw": [
+         -3.0,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"

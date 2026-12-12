@@ -632,8 +632,8 @@
        "ref": "anticipation 1: weight settles, the body starts away from the target",
        "ease": "out",
        "root": {
-        "z": -0.022,
         "pitch": -4.4,
+        "z": -0.022,
         "y": -0.012
        },
        "pose": {
@@ -727,8 +727,8 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "z": 0.056,
-        "pitch": 8.0
+        "pitch": 8.0,
+        "z": 0.056
        },
        "pose": {
         "chest": [
@@ -911,8 +911,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "z": 0.015,
         "pitch": -1.5,
+        "z": 0.015,
         "y": -0.008
        },
        "pose": {
@@ -1244,7 +1244,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -1290,7 +1290,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -2146,8 +2212,8 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "z": 0.026,
-        "pitch": 6.4
+        "pitch": 6.4,
+        "z": 0.026
        },
        "pose": {
         "chest": [
@@ -2766,7 +2832,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -2812,7 +2878,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -3711,9 +3843,9 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "z": -0.04,
         "y": 0.018,
-        "pitch": -8.0
+        "pitch": -8.0,
+        "z": -0.04
        },
        "pose": {
         "chest": [
@@ -4273,7 +4405,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -4319,7 +4451,73 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -5390,8 +5588,8 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "z": 0.108,
-        "pitch": 7.6
+        "pitch": 7.6,
+        "z": 0.108
        },
        "pose": {
         "neck": [
@@ -5599,8 +5797,8 @@
        "ref": "recovery 2: settle, weight back over the feet",
        "ease": "inOut",
        "root": {
-        "z": 0.0,
         "pitch": 0.0,
+        "z": 0.0,
         "y": -0.008
        },
        "pose": {
@@ -5984,7 +6182,7 @@
      ]
     },
     "hurt": {
-     "length": 0.3,
+     "length": 0.4,
      "loop": false,
      "measured": false,
      "additive": true,
@@ -6035,7 +6233,83 @@
        }
       },
       {
+       "t": 0.2,
+       "frame": null,
+       "ref": "hold: the hit pose holds one more pose period",
+       "ease": "inOut",
+       "root": {
+        "z": -0.0255,
+        "pitch": -4.25,
+        "y": -0.0085
+       },
+       "pose": {
+        "spine": [
+         -6.8,
+         0.0,
+         0.0
+        ],
+        "chest": [
+         -8.5,
+         0.0,
+         0.0
+        ],
+        "neck": [
+         -5.1,
+         0.0,
+         0.0
+        ],
+        "head": [
+         -10.2,
+         0.0,
+         0.0
+        ],
+        "jaw": [
+         8.5,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
        "t": 0.3,
+       "frame": null,
+       "ref": "rebound: the body springs forward a little past rest",
+       "ease": "inOut",
+       "root": {
+        "z": 0.009,
+        "pitch": 1.5,
+        "y": 0.003
+       },
+       "pose": {
+        "spine": [
+         2.4,
+         -0.0,
+         -0.0
+        ],
+        "chest": [
+         3.0,
+         -0.0,
+         -0.0
+        ],
+        "neck": [
+         1.8,
+         -0.0,
+         -0.0
+        ],
+        "head": [
+         3.6,
+         -0.0,
+         -0.0
+        ],
+        "jaw": [
+         -3.0,
+         -0.0,
+         -0.0
+        ]
+       }
+      },
+      {
+       "t": 0.4,
        "frame": null,
        "ref": "additive: zero",
        "ease": "inOut"
@@ -6950,9 +7224,9 @@
        "ref": "smear: one fast in-between, limbs stretched along the swing",
        "ease": "in",
        "root": {
-        "z": 0.032,
         "y": -0.016,
-        "pitch": 3.4
+        "pitch": 3.4,
+        "z": 0.032
        },
        "pose": {
         "chest": [
