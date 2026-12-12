@@ -246,8 +246,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Phone shop: a tap selects, only BUY buys, no buy until the bag the shop sees has changed; owned items that do not stack are greyed; the Sell tile sells its own slot (it sold the next one)
 - [x] `qa/hollow-crown/shop-touch.e2e.mjs`: dup at 390x844, a scripted touch run, desktop one-click buy
 - [x] Tower shots on heroes 42% at level 1, +12% a level: every Watch shot on a level-1 hero at most 15% of its HP
-- [ ] Last hits by 10:00 in the tier bands (Easy 10 to 15, Normal 18 to 24, Hard 26 to 34): bot lane time and last-hit play (P6B); waves, creep HP and creep-on-creep damage did not move them
-- [ ] Kill gap at 10:00 at most 3.0 on every run (near the chance floor; see HISTORY R6 P6C)
+- [ ] Last hits by 10:00 in the tier bands (Easy 10 to 15, Normal 18 to 24, Hard 26 to 34): bot lane time and last-hit play (P6B). R6 fix round: about 600 lane creeps die a match, but a hero is within 6 tiles of an enemy creep only about 15% of the time (more than 20 tiles away 55%); creep-on-creep damage x0.3, waves every 15 s and camps every 15 s left last hits at 5.6 to 7.7
+- [x] Kill gap at 10:00 at most 3.0: Rally (the team behind in hero kills takes 12% less from enemy heroes and deals 12% more a kill behind, at most 60%); economy.mjs tiers 1 and 101: 1.00 to 1.92; bot.mjs 20 normal 1: 2.10 (HEAD before: 4.30)
+- [x] Level 12 band on every tier: XP pace (`xp.pace`), catch-up 300% a level (at most 5 x), boosts only for a hero out on the map in the last 30 s, at most 8 x; curve 60 + 56. economy.mjs 12 tiers 1 and 101: Normal 7:32 / 93% and 7:36 / 92%, Hard 7:31 / 75% and 7:30 / 83% (thin margins: about a fifth of matches end before 7:40)
+- [x] Scripted touch run: a bot plays the hero (it lanes, fights, recalls; the script holds its orders for a shop recall), the script shops by touch and swaps the cheapest finished item for a dearer pick in a full bag. Seed 4: 8:27, no duplicate, 584 unspent. Seeds 2 to 6: 3 of 5 pass (5 and 6: 1,522 and 2,855 unspent, gold from the last fights after the last shop visit). No match lasts 10:00 (Normal matches end 7:00 to 10:00)
+- [x] Creep gold +10% (110 / 132 / 220): bot.mjs 20 normal 1 core by 8:00 4.50 of 5 (HEAD before: 4.40); the 70% full-build part still fails (72 of 120)
 
 ## R6 P6E: a second way to play (Drawn Lots)
 

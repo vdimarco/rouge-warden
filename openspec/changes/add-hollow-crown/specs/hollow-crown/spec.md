@@ -976,7 +976,7 @@ The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fiel
 
 ### Requirement: Power comes from play, and the shop sells once (R6 P6C)
 
-Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
+Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. XP from play SHALL follow a pace toward level 12 near 7:45, and only a hero that was out on the map in the last 30 s SHALL get an XP boost. The team behind in hero kills SHALL take less damage from enemy heroes and deal more to them (Rally). On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
 
 #### Scenario: An idle hero falls behind
 
@@ -989,6 +989,18 @@ Levels and gold SHALL come mostly from play: last hits, creeps dying near the he
 - GIVEN `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives`
 - WHEN the Normal matches end (all by 10:00)
 - THEN the median hero reaches level 12 between 7:30 and 8:30, at least 75% reach it by 10:00, the mean final level is at least 11, and the median hero reaches level 12 in at least half the matches
+
+#### Scenario: A lead in kills does not run away
+
+- GIVEN `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives` and `node qa/hollow-crown/bot.mjs 10 normal 1`
+- WHEN the matches reach 10:00 or end
+- THEN the mean gap in hero kills between the teams is at most 3.0, because the team behind in kills takes less damage from enemy heroes and deals more to them (Rally)
+
+#### Scenario: Level 12 comes near the same time in fast and slow matches
+
+- GIVEN `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives` and seed 101
+- WHEN the Normal and Hard matches end
+- THEN on each tier the median hero reaches level 12 between 7:30 and 8:30 and at least 75% of heroes reach it, and an idle hero at its fountain gets no XP boost
 
 #### Scenario: A double tap buys one pair of boots
 
