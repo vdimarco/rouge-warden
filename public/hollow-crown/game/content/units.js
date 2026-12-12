@@ -20,7 +20,9 @@ const CREEP_STATS = {
 // lanes (a last hit, or a share for the heroes near a creep that dies to creeps or towers).
 // P6C (R5 playtest problem 2): gold x1.33 and XP x1.8 (was 75 / 90 / 150 gold, 20 / 25 / 40 XP), with passive
 // gold and XP cut (economy.js), so levels and gold come from the lanes and an idle hero falls behind.
-const CREEP_BOUNTY = { melee: { gold: 100, xp: 36 }, ranged: { gold: 120, xp: 45 }, siege: { gold: 200, xp: 72 } };
+// P6C fix (R6 critic round): gold +10% (was 100 / 120 / 200): after the other R6 changes bot.mjs 10 normal 1 showed
+// 4.45 of 5 core items by 8:00 (HEAD before this fix: 4.48), under the 4.5 gate.
+const CREEP_BOUNTY = { melee: { gold: 110, xp: 36 }, ranged: { gold: 132, xp: 45 }, siege: { gold: 220, xp: 72 } };
 
 function creep(id, faction, role, rig) {
   return {

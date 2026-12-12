@@ -82,6 +82,7 @@ export function createRules(ctx, content, opts = {}) {
   let surgeTeam = -1, titheTotal = [0, 0], titheCount = [0, 0];
   let catchUpTeam = -1, catchUpPct = 0; // P6C: the trailing team's extra % on gold from play
   let topLevel = 1; // P6C: the highest hero level, for XP catch-up
+  let rallyTeam = -1, rallyPct = 0; // P6C fix: the team behind in hero kills takes rallyPct % less from enemy heroes
   let sudden = false, startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
   const heroes = [];   // hero records
   const structures = []; // { id, idx, type, team, lane, tier, x, z, alive }
@@ -235,7 +236,7 @@ export function createRules(ctx, content, opts = {}) {
     const i = w.idx(id);
     const rec = {
       id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0,
-      items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0,
+      items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0, outAt: -1e9,
       dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
       earned: E.gold.start, goldBy: { passive: 0, lane: 0, creeps: 0, camps: 0, kills: 0, assists: 0, structures: 0, tithe: 0, objectives: 0, catchUp: 0 },
       // P6C: XP by source (passive, creeps, camps, kills, tithe, objectives, other), counted until level 12
@@ -261,9 +262,23 @@ export function createRules(ctx, content, opts = {}) {
   // match's highest hero (topLevel, read once a step). Passive XP gets none, so an idle hero falls behind.
   function addXp(rec, amount, src) {
     if (!(amount > 0) || rec.level >= E.levelCap) return;
+    let mul = 1;
     if (src !== 'passive' && src !== 'other' && E.xp && E.xp.catchUp && topLevel > rec.level) {
-      amount *= 1 + Math.min(E.xp.catchUpMax || Infinity, (E.xp.catchUp / 100) * (topLevel - rec.level));
+      mul *= 1 + Math.min(E.xp.catchUpMax || Infinity, (E.xp.catchUp / 100) * (topLevel - rec.level));
     }
+    // P6C fix (R6 critic): pace. XP from play is scaled toward a pace curve, XP_TOTAL[12] x (t / pace.at) ^ pace.power:
+    // a hero behind it gets more, one ahead of it less (1 + gain x the gap as a share of the pace XP, from min to max x),
+    // so level 12 comes near pace.at in fast and slow matches alike. Passive XP is not scaled (the idle check holds).
+    // From hero level pace.from (the ultimate): the first levels come as they come.
+    const P = E.xp && E.xp.pace;
+    if (P && src !== 'passive' && src !== 'other' && rec.level >= (P.from || 1)) {
+      const t = time(), want = C.XP_TOTAL[E.levelCap - 1] * Math.pow(Math.min(1, Math.max(0, t) / P.at), P.power);
+      if (want > 0) mul *= Math.min(P.max, Math.max(P.min, 1 + P.gain * (want - rec.xp) / Math.max(P.floor || 200, want)));
+    }
+    // the catch-up and the pace together give at most xp.boostMax x, and only to a hero that was out on the map
+    // (over xp.outRange tiles from its fountain) in the last xp.outFor s: an idle hero by a sieged fountain got 25 x
+    if (mul > 1 && E.xp.outFor && ctx.tick - rec.outAt > ticks(E.xp.outFor)) mul = 1;
+    amount *= Math.min(mul, E.xp.boostMax || Infinity);
     rec.xp += amount;
     const by = rec.xpBy[src || 'other'];
     rec.xpBy[src && by !== undefined ? src : 'other'] += amount;
@@ -430,7 +445,12 @@ export function createRules(ctx, content, opts = {}) {
       // deny: a hero may hit an allied creep below half HP, nothing else on his side
       if (!(f.mask[t] & MASK.CREEP) || f.hp[t] >= f.hpMax[t] * E.deny.hpBelow) return 0;
     }
-    if (s >= 0 && heroOf[s] >= 0 && heroOf[t] >= 0 && f.team[s] !== f.team[t]) hit[heroOf[t] * 16 + heroOf[s]] = ctx.tick;
+    if (s >= 0 && heroOf[s] >= 0 && heroOf[t] >= 0 && f.team[s] !== f.team[t]) {
+      hit[heroOf[t] * 16 + heroOf[s]] = ctx.tick;
+      // P6C fix: Rally. The trailing team takes rallyPct % less from enemy heroes and deals rally.hit x that % more.
+      if (rallyPct > 0 && f.team[t] === rallyTeam) amount *= 1 - rallyPct / 100;
+      else if (rallyPct > 0 && f.team[s] === rallyTeam && E.rally.hit) amount *= 1 + E.rally.hit * rallyPct / 100;
+    }
     if (recallAt[t] >= 0 && amount > 0 && s >= 0 && f.team[s] !== f.team[t]) stopRecall(t, 'damage');
     if (wayAt[t] >= 0 && amount > 0 && s >= 0 && f.team[s] !== f.team[t]) stopWaystone(t, 'damage');
     return kitDamage(c, src, tgt, amount, type, flags, ab);
@@ -1259,6 +1279,18 @@ export function createRules(ctx, content, opts = {}) {
     }
     topLevel = 1;
     for (let q = 0; q < heroes.length; q++) if (heroes[q].level > topLevel) topLevel = heroes[q].level;
+    if (E.xp && E.xp.outRange && mt % TPS === 0) for (let q = 0; q < heroes.length; q++) {
+      const r = heroes[q], F = teams[r.team].fountain, dx = f.x[r.idx] - F[0], dz = f.z[r.idx] - F[1];
+      if (!f.dead[r.idx] && dx * dx + dz * dz > E.xp.outRange * E.xp.outRange) r.outAt = ctx.tick;
+    }
+    // P6C fix (R6 critic, comeback): Rally. The team behind in hero kills by more than rally.from takes perKill %
+    // less damage from enemy heroes for each kill past it, at most max % (checked once a second).
+    const RA = E.rally;
+    if (RA && mt % TPS === 0) {
+      const gap = teams[0].kills - teams[1].kills;
+      rallyTeam = Math.abs(gap) > RA.from ? (gap > 0 ? 1 : 0) : -1;
+      rallyPct = rallyTeam < 0 ? 0 : Math.min(RA.max, RA.perKill * (Math.abs(gap) - RA.from));
+    }
     if (E.xp && t >= E.xp.from && E.xp.perSecond) {
       // P5B: passive XP also while dead (xp.whileDead). P6C: the catch-up moved to XP from play (addXp).
       for (let q = 0; q < heroes.length; q++) {

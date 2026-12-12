@@ -32,7 +32,15 @@ export const ECONOMY = Object.freeze({
   // P6C (R5 playtest problem 2: idle Hesper reached level 12 at 7:36): perSecond 4.1 -> 1.6, none while dead, and the
   // catch-up (catchUp % a level below the highest hero, at most catchUpMax x) now lifts only XP from play (rules addXp),
   // so an idle hero gets passive XP alone. Creep XP x1.8 (units.js) and lastHit 0.3 -> 0.5 carry the levels.
-  xp: Object.freeze({ perSecond: 1.6, from: 10, lastHit: 0.5, kill: 0.4, whileDead: false, catchUp: 100, catchUpMax: 2 }),
+  // P6C fix (R6 critic: level-12 median 7:22 on Normal, 71% by 10:00 on Hard): the level-12 times spread over two
+  // minutes between matches (5:33 in a farm-heavy match, 8:30 in a slow one), so a median in the band left a quarter
+  // of the heroes short. catchUp 100 -> 300 % a level below the highest hero (at most catchUpMax 5 x) evens out a
+  // team; pace evens out matches: XP from play is scaled toward XP_TOTAL[12] x (t / pace.at) ^ pace.power (level 5
+  // near 2:30, level 12 near pace.at). A hero behind it gets 1 + gain x (pace XP - its XP) / pace XP more, from min
+  // to max x, from hero level pace.from. Together they give at most boostMax x, and only to a hero
+  // that was over outRange tiles from its fountain in the last outFor s. Both scale XP from play only, so an idle hero still falls behind (economy.mjs idle).
+  xp: Object.freeze({ perSecond: 1.6, from: 10, lastHit: 0.5, kill: 0.4, whileDead: false, catchUp: 300, catchUpMax: 5, boostMax: 8, outRange: 14, outFor: 30,
+    pace: Object.freeze({ from: 5, at: 465, power: 1.7, gain: 5, min: 0.4, max: 5, floor: 200 }) }),
   // P5B fix (R5 critic): base 150 -> 100 and perLevel 15 -> 10, so a team that wins the first fights does not
   // snowball as fast (kill gap at 10:00 with the tithe and gold.catchUp below).
   heroKill: Object.freeze({ base: 100, perLevel: 10, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
@@ -54,7 +62,9 @@ export const ECONOMY = Object.freeze({
   // P5B (R5): 60 + 54 (L - 1), 3630 XP to level 12 (was 60 + 26, 2090), with the passive XP above.
   // P6C (R6): 60 + 50 (L - 1), 3410 XP to level 12 (was 3630): with passive XP cut, 54 left the Normal level-12 median
   // at 8:26 and 56% by 10:00 (economy.mjs 12 tiers 1 --objectives); 46 made it 7:13.
-  xpToNext: Object.freeze({ base: 60, perLevel: 50 }),
+  // P6C fix (R6 critic): 60 + 56 (L - 1), 3740 XP to level 12. With xp.pace the time of level 12 follows pace.at
+  // more than this curve; the curve sets how much XP a level is worth to the pace.
+  xpToNext: Object.freeze({ base: 60, perLevel: 56 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
   respawn: Object.freeze({ base: 3, perLevel: 1.5, lateAdd: 5, lateFrom: 360 }),
@@ -111,6 +121,10 @@ export const ECONOMY = Object.freeze({
   // 0.6 at respawnGap 3000 -> 2000: about 13 kills a match (P5D) had pushed the kill gap at 10:00 to 3.25 to 3.67.
   // economy.mjs 20 normal 1 and 21 --objectives: 2.90 and 2.85. Note: two even teams with 12 kills a match
   // already differ by about 2.8 by chance (mean |a - b| of two Poisson(6) counts), so 3.0 is near the floor.
+  // Rally (P6C fix, R6 critic: kill gap at 10:00 3.17 to 4.58): the team behind in hero kills by more than `from`
+  // takes perKill % less damage from enemy heroes for each kill past it, at most max %, and deals hit x that %
+  // more to enemy heroes. A lead in kills then costs the leader in the next fight; the tithe alone pays gold.
+  rally: Object.freeze({ from: 0, perKill: 12, max: 60, hit: 1 }),
   tithe: Object.freeze({ gapFrom: 100, perGap: 0.35, max: 1000, bannerFrom: 100, xpShare: 1, respawnCut: 0.6, respawnGap: 2000 }),
   // Crown surge (P4D, sudden death): from 8:30 the team ahead (lane buildings standing, then net worth, then
   // kills; checked at each wave) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
