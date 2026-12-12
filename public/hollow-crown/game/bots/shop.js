@@ -1,5 +1,6 @@
 // Bot shopping and skill points (BIBLE 14 builds, BIBLE 4 ranks). Package G4.
-// A bot works down its BUILDS list in order. For each entry it buys the whole item when it can pay the
+// P5B (R5): a bot works down its build line (info.build from rules.heroInfo: the line chosen by the enemy team's
+// damage type, then the extras; C.BUILDS[hero] when the rules give none). For each entry it buys the whole item when it can pay the
 // rest (held parts count toward the price, rules.onBuy), else the next missing part, else it waits.
 // It sells its Mending Draught for room when the bag is full.
 
@@ -65,7 +66,7 @@ const BAG = [], MISS = [];
 // One shopping step for a bot. state: { step } (index into the build). Buys at most one thing a call.
 // Returns the item bought or null. Only works where rules.onBuy allows (near the fountain or dead).
 export function shopStep(rules, C, heroId, id, info, state) {
-  const build = C.BUILDS[heroId] || [];
+  const build = buildOf(C, heroId, info);
   if (!info || !info.nearShop) return null;
   const bag = bagOf(info, BAG);
   // Refill the draught once the build is done.
@@ -87,6 +88,45 @@ export function shopStep(rules, C, heroId, id, info, state) {
   if (part && info.gold >= C.ITEMS[part].cost) {
     if (!bag.includes(null) && !sellDraught(rules, id, bag)) return null;
     return buy(rules, id, part);
+  }
+  return null;
+}
+
+// The bot's buy list: the rules' line (info.build), else C.BUILDS[hero].
+export function buildOf(C, heroId, info) {
+  return (info && Array.isArray(info.build) && info.build.length ? info.build : C.BUILDS[heroId]) || [];
+}
+// Gold the bot still needs for its next build item (held parts count), or -1 when the list is done. For the
+// brain's shop trips (bots/index.js wantShop).
+export function wantGold(C, heroId, info, state) {
+  const build = buildOf(C, heroId, info);
+  if (!info || state.step >= build.length) return -1;
+  const want = build[state.step];
+  return C.ITEMS[want].cost - partsValue(C.ITEMS, want, bagOf(info, BAG));
+}
+
+// P5B: when to use the new item actives. v: { hp (0..1), enemyNear (enemy heroes within 7), fight (bool),
+// target (enemy id or -1), tx, tz (its spot), allyHurt (an ally hero id within 8 under 45% HP or with a stun or root,
+// or -1), home: [x, z], x, z }. -> the command for rules.itemCommand, or null. For brain.js useItems.
+export function itemUse(rules, id, info, v) {
+  if (!info || !rules) return null;
+  for (let k = 0; k < info.items.length; k++) {
+    const it = info.items[k];
+    if (!it || it.slot < 0 || it.cd > 0) continue;
+    if (it.id === 'tidecall-locket') {
+      if (v.allyHurt >= 0) return rules.itemCommand(id, k, { target: v.allyHurt });
+      if (v.hp < 0.4 && v.enemyNear > 0) return rules.itemCommand(id, k, { target: id });
+    }
+    if (it.id === 'kilnplate' && v.fight && v.enemyNear > 0) return rules.itemCommand(id, k, {});
+    if (it.id === 'skipstone-boots') {
+      // chase a low target, or skip toward home when low and chased
+      if (v.fight && v.target >= 0 && v.hp > 0.5) return rules.itemCommand(id, k, { x: v.tx, z: v.tz });
+      if (v.hp < 0.3 && v.enemyNear > 0 && v.home) {
+        const dx = v.home[0] - v.x, dz = v.home[1] - v.z, d = Math.hypot(dx, dz) || 1;
+        return rules.itemCommand(id, k, { x: v.x + dx / d * 6, z: v.z + dz / d * 6 });
+      }
+    }
+    if (it.id === 'glimmer-dust' && v.hiddenNear && v.fight) return rules.itemCommand(id, k, { x: v.tx, z: v.tz });
   }
   return null;
 }
