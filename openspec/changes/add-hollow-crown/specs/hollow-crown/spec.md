@@ -658,9 +658,9 @@ The roster SHALL have sixteen heroes, eight a faction, and every hero SHALL be f
 
 #### Scenario: Every hero is fair in drafted bot matches
 
-- GIVEN `node qa/hollow-crown/heroes-wave1.mjs 100 1 --draft --heroes all --band 42,58` (200 drafted 3v3 matches on Normal, each seed twice with the sides swapped)
+- GIVEN `node qa/hollow-crown/heroes-wave1.mjs <seeds> <first> --draft --heroes all --band 42,58` on two separate seed ranges of at least 200 seeds each (400 or more drafted 3v3 matches a range on Normal, each seed twice with the sides swapped), so each hero plays about 100 or more matches a range
 - WHEN the matches end
-- THEN each of the sixteen heroes wins 42 to 58% of its matches, each ability is cast at least once a match on average, and every match ends by 10:00
+- THEN each of the sixteen heroes wins 42 to 58% of its matches in each range, with its 95% interval reported, each ability is cast at least once a match on average, and every match ends by 10:00
 
 #### Scenario: A melee windup reads over the bar and the numbers
 

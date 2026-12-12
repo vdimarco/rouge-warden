@@ -214,7 +214,12 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Ossery: Dig In is a brace; bots use every ability each match; castQ next clip is castQ_pull
 - [x] Roster checks for 16 heroes: kits, kits-wave1, kits-wave2 (new), contracts, teams, `anim.test` 40/40
 - [x] Light pools for the wave-2 glowing effects
-- [ ] Win rate 42 to 58% for every hero over 200 drafted bot matches (see HISTORY for the last run)
+- [x] Win rate 42 to 58% for every hero over drafted bot matches, with 95% intervals (fixer): small buffs to Hesper, Corran and Ysolde; seeds 1-300 (600 matches) all 43 to 55%; after a further Ysolde buff, seeds 501-800 (600 matches, committed tree) all 42 to 55%, each hero 164 to 292 games (+-6 to 8); second range seeds 801-1000 in HISTORY
+- [x] R5 heroes without BORROW (fixer): Hesper 54% of 182 games, Pell 53%, Fenna 42%, Ossery 55% (seeds 501-800)
+- [x] Light pools for the older glowing Pell, Hesper, Fenna and Ossery effects (fx.e2e check 3 now fails only on `:aim`, which the fx.e2e owner is asked to exclude)
+- [x] Glyph keyline in the dark side colour: spellread.e2e 4/4 at 1280x720 and 390x844 on the balanced roster; blind judge sheets 8/8 and 8/8 (`log/shots/p6a/fix-*-blind.png`)
+- [x] teams.test takes P6B's Easy reaction (1200 ms): 7/7
+- [ ] draft.test for 16 heroes and a ban cap (2 a team at 3v3, none at 5v5): requested from the draft.js owner
 - [ ] Labels, icons, sounds and display heights for the six heroes in files other packages own (requested)
 
 ## R6 P6B: the outcome must follow play
