@@ -1,9 +1,10 @@
-// The six heroes (BIBLE 4) as data. Package G3.
+// The ten heroes (BIBLE 4) as data. Package G3; heroes 7 to 10 (Pell, Hesper, Fenna, Ossery) by P5A (R5).
 // HEROES[id] = { id, name, title, faction, role, kind: <sim kind def>, growth (per level after 1),
 //   slots: { Q, W, E, R } (ability ids), trait (ability id), traitStatus, light, model, rig, pitch, difficulty }.
 // Regen is not in the BIBLE: research/gameplay.md 5 gives HP 1.5 to 3 and mana 1 to 2 per s by role.
 // turnRate 4 pi rad/s is 720 deg/s (EI's turn speed).
-export const HERO_IDS = Object.freeze(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren']);
+// New heroes go at the end: rules/hooks.js gives kit codes in this order (1..10).
+export const HERO_IDS = Object.freeze(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren', 'pell', 'hesper', 'fenna', 'ossery']);
 
 const TURN = 4 * Math.PI;
 function kind(id, s, ranged) {
@@ -81,7 +82,48 @@ export const HEROES = {
     light: { color: '#6fe6ff', radius: 1.5, flicker: false, pulse: 0, count: 3 },
     colors: ['#1f2a4a', '#e6f4ff', '#6fe6ff', '#b07aff'], rig: 'heroes-2#wren',
   }),
+
+  // ----- Wave 1 (R5, P5A, M-ROSTER): one new hero per missing role, two per faction (BIBLE 4.8 to 4.11).
+  pell: hero('pell', {
+    name: 'Pell Sootstep', title: 'the Flue Runner', faction: 'emberhold', role: 'assassin', difficulty: 'hard',
+    pitch: 'A chimney sweep who runs the rooftops. Dash in, soot them, drop from above.',
+    stats: { hp: 520, mana: 230, armor: 3, dmg: 53, interval: 1.35, range: 1.6, move: 5.7, hpRegen: 1.8, manaRegen: 1.2 },
+    growth: { hpMax: 80, manaMax: 26, armor: 0.4, damage: 4.0 },
+    traitStatus: 'clean-sweep',
+    light: { color: '#ff6a3a', radius: 2, flicker: true, pulse: 0 },
+    colors: ['#2a2630', '#c8402a', '#b8862f', '#ff6a3a'], rig: 'heroes-3#pell',
+  }),
+  hesper: hero('hesper', {
+    name: 'Hesper Slagwright', title: 'the Foundry Keeper', faction: 'emberhold', role: 'controller', difficulty: 'normal',
+    pitch: 'Pour slag, ring the kiln, close the road. Nobody walks where she says no.',
+    stats: { hp: 490, mana: 310, armor: 1, dmg: 43, interval: 1.5, range: 5.5, move: 5.3, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 72, manaMax: 34, armor: 0.3, damage: 2.6 },
+    traitStatus: 'slag-skin',
+    light: { color: '#ffb02e', radius: 3, flicker: true, pulse: 0 },
+    colors: ['#6a4a30', '#48464c', '#e8702a', '#ffb02e'], rig: 'heroes-3#hesper',
+  }),
+  fenna: hero('fenna', {
+    name: 'Fenna', title: 'the Silk Mender', faction: 'veilwood', role: 'support', difficulty: 'normal',
+    pitch: 'Stitch wounds shut, snare the hunter, wrap a friend in silk before the blow lands.',
+    stats: { hp: 470, mana: 320, armor: 1, dmg: 40, interval: 1.5, range: 5.5, move: 5.4, hpRegen: 1.5, manaRegen: 2.0 },
+    growth: { hpMax: 68, manaMax: 35, armor: 0.3, damage: 2.4 },
+    traitStatus: 'silk-sense',
+    light: { color: '#c8fff4', radius: 2.5, flicker: false, pulse: 0.2 },
+    colors: ['#4f8a48', '#e8e6d8', '#6a4a9a', '#c8fff4'], rig: 'heroes-3#fenna',
+  }),
+  ossery: hero('ossery', {
+    name: 'Ossery', title: 'the Seed Mortar', faction: 'veilwood', role: 'siege', difficulty: 'normal',
+    pitch: 'A shelled walker with a mortar on its back. Dig in and shell them from far away.',
+    stats: { hp: 540, mana: 260, armor: 2, dmg: 50, interval: 1.6, range: 7, move: 5.1, hpRegen: 2.0, manaRegen: 1.2 },
+    growth: { hpMax: 78, manaMax: 28, armor: 0.4, damage: 3.8 },
+    traitStatus: 'long-stalk',
+    light: { color: '#7af2c0', radius: 2, flicker: false, pulse: 0.3 },
+    colors: ['#5a4433', '#2f5a55', '#d8a040', '#7af2c0'], rig: 'heroes-3#ossery',
+  }),
 };
+
+// Role names of the wave-1 roles for screens that do not list them yet (ui/text.js ROLE_NAME has the first six).
+export const ROLE_TEXT = { controller: 'Zone control', siege: 'Ranged siege' };
 
 // Bot team picks for 5v5 (BIBLE 4.7): three own heroes plus two of the other faction, no repeats,
 // the player's hero taken from the player's team pool first. Returns [team0 ids, team1 ids].

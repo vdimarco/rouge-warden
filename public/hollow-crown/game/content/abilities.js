@@ -81,6 +81,27 @@ export const STATUSES = [
   { id: 'wren.shatterward', ...buff, stack: 'refresh', duration: 2.5, shield: true,
     onExpire: [{ op: 'area', at: 'target', radius: 2, mask: 'enemy', effects: [{ op: 'status', id: 'slow', duration: 1.5, value: 40 }] }] },
 
+  // ----- Wave 1 (R5, P5A): Pell, Hesper, Fenna, Ossery (BIBLE 4.8 to 4.11)
+  // Pell: every kill halves what is left of Rooftop Hop's cooldown and gives 15 mana. The victim is already
+  // dead when onKill runs (a test on it fails), so the trait keys on any kill; setCooldown and mana fall
+  // back to the holder when the target is dead.
+  { id: 'clean-sweep', ...perm, onKill: [{ op: 'setCooldown', slot: 2, pct: 50 }, { op: 'mana', amount: 15 }] },
+  // Sooted: Pell's hits land value % harder (amplify keys on the source, like the flare).
+  { id: 'pell.sooted', ...debuff, stack: 'refresh', duration: 4, amplify: true },
+  // Hesper: slag skin, +2 armor, and her attacks slow 15% for 0.8 s.
+  { id: 'slag-skin', ...perm, mods: [{ stat: 'armor', flat: 2 }], onAttack: [{ op: 'status', id: 'slow', duration: 0.8, value: 15 }] },
+  { id: 'hesper.choked', ...debuff, stack: 'strongest', duration: 1, flags: ['SILENCE'] },
+  // Fenna: silk sense (+2 vision, +0.5 mana regen); the thread heals value a second; the cocoon is the save.
+  { id: 'silk-sense', ...perm, mods: [{ stat: 'vision', flat: 2 }, { stat: 'manaRegen', flat: 0.5 }] },
+  { id: 'fenna.thread', ...buff, stack: 'refresh', duration: 4, tickEvery: 1, onTick: [{ op: 'heal', amount: 'value' }] },
+  { id: 'fenna.cocoon', dispel: 'none', stack: 'refresh', duration: 1.25, flags: ['INVULN', 'STUN'],
+    onExpire: [{ op: 'heal', amount: 'value' }] },
+  { id: 'fenna.shroud', ...buff, stack: 'refresh', duration: 1, mods: [{ stat: 'dmgTaken', pct: '-value' }] },
+  // Ossery: long stalk (+1 attack range); dug in: rooted, +range and +15% damage.
+  { id: 'long-stalk', ...perm, mods: [{ stat: 'range', flat: 1 }] },
+  { id: 'ossery.dug', ...buff, dispel: 'none', stack: 'refresh', duration: 5, flags: ['ROOT'],
+    mods: [{ stat: 'range', flat: 'value' }, { stat: 'damage', pct: 15 }] },
+
   // items and match rules
   ...ITEM_STATUSES,
   { id: 'mending', ...buff, stack: 'refresh', duration: 10, tickEvery: 1, onTick: [{ op: 'heal', amount: 30 }] },
@@ -209,6 +230,90 @@ const HERO_ABILITIES = [
       dmg([110, 170, 230]),
       { op: 'if', test: 'pulseIs', value: 3, then: [{ op: 'status', id: 'stun', duration: 1.0 }] },
     ] }] } }),
+
+  // ===== Wave 1 (R5, P5A, M-ROSTER). Clips come from heroes-3.json (castEvent times copied from the
+  // clip the hero's table is based on; see games/hollow-crown/tools/heroes3/make_heroes_3.mjs).
+  // ----- Pell Sootstep, the Flue Runner (BIBLE 4.8): Emberhold mobile assassin, melee
+  { id: 'pell.trait', target: 'passive', passive: 'clean-sweep', levels: 1 },
+  // Flue Dash: hit everything on the 5-tile line, then dash down it.
+  A({ id: 'pell.q', slot: 'Q', target: 'direction', range: 5, backswing: 0.1, cooldown: [10, 9, 8], cost: { mana: 65 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', width: 1.2,
+    effects: [
+      { op: 'line', length: 5, width: 1.2, mask: 'enemy', effects: [dmg([60, 100, 140]), { op: 'status', id: 'pell.sooted', duration: 4, value: [10, 15, 20] }] },
+      { op: 'dash', distance: 5, seconds: 0.25 },
+    ] }),
+  // Soot Cloud: a burst round Pell that soots and slows.
+  A({ id: 'pell.w', slot: 'W', target: 'none', range: 2.5, cooldown: [12, 11, 10], cost: { mana: 70 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', radius: 2.5,
+    effects: [{ op: 'area', at: 'self', radius: 2.5, mask: 'enemy', effects: [
+      dmg([50, 80, 110]), { op: 'status', id: 'pell.sooted', duration: 4, value: [10, 15, 20] }, { op: 'status', id: 'slow', duration: 1.5, value: 30 },
+    ] }] }),
+  // Rooftop Hop: a short blink (Clean Sweep halves its cooldown on a kill).
+  A({ id: 'pell.e', slot: 'E', target: 'point', range: [5, 6, 7], backswing: 0.1, cooldown: [15, 13, 11], cost: { mana: 50 }, anim: 'castE', castPoint: 0.333, castEvent: 'cast',
+    effects: [{ op: 'blink', range: [5, 6, 7] }] }),
+  // Chimney Fall: leap to a point; the landing hits radius 2, roots, and hits again below 35% HP.
+  A({ id: 'pell.r', slot: 'R', target: 'point', range: 8, cooldown: [70, 60, 50], cost: { mana: [120, 140, 160] }, anim: 'castR', castPoint: 0.333, castEvent: 'leapStart', radius: 2,
+    effects: [{ op: 'leap', seconds: 0.5, onLand: [{ op: 'area', radius: 2, mask: 'enemy', effects: [
+      dmg([150, 230, 310]), { op: 'status', id: 'root', duration: 0.6 },
+      { op: 'if', test: 'hpBelow', value: 0.35, then: [dmg([90, 140, 190])] },
+    ] }] }] }),
+
+  // ----- Hesper Slagwright, the Foundry Keeper (BIBLE 4.9): Emberhold zone controller, ranged
+  { id: 'hesper.trait', target: 'passive', passive: 'slag-skin', levels: 1 },
+  // Slag Pour: a pool that burns and slows for 4 s.
+  A({ id: 'hesper.q', slot: 'Q', target: 'point', range: 8, cooldown: [11, 10, 9], cost: { mana: 80 }, anim: 'castQ', castPoint: 0.333, castEvent: 'cast', radius: 2,
+    effects: [
+      { op: 'spawnZone', radius: 2, duration: 4, every: 0.5, mask: 'enemy', effects: [dmg([12, 18, 24]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }] },
+      { op: 'light', radius: 2, color: '#ff8a2a', duration: 4 },
+    ] }),
+  // Kiln Ring: the ground glows 0.8 s, then roots and burns.
+  A({ id: 'hesper.w', slot: 'W', target: 'point', range: 8, cooldown: [14, 13, 12], cost: { mana: 95 }, anim: 'castW', castPoint: 0.417, castEvent: 'cast', telegraph: 0.8, radius: 2.5,
+    effects: [{ op: 'delay', seconds: 0.8, effects: [{ op: 'area', radius: 2.5, mask: 'enemy', effects: [
+      dmg([70, 110, 150]), { op: 'status', id: 'root', duration: [1.0, 1.25, 1.5] },
+    ] }] }] }),
+  // Firebreak: a wall of sparks along a line; enemies on it are silenced.
+  A({ id: 'hesper.e', slot: 'E', target: 'direction', range: 8, cooldown: [16, 14, 12], cost: { mana: 85 }, anim: 'castE', castPoint: 0.5, castEvent: 'cast', width: 1.6,
+    effects: [{ op: 'line', length: 8, width: 1.6, mask: 'enemy', effects: [dmg([50, 80, 110]), { op: 'status', id: 'hesper.choked', duration: [1.0, 1.25, 1.5] }] }] }),
+  // Foundry Floor: a wide floor of slag for 5 to 7 s.
+  A({ id: 'hesper.r', slot: 'R', target: 'point', range: 9, cooldown: [85, 75, 65], cost: { mana: [150, 175, 200] }, anim: 'castR', castPoint: 0.583, castEvent: 'cast', radius: 4.5,
+    effects: [
+      { op: 'spawnZone', radius: 4.5, duration: [5, 6, 7], every: 0.5, mask: 'enemy', effects: [dmg([22, 30, 38]), { op: 'status', id: 'slow', duration: 0.6, value: 35 }] },
+      { op: 'light', radius: 4.5, color: '#ff8a2a', duration: 5 },
+    ] }),
+
+  // ----- Fenna, the Silk Mender (BIBLE 4.10): Veilwood support saver, ranged
+  { id: 'fenna.trait', target: 'passive', passive: 'silk-sense', levels: 1 },
+  // Mending Thread: a heal now and a heal each second for 4 s.
+  A({ id: 'fenna.q', slot: 'Q', target: 'unit', targetMask: 'ally hero', range: 8, cooldown: [9, 8, 7], cost: { mana: 80 }, anim: 'castQ', castPoint: 0.3, castEvent: 'release',
+    effects: [{ op: 'heal', amount: [80, 125, 170] }, { op: 'status', id: 'fenna.thread', duration: 4, value: [12, 18, 24] }] }),
+  // Snare Silk: a sticky shot that roots the first enemy.
+  A({ id: 'fenna.w', slot: 'W', target: 'direction', range: 9, cooldown: [13, 12, 11], cost: { mana: 85 }, anim: 'castW', castPoint: 0.35, castEvent: 'release', width: 1,
+    effects: [{ op: 'projectile', kind: 'free', speed: 16, radius: 0.5, range: 9, pierce: 0, mask: 'enemy', onHit: [
+      dmg([60, 95, 130]), { op: 'status', id: 'root', duration: [1.0, 1.25, 1.5] },
+    ] }] }),
+  // Cocoon: wrap an allied hero: cleansed, untouchable and still for 1.25 s, then healed.
+  A({ id: 'fenna.e', slot: 'E', target: 'unit', targetMask: 'ally hero', range: 7, cooldown: [24, 20, 16], cost: { mana: 90 }, anim: 'castE', castPoint: 0.25, castEvent: 'release',
+    effects: [{ op: 'dispel', kind: 'basic' }, { op: 'status', id: 'fenna.cocoon', duration: 1.25, value: [60, 100, 140] }] }),
+  // Shroud Weave: a 2 s channel; four pulses heal allied heroes within 6 and cut the damage they take.
+  A({ id: 'fenna.r', slot: 'R', target: 'none', range: 6, cooldown: [90, 80, 70], cost: { mana: [150, 175, 200] }, anim: 'castR_in', castPoint: 0.333, castEvent: 'end', animLoop: 'castR_loop', animOut: 'castR_out', radius: 6,
+    channel: { seconds: 2, every: 0.5, effects: [{ op: 'area', at: 'caster', radius: 6, mask: 'ally hero', effects: [
+      { op: 'heal', amount: [45, 65, 85] }, { op: 'status', id: 'fenna.shroud', duration: 0.6, value: [25, 32, 40] },
+    ] }] } }),
+
+  // ----- Ossery, the Seed Mortar (BIBLE 4.11): Veilwood ranged siege
+  { id: 'ossery.trait', target: 'passive', passive: 'long-stalk', levels: 1 },
+  // Seed Lob: a seed arcs to the point and bursts.
+  A({ id: 'ossery.q', slot: 'Q', target: 'point', range: 11, cooldown: [8, 7, 6], cost: { mana: 75 }, anim: 'castQ', castPoint: 0.35, castEvent: 'release', radius: 1.8,
+    effects: [{ op: 'projectile', kind: 'arc', speed: 14, onHit: [{ op: 'area', radius: 1.8, mask: 'enemy', effects: [dmg([80, 125, 170])] }] }] }),
+  // Burr Field: burrs that prick and slow for 5 s.
+  A({ id: 'ossery.w', slot: 'W', target: 'point', range: 9, cooldown: [15, 14, 13], cost: { mana: 80 }, anim: 'castW', castPoint: 0.333, castEvent: 'release', radius: 2.5,
+    effects: [{ op: 'spawnZone', radius: 2.5, duration: 5, every: 0.5, mask: 'enemy', effects: [dmg([10, 15, 20]), { op: 'status', id: 'slow', duration: 0.6, value: 30 }] }] }),
+  // Dig In: root itself for 5 s with +2 / 2.5 / 3 range and +15% damage.
+  A({ id: 'ossery.e', slot: 'E', target: 'none', cooldown: [16, 14, 12], cost: { mana: 50 }, anim: 'castE', castPoint: 0.45, castEvent: 'hit',
+    effects: [{ op: 'status', id: 'ossery.dug', to: 'self', duration: 5, value: [2, 2.5, 3] }] }),
+  // Thornfall: the ground is marked for 1 s, then five volleys land 0.3 s apart.
+  A({ id: 'ossery.r', slot: 'R', target: 'point', range: 16, cooldown: [80, 70, 60], cost: { mana: [130, 155, 180] }, anim: 'castR', castPoint: 0.5, castEvent: 'release', telegraph: 1.0, radius: 4,
+    effects: [{ op: 'delay', seconds: 1.0, effects: [{ op: 'repeat', count: 5, every: 0.3, effects: [
+      { op: 'area', radius: 4, mask: 'enemy', effects: [dmg([45, 70, 95])] },
+    ] }] }] }),
 ];
 
 // Item actives (BIBLE 14). Consumables have a 1 s cooldown so a double press uses one charge.
