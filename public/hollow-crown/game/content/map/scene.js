@@ -2,7 +2,8 @@
 // buildMapScene(level, { recipes, buildRecipe }) ->
 //   { terrain: [{ id, mesh, bounds: [x0, z0, x1, z1] }],   chunk meshes, object id 1 (ground)
 //     waters:  [{ id, mesh }],                               river planes (draw with dl.water)
-//     props:   [{ recipe, mesh, objectId, instances: [{ xform, at, h }] }],
+//     props:   [{ recipe, mesh, objectId, instances: [{ xform, at, h }] }],  (P5C: plus 'lantern-well' and
+//              'beacon-stone' at the objectives, objective: true; content/map/objective-props.js)
 //     lights:  renderer lights { x, y, z, color, intensity, radius, steps, flicker, pulse, torch, seed, place },
 //     placeMap: { w: 128, h: 128, cell: 1, data },          place index per tile (PLACE_IDS order)
 //     heightAt(x, z) }                                      ground height (tiles) at a point
@@ -24,6 +25,8 @@ import { createBuilder } from '../../../engine/mesh/build.js';
 import { MATERIALS as M } from '../../../engine/light/ramps.js';
 import { PLACES, PLACE_INDEX, placeOfRegion } from '../places.js';
 import { GROUND_TABLE } from '../../../engine/render/shaders/gbuffer.glsl.js';
+import { OBJECTIVES } from '../objectives.js';
+import { OBJECTIVE_RECIPES, objectiveProps } from './objective-props.js';
 
 // Ramp of a cell for the G-buffer ground pattern: [material | 32 when the base is dark, 1 + dark, mid, light]
 // as indices in GROUND_TABLE.
@@ -506,7 +509,7 @@ export function placeMatrix(x, y, z, yaw, s) {
   return [c, 0, -n, 0, 0, s, 0, 0, n, 0, c, 0, x, y, z, 1];
 }
 
-export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks = true, apron = true } = {}) {
+export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks = true, apron = true, objectives = OBJECTIVES } = {}) {
   const H = cellHeights(level), WF = waterField(level), C = cornerHeights(level, H, WF);
   const { w, h, navCell: s, layers } = level;
   const heightAt = (x, z) => {
@@ -546,6 +549,19 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
       groups.set(p.recipe, g);
     }
     g.instances.push({ at: p.at, h: (r.displayHeight || 1) * p.scale, apron: true, xform: placeMatrix(p.at[0], p.y, p.at[1], p.yaw, p.scale * g.scale) });
+  }
+
+  // P5C (R5): the Lantern wells and Beacon stones (objective-props.js), at the rules' spots. On the
+  // river the plinth stands on the water (y 0); objectives: null leaves them out.
+  if (objectives && buildRecipe) for (const p of objectiveProps(objectives)) {
+    const r = OBJECTIVE_RECIPES[p.recipe];
+    let g = groups.get(p.recipe);
+    if (!g) {
+      const built = buildRecipe(r, { seed: 0 });
+      g = { recipe: p.recipe, mesh: built ? built.mesh : null, scale: built ? built.displayScale : 1, objectId: PROP_ID0 + (nextId++ % PROP_IDS), instances: [], objective: true };
+      groups.set(p.recipe, g);
+    }
+    g.instances.push({ at: p.at, h: r.displayHeight * p.scale, xform: placeMatrix(p.at[0], heightAt(p.at[0], p.at[1]), p.at[1], p.yaw, p.scale * g.scale) });
   }
 
   const lights = (level.lights || []).map((l, k) => {
