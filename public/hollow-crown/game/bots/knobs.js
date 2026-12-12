@@ -17,26 +17,30 @@
 // kite: chance a ranged bot steps back from a melee hero that is after it, between its attacks. dodge:
 // chance a bot steps out of an enemy hero's spell when it sees the windup. initiate: the team waits up to
 // 1.5 s for an initiator's first hit on a fresh focus.
+// P4C fix (R4): campFarm: tiles to a camp a lane bot clears between waves (0 off); camp kills are last hits.
+// clear: chance a pushing bot hits the weakest enemy creep in reach outside tower fire. denyNear: tiles an
+// enemy hero must be within for a deny (0: Easy denies anywhere and thins its own wave). Hard splits the
+// lanes until 5:00 (pushFrom, groupFrom 300), so it farms more before it groups.
 const TPS = 30;
 const tier = (o) => Object.freeze({ ...o, react: o.reactMs * TPS / 1000 });
 export const KNOBS = Object.freeze({
   easy: tier({
-    name: 'easy', think: 10, reactMs: 450, lastHit: 0.4, lhReach: 1.5, aimLead: 0.45, aimSpread: 1.6, gank: false, group: false,
+    name: 'easy', think: 10, reactMs: 450, lastHit: 0.35, lhReach: 1.5, aimLead: 0.45, aimSpread: 1.6, gank: false, group: false,
     pushFrom: 330, groupFrom: 330, pushOwn: 90, boss: true, bossTtk: 1.6, goldPct: -20, fightRatio: 1.35, retreatHp: 0.2,
     holdFast: false, castChance: 0.3, laneTrade: 1, towerHits: 0.3, siege: 0, waveDefend: false,
-    focus: 0.3, kite: 0, dodge: 0.15, initiate: false,
+    focus: 0.3, kite: 0, dodge: 0.15, initiate: false, campFarm: 0, clear: 0, denyNear: 0,
   }),
   normal: tier({
     name: 'normal', think: 7, reactMs: 300, lastHit: 0.8, lhReach: 3, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true,
     pushFrom: 210, groupFrom: 150, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 1.15, retreatHp: 0.33,
     holdFast: true, castChance: 0.8, laneTrade: 0.6, towerHits: 1, siege: 0, waveDefend: false,
-    focus: 0.85, kite: 0.5, dodge: 0.5, initiate: true,
+    focus: 0.85, kite: 0.5, dodge: 0.5, initiate: true, campFarm: 18, clear: 0.6, denyNear: 10,
   }),
   hard: tier({
     name: 'hard', think: 5, reactMs: 220, lastHit: 0.95, lhReach: 4.5, aimLead: 1, aimSpread: 0.25, gank: true, group: true,
-    pushFrom: 210, groupFrom: 150, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 1.05, retreatHp: 0.35,
+    pushFrom: 300, groupFrom: 300, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 1.05, retreatHp: 0.35,
     holdFast: true, castChance: 1, laneTrade: 0.5, towerHits: 1, siege: 1, waveDefend: false,
-    focus: 1, kite: 1, dodge: 0.6, initiate: true,
+    focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 25, clear: 0.9, denyNear: 10,
   }),
 });
 

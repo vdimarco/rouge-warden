@@ -30,6 +30,10 @@
 //   10:00 rank Easy < Normal < Hard and sit within 20% of 15 / 30 / 45; Easy attempts Cindermaw in at least
 //   a third of its matches and ends on a Crownstone in at least half; focus-fire share at least 50% on Normal
 //   and Hard; at least 70% of seeds on authored spots; no unit stuck over 5 s.
+// node qa/hollow-crown/bot.mjs <matches> order <seed>
+//   P4C fix (critic R4): the tiers mode's last-hit order on four seed ranges (seed, seed+100, seed+200,
+//   seed+300), <matches> a tier on each. Check: Easy < Normal < Hard on every range (the 15 / 30 / 45 goals
+//   are info).
 // node qa/hollow-crown/bot.mjs <matches> idle <seed>
 //   Normal against Normal, one team plays with one hero idle (the side swaps every match). Check: the team
 //   with the idle hero wins at most 25%.
@@ -323,6 +327,24 @@ async function main() {
     stuckCheck(all);
     const think = mean(all.map((r) => r.thinkMs));
     check('bot think time under 1 ms a tick on average', think < 1, `${think.toFixed(3)} ms`);
+    process.exit(checks.every(Boolean) ? 0 : 1);
+  }
+
+  if (mode === 'order') {
+    const rows = [];
+    for (let r = 0; r < 4; r++) {
+      const s0 = seed + r * 100, lm = {};
+      for (const d of ['easy', 'normal', 'hard']) {
+        const specs = [];
+        for (let k = 0; k < matches; k++) specs.push({ seed: s0 + k, size, difficulty: d });
+        lm[d] = mean((await runAll(jobs, specs)).flatMap((x) => x.lh10.map((h) => h.lh)));
+      }
+      rows.push({ s0, lm, ok: lm.easy < lm.normal && lm.normal < lm.hard });
+      console.log(`  seeds ${s0}..${s0 + matches - 1}: easy ${lm.easy.toFixed(1)}, normal ${lm.normal.toFixed(1)}, hard ${lm.hard.toFixed(1)}${rows[r].ok ? '' : ' (out of order)'}`);
+    }
+    check('last hits a hero by 10:00 rank Easy < Normal < Hard on every seed range', rows.every((x) => x.ok), `${rows.filter((x) => x.ok).length} of ${rows.length} ranges in order`);
+    const all = (d) => mean(rows.map((x) => x.lm[d]));
+    console.log(`info: mean over the ranges easy ${all('easy').toFixed(1)}, normal ${all('normal').toFixed(1)}, hard ${all('hard').toFixed(1)} (goals ${LH_GOAL.easy} / ${LH_GOAL.normal} / ${LH_GOAL.hard} +-20%)`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 

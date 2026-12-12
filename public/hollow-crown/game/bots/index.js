@@ -35,7 +35,7 @@ const BOSS_TTK = 50; // seconds (P3F: 45 -> 50 with a 2600 HP boss and Spit dodg
 const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
 const BOSS_RETRY_UNDER = 0.6; // a second try on the same boss spawn only if the last got it under this share (P3F: 0.3 -> 0.6)
 // Match times (P3F, D3: a match takes 10 minutes at most). LATE_PUSH follows ECONOMY.finish.from.
-// GROUP_PUSH: the tier's knobs.pushFrom (Normal and Hard 3:30; Easy, which makes no group calls, 5:30).
+// GROUP_PUSH: the tier's knobs.pushFrom (Normal 3:30, Hard 5:00; Easy, which makes no group calls, 5:30).
 const FOCUS_EVERY = 6; // ticks: the focus target is chosen again 5 times a second
 const FOCUS_NEAR = 11; // tiles: an enemy hero this close to one of our heroes is in the fight
 const FOCUS_KEEP = 1.3; // a new focus must score this much better than the current one
@@ -126,6 +126,23 @@ export function createBots(ctx, content, opts = {}) {
     safest(x, z, r, team) { influence.update(ctx); return influence.safest(x, z, r, team); },
     night: () => (rules && rules.cycleInfo ? rules.cycleInfo(rules.time(), CYC).night : false),
     stand, campOf,
+    // P4C: a live camp within reach of (x, z) that a bot of this level may take: its own side's camps, the
+    // other side's from level 7 (as pickCamp). -1 if none.
+    nearCamp(bot, x, z, reach) {
+      if (!rules || !rules.camps) return -1;
+      const lvl = f.level[w.idx(bot.id)], home = homeOf(bot.team), away = homeOf(1 - bot.team);
+      let best = -1, bd = reach;
+      for (let k = 0; k < rules.camps.length; k++) {
+        const c = rules.camps[k];
+        if (!c.spawned || !campAlive(c)) continue;
+        if (lvl < 7 && len(c.x - home[0], c.z - home[1]) > len(c.x - away[0], c.z - away[1])) continue;
+        if ((c.type === 'medium' && lvl < 2) || (c.type === 'large' && lvl < 4)) continue;
+        const d = len(c.x - x, c.z - z);
+        if (d < bd) { bd = d; best = k; }
+      }
+      return best;
+    },
+    campLive: (k) => { const c = campOf(k); return !!c && c.spawned && campAlive(c); },
     boss() {
       if (!rules || !rules.boss) return null;
       const b = rules.boss;

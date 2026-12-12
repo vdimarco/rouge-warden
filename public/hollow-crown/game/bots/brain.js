@@ -63,7 +63,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
     nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, pushFree: false, watchT: 0, watchX: 0, watchZ: 0, watchX2: 0, watchZ2: 0, wants2: false, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
-    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, focusId: -1, focusOk: false, kiteAt: -1, kiteOk: false, kites: 0, seed: -1, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
+    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, focusId: -1, focusOk: false, kiteAt: -1, kiteOk: false, kites: 0, campK: -1, campUntil: 0, camps: 0, seed: -1, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
     stats: { thinks: 0, casts: 0 }, think,
   };
 
@@ -497,7 +497,10 @@ export function createHeroBot(env, rec, slotIndex) {
     // step toward the safest spot on the way home
     const s = env.safest(f.x[i] + (home[0] - f.x[i]) * 0.25, f.z[i] + (home[1] - f.z[i]) * 0.25, 8, team);
     const far = len(home[0] - f.x[i], home[1] - f.z[i]) > 20;
-    return { unit: id, type: 'move', x: far ? s[0] : home[0], z: far ? s[1] : home[1] };
+    // P4C fix: the safest cell can be inside a wall, and a move there stands still (normal 202: Brannoc
+    // 6 s against a wall with a goal at 38,26). Take open ground near it, else walk home.
+    const o = far ? openNear(s[0], s[1]) : null;
+    return { unit: id, type: 'move', x: o ? o[0] : home[0], z: o ? o[1] : home[1] };
   }
   function goHome(i, d) {
     v.mode = 'retreat'; v.t = nearestOf(eh);
@@ -582,6 +585,17 @@ export function createHeroBot(env, rec, slotIndex) {
       const j = w.idx(f.atkTarget[i]);
       if (!f.dead[j] && (f.mask[j] & MASK.CREEP)) return null;
     }
+    // P4C: between waves a skilled bot clears a camp near its lane (knobs.campFarm: the camp's reach in
+    // tiles; 0 off). Camp kills are last hits and pay gold and XP, so farm gaps between tiers grow.
+    // Not on a group push to another lane: the team needs it there.
+    if (knobs.campFarm && !(push && bot.task && bot.task.lane !== bot.lane && bot.role === 'lane')) {
+      if (bot.campK >= 0 && (ctx.tick > bot.campUntil || !env.campLive(bot.campK) || countIn(ec, f.x[i], f.z[i], 7) > 0)) bot.campK = -1;
+      if (bot.campK < 0 && ec.n === 0 && eh.n === 0 && f.hp[i] > f.hpMax[i] * 0.5) {
+        const k = env.nearCamp(bot, f.x[i], f.z[i], knobs.campFarm);
+        if (k >= 0) { bot.campK = k; bot.campUntil = ctx.tick + 600; bot.camps++; }
+      }
+      if (bot.campK >= 0) { CAMP.camp = bot.campK; return jungle(i, CAMP); }
+    }
     v.harass = harassTarget(i);
     v.near = nearestOf(ec);
     const c = maybeCast();
@@ -620,15 +634,25 @@ export function createHeroBot(env, rec, slotIndex) {
       }
       return { unit: id, type: 'attackMove', x: spot.x, z: spot.z };
     }
+    // P4C fix: clear the wave by the tower too. A pushing bot hits the weakest enemy creep in reach that
+    // stands outside enemy tower fire (knobs.clear a think), so its waves reach the buildings and it
+    // takes last hits. Before, a push near a tower only waited for last hits, and heroes took about 15%
+    // of creep kills.
+    if (push && ec.n > 0 && env.rng.float() < (knobs.clear || 0)) {
+      const j = weakestCreep(i, true);
+      if (j >= 0) return { unit: id, type: 'attack', target: w.id(j) };
+    }
     // wait for a last hit near the front
     return { unit: id, type: 'move', x: spot.x, z: spot.z };
   }
-  function weakestCreep(i) {
+  const CAMP = { kind: 'jungle', camp: -1 };
+  function weakestCreep(i, safe) {
     let best = -1, bh = Infinity;
     const reach = f.range[i] + f.radius[i] + 2;
     for (let k = 0; k < ec.n; k++) {
       const j = ec.a[k];
       if (v.dist(j) - f.radius[j] > reach) continue;
+      if (safe && towerThreat(f.x[j], f.z[j], 2 + Math.max(0, 3 - f.range[i])) >= 0) continue;
       if (f.hp[j] < bh) { bh = f.hp[j]; best = j; }
     }
     return best;
@@ -653,6 +677,10 @@ export function createHeroBot(env, rec, slotIndex) {
   // Creep j's predicted health when my hit lands, if my hit then kills it; else Infinity.
   function lhPred(i, j, deny) {
     if (deny && f.hp[j] >= f.hpMax[j] * 0.5) return Infinity;
+    // P4C fix: a deny only takes XP from an enemy hero near the creep. With none near it only thins our
+    // own wave (3 bot heroes against an empty team lost 4 buildings that way, seed 3). knobs.denyNear:
+    // tiles an enemy hero must be within (0: deny anywhere, as Easy does).
+    if (deny && knobs.denyNear && countIn(eh, f.x[j], f.z[j], knobs.denyNear) === 0) return Infinity;
     const dj = v.dist(j), d = dj - f.range[i] - f.radius[i] - f.radius[j];
     if (d > (knobs.lhReach ?? 3)) return Infinity;
     // P4C: an attack still cooling down lands that much later
