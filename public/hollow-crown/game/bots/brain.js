@@ -26,6 +26,10 @@ const DODGE = [0, 0];
 const INIT_WAIT = 45; // ticks: without an initiator's hit on the focus by then, everyone goes in
 const KITE_STEP = 2.2; // tiles a kiting bot steps back
 const WARD_WALK = 16; // tiles: a bot with a seed walks this far to a free ward spot when nothing else is on
+// P5D signals (signals.js): the weight of a danger ping as a retreat reason, of a gather ping as the objective,
+// how near a gather ping counts as there, and the step a bot takes away from a danger ping.
+const SIGNAL_DANGER = 0.8, SIGNAL_GATHER = 0.8, GATHER_NEAR = 4, FLEE_STEP = 7;
+const DANGER_CLEAR = 16; // signals.js DANGER_CLEAR
 
 const lin = curve('linear');
 // Length of (dx, dz). Math.hypot is slower and returns boxed numbers in hot loops (CR-code R1 10).
@@ -63,7 +67,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const bot = {
     id, heroId, team, rec, slot: slotIndex, role: 'lane', lane: 0, task: null, gank: -1,
     nextThink: slotIndex % knobs.think, unstick: 0, stall: 0, clearId: -1, clearUntil: 0, pushFree: false, watchT: 0, watchX: 0, watchZ: 0, watchX2: 0, watchZ2: 0, wants2: false, escapes: 0, action: 'objective', mode: 'farm', target: -1, targetSince: 0, targetSeen: 0,
-    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, focusId: -1, focusOk: false, kiteAt: -1, kiteOk: false, kites: 0, campK: -1, campUntil: 0, camps: 0, seed: -1, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999,
+    lhId: -1, lhOk: false, retreatTick: -999, threatSeen: 0, dodgeKey: -1, dodgeOk: false, focusId: -1, focusOk: false, kiteAt: -1, kiteOk: false, kites: 0, campK: -1, campUntil: 0, camps: 0, seed: -1, recalls: 0, shop: { step: 0 }, last: { type: '', target: -1, x: 0, z: 0, tick: -999 }, hpPrev: 1, hurtTick: -999, signal: null, flee: null,
     stats: { thinks: 0, casts: 0 }, think,
   };
 
@@ -341,7 +345,9 @@ export function createHeroBot(env, rec, slotIndex) {
     bot.seed = -1;
     if (info && info.items) for (let k = 0; k < info.items.length; k++) { const it = info.items[k]; if (it && it.id === 'watcher-seed') bot.seed = k; }
     // recalling (P3F): hold still unless an enemy hero comes close (then any order breaks the channel)
-    if (info && info.recall > 0 && countIn(eh, x, z, 7) === 0) return;
+    // (a gather ping of the team breaks a shop recall: the bot answers the call; a hurt bot keeps recalling)
+    const callNow = bot.signal && bot.signal.until > tick && bot.signal.type === 'gather' && f.hp[i] > f.hpMax[i] * 0.45;
+    if (info && info.recall > 0 && countIn(eh, x, z, 7) === 0 && !callNow) return;
     const hp = f.hp[i] / f.hpMax[i], mana = f.manaMax[i] > 0 ? f.mana[i] / f.manaMax[i] : 1;
     if (hp < bot.hpPrev - 0.02) bot.hurtTick = tick;
     bot.hpPrev = hp;
@@ -360,13 +366,19 @@ export function createHeroBot(env, rec, slotIndex) {
     let danger = 0;
     const lowHp = knobs.retreatHp;
     if ((closest < 10 || towerOnMe) && hp < lowHp) danger = 0.75 + (lowHp - hp);
-    if (closest < 9 && ratio < 0.7) danger = Math.max(danger, 0.55 + (0.7 - ratio) * 0.5);
+    const fleeR = knobs.fleeRatio ?? 0.7;
+    if (closest < 9 && ratio < fleeR) danger = Math.max(danger, 0.55 + (fleeR - ratio) * 0.5);
     if (towerOnMe) danger = Math.max(danger, 0.9);
     if (bot.action === 'retreat' && closest < 11 && hp < lowHp + 0.15) danger = Math.max(danger, 0.6);
     // a retreat holds for RETREAT_HOLD ticks: flipping retreat and push every think left a hero turning on the
     // spot for 6 s (P3F, bot.mjs seed 7; the P3D note on brain.js)
     // P3F fix: the hold also covers a retreat from a tower (hard 33: Mirrow flipped 17 s under a tower)
     if (bot.action === 'retreat' && tick - bot.retreatTick < RETREAT_HOLD && (closest < 14 || tw >= 0)) danger = Math.max(danger, 0.6);
+    // P5D signals: a live danger ping of the team near me -> back off from it until DANGER_CLEAR away;
+    // a live gather ping -> the objective is to walk there (signals.js, set by bots/index.js)
+    const sg = bot.signal && bot.signal.until > tick ? bot.signal : null;
+    bot.flee = null;
+    if (sg && sg.type === 'danger' && len(sg.x - x, sg.z - z) < DANGER_CLEAR) { danger = Math.max(danger, SIGNAL_DANGER); bot.flee = sg; }
     // home: hurt or dry with no fight near, or rich enough to shop
     let needHome = 0;
     const dHome = len(home[0] - x, home[1] - z);
@@ -375,12 +387,13 @@ export function createHeroBot(env, rec, slotIndex) {
     // with the boss nearly down, stay a little longer: leaving then throws the whole try away
     const B = atBoss ? env.boss() : null;
     const bossLow = B && B.alive && f.hp[w.idx(B.id)] < f.hpMax[w.idx(B.id)] * 0.35;
-    if (hp < (atBoss ? (bossLow ? 0.1 : 0.25) : 0.3) && closest > 8) { needHome = 0.85; bot.homeWhy = 'hp'; }
+    if (hp < (atBoss ? (bossLow ? 0.1 : 0.25) : (knobs.homeHp ?? 0.3)) && closest > 8) { needHome = 0.85; bot.homeWhy = 'hp'; }
     else if (!atBoss && hp < 0.45 && mana < 0.2 && closest > 8) { needHome = 0.7; bot.homeWhy = 'mana'; }
-    if (bot.action === 'home' && dHome < 12 && (hp < 0.92 || mana < 0.75)) { needHome = 0.95; bot.homeWhy = hp < 0.92 ? 'heal' : 'refill'; }
+    const gatherNow = !!(sg && sg.type === 'gather');
+    if (bot.action === 'home' && dHome < 12 && (hp < 0.92 || mana < 0.75) && !(gatherNow && hp > 0.6 && mana > 0.3)) { needHome = 0.95; bot.homeWhy = hp < 0.92 ? 'heal' : 'refill'; }
     // shop trips: with recall (P3F) a rich hero goes home from anywhere quiet
     const canRecall = !!(env.rules && env.rules.recall);
-    if (needHome === 0 && !atBoss && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25 || (canRecall && closest > 14))) { needHome = 0.5; bot.homeWhy = 'shop'; }
+    if (needHome === 0 && !atBoss && !gatherNow && closest > 12 && env.wantShop(bot, info) && (hp < 0.45 || dHome < 25 || (canRecall && closest > 14))) { needHome = 0.5; bot.homeWhy = 'shop'; }
     // fight: the best target in reach that we may hit
     const tgt = pickTarget(i, ratio);
     bb.target = tgt;
@@ -389,6 +402,11 @@ export function createHeroBot(env, rec, slotIndex) {
       fv = Math.min(1, ratio / knobs.fightRatio) * 0.6;
       const th = f.hp[tgt] / f.hpMax[tgt];
       if (th < 0.35) fv += 0.3;
+      // R5 P5D (kill rate): a bot in a fight stays in it, and a health lead pulls it in
+      // (a live gather ping of the team calls it off: the team's call comes before a chase)
+      const called = bot.signal && bot.signal.until > tick && bot.signal.type === 'gather';
+      if (bot.action === 'fight' && !called) fv += knobs.commit ?? 0;
+      if (hp > th && !called) fv += (hp - th) * (knobs.edge ?? 0);
       if (bot.gank >= 0 && w.id(tgt) === bot.gank) fv += 0.3;
       if (hp < 0.3) fv *= 0.5;
       // P4C: in lane, alone, against a healthy hero with no clear edge, a skilled bot farms (and pokes
@@ -401,7 +419,9 @@ export function createHeroBot(env, rec, slotIndex) {
         if (INITIATOR) fv += 0.2; else fv *= 0.5;
       }
     }
-    bb.danger = Math.min(1, danger); bb.needHome = needHome; bb.fightValue = fv; bb.objective = 0.42;
+    // a gather ping pulls harder than lane farm, less than a good fight or going home hurt
+    const gathering = sg && sg.type === 'gather' && len(sg.x - x, sg.z - z) > GATHER_NEAR;
+    bb.danger = Math.min(1, danger); bb.needHome = needHome; bb.fightValue = fv; bb.objective = gathering ? SIGNAL_GATHER : 0.42;
     const opt = scoreOptions(brain, ctx, bot, bb);
     if (opt.name === 'retreat' && bot.action !== 'retreat') bot.retreatTick = tick;
     bot.action = opt.name;
@@ -449,6 +469,7 @@ export function createHeroBot(env, rec, slotIndex) {
   // The enemy hero to fight: seen, reacted to, in reach, not under a tower unless it dies fast.
   function pickTarget(i, ratio) {
     let best = -1, bs = -Infinity;
+    const hp0 = f.hp[i] / f.hpMax[i];
     const reach = Math.max(6, f.range[i] + 4);
     // the team's focus target first (P4C): a call the team shares, so no own reaction delay
     const fj = env.focus ? env.focus(team) : -1;
@@ -470,7 +491,9 @@ export function createHeroBot(env, rec, slotIndex) {
       if (!reacted(j)) continue;
       const d = v.dist(j);
       const gank = bot.gank >= 0 && w.id(j) === bot.gank;
-      if (d > reach && !gank) continue;
+      // R5 P5D: a hurt hero (under 45%) is chased knobs.chase tiles past the reach, so a fight ends in a kill
+      const low = f.hp[j] < f.hpMax[j] * 0.45 && hp0 > 0.35;
+      if (d > reach + (low ? (knobs.chase ?? 0) : 0) && !gank) continue;
       const tw = towerThreat(f.x[j], f.z[j], 0.5);
       if (tw >= 0) {
         // dive only if it dies within two tower hits' time of our damage
@@ -493,6 +516,14 @@ export function createHeroBot(env, rec, slotIndex) {
     v.mode = 'retreat'; v.t = nearestOf(eh);
     const c = maybeCast();
     if (c) return c;
+    // P5D: away from a danger ping (a step of FLEE_STEP tiles, bent a little toward home)
+    if (bot.flee) {
+      const h = env.home(team), dx = f.x[i] - bot.flee.x, dz = f.z[i] - bot.flee.z, l = len(dx, dz) || 1;
+      const hx = h[0] - f.x[i], hz = h[1] - f.z[i], hl = len(hx, hz) || 1;
+      const px = f.x[i] + (dx / l * 0.75 + hx / hl * 0.25) * FLEE_STEP, pz = f.z[i] + (dz / l * 0.75 + hz / hl * 0.25) * FLEE_STEP;
+      const o = openNear(px, pz);
+      if (o) return { unit: id, type: 'move', x: o[0], z: o[1] };
+    }
     const home = env.home(team);
     // step toward the safest spot on the way home
     const s = env.safest(f.x[i] + (home[0] - f.x[i]) * 0.25, f.z[i] + (home[1] - f.z[i]) * 0.25, 8, team);
@@ -519,6 +550,12 @@ export function createHeroBot(env, rec, slotIndex) {
     v.mode = 'fight'; v.t = t;
     const c = maybeCast();
     if (c) return c;
+    // R5 P5D: a skilled bot takes a last hit that is ready in the middle of a lane fight (knobs.fightLH),
+    // unless its hero target is nearly dead, so the fights do not cost the farm
+    if ((knobs.fightLH || 0) > 0 && f.hp[t] > f.hpMax[t] * 0.35 && env.rng.float() < knobs.fightLH) {
+      const lh = lastHit(i);
+      if (lh >= 0) return { unit: id, type: 'attack', target: w.id(lh) };
+    }
     const k = kite(i, t);
     if (k) return k;
     return { unit: id, type: 'attack', target: w.id(t) };
@@ -560,6 +597,16 @@ export function createHeroBot(env, rec, slotIndex) {
   // ---------- the objective from the team layer ----------
   function objective(i) {
     const task = bot.task || { kind: 'farm', lane: bot.lane };
+    // P5D: a live gather ping of the team: walk there, then fight round it
+    const sg = bot.signal && bot.signal.until > ctx.tick && bot.signal.type === 'gather' ? bot.signal : null;
+    if (sg) {
+      const d = len(sg.x - f.x[i], sg.z - f.z[i]);
+      if (d > GATHER_NEAR) { const p = openNear(sg.x, sg.z) || [sg.x, sg.z]; return { unit: id, type: 'move', x: p[0], z: p[1] }; }
+      v.near = nearestOf(eh) >= 0 ? nearestOf(eh) : nearestOf(ec);
+      const c = maybeCast();
+      if (c) return c;
+      return { unit: id, type: 'attackMove', x: sg.x, z: sg.z };
+    }
     // a seed in the bag and a free ward spot near, with no enemy hero about: walk there to plant it
     if (bot.seed >= 0 && env.wardSpot && (task.kind === 'farm' || task.kind === 'push' || task.kind === 'jungle') && eh.n === 0) {
       const s = env.wardSpot(team, f.x[i], f.z[i], WARD_WALK);

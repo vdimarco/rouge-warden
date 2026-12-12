@@ -67,6 +67,7 @@ export function createObjectiveBots(ctx, C, opts = {}) {
     if (f.dead[i] || f.hp[i] < f.hpMax[i] * tier.minHp) return false;
     if (!FREE_ACTIONS.has(b.action)) return false;
     if (b.task && BUSY_TASKS.has(b.task.kind)) return false;
+    if (b.signal) return false; // R5 P5D: a ping (gather or danger) comes before a trip
     return true;
   }
   function release(id) { if (sent.delete(id)) stats.released++; }
@@ -119,7 +120,7 @@ export function createObjectiveBots(ctx, C, opts = {}) {
       const b = bots.find((x) => x.id === id);
       if (!b || !w.alive(id)) { release(id); continue; }
       const i = w.idx(id);
-      if (f.dead[i] || b.action === 'retreat' || b.action === 'home' || b.action === 'dead') { release(id); continue; }
+      if (f.dead[i] || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal) { release(id); continue; }
       if (b.action === 'fight') continue; // the brain fights for the spot
       taken.add(id);
       const dx = f.x[i] - s.x, dz = f.z[i] - s.z, d2 = dx * dx + dz * dz, r = s.r * 0.5;

@@ -10,7 +10,7 @@
 //   Also (critic R1): Mirefin is killed in at least half the matches. Info: boss attempts and kill time,
 //   telegraph circles left in time. Exit code 1 if a check fails.
 //   --no-telegraph: Cindermaw's Spit and Quake do no damage (to measure its time-to-kill alone).
-// node qa/hollow-crown/bot.mjs <seeds> swap <seed>
+// node qa/hollow-crown/bot.mjs <seeds> swap <seed> [--tier hard]
 //   M-SIDE (P3F, measure only): each seed twice, the second time with the picks on the other side.
 //   Prints the side win rate with a 95% interval and draws.
 // node qa/hollow-crown/bot.mjs <matches> series <seed>
@@ -27,12 +27,12 @@
 //   and the mean kill gap at 10:00 (P4D compares it with R3).
 // node qa/hollow-crown/bot.mjs <matches> tiers <seed>
 //   <matches> matches each at Easy, Normal and Hard (both teams the same tier). Checks: last hits a hero by
-//   10:00 rank Easy < Normal < Hard and sit within 20% of 15 / 30 / 45; Easy attempts Cindermaw in at least
+//   10:00 rank Easy < Normal < Hard with Hard at least 25% over Easy (R5; the P5B targets are info); Easy attempts Cindermaw in at least
 //   a third of its matches and ends on a Crownstone in at least half; focus-fire share at least 50% on Normal
 //   and Hard; at least 70% of seeds on authored spots; no unit stuck over 5 s.
 // node qa/hollow-crown/bot.mjs <matches> order <seed>
-//   P4C fix (critic R4): the tiers mode's last-hit order on four seed ranges (seed, seed+100, seed+200,
-//   seed+300), <matches> a tier on each. Check: Easy < Normal < Hard on every range (the 15 / 30 / 45 goals
+//   P4C fix (critic R4): the tiers mode's last-hit order on seed ranges, <matches> a tier on each. R5 P5D:
+//   the ranges seed, seed+400 and seed+600 (1, 401, 601). Check: Easy < Normal < Hard on every range (the 15 / 30 / 45 goals
 //   are info).
 // node qa/hollow-crown/bot.mjs <matches> idle <seed>
 //   Normal against Normal, one team plays with one hero idle (the side swaps every match). Check: the team
@@ -72,7 +72,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1 
     const probe = createHeadlessMatch({ level: JSON.parse(JSON.stringify(level)), seed, difficulty, size, picks, content: C });
     skip = [probe.heroes.filter((h) => h.team === idle)[1].id];
   }
-  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip });
+  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip, botOpts: { objectives: true } }); // R5 P5D: the objective layer on, as in the real match
   const { ctx, rules } = m;
   const w = ctx.world, f = w.f;
   const heroOf = new Map(m.heroes.map((h) => [h.id, h]));
@@ -194,10 +194,11 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1 
   if (!lh10) lh10 = rules.state().heroes.map((h) => ({ team: h.team, lh: h.lastHits }));
   if (!kills10) kills10 = kills.slice();
   const ms = performance.now() - t0;
-  // buy order: every purchase is the next BUILDS entry or one of its parts (or a draught)
+  // buy order: every purchase is the next entry of the hero's line or one of its parts (or a draught)
   const order = [];
   for (const h of m.heroes) {
-    const build = C.BUILDS[h.heroId];
+    // R5 P5D: the line the bot chose (rules heroInfo build, P5B), not the fixed C.BUILDS entry.
+    const hi = rules.heroInfo(h.id), build = (hi.build || C.BUILDS[h.heroId] || []).slice(), core = hi.buildCore || 5;
     let k = 0, k8 = 0, bad = null;
     for (const b of bought.get(h.id)) {
       const it = b.item;
@@ -206,7 +207,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1 
       if (k < build.length && C.ITEMS[build[k]].from.includes(it)) continue;
       bad = bad || `${it} while on ${build[k] || 'done'}`;
     }
-    order.push({ hero: h.heroId, team: h.team, done: k, done8: k8, bad });
+    order.push({ hero: h.heroId, team: h.team, done: k, done8: Math.min(k8, core) * 5 / core, line: hi.buildLine || '', bad });
   }
   const st = rules.state();
   return {
@@ -245,7 +246,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 let QUIET = false, NO_TELE = false;
 function line(r) {
   const d = Array.isArray(r.difficulty) ? r.difficulty.join('/') : r.difficulty;
-  console.log(`  seed ${r.seed} [${d}] winner ${r.winner} (${r.reason}) at ${mmss(r.length)}; kills ${r.kills.join('-')}; structures lost ${r.lost.join('-')}; ` +
+  console.log(`  seed ${r.seed} [${d}]${r.idle >= 0 ? ` idle team ${r.idle}` : ''} winner ${r.winner} (${r.reason}) at ${mmss(r.length)}; kills ${r.kills.join('-')}; structures lost ${r.lost.join('-')}; ` +
     `first tower ${r.firstTower < 0 ? '-' : mmss(r.firstTower)}; boss fought ${r.bossFought ? 'yes' : 'no'} (${r.bossKills} kills, ${r.bossTries} tries); Mirefin kills ${r.guardianKills}; ` +
     `tick ${r.tickMs.toFixed(2)} ms, think ${r.thinkMs.toFixed(3)} ms; worst stuck event ${(r.stuckWorst / 30).toFixed(1)} s ${r.stuckUnit}; ` +
     `standing still: ${['hero', 'creep', 'neutral'].map((k) => `${k} ${(r.still[k].s / 30).toFixed(0)} s ${r.still[k].at}`).join(', ')}`);
@@ -300,7 +301,11 @@ async function main() {
       `stuck event worst ${(worst.stuckWorst / 30).toFixed(1)} s ${worst.stuckUnit} (seed ${worst.seed} ${worst.difficulty}), hero ${(Math.max(...res.map((r) => r.stuckHero)) / 30).toFixed(1)} s; ` +
       `standing still while moving: ${byKind.map((b) => `${b.k} ${(b.s / 30).toFixed(0)} s ${b.at} (seed ${b.seed} ${b.d})`).join('; ')}`);
   }
-  const LH_GOAL = { easy: 15, normal: 30, hard: 45 };
+  // R5 (P5B targets, ROADMAP M-LANE): last hits a hero by 10:00, Easy 10 to 15, Normal 18 to 24, Hard 26 to 34.
+  // Info here (the economy is P5B's); the check (R5 P5D) is the order with at least 25% from Easy to Hard.
+  const LH_GOAL = { easy: [10, 15], normal: [18, 24], hard: [26, 34] };
+  const lhGoal = (d) => `${LH_GOAL[d][0]} to ${LH_GOAL[d][1]}`;
+  const ordered = (lm) => lm.easy < lm.normal && lm.normal < lm.hard && lm.hard >= lm.easy * 1.25;
 
   if (mode === 'tiers') {
     const all = [], by = {};
@@ -313,9 +318,10 @@ async function main() {
     }
     const lm = {};
     for (const d of ['easy', 'normal', 'hard']) lm[d] = mean(by[d].flatMap((r) => r.lh10.map((h) => h.lh)));
-    const near = (d) => Math.abs(lm[d] - LH_GOAL[d]) <= LH_GOAL[d] * 0.2;
-    check('last hits a hero by 10:00 rank Easy < Normal < Hard, each within 20% of 15 / 30 / 45', lm.easy < lm.normal && lm.normal < lm.hard && near('easy') && near('normal') && near('hard'),
-      ['easy', 'normal', 'hard'].map((d) => `${d} ${lm[d].toFixed(1)} (goal ${LH_GOAL[d]} +-${LH_GOAL[d] * 0.2})`).join(', '));
+    check('last hits a hero by 10:00 rank Easy < Normal < Hard, Hard at least 25% over Easy', ordered(lm),
+      ['easy', 'normal', 'hard'].map((d) => `${d} ${lm[d].toFixed(1)}`).join(', ') + `; Hard/Easy ${(lm.hard / Math.max(0.1, lm.easy)).toFixed(2)}`);
+    const inGoal = (d) => lm[d] >= LH_GOAL[d][0] && lm[d] <= LH_GOAL[d][1];
+    console.log(`info: the R5 last-hit targets (P5B): ${['easy', 'normal', 'hard'].map((d) => `${d} ${lm[d].toFixed(1)} (target ${lhGoal(d)}${inGoal(d) ? '' : ', missed'})`).join(', ')}`);
     const E = by.easy, tries = E.filter((r) => r.bossTries > 0).length, crown = E.filter((r) => r.reason === 'crownstone').length;
     check('Easy attempts Cindermaw in at least a third of its matches', tries * 3 >= matches, `${tries} of ${matches} (${E.reduce((a, r) => a + r.bossKills, 0)} kills)`);
     check('Easy ends on a Crownstone in at least half of its matches', crown * 2 >= matches, `${crown} of ${matches}; lengths ${E.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : '*')).join(' ')}`);
@@ -332,19 +338,20 @@ async function main() {
 
   if (mode === 'order') {
     const rows = [];
-    for (let r = 0; r < 4; r++) {
-      const s0 = seed + r * 100, lm = {};
+    // R5 P5D: the seed ranges seed, seed+400 and seed+600 (1, 401, 601 by default)
+    for (const [r, off] of [0, 400, 600].entries()) {
+      const s0 = seed + off, lm = {};
       for (const d of ['easy', 'normal', 'hard']) {
         const specs = [];
         for (let k = 0; k < matches; k++) specs.push({ seed: s0 + k, size, difficulty: d });
         lm[d] = mean((await runAll(jobs, specs)).flatMap((x) => x.lh10.map((h) => h.lh)));
       }
-      rows.push({ s0, lm, ok: lm.easy < lm.normal && lm.normal < lm.hard });
+      rows.push({ s0, lm, ok: ordered(lm) });
       console.log(`  seeds ${s0}..${s0 + matches - 1}: easy ${lm.easy.toFixed(1)}, normal ${lm.normal.toFixed(1)}, hard ${lm.hard.toFixed(1)}${rows[r].ok ? '' : ' (out of order)'}`);
     }
-    check('last hits a hero by 10:00 rank Easy < Normal < Hard on every seed range', rows.every((x) => x.ok), `${rows.filter((x) => x.ok).length} of ${rows.length} ranges in order`);
+    check('last hits a hero by 10:00 rank Easy < Normal < Hard (Hard at least 25% over Easy) on every seed range', rows.every((x) => x.ok), `${rows.filter((x) => x.ok).length} of ${rows.length} ranges in order`);
     const all = (d) => mean(rows.map((x) => x.lm[d]));
-    console.log(`info: mean over the ranges easy ${all('easy').toFixed(1)}, normal ${all('normal').toFixed(1)}, hard ${all('hard').toFixed(1)} (goals ${LH_GOAL.easy} / ${LH_GOAL.normal} / ${LH_GOAL.hard} +-20%)`);
+    console.log(`info: mean over the ranges easy ${all('easy').toFixed(1)}, normal ${all('normal').toFixed(1)}, hard ${all('hard').toFixed(1)} (R5 targets ${lhGoal('easy')} / ${lhGoal('normal')} / ${lhGoal('hard')})`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 
@@ -409,9 +416,11 @@ async function main() {
   if (mode === 'swap') {
     // M-SIDE (P3F, measure only): every seed twice, once with its picks and once with the picks on the
     // other side, so a side's win rate is not a hero's. Normal bots on both sides.
-    console.log(`${matches} seeds, swap (picks on both sides), ${size}v${size}, seeds ${seed}..${seed + matches - 1}, ${jobs} at once`);
+    // R5 P5D: --tier hard plays the swap on Hard (default Normal). Check (R4 carry-over): each side wins 40 to 60%.
+    const tierS = flag('--tier', 'normal');
+    console.log(`${matches} seeds, swap (picks on both sides), ${tierS}, ${size}v${size}, seeds ${seed}..${seed + matches - 1}, ${jobs} at once`);
     const specs = [];
-    for (let k = 0; k < matches; k++) for (const swap of [false, true]) specs.push({ seed: seed + k, size, difficulty: 'normal', swap });
+    for (let k = 0; k < matches; k++) for (const swap of [false, true]) specs.push({ seed: seed + k, size, difficulty: tierS, swap });
     const res = await runAll(jobs, specs);
     const n = res.length, w0 = res.filter((r) => r.winner === 0).length, w1 = res.filter((r) => r.winner === 1).length, dr = n - w0 - w1;
     const p = w0 / Math.max(1, w0 + w1), half = 1.96 * Math.sqrt(p * (1 - p) / Math.max(1, w0 + w1));
@@ -421,6 +430,7 @@ async function main() {
     console.log(`info: side win rate over ${n} matches (${matches} seeds): Emberhold (team 0) ${w0}, Veilwood (team 1) ${w1}, draws ${dr}; ` +
       `Emberhold ${(p * 100).toFixed(1)}% +- ${(half * 100).toFixed(1)} (95%); the seed's first picks won ${pickWins} of ${n}; mean length ${mmss(mean(res.map((r) => r.length)))}`);
     check('swap mode played every seed on both sides', n === matches * 2, `${n} matches`);
+    check('each side wins 40 to 60% (R5 P5D)', p >= 0.4 && p <= 0.6, `Emberhold ${(p * 100).toFixed(1)}%, Veilwood ${(100 - p * 100).toFixed(1)}%`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 

@@ -20,13 +20,15 @@ import { createLaneMap } from './map.js';
 import { createHeroBot } from './brain.js';
 import { createThreats } from './threat.js';
 import { createWardPlan } from './wards.js';
-import { spendPoints, shopStep, partsValue, bagOf, missingParts } from './shop.js';
+import { signalsOf, GATHER_REACH, DANGER_REACH } from './signals.js';
+import { spendPoints, shopStep, partsValue, bagOf, missingParts, buildOf } from './shop.js';
 
 export { DIFFICULTIES, KNOBS } from './knobs.js';
 export { SKILLS } from './shop.js';
 export { KITS } from './kits.js';
 export { WARD_SPOTS } from './wards.js';
 export { disjointPicks, DEFAULT_SIZE } from './picks.js';
+export { signalsOf, PING_TYPES } from './signals.js';
 
 const XP = (typeof process !== 'undefined' && process.env && process.env.G4X) ? JSON.parse(process.env.G4X) : {}; // TEMP experiments
 const TEAM_EVERY = 30; // ticks: team layer at 1 Hz
@@ -49,12 +51,14 @@ const SPIRE_FROM = 360; // s: at the spires without an edge only from 6:00
 
 // Lane roles in pick order: hero ids by fit.
 const FIT = {
-  mid: ['wren', 'mirrow', 'sela', 'oriel', 'gorrum', 'brannoc'],
-  jungle: ['mirrow', 'gorrum', 'brannoc', 'sela', 'wren', 'oriel'],
-  carry: ['sela', 'wren', 'mirrow', 'gorrum', 'brannoc', 'oriel'],
-  support: ['oriel', 'brannoc', 'wren', 'gorrum', 'sela', 'mirrow'],
-  solo: ['gorrum', 'brannoc', 'mirrow', 'sela', 'wren', 'oriel'],
+  mid: ['wren', 'hesper', 'mirrow', 'pell', 'sela', 'oriel', 'ossery', 'gorrum', 'fenna', 'brannoc'],
+  jungle: ['mirrow', 'pell', 'gorrum', 'brannoc', 'sela', 'wren', 'hesper', 'ossery', 'oriel', 'fenna'],
+  carry: ['sela', 'ossery', 'wren', 'mirrow', 'pell', 'gorrum', 'hesper', 'brannoc', 'oriel', 'fenna'],
+  support: ['oriel', 'fenna', 'brannoc', 'hesper', 'wren', 'gorrum', 'sela', 'ossery', 'mirrow', 'pell'],
+  solo: ['gorrum', 'brannoc', 'ossery', 'hesper', 'mirrow', 'pell', 'sela', 'wren', 'fenna', 'oriel'],
 };
+// A hero not in a FIT list sorts last for that role (indexOf -1 used to sort it first).
+const fitRank = (role, id) => { const k = FIT[role].indexOf(id); return k < 0 ? 99 : k; };
 
 export function createBots(ctx, content, opts = {}) {
   const C = content;
@@ -90,10 +94,9 @@ export function createBots(ctx, content, opts = {}) {
   }));
   const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, guardian: 0, gank: 0 },
     focus: { picks: 0, engaged: 0, byInitiator: 0, withInitiator: 0 }, wards: { planted: 0, onSpot: 0 } };
-  // R4 P4D: the objective layer (wells and stones) runs after the brains when opts.objectives is true.
-  // Off by default after the R4 integration: on, bot.mjs 20 normal 1 fails the core-build gate (74 of 120
-  // full builds, 84 off) and last hits fall from 17.2 to 10.7 a hero. P4C/P4D turn it on once both hold.
-  const objectiveBots = opts.objectives === true && rules && rules.objectives ? createObjectiveBots(ctx, content, { rules, knobs }) : null;
+  // R4 P4D: the objective layer (wells and stones) runs after the brains. R5 P5D: on by default (the real
+  // match and bot.mjs); opts.objectives === false leaves it out (objectives.mjs wraps its own copy).
+  const objectiveBots = opts.objectives !== false && rules && rules.objectives ? createObjectiveBots(ctx, content, { rules, knobs }) : null;
 
   // ---------- env for the hero brains ----------
   const env = {
@@ -119,7 +122,7 @@ export function createBots(ctx, content, opts = {}) {
     },
     wantShop(bot, info) {
       if (!info) return false;
-      const build = C.BUILDS[bot.heroId] || [];
+      const build = buildOf(C, bot.heroId, info); // the rules' line for this hero, as shopStep buys it
       if (bot.shop.step >= build.length) return false;
       const want = build[bot.shop.step];
       let rest = C.ITEMS[want].cost - partsValue(C.ITEMS, want, bagOf(info, BAG));
@@ -240,7 +243,7 @@ export function createBots(ctx, content, opts = {}) {
       const free = mine.slice();
       for (const [role, lane] of slots) {
         if (!free.length) break;
-        free.sort((a, b) => FIT[role].indexOf(a.heroId) - FIT[role].indexOf(b.heroId));
+        free.sort((a, b) => fitRank(role, a.heroId) - fitRank(role, b.heroId));
         const b = free.shift();
         b.role = role === 'jungle' ? 'jungle' : 'lane';
         b.lane = lane < 0 ? (team === 0 ? 2 : 0) : lane;
@@ -711,14 +714,14 @@ export function createBots(ctx, content, opts = {}) {
     if (knobs.gank && !boss && !defend && (XP.oldGank || t >= GANK_FROM || anyTowerDown())) {
       for (let q = 0; q < enemyRecs.length; q++) {
         const r = enemyRecs[q], j = w.idx(r.id);
-        if (f.dead[j] || !canSeeTeam(team, r.id) || f.hp[j] > f.hpMax[j] * 0.55) continue;
+        if (f.dead[j] || !canSeeTeam(team, r.id) || f.hp[j] > f.hpMax[j] * (knobs.gankHp ?? 0.55)) continue;
         const k = lanes ? lanes.nearestLane(f.x[j], f.z[j]) : -1;
-        if (k < 0 || lanes.progress(k, team, lanes.project(k, f.x[j], f.z[j])[0]) > lanes.lanes[k].length * 0.55) continue;
+        if (k < 0 || lanes.progress(k, team, lanes.project(k, f.x[j], f.z[j])[0]) > lanes.lanes[k].length * (knobs.gankDepth ?? 0.55)) continue;
         let n = 0;
         for (let p = 0; p < alive.length && n < 2; p++) {
           const b = alive[p];
           if (b.task && (b.task.kind === 'guardian' || b.task.kind === 'defend')) continue;
-          if ((b.role === 'jungle' || b.lane === 1 || b.lane === k) && distB(b, f.x[j], f.z[j]) < 30) { setTask(b, 'defend', b.lane, f.x[j], f.z[j], -1); b.gank = r.id; n++; }
+          if ((b.role === 'jungle' || b.lane === 1 || b.lane === k) && distB(b, f.x[j], f.z[j]) < (knobs.gankReach ?? 30)) { setTask(b, 'defend', b.lane, f.x[j], f.z[j], -1); b.gank = r.id; n++; }
         }
         if (n) { stats.goals.gank++; break; }
       }
@@ -779,6 +782,112 @@ export function createBots(ctx, content, opts = {}) {
     return V.seen[team][cz * V.w + cx] === 1;
   }
 
+  // ---------- signals (R5 P5D, M-PINGS; signals.js) ----------
+  // Each bot keeps the team ping it answers (bot.signal): the nearest live danger ping within DANGER_REACH,
+  // else the newest live gather ping within GATHER_REACH that it did not send itself. brain.js acts on it.
+  // A new gather ping from a hero no bot drives (the player) gets an 'on my way' flare from the nearest bot
+  // that answers it.
+  const signals = signalsOf(ctx);
+  const PINGS = [];
+  let signalSeq = -1;
+  const sigStats = { gather: 0, danger: 0, omw: 0, botDanger: 0 };
+  const answered = new Set();
+  function applySignals(team) {
+    const P = signals.active(team, PINGS);
+    let omwFor = null, omwBot = null, omwD = Infinity;
+    for (let k = 0; k < bots.length; k++) {
+      const b = bots[k];
+      if (b.team !== team) continue;
+      const i = w.idx(b.id);
+      b.signal = null;
+      if (!P.length || f.dead[i]) continue;
+      let best = null, bd = Infinity;
+      for (let q = 0; q < P.length; q++) {
+        const p = P[q];
+        if (p.type !== 'danger') continue;
+        const d = len(f.x[i] - p.x, f.z[i] - p.z);
+        if (d < DANGER_REACH && d < bd) { bd = d; best = p; }
+      }
+      if (!best && !(b.task && b.task.kind === 'boss' && b.task.go)) {
+        for (let q = P.length - 1; q >= 0; q--) {
+          const p = P[q];
+          if (p.type !== 'gather' || p.from === b.id) continue;
+          const d = len(f.x[i] - p.x, f.z[i] - p.z);
+          if (d <= GATHER_REACH) { best = p; bd = d; break; }
+        }
+      }
+      b.signal = best;
+      if (!best) continue;
+      const key = best.seq * 64 + k;
+      if (!answered.has(key)) { answered.add(key); sigStats[best.type]++; }
+      if (best.type === 'gather' && !best.bot && !botById.has(best.from) && !answered.has(-best.seq) && bd < omwD) { omwFor = best; omwBot = b; omwD = bd; }
+    }
+    if (omwFor && bd2ok(omwD)) {
+      answered.add(-omwFor.seq);
+      const i = w.idx(omwBot.id);
+      if (signals.ping(team, 'omw', f.x[i], f.z[i], omwBot.id, { bot: true })) sigStats.omw++;
+    }
+    if (answered.size > 4096) answered.clear();
+  }
+  const bd2ok = (d) => d > 4; // a bot already at the spot does not say it is on its way
+  // Danger flares from bots (1 Hz, with the team layer): two or more enemy heroes the team sees within 8
+  // tiles of each other, near an allied hero (the player too) with fewer allies by it than enemies there.
+  // One flare a team every DANGER_GAP s, rolled against knobs.pings.
+  const DANGER_GAP = 12 * TPS;
+  const dangerAt = [-1e9, -1e9];
+  function botDanger(team) {
+    if (!rules || !rules.heroes || ctx.tick - dangerAt[team] < DANGER_GAP) return;
+    const H = rules.heroes;
+    for (let a = 0; a < H.length; a++) {
+      const ea = H[a];
+      if (ea.team === team || !w.alive(ea.id)) continue;
+      const ja = w.idx(ea.id);
+      if (f.dead[ja] || !canSeeTeam(team, ea.id)) continue;
+      let c = 0, cx = 0, cz = 0;
+      for (let q = 0; q < H.length; q++) {
+        const e = H[q];
+        if (e.team === team || !w.alive(e.id)) continue;
+        const j = w.idx(e.id);
+        if (f.dead[j] || !canSeeTeam(team, e.id) || len(f.x[j] - f.x[ja], f.z[j] - f.z[ja]) > 8) continue;
+        c++; cx += f.x[j]; cz += f.z[j];
+      }
+      if (c < 2) continue;
+      cx /= c; cz /= c;
+      // the ally nearest the group, and how many allies stand by it
+      let near = -1, nd = Infinity;
+      for (let q = 0; q < H.length; q++) {
+        const r = H[q];
+        if (r.team !== team || !w.alive(r.id)) continue;
+        const j = w.idx(r.id);
+        if (f.dead[j]) continue;
+        const d = len(f.x[j] - cx, f.z[j] - cz);
+        if (d < nd) { nd = d; near = j; }
+      }
+      if (near < 0 || nd > 16 || nd < 3) continue;
+      let mates = 0;
+      for (let q = 0; q < H.length; q++) {
+        const r = H[q];
+        if (r.team !== team || !w.alive(r.id)) continue;
+        const j = w.idx(r.id);
+        if (!f.dead[j] && len(f.x[j] - f.x[near], f.z[j] - f.z[near]) <= 12) mates++;
+      }
+      if (mates >= c) continue;
+      // the sender: the team's bot nearest the group
+      let from = null, fd = Infinity;
+      for (let q = 0; q < bots.length; q++) {
+        const b = bots[q];
+        if (b.team !== team || f.dead[w.idx(b.id)]) continue;
+        const d = distB(b, cx, cz);
+        if (d < fd) { fd = d; from = b; }
+      }
+      if (!from) return;
+      dangerAt[team] = ctx.tick;
+      if (rng.float() >= (knobs.pings ?? 1)) return;
+      if (signals.ping(team, 'danger', cx, cz, from.id, { bot: true })) sigStats.botDanger++;
+      return;
+    }
+  }
+
   // ---------- the tick ----------
   function think(tick) {
     if (out.length) out.length = 0;
@@ -795,7 +904,10 @@ export function createBots(ctx, content, opts = {}) {
       lastTeam = tick;
       laneState();
       for (const team of [0, 1]) teamThink(team);
+      for (const team of [0, 1]) if (onlyTeam < 0 || onlyTeam === team) botDanger(team);
+      signalSeq = -1; // the team layer reset the tasks: read the pings again
     }
+    if (signals.seq !== signalSeq || (signals.list.length && tick % 15 === 0)) { signalSeq = signals.seq; for (const team of [0, 1]) if (onlyTeam < 0 || onlyTeam === team) applySignals(team); }
     for (const T of TS) if (T.focusAt < 0 || tick - T.focusAt >= FOCUS_EVERY) { T.focusAt = tick; teamFocus(T.team); }
     for (let k = 0; k < bots.length; k++) bots[k].think(tick, out);
     if (objectiveBots) objectiveBots.think(tick, bots, out);
@@ -816,5 +928,6 @@ export function createBots(ctx, content, opts = {}) {
 
   // focusOf(team): the team's focus target id, or -1 (bot.mjs measures the focus-fire share with it)
   const focusOf = (team) => { const F = TS[team].focus; return F.id >= 0 && w.alive(F.id) && !f.dead[w.idx(F.id)] ? F.id : -1; };
-  return { think, bots, knobs, stats: () => stats, teams: TS, lanes, focusOf, objectiveBots };
+  stats.signals = sigStats;
+  return { think, bots, knobs, stats: () => stats, teams: TS, lanes, focusOf, objectiveBots, signals, applySignals };
 }
