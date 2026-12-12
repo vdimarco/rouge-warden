@@ -1,8 +1,9 @@
 // Bots and the timed prizes (P4D, R4; M-OBJECTIVES): Lantern wells and Beacon stones (content/objectives.js,
 // run by game/rules/index.js). Two parts:
 //   objectiveGoals(rules, team, out) -> out: [{ k, kind, id, x, z, score }] for every objective worth a trip
-//     now, best first. score 0..1.1: a lit well the enemy is filling 1.1; a lit well 1; a beacon the team does not hold 0.8; a held beacon with an
-//     enemy hero on it 0.6; a well that lights within `lead` seconds 0.7.
+//     now, best first. score 0..1.1: a lit well the enemy is filling 1.1; a held beacon the enemy is filling
+//     1.05 (R5 P5D fix, was 0.6); a lit well 1; a beacon the team does not hold 1 (R5 P5D fix, was 0.8);
+//     a well that lights within `lead` seconds 0.7. Beacons are walked to from 1.3 x the tier's walk.
 //   createObjectiveBots(ctx, C, { rules, knobs }) -> { think(tick, bots, out), stats }
 //     The layer the bot team runs after its hero brains (bots/index.js think, the P4C wiring line):
 //       objectiveBots.think(tick, bots, out);
@@ -38,8 +39,10 @@ export function objectiveGoals(rules, team, out = [], lead = 8) {
     let score = 0;
     // a lit well the enemy is filling: 1.1, so the team answers it first (both teams come: the well is contested)
     if (o.kind === 'well') score = o.lit ? (o.fill[1 - team] > 0 ? 1.1 : 1) : o.nextIn <= lead ? 0.7 : 0;
-    else if (o.open && o.owner !== team) score = 0.8;
-    else if (o.owner === team && o.fill[1 - team] > 0) score = 0.6;
+    // R5 P5D fix: stones rank as high as a lit well (0.8 / 0.6 left the Hollow and Ford stones under
+    // 24 of 40 contests), and an owner answers a stone the enemy is filling.
+    else if (o.open && o.owner !== team) score = 1;
+    else if (o.owner === team && o.fill[1 - team] > 0) score = 1.05;
     if (score > 0) out.push({ k, kind: o.kind, id: o.id, x: o.x, z: o.z, score });
   }
   out.sort((a, b) => b.score - a.score);
@@ -97,7 +100,7 @@ export function createObjectiveBots(ctx, C, opts = {}) {
           const b = bots[q];
           if (b.team !== team || sent.has(b.id) || !free(b)) continue;
           const i = w.idx(b.id), d = Math.hypot(f.x[i] - goal.x, f.z[i] - goal.z);
-          if (d > tier.walk) continue;
+          if (d > tier.walk * (goal.kind === 'beacon' ? 1.3 : 1)) continue; // R5 P5D fix: stones sit far out by the corners
           const sc = goal.score / (1 + d / 20);
           if (sc > bs) { bs = sc; best = b; bd = d; }
         }
@@ -120,7 +123,9 @@ export function createObjectiveBots(ctx, C, opts = {}) {
       const b = bots.find((x) => x.id === id);
       if (!b || !w.alive(id)) { release(id); continue; }
       const i = w.idx(id);
-      if (f.dead[i] || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal) { release(id); continue; }
+      // R5 P5D fix: a team call (defend a building, the boss, Mirefin) releases the hero too. Before, a sent
+      // hero kept walking to its well while the team defended, and the creep waves decided the match.
+      if (f.dead[i] || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal || (b.task && BUSY_TASKS.has(b.task.kind))) { release(id); continue; }
       if (b.action === 'fight') continue; // the brain fights for the spot
       if (f.castPhase[i] === 1 || f.castPhase[i] === 3) continue; // R5 P5D: a move would cancel the cast or channel
       taken.add(id);

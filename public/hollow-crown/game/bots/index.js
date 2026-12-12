@@ -482,6 +482,8 @@ export function createBots(ctx, content, opts = {}) {
     // defend: an own structure with enemies at it
     let defend = null, threatBest = 0, dX = 0, dZ = 0, dHeroes = 0, dLane = -1, wave = null, wdBest = 0;
     const wdOn = !!knobs.waveDefend && t >= 60;
+    let cWave = null, cdBest = 0, cCreeps = 0, cBase = false;
+    const cdOn = (knobs.creepDefend || 0) > 0 && t >= 120;
     if (rules && rules.structures) {
       const hash = ctx.ensureHash(), S = rules.structures;
       for (let q = 0; q < S.length; q++) {
@@ -507,6 +509,17 @@ export function createBots(ctx, content, opts = {}) {
           let own = 0;
           for (let k = 0; k < n; k++) { const j = DQ[k]; if (f.team[j] === team && !f.dead[j] && (f.mask[j] & MASK.CREEP)) own++; }
           if (own < 2 && creeps > wdBest) { wdBest = creeps; wave = s; }
+        }
+        // R5 P5D fix: a creep push with no enemy hero (knobs.creepDefend creeps or more, few of ours there).
+        // Creep-only waves took whole lanes and bases while the bots fought elsewhere, so the match result
+        // barely followed how strong a side was. Base buildings weigh most.
+        if (cdOn && heroes === 0 && creeps >= knobs.creepDefend && !rules.isProtected(s.id) && f.hp[i] < f.hpMax[i] * 0.99) {
+          let own = 0;
+          for (let k = 0; k < n; k++) { const j = DQ[k]; if (f.team[j] === team && !f.dead[j] && (f.mask[j] & MASK.CREEP)) own++; }
+          const baseB = s.lane < 0 || s.type === 'gate';
+          // knobs.creepLanes off: the base only (lane towers too made 5v5 matches stall to 10:00)
+          const sc = (creeps - own) * (baseB ? 3 : 1) * (2 - f.hp[i] / f.hpMax[i]);
+          if ((baseB || knobs.creepLanes) && creeps - own >= knobs.creepDefend - 1 && sc > cdBest) { cdBest = sc; cWave = s; cCreeps = creeps - own; cBase = baseB; }
         }
         // Hold Fast: a hurt building under heroes
         if (knobs.holdFast && heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35 && !rules.isProtected(s.id) && rules.holdFast) {
@@ -642,7 +655,10 @@ export function createBots(ctx, content, opts = {}) {
     if (lanes && !boss) {
       const late = t >= knobs.pushFrom;
       // an edge: two more of us standing, or two of them dead
-      const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2;
+      // R5 P5D fix: knobs.edgeOne: one of them down and more of us standing is an edge too (3v3: a kill
+      // turns into a push instead of more ganks while the creep waves decide the match).
+      const edge = (enemyDead >= 2 && alive.length >= 3) || alive.length - (enemyRecs.length - enemyDead) >= 2 ||
+        (!!knobs.edgeOne && enemyDead >= 1 && alive.length > enemyRecs.length - enemyDead);
       if (late || edge || endgame || (knobs.group && t >= (knobs.groupFrom ?? 150) && avgLvl >= 7)) {
         let best = -1, bp = -Infinity;
         for (let k = 0; k < lanes.count; k++) {
@@ -689,7 +705,24 @@ export function createBots(ctx, content, opts = {}) {
       }
       if (bestB && bd < 60) { setTask(bestB, 'defend', bestB.lane, wave.x, wave.z, -1); stats.goals.waveDefend = (stats.goals.waveDefend || 0) + 1; }
     }
-    if (guard && !defend) for (let k = 0; k < guard.length; k++) if (!f.dead[w.idx(guard[k].id)]) setTask(guard[k], 'guardian', guard[k].lane, G.x, G.z, -1);
+    // R5 P5D fix: heroes go back to a creep push (cWave): one per creepsPer creeps, the whole team at a base
+    // building, nearest first. Not the heroes on the boss unless the base is hit.
+    if (cWave && (!boss || cBase)) {
+      const want = cBase ? alive.length : Math.max(1, Math.min(alive.length - 1, Math.ceil(cCreeps / (knobs.creepsPer || 5))));
+      const byDist = T.sorted;
+      byDist.length = 0;
+      for (let k = 0; k < alive.length; k++) if (!alive[k].task || (cBase && alive[k].task.kind !== 'defend')) byDist.push(alive[k]);
+      sortX = cWave.x; sortZ = cWave.z;
+      byDist.sort(byDistTo);
+      let sent = 0;
+      for (let k = 0; k < byDist.length && sent < want; k++) {
+        const b = byDist[k];
+        if (!cBase && distB(b, cWave.x, cWave.z) > 70) continue;
+        setTask(b, 'defend', b.lane, cWave.x, cWave.z, -1); sent++;
+      }
+      if (sent) stats.goals.creepDefend = (stats.goals.creepDefend || 0) + 1;
+    }
+    if (guard && !defend) for (let k = 0; k < guard.length; k++) if (!f.dead[w.idx(guard[k].id)] && !(guard[k].task && guard[k].task.kind === 'defend')) setTask(guard[k], 'guardian', guard[k].lane, G.x, G.z, -1);
     for (let q = 0; q < alive.length; q++) {
       const b = alive[q];
       if (b.task) continue;

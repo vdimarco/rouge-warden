@@ -669,6 +669,13 @@ export function createHeroBot(env, rec, slotIndex) {
       // attack orders chase in a straight line, so walk (on a path) until the building is close
       const near = v.dist(j) < f.range[i] + f.radius[j] + 6;
       if (near && !(env.rules && env.rules.isProtected(spot.attack)) && towerThreat(f.x[j], f.z[j], 1) < 0) return { unit: id, type: 'attack', target: spot.attack };
+      // R5 P5D fix: knobs.dive: with an ally by it, no enemy hero near and the bot over 55% health, it hits
+      // the building under fire. Pushes used to stall at every tower whose fire our wave could not draw,
+      // so the creep waves alone decided the match (3 Normal bots lost to a team of idle heroes 2 in 6).
+      if (near && (knobs.dive || 0) > 0 && !(env.rules && env.rules.isProtected(spot.attack)) && f.hp[i] > f.hpMax[i] * 0.55 &&
+        countIn(eh, f.x[j], f.z[j], 16) === 0 && countIn(ah, f.x[j], f.z[j], 14) >= 1 && env.rng.float() < knobs.dive) {
+        return { unit: id, type: 'attack', target: spot.attack };
+      }
     }
     // pad 2.5, not 0.5: an attack-move chases the nearest creep, which can step the hero into tower
     // range; then the next think walks it out, and the hero turned on the spot (hard seed 27, 17 s)
@@ -681,6 +688,9 @@ export function createHeroBot(env, rec, slotIndex) {
         const j = weakestCreep(i);
         if (j >= 0) return { unit: id, type: 'attack', target: w.id(j) };
       }
+      // R5 P5D fix: knobs.pushHit: the chance a bot swings at the wave on a think. Easy holds back more
+      // often, so it takes fewer stray last hits and clears its waves slower than Normal.
+      if ((knobs.pushHit ?? 1) < 1 && env.rng.float() >= knobs.pushHit) return { unit: id, type: 'move', x: spot.x, z: spot.z };
       return { unit: id, type: 'attackMove', x: spot.x, z: spot.z };
     }
     // P4C fix: clear the wave by the tower too. A pushing bot hits the weakest enemy creep in reach that

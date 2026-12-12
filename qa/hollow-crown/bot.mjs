@@ -37,6 +37,8 @@
 // node qa/hollow-crown/bot.mjs <matches> idle <seed>
 //   Normal against Normal, one team plays with one hero idle (the side swaps every match). Check: the team
 //   with the idle hero wins at most 25%.
+// node qa/hollow-crown/bot.mjs <matches> probe <seed>
+//   R5 P5D fix: the player's hero (team 0's first) idle, Normal bots. Check: every match has at least 6 kills.
 // node qa/hollow-crown/bot.mjs stuck
 //   The stuck gate of the R3 playtest: seeds 1, 101, 201 and 301 at every tier. Check: no unit stuck over 5 s.
 // Matches run in worker threads (default: up to 4 at once).
@@ -53,13 +55,20 @@ const ABILITIES = ['q', 'w', 'e', 'r'];
 const LEVEL_AT = [150, 360, 480, 600];
 // Core build (P3F, D3): the BUILDS entries done by 8:00 (a match that ended earlier counts its end).
 const BUILD_AT = 480;
-async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1 }) {
+async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1, idleSlot = 1 }) {
   const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
   const { disjointPicks } = await import(new URL('game/bots/picks.js', R));
   const C0 = await import(new URL('game/content/index.js', R));
   const { createRng } = await import(new URL('engine/core/index.js', R));
   // noTelegraph: the boss's Spit and Quake do no damage (measure the boss time-to-kill without them).
-  const C = noTelegraph ? { ...C0, ECONOMY: { ...C0.ECONOMY, boss: { ...C0.ECONOMY.boss, noTelegraph: true } } } : C0;
+  let C = noTelegraph ? { ...C0, ECONOMY: { ...C0.ECONOMY, boss: { ...C0.ECONOMY.boss, noTelegraph: true } } } : C0;
+  // HC_ECON (experiments only): a JSON object of ECONOMY entries merged over the real ones, e.g.
+  // HC_ECON='{"tithe":{"max":0}}', to measure what a rule does to the results. Not used by any check.
+  if (process.env.HC_ECON) {
+    const X = JSON.parse(process.env.HC_ECON), E = { ...C.ECONOMY };
+    for (const k of Object.keys(X)) E[k] = typeof X[k] === 'object' && X[k] ? { ...(E[k] || {}), ...X[k] } : X[k];
+    C = { ...C, ECONOMY: E };
+  }
   const level = JSON.parse(fs.readFileSync(new URL('game/content/map/ardenmere.json', R), 'utf8'));
   // Disjoint picks (D2, P4C) from the seed, the stream headless uses. swap: the picks change sides.
   const pickRng = createRng(seed * 7 + 3).stream('picks');
@@ -70,9 +79,9 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1 
   let skip = [];
   if (idle === 0 || idle === 1) {
     const probe = createHeadlessMatch({ level: JSON.parse(JSON.stringify(level)), seed, difficulty, size, picks, content: C });
-    skip = [probe.heroes.filter((h) => h.team === idle)[1].id];
+    skip = [probe.heroes.filter((h) => h.team === idle)[idleSlot].id];
   }
-  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip, botOpts: { objectives: true } }); // R5 P5D: the objective layer on, as in the real match
+  const m = createHeadlessMatch({ level, seed, difficulty, size, picks, content: C, skip, botOpts: { objectives: !process.env.HC_NOOBJ } }); // R5 P5D: the objective layer on, as in the real match (HC_NOOBJ=1: off, experiments only)
   const { ctx, rules } = m;
   const w = ctx.world, f = w.f;
   const heroOf = new Map(m.heroes.map((h) => [h.id, h]));
@@ -362,6 +371,18 @@ async function main() {
     const res = await runAll(jobs, specs);
     const wins = res.filter((r) => r.winner === r.idle).length;
     check('a team with one idle hero beats Normal at most 25%', wins <= matches * 0.25, `${wins} of ${matches} (${(wins / matches * 100).toFixed(0)}%), draws ${res.filter((r) => r.winner === 2).length}`);
+    process.exit(checks.every(Boolean) ? 0 : 1);
+  }
+
+  // R5 P5D fix: the probe. The player's hero (team 0's first) stands idle, as a player who does not touch
+  // the game; the other five heroes are Normal bots. Check: every match has at least 6 kills.
+  if (mode === 'probe') {
+    console.log(`probe: the player's hero idle, normal bots, ${matches} matches, ${size}v${size} (seeds ${seed}..${seed + matches - 1}):`);
+    const specs = [];
+    for (let k = 0; k < matches; k++) specs.push({ seed: seed + k, size, difficulty: 'normal', idle: 0, idleSlot: 0 });
+    const res = await runAll(jobs, specs);
+    const ks = res.map((r) => r.kills[0] + r.kills[1]);
+    check('a probe match (player idle) has at least 6 kills', Math.min(...ks) >= 6, `kills ${ks.join(', ')}; mean ${(ks.reduce((a, b) => a + b, 0) / ks.length).toFixed(1)}, low ${Math.min(...ks)}`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 
