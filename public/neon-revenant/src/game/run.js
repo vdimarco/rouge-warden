@@ -45,6 +45,7 @@ import { applyScroll } from './items.js';
 import { writeSave, clearSave } from '../core/save.js';
 import { ensureRoomState, WFLAG } from './world.js';
 import { anchorPos, portalRole } from './interact.js';
+import { clampHeat, heatMods } from './heat.js';
 
 export const RUN_TUNE = Object.freeze({
   startBiome: 'undercroft',
@@ -150,7 +151,7 @@ export function createRun(seed, meta, deps) {
   }
 
   /** Medkit charges when full: the carried medkit's own (run.flaskBase) plus the bench charges. */
-  const flaskCap = () => (run.flaskBase || 1) - 1 + (meta.medkitCharges ? meta.medkitCharges() : 1);
+  const flaskCap = () => (heatMods(run.heat).noMedkits ? 0 : (run.flaskBase || 1) - 1 + (meta.medkitCharges ? meta.medkitCharges() : 1));
 
   function resetCounters() {
     run.cells = 0;
@@ -204,6 +205,9 @@ export function createRun(seed, meta, deps) {
     const bonus = meta.bonusHp ? meta.bonusHp() : 0;
     const add = bonus - (pl.benchHp | 0);
     if (add !== 0 && typeof pl.maxHp === 'number') { pl.benchHp = bonus; pl.maxHp += add; pl.hp = Math.min(pl.maxHp, pl.hp + Math.max(0, add)); }
+    // Jam build: heat 5 (GLASS CORE) takes a quarter off the hero's maximum health, once per hero.
+    const hm = heatMods(run.heat).heroHpMul;
+    if (hm < 1 && !pl.heatCut && typeof pl.maxHp === 'number') { pl.heatCut = Math.round(pl.maxHp * (1 - hm)); pl.maxHp -= pl.heatCut; pl.hp = Math.min(pl.hp, pl.maxHp); }
     if (pl.refreshDamage && run.combat) {
       if (!pl.chipDamage) {
         const chips = pl.chipDamage = pl.refreshDamage;
@@ -279,6 +283,8 @@ export function createRun(seed, meta, deps) {
     gold: 0,              // Bits
     scrolls: [0, 0, 0],   // stat chips by SCROLL colour
     flask: 1, flaskMax: 1,// medkit charges
+    heat: 0,              // jam build: the heat this run is played at (game/heat.js), set by restart from meta.heat
+    heatUnlocked: 0,      // the heat this run's win opened, 0 = none
     flaskBase: 1,         // charges of the medkit the hero carries; bench charges add to it
     /** RUNE bits the current level was generated with, how it was entered, and the portal of the last room swap. */
     levelRunes: 0, via: '', entryPortal: 0,
@@ -487,7 +493,7 @@ export function createRun(seed, meta, deps) {
       if (run.won || run.dead) return;
       run.enterPassage();
       run.won = true; run.busy = false; run.phase = RUN_PHASE.PLAY; run.iris = 0;
-      meta.recordRun({ died: false, won: true, timeTicks: run.timeTicks, depth: run.depth + 1, kills: run.kills });
+      run.heatUnlocked = meta.recordRun({ died: false, won: true, timeTicks: run.timeTicks, depth: run.depth + 1, kills: run.kills, heat: run.heat }) | 0;
       save.clear('run');
       if (hooks.onWin) hooks.onWin(run);
     },
@@ -501,7 +507,7 @@ export function createRun(seed, meta, deps) {
       run.lostCells = run.cells - keep;
       if (keep > 0) { run.banked += keep; meta.bankCells(keep); }
       run.cells = 0;
-      meta.recordRun({ died: true, won: false, timeTicks: run.timeTicks, depth: run.depth, kills: run.kills });
+      meta.recordRun({ died: true, won: false, timeTicks: run.timeTicks, depth: run.depth, kills: run.kills, heat: run.heat });
       save.clear('run');
       if (hooks.onDeath) hooks.onDeath(run);
     },
@@ -517,6 +523,7 @@ export function createRun(seed, meta, deps) {
       run.seed = newSeed === undefined ? hashU32((run.seed + 0x9e3779b9 + (meta.runs | 0)) >>> 0) : newSeed >>> 0;
       leaveRoom();
       world.setRoom(null);
+      run.heat = clampHeat(meta.heat, meta.heatMax); run.heatUnlocked = 0;
       resetCounters();
       if (hooks.onRestart) hooks.onRestart(run);
       return run.enterBiome(startBiome);
@@ -556,7 +563,7 @@ export function createRun(seed, meta, deps) {
       }) : [];
       return {
         v: RUN_SAVE_VERSION,
-        seed: run.seed, biomeId: run.biomeId, biomesEntered: run.biomesEntered,
+        seed: run.seed, biomeId: run.biomeId, biomesEntered: run.biomesEntered, heat: run.heat,
         cells: run.cells, gold: run.gold, scrolls: [run.scrolls[0], run.scrolls[1], run.scrolls[2]],
         flask: run.flask, timeTicks: run.timeTicks, kills: run.kills, banked: run.banked,
         levelRunes: run.levelRunes, via: run.via, room: run.roomIndex, portal: run.entryPortal, rooms,
@@ -578,6 +585,7 @@ export function createRun(seed, meta, deps) {
       try {
         leaveRoom();
         world.setRoom(null);
+        run.heat = clampHeat(obj.heat);
         resetCounters();
         run.seed = obj.seed >>> 0;
         run.biomesEntered = Math.max(0, n(obj.biomesEntered) - 1);

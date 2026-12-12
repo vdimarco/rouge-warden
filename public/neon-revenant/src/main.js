@@ -61,6 +61,7 @@ import { createCamera } from './game/camera.js';
 import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES, LOOT_POOL } from './game/items.js';
 import { createAI, AI, AI_NAMES } from './game/ai.js';
 import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy, loadEnemyDef } from './game/enemies.js';
+import { heatMods, bossDefAtHeat, HEAT_RULES } from './game/heat.js';
 import { createFrozenRain, SHARD_STATE, FROZEN_TUNE } from './game/frozenrain.js';
 import { recordBody, normalizeBody, bodyReward, bodyStyle, bodyBiome, placeBody, standPoint, bodyEnemyJson, bodyClips } from './game/lastbody.js';
 import { createPickups } from './game/pickups.js';
@@ -535,7 +536,9 @@ function onEnemyClipEvent(id, type, ev, x, y) {
 /** God mode sits in front of the hero's damage handler. */
 function guardDamage(pl) {
   const take = pl.takeDamage;
-  pl.takeDamage = (amount, dirX, knockX, knockY, flags, sourceId) => (game.god ? 0 : take(amount, dirX, knockX, knockY, flags, sourceId));
+  // Jam build: heat 1 (HEAVY HANDS) and up, in a run: what the hero takes from anyone else is 25% more.
+  pl.takeDamage = (amount, dirX, knockX, knockY, flags, sourceId) => (game.god ? 0
+    : take(game.mode === 'run' && sourceId !== HERO_ENTITY ? amount * heatMods(theRun.heat).hurtMul : amount, dirX, knockX, knockY, flags, sourceId));
 }
 
 // ---------------------------------------------------------------------------
@@ -913,6 +916,7 @@ function updateMusic() {
 function fillStats() {
   const st = sys.menus.stats;
   st.timeTicks = run.timeTicks; st.kills = run.kills; st.bits = run.gold; st.seed = game.seed;
+  st.heat = game.mode === 'run' ? theRun.heat | 0 : 0;
   if (game.mode === 'run') { st.rooms = game.roomsCleared; st.cells = sys.meta.cells; }
   else { st.rooms = sys.ai.aliveCount === 0 && game.enemies ? 1 : 0; st.cells = run.cells; }
 }
@@ -1422,6 +1426,7 @@ async function boot() {
   sys.hud.visited[0] = 1;
   sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
     onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
+    heat: { max: () => sys.meta.heatMax | 0, get: () => sys.meta.heat | 0, set: (n) => sys.meta.setHeat(n) },   // jam build: heat levels
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
     codex: sys.codex = createCodex(() => sys.story.codex(), { armory: true }),   // lane ITEMS2: the ARMORY tab
     lessons: sys.lessonsPage = createLessonsPage({ tutor: () => sys.tutor, isTouch, device: () => sys.input.lastDevice() }),   // lane TUTOR
@@ -1822,7 +1827,7 @@ function spawnBoss(rm) {
   const mirroredArena = rm.boss.x < roomW / 2;
   const bossX = !isTouch() ? rm.boss.x
     : mirroredArena ? Math.max(rm.boss.x, Math.round(roomW * 0.64)) : Math.min(rm.boss.x, Math.round(roomW * 0.36));
-  sys.boss = createBoss(sys.world, c.def, { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
+  sys.boss = createBoss(sys.world, bossDefAtHeat(c.def, game.mode === 'run' ? theRun.heat : 0), { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
     rig: c.rig, clips: c.clips, actors: sys.actors, tiles: sys.tiles, combat: sys.combat, bus: sys.bus,
     x: bossX, y: rm.boss.y, vfx: sys.vfx, clock: sys.clock, camera: sys.camera, stream: aiStream, rigDraw: sys.rigDraw, particles: sys.particles,
     rampId: (n) => sys.palette.rampId(n), sound: playSound,
@@ -1879,6 +1884,9 @@ function spawnRunEnemy(spawn, index) {
   sys.ai.damageBoost = bd && bd.enemyDamage > 0 ? bd.enemyDamage : 1;   // wave 1A: Undercroft and Scaffold Row hit harder
   const id = spawnFromRecord(sys.ai, enemyContent, spawn, theRun.depth);
   sys.ai.spawnIndex = -1; sys.ai.damageBoost = 1;
+  // Jam build: heat 2 (IRON SKIN) and up: the room's enemies have 30% more health.
+  const hpMul = heatMods(theRun.heat).enemyHpMul, slot = id > 0 && hpMul !== 1 ? sys.ai.slotOf(id) : -1;
+  if (slot >= 0) { const ai = sys.ai; ai.maxHp[slot] = ai.hp[slot] = Math.round(ai.maxHp[slot] * hpMul); sys.world.hp[id] = sys.world.maxHp[id] = ai.hp[slot]; }
   return id;
 }
 
@@ -1996,6 +2004,10 @@ function onRune(bit) {
 /** hooks.onWin: the last exit portal was taken. */
 function onWin() {
   fillStats();
+  // Jam build: the heat won at, and the heat this win opened (game/heat.js).
+  const h = theRun.heat | 0, open = theRun.heatUnlocked | 0;
+  sys.menus.winLine = (h > 0 ? 'THE FOREMAN IS DOWN AT HEAT ' + h + '.' : 'THE FOREMAN IS DOWN.') + (open > 0 ? ' HEAT ' + open + ' IS OPEN.' : '');
+  if (open > 0) { sys.meta.setHeat(open); game.banner = 'HEAT ' + open + ': ' + HEAT_RULES[open - 1].name; game.bannerT = 240; }
   sys.hud.clearPrompt();
   game.won = 1; game.wonT = 0;
   storyEnding();

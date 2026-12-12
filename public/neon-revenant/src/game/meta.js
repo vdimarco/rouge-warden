@@ -8,6 +8,7 @@ import { loadSave, writeSave } from '../core/save.js';
 import { RUNE } from '../contracts.js';
 import { normalizeStory } from './story.js';
 import { normalizeTutor } from './tutor.js';
+import { clampHeat, HEAT_MAX } from './heat.js';
 import { normalizeBody } from './lastbody.js';
 
 /** Persistent unlocks: id -> cost in banked Neural Cells and a display name. */
@@ -36,6 +37,9 @@ export const META_DEFAULTS = Object.freeze({
   kills: 0,
   bestDepth: 0,
   bestTimeTicks: 0,    // fastest win, 0 = none
+  heatMax: 0,          // jam build: the highest heat unlocked (game/heat.js)
+  heat: 0,             // the heat the next run starts at (0..heatMax)
+  bestHeat: -1,        // the highest heat won at, -1 = no win yet
 });
 
 const RUNE_MASK = RUNE.MAG_GRIPS | RUNE.PHASE_DASH | RUNE.GRAPPLE_LINE | RUNE.CORE_OVERLOAD;
@@ -60,6 +64,10 @@ export function loadMeta(opts) {
     kills: num(d.kills),
     bestDepth: num(d.bestDepth),
     bestTimeTicks: num(d.bestTimeTicks),
+    /** Jam build: heat levels (game/heat.js). */
+    heatMax: clampHeat(d.heatMax),
+    heat: clampHeat(d.heat, clampHeat(d.heatMax)),
+    bestHeat: typeof d.bestHeat === 'number' && d.bestHeat >= 0 ? clampHeat(d.bestHeat) : -1,
     /** Lane STORY: what the story has shown and found (game/story.js). A save without one gets a fresh record. */
     story: normalizeStory(d.story),
     /** Lane TUTOR: lessons learned, skipped and in progress (game/tutor.js). */
@@ -108,13 +116,27 @@ export function loadMeta(opts) {
     recordRun(result) {
       meta.runs++;
       if (result.died) meta.deaths++;
+      let unlocked = 0;
       if (result.won) {
         meta.wins++;
+        const h = clampHeat(result.heat);
+        if (h > meta.bestHeat) meta.bestHeat = h;
+        if (h >= meta.heatMax && meta.heatMax < HEAT_MAX) { meta.heatMax = h + 1; unlocked = meta.heatMax; }
         if (meta.bestTimeTicks === 0 || result.timeTicks < meta.bestTimeTicks) meta.bestTimeTicks = num(result.timeTicks);
       }
       meta.kills += num(result.kills);
       if (num(result.depth) > meta.bestDepth) meta.bestDepth = num(result.depth);
       meta.save();
+      return unlocked;
+    },
+
+    /** Jam build: the heat the next run starts at, kept within what is unlocked. */
+    setHeat(n) {
+      const h = clampHeat(n, meta.heatMax);
+      if (h === meta.heat) return h;
+      meta.heat = h;
+      meta.save();
+      return h;
     },
 
     /** Extra maximum health from the bench. */
@@ -130,6 +152,7 @@ export function loadMeta(opts) {
         cells: meta.cells, totalCells: meta.totalCells, runes: meta.runes, unlocks: Object.assign({}, meta.unlocks),
         runs: meta.runs, deaths: meta.deaths, wins: meta.wins, kills: meta.kills,
         bestDepth: meta.bestDepth, bestTimeTicks: meta.bestTimeTicks,
+        heatMax: meta.heatMax, heat: meta.heat, bestHeat: meta.bestHeat,
         story: meta.story,
         tutor: meta.tutor,
         lastBody: meta.lastBody,
