@@ -3941,3 +3941,13 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - `bot.mjs 10 series 1`: fails as P5D reported. Easy 5/10 and Hard 5/10 against Normal; last hits hard 8.2, normal 5.0, easy 5.3.
 - Shots: `log/shots/r5/` day and fight at 1280x720 and 390x844 (5v5, Pell, seed 4, fight at 4:12). The fight reads: the cast glyph over the caster, team rims, new portraits and icons. Note for shot scripts: stepping the sim without rendering piles up effects (fx only ages in render), so render every few steps.
 - Open for R6: tier series and idle-hero team (outcome follows side strength weakly; creep-only matches always go to Veilwood), last hits far under the targets, team 1 side bias, motion critic not independent, perf margin (G-buffer), the onboarding hint box over the hero in long bot matches, the 5v5 phone roster column over the hint.
+
+## 2026-12-12 R6 P6A: heroes wave 2 and spell art carry-over
+
+- Six new heroes, three a faction: Corran Bellhammer (bruiser), Ysolde Ashreader (mage), Dace Kettleback (siege), Hollin Barkward (tank), Quill Thornshot (carry), Lisle Mistcaller (controller). 16 heroes, 8 a faction. Each has stats, four abilities, a traits status, a model recipe, heroes-3 clips, effects with light pools and bot kit rules. BIBLE 4.12 to 4.17.
+- Carry-over: short spell glyphs sit above bars and numbers with a keyline. Ossery Dig In is a brace; castQ goes to castQ_pull. Roster checks run on 16 heroes.
+- Node checks: kits 32/32, kits-wave1 18/18, kits-wave2 25/25 (new), ability 8/8, contracts 7/7, teams 7/7, spellread 7/7, hitfeel 9/9, anim 40/40, sim 27/27, rules 23/23, bots 9/9. render 20/21 under host load (LUT timing; 21/21 when quiet). draft.test 5/7 and info.test 8/9 fail on the larger roster (files of other packages; requested).
+- Browser (port 8846): spellread.e2e 4/4 at 1280x720 and 390x844 with all 16 heroes. Effect pixels over luma 230 are at most 0.07% of a fight frame. heroes-models.e2e passes except the 6 scale.js heights (requested). fx.e2e 9/11: the old count of 24 and pools on old and aim effects.
+- `bot.mjs 10 normal 201 --size 3`: all pass. Ossery is the worst standing-still unit in 1 of 10 matches (2 s). Ossery casts 16.3/6.3/7.3/3.0 a match.
+- Win rate, 200 drafted swap matches, band 42 to 58%: not met. Six runs with tuning between them. Each run puts one to three heroes out of band, and different ones each time; the 95% range is 9 to 16 points a hero. Last run: corran 38, hesper 39 (38 games), ysolde 40; all others 46 to 58. Ysolde is low in most runs. Every ability is cast each match and every match ends by 10:00.
+- Shots: `log/shots/p6a/` (8 fight frames at 1280x720, sheets at 1280 and 390).
