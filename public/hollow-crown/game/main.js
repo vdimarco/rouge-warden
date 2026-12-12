@@ -464,7 +464,10 @@ export function boot(canvas, opts = {}) {
     }
     events.push({ tick: st.tick, type: 'screen', name });
     sound.setScreen(current(), { side: st.match ? st.match.player.team : 0 });
+    markScreen();
   }
+  // The page shows its arcade GAMES button (index.html, data-switch) on the title only: the canvas carries the screen.
+  function markScreen() { const s = current(); if (canvas.dataset && canvas.dataset.screen !== s) canvas.dataset.screen = s; }
 
   installModes({ screens: SCREENS, menu: TITLE_ROWS }); // R6 P6E: Drawn Lots (modes/index.js)
   const flow = createFlow({
@@ -506,7 +509,9 @@ export function boot(canvas, opts = {}) {
     },
   });
   let lastFlow = 'title';
+  markScreen();
   function afterFlow() {
+    markScreen();
     if (flow.screen === lastFlow) return;
     lastFlow = flow.screen;
     events.push({ tick: st.tick, type: 'screen', name: flow.screen });

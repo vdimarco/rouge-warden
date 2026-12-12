@@ -22,10 +22,24 @@
           color: #f2ead8; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
   .note[hidden] { display: none; }
   .note a { color: inherit; display: inline-block; min-height: 44px; line-height: 44px; padding: 0 8px; }
+  /* The arcade's game list (/arcade/switch.js): a GAMES button in the HUD's colors, on the title screen only
+     (main.js marks the screen on the canvas), so it never covers the match HUD. */
+  #games { position: fixed; z-index: 5; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
+           display: none; min-width: 44px; min-height: 44px; padding: 0 10px; margin: 0; border: 2px solid #e8a15a; border-radius: 0;
+           background: #192737; color: #fff1c9; font: bold 13px/1 ui-monospace, monospace; letter-spacing: 1px; cursor: pointer;
+           box-shadow: 0 0 0 2px #0b0e24; touch-action: manipulation; }
+  #games:hover, #games:focus-visible { background: #232e43; color: #ffd27a; outline: none; }
+  canvas[data-screen="title"] ~ #games { display: block; }
 </style>
+<script>
+  // Give the address its trailing slash, so the game list knows which cabinet this is.
+  if (location.pathname === '/hollow-crown') history.replaceState(null, '', '/hollow-crown/' + location.search + location.hash);
+</script>
+<script src="/arcade/switch.js"></script>
 </head>
 <body>
 <canvas id="game" tabindex="0" aria-label="Hollow Crown game view"></canvas>
+<button id="games" type="button" aria-label="Other games" title="Other games" data-switch>GAMES</button>
 <noscript><div class="note">Hollow Crown needs JavaScript and WebGL2.</div></noscript>
 <div class="note" id="fail" hidden></div>
 <script type="module">
@@ -39,6 +53,8 @@
     el.hidden = false;
   };
   const canvas = document.getElementById('game');
+  // The GAMES button never takes focus from a click, so the keys stay with the game.
+  document.getElementById('games').addEventListener('mousedown', (e) => e.preventDefault());
   // No page zoom on phones: iOS Safari ignores user-scalable=no, so pinch and double tap are stopped here.
   for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   if (!document.createElement('canvas').getContext('webgl2')) fail('Hollow Crown needs WebGL2, which this browser does not offer.');
