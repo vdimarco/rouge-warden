@@ -74,6 +74,20 @@ const SHAPES = {
   lens: S('..aaaa.. .abbbba. abccccba abcbbcba abcbbcba abccccba .abbbba. ..aaaa..'),
   boot2: S('...aaa.. ...aba.. cc.aba.. ...abaa. cc.abbba ...acccb ...aaaaa ........'),
   totem: S('..aaaa.. .abbbba. .acbcba. .abbbba. ..abba.. ..acca.. ..abba.. .aaaaaa.'),
+  // P5B (R5): the new items
+  sparkle: S('...cc... ..aaaa.. .abbbba. abbcbbba abcccbba abbcbbba .abbbba. ..aaaa..'),
+  vial: S('...cc... ...aa... ...ab... ..abba.. .abbbba. .abccba. .abbbba. ..aaaa..'),
+  pearl: S('........ ..aaaa.. .abbcca. .abbbca. .abbbba. ..abba.. ...aa... ........'),
+  file: S('......aa .....abb ....abca ...abba. ..abca.. .cab.... cc...... c.......'),
+  thorn: S('...a.... ...aa... ..aba... ..abb... .abbba.. .abcba.. abbbbba. .aaaaa..'),
+  feather: S('......aa .....abb ....abba ...abba. ..abba.. .abba... .cc..... c.......'),
+  brand: S('.......a ......ab .....ab. ..c.ab.. ...cb... ..ccc..b .cc..cb. cc....b.'),
+  locket: S('..aaaa.. .a....a. ..a..a.. ..aaaa.. .abbbba. .abccba. .abbbba. ..aaaa..'),
+  pick: S('.aaaaa.. abbbbba. a..c..a. ...c.... ...c.... ...c.... ...c.... ...c....'),
+  cloak: S('..aaaa.. .abbbba. .abccba. abbbbbba abcbbcba abbbbbba abbbbbba aaaaaaaa'),
+  fang: S('aaaaaaa. abbbbba. .abcba.. .abcba.. ..aba... ..aba... ...a.... ...a....'),
+  boot3: S('....aaa. cc..aba. ....aba. .cc.abaa ....abba ...abccb ..aaaaaa ........'),
+  plate: S('.aa..aa. abbaabba abccccba abbccbba abbbbbba .abbbba. .abccba. ..aaaa..'),
 };
 
 // Icon recipes: shape and legend [a, b, c] and background.
@@ -100,6 +114,13 @@ const ICONS = {
   'roadwalker-boots': ['boot', [P.bark1, P.clay2, P.tan], ITEM_BG], cinderedge: ['sword', [P.lava0, P.lava1, P.bark1], ITEM_BG],
   briarcoat: ['coat', [P.moss1, P.moss3, P.tan], ITEM_BG], 'moonlit-lens': ['lens', [P.tan, P.sky, P.spore], ITEM_BG],
   'gale-striders': ['boot2', [P.water1, P.ice, P.foam], ITEM_BG], 'heartwood-totem': ['totem', [P.bark1, P.clay2, P.teal], ITEM_BG],
+  'glimmer-dust': ['sparkle', [P.vio1, P.ice, P.foam], ITEM_BG], 'soot-vial': ['vial', [P.grey, P.ink, P.stone], ITEM_BG],
+  'river-pearl': ['pearl', [P.water1, P.ice, P.foam], ITEM_BG], 'iron-file': ['file', [P.grey, P.stone, P.bark1], ITEM_BG],
+  'marrow-thorn': ['thorn', [P.crimson, P.bone, P.cream], ITEM_BG], 'feather-cord': ['feather', [P.tan, P.cream, P.bark1], ITEM_BG],
+  'ashen-brand': ['brand', [P.grey, P.stone, P.lava1], ITEM_BG], 'tidecall-locket': ['locket', [P.tan, P.water2, P.ice], ITEM_BG],
+  'rustbite-pick': ['pick', [P.clay1, P.clay2, P.bark1], ITEM_BG], 'mossweave-cloak': ['cloak', [P.moss1, P.moss3, P.water3], ITEM_BG],
+  thirstthorn: ['fang', [P.crimson, P.enemy, P.cream], ITEM_BG], 'skipstone-boots': ['boot3', [P.slate, P.water3, P.foam], ITEM_BG],
+  kilnplate: ['plate', [P.grey, P.clay2, P.amber], ITEM_BG],
 };
 export const ICON_IDS = Object.keys(ICONS);
 
@@ -264,13 +285,17 @@ export function dimColor(c) {
 }
 const dimmed = (set) => (x, y, c) => set(x, y, dimColor(c));
 
-// Atlas layout (16 x 16 cells, 256 x 256 texels): rows 0 to 5 hold the icons, the 16 px heads and
-// their dimmed twins; the 32 px portraits sit at y 96 (lit) and y 128 (dimmed); the minimap picture
-// at MINIMAP_ORIGIN.
-export const MINIMAP_ORIGIN = [192, 96];
-const BIG_Y = 96, BIG_DIM_Y = 128;
+// Atlas layout (P5B, R5: 16 x 32 cells, 256 x 512 texels; it was 256 x 256 and full at 6 heroes and 12 items):
+// rows 0 to 13 (y 0 to 223) hold the icons, the 16 px heads and their dimmed twins, up to ICON_ROOM; y 224 to 255
+// is the 12 px heads' band (widgets.js); the 32 px portraits sit at y 256 and 288 (lit, 8 a row) and y 320 and
+// 352 (dimmed); the minimap picture at MINIMAP_ORIGIN (64 x 64).
+export const MINIMAP_ORIGIN = [0, 384];
+export const ICON_ROOM = 14 * 16;
+const BIG_Y = 256, BIG_DIM_Y = 320, BIG_PER_ROW = 8;
 export function createUiIcons(gl) {
-  const atlas = createIconAtlas(gl, { size: ICON, cols: 16, rows: 16 });
+  const atlas = createIconAtlas(gl, { size: ICON, cols: 16, rows: 32 });
+  const cells = 2 * (ICON_IDS.length + HEAD_IDS.length);
+  if (cells > ICON_ROOM) throw new Error(`icon atlas: ${cells} icon cells, room for ${ICON_ROOM}`);
   for (const id of ICON_IDS) atlas.add(id, (set) => paintIcon(id, set));
   for (const id of HEAD_IDS) atlas.add('head:' + id, (set) => paintIcon('head:' + id, set));
   for (const id of ICON_IDS) atlas.add('dim:' + id, (set) => paintIcon(id, dimmed(set)));
@@ -279,8 +304,8 @@ export function createUiIcons(gl) {
   const big = new Map();
   const W = atlas.w, d = atlas.data;
   HEAD_IDS.forEach((hero, i) => {
-    for (const [y0, pre, f] of [[BIG_Y, 'portrait:', (s) => s], [BIG_DIM_Y, 'dim:portrait:', dimmed]]) {
-      const x0 = i * PORTRAIT;
+    for (const [yb, pre, f] of [[BIG_Y, 'portrait:', (s) => s], [BIG_DIM_Y, 'dim:portrait:', dimmed]]) {
+      const x0 = (i % BIG_PER_ROW) * PORTRAIT, y0 = yb + Math.floor(i / BIG_PER_ROW) * PORTRAIT;
       paintHead(hero, PORTRAIT, f((x, y, c) => {
         const k = ((y0 + y) * W + x0 + x) * 4, v = rgb(c);
         d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = v[2]; d[k + 3] = 255;
