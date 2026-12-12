@@ -3740,3 +3740,9 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - An enemy Wren's cyan warning and area rings now use the enemy colour (`inst.ally`, `inst.side` for draw functions).
 - Checks (port 8863): `spellread.test` 7/7, `spellread.e2e` 3/3 (mark share of side colour 58% to 100%), `fx.e2e` 11/11, `hitfeel.e2e` 7/8 (check 5, no creep on screen; not P4B files), node tests as before except `bots.test` 8/9 (knobs gold check, P4C/P4D files). By eye, 7 of 8 Emberhold frames are clear. Weakest: Oriel's teal Lens Beam over teal river water (the water draws over part of the decal). As Veilwood, Brannoc's cone in a five-hero crowd reads as a red wedge.
 
+## 2026-12-12 R4 P4B second fix: a spine on line and cone marks
+
+- The weak frame left after the first fix: Oriel's teal Lens Beam on a wooden deck over teal water. The decal fill is dithered, so half its pixels show the ground, and the line took the water's colour.
+- Bold cones and lines now draw a solid spine (`fx/player.js`, `SPINE_W`): a bright line two texels wide down the middle, a solid dark line each side, and an arrowhead of two barbs at the far end. Solid pixels keep the side colour on any ground.
+- `spellread.test` check 4 now also checks the spine (3 bright and 4 dark lines).
+- Checks (port 8857, shared tree with other builders' uncommitted render changes): `spellread.test` 7/7, `spellread.e2e` 3/3 (oriel.q ally line 808 px, 743 teal; sela.e ally 249 px, 246 teal; Veilwood brannoc.w 470 of 621 red, sela.q 482 of 510 teal), `fx.e2e` 11/11, `hitfeel.e2e` 7/8 (check 5, no enemy creep on screen; the same failure as before this change, not P4B files). By eye all 8 fight frames name the shape and the side: lines 1, 2, 5 and 7 show as arrows, circles 3, 4, 6 and 8 as bold rings. The Veilwood Brannoc cone in a crowd reads as a red wedge with an arrow. New shots in `log/shots/p4b/`.
