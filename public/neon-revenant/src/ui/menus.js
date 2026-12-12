@@ -99,7 +99,7 @@ const STUB_TITLE = { collector: 'COLLECTOR', shop: 'SHOP', scroll: 'STAT CHIP' }
 const MAX_STACK = 4;
 /** The compact layout: design size in units, and the view width (HUD units) under which it is used. */
 const CW = 320, CH = 170, NARROW_W = 470;
-const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
+const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11, HIT_HEAT_DOWN = 12, HIT_HEAT_UP = 13;
 /** A click on volume bar k (0..9) sets the volume to k + 1 (or 0, on the first bar when it is the only one lit). */
 const HIT_VOL_BAR = 40;
 const HELP_TOUCH = ['LEFT THUMB: move.  Up climbs, down + JUMP drops.', 'RIGHT THUMB: jump, roll, saber, shot, parry.'];
@@ -122,13 +122,12 @@ const COLD_KEYS = 'PRESS ANY KEY', COLD_TOUCH = 'TAP TO PLAY', TAGLINE = 'A CYBE
 export function createMenus(font, input, save, ui, opts) {
   const o = opts || {};
   const rows = controlRows(o.bindings);
-  // Jam build: START RUN with the heat it starts at, made once (draw makes no strings).
-  const HEAT_LABELS = [];
-  for (let h = 0; h <= 5; h++) HEAT_LABELS.push('START RUN  < HEAT ' + h + ' >');
-  function syncTitle() {
-    const max = o.heat ? o.heat.max() | 0 : 0;
-    SCREENS.title[0] = max > 0 ? HEAT_LABELS[Math.max(0, Math.min(5, o.heat.get() | 0))] : 'START RUN';
-  }
+  // Jam build: the heat the next run starts at, once one is open. Made once (draw makes no strings): the compact
+  // START RUN button's label, and the wide title's two lines under its items (the heat, the rule it adds).
+  const HEAT_LABELS = [], HEAT_LINES = [], HEAT_RULE = ['NO RULES', 'HEAVY HANDS', '+ IRON SKIN', '+ RUSHED BOSSES', '+ NO MEDKITS', '+ GLASS CORE'];
+  for (let h = 0; h <= 5; h++) { HEAT_LABELS.push('START RUN  < HEAT ' + h + ' >'); HEAT_LINES.push('< HEAT ' + h + ' >'); }
+  const heatOn = () => !!(o.heat && (o.heat.max() | 0) > 0);
+  const heatNow = () => Math.max(0, Math.min(5, o.heat.get() | 0));
   const stack = new Array(MAX_STACK).fill('');
   const cursors = new Int8Array(MAX_STACK);
   let depth = 0, frame = 0, enterLatch = 0;
@@ -227,6 +226,10 @@ export function createMenus(font, input, save, ui, opts) {
       const code = hits[o5 + 4];
       if (name === 'lessons') lessonResult(o.lessons.press(code));
       else if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
+      else if ((code === HIT_HEAT_DOWN || code === HIT_HEAT_UP) && heatOn()) {
+        const h = heatNow(), to = code === HIT_HEAT_UP ? Math.min(o.heat.max() | 0, h + 1) : Math.max(0, h - 1);
+        cursors[d] = 0; if (to !== h) { o.heat.set(to); cue.move(); }
+      }
       else if (name === 'options' && code >= HIT_VOL_BAR && code < HIT_VOL_BAR + 10) {
         const k = code - HIT_VOL_BAR, want = k === 0 && volume === 1 ? 0 : k + 1;
         cursors[d] = 0; changeValue(0, want - volume);
@@ -295,7 +298,7 @@ export function createMenus(font, input, save, ui, opts) {
     ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), ox + 18 * mu, oy + 62 * mu, 2 * mu, 0xffffff, 1);
     ui.frame(ox + 16 * mu, oy + 60 * mu, 56 * mu, 56 * mu, 4 * mu, mu, COL.line, 1);
     const cur = cursors[depth - 1];
-    button(SCREENS.title[0], 86, 52, 148, 32, 0, cur === 0);
+    button(heatOn() ? HEAT_LABELS[heatNow()] : SCREENS.title[0], 86, 52, 148, 32, 0, cur === 0);
     button(SCREENS.title[1], 86, 90, 148, 32, 1, cur === 1);
     const help = isTouch() ? HELP_TOUCH : HELP_KEYS;
     cText(help[0], CW / 2, 136, COL.dim, 0, 1);
@@ -441,7 +444,14 @@ export function createMenus(font, input, save, ui, opts) {
     const mx = L + Math.round(W * (narrow ? 0.06 : 0.1));
     ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), mx - 6 * u, top, 2 * u, 0xffffff, 1);
     ui.frame(mx - 8 * u, top - 2 * u, 56 * u, 56 * u, 4 * u, 2 * u, COL.line, 1);
-    drawItems('title', mx, top + 66 * u, u, narrow ? u : Math.max(2, u));   // the items stay left of the controls panel at any unit
+    const iy = drawItems('title', mx, top + 66 * u, u, narrow ? u : Math.max(2, u));   // the items stay left of the controls panel at any unit
+    if (heatOn()) {                                // jam build: LEFT / RIGHT on START RUN change it
+      const h = heatNow(), sel = cursors[depth - 1] === 0;
+      ui.text(HEAT_LINES[h], mx, iy + 6 * u, sel ? COL.orange : COL.dim, 0, u);
+      addHitPx(mx - 4 * u, iy + 2 * u, 16 * u, 14 * u, HIT_HEAT_DOWN);           // a click on < or > changes it too
+      addHitPx(mx + 46 * u, iy + 2 * u, 18 * u, 14 * u, HIT_HEAT_UP);
+      ui.text(HEAT_RULE[h], mx, iy + 16 * u, COL.dim, 0, u);
+    }
     const cx = narrow ? L + Math.round(W * 0.42) : L + Math.round(W * 0.42);
     drawControls(cx, top - 2 * u, R - Math.round(W * 0.05) - cx, u);
     footer(u);
@@ -636,7 +646,6 @@ export function createMenus(font, input, save, ui, opts) {
     /** Push the open screen. Call inside the 'hud' drawer after hud.draw, before ui.flush. */
     draw(view) {
       frame++;
-      syncTitle();
       winUp = winDrawn; winDrawn = false;
       if (touch) touch.frame(ui);
       hitCount = 0; hitScreen = '';
