@@ -22,6 +22,7 @@ export const DACE_FX = {
   'dace.q:shell': {
     id: 'dace.q:shell', projectile: true, speed: 15, y: 0.9, arc: 2.2, impact: 'dace.q:hit',
     parts: [
+      { t: 0, dur: 99, at: 'proj', light: { color: HOT, radius: 1.2, intensity: 0.8, steps: 3, y: 0 }, fade: 0 },
       { t: 0, dur: 99, at: 'proj', draw: (pen, x, y, z, u, I) => shotOrb(pen, x, y, z, I, SHELL) },
       { t: 0, dur: 99, emit: 'smallSmoke', rate: 20, at: 'proj', dir: 'back' },
     ],
@@ -51,6 +52,7 @@ export const DACE_FX = {
   'dace.e': {
     id: 'dace.e',
     parts: [
+      { t: 0, dur: 0.3, at: 'source', light: { color: HOT, radius: 1.4, intensity: 0.8, steps: 3, y: 0.6 }, fade: 0.5 },
       { t: 0, dur: 0.3, at: 'origin', y: 0.6, draw: (pen, x, y, z, u, I) => streak(pen, I, x, y, z, x + I.dx * 5, y, z + I.dz * 5, u * 1.4, JET) },
       { t: 0, dur: 0.3, emit: 'smokeSquare', rate: 40, at: 'source', y: 0.6, dir: 'up' },
       { t: 0.3, dur: 0.6, at: 'source', decal: { shape: 'ring', r: 2, color: 'side', alpha: 0.8, dotted: true } },

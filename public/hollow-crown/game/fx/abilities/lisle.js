@@ -35,6 +35,7 @@ export const LISLE_FX = {
   'lisle.e': {
     id: 'lisle.e',
     parts: [
+      { t: 0, dur: 0.5, at: 'target', light: { color: WATER, radius: 1.6, intensity: 0.8, steps: 3, y: 1 }, fade: 0.5 },
       { t: 0, dur: 0.5, at: 'target', draw: (pen, x, y, z, u, I) => shell(pen, x, y, z, 0.6, 1.4 * (1 - u), I, DRIFT) },
       { t: 0, dur: 3, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.5, I, REED_C) },
       { t: 0, emit: 'water', n: 14, at: 'target', y: 0.6, ring: 0.4, dir: 'up' },

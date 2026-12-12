@@ -13,6 +13,7 @@ export const QUILL_FX = {
   'quill.q': {
     id: 'quill.q',
     parts: [
+      { t: 0, dur: 0.2, at: 'origin', light: { color: TIP, radius: 1.6, intensity: 0.9, steps: 3, y: 0.9 }, fade: 0.7 },
       { t: 0, dur: 0.25, at: 'origin', y: 0.9, draw: (pen, x, y, z, u, I) => {
         for (const a of FAN) {
           const c = Math.cos(a), s = Math.sin(a), dx = I.dx * c - I.dz * s, dz = I.dx * s + I.dz * c;

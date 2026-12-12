@@ -36,6 +36,7 @@ export const CORRAN_FX = {
   'corran.e': {
     id: 'corran.e',
     parts: [
+      { t: 0.3, dur: 0.25, at: 'source', light: { color: EMBER, radius: 2, intensity: 1.2, steps: 3 }, fade: 0.7 },
       { t: 0, emit: 'dust', n: 10, at: 'origin', y: 0.1, ring: 0.3, dir: 'out' },
       { t: 0, dur: 0.3, at: 'origin', y: 0.8, draw: (pen, x, y, z, u, I) => streak(pen, I, x, y, z, x + I.dx * 5, y, z + I.dz * 5, u * 1.4, RUSH) },
       { t: 0.3, dur: 0.25, at: 'source', y: 0.2, draw: (pen, x, y, z, u, I) => burstRing(pen, x, y, z, 1.8, u, I, RING_C) },

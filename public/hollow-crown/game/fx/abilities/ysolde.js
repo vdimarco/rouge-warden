@@ -31,6 +31,7 @@ export const YSOLDE_FX = {
   'ysolde.q:hit': {
     id: 'ysolde.q:hit',
     parts: [
+      { t: 0, dur: 0.2, at: 'target', light: { color: EMBER, radius: 1.6, intensity: 1.1, steps: 3, y: 0.8 }, fade: 0.7 },
       { t: 0, dur: 0.2, at: 'target', y: 0.8, draw: (pen, x, y, z, u, I) => burstRing(pen, x, y, z, 0.8, u, I, BURST) },
       { t: 0, emit: 'ember', n: 12, at: 'target', y: 0.8, dir: 'out' },
     ],
@@ -51,6 +52,7 @@ export const YSOLDE_FX = {
   'ysolde.e': {
     id: 'ysolde.e',
     parts: [
+      { t: 0, dur: 4, at: 'target', light: { color: EMBER, radius: 1.2, intensity: 0.6, steps: 3, y: 2 }, fade: 0.2 },
       { t: 0, emit: 'ember', n: 10, at: 'target', y: 1.2, dir: 'up' },
       { t: 0, dur: 4, at: 'target', y: 2.1, draw: (pen, x, y, z, u, I) => emberCrown(pen, x, y, z, I) },
       { t: 0, dur: 4, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.5, I, MARK_C) },
