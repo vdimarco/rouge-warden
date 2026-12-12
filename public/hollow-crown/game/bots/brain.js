@@ -421,6 +421,9 @@ export function createHeroBot(env, rec, slotIndex) {
     }
     // a gather ping pulls harder than lane farm, less than a good fight or going home hurt
     const gathering = sg && sg.type === 'gather' && len(sg.x - x, sg.z - z) > GATHER_NEAR;
+    // R6 P6B: a danger ping near a bot on its way home: it steps away from the ping first (the step is bent
+    // toward home). Before, the walk home won and could pass by the ping (signals.test, 16 heroes: 66%).
+    if (bot.flee && needHome >= danger) danger = Math.min(1, needHome + 0.01);
     bb.danger = Math.min(1, danger); bb.needHome = needHome; bb.fightValue = fv; bb.objective = gathering ? SIGNAL_GATHER : 0.42;
     const opt = scoreOptions(brain, ctx, bot, bb);
     if (opt.name === 'retreat' && bot.action !== 'retreat') bot.retreatTick = tick;
