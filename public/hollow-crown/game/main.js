@@ -519,7 +519,7 @@ export function boot(canvas, opts = {}) {
     },
     async start(p = {}) {
       const mod = await practice.load();
-      if (practice.ready) { st.practice = mod.startPractice(app, p) || null; return st.practice; }
+      if (practice.ready) { st.practice = mod.startPractice(app, p) || null; if (st.practice) st.hint = null; return st.practice; } // R6 P6B: no first-match hint in practice
       const m = startMatch({ ...p, difficulty: 'easy' }); flow.go('match'); afterFlow();
       return { match: m, stub: true };
     },
@@ -974,6 +974,8 @@ export function boot(canvas, opts = {}) {
   function drawHint(L, dt) {
     const h = st.hint;
     if (!h) return;
+    // R6 P6B (R5 problem 7): the guided practice teaches moving itself; its panel and this hint never show together
+    if (st.practice) { st.hint = null; return; }
     h.t += dt;
     if (h.t > HINT_LAST || (h.moved >= 0 && h.t - h.moved > HINT_AFTER)) { st.hint = null; return; }
     const H = hudLayout(L, layOpts(st.touch));

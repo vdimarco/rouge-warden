@@ -8,7 +8,8 @@
 // - practice: app.practice.start() runs the guided practice: its panel shows at both sizes, the hero walks
 //   to the gold ring and the guide moves on to tower range; the red ring and the panel are in the shots.
 // - title: five rows (Play, How to play, Settings, Practice, Profile) inside the safe area at both sizes.
-// - entry: clicking Practice on the title (no test hook) reaches the guided practice at its move step.
+// - entry: clicking Practice on the title (no test hook) reaches the guided practice at its move step,
+//   and the first-match hint does not show with the practice panel (R6 P6B).
 // - cue: with Colorblind cue on, a match draws the team cue: enemy heroes get the notched orange ring,
 //   allies the closed blue ring, and nothing is drawn with the setting off (main.js must call cue.decals).
 import fs from 'node:fs';
@@ -213,9 +214,12 @@ async function entryChecks(browser) {
       }
       const ev = await page.evaluate(() => window.__hc.events(0).filter((e) => e.type === 'practiceStep').map((e) => e.step));
       await page.evaluate(() => window.__hc.step(2));
+      // R6 P6B (R5 problem 7): the first-match hint never shows during practice
+      const hint = await page.evaluate(() => ({ st: window.__hcApp.st.hint, box: window.__hc.ui().some((x) => x.id === 'hint:move') }));
       await page.screenshot({ path: path.join(SHOTS, `entry-${S.name}.png`) });
       await ctx.close();
       assert(got && got.step === 'move' && got.screen === 'match', 'after clicking Practice: ' + JSON.stringify(got));
+      assert(!hint.st && !hint.box, 'the first-match hint shows during practice: ' + JSON.stringify(hint));
       assert(!errors.length, errors.slice(0, 2).join(' | '));
       return `practiceStep:${got.step} after ${n * 5} ticks; step events ${ev.join(' ')}`;
     });
