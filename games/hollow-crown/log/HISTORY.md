@@ -4090,3 +4090,18 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - `bot.mjs 10 series 1`: Easy 5/10 and Hard 6/10 against Normal (gates 20% and 65%: fail, known). Last-hit order holds: hard 8.9, normal 7.5, easy 3.9.
 - Shots: `log/shots/r6/` day (1:19) and fight (4:54) at 1280x720 and 390x844 (Corran, seed 4). The new head, icons and spell marks show. The night fight frame is dark and busy; the "Hollow Beacon taken" banner sits mid-screen on the phone.
 - Open for R7: last hits (7.5 against 18-24), play-matters gates (kill leader, idle team, tiers), core build 70% full, phone Sell row, Ossery and Hollin flinch, independent style, game and motion critics, rules score counting non-hero kills, bots FIT and INITIATORS for the six new heroes, real-device pass (P6D, D10).
+
+## 2026-12-12 Arcade machine
+
+- Followed `.agents/skills/arcade-machine/SKILL.md` and AGENTS.md "New games". Id `hollow-crown`, title Hollow Crown, route `/hollow-crown/`.
+- Game page: loads `/arcade/quiet.js` first and `/arcade/switch.js`. A GAMES button (`data-switch`, 44 css px, HUD navy and amber) sits top left on the title only. `main.js` sets `canvas.dataset.screen`, and CSS shows the button only on `title`.
+- Audio fix (`engine/audio/engine.js`): the context was suspended on pagehide and never resumed on pageshow. A `pageshow` handler resumes it. Found by `quiet.mjs` (2 fails, then 35/35).
+- Screen art: from a real match (Sela, seed 3, about 1:00 of play at dusk, quality High), cropped 1:1. `public/arcade/key/hollow-crown.webp` 480x396 (37 KB) and the Corridor ART `hollow_crown` 448x370 (32 KB).
+- Homepage: cabinet after Silent Depth, `hollow-crown` appended to the Strategy group. Marquee HOLLOW CROWN / LANE WAR, attract line PUSH · FIGHT · WIN. Palette `--c1 #0d182c`, `--c2 #e8a15a`, glow amber. The sub hides in a marquee under 100px and in windows 660px tall or less.
+- Corridor: cabinet 28 after Silent Depth. Lab and GTA renumbered 29 to 54. Counts raised to 54 (108 light slots).
+- Dates: added 2026-12-06T06:17:12+00:00, updated 2026-12-12T23:30:21+00:00 (the commit that loads quiet.js), by hand (shallow clone), in `game-dates.json` and the Corridor's DATES.
+- All Games: switch.js entry after Silent Depth, sub "Pixel lane battle · 3v3", color `#e8a15a`. Riftwalk's Strategy list has it (riftwalk.test 8/8; riftwalk.e2e COUNTS updated, not run).
+- `machines.mjs`: added to ADDED, WORDS 54, Strategy in OTHERS. `public/x/` (Pay on Proof funding page) added to NOT_GAMES; it failed the run before this change.
+- `machines.mjs` (port 8841): run 1 had 4 fails, all `/x/`. Run 2, after the NOT_GAMES entry: 1440 checks ok and 0 fails until the run hit the 10-minute shell limit in the focus part. A rerun of `PARTS=focus,backlinks` passed (721 ok, all passed).
+- Homepage check (own script) at 390x844, 320x700, 1280x720, 360x640, 800x600: Strategy row ends with Hollow Crown, title whole, sub whole or hidden in short windows, 13 controls at least 44 px, coin and START open `/hollow-crown/`. Shots in `log/shots/arcade/`.
+- Hollow Crown checks after the change: flow.e2e 10/10, boot.e2e 10/12 (the known API.md and shadows fails), audio.test 8/8.

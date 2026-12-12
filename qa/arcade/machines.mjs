@@ -39,6 +39,7 @@ const NOT_GAMES = {
   lib: "shared libraries",
   corridor: "the walk-through view of the whole arcade, the default view of the home (openspec/changes/arcade-corridor-default)",
   ".well-known": "files that app stores read",
+  x: "the Pay on Proof page that funds a job from an X mention (pop/README.md), not a game",
 };
 // Games that have no machine of their own, each with the reason. "coveredBy" names the machine that stands in for it.
 const ALLOW = {
@@ -150,6 +151,7 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
     { id: "ember-tide", title: "Ember Tide", kind: "Action", art: "ember_tide", after: "Ember Drift" },
     { id: "neon-revenant", title: "NEON REVENANT", kind: "Action", art: "neon_revenant", after: "Ember Tide" },
     { id: "hairline", title: "Hairline", kind: "Action", art: "hairline", after: "NEON REVENANT", last: true },
+    { id: "hollow-crown", title: "Hollow Crown", kind: "Strategy", art: "hollow_crown", after: "Silent Depth", last: true },
     { id: "eleven-wells", title: "Eleven Wells", kind: "THE LAB", art: "eleven_wells", after: "Orbital Gardener" },
     { id: "ledger", title: "Warden's Ledger", kind: "THE LAB", art: "ledger", after: "Eleven Wells" },
     // a Lab toy lives under /lab/, so it names its route and its folder
@@ -178,7 +180,7 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   }
   const n = pieces.length;
   check(n >= 40 && pieces.every((p, i) => Number(p.n) === i + 1), `the Corridor's ${n} cabinets are numbered 01 to ${String(n).padStart(2, "0")} with no gap`);
-  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six", 47: "forty-seven", 48: "forty-eight", 49: "forty-nine", 50: "fifty", 51: "fifty-one", 52: "fifty-two", 53: "fifty-three" };
+  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six", 47: "forty-seven", 48: "forty-eight", 49: "forty-nine", 50: "fifty", 51: "fifty-one", 52: "fifty-two", 53: "fifty-three", 54: "fifty-four" };
   const written = {
     "--n": walk.includes(`style="--n: ${n}"`),
     "the aria label": walk.includes(`An arcade hall of ${n} games.`),
@@ -733,7 +735,7 @@ if (chromium) {
   const OTHERS = {
     cottage: ["plungerd", "drain", "brawl", "wild", "fish", "vr", "pingpong", "lake-brawl"],
     ascii: ["ascii-front", "battle-tanks"],
-    strategy: ["breakthrough", "follow-suit", "silent-depth"],
+    strategy: ["breakthrough", "follow-suit", "silent-depth", "hollow-crown"], // Hollow Crown joined at the end (the arcade-machine skill)
     gta: ["gta"],
     lab: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "last-light", "ledger", "riftwalk", "splat-isle", "gloam-downs", "neon-stack", "stacko", "misdeal", "flipside-duel"],
   };

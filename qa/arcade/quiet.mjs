@@ -433,6 +433,9 @@ const PAGES = [
   // a hidden page pauses the run, and quiet.js suspends the context
   { id: "first-breath", path: "/first-breath/", boot: () => { const b = document.querySelector("#play"); return !!window.__fb && !!b && !b.disabled && b.getClientRects().length > 0; }, start: click("#play"), sound: "ctx", music: true },
   // Hairline makes its context on the first key or tap (the title screen); Enter on START enters the side room, whose bed and music play
+  // Hollow Crown makes its context on the first key, click or tap (engine/audio/engine.js); Enter on the title opens the side pick,
+  // whose menu music plays. main.js marks the screen on the canvas once the title is up.
+  { id: "hollow-crown", path: "/hollow-crown/", boot: () => document.querySelector("#game")?.dataset.screen === "title", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "hairline", path: "/hairline/", boot: () => document.documentElement.dataset.ready === "1", start: (t) => t.key("Enter"), sound: "ctx", music: true },
   { id: "neon", path: "/neon/", boot: () => !!document.querySelector("#start"), start: click("#start"), sound: "ctx" },
   { id: "primordia", path: "/primordia/", start: click("#playBtn"), sound: "ctx" },

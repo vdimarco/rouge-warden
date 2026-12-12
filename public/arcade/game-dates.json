@@ -271,6 +271,11 @@
       "path": "public/hairline",
       "added": "2026-12-03T03:29:13+00:00",
       "updated": "2026-12-05T17:24:22+00:00"
+    },
+    "hollow-crown": {
+      "path": "public/hollow-crown",
+      "added": "2026-12-06T06:17:12+00:00",
+      "updated": "2026-12-12T23:30:21+00:00"
     }
   }
 }

@@ -99,8 +99,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] OpenSpec structure validated (the `openspec` CLI is not installed in this environment; validate when it is)
 
 ## R4 Ship
-- [ ] G8 Arcade machine: Strategy row cabinet after Silent Depth, Corridor cabinet, game dates, All Games entry, `quiet.mjs` entry, `node qa/arcade/machines.mjs`
-- [ ] Homepage screenshots at 390, 320 and 1280 for the pull request
+- [x] G8 Arcade machine: Strategy row cabinet after Silent Depth, Corridor cabinet, game dates, All Games entry, `quiet.mjs` entry, `node qa/arcade/machines.mjs`
+- [x] Homepage screenshots at 390, 320 and 1280 for the pull request
 - [ ] Frame rate on a real laptop GPU and a real phone (by hand; state when not done)
 - [ ] Sound heard on a device (headless runs cannot listen)
 - [ ] Archive the change and review `openspec/specs/hollow-crown/spec.md`
