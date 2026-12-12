@@ -463,9 +463,15 @@ Easy, Normal and Hard bots SHALL differ in skill only, not in gold: Hard gets no
 
 #### Scenario: Last hits rank the tiers
 
-- GIVEN `node qa/hollow-crown/bot.mjs 6 tiers 1`
+- GIVEN `node qa/hollow-crown/bot.mjs 6 order 1` (6 matches a tier on seeds 1, 101, 201 and 301)
 - WHEN the matches run
-- THEN mean last hits a hero by 10:00 rank Easy below Normal below Hard
+- THEN on every seed range mean last hits a hero by 10:00 rank Easy below Normal below Hard
+
+#### Scenario: Farming between waves
+
+- GIVEN a Normal or Hard lane bot with no enemy creep or hero in sight and a live camp near
+- WHEN its lane is quiet
+- THEN it clears the camp and goes back when the next enemy wave comes near; an Easy bot stays in lane
 
 #### Scenario: Focus fire and wards
 

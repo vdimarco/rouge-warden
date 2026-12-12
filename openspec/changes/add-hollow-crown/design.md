@@ -208,7 +208,21 @@ How it is built:
 - Picks (`game/bots/picks.js`, D2): no hero on both teams; 3v3 is the default until there are 10 heroes. The allies setting on the pick screen goes to `createMatch({ allies })`.
 - Stand-still fix: a bot also counts a stall over 2 s, so orders that flip each second (move round a wall, then attack-move straight at a creep) no longer hold it in place; it then walks the path for 2 s.
 
-What did not move: tier skill barely moves win rates. In 30 paired matches a run (each seed on both sides), Hard beat Normal 10 to 20 times out of 30 over a dozen knob sets, and Easy won 11 to 15. Side and picks decide most matches (team 1 won 13 of 16 unpaired 3v3 matches before), structures fall to creeps (about 95% of building damage) and one idle hero changes little. The series bounds need the economy (P4D), the map's side balance and hero balance. Last hits by 10:00 sit near 11/15/16 (Easy/Normal/Hard), far under 15/30/45, because a 10-minute match with 25 s waves and three heroes a side gives a hero only about 15% of the creep kills.
+Fix round (critic R4): farm that grows with the tier, and two bugs.
+- Camps between waves (`brain.js` `farm`, `index.js` `nearCamp`): a lane bot with no enemy creep or hero in sight clears a live camp within `knobs.campFarm` tiles (Easy 0, Normal 18, Hard 25), its own side's camps before level 7. It goes back when enemy creeps come within 7 tiles, after 20 s, or when the camp is clear. Camp kills count as last hits. A bot on a group push to another lane does not leave it. This is the lane-and-jungle farm pattern of human MOBA play; no code or value is taken from another game.
+- Wave clear (`knobs.clear`, Easy 0, Normal 0.6, Hard 0.9): a pushing bot near an enemy tower hits the weakest enemy creep in reach that stands outside tower fire. Before, it only waited for last hits there.
+- Hard splits the lanes until 5:00 (`pushFrom`, `groupFrom` 300; Normal 3:30 and 2:30). Easy's last-hit chance 0.4 -> 0.35.
+- Bug: bots denied their own creeps with no enemy hero near, which only thinned their own wave. Three bot heroes against an empty team lost 4 buildings that way (seed 3). Normal and Hard now deny only with an enemy hero within 10 tiles of the creep (`knobs.denyNear`); Easy still denies anywhere.
+- Bug: the retreat spot from the influence map can be inside a wall, and the move there stood still (normal 202: Brannoc 6 s at 15.9,32.1). The bot now takes open ground near the spot, or walks home.
+
+Result: last hits a hero by 10:00 (or the end) rank Easy < Normal < Hard on four seed ranges (`bot.mjs 6 tiers` 1, 101, 201, 301): 12.4 / 16.2 / 20.6, 12.9 / 17.1 / 21.7, 11.4 / 18.0 / 21.7, 12.8 / 15.6 / 20.7. Easy sits near its goal of 15; Normal and Hard stay far under 30 and 45.
+
+What did not move: tier skill does not decide who wins. Measured evidence (each seed on both sides):
+- An "awful" Easy (no casts, no last hits, one think a second, never starts a fight, never hits a building) still won 14 of 30 against Normal.
+- One idle hero: the team with it won 13 to 15 of 30 in every knob set tried.
+- With creep damage to buildings cut to 35% (a scratch content override, not committed), the idle team still won 12 of 20 and the awful Easy 9 of 20.
+- Heroes kill few heroes (about 3 to 4 kills a 3v3 match), so fight skill (focus, dodges, casts) rarely turns into a lead. With no heroes at all, Veilwood wins every match on creeps alone (6 buildings to 0 by 7:48, seeds 1 to 3).
+So the series bounds (Easy at most 20%, Hard at least 65% against Normal), the idle bound and last hits of 30 and 45 need changes outside the bots: side balance (M-SIDE, map), how much a hero adds to a push and how often heroes die (P4D economy and hero numbers), and how many creeps die to creeps.
 
 Check: `qa/hollow-crown/bot.mjs` modes `tiers`, `series`, `idle` and `stuck`, and `qa/hollow-crown/teams.test.mjs`.
 
