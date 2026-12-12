@@ -4076,3 +4076,17 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - signals.test: 4/4 on HEAD. Danger trials 80% with the old knobs, 89% with the new.
 - Rule test for P6C (HC_ECON): no creep bonus on buildings after 6:00 and no surge bonus: idle 30 at 23% with 5 of 30 on the limit; tiers did not separate (Hard 16 of 30, half on the limit).
 - P6E's main.js lines (be4c9cab) adopted as they are.
+
+## 2026-12-12 R6 integration
+
+- Wiring: main.js already held the P6E mode lines (adopted by P6B) and the P6B move and recall lines. No package needed a new main.js call.
+- Sixteen-hero gaps closed: ability names and traits for Corran, Ysolde, Dace, Hollin, Quill and Lisle (`ui/text.js`); display heights (`scale.js`, the P6A values); ability icons, heads and portraits (`ui/art.js`, existing icon shapes in each hero's colours); cast sound stand-ins (`audio/events.js`).
+- Regression found and fixed: with the new icons the page did not boot ("icon atlas: 242 icon cells, room for 224"). The atlas is now 16 x 40 cells (256 x 640). The 12 px heads band, the portraits and the minimap moved down 64 texels (`SMALL_HEAD_Y`, `MINIMAP_ORIGIN`).
+- draft.test 5/7 -> 7/7: `BAN_CAP` keeps 2 bans a team at 3v3 and none at 5v5 (with 16 heroes the formula alone gave 5 and 3). The test now expects 16 heroes.
+- fx.e2e 9/11 -> 11/11: check 1 counts 4 abilities a hero (64); check 3 skips the unlit `:aim` glyphs.
+- Node: every test passes except two load-dependent garbage-collection checks that pass on a rerun (hitfeel 9/9 on rerun; render 21/21 on the second of two reruns). nav 16/16, draft 7/7, info 11/11, anim 40/40, signals 4/4, teams 7/7.
+- Browser (own server, port 8881): controls 14/14, input 22/23 (Space held, known), hud 32/32 (the 390x844 enemy-heads check passes now that the six heads exist), mobile 119/119, touch 20/20, match 5/5, light 12/12, shimmer 5/5, ground 2/2, boot 10/12 (known), render 13/15 (known), style 16/16, kills 4/4, layout 21/21, towerwarn 2/2, colorblind 2/2, pick 9/9, result-dim 6/6, lots 26/26, spellread 4/4, meta 14/14, info 19/19, screens 9/9, flow 10/10, fx 11/11. shop-touch 2/3: the touch run fails with "no widget shop:inv:5". It fails the same on the tree before integration (89e88ac8), so it is not from this round's wiring. Cause: at 390x844 the shop's Sell row shows only 4 bag slots, so slots 5 and 6 cannot be sold on a phone. The run hit it after P6B's last knob change moved the seed-4 match.
+- `bot.mjs 20 normal 1`: 20/20 end 7:00 to 10:00 (mean 9:05, 1 on the time limit), no unit stuck over 5 s (worst 3 s), every hero casts every ability (all 16), Cindermaw 10/20, level 11.9 final, kill gap 1.55, wins 10-10. Fails: kill leader wins 5 of 13 (gate 65%), core build 4.53 of 5 but 81 of 120 full (gate 70%). Both are known R6 fails. Last hits 7.5 a hero.
+- `bot.mjs 10 series 1`: Easy 5/10 and Hard 6/10 against Normal (gates 20% and 65%: fail, known). Last-hit order holds: hard 8.9, normal 7.5, easy 3.9.
+- Shots: `log/shots/r6/` day (1:19) and fight (4:54) at 1280x720 and 390x844 (Corran, seed 4). The new head, icons and spell marks show. The night fight frame is dark and busy; the "Hollow Beacon taken" banner sits mid-screen on the phone.
+- Open for R7: last hits (7.5 against 18-24), play-matters gates (kill leader, idle team, tiers), core build 70% full, phone Sell row, Ossery and Hollin flinch, independent style, game and motion critics, rules score counting non-hero kills, bots FIT and INITIATORS for the six new heroes, real-device pass (P6D, D10).
