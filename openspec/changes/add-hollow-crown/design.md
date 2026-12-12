@@ -281,3 +281,16 @@ How it is built:
 - Pockets (carry-over): `tools/map/smooth.mjs` opens wall notches and L stairs within 3 tiles of (83.5,114.5), (44.3,13.5), (25.4,98.5) and (31.1,43.0) and their mirrors, never next to props, buildings, water, the map margin or another region; `tools/map/rebuild.mjs` runs build, smooth, pocket fill and way widening and writes `ardenmere.json`. The prop scatter is the R3 scatter (the holder stream is separate).
 
 Check: `qa/hollow-crown/world.e2e.mjs` (`ONLY=void,planks,lamps,draws`): void share at 8 edge spots at 1280x720 and 844x390, plank colours in the prop's own pixels, lamp count and cores at night, pine variants and draw calls on a 16-tile grid against the measured R3 baseline. `bot.mjs stuck` for the pockets.
+
+## Items, builds and shop access (R5 P5B, finding M-ITEMS)
+
+Sources: the 13 new item icons are 8x8 masks drawn by hand in the palette and doubled with Scale2x (Andrea Mazzoleni's EPX variant), the method art.js already uses. No new rendering technique. Counter roles (anti-heal, dispel, armor break, detection, mobility) are general lane-battle design, with names, numbers and looks of our own; nothing is taken from another game.
+
+How it is built:
+- Items (`game/content/items.js`): 25 items. Each finished item costs its parts plus a fee. `BUILD_LINES[hero]` holds 3 lines of 5 core items; `lineFor(enemies)` picks steel, arcane or mixed by the count of enemy attack and spell heroes; `buildFor` adds 2 extras without repeats. A hero without its own lines takes its role's.
+- Actives and statuses (`game/content/item-actives.js`): Ashen cuts heals by 40% (rules wrap `onHeal`), Rust takes 4 armor, Tidecall does a strong dispel and a 150 shield, Skipstone blinks 6 tiles, Kilnplate gives allied heroes 6 armor, Glimmer Dust reveals hidden units.
+- Waystone (`game/rules/index.js`, `ECONOMY.waystone`): a 3 s channel within 4 tiles of an own outer tower opens buying there; walking more than the range plus 1 away, death or the tower's fall closes it.
+- Economy (`game/content/economy.js`): tower shots on heroes are 60% at level 1 and +8% a level; XP flows while dead and 50% faster a level below the top hero; `xpToNext` base 60 and 54 a level.
+
+Check: `node qa/hollow-crown/items.test.mjs`; `node qa/hollow-crown/economy.mjs 12 tiers 1 --objectives`, `economy.mjs 10 player 1`, `economy.mjs tower`.
+

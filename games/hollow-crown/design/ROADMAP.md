@@ -38,7 +38,7 @@
 | M-LAMPS | GFX-7 | 205 identical lamp discs with green halos |
 | M-TREES | GFX-8 | 1512 copies of one pine mesh |
 | M-BOTS-DIFF | CHAL-1, CHAL-10, FUN-8 (difficulty part) | Tiers do not feel different; Hard gets free gold; allies fixed at Normal |
-| M-LANE | CHAL-2, FUN-3 (last-hit part) | About 10 last hits by 10:00 at every tier |
+| M-LANE | CHAL-2, FUN-3 (last-hit part) | Last hits a hero by 10:00 (R5 targets): Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 |
 | M-MICRO | CHAL-4 | Bots never dodge or kite |
 | M-TEAMPLAY | CHAL-5 | No focus target, no initiation order, random wards |
 | M-COMEBACK | FUN-3, CHAL-7 (comeback part) | No team-gap comeback rule |

@@ -122,7 +122,7 @@ The player's hero SHALL move to a right-clicked point along a path around walls 
 
 ### Requirement: Items are bought at the fountain
 
-The shop SHALL sell the 12 bible items, opening with B or the shop button when the hero is within 14 tiles of its fountain. Recommended items for the hero SHALL be shown first. Gold starts at 450 and rises by 1.5 per second from 0:15.
+The shop SHALL sell 25 items (R5 P5B: 8 with a use), opening with B or the shop button when the hero is within 14 tiles of its fountain, or after a waystone channel at one of its team's outer towers. Recommended items for the hero SHALL be shown first, in a Core row (the 5 items of the line chosen against the enemy team) and a Next row. Gold starts at 450 and rises by 1.5 per second from 0:15.
 
 #### Scenario: Buying boots
 
@@ -135,6 +135,36 @@ The shop SHALL sell the 12 bible items, opening with B or the shop button when t
 - GIVEN the hero is in a lane far from base
 - WHEN the player presses B
 - THEN the shop opens in view-only mode with a note that items can be bought at the fountain
+
+#### Scenario: Waystone at an outer tower
+
+- GIVEN the hero stands within 4 tiles of its team's outer tower, away from the fountain
+- WHEN the player opens the shop and presses WAYSTONE, and takes no enemy damage and casts nothing for 3 s
+- THEN the shop can buy, until the hero walks away from the tower, dies or the tower falls; enemy damage or a cast during the 3 s breaks the channel
+
+#### Scenario: Builds follow the enemy team
+
+- GIVEN an enemy team with more steel (attack) heroes than arcane (spell) heroes
+- WHEN the match starts
+- THEN the hero's Core row holds the steel line (more armor), against more arcane heroes the arcane line (more spell resist), and on a tie the mixed line; no line repeats an item
+
+#### Scenario: The shop button glows
+
+- GIVEN the hero can afford the next item of its build and can buy (fountain or open waystone)
+- WHEN the HUD is drawn
+- THEN the shop button pulses gold until the item is bought or the hero leaves
+
+#### Scenario: Counters work
+
+- GIVEN a hero with Ashen Brand hits an enemy, or a hero uses Tidecall Locket on a stunned ally
+- WHEN the enemy is healed, or the locket lands
+- THEN the heal is cut by 40% for 3 s, or the stun is gone and the ally takes a 150 shield for 3 s
+
+#### Scenario: Towers spare a level-1 hero
+
+- GIVEN a level-1 hero walks into an enemy tower's range
+- WHEN the tower shoots it
+- THEN a shot takes at most 15% of its HP and the hero lives at least 4 s; the shot grows by 8% a level to full damage at level 6
 
 ### Requirement: Jungle camps, the river guardian and the boss
 

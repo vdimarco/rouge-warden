@@ -102,3 +102,18 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Frame rate on a real laptop GPU and a real phone (by hand; state when not done)
 - [ ] Sound heard on a device (headless runs cannot listen)
 - [ ] Archive the change and review `openspec/specs/hollow-crown/spec.md`
+
+## Items, builds and shop access (R5 P5B, finding M-ITEMS, the R4 carry-over economy)
+
+- [x] 25 items, 8 with a use: anti-heal (Soot Vial, Ashen Brand), dispel and save (Tidecall Locket), armor break (Iron File, Rustbite Pick), detection (Glimmer Dust), mobility (Skipstone Boots), team armor (Kilnplate), spell resist (River Pearl, Mossweave Cloak), lifesteal (Thirstthorn)
+- [x] Item statuses and actives in `game/content/item-actives.js`; rules add any the sim table lacks until abilities.js imports them
+- [x] 3 build lines a hero (steel, arcane, mixed), chosen by the enemy damage type; no repeats (Sela, Wren)
+- [x] Waystone: 3 s channel at an outer tower opens the shop (D6); damage or a cast breaks it
+- [x] Shop: desktop tile names, Core and Next rows, Buy next focus, waystone button; `shopGlow` and `drawShopGlow` for the HUD button
+- [x] Bots buy the line the rules chose, then the extras; `itemUse` for the new actives
+- [x] Economy: tower shot on heroes 60% at level 1, +8% a level; XP while dead, catch-up XP, level curve with level 12 near 8:00
+- [x] Checks: `qa/hollow-crown/items.test.mjs`, `qa/hollow-crown/economy.mjs`
+- [ ] main.js opens the shop at 0:00, wires the glow and the waystone button (P5D)
+- [ ] Last hits per hero by 10:00 at Easy 10 to 15, Normal 18 to 24, Hard 26 to 34 (bot farming, P5D)
+- [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+
