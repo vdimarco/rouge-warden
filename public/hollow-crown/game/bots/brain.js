@@ -374,10 +374,11 @@ export function createHeroBot(env, rec, slotIndex) {
     // spot for 6 s (P3F, bot.mjs seed 7; the P3D note on brain.js)
     // P3F fix: the hold also covers a retreat from a tower (hard 33: Mirrow flipped 17 s under a tower)
     if (bot.action === 'retreat' && tick - bot.retreatTick < RETREAT_HOLD && (closest < 14 || tw >= 0)) danger = Math.max(danger, 0.6);
-    // R6 P6B (stuck gate, normal 202): a retreating bot still taking hits under 60% health keeps retreating.
-    // Before, an unseen shooter let the retreat lapse each think, and Dace flipped between the river guardian
-    // and home every 0.6 s for 4 s.
-    if (bot.action === 'retreat' && v.hurtRecently && hp < 0.6) danger = Math.max(danger, 0.6);
+    // R6 P6B (stuck gate, normal 202): a retreating bot still taking hits under 60% health from no hero it
+    // sees keeps retreating. Before, the unseen shooter let the retreat lapse each think, and Dace flipped
+    // between the river guardian and home every 0.6 s for 4 s. Only with no enemy hero in 14 tiles: held
+    // in every fight, it cost Hard 6 of 30 series wins.
+    if (bot.action === 'retreat' && v.hurtRecently && hp < 0.6 && closest >= 14) danger = Math.max(danger, 0.6);
     // P5D signals: a live danger ping of the team near me -> back off from it until DANGER_CLEAR away;
     // a live gather ping -> the objective is to walk there (signals.js, set by bots/index.js)
     const sg = bot.signal && bot.signal.until > tick ? bot.signal : null;
