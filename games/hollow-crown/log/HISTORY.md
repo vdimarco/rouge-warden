@@ -3767,3 +3767,12 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Not met: series 1 Easy 10/30, Hard 14/30; series 101 Easy 14/30, Hard 14/30; idle 13/30 and 12/30. An Easy with no casts, no last hits and no fights still won 14 of 30 against Normal, and with creep building damage cut to 35% (scratch only) the idle team still won 12 of 20. With no heroes, Veilwood wins every match on creeps. The bounds need side balance, more weight for heroes in pushes and more deaths in fights.
 - Tests: teams 7/7, bots 8/9 (expects Hard goldPct 15; D7 sets 0, test owner to update). match.e2e 2/5 at this tree and at a HEAD worktree (6 heroes and 6 rows by the D2 3v3 default; casts drawn 0/5 also at HEAD).
 
+## 2026-12-12 R4 P4E fix: phone HUD height
+
+- The critic failed P4E on two things it owns: the phone HUD met 30% of the area, not of the height, and three checks moved with the 3v3 default.
+- Measure (now in `info.e2e`): the union of screen rows that lasting HUD blocks cover (panels and touch controls; not the feed, banner, hint or cancel), over the height, portrait, default 3v3 match.
+- Before the fix by this measure: 390x844 35.5%, 360x640 39.4%, 320x568 43.0%. The column of Hold Fast, shop and pause alone covered 144 rows at the top.
+- Portrait now has two bands. Top: minimap (at most a fifth of the width), score, enemy heads over ally heads, pause. Bottom: the hero strip with Hold Fast and shop at its right end, the items (tall screens) and the abilities. Under 600 css px the attack button is as tall as Q W E R. A narrow score drops the next-mood clock; the dial still shows it.
+- After: 27.3%, 28.4%, 29.2% (3v3). 5v5 is not gated: 31.8%, 34.1%, 34.2% (the heads take a second row where they do not fit beside the score).
+- Checks (port 8874): `info.e2e` 19/19, `mobile.e2e` 119/119, `hud.e2e` 32/32, `touch.e2e` 20/20, `screens` 9/9, `flow` 10/10, `controls` 14/14, `hud-feedback.e2e` 10/10, `hud-feedback.test` 11/11, `contracts.test` 7/7, `input.test` 22/22, `info.test` 9/9. Known: `layout.e2e` 12/13 (title buttons 22 px), `ui.e2e` 6/9, as before.
+- Not fixed here, files not owned by P4E: `hitfeel.e2e` 7/8, `dusk.e2e` 7/9 and `match.e2e` 2/5 move with the D2 3v3 default (they pass or match HEAD with `size: 5`). Their owners should pin `size: 5` or re-baseline. The hero recall clip needs `scene.js`.
