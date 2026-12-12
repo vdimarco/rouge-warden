@@ -20,6 +20,13 @@ export const DISPLAY_HEIGHT = {
   hesper: 1.62,
   fenna: 1.5,
   ossery: 1.36,
+  // R6 wave 2 (P6A request, added at R6 integration).
+  corran: 1.69,
+  ysolde: 1.68,
+  dace: 1.63,
+  hollin: 1.2,
+  quill: 1.6,
+  lisle: 1.49,
   // R4 P4A fix (D4, per unit): lane creeps whose drawn height fell under 16 px at the default zoom (the renderer's
   // charScale 1.4 on the recipe height) get a display height of their own here. Measured in fighters.e2e on
   // the map scenes (median per model, id pass): barkling 15 px at its recipe 0.95, sparkslinger 13.5 at 1.05,

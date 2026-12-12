@@ -46,6 +46,25 @@ export const ABILITY_TEXT = {
   'ossery.q': ['Seed Lob', 'A seed that bursts'], 'ossery.w': ['Burr Field', 'Burrs that prick and slow'],
   'ossery.e': ['Dig In', 'Root self for range and damage'], 'ossery.r': ['Thornfall', 'Five volleys on a marked area'],
   'ossery.trait': ['Long Stalk', '+1 attack range'],
+  // R6 wave 2 (P6A heroes, names from BIBLE 4.12 to 4.17; added at R6 integration).
+  'corran.q': ['Toll Strike', 'Wide swing that slows'], 'corran.w': ['Anvil Ward', 'Shield that rings when broken'],
+  'corran.e': ['Bell Rush', 'Dash, then a stunning ring'], 'corran.r': ['Great Peal', 'Stun and slow all near'],
+  'corran.trait': ['Ringing Iron', 'Hits dent armor by 2'],
+  'ysolde.q': ['Cinder Script', 'A line that burns one foe'], 'ysolde.w': ['Hush Seal', 'Ground glows, then silences'],
+  'ysolde.e': ['Ember Mark', 'A hero takes more damage'], 'ysolde.r': ['Burning Page', 'An area burns three times'],
+  'ysolde.trait': ['Kindled Ink', '+10% spell damage'],
+  'dace.q': ['Boiler Shell', 'A shell that bursts and pushes'], 'dace.w': ['Steam Vent', 'A cloud that scalds, foes miss'],
+  'dace.e': ['Pressure Jump', 'Leap, slow where he lands'], 'dace.r': ['Long Kettle', 'A far heavy shell, then slow'],
+  'dace.trait': ['Scald Shot', 'Attacks splash round the target'],
+  'hollin.q': ['Root Line', 'Roots race down a line'], 'hollin.w': ['Bark Skin', 'Shield and armor on an ally'],
+  'hollin.e': ['Shell Spin', 'A spin that hurts and slows'], 'hollin.r': ['Grove Hold', 'Root every foe in an area'],
+  'hollin.trait': ['Thick Bark', 'Attackers take 16 a hit'],
+  'quill.q': ['Thorn Volley', 'A fan of thorns'], 'quill.w': ["Hunter's Focus", 'Faster attacks for 4 s'],
+  'quill.e': ['Vault', 'A quick leap-step'], 'quill.r': ['Heartwood Arrow', 'A long arrow that stuns a hero'],
+  'quill.trait': ['Barbed Tips', 'Attacks make foes bleed'],
+  'lisle.q': ['Mist Bank', 'Mist slows, foes miss'], 'lisle.w': ['Undertow', 'Drag foes toward her'],
+  'lisle.e': ['Drift', 'Cleanse an ally, more speed'], 'lisle.r': ['Drowned Hollow', 'Fog that silences and slows'],
+  'lisle.trait': ['Damp Cloak', '+6% move speed'],
 };
 export const abilityName = (id) => (ABILITY_TEXT[id] ? ABILITY_TEXT[id][0] : id);
 export const abilityLine = (id) => (ABILITY_TEXT[id] ? ABILITY_TEXT[id][1] : '');

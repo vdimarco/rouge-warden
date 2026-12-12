@@ -18,6 +18,13 @@ export const CAST_STANDIN = Object.freeze({
   'hesper.q': 'brannoc.q', 'hesper.w': 'wren.e', 'hesper.e': 'gorrum.e', 'hesper.r': 'brannoc.r',
   'fenna.q': 'oriel.q', 'fenna.w': 'wren.w', 'fenna.e': 'oriel.e', 'fenna.r': 'oriel.r',
   'ossery.q': 'sela.w', 'ossery.w': 'wren.q', 'ossery.e': 'gorrum.q', 'ossery.r': 'sela.r',
+  // R6 wave 2 (P6A heroes; added at R6 integration).
+  'corran.q': 'brannoc.w', 'corran.w': 'oriel.w', 'corran.e': 'sela.e', 'corran.r': 'gorrum.w',
+  'ysolde.q': 'wren.q', 'ysolde.w': 'wren.w', 'ysolde.e': 'mirrow.q', 'ysolde.r': 'brannoc.r',
+  'dace.q': 'sela.w', 'dace.w': 'mirrow.q', 'dace.e': 'mirrow.e', 'dace.r': 'sela.r',
+  'hollin.q': 'gorrum.q', 'hollin.w': 'wren.e', 'hollin.e': 'gorrum.w', 'hollin.r': 'gorrum.r',
+  'quill.q': 'sela.r', 'quill.w': 'gorrum.e', 'quill.e': 'sela.e', 'quill.r': 'sela.q',
+  'lisle.q': 'mirrow.q', 'lisle.w': 'wren.w', 'lisle.e': 'oriel.e', 'lisle.r': 'wren.r',
 });
 export const SIM_SOUNDS = {
   damaged: (e, look) => {

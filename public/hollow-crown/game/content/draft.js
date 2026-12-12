@@ -31,7 +31,10 @@ export const ROLE_GROUP = {
 };
 const GROUP_WANT = { front: 1, damage: 2, support: 1 }; // a 5-hero team wants about this many; 3v3 the first of each
 
-export const maxBans = (size, ids = HERO_IDS) => Math.max(0, Math.floor((ids.length - 2 * size) / 2));
+// R6 integration: with 16 heroes the formula alone gave 5 at 3v3 and 3 at 5v5. BAN_CAP keeps the R5 rule
+// (2 a team at 3v3, none at 5v5); a later decision may raise it.
+export const BAN_CAP = Object.freeze({ 3: 2, 5: 0 });
+export const maxBans = (size, ids = HERO_IDS) => Math.max(0, Math.min(BAN_CAP[size] ?? 0, Math.floor((ids.length - 2 * size) / 2)));
 
 const shuffled = (a, rng) => { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
 const groupOf = (id) => ROLE_GROUP[HEROES[id] && HEROES[id].role] || 'damage';

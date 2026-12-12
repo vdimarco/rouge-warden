@@ -121,6 +121,25 @@ const ICONS = {
   'ossery.q': ['seed', [P.bark1, P.moss3, P.lime], VEIL_BG], 'ossery.w': ['thorn', [P.moss1, P.moss3, P.lime], VEIL_BG],
   'ossery.e': ['roots', [P.bark1, P.moss3, P.teal], VEIL_BG], 'ossery.r': ['star', [P.moss2, P.grass, P.lime], VEIL_BG],
   'ossery.trait': ['grow', [P.moss3, P.bark1, P.lime], VEIL_BG],
+  // R6 wave 2 heroes (added at R6 integration; shapes above in each hero's colours).
+  'corran.q': ['fan', [P.grey, P.stone, P.gold], EMB_BG], 'corran.w': ['shield', [P.clay1, P.amber, P.gold], EMB_BG],
+  'corran.e': ['dash', [P.clay1, P.amber, P.orange], EMB_BG], 'corran.r': ['rings', [P.clay2, P.amber, P.gold], EMB_BG],
+  'corran.trait': ['anvil', [P.grey, P.stone, P.orange], EMB_BG],
+  'ysolde.q': ['bolt', [P.crimson, P.lava1, P.cream], EMB_BG], 'ysolde.w': ['snuff', [P.crimson, P.grey, P.cream], EMB_BG],
+  'ysolde.e': ['brand', [P.crimson, P.lava1, P.gold], EMB_BG], 'ysolde.r': ['file', [P.bone, P.lava1, P.lava2], EMB_BG],
+  'ysolde.trait': ['feather', [P.bone, P.cream, P.lava1], EMB_BG],
+  'dace.q': ['bead', [P.grey, P.clay2, P.gold], EMB_BG], 'dace.w': ['dust', [P.stone, P.bone, P.cream], EMB_BG],
+  'dace.e': ['boot2', [P.grey, P.clay1, P.gold], EMB_BG], 'dace.r': ['drop', [P.grey, P.clay2, P.gold], EMB_BG],
+  'dace.trait': ['coal', [P.grey, P.clay1, P.gold], EMB_BG],
+  'hollin.q': ['root', [P.bark1, P.moss3, P.enemy], VEIL_BG], 'hollin.w': ['shell', [P.bark1, P.tan, P.lime], VEIL_BG],
+  'hollin.e': ['chord', [P.moss2, P.tan, P.lime], VEIL_BG], 'hollin.r': ['roots', [P.bark1, P.moss3, P.lime], VEIL_BG],
+  'hollin.trait': ['plate', [P.bark1, P.tan, P.moss3], VEIL_BG],
+  'quill.q': ['fan', [P.moss1, P.moss3, P.grass], VEIL_BG], 'quill.w': ['star', [P.moss2, P.grass, P.lime], VEIL_BG],
+  'quill.e': ['wing', [P.bark1, P.moss3, P.grass], VEIL_BG], 'quill.r': ['beam', [P.bark1, P.grass, P.lime], VEIL_BG],
+  'quill.trait': ['thorn', [P.crimson, P.moss3, P.grass], VEIL_BG],
+  'lisle.q': ['dust', [P.slate, P.water3, P.foam], VEIL_BG], 'lisle.w': ['rings', [P.water1, P.water3, P.ice], VEIL_BG],
+  'lisle.e': ['feather', [P.slate, P.ice, P.foam], VEIL_BG], 'lisle.r': ['dome', [P.water0, P.water2, P.ice], VEIL_BG],
+  'lisle.trait': ['cloak', [P.water0, P.slate, P.ice], VEIL_BG],
   'mending-draught': ['potion', [P.bone, P.foam, P.enemy], ITEM_BG], 'watcher-seed': ['seed', [P.moss2, P.grass, P.lime], ITEM_BG],
   'copper-knife': ['knife', [P.clay1, P.amber, P.bark1], ITEM_BG], 'quilted-vest': ['vest', [P.bark1, P.clay2, P.tan], ITEM_BG],
   'wick-charm': ['charm', [P.tan, P.mana, P.sky], ITEM_BG], 'bramble-band': ['band', [P.moss2, P.grass, P.enemy], ITEM_BG],
@@ -217,6 +236,43 @@ const HEADS = {
     ell(16, 31, 13, 7, 'bark'), ell(16, 19, 9, 8, 'moss'), ell(16, 21, 6, 4, 'bark'),
     line(16, 11, 16, 4, 1.6, 'antler'), ell(20, 4, 3.5, 2, 'moss'),
     box(12, 17, 3, 2, 'teal'), box(18, 17, 3, 2, 'teal'),
+  ] },
+  // R6 wave 2 heads (added at R6 integration). Corran: a bronze bell helm over a broad face; Ysolde: a pointed
+  // charcoal hood with an ember nib; Dace: a leather cap with goggles and a boiler chimney behind; Hollin: a
+  // low beast head under a log with holly and red berries; Quill: a hood with a red plume and a feather capelet;
+  // Lisle: a very wide flat reed hat with a veil of cords.
+  corran: { bg: P.bark0, ember: true, shapes: [
+    ell(16, 31, 14, 7, 'leather'), ell(16, 20, 7, 6.5, 'skinWarm'), box(10, 22, 12, 3, 'soot'),
+    ellUp(16, 15, 9, 10, 15, 'brass'), box(6, 13, 20, 3, 'brass'), box(15, 3, 2, 3, 'iron'),
+    box(12, 18, 2, 2, 'eye'), box(18, 18, 2, 2, 'eye'),
+  ] },
+  ysolde: { bg: P.plum, ember: true, shapes: [
+    ell(16, 31, 12, 7, 'coat'), box(11, 25, 10, 2, 'cream'),
+    ell(16, 18, 8, 9, 'soot'), box(12, 6, 8, 6, 'soot'), box(14, 2, 4, 5, 'soot'),
+    ell(16, 20, 5, 5.5, 'skinPale'), line(25, 30, 27, 6, 1.4, 'antler'), box(26, 3, 2, 3, 'glow'),
+    box(13, 19, 2, 2, 'eye'), box(18, 19, 2, 2, 'eye'),
+  ] },
+  dace: { bg: P.clay0, ember: true, shapes: [
+    box(23, 2, 4, 12, 'iron'), ell(16, 31, 14, 8, 'iron'), box(10, 24, 12, 3, 'terra'),
+    ell(16, 19, 7, 7, 'skinWarm'), ellUp(16, 15, 8.5, 6, 15, 'leather'), box(7, 14, 18, 2, 'leather'),
+    ell(12, 15, 2.6, 2.2, 'brass'), ell(20, 15, 2.6, 2.2, 'brass'), ell(12, 15, 1.4, 1.2, 'amberGlass'), ell(20, 15, 1.4, 1.2, 'amberGlass'),
+    box(12, 20, 2, 2, 'eye'), box(18, 20, 2, 2, 'eye'), box(14, 24, 4, 1, 'soot'),
+  ] },
+  hollin: { bg: P.vio0, ember: false, shapes: [
+    box(3, 6, 26, 7, 'antler'), ell(16, 5, 11, 4, 'moss'), box(8, 2, 2, 2, 'glow'), box(17, 1, 2, 2, 'glow'), box(23, 3, 2, 2, 'glow'),
+    ell(16, 31, 15, 8, 'bark'), ell(16, 20, 8, 7, 'bark'), ell(16, 24, 4, 3, 'antler'),
+    box(11, 18, 3, 2, 'teal'), box(18, 18, 3, 2, 'teal'), box(15, 23, 2, 1, 'soot'),
+  ] },
+  quill: { bg: P.navy, ember: false, shapes: [
+    line(20, 8, 28, 1, 2, 'coat'), ell(16, 31, 15, 8, 'soot'), line(5, 25, 9, 31, 1.4, 'moss'), line(27, 25, 23, 31, 1.4, 'moss'),
+    ell(16, 17, 8.5, 9, 'moss'), ell(16, 19, 5, 6, 'skinWarm'),
+    box(13, 18, 2, 2, 'eye'), box(18, 18, 2, 2, 'eye'), box(4, 22, 2, 2, 'teal'),
+  ] },
+  lisle: { bg: P.navy, ember: false, shapes: [
+    ell(16, 31, 12, 8, 'robe'), ell(16, 20, 5.5, 6.5, 'skinPale'),
+    ell(16, 11, 15, 3, 'antler'), ell(16, 8, 6, 3, 'antler'),
+    line(5, 13, 5, 22, 1, 'ice'), line(9, 13, 9, 19, 1, 'ice'), line(23, 13, 23, 19, 1, 'ice'), line(27, 13, 27, 22, 1, 'ice'),
+    box(13, 19, 2, 2, 'eye'), box(18, 19, 2, 2, 'eye'), ell(16, 27, 1.6, 1.6, 'crystal'),
   ] },
 };
 export const HEAD_IDS = Object.keys(HEADS);

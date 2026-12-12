@@ -17,10 +17,10 @@ const rngOf = (seed) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 
 const shared = (p) => p[0].filter((id) => p[1].includes(id)).length;
 
 test('5v5: the teams share 0 heroes over 1000 seeds, every hero used once', () => {
-  assert.equal(C.HERO_IDS.length, 10);
+  assert.equal(C.HERO_IDS.length, 16); // R6: 16 heroes (D1); 10 of them play a 5v5
   let worst = 0;
   for (let seed = 1; seed <= 1000; seed++) {
-    const hero = C.HERO_IDS[seed % 10], team = seed % 2;
+    const hero = C.HERO_IDS[seed % C.HERO_IDS.length], team = seed % 2;
     const p = D.draftTeams({ playerHero: hero, playerTeam: team, size: 5, rng: rngOf(seed) });
     worst = Math.max(worst, shared(p));
     assert.equal(p[0].length, 5); assert.equal(p[1].length, 5);
