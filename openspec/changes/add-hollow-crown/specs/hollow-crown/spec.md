@@ -211,6 +211,13 @@ The player SHALL find their own hero and tell allies from enemies in any fight, 
 - GIVEN the player's hero walks behind the keep at the base
 - WHEN the camera looks at the keep
 - THEN a 1 px dashed line in the self color shows the hero's shape over the wall, and the wall is not filled
+- AND on Low the line follows a capsule round the hero (no second hero draw), with the same colors and no fill
+
+#### Scenario: Every clear unit in its band
+
+- GIVEN the map scenes and the first teamfight cast of a live match (cast-1) at 1280 x 720, default zoom
+- WHEN each unit that is not cut by the frame edge, not touching another unit and not cut by an occluder is measured
+- THEN every hero is at least 21 low-res px tall and every lane creep (each model) 16 to 18 px
 
 #### Scenario: Hero on a phone
 
