@@ -82,6 +82,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 
 - [x] R4 P4F the world: an apron of land 32 tiles round the map (no void at the edge with the centred camera), plank roads and bridges from single boards, 67 landmark lamps (was 205) with a 1 to 2 px flame core, 4 seeded pine variants picked by position, map chunks of 32 tiles, the carry-over pockets smoothed (`tools/map/smooth.mjs`, `tools/map/rebuild.mjs`). Checks: `world.e2e` (void, planks, lamps, draws), `map.test`, `nav.test`, `pathing.test`, `sim.test`, `bot.mjs stuck`
 - [ ] R4 P4F open: wells and stones are not drawn in the world (optional P4D view request); `places.e2e` A-01 counts only the recipe `pine`, not `pine-b` to `pine-e`
+- [x] R4 integration: scene.js passes viewer-relative `team` and `hero` to `writeInstance`; debug `RENDER_FLAGS` list `teamRims` and `hiddenHeroes`; `bots/index.js` holds the P4D objective layer behind `opts.objectives` (off: on, the core-build gate fails, 74 of 120 full builds, and last hits fall from 17.2 to 10.7); checks follow D2 (match.e2e 3v3), D4 (style.e2e size bands), D7 (bots.test goldPct); hitfeel, dusk and the fighters live frame pin `size: 5`; places.e2e counts every pine kind
+- [ ] R4 integration open: turn the objective layer on (`opts.objectives`) once `bot.mjs 20 normal 1` keeps the core-build gate and last hits with it (P4C, P4D)
 
 ## Checks
 - [ ] Node tests: `for f in qa/hollow-crown/*.test.mjs; do node $f || echo FAIL $f; done`
