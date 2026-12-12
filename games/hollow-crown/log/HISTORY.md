@@ -3860,3 +3860,14 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Reverted: terrain cells (16 and 32 tiles a side). At 32 no gain; at 8 and 16 world.e2e draw calls went over +10%.
 - Also passed: hitfeel.e2e 8/8 (`size: 5` was already in), unit-lod.e2e 7/7, render.test 21/21, world.e2e draws 3/3.
 - Seen: at 5:03 the "click the ground to move" hint still sits over the middle of the screen, on the player's hero (teamfight frame 3).
+
+## 2026-12-12 R5 P5F onboarding and meta
+
+- Practice: `ui/screens/practice.js` and the practice tier (`bots/practice-tier.js`, one import line in `knobs.js`, not in DIFFICULTIES). A 3v3 one-lane match with soft bots. Steps: move to a gold ring, tower range (a red ring for 5 s), 2 last hits, learn, cast, shop, recall. Edge arrows point to off-screen targets. Tips for tower reach, low health, unspent points and death. Title has a Practice entry.
+- practice.test, 10 seeds: 20 reader and rusher runs all finish. Readers 0:51 to 1:47 with 0 deaths; rushers up to 5:00 with 1 to 2 non-tower deaths. 0 tower deaths, also for a reckless player. Tower range taught at about 0:12, before any ring entry. Readers take 0 tower shots before 1:00.
+- Profile: `meta/profile.js` keeps 30 matches, hero records and practice done in localStorage; broken data is cleaned. A Profile page in the title. Survives a reload (meta.e2e).
+- Result: team headers (yours first, kills), hero names on every row; number columns drop before the name. Names 14 css px at 1280x720 and 390x844, 3v3 and 5v5, no clipping.
+- Colorblind: a settings row (last) and `ui/team-cue.js`. Enemy rings get 4 notches, ally rings none; Okabe-Ito blue and orange. Not drawn in a match until main.js calls it (request to P5D).
+- Title: on short screens Practice and Profile become side buttons (mobile 568x320 overlap fixed).
+- Checks: meta.test 7/7, meta.e2e 11/11, screens 9/9, mobile 119/119, touch 20/20, flow 10/10, bots 9/9, input 22/22, sound 13/13. contracts 6/7 (roster, P5A), info 8/9 (text.js), layout 12/13 (title small buttons, also on the base), hud-feedback 9/10 (expects the old "Learn it first" text; P5D changed it). OpenSpec CLI 2.4.0 ran in a scratch folder: valid.
+- Seen: result head icons are missing for pell, hesper, fenna and ossery (ui/art.js).
