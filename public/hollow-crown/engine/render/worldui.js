@@ -30,7 +30,10 @@ export const FONT3X5 = {
 // straight into a Float32Array that grows by doubling; digits are drawn from numbers without
 // String(); projection writes into a reused pair. CR-perf R0b 9: the pair is a Float64Array (a plain
 // array boxed each double it was given, about 7 KB a frame) and rect positions are whole numbers.
-let wData = new Float32Array(256 * RECT_FLOATS), wN = 0, rectA = 1;
+let wData = new Float32Array(256 * RECT_FLOATS), wN = 0;
+// R5 P5E: rect alpha in a typed slot. A module `let` set to a fraction (0.5) boxed a heap number on each
+// write (about 1.7 KB a frame in render.e2e); a Float32Array element stores the double unboxed.
+const RA = new Float32Array(1); RA[0] = 1;
 const P = new Float64Array(2);
 const DIG = new Int8Array(12);
 const RES = { data: wData, count: 0 };
@@ -57,7 +60,7 @@ function rect(x, y, w, h, c) {
   if ((wN + 1) * RECT_FLOATS > wData.length) grow();
   const o = wN * RECT_FLOATS, D = wData;
   wN++;
-  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = rectA;
+  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = RA[0];
 }
 
 // Pure: build rects. project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
@@ -90,7 +93,7 @@ function barAt(b) {
   const x = Math.round(P[0] - w / 2) | 0, y = Math.round(P[1]) | 0;
   const col = colorOf(b.team, C.ally);
   const hasMana = b.mana !== undefined;
-  rectA = b.alpha === undefined ? 1 : b.alpha;
+  RA[0] = b.alpha === undefined ? 1 : b.alpha;
   const fh = h + (hasMana ? 1 : 0);
   rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
   rect(x, y, w, h, C.empty);
@@ -102,7 +105,7 @@ function barAt(b) {
     if (m) rect(x, y - 1, m, 1, C.mana);
   }
   if (b.level !== undefined) glyphs(b.level, x - 5, y - 1 - (hasMana ? 1 : 0), C.text);
-  rectA = 1;
+  RA[0] = 1;
 }
 function numberAt(n) {
   const c = colorOf(n.color, C.text);
