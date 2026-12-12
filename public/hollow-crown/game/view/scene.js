@@ -602,7 +602,7 @@ export function createSceneView(renderer, opts = {}) {
   const pickPool = [];
   const DP = new Float64Array(5); // drawn x, z, yaw, scale, ground y of the unit being drawn
   let groundAt = null; // (x, z) -> ground height (the map has raised bases); none: 0
-  const unitOpts = { id: 0, outline: 'unit', tint: null, flash: 0, emissive: 0 };
+  const unitOpts = { id: 0, outline: 'unit', tint: null, flash: 0, emissive: 0, team: null, hero: false };
   let drawAlpha = 1, drawDt = 0, units = 0, ul = 0, rigs = 0;
 
   const structOpts = { id: 0, flash: 0 };
@@ -680,6 +680,9 @@ export function createSceneView(renderer, opts = {}) {
     const gy = groundAt ? groundAt(x, z) : 0;
     DP[0] = x; DP[1] = z; DP[2] = yaw; DP[4] = gy;
     unitOpts.id = UNIT_ID0 + (i % UNIT_IDS);
+    // R4 P4A: viewer-relative team and the hero flag, for team rims and the hidden-hero outline (neutrals: none).
+    unitOpts.team = i === selfIdx ? 'self' : f.team[i] > 1 ? null : f.team[i] === team ? 'ally' : 'enemy';
+    unitOpts.hero = f.kind[i] === 'hero';
     // hit flash (P3B): white for 3 frames after a hit, on units the team sees
     const fl = hitFeel.flash(i);
     unitOpts.flash = fl;

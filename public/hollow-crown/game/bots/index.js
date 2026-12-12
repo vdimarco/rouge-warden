@@ -15,6 +15,7 @@ import { MASK, rankAt } from '../../engine/sim/index.js';
 import { createInfluence } from '../../engine/ai/index.js';
 import { losXZ } from '../../engine/nav/index.js';
 import { knobsFor } from './knobs.js';
+import { createObjectiveBots } from './objectives.js';
 import { createLaneMap } from './map.js';
 import { createHeroBot } from './brain.js';
 import { createThreats } from './threat.js';
@@ -89,6 +90,10 @@ export function createBots(ctx, content, opts = {}) {
   }));
   const stats = { thinkTicks: 0, commands: 0, bossQuit: 0, bossTries: [], goals: { farm: 0, push: 0, defend: 0, boss: 0, guardian: 0, gank: 0 },
     focus: { picks: 0, engaged: 0, byInitiator: 0, withInitiator: 0 }, wards: { planted: 0, onSpot: 0 } };
+  // R4 P4D: the objective layer (wells and stones) runs after the brains when opts.objectives is true.
+  // Off by default after the R4 integration: on, bot.mjs 20 normal 1 fails the core-build gate (74 of 120
+  // full builds, 84 off) and last hits fall from 17.2 to 10.7 a hero. P4C/P4D turn it on once both hold.
+  const objectiveBots = opts.objectives === true && rules && rules.objectives ? createObjectiveBots(ctx, content, { rules, knobs }) : null;
 
   // ---------- env for the hero brains ----------
   const env = {
@@ -793,6 +798,7 @@ export function createBots(ctx, content, opts = {}) {
     }
     for (const T of TS) if (T.focusAt < 0 || tick - T.focusAt >= FOCUS_EVERY) { T.focusAt = tick; teamFocus(T.team); }
     for (let k = 0; k < bots.length; k++) bots[k].think(tick, out);
+    if (objectiveBots) objectiveBots.think(tick, bots, out);
     stats.commands += out.length;
     return out;
   }
@@ -810,5 +816,5 @@ export function createBots(ctx, content, opts = {}) {
 
   // focusOf(team): the team's focus target id, or -1 (bot.mjs measures the focus-fire share with it)
   const focusOf = (team) => { const F = TS[team].focus; return F.id >= 0 && w.alive(F.id) && !f.dead[w.idx(F.id)] ? F.id : -1; };
-  return { think, bots, knobs, stats: () => stats, teams: TS, lanes, focusOf };
+  return { think, bots, knobs, stats: () => stats, teams: TS, lanes, focusOf, objectiveBots };
 }
