@@ -10,7 +10,7 @@ const BURST = [HOT, COPPER, STEAM, IRON];
 const JET = { head: HOT, body: STEAM, dots: COPPER, edge: IRON, tail: 0.8 };
 
 export const DACE_FX = {
-  // Q Kettle Shell: a copper shell lobs to the point and bursts, knocking enemies out.
+  // Q Boiler Shell: a copper shell lobs to the point and bursts, knocking enemies out.
   'dace.q': {
     id: 'dace.q', shot: 'dace.q:shell',
     parts: [
@@ -57,7 +57,7 @@ export const DACE_FX = {
       { t: 0.3, emit: 'smokeSquare', n: 16, at: 'source', y: 0.3, ring: 1.6, dir: 'out' },
     ],
   },
-  // R Long Boil: a side target ring for 1.2 s, then a falling shell bursts in radius 2.5.
+  // R Long Kettle: a side target ring for 1.2 s, then a falling shell bursts in radius 2.5.
   'dace.r': {
     id: 'dace.r',
     parts: [

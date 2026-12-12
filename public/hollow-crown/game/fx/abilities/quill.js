@@ -9,7 +9,7 @@ const FOCUS_C = [FEATHER, '#3a7a3a', TIP];
 const FAN = [-18, -9, 0, 9, 18].map((a) => (a * Math.PI) / 180);
 
 export const QUILL_FX = {
-  // Q Fan of Darts: five darts fan out 7 tiles in a 40 degree cone.
+  // Q Thorn Volley: five darts fan out 7 tiles in a 40 degree cone.
   'quill.q': {
     id: 'quill.q',
     parts: [
@@ -20,10 +20,10 @@ export const QUILL_FX = {
         }
       } },
       { t: 0, dur: 0.4, at: 'origin', decal: { shape: 'cone', r: 7, spread: (40 * Math.PI) / 360, color: 'side', alpha: 0.4, rim: true } },
-      { t: 0, emit: 'sparkTeal', n: 6, at: 'origin', y: 0.9, dir: 'fwd' },
+      { t: 0, emit: 'leafGreen', n: 6, at: 'origin', y: 0.9, dir: 'fwd' },
     ],
   },
-  // W Steady Eye: green rings round his feet while the focus lasts.
+  // W Hunter's Focus: green rings round his feet while the focus lasts.
   'quill.w': {
     id: 'quill.w',
     parts: [
@@ -32,20 +32,20 @@ export const QUILL_FX = {
       { t: 0, dur: 4, at: 'source', light: { color: TIP, radius: 1.4, intensity: 0.6, steps: 3, y: 1 }, fade: 0.2 },
     ],
   },
-  // E Hop Back: feathers where he leaves and dust where he lands.
+  // E Vault: feathers where he leaves and dust where he lands.
   'quill.e': {
     id: 'quill.e',
     parts: [
-      { t: 0, emit: 'leaf', n: 10, at: 'origin', y: 0.8, dir: 'up' },
+      { t: 0, emit: 'leafGreen', n: 10, at: 'origin', y: 0.8, dir: 'up' },
       { t: 0, emit: 'dust', n: 8, at: 'origin', y: 0.1, ring: 0.3, dir: 'out' },
       { t: 0.2, emit: 'dust', n: 8, at: 'source', y: 0.1, ring: 0.3, dir: 'out' },
     ],
   },
-  // R Long Dart: a big green bolt flies 20 tiles and stuns the first enemy hero.
+  // R Heartwood Arrow: a big green bolt flies 20 tiles and stuns the first enemy hero.
   'quill.r': {
     id: 'quill.r', shot: 'quill.r:shot',
     parts: [
-      { t: 0, emit: 'sparkTeal', n: 10, at: 'origin', y: 0.9, dir: 'fwd' },
+      { t: 0, emit: 'leafGreen', n: 10, at: 'origin', y: 0.9, dir: 'fwd' },
       { t: 0, shot: 'quill.r:shot', length: 20 },
       { t: 0, dur: 0.2, at: 'source', light: { color: TIP, radius: 2, intensity: 1.2, steps: 3, y: 0.9 }, fade: 0.7 },
       { t: 0, shake: [1, 0.08] },
@@ -55,14 +55,14 @@ export const QUILL_FX = {
     id: 'quill.r:shot', projectile: true, speed: 24, y: 0.9, impact: 'quill.r:hit',
     parts: [
       { t: 0, dur: 99, at: 'proj', draw: (pen, x, y, z, u, I) => shotOrb(pen, x, y, z, I, BOLT) },
-      { t: 0, dur: 99, emit: 'trailTeal', rate: 30, at: 'proj', dir: 'back' },
+      { t: 0, dur: 99, emit: 'leafGreen', rate: 24, at: 'proj', dir: 'back' },
       { t: 0, dur: 99, at: 'proj', light: { color: TIP, radius: 1.4, intensity: 0.9, steps: 3, y: 0 }, fade: 0 },
     ],
   },
   'quill.r:hit': {
     id: 'quill.r:hit',
     parts: [
-      { t: 0, emit: 'sparkTeal', n: 14, at: 'target', y: 0.9, dir: 'out' },
+      { t: 0, emit: 'leafGreen', n: 14, at: 'target', y: 0.9, dir: 'out' },
       { t: 0, emit: 'leafGreen', n: 8, at: 'target', y: 1, dir: 'out' },
       { t: 0, dur: 0.2, at: 'target', light: { color: TIP, radius: 2.4, intensity: 1.4, steps: 3 }, fade: 0.7 },
     ],

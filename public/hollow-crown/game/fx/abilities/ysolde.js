@@ -11,7 +11,7 @@ const SEAL_C = [INK, WINE, EMBER];
 const MARK_C = [WINE, EMBER, HOT];
 
 export const YSOLDE_FX = {
-  // Q Burning Line: a burning word flies 10 tiles and bursts on the first enemy.
+  // Q Cinder Script: a burning word flies 10 tiles and bursts on the first enemy.
   'ysolde.q': {
     id: 'ysolde.q', shot: 'ysolde.q:shot',
     parts: [
@@ -47,7 +47,7 @@ export const YSOLDE_FX = {
       { t: 0.5, dur: 0.25, at: 'point', light: { color: EMBER, radius: 2.6, intensity: 1.3, steps: 3 }, fade: 0.7 },
     ],
   },
-  // E Margin Mark: a burning ink crown over the marked hero for 4 s.
+  // E Ember Mark: a burning ink crown over the marked hero for 4 s.
   'ysolde.e': {
     id: 'ysolde.e',
     parts: [
@@ -56,7 +56,7 @@ export const YSOLDE_FX = {
       { t: 0, dur: 4, at: 'target', draw: (pen, x, y, z, u, I) => wrap(pen, x, y, z, 0.5, I, MARK_C) },
     ],
   },
-  // R Burning Chapter: an ink ring for 0.8 s, then three burning pages fall 0.6 s apart.
+  // R Burning Page: an ink ring for 0.8 s, then three burning pages fall 0.6 s apart.
   'ysolde.r': {
     id: 'ysolde.r',
     parts: [

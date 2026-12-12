@@ -9,7 +9,7 @@ const SPIN = { colors: [BERRY, LEAF_L, LEAF], angle: 360, lift: 0.4, thick: true
 const BARK = { lead: '#3c4238', pane: BIRCH, pane2: '#a8ac9c', glint: BERRY, merid: 6, lats: 3, density: 0.6, spin: 0.2 };
 
 export const HOLLIN_FX = {
-  // Q Hedge Line: a row of roots bursts up along 7 tiles and holds who it hits.
+  // Q Root Line: a row of roots bursts up along 7 tiles and holds who it hits.
   'hollin.q': {
     id: 'hollin.q',
     parts: [
@@ -19,7 +19,7 @@ export const HOLLIN_FX = {
       { t: 0, emit: 'dust', n: 10, at: 'origin', y: 0.1, dir: 'fwd' },
     ],
   },
-  // W Barkskin: a birch shell wraps the ally for the shield's 4 s.
+  // W Bark Skin: a birch shell wraps the ally for the shield's 4 s.
   'hollin.w': {
     id: 'hollin.w',
     parts: [
@@ -29,7 +29,7 @@ export const HOLLIN_FX = {
       { t: 0, emit: 'leafGreen', n: 8, at: 'target', y: 1, dir: 'up' },
     ],
   },
-  // E Thorn Roll: he spins, a ring of holly cuts round him in radius 2.4.
+  // E Shell Spin: he spins, a ring of holly cuts round him in radius 2.4.
   'hollin.e': {
     id: 'hollin.e',
     parts: [
@@ -39,7 +39,7 @@ export const HOLLIN_FX = {
       { t: 0, emit: 'bleed', n: 6, at: 'source', y: 0.6, ring: 1.2, dir: 'out' },
     ],
   },
-  // R Hedgerow: a side ring for 0.6 s, then a ring of roots bursts up and holds everyone inside.
+  // R Grove Hold: a side ring for 0.6 s, then a ring of roots bursts up and holds everyone inside.
   'hollin.r': {
     id: 'hollin.r',
     parts: [

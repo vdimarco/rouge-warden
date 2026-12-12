@@ -1,19 +1,18 @@
 // Corran Bellhammer, the Anvil Bell (BIBLE 4.12). R6, P6A. Bell bronze and ember orange; every
-// strike is a ring of sound in bronze (soundRing with bronze colours), so his areas read as rings, not
-// fills. Ground areas use the side colour (P4B). No near-white fills: the brightest pixel is a thin
-// gold edge (problem 8).
-import { soundRing, slash, streak, wrap } from '../draw.js';
+// strike is a ring of sound in bronze (plain pen rings, not the violet and cyan soundRing, which reads
+// as a team colour), so his areas read as rings, not fills. Ground areas use the side colour (P4B).
+// No near-white fills: the brightest pixel is a thin gold edge (problem 8).
+import { slash, streak, wrap } from '../draw.js';
 import { burstRing } from '../common.js';
 
 const BRONZE = '#c8862f', GOLD = '#ffd27a', EMBER = '#ff8a2a', DARK = '#4a2a18';
 const TOLL = { colors: [GOLD, BRONZE, DARK], angle: 70, lift: 0.5, thick: true };
-const PEAL = { hold: {} };
 const RUSH = { head: GOLD, body: BRONZE, dots: EMBER, edge: DARK, tail: 0.7 };
 const RING_C = ['#9c6a2a', BRONZE, GOLD, DARK];
 const ANVIL_C = [DARK, BRONZE, GOLD];
 
 export const CORRAN_FX = {
-  // Q Toll: a bronze sound fan rolls out 3.5 tiles in front of him.
+  // Q Toll Strike: a bronze sound fan rolls out 3.5 tiles in front of him.
   'corran.q': {
     id: 'corran.q',
     parts: [
@@ -23,7 +22,7 @@ export const CORRAN_FX = {
       { t: 0, dur: 0.2, at: 'source', light: { color: EMBER, radius: 2.2, intensity: 1.2, steps: 3, y: 0.9 }, fade: 0.6 },
     ],
   },
-  // W Anvil Guard: a bronze shell of rings wraps him while the shield holds.
+  // W Anvil Ward: a bronze shell of rings wraps him while the shield holds.
   'corran.w': {
     id: 'corran.w',
     parts: [
@@ -33,7 +32,7 @@ export const CORRAN_FX = {
       { t: 0, dur: 3, at: 'source', light: { color: BRONZE, radius: 1.6, intensity: 0.6, steps: 3, y: 1 }, fade: 0.2 },
     ],
   },
-  // E Bell Charge: a bronze streak down the 5-tile dash, then a stun ring where he stops.
+  // E Bell Rush: a bronze streak down the 5-tile dash, then a stun ring where he stops.
   'corran.e': {
     id: 'corran.e',
     parts: [
@@ -49,7 +48,7 @@ export const CORRAN_FX = {
     id: 'corran.r',
     parts: [
       { t: 0, dur: 0.6, at: 'source', decal: { shape: 'ring', r: 4, color: 'side', alpha: 0.9, dotted: true } },
-      { ground: true, t: 0, dur: 0.5, at: 'source', draw: (pen, x, y, z, u, I) => soundRing(pen, x, y, z, 1 + 3 * Math.min(1, u * 1.3), 0.4, I, PEAL) },
+      { ground: true, t: 0, dur: 0.5, at: 'source', draw: (pen, x, y, z, u) => { const r = 1 + 3 * Math.min(1, u * 1.3); pen.ring(x, y + 0.02, z, r, BRONZE, true); pen.ring(x, y + 0.02, z, r - 0.2, DARK, false); pen.ring(x, y + 0.02, z, r * 0.6, GOLD, true); } },
       { t: 0, dur: 0.3, at: 'source', y: 0.2, draw: (pen, x, y, z, u, I) => burstRing(pen, x, y, z, 4, u, I, RING_C) },
       { t: 0, emit: 'emberRing', n: 24, at: 'source', y: 0.4, ring: 3.6, dir: 'out' },
       { t: 0, emit: 'gold', n: 14, at: 'source', y: 1.4, dir: 'up' },
