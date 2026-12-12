@@ -452,8 +452,14 @@ export function createPlayer(FX, opts = {}) {
     if (!keepPen) pen.begin();
     lightN = 0; decalN = 0;
     shakeFn = sink && sink.shake;
-    for (let k = 0; k < insts.length; k++) {
+    // R6 P6A: two passes, windup marks first. The held pixels have a cap a frame (pen.limit); in a big
+    // fight the ground art of earlier casts (burr fields, slag) used it up and the glyph of a new windup
+    // was skipped. A mark is small and says the most, so it takes its room first.
+    // Marks played during this update (a windup's child) are pushed at the end and run in the second pass.
+    const n0 = insts.length;
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < (pass ? insts.length : n0); k++) {
       const I = insts[k];
+      if (pass === 0 ? !I.def.aim : I.def.aim && k < n0) continue;
       I.t += dt;
       if (I.def.projectile && !I.done) {
         if (flyStep(I, dt)) {

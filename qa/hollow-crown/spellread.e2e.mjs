@@ -12,6 +12,8 @@
 //  2. viewer relative: as Veilwood (main.js's own player.setViewer call), an Emberhold cast is
 //     red-orange and a Veilwood cast teal
 //  3. no page errors
+//  4. R6 P6A: near-white spell art (luma over 230, a pixel effects changed) covers at most 3% of each frame;
+//     nofx-*.png is the same frame with no effects, for the judge (spell area against the ground)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -130,11 +132,23 @@ async function collect(side, want, seed) {
             mask[q >> 2] = 1;
             if (g > r + 20 && b > r + 10) diff.teal++; else if (r > g + 30 && r > b + 40) diff.red++; else diff.other++;
           }
+          // R6 P6A (R5 playtest problem 8): near-white spell ground. The same frame with no effect at all;
+          // a pixel that changed and is near-white (luma over 230) in the frame is near-white spell art.
+          app.fx.player.stopWhere(() => true);
+          app.render(1, 0);
+          const nofx = hc.readLowRes();
+          let white = 0, whiteAll = 0, fxPx = 0;
+          for (let q = 0; q < img.data.length; q += 4) {
+            const r = img.data[q], g = img.data[q + 1], b = img.data[q + 2], l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const changed = Math.abs(r - nofx.data[q]) + Math.abs(g - nofx.data[q + 1]) + Math.abs(b - nofx.data[q + 2]) >= 24;
+            if (changed) fxPx++;
+            if (l > 230) { whiteAll++; if (changed) white++; }
+          }
           const fxs = app.fx.stats();
           const pc = hc.project(cx, app.map.heightAt(cx, cz), cz), pp = hc.project(e.x, app.map.heightAt(e.x, e.z), e.z);
           app.camera.setLock(false);
           app.camera.follow(() => { const j = w.idx(m.player.id); return w.alive(m.player.id) ? [f.x[j], f.z[j]] : null; });
-          return { ability: e.ability, team, viewer: m.player.team, ticks: e.ticks, time: m.time(), near, img, decals: fxs.decals, pc, pp, diff, mask: Array.from(mask) };
+          return { ability: e.ability, team, viewer: m.player.team, ticks: e.ticks, time: m.time(), near, img, white, whiteAll, fxPx, nofx, decals: fxs.decals, pc, pp, diff, mask: Array.from(mask) };
         }
       }
       return { time: m.time() };
@@ -173,6 +187,12 @@ try {
     const rows = judge.map((j) => `${j.ability} ${j.ally ? 'ally' : 'enemy'}: mark ${j.n} px, teal ${j.diff.teal} red ${j.diff.red} other ${j.diff.other}`);
     assert(bad.length === 0, `${bad.length} frames without the side colour: ${bad.map((j) => j.ability).join(', ')}\n${rows.join('\n')}`);
     return rows.join('; ');
+  });
+  ember.forEach((g, k) => png(path.join(SHOTS, `nofx-${k + 1}-${g.ability.replace('.', '-')}.png`), g.nofx));
+  await check('4 near-white spell ground (luma over 230, changed by effects) covers at most 3% of each fight frame (R6)', () => {
+    const rows = ember.map((g) => { const n = g.img.w * g.img.h; return { ok: g.white <= n * 0.03, row: `${g.ability} ${(100 * g.white / n).toFixed(2)}% (all near-white ${(100 * g.whiteAll / n).toFixed(2)}%, effects ${(100 * g.fxPx / n).toFixed(1)}%)` }; });
+    assert(rows.length > 0 && rows.every((r) => r.ok), rows.map((r) => r.row).join('; '));
+    return rows.map((r) => r.row).join('; ');
   });
   const veil = await collect('veilwood', 4, SEED + 1);
   veil.forEach((g, k) => png(path.join(SHOTS, `veil-${k + 1}-${g.ability.replace('.', '-')}-${g.team === g.viewer ? 'ally' : 'enemy'}.png`), g.img));

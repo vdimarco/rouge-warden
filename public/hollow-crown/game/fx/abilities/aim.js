@@ -50,8 +50,20 @@ export function aimParts(id) {
   if (s.width) decal.width = s.width;
   return [
     { t: 0, dur, at: s.at, decal, cull: typeof s.r === 'number' ? s.r + 1 : 12 },
-    { t: 0, dur, at: 'source', y: GLYPH_Y, hideUnseen: true, cull: 2, draw: glyphOf(s.shape) },
+    { t: 0, dur, at: 'source', y: glyphY(id), hideUnseen: true, cull: 2, draw: glyphOf(s.shape) },
   ];
+}
+
+// R6 P6A: a short cast (melee or round the caster: reach or radius up to SHORT tiles) has its ground mark
+// under the crowd it hits, so its glyph is the only thing that reads. It stands higher, clear of the HP
+// bar and the three lanes of hit numbers (hitfeel.js: 4 + 2 x 6 px over the bar, plus the pop).
+export const GLYPH_Y_SHORT = 7.4;
+const SHORT = 4.5;
+export function glyphY(id) {
+  const a = ABILITY_BY_ID[id];
+  if (!a) return GLYPH_Y;
+  const reach = Math.max(low(a.range), a.target === 'none' || a.target === 'toggle' ? low(a.radius) : 0);
+  return reach <= SHORT ? GLYPH_Y_SHORT : GLYPH_Y;
 }
 
 // R5 P5A: a glyph over the caster's head for the windup, in the side colour: a ring for a circle, a fan
@@ -80,7 +92,18 @@ function glyphCells(test, R = 3, inner = null) {
     for (let j = -1; j <= 1 && !near; j++) for (let i = -1; i <= 1; i++) if (on.has(gx + i + ',' + (gy + j))) { near = true; break; }
     if (near || (inner && inner(gx, gy))) plate.push(gx * CELL, gy * CELL);
   }
-  return { glyph, plate };
+  // R6 P6A: a near-black keyline one cell round the plate, so the plate keeps its edge over bright
+  // numbers, bars and the other side's colour.
+  const onP = new Set(); for (let k = 0; k < plate.length; k += 2) onP.add(plate[k] / CELL + ',' + plate[k + 1] / CELL);
+  const line = [];
+  for (let gy = -R - 2; gy <= R + 2; gy++) for (let gx = -R - 2; gx <= R + 2; gx++) {
+    const key = gx + ',' + gy;
+    if (on.has(key) || onP.has(key)) continue;
+    let near = false;
+    for (let j = -1; j <= 1 && !near; j++) for (let i = -1; i <= 1; i++) { const n = gx + i + ',' + (gy + j); if (onP.has(n)) { near = true; break; } }
+    if (near) line.push(gx * CELL, gy * CELL);
+  }
+  return { glyph, plate, line };
 }
 const RING = glyphCells((x, y) => { const d = Math.hypot(x, y); return d > 1.9 && d < 3.3; }, 3, (x, y) => Math.hypot(x, y) <= 1.9);
 // a fan: a solid wedge opening upward from a point (an outlined wedge read as a cup)
@@ -111,9 +134,12 @@ function arrowOf(dx, dz) {
 // so where a glyph block and a plate block overlap the glyph wins.
 const PITCH = (CONFIG.pitchDeg * Math.PI) / 180, UPY = Math.cos(PITCH), UPZ = -Math.sin(PITCH);
 const BACK = 0.06; // tiles along the view (0, -sin, -cos): the plate behind the glyph
+const INK = [0.02, 0.025, 0.05];
 function cellsAt(pen, x, y, z, G, side, dark) {
-  const tw = pen.tw, P = G.plate, L = G.glyph;
+  const tw = pen.tw, P = G.plate, L = G.glyph, K = G.line;
   const by = y - BACK * Math.sin(PITCH), bz = z - BACK * Math.cos(PITCH);
+  const ky = y - 2 * BACK * Math.sin(PITCH), kz = z - 2 * BACK * Math.cos(PITCH);
+  for (let k = 0; k < K.length; k += 2) { const v = K[k + 1] * tw; pen.px(x + K[k] * tw, ky + v * UPY, kz + v * UPZ, INK, 1, CELL + 1); }
   for (let k = 0; k < P.length; k += 2) { const v = P[k + 1] * tw; pen.px(x + P[k] * tw, by + v * UPY, bz + v * UPZ, dark, 1, CELL + 1); }
   for (let k = 0; k < L.length; k += 2) { const v = L[k + 1] * tw; pen.px(x + L[k] * tw, y + v * UPY, z + v * UPZ, side, 1, CELL + 1); }
 }
