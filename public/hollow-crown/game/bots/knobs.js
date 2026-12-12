@@ -46,8 +46,9 @@
 // creeps tank. Normal 20 (seeds 1): the team with more hero kills won 13 of 18 (was 7 of 17); idle 30: 27 to 37%
 // (was 57%); 3 of 20 matches on the 10:00 limit. Creep waves still do most of the building damage, so the
 // rest needs the rule change filed with P6C (creep damage to buildings after 6:00). creepLanesUntil: lane
-// buildings count for creepDefend only before this match time (6:00); with lanes to 10:00, 3 of 10 5v5 matches
-// (seeds 301) ran to the limit, with 6:00 none.
+// buildings count for creepDefend only before this match time (4:00); with lanes to 10:00, 3 of 10 5v5 matches
+// (seeds 301) ran to the limit, with 6:00 none. With 6:00 the team ahead at 6:00 won only 24 of 40 (3v3,
+// objectives.mjs); with 4:00 it wins 30 of 40, and idle 30 (seeds 1) is 33%.
 // edgeOne (off on every tier, an experiment): one enemy down with more of us standing counts as an edge.
 import { PRACTICE_KNOBS } from './practice-tier.js'; // R5 P5F: the guided practice match's bots
 const TPS = 30;
@@ -66,7 +67,7 @@ export const KNOBS = Object.freeze({
     holdFast: true, castChance: 0.8, laneTrade: 1, towerHits: 1, siege: 0, waveDefend: false,
     focus: 0.85, kite: 0.5, dodge: 0.5, initiate: true, campFarm: 18, clear: 0.6, denyNear: 10, pings: 0.8,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.8, gankReach: 45, fightLH: 0,
-    creepDefend: 2, creepLanes: true, creepLanesUntil: 360, creepsPer: 2, dive: 0.6, siege: 0.6, // R6 P6B fix: on, see the note above
+    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.6, // R6 P6B fix: on, see the note above
   }),
   hard: tier({
     name: 'hard', think: 5, reactMs: 220, lastHit: 0.95, lhReach: 4.5, aimLead: 1, aimSpread: 0.25, gank: true, group: true,
@@ -74,7 +75,7 @@ export const KNOBS = Object.freeze({
     holdFast: true, castChance: 1, laneTrade: 1, towerHits: 1, siege: 0, waveDefend: false,
     focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 18, clear: 0.9, denyNear: 10, pings: 1,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.55, gankReach: 30, fightLH: 1,
-    creepDefend: 2, creepLanes: true, creepLanesUntil: 360, creepsPer: 2, dive: 0.6, siege: 0.6, // R6 P6B fix: on, see the note above
+    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.6, // R6 P6B fix: on, see the note above
   }),
   practice: tier(PRACTICE_KNOBS), // R5 P5F (practice tier only; not in DIFFICULTIES)
 });
