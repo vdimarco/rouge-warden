@@ -97,6 +97,7 @@ function scorePanel(ui, r, m) {
   dial(ui, cx - 7, r.y + 5, night, Math.max(0, Math.min(1, (m.nextMoodIn || 0) / len)), 'hud:dial');
   const t = clockText(0, m.time || 0), f = ui.fonts.num;
   f.draw(ui.batch, t, cx - (f.measure(t).w >> 1), r.y + 22, 0xfff1c9ff, NO_O);
+  if (r.w < 72) return; // narrow (portrait phones, R4 P4E fix): the dial alone shows the next mood
   const nt = clockText(1, m.nextMoodIn || 0);
   f.draw(ui.batch, nt, r.x + r.w - 5 - f.measure(nt).w, r.y + 22, 0xbdb6a8ff, NO_O);
   // tiny mark of what comes next: moon before night, sun before day

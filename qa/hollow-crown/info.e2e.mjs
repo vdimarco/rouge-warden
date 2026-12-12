@@ -14,6 +14,7 @@
 // - The Lights setting changes the number of lights drawn (64, 128, 256 with 300 test lights).
 // - Result screen: the title clears the top edge, the column headers do not touch, the top-bar score is
 //   the sum of the K column.
+// - Phones (390x844, 360x640, 320x568): lasting HUD blocks cover at most 30% of the screen rows.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -333,6 +334,36 @@ await check('touch shop: name and effect show without a tap; no item twice; BUY 
   return `${cells.length} cells, all different; BUY ${buy.css.w}x${buy.css.h} css px; items ${before} -> ${after}`;
 });
 await ctxP.close();
+
+// ---- phone: the HUD covers at most 30% of the height (R4 P4E fix) ----
+// Measure: the union of screen rows covered by any lasting HUD block (panels and touch controls, as
+// __hc.hudRects gives them; the feed, banner, hint and cancel are left out, as in mobile.e2e), over
+// the screen height, in portrait, in the default 3v3 match. 5v5 is printed, not gated.
+for (const [W, H] of [[390, 844], [360, 640], [320, 568]]) {
+  const c = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push(`${W}x${H} pageerror: ` + e.message));
+  await pg.goto(`${SITE}/hollow-crown/?test&quality=low&seed=3`);
+  await pg.waitForFunction(() => window.__hc, null, { timeout: 60000 });
+  await pg.evaluate(() => window.__hc.ready);
+  const share = async (size) => {
+    await pg.evaluate(async (n) => { await window.__hc.start({ side: 'emberhold', hero: 'brannoc', seed: 3, ...(n ? { size: n } : {}) }); window.__hc.step(30); window.__hc.render(); }, size);
+    const rects = (await pg.evaluate(() => window.__hc.hudRects())).rects.filter((q) => !/feed|banner|hint|cancel/.test(q.k));
+    const rows = new Uint8Array(H);
+    for (const q of rects) for (let y = Math.max(0, Math.floor(q.y)); y < Math.min(H, Math.ceil(q.y + q.h)); y++) rows[y] = 1;
+    let n = 0; for (const v of rows) n += v;
+    return { pct: (100 * n) / H, rects: rects.length };
+  };
+  await check(`phone ${W}x${H}: the HUD covers at most 30% of the height`, async () => {
+    const a = await share(0);
+    await pg.screenshot({ path: path.join(SHOTS, `hud-height-${W}x${H}.png`) });
+    const b = await share(5);
+    assert(a.rects >= 10, `${a.rects} HUD rects`);
+    assert(a.pct <= 30, `3v3: ${a.pct.toFixed(1)}% of the height`);
+    return `3v3 ${a.pct.toFixed(1)}% of the height (${a.rects} blocks); 5v5 ${b.pct.toFixed(1)}%`;
+  });
+  await c.close();
+}
 await check('no page errors (phone)', async () => { assert(errors.length === 0, errors.slice(0, 3).join(' | ')); });
 
 await browser.close();

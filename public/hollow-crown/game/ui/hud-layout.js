@@ -8,9 +8,10 @@
 // Desktop (mouse): BIBLE 13. Score, clock and dial top centre; allies top left; enemies top right with
 // the kill feed under them; banners under the score; hero panel bottom centre with the items and gold
 // panel to its right; minimap bottom right.
-// Touch, portrait (390 x 844): minimap top left, allies under it; Hold Fast, shop and pause in a
-// column top right, enemies and the feed under them; score between minimap and buttons; the hero
-// strip sits on top of the item row; attack and Q W E R bottom right; the move stick in the left half.
+// Touch, portrait (390 x 844; R4 P4E fix, at most 30% of the height): minimap top left, score,
+// enemy heads over ally heads, pause top right, the feed under them; the hero strip with Hold Fast
+// and shop at its right end sits on the item row; attack and Q W E R at the bottom; the move stick
+// in the left half.
 // Touch, landscape (844 x 390) and touch desktops: buttons in a row top left with the hero panel and
 // allies under them; minimap top right with enemies to its left and the feed under them; score
 // between buttons and enemies; controls bottom right.
@@ -80,18 +81,20 @@ function touchControls(L) {
   return { name: L.name, attack, abilities, items, buttons, minimap, aimRadius: 80, stickRadius: 48 };
 }
 
-// Portrait phones (Mobile package): one row of Q W E R and attack at the bottom edge, the six items in
-// one compact row over it, the minimap top left and Hold Fast, shop and pause in a column top right.
-// Sizes shrink with the width but never under 44 css px.
+// Portrait phones (Mobile package; R4 P4E fix: at most 30% of the height). The HUD covers two bands
+// only. Top band: the minimap at the left, the score, the enemy and ally heads in two short rows at
+// the right and pause in the corner. Bottom band: the hero strip with Hold Fast and shop at its right
+// end, the item row (tall screens) and one row of Q W E R and attack at the bottom edge. Sizes shrink
+// with the width but never under 44 css px. Short screens (under 700 css px) fold the items behind a
+// bag at the left of the ability row.
+export const TOP_ROWS = 2 + 2 * SLIM.h + 1; // UI px of the top band: margin, ally row, 1 px, enemy row
 function portraitControls(L) {
   const s = L.cssSafe, m = 8, G = 6, I = 44, B = 44, IG = 4;
   const right = s.x + s.w - m, bottom = s.y + s.h - m;
-  // Short screens (under 700 css px of safe height) fold the items behind a bag button at the left of
-  // the ability row; the row opens over the hero strip. (R4 P4E: 700, so 360x640 also folds and the
-  // phone HUD covers at most 30% of the screen.)
   const folded = s.h < 700;
   const avail = s.w - 2 * m - (folded ? B + G : 0);
-  const A = Math.max(44, Math.min(56, Math.floor((avail - 8 - 4 * G) / 5))), T = A + 8;
+  const A = Math.max(44, Math.min(56, Math.floor((avail - 8 - 4 * G) / 5)));
+  const T = A + (s.h < 600 ? 0 : 8); // the attack button is taller than Q W E R where there is room
   const attack = { id: 'attack', x: right - T, y: bottom - T, w: T, h: T };
   const ay = bottom - T + (T - A) / 2;
   const abilities = ['Q', 'W', 'E', 'R'].map((slot, i) => ({ id: slot, slot, x: attack.x - (4 - i) * (A + G), y: ay, w: A, h: A }));
@@ -99,9 +102,12 @@ function portraitControls(L) {
   const rowW = 6 * I + 5 * IG;
   const items = [];
   for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - rowW + i * (I + IG), y: attack.y - G - I, w: I, h: I });
-  const mm = Math.max(72, Math.min(96, Math.floor(avail * 0.25)));
+  // The minimap fills the top band's height (at most a fifth of the width, so the score fits).
+  const [, bandB] = L.toCss(0, L.safe.y + TOP_ROWS);
+  const mm = Math.max(56, Math.min(Math.floor(bandB - (s.y + m)), Math.floor(s.w * 0.2))); // 320 px: 64
   const minimap = { id: 'minimap', x: s.x + m, y: s.y + m, w: mm, h: mm };
-  const buttons = [['holdFast', 'holdFast'], ['shop', 'shop'], ['pause', 'pause']].map(([id, cmd], i) => ({ id, cmd, x: right - B, y: s.y + m + i * (B + G), w: B, h: B }));
+  // Pause in the top right corner; Hold Fast and shop are placed by buildLayout on the hero strip row.
+  const buttons = [['holdFast', 'holdFast'], ['shop', 'shop'], ['pause', 'pause']].map(([id, cmd]) => ({ id, cmd, x: right - B, y: s.y + m, w: B, h: B }));
   return { name: L.name, attack, abilities, items, buttons, minimap, bag, itemsFolded: folded, itemsOpen: false, aimRadius: 80, stickRadius: 48 };
 }
 
@@ -148,24 +154,42 @@ function buildLayout(L, touch, nA, nE) {
   const itemsTop = tl.itemsFolded ? Math.min(...[tl.attack, ...tl.abilities].map((c) => U(c).y)) : Math.min(...itemsRow.map((r) => r.y));
   let cancelUi, clear;
   if (portrait) {
-    // Top bar (Mobile package): minimap top left with the slim ally heads under it; between the
-    // minimap and the button column the score, then the slim enemy heads under it. The hero strip
-    // (44 css px tall, a tap levels up) sits on the item row. The world between them stays clear.
-    const gapL = rightOf(mm), gapR = btnBox.x;
-    const sw = Math.max(0, Math.min(S.score.w, gapR - gapL - 4));
-    ui.score = R(gapL + (gapR - gapL - sw) / 2, s.y + m, sw, S.score.h);
-    const ew = slimW(nE);
-    ui.enemies = R(Math.max(gapL + 1, Math.floor((gapL + gapR - ew) / 2)), bottomOf(ui.score) + 3, Math.min(ew, gapR - gapL - 2), SLIM.h);
-    const aw = slimW(nA), under = mm.x + aw > ui.enemies.x ? bottomOf(ui.enemies) : 0; // below the enemies where they meet
-    ui.allies = R(mm.x, Math.max(bottomOf(mm), under) + 3, aw, SLIM.h);
-    const fl = Math.max(gapL, rightOf(ui.allies)) + 4, fr = gapR - 4;
-    ui.feed = R(Math.max(fl, fr - S.feed.w), bottomOf(ui.enemies) + 4, Math.max(0, Math.min(S.feed.w, fr - fl)), feedH);
-    const topBottom = Math.max(bottomOf(ui.allies), bottomOf(ui.enemies), bottomOf(btnBox), bottomOf(mm));
+    // Top band (R4 P4E fix): minimap, score, heads in two rows (enemies over allies), pause. Bottom
+    // band: the hero strip with Hold Fast and shop at its right end, then the items and the abilities.
+    const pause = btns[2], topY = s.y + m;
+    const aw = slimW(nA), ew = slimW(nE), hw = Math.max(aw, ew);
+    const gapL = rightOf(mm) + 2, gapR = pause.x - 2;
+    let sw = Math.min(S.score.w, gapR - gapL - hw - 4), twoRows = sw >= 40;
+    let topBottom;
+    if (twoRows) {
+      const hx = gapR - hw;
+      ui.enemies = R(hx + hw - ew, topY, ew, SLIM.h); // the enemies on top, level with pause
+      ui.allies = R(hx + hw - aw, topY + SLIM.h + 1, aw, SLIM.h);
+      ui.score = R(gapL + Math.max(0, (hx - 2 - gapL - sw) >> 1), topY, sw, S.score.h);
+      topBottom = Math.max(bottomOf(ui.allies), bottomOf(mm), bottomOf(ui.score), bottomOf(pause));
+    } else {
+      // Too narrow for both (a 5 v 5 on a 320 px phone): the heads go in one row under the top band.
+      sw = Math.max(0, Math.min(S.score.w, gapR - gapL - 4));
+      ui.score = R(gapL + ((gapR - gapL - sw) >> 1), topY, sw, S.score.h);
+      const y = Math.max(bottomOf(mm), bottomOf(ui.score), bottomOf(pause)) + 2;
+      ui.allies = R(s.x + m, y, aw, SLIM.h);
+      const ex = Math.max(rightOf(ui.allies) + 4, s.x + s.w - m - ew);
+      ui.enemies = ex + ew <= s.x + s.w - m ? R(ex, y, ew, SLIM.h) : R(s.x + s.w - m - ew, bottomOf(ui.allies) + 1, ew, SLIM.h);
+      topBottom = Math.max(bottomOf(ui.allies), bottomOf(ui.enemies));
+    }
+    const fw = Math.min(S.feed.w, s.w - 2 * m);
+    ui.feed = R(s.x + s.w - m - fw, topBottom + 4, fw, feedH);
     const bw = Math.min(S.banner.w, s.w - 2 * m);
     // The banner goes under the kill feed (both show over the world for a few seconds).
-    ui.banner = R(s.x + (s.w - bw) / 2, Math.max(topBottom, ui.feed.h ? bottomOf(ui.feed) : 0) + 6, bw, S.banner.h);
+    ui.banner = R(s.x + (s.w - bw) / 2, bottomOf(ui.feed) + 6, bw, S.banner.h);
     const sh = L.uiLen(44); // slim: the shortest a touch target may be
-    ui.hero = R(s.x + m, itemsTop - 3 - sh, s.w - 2 * m, sh);
+    // Hold Fast and shop sit at the right end of the hero strip row (css px, 6 px apart).
+    const [, hyCss] = L.toCss(0, itemsTop - 3 - sh);
+    const hb = tl.buttons, bx = L.cssSafe.x + L.cssSafe.w - 8;
+    hb[1].x = bx - hb[1].w; hb[0].x = hb[1].x - 6 - hb[0].w;
+    hb[0].y = hb[1].y = Math.ceil(hyCss);
+    const hold = U(hb[0]);
+    ui.hero = R(s.x + m, itemsTop - 3 - sh, hold.x - 3 - (s.x + m), sh);
     const cw = L.uiLen(96), ch = L.uiLen(48);
     cancelUi = R(s.x + (s.w - cw) / 2, bottomOf(ui.banner) + 6, cw, ch);
     clear = R(s.x, topBottom + 2, s.w, ui.hero.y - 2 - topBottom - 2);
