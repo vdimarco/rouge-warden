@@ -60,7 +60,8 @@ import { createFeel } from './game/feel.js';
 import { createCamera } from './game/camera.js';
 import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES, LOOT_POOL } from './game/items.js';
 import { createAI, AI, AI_NAMES } from './game/ai.js';
-import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy } from './game/enemies.js';
+import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy, loadEnemyDef } from './game/enemies.js';
+import { recordBody, normalizeBody, bodyReward, bodyStyle, bodyBiome, placeBody, standPoint, bodyEnemyJson, bodyClips } from './game/lastbody.js';
 import { createPickups } from './game/pickups.js';
 import { loadTemplateLibrary, generateLevel } from './world/generate.js';
 import { walkCollision } from './world/traversal.js';
@@ -227,6 +228,8 @@ const game = {
   firstInputMs: -1,   // ms from page load to the first key or tap that played the cold open
   coldCalm: false,    // FIX11: the cold open's rats hold their attacks until the ATTACK prompt or the hero's first swing
   logoWait: false,    // FIX11: the first kill is in; the logo comes up once nothing is fighting the hero
+  bodyId: -1,         // jam twist: world id of your last body while it stands in the loaded room
+  bodyBiome: '',      // the biome whose arrival line about the body was said this run
 };
 /** Wave 1C: a key, click or tap arrived while the cold open waits (read and cleared by stepSim). */
 let coldKey = false;
@@ -237,6 +240,8 @@ const p1run = { gold: 0, cells: 0, flask: 0, flaskMax: 2, scrolls: [0, 0, 0], ti
 let run = p1run;
 /** Lane L's run and what belongs to it. Made once in boot(). */
 let theRun = null, runKill = null, templateLib = null;
+/** Jam twist (game/lastbody.js): the hero rig and clip JSON, and the body's enemy type per style, made on first use. */
+const heroBody = { rig: null, clips: {} }, bodyTypes = {};
 const songs = {};
 const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR' };
 /** Event counts since the last load or restart (play-tests assert on these). */
@@ -295,6 +300,8 @@ function onPlayerDie(x, y, killer) {
     sys.story.setLast(theRun.biomeId, by);
   }
   counters.deaths++; game.deathT = 0; playSound('death', x, y, 1);
+  // Jam twist: this body waits in the next run (meta is saved by theRun.die()).
+  if (game.mode === 'run' && theRun.level) sys.meta.lastBody = recordBody({ biomeId: theRun.biomeId, room: theRun.room, runNo: runNo(), loadout: sys.loadout.serialize() });
   if (game.mode === 'run') { theRun.die(); if (sys.music) sys.music.stinger('death'); }   // cells in hand are lost, meta is saved
 }
 function onRoomClear() {
@@ -1182,6 +1189,9 @@ async function boot() {
   hero.rigHandle = sys.rigDraw.registerRig(hero.rig);
   hero.clips = {};
   HERO_CLIPS.forEach((n, i) => { hero.clips[ANIM[n]] = loadClip(clipJsons[i], hero.rig); });
+  // Jam twist: your last body is drawn with the hero's own rig and clips.
+  heroBody.rig = rigJson;
+  HERO_CLIPS.forEach((n, i) => { heroBody.clips[n.toLowerCase()] = clipJsons[i]; });
   hero.attachFlame = rigAttachIndex(hero.rig, 'flame');
   hero.attachHand = rigAttachIndex(hero.rig, 'hand');
   hero.attachTip = rigAttachIndex(hero.rig, 'weaponTip');
@@ -1232,12 +1242,13 @@ async function boot() {
   sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage, combat: sys.combat });
   theRun = createRun(1, sys.meta, {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
-    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, freeEntity: freeRunEntity, onWin, onSafehouse, onRune },
+    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, extraEnemies: spawnLastBody, freeEntity: freeRunEntity, onWin, onSafehouse, onRune },
   });
   const baseRunKill = sys.world.onKill;
   // Lane LOOT: kills also charge OVERDRIVE, set off Volatile Core and give an elite's item and augment offer.
   runKill = (id, kind, elite, x, y, killer) => {
     baseRunKill(id, kind, elite, x, y, killer); sys.loadout.onKill(id, kind, elite, x, y, killer);
+    if (id === game.bodyId) lastBodyBeaten(x, y);
     // Wave 1C: the cold open's first kill brings the logo up over play.
     if (game.coldRun && game.firstKillTicks < 0) { game.firstKillTicks = theRun.timeTicks; game.logoWait = true; }   // FIX11 (finding 12): up once the fight is over
     // Lane STORY: a working dead may say something as it breaks; an elite leaves a memory ember.
@@ -1646,6 +1657,7 @@ function reserveZero() {
 function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   const pl = sys.player, cam = sys.camera, world = sys.world;
   dropBoss();
+  game.bodyId = -1;
   room = rm; roomW = rm.pxW; roomH = rm.pxH;
   sys.tiles = createTiles(rm.w, rm.h, rm.collision);
   sys.walkTiles = createTiles(rm.w, rm.h, rm.walk || walkCollision(rm.w, rm.h, rm.collision));
@@ -1772,6 +1784,65 @@ function spawnRunEnemy(spawn, index) {
   return id;
 }
 
+/** Jam twist: the body's enemy type for a style ('blade' | 'gun'), registered with the enemy view on first use. */
+function lastBodyType(style) {
+  let def = bodyTypes[style];
+  if (!def) {
+    def = bodyTypes[style] = loadEnemyDef(bodyEnemyJson(style));
+    sys.enemyView.addType(def, heroBody.rig, bodyClips(style, heroBody.clips));
+  }
+  return def;
+}
+const itemSlot = (id) => (ITEM_INFO[id] ? ITEM_INFO[id].slot : '');
+
+/**
+ * hooks.extraEnemies: your last body, when this is the room it waits in. It stands on a floor in the room,
+ * facing the door you came in by. A side room is preferred (game/lastbody.js placeBody), so it is a fight
+ * the player chooses. Nona says one line the first time each run that the body is near, and when it is met.
+ */
+function spawnLastBody(rm, roomIndex) {
+  const rec = sys.meta.lastBody;
+  if (game.mode !== 'run' || !game.enemies || !rec || !heroBody.rig) return 0;
+  if (placeBody(rec, theRun.level, theRun.biomeId) !== roomIndex) return 0;
+  const p = standPoint(rm, TILE_PX);
+  if (!p) return 0;
+  sys.ai.spawnIndex = -1;
+  const id = spawnEnemy(sys.ai, lastBodyType(bodyStyle(rec, itemSlot)), p.x, p.y, theRun.depth, false);
+  if (id < 0) return 0;
+  const slot = sys.ai.slotOf(id), pl = sys.player;
+  if (slot >= 0 && pl) sys.ai.face(id, pl.x < p.x ? -1 : 1);
+  game.bodyId = id;
+  game.banner = 'YOUR LAST BODY'; game.bannerT = 210;
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, '', 0);
+  storySay(st.pick('BODY.'), { anchor: 'bottom', owner: 'body' });
+  return 1;
+}
+/** On entering a biome where the body waits: a word from Nona, so the detour is a choice the player can make. */
+function lastBodyNear() {
+  const rec = sys.meta.lastBody;
+  if (game.mode !== 'run' || !rec || game.bodyBiome === theRun.biomeId || bodyBiome(rec) !== theRun.biomeId) return;
+  if (placeBody(rec, theRun.level, theRun.biomeId) < 0) return;
+  game.bodyBiome = theRun.biomeId;
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, '', 0);
+  storySay(st.pick('BODYNEAR.'), { anchor: 'bottom', owner: 'body' });
+}
+/** The body is down: it drops the item it carried, and is gone for good. */
+function lastBodyBeaten(x, y) {
+  const rec = sys.meta.lastBody;
+  game.bodyId = -1;
+  if (!rec) return;
+  const item = bodyReward(rec);
+  if (item && ITEM_INFO[item]) sys.loadout.drop(item, x, y);
+  sys.meta.lastBody = null;
+  sys.meta.save();
+  game.banner = 'YOU TOOK IT BACK'; game.bannerT = 180;
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, '', 0);
+  storySay(st.pick('BODYWIN.'), { anchor: 'bottom', owner: 'body' });
+}
+
 /** hooks.freeEntity: an entity the room swap removes. Enemies give back their actor, AI row and hurtbox. */
 function freeRunEntity(id) { sys.ai.release(id); }
 
@@ -1797,6 +1868,7 @@ function onBiome(level, biomeId) {
   const m = mapLayout(level);
   sys.hud.setMap(m.nodes, m.links);
   game.banner = BANNERS[biomeId] || ''; game.bannerT = 210;
+  lastBodyNear();
   // The passage between biomes refilled the medkit (run.enterPassage); the hero owns the charges.
   if (sys.player && theRun.biomesEntered > 1) sys.player.medkits = Math.max(sys.player.medkits, theRun.flaskMax);
 }
@@ -1845,6 +1917,7 @@ function startRun(seed, prm) {
   sys.rng = createRng(game.seed);
   sys.menus.close();
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
+  game.bodyId = -1; game.bodyBiome = '';
   if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
   if (!sys.walkTiles) sys.walkTiles = sys.tiles;
   newGame(0, 0);
@@ -2324,6 +2397,16 @@ const pv = window.__pv = {
   giveItem(id, slot) { return sys.loadout.give(id, slot); },
   /** Put item `id` on the floor at (x, y) feet px (default: 24 px in front of the hero). */
   dropItem(id, x, y) { const pl = sys.player; return sys.loadout.drop(id, x === undefined ? pl.x + pl.facing * 24 : x, y === undefined ? pl.y : y); },
+  /**
+   * Jam twist: your last body. lastBody() is { rec, room, here } (rec: the saved record or null; room: the
+   * index of the room it waits in this level, -1 for none; here: its world id in the loaded room, -1 for none).
+   * setLastBody(rec) puts a record in meta (null clears it); it shows the next time its room is entered.
+   */
+  lastBody() {
+    const rec = sys.meta.lastBody;
+    return { rec: rec ? { ...rec } : null, room: rec && theRun && theRun.level ? placeBody(rec, theRun.level, theRun.biomeId) : -1, here: game.bodyId };
+  },
+  setLastBody(rec) { sys.meta.lastBody = rec ? normalizeBody(rec) : null; sys.meta.save(); return pv.lastBody(); },
   /** Take augment `id` at once (as if picked from an offer). */
   grantAugment(id) { sys.loadout.state.pending++; return sys.loadout.pick(id); },
   /** Set the OVERDRIVE charge (0..1). */

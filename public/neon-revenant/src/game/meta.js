@@ -8,6 +8,7 @@ import { loadSave, writeSave } from '../core/save.js';
 import { RUNE } from '../contracts.js';
 import { normalizeStory } from './story.js';
 import { normalizeTutor } from './tutor.js';
+import { normalizeBody } from './lastbody.js';
 
 /** Persistent unlocks: id -> cost in banked Neural Cells and a display name. */
 export const UNLOCKS = Object.freeze({
@@ -63,6 +64,8 @@ export function loadMeta(opts) {
     story: normalizeStory(d.story),
     /** Lane TUTOR: lessons learned, skipped and in progress (game/tutor.js). */
     tutor: normalizeTutor(d.tutor),
+    /** Jam twist: the body the hero died in last run (game/lastbody.js), or null once beaten. */
+    lastBody: normalizeBody(d.lastBody),
     /** False when the last save() could not be stored. */
     saved: true,
 
@@ -129,6 +132,7 @@ export function loadMeta(opts) {
         bestDepth: meta.bestDepth, bestTimeTicks: meta.bestTimeTicks,
         story: meta.story,
         tutor: meta.tutor,
+        lastBody: meta.lastBody,
       };
     },
 

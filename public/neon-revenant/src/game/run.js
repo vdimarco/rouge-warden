@@ -27,6 +27,8 @@
 //       and stored pickups are in place and before enemies are spawned.
 //   hooks.spawnEnemy(spawn, index, room) -> world entity id (or -1)
 //       make one enemy from room.spawns[index]. Not called for spawns already killed.
+//   hooks.extraEnemies(room, roomIndex) -> number of enemies it spawned that are not in room.spawns
+//                                 (your last body). They hold the room until they are killed.
 //   hooks.freeEntity(id)          free the actor and animator of an entity the room swap removes
 //   hooks.onBiome(level, biomeId) palette, music, reverb
 //   hooks.onDeath(run), hooks.onRestart(run), hooks.onWin(run)
@@ -342,6 +344,7 @@ export function createRun(seed, meta, deps) {
           if (typeof id === 'number' && id >= 0 && world.alive[id]) { world.spawnIndex[id] = i; spawnedHere++; }
         }
       }
+      if (hooks.extraEnemies) spawnedHere += hooks.extraEnemies(room, roomIndex) | 0;
       if (spawnedHere === 0 && world.hostileCount() === 0) st.cleared = true;
 
       if (bus) bus.emit(EVENT.ROOM_ENTER, roomIndex, portalIndex < 0 ? 0 : portalIndex, 0, 0);

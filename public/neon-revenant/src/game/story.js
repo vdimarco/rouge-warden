@@ -36,7 +36,8 @@ export function speakerOf(id, chalk) {
   if (chalk) return 'chalk';
   const p = id.slice(0, id.indexOf('.') < 0 ? id.length : id.indexOf('.'));
   switch (p) {
-    case 'START': case 'SAFE': case 'IDLE': case 'BANK': case 'BENCH': case 'BUY': case 'NONA': case 'WIN': return 'nona';
+    case 'START': case 'SAFE': case 'IDLE': case 'BANK': case 'BENCH': case 'BUY': case 'NONA': case 'WIN':
+    case 'BODY': case 'BODYNEAR': case 'BODYWIN': return 'nona';      // jam twist: your last body (game/lastbody.js)
     case 'PIM': case 'ITEM': return 'pim';
     case 'LAT': case 'TERM': case 'OBJ': case 'GREY': return 'lattice';
     case 'EMBER': return 'rui';
