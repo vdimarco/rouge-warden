@@ -63,7 +63,7 @@ await test('colorblind: a toggle in the settings screen, saved, read live (no ap
   assert.equal(SETTINGS_DEFAULTS.colorblind, false);
   assert.ok(LIVE_SETTINGS.includes('colorblind'));
   assert.ok(ROWS.some((r) => r.key === 'colorblind' && r.kind === 'toggle'));
-  assert.equal(ROWS[ROWS.length - 1].kind, 'page', 'the Keys page stays last');
+  assert.equal(ROWS[ROWS.length - 1].key, 'colorblind', 'the new row is last, so the rows before it keep their pages');
   const s = memory(), st = createSettings(s);
   assert.equal(st.set('colorblind', true), true);
   assert.equal(createSettings(s).get('colorblind'), true, 'kept after a reload');

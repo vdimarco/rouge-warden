@@ -81,9 +81,10 @@ function keysPage(ui, L, s) {
   return act;
 }
 
-// R5 P5F (M-META): the colorblind team cue (a toggle, ui/settings.js `colorblind`) sits before the Keys page.
-// text.js SETTINGS is shared; the row is added here so the settings contract keeps its list.
-export const ROWS = [...SETTINGS.filter((r) => r.kind !== 'page'), { key: 'colorblind', label: 'Colorblind cue', kind: 'toggle' }, ...SETTINGS.filter((r) => r.kind === 'page')];
+// R5 P5F (M-META): the colorblind team cue (a toggle, ui/settings.js `colorblind`) is the last row, after the
+// Keys page, so the rows before it keep their pages on short screens. text.js SETTINGS is shared; the row
+// is added here so the settings contract keeps its list.
+export const ROWS = [...SETTINGS, { key: 'colorblind', label: 'Colorblind cue', kind: 'toggle' }];
 
 export const screen = {
   id: 'settings',
@@ -93,7 +94,7 @@ export const screen = {
     const top = heading(ui, L, 'Settings', { id: 'settings:heading' }) + 4;
     const v = { ...SETTINGS_DEFAULTS, ...((s.app && s.app.settings) || {}) };
     const S = L.safe, touch = isTouch(L), bh = btnH(L);
-    const rh = touch ? bh + 3 : 13;
+    let rh = touch ? bh + 3 : 13;
     // Columns and pages (Mobile package): two columns only where a label and its control fit in one;
     // rows that do not fit the height go to pages with Prev and Next, so no label is cut.
     const ctlW = touch ? Math.max(3 * bh + 4, 64) : 64;
@@ -102,6 +103,9 @@ export const screen = {
     const needW = labelW + 6 + ctlW;
     const room = S.y + S.h - top;
     const two = 2 * needW + 8 <= S.w - 8;
+    // R5 P5F: with the colorblind row, tighten the gap between touch rows (down to 1 UI px; the buttons keep
+    // their 44 css px) when that keeps every row on one page.
+    if (touch) for (const g of [2, 1]) { const c = two ? 2 : 1; if (Math.ceil(ROWS.length / c) * rh + 4 <= room) break; if (Math.ceil(ROWS.length / c) * (bh + g) + 4 <= room) { rh = bh + g; break; } }
     let cols = room < ROWS.length * rh + 4 && two ? 2 : 1;
     let per = Math.ceil(ROWS.length / cols), pages = 1;
     if (per * rh + 4 > room) { per = Math.max(1, Math.floor((room - bh - 6) / rh)); pages = Math.ceil(ROWS.length / (per * cols)); }

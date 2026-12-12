@@ -88,15 +88,25 @@ export const screen = {
     if (p.page === 'profile') return profilePage(ui, L, s);
     const top = L.safe.y + Math.max(6, Math.floor(L.safe.h * 0.08));
     const bottom = drawTitle(ui, L, top);
-    const items = MENU.map((m) => up(m[1]));
     const rh = rowH(L);
-    const ms = ui.menuSize(items, { rowH: rh });
+    // Short screens (R5 P5F): when five rows do not fit under the title, Play, How to play and Settings stay
+    // in the menu and Practice and Profile stand as two buttons beside it (same ids as the menu rows).
+    const all = ui.menuSize(MENU.map((m) => up(m[1])), { rowH: rh });
+    const fits = bottom + 8 + all.h <= L.safe.y + L.safe.h - 12;
+    const items = (fits ? MENU : MENU.slice(0, 3)).map((m) => up(m[1]));
+    const ms = fits ? all : ui.menuSize(items, { rowH: rh });
+    const sideW = fits ? 0 : ms.w + 6;
     // the menu sits in the lower middle, as in title.webp
     const my = Math.max(bottom + 8, L.safe.y + Math.floor(L.safe.h * 0.8) - Math.floor(ms.h / 2));
-    const mx = L.safe.x + Math.floor((L.safe.w - ms.w) / 2);
+    const mx = L.safe.x + Math.floor((L.safe.w - ms.w - sideW) / 2);
     const y = Math.min(my, L.safe.y + L.safe.h - ms.h - 12);
     defaultFocus(ui, 'title:menu:0');
-    const hit = ui.menu('title:menu', mx, y, items, { rowH: rh });
+    let hit = ui.menu('title:menu', mx, y, items, { rowH: rh });
+    if (!fits) {
+      const bx = mx + ms.w + 6, bw = ms.w, bh = Math.max(rh, 11), gap = 3;
+      const by = y + Math.max(0, Math.floor((ms.h - 2 * bh - gap) / 2));
+      for (let k = 3; k < MENU.length; k++) if (ui.button('title:menu:' + k, bx, by + (k - 3) * (bh + gap), bw, bh, up(MENU[k][1]))) hit = k;
+    }
     if (!(s.app && s.app.unlocked)) {
       const blink = Math.floor((s.t || 0) * 2) % 2 === 0;
       if (blink || (s.app && s.app.reducedMotion)) text(ui, 'Press any key', L.safe.x + Math.floor(L.safe.w / 2), y + ms.h + 4, { align: 'center', outline: true, id: 'title:press' });
