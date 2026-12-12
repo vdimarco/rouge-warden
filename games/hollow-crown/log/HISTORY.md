@@ -3791,3 +3791,15 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Tests: objectives 9/9, rules 23/23, level 8/8, sim 27/27, kits 32/32, ai 9/9, bots 8/9 and anim 36/37 (known), nav 14/14 (12/14 once under load).
 - Still open: wiring in `bots/index.js` and logging in `bot.mjs` (P4C); drawing the objectives (P4F); side balance in 3v3 (team 1 wins 50 of 80 with and without the layer).
 
+
+## 2026-12-12 R4 integration
+
+- Pulled the branch after P4A to P4F and their fix rounds. All interfaces checked.
+- Already wired by P4E: `fx.player.setViewer` at match start, `allies` and `size` to `createMatch`, the self ring 0.76, picking by `renderer.charScale`, wells and stones on the minimap.
+- Wired now: `scene.js` passes the viewer-relative `team` ('ally', 'enemy', 'self') and `hero` to `writeInstance`, so team outlines and hidden-hero lines work on units without bars. Debug `RENDER_FLAGS` list `teamRims` and `hiddenHeroes`.
+- The P4D objective layer is now in `bots/index.js`, behind `opts.objectives`, and it is off. With it on, `bot.mjs 20 normal 1` fails the core-build gate (74 of 120 full builds against 84) and last hits fall from 17.2 to 10.7 a hero; `series` then ranks last hits backwards (Easy 12.1, Normal 10.7, Hard 9.7). A cap of one hero a team (3v3) did not fix the gate (77 of 120) and dropped both stones under 60%. So it stays off until P4C and P4D tune it together.
+- Checks follow the decisions: `bots.test` Hard goldPct 0 (D7); `match.e2e` 6 heroes and 6 rows (D2); `style.e2e` heroes 21 to 32 px and creeps 16 to 18 px (D4); `places.e2e` counts every pine kind. `hitfeel.e2e`, `dusk.e2e` and the `fighters.e2e` live frame pin `size: 5`, because their frames were tuned on 5v5. The fighters live frame failed at HEAD too (2 bars matched, the 3v3 bots changed the frame).
+- Node tests: all pass except anim 36/37 (known). bots 9/9, nav 14/14, objectives 9/9, teams 7/7.
+- Bots: `bot.mjs 20 normal 1` all pass. 20/20 end in 7:00 to 10:00 (all on a Crownstone), core build 4.67 of 5 and 84 of 120 full, Cindermaw 8/20, level 11.77, last hits 17.2, kill gap 1.50, wins 8-12. `bot.mjs 10 series 1`: last hits ranked Hard 20.6, Normal 17.3, Easy 13.8 (pass); Easy 5/10 and Hard 5/10 against Normal (bounds fail, known P4C open).
+- Browser (port 8881, shimmer on 8765): controls 14/14, input 22/23 (Space held, known), hud 32/32, mobile 119/119, touch 20/20, match 4/5 (was 2/5; casts drawn fails, known), light 12/12, ground 2/2, shimmer 5/5, boot 10/12, render 13/15, places 8/10 (known), style 16/16 (was 12/16), fighters 19/19, spellread 3/3, info 19/19, world 10/10, dusk 9/9 (was 7/9), hitfeel 8/8 (was 7/8). Not run: perf (known over 33 ms), layout, ui, models.
+- Shots in `log/shots/r4/`: day at 1:10 and a fight at 3:22 (Wren's ultimate, 4 heroes near), 1280x720 and 390x844. Day reads well: big fighters, bars over heads, clear lane. The fight is a heap of overlapping red and teal rings over a crowd; the units are hard to pick out. The first-time hint stays on screen while a bot plays the hero. At 390x844 the HUD bands leave the middle clear.
