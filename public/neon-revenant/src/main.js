@@ -322,6 +322,26 @@ function iceHit(x, y, r, dir) {
   return false;
 }
 const ICE_DAMAGE = FROZEN_TUNE.damage;
+const ICE_AIM_RANGE = 200;
+const iceTarget = { x: 0, y: 0 };
+/** Where a shard at (x, y) flying the way dir faces aims: the middle of the nearest enemy or boss in front, or null. */
+function iceAim(x, y, dir) {
+  const ai = sys.ai;
+  let best = ICE_AIM_RANGE * ICE_AIM_RANGE, found = false;
+  for (let i = 0; i < ai.count; i++) {
+    if (!ai.alive[i] || ai.state[i] === AI.DEAD) continue;
+    const d = ai.defs[i], ex = ai.bx[i] + d.w / 2, ey = ai.by[i] + d.h / 2, dx = ex - x, dy = ey - y;
+    if (dx * dir < 8) continue;
+    const q = dx * dx + dy * dy;
+    if (q < best) { best = q; iceTarget.x = ex; iceTarget.y = ey; found = true; }
+  }
+  const b = sys.boss;
+  if (b && b.alive) {
+    const ey = b.y - b.def.h / 2, dx = b.x - x, dy = ey - y, q = dx * dx + dy * dy;
+    if (dx * dir >= 8 && q < best) { iceTarget.x = b.x; iceTarget.y = ey; found = true; }
+  }
+  return found ? iceTarget : null;
+}
 function onTelegraph(id, attack, ticks) { if (!barked.has(id)) { barked.add(id); storyBark(id, 'see', 20); } counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
 function onStagger() { counters.staggers++; }
 function onPickup(kind, amount, x, y) {
@@ -632,7 +652,7 @@ function stepSim(tick) {
   const px = a.x[pa] + a.w[pa] / 2, py = a.y[pa] + a.h[pa];
   world.x[pl.id] = px; world.y[pl.id] = py; world.hp[pl.id] = pl.hp;
   // Jam twist: frozen rain. A swing while the drops hang sends the ice in reach flying; the rain's clock is held.
-  if (pl.attacks !== frozenSwings) { frozenSwings = pl.attacks; frozenRain.swing(pl.x, pl.y, pl.facing); }
+  if (pl.attacks !== frozenSwings) { frozenSwings = pl.attacks; frozenRain.swing(pl.x, pl.y, pl.facing, iceAim); }
   frozenRain.update(iceHit);
   { const rn = sys.vfx.rain; rn.clock = rn.clock < 0 ? tick : rn.clock + (frozenRain.frozen > 0 ? 0 : 1); rn.ice = frozenRain.fade; }
   // 4. enemies

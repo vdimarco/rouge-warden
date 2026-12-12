@@ -5,7 +5,7 @@
 //
 //   const fr = createFrozenRain()
 //   fr.trigger(x, y, facing, walk, real)   a parry at the hero's feet (x, y): freeze, place the ice
-//   fr.swing(x, y, facing)                 the hero swung: the ice in reach flies
+//   fr.swing(x, y, facing, aimAt)          the hero swung: the ice in reach flies at a target in front, or down to chest height
 //   fr.update(hitAt)                       once per tick; hitAt(x, y) -> a target id or -1, called for flying shards
 //   fr.clear()                             a room swap or a new run: the ice is gone, the grid is as it was
 //   fr.frozen                              ticks of freeze left (0 = the rain falls); fr.fade 0..1 for the drawer
@@ -35,7 +35,7 @@ export const SHARD_STATE = Object.freeze({ NONE: S_NONE, HANG: S_HANG, FLY: S_FL
 
 export function createFrozenRain(tune = FROZEN_TUNE) {
   const MAX = tune.pattern.length;
-  const sx = new Float32Array(MAX), sy = new Float32Array(MAX), svx = new Float32Array(MAX);
+  const sx = new Float32Array(MAX), sy = new Float32Array(MAX), svx = new Float32Array(MAX), svy = new Float32Array(MAX);
   const st = new Uint8Array(MAX), sl = new Int16Array(MAX);
   const cx = new Int16Array(MAX), cy = new Int16Array(MAX), was = new Uint8Array(MAX), held = new Uint8Array(MAX);
   let walk = null, cool = 0;
@@ -78,8 +78,13 @@ export function createFrozenRain(tune = FROZEN_TUNE) {
       return n;
     },
 
-    /** The hero swung while the drops hang: the ice within reach flies the way the hero faces. */
-    swing(x, y, facing) {
+    /**
+     * The hero swung while the drops hang: the ice within reach flies the way the hero faces. The drops hang above
+     * head height, so each one aims: at the point aimAt(x, y, dir) gives (an enemy in front), else down to the
+     * hero's chest height a little ahead. A shard never flies backwards.
+     * @param {(x:number, y:number, dir:number) => ({x:number, y:number}|null)} [aimAt]
+     */
+    swing(x, y, facing, aimAt) {
       if (fr.frozen <= 0) return 0;
       const f = facing < 0 ? -1 : 1;
       let n = 0;
@@ -88,7 +93,12 @@ export function createFrozenRain(tune = FROZEN_TUNE) {
         const dx = sx[i] - x, dy = sy[i] - (y - 14);
         if (dx * dx + dy * dy > tune.reach * tune.reach) continue;
         release(i);
-        st[i] = S_FLY; sl[i] = tune.life; svx[i] = f * tune.speed;
+        st[i] = S_FLY; sl[i] = tune.life;
+        const t = aimAt ? aimAt(sx[i], sy[i], f) : null;
+        let ax = t ? t.x - sx[i] : f * 100, ay = t ? t.y - sy[i] : (y - 12) - sy[i];
+        if (ax * f < 24) ax = f * 24;                         // always forward, never straight down
+        const len = Math.hypot(ax, ay) || 1;
+        svx[i] = ax / len * tune.speed; svy[i] = ay / len * tune.speed;
         n++;
       }
       return n;
@@ -103,7 +113,7 @@ export function createFrozenRain(tune = FROZEN_TUNE) {
       }
       for (let i = 0; i < MAX; i++) {
         if (st[i] !== S_FLY) continue;
-        sx[i] += svx[i] / 60;
+        sx[i] += svx[i] / 60; sy[i] += svy[i] / 60;
         if (--sl[i] <= 0) { st[i] = S_NONE; continue; }
         if (hitAt && hitAt(sx[i], sy[i] - 3, tune.hitRadius, svx[i] < 0 ? -1 : 1)) { st[i] = S_NONE; fr.hits++; }
       }

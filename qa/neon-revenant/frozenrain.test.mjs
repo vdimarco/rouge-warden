@@ -74,6 +74,28 @@ test('a swing sends the ice in reach flying the way the hero faces, and it hits'
   assert.ok(flying <= sent - 1);
 });
 
+test('a swing aims the ice at an enemy in front, down at body height, not flat over its head', () => {
+  const { walk, real } = room();
+  const fr = createFrozenRain();
+  fr.trigger(heroX, heroY, 1, walk, real);
+  const ex = heroX + 90, ey = heroY - 12;                  // an enemy's middle, standing on the hero's floor
+  const sent = fr.swing(heroX, heroY, 1, (x, y, dir) => (dir > 0 ? { x: ex, y: ey } : null));
+  assert.ok(sent >= 1);
+  let hit = false;
+  for (let t = 0; t < 40 && !hit; t++) fr.update((x, y, r) => { if (Math.abs(x - ex) < 6 + r && Math.abs(y - ey) < 13 + r) { hit = true; return true; } return false; });
+  assert.ok(hit, 'a shard reached the enemy at body height');
+  // with no target in front, the ice drops to chest height ahead of the hero, still forward
+  const fr2 = createFrozenRain();
+  fr2.trigger(heroX, heroY, -1, walk, real);
+  fr2.swing(heroX, heroY, -1, () => null);
+  for (let i = 0; i < fr2.shards.n; i++) if (fr2.shards.state[i] === SHARD_STATE.FLY) {
+    const y0 = fr2.shards.y[i], x0 = fr2.shards.x[i];
+    fr2.update();
+    assert.ok(fr2.shards.x[i] < x0, 'flies the way the hero faces');
+    assert.ok(fr2.shards.y[i] > y0, 'and down toward chest height');
+  }
+});
+
 test('a room swap clears the ice and puts the grid back', () => {
   const { walk, real } = room();
   const fr = createFrozenRain();
