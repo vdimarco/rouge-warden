@@ -1,0 +1,5 @@
+- [x] `build.mjs`: jam page with no switcher, analytics or play-test recorder; relative paths; quiet.js beside it; ZIP with index.html at the root
+- [x] `check.mjs`: ZIP root, relative paths, no tracking or network calls, every module and data file, size budget
+- [x] Build and check pass (308 files, 2.31 MB unpacked, 0.80 MB ZIP)
+- [ ] Boot the unpacked ZIP in a desktop browser with the network off, and resize the window during a run
+- [ ] Measure the time to the first playable screen on an ordinary laptop (target under 2 seconds)

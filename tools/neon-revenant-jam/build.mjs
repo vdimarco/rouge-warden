@@ -1,0 +1,82 @@
+// Builds the OpenGame Jam copy of Neon Revenant: a folder and a ZIP with index.html at the root.
+// The jam copy is the arcade game without the arcade: no game switcher, no arcade analytics and no
+// play-test recorder (the jam bans tracking), and every path is relative, so the ZIP runs from any folder
+// and with no network.
+//
+//   node tools/neon-revenant-jam/build.mjs          -> dist/neon-revenant-jam/ and dist/neon-revenant-jam.zip
+//   node tools/neon-revenant-jam/build.mjs --no-zip -> the folder only
+//
+// Then check it: node tools/neon-revenant-jam/check.mjs
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const GAME = join(ROOT, 'public/neon-revenant');
+const QUIET = join(ROOT, 'public/arcade/quiet.js');
+export const OUT = join(ROOT, 'dist/neon-revenant-jam');
+export const ZIP = join(ROOT, 'dist/neon-revenant-jam.zip');
+
+/** Cut one piece out of the page. A piece that is not there means the arcade page changed: stop, do not ship a half-cleaned page. */
+function cut(html, piece, what, replacement = '') {
+  if (!html.includes(piece)) throw new Error(`jam build: the arcade page no longer has ${what}. Update build.mjs.`);
+  return html.replace(piece, replacement);
+}
+function cutRe(html, re, what, replacement = '') {
+  if (!re.test(html)) throw new Error(`jam build: the arcade page no longer has ${what}. Update build.mjs.`);
+  return html.replace(re, replacement);
+}
+
+export function jamPage(html) {
+  html = cut(html, '<script src="/arcade/quiet.js"></script>', 'the quiet script', '<script src="./quiet.js"></script>');
+  html = cut(html, '<title>NEON REVENANT · Cottage Arcade</title>', 'the arcade title', '<title>NEON REVENANT</title>');
+  // Social cards point at the arcade's address. The jam page has its own listing, so drop them.
+  html = cutRe(html, /\n<meta property="og:[^\n]*>(\n<meta (property="og:|name="twitter:)[^\n]*>)*/, 'the social card tags');
+  html = cut(html, '<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">\n', 'the arcade icon');
+  // The arcade's game switcher: its styles, the address fix, the script, the button and the script that drives it.
+  html = cutRe(html, /\n  \/\* The arcade's game switcher button:[\s\S]*?\n  \}\n(?=<\/style>)/, "the switcher's styles", '\n');
+  html = cutRe(html, /<script>\n  \/\/ Give the address its trailing slash[\s\S]*?<\/script>\n/, 'the address fix');
+  html = cut(html, '<script src="/arcade/switch.js"></script>\n', 'the switcher script');
+  html = cut(html, '<button id="games" type="button" aria-label="Switch game" data-switch><span>GAMES</span></button>\n', 'the GAMES button');
+  html = cutRe(html, /<script>\n  \(\(\) => \{\n    const button = document.getElementById\('games'\);[\s\S]*?<\/script>\n/, "the button's script");
+  html = cutRe(html, /<!-- Absolute, so the game also loads[^\n]*\n<script type="module" src="\/neon-revenant\/src\/main.js"><\/script>/,
+    'the game script', '<script type="module" src="./src/main.js"></script>');
+  // No tracking in the jam build.
+  html = cut(html, '<script src="/arcade/analytics.js" data-game="neon-revenant"></script>\n', 'the analytics script');
+  html = cutRe(html, /<!-- Records a run for review[^\n]*\n<script src="\/neon-revenant\/playtest.js" defer><\/script>\n/, 'the play-test recorder');
+  return html;
+}
+
+export function build({ zip = true } = {}) {
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+  cpSync(join(GAME, 'src'), join(OUT, 'src'), { recursive: true });
+  // The quiet script's own notes name its arcade path. Point them at the jam copy.
+  writeFileSync(join(OUT, 'quiet.js'), readFileSync(QUIET, 'utf8').replaceAll('/arcade/quiet.js', './quiet.js'));
+  writeFileSync(join(OUT, 'index.html'), jamPage(readFileSync(join(GAME, 'index.html'), 'utf8')));
+  if (zip) {
+    rmSync(ZIP, { force: true });
+    // -X: no extra file attributes, -9: smallest. Run inside the folder so index.html sits at the ZIP's root.
+    execFileSync('zip', ['-q', '-r', '-X', '-9', ZIP, '.'], { cwd: OUT });
+  }
+  return { files: countFiles(OUT), bytes: sizeOf(OUT), zipBytes: zip ? statSync(ZIP).size : 0 };
+}
+
+function walk(dir, fn) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, fn); else fn(p);
+  }
+}
+function countFiles(dir) { let n = 0; walk(dir, () => n++); return n; }
+function sizeOf(dir) { let n = 0; walk(dir, (p) => { n += statSync(p).size; }); return n; }
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (!existsSync(GAME)) throw new Error('no public/neon-revenant');
+  const r = build({ zip: !process.argv.includes('--no-zip') });
+  const mb = (b) => (b / 1048576).toFixed(2) + ' MB';
+  console.log(`jam build: ${r.files} files, ${mb(r.bytes)}${r.zipBytes ? `, ZIP ${mb(r.zipBytes)}` : ''}`);
+  console.log(`  ${OUT}`);
+  if (r.zipBytes) console.log(`  ${ZIP}`);
+}
