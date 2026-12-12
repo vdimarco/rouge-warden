@@ -12,7 +12,8 @@
 //     crownstone ending (slow, camera, victory pose) before the result, with an MVP id.
 //  5. (R1 fix) Casts and deaths are drawn: 15 s stepped one tick a frame from 2:00; every cast on screen
 //     plays a clip with a cast or release event within 1 s, and every seen death plays the death clip.
-//     Item actives (ability ids '<item>.use', P5B) have no cast clip and are left out (P5C).
+//     Item actives (ability ids '<item>.use', P5B) have no cast clip and are left out (P5C). On screen
+//     means the caster's ground point is in the low-res frame (a culled unit keeps a frozen rig).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,14 +124,26 @@ await check('casts and deaths are drawn (15 s, one tick a frame)', async () => {
     const hc = window.__hc, t0 = hc.state().tick, deaths = new Map(), onScreen = new Map();
     for (let k = 0; k < 450; k++) {
       hc.step(1);
-      for (const e of hc.events(hc.state().tick - 1)) if (e.type === 'castStart' && !onScreen.has(e.id + ':' + e.tick)) { const ab = window.__hcApp.mirror.f.castAb[e.id] || ''; onScreen.set(e.id + ':' + e.tick, !!hc.anim(e.id) && !/\.use$/.test(ab)); }
+      // On screen: the caster has a rig and its ground point is inside the low-res frame. A rig alone is
+      // not enough: a unit off screen keeps its slot but the scene does not drive it (culled), so its
+      // clip is frozen (R5 P5C fix: Wren and Ossery casting just off screen were counted as missed).
+      for (const e of hc.events(hc.state().tick - 1)) if (e.type === 'castStart' && !onScreen.has(e.id + ':' + e.tick)) {
+        const app = window.__hcApp, ab = app.mirror.f.castAb[e.id] || '', vf = (app.view.world || app.mirror).f;
+        const x = vf.x[e.id], z = vf.z[e.id], p = hc.project(x, app.map ? app.map.heightAt(x, z) : 0, z), [W, H] = app.renderer.size.low;
+        const inView = p[0] >= 0 && p[1] >= 0 && p[0] < W && p[1] < H;
+        onScreen.set(e.id + ':' + e.tick, !!hc.anim(e.id) && inView && !/\.use$/.test(ab));
+      }
       for (const e of hc.events(hc.state().tick - 1)) if (e.type === 'death' && !deaths.has(e.id + ':' + e.tick)) deaths.set(e.id + ':' + e.tick, { id: e.id, tick: e.tick, clip: null });
       for (const d of deaths.values()) if (!d.clip) { const a = hc.anim(d.id); if (a) d.rig = true; if (a && a.clip === 'death') d.clip = 'death'; }
     }
     // Only casts of units on screen (with a rig in the view) can be drawn.
     const all = hc.events(t0).filter((e) => e.type === 'castStart'), casts = all.filter((e) => onScreen.get(e.id + ':' + e.tick));
     const ae = hc.animEvents(t0);
-    const drawn = casts.filter((c) => ae.some((a) => a.id === c.id && a.tick >= c.tick && a.tick <= c.tick + 30 && (a.name === 'cast' || a.name === 'release')));
+    // The cast clip's key event: 'cast' or 'release'; 'hit' only in a cast clip that has neither (the
+    // scene's own rule for castEv, scene.js), e.g. a slam whose key moment is the hit.
+    const keyed = new Set(ae.filter((a) => a.name === 'cast' || a.name === 'release').map((a) => a.clip));
+    const key = (a) => a.name === 'cast' || a.name === 'release' || (a.name === 'hit' && /^cast/.test(a.clip) && !keyed.has(a.clip));
+    const drawn = casts.filter((c) => ae.some((a) => a.id === c.id && a.tick >= c.tick && a.tick <= c.tick + 30 && key(a)));
     return { all: all.length, casts: casts.length, drawn: drawn.length, missed: casts.filter((c) => !drawn.includes(c)).map((c) => c.id + '@' + c.tick), deathsAll: deaths.size, deaths: [...deaths.values()].filter((d) => d.rig).length, deathDrawn: [...deaths.values()].filter((d) => d.rig && d.clip).length };
   });
   await page.close();
