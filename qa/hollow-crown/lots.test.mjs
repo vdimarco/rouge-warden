@@ -79,5 +79,24 @@ t('installModes adds the screen and one title row, once', () => {
   }
 }
 
+t('modeAction: after a mode match, Play again and Change hero open a fresh draw; other actions pass', () => {
+  const mk = () => { const f = { screen: 'result', went: [], go(id, p) { f.went.push([id, p]); f.screen = id; } }; return f; };
+  let left = 0, after = 0;
+  const opts = { params: { mode: 'lots', size: 5 }, leave: () => left++, after: () => after++ };
+  let f = mk();
+  assert.equal(M.modeAction({ start: { difficulty: 'hard', size: 5 } }, f, opts), true);
+  assert.deepEqual(f.went, [['title', undefined], ['lots', { difficulty: 'hard', size: 5 }]]);
+  f = mk();
+  assert.equal(M.modeAction({ go: 'pick', params: { difficulty: 'easy', size: 3 } }, f, opts), true);
+  assert.deepEqual(f.went[1], ['lots', { difficulty: 'easy', size: 3 }]);
+  assert.equal(left, 2); assert.equal(after, 2);
+  assert.equal(M.modeAction({ go: 'title' }, mk(), opts), false, 'Title is left to main.js');
+  assert.equal(M.modeAction({ start: {} }, mk(), { params: { size: 3 } }), false, 'a normal match is left alone');
+  const g = mk(); g.screen = 'pick';
+  assert.equal(M.modeAction({ start: {} }, g, opts), false, 'only from the result screen');
+  assert.deepEqual(M.withMode({ hero: 'x' }, { mode: 'lots' }), { hero: 'x', mode: 'lots' });
+  assert.deepEqual(M.withMode({ hero: 'x' }, {}), { hero: 'x', mode: null });
+});
+
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

@@ -259,6 +259,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] `game/modes/index.js` installModes: the screen and a title menu row; main.js calls it, keeps the mode on the match and the result, and opens a fresh draw on Play again or Change hero
 - [x] `qa/hollow-crown/lots.test.mjs`, `qa/hollow-crown/lots.mjs` (bot runs and the stuck gate), `qa/hollow-crown/lots.e2e.mjs` (title to match at 1280x720, 390x844, 844x390; Play again)
 - [ ] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`, P6F); the lots screen draws the hero's letter until then
+- [x] Fix round: the mode's flow logic moves into `game/modes/index.js` (`modeAction`, `withMode`), so the main.js wiring is one import and one call; lots.test checks it
+- [ ] P6B (main.js owner) adopts the P6E main.js lines from commit be4c9cab, or swaps them for the `modeAction` and `withMode` calls
 
 ## R6 P6F: one truth on screen, nothing in the way
 

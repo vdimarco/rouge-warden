@@ -18,3 +18,23 @@ export function installModes({ screens, menu } = {}) {
 }
 
 export const isMode = (params) => (params && MODES[params.mode] ? params.mode : null);
+
+// The flow hook for main.js (R6 P6E fix). The single-owner rule gives main.js to P6B this round, so the
+// mode keeps its own logic here and main.js needs one call in its flow onAction, before the leave check:
+//   if (modeAction(a, fl, { params: st.matchParams, leave: () => { endMatchView(); showMenuWorld(); }, after: afterFlow })) return true;
+// After a match of a mode, Play again ({ start }) and Change hero ({ go: 'pick' }) on the result screen
+// open the title, then the mode's screen with the same bot tier and size: a fresh draw, not the pick screen.
+// Returns true when it took the action, else false (main.js goes on as before).
+export function modeAction(a, fl, { params, leave, after } = {}) {
+  const mode = isMode(params);
+  if (!a || !fl || !mode || fl.screen !== 'result' || !(a.start || a.go === 'pick')) return false;
+  const q = a.start || a.params || {};
+  if (leave) leave();
+  fl.go('title'); fl.go(mode, { difficulty: q.difficulty, size: q.size });
+  if (after) after();
+  return true;
+}
+
+// The match params with the mode kept (main.js: st.matchParams = withMode({ ... }, p)), so the result
+// screen and the 'match' event can carry it.
+export const withMode = (matchParams, startParams) => ({ ...matchParams, mode: isMode(startParams) });
