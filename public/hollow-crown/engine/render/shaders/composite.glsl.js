@@ -171,7 +171,8 @@ vec3 pick(vec3 c, int place, int ramp, bool wantT, bool exact) {
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  vec3 c = texelFetch(uLitTex, p, 0).rgb;
+  vec4 litPx = texelFetch(uLitTex, p, 0);   // a: 1 - the point lights' share (R4 P4A reads it below)
+  vec3 c = litPx.rgb;
   float dc = D(p);
   bool bg = dc >= 1.0;
   vec4 edge = vec4(0.0);
@@ -355,8 +356,12 @@ void main() {
     // edge is a short dithered falloff, not a band. The light's ramp is forced only over LIGHT_FORCE. Warm lamp
     // pools keep their stepped rings (P3E); water keeps its ramp. Off at night: the navy ground has no lime
     // step, and the teal rings keep their steps.
-    if (uTime.w < 0.5 && !bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
-      float sh = 1.0 - texelFetch(uLitTex, p, 0).a;
+    // uTime.w: the mood's night weight, plus 2 when the pool map holds the lights for the night lift's mask
+    // only (lights switched off in the debug flags; fillFrame).
+    float nightW = uTime.w - 2.0 * step(1.5, uTime.w);
+    bool liftMask = uTime.w > 1.5 || uPoolInfo.w > 0.5;
+    if (nightW < 0.5 && !bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
+      float sh = 1.0 - litPx.a;
       // A world-anchored hash, not the Bayer cell: Bayer cells on dark dusk ground read as a dot grid (P3E).
       float hb = fract(sin(dot(vec2(A), vec2(12.9898, 78.233))) * 43758.5453);
       if (hb >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
@@ -381,21 +386,22 @@ void main() {
     // (under 0.07), pool cells and pixels a point light reaches (light pass alpha) keep their values, so
     // pools stay the brightest and fog stays dark. Units, outlines and light-ramp pixels are not touched.
     // uTime.w is the mood's night weight (fillFrame).
-    if (uTime.w > 0.0 && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && texelFetch(uLitTex, p, 0).a > 0.997) {
+    // The mask (the pool cell and its 4 neighbours) reads the pool map whether or not the lights are drawn,
+    // so the ground round a lamp is the same with its light on and off (R4 P4A fix: with the lights off the
+    // whole ground was lifted, lamp edges included, and the lifted navy read as green under the warm ring).
+    if (nightW > 0.0 && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997) {
       // Not within a pool cell of a light either, so the ground at a pool's edge keeps its dark step and
-      // the pool's rays keep their shades.
+      // the pool's rays keep their shades. Two bilinear taps of the falloff (g), half a cell to each side,
+      // cover the pixel's cell and its 4 neighbours (and 2 diagonals): g > 0 there means a light reaches.
       bool nearPool = false;
-      if (uPoolInfo.w > 0.5) {
-        ivec2 cc = fdiv(A, PC) - fdiv(ivec2(uCam.xy), PC) + 1, sz = textureSize(uPool, 0) - 1;
-        for (int k = 0; k < 4; k++) {
-          ivec2 o = ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
-          if (texelFetch(uPool, clamp(cc + o, ivec2(0), sz), 0).r < 0.999) nearPool = true;
-        }
+      if (liftMask) {
+        vec2 t = (vec2(A) + 0.5) / float(PC) - vec2(fdiv(ivec2(uCam.xy), PC)) + 1.0, isz = 1.0 / vec2(textureSize(uPool, 0));
+        nearPool = texture(uPool, (t - 0.5) * isz).g + texture(uPool, (t + 0.5) * isz).g > 0.0;
       }
       if (!nearPool) {
         float lt = luma(c);
         float toe = smoothstep(0.07, 0.09, lt) * (1.0 - smoothstep(0.13, 0.2, lt));
-        c *= 1.0 + uTime.w * (NIGHT_TOE * toe - NIGHT_SHOULDER * smoothstep(0.2, 0.35, lt));
+        c *= 1.0 + nightW * (NIGHT_TOE * toe - NIGHT_SHOULDER * smoothstep(0.2, 0.35, lt));
       }
     }
     vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);

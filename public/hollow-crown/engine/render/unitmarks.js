@@ -7,6 +7,8 @@
 //   red) on every other pixel and ink between, so it reads on light and dark occluders.
 //   The heroes are drawn again into their own id and depth target (the G-buffer's vertex shader, read only);
 //   a pixel is hidden where the scene depth is nearer than the hero's and the scene there is not a unit.
+//   On Low (R4 P4A fix, perf) there is no second hero draw: each hero is a capsule (its feet, height and
+//   half width on the low-res grid, the depth of its body's front), and the capsule's edge is the line.
 // Sources: the "see-through silhouette" of action RPGs and MOBAs drawn with a second depth-tested pass of the
 // occluded character (the ZTest Greater method in the Unity ShaderLab docs, "Pass: depth testing"; Diablo III's
 // occluded-hero outline). Here it is a 1 px edge on the pixel grid, not a fill, so the occluder still reads.
@@ -15,7 +17,7 @@
 import { program, target, tex2D, track } from '../gl/index.js';
 import { hex } from '../core/color.js';
 import { FRAME_BINDING } from './shaders/common.glsl.js';
-import { HERO_VS, HERO_FS, MARKS_VS, MARKS_FS } from './shaders/unitmarks.glsl.js';
+import { HERO_VS, HERO_FS, MARKS_VS, MARKS_FS, MAX_HERO_PROXY } from './shaders/unitmarks.glsl.js';
 import { MAX_CLEAN_RECTS } from './shaders/composite.glsl.js';
 
 // Team outline colors (ally, enemy, self) and hidden-hero colors (no team, ally, enemy, self).
@@ -28,6 +30,8 @@ export function createUnitMarks(gl) {
   const team = new Uint8Array(256 * 4);
   const rects = new Float32Array(MAX_CLEAN_RECTS * 4);
   const rim = new Float32Array(9), hid = new Float32Array(12);
+  const pb = new Float32Array(MAX_HERO_PROXY * 4), pi = new Float32Array(MAX_HERO_PROXY * 4);
+  let pn = 0, proxy = false;
   const put = (arr, k, c) => { const v = hex(c); arr[k * 3] = v[0]; arr[k * 3 + 1] = v[1]; arr[k * 3 + 2] = v[2]; };
   ['ally', 'enemy'].forEach((n, k) => put(rim, k, TEAM_RIM[n]));
   ['none', 'ally', 'enemy', 'self'].forEach((n, k) => put(hid, k, HIDDEN_LINE[n]));
@@ -66,8 +70,18 @@ export function createUnitMarks(gl) {
       teamTex.upload(team);
     },
     isHero: (id) => team[id * 4 + 1] === 1,
+    // Low: heroes as capsules. list: [cx, feetY, radius, height, depth, team, id] per hero (low-res px).
+    setProxies(list, n) {
+      proxy = true; pn = Math.min(n, MAX_HERO_PROXY); M.heroes = pn;
+      for (let k = 0; k < pn; k++) {
+        const o = k * 7;
+        pb[k * 4] = list[o]; pb[k * 4 + 1] = list[o + 1]; pb[k * 4 + 2] = list[o + 2]; pb[k * 4 + 3] = list[o + 3];
+        pi[k * 4] = list[o + 4]; pi[k * 4 + 1] = list[o + 5]; pi[k * 4 + 2] = list[o + 6]; pi[k * 4 + 3] = 0;
+      }
+    },
     // Draw the groups in ids (the hero meshes) into the hero target. gb: the G-buffer pass (drawGroups).
     drawHeroes(gb, groups, ids, viewProj, bonesTex, stats) {
+      proxy = false;
       heroT.bind();
       heroT.clear([0, 0, 0, 0]);
       M.heroes = ids.length;
@@ -93,7 +107,9 @@ export function createUnitMarks(gl) {
       gl.uniform2f(marksProg.u.uSize, dst.w, dst.h);
       gl.uniform3fv(marksProg.u.uRim, rim);
       gl.uniform3fv(marksProg.u.uHid, hid);
-      gl.uniform2i(marksProg.u.uOn, o.rims ? 1 : 0, o.hidden && M.heroes ? 1 : 0);
+      gl.uniform2i(marksProg.u.uOn, o.rims ? 1 : 0, o.hidden && M.heroes ? (proxy ? 2 : 1) : 0);
+      if (proxy && pn) { gl.uniform4fv(marksProg.u.uHB, pb); gl.uniform4fv(marksProg.u.uHI, pi); }
+      gl.uniform1i(marksProg.u.uHN, proxy ? pn : 0);
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, n * 6);
       gl.bindVertexArray(null);

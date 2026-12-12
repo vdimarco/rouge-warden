@@ -1,7 +1,7 @@
 // Readable fighters (R4 P4A, M-SIZE and the R3 playtest carry-over). Headless Chromium with SwiftShader.
 // Run (site served): SITE_URL=http://127.0.0.1:8765 NODE_PATH=... node qa/hollow-crown/fighters.e2e.mjs
 // Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/p4a),
-// ONLY=<comma list of groups: size,bars,rims,hidden,phone,night,band>.
+// ONLY=<comma list of groups: size,bars,rims,hidden,cast1,phone,night,band>.
 // Measured on the low-res buffer at the default zoom (1280x720, High):
 //  size    Heroes at least 21 px tall (median per scene, the id pass) and creeps 16 to 18 px (median), on the
 //          map scenes match-lane-dusk, match-clash-night and match-fight.
@@ -13,7 +13,7 @@
 //          outline pixels, and only there.
 //  hidden  The player's hero behind the Emberhold keep at the base (camera on 34,97): a 1 px dashed line
 //          (self color #ffe066 and ink) on the inner edge of the hidden part, no fill (no line pixel has 4 line
-//          neighbours); off with debug hiddenHeroes false.
+//          neighbours); off with debug hiddenHeroes false. On High (hero pass) and on Low (capsules).
 //  phone   390x844 (portrait) and 844x390: the player's hero is at least 14 css px tall (and is drawn larger
 //          than without the phone boost).
 //  night   Live match (bots, seed 3, 30 s) at the 5 spots of dusk.e2e: near-black share (luma < 40, map pixels
@@ -48,11 +48,11 @@ const { chromium } = require('playwright');
 const browser = await chromium.launch({ args: ARGS });
 fs.mkdirSync(SHOTS, { recursive: true });
 const errors = [];
-async function open(w, h) {
+async function open(w, h, quality = 'high') {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto(`${SITE}/hollow-crown/?test&quality=high`);
+  await page.goto(`${SITE}/hollow-crown/?test&quality=${quality}`);
   await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
   await page.evaluate(() => window.__hc.ready);
   return page;
@@ -136,6 +136,50 @@ function barChecks(g) {
 }
 function luma(d, i) { return 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; }
 
+// Per unit sizes (R4 P4A fix). A unit is clear when its id box is not cut by the frame edge, none of its id px
+// has a 4-neighbour of another unit (touch: one body in front of another, so its box can be cut), and every
+// row of its box holds its id (gap: an occluder cuts it). Units that are not clear are listed with their
+// heights and how many are in the band anyway, and not gated. Clear units: every hero at least 21 px,
+// every creep 16 to 18 px. The kind comes from the sim (units: [{ i, kind }]).
+function sizeRows(g, units) {
+  const kindOf = new Map(units.map((u) => [UNIT_ID0 + (u.i % UNIT_IDS), u.kind])), modelOf = new Map(units.map((u) => [UNIT_ID0 + (u.i % UNIT_IDS), u.model]));
+  const all = [...boxes(g).values()];
+  const hit = (a, b, m) => a.x0 - m <= b.x1 && b.x0 - m <= a.x1 && a.y0 - m <= b.y1 && b.y0 - m <= a.y1;
+  const rows = [];
+  for (const b of all) {
+    const k = kindOf.get(b.id), kind = k === 'hero' ? 'hero' : k === 'creep' || k === 'caster' ? 'creep' : null;
+    if (!kind) continue;
+    const hgt = b.y1 - b.y0 + 1;
+    // id px in the box's middle column band: a body cut by an occluder has gaps there
+    let rowsHit = 0;
+    for (let y = b.y0; y <= b.y1; y++) { let any = false; for (let x = b.x0; x <= b.x1 && !any; x++) if (g.nor[(y * g.w + x) * 4 + 3] === b.id) any = true; if (any) rowsHit++; }
+    // touch: one of its id px has a 4-neighbour of another unit (one body in front of another)
+    let touch = false;
+    if (all.some((o) => o !== b && hit(o, b, 1))) {
+      for (let y = Math.max(1, b.y0); y <= Math.min(g.h - 2, b.y1) && !touch; y++) for (let x = Math.max(1, b.x0); x <= Math.min(g.w - 2, b.x1) && !touch; x++) {
+        const i = y * g.w + x;
+        if (g.nor[i * 4 + 3] !== b.id) continue;
+        for (const j of [i + 1, i - 1, i + g.w, i - g.w]) { const o = g.nor[j * 4 + 3]; if (o >= UNIT_ID0 && o !== b.id) { touch = true; break; } }
+      }
+    }
+    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : null;
+    rows.push({ kind, h: hgt, why, model: modelOf.get(b.id) });
+  }
+  return rows;
+}
+function sizeCheck(g, units, minClear = 2) {
+  const rows = sizeRows(g, units), clear = rows.filter((r) => !r.why);
+  const ok = (r) => (r.kind === 'hero' ? r.h >= 21 : r.h >= 16 && r.h <= 18);
+  const ch = clear.filter((r) => r.kind === 'hero'), cc = clear.filter((r) => r.kind === 'creep');
+  const hidden = rows.filter((r) => r.why), hOk = hidden.filter(ok).length;
+  const note = `clear heroes ${ch.filter(ok).length}/${ch.length} ${JSON.stringify(ch.map((r) => r.h))}, clear creeps ${cc.filter(ok).length}/${cc.length} ${JSON.stringify(cc.map((r) => r.h))}; ` +
+    `not gated ${hidden.length} (in band ${hOk}): ${JSON.stringify(hidden.map((r) => `${r.kind} ${r.h} ${r.why}`))}`;
+  if (process.env.SIZE_DEBUG) console.log(JSON.stringify(rows.map((r) => `${r.model} ${r.h}${r.why ? ' ' + r.why : ''}`)));
+  assert(ch.length + cc.length >= minClear, 'too few clear units: ' + note);
+  assert(clear.every(ok), note);
+  return note;
+}
+
 // ---------- size, bars, rims on the map scenes ----------
 if (on('size') || on('bars') || on('rims') || on('band')) {
   const page = await open(1280, 720);
@@ -147,7 +191,7 @@ if (on('size') || on('bars') || on('rims') || on('band')) {
       window.__dbg({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, hud: false, bars: true, teamRims: true, hiddenHeroes: true });
       hc.scene(name); hc.step(45);
       const r = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
-      r.units = hc.state().units.map((u) => ({ i: u.id, kind: u.kind }));
+      r.units = hc.state().units.map((u) => ({ i: u.id, kind: u.kind, model: u.model }));
       return r;
     }, name);
     await page.screenshot({ path: path.join(SHOTS, `fighters-${name}-1280x720.png`) });
@@ -159,6 +203,9 @@ if (on('size') || on('bars') || on('rims') || on('band')) {
       if (k === 'hero') hs.hero.push(b.y1 - b.y0 + 1); else if (k === 'creep' || k === 'caster') hs.creep.push(b.y1 - b.y0 + 1);
     }
     sizes[name] = { g, hs };
+  }
+  if (on('size')) for (const [name, { g }] of Object.entries(sizes)) {
+    await check(`${name}: per unit, clear heroes at least 21 px and clear creeps 16 to 18 px`, async () => sizeCheck(g, g.units));
   }
   if (on('size')) for (const [name, { hs }] of Object.entries(sizes)) {
     await check(`${name}: heroes at least 21 px (median)${name === 'match-fight' ? '' : ', creeps 16 to 18 px (median)'}`, async () => {
@@ -272,6 +319,56 @@ if (on('size') || on('bars') || on('rims') || on('band')) {
   await page.close();
 }
 
+async function hiddenCheck(page, label, shot) {
+  await check(`base (camera 34,97)${label}: the hero behind the keep shows a 1 px self-color outline`, async () => {
+    const r = await page.evaluate(async () => {
+      const hc = window.__hc;
+      await hc.quit();
+      await hc.start({ hero: 'sela', seed: 3 });
+      hc.debug({ hud: false });
+      // Spots just behind (north of) the Emberhold keep (37,91) and gate (27,101); the one that hides the
+      // most of the hero is kept.
+      let a = null, best = -1;
+      for (const [x, z] of [[37, 88], [36.4, 88.3], [37.8, 88.4], [27, 99.2]]) {
+        hc.command({ type: 'move', x, z });
+        for (let k = 0; k < 60; k++) {
+          hc.step(15);
+          const me = hc.state().heroes.find((u) => u.self);
+          if (Math.hypot(me.x - x, me.z - z) < 0.4) break;
+        }
+        hc.command({ type: 'look', x: 34, z: 97 });
+        hc.step(2);
+        const me = hc.state().heroes.find((u) => u.self);
+        const g = window.__grab({ offFlags: { hiddenHeroes: false }, onFlags: { hiddenHeroes: true } });
+        g.me = [me.x, me.z];
+        let n = 0;
+        for (let i = 0; i < g.w * g.h; i++) if (g.fin[i * 4] !== g.off[i * 4] || g.fin[i * 4 + 1] !== g.off[i * 4 + 1] || g.fin[i * 4 + 2] !== g.off[i * 4 + 2]) n++;
+        if (n > best) { best = n; a = g; }
+        if (n >= 24) break;
+      }
+      return a;
+    });
+    await page.screenshot({ path: path.join(SHOTS, shot) });
+    const { w, h } = r, line = new Uint8Array(w * h);
+    let n = 0, self = 0, other = 0;
+    for (let i = 0; i < w * h; i++) {
+      const c = (r.fin[i * 4] << 16) | (r.fin[i * 4 + 1] << 8) | r.fin[i * 4 + 2], o = (r.off[i * 4] << 16) | (r.off[i * 4 + 1] << 8) | r.off[i * 4 + 2];
+      if (c === o) continue;
+      line[i] = 1; n++;
+      if (c === 0xffe066) self++; else if (c === 0x5fd85f || c === 0xff4b4b || c === 0xfff1c9 || c === 0x0b0e24) other++;
+    }
+    let filled = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (line[i] && line[i + 1] && line[i - 1] && line[i + w] && line[i - w]) filled++;
+    }
+    // other heroes (allies at the base) may be hidden too: their lines take their team colors
+    const note = `hero at ${r.me.map((v) => v.toFixed(1))}: ${n} changed px, ${self} in the self color, ${other} ink or another hero's line color, ${filled} with 4 line neighbours`;
+    assert(self >= 8 && self + other === n && filled === 0, note);
+    return note;
+  });
+}
+
 // ---------- live match: bars on the cast frame, hidden hero ----------
 if (on('bars') || on('hidden')) {
   const page = await open(1280, 720);
@@ -304,55 +401,72 @@ if (on('bars') || on('hidden')) {
       return `${rows.length} bars at ${r.time.toFixed(0)} s: ${JSON.stringify(rows.map((x) => `${x.fillH}h ${x.barW}/${x.unitW}w gap ${x.gap}`))}`;
     });
   }
-  if (on('hidden')) {
-    await check('base (camera 34,97): the hero behind the keep shows a 1 px self-color outline', async () => {
-      const r = await page.evaluate(async () => {
-        const hc = window.__hc;
-        await hc.quit();
-        await hc.start({ hero: 'sela', seed: 3 });
-        hc.debug({ hud: false });
-        // Spots just behind (north of) the Emberhold keep (37,91) and gate (27,101); the one that hides the
-        // most of the hero is kept.
-        let a = null, best = -1;
-        for (const [x, z] of [[37, 88], [36.4, 88.3], [37.8, 88.4], [27, 99.2]]) {
-          hc.command({ type: 'move', x, z });
-          for (let k = 0; k < 60; k++) {
-            hc.step(15);
-            const me = hc.state().heroes.find((u) => u.self);
-            if (Math.hypot(me.x - x, me.z - z) < 0.4) break;
-          }
-          hc.command({ type: 'look', x: 34, z: 97 });
-          hc.step(2);
-          const me = hc.state().heroes.find((u) => u.self);
-          const g = window.__grab({ offFlags: { hiddenHeroes: false }, onFlags: { hiddenHeroes: true } });
-          g.me = [me.x, me.z];
-          let n = 0;
-          for (let i = 0; i < g.w * g.h; i++) if (g.fin[i * 4] !== g.off[i * 4] || g.fin[i * 4 + 1] !== g.off[i * 4 + 1] || g.fin[i * 4 + 2] !== g.off[i * 4 + 2]) n++;
-          if (n > best) { best = n; a = g; }
-          if (n >= 24) break;
+  if (on('hidden')) await hiddenCheck(page, '', 'fighters-hidden-base-34-97-1280x720.png');
+  await page.close();
+}
+
+// ---------- cast-1: the first teamfight cast of a live match (the ROADMAP's cast-1 scene) ----------
+// As spellread.e2e picks its teamfight frames: a live 5v5 bot match (seed 3, Emberhold, Sela), the first
+// castStart of a hero with 3 or more living heroes of both teams within 9 tiles. The camera locks on the
+// caster; the frame is drawn with bars on and off. Bars and per-unit sizes are checked on it.
+if (on('cast1')) {
+  const page = await open(1280, 720);
+  await page.evaluate(GRAB);
+  const g = await page.evaluate(async () => {
+    const hc = window.__hc, app = window.__hcApp;
+    await hc.start({ hero: 'sela', side: 'emberhold', seed: 3, bot: true, size: 5 });
+    hc.debug({ hud: false });
+    app.camera.setReducedMotion(true);
+    const cs = [];
+    app.match.ctx.events.on('castStart', (e) => cs.push(e));
+    const m = app.match, w = m.ctx.world, f = w.f;
+    const HEROES = new Set(['brannoc', 'sela', 'oriel', 'mirrow', 'gorrum', 'wren']);
+    for (let k = 0; k < 30 * 600; k++) {
+      cs.length = 0;
+      app.frameInput(1 / 30); app.step(1);
+      if (m.winner() >= 0) return null;
+      for (const e of cs) {
+        if (!HEROES.has(e.ability.split('.')[0]) || !w.alive(e.unit)) continue;
+        const i = w.idx(e.unit), cx = f.x[i], cz = f.z[i], near = [0, 0];
+        for (const h of m.rules.state().heroes) {
+          if (!h || !h.alive) continue;
+          const j = w.idx(h.id);
+          if (Math.hypot(f.x[j] - cx, f.z[j] - cz) <= 9) near[h.team]++;
         }
-        return a;
-      });
-      await page.screenshot({ path: path.join(SHOTS, 'fighters-hidden-base-34-97-1280x720.png') });
-      const { w, h } = r, line = new Uint8Array(w * h);
-      let n = 0, self = 0, other = 0;
-      for (let i = 0; i < w * h; i++) {
-        const c = (r.fin[i * 4] << 16) | (r.fin[i * 4 + 1] << 8) | r.fin[i * 4 + 2], o = (r.off[i * 4] << 16) | (r.off[i * 4 + 1] << 8) | r.off[i * 4 + 2];
-        if (c === o) continue;
-        line[i] = 1; n++;
-        if (c === 0xffe066) self++; else if (c === 0x5fd85f || c === 0xff4b4b || c === 0xfff1c9 || c === 0x0b0e24) other++;
+        if (near[0] + near[1] < 3 || !near[0] || !near[1]) continue;
+        app.camera.follow(() => [cx, cz]); app.camera.setLock(true);
+        app.render(1, 1 / 30);
+        const r = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
+        r.time = m.time(); r.ability = e.ability;
+        // view index (the id pass uses it), not the sim id that state() gives in a match
+        const vw = app.view.world, vf = vw.f; r.units = [];
+        vw.each((i) => r.units.push({ i, kind: vf.kind[i], model: vf.model ? vf.model[i] : null }));
+        return r;
       }
-      let filled = 0;
-      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        if (line[i] && line[i + 1] && line[i - 1] && line[i + w] && line[i - w]) filled++;
-      }
-      // other heroes (allies at the base) may be hidden too: their lines take their team colors
-      const note = `hero at ${r.me.map((v) => v.toFixed(1))}: ${n} changed px, ${self} in the self color, ${other} ink or another hero's line color, ${filled} with 4 line neighbours`;
-      assert(self >= 8 && self + other === n && filled === 0, note);
-      return note;
-    });
-  }
+    }
+    return null;
+  });
+  await page.screenshot({ path: path.join(SHOTS, 'fighters-cast-1-1280x720.png') });
+  await check('cast-1 (first teamfight cast): bars 2 px, no wider than the unit, above the head', async () => {
+    assert(g, 'no teamfight cast in 10 minutes');
+    const rows = barChecks(g);
+    assert(rows.length >= 3, `only ${rows.length} bars matched to a unit at ${g.time.toFixed(0)} s (${g.ability})`);
+    const bad = rows.filter((x) => x.fillH !== 2 || x.barW > x.unitW || x.gap < 0);
+    assert(bad.length === 0, `${bad.length} of ${rows.length} bars fail: ${JSON.stringify(bad)}`);
+    return `${g.ability} at ${g.time.toFixed(0)} s, ${rows.length} bars: ${JSON.stringify(rows.map((x) => `${x.fillH}h ${x.barW}/${x.unitW}w gap ${x.gap}`))}`;
+  });
+  await check('cast-1: per unit, clear heroes at least 21 px and clear creeps 16 to 18 px', async () => {
+    assert(g, 'no teamfight cast in 10 minutes');
+    return sizeCheck(g, g.units, 1);
+  });
+  await page.close();
+}
+
+// Low draws heroes as capsules for this line (no second hero pass; perf.e2e).
+if (on('hidden')) {
+  const page = await open(1280, 720, 'low');
+  await page.evaluate(GRAB);
+  await hiddenCheck(page, ' on Low', 'fighters-hidden-base-34-97-1280x720-low.png');
   await page.close();
 }
 

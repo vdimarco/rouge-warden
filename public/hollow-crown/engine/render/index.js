@@ -41,6 +41,7 @@ import { createUpscalePass, VIEW_MODES } from './upscale.js';
 import { buildPaletteAtlas, DEFAULT_PALETTE, LUT_N } from './palette.js';
 import { createPoolMap } from './poolmap.js';
 import { createUnitMarks } from './unitmarks.js';
+import { MAX_HERO_PROXY } from './shaders/unitmarks.glsl.js';
 
 export { lowResSize } from './size.js';
 export { createPixelCamera } from './camera.js';
@@ -180,6 +181,7 @@ export function createRenderer(canvas, opts = {}) {
     return v;
   }
   let lodDl = null;
+  let liftMaskOnly = false;   // fillFrame: the pool map is drawn for the night lift's mask only
   // engine/light's shadow pass calls this with its light matrix; it draws the current list depth-only.
   const drawShadow = (lightViewProj, sh, part = 0) => gb.drawDepth(lodDl || drawList || EMPTY, lightViewProj, bones.tex.tex, stats, qualityName === 'low', part);
 
@@ -352,6 +354,34 @@ export function createRenderer(canvas, opts = {}) {
     return heroIds;
   }
 
+  // Heroes as capsules for the hidden-hero line on Low (unitmarks.js): per hero 7 floats (centre x, feet y,
+  // radius, height in low-res px with y up; the window depth of the body's front; team code; object id).
+  const proxyList = new Float32Array(MAX_HERO_PROXY * 7);
+  function project(x, y, z, out) {
+    const m = camInfo.viewProj, W = size.low[0], H = size.low[1];
+    const cw = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
+    out[0] = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * 0.5 + 0.5) * W;
+    out[1] = ((m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * 0.5 + 0.5) * H;
+    out[2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / cw * 0.5 + 0.5;
+  }
+  const pf = [0, 0, 0], pt = [0, 0, 0], pc = [0, 0, 0];
+  function heroProxies() {
+    const ppt = camInfo.pxPerTile || CONFIG.zoomPxPerTile[1], f = camInfo.forward || [0, -0.77, -0.64];
+    let n = 0;
+    for (let j = 0; j < U.n && n < MAX_HERO_PROXY; j++) {
+      if ((U.flags[j] & FLAG_HERO) === 0) continue;
+      const x = U.x[j], y = U.y[j], z = U.z[j], d = U.deep[j];
+      project(x, y, z, pf); project(x, y + U.top[j], z, pt);
+      // the body's front: its middle, moved toward the camera by its depth
+      project(x - f[0] * d, y + U.top[j] * 0.5 - f[1] * d, z - f[2] * d, pc);
+      const o = n * 7, r = Math.max(1.5, U.half[j] * ppt);
+      proxyList[o] = pf[0]; proxyList[o + 1] = pf[1]; proxyList[o + 2] = r; proxyList[o + 3] = Math.max(2 * r, pt[1] - pf[1]);
+      proxyList[o + 4] = pc[2]; proxyList[o + 5] = U.team[j]; proxyList[o + 6] = U.id[j];
+      n++;
+    }
+    return n;
+  }
+
   // A framebuffer over existing textures. colors: texture objects; depth: texture object or null.
   function fbo(colors, depth) {
     const fb = track(gl, 'framebuffer', gl.createFramebuffer());
@@ -494,8 +524,11 @@ export function createRenderer(canvas, opts = {}) {
       const v = rgb(m[n]); frame.set(f, [v[0], v[1], v[2], 1]);
     }
     // w: the mood's night weight (R4 P4A carry-over: the composite lifts the dark toe at night).
-    const nightW = m.weights ? m.weights.night || 0 : m.isNight ? 1 : 0;
-    frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, Math.min(1, Math.max(0, nightW))]);
+    // Plus 2 when the pool map is drawn only for the night lift's mask (lights off in the debug flags), so the
+    // ground round a lamp is lifted the same with its light on and off (P4A fix, dusk.e2e green halo).
+    const nightW = Math.min(1, Math.max(0, m.weights ? m.weights.night || 0 : m.isNight ? 1 : 0));
+    liftMaskOnly = nightW > 0 && debug.palette && !debug.lights && lights.length > 0;
+    frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, nightW + (liftMaskOnly ? 2 : 0)]);
     frame.set('uDepth', [c.near, c.far, Math.sin(c.pitch), Math.cos(c.pitch)]);
     frame.upload();
     frame.bind(FRAME_BINDING);
@@ -705,7 +738,12 @@ export function createRenderer(canvas, opts = {}) {
       }
       timed('gbuffer', () => gb.draw(gbuf, lodDl, camInfo.viewProj, bones.tex.tex, stats));
       const marksOn = debug.outlines && (debug.teamRims || debug.hiddenHeroes);
-      if (marksOn) timed('heroes', () => { marks.setTeams(U, FLAG_HERO); marks.drawHeroes(gb, lodDl.groups, debug.hiddenHeroes ? heroGroups(lodDl) : EMPTY_IDS, camInfo.viewProj, bones.tex.tex, stats); });
+      // Low draws no second hero pass: heroes are capsules there (heroProxies; R4 P4A fix, perf.e2e).
+      if (marksOn) timed('heroes', () => {
+        marks.setTeams(U, FLAG_HERO);
+        if (qualityName === 'low') marks.setProxies(proxyList, debug.hiddenHeroes ? heroProxies() : 0);
+        else marks.drawHeroes(gb, lodDl.groups, debug.hiddenHeroes ? heroGroups(lodDl) : EMPTY_IDS, camInfo.viewProj, bones.tex.tex, stats);
+      });
       timed('grass', () => foliage.draw(dl.grassChunks, q.grass, debug.wind, stats));
       gl.disable(gl.DEPTH_TEST);
       timed('light', () => {
@@ -719,7 +757,7 @@ export function createRenderer(canvas, opts = {}) {
       const glowLevels = debug.glow ? q.glow : 0;
       timed('glow', () => glow.draw(litA.color[1].tex, glowLevels, camInfo.texel, stats));
       const poolOn = debug.palette && debug.lights && lights.length > 0;
-      if (poolOn) timed('pools', () => pools.draw(lightsRGB(), lightRamp, stats));
+      if (poolOn || liftMaskOnly) timed('pools', () => pools.draw(lightsRGB(), lightRamp, stats));
       const compT = {
         lit: litB.color[0].tex, albedo: gbuf.color[0].tex, normal: gbuf.color[1].tex, depth: gbuf.depth.tex, seed: litA.color[1].tex,
         haloMask: glow.mask.color[0].tex, pool: pools.tex, info: litB.color[1].tex, glowH: glow.half.color[0].tex, glowQ: glow.quarter.color[0].tex, atlas: atlas.atlas.tex, palCol: atlas.colorTex.tex,
