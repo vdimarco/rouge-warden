@@ -223,9 +223,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Side bias cause found: team 1's lane goal sat one nav cell off the mirror, and flow ties went by heap order (`engine/nav/flow.js` fixed; nav.test mirror check); new creeps faced +z and team 0's waves stood turning (`bots/index.js` faces them; rule request to P6C)
 - [x] Blocked move orders: `engine/nav/stand.js` (standSpot, routeAround, structureBodies), main.js walks to the spot or shows "Can't go there"; nav.test 200 clicks; move.js arrival on a body on the goal's side
 - [x] No first-match hint during practice (main.js); meta.e2e entry checks it
-- [ ] Side gate on each 100 swap matches at 45 to 55% (seeds 1-50: 43%, 51-100: 58%; 200 together 50.5%)
-- [ ] Play matters: idle hero team at most 25%, kill leader at least 65%, tiers series, last-hit order (see HISTORY R6 P6B)
-- [ ] Spec validation: see HISTORY R6 P6B
+- [x] Side gate on each 100 swap matches at 45 to 55%: Normal 53.0% (seeds 1-50) and 48.0% (51-100); `bot.mjs 20 swap` Normal 50.0%, Hard 52.5% (Hard camps within 18 tiles, was 30%)
+- [x] Stuck gate: 3v3 seeds 201 no unit still over 3 s in 10 of 10 (a retreat under hits holds); 5v5 seeds 301 pass; Cindermaw 6 of 10
+- [x] Objectives: each well and stone contested in 24 to 34 of 40 at 3v3 and 5v5; the team ahead at 6:00 wins 65% and 70%
+- [x] Tiers by reaction time and target choice: Easy thinks every 20 ticks, reacts after 1.2 s, no focus target; last hits Easy < Normal < Hard on all three seed ranges
+- [ ] Play matters: idle hero team 43% and 57% (gate 25%), kill leader 57% and 45%, Easy 30 to 43% (gate 20%), Hard 47 to 63% (gate 65%). Waves do 99% of structure damage; needs a rules change (requested from P6C)
+- [ ] Last hits 5 to 8 a hero (targets 10-15 / 18-24 / 26-34): creeps take about 75% of creep kills, heroes 9%
+- [x] Spec validation: `openspec validate add-hollow-crown` valid (CLI 2.4.0)
 
 ## R6 P6C: earn your power, buy once
 
