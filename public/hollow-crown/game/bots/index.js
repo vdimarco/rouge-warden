@@ -922,9 +922,30 @@ export function createBots(ctx, content, opts = {}) {
   }
 
   // ---------- the tick ----------
+  // New lane creeps face their way before their first step (R6 P6B side bias). Units spawn facing yaw 0
+  // (+z), and a mover turns at its turn rate before it walks: team 0's waves head toward -z and stood
+  // turning for some ticks while team 1's walked off, so the waves met off the middle (with the mirrored
+  // lane fields: Emberhold 60% over 100 swap matches; with this, 50%). The rules spawn the wave after
+  // the sim step and the world lists them only at the next one, so this looks at every slot before it. Rule request to P6C: set the yaw at spawn instead.
+  const faced = new Int32Array(f.gen.length);
+  function faceNewCreeps() {
+    if (!ctx.flow) return;
+    // every slot, not w.live: a wave spawned after the last sim step is not committed (listed) yet
+    for (let i = 0, n = w.cap; i < n; i++) {
+      if (!(f.mask[i] & MASK.CREEP) || f.dead[i] || faced[i] === f.gen[i]) continue;
+      if (onlyTeam >= 0 && f.team[i] !== onlyTeam) continue;
+      faced[i] = f.gen[i];
+      if (f.vx[i] !== 0 || f.vz[i] !== 0) continue; // walking already
+      const v = ctx.flow.sample(f.ordField[i], f.x[i], f.z[i], FACE);
+      if (v && (v[0] !== 0 || v[1] !== 0)) f.yaw[i] = f.pyaw[i] = Math.atan2(v[0], v[1]);
+    }
+  }
+  const FACE = new Float64Array(2);
+
   function think(tick) {
     if (out.length) out.length = 0;
     waveN = 0;
+    faceNewCreeps();
     refreshHeroes();
     if (!bots.length) return out;
     stats.thinkTicks++;
