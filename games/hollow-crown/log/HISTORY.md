@@ -3834,3 +3834,17 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - match.e2e 4/5 with 3v3 and the 10-minute rule (winner at 9:22). Wren's E is cast but not drawn (scene.js clip stays "run"); this was there before this round.
 - Other checks: light 12/12, world 10/10, style 16/16, render 13/15 and places 8/10 (as known), boot 10/12 (as known).
 - Reverted: moods.js keyScale and sky changes, lamp thinning in ardenmere.json (broke world.e2e lamp cores), ring jitter experiments.
+
+## 2026-12-12 R5 P5D lantern flares, bot signals, bot tuning and main.js wiring
+
+- Flares: Alt+click or a touch hold opens a three-way wheel (`ui/ping-wheel.js`, after marking menus). Gather, danger and on my way show as a ring, arrows and a light in the world, a blip on the minimap and a sound. Colours come from the UI palette. `pings.e2e.mjs` desk and touch 13/13.
+- Signals (`bots/signals.js`): allied bots within 40 tiles walk to a gather flare in 40 of 52 trials (77%). They leave a danger flare in 73 to 78%. Bots send about 10 danger flares a match and answer a player gather with on my way. `signals.test.mjs` 4/4.
+- Toasts: "Learn it first: press U" (tap + on a phone). 10-minute scripted run: castFailed / castStart 1.23 at 1280 and 1.18 at 390; the longest cooldown line 1.33 s.
+- Bots: chase low targets, commit and edge bonuses, a gank knob, fight last hits on Hard. Objective layer on in the match and in `bot.mjs`. Bots keep a spell in its cast point.
+- `bot.mjs 20 normal`: mean kills 13.6, low 7; 20/20 end 7:00 to 10:00 on a Crownstone. `bot.mjs 6 tiers`: mean kills about 11.5. `bot.mjs 10 hard`: kills 10.8, Cindermaw 6 of 10.
+- Sides (`bot.mjs 20 swap`): Normal 52.5/47.5, Hard 42.5/57.5. Both pass.
+- `objectives.mjs 40` 3v3: wells 31 and 28, stones 22 and 25 of 40; ahead at 6:00 wins 73%; 0 on the time limit. 5v5: wells 35 and 33, stones 29 and 21; ahead at 6:00 63%.
+- Fails: series Easy 16/30 and Hard 19/30 against Normal (goals 20% and 65%). Last-hit order 2 of 3 ranges (Hard 9.0 to 10.8, Easy 6.2 to 7.0). Idle hero team beats Normal 18/30 and 13/30 (goal 25%). Core build 4.35 of 5. Match outcomes depend weakly on strength; this needs a game-wide look, not one knob.
+- main.js: shop at 0:00, waystone button, objective marks each frame, the loading card's picks and bans into `createMatch`, a guarded practice hook (falls back to an Easy match while `ui/screens/practice.js` is missing).
+- Sound: the four new heroes' casts use stand-in patches until they get their own. sound.test 13/13.
+- Checks: bots 9/9, input 22/22, objectives 9/9, rules 23/23, audio 8/8, sound 13/13. contracts.test 1 fail (roster ids, P5A) and info.test 1 fail (status labels, text.js) are not P5D. Browser: controls 14/14, touch 20/20, info 19/19, mobile 119/119, screens 9/9, hud 25/7 and input 22/1 as before, objectives-world 7/7. match.e2e 4/5 (Wren E not drawn, same as P5C reported).
