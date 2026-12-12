@@ -384,6 +384,9 @@ async function main() {
     const res = await runAll(jobs, specs);
     const ks = res.map((r) => r.kills[0] + r.kills[1]);
     check('a probe match (player idle) has at least 6 kills', Math.min(...ks) >= 6, `kills ${ks.join(', ')}; mean ${(ks.reduce((a, b) => a + b, 0) / ks.length).toFixed(1)}, low ${Math.min(...ks)}`);
+    // R6 P6B fix: the idle player's team wins at most 1 of 5 probes (scaled for other counts).
+    const iw = res.filter((r) => r.winner === 0).length;
+    check('the idle player\'s team wins at most 1 of 5 probes', iw <= Math.floor(matches / 5), `${iw} of ${matches} (seeds ${res.filter((r) => r.winner === 0).map((r) => r.seed).join(', ') || 'none'})`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 
@@ -467,6 +470,15 @@ async function main() {
   const need = Math.ceil(matches * 0.8);
   check('matches end between 7:00 and 10:00', inWindow >= need && res.every((r) => r.length <= BAND[1] + 1),
     `${inWindow} of ${matches} (need ${need}), ${byCrown} on a Crownstone; lengths ${res.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : r.reason === 'draw' ? 'D' : '*')).join(' ')} (* time, D draw)`);
+  // R6 P6B fix: the team with more hero kills at the end wins at least 65% of the matches it leads (Normal).
+  // Easy and Hard print it as info.
+  {
+    const led = res.filter((r) => r.kills[0] !== r.kills[1] && r.winner < 2);
+    const kw = led.filter((r) => (r.kills[0] > r.kills[1] ? 0 : 1) === r.winner).length;
+    const txt = `${kw} of ${led.length} (${led.length ? (kw / led.length * 100).toFixed(0) : '-'}%); ${res.length - led.length} level or drawn`;
+    if (mode === 'normal') check('the team with more hero kills wins at least 65%', led.length > 0 && kw >= led.length * 0.65, txt);
+    else console.log(`info: the team with more hero kills won ${txt}`);
+  }
   // Both measures must stay under 5 s: the sim's stuck event and standing still while ordered to move.
   const worst = res.reduce((a, r) => (r.stuckWorst > a.stuckWorst ? r : a), res[0]);
   const byKind = ['hero', 'creep', 'neutral'].map((k) => {
