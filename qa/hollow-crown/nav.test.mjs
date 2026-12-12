@@ -440,6 +440,32 @@ test('timing: 200 path requests in one tick stay under 4 ms', () => {
   assert.ok(med < 4, `median tick ${med} ms`);
 });
 
+// R6 P6B (R5 playtest problem 1, side bias): Ardenmere is point-symmetric, so team 1's lane field must be
+// team 0's turned half round: the mirror cell has the same value and the opposite direction. Before,
+// team 1's goal (a Crownstone on a whole tile) sat one cell off and equal routes went to whichever cell
+// the heap popped first, and Veilwood's waves won most creep-only matches.
+test('flow: the two teams\' lane fields on Ardenmere are mirror images (side bias)', async () => {
+  const fs = await import('node:fs');
+  const { parseLevel } = await import('../../public/hollow-crown/engine/level/index.js');
+  const level = parseLevel(JSON.parse(fs.readFileSync(new URL('../../public/hollow-crown/game/content/map/ardenmere.json', import.meta.url), 'utf8')));
+  const g = createNavGrid(level);
+  const crown = [0, 1].map((t) => level.entities.find((e) => e.prefab === 'crownstone' && (e.team ?? e.owner) === t));
+  const pts = (k) => [crown[0].at.slice(0, 2), ...level.lanes[k].points, crown[1].at.slice(0, 2)];
+  const OPP = [1, 0, 3, 2, 7, 6, 5, 4];
+  for (let li = 0; li < 3; li++) {
+    const a = buildLaneField(g, pts(li), 0, { halfWidth: (level.lanes[li].width || 8) / 2 });
+    const b = buildLaneField(g, pts(2 - li), 1, { halfWidth: (level.lanes[2 - li].width || 8) / 2 });
+    let vbad = 0, dbad = 0;
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+      const c = y * g.w + x, m = (g.h - 1 - y) * g.w + (g.w - 1 - x);
+      if (a.value[c] !== b.value[m]) vbad++;
+      if (!(a.dir[c] === 255 && b.dir[m] === 255) && b.dir[m] !== OPP[a.dir[c]]) dbad++;
+    }
+    console.log(`    lane ${li}: ${vbad} values and ${dbad} directions differ from the mirror`);
+    assert.equal(vbad, 0); assert.equal(dbad, 0);
+  }
+});
+
 // R6 P6B (R5 playtest problem 4): a move order onto a blocked tile or a building body. standSpot gives the
 // nearest spot within 4 tiles where the hero can stand (the order then walks there), or null (the game
 // shows "Can't go there"). 200 random blocked clicks near Ardenmere's buildings: each gives a spot the
@@ -449,7 +475,7 @@ test('blocked move orders walk to the nearest standable spot or give the cue (20
   const fs = await import('node:fs');
   const R = new URL('../../public/hollow-crown/', import.meta.url);
   const { createHeadlessMatch } = await import(new URL('game/bots/headless.js', R));
-  const { queueCommand, MASK } = await import(new URL('engine/sim/index.js', R));
+  const { queueCommand, MASK, kill } = await import(new URL('engine/sim/index.js', R));
   const { standSpot, structureBodies, routeAround } = nav;
   const level = JSON.parse(fs.readFileSync(new URL('game/content/map/ardenmere.json', R), 'utf8'));
   const probe = createHeadlessMatch({ level: JSON.parse(JSON.stringify(level)), seed: 3, size: 3 });
@@ -482,7 +508,9 @@ test('blocked move orders walk to the nearest standable spot or give the cue (20
     else queueCommand(ctx, { unit: id, type: 'move', x: sp[0], z: sp[1] });
     let moved = -1;
     for (let t = 1; t <= 30 * 25; t++) {
-      f.hp[i] = f.hpMax[i]; // towers and creeps do not end the walk
+      f.hp[i] = f.hpMax[i]; // towers do not end the walk
+      // no lane creeps: a wave jammed in a gate holds the hero up, which is not what this checks
+      for (let k = 0; k < w.count; k++) { const u = w.live[k]; if ((f.mask[u] & MASK.CREEP) && !f.dead[u]) kill(ctx, u, -1); }
       m.step();
       if (moved < 0 && Math.hypot(f.x[i] - sx, f.z[i] - sz) > 0.2) moved = t;
       if (t > 15 && f.order[i] === 0 && !(ctx.queues[i] && ctx.queues[i].length)) break;

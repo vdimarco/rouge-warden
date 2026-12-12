@@ -46,7 +46,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-const R = new URL('../../public/hollow-crown/', import.meta.url);
+// HC_ROOT (measuring only): another copy of public/hollow-crown/ to run, e.g. a snapshot of the tree.
+const R = process.env.HC_ROOT ? new URL('file://' + process.env.HC_ROOT.replace(/\/?$/, '/')) : new URL('../../public/hollow-crown/', import.meta.url);
 const STUCK_LIMIT = 150; // ticks: 5 s
 const ABILITIES = ['q', 'w', 'e', 'r'];
 

@@ -51,7 +51,11 @@ export function buildLaneField(grid, lanePoints, team, opts = {}) {
   }
   const end = team === 0 ? lanePoints[lanePoints.length - 1] : lanePoints[0];
   const open = grid.open;
-  const goal = nearestCell(grid, Math.floor(end[0] / navCell), Math.floor(end[1] / navCell), 16, (i) => open[i] > 0);
+  // A lane end on a cell edge (a Crownstone at a whole tile) takes the cell on the map centre's side,
+  // so the two teams' goals are mirror cells on a point-symmetric map (P6B side bias; before, team 1's
+  // goal sat one cell off and every value of its fields with it).
+  const edgeCell = (v, n) => { const t = v / navCell, c = Math.floor(t); return c === t && c > n / 2 ? c - 1 : c; };
+  const goal = nearestCell(grid, edgeCell(end[0], w), edgeCell(end[1], h), 16, (i) => open[i] > 0);
   const tilesX = Math.ceil(w / TILE), tilesY = Math.ceil(h / TILE);
   const field = {
     grid, team, points: lanePoints, w, h, goal, band, pen,
@@ -246,7 +250,7 @@ function pop(field) {
 
 // Dijkstra outward from the heap: a cell v that can step onto popped u gets value[u] + cost(v).
 function sweep(field, budget) {
-  const { w, h, value, dir, pen } = field, open = field.grid.open;
+  const { w, h, value, dir, pen } = field, open = field.grid.open, team = field.team ? 1 : 0;
   let used = 0;
   while (field.size > 0 && used < budget) {
     const u = pop(field);
@@ -265,12 +269,22 @@ function sweep(field, budget) {
       if (nv < value[v]) {
         value[v] = nv; dir[v] = OPP[k]; markTile(field, v);
         push(field, v);
+      } else if (nv === value[v] && v !== field.goal && RANK[team * 8 + OPP[k]] < RANK[team * 8 + dir[v]]) {
+        // an equal route: the tie goes to a fixed direction order, mirrored for team 1 (P6B side bias)
+        dir[v] = OPP[k]; markTile(field, v);
       }
     }
   }
   return used;
 }
 const OPP = Uint8Array.from([1, 0, 3, 2, 7, 6, 5, 4]);
+// Tie order of the 8 moves (lower wins), then the same order for team 1 with each move turned round.
+// The map is point-symmetric and team 1's field is team 0's turned half round, so a tie that team 0
+// breaks toward move d team 1 breaks toward OPP[d]. Before, ties went to whichever cell the heap
+// popped first (by cell index), and the two teams' waves took different steps on mirrored ground
+// (P6B: the waves drifted apart in the first second, and Veilwood won most matches). RANK[NONE]
+// does not exist, so a cell without a direction (dir NONE) is set by the strict branch first.
+const RANK = Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 1, 0, 3, 2, 7, 6, 5, 4]);
 
 // A repair runs in phases so it can stop at any point and go on next call:
 // 1 scan the rect and drop cells whose step is now blocked or illegal (cost: rect cells),
