@@ -519,7 +519,7 @@ export function createBots(ctx, content, opts = {}) {
           const baseB = s.lane < 0 || s.type === 'gate';
           // knobs.creepLanes off: the base only (lane towers too made 5v5 matches stall to 10:00)
           const sc = (creeps - own) * (baseB ? 3 : 1) * (2 - f.hp[i] / f.hpMax[i]);
-          if ((baseB || knobs.creepLanes) && creeps - own >= knobs.creepDefend - 1 && sc > cdBest) { cdBest = sc; cWave = s; cCreeps = creeps - own; cBase = baseB; }
+          if ((baseB || (knobs.creepLanes && t < (knobs.creepLanesUntil ?? 600))) && creeps - own >= knobs.creepDefend - 1 && sc > cdBest) { cdBest = sc; cWave = s; cCreeps = creeps - own; cBase = baseB; }
         }
         // Hold Fast: a hurt building under heroes
         if (knobs.holdFast && heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35 && !rules.isProtected(s.id) && rules.holdFast) {
