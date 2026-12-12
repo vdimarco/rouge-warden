@@ -21,6 +21,8 @@ import { buildRecipe } from '../engine/mesh/index.js';
 import { visionDiscs, canCast } from '../engine/sim/index.js';
 import { createSceneView, createStandinWorld, createGameCamera, createSelection, SCENES, SCENE_NAMES } from './view/index.js';
 import { createMatch } from './view/match.js';
+import { rememberDraft } from './content/draft.js';
+import { createObjectiveMarks } from './view/objective-marks.js';
 import { MAP_SCENES, MAP_SCENE_NAMES } from './view/map-scenes.js';
 import { createMirror } from './view/mirror.js';
 import { createHudModel } from './view/hud-model.js';
@@ -523,7 +525,10 @@ export function boot(canvas, opts = {}) {
     const m = createMatch({
       level: JSON.parse(levelJson), seed: p.seed ?? o.seed, side, hero: p.hero, difficulty: p.difficulty || 'normal', size: p.size || 3, playerBot: !!p.bot,
       allies: p.allies || 'normal', // R4 P4C: the allied bots' tier (pick screen)
+      // R5 P5C: the draft the loading card showed (picks and bans); without it, the player's ban only.
+      ...(p.draft && p.draft.picks ? { picks: p.draft.picks, bans: p.draft.bans || [] } : p.bans && p.bans.length ? { bans: p.bans } : {}),
     });
+    if (p.draft) rememberDraft(null); // the draft went in by hand; do not leave it for the next match
     const mirror = createMirror(m.ctx, { team: m.player.team });
     st.match = m; st.mirror = mirror; st.result = null; st.overlay = null; st.weatherCycle = -1;
     st.firstBlood = false; st.crownFall = null; st.ending = null;
@@ -1099,6 +1104,17 @@ export function boot(canvas, opts = {}) {
     if (list.length >= 8) list.shift();
     list.push({ type: e.type, x: e.x, z: e.z, t: 0, bot: !!e.bot, from: e.from });
   }
+  // R5 P5C: Lantern wells and Beacon stones show their state in the world (a ring and a light).
+  const objectiveMarks = createObjectiveMarks({ heightAt: (x, z) => heightAt(x, z) });
+  const objList = [];
+  function drawObjectiveMarks() {
+    const r = st.match && st.match.rules;
+    if (!r || !r.objectives || !r.objectiveInfo) return;
+    objList.length = r.objectives.length;
+    for (let k = 0; k < objList.length; k++) objList[k] = r.objectiveInfo(k);
+    objectiveMarks.update(objList, st.match.ctx.tick / TPS, sink);
+  }
+
   function drawFlares(dt) {
     const list = st.flares;
     if (!list || !list.length || !st.match) return;
@@ -1258,6 +1274,7 @@ export function boot(canvas, opts = {}) {
     drawExtra.self = playerMark(vw);
     drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawFlares(flow.screen === 'match' ? frameDt : 0);
+    if (inMatch) drawObjectiveMarks();
     if (inMatch && st.practice && st.practice.update && flow.screen === 'match') st.practice.update(frameDt);
     for (const d of sink.decals) decals.push(d);
     overlaySrc.lights = view.lights; overlaySrc.world = vw;
