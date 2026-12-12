@@ -18,7 +18,9 @@ const CREEP_STATS = {
 // P3F (D3, 10-minute match): creep gold x1.4 (was 30 / 36 / 60) so a core build is done by about 8:00.
 // P4D (R4): x1.8 again (was 42 / 50 / 84) with passive gold cut to 4 a second (economy.js): gold follows the
 // lanes (a last hit, or a share for the heroes near a creep that dies to creeps or towers).
-const CREEP_BOUNTY = { melee: { gold: 75, xp: 20 }, ranged: { gold: 90, xp: 25 }, siege: { gold: 150, xp: 40 } };
+// P6C (R5 playtest problem 2): gold x1.33 and XP x1.8 (was 75 / 90 / 150 gold, 20 / 25 / 40 XP), with passive
+// gold and XP cut (economy.js), so levels and gold come from the lanes and an idle hero falls behind.
+const CREEP_BOUNTY = { melee: { gold: 100, xp: 36 }, ranged: { gold: 120, xp: 45 }, siege: { gold: 200, xp: 72 } };
 
 function creep(id, faction, role, rig) {
   return {

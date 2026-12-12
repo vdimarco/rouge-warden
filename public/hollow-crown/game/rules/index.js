@@ -80,7 +80,8 @@ export function createRules(ctx, content, opts = {}) {
   const wayAt = new Int32Array(cap).fill(-1), wayOpen = new Int32Array(cap).fill(-1), wayTower = new Int32Array(cap).fill(-1); // waystone (P5B)
 
   let surgeTeam = -1, titheTotal = [0, 0], titheCount = [0, 0];
-  let catchUpTeam = -1, catchUpGold = 0; // P5B fix: the trailing team's extra passive gold a second
+  let catchUpTeam = -1, catchUpPct = 0; // P6C: the trailing team's extra % on gold from play
+  let topLevel = 1; // P6C: the highest hero level, for XP catch-up
   let sudden = false, startTick = 0, ready = false, winnerTeam = -1, endReason = null, lastNight = null, finishStep = -1;
   const heroes = [];   // hero records
   const structures = []; // { id, idx, type, team, lane, tier, x, z, alive }
@@ -236,7 +237,9 @@ export function createRules(ctx, content, opts = {}) {
       id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0,
       items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0,
       dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
-      earned: E.gold.start, goldBy: { passive: 0, lane: 0, creeps: 0, camps: 0, kills: 0, assists: 0, structures: 0, tithe: 0, objectives: 0 },
+      earned: E.gold.start, goldBy: { passive: 0, lane: 0, creeps: 0, camps: 0, kills: 0, assists: 0, structures: 0, tithe: 0, objectives: 0, catchUp: 0 },
+      // P6C: XP by source (passive, creeps, camps, kills, tithe, objectives, other), counted until level 12
+      xpBy: { passive: 0, creeps: 0, camps: 0, kills: 0, tithe: 0, objectives: 0, other: 0 },
       build: null, // P5B: { line, core, list }, chosen once both teams are there (buildOf)
     };
     heroes.push(rec);
@@ -254,9 +257,16 @@ export function createRules(ctx, content, opts = {}) {
     for (const k of ['hpMax', 'manaMax', 'armor', 'damage']) setBase(ctx, rec.id, k, s[k] + g[k] * L);
     recompute(ctx, rec.idx);
   }
-  function addXp(rec, amount) {
+  // P6C (R5 playtest problem 2): XP from play (any src but 'passive') gets xp.catchUp % more a level below the
+  // match's highest hero (topLevel, read once a step). Passive XP gets none, so an idle hero falls behind.
+  function addXp(rec, amount, src) {
     if (!(amount > 0) || rec.level >= E.levelCap) return;
+    if (src !== 'passive' && src !== 'other' && E.xp && E.xp.catchUp && topLevel > rec.level) {
+      amount *= 1 + Math.min(E.xp.catchUpMax || Infinity, (E.xp.catchUp / 100) * (topLevel - rec.level));
+    }
     rec.xp += amount;
+    const by = rec.xpBy[src || 'other'];
+    rec.xpBy[src && by !== undefined ? src : 'other'] += amount;
     let up = false;
     while (rec.level < E.levelCap && rec.xp >= C.XP_TOTAL[rec.level]) { rec.level++; up = true; }
     if (up) {
@@ -450,10 +460,18 @@ export function createRules(ctx, content, opts = {}) {
   }
   const near = [], near2 = [];
   // Gold the rules pay: in hand, in earned (the result screen's gold), and by source (P4D).
+  // P6C (R5 playtest problem 2): the team behind in net worth (catchUpTeam) gets catchUpPct % more on gold
+  // from play (creeps, lane share, camps, kills, assists), paid as 'catchUp'. It was passive gold for every
+  // hero of that team, so an idle hero of a losing team kept pace.
+  const PLAY_GOLD = new Set(['creeps', 'lane', 'camps', 'kills', 'assists']);
   function giveGold(rec, g, src) {
     if (!rec || !(g > 0)) return;
     rec.gold += g; rec.earned += g;
     if (src) rec.goldBy[src] += g;
+    if (catchUpPct > 0 && rec.team === catchUpTeam && PLAY_GOLD.has(src)) {
+      const c = g * catchUpPct / 100;
+      rec.gold += c; rec.earned += c; rec.goldBy.catchUp += c;
+    }
   }
   function onDeath(c, tgt, src) {
     const t = w.idx(tgt), s = w.alive(src) ? w.idx(src) : -1;
@@ -465,23 +483,23 @@ export function createRules(ctx, content, opts = {}) {
         const enemy = 1 - vteam;
         if (killer && killer.team === vteam) { // deny
           killer.denies++;
-          for (const r of heroesNear(enemy, x, z, E.creepXpRange, near)) addXp(r, xpOf[t] * E.deny.xpShare / near.length);
+          for (const r of heroesNear(enemy, x, z, E.creepXpRange, near)) addXp(r, xpOf[t] * E.deny.xpShare / near.length, 'creeps');
           break;
         }
         if (killer) { giveGold(killer, goldOf[t], 'creeps'); killer.lastHits++; }
         heroesNear(enemy, x, z, E.creepXpRange, near);
-        for (const r of near) addXp(r, xpOf[t] / near.length);
+        for (const r of near) addXp(r, xpOf[t] / near.length, 'creeps');
         // P4D: a creep no hero last hit (creeps, towers) pays gold.laneShare of its bounty to the enemy
         // heroes in XP range, split; being in lane pays, being dead or away does not
         if (!killer && E.gold.laneShare && near.length) for (const r of near) giveGold(r, goldOf[t] * E.gold.laneShare / near.length, 'lane');
-        if (killer && killer.team === enemy && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit); // P4D: XP weight on the last hit
+        if (killer && killer.team === enemy && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit, 'creeps'); // P4D: XP weight on the last hit
         break;
       }
       case ROLE.camp: {
         const team = kteam === 0 || kteam === 1 ? kteam : -1;
         if (killer) { giveGold(killer, goldOf[t], 'camps'); killer.lastHits++; }
-        if (team >= 0) { heroesNear(team, x, z, E.creepXpRange, near); for (const r of near) addXp(r, xpOf[t] / near.length); }
-        if (killer && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit);
+        if (team >= 0) { heroesNear(team, x, z, E.creepXpRange, near); for (const r of near) addXp(r, xpOf[t] / near.length, 'camps'); }
+        if (killer && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit, 'camps');
         break;
       }
       case ROLE.river: {
@@ -530,8 +548,8 @@ export function createRules(ctx, content, opts = {}) {
     } else if (s >= 0 && f.team[s] === enemy) teams[enemy].kills++;
     for (const r of assists) { r.assists++; giveGold(r, base * E.heroKill.assistShare / assists.length, 'assists'); }
     heroesNear(enemy, x, z, E.heroXp.range, near);
-    for (const r of near) addXp(r, C.heroKillXp(lvl) / near.length);
-    if (killer && killer.team === enemy && E.xp && E.xp.kill) addXp(killer, C.heroKillXp(lvl) * E.xp.kill); // P4D: XP weight on the kill
+    for (const r of near) addXp(r, C.heroKillXp(lvl) / near.length, 'kills');
+    if (killer && killer.team === enemy && E.xp && E.xp.kill) addXp(killer, C.heroKillXp(lvl) * E.xp.kill, 'kills'); // P4D: XP weight on the kill
     tithe(rec, killer, assists, gap, x, z);
     for (let k = 0; k < 16; k++) hit[rec.slot * 16 + k] = -100000;
     // Second Wick: revive in place after 2 s with 40% HP
@@ -571,7 +589,7 @@ export function createRules(ctx, content, opts = {}) {
     if (!payees.length) for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, x, z) <= E.heroKill.assistRange * E.heroKill.assistRange) payees.push(r);
     if (!payees.length) for (const r of heroes) if (r.team === team && !f.dead[r.idx]) payees.push(r);
     if (!payees.length) return;
-    for (const r of payees) { giveGold(r, gold / payees.length, 'tithe'); if (T.xpShare) addXp(r, gold * T.xpShare / payees.length); }
+    for (const r of payees) { giveGold(r, gold / payees.length, 'tithe'); if (T.xpShare) addXp(r, gold * T.xpShare / payees.length, 'tithe'); }
     titheTotal[team] += gold; titheCount[team]++;
     emit('tithe', { team, gold, gap, victim: victim.id, to: payees.map((r) => r.id) });
     if (gold >= (T.bannerFrom || 0)) banner(`Ember Tithe +${Math.round(gold)}`, team, 'tithe');
@@ -1139,7 +1157,7 @@ export function createRules(ctx, content, opts = {}) {
     const there = near2; there.length = 0;
     for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, o.x, o.z) <= D.radius * D.radius) there.push(r);
     if (D.gold) for (const r of there) giveGold(r, D.gold / there.length, 'objectives');
-    if (D.xp) for (const r of there) addXp(r, D.xp); // P4D fix: each hero inside gets the XP in full
+    if (D.xp) for (const r of there) addXp(r, D.xp, 'objectives'); // P4D fix: each hero inside gets the XP in full
     emit('objectiveTaken', { kind: o.kind, id: o.id, index: o.index, team, x: o.x, z: o.z });
   }
   const objectiveInfo = (k) => {
@@ -1229,24 +1247,24 @@ export function createRules(ctx, content, opts = {}) {
     // passive gold; P4D: none while dead (ECONOMY.gold.whileDead)
     // P5B fix (R5, M-COMEBACK): the team behind in net worth gets catchUp.perK more passive gold a second for each
     // 1000 it trails past catchUp.from, at most catchUp.max (checked once a second; ECONOMY.gold.catchUp)
+    // P6C: the catch-up is a % on gold from play (giveGold), no longer passive gold: perK % for each 1000 past from, at most max %
     const CU = E.gold.catchUp;
     if (CU && mt % TPS === 0) {
       const gap = teamWorth(0) - teamWorth(1);
       catchUpTeam = Math.abs(gap) > CU.from ? (gap > 0 ? 1 : 0) : -1;
-      catchUpGold = catchUpTeam < 0 ? 0 : Math.min(CU.max, CU.perK * (Math.abs(gap) - CU.from) / 1000);
+      catchUpPct = catchUpTeam < 0 ? 0 : Math.min(CU.max, CU.perK * (Math.abs(gap) - CU.from) / 1000);
     }
-    if (t >= E.gold.from) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) {
-      giveGold(heroes[q], (E.gold.perSecond + (heroes[q].team === catchUpTeam ? catchUpGold : 0)) / TPS, 'passive');
+    if (t >= E.gold.from && E.gold.perSecond) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) {
+      giveGold(heroes[q], E.gold.perSecond / TPS, 'passive');
     }
-    if (E.xp && t >= E.xp.from) {
-      // P5B: passive XP also while dead (xp.whileDead), and catchUp % more a level below the match's highest hero
-      // level, so most heroes reach level 12 near the same time (D3: about 8:00).
-      let top = 1;
-      if (E.xp.catchUp) for (let q = 0; q < heroes.length; q++) if (heroes[q].level > top) top = heroes[q].level;
+    topLevel = 1;
+    for (let q = 0; q < heroes.length; q++) if (heroes[q].level > topLevel) topLevel = heroes[q].level;
+    if (E.xp && t >= E.xp.from && E.xp.perSecond) {
+      // P5B: passive XP also while dead (xp.whileDead). P6C: the catch-up moved to XP from play (addXp).
       for (let q = 0; q < heroes.length; q++) {
         const r = heroes[q];
         if (f.dead[r.idx] && !E.xp.whileDead) continue;
-        addXp(r, (E.xp.perSecond / TPS) * (E.xp.catchUp ? 1 + (E.xp.catchUp / 100) * (top - r.level) : 1));
+        addXp(r, E.xp.perSecond / TPS, 'passive');
       }
     }
     const W = E.waves;
@@ -1288,7 +1306,7 @@ export function createRules(ctx, content, opts = {}) {
     o.kills = r.kills; o.deaths = r.deaths; o.assists = r.assists; o.lastHits = r.lastHits; o.denies = r.denies;
     o.dmgHeroes = r.dmgHeroes; o.dmgBuildings = r.dmgBuildings; o.healing = r.healing; o.heat = ctx.hc.heat[i]; o.nearShop = nearShop(r); o.wick = r.wickUntil > ctx.tick;
     o.recall = recallAt[i] >= 0 ? (recallAt[i] - ctx.tick) / TPS : 0; o.recalls = r.recalls;
-    o.earned = r.earned; o.goldBy = r.goldBy; o.netWorth = heroWorth(r); // P4D
+    o.earned = r.earned; o.goldBy = r.goldBy; o.xpBy = r.xpBy; o.netWorth = heroWorth(r); // P4D; P6C xpBy
     const b = buildOf(r); o.build = b.list; o.buildLine = b.line; o.buildCore = b.core.length; // P5B
     o.waystone = waystoneState(r); o.waystoneLeft = wayAt[i] >= 0 ? (wayAt[i] - ctx.tick) / TPS : 0;
     return o;

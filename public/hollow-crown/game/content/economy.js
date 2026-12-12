@@ -12,8 +12,10 @@ export const ECONOMY = Object.freeze({
   // to the heroes within creepXpRange, split (a last hit pays the whole bounty to the hero).
   // P5B fix (R5 critic, M-COMEBACK): catchUp: the team behind in net worth by more than `from` gets perK gold a
   // second more for each 1000 behind past it, at most max (rules step, checked once a second).
-  gold: Object.freeze({ start: 800, perSecond: 4, from: 10, whileDead: false, laneShare: 1,
-    catchUp: Object.freeze({ from: 200, perK: 10, max: 15 }) }),
+  // P6C (R5 playtest problem 2: an idle hero kept pace): perSecond 4 -> 1.5; catchUp is now a % on gold from play
+  // (creeps, lane share, camps, kills, assists) for the team behind: perK % for each 1000 past `from`, at most max %.
+  gold: Object.freeze({ start: 800, perSecond: 1.5, from: 10, whileDead: false, laneShare: 1,
+    catchUp: Object.freeze({ from: 200, perK: 15, max: 40 }) }),
   // Passive XP for every living hero (P3F): supports and junglers keep up, so the team reaches the ultimate early.
   // P3F fix: 2 -> 3 a second, so the mean level is 11.8 at 8:00 (it was 10.6) and level 12 comes by about 8:00.
   // P4D: 3 -> 1.8 a second; lastHit: the killer of a creep or camp monster gets this share of its XP on top
@@ -27,7 +29,10 @@ export const ECONOMY = Object.freeze({
   // so kill XP came faster and the median fell to 7:18 while slow heroes never got there. The stronger catch-up
   // keeps the band narrow: economy.mjs 20 normal|hard 1 --objectives at 4.2 gave medians 7:35 and 7:32 (quartiles
   // 7:14 to 7:53), 100% by 10:00; 4.1 moves the median away from the 7:30 floor.
-  xp: Object.freeze({ perSecond: 4.1, from: 10, lastHit: 0.3, kill: 0.4, whileDead: true, catchUp: 100 }),
+  // P6C (R5 playtest problem 2: idle Hesper reached level 12 at 7:36): perSecond 4.1 -> 1.6, none while dead, and the
+  // catch-up (catchUp % a level below the highest hero, at most catchUpMax x) now lifts only XP from play (rules addXp),
+  // so an idle hero gets passive XP alone. Creep XP x1.8 (units.js) and lastHit 0.3 -> 0.5 carry the levels.
+  xp: Object.freeze({ perSecond: 1.6, from: 10, lastHit: 0.5, kill: 0.4, whileDead: false, catchUp: 100, catchUpMax: 2 }),
   // P5B fix (R5 critic): base 150 -> 100 and perLevel 15 -> 10, so a team that wins the first fights does not
   // snowball as fast (kill gap at 10:00 with the tithe and gold.catchUp below).
   heroKill: Object.freeze({ base: 100, perLevel: 10, streakPer: 40, streakFrom: 3, streakMax: 240, assistShare: 0.5, assistRange: 12 }),
@@ -47,7 +52,9 @@ export const ECONOMY = Object.freeze({
   // hero short of level 12 at the end; the R3 carry-over's 9:00 would too. Heroes who do reach it still do
   // near 7:15 to 7:20 with 26, 28 or 30 (the fast ones), so the curve is not what moves that number.
   // P5B (R5): 60 + 54 (L - 1), 3630 XP to level 12 (was 60 + 26, 2090), with the passive XP above.
-  xpToNext: Object.freeze({ base: 60, perLevel: 54 }),
+  // P6C (R6): 60 + 50 (L - 1), 3410 XP to level 12 (was 3630): with passive XP cut, 54 left the Normal level-12 median
+  // at 8:26 and 56% by 10:00 (economy.mjs 12 tiers 1 --objectives); 46 made it 7:13.
+  xpToNext: Object.freeze({ base: 60, perLevel: 50 }),
   // Basic rank n needs hero level 2n - 1; the ultimate's ranks come at 5, 9 and 12 (BIBLE 4).
   ultLevels: Object.freeze([5, 9, 12]),
   respawn: Object.freeze({ base: 3, perLevel: 1.5, lateAdd: 5, lateFrom: 360 }),
@@ -74,7 +81,9 @@ export const ECONOMY = Object.freeze({
   // P5B (R5 carry-over): tower shots on a hero do heroDmgPct % at hero level 1 and heroDmgPerLevel more a level (100% from
   // level 6). A Watch shot on a level-1 hero is then at most 15% of its HP (R4: 128 of 520, 25%), and a level-1
   // hero that walks into range lives more than 4 s (qa/hollow-crown/economy.mjs tower).
-  structures: Object.freeze({ backdoorRange: 10, backdoorCut: 0.7, backdoorRegen: 30, rampPer: 0.2, rampMax: 0.6, heroDmgPct: 60, heroDmgPerLevel: 8 }),
+  // P6C (R5 playtest problem 9: a ramped shot did 110 of 520, 21%): heroDmgPct 60 -> 42 and heroDmgPerLevel 8 -> 12, so
+  // even the third ramped shot (+60%) on a level-1 hero stays under 15% of its HP, and towers hit in full from level 6.
+  structures: Object.freeze({ backdoorRange: 10, backdoorCut: 0.7, backdoorRegen: 30, rampPer: 0.2, rampMax: 0.6, heroDmgPct: 42, heroDmgPerLevel: 12 }),
   holdFast: Object.freeze({ seconds: 5, cooldown: 180 }),
   fountain: Object.freeze({ healPct: 8, damage: 200, healRadius: 6, attackRadius: 8 }),
   shop: Object.freeze({ range: 14, slots: 6, sellShare: 0.5, fullRefund: 10 }),
