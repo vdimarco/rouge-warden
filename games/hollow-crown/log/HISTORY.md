@@ -3871,3 +3871,11 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Title: on short screens Practice and Profile become side buttons (mobile 568x320 overlap fixed).
 - Checks: meta.test 7/7, meta.e2e 11/11, screens 9/9, mobile 119/119, touch 20/20, flow 10/10, bots 9/9, input 22/22, sound 13/13. contracts 6/7 (roster, P5A), info 8/9 (text.js), layout 12/13 (title small buttons, also on the base), hud-feedback 9/10 (expects the old "Learn it first" text; P5D changed it). OpenSpec CLI 2.4.0 ran in a scratch folder: valid.
 - Seen: result head icons are missing for pell, hesper, fenna and ossery (ui/art.js).
+
+## 2026-12-12 R5 P5A fix round
+
+- The critic failed the judge check: brannoc.q, oriel.w and brannoc.w did not read in a crowd. The glyph sat over the caster's head and HP bar, and its rows were striped by outline ink.
+- Fix in `fx/abilities/aim.js` and `fx/player.js`: a 7 x 7 grid of 3-texel cells (ring with a dark hole, solid wedge, 8-way arrow) on a plate in the dark side colour. The cells step along the camera's up axis, so they share one depth and the composite draws no line under each row. The glyph is 5.6 tiles up, over the bar. Ally and toggle rings are 2 tiles, not 1.5.
+- spellread.e2e: 3/3 at 1280x720, 3/3 at 390x844, 3/3 with ONLY on the four new heroes. Judged by the fixer: 8/8 frames at 1280x720 and 8/8 at 390x844 show shape and team (shots in `log/shots/p5a-fix/`). Hit numbers and other units' bars still cross some glyphs; the shape stays readable.
+- Node: spellread 7/7, ability 8/8, kits 32/32, kits-wave1 18/18, render 21/21, light 11/11, hitfeel 9/9. hitfeel.e2e 8/8. fighters.e2e 18/19: the night-darkness check fails (dusk mean 57.0, night 54.7), a lighting check that the glyph does not touch.
+- Still open, not in P5A's files: contracts.test (six HERO_IDS), info.test (STATUS_TEXT for the new statuses) and teams.test (six heroes) fail since the roster grew. These files have no R5 owner. items.js still has no builds for the four new heroes, so the win rates still use borrowed builds.
