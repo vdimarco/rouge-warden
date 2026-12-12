@@ -158,6 +158,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] A team with one idle hero beats Normal at most 25%
 - [ ] Each well and stone contested in 24 of 40 matches at 3v3 and 5v5 (beacon-hollow 22 at 3v3, beacon-ford 21 at 5v5)
 - [ ] Spec validation: the OpenSpec CLI is not installed, so it did not run
+- [x] Fix round: a hero sent to a well or stone is released by a team call (defend, boss, Mirefin)
+- [x] Fix round: stones score as high as a lit well; an owner answers a stone the enemy fills; stones walked to from 1.3x the tier's walk
+- [x] Fix round: `pushHit` (Easy 0.5: Easy swings at its wave less). `creepDefend` (heroes go back to a creep-only push) and `dive` (a pusher hits a building that shoots it) are built but off: on lanes they ran 5v5 matches to 10:00, and their effect on the tier and idle checks was within noise
+- [x] Fix round: `bot.mjs N probe S` (player idle, at least 6 kills a match); the title's Practice row starts the guided practice (`practice-title.e2e.mjs`)
+- [ ] Fix round: tiers, the idle-hero check and the probe low still fail; match results follow side strength weakly (see HISTORY R5 P5D fix)
 
 ## Animation pass, teamfights, recall and the frame budget (R5 P5E)
 
