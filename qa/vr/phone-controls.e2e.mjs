@@ -256,7 +256,7 @@ try {
   // the words: the first line the tutorial speaks is the one in the spec (swing-phone-controls, "Words" in its design), and no phone
   // line names a mouse, Shift, a key, a trigger, a pinch or a grip (read before any frame runs, so the line on the screen is the one
   // the tutorial said first). The text is a constant here: the change documents move when the change is archived.
-  const wantFirst = "Tap right to swing at the gold ring.";
+  const wantFirst = "Tap the right side to swing.";
   const words = await main.evaluate(async () => {
     const C = await import("./js/config.js"), sub = document.querySelector(".fs-sub");
     return { spoken: sub.textContent, on: sub.classList.contains("on"), said: G.ui.sayLine("tutorial", 0), table: C.LINES_PHONE.tutorial[0], all: Object.entries(C.LINES_PHONE).flatMap(([k, v]) => v.map((l) => k + ": " + l)) };

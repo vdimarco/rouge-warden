@@ -1,6 +1,7 @@
 // In Full Swing: comic sound words in the world (THWIP, YANK, FLUSH ...). One InstancedMesh holds at most 16 live words and
 // draws them in one call. A word pops in, holds, and fades out. It always faces your head, turning about world up only.
 // The art (art/words.webp and words.json) loads here on its own. If it fails, words never show and nothing else breaks.
+import { createStroke } from "./motion.js";
 import * as THREE from "three";
 
 const MAX = 16; // live words: one draw call whatever happens
@@ -245,4 +246,70 @@ export function createFX(scene, renderer, opts = {}) {
     meshes: { words: mesh },
   };
   return FX;
+}
+
+// Twin brush strokes. Keep the last five metres of ankle travel in world space.
+// Both strips share one dynamic buffer and use scene depth, so walls cut them off.
+export function createShoeInk(scene) {
+  const count = 18, stride = count * 2;
+  const history = Array.from({ length: 2 }, () => Array.from({ length: count }, () => new THREE.Vector3()));
+  const geo = new THREE.BufferGeometry(), indices = [];
+  const pos = new THREE.BufferAttribute(new Float32Array(stride * 6), 3).setUsage(THREE.DynamicDrawUsage);
+  const uv = new THREE.BufferAttribute(new Float32Array(stride * 4), 2);
+  for (let foot = 0; foot < 2; foot++) {
+    for (let i = 0; i < count; i++) {
+      const j = foot * stride + i * 2;
+      uv.setXY(j, -1, foot * 2 + i / count);
+      uv.setXY(j + 1, 1, foot * 2 + i / count);
+      if (i) indices.push(j - 2, j - 1, j, j, j - 1, j + 1);
+    }
+  }
+  geo.setIndex(indices);
+  geo.setAttribute("position", pos);
+  geo.setAttribute("uv", uv);
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
+    vertexShader: `
+      varying vec2 brush;
+      void main() {
+        brush = uv;
+        gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 brush;
+      void main() {
+        float t = fract(brush.y);
+        float x = brush.x + 0.08 * sin(t * 32.);
+        vec3 dye = brush.y < 1. ? vec3(0.01,0.86,1.) : vec3(1.,0.016,0.21);
+        vec3 rgb = mix(dye, vec3(1.,0.96,0.76), 1.-smoothstep(.12,.24,abs(x+.22)));
+        float bristle = smoothstep(.03,.09,abs(x-.48));
+        // A stroke passing the chase lens dissolves before the near plane.
+        float clearance = smoothstep(.45, 1.65, 1. / gl_FragCoord.w);
+        gl_FragColor = vec4(rgb, clearance * bristle * (1.-smoothstep(.36,.96,t)));
+      }`
+  }));
+  mesh.name = "shoe-ink";
+  mesh.frustumCulled = mesh.visible = false;
+  scene.add(mesh);
+  const tangent = new THREE.Vector3(), side = new THREE.Vector3(), point = new THREE.Vector3();
+  const sample = history.map(path => createStroke(path));
+  let started = 0;
+  return (feet, camera, time, strength) => {
+    if (!(strength > 0)) { mesh.visible = false; return; }
+    if (!mesh.visible || time - started < 0) started = time;
+    // A newly drawn mark grows from the shoe instead of appearing at full width.
+    const width = .076 * strength * Math.min(1, (time - started) * 8);
+    for (let f = 0; f < 2; f++) {
+      const path = history[f];
+      sample[f](feet[f], time, !mesh.visible);
+      for (let i = 0; i < count; i++) {
+        tangent.subVectors(path[Math.min(i + 1, count - 1)], path[Math.max(i - 1, 0)]);
+        side.subVectors(camera.position, path[i]).cross(tangent).normalize().multiplyScalar(width * (1 - i / count) ** .8);
+        const j = f * stride + i * 2;
+        point.copy(path[i]).sub(side); pos.setXYZ(j, point.x, point.y, point.z);
+        point.copy(path[i]).add(side); pos.setXYZ(j + 1, point.x, point.y, point.z);
+      }
+    }
+    pos.needsUpdate = mesh.visible = true;
+  };
 }

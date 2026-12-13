@@ -28,6 +28,7 @@ try {
       said: (document.querySelector(".fs-sub") || {}).textContent || "",
     };
   });
+  await page.evaluate(() => G.test.render());
   await page.screenshot({ path: out + "/roof.png" });
   check(before.ground, "the hero starts on the roof", before);
   check(/LEFT MOUSE \(OR E\): SWING\./.test(before.hint) && !/HOLD W/.test(before.hint), "the hint names the swing button and not W", before.hint);
@@ -42,7 +43,17 @@ try {
     const ropes = G.test.state().ropes.map((r) => r.state);
     return { secs: leftAt, ground, y: G.P.pos.y, ropes, air: !G.P.onGround };
   });
+  const rows = () => page.locator(".fs-train li:visible").count();
+  await page.evaluate(() => G.test.render(1/30));
   await page.screenshot({ path: out + "/air.png" });
+  check(await rows() === 1, "only the current training task remains in flight");
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyE" }));
+    const s = G.city.start;
+    G.test.teleport(s.x, s.y, s.z);
+    G.test.step(1/60, 30);
+  });
+  check(await rows() === 8, "the full checklist returns on the roof");
   check(!left.ground && left.air && left.secs <= 4 && left.ropes.some((s) => s === "attached"), "E alone leaves the roof within 4 s and is still swinging a moment later", left);
   check(page.errors.length === 0, "no page errors", page.errors);
 } catch (e) {

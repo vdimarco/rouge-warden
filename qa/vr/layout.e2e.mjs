@@ -3,14 +3,14 @@
 // On a flat screen and on a phone all of this is DOM (ui.js builds #fsHud and #fsMenu, desktop.js builds the ring, the arrow, the caption and the
 // key strip, mobile.js builds #phoneControls), so the boxes come from getBoundingClientRect. A box counts with its hard shadow. The spoken line
 // counts with its tail, which hangs 27 px under it. The toast lies under that tail. On a computer the look hint ("Click to look around") draws
-// under the spoken line, the toast and the edge arrow, and it fades out while the line or the toast is over its place. Sizes: 640 by 360, 960 by 540 and 1280 by 720 with a mouse, and 844 by 390, 390 by 844 and
+// under the spoken line, the toast and the edge arrow, and it fades out while the line or the toast is over its place. Sizes: 640 by 360, 800 by 540, 960 by 540 and 1280 by 720 with a mouse, and 844 by 390, 390 by 844 and
 // 360 by 740 as a touch phone with motion aim on (four top buttons). The suite opens one page for each size and plays about two seconds.
 // Run from the repo root: NODE_PATH=/opt/node22/lib/node_modules node qa/vr/layout.e2e.mjs   (SIZE=960x540 runs one size, SHOTS=dir keeps pictures)
 import { newPage, open, close, watchdog, checker, shot, sleep } from "./lib.mjs";
 watchdog(1200000, "layout");
 const { check, done } = checker("layout");
 
-const SIZES = [[640, 360, false], [960, 540, false], [1280, 720, false], [844, 390, true], [390, 844, true], [360, 740, true]];
+const SIZES = [[640, 360, false], [800, 540, false], [960, 540, false], [1280, 720, false], [844, 390, true], [390, 844, true], [360, 740, true]];
 
 // The device as the page sees it. A phone has touch points, no fine pointer and sensors that say granted. A computer has a mouse. Both have
 // no audio device and no game pad, and the pointer lock is never asked for (a real lock can turn the view at a time nobody knows).
@@ -220,6 +220,20 @@ async function run(w, h, touch) {
     G.test.step(1 / 60, 90);
   }, touch);
 
+  if (touch) {
+    const clear = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.phone-coach p')];
+      return cards.length === 2 && cards.every(e => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && r.top > innerHeight*.5 && (r.right < innerWidth*.45 || r.left > innerWidth*.55);
+      });
+    });
+    check(clear, "opening thumb guidance leaves the action clear");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", {type:"touchStart",touchPoints:[{x:78,y:h-96,id:1}]});
+    await cdp.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+    check(await page.locator(".phone-coach").isHidden(), "first touch clears the guidance");
+  }
   // the longest spoken line of the device, and a two-line toast built from the words of the unlock toasts of game.js
   const words = await page.evaluate(async (touch) => {
     const C = await import("./js/config.js"), table = touch ? C.LINES_PHONE : C.LINES_DESKTOP;
@@ -347,7 +361,7 @@ async function run(w, h, touch) {
 try {
   for (const [w, h, touch] of SIZES) if (!process.env.SIZE || process.env.SIZE === w + "x" + h) await run(w, h, touch);
   // The checks of the look hint need a part over its place to be able to fail. A part is over it at some sizes only (the line at 640 by 360, the toast
-  // and the arrow at the two larger ones), so this counts over all three sizes of a computer.
+  // and the arrow at 800 by 540), so this counts over all four desktop sizes.
   if (!process.env.SIZE) {
     check(tally.line > 0, "[all sizes] the spoken line is over the place of the look hint at one size at least, so the fade check can fail", tally);
     check(tally.toast > 0, "[all sizes] the toast is over the place of the look hint at one size at least, so the fade check can fail", tally);

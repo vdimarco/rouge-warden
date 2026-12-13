@@ -2,7 +2,7 @@
 // Plain data with no imports, so the Node tests and the page share it.
 // Units are metres and seconds. Y is up, street level is y = 0, and the lake lies to the south (+z).
 
-export const VERSION = "1.25.0";
+export const VERSION = "1.30.0";
 export const SAVE_KEY = "plungerd.vr.v1";
 export const PACKAGE_ID = "com.cottagearcade.fullswing";
 
@@ -232,7 +232,7 @@ export const TRAINING = {
     { id: "plunge", text: "Plunge a clog: rope it, then pump", keys: ["RB", "RB", "RB"], of: 3, line: 7 },
   ],
   touch: [
-    { id: "rope", text: "Swing at the gold ring", keys: ["TAP"], line: 0 },
+    { id: "rope", text: "Tap the right side to swing", keys: ["TAP"], line: 0 },
     { id: "swing", text: "Swing out", keys: ["IT LETS GO"], line: 1 },
     { id: "again", text: "Tap again before you land", keys: ["TAP"], line: 2 },
     { id: "fast", text: "Fly fast: tap, tap, tap", keys: ["TAP"], line: 4 },
@@ -283,7 +283,7 @@ export const LINES_PAD = {
 // Phone play: one tap swings, the rope lets go by itself, and a rope on a clog plunges by itself.
 export const LINES_PHONE = {
   intro: ["Shoes off. Plunger up.", "Hear that? Something is backing up.", "Tap the crack.", "It plunges by itself.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Tap it.", "It plunges by itself. Hold on!"],
-  tutorial: ["Tap right to swing at the gold ring.", "Swing out. Lift your thumb to let go.", "Tap again before you land.", "The rope reels you in by itself.", "Tap the next building while you fly.", "Drag on the right side to look around.", "Your score is at the top of the screen.", "That green light is a clog. Tap it to plunge."],
+  tutorial: ["Tap the right side to swing.", "Swing out. Lift your thumb to let go.", "Tap again before you land.", "The rope reels you in by itself.", "Tap the next building while you fly.", "Drag on the right side to look around.", "Your score is at the top of the screen.", "That green light is a clog. Tap it to plunge."],
   clog: ["That's a clog. Tap it to plunge.", "Hold on. It plunges by itself.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
   wall: ["On the wall. Left thumb climbs. JUMP jumps off."],

@@ -40,7 +40,11 @@ const CSS = `
 #actTouch .car{right:18px;top:42%;background:#5ec2e8}
 #actTouch .dodge{right:18px;top:calc(42% + 88px);width:96px;height:96px;background:#e8402a;color:#fffdf5;font-size:22px}
 #actTouch .throw{right:18px;top:calc(42% - 88px);background:#ffd84a;font-size:18px}
-#actTouch .glide{left:50%;bottom:96px;width:120px;height:64px;margin-left:-60px;border-radius:32px;background:#5ec2e8;font-size:22px}
+#actTouch .glide{right:max(22px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom,0px) + 74px);width:72px;height:72px;border:2px solid #72efff;color:white;background:#100b25dc;font-size:18px;letter-spacing:.04em;box-shadow:0 3px 0 #140a18}
+#actTouch .glide::before{content:"";display:block;margin:0 auto 5px;width:34px;height:12px;background:#72efff;clip-path:polygon(0 0,50% 42%,100% 0,75% 67%,50% 100%,25% 67%)}
+#actTouch .glide.on{color:#140a18;background:#72efff}
+#actTouch .glide.on::before{background:#140a18}
+@media (max-height:500px){#actTouch .glide{width:62px;height:62px;bottom:calc(env(safe-area-inset-bottom,0px) + 68px)}#actTouch:has(.dodge:not([hidden])) .glide{right:135px}}
 #actBanner{position:fixed;left:50%;top:31%;z-index:12;pointer-events:none;transform:translate(-50%,0) rotate(-3deg);padding:8px 26px 4px;background:#e8402a;border:4px solid #140a18;box-shadow:6px 6px 0 #140a18;font-family:var(--comic,"Bangers",Impact,"Arial Black",sans-serif);color:#fffdf5;text-align:center;white-space:nowrap;background-image:radial-gradient(rgba(20,10,24,.22) 1.3px,transparent 1.6px);background-size:7px 7px}
 #actBanner[hidden]{display:none}
 #actBanner b{display:block;font-size:44px;line-height:1;letter-spacing:.04em;text-shadow:3px 3px 0 #140a18}

@@ -59,7 +59,7 @@ export function createMobile(canvas, active, opts = {}) {
   // The star is the ring of a clog or a pipe (sludge green, with points). The arrow shows when the target is off the window.
   const STAR = '0,-26 5.3,-16.2 15.3,-21 13.8,-10 24.7,-8 17,0 24.7,8 13.8,10 15.3,21 5.3,16.2 0,26 -5.3,16.2 -15.3,21 -13.8,10 -24.7,8 -17,0 -24.7,-8 -13.8,-10 -15.3,-21 -5.3,-16.2';
   const INK = '#140a18';
-  panel.innerHTML = `<div class="phone-rush" aria-hidden="true"></div><div class="phone-safe" aria-hidden="true"></div><div class="phone-top"><button data-action="motion" aria-label="Motion aim" aria-pressed="false">Motion</button><button data-action="center" aria-label="Center the aim" hidden>Center</button><button class="phone-view" data-action="view" aria-label="Switch between the view behind you and your own eyes">View</button><button data-action="menu" aria-label="Pause game">Pause</button></div><div class="phone-crosshair" aria-hidden="true"></div><div class="phone-target" data-kind="swing" hidden aria-hidden="true"><svg class="pt-body" viewBox="-28 -28 56 56"><g class="pt-ring"><circle r="19" fill="none" stroke="${INK}" stroke-width="10"/><circle r="19" fill="none" stroke="currentColor" stroke-width="5"/><path d="M0-26V-13M0 26V13M-26 0H-13M26 0H13" fill="none" stroke="${INK}" stroke-width="7"/><path d="M0-24V-15M0 24V15M-24 0H-15M24 0H15" fill="none" stroke="currentColor" stroke-width="3"/></g><g class="pt-star"><polygon points="${STAR}" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="miter"/><polygon points="${STAR}" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/></g></svg><svg class="pt-arrow" viewBox="-28 -28 56 56"><polygon points="0,-24 19,3 7,3 7,23 -7,23 -7,3 -19,3" fill="currentColor" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/></svg></div><div class="phone-climb" hidden role="group" aria-label="Climb"><button data-action="hop" aria-label="Jump off the wall">JUMP</button></div><div class="phone-stick idle" aria-hidden="true"><i></i></div>${'<div class="phone-touch" hidden aria-hidden="true"></div>'.repeat(DOTS)}<div class="phone-coach" hidden role="note"><p><b>LEFT</b>Drag to walk, climb and drive.</p><p><b>RIGHT</b>Tap to swing. Hold to keep the rope. Drag to look.</p></div><div class="phone-bottom"><p class="phone-hint" role="status">${SAY.tap}</p></div>`;
+  panel.innerHTML = `<div class="phone-rush" aria-hidden="true"></div><div class="phone-safe" aria-hidden="true"></div><div class="phone-top"><button data-action="motion" aria-label="Motion aim" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h8v18H8z M4 8q-3 4 0 8 M20 8q3 4 0 8 M11 18h2"/></svg>Motion</button><button data-action="center" aria-label="Center the aim" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 12h.1"/></svg>Center</button><button class="phone-view" data-action="view" aria-label="Switch between the view behind you and your own eyes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12Q12-3 22 12 12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>View</button><button data-action="menu" aria-label="Pause game"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 5h2v14H7zM15 5h2v14h-2z"/></svg>Pause</button></div><div class="phone-crosshair" aria-hidden="true"></div><div class="phone-target" data-kind="swing" hidden aria-hidden="true"><svg class="pt-body" viewBox="-28 -28 56 56"><g class="pt-ring"><circle r="19" fill="none" stroke="${INK}" stroke-width="10"/><circle r="19" fill="none" stroke="currentColor" stroke-width="5"/><path d="M0-26V-13M0 26V13M-26 0H-13M26 0H13" fill="none" stroke="${INK}" stroke-width="7"/><path d="M0-24V-15M0 24V15M-24 0H-15M24 0H15" fill="none" stroke="currentColor" stroke-width="3"/></g><g class="pt-star"><polygon points="${STAR}" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="miter"/><polygon points="${STAR}" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/></g></svg><svg class="pt-arrow" viewBox="-28 -28 56 56"><polygon points="0,-24 19,3 7,3 7,23 -7,23 -7,3 -19,3" fill="currentColor" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/></svg></div><div class="phone-climb" hidden role="group" aria-label="Climb"><button data-action="hop" aria-label="Jump off the wall">JUMP</button></div><div class="phone-stick idle" aria-hidden="true"><i></i></div>${'<div class="phone-touch" hidden aria-hidden="true"></div>'.repeat(DOTS)}<div class="phone-coach" hidden role="note"><p><b>LEFT</b>Drag to walk, climb and drive.</p><p><b>RIGHT</b>Tap to swing. Hold to keep the rope. Drag to look.</p></div><div class="phone-bottom"><p class="phone-hint" role="status">${SAY.tap}</p></div>`;
   document.body.append(panel);
   const button = name => panel.querySelector(`[data-action="${name}"]`), hint = panel.querySelector('.phone-hint'), rushEl = panel.querySelector('.phone-rush');
   const ring = panel.querySelector('.phone-target'), arrowEl = panel.querySelector('.pt-arrow'), safeEl = panel.querySelector('.phone-safe');
@@ -75,7 +75,6 @@ export function createMobile(canvas, active, opts = {}) {
     const seen = window.G?.save?.seen;
     if (seen && !seen.phoneCoach) { seen.phoneCoach = true; window.G.saveNow?.(); }
   };
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // On a wall the left thumb climbs, and a JUMP button shows to jump off
   const pad = panel.querySelector('.phone-climb');
   let onWall = false;
@@ -87,14 +86,15 @@ export function createMobile(canvas, active, opts = {}) {
     if (stickEl) { stickEl.classList?.add?.('idle'); setStyle(stickEl, 'transform', ''); setStyle(knob, 'transform', ''); }
   };
   const stickMove = (x, y) => {
-    let dx = (x - mover.cx) / ST.r, dy = -(y - mover.cy) / ST.r;
+    // Clamp only the drawn base. The actual touch starts at zero even by a notch.
+    let dx = (x - mover.x) / ST.r, dy = -(y - mover.y) / ST.r;
     const l = Math.hypot(dx, dy);
     if (l > 1) { dx /= l; dy /= l; }
-    const k = l < ST.dead ? 0 : 1;
+    const k = l <= ST.dead ? 0 : (1 - ST.dead / Math.min(1, l)) / (1 - ST.dead);
     state.moveX = dx * k; state.moveY = dy * k; state.sprint = l > ST.sprint;
     setStyle(knob, 'transform', `translate(${Math.round(dx * ST.r)}px,${Math.round(-dy * ST.r)}px)`);
   };
-  let rushK = -1, rushT = 0;
+  let rushK = -1;
   // the panel says when a plunger holds (for the styles and the tests)
   function label() { panel.classList?.toggle?.('holding', latched[0] || latched[1]); }
   function center() { lastYaw = lastPitch = null; targetYaw = targetPitch = smoothYaw = smoothPitch = 0; }
@@ -179,7 +179,7 @@ export function createMobile(canvas, active, opts = {}) {
     const rect = canvas.getBoundingClientRect();
     if ((ev.clientX - rect.left) / rect.width < .5 && canMove()) {
       const w = rect.width || 1, h = rect.height || 1, m = ST.r + 14;
-      mover = { id: ev.pointerId, cx: clamp(ev.clientX, rect.left + m, rect.left + w / 2 - m), cy: clamp(ev.clientY, rect.top + m, rect.top + h - m) };
+      mover = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, cx: clamp(ev.clientX, rect.left + m, rect.left + w / 2 - m), cy: clamp(ev.clientY, rect.top + m, rect.top + h - m) };
       if (stickEl) { stickEl.classList?.remove?.('idle'); setStyle(stickEl, 'transform', `translate(${Math.round(mover.cx)}px,${Math.round(mover.cy)}px)`); }
       stickMove(ev.clientX, ev.clientY);
       return;
@@ -291,12 +291,11 @@ export function createMobile(canvas, active, opts = {}) {
       on = !!v;
       if (!on) { sensors = false; reset(); motionUi(); hideMarker(); panel.hidden = true; }
     },
-    // Comic speed lines at the screen edges, 0 (none) to 1 (full). They crackle (a small turn every 60 ms) unless motion is reduced.
-    rush(k, dt = 0) {
+    // Tint the thumb edges at speed. The scene draws the actual streaks.
+    rush(k) {
       if (!rushEl) return;
       k = Math.round(clamp(k, 0, 1) * 50) / 50;
       if (k !== rushK) { rushK = k; rushEl.style.opacity = String(k); }
-      if (k > 0 && !still && (rushT -= dt) <= 0) { rushT = .06; rushEl.style.transform = `rotate(${(Math.random() * 7).toFixed(1)}deg) scale(${(1.02 + .06 * k).toFixed(3)})`; }
     },
     // On a wall: show the JUMP button (the left thumb climbs). When you leave, the wall line goes too
     // (JUMP, over the top, down to the street). A tap that swung you off has set the swing line already: that one stays.

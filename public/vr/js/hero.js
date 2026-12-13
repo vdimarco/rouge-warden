@@ -6,10 +6,6 @@ import { SUN_DIR } from "./config.js";
 import { toonify, INK, inkK, syncInk, smoothNormals, outlineOf } from "./comic.js";
 
 const MODEL_URL = "/wild/models/crew5.glb";
-const HERO_HIP = new THREE.Vector3();
-const HERO_UP = new THREE.Vector3(0, 1, 0);
-const HERO_FWD = new THREE.Vector3(0, 0, 1);
-const HIP_Q = new THREE.Quaternion();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
@@ -159,27 +155,75 @@ const HERO_RIM = /* glsl */ `
 vec3 heroRim(vec3 col, vec3 wn) {
   vec3 N = normalize(wn);
   float nd = clamp(dot(N, normalize(cameraPosition - vComicW)), 0.0, 1.0);
-  float rim = pow(1.0 - nd, 3.0);
+  float rim = 1.0 - smoothstep(.10, .47, nd);
   float key = clamp(dot(N, normalize(uHeroSun)), 0.0, 1.0);
-  // The built-in figure has a cream belt on the hips. The mapped jacket's cel flattens that belt,
-  // so paint it back on the red cloth, in the hips' own up axis, and only near the torso.
-  // A world-Y test would stay horizontal through a roll.
-  vec3 rel = vComicW - uHeroHip;
-  float along = dot(rel, uHeroUp);
-  vec3 across = rel - uHeroUp * along;
-  float radial = length(across);
-  float face = dot(across, uHeroFwd);
-  float belt = (1.0 - smoothstep(0.04, 0.10, abs(along - 0.08))) * (1.0 - smoothstep(0.16, 0.28, radial));
-  // A darker panel on the upper back, under the collar and above the belt. The hips' own
-  // frame carries it through a roll. The chest side stays the red cloth.
-  float yoke = (1.0 - smoothstep(0.11, 0.14, abs(along - 0.42)))
-    * (1.0 - smoothstep(0.20, 0.32, radial))
-    * (1.0 - smoothstep(0.06, 0.16, face));
-  float jacket = smoothstep(0.04, 0.14, col.r - max(col.g, col.b));
-  col = mix(col, vec3(0.95, 0.91, 0.82), belt * jacket);
-  col = mix(col, vec3(0.20, 0.06, 0.09), yoke * jacket);
-  return col + vec3(1.0, 0.55, 0.28) * rim * mix(0.45, 1.0, key) * 0.48
-    + vec3(0.32, 0.46, 0.78) * rim * (1.0 - key) * 0.28;
+  // Leave the rig-independent lighting here. The mapped suit is painted
+  // before shading, in bind space so its crest bends with the cloth.
+  return col + vec3(1.0, 0.55, 0.28) * rim * mix(0.07, 1.0, key) * 0.94
+    + vec3(0.08, 0.67, 1.) * rim * (1.0 - key) * 0.74;
+}
+`;
+// The source mesh is in normalized bind coordinates. Tailor the silhouette
+// once, before welding the outline. Keep joints, soles and hand contacts fixed.
+function tailor(geo) {
+  const p = geo.attributes.position;
+  const out = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.abs(x);
+    const torso = smooth(.03,.17,y)*(1-smooth(.54,.7,y))*(1-smooth(.18,.3,a));
+    const sleeve = smooth(.22,.38,a)*(1-smooth(.58,.73,a));
+    const leg = smooth(-.83,-.4,y)*(1-smooth(-.24,.04,y));
+    const shoe = 1-smooth(-.92,-.79,y);
+    const centre = Math.sign(x)*(.12-.135*y);
+    out.setXYZ(i, x*(1+.14*torso)+(x-centre)*(.21*leg+.13*shoe),
+      y+(y-.6)*sleeve*.36, z+(z+.03)*(.21*torso+.31*sleeve+.22*leg+.12*shoe));
+  }
+  geo.setAttribute("position",out);
+  geo.computeBoundingBox(); geo.computeBoundingSphere();
+}
+
+const SUIT = /* glsl */ `
+varying vec3 vCut;
+vec3 jacket(vec3 c) {
+  vec3 p = vCut;
+  float x = abs(p.x), y = p.y;
+  vec3 midnight = vec3(.045,.036,.13);
+  vec3 vermilion = vec3(.99,.045,.145);
+  vec3 trim = vec3(1.,.84,.41);
+  float back = 1.-smoothstep(-.10,-.04,p.z);
+  if (y > .055 && y < .685 && x < .26) {
+    // Cropped red windbreaker, chevron shoulder panel and ribbed hem.
+    c = mix(vermilion*.78,vermilion,smoothstep(.16,.5,y));
+    float seam = y-.48-.54*x;
+    c = mix(c,midnight,smoothstep(-.01,.0,seam));
+    if (abs(seam+.025)<.009) c=vec3(1.,.34,.11);
+    if (y<.126 || x>.205) c=midnight;
+    if (y>.089 && y<.104) c=trim;
+    if (p.z>.04 && x<.009) c=midnight;
+    // Paired swept wings and a tapered central feather. Ink keyline
+    // separates the light print from the red across the spine.
+    float a = y-.31-1.12*x;
+    float wing = max(abs(a)-.046, x-.17);
+    wing = min(wing,max(abs(a+.102)-.024,x-.106));
+    wing = min(wing,max(x-.16*(y-.185),abs(y-.32)-.128));
+    float aa = clamp(fwidth(wing),.002,.024);
+    c=mix(c,midnight,back*(1.-smoothstep(.011,.011+aa,wing)));
+    c=mix(c,vec3(1.,.94,.72),back*(1.-smoothstep(-aa,aa,wing)));
+  } else if (x>=.26 && y>.31) {
+    c = mix(midnight,vermilion,1.-smoothstep(.39,.42,x));
+    if (abs(x-.425)<.016 || abs(x-.69)<.018) c=trim;
+    if (x>.74 && p.z<-.043) c=vermilion;
+  } else if (y<=.055 && y>-.8) {
+    c = mix(midnight,vec3(.115,.14,.31),smoothstep(-.16,.06,p.z));
+    float edge=x+.13*y;
+    if(edge>.192) c=vec3(.03,.63,.76);
+    if(edge>.218) c=midnight;
+    if(y<-.67) c=mix(midnight,vermilion,step(-.74,y)*.69);
+  } else if(y<=-.8) {
+    c=mix(c,vermilion,.53);
+    if(y<-.948 || abs(y+.89+.23*p.z)<.018) c=vec3(1.,.94,.8);
+  }
+  return c;
 }
 `;
 function bodyMaterial(map, OPA, LIGHT) {
@@ -190,11 +234,12 @@ function bodyMaterial(map, OPA, LIGHT) {
     base(shader, r);
     shader.uniforms.uHeroOpa = OPA;
     shader.uniforms.uHeroSun = LIGHT;
-    shader.uniforms.uHeroHip = { value: HERO_HIP };
-    shader.uniforms.uHeroUp = { value: HERO_UP };
-    shader.uniforms.uHeroFwd = { value: HERO_FWD };
     // toonify shades with the rest-pose normal; a posed body needs the skinned one
     shader.vertexShader = shader.vertexShader.replace("vec3 wn = normal;", "vec3 wn = objectNormal;");
+    if (map) {
+      shader.vertexShader = "varying vec3 vCut;\n" + shader.vertexShader.replace("void main() {", "void main() { vCut = position;");
+      shader.fragmentShader = SUIT + shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n diffuseColor.rgb = jacket(diffuseColor.rgb);");
+    }
     // The painted face, zipper and shoe panels are in the colour map. A full cel band, and the mip
     // that a chase view picks, flatten them into one block. Half the colour stays the paint, and the
     // sample is a sharper mip. Mitchell, Francke and Eng, "Illustrative Rendering in Team Fortress 2" (2007):
@@ -202,7 +247,7 @@ function bodyMaterial(map, OPA, LIGHT) {
     shader.fragmentShader = shader.fragmentShader.replace(/comicLight\(wn, vec3\([^)]*\)\)/, "comicLight(wn, uHeroSun)")
       .replace("texture2D( map, vMapUv )", "texture2D( map, vMapUv, -1.6 )")
       .replace("vec3 col = comicCel(diffuseColor.rgb, b);", "vec3 col = mix(diffuseColor.rgb, comicCel(diffuseColor.rgb, b), 0.5);")
-      .replace("void main() {", "uniform vec3 uHeroSun;\nuniform vec3 uHeroHip;\nuniform vec3 uHeroUp;\nuniform vec3 uHeroFwd;\n" + DITHER + HERO_RIM + "void main() {")
+      .replace("void main() {", "uniform vec3 uHeroSun;\n" + DITHER + HERO_RIM + "void main() {")
       .replace("outgoingLight = col + ", "outgoingLight = heroRim(col, wn) + ")
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n  if (heroGone()) discard;");
   };
@@ -231,7 +276,7 @@ function hullMaterial(OPA) {
   return m;
 }
 // Hair and a collar in metres, in the Head bone's frame (+y up the skull, +z toward the face). One mesh and its ink
-// hull: the hero's draw budget is four (body, hull, this, its outline). The skinned crew mesh is not touched.
+// hull: the hero's draw budget is four (body, hull, this, its outline). The hood and head details share one draw.
 function readForms() {
   const parts = [];
   const put = (geo, hex, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => {
@@ -246,10 +291,19 @@ function readForms() {
     parts.push(g);
     if (g !== geo) geo.dispose();
   };
-  // a crown past the skull, a brow fringe, and a collar that flares wider than the neck
-  put(new THREE.SphereGeometry(0.125, 8, 6), C.hair, 0, 0.17, -0.03, 1.15, 0.72, 1.0);
-  put(new THREE.BoxGeometry(0.22, 0.05, 0.06), C.hair, 0, 0.115, 0.1);
-  put(new THREE.TorusGeometry(0.125, 0.028, 5, 8), C.white, 0, -0.01, 0.02, 1, 1, 1, Math.PI / 2);
+  // Swept locks, headphones, and a folded hood. One merged ink silhouette.
+  put(new THREE.SphereGeometry(.13,9,6),0x17102c,0,.173,-.035,1.12,.75,1.14);
+  for (let j=-3;j<=3;j++) {
+    const fall = Math.abs(j)*.013;
+    const lock = new THREE.ConeGeometry(.06,.215,5).rotateZ(-.38+j*.16);
+    put(lock,j%2 ? 0x251444 : 0x100b20,j*.033,.223-fall,-.07+.018*(j%2),1,1,1,-.92+fall);
+  }
+  for (const side of [-1,1]) {
+    put(new THREE.CylinderGeometry(.068,.064,.044,8).rotateZ(Math.PI/2),0x170e29,.13*side,.102,-.007);
+    put(new THREE.CylinderGeometry(.052,.052,.012,8).rotateZ(Math.PI/2),0xffb727,.155*side,.102,-.007);
+  }
+  put(new THREE.TorusGeometry(.121,.046,4,10),0xed1739,0,-.02,-.046,1.14,1,1,1.35);
+  put(new THREE.SphereGeometry(.128,8,5),0xa40e38,0,-.065,-.132,1.16,.74,.74);
   let count = 0;
   for (const g of parts) count += g.attributes.position.count;
   const P = new Float32Array(count * 3), Nrm = new Float32Array(count * 3), Col = new Float32Array(count * 3);
@@ -345,18 +399,17 @@ export function createHero(scene, renderer) {
 
   let rig = null, visible = false, opacity = 1, chestH = 1.25; // hidden until main shows it (flat play)
   const handPos = [new THREE.Vector3(), new THREE.Vector3()], headPos = new THREE.Vector3(), footPos = [new THREE.Vector3(), new THREE.Vector3()];
-  const H = { root, head: headPos, model: "loading", pose: "idle", tris: 0 };
+  const H = { root, feet: footPos, head: headPos, model: "loading", pose: "idle", tris: 0 };
 
   /* ---- state ---- */
   const S = {
     yaw: 0, inited: false, time: 0, phase: 0,
-    run: 0, air: 0, rise: 0, swing: 0, land: 0, crouch: 0, dive: 0, diveAgo: 9,
+    run: 0, air: 0, rise: 0, swing: 0, trail: 0, coil: 0, land: 0, crouch: 0, dive: 0, diveAgo: 9,
     roll: -1, rollDur: 0.62, atk: null, atkT: 0, hitT: 9, hitX: 0, hitZ: 0, carry: 0, carryOn: false, hidden: false,
     reach: [0, 0], yank: [0, 0], prevYank: [0, 0], prevGround: true, prevVy: 0, cling: 0, prevWall: false,
     tiltQ: new THREE.Quaternion(), headYaw: 0, headPitch: 0,
-    twos: 0, stepAcc: 0, posed: false, poseNow: false,
     smearOn: false, smear: 0, // the smear is allowed; how far the body stretches now (0 none, 0.3 = 30 % longer)
-    sq: 0, sqV: 0, // squash (−) and stretch (+) of the body, and its rate: a spring after a landing or a launch // the pose rate (0 = every frame), the time since the last pose, a pose exists to hold
+    sq: 0, sqV: 0, // squash (−) and stretch (+) of the body, and its rate: a spring after a landing or a launch
   };
   const mesh = { body: null, hull: null };
   let readMesh = null;
@@ -443,6 +496,7 @@ export function createHero(scene, renderer) {
       for (const k of Object.keys(old)) { const t = old[k]; if (t && t.isTexture && t !== map) { t.dispose(); if (t.image && t.image.close && t.image !== map.image) t.image.close(); } }
       const fit = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
       if (!(fit.y > 1.5 && fit.y < 2.2)) throw new Error("crew5.glb has an odd height " + fit.y);
+      tailor(skinned.geometry);
       useRig(model, skinned, bodyMaterial(map, OPA, LIGHT), "glb");
       readMesh = readForms();
       scene.add(readMesh);
@@ -468,27 +522,21 @@ export function createHero(scene, renderer) {
     if (!readMesh || !rig) return;
     const b = rig.I.Head.b;
     b.updateWorldMatrix(true, false);
-    rig.I.Hips.b.getWorldPosition(HERO_HIP);
-    rig.I.Hips.b.getWorldQuaternion(HIP_Q);
-    HERO_UP.set(0, 1, 0).applyQuaternion(HIP_Q);
-    // The crew model faces +z. The yoke uses that axis so the panel stays on the back.
-    HERO_FWD.set(0, 0, 1).applyQuaternion(HIP_Q);
     b.getWorldPosition(READ_P);
     b.getWorldQuaternion(TQ);
-    // Flight on twos moves the head a whole pose between calls. 0.7 m is only about 8.5 m/s at 12 Hz,
-    // so a swing was snapping the hair every pose and the turn never followed through. The phone cap is 48 m/s.
+    // Allow head travel at the phone speed cap before treating it as a teleport.
     const span = Math.max(dt || 1 / 60, 1 / 60);
     const snapM = 48 * span + 1.5;
     const jump = !readReady || READ_P.distanceToSquared(readMesh.position) > snapM * snapM;
     if (jump) READ_Q.copy(TQ);
-    else READ_Q.slerp(TQ, 1 - Math.exp(-(dt || 1 / 60) * 1));
+    else READ_Q.slerp(TQ, 1 - Math.exp(-(dt || 1 / 60) * 26));
     readReady = true;
     READ_A.set(0, 0, 1).applyQuaternion(TQ);
     const headYaw = Math.atan2(READ_A.x, READ_A.z);
     READ_A.set(0, 0, 1).applyQuaternion(READ_Q);
     let err = headYaw - Math.atan2(READ_A.x, READ_A.z);
     err = Math.atan2(Math.sin(err), Math.cos(err));
-    const drag = Math.max(-0.12, Math.min(0.12, -err * 0.85));
+    const drag = Math.max(-0.013, Math.min(0.013, -err * 0.06));
     READ_A.set(1, 0, 0).applyQuaternion(TQ);
     readMesh.position.copy(READ_P).addScaledVector(READ_A, drag);
     readMesh.quaternion.copy(READ_Q);
@@ -501,6 +549,18 @@ export function createHero(scene, renderer) {
   const SM = { v: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), r: new THREE.Matrix4(), s: new THREE.Matrix4(), t: new THREE.Matrix4() };
   const HQ = new THREE.Quaternion();
   // limb targets in the model frame
+  // A handoff can replace a high anchor with one behind the body in a single tick.
+  // Limit only rope-arm angular travel. Leave wall IK, combat and the rope physics exact.
+  const lastArm = [0, 1].map(() => ({ up: new THREE.Vector3(), fore: new THREE.Vector3() }));
+  const reachTurn = new THREE.Quaternion(), partial = new THREE.Quaternion();
+  function reachArc(dir, previous, limit) {
+    if (previous.lengthSq() > .9 && previous.dot(dir) < Math.cos(limit)) {
+      reachTurn.setFromUnitVectors(previous, dir);
+      partial.identity().rotateTowards(reachTurn, limit);
+      dir.copy(previous).applyQuaternion(partial);
+    }
+    previous.copy(dir);
+  }
   const arm = [0, 1].map(() => ({ up: new THREE.Vector3(), fore: new THREE.Vector3() }));
   const foot = [0, 1].map(() => ({ p: new THREE.Vector3(), pitch: 0, yaw: 0 }));
   const thighD = new THREE.Vector3(), shinD = new THREE.Vector3(), hipP = new THREE.Vector3();
@@ -798,30 +858,12 @@ export function createHero(scene, renderer) {
     dt = clamp(dt || 0, 0, 0.1);
     chestH = P.chest || 1.25;
     const pos = P.pos, vel = P.vel;
-    // On twos (the film's 12 poses a second): between poses the body slides with the player, but the pose and the facing hold.
-    // The hands, the head and the feet move with the body, so the ropes still start at the hands. A wall climb stays on ones (its
-    // hands and feet stay on holds in the world), and a new yank poses at once.
+    // Update the skeleton, hand anchors and feet on the same tick as the body.
     for (const q of ghosts) if (q && q.g.visible) {
       q.t += dt;
       q.sk.material.opacity = GHOST.alpha * (1 - clamp(q.t / GHOST.life, 0, 1));
       if (q.t >= GHOST.life) q.g.visible = false;
     }
-    const yanked = P.yankCool && (P.yankCool[0] > S.prevYank[0] + 0.05 || P.yankCool[1] > S.prevYank[1] + 0.05);
-    if (S.twos > 0 && rig && visible && S.posed) {
-      S.stepAcc += dt;
-      V.c.set(pos.x + CL.off.x, pos.y + CL.off.y, pos.z + CL.off.z).sub(root.position);
-      // (a jump of over 2 m in a frame is a teleport or a respawn: pose there at once)
-      if (S.stepAcc < 1 / S.twos - 1e-4 && !P.wall && !S.prevWall && S.cling < 0.01 && !CL.on && !(CL.mantle > 0) && !yanked && !S.poseNow && V.c.lengthSq() < 4) {
-        root.position.add(V.c);
-        root.updateMatrixWorld(true);
-        for (let sd = 0; sd < 2; sd++) { handPos[sd].add(V.c); footPos[sd].add(V.c); CL.palm[sd].add(V.c); }
-        headPos.add(V.c);
-        placeRead(dt);
-        return;
-      }
-      if (V.c.lengthSq() < 4) dt = Math.min(S.stepAcc, 0.1); // (after a teleport, the time before it does not count)
-    }
-    S.stepAcc = 0; S.poseNow = false;
     handPos[0].set(pos.x - 0.3, pos.y + chestH, pos.z); handPos[1].set(pos.x + 0.3, pos.y + chestH, pos.z); // until the model shows
     headPos.set(pos.x, pos.y + 1.65, pos.z);
     if (!rig || !visible) return;
@@ -968,7 +1010,7 @@ export function createHero(scene, renderer) {
     tilt.position.set(0, chestH - (chestH - ROLL_PIVOT) * tuck, 0);
     tilt.quaternion.copy(S.tiltQ);
     holder.position.set(0, -chestH, 0);
-    // squash and stretch about the feet, keeping the volume: a spring (in small steps, so a pose on twos stays steady)
+    // squash and stretch about the feet, keeping the volume: a spring (substeps keep the spring stable)
     for (let left = dt; left > 1e-6; left -= 1 / 120) {
       const h = Math.min(left, 1 / 120);
       S.sqV += (-300 * S.sq - 16 * S.sqV) * h;
@@ -1108,7 +1150,9 @@ export function createHero(scene, renderer) {
     // swing: the chest leads through the bottom and the legs follow; the knees tuck on the way up.
     // Lasseter, SIGGRAPH 1987 (arcs, follow-through, overlapping action). A quiet hang keeps the mild trail.
     if (wS > 0.001) {
-      let tw = 0, kw = 0;
+      // Keep the last loaded shape through a release. On the next catch
+      // the legs follow the chest with a short delay, including hand swaps.
+      let tw = S.trail, kw = S.coil;
       if (nAtt) {
         const rx = anchorMix.x - pos.x, ry = anchorMix.y - (pos.y + chestH), rz = anchorMix.z - pos.z;
         const rl = Math.hypot(rx, ry, rz) || 1;
@@ -1123,6 +1167,9 @@ export function createHero(scene, renderer) {
         kw = clamp((1 - hang) * rise, 0, 1);
         tw = clamp(Math.max(bottom, (1 - kw) * hang * smooth(5, 14, across) * (1 - rising)), 0, 1);
       }
+      S.trail += (tw-S.trail)*ease(dt,13);
+      S.coil += (kw-S.coil)*ease(dt,16);
+      tw = S.trail; kw = S.coil;
       let hw = Math.max(0, 1 - tw - kw);
       const keyed = tw + kw;
       if (keyed > 0.2) hw *= 1 - smooth(0.2, 0.55, keyed);
@@ -1132,13 +1179,14 @@ export function createHero(scene, renderer) {
         const sx = sd === 0 ? 1 : -1;
         const yH = ay + (sd === 0 ? 0.36 : 0.2), zH = az - (sd === 0 ? 0.3 : 0.44);
         // The chase is behind the facing, so the trail also steps out to the side. One heel stays low and wide, the other lifts.
-        const yT = ay + (sd === 0 ? 0.08 : 0.86), zT = az - (sd === 0 ? 0.78 : 0.52);
+        const yT = ay + (sd === 0 ? 0.13 : 0.64), zT = az - (sd === 0 ? 0.78 : 0.52);
         const yK = ay + (sd === 0 ? 0.62 : 0.5), zK = az + (sd === 0 ? 0.62 : 0.42);
-        const xSwing = sx * (0.16 * hw + (sd === 0 ? 0.72 : 0.46) * tw + 0.16 * kw);
+        const xSwing = sx * (0.16 * hw + (sd === 0 ? 0.60 : 0.40) * tw + 0.16 * kw);
         V.k.set(xSwing, yH * hw + yT * tw + yK * kw, zH * hw + zT * tw + zK * kw);
         foot[sd].p.lerp(V.k, wS);
         foot[sd].pitch += (0.4 * hw + 0.95 * tw + 0.25 * kw) * wS;
-        pole[sd].lerp(V.a.set(sx * 0.2, tw > kw ? -0.25 : 0.35, tw > kw ? -1 : 1), wS);
+        const fold = smooth(-.23,.32,tw-kw);
+        pole[sd].lerp(V.a.set(sx*(.25+.35*Math.sin(Math.PI*fold)), .35-.6*fold, 1-2*fold), wS);
         const ax = sx * (0.8 * hw + 0.95 * tw + 0.4 * kw), ayA = -0.1 * hw + 0.05 * tw + 0.45 * kw, azA = -0.3 * hw - 0.85 * tw + 0.55 * kw;
         V.a.set(ax, ayA, azA).normalize(); V.b.set(ax * 0.85, ayA + 0.15, azA * 0.65).normalize();
         arm[sd].up.lerp(V.a, wS).normalize(); arm[sd].fore.lerp(V.b, wS).normalize();
@@ -1146,8 +1194,22 @@ export function createHero(scene, renderer) {
       hipsDy = hipsDy * (1 - wS) + (-0.06 * hw - 0.12 * tw - 0.02 * kw) * wS;
       hipsDz += (0.1 * tw - 0.03 * kw) * wS;
       lean = lean * (1 - wS) + (0.12 * hw + 0.72 * tw - 0.06 * kw) * wS;
-      bank += 0.28 * tw * wS;
+      // The free shoulder opens away from the loaded hand. The pelvis
+      // follows in opposition and unwinds as the player clears the bottom.
+      const load = (S.reach[1]-S.reach[0])*wS*smooth(2,12,speed);
+      twist += load*(.23+.31*tw);
+      hipTw -= load*(.12+.14*kw);
+      bank += load*(.13+.21*tw);
+      const kick = load*(.55*hw+.78*kw+.36*tw);
+      for (let sd=0;sd<2;sd++) {
+        const lead = (sd ? 1 : -1)*kick;
+        foot[sd].p.z += .38*lead;
+        foot[sd].p.y += .22*lead;
+        foot[sd].p.x += (sd ? -.13 : .13)*Math.abs(kick);
+        foot[sd].yaw += .24*lead;
+      }
     }
+    else { S.trail = 0; S.coil = 0; }
     // land: a crouch, arms out, a forward lean
     if (cr > 0.001) {
       hipsDy -= 0.3 * cr; lean += 0.4 * cr;
@@ -1252,6 +1314,9 @@ export function createHero(scene, renderer) {
     }
     for (let sd = 0; sd < 2; sd++) {
       const n = sd === 0 ? "Left" : "Right";
+      const limit = S.reach[sd] > .01 && !S.atk && wArm < .001 ? Math.min(Math.PI, dt * 17) : Math.PI;
+      reachArc(arm[sd].up, lastArm[sd].up, limit);
+      reachArc(arm[sd].fore, lastArm[sd].fore, limit);
       aimBone(I[n + "Arm"], dChest, arm[sd].up);
       aimBone(I[n + "ForeArm"], I[n + "Arm"].D, arm[sd].fore);
       // legs: the hip joint moves with the hips offset; the ankle target is in the model frame
@@ -1287,24 +1352,21 @@ export function createHero(scene, renderer) {
     const yk = Math.max(S.yank[0], S.yank[1]);
     H.pose = S.roll >= 0 ? (S.flip ? "flip" : "roll") : S.atk ? S.atk.kind : S.carry > 0.5 && ground ? "carry" : yk > 0.35 ? "yank" : S.crouch > 0.15 ? "land" : cling ? "cling" : ground ? (wR > 0.5 ? "run" : "idle") : nAtt ? "swing" : S.dive > 0.5 ? (S.glideOn ? "glide" : "dive") : vel.y > 1 ? "jump" : "fall";
     H.yaw = S.yaw;
-    S.posed = true;
   };
-  // the pose rate: 12 holds each pose for 1/12 s (on twos, as the film), 0 poses every frame
   H.setSmear = (on) => { S.smearOn = !!on; };
-  H.setTwos = (fps) => { S.twos = fps > 0 ? fps : 0; if (!S.twos) S.stepAcc = 0; };
 
   H.hand = (side) => handPos[side === 1 || side === "right" ? 1 : 0];
   H.setVisible = (b) => { visible = !!b; applyVisible(); };
   H.setOpacity = (a) => { opacity = clamp(a, 0, 1); OPA.value = opacity; applyVisible(); };
   H.setYaw = (y) => { S.yaw = y; S.inited = true; };
   // the landing roll (main calls it on the physics roll event), a punch or kick, a blow taken from (dx, dz), carrying someone
-  H.roll = (dur) => { S.poseNow = true; S.roll = 0; S.rollDur = dur || S.rollDur; S.land = 0; S.crouch = 0; S.flip = false; };
+  H.roll = (dur) => { S.roll = 0; S.rollDur = dur || S.rollDur; S.land = 0; S.crouch = 0; S.flip = false; };
   // a tucked flip in the air (a release boost): the same turn as the roll, with no ground under it
   H.flip = (dur) => { H.roll(dur); S.flip = true; };
   // the glide (main passes the physics' gliding flag every frame)
   H.setGlide = (on) => { S.glideOn = !!on; };
   // apex: start at the strike's full reach (the key pose a hit-stop holds), and the rest of the move follows through
-  H.attack = (kind, side, apex = false) => { S.poseNow = true; S.atk = { kind, side: side ? 1 : 0, dur: kind === "kick" ? 0.42 : 0.26 }; S.atkT = apex ? S.atk.dur * 0.5 : 0; };
+  H.attack = (kind, side, apex = false) => { S.atk = { kind, side: side ? 1 : 0, dur: kind === "kick" ? 0.42 : 0.26 }; S.atkT = apex ? S.atk.dur * 0.5 : 0; };
   // a multiple: a see-through copy of the body as it is now, that fades in GHOST.life s. False before the rig and its tools load.
   H.ghost = () => {
     if (!rig || !SU || !root.visible) return false;
@@ -1319,13 +1381,13 @@ export function createHero(scene, renderer) {
     q.t = 0; q.sk.material.opacity = GHOST.alpha; q.g.visible = true;
     return true;
   };
-  H.hit = (dx, dz) => { S.poseNow = true; S.hitT = 0; S.hitX = dx; S.hitZ = dz; };
+  H.hit = (dx, dz) => { S.hitT = 0; S.hitX = dx; S.hitZ = dz; };
   H.setCarry = (on) => { S.carryOn = !!on; };
   H.diving = false;
   // in a car: no hero to draw (the pose keeps running underneath)
   H.setHidden = (b) => { S.hidden = !!b; applyVisible(); };
   H.info = () => ({
-    model: H.model, visible: root.visible, opacity, pose: H.pose, yaw: S.yaw, tris: H.tris, twos: S.twos, squash: S.sq, smear: S.smear, ghosts: ghosts.filter((q) => q && q.g.visible).length,
+    model: H.model, visible: root.visible, opacity, pose: H.pose, yaw: S.yaw, tris: H.tris, squash: S.sq, smear: S.smear, ghosts: ghosts.filter((q) => q && q.g.visible).length,
     weights: { run: S.run, air: S.air, swing: S.swing, dive: S.dive, roll: S.roll >= 0 ? S.roll / S.rollDur : -1, carry: S.carry, crouch: S.crouch, cling: S.cling, reach: S.reach.slice(), yank: S.yank.slice() },
     // the motion capture: how much it shows, the loop weights (idle, walk, jog, run) and the moving loops' phase
     clips: { loaded: !!MC.data, on: MC.on, w: MC.w.slice(), phase: MC.phase },

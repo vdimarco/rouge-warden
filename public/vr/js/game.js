@@ -585,7 +585,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
 
   /* -- particles: sparkles, water, sludge, Zzz and fireworks, one draw. aA: start position and time; aB: velocity and life;
         aC: colour and size; aD: type, gravity, drag, additive -- */
-  const T_DROP = 0, T_STAR = 1, T_Z = 2, T_SPARK = 3, T_PUFF = 4, T_RING = 5;
+  const T_DROP = 0, T_STAR = 1, T_Z = 2, T_SPARK = 3, T_PUFF = 4, T_RING = 5, T_WIND = 6;
   const fxMat = mat({
     ...blendPre,
     vertexShader: `
@@ -600,7 +600,8 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
         vec3 wp = aA.xyz + aB.xyz * dt;
         wp.y -= 4.9 * aD.y * age * age;
         float size = aC.w;
-        if (aD.x > 4.5) size *= 0.25 + 1.7 * f;
+        if (aD.x > 5.5) size *= smoothstep(1.1, 3.2, distance(wp, cameraPosition)) * (1.0 - f);
+        else if (aD.x > 4.5) size *= 0.25 + 1.7 * f;
         else if (aD.x > 1.5 && aD.x < 2.5) size *= 0.6 + 0.8 * f;
         else if (aD.x > 3.5) size *= 0.6 + 0.9 * f;
         size = max(size, distance(wp, cameraPosition) * 0.0035);
@@ -647,6 +648,11 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
           float rs = (0.42 + 0.5 * pow(abs(cos(ang * 4.0)), 3.0)) * flick;
           sd = (r - rs) * 0.8;
           col = mix(col, vec3(1.0, 0.98, 0.85), 1.0 - smoothstep(0.08, 0.34, r));
+        } else if (ty == 6) {
+          // A broken crescent of air. The centre stays open over the player.
+          vec2 q = p * vec2(seed > .5 ? -1. : 1., 1.);
+          sd = max(abs(length(q) - .71) - .075, q.x + .24 + seed * .29);
+          iw = .055;
         } else if (ty == 4) {
           // a puff: a lumpy cloud, cel shaded on its lower right with dots in the shade
           float rs = 0.68 + 0.09 * sin(ang * 5.0 + seed * 6.28) + 0.05 * sin(ang * 9.0 + seed * 37.0);
@@ -2139,7 +2145,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     swingWind(dt);
     fxUpdate();
   }
-  // a fast rope leaves a few cream puffs behind the body. The puff and the pool are the ones already drawn.
+  // a fast rope leaves a few cream crescents behind the body. Reuse the particle pool.
   let windT = 0;
   function swingWind(dt) {
     const vx = P.vel.x, vy = P.vel.y, vz = P.vel.z, sp = Math.hypot(vx, vy, vz);
@@ -2150,13 +2156,13 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     if (windT < 0.08) return;
     windT -= 0.08;
     const inv = 1 / sp, bx = -vx * inv, by = -vy * inv, bz = -vz * inv, sx = -bz, sz = bx;
-    // Three puffs along the wake, nearer ones a little larger, so the air behind the body
+    // Three marks along the wake, nearer ones a little larger, so the air behind the body
     // is a short streak and not one fleck. Reeves, SIGGRAPH 1983: born along the path.
     for (let i = 0; i < 3; i++) {
       const side = (i - 1) * 0.65 + (rand() - 0.5) * 0.3;
       const back = 0.35 + i * 0.8 + rand() * 0.25;
       const drift = 1.4 + rand() * 1.6;
-      spawn(T_PUFF, P.pos.x + bx * back + sx * side, P.pos.y + 0.7 + rand() * 1.1, P.pos.z + bz * back + sz * side, bx * drift, by * drift * 0.2 + (rand() - 0.5) * 0.4, bz * drift, 0.7 + rand() * 0.25, 0.72 + (2 - i) * 0.16 + rand() * 0.15, i === 1 && rand() < 0.35 ? C_GOLD : C_CREAM, 0, 1.4, 0);
+      spawn(T_WIND, P.pos.x + bx * back + sx * side, P.pos.y + 0.7 + rand() * 1.1, P.pos.z + bz * back + sz * side, bx * drift, by * drift * 0.2 + (rand() - 0.5) * 0.4, bz * drift, 0.32 + rand() * 0.16, 0.32 + (2 - i) * 0.09 + rand() * 0.1, i === 1 && rand() < 0.35 ? C_GOLD : C_CREAM, 0, 1.4, 0);
     }
   }
   // "That's a clog. Plunge it.", once, when the first one is close

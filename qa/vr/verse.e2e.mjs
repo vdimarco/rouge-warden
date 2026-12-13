@@ -1,4 +1,4 @@
-// The Spider-Verse look and feel of flat play, in the browser: the hero poses on twos (12 poses a second) and on ones with a full
+// The Spider-Verse look and feel of flat play, in the browser: the hero moves continuously with an empty or full
 // focus meter; the Verse pass draws (the colour plates slip off register away from the hero); a landed blow stops the world for a
 // moment and shakes the camera; the third blow flashes an impact frame, at most two a second, and never with Comic motion on
 // Calm; a wind-up near the hero shows the spider-sense; the zip strike carries a combo to the next goon; the camera banks in a
@@ -59,8 +59,8 @@ const play = async () => {
 try {
   const page = await play();
 
-  /* ---- the hero on twos, and on ones with a full meter ---- */
-  const twos = await page.evaluate(() => {
+  /* ---- continuous player animation at both focus levels ---- */
+  const cadence = await page.evaluate(() => {
     QA.clear(); QA.street();
     // the hand's place on the body changes only when a new pose is drawn; walk for 60 frames and count the poses
     const count = () => {
@@ -74,14 +74,14 @@ try {
       QA.key("KeyW", false); QA.step(20);
       return n;
     };
-    const on2 = count(), mode = G.test.action().verse.twos;
+    const normal = count();
     G.combat.focus = 1;
-    const on1 = count(), mode1 = G.test.action().verse.twos;
+    const focused = count();
     G.combat.focus = 0;
-    return { on2, on1, mode, mode1 };
+    return { normal, focused };
   });
-  check(twos.mode === 12 && twos.on2 >= 8 && twos.on2 <= 14, "on twos, the hero takes about 12 poses a second (" + twos.on2 + " in 1 s)", twos);
-  check(twos.mode1 === 0 && twos.on1 >= 40, "a full focus meter puts the hero on ones (" + twos.on1 + " poses in 1 s)", twos);
+  check(cadence.normal >= 55, "continuous locomotion at normal focus", cadence);
+  check(cadence.focused >= 55, "continuous locomotion at full focus", cadence);
 
   /* ---- the Verse pass draws, and the plates slip ---- */
   const pass = await page.evaluate(() => {
@@ -366,8 +366,20 @@ try {
   await page.waitForFunction(() => G.state === "play", null, { timeout: 120000 });
   await page.evaluate(() => { G.renderer.setAnimationLoop(null); G.test.hold(true); });
   await page.evaluate(SETUP);
-  const ph = await page.evaluate(() => { QA.street(); QA.step(5); G.test.render(); return { phone: !!G.input.easySwing, bloom: G.test.bloom(), twos: G.test.action().verse.twos }; });
-  check(ph.phone && ph.bloom.verse && ph.bloom.level === "off" && ph.twos === 12, "a phone runs the Verse pass without the glow, with the hero on twos", ph);
+  const ph = await page.evaluate(() => {
+    QA.street(); QA.step(5);
+    G.test.teleport(-150, 35, 2);
+    G.desktop.mobile.tap(1);
+    const poses = new Set();
+    for (let i = 0; i < 30; i++) {
+      QA.step();
+      const pos = G.P.pos;
+      poses.add(G.hero.info().hands[1].map((v, j) => (v - [pos.x,pos.y,pos.z][j]).toFixed(4)).join());
+    }
+    G.test.render();
+    return { phone: !!G.input.easySwing, bloom: G.test.bloom(), poses: poses.size };
+  });
+  check(ph.phone && ph.bloom.verse && ph.bloom.level === "off" && ph.poses >= 27, "continuous phone poses with comic rendering and no glow", ph);
   await page.screenshot({ path: out + "/verse-phone.png" });
   check(page.errors.length === 0, "no page errors on the phone", page.errors);
   await page.context().close();

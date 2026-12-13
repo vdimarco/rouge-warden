@@ -193,8 +193,13 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 6px; border: 2px solid
 #phoneControls button { position:relative; pointer-events:auto; touch-action:manipulation; user-select:none; -webkit-user-select:none; min-width:48px; min-height:48px; padding:3px 8px 0; color:var(--ink); background:var(--cream); border:3px solid var(--ink); border-radius:3px; box-shadow:3px 3px 0 var(--ink); font:400 18px/1 var(--comic); letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
 #phoneControls button:active { transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
 #phoneControls button.on, body[data-view="first"] #phoneControls .phone-view { background:var(--yellow); } /* the VIEW button shows the first-person view */
-/* comic speed lines for phone play: ink and cream streaks from the middle, clear in the centre so the target stays in view */
-.phone-rush { position:absolute; inset:-25%; opacity:0; pointer-events:none; will-change:transform,opacity; background:repeating-conic-gradient(from 0deg at 50% 50%, rgba(20,10,24,0) 0deg 2.6deg, rgba(20,10,24,.85) 2.6deg 3.9deg, rgba(20,10,24,0) 3.9deg 6.2deg, rgba(255,249,234,.8) 6.2deg 7deg, rgba(20,10,24,0) 7deg 9.8deg, rgba(20,10,24,.75) 9.8deg 10.5deg, rgba(20,10,24,0) 10.5deg 13deg); -webkit-mask-image:radial-gradient(closest-side, rgba(0,0,0,0) 40%, rgba(0,0,0,.6) 62%, #000 88%); mask-image:radial-gradient(closest-side, rgba(0,0,0,0) 40%, rgba(0,0,0,.6) 62%, #000 88%); }
+/* Thumb rails mark speed without another set of spokes over the scene. */
+.phone-rush { position:absolute; inset:0; opacity:0; pointer-events:none; background:linear-gradient(90deg,#25ecff88,transparent 5%,transparent 95%,#ff255e88); }
+@media (min-width:820px) and (min-height:520px) {
+  .look-hint { left:auto; right:18px; bottom:65px; transform:rotate(1deg); padding:6px 12px; }
+  .look-hint b { font-size:21px; }
+  .look-hint small { font-size:15px; }
+}
 /* the frame the lock-on ring and its arrow stay in: the safe-area insets plus 8 px. mobile.js reads this box, then cuts the HUD out of it. */
 .phone-safe { position:absolute; inset:calc(env(safe-area-inset-top,0px) + 8px) calc(env(safe-area-inset-right,0px) + 8px) calc(env(safe-area-inset-bottom,0px) + 8px) calc(env(safe-area-inset-left,0px) + 8px); visibility:hidden; pointer-events:none; }
 /* the top row: up to four buttons, one line. The boxes are 46 px high with a 50 px hit area (2 px past each side, inside the 5 px gap),
@@ -280,6 +285,102 @@ body:has(#phoneControls:not([hidden])) .fs-sub { max-width:calc(100vw - 16px); p
   .phone-bottom { left:auto; width:176px; bottom:12px; }
   .phone-hint { font-size:14px; }
 }
+/* Touch title: reserve the middle of the artwork for the swing. */
+body[data-device="touch"] #title {
+  padding:calc(var(--sat) + 4vh) max(20px,env(safe-area-inset-right)) calc(var(--sab) + 18px) max(20px,env(safe-area-inset-left));
+}
+body[data-device="touch"] .stage .art { object-position:40% 42%; }
+body[data-device="touch"] .stage .tone { background:linear-gradient(#160d3980,transparent 28%,transparent 51%,#100921eb 83%); }
+body[data-device="touch"] .kicker, body[data-device="touch"] .tag,
+body[data-device="touch"] .load[aria-valuenow="100"] { display:none; }
+body[data-device="touch"] .logo h1 { font-size:min(15vw,10vh); gap:.17em; }
+body[data-device="touch"] .logo h1 .l1::after { background:var(--paper); background-clip:text; }
+body[data-device="touch"] .logo h1 .l2::after { background:var(--yellow); background-clip:text; }
+body[data-device="touch"] .bottom { max-width:390px; gap:10px; }
+body[data-device="touch"] #playFlat { background:var(--yellow); font-size:28px; min-height:56px; box-shadow:4px 5px var(--ink),7px 8px #ff3265; transform:skew(-6deg) rotate(-1deg); }
+body[data-device="touch"] .menu .row { display:grid; grid-template-columns:1fr 1fr; width:100%; gap:7px; }
+body[data-device="touch"] .row .btn { min-height:44px; padding:4px 2px 1px; font-size:17px; transform:skew(-5deg); border:2px solid var(--paper); color:var(--paper); background:#16102ae6; box-shadow:2px 2px var(--ink); }
+body[data-device="touch"] #touchNote { font-size:16px; padding:1px; color:var(--paper); background:none; border:0; box-shadow:none; transform:none; text-shadow:1px 2px var(--ink); }
+@media (orientation:landscape) and (max-height:600px) {
+  body[data-device="touch"] #title { flex-direction:row; align-items:center; gap:12px; }
+  body[data-device="touch"] .logo { align-self:flex-start; margin-top:3vh; width:45%; }
+  body[data-device="touch"] .logo h1 { font-size:min(6.6vw,13vh); }
+  body[data-device="touch"] .bottom { width:44%; gap:6px; }
+  body[data-device="touch"] .menu { gap:10px; }
+  body[data-device="touch"] .stage .tone { background:linear-gradient(90deg,transparent 36%,#100921bd); }
+}
+
+/* Group touch actions and counters at opposite edges in landscape. */
+#phoneControls .phone-top { position:absolute; right:max(12px,env(safe-area-inset-right)); top:calc(var(--sat) + 9px); padding:0; gap:6px; }
+#phoneControls .phone-top button {
+  display:grid; justify-items:center; align-content:center; gap:2px;
+  width:46px; min-width:46px; padding:0; border:1.5px solid #fff9eaad; border-radius:10px;
+  background:#110c26e8; color:var(--paper); box-shadow:0 2px 0 #10071b;
+  font:700 11px/1 var(--ui); letter-spacing:.045em; text-transform:uppercase;
+}
+#phoneControls .phone-top button.on,body[data-view="first"] #phoneControls .phone-top .phone-view {
+  background:var(--yellow); border-color:var(--ink); color:var(--ink);
+}
+.phone-top svg { width:21px; height:21px; pointer-events:none; }
+.phone-top button::after { inset:-3px; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-top {
+  top:calc(var(--sat) + 64px); padding:3px 5px; gap:0; flex-wrap:nowrap;
+  background:#100b25ed; border-radius:7px; border-bottom:2px solid #50e6fc;
+  box-shadow:0 2px 0 #0e081d; color:var(--paper);
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-top::before { display:none; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-pill {
+  padding:3px 9px; gap:5px; border:0; border-radius:0; background:none; box-shadow:none;
+  transform:none; color:var(--paper); white-space:nowrap;
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-pill:not(:first-child) { border-left:1px solid #ffffff45; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-pill b { font-size:21px; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-pill small { color:#eeeafa; font-size:16px; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-pill em { color:#ff87af; font-size:15px; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-dial { transform:scale(.76); margin:0 -3px; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-train-now { color:var(--yellow); }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-train-now .bx { display:none; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-train-now small { color:var(--yellow); font:400 19px/1 var(--comic); }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-train-now::before { content:"✓"; font:700 15px/1 system-ui; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-sub {
+  padding:4px 12px 3px; background:var(--paper); border:2px solid var(--ink); border-radius:4px;
+  box-shadow:3px 3px var(--ink); font-size:clamp(16px,4.5vw,19px); transform:skew(-4deg);
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-sub::before,
+body:has(#phoneControls:not([hidden])) #fsHud .fs-sub::after { display:none; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-toast { font-size:17px; padding:5px 10px; }
+body:has(#phoneControls:not([hidden])) #actHud .hearts { color:#ff4667; font-size:21px; gap:2px; }
+body:has(#phoneControls:not([hidden])) #actHud .energy { width:90px; height:9px; margin-top:2px; }
+@media (max-width:699px) {
+  body:has(#phoneControls:not([hidden])) #actHud { top:calc(var(--sat) + 19px); bottom:auto; left:max(9px,env(safe-area-inset-left)); }
+  body:has(#phoneControls:not([hidden])) #fsHud .fs-pill { padding:2px 6px; gap:3px; }
+  body:has(#phoneControls:not([hidden])) #fsHud .fs-pill em { display:none; }
+  body:has(#phoneControls:not([hidden])) #fsHud .fs-pill b { font-size:19px; }
+}
+@media (min-width:700px) {
+  body:has(#phoneControls:not([hidden])) #fsHud .fs-top { top:calc(var(--sat) + 11px); left:max(12px,env(safe-area-inset-left)); transform:none; }
+  body:has(#phoneControls:not([hidden])) #fsHud .fs-pill em { display:none; }
+  body:has(#phoneControls:not([hidden])) #fsHud .fs-m-short { font-size:17px; }
+}
+.phone-stick.idle { width:82px; height:82px; bottom:calc(var(--sab) + 69px); background:#160e304d; border:2px solid #fff9ead9; opacity:.8; box-shadow:0 0 0 2px #10071b77; }
+.phone-stick.idle i { width:34px; height:34px; margin:-17px; border:2px solid #fff9ea; background:#fff9ea7d; }
+.phone-stick.idle::after { font-size:14px; letter-spacing:.09em; }
+.phone-bottom .phone-hint { padding:5px 10px; border:0; color:var(--paper); background:#100b25e8; font-size:15px; border-radius:6px; box-shadow:0 2px #46daf1; }
+.phone-coach {
+  display:flex; justify-content:space-between; align-items:flex-end; left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right));
+  top:auto; bottom:calc(var(--sab) + 62px); transform:none; background:none; border:0; padding:0; box-shadow:none; width:auto; pointer-events:none;
+}
+.phone-coach p { width:clamp(118px,35vw,155px); margin:0; padding:9px 10px; color:white; font:600 15px/1.14 var(--ui); letter-spacing:.015em; text-align:left; background:#100b25eb; border-radius:6px; border-left:3px solid #52f4ff; }
+.phone-coach p:last-child { border-color:#ff4b7a; }
+.phone-coach b { display:block; width:fit-content; color:#52f4ff; background:none; padding:0; min-width:0; border:0; margin:0 0 4px; font-size:19px; }
+.phone-coach p:last-child b { color:#ff759f; }
+#phoneControls:has(.phone-coach:not([hidden])) .phone-stick.idle { opacity:0; }
+#phoneControls:has(.phone-coach:not([hidden])) .phone-hint { opacity:0; }
+@media (max-height:480px) {
+  .phone-coach { bottom:calc(var(--sab) + 47px); }
+  .phone-bottom .phone-hint { font-size:14px; }
+}
+
 /* How to play: the section for the device in use comes first (main.js sets body[data-device]) */
 body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mouse"] .cols section[data-for="mouse"], body[data-device="pad"] .cols section[data-for="pad"] { order:-1; }
 </style>
@@ -320,7 +421,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
       </div>
     </nav>
     <p class="note" id="note" role="status" hidden></p>
-    <p class="note" id="touchNote" hidden>Left thumb moves: drag anywhere on the left side. Right thumb swings: tap the right side, or hold it to keep the rope. Drag on the right side to look.</p>
+    <p class="note" id="touchNote" hidden>Left thumb moves. Right thumb swings.</p>
     <p class="note" id="deskNote" hidden>Hold the left mouse button to swing. A game pad works after you press PLAY.</p>
     <p class="note" id="hybridNote" hidden>This screen has touch and a mouse. Pick how you play. A game pad works with the mouse and keyboard.</p>
     <p class="note" id="noXR" hidden>This browser has no VR. You can play on this screen.</p>

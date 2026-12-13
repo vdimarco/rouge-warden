@@ -421,7 +421,7 @@ export function createUI({ scene, camera, rig, renderer, city, view, save, setti
       }
       // the glow round the neon, the lamps and the sun (flat play only; main.js picks Low or Off when nothing is saved)
       if (desk) rows.push(seg("bloom", "Bloom", [["off", "Off"], ["low", "Low"], ["high", "High"]], settings.bloom || (inp && inp.easySwing ? "off" : "low")));
-      // the film look: the hero on twos, the colour plates, impact frames, the camera's lean and shake (Calm keeps no flash or shake)
+      // the film look: the colour plates, impact frames, the camera's lean and shake (Calm keeps no flash or shake)
       if (desk) rows.push(seg("verse", "Comic motion", [["full", "Full"], ["calm", "Calm"], ["off", "Off"]], settings.verse || "full"));
       if (!desk) {
         rows.push(seg("hand", "Dominant hand", [["left", "Left"], ["right", "Right"]], settings.hand));
@@ -1319,6 +1319,14 @@ dialog.fs-menu{padding:10px 18px 8px;box-shadow:7px 7px 0 var(--ink,#140a18)}.fs
 body.keyhints .fs-train{bottom:60px}
 .fs-train kbd{font-size:13px;padding:2px 5px 0}
 .fs-train-now{display:none}
+.fs-train h3::before{content:attr(data-score);float:right;color:#9d1b4a}
+body.in-flight .fs-train:not(.done) li:not(.now){display:none}
+body.in-flight .fs-train:not(.done){padding-bottom:9px}
+body.in-flight .fs-train h3{margin-bottom:7px}
+@media (min-width:820px) and (min-height:520px){
+  .fs-sub{font-size:clamp(22px,2.05vw,30px);padding:7px 20px 4px}
+  .fs-train{width:min(336px,33vw)}
+}
 @keyframes fsNow{50%{box-shadow:0 0 0 3px var(--ink,#140a18),0 0 0 7px rgba(255,216,74,.55)}}
 @media (max-height:460px){.fs-train{width:min(250px,32vw);padding:7px 9px 6px}.fs-train h3{font-size:20px}.fs-train li{font-size:15px;margin:3px 0}.fs-train kbd{font-size:12px;padding:2px 4px 0}.fs-mission b{font-size:19px}.fs-mission small{font-size:15px}}
 /* A small window (under 820 by 520) and every touch layout: the score row stays one row of one height, so the marker keeps its
@@ -1572,6 +1580,7 @@ body:has(#phoneControls:not([hidden])) .fs-top:has(.fs-pill:not([hidden]):not(.f
       k.trainList.appendChild(li);
     });
     const r = tr.items[tr.now], n = tr.items.filter((x) => x.done).length;
+    k.train.querySelector("h3").dataset.score = n + "/" + tr.items.length;
     k.trainNow.textContent = "";
     if (tr.done || !r) { k.trainNow.appendChild(el("span", "bx", "✓")); k.trainNow.appendChild(el("b", "", "TRAINING COMPLETE")); k.trainNow.appendChild(el("small", "", n + "/" + tr.items.length)); }
     else { k.trainNow.appendChild(el("span", "bx", "")); k.trainNow.appendChild(el("b", "", r.text + (r.of && r.n ? " " + r.n + "/" + r.of : ""))); k.trainNow.appendChild(el("small", "", n + "/" + tr.items.length)); }

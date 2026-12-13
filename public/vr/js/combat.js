@@ -436,6 +436,9 @@ export function createCombat(city) {
     if (C.hitsT > 2) C.hits = 0;
     if (C.quiet > FIGHT.regenAfter && C.hp < FIGHT.hp && C.hp > 0) C.hp = Math.min(FIGHT.hp, C.hp + FIGHT.regen * dt);
     const G = FIGHT.goon;
+    // Keep the presentation active through an enemy attack. The chase count
+    // still controls target selection and its existing gameplay semantics.
+    C.attacking = false;
     let fighting = 0;
     for (const g of goons) {
       if (!g.on) continue;
@@ -481,6 +484,7 @@ export function createCombat(city) {
           if (g.t <= 0) { g.state = "chase"; setPose(g, 0); }
           break;
         case "windup":
+          C.attacking = true;
           g.t -= dt; g.stride = 0;
           if (h) face(g, h.x, h.z, 0.3);
           if (g.charge) g.poseT = 1 - Math.max(0, g.t) / g.windup; // the charge clip's phase, 0 to 1 (pose 16)
@@ -490,6 +494,7 @@ export function createCombat(city) {
           }
           break;
         case "swing": {
+          C.attacking = true;
           g.t -= dt;
           const sw = g.brute ? FIGHT.brute.swing : G.swing;
           if (g.charge) g.poseT = 2 - Math.max(0, g.t) / sw; // the lunge half of the clip, 1 to 2

@@ -445,7 +445,7 @@ export function createComfort(camera, rig, settings) {
       }
       vig.visible = u.uAlpha.value > 0.002 || u.uFull.value > 0;
       // the speed lines: they come in fast and go slowly, off in the intro and the pause, and off with settings.speedLines
-      const wantL = play && settings.speedLines !== false ? ramp(s.speed || 0, LINES.range) : 0;
+      const wantL = play && !s.flat && settings.speedLines !== false ? ramp(s.speed || 0, LINES.range) : 0;
       V.lines += (wantL - V.lines) * (1 - Math.exp(-dt / (wantL > V.lines ? 0.12 : 0.35)));
       if (V.lines < 0.004 && wantL === 0) V.lines = 0;
       V.t = (V.t + dt) % 600;

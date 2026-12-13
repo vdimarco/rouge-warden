@@ -33,6 +33,21 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const BANK_MAX = 7 * DEG, BANK_K = 0.006, BANK_RATE = 3; // rad at most, rad per m/s² across the view, the ease
 const SHAKE = { decay: 1.8, move: 0.22, turn: 1.6 * DEG, roll: 3 * DEG }; // trauma per s; m, rad and rad at full trauma
 
+// Exact critically damped tracking. Only framing changes are filtered.
+// The player pivot, look deltas and collision limits stay current.
+function channel(initial, rate) {
+  let x = initial, v = 0;
+  return {
+    reset(value) { x = value; v = 0; },
+    step(goal, dt) {
+      const offset = x - goal, j = v + rate * offset, decay = Math.exp(-rate * dt);
+      x = goal + (offset + j * dt) * decay;
+      v = (v - rate * j * dt) * decay;
+      return x;
+    }
+  };
+}
+
 export function createFlatCam(camera, city) {
   const E = new THREE.Euler(0, 0, 0, "YXZ");
   const HIT = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, collider: null }, SPH = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
@@ -40,6 +55,7 @@ export function createFlatCam(camera, city) {
   const S = { yaw: 0, pitch: PITCH0, dist: ARM, room: ARM, el: PITCH0, blend: 1, fp: false, hold: 9, fov: FOV_TP[0], keyEdge: false, settle: false, turn: null };
   const VX = { zoom: 0, fov: 0, bank: 0, lat: 0, pvx: 0, pvz: 0, trauma: 0, t: 0, ox: 0, oy: 0, rx: 0, ry: 0, rz: 0 }; // the Verse camera
 
+  const boom = channel(ARM, 14), rise = channel(0, 15), shoulder = channel(.95, 15);
   const FC = {
     active: false,
     yaw: 0, pitch: PITCH0, forward: new THREE.Vector3(0, 0, -1), firstPerson: false, fovWant: null,
@@ -55,7 +71,9 @@ export function createFlatCam(camera, city) {
     // Start the view: yaw, pitch (the default looks down at the hero), and whether the camera starts at the eye (it then
     // pulls out to the chase position, unless a first-person flag holds it there).
     reset(yaw, pitch = PITCH0, atEye = false) {
-      S.yaw = FC.yaw = wrap(yaw); S.pitch = FC.pitch = pitch; S.hold = 9; S.dist = S.room = ARM; S.settle = false; S.turn = null;
+      S.yaw = FC.yaw = wrap(yaw); S.pitch = FC.pitch = pitch; S.hold = 9; S.dist = S.room = ARM; S.recover = false; S.settle = false; S.turn = null;
+      boom.reset(ARM); rise.reset(0); shoulder.reset(.95);
+      VX.lat = VX.bank = VX.trauma = VX.zoom = VX.pvx = VX.pvz = 0;
       S.fp = FC.firstPerson = false; S.blend = atEye ? 0 : 1;
     },
     // the Verse camera: bank and shake on (main sets them from the Comic motion setting)
@@ -66,18 +84,19 @@ export function createFlatCam(camera, city) {
     snap(part) { if (FC.shakeOn) VX.zoom = Math.max(VX.zoom, part); },
     // Before the draw: lean and shake the camera (real time, so a hit-stop still shakes). True when it moved the camera: then
     // call restore() after the draw.
-    post(dt) {
+    post(dt, apply = true) {
       dt = clamp(dt || 0, 0, 0.1);
       VX.t += dt;
-      VX.trauma = Math.max(0, VX.trauma - SHAKE.decay * dt);
+      VX.trauma = FC.shakeOn ? Math.max(0, VX.trauma - SHAKE.decay * dt) : 0;
+      VX.zoom *= FC.shakeOn ? Math.exp(-dt * 30) : 0;
+      if (VX.zoom < 1e-3) VX.zoom = 0;
+      if (!apply) return false;
       const k = VX.trauma * VX.trauma, t = VX.t;
       // noise from three sines a side: smooth, never a pattern you notice
       const n = (a, b, c) => (Math.sin(t * a) + Math.sin(t * b + 1.3) * 0.6 + Math.sin(t * c + 2.1) * 0.3) / 1.9;
       VX.ox = n(47, 71, 113) * SHAKE.move * k; VX.oy = n(53, 79, 101) * SHAKE.move * k;
       VX.rx = n(37, 61, 97) * SHAKE.turn * k; VX.ry = n(41, 67, 89) * SHAKE.turn * k; VX.rz = n(43, 59, 107) * SHAKE.roll * k;
       const roll = (FC.bankOn ? VX.bank : 0) + VX.rz;
-      VX.zoom *= Math.exp(-dt * 30);
-      if (VX.zoom < 1e-3) VX.zoom = 0;
       if (Math.abs(roll) + k < 1e-5 && !VX.zoom) return false;
       if (VX.zoom) { VX.fov = camera.fov; camera.fov = VX.fov * (1 - VX.zoom); camera.updateProjectionMatrix(); }
       E.set(S.pitch + VX.rx, S.yaw + VX.ry, roll);
@@ -155,7 +174,13 @@ export function createFlatCam(camera, city) {
       const full = (ARM + (ARM_FAST - ARM) * smooth(FOV_V[0], FOV_V[1], speed)) * (flags && flags.drive != null ? DRIVE_ARM : 1);
       // On a fast rope the arm lets out further, so the body takes less of the frame and the avenue
       // ahead keeps the rest. A stand stays on the ordinary arm. Haigh-Hutchinson, lead room.
-      const reach = full + (!P.onGround && rope && hs > 11 ? 2.6 * smooth(11, 16, hs) : 0);
+      const airborne = !P.onGround && rope;
+      // Phone lenses already widen with speed. Retain the silhouette
+      // through take-off with less dolly travel and matching headroom.
+      const widePhone = flags?.phone && camera.aspect > 1;
+      const extension = widePhone ? .82 : 2.6;
+      const reach = boom.step(full + (airborne ? extension * smooth(11, 16, hs) : 0), dt);
+      const extraLift = rise.step(airborne ? (widePhone ? .73 : 1.15) * smooth(8, 14, hs) : 0, dt);
       const arm = reach * (1 - (1 - ARM_UP) * smooth(0, PITCH_MAX, S.pitch));
       // its angle: the view's while you look down; above the default it bends smoothly toward the floor over the head
       // (with the same slope at the default, so the camera never jerks there)
@@ -181,7 +206,12 @@ export function createFlatCam(camera, city) {
       }
       // the room comes in at once and lets out slowly, so a wall never gets a frame inside the view; the look's own pull-in
       // follows the look at once
-      if (room < S.room) S.room = room; else S.room += (room - S.room) * ease(dt, 4);
+      // Ease only recovery from actual obstructions. Speed changes already
+      // passed through the boom spring, including on the release frame.
+      if (FC.blocked) S.recover = true;
+      if (!S.recover || room <= S.room) S.room = room;
+      else S.room += (room - S.room) * ease(dt, 7);
+      if (!FC.blocked && reach - S.room < .01) S.recover = false;
       S.dist = Math.min(arm, S.room);
       POS.copy(T).addScaledVector(BACK, S.dist);
       if (S.blend < 1) POS.lerpVectors(EYE, POS, S.blend);
@@ -190,9 +220,10 @@ export function createFlatCam(camera, city) {
       // and a little higher, so the body sits left of centre and the street ahead keeps the middle.
       // Mark Haigh-Hutchinson, Real-Time Cameras (2009): lead room, and the subject off the centre line.
       // The slide stops at a wall. It eases out in first person with the blend.
-      if (S.blend > 0.2) {
+      const offset = shoulder.step(.95 * smooth(.28, 1, camera.aspect), dt);
+      if (S.blend > 0) {
         const rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
-        let side = 0.95 * S.blend;
+        let side = offset * S.blend;
         const wall = city.raycast(POS.x, POS.y + 0.3, POS.z, rx, 0, rz, side + 0.35, HIT);
         if (wall) side = Math.max(0, wall.t - 0.35);
         // A small lift at the default chase. It fades once the arm is already down by the head
@@ -202,8 +233,7 @@ export function createFlatCam(camera, city) {
         // The same fade covers the fast-rope rise. Looking up already has the camera down by the head,
         // and another rise there would push the body off the bottom of the frame.
         const headRoom = Math.max(0, Math.min(1, (POS.y - EYE.y - 0.7) / 0.5));
-        let lift = 0.22 * S.blend * headRoom;
-        if (!P.onGround && rope && hs > 8) lift += 1.15 * S.blend * smooth(8, 14, hs) * headRoom;
+        let lift = (.22 + extraLift) * S.blend * headRoom;
         const ceil = city.raycast(POS.x + rx * side, POS.y, POS.z + rz * side, 0, 1, 0, lift + 0.25, HIT);
         if (ceil) lift = Math.max(0, ceil.t - 0.25);
         for (let k = 0; k < 3; k++) {

@@ -1,0 +1,1 @@
+Adapt the separated print tones, line art and drawn effects in [Imageworks’ breakdown](https://www.imageworks.com/node/1371). Anchor colour breaks to the buildings. Use the existing depth pass for rim light and angular bursts. Sample both shoes in world space for tapered trails in one pooled mesh. Keep dynamic additions out of XR and respect motion settings.

@@ -96,6 +96,15 @@ try {
   const info0 = await page.evaluate(() => ({ model: G.hero.model, tris: G.hero.tris, parent: G.camera.parent === G.scene, hasFlat: !!G.flatcam, hasHero: !!G.hero, kind: G.test.input().kind }));
   check(info0.hasHero && info0.hasFlat, "G.hero and G.flatcam are exposed", info0);
   check(info0.model === "glb" && info0.tris > 10000 && info0.tris < 14000, "the crew5 model loads (12.5k triangles)", info0);
+  await waitFor(page, () => G.view.art.loaded, null, 30000);
+  const outfit = await page.evaluate(() => {
+    const geo = G.scene.getObjectByName("hero:outline").geometry;
+    const kit = G.scene.getObjectByName("hero:read");
+    return { painted: G.view.art.murals, detail: kit?.geometry.attributes.position.count,
+      width: geo.boundingBox.max.x-geo.boundingBox.min.x, tailored: geo.attributes.position.array instanceof Float32Array };
+  });
+  check(outfit.painted && outfit.tailored && outfit.detail > 600 && outfit.width > 1.7 && outfit.width < 2,
+    "painted facades and fitted outfit load with the original hand span", outfit);
   check(info0.parent, "the flat camera is a child of the scene, not of the rig");
 
   /* ---- third person by default ---- */
@@ -125,6 +134,8 @@ try {
   await shot(page, "hero-third-person");
 
   /* ---- the mouse turns the camera (input.turn and input.pitch) ---- */
+  // Let the 500 ms pointer-lock warp guard expire before injecting a large intentional move.
+  await page.waitForTimeout(550);
   {
     const b = await flat(page);
     await page.evaluate(() => { G.desktop.locked = true; window.dispatchEvent(new MouseEvent("mousemove", { movementX: -200, movementY: -100 })); });

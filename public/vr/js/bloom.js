@@ -51,9 +51,9 @@ void main() {
 const COMPOSITE_FS = /* glsl */ `
 uniform sampler2D uScene, uB0, uB1, uB2, uB3, uDepth;
 uniform float uStrength;
-uniform float uVerse, uNear, uFar, uFocus, uPlate, uImpact, uSense, uTime, uAspect, uEdge, uGrain, uLines, uHatch, uMood;
+uniform float uRush, uVerse, uNear, uFar, uFocus, uPlate, uImpact, uSense, uTime, uAspect, uEdge, uGrain, uLines, uHatch, uMood;
 uniform vec3 uMoodTint;
-uniform vec2 uTexel, uHead, uSunUV;
+uniform vec2 uTexel, uOrigin, uHead, uSunUV;
 uniform float uShaft;
 uniform vec3 uInk, uHold;
 varying vec2 vUv;
@@ -63,12 +63,14 @@ vec3 glow(vec2 uv) {
 float viewZ(float z) { float n = z * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - n * (uFar - uNear)); }
 void main() {
   vec3 c;
+  float depth = 0.;
   if (uVerse > 0.5) {
     // the plates slip: none at the focus (the hero), more toward the far city and the sky, some very close to the lens
     float d = viewZ(texture2D(uDepth, vUv).r);
+    depth = d;
     float oof = smoothstep(uFocus * 1.6, uFocus * 14.0, d) + 0.6 * (1.0 - smoothstep(uFocus * 0.25, uFocus * 0.6, d));
     oof += uEdge * smoothstep(0.3, 0.75, length((vUv - 0.5) * vec2(uAspect, 1.0)) / max(uAspect, 1.0) * 2.0); // more toward the frame edge
-    vec2 off = vec2(1.0, 0.4) * uTexel * uPlate * oof;
+    vec2 off = vec2(1.0, 0.4) * uTexel * uPlate * oof * .42;
     // the plates move the scene only; the glow is soft already, so it is read once, in place
     c = vec3(texture2D(uScene, vUv + off).r, texture2D(uScene, vUv).g, texture2D(uScene, vUv - off).b) + glow(vUv);
   } else c = texture2D(uScene, vUv).rgb + glow(vUv);
@@ -83,17 +85,24 @@ void main() {
       float w = sin(r * 140.0 - uTime * 18.0 + k * 1.7) * 0.007;
       float line = 1.0 - smoothstep(0.0022, 0.0042, abs(r * sin(a - ac) - w));
       line *= step(0.0, cos(a - ac)) * smoothstep(0.045, 0.055, r) * (1.0 - smoothstep(0.1, 0.12, r)) * step(0.15, a) * step(a, 3.0);
-      c = mix(c, uHold, line * uSense);
+      float border = 1.0 - smoothstep(.004,.006,abs(r * sin(a-ac)-w));
+      border *= step(0.0,cos(a-ac)) * smoothstep(.04,.05,r) * (1.-smoothstep(.105,.125,r));
+      c = mix(c, uInk, border * uSense);
+      c = mix(c, mix(vec3(1.,.87,.12),uHold,smoothstep(.06,.11,r)), line * uSense);
     }
     // ink lines where the depth breaks (the edge of a roof, a body against the street): a step of over uLines of the
     // distance between the pixels either side; none toward the sky and the far haze
     if (uLines > 0.0) {
-      float z0 = viewZ(texture2D(uDepth, vUv).r);
+      float z0 = depth;
       float zl = viewZ(texture2D(uDepth, vUv - vec2(uTexel.x, 0.0)).r), zr = viewZ(texture2D(uDepth, vUv + vec2(uTexel.x, 0.0)).r);
       float zd = viewZ(texture2D(uDepth, vUv - vec2(0.0, uTexel.y)).r), zu = viewZ(texture2D(uDepth, vUv + vec2(0.0, uTexel.y)).r);
       float jump = (abs(zr - zl) + abs(zu - zd)) / max(z0, 0.1);
       float near = 1.0 - smoothstep(uFar * 0.25, uFar * 0.45, z0);
-      c = mix(c, uInk, smoothstep(uLines, uLines * 2.0, jump) * near * 0.85);
+      float outline = smoothstep(uLines, uLines * 2.0, jump) * near;
+      // Split key and rim inks on the near side of a silhouette at chase distance.
+      float rim = (1.-smoothstep(.24,.64,abs(z0/uFocus-1.))) * step(z0*1.4,max(max(zr,zl),max(zu,zd)));
+      vec3 edge = mix(vec3(1.,.04,.28),vec3(.1,.96,1.),step(zl+zu,zr+zd));
+      c = mix(c, mix(uInk,edge,rim), outline * .9);
     }
     // hatching in the shadows: diagonal ink lines 6 px apart, more of them the darker it is
     if (uHatch > 0.0) {
@@ -119,11 +128,37 @@ void main() {
       float mid = smoothstep(0.04, 0.22, l) * (1.0 - smoothstep(0.7, 0.95, l));
       c *= 1.0 - uGrain * mid * (0.65 * f + 0.35 * b);
     }
-    // the impact frame: two inks, the lit half held in red
-    if (uImpact > 0.01) {
-      float l = dot(c, vec3(0.299, 0.587, 0.114));
-      vec3 two = mix(uInk, uHold, smoothstep(0.32, 0.36, l));
-      c = mix(c, two, uImpact);
+    // Group long pen nibs and short bristles in uneven fans. The outer
+    // marks step on twos while the centre of the swing remains clear.
+    if (uRush > .01 || uImpact > .01) {
+      vec2 anchor = uImpact > .01 ? clamp(uHead - vec2(0.,.035),vec2(.3),vec2(.7)) : uOrigin;
+      vec2 p = vUv - anchor;
+      vec2 edge = abs(p) / mix(anchor,1.-anchor,step(vec2(0.),p));
+      float r = max(edge.x, edge.y);
+      p.x *= uAspect;
+      float angle = atan(p.y, p.x + .00001) * 0.15915494 + .5;
+      float sector = floor(angle * 68.);
+      float seed = fract(sin(sector * 73.17) * 2314.32);
+      float beat = fract(seed + uTime * (1.2 + seed));
+      float reach = (.18 + .42 * seed) * (.52 + .48 * beat) * sqrt(uRush);
+      float tip = clamp((r - 1. + reach) / max(.001,reach),0.,1.);
+      float nib = abs(fract(angle * 68.) - .5);
+      float weight = (.045 + .19 * seed * seed) * tip;
+      float stroke = 1.-smoothstep(weight,weight+.027,nib);
+      stroke += .68 * (1.-smoothstep(.028,.05,abs(nib-.27))) * step(.42,tip);
+      vec3 dye = seed < .33 ? vec3(1.,.025,.24) : seed < .64 ? vec3(.02,.92,1.) : vec3(1.,.92,.66);
+      float pressure = smoothstep(.0,.21,tip) * uRush * .68;
+      float trim = 1.-smoothstep(weight+.025,weight+.06,nib);
+      c = mix(c,uInk,trim * pressure * .76);
+      c = mix(c,dye,stroke * pressure * .95);
+      if (uImpact > .01) {
+        float l = dot(c, vec3(.299,.587,.114));
+        vec3 poster = mix(uInk, uHold, smoothstep(.26,.31,l));
+        poster = mix(poster,vec3(1.,.81,.36),smoothstep(.66,.69,l));
+        float shard = smoothstep(.32,.36,r + .42*seed - nib*1.95);
+        poster = mix(poster, mix(uInk,dye,step(.72,seed)),shard * smoothstep(.25,.7,r));
+        c = mix(c,poster,uImpact);
+      }
     }
   }
   // Sun shafts. A short radial gather of the far, warm sky, from Kenny Mitchell's
@@ -173,7 +208,7 @@ export function createBloom(renderer) {
   const blur = mk(BLUR_FS, { uTex: { value: null }, uDir: { value: new THREE.Vector2() } });
   const comp = mk(COMPOSITE_FS, { uScene: { value: sceneRT.texture }, uB0: { value: A[0].texture }, uB1: { value: A[1].texture }, uB2: { value: A[2].texture }, uB3: { value: A[3].texture }, uStrength: { value: 0.5 },
     uDepth: { value: sceneRT.depthTexture }, uVerse: { value: 0 }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFocus: { value: 5 }, uPlate: { value: 0 },
-    uImpact: { value: 0 }, uSense: { value: 0 }, uEdge: { value: 0 }, uGrain: { value: 0 }, uLines: { value: 0 }, uHatch: { value: 0 }, uMood: { value: 0 }, uMoodTint: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uAspect: { value: 1 }, uTexel: { value: new THREE.Vector2() }, uHead: { value: new THREE.Vector2(0.5, 0.6) },
+    uOrigin: { value: new THREE.Vector2(.5,.5) }, uRush: { value: 0 }, uImpact: { value: 0 }, uSense: { value: 0 }, uEdge: { value: 0 }, uGrain: { value: 0 }, uLines: { value: 0 }, uHatch: { value: 0 }, uMood: { value: 0 }, uMoodTint: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 }, uAspect: { value: 1 }, uTexel: { value: new THREE.Vector2() }, uHead: { value: new THREE.Vector2(0.5, 0.6) },
     uInk: { value: new THREE.Color(0x140a18) }, uHold: { value: new THREE.Color(0xe8203a) },
     uSunUV: { value: new THREE.Vector2(0.5, 0.7) }, uShaft: { value: 0 } });
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); // the glow levels when only the Verse pass runs
@@ -216,6 +251,8 @@ export function createBloom(renderer) {
         u.uEdge.value = verse.edge || 0; u.uGrain.value = verse.grain || 0;
         u.uLines.value = verse.lines || 0; u.uHatch.value = verse.hatch || 0; u.uMood.value = verse.mood || 0;
         if (verse.moodTint) u.uMoodTint.value.copy(verse.moodTint);
+        if (verse.origin) u.uOrigin.value.copy(verse.origin);
+        u.uRush.value = verse.rush || 0;
         u.uPlate.value = verse.plate || 0; u.uImpact.value = verse.impact || 0; u.uSense.value = verse.sense || 0;
         u.uTime.value = Math.floor((verse.time || 0) * 12) / 12; u.uAspect.value = w / h; u.uTexel.value.set(1 / w, 1 / h);
         if (verse.head) u.uHead.value.set(verse.head.x, verse.head.y);

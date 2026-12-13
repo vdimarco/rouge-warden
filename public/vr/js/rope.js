@@ -189,10 +189,10 @@ export function createRopes(scene, city, settings) {
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`;
   const ropeMat = new THREE.ShaderMaterial({
-    uniforms: { uStripe: { value: 0 }, uInkK: inkK },
+    uniforms: { uClock: { value: 0 }, uStripe: { value: 0 }, uInkK: inkK },
     vertexShader: ropeVS.replace(HULL_HEAD, "uniform float uInkK;"),
     fragmentShader: `
-      uniform float uStripe;
+      uniform float uStripe, uClock;
       varying vec3 vW; varying vec3 vN; varying float vS; varying float vA;
       ${PROP_GLSL}
       void main() {
@@ -209,7 +209,11 @@ export function createRopes(scene, city, settings) {
         base = mix(base, ${glv(COLORS.gold)}, gold);
         vec3 col = shadeProp(base, N, V, gold * 0.8, 0.3 * gold);
         col = mix(col, vec3(0.20, 0.10, 0.24), seam * 0.8);
-        gl_FragColor = vec4(col, 1.0);
+        float edge = smoothstep(.05,.82,dot(N,V));
+        vec3 silk = mix(vec3(.04,.66,.94),vec3(1.,.96,.83),edge);
+        float bead = 1.-smoothstep(.01,.065,abs(fract(vS*.082+uClock*1.25)-.5));
+        col = mix(col,silk,.74*(1.-gold));
+        gl_FragColor = vec4(col+vec3(.22,.36,.4)*bead, 1.0);
       }`,
   });
   const ropeMesh = new THREE.InstancedMesh(ropeGeo, ropeMat, MAX_SEG * 2);
@@ -504,12 +508,12 @@ export function createRopes(scene, city, settings) {
     G.set(0, -1, 0).addScaledVector(C, C.y);
     T.set(-C.z, 0, C.x);
     if (T.lengthSq() < 1e-6) T.set(1, 0, 0); else T.normalize();
-    const wave = tw > 0 ? tw * Math.sin(twT * 38) * Math.exp(-twT / 0.22) : 0;
+    const wave = tw > 0 ? tw * Math.exp(-twT / 0.22) : 0;
     const curved = h > 0.01 || Math.abs(wave) > 0.005;
     const n = curved ? Math.min(MAX_SEG, MAX_SEG * 2 - seg) : 1;
     for (let k = 0; k <= n; k++) {
       const u = k / n;
-      PTS[k].copy(a).lerp(b, u).addScaledVector(G, 4 * h * u * (1 - u)).addScaledVector(T, wave * Math.sin(Math.PI * u));
+      PTS[k].copy(a).lerp(b, u).addScaledVector(G, 4 * h * u * (1 - u)).addScaledVector(T, wave * Math.sin(Math.PI * u) * Math.sin(u*11 + twT*38));
     }
     let s0 = 0;
     for (let k = 0; k < n; k++) {
@@ -532,6 +536,7 @@ export function createRopes(scene, city, settings) {
   const easeOut = (x) => 1 - (1 - x) * (1 - x), easeIn = (x) => x * x;
 
   function update(dt, P, tips, time) {
+    ropeMat.uniforms.uClock.value = time;
     const head = headPos();
     seg = 0;
     let nCup = 0, nRet = 0;

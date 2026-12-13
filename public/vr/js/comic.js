@@ -299,7 +299,8 @@ export function loadArt(renderer) {
     tex("windows.webp", (t) => { t.anisotropy = aniso; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }),
     tex("words.webp", (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }),
     rects,
+    tex("murals.webp", (t) => { t.anisotropy = aniso; }),
     tex("rooms.webp", (t) => { t.anisotropy = aniso; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }),
-  ]).then(([sky, windows, words, wordRects, rooms]) => (artDone = { sky, windows, words, wordRects, rooms }));
+  ]).then(([sky, windows, words, wordRects, murals, rooms]) => (artDone = { sky, windows, words, wordRects, murals, rooms }));
   return artPromise;
 }

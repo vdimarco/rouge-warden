@@ -240,9 +240,11 @@ varying vec4 vInfo;
 varying vec4 vFace;
 varying vec4 vEdge;
 varying float vClog;
+varying float vDistrict;
 void main() {
   vec4 w = modelMatrix * vec4(position, 1.0);
   vW = w.xyz; vN = normal; vInfo = aInfo; vFace = aFace; vEdge = aEdge;
+  vDistrict = aDist;
   vClog = uClog[int(aDist + 0.5)];
   fogVertex(w.xyz);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -252,18 +254,28 @@ const FACADE_FS = /* glsl */ `
 ${COMMON_FS}
 varying vec4 vFog;
 uniform sampler2D uWin;
+uniform sampler2D uMurals;
+uniform float uHaveMurals;
+// Six lighting keys for the six districts. The darker value stays in
+// shadow, the second picks up from the illuminated side of the street.
+const vec3 SHADE[6] = vec3[6](vec3(.08,.08,.24),vec3(.05,.16,.25),vec3(.19,.045,.17),
+  vec3(.12,.065,.26),vec3(.16,.065,.12),vec3(.025,.10,.21));
+const vec3 LIGHT[6] = vec3[6](vec3(1.,.32,.17),vec3(.02,.92,1.),vec3(1.,.19,.42),
+  vec3(.67,.39,1.),vec3(1.,.67,.21),vec3(.21,.65,1.));
 uniform float uHaveWin;
 uniform sampler2D uRooms;
 uniform float uHaveRooms;
 // the painted rooms with nobody in them (the others show people, who would stand still; people walk on their own plane)
 const float EMPTYR[24] = float[24](0.0, 2.0, 3.0, 4.0, 5.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 15.0, 17.0, 18.0, 20.0, 21.0, 23.0, 25.0, 26.0, 27.0, 28.0, 30.0, 31.0);
 uniform float uFinale;
+uniform vec3 uFeet;
 varying vec3 vW;
 varying vec3 vN;
 varying vec4 vInfo;
 varying vec4 vFace;
 varying vec4 vEdge;
 varying float vClog;
+varying float vDistrict;
 // window rectangles in a cell (x from, y from, x to, y to) per style: glass, gold, brick, stone, concrete, loft, condo
 const vec4 WRECT[7] = vec4[7](vec4(0.13, 0.15, 0.86, 0.87), vec4(0.14, 0.15, 0.85, 0.86), vec4(0.3, 0.19, 0.69, 0.78), vec4(0.3, 0.17, 0.66, 0.79), vec4(0.08, 0.44, 0.9, 0.66), vec4(0.17, 0.15, 0.83, 0.83), vec4(0.14, 0.12, 0.85, 0.82));
 // the wall colour round the windows in the atlas tiles, per style (the average of their wall strips)
@@ -344,7 +356,8 @@ vec3 roomTint(float c, float s) {
   if (c < 0.8) return vec3(1.08, 0.88, 0.66);
   return vec3(0.94, 0.94, 0.9);
 }
-vec3 wallColor(int k, float shop, float sd, float salt, float h1, float h2, float h3, vec3 N, vec3 V, float dist, out float lineY, out vec4 awning, out vec3 clay, out vec4 spill, out vec4 storey) {
+vec3 wallColor(int k, float shop, float sd, float salt, float h1, float h2, float h3, vec3 N, vec3 V, float dist, out float lineY, out vec4 awning, out vec3 clay, out vec4 spill, out vec4 storey, out float pane) {
+  pane = 0.;
   clay = vec3(1.0);
   spill = vec4(0.0);
   storey = vec4(0.0);
@@ -652,6 +665,7 @@ vec3 wallColor(int k, float shop, float sd, float salt, float h1, float h2, floa
     clayOn *= mix(1.0, 1.0 - win, nearD);
   }
   float upper = street ? 0.0 : inFloors * step(y, top);
+  pane = wmask * upper * (1. - lit) * (glassy ? .94 : .44);
   // a pixel's step in window metres, each screen axis (for the painted rooms' mip level)
   vec2 pmX = vec2(gx.x / tw * sub, gx.y) * S, pmY = vec2(gy.x / tw * sub, gy.y) * S;
   #ifndef LOW
@@ -934,7 +948,7 @@ vec3 wallColor(int k, float shop, float sd, float salt, float h1, float h2, floa
   }
   // world-anchored Ben-Day dots on the walls that are not fully lit, in face metres so they hold still in both eyes
   float dw = 1.0 - clamp(band - 1.0, 0.0, 1.0);
-  col = mix(col, DOTC, comicDots(vec2(u, y), 0.22, mix(0.62, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.5 * (1.0 - em));
+  col = mix(col, DOTC, comicDots(vec2(u, y), 0.22, mix(0.62, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.19 * (1.0 - em));
   #endif
   // the street floor is cut from the floors above by a course line
   lineY = (glassy || shop > 0.5) ? gH : -1.0;
@@ -1018,7 +1032,7 @@ vec3 roofColor(int k, float h1, float h2, vec3 N) {
   vec3 col = comicCelX(base, band, vec3(1.55, 1.2, 0.85), vec3(0.08, 0.035, 0.0));
   float dw = 1.0 - clamp(band - 1.0, 0.0, 1.0);
   #ifndef LOW
-  col = mix(col, DOTC, comicDots(vW.xz, 0.16, mix(0.62, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.45);
+  col = mix(col, DOTC, comicDots(vW.xz, 0.16, mix(0.62, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.14);
   #endif
   return col;
 }
@@ -1040,8 +1054,9 @@ void main() {
   vec3 clay = vec3(1.0);
   vec4 spill = vec4(0.0);
   vec4 storey = vec4(0.0);
+  float pane = 0.;
   if (N.y > 0.5) col = roofColor(k, h1, h2, N);
-  else col = wallColor(k, shop, sd, salt, h1, h2, h3, N, V, dist, lineY, awn, clay, spill, storey);
+  else col = wallColor(k, shop, sd, salt, h1, h2, h3, N, V, dist, lineY, awn, clay, spill, storey, pane);
   // a clogged district goes grey-green; the finale warms everything
   col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))) * vec3(0.82, 0.98, 0.62), vClog * 0.38);
   col *= mix(vec3(1.0), vec3(1.08, 1.0, 0.9), uFinale);
@@ -1063,6 +1078,90 @@ void main() {
   // violet at the dark end, teal in open shade, rose on the step, amber in the sun.
   // The lamp pool is printed after that, and it stays off the ink line.
   vec3 graded = gradeInk(col, sunT(shadowDepthAt(vW))) * clay;
+  // Lay in large masses first. Shadow faces pick up skylight at their
+  // crowns and reflected warmth from the street at their feet.
+  float value = dot(graded,LUMW);
+  float cool = smoothstep(-.45,.45,N.x-N.z+.5*(h1-.5));
+  float crown = smoothstep(8.,126.,vW.y);
+  int district = int(clamp(floor(vDistrict+.5),0.,5.));
+  vec3 bounce = LIGHT[district];
+  vec3 blue = mix(SHADE[district]*.58,SHADE[district]*1.22,cool);
+  vec3 ambient = mix(vec3(.32,.055,.19),blue,.52+.48*crown);
+  float pigment = (1.-smoothstep(.16,.63,value))*(1.-ink)*(.84-.36*vClog);
+  vec3 paint = graded*vec3(.51,.54,.72) + ambient*(.46+value);
+  graded = mix(graded,paint,pigment);
+
+  if (N.y > .5 && vFace.w > 0.) {
+    // Staggered tar sheets with dry-brush flecks in the reflected sky.
+    vec2 slab = vW.xz / vec2(2.4,4.8);
+    slab.y += mod(floor(slab.x),2.)*.5;
+    float joint = max(stripe(slab.x+.5,.006),stripe(slab.y+.5,.004));
+    float grit = vnoise(vW.xz*vec2(1.8,9.));
+    float paintBreak = vnoise(vW.xz*.64)+.22*grit;
+    float sheen = smoothstep(.44,.94,paintBreak);
+    float grazing = 1.-smoothstep(.08,.6,V.y);
+    vec3 slate = vec3(.065,.05,.145)+vec3(.09,.087,.16)*sheen;
+    slate += vec3(.14,.035,.068)*hash12(floor(slab))*.46;
+    slate += vec3(.74,.21,.135)*grazing*(.25+.75*sheen)*(1.-uDay);
+    graded = mix(graded,slate*(1.-joint*.78),.86*(1.-ink));
+    // Contact under the shoes, lengthening away from the sun. Fade as
+    // the feet leave the roof so the shadow never follows a high swing.
+    vec2 delta = vW.xz-uFeet.xz;
+    float along = clamp(-dot(delta,uSunXZ),0.,1.65);
+    float penumbra = length(delta+uSunXZ*along);
+    float contact = 1.-smoothstep(.14,.71,length(delta));
+    float castShadow = 1.-smoothstep(.17,.37+.15*along,penumbra);
+    float grounded = 1.-smoothstep(.08,1.8,abs(vW.y-uFeet.y));
+    graded = mix(graded,INKC*.46,max(contact,castShadow*.7)*grounded);
+  }
+  // A virtual skyline behind the glass. Project onto a parallel plane
+  // and compress grazing angles to avoid racing reflections at corners.
+  vec2 wall = vec2(dot(vW.xz,vec2(N.z,-N.x)),vW.y);
+  vec2 ray = vec2(dot(V.xz,vec2(N.z,-N.x)),V.y);
+  vec2 q = wall - ray * (24./(.8+abs(dot(V,N))));
+  float bay = q.x/12.+h1*10.;
+  float tower = hash12(vec2(floor(bay),h2));
+  float roof = 23.+tower*58.+step(.21,fract(bay))*step(fract(bay),.79)*4.;
+  float horizon = smoothstep(roof-.65,roof+.65,q.y);
+  float gold = 1.-smoothstep(0.,63.,abs(q.y-58.));
+  vec3 dusk = mix(vec3(.34,.12,.56),vec3(1.,.35,.19),gold);
+  vec3 sky = mix(dusk,mix(vec3(.12,.62,.86),bounce,.52),cool*.9);
+  vec3 blocks = mix(vec3(.045,.045,.155),vec3(.12,.22,.4),tower);
+  vec3 glass = mix(blocks,sky,horizon);
+  float cut = q.y + q.x*.54 + 17.*h2;
+  float slash = 1.-smoothstep(1.,2.,abs(mod(cut,48.)-16.));
+  glass += vec3(.24,.18,.2)*slash*(.3+.7*horizon);
+  float glaze = pane*(1.-ink)*(1.-.58*uDay)*(1.-smoothstep(74.,160.,dist));
+  graded = mix(graded,glass+graded*.33,glaze*.77);
+  vec3 rim = mix(vec3(1.,.23,.16),bounce,cool);
+  // Painted end walls and recessed sign frames on selected faces. The
+  // two gateway towers face down the first avenue and carry paired prints.
+  if (N.y < .5 && vFace.y>10. && uHaveMurals>.5) {
+    bool gate = N.z < -.9 && abs(vW.z-120.)<.1 && vW.x > -153. && vW.x < -27.;
+    float id = fract(h2*13.+salt*.321);
+    float panel = min(vFace.y*.86,gate ? 34. : 26.);
+    float mid = gate ? 45. : 6.+panel*(.57+1.4*h1);
+    vec2 local = vec2(vFace.x-vFace.y*.5,vW.y-mid)/panel;
+    float edge = max(abs(local.x),abs(local.y));
+    if ((gate || (id<.24 && mid+panel*.53<vFace.w)) && edge<.54) {
+      float tile = gate ? (vW.x> -76. ? 0. : 1.) : mod(floor(vDistrict+.5)+floor(4.*h3),4.);
+      vec2 cell = vec2(mod(tile,2.),1.-floor(tile*.5));
+      vec2 uv = (cell+.5+clamp(local,-.48,.48))*.5;
+      float mip = max(0.,log2(max(1.,dist*1.15/panel)));
+      vec3 art = textureLod(uMurals,uv,mip).rgb;
+      art *= mix(vec3(.94,.81,.92),vec3(1.05,.97,1.),foldSun);
+      float surround = smoothstep(.487,.493,edge);
+      vec3 frame = mix(bounce,INKC,smoothstep(.498,.503,edge));
+      graded = mix(graded,mix(art,frame,surround),1.-smoothstep(.514,.521,edge));
+    }
+  }
+  graded += mix(rim,vec3(1.,.71,.36),foldSun)*fold*.48*(1.-ink);
+  // Keep a few lit rooms luminous, simplify intervening blocks into
+  // violet planes, then lose the farthest silhouettes in sunset.
+  float air = 1.-exp(-.009*max(0.,dist-14.));
+  vec3 haze = mix(vec3(.86,.27,.38),vec3(.36,.28,.66),smoothstep(0.,100.,vW.y));
+  haze = mix(haze,vec3(.22,.22,.5),uDay);
+  graded = mix(graded,haze,air*(.87-.41*smoothstep(.48,.95,value)));
   graded = mix(graded, graded * spill.rgb + vec3(0.07, 0.025, 0.0), spill.a * (1.0 - ink));
   vec3 shown = mix(graded, mix(awn.rgb, INKC, ink), awn.a);
   shown = mix(shown, mix(storey.rgb, INKC, ink), storey.a);
@@ -1106,8 +1205,19 @@ void main() {
   vec3 lm = vec3(1.6, 1.22, 0.85);
   if (k == 10) {
     // the Needle's shaft: blue-grey concrete with pour lines, and the King's sludge running down from the pod
-    alb = vec3(0.55, 0.55, 0.68);
+    // Split the landmark into lit facets and an indigo core.
+    float face = dot(N, normalize(vec3(.72,0.,.68)));
+    alb = mix(vec3(.27,.22,.54),vec3(.91,.36,.46),smoothstep(-.35,.28,face));
+    float spine = abs(fract(az*3./TAU+.5)-.5);
+    emit = vec3(.16,.78,1.) * (1.-smoothstep(.004,.012,spine));
     ink = aaLine(fract(vW.y / 22.0) - 0.5, 0.02, fwidth(vW.y / 22.0)) * 0.7;
+    // The Needle: scored vertical ribs and paired amber maintenance lights.
+    float rib = az*54./TAU;
+    float seam = aaLine(fract(rib)-.5,.043,fwidth(rib));
+    ink = max(ink,seam*.72);
+    float strip = aaLine(fract(rib/9.)-.5,.017,fwidth(rib/9.));
+    emit += vec3(1.,.39,.12)*strip*(.45+.55*step(.35,fract(vW.y/5.5)));
+    emit += vec3(.53,.085,.18)*(1.-smoothstep(5.,76.,vW.y));
     float t = az * 5.0 / TAU;
     float slot = floor(t + 0.5);
     float hh = hash12(vec2(slot, 3.0));
@@ -1116,7 +1226,7 @@ void main() {
     float dy = uNeedle.z - 2.0 - vW.y;
     float drip = dw * step(0.0, dy) * (1.0 - smoothstep(len - 4.0, len, dy));
     alb = mix(alb, vec3(0.55, 0.82, 0.14), drip * (1.0 - uFinale));
-    emit = vec3(0.3, 0.62, 0.08) * drip * (1.0 - uFinale);
+    emit += vec3(0.3, 0.62, 0.08) * drip * (1.0 - uFinale);
   } else if (k == 11) {
     // the pod's concrete, with a dark reveal line every few metres
     alb = vec3(0.7, 0.68, 0.76);
@@ -1187,7 +1297,7 @@ void main() {
   }
   vec3 col = comicCelX(alb, band, lm, vec3(0.09, 0.04, 0.0));
   float dw = 1.0 - clamp(band - 1.0, 0.0, 1.0);
-  col = mix(col, DOTC, comicDots(vec2(az * 12.0 + vW.x * 0.0, vW.y), 0.34, mix(0.62, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.5 * step(float(k), 15.5));
+  col = mix(col, DOTC, comicDots(vec2(az * 12.0 + vW.x * 0.0, vW.y), 0.34, mix(0.62, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.19 * step(float(k), 15.5));
   col += emit;
   // the expressway deck is the same wet asphalt as the streets
   if (k == 18) col = wetAsphalt(col, vW, N, 1.0, sunT(shadowDepthAt(vW + vec3(0.0, 0.4, 0.0))));
@@ -1607,7 +1717,9 @@ void main() {
     float c1 = vnoise(vW.xz * 1.5 + vW.y * 1.2);
     float cw = max(fwidth(c1), 1e-4);
     float leaf = mix(0.5, smoothstep(0.5 - cw, 0.5 + cw, c1), 1.0 - smoothstep(0.25, 0.8, fp));
-    alb = vC * (0.94 + 0.16 * leaf);
+    float edgeLight = smoothstep(-.2,.7,dot(N,uSunDir)+.53*leaf);
+    alb = mix(vC*vec3(.58,.47,.88), vC*1.3+vec3(.23,.09,.055),edgeLight);
+    alb += vec3(.25,.06,.025)*leaf*edgeLight;
   }
   float L = comicLight(vec3(N.x, N.y * 0.6, N.z), uSunDir) * sunT(vDepth);
   float band = comicBand(L, 0.1, 0.42);
@@ -1615,7 +1727,7 @@ void main() {
   vec3 shd = alb * vec3(0.42, 0.34, 0.62) + vec3(0.02, 0.02, 0.08), mid = alb * vec3(0.88, 0.74, 0.9), lit = alb * vec3(1.25, 1.05, 0.7) + vec3(0.06, 0.03, 0.0);
   vec3 col = band < 1.0 ? mix(shd, mid, band) : mix(mid, lit, band - 1.0);
   float dw = 1.0 - clamp(band - 1.0, 0.0, 1.0);
-  col = mix(col, DOTC, comicDots(vW.xz + vW.y * 0.5, 0.4, mix(0.6, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.45);
+  col = mix(col, DOTC, comicDots(vW.xz + vW.y * 0.5, 0.4, mix(0.6, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.14);
   gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, comicPoster(vFog.a, 4.0)), 1.0);
 }`;
 
@@ -2218,12 +2330,13 @@ export function createCityView(renderer, scene, city, opts = {}) {
     uSky: { value: blankTex }, uHaveSky: { value: 0 },
     // the strip's sun sits at u = SKY_SUN_U: shift the azimuth so it lands on SUN_DIR
     uSkyU: { value: SKY_SUN_U - Math.atan2(-SUN_DIR.x, SUN_DIR.z) / (Math.PI * 2) },
+    uMurals: { value: blankTex }, uHaveMurals: { value: 0 },
     uWin: { value: blankTex }, uHaveWin: { value: 0 }, uRooms: { value: blankTex }, uHaveRooms: { value: 0 },
     uInkS: { value: 1 },
     // fog (spec §9): it starts at PERF.fogNear and hides 90 % by PERF.fogFar at street level; thinner higher up
     uFog: { value: new THREE.Vector3(PERF.fogNear, Math.LN10 / (PERF.fogFar - PERF.fogNear), 110) },
     uMap: { value: null }, uMapBox: { value: new THREE.Vector4(MAP.x0, MAP.z0, 1 / (MAP.nx * MAP.cell), 1 / (MAP.nz * MAP.cell)) },
-    uClog: { value: clogNow },
+    uClog: { value: clogNow }, uFeet: { value: new THREE.Vector3(0,-500,0) },
     uKing: { value: 0 }, uFinale: { value: 0 },
     uWater: { value: col3(COLORS.water) },
   };
@@ -2297,7 +2410,7 @@ export function createCityView(renderer, scene, city, opts = {}) {
     return m;
   }
   // low: window tiles fade to flat blocks sooner, and no dots or sky mirrors on the walls, for a slower GPU
-  const facadeMat = mat(FACADE_VS, FACADE_FS, { ...pick(...COMMON_U, "uClog", "uFinale"), uWin: U.uWin, uHaveWin: U.uHaveWin, uRooms: U.uRooms, uHaveRooms: U.uHaveRooms }, { defines: low ? { LOW: 1, DETAIL0: "0.14", DETAIL1: "0.34", NEAR0: "0.03", NEAR1: "0.06" } : { DETAIL0: "0.2", DETAIL1: "0.5", NEAR0: "0.05", NEAR1: "0.1" } });
+  const facadeMat = mat(FACADE_VS, FACADE_FS, { ...pick(...COMMON_U, "uClog", "uFinale", "uFeet", "uMurals", "uHaveMurals"), uWin: U.uWin, uHaveWin: U.uHaveWin, uRooms: U.uRooms, uHaveRooms: U.uHaveRooms }, { defines: low ? { LOW: 1, DETAIL0: "0.14", DETAIL1: "0.34", NEAR0: "0.03", NEAR1: "0.06" } : { DETAIL0: "0.2", DETAIL1: "0.5", NEAR0: "0.05", NEAR1: "0.1" } });
   const landMat = mat(LANDMARK_VS, LANDMARK_FS, { ...pick(...COMMON_U, "uKing", "uFinale"),
     uNeedle: { value: new THREE.Vector4(N0.x, N0.z, N0.podY0, 0) }, uDome: { value: new THREE.Vector4(D0.x, D0.z, D0.r, X0.z) } });
   const landInk = mat(LANDMARK_HULL_VS, LANDMARK_HULL_FS, { ...pick(...COMMON_U), uInkK: inkK, uInkPx: { value: INK_PX }, uInkW: { value: 0 } }, { side: THREE.BackSide });
@@ -3357,7 +3470,7 @@ export function createCityView(renderer, scene, city, opts = {}) {
     perch,
     stats,
     // which art files arrived (art/sky.webp, art/windows.webp): the tests read this
-    art: { loaded: false, sky: false, windows: false, rooms: false },
+    art: { loaded: false, murals: false, sky: false, windows: false, rooms: false },
     lampSpots,
     // Builds a few units per call within the time budget and a hard count (the clock can stand still in tests).
     build(budgetMs = 6) {
@@ -3382,7 +3495,9 @@ export function createCityView(renderer, scene, city, opts = {}) {
       stats.calls++; stats.totalMs += ms; stats.maxMs = Math.max(stats.maxMs, ms);
       return next >= units.length;
     },
-    update(dt, time, camPos) {
+    update(dt, time, camPos, feet) {
+      if (feet) U.uFeet.value.copy(feet);
+      else U.uFeet.value.y = -500;
       U.uTime.value = time;
       const k = 1 - Math.exp(-dt * 1.5);
       for (let i = 0; i < 6; i++) clogNow[i] += (clogWant[i] - clogNow[i]) * k;
@@ -3479,6 +3594,7 @@ export function createCityView(renderer, scene, city, opts = {}) {
   }
   loadArt(renderer).then((art) => {
     if (art.sky) { U.uSky.value = art.sky; U.uHaveSky.value = 1; readSky(art.sky.image); V.art.sky = true; }
+    if (art.murals) { U.uMurals.value = art.murals; U.uHaveMurals.value = 1; V.art.murals = true; }
     if (art.windows) { U.uWin.value = art.windows; U.uHaveWin.value = 1; V.art.windows = true; }
     if (art.rooms) { U.uRooms.value = art.rooms; U.uHaveRooms.value = 1; V.art.rooms = true; }
     V.art.loaded = true;

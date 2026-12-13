@@ -17,7 +17,8 @@ import { createGame } from "./game.js";
 import { createUI } from "./ui.js";
 import { createPortal } from "./portal.js";
 import { createAudio } from "./audio.js";
-import { createFX } from "./fx.js";
+import { VERSE, createMotion } from "./motion.js";
+import { createFX, createShoeInk } from "./fx.js";
 import { createHero } from "./hero.js";
 import { createFlatCam } from "./flatcam.js";
 import { createCutscenes } from "./cutscene.js";
@@ -134,7 +135,7 @@ async function installEmulator() {
 
 /* ---------------- renderer, scene, rig (spec §2) ---------------- */
 let renderer, scene, camera, rig, X, D, audio;
-let city, P, view, ropes, hands, comfort, game, ui, portal, fx, hero, flatcam, picker, cutscenes, street, streetView, bloom;
+let city, P, view, ropes, hands, comfort, game, ui, portal, fx, shoeInk, hero, flatcam, picker, cutscenes, street, streetView, bloom;
 let figures, combat, cars, jobs, actionView, actHud; // the city action (flat play): fights, cars, jobs
 let loadRing = null;
 const renderScale = createRenderScale();
@@ -197,6 +198,7 @@ function createWorld() {
   hands = G.hands = createHands(rig, scene, settings);
   comfort = G.comfort = createComfort(camera, rig, settings);
   fx = G.fx = createFX(scene, renderer); // the comic sound words; game.js reaches it as G.fx
+  shoeInk = createShoeInk(scene);
   hero = G.hero = createHero(scene, renderer); // flat play: the hero and the chase camera (hidden and unused in XR)
   flatcam = G.flatcam = createFlatCam(camera, city);
   cutscenes = G.cutscenes = createCutscenes({ camera });
@@ -544,7 +546,7 @@ function tryZip() {
   hero.flip(0.3);
   audio.sfx("release", { vol: 0.9 });
   fx.word("THWIP", FXP.set(P.pos.x, P.pos.y + 1.8, P.pos.z), { scale: 1.1 });
-  plateKick = 1;
+  motion.release();
   pushRing({ type: "zip", id: g.id });
   return true;
 }
@@ -1099,7 +1101,7 @@ function takedownAim() {
 }
 
 /* ---------------- the Verse look and feel (flat play) ---------------- */
-// The gang moves on threes (8 poses a second) while the hero moves on twos: two rates in one shot, as in the film. A goon's
+// The gang moves on threes (8 poses a second) while the hero moves continuously: two rates in one shot, as in the film. A goon's
 // place moves every frame; his pose (the walk, the pose clock, the fall) holds between steps, and a new pose shows at once.
 const GOON_VIEW = new Map();
 function goonOnThrees(g, k = verseMode() === "off" || !flatOn ? null : Math.floor(G.time * VERSE.goons)) {
@@ -1120,57 +1122,58 @@ const VERSE_HIT = {
   finisher: { stop: 0.12, shake: 0.6, frame: true }, slam: { stop: 0.06, shake: 0.45, frame: true }, pull: { stop: 0.05, shake: 0.22 },
   hurt: { stop: 0.05, shake: 0.4 }, car: { stop: 0.03, shake: 0.3 }, heavy: { stop: 0.1, shake: 0.7, frame: true },
 };
-// twos: the hero's poses a second; goons: the gang's; plate: px of slip at 1080 lines, at rest and at full speed (speed m/s),
-// doubled for a moment after a burst or a heavy blow; edge: more slip toward the frame edge; grain: the paper's darkening;
-// zoom: the snap zoom of a heavy blow; stay: s a wall word stays; frame: s of an impact frame and the shortest gap between
-// two (at most two a second, under the three-flash limit)
-// lines: the depth step (a share of the distance) that inks a line; hatch: the darkest shadows' hatching; mood: how far a
-// fight (red) or a beaten hero (blue) tints the shadows, and its ease (1/s)
-const MOOD = { fight: new THREE.Color(1.1, 0.62, 0.66), hurt: new THREE.Color(0.66, 0.8, 1.15), most: 0.45, rate: 1.2 };
-const VERSE = { lines: 0.12, hatch: 0.55, stay: 20, goons: 8, zoom: 0.12, edge: 0.6, grain: 0.07, twos: 12, plate: 2.6, plateFast: 2.2, speed: [14, 34], frame: 0.07, frameGap: 0.5 };
-let hitStopT = 0, camLeaned = false, plateKick = 0, impactT = 0, impactAt = -9, senseAmt = 0;
-let moodFight = 0, moodHurt = 0;
-const VS = { lines: 0, hatch: 0, mood: 0, moodTint: new THREE.Color(1, 1, 1), focus: 5, plate: 0, edge: 0, grain: 0, impact: 0, sense: 0, head: { x: 0.5, y: 0.6 }, time: 0 }, HEAD_UV = new THREE.Vector3();
-// "full": everything; "calm": no impact frames, no shake and no bank (the plates, the twos and the spider-sense stay); "off"
+const motion = createMotion();
+const sample = {}, projected = new THREE.Vector3();
+let hitStopT = 0;
 function verseMode() { return settings.verse === "calm" || settings.verse === "off" ? settings.verse : "full"; }
-// a blow: the hit-stop (the moves stay, at any setting), the shake, and an impact frame
+
 function impact(k) {
   if (!k || !actionOn()) return;
   hitStopT = Math.max(hitStopT, k.stop || 0);
-  if (G.mode === "desktop") flatcam.shake(k.shake || 0);
-  if (k.frame && verseMode() === "full" && G.time - impactAt >= VERSE.frameGap) { impactAt = G.time; impactT = VERSE.frame; }
-  if (k.frame) { plateKick = 1; if (G.mode === "desktop") flatcam.snap(VERSE.zoom); } // a heavy blow: the plates slip twice as far, a snap zoom
-  pushRing({ type: "impact", stop: k.stop || 0, flash: impactAt === G.time });
-}
-// the Verse settings of this frame for bloom.render, or null (the headset, the title, Off); rdt: real seconds since the last
-function verseFrame(rdt) {
-  // play only: a comic scene has its own look, and the title draws the key art
-  if (!flatOn || G.mode !== "desktop" || !gameStarted || G.state !== "play") return null;
-  // the play view only: a comic scene and a test shot place the camera themselves
-  // A held test clock steps the world itself. The draw must not lean the camera between those steps, or the next aim depends on the frame rate.
-  camLeaned = !shot && !G.held && flatcam.post(rdt);
   const mode = verseMode();
-  if (mode === "off") return null;
-  const sp = Math.hypot(P.vel.x, P.vel.y, P.vel.z), h = renderer.getContext().drawingBufferHeight / 1080;
-  plateKick = Math.max(0, plateKick - rdt * 3);
-  VS.plate = h * (VERSE.plate + VERSE.plateFast * clamp((sp - VERSE.speed[0]) / (VERSE.speed[1] - VERSE.speed[0]), 0, 1)) * (1 + plateKick);
-  VS.edge = VERSE.edge; VS.grain = VERSE.grain; VS.lines = VERSE.lines; VS.hatch = VERSE.hatch;
-  // the mood eases in real time: red while goons fight the hero, blue as his hearts run low; the stronger one wins the tint
-  const k = 1 - Math.exp(-rdt * MOOD.rate), act = actionOn() && G.state === "play";
-  moodFight += ((act && combat.fighting > 0 ? 1 : 0) - moodFight) * k;
-  moodHurt += ((act ? clamp(1 - (combat.hp - 1) / (FIGHT.hp - 2), 0, 1) : 0) - moodHurt) * k;
-  VS.mood = MOOD.most * Math.max(moodFight, moodHurt);
-  VS.moodTint.copy(moodHurt >= moodFight ? MOOD.hurt : MOOD.fight);
-  VS.focus = flatcam.opacity < 0.5 ? 6 : flatcam.dist + 0.4;
-  impactT = Math.max(0, impactT - rdt);
-  VS.impact = mode === "full" && impactT > 0 ? Math.min(1, impactT / (VERSE.frame * 0.5)) : 0;
-  const threat = actionOn() && G.state === "play" && !driving && !!combat.threat(heroFight());
-  senseAmt += ((threat ? 1 : 0) - senseAmt) * (1 - Math.exp(-rdt * (threat ? 18 : 6)));
-  VS.sense = flatcam.opacity < 0.5 ? 0 : senseAmt;
-  HEAD_UV.copy(hero.head).project(camera);
-  VS.head.x = HEAD_UV.x * 0.5 + 0.5; VS.head.y = HEAD_UV.y * 0.5 + 0.5;
-  VS.time = G.time;
-  return VS;
+  if (G.mode === "desktop" && mode === "full") {
+    flatcam.shake(k.shake || 0);
+    if (k.frame) flatcam.snap(VERSE.zoom);
+  }
+  const flash = !!k.frame && motion.strike(G.time, mode);
+  pushRing({ type: "impact", stop: k.stop || 0, flash });
+}
+
+// Project after camera shake and bank, before drawing the scene. The speed fan
+// looks along the actual trajectory, while strikes pull it back toward the hero.
+function verseFrame(dt) {
+  const active = actionOn();
+  sample.mode = verseMode();
+  sample.speed = Math.hypot(P.vel.x, P.vel.y, P.vel.z);
+  sample.time = G.time;
+  sample.threat = !!(active && !driving && combat.threat(heroFight()));
+  sample.fighting = !!(active && (combat.fighting > 0 || combat.attacking));
+  sample.hurt = active ? 1 - (combat.hp - 1) / (FIGHT.hp - 2) : 0;
+  sample.height = renderer.getContext().drawingBufferHeight;
+  sample.first = flatcam.opacity < .5;
+  sample.focus = flatcam.dist + .4;
+  sample.lines = settings.speedLines !== false;
+  const frame = motion.update(dt, sample);
+  if (!frame) return null;
+  camera.updateMatrixWorld();
+  projected.copy(hero.head).project(camera);
+  frame.head.x = projected.x * .5 + .5;
+  frame.head.y = projected.y * .5 + .5;
+  const track = 1 - Math.exp(-dt * 9);
+  projected.copy(P.vel).transformDirection(camera.matrixWorldInverse);
+  frame.origin.x += (.5 + projected.x * .18 - frame.origin.x) * track;
+  frame.origin.y += (.5 + projected.y * .16 - frame.origin.y) * track;
+  return frame;
+}
+
+function drawFlat(dt) {
+  const play = flatOn && G.mode === "desktop" && gameStarted && G.state === "play";
+  const leaned = play && !shot && flatcam.post(dt, !G.held);
+  try {
+    bloom.render(scene, camera, bloomLevel(), play ? verseFrame(dt) : null, sunShaft());
+  } finally {
+    if (leaned) flatcam.restore();
+  }
 }
 // The glow of flat play: the saved choice, else Low with a mouse or a pad and Off on a phone. A headset has none.
 function bloomLevel() {
@@ -1343,12 +1346,17 @@ function flatCamera(fov) {
 // Flat play shows the hero and a chase camera (flatcam.js). The camera is a child of the scene there, placed in world
 // coordinates; the rig still carries the body and the yaw, so the physics, the input and every G.test hook work as before.
 // The intro stays first person (the cottage room is small); the camera pulls out at the hand-off. V (or input.viewDown) toggles.
-let flatOn = false, lastPitchIn = 0, flatDy = 0, viewAttr = "", introYaw = 0; // introYaw: the head's turn in the desktop opening
-const FLAT_LOOK = { dx: 0, dy: 0 }, FLAT_FLAGS = { swinging: false, lift: false, forceFirst: false, drive: null }, FLAT_VIEW = { pos: null, quat: null };
+let flightView = false, flatOn = false, lastPitchIn = 0, flatDy = 0, viewAttr = "", introYaw = 0; // introYaw: the head's turn in the desktop opening
+const FLAT_LOOK = { dx: 0, dy: 0 }, FLAT_FLAGS = { phone: false, swinging: false, lift: false, forceFirst: false, drive: null }, FLAT_VIEW = { pos: null, quat: null };
 const FLAT_E = new THREE.Euler(0, 0, 0, "YXZ");
 function flatView(on) {
   if (!hero || on === flatOn) return;
   flatOn = on;
+  if (!on) {
+    shoeInk(hero.feet, camera, G.time, 0);
+    document.body.classList.remove("in-flight");
+    flightView = false;
+  }
   flatcam.active = on;
   if (on) {
     scene.add(camera);
@@ -1476,18 +1484,25 @@ function flatFrame(dt, inp, yawDelta) {
   FLAT_LOOK.dx = (play ? yawDelta : 0) + ov.lookX;
   FLAT_LOOK.dy = (G.state === "paused" ? 0 : flatDy) + ov.lookY;
   ov.lookX = ov.lookY = 0; flatDy = 0;
-  FLAT_FLAGS.swinging = P.ropes[0].state === "attached" || P.ropes[1].state === "attached";
+  // Touch already gets phoneFollow. Stacking the desktop follow fights thumb look.
+  FLAT_FLAGS.phone = !!inp.easySwing;
+  FLAT_FLAGS.swinging = !inp.easySwing && (P.ropes[0].state === "attached" || P.ropes[1].state === "attached");
   FLAT_FLAGS.lift = pickerOn && !inp.easySwing && !picker.specialNear; // the phone has its own follow; a clog in view stays in view
   FLAT_FLAGS.forceFirst = G.state === "intro" || (G.state === "paused" && G.pausedFrom === "intro");
   FLAT_FLAGS.drive = driving && cars.driving ? cars.driving.yaw : null; // behind the car, further back
   hero.setVisible(!shot);
   hero.setGlide(P.gliding);
-  // on twos, as the film; a full focus meter puts the hero on ones ("in the zone")
-  hero.setTwos(verseMode() !== "off" && combat.focus < 1 ? VERSE.twos : 0);
   hero.setSmear(verseMode() !== "off");
   flatcam.bankOn = flatcam.shakeOn = verseMode() === "full";
   hero.update(dt, P, ropes, inp);
+  const speed = Math.hypot(P.vel.x, P.vel.y, P.vel.z);
+  const lens = PHONE.fov;
+  flatcam.fovWant = inp.easySwing ? lens.base + lens.wide * clamp((speed - lens.from) / (lens.to - lens.from), 0, 1) + fovKick : null;
   flatcam.update(dt, P, hero, FLAT_LOOK, FLAT_FLAGS);
+  const flying = play && !driving && !P.onGround && !P.wall;
+  if (flying !== flightView) document.body.classList.toggle("in-flight", flightView = flying);
+  const drawInk = flying && !shot && flatcam.opacity > 0.5 && verseMode() === "full";
+  shoeInk(hero.feet, camera, G.time, drawInk ? clamp((speed - 7) / 12, 0, 1) : 0);
   // body[data-view] tells the page (the crosshair, the touch buttons) which view is on
   const va = flatcam.opacity < 0.5 ? "first" : "third";
   if (va !== viewAttr) document.body.dataset.view = viewAttr = va;
@@ -1656,8 +1671,10 @@ function phoneFollow(dt, inp) {
   if (P.onGround || P.wall || hs < F.speed || D.mobile.idle() < F.idle) return 0;
   const want = Math.atan2(-v.x, -v.z), now = G.rigYaw + yawOfQuat(inp.head.local.quat);
   const diff = Math.atan2(Math.sin(want - now), Math.cos(want - now));
-  D.nudgePitch((F.pitch - inp.pitch) * (1 - Math.exp(-F.pitchRate * dt)));
-  return diff * (1 - Math.exp(-F.yawRate * dt));
+  // Blend assistance back after manual aim and cap the angular rate near a reversal.
+  const blend = clamp((D.mobile.idle() - F.idle) * 3, 0, 1) * clamp((hs - F.speed) / 3, 0, 1);
+  D.nudgePitch((F.pitch - inp.pitch) * (1 - Math.exp(-F.pitchRate * dt * blend)));
+  return clamp(diff * (1 - Math.exp(-F.yawRate * dt * blend)), -2.4 * dt, 2.4 * dt);
 }
 
 // Title: build the city under the loading bar and fly the attract camera.
@@ -2118,6 +2135,7 @@ function phoneLetGo(i, vault) {
   }
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   fovKick = f.kick;
+  motion.release();
   if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 6, 1.6, 1.2); }
   pushRing({ type: "fling", side: i, speed: Math.hypot(v.x, v.y, v.z) });
 }
@@ -2136,7 +2154,7 @@ function releaseBoost(i) {
   if (hs > 0.5) { v.x += (v.x / hs) * forward; v.z += (v.z / hs) * forward; }
   if (perfect) v.y = Math.max(v.y, 0) + up; else v.y += up;
   fovKick = perfect ? B.kick : B.carryKick;
-  if (perfect) { plateKick = 1; hero.flip(B.flip); } // the plates slip, and the hero flips, only on the cue
+  if (perfect) { motion.release(); hero.flip(B.flip); } // the plates slip, and the hero flips, only on the cue
   if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 6, 1.6, perfect ? 1.2 : 1); }
   pushRing({ type: "boost", side: i, speed: Math.hypot(v.x, v.y, v.z), perfect, added: forward });
 }
@@ -2271,8 +2289,8 @@ function wordAtHand(name, i) {
   FXD.multiplyScalar(1.7 / l);
   // 0.35 m outboard (away from the rope, which runs toward the middle of the view), and it keeps pace with you (vel),
   // or a swing would leave it behind in 0.1 s
-  FXQ.set(i === 1 ? 0.35 : -0.35, 0, 0).applyQuaternion(G.input.head.quat);
-  fx.word(name, FXP.set(hp.x + FXD.x + FXQ.x, hp.y + FXD.y + 0.25, hp.z + FXD.z + FXQ.z), { vel: P.vel, scale: 1.5 });
+  FXQ.set(i === 1 ? 0.35 : -0.35, FLAT_FLAGS.phone ? .31 : 0, 0).applyQuaternion(G.input.head.quat);
+  fx.word(name, FXP.set(hp.x + FXD.x + FXQ.x, hp.y + FXD.y + FXQ.y + 0.25, hp.z + FXD.z + FXQ.z), { vel: P.vel, scale: FLAT_FLAGS.phone ? 1.07 : 1.5 });
 }
 // dist metres ahead of `from` along where the head looks (flat), and up metres higher
 function wordAhead(name, from, dist, up, scale) {
@@ -2319,7 +2337,7 @@ function after(dt, inp, yawDelta) {
     gradeClock += dt;
     view.setDay(0.5 - 0.5 * Math.cos(gradeClock * (Math.PI * 2 / 240)));
   }
-  view.update(dt, G.time, vh.pos);
+  view.update(dt, G.time, vh.pos, inPlay && !driving ? P.pos : null);
   streetFrame(dt, inPlay);
   // comfort: the 50 ms low-passed acceleration, the smooth-turn rate, and whether a snap happened
   const speed = Math.sqrt(P.vel.x * P.vel.x + P.vel.y * P.vel.y + P.vel.z * P.vel.z);
@@ -2341,6 +2359,7 @@ function after(dt, inp, yawDelta) {
   comfortIn.snapped = !smooth && inp.mode === "xr" && yawDelta !== 0;
   // the vignette only works in play; in AR it shows the real room; flat play has no seated offset
   comfortIn.play = inPlay; comfortIn.ar = G.mode === "ar"; comfortIn.mode = inp.mode;
+  comfortIn.flat = flatOn && !isXR();
   comfort.update(dt, comfortIn);
   if (G.mode === "ar" && inPlay) comfort.reality(X, inp.head.local.pos, inp.hands, P);
   // the head inside a wall: fade to the fog colour (to passthrough in AR). The head is never pushed.
@@ -2350,19 +2369,18 @@ function after(dt, inp, yawDelta) {
   }
   // desktop: a wider view at speed (75° plus up to 12° from 15 to 35 m/s)
   fovKick *= Math.exp(-dt * 3);
-  if (G.mode === "desktop" && !shot) {
+  if (G.mode === "desktop" && !shot && !flatOn) {
     const Fv = PHONE.fov;
     if (inp.easySwing) {
       // the phone's faster view: wider with speed, and a kick on a fling; the chase camera takes it as its target
       const want = Fv.base + Fv.wide * clamp((speed - Fv.from) / (Fv.to - Fv.from), 0, 1) + fovKick;
-      if (flatOn) flatcam.fovWant = want;
-      else if (Math.abs(want - camera.fov) > 0.01) { camera.fov += (want - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
-    } else if (!flatOn) { // (the flat camera sets its own field of view)
+      if (Math.abs(want - camera.fov) > 0.01) { camera.fov += (want - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+    } else {
       const want = 75 + 12 * clamp((speed - 15) / 20, 0, 1);
       if (Math.abs(want - camera.fov) > 0.01) { camera.fov += (want - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
     }
   }
-  if (inp.easySwing) { D.mobile.rush(inPlay ? (speed - PHONE.lines.from) / (PHONE.lines.to - PHONE.lines.from) : 0, dt); D.mobile.climbing(inPlay && !!P.wall); }
+  if (inp.easySwing) { D.mobile.rush(inPlay && verseMode() === "full" && settings.speedLines !== false ? (speed - PHONE.lines.from) / (PHONE.lines.to - PHONE.lines.from) : 0); D.mobile.climbing(inPlay && !!P.wall); }
   audio.setListener(vh.pos, vh.quat);
   audio.setWind(inPlay ? speed : 0, P.pos.y);
   audio.chase(inPlay ? chaseBed() : 0);
@@ -2405,12 +2423,13 @@ function markGoldInk(dt) {
 // screen. It fades over 150 ms on the let-go. The paper speed lines stay a 2D overlay. A scene that
 // is not the perspective view keeps the old screen stroke, clipped to the edge.
 let webCv = null, webCx = null, webW = 0, webH = 0, peakSp = 0;
+const webCatch = [0, 0];
 const webWas = [false, false], webFade = [0, 0], webSag = [0, 0];
 const webA = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
 const WEB_A = { x: 0, y: 0, depth: 0, behind: false, inView: false };
 const WEB_B = { x: 0, y: 0, depth: 0, behind: false, inView: false };
 const SWING_VIEW = { attached: false, anchor: { x: 0, y: 0, z: 0, offscreen: false }, ropeLength: 0, speed: 0 };
-const WEB_MAX = 16, WEB_N = 8, WEB_SCAN = 16;
+const WEB_N = 24, WEB_MAX = WEB_N * 2, WEB_SCAN = 16;
 const WEB_PTS = Array.from({ length: WEB_N + 1 }, () => new THREE.Vector3());
 const WEB_HAND = new THREE.Vector3(), WEB_ANCH = new THREE.Vector3(), WEB_DIR = new THREE.Vector3();
 const WEB_G = new THREE.Vector3(), WEB_AXIS = new THREE.Vector3(), WEB_FROM = new THREE.Vector3();
@@ -2435,6 +2454,7 @@ function ensureWeb() {
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false, fog: false,
     uniforms: {
+      uClock: { value: 0 },
       uPix: { value: 0.001 },
       uColor: { value: new THREE.Color(0x2B2A33) },
       uDepth: { value: null },
@@ -2444,28 +2464,37 @@ function ensureWeb() {
     vertexShader: `
       attribute float aFade;
       uniform float uPix;
-      varying float vFade;
+      varying float vFade, vRange, vEdge;
       void main() {
         mat4 m = modelMatrix * instanceMatrix;
         vec3 axis = (m * vec4(0.0, position.y, 0.0, 1.0)).xyz;
         vec3 rad = normalize(mat3(m) * vec3(position.x, 0.0, position.z));
         float r = uPix * distance(axis, cameraPosition);
         vFade = aFade;
+        vRange = distance(axis,cameraPosition);
+        vEdge = (mat3(viewMatrix)*rad).x + .55*(mat3(viewMatrix)*rad).y;
         gl_Position = projectionMatrix * viewMatrix * vec4(axis + rad * max(r, 1e-4), 1.0);
       }`,
     fragmentShader: `
       uniform vec3 uColor;
+      uniform float uClock;
       uniform sampler2D uDepth;
       uniform float uOcclude;
       uniform vec2 uRes;
-      varying float vFade;
+      varying float vFade, vRange, vEdge;
       void main() {
         if (uOcclude > 0.5) {
           vec2 uv = gl_FragCoord.xy / max(uRes, vec2(1.0));
           float sd = texture2D(uDepth, uv).r;
           if (gl_FragCoord.z > sd + 0.0005) discard;
         }
-        gl_FragColor = vec4(uColor, vFade);
+        // Two passes share the same mesh. A cold and a warm filament
+        // run on either side of the ink. Short highlights race up the line.
+        float phase = abs(fract(vRange*.082-uClock*1.25)-.5);
+        float gleam = 1.-smoothstep(.008,.052,phase);
+        vec3 silk = mix(vec3(.14,.88,1.),vec3(1.,.91,.71),smoothstep(-.62,.42,vEdge));
+        vec3 thread = uColor.r>.5 ? silk : mix(uColor,vec3(.83,1.,1.),gleam*.92);
+        gl_FragColor = vec4(thread,vFade);
       }`,
   });
   webMesh = new THREE.InstancedMesh(geo, mat, WEB_MAX);
@@ -2489,6 +2518,7 @@ function ensureWeb() {
 function paintRope() {
   if (!webMesh || webMesh.count < 1) return;
   const mat = webMesh.material, gl = renderer.getContext(), straight = !!bloom.straight;
+  mat.uniforms.uClock.value = G.time;
   mat.uniforms.uOcclude.value = straight ? 0 : 1;
   mat.uniforms.uRes.value.set(gl.drawingBufferWidth, gl.drawingBufferHeight);
   if (!straight && bloom.depth) mat.uniforms.uDepth.value = bloom.depth();
@@ -2501,7 +2531,7 @@ function paintRope() {
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
   const css = webCss(), ink = webPx();
-  webDrawPx = css * (ink + 2) * 0.5;
+  webDrawPx = css * (ink + 2.65) * 0.5;
   mat.uniforms.uColor.value.set(0xF3E9D6);
   renderer.render(ropeLayer, camera);
   webDrawPx = css * ink * 0.5;
@@ -2515,10 +2545,12 @@ function webSagPx(tension) {
   const ten = tension < 0 ? 0 : tension > 1 ? 1 : tension;
   return (1 - ten) * 16;
 }
-function putWeb(hand, anchor, sagPx, alpha) {
+function putWeb(hand, anchor, sagPx, alpha, age) {
   if (!(alpha > 0.01) || !webMesh) return;
   WEB_HAND.set(hand.x, hand.y, hand.z);
   WEB_ANCH.set(anchor.x, anchor.y, anchor.z);
+  // Peel back from the anchor during the existing 150 ms release fade.
+  if (alpha < 1) WEB_ANCH.lerp(WEB_HAND, (1-alpha)*(1-alpha));
   WEB_DIR.copy(WEB_ANCH).sub(WEB_HAND);
   if (WEB_DIR.length() < 1e-3) return;
   const w = innerWidth || 1, h = innerHeight || 1;
@@ -2560,9 +2592,13 @@ function putWeb(hand, anchor, sagPx, alpha) {
       const s = (u - ua) / (ub - ua);
       // The visible ends sit partway off the rope, so the bow the eye measures is shallower than
       // this offset. 1.65 brings that bow back to about (1 - tension) * 16 px.
-      drop = sagPx * 1.65 * (0.5 - 0.5 * Math.cos(s * Math.PI * 2));
+      const envelope = Math.sin(Math.PI*s);
+      const crest = s-age*3.8;
+      const pulse = Math.sin(crest*12)*Math.exp(-crest*crest*8);
+      const whip = alpha<1 ? 10*(1-alpha)*Math.sin(s*9+alpha*5) : 0;
+      drop = envelope*(sagPx*1.36*envelope + Math.min(11,tl*.06)*pulse + whip);
     }
-    if (drop > 0.05) {
+    if (Math.abs(drop) > 0.05) {
       WEB_FROM.copy(p).project(camera);
       const nz = WEB_FROM.z;
       const sx = (WEB_FROM.x * 0.5 + 0.5) * w + nx * drop;
@@ -2674,19 +2710,20 @@ function drawWeb(dt) {
   for (let i = 0; i < 2; i++) {
     const r = P.ropes[i], on = !!((r.easy || r.inkLine) && r.state === "attached");
     if (on) {
+      if (!webWas[i] || webA[i].x!==r.anchor.x || webA[i].y!==r.anchor.y || webA[i].z!==r.anchor.z) webCatch[i] = G.time;
       webWas[i] = true; webFade[i] = 0;
       webA[i].x = r.anchor.x; webA[i].y = r.anchor.y; webA[i].z = r.anchor.z;
       const ten = r.tension < 0 ? 0 : r.tension > 1 ? 1 : r.tension;
       const hand = handOf(i);
       webSag[i] = webSagPx(ten);
-      if (threeD) putWeb(hand, webA[i], webSag[i], 1);
+      if (threeD) putWeb(hand, webA[i], webSag[i], 1, G.time-webCatch[i]);
       else strokeWeb(ctx2, hand, webA[i], webSag[i], 1, w, h);
       any = true;
     } else if (webWas[i]) { webWas[i] = false; webFade[i] = 0.15; }
     if (!on && webFade[i] > 0) {
       webFade[i] = Math.max(0, webFade[i] - dt);
       const k = webFade[i] / 0.15, hand = handOf(i);
-      if (threeD) putWeb(hand, webA[i], webSag[i] * k, k);
+      if (threeD) putWeb(hand, webA[i], webSag[i] * k, k, 1);
       else strokeWeb(ctx2, hand, webA[i], webSag[i] * k, k, w, h);
     }
   }
@@ -2879,11 +2916,8 @@ function render(frame, rdt = 0) {
   if (!xr && G.state === "cutscene" && cutscenes.painted && !shot && !samples.length && !FLAGS.debug) return;
   const showRope = !!(webMesh && webMesh.visible && webMesh.count > 0);
   if (showRope) webMesh.visible = false;
-  if (!xr) {
-    const vs = verseFrame(rdt);
-    bloom.render(scene, camera, bloomLevel(), vs, sunShaft());
-    if (camLeaned) { camLeaned = false; flatcam.restore(); } // the lean and the shake are for the eye only
-  } else renderer.render(scene, camera);
+  if (xr) renderer.render(scene, camera);
+  else drawFlat(rdt);
   const info = xr ? renderer.info.render : bloom.last;
   if (!xr && showRope) paintRope();
   lastInfo.calls = info.calls; lastInfo.tris = info.triangles;
@@ -3191,11 +3225,11 @@ G.test = {
   bloom: () => ({ ...bloom.info(), want: bloomLevel() }),
   // change saved settings for a test (not saved): settings({ verse: "calm" }); returns a copy of them all
   settings(o) { if (o) Object.assign(settings, o); return { ...settings }; },
-  // tune the Verse numbers for a test (VERSE in main.js): verse({ lines: 0 }); returns a copy of them all
+  // tune the Verse numbers for a test (VERSE in motion.js): verse({ lines: 0 }); returns a copy of them all
   verse(o) { if (o) Object.assign(VERSE, o); return { ...VERSE }; },
   // the city action (flat play): fights, cars, jobs, the moves, and the screen bits
   action: () => ({ on: actionOn(), driving, sprinting, energy, roll: P.roll || 0, combat: combat.info(), cars: cars.info(), jobs: jobs.info(), hud: actHud.info(), view: actionView.info(), figures: figures.info(), save: JSON.parse(JSON.stringify(save.jobs)), ropeTargets: [...ropeIds], cueAir: cueAir.slice(), slowT, hero: G.hero.info().pose, zip: zip ? { ...zip } : null, hitStop: hitStopT, win: lastWin ? { ...lastWin, hold: winHold } : null, miss: lastMiss ? { ...lastMiss, hold: missHold } : null,
-    verse: { mode: verseMode(), impact: impactT, sense: senseAmt, twos: G.hero.info().twos, plate: VS.plate, mood: VS.mood, moodHurt, moodFight, smear: G.hero.info().smear, cam: flatcam.info() } }),
+    verse: { mode: verseMode(), impact: motion.flash, sense: motion.sense, plate: motion.frame.plate, mood: motion.frame.mood, moodHurt: motion.frame.moodHurt, moodFight: motion.frame.moodFight, smear: G.hero.info().smear, cam: flatcam.info() } }),
   // the goon as the figures draw him (on threes in flat play)
   goonView(id) { const g = combat.goons.find((q) => q.id === id); if (!g) return null; const v = goonOnThrees(g); return { phase: v.phase, poseT: v.poseT, pose: v.pose, x: v.x, z: v.z }; },
   // start a job (type: sludge, catch, washer, pizza, balloon, brawl, taxi, thief) at the nearest offer of that type, or at the hero
