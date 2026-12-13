@@ -96,6 +96,47 @@ async function run(browser, S) {
     const cmds = await page.evaluate((n) => window.__hc.commands().slice(n), n0);
     assert(cmds.some((c) => c.type === 'move' && c.did), 'no move: ' + JSON.stringify(cmds.map((c) => c.type)));
   });
+  // Polish (2026-12-13): a right click on the player's own building always moves; a left click selects it,
+  // and a left click on it while it is selected walks there. Both moves show the pulse marker.
+  await check(`${tag}: own building under the cursor: right click moves; left click selects, a second left click moves; pulse shown`, async () => {
+    const h0 = await hero();
+    const sts = await page.evaluate(() => window.__hc.state().structures);
+    const own = sts.filter((s) => s.team === h0.team && s.alive && !/fountain/i.test(s.type))
+      .sort((a, b) => Math.hypot(a.x - h0.x, a.z - h0.z) - Math.hypot(b.x - h0.x, b.z - h0.z))[0];
+    assert(own, 'no own building');
+    await page.evaluate(([x, z]) => window.__hc.camera(x, z), [own.x, own.z]);
+    await step(2);
+    // a point on the building's model that picks it (the pick list, not the ground)
+    const spot = await page.evaluate(([x, z]) => {
+      const app = window.__hcApp, hc = window.__hc;
+      for (const up of [1.5, 1, 2, 0.5, 2.5]) {
+        const [px, py] = hc.toCss(x, z, up);
+        const id = app.picker.unit(px, py);
+        if (id != null && app.mirror.f.kind[id] === 'structure') return { px, py, id };
+      }
+      return null;
+    }, [own.x, own.z]);
+    assert(spot, `the ${own.type} at ${own.x.toFixed(1)}, ${own.z.toFixed(1)} is not under any probed point`);
+    const clickAt = async (button) => {
+      const n0 = await page.evaluate(() => window.__hc.commands().length);
+      await page.mouse.click(spot.px, spot.py, { button });
+      await frame(); await step(1);
+      return page.evaluate((n) => ({ cmds: window.__hc.commands().slice(n), pulse: window.__hc.pulse(), sel: window.__hcApp.selection.selected }), n0);
+    };
+    const r1 = await clickAt('right');
+    const m1 = r1.cmds.find((c) => c.type === 'move' && c.src === 'mouse');
+    assert(m1 && m1.did && !r1.cmds.some((c) => c.type === 'attack'), 'right click: ' + JSON.stringify(r1.cmds.map((c) => [c.type, !!c.did])));
+    assert(r1.pulse, 'right click: no pulse marker');
+    await page.evaluate(() => window.__hcApp.selection.select(-1));
+    const r2 = await clickAt('left');
+    assert(r2.cmds.some((c) => c.type === 'select') && !r2.cmds.some((c) => c.type === 'move') && r2.sel === spot.id, 'first left click: ' + JSON.stringify(r2.cmds.map((c) => c.type)) + ' selected ' + r2.sel);
+    const r3 = await clickAt('left');
+    const m3 = r3.cmds.find((c) => c.type === 'move' && c.src === 'mouse');
+    assert(m3 && m3.did, 'second left click: ' + JSON.stringify(r3.cmds.map((c) => [c.type, !!c.did])));
+    assert(r3.pulse, 'second left click: no pulse marker');
+    await page.evaluate(() => window.__hc.camera && window.__hcApp.camera.setFollowing(true));
+    return `${own.type}: right click move, left click select, left click again move (to ${m3.did.x.toFixed(1)}, ${m3.did.z.toFixed(1)})`;
+  });
   await check(`${tag}: edge pan moves the camera at least 5 tiles in 1 s, also after the pointer leaves past the edge`, async () => {
     await page.mouse.move(S.width - 10, S.height / 2); await frame();
     const c0 = await cam();

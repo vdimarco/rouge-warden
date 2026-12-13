@@ -181,6 +181,30 @@ test('mouse: right click moves, attacks a unit, follows an ally hero; A + left c
   assert.equal(d.actions.mode, 'normal');
 });
 
+test('own building: right click moves there; left click selects it, a second left click while it is selected moves', () => {
+  // a gate of the player's own side at (400, 300), id 55
+  const gpick = { ground: pick.ground, unit: (px, py) => (Math.abs(px - 400) < 6 && Math.abs(py - 300) < 6 ? 55 : pick.unit(px, py)) };
+  let sel = -1;
+  const canvas = fakeTarget(), win = fakeTarget();
+  const input = createInput(canvas, { win, getPads: () => [] });
+  const actions = createActions(input, null, { pick: gpick, relation: (id) => (id === 55 ? 'allyBuilding' : relation(id)), selected: () => sel, storage: fakeStorage() });
+  let tick = 1, held = 0;
+  const frame = () => { input.poll(); const c = actions.update({ tick: tick++, dt: 1 / 60 }); input.consume(); return c; };
+  const click = (x, y, button) => {
+    const bit = 1 << [0, 2, 1][button];
+    held |= bit; canvas.fire('pointerdown', { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, button, buttons: held });
+    held &= ~bit; canvas.fire('pointerup', { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, button, buttons: held });
+    return frame();
+  };
+  assert.deepEqual(click(401, 299, 2).map((x) => [x.type, x.x, x.z]), [['move', 40.1, 29.9]], 'right click on the own gate is a move');
+  assert.deepEqual(click(401, 299, 0).map((x) => [x.type, x.target]), [['select', 55]], 'the first left click selects it');
+  sel = 55;
+  assert.deepEqual(click(401, 299, 0).map((x) => [x.type, x.x, x.z, x.click]), [['move', 40.1, 29.9, 'left']], 'a left click on the selected own gate walks there');
+  // an enemy unit is still attacked, an ally hero still followed by right click
+  assert.deepEqual(click(500, 300, 2).map((x) => [x.type, x.target]), [['attack', 77]]);
+  assert.deepEqual(click(600, 300, 2).map((x) => [x.type, x.target]), [['follow', 42]]);
+});
+
 test('cast modes: quick, click to confirm, quick cast on release; unit targets', () => {
   const info = (s) => ({ target: s === 'E' ? 'unit' : 'point' });
   // Confirm: key arms, left click casts at the click, right click cancels.

@@ -154,17 +154,21 @@ void main() {
   }
 
   // Foam: this water pixel touches the bank (a 4-neighbour of terrain whose scene is above the plane).
+  // The line is LW = round(detail) texels wide (at most 2), so on the fine grid it keeps the classic
+  // on-screen width of one base texel; the broken line is the next LW texels, its dither cells LW wide.
+  int LW = clamp(int(uPix.y + 0.5), 1, 2);
   float foam = 0.0;
   ivec2 N[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-  for (int i = 0; i < 4; i++) {
-    ivec2 q = clampPix(p + N[i]);
+  for (int i = 0; i < 4 * LW; i++) {
+    ivec2 q = clampPix(p + N[i & 3] * (1 + (i >> 2)));
     if (bank(q, h)) foam = 1.0;
   }
   // A second, broken foam pixel steps along the shore over time.
   if (foam == 0.0 && uFull != 0) {
-    for (int i = 0; i < 4; i++) {
-      ivec2 q = clampPix(p + N[i] * 2);
-      if (bayer4(a + ivec2(int(t * 4.0), 0)) < 0.35 && bank(q, h)) foam = 0.5;
+    ivec2 ab = ivec2(floor(vec2(a) / float(LW)));
+    for (int i = 0; i < 4 * LW; i++) {
+      ivec2 q = clampPix(p + N[i & 3] * (LW + 1 + (i >> 2)));
+      if (bayer4(ab + ivec2(int(t * 4.0), 0)) < 0.35 && bank(q, h)) foam = 0.5;
     }
   }
   float glint = 0.0;

@@ -96,6 +96,7 @@ Exports: `createInput`, `createActions`, `DEFAULT_KEYMAP`, `KEYS_STORAGE`, `SLOT
 
 - Per frame: `input.poll()`, then `actions.update({ tick, dt })` (or touch or pad `update`) -> command objects, then `input.consume()`. Commands: `move`, `attack`, `attackMove`, `follow`, `stop`, `hold`, `holdFast`, `cast`, `levelUp`, `item`, and client commands `pan`, `zoom`, `center`, `cameraLock`, `ranges`, `scoreboard`, `shop`, `cancel`, `pause`, `select`, and `tap { x, y }` from touch (a short touch on the world). Controls package (2026-12-11): a left click on the ground moves, on an enemy attacks, on an own or allied unit selects; edge pan zone 24 css px (`EDGE_PX`), 32 tiles a second (`PAN_SPEED`), and it goes on from the last spot when the cursor leaves past the edge; `opts.noEdge(x, y)` turns it off over HUD blocks. Touch `opts.blocked(x, y)` marks HUD blocks (no tap there).
 - `createPicker(pixelCamera, heightAt, units, { cssPerLow })` -> `{ ground(px, py), unit(px, py) }`.
+- `createActions(input, { pick, relation(id), selected(), ... })`: `relation` answers 'enemy', 'ally', 'allyHero', 'self', 'ground' (the fountain) or 'allyBuilding' (an own gate or tower). On 'allyBuilding' a right click moves there; a left click selects it, and a left click on the building already `selected()` moves there.
 
 ## engine/ui/index.js
 

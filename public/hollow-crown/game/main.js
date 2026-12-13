@@ -7,7 +7,7 @@
 // Check scenes (?scene=<name>, __hc.scene) are the engine testbeds of view/scenes.js; they run on their
 // stand-in world and do not touch the match.
 // URL: ?test (window.__hc, loop stepped by __hc.step), ?scene=<name>, ?seed=<n>, ?quality=high|medium|low,
-// ?pixels=fine|small|medium|large (pixel size at boot; under ?test the default is medium),
+// ?pixels=fine|small|medium|large (pixel size at boot; the default is fine, under ?test as well),
 // ?debug (F-key toggles and the perf HUD without ?test).
 import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
 import { createRenderer, lastLabels } from '../engine/render/index.js';
@@ -249,12 +249,18 @@ export function boot(canvas, opts = {}) {
   };
   // For orders a fountain is no target (the rules make it untargetable): a click on it is a click on the ground.
   // The fountain's card still reads its side from relation().
-  const orderRelation = (i) => (st.match && viewWorld() === st.mirror && FOUNTAIN_MODEL.test(st.mirror.f.model[i] || '') ? 'ground' : relation(i));
+  // An own building (gate, tower, keep) is 'allyBuilding': a right click on it moves, and a left click selects
+  // it, then moves there once it is selected (engine/input/actions.js).
+  const orderRelation = (i) => {
+    if (st.match && viewWorld() === st.mirror && FOUNTAIN_MODEL.test(st.mirror.f.model[i] || '')) return 'ground';
+    const r = relation(i);
+    return r === 'ally' && st.match && viewWorld() === st.mirror && st.mirror.f.kind[i] === 'structure' ? 'allyBuilding' : r;
+  };
   // ITEMS (R7): the item in inventory slot n (1..6) and its active's aim info (null: empty or passive).
   const itemIn = (n) => { const it = st.hud && st.hud.m.player.items[(n | 0) - 1]; return it || null; };
   const itemSlotInfo = (n) => { const it = itemIn(n); return it ? itemAimInfo(it.id) : null; };
   const slotInfo = (slot) => (typeof slot === 'string' && slot.startsWith('item') ? itemSlotInfo(+slot.slice(4)) : st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
-  const actions = createActions(input, null, { pick: picker, relation: orderRelation, abilityInfo: slotInfo, itemInfo: itemSlotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
+  const actions = createActions(input, null, { pick: picker, relation: orderRelation, selected: () => selection.selected, abilityInfo: slotInfo, itemInfo: itemSlotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
   // P3B hit feel: the mirror's hits go to scene.feedEvents once a frame with the damage-number setting.
   const feedOpts = { damageNumbers: true };
   // The quality setting at boot waits for the app object (setQuality lives on it).
@@ -322,10 +328,11 @@ export function boot(canvas, opts = {}) {
     castMode: (m) => actions.setCastMode(m),
     castModeNow: () => actions.castMode,
     damageNumbers: (v) => { st.damageNumbers = !!v; feedOpts.damageNumbers = !!v; if (view.setDamageNumbers) view.setDamageNumbers(!!v); },
-    // ?pixels=<name> wins at boot. Under ?test with no saved choice the checks get the classic 'medium' grid
-    // their pixel numbers were tuned on; checks of the fine look ask for ?pixels=fine.
+    // ?pixels=<name> wins at boot. Under ?test the default is the player's default (fine), so the checks see
+    // what a player sees (pixel-size follow-up, 2026-12-13); a check tuned on the classic grid asks for
+    // ?pixels=medium.
     pixelSize: (v, boot) => {
-      if (boot && o.pixels) v = o.pixels; else if (boot && o.test && !savedSetting('pixelSize')) v = 'medium';
+      if (boot && o.pixels) v = o.pixels;
       renderer.setPixelSize(v); if (!boot) onResize();
     },
     lights: (v) => { st.lightCap = v | 0; }, // applied in the lighting.setLights wrapper above
@@ -1917,7 +1924,7 @@ export function boot(canvas, opts = {}) {
 
   const app = {
     renderer, lighting, view, world, camera, selection, debug, ui, audio, input, actions, loop, events, commands, options: o, st,
-    flow, settings, sound, fx, banners, feed, fountainCue,
+    flow, settings, sound, fx, banners, feed, fountainCue, picker,
     get aim() { return aimMod.state; }, // the aim preview now (slot, shape): ITEMS checks read it
     get fog() { return fog; },
     get match() { return st.match; },

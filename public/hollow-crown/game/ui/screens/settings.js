@@ -13,7 +13,7 @@
 // 'hollow-crown:keys' at once. Actions: { keys: { action, code, swapped } }, { keys: { reset: true } }.
 import { text, fit } from '../widgets.js';
 import { SETTINGS, KEY_ACTIONS, keyName, up } from '../text.js';
-import { SETTINGS_DEFAULTS } from '../settings.js';
+import { SETTINGS_DEFAULTS, pixelSizeShown } from '../settings.js';
 import { backButton, heading, isTouch, btnH, defaultFocus, textButton, textButtonW } from './common.js';
 
 const choiceWord = (v) => up(String(v));
@@ -115,7 +115,7 @@ export const screen = {
     const colW = Math.min(cols === 1 ? 220 : 180, Math.max(needW, Math.floor((S.w - 8 - (cols - 1) * 8) / cols)));
     const x0 = S.x + Math.floor((S.w - (cols * colW + (cols - 1) * 8)) / 2);
     defaultFocus(ui, 'settings:' + list[0].key + (touch && list[0].kind === 'slider' ? ':minus' : ''));
-    let act = null;
+    let act = null, note = null;
     const set = (key, value) => { if (!act && value !== v[key]) act = { setting: { key, value } }; };
     if (pages > 1) {
       const by = S.y + S.h - bh - 2, tw = textButtonW(ui, L, 'Next');
@@ -146,9 +146,19 @@ export const screen = {
         if (ui.button(id, cx, y, ctlW, touch ? bh : 11, 'OPEN', { color: 'gold' }) && !act) act = { go: 'settings', params: { page: row.key } };
       } else {
         const opts = row.options, cur = opts.indexOf(v[row.key]);
-        if (ui.button(id, cx, y, ctlW, touch ? bh : 11, choiceWord(v[row.key]), { color: 'gold' })) set(row.key, opts[(cur + 1) % opts.length]);
+        // Pixel size on Low graphics: the word is what the frame draws (Low keeps the classic grid, so a
+        // 'fine' choice draws 'medium'), dim, with a note below the rows; a click still steps the saved choice.
+        const px = row.key === 'pixelSize' ? pixelSizeShown(v.graphics, v[row.key]) : null;
+        if (px && px.note) note = px.note;
+        const word = choiceWord(px ? px.shown : v[row.key]);
+        if (ui.button(id, cx, y, ctlW, touch ? bh : 11, word, { color: px && px.note ? 'dim' : 'gold' })) set(row.key, opts[(cur + 1) % opts.length]);
       }
     });
+    if (note) {
+      // Under the last row when there is room above the page buttons, else beside the heading row's end.
+      const rowsEnd = top + per * rh + 2, ny = pages > 1 ? S.y + S.h - bh - 12 : Math.min(rowsEnd, S.y + S.h - 9);
+      if (ny >= rowsEnd - 2) text(ui, fit(ui, note, S.w - 8), S.x + Math.floor(S.w / 2), ny, { align: 'center', color: 'dim', id: 'settings:note' });
+    }
     return act;
   },
 };

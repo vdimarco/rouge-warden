@@ -200,7 +200,7 @@ The match SHALL run a 5-minute day-night cycle (dawn, day, dusk, night) that cha
 
 ### Requirement: The world is drawn as lit pixel art
 
-Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default pixel size (fine) SHALL draw about twice the rows of the classic grid (854 x 480 at 1280 x 720, 768 x 432 at 1920 x 1080) at the same framing; the classic grid (about 427 x 240 at 1280 x 720, a whole-number scale) SHALL stay available as medium, with large for bigger pixels. Low graphics MAY keep the classic grid for the frame budget. Units SHALL have a dark 1-pixel outline, never a light one. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default pixel size (fine) SHALL draw about twice the rows of the classic grid (854 x 480 at 1280 x 720, 768 x 432 at 1920 x 1080) at the same framing; the classic grid (about 427 x 240 at 1280 x 720, a whole-number scale) SHALL stay available as medium, with large for bigger pixels. Low graphics MAY keep the classic grid for the frame budget, and the settings SHALL then show the pixel size the frame draws. Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
 
 #### Scenario: Hero size on screen
 
@@ -215,6 +215,12 @@ Every frame SHALL be rendered in 3D at a low resolution and scaled up with texel
 - THEN the world is drawn at 854 x 480 texels, 1.5 screen pixels each, with the same view of the map as before; heroes, health bars and hit numbers keep their size on screen
 - AND a pan moves the image smoothly with no texel changing colour on static ground (sharp-bilinear upscale, checked by shimmer.e2e)
 - AND the settings offer fine, small, medium and large, and large shows the old big pixels
+
+#### Scenario: Low graphics shows the pixels it draws
+
+- GIVEN a player whose pixel size is fine
+- WHEN the player sets graphics to Low
+- THEN the frame draws the classic grid and the pixel-size row reads MEDIUM, dimmed, with the note "Low graphics: medium pixels"; on Medium or High the row reads FINE again
 
 #### Scenario: Light pool
 
@@ -975,6 +981,13 @@ The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fiel
 - GIVEN a hero at (10, 120) on Ardenmere at 1280x720 or 390x844
 - WHEN the player right-clicks (17.1, 113.7) on the Crownstone, or taps it on touch
 - THEN the hero moves within 0.5 s and stops within 2 tiles of the click; over 200 random blocked clicks near buildings the hero walks to a standable spot (ending within 1 tile of it) or the cue shows, and it never stands idle without the cue
+
+#### Scenario: A click on your own gate or tower walks there
+
+- GIVEN a desktop player whose hero stands near the own middle gate at 1280x720
+- WHEN the player right-clicks the gate under the cursor
+- THEN the hero walks toward the gate and the move marker pulses where the player clicked; the gate is not selected
+- AND a first left click on the gate selects it (its card shows), and a second left click on it while it is selected walks the hero there with the marker
 
 #### Scenario: A click deep in a wood gives the cue
 

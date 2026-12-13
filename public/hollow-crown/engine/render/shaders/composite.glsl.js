@@ -1,5 +1,7 @@
 // Composite on the low-res target (research/rendering.md 2.7 to 2.9).
-// - Outer outline, 1 px, near side only: a pixel is darkened when a 4-neighbour is clearly farther
+// - Line width: every line below (outline, rim, crease) is LW = round(detail) texels wide (uPix.y, at most 2),
+//   so on the fine grid it keeps the classic on-screen thickness (one base texel).
+// - Outer outline, 1 px (LW px), near side only: a pixel is darkened when a 4-neighbour is clearly farther
 //   (second difference of linear depth, so smooth slopes never trigger) or is another object with
 //   a depth step. Color: the pixel's albedo darkened and pushed toward ink #0b0e24, never lighter
 //   than the pixel or the far neighbour.
@@ -186,6 +188,7 @@ void main() {
   vec3 lit0 = c;
   vec3 wc = worldAt(vec2(p) + 0.5, bg ? 0.5 : dc);          // once, for creases and the place
 
+  int LW = clamp(int(uPix.y + 0.5), 1, 2);
   if (uOpt.x != 0 && !bg) {
     bool noLine = (matb & 64u) != 0u;
     bool creases = !unit && id != TERRAIN;
@@ -195,7 +198,10 @@ void main() {
     int upId = -1;
     // The 4 neighbours, unrolled (GI R1: the loop over arrays with dynamic indices was about half of
     // this pass in SwiftShader). Order: +x, -x, +y (up), -y; each is compared with its opposite.
-    ivec2 q0 = clampPix(p + ivec2(1, 0)), q1 = clampPix(p + ivec2(-1, 0)), q2 = clampPix(p + ivec2(0, 1)), q3 = clampPix(p + ivec2(0, -1));
+    // Line width (pixel-size follow-up): the neighbours are LW texels away, LW = round(detail) (uPix.y), so
+    // the outline, the rim and the creases are LW texels wide: on the fine grid (2 texels a base texel) they
+    // keep the on-screen thickness of the classic 1-texel line. Every pixel within LW of an edge sees across it.
+    ivec2 q0 = clampPix(p + ivec2(LW, 0)), q1 = clampPix(p + ivec2(-LW, 0)), q2 = clampPix(p + ivec2(0, LW)), q3 = clampPix(p + ivec2(0, -LW));
     vec4 dq = vec4(texelFetch(uDepthTex, q0, 0).r, texelFetch(uDepthTex, q1, 0).r, texelFetch(uDepthTex, q2, 0).r, texelFetch(uDepthTex, q3, 0).r);
     vec4 lq = dq * (uDepth.y - uDepth.x);                // linDepth of each
     vec4 lo = lq.yxwz;                                    // of its opposite
@@ -217,6 +223,18 @@ void main() {
                                                (farther.z || idStep.z) && !self.z, (farther.w || idStep.w) && !self.w);
     bvec4 hit = bvec4(hit1.x || hit2.x, hit1.y || hit2.y, hit1.z || hit2.z, hit1.w || hit2.w);
     outline = any(hit2) ? 2 : any(hit1) ? 1 : 0;
+    // A wide line (LW 2) looks 2 texels across, so a unit part 1 to 3 texels thin (a blade, a staff) can see
+    // its own id on the far side; its touching silhouette pixels still take the unit outline.
+    if (unit && LW > 1 && outline < 2) {
+      for (int k = 0; k < 4; k++) {
+        ivec2 qn = clampPix(p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1)));
+        if (qn == p) continue;
+        float dn = texelFetch(uDepthTex, qn, 0).r;
+        if (dn >= 1.0 || int(texelFetch(uNrm, qn, 0).a * 255.0 + 0.5) != id) {
+          outline = 2; hit.x = true; farL = min(farL, luma(texelFetch(uLitTex, qn, 0).rgb));
+        }
+      }
+    }
     if (outline > 0) {
       // the darkest lit neighbour across the line caps the outline color
       if (hit.x) farL = min(farL, luma(texelFetch(uLitTex, q0, 0).rgb));
@@ -252,11 +270,14 @@ void main() {
       // Rim: the pixel above is this object's top silhouette pixel (its own upper neighbour is the
       // sky or a farther object), and this surface faces the key light. Never on terrain.
       if (id != TERRAIN && upId == id && uSunDir.w > 0.05 && dot(octDecode(nm.rg), normalize(uSunDir.xyz)) > 0.25) {
-        ivec2 qq = p + ivec2(0, 2);
-        float d2 = D(qq);
-        if (d2 >= 1.0 || linDepth(d2) - linDepth(dn2) > 0.3) {
-          int id2 = int(texelFetch(uNrm, clampPix(qq), 0).a * 255.0 + 0.5);
-          if (d2 >= 1.0 || id2 != id) rim = true;
+        // The edge is LW + 1 to 2 LW texels up (the outline is LW texels wide), so the rim is LW texels too.
+        for (int k = LW + 1; k <= 2 * LW; k++) {
+          ivec2 qq = p + ivec2(0, k);
+          float d2 = D(qq);
+          if (d2 >= 1.0 || linDepth(d2) - linDepth(dn2) > 0.3) {
+            int id2 = int(texelFetch(uNrm, clampPix(qq), 0).a * 255.0 + 0.5);
+            if (d2 >= 1.0 || id2 != id) rim = true;
+          }
         }
       }
       if (selOut) {

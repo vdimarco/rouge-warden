@@ -324,12 +324,16 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Bars, hit numbers, particles, effect pen and character scale in base texels; UI scale on the base scale
 - [x] Settings: fine, small, medium, large; old saved medium moves to fine once (`meta.test.mjs`)
 - [x] Before and after shots (`games/hollow-crown/shots/feedback-gfx/`)
-- [ ] Soft fog-of-war edges where vision blockers cut the discs; softer lamp glare
+- [x] Soft fog-of-war edges (2-texel disc ramp, smoothstep-filtered fog sample) and dithered shadow edges on fine
+- [x] Outlines, rims, the night halo and river foam one base pixel wide on every pixel size
+- [x] Low graphics shows the pixel size it draws (medium, noted); `?test` opens on fine like the real game
+- [ ] Softer lamp glare
 
 ## Playtest integration (2026-12-13)
 
 - [x] Gate, items and fine pixels together: named unit and browser checks, `bot.mjs 10 normal 1`, one match at 1280x720
-- [ ] Gate collision as two side walls so a hero walks through the arch; a left click on the own gate moves rather than selects
+- [ ] Gate collision as two side walls so a hero walks through the arch
+- [x] Own gate or tower under the cursor: a right click moves there; a left click selects it, a second left click while it is selected moves there, with the move marker (`actions.js` 'allyBuilding', `controls.e2e`)
 
 ## Hero readability (playtest 2026-12-13, "Make it easier for me to see who the heroes are.")
 

@@ -54,6 +54,10 @@ bool inCap(ivec2 q, vec4 b) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   sz = textureSize(uNrm, 0) - 1;
+  // Line width as the composite's outline (LW = round(detail) texels, at most 2): the Low capsule edge and
+  // the night halo keep the classic on-screen thickness on the fine grid. The dashed hidden-hero edge stays
+  // one texel: it draws after the name plates, and a wider dash crossed the hero's own label.
+  int LW = clamp(int(uPix.y + 0.5), 1, 2);
   vec4 nm = texelFetch(uNrm, p, 0);
   int id = int(nm.a * 255.0 + 0.5);
   bool unit = (uint(nm.b * 255.0 + 0.5) & 128u) != 0u;
@@ -64,7 +68,7 @@ void main() {
       if (k >= uHN) break;
       vec4 b = uHB[k], hi = uHI[k];
       if (ds >= hi.x || !inCap(p, b)) continue;
-      if (inCap(p + ivec2(1, 0), b) && inCap(p - ivec2(1, 0), b) && inCap(p + ivec2(0, 1), b) && inCap(p - ivec2(0, 1), b)) continue;
+      if (inCap(p + ivec2(LW, 0), b) && inCap(p - ivec2(LW, 0), b) && inCap(p + ivec2(0, LW), b) && inCap(p - ivec2(0, LW), b)) continue;
       ivec2 A = anchored(p);
       oCol = vec4(((A.x + A.y) & 1) == 0 ? uHid[clamp(int(hi.y + 0.5), 0, 3)] : INK, 1.0);
       return;
@@ -99,8 +103,8 @@ void main() {
   // dark ground. Creeps get none.
   if (uOn.z != 0 && !unit) {
     ivec2 D[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-    for (int k = 0; k < 4; k++) {
-      vec4 q = texelFetch(uNrm, clamp(p + D[k], ivec2(0), sz), 0);
+    for (int k = 0; k < 4 * LW; k++) {
+      vec4 q = texelFetch(uNrm, clamp(p + D[k & 3] * (1 + (k >> 2)), ivec2(0), sz), 0);
       if ((uint(q.b * 255.0 + 0.5) & 128u) == 0u) continue;
       vec4 tm = texelFetch(uTeam, ivec2(int(q.a * 255.0 + 0.5), 0), 0);
       if (tm.g < 0.5) continue;

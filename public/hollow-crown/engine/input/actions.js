@@ -39,7 +39,8 @@ export const EDGE_PX = 24;
 const copyMap = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v]]));
 
 // input: from createInput. keymap: optional start map (else saved or default).
-// opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'self'|'ground' (a click on it is a ground click),
+// opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'allyBuilding'|'self'|'ground' (a click on it is a ground click),
+//         selected() -> the selected unit id or -1 (a left click on an own building that is already selected walks there),
 //         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, itemInfo(n) -> { target } | null (item slot 1..6), castMode, edgePan, storage, size() -> [w,h] css,
 //         noEdge(x, y) -> true where the edge pan stays off (HUD blocks),
 //         blocked(x, y) -> true where a left click belongs to the HUD or the shop (an armed aim waits) }
@@ -47,6 +48,7 @@ export function createActions(input, keymap, opts = {}) {
   const storage = opts.storage !== undefined ? opts.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
   const info = opts.abilityInfo || (() => ({ target: 'point' }));
   const relation = opts.relation || (() => 'enemy');
+  const selected = opts.selected || (() => -1);
   const pick = opts.pick || { ground: (x, y) => [x, y], unit: () => null };
   let map = copyMap(DEFAULT_KEYMAP);
   let byCode = new Map();
@@ -183,7 +185,9 @@ export function createActions(input, keymap, opts = {}) {
       if (id != null) {
         const rel = relation(id);
         if (rel === 'allyHero') return stamp(out, tick, 'mouse', at({ type: 'follow', target: id }, ev));
-        if (rel !== 'self' && rel !== 'ground') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
+        // An own gate, tower or other building is no attack target: the right click is a move (playtest
+        // polish: right click on the player's own gate always walks there).
+        if (rel !== 'self' && rel !== 'ground' && rel !== 'allyBuilding') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
       }
       const [x, z] = pick.ground(ev.x, ev.y);
       return stamp(out, tick, 'mouse', at({ type: 'move', x, z }, ev));
@@ -214,8 +218,11 @@ export function createActions(input, keymap, opts = {}) {
     // into a fight.
     if (ev.ctrl) return stamp(out, tick, 'mouse', at({ type: 'pin', target: id ?? -1 }, ev));
     if (id != null) {
-      if (relation(id) === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id, click: 'left' }, ev));
-      return stamp(out, tick, 'mouse', at({ type: 'select', target: id }, ev));
+      const rel = relation(id);
+      if (rel === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id, click: 'left' }, ev));
+      // A left click on an own building selects it; a second left click on it, while it is selected, is a
+      // move there (the player clearly wants to walk to the gate or tower under the cursor).
+      if (rel !== 'allyBuilding' || selected() !== id) return stamp(out, tick, 'mouse', at({ type: 'select', target: id }, ev));
     }
     const [x, z] = pick.ground(ev.x, ev.y);
     return stamp(out, tick, 'mouse', at({ type: 'move', x, z, click: 'left' }, ev));

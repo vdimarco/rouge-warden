@@ -427,7 +427,7 @@ async function sceneChecks(check) {
     hc.scene(scene); hc.setQuality('high'); if (mood) hc.setMood(mood); hc.step(45);
     const cam = hc.cameraInfo();
     const flip = (r) => { const { w, h } = r, data = Uint8Array.from(r.data), o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) o.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return o; };
-    const lo = hc.readLowRes(), W = lo.w, H = lo.h;
+    const lo = hc.readLowRes(), W = lo.w, H = lo.h, LW = Math.min(2, Math.max(1, Math.round(window.__hcApp.renderer.size.detail)));
     const f = flip(lo), nr = flip(hc.readPass('normal')), ed = flip(hc.readPass('edges')), wa = flip(hc.readPass('water'));
     hc.debug({ lights: false }); hc.render();
     const nl = flip(hc.readLowRes());
@@ -467,9 +467,11 @@ async function sceneChecks(check) {
         for (const [dx, dy] of N4) if (same(i, i + dy * W + dx)) lone = false;
         if (lone) uiLone++;
       }
+      // The outline is LW texels wide (LW = round(detail), composite.glsl.js): the inside is LW texels in.
       if (unit(i) && !fx(i)) for (const [dx, dy] of N4) {
-        const o = i + dy * W + dx, inn = i - dy * W - dx;
+        const o = i + dy * W + dx, inn = i - LW * (dy * W + dx);
         if (id(o) === id(i)) continue;
+        if (y - LW * dy < 0 || y - LW * dy >= H || x - LW * dx < 0 || x - LW * dx >= W) break;
         if (id(inn) !== id(i) || edge(inn) || fx(o) || fx(inn)) break;
         olTot++;
         if (L[i] < L[inn] - 0.005 && L[i] <= L[o] + 0.02) olOk++;

@@ -58,6 +58,7 @@ function stablePixel(v) {
 // sun.night (0..1) is the mood's night weight (setMood). setSun({ grade: [w, k, fog, shadow] }) overrides.
 // Actor fill on unit pixels (R2 GFX-units), [add, luma floor] by the dusk and night weights.
 const ACTOR_DUSK = [0.12, 0.0], ACTOR_NIGHT = [0.3, 0.0];
+export const SHADOW_DITHER_FINE = 0.5;
 export const FOG_SEEN = 0.5, FOG_SEEN_NIGHT = 0.35, NIGHT_SINK = 0.05, NIGHT_SHADOW = 0.4, NIGHT_HUE = 0.75;
 function moodGrade(sun, out) {
   if (sun.grade) { out[0] = sun.grade[0]; out[1] = sun.grade[1]; out[2] = sun.grade[2] ?? FOG_SEEN; out[3] = sun.grade[3] ?? 1; return out; }
@@ -239,6 +240,10 @@ export function createLighting(gl, renderer, opts = {}) {
       u.actor[0] = ACTOR_DUSK[0] * wd + ACTOR_NIGHT[0] * wn; u.actor[1] = ACTOR_DUSK[1] * wd + ACTOR_NIGHT[1] * wn;
       u.shadowOn = debug.shadows ? 1 : 0;
       u.shadowTexel = shadow.texelWorld; u.shadowSize = shadow.mapSize; // real map texels (with the snap pad)
+      // On the fine grid (detail over 1) a shadow-map texel is about one screen texel or more, and the hard
+      // threshold drew its steps; a world-anchored dither of half the filtered range breaks them up over
+      // at most about one texel (light.e2e: mixed zone at most 1 px). The classic grid keeps the hard edge.
+      u.shadowDither = renderer && renderer.size && renderer.size.detail > 1 ? SHADOW_DITHER_FINE : 0;
       u.lightsOn = debug.lights ? 1 : 0;
       u.fogOn = f && debug.fog ? 1 : 0;
       if (f && timer && !f.timer) f.timer = timer;

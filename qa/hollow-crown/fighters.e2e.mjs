@@ -30,6 +30,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+// Sizes, bar heights and line widths here are in classic pixels: medium by default (?test itself now opens on
+// fine, the real default; style.e2e and render.e2e cover fine). PIXELS=fine runs the same checks on the fine grid.
+const PIXELS = process.env.PIXELS || 'medium';
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/p4a');
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
@@ -52,7 +55,7 @@ async function open(w, h, quality = 'high') {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto(`${SITE}/hollow-crown/?test&quality=${quality}`);
+  await page.goto(`${SITE}/hollow-crown/?test&quality=${quality}&pixels=${PIXELS}`);
   await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
   await page.evaluate(() => window.__hc.ready);
   return page;

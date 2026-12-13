@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 const G = new URL('../../public/hollow-crown/game/', import.meta.url);
 const { createProfile, PROFILE_STORAGE, HISTORY_MAX } = await import(new URL('meta/profile.js', G));
-const { createSettings, applySettings, SETTINGS_DEFAULTS, LIVE_SETTINGS, SETTINGS_STORAGE } = await import(new URL('ui/settings.js', G));
+const { createSettings, applySettings, SETTINGS_DEFAULTS, LIVE_SETTINGS, SETTINGS_STORAGE, pixelSizeShown } = await import(new URL('ui/settings.js', G));
 const { createTeamCue, cueShapes, NOTCHES } = await import(new URL('ui/team-cue.js', G));
 const { shortName } = await import(new URL('ui/screens/result.js', G));
 const { ROWS } = await import(new URL('ui/screens/settings.js', G));
@@ -84,6 +84,18 @@ await test('pixel size: fine is the default, an old save of medium moves to fine
   assert.equal(n.set('pixelSize', 'medium'), true);
   assert.equal(createSettings(s).get('pixelSize'), 'medium', 'medium chosen now is kept after a reload');
   assert.ok(ROWS.some((r) => r.key === 'pixelSize' && r.options.includes('fine')));
+});
+await test('pixel size on Low graphics: the settings show what the frame draws (medium for fine), with a note', async () => {
+  const { lowResSize } = await import(new URL('../engine/render/size.js', G));
+  for (const g of ['low', 'medium', 'high']) for (const px of ['fine', 'small', 'medium', 'large']) {
+    const r = pixelSizeShown(g, px);
+    // the shown name draws the same grid as the choice at that level (1280x720)
+    const a = lowResSize(1280, 720, { pixelSize: px, quality: g }), b = lowResSize(1280, 720, { pixelSize: r.shown, quality: g });
+    assert.deepEqual(a.low, b.low, `${g} ${px}: shown ${r.shown} draws another grid`);
+    assert.equal(!!r.note, r.shown !== px, `${g} ${px}: a note when the word differs`);
+  }
+  assert.equal(pixelSizeShown('low', 'fine').shown, 'medium');
+  assert.equal(pixelSizeShown('medium', 'fine').shown, 'fine');
 });
 await test('team cue: enemy heroes get a notched ring, allies a closed ring, the player none', () => {
   assert.equal(NOTCHES.ally, 0); assert.equal(NOTCHES.enemy, 4);

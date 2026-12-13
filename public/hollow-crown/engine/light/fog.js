@@ -6,7 +6,13 @@
 // update() is meant to run at 10 Hz. The light pass samples state with world XZ / map size.
 import { program, target, dynamicBuffer, vao, drawFullscreen, FULLSCREEN_VS } from '../gl/index.js';
 
+// Edge ramp width in fog texels (pixel-size follow-up, 2026-12-13): 2, was 1. With the fine grid a fog texel
+// (half a tile) is about 11 screen texels, and a 1-texel ramp read through the bilinear filter left kinks at
+// every texel (half-tile stairs along the edge). The wider ramp keeps the 0.5 contour on the radius and,
+// with the smooth sampling in lightpass.js, makes it a round line.
+export const FOG_RAMP = 2;
 const DISC_VS = `
+const float RAMP = ${FOG_RAMP.toFixed(1)};
 layout(location = 0) in vec3 aDisc;   // x, z, radius (world tiles)
 uniform vec2 uMap;
 uniform float uTexels;   // fog texels per world tile
@@ -15,12 +21,13 @@ out float vR;            // disc radius in fog texels
 void main() {
   int v = gl_VertexID;
   vec2 c = vec2((v == 1 || v == 2 || v == 4) ? 1.0 : -1.0, (v == 2 || v == 4 || v == 5) ? 1.0 : -1.0);
-  vLocal = c * (1.0 + 1.0 / max(aDisc.z * uTexels, 1.0)); // one texel of room for the edge ramp
+  vLocal = c * (1.0 + RAMP / max(aDisc.z * uTexels, 1.0)); // room for the edge ramp
   vR = aDisc.z * uTexels;
   vec2 w = aDisc.xy + vLocal * aDisc.z;
   gl_Position = vec4(w / uMap * 2.0 - 1.0, 0.0, 1.0);
 }`;
 const DISC_FS = `
+const float RAMP = ${FOG_RAMP.toFixed(1)};
 in vec2 vLocal;
 in float vR;
 uniform float uValue;
@@ -32,7 +39,7 @@ out vec4 o;
 void main() {
   float d = length(vLocal);
   if (uValue < 0.5) { if (d > 1.0) discard; o = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  float v = clamp((1.0 - d) * vR + 0.5, 0.0, 1.0);
+  float v = clamp((1.0 - d) * vR / RAMP + 0.5, 0.0, 1.0);
   if (v <= 0.0) discard;
   o = vec4(v, 0.0, 0.0, 1.0);
 }`;

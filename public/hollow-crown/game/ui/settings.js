@@ -21,6 +21,15 @@ export const SETTINGS_CHOICES = Object.freeze({
   lights: [64, 128, 256],
 });
 
+// The pixel size the renderer really draws for a graphics level (engine/render/size.js LOW_DETAIL): Low keeps
+// the classic grid, so 'fine' draws as 'medium' there (fine on Low was 72.5 ms a frame in SwiftShader against
+// the 52 ms gate, log/HISTORY.md 2026-12-13). The settings screen shows this, so it never says 'fine' while
+// the frame has the big pixels. -> { shown, note } (note: a line for the screen, or null)
+export function pixelSizeShown(graphics, pixelSize) {
+  if (graphics === 'low' && pixelSize === 'fine') return { shown: 'medium', note: 'Low graphics: medium pixels' };
+  return { shown: pixelSize, note: null };
+}
+
 const valid = (key, v) => {
   const d = SETTINGS_DEFAULTS[key];
   if (d === undefined) return false;

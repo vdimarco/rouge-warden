@@ -262,7 +262,12 @@ void main() {
 
   // Fog of war: visible, explored (darker, desaturated), unknown (near ink).
   if (uFogOn > 0.5) {
-    vec2 f = texture(uFog, wp.xz * uFogScale).rg;
+    // Smooth sampling (Inigo Quilez, "Better texture filtering", iquilezles.org/articles/texture): the
+    // bilinear weights go through a smoothstep, so the 0.5 contour has no kink at each fog texel (the
+    // half-tile stairs next to the fine pixels). One fetch, as before.
+    vec2 fs = vec2(textureSize(uFog, 0)), fu = wp.xz * uFogScale * fs + 0.5, fi = floor(fu), ff = fu - fi;
+    ff = ff * ff * (3.0 - 2.0 * ff);
+    vec2 f = texture(uFog, (fi + ff - 0.5) / fs).rg;
     float t = 0.5 + (bayer4(q) - 0.5) * 0.12;
     if (f.r < t) {
       float l = dot(c, vec3(0.3, 0.59, 0.11));
