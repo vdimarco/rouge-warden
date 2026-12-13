@@ -439,6 +439,19 @@ Assignments (problem numbers are from the R5 playtest):
 | Graphics | 3 | 4 | 6 | 7 | 8 |
 | Completeness and stability | 4 | 6 | 6 | 8 | 8 |
 
+Measured by the strict playtest critic at the end of each round (same lenses, 1 to 10):
+
+| Lens | Before R3 | R3 | R4 | R5 | R6 (final) | R6 target | Met? |
+|---|---|---|---|---|---|---|---|
+| Playability | 4 | 5.5 | 6.5 | 6.5 | 6.5 | 8 | no |
+| Fun and depth | 3 | 3 | 3.5 | 4 | 4.5 | 8 | no |
+| Challenge and AI | 3 | 3.5 | 4 | 4 | 4.5 | 7 | no |
+| Graphics | 3 | 4 | 5.5 | 5.5 | 5.5 | 8 | no |
+| Completeness and stability | 4 | 5.5 | 6 | 6.5 | 7 | 8 | no |
+
+- Only R4 Completeness met its round target. P6D (world rendering) did not run in R6, so Graphics stayed at 5.5.
+- The largest gap is Fun and Challenge: matches follow the buildings and the waves more than the fights, the tiers barely change who wins, and bot last hits are about a third of the target.
+
 - **Why R3 lifts Playability and Completeness most:** it removes the soft-lock, the pause on cancel and the tab-closing keys, and adds feedback on every input.
 - **Why R4 lifts Challenge and Graphics:** distinct bot tiers and teamwork, plus readable units and spells.
 - **Why R5 lifts Fun:** a roster without mirrors, item answers and a draft give replay value.

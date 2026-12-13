@@ -4105,3 +4105,15 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - `machines.mjs` (port 8841): run 1 had 4 fails, all `/x/`. Run 2, after the NOT_GAMES entry: 1440 checks ok and 0 fails until the run hit the 10-minute shell limit in the focus part. A rerun of `PARTS=focus,backlinks` passed (721 ok, all passed).
 - Homepage check (own script) at 390x844, 320x700, 1280x720, 360x640, 800x600: Strategy row ends with Hollow Crown, title whole, sub whole or hidden in short windows, 13 controls at least 44 px, coin and START open `/hollow-crown/`. Shots in `log/shots/arcade/`.
 - Hollow Crown checks after the change: flow.e2e 10/10, boot.e2e 10/12 (the known API.md and shadows fails), audio.test 8/8.
+
+## 2026-12-13 Closing
+
+- Read the OpenSpec change and `.agents/skills/openspec-workflow/SKILL.md`. Checked off tasks that STATUS and HISTORY show done (engine and R1 packages, critic rounds, wiring done by later rounds, spec validation, roster checks). 31 tasks stay open, so the change is not archived. Left open on purpose: E2 and the perf gate, G2b, G4 tiers, ground target, the play-matters and last-hit gates, critics, the phone Sell row, model compares, real-device pass (P6D did not run; D10).
+- `openspec validate add-hollow-crown` (CLI 2.4.0, scratch install): valid. `--strict` warns on long requirement texts.
+- Node suite (`for f in qa/hollow-crown/*.test.mjs`): 36 of 36 files pass. nav.test was 15/16 while a bot run shared the machine (its dynamic-rebuild timing check) and 16/16 alone. anim.test 40/40.
+- `bot.mjs 20 normal 1`: 20 of 20 end 7:00 to 10:00 (19 on a Crownstone, mean 9:05), wins 10-10, kills 13.2 a match, kill gap 1.55, level 11.9, Cindermaw 10 of 20, Mirefin 19 of 20, last hits 7.5 a hero. FAIL kill leader wins 5 of 13 (gate 65%). FAIL core build: 4.53 of 5 by 8:00, full for 81 of 120 (gate 70%).
+- Browser (port 8853): controls 14/14, input 22/23 (Space held, known), hud 32/32, mobile 119/119, touch 20/20, match 5/5. Tracked shots the checks rewrote were restored.
+- Old known-failure list against this run: anim.test now 40/40 and nav.test 16/16 alone (both fixed). render.e2e, style.e2e, boot.e2e, places.e2e and perf.e2e were not rerun in the closing; their last counts stand (render 13/15, style 12/16, boot 10/12, places 8/10, perf fails the 33 ms gate).
+- ROADMAP "Scores": measured table added (R3 5.5/3/3.5/4/5.5, R4 6.5/3.5/4/5.5/6, R5 6.5/4/4/5.5/6.5, R6 6.5/4.5/4.5/5.5/7).
+- PR #900 description rewritten with the game, controls, rounds, checks, homepage shots and open items.
+
