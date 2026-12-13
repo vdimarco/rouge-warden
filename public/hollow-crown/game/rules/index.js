@@ -64,6 +64,7 @@ export function createRules(ctx, content, opts = {}) {
   const E = C.ECONOMY;
   const OBJ = C.OBJECTIVES || OBJ_DEFAULT;
   const w = ctx.world, f = w.f, cap = w.cap;
+  const FOUNTAIN_SAFE = FLAG.INVULN | FLAG.UNTARGETABLE; // the fountains: never a target, never hurt
   const rng = ctx.rngSim;
 
   // per entity (by index)
@@ -211,7 +212,9 @@ export function createRules(ctx, content, opts = {}) {
       structures.push(s);
       role[i] = ROLE.structure;
       if (C.STRUCTURES[b.type].attacks) issue(ctx, id, { type: 'hold' });
-      if (b.type === 'fountain') { teams[b.team].fountain = [b.x, b.z]; teams[b.team].fountainId = id; }
+      // The fountain can not be attacked or hurt (it has 1 HP and no protection tier): no attack order, spell
+      // or projectile takes it as a target. stepFountains sets the bits again, as a status refresh rewrites flags.
+      if (b.type === 'fountain') { teams[b.team].fountain = [b.x, b.z]; teams[b.team].fountainId = id; f.flags[i] |= FOUNTAIN_SAFE; }
       if (b.type === 'shop') teams[b.team].shop = [b.x, b.z];
     }
     for (const c of campList) camps.push({ ...c, members: [], clearedAt: -1, spawned: false });
@@ -975,6 +978,7 @@ export function createRules(ctx, content, opts = {}) {
     const F = E.fountain, hash = ctx.ensureHash();
     for (let q = 0; q < 2; q++) {
       const T = teams[q], x = T.fountain[0], z = T.fountain[1];
+      if (T.fountainId >= 0 && w.alive(T.fountainId)) f.flags[w.idx(T.fountainId)] |= FOUNTAIN_SAFE;
       let n = hash.queryCircle(x, z, F.healRadius, MASK.UNIT, out);
       for (let k = 0; k < n; k++) {
         const j = out[k];

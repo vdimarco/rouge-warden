@@ -247,11 +247,14 @@ export function boot(canvas, opts = {}) {
     }
     return f.team[i] === 0 ? 'ally' : 'enemy';
   };
+  // For orders a fountain is no target (the rules make it untargetable): a click on it is a click on the ground.
+  // The fountain's card still reads its side from relation().
+  const orderRelation = (i) => (st.match && viewWorld() === st.mirror && FOUNTAIN_MODEL.test(st.mirror.f.model[i] || '') ? 'ground' : relation(i));
   // ITEMS (R7): the item in inventory slot n (1..6) and its active's aim info (null: empty or passive).
   const itemIn = (n) => { const it = st.hud && st.hud.m.player.items[(n | 0) - 1]; return it || null; };
   const itemSlotInfo = (n) => { const it = itemIn(n); return it ? itemAimInfo(it.id) : null; };
   const slotInfo = (slot) => (typeof slot === 'string' && slot.startsWith('item') ? itemSlotInfo(+slot.slice(4)) : st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
-  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, itemInfo: itemSlotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
+  const actions = createActions(input, null, { pick: picker, relation: orderRelation, abilityInfo: slotInfo, itemInfo: itemSlotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
   // P3B hit feel: the mirror's hits go to scene.feedEvents once a frame with the damage-number setting.
   const feedOpts = { damageNumbers: true };
   // The quality setting at boot waits for the app object (setQuality lives on it).
@@ -794,7 +797,7 @@ export function boot(canvas, opts = {}) {
       case 'tap': { // a touch tap on the world (Mobile package): attack a foe, else move there
         if (!m) break;
         const id = picker.unit(c.x, c.y);
-        const rel = id != null ? relation(id) : null;
+        const rel = id != null ? orderRelation(id) : null;
         if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
         // a tap on the fountain also shows its card for a few seconds (playtest "make the fountain more obvious")
         if (id != null && st.mirror && FOUNTAIN_MODEL.test(st.mirror.f.model[id] || '')) st.tapCard = { id: simTarget(id), until: st.tick + TAP_CARD_TICKS };
@@ -1240,19 +1243,48 @@ export function boot(canvas, opts = {}) {
     let ddx = P[0] - cx, ddy = P[1] - cy;
     const len = Math.hypot(ddx, ddy) || 1; ddx /= len; ddy /= len;
     const tt = Math.min(Math.abs(ddx) > 1e-6 ? (ddx > 0 ? x1 - cx : x0 - cx) / ddx : 1e9, Math.abs(ddy) > 1e-6 ? (ddy > 0 ? y1 - cy : y0 - cy) / ddy : 1e9);
-    const ax = Math.round(cx + ddx * tt), ay = Math.round(cy + ddy * tt);
+    let ax = Math.round(cx + ddx * tt), ay = Math.round(cy + ddy * tt);
+    // Off the HUD blocks, the hint panels and the card (critic: on the 844x390 phone the arrow sat under the
+    // item hint): slide it along its screen edge to the nearest free spot, then point it at the fountain again.
+    if (arrowBlocked(ax, ay)) {
+      const side = Math.abs(ax - x0) < 1 || Math.abs(ax - x1) < 1; // on a left or right edge: slide up and down
+      let best = null;
+      for (let d = 4; d <= Math.max(S.w, S.h) && !best; d += 4) {
+        for (const sg of [-1, 1]) {
+          const qx = side ? ax : ax + sg * d, qy = side ? ay + sg * d : ay;
+          if (qx < x0 || qx > x1 || qy < y0 || qy > y1 || arrowBlocked(qx, qy)) continue;
+          best = [qx, qy]; break;
+        }
+      }
+      if (best) {
+        ax = best[0]; ay = best[1];
+        ddx = P[0] - ax; ddy = P[1] - ay;
+        const l2 = Math.hypot(ddx, ddy) || 1; ddx /= l2; ddy /= l2;
+      }
+    }
+    // a gold arrow with an ink edge: a head 8 px long, then a shaft (unit steps, so the 2 px dots join up;
+    // ARROW_R covers its 18 px)
     for (let pass = 0; pass < 2; pass++) {
-      for (let k = 0; k < 7; k++) {
-        const half = Math.floor(k * 0.8);
+      for (let k = 0; k < 18; k++) {
+        const half = k < 8 ? Math.floor(k * 0.75) : 1;
         for (let j = -half; j <= half; j++) {
-          const qx = Math.round(ax - ddx * k * 2 - ddy * j * 2), qy = Math.round(ay - ddy * k * 2 + ddx * j * 2);
+          const qx = Math.round(ax - ddx * k - ddy * j), qy = Math.round(ay - ddy * k + ddx * j);
           if (pass === 0) ui.rect(qx - 2, qy - 2, 4, 4, '#0b0e24'); else ui.rect(qx - 1, qy - 1, 2, 2, 'gold');
         }
       }
     }
-    st.lowArrow = { x: ax, y: ay, dx: ddx, dy: ddy };
+    st.lowArrow = { x: ax, y: ay, dx: ddx, dy: ddy, px: P[0], py: P[1], blocked: arrowBlocked(ax, ay) };
   }
   const LOW_R = { x: 0, y: 0, w: 0, h: 0 };
+  // Is the low-health arrow (tip at x, y in UI px; it reaches ARROW_R back) over a HUD block, a hint panel or the card?
+  const ARROW_R = 18;
+  function arrowBlocked(x, y) {
+    const hit = (r) => r && r.w && x + ARROW_R > r.x && x - ARROW_R < r.x + r.w && y + ARROW_R > r.y && y - ARROW_R < r.y + r.h;
+    if (hit(st.itemHintRect) || hit(st.lowHintRect) || hit(st.cardRect)) return true;
+    const out = st.hudOut;
+    if (out && out.rects) for (const k in out.rects) { if (k !== 'feed' && k !== 'banner' && k !== 'cancel' && hit(out.rects[k])) return true; }
+    return false;
+  }
   const playerXZ = () => {
     if (!st.match) return [camera.x, camera.z];
     const f = st.match.ctx.world.f, i = st.match.player.id & 4095;

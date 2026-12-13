@@ -1231,3 +1231,11 @@ Each team's fountain SHALL be drawn in the world, larger than before, with movin
 - WHEN the hero is out of the fight for 3 s
 - THEN one hint says "Low health: go to the fountain or press B to recall" (the live recall key; "tap RECALL" on touch) inside the safe area, at least 44 css px tall on touch, with a gold arrow at the screen edge toward the fountain while it is off screen
 - AND after the hero heals and drops low again in the same match, the hint does not show again (`fountain.e2e.mjs`)
+- AND the edge arrow keeps off the HUD blocks, the item hint, the low-health hint and the card at 1280x720, 390x844 and 844x390 (`fountain.e2e.mjs`)
+
+#### Scenario: The fountain can not be attacked
+
+- GIVEN the player's hero near the enemy fountain
+- WHEN the player right-clicks it (desktop) or taps it (touch)
+- THEN the hero gets a move order, not an attack order
+- AND an attack order on the fountain sent straight to the sim is dropped, and the fountain stays alive at full HP: it is untargetable and invulnerable (`fountain.e2e.mjs`)

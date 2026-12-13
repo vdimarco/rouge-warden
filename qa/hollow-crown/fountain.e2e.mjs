@@ -1,9 +1,9 @@
 // The fountain of health (playtest 2026-12-13: "Make the fountain of health more obvious") in headless Chromium
-// with SwiftShader. A 3v3 match (seed 4, Brannoc, Emberhold), the start view at 1280x720 (mouse) and 390x844
-// (DPR 2, touch).
+// with SwiftShader. A 3v3 match (seed 4, Brannoc, Emberhold), the start view at 1280x720 (mouse), 390x844 and
+// 844x390 (DPR 2, touch).
 // Run (site served): NODE_PATH=qa/browser/node_modules node qa/hollow-crown/fountain.e2e.mjs
 //   (where that Playwright does not match the installed browser, NODE_PATH=/opt/node22/lib/node_modules)
-// Env: SITE_URL, SIZES=1280x720,390x844, SHOTS=<dir> (start view day and night, the heal cue, the hint, the card).
+// Env: SITE_URL, SIZES=1280x720,390x844,844x390, SHOTS=<dir> (start view day and night, the heal cue, the hint, the card).
 // Checks per size:
 //  model    the fountain is in the view world (its model is drawn): a structure with a fountain model at the
 //           rules' fountain spot, with no health bar
@@ -20,6 +20,10 @@
 //           with the live recall key (desktop) or RECALL (touch); it is inside the safe area, at least 44 css px
 //           tall on touch, and after the hero heals and drops low again it does not show a second time; with an
 //           enemy hero near it does not show at all
+//  arrow    with the starting draught's item hint up and the fountain off screen, the hint's edge arrow is drawn
+//           and keeps off the item hint, the low-health hint, the card and the HUD blocks
+//  safe     a right click (desktop) or a tap (touch) on the enemy fountain gives no attack order, and the
+//           fountain stays alive at full HP (it is untargetable and invulnerable: critic, it had 1 HP)
 //  errors   no page errors
 // Node part: the guided practice names the fountain once.
 import fs from 'node:fs';
@@ -35,8 +39,9 @@ const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignor
 const ALL = {
   '1280x720': { width: 1280, height: 720, dpr: 1, touch: false },
   '390x844': { width: 390, height: 844, dpr: 2, touch: true },
+  '844x390': { width: 844, height: 390, dpr: 2, touch: true },
 };
-const SIZES = (process.env.SIZES || '1280x720,390x844').split(',').map((n) => ({ name: n, ...ALL[n] }));
+const SIZES = (process.env.SIZES || '1280x720,390x844,844x390').split(',').map((n) => ({ name: n, ...ALL[n] }));
 const POOL_MIN = 25, HEAL_GREEN_MIN = 12;
 
 let passed = 0, failed = 0;
@@ -195,7 +200,7 @@ for (const S of SIZES) {
     const r = await page.evaluate(() => { const hc = window.__hc; hc.step(1); hc.render(); const c = window.__hcApp.st.card; return c ? { name: c.name, desc: c.desc } : null; });
     assert(r && r.name === 'Fountain of health' && /heals/i.test(r.desc), 'card: ' + JSON.stringify(r));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `after-card-${tag}.png`) });
-    if (!S.touch) await page.mouse.move(5, S.height / 2);
+    if (!S.touch) await page.mouse.move(S.width / 2, S.height / 2); // off the fountain, away from the edge pan
     await page.evaluate(() => { window.__hcApp.st.tapCard = null; });
     return r.desc;
   });
@@ -239,10 +244,95 @@ for (const S of SIZES) {
     if (S.touch) assert(Math.min(q.w, q.h) >= 44, 'touch hint under 44 css px: ' + JSON.stringify(q));
     return `hint ${Math.round(q.w)}x${Math.round(q.h)} css px at ${Math.round(q.x)}, ${Math.round(q.y)}; arrow ${r.arrow ? 'at the edge' : 'none (fountain on screen)'}; recall key ${r.key}`;
   });
+  await check(`${tag} arrow: the edge arrow keeps off the item hint, the card and the HUD`, async () => {
+    const rs = await page.evaluate(() => {
+      const hc = window.__hc, app = window.__hcApp, m = app.match, w = m.ctx.world, f = w.f, i = m.player.id & 4095;
+      const F = app.st.fountains[m.player.team];
+      // two spots away from home, low, the starting draught's item hint up: by the own mid keep (where the hint
+      // check stands) and half way to the nearest enemy outer tower
+      const own = m.rules.structures.find((s) => s.team === m.player.team && s.type === 'keep' && s.lane === 1) || m.rules.structures.find((s) => s.team === m.player.team && s.type === 'watch');
+      const tw = m.rules.structures.filter((s) => s.team !== m.player.team && s.type === 'watch' && s.alive);
+      tw.sort((a, b) => Math.hypot(a.x - F[0], a.z - F[1]) - Math.hypot(b.x - F[0], b.z - F[1]));
+      const spots = [[own.x + 3, own.z + 3], [(tw[0].x + F[0]) / 2, (tw[0].z + F[1]) / 2]];
+      const info = m.rules.heroInfo(m.player.id);
+      const k = info.items.findIndex((x) => x && x.id);
+      const L = app.st.layout, css = (q) => (q && q.w ? L.cssRect(q) : null);
+      const res = [];
+      for (const [X, Z] of spots) {
+        f.x[i] = X; f.z[i] = Z; f.hp[i] = f.hpMax[i] * 0.2; app.camera.setFollowing(true); hc.step(2);
+        app.st.itemHint = k >= 0 ? { id: info.items[k].id, slot: k + 1, name: info.items[k].name || info.items[k].id, t: 0 } : null;
+        app.st.lowHint = { t: 0 }; hc.render(); hc.render();
+        const a = app.st.lowArrow ? { ...app.st.lowArrow } : null;
+        res.push({ a, item: css(app.st.itemHintRect), low: css(app.st.lowHintRect), aCss: a ? L.cssRect({ x: a.x - 18, y: a.y - 18, w: 36, h: 36 }) : null });
+      }
+      if (!window.__keepArrow) { app.st.itemHint = null; app.st.lowHint = null; f.hp[i] = f.hpMax[i]; }
+      return res;
+    });
+    const notes = [];
+    for (const r of rs) {
+      if (!r.a) { notes.push('fountain on screen: no arrow'); continue; }
+      assert(!r.a.blocked, 'arrow over a HUD block, hint or card at ' + JSON.stringify(r.aCss));
+      const over = (q) => q && r.aCss.x < q.x + q.w && r.aCss.x + r.aCss.w > q.x && r.aCss.y < q.y + q.h && r.aCss.y + r.aCss.h > q.y;
+      assert(!over(r.item) && !over(r.low), `arrow ${JSON.stringify(r.aCss)} over item hint ${JSON.stringify(r.item)} or low hint ${JSON.stringify(r.low)}`);
+      notes.push(`arrow at ${Math.round(r.aCss.x + r.aCss.w / 2)}, ${Math.round(r.aCss.y + r.aCss.h / 2)} css px, item hint ${r.item ? [r.item.x, r.item.y, r.item.w, r.item.h].map(Math.round).join(',') : 'none'}`);
+    }
+    return notes.join('; ');
+  });
+  if (SHOTS) {
+    // the arrow with the item hint up, as a player sees it (the last spot of the arrow check)
+    await page.evaluate(() => { window.__keepArrow = true; });
+    await page.evaluate(() => {
+      const app = window.__hcApp, m = app.match, f = m.ctx.world.f, i = m.player.id & 4095;
+      const info = m.rules.heroInfo(m.player.id), k = info.items.findIndex((x) => x && x.id);
+      app.st.itemHint = k >= 0 ? { id: info.items[k].id, slot: k + 1, name: info.items[k].name || info.items[k].id, t: 0 } : null;
+      app.st.lowHint = { t: 0 }; f.hp[i] = f.hpMax[i] * 0.2; window.__hc.render(); window.__hc.render();
+    });
+    await page.screenshot({ path: path.join(SHOTS, `after-arrow-${tag}.png`) });
+    await page.evaluate(() => { const app = window.__hcApp, m = app.match, f = m.ctx.world.f, i = m.player.id & 4095; window.__keepArrow = false; app.st.itemHint = null; app.st.lowHint = null; f.hp[i] = f.hpMax[i]; });
+  }
   if (SHOTS) {
     await page.evaluate(() => { const app = window.__hcApp; app.st.lowHint = { t: 0 }; window.__hc.render(); });
     await page.screenshot({ path: path.join(SHOTS, `after-hint-${tag}.png`) });
   }
+  await check(`${tag} safe: ${S.touch ? 'a tap on' : 'a right click on'} the enemy fountain does not hurt it`, async () => {
+    const pt = await page.evaluate(() => {
+      const hc = window.__hc, app = window.__hcApp, m = app.match, f = m.ctx.world.f, i = m.player.id & 4095;
+      const EF = app.st.fountains[1 - m.player.team];
+      // next to the enemy fountain (in its burn, so plenty of HP), the camera on the hero
+      f.x[i] = EF[0] + 4; f.z[i] = EF[1] + 3; f.hpMax[i] = 1e6; f.hp[i] = 1e6;
+      app.camera.setFollowing(true); hc.step(2); hc.render();
+      window.__orders = [];
+      const q0 = window.__q0 = m.queue;
+      m.queue = (o) => { window.__orders.push(o.type); return q0.call(m, o); };
+      return hc.toCss(EF[0], EF[1], 0.8);
+    });
+    if (S.touch) await page.touchscreen.tap(pt[0], pt[1]);
+    else {
+      // the pointer moves there first, as a player's does (the hover card names the fountain)
+      await page.mouse.move(pt[0], pt[1]);
+      await page.evaluate(() => { window.__hc.step(1); window.__hc.render(); });
+      await page.mouse.click(pt[0], pt[1], { button: 'right' });
+    }
+    const r = await page.evaluate(() => {
+      const hc = window.__hc, app = window.__hcApp, m = app.match, w = m.ctx.world, f = w.f;
+      const out0 = { card: app.st.card ? app.st.card.name : null };
+      for (let k = 0; k < 20; k++) hc.step(6);
+      const s = m.rules.structures.find((x) => x.type === 'fountain' && x.team !== m.player.team);
+      const j = s.id & 4095;
+      const out = { ...out0, alive: w.alive(s.id) && !f.dead[j], hp: f.hp[j], hpMax: f.hpMax[j], orders: window.__orders.slice() };
+      m.queue = window.__q0;
+      // straight sim orders and damage too: an attack order is dropped, a hit does nothing
+      m.queue({ unit: m.player.id, type: 'attack', target: s.id });
+      for (let k = 0; k < 10; k++) hc.step(6);
+      out.alive2 = w.alive(s.id) && !f.dead[j]; out.hp2 = f.hp[j];
+      return out;
+    });
+    assert(!r.orders.includes('attack'), 'the click gave an attack order: ' + r.orders.join(','));
+    assert(r.orders.length > 0, 'the click gave no order at all (it missed the world)');
+    assert(r.alive && r.hp >= r.hpMax, `fountain after the click: alive ${r.alive}, HP ${r.hp}/${r.hpMax}`);
+    assert(r.alive2 && r.hp2 >= r.hpMax, `fountain after a direct attack order: alive ${r.alive2}, HP ${r.hp2}/${r.hpMax}`);
+    return `orders ${r.orders.join(',') || 'none'}; fountain alive at ${r.hp2}/${r.hpMax} HP`;
+  });
   await check(`${tag} errors: no page errors`, async () => { assert(errors.length === 0, errors.join(' | ')); });
   await ctx.close();
 }

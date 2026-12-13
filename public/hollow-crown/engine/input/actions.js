@@ -39,7 +39,7 @@ export const EDGE_PX = 24;
 const copyMap = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v]]));
 
 // input: from createInput. keymap: optional start map (else saved or default).
-// opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'self',
+// opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'self'|'ground' (a click on it is a ground click),
 //         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, itemInfo(n) -> { target } | null (item slot 1..6), castMode, edgePan, storage, size() -> [w,h] css,
 //         noEdge(x, y) -> true where the edge pan stays off (HUD blocks),
 //         blocked(x, y) -> true where a left click belongs to the HUD or the shop (an armed aim waits) }
@@ -183,7 +183,7 @@ export function createActions(input, keymap, opts = {}) {
       if (id != null) {
         const rel = relation(id);
         if (rel === 'allyHero') return stamp(out, tick, 'mouse', at({ type: 'follow', target: id }, ev));
-        if (rel !== 'self') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
+        if (rel !== 'self' && rel !== 'ground') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
       }
       const [x, z] = pick.ground(ev.x, ev.y);
       return stamp(out, tick, 'mouse', at({ type: 'move', x, z }, ev));

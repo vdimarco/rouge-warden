@@ -351,5 +351,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Low-health hint once a match with the recall key, edge arrow home (`main.js`)
 - [x] Guided practice names the fountain once (`practice.js`)
 - [x] `fountain.e2e.mjs` at 1280x720 and 390x844; before and after shots in `games/hollow-crown/shots/feedback-fountain/`
+- [x] Critic fix: the fountain is untargetable and invulnerable in the rules; a click or tap on it is a ground click (`rules/index.js`, `main.js` `orderRelation`, `engine/input/actions.js` 'ground')
+- [x] Critic fix: the low-health edge arrow slides along its edge off the HUD, hints and card, and reads as an arrow; `fountain.e2e.mjs` covers 844x390
 - [ ] The shop (mask SHOP) is not drawn either, for the same reason; draw it too
 - [ ] Real-device check of the pool and the jet on a phone GPU
