@@ -313,6 +313,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Pad: LB + X, Y, B, A, RB, RT use items 1 to 6 (`pad.js`)
 - [x] Guided practice step "Use an item" (`practice.js`, `practice.test.mjs`)
 - [x] Browser checks at 1280x720, 390x844 and 844x390 (`item-use.e2e.mjs`), key labels and hint once (`hud-feedback.e2e.mjs`)
+- [x] Shop how-to line drawn whole on a narrow phone (shorter line, never cut before the verb); item-use.e2e checks the drawn width
 - [ ] Touch drag to aim a targeted item (a tap now aims it at the best target or at the hero)
 - [ ] Pad aim preview for targeted items (the pad uses them at once, auto-aimed)
 
@@ -324,3 +325,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Settings: fine, small, medium, large; old saved medium moves to fine once (`meta.test.mjs`)
 - [x] Before and after shots (`games/hollow-crown/shots/feedback-gfx/`)
 - [ ] Soft fog-of-war edges where vision blockers cut the discs; softer lamp glare
+
+## Playtest integration (2026-12-13)
+
+- [x] Gate, items and fine pixels together: named unit and browser checks, `bot.mjs 10 normal 1`, one match at 1280x720
+- [ ] Gate collision as two side walls so a hero walks through the arch; a left click on the own gate moves rather than selects

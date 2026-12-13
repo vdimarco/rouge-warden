@@ -1136,6 +1136,12 @@ Each item slot SHALL show the key or button that uses it. Usable (active) items 
 - WHEN the tip opens
 - THEN it says "Active item" or "Passive: always on", and for an active item "Press 1 or click to drink" (desktop), "Tap to drink" (phone), or "Press 1 to throw at the cursor" for a targeted item; with a pad in use it adds "Pad: LB + X"
 
+#### Scenario: The shop's how-to line is whole on a narrow phone
+
+- GIVEN the shop open at the fountain at 390x844 with the Mending Draught selected
+- WHEN the panel is drawn
+- THEN it shows "Tap its slot to drink" whole (the longest of "Active: tap its slot to drink", "Tap its slot to drink" and "Tap slot to drink" that fits), never a line cut before its verb, and at 1280x720 "Active: press its slot key to drink" (`item-use.e2e.mjs` checks the drawn width)
+
 #### Scenario: A one-time hint after the first usable item
 
 - GIVEN a browser that has not seen the item hint

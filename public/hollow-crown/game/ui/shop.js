@@ -19,7 +19,7 @@ import { ITEM_IDS, ITEMS, BUILDS, buildFor } from '../content/items.js';
 import { HEROES } from '../content/heroes.js';
 import { slot, text, fit, coin, textW, box, N } from './widgets.js';
 import { styleOf, ITEM_TEXT, STATUS_TEXT } from './text.js';
-import { isActiveItem, itemShopLine } from './item-help.js';
+import { isActiveItem, itemShopLines } from './item-help.js';
 import { factionOf } from './hud.js';
 
 // Bridge until text.js lists them (P5B request): short shop lines for the new items, and status chip words for the
@@ -238,16 +238,17 @@ export function drawShop(ui, L, m) {
     const head = ITEMS[cur].name + '  ' + ITEMS[cur].cost, showTag = textW(ui, head) + tw + 6 <= lineW;
     text(ui, fit(ui, head, showTag ? lineW - tw - 6 : lineW), r.x + 7, y, { id: 'shop:name' });
     if (showTag) text(ui, tag, r.x + 7 + lineW - tw, y, { color: active ? 'gold' : 'dim', id: 'shop:kind' });
-    const desc = fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), use = itemShopLine(cur, touch);
+    const desc = fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), uses = itemShopLines(cur, touch);
+    const use = uses[0];
     text(ui, desc, r.x + 7, y + 9, { color: 'dim', id: 'shop:desc' });
     const color = active ? 'gold' : 'dim';
     const room = near ? r.y + r.h - 6 - S - 9 - 2 : r.y + r.h - 12 - 2;
     const dw = textW(ui, desc) + 10;
-    if (y + 18 + 8 <= room) text(ui, fit(ui, use, lineW), r.x + 7, y + 18, { color, id: 'shop:use' });
+    if (y + 18 + 8 <= room) text(ui, fitUse(ui, uses, lineW), r.x + 7, y + 18, { color, id: 'shop:use' });
     else if (dw + textW(ui, use) <= lineW) text(ui, use, r.x + 7 + dw, y + 9, { color, id: 'shop:use' });
-    else if (near && r.y + r.h - 6 - S > y + 18) useLine = { use, color };
+    else if (near && r.y + r.h - 6 - S > y + 18) useLine = { uses, color };
     // a very short panel has no sell row: the line goes under the effect, left of BUY and X
-    else if (near) text(ui, fit(ui, use, lineW - buyW), r.x + 7, y + 18, { color, id: 'shop:use' });
+    else if (near) text(ui, fitUse(ui, uses, lineW - buyW), r.x + 7, y + 18, { color, id: 'shop:use' });
   }
   if (act && act.buy) pending.set(ui, { sig, draws: 0 });
   if (!near) {
@@ -265,7 +266,7 @@ export function drawShop(ui, L, m) {
     const iy = r.y + r.h - 6 - S;
     if (iy > y + 18) {
       text(ui, 'Sell', r.x + 7, iy - 9, { color: 'dim', id: 'shop:sell-label' });
-      if (useLine) { const ux = textW(ui, 'Sell') + 12; text(ui, fit(ui, useLine.use, lineW - ux), r.x + 7 + ux, iy - 9, { color: useLine.color, id: 'shop:use' }); }
+      if (useLine) { const ux = textW(ui, 'Sell') + 12; text(ui, fitUse(ui, useLine.uses, lineW - ux), r.x + 7 + ux, iy - 9, { color: useLine.color, id: 'shop:use' }); }
       for (let i = 0; i < 6; i++) {
         const it = items[i], sx = r.x + 7 + i * (S + 2);
         if (sx + S > r.x + r.w - 8 - cb - buyW) break;
@@ -274,6 +275,12 @@ export function drawShop(ui, L, m) {
     }
   }
   return act;
+}
+
+// The longest how-to-use line that fits whole in w UI px (the shortest, cut, only when none does).
+function fitUse(ui, uses, w) {
+  for (let i = 0; i < uses.length; i++) if (textW(ui, uses[i]) <= w) return uses[i];
+  return fit(ui, uses[uses.length - 1], w);
 }
 
 export { textW };

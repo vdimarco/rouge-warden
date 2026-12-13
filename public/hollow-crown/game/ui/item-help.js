@@ -55,9 +55,21 @@ export function itemUseLines(id, o = {}) {
   return lines;
 }
 // The shop's line: 'Active: press its slot key' / 'Passive: always on'.
-export function itemShopLine(id, touch) {
-  if (!isActiveItem(id)) return 'Passive: always on';
-  return touch ? `Active: tap its slot to ${itemVerb(id)}` : `Active: press its slot key to ${itemVerb(id)}`;
+export function itemShopLine(id, touch) { return itemShopLines(id, touch)[0]; }
+
+// The shop line from longest to shortest. The shop draws the first that fits whole, so a narrow phone
+// gets "Tap its slot to drink" and never a line cut before its verb ("...TO DRI.").
+const SHOP_LINES = new Map(); // id + touch -> the lines, built once (the shop draws them every frame)
+export function itemShopLines(id, touch) {
+  const k = id + (touch ? ':t' : ':k');
+  let l = SHOP_LINES.get(k);
+  if (l) return l;
+  const v = itemVerb(id);
+  l = !isActiveItem(id) ? ['Passive: always on', 'Always on']
+    : touch ? [`Active: tap its slot to ${v}`, `Tap its slot to ${v}`, `Tap slot to ${v}`]
+      : [`Active: press its slot key to ${v}`, `Press its slot key to ${v}`, `Press slot key to ${v}`];
+  SHOP_LINES.set(k, l);
+  return l;
 }
 
 export function itemHintText(name, slot, id, o = {}) {

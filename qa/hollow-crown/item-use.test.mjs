@@ -10,7 +10,7 @@
 //   pad uses item 1..6 with LB + X Y B A RB RT and then starts no cast; a long touch shows the tooltip.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createItemHint, itemHintText, itemUseLines, itemShopLine, itemAimInfo, ITEM_HINT_KEY, PAD_ITEM_BUTTONS } from '../../public/hollow-crown/game/ui/item-help.js';
+import { createItemHint, itemHintText, itemUseLines, itemShopLine, itemShopLines, itemAimInfo, ITEM_HINT_KEY, PAD_ITEM_BUTTONS } from '../../public/hollow-crown/game/ui/item-help.js';
 import { itemTip } from '../../public/hollow-crown/game/ui/card.js';
 import { ITEMS, ITEM_IDS } from '../../public/hollow-crown/game/content/items.js';
 import { createHudModel } from '../../public/hollow-crown/game/view/hud-model.js';
@@ -69,6 +69,9 @@ await check('every active item aims like an ability; passives say always on', ()
     assert.match(itemUseLines(id, { key: '4' })[0], /Press 4/);
     assert.match(itemUseLines(id, { touch: true })[0], /^Tap/);
     assert.match(itemShopLine(id, false), /^Active: press/);
+    // every shorter shop line still ends with the verb, and the shortest touch line fits a 390-wide phone
+    for (const t of [false, true]) { const ls = itemShopLines(id, t); assert.ok(ls.every((l) => l.endsWith(ls[0].split(' ').pop())), id); }
+    assert.ok(itemShopLines(id, true)[1].length <= 22, 'touch line ' + itemShopLines(id, true)[1]);
   }
   assert.match(itemShopLine('copper-knife', true), /^Passive/);
   return n + ' active items';

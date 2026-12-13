@@ -81,7 +81,15 @@ async function shopUse(page, h, touch, tag) {
     assert(inside(use.css, panel.css), `${id}: the line is outside the panel`);
     const hit = ws.filter((w) => w !== use && w !== panel && w.id !== 'shop' && overlap(use.css, w.css));
     assert(!hit.length, `${id}: the line covers ` + hit.map((w) => w.id).join(','));
-    out.push(`${id} line at ${Math.round(use.css.x)},${Math.round(use.css.y)}`);
+    // the line is drawn whole: its width is one of the item's how-to lines, never a cut one ("...TO DRI.")
+    const whole = await page.evaluate(async ({ id, touch, tw }) => {
+      const { itemShopLines } = await import('/hollow-crown/game/ui/item-help.js');
+      const { textW } = await import('/hollow-crown/game/ui/widgets.js');
+      const lines = itemShopLines(id, touch), ui = window.__hcApp.ui;
+      return lines.find((l) => textW(ui, l) === tw) || null;
+    }, { id, touch, tw: use.tw });
+    assert(whole, `${id}: the how-to line is cut (drawn ${use.tw} UI px wide)`);
+    out.push(`${id} "${whole}" at ${Math.round(use.css.x)},${Math.round(use.css.y)}`);
     if (id === 'mending-draught') await page.screenshot({ path: path.join(SHOTS, `shop-use-${tag}.png`) });
   }
   if (!touch) await page.mouse.move(700, 300);
