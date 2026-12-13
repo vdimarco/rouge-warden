@@ -98,9 +98,11 @@ export function createRenderer(canvas, opts = {}) {
   });
   const gl = glc.gl;
   let qualityName = typeof opts.quality === 'string' && QUALITY[opts.quality] ? opts.quality : pickQuality(gl, glc.caps, opts.quality ? { user: opts.quality } : {});
-  let pixelSize = opts.pixelSize || 'medium';
+  let pixelSize = opts.pixelSize || 'medium'; // the game sets its setting ('fine' by default, game/ui/settings.js)
 
-  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1 };
+  // scale: device px a texel (may be fractional); base: the whole-number classic scale (UI and zoom steps are
+  // measured in base texels); detail: texels a base texel (size.js).
+  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1, base: 1, detail: 1 };
   // viewCull and shadowCache (R2 GFX-perf, default on): the G-buffer view cull and the Low shadow map
   // cache, off for before and after reads. passTimes (R2 GFX-perf): each timed pass waits for the GPU (gl.finish) before and after, and its wall
   // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
@@ -273,7 +275,7 @@ export function createRenderer(canvas, opts = {}) {
   // Scale every unit instance (flag FLAG_UNIT) about its feet by the character scale, once (FLAG_SCALED),
   // and fill U. The G-buffer, the shadow map, the view cull and the unit boxes then all see the scaled unit.
   function scaleUnits(dl) {
-    const k = charScaleOverride ?? charScaleAt(camInfo.pxPerTile || CONFIG.zoomPxPerTile[1]);
+    const k = charScaleOverride ?? charScaleAt((camInfo.pxPerTile || CONFIG.zoomPxPerTile[1] * size.detail) / size.detail);
     U.k = k; U.n = 0;
     for (const id of dl.order) {
       const g = dl.groups.get(id), d = g.data;
@@ -310,7 +312,8 @@ export function createRenderer(canvas, opts = {}) {
   // A bar also gives its unit's team and hero mark when the draw did not (unitmarks.js).
   const TEAM_CODE = { ally: 1, enemy: 2, self: 3 };
   function fitBars(bars, numbers) {
-    const k = U.k, ppt = camInfo.pxPerTile || CONFIG.zoomPxPerTile[1], pitchC = Math.cos(camInfo.pitch || 0.87);
+    // ppt in base texels: bar sizes are base texels, and the world UI draws each one round(detail) texels (worldui.js).
+    const k = U.k, ppt = (camInfo.pxPerTile || CONFIG.zoomPxPerTile[1] * size.detail) / size.detail, pitchC = Math.cos(camInfo.pitch || 0.87);
     const gap = BAR_GAP / (ppt * pitchC), back = BAR_BACK * Math.tan(camInfo.pitch || 0.87); // BAR_GAP low-res px as world height
     if (bars) for (let b = 0; b < bars.length; b++) {
       const B = bars[b];
@@ -512,8 +515,9 @@ export function createRenderer(canvas, opts = {}) {
     const cssW = canvas.clientWidth || canvas.width, cssH = canvas.clientHeight || canvas.height;
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
     const d = glc.resize(cssW, cssH, dpr);
-    const s = lowResSize(d.w, d.h, { pixelSize });
+    const s = lowResSize(d.w, d.h, { pixelSize, quality: qualityName });
     size.css[0] = cssW; size.css[1] = cssH; size.device[0] = d.w; size.device[1] = d.h; size.scale = s.scale;
+    size.base = s.base; size.detail = s.detail;
     size.view[0] = s.view[0]; size.view[1] = s.view[1];
     if (s.low[0] !== size.low[0] || s.low[1] !== size.low[1] || !gbuf) {
       size.low[0] = s.low[0]; size.low[1] = s.low[1];
@@ -545,6 +549,7 @@ export function createRenderer(canvas, opts = {}) {
     liftMaskOnly = nightW > 0 && debug.palette && !debug.lights && lights.length > 0;
     frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, nightW + (liftMaskOnly ? 2 : 0)]);
     frame.set('uDepth', [c.near, c.far, Math.sin(c.pitch), Math.cos(c.pitch)]);
+    frame.set('uPix', [size.detail, Math.max(1, Math.round(size.detail)), 0, 0]);
     frame.upload();
     frame.bind(FRAME_BINDING);
   }
@@ -610,7 +615,7 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   // The world UI's camera: worldui.js projects bars and numbers with it (world point -> low-res pixel).
-  const uiCam = { m: null, w: 0, h: 0 };
+  const uiCam = { m: null, w: 0, h: 0, px: 1 };
 
   function effects() {
     const f = fx || {};
@@ -634,7 +639,7 @@ export function createRenderer(canvas, opts = {}) {
       fxFlat.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-      uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1];
+      uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1]; uiCam.px = Math.max(1, Math.round(size.detail));
       worldui.draw(f.bars, f.numbers, uiCam, stats); // projected inside worldui, no allocation
       gl.disable(gl.BLEND);
     }
@@ -685,7 +690,7 @@ export function createRenderer(canvas, opts = {}) {
     get drawList() { return drawList; },   // the list of the last frame (checks read its groups)
     get lodGroups() { return stats.lodGroups || 0; },   // groups drawn with a LOD mesh in the last frame
     get palette() { return atlas; },
-    createCamera: (o) => createPixelCamera(o),
+    createCamera: (o) => createPixelCamera({ detail: () => size.detail, ...o }),
     createDrawList,
     createParticles,
     uploadMesh: (meshData) => uploadMesh(gl, meshData),
@@ -697,7 +702,7 @@ export function createRenderer(canvas, opts = {}) {
     onRestored(fn) { listeners.push(fn); },
     setLighting(l) { lighting = l; },
     setFog(f) { fog = f; },
-    setQuality(name) { if (QUALITY[name]) qualityName = name; },
+    setQuality(name) { if (QUALITY[name] && name !== qualityName) { qualityName = name; if (size.low[0]) resize(); } },
     setPixelSize(p) { pixelSize = p; resize(); },
     // R4 P4A: the character scale. k: a number (fixed, for checks and tools) or null (config.charScale with
     // the small-tile boost). -> the scale of the last frame.

@@ -56,14 +56,17 @@ function grow() {
   d.set(wData);
   wData = d;
 }
+// Bars and numbers are laid out in base texels (size.js): each base texel is M texels, drawn from the
+// anchor (OX, OY), so a finer target keeps their size on screen and their 1-texel ink edges grow with them.
+let M = 1, OX = 0, OY = 0;
 function rect(x, y, w, h, c) {
   if ((wN + 1) * RECT_FLOATS > wData.length) grow();
   const o = wN * RECT_FLOATS, D = wData;
   wN++;
-  D[o] = x; D[o + 1] = y; D[o + 2] = w; D[o + 3] = h; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = RA[0];
+  D[o] = x * M + OX; D[o + 1] = y * M + OY; D[o + 2] = w * M; D[o + 3] = h * M; D[o + 4] = c[0]; D[o + 5] = c[1]; D[o + 6] = c[2]; D[o + 7] = RA[0];
 }
 
-// Pure: build rects. project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
+// Pure: build rects (camera.px: texels a base texel, default 1). project(x, y, z, out) -> out [px, py] low-res pixels, GL orientation (y up).
 // (A project that ignores out and returns a new array also works.) project may also be a camera
 // { m: view-projection (16 numbers, column-major), w, h: low-res size }: then the point is projected
 // here, which allocates nothing (CR-perf R0b 9: passing a unit's x, y, z to a function boxed the
@@ -88,7 +91,15 @@ function projectFn(project, x, y, z) {
 }
 
 // One bar (or one number) at the point in P.
+// P (texels) -> P in base texels, the remainder in OX, OY.
+function toBase() {
+  if (M === 1) { OX = 0; OY = 0; return; }
+  const ax = P[0], ay = P[1];
+  P[0] = Math.round(ax / M); P[1] = Math.round(ay / M);
+  OX = ax - P[0] * M; OY = ay - P[1] * M;
+}
 function barAt(b) {
+  toBase();
   const w = (b.w || 14) | 0, h = 2;
   const x = Math.round(P[0] - w / 2) | 0, y = Math.round(P[1]) | 0;
   const col = colorOf(b.team, C.ally);
@@ -108,6 +119,7 @@ function barAt(b) {
   RA[0] = 1;
 }
 function numberAt(n) {
+  toBase();
   const c = colorOf(n.color, C.text);
   const len = textLength(n.text);
   const sc = n.scale === 2 ? 2 : 1;
@@ -121,6 +133,7 @@ function numberAt(n) {
 export function buildWorldUI(bars, numbers, project, out) {
   wN = 0;
   const cam = typeof project === 'function' ? null : project;
+  M = cam && cam.px > 1 ? cam.px | 0 : 1;
   if (bars) for (let k = 0; k < bars.length; k++) {
     const b = bars[k];
     if (cam) projectCam(cam, b); else projectFn(project, b.x, b.y, b.z);

@@ -7,9 +7,11 @@
 // Check scenes (?scene=<name>, __hc.scene) are the engine testbeds of view/scenes.js; they run on their
 // stand-in world and do not touch the match.
 // URL: ?test (window.__hc, loop stepped by __hc.step), ?scene=<name>, ?seed=<n>, ?quality=high|medium|low,
+// ?pixels=fine|small|medium|large (pixel size at boot; under ?test the default is medium),
 // ?debug (F-key toggles and the perf HUD without ?test).
 import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
 import { createRenderer } from '../engine/render/index.js';
+import { PIXEL_SIZES } from '../engine/render/size.js';
 import { createLighting, createFogTextures } from '../engine/light/index.js';
 import { createInput, createActions, createPicker, createTouchControls, createPadControls } from '../engine/input/index.js';
 import { createUI, computeLayout, readSafeArea } from '../engine/ui/index.js';
@@ -127,6 +129,7 @@ export function parseOptions(search = typeof location !== 'undefined' ? location
     seed: p.has('seed') ? Number(p.get('seed')) >>> 0 : 1,
     scene: p.get('scene') || null,
     quality: q === 'high' || q === 'medium' || q === 'low' ? q : null,
+    pixels: PIXEL_SIZES.includes(p.get('pixels')) ? p.get('pixels') : null,
   };
 }
 
@@ -189,7 +192,9 @@ export function boot(canvas, opts = {}) {
   view.setWorld(world);
   const pixelCam = renderer.createCamera();
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const camera = createGameCamera(pixelCam, { reducedMotion: reduced, viewSize: () => renderer.size.low });
+  // The game camera works in base texels (engine/render/size.js): the fine setting draws `detail` texels each.
+  const baseLow = [0, 0];
+  const camera = createGameCamera(pixelCam, { reducedMotion: reduced, viewSize: () => { const z = renderer.size; baseLow[0] = z.low[0] / z.detail; baseLow[1] = z.low[1] / z.detail; return baseLow; } });
   const selection = createSelection();
   const debug = createDebug({ renderer, lighting });
   const ui = createUI(gl);
@@ -310,7 +315,12 @@ export function boot(canvas, opts = {}) {
     castMode: (m) => actions.setCastMode(m),
     castModeNow: () => actions.castMode,
     damageNumbers: (v) => { st.damageNumbers = !!v; feedOpts.damageNumbers = !!v; if (view.setDamageNumbers) view.setDamageNumbers(!!v); },
-    pixelSize: (v, boot) => { renderer.setPixelSize(v); if (!boot) onResize(); },
+    // ?pixels=<name> wins at boot. Under ?test with no saved choice the checks get the classic 'medium' grid
+    // their pixel numbers were tuned on; checks of the fine look ask for ?pixels=fine.
+    pixelSize: (v, boot) => {
+      if (boot && o.pixels) v = o.pixels; else if (boot && o.test && !savedSetting('pixelSize')) v = 'medium';
+      renderer.setPixelSize(v); if (!boot) onResize();
+    },
     lights: (v) => { st.lightCap = v | 0; }, // applied in the lighting.setLights wrapper above
   }));
   if (settingsApplied.missing.length) log.warn('settings without a handler: ' + settingsApplied.missing.join(', '));
@@ -1031,7 +1041,7 @@ export function boot(canvas, opts = {}) {
   const LAY_T = { touch: true, allies: undefined, enemies: undefined }, LAY_D = { touch: false, allies: undefined, enemies: undefined };
   function layOpts(touch) { const o = touch ? LAY_T : LAY_D; o.allies = st.heads ? st.heads[0] : undefined; o.enemies = st.heads ? st.heads[1] : undefined; return o; }
   function relayout() {
-    st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.scale });
+    st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.base });
     st.tl = hudLayout(st.layout, layOpts(true)).tl;
     if (st.tc) st.tc.setLayout(st.tl);
     else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false, blocked: (x, y) => overHud(x, y) });
@@ -1047,7 +1057,8 @@ export function boot(canvas, opts = {}) {
     const L = st.layout;
     if (!L || !st.touch) { camera.setFit(null); return; }
     const H = hudLayout(L, layOpts(true)), c = H.clear, sz = renderer.size;
-    const vw = sz.view[0], vh = sz.view[1], S = sz.scale;
+    // in base texels (the game camera's unit; size.js detail)
+    const vw = sz.view[0] / sz.detail, vh = sz.view[1] / sz.detail, S = sz.scale * sz.detail;
     const want = L.name === 'portrait-phone' ? vw / 19 : vh / DESK_TILES;
     const ppt = Math.max(7, Math.min(11, Math.floor(want + 1e-9)));
     if (!c) { camera.setFit({ ppt }); return; }

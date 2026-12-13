@@ -2,7 +2,8 @@
 // Run (site served on 8765): NODE_PATH=/opt/node22/lib/node_modules node qa/hollow-crown/mobile.e2e.mjs
 // Env: SITE_URL (default http://127.0.0.1:8765), DPR (list, default 1,2), SIZES (match sizes, default
 // 390x844,844x390,360x640,320x568), MENU_SIZES (default the match sizes and 750x342,640x360,568x320),
-// SHOTS (default games/hollow-crown/log/shots/mobile/after), NOMENU=1, NOMATCH=1.
+// SHOTS (default games/hollow-crown/log/shots/mobile/after), NOMENU=1, NOMATCH=1, PIXELS (pixel size, default fine),
+// QUALITY (graphics level, default low; Low keeps the classic grid, so QUALITY=medium checks the fine phone view).
 // Touch emulation (hasTouch, isMobile), touches sent through the DevTools protocol.
 // In a match (?test, quality low, Brannoc, Emberhold, seed 3), at each match size and DPR:
 //  1. camera: the view shows at least as many tiles per screen height as 1280x720 does (measured
@@ -27,6 +28,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+const PIXELS = process.env.PIXELS || 'fine'; // pixel size of the game page (fine: the default since 2026-12-13)
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/mobile/after');
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const parse = (v) => v.split(',').filter(Boolean).map((t) => { const [w, h] = t.split('x').map(Number); return { name: t, width: w, height: h }; });
@@ -66,7 +68,7 @@ async function open(browser, S, dpr, touch = true) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(SITE + '/hollow-crown/?test&seed=3&quality=low');
+  await page.goto(SITE + '/hollow-crown/?test&seed=3&quality=' + (process.env.QUALITY || 'low') + '&pixels=' + PIXELS);
   await page.waitForFunction(() => window.__hc && window.__hc.ready, null, { timeout: 120000 });
   await page.evaluate(() => window.__hc.ready);
   return { ctx, page, errors };

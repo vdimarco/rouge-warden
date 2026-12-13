@@ -1,12 +1,14 @@
 // Style checks of the game frame (package GI), headless Chromium with SwiftShader, 1280x720 High.
 // Run (site served on 8765): node qa/hollow-crown/style.e2e.mjs
 // Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/gi),
-// SCENES=<comma list> (default the three map scenes; the testbeds can be named too).
+// SCENES=<comma list> (default the three map scenes; the testbeds can be named too), PIXELS=<pixel size>
+// (default fine, the game's default since 2026-12-13; medium is the classic grid).
 // Scenes: the testbeds lane-dusk, clash-night and day, and the same framings on the real map with the G2
 // models (match-lane-dusk, match-clash-night, match-day; game/view/map-scenes.js).
 // Per scene, measured on the low-res buffer at the default zoom:
 //  1. Hero height 21 to 32 px, creep height 16 to 18 px (D4, R4 P4A): the tallest run of a unit's object id in the id
-//     pass, median over the units fully on screen (units cut by the frame edge are skipped).
+//     pass, median over the units fully on screen (units cut by the frame edge are skipped). Heights are in base
+//     px (engine/render/size.js): low-res px over the detail (2 on fine at 1280x720), so the size on screen is checked.
 //  2. Unit outline 100%: every silhouette pixel of a unit carries the unit outline flag (edges pass).
 //  3. At most 48 colors in the final low-res frame.
 //  4. Light pools of 3 or 4 rings: rays from each light's ground point over ground pixels (object id 1),
@@ -27,6 +29,7 @@ const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignor
 const REF = { 'lane-dusk': 'A-01-battlefield.webp', 'clash-night': 'B-05-creep-clash.webp', day: 'C-01-battlefield.webp' };
 const ALL = ['match-lane-dusk', 'match-clash-night', 'match-day']; // testbeds by SCENES=lane-dusk,clash-night,day
 const SCENES = process.env.SCENES ? process.env.SCENES.split(',') : ALL;
+const PIXELS = process.env.PIXELS || 'fine';
 const HERO = [21, 32], CREEP = [16, 18], UNIT_ID0 = 140, UNIT_IDS = 116;
 
 let passed = 0, failed = 0;
@@ -44,7 +47,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-await page.goto(`${SITE}/hollow-crown/?test&quality=high`);
+await page.goto(`${SITE}/hollow-crown/?test&quality=high&pixels=${PIXELS}`);
 await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
 await page.evaluate(() => window.__hc.ready);
 
@@ -61,7 +64,7 @@ async function grab(name) {
     const off = hc.readLowRes();
     hc.debug({ lights: true }); hc.render();
     const units = hc.state().units.map((u, k) => ({ i: u.id, kind: u.kind }));
-    return { w: fin.w, h: fin.h, fin: flip(fin), off: flip(off), nor: flip(nor), edg: flip(edg), lights, units };
+    return { w: fin.w, h: fin.h, fin: flip(fin), off: flip(off), nor: flip(nor), edg: flip(edg), lights, units, detail: hc.cameraInfo().detail || 1 };
   }, name);
 }
 
@@ -83,8 +86,9 @@ function measure(g) {
   for (const [id, b] of box) {
     if (b.x0 <= 1 || b.y0 <= 1 || b.x1 >= w - 2 || b.y1 >= h - 2) continue;
     const k = kindOfId.get(id);
-    if (k === 'hero') heights.hero.push(b.y1 - b.y0 + 1);
-    else if (k === 'creep' || k === 'caster') heights.creep.push(b.y1 - b.y0 + 1);
+    const bh = Math.round((b.y1 - b.y0 + 1) / (g.detail || 1)); // base px
+    if (k === 'hero') heights.hero.push(bh);
+    else if (k === 'creep' || k === 'caster') heights.creep.push(bh);
   }
   // 2. outlines on unit silhouettes
   let sil = 0, flagged = 0;

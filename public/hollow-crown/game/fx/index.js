@@ -258,7 +258,8 @@ export function createFx(opts = {}) {
     onSimEvent, onAnimEvent,
     // Pen steps follow the camera zoom; the view rect feeds weather and life.
     setCamera(ci) {
-      if (ci && ci.texelWorld) { player.setTexel(ci.texelWorld); ambPen.setTexel(ci.texelWorld); }
+      // the pen draws in base texels (engine/render/size.js); the engine draws each pen particle detail texels wide
+      if (ci && ci.texelWorld) { const tw = ci.texelWorld * (ci.detail || 1); player.setTexel(tw); ambPen.setTexel(tw); }
       if (ci && ci.rect) { player.pen.setView(ci.rect); camRect[0] = ci.rect[0]; camRect[1] = ci.rect[1]; camRect[2] = ci.rect[2]; camRect[3] = ci.rect[3]; haveRect = true; }
     },
     setView(v) { view = v; },

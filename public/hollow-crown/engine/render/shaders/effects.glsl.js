@@ -5,15 +5,16 @@ import { COMMON_GLSL } from './common.glsl.js';
 
 // Particles: one quad per particle, size in whole texels, corner snapped to the texel grid.
 export const PARTICLE_VS = COMMON_GLSL + `
-layout(location = 0) in vec4 iPos;   // x, y, z, size in texels
+layout(location = 0) in vec4 iPos;   // x, y, z, size in base texels (times the detail)
 layout(location = 1) in vec4 iCol;   // rgb, glow (additive particles feed the glow seed)
 out vec4 vCol;
 void main() {
   int v = gl_VertexID;
   vec2 corner = vec2((v == 1 || v == 2 || v == 4) ? 1.0 : 0.0, (v == 2 || v == 4 || v == 5) ? 1.0 : 0.0);
   vec4 c = uViewProj * vec4(iPos.xyz, 1.0);
-  vec2 pix = floor((c.xy / c.w * 0.5 + 0.5) * uLow.xy - iPos.w * 0.5 + 0.5);
-  vec2 q = pix + corner * iPos.w;
+  float sz = max(1.0, floor(iPos.w * uPix.x + 0.5)); // size in base texels -> texels (size.js detail)
+  vec2 pix = floor((c.xy / c.w * 0.5 + 0.5) * uLow.xy - sz * 0.5 + 0.5);
+  vec2 q = pix + corner * sz;
   gl_Position = vec4(q * uLow.zw * 2.0 - 1.0, c.z / c.w, 1.0);
   vCol = iCol;
 }`;

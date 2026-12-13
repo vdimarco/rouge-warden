@@ -60,7 +60,7 @@ export async function startPreview(canvas, opts = {}) {
   function relayout() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!app) { canvas.width = Math.round(w * dpr()); canvas.height = Math.round(h * dpr()); }
-    st.L = app ? computeLayout({ w, h, dpr: dpr(), safe: safe(), scale: app.renderer.size.scale }) : computeLayout({ w, h, dpr: dpr(), safe: safe() });
+    st.L = app ? computeLayout({ w, h, dpr: dpr(), safe: safe(), scale: app.renderer.size.base }) : computeLayout({ w, h, dpr: dpr(), safe: safe() });
     const touch = forceTouch ?? st.L.name !== 'desktop';
     st.tl = hudLayout(st.L, { touch: true }).tl;
     if (st.tc) st.tc.setLayout(st.tl); else st.tc = createTouchControls(st.tl, { hero: () => [40, 88], mouse: false });

@@ -11,6 +11,7 @@ export const FRAME_LAYOUT = [
   ['uSky', 'vec4'], ['uGround', 'vec4'], ['uShadowTint', 'vec4'], ['uHaze', 'vec4'],
   ['uTime', 'vec4'],       // seconds, seconds stepped to 1/8 s, frame dt, 0
   ['uDepth', 'vec4'],      // near, far, pitch sin, pitch cos
+  ['uPix', 'vec4'],        // detail (texels a base texel, size.js), round(detail) (whole), 0, 0
 ];
 export const FRAME_BINDING = 0;
 
@@ -18,7 +19,7 @@ export const FRAME_GLSL = `
 layout(std140) uniform Frame {
   mat4 uViewProj; mat4 uInvViewProj; mat4 uTexelView;
   vec4 uLow; vec4 uCam; vec4 uCamFwd; vec4 uSunDir; vec4 uKey;
-  vec4 uSky; vec4 uGround; vec4 uShadowTint; vec4 uHaze; vec4 uTime; vec4 uDepth;
+  vec4 uSky; vec4 uGround; vec4 uShadowTint; vec4 uHaze; vec4 uTime; vec4 uDepth; vec4 uPix;
 };
 `;
 

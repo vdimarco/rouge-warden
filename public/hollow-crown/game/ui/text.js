@@ -160,7 +160,7 @@ export const SETTINGS = [
   { key: 'quickCast', label: 'Quick cast', kind: 'toggle' },
   { key: 'damageNumbers', label: 'Damage numbers', kind: 'toggle' },
   { key: 'graphics', label: 'Graphics', kind: 'choice', options: ['low', 'medium', 'high'] },
-  { key: 'pixelSize', label: 'Pixel size', kind: 'choice', options: ['small', 'medium', 'large'] },
+  { key: 'pixelSize', label: 'Pixel size', kind: 'choice', options: ['fine', 'small', 'medium', 'large'] },
   { key: 'lights', label: 'Lights', kind: 'choice', options: [64, 128, 256] },
   { key: 'shadows', label: 'Shadows', kind: 'toggle' },
   { key: 'reducedMotion', label: 'Reduced motion', kind: 'toggle' },

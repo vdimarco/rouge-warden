@@ -71,6 +71,20 @@ await test('colorblind: a toggle in the settings screen, saved, read live (no ap
   const r = applySettings(createSettings(null), {});
   assert.ok(!r.missing.includes('colorblind'));
 });
+await test('pixel size: fine is the default, an old save of medium moves to fine once, a new choice of medium stays', () => {
+  assert.equal(SETTINGS_DEFAULTS.pixelSize, 'fine');
+  assert.equal(createSettings(memory()).get('pixelSize'), 'fine');
+  const old = memory(); old.setItem(SETTINGS_STORAGE, JSON.stringify({ pixelSize: 'medium', master: 0.5 }));
+  const st = createSettings(old);
+  assert.equal(st.get('pixelSize'), 'fine', 'a save from before version 2 with medium');
+  assert.equal(st.get('master'), 0.5);
+  const large = memory(); large.setItem(SETTINGS_STORAGE, JSON.stringify({ pixelSize: 'large' }));
+  assert.equal(createSettings(large).get('pixelSize'), 'large', 'another old choice is kept');
+  const s = memory(), n = createSettings(s);
+  assert.equal(n.set('pixelSize', 'medium'), true);
+  assert.equal(createSettings(s).get('pixelSize'), 'medium', 'medium chosen now is kept after a reload');
+  assert.ok(ROWS.some((r) => r.key === 'pixelSize' && r.options.includes('fine')));
+});
 await test('team cue: enemy heroes get a notched ring, allies a closed ring, the player none', () => {
   assert.equal(NOTCHES.ally, 0); assert.equal(NOTCHES.enemy, 4);
   const en = cueShapes('enemy'), al = cueShapes('ally');

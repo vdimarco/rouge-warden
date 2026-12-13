@@ -101,7 +101,7 @@ export function installTestHooks(app) {
     camera(x, z) { camera.setFollowing(false); camera.set(x, z); return camera.info(); },
     cameraInfo() {
       const c = renderer.camera;
-      return { snapped: c.snapped.slice(), frac: c.frac.slice(), texelWorld: c.texelWorld, lowRes: renderer.size.low.slice(), scale: renderer.size.scale, target: [camera.x, camera.z], zoom: camera.zoom };
+      return { snapped: c.snapped.slice(), frac: c.frac.slice(), texelWorld: c.texelWorld, lowRes: renderer.size.low.slice(), scale: renderer.size.scale, detail: renderer.size.detail, base: renderer.size.base, target: [camera.x, camera.z], zoom: camera.zoom };
     },
     // World point -> low-res buffer pixel [x, y], y from the top (readLowRes rows are bottom-up).
     project(x, y, z) {

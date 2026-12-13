@@ -31,7 +31,7 @@ await page.evaluate(async () => {
 const pan = (speed, seconds) => page.evaluate(({ speed, seconds }) => {
   const tb = window.tb, r = tb.r, gl = r.gl;
   const [W, H] = r.size.low, S = r.size.scale, [DW, DH] = r.size.device;
-  const B = 12, DB = (B + 1) * S; // border left out, in low-res and device pixels
+  const B = 12, DB = Math.ceil((B + 1) * S); // border left out, in low-res and device pixels
   const dir = [0.8, 0.6], fps = 30, frames = Math.round(seconds * fps);
   const start = [60, 63];
   let prev = null, prevCam = null, prevCanvas = null;
@@ -68,13 +68,19 @@ const pan = (speed, seconds) => page.evaluate(({ speed, seconds }) => {
       const step = Math.hypot(cam.cx / cam.tw - prevCam.cx / prevCam.tw, cam.cy / cam.tw - prevCam.cy / prevCam.tw);
       res.maxStep = Math.max(res.maxStep, step); res.minStep = Math.min(res.minStep, step);
       // 2. canvas: device pixel x shows world texel floor(x / S + frac + 1) + texel (both axes).
+      // The upscale is sharp-bilinear (shaders/upscale.glsl.js): a device pixel whose footprint crosses a
+      // texel edge blends the two, so only interior pixels (footprint inside one texel in both frames)
+      // must match exactly.
       const wtex = (x, fr, t) => Math.floor((x + 0.5) / S + fr + 1) + t;
+      const inner = (x, fr) => { const l = (x + 0.5) / S + fr + 1, f = l - Math.floor(l), r = 0.5 / S - 1e-6; return f >= r && f <= 1 - r; };
       for (let y = DB; y < DH - DB; y += 7) for (let x = DB; x < DW - DB; x += 5) {
+        if (!inner(x, cam.fx) || !inner(y, cam.fy)) continue;
         const Wx = wtex(x, cam.fx, cam.tx), Wy = wtex(y, cam.fy, cam.ty);
-        // first device pixel of that texel in the previous frame
-        const xp = Math.ceil(S * (Wx - prevCam.tx - prevCam.fx - 1) - 0.5), yp = Math.ceil(S * (Wy - prevCam.ty - prevCam.fy - 1) - 0.5);
+        // the device pixel nearest that texel's centre in the previous frame
+        const xp = Math.round(S * (Wx - prevCam.tx - prevCam.fx - 0.5) - 0.5), yp = Math.round(S * (Wy - prevCam.ty - prevCam.fy - 0.5) - 0.5);
         if (xp < DB || yp < DB || xp >= DW - DB || yp >= DH - DB) continue;
         if (wtex(xp, prevCam.fx, prevCam.tx) !== Wx || wtex(yp, prevCam.fy, prevCam.ty) !== Wy) { res.canvasMismatch++; continue; }
+        if (!inner(xp, prevCam.fx) || !inner(yp, prevCam.fy)) continue;
         const i = (y * DW + x) * 4, j = (yp * DW + xp) * 4;
         res.canvasCompared++;
         if (canvas[i] !== prevCanvas[j] || canvas[i + 1] !== prevCanvas[j + 1] || canvas[i + 2] !== prevCanvas[j + 2]) res.canvasMismatch++;
@@ -108,6 +114,20 @@ await check('slow pan (0.3 tiles/s): offset moves under one texel per frame, sti
   assert.equal(slow.mismatched, 0, `${slow.mismatched} changed pixels`);
   assert.equal(slow.canvasMismatch, 0, `${slow.canvasMismatch} canvas mismatches`);
   return `per-frame shift ${slow.maxStep.toFixed(3)} texels (${(slow.maxStep * slow.scale).toFixed(2)} device px)`;
+});
+
+// 3b. Fine pixels (user 2026-12-13): pixelSize 'fine' on a 1280x720 canvas draws 854x480 texels at 1.5 device
+// px each, through the sharp-bilinear upscale. Static texels still match after the whole-texel shift, and the
+// interior device pixels of every texel follow frac * S.
+await page.evaluate(() => { const c = document.getElementById('c'); c.style.width = '1280px'; c.style.height = '720px'; window.tb.r.setPixelSize('fine'); });
+const fine = await pan(3, 4);
+await check('fine pixels (scale 1.5, sharp-bilinear): a pan keeps static pixels and follows frac * S', async () => {
+  assert.ok(fine.scale > 1 && !Number.isInteger(fine.scale), `scale ${fine.scale}`);
+  assert.ok(fine.compared > fine.frames * 1000, `compared only ${fine.compared}`);
+  assert.equal(fine.mismatched, 0, `${fine.mismatched} of ${fine.compared} pixels changed`);
+  assert.ok(fine.canvasCompared > 1000, `canvas samples ${fine.canvasCompared}`);
+  assert.equal(fine.canvasMismatch, 0, `${fine.canvasMismatch} canvas pixels did not follow frac * S`);
+  return `${fine.frames} frames at low ${fine.low.join('x')} x${fine.scale}; ${fine.compared} pixel pairs, ${fine.canvasCompared} canvas samples, 0 changed`;
 });
 
 // 4. lane-dusk on the game page. Frame pairs are aligned by the whole-texel shift that matches best.

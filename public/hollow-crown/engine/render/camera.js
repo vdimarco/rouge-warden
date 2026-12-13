@@ -15,11 +15,14 @@ export function createPixelCamera(opts = {}) {
   const zooms = opts.zoomSteps || CONFIG.zoomPxPerTile;
   const sp = Math.sin(pitch), cp = Math.cos(pitch);
   let pxPerTile = opts.pxPerTile || CONFIG.pxPerTile;
+  // Detail (size.js): texels a base texel. Zoom steps and setPxPerTile are in base texels a tile; the
+  // camera draws pxPerTile x detail texels a tile, so a finer target keeps the same framing.
+  const detail = typeof opts.detail === 'function' ? opts.detail : () => 1;
   const tgt = new Float64Array(3); // x, y, z
   // Output (reused, never reallocated).
   const out = {
     view: new Float32Array(16), texelView: new Float32Array(16), proj: new Float32Array(16), viewProj: new Float32Array(16), invViewProj: new Float32Array(16),
-    snapped: [0, 0], texel: [0, 0], frac: [0, 0], texelWorld: 1 / pxPerTile, pxPerTile,
+    snapped: [0, 0], texel: [0, 0], frac: [0, 0], texelWorld: 1 / pxPerTile, pxPerTile, detail: 1,
     rect: [0, 0, 0, 0], low: [0, 0], view2: [0, 0], forward: [0, -sp, -cp], right: [1, 0, 0], up: [0, cp, -sp],
     pitch, near: NEAR, far: FAR, depthOrigin: DEPTH_ORIGIN, center: [0, 0],
   };
@@ -33,8 +36,9 @@ export function createPixelCamera(opts = {}) {
 
     // lowW, lowH: low-res target size including the 1-texel margin.
     update(lowW, lowH) {
-      const t = 1 / pxPerTile;
-      out.texelWorld = t; out.pxPerTile = pxPerTile;
+      const det = detail(), ppt = pxPerTile * det;
+      const t = 1 / ppt;
+      out.texelWorld = t; out.pxPerTile = ppt; out.detail = det;
       out.low[0] = lowW; out.low[1] = lowH;
       out.view2[0] = lowW - 2; out.view2[1] = lowH - 2;
       cx = tgt[0];
@@ -56,7 +60,7 @@ export function createPixelCamera(opts = {}) {
       // Same view in texel units without the x/y translation (constant for a zoom level). Shaders
       // quantize it to 1/16 texel, then subtract the whole-texel camera position: exact in float,
       // so static vertices land on the same subpixel spots every frame (see shaders/common).
-      const TV = out.texelView, k = pxPerTile;
+      const TV = out.texelView, k = ppt;
       TV.fill(0);
       TV[0] = k; TV[5] = cp * k; TV[9] = -sp * k; TV[6] = sp; TV[10] = cp; TV[14] = -DEPTH_ORIGIN; TV[15] = 1;
       // Ortho: half extents in world units from the low-res size.

@@ -315,3 +315,12 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Browser checks at 1280x720, 390x844 and 844x390 (`item-use.e2e.mjs`), key labels and hint once (`hud-feedback.e2e.mjs`)
 - [ ] Touch drag to aim a targeted item (a tap now aims it at the best target or at the hero)
 - [ ] Pad aim preview for targeted items (the pad uses them at once, auto-aimed)
+
+## Fine pixels (playtest 2026-12-13, "they're too pixel")
+
+- [x] Pixel size `fine` (default): 2 texels a classic texel at the same framing, fine area cap, Low keeps the classic grid (`engine/render/size.js`, `camera.js`, `index.js`)
+- [x] Sharp-bilinear upscale for fractional scales (`shaders/upscale.glsl.js`); shimmer.e2e fine pan
+- [x] Bars, hit numbers, particles, effect pen and character scale in base texels; UI scale on the base scale
+- [x] Settings: fine, small, medium, large; old saved medium moves to fine once (`meta.test.mjs`)
+- [x] Before and after shots (`games/hollow-crown/shots/feedback-gfx/`)
+- [ ] Soft fog-of-war edges where vision blockers cut the discs; softer lamp glare

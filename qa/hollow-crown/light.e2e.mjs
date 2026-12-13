@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+const PIXELS = process.env.PIXELS || 'fine'; // pixel size of the game page (fine: the default since 2026-12-13)
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/e3');
 const PAGE = SITE + '/hollow-crown/__light_check.html';
 const BED = SITE + '/hollow-crown/__light_bed.js';
@@ -494,7 +495,7 @@ await check('moods: day, dusk and night renders saved next to mood-2-day, mood-3
 await check('pool on the real scene: lamp rays in lane-dusk show 3 or 4 shades (dusk and night)', async () => {
   const gp = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   gp.on('pageerror', (e) => errors.push('game: ' + e.message));
-  await gp.goto(SITE + '/hollow-crown/?test');
+  await gp.goto(SITE + '/hollow-crown/?test&pixels=' + PIXELS);
   await gp.waitForFunction(() => window.__hc, null, { timeout: 60000 });
   await gp.evaluate(async () => { await window.__hc.ready; });
   for (const mood of ['dusk', 'night']) {
@@ -567,7 +568,7 @@ await check('pool on the real scene: lamp rays in lane-dusk show 3 or 4 shades (
 await check('bands on the real scene: bridge and ring show at most 10 shades each (dusk, night)', async () => {
   const gp = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   gp.on('pageerror', (e) => errors.push('game: ' + e.message));
-  await gp.goto(SITE + '/hollow-crown/?test');
+  await gp.goto(SITE + '/hollow-crown/?test&pixels=' + PIXELS);
   await gp.waitForFunction(() => window.__hc, null, { timeout: 60000 });
   await gp.evaluate(async () => { await window.__hc.ready; });
   const res = [];
@@ -618,7 +619,7 @@ const NIGHT_DARK_MAX = 75, NIGHT_DARK_TARGET = 55;
 await check('night in a live match: mean near black share at most 75% on 4 fixed spots (target 55%), lamp pools still bright', async () => {
   const gp = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   gp.on('pageerror', (e) => errors.push('game: ' + e.message));
-  await gp.goto(SITE + '/hollow-crown/?test&quality=low&seed=3');
+  await gp.goto(SITE + '/hollow-crown/?test&quality=low&seed=3&pixels=' + PIXELS);
   await gp.waitForFunction(() => window.__hc, null, { timeout: 60000 });
   await gp.evaluate(async () => { await window.__hc.ready; });
   await gp.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3 }));

@@ -63,6 +63,23 @@ check('pixelSize small/medium/large aims at 300/240/180 rows', () => {
   assert.equal(l.view[1], 180);
 });
 
+check('pixelSize fine: twice the texels of medium at the same framing, sharp-bilinear scale, capped area', () => {
+  const f = lowResSize(1280, 720, { pixelSize: 'fine' });
+  assert.equal(f.base, 3); assert.equal(f.detail, 2); assert.equal(f.scale, 1.5);
+  assert.deepEqual(f.view, [854, 480]);
+  const hd = lowResSize(1920, 1080, { pixelSize: 'fine' });
+  assert.equal(hd.base, 5); assert.equal(hd.scale, 2.5); assert.equal(hd.view[1], 432);
+  const low = lowResSize(1280, 720, { pixelSize: 'fine', quality: 'low' });
+  assert.equal(low.detail, 1, 'Low graphics keeps the classic grid'); assert.equal(low.scale, 3);
+  for (let w = 200; w <= 4000; w += 53) for (const asp of [0.46, 0.75, 1.78, 2.2]) {
+    const h = Math.max(120, Math.round(w / asp)), r = lowResSize(w, h, { pixelSize: 'fine' }), m = lowResSize(w, h);
+    assert.equal(r.base, m.scale, 'the base scale is the medium scale');
+    assert.ok(r.scale >= 1 && r.detail >= 1 && r.detail <= 2 && Number.isInteger(r.detail * 4), `detail ${r.detail} at ${w}x${h}`);
+    assert.ok(r.low[0] * r.low[1] <= 440000 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
+    assert.equal(r.view[1], Math.ceil((h * r.detail) / r.base - 1e-9));
+  }
+});
+
 // ---- pixel camera ----
 check('camera snap: remainder in [-0.5, 0.5] texels and snapped is whole texels', () => {
   const cam = createPixelCamera({ pitchDeg: 50, pxPerTile: 14 });

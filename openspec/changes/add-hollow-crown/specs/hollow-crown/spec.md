@@ -200,13 +200,21 @@ The match SHALL run a 5-minute day-night cycle (dawn, day, dusk, night) that cha
 
 ### Requirement: The world is drawn as lit pixel art
 
-Every frame SHALL be rendered in 3D at a low resolution (about 427 x 240 at 1280 x 720) and scaled up by a whole number with no blur. Units SHALL have a dark 1-pixel outline, never a light one. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default pixel size (fine) SHALL draw about twice the rows of the classic grid (854 x 480 at 1280 x 720, 768 x 432 at 1920 x 1080) at the same framing; the classic grid (about 427 x 240 at 1280 x 720, a whole-number scale) SHALL stay available as medium, with large for bigger pixels. Low graphics MAY keep the classic grid for the frame budget. Units SHALL have a dark 1-pixel outline, never a light one. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
 
 #### Scenario: Hero size on screen
 
 - GIVEN a 1280 x 720 window at default zoom
 - WHEN the player's hero stands on a lane
-- THEN the hero is at least 21 low-res pixels tall and a melee creep 16 to 18 (R4 P4A, D4: characters drawn 1.4x)
+- THEN the hero is at least 21 base pixels tall and a melee creep 16 to 18 (R4 P4A, D4: characters drawn 1.4x); a base pixel is one texel of the classic grid, two texels of the fine grid
+
+#### Scenario: Fine pixels by default
+
+- GIVEN a new player, or a player whose saved pixel size is the old default medium, at 1280 x 720 on Medium or High graphics
+- WHEN a match is shown
+- THEN the world is drawn at 854 x 480 texels, 1.5 screen pixels each, with the same view of the map as before; heroes, health bars and hit numbers keep their size on screen
+- AND a pan moves the image smoothly with no texel changing colour on static ground (sharp-bilinear upscale, checked by shimmer.e2e)
+- AND the settings offer fine, small, medium and large, and large shows the old big pixels
 
 #### Scenario: Light pool
 
@@ -463,7 +471,7 @@ The HUD SHALL fit 1280 x 720 desktop, 390 x 844 portrait and 844 x 390 landscape
 
 - GIVEN a match in progress on a phone
 - WHEN the phone turns from portrait to landscape
-- THEN the game keeps running, the layout changes to landscape, and the pixel size stays a whole-number scale
+- THEN the game keeps running, the layout changes to landscape, and the base pixel size stays a whole-number scale
 
 ### Requirement: Bots play a full match
 

@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
+const PIXELS = process.env.PIXELS || 'fine'; // pixel size of the game page (fine: the default since 2026-12-13)
 const SHOTS = process.env.SHOTS || null;
 const MAX = Number(process.env.GROUND_MAX || 25), TARGET = Number(process.env.GROUND_TARGET || 12);
 const SPOTS = [['causeway-west', 9, 60], ['causeway-south', 10, 92], ['crownscar-mid', 40, 88], ['crownscar-base', 28, 100], ['reedmarch-west', 45, 119]];
@@ -30,7 +31,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const errors = [];
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(SITE + '/hollow-crown/?test&quality=low&seed=3');
+await page.goto(SITE + '/hollow-crown/?test&quality=low&seed=3&pixels=' + PIXELS);
 await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
 await page.evaluate(async () => { await window.__hc.ready; });
 await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3 }));
