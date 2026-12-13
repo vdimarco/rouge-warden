@@ -121,6 +121,121 @@ test('flow: a unit off the routed field (in a wall cell) is led back to the fiel
   assert.ok(v[1] > 0.5, 'does not point back toward the open band');
 });
 
+// The gates on the map (playtest 2026-12-13, "I can't go through the metal gate ... Middle"): a gate body
+// of radius 2 filled the diagonal middle lane, so the move router (standSpot and routeAround, as
+// game/main.js orders a hero) found no way past either Crownscar gate and sent the hero about 87 tiles
+// round by another lane. Each check runs on the real map, both sides, all three lanes.
+const HC = await import('../../public/hollow-crown/game/bots/headless.js');
+const NAV = await import('../../public/hollow-crown/engine/nav/index.js');
+const MAPJSON = JSON.parse((await import('node:fs')).readFileSync(new URL('../../public/hollow-crown/game/content/map/ardenmere.json', import.meta.url), 'utf8'));
+const MASK_STRUCT = 32;
+function mapMatch() {
+  const m = HC.createHeadlessMatch({ level: MAPJSON, seed: 1, size: 1 });
+  m.ctx.world.commit();
+  return m;
+}
+const routeLen = (a, pts) => { let L = 0, p = a; for (const q of pts) { L += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; } return L; };
+// A move order as game/main.js gives it: the stand spot, then the corner points round the buildings.
+function order(m, from, to, B = []) {
+  const grid = m.ctx.nav;
+  const sp = NAV.standSpot(grid, to[0], to[1], 0.5, { maxR: 4, from, bodies: NAV.structureBodies(m.ctx.world, MASK_STRUCT, B) });
+  if (!sp) return null;
+  const r = NAV.routeAround(grid, from, sp, 0.5, B);
+  if (!r) return null;
+  const pts = r.length ? r : [sp];
+  return { pts, len: routeLen(from, pts), straight: Math.hypot(sp[0] - from[0], sp[1] - from[1]) };
+}
+// Each lane's points in a team's walking order (team 1 walks it from the far end).
+const lanePts = (m, k, team) => { const P = m.ctx.level.lanes[k].points.map((p) => p.slice(0, 2)); return team === 0 ? P : P.reverse(); };
+// The point 6 tiles before and after a gate along its lane, in a team's walking order.
+function aroundGate(m, g) {
+  const P = m.ctx.level.lanes[g.lane].points;
+  let best = null;
+  for (let k = 0; k + 1 < P.length; k++) {
+    const [ax, az] = P[k], dx = P[k + 1][0] - ax, dz = P[k + 1][1] - az, L = Math.hypot(dx, dz);
+    const t = Math.max(0, Math.min(1, ((g.x - ax) * dx + (g.z - az) * dz) / (L * L)));
+    const d = Math.hypot(ax + dx * t - g.x, az + dz * t - g.z);
+    if (!best || d < best.d) best = { d, ux: dx / L, uz: dz / L };
+  }
+  return [[g.x - best.ux * 6, g.z - best.uz * 6], [g.x + best.ux * 6, g.z + best.uz * 6]];
+}
+function checkGates(m, why) {
+  const gates = m.rules.state().structures.filter((s) => s.type === 'gate');
+  assert.equal(gates.length, 6, 'six gates');
+  const notes = [];
+  for (const g of gates) for (const [a, b] of [aroundGate(m, g), aroundGate(m, g).reverse()]) {
+    const o = order(m, a, b);
+    assert.ok(o, `${why}: no way past the team ${g.team} gate at ${g.x}, ${g.z}`);
+    assert.ok(o.len <= o.straight * 1.25 + 1, `${why}: past the team ${g.team} gate at ${g.x}, ${g.z} the hero walks ${o.len.toFixed(1)} tiles for ${o.straight.toFixed(1)}`);
+    notes.push(o.len.toFixed(1));
+  }
+  return notes;
+}
+
+test('map: a hero walks each lane from its fountain to the enemy end and back, past every gate, both sides', () => {
+  const m = mapMatch();
+  const notes = [];
+  for (const team of [0, 1]) {
+    const h = m.heroes.find((x) => x.team === team), i = m.ctx.world.idx(h.id), f = m.ctx.world.f;
+    const home = [f.x[i], f.z[i]];
+    for (let k = 0; k < m.ctx.level.lanes.length; k++) {
+      const way = [home, ...lanePts(m, k, team)];
+      const legs = [];
+      for (let q = 0; q + 1 < way.length; q++) legs.push([way[q], way[q + 1]]);
+      for (let q = way.length - 1; q > 0; q--) legs.push([way[q], way[q - 1]]);
+      let walked = 0, line = 0;
+      for (const [a, b] of legs) {
+        const o = order(m, a, b);
+        assert.ok(o, `team ${team} lane ${k}: no way from ${a} to ${b}`);
+        assert.ok(o.len <= o.straight * 1.25 + 2, `team ${team} lane ${k}: ${a} to ${b} takes ${o.len.toFixed(1)} tiles for ${o.straight.toFixed(1)}`);
+        walked += o.len; line += o.straight;
+      }
+      notes.push(`${team}/${m.ctx.level.lanes[k].id} ${walked.toFixed(0)} of ${line.toFixed(0)}`);
+    }
+  }
+  console.log(`    there and back, routed tiles of straight tiles: ${notes.join(', ')}`);
+});
+
+test('map: a hero gets past each standing gate both ways, and a broken gate never blocks', () => {
+  const m = mapMatch();
+  console.log(`    6 tiles before to 6 after, standing: ${checkGates(m, 'standing').join(' ')}`);
+  const f = m.ctx.world.f;
+  for (const s of m.rules.state().structures) if (s.type === 'gate') {
+    for (let k = 0; k < m.ctx.world.count; k++) {
+      const i = m.ctx.world.live[k];
+      if ((f.mask[i] & MASK_STRUCT) && Math.hypot(f.x[i] - s.x, f.z[i] - s.z) < 0.1) S.kill(m.ctx, i, -1);
+    }
+  }
+  stepSim(m.ctx);
+  const left = NAV.structureBodies(m.ctx.world, MASK_STRUCT, []);
+  for (let b = 0; b < left.length; b += 3) assert.ok(!m.rules.state().structures.some((s) => s.type === 'gate' && Math.hypot(s.x - left[b], s.z - left[b + 1]) < 0.1), 'a broken gate still has a body');
+  console.log(`    broken: ${checkGates(m, 'broken').join(' ')}`);
+});
+
+test('map: the sim walks a hero past each middle gate in under 4 s, both ways, both sides', () => {
+  const m = mapMatch(), ctx = m.ctx, f = ctx.world.f;
+  const h = m.heroes.find((x) => x.team === 0), i = ctx.world.idx(h.id);
+  const notes = [];
+  for (const g of m.rules.state().structures.filter((s) => s.type === 'gate' && ctx.level.lanes[s.lane].id === 'crownscar')) {
+    for (const side of [-1.5, 0, 1.5]) for (const [a0, b0] of [aroundGate(m, g), aroundGate(m, g).reverse()]) {
+      const dx = (b0[1] - a0[1]) / 12, dz = -(b0[0] - a0[0]) / 12; // across the lane
+      const a = [a0[0] + dx * side, a0[1] + dz * side], b = [b0[0] + dx * side, b0[1] + dz * side];
+      f.x[i] = a[0]; f.z[i] = a[1];
+      issue(ctx, h.id, { type: 'stop' }); stepSim(ctx);
+      const o = order(m, a, b);
+      assert.ok(o, `no order past the gate at ${g.x}, ${g.z}`);
+      let t = 0;
+      for (const p of o.pts) {
+        issue(ctx, h.id, { type: 'move', x: p[0], z: p[1] });
+        for (; t < 120; t++) { f.hp[i] = 1e5; stepSim(ctx); if (Math.hypot(f.x[i] - p[0], f.z[i] - p[1]) < 0.4) break; }
+      }
+      assert.ok(t < 120, `the hero did not get past the gate at ${g.x}, ${g.z} from ${a.map((v) => v.toFixed(1))} in 4 s (at ${f.x[i].toFixed(1)}, ${f.z[i].toFixed(1)})`);
+      notes.push((t / 30).toFixed(1));
+    }
+  }
+  console.log(`    seconds past the middle gates: ${notes.join(' ')}`);
+});
+
 for (const [name, fn] of tests) {
   try { await fn(); passed++; console.log(`ok - ${name}`); }
   catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); }

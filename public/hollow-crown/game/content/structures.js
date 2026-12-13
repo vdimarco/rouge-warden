@@ -17,7 +17,10 @@ function building(id, o) {
 export const STRUCTURES = {
   watch: building('watch', { tier: 1, backdoor: false, hp: 1600, armor: 10, damage: 110, interval: 1.0, range: 7.5, radius: 1.5, gold: { team: 100, last: 50 } }),
   keep: building('keep', { tier: 2, backdoor: true, hp: 2000, armor: 12, damage: 130, interval: 1.0, range: 7.5, radius: 1.5, gold: { team: 100, last: 50 } }),
-  gate: building('gate', { tier: 3, backdoor: true, hp: 1800, armor: 10, radius: 2, gold: { team: 150, last: 0 } }),
+  // Gate radius 1.75: with the walker's radius it reaches the model's side walls (4.4 wide). At 2 the body
+  // filled the diagonal Crownscar lane: the gaps beside the two middle gates were under the move router's
+  // margin (engine/nav/stand.js), so a hero sent past one walked about 87 tiles round by another lane.
+  gate: building('gate', { tier: 3, backdoor: true, hp: 1800, armor: 10, radius: 1.75, gold: { team: 150, last: 0 } }),
   // Spire gold is not in the BIBLE; it pays like a Gate.
   spire: building('spire', { tier: 4, backdoor: true, hp: 2200, armor: 14, damage: 150, interval: 1.0, range: 8, radius: 1.5, gold: { team: 150, last: 0 } }),
   crownstone: building('crownstone', { tier: 5, backdoor: true, hp: 5000, armor: 15, radius: 3 }),

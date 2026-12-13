@@ -525,6 +525,12 @@ Heroes, creeps and monsters SHALL keep moving while they have somewhere to go: r
 - WHEN it reaches the tower
 - THEN it walks round the tower on the open side and reaches the point within 4 seconds
 
+#### Scenario: A hero walks past a gate on its lane
+
+- GIVEN a hero 6 tiles before a standing gate (its own team's or the enemy's) on any of the three lanes, on either side
+- WHEN the player orders a move to 6 tiles past the gate along the lane, or back
+- THEN the hero walks round the gate in that lane, no more than a quarter longer than the straight line plus 1 tile, and gets there within 4 seconds; once the gate is destroyed the way is straight
+
 #### Scenario: A chased unit behind a building
 
 - GIVEN a unit that attacks a target standing at the far side of a building
