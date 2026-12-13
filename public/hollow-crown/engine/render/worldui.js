@@ -7,8 +7,13 @@
 //   plate over the bar in nameColor; short: the 3-letter form; prio: higher keeps the full name where plates
 //   overlap; self: the player's own hero (gold plate frame and a gold marker over it) }
 // Name labels are laid out after every bar is projected: by prio, each plate takes the first free place of
-// full name, full name one plate higher, short name, short name higher; with none free it draws short at
-// FADE_ALPHA. Every plate is kept inside the view. lastLabels() reads the layout of the last build.
+// full name (over the bar, half a plate left or right, one plate higher, higher and left or right), then the
+// same places with the short name; with none free it draws short at FADE_ALPHA (not at all where it would
+// cover the player's own plate). A plate away from its bar gets a leader, a 1 px line in its colour down to
+// the bar. Places under a HUD box (setLabelKeepOut, the last frame's HUD) are not free; the player's own
+// plate only avoids the fixed HUD (the HUD's passing boxes move off it instead, main.js). Every plate is kept
+// inside the view. Labels draw last, so hit numbers never cover them; a number that would sit on a whole
+// plate moves up over it. lastLabels() and lastNumbers() read the layout of the last build.
 // Number: { x, y, z, text (string or number), color, dx, dy (whole low-res px from the point, y up; default 0),
 //   scale (1 or 2: glyph pixel size; default 1) }. Hit numbers (P3B) sit dy px above their unit's bar.
 import { program, track } from '../gl/index.js';
@@ -149,7 +154,14 @@ function numberAt(n) {
   const c = colorOf(n.color, C.text);
   const len = textLength(n.text);
   const sc = n.scale === 2 ? 2 : 1;
-  const x = Math.round(P[0] - (len * 4 - 1) * sc / 2 + (n.dx || 0)) | 0, y = Math.round(P[1] + (n.dy || 0)) | 0;
+  const x = Math.round(P[0] - (len * 4 - 1) * sc / 2 + (n.dx || 0)) | 0;
+  let y = Math.round(P[1] + (n.dy || 0)) | 0;
+  if (lN) y = clearOfLabels(x, y - 1, (len * 4) * sc + 1, 5 * sc + 1) + 1;
+  if (numN < MAX_NUMS) {
+    // checks only: the number's box in texels (GL y up), in a typed array (a double in an object field boxed)
+    const o = numN++ * 4;
+    NUMR[o] = x * M + OX; NUMR[o + 1] = (y - 1) * M + OY; NUMR[o + 2] = ((len * 4) * sc + 1) * M; NUMR[o + 3] = (5 * sc + 1) * M;
+  }
   gScale = sc;
   glyphs(n.text, x + 1, y - 1, C.ink); // 1 px ink shadow
   glyphs(n.text, x, y, c);
@@ -162,7 +174,20 @@ const LB = new Int32Array(MAX_LABELS), LX = new Float64Array(MAX_LABELS), LY = n
 const LOX = new Float64Array(MAX_LABELS), LOY = new Float64Array(MAX_LABELS), LW = new Float64Array(MAX_LABELS), LS = new Float64Array(MAX_LABELS);
 const LP = new Float64Array(MAX_LABELS), ORD = new Int32Array(MAX_LABELS);
 const RX = new Float64Array(MAX_LABELS), RY = new Float64Array(MAX_LABELS), RW = new Float64Array(MAX_LABELS), RN = new Int32Array(MAX_LABELS), RA2 = new Float32Array(MAX_LABELS);
+const LSELF = new Uint8Array(MAX_LABELS), LLEAD = new Uint8Array(MAX_LABELS);
 let lN = 0, vW = 0, vH = 0;
+// HUD keep-out (setLabelKeepOut): rects in texels, GL y up (x0, y0, x1, y1), and 1 for a passing box (a
+// banner, a hint, the card) the player's own plate does not avoid.
+const MAX_KO = 48;
+const KO = new Float64Array(MAX_KO * 4), KOT = new Uint8Array(MAX_KO);
+let koN = 0;
+// Set the HUD boxes labels keep out of (texels of the low-res target, GL y up); n rects from list
+// [x0, y0, x1, y1, ...] with passing[k] 1 for a passing box. Kept until the next call.
+export function setLabelKeepOut(list, passing, n) {
+  koN = Math.min(MAX_KO, n | 0);
+  for (let k = 0; k < koN * 4; k++) KO[k] = list[k];
+  for (let k = 0; k < koN; k++) KOT[k] = passing ? passing[k] : 0;
+}
 // LU: base px a label pixel (camera.lpx texels a label pixel / M; at least 1): names stay 12 css px tall or
 // more on phones, where a base px is small (renderer: uiCam.lpx).
 let LU = 1;
@@ -175,22 +200,42 @@ function noteLabel(b) {
   const k = lN++;
   LB[k] = -1; LX[k] = P[0]; LY[k] = P[1]; LOX[k] = OX; LOY[k] = OY;
   LW[k] = labelWidth(b.name) * LU; LS[k] = labelWidth(b.name, SHORT_N) * LU; LP[k] = b.prio || 0;
+  LSELF[k] = b.self ? 1 : 0;
   return true;
 }
-// A plate (x, y bottom-left, w + 2 LU by LABEL_H LU, base px) overlaps a placed one (1 px apart at least)?
+// A plate (base px, bottom-left x, y; w + 2 LU by LABEL_H LU, with the own marker over it) under a HUD box?
+function underHud(x, y, w, self) {
+  const pw = 2 * LU, ph = (LABEL_H + (self ? 5 : 0)) * LU;
+  const x0 = x * M + OXK, y0 = y * M + OYK, x1 = (x + w + pw) * M + OXK, y1 = (y + ph) * M + OYK;
+  for (let k = 0; k < koN; k++) {
+    if (self && KOT[k]) continue;
+    const o = k * 4;
+    if (x0 < KO[o + 2] && KO[o] < x1 && y0 < KO[o + 3] && KO[o + 1] < y1) return true;
+  }
+  return false;
+}
+let OXK = 0, OYK = 0; // the texel remainder of the label being placed
+// A plate (x, y bottom-left, w + 2 LU by LABEL_H LU, base px) overlaps a placed one (a label pixel apart at
+// least; the own plate's frame and marker count as part of it)?
 function busy(x, y, w, upto) {
-  const pw = 2 * LU, ph = LABEL_H * LU;
+  const pw = 2 * LU, ph = LABEL_H * LU, g = LU;
   for (let j = 0; j < upto; j++) {
     const k = ORD[j];
-    if (RN[k] === 0) continue;
-    if (x <= RX[k] + RW[k] + pw && RX[k] <= x + w + pw && y <= RY[k] + ph && RY[k] <= y + ph) return true;
+    if (RN[k] === 0 || RA2[k] < 1) continue;
+    const f = LSELF[k] ? LU : 0, top = LSELF[k] ? 5 * LU : 0;
+    if (x < RX[k] + RW[k] + pw + f + g && RX[k] - f - g < x + w + pw && y < RY[k] + ph + top + g && RY[k] - f - g < y + ph) return true;
   }
   return false;
 }
 const clampI = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-// Candidate places of a plate, tried in order: centred, half a plate left, half right, one plate higher;
-// first with the full name, then with the short one.
-const TRY_DX = [0, -0.5, 0.5, 0], TRY_UP = [0, 0, 0, 1];
+// Candidate places of a plate, tried in order: centred, half a plate left, half right, one plate higher,
+// higher and half left or right; first with the full name, then with the short one.
+// Then a whole plate to the side, two plates higher, higher and a whole plate to the side, and last under
+// the bar, over the hero's own head (with a leader).
+const TRY_DX = [0, -0.5, 0.5, 0, -0.5, 0.5, -1, 1, 0, -1, 1, 0], TRY_UP = [0, 0, 0, 1, 1, 1, 0, 0, 2, 1, 1, -1], NTRY = TRY_DX.length;
+// (half a plate keeps a label pixel of the plate over the bar's centre; a whole plate clears the next place)
+const tryX = (k, w, c, pw, gap, maxX) => snap(clampI(LX[k] - (w + pw) / 2 + TRY_DX[c] * (TRY_DX[c] * TRY_DX[c] >= 1 ? w + pw + gap : w + pw - 2 * LU), 2, maxX - w - pw));
+const tryY = (k, c, ph, gap, top) => snap(clampI(Math.round(LY[k]) + (TRY_UP[c] < 0 ? -1 - ph - gap : 4 + TRY_UP[c] * (ph + gap)), 2, top));
 // A whole number of texels (label pixels are LU base px; positions snap so letters keep whole texels).
 const snap = (v) => Math.round(v / LU) * LU;
 function layLabels() {
@@ -198,22 +243,51 @@ function layLabels() {
   for (let a = 1; a < lN; a++) { const v = ORD[a]; let b = a - 1; while (b >= 0 && LP[ORD[b]] < LP[v]) { ORD[b + 1] = ORD[b]; b--; } ORD[b + 1] = v; }
   const pw = 2 * LU, ph = LABEL_H * LU, gap = LABEL_GAP * LU;
   const maxX = Math.floor(vW / M) - 2, maxY = Math.floor(vH / M) - 2 - ph;
+  let selfK = -1;
   for (let j = 0; j < lN; j++) {
     const k = ORD[j];
-    RN[k] = 0;
+    RN[k] = 0; RA2[k] = 0; LLEAD[k] = 0;
+    OXK = LOX[k]; OYK = LOY[k];
+    const self = LSELF[k] === 1, top = self ? maxY - 5 * LU : maxY;
     let placed = false;
-    for (let t = 0; t < 8 && !placed; t++) {
-      const short = t >= 4, w = short ? LS[k] : LW[k], c = t & 3;
-      const x = snap(clampI(LX[k] - (w + pw) / 2 + TRY_DX[c] * (w + pw + gap), 2, maxX - w - pw));
-      const y = snap(clampI(Math.round(LY[k]) + 4 + TRY_UP[c] * (ph + gap), 2, maxY));
-      if (busy(x, y, w, j)) continue;
+    // the own plate stays over its bar unless the fixed HUD is there; the others also avoid passing boxes
+    for (let t = 0; t < 2 * NTRY && !placed; t++) {
+      const short = t >= NTRY, w = short ? LS[k] : LW[k], c = t % NTRY;
+      const x = tryX(k, w, c, pw, gap, maxX), y = tryY(k, c, ph, gap, top);
+      if (busy(x, y, w, j) || underHud(x, y, w, self)) continue;
       RX[k] = x; RY[k] = y; RW[k] = w; RN[k] = short ? -SHORT_N : 1; RA2[k] = 1; placed = true;
+      LLEAD[k] = TRY_UP[c] !== 0 || TRY_DX[c] * TRY_DX[c] >= 1 ? 1 : 0;
     }
-    if (!placed) {
+    if (!placed && self) {
+      const w = LW[k];
+      RX[k] = tryX(k, w, 0, pw, gap, maxX); RY[k] = tryY(k, 0, ph, gap, top); RW[k] = w; RN[k] = 1; RA2[k] = 1;
+    } else if (!placed) {
+      // faded and short, at the first place that does not cover the player's own plate (else none)
       const w = LS[k];
-      RX[k] = snap(clampI(LX[k] - (w + pw) / 2, 2, maxX - w - pw)); RY[k] = snap(clampI(Math.round(LY[k]) + 4, 2, maxY)); RW[k] = w; RN[k] = -SHORT_N; RA2[k] = FADE_ALPHA;
+      for (let c = 0; c < NTRY && !placed; c++) {
+        const x = tryX(k, w, c, pw, gap, maxX), y = tryY(k, c, ph, gap, top);
+        if (selfK >= 0 && x < RX[selfK] + RW[selfK] + 3 * LU && RX[selfK] - LU < x + w + pw && y < RY[selfK] + ph + 5 * LU && RY[selfK] - LU < y + ph) continue;
+        RX[k] = x; RY[k] = y; RW[k] = w; RN[k] = -SHORT_N; RA2[k] = FADE_ALPHA; placed = true;
+        LLEAD[k] = TRY_UP[c] !== 0 || TRY_DX[c] * TRY_DX[c] >= 1 ? 1 : 0;
+      }
     }
+    if (self) selfK = k;
   }
+}
+// Whole plates (base px, as laid out) a hit number keeps off: a number box (x, y bottom-left, w, h) that
+// overlaps one moves up over it (a few times, for stacked plates). -> y
+function clearOfLabels(x, y, w, h) {
+  const ph = LABEL_H * LU;
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (let k = 0; k < lN; k++) {
+      if (RN[k] === 0 || RA2[k] < 1) continue;
+      const pw = RW[k] + 2 * LU, f = LSELF[k] ? LU : 0, top = RY[k] + ph + (LSELF[k] ? 5 * LU : 0);
+      if (x < RX[k] + pw + f && RX[k] - f < x + w && y < top + 1 && RY[k] - f < y + h) { y = top + 1; moved = true; }
+    }
+    if (!moved) break;
+  }
+  return y;
 }
 function drawLetters(t, n, x, y, c) {
   let cx = x;
@@ -226,11 +300,22 @@ function drawLetters(t, n, x, y, c) {
 function drawLabels(bars) {
   LAST.length = 0;
   const u = LU, ph = LABEL_H * u;
-  for (let k = 0; k < lN; k++) {
+  // lowest priority first, so the player's own plate draws on top
+  for (let j = lN - 1; j >= 0; j--) {
+    const k = ORD[j];
+    if (RN[k] === 0) continue;
     const b = bars[LB[k]], n = RN[k] < 0 ? -RN[k] : b.name.length, x = RX[k], y = RY[k], w = RW[k], pw = w + 2 * u;
     OX = LOX[k]; OY = LOY[k];
     RA[0] = RA2[k] * (b.alpha === undefined ? 1 : Math.max(0.6, b.alpha));
     const col = colorOf(b.nameColor, C.text);
+    if (LLEAD[k]) {
+      // the leader: from the bar's top up to the plate, under the bar's centre (inside the plate's span)
+      // (a plate beside the bar: first along the bar's top to under the plate)
+      const bx = Math.round(LX[k]), lx = clampI(bx, x + u, x + pw - 2 * u), by = Math.round(LY[k]) + 3;
+      if (lx !== bx) { const a = Math.min(lx, bx), b = Math.max(lx, bx); rect(a, by - 1, b - a + 1, 3, C.ink); rect(a, by, b - a + 1, 1, col); }
+      if (y > by) { rect(lx - 1, by, 3, y - by, C.ink); rect(lx, by, 1, y - by, col); }
+      else if (y + ph < by - 3) { const t = y + ph; rect(lx - 1, t, 3, by - 3 - t, C.ink); rect(lx, t, 1, by - 3 - t, col); }
+    }
     rect(x, y, pw, ph, C.ink);
     if (b.self) {
       // the player's own hero: a gold frame round the plate and a gold marker (5 x 3, pointing down) over it
@@ -244,13 +329,22 @@ function drawLabels(bars) {
     RA[0] = 1;
     if (LAST.length < MAX_LABELS) {
       // checks only: one record per label (the strings already exist; the record is reused)
-      const r = LAST_POOL[LAST.length] || (LAST_POOL[LAST.length] = { text: '', n: 0, x: 0, y: 0, w: 0, h: 0, alpha: 1, self: false, color: null });
+      const r = LAST_POOL[LAST.length] || (LAST_POOL[LAST.length] = { text: '', n: 0, x: 0, y: 0, w: 0, h: 0, alpha: 1, self: false, color: null, leader: false, ax: 0, ay: 0 });
       r.text = b.name; r.n = n; r.x = x * M + OX; r.y = y * M + OY; r.w = pw * M; r.h = ph * M; r.alpha = RA2[k]; r.self = !!b.self; r.color = b.nameColor;
+      r.leader = LLEAD[k] === 1; r.ax = LX[k] * M + OX; r.ay = (LY[k] + 3) * M + OY;
       LAST.push(r);
     }
   }
 }
 const LAST_POOL = [];
+// The last build's hit numbers, for checks: [{ x, y, w, h }] in texels, GL y up (with the ink shadow).
+const MAX_NUMS = 64, NUMR = new Float64Array(MAX_NUMS * 4);
+let numN = 0;
+export function lastNumbers() {
+  const out = [];
+  for (let k = 0; k < numN; k++) out.push({ x: NUMR[k * 4], y: NUMR[k * 4 + 1], w: NUMR[k * 4 + 2], h: NUMR[k * 4 + 3] });
+  return out;
+}
 
 export function buildWorldUI(bars, numbers, project, out) {
   wN = 0; lN = 0;
@@ -264,12 +358,14 @@ export function buildWorldUI(bars, numbers, project, out) {
     barAt(b);
     if (b.name && noteLabel(b)) LB[lN - 1] = k;
   }
-  if (lN) { layLabels(); drawLabels(bars); } else LAST.length = 0;
+  if (lN) layLabels();
+  numN = 0;
   if (numbers) for (let k = 0; k < numbers.length; k++) {
     const n = numbers[k];
     if (cam) projectCam(cam, n); else projectFn(project, n.x, n.y, n.z);
     numberAt(n);
   }
+  if (lN) drawLabels(bars); else LAST.length = 0;
   RES.data = wData; RES.count = wN;
   return RES;
 }

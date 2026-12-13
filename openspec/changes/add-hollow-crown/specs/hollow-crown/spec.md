@@ -1191,3 +1191,10 @@ Every hero on screen SHALL show its name over its health bar in its team colour,
 - GIVEN a match on a phone (390x844 or 844x390)
 - WHEN the player taps the head rows
 - THEN a hero list opens with rows at least 44 css px tall, and a tap on a row shows that hero's card and closes the list (`heroes-read.e2e.mjs`)
+
+#### Scenario: Names stay readable with the HUD busy
+
+- GIVEN the same staged fight with the move hint, the item hint, a First Blood banner and a pinned unit card showing, and hit numbers over the fight
+- WHEN the frame is drawn at 1280x720, 390x844 or 844x390
+- THEN no HUD widget covers the player's own label, no HUD widget or hit number covers any whole label, every label is over its hero's bar or joined to it by a leader line, and every seen hero on screen still has a label (`heroes-read.e2e.mjs`)
+

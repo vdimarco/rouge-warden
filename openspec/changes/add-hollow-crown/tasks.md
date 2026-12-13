@@ -340,4 +340,4 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Card names the role; dead or unseen heroes picked on a head get a brief card (`card.js`, `inspect.js`)
 - [x] Bar team relative to the viewer (Veilwood players saw their own bars red)
 - [x] `heroes-read.e2e.mjs` at 1280x720, 390x844 and 844x390; before and after shots in `games/hollow-crown/shots/feedback-heroes/`
-- [ ] Labels sit under HUD toasts (Ember Tithe, the item hint) when the fight is near the top on a landscape phone
+- [x] Labels sit under HUD toasts (Ember Tithe, the item hint) when the fight is near the top on a landscape phone: passing boxes move off the own hero, labels keep out of the HUD, hit numbers move off plates, leaders tie displaced plates to their bars (critic fix)

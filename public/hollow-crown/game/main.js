@@ -10,7 +10,8 @@
 // ?pixels=fine|small|medium|large (pixel size at boot; under ?test the default is medium),
 // ?debug (F-key toggles and the perf HUD without ?test).
 import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
-import { createRenderer } from '../engine/render/index.js';
+import { createRenderer, lastLabels } from '../engine/render/index.js';
+import { SIZES as HUD_SIZES } from './ui/hud-layout.js';
 import { PIXEL_SIZES } from '../engine/render/size.js';
 import { createLighting, createFogTextures } from '../engine/light/index.js';
 import { createInput, createActions, createPicker, createTouchControls, createPadControls } from '../engine/input/index.js';
@@ -1020,6 +1021,7 @@ export function boot(canvas, opts = {}) {
       y = Math.min(r.y, touch && toast ? toast.y : r.y) - 6 - ph - (touch ? 0 : 26);
     }
     x = Math.max(S.x + 2, Math.min(x, S.x + S.w - 2 - pw)); y = Math.max(S.y + 2, Math.min(y, S.y + S.h - 2 - ph));
+    y = dodgeSelf(L, x, y, pw, ph, false, 1); x = DODGE.x; // off the player's own hero and its name (playtest: heroes)
     // the whole hint is a button: a tap or click closes it
     if (ui.button('hint:item', x, y, pw, ph, null, { style: 'plain' })) { st.itemHint = null; return; }
     const hr = st.itemHintRect = HINT_R; hr.x = x; hr.y = y; hr.w = pw; hr.h = ph;
@@ -1151,7 +1153,7 @@ export function boot(canvas, opts = {}) {
     let w = 0;
     for (const l of lines) w = Math.max(w, ui.fonts.word.measure(l).w);
     const pw = w + 12, ph = lines.length * 10 + 8;
-    const x = area.x + Math.floor((area.w - pw) / 2), y = area.y + 4;
+    const y = dodgeSelf(L, area.x + Math.floor((area.w - pw) / 2), area.y + 4, pw, ph, false, 0), x = DODGE.x;
     ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:move' });
     for (let i = 0; i < lines.length; i++) ui.label(lines[i], x + Math.floor(pw / 2), y + 5 + i * 10, { align: 'center', color: i ? 'text' : 'gold', id: 'hint:line:' + i });
   }
@@ -1216,6 +1218,7 @@ export function boot(canvas, opts = {}) {
     vm.headMark = st.pinHead;
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
+    beginDodge(L, out);
     // Heads (playtest "who the heroes are"): hover shows that hero's card, a click pins it (again: unpins);
     // on touch the head rows open the roster.
     st.headHover = out.headHover ? { enemy: out.headHover.enemy, k: out.headHover.k } : null;
@@ -1239,7 +1242,12 @@ export function boot(canvas, opts = {}) {
     if (out.item != null) command({ type: 'itemClick', slot: out.item | 0, src: 'hud' });
     // An ability icon arms the aim (P3A, PLAY-4); before, it cast on the hero's own feet.
     if (out.ability != null) command({ type: 'arm', slot: SLOT_KEYS[out.ability] ?? out.ability, src: 'hud' });
-    if (st.overlay !== 'shop') { feed.draw(ui, L, frame.dt, st.touch); banners.draw(ui, L, frame.dt, st.touch); }
+    if (st.overlay !== 'shop') {
+      const fr = feed.draw(ui, L, frame.dt, st.touch);
+      // the feed's lines are fixed HUD for the name labels (critic: heads in the feed covered names)
+      if (fr) { const q = rectPool(STATIC_R, staticN++); q.x = fr.x; q.y = fr.y; q.w = fr.w; q.h = feed.list.length * FEED_LINE_H; }
+      banners.draw(ui, L, frame.dt, st.touch, placeBanner);
+    }
     // the roster first, so a hero picked on it shows its card in the same frame
     if (st.overlay === 'roster') {
       const r = drawRoster(ui, L, vm, roleOf);
@@ -1247,6 +1255,7 @@ export function boot(canvas, opts = {}) {
       else if (r.close) st.overlay = null;
     }
     drawCard(L, out);
+    labelKeepOut(L, out);
     if (st.scoreHeld || st.overlay === 'scoreboard') drawScoreboard(ui, L, vm);
     if (st.overlay === 'shop') {
       const a = drawShop(ui, L, vm);
@@ -1297,8 +1306,124 @@ export function boot(canvas, opts = {}) {
     if (!st.touch) { x = r.allies.x; y = r.allies.y + r.allies.h + 4; }
     else if (H.clear) { x = H.clear.x + 2; y = H.clear.y + 2; }
     else { x = L.safe.x + 2; y = L.safe.y + 40; }
+    // off the player's own hero and its name (playtest: heroes), at the last card's size
+    if (CARD_RECT.w) { y = dodgeSelf(L, x, y, CARD_RECT.w, CARD_RECT.h, true, 3); x = DODGE.x; }
     const d = drawUnitCard(ui, L, c, { x, y, pinned: id === st.pinned });
-    if (d) { CARD_RECT.x = d.x; CARD_RECT.y = d.y; CARD_RECT.w = d.w; CARD_RECT.h = d.h; st.cardRect = CARD_RECT; }
+    if (d) { CARD_RECT.x = d.x; CARD_RECT.y = d.y; CARD_RECT.w = d.w; CARD_RECT.h = d.h; st.cardRect = CARD_RECT; notePassing(d.x, d.y, d.w, d.h); }
+  }
+
+  // ---------- the player's own hero stays readable (playtest "who the heroes are", critic fix) ----------
+  // The HUD's passing boxes (the move hint, the item hint, banners, the unit card) move off the player's own
+  // hero and its name label: selfZone is that hero's label plate (with its marker) down to its feet, in UI
+  // px, from the last frame. dodgeSelf moves a box that would cover it (or a passing box placed earlier this
+  // frame) to the nearest free height above or below; with no free height it stays. The other heroes' labels
+  // keep out of every HUD box (labelKeepOut -> renderer.setLabelKeepOut); the own label only of the fixed HUD.
+  const FEED_LINE_H = HUD_SIZES.feed.lineH;
+  const SELF_ZONE = { x: 0, y: 0, w: 0, h: 0 }, SELF_CSS = { x: 0, y: 0, w: 0, h: 0 };
+  const PASS_R = [], STATIC_R = [], SOFT_R = [];
+  let passN = 0, staticN = 0, softN = 0, selfZoneOn = false;
+  const rectPool = (arr, k) => arr[k] || (arr[k] = { x: 0, y: 0, w: 0, h: 0 });
+  const hitsR = (x, y, w, h, r) => r.w > 0 && x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h;
+  function beginDodge(L, out) {
+    passN = 0; staticN = 0; softN = 0; selfZoneOn = false;
+    // the fixed HUD in UI px: the layout's blocks (not the feed, banner and cancel slots) and the touch controls
+    if (out && out.rects) for (const k in out.rects) {
+      if (k === 'feed' || k === 'banner' || k === 'cancel') continue;
+      const r = out.rects[k];
+      if (!r || !r.w) continue;
+      const q = rectPool(STATIC_R, staticN++); q.x = r.x; q.y = r.y; q.w = r.w; q.h = r.h;
+    }
+    const tl = out && out.tl;
+    if (tl) {
+      const add = (c) => { if (!c || !c.w) return; const [x0, y0] = L.toUi(c.x, c.y), [x1, y1] = L.toUi(c.x + c.w, c.y + c.h); const q = rectPool(STATIC_R, staticN++); q.x = Math.floor(x0); q.y = Math.floor(y0); q.w = Math.ceil(x1) - q.x; q.h = Math.ceil(y1) - q.y; };
+      add(tl.attack); for (const c of tl.abilities || []) add(c); for (const c of tl.buttons || []) add(c);
+      if (!(tl.itemsFolded && !tl.itemsOpen)) for (const c of tl.items || []) add(c);
+      if (tl.bag) add(tl.bag);
+    }
+    // the own label of the last frame, and the hero's feet
+    const m = st.match;
+    if (!m || st.labelsOff || !m.ctx.world.alive(m.player.id)) return;
+    let me = null;
+    const sz = renderer.size, k = sz.device[0] / Math.max(1, sz.css[0]);
+    // the other heroes' label places over their bars (soft: a box keeps off them when it can)
+    for (const r of lastLabels()) {
+      if (r.self) { me = r; continue; }
+      if (softN >= SOFT_R.length && softN >= 16) continue;
+      const w = r.w * sz.scale / k, h = r.h * sz.scale / k;
+      const ax = (r.ax - 1) * sz.scale / k, ay = ((sz.low[1] - r.ay - 1 - sz.view[1]) * sz.scale + sz.device[1]) / k;
+      const [x0, y0] = L.toUi(ax - w / 2, ay - h - 2), [x1, y1] = L.toUi(ax + w / 2, ay);
+      const q = rectPool(SOFT_R, softN++); q.x = Math.floor(x0); q.y = Math.floor(y0); q.w = Math.ceil(x1) - q.x; q.h = Math.ceil(y1) - q.y;
+    }
+    if (!me) return;
+    const top = sz.low[1] - (me.y + me.h * 12 / 7); // the marker over the plate: about 5 label px
+    SELF_CSS.x = (me.x - me.h / 7 - 1) * sz.scale / k; SELF_CSS.y = ((top - 1 - sz.view[1]) * sz.scale + sz.device[1]) / k;
+    SELF_CSS.w = (me.w + 2 * me.h / 7) * sz.scale / k;
+    const f = m.ctx.world.f, i = m.player.id & 4095, mg = (sz.low[0] - sz.view[0]) / 2;
+    const p = camera.pixel.worldToScreen(f.x[i], st.map ? st.map.heightAt(f.x[i], f.z[i]) : 0, f.z[i]);
+    const feetY = ((p[1] + mg - 1 - sz.view[1]) * sz.scale + sz.device[1]) / k;
+    SELF_CSS.h = Math.max(me.h * 12 / 7 * sz.scale / k, feetY + 4 - SELF_CSS.y);
+    const [x0, y0] = L.toUi(SELF_CSS.x, SELF_CSS.y), [x1, y1] = L.toUi(SELF_CSS.x + SELF_CSS.w, SELF_CSS.y + SELF_CSS.h);
+    SELF_ZONE.x = Math.floor(x0) - 2; SELF_ZONE.y = Math.floor(y0) - 2; SELF_ZONE.w = Math.ceil(x1) - SELF_ZONE.x + 2; SELF_ZONE.h = Math.ceil(y1) - SELF_ZONE.y + 2;
+    selfZoneOn = true;
+  }
+  function notePassing(x, y, w, h) { const q = rectPool(PASS_R, passN++); q.x = x; q.y = y; q.w = w; q.h = h; }
+  // -> y for a passing box (x, y, w, h in UI px; DODGE.x holds its x after the call); the box is noted as
+  // placed unless noNote (noted when drawn). key (0..3): the box, for its last place. Candidates: its own
+  // place, its last place, above or below the own hero, a hero label or a passing box placed before, each at
+  // its own x, beside the hero or beside a fixed HUD block it would cover. Free means off the own hero, the
+  // boxes placed before and the fixed HUD; the nearest free place that also keeps off the other heroes'
+  // label places wins, else the nearest free one; with none the box stays (over the fixed HUD it would block
+  // taps). The last place wins ties, so a box does not hop while heroes move under it.
+  const DODGE = { x: 0 }, CX = new Float64Array(10), CY = new Float64Array(48);
+  const LASTX = new Float64Array(4).fill(NaN), LASTY = new Float64Array(4).fill(NaN);
+  function dodgeSelf(L, x, y, w, h, noNote, key = -1) {
+    let bx = x, by = y;
+    const clash = (xx, yy) => { if (selfZoneOn && hitsR(xx, yy, w, h, SELF_ZONE)) return true; for (let j = 0; j < passN; j++) if (hitsR(xx, yy, w, h, PASS_R[j])) return true; return false; };
+    const onHud = (xx, yy) => { for (let j = 0; j < staticN; j++) if (hitsR(xx, yy, w, h, STATIC_R[j])) return j; return -1; };
+    const onSoft = (xx, yy) => { for (let j = 0; j < softN; j++) if (hitsR(xx, yy, w, h, SOFT_R[j])) return true; return false; };
+    if (selfZoneOn && (clash(x, y) || onSoft(x, y))) {
+      const S = L.safe;
+      const inside = (xx, yy) => xx >= S.x + 1 && xx + w <= S.x + S.w - 1 && yy >= S.y + 1 && yy + h <= S.y + S.h - 1;
+      let ny = 0;
+      CY[ny++] = y; CY[ny++] = SELF_ZONE.y - h - 2; CY[ny++] = SELF_ZONE.y + SELF_ZONE.h + 2;
+      for (let j = 0; j < passN && ny < CY.length - 1; j++) { CY[ny++] = PASS_R[j].y - h - 2; CY[ny++] = PASS_R[j].y + PASS_R[j].h + 2; }
+      for (let j = 0; j < softN && ny < CY.length - 1; j++) { CY[ny++] = SOFT_R[j].y - h - 2; CY[ny++] = SOFT_R[j].y + SOFT_R[j].h + 2; }
+      const hasLast = key >= 0 && LASTY[key] === LASTY[key];
+      let found = false, bestSoft = true, bestD = 0;
+      const consider = (xx, yy, d) => {
+        if (!inside(xx, yy) || clash(xx, yy) || onHud(xx, yy) >= 0) return;
+        const soft = onSoft(xx, yy);
+        if (!found || (bestSoft && !soft) || (bestSoft === soft && d < bestD)) { found = true; bestSoft = soft; bestD = d; bx = xx; by = yy; }
+      };
+      if (hasLast) consider(LASTX[key], LASTY[key], -1);
+      for (let a = 0; a < ny; a++) {
+        const yy = Math.round(CY[a]);
+        let nx = 0;
+        CX[nx++] = x; CX[nx++] = SELF_ZONE.x - w - 2; CX[nx++] = SELF_ZONE.x + SELF_ZONE.w + 2;
+        for (let c = 0; c < 3; c++) { const j = onHud(Math.round(CX[c]), yy); if (j >= 0) { CX[nx++] = STATIC_R[j].x - w - 2; CX[nx++] = STATIC_R[j].x + STATIC_R[j].w + 2; } }
+        for (let c = 0; c < nx; c++) { const xx = Math.round(Math.max(S.x + 2, Math.min(CX[c], S.x + S.w - 2 - w))); consider(xx, yy, Math.abs(xx - x) + Math.abs(yy - y)); }
+      }
+    }
+    DODGE.x = bx;
+    if (key >= 0) { LASTX[key] = bx; LASTY[key] = by; }
+    if (!noNote) notePassing(bx, by, w, h);
+    return by;
+  }
+  const BANNER_R = { x: 0, y: 0, w: 0, h: 0 };
+  function placeBanner(r) {
+    BANNER_R.w = r.w; BANNER_R.h = r.h;
+    BANNER_R.y = dodgeSelf(st.layout, r.x, r.y, r.w, r.h, false, 2); BANNER_R.x = DODGE.x;
+    return BANNER_R;
+  }
+  // The HUD boxes of this frame, in css px, for the next frame's name labels.
+  const KO_CSS = [], KO_PASS = [];
+  function labelKeepOut(L, out) {
+    let n = 0;
+    const put = (r, passing) => { if (!r || !r.w || n >= 48) return; const c = L.cssRect(r), q = rectPool(KO_CSS, n); q.x = c.x; q.y = c.y; q.w = c.w; q.h = c.h; KO_PASS[n++] = passing; };
+    for (let j = 0; j < staticN; j++) put(STATIC_R[j], false);
+    for (let j = 0; j < passN; j++) put(PASS_R[j], true);
+    if (out && out.tipRect) put(out.tipRect, true);
+    renderer.setLabelKeepOut(KO_CSS, n, KO_PASS);
   }
   // A css rect in UI px (whole pixels, rounded outward).
   function uiRectOf(L, c) {

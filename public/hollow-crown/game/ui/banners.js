@@ -1,6 +1,7 @@
 // Event banners (BIBLE 13), package G5: centre-top notes for first blood, a tower falling, the boss
 // slain, "Night falls", "Dawn breaks". One at a time, each for 2.5 s, the rest wait in a short queue.
-//   createBanners() -> { push(kind, text, team), draw(ui, layout, dt, touch), current, clear() }
+//   createBanners() -> { push(kind, text, team), draw(ui, layout, dt, touch, place), current, clear() }
+// place(rect) -> rect (optional): where the banner goes this frame (main.js moves it off the player's hero).
 // kind: a key of text.js BANNER_TEXT ('double', 'triple', 'quad', 'shutdown', 'wipe', 'first-blood', 'tower', 'boss', 'guardian', 'night', 'dawn',
 // 'finishing', 'victory', 'defeat'); text overrides the default words; team (0 or 1) picks the trim.
 import { hudLayout } from './hud-layout.js';
@@ -36,12 +37,13 @@ export function createBanners() {
       queue.push(b);
     },
     clear() { queue.length = 0; cur = null; },
-    draw(ui, L, dt = 0, touch) {
+    draw(ui, L, dt = 0, touch, place) {
       if (!cur && queue.length) cur = queue.shift();
       if (!cur) return null;
       cur.t += dt;
       if (cur.t > BANNER_SECONDS) { cur = queue.shift() || null; if (!cur) return null; }
-      LAY_O.touch = touch; const r = hudLayout(L, LAY_O).ui.banner;
+      LAY_O.touch = touch; let r = hudLayout(L, LAY_O).ui.banner;
+      if (place) r = place(r);
       const style = cur.team === 0 || cur.team === 1 ? styleOf(FACTION_OF_TEAM[cur.team]) : 'plain';
       ui.panel(r.x, r.y, r.w, r.h, { style, strip: true, id: 'banner' });
       let words = cur.text;

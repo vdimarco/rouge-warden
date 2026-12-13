@@ -31,7 +31,7 @@ import { createWaterPass } from './water.js';
 import { createFoliage } from './foliage.js';
 import { createParticles, PARTICLE_FLOATS } from './particles.js';
 import { createDecalPass } from './decals.js';
-import { createWorldUIPass } from './worldui.js';
+import { createWorldUIPass, setLabelKeepOut } from './worldui.js';
 import { createGlowPass } from './glow.js';
 import { createCompositePass } from './composite.js';
 import { MAX_CLEAN_RECTS } from './shaders/composite.glsl.js';
@@ -52,7 +52,7 @@ export { buildPaletteLUT, lookupPalette, nearestPalette, buildPaletteAtlas, DEFA
 export { BONES_PER_ROW } from './bones.js';
 export { GRASS_FLOATS } from './foliage.js';
 export { packDecals } from './decals.js';
-export { buildWorldUI, FONT3X5, LETTERS3X5, lastLabels } from './worldui.js';
+export { buildWorldUI, FONT3X5, LETTERS3X5, lastLabels, lastNumbers } from './worldui.js';
 export { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
 export { TEAM_RIM, HIDDEN_LINE } from './unitmarks.js';
 
@@ -850,6 +850,20 @@ export function createRenderer(canvas, opts = {}) {
       if (debug.pass && !PASSES.includes(debug.pass)) { log.warn('unknown pass view ' + debug.pass); debug.pass = null; }
       return { ...debug };
     },
+    // HUD boxes the hero name labels keep out of (worldui.js): rects [{ x, y, w, h } css px], n of them,
+    // passing[k] true for a passing box (banner, hint, card) the player's own label does not avoid.
+    setLabelKeepOut(rects, n, passing) {
+      const k = size.device[0] / Math.max(1, size.css[0]), s = size.scale, low = size.low[1];
+      const top = (cy) => low - ((cy * k - size.device[1]) / s + 1 + size.view[1]);
+      const m = Math.min(n | 0, KO_LIST.length / 4);
+      for (let i = 0; i < m; i++) {
+        const r = rects[i], o = i * 4;
+        KO_LIST[o] = r.x * k / s + 1; KO_LIST[o + 2] = (r.x + r.w) * k / s + 1;
+        KO_LIST[o + 1] = top(r.y + r.h); KO_LIST[o + 3] = top(r.y);
+        KO_PASS[i] = passing && passing[i] ? 1 : 0;
+      }
+      setLabelKeepOut(KO_LIST, KO_PASS, m);
+    },
     // Canvas CSS pixel -> low-res view pixel (the space of camera.screenToWorld).
     screenToLow(cssX, cssY) {
       const k = size.device[0] / Math.max(1, size.css[0]);
@@ -865,5 +879,6 @@ export function createRenderer(canvas, opts = {}) {
   return R;
 }
 
+const KO_LIST = new Float64Array(48 * 4), KO_PASS = new Uint8Array(48);
 const EMPTY = createDrawList();
 const EMPTY_IDS = [];

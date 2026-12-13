@@ -5,13 +5,19 @@
 import { SCENE_NAMES, LATER_SCENES } from './view/index.js';
 import { CONFIG } from '../engine/core/index.js';
 import { spawnUnit, kill as simKill } from '../engine/sim/index.js';
-import { lastLabels } from '../engine/render/worldui.js';
+import { lastLabels, lastNumbers } from '../engine/render/worldui.js';
 
 const PASSES = ['albedo', 'normal', 'id', 'material', 'depth', 'lit', 'glow', 'edges', 'water', 'final'];
 
 export function installTestHooks(app) {
   const { renderer, world, camera, debug, audio, events } = app;
   const read = (data) => ({ w: renderer.size.low[0], h: renderer.size.low[1], data: Array.from(data) });
+  // A rect of the low-res target (texels, GL y up) -> css px on the canvas.
+  const lowCss = (r) => {
+    const sz = renderer.size, k = sz.device[0] / Math.max(1, sz.css[0]);
+    const top = sz.low[1] - (r.y + r.h);
+    return { x: (r.x - 1) * sz.scale / k, y: ((top - 1 - sz.view[1]) * sz.scale + sz.device[1]) / k, w: r.w * sz.scale / k, h: r.h * sz.scale / k };
+  };
 
   const hc = {
     ready: app.ready || Promise.resolve(true),
@@ -54,15 +60,16 @@ export function installTestHooks(app) {
     mark(on = true) { app.st.markOff = !on; return !app.st.markOff; },
     // Hero readability marks (playtest): name labels and the team cue rings on or off, for before/after reads.
     heroMarks(o = {}) { if ('labels' in o) app.st.labelsOff = !o.labels; if ('cue' in o) app.st.cueOff = !o.cue; return { labels: !app.st.labelsOff, cue: !app.st.cueOff }; },
-    // Hero name labels of the last frame: [{ text (full name), shown (letters drawn), self, alpha, color, css: { x, y, w, h } }].
+    // Hero name labels of the last frame: [{ text (full name), shown (letters drawn), self, alpha, color,
+    // leader (a line down to its bar), css: { x, y, w, h }, anchor: [x, y] css (the top of its bar) }].
     labels() {
-      const sz = renderer.size, k = sz.device[0] / Math.max(1, sz.css[0]);
       return lastLabels().map((r) => {
-        const top = sz.low[1] - (r.y + r.h);
-        const x = (r.x - 1) * sz.scale / k, y = ((top - 1 - sz.view[1]) * sz.scale + sz.device[1]) / k;
-        return { text: r.text, shown: r.text.slice(0, r.n), self: r.self, alpha: r.alpha, color: r.color, css: { x, y, w: r.w * sz.scale / k, h: r.h * sz.scale / k } };
+        const a = lowCss({ x: r.ax, y: r.ay, w: 0, h: 0 });
+        return { text: r.text, shown: r.text.slice(0, r.n), self: r.self, alpha: r.alpha, color: r.color, leader: r.leader, css: lowCss(r), anchor: [a.x, a.y] };
       });
     },
+    // Hit numbers of the last frame (worldui.js): [{ x, y, w, h }] css px, with their ink shadow.
+    numbers: () => lastNumbers().map((r) => lowCss(r)),
     // Start a match straight away (no menus). -> { side, hero, picks, player }
     async start(o = {}) {
       await hc.ready;

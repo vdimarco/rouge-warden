@@ -15,6 +15,11 @@
 //  cue      the team rings (team-cue.js) are drawn for every other seen hero and for no creep
 //  size     heroes are drawn larger than lane creeps: the median hero display height (scene slots, with
 //           the hero stage scale) is at least 1.3 times the median creep's
+//  busy     the same fight with the HUD's passing boxes up (the first-match move hint, the item hint, a kill
+//           banner, the pinned unit card) and the fight's hit numbers: the player's own label is whole and no HUD
+//           widget covers it; no HUD widget covers a whole label; no hit number covers a whole label; every
+//           label sits over its bar or has a leader line to it (and stays within 3 plates of the bar); every
+//           seen hero on screen still has a label (critic: the banners, hints and numbers hid the names)
 //  heads    mouse: hovering an enemy head shows that hero's card with its name and role; a click pins it.
 //           touch: a tap on the heads opens the roster, its zone and every row at least 44 css px on the
 //           short side; a tap on a row shows that hero's card (name and role) and closes the roster
@@ -193,6 +198,64 @@ async function main() {
       const hh = med(g.hs), ch = med(g.cs);
       assert(g.hs.length && g.cs.length && hh >= 1.3 * ch, `hero ${hh} tiles, creep ${ch} tiles (${g.hs.length} heroes, ${g.cs.length} creeps)`);
       return `median drawn height: heroes ${hh.toFixed(2)} tiles, creeps ${ch.toFixed(2)} tiles (x${(hh / ch).toFixed(2)})`;
+    });
+
+    // The HUD's passing boxes up and hit numbers flying (critic fix): read after a few frames, as in play.
+    const b = await page.evaluate(async () => {
+      const hc = window.__hc, app = window.__hcApp, st = app.st, m = app.match, me = m.player.id;
+      st.hint = { t: 0, moved: -1 };
+      app.banners.clear(); app.banners.push('first-blood', undefined, m.player.team);
+      const info = m.rules.heroInfo(me), k = (info.items || []).findIndex((x) => x);
+      const it = k >= 0 ? info.items[k] : null;
+      st.itemHint = it ? { id: it.id, slot: k + 1, name: it.name || it.id, t: 0 } : null;
+      const foe = m.heroes.find((h) => h.team !== m.player.team && m.ctx.world.alive(h.id) && app.mirror.f.seen[h.id & 4095] === 1);
+      if (foe) { st.pinned = foe.id; st.pinHead = null; }
+      let most = { n: -1 };
+      for (let t = 0; t < 40; t++) {
+        app.frameInput(1 / 30); app.step(1); hc.render();
+        if (t >= 6) { const n = hc.numbers().length; if (n > most.n) most = { n, t }; if (n >= 3 && t >= 12) break; }
+      }
+      hc.render();
+      const W = innerWidth, H = innerHeight, w = m.ctx.world, f = w.f, mf = app.mirror.f;
+      const { HEROES } = await import('/hollow-crown/game/content/heroes.js');
+      const heroes = m.heroes.filter((h) => w.alive(h.id)).map((h) => {
+        const i = h.id & 4095, feet = hc.toCss(f.x[i], f.z[i]);
+        return { name: HEROES[h.heroId].name.split(' ')[0].toUpperCase(), seen: mf.seen[i] === 1 && mf.alive[i] === 1, onScreen: feet[0] >= 4 && feet[0] <= W - 4 && feet[1] >= 110 && feet[1] <= H - 4 };
+      });
+      const hud = hc.ui().filter((x) => x.kind !== 'zone' && x.css.w > 0 && x.css.h > 0).map((x) => ({ id: x.id, css: x.css }));
+      return { labels: hc.labels(), numbers: hc.numbers(), hud, heroes, item: !!st.itemHint, banner: !!app.banners.current, hint: !!st.hint, card: !!st.card };
+    });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `busy-${S.name}.png`) });
+    await check(`${S.name}: busy HUD: the own label whole and no HUD box over it`, async () => {
+      const me = b.labels.find((l) => l.self);
+      assert(me && me.alpha === 1 && me.shown === 'BRANNOC', 'own label ' + JSON.stringify(me));
+      const over = b.hud.filter((x) => overlap(x.css, me.css)).map((x) => x.id);
+      assert(!over.length, 'over BRANNOC: ' + over.join(', '));
+      return `BRANNOC at ${me.css.x.toFixed(0)},${me.css.y.toFixed(0)}; up: ${['hint', 'item', 'banner', 'card'].filter((k) => b[k]).join(', ')}; ${b.numbers.length} hit numbers`;
+    });
+    await check(`${S.name}: busy HUD: no HUD box and no hit number over a whole label`, async () => {
+      const whole = b.labels.filter((l) => l.alpha === 1), bad = [];
+      for (const l of whole) {
+        const h = b.hud.filter((x) => overlap(x.css, l.css)).map((x) => x.id);
+        if (h.length) bad.push(`${l.shown} under ${h.slice(0, 3).join(', ')}`);
+        const n = b.numbers.filter((r) => overlap(r, l.css)).length;
+        if (n) bad.push(`${l.shown} under ${n} hit numbers`);
+      }
+      assert(!bad.length, bad.join('; '));
+      assert(b.item && b.banner && b.hint && b.card, `not every box was up: ${JSON.stringify({ item: b.item, banner: b.banner, hint: b.hint, card: b.card })}`);
+      return `${whole.length} whole labels clear, ${b.numbers.length} hit numbers`;
+    });
+    await check(`${S.name}: busy HUD: every label over its bar or tied to it by a leader, every seen hero labelled`, async () => {
+      const bad = [];
+      for (const l of b.labels) {
+        const [ax, ay] = l.anchor, bottom = l.css.y + l.css.h;
+        const over = ax >= l.css.x - 1 && ax <= l.css.x + l.css.w + 1 && bottom <= ay + 1 && ay - bottom <= l.css.h;
+        if (!over && !l.leader) bad.push(`${l.shown} off its bar with no leader`);
+        if (Math.abs(ay - bottom) > 3.5 * l.css.h || Math.abs(ax - (l.css.x + l.css.w / 2)) > 2 * l.css.w) bad.push(`${l.shown} far from its bar`);
+      }
+      for (const h of b.heroes.filter((x) => x.seen && x.onScreen)) if (!b.labels.some((l) => l.text === h.name)) bad.push(`${h.name} no label`);
+      assert(!bad.length, bad.join('; '));
+      return `${b.labels.filter((l) => l.leader).length} of ${b.labels.length} labels with a leader: ${b.labels.map((l) => l.shown + (l.alpha < 1 ? '~' : '') + (l.leader ? '|' : '')).join(' ')}`;
     });
 
     if (!S.touch) {
