@@ -153,7 +153,7 @@ export function drawShop(ui, L, m) {
   const recRows = sideBySide ? 1 : (core.length ? 1 : 0) + (next.length ? 1 : 0);
   const gridRows = Math.ceil(ids.length / cols);
   const cb0 = Math.max(11, L.uiLen(44) > 18 ? L.uiLen(44) : 11);
-  const need = 18 + Math.max(1, recRows) * (9 + cellH) + gridRows * cellH + 24 + 9 + Math.max(S, cb0) + 8;
+  const need = 18 + Math.max(1, recRows) * (9 + cellH) + gridRows * cellH + 24 + 9 + 9 + Math.max(S, cb0) + 8; // + 9: the how-to-use line
   const r = shopRect(L, need);
   ui.panel(r.x, r.y, r.w, r.h, { style: styleOf(factionOf(m)), strip: true, id: 'shop' });
   let act = null;
@@ -228,15 +228,26 @@ export function drawShop(ui, L, m) {
     buyW = bw + 4;
     if (ui.button('shop:buy', bx, r.y + r.h - 6 - cb, bw, cb, label, { disabled: !buyable(cur) }) && buyable(cur)) act = act || { buy: cur };
   }
+  let useLine = null; // the how-to-use line when it goes beside the Sell label (a short panel)
   if (cur && ITEMS[cur]) {
-    // ITEMS (R7): ACTIVE or PASSIVE at the end of the name line, and how to use it under the effect when
-    // there is room above the sell row (or the far-from-shop line)
+    // ITEMS (R7): the how-to-use line ("Active: press its slot key to drink", "Passive: always on") always shows:
+    // under the effect when there is room above the sell row (or the far-from-shop line), else after the effect
+    // when both fit on one line, else beside the Sell label (else under the effect, left of BUY). It says Active or Passive itself, so the ACTIVE or
+    // PASSIVE tag on the name line shows only when the name and price fit beside it (no price cut to '.').
     const active = isActiveItem(cur), tag = active ? 'ACTIVE' : 'PASSIVE', tw = textW(ui, tag);
-    text(ui, fit(ui, ITEMS[cur].name + '  ' + ITEMS[cur].cost, lineW - tw - 6), r.x + 7, y, { id: 'shop:name' });
-    text(ui, tag, r.x + 7 + lineW - tw, y, { color: active ? 'gold' : 'dim', id: 'shop:kind' });
-    text(ui, fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), r.x + 7, y + 9, { color: 'dim', id: 'shop:desc' });
+    const head = ITEMS[cur].name + '  ' + ITEMS[cur].cost, showTag = textW(ui, head) + tw + 6 <= lineW;
+    text(ui, fit(ui, head, showTag ? lineW - tw - 6 : lineW), r.x + 7, y, { id: 'shop:name' });
+    if (showTag) text(ui, tag, r.x + 7 + lineW - tw, y, { color: active ? 'gold' : 'dim', id: 'shop:kind' });
+    const desc = fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), use = itemShopLine(cur, touch);
+    text(ui, desc, r.x + 7, y + 9, { color: 'dim', id: 'shop:desc' });
+    const color = active ? 'gold' : 'dim';
     const room = near ? r.y + r.h - 6 - S - 9 - 2 : r.y + r.h - 12 - 2;
-    if (y + 18 + 8 <= room) text(ui, fit(ui, itemShopLine(cur, touch), lineW), r.x + 7, y + 18, { color: active ? 'gold' : 'dim', id: 'shop:use' });
+    const dw = textW(ui, desc) + 10;
+    if (y + 18 + 8 <= room) text(ui, fit(ui, use, lineW), r.x + 7, y + 18, { color, id: 'shop:use' });
+    else if (dw + textW(ui, use) <= lineW) text(ui, use, r.x + 7 + dw, y + 9, { color, id: 'shop:use' });
+    else if (near && r.y + r.h - 6 - S > y + 18) useLine = { use, color };
+    // a very short panel has no sell row: the line goes under the effect, left of BUY and X
+    else if (near) text(ui, fit(ui, use, lineW - buyW), r.x + 7, y + 18, { color, id: 'shop:use' });
   }
   if (act && act.buy) pending.set(ui, { sig, draws: 0 });
   if (!near) {
@@ -254,6 +265,7 @@ export function drawShop(ui, L, m) {
     const iy = r.y + r.h - 6 - S;
     if (iy > y + 18) {
       text(ui, 'Sell', r.x + 7, iy - 9, { color: 'dim', id: 'shop:sell-label' });
+      if (useLine) { const ux = textW(ui, 'Sell') + 12; text(ui, fit(ui, useLine.use, lineW - ux), r.x + 7 + ux, iy - 9, { color: useLine.color, id: 'shop:use' }); }
       for (let i = 0; i < 6; i++) {
         const it = items[i], sx = r.x + 7 + i * (S + 2);
         if (sx + S > r.x + r.w - 8 - cb - buyW) break;

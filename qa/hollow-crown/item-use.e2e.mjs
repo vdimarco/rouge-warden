@@ -62,6 +62,33 @@ const H = (page) => ({
   buy: (id) => page.evaluate((id) => { window.__hc.give(2000); const c = window.__hcApp.command({ type: 'buy', item: id, src: 'shop' }); window.__hc.step(8); window.__hc.render(); return c.did; }, id),
 });
 
+// The shop's how-to-use line (shop:use, "Active: press its slot key to drink") shows for the selected item, inside
+// the panel and clear of the name, the effect, the Sell row, BUY and X (it used to draw only when there was room,
+// which was never true at the shop). Desktop selects by hover, touch by tap.
+async function shopUse(page, h, touch, tag) {
+  await page.evaluate(() => { window.__hcApp.st.overlay = 'shop'; window.__hc.step(1); window.__hc.render(); });
+  const out = [];
+  for (const id of ['mending-draught', 'copper-knife']) {
+    const t = (await h.widgets('^shop:(rec|item):' + id + '$')).find((w) => w.kind === 'button');
+    assert(t, 'no tile ' + id);
+    const x = t.css.x + t.css.w / 2, y = t.css.y + t.css.h / 2;
+    if (touch) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y);
+    await h.step(2);
+    const ws = await h.widgets('^shop(:(name|kind|desc|use|sell-label|inv:\\d|buy|close))?$');
+    const get = (k) => ws.find((w) => w.id === k && (k !== 'shop' || w.kind === 'panel'));
+    const use = get('shop:use'), panel = get('shop');
+    assert(use, `${id}: no how-to-use line in the shop`);
+    assert(inside(use.css, panel.css), `${id}: the line is outside the panel`);
+    const hit = ws.filter((w) => w !== use && w !== panel && w.id !== 'shop' && overlap(use.css, w.css));
+    assert(!hit.length, `${id}: the line covers ` + hit.map((w) => w.id).join(','));
+    out.push(`${id} line at ${Math.round(use.css.x)},${Math.round(use.css.y)}`);
+    if (id === 'mending-draught') await page.screenshot({ path: path.join(SHOTS, `shop-use-${tag}.png`) });
+  }
+  if (!touch) await page.mouse.move(700, 300);
+  await page.evaluate(() => { window.__hcApp.st.overlay = null; window.__hc.step(1); window.__hc.render(); });
+  return out.join('; ');
+}
+
 // ---------- desktop ----------
 if (!ONLY || ONLY.includes('desk')) {
   const { ctx, page, errors } = await open([1280, 720], false);
@@ -159,6 +186,7 @@ if (!ONLY || ONLY.includes('desk')) {
     assert(!(await h.hint()), 'the starting draught brought it back');
     return 'none';
   });
+  await check('desktop: the shop says how to use the selected item (Active / Passive line)', () => shopUse(page, h, false, '1280x720'));
   await check('desktop: no page errors', async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });
   await ctx.close();
 }
@@ -220,6 +248,7 @@ for (const size of [[390, 844], [844, 390]]) {
     assert(!c2 || c2.charges === c0 - 1, `a tap did not drink: ${c0} -> ${c2 && c2.charges}`);
     return `slot ${slot}: long press "${tip.split('\n').slice(-1)[0]}", tap ${c0} -> ${c2 ? c2.charges : 0}`;
   });
+  await check(`${tag}: the shop says how to use the selected item (Active / Passive line)`, () => shopUse(page, h, true, tag));
   await check(`${tag}: no page errors`, async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });
   await ctx.close();
 }

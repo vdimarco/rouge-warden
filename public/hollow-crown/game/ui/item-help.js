@@ -63,7 +63,8 @@ export function itemShopLine(id, touch) {
 export function itemHintText(name, slot, id, o = {}) {
   const v = itemVerb(id);
   if (o.touch && o.folded) return `${name} is in your bag. Tap the bag, then tap it to ${v}.`;
-  if (o.touch) return `${name} is in slot ${slot}. Tap it to ${v}.`;
+  // phone item buttons carry no numbers, so the touch line names the glowing button, not a slot number
+  if (o.touch) return `${name} is ready. Tap the glowing slot to ${v}.`;
   return `${name} is in slot ${slot}. Press ${o.key || slot} to ${v}.`;
 }
 

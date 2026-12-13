@@ -1132,7 +1132,7 @@ Each item slot SHALL show the key or button that uses it. Usable (active) items 
 
 - GIVEN a browser that has not seen the item hint
 - WHEN the player buys a usable item, or 8 s after the move hint with the starting draught
-- THEN a panel over the slot says "Mending Draught is in slot 1. Press 1 to drink." (on a phone "Tap it to drink."), the slot gets a gold pulse, a click or tap closes it, it closes after 12 s or on use, and it is not shown again after a reload (`item-use.test.mjs`, `item-use.e2e.mjs`)
+- THEN a panel over the slot says "Mending Draught is in slot 1. Press 1 to drink." (on a phone, where the buttons have no numbers, "Mending Draught is ready. Tap the glowing slot to drink."), the slot gets a gold pulse, a click or tap closes it, it closes after 12 s or on use, and it is not shown again after a reload (`item-use.test.mjs`, `item-use.e2e.mjs`)
 
 #### Scenario: Targeted items aim like abilities
 

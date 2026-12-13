@@ -53,7 +53,7 @@ await check('hint: a bad slot or a blocked storage', () => {
 });
 await check('hint text: plain and short, desktop, touch and the folded bag', () => {
   assert.equal(itemHintText('Mending Draught', 1, 'mending-draught', { key: '1' }), 'Mending Draught is in slot 1. Press 1 to drink.');
-  assert.equal(itemHintText('Mending Draught', 1, 'mending-draught', { touch: true }), 'Mending Draught is in slot 1. Tap it to drink.');
+  assert.equal(itemHintText('Mending Draught', 1, 'mending-draught', { touch: true }), 'Mending Draught is ready. Tap the glowing slot to drink.');
   assert.match(itemHintText('Watcher Seed', 3, 'watcher-seed', { touch: true, folded: true }), /Tap the bag/);
   for (const id of ITEM_IDS) if (ITEMS[id].active) for (const t of [itemHintText(ITEMS[id].name, 6, id, { key: '6' }), itemHintText(ITEMS[id].name, 6, id, { touch: true })]) assert.ok(t.length <= 60, 'long: ' + t);
 });

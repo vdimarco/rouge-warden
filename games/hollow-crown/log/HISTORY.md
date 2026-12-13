@@ -4132,3 +4132,10 @@ Append one entry per agent task: date, agent role, what changed, files, checks r
 - Files: `game/ui/item-help.js` (new), `hud.js`, `hud-model.js`, `card.js`, `shop.js`, `screens/practice.js`, `view/aim.js`, `engine/input/actions.js`, `pad.js`, `touch.js`, `game/main.js`.
 - Checks: item-use.test 8/8 (new), practice.test 7/7, node suite all files pass (render.test GC timing check fails under load, 21/21 alone). Browser: item-use.e2e 15/15 (new; 1280x720, 390x844, 844x390; touch targets 44 css px), hud 32/32, hud-feedback 11/11 (new check), info 19/19, touch 20/20, shop-touch 3/3, practice-title passes, input 22/23 (Space held, known). Shots: `log/shots/items/`.
 - Open: touch drag to aim a targeted item (a tap auto-aims); pad aim preview for targeted items.
+
+## 2026-12-13 Items: the shop's how-to-use line (critic fix)
+
+- Critic: the shop never drew its how-to-use line (`shop:use`, such as "Active: press its slot key to drink") while the player stood at the shop, at 1280x720, 390x844 and 844x390. It drew only when there was room above the Sell row, and there never was.
+- Fix (`game/ui/shop.js`): the panel is 9 UI px taller for the line, so it shows under the effect at all three sizes. On a shorter panel, it goes after the effect when both fit on one line (640x360), else beside the Sell label, else under the effect left of BUY (568x320). The ACTIVE or PASSIVE tag on the name line shows only when the name and price fit beside it, so the price is no longer cut to '.' (Roadwalker Boots at 390x844); the line itself says Active or Passive.
+- Phone hint: phone item buttons have no numbers, so the touch hint now reads "Mending Draught is ready. Tap the glowing slot to drink." (was "is in slot 1. Tap it to drink.").
+- Checks: item-use.e2e 18/18 (new check at all three sizes: the line shows for an active and a passive item, inside the panel, over no other shop widget; shots `log/shots/items/shop-use-*.png`), item-use.test 8/8, info 19/19, shop-touch 3/3, hud-feedback 11/11, hud 32/32. Node suite: all pass except hitfeel.test's GC timing check, once under load in a parallel run (passes 3 of 3 alone; known flake).
