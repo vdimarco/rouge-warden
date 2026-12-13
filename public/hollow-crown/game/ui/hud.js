@@ -12,6 +12,7 @@ import { drawMinimap } from './minimap.js';
 import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
 import { abilityTip, itemTip, drawStatusStrip, setCardCombat } from './card.js';
 import { PAD_ITEM_BUTTONS } from './item-help.js';
+import { HEROES } from '../content/heroes.js';
 
 // Per-frame garbage (CR-perf R1 10a): numeric colors, reused option objects, ids built once.
 const KEYS = ['Q', 'W', 'E', 'R'];
@@ -69,23 +70,96 @@ function slimHead(ui, x, y, h, enemy, id) {
   else ui.bar(x, y + 16, SLIM.w, 3, h.alive === false ? 0 : h.hp / (h.hpMax || 1), 0x5fd85fff, BAR_O);
 }
 
-function heads(ui, r, list, enemy, idp, slim) {
-  if (slim) {
-    const n = list ? list.length : 0;
-    for (let i = 0; i < n; i++) {
-      const k = enemy ? n - 1 - i : i;
-      const x = enemy ? r.x + r.w - (i + 1) * SLIM.w - i * SLIM.gap : r.x + i * (SLIM.w + SLIM.gap);
-      slimHead(ui, x, r.y, list[k], enemy, idOf(idp, k));
-    }
-    return;
-  }
+// Heads are pickable (playtest "who the heroes are"): with a mouse, hovering a head shows that hero's card
+// and a click pins it (out.headHover, out.headPick: { enemy, k }); the hovered or pinned head gets a gold
+// frame. Touch heads are too small for a 44 px target, so the head rows are one zone that opens the roster
+// (out.roster; drawRoster below).
+const HEAD_HOVER = { enemy: false, k: -1 }, HEAD_PICK = { enemy: false, k: -1 };
+const ZONE_IDS = { ally: [0, 1, 2, 3, 4].map((k) => 'heads:ally:' + k), enemy: [0, 1, 2, 3, 4].map((k) => 'heads:enemy:' + k) };
+function heads(ui, r, list, enemy, idp, slim, out, mark) {
   const n = list ? list.length : 0;
+  const hw = slim ? SLIM.w : HEAD.w, gap = slim ? SLIM.gap : HEAD.gap, hh = slim ? SLIM.h : HEAD.h;
   // allies grow from the left edge, enemies from the right edge
   for (let i = 0; i < n; i++) {
     const k = enemy ? n - 1 - i : i;
-    const x = enemy ? r.x + r.w - (i + 1) * HEAD.w - i * HEAD.gap : r.x + i * (HEAD.w + HEAD.gap);
-    head(ui, x, r.y, list[k], enemy, idOf(idp, k));
+    const x = enemy ? r.x + r.w - (i + 1) * hw - i * gap : r.x + i * (hw + gap);
+    if (slim) slimHead(ui, x, r.y, list[k], enemy, idOf(idp, k));
+    else head(ui, x, r.y, list[k], enemy, idOf(idp, k));
+    if (out && !out.touch) {
+      const z = ui.zone(ZONE_IDS[enemy ? 'enemy' : 'ally'][k], x, r.y, hw, hh);
+      if (z.hot) { HEAD_HOVER.enemy = enemy; HEAD_HOVER.k = k; out.headHover = HEAD_HOVER; }
+      if (z.clicked) { HEAD_PICK.enemy = enemy; HEAD_PICK.k = k; out.headPick = HEAD_PICK; }
+      if (z.hot || (mark && mark.enemy === enemy && mark.k === k)) box(ui, x - 1, r.y - 1, hw + 2, hh + 2, N.gold);
+    }
   }
+}
+// Touch: one zone over the head rows (portrait: both rows; landscape: each row), at least 44 css px tall.
+const ROSTER_ZONES = [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0, h: 0 }];
+function rosterZones(ui, L, H, out) {
+  const r = H.ui, min = Math.ceil(L.uiLen(44));
+  let n = 0;
+  const add = (x, y, w, h, id) => {
+    const z = ROSTER_ZONES[n++];
+    z.x = x; z.y = y; z.w = w; z.h = Math.max(h, min);
+    if (ui.zone(id, z.x, z.y, z.w, z.h).clicked) out.roster = true;
+  };
+  if (H.slim) {
+    const x0 = Math.min(r.allies.x, r.enemies.x), y0 = Math.min(r.allies.y, r.enemies.y);
+    const x1 = Math.max(r.allies.x + r.allies.w, r.enemies.x + r.enemies.w), y1 = Math.max(r.allies.y + r.allies.h, r.enemies.y + r.enemies.h);
+    add(x0, y0, x1 - x0, y1 - y0, 'heads:roster:0');
+  } else {
+    add(r.enemies.x, r.enemies.y, r.enemies.w, r.enemies.h, 'heads:roster:0');
+    add(r.allies.x, r.allies.y, r.allies.w, r.allies.h, 'heads:roster:1');
+  }
+  ROSTER_ONE[0] = ROSTER_ZONES[0];
+  out.rosterZones = n === 1 ? ROSTER_ONE : ROSTER_ZONES;
+}
+const ROSTER_ONE = [null];
+
+// The roster (touch; playtest "who the heroes are"): every hero of the match in two columns (allies with
+// the player's own hero first, then enemies), each row at least 44 css px tall: head (dimmed when dead or
+// unseen), short name in the team color, role and level, and DEAD with the respawn seconds. A tap on a row
+// returns that hero ({ enemy, k } with k -1 for the player's own hero); a tap elsewhere closes it.
+//   drawRoster(ui, L, m) -> { pick: { enemy, k } | null, close: bool }
+const ROSTER_OUT = { pick: null, close: false }, ROSTER_PICK = { enemy: false, k: -1 };
+export function drawRoster(ui, L, m, roles) {
+  ROSTER_OUT.pick = null; ROSTER_OUT.close = false;
+  if (!m) return ROSTER_OUT;
+  const s = L.safe, rowH = Math.max(22, Math.ceil(L.uiLen(44))), colW = Math.min(150, Math.floor((s.w - 10) / 2));
+  const allies = [m.player, ...(m.allies || [])], enemies = m.enemies || [];
+  const rows = Math.max(allies.length, enemies.length);
+  const w = colW * 2 + 6, h = 16 + rows * (rowH + 1) + 4;
+  const x = s.x + ((s.w - w) >> 1), y = s.y + Math.max(2, (s.h - h) >> 1);
+  // a tap outside the panel closes it (this zone first: the rows drawn after it take a press over them)
+  const bgClicked = ui.zone('roster:outside', s.x, s.y, s.w, s.h).clicked;
+  ui.panel(x, y, w, h, { style: styleOf(factionOf(m)), strip: true, id: 'roster' });
+  label(ui, 'HEROES', x + (w >> 1), y + 4, 0xffd27aff | 0, 'roster:title', 'center');
+  const col = (list, cx, enemy) => {
+    for (let i = 0; i < list.length; i++) {
+      const hd = list[i], ry = y + 16 + i * (rowH + 1), self = !enemy && i === 0;
+      const id = 'roster:' + (enemy ? 'enemy:' : 'ally:') + i;
+      const z = ui.zone(id, cx, ry, colW, rowH);
+      ui.rect(cx, ry, colW, rowH, z.active ? N.deep : N.ink);
+      box(ui, cx, ry, colW, rowH, self ? N.gold : enemy ? N.enemy : N.ally);
+      const out = hd.alive === false || (enemy && hd.seen === false);
+      icon(ui, idOf('head:', hd.hero), cx + 3, ry + ((rowH - 16) >> 1), 16, idOf(id, ':head'), out);
+      const name = (hd.name || (HEROES[hd.hero] ? HEROES[hd.hero].name : hd.hero) || '').split(' ')[0].toUpperCase();
+      const tc = self ? 0xffe066ff | 0 : enemy ? 0xff4b4bff | 0 : 0x5fd85fff | 0;
+      label(ui, fit(ui, name, colW - 40), cx + 22, ry + ((rowH >> 1) - 9), tc, idOf(id, ':name'));
+      const role = (roles && roles(hd.hero)) || '';
+      const sub = hd.alive === false ? 'DEAD' + (hd.respawnIn > 0 ? ' ' + Math.ceil(hd.respawnIn) : '') : self ? role + ', YOU' : enemy && hd.seen === false ? role + ', NOT SEEN' : role;
+      // a row too narrow for 'ROLE, NOT SEEN' (portrait phones) says NOT SEEN alone: the state, not a cut word
+      let subT = fit(ui, sub, colW - 26);
+      if (subT !== sub && enemy && hd.seen === false && hd.alive !== false) subT = fit(ui, 'NOT SEEN', colW - 26);
+      label(ui, subT, cx + 22, ry + (rowH >> 1) + 1, hd.alive === false ? 0xbdb6a8ff | 0 : 0xffd27aff | 0, idOf(id, ':role'));
+      label(ui, 'L' + nstr(hd.level || 1), cx + colW - 3, ry + ((rowH >> 1) - 9), 0xfff1c9ff | 0, idOf(id, ':level'), 'right');
+      if (z.clicked) { ROSTER_PICK.enemy = enemy; ROSTER_PICK.k = self ? -1 : enemy ? i : i - 1; ROSTER_OUT.pick = ROSTER_PICK; }
+    }
+  };
+  col(allies, x + 2, false);
+  col(enemies, x + 4 + colW, true);
+  if (bgClicked && !ROSTER_OUT.pick) ROSTER_OUT.close = true;
+  return ROSTER_OUT;
 }
 
 function scorePanel(ui, r, m) {
@@ -387,12 +461,14 @@ function recallLine(ui, r, p, L, top) {
 
 // out.itemRects: the six item slots in UI px this frame (desktop panel or touch buttons), for the item hint.
 const ITEM_RECTS = [0, 1, 2, 3, 4, 5].map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
-const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null, tipRect: null, tipText: null, itemRects: ITEM_RECTS };
+const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null, tipRect: null, tipText: null, itemRects: ITEM_RECTS,
+  headHover: null, headPick: null, roster: false, rosterZones: null };
 const LAY_O = { touch: undefined, allies: 4, enemies: 5 };
 // -> the same result object every frame (read it before the next drawHud).
 export function drawHud(ui, L, m, io = NONE) {
   const out = OUT;
   out.look = null; out.level = null; out.autoLevel = false; out.item = null; out.ability = null; out.rects = null;
+  out.headHover = null; out.headPick = null; out.roster = false; out.rosterZones = null;
   for (const rr of ITEM_RECTS) rr.w = 0;
   TIP.text = null;
   if (!m) return out;
@@ -402,8 +478,10 @@ export function drawHud(ui, L, m, io = NONE) {
   const r = H.ui;
   CDS = cdScale(L.cssPerUi, ui.fonts.num.h);
   scorePanel(ui, r.score, m);
-  heads(ui, r.allies, m.allies, false, 'hud:ally:', H.slim);
-  heads(ui, r.enemies, m.enemies, true, 'hud:enemy:', H.slim);
+  out.touch = H.touch;
+  heads(ui, r.allies, m.allies, false, 'hud:ally:', H.slim, io.heads === false ? null : out, m.headMark);
+  heads(ui, r.enemies, m.enemies, true, 'hud:enemy:', H.slim, io.heads === false ? null : out, m.headMark);
+  if (H.touch && io.heads !== false) rosterZones(ui, L, H, out);
   const mm = drawMinimap(ui, r.minimap, m, io);
   if (mm) out.look = mm.look;
   if (H.touch) {

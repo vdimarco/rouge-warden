@@ -5,6 +5,7 @@
 import { SCENE_NAMES, LATER_SCENES } from './view/index.js';
 import { CONFIG } from '../engine/core/index.js';
 import { spawnUnit, kill as simKill } from '../engine/sim/index.js';
+import { lastLabels } from '../engine/render/worldui.js';
 
 const PASSES = ['albedo', 'normal', 'id', 'material', 'depth', 'lit', 'glow', 'edges', 'water', 'final'];
 
@@ -51,6 +52,17 @@ export function installTestHooks(app) {
     setZoom(i) { camera.setZoom(i); return camera.zoom; },
     // The player's hero mark (ring and self bar) on or off, for before/after reads. -> on
     mark(on = true) { app.st.markOff = !on; return !app.st.markOff; },
+    // Hero readability marks (playtest): name labels and the team cue rings on or off, for before/after reads.
+    heroMarks(o = {}) { if ('labels' in o) app.st.labelsOff = !o.labels; if ('cue' in o) app.st.cueOff = !o.cue; return { labels: !app.st.labelsOff, cue: !app.st.cueOff }; },
+    // Hero name labels of the last frame: [{ text (full name), shown (letters drawn), self, alpha, color, css: { x, y, w, h } }].
+    labels() {
+      const sz = renderer.size, k = sz.device[0] / Math.max(1, sz.css[0]);
+      return lastLabels().map((r) => {
+        const top = sz.low[1] - (r.y + r.h);
+        const x = (r.x - 1) * sz.scale / k, y = ((top - 1 - sz.view[1]) * sz.scale + sz.device[1]) / k;
+        return { text: r.text, shown: r.text.slice(0, r.n), self: r.self, alpha: r.alpha, color: r.color, css: { x, y, w: r.w * sz.scale / k, h: r.h * sz.scale / k } };
+      });
+    },
     // Start a match straight away (no menus). -> { side, hero, picks, player }
     async start(o = {}) {
       await hc.ready;

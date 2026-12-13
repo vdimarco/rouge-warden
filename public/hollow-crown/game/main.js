@@ -30,7 +30,8 @@ import { MAP_SCENES, MAP_SCENE_NAMES } from './view/map-scenes.js';
 import { createMirror } from './view/mirror.js';
 import { createHudModel } from './view/hud-model.js';
 import { createAim } from './view/aim.js';
-import { createInspector } from './view/inspect.js';
+import { createInspector, heroBrief, ROLE_WORD } from './view/inspect.js';
+import { drawRoster } from './ui/hud.js';
 import { createMoments } from './view/moments.js';
 import { drawUnitCard } from './ui/card.js';
 import { installTestHooks } from './test.js';
@@ -42,7 +43,7 @@ import { pickWeather } from './content/weather.js';
 import { HEROES } from './content/heroes.js';
 import { UNITS } from './content/units.js';
 import { abilityInfo, ABILITY_BY_ID } from './content/abilities.js';
-import { DISPLAY_HEIGHT } from './content/scale.js';
+import { stageHeight } from './content/scale.js';
 import { RECIPES as PROP_RECIPES } from './content/models/props/index.js';
 import { RECIPES as HERO_RECIPES } from './content/models/heroes/index.js';
 import { RECIPES as UNIT_RECIPES } from './content/models/units/index.js';
@@ -137,7 +138,7 @@ export function parseOptions(search = typeof location !== 'undefined' ? location
 const MODELS = {
   recipes: { ...HERO_RECIPES, ...UNIT_RECIPES, ...STRUCT_RECIPES },
   build: buildRecipe,
-  displayHeight: (id) => DISPLAY_HEIGHT[id] ?? null,
+  displayHeight: (id) => stageHeight(id, !!HEROES[id]),
   structureLights, stageFor,
   // Unit lights: each hero's own light (HEROES[id].light), Cindermaw's furnace glow; creeps keep the
   // faction light of the view kinds; camp monsters have none.
@@ -576,7 +577,7 @@ export function boot(canvas, opts = {}) {
     { let own = 0, other = 0; for (const h of m.heroes) { if (h.team === m.player.team) own++; else if (h.team === 1 - m.player.team) other++; } st.heads = [Math.max(1, own - 1), Math.max(1, other)]; }
     if (st.layout) relayout();
     st.hud = createHudModel(m, mirror, { inspector: st.inspect });
-    moments.reset(); st.hoverId = -1; st.pinned = -1; st.card = null;
+    moments.reset(); st.hoverId = -1; st.pinned = -1; st.pinHead = null; st.headHover = null; st.card = null;
     lookup = simLookup(m.ctx);
     m.ctx.events.on('*', onMatchEvent);
     showMapWorld(mirror);
@@ -608,7 +609,7 @@ export function boot(canvas, opts = {}) {
     if (!st.match) return;
     st.match.ctx.events.off && st.match.ctx.events.off('*', onMatchEvent);
     st.match = null; st.mirror = null; st.hud = null; lookup = null; aimMod.clear();
-    st.inspect = null; st.hoverId = -1; st.pinned = -1; st.card = null; selection.setHover(-1);
+    st.inspect = null; st.hoverId = -1; st.pinned = -1; st.pinHead = null; st.headHover = null; st.card = null; selection.setHover(-1);
     st.heads = null; if (st.layout) relayout();
     if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
@@ -1211,9 +1212,15 @@ export function boot(canvas, opts = {}) {
     // ITEMS (R7): the live item keys for the slot labels, pad buttons in the tooltips once a pad is used,
     // and the slot a finger holds (its tooltip)
     vm.itemKeys = itemKeys(); vm.pad = !!st.padUsed; vm.itemTip = st.touch ? st.itemTip | 0 : 0;
-    const io = { input: st.overlay === 'shop' ? null : frame.input, touch: st.tc };
+    const io = { input: st.overlay === 'shop' ? null : frame.input, touch: st.tc, heads: st.overlay !== 'shop' && st.overlay !== 'roster' };
+    vm.headMark = st.pinHead;
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
+    // Heads (playtest "who the heroes are"): hover shows that hero's card, a click pins it (again: unpins);
+    // on touch the head rows open the roster.
+    st.headHover = out.headHover ? { enemy: out.headHover.enemy, k: out.headHover.k } : null;
+    if (out.headPick) pinHead(vm, out.headPick.enemy, out.headPick.k, true);
+    if (out.roster && !st.overlay) st.overlay = 'roster';
     if (st.overlay !== 'shop') drawHint(L, frame.dt);
     if (st.overlay !== 'shop') drawItemHint(L, frame.dt, out, vm);
     drawNoGo(L, frame.dt);
@@ -1233,6 +1240,12 @@ export function boot(canvas, opts = {}) {
     // An ability icon arms the aim (P3A, PLAY-4); before, it cast on the hero's own feet.
     if (out.ability != null) command({ type: 'arm', slot: SLOT_KEYS[out.ability] ?? out.ability, src: 'hud' });
     if (st.overlay !== 'shop') { feed.draw(ui, L, frame.dt, st.touch); banners.draw(ui, L, frame.dt, st.touch); }
+    // the roster first, so a hero picked on it shows its card in the same frame
+    if (st.overlay === 'roster') {
+      const r = drawRoster(ui, L, vm, roleOf);
+      if (r.pick) { pinHead(vm, r.pick.enemy, r.pick.k, false); st.overlay = null; }
+      else if (r.close) st.overlay = null;
+    }
     drawCard(L, out);
     if (st.scoreHeld || st.overlay === 'scoreboard') drawScoreboard(ui, L, vm);
     if (st.overlay === 'shop') {
@@ -1243,20 +1256,40 @@ export function boot(canvas, opts = {}) {
       if (a && a.close) st.overlay = null;
     }
   }
+  // Hero heads (playtest): { enemy, k } -> the HUD head record (k -1: the player's own hero).
+  const roleOf = (hero) => (HEROES[hero] ? ROLE_WORD[HEROES[hero].role] || '' : '');
+  const headOf = (vm, ref) => (!vm || !ref ? null : ref.k < 0 ? vm.player : (ref.enemy ? vm.enemies : vm.allies)[ref.k] || null);
+  // Pin a hero picked on its head (toggle: a second click on the same head unpins).
+  function pinHead(vm, enemy, k, toggle) {
+    const h = headOf(vm, { enemy, k });
+    if (!h) return;
+    if (toggle && st.pinHead && st.pinHead.enemy === enemy && st.pinHead.k === k) { st.pinHead = null; st.pinned = -1; return; }
+    st.pinHead = { enemy, k }; st.pinned = h.id;
+  }
   // The unit card (R4 P4E, M-INFO): the hovered unit, else the pinned one, else (touch) the hero's attack
   // target. Desktop: under the ally heads at the top left; touch: at the top of the clear world part.
+  // Playtest (heroes): a hovered head comes before the pin; a hero picked on its head keeps its card while it
+  // is dead or in fog, as a brief (name, role, level, DEAD or NOT SEEN; inspect.js heroBrief).
   const CARD_RECT = { x: 0, y: 0, w: 0, h: 0 };
   function drawCard(L, out) {
     st.cardRect = null;
     const m = st.match;
-    if (!m || !st.inspect || st.overlay === 'shop') { st.card = null; return; }
-    if (st.pinned >= 0 && !m.ctx.world.alive(st.pinned)) st.pinned = -1;
-    let id = st.hoverId >= 0 ? st.hoverId : st.pinned;
+    if (!m || !st.inspect || st.overlay === 'shop' || st.overlay === 'roster') { st.card = null; return; }
+    const vm = st.hud && st.hud.m;
+    if (st.pinHead && !headOf(vm, st.pinHead)) st.pinHead = null;
+    if (st.pinHead && headOf(vm, st.pinHead).id !== st.pinned) st.pinHead = null; // the pin moved to a unit in the world
+    if (st.pinned >= 0 && !m.ctx.world.alive(st.pinned) && !st.pinHead) st.pinned = -1;
+    // hovering the player's own hero does not hide a pinned card (it has no card of its own)
+    let id = st.hoverId >= 0 && st.hoverId !== m.player.id ? st.hoverId : -1, head = null;
+    if (id < 0 && st.headHover) { head = headOf(vm, st.headHover); id = head ? head.id : -1; }
+    if (id < 0 && st.pinned >= 0) { id = st.pinned; head = st.pinHead ? headOf(vm, st.pinHead) : null; }
     if (id < 0 && st.touch) { const t = m.ctx.world.f.atkTarget[m.player.id & 4095]; if (t >= 0 && m.ctx.world.alive(t) && st.mirror.f.seen[t & 4095] === 1) id = t; }
-    if (id < 0 || id === m.player.id) { st.card = null; return; }
-    // a unit the player's team does not see has no card (fog)
-    if (st.mirror.f.team[id & 4095] !== m.player.team && st.mirror.f.seen[id & 4095] !== 1) { st.card = null; return; }
-    const c = st.inspect.card(id, relation(id & 4095));
+    if (id < 0 || (id === m.player.id && !head)) { st.card = null; return; }
+    // a unit the player's team does not see has no card (fog); a hero picked on its head gets its brief
+    const hidden = !m.ctx.world.alive(id) || (st.mirror.f.team[id & 4095] !== m.player.team && st.mirror.f.seen[id & 4095] !== 1);
+    if (hidden && !head) { st.card = null; return; }
+    const rel = head ? (head === vm.player ? 'self' : head.team === m.player.team ? 'allyHero' : 'enemy') : relation(id & 4095);
+    const c = hidden ? heroBrief(head, rel, id) : st.inspect.card(id, rel);
     st.card = c;
     if (!c) return;
     const H = hudLayout(L, layOpts(st.touch)), r = (out && out.rects) || H.ui;
@@ -1278,6 +1311,13 @@ export function boot(canvas, opts = {}) {
     if (!out || !out.rects || !out.rects.minimap || !L || !L.toUi) return null;
     const [ux, uy] = L.toUi(x, y);
     return minimapPoint(ux, uy);
+  }
+  // CSS point over the touch head zones that open the roster (hud.js).
+  function overRoster(x, y) {
+    const out = st.hudOut, L = st.layout;
+    if (!out || !out.rosterZones || !L) return false;
+    for (const r of out.rosterZones) if (r && r.w && inRectCss(L.cssRect(r), x, y)) return true;
+    return false;
   }
   // CSS point over a HUD block (mouse world orders there are dropped).
   function overHud(x, y) {
@@ -1438,6 +1478,8 @@ export function boot(canvas, opts = {}) {
         tcInput.events = pingWheel.filter(input.events);
         for (const c of st.tc.update(tcInput, { tick: st.tick })) {
           if (c.type === 'tap' && st.itemHintRect && st.layout && inRectCss(st.layout.cssRect(st.itemHintRect), c.x, c.y)) continue; // a tap on the item hint closes it, it is no move
+          if (st.overlay === 'roster' && c.type !== 'pause') continue; // the roster takes every tap (hud.js drawRoster)
+          if (c.type === 'tap' && overRoster(c.x, c.y)) continue; // a tap on the heads opens the roster, it is no move
           command({ ...c, src: c.src || 'touch' });
         }
       }
@@ -1465,7 +1507,8 @@ export function boot(canvas, opts = {}) {
     frameDt *= timeScale();
     const ended = inMatch && (st.ending || st.result);
     const cycle = ended ? st.moodBase : inMatch ? st.match.time() % 300 : st.moodFrozen ? st.moodBase : st.moodBase + st.simTime;
-    view.setDraw({ units: debug.flags.drawUnits !== false, terrain: debug.flags.drawTerrain !== false, props: debug.flags.drawProps !== false });
+    view.setDraw({ units: debug.flags.drawUnits !== false, terrain: debug.flags.drawTerrain !== false, props: debug.flags.drawProps !== false,
+      labels: !!st.match && st.mode !== 'scene' && !st.labelsOff, colorblind: !!settings.get('colorblind') });
     const base = lighting.moods.sample(cycle);
     const onMap = st.worldShown === 'map' || st.worldShown === 'map-scene';
     if (onMap) {
@@ -1502,7 +1545,8 @@ export function boot(canvas, opts = {}) {
     const vw = viewWorld();
     for (const d of selection.decals(vw, rangeOf)) decals.push(d);
     drawExtra.self = playerMark(vw);
-    if (settings.get('colorblind') && st.match) teamCue.decals(vw, st.match.player.team, drawExtra.self, decals); // R5 integration: P5F cue
+    // The team cue rings under every other hero (R5 P5F; always on since the hero-readability playtest)
+    if (st.match && !st.cueOff) teamCue.decals(vw, st.match.player.team, drawExtra.self, decals, !!settings.get('colorblind'));
     drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawFlares(flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawObjectiveMarks();

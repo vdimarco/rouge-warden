@@ -4,7 +4,8 @@
 // The card is one reused object (no garbage per frame once the item and status arrays have grown):
 //   { id, name, kind ('hero'|'creep'|'monster'|'boss'|'structure'|'unit'), team, rel, level, hp, hpMax,
 //     mana, manaMax, damage, armor, range, speed, items: [itemId], statuses: [{ id, label, left, debuff }],
-//     gold, netWorth }
+//     gold, netWorth, short (heroes: the first word of the name), role and title (heroes, playtest "who the
+//     heroes are"), note (heroBrief only: 'DEAD 12', 'NOT SEEN') }
 // statuses lists timed statuses and the passive marks that change play (stun, root, slow, silence,
 // blind, burns, bleed, shields, buffs); item stat marks and hidden helper marks are left out. left is
 // the seconds still to run (Infinity for a mark with no end).
@@ -36,10 +37,24 @@ export function statusLabel(def) {
   return def.ticks > 0 ? def.id.split('.').pop().slice(0, 6).toUpperCase() : null;
 }
 
+// Role word of a hero for the card ('TANK').
+export const ROLE_WORD = { tank: 'TANK', carry: 'CARRY', support: 'SUPPORT', assassin: 'ASSASSIN', bruiser: 'BRUISER', mage: 'MAGE', controller: 'CONTROL', siege: 'SIEGE' };
+const shortOf = (n) => String(n || '').split(' ')[0];
+// A card for a hero picked from the HUD heads that the team cannot inspect now (dead or in fog): name, role,
+// level and a note, no live numbers. h: an HUD head ({ hero, level, alive, respawnIn, seen }). -> reused object
+const brief = { id: -1, name: '', short: '', role: '', title: '', kind: 'hero', team: 0, rel: 'enemy', level: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 0, damage: 0, armor: 0, range: 0, speed: 0, items: [], statuses: [], gold: 0, netWorth: 0, note: '' };
+export function heroBrief(h, rel, id = -1) {
+  const d = HEROES[h.hero] || {};
+  brief.id = id; brief.rel = rel; brief.name = d.name || unitName(h.hero); brief.short = shortOf(brief.name);
+  brief.role = ROLE_WORD[d.role] || ''; brief.title = d.title || ''; brief.level = h.level | 0;
+  brief.note = h.alive === false ? (h.respawnIn > 0 ? 'DEAD ' + Math.ceil(h.respawnIn) + 'S' : 'DEAD') : 'NOT SEEN';
+  return brief;
+}
+
 export function createInspector(ctx, rules = null) {
   const w = ctx.world, f = w.f;
   const info = { items: [] };
-  const card = { id: -1, name: '', kind: 'unit', team: 0, rel: 'enemy', level: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 0, damage: 0, armor: 0, range: 0, speed: 0, items: [], statuses: [], gold: 0, netWorth: 0 };
+  const card = { id: -1, name: '', short: '', role: '', title: '', note: '', kind: 'unit', team: 0, rel: 'enemy', level: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 0, damage: 0, armor: 0, range: 0, speed: 0, items: [], statuses: [], gold: 0, netWorth: 0 };
   const pool = [];
 
   function statuses(id, out) {
@@ -68,6 +83,8 @@ export function createInspector(ctx, rules = null) {
     const m = f.mask[i];
     card.id = id; card.rel = rel; card.team = f.team[i];
     card.name = unitName(kind);
+    const hd = HEROES[kind];
+    card.short = hd ? shortOf(card.name) : card.name; card.role = hd ? ROLE_WORD[hd.role] || '' : ''; card.title = hd ? hd.title || '' : ''; card.note = '';
     card.kind = m & MASK.HERO ? 'hero' : m & MASK.STRUCTURE ? 'structure' : (kind === 'cindermaw' ? 'boss' : f.team[i] > 1 ? 'monster' : 'creep');
     card.hp = f.hp[i]; card.hpMax = f.hpMax[i] || 1; card.mana = f.mana[i]; card.manaMax = f.manaMax[i];
     card.damage = f.damage[i]; card.armor = f.armor[i]; card.range = f.range[i]; card.speed = f.speed[i];

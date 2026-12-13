@@ -161,6 +161,11 @@ function keepOut(ui, x, y, w, h, s) {
   return Math.max(s.y, Math.min(TRY.y, s.y + s.h - h));
 }
 
+// Hero text lines (cached by hero): 'BRANNOC  TANK' (phones) and 'TANK, THE KILNWARDEN' (desktop).
+const lineCache = new Map();
+function heroLine(c) { const k = 'h' + c.short + c.role; let t = lineCache.get(k); if (!t) { t = (c.short + ' ' + c.role).toUpperCase(); lineCache.set(k, t); } return t; }
+function roleText(c) { const k = 'r' + c.role + c.title; let t = lineCache.get(k); if (!t) { t = (c.title ? c.role + ', ' + c.title : c.role).toUpperCase(); lineCache.set(k, t); } return t; }
+
 // The unit card: name (relation color), level, HP and mana bars with numbers, the stat line, items
 // and the status strip. Width 150 UI px (less on narrow screens), placed at opts.x, opts.y (top left),
 // kept inside the safe area. -> the drawn rect (reused object).
@@ -170,29 +175,35 @@ export function drawUnitCard(ui, L, c, opts = {}) {
   const phone = L.name === 'portrait-phone' || L.name === 'landscape-phone';
   const slim = phone && (combat || L.name === 'landscape-phone' || opts.slim);
   const w = Math.min(phone ? 132 : 164, s.w - 4);
-  const hasMana = c.manaMax > 0, hasItems = c.items.length > 0, hasSt = c.statuses.length > 0;
+  const hasMana = c.manaMax > 0 && !c.note, hasItems = c.items.length > 0, hasSt = c.statuses.length > 0;
+  // heroes (playtest "who the heroes are"): the role under the name on desktop, beside the short name on phones
+  const roleLine = !phone && !!c.role;
   let h;
   if (slim) h = 13;
+  else if (c.note) h = 14 + 12 + (roleLine ? 10 : 0);
   else if (phone) h = 14 + 8 + (hasMana ? 6 : 0) + 12 + 2;
-  else h = 14 + 8 + (hasMana ? 6 : 0) + 10 + (hasItems ? 11 : 0) + (hasSt ? 13 : 0) + 4;
+  else h = 14 + (roleLine ? 10 : 0) + 8 + (hasMana ? 6 : 0) + 10 + (hasItems ? 11 : 0) + (hasSt ? 13 : 0) + 4;
   let x = opts.x ?? s.x + 2, y = opts.y ?? s.y + 2;
   x = Math.max(s.x, Math.min(x, s.x + s.w - w)); y = Math.max(s.y, Math.min(y, s.y + s.h - h));
   y = keepOut(ui, x, y, w, h, s);
   ui.panel(x, y, w, h, { style: 'plain', id: 'card' });
   if (opts.pinned) { ui.rect(x + w - 6, y + 3, 3, 3, N.gold); }
   if (slim) {
-    // one row: the name, then the HP bar to the right
-    const nw = Math.min(56, Math.floor(w * 0.45));
-    lbl(ui, fit(ui, c.name, nw), x + 4, y + 3, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
+    // one row: the name (a hero's short name and role), then the HP bar to the right
+    const nw = c.role ? Math.min(92, Math.floor(w * 0.7)) : Math.min(56, Math.floor(w * 0.45));
+    lbl(ui, fit(ui, c.role ? heroLine(c) : c.name, nw), x + 4, y + 3, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
+    if (c.note) { lbl(ui, c.note, x + w - 5 - (opts.pinned ? 6 : 0), y + 3, 0xbdb6a8ff | 0, 'card:note', 'right'); CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h; return CARD; }
     BAR.id = 'card:hp'; BAR.text = undefined;
     ui.bar(x + 6 + nw, y + 3, w - 12 - nw - (opts.pinned ? 6 : 0), 7, c.hp / (c.hpMax || 1), c.rel === 'enemy' ? N.enemy : N.ally, BAR);
     CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h;
     return CARD;
   }
   const nameW = w - 8 - (c.level ? 22 : 0) - (opts.pinned ? 6 : 0);
-  lbl(ui, fit(ui, c.name, nameW), x + 4, y + 4, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
+  lbl(ui, fit(ui, phone && c.role ? heroLine(c) : c.name, nameW), x + 4, y + 4, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
   if (c.level) lbl(ui, 'L' + nstr(c.level), x + w - 5 - (opts.pinned ? 6 : 0), y + 4, 0xffd27aff | 0, 'card:level', 'right');
   let cy = y + 14;
+  if (roleLine) { lbl(ui, fit(ui, roleText(c), w - 8), x + 4, cy, 0xffd27aff | 0, 'card:role'); cy += 10; }
+  if (c.note) { lbl(ui, c.note, x + 4, cy + 1, 0xbdb6a8ff | 0, 'card:note'); CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h; return CARD; }
   BAR.id = 'card:hp'; BAR.text = ratio(Math.ceil(c.hp), Math.round(c.hpMax));
   ui.bar(x + 4, cy, w - 8, 7, c.hp / (c.hpMax || 1), c.rel === 'enemy' ? N.enemy : N.ally, BAR);
   cy += 8;

@@ -11,6 +11,8 @@ import { createRig, createAnimator, spring, createChain, lookAt, turnJoint, toWo
 import { hex, CONFIG } from '../../engine/core/index.js';
 import { BUILDERS, rigStandin } from './standins.js';
 import { createHitFeel } from './hitfeel.js';
+import { HEROES } from '../content/heroes.js';
+import { LABEL_COLORS } from '../ui/team-cue.js';
 
 // Column-major placement on the ground: uniform scale s, turn yaw about y, move to (x, 0, z).
 // Same convention as standins.mat and engine/anim toWorld (model +z forward).
@@ -223,6 +225,12 @@ const PLAY_RECALL = { fade: 0.1, loop: true };
 // their team rims go back to the ink outline, so the player and the target stand out.
 export const CROWD_N = 6, CROWD_R = 2.2, CROWD_ALPHA = 0.5;
 const WARP_EPS = 1e-3;
+// Hero name labels (playtest "make it easier to see who the heroes are"): the first word of the hero's
+// name in capitals over its bar (worldui.js lays them out). Priority where plates overlap: the player's
+// own hero, its target, enemy heroes, then allies.
+const LABEL_NAME = {};
+for (const id in HEROES) LABEL_NAME[id] = HEROES[id].name.split(' ')[0].toUpperCase();
+const PRIO_SELF = 100, PRIO_TARGET = 50, PRIO_ENEMY = 20, PRIO_ALLY = 10;
 const CAST_NAMES = ['castQ', 'castW', 'castE', 'castR'];
 const G_TERRAIN = 0, G_PROPS = 1, G_WATER = 2, G_UNITS = 3, G_STRUCT = 4, G_N = 5;
 const EV_N = 32; // per-unit event ring (tick, name pairs) for animOf
@@ -264,7 +272,7 @@ export function createSceneView(renderer, opts = {}) {
     const k = id * G_N + g;
     if (seenAt[k] !== frameNo) { seenAt[k] = frameNo; gs.draws++; }
   }
-  const drawFlags = { units: true, terrain: true, props: true, crowd: true }; // crowd: the R5 teamfight dimming (off for checks)
+  const drawFlags = { units: true, terrain: true, props: true, crowd: true, labels: true, colorblind: false }; // crowd: the R5 teamfight dimming (off for checks); labels: hero names; colorblind: label colors
   // Static mesh for a kind and team, built on first use (names cached, no string per frame).
   const kindNames = {};
   function kindMesh(kind, team) {
@@ -792,9 +800,18 @@ export function createSceneView(renderer, opts = {}) {
     // where hit numbers sit: the top of the bar (P3B)
     if (drawnAt.length > i) { drawnAt[i] = frameNo; const o = i * 3; topAt[o] = x; topAt[o + 1] = gy + topY + 0.25; topAt[o + 2] = z; }
     if (k.bar && !(f.dying && f.dying[i])) {
-      const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10, alpha: 1 });
-      B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === 0 ? 'ally' : 'enemy'; B.w = k.bar;
+      const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10, alpha: 1, name: null, nameColor: null, prio: 0, self: false });
+      // viewer-relative (the bars of a Veilwood player's allies were red before)
+      B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === team ? 'ally' : 'enemy'; B.w = k.bar;
       B.alpha = dim ? CROWD_ALPHA : 1;
+      B.name = null; B.self = false;
+      if (drawFlags.labels && kind === 'hero') {
+        const pal = drawFlags.colorblind ? LABEL_COLORS.colorblind : LABEL_COLORS.normal;
+        B.name = LABEL_NAME[f.model ? f.model[i] : ''] || LABEL_NAME[f.anim ? f.anim[i] : ''] || null;
+        B.nameColor = i === selfIdx ? pal.self : f.team[i] === team ? pal.ally : pal.enemy;
+        B.prio = i === selfIdx ? PRIO_SELF : i === targetIdx ? PRIO_TARGET : f.team[i] === team ? PRIO_ALLY : PRIO_ENEMY;
+        B.self = i === selfIdx;
+      }
       // The player's own hero: the self color and 4 px wider than the allied hero bars (CR-game R2 5).
       if (i === selfIdx) { B.team = 'self'; B.w = k.bar + 4; }
       bars.push(B);
@@ -812,7 +829,7 @@ export function createSceneView(renderer, opts = {}) {
   const view = {
     meshes, particles, stats, groups: groupStats,
     // Leave groups out of the frame (debug drawUnits, drawTerrain, drawProps; R1 CR-perf 12).
-    setDraw(o) { if ('units' in o) drawFlags.units = !!o.units; if ('terrain' in o) drawFlags.terrain = !!o.terrain; if ('props' in o) drawFlags.props = !!o.props; if ('crowd' in o) drawFlags.crowd = !!o.crowd; },
+    setDraw(o) { if ('units' in o) drawFlags.units = !!o.units; if ('terrain' in o) drawFlags.terrain = !!o.terrain; if ('props' in o) drawFlags.props = !!o.props; if ('crowd' in o) drawFlags.crowd = !!o.crowd; if ('labels' in o) drawFlags.labels = !!o.labels; if ('colorblind' in o) drawFlags.colorblind = !!o.colorblind; },
     get world() { return world; },
     get lights() { return lightsOut; },
     get torches() { return torch; },
@@ -870,6 +887,9 @@ export function createSceneView(renderer, opts = {}) {
     },
     // Crowd flag of world unit i in the last frame (R5 P5E checks).
     crowdOf(i) { return crowd[i] === 1; },
+    // Drawn height of world unit i in tiles before the character scale (its display height; heroes with the
+    // stage scale), or 0 with no animated slot.
+    heightOf(i) { const s = slots[i]; return s ? s.height : 0; },
     // Recipe models (GI, R1): { recipes: { id: recipe }, build(recipe, opts) (engine/mesh buildRecipe),
     // displayHeight(id), lightOf(id) -> unit light | null, structureLights, stageFor }. null: stand-ins.
     setModels(m) { models = m || null; slots.length = 0; },

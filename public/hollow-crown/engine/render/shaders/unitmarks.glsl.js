@@ -37,7 +37,7 @@ uniform sampler2D uHeroId;            // hero pass id
 uniform highp sampler2D uHeroDepth;   // hero pass depth
 uniform vec3 uRim[3];                 // team outline colors: ally, enemy, self
 uniform vec3 uHid[4];                 // hidden outline colors: no team, ally, enemy, self
-uniform ivec2 uOn;                    // team outline on, hidden outline (0 off, 1 hero pass, 2 proxy on Low)
+uniform ivec3 uOn;                    // team outline on, hidden outline (0 off, 1 hero pass, 2 proxy on Low), hero night halo on
 // Low (R4 P4A fix, perf): no hero pass. Each hero is a capsule on the low-res grid: uHB (centre x, feet y,
 // radius, height; low-res px, y up), uHI (window depth of the body's front, team code, object id).
 uniform vec4 uHB[${MAX_HERO_PROXY}];
@@ -92,6 +92,20 @@ void main() {
     if (e > 0.25 && e < 0.75) {
       int t = int(texelFetch(uTeam, ivec2(id, 0), 0).r * 255.0 + 0.5);
       if (t == 1 || t == 2) { oCol = vec4(uRim[t - 1], 1.0); return; }
+    }
+  }
+  // Hero night halo (playtest, hero readability): at night a pixel just outside a hero's silhouette (not a
+  // unit, a 4-neighbour is a hero's unit pixel) takes the hero's bar color, so the hero's shape reads on the
+  // dark ground. Creeps get none.
+  if (uOn.z != 0 && !unit) {
+    ivec2 D[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    for (int k = 0; k < 4; k++) {
+      vec4 q = texelFetch(uNrm, clamp(p + D[k], ivec2(0), sz), 0);
+      if ((uint(q.b * 255.0 + 0.5) & 128u) == 0u) continue;
+      vec4 tm = texelFetch(uTeam, ivec2(int(q.a * 255.0 + 0.5), 0), 0);
+      if (tm.g < 0.5) continue;
+      int t = int(tm.r * 255.0 + 0.5);
+      if (t >= 1 && t <= 3) { oCol = vec4(uHid[t], 1.0); return; }
     }
   }
   discard;

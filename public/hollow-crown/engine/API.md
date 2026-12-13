@@ -25,7 +25,7 @@ Exports: `createGL`, `logCaps`, `LIMIT_RULES`, `program`, `vbo`, `ibo`, `dynamic
 
 ## engine/render/index.js
 
-Exports: `lowResSize`, `createPixelCamera`, `createDrawList`, `writeInstance`, `INSTANCE_FLOATS`, `FLAG_UNIT`, `FLAG_NO_OUTLINE`, `TERRAIN_ID`, `uploadMesh`, `freeMesh`, `packVertices`, `VERTEX_BYTES`, `createParticles`, `PARTICLE_FLOATS`, `buildPaletteLUT`, `lookupPalette`, `nearestPalette`, `buildPaletteAtlas`, `DEFAULT_PALETTE`, `BONES_PER_ROW`, `GRASS_FLOATS`, `packDecals`, `buildWorldUI`, `FONT3X5`, `FRAME_LAYOUT`, `FRAME_BINDING`, `createRenderer`
+Exports: `lowResSize`, `createPixelCamera`, `createDrawList`, `writeInstance`, `INSTANCE_FLOATS`, `FLAG_UNIT`, `FLAG_NO_OUTLINE`, `TERRAIN_ID`, `uploadMesh`, `freeMesh`, `packVertices`, `VERTEX_BYTES`, `createParticles`, `PARTICLE_FLOATS`, `buildPaletteLUT`, `lookupPalette`, `nearestPalette`, `buildPaletteAtlas`, `DEFAULT_PALETTE`, `BONES_PER_ROW`, `GRASS_FLOATS`, `packDecals`, `buildWorldUI`, `FONT3X5`, `LETTERS3X5`, `lastLabels`, `FRAME_LAYOUT`, `FRAME_BINDING`, `createRenderer`
 
 - `createRenderer(canvas, { quality, pixelSize, test })` -> renderer with `gl`, `caps`, `size { css, device, low, view, scale }`, `debug`, `quality`, `camera`, `targets`, `palette`.
 - Per frame: `beginFrame(pixelCamera, alpha, time)` -> camera info, `submit(drawList)`, `addLights(list)`, `drawEffects({ particles, decals, bars, numbers })`, `drawUI(fn(gl, size) | { draw })`, `endFrame()` -> `{ cpuMs, gpuMs, draws, tris, lights, particles }`.
@@ -132,7 +132,7 @@ Exports: `MOOD_TIMES`, `TITLE_VIEW`, `loadAnimTables`, `createEventLog`, `parseO
 
 Exports: `installTestHooks`
 
-__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `quit`, `flow`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `lights`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`, `mark`, `goto`, `toCss`, `heroScreen`, `hudRects`, `pulse`, `hint`
+__hc keys: `ready`, `state`, `step`, `render`, `setSeed`, `setTime`, `setMood`, `setQuality`, `setZoom`, `start`, `quit`, `flow`, `scene`, `scenes`, `title`, `command`, `commands`, `spawn`, `kill`, `give`, `level`, `camera`, `cameraInfo`, `project`, `readLowRes`, `readPass`, `passes`, `lights`, `stats`, `debug`, `events`, `anim`, `animEvents`, `audio`, `limits`, `ui`, `layout`, `report`, `mark`, `goto`, `toCss`, `heroScreen`, `hudRects`, `pulse`, `hint`, `heroMarks`, `labels`
 
 - `step(n)` advances n ticks and draws one frame. `scene(name)` loads the testbeds `lane-dusk`, `clash-night`, `day`, `fight` or the map scenes `match-lane-dusk`, `match-clash-night`, `match-day`, `match-fight` (await `ready` first).
 - `start({ side, hero, difficulty, size, seed, bot, lock })` (async) starts a match without the menus; `bot: true` lets a bot play the player's hero and locks the camera on it. `quit()` goes back to the title. `flow()` -> `{ screen, stack, params }`.

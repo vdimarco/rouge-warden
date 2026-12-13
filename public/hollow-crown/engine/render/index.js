@@ -52,7 +52,7 @@ export { buildPaletteLUT, lookupPalette, nearestPalette, buildPaletteAtlas, DEFA
 export { BONES_PER_ROW } from './bones.js';
 export { GRASS_FLOATS } from './foliage.js';
 export { packDecals } from './decals.js';
-export { buildWorldUI, FONT3X5 } from './worldui.js';
+export { buildWorldUI, FONT3X5, LETTERS3X5, lastLabels } from './worldui.js';
 export { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
 export { TEAM_RIM, HIDDEN_LINE } from './unitmarks.js';
 
@@ -106,7 +106,7 @@ export function createRenderer(canvas, opts = {}) {
   // viewCull and shadowCache (R2 GFX-perf, default on): the G-buffer view cull and the Low shadow map
   // cache, off for before and after reads. passTimes (R2 GFX-perf): each timed pass waits for the GPU (gl.finish) before and after, and its wall
   // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
-  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1, bars: true, passTimes: false, viewCull: true, shadowCache: true, teamRims: true, hiddenHeroes: true };
+  const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1, bars: true, passTimes: false, viewCull: true, shadowCache: true, teamRims: true, hiddenHeroes: true, heroHalo: true };
   const stats = { cpuMs: 0, gpuMs: {}, passMs: {}, draws: 0, tris: 0, lights: 0, particles: 0 };
   const timer = createGpuTimer(gl, glc.ext.timer);
   const gb = createGBufferPass(gl), water = createWaterPass(gl), foliage = createFoliage(gl);
@@ -615,7 +615,9 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   // The world UI's camera: worldui.js projects bars and numbers with it (world point -> low-res pixel).
-  const uiCam = { m: null, w: 0, h: 0, px: 1 };
+  const uiCam = { m: null, w: 0, h: 0, px: 1, lpx: 1 };
+  // Texels a pixel of the hero name labels: at least LABEL_CSS css px for the 5 rows of a letter (phones).
+  const LABEL_CSS = 12;
 
   function effects() {
     const f = fx || {};
@@ -640,6 +642,7 @@ export function createRenderer(canvas, opts = {}) {
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1]; uiCam.px = Math.max(1, Math.round(size.detail));
+      { const cssTexel = size.scale / Math.max(1e-6, size.device[0] / Math.max(1, size.css[0])); uiCam.lpx = Math.max(uiCam.px, Math.ceil(LABEL_CSS / 5 / cssTexel - 1e-6)); }
       worldui.draw(f.bars, f.numbers, uiCam, stats); // projected inside worldui, no allocation
       gl.disable(gl.BLEND);
     }
@@ -757,7 +760,7 @@ export function createRenderer(canvas, opts = {}) {
         stats.shadowCached = !!(lighting.shadow && lighting.shadow.cached);
       }
       timed('gbuffer', () => gb.draw(gbuf, lodDl, camInfo.viewProj, bones.tex.tex, stats));
-      const marksOn = debug.outlines && (debug.teamRims || debug.hiddenHeroes);
+      const marksOn = debug.outlines && (debug.teamRims || debug.hiddenHeroes || debug.heroHalo);
       // Low draws no second hero pass: heroes are capsules there (heroProxies; R4 P4A fix, perf.e2e).
       if (marksOn) timed('heroes', () => {
         marks.setTeams(U, FLAG_HERO);
@@ -794,14 +797,17 @@ export function createRenderer(canvas, opts = {}) {
       if (marksOn) {
         marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex;
         marksO.rims = debug.teamRims; marksO.hidden = debug.hiddenHeroes;
+        // hero night halo from night weight 0.5 (night, or deep dusk; unitmarks.js)
+        const nw = mood.weights ? (mood.weights.night || 0) + 0.5 * (mood.weights.dusk || 0) : mood.isNight || mood.name === 'night' ? 1 : 0;
+        marksO.halo = !!debug.heroHalo && nw >= 0.5;
         // R5 P5E fix (perf): on Low the hidden-hero line walks every hero capsule at each pixel that is not a
         // unit, so it is drawn on its own over the capsules' boxes, and the team rims over the unit boxes
         // without it. The two never touch the same pixel (rims only on unit pixels, the line only off
         // them), so the picture is the same; the marks pass took about 1.9 ms, now about 1.1 ms (software).
         if (qualityName === 'low' && marksO.hidden && nProxy) timed('marks', () => {
           marksO.hidden = false;
-          if (marksO.rims) marks.draw(finView, marksT, cleanRects, nRects, marksO, stats);
-          marksO.rims = false; marksO.hidden = true;
+          if (marksO.rims || marksO.halo) marks.draw(finView, marksT, cleanRects, nRects, marksO, stats);
+          marksO.rims = false; marksO.hidden = true; marksO.halo = false;
           marks.draw(finView, marksT, proxyBoxes, proxyRects(), marksO, stats);
         });
         else timed('marks', () => marks.draw(finView, marksT, cleanRects, nRects, marksO, stats));

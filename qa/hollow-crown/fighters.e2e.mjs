@@ -162,7 +162,9 @@ function sizeRows(g, units) {
         for (const j of [i + 1, i - 1, i + g.w, i - g.w]) { const o = g.nor[j * 4 + 3]; if (o >= UNIT_ID0 && o !== b.id) { touch = true; break; } }
       }
     }
-    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : null;
+    // sliver: under 12 id px is the edge of a body behind a static (a bridge or rock over it cuts its top or
+    // bottom, which the gap test cannot see); the bar check counts a box from 12 px the same way
+    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : b.n < 12 ? 'sliver' : null;
     rows.push({ kind, h: hgt, why, model: modelOf.get(b.id) });
   }
   return rows;
@@ -423,9 +425,11 @@ if (on('cast1') || on('bars') || on('size')) {
         // R5 P5E: teamfight crowds dim the bars of units that are not the player's or its target (scene.js);
         // the bar shape is judged with the dimming off; the crowd count is logged from the frame as drawn.
         let dimmed = 0; app.view.world.each((i) => { if (app.view.crowdOf(i)) dimmed++; });
-        app.view.setDraw({ crowd: false });
+        // the hero name plates (playtest heroes) draw with the bars; the bar shape is judged without them
+        // (heroes-read.e2e checks the labels)
+        app.view.setDraw({ crowd: false }); hc.heroMarks({ labels: false });
         const r = window.__grab({ offFlags: { bars: false }, onFlags: { bars: true } });
-        app.view.setDraw({ crowd: true });
+        app.view.setDraw({ crowd: true }); hc.heroMarks({ labels: true });
         r.dimmed = dimmed;
         r.time = m.time(); r.ability = e.ability;
         // view index (the id pass uses it), not the sim id that state() gives in a match

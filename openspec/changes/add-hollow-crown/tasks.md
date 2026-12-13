@@ -330,3 +330,14 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 
 - [x] Gate, items and fine pixels together: named unit and browser checks, `bot.mjs 10 normal 1`, one match at 1280x720
 - [ ] Gate collision as two side walls so a hero walks through the arch; a left click on the own gate moves rather than selects
+
+## Hero readability (playtest 2026-12-13, "Make it easier for me to see who the heroes are.")
+
+- [x] Name labels over hero bars in team colours, own hero gold with a frame and marker, no label in fog, laid out by priority with a short and faded form (`worldui.js`, `scene.js`)
+- [x] Team rings under heroes always on, shape and colour, colour-blind pair (`team-cue.js`, `main.js`)
+- [x] Night halo round heroes (`unitmarks.glsl.js`); heroes 15% taller on stage (`scale.js` `HERO_STAGE`)
+- [x] Desktop head hover and click pin; phone hero list with 44 css px rows (`hud.js`, `imgui.js` `zone`, `main.js`)
+- [x] Card names the role; dead or unseen heroes picked on a head get a brief card (`card.js`, `inspect.js`)
+- [x] Bar team relative to the viewer (Veilwood players saw their own bars red)
+- [x] `heroes-read.e2e.mjs` at 1280x720, 390x844 and 844x390; before and after shots in `games/hollow-crown/shots/feedback-heroes/`
+- [ ] Labels sit under HUD toasts (Ember Tithe, the item hint) when the fight is near the top on a landscape phone

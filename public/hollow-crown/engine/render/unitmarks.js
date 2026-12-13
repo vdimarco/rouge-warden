@@ -95,7 +95,7 @@ export function createUnitMarks(gl) {
     },
     // dst: framebuffer over the final color only. t: { normal, depth, edges } textures; boxes as the unit cleanup's.
     draw(dst, t, boxes, n, o, stats) {
-      if (!n || (!o.rims && !o.hidden)) return;
+      if (!n || (!o.rims && !o.hidden && !o.halo)) return;
       dst.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
@@ -107,7 +107,7 @@ export function createUnitMarks(gl) {
       gl.uniform2f(marksProg.u.uSize, dst.w, dst.h);
       gl.uniform3fv(marksProg.u.uRim, rim);
       gl.uniform3fv(marksProg.u.uHid, hid);
-      gl.uniform2i(marksProg.u.uOn, o.rims ? 1 : 0, o.hidden && M.heroes ? (proxy ? 2 : 1) : 0);
+      gl.uniform3i(marksProg.u.uOn, o.rims ? 1 : 0, o.hidden && M.heroes ? (proxy ? 2 : 1) : 0, o.halo ? 1 : 0);
       if (proxy && pn) { gl.uniform4fv(marksProg.u.uHB, pb); gl.uniform4fv(marksProg.u.uHI, pi); }
       gl.uniform1i(marksProg.u.uHN, proxy ? pn : 0);
       gl.bindVertexArray(vao);

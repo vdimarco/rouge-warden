@@ -232,6 +232,12 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       record(id, 'button', x, y, w, h, !o.disabled, tw);
       return clicked;
     },
+    // An invisible pointer area (no frame, not focusable): the caller draws it. -> { hot, active, clicked } (reused)
+    zone(id, x, y, w, h) {
+      const p = press(id, x, y, w, h, false);
+      record(id, 'zone', x, y, w, h, false);
+      return p;
+    },
     // Bar: 1 px ink frame, empty part in panel mid, fill in `color`. value 0..1. o: { text, back }
     bar(x, y, w, h, value, color, o = NO_OPTS) {
       rect(x, y, w, h, 'ink');

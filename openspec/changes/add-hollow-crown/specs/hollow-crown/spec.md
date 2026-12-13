@@ -1160,3 +1160,34 @@ Each item slot SHALL show the key or button that uses it. Usable (active) items 
 - WHEN LB is held and X, Y, B, A, RB or RT is pressed
 - THEN items 1 to 6 are used and no ability or attack starts
 - AND the guided practice has a step "Use an item": buy a Mending Draught, then press its key or tap it (`practice.test.mjs`)
+
+### Requirement: The player can tell who each hero is (playtest 2026-12-13)
+
+Every hero on screen SHALL show its name over its health bar in its team colour, and the player's own hero SHALL be marked. Each hero other than the player's SHALL stand on a team ring that differs in colour and shape between allies and enemies, and creeps SHALL have none. Heroes SHALL be drawn clearly larger than creeps and SHALL keep a team rim at night. The HUD SHALL let the player match each head to a name, role, level and state, and show that hero's card.
+
+#### Scenario: Name labels in a fight
+
+- GIVEN a 5v5 match, a staged fight with eight heroes round the player's, and one enemy left in fog
+- WHEN the frame is drawn at 1280x720, 390x844 or 844x390
+- THEN every seen hero on screen has a label with its name (at least 3 letters) in its team colour, the player's own label is gold, whole and framed, the hero in fog has no label, every label is inside the screen, whole labels do not overlap, and letters are at least 10 css px tall (`heroes-read.e2e.mjs`)
+
+#### Scenario: Colour-blind labels and team rings
+
+- GIVEN the same fight
+- WHEN Colorblind is on
+- THEN allies' labels are blue and enemies' orange, and every seen hero other than the player's stands on a team ring, notched for enemies, while creeps have none (`heroes-read.e2e.mjs`)
+
+#### Scenario: Heroes are larger than creeps
+
+- GIVEN the same fight
+- WHEN the scene is drawn
+- THEN the median drawn hero height is at least 1.3 times the median creep height (`heroes-read.e2e.mjs`)
+
+#### Scenario: Heads show who is who
+
+- GIVEN a match at 1280x720
+- WHEN the pointer is over an enemy head at the top
+- THEN that hero's card shows its name and role, and a click keeps it pinned after the pointer moves away
+- GIVEN a match on a phone (390x844 or 844x390)
+- WHEN the player taps the head rows
+- THEN a hero list opens with rows at least 44 css px tall, and a tap on a row shows that hero's card and closes the list (`heroes-read.e2e.mjs`)

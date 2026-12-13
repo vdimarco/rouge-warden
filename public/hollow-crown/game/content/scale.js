@@ -36,3 +36,8 @@ export const DISPLAY_HEIGHT = {
   sporecaster: 1.32,
 };
 export function displayHeight(id) { return DISPLAY_HEIGHT[id] ?? null; }
+// Hero stage scale (playtest "make it easier for me to see who the heroes are"): heroes are drawn this many
+// times their display height in a match, so they stand clearly over the lane creeps (about 24 px against
+// 16 to 18 px at the default zoom, from 21). DISPLAY_HEIGHT stays the recipe height (heroes-models.e2e).
+export const HERO_STAGE = 1.15;
+export function stageHeight(id, isHero) { const h = DISPLAY_HEIGHT[id]; return h == null ? null : isHero ? h * HERO_STAGE : h; }
