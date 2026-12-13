@@ -19,6 +19,7 @@ import { ITEM_IDS, ITEMS, BUILDS, buildFor } from '../content/items.js';
 import { HEROES } from '../content/heroes.js';
 import { slot, text, fit, coin, textW, box, N } from './widgets.js';
 import { styleOf, ITEM_TEXT, STATUS_TEXT } from './text.js';
+import { isActiveItem, itemShopLine } from './item-help.js';
 import { factionOf } from './hud.js';
 
 // Bridge until text.js lists them (P5B request): short shop lines for the new items, and status chip words for the
@@ -228,8 +229,14 @@ export function drawShop(ui, L, m) {
     if (ui.button('shop:buy', bx, r.y + r.h - 6 - cb, bw, cb, label, { disabled: !buyable(cur) }) && buyable(cur)) act = act || { buy: cur };
   }
   if (cur && ITEMS[cur]) {
-    text(ui, fit(ui, ITEMS[cur].name + '  ' + ITEMS[cur].cost, lineW), r.x + 7, y, { id: 'shop:name' });
+    // ITEMS (R7): ACTIVE or PASSIVE at the end of the name line, and how to use it under the effect when
+    // there is room above the sell row (or the far-from-shop line)
+    const active = isActiveItem(cur), tag = active ? 'ACTIVE' : 'PASSIVE', tw = textW(ui, tag);
+    text(ui, fit(ui, ITEMS[cur].name + '  ' + ITEMS[cur].cost, lineW - tw - 6), r.x + 7, y, { id: 'shop:name' });
+    text(ui, tag, r.x + 7 + lineW - tw, y, { color: active ? 'gold' : 'dim', id: 'shop:kind' });
     text(ui, fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), r.x + 7, y + 9, { color: 'dim', id: 'shop:desc' });
+    const room = near ? r.y + r.h - 6 - S - 9 - 2 : r.y + r.h - 12 - 2;
+    if (y + 18 + 8 <= room) text(ui, fit(ui, itemShopLine(cur, touch), lineW), r.x + 7, y + 18, { color: active ? 'gold' : 'dim', id: 'shop:use' });
   }
   if (act && act.buy) pending.set(ui, { sig, draws: 0 });
   if (!near) {

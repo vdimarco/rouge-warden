@@ -5,6 +5,7 @@
 // Commands are the objects of actions.js, plus:
 //   aim { slot, state:'start'|'move', dir:[dx,dz]|null, power 0..1, shape, cancel }  (preview only)
 //   look { u, v } (minimap, 0..1)
+//   itemInfo { slot, on } (an item slot held still for LONG_PRESS_MS: show its tooltip; on:false when let go)
 //   tap { x, y } (css px): a short touch on the world with no drag, outside every control and in the
 //   stick zone without a drag (Mobile package; the app turns it into move, attack or follow).
 import { CONFIG } from '../core/config.js';
@@ -13,6 +14,8 @@ import { MIN_TOUCH_CSS } from '../ui/layout.js';
 const SLOTS = ['Q', 'W', 'E', 'R'];
 const DEAD = 10; // css px before a drag counts
 const AHEAD = 2; // tiles: the stick's move order point (ARCHITECTURE 7.2)
+export const LONG_PRESS_MS = 450; // an item slot held this long shows its tooltip (itemInfo) instead of a use
+const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // Screen direction -> world [dx, dz]. On the ground a screen pixel down covers 1 / sin(pitch) more
 // depth than a pixel across, so the world direction is corrected before normalizing.
@@ -126,7 +129,7 @@ export function createTouchControls(layout, opts = {}) {
             out.push({ type: 'aim', slot: id, state: 'start', dir: null, power: 0, shape: info(id).shape, cancel: false, tick, src: 'touch' });
           } else if (id === 'attack') out.push({ type: 'attack', auto: true, tick, src: 'touch' });
           else if (id === 'minimap') out.push(look(ev.x, ev.y, tick));
-          else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); } else if (id !== 'stick' && id !== 'tap') { h.role = 'button'; h.button = id === 'bag' ? L.bag : L.buttons.find((b) => b.id === id); }
+          else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); h.t0 = clock(); } else if (id !== 'stick' && id !== 'tap') { h.role = 'button'; h.button = id === 'bag' ? L.bag : L.buttons.find((b) => b.id === id); }
           held.set(ev.id, h);
         } else {
           const h = held.get(ev.id);
@@ -139,7 +142,8 @@ export function createTouchControls(layout, opts = {}) {
           if (h.role === 'ability') {
             if (h.dragged && inRect(L.cancel, h.x, h.y)) out.push({ type: 'cancel', slot: h.slot, tick, src: 'touch' });
             else out.push(castCmd(h, tick));
-          } else if (h.role === 'item' && !h.dragged) out.push({ type: 'item', slot: h.slot, auto: true, tick, src: 'touch' });
+          } else if (h.role === 'item' && h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
+          else if (h.role === 'item' && !h.dragged) out.push({ type: 'item', slot: h.slot, auto: true, tick, src: 'touch' });
           else if (h.role === 'button' && h.button && inRect(h.button, h.x, h.y)) out.push({ type: h.button.cmd, tick, src: 'touch' });
           else if ((h.role === 'tap' || h.role === 'stick') && !h.dragged) out.push({ type: 'tap', x: h.x0, y: h.y0, tick, src: 'touch' });
         }
@@ -148,6 +152,8 @@ export function createTouchControls(layout, opts = {}) {
       let stick = null;
       for (const h of held.values()) {
         if (h.role === 'stick') stick = h;
+        // ITEMS (R7): a finger held still on an item slot shows what it does; letting go then uses nothing.
+        if (h.role === 'item' && !h.info && !h.dragged && clock() - h.t0 >= LONG_PRESS_MS) { h.info = true; out.push({ type: 'itemInfo', slot: h.slot, on: true, tick, src: 'touch' }); }
         if (h.role === 'ability' && h.dragged) {
           const st = aimState(h);
           out.push({ type: 'aim', slot: h.slot, state: 'move', dir: st.dir, power: st.power, shape: info(h.slot).shape, cancel: st.cancel, tick, src: 'touch' });

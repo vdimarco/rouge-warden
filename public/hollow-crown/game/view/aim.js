@@ -4,7 +4,8 @@
 //         pos(simId, out) -> bool (out[0] = x, out[2] = z), attackRange(simId) -> tiles,
 //         rank(simId, slot) -> learned rank (optional), canvas (optional; gets data-cursor) }
 // actions: engine/input/actions.js (mode, aiming, keymap). hero: { id (sim id), team, heroId }.
-// abilityInfo(slot) -> content/abilities.js abilityInfo: { target, shape, range, radius, width, angle }.
+// abilityInfo(slot) -> content/abilities.js abilityInfo: { target, shape, range, radius, width, angle }; slot
+// 'item1'..'item6' is that item's active (null for an empty or passive slot: no preview).
 // What it does:
 // - An armed aim (icon, confirm or release cast mode) or a held ability key shows that ability's
 //   shape: a cone or a line from the hero toward the cursor, or a circle at the cursor kept inside the
@@ -17,6 +18,7 @@
 import { PREVIEW } from './select.js';
 
 const SLOTS = ['Q', 'W', 'E', 'R'];
+const ITEM_SLOTS = ['item1', 'item2', 'item3', 'item4', 'item5', 'item6'];
 const RAD = Math.PI / 180;
 const KEYMAP_EVERY = 60; // frames between keymap reads (actions.keymap copies the map)
 
@@ -46,6 +48,12 @@ export function createAim(deps = {}) {
       const codes = keymap[SLOTS[s]];
       if (!codes) continue;
       for (let c = 0; c < codes.length; c++) if (input.isDown(codes[c])) return SLOTS[s];
+    }
+    // ITEMS (R7): a held item key (1-6) shows that item's shape the same way ('item1'..'item6')
+    for (let s = 0; s < 6; s++) {
+      const codes = keymap[ITEM_SLOTS[s]];
+      if (!codes) continue;
+      for (let c = 0; c < codes.length; c++) if (input.isDown(codes[c])) return ITEM_SLOTS[s];
     }
     return null;
   }

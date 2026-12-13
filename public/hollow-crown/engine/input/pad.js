@@ -1,6 +1,6 @@
 // Gamepad mapping (ARCHITECTURE 2.10, 7.3) for the W3C "standard" layout:
 // left stick moves, right stick aims the held ability, A attacks (auto-target), X Y B RB are
-// Q W E R (hold to aim, release to cast), LB holds the item wheel, Start pauses, Back holds the
+// Q W E R (hold to aim, release to cast), LB held + X Y B A RB RT uses item 1..6, Start pauses, Back holds the
 // scoreboard, D-pad moves menu focus. Commands are the objects of actions.js, plus
 //   nav { dir:'up'|'down'|'left'|'right' }, confirm, back, itemWheel { on }, aim (see touch.js).
 import { CONFIG } from '../core/config.js';
@@ -8,6 +8,7 @@ import { screenDirToWorld } from './touch.js';
 
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const CAST = { [PAD.X]: 'Q', [PAD.Y]: 'W', [PAD.B]: 'E', [PAD.RB]: 'R' };
+export const ITEM_BUTTONS = [PAD.X, PAD.Y, PAD.B, PAD.A, PAD.RB, PAD.RT]; // LB held: items 1..6
 const NAV = { [PAD.UP]: 'up', [PAD.DOWN]: 'down', [PAD.LEFT]: 'left', [PAD.RIGHT]: 'right' };
 export const PAD_DEAD = 0.25; // radial dead zone
 const AHEAD = 2;
@@ -55,13 +56,17 @@ export function createPadControls(opts = {}) {
       }
       if (pressed(PAD.LB)) push({ type: 'itemWheel', on: true });
       if (released(PAD.LB)) push({ type: 'itemWheel', on: false });
-      if (pressed(PAD.A)) push({ type: 'attack', auto: true });
+      // ITEMS (R7): hold LB and press X Y B A RB RT to use item 1..6 (aimed for you, like a touch tap).
+      // With LB held those buttons start no cast and no attack, so nothing collides; the sticks still work.
+      const itemsHeld = now[PAD.LB];
+      if (itemsHeld) for (let k = 0; k < ITEM_BUTTONS.length; k++) if (pressed(ITEM_BUTTONS[k])) push({ type: 'item', slot: k + 1, auto: true });
+      if (pressed(PAD.A) && !itemsHeld) push({ type: 'attack', auto: true });
 
       const axes = (pad && pad.axes) || [];
       const r = deadzone(axes[2] || 0, axes[3] || 0);
       const aimDir = r ? screenDirToWorld(r[0], r[1], pitch) : null;
       if (!held) {
-        for (const i of Object.keys(CAST)) if (pressed(+i)) {
+        for (const i of Object.keys(CAST)) if (pressed(+i) && !itemsHeld) {
           held = { slot: CAST[i], button: +i, dir: null, power: 0 };
           push({ type: 'aim', slot: held.slot, state: 'start', dir: null, power: 0, shape: info(held.slot).shape, cancel: false });
           break;

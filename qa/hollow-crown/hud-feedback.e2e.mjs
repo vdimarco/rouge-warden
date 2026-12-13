@@ -11,6 +11,7 @@
 // - Alt with nothing selected: the attack ring and dotted ability rings (over 2000 screen px differ).
 // - Holding W shows the cone; an armed Q (icon) shows the circle; attack-move sets the attack cursor.
 // - The result GOLD column equals match.goldEarned(id).
+// - ITEMS (R7): the item slots show their keys 1-6; the first usable item bought gets the hint, once.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -206,6 +207,27 @@ await check('result GOLD equals match.goldEarned(id)', async () => {
   for (const x of r) assert(x.gold === x.earned, JSON.stringify(x));
   assert(r.some((x) => x.gold !== x.held), 'gold equals gold in hand for every row: ' + JSON.stringify(r.slice(0, 3)));
   return r.slice(0, 3).map((x) => `${x.hero} ${x.gold} earned (held ${x.held})`).join(', ');
+});
+
+// ITEMS (R7; the full set is item-use.e2e.mjs): the item slots show their keys, and the first usable item
+// bought gets the one-time hint over its slot.
+await check('item slots show keys 1-6; the first usable item bought gets the hint once', async () => {
+  const keys = await page.evaluate(() => window.__hc.ui().filter((w) => /^hud:itemkey:\d$/.test(w.id || '')).length);
+  assert(keys === 6, 'key labels ' + keys);
+  const h = await page.evaluate(() => {
+    localStorage.removeItem('hollow-crown:hint-item');
+    const a = window.__hcApp; a.st.itemHint = null;
+    window.__hc.give(500);
+    const c = a.command({ type: 'buy', item: 'glimmer-dust', src: 'shop' }); window.__hc.step(1); window.__hc.render();
+    const first = a.st.itemHint && { ...a.st.itemHint };
+    a.st.itemHint = null;
+    a.command({ type: 'buy', item: 'watcher-seed', src: 'shop' }); window.__hc.step(1); window.__hc.render();
+    return { ok: c.did && c.did.ok, first, again: a.st.itemHint, panel: window.__hc.ui().some((w) => w.id === 'hint:item') };
+  });
+  assert(h.ok, 'buy failed');
+  assert(h.first && h.first.id === 'glimmer-dust' && h.first.slot >= 1, 'no hint ' + JSON.stringify(h.first));
+  assert(!h.again, 'the hint came twice');
+  return `${keys} keys; hint for ${h.first.name} in slot ${h.first.slot}, not again`;
 });
 
 await check('no page errors', async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });

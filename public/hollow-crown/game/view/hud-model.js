@@ -17,6 +17,7 @@ import { rankAt, cooldownLeft, canCast, MASK } from '../../engine/sim/index.js';
 import { HEROES } from '../content/heroes.js';
 import { ITEM_IDS, ITEMS } from '../content/items.js';
 import { ABILITY_BY_ID } from '../content/abilities.js';
+import { itemAimInfo } from '../ui/item-help.js';
 import { maxRank } from '../content/economy.js';
 import { STRUCTURES } from '../content/structures.js';
 import { signalsOf, PING_SHOW } from '../bots/signals.js';
@@ -42,6 +43,8 @@ export function refuseText(reason, seconds = 0, touch = false) {
     case 'dead': return 'You are down';
     case 'passive': return 'Always on';
     case 'none': return 'No ability there';
+    case 'empty': return 'No item in that slot';
+    case 'itemPassive': return 'Passive item: always on';
     default: return typeof reason === 'string' && reason ? reason : 'Cannot cast now';
   }
 }
@@ -72,7 +75,8 @@ export function createHudModel(match, mirror, opts = {}) {
     // The refused-cast line: { text, slot, reason, left (s still shown), flash (s of slot flash) } or null.
     refused: null,
   };
-  const refused = { text: '', slot: null, reason: '', left: 0, flash: 0, at: -1e9 };
+  const refused = { text: '', slot: null, item: 0, reason: '', left: 0, flash: 0, at: -1e9 };
+  const itemRecs = [];
   let refusals = 0, lastUpdate = -1, touchNow = false;
   const signals = signalsOf(ctx), pingRecs = [];
   const others = match.heroes.filter((h) => h.id !== pid);
@@ -115,15 +119,20 @@ export function createHudModel(match, mirror, opts = {}) {
 
   const now = () => ctx.tick / TPS;
   // A refused cast (canCast reason, or the sim's castFailed reason). -> true when the line is shown.
-  function refuse(slot, reason) {
+  // ITEMS (R7): an item use refused the same way: refuse(null, reason, { item: 1..6, seconds }) flashes that
+  // item slot; a sim slot of 4 or more (the sim's own castFailed for an item) finds its inventory slot.
+  function refuse(slot, reason, o) {
     const t = now();
     if (t - refused.at < REFUSE_GAP - 1e-6) return false;
     const s = typeof slot === 'number' ? slot : KEYS.indexOf(slot);
-    const sec = s >= 0 && s < 4 && reason === 'cooldown' ? cooldownLeft(ctx, pid, s) / TPS : 0;
-    refused.text = refuseText(reason, sec, touchNow); refused.slot = s >= 0 ? KEYS[s] : null; refused.reason = reason;
+    let item = o && o.item ? o.item | 0 : 0;
+    if (!item && s >= 4) { const info = infos.get(pid); const k = info ? info.items.findIndex((x) => x && x.slot === s) : -1; item = k + 1; }
+    const sec = o && o.seconds != null ? o.seconds : s >= 0 && reason === 'cooldown' ? cooldownLeft(ctx, pid, s) / TPS : 0;
+    refused.text = refuseText(reason, sec, touchNow); refused.slot = s >= 0 && s < 4 ? KEYS[s] : null; refused.item = item; refused.reason = reason;
     refused.left = REFUSE_SHOW; refused.flash = FLASH_SHOW; refused.at = t;
     m.refused = refused;
-    for (let k = 0; k < 4; k++) abilities[k].flash = k === s;
+    for (let k = 0; k < 4; k++) abilities[k].flash = !item && k === s;
+    for (let k = 0; k < player.items.length; k++) if (player.items[k]) player.items[k].flash = k + 1 === item;
     refusals++;
     return true;
   }
@@ -132,7 +141,7 @@ export function createHudModel(match, mirror, opts = {}) {
     const t = now();
     refused.left = REFUSE_SHOW - (t - refused.at);
     refused.flash = FLASH_SHOW - (t - refused.at);
-    if (refused.flash <= 0) for (let k = 0; k < 4; k++) abilities[k].flash = false;
+    if (refused.flash <= 0) { for (let k = 0; k < 4; k++) abilities[k].flash = false; for (const it of player.items) if (it) it.flash = false; }
     if (refused.left <= 0) m.refused = null;
   }
 
@@ -161,7 +170,20 @@ export function createHudModel(match, mirror, opts = {}) {
       player.kills = info.kills; player.deaths = info.deaths; player.assists = info.assists; player.lastHits = info.lastHits;
       player.netWorth = Math.round(info.netWorth || 0); player.heroDamage = Math.round(info.dmgHeroes || 0);
       player.build = info.build || null; player.buildCore = info.buildCore || 0;
-      player.items = info.items.map((x) => (x ? { id: x.id, charges: x.charges, cd: x.cd, cdMax: ITEMS[x.id] && ITEMS[x.id].active ? first(ITEMS[x.id].active.cooldown) : 0 } : null));
+      // ITEMS (R7): the item records are reused; cdMax is the active's cooldown (ITEMS[id].active is the
+      // ability id, so its .cooldown was undefined and no item ever drew its sweep); active, target and
+      // flash tell the HUD a usable item from a passive one and which slot a refused use flashes.
+      const items = player.items;
+      items.length = info.items.length;
+      for (let k = 0; k < info.items.length; k++) {
+        const x = info.items[k];
+        if (!x) { items[k] = null; continue; }
+        const it = itemRecs[k] || (itemRecs[k] = { id: '', charges: 0, cd: 0, cdMax: 0, active: false, target: null, flash: false });
+        const a = itemAimInfo(x.id);
+        it.id = x.id; it.charges = x.charges; it.cd = x.cd; it.cdMax = a ? a.cooldown : 0; it.active = !!a; it.target = a ? a.target : null;
+        it.flash = refused.item === k + 1 && refused.flash > 0;
+        items[k] = it;
+      }
     }
     const points = info ? info.points : 0;
     for (let s = 0; s < 4; s++) {

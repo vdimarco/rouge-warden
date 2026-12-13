@@ -40,7 +40,7 @@ const copyMap = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, 
 
 // input: from createInput. keymap: optional start map (else saved or default).
 // opts: { pick: { ground(px,py)->[x,z], unit(px,py)->id|null }, relation(id) -> 'enemy'|'ally'|'allyHero'|'self',
-//         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, castMode, edgePan, storage, size() -> [w,h] css,
+//         abilityInfo(slot) -> { target:'point'|'unit'|'none' }, itemInfo(n) -> { target } | null (item slot 1..6), castMode, edgePan, storage, size() -> [w,h] css,
 //         noEdge(x, y) -> true where the edge pan stays off (HUD blocks),
 //         blocked(x, y) -> true where a left click belongs to the HUD or the shop (an armed aim waits) }
 export function createActions(input, keymap, opts = {}) {
@@ -91,6 +91,14 @@ export function createActions(input, keymap, opts = {}) {
     return stamp(out, tick, src, c);
   }
   const reset = () => { mode = 'normal'; aiming = null; };
+  // ITEMS (R7): item slot n (1..6) used at a css point: the ground point and the unit there.
+  const itemTarget = (n) => { const i = opts.itemInfo ? opts.itemInfo(n) : null; return i ? i.target : null; };
+  function itemAt(out, tick, src, n, px, py) {
+    const [x, z] = pick.ground(px, py);
+    return stamp(out, tick, src, { type: 'item', slot: n, x, z, target: pick.unit(px, py) ?? null });
+  }
+  // A pending aim fired at a css point: a cast, or an item use.
+  const fire = (out, tick, src, a, px, py, queue) => (a.item ? itemAt(out, tick, src, a.item, px, py) : castAt(out, tick, src, a.slot, px, py, queue));
 
   function keyDown(out, tick, ev) {
     const action = byCode.get(ev.code);
@@ -114,8 +122,11 @@ export function createActions(input, keymap, opts = {}) {
     }
     if (action.startsWith('item')) {
       const slot = +action.slice(4);
-      const [x, z] = pick.ground(px, py);
-      return stamp(out, tick, 'key', { type: 'item', slot, x, z, target: pick.unit(px, py) ?? null });
+      // ITEMS (R7): an item that aims follows the cast mode like Q W E R (quick: at the cursor now;
+      // confirm and release: armed, with the same aim preview); a no-target item is used at once.
+      const t = itemTarget(slot);
+      if (t && t !== 'none' && castMode !== 'quick') { aiming = { slot: action, item: slot, target: t }; mode = castMode === 'confirm' ? 'target' : 'normal'; return; }
+      return itemAt(out, tick, 'key', slot, px, py);
     }
     if (action === 'attackMove') { mode = 'attackMove'; aiming = null; return; }
     // Escape: a pending aim, attack-move or learn mode is cancelled first; only a second Escape pauses.
@@ -137,9 +148,10 @@ export function createActions(input, keymap, opts = {}) {
       return;
     }
     if (castMode === 'release' && aiming && aiming.slot === action) {
+      const a = aiming;
       aiming = null;
       const [px, py] = cursor();
-      castAt(out, tick, 'key', action, px, py, ev.shift);
+      fire(out, tick, 'key', a, px, py, ev.shift);
     }
   }
   // A pointer command with the css point (main.js checks the HUD and the minimap at that point).
@@ -190,9 +202,9 @@ export function createActions(input, keymap, opts = {}) {
       // A click on the HUD, the minimap or the open shop is not a target: the aim stays armed and the
       // HUD handles the click (another icon re-arms, the same icon disarms). (P3A fix, PLAY-4)
       if (opts.blocked && opts.blocked(ev.x, ev.y)) return;
-      const slot = aiming.slot;
+      const a = aiming;
       aiming = null; mode = 'normal';
-      return at(castAt(out, tick, 'mouse', slot, ev.x, ev.y, ev.shift), ev);
+      return at(fire(out, tick, 'mouse', a, ev.x, ev.y, ev.shift), ev);
     }
     // Left click (Controls package): an enemy is attacked, an own or allied unit is selected, the
     // ground is a move order (right click still moves too).
@@ -270,7 +282,17 @@ export function createActions(input, keymap, opts = {}) {
     // Arm an ability from its HUD icon (PLAY-4): the next left click casts it there; right click or
     // Escape drops it. -> 'none' when the ability has no target (cast it now), else 'armed'.
     // The same slot again drops the aim -> 'off'.
+    // ITEMS (R7): an item slot arms the same way: arm('item3') or arm(3).
     arm(slot) {
+      if (typeof slot === 'number' || /^item[1-6]$/.test(slot)) {
+        const n = typeof slot === 'number' ? slot : +slot.slice(4), id = 'item' + n;
+        if (!(n >= 1 && n <= 6)) return null;
+        if (aiming && aiming.slot === id) { reset(); return 'off'; }
+        const t = itemTarget(n);
+        if (!t || t === 'none') { reset(); return 'none'; }
+        aiming = { slot: id, item: n, target: t, from: 'icon' }; mode = 'target';
+        return 'armed';
+      }
       if (!SLOTS.includes(slot)) return null;
       if (aiming && aiming.slot === slot) { reset(); return 'off'; }
       const t = info(slot).target || 'point';

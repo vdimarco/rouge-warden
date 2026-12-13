@@ -1105,3 +1105,44 @@ The top HUD, the scoreboard K column and the result screen SHALL show the same h
 - GIVEN every attack and hurt clip on the engine animator at 30 and 60 fps
 - WHEN the motion critic reads the poses shown on each display frame
 - THEN attacks show 2 wind-up poses, a smear, the contact within one frame of the hit and 2 recovery poses, hurts flinch within one pose step and settle by 0.6 s, and every clip scores at least 7 of 10 at both rates (`motion-critic.mjs`)
+
+### Requirement: Items show how to use them (R7 playtest)
+
+Each item slot SHALL show the key or button that uses it. Usable (active) items SHALL look different from passive items and SHALL show their cooldown and charges. Hovering a slot, or holding it on a phone, SHALL say what the item does and how to use it. The first time the player gets a usable item, a short hint SHALL point at its slot, once per browser. A targeted item SHALL show the same aim preview as an ability, and a refused use SHALL give the same refusal cue.
+
+#### Scenario: Slots show their keys
+
+- GIVEN a match at 1280x720 with a mouse and keys
+- WHEN the HUD is drawn
+- THEN each of the six item slots shows its key (1 to 6, or the player's own binding) in its top left corner, and an empty slot shows it dimmed (`hud-feedback.e2e.mjs`, `item-use.e2e.mjs`)
+
+#### Scenario: Active and passive items look different
+
+- GIVEN the player holds a Mending Draught and a passive item
+- WHEN the HUD is drawn
+- THEN the draught has a gold frame and a gold corner mark, the passive item a plain inner frame, and the draught shows a cooldown sweep after use (`item-use.e2e.mjs`)
+
+#### Scenario: The tooltip says how to use an item
+
+- GIVEN the pointer over an item slot or a shop tile, or a 450 ms hold on a phone slot
+- WHEN the tip opens
+- THEN it says "Active item" or "Passive: always on", and for an active item "Press 1 or click to drink" (desktop), "Tap to drink" (phone), or "Press 1 to throw at the cursor" for a targeted item; with a pad in use it adds "Pad: LB + X"
+
+#### Scenario: A one-time hint after the first usable item
+
+- GIVEN a browser that has not seen the item hint
+- WHEN the player buys a usable item, or 8 s after the move hint with the starting draught
+- THEN a panel over the slot says "Mending Draught is in slot 1. Press 1 to drink." (on a phone "Tap it to drink."), the slot gets a gold pulse, a click or tap closes it, it closes after 12 s or on use, and it is not shown again after a reload (`item-use.test.mjs`, `item-use.e2e.mjs`)
+
+#### Scenario: Targeted items aim like abilities
+
+- GIVEN a targeted item such as Glimmer Dust
+- WHEN its key is held or it is clicked in the HUD
+- THEN the same ground preview as an ability shows its range and area, the next click places it, and a use on cooldown or with no target shows the refused line and sound
+
+#### Scenario: Pad and practice teach items
+
+- GIVEN a gamepad
+- WHEN LB is held and X, Y, B, A, RB or RT is pressed
+- THEN items 1 to 6 are used and no ability or attack starts
+- AND the guided practice has a step "Use an item": buy a Mending Draught, then press its key or tap it (`practice.test.mjs`)

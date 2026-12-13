@@ -55,7 +55,8 @@ import { installModes, isMode } from './modes/index.js';
 import { SCREENS } from './ui/screens/list.js';
 import { MENU as TITLE_ROWS } from './ui/screens/title.js';
 import { applySettings } from './ui/settings.js';
-import { setHowtoKeys } from './ui/text.js';
+import { setHowtoKeys, keyName } from './ui/text.js';
+import { itemActive, itemAimInfo, createItemHint, itemHintText, ITEM_HINT_SECONDS } from './ui/item-help.js';
 import { minimapPoint } from './ui/minimap.js';
 import { createGameAudio, simLookup } from './audio/index.js';
 import { PING_SOUNDS } from './audio/events.js';
@@ -237,8 +238,11 @@ export function boot(canvas, opts = {}) {
     }
     return f.team[i] === 0 ? 'ally' : 'enemy';
   };
-  const slotInfo = (slot) => (st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
-  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
+  // ITEMS (R7): the item in inventory slot n (1..6) and its active's aim info (null: empty or passive).
+  const itemIn = (n) => { const it = st.hud && st.hud.m.player.items[(n | 0) - 1]; return it || null; };
+  const itemSlotInfo = (n) => { const it = itemIn(n); return it ? itemAimInfo(it.id) : null; };
+  const slotInfo = (slot) => (typeof slot === 'string' && slot.startsWith('item') ? itemSlotInfo(+slot.slice(4)) : st.match ? abilityInfo(HEROES[st.match.player.heroId].slots[slot]) : { target: 'point' });
+  const actions = createActions(input, null, { pick: picker, relation, abilityInfo: slotInfo, itemInfo: itemSlotInfo, size: () => [canvas.clientWidth, canvas.clientHeight], noEdge: (x, y) => overHud(x, y), blocked: (x, y) => st.overlay === 'shop' || overHud(x, y) });
   // P3B hit feel: the mirror's hits go to scene.feedEvents once a frame with the damage-number setting.
   const feedOpts = { damageNumbers: true };
   // The quality setting at boot waits for the app object (setQuality lives on it).
@@ -581,6 +585,7 @@ export function boot(canvas, opts = {}) {
     st.pulse = null; st.lookHold = false;
     // First match hint (Mobile and Controls packages): how to move, until the first move order.
     st.hint = hintSeen() ? null : { t: 0, moved: -1 };
+    st.itemHint = null; st.itemTip = 0;
     camera.follow(() => (st.match ? [st.match.ctx.world.f.x[st.match.player.id & 4095], st.match.ctx.world.f.z[st.match.player.id & 4095]] : null));
     explore([]);
     fogUpdate(1);
@@ -597,7 +602,7 @@ export function boot(canvas, opts = {}) {
     st.heads = null; if (st.layout) relayout();
     if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
-    st.hint = null; st.pulse = null; st.flares = null; st.noGo = null;
+    st.hint = null; st.pulse = null; st.flares = null; st.noGo = null; st.itemHint = null; st.itemTip = 0;
     fx.clear();
     view.setWorld(world);
   }
@@ -647,7 +652,11 @@ export function boot(canvas, opts = {}) {
         if (/crownstone/i.test(e.structure || '')) st.crownFall = { x: e.x, z: e.z, unit: e.unit };
         events.push({ tick: st.tick, type, team: e.team, unit: e.unit, structure: e.structure });
         break;
-      case 'bossKilled': case 'guardianKilled': case 'winner': case 'levelUp': case 'holdFast': case 'itemBought': case 'itemSold':
+      case 'itemBought':
+        if (st.match && e.unit === st.match.player.id) offerItemHint(e.item); // ITEMS (R7): the one-time item hint
+        events.push({ tick: st.tick, type, team: e.team, unit: e.unit, item: e.item });
+        break;
+      case 'bossKilled': case 'guardianKilled': case 'winner': case 'levelUp': case 'holdFast': case 'itemSold':
         events.push({ tick: st.tick, type, team: e.team, unit: e.unit, structure: e.structure, reason: e.reason, level: e.level, item: e.item });
         break;
       default: break;
@@ -820,13 +829,22 @@ export function boot(canvas, opts = {}) {
       case 'levelUp':
         if (m) did = { learn: c.slot, ...m.rules.learn(me, c.slot) };
         break;
+      // ITEMS (R7): an item use is checked like a cast (cooldown, stun, dead) and a refused use gets the same
+      // line, slot flash and clink; a tap or a pad press (auto) aims for the player like a tapped ability.
       case 'item':
-        if (m) {
-          const order = m.rules.itemCommand(me, (c.slot | 0) - 1, { x: c.x, z: c.z, target: simTarget(c.target) });
-          did = order || { item: c.slot, ok: false, reason: 'no usable item' };
-          if (order) m.queue(order);
-        }
+        if (m) did = useItem(m, me, c, simTarget);
         break;
+      // A click on an item slot: a no-target item is used at once; one that aims arms like a skill icon.
+      case 'itemClick': {
+        if (!m) break;
+        const n = c.slot | 0, it = itemIn(n), ai = it ? itemAimInfo(it.id) : null;
+        if (!ai || ai.target === 'none') { did = useItem(m, me, { slot: n, auto: true }, simTarget); break; }
+        const why = canCast(m.ctx, me, m.rules.heroInfo(me).items[n - 1].slot);
+        if (why !== true) { did = refuseItem(me, n, why); break; }
+        did = { item: n, arm: actions.arm(n) };
+        break;
+      }
+      case 'itemInfo': st.itemTip = c.on ? c.slot | 0 : 0; did = 'itemInfo ' + st.itemTip; break;
       case 'holdFast':
         if (m) did = { holdFast: true, ...m.rules.holdFast(m.player.team) };
         break;
@@ -861,7 +879,11 @@ export function boot(canvas, opts = {}) {
   // a no-target spell casts on the hero.
   const AUTO_REACH = 3, AUTO_HERO = 6;
   function autoAim(m, me, slot) {
-    const id = HEROES[m.player.heroId].slots[slot], def = ABILITY_BY_ID[id] || {}, ai = slotInfo(slot);
+    const id = HEROES[m.player.heroId].slots[slot];
+    return autoAimFor(m, me, ABILITY_BY_ID[id] || {}, slotInfo(slot));
+  }
+  // def: the ability def (targetMask), ai: its abilityInfo (or item-help itemAimInfo).
+  function autoAimFor(m, me, def, ai) {
     const w = m.ctx.world, f = w.f, pi = w.idx(me), x0 = f.x[pi], z0 = f.z[pi], team = m.player.team;
     if (ai.target === 'none' || !ai.target) return [x0, z0, -1];
     const range = (ai.range || 4) + AUTO_REACH, ally = /ally/.test(def.targetMask || '');
@@ -890,6 +912,117 @@ export function boot(canvas, opts = {}) {
     let x = f.x[best], z = f.z[best];
     if (ai.target !== 'unit') { const dx = x - x0, dz = z - z0, d = Math.hypot(dx, dz), r = ai.range || d; if (d > r && d > 0) { x = x0 + dx / d * r; z = z0 + dz / d * r; } }
     return [x, z, ai.target === 'unit' ? w.id(best) : -1];
+  }
+
+  // ---------- items (ITEMS, R7) ----------
+  // Use the item in slot c.slot (1..6). A refused use (empty, passive, cooldown, stunned, dead, nothing to aim
+  // at) says why on the HUD with the slot flash and the clink, like a refused cast. c.auto (a touch tap or a
+  // pad press) aims for the player: a no-target item on the hero; an ally item at the most hurt allied hero
+  // in reach (the hero itself if none); a point item by the hero (a blink goes forward, where the hero faces).
+  function refuseItem(me, n, why, seconds) {
+    events.push({ tick: st.tick, type: 'itemFailed', slot: n, reason: why });
+    if (st.hud && st.hud.refuse(null, why, { item: n, seconds })) sound.ui('clink');
+    return { unit: me, type: 'item', item: n, ok: false, reason: why };
+  }
+  function useItem(m, me, c, simTarget) {
+    const n = c.slot | 0, info = m.rules.heroInfo(me), x = info.items[n - 1];
+    if (!x) return refuseItem(me, n, 'empty');
+    const def = itemActive(x.id), ai = itemAimInfo(x.id);
+    if (!def || !ai || x.slot < 0) return refuseItem(me, n, 'itemPassive');
+    const why = canCast(m.ctx, me, x.slot);
+    if (why !== true) return refuseItem(me, n, why, x.cd);
+    const w = m.ctx.world, f = w.f, pi = w.idx(me);
+    let px = c.x, pz = c.z, target = simTarget(c.target);
+    if (ai.target === 'none') { px = f.x[pi]; pz = f.z[pi]; target = -1; } else if (ai.target === 'unit') {
+      // an ally item: the ally hero under the cursor, else the most hurt one in reach (or the hero itself)
+      const ok = target >= 0 && w.alive(target) && f.team[w.idx(target)] === m.player.team && (f.mask[w.idx(target)] & MASK_HERO);
+      if (!ok) { const a = autoAimFor(m, me, def, ai); target = a ? a[2] : me; }
+      const t = w.idx(target); px = f.x[t]; pz = f.z[t];
+    } else if (c.auto || !Number.isFinite(px)) {
+      // a point item from a tap or the pad: by the hero; a blink forward where the hero faces
+      const blink = (def.effects || []).some((e) => e.op === 'blink');
+      const d = blink ? ai.range || 4 : 0, yaw = f.yaw[pi]; // yaw = atan2(dx, dz) (engine/sim/move.js)
+      px = f.x[pi] + Math.sin(yaw) * d; pz = f.z[pi] + Math.cos(yaw) * d; target = -1;
+    }
+    const order = m.rules.itemCommand(me, n - 1, { x: px, z: pz, target });
+    if (!order) return refuseItem(me, n, 'empty');
+    m.queue(order);
+    if (st.itemHint && st.itemHint.slot === n) st.itemHint.used = true; // the hint goes once the item is used
+    return order;
+  }
+  // The live keys of the six item slots ('1'..'6' unless remapped), read from the key map now and then.
+  const ITEM_KEYS = ['1', '2', '3', '4', '5', '6'];
+  let itemKeysAt = -1;
+  function itemKeys() {
+    if (st.tick - itemKeysAt < 60 && itemKeysAt >= 0) return ITEM_KEYS;
+    itemKeysAt = st.tick;
+    const km = actions.keymap;
+    for (let k = 0; k < 6; k++) ITEM_KEYS[k] = keyName(((km && km['item' + (k + 1)]) || [])[0]) || String(k + 1);
+    return ITEM_KEYS;
+  }
+  // The one-time item hint: the first usable item the player buys (or, with none bought, the starting
+  // draught once the move hint is gone) gets a short line that points at its slot. Seen once, never again
+  // (localStorage ITEM_HINT_KEY); a tap or click on it, a use of the item or ITEM_HINT_SECONDS end it.
+  const itemHintOnce = createItemHint(typeof localStorage !== 'undefined' ? localStorage : null);
+  function offerItemHint(id) {
+    if (!st.match || st.practice || st.itemHint) return;
+    const info = st.match.rules.heroInfo(st.match.player.id);
+    const k = info.items.findIndex((x) => x && x.id === id);
+    const h = itemHintOnce.offer(id, k + 1);
+    if (h) { st.itemHint = h; events.push({ tick: st.tick, type: 'itemHint', item: id, slot: h.slot }); }
+  }
+  const HINT_R = { x: 0, y: 0, w: 0, h: 0 };
+  function drawItemHint(L, dt, out, vm) {
+    // with no item bought yet: the starting draught, once the move hint has gone and 8 s have passed
+    if (!st.itemHint && !st.hint && !st.practice && st.match && st.match.time() > 8 && !itemHintOnce.seen()) {
+      const it = (vm.player.items || []).find((x) => x && x.active);
+      if (it) offerItemHint(it.id);
+    }
+    const h = st.itemHint;
+    st.itemHintRect = null;
+    if (!h) return;
+    h.t += dt;
+    if (h.used || h.t > ITEM_HINT_SECONDS) { st.itemHint = null; return; }
+    const touch = !!out.touch, tl = out.tl;
+    const folded = touch && tl && tl.itemsFolded && !tl.itemsOpen;
+    const text = itemHintText(h.name, h.slot, h.id, { touch, key: itemKeys()[h.slot - 1], folded });
+    // the slot it points at (the bag while the items are folded away)
+    let r = out.itemRects[h.slot - 1];
+    if (folded && tl.bag) r = uiRectOf(L, tl.bag);
+    if (!r || !r.w) return;
+    const S = L.safe, maxW = Math.min(S.w - 8, 170);
+    const lines = wrap(ui, text, maxW - 12);
+    let w = 0;
+    for (const l of lines) w = Math.max(w, ui.fonts.word.measure(l).w);
+    const pw = w + 12, minH = touch ? L.uiLen(44) : 0, ph = Math.max(lines.length * 10 + 7, minH);
+    // landscape phones: left of the item block; elsewhere above the slot, over the toast row and the status lines
+    const side = touch && L.name !== 'portrait-phone';
+    let x, y;
+    if (side) {
+      // left of the whole item block (it is 3 x 2), level with the slot
+      let left = r.x;
+      for (const q of out.itemRects) if (q.w && q.x < left) left = q.x;
+      x = left - 6 - pw; y = r.y + ((r.h - ph) >> 1);
+    } else {
+      x = r.x + (r.w >> 1) - (pw >> 1);
+      const toast = hudLayout(L, layOpts(st.touch)).ui.toast; // the row exists even with no toast showing
+      y = Math.min(r.y, touch && toast ? toast.y : r.y) - 6 - ph - (touch ? 0 : 26);
+    }
+    x = Math.max(S.x + 2, Math.min(x, S.x + S.w - 2 - pw)); y = Math.max(S.y + 2, Math.min(y, S.y + S.h - 2 - ph));
+    // the whole hint is a button: a tap or click closes it
+    if (ui.button('hint:item', x, y, pw, ph, null, { style: 'plain' })) { st.itemHint = null; return; }
+    const hr = st.itemHintRect = HINT_R; hr.x = x; hr.y = y; hr.w = pw; hr.h = ph;
+    ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:item:panel' });
+    const ty = y + ((ph - lines.length * 10) >> 1) + 1;
+    for (let i = 0; i < lines.length; i++) ui.label(lines[i], x + (pw >> 1), ty + i * 10, { align: 'center', color: i ? 'text' : 'gold', id: 'hint:item:line:' + i });
+    // a gold pointer to the slot, and a gold frame round it
+    const tx = side ? x + pw + 1 : Math.max(x + 3, Math.min(r.x + (r.w >> 1), x + pw - 4)), tyy = side ? Math.max(y + 3, Math.min(r.y + (r.h >> 1), y + ph - 4)) : y + ph;
+    for (let k = 0; k < 4; k++) {
+      if (side) ui.rect(tx + k, tyy - 3 + k, 1, 7 - 2 * k, 'gold');
+      else ui.rect(tx - 3 + k, tyy + k, 7 - 2 * k, 1, 'gold');
+    }
+    const pulse = ((st.fxTime || 0) * 2) % 1 < 0.5;
+    if (pulse) { ui.rect(r.x - 2, r.y - 2, r.w + 4, 1, 'gold'); ui.rect(r.x - 2, r.y + r.h + 1, r.w + 4, 1, 'gold'); ui.rect(r.x - 2, r.y - 1, 1, r.h + 2, 'gold'); ui.rect(r.x + r.w + 1, r.y - 1, 1, r.h + 2, 'gold'); }
   }
 
   // ---------- UI ----------
@@ -1064,10 +1197,14 @@ export function boot(canvas, opts = {}) {
     const bounds = pos < 30 ? [0, 30] : pos < 150 ? [30, 150] : pos < 180 ? [150, 180] : [180, 300];
     hudOpts.moodLength = bounds[1] - bounds[0]; hudOpts.nextMoodIn = bounds[1] - pos;
     const vm = st.hud.update(hudOpts);
+    // ITEMS (R7): the live item keys for the slot labels, pad buttons in the tooltips once a pad is used,
+    // and the slot a finger holds (its tooltip)
+    vm.itemKeys = itemKeys(); vm.pad = !!st.padUsed; vm.itemTip = st.touch ? st.itemTip | 0 : 0;
     const io = { input: st.overlay === 'shop' ? null : frame.input, touch: st.tc };
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
     if (st.overlay !== 'shop') drawHint(L, frame.dt);
+    if (st.overlay !== 'shop') drawItemHint(L, frame.dt, out, vm);
     drawNoGo(L, frame.dt);
     // P5B unspent-gold reminder: a pulsing frame round the touch shop button, or round the gold on desktop.
     if (st.overlay !== 'shop') {
@@ -1080,7 +1217,8 @@ export function boot(canvas, opts = {}) {
     if (out.look) command({ type: 'look', x: out.look[0], z: out.look[1], src: 'hud' });
     if (out.level != null) command({ type: 'levelUp', slot: SLOT_KEYS[out.level] ?? out.level, src: 'hud' });
     if (out.autoLevel) command({ type: 'autoLevel', src: 'hud' });
-    if (out.item != null) command({ type: 'item', slot: (out.item | 0) + 1, src: 'hud' });
+    // ITEMS (R7): out.item is the slot (1..6) already; before, + 1 used the item to its right (or nothing).
+    if (out.item != null) command({ type: 'itemClick', slot: out.item | 0, src: 'hud' });
     // An ability icon arms the aim (P3A, PLAY-4); before, it cast on the hero's own feet.
     if (out.ability != null) command({ type: 'arm', slot: SLOT_KEYS[out.ability] ?? out.ability, src: 'hud' });
     if (st.overlay !== 'shop') { feed.draw(ui, L, frame.dt, st.touch); banners.draw(ui, L, frame.dt, st.touch); }
@@ -1135,7 +1273,7 @@ export function boot(canvas, opts = {}) {
     const out = st.hudOut, L = st.layout;
     if (!out || !out.rects || !L) return false;
     // the unit card and the tooltip drawn last frame are HUD too (R4 P4E)
-    for (const r of [st.cardRect, out.tipRect]) {
+    for (const r of [st.cardRect, out.tipRect, st.itemHintRect]) {
       if (!r || !r.w) continue;
       const c = L.cssRect(r);
       if (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h) return true;
@@ -1247,7 +1385,7 @@ export function boot(canvas, opts = {}) {
     }
     frameNav.length = 0;
     for (const c of pad.update(input.pads[0] || null, { tick: st.tick })) {
-      st.unlocked = true;
+      st.unlocked = true; st.padUsed = true;
       if (c.type === 'nav') frameNav.push(c.dir);
       else if (c.type === 'confirm') frameNav.push('confirm');
       else if (c.type === 'back') frameNav.push('back');
@@ -1287,7 +1425,10 @@ export function boot(canvas, opts = {}) {
           command({ type: 'ping', kind: drop.kind, x: g[0], z: g[1], src: mp ? 'minimap' : 'touch' });
         }
         tcInput.events = pingWheel.filter(input.events);
-        for (const c of st.tc.update(tcInput, { tick: st.tick })) command({ ...c, src: c.src || 'touch' });
+        for (const c of st.tc.update(tcInput, { tick: st.tick })) {
+          if (c.type === 'tap' && st.itemHintRect && st.layout && inRectCss(st.layout.cssRect(st.itemHintRect), c.x, c.y)) continue; // a tap on the item hint closes it, it is no move
+          command({ ...c, src: c.src || 'touch' });
+        }
       }
       updateHover();
     }
@@ -1452,6 +1593,7 @@ export function boot(canvas, opts = {}) {
   const app = {
     renderer, lighting, view, world, camera, selection, debug, ui, audio, input, actions, loop, events, commands, options: o, st,
     flow, settings, sound, fx, banners, feed,
+    get aim() { return aimMod.state; }, // the aim preview now (slot, shape): ITEMS checks read it
     get fog() { return fog; },
     get match() { return st.match; },
     get mirror() { return st.mirror; },

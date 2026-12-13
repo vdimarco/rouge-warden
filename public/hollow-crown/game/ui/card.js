@@ -7,6 +7,7 @@
 //   ability and item data: cooldown, mana, range and damage (or heal or shield) at the rank.
 import { ABILITY_BY_ID } from '../content/abilities.js';
 import { ITEMS } from '../content/items.js';
+import { isActiveItem, itemUseLines } from './item-help.js';
 import { abilityName, abilityLine, ITEM_TEXT, up } from './text.js';
 import { icon, box, N, nstr, idOf, fit } from './widgets.js';
 
@@ -67,13 +68,15 @@ export function abilityTip(id, rank = 0) {
 }
 
 // Tooltip text for an item: name, cost, effect, and its active's cooldown, mana and range.
-export function itemTip(id) {
-  const key = 'item:' + id;
+// ITEMS (R7): o = { touch, key ('1'), pad, padButton } adds ACTIVE or PASSIVE and how to use it.
+export function itemTip(id, o) {
+  const key = 'item:' + id + (o ? ':' + (o.touch ? 't' : 'd') + (o.key || '') + (o.pad ? 'p' + o.padButton : '') : '');
   let t = tipCache.get(key);
   if (t) return t;
   const it = ITEMS[id];
   if (!it) return '';
-  const lines = [it.name + '  ' + it.cost + 'G', ITEM_TEXT[id] || ''];
+  const lines = [it.name + '  ' + it.cost + 'G', ITEM_TEXT[id] || it.short || ''];
+  if (o) lines.push(isActiveItem(id) ? 'Active item' : 'Passive: always on');
   if (it.active) {
     const n = abilityNumbers(it.active, 1);
     const a = [];
@@ -83,6 +86,7 @@ export function itemTip(id) {
     if (n && n.heal != null) a.push('HEAL ' + fmt(n.heal));
     if (n && n.damage != null) a.push('DAMAGE ' + fmt(n.damage));
     if (a.length) lines.push(a.join('  '));
+    if (o) for (const l of itemUseLines(id, o)) lines.push(l);
   }
   t = up(lines.filter(Boolean).join('\n'));
   tipCache.set(key, t);

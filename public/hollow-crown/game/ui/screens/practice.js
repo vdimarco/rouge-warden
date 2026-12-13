@@ -1,6 +1,6 @@
 // The guided practice match (R5 P5F, M-ONBOARD). A 3v3 match against the calm practice tier
-// (bots/practice-tier.js) in which a guide walks a new player through seven steps in the middle lane:
-// move, tower range, last hit, learn, cast, shop, recall. Each step says what to do with the live keys
+// (bots/practice-tier.js) in which a guide walks a new player through eight steps in the middle lane:
+// move, tower range, last hit, learn, cast, shop (a Mending Draught), use the draught (ITEMS, R7), recall. Each step says what to do with the live keys
 // (or the touch controls) and moves on when the match shows it was done. Tips come up at the right
 // moment (low health, a skill point ready, too close to an enemy tower, a death). The enemy tower's reach
 // is a red ring and the next place to go a gold ring, drawn over the world.
@@ -38,8 +38,11 @@ export const PRACTICE_STEPS = Object.freeze([
   { id: 'learn', title: 'Learn a skill', desk: ['Press {learn}, then {Q}.', 'Or click the + on a skill.'],
     touch: ['Tap the + on a skill.'] },
   { id: 'cast', title: 'Cast', desk: ['Press {Q}, then click where it goes:', 'a foe, or a friend for a helping spell.'], touch: ['Tap the skill to aim it at a foe.', 'Drag it to aim by hand.'] },
-  { id: 'shop', title: 'Shop', desk: ['Press {shop} and buy an item.', 'By your tower, press WAYSTONE first.'],
-    touch: ['Tap the shop and buy an item.', 'By your tower, tap WAYSTONE first.'] },
+  { id: 'shop', title: 'Shop', desk: ['Press {shop} and buy a Mending Draught.', 'By your tower, press WAYSTONE first.'],
+    touch: ['Tap the shop, buy a Mending Draught.', 'By your tower, tap WAYSTONE first.'] },
+  // ITEMS (R7): using an item. {draught} is the key of the draught's slot (1 to 6).
+  { id: 'item', title: 'Use an item', desk: ['Items sit in slots 1 to 6.', 'Gold corner: press its key to use it.', 'Press {draught} to drink the draught.'],
+    touch: ['Items sit in the row of slots.', 'Gold corner: tap it to use it.', 'Tap the draught to drink it.'] },
   { id: 'recall', title: 'Recall', desk: ['Press {recall} to go home.', 'Stand still while it glows.'], touch: ['Tap RECALL to go home.', 'Stand still while it glows.'] },
 ]);
 export const PRACTICE_STEP_IDS = Object.freeze(PRACTICE_STEPS.map((s) => s.id));
@@ -98,12 +101,13 @@ export function createPracticeGuide(m, opts = {}) {
     get time() { return rules.time(); },
     ack() { if (!g.done && g.stepId === 'tower') g.acked = true; },
   };
-  let lh0 = 0, cast = false, bought = false, recalled = false, lastTowerHit = -99;
+  let lh0 = 0, cast = false, bought = false, drank = false, recalled = false, lastTowerHit = -99;
   const tipAt = {};
   const isShooter = new Set(shooters.map((s) => s.id));
   const offs = [
     ctx.events.on('castStart', (e) => { if (e.unit === me) cast = true; }),
-    ctx.events.on('itemBought', (e) => { if (e.unit === me) bought = true; }),
+    ctx.events.on('itemBought', (e) => { if (e.unit === me && e.item === 'mending-draught') bought = true; }),
+    ctx.events.on('cast', (e) => { if (e.unit === me && e.ability === 'mending-draught.use') drank = true; }),
     ctx.events.on('recalled', (e) => { if (e.unit === me) recalled = true; }),
     ctx.events.on('damaged', (e) => { if (e.target === me && isShooter.has(e.source)) { g.towerHits++; lastTowerHit = rules.time(); if (g.firstTowerHitAt < 0) g.firstTowerHitAt = rules.time(); } }),
     ctx.events.on('heroKilled', (e) => {
@@ -134,6 +138,7 @@ export function createPracticeGuide(m, opts = {}) {
     if (id === 'lasthit') g.lh0 = lh0 = info.lastHits | 0;
     if (id === 'cast') cast = false;
     if (id === 'shop') bought = false;
+    if (id === 'item') drank = false;
     if (id === 'recall') recalled = false;
   }
   g.update = (dt) => {
@@ -141,6 +146,7 @@ export function createPracticeGuide(m, opts = {}) {
     if (!w.alive(me)) return g;
     rules.heroInfoInto ? rules.heroInfoInto(me, info) : Object.assign(info, rules.heroInfo(me));
     g.lastHits = info.lastHits | 0;
+    g.draughtSlot = (info.items || []).findIndex((x) => x && x.id === 'mending-draught') + 1; // 0: none held
     g.stepT += dt;
     if (g.tip) { g.tip.left -= dt; if (g.tip.left <= 0) g.tip = null; }
     const alive = !f.dead[i];
@@ -169,6 +175,7 @@ export function createPracticeGuide(m, opts = {}) {
       case 'learn': if (info.level - info.points >= 1) next(); break;
       case 'cast': if (cast) next(); break;
       case 'shop': if (bought) next(); break;
+      case 'item': if (drank) next(); break;
       case 'recall': if (recalled) next(); break;
     }
     return g;
@@ -183,7 +190,8 @@ export function createPracticeGuide(m, opts = {}) {
 const defaultHero = (side) => Object.keys(HEROES).find((id) => HEROES[id].faction === side) || Object.keys(HEROES)[0];
 
 // A line with {action} filled in from the live key map.
-function keysIn(line, keymap) {
+function keysIn(line, keymap, guide) {
+  if (guide && line.includes('{draught}')) line = line.replace('{draught}', '{item' + (guide.draughtSlot || 1) + '}');
   return line.replace(/\{(\w+)\}/g, (_, a) => keyName(((keymap && keymap[a]) || [])[0]) || a.toUpperCase());
 }
 
@@ -299,7 +307,7 @@ export function startPractice(app, params = {}) {
     }
     if (guide.done) {
       const bh = btnH(L);
-      const lines = wrap(ui, 'Practice done. You know the basics: move, last hit, learn, cast, shop and recall.', pw - 12);
+      const lines = wrap(ui, 'Practice done. You know the basics: move, last hit, learn, cast, shop, items and recall.', pw - 12);
       const ph = 16 + lines.length * 9 + bh + 6;
       ui.panel(px, py, pw, ph, { id: 'practice:panel' });
       panelBottom = py + ph;
@@ -316,7 +324,7 @@ export function startPractice(app, params = {}) {
     }
     const st = PRACTICE_STEPS[guide.step];
     const lines = [];
-    for (const l of (tch ? st.touch : st.desk)) for (const x of wrap(ui, keysIn(l, keymap), pw - 12)) lines.push(x);
+    for (const l of (tch ? st.touch : st.desk)) for (const x of wrap(ui, keysIn(l, keymap, guide), pw - 12)) lines.push(x);
     if (st.id === 'lasthit') lines.push(`Last hits ${Math.max(0, guide.lastHits - (guide.lh0 | 0))} of ${LAST_HITS_NEEDED}`);
     const ph = 16 + lines.length * 9 + 2;
     ui.panel(px, py, pw, ph, { id: 'practice:panel' });

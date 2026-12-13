@@ -1,8 +1,8 @@
 // R5 P5F (M-ONBOARD): the guided practice match. A scripted new player plays the real match (view/match.js,
 // practice tier) with the guide from game/ui/screens/practice.js, reads each step and does it with the
 // same orders the page sends (move, attack, rules.learn, cast, waystone and buy, recall).
-// Checks: the scripted player completes all seven steps (move, tower range, last hit, learn, cast, shop,
-// recall) on every seed; no scripted new player dies to a tower before 1:00 (or at all in the practice);
+// Checks: the scripted player completes all eight steps (move, tower range, last hit, learn, cast, shop for
+// a Mending Draught, drink it, recall) on every seed; no scripted new player dies to a tower before 1:00 (or at all in the practice);
 // tower range is taught before the hero first reaches an enemy tower; the practice tier is calm.
 // Two players: 'reader' follows the steps; 'rusher' walks at the enemy tower whenever it has nothing to do
 // and only backs off when the guide warns it (a new player who reads the warnings, not the panel).
@@ -26,7 +26,6 @@ async function test(name, fn) {
   try { await fn(); passed++; console.log('ok  ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (e && e.message)); }
 }
 
-const cheapest = Object.values(C.ITEMS).filter((i) => i.cost > 0).sort((a, b) => a.cost - b.cost)[0].id;
 
 function play({ seed, side, hero, style }) {
   const m = createMatch({ level: JSON.parse(levelText), seed, side, hero, difficulty: 'practice', allies: 'practice', size: 3 });
@@ -65,11 +64,13 @@ function play({ seed, side, hero, style }) {
       return;
     }
     if (step === 'shop') {
-      if (info.nearShop) { if (!rules.onBuy(me, cheapest).ok) rules.onBuy(me, 'mending-draught'); return; }
+      if (info.nearShop) { rules.onBuy(me, 'mending-draught'); return; } // ITEMS (R7): the step asks for a draught
       if (info.waystone === 'ready') { if (rules.waystone(me).ok) holdUntil = ctx.tick + Math.ceil(C.ECONOMY.waystone.seconds * TPS) + 3; return; }
       if (info.waystone !== 'channel') { q({ type: 'move', x: g.own.x, z: g.own.z }); return; }
       return;
     }
+    // ITEMS (R7): drink the draught with the same order the page sends for its slot key
+    if (step === 'item') { const k = info.items.findIndex((x) => x && x.id === 'mending-draught'); const o = k >= 0 && rules.itemCommand(me, k, {}); if (o) m.queue(o); return; }
     if (step === 'recall') { q({ type: 'recall' }); recallSent = ctx.tick; return; }
     // last hit (and the time between steps): hit a low enemy creep, else stand by the front
     const low = foes.filter((j) => f.hp[j] <= f.damage[i] * 0.9).sort((a, b) => f.hp[a] - f.hp[b]);
@@ -112,8 +113,11 @@ await test('the practice tier is a knob set the bots read, not one of the tier s
   assert.equal(P.PRACTICE_KNOBS.gank, false);
   assert.ok(P.PRACTICE_KNOBS.fightRatio > 10 && P.PRACTICE_KNOBS.towerHits === 0 && P.PRACTICE_KNOBS.boss === false);
 });
-await test('the steps teach move, tower range, last hit, learn, cast, shop and recall, in that order', () => {
-  assert.deepEqual([...P.PRACTICE_STEP_IDS], ['move', 'tower', 'lasthit', 'learn', 'cast', 'shop', 'recall']);
+await test('the steps teach move, tower range, last hit, learn, cast, shop, item use and recall, in that order', () => {
+  assert.deepEqual([...P.PRACTICE_STEP_IDS], ['move', 'tower', 'lasthit', 'learn', 'cast', 'shop', 'item', 'recall']);
+  const shop = P.PRACTICE_STEPS.find((x) => x.id === 'shop'), item = P.PRACTICE_STEPS.find((x) => x.id === 'item');
+  assert.ok(shop.desk.some((l) => /Mending Draught/.test(l)) && shop.touch.some((l) => /Mending Draught/.test(l)), 'the shop step asks for a draught');
+  assert.ok(item.desk.some((l) => /\{draught\}/.test(l)) && item.touch.some((l) => /Tap the draught/.test(l)), 'the item step says how to drink it');
   for (const s of P.PRACTICE_STEPS) { assert.ok(s.desk.length && s.touch.length, s.id); for (const l of [...s.desk, ...s.touch]) assert.ok(l.length <= 48, 'short line: ' + l); }
 });
 // 'reckless' ignores every warning and walks into the tower: it is shown, not gated (a player who reads

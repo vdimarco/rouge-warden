@@ -11,6 +11,7 @@ import { text, icon, slot, pips, box, edgeProgress, coin, dial, N, idOf, nstr, N
 import { drawMinimap } from './minimap.js';
 import { clock, FACTION_OF_TEAM, styleOf, up } from './text.js';
 import { abilityTip, itemTip, drawStatusStrip, setCardCombat } from './card.js';
+import { PAD_ITEM_BUTTONS } from './item-help.js';
 
 // Per-frame garbage (CR-perf R1 10a): numeric colors, reused option objects, ids built once.
 const KEYS = ['Q', 'W', 'E', 'R'];
@@ -160,17 +161,43 @@ function heroPanel(ui, r, m, out) {
   if (p.alive === false && p.respawnIn > 0) label(ui, idOf('BACK IN ', Math.ceil(p.respawnIn)), r.x + 4, r.y + r.h - 12, N.dim, 'hud:respawn', undefined);
 }
 
+// ITEMS (R7): the use mark. A usable item has a gold frame and a gold step in its top right corner (brass
+// while it recharges); a passive item has a plain dark inner frame and no corner, so the two read apart.
+function itemMark(ui, x, y, s, it, id) {
+  if (!it || it.flash || (id && (ui.hot === id || ui.focus === id))) return;
+  if (it.active) {
+    const c = it.cdMax > 0 && it.cd > 0 ? N.brass : N.gold;
+    box(ui, x, y, s, s, c);
+    for (let k = 0; k < 4; k++) ui.rect(x + s - 5 + k, y + 1 + k, 4 - k, 1, c);
+  } else box(ui, x + 1, y + 1, s - 2, s - 2, N.mid);
+}
+// The live key of item slot n ('1'..'6' by default; m.itemKeys from the key map).
+const DIGITS = ['1', '2', '3', '4', '5', '6'];
+const itemKey = (m, n) => (m.itemKeys && m.itemKeys[n - 1]) || DIGITS[n - 1];
+const TIPO = { touch: false, key: '1', pad: false, padButton: '' };
+function useTip(m, it, n, touch) {
+  TIPO.touch = touch; TIPO.key = itemKey(m, n); TIPO.pad = !!m.pad && !touch; TIPO.padButton = PAD_ITEM_BUTTONS[n - 1];
+  return itemTip(it.id, TIPO);
+}
+
 function itemsPanel(ui, r, m, out) {
   const p = m.player || {};
   panel(ui, r, styleOf(factionOf(m)), 'hud:items');
   const items = p.items || [];
   for (let i = 0; i < 6; i++) {
     const it = items[i], sx = r.x + 4 + (i % 3) * (SLOT + 2), sy = r.y + 6 + Math.floor(i / 3) * (SLOT + 2);
+    // every slot shows its key (1-6), like Q W E R on the abilities
     SLOT_O.id = idOf('hud:item:', i + 1); SLOT_O.key = null; SLOT_O.cd = it ? it.cd : 0; SLOT_O.cdMax = it ? it.cdMax : 0;
     SLOT_O.ready = true; SLOT_O.charges = it ? it.charges : 0; SLOT_O.size = 0; SLOT_O.disabled = false;
-    SLOT_O.cdScale = CDS; SLOT_O.locked = false; SLOT_O.flash = false;
+    SLOT_O.cdScale = CDS; SLOT_O.locked = false; SLOT_O.flash = !!(it && it.flash);
     if (slot(ui, sx, sy, it ? it.id : null, SLOT_O)) out.item = i + 1;
-    if (it && ui.hot === SLOT_O.id) tipAt(itemTip(it.id), sx, sy);
+    itemMark(ui, sx, sy, SLOT, it, SLOT_O.id);
+    // the key in the top left corner, in the same ink box as the Q W E R keys (a label, so checks can find it)
+    const k = itemKey(m, i + 1);
+    ui.rect(sx + 1, sy + 1, ui.fonts.word.measure(k).w + 2, 9, N.ink);
+    label(ui, k, sx + 2, sy + 2, it ? 0xfff1c9ff : N.dim, idOf('hud:itemkey:', i + 1), undefined);
+    if (it && ui.hot === SLOT_O.id) tipAt(useTip(m, it, i + 1, false), sx, sy);
+    const rr = ITEM_RECTS[i]; rr.x = sx; rr.y = sy; rr.w = SLOT; rr.h = SLOT;
   }
   coin(ui, r.x + 6, r.y + 49);
   label(ui, nstr(p.gold | 0), r.x + 13, r.y + 48, N.gold, 'hud:gold', undefined);
@@ -241,10 +268,17 @@ export function drawTouchControls(ui, L, tl, m, tc) {
   for (let k = 0; showItems && k < tl.items.length; k++) {
     const it = tl.items[k], r = ur(L, it), v = items[it.slot - 1];
     panel(ui, r, 'plain', idOf('touch:', it.id), false);
+    const rr = ITEM_RECTS[it.slot - 1]; rr.x = r.x; rr.y = r.y; rr.w = r.w; rr.h = r.h;
     if (v) {
       const ix = r.x + ((r.w - 16) >> 1), iy = r.y + ((r.h - 16) >> 1);
       icon(ui, v.id, ix, iy, 16, idOf(idOf('touch:', it.id), ':icon'));
       if (v.cdMax > 0 && v.cd > 0) { CDT_O.color = N.deep; CDT_O.id = null; ui.cooldown(ix, iy, 16, 16, v.cd / v.cdMax, CDT_O); cdNumber(ui, ix, iy, 16, 16, v.cd, CDS, null); }
+      // ITEMS (R7): the use mark round the whole button (a tap target), the charges, the refused flash and,
+      // while a finger holds the slot, its tooltip
+      itemMark(ui, r.x, r.y, r.w, v, null);
+      if (v.charges > 1) { const t = nstr(v.charges); ui.fonts.num.draw(ui.batch, t, r.x + r.w - 3 - ui.fonts.num.measure(t).w, r.y + r.h - 8, 0xfff1c9ff, OUT_O); }
+      if (v.flash) { box(ui, r.x, r.y, r.w, r.h, N.enemy); box(ui, r.x + 1, r.y + 1, r.w - 2, r.h - 2, N.enemy); }
+      if (m && m.itemTip === it.slot) tipAt(useTip(m, v, it.slot, true), r.x, r.y);
     }
   }
   for (let k = 0; k < tl.buttons.length; k++) {
@@ -351,12 +385,15 @@ function recallLine(ui, r, p, L, top) {
   ui.label(t, x + (w >> 1), y + 2, REC_O);
 }
 
-const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null, tipRect: null, tipText: null };
+// out.itemRects: the six item slots in UI px this frame (desktop panel or touch buttons), for the item hint.
+const ITEM_RECTS = [0, 1, 2, 3, 4, 5].map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
+const OUT = { look: null, level: null, autoLevel: false, item: null, ability: null, rects: null, touch: false, tl: null, goldRect: null, tipRect: null, tipText: null, itemRects: ITEM_RECTS };
 const LAY_O = { touch: undefined, allies: 4, enemies: 5 };
 // -> the same result object every frame (read it before the next drawHud).
 export function drawHud(ui, L, m, io = NONE) {
   const out = OUT;
   out.look = null; out.level = null; out.autoLevel = false; out.item = null; out.ability = null; out.rects = null;
+  for (const rr of ITEM_RECTS) rr.w = 0;
   TIP.text = null;
   if (!m) return out;
   // The head rows are as wide as this match's teams (R4 P4E: 3v3 by default; the phone HUD at most 30%).

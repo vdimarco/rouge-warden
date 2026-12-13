@@ -300,3 +300,18 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Real-device pass and world rendering (P6D did not run in R6; D10: one laptop GPU and one phone, by the user)
 - [ ] Not archived: the open tasks above stay open. Archive once they are done or moved to a new change
 
+
+## R7 Items (playtest: "How do I use my items? It's not clear.")
+
+- [x] Key label (1 to 6, or the bound key) on every item slot; dim on an empty slot (`hud.js`)
+- [x] Active items: gold frame and corner mark, cooldown sweep (`hud-model.js` cdMax was always 0) and charges; passive items a plain inner frame
+- [x] Slot tooltip and phone long press (450 ms, `touch.js`) with what it does and how to use it (`ui/item-help.js`, `card.js`)
+- [x] One-time hint on the first usable item, stored in localStorage `hollow-crown:hint-item`, closes on click, use or after 12 s (`main.js`, `item-help.js` `createItemHint`); `item-use.test.mjs`
+- [x] Shop tile says ACTIVE or PASSIVE and how to use it (`shop.js`)
+- [x] Targeted items: aim preview and click to place (`actions.js`, `aim.js`); refusals (cooldown, no item, passive, no target) show the refused line and sound
+- [x] HUD item click used the item one slot to the right (`main.js`); fixed
+- [x] Pad: LB + X, Y, B, A, RB, RT use items 1 to 6 (`pad.js`)
+- [x] Guided practice step "Use an item" (`practice.js`, `practice.test.mjs`)
+- [x] Browser checks at 1280x720, 390x844 and 844x390 (`item-use.e2e.mjs`), key labels and hint once (`hud-feedback.e2e.mjs`)
+- [ ] Touch drag to aim a targeted item (a tap now aims it at the best target or at the hero)
+- [ ] Pad aim preview for targeted items (the pad uses them at once, auto-aimed)
