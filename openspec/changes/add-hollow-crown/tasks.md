@@ -359,3 +359,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Critic fix: the low-health edge arrow slides along its edge off the HUD, hints and card, and reads as an arrow; `fountain.e2e.mjs` covers 844x390
 - [ ] The shop (mask SHOP) is not drawn either, for the same reason; draw it too
 - [ ] Real-device check of the pool and the jet on a phone GPU
+
+## Playtest integration, heroes, fountain and polish (2026-12-13)
+
+- [x] Hero labels, fountain and fine-pixel polish together: node suite, controls, input, hud, mobile, touch, match, render, perf, fighters, `bot.mjs 10 normal 1`; only the known failures
+- [ ] Name plates over spell windup glyphs, glow, outlines and unit marks (draw labels after the marks pass, or keep glyphs off plates); hit numbers off each other; `heroes-read.e2e` stages casts
